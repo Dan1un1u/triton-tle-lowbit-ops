@@ -56,8 +56,17 @@ def _w4a8_linear(
     )
 
 
-def w4a8_linear(activation, packed_weight, weight_scales, weight_sums, activation_scale, zero_point):
-    """Return FP32 output from row-major U8 [M, K] and packed INT4 [N, ceil(K/2)]."""
+def w4a8_linear(
+    activation,
+    packed_weight,
+    weight_scales,
+    weight_sums,
+    activation_scale,
+    zero_point,
+    *,
+    output_dtype=torch.float32,
+):
+    """Project row-major U8 [M, K] and packed INT4 [N, ceil(K/2)]."""
     if activation.ndim != 2 or activation.dtype != torch.uint8:
         raise ValueError("activation must be a U8 matrix [M, K]")
     m, k = activation.shape
@@ -76,11 +85,13 @@ def w4a8_linear(activation, packed_weight, weight_scales, weight_sums, activatio
         raise ValueError("zero_point must be a U8 integer")
     if not math.isfinite(activation_scale) or activation_scale <= 0:
         raise ValueError("activation_scale must be positive and finite")
+    if output_dtype not in (torch.float32, torch.float16, torch.bfloat16):
+        raise ValueError("output_dtype must be FP32, FP16 or BF16")
     tensors = (activation, packed_weight, weight_scales, weight_sums)
     if any(x.device != activation.device or not x.is_contiguous() for x in tensors):
         raise ValueError("all inputs must be contiguous and on the same device")
 
-    output = torch.empty((m, n), device=activation.device, dtype=torch.float32)
+    output = torch.empty((m, n), device=activation.device, dtype=output_dtype)
     if m:
         if activation.device.type == "npu":
             # Limit the unified-buffer footprint of the packed-weight unpacking.

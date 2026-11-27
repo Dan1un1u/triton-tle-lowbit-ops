@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "triton-w4a8-migration"
+version = "0.1.0"
+requires-python = ">=3.10"
+
+[project.entry-points."vllm.general_plugins"]
+htp_w4a8_down = "w4a8.vllm_down:register"
+
+[tool.setuptools]
+packages = ["w4a8"]
