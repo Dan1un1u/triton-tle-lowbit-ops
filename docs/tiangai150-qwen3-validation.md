@@ -2,6 +2,22 @@
 
 2026-12-02 至 12-03。验证对象为 Qwen3-30B-A3B-Instruct-2507。整模请求固定 32,768 输入、128 输出，并发 1。整模使用同一张板的两个逻辑设备，单算子使用该板的逻辑设备 0。
 
+## 跨芯片端到端口径
+
+正式对照沿用 910C 的 vLLM `FULL_DECODE_ONLY`。Prefill 按 8,192 token 分块，Decode 捕获 batch size 1，KV 页长 128，单板双 die TP=2，关闭前缀缓存和 profiler。复用 910C 的固定输入及 128 个输出 token 轨迹，每组两轮预热和十二轮计时。Prefill 从请求被调度计到首 token，Decode 从首 token 计到末 token，全请求采用 `LLM.generate` 的墙钟时间。
+
+SGLang eager 数据用于迁移诊断。天垓的 FlagTree vLLM 基础镜像通过了单 die 图测试。同板双 die 的 PyNccl AllReduce 及图重放在 CoreX `4.5.0.20260629` 环境通过。整模使用这个 CoreX 环境和独立挂载的 vLLM `0.24.0`、vLLM-Plugin-FL `0.3.0rc0`。910C 对照记录使用 vLLM `0.20.2`。
+
+BF16 权重分片后平均约 28.4 GiB/die，32K BF16 KV 缓存另占约 1.5 GiB/die。默认编译配置下每 die 的运行时内存加 32K KV 超出 32 GiB。关闭 Inductor 编译、设置可扩展显存段并分配 258 个 KV 页后，完成两轮预热和十二轮计时。每轮维持 8K Prefill 分块和 `FULL_DECODE_ONLY`，两个 die 各实际重放 127 次，输出 token 哈希与 910C 一致。无 CPU offload。
+
+| vLLM 0.24.0 + FL 的 BF16 | 十二轮中位数 |
+| --- | ---: |
+| Prefill | 61.465 s |
+| Decode | 6.428 s |
+| 全请求 | 67.899 s |
+
+原始记录位于 `u79:/data1/flagos-qwen3-tiangai150/reports/vllm-graph-32k-bf16-june-sampler/requests.json`。测量脚本为 `qwen3_int8/bench_vllm_graph_32k.py`。
+
 ## 环境与源码
 
 - 主机为 u79。PCIe 路径显示逻辑设备 0 和 1 同属物理插槽 10，各有 32 GiB HBM。
@@ -52,7 +68,7 @@ RMSNorm 和 SwiGLU 使用 CoreX `sgl_kernel` 的融合浮点实现对照。计�
 
 每组采 40 个设备事件样本。原始结果见 `u79:/data1/flagos-qwen3-tiangai150/reports/elementwise-native-env/result.jsonl`。
 
-## 整模输入与复跑
+## SGLang eager 迁移诊断
 
 原版 BF16 权重已比对冻结版本的分片布局和大小。W8A8 权重来自 RedHatAI/Qwen3-30B-A3B-Instruct-2507-quantized.w8a8 的公开版本 b2b37fb1c4cd5a5769b841ef1f672627b8304d8e，七个分片均匹配发布方的 SHA-256。
 
@@ -70,7 +86,7 @@ RMSNorm 和 SwiGLU 使用 CoreX `sgl_kernel` 的融合浮点实现对照。计�
 
 服务使用 Radix KV 回收路径，在每次请求结束、计时完成后清空缓存。Prefill 日志核对 `#cached-token: 0`。关闭 Radix 缓存的试验会在完成整次请求后触发 KV 池回收异常。两组全请求范围分别为 59.989–60.016 s 和 50.409–50.462 s。原始样本和配置位于 `u79:/data1/flagos-qwen3-tiangai150/reports/sglang-bf16-flush-32k/` 和 `u79:/data1/flagos-qwen3-tiangai150/reports/sglang-w8a8-flush-32k/`。
 
-## Transformer 分阶段 profiling
+## SGLang eager 的 Transformer 分阶段 profiling
 
 同一固定请求单独采样。两组各采集 16 次 Prefill forward 和前 18 次 Decode forward。每个 die 按 GPU 启动关联归集，表中取两个 die 的均值。每项按该组 GPU 区间的并集计时。动态定标行记录可独立识别的 INT8 定标 kernel，融合在专家路径里的操作归入 MoE 专家。
 
@@ -90,7 +106,7 @@ Prefill 的 GPU 时间主要省在 MoE，原生 W8A8 跑到了 cuInfer 的 INT8 
 
 CPU 调度范围单列统计。Prefill 约为 225.315 ms 和 101.475 ms，Decode 18 步约为 23.855 ms 和 23.527 ms。端到端加速比采用上面的关闭 profiler 数据。诊断原始 trace 和分析 JSONL 位于 `u79:/data1/flagos-qwen3-tiangai150/reports/sglang-bf16-flush-32k-profile/` 和 `u79:/data1/flagos-qwen3-tiangai150/reports/sglang-w8a8-flush-32k-profile/`。
 
-## FlagTree 通用 GEMM 的整模接入
+## SGLang eager 中的通用 GEMM 接入
 
 在镜像 `f7ca2198aa97` 上使用 FlagTree `0.6.0+iluvatar.git7d5dbab6`。试验把 Qwen3 第 0 层 Attention 的输出投影 `o_proj` 接到现有 `qwen3_int8/int8_gemm.py`。激活代码和逐 token 尺度仍由 SGLang 的动态 INT8 定标产生，权重采用发布检查点的逐通道尺度。GEMM 输出 BF16。
 
