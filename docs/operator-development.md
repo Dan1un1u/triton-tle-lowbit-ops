@@ -8,16 +8,16 @@
 
 有国产目标机时，在目标机的个人容器内开发和验证。当前从 910C 起步，同一容器里用服务器 CPU 跑 PyTorch 参考，用 NPU 跑 Triton-TLE。设备申请期间，可以先在手边的环境完成合同、CPU 参考和小用例。
 
-GEMM 的 `down_proj` 是已有的完整样例。先读懂参考的量化数学，再对照 Python 调用入口和 Triton-TLE kernel，最后看验证脚本怎样比较完整输出。 [PyTorch 参考](../w4a8/reference.py) · [Triton-TLE 实现](../w4a8/linear.py) · [验证脚本](../validate.py)
+Qwen3-30B 的 W8A8 expert Down 是第一轮样例。先读验证脚本里的独立 PyTorch 参考，再对照 Python 调用入口和 Triton-TLE kernel。 [Triton-TLE 实现](../qwen3_int8/int8_gemm.py) · [参考与验证脚本](../portable/verify.py)
 
 进入 910C 个人容器后，从仓库根目录执行下面的命令。
 
 ```bash
 cd /workspace
-python validate.py --device npu
+python -m portable.verify --device npu
 ```
 
-脚本用固定种子生成输入，覆盖尾块、INT4 符号边界、非零激活零点和零输出。确认 `TARGET` 是预期后端，且各行 `RESULT` 的 `pass` 为 `true`。有已配套的真实形状数据时，追加 `--fixture` 和该文件的路径。[样例与测试数据说明](../README.md)
+脚本按 Qwen3 的实际张量形状生成确定性输入，验证 expert Down、QKV 投影前 RMSNorm 和 SwiGLU。逐项记录相对 L2，检查 RMSNorm 的 BF16 残差以及 RMSNorm 和 SwiGLU 的零行。 [Qwen3 算子交接](handoff-910c.md)
 
 ## 先写算子合同
 
@@ -31,11 +31,11 @@ python validate.py --device npu
 | 测试形状 | 一个便于排错的小用例、一个边界用例、一个来自目标模型的用例。需要时分别覆盖 prefill 和 decode |
 | 计时边界 | 一条从输入就绪到输出可用。一条包括运行时必须做的动态量化、布局转换、KV 写页等实际工作 |
 
-例如 W4A8 `down_proj` 接受行优先的 U8 激活和沿 K 打包的有符号 INT4 权重，按输出通道读取权重 scale。kernel 将激活平移成 INT8，用 INT32 累加，再做零点补偿与反缩放。正确性样例输出 FP32，厂商性能对照将两边输出统一为 FP16。[GEMM 数值约定](../README.md)
+例如 Qwen3 W8A8 expert Down 接收有符号 INT8 激活和权重。激活按 token 定标，权重按输出通道定标，零点均为零。kernel 用 INT32 累加后应用两个 scale，正确性样例输出 BF16。做厂商计时时统一两边的输出精度。 [GEMM 数值约定](handoff-910c.md#输入输出合同)
 
 ## 写参考、实现和测试
 
-1. **先写独立 PyTorch 参考。** 用合同规定的量化码值和参数计算，覆盖舍入、裁剪、掩码和输出转换。GEMM 的现有 CPU 参考用 FP64 精确表示整数累加，最终按合同输出 FP32。
+1. **先写独立 PyTorch 参考。** 用合同规定的量化码值和参数计算，覆盖舍入、裁剪、掩码和输出转换。GEMM 的现有 CPU 参考用 FP64 精确表示整数累加，再施加尺度并按合同转换输出。
 2. **实现可调用的共用路径。** Python 入口接合同规定的参数，Triton-TLE kernel 完成设备上的计算。先选能通过小用例的实现。把按芯片选的 tile、布局和调度参数留在后端配置里，供芯片 Kernel 开发者试验。
 3. **按形状逐级对拍。** 依次跑小输入、边界和真实形状。用相同的量化输入和参数，比较完整输出。相对 L2 为 `||Y - Y_ref||₂ / ||Y_ref||₂`，每个验收用例严格低于 **1%**。参考范数为零时，实际输出全零记为通过，其余情况判为失败。
 4. **整理固定输入。** 提交小用例的生成脚本和种子。真实形状记录模型来源、输入、量化参数和数据校验值，便于在独立机器上原样复跑。调优时保留同一版本的固定输入。
@@ -54,10 +54,10 @@ python validate.py --device npu
 
 ## 当前算子开发中的交接点
 
-- **GEMM** 从已有 `down_proj` 练习。接目标 MoE 模型时，进一步从实际线性层或专家请求记录 M、N、K 和分组形状，选代表形状跑参考和厂商基线。
-- **Attention** 在 910C 先固定 8K 新 token、32K 总 KV、Q64×K128 的分页 prefill 用例。初始路径为 INT8 QK、浮点在线 Softmax、INT8 PV，V 用逐 KV head 的 scale，P 用固定 scale。分别与只换 FP16 PV、只换 log2 权重生成的候选做 A/B。每个候选用自己的同精度同实现参考，并核对真正的 vLLM 分页和派发。
+- **GEMM** 从 Qwen3 W8A8 expert Down 开始。TP=2 时先用 `M=1/8,N=2048,K=384` 做参考和厂商基线，再从实际专家请求记录分组、路由与写回。
+- **Attention** 在 910C 沿用 8K 新 token、32K 总 KV 的分页 Prefill。当前特化组合使用 INT8 QK、浮点在线 Softmax、BF16 PV。与通用路径对照前先明确 P/V 精度、尺度和页的合同，并核对 vLLM 分页与实际派发。
 - **Softmax** 单测交独立入口，整模与 Attention 负责人验证融合。已有 INT8 Softmax 保留为性能候选。涉及 log2 或 NR64 近似时，独立参考按同一指数、倒数近似和舍入规则计算。
-- **RMSNorm 和 SwiGLU** 分别写合同和测试。明确归一化或门控结束时的输出，以及后续量化是本算子输出的一部分还是下一算子的输入准备。
+- **RMSNorm 和 SwiGLU** 沿用 Qwen3 的前后接口。QKV 投影前的 RMSNorm 交付 INT8 码、逐 token scale 和 BF16 残差。SwiGLU 交付 expert Down 所需的 INT8 码和 scale。
 
 ## 交接给芯片 Kernel 开发者
 

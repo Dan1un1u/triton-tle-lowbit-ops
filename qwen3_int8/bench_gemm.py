@@ -33,7 +33,10 @@ def projection_weights(args, generator):
         vendor_weight = (weight.float() * weight_scale).half()
     if weight.shape != (N, K) or vendor_weight.shape != (N, K) or weight_scale.numel() != N:
         raise ValueError("unexpected expert down projection shape")
-    return weight, weight_scale.reshape(N, 1), vendor_weight
+    local_k = K // args.tp_size
+    start = args.tp_rank * local_k
+    columns = slice(start, start + local_k)
+    return weight[:, columns].contiguous(), weight_scale.reshape(N, 1), vendor_weight[:, columns].contiguous()
 
 
 def latency_samples(fn, accelerator, warmup, repeats):
@@ -54,6 +57,8 @@ def main():
     parser.add_argument("--device", required=True, choices=("cuda", "npu"))
     parser.add_argument("--int8-checkpoint", type=Path)
     parser.add_argument("--float-checkpoint", type=Path)
+    parser.add_argument("--tp-size", type=int, default=1)
+    parser.add_argument("--tp-rank", type=int, default=0)
     parser.add_argument("--rows", nargs="+", type=int, default=(1, 8, 64, 128))
     parser.add_argument("--warmup", type=int, default=20)
     parser.add_argument("--repeats", type=int, default=50)
@@ -62,6 +67,8 @@ def main():
         parser.error("supply both checkpoint paths to measure published weights")
     if min(args.warmup, args.repeats, *args.rows) < 1:
         parser.error("row counts, warmup and repeats must be positive")
+    if args.tp_size < 1 or K % args.tp_size or not 0 <= args.tp_rank < args.tp_size:
+        parser.error(f"tp-size must divide {K} and tp-rank must be in [0, tp-size)")
 
     if args.device == "npu":
         import torch_npu
@@ -92,6 +99,7 @@ def main():
     torch.set_num_threads(1)
     generator = torch.Generator().manual_seed(20261127)
     host_weight, host_weight_scale, host_vendor_weight = projection_weights(args, generator)
+    local_k = host_weight.shape[1]
     weight = host_weight.to(device)
     weight_scale = host_weight_scale.to(device)
     vendor_weight = host_vendor_weight.to(device)
@@ -103,7 +111,7 @@ def main():
     }), flush=True)
 
     for rows in args.rows:
-        activation = torch.randn((rows, K), generator=generator).half().to(device)
+        activation = torch.randn((rows, local_k), generator=generator).half().to(device)
         quant, scale = quantize(activation)
         out = torch.empty((rows, N), device=device, dtype=torch.float16)
 
@@ -135,7 +143,9 @@ def main():
             "activations": "seeded synthetic FP16",
             "m": rows,
             "n": N,
-            "k": K,
+            "k": local_k,
+            "tp_size": args.tp_size,
+            "tp_rank": args.tp_rank,
             "samples_per_arm": args.repeats,
             "relative_l2": error,
             "vendor_fp16_us": before,

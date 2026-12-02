@@ -48,7 +48,7 @@ docker exec -it -w /workspace flagos-alice-910c bash
 
 ## Git 仓库与分支
 
-全组共用 **`triton-tle-lowbit-ops`** 仓库，`main` 是团队开发主线。HTP W4A8 迁移归档在 **`archive/htp-w4a8-migration`**，对应已验证的提交 `24beb56`，内含源码和复跑说明。分页 Attention、Qwen3 W8A8 及相关打包改动按各自任务分支整理。 [项目仓库](https://github.com/Dan1un1u/triton-tle-lowbit-ops) · [W4A8 迁移归档](https://github.com/Dan1un1u/triton-tle-lowbit-ops/tree/archive/htp-w4a8-migration)
+全组共用 **`triton-tle-lowbit-ops`** 仓库，`main` 是团队开发主线。Qwen3-30B 的通用 kernel、910C 特化和复跑入口从 **`handoff/910c-kernels`** 获取，各成员据此建立任务分支。 [项目仓库](https://github.com/Dan1un1u/triton-tle-lowbit-ops) · [Qwen3 算子交接](handoff-910c.md)
 
 沿用旧检出的成员在个人仓库目录执行 `git remote set-url origin https://github.com/Dan1un1u/triton-tle-lowbit-ops.git` 更新远端地址。
 
@@ -63,7 +63,7 @@ docker exec -it -w /workspace flagos-alice-910c bash
 第一次在目标机开工，先在宿主机把代码取到自己的目录。下面的 `project_git_url` 和 `repo_dir` 填团队仓库地址和个人仓库路径。
 
 ```bash
-git clone "$project_git_url" "$repo_dir"
+git clone --branch handoff/910c-kernels "$project_git_url" "$repo_dir"
 ```
 
 个人容器挂载好这个目录后，在容器终端开任务分支。写完并通过测试后，暂存本次要提交的文件，核对改动，再记录提交号。下面以 Alice 修改 GEMM 为例。
@@ -73,9 +73,9 @@ cd /workspace
 git switch -c op/alice-gemm
 # 在这个分支修改源码，并在容器内跑测试
 git status --short
-git add -- w4a8/linear.py validate.py
+git add -- qwen3_int8/int8_gemm.py portable/verify.py
 git diff --cached
-git commit -m 'Update W4A8 GEMM'
+git commit -m 'Update Qwen3 W8A8 GEMM'
 git rev-parse HEAD
 ```
 
@@ -124,8 +124,8 @@ git rev-parse HEAD
 
 ## 第一轮怎么协作
 
-1. 算子负责人在 910C 的个人容器里复跑现有 W4A8 `down_proj`，提交命令、Git 提交号、输入及结果。
+1. 算子负责人在 910C 的个人容器里复跑 Qwen3 W8A8 expert Down，记录 TP=2 的 rank、命令、Git 提交号、输入及结果。
 2. 910C 的芯片 Kernel 开发者在自己的容器里自选空闲卡，按原样复跑对拍，补同卡 CANN FP16 结果。以能复跑并说明时延差距为本轮交接结果。
 3. 整模负责人从已有 910C 分页 Attention 用例继续，核对 vLLM 是否实际命中该 prefill 路径，复跑 prefill 和 decode 对照。
 
-机动成员从结果表中的缺项接工作。缺环境记录就按镜像模板独立复跑，缺同卡基线就补基线，缺整模派发证据就跟进 vLLM 日志。其余芯片到位后，先用 `down_proj` 复刻整套流程，再接入该卡的其余算子。
+机动成员从结果表中的缺项接工作。缺环境记录就按镜像模板独立复跑，缺同卡基线就补基线，缺整模派发证据就跟进 vLLM 日志。其余芯片到位后，先用 Qwen3 expert Down 复刻整套流程，再接入该卡的其余算子。

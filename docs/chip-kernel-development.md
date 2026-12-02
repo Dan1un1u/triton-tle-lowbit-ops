@@ -38,7 +38,7 @@ docker run --rm -it --pull=never \
    python -c "import torch, torch_npu; print((torch.ones(1, device='npu') + 1).cpu())"
    ```
 
-3. 在容器里运行 `python validate.py --device npu`，用真实 GEMM 验证 FlagTree 能编译并执行。当前脚本使用容器内逻辑设备 `npu:0`。用 H100 开发时改为 `--device cuda`。
+3. 在容器里运行 `python -m portable.verify --device npu`，用 Qwen3 的实际张量形状验证 FlagTree 编译和数值结果。当前脚本使用容器内逻辑设备 `npu:0`。用 H100 开发时改为 `--device cuda`。
 4. 记下本轮使用的镜像 ID、物理和逻辑设备、启动和验证命令。正式计时前再次检查同卡进程。遇到同时用卡，成员自行换卡或择时复测，用完结束自己的任务。
 
 宿主机有卡而个人容器看不到时，先核对传入的卡号和模板。接入、宿主机驱动、Docker 或公共镜像的问题，记录目标机、命令和报错，交给项目 leader 协调。PyTorch 能在设备上运行而 TLE kernel 编译失败时，由芯片 Kernel 开发者用最小失败用例排查 FlagTree 后端和 lowering。
@@ -49,10 +49,11 @@ docker run --rm -it --pull=never \
 2. 复跑小输入、边界和目标形状。默认在容器内用 CPU 计算独立 PyTorch 参考，用目标卡跑 kernel，比较完整输出，确认相对 L2 < 1%。编译或对拍失败时，记录首个失败形状、实际类型、版本和复现命令。
 3. 找到本芯片的厂商 FP16 算子入口。对齐输入形状、输出语义和输出精度，使用可比的计时边界，记录调用的库和 API。不同接口的布局准备或元数据工作写在测量记录中。
 
-现有 910C `down_proj` 的 FP16 对照使用 CANN 经 `torch_npu.npu_linear` 的路径。拿到算子负责人提供的 fixture 后，从容器里的仓库根目录运行下面的命令，按实际文件路径设置 `fixture`。 [现有厂商基线说明](../README.md)
+从 Qwen3 的 TP=2 单专家 Down 开始。910C 的厂商 FP16 对照用 CANN 的 `torch_npu.npu_linear`。从容器里的仓库根目录执行，两个变量分别指向已部署的 Qwen3 W8A8 和原始权重目录。脚本按 rank 切分权重，记录输入就绪与含动态量化的耗时。 [Qwen3 算子交接](handoff-910c.md)
 
 ```bash
-python bench_down.py --device npu --fixture "$fixture"
+python qwen3_int8/bench_gemm.py --device npu --tp-size 2 --tp-rank 0 --rows 1 8 \
+  --int8-checkpoint "$int8_checkpoint" --float-checkpoint "$float_checkpoint"
 ```
 
 ## 计时与性能优化
@@ -85,4 +86,4 @@ vLLM 请求与候选版本、实际派发、prefill、decode 和整模前后结�
 本轮结论和下一项改动
 ```
 
-在对应 PR 附复跑命令和摘要结果，把原始日志放在团队可访问的项目目录。芯片 Kernel 开发者在目标机复跑整模，vLLM 负责人统一对照条件并核对实际命中、融合和回退。当前先用已有的 `down_proj` 验证从收代码、选卡、进容器到交回 CANN 基线的全过程。
+在对应 PR 附复跑命令和摘要结果，把原始日志放在团队可访问的项目目录。芯片 Kernel 开发者在目标机复跑整模，vLLM 负责人统一对照条件并核对实际命中、融合和回退。当前用 Qwen3 W8A8 expert Down 验证从收代码、选卡、进容器到交回厂商基线的全过程。

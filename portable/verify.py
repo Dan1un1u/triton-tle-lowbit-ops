@@ -1,32 +1,35 @@
-"""Check the shared kernels against matching PyTorch computations on CPU."""
+"""Check the shared Qwen3-30B W8A8 kernels against matching PyTorch on CPU."""
 
 import argparse
 
 import torch
 
-from w4a8.reference import relative_l2
+from quant_attention.reference import relative_l2
 
-from .rmsnorm import rmsnorm_u8
+from .rmsnorm import qwen3_rmsnorm_quant
 from .swiglu import swiglu_int8
 
 
 def check_rmsnorm(device, rng):
-    x = torch.randn((3, 3072), generator=rng)
-    x[0].zero_()
-    x[1, :4] = torch.tensor([-20.0, 20.0, 0.015625, -0.015625])
-    gamma = torch.randn(3072, generator=rng, dtype=torch.float16)
-    sx, zx, sy, zy, eps = 0.03125, 137, 0.015625, 116, 1.0e-6
-    shadow = ((x * (1 / sx) + zx).clamp(0, 255) + 0.5).to(torch.int32)
-    centered = shadow - zx
-    square_sum = (centered * centered).sum(dim=1, dtype=torch.int32).float()
-    real_sum = (square_sum * sx) * sx
-    rho = 1.0 / (real_sum / x.shape[1] + eps).sqrt()
-    affine = centered.float() * gamma.float() * (sx * rho / sy)[:, None] + zy
-    expected = (affine.clamp(0, 255) + 0.5).to(torch.uint8)
-    actual = rmsnorm_u8(x.to(device), gamma.to(device), sx, zx, sy, zy, eps).cpu()
-    error = relative_l2((actual.float() - zy) * sy, (expected.float() - zy) * sy)
-    assert error < 0.01 and (actual[0] == zy).all(), error
-    print(f"RMSNorm U8 [3,3072] relative_L2={error:.8g} exact_codes={(actual == expected).sum().item()}/{actual.numel()}")
+    x = torch.randn((5, 2048), generator=rng).bfloat16()
+    residual = torch.randn(x.shape, generator=rng).bfloat16()
+    residual[0] = -x[0]
+    gamma = torch.randn(2048, generator=rng).bfloat16()
+    total = x.float() + residual.float()
+    unit = (total * torch.rsqrt(total.square().mean(-1, keepdim=True) + 1.0e-6)).bfloat16()
+    normalized = (unit.float() * gamma.float()).bfloat16().float()
+    scale = normalized.abs().amax(-1) / 127.0
+    divisor = torch.where(scale > 0, scale, 1.0)
+    expected = (normalized / divisor[:, None]).round().clamp(-127, 127).to(torch.int8)
+    actual, actual_scale, next_residual = (
+        tensor.cpu() for tensor in qwen3_rmsnorm_quant(x.to(device), residual.to(device), gamma.to(device))
+    )
+    error = relative_l2(actual.float() * actual_scale[:, None], expected.float() * scale[:, None])
+    scale_error = relative_l2(actual_scale, scale)
+    assert error < 0.01 and scale_error < 0.01 and torch.equal(next_residual, total.bfloat16())
+    assert not actual[0].any() and actual_scale[0] == 0
+    print(f"Qwen3 QKV input RMSNorm [5,2048] relative_L2={error:.8g} scale_relative_L2={scale_error:.8g} "
+          f"residual_exact=True exact_codes={(actual == expected).sum().item()}/{actual.numel()}")
 
 
 def check_swiglu(device, rng):
@@ -45,20 +48,24 @@ def check_swiglu(device, rng):
           f"exact_codes={(codes == expected).sum().item()}/{codes.numel()}")
 
 
-def check_w8a8(device):
+def check_w8a8(device, rng):
     from qwen3_int8.int8_gemm import scaled_int8_gemm
 
-    rng = torch.Generator(device="cpu").manual_seed(20261202)
-    a = torch.randint(-127, 128, (17, 128), generator=rng, dtype=torch.int8)
-    w = torch.randint(-127, 128, (64, 128), generator=rng, dtype=torch.int8)
-    sa = torch.rand(17, generator=rng) / 127 + 0.001
-    sw = torch.rand(64, generator=rng) / 127 + 0.001
-    accumulator = (a.double() @ w.double().T).float()
-    expected = (accumulator * sa[:, None] * sw[None, :]).half()
-    actual = scaled_int8_gemm(a.to(device), w.to(device), sa.to(device), sw.to(device)).cpu()
-    error = relative_l2(actual, expected)
-    assert error < 0.01, error
-    print(f"W8A8 [17,64,128] relative_L2={error:.8g}")
+    # One expert's Down projection at TP=2 has local K=768/2 and output N=2048.
+    n, k = 2048, 384
+    w = torch.randint(-127, 128, (n, k), generator=rng, dtype=torch.int8)
+    sw = (torch.rand(n, generator=rng) / 127 + 0.001).bfloat16()
+    device_w, device_sw = w.to(device), sw.to(device)
+    for rows in (1, 8):
+        a = torch.randint(-127, 128, (rows, k), generator=rng, dtype=torch.int8)
+        sa = torch.rand(rows, generator=rng) / 127 + 0.001
+        accumulator = (a.double() @ w.double().T).float()
+        expected = (accumulator * sa[:, None] * sw.float()[None, :]).bfloat16()
+        actual = scaled_int8_gemm(a.to(device), device_w, sa.to(device), device_sw,
+                                  output_dtype=torch.bfloat16).cpu()
+        error = relative_l2(actual, expected)
+        assert error < 0.01, error
+        print(f"Qwen3 W8A8 expert Down [M={rows},N={n},K={k}] relative_L2={error:.8g}")
 
 
 def main():
@@ -72,7 +79,7 @@ def main():
     rng = torch.Generator(device="cpu").manual_seed(20261202)
     check_rmsnorm(device, rng)
     check_swiglu(device, rng)
-    check_w8a8(device)
+    check_w8a8(device, rng)
 
 
 if __name__ == "__main__":
