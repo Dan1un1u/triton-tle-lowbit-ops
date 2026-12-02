@@ -89,3 +89,21 @@ RMSNorm 和 SwiGLU 使用 CoreX `sgl_kernel` 的融合浮点实现对照。计�
 Prefill 的 GPU 时间主要省在 MoE，原生 W8A8 跑到了 cuInfer 的 INT8 grouped GEMM，Attention 主核仍约 29.27 s，占 W8A8 Prefill GPU 活跃时间的约 91.5%。Decode 采样中，MoE 专家时间下降 269.5 ms，Attention 主核和 QK Norm、RoPE 基本持平。后者的热点包含 BF16 拷贝。
 
 CPU 调度范围单列统计。Prefill 约为 225.315 ms 和 101.475 ms，Decode 18 步约为 23.855 ms 和 23.527 ms。端到端加速比采用上面的关闭 profiler 数据。诊断原始 trace 和分析 JSONL 位于 `u79:/data1/flagos-qwen3-tiangai150/reports/sglang-bf16-flush-32k-profile/` 和 `u79:/data1/flagos-qwen3-tiangai150/reports/sglang-w8a8-flush-32k-profile/`。
+
+## FlagTree 通用 GEMM 的整模接入
+
+在镜像 `f7ca2198aa97` 上使用 FlagTree `0.6.0+iluvatar.git7d5dbab6`。试验把 Qwen3 第 0 层 Attention 的输出投影 `o_proj` 接到现有 `qwen3_int8/int8_gemm.py`。激活代码和逐 token 尺度仍由 SGLang 的动态 INT8 定标产生，权重采用发布检查点的逐通道尺度。GEMM 输出 BF16。
+
+两组容器均将 SGLang 动态定标的舍入调用改接至 FlagTree 通用 `libdevice.round`。在卡上用精确的正负半整数验证了舍入结果。替换 GEMM 的试验中，两个 die 均触发实际调用。Prefill 的 `M=2048` 各核对前 8 行，Decode 的 `M=1` 各核对整行，`N=K=2048`。独立 PyTorch 使用相同 INT8 输入、INT32 累加和相同尺度，输出转换至 BF16 后计算相对 L2。四组抽样均为 0。
+
+两组使用同一 FlagTree 镜像和同一 W8A8 检查点。关闭 profiler 并固定 32,768 输入、128 输出，每组一轮预热、三轮计时。服务端实际记录的每组 64 个正式和预热 Prefill 分块都重新计算。
+
+| 阶段 | 原生 W8A8 s | 首层 `o_proj` 用通用 GEMM s | 加速比 |
+| --- | ---: | ---: | ---: |
+| Prefill TTFT | 17.997 | 18.023 | 0.999× |
+| Decode | 19.781 | 19.915 | 0.993× |
+| 请求到末 token | 37.796 | 37.937 | 0.996× |
+
+本组接入后，全请求中位数增加 141.3 ms，约 0.37%。原生运行的全请求范围为 37.755–37.800 s，通用 GEMM 运行的范围为 37.920–37.942 s。前一节的 BF16 与原生 W8A8 对照来自 CoreX SGLang 镜像，表中两列均来自本节的 FlagTree 镜像。
+
+接入代码为 `qwen3_int8/sglang_t150_dense_gemm.py`。原始样本、命令和分 die 校验记录位于 `u79:/data1/flagos-qwen3-tiangai150/reports/sglang-w8a8-tle-round-stock/` 和 `u79:/data1/flagos-qwen3-tiangai150/reports/sglang-w8a8-tle-round-custom/`。
