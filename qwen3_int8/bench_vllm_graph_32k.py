@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 import random
 import statistics
 import struct
@@ -10,6 +11,22 @@ import time
 from pathlib import Path
 
 from qwen3_int8.bench_e2e import validate_model
+
+
+if __name__ == "bench_vllm_graph_32k":
+    if attention := os.environ.get("FLAGOS_T150_ATTENTION"):
+        from vllm_t150_attention import install
+
+        install(attention)
+    if os.environ.get("FLAGOS_T150_FLOAT_MOE") == "1":
+        from vllm_t150_ixformer import install_float_moe
+
+        install_float_moe()
+    if os.environ.get("FLAGOS_T150_IXFORMER") == "1":
+        from vllm_t150_ixformer import install
+
+        install(shared_gemm=os.environ.get("FLAGOS_T150_SHARED_GEMM") == "1",
+                verify_shared_gemm=os.environ.get("FLAGOS_T150_VERIFY") == "1")
 
 
 INPUT_TOKENS = 32768
@@ -78,9 +95,14 @@ class GraphReplayWorker:
         self.flagos_fixed_decode = FixedOutputTokens(self.model_runner, tokens)
         self.model_runner._sample = self.flagos_fixed_decode
         self.flagos_graph_replays = 0
+        self.flagos_prefill_profiler = None
+        self.flagos_prefill_trace_finished = False
         replay = torch.cuda.CUDAGraph.replay
 
         def counted(graph):
+            if self.flagos_prefill_profiler is not None and not self.flagos_prefill_trace_finished:
+                self.flagos_prefill_profiler.stop()
+                self.flagos_prefill_trace_finished = True
             replay(graph)
             self.flagos_graph_replays += 1
 
@@ -90,6 +112,10 @@ class GraphReplayWorker:
     def flagos_begin_graph_request(self):
         self.flagos_graph_replays = 0
         self.flagos_fixed_decode.begin()
+        if os.environ.get("FLAGOS_T150_VERIFY") == "1":
+            from vllm_t150_ixformer import enable_prefill_verification
+
+            enable_prefill_verification()
         return self.rank
 
     def flagos_finish_graph_request(self):
@@ -98,6 +124,28 @@ class GraphReplayWorker:
             "replaced": self.flagos_fixed_decode.finish(),
             "graph_replays": self.flagos_graph_replays,
         }
+
+    def flagos_start_prefill_trace(self):
+        if self.rank != 0:
+            return
+        import torch
+
+        self.flagos_prefill_profiler = torch.profiler.profile(
+            activities=[torch.profiler.ProfilerActivity.CPU, torch.profiler.ProfilerActivity.CUDA],
+        )
+        self.flagos_prefill_profiler.start()
+
+    def flagos_export_prefill_trace(self, path):
+        if self.rank == 0:
+            if not self.flagos_prefill_trace_finished:
+                raise RuntimeError("a decode replay did not mark the end of prefill")
+            self.flagos_prefill_profiler.export_chrome_trace(path)
+            self.flagos_prefill_profiler = None
+
+    def flagos_verify_shared_projection(self):
+        from vllm_t150_ixformer import verify_projection
+
+        return {"rank": self.rank, **verify_projection()}
 
 
 def measure(engine, ids, output, sampler, index):
@@ -156,6 +204,7 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--kv-blocks", default=260, type=int)
     parser.add_argument("--compile-mode", type=int, choices=(0,))
+    parser.add_argument("--prefill-trace", type=Path)
     parser.add_argument("--warmup", default=2, type=int)
     parser.add_argument("--repeats", default=12, type=int)
     args = parser.parse_args()
@@ -163,6 +212,17 @@ def main():
         parser.error("use a new output path and positive repeat count")
     if args.kv_blocks * BLOCK_SIZE < INPUT_TOKENS + OUTPUT_TOKENS:
         parser.error("KV blocks cannot hold the fixed request")
+    if args.prefill_trace and (args.repeats != 1 or args.prefill_trace.exists()):
+        parser.error("prefill tracing needs one sample and a new trace path")
+    float_moe = os.environ.get("FLAGOS_T150_FLOAT_MOE") == "1"
+    if float_moe and args.arm != "bf16":
+        parser.error("the floating-point MoE backend requires the BF16 arm")
+    shared_gemm = os.environ.get("FLAGOS_T150_SHARED_GEMM") == "1"
+    verify_shared_gemm = os.environ.get("FLAGOS_T150_VERIFY") == "1"
+    if shared_gemm and (args.arm != "w8a8" or os.environ.get("FLAGOS_T150_IXFORMER") != "1"):
+        parser.error("the shared GEMM requires the ixFormer W8A8 arm")
+    if verify_shared_gemm and (not shared_gemm or args.repeats != 1 or args.prefill_trace):
+        parser.error("shared GEMM verification uses a separate one-request run")
 
     method = validate_model(args.model, "float" if args.arm == "bf16" else "int8")
     if args.arm == "w8a8" and method != "compressed-tensors":
@@ -182,7 +242,12 @@ def main():
         worker_extension_cls="bench_vllm_graph_32k.GraphReplayWorker",
     )
     report = dict(
-        completed=False, profiler=False, arm=args.arm, vllm=__version__, options=options,
+        completed=False, profiler=bool(args.prefill_trace), arm=args.arm, vllm=__version__, options=options,
+        attention=os.environ.get("FLAGOS_T150_ATTENTION", "triton"),
+        floating_moe="ixformer" if float_moe else None,
+        quantized_backend="ixformer" if os.environ.get("FLAGOS_T150_IXFORMER") == "1" else None,
+        shared_projection="model.layers.0.self_attn.o_proj" if shared_gemm else None,
+        verify_shared_projection=verify_shared_gemm,
         input_tokens=INPUT_TOKENS, output_tokens=OUTPUT_TOKENS,
         input_token_sha256=INPUT_HASH, output_token_sha256=OUTPUT_HASH, warmup=[], samples=[],
     )
@@ -203,7 +268,16 @@ def main():
     sampler = SamplingParams(temperature=0, max_tokens=OUTPUT_TOKENS, ignore_eos=True)
     for stage, count in (("warmup", args.warmup), ("samples", args.repeats)):
         for index in range(count):
+            if args.prefill_trace and stage == "samples":
+                engine.collective_rpc("flagos_start_prefill_trace", timeout=60)
             sample = measure(engine, ids, output, sampler, index)
+            if args.prefill_trace and stage == "samples":
+                engine.collective_rpc("flagos_export_prefill_trace", timeout=120, args=(str(args.prefill_trace),))
+            if verify_shared_gemm and stage == "samples":
+                proof = engine.collective_rpc("flagos_verify_shared_projection", timeout=120)
+                if sorted(worker["rank"] for worker in proof) != [0, 1]:
+                    raise RuntimeError(f"missing shared projection results: {proof}")
+                report["shared_projection_correctness"] = proof
             report[stage].append(sample)
             save(args.output, report)
             print("FLAGOS_GRAPH_SAMPLE", stage, json.dumps(sample), flush=True)

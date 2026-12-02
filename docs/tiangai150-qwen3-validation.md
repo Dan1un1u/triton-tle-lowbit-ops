@@ -18,6 +18,42 @@ BF16 权重分片后平均约 28.4 GiB/die，32K BF16 KV 缓存另占约 1.5 GiB
 
 原始记录位于 `u79:/data1/flagos-qwen3-tiangai150/reports/vllm-graph-32k-bf16-june-sampler/requests.json`。测量脚本为 `qwen3_int8/bench_vllm_graph_32k.py`。
 
+### vLLM BF16 Prefill Profiling
+
+用同一固定请求在 rank 0 采集一次 Prefill trace，采集在首次 Decode 图重放前结束。共捕获 192 次 `kernel_unified_attention` 调用，四个 8K 分块、每块 48 层。各块实际需要读取到 8K、16K、24K 和 32K 总 KV，其 Attention 核时间累计为 3.59、10.62、17.67 和 24.75 s。
+
+| rank 0 核函数 | 累计设备时间 |
+| --- | ---: |
+| Triton `kernel_unified_attention` | 56.624 s |
+| `fused_moe_kernel` | 2.570 s |
+| ixCCL BF16 AllReduce | 0.650 s |
+
+Attention 占该 rank 的 GPU 核函数累计时间 92.1%。最后一个分块的 Attention 逐层中位数为 515.3 ms。已有 ixFormer 同形状 FP16 Attention 单测从 Q 和分页 KV 就绪计时，为 23.988 ms。该单测与 BF16 整模的精度和派发不同，可用于选择优先验证的后端。
+
+原始 trace 位于 `u79:/data1/flagos-qwen3-tiangai150/reports/vllm-graph-32k-bf16-june-prefill-profile/prefill-rank0.json`。性能比较使用关闭 profiler 的十二轮中位数。
+
+### 单板双 die 的 vLLM 整模对照
+
+在同一张天垓 150 板上，三组都在 Prefill 和 Decode 调用 CoreX 4.5.0.20260629 的 ixFormer 分页 Attention。KV 缓存为 BF16，每层的 K、V 分别按 `[页, KV头, 页内token, head_dim]` 连续分配，直接读取 vLLM 写入的页。浮点组使用原始 Qwen3-30B-A3B-Instruct-2507 权重和 ixFormer 的 BF16 分组 GEMM、GEMV。W8A8 使用已归档的 `compressed-tensors` 检查点和 ixFormer 的逐 token 动态定标、稠密 INT8 投影、Prefill 分组 GEMM 和 Decode 分组 GEMV。
+
+| 路径 | Prefill 中位数（s） | Decode 中位数（s） | 全请求中位数（s） | 全请求样本范围（s） |
+| --- | ---: | ---: | ---: | ---: |
+| 原版 BF16、ixFormer Attention 和 MoE | 5.867 | 2.871 | 8.747 | 8.737–8.750 |
+| 厂商 W8A8 | 5.259 | 2.624 | 7.892 | 7.890–7.896 |
+| 厂商 W8A8 加首层 `o_proj` Triton-TLE GEMM | 5.271 | 2.644 | 7.925 | 7.918–7.936 |
+
+相对同卡 BF16，厂商 W8A8 的 Prefill、Decode 和全请求加速比分别为 1.116×、1.094× 和 1.108×。只接入厂商 Attention 时，BF16 的三项中位数为 7.496、3.386、10.890 s。再接入厂商 BF16 MoE 后，Prefill 降至 5.867 s。这次 W8A8 对照采用后者作为浮点基线。
+
+910C 现有 BF16 同负载结果为 2.096、1.579、3.685 s，对应天垓 BF16 的时延倍数为 2.80、1.82、2.37。两台机器的 vLLM 版本、后端和缓存池容量不同。910C 归档的优化 W8A8 路径为 1.740、1.055、2.799 s，包含 INT8 KV 和 910C 特化 Attention。跨芯片结果反映各自现有系统栈。
+
+TLE 组只换首层 `model.layers.0.self_attn.o_proj` 的矩阵乘和缩放写回，沿用 ixFormer 的激活定标及该层的 INT8 权重。每个 die 在真实请求的 Prefill `M=8192` 取前 8 行，在 Decode 图重放取 `M=1`，两种形状均为 `N=K=2048`。以相同 INT8 码和尺度计算 PyTorch INT32 累加及 BF16 输出，四组相对 L2 均为 0。验证单独运行，正式计时关闭张量取样。该替换使同卡 W8A8 全请求中位数增加 33.3 ms，约 0.42%。
+
+三组使用同一容器基础镜像 `f7ca2198aa97`、vLLM `0.24.0`、Plugin-FL `0.3.0rc0`、PyTorch `2.10.0+corex.4.5.0.20260629`、ixFormer `0.7.0+corex.4.5.0.20260629` 和 FlagTree `0.6.0+iluvatar.git7d5dbab6`。`vllm_t150_attention.py` 与 `vllm_t150_ixformer.py` 用于当前驱动环境的算子派发和布局对接。直接运行厂商 CoreX 5.1 整镜像在 `cudaGetDeviceCount` 报错 803。
+
+复跑时用 `bench_vllm_graph_32k.py --compile-mode 0 --kv-blocks 258`，并传入对应模型、原始 BF16 tokenizer、固定轨迹和新的输出路径。三组均设 `FLAGOS_T150_ATTENTION=prefill-decode`。浮点组设 `FLAGOS_T150_FLOAT_MOE=1`，两组 W8A8 设 `FLAGOS_T150_IXFORMER=1`，TLE 组另设 `FLAGOS_T150_SHARED_GEMM=1`。TLE 对拍另设 `FLAGOS_T150_VERIFY=1` 并传入 `--warmup 0 --repeats 1`。
+
+原始样本在 `u79:/data1/flagos-qwen3-tiangai150/reports/` 下的 `vllm-graph-32k-bf16-ixformer-attn-float-moe/`、`vllm-graph-32k-w8a8-ixformer-attn/`、`vllm-graph-32k-w8a8-ixformer-attn-tle-verify/` 和 `vllm-graph-32k-w8a8-ixformer-attn-tle-measure/`。只替换 Attention 的 BF16 结果位于 `vllm-graph-32k-bf16-ixformer-attn/`。每组日志和 `requests.json` 记录实际派发、两 die 图重放次数和逐轮时延。
+
 ## 环境与源码
 
 - 主机为 u79。PCIe 路径显示逻辑设备 0 和 1 同属物理插槽 10，各有 32 GiB HBM。
