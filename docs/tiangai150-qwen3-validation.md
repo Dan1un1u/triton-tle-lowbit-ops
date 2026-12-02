@@ -1,6 +1,6 @@
 # 天垓 150 Qwen3-30B 迁移验证
 
-2026-12-02。验证对象为 Qwen3-30B-A3B-Instruct-2507。整模请求固定 32,768 输入、128 输出，并发 1。整模使用同一张板的两个逻辑设备，单算子使用该板的逻辑设备 0。
+2026-12-02 至 12-03。验证对象为 Qwen3-30B-A3B-Instruct-2507。整模请求固定 32,768 输入、128 输出，并发 1。整模使用同一张板的两个逻辑设备，单算子使用该板的逻辑设备 0。
 
 ## 环境与源码
 
@@ -41,8 +41,51 @@ GEMM 比较同一层同一专家的 CoreX FP16 Linear 和通用 W8A8 GEMM，K=38
 | 64 | 11.59 | 11.78 | 77.92 |
 | 2,048 | 48.73 | 188.48 | 310.82 |
 
+RMSNorm 和 SwiGLU 使用 CoreX `sgl_kernel` 的融合浮点实现对照。计时从输入就绪到输出完成。RMSNorm 包含残差相加，低比特实现含逐 token 定标，两侧均预分配输出或复用输入缓冲。
+
+| 单算子 | M | 厂商浮点 µs | 通用 INT8 µs | 加速比 | 同精度相对 L2 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| BF16 residual RMSNorm，宽度 2,048 | 1 | 5.937 | 5.808 | 1.022× | 0 |
+| BF16 residual RMSNorm，宽度 2,048 | 2,048 | 63.560 | 66.625 | 0.954× | 0.03828% |
+| FP16 SwiGLU，宽度 384 | 1 | 3.623 | 4.190 | 0.865× | 0 |
+| FP16 SwiGLU，宽度 384 | 2,048 | 13.210 | 14.873 | 0.888× | 2.052×10⁻⁶% |
+
+每组采 40 个设备事件样本。原始结果见 `u79:/data1/flagos-qwen3-tiangai150/reports/elementwise-native-env/result.jsonl`。
+
 ## 整模输入与复跑
 
 原版 BF16 权重已比对冻结版本的分片布局和大小。W8A8 权重来自 RedHatAI/Qwen3-30B-A3B-Instruct-2507-quantized.w8a8 的公开版本 b2b37fb1c4cd5a5769b841ef1f672627b8304d8e，七个分片均匹配发布方的 SHA-256。
 
-固定请求驱动为 qwen3_int8/bench_fixed_request.py。它用实际的流式 token ID 和 usage 核对输入、输出长度，分别记录 TTFT、首 token 后的 Decode、请求到末 token 和 SSE 完成时间。性能报告应记录服务端图配置，并用关闭 profiler 的样本比较。诊断 trace 单独采集。
+固定输入由 qwen3_int8/bench_fixed_request.py 生成。SGLang 基准通过 `/generate` 的流式响应校验输入和输出 token 数，分别记录 TTFT、首 token 后的 Decode 和请求到末 token。vLLM 请求驱动还会核对逐次返回的 token ID 并记录 SSE 完成时间。
+
+2026-12-03，在同一张板的两个 die 上，CoreX SGLang 原版 BF16 和原生 W8A8 各完成一轮 32K 预热和三轮正式请求。每轮核对服务端返回的 32,768 输入和 128 输出，并确认首个流式响应仅含一个生成 token。正式计时关闭 profiler、CUDA Graph、分段图和重叠调度，Prefill 按 2,048 token 分块，BF16 KV 池限制为 33,024 token。模型最大上下文也设置为 33,024，给请求保留调度器的长度余量。
+
+| 阶段 | BF16 三轮中位数 | W8A8 三轮中位数 | 加速比 |
+| --- | ---: | ---: | ---: |
+| Prefill TTFT | 36.429 s | 30.521 s | 1.194× |
+| Decode | 23.578 s | 19.912 s | 1.184× |
+| 请求到末 token | 60.009 s | 50.432 s | 1.190× |
+
+两组使用 CoreX SGLang `0.0.0.dev12226+g56e19b7a9`，镜像 ID 为 `dc67a0a57f53`。两组均关闭 FlagGems 的 ATen 替换，保留镜像自带的融合算子派发。SGLang Attention 走默认 Triton 后端，两组都存储 BF16 KV。W8A8 启动日志确认使用 `compressed-tensors`，激活动态逐 token 定标，权重静态逐通道定标。
+
+服务使用 Radix KV 回收路径，在每次请求结束、计时完成后清空缓存。Prefill 日志核对 `#cached-token: 0`。关闭 Radix 缓存的试验会在完成整次请求后触发 KV 池回收异常。两组全请求范围分别为 59.989–60.016 s 和 50.409–50.462 s。原始样本和配置位于 `u79:/data1/flagos-qwen3-tiangai150/reports/sglang-bf16-flush-32k/` 和 `u79:/data1/flagos-qwen3-tiangai150/reports/sglang-w8a8-flush-32k/`。
+
+## Transformer 分阶段 profiling
+
+同一固定请求单独采样。两组各采集 16 次 Prefill forward 和前 18 次 Decode forward。每个 die 按 GPU 启动关联归集，表中取两个 die 的均值。每项按该组 GPU 区间的并集计时。动态定标行记录可独立识别的 INT8 定标 kernel，融合在专家路径里的操作归入 MoE 专家。
+
+| 路径 | BF16 Prefill s | W8A8 Prefill s | BF16 Decode 18 步 ms | W8A8 Decode 18 步 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Attention 主核与 KV | 29.272 | 29.274 | 742.548 | 741.704 |
+| QK Norm、RoPE 及其搬运 | 0.529 | 0.539 | 409.722 | 410.608 |
+| QKV 与 O 投影 | 0.370 | 0.143 | 55.685 | 26.514 |
+| MoE 专家 | 6.504 | 0.943 | 335.089 | 65.565 |
+| MoE 路由与 TopK | 0.039 | 0.039 | 22.357 | 23.438 |
+| 显式动态 INT8 定标 | 0 | 0.049 | 0 | 8.200 |
+| die 间通信 | 0.876 | 0.907 | 97.998 | 82.584 |
+| 残差与 Norm | 0.060 | 0.060 | 13.691 | 13.647 |
+| GPU 活跃时间 | 37.710 | 31.979 | 1,702.549 | 1,392.679 |
+
+Prefill 的 GPU 时间主要省在 MoE，原生 W8A8 跑到了 cuInfer 的 INT8 grouped GEMM，Attention 主核仍约 29.27 s，占 W8A8 Prefill GPU 活跃时间的约 91.5%。Decode 采样中，MoE 专家时间下降 269.5 ms，Attention 主核和 QK Norm、RoPE 基本持平。后者的热点包含 BF16 拷贝。
+
+CPU 调度范围单列统计。Prefill 约为 225.315 ms 和 101.475 ms，Decode 18 步约为 23.855 ms 和 23.527 ms。端到端加速比采用上面的关闭 profiler 数据。诊断原始 trace 和分析 JSONL 位于 `u79:/data1/flagos-qwen3-tiangai150/reports/sglang-bf16-flush-32k-profile/` 和 `u79:/data1/flagos-qwen3-tiangai150/reports/sglang-w8a8-flush-32k-profile/`。
