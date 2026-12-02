@@ -1,5 +1,7 @@
 # Triton-TLE W4A8 迁移
 
+910C 特化源码、共用 kernel 入口和交接口径见[低比特算子交接](docs/handoff-910c.md)。
+
 首个实现是 Llama 3.2 3B Instruct 无旋转的 `down_proj`。H100 和昇腾从同一份 Triton-TLE 源码编译，验收项为 FP32 投影输出相对 PyTorch 同精度参考的 L2 误差严格低于 1%。
 
 ## 数值约定

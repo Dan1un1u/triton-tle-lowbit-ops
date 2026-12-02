@@ -12,4 +12,4 @@ htp_w4a8_down = "w4a8.vllm_down:register"
 flagos_tle_attention = "quant_attention.vllm_ascend:register"
 
 [tool.setuptools]
-packages = ["w4a8", "quant_attention"]
+packages = ["w4a8", "quant_attention", "portable"]
