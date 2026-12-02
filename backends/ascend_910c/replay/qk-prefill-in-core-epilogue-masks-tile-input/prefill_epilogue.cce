@@ -1,0 +1,103 @@
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+template <typename Pointer>
+struct DeviceView1D {
+    Pointer allocated;
+    Pointer aligned;
+    int64_t offset;
+    int64_t size;
+    int64_t stride;
+};
+
+using GMView = DeviceView1D<__gm__ float *>;
+
+namespace {
+constexpr int rows = 64;
+constexpr int head_dim = 128;
+constexpr int tokens = 32;
+constexpr int heads_per_token = 16;
+constexpr int heads_per_tile = 2;
+constexpr int block_bytes = 32;
+constexpr int float_lanes = 64;
+constexpr int float_block_lanes = 8;
+constexpr int half_lanes = 128;
+constexpr int elements = rows * head_dim;
+constexpr uint64_t all = ~uint64_t{0};
+constexpr float mass_min = 4.248354255291589e-18f;
+constexpr float mass_max = 2.3538526683702e17f;
+constexpr float scale_limit = 0x1p64f;
+}
+
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_prefill_epilogue(
+    GMView *numerator, GMView *output_bits, GMView *raw_flags,
+    int64_t mass_offset,
+    float value_scale, int32_t has_key, int32_t active) {
+    // The mixed kernel drains the probability transfers before these UB regions are reused.
+    auto *values = reinterpret_cast<__ubuf__ float *>(0);
+    auto *out = reinterpret_cast<__ubuf__ uint16_t *>(32768);
+    auto *inverse = reinterpret_cast<__ubuf__ float *>(49152);
+    auto *expanded = reinterpret_cast<__ubuf__ float *>(49408);
+    auto *ones = reinterpret_cast<__ubuf__ float *>(51456);
+    auto *lower = reinterpret_cast<__ubuf__ uint8_t *>(51712);
+    auto *upper = reinterpret_cast<__ubuf__ uint8_t *>(51744);
+    auto *safe_mass = reinterpret_cast<__ubuf__ float *>(51808);
+    auto *mass = reinterpret_cast<__ubuf__ float *>(mass_offset);
+
+    const bool write = active && value_scale > 0.0f && value_scale <= scale_limit;
+    set_mask_norm();
+    if (write && has_key) {
+        // Emit the bit masks directly from the Vector pipeline. The grouped fallback
+        // consumes them after the mixed kernel and overwrites both halves on rejection.
+        set_vector_mask(0, all);
+        copy_gm_to_ubuf(values, numerator->aligned + numerator->offset,
+                        0, 1, elements * sizeof(float) / block_bytes, 0, 0);
+        set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+        vcmpvs_ge(lower, mass, static_cast<float>(mass_min), 1, 1, 1, 1, 8);
+        vcmpvs_le(upper, mass, static_cast<float>(mass_max), 1, 1, 1, 1, 8);
+        vector_dup(ones, 1.0f, 1, 1, 1, 8, 0);
+        vmaxs(safe_mass, mass, static_cast<float>(mass_min), 1, 1, 1, 8, 8, false, false);
+        pipe_barrier(PIPE_V);
+        vdiv(inverse, ones, safe_mass, 1, 1, 1, 1, 8, 8, 8);
+        pipe_barrier(PIPE_V);
+        vmuls(inverse, inverse, value_scale, 1, 1, 1, 8, 8);
+        pipe_barrier(PIPE_V);
+        vbrcb(reinterpret_cast<__ubuf__ uint32_t *>(expanded),
+              reinterpret_cast<__ubuf__ uint32_t *>(inverse), 1, float_block_lanes,
+              rows / float_block_lanes);
+        pipe_barrier(PIPE_V);
+        wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+        constexpr int row_blocks = head_dim / float_block_lanes;
+        vmul(values, values, expanded, rows, 1, 1, 0, row_blocks, row_blocks, 1);
+        vmul(values + float_lanes, values + float_lanes, expanded, rows, 1, 1, 0, row_blocks, row_blocks, 1);
+        pipe_barrier(PIPE_V);
+#ifdef FLAGOS_BF16
+        vconv_f322bf16r(reinterpret_cast<__ubuf__ __bf16 *>(out), values,
+                       elements / float_lanes, 1, 1, 4, 8);
+#else
+        vconv_f322f16r(reinterpret_cast<__ubuf__ __fp16 *>(out), values,
+                      elements / float_lanes, 1, 1, 4, 8);
+#endif
+    } else {
+        // No mapped visible keys is an accepted zero. Unusable scales go to fallback.
+        set_vector_mask(0, (uint64_t{1} << 16) - 1);
+        vector_dup(reinterpret_cast<__ubuf__ int32_t *>(lower), write ? -1 : 0, 1, 1, 1, 8, 0);
+        if (write) {
+            set_vector_mask(all, all);
+            vector_dup(reinterpret_cast<__ubuf__ __fp16 *>(out), static_cast<__fp16>(0.0f),
+                       elements / half_lanes, 1, 1, 8, 0);
+        }
+    }
+    set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+    wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+    copy_ubuf_to_gm(raw_flags->aligned + raw_flags->offset, lower, 0, 1, 2, 0, 0);
+    if (write) {
+        auto *dst = reinterpret_cast<__gm__ uint16_t *>(output_bits->aligned + output_bits->offset);
+        constexpr int blocks_per_token = heads_per_tile * head_dim * sizeof(uint16_t) / block_bytes;
+        constexpr int destination_gap = (heads_per_token - heads_per_tile) *
+                                        head_dim * sizeof(uint16_t) / block_bytes;
+        copy_ubuf_to_gm(dst, out, 0, tokens, blocks_per_token, 0, destination_gap);
+    }
+    set_vector_mask(all, all);
+}

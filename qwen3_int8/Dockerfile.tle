@@ -1,0 +1,6 @@
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+WORKDIR /opt/flagos-qwen3-int8
+COPY pyproject.toml int8_gemm.py vllm_int8_plugin.py bench_e2e.py bench_gemm.py ./
+RUN python3 -m pip install --no-deps --no-build-isolation --no-index .

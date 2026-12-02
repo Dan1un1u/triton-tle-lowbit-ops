@@ -1,0 +1,238 @@
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+#ifndef FLAGOS_STREAM_BAND
+#define FLAGOS_STREAM_BAND 2048
+#endif
+#ifndef FLAGOS_PACK_BATCH_STATS
+#define FLAGOS_PACK_BATCH_STATS 0
+#endif
+
+namespace {
+constexpr int Rows = 4;
+constexpr int QueryRows = 128;
+constexpr int QueryTokens = 8192;
+constexpr int Keys = FLAGOS_STREAM_BAND;
+constexpr bool DynamicScale = Keys == 1024;
+constexpr bool BatchStatistics = FLAGOS_PACK_BATCH_STATS;
+constexpr int Cores = 48;
+constexpr int FloatLanes = 64;
+constexpr int HalfLanes = 128;
+constexpr int Elements = Rows * Keys;
+constexpr int BlockBytes = 32;
+constexpr uint64_t Mask = ~uint64_t{0};
+constexpr int Raw = 0;
+constexpr int Short = Raw + Elements;
+constexpr int Weight = Short + Elements * sizeof(__fp16);
+constexpr int Phase = Weight + Elements * sizeof(float);
+constexpr int Reduce = Phase + Elements * sizeof(float);
+constexpr int Peak = Reduce + Rows * (Keys / 2) * sizeof(float);
+constexpr int QScale = Peak + (DynamicScale ? Rows * (Keys / 2) * sizeof(float) : 0);
+constexpr int PScale = QScale + Rows * BlockBytes;
+constexpr int MassStore = PScale + Rows * BlockBytes;
+static_assert(MassStore + BlockBytes < 192 * 1024);
+
+template<typename T>
+[aicore] __attribute__((always_inline))
+__ubuf__ T *scratch(int offset) {
+    return reinterpret_cast<__ubuf__ T *>(offset);
+}
+
+[aicore] __attribute__((always_inline))
+void zero_tail(__ubuf__ float *data, int visible) {
+    if (visible >= Keys) {
+        return;
+    }
+    const int whole = visible / FloatLanes;
+    const int rest = visible % FloatLanes;
+    if (rest) {
+        set_vector_mask(0, Mask << rest);
+        vector_dup(data + whole * FloatLanes, 0.f, 1, 1, 1, 8, 0);
+    }
+    const int begin = whole + (rest > 0);
+    if (begin < Keys / FloatLanes) {
+        set_vector_mask(0, Mask);
+        vector_dup(data + begin * FloatLanes, 0.f, Keys / FloatLanes - begin, 1, 1, 8, 0);
+    }
+    set_vector_mask(0, Mask);
+}
+
+template<bool Max>
+[aicore] __attribute__((always_inline))
+void combine(__ubuf__ float *destination, __ubuf__ float *left, __ubuf__ float *right, int repeats) {
+    if constexpr (Max) {
+        vmax(destination, left, right, repeats, 1, 1, 1, 8, 8, 8);
+    } else {
+        vadd(destination, left, right, repeats, 1, 1, 1, 8, 8, 8);
+    }
+    pipe_barrier(PIPE_V);
+}
+
+template<bool Max>
+[aicore] __attribute__((always_inline))
+void reduce(__ubuf__ float *destination, __ubuf__ float *source) {
+    set_vector_mask(0, Mask);
+    combine<Max>(destination, source, source + Keys / 2, Keys / 2 / FloatLanes);
+    for (int stride = Keys / 4; stride >= FloatLanes; stride /= 2) {
+        combine<Max>(destination, destination, destination + stride, stride / FloatLanes);
+    }
+    for (int stride = FloatLanes / 2; stride >= BlockBytes / sizeof(float); stride /= 2) {
+        set_vector_mask(0, (uint64_t{1} << stride) - 1);
+        combine<Max>(destination, destination, destination + stride, 1);
+    }
+    set_vector_mask(0, Mask);
+}
+
+// Keep the sum and peak trees on the same barrier schedule for all four rows.
+template<int Width>
+[aicore] __attribute__((always_inline))
+void reduce_band_stats(__ubuf__ float *sum, __ubuf__ float *peak, __ubuf__ float *weights) {
+    constexpr int SourceStride = Width * sizeof(float) / BlockBytes;
+    constexpr int StatsStride = SourceStride / 2;
+    static_assert(SourceStride <= 255);
+    set_vector_mask(0, Mask);
+    for (int offset = 0; offset < Width / 2; offset += FloatLanes) {
+        auto *left = weights + offset;
+        auto *right = left + Width / 2;
+        vadd(sum + offset, left, right, Rows, 1, 1, 1, StatsStride, SourceStride, SourceStride);
+        vmax(peak + offset, left, right, Rows, 1, 1, 1, StatsStride, SourceStride, SourceStride);
+    }
+    pipe_barrier(PIPE_V);
+    for (int size = Width / 4; size >= BlockBytes / sizeof(float); size /= 2) {
+        if (size < FloatLanes) {
+            set_vector_mask(0, (uint64_t{1} << size) - 1);
+        }
+        for (int offset = 0; offset < size; offset += FloatLanes) {
+            auto *sum_left = sum + offset;
+            auto *peak_left = peak + offset;
+            vadd(sum_left, sum_left, sum_left + size, Rows, 1, 1, 1, StatsStride, StatsStride, StatsStride);
+            vmax(peak_left, peak_left, peak_left + size, Rows, 1, 1, 1, StatsStride, StatsStride, StatsStride);
+        }
+        pipe_barrier(PIPE_V);
+    }
+    set_vector_mask(0, Mask);
+}
+}  // namespace
+
+#ifndef FLAGOS_PV_HELPERS_ONLY
+extern "C" __global__ [aicore] void flagos_stream_pack_p8(
+    __gm__ int8_t *scores, __gm__ __fp16 *coefficient, __gm__ int32_t *lengths,
+    __gm__ int32_t *plan, __gm__ float *inverse_step, __gm__ float *phase_table,
+    __gm__ int8_t *probability, __gm__ float *mass) {
+    const int bands = plan[0];
+    const int context = bands * Keys;
+    auto *raw = scratch<int8_t>(Raw);
+    auto *half = scratch<__fp16>(Short);
+    auto *weight = scratch<float>(Weight);
+    auto *phase = scratch<float>(Phase);
+    auto *sum = scratch<float>(Reduce);
+    auto *peak = scratch<float>(Peak);
+    auto *q_scale = scratch<__fp16>(QScale);
+    auto *p_scale = scratch<float>(PScale);
+    auto *mass_block = scratch<float>(MassStore);
+    set_mask_norm();
+    for (int job = get_block_idx(); job < 24 * QueryRows / Rows; job += Cores) {
+        const int task = job / (QueryRows / Rows);
+        const int group = job % (QueryRows / Rows);
+        const int row_start = task * QueryRows + group * Rows;
+        const int full = plan[2 + 3 * task];
+        copy_gm_to_ubuf(q_scale, coefficient + row_start * (BlockBytes / sizeof(__fp16)),
+                        0, 1, Rows, 0, 0);
+        if constexpr (!DynamicScale) {
+            copy_gm_to_ubuf(p_scale, inverse_step + row_start * (BlockBytes / sizeof(float)),
+                            0, 1, Rows, 0, 0);
+        }
+        for (int row = 0; row < Rows; ++row) {
+            const int phase_row = (lengths[row_start + row] - 1 - (context - QueryTokens)) & 255;
+            copy_gm_to_ubuf(phase + row * Keys, phase_table + phase_row * Keys,
+                            0, 1, Keys * sizeof(float) / BlockBytes, 0, 0);
+        }
+        for (int band = 0; band <= full; ++band) {
+            copy_gm_to_ubuf(raw, scores + row_start * context + band * Keys,
+                            0, Rows, Keys / BlockBytes, (context - Keys) / BlockBytes, 0);
+            set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+            wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+            set_vector_mask(Mask, Mask);
+            vconv_s82f16(half, raw, Elements / HalfLanes, 1, 1, 8, 4);
+            pipe_barrier(PIPE_V);
+            for (int row = 0; row < Rows; ++row) {
+                auto *logits = half + row * Keys;
+                auto *scale = q_scale + row * (BlockBytes / sizeof(__fp16));
+                vmul(logits, logits, scale, Keys / HalfLanes, 1, 1, 0, 8, 8, 0);
+            }
+            pipe_barrier(PIPE_V);
+            set_vector_mask(0, Mask);
+            vconv_f162f32(weight, half, Elements / FloatLanes, 1, 1, 8, 4);
+            pipe_barrier(PIPE_V);
+            vexp(weight, weight, Elements / FloatLanes, 1, 1, 8, 8);
+            pipe_barrier(PIPE_V);
+            if constexpr (DynamicScale && BatchStatistics) {
+                for (int row = 0; row < Rows; ++row) {
+                    zero_tail(weight + row * Keys, lengths[row_start + row] - band * Keys);
+                }
+                pipe_barrier(PIPE_V);
+                reduce_band_stats<Keys>(sum, peak, weight);
+            } else {
+                for (int row = 0; row < Rows; ++row) {
+                    auto *values = weight + row * Keys;
+                    zero_tail(values, lengths[row_start + row] - band * Keys);
+                    pipe_barrier(PIPE_V);
+                    reduce<false>(sum + row * (Keys / 2), values);
+                    if constexpr (DynamicScale) {
+                        reduce<true>(peak + row * (Keys / 2), values);
+                    } else {
+                        auto *scale = p_scale + row * (BlockBytes / sizeof(float));
+                        vmul(values, values, scale, Keys / FloatLanes, 1, 1, 0, 8, 8, 0);
+                    }
+                }
+            }
+            if constexpr (DynamicScale) {
+                pipe_barrier(PIPE_ALL);
+                for (int row = 0; row < Rows; ++row) {
+                    float maximum = 1.0e-20f;
+                    auto *values = peak + row * (Keys / 2);
+                    for (int lane = 0; lane < BlockBytes / sizeof(float); ++lane) {
+                        const float sample = values[lane];
+                        maximum = sample > maximum ? sample : maximum;
+                    }
+                    const float inverse = 127.f / maximum;
+                    mass_block[Rows + row] = maximum * (1.f / 127.f);
+                    for (int lane = 0; lane < BlockBytes / sizeof(float); ++lane) {
+                        p_scale[row * (BlockBytes / sizeof(float)) + lane] = inverse;
+                    }
+                }
+                pipe_barrier(PIPE_ALL);
+                for (int row = 0; row < Rows; ++row) {
+                    auto *values = weight + row * Keys;
+                    auto *scale = p_scale + row * (BlockBytes / sizeof(float));
+                    vmul(values, values, scale, Keys / FloatLanes, 1, 1, 0, 8, 8, 0);
+                }
+            }
+            pipe_barrier(PIPE_V);
+            vadd(weight, weight, phase, Elements / FloatLanes, 1, 1, 1, 8, 8, 8);
+            pipe_barrier(PIPE_V);
+            vmins(weight, weight, 127.f, Elements / FloatLanes, 1, 1, 8, 8);
+            pipe_barrier(PIPE_V);
+            vconv_f322f16r(half, weight, Elements / FloatLanes, 1, 1, 4, 8);
+            pipe_barrier(PIPE_V);
+            set_vector_mask(Mask, Mask);
+            vconv_f162s8r(raw, half, Elements / HalfLanes, 1, 1, 4, 8);
+            pipe_barrier(PIPE_ALL);
+            const int row_index = (task * bands + band) * QueryRows + group * Rows;
+            copy_ubuf_to_gm(probability + row_index * Keys, raw, 0, 1, Elements / BlockBytes, 0, 0);
+            for (int row = 0; row < Rows; ++row) {
+                float total = 0.f;
+                for (int lane = 0; lane < BlockBytes / sizeof(float); ++lane) {
+                    total += sum[row * (Keys / 2) + lane];
+                }
+                mass_block[row] = total;
+            }
+            // In banded mode the second half carries the four P scales.
+            pipe_barrier(PIPE_ALL);
+            copy_ubuf_to_gm(mass + row_index / Rows * (BlockBytes / sizeof(float)),
+                            mass_block, 0, 1, 1, 0, 0);
+            pipe_barrier(PIPE_ALL);
+        }
+    }
+}
+#endif

@@ -1,0 +1,155 @@
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+namespace {
+constexpr int kExperts = 128;
+constexpr int kRows = 8;
+constexpr int kInput = 2048;
+constexpr int kOutput = 768;
+constexpr int kM = 16;
+constexpr int kN = 256;
+constexpr int kK = 256;
+constexpr int kC0 = 32;
+constexpr int kFractal = 512;
+
+
+template<bool KnMajor>
+[aicore] __attribute__((always_inline))
+void dot_one_expert(__gm__ int8_t *x, __gm__ int8_t *weight,
+                    __gm__ int32_t *experts, __gm__ int32_t *output, int block) {
+    constexpr int tiles = kOutput / kN;
+    int row = block / tiles;
+    int out_tile = block % tiles;
+    int expert = experts[row];
+    if (expert < 0 || expert >= kExperts || row >= kRows) return;
+    int column = out_tile * kN;
+    auto *a_l1 = reinterpret_cast<__cbuf__ int8_t *>(0);
+    auto *b_l1 = reinterpret_cast<__cbuf__ int8_t *>(kM * kK);
+    auto *a_l0 = reinterpret_cast<__ca__ int8_t *>(0);
+    auto *b_l0 = reinterpret_cast<__cb__ int8_t *>(0);
+    auto *acc = reinterpret_cast<__cc__ int32_t *>(0);
+    __gm__ int8_t *x_base = x + row * kInput;
+    __gm__ int8_t *w_base = weight + expert * kInput * kOutput + column * kInput;
+    for (int start = 0; start < kInput; start += kK) {
+        // Only row zero has observable output. The DMA writes that row of every A fractal.
+        copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t *>(a_l1),
+                        reinterpret_cast<__gm__ uint64_t *>(x_base + start),
+                        0, kK / kC0, 1, 0, kM - 1, (pad_t)0);
+        copy_gm_to_cbuf(reinterpret_cast<__cbuf__ uint64_t *>(b_l1),
+                        reinterpret_cast<__gm__ uint64_t *>(w_base + start * kC0),
+                        0, kN / kC0, kK, kInput - kK, 0, (pad_t)0);
+        set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+        wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+        load_cbuf_to_ca(a_l0, a_l1, 0, kK / kC0, 1, 0, 0, 0, inc);
+        for (int stripe = 0; stripe < kN / kC0; ++stripe) {
+            constexpr int repeat = kK / kC0;
+            auto *src = b_l1 + stripe * kK * kC0;
+            if constexpr (KnMajor) {
+                auto *dst = b_l0 + 2 * stripe * kFractal;
+                load_cbuf_to_cb_transpose(dst, src, 0, repeat, 1, kN / 16 - 1, inc, 0);
+            } else {
+                auto *dst = b_l0 + stripe * kK * kC0;
+                load_cbuf_to_cb_transpose(dst, src, 0, repeat, 1, 0, inc, repeat - 1);
+            }
+        }
+        set_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+        wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+        mad(acc, a_l0, b_l0, kM, kK, kN, 0, false, false, start == 0);
+        pipe_barrier(PIPE_ALL);
+    }
+    copy_matrix_cc_to_gm(output + row * kOutput + column, acc, 0,
+                         kN, 1, kOutput, kM, 0, QuantMode_t::NoQuant, 0, false, true);
+    pipe_barrier(PIPE_ALL);
+}
+}  // namespace
+
+
+extern "C" __global__ [aicore]
+void flagos_gate_nz_cube_kn(__gm__ int8_t *x, __gm__ int8_t *w,
+                            __gm__ int32_t *ids, __gm__ int32_t *out) {
+    dot_one_expert<true>(x, w, ids, out, get_block_idx());
+}
+
+
+extern "C" __global__ [aicore]
+void flagos_gate_nz_cube_nk(__gm__ int8_t *x, __gm__ int8_t *w,
+                            __gm__ int32_t *ids, __gm__ int32_t *out) {
+    dot_one_expert<false>(x, w, ids, out, get_block_idx());
+}
+
+
+namespace {
+constexpr int kAL1Tile = kM * kK;
+constexpr int kBL1Tile = kN * kK;
+constexpr int kPairBytes = kAL1Tile + kBL1Tile;
+constexpr int kTiles = kInput / kK;
+
+[aicore] __attribute__((always_inline))
+void load_native_slot(__gm__ int8_t *x, __gm__ int8_t *w, int tile) {
+    int bank = tile & 1;
+    auto *a = reinterpret_cast<__cbuf__ uint64_t *>(bank * kPairBytes);
+    auto *b = reinterpret_cast<__cbuf__ uint64_t *>(bank * kPairBytes + kAL1Tile);
+    if (tile >= 2) {
+        if (bank) wait_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID1);
+        else wait_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID0);
+    }
+    int k = tile * kK;
+    copy_gm_to_cbuf(a, reinterpret_cast<__gm__ uint64_t *>(x + k),
+                    0, kK / kC0, 1, 0, kM - 1, (pad_t)0);
+    copy_gm_to_cbuf(b, reinterpret_cast<__gm__ uint64_t *>(w + k * kC0),
+                    0, kN / kC0, kK, kInput - kK, 0, (pad_t)0);
+    if (bank) set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID1);
+    else set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+}
+
+[aicore] __attribute__((always_inline))
+void native_dot_double_buffer(__gm__ int8_t *x, __gm__ int8_t *weight,
+                              __gm__ int32_t *experts, __gm__ int32_t *output, int block) {
+    int row = block / (kOutput / kN);
+    int column = block % (kOutput / kN) * kN;
+    if (row >= kRows) return;
+    int expert = experts[row];
+    if (expert < 0 || expert >= kExperts) return;
+    x += row * kInput;
+    weight += expert * kInput * kOutput + column * kInput;
+    auto *a_l0 = reinterpret_cast<__ca__ int8_t *>(0);
+    auto *b_l0 = reinterpret_cast<__cb__ int8_t *>(0);
+    auto *acc = reinterpret_cast<__cc__ int32_t *>(0);
+    load_native_slot(x, weight, 0);
+    for (int tile = 0; tile < kTiles; ++tile) {
+        bool bank = (tile & 1) != 0;
+        int next = tile + 1;
+        if (next < kTiles) load_native_slot(x, weight, next);
+        if (bank) wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID1);
+        else wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+        if (tile > 0) wait_flag(PIPE_M, PIPE_MTE1, EVENT_ID0);
+        auto *a_l1 = reinterpret_cast<__cbuf__ int8_t *>(bank * kPairBytes);
+        auto *b_l1 = a_l1 + kAL1Tile;
+        load_cbuf_to_ca(a_l0, a_l1, 0, kK / kC0, 1, 0, 0, 0, inc);
+        for (int stripe = 0; stripe < kN / kC0; ++stripe) {
+            auto *src = b_l1 + stripe * kK * kC0;
+            auto *dst = b_l0 + 2 * stripe * kFractal;
+            load_cbuf_to_cb_transpose(dst, src, 0, kK / kC0, 1, kN / 16 - 1, inc, 0);
+        }
+        if (tile + 2 < kTiles) {
+            if (bank) set_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID1);
+            else set_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID0);
+        }
+        set_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+        wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+        mad(acc, a_l0, b_l0, kM, kK, kN, 0, false, false, tile == 0);
+        if (next < kTiles) set_flag(PIPE_M, PIPE_MTE1, EVENT_ID0);
+    }
+    set_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
+    wait_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
+    copy_matrix_cc_to_gm(output + row * kOutput + column, acc, 0,
+                         kN, 1, kOutput, kM, 0, QuantMode_t::NoQuant, 0, false, true);
+    pipe_barrier(PIPE_ALL);
+}
+}  // namespace
+
+extern "C" __global__ [aicore]
+void flagos_gate_nz_cube_pipe(__gm__ int8_t *x, __gm__ int8_t *w,
+                              __gm__ int32_t *ids, __gm__ int32_t *out) {
+    native_dot_double_buffer(x, w, ids, out, get_block_idx());
+}

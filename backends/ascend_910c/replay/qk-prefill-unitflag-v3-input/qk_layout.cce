@@ -1,0 +1,21 @@
+#include <stdint.h>
+#include <cce_aicore_intrinsics.h>
+
+constexpr int kMmLayoutModeBit = 51;
+
+extern "C" [aicore] __attribute__((always_inline))
+uint64_t flagos_qk_enter_n_first() {
+    const auto ctrl = get_ctrl();
+    set_ctrl(sbitset1(ctrl, kMmLayoutModeBit));
+    return ctrl;
+}
+
+extern "C" [aicore] __attribute__((always_inline))
+void flagos_qk_restore_layout(uint64_t original) {
+    const auto ctrl = get_ctrl();
+    if ((original >> kMmLayoutModeBit) & 1) {
+        set_ctrl(sbitset1(ctrl, kMmLayoutModeBit));
+    } else {
+        set_ctrl(sbitset0(ctrl, kMmLayoutModeBit));
+    }
+}

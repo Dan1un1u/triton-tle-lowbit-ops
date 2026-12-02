@@ -1,0 +1,59 @@
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+template <typename Pointer, unsigned Rank>
+struct DeviceView {
+    Pointer allocated;
+    Pointer aligned;
+    int64_t offset;
+    int64_t shape[Rank];
+    int64_t strides[Rank];
+};
+
+constexpr int kRows = 128;
+constexpr int kPageColumns = 128;
+constexpr int kColumnsPerGroup = 16;
+
+#if defined(FLAGOS_CUBE)
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_load_probability_nz(
+    DeviceView<__gm__ uint16_t *, 1> *source,
+    DeviceView<__cbuf__ uint16_t *, 4> *target) {
+    constexpr int units_per_pair = kRows * (2 * kPageColumns) / kColumnsPerGroup;
+    copy_gm_to_cbuf(target->aligned + target->offset, source->aligned + source->offset,
+                    0, 1, units_per_pair, 0, 0, (pad_t)0);
+}
+#else
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_store_probability_nz(
+    DeviceView<__ubuf__ uint16_t *, 2> *source,
+    DeviceView<__gm__ uint16_t *, 1> *target,
+    int32_t row_start, int32_t page) {
+    constexpr int vector_rows = kRows / 2;
+    constexpr int groups_per_page = kPageColumns / kColumnsPerGroup;
+    const __ubuf__ uint16_t *src = source->aligned + source->offset;
+    __gm__ uint16_t *dst = target->aligned + target->offset;
+    dst += (page * groups_per_page * kRows + row_start) * kColumnsPerGroup;
+    copy_ubuf_to_gm(dst, src, 0, groups_per_page, vector_rows, 1, vector_rows);
+}
+
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_cast_probability_nz(
+    DeviceView<__ubuf__ float *, 1> *source,
+    DeviceView<__ubuf__ uint16_t *, 1> *target) {
+    constexpr int rows = kRows / 2;
+    constexpr int lanes = 64;
+    constexpr int elements_per_block = 32 / sizeof(float);
+    constexpr int source_row_blocks = kPageColumns / elements_per_block;
+    constexpr int block_stride = rows + 1;
+    constexpr int half_page = lanes / kColumnsPerGroup * block_stride * kColumnsPerGroup;
+    __ubuf__ float *src = source->aligned + source->offset;
+    __ubuf__ __bf16 *dst = reinterpret_cast<__ubuf__ __bf16 *>(target->aligned + target->offset);
+    constexpr uint64_t all = ~uint64_t{0};
+    set_vector_mask(all, all);
+    // Each output block contains the same 16 columns for all rows. The
+    // block stride selects the column group. The repeat selects the row.
+    vconv_f322bf16r(dst, src, rows, block_stride, 1, 1, source_row_blocks);
+    vconv_f322bf16r(dst + half_page, src + lanes, rows, block_stride, 1, 1, source_row_blocks);
+}
+#endif

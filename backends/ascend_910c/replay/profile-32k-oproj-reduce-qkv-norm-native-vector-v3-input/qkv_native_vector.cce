@@ -1,0 +1,164 @@
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+namespace {
+constexpr int Width = 2048;
+constexpr int Rows = 4;
+constexpr int Elements = Width * Rows;
+constexpr int Cores = 48;
+constexpr int Tokens = 32768;
+constexpr int F32Lanes = 64;
+constexpr int Repeats = Elements / F32Lanes;
+constexpr int RowRepeats = Width / F32Lanes;
+constexpr uint64_t All = ~uint64_t{0};
+constexpr int GammaOffset = 0;
+constexpr int XOffset = 8192;
+constexpr int ResidualOffset = 24576;
+constexpr int TotalOffset = 40960;
+constexpr int AuxOffset = 73728;
+constexpr int ReduceAOffset = 106496;
+constexpr int ReduceBOffset = 110592;
+constexpr int ReduceCOffset = 111104;
+constexpr int ScaleOffset = 111168;
+constexpr int InvRmsOffset = ScaleOffset + 32;
+static_assert(InvRmsOffset + 64 <= 192 * 1024);
+
+[aicore] __attribute__((always_inline))
+void full_mask() {
+    set_vector_mask(0, All);
+}
+
+[aicore] __attribute__((always_inline))
+void tile(__gm__ __bf16 *x, __gm__ __bf16 *residual,
+          __gm__ int8_t *out, __gm__ __bf16 *next_residual, int row_in_scale_block) {
+    auto *gamma = reinterpret_cast<__ubuf__ float *>(GammaOffset);
+    auto *raw_x = reinterpret_cast<__ubuf__ __bf16 *>(XOffset);
+    auto *raw_r = reinterpret_cast<__ubuf__ __bf16 *>(ResidualOffset);
+    auto *total = reinterpret_cast<__ubuf__ float *>(TotalOffset);
+    auto *aux = reinterpret_cast<__ubuf__ float *>(AuxOffset);
+    auto *reduce_a = reinterpret_cast<__ubuf__ float *>(ReduceAOffset);
+    auto *reduce_b = reinterpret_cast<__ubuf__ float *>(ReduceBOffset);
+    auto *reduce_c = reinterpret_cast<__ubuf__ float *>(ReduceCOffset);
+    auto *row_scale = reinterpret_cast<__ubuf__ float *>(ScaleOffset);
+    copy_gm_to_ubuf(raw_x, x, 0, 1, Elements * sizeof(__bf16) / 32, 0, 0);
+    copy_gm_to_ubuf(raw_r, residual, 0, 1, Elements * sizeof(__bf16) / 32, 0, 0);
+    set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+    wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+
+    full_mask();
+    vconv_bf162f32(total, raw_x, Repeats, 1, 1, 8, 4);
+    vconv_bf162f32(aux, raw_r, Repeats, 1, 1, 8, 4);
+    pipe_barrier(PIPE_V);
+    vadd(total, total, aux, Repeats, 1, 1, 1, 8, 8, 8);
+    pipe_barrier(PIPE_V);
+    vconv_f322bf16r(raw_r, total, Repeats, 1, 1, 4, 8);
+    vmul(aux, total, total, Repeats, 1, 1, 1, 8, 8, 8);
+    set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+    wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+    copy_ubuf_to_gm(next_residual, raw_r, 0, 1, Elements * sizeof(__bf16) / 32, 0, 0);
+    pipe_barrier(PIPE_V);
+    vcgadd(reduce_a, aux, Repeats, 1, 1, 8);
+    pipe_barrier(PIPE_V);
+    vcgadd(reduce_b, reduce_a, Repeats / 8, 1, 1, 8);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(0, uint64_t{0xffffffff});
+    vcadd(reduce_c, reduce_b, Rows, 1, 1, (Width / 64) / 8, 0);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(0, 15);
+    vmuls(reduce_c, reduce_c, 1.0f / Width, 1, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    vadds(reduce_c, reduce_c, 1.0e-6f, 1, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    auto *inv_rms_rows = reinterpret_cast<__ubuf__ float *>(InvRmsOffset);
+    vrsqrt(inv_rms_rows, reduce_c, 1, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    vmul(inv_rms_rows + 8, inv_rms_rows, inv_rms_rows, 1, 1, 1, 1, 8, 8, 8);
+    pipe_barrier(PIPE_V);
+    vmul(reduce_c, reduce_c, inv_rms_rows + 8, 1, 1, 1, 1, 8, 8, 8);
+    pipe_barrier(PIPE_V);
+    vmuls(reduce_c, reduce_c, -0.5f, 1, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    vadds(reduce_c, reduce_c, 1.5f, 1, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    vmul(reduce_c, inv_rms_rows, reduce_c, 1, 1, 1, 1, 8, 8, 8);
+    pipe_barrier(PIPE_ALL);
+    full_mask();
+    for (int row = 0; row < Rows; ++row) {
+        auto *row_values = total + row * Width;
+        float inv_rms = reduce_c[row];
+        vmuls(row_values, row_values, inv_rms, RowRepeats, 1, 1, 8, 8);
+    }
+
+    // Preserve both BF16 conversions used before the deployed dynamic quantizer.
+    pipe_barrier(PIPE_V);
+    vconv_f322bf16r(raw_x, total, Repeats, 1, 1, 4, 8);
+    pipe_barrier(PIPE_V);
+    vconv_bf162f32(total, raw_x, Repeats, 1, 1, 8, 4);
+    pipe_barrier(PIPE_V);
+    for (int row = 0; row < Rows; ++row) {
+        auto *row_values = total + row * Width;
+        vmul(row_values, row_values, gamma, RowRepeats, 1, 1, 1, 8, 8, 8);
+    }
+    pipe_barrier(PIPE_V);
+    vconv_f322bf16r(raw_x, total, Repeats, 1, 1, 4, 8);
+    pipe_barrier(PIPE_V);
+    vconv_bf162f32(total, raw_x, Repeats, 1, 1, 8, 4);
+    pipe_barrier(PIPE_V);
+    vabs(aux, total, Repeats, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    vcgmax(reduce_a, aux, Repeats, 1, 1, 8);
+    pipe_barrier(PIPE_V);
+    vcgmax(reduce_b, reduce_a, Repeats / 8, 1, 1, 8);
+    pipe_barrier(PIPE_V);
+    vcgmax(reduce_c, reduce_b, Repeats / 64, 1, 1, 8);
+    pipe_barrier(PIPE_ALL);
+
+    for (int row = 0; row < Rows; ++row) {
+        float peak = reduce_c[row * 4];
+        for (int i = 1; i < 4; ++i) {
+            float other = reduce_c[row * 4 + i];
+            peak = peak > other ? peak : other;
+        }
+        row_scale[row_in_scale_block + row] = peak * (1.0f / 127);
+        float inv = peak > 0.0f ? 127.0f / peak : 0.0f;
+        auto *row_values = total + row * Width;
+        vmuls(row_values, row_values, inv, RowRepeats, 1, 1, 8, 8);
+    }
+    auto *s16 = reinterpret_cast<__ubuf__ int16_t *>(XOffset);
+    auto *f16 = reinterpret_cast<__ubuf__ __fp16 *>(ResidualOffset);
+    auto *s8 = reinterpret_cast<__ubuf__ int8_t *>(AuxOffset);
+    pipe_barrier(PIPE_V);
+    vconv_f322s16r(s16, total, Repeats, 1, 1, 4, 8);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(All, All);
+    vconv_s162f16(f16, s16, Elements / 128, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    vconv_f162s8r(s8, f16, Elements / 128, 1, 1, 4, 8);
+    set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+    wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+    copy_ubuf_to_gm(out, s8, 0, 1, Elements / 32, 0, 0);
+    pipe_barrier(PIPE_ALL);
+}
+}
+
+extern "C" __global__ [aicore]
+void flagos_qkv_vector32(__gm__ __bf16 *x, __gm__ __bf16 *residual, __gm__ __bf16 *gamma,
+                         __gm__ int8_t *codes, __gm__ float *scales, __gm__ __bf16 *next_residual) {
+    auto *local = reinterpret_cast<__ubuf__ __bf16 *>(XOffset);
+    auto *weights = reinterpret_cast<__ubuf__ float *>(GammaOffset);
+    auto *row_scale = reinterpret_cast<__ubuf__ float *>(ScaleOffset);
+    set_mask_norm();
+    full_mask();
+    copy_gm_to_ubuf(local, gamma, 0, 1, Width * sizeof(__bf16) / 32, 0, 0);
+    pipe_barrier(PIPE_ALL);
+    vconv_bf162f32(weights, local, RowRepeats, 1, 1, 8, 4);
+    pipe_barrier(PIPE_ALL);
+    for (int base = get_block_idx() * 2 * Rows; base < Tokens; base += Cores * 2 * Rows) {
+        for (int chunk = 0; chunk < 2; ++chunk) {
+            const int offset = (base + chunk * Rows) * Width;
+            tile(x + offset, residual + offset, codes + offset, next_residual + offset, chunk * Rows);
+        }
+        copy_ubuf_to_gm(scales + base, row_scale, 0, 1, 1, 0, 0);
+        pipe_barrier(PIPE_ALL);
+    }
+}

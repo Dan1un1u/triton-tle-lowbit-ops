@@ -1,0 +1,157 @@
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+namespace {
+constexpr int kRows = 128;
+constexpr int kWidth = 128;
+constexpr int kKeys = 256;
+constexpr int kCachePage = 512;
+constexpr int kHeads = 2;
+constexpr int kPairs = 8;  // 2048 KV tokens per scale
+constexpr int kBand = kPairs * kKeys;
+constexpr int kElements = kRows * kKeys;
+constexpr int kOutput = kRows * kWidth;
+
+[aicore] __attribute__((always_inline))
+void read_linear(__cbuf__ void *target, __gm__ void *source, int bytes) {
+    copy_gm_to_cbuf(target, reinterpret_cast<__gm__ uint64_t *>(source),
+                    0, 1, bytes / 32, 0, 0, (pad_t)0);
+}
+
+template<typename T, int ProbabilityBand = kBand>
+[aicore] __attribute__((always_inline))
+void read_probability(__cbuf__ T *target, __gm__ T *source) {
+    if constexpr (sizeof(T) == 1) {
+        copy_gm_to_cbuf_multi_nd2nz_b8(reinterpret_cast<__cbuf__ int8_t *>(target),
+                                      reinterpret_cast<__gm__ int8_t *>(source),
+                                      0, 1, kRows, kKeys, 0, ProbabilityBand, kRows, 1, 0);
+    } else {
+        copy_gm_to_cbuf_multi_nd2nz_b16(reinterpret_cast<__cbuf__ uint16_t *>(target),
+                                       reinterpret_cast<__gm__ uint16_t *>(source),
+                                       0, 1, kRows, kKeys, 0, ProbabilityBand, kRows, 1, 0);
+    }
+}
+
+template<typename T, int Lane>
+[aicore] __attribute__((always_inline))
+void to_left(__ca__ T *lhs, __cbuf__ T *source) {
+    constexpr int rows_in_fractal = 16;
+    for (int tile = 0; tile < kRows / rows_in_fractal; ++tile) {
+        load_cbuf_to_ca(lhs + tile * rows_in_fractal * kKeys,
+                        source + tile * rows_in_fractal * Lane,
+                        0, kKeys / Lane, kRows / rows_in_fractal, 0, 0, 0, inc);
+    }
+}
+
+[aicore] __attribute__((always_inline))
+void bf16_product(__gm__ __bf16 *prob, __gm__ __bf16 *value, bool first) {
+    auto *pl1 = reinterpret_cast<__cbuf__ __bf16 *>(0);
+    auto *vl1 = reinterpret_cast<__cbuf__ __bf16 *>(kElements * sizeof(__bf16));
+    auto *a = reinterpret_cast<__ca__ __bf16 *>(0);
+    auto *b = reinterpret_cast<__cb__ __bf16 *>(0);
+    read_probability(pl1, prob);
+    read_linear(vl1, value, kElements * sizeof(__bf16));
+    set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+    wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+    to_left<__bf16, 16>(a, pl1);
+    load_cbuf_to_cb(b, vl1, 0, kElements / 256, 1, 0, 0, 0, inc);
+    set_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+    wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+    mad(reinterpret_cast<__cc__ float *>(0), a, b, kRows, kKeys, kWidth, 0, false, false, first);
+    pipe_barrier(PIPE_ALL);
+}
+
+template<bool KnOrder, int ProbabilityBand = kBand>
+[aicore] __attribute__((always_inline))
+void int8_product(__gm__ int8_t *prob, __gm__ int8_t *values, int head, int pair, bool first) {
+    constexpr int lane = 32;
+    constexpr int groups = kWidth / lane;
+    constexpr int fractal = 16 * lane;
+    constexpr int repeat = kKeys / lane;
+    auto *pl1 = reinterpret_cast<__cbuf__ int8_t *>(0);
+    auto *vl1 = reinterpret_cast<__cbuf__ int8_t *>(kElements);
+    auto *a = reinterpret_cast<__ca__ int8_t *>(0);
+    auto *b = reinterpret_cast<__cb__ int8_t *>(0);
+    read_probability<int8_t, ProbabilityBand>(pl1, prob);
+    auto *src = values + ((pair / 2 * kHeads + head) * kCachePage * kWidth + pair % 2 * kKeys * lane);
+    copy_gm_to_cbuf(vl1, reinterpret_cast<__gm__ uint64_t *>(src),
+                    0, groups, kKeys, kCachePage - kKeys, 0, (pad_t)0);
+    set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+    wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+    to_left<int8_t, lane>(a, pl1);
+    for (int stripe = 0; stripe < groups; ++stripe) {
+        auto *source = vl1 + stripe * kKeys * lane;
+        if constexpr (KnOrder) {
+            load_cbuf_to_cb_transpose(b + 2 * stripe * fractal, source,
+                                      0, repeat, 1, kWidth / 16 - 1, inc, 0);
+        } else {
+            load_cbuf_to_cb_transpose(b + stripe * kKeys * lane, source,
+                                      0, repeat, 1, 0, inc, repeat - 1);
+        }
+    }
+    set_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+    wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+    mad(reinterpret_cast<__cc__ int32_t *>(0), a, b, kRows, kKeys, kWidth, 0, false, false, first);
+    pipe_barrier(PIPE_ALL);
+}
+
+template<typename T>
+[aicore] __attribute__((always_inline))
+void save(__gm__ T *target) {
+    copy_matrix_cc_to_gm(target, reinterpret_cast<__cc__ T *>(0), 0, kWidth, kRows,
+                         kWidth, kRows, 0, QuantMode_t::NoQuant, 0, false, true);
+    pipe_barrier(PIPE_ALL);
+}
+
+template<bool Packed, bool KnOrder>
+[aicore] __attribute__((always_inline))
+void run(__gm__ __bf16 *prob16, __gm__ int8_t *prob8, __gm__ __bf16 *value16, __gm__ int8_t *value8,
+         __gm__ int32_t *plan, __gm__ int32_t *partials, __gm__ float *tail) {
+    const int task = get_block_idx();
+    const int bands = plan[0];
+    const int head = plan[1 + task * 3];
+    const int full = plan[2 + task * 3];
+    const int pairs = plan[3 + task * 3];
+    const int total_pairs = bands * kPairs;
+    auto *prob = prob16 + task * (Packed ? kPairs : total_pairs) * kElements;
+    auto *value = value16 + head * total_pairs * kElements;
+    const uint64_t ctrl = get_ctrl();
+    set_ctrl(sbitset1(ctrl, 51));
+    set_nd_para(1ULL | (1ULL << 16) | (1ULL << 32));
+    set_fpc(0);
+    int first = 0;
+    if constexpr (Packed) {
+        for (int band = 0; band < full; ++band) {
+            for (int offset = 0; offset < kPairs; ++offset) {
+                const int pair = band * kPairs + offset;
+                auto *p = prob8 + (task * bands + band) * kRows * kBand + offset * kKeys;
+                int8_product<KnOrder>(p, value8, head, pair, offset == 0);
+            }
+            save(partials + (task * bands + band) * kOutput);
+        }
+        first = full * kPairs;
+    }
+    for (int pair = first; pair < pairs; ++pair) {
+        const int local = pair - first;
+        auto *p = prob + local / kPairs * kRows * kBand + local % kPairs * kKeys;
+        bf16_product(p, value + pair * kElements, pair == first);
+    }
+    if (pairs > first) {
+        save(tail + task * kOutput);
+    }
+    set_ctrl(ctrl);
+}
+}  // namespace
+
+#ifndef FLAGOS_PV_HELPERS_ONLY
+#define ENTRY(Name, Packed, Kn) \
+extern "C" __global__ [aicore] void Name( \
+    __gm__ __bf16 *p16, __gm__ int8_t *p8, __gm__ __bf16 *v16, __gm__ int8_t *v8, \
+    __gm__ int32_t *plan, __gm__ int32_t *partial, __gm__ float *tail) { \
+    run<Packed, Kn>(p16, p8, v16, v8, plan, partial, tail); \
+}
+
+ENTRY(flagos_pv_band_bf16, false, false)
+ENTRY(flagos_pv_band_nk, true, false)
+ENTRY(flagos_pv_band_kn, true, true)
+#endif

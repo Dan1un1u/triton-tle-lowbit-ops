@@ -1,0 +1,141 @@
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+namespace {
+constexpr int QTokens = 8192;
+constexpr int HeadCount = 16;
+constexpr int GroupHeads = 8;
+constexpr int HeadWidth = 128;
+constexpr int CoreCount = 48;
+constexpr int FloatLanes = 64;
+constexpr int GroupElements = GroupHeads * HeadWidth;
+constexpr uint64_t Full = ~uint64_t{0};
+
+template<int Tokens>
+struct Scratch {
+    static constexpr int Rows = Tokens * GroupHeads;
+    static constexpr int Elements = Rows * HeadWidth;
+    static constexpr int Input = 0;
+    static constexpr int Folded = Input + Elements * sizeof(__bf16);
+    static constexpr int Abs = Folded + Elements * sizeof(float);
+    static constexpr int Reduce = Abs + Elements * sizeof(float);
+    static constexpr int Max = Reduce + Rows * 8 * sizeof(float);
+    static constexpr int Scale = Max + 256;
+    static constexpr int Scale8 = Scale + 256;
+    static constexpr int One = Scale8 + 256;
+    static constexpr int ZeroFlags = One + 256;
+    static constexpr int Broadcast = ZeroFlags + 256;
+    static constexpr int ScaleBf = Broadcast + Rows * 8 * sizeof(float);
+    static constexpr int ScaleF32 = ScaleBf + HeadWidth * sizeof(__bf16);
+    static_assert(ScaleF32 + HeadWidth * sizeof(float) <= 192 * 1024);
+};
+
+template<int Tokens>
+[aicore] __attribute__((always_inline))
+void tile(__gm__ __bf16 *query, __gm__ int8_t *code, __gm__ float *scales, __gm__ float *scales8) {
+    using S = Scratch<Tokens>;
+    constexpr int Rows = S::Rows;
+    constexpr int Elements = S::Elements;
+    constexpr int repeats = Elements / FloatLanes;
+    constexpr int row_blocks = HeadWidth * sizeof(float) / 32;
+    constexpr uint64_t active = Full >> (64 - Rows);
+    auto *input = reinterpret_cast<__ubuf__ __bf16 *>(S::Input);
+    auto *values = reinterpret_cast<__ubuf__ float *>(S::Folded);
+    auto *magnitudes = reinterpret_cast<__ubuf__ float *>(S::Abs);
+    auto *groups = reinterpret_cast<__ubuf__ float *>(S::Reduce);
+    auto *maximum = reinterpret_cast<__ubuf__ float *>(S::Max);
+    auto *scale = reinterpret_cast<__ubuf__ float *>(S::Scale);
+    auto *scale8 = reinterpret_cast<__ubuf__ float *>(S::Scale8);
+    auto *ones = reinterpret_cast<__ubuf__ float *>(S::One);
+    auto *zeros = reinterpret_cast<__ubuf__ uint8_t *>(S::ZeroFlags);
+    auto *broadcast = reinterpret_cast<__ubuf__ uint32_t *>(S::Broadcast);
+    auto *key_scale = reinterpret_cast<__ubuf__ float *>(S::ScaleF32);
+    constexpr int input_blocks = GroupElements * sizeof(__bf16) / 32;
+    copy_gm_to_ubuf(input, query, 0, Tokens, input_blocks, input_blocks, 0);
+    set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+    wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+    set_vector_mask(0, Full);
+    vconv_bf162f32(values, input, repeats, 1, 1, 8, 4);
+    pipe_barrier(PIPE_V);
+    vmul(values, values, key_scale, Rows, 1, 1, 1, row_blocks, row_blocks, 0);
+    vmul(values + FloatLanes, values + FloatLanes, key_scale + FloatLanes,
+         Rows, 1, 1, 1, row_blocks, row_blocks, 0);
+    pipe_barrier(PIPE_V);
+    vabs(magnitudes, values, repeats, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    vmax(magnitudes, magnitudes, magnitudes + FloatLanes,
+         Rows, 1, 1, 1, row_blocks, row_blocks, row_blocks);
+    pipe_barrier(PIPE_V);
+    vcgmax(groups, magnitudes, Rows, 1, 1, row_blocks);
+    pipe_barrier(PIPE_V);
+    vcgmax(maximum, groups, Rows / 8, 1, 1, 8);
+    pipe_barrier(PIPE_V);
+
+    set_vector_mask(0, active);
+    vcmpvs_eq(zeros, maximum, 0.0f, 1, 1, 1, 1, 8);
+    vmuls(scale, maximum, 1.0f / 127.0f, 1, 1, 1, 8, 8);
+    vector_dup(ones, 1.0f, 1, 1, 1, 8, 0);
+    pipe_barrier(PIPE_V);
+    set_cmpmask(reinterpret_cast<__ubuf__ uint16_t *>(zeros));
+    vsel(scale, ones, scale, 1, 1, 1, 1, 8, 8, 8);
+    pipe_barrier(PIPE_V);
+    vmuls(scale8, scale, 8.0f, 1, 1, 1, 8, 8);
+    vbrcb(broadcast, reinterpret_cast<__ubuf__ uint32_t *>(scale), 1, 8, Rows / 8);
+    pipe_barrier(PIPE_V);
+    auto *s = reinterpret_cast<__ubuf__ float *>(broadcast);
+    set_vector_mask(0, Full);
+    vdiv(values, values, s, Rows, 1, 1, 0, row_blocks, row_blocks, 1);
+    vdiv(values + FloatLanes, values + FloatLanes, s, Rows, 1, 1, 0, row_blocks, row_blocks, 1);
+    pipe_barrier(PIPE_V);
+    auto *s16 = reinterpret_cast<__ubuf__ int16_t *>(S::Input);
+    auto *f16 = reinterpret_cast<__ubuf__ __fp16 *>(S::Abs);
+    auto *s8 = reinterpret_cast<__ubuf__ int8_t *>(S::Folded);
+    vconv_f322s16r(s16, values, repeats, 1, 1, 4, 8);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(Full, Full);
+    vconv_s162f16(f16, s16, Elements / 128, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    vconv_f162s8r(s8, f16, Elements / 128, 1, 1, 4, 8);
+    set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+    wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+    constexpr int output_blocks = GroupElements / 32;
+    copy_ubuf_to_gm(code, s8, 0, Tokens, output_blocks, 0, output_blocks);
+    copy_ubuf_to_gm(scales, scale, 0, Tokens, 1, 0, 1);
+    copy_ubuf_to_gm(scales8, scale8, 0, Tokens, 1, 0, 1);
+    pipe_barrier(PIPE_ALL);
+}
+
+template<int Tokens>
+[aicore] __attribute__((always_inline))
+void batch(__gm__ __bf16 *query, __gm__ __bf16 *scales_k, __gm__ int8_t *code,
+           __gm__ float *scales, __gm__ float *scales8) {
+    const int core = get_block_idx();
+    const int group = core % 2;
+    const int first = core / 2;
+    auto *keys = reinterpret_cast<__ubuf__ __bf16 *>(Scratch<Tokens>::ScaleBf);
+    auto *key_float = reinterpret_cast<__ubuf__ float *>(Scratch<Tokens>::ScaleF32);
+    set_mask_norm();
+    copy_gm_to_ubuf(keys, scales_k + group * HeadWidth, 0, 1, HeadWidth * sizeof(__bf16) / 32, 0, 0);
+    set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+    wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+    set_vector_mask(0, Full);
+    vconv_bf162f32(key_float, keys, HeadWidth / FloatLanes, 1, 1, 8, 4);
+    pipe_barrier(PIPE_V);
+    for (int t = first * Tokens; t < QTokens; t += CoreCount / 2 * Tokens) {
+        const int row = t * HeadCount + group * GroupHeads;
+        tile<Tokens>(query + row * HeadWidth, code + row * HeadWidth, scales + row, scales8 + row);
+    }
+}
+}
+
+extern "C" __global__ [aicore]
+void flagos_fold_c8_q_rows32(__gm__ __bf16 *q, __gm__ __bf16 *k_scale, __gm__ int8_t *code,
+                             __gm__ float *scales, __gm__ float *scales8) {
+    batch<4>(q, k_scale, code, scales, scales8);
+}
+
+extern "C" __global__ [aicore]
+void flagos_fold_c8_q_rows64(__gm__ __bf16 *q, __gm__ __bf16 *k_scale, __gm__ int8_t *code,
+                             __gm__ float *scales, __gm__ float *scales8) {
+    batch<8>(q, k_scale, code, scales, scales8);
+}

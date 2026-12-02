@@ -1,0 +1,33 @@
+"""Validate the fixed-anchor mass over every visible page of the fused tile."""
+import triton
+import triton.language as tl
+
+from quant_attention.attention_ascend import _query_tile
+
+
+@triton.jit(do_not_specialize=["first_tile"])
+def check_causal_mass(
+    den_out, prefix_flags, value_head_scales, table, lengths, offsets, first_tile,
+    TILES: tl.constexpr, WORKSPACE_TILES: tl.constexpr, MAX_QUERY: tl.constexpr, MAX_KEYS: tl.constexpr,
+    TOKENS: tl.constexpr, HEADS: tl.constexpr, KV_HEADS: tl.constexpr, PHYSICAL: tl.constexpr,
+    TABLE_STRIDE: tl.constexpr, TABLE_PAGES: tl.constexpr, TABLE_WIDTH: tl.constexpr,
+    MASS_MIN: tl.constexpr, MASS_MAX: tl.constexpr, V_SCALE_LIMIT: tl.constexpr,
+):
+    block, group = first_tile + tl.program_id(0), tl.program_id(1)
+    groups: tl.constexpr = HEADS // 2
+    batch = group // groups
+    kv_head = (group % groups) * 2 // (HEADS // KV_HEADS)
+    task = (group * TILES + block).to(tl.int64)
+    _, count, q0 = _query_tile(offsets, block, batch, MAX_QUERY, TOKENS)
+    length = tl.minimum(tl.maximum(tl.load(lengths + batch), 0), MAX_KEYS)
+    base = length - count
+    pages = tl.where((q0 + 64 <= count) & (base >= 0), tl.cdiv(base + q0 + 64, 128), 0)
+    index = tl.arange(0, TABLE_WIDTH)
+    page = tl.load(table + batch * TABLE_STRIDE + index, (index < TABLE_PAGES) & (index < pages), other=-1)
+    has_key = tl.sum(((page >= 0) & (page < PHYSICAL)).to(tl.int32), axis=0) != 0
+    value_scale = tl.load(value_head_scales + kv_head)
+    usable_scale = (value_scale > 0.0) & (value_scale <= V_SCALE_LIMIT)
+    den = tl.load(den_out + task * 128 + tl.arange(0, 128)).reshape((2, 64))
+    usable_mass = ((den >= MASS_MIN) & (den <= MASS_MAX)) | ~has_key
+    accepted = tl.min(usable_mass.to(tl.int32), axis=1) != 0
+    tl.store(prefix_flags + 2 * task + tl.arange(0, 2), (usable_scale & accepted).to(tl.int32))

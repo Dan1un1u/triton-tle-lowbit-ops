@@ -1,0 +1,32 @@
+#include <stdint.h>
+#include <cce_aicore_intrinsics.h>
+
+template <typename Ptr> struct VectorView {
+    Ptr allocated;
+    Ptr aligned;
+    int64_t offset;
+    int64_t size;
+    int64_t stride;
+};
+
+using Int32View = VectorView<__ubuf__ int32_t *>;
+using Int8View = VectorView<__ubuf__ int8_t *>;
+constexpr uint64_t full = ~uint64_t{0};
+constexpr int elements = 64 * 128;
+
+// The preceding clamp and RNE guarantee that all integers lie in [-127,127].
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_narrow_exact(Int32View *rounded, Int8View *codes, Int32View *scratch) {
+    auto *r = rounded->aligned + rounded->offset;
+    auto *c = codes->aligned + codes->offset;
+    auto *i16 = reinterpret_cast<__ubuf__ int16_t *>(scratch->aligned + scratch->offset);
+    auto *half = reinterpret_cast<__ubuf__ __fp16 *>(i16 + elements);
+    set_mask_norm();
+    set_vector_mask(0, full);
+    vconv_s322s16(i16, r, elements / 64, 1, 1, 4, 8);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(full, full);
+    vconv_s162f16r(half, i16, elements / 128, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    vconv_f162s8r(c, half, elements / 128, 1, 1, 4, 8);
+}

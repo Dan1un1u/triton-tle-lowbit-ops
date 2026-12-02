@@ -1,0 +1,102 @@
+#define FLAGOS_PV_HELPERS_ONLY 1
+#include "c8_band_pv_cube.cce"
+#include "c8_paged_int8_pv_layout.h"
+
+namespace {
+using namespace paged;
+using Bytes = View<__gm__ int8_t *>;
+constexpr uint64_t Nd = 1ULL | (1ULL << 16) | (1ULL << 32);
+constexpr uint64_t FixScale = 0x3a800000ULL;  // FP32 1/1024.
+constexpr uint64_t SignedFixScale = FixScale | (1ULL << 46);
+constexpr int QueryL1Address = 128 * 1024;
+constexpr int Fractal = 16 * BlockBytes;
+
+[aicore] __attribute__((always_inline))
+void qk_page(__gm__ int8_t *out, __gm__ int8_t *key, int kvhead, int page) {
+    const int base = ((page / 4) * KeyHeads + kvhead) * C8Keys * Dim;
+    const int offset = (page % 4) * PageKeys * BlockBytes;
+    auto *local = reinterpret_cast<__cbuf__ int8_t *>(0);
+    auto *left = reinterpret_cast<__ca__ int8_t *>(0);
+    auto *right = reinterpret_cast<__cb__ int8_t *>(0);
+    auto *accum = reinterpret_cast<__cc__ int32_t *>(0);
+    copy_gm_to_cbuf(local, reinterpret_cast<__gm__ uint64_t *>(key + base + offset),
+                    0, C1, PageKeys, C8Keys - PageKeys, 0, (pad_t)0);
+    set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+    wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+    load_cbuf_to_cb(right, local, 0, PageKeys * Dim / Fractal, 1, 0, 0, 0, inc);
+    // The next GM load may reuse L1 only after this load to L0B completes.
+    set_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID1);
+    wait_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID1);
+    set_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+    wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+    mad(accum, left, right, TileRows, Dim, PageKeys, 0, false, false, true);
+    // The next L0B load may start once MAD releases the current K tile.
+    set_flag(PIPE_M, PIPE_MTE1, EVENT_ID1);
+    wait_flag(PIPE_M, PIPE_MTE1, EVENT_ID1);
+    set_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
+    wait_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
+    copy_matrix_cc_to_gm(out, accum, 0, PageKeys, TileRows, BandKeys, TileRows,
+                         0, QuantMode_t::REQ8, 0, false, true);
+    set_flag(PIPE_FIX, PIPE_M, EVENT_ID0);
+    wait_flag(PIPE_FIX, PIPE_M, EVENT_ID0);
+}
+}  // namespace
+
+extern "C" [aicore] __attribute__((always_inline))
+int64_t _mlir_ciface_flagos_paged_pv_cube_begin(Bytes *query, int32_t tile, int32_t head_pair) {
+    const uint64_t old = get_ctrl();
+    set_ctrl(sbitset1(old, 51));
+    set_nd_para(Nd);
+    set_fpc(0);
+    auto *start = address(query) + (tile * TileTokens * Heads + head_pair * 2) * Dim;
+    auto *packed = reinterpret_cast<__cbuf__ int8_t *>(QueryL1Address);
+    for (int row_group = 0; row_group < TileRows / 16; ++row_group) {
+        auto *src = start + row_group * 8 * Heads * Dim;
+        copy_gm_to_cbuf_multi_nd2nz_b8(packed + row_group * 16 * Dim, src, 0, 8, 2, Dim,
+                                     Heads * Dim, Dim, 16, 1, 2 * BlockBytes);
+    }
+    pipe_barrier(PIPE_ALL);
+    return static_cast<int64_t>(old);
+}
+
+extern "C" [aicore] __attribute__((always_inline))
+void flagos_paged_pv_cube_end(int64_t old) {
+    set_ctrl(static_cast<uint64_t>(old));
+}
+
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_paged_pv_qk(
+    Bytes *key, Bytes *workspace, int32_t core, int32_t band, int32_t kvhead, int32_t visible) {
+    auto *score = slot(address(workspace), core, band);
+    auto *query = reinterpret_cast<__cbuf__ int8_t *>(QueryL1Address);
+    auto *left = reinterpret_cast<__ca__ int8_t *>(0);
+    load_cbuf_to_ca(left, query, 0, TileRows * Dim / Fractal, 1, 0, 0, 0, inc);
+    set_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+    wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+    set_quant_pre(SignedFixScale);
+    const int pages = (bounded_count(visible - band * BandKeys, BandKeys) + PageKeys - 1) / PageKeys;
+    const int first = band * (BandKeys / PageKeys);
+    for (int page = 0; page < pages; ++page) {
+        qk_page(score + page * PageKeys, address(key), kvhead, first + page);
+    }
+    pipe_barrier(PIPE_ALL);
+}
+
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_paged_pv_product(
+    View<__gm__ __bf16 *> *values, Bytes *workspace, int32_t core, int32_t band,
+    int32_t kvhead, int32_t visible) {
+    auto *storage = slot(address(workspace), core, band);
+    auto *probability = storage + ScoreBytes;
+    auto *value = reinterpret_cast<__gm__ int8_t *>(address(values));
+    const int pairs = (bounded_count(visible - band * BandKeys, BandKeys) + kKeys - 1) / kKeys;
+    const int first = band * (BandKeys / kKeys);
+    for (int step = 0; step < pairs; ++step) {
+        int8_product<true, BandKeys>(probability + step * kKeys, value, kvhead, first + step, step == 0);
+    }
+    set_quant_pre(FixScale);
+    auto *result = reinterpret_cast<__gm__ __fp16 *>(storage + 2 * ScoreBytes);
+    copy_matrix_cc_to_gm(result, reinterpret_cast<__cc__ int32_t *>(0), 0, Dim, TileRows,
+                         Dim, TileRows, 0, QuantMode_t::DEQF16, 0, false, true);
+    pipe_barrier(PIPE_ALL);
+}

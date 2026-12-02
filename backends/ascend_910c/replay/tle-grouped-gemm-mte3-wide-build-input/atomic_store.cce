@@ -1,0 +1,41 @@
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+template <typename Ptr, unsigned Rank>
+struct DeviceView {
+    Ptr allocated;
+    Ptr aligned;
+    int64_t offset;
+    int64_t sizes[Rank];
+    int64_t strides[Rank];
+};
+
+using UBTile = DeviceView<__ubuf__ float *, 2>;
+using GMOutput = DeviceView<__gm__ float *, 1>;
+using GMRouteIds = DeviceView<__gm__ int32_t *, 1>;
+
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_mte3_routed_store(UBTile *src, GMOutput *dest, GMRouteIds *route_ids,
+                                        int32_t first, int32_t col, int32_t rows) {
+    constexpr int hidden = 2048;
+    constexpr int width = 512;
+    constexpr int block = 8;
+    constexpr int burst = width / block;
+    if (rows <= 0) {
+        return;
+    }
+    auto *source_ids = route_ids->aligned + route_ids->offset;
+    auto *indices = source_ids + first;
+    auto *output = dest->aligned + dest->offset + col;
+    auto *tile = src->aligned + src->offset;
+    set_atomic_add();
+    set_atomic_f32();
+    for (int row = 0; row < rows; ++row) {
+        const int target = indices[row];
+        if (target >= 0 && target < 8192) {
+            copy_ubuf_to_gm(output + target * hidden, tile + row * width, 0, 1, burst, 0, 0);
+        }
+    }
+    pipe_barrier(PIPE_MTE3);
+    set_atomic_none();
+}

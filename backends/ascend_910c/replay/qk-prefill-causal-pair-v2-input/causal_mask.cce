@@ -1,0 +1,25 @@
+#include <stdint.h>
+#include <cce_aicore_intrinsics.h>
+
+extern "C" [aicore] __attribute__((always_inline))
+void flagos_mask_causal_weights(int64_t offset, int32_t first_visible) {
+    constexpr uint64_t all_lanes = ~uint64_t{0};
+    constexpr int row_stride = 128;
+    auto *weights = reinterpret_cast<__ubuf__ float *>(offset);
+
+    set_mask_norm();
+    if (first_visible < 64) {
+        set_vector_mask(0, all_lanes);
+        vector_dup(weights + 64, 0.0f, 64, 1, 1, 16, 0);
+    }
+    const int starting_column = (first_visible / 64) * 64;
+    const int first_kept = first_visible % 64;
+    // Each vector subcore owns 32 tokens with two adjacent head rows per token.
+    const int partial_tokens = (64 - first_kept < 32) ? 64 - first_kept : 32;
+    for (int token = 0; token < partial_tokens; ++token) {
+        const uint64_t future = all_lanes << (first_kept + token);
+        set_vector_mask(0, future);
+        vector_dup(weights + token * 2 * row_stride + starting_column, 0.0f, 2, 1, 1, 16, 0);
+    }
+    set_vector_mask(all_lanes, all_lanes);
+}

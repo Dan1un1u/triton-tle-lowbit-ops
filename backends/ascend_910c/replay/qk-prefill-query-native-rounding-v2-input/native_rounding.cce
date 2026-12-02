@@ -1,0 +1,42 @@
+#include <stdint.h>
+#include <cce_aicore_intrinsics.h>
+
+template <typename Ptr>
+struct VectorView {
+    Ptr allocated;
+    Ptr aligned;
+    int64_t offset;
+    int64_t size;
+    int64_t stride;
+};
+
+using FloatVector = VectorView<__ubuf__ float *>;
+using IntVector = VectorView<__ubuf__ int32_t *>;
+constexpr uint64_t all = ~uint64_t{0};
+constexpr uint8_t repeats = (64 * 128) / 64;
+
+[aicore] __attribute__((always_inline))
+static void convert(FloatVector *input, IntVector *output) {
+    vconv_f322s32r(output->aligned + output->offset, input->aligned + input->offset,
+                   repeats, 1, 1, 8, 8);
+    set_vector_mask(all, all);
+}
+
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_rne(FloatVector *input, IntVector *output) {
+    set_mask_norm();
+    set_vector_mask(0, all);
+    convert(input, output);
+}
+
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_clamp_rne(FloatVector *input, IntVector *output) {
+    set_mask_norm();
+    set_vector_mask(0, all);
+    auto *value = input->aligned + input->offset;
+    vmins(value, value, 127.0f, repeats, 1, 1, 8, 8, false, false);
+    pipe_barrier(PIPE_V);
+    vmaxs(value, value, -127.0f, repeats, 1, 1, 8, 8, false, false);
+    pipe_barrier(PIPE_V);
+    convert(input, output);
+}

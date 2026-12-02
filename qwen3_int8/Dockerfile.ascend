@@ -1,0 +1,16 @@
+ARG FLAGTREE_IMAGE
+ARG VLLM_ASCEND_IMAGE
+FROM ${FLAGTREE_IMAGE} AS flagtree
+FROM ${VLLM_ASCEND_IMAGE}
+
+ARG FLAGTREE_SITE=/usr/local/python3.11.15/lib/python3.11/site-packages
+COPY --from=flagtree ${FLAGTREE_SITE}/triton /opt/flagos-flagtree/triton
+COPY --from=flagtree ${FLAGTREE_SITE}/flagtree /opt/flagos-flagtree/flagtree
+COPY --from=flagtree ${FLAGTREE_SITE}/flagtree-0.7.0+ascend3.5.dist-info /opt/flagos-flagtree/flagtree-0.7.0+ascend3.5.dist-info
+COPY --from=flagtree ${FLAGTREE_SITE}/shmem /opt/flagos-flagtree/shmem
+COPY --from=flagtree ${FLAGTREE_SITE}/cann_shmem-1.6.0.dist-info /opt/flagos-flagtree/cann_shmem-1.6.0.dist-info
+ENV PYTHONPATH=/opt/flagos-flagtree:$PYTHONPATH
+
+WORKDIR /opt/flagos-qwen3-int8
+COPY bench_e2e.py /opt/flagos-qwen3-int8/bench_e2e.py
+ENTRYPOINT ["python3", "/opt/flagos-qwen3-int8/bench_e2e.py"]

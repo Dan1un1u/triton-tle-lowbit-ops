@@ -1,0 +1,207 @@
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+namespace {
+constexpr int tokens = 3;
+constexpr int head_width = 128;
+constexpr int q_heads = 16;
+constexpr int kv_heads = 2;
+constexpr int heads_per_kv = q_heads / kv_heads;
+constexpr int q_width = q_heads * head_width;
+constexpr int k_width = kv_heads * head_width;
+constexpr int page = 512;
+constexpr int lane = 32;
+constexpr int float_lanes = 64;
+constexpr int q_rows = tokens * q_heads;
+constexpr int q_elements = q_rows * head_width;
+constexpr int row_blocks = head_width * sizeof(float) / lane;
+constexpr uint64_t full = ~uint64_t{0};
+
+// The pinned vendor HIR has no live operands in these intervals at the output calls.
+constexpr int coeff_bf16 = 190464;
+constexpr int coeff_fp32 = 190976;
+constexpr int vendor_query_ub = 15136;
+constexpr int vendor_key_ub = 27424;
+constexpr int folded = 70432;
+constexpr int magnitudes = 28960;
+constexpr int group_max = magnitudes + q_elements * sizeof(float);
+constexpr int row_max = group_max + q_rows * 8 * sizeof(float);
+constexpr int exact_scale = row_max + q_rows * sizeof(float);
+constexpr int fast_scale = exact_scale + q_rows * sizeof(float);
+constexpr int row_one = fast_scale + q_rows * sizeof(float);
+constexpr int row_zero = row_one + q_rows * sizeof(float);
+static_assert(folded + q_elements * sizeof(float) == 95008);
+static_assert(row_zero + 256 <= 56608);
+static_assert(coeff_fp32 + k_width * sizeof(float) == 192000);
+
+[aicore] __attribute__((always_inline))
+int copy_prefix(__ubuf__ __bf16 *src, __gm__ __bf16 *dst, int first, int valid, int prefix, int width) {
+    int count = prefix - first;
+    count = count < valid ? count : valid;
+    if (count <= 0) {
+        return 0;
+    }
+    copy_ubuf_to_gm(dst + first * width, src, 0, 1, count * width * sizeof(__bf16) / lane, 0, 0);
+    return count;
+}
+
+[aicore] __attribute__((always_inline))
+void wait_for_vector_stores() {
+    set_flag(PIPE_V, PIPE_MTE3, EVENT_ID6);
+    wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID6);
+}
+
+template <int Elements>
+[aicore] __attribute__((always_inline))
+__ubuf__ int8_t *round_to_int8(__ubuf__ float *values) {
+    auto *words = reinterpret_cast<__ubuf__ int16_t *>(magnitudes);
+    auto *half = reinterpret_cast<__ubuf__ __fp16 *>(folded);
+    auto *codes = reinterpret_cast<__ubuf__ int8_t *>(magnitudes);
+    vconv_f322s16r(words, values, Elements / float_lanes, 1, 1, 4, 8);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(full, full);
+    vconv_s162f16(half, words, Elements / 128, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    vconv_f162s8r(codes, half, Elements / 128, 1, 1, 4, 8);
+    return codes;
+}
+
+[aicore] __attribute__((always_inline))
+void scaled_query(__ubuf__ __bf16 *source, __gm__ int8_t *code,
+                  __gm__ float *exact, __gm__ float *fast, int prefix, int valid) {
+    constexpr int repeats = q_elements / float_lanes;
+    auto *values = reinterpret_cast<__ubuf__ float *>(folded);
+    auto *abs = reinterpret_cast<__ubuf__ float *>(magnitudes);
+    auto *max8 = reinterpret_cast<__ubuf__ float *>(group_max);
+    auto *maximum = reinterpret_cast<__ubuf__ float *>(row_max);
+    auto *scale = reinterpret_cast<__ubuf__ float *>(exact_scale);
+    auto *scale8 = reinterpret_cast<__ubuf__ float *>(fast_scale);
+    auto *one = reinterpret_cast<__ubuf__ float *>(row_one);
+    auto *zero = reinterpret_cast<__ubuf__ uint8_t *>(row_zero);
+    auto *coeff = reinterpret_cast<__ubuf__ float *>(coeff_fp32);
+    set_mask_norm();
+    set_vector_mask(0, full);
+    vconv_bf162f32(values, source, repeats, 1, 1, 8, 4);
+    pipe_barrier(PIPE_V);
+    for (int row = 0; row < tokens; ++row) {
+        for (int head = 0; head < kv_heads; ++head) {
+            auto *q = values + row * q_width + head * heads_per_kv * head_width;
+            auto *k = coeff + head * head_width;
+            vmul(q, q, k, heads_per_kv, 1, 1, 1, row_blocks, row_blocks, 0);
+            vmul(q + float_lanes, q + float_lanes, k + float_lanes,
+                 heads_per_kv, 1, 1, 1, row_blocks, row_blocks, 0);
+        }
+    }
+    pipe_barrier(PIPE_V);
+    vabs(abs, values, repeats, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    vmax(abs, abs, abs + float_lanes, q_rows, 1, 1, 1, row_blocks, row_blocks, row_blocks);
+    pipe_barrier(PIPE_V);
+    vcgmax(max8, abs, q_rows, 1, 1, row_blocks);
+    pipe_barrier(PIPE_V);
+    vcgmax(maximum, max8, q_rows / 8, 1, 1, 8);
+    pipe_barrier(PIPE_V);
+
+    set_vector_mask(0, full >> (64 - q_rows));
+    vcmpvs_eq(zero, maximum, 0.0f, 1, 1, 1, 1, 8);
+    vmuls(scale, maximum, 1.0f / 127.0f, 1, 1, 1, 8, 8);
+    vector_dup(one, 1.0f, 1, 1, 1, 8, 0);
+    pipe_barrier(PIPE_V);
+    set_cmpmask(reinterpret_cast<__ubuf__ uint16_t *>(zero));
+    vsel(scale, one, scale, 1, 1, 1, 1, 8, 8, 8);
+    pipe_barrier(PIPE_V);
+    vmuls(scale8, scale, 8.0f, 1, 1, 1, 8, 8);
+    auto *broadcast = reinterpret_cast<__ubuf__ uint32_t *>(max8);
+    vbrcb(broadcast, reinterpret_cast<__ubuf__ uint32_t *>(scale), 1, 8, q_rows / 8);
+    pipe_barrier(PIPE_V);
+
+    auto *divisor = reinterpret_cast<__ubuf__ float *>(broadcast);
+    set_vector_mask(0, full);
+    vdiv(values, values, divisor, q_rows, 1, 1, 0, row_blocks, row_blocks, 1);
+    vdiv(values + float_lanes, values + float_lanes, divisor,
+         q_rows, 1, 1, 0, row_blocks, row_blocks, 1);
+    pipe_barrier(PIPE_V);
+    auto *codes = round_to_int8<q_elements>(values);
+    wait_for_vector_stores();
+    const int written = valid - prefix;
+    copy_ubuf_to_gm(code + prefix * q_width, codes + prefix * q_width, 0, 1, written * q_width / lane, 0, 0);
+    copy_ubuf_to_gm(exact + prefix * q_heads, scale + prefix * q_heads, 0, 1,
+                    written * q_heads * sizeof(float) / lane, 0, 0);
+    copy_ubuf_to_gm(fast + prefix * q_heads, scale8 + prefix * q_heads, 0, 1,
+                    written * q_heads * sizeof(float) / lane, 0, 0);
+}
+}
+
+extern "C" [aicore] __attribute__((always_inline))
+void flagos_rope_native_load_scale(uint64_t input) {
+    auto *bf16 = reinterpret_cast<__ubuf__ __bf16 *>(coeff_bf16);
+    auto *fp32 = reinterpret_cast<__ubuf__ float *>(coeff_fp32);
+    copy_gm_to_ubuf(bf16, reinterpret_cast<__gm__ __bf16 *>(input), 0, 1,
+                    k_width * sizeof(__bf16) / lane, 0, 0);
+    set_flag(PIPE_MTE2, PIPE_V, EVENT_ID6);
+    wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID6);
+    set_mask_norm();
+    set_vector_mask(0, full);
+    vconv_bf162f32(fp32, bf16, k_width / float_lanes, 1, 1, 8, 4);
+    pipe_barrier(PIPE_V);
+}
+
+extern "C" [aicore] __attribute__((always_inline))
+void flagos_rope_native_query(
+    uint64_t bf16, uint64_t code, uint64_t scale, uint64_t scale8, int32_t first, int32_t valid, int32_t prefix
+) {
+    if (valid > 0) {
+        pipe_barrier(PIPE_V);
+        auto *input = reinterpret_cast<__ubuf__ __bf16 *>(vendor_query_ub);
+        const int kept = copy_prefix(input, reinterpret_cast<__gm__ __bf16 *>(bf16), first, valid, prefix, q_width);
+        if (kept < valid) {
+            scaled_query(input, reinterpret_cast<__gm__ int8_t *>(code) + first * q_width,
+                         reinterpret_cast<__gm__ float *>(scale) + first * q_heads,
+                         reinterpret_cast<__gm__ float *>(scale8) + first * q_heads, kept, valid);
+        }
+    }
+    set_flag(PIPE_MTE3, PIPE_V, EVENT_ID6);
+}
+
+extern "C" [aicore] __attribute__((always_inline))
+void flagos_rope_native_key(
+    uint64_t bf16, uint64_t slots, uint64_t cache, int32_t first, int32_t valid, int32_t prefix, int32_t capacity
+) {
+    wait_flag(PIPE_MTE3, PIPE_V, EVENT_ID6);
+    if (valid <= 0) {
+        return;
+    }
+    pipe_barrier(PIPE_ALL);
+    auto *input = reinterpret_cast<__ubuf__ __bf16 *>(vendor_key_ub);
+    auto *slot_map = reinterpret_cast<__gm__ int64_t *>(slots);
+    auto *cache_out = reinterpret_cast<__gm__ int8_t *>(cache);
+    copy_prefix(input, reinterpret_cast<__gm__ __bf16 *>(bf16), first, valid, prefix, k_width);
+    auto *values = reinterpret_cast<__ubuf__ float *>(folded);
+    auto *coeff = reinterpret_cast<__ubuf__ float *>(coeff_fp32);
+    constexpr int elems = tokens * k_width;
+    constexpr int repeats = elems / float_lanes;
+    constexpr int token_stride = k_width * sizeof(float) / lane;
+    set_mask_norm();
+    set_vector_mask(0, full);
+    vconv_bf162f32(values, input, repeats, 1, 1, 8, 4);
+    pipe_barrier(PIPE_V);
+    for (int at = 0; at < k_width; at += float_lanes) {
+        vdiv(values + at, values + at, coeff + at, tokens, 1, 1, 1, token_stride, token_stride, 0);
+    }
+    pipe_barrier(PIPE_V);
+    vmins(values, values, 127.0f, repeats, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    vmaxs(values, values, -127.0f, repeats, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    auto *codes = round_to_int8<elems>(values);
+    wait_for_vector_stores();
+    for (int row = 0; row < valid; ++row) {
+        const int64_t slot = slot_map[first + row];
+        if (slot < 0 || slot >= capacity) {
+            continue;
+        }
+        const int64_t offset = ((slot / page) * (k_width / lane) * page + slot % page) * lane;
+        copy_ubuf_to_gm(cache_out + offset, codes + row * k_width, 0, k_width / lane, 1, 0, page - 1);
+    }
+    pipe_barrier(PIPE_ALL);
+}

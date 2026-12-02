@@ -1,0 +1,27 @@
+#include <stdint.h>
+#include <cce_aicore_intrinsics.h>
+
+template <typename Pointer, unsigned Rank>
+struct DeviceView {
+    Pointer allocated;
+    Pointer aligned;
+    int64_t offset;
+    int64_t sizes[Rank];
+    int64_t strides[Rank];
+};
+
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_load_query_heads(
+    DeviceView<__gm__ int8_t *, 2> *source,
+    DeviceView<__cbuf__ int8_t *, 4> *target) {
+    constexpr int tokens = 64;
+    constexpr int heads_per_token = 16;
+    constexpr int selected_heads = 2;
+    constexpr int head_width = 128;
+    constexpr int c0_bytes = 32;
+    auto *src = source->aligned + source->offset;
+    auto *dst = target->aligned + target->offset;
+    copy_gm_to_cbuf_multi_nd2nz_b8(dst, src, 0, tokens, selected_heads, head_width,
+        heads_per_token * head_width, head_width, tokens * selected_heads, 1,
+        selected_heads * c0_bytes);
+}
