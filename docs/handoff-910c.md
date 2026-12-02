@@ -70,6 +70,8 @@ Qwen3 合同的小用例在 910C 对拍通过。BF16 残差 RMSNorm 与定标的
 
 ## 芯片负责人上手
 
+910C 的登录、个人容器、Qwen3 实权重首测及 GitHub 基线恢复见 [910C 负责人开发上手](910c-owner-quickstart.md)。
+
 1. 装对应芯片的 FlagTree 后端和 PyTorch，记录版本。每款芯片独立验证通用候选的编译和数值结果。 [FlagTree 官方安装文档](https://docs.flagos.io/projects/FlagTree/zh-cn/latest/getting_started/install.html)
 2. 从仓库根目录跑验收入口，先跑小用例。下例用昇腾设备名，其他芯片根据 PyTorch 后端选择 `--device`。
 
