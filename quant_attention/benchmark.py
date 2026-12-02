@@ -83,10 +83,9 @@ def make_paged_candidate(args, rng, fp):
                                        log2=args.log2, out=out, reuse_value_sums=args.reuse_value_sums,
                                        stage_active_kv=getattr(args, "stage_active_kv", False))
 
-    if not args.device.startswith("npu"):
+    native_flash = getattr(args, "native_paged_flash", False)
+    if not args.device.startswith("npu") and not native_flash:
         return candidate, None
-
-    import torch_npu
 
     def fp16_cache(data):
         cache = torch.zeros(page_shape, dtype=data.dtype, device=data.device)
@@ -95,6 +94,30 @@ def make_paged_candidate(args, rng, fp):
         return cache
 
     k_pages, v_pages = fp16_cache(k_fp), fp16_cache(v_fp)
+    if native_flash:
+        from ixformer.contrib.vllm_flash_attn.flash_attn_interface import flash_attn_varlen_func
+
+        k_native, v_native = (page.transpose(1, 2).contiguous() for page in (k_pages, v_pages))
+        kv_offsets = torch.arange(batch + 1, device=args.device, dtype=torch.int32) * args.keys
+        fp_out = torch.empty_like(q_vendor)
+        if args.include_kv_update:
+            page_indices = update_slots.long() // args.page_size
+            page_offsets = update_slots.long() % args.page_size
+
+        def baseline():
+            if args.include_kv_update:
+                k_native[page_indices, :, page_offsets, :] = k_update
+                v_native[page_indices, :, page_offsets, :] = v_update
+            flash_attn_varlen_func(
+                q_vendor, k_native, v_native, offsets, kv_offsets, queries, args.keys,
+                block_table=table, softmax_scale=args.dim ** -0.5, causal=True, out=fp_out,
+            )
+            return fp_out
+
+        return candidate, baseline
+
+    import torch_npu
+
     k_vendor, v_vendor = k_pages.flatten(2), v_pages.flatten(2)
     mask = torch.ones((2048, 2048), device=args.device, dtype=torch.bool).triu(1) if queries > 1 else None
     cumulative = [queries * (index + 1) for index in range(batch)]
@@ -138,7 +161,7 @@ def check_attention(args, fp, quantized, vendor, low_bit):
             expected_low_bit.append(attention_reference(qr, kr, vr, log2=args.log2, pv_int8=not args.fp16_pv,
                                                         block_keys=args.block_keys, output_dtype=torch.float16))
 
-    if args.paged and args.device.startswith("npu"):
+    if args.paged and vendor.ndim == 3:
         vendor = vendor.view(args.batch, args.queries, args.heads, args.dim).transpose(1, 2)
     if args.paged:
         low_bit = low_bit.view(args.batch, args.queries, args.heads, args.dim).transpose(1, 2)
@@ -182,9 +205,16 @@ def make_attention_case(args, rng):
         candidate, paged_baseline = make_paged_candidate(args, rng, fp)
         if paged_baseline is not None:
             checks = check_attention(args, fp, (q, k, v), paged_baseline(), candidate())
-            provider = "CANN paged FusedInferAttentionScore (TND)"
-            if args.include_kv_update:
-                provider = "CANN reshape-and-cache + paged FusedInferAttentionScore (TND)"
+            if getattr(args, "native_paged_flash", False):
+                if not checks["fp16_baseline_matches_reference"]:
+                    raise RuntimeError(f"ixFormer FP16 paged baseline failed reference check: {checks}")
+                provider = "ixFormer flash_attn_varlen_func (FP16 paged)"
+                if args.include_kv_update:
+                    provider = "PyTorch KV page update + " + provider
+            else:
+                provider = "CANN paged FusedInferAttentionScore (TND)"
+                if args.include_kv_update:
+                    provider = "CANN reshape-and-cache + paged FusedInferAttentionScore (TND)"
             return provider, paged_baseline, candidate, checks
 
     if args.device.startswith("npu"):
@@ -278,6 +308,8 @@ def main():
     parser.add_argument("--dim", type=int, default=128)
     parser.add_argument("--rows", type=int, default=256)
     parser.add_argument("--paged", action="store_true")
+    parser.add_argument("--native-paged-flash", action="store_true",
+                        help="use the Iluvatar ixFormer FP16 paged attention baseline")
     parser.add_argument("--include-kv-update", action="store_true",
                         help="also time new-token cache writes and the low-bit path's QKV quantization")
     parser.add_argument("--page-size", type=int, default=128)
@@ -315,6 +347,8 @@ def main():
             parser.error("use positive attention sizes and a whole number of query heads per KV head")
     if args.paged and (args.operator != "attention" or args.page_size < 1):
         parser.error("--paged needs attention and a positive page size")
+    if args.native_paged_flash and (not args.paged or not args.device.startswith("cuda")):
+        parser.error("--native-paged-flash requires --paged attention on a CUDA-compatible device")
     if args.include_kv_update and not args.paged:
         parser.error("--include-kv-update requires --paged attention")
     if args.reuse_value_sums and (not args.paged or args.fp16_pv):
