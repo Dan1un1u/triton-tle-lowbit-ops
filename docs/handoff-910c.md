@@ -28,6 +28,8 @@
 
 交付时固定舍入、饱和、累加精度、scale 的生成位置和输出类型。物理页布局、Cube/Vector 数据传递、分块、核心映射和图调度由目标后端配置记录。通用分页 Attention 与 910C BF16 PV 当前是两份可运行的合同。做同合同 A/B 时先对齐 PV 中间精度、V 的尺度折叠和写页接口。
 
+通用 Q、K、V 和 logits 的逐行量化用 `qmax=7/127`、`scale=maxabs/qmax`、最近偶数舍入及对称饱和，零行的 scale 为 1。INT4 偶数值位于低四位，奇数宽度的最后半字节补零。分页 Q 逻辑形状为 `[总 query 数,Hq,Dq]`，K/V 码的页内顺序为 `[slot,Hkv,存储宽度]`，scale 按 `[slot,Hkv]` 存储。页表 `[B,块数]`、KV 长度 `[B]` 和 query 偏移 `[B+1]` 为设备端 INT32 或 INT64 张量。偏移从零开始累加，因果 query 默认对应本次 KV 的尾部。
+
 ## 验收口径
 
 | 层级 | 基线和要求 |
@@ -53,9 +55,13 @@
 
 自然生成的 Decode 为 1.506×。32K Attention 完整输出对同实现参考的最大相对 L2 为 0.00792%，覆盖正常与强制回退。RMSNorm/W4A8 分段链路通过四组数值校验与图回放。
 
-交接源码的 910C 冒烟使用 FlagTree `0.7.0+ascend3.5`。新增通用 U8 RMSNorm 的 9,216 项输出与参考逐码一致，通用 SwiGLU 的 1,920 项码值与尺度均一致。W4A8 Down 几何尾块、全零参考和 W8A8 GEMM `(17,64,128)` 的相对 L2 均为 0。
+交接源码的 910C 验证使用 FlagTree `0.7.0+ascend3.5`。新增通用 U8 RMSNorm 的 9,216 项输出与参考逐码一致，通用 SwiGLU 的 1,920 项码值与尺度均一致。W4A8 Down 几何尾块、全零参考和 W8A8 GEMM `(17,64,128)` 的相对 L2 均为 0。独立 Softmax 的 4 bit 和 8 bit 各 16 个用例通过，涵盖标准、log2 和 NR64、行宽至 32,771，最大相对 L2 为 0。
+
+通用分页 Attention 的默认 Q32×K64 在 32K 测试中由编译器报告 UB 溢出，约需 286 KiB，可用 192 KiB。改用 Q16×K32 后，4 bit 和 8 bit 各 11 个用例通过，覆盖非规则页表、32K 分块 Prefill 和单 token Decode，最大相对 L2 为 0.01368%。其中 32K 分块用例使用 13 和 33 个新 query，910C 的 8,192 新 query 和整模 32K 回放已有特化路径实测。
 
 整模证据位于部署目录的 `reports/quant-attention-resume-migration-bpGYpi`，RMSNorm/W4A8 迁移记录位于 `reports/migration-20261202`。部署机使用 `tools/replay-32k.sh` 复跑同场对照，每次生成独立结果目录。脚本使用原计时循环和后一版归档的诊断 RPC 修复。
+
+910C 上的 Git 检出位于 `/data/flagos-qwen3-int8-2507/source/triton-tle-lowbit-ops`，通过离线 Git bundle 同步。组员从 GitHub 的 `handoff/910c-kernels` 分支开始适配。
 
 ## 芯片负责人上手
 
@@ -67,7 +73,7 @@
    python -m portable.verify --device npu
    python -m quant_attention.verify --reference-only
    python -m quant_attention.verify --device npu --operator softmax --output-dtype float16 --nr64
-   python -m quant_attention.verify --device npu --operator paged --output-dtype float16
+   python -m quant_attention.verify --device npu --operator paged --output-dtype float16 --block-queries 16 --block-keys 32
    ```
 
 3. 以共享合同挂接目标芯片的 tile、布局和流水。通用路径通过后优先测厂商 FP16 对照，再跑 32K。每次改动在提交中关联芯片配置、精度结果、计时和 dispatch 日志。
