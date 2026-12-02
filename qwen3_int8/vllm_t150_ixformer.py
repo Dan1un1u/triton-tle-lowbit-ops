@@ -63,7 +63,7 @@ def install_float_moe():
 
 
 @cache
-def install(shared_gemm=False, verify_shared_gemm=False):
+def install(shared_gemm=False, verify_shared_gemm=False, portable=False):
     import torch
     from compressed_tensors.quantization import QuantizationStrategy
     from ixformer.inference import functions as ixf
@@ -82,6 +82,8 @@ def install(shared_gemm=False, verify_shared_gemm=False):
         raise ValueError("GEMM verification requires the shared GEMM to be enabled")
     if shared_gemm:
         from qwen3_int8.int8_gemm import scaled_int8_gemm
+    if portable:
+        from vllm_t150_portable import dense, moe
     reported_dispatches = set()
 
     class IxFormerLinear(TritonInt8ScaledMMLinearKernel):
@@ -96,6 +98,8 @@ def install(shared_gemm=False, verify_shared_gemm=False):
 
         def apply_weights(self, layer, x, bias=None):
             weight_kn, weight_scale, *_ = self._get_layer_params(layer)
+            if portable:
+                return dense(layer, x, weight_kn.T, weight_scale, bias, ixf.dynamic_scaled_int8_quant)
             value = x.reshape(-1, x.shape[-1]).contiguous()
             quantized = torch.empty_like(value, dtype=torch.int8)
             row_scale = torch.empty((value.size(0), 1), device=value.device, dtype=torch.float32)
@@ -154,6 +158,8 @@ def install(shared_gemm=False, verify_shared_gemm=False):
             if (layer.expert_map is not None or shared_experts is not None or shared_experts_input is not None
                     or layer.apply_router_weight_on_input or layer.activation.value != "silu"):
                 raise ValueError("this binding supports Qwen3 MoE with tensor parallelism and SwiGLU")
+            if portable:
+                return moe(layer, x, topk_weights, topk_ids, ixf)
             ids = topk_ids.to(torch.int32).contiguous()
             src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index(ids, layer.global_num_experts)
             codes, scales = ixf.moe_expand_input_dynamic_scaled_int8(

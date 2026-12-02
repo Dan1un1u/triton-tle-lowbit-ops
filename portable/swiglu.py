@@ -1,4 +1,4 @@
-"""Shared kernel for the FP16 SwiGLU and symmetric INT8 MoE tail."""
+"""Shared SwiGLU and symmetric INT8 MoE tail."""
 
 import torch
 import triton
@@ -13,7 +13,7 @@ def _swiglu_int8(Preactivation, Codes, Scale, WIDTH: tl.constexpr, BLOCK: tl.con
     base = Preactivation + row * WIDTH * 2
     gate = tl.load(base + col, valid, other=0).to(tl.float32)
     up = tl.load(base + WIDTH + col, valid, other=0).to(tl.float32)
-    activation = (gate * tl.sigmoid(gate) * up).to(tl.float16).to(tl.float32)
+    activation = (gate * tl.sigmoid(gate) * up).to(Preactivation.dtype.element_ty).to(tl.float32)
     scale = tl.max(tl.abs(activation), axis=0) * (1.0 / 127.0)
     ratio = activation / tl.where(scale > 0, scale, 1.0)
     ratio = tl.maximum(-127.0, tl.minimum(127.0, ratio))
@@ -24,10 +24,10 @@ def _swiglu_int8(Preactivation, Codes, Scale, WIDTH: tl.constexpr, BLOCK: tl.con
 
 
 def swiglu_int8(preactivation, *, out=None):
-    """Return INT8 codes and one FP32 scale per FP16 gate/up row."""
-    if (preactivation.ndim != 2 or preactivation.dtype != torch.float16
+    """Round to the input dtype, then return INT8 codes and FP32 row scales."""
+    if (preactivation.ndim != 2 or preactivation.dtype not in (torch.float16, torch.bfloat16)
             or not preactivation.is_contiguous()):
-        raise ValueError("SwiGLU expects contiguous FP16 [M,2H]")
+        raise ValueError("SwiGLU expects contiguous FP16/BF16 [M,2H]")
     rows, columns = preactivation.shape
     if columns == 0 or columns % 2:
         raise ValueError("SwiGLU requires two equal nonempty halves")

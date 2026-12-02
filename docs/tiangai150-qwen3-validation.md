@@ -4,7 +4,7 @@
 
 ## 跨芯片端到端口径
 
-正式对照沿用 910C 的 vLLM `FULL_DECODE_ONLY`。Prefill 按 8,192 token 分块，Decode 捕获 batch size 1，KV 页长 128，单板双 die TP=2，关闭前缀缓存和 profiler。复用 910C 的固定输入及 128 个输出 token 轨迹，每组两轮预热和十二轮计时。Prefill 从请求被调度计到首 token，Decode 从首 token 计到末 token，全请求采用 `LLM.generate` 的墙钟时间。
+正式对照沿用 910C 的 vLLM `FULL_DECODE_ONLY`。Prefill 按 8,192 token 分块，Decode 捕获 batch size 1，KV 页长 128，单板双 die TP=2，关闭前缀缓存和 profiler。复用 910C 的固定输入及 128 个输出 token 轨迹。厂商基线各做两轮预热和十二轮计时。Prefill 从请求被调度计到首 token，Decode 从首 token 计到末 token，全请求采用 `LLM.generate` 的墙钟时间。
 
 SGLang eager 数据用于迁移诊断。天垓的 FlagTree vLLM 基础镜像通过了单 die 图测试。同板双 die 的 PyNccl AllReduce 及图重放在 CoreX `4.5.0.20260629` 环境通过。整模使用这个 CoreX 环境和独立挂载的 vLLM `0.24.0`、vLLM-Plugin-FL `0.3.0rc0`。910C 对照记录使用 vLLM `0.20.2`。
 
@@ -53,6 +53,80 @@ TLE 组只换首层 `model.layers.0.self_attn.o_proj` 的矩阵乘和缩放写�
 复跑时用 `bench_vllm_graph_32k.py --compile-mode 0 --kv-blocks 258`，并传入对应模型、原始 BF16 tokenizer、固定轨迹和新的输出路径。三组均设 `FLAGOS_T150_ATTENTION=prefill-decode`。浮点组设 `FLAGOS_T150_FLOAT_MOE=1`，两组 W8A8 设 `FLAGOS_T150_IXFORMER=1`，TLE 组另设 `FLAGOS_T150_SHARED_GEMM=1`。TLE 对拍另设 `FLAGOS_T150_VERIFY=1` 并传入 `--warmup 0 --repeats 1`。
 
 原始样本在 `u79:/data1/flagos-qwen3-tiangai150/reports/` 下的 `vllm-graph-32k-bf16-ixformer-attn-float-moe/`、`vllm-graph-32k-w8a8-ixformer-attn/`、`vllm-graph-32k-w8a8-ixformer-attn-tle-verify/` 和 `vllm-graph-32k-w8a8-ixformer-attn-tle-measure/`。只替换 Attention 的 BF16 结果位于 `vllm-graph-32k-bf16-ixformer-attn/`。每组日志和 `requests.json` 记录实际派发、两 die 图重放次数和逐轮时延。
+
+## 48 层的通用算子接入
+
+完整路径采用同一 W8A8 检查点和 32K 固定请求。48 层的 QKV 和 Attention 输出投影走通用 INT8 GEMM。专家 gate/up 和 down 走同一乘加实现的分组扩展，设备端根据每个专家的 token 数生成分块。RMSNorm 同时输出 BF16 和 INT8 码及尺度，供路由和后续投影分别消费。SwiGLU 直接给 down 输出 INT8 码及尺度。
+
+分页 Attention 采用 INT8 QK、FP32 在线 Softmax 与 FP16 PV，输出 BF16。K、V 的 INT8 码和逐 token、逐头 FP32 尺度写入原有预留页，页池容量仍是 258。独立低比特 Softmax 有单测，整模 Softmax 在分页 Attention 内执行。W8A8 检查点使用浮点 MoE 路由投影和 LM head。vLLM 管理调度、页表和图重放，ixFormer 提供专家路由索引、路由输出规约及输出投影输入定标。
+
+每个 die 在四个 Prefill 分块中分别记录到 192 次 QKV 投影、输出投影、专家 gate/up、SwiGLU、专家 down、写页和 Attention，另有 384 次 RMSNorm 定标和 388 次浮点 RMSNorm，后者包括 Q/K Norm 和最后一层后的 Norm。Decode 图捕获也核对了 48 层派发，每条请求实际重放 127 次。
+
+| 路径 | Prefill（s） | Decode（s） | 全请求（s） | 正式轮数 |
+| --- | ---: | ---: | ---: | ---: |
+| 厂商 W8A8 | 5.259 | 2.624 | 7.892 | 12 |
+| 48 层通用接入，Q32×K64 | 94.381 | 7.569 | 101.965 | 3 |
+| 48 层通用接入，天垓 Prefill Q64×K64 | 63.089 | 7.573 | 70.669 | 3 |
+
+通用路径预热一轮，正式计时关闭 profiler。全请求样本为 101.965、101.956 和 102.032 s。原始请求记录位于 `u79:/data1/flagos-qwen3-tiangai150/reports/portable-full-shared-r0/requests.json`。
+
+### 同精度验证
+
+独立 PyTorch 参考和候选 kernel 在同一台天垓服务器上运行。分组 GEMM 还核对了图重放时设备端专家计数变化的情况。分页 Attention 用 8K 新查询、32K 总 KV、乱序物理页，在三个查询位置各抽两个头比对。表中的相对 L2 是算子输出误差，整模计时使用固定生成轨迹。
+
+| 算子 | 相对 L2 |
+| --- | ---: |
+| 投影和专家 GEMM | 0 |
+| RMSNorm 浮点输出 | 0 |
+| RMSNorm INT8 输出 | 0.04553% |
+| SwiGLU INT8 输出 | 0.03033% |
+| 独立 INT4、INT8 Softmax | 0.00914%、0 |
+| 分页 Attention，Q32×K64 | 0.10847% |
+
+原始验证报告位于 `u79:/data1/flagos-qwen3-tiangai150/reports/portable-verify-r0/validation.json`。
+
+### 第一轮天垓特化
+
+完整接入后另起一条请求采集 Prefill trace。rank 0 的 GPU kernel 累计 94.414 s，其中融合分页 Attention 占 63.188 s，约 67%。四个 8K 分块的 Attention 累计耗时分别为 3.963、11.819、19.715 和 27.691 s。分组专家 GEMM 累计 12.907 s。通过 trace 的关联 ID 找到 `vllm::moe_forward` 内的 `index_select`，其二维复制核累计 11.799 s，索引核累计 2.971 s。各分项采用单 die 的 GPU 事件累计时间。
+
+针对耗时最长的 8K 新查询、32K 总 KV 分块，保持分页输入和精度合同一致，每组用两次预热和五次设备事件计时。逐次调整一个分块维度。
+
+| Prefill 分块 | Attention 中位数（ms） | 对 PyTorch 相对 L2 |
+| --- | ---: | ---: |
+| Q32×K64 | 584.045 | 0.11653% |
+| Q32×K128 | 1,547.883 | 0.11689% |
+| Q64×K64 | 293.972 | 0.11653% |
+
+Q64×K64 的单核用时降至 50.3%。扩大 Q tile 会减少相同 KV 页对应的 Q tile 数。把该配置用于 48 层 Prefill，Decode 使用 Q32×K64。原始分块实验位于 `u79:/data1/flagos-qwen3-tiangai150/reports/portable-attn-sweep-r0/sweep.json`。
+
+整模三轮墙钟样本为 70.673、70.643、70.669 s。相对通用接入首版，Prefill 加速 1.496×，全请求加速 1.443×，Decode 中位数相差 3.8 ms。与厂商 W8A8 相比，当前全请求时延仍为 8.95 倍。三组的权重路径、请求和图配置一致，正式计时均关闭 profiler。两组通用模型各预热一轮，厂商 W8A8 预热两轮。
+
+| rank 0 Prefill GPU 事件累计 | Q32×K64（s） | Q64×K64（s） |
+| --- | ---: | ---: |
+| 融合分页 Attention，192 次 | 63.188 | 31.929 |
+| 分组专家 GEMM，384 次 | 12.907 | 12.906 |
+| MoE 索引和二维复制 | 14.770 | 14.768 |
+| GPU kernel 总计 | 94.414 | 63.010 |
+
+复采中 Attention 累计减少 31.26 s，接近整条请求减少的 31.30 s。最后一个分块的 Attention 累计时间由 27.691 s 降到 13.991 s。优化后，Attention 仍是最大的单项，MoE 的索引和二维复制累计超过专家分组 GEMM。用于复采的请求在三轮正式计时之后单独运行。
+
+通用版 TTGIR 中，QK 是 INT8×INT8 到 INT32 的 `tt.dot`，PV 是 FP16×FP16 到 FP32 的 `tt.dot`，二者都使用 `iluvatar_mma` 布局。分块对照保持 FlagTree 版本和 vLLM 图配置一致，单独调整 Prefill Q tile。
+
+两份 Prefill trace 分别为 `u79:/data1/flagos-qwen3-tiangai150/reports/portable-full-shared-r0/prefill.json` 和 `u79:/data1/flagos-qwen3-tiangai150/reports/portable-full-q64k64-r1/prefill.json`。特化组的逐轮计时和两 die 执行记录在同目录的 `requests.json`。
+
+### 复跑完整接入
+
+在天垓宿主机上将 `src` 设为本次代码的检出目录。启动脚本默认从 `/data1/flagos-qwen3-tiangai150` 读取 vLLM、权重及固定轨迹。下面的命令分别运行独立正确性验证、分块对照和两组整模计时。整模各计时三轮，并在之后单独采集一轮 Prefill trace。每个容器退出后再启动下一条命令，使用新的容器名和报告目录。
+
+```bash
+bash "$src/qwen3_int8/run_t150_portable.sh" "$src" portable-recheck-verify verify --output /reports/validation.json
+bash "$src/qwen3_int8/run_t150_portable.sh" "$src" portable-recheck-sweep verify \
+  --attention-only --tiles 32x64,32x128,64x64 --repeats 5 --output /reports/sweep.json
+FLAGOS_T150_PREFILL_TILE=32x64 bash "$src/qwen3_int8/run_t150_portable.sh" "$src" portable-recheck-r0 bench \
+  --warmup 1 --repeats 3 --prefill-trace-after /reports/prefill.json
+FLAGOS_T150_PREFILL_TILE=64x64 bash "$src/qwen3_int8/run_t150_portable.sh" "$src" portable-recheck-r1 bench \
+  --warmup 1 --repeats 3 --prefill-trace-after /reports/prefill.json
+```
 
 ## 环境与源码
 

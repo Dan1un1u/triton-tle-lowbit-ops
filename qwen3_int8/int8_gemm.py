@@ -9,7 +9,7 @@ from triton.experimental.tle import language as tle
 @triton.jit
 def _scaled_gemm_tile(
     a_ptr, w_ptr, sa_ptr, sw_ptr, output_ptr, program,
-    m: tl.constexpr, n: tl.constexpr, k: tl.constexpr,
+    m, n: tl.constexpr, k: tl.constexpr,
     am: tl.constexpr, ak: tl.constexpr, wn: tl.constexpr, wk: tl.constexpr,
     om: tl.constexpr, on: tl.constexpr,
     block_m: tl.constexpr, block_n: tl.constexpr, block_k: tl.constexpr,
@@ -114,4 +114,73 @@ def scaled_int8_gemm(
         m, n, k, *activation.stride(), *weight.stride(), *out.stride(),
         block_m, block_n, block_k, serial_tiles,
     )
+    return out
+
+
+@triton.jit
+def _expert_ends(counts_ptr, ends_ptr, tile_ends_ptr, experts: tl.constexpr,
+                 block: tl.constexpr, block_m: tl.constexpr):
+    expert = tl.arange(0, block)
+    counts = tl.load(counts_ptr + expert, expert < experts, 0)
+    tl.store(ends_ptr + expert, tl.cumsum(counts, 0), expert < experts)
+    tl.store(tile_ends_ptr + expert, tl.cumsum(tl.cdiv(counts, block_m), 0), expert < experts)
+
+
+@triton.jit
+def _grouped_scaled_gemm(
+    a_ptr, w_ptr, sa_ptr, sw_ptr, output_ptr, ends_ptr, tile_ends_ptr,
+    n: tl.constexpr, k: tl.constexpr, experts: tl.constexpr, expert_block: tl.constexpr,
+    we: tl.constexpr, wn: tl.constexpr, wk: tl.constexpr,
+    block_m: tl.constexpr, block_n: tl.constexpr, block_k: tl.constexpr,
+):
+    columns = tl.cdiv(n, block_n)
+    tile = tl.program_id(0) // columns
+    candidates = tl.arange(0, expert_block)
+    ends = tl.load(tile_ends_ptr + candidates, candidates < experts, 0)
+    expert = tl.sum(((candidates < experts) & (tile >= ends)).to(tl.int32), 0)
+    if expert < experts:
+        start = tl.load(ends_ptr + expert - 1, expert > 0, 0)
+        stop = tl.load(ends_ptr + expert)
+        first_tile = tl.load(tile_ends_ptr + expert - 1, expert > 0, 0)
+        program = (tile - first_tile) * columns + tl.program_id(0) % columns
+        _scaled_gemm_tile(
+            a_ptr + start * k, w_ptr + expert * we, sa_ptr + start,
+            sw_ptr + expert * n, output_ptr + start * n, program,
+            stop - start, n, k, k, 1, wn, wk, n, 1, block_m, block_n, block_k,
+        )
+
+
+def expert_row_tiles(counts: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """Build on-device row and tile offsets for activations sorted by expert."""
+    if counts.ndim != 1 or not counts.numel() or counts.dtype != torch.int32 or not counts.is_contiguous():
+        raise ValueError("expert counts must be contiguous INT32 [E]")
+    offsets = torch.empty((2, counts.numel()), dtype=torch.int32, device=counts.device)
+    ends, tile_ends = offsets.unbind()
+    _expert_ends[(1,)](counts, ends, tile_ends, counts.numel(), triton.next_power_of_2(counts.numel()), 32)
+    return ends, tile_ends
+
+
+def grouped_int8_gemm(activation, weight, activation_scale, weight_scale, offsets, *, output_dtype):
+    """Calculate one signed INT8 GEMM per expert without copying counts to the host.
+
+    The M rows are in expert order. Weights are [E,N,K] with arbitrary strides.
+    """
+    m, k = activation.shape
+    experts, n, wk = weight.shape
+    ends, tile_ends = offsets
+    if (activation.dtype != torch.int8 or weight.dtype != torch.int8 or k != wk
+            or not activation.is_contiguous() or not activation_scale.is_contiguous()
+            or not weight_scale.is_contiguous() or activation_scale.numel() != m
+            or weight_scale.numel() != experts * n or ends.numel() != experts or tile_ends.numel() != experts
+            or output_dtype not in (torch.float16, torch.bfloat16)):
+        raise ValueError("expected expert-sorted INT8 activations and weights with matching row and channel scales")
+    out = torch.empty((m, n), device=activation.device, dtype=output_dtype)
+    if m:
+        block_m, block_n, block_k = 32, 32, 64
+        # Sum of per-expert ceilings is bounded by the ceiling of M plus E - 1.
+        tiles = min(m, triton.cdiv(m, block_m) + experts - 1)
+        _grouped_scaled_gemm[(tiles * triton.cdiv(n, block_n),)](
+            activation, weight, activation_scale, weight_scale, out, ends, tile_ends,
+            n, k, experts, triton.next_power_of_2(experts), *weight.stride(), block_m, block_n, block_k,
+        )
     return out

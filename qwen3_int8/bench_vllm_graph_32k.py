@@ -14,7 +14,12 @@ from qwen3_int8.bench_e2e import validate_model
 
 
 if __name__ == "bench_vllm_graph_32k":
-    if attention := os.environ.get("FLAGOS_T150_ATTENTION"):
+    portable = os.environ.get("FLAGOS_T150_PORTABLE") == "1"
+    if portable:
+        from vllm_t150_portable import install
+
+        install(os.environ.get("FLAGOS_T150_PREFILL_TILE", "32x64"))
+    elif attention := os.environ.get("FLAGOS_T150_ATTENTION"):
         from vllm_t150_attention import install
 
         install(attention)
@@ -26,7 +31,7 @@ if __name__ == "bench_vllm_graph_32k":
         from vllm_t150_ixformer import install
 
         install(shared_gemm=os.environ.get("FLAGOS_T150_SHARED_GEMM") == "1",
-                verify_shared_gemm=os.environ.get("FLAGOS_T150_VERIFY") == "1")
+                verify_shared_gemm=os.environ.get("FLAGOS_T150_VERIFY") == "1", portable=portable)
 
 
 INPUT_TOKENS = 32768
@@ -112,6 +117,10 @@ class GraphReplayWorker:
     def flagos_begin_graph_request(self):
         self.flagos_graph_replays = 0
         self.flagos_fixed_decode.begin()
+        if os.environ.get("FLAGOS_T150_PORTABLE") == "1":
+            from vllm_t150_portable import begin_request
+
+            begin_request()
         if os.environ.get("FLAGOS_T150_VERIFY") == "1":
             from vllm_t150_ixformer import enable_prefill_verification
 
@@ -119,11 +128,17 @@ class GraphReplayWorker:
         return self.rank
 
     def flagos_finish_graph_request(self):
-        return {
+        report = {
             "rank": self.rank,
             "replaced": self.flagos_fixed_decode.finish(),
             "graph_replays": self.flagos_graph_replays,
         }
+        if os.environ.get("FLAGOS_T150_PORTABLE") == "1":
+            from vllm_t150_portable import finish_request
+
+            if coverage := finish_request():
+                report["portable_coverage"] = coverage
+        return report
 
     def flagos_start_prefill_trace(self):
         if self.rank != 0:
@@ -205,6 +220,7 @@ def main():
     parser.add_argument("--kv-blocks", default=260, type=int)
     parser.add_argument("--compile-mode", type=int, choices=(0,))
     parser.add_argument("--prefill-trace", type=Path)
+    parser.add_argument("--prefill-trace-after", type=Path)
     parser.add_argument("--warmup", default=2, type=int)
     parser.add_argument("--repeats", default=12, type=int)
     args = parser.parse_args()
@@ -214,11 +230,16 @@ def main():
         parser.error("KV blocks cannot hold the fixed request")
     if args.prefill_trace and (args.repeats != 1 or args.prefill_trace.exists()):
         parser.error("prefill tracing needs one sample and a new trace path")
+    if args.prefill_trace_after and (args.prefill_trace or args.prefill_trace_after.exists()):
+        parser.error("the additional trace needs its own new path")
     float_moe = os.environ.get("FLAGOS_T150_FLOAT_MOE") == "1"
     if float_moe and args.arm != "bf16":
         parser.error("the floating-point MoE backend requires the BF16 arm")
     shared_gemm = os.environ.get("FLAGOS_T150_SHARED_GEMM") == "1"
     verify_shared_gemm = os.environ.get("FLAGOS_T150_VERIFY") == "1"
+    portable = os.environ.get("FLAGOS_T150_PORTABLE") == "1"
+    if portable and (args.arm != "w8a8" or shared_gemm or os.environ.get("FLAGOS_T150_IXFORMER") != "1"):
+        parser.error("the complete portable path uses the W8A8 checkpoint and routing binding")
     if shared_gemm and (args.arm != "w8a8" or os.environ.get("FLAGOS_T150_IXFORMER") != "1"):
         parser.error("the shared GEMM requires the ixFormer W8A8 arm")
     if verify_shared_gemm and (not shared_gemm or args.repeats != 1 or args.prefill_trace):
@@ -248,6 +269,8 @@ def main():
         quantized_backend="ixformer" if os.environ.get("FLAGOS_T150_IXFORMER") == "1" else None,
         shared_projection="model.layers.0.self_attn.o_proj" if shared_gemm else None,
         verify_shared_projection=verify_shared_gemm,
+        portable=portable,
+        prefill_attention_tile=os.environ.get("FLAGOS_T150_PREFILL_TILE", "32x64") if portable else None,
         input_tokens=INPUT_TOKENS, output_tokens=OUTPUT_TOKENS,
         input_token_sha256=INPUT_HASH, output_token_sha256=OUTPUT_HASH, warmup=[], samples=[],
     )
@@ -282,6 +305,11 @@ def main():
             save(args.output, report)
             print("FLAGOS_GRAPH_SAMPLE", stage, json.dumps(sample), flush=True)
     report["median"] = {key: statistics.median(row[key] for row in report["samples"]) for key in METRICS}
+    if args.prefill_trace_after:
+        save(args.output, report)
+        engine.collective_rpc("flagos_start_prefill_trace", timeout=60)
+        report["profiled_request"] = measure(engine, ids, output, sampler, args.repeats)
+        engine.collective_rpc("flagos_export_prefill_trace", timeout=120, args=(str(args.prefill_trace_after),))
     report["completed"] = True
     save(args.output, report)
     print("FLAGOS_GRAPH_RESULT", json.dumps(report["median"]), flush=True)
