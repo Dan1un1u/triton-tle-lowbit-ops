@@ -146,6 +146,9 @@ def install(shared_gemm=False, verify_shared_gemm=False, portable=False):
             self.static_input_scales = False
 
         def process_weights_after_loading(self, layer):
+            if portable:
+                # The Triton expert tiles load the reduction dimension contiguously.
+                return
             for name in ("w13_weight", "w2_weight"):
                 weight = getattr(layer, name)
                 weight_kn = weight.transpose(-1, -2).contiguous()

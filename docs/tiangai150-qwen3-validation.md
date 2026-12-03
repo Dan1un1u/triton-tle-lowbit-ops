@@ -221,6 +221,50 @@ USE_FLAGGEMS=0 FLAGOS_T150_PREFILL_TILE=128x64 \
   --warmup 1 --repeats 2 --prefill-trace-after /reports/prefill.json
 ```
 
+## 关闭 FlagGems 后的内核优化
+
+32K 基线的 rank 0 Prefill trace 中，分页 Attention 主核累计 16.477 s，专家分组 GEMM 累计 12.908 s，合计占 Prefill 墙钟时间约 91%。同请求原生 W8A8 的两项对应时间为 2.762 s 和 0.515 s。
+
+### MoE 权重布局和分块
+
+从实际模型每个 die 的专家投影形状出发，测试 128 个专家、共 65,536 个路由行。原路径将 `[专家, N, K]` 权重转为 K 跨步的存储顺序，再运行 32×32×64 的分组 GEMM。天垓的通用路径现在在加载时保留 K 连续布局，大 Prefill 分块用 128×128×128、四个 warp 和一级流水。每个专家的行和 tile 偏移均在设备端生成。编译 IR 确认两组均使用 `llvm.bi.matrix.mad.i32x4.i8x8`。扩大 tile 并继续加深流水的候选发生了寄存器溢出，设备时间增加。
+
+| 固定形状 | 原配置 | 优化配置 | 对同精度参考 |
+| --- | ---: | ---: | ---: |
+| Prefill Gate/Up | 44.186 ms | 9.594 ms | 抽样 PyTorch 输出逐元素一致 |
+| Prefill Down | 22.695 ms | 6.955 ms | 抽样 PyTorch 输出逐元素一致 |
+| 单 token Gate/Up，已用 K 连续布局 | 101.185 µs | 52.908 µs | 相对 L2 为 0 |
+| 单 token Down，已用 K 连续布局 | 56.185 µs | 36.862 µs | 相对 L2 为 0 |
+
+Prefill 的每个候选全量输出也与同一份已对拍输出一致。单 token 测试使用 16×128×128 和一级流水，八个活跃专家各一行。只改权重布局和 Prefill 分块的完整接入对照把全请求从 39.399 s 降至 28.906 s，Prefill 从 32.339 s 降至 22.601 s。rank 0 的分组 GEMM 从 12.908 s 降至 3.171 s，Attention 为 16.476 s。
+
+### 分页 Attention
+
+Prefill 以 8,192 新查询、32,768 总 KV、乱序物理页测试。Q256×K64 配八个 warp 和一级流水。V 页在调用中转置为 `[页, KV 头, head_dim, 页内 token]`，使 FP16 PV 的归约维度连续。转置计入设备事件计时，尺度和页表沿用运行时输入。新配置的中位数为 118.100 ms，同场 Q128×K64 基线为 148.760 ms。新配置的抽样相对 L2 为 0.11653%。固定形状试验还将同一组 INT8 码转成 FP16 重新计算 QK。Q256×K64 的该候选用时 142.514 ms，同场 INT8 QK 用时 126.094 ms。
+
+Decode 用固定页池、32,895 有效 KV、单 token 图重放测试。Q tile 从 32 降到 16，KV 分段从 1,024 降到 256，使用两个 warp 和一级流水。图单步从 526.135 µs 降至 269.869 µs，抽样相对 L2 为 0.07864%。这项计时从 Q 的 INT8 码和分页 KV 就绪开始，包含分段 Attention 及归并。
+
+### 32K 完整接入复测
+
+两组优化用相同的 W8A8 检查点、32K 输入、128 token 固定输出轨迹、单板双 die TP=2、258 个 KV 页和 `FULL_DECODE_ONLY`。两轮正式计时前各预热一次，Prefill trace 独立采集。两 die 的 48 层通用算子派发覆盖一致，正式样本均各自重放 127 次 Decode 图。
+
+| 路径 | Prefill 中位数（s） | Decode 中位数（s） | 全请求中位数（s） |
+| --- | ---: | ---: | ---: |
+| 原生 W8A8 归档对照 | 5.258 | 2.629 | 7.897 |
+| FlagGems 全关的通用基线 | 32.339 | 7.051 | 39.399 |
+| MoE 布局和 Prefill 分块 | 22.601 | 6.294 | 28.906 |
+| MoE 与分页 Attention 联合优化 | 19.425 | 4.131 | 23.565 |
+
+联合优化组的正式全请求样本为 23.584 和 23.545 s。相对全关基线，全请求加速 1.672×，仍为同卡原生 W8A8 时延的 2.984 倍。rank 0 Prefill trace 中，分页 Attention 主核由 16.477 s 降至 13.111 s，四个分块分别为 0.900、2.482、4.048 和 5.681 s。专家分组 GEMM 累计 3.173 s。相对原生路径，Attention 主核的 Prefill 时间差仍约为 10.35 s。
+
+原始记录位于 `u79:/data1/flagos-qwen3-tiangai150/reports/` 下的 `portable-profile-tile-r1/`、`gemm-layout-tile-r2/`、`portable-kernel-diagnostic-r3/`、`attention-value-layout-r3b/` 和 `portable-attention-moe-r4/`。最后一组附已验证的源码归档与单算子脚本。
+
+```bash
+USE_FLAGGEMS=0 FLAGOS_T150_PREFILL_TILE=256x64 \
+  bash "$src/qwen3_int8/run_t150_portable.sh" "$src" portable-attention-moe-r4 bench \
+  --warmup 1 --repeats 2 --prefill-trace-after /reports/prefill.json
+```
+
 ## 环境与源码
 
 - 主机为 u79。PCIe 路径显示逻辑设备 0 和 1 同属物理插槽 10，各有 32 GiB HBM。

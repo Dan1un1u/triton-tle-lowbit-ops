@@ -150,20 +150,22 @@ def _grouped_scaled_gemm(
         )
 
 
-def expert_row_tiles(counts: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+def expert_row_tiles(counts: torch.Tensor, *, block_m: int = 32) -> tuple[torch.Tensor, torch.Tensor]:
     """Build on-device row and tile offsets for activations sorted by expert."""
     if counts.ndim != 1 or not counts.numel() or counts.dtype != torch.int32 or not counts.is_contiguous():
         raise ValueError("expert counts must be contiguous INT32 [E]")
     offsets = torch.empty((2, counts.numel()), dtype=torch.int32, device=counts.device)
     ends, tile_ends = offsets.unbind()
-    _expert_ends[(1,)](counts, ends, tile_ends, counts.numel(), triton.next_power_of_2(counts.numel()), 32)
+    _expert_ends[(1,)](counts, ends, tile_ends, counts.numel(), triton.next_power_of_2(counts.numel()), block_m)
     return ends, tile_ends
 
 
-def grouped_int8_gemm(activation, weight, activation_scale, weight_scale, offsets, *, output_dtype):
+def grouped_int8_gemm(activation, weight, activation_scale, weight_scale, offsets, *, output_dtype,
+                      block_shape=(32, 32, 64), num_stages=None):
     """Calculate one signed INT8 GEMM per expert without copying counts to the host.
 
     The M rows are in expert order. Weights are [E,N,K] with arbitrary strides.
+    Offsets use the same row tile as block_shape.
     """
     m, k = activation.shape
     experts, n, wk = weight.shape
@@ -176,11 +178,13 @@ def grouped_int8_gemm(activation, weight, activation_scale, weight_scale, offset
         raise ValueError("expected expert-sorted INT8 activations and weights with matching row and channel scales")
     out = torch.empty((m, n), device=activation.device, dtype=output_dtype)
     if m:
-        block_m, block_n, block_k = 32, 32, 64
+        block_m, block_n, block_k = block_shape
+        pipeline = {} if num_stages is None else {"num_stages": num_stages}
         # Sum of per-expert ceilings is bounded by the ceiling of M plus E - 1.
         tiles = min(m, triton.cdiv(m, block_m) + experts - 1)
         _grouped_scaled_gemm[(tiles * triton.cdiv(n, block_n),)](
             activation, weight, activation_scale, weight_scale, out, ends, tile_ends,
             n, k, experts, triton.next_power_of_2(experts), *weight.stride(), block_m, block_n, block_k,
+            **pipeline,
         )
     return out

@@ -79,20 +79,26 @@ def dense(layer, x, weight, weight_scale, bias, vendor_quantize):
 def moe(layer, x, topk_weights, topk_ids, ixf):
     ids = topk_ids.to(torch.int32).contiguous()
     src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index(ids, layer.global_num_experts)
-    offsets = expert_row_tiles(sizes)
+    rows = x.size(0)
+    if rows == 1:
+        block_shape, num_stages = (16, 128, 128), 1
+    elif rows >= 8192:
+        block_shape, num_stages = (128, 128, 128), 1
+    else:
+        block_shape, num_stages = (32, 32, 64), None
+    offsets = expert_row_tiles(sizes, block_m=block_shape[0])
     codes, scales = _take_norm(x)
     token = dst_src.reshape(-1).long() // ids.size(1)
     codes = codes.index_select(0, token)
     scales = scales.index_select(0, token)
-    rows = x.size(0)
     _count("gate_up", rows)
-    gates = grouped_int8_gemm(codes, layer.w13_weight.transpose(1, 2), scales, layer.w13_weight_scale,
-                             offsets, output_dtype=x.dtype)
+    gates = grouped_int8_gemm(codes, layer.w13_weight, scales, layer.w13_weight_scale,
+                             offsets, output_dtype=x.dtype, block_shape=block_shape, num_stages=num_stages)
     _count("swiglu", rows)
     codes, scales = swiglu_int8(gates)
     _count("down", rows)
-    down = grouped_int8_gemm(codes, layer.w2_weight.transpose(1, 2), scales, layer.w2_weight_scale,
-                            offsets, output_dtype=x.dtype)
+    down = grouped_int8_gemm(codes, layer.w2_weight, scales, layer.w2_weight_scale,
+                            offsets, output_dtype=x.dtype, block_shape=block_shape, num_stages=num_stages)
     down = down.index_select(0, src_dst.reshape(-1).long())
     return ixf.moe_output_reduce_sum(
         input=down.view(rows, ids.size(1), -1), topk_weight=topk_weights, scaling_factor=1.0,
@@ -106,7 +112,7 @@ def install(prefill_tile="32x64"):
     from vllm.v1.attention.backends.triton_attn import TritonAttentionBackend, TritonAttentionImpl
 
     block_q, block_k = map(int, prefill_tile.split("x"))
-    if block_q not in (16, 32, 64, 128) or block_k not in (32, 64, 128):
+    if block_q not in (16, 32, 64, 128, 256) or block_k not in (32, 64, 128):
         raise ValueError(f"unsupported TianGai Attention tile {prefill_tile}")
 
     original_init = Qwen3MoeDecoderLayer.__init__
@@ -160,13 +166,20 @@ def install(prefill_tile="32x64"):
         k_cache, v_cache = views(kv_cache)
         decode = meta.max_query_len == 1
         max_context = meta.block_table.size(1) * k_cache.codes.size(1) if decode else meta.max_seq_len
+        if decode and max_context >= 32768:
+            tile = dict(block_queries=16, block_keys=64, keys_per_split=256, num_warps=2, num_stages=1)
+        elif decode:
+            tile = dict(block_queries=32, block_keys=64)
+        else:
+            tile = dict(block_queries=block_q, block_keys=block_k)
+            if block_q == 256:
+                tile.update(num_warps=8, num_stages=1, transpose_value_pages=True)
         _count("attention_softmax", n)
         low_bit_paged_attention(
             quantize_token_heads(query[:n], bits=8), k_cache, v_cache,
             meta.block_table, meta.seq_lens, meta.query_start_loc, max_query_len=meta.max_query_len,
             max_seq_len=max_context, softmax_scale=self.scale, pv_int8=False,
-            block_queries=32 if decode else block_q, block_keys=64 if decode else block_k,
-            log2=False, output_dtype=output.dtype, out=output[:n],
+            log2=False, output_dtype=output.dtype, out=output[:n], **tile,
         )
         return output
 
