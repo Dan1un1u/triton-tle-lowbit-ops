@@ -190,11 +190,12 @@ Decode 的厂商路径使用分组 GEMV，通用版沿用 M tile 为 32 的分�
 | --- | ---: | ---: | ---: |
 | 原 FlagGems 配置 | 47.528 | 7.556 | 55.094 |
 | 只排除 `index_select` | 32.753 | 7.398 | 40.161 |
-| 关闭 FlagGems | — | — | 引擎初始化失败 |
+| 关闭 FlagGems，补齐 MoE 之前 | — | — | 引擎初始化失败 |
+| 关闭 FlagGems，补齐 MoE 之后 | 32.339 | 7.051 | 39.399 |
 
 选择性排除的两次全请求分别为 40.145 和 40.177 s。两 die 均保持已验证的 48 层派发计数及 127 次图重放。Prefill trace 中，MoE 的 576 次 `index_select` 走 CoreX 原生 gather，GPU 累计 0.403 s。原配置下对应的 FlagGems 索引核和二维复制累计为 14.771 s。选择性排除后，Attention 主核和分组 GEMM 分别累计 16.506 s 与 12.907 s。
 
-`USE_FLAGGEMS=0` 时，两 die 的 worker 在启动期间执行 MoE 路由，报 `No available implementation for op='topk_softmax'. Registered: []`。同一版本的 PyTorch 回退注册因 `ReferenceBackend` 缺少 `moe_align_block_size` 而提前中断。全关组没有正式样本。当前通用路径的天垓复跑使用选择性排除配置。
+补齐回退前，`USE_FLAGGEMS=0` 组在启动期间执行 MoE 路由，报 `No available implementation for op='topk_softmax'. Registered: []`。同一版本的 PyTorch 回退注册因 `ReferenceBackend` 缺少 `moe_align_block_size` 而提前中断。该组没有正式样本。
 
 原始报告位于 `u79:/data1/flagos-qwen3-tiangai150/reports/flaggems-exclusion-v1/`。
 
@@ -204,11 +205,19 @@ USE_FLAGGEMS=1 VLLM_FL_FLAGOS_BLACKLIST=index_select FLAGOS_T150_PREFILL_TILE=12
   --warmup 1 --repeats 2 --prefill-trace-after /reports/prefill.json
 ```
 
-关闭整个 FlagGems 的失败对照可用下面的命令复现，错误记录在该容器的日志中。
+### 关闭 FlagGems 时的 MoE 回退
+
+天垓当前镜像的 vLLM 没有 `_moe_C` 的这两个算子。运行脚本收到 `USE_FLAGGEMS=0` 时，在容器中只读挂载修复后的注册模块。模块逐项注册当前 FL 版本提供的 PyTorch 回退，MoE 的 `topk_softmax` 和 `moe_align_block_size` 则注册为天垓 ixFormer 实现。[注册模块](../qwen3_int8/vllm_t150_reference_ops.py)
+
+`topk_softmax` 接受 BF16 或 FP32 路由分数，向 ixFormer 传 FP32，并按 vLLM 请求对入选权重归一化。`moe_align_block_size` 保留 vLLM 的 padding 标记、专家映射和固定输出容量。对 1、3、8192 行以及空输入的单算子验证覆盖了路由权重、专家索引、分块填充和图重放。路由权重对同语义 PyTorch 参考的最大相对 L2 为 `7.56e-8`，专家索引和填充逐项一致。单测脚本和日志位于 `u79:/data1/flagos-qwen3-tiangai150/reports/flaggems-off-ixformer-v1/`。
+
+全关组的两轮正式计时分别为 39.393 和 39.406 s。两个 die 的 48 层派发覆盖与选择性排除组一致，每轮各重放 127 次 Decode 图。相较选择性排除组，全请求中位数节省 0.762 s。整模的 MoE 路由命中 ixFormer `topk_softmax`，专家分块对齐由单算子验证覆盖。Prefill trace 中，576 次 MoE 索引仍由 CoreX gather 执行，rank 0 的 GPU 累计为 0.404 s。
+
+用下面的命令复跑关闭 FlagGems 的 32K 对照。
 
 ```bash
 USE_FLAGGEMS=0 FLAGOS_T150_PREFILL_TILE=128x64 \
-  bash "$src/qwen3_int8/run_t150_portable.sh" "$src" flaggems-off bench \
+  bash "$src/qwen3_int8/run_t150_portable.sh" "$src" flaggems-off-ixformer-v1 bench \
   --warmup 1 --repeats 2 --prefill-trace-after /reports/prefill.json
 ```
 

@@ -29,6 +29,14 @@ for name in USE_FLAGGEMS VLLM_FL_FLAGOS_BLACKLIST; do
   fi
 done
 
+moe_fallback_mount=()
+if [[ ${USE_FLAGGEMS:-1} == 0 ]]; then
+  fallback_source="$source_tree/qwen3_int8/vllm_t150_reference_ops.py"
+  fallback_target=/vllm-stack/vllm_fl/dispatch/backends/reference/register_ops.py
+  test -r "$fallback_source"
+  moe_fallback_mount+=(--mount "type=bind,src=$fallback_source,dst=$fallback_target,readonly")
+fi
+
 docker run --rm --network none --privileged --pid host --pull=never --entrypoint /bin/bash f7652ae7496d -lc '
 set -e
 for die in 0 1; do
@@ -46,6 +54,7 @@ docker run -d --pull=never --network none --privileged --pid host --shm-size 8g 
   --env FLAGOS_T150_PORTABLE=1 --env FLAGOS_T150_IXFORMER=1 \
   --env "FLAGOS_T150_PREFILL_TILE=${FLAGOS_T150_PREFILL_TILE:-32x64}" \
   --mount type=bind,src="$root/source/vllm-corex-june-overlay/site",dst=/vllm-stack,readonly \
+  "${moe_fallback_mount[@]}" \
   --mount type=bind,src="$root/source/vllm-graph-vendor-attention",dst=/bench-data,readonly \
   --mount type=bind,src="$source_tree",dst=/work,readonly \
   --mount type=bind,src="$root/models/float",dst=/models/float,readonly \
