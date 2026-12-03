@@ -438,34 +438,56 @@ def _softmax_tiled(
     WIDTH: tl.constexpr, ROW_STRIDE: tl.constexpr, OUT_STRIDE: tl.constexpr,
     PACKED: tl.constexpr, MASKED: tl.constexpr,
     TILE: tl.constexpr, TILE_COUNT: tl.constexpr, STATS_BLOCK: tl.constexpr, SAVE_STATS: tl.constexpr,
+    STATS_STRIDE: tl.constexpr = 1, CACHE_WEIGHTS: tl.constexpr = False,
 ):
     program = tl.program_id(0)
     row, tile = program // TILE_COUNT, program % TILE_COUNT
     columns = tile * TILE + tl.arange(0, TILE)
-    scale = tl.load(scales_ptr + row) * 1.4426950408889634
+    scale = tl.load(scales_ptr + row)
+    if not CACHE_WEIGHTS:
+        scale *= 1.4426950408889634
     if MASKED:
         length = tl.minimum(tl.load(lengths_ptr + row), WIDTH)
     else:
         length = WIDTH
     valid = columns < length
-    codes = _load_row_tile(codes_ptr, row, tile * TILE, length, ROW_STRIDE, PACKED, TILE)
-    stats = stats_ptr + row * (2 * TILE_COUNT)
+    if SAVE_STATS or not CACHE_WEIGHTS:
+        codes = _load_row_tile(codes_ptr, row, tile * TILE, length, ROW_STRIDE, PACKED, TILE,
+                               FULL_TILE=CACHE_WEIGHTS)
+    stats = stats_ptr + row * (2 * TILE_COUNT * STATS_STRIDE)
+    tile_stat = stats + tile * STATS_STRIDE
+    dest = output_ptr + row * OUT_STRIDE + columns
 
     if SAVE_STATS:
-        maximum = tl.max(tl.where(valid, codes.to(tl.int32), -128), axis=0)
-        local_weights = _weights(codes, maximum, scale, valid, False, False)
-        tl.store(stats + tile, maximum.to(tl.float32))
-        tl.store(stats + TILE_COUNT + tile, tl.sum(local_weights, axis=0))
+        if CACHE_WEIGHTS:
+            maximum = tl.max(codes, axis=0).to(tl.float32)
+            local_weights = tl.exp((codes.to(tl.float32) - maximum) * scale)
+        else:
+            maximum = tl.max(tl.where(valid, codes.to(tl.int32), -128), axis=0)
+            local_weights = _weights(codes, maximum, scale, valid, False, False)
+        tl.store(tile_stat, maximum.to(tl.float32))
+        tl.store(tile_stat + TILE_COUNT * STATS_STRIDE, tl.sum(local_weights, axis=0))
+        if CACHE_WEIGHTS:
+            tl.store(dest, local_weights)
     else:
         tiles = tl.arange(0, STATS_BLOCK)
-        maxima = tl.load(stats + tiles, tiles < TILE_COUNT, other=-128).to(tl.int32)
-        sums = tl.load(stats + TILE_COUNT + tiles, tiles < TILE_COUNT, other=0.0)
+        maxima = tl.load(stats + tiles * STATS_STRIDE, tiles < TILE_COUNT, other=-128).to(tl.int32)
+        sums = tl.load(stats + (TILE_COUNT + tiles) * STATS_STRIDE, tiles < TILE_COUNT, other=0.0)
         maximum = tl.max(maxima, axis=0)
-        # Rebase each tile's exponential sum to the global row maximum.
-        factors = tl.exp2((maxima - maximum).to(tl.float32) * scale)
-        total = tl.sum(sums * factors, axis=0)
-        weights = _weights(codes, maximum, scale, valid, False, False)
-        tl.store(output_ptr + row * OUT_STRIDE + columns, weights / tl.maximum(total, 1.0), columns < WIDTH)
+        if CACHE_WEIGHTS:
+            factors = tl.exp((maxima - maximum).to(tl.float32) * scale)
+            total = tl.sum(sums * factors, axis=0)
+            weights = tl.load(dest).to(tl.float32)
+            anchor = tl.exp((tl.load(tile_stat) - maximum.to(tl.float32)) * scale)
+            normalized = weights * (anchor / tl.maximum(total, 1.0))
+            tl.store(dest, normalized)
+        else:
+            # Rebase each tile's exponential sum to the global row maximum.
+            factors = tl.exp2((maxima - maximum).to(tl.float32) * scale)
+            total = tl.sum(sums * factors, axis=0)
+            weights = _weights(codes, maximum, scale, valid, False, False)
+            normalized = weights / tl.maximum(total, 1.0)
+            tl.store(dest, normalized, columns < WIDTH)
 
 
 @triton.jit
@@ -601,7 +623,9 @@ def _launch_softmax(logits, lengths, output_dtype, out, *, round_log2, legacy_ex
         stride = triton.cdiv(stride, alignment) * alignment
         if stride != logits.width or out.data_ptr() % 64:
             target = torch.empty((num_rows, stride), device=out.device, dtype=out.dtype)
-    block_limit = 2048 if on_npu else 32768
+    wide_npu = (on_npu and logits.bits == 8 and logits.width in (8192, 32768)
+                and not round_log2 and lengths is None and output_dtype == torch.float16)
+    block_limit = 8192 if wide_npu else (2048 if on_npu else 32768)
     block = min(block_limit, triton.next_power_of_2(stride if nr64 else logits.width))
     length_buffer = logits.scales if lengths is None else lengths
     nr64_by_row = nr64 and on_npu and logits.width >= 32768
@@ -626,13 +650,15 @@ def _launch_softmax(logits, lengths, output_dtype, out, *, round_log2, legacy_ex
             logits.width, 8192, REUSE_CODES=_extract_npu_slice is not None, num_warps=4, multibuffer=False,
         )
         return out
-    tile = 8192 if dense_nr64 else min(block, 2048)
+    cache_weights = wide_npu and logits.width == 32768
+    tile = 16384 if cache_weights else (8192 if dense_nr64 else min(block, 2048))
     tiles = triton.cdiv(logits.width, tile)
     use_log2_tiles = nr64 or (tiled_log2 and 1 < tiles <= block_limit)
+    launch = {"multibuffer": False} if wide_npu else {}
     if use_log2_tiles or (logits.width > block and not round_log2):
         stats_dtype = torch.int32 if nr64 else torch.float32
         # Each NPU tile owns a separate 64-byte region for each statistic it writes.
-        stats_stride = 16 if on_npu and nr64 else 1
+        stats_stride = 16 if cache_weights or (on_npu and nr64) else 1
         stats = torch.empty((num_rows, 2, tiles, stats_stride), device=logits.codes.device, dtype=stats_dtype)
         grid = (num_rows * tiles, 1, 1)
         inputs = (logits.codes, logits.scales, length_buffer, target, stats)
@@ -657,14 +683,17 @@ def _launch_softmax(logits, lengths, output_dtype, out, *, round_log2, legacy_ex
                     )
         else:
             for save_stats in (True, False):
-                _softmax_tiled[grid](*inputs, *layout, *shape_args, save_stats, num_warps=4)
+                _softmax_tiled[grid](*inputs, *layout, *shape_args, save_stats, stats_stride, cache_weights,
+                                     num_warps=4, **launch)
     else:
         warps = 8 if block >= 4096 else 4
+        if wide_npu:
+            warps = 4
         if logits.codes.device.type == "cuda" and logits.bits == 8 and block == 32768:
             warps = 16
         _softmax[(num_rows, 1, 1)](
             logits.codes, logits.scales, length_buffer, target, logits.width, logits.codes.shape[-1], stride,
-            logits.bits == 4, lengths is not None, round_log2, legacy_exp15, block, num_warps=warps,
+            logits.bits == 4, lengths is not None, round_log2, legacy_exp15, block, num_warps=warps, **launch,
         )
     if target is not out:
         out.view(num_rows, logits.width).copy_(target[:, :logits.width])

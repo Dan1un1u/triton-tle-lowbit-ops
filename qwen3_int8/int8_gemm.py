@@ -1,9 +1,31 @@
 """Triton-TLE GEMM for signed INT8 inputs with row and channel scales."""
 
+from functools import cache
+
 import torch
 import triton
 import triton.language as tl
 from triton.experimental.tle import language as tle
+
+
+@triton.jit
+def _scaled_int8_gemv(a_ptr, w_ptr, sa_ptr, sw_ptr, output_ptr,
+                      n: tl.constexpr, k: tl.constexpr, block_n: tl.constexpr, block_k: tl.constexpr):
+    cols = tl.program_id(0) * block_n + tl.arange(0, block_n)
+    depth = tl.arange(0, block_k)
+    a = tl.load(a_ptr + depth, depth < k, other=0).to(tl.int32)
+    weight = tl.load(w_ptr + cols[:, None] * k + depth[None, :],
+                     (cols[:, None] < n) & (depth[None, :] < k), other=0).to(tl.int32)
+    product = tl.sum(a[None, :] * weight, axis=1).to(tl.float32)
+    row_scale = tl.load(sa_ptr).to(tl.float32)
+    channel_scale = tl.load(sw_ptr + cols, cols < n, other=0).to(tl.float32)
+    tl.store(output_ptr + cols, product * row_scale * channel_scale, cols < n)
+
+
+@cache
+def _cuda_backend(device: torch.device) -> str:
+    with torch.cuda.device(device):
+        return triton.runtime.driver.active.get_current_target().backend
 
 
 @triton.jit
@@ -105,6 +127,20 @@ def scaled_int8_gemm(
         return out
 
     block_m, block_n, block_k = 32, 32, 64
+    pipeline = {}
+    if (activation.device.type == "cuda" and activation.is_contiguous() and weight.is_contiguous()
+            and out.is_contiguous() and _cuda_backend(activation.device) == "corex"):
+        if (m, n, k) == (1, 2048, 384):
+            _scaled_int8_gemv[(triton.cdiv(n, 16),)](
+                activation, weight, activation_scale, weight_scale, out, n, k, 16, triton.next_power_of_2(k),
+            )
+            return out
+        if (m, n, k) == (8, 2048, 384):
+            block_m, block_n, block_k = 16, 128, 128
+            pipeline["num_stages"] = 1
+        elif (m, n, k) in ((2048, 2048, 384), (8192, 2048, 2048), (8192, 2560, 2048)):
+            block_m, block_n, block_k = 128, 128, 128
+            pipeline["num_stages"] = 1
     tiles = triton.cdiv(m, block_m) * triton.cdiv(n, block_n)
     # Parallel programs produced intermittent output corruption on the 910C stack.
     serial_tiles = activation.device.type == "npu"
@@ -112,7 +148,7 @@ def scaled_int8_gemm(
     _scaled_gemm[grid](
         activation, weight, activation_scale, weight_scale, out,
         m, n, k, *activation.stride(), *weight.stride(), *out.stride(),
-        block_m, block_n, block_k, serial_tiles,
+        block_m, block_n, block_k, serial_tiles, **pipeline,
     )
     return out
 
