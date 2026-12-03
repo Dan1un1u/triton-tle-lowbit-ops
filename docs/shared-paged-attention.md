@@ -177,3 +177,5 @@ FP16 两列是分别与两个计时边界交替采到的厂商基线，FP16 路�
 昇腾图内复测还比较了固定指数锚点。在保持逐 token V 尺度时，试验主核的 profiler 时延由 111.24 ms 降至 102.93 ms，Cube MAC 占比由 3.7% 增至 4.0%。同场 CANN FP16 核为 12.25 ms，Cube MAC 占比为 49.65%。改用每头固定 V 尺度并折叠到输出处后，试验主核为 102.39 ms。该组证据指向 Cube、Vector 及数据交接的调度开销。原始图重放 profile 位于昇腾 `reports/fp16-parity-graph-pipe-q/`。
 
 天垓固定锚点加溢出回退的试验核在随机输入上的图重放为 41.96 ms。真实请求 warmup 的首个 16K 上下文抽样对拍出现 3.10% 相对 L2，触发 1% 验收中止。当时检测条件给出的回退块数为 0。公开入口采用在线 Softmax 路径。试验记录位于天垓 `reports/fp16-parity-guarded-anchor-o2/` 和 `reports/fp16-parity-runtime-guarded-p/`。
+
+后续将固定锚点从 3 调到 −5，在同一批真实 Q、K、V 上并行计算在线版本和 PyTorch 参考。16K 分块出现 1.047% 候选误差，同样触发验收中止。在线版在这一轮的最大相对 L2 为 0.0111%。随后以公开 Q256×K64 路径复验 8K、16K、24K、32K 四个分块。每个 rank 在首个进入验证的层抽样三个查询位置和每组 KV 的一个 Q 头，八组对拍的相对 L2 均为 0。补充对拍在另一张空闲单板上，使用双 die TP=2。对应记录位于天垓 `reports/fp16-parity-runtime-anchor-scale-r/` 和 `reports/fp16-parity-online-verify-s/`。
