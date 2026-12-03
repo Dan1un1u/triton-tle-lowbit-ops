@@ -38,6 +38,18 @@ def _load_value_tile(ptr, row, value_dim, valid, WIDTH: tl.constexpr, STRIDE: tl
 
 
 @triton.jit
+def _load_page_tile(ptr, offset, slot, PAGE: tl.constexpr, WIDTH: tl.constexpr,
+                    KEY_STRIDE: tl.constexpr, BLOCK_K: tl.constexpr, TRANSPOSED: tl.constexpr):
+    if TRANSPOSED:
+        tile = tl.make_block_ptr(ptr + offset, (PAGE, WIDTH), (1, PAGE),
+                                 (slot, 0), (BLOCK_K, WIDTH), (0, 1))
+    else:
+        tile = tl.make_block_ptr(ptr + offset, (PAGE, WIDTH), (KEY_STRIDE, 1),
+                                 (slot, 0), (BLOCK_K, WIDTH), (1, 0))
+    return tl.load(tile)
+
+
+@triton.jit
 def _paged_value_sums(
     values_ptr, tables_ptr, lengths_ptr, value_sums_ptr, KEYS: tl.constexpr, KV_HEADS: tl.constexpr,
     WIDTH: tl.constexpr, STRIDE: tl.constexpr, PACKED: tl.constexpr, PAGE_SIZE: tl.constexpr,
@@ -75,7 +87,7 @@ def _attention(
     BLOCK_K: tl.constexpr, BLOCK_D: tl.constexpr, BLOCK_V: tl.constexpr, REUSE_VALUE_SUMS: tl.constexpr,
     ORDERED_PAGES: tl.constexpr, DIRECT_NIBBLES: tl.constexpr, VECTOR_DECODE: tl.constexpr = False,
     HEAD_MAJOR_SCALES: tl.constexpr = False, FOLD_VALUE_SCALE: tl.constexpr = False,
-    TRANSPOSE_V: tl.constexpr = False,
+    TRANSPOSE_V: tl.constexpr = False, PAGE_TILES: tl.constexpr = False,
 ):
     query_block = tl.program_id(0)
     head = tl.program_id(1)
@@ -172,7 +184,13 @@ def _attention(
             k_row, v_row, ks_row, vs_row = kv_row, kv_row, kv_row, kv_row
             k_stride: tl.constexpr = Q_STRIDE
             v_stride: tl.constexpr = V_STRIDE
-        if PACKED:
+        if PAGE_TILES:
+            # Read a whole affine tile from one safe page. Invalid keys are masked in the scores.
+            safe_page = tl.where((page >= 0) & (page < PAGES), page, 0)
+            k_offset = safe_page * K_PAGE_STRIDE + (kv_head % KV_HEADS) * Q_STRIDE
+            k_codes = tl.trans(_load_page_tile(k_ptr, k_offset, start % PAGE_SIZE, PAGE_SIZE, Q_WIDTH,
+                                                KV_HEADS * Q_STRIDE, BLOCK_K, False))
+        elif PACKED:
             k_codes = tl.trans(load_packed_matrix(k_ptr, k_row, loadable_key, Q_WIDTH, k_stride, BLOCK_D, DIRECT_NIBBLES))
         else:
             # Load contiguous head rows from the cache before arranging K for QK.
@@ -194,6 +212,9 @@ def _attention(
         if CAUSAL:
             if GROUP_DECODE:
                 valid = valid & (key[None, :] <= query_base)
+            elif PAGE_TILES:
+                if start + BLOCK_K > query0 + query_base + 1:
+                    valid = valid & (key[None, :] <= query[:, None] + query_base)
             else:
                 valid = valid & (key[None, :] <= query[:, None] + query_base)
         scores = tl.where(valid, scores, -float("inf"))
@@ -215,7 +236,11 @@ def _attention(
             probabilities = tl.minimum(tl.floor(weighted / denominator[:, None] + 0.5), 255.0)
             if not VECTOR_DECODE:
                 p_codes = (probabilities - 128.0).to(tl.int8)
-        if TRANSPOSE_V:
+        if PAGE_TILES:
+            v_offset = safe_page * V_PAGE_STRIDE + (kv_head % KV_HEADS) * (V_WIDTH * PAGE_SIZE)
+            v_codes = _load_page_tile(v_ptr, v_offset, start % PAGE_SIZE, PAGE_SIZE, V_WIDTH,
+                                       1, BLOCK_K, True)
+        elif TRANSPOSE_V:
             value_base = page * V_PAGE_STRIDE + (kv_head % KV_HEADS) * (V_WIDTH * PAGE_SIZE)
             value_slot = in_page // KV_HEADS
             v_codes = tl.load(
@@ -514,7 +539,16 @@ def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, b
     if fold_value_scale:
         v_scales = value_head_scales
 
-    value_codes = v.codes.permute(0, 2, 3, 1).contiguous() if transpose_value_pages else v.codes
+    page_tiles = (device.type == "cuda" and transpose_value_pages and page_size % block_keys == 0
+                  and q.width == block_d and v.width == block_v)
+    value_codes = v.codes
+    if transpose_value_pages:
+        value_pages = v.codes.permute(0, 2, 3, 1)
+        if page_tiles:
+            # Cast each page once before the tiled FP16 PV loop consumes it.
+            value_codes = value_pages.to(dtype=torch.float16, memory_format=torch.contiguous_format)
+        else:
+            value_codes = value_pages.contiguous()
     stages = num_stages if num_stages is not None else (1 if block_queries >= 128 else 2)
     _attention[(triton.cdiv(grid_rows, block_queries), grid_heads, splits)](
         q.codes, k.codes, value_codes, q.scales, k_scales, v_scales, partial, row_max, row_sum,
@@ -525,7 +559,7 @@ def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, b
         k.codes.stride(0), value_codes.stride(0), k_scales.stride(0), v_scales.stride(0),
         total_query_tokens, splits, keys_per_split,
         block_queries, block_keys, block_d, block_v, reuse_value_sums, ordered_pages, direct_nibbles, vector_decode,
-        head_major_scales, fold_value_scale, transpose_value_pages,
+        head_major_scales, fold_value_scale, transpose_value_pages, page_tiles,
         num_warps=num_warps, num_stages=stages,
     )
     if splits > 1:

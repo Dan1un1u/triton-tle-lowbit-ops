@@ -265,6 +265,19 @@ USE_FLAGGEMS=0 FLAGOS_T150_PREFILL_TILE=256x64 \
   --warmup 1 --repeats 2 --prefill-trace-after /reports/prefill.json
 ```
 
+### 页内块指针的 32K 图配置复测
+
+保持同一检查点、单板双 die TP=2、258 页和 `FULL_DECODE_ONLY`。Prefill 仍按 Q256×K64 派发，K/V 采用页内块指针读取，V 转置期间转换为 FP16 临时页。两轮正式计时前预热一次，另外采集一轮 Prefill trace。
+
+| 路径 | Prefill 中位数（s） | Decode 中位数（s） | 全请求中位数（s） |
+| --- | ---: | ---: | ---: |
+| 厂商 BF16 归档对照 | 5.867 | 2.871 | 8.747 |
+| 厂商 W8A8 归档对照 | 5.258 | 2.629 | 7.897 |
+| 改动前通用版 | 19.425 | 4.131 | 23.565 |
+| 页内块指针通用版 | 11.022 | 4.131 | 15.163 |
+
+相对改动前通用版，Prefill 和全请求分别快 1.76× 和 1.55×。rank 0 的 192 次 Prefill Attention 主核累计从 13.111 s 降到 5.702 s。原始请求数据和 trace 位于天垓 `reports/fp16-parity-runtime-n/`。单算子图重放记录见 [双端算子对照](shared-paged-attention.md#图模式性能对照)。
+
 ## 环境与源码
 
 - 主机为 u79。PCIe 路径显示逻辑设备 0 和 1 同属物理插槽 10，各有 32 GiB HBM。

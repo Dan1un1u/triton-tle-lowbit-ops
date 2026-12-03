@@ -25,6 +25,11 @@ def _nr64_seeds(device: torch.device) -> torch.Tensor:
     return torch.tensor(rounded, dtype=torch.int64, device=device)
 
 
+@lru_cache(maxsize=16)
+def _supports_resident_softmax(device: torch.device) -> bool:
+    return torch.npu.get_device_name(device) == "Ascend910_9382"
+
+
 @triton.jit
 def _rounded_exponent(distance, LEGACY: tl.constexpr):
     limit: tl.constexpr = 15.0 if LEGACY else 127.0
@@ -433,6 +438,69 @@ def _softmax(
 
 
 @triton.jit
+def _softmax_resident_int8(codes_ptr, scales_ptr, output_ptr, WIDTH: tl.constexpr, TILE: tl.constexpr):
+    row = tl.program_id(0)
+    columns = tl.arange(0, TILE)
+    scale = tl.load(scales_ptr + row)
+    # Complementing signed codes reverses their order and adds a constant to the row.
+    sign_mask = tl.where(scale < 0.0, -1, 0).to(tl.int8)
+    scale = tl.abs(scale)
+    left = tl.load(codes_ptr + row * WIDTH + columns) ^ sign_mask
+    if WIDTH == 2 * TILE:
+        right = tl.load(codes_ptr + row * WIDTH + TILE + columns) ^ sign_mask
+        peak = tl.maximum(tl.max(left, axis=0), tl.max(right, axis=0)).to(tl.float16)
+        # Above 32, any non-maximum integer code has a weight below the FP16 range.
+        scale = tl.minimum(scale, 32.0).to(tl.float16)
+        left_weight = tl.exp((left.to(tl.float16) - peak) * scale).to(tl.float16)
+        right_weight = tl.exp((right.to(tl.float16) - peak) * scale).to(tl.float16)
+        total = tl.sum(left_weight.to(tl.float32), axis=0) + tl.sum(right_weight.to(tl.float32), axis=0)
+        factor = 1.0 / tl.maximum(total, 1.0)
+        tl.store(output_ptr + row * WIDTH + columns, left_weight.to(tl.float32) * factor)
+        tl.store(output_ptr + row * WIDTH + TILE + columns, right_weight.to(tl.float32) * factor)
+    else:
+        peak = tl.max(left, axis=0).to(tl.float32)
+        weights = tl.exp((left.to(tl.float32) - peak) * scale)
+        factor = 1.0 / tl.maximum(tl.sum(weights, axis=0), 1.0)
+        tl.store(output_ptr + row * WIDTH + columns, weights * factor)
+
+
+@triton.jit
+def _softmax_resident_int4(codes_ptr, scales_ptr, output_words, BYTES: tl.constexpr, TILE: tl.constexpr):
+    row = tl.program_id(0)
+    scale = tl.load(scales_ptr + row)
+    sign_mask = tl.where(scale < 0.0, 255, 0).to(tl.uint8)
+    scale = tl.abs(scale)
+    packed = tl.load(codes_ptr + row * BYTES + tl.arange(0, BYTES)) ^ sign_mask
+    # A fixed anchor is safe while the full INT4 exponent range fits in FP32.
+    peak = tl.full((), 7, tl.int32)
+    if scale > 4.0:
+        peak = tl.full((), -8, tl.int32)
+        for tile in tl.static_range(BYTES // TILE):
+            biased = _extract_npu_slice(packed, [tile * TILE], [TILE], [1]).to(tl.int16) ^ 136
+            edge = tl.max(tl.maximum(biased & 15, biased >> 4), axis=0).to(tl.int32) - 8
+            peak = tl.maximum(peak, edge)
+    byte = tl.arange(0, 256)
+    lo = ((byte & 15) ^ 8) - 8
+    hi = ((byte >> 4) ^ 8) - 8
+    left = tl.exp(tl.minimum((lo - peak).to(tl.float32) * scale, 0.0))
+    right = tl.exp(tl.minimum((hi - peak).to(tl.float32) * scale, 0.0))
+    pair_weight = left + right
+    total = tl.full((), 0, tl.float32)
+    for tile in tl.static_range(BYTES // TILE):
+        indices = _extract_npu_slice(packed, [tile * TILE], [TILE], [1]).to(tl.int32)
+        total += tl.sum(tl.gather(pair_weight, indices, axis=0), axis=0)
+    factor = 1.0 / tl.where(total > 0.0, total, 1.0)
+    lo_word = (left * factor).to(tl.float16).to(tl.uint16, bitcast=True).to(tl.uint32)
+    hi_word = (right * factor).to(tl.float16).to(tl.uint16, bitcast=True).to(tl.uint32)
+    pair_output = (lo_word | (hi_word << 16)).to(tl.float32, bitcast=True)
+    columns = tl.arange(0, TILE)
+    for tile in tl.static_range(BYTES // TILE):
+        indices = _extract_npu_slice(packed, [tile * TILE], [TILE], [1]).to(tl.int32)
+        values = tl.gather(pair_output, indices, axis=0).to(tl.int32, bitcast=True)
+        tl.store(output_words + row * BYTES + tile * TILE + columns, values)
+
+
+@triton.jit
 def _softmax_tiled(
     codes_ptr, scales_ptr, lengths_ptr, output_ptr, stats_ptr,
     WIDTH: tl.constexpr, ROW_STRIDE: tl.constexpr, OUT_STRIDE: tl.constexpr,
@@ -623,6 +691,21 @@ def _launch_softmax(logits, lengths, output_dtype, out, *, round_log2, legacy_ex
         stride = triton.cdiv(stride, alignment) * alignment
         if stride != logits.width or out.data_ptr() % 64:
             target = torch.empty((num_rows, stride), device=out.device, dtype=out.dtype)
+    resident_npu = (on_npu and target is out and lengths is None and not round_log2
+                    and output_dtype == torch.float16 and logits.width in (8192, 32768)
+                    and _supports_resident_softmax(logits.codes.device))
+    if resident_npu and logits.bits == 8:
+        _softmax_resident_int8[(num_rows, 1, 1)](
+            logits.codes, logits.scales, out, logits.width, min(logits.width, 16384),
+            num_warps=4, multibuffer=False,
+        )
+        return out
+    if resident_npu and logits.bits == 4 and _extract_npu_slice is not None:
+        _softmax_resident_int4[(num_rows, 1, 1)](
+            logits.codes, logits.scales, out.view(torch.int32), logits.width // 2, 4096,
+            num_warps=4, multibuffer=False,
+        )
+        return out
     wide_npu = (on_npu and logits.bits == 8 and logits.width in (8192, 32768)
                 and not round_log2 and lengths is None and output_dtype == torch.float16)
     block_limit = 8192 if wide_npu else (2048 if on_npu else 32768)

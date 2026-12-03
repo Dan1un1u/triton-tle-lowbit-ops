@@ -196,6 +196,16 @@ def verify_paged(device, rng, dtype, long_prefill, block_queries, block_keys):
             stage_details = {**details, "relative_l2_vs_direct": relative_l2(staged, actual)}
             results.append(record(f"{name}_staged_kv", bits, staged, expect, stage_details))
 
+            if name == "paged_chunk_32k" and bits == 8 and device.startswith("cuda") and page_size % block_keys == 0:
+                sparse_table = table.clone()
+                sparse_table[0, 1] = page_count
+                sparse_table[1, 0] = -1
+                direct = low_bit_paged_attention(q_codes, kc, vc, sparse_table, seq_lens, offsets,
+                                                 pv_int8=False, **options)
+                tiled = low_bit_paged_attention(q_codes, kc, vc, sparse_table, seq_lens, offsets,
+                                                pv_int8=False, transpose_value_pages=True, **options)
+                results.append(record("paged_block_load_with_invalid_pages", bits, tiled, direct, details))
+
             if name == "paged_ragged_prefill":
                 sparse_table = table.clone()
                 sparse_table[0, 1] = -1
