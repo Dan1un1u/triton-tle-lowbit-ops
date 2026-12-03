@@ -178,6 +178,40 @@ Decode 的厂商路径使用分组 GEMV，通用版沿用 M tile 为 32 的分�
 
 定向替换的私有源码位于 `u79:/data1/flagos-qwen3-tiangai150/source/gap-native-moe-probe-v1/`，计时位于同名 `reports` 目录的 `requests.json`。
 
+## FlagGems 排除对照
+
+910C 归档的 32K 整模启动配置使用 `VLLM_PLUGINS=ascend` 与 `USE_FLAGGEMS=0`。[910C 归档启动脚本](../backends/ascend_910c/replay/c8-decode-host-compat-v2/w8a8-input/run.sh)
+
+天垓镜像中 vLLM-Plugin-FL 的默认 `iluvatar.yaml` 将 `flagos_blacklist` 设为空列表。`VLLM_FL_FLAGOS_BLACKLIST=index_select` 令 worker 在注册 FlagGems 算子时排除 `index_select`。`USE_FLAGGEMS=0` 关闭 worker 的 FlagGems ATen 注册。当前镜像的黑名单环境变量会覆盖平台清单，使用已有自定义清单时可将 `index_select` 加入原有逗号分隔列表。
+
+两种设置均由启动脚本传入测试容器，各自启动 vLLM。共用 Q128×K64 通用路径、固定 32K 输入和 128 输出轨迹、单板双 die TP=2、258 个 KV 页及 `FULL_DECODE_ONLY`。选择性排除组预热一轮、正式计时两轮，再单独采集一条请求的 Prefill trace。原配置沿用前一节的一轮正式计时。
+
+| 天垓通用版 | Prefill（s） | Decode（s） | 全请求（s） |
+| --- | ---: | ---: | ---: |
+| 原 FlagGems 配置 | 47.528 | 7.556 | 55.094 |
+| 只排除 `index_select` | 32.753 | 7.398 | 40.161 |
+| 关闭 FlagGems | — | — | 引擎初始化失败 |
+
+选择性排除的两次全请求分别为 40.145 和 40.177 s。两 die 均保持已验证的 48 层派发计数及 127 次图重放。Prefill trace 中，MoE 的 576 次 `index_select` 走 CoreX 原生 gather，GPU 累计 0.403 s。原配置下对应的 FlagGems 索引核和二维复制累计为 14.771 s。选择性排除后，Attention 主核和分组 GEMM 分别累计 16.506 s 与 12.907 s。
+
+`USE_FLAGGEMS=0` 时，两 die 的 worker 在启动期间执行 MoE 路由，报 `No available implementation for op='topk_softmax'. Registered: []`。同一版本的 PyTorch 回退注册因 `ReferenceBackend` 缺少 `moe_align_block_size` 而提前中断。全关组没有正式样本。当前通用路径的天垓复跑使用选择性排除配置。
+
+原始报告位于 `u79:/data1/flagos-qwen3-tiangai150/reports/flaggems-exclusion-v1/`。
+
+```bash
+USE_FLAGGEMS=1 VLLM_FL_FLAGOS_BLACKLIST=index_select FLAGOS_T150_PREFILL_TILE=128x64 \
+  bash "$src/qwen3_int8/run_t150_portable.sh" "$src" flaggems-exclude-index-select bench \
+  --warmup 1 --repeats 2 --prefill-trace-after /reports/prefill.json
+```
+
+关闭整个 FlagGems 的失败对照可用下面的命令复现，错误记录在该容器的日志中。
+
+```bash
+USE_FLAGGEMS=0 FLAGOS_T150_PREFILL_TILE=128x64 \
+  bash "$src/qwen3_int8/run_t150_portable.sh" "$src" flaggems-off bench \
+  --warmup 1 --repeats 2 --prefill-trace-after /reports/prefill.json
+```
+
 ## 环境与源码
 
 - 主机为 u79。PCIe 路径显示逻辑设备 0 和 1 同属物理插槽 10，各有 32 GiB HBM。

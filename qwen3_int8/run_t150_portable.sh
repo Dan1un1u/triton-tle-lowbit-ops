@@ -22,6 +22,13 @@ case "$mode" in
   *) exit 2 ;;
 esac
 
+flaggems_env=()
+for name in USE_FLAGGEMS VLLM_FL_FLAGOS_BLACKLIST; do
+  if [[ -v $name ]]; then
+    flaggems_env+=(--env "$name=${!name}")
+  fi
+done
+
 docker run --rm --network none --privileged --pid host --pull=never --entrypoint /bin/bash f7652ae7496d -lc '
 set -e
 for die in 0 1; do
@@ -34,6 +41,7 @@ done
 docker run -d --pull=never --network none --privileged --pid host --shm-size 8g --name "$job" \
   --label org.flagos.task=tiangai150-portable --env CUDA_VISIBLE_DEVICES=0,1 \
   --env VLLM_PLUGINS=fl --env VLLM_HOST_IP=127.0.0.1 --env USE_FLAGTUNE=0 --env FLAGTREE_BACKEND=iluvatar \
+  "${flaggems_env[@]}" \
   --env PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True --env PYTHONUNBUFFERED=1 --env PYTHONDONTWRITEBYTECODE=1 \
   --env FLAGOS_T150_PORTABLE=1 --env FLAGOS_T150_IXFORMER=1 \
   --env "FLAGOS_T150_PREFILL_TILE=${FLAGOS_T150_PREFILL_TILE:-32x64}" \
