@@ -102,11 +102,17 @@ class GraphReplayWorker:
         self.flagos_graph_replays = 0
         self.flagos_prefill_profiler = None
         self.flagos_prefill_trace_finished = False
+        self.flagos_trace_decode = False
         replay = torch.cuda.CUDAGraph.replay
 
         def counted(graph):
             if self.flagos_prefill_profiler is not None and not self.flagos_prefill_trace_finished:
-                self.flagos_prefill_profiler.stop()
+                if self.flagos_trace_decode:
+                    torch.cuda.synchronize()
+                    with torch.profiler.record_function("FLAGOS_T150_DECODE_BEGIN"):
+                        pass
+                else:
+                    self.flagos_prefill_profiler.stop()
                 self.flagos_prefill_trace_finished = True
             replay(graph)
             self.flagos_graph_replays += 1
@@ -140,11 +146,13 @@ class GraphReplayWorker:
                 report["portable_coverage"] = coverage
         return report
 
-    def flagos_start_prefill_trace(self):
+    def flagos_start_prefill_trace(self, include_decode=False):
         if self.rank != 0:
             return
         import torch
 
+        self.flagos_trace_decode = include_decode
+        self.flagos_prefill_trace_finished = False
         self.flagos_prefill_profiler = torch.profiler.profile(
             activities=[torch.profiler.ProfilerActivity.CPU, torch.profiler.ProfilerActivity.CUDA],
         )
@@ -154,6 +162,8 @@ class GraphReplayWorker:
         if self.rank == 0:
             if not self.flagos_prefill_trace_finished:
                 raise RuntimeError("a decode replay did not mark the end of prefill")
+            if self.flagos_trace_decode:
+                self.flagos_prefill_profiler.stop()
             self.flagos_prefill_profiler.export_chrome_trace(path)
             self.flagos_prefill_profiler = None
 
@@ -219,8 +229,11 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--kv-blocks", default=260, type=int)
     parser.add_argument("--compile-mode", type=int, choices=(0,))
-    parser.add_argument("--prefill-trace", type=Path)
-    parser.add_argument("--prefill-trace-after", type=Path)
+    trace_args = parser.add_mutually_exclusive_group()
+    trace_args.add_argument("--prefill-trace", type=Path)
+    trace_args.add_argument("--prefill-trace-after", type=Path)
+    trace_args.add_argument("--request-trace-after", type=Path,
+                            help="profile prefill and decode on an extra request after the timed samples")
     parser.add_argument("--warmup", default=2, type=int)
     parser.add_argument("--repeats", default=12, type=int)
     args = parser.parse_args()
@@ -230,7 +243,8 @@ def main():
         parser.error("KV blocks cannot hold the fixed request")
     if args.prefill_trace and (args.repeats != 1 or args.prefill_trace.exists()):
         parser.error("prefill tracing needs one sample and a new trace path")
-    if args.prefill_trace_after and (args.prefill_trace or args.prefill_trace_after.exists()):
+    trace_after = args.request_trace_after or args.prefill_trace_after
+    if trace_after and trace_after.exists():
         parser.error("the additional trace needs its own new path")
     float_moe = os.environ.get("FLAGOS_T150_FLOAT_MOE") == "1"
     if float_moe and args.arm != "bf16":
@@ -305,11 +319,11 @@ def main():
             save(args.output, report)
             print("FLAGOS_GRAPH_SAMPLE", stage, json.dumps(sample), flush=True)
     report["median"] = {key: statistics.median(row[key] for row in report["samples"]) for key in METRICS}
-    if args.prefill_trace_after:
+    if trace_after:
         save(args.output, report)
-        engine.collective_rpc("flagos_start_prefill_trace", timeout=60)
+        engine.collective_rpc("flagos_start_prefill_trace", timeout=60, args=(bool(args.request_trace_after),))
         report["profiled_request"] = measure(engine, ids, output, sampler, args.repeats)
-        engine.collective_rpc("flagos_export_prefill_trace", timeout=120, args=(str(args.prefill_trace_after),))
+        engine.collective_rpc("flagos_export_prefill_trace", timeout=120, args=(str(trace_after),))
     report["completed"] = True
     save(args.output, report)
     print("FLAGOS_GRAPH_RESULT", json.dumps(report["median"]), flush=True)

@@ -128,6 +128,56 @@ FLAGOS_T150_PREFILL_TILE=64x64 bash "$src/qwen3_int8/run_t150_portable.sh" "$src
   --warmup 1 --repeats 3 --prefill-trace-after /reports/prefill.json
 ```
 
+
+## 32K W8A8 通用路径的耗时归因
+
+在同一张天垓 150 板上顺序运行原生 ixFormer W8A8 和 48 层通用接入。两组使用相同检查点、32K 输入和 128 token 固定输出轨迹、8K Prefill 分块、258 个 KV 页及 `FULL_DECODE_ONLY`。每组一轮预热、一轮关闭 profiler 的正式计时和一轮单独 trace。两 die 各重放 127 次 Decode 图。
+
+| 同场正式计时 | Prefill（s） | Decode（s） | 全请求（s） |
+| --- | ---: | ---: | ---: |
+| 原生 W8A8 | 5.258 | 2.629 | 7.897 |
+| 通用版 Q128×K64 | 47.528 | 7.556 | 55.094 |
+
+全请求多 47.197 s，Prefill 多 42.270 s，Decode 多 4.927 s。此前各组重复计时的全请求中位数为 7.892 s 和 55.156 s。
+
+| rank 0 Prefill GPU 事件累计 | 原生 W8A8（s） | 通用版（s） | 增量（s） |
+| --- | ---: | ---: | ---: |
+| MoE 范围 | 1.112 | 28.575 | 27.463 |
+| 其中分组 GEMM 相关核 | 0.515 | 12.908 | 12.393 |
+| 其中 `index_select` 的索引核和二维复制核 | 0 | 14.771 | 14.771 |
+| 分页 Attention 主核 | 2.762 | 16.483 | 13.721 |
+| 稠密投影 GEMM | 0.123 | 1.044 | 0.922 |
+
+MoE 范围通过 `vllm::moe_forward` 与 GPU 事件关联 ID 定位。通用路径每次有三处 `aten::index_select`。FP32 scale 扩展的索引核累计约 1.4 ms，主要搬运是 INT8 激活展开与专家 Down 输出回填。Down 的 BF16 输出为 `[65,536, 2,048]`，每 die、每层、每分块 256 MiB。Down 回填对应 2.425 s 索引核和 9.865 s 额外二维复制，其中 PyTorch 调用链经过 `contiguous`、`clone` 和 `copy_`。ixFormer 把展开和定标合在同一入口，并把输出回填索引交给 Down 分组矩阵乘。
+
+`flag_gems/ops/index_select.py` 的 `dim_compress` 先把被索引轴移到末尾并连续化，索引后再把输出轴移回并连续化。用同一组矩阵和索引切换 `flag_gems.use_gems()`，INT8 激活展开从 0.643 ms 增到 14.119 ms，BF16 Down 回填从 1.426 ms 增到 79.292 ms，输出逐元素相同。CoreX 默认路径只调用一个向量 gather。FlagGems 路径出现两个二维复制核，BF16 的两次 `clone` 分别为 `[2,048, 65,536]` 和 `[65,536, 2,048]`，与整模 trace 对应。结果和含形状的 trace 在 `u79:/data1/flagos-qwen3-tiangai150/reports/gap-native-moe-probe-v1/flag-gems-index-select/`。
+
+两组 Prefill 都执行 192 次 Attention。通用版的 Q/K/V 逐 token 定标核累计 0.120 s，主要差值来自分页 Attention 主核。MoE 与 Attention 的累计增量合计约 41.18 s。表中各项为同一 die 的 GPU 时间，分组 GEMM 和索引复制计入 MoE 行。
+
+完整请求 trace 用 `--request-trace-after` 采集。首个 Decode 图启动前标记 `FLAGOS_T150_DECODE_BEGIN`。本镜像的采集记录展示 127 次图启动及图外核，Decode 图内瓶颈用整条 MoE 的定向替换和固定形状单步测试核对。原始记录位于 `u79:/data1/flagos-qwen3-tiangai150/reports/gap-w8a8-v2/`。通用分块基线见 [双端通用 Attention 记录](shared-paged-attention.md#天垓-32k-整模复验)。
+
+### 固定形状微测
+
+用相同 INT8 激活、权重、scale 和专家计数对比分组计算。Prefill 模拟 8,192 token 的八路由，128 个专家均有数据。Decode 模拟单 token 的八个活跃专家，每个专家一行。各组七轮设备事件计时，抽样输出的相对 L2 均为 0。
+
+| 路径 | 厂商 | 通用版 |
+| --- | ---: | ---: |
+| Prefill Gate/Up 分组 GEMM | 1.103 ms | 44.465 ms |
+| Prefill Down 分组 GEMM | 1.383 ms | 22.928 ms |
+| 单 token Gate/Up | 42.919 µs | 176.189 µs |
+| 单 token Down | 30.281 µs | 92.054 µs |
+| 32K KV 就绪的单步 Attention 图重放 | 77.381 µs | 521.892 µs |
+
+Decode 的厂商路径使用分组 GEMV，通用版沿用 M tile 为 32 的分组 GEMM。在单 token 场景，每个命中的专家只有一行有效输入。Attention 单测以 Q 和各自的分页 KV 就绪为起点，通用路径计入 Q 定标。微测记录位于 `u79:/data1/flagos-qwen3-tiangai150/reports/gap-native-moe-probe-v1/micro.json`。
+
+### 只恢复厂商 MoE 的整模对照
+
+在通用路径上替换全部 48 层的 MoE 展开、两次专家投影、SwiGLU、写回和规约。Q128×K64 分页 Attention、稠密投影、RMSNorm 及图和请求配置沿用通用版。两 die 分别核对 Prefill 192 次厂商 MoE 和 192 次通用 Attention，Decode 图捕获 48 次厂商 MoE，实际每条请求各重放 127 次。
+
+一轮预热后三轮正式计时的中位数为 Prefill 20.154 s、Decode 6.268 s、全请求 26.432 s。相对同场全通用路径，分别收回 27.374、1.288 和 28.663 s。Prefill 的实测节省与两份 trace 的 MoE 累计增量 27.463 s 接近。恢复厂商 MoE 后，距原生 W8A8 的 Prefill 差值为 14.896 s，同场 Attention GPU 核累计差值为 13.721 s。Decode 的残差为 3.639 s，单步图微测也定位到通用分页 Attention 仍有较大差距。
+
+定向替换的私有源码位于 `u79:/data1/flagos-qwen3-tiangai150/source/gap-native-moe-probe-v1/`，计时位于同名 `reports` 目录的 `requests.json`。
+
 ## 环境与源码
 
 - 主机为 u79。PCIe 路径显示逻辑设备 0 和 1 同属物理插槽 10，各有 32 GiB HBM。
