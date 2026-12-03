@@ -6,7 +6,7 @@ import torch
 import triton
 import triton.language as tl
 
-from .kernel_utils import exp_weight, load_codes, load_packed_matrix
+from .kernel_utils import exp_weight, load_codes, load_packed_matrix, program_ranges
 from .tensors import QuantizedRows, attention_shape, paged_cache_shape
 
 
@@ -74,7 +74,7 @@ def _attention(
     SPLITS: tl.constexpr, KEYS_PER_SPLIT: tl.constexpr, BLOCK_Q: tl.constexpr,
     BLOCK_K: tl.constexpr, BLOCK_D: tl.constexpr, BLOCK_V: tl.constexpr, REUSE_VALUE_SUMS: tl.constexpr,
     ORDERED_PAGES: tl.constexpr, DIRECT_NIBBLES: tl.constexpr, VECTOR_DECODE: tl.constexpr = False,
-    HEAD_MAJOR_SCALES: tl.constexpr = False,
+    HEAD_MAJOR_SCALES: tl.constexpr = False, FOLD_VALUE_SCALE: tl.constexpr = False,
 ):
     query_block = tl.program_id(0)
     head = tl.program_id(1)
@@ -202,8 +202,11 @@ def _attention(
         weights = exp_weight(scores - finite_max[:, None], LOG2_GRID)
         row_sum = row_sum * history + tl.sum(weights, axis=1)
 
-        v_scales = tl.load(vs_ptr + vs_row, loadable_key, other=0.0)
-        weighted = weights * v_scales[None, :]
+        if FOLD_VALUE_SCALE:
+            weighted = weights
+        else:
+            v_scales = tl.load(vs_ptr + vs_row, loadable_key, other=0.0)
+            weighted = weights * v_scales[None, :]
         numerator = numerator * history[:, None]
         if PV_INT8:
             p_scale = tl.max(weighted, axis=1) * (1.0 / 255.0)
@@ -231,6 +234,8 @@ def _attention(
             numerator = tl.dot(weighted.to(tl.float16), v_codes.to(tl.float16), numerator)
         row_max = new_max
 
+    if FOLD_VALUE_SCALE:
+        numerator *= tl.load(vs_ptr + kv_head % KV_HEADS).to(tl.float32)
     if SPLITS > 1:
         if PAGED or GROUP_DECODE:
             target_row = q_row * SPLITS + split
@@ -249,11 +254,11 @@ def _attention(
 
 @triton.jit
 def _merge_attention(
-    partial_ptr, max_ptr, sum_ptr, output_ptr, QUERIES: tl.constexpr, V_WIDTH: tl.constexpr,
+    partial_ptr, max_ptr, sum_ptr, output_ptr, first_row, QUERIES: tl.constexpr, V_WIDTH: tl.constexpr,
     PARTIAL_STRIDE: tl.constexpr, OUT_STRIDE: tl.constexpr,
     SPLITS: tl.constexpr, BLOCK_SPLITS: tl.constexpr, BLOCK_V: tl.constexpr, LOG2_GRID: tl.constexpr,
 ):
-    row = tl.program_id(0)
+    row = first_row + tl.program_id(0)
     split = tl.arange(0, BLOCK_SPLITS)
     dim = tl.arange(0, BLOCK_V)
     partial_row = (row // QUERIES * SPLITS + split) * QUERIES + row % QUERIES
@@ -295,7 +300,8 @@ def low_bit_paged_attention(
     output_dtype: torch.dtype = torch.float16, out: torch.Tensor | None = None,
     reuse_value_sums: bool = False, stage_active_kv: bool = False,
     value_head_scales: torch.Tensor | None = None, running_max: bool = False, paired_pv: bool = False,
-    carry_pv: bool = False,
+    carry_pv: bool = False, num_stages: int | None = None,
+    fold_value_scale: bool = False,
 ) -> torch.Tensor:
     """Read paged KV for trailing queries, optionally using fixed value head scales.
 
@@ -303,7 +309,10 @@ def low_bit_paged_attention(
     The Ascend prefill path uses a zero-point-zero, fixed probability scale for INT8 PV.
     Paired PV applies the running FP16 probability anchor once per two adjacent pages.
     Carry PV uses a fixed BF16 prefix anchor when the device confirms the score range.
+    Folding applies a fixed V head scale after the FP16 PV accumulation.
     """
+    if num_stages is not None and num_stages < 1:
+        raise ValueError("num_stages must be positive")
     if running_max and (value_head_scales is None or pv_int8 or log2):
         raise ValueError("running-max paged prefill requires fixed V scales and floating Softmax with FP16 PV")
     if paired_pv and not running_max:
@@ -311,6 +320,12 @@ def low_bit_paged_attention(
     if carry_pv and not paired_pv:
         raise ValueError("carry_pv requires paired prefill PV")
     _, page_size, kv_heads = paged_cache_shape(k, v)
+    if fold_value_scale:
+        if value_head_scales is None or pv_int8 or running_max:
+            raise ValueError("folded V scales require the shared floating PV path and fixed head scales")
+        from .cache import _validate_value_head_scales
+
+        _validate_value_head_scales(value_head_scales, kv_heads, v.codes.device)
     if q.codes.ndim != 3 or q.width != k.width or q.codes.shape[1] < 1 or q.codes.shape[1] % kv_heads:
         raise ValueError("use [query tokens, query heads, head width] with whole KV head groups")
     if q.bits != k.bits or q.codes.device != k.codes.device:
@@ -339,7 +354,8 @@ def low_bit_paged_attention(
                              output_dtype=output_dtype, out=out, paged=(block_table, seq_lens, query_start_loc),
                              reuse_value_sums=reuse_value_sums, ordered_pages=stage_active_kv,
                              value_head_scales=value_head_scales, running_max=running_max,
-                             paired_pv=paired_pv, carry_pv=carry_pv)
+                             paired_pv=paired_pv, carry_pv=carry_pv,
+                             num_stages=num_stages, fold_value_scale=fold_value_scale)
 
 
 def _pad_dense_packed_rows(rows: QuantizedRows) -> QuantizedRows:
@@ -356,7 +372,8 @@ def _pad_dense_packed_rows(rows: QuantizedRows) -> QuantizedRows:
 def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, block_queries,
                       block_keys, keys_per_split, grouped_decode, output_dtype, out, paged=None,
                       reuse_value_sums=False, ordered_pages=False, value_head_scales=None, running_max=False,
-                      paired_pv=False, carry_pv=False):
+                      paired_pv=False, carry_pv=False, num_stages=None,
+                      fold_value_scale=False):
     batch, heads, kv_heads, queries, keys, start = shape
     device = q.codes.device
     if device.type == "cpu":
@@ -388,7 +405,8 @@ def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, b
     headwise = value_head_scales is not None
     mixed_shape = (batch, heads, kv_heads, queries) == (1, 16, 2, 8192)
     if (
-        on_npu and paged is not None and not ordered_pages and not reuse_value_sums
+        on_npu and paged is not None and not ordered_pages and not reuse_value_sums and not fold_value_scale
+        and num_stages is None
         and causal and (headwise or (not log2 and pv_int8))
         and q.bits == 8 and q.width == v.width == 128 and output_dtype in (torch.float16, torch.bfloat16)
         and mixed_shape and (8192 <= keys <= 32768 if headwise else keys == 32768)
@@ -415,7 +433,7 @@ def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, b
         return npu_paged_prefill(q, k, v, table, lengths, offsets, queries, keys, out,
                                  value_head_scales=value_head_scales, pv_int8=pv_int8, log2=log2,
                                  running_max=running_max, paired_pv=paired_pv, carry_pv=carry_pv)
-    if headwise:
+    if headwise and not fold_value_scale:
         raise ValueError("fixed value head scales require the Ascend910_9382 Q64xK128 long prefill path")
     if on_npu and paged is None and q.bits == 4:
         # Match the NPU packed load tiles while retaining the original scale and output width.
@@ -479,7 +497,10 @@ def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, b
         # Read each head's scale tile contiguously on the wide prefill path.
         k_scales = k_scales.transpose(1, 2).contiguous()
         v_scales = v_scales.transpose(1, 2).contiguous()
+    if fold_value_scale:
+        v_scales = value_head_scales
 
+    stages = num_stages if num_stages is not None else (1 if block_queries == 128 else 2)
     _attention[(triton.cdiv(grid_rows, block_queries), grid_heads, splits)](
         q.codes, k.codes, v.codes, q.scales, k_scales, v_scales, partial, row_max, row_sum,
         table, lengths, offsets, value_sums,
@@ -489,14 +510,15 @@ def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, b
         k.codes.stride(0), v.codes.stride(0), k_scales.stride(0), v_scales.stride(0),
         total_query_tokens, splits, keys_per_split,
         block_queries, block_keys, block_d, block_v, reuse_value_sums, ordered_pages, direct_nibbles, vector_decode,
-        head_major_scales,
-        num_warps=4, num_stages=1 if block_queries == 128 else 2,
+        head_major_scales, fold_value_scale,
+        num_warps=4, num_stages=stages,
     )
     if splits > 1:
-        _merge_attention[(output_rows, 1, 1)](
-            partial, row_max, row_sum, target, merge_queries, v.width, partial_stride, out_stride,
-            splits, triton.next_power_of_2(splits), block_v, log2,
-        )
+        for first_row, programs in program_ranges(output_rows, on_npu):
+            _merge_attention[(programs, 1, 1)](
+                partial, row_max, row_sum, target, first_row, merge_queries, v.width, partial_stride, out_stride,
+                splits, triton.next_power_of_2(splits), block_v, log2,
+            )
     if target is not out:
         out.view(output_rows, value_width).copy_(target[:, :value_width])
     return out

@@ -43,7 +43,7 @@ def packed_heads(tensor):
     return tensor.transpose(1, 2).reshape(batch * tokens, heads, width).contiguous()
 
 
-def make_paged_candidate(args, rng, fp):
+def make_paged_candidate(args, rng, fp, value_head_scales=None):
     from .attention import low_bit_paged_attention
     from .cache import quantize_qkv_to_paged, quantize_token_heads, view_reserved_kv_page, write_paged_kv
 
@@ -63,17 +63,20 @@ def make_paged_candidate(args, rng, fp):
     native_pages = torch.zeros((2, *page_shape), device=args.device, dtype=torch.float16)
     kc, vc = (view_reserved_kv_page(page, args.bits) for page in native_pages)
     if prefix:
-        write_paged_kv(packed_heads(k_fp[:, :, :prefix]), packed_heads(v_fp[:, :, :prefix]), resident_slots, kc, vc)
+        write_paged_kv(packed_heads(k_fp[:, :, :prefix]), packed_heads(v_fp[:, :, :prefix]), resident_slots, kc, vc,
+                       value_head_scales=value_head_scales)
     if args.include_kv_update:
         k_update, v_update = (packed_heads(item[:, :, prefix:]) for item in (k_fp, v_fp))
         update_slots = slots[:, prefix:].reshape(-1).to(torch.int32)
     else:
         prepared_q = quantize_token_heads(q_vendor, bits=args.bits)
     out = torch.empty((batch * queries, heads, args.dim), dtype=torch.float16, device=args.device)
+    fold_scale = getattr(args, "value_scale", "token") == "head-folded"
 
     def candidate():
         if args.include_kv_update:
-            query = quantize_qkv_to_paged(q_vendor, k_update, v_update, update_slots, kc, vc)
+            query = quantize_qkv_to_paged(q_vendor, k_update, v_update, update_slots, kc, vc,
+                                         value_head_scales=value_head_scales)
         else:
             query = prepared_q
         return low_bit_paged_attention(query, kc, vc, table, lengths, offsets, max_query_len=queries,
@@ -81,7 +84,9 @@ def make_paged_candidate(args, rng, fp):
                                        block_keys=args.block_keys, keys_per_split=args.keys_per_split,
                                        grouped_decode=not args.ungrouped_decode, pv_int8=not args.fp16_pv,
                                        log2=args.log2, out=out, reuse_value_sums=args.reuse_value_sums,
-                                       stage_active_kv=getattr(args, "stage_active_kv", False))
+                                       stage_active_kv=getattr(args, "stage_active_kv", False),
+                                       num_stages=getattr(args, "num_stages", None), fold_value_scale=fold_scale,
+                                       value_head_scales=value_head_scales if fold_scale else None)
 
     native_flash = getattr(args, "native_paged_flash", False)
     if not args.device.startswith("npu") and not native_flash:
@@ -145,6 +150,9 @@ def check_attention(args, fp, quantized, vendor, low_bit):
     q, k, v = quantized
     expected_vendor, expected_low_bit = [], []
     scale = args.dim ** -0.5
+    pv_reference = dict(block_keys=args.block_keys, fp16_pv_operands=args.fp16_pv and not args.log2,
+                        keys_per_split=args.keys_per_split,
+                        fold_value_scale=getattr(args, "value_scale", "token") == "head-folded")
     with torch.no_grad():
         for position in positions:
             end = args.keys - args.queries + position + 1
@@ -159,7 +167,7 @@ def check_attention(args, fp, quantized, vendor, low_bit):
             kr, vr = (QuantizedRows(rows.codes[:, :, :end].contiguous(), rows.scales[:, :, :end].contiguous(),
                                     rows.width, rows.bits) for rows in (k, v))
             expected_low_bit.append(attention_reference(qr, kr, vr, log2=args.log2, pv_int8=not args.fp16_pv,
-                                                        block_keys=args.block_keys, output_dtype=torch.float16))
+                                                        output_dtype=torch.float16, **pv_reference))
 
     if args.paged and vendor.ndim == 3:
         vendor = vendor.view(args.batch, args.queries, args.heads, args.dim).transpose(1, 2)
@@ -171,7 +179,7 @@ def check_attention(args, fp, quantized, vendor, low_bit):
     }
     if getattr(args, "full_reference", False):
         expected = attention_reference(*quantized, causal=True, log2=args.log2, pv_int8=not args.fp16_pv,
-                                       block_keys=args.block_keys, row_chunk=64, output_dtype=torch.float16)
+                                       row_chunk=64, output_dtype=torch.float16, **pv_reference)
         distances["low_bit_full_relative_l2"] = relative_l2(low_bit, expected)
     passed = all(math.isfinite(error) and error < 0.01 for error in distances.values())
     return {
@@ -193,6 +201,14 @@ def make_attention_case(args, rng):
                for shape in (shape_q, shape_kv, shape_kv))
     q_fp, k_fp, v_fp = fp
     q, k, v = (quantize_rows(tensor, args.bits) for tensor in fp)
+    value_head_scales = None
+    if getattr(args, "value_scale", "token") != "token":
+        # Calibrate once outside timing and give both variants the same INT8 codes.
+        maximum = v_fp.float().abs().amax(dim=(0, 2, 3))
+        value_head_scales = torch.where(maximum > 0, maximum / 127.0, 1.0)
+        scale = value_head_scales[None, :, None]
+        codes = (v_fp.float() / scale[..., None]).round().clamp(-127, 127).to(torch.int8)
+        v = QuantizedRows(codes.contiguous(), scale.expand(v_fp.shape[:-1]).contiguous(), args.dim, 8)
     out = torch.empty_like(q_fp)
 
     def candidate():
@@ -202,7 +218,7 @@ def make_attention_case(args, rng):
                                  log2=args.log2, out=out)
 
     if args.paged:
-        candidate, paged_baseline = make_paged_candidate(args, rng, fp)
+        candidate, paged_baseline = make_paged_candidate(args, rng, fp, value_head_scales)
         if paged_baseline is not None:
             checks = check_attention(args, fp, (q, k, v), paged_baseline(), candidate())
             if getattr(args, "native_paged_flash", False):
@@ -322,6 +338,9 @@ def main():
                         help="precompute one INT32 V-code sum for each paged KV tile")
     parser.add_argument("--stage-active-kv", action="store_true",
                         help="copy active pages to compact INT8 storage, widening INT4 without requantization")
+    parser.add_argument("--num-stages", type=int, help="override the paged kernel pipeline depth")
+    parser.add_argument("--value-scale", choices=("token", "head", "head-folded"), default="token",
+                        help="compare per-token V scales with a fixed V head scale applied inside or after PV")
     parser.add_argument("--log2", action="store_true")
     parser.add_argument("--log2-tiled", action="store_true",
                         help="use the three-pass 2K tiling for long log2 Softmax rows")
@@ -355,6 +374,10 @@ def main():
         parser.error("--reuse-value-sums requires --paged attention with INT8 PV")
     if args.stage_active_kv and not args.paged:
         parser.error("--stage-active-kv requires --paged attention")
+    if args.num_stages is not None and (not args.paged or args.num_stages < 1):
+        parser.error("--num-stages requires paged attention and a positive stage count")
+    if args.value_scale != "token" and (not args.paged or not args.fp16_pv or args.bits != 8):
+        parser.error("a fixed head scale requires --paged --fp16-pv --bits 8")
     is_npu = args.device.startswith("npu")
     if args.cuda_graph and not args.device.startswith("cuda"):
         parser.error("--cuda-graph requires the CUDA backend")

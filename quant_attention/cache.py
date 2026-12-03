@@ -5,7 +5,7 @@ import triton
 import triton.language as tl
 from triton.experimental.tle import language as tle
 
-from .kernel_utils import load_packed_matrix
+from .kernel_utils import load_packed_matrix, program_ranges
 from .tensors import QuantizedRows, paged_cache_shape
 
 
@@ -170,13 +170,6 @@ def view_reserved_kv_page(storage: torch.Tensor, bits: int) -> QuantizedRows:
     return QuantizedRows(codes, scales, width, bits, page_strided=True)
 
 
-def _quantization_launches(rows: int, on_npu: bool):
-    # CANN limits the number of programs passed to a kernel launch.
-    step = 65_535 if on_npu else max(rows, 1)
-    for start in range(0, rows, step):
-        yield start, min(step, rows - start)
-
-
 def _write_rows(source: torch.Tensor, output: QuantizedRows, slots: torch.Tensor | None, capacity: int,
                 head_scales: torch.Tensor | None = None):
     tokens, heads, width = source.shape
@@ -192,7 +185,7 @@ def _write_rows(source: torch.Tensor, output: QuantizedRows, slots: torch.Tensor
 
         write_rows(source, output, slots, head_scales, tile=32)
         return
-    for start, programs in _quantization_launches(tokens * heads, on_npu):
+    for start, programs in program_ranges(tokens * heads, on_npu):
         _quantize_token_heads[(programs, 1, 1)](
             source, output.codes, output.scales, slots if slots is not None else output.scales,
             heads, width, source.stride(0), source.stride(1), output.codes.shape[-1], capacity,
@@ -285,7 +278,7 @@ def quantize_qkv_to_paged(
         # page layout and guard each contiguous span inside the kernel.
         rows = count * heads
         row_tile = 32
-        for start, programs in _quantization_launches(triton.cdiv(rows, row_tile), on_npu):
+        for start, programs in program_ranges(triton.cdiv(rows, row_tile), on_npu):
             _quantize_query_tile[(programs, 1, 1)](
                 query, result.codes, result.scales, rows, query.stride(0), query.stride(1),
                 heads, width, row_tile, start, num_warps=4, multibuffer=False,
@@ -294,7 +287,7 @@ def quantize_qkv_to_paged(
         _write_rows(value, v_cache, slot_mapping, capacity, value_head_scales)
         return result
 
-    for start, programs in _quantization_launches(count * heads, on_npu):
+    for start, programs in program_ranges(count * heads, on_npu):
         _quantize_qkv[(programs, 1, 1)](
             query, key, value, result.codes, result.scales, k_cache.codes, k_cache.scales,
             v_cache.codes, v_cache.scales, slot_mapping,

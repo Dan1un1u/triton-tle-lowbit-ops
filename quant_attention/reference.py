@@ -69,11 +69,35 @@ def _nr64_reference(exponent: torch.Tensor, valid: torch.Tensor) -> torch.Tensor
     return probabilities.to(torch.float64) / 255.0
 
 
+def _fp16_pv_numerator(scores, v_codes, v_scales, block_keys, keys_per_split, fold_value_scale):
+    """Round each PV operand at its online Softmax anchor, then align partials."""
+    keys = scores.shape[-1]
+    padded_keys = math.ceil(keys / block_keys) * block_keys
+    padded_scores = torch.nn.functional.pad(scores, (0, padded_keys - keys), value=-torch.inf)
+    score_tiles = padded_scores.unflatten(-1, (-1, block_keys))
+    maxima = score_tiles.amax(dim=-1)
+    tiles_per_split = (keys_per_split or padded_keys) // block_keys
+    anchors = torch.cat([part.cummax(dim=-1).values for part in maxima.split(tiles_per_split, dim=-1)], dim=-1)
+    finite_anchors = torch.where(torch.isfinite(anchors), anchors, 0.0)
+    probabilities = torch.exp2(score_tiles - finite_anchors[..., None])
+    if not fold_value_scale:
+        scales = torch.nn.functional.pad(v_scales, (0, padded_keys - keys)).unflatten(-1, (-1, block_keys))
+        probabilities = probabilities * scales[:, :, None, :, :]
+    values = torch.nn.functional.pad(v_codes, (0, 0, 0, padded_keys - keys)).unflatten(-2, (-1, block_keys))
+    products = torch.einsum("bhqtk,bhtkd->bhqtd", probabilities.half().float(), values.half().float())
+    relative = torch.exp2(anchors - scores.amax(dim=-1, keepdim=True))
+    numerator = (products * relative[..., None]).sum(dim=-2)
+    if fold_value_scale:
+        numerator *= v_scales[:, :, :1, None]
+    return numerator
+
+
 def attention_reference(
     q: QuantizedRows, k: QuantizedRows, v: QuantizedRows, *,
     causal: bool = False, query_start: int | None = None,
     softmax_scale: float | None = None, log2: bool = False, pv_int8: bool = True,
     block_keys: int = 64, row_chunk: int = 128, output_dtype: torch.dtype = torch.float32,
+    fp16_pv_operands: bool = False, keys_per_split: int | None = None, fold_value_scale: bool = False,
 ) -> torch.Tensor:
     """Evaluate QK and PV on independently materialized rows of attention scores."""
     batch, heads, kv_heads, queries, keys, query_start = attention_shape(q, k, v, causal, query_start)
@@ -114,6 +138,8 @@ def attention_reference(
             p_codes = (weighted / safe_scale + 0.5).floor().clamp(0, 255)
             tile_outputs = torch.einsum("bhmtn,bhtnd->bhmtd", p_codes, tiled_v)
             numerator = (tile_outputs * p_scale).sum(dim=-2)
+        elif fp16_pv_operands:
+            numerator = _fp16_pv_numerator(scores, v_codes, v_scales, block_keys, keys_per_split, fold_value_scale)
         else:
             numerator = weighted @ v_codes
         out[:, :, start:stop] = (numerator / denominator).to(output_dtype)

@@ -5,6 +5,13 @@ import triton.language as tl
 from triton.experimental.tle import language as tle
 
 
+def program_ranges(programs: int, on_npu: bool):
+    """Yield offsets and sizes that fit a device kernel launch."""
+    step = 65_535 if on_npu else max(programs, 1)
+    for offset in range(0, programs, step):
+        yield offset, min(step, programs - offset)
+
+
 @triton.jit
 def load_codes(ptr, row, col, mask, ROW_STRIDE: tl.constexpr, PACKED: tl.constexpr, ASYNC: tl.constexpr):
     if PACKED:
