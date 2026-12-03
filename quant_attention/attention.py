@@ -88,12 +88,15 @@ def _attention(
     ORDERED_PAGES: tl.constexpr, DIRECT_NIBBLES: tl.constexpr, VECTOR_DECODE: tl.constexpr = False,
     HEAD_MAJOR_SCALES: tl.constexpr = False, FOLD_VALUE_SCALE: tl.constexpr = False,
     TRANSPOSE_V: tl.constexpr = False, PAGE_TILES: tl.constexpr = False,
+    QUERY_HEAD_GROUP: tl.constexpr = 1,
 ):
     query_block = tl.program_id(0)
     head = tl.program_id(1)
     split = tl.program_id(2)
     query0 = query_block * BLOCK_Q
     query = query0 + tl.arange(0, BLOCK_Q)
+    query_token = query // QUERY_HEAD_GROUP
+    head_group_start = head * QUERY_HEAD_GROUP
     if GROUP_DECODE:
         group: tl.constexpr = HEADS // KV_HEADS
         kv_head = head
@@ -101,10 +104,10 @@ def _attention(
         q_row = kv_head * group + query
         valid_query = query < group
     else:
-        batch = head // HEADS
-        kv_head = batch * KV_HEADS + (head % HEADS) // (HEADS // KV_HEADS)
+        batch = head_group_start // HEADS
+        kv_head = batch * KV_HEADS + (head_group_start % HEADS) // (HEADS // KV_HEADS)
         q_row = head * QUERIES + query
-        valid_query = query < QUERIES
+        valid_query = query_token < QUERIES
     if PAGED:
         seq_len = tl.minimum(tl.maximum(tl.load(lengths_ptr + batch), 0), KEYS)
         token_start = tl.load(offsets_ptr + batch)
@@ -118,9 +121,9 @@ def _attention(
             q_row = token_start * HEADS + (head % KV_HEADS) * group + query
             query_block_valid = metadata_valid
         else:
-            q_row = (token_start + query) * HEADS + head % HEADS
-            valid_query = valid_query & (query < query_count)
-            query_block_valid = metadata_valid & (query0 < query_count)
+            q_row = (token_start + query_token) * HEADS + head_group_start % HEADS + query % QUERY_HEAD_GROUP
+            valid_query = valid_query & (query_token < query_count)
+            query_block_valid = metadata_valid & (query0 // QUERY_HEAD_GROUP < query_count)
         # A padded query still owns an output row and must write zeros or empty partials.
         write_query = valid_query & layout_valid
         valid_query = valid_query & metadata_valid
@@ -148,7 +151,7 @@ def _attention(
         if GROUP_DECODE:
             end = tl.minimum(end, query_base + 1)
         else:
-            end = tl.minimum(end, query0 + BLOCK_Q + query_base)
+            end = tl.minimum(end, (query0 + BLOCK_Q) // QUERY_HEAD_GROUP + query_base)
     if PAGED:
         end = tl.where(query_block_valid, end, key0)
     for start in range(key0, end, BLOCK_K):
@@ -213,10 +216,10 @@ def _attention(
             if GROUP_DECODE:
                 valid = valid & (key[None, :] <= query_base)
             elif PAGE_TILES:
-                if start + BLOCK_K > query0 + query_base + 1:
-                    valid = valid & (key[None, :] <= query[:, None] + query_base)
+                if start + BLOCK_K > query0 // QUERY_HEAD_GROUP + query_base + 1:
+                    valid = valid & (key[None, :] <= query_token[:, None] + query_base)
             else:
-                valid = valid & (key[None, :] <= query[:, None] + query_base)
+                valid = valid & (key[None, :] <= query_token[:, None] + query_base)
         scores = tl.where(valid, scores, -float("inf"))
         new_max = tl.maximum(row_max, tl.max(scores, axis=1))
         finite_max = tl.where(new_max == -float("inf"), 0.0, new_max)
@@ -337,6 +340,7 @@ def low_bit_paged_attention(
     value_head_scales: torch.Tensor | None = None, running_max: bool = False, paired_pv: bool = False,
     carry_pv: bool = False, num_stages: int | None = None,
     fold_value_scale: bool = False, num_warps: int = 4, transpose_value_pages: bool = False,
+    query_head_group: int = 1,
 ) -> torch.Tensor:
     """Read paged KV for trailing queries, optionally using fixed value head scales.
 
@@ -346,6 +350,7 @@ def low_bit_paged_attention(
     Carry PV uses a fixed BF16 prefix anchor when the device confirms the score range.
     Folding applies a fixed V head scale after the FP16 PV accumulation.
     Transposing INT8 V pages places the reduction dimension of FP16 PV contiguously.
+    Prefill tiles can group multiple query heads that share the same KV head.
     """
     if num_stages is not None and num_stages < 1:
         raise ValueError("num_stages must be positive")
@@ -381,6 +386,9 @@ def low_bit_paged_attention(
     keys = capacity if max_seq_len is None else max_seq_len
     if not 0 < max_query_len <= keys <= capacity:
         raise ValueError("query and sequence bounds must fit the page table capacity")
+    if (query_head_group < 1 or (q.codes.shape[1] // kv_heads) % query_head_group
+            or block_queries % query_head_group or (query_head_group > 1 and max_query_len == 1)):
+        raise ValueError("the query head group must divide the tile and each KV head's group of prefill queries")
     if stage_active_kv and q.codes.shape[0]:
         from .cache import materialize_active_kv
 
@@ -394,7 +402,8 @@ def low_bit_paged_attention(
                              value_head_scales=value_head_scales, running_max=running_max,
                              paired_pv=paired_pv, carry_pv=carry_pv,
                              num_stages=num_stages, fold_value_scale=fold_value_scale,
-                             num_warps=num_warps, transpose_value_pages=transpose_value_pages)
+                             num_warps=num_warps, transpose_value_pages=transpose_value_pages,
+                             query_head_group=query_head_group)
 
 
 def _pad_dense_packed_rows(rows: QuantizedRows) -> QuantizedRows:
@@ -412,7 +421,7 @@ def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, b
                       block_keys, keys_per_split, grouped_decode, output_dtype, out, paged=None,
                       reuse_value_sums=False, ordered_pages=False, value_head_scales=None, running_max=False,
                       paired_pv=False, carry_pv=False, num_stages=None,
-                      fold_value_scale=False, num_warps=4, transpose_value_pages=False):
+                      fold_value_scale=False, num_warps=4, transpose_value_pages=False, query_head_group=1):
     batch, heads, kv_heads, queries, keys, start = shape
     device = q.codes.device
     if device.type == "cpu":
@@ -445,7 +454,7 @@ def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, b
     mixed_shape = (batch, heads, kv_heads, queries) == (1, 16, 2, 8192)
     if (
         on_npu and paged is not None and not ordered_pages and not reuse_value_sums and not fold_value_scale
-        and num_stages is None
+        and num_stages is None and query_head_group == 1
         and causal and (headwise or (not log2 and pv_int8))
         and q.bits == 8 and q.width == v.width == 128 and output_dtype in (torch.float16, torch.bfloat16)
         and mixed_shape and (8192 <= keys <= 32768 if headwise else keys == 32768)
@@ -500,8 +509,8 @@ def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, b
     block_d = max(32, triton.next_power_of_2(q.width))
     block_v = max(32, triton.next_power_of_2(v.width))
     group_decode = grouped_decode and queries == 1 and heads > kv_heads
-    grid_rows = heads // kv_heads if group_decode else queries
-    grid_heads = batch * (kv_heads if group_decode else heads)
+    grid_rows = heads // kv_heads if group_decode else queries * query_head_group
+    grid_heads = batch * (kv_heads if group_decode else heads // query_head_group)
     if paged is None:
         table, lengths, offsets = (q.codes,) * 3
         pages = page_size = table_stride = total_query_tokens = 0
@@ -559,7 +568,7 @@ def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, b
         k.codes.stride(0), value_codes.stride(0), k_scales.stride(0), v_scales.stride(0),
         total_query_tokens, splits, keys_per_split,
         block_queries, block_keys, block_d, block_v, reuse_value_sums, ordered_pages, direct_nibbles, vector_decode,
-        head_major_scales, fold_value_scale, transpose_value_pages, page_tiles,
+        head_major_scales, fold_value_scale, transpose_value_pages, page_tiles, query_head_group,
         num_warps=num_warps, num_stages=stages,
     )
     if splits > 1:

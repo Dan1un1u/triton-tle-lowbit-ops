@@ -179,3 +179,34 @@ FP16 两列是分别与两个计时边界交替采到的厂商基线，FP16 路�
 天垓固定锚点加溢出回退的试验核在随机输入上的图重放为 41.96 ms。真实请求 warmup 的首个 16K 上下文抽样对拍出现 3.10% 相对 L2，触发 1% 验收中止。当时检测条件给出的回退块数为 0。公开入口采用在线 Softmax 路径。试验记录位于天垓 `reports/fp16-parity-guarded-anchor-o2/` 和 `reports/fp16-parity-runtime-guarded-p/`。
 
 后续将固定锚点从 3 调到 −5，在同一批真实 Q、K、V 上并行计算在线版本和 PyTorch 参考。16K 分块出现 1.047% 候选误差，同样触发验收中止。在线版在这一轮的最大相对 L2 为 0.0111%。随后以公开 Q256×K64 路径复验 8K、16K、24K、32K 四个分块。每个 rank 在首个进入验证的层抽样三个查询位置和每组 KV 的一个 Q 头，八组对拍的相对 L2 均为 0。补充对拍在另一张空闲单板上，使用双 die TP=2。对应记录位于天垓 `reports/fp16-parity-runtime-anchor-scale-r/` 和 `reports/fp16-parity-online-verify-s/`。
+
+### QK、在线 Softmax 和 PV 的图内对照
+
+两端固定 8,192 新 query、32,768 总 KV、16 个 Q 头、2 个 KV 头和乱序页表。阶段子图保留指定计算并写出校验值。每个数字是该子图的完整时延，包含它自己的编译布局和流水开销。
+
+| 图内工作量 | 昇腾 Q64×K128（ms） | 天垓 Q256×K128（ms） |
+| --- | ---: | ---: |
+| QK 整数矩阵乘 | 9.56 | 15.33 |
+| QK 加在线 Softmax | 31.65 | 32.62 |
+| QK、在线 Softmax 加 P 准备 | 53.97 | 36.04 |
+| 完整通用实现 | 111.56 | 45.42 |
+| 厂商分页 FP16 | 12.31 | 25.58 |
+
+昇腾的 Cube、Vector 自动分块、平衡和布局转换选项所得时延均约为 111 ms。将 P 的逐元素除法改为逐行求倒数，并使用非负值转换替代显式向下取整，得到 110.21 ms，同轮控制组为 111.52 ms。当前精力应集中在 P 到 PV 的布局、搬运及流水；QK 子图已接近厂商完整路径的时延。天垓将 V 的反量化提前到转置阶段后为 46.47 ms，同轮已有路径为 42.96 ms。原始记录位于两端 `reports/attn-graph-layout-a2/`，以及天垓 `reports/attn-graph-value-tile-b/` 和昇腾 `reports/attn-graph-probability-d2/`。
+
+### 天垓将共用一个 KV 头的 Q 头放入同一 tile
+
+Q256×K128 的单头布局为 45.42 ms。每个 tile 取同一 KV 头的 8 个 Q 头，即 32 个 token 对应的 256 行，时延降到 42.95 ms。再以 8K KV 为一段计算并归并，公开入口重复测得 41.97 ms，厂商 FP16 为 25.59 ms。32K 全量同精度对拍的相对 L2 为 0.0019%，图重放输出与已对拍的输出逐元素一致。相同分组配置把定标和 KV 更新计入后为 42.63 ms，当轮厂商为 25.71 ms。
+
+```bash
+python -m quant_attention.benchmark --device cuda --operator attention --queries 8192 --keys 32768 \
+  --paged --native-paged-flash --fp16-pv --block-queries 256 --block-keys 128 --keys-per-split 8192 \
+  --num-stages 1 --num-warps 8 --query-head-group 8 --transpose-value-pages --graph --full-reference
+
+python -m quant_attention.benchmark --device npu --operator attention --queries 8192 --keys 32768 \
+  --paged --block-queries 64 --block-keys 128 --num-stages 1 --reuse-value-sums --graph
+```
+
+图基准在 `checked_outputs.graph_replay_matches_verified_output` 中记录两条路径的重放校验。两端实际运行数据位于天垓 `reports/attn-graph-grouped-c/` 和昇腾 `reports/attn-graph-probability-d/`。
+
+前缀页使用标量掩码的试验在天垓为 43.15 ms，同轮控制为 41.97 ms，昇腾在 BiShengHIR 编译阶段报错。将 Q 尺度与 Softmax 系数相乘移出循环后，天垓的合成输入试验为 41.22 ms，昇腾为 111.74 ms。原始数据位于两端 `reports/attn-graph-prefix-e/`。整模验证采用上面的分组和分段配置。[天垓整模结果](tiangai150-qwen3-validation.md#q-头分组的-32k-图配置复测)

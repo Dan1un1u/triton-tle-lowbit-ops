@@ -123,7 +123,7 @@ python -m quant_attention.benchmark --device npu --operator softmax --bits 8 --k
 
 Attention 设 `--full-reference` 时，还按 query 分块对照同规则 PyTorch 参考，计算全部低比特输出的 `low_bit_full_relative_l2`。这个误差也须低于 1%，参考计算在计时前完成。
 
-本机使用 `--cuda-graph` 计时时，两条路径各自的图回放结果还须和 eager 输出逐元素一致。结果记录在 `checked_outputs.cuda_graph_matches_eager`，通过后开始计时。
+使用 `--graph` 在 CUDA 或 NPU 上测图重放。两条路径分别检查图输出与已对拍输出是否逐元素一致，结果写入 `checked_outputs.graph_replay_matches_verified_output`。原有的 CUDA 入口 `--cuda-graph` 仍记录 `checked_outputs.cuda_graph_matches_eager`。
 
 分页测试在昇腾使用相同物理页表的 FP16 `FusedInferAttentionScore` TND 接口。`--include-kv-update` 增加一组从本步投影产出的 FP16 Q/K/V 开始的计时，分别包含 TLE 量化和写页，以及 CANN 原生写页。两个计时入口共享相同的输入、页表和缓存布局。本机 CUDA 分页诊断使用 FP16 稠密 FlashAttention SDPA，在写入模式下将本步 K/V 拷入稠密缓存。
 

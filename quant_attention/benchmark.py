@@ -31,9 +31,9 @@ def time_pair(runtime, baseline, candidate, warmup, repeats):
     return {key: statistics.median(values) for key, values in samples.items()}
 
 
-def capture_cuda(operation):
-    graph = torch.cuda.CUDAGraph()
-    with torch.cuda.graph(graph):
+def capture_graph(runtime, operation):
+    graph = runtime.CUDAGraph() if runtime is torch.cuda else runtime.NPUGraph()
+    with runtime.graph(graph):
         output = operation()
     return graph, output
 
@@ -86,6 +86,9 @@ def make_paged_candidate(args, rng, fp, value_head_scales=None):
                                        log2=args.log2, out=out, reuse_value_sums=args.reuse_value_sums,
                                        stage_active_kv=getattr(args, "stage_active_kv", False),
                                        num_stages=getattr(args, "num_stages", None), fold_value_scale=fold_scale,
+                                       num_warps=getattr(args, "num_warps", 4),
+                                       transpose_value_pages=getattr(args, "transpose_value_pages", False),
+                                       query_head_group=getattr(args, "query_head_group", 1),
                                        value_head_scales=value_head_scales if fold_scale else None)
 
     native_flash = getattr(args, "native_paged_flash", False)
@@ -339,6 +342,11 @@ def main():
     parser.add_argument("--stage-active-kv", action="store_true",
                         help="copy active pages to compact INT8 storage, widening INT4 without requantization")
     parser.add_argument("--num-stages", type=int, help="override the paged kernel pipeline depth")
+    parser.add_argument("--num-warps", type=int, default=4, help="warps per program in the paged kernel")
+    parser.add_argument("--query-head-group", type=int, default=1,
+                        help="number of query heads sharing one KV head within a prefill tile")
+    parser.add_argument("--transpose-value-pages", action="store_true",
+                        help="prepare transposed INT8 V pages for floating PV inside the timed call")
     parser.add_argument("--value-scale", choices=("token", "head", "head-folded"), default="token",
                         help="compare per-token V scales with a fixed V head scale applied inside or after PV")
     parser.add_argument("--log2", action="store_true")
@@ -349,7 +357,8 @@ def main():
                         help="also check all low-bit Attention outputs against the PyTorch reference before timing")
     parser.add_argument("--warmup", type=int, default=10)
     parser.add_argument("--repeats", type=int, default=30)
-    parser.add_argument("--cuda-graph", action="store_true")
+    parser.add_argument("--graph", action="store_true", help="compare graph replay on CUDA or NPU")
+    parser.add_argument("--cuda-graph", action="store_true", help="compare graph replay on CUDA")
     parser.add_argument("--require-task-ratio", action="store_true")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
@@ -376,16 +385,29 @@ def main():
         parser.error("--stage-active-kv requires --paged attention")
     if args.num_stages is not None and (not args.paged or args.num_stages < 1):
         parser.error("--num-stages requires paged attention and a positive stage count")
+    if args.num_warps < 1 or args.num_warps & (args.num_warps - 1) or (args.num_warps != 4 and not args.paged):
+        parser.error("--num-warps must be a positive power of two and requires paged attention to change")
+    if args.query_head_group < 1 or (args.query_head_group != 1 and (not args.paged or args.queries == 1)):
+        parser.error("--query-head-group must be positive and requires paged prefill to change")
     if args.value_scale != "token" and (not args.paged or not args.fp16_pv or args.bits != 8):
         parser.error("a fixed head scale requires --paged --fp16-pv --bits 8")
+    if args.transpose_value_pages and (not args.paged or not args.fp16_pv or args.bits != 8
+                                       or args.stage_active_kv or args.value_scale != "token"):
+        parser.error("--transpose-value-pages requires paged INT8 inputs, FP16 PV and per-token V scales")
     is_npu = args.device.startswith("npu")
-    if args.cuda_graph and not args.device.startswith("cuda"):
+    is_cuda = args.device.startswith("cuda")
+    if args.cuda_graph and not is_cuda:
         parser.error("--cuda-graph requires the CUDA backend")
+    if args.graph and not (is_npu or is_cuda):
+        parser.error("--graph requires the CUDA or NPU backend")
     if is_npu:
         import torch_npu
     import triton
 
     runtime = torch.npu if is_npu else torch.cuda
+    device = torch.device(args.device)
+    if device.index is not None:
+        runtime.set_device(device)
     rng = torch.Generator().manual_seed(20261128)
     if args.operator == "attention":
         provider, baseline, candidate, checks = make_attention_case(args, rng)
@@ -412,21 +434,25 @@ def main():
         report["phase"] = "decode" if args.queries == 1 else "prefill"
     output_matches = checks["relative_l2_below_1_percent"] and checks.get("fp16_baseline_matches_reference", True)
     timed_baseline, timed_candidate = baseline, candidate
-    if output_matches and args.cuda_graph:
-        baseline_eager = baseline().clone()
-        candidate_eager = candidate().clone()
+    if output_matches and (args.graph or args.cuda_graph):
+        verified_baseline = baseline().clone()
+        verified_candidate = candidate().clone()
         runtime.synchronize()
         # The original callables own inputs whose addresses the graphs replay.
-        baseline_graph, baseline_output = capture_cuda(baseline)
-        candidate_graph, candidate_output = capture_cuda(candidate)
+        baseline_graph, baseline_output = capture_graph(runtime, baseline)
+        candidate_graph, candidate_output = capture_graph(runtime, candidate)
         timed_baseline, timed_candidate = baseline_graph.replay, candidate_graph.replay
         timed_baseline()
         timed_candidate()
+        runtime.synchronize()
         graph_matches = {
-            "fp16": torch.equal(baseline_output, baseline_eager),
-            "low_bit": torch.equal(candidate_output, candidate_eager),
+            "fp16": torch.equal(baseline_output, verified_baseline),
+            "low_bit": torch.equal(candidate_output, verified_candidate),
         }
-        checks["cuda_graph_matches_eager"] = graph_matches
+        checks["graph_replay_matches_verified_output"] = graph_matches
+        if args.cuda_graph:
+            checks["cuda_graph_matches_eager"] = graph_matches
+        report["timing"] = "device_graph"
         output_matches = all(graph_matches.values())
     if output_matches:
         times = time_pair(runtime, timed_baseline, timed_candidate, args.warmup, args.repeats)

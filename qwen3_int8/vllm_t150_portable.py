@@ -174,6 +174,9 @@ def install(prefill_tile="32x64"):
             tile = dict(block_queries=block_q, block_keys=block_k)
             if block_q == 256:
                 tile.update(num_warps=8, num_stages=1, transpose_value_pages=True)
+                if (block_k == 128 and meta.max_query_len == 8192 and k_cache.codes.shape[1] == 128
+                        and query.shape[1] == 8 * k_cache.codes.shape[2] and k_cache.width == v_cache.width == 128):
+                    tile.update(query_head_group=8, keys_per_split=8192)
         _count("attention_softmax", n)
         low_bit_paged_attention(
             quantize_token_heads(query[:n], bits=8), k_cache, v_cache,

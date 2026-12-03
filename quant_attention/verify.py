@@ -205,6 +205,11 @@ def verify_paged(device, rng, dtype, long_prefill, block_queries, block_keys):
                 tiled = low_bit_paged_attention(q_codes, kc, vc, sparse_table, seq_lens, offsets,
                                                 pv_int8=False, transpose_value_pages=True, **options)
                 results.append(record("paged_block_load_with_invalid_pages", bits, tiled, direct, details))
+                split_options = dict(options, pv_int8=False, transpose_value_pages=True, keys_per_split=4096)
+                split = low_bit_paged_attention(q_codes, kc, vc, sparse_table, seq_lens, offsets, **split_options)
+                grouped = low_bit_paged_attention(q_codes, kc, vc, sparse_table, seq_lens, offsets,
+                                                  query_head_group=heads // kv_heads, **split_options)
+                results.append(record("paged_grouped_prefill_with_invalid_pages", bits, grouped, split, details))
 
             if name == "paged_ragged_prefill":
                 sparse_table = table.clone()

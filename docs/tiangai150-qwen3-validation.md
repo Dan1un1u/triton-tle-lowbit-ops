@@ -278,6 +278,17 @@ USE_FLAGGEMS=0 FLAGOS_T150_PREFILL_TILE=256x64 \
 
 相对改动前通用版，Prefill 和全请求分别快 1.76× 和 1.55×。rank 0 的 192 次 Prefill Attention 主核累计从 13.111 s 降到 5.702 s。原始请求数据和 trace 位于天垓 `reports/fp16-parity-runtime-n/`。单算子图重放记录见 [双端算子对照](shared-paged-attention.md#图模式性能对照)。
 
+### Q 头分组的 32K 图配置复测
+
+同一张板启用 `FLAGOS_T150_PREFILL_TILE=256x128`。符合 8K 新 query、128 页长和每 KV 头对应 8 个 Q 头的 Prefill，由 8 个 Q 头共用 tile，按 8K KV 分段归并。两轮正式计时前预热一次，另用一轮采集 rank 0 的 Prefill trace。每轮两个 die 分别重放 127 次 Decode 图。
+
+| 通用实现 | Prefill 中位数（s） | Decode 中位数（s） | 全请求中位数（s） | Attention 和归并累计（s） |
+| --- | ---: | ---: | ---: | ---: |
+| 页内块指针，Q256×K64 | 11.022 | 4.131 | 15.163 | 5.702 |
+| 8 个 Q 头共用 tile，Q256×K128 | 9.949 | 4.129 | 14.088 | 4.634 |
+
+8K、16K、24K、32K 四个分块的 Attention 加归并累计由 0.403、1.079、1.762、2.458 s 变为 0.315、0.881、1.448、1.989 s。三个长分块合计新增 0.084 s 归并耗时。两个 die 分别在四个分块抽样对照 PyTorch 同精度参考，最大相对 L2 为 0.0111%。请求、对拍和 trace 位于天垓 `reports/attn-graph-grouped-c-runtime/`。
+
 ## 环境与源码
 
 - 主机为 u79。PCIe 路径显示逻辑设备 0 和 1 同属物理插槽 10，各有 32 GiB HBM。
