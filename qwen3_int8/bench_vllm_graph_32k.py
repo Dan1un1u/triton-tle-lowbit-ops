@@ -144,11 +144,12 @@ class GraphReplayWorker:
 
             if coverage := finish_request():
                 report["portable_coverage"] = coverage
+        if os.environ.get("FLAGOS_PREFILL_RECORD_GUARD") == "1":
+            from qwen3_int8.t150_prefill_attention import take_guard_observations
+            report["prefill_domain_guard"] = take_guard_observations()
         return report
 
     def flagos_start_prefill_trace(self, include_decode=False):
-        if self.rank != 0:
-            return
         import torch
 
         self.flagos_trace_decode = include_decode
@@ -159,13 +160,14 @@ class GraphReplayWorker:
         self.flagos_prefill_profiler.start()
 
     def flagos_export_prefill_trace(self, path):
-        if self.rank == 0:
-            if not self.flagos_prefill_trace_finished:
-                raise RuntimeError("a decode replay did not mark the end of prefill")
-            if self.flagos_trace_decode:
-                self.flagos_prefill_profiler.stop()
-            self.flagos_prefill_profiler.export_chrome_trace(path)
-            self.flagos_prefill_profiler = None
+        if not self.flagos_prefill_trace_finished:
+            raise RuntimeError("a decode replay did not mark the end of prefill")
+        if self.flagos_trace_decode:
+            self.flagos_prefill_profiler.stop()
+        target=Path(path)
+        target=target.with_stem(f"{target.stem}-rank{self.rank}")
+        self.flagos_prefill_profiler.export_chrome_trace(str(target))
+        self.flagos_prefill_profiler = None
 
     def flagos_verify_shared_projection(self):
         from vllm_t150_ixformer import verify_projection

@@ -1,0 +1,209 @@
+{
+  "kernel_sha256": "45e9d0484e71890ce32ac7437846811ff5160db0ac7894c21660e1b8b822280f",
+  "operator_ordinary": {
+    "settings": {
+      "device": "cuda:0",
+      "operator": "attention",
+      "bits": 8,
+      "batch": 1,
+      "heads": 16,
+      "kv_heads": 2,
+      "queries": 8192,
+      "keys": 32768,
+      "dim": 128,
+      "rows": 256,
+      "paged": true,
+      "native_paged_flash": true,
+      "t150_decode": false,
+      "t150_transposed_v_cache": false,
+      "t150_prefill": true,
+      "t150_prefill_wide_q": false,
+      "t150_dequantize_value": true,
+      "t150_stage_kv": true,
+      "t150_grouped_kv_write": true,
+      "t150_query_load": "grouped",
+      "t150_decode_pages": 1,
+      "include_kv_update": true,
+      "page_size": 128,
+      "block_queries": 512,
+      "block_keys": 128,
+      "keys_per_split": 32768,
+      "ungrouped_decode": false,
+      "fp16_pv": true,
+      "reuse_value_sums": false,
+      "stage_active_kv": false,
+      "num_stages": null,
+      "num_warps": 4,
+      "query_head_group": 1,
+      "transpose_value_pages": false,
+      "value_scale": "token",
+      "log2": false,
+      "log2_tiled": false,
+      "nr64": false,
+      "full_reference": true,
+      "warmup": 5,
+      "repeats": 17,
+      "graph": true,
+      "autotune": false,
+      "tune_contexts": null,
+      "tune_output_dtype": "bfloat16",
+      "cuda_graph": false,
+      "require_task_ratio": false
+    },
+    "chip": "Iluvatar BI-V150",
+    "pytorch": "2.10.0",
+    "triton": "3.6.0",
+    "flagtree": "0.6.0+iluvatar.git7d5dbab6",
+    "target": "GPUTarget(backend='corex', arch=71, warp_size=64)",
+    "baseline": "PyTorch KV page update + ixFormer flash_attn_varlen_func (FP16 paged)",
+    "scope": "projected_qkv_with_cache_update",
+    "checked_outputs": {
+      "sampled_query_positions": [
+        0,
+        4096,
+        8191
+      ],
+      "sampled_heads_per_request": 2,
+      "low_bit_relative_l2": 1.7393809685017914e-05,
+      "low_bit_full_relative_l2": 5.289745604386553e-05,
+      "relative_l2_below_1_percent": true,
+      "relative_l2_vs_previous_pv": 0.002362106228247285,
+      "fp16_relative_l2": 0.00032859554630704224,
+      "fp16_baseline_matches_reference": true,
+      "graph_replay_matches_verified_output": {
+        "fp16": true,
+        "low_bit": true
+      }
+    },
+    "phase": "prefill",
+    "kernel_resources": {
+      "tile_domain_check": {
+        "tiles": 256,
+        "rerun_tiles": 0
+      },
+      "tail": {
+        "registers": 207,
+        "spills": 0,
+        "shared_bytes": 65536,
+        "operand_loads": [
+          "%q_70 = ttg.local_load %q_69 : !ttg.memdesc<512x128xi8, #shared, #smem> -> tensor<512x128xi8, #ttg.dot_op<{opIdx = 0, parent = #mma, kWidth = 4, useSme = 1}>> loc(#loc196)",
+          "%k_149 = ttg.local_load %k_148 : !ttg.memdesc<128x128xi8, #shared1, #smem> -> tensor<128x128xi8, #ttg.dot_op<{opIdx = 1, parent = #mma, kWidth = 4, useSme = 1}>> loc(#loc245)",
+          "%v_172 = ttg.local_load %v_161 : !ttg.memdesc<128x128xbf16, #shared2, #smem> -> tensor<128x128xbf16, #ttg.dot_op<{opIdx = 1, parent = #mma1, kWidth = 2, useSme = 1}>> loc(#loc246)",
+          "%k_100 = ttg.local_load %k_99 : !ttg.memdesc<128x128xi8, #shared1, #smem> -> tensor<128x128xi8, #ttg.dot_op<{opIdx = 1, parent = #mma, kWidth = 4, useSme = 1}>> loc(#loc253)",
+          "%v_129 = ttg.local_load %v_111 : !ttg.memdesc<128x128xbf16, #shared2, #smem> -> tensor<128x128xbf16, #ttg.dot_op<{opIdx = 1, parent = #mma1, kWidth = 2, useSme = 1}>> loc(#loc255)"
+        ]
+      }
+    },
+    "timing": "device_graph",
+    "median_ms": {
+      "fp16": 25.71367835998535,
+      "low_bit": 20.6196231842041
+    },
+    "low_bit_over_fp16": 0.8018931751239284,
+    "speedup": 1.2470488975610188,
+    "time_ratio_at_most_83_percent": true
+  },
+  "operator_stress": {
+    "settings": {
+      "device": "cuda:0",
+      "operator": "attention",
+      "bits": 8,
+      "batch": 1,
+      "heads": 16,
+      "kv_heads": 2,
+      "queries": 8192,
+      "keys": 32768,
+      "dim": 128,
+      "rows": 256,
+      "paged": true,
+      "native_paged_flash": true,
+      "t150_decode": false,
+      "t150_transposed_v_cache": false,
+      "t150_prefill": true,
+      "t150_prefill_wide_q": false,
+      "t150_dequantize_value": true,
+      "t150_stage_kv": true,
+      "t150_grouped_kv_write": true,
+      "t150_query_load": "grouped",
+      "t150_decode_pages": 1,
+      "include_kv_update": true,
+      "page_size": 128,
+      "block_queries": 512,
+      "block_keys": 128,
+      "keys_per_split": 32768,
+      "ungrouped_decode": false,
+      "fp16_pv": true,
+      "reuse_value_sums": false,
+      "stage_active_kv": false,
+      "num_stages": null,
+      "num_warps": 4,
+      "query_head_group": 1,
+      "transpose_value_pages": false,
+      "value_scale": "token",
+      "log2": false,
+      "log2_tiled": false,
+      "nr64": false,
+      "full_reference": true,
+      "warmup": 5,
+      "repeats": 17,
+      "graph": true,
+      "autotune": false,
+      "tune_contexts": null,
+      "tune_output_dtype": "bfloat16",
+      "cuda_graph": false,
+      "require_task_ratio": false
+    },
+    "chip": "Iluvatar BI-V150",
+    "pytorch": "2.10.0",
+    "triton": "3.6.0",
+    "flagtree": "0.6.0+iluvatar.git7d5dbab6",
+    "target": "GPUTarget(backend='corex', arch=71, warp_size=64)",
+    "baseline": "PyTorch KV page update + ixFormer flash_attn_varlen_func (FP16 paged)",
+    "scope": "projected_qkv_with_cache_update",
+    "checked_outputs": {
+      "sampled_query_positions": [
+        0,
+        4096,
+        8191
+      ],
+      "sampled_heads_per_request": 2,
+      "low_bit_relative_l2": 2.5384992113686167e-05,
+      "low_bit_full_relative_l2": 2.5933177312253974e-05,
+      "relative_l2_below_1_percent": true,
+      "relative_l2_vs_previous_pv": 0.001777396071702242,
+      "fp16_relative_l2": 1.4324525182018988e-05,
+      "fp16_baseline_matches_reference": true,
+      "graph_replay_matches_verified_output": {
+        "fp16": true,
+        "low_bit": true
+      }
+    },
+    "phase": "prefill",
+    "kernel_resources": {
+      "tile_domain_check": {
+        "tiles": 256,
+        "rerun_tiles": 256
+      },
+      "tail": {
+        "registers": 207,
+        "spills": 0,
+        "shared_bytes": 65536,
+        "operand_loads": [
+          "%q_70 = ttg.local_load %q_69 : !ttg.memdesc<512x128xi8, #shared, #smem> -> tensor<512x128xi8, #ttg.dot_op<{opIdx = 0, parent = #mma, kWidth = 4, useSme = 1}>> loc(#loc196)",
+          "%k_149 = ttg.local_load %k_148 : !ttg.memdesc<128x128xi8, #shared1, #smem> -> tensor<128x128xi8, #ttg.dot_op<{opIdx = 1, parent = #mma, kWidth = 4, useSme = 1}>> loc(#loc245)",
+          "%v_172 = ttg.local_load %v_161 : !ttg.memdesc<128x128xbf16, #shared2, #smem> -> tensor<128x128xbf16, #ttg.dot_op<{opIdx = 1, parent = #mma1, kWidth = 2, useSme = 1}>> loc(#loc246)",
+          "%k_100 = ttg.local_load %k_99 : !ttg.memdesc<128x128xi8, #shared1, #smem> -> tensor<128x128xi8, #ttg.dot_op<{opIdx = 1, parent = #mma, kWidth = 4, useSme = 1}>> loc(#loc253)",
+          "%v_129 = ttg.local_load %v_111 : !ttg.memdesc<128x128xbf16, #shared2, #smem> -> tensor<128x128xbf16, #ttg.dot_op<{opIdx = 1, parent = #mma1, kWidth = 2, useSme = 1}>> loc(#loc255)"
+        ]
+      }
+    },
+    "timing": "device_graph",
+    "median_ms": {
+      "fp16": 25.717626571655273,
+      "low_bit": 25.75303840637207
+    },
+    "low_bit_over_fp16": 1.0013769480094958,
+    "speedup": 0.998624945369241,
+    "time_ratio_at_most_83_percent": false
+  }
+}

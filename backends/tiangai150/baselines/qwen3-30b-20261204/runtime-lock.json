@@ -1,0 +1,50 @@
+{
+  "date": "2026-12-04",
+  "tag": "qwen3-30b-tiangai150-baseline-20261204",
+  "model": "Qwen3-30B-A3B-Instruct-2507",
+  "hardware": "Iluvatar BI-V150, one physical board with two dies",
+  "workload": {
+    "input_tokens": 32768,
+    "output_tokens": 128,
+    "max_num_batched_tokens": 8192,
+    "concurrency": 1,
+    "tensor_parallel_size": 2,
+    "kv_page_tokens": 128,
+    "kv_blocks": 258,
+    "graph": "FULL_DECODE_ONLY",
+    "graph_replays_per_rank": 127,
+    "warmup": 1,
+    "repeats": 2
+  },
+  "runtime": {
+    "base_image": "sha256:f7ca2198aa9748668df191143d1d2241e581098c63f197f23dc7c65b816ca2b2",
+    "base_registry_digest": "sha256:c18ab8ccc190c17729a54b5d6440201b3abbe0bd6c25827dcaa45d97ab5a8846",
+    "device_probe_image": "sha256:f7652ae7496d416c028901fbbfc706e8e936c64de6bb05a9de14e39e71df0462",
+    "cuda_backend": "CoreX 4.5.0.20260629",
+    "torch": "2.10.0+corex.4.5.0.20260629",
+    "ixformer": "0.7.0+corex.4.5.0.20260629",
+    "flagtree": "0.6.0+iluvatar.git7d5dbab6",
+    "vllm_reported": "0.24.0",
+    "overlay_vllm_distribution": "0.24.0+empty",
+    "vllm_plugin_fl": "0.3.0rc0+g8fc6258a2",
+    "overlay_manifest_sha256": "7bf06e1419f9dbbc8c55fb3c07dae94aea8347516c621d9874d29746d562a7c9"
+  },
+  "models": {
+    "float": {
+      "shards": 16,
+      "config.json": "a1ee086a68d0cbfc87316da00ba4b8507bd1292978108e2496201a30a450f438",
+      "model.safetensors.index.json": "8dde190b862c7c80ec7403c6495de00c60bbaf246ed479cee4506284989c584c",
+      "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+    },
+    "w8a8-ms": {
+      "shards": 7,
+      "config.json": "30390b1e897d2076ac293a0d4479926fdf040ee697c01bac3a35de8760a44a38",
+      "model.safetensors.index.json": "0c0e67ed803356f7cdd910283dc33aa696ac9641ade1e66408cbc4d0e282af7a",
+      "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+    }
+  },
+  "assets": {
+    "trajectory.json": "32d16b25e57fee8e473ee94f161b6b714cbe7388d6e247d6906d41d843ab2a5f",
+    "profiling-sources.tar.gz": "d057bca5d9bfa3a055a4195cdc4210985883a3996c26be184a8815331c894cf1"
+  }
+}

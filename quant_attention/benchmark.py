@@ -43,7 +43,7 @@ def packed_heads(tensor):
     return tensor.transpose(1, 2).reshape(batch * tokens, heads, width).contiguous()
 
 
-def make_paged_candidate(args, rng, fp, value_head_scales=None):
+def make_paged_candidate(args, rng, fp, value_head_scales=None, *, vendor_baseline=True):
     from .attention import low_bit_paged_attention
     from .cache import quantize_qkv_to_paged, quantize_token_heads, view_reserved_kv_page, write_paged_kv
 
@@ -62,23 +62,87 @@ def make_paged_candidate(args, rng, fp, value_head_scales=None):
     page_shape = (pages, args.page_size, args.kv_heads, args.dim)
     native_pages = torch.zeros((2, *page_shape), device=args.device, dtype=torch.float16)
     kc, vc = (view_reserved_kv_page(page, args.bits) for page in native_pages)
-    if prefix:
+    transpose_v = getattr(args, "t150_transposed_v_cache", False)
+    if transpose_v:
+        from qwen3_int8.t150_prefill_attention import view_transposed_value_pages, write_prefill_kv as write_transposed_kv
+
+        vc = view_transposed_value_pages(native_pages[1])
+        if prefix and not write_transposed_kv(packed_heads(k_fp[:, :, :prefix]), packed_heads(v_fp[:, :, :prefix]),
+                                              resident_slots, kc, vc):
+            raise ValueError("could not initialize the transposed V pages")
+    elif prefix:
         write_paged_kv(packed_heads(k_fp[:, :, :prefix]), packed_heads(v_fp[:, :, :prefix]), resident_slots, kc, vc,
                        value_head_scales=value_head_scales)
+    query_load = getattr(args, "t150_query_load", "masked")
+    quantize_grouped_query = None
+    if query_load == "grouped":
+        from qwen3_int8.t150_prefill_attention import quantize_prefill_query
+
+        quantize_grouped_query = quantize_prefill_query
     if args.include_kv_update:
         k_update, v_update = (packed_heads(item[:, :, prefix:]) for item in (k_fp, v_fp))
         update_slots = slots[:, prefix:].reshape(-1).to(torch.int32)
+    elif quantize_grouped_query is not None:
+        prepared_q = quantize_grouped_query(q_vendor)
     else:
         prepared_q = quantize_token_heads(q_vendor, bits=args.bits)
-    out = torch.empty((batch * queries, heads, args.dim), dtype=torch.float16, device=args.device)
+    out = torch.empty((batch * queries, heads, args.dim), dtype=fp[0].dtype, device=args.device)
     fold_scale = getattr(args, "value_scale", "token") == "head-folded"
+    kernel_resources = {}
 
     def candidate():
-        if args.include_kv_update:
+        if args.include_kv_update and transpose_v:
+            if not write_transposed_kv(k_update, v_update, update_slots, kc, vc):
+                raise ValueError("could not append the new value to its transposed page")
+            query = quantize_token_heads(q_vendor, bits=args.bits)
+        elif args.include_kv_update and quantize_grouped_query is not None:
+            if getattr(args, "t150_grouped_kv_write", False):
+                from qwen3_int8.t150_prefill_attention import write_prefill_kv
+
+                if not write_prefill_kv(k_update, v_update, update_slots, kc, vc):
+                    raise ValueError("the TianGai grouped KV write requires supported projected rows and pages")
+            else:
+                write_paged_kv(k_update, v_update, update_slots, kc, vc, value_head_scales=value_head_scales)
+            query = quantize_grouped_query(q_vendor)
+        elif args.include_kv_update:
             query = quantize_qkv_to_paged(q_vendor, k_update, v_update, update_slots, kc, vc,
                                          value_head_scales=value_head_scales)
         else:
             query = prepared_q
+        if getattr(args, "t150_decode", False):
+            from qwen3_int8.t150_decode_attention import decode_attention
+
+            result = decode_attention(query, kc, vc, table, lengths, offsets, scale=args.dim ** -0.5, out=out,
+                                      pages_per_split=getattr(args, "t150_decode_pages", 1),
+                                      query_load=query_load,
+                                      resources=kernel_resources)
+            if result is None:
+                raise ValueError("the TianGai decode benchmark requires a supported paged shape")
+            return result
+        if getattr(args, "t150_prefill", False):
+            from qwen3_int8.t150_prefill_attention import prefill_attention
+
+            stage_kv = getattr(args, "t150_stage_kv", False)
+            block_queries = args.block_queries if stage_kv else 256
+            if getattr(args, "t150_prefill_wide_q", False):
+                block_queries = 512
+            result = prefill_attention(query, kc, vc, table, context=args.keys, scale=args.dim ** -0.5,
+                                       out=out, pv_int8=not args.fp16_pv, keys_per_split=args.keys_per_split,
+                                       block_queries=block_queries, block_keys=args.block_keys, query_load=query_load,
+                                       dequantize_value=getattr(args, "t150_dequantize_value", False),
+                                       stage_kv=stage_kv,
+                                       resources=kernel_resources, tile_fallback=True)
+            import os
+            if os.environ.get("FLAGOS_PREFILL_SOFTMAX_TRIAL") == "guardedbf":
+                expected = os.environ.get("FLAGOS_PREFILL_GUARD_STRESS") != "1"
+                assert kernel_resources["domain_guard"]["fixed_shift"] is expected, kernel_resources["domain_guard"]
+            if os.environ.get("FLAGOS_PREFILL_SOFTMAX_TRIAL") == "checkedbf":
+                meta = kernel_resources["tile_domain_check"]
+                expected = meta["tiles"] if os.environ.get("FLAGOS_PREFILL_GUARD_STRESS") == "1" else 0
+                assert meta["rerun_tiles"] == expected, meta
+            if result is None:
+                raise ValueError("the TianGai prefill benchmark requires a supported paged shape")
+            return result
         return low_bit_paged_attention(query, kc, vc, table, lengths, offsets, max_query_len=queries,
                                        max_seq_len=args.keys, block_queries=args.block_queries,
                                        block_keys=args.block_keys, keys_per_split=args.keys_per_split,
@@ -89,10 +153,12 @@ def make_paged_candidate(args, rng, fp, value_head_scales=None):
                                        num_warps=getattr(args, "num_warps", 4),
                                        transpose_value_pages=getattr(args, "transpose_value_pages", False),
                                        query_head_group=getattr(args, "query_head_group", 1),
+                                       use_tuned_tile=False, output_dtype=out.dtype,
                                        value_head_scales=value_head_scales if fold_scale else None)
 
+    candidate.kernel_resources = kernel_resources
     native_flash = getattr(args, "native_paged_flash", False)
-    if not args.device.startswith("npu") and not native_flash:
+    if not vendor_baseline or (not args.device.startswith("npu") and not native_flash):
         return candidate, None
 
     def fp16_cache(data):
@@ -103,7 +169,10 @@ def make_paged_candidate(args, rng, fp, value_head_scales=None):
 
     k_pages, v_pages = fp16_cache(k_fp), fp16_cache(v_fp)
     if native_flash:
-        from ixformer.contrib.vllm_flash_attn.flash_attn_interface import flash_attn_varlen_func
+        from ixformer.contrib.vllm_flash_attn.flash_attn_interface import (
+            flash_attn_varlen_func,
+            flash_attn_with_kvcache,
+        )
 
         k_native, v_native = (page.transpose(1, 2).contiguous() for page in (k_pages, v_pages))
         kv_offsets = torch.arange(batch + 1, device=args.device, dtype=torch.int32) * args.keys
@@ -116,10 +185,17 @@ def make_paged_candidate(args, rng, fp, value_head_scales=None):
             if args.include_kv_update:
                 k_native[page_indices, :, page_offsets, :] = k_update
                 v_native[page_indices, :, page_offsets, :] = v_update
-            flash_attn_varlen_func(
-                q_vendor, k_native, v_native, offsets, kv_offsets, queries, args.keys,
-                block_table=table, softmax_scale=args.dim ** -0.5, causal=True, out=fp_out,
-            )
+            if queries == 1:
+                flash_attn_with_kvcache(
+                    q_vendor.unsqueeze(1), k_native, v_native, cache_seqlens=lengths, block_table=table,
+                    softmax_scale=args.dim ** -0.5, causal=True, max_context_len=blocks * args.page_size,
+                    use_cuda_graph=True, out=fp_out.unsqueeze(1),
+                )
+            else:
+                flash_attn_varlen_func(
+                    q_vendor, k_native, v_native, offsets, kv_offsets, queries, args.keys,
+                    block_table=table, softmax_scale=args.dim ** -0.5, causal=True, out=fp_out,
+                )
             return fp_out
 
         return candidate, baseline
@@ -152,56 +228,79 @@ def check_attention(args, fp, quantized, vendor, low_bit):
     q_fp, k_fp, v_fp = fp
     q, k, v = quantized
     expected_vendor, expected_low_bit = [], []
+    expected_previous_pv = []
     scale = args.dim ** -0.5
     pv_reference = dict(block_keys=args.block_keys, fp16_pv_operands=args.fp16_pv and not args.log2,
                         keys_per_split=args.keys_per_split,
-                        fold_value_scale=getattr(args, "value_scale", "token") == "head-folded")
+                        fold_value_scale=getattr(args, "value_scale", "token") == "head-folded",
+                        dequantize_value=getattr(args, "t150_dequantize_value", False))
+    import os
+    trial = os.environ.get("FLAGOS_PREFILL_SOFTMAX_TRIAL", "")
+    guarded = trial in ("guardedbf", "checkedbf")
+    stress = os.environ.get("FLAGOS_PREFILL_GUARD_STRESS") == "1"
+    fixed_shift_bf16 = trial.startswith("fixedbf") or (guarded and not stress)
+    if guarded and stress:
+        pv_reference["bf16_pv"] = True
+    if fixed_shift_bf16:
+        pv_reference["fixed_shift_bf16"] = True
     with torch.no_grad():
         for position in positions:
             end = args.keys - args.queries + position + 1
-            query = q_fp[:, heads, position:position + 1].float()
-            keys = k_fp[:, :, :end].float()
-            values = v_fp[:, :, :end].float()
-            weights = torch.softmax(torch.matmul(query, keys.transpose(-1, -2)) * scale, dim=-1)
-            expected_vendor.append((weights @ values).to(torch.float16))
+            if vendor is not None:
+                query = q_fp[:, heads, position:position + 1].float()
+                keys = k_fp[:, :, :end].float()
+                values = v_fp[:, :, :end].float()
+                weights = torch.softmax(torch.matmul(query, keys.transpose(-1, -2)) * scale, dim=-1)
+                expected_vendor.append((weights @ values).to(vendor.dtype))
 
             qr = QuantizedRows(q.codes[:, heads, position:position + 1].contiguous(),
                                q.scales[:, heads, position:position + 1].contiguous(), q.width, q.bits)
             kr, vr = (QuantizedRows(rows.codes[:, :, :end].contiguous(), rows.scales[:, :, :end].contiguous(),
                                     rows.width, rows.bits) for rows in (k, v))
             expected_low_bit.append(attention_reference(qr, kr, vr, log2=args.log2, pv_int8=not args.fp16_pv,
-                                                        output_dtype=torch.float16, **pv_reference))
+                                                        output_dtype=low_bit.dtype, **pv_reference))
+            if pv_reference["dequantize_value"] or getattr(args, "t150_stage_kv", False) and args.block_keys != 128:
+                previous_pv = dict(pv_reference, dequantize_value=False, block_keys=128, fixed_shift_bf16=False)
+                expected_previous_pv.append(attention_reference(qr, kr, vr, pv_int8=False,
+                                                                output_dtype=low_bit.dtype, **previous_pv))
 
-    if args.paged and vendor.ndim == 3:
-        vendor = vendor.view(args.batch, args.queries, args.heads, args.dim).transpose(1, 2)
     if args.paged:
         low_bit = low_bit.view(args.batch, args.queries, args.heads, args.dim).transpose(1, 2)
-    fp16_error = relative_l2(vendor[:, heads, positions], torch.cat(expected_vendor, dim=2))
     distances = {
         "low_bit_relative_l2": relative_l2(low_bit[:, heads, positions], torch.cat(expected_low_bit, dim=2)),
     }
     if getattr(args, "full_reference", False):
         expected = attention_reference(*quantized, causal=True, log2=args.log2, pv_int8=not args.fp16_pv,
-                                       row_chunk=64, output_dtype=torch.float16, **pv_reference)
+                                       row_chunk=64, output_dtype=low_bit.dtype, **pv_reference)
         distances["low_bit_full_relative_l2"] = relative_l2(low_bit, expected)
     passed = all(math.isfinite(error) and error < 0.01 for error in distances.values())
-    return {
+    checks = {
         "sampled_query_positions": positions,
         "sampled_heads_per_request": args.kv_heads,
-        "fp16_relative_l2": fp16_error,
-        "fp16_baseline_matches_reference": math.isfinite(fp16_error) and fp16_error < 0.01,
         **distances,
         "relative_l2_below_1_percent": passed,
     }
+    if expected_previous_pv:
+        checks["relative_l2_vs_previous_pv"] = relative_l2(low_bit[:, heads, positions],
+                                                         torch.cat(expected_previous_pv, dim=2))
+    if vendor is not None:
+        if args.paged and vendor.ndim == 3:
+            vendor = vendor.view(args.batch, args.queries, args.heads, args.dim).transpose(1, 2)
+        fp16_error = relative_l2(vendor[:, heads, positions], torch.cat(expected_vendor, dim=2))
+        checks.update(fp16_relative_l2=fp16_error,
+                      fp16_baseline_matches_reference=math.isfinite(fp16_error) and fp16_error < 0.01)
+    return checks
 
 
-def make_attention_case(args, rng):
-    from .attention import low_bit_attention
-
+def make_attention_inputs(args, rng, dtype=torch.float16):
     shape_q = (args.batch, args.heads, args.queries, args.dim)
     shape_kv = (args.batch, args.kv_heads, args.keys, args.dim)
-    fp = tuple(torch.randn(shape, generator=rng).to(device=args.device, dtype=torch.float16)
+    fp = tuple(torch.randn(shape, generator=rng).to(device=args.device, dtype=dtype)
                for shape in (shape_q, shape_kv, shape_kv))
+    import os
+    if os.environ.get("FLAGOS_PREFILL_GUARD_STRESS") == "1":
+        gain = 12 if os.environ.get("FLAGOS_PREFILL_SOFTMAX_TRIAL") == "checkedbf" else 3
+        fp = (fp[0] * gain, fp[1] * gain, fp[2])
     q_fp, k_fp, v_fp = fp
     q, k, v = (quantize_rows(tensor, args.bits) for tensor in fp)
     value_head_scales = None
@@ -212,6 +311,14 @@ def make_attention_case(args, rng):
         scale = value_head_scales[None, :, None]
         codes = (v_fp.float() / scale[..., None]).round().clamp(-127, 127).to(torch.int8)
         v = QuantizedRows(codes.contiguous(), scale.expand(v_fp.shape[:-1]).contiguous(), args.dim, 8)
+    return fp, (q, k, v), value_head_scales
+
+
+def make_attention_case(args, rng):
+    from .attention import low_bit_attention
+
+    fp, (q, k, v), value_head_scales = make_attention_inputs(args, rng)
+    q_fp, k_fp, v_fp = fp
     out = torch.empty_like(q_fp)
 
     def candidate():
@@ -227,7 +334,8 @@ def make_attention_case(args, rng):
             if getattr(args, "native_paged_flash", False):
                 if not checks["fp16_baseline_matches_reference"]:
                     raise RuntimeError(f"ixFormer FP16 paged baseline failed reference check: {checks}")
-                provider = "ixFormer flash_attn_varlen_func (FP16 paged)"
+                entry = "flash_attn_with_kvcache" if args.queries == 1 else "flash_attn_varlen_func"
+                provider = f"ixFormer {entry} (FP16 paged)"
                 if args.include_kv_update:
                     provider = "PyTorch KV page update + " + provider
             else:
@@ -329,6 +437,22 @@ def main():
     parser.add_argument("--paged", action="store_true")
     parser.add_argument("--native-paged-flash", action="store_true",
                         help="use the Iluvatar ixFormer FP16 paged attention baseline")
+    parser.add_argument("--t150-decode", action="store_true", help="use the page-parallel TianGai INT8 KV decoder")
+    parser.add_argument("--t150-transposed-v-cache", action="store_true",
+                        help="store each TianGai V channel's tokens consecutively in its physical page")
+    parser.add_argument("--t150-prefill", action="store_true", help="use the TianGai paged prefill specialization")
+    parser.add_argument("--t150-prefill-wide-q", action="store_true",
+                        help="group 512 query rows per program in the TianGai prefill specialization")
+    parser.add_argument("--t150-dequantize-value", action="store_true",
+                        help="apply V scales while preparing FP16 pages for TianGai prefill")
+    parser.add_argument("--t150-stage-kv", action="store_true",
+                        help="reorder logical KV pages into consecutive 128- or 256-key tiles inside the timed call")
+    parser.add_argument("--t150-grouped-kv-write", action="store_true",
+                        help="quantize and write the new K and V rows together during TianGai prefill")
+    parser.add_argument("--t150-query-load", choices=("masked", "unmasked", "packed", "grouped"), default="masked",
+                        help="query layout and load policy for the TianGai paged specializations")
+    parser.add_argument("--t150-decode-pages", type=int, choices=(1, 2, 4), default=1,
+                        help="number of KV pages per TianGai Decode split")
     parser.add_argument("--include-kv-update", action="store_true",
                         help="also time new-token cache writes and the low-bit path's QKV quantization")
     parser.add_argument("--page-size", type=int, default=128)
@@ -358,6 +482,9 @@ def main():
     parser.add_argument("--warmup", type=int, default=10)
     parser.add_argument("--repeats", type=int, default=30)
     parser.add_argument("--graph", action="store_true", help="compare graph replay on CUDA or NPU")
+    parser.add_argument("--autotune", action="store_true", help="select paged prefill tiles using graph replay")
+    parser.add_argument("--tune-contexts", nargs="+", type=int, help="KV lengths to tune for the same query size")
+    parser.add_argument("--tune-output-dtype", choices=("float16", "bfloat16"), default="bfloat16")
     parser.add_argument("--cuda-graph", action="store_true", help="compare graph replay on CUDA")
     parser.add_argument("--require-task-ratio", action="store_true")
     parser.add_argument("--output", type=Path)
@@ -377,6 +504,31 @@ def main():
         parser.error("--paged needs attention and a positive page size")
     if args.native_paged_flash and (not args.paged or not args.device.startswith("cuda")):
         parser.error("--native-paged-flash requires --paged attention on a CUDA-compatible device")
+    if args.t150_decode and not (args.native_paged_flash and args.queries == 1 and args.fp16_pv and args.graph):
+        parser.error("--t150-decode requires --native-paged-flash --queries 1 --fp16-pv --graph")
+    if args.t150_transposed_v_cache and not (args.t150_decode and args.bits == 8 and args.kv_heads == 2
+                                             and args.page_size == args.dim == 128 and args.value_scale == "token"):
+        parser.error("--t150-transposed-v-cache requires TianGai INT8 decode with token scales and 128-token pages")
+    if args.t150_prefill and not (args.native_paged_flash and args.queries == 8192 and args.graph
+                                 and (args.block_keys == 128 or (args.t150_stage_kv and args.block_keys == 256))
+                                 and args.keys_per_split in (8192, 16384, 32768)
+                                 and not args.log2):
+        parser.error("--t150-prefill requires paged flash, graph timing, 8K queries and supported KV tiles and splits")
+    if args.t150_prefill_wide_q and not args.t150_prefill:
+        parser.error("--t150-prefill-wide-q requires --t150-prefill")
+    if args.t150_dequantize_value and not (args.t150_prefill and args.fp16_pv and args.value_scale == "token"):
+        parser.error("pre-dequantized V requires TianGai Prefill with FP16 PV and token scales")
+    if args.t150_stage_kv and not (args.t150_prefill and args.fp16_pv and args.block_queries in (128, 256, 512)):
+        parser.error("staged KV requires TianGai Prefill, FP16 PV and an explicit query tile")
+    if args.t150_grouped_kv_write and not (args.t150_prefill and args.t150_query_load == "grouped"
+                                           and args.include_kv_update and args.value_scale == "token" and args.bits == 8):
+        parser.error("grouped KV writes require TianGai Prefill with grouped Q, page updates and token-scale INT8")
+    if args.t150_query_load != "masked" and not (args.t150_prefill or args.t150_decode):
+        parser.error("--t150-query-load requires a TianGai specializer")
+    if args.t150_query_load == "grouped" and not args.t150_prefill:
+        parser.error("grouped query quantization requires the TianGai Prefill specializer")
+    if args.t150_decode_pages != 1 and not args.t150_decode:
+        parser.error("--t150-decode-pages requires --t150-decode")
     if args.include_kv_update and not args.paged:
         parser.error("--include-kv-update requires --paged attention")
     if args.reuse_value_sums and (not args.paged or args.fp16_pv):
@@ -400,6 +552,16 @@ def main():
         parser.error("--cuda-graph requires the CUDA backend")
     if args.graph and not (is_npu or is_cuda):
         parser.error("--graph requires the CUDA or NPU backend")
+    if args.tune_contexts is not None and not args.autotune:
+        parser.error("--tune-contexts requires --autotune")
+    if args.autotune:
+        if not (args.graph and args.operator == "attention" and args.paged and args.queries > 1
+                and not args.log2 and args.value_scale == "token"):
+            parser.error("--autotune needs --graph and causal paged prefill with per-token V scales")
+        if args.require_task_ratio:
+            parser.error("--require-task-ratio needs a timed FP16 baseline")
+        if any(keys < args.queries for keys in args.tune_contexts or (args.keys,)):
+            parser.error("every tuning context must fit the new query block")
     if is_npu:
         import torch_npu
     import triton
@@ -408,6 +570,12 @@ def main():
     device = torch.device(args.device)
     if device.index is not None:
         runtime.set_device(device)
+    if args.autotune:
+        from .paged_tuning import tune_graphs
+
+        if not tune_graphs(args, device, runtime):
+            raise SystemExit(1)
+        return
     rng = torch.Generator().manual_seed(20261128)
     if args.operator == "attention":
         provider, baseline, candidate, checks = make_attention_case(args, rng)
@@ -432,6 +600,8 @@ def main():
         report["torch_npu"] = torch_npu.__version__
     if args.operator == "attention":
         report["phase"] = "decode" if args.queries == 1 else "prefill"
+    if getattr(candidate, "kernel_resources", None):
+        report["kernel_resources"] = candidate.kernel_resources
     output_matches = checks["relative_l2_below_1_percent"] and checks.get("fp16_baseline_matches_reference", True)
     timed_baseline, timed_candidate = baseline, candidate
     if output_matches and (args.graph or args.cuda_graph):

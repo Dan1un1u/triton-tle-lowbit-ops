@@ -125,6 +125,28 @@ Attention 设 `--full-reference` 时，还按 query 分块对照同规则 PyTorc
 
 使用 `--graph` 在 CUDA 或 NPU 上测图重放。两条路径分别检查图输出与已对拍输出是否逐元素一致，结果写入 `checked_outputs.graph_replay_matches_verified_output`。原有的 CUDA 入口 `--cuda-graph` 仍记录 `checked_outputs.cuda_graph_matches_eager`。
 
+## 分页 Prefill 自动调优
+
+`--autotune --graph` 用同一组输入编译并检查多个 launch 配置。每个候选先与 PyTorch 同精度同实现参考抽样对拍，再核对图重放输出。调优器按图重放中位数排序，对最快的合格候选做全量对拍。编译失败、超出片上资源或对拍失败的候选留在报告中。时延包含配置引入的 KV 布局整理和分段归并。`--include-kv-update` 把本次 Q 定标和 KV 写页也计入。
+
+INT8 PV 的 `--block-keys` 同时规定 P 的定标分组。每次搜索固定这个数值合同，比较 Q tile、流水深度和 KV 分段。FP16 PV 的搜索也比较 K tile。以下命令分别在两台服务器的目标容器内运行，生成各自的 BF16 输出配置。
+
+```bash
+python -m quant_attention.benchmark --device npu:0 --operator attention --paged \
+  --graph --autotune --queries 8192 --keys 32768 --tune-contexts 8192 16384 24576 32768 \
+  --block-queries 64 --block-keys 128 --reuse-value-sums --include-kv-update \
+  --warmup 2 --repeats 9 --output ascend-prefill-tiles.json
+
+python -m quant_attention.benchmark --device cuda:0 --operator attention --paged \
+  --graph --autotune --queries 8192 --keys 32768 --tune-contexts 8192 16384 24576 32768 \
+  --block-queries 128 --block-keys 64 --fp16-pv --include-kv-update \
+  --warmup 2 --repeats 9 --output tiangai-prefill-tiles.json
+```
+
+启动调用通用分页 Attention 的进程前，把 `FLAGOS_TLE_PAGED_TUNING` 设为对应 JSON 在容器内的路径。进程按设备、FlagTree/PyTorch 版本、kernel 源码和输入形状匹配记录，直接使用命中的参数。形状未命中时使用调用方给出的 launch 参数。910C 上述配置对应 vLLM-Ascend 的 `FLAGOS_TLE_ATTENTION_PREFILL=reused` 路径。需要为单次调用固定参数时，可设置 `use_tuned_tile=False`。
+
+## 计时边界
+
 分页测试在昇腾使用相同物理页表的 FP16 `FusedInferAttentionScore` TND 接口。`--include-kv-update` 增加一组从本步投影产出的 FP16 Q/K/V 开始的计时，分别包含 TLE 量化和写页，以及 CANN 原生写页。两个计时入口共享相同的输入、页表和缓存布局。本机 CUDA 分页诊断使用 FP16 稠密 FlashAttention SDPA，在写入模式下将本步 K/V 拷入稠密缓存。
 
 与现有 910C TP=2 的 32K 请求对照时，分块 prefill 固定 8192 个 query，KV 长度依次取 8192、16384、24576 和 32768。四次分页算子计时分别计入写页，服务的 TTFT 和 TPOT 通过 vLLM 请求单独测量。

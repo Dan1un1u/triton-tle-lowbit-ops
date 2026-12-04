@@ -13,19 +13,56 @@ def _scaled_int8_gemv(a_ptr, w_ptr, sa_ptr, sw_ptr, output_ptr,
                       n: tl.constexpr, k: tl.constexpr, block_n: tl.constexpr, block_k: tl.constexpr):
     cols = tl.program_id(0) * block_n + tl.arange(0, block_n)
     depth = tl.arange(0, block_k)
-    a = tl.load(a_ptr + depth, depth < k, other=0).to(tl.int32)
-    weight = tl.load(w_ptr + cols[:, None] * k + depth[None, :],
-                     (cols[:, None] < n) & (depth[None, :] < k), other=0).to(tl.int32)
+    weight_ptrs = w_ptr + cols[:, None] * k + depth[None, :]
+    full: tl.constexpr = k == block_k and n % block_n == 0
+    if full:
+        a = tl.load(a_ptr + depth).to(tl.int32)
+        weight = tl.load(weight_ptrs).to(tl.int32)
+        channel_scale = tl.load(sw_ptr + cols).to(tl.float32)
+    else:
+        a = tl.load(a_ptr + depth, depth < k, other=0).to(tl.int32)
+        weight = tl.load(weight_ptrs, (cols[:, None] < n) & (depth[None, :] < k), other=0).to(tl.int32)
+        channel_scale = tl.load(sw_ptr + cols, cols < n, other=0).to(tl.float32)
     product = tl.sum(a[None, :] * weight, axis=1).to(tl.float32)
     row_scale = tl.load(sa_ptr).to(tl.float32)
-    channel_scale = tl.load(sw_ptr + cols, cols < n, other=0).to(tl.float32)
-    tl.store(output_ptr + cols, product * row_scale * channel_scale, cols < n)
+    tl.store(output_ptr + cols, product * row_scale * channel_scale, None if full else cols < n)
+
+
+@triton.jit
+def _corex_dot4(weights, activation):
+    return tl.inline_asm_elementwise(
+        "ml_dot4_add_i32_i8 $0, $1, $2, 0",
+        constraints="=r,r,r", args=[weights, activation], dtype=tl.int32, is_pure=True, pack=1,
+    )
+
+
+@triton.jit
+def _scaled_int8_gemv_dot4(a_ptr, w_ptr, sa_ptr, sw_ptr, output_ptr, k: tl.constexpr, block_n: tl.constexpr):
+    cols = tl.program_id(0) * block_n + tl.arange(0, block_n)
+    words = tl.arange(0, k // 4)
+    a = tl.load(a_ptr.to(tl.pointer_type(tl.int32)) + words)
+    w = tl.load(w_ptr.to(tl.pointer_type(tl.int32)) + cols[:, None] * (k // 4) + words[None, :])
+    partials = _corex_dot4(w, a[None, :])
+    product = tl.sum(partials, axis=1).to(tl.float32)
+    row_scale = tl.load(sa_ptr).to(tl.float32)
+    channel_scale = tl.load(sw_ptr + cols).to(tl.float32)
+    tl.store(output_ptr + cols, product * row_scale * channel_scale)
 
 
 @cache
 def _cuda_backend(device: torch.device) -> str:
     with torch.cuda.device(device):
         return triton.runtime.driver.active.get_current_target().backend
+
+
+@cache
+def _is_t150(device: torch.device) -> bool:
+    return (device.type == "cuda" and _cuda_backend(device) == "corex"
+            and torch.cuda.get_device_name(device) == "Iluvatar BI-V150")
+
+
+def _can_use_corex_dot4(activation, weight):
+    return (_is_t150(activation.device) and activation.data_ptr() % 4 == 0 and weight.data_ptr() % 4 == 0)
 
 
 @triton.jit
@@ -35,37 +72,43 @@ def _scaled_gemm_tile(
     am: tl.constexpr, ak: tl.constexpr, wn: tl.constexpr, wk: tl.constexpr,
     om: tl.constexpr, on: tl.constexpr,
     block_m: tl.constexpr, block_n: tl.constexpr, block_k: tl.constexpr,
+    full_tiles: tl.constexpr = False,
+    peel_k_tail: tl.constexpr = False,
 ):
     column_tiles = tl.cdiv(n, block_n)
-    rows = program // column_tiles * block_m + tl.arange(0, block_m)
-    cols = program % column_tiles * block_n + tl.arange(0, block_n)
-    reduction = tl.arange(0, block_k)
+    first_row = program // column_tiles * block_m
+    first_col = program % column_tiles * block_n
+    rows = first_row + tl.arange(0, block_m)
+    cols = first_col + tl.arange(0, block_n)
     acc = tl.zeros((block_m, block_n), tl.int32)
 
-    for step in range(tl.cdiv(k, block_k)):
-        depth = step * block_k + reduction
-        a = tle.load(
-            a_ptr + rows[:, None] * am + depth[None, :] * ak,
-            mask=(rows[:, None] < m) & (depth[None, :] < k),
-            other=0,
-            is_async=True,
-        )
-        w = tle.load(
-            w_ptr + depth[:, None] * wk + cols[None, :] * wn,
-            mask=(depth[:, None] < k) & (cols[None, :] < n),
-            other=0,
-            is_async=True,
-        )
-        acc = tl.dot(a, w, acc, out_dtype=tl.int32)
-
-    row_scale = tl.load(sa_ptr + rows, mask=rows < m, other=0).to(tl.float32)
-    column_scale = tl.load(sw_ptr + cols, mask=cols < n, other=0).to(tl.float32)
-    result = acc.to(tl.float32) * row_scale[:, None] * column_scale[None, :]
-    tl.store(
-        output_ptr + rows[:, None] * om + cols[None, :] * on,
-        result,
-        mask=(rows[:, None] < m) & (cols[None, :] < n),
-    )
+    if full_tiles:
+        a_block = tl.make_block_ptr(a_ptr, (m, k), (am, ak), (first_row, 0), (block_m, block_k), (1, 0))
+        w_block = tl.make_block_ptr(w_ptr, (k, n), (wk, wn), (0, first_col), (block_k, block_n), (0, 1))
+        for _ in tl.range(k // block_k - peel_k_tail, loop_unroll_factor=1 if peel_k_tail else None):
+            acc = tl.dot(tl.load(a_block), tl.load(w_block), acc, out_dtype=tl.int32)
+            a_block = tl.advance(a_block, (0, block_k))
+            w_block = tl.advance(w_block, (block_k, 0))
+        if peel_k_tail:
+            acc = tl.dot(tl.load(a_block), tl.load(w_block), acc, out_dtype=tl.int32)
+        row_scale = tl.load(sa_ptr + rows).to(tl.float32)
+        column_scale = tl.load(sw_ptr + cols).to(tl.float32)
+        tl.store(output_ptr + rows[:, None] * om + cols[None, :] * on,
+                 acc.to(tl.float32) * row_scale[:, None] * column_scale[None, :])
+    else:
+        reduction = tl.arange(0, block_k)
+        for step in range(tl.cdiv(k, block_k)):
+            depth = step * block_k + reduction
+            a_offsets = a_ptr + rows[:, None] * am + depth[None, :] * ak
+            w_offsets = w_ptr + depth[:, None] * wk + cols[None, :] * wn
+            a = tle.load(a_offsets, mask=(rows[:, None] < m) & (depth[None, :] < k), other=0, is_async=True)
+            w = tle.load(w_offsets, mask=(depth[:, None] < k) & (cols[None, :] < n), other=0, is_async=True)
+            acc = tl.dot(a, w, acc, out_dtype=tl.int32)
+        row_scale = tl.load(sa_ptr + rows, mask=rows < m, other=0).to(tl.float32)
+        column_scale = tl.load(sw_ptr + cols, mask=cols < n, other=0).to(tl.float32)
+        result = acc.to(tl.float32) * row_scale[:, None] * column_scale[None, :]
+        tl.store(output_ptr + rows[:, None] * om + cols[None, :] * on, result,
+                 mask=(rows[:, None] < m) & (cols[None, :] < n))
 
 
 @triton.jit
@@ -76,19 +119,34 @@ def _scaled_gemm(
     om: tl.constexpr, on: tl.constexpr,
     block_m: tl.constexpr, block_n: tl.constexpr, block_k: tl.constexpr,
     serial_tiles: tl.constexpr,
+    full_tiles: tl.constexpr = False,
+    peel_k_tail: tl.constexpr = False,
+    group_m: tl.constexpr = 1,
 ):
+    if full_tiles:
+        tl.static_assert(m % block_m == 0 and n % block_n == 0 and k % block_k == 0)
     program = tl.program_id(0)
     if serial_tiles:
         tile_count = tl.cdiv(m, block_m) * tl.cdiv(n, block_n)
         for tile in range(program, tile_count, tl.num_programs(0)):
             _scaled_gemm_tile(
                 a_ptr, w_ptr, sa_ptr, sw_ptr, output_ptr, tile,
-                m, n, k, am, ak, wn, wk, om, on, block_m, block_n, block_k,
+                m, n, k, am, ak, wn, wk, om, on, block_m, block_n, block_k, full_tiles, peel_k_tail,
             )
     else:
+        if group_m > 1:
+            row_tiles = tl.cdiv(m, block_m)
+            column_tiles = tl.cdiv(n, block_n)
+            group_tiles = group_m * column_tiles
+            row_start = program // group_tiles * group_m
+            rows_in_group = tl.minimum(group_m, row_tiles - row_start)
+            rank = program % group_tiles
+            row = row_start + rank % rows_in_group
+            column = rank // rows_in_group
+            program = row * column_tiles + column
         _scaled_gemm_tile(
             a_ptr, w_ptr, sa_ptr, sw_ptr, output_ptr, program,
-            m, n, k, am, ak, wn, wk, om, on, block_m, block_n, block_k,
+            m, n, k, am, ak, wn, wk, om, on, block_m, block_n, block_k, full_tiles, peel_k_tail,
         )
 
 
@@ -130,17 +188,35 @@ def scaled_int8_gemm(
     pipeline = {}
     if (activation.device.type == "cuda" and activation.is_contiguous() and weight.is_contiguous()
             and out.is_contiguous() and _cuda_backend(activation.device) == "corex"):
-        if (m, n, k) == (1, 2048, 384):
-            _scaled_int8_gemv[(triton.cdiv(n, 16),)](
-                activation, weight, activation_scale, weight_scale, out, n, k, 16, triton.next_power_of_2(k),
+        if m == 1 and (n, k) in ((2048, 384), (2048, 2048), (2560, 2048)):
+            if k == 2048 and _can_use_corex_dot4(activation, weight):
+                _scaled_int8_gemv_dot4[(n // 2,)](
+                    activation, weight, activation_scale, weight_scale, out, k, 2,
+                    num_warps=1, enable_fp_fusion=False,
+                )
+                return out
+            if k == 384:
+                block_n, warps = 16, 4
+            else:
+                block_n, warps = 2, 2 if n == 2048 else 1
+            _scaled_int8_gemv[(triton.cdiv(n, block_n),)](
+                activation, weight, activation_scale, weight_scale, out, n, k, block_n, triton.next_power_of_2(k),
+                num_warps=warps,
             )
             return out
         if (m, n, k) == (8, 2048, 384):
             block_m, block_n, block_k = 16, 128, 128
             pipeline["num_stages"] = 1
-        elif (m, n, k) in ((2048, 2048, 384), (8192, 2048, 2048), (8192, 2560, 2048)):
+        elif (m, n, k) == (2048, 2048, 384):
             block_m, block_n, block_k = 128, 128, 128
             pipeline["num_stages"] = 1
+        elif m == 8192 and k == 2048 and n in (2048, 2560):
+            block_m, block_n, block_k = 256, 256, 64
+            # Run adjacent column tiles together for these row-major projection outputs.
+            pipeline.update(num_stages=2, num_warps=16, full_tiles=True, group_m=1)
+            if n == 2560 and output_dtype == torch.bfloat16 and _is_t150(activation.device):
+                # Keep the final K tile outside the steady-state prefetch loop.
+                pipeline["peel_k_tail"] = True
     tiles = triton.cdiv(m, block_m) * triton.cdiv(n, block_n)
     # Parallel programs produced intermittent output corruption on the 910C stack.
     serial_tiles = activation.device.type == "npu"

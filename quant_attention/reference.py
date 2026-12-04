@@ -69,7 +69,8 @@ def _nr64_reference(exponent: torch.Tensor, valid: torch.Tensor) -> torch.Tensor
     return probabilities.to(torch.float64) / 255.0
 
 
-def _fp16_pv_numerator(scores, v_codes, v_scales, block_keys, keys_per_split, fold_value_scale):
+def _fp16_pv_numerator(scores, values, v_scales, block_keys, keys_per_split, fold_value_scale,
+                       dequantize_value, pv_dtype):
     """Round each PV operand at its online Softmax anchor, then align partials."""
     keys = scores.shape[-1]
     padded_keys = math.ceil(keys / block_keys) * block_keys
@@ -80,11 +81,11 @@ def _fp16_pv_numerator(scores, v_codes, v_scales, block_keys, keys_per_split, fo
     anchors = torch.cat([part.cummax(dim=-1).values for part in maxima.split(tiles_per_split, dim=-1)], dim=-1)
     finite_anchors = torch.where(torch.isfinite(anchors), anchors, 0.0)
     probabilities = torch.exp2(score_tiles - finite_anchors[..., None])
-    if not fold_value_scale:
+    if not fold_value_scale and not dequantize_value:
         scales = torch.nn.functional.pad(v_scales, (0, padded_keys - keys)).unflatten(-1, (-1, block_keys))
         probabilities = probabilities * scales[:, :, None, :, :]
-    values = torch.nn.functional.pad(v_codes, (0, 0, 0, padded_keys - keys)).unflatten(-2, (-1, block_keys))
-    products = torch.einsum("bhqtk,bhtkd->bhqtd", probabilities.half().float(), values.half().float())
+    values = torch.nn.functional.pad(values, (0, 0, 0, padded_keys - keys)).unflatten(-2, (-1, block_keys))
+    products = torch.einsum("bhqtk,bhtkd->bhqtd", probabilities.to(pv_dtype).float(), values.to(pv_dtype).float())
     relative = torch.exp2(anchors - scores.amax(dim=-1, keepdim=True))
     numerator = (products * relative[..., None]).sum(dim=-2)
     if fold_value_scale:
@@ -98,8 +99,12 @@ def attention_reference(
     softmax_scale: float | None = None, log2: bool = False, pv_int8: bool = True,
     block_keys: int = 64, row_chunk: int = 128, output_dtype: torch.dtype = torch.float32,
     fp16_pv_operands: bool = False, keys_per_split: int | None = None, fold_value_scale: bool = False,
+    dequantize_value: bool = False,
+    fixed_shift_bf16: bool = False, bf16_pv: bool = False,
 ) -> torch.Tensor:
     """Evaluate QK and PV on independently materialized rows of attention scores."""
+    if dequantize_value and (not fp16_pv_operands or pv_int8 or fold_value_scale):
+        raise ValueError("pre-dequantized V requires FP16 PV operands and unfolded scales")
     batch, heads, kv_heads, queries, keys, query_start = attention_shape(q, k, v, causal, query_start)
     scale = q.width ** -0.5 if softmax_scale is None else softmax_scale
     q_codes = unpack_rows(q).float()
@@ -108,6 +113,9 @@ def attention_reference(
     head_map = torch.arange(heads, device=q.codes.device) // (heads // kv_heads)
     k_codes, v_codes = k_codes[:, head_map], v_codes[:, head_map]
     k_scales, v_scales = k.scales[:, head_map], v.scales[:, head_map]
+    pv_dtype = torch.bfloat16 if fixed_shift_bf16 or bf16_pv else torch.float16
+    if dequantize_value:
+        v_codes = (v_codes * v_scales[..., None]).to(pv_dtype).float()
     out = torch.empty((batch, heads, queries, v.width), device=q.codes.device, dtype=output_dtype)
     cols = torch.arange(keys, device=q.codes.device)
     padded_keys = math.ceil(keys / block_keys) * block_keys
@@ -129,8 +137,12 @@ def attention_reference(
         if log2:
             weights = weights.masked_fill(score_delta < -126, 0)
         denominator = weights.sum(dim=-1, keepdim=True)
-        weighted = weights * v_scales[:, :, None, :]
-        if pv_int8:
+        if fixed_shift_bf16:
+            static_weights = torch.exp2(scores)
+            denominator = static_weights.sum(dim=-1, keepdim=True)
+            numerator = static_weights.bfloat16().float() @ v_codes
+        elif pv_int8:
+            weighted = weights * v_scales[:, :, None, :]
             weighted = torch.nn.functional.pad(weighted, (0, padded_keys - keys))
             weighted = weighted.reshape(batch, heads, stop - start, -1, block_keys)
             p_scale = weighted.amax(dim=-1, keepdim=True) / 255
@@ -139,9 +151,10 @@ def attention_reference(
             tile_outputs = torch.einsum("bhmtn,bhtnd->bhmtd", p_codes, tiled_v)
             numerator = (tile_outputs * p_scale).sum(dim=-2)
         elif fp16_pv_operands:
-            numerator = _fp16_pv_numerator(scores, v_codes, v_scales, block_keys, keys_per_split, fold_value_scale)
+            numerator = _fp16_pv_numerator(scores, v_codes, v_scales, block_keys, keys_per_split,
+                                           fold_value_scale, dequantize_value, pv_dtype)
         else:
-            numerator = weighted @ v_codes
+            numerator = (weights * v_scales[:, :, None, :]) @ v_codes
         out[:, :, start:stop] = (numerator / denominator).to(output_dtype)
     return out
 

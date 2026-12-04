@@ -210,3 +210,54 @@ python -m quant_attention.benchmark --device npu --operator attention --queries 
 图基准在 `checked_outputs.graph_replay_matches_verified_output` 中记录两条路径的重放校验。两端实际运行数据位于天垓 `reports/attn-graph-grouped-c/` 和昇腾 `reports/attn-graph-probability-d/`。
 
 前缀页使用标量掩码的试验在天垓为 43.15 ms，同轮控制为 41.97 ms，昇腾在 BiShengHIR 编译阶段报错。将 Q 尺度与 Softmax 系数相乘移出循环后，天垓的合成输入试验为 41.22 ms，昇腾为 111.74 ms。原始数据位于两端 `reports/attn-graph-prefix-e/`。整模验证采用上面的分组和分段配置。[天垓整模结果](tiangai150-qwen3-validation.md#q-头分组的-32k-图配置复测)
+
+## 910C 分页 Attention 流水复测
+
+以 `6c20ab6` 为起点，固定单 die、8,192 新 query、32,768 总 KV、16 个 Q 头、2 个 KV 头、128 维和乱序页表。两侧交替采集 9 次 NPU 图重放。先用首、中、尾 query 和每个 KV 组的一个 Q 头检查 PyTorch 同精度参考，再逐元素检查图重放与已校验输出的一致性。
+
+| 输入就绪 | 图重放中位数（ms） | 相对 L2 |
+| --- | ---: | ---: |
+| CANN 分页 FP16 | 12.29 | 对 FP16 参考为 0.03236% |
+| 通用 INT8 QK/PV，Q64×K128 | 111.22 | 0.0000914% |
+| 通用版开启编译器动态 Cube/Vector 流水 | 111.49 | 0.0000914% |
+| 动态流水并请求两份交接缓冲 | 111.45 | 0.0000914% |
+| 已有 910C 显式 Cube/Vector 流水 | 67.71 | 0.0000496% |
+
+显式流水用每块 128 个 Q 行覆盖两个 Q 头，并让相邻页的 QK、P 准备和 PV 交错执行。67.71 ms 属于 910C 后端路径。它同时改变了行布局及调度。编译器动态流水开关和交接缓冲数量在本次通用实现上都未改变生成的 74,240 字节 workspace 需求。
+
+通用版把同一 KV 头的 8 个 Q 头提前排成连续输入后通过编译和对拍。Q64×K128 从同轮 111.48 ms 变为 110.61 ms。把 K/V 一同整理为可直接加载的连续 tile 为 132.66 ms，包含布局整理。FP16 PV 对照中，把 V 提前转成 FP16 从 1,092.71 ms 降至 1,000.80 ms。分离 PV 与在线分子的累加没有缩短这个路径。
+
+将 V 的掩码移出读入路径后，整页载入可用全页 V 码和做零点修正。掩码列的 P 码为 −128，PV 中的该项与零点修正中的同一项抵消。Q64×K128 图重放从 111.17 ms 降至 108.04 ms，包含缓存页的布局整理，抽样相对 L2 为 0.0000914%。按设备核的 `PipeUtilization`，通用版和此候选的 `aic_mte2_ratio` 分别是 12.6% 和 7.3%，Cube MAC 占比分别是 3.7% 和 3.8%。同场 CANN FP16 的 Cube MAC 占比为 49.7%，显式核为 5.2%。加载路径之外的流水差距仍然很大。
+
+计入本轮 Q 定标和 KV 写页后，整页候选由同轮通用版的 111.67 ms 降至 108.42 ms，配对 CANN FP16 为 12.26 ms。全部低比特输出相对 PyTorch 同精度同实现的 L2 为 0.00654%，图重放逐元素复验通过。已有显式后端路径含定标和写页为 68.07 ms，配对 CANN FP16 为 12.36 ms。该路径每次执行四个 `token_prefill`，核累计约 67 ms，其余布局整理和收尾合计不足 1 ms。时延取独立图重放的设备事件，`PipeUtilization` 用于核内对照。
+
+把 PV 延迟一页的共用实现先在 BiShengHIR 遇到循环携带的 V tile 缓冲类型不匹配。改为从缓存读取上一页 V 后，Q64×K128 和 Q32×K128 的落地代码分别需要约 452 KiB 和 229 KiB UB，超过该次编译报告的 192 KiB 可用空间。关闭自动多缓冲、启用 UB 节省和整页读取时，Q32 的报告需求都为 229 KiB。改为在加载当前 K 前消费上一页 PV，报告需求降至约 220 KiB，仍在编译阶段超过容量。Q16 候选获得编译产物，运行未返回可校验输出。该试验容器已停止，所在 die 恢复空闲。
+
+同场复跑公开路径和已有后端路径时，第二条命令省略 `--num-stages` 及 `--reuse-value-sums`，使用现有 910C 派发条件。加 `--include-kv-update` 可把 Q 定标和 K/V 写页纳入计时。
+
+```bash
+python -m quant_attention.benchmark --device npu:0 --operator attention --paged \
+  --queries 8192 --keys 32768 --block-queries 64 --block-keys 128 \
+  --num-stages 1 --reuse-value-sums --graph --warmup 2 --repeats 9
+
+python -m quant_attention.benchmark --device npu:0 --operator attention --paged \
+  --queries 8192 --keys 32768 --block-queries 64 --block-keys 128 \
+  --graph --warmup 2 --repeats 9
+```
+
+原始结果和试验源码位于 910C 部署的 `reports/attn-graph-cv-y5JzD4/`、`reports/attn-graph-affine-ZrbBG6/`、`reports/attn-graph-pv-dependency-xf7AQP/`、`reports/attn-graph-pv-delay-UKiiOs/`、`reports/attn-graph-pv-reload-DNVbKs/`、`reports/attn-graph-pv-ub-RF0NnJ/`、`reports/attn-graph-recheck-9LAXSV/`、`reports/attn-graph-fullpage-confirm-LoSn0C/` 和 `reports/attn-graph-pv-lifetime-JFZBUb/`。
+
+## 按芯片和上下文自动调优
+
+两端使用同一份共用源码，每档都以 8K 新 query、BF16 输出和包含 Q 定标、KV 写页的图重放计时。表中是各自搜索范围内通过全量对拍的最快配置，时延取五次重放中位数。
+
+| 总 KV | 910C INT8 PV | 910C（ms） | 天垓 FP16 PV | 天垓（ms） |
+| --- | --- | ---: | --- | ---: |
+| 8K | Q64×K128，1 级流水，整段 | 16.89 | Q256×K128，整段 | 7.39 |
+| 16K | Q64×K128，2 级流水，整段 | 49.13 | Q256×K128，8K KV 分段 | 19.18 |
+| 24K | Q64×K128，1 级流水，整段 | 80.00 | Q256×K128，8K KV 分段 | 31.27 |
+| 32K | Q64×K128，2 级流水，整段 | 111.54 | Q256×K128，8K KV 分段 | 42.53 |
+
+天垓四档均采用 8 个 Q 头共用 tile、8 warps、1 级流水以及 V 页转置。910C 使用 4 warps，自动剔除了 Q128×K128 的 UB 溢出配置。四档全量相对 L2 最大值在 910C 为 0.01820%，在天垓为 0.00561%。
+
+两端的 `tiles-32k-qwen3.json` 分别位于 910C 的 `reports/attn-graph-autotune-osrQub/` 和天垓的 `reports/attn-graph-autotune-5XP9YK/`。同目录保留搜索结果和派发验证程序。[调优与加载命令](../quant_attention/README.md#分页-prefill-自动调优)

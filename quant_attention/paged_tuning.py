@@ -1,0 +1,215 @@
+"""Select paged prefill launch parameters offline and reuse them in inference."""
+
+import argparse
+import hashlib
+import json
+import os
+import statistics
+import sys
+import tempfile
+from functools import cache
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+
+
+PROFILE_VERSION = 1
+_LAUNCH_FIELDS = (
+    "block_queries", "block_keys", "keys_per_split", "num_stages", "num_warps",
+    "transpose_value_pages", "query_head_group",
+)
+
+
+@cache
+def _target(device):
+    import torch
+    import triton
+
+    def installed(package):
+        try:
+            return version(package)
+        except PackageNotFoundError:
+            return None
+
+    runtime = torch.npu if device.type == "npu" else torch.cuda
+    source = Path(__file__).parent
+    digest = hashlib.sha256()
+    for filename in ("attention.py", "kernel_utils.py", "cache.py", "cache_ascend.py"):
+        digest.update((source / filename).read_bytes())
+    return {
+        "device": runtime.get_device_name(device),
+        "target": str(triton.runtime.driver.active.get_current_target()),
+        "torch": str(torch.__version__),
+        "torch_npu": installed("torch-npu") if device.type == "npu" else None,
+        "triton": triton.__version__,
+        "flagtree": installed("flagtree"),
+        "kernel_source": digest.hexdigest(),
+    }
+
+
+def prefill_workload(shape, *, query_tokens, widths, page_size, bits, pv_int8, output_dtype,
+                     reuse_value_sums, stage_active_kv):
+    batch, heads, kv_heads, queries, keys, _ = shape
+    return {
+        "batch": batch, "heads": heads, "kv_heads": kv_heads, "queries": queries, "keys": keys,
+        "query_tokens": query_tokens, "q_width": widths[0], "v_width": widths[1], "page_size": page_size,
+        "bits": bits, "pv_int8": pv_int8, "output_dtype": str(output_dtype),
+        "reuse_value_sums": reuse_value_sums, "stage_active_kv": stage_active_kv,
+    }
+
+
+@cache
+def _read_profile(path):
+    result = json.loads(Path(path).read_text(encoding="utf-8"))
+    if result.get("version") != PROFILE_VERSION:
+        raise ValueError(f"unsupported paged attention tuning profile {path}")
+    return result
+
+
+def tuned_tile(path, device, workload):
+    profile = _read_profile(path)
+    if profile["target"] != _target(device):
+        return None
+    for entry in profile["profiles"]:
+        if entry["workload"] == workload and entry["selected"] is not None:
+            launch = entry["selected"]["launch"]
+            return tuple(launch[field] for field in _LAUNCH_FIELDS)
+    return None
+
+
+def _candidates(args, on_npu):
+    # INT8 PV quantizes probabilities in BLOCK_K groups. Keep that group fixed.
+    key_tiles = {args.block_keys}
+    if args.fp16_pv:
+        key_tiles.update(tile for tile in (64, 128) if args.page_size % tile == 0)
+    query_tiles = {args.block_queries, 32, 64, 128} if on_npu else {args.block_queries, 64, 128, 256}
+    choices = []
+
+    def add(q, k, *, group=1, stages=1, split=None, transpose=False):
+        if q % group or (split is not None and (split < k or split % k)):
+            return
+        launch = dict(block_queries=q, block_keys=k, num_stages=stages, keys_per_split=split,
+                      num_warps=8 if not on_npu and q == 256 else args.num_warps,
+                      query_head_group=group, transpose_value_pages=transpose)
+        if launch not in choices:
+            choices.append(launch)
+
+    add(args.block_queries, args.block_keys, group=args.query_head_group, stages=args.num_stages or 1,
+        split=args.keys_per_split, transpose=args.transpose_value_pages)
+    for k in sorted(key_tiles):
+        transpose = not on_npu and args.bits == 8 and args.fp16_pv and not args.stage_active_kv
+        transpose = transpose and args.page_size % k == 0 and args.dim >= 32 and (args.dim & (args.dim - 1)) == 0
+        for q in sorted(query_tiles):
+            if q <= max(32, args.queries):
+                add(q, k, transpose=transpose)
+        if on_npu:
+            add(64, k, stages=2)
+            if args.keys > 8192:
+                add(64, k, split=8192)
+        elif transpose:
+            group = args.heads // args.kv_heads
+            if 1 < group <= 8 and args.queries >= 32:
+                add(256, k, group=group, transpose=True)
+                if args.keys > 8192:
+                    add(256, k, group=group, split=8192, transpose=True)
+    return choices
+
+
+def _measure_graph(runtime, graph, warmup, repeats):
+    for _ in range(warmup):
+        graph.replay()
+    runtime.synchronize()
+    samples = []
+    for _ in range(repeats):
+        start, end = runtime.Event(enable_timing=True), runtime.Event(enable_timing=True)
+        start.record()
+        graph.replay()
+        end.record()
+        end.synchronize()
+        samples.append(start.elapsed_time(end))
+    return statistics.median(samples)
+
+
+def _tune_shape(args, device, runtime):
+    import torch
+
+    from .benchmark import capture_graph, check_attention, make_attention_inputs, make_paged_candidate
+
+    output_dtype = getattr(torch, args.tune_output_dtype)
+    fp, quantized, _ = make_attention_inputs(args, torch.Generator().manual_seed(20261128), output_dtype)
+    workload = prefill_workload(
+        (args.batch, args.heads, args.kv_heads, args.queries, args.keys, 0),
+        query_tokens=args.batch * args.queries, widths=(args.dim, args.dim), page_size=args.page_size,
+        bits=args.bits, pv_int8=not args.fp16_pv, output_dtype=output_dtype,
+        reuse_value_sums=args.reuse_value_sums, stage_active_kv=args.stage_active_kv,
+    )
+
+    def candidate_for(launch, full):
+        settings = argparse.Namespace(**(vars(args) | launch | {"full_reference": full}))
+        candidate, _ = make_paged_candidate(settings, torch.Generator().manual_seed(20261129), fp,
+                                            vendor_baseline=False)
+        output = candidate()
+        checks = check_attention(settings, fp, quantized, None, output)
+        return candidate, output, checks
+
+    candidates = []
+    for launch in _candidates(args, device.type == "npu"):
+        print(json.dumps({"keys": args.keys, "trial": launch}), file=sys.stderr, flush=True)
+        record = {"launch": launch}
+        try:
+            candidate, output, checks = candidate_for(launch, False)
+            if not checks["relative_l2_below_1_percent"]:
+                record["rejected"] = "PyTorch reference check"
+            else:
+                verified = output.clone()
+                runtime.synchronize()
+                graph, replayed = capture_graph(runtime, candidate)
+                graph.replay()
+                runtime.synchronize()
+                if not torch.equal(verified, replayed):
+                    record["rejected"] = "graph output changed"
+                else:
+                    record.update(median_ms=_measure_graph(runtime, graph, args.warmup, args.repeats),
+                                  relative_l2=checks["low_bit_relative_l2"])
+                del graph, replayed, verified
+        except Exception as error:
+            if type(error).__name__ not in ("CompilationError", "MLIRCompilationError", "OutOfResources", "PTXASError"):
+                raise
+            lines = str(error).splitlines()
+            reason = next((line.strip() for line in lines if "ub overflow" in line), str(error).strip())
+            record["rejected"] = f"{type(error).__name__}: {reason[:420]}"
+        candidates.append(record)
+        print(json.dumps(record), file=sys.stderr, flush=True)
+
+    selected = None
+    ranked = sorted((row for row in candidates if "median_ms" in row), key=lambda row: row["median_ms"])
+    for record in ranked:
+        _, _, checks = candidate_for(record["launch"], True)
+        if checks["relative_l2_below_1_percent"]:
+            selected = record | {"full_relative_l2": checks["low_bit_full_relative_l2"]}
+            break
+        record["rejected"] = "full PyTorch reference check"
+    return {"workload": workload, "selected": selected, "candidates": candidates}
+
+
+def tune_graphs(args, device, runtime):
+    report = {
+        "version": PROFILE_VERSION, "target": _target(device), "timing": "device_graph",
+        "scope": "projected_qkv_with_cache_update" if args.include_kv_update else "prepared_inputs",
+        "profiles": [],
+    }
+
+    def write():
+        if args.output:
+            with tempfile.NamedTemporaryFile(mode="w", dir=args.output.parent, encoding="utf-8",
+                                             suffix=".tmp", delete=False) as handle:
+                temporary = Path(handle.name)
+                json.dump(report, handle, indent=2)
+                handle.write("\n")
+            temporary.replace(args.output)
+
+    for keys in dict.fromkeys(args.tune_contexts or (args.keys,)):
+        settings = argparse.Namespace(**(vars(args) | {"keys": keys}))
+        report["profiles"].append(_tune_shape(settings, device, runtime))
+        write()
+    print(json.dumps(report, indent=2))
+    return all(entry["selected"] is not None for entry in report["profiles"])

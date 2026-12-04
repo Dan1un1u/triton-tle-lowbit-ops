@@ -1,6 +1,7 @@
 """Fused INT8 QK and PV attention over INT8 or packed INT4 activations."""
 
 import math
+import os
 
 import torch
 import triton
@@ -341,6 +342,7 @@ def low_bit_paged_attention(
     carry_pv: bool = False, num_stages: int | None = None,
     fold_value_scale: bool = False, num_warps: int = 4, transpose_value_pages: bool = False,
     query_head_group: int = 1,
+    use_tuned_tile: bool = True,
 ) -> torch.Tensor:
     """Read paged KV for trailing queries, optionally using fixed value head scales.
 
@@ -351,6 +353,7 @@ def low_bit_paged_attention(
     Folding applies a fixed V head scale after the FP16 PV accumulation.
     Transposing INT8 V pages places the reduction dimension of FP16 PV contiguously.
     Prefill tiles can group multiple query heads that share the same KV head.
+    A matching FLAGOS_TLE_PAGED_TUNING profile supplies prefill launch parameters.
     """
     if num_stages is not None and num_stages < 1:
         raise ValueError("num_stages must be positive")
@@ -386,6 +389,20 @@ def low_bit_paged_attention(
     keys = capacity if max_seq_len is None else max_seq_len
     if not 0 < max_query_len <= keys <= capacity:
         raise ValueError("query and sequence bounds must fit the page table capacity")
+    shape = (batch, q.codes.shape[1], kv_heads, max_query_len, keys, 0)
+    tuning_path = os.environ.get("FLAGOS_TLE_PAGED_TUNING") if use_tuned_tile else None
+    if tuning_path and causal and max_query_len > 1 and not log2 and value_head_scales is None:
+        from .paged_tuning import prefill_workload, tuned_tile
+
+        workload = prefill_workload(
+            shape, query_tokens=q.codes.shape[0], widths=(q.width, v.width), page_size=page_size,
+            bits=q.bits, pv_int8=pv_int8, output_dtype=output_dtype,
+            reuse_value_sums=reuse_value_sums, stage_active_kv=stage_active_kv,
+        )
+        selected = tuned_tile(tuning_path, q.codes.device, workload)
+        if selected is not None:
+            (block_queries, block_keys, keys_per_split, num_stages, num_warps,
+             transpose_value_pages, query_head_group) = selected
     if (query_head_group < 1 or (q.codes.shape[1] // kv_heads) % query_head_group
             or block_queries % query_head_group or (query_head_group > 1 and max_query_len == 1)):
         raise ValueError("the query head group must divide the tile and each KV head's group of prefill queries")
@@ -393,7 +410,6 @@ def low_bit_paged_attention(
         from .cache import materialize_active_kv
 
         q, k, v, block_table = materialize_active_kv(q, k, v, block_table, seq_lens, keys)
-    shape = (batch, q.codes.shape[1], kv_heads, max_query_len, keys, 0)
     return _launch_attention(q, k, v, shape, causal=causal, softmax_scale=softmax_scale, log2=log2,
                              pv_int8=pv_int8, block_queries=block_queries, block_keys=block_keys,
                              keys_per_split=keys_per_split, grouped_decode=grouped_decode,
