@@ -72,6 +72,7 @@ if [[ "$mode" = verify ]]; then
 fi
 
 if [[ "$mode" = attention ]]; then
+    export USE_FLAGGEMS=0 FLAGOS_PREFILL_RECORD_GUARD=1 FLAGOS_PREFILL_SOFTMAX_TRIAL=checkedbf
     args=(
         --device cuda:0 --operator attention --bits 8 --heads 16 --kv-heads 2 --queries 8192 --keys 32768
         --paged --native-paged-flash --t150-prefill --t150-dequantize-value --t150-stage-kv
@@ -81,6 +82,22 @@ if [[ "$mode" = attention ]]; then
     )
     run ordinary "$repo" attention "${args[@]}"
     FLAGOS_PREFILL_GUARD_STRESS=1 run stress "$repo" attention "${args[@]}"
+    python3 - "$FLAGOS_T150_ROOT/reports" "$run_id" <<'PYCASE'
+import json
+from pathlib import Path
+import sys
+
+root, tag = Path(sys.argv[1]), sys.argv[2]
+for case, reruns in (("ordinary", 0), ("stress", 256)):
+    path = root / f"{tag}-{case}" / "attention.json"
+    result = json.loads(path.read_bytes())
+    check = result["checked_outputs"]
+    guard = result["kernel_resources"]["tile_domain_check"]
+    assert result["timing"] == "device_graph" and check["low_bit_full_relative_l2"] < 0.01
+    assert all(check["graph_replay_matches_verified_output"].values())
+    assert guard["tiles"] == 256 and guard["rerun_tiles"] == reruns
+    print(case, result["median_ms"], "relative L2", check["low_bit_full_relative_l2"], guard)
+PYCASE
     printf 'Attention %s/reports/%s-{ordinary,stress}/attention.json\n' "$FLAGOS_T150_ROOT" "$run_id"
     exit
 fi
