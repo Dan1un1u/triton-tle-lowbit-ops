@@ -1,8 +1,12 @@
-# Triton-TLE W4A8 迁移
+# Triton-TLE 低比特算子
+
+当前开发以 Qwen3-30B-A3B-Instruct-2507 的 W8A8 和 32K 推理为模型用例。 [当前量化合同](docs/qwen3-w8a8-contract.md) · [项目协作手册](docs/project-workflow.md)
+
+## 早期 W4A8 迁移记录
 
 首个实现是 Llama 3.2 3B Instruct 无旋转的 `down_proj`。H100 和昇腾从同一份 Triton-TLE 源码编译，验收项为 FP32 投影输出相对 PyTorch 同精度参考的 L2 误差严格低于 1%。
 
-## 数值约定
+### 数值约定
 
 - 输入激活为行优先 U8 矩阵 `[M, K]`，沿用 HTP 的静态仿射 scale 和零点。
 - 每个输出通道有一个 FP32 权重 scale。权重以有符号 INT4 存储，每字节沿 K 存两项，偶数项在低四位。
@@ -11,7 +15,7 @@
 
 误差为 `||Y - Y_ref||₂ / ||Y_ref||₂`。参考范数为零时，输出全零记作误差 0。
 
-## 验证
+### 验证
 
 在已配置相应 FlagTree 和 PyTorch 的单卡环境中运行。昇腾环境同时需要 torch-npu 和 CANN。
 
@@ -36,7 +40,7 @@ python validate.py --device cuda --fixture .artifacts/llama3-down.npz
 
 量化格式和权重布局参照 [htp-research Down8 数值参考](https://github.com/Dan1un1u/htp-research/blob/064cd2d2/htplab/llama_down8_reference.py)。
 
-## 初版 FP32 输出正确性实测
+### 初版 FP32 输出正确性实测
 
 两端分别使用 FlagTree `0.7.0+git317a0249`（H100）和 `0.6.1+ascend3.5`（昇腾 910C）。分块 `(BLOCK_M, BLOCK_N, BLOCK_K)` 分别为 `(32, 32, 64)` 和 `(16, 32, 32)`。昇腾通过较小分块降低片上统一缓冲区的占用。
 
@@ -52,7 +56,7 @@ python validate.py --device cuda --fixture .artifacts/llama3-down.npz
 - 两端实测 kernel 源码的 SHA-256 为 `56ab8a78ba8a91e291082c969c7bdf81db0b0749b602500ba01b3c2a131b1c02`。
 - 两端实测数据文件的 SHA-256 为 `849da5d8c4dea4fdddda02db469b34f0a6c770753f656f2bf20c213b583b2f5e`。
 
-## 厂商 FP16 对照
+### 厂商 FP16 对照
 
 ~~~bash
 python bench_down.py --device cuda --fixture .artifacts/llama3-down.npz
@@ -70,7 +74,7 @@ python bench_down.py --device npu --fixture .artifacts/llama3-down.npz
 
 两个 M 使用 `N=3072, K=8192`。以上四组的 W4A8 FP16 输出相对同精度 PyTorch 参考的 L2 均为 0。
 
-## vLLM 单层接入
+### vLLM 单层接入
 
 在已安装 vLLM 和 FlagTree 的 Python 环境里安装本项目，vLLM 会通过 `vllm.general_plugins` 加载 `htp_w4a8_down`。
 

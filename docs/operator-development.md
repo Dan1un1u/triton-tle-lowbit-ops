@@ -21,6 +21,8 @@ python validate.py --device npu
 
 ## 先写算子合同
 
+Qwen3-30B 的激活、权重与 KV 量化选择，以及昇腾与天垓各自的接口，已记录在当前合同。 [Qwen3-30B W8A8 量化合同](qwen3-w8a8-contract.md)
+
 算子负责人在开工前根据模型的调用需求，**和项目 leader 对齐**并确定下表的合同，再据此编写参考和共用 kernel。合同初稿可以同步给芯片 Kernel 开发者，方便对方并行准备后端适配和厂商 FP16 基线。上卡复验时沿用合同里的测试输入和参考。做性能对照时，双方再核对厂商算子入口、本机布局转换和计时边界。
 
 | 要定的内容 | 要写到什么程度 |
@@ -55,7 +57,7 @@ python validate.py --device npu
 ## 当前算子开发中的交接点
 
 - **GEMM** 从已有 `down_proj` 练习。接目标 MoE 模型时，进一步从实际线性层或专家请求记录 M、N、K 和分组形状，选代表形状跑参考和厂商基线。
-- **Attention** 在 910C 先固定 8K 新 token、32K 总 KV、Q64×K128 的分页 prefill 用例。初始路径为 INT8 QK、浮点在线 Softmax、INT8 PV，V 用逐 KV head 的 scale，P 用固定 scale。分别与只换 FP16 PV、只换 log2 权重生成的候选做 A/B。每个候选用自己的同精度同实现参考，并核对真正的 vLLM 分页和派发。
+- **Attention** 先固定 8K 新 token、32K 总 KV 的分页 Prefill 用例。默认 INT8 QK、浮点 Softmax、浮点 PV，K/V 保留 INT8 页。按目标后端的尺度、页布局和逐 tile 回退合同对拍，并在整模核对 vLLM 实际派发。 [Attention 与 KV 缓存](qwen3-w8a8-contract.md#attention-与-kv-缓存)
 - **Softmax** 单测交独立入口，整模与 Attention 负责人验证融合。已有 INT8 Softmax 保留为性能候选。涉及 log2 或 NR64 近似时，独立参考按同一指数、倒数近似和舍入规则计算。
 - **RMSNorm 和 SwiGLU** 分别写合同和测试。明确归一化或门控结束时的输出，以及后续量化是本算子输出的一部分还是下一算子的输入准备。
 

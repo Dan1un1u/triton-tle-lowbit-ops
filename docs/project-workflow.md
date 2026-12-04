@@ -6,6 +6,8 @@
 
 算子开发、芯片移植和性能优化各有对应的上手步骤。 [算子开发者手册](operator-development.md) · [芯片 Kernel 开发者手册](chip-kernel-development.md)
 
+当前 Qwen3-30B 的模型数据流、量化选择和昇腾、天垓的后端差异以此合同为准。 [Qwen3-30B W8A8 量化合同](qwen3-w8a8-contract.md)
+
 ## 人员与设备
 
 各台服务器由项目 leader 管理，包括接入权限、团队可用设备范围、宿主机环境和共享目录。项目 leader 统一发布公共镜像和容器启动模板，遇到服务器侧问题时对接管理员。
