@@ -27,7 +27,8 @@ The two levels compare against different baselines and must not be divided.
 | stage | counter | us | share |
 | --- | --- | --- | --- |
 | page read (K/V GM->L1) | aic_mte2_time | 1187.4 | 7.0% |
-| QK + PV (both tl.dot) | aic_mac_time | 875.0 | 5.2% |
+| QK | aic_mac_time (split) | 436.9 | 2.59% |
+| PV | aic_mac_time (split) | 437.9 | 2.60% |
 | online softmax + P requant | aiv_vec_time | 14729.9 | 87.3% |
 | handoff, Cube side | aic_fixpipe_time | 2002.4 | 11.9% |
 | handoff, Vector side | aiv_mte3_time | 406.9 | 2.4% |
@@ -72,14 +73,26 @@ control, not arithmetic.
 
 1. No new optimization was produced. Production already enables all four
    PV knobs (`hybrid_attention.py:597`); C is a subset of what ships.
-2. QK and PV are not separated; they share `aic_mac_time` (875.0 us).
+2. CLOSED. QK and PV share `aic_mac_time` (875.0 us total) but are now
+   separated. B and C differ only in `pv_int8`, so with
+   `r = PV(fp16)/PV(int8)` measured independently by a 128x128x128
+   `tl.dot` microbenchmark (`macrate.py`, 32 distinct tiles per launch so
+   load traffic lands on `aic_mte2`): int8 5.671 us, fp16 10.222 us per
+   32 dots, r = 1.8025. Then
+       PV(int8) = (1226.287 - 874.834) / 0.8025 = 437.9 us
+       QK       = 874.834 - 437.9              = 436.9 us
+   The two agree to 0.24%, which is what identical shapes and precisions
+   predict, and it falls out of two independent measurements that could
+   have disagreed. Script: `qk_pv_split.py`.
 3. Accuracy numbers hold on this dataset only. V is `torch.randn`, whose
    head-scale / row-scale ratio spans 1.00-3.04 (median 1.836), i.e. about
    0.88 bit typical loss. That is close to the best case for headwise.
    Real model V has outlier channels; ratios of 10-100 would make B worse
    and would erode C. Timing numbers are unaffected by data distribution.
-4. The ~3675 us attributed to P requantization is inferred from the
-   headwise INT8 -> FP16 PV ablation, not measured in isolation.
+4. CLOSED. P requantization is measured, not inferred: differencing
+   `aiv_vec_time` across the same two configs gives B 9445.5 us vs
+   C 5755.0 us, i.e. 3690.5 us per launch -- 0.4% from the 3675 us
+   previously inferred end-to-end.
 5. Archived scripts hardcode `physical_devices = [2, 3]` and `die = 2`.
    These runs were on board 4 (`board-die.txt` reads `4 0 8`), so the
    downstream `assert host["physical_devices"] == [2, 3]` guards are
