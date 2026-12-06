@@ -4,7 +4,7 @@
 
 ## 从冻结点开分支
 
-GitHub 冻结分支为 `handoff/s5000-kernels`，恢复点为 `qwen3-30b-s5000-handoff-20261206`。可以克隆原仓库或自己的 fork。把 `your-id` 换成个人标识。
+最新交接手册在 GitHub 的 `handoff/s5000-kernels` 分支。实测的冻结恢复点为 `qwen3-30b-s5000-handoff-20261206`。可以克隆原仓库或自己的 fork。把 `your-id` 换成个人标识。
 
 ~~~bash
 git clone https://github.com/Dan1un1u/triton-tle-lowbit-ops.git s5000-work
@@ -50,7 +50,9 @@ python3 "$tool" pair "$dev-8k-01" "$gpu"
 
 ## 冻结结果
 
-相同请求为 32,768 个输入 token、128 个输出 token，并发 1。Prefill 每块 8,192 个新 token，共四块。KV 页长 64，图配置为 vLLM `FULL_DECODE_ONLY`，每次请求重放 127 次 Decode 图。两臂都在摩尔线程官方 vLLM-MUSA v0.28.0 镜像上，BF16 用 `FLASH_ATTN`，W8A8 用项目派发和已冻结的 FlagTree overlay。BF16 预热 1 次、采样 3 次，W8A8 预热 3 次、采样 8 次。
+**正式验收、首周复跑和后续优化统一使用 8K Prefill chunk size。** 请求为 32,768 个输入 token、128 个输出 token，并发 1。Prefill 分四块，每块 8,192 个新 token，最后一块读累计 32K 的 KV。32K 单块仅保留为历史探索对照。 [32K 单块历史对照](../backends/mthreads_s5000/baselines/qwen3-30b-20261206/historical/README.md)
+
+KV 页长 64，图配置为 vLLM `FULL_DECODE_ONLY`，每次请求重放 127 次 Decode 图。两臂都在摩尔线程官方 vLLM-MUSA v0.28.0 镜像上，BF16 用 `FLASH_ATTN`，W8A8 用项目派发和已冻结的 FlagTree overlay。BF16 预热 1 次、采样 3 次，W8A8 预热 3 次、采样 8 次。
 
 | 阶段 | 官方 BF16 | 自研 W8A8 | 加速 |
 | --- | ---: | ---: | ---: |
@@ -58,7 +60,7 @@ python3 "$tool" pair "$dev-8k-01" "$gpu"
 | Decode | 2.1117 s | 1.2547 s | 1.683× |
 | 整请求 | 5.3098 s | 3.6432 s | 1.457× |
 
-这组作为 8K 正式验收口径的阶段结果。1.5× 对应 3.5399 s，当前还差 103.34 ms。三项中位数分别从各轮样本计算。两臂复用同一套固定 token 轨迹，精度验收以单算子对拍和独立模型任务评测为准。 [BF16 原始样本](../backends/mthreads_s5000/baselines/qwen3-30b-20261206/runs/bf16-8k.json) · [W8A8 原始样本](../backends/mthreads_s5000/baselines/qwen3-30b-20261206/runs/w8a8-8k.json) · [32K 单块历史对照](../backends/mthreads_s5000/baselines/qwen3-30b-20261206/historical/README.md)
+1.5× 对应 3.5399 s，当前还差 103.34 ms。三项中位数分别从各轮样本计算。两臂复用同一套固定 token 轨迹，精度验收以单算子对拍和独立模型任务评测为准。 [BF16 原始样本](../backends/mthreads_s5000/baselines/qwen3-30b-20261206/runs/bf16-8k.json) · [W8A8 原始样本](../backends/mthreads_s5000/baselines/qwen3-30b-20261206/runs/w8a8-8k.json)
 
 ## 量化与实现入口
 
@@ -76,9 +78,16 @@ python3 "$tool" pair "$dev-8k-01" "$gpu"
 
 冻结源码和实测使用的原生 `.so` 随 Git 标签保存。部分原生 kernel 的 `.mu`、构建命令和对照脚本来自各阶段源码包，固定在服务器的 `$frozen/native-packs/`，由 leader 提供对应 MUSA 编译环境和头文件。当前可用已编译二进制复跑。进入这些实验前先把源码包复制到个人目录。 [原生源码包索引](../backends/mthreads_s5000/baselines/qwen3-30b-20261206/native-packs.md)
 
-## 单算子口径与首轮交付
+## 单算子验收口径
 
 单算子按同卡厂商 FP16 基线，分别记录输入已就绪、含边界准备两种计时，正式对照选择双方实际等价的计时起止点。Attention 含量化和写页时，两臂都从已完成 Q/K Norm、RoPE 的 QKV 起步，止于 Attention 输出。另报已就绪 KV 的核内计时。融合内的在线 Softmax 同时归入 Attention，独立 Softmax 另测。精度和同精度同实现的 PyTorch 参考比较，相对 L2 < 1%。单算子性能目标为至少 1.2×。 [FP16 单算子原始证据与缺项](../backends/mthreads_s5000/baselines/qwen3-30b-20261206/operator/README.md)
 
-1. 在个人分支复跑两臂，记录提交、物理卡、镜像、原始 JSON、图重放和派发。W8A8 的每轮 Prefill 应记录 192 次 Attention 和 384 次 RMSNorm，Decode 每轮应重放 127 次图。
-2. 以已冻结的 8K 建立个人基线。在设备 trace 中确认具体耗时后，再对一个环节做 A/B。提交时同时给同卡 FP16 单算子、同精度 PyTorch 对拍及 32K 输入的 Prefill、Decode、整请求结果。Prefill 的历史 Attention 是已有 profiling 中的大项，需确认其改动能兑现墙钟收益。
+## 首周目标与必交项
+
+首周复现 8K 分块冻结基线，定位最后一个 Prefill 块的 Attention 瓶颈，并对选定的环节做一次同卡 A/B。以下三项均为必交。
+
+1. **8K 分块图模式复跑。** 从冻结标签开个人分支，在同一张 S5000 上复跑官方 BF16 和冻结 W8A8。整请求对齐约 5.31 s 和 3.64 s。用日志确认两臂每轮重放 127 次 Decode 图，W8A8 每轮 Prefill 记录 192 次 Attention 和 384 次 RMSNorm。交付提交号、卡号、镜像 ID、复跑命令及原始 JSON。
+2. **Attention 尾块 profiling。** 用整模实际派发的 kernel 和真实模型输入回放第四块，即 8K 新 query、32K 累计 KV。保持 INT8 QK、FP32 在线 Softmax 和 FP16 PV。拆出 KV 写页与读取、布局暂存、QK、Softmax、PV、部分结果归并和同步等待。交付 trace 和分段耗时，用时间线或受控分段对照确认关键路径，并标注可重叠的阶段。
+3. **同卡 A/B。** 针对 profiling 指出的一个环节做对照，固定 8K 分块、请求和图配置。单算子和整模都以冻结 W8A8 为 A、候选为 B。单算子同时保留同边界厂商 FP16 对照和同精度同实现 PyTorch 对拍。整模分别记录未插桩的 Prefill、Decode 和整请求中位时延。交付脚本、原始样本、A/B 表、相对 L2 和派发证据，并说明单算子收益在整模上的表现。
+
+**首周优化目标**是在保住约 1.255 s 的 Decode 时延前提下，相对冻结 W8A8 将整请求中位时延净省 30 ms，对应冻结数据约 3.613 s、相对官方 BF16 约 1.47×。即使节省不足 30 ms，也按上述三项交付，说明实测结果是否支持瓶颈判断。
