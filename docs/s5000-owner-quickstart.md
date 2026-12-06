@@ -4,12 +4,12 @@
 
 ## 从冻结点开分支
 
-GitHub 冻结分支为 `handoff/s5000-kernels`，恢复点为 `qwen3-30b-s5000-baseline-20261206`。可以克隆原仓库或自己的 fork。把 `your-id` 换成个人标识。
+GitHub 冻结分支为 `handoff/s5000-kernels`，恢复点为 `qwen3-30b-s5000-handoff-20261206`。可以克隆原仓库或自己的 fork。把 `your-id` 换成个人标识。
 
 ~~~bash
 git clone https://github.com/Dan1un1u/triton-tle-lowbit-ops.git s5000-work
 cd s5000-work
-tag=qwen3-30b-s5000-baseline-20261206
+tag=qwen3-30b-s5000-handoff-20261206
 git fetch https://github.com/Dan1un1u/triton-tle-lowbit-ops.git "refs/tags/$tag:refs/tags/$tag"
 git switch -c work/s5000-your-id "$tag"
 ~~~
@@ -30,7 +30,7 @@ mkdir -p "$FLAGOS_S5000_ROOT/developers/$dev"
 cd "$FLAGOS_S5000_ROOT/developers/$dev"
 git clone --branch handoff/s5000-kernels "$frozen/s5000.bundle" repo
 cd repo
-git switch -c "work/s5000-$dev" qwen3-30b-s5000-baseline-20261206
+git switch -c "work/s5000-$dev" qwen3-30b-s5000-handoff-20261206
 ~~~
 
 ## 复跑 8K 分块整模
@@ -46,7 +46,7 @@ python3 "$tool" compare
 python3 "$tool" pair "$dev-8k-01" "$gpu"
 ~~~
 
-`verify` 检查镜像、模型元数据、FlagTree overlay、输入轨迹及冻结源码。`compare` 核对仓库中的实测样本、图重放和派发，并输出两组的中位数。`pair` 用当前工作分支跑两组。两组也可分别用 `bf16`、`w8a8` 起跑，复用 `compare bf16-result.json w8a8-result.json` 对照。加 `--profile` 会在正式计时结束后单独采集一条图模式 trace。使用 [profile_32k.py](../backends/mthreads_s5000/profile_32k.py) 的 `summarize` 和 `plot` 分开看 Prefill、Decode。设备核函数累计时长用于归因，整请求收益采用未插桩样本的墙钟时间。 [运行环境及开关](../backends/mthreads_s5000/baselines/qwen3-30b-20261206/runtime-lock.json)
+`verify` 检查镜像、模型元数据、FlagTree overlay、输入轨迹及冻结源码。`compare` 核对仓库中的实测样本、图重放和派发，并输出两组的中位数。`pair` 用当前工作分支跑两组，并在两臂切换时最多等待 30 秒让显存释放。两组也可分别用 `bf16`、`w8a8` 起跑，复用 `compare bf16-result.json w8a8-result.json` 对照。加 `--profile` 会在正式计时结束后单独采集一条图模式 trace。使用 [profile_32k.py](../backends/mthreads_s5000/profile_32k.py) 的 `summarize` 和 `plot` 分开看 Prefill、Decode。设备核函数累计时长用于归因，整请求收益采用未插桩样本的墙钟时间。 [运行环境及开关](../backends/mthreads_s5000/baselines/qwen3-30b-20261206/runtime-lock.json)
 
 ## 冻结结果
 
@@ -78,7 +78,7 @@ python3 "$tool" pair "$dev-8k-01" "$gpu"
 
 ## 单算子口径与首轮交付
 
-单算子按同卡厂商 FP16 基线，分别记录输入已就绪、含边界准备两种计时，正式对照选择双方实际等价的计时起止点。Attention 含量化和写页时，两臂都从已完成 Q/K Norm、RoPE 的 QKV 起步，止于 Attention 输出。另报已就绪 KV 的核内计时。融合内的在线 Softmax 同时归入 Attention，独立 Softmax 另测。精度和同精度同实现的 PyTorch 参考比较，相对 L2 < 1%。 [FP16 单算子原始证据与缺项](../backends/mthreads_s5000/baselines/qwen3-30b-20261206/operator/README.md)
+单算子按同卡厂商 FP16 基线，分别记录输入已就绪、含边界准备两种计时，正式对照选择双方实际等价的计时起止点。Attention 含量化和写页时，两臂都从已完成 Q/K Norm、RoPE 的 QKV 起步，止于 Attention 输出。另报已就绪 KV 的核内计时。融合内的在线 Softmax 同时归入 Attention，独立 Softmax 另测。精度和同精度同实现的 PyTorch 参考比较，相对 L2 < 1%。单算子性能目标为至少 1.2×。 [FP16 单算子原始证据与缺项](../backends/mthreads_s5000/baselines/qwen3-30b-20261206/operator/README.md)
 
 1. 在个人分支复跑两臂，记录提交、物理卡、镜像、原始 JSON、图重放和派发。W8A8 的每轮 Prefill 应记录 192 次 Attention 和 384 次 RMSNorm，Decode 每轮应重放 127 次图。
 2. 以已冻结的 8K 建立个人基线。在设备 trace 中确认具体耗时后，再对一个环节做 A/B。提交时同时给同卡 FP16 单算子、同精度 PyTorch 对拍及 32K 输入的 Prefill、Decode、整请求结果。Prefill 的历史 Attention 是已有 profiling 中的大项，需确认其改动能兑现墙钟收益。

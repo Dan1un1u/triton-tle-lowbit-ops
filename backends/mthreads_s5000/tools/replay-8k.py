@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import statistics
 import subprocess
+import time
 
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -120,7 +121,7 @@ def compare(bf16, w8a8):
     print(f"Target {target:.6f} s, candidate minus target {(w8a8['median']['wall_s'] - target) * 1000:+.2f} ms")
 
 
-def run(project, overlay, name, label, gpu, profile):
+def run(project, overlay, name, label, gpu, profile, release_timeout=0):
     spec = LOCK["runs"][name]
     env = {key: value for key, value in os.environ.items() if not key.startswith("FLAGOS_S5000_")}
     env.pop("FLAGOS_TLE_PAGED_TUNING", None)
@@ -136,8 +137,19 @@ def run(project, overlay, name, label, gpu, profile):
     ]
     if profile:
         command += ["--trace", "/results/request-trace.json"]
-    subprocess.run(command, env=env, check=True)
     path = project / "reports" / label / "requests.json"
+    deadline = time.monotonic() + release_timeout
+    waiting = False
+    while True:
+        launch = subprocess.run(command, env=env)
+        # The launcher checks the card before creating the result directory.
+        if launch.returncode != 75 or path.parent.exists() or time.monotonic() >= deadline:
+            launch.check_returncode()
+            break
+        if not waiting:
+            print(f"Waiting up to {release_timeout}s for S5000 {gpu} to release memory", flush=True)
+            waiting = True
+        time.sleep(2)
     result = load_result(path, name)
     print(path)
     return result
@@ -169,7 +181,7 @@ def main():
     check(re.fullmatch(r"[a-z0-9][a-z0-9-]{1,39}", args.run) is not None, "Use a unique lowercase run name")
     if args.action == "pair":
         bf16 = run(project, overlay, "bf16", f"{args.run}-bf16", args.gpu, args.profile)
-        w8a8 = run(project, overlay, "w8a8", f"{args.run}-w8a8", args.gpu, args.profile)
+        w8a8 = run(project, overlay, "w8a8", f"{args.run}-w8a8", args.gpu, args.profile, release_timeout=30)
         compare(bf16, w8a8)
     else:
         run(project, overlay, args.action, args.run, args.gpu, args.profile)
