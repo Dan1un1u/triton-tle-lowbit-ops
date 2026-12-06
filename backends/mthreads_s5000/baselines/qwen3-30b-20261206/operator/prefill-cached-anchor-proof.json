@@ -1,0 +1,662 @@
+[
+  {
+    "mode": "history-reuse-q160-cached-anchor",
+    "control": "history-reuse-q160-fma-deferred",
+    "layer": 0,
+    "queries": 8192,
+    "context": 32768,
+    "replays": 127,
+    "eager_replays": 0,
+    "pytorch_reference": [
+      {
+        "case": "original",
+        "relative_l2": 0.00027986589702777565
+      },
+      {
+        "case": "reordered",
+        "relative_l2": 0.0002974842209368944
+      },
+      {
+        "case": "holes_pressure",
+        "relative_l2": 0.00062849948881194
+      }
+    ],
+    "differences": [],
+    "control_resources": {
+      "prefix": {
+        "registers": 73,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 90880,
+        "threads": 768,
+        "resident_blocks_per_mp": 2
+      },
+      "tail": {
+        "registers": 105,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 82944,
+        "threads": 512,
+        "resident_blocks_per_mp": 2
+      },
+      "scratch_bytes": 150994944
+    },
+    "resources": {
+      "prefix": {
+        "registers": 75,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 90880,
+        "threads": 768,
+        "resident_blocks_per_mp": 2
+      },
+      "tail": {
+        "registers": 105,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 82944,
+        "threads": 512,
+        "resident_blocks_per_mp": 2
+      },
+      "scratch_bytes": 150994944
+    },
+    "full_output_accuracy": [
+      {
+        "case": "original",
+        "output_l2": 0.0,
+        "lse_finite_match": true,
+        "lse_bitwise": true,
+        "lse_max_abs": 0.0,
+        "affected_query_heads": 0,
+        "largest_query": 0,
+        "largest_head": 0
+      },
+      {
+        "case": "reordered",
+        "output_l2": 0.0,
+        "lse_finite_match": true,
+        "lse_bitwise": true,
+        "lse_max_abs": 0.0,
+        "affected_query_heads": 0,
+        "largest_query": 0,
+        "largest_head": 0
+      },
+      {
+        "case": "holes_pressure",
+        "output_l2": 0.0,
+        "lse_finite_match": true,
+        "lse_bitwise": true,
+        "lse_max_abs": 0.0,
+        "affected_query_heads": 0,
+        "largest_query": 0,
+        "largest_head": 0
+      }
+    ],
+    "kv_pack_and_attention_ms": {
+      "fp16": 15.986839294433594,
+      "low_bit": 15.76616096496582
+    },
+    "attention_ms": {
+      "fp16": 16.081079483032227,
+      "low_bit": 15.807239532470703
+    },
+    "prefix_ready_ms": {
+      "fp16": 15.525879859924316,
+      "low_bit": 15.274640083312988
+    },
+    "tail_ready_ms": {
+      "fp16": 0.6977199912071228,
+      "low_bit": 0.7031999826431274
+    }
+  },
+  {
+    "mode": "history-reuse-q160-cached-anchor",
+    "control": "history-reuse-q160-fma-deferred",
+    "layer": 23,
+    "queries": 8192,
+    "context": 16384,
+    "replays": 127,
+    "eager_replays": 0,
+    "pytorch_reference": [
+      {
+        "case": "original",
+        "relative_l2": 0.00011042639380320907
+      },
+      {
+        "case": "reordered",
+        "relative_l2": 0.00016218289965763688
+      },
+      {
+        "case": "holes_pressure",
+        "relative_l2": 0.0015230488497763872
+      }
+    ],
+    "differences": [],
+    "control_resources": {
+      "prefix": {
+        "registers": 73,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 90880,
+        "threads": 768,
+        "resident_blocks_per_mp": 2
+      },
+      "tail": {
+        "registers": 105,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 82944,
+        "threads": 512,
+        "resident_blocks_per_mp": 2
+      },
+      "scratch_bytes": 150994944
+    },
+    "resources": {
+      "prefix": {
+        "registers": 75,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 90880,
+        "threads": 768,
+        "resident_blocks_per_mp": 2
+      },
+      "tail": {
+        "registers": 105,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 82944,
+        "threads": 512,
+        "resident_blocks_per_mp": 2
+      },
+      "scratch_bytes": 150994944
+    },
+    "full_output_accuracy": [
+      {
+        "case": "original",
+        "output_l2": 0.0,
+        "lse_finite_match": true,
+        "lse_bitwise": true,
+        "lse_max_abs": 0.0,
+        "affected_query_heads": 0,
+        "largest_query": 0,
+        "largest_head": 0
+      },
+      {
+        "case": "reordered",
+        "output_l2": 0.0,
+        "lse_finite_match": true,
+        "lse_bitwise": true,
+        "lse_max_abs": 0.0,
+        "affected_query_heads": 0,
+        "largest_query": 0,
+        "largest_head": 0
+      },
+      {
+        "case": "holes_pressure",
+        "output_l2": 0.0,
+        "lse_finite_match": true,
+        "lse_bitwise": true,
+        "lse_max_abs": 0.0,
+        "affected_query_heads": 0,
+        "largest_query": 0,
+        "largest_head": 0
+      }
+    ],
+    "kv_pack_and_attention_ms": {
+      "fp16": 6.711679935455322,
+      "low_bit": 6.613680362701416
+    },
+    "attention_ms": {
+      "fp16": 6.622560024261475,
+      "low_bit": 6.562280178070068
+    },
+    "prefix_ready_ms": {
+      "fp16": 6.128719806671143,
+      "low_bit": 6.03108024597168
+    },
+    "tail_ready_ms": {
+      "fp16": 0.6439599990844727,
+      "low_bit": 0.6450400352478027
+    }
+  },
+  {
+    "mode": "history-reuse-q160-cached-anchor",
+    "control": "history-reuse-q160-fma-deferred",
+    "layer": 23,
+    "queries": 8192,
+    "context": 24576,
+    "replays": 127,
+    "eager_replays": 0,
+    "pytorch_reference": [
+      {
+        "case": "original",
+        "relative_l2": 0.0001823897910071537
+      },
+      {
+        "case": "reordered",
+        "relative_l2": 0.00027663595392368734
+      },
+      {
+        "case": "holes_pressure",
+        "relative_l2": 0.001102601527236402
+      }
+    ],
+    "differences": [],
+    "control_resources": {
+      "prefix": {
+        "registers": 73,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 90880,
+        "threads": 768,
+        "resident_blocks_per_mp": 2
+      },
+      "tail": {
+        "registers": 105,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 82944,
+        "threads": 512,
+        "resident_blocks_per_mp": 2
+      },
+      "scratch_bytes": 150994944
+    },
+    "resources": {
+      "prefix": {
+        "registers": 75,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 90880,
+        "threads": 768,
+        "resident_blocks_per_mp": 2
+      },
+      "tail": {
+        "registers": 105,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 82944,
+        "threads": 512,
+        "resident_blocks_per_mp": 2
+      },
+      "scratch_bytes": 150994944
+    },
+    "full_output_accuracy": [
+      {
+        "case": "original",
+        "output_l2": 0.0,
+        "lse_finite_match": true,
+        "lse_bitwise": true,
+        "lse_max_abs": 0.0,
+        "affected_query_heads": 0,
+        "largest_query": 0,
+        "largest_head": 0
+      },
+      {
+        "case": "reordered",
+        "output_l2": 0.0,
+        "lse_finite_match": true,
+        "lse_bitwise": true,
+        "lse_max_abs": 0.0,
+        "affected_query_heads": 0,
+        "largest_query": 0,
+        "largest_head": 0
+      },
+      {
+        "case": "holes_pressure",
+        "output_l2": 0.0,
+        "lse_finite_match": true,
+        "lse_bitwise": true,
+        "lse_max_abs": 0.0,
+        "affected_query_heads": 0,
+        "largest_query": 0,
+        "largest_head": 0
+      }
+    ],
+    "kv_pack_and_attention_ms": {
+      "fp16": 10.668000221252441,
+      "low_bit": 10.602200508117676
+    },
+    "attention_ms": {
+      "fp16": 10.59115982055664,
+      "low_bit": 10.497759819030762
+    },
+    "prefix_ready_ms": {
+      "fp16": 9.94871997833252,
+      "low_bit": 9.898480415344238
+    },
+    "tail_ready_ms": {
+      "fp16": 0.6547999978065491,
+      "low_bit": 0.6622800230979919
+    }
+  },
+  {
+    "mode": "history-reuse-q160-cached-anchor",
+    "control": "history-reuse-q160-fma-deferred",
+    "layer": 23,
+    "queries": 8192,
+    "context": 32768,
+    "replays": 127,
+    "eager_replays": 0,
+    "pytorch_reference": [
+      {
+        "case": "original",
+        "relative_l2": 0.0001555044000269845
+      },
+      {
+        "case": "reordered",
+        "relative_l2": 0.000562553177587688
+      },
+      {
+        "case": "holes_pressure",
+        "relative_l2": 0.0011000953381881118
+      }
+    ],
+    "differences": [],
+    "control_resources": {
+      "prefix": {
+        "registers": 73,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 90880,
+        "threads": 768,
+        "resident_blocks_per_mp": 2
+      },
+      "tail": {
+        "registers": 105,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 82944,
+        "threads": 512,
+        "resident_blocks_per_mp": 2
+      },
+      "scratch_bytes": 150994944
+    },
+    "resources": {
+      "prefix": {
+        "registers": 75,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 90880,
+        "threads": 768,
+        "resident_blocks_per_mp": 2
+      },
+      "tail": {
+        "registers": 105,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 82944,
+        "threads": 512,
+        "resident_blocks_per_mp": 2
+      },
+      "scratch_bytes": 150994944
+    },
+    "full_output_accuracy": [
+      {
+        "case": "original",
+        "output_l2": 0.0,
+        "lse_finite_match": true,
+        "lse_bitwise": true,
+        "lse_max_abs": 0.0,
+        "affected_query_heads": 0,
+        "largest_query": 0,
+        "largest_head": 0
+      },
+      {
+        "case": "reordered",
+        "output_l2": 0.0,
+        "lse_finite_match": true,
+        "lse_bitwise": true,
+        "lse_max_abs": 0.0,
+        "affected_query_heads": 0,
+        "largest_query": 0,
+        "largest_head": 0
+      },
+      {
+        "case": "holes_pressure",
+        "output_l2": 0.0,
+        "lse_finite_match": true,
+        "lse_bitwise": true,
+        "lse_max_abs": 0.0,
+        "affected_query_heads": 0,
+        "largest_query": 0,
+        "largest_head": 0
+      }
+    ],
+    "kv_pack_and_attention_ms": {
+      "fp16": 14.608440399169922,
+      "low_bit": 14.466320037841797
+    },
+    "attention_ms": {
+      "fp16": 14.4467191696167,
+      "low_bit": 14.31824016571045
+    },
+    "prefix_ready_ms": {
+      "fp16": 13.874279975891113,
+      "low_bit": 13.684120178222656
+    },
+    "tail_ready_ms": {
+      "fp16": 0.6514400243759155,
+      "low_bit": 0.657039999961853
+    }
+  },
+  {
+    "mode": "history-reuse-q160-cached-anchor",
+    "control": "history-reuse-q160-fma-deferred",
+    "layer": 23,
+    "queries": 8192,
+    "context": 8192,
+    "replays": 127,
+    "eager_replays": 0,
+    "pytorch_reference": [
+      {
+        "case": "original",
+        "relative_l2": 6.843285973445745E-07
+      },
+      {
+        "case": "reordered",
+        "relative_l2": 3.326928708702326E-05
+      },
+      {
+        "case": "holes_pressure",
+        "relative_l2": 0.0006793789216317236
+      }
+    ],
+    "differences": [],
+    "control_resources": {
+      "prefix": {
+        "registers": 73,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 90880,
+        "threads": 768,
+        "resident_blocks_per_mp": 2
+      },
+      "tail": {
+        "registers": 105,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 82944,
+        "threads": 512,
+        "resident_blocks_per_mp": 2
+      },
+      "scratch_bytes": 150994944
+    },
+    "resources": {
+      "prefix": {
+        "registers": 75,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 90880,
+        "threads": 768,
+        "resident_blocks_per_mp": 2
+      },
+      "tail": {
+        "registers": 105,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 82944,
+        "threads": 512,
+        "resident_blocks_per_mp": 2
+      },
+      "scratch_bytes": 150994944
+    },
+    "full_output_accuracy": [
+      {
+        "case": "original",
+        "output_l2": 0.0,
+        "lse_finite_match": true,
+        "lse_bitwise": true,
+        "lse_max_abs": 0.0,
+        "affected_query_heads": 0,
+        "largest_query": 0,
+        "largest_head": 0
+      },
+      {
+        "case": "reordered",
+        "output_l2": 0.0,
+        "lse_finite_match": true,
+        "lse_bitwise": true,
+        "lse_max_abs": 0.0,
+        "affected_query_heads": 0,
+        "largest_query": 0,
+        "largest_head": 0
+      },
+      {
+        "case": "holes_pressure",
+        "output_l2": 0.0,
+        "lse_finite_match": true,
+        "lse_bitwise": true,
+        "lse_max_abs": 0.0,
+        "affected_query_heads": 0,
+        "largest_query": 0,
+        "largest_head": 0
+      }
+    ],
+    "kv_pack_and_attention_ms": {
+      "fp16": 2.7126801013946533,
+      "low_bit": 2.673520088195801
+    },
+    "attention_ms": {
+      "fp16": 2.637079954147339,
+      "low_bit": 2.6093199253082275
+    },
+    "prefix_ready_ms": {
+      "fp16": 2.19923996925354,
+      "low_bit": 2.1773200035095215
+    },
+    "tail_ready_ms": {
+      "fp16": 0.6327599883079529,
+      "low_bit": 0.6333999633789062
+    }
+  },
+  {
+    "mode": "history-reuse-q160-cached-anchor",
+    "control": "history-reuse-q160-fma-deferred",
+    "layer": 47,
+    "queries": 8192,
+    "context": 32768,
+    "replays": 127,
+    "eager_replays": 0,
+    "pytorch_reference": [
+      {
+        "case": "original",
+        "relative_l2": 0.00012735916243400425
+      },
+      {
+        "case": "reordered",
+        "relative_l2": 0.0006748924497514963
+      },
+      {
+        "case": "holes_pressure",
+        "relative_l2": 0.0008850778685882688
+      }
+    ],
+    "differences": [],
+    "control_resources": {
+      "prefix": {
+        "registers": 73,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 90880,
+        "threads": 768,
+        "resident_blocks_per_mp": 2
+      },
+      "tail": {
+        "registers": 105,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 82944,
+        "threads": 512,
+        "resident_blocks_per_mp": 2
+      },
+      "scratch_bytes": 150994944
+    },
+    "resources": {
+      "prefix": {
+        "registers": 75,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 90880,
+        "threads": 768,
+        "resident_blocks_per_mp": 2
+      },
+      "tail": {
+        "registers": 105,
+        "local_bytes": 0,
+        "static_shared": 256,
+        "dynamic_shared": 82944,
+        "threads": 512,
+        "resident_blocks_per_mp": 2
+      },
+      "scratch_bytes": 150994944
+    },
+    "full_output_accuracy": [
+      {
+        "case": "original",
+        "output_l2": 0.0,
+        "lse_finite_match": true,
+        "lse_bitwise": true,
+        "lse_max_abs": 0.0,
+        "affected_query_heads": 0,
+        "largest_query": 0,
+        "largest_head": 0
+      },
+      {
+        "case": "reordered",
+        "output_l2": 0.0,
+        "lse_finite_match": true,
+        "lse_bitwise": true,
+        "lse_max_abs": 0.0,
+        "affected_query_heads": 0,
+        "largest_query": 0,
+        "largest_head": 0
+      },
+      {
+        "case": "holes_pressure",
+        "output_l2": 0.0,
+        "lse_finite_match": true,
+        "lse_bitwise": true,
+        "lse_max_abs": 0.0,
+        "affected_query_heads": 0,
+        "largest_query": 0,
+        "largest_head": 0
+      }
+    ],
+    "kv_pack_and_attention_ms": {
+      "fp16": 14.962759971618652,
+      "low_bit": 14.741040229797363
+    },
+    "attention_ms": {
+      "fp16": 14.769599914550781,
+      "low_bit": 14.57583999633789
+    },
+    "prefix_ready_ms": {
+      "fp16": 14.22819995880127,
+      "low_bit": 14.008159637451172
+    },
+    "tail_ready_ms": {
+      "fp16": 0.6567200422286987,
+      "low_bit": 0.657800018787384
+    }
+  }
+]

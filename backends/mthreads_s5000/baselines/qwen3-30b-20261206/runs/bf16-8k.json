@@ -1,0 +1,128 @@
+{
+  "completed": true,
+  "arm": "bf16",
+  "vllm": "0.28.0",
+  "options": {
+    "model": "/models/float",
+    "tokenizer": "/models/float",
+    "tensor_parallel_size": 1,
+    "dtype": "bfloat16",
+    "enforce_eager": false,
+    "max_model_len": 32896,
+    "max_num_batched_tokens": 8192,
+    "max_num_seqs": 1,
+    "block_size": 64,
+    "enable_chunked_prefill": true,
+    "enable_prefix_caching": false,
+    "gpu_memory_utilization": 0.95,
+    "num_gpu_blocks_override": 515,
+    "disable_log_stats": false,
+    "async_scheduling": true,
+    "compilation_config": {
+      "mode": 0,
+      "cudagraph_mode": "FULL_DECODE_ONLY",
+      "cudagraph_capture_sizes": [
+        1
+      ]
+    },
+    "worker_extension_cls": "backends.mthreads_s5000.bench_32k.GraphReplayWorker",
+    "attention_config": {
+      "backend": "FLASH_ATTN"
+    }
+  },
+  "torch": "2.11.0.post2+musa5.2.0",
+  "triton": "3.2.0",
+  "requested_attention_backend": null,
+  "physical_device": "0",
+  "official_release_image": true,
+  "input_tokens": 32768,
+  "output_tokens": 128,
+  "input_token_sha256": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+  "output_token_sha256": "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e",
+  "warmup": [
+    {
+      "round": 0,
+      "prefill_s": 59.39762493688613,
+      "decode_s": 2.1227315682917833,
+      "wall_s": 61.53410797659308,
+      "ttft_s": 59.411356925964355,
+      "tpot_ms": 16.7144217975731,
+      "output_token_sha256": "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e",
+      "worker": {
+        "rank": 0,
+        "replaced": 128,
+        "graph_replays": 127
+      }
+    }
+  ],
+  "samples": [
+    {
+      "round": 0,
+      "prefill_s": 3.1894540516659617,
+      "decode_s": 2.111685893498361,
+      "wall_s": 5.30509595759213,
+      "ttft_s": 3.1934664249420166,
+      "tpot_ms": 16.627447980302055,
+      "output_token_sha256": "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e",
+      "worker": {
+        "rank": 0,
+        "replaced": 128,
+        "graph_replays": 127
+      }
+    },
+    {
+      "round": 1,
+      "prefill_s": 3.196433990262449,
+      "decode_s": 2.124362239614129,
+      "wall_s": 5.324504191055894,
+      "ttft_s": 3.200277805328369,
+      "tpot_ms": 16.72726172924511,
+      "output_token_sha256": "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e",
+      "worker": {
+        "rank": 0,
+        "replaced": 128,
+        "graph_replays": 127
+      }
+    },
+    {
+      "round": 2,
+      "prefill_s": 3.197034732438624,
+      "decode_s": 2.109530252404511,
+      "wall_s": 5.309800853021443,
+      "ttft_s": 3.2004098892211914,
+      "tpot_ms": 16.610474428381977,
+      "output_token_sha256": "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e",
+      "worker": {
+        "rank": 0,
+        "replaced": 128,
+        "graph_replays": 127
+      }
+    }
+  ],
+  "effective_graph": "FULL_DECODE_ONLY",
+  "effective_async_scheduling": true,
+  "effective_kv_blocks": 515,
+  "dispatch": {
+    "rank": 0,
+    "quant_methods": {
+      "UnquantizedEmbeddingMethod": 2,
+      "UnquantizedLinearMethod": 144,
+      "MusaUnquantizedFusedMoEMethod": 48
+    },
+    "linear_schemes": {},
+    "linear_kernels": {},
+    "attention_impls": {
+      "FlashAttentionImpl": 48
+    },
+    "graph_classes": [
+      "MUSAGraph"
+    ]
+  },
+  "median": {
+    "prefill_s": 3.196433990262449,
+    "decode_s": 2.111685893498361,
+    "wall_s": 5.309800853021443,
+    "ttft_s": 3.200277805328369,
+    "tpot_ms": 16.627447980302055
+  }
+}

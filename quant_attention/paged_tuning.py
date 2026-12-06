@@ -30,7 +30,7 @@ def _target(device):
         except PackageNotFoundError:
             return None
 
-    runtime = torch.npu if device.type == "npu" else torch.cuda
+    runtime = getattr(torch, device.type)
     source = Path(__file__).parent
     digest = hashlib.sha256()
     for filename in ("attention.py", "kernel_utils.py", "cache.py", "cache_ascend.py"):
@@ -95,6 +95,18 @@ def _candidates(args, on_npu):
 
     add(args.block_queries, args.block_keys, group=args.query_head_group, stages=args.num_stages or 1,
         split=args.keys_per_split, transpose=args.transpose_value_pages)
+    if args.device.startswith("musa") and args.fp16_pv and not args.transpose_value_pages:
+        # Extending the key tile shortens the online Softmax loop. Test this
+        # separately from sharing K/V reads and changing the pipeline depth.
+        q, k = args.block_queries, args.block_keys
+        stages = args.num_stages or 1
+        add(q, 128, group=args.query_head_group, stages=stages, split=args.keys_per_split)
+        for group in (2, 4, 8):
+            if (args.heads // args.kv_heads) % group == 0:
+                add(q, k, group=group, stages=stages, split=args.keys_per_split)
+        for depth in (1, 3):
+            add(q, k, group=args.query_head_group, stages=depth, split=args.keys_per_split)
+        return choices
     for k in sorted(key_tiles):
         transpose = not on_npu and args.bits == 8 and args.fp16_pv and not args.stage_active_kv
         transpose = transpose and args.page_size % k == 0 and args.dim >= 32 and (args.dim & (args.dim - 1)) == 0

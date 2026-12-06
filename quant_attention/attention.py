@@ -89,7 +89,8 @@ def _attention(
     ORDERED_PAGES: tl.constexpr, DIRECT_NIBBLES: tl.constexpr, VECTOR_DECODE: tl.constexpr = False,
     HEAD_MAJOR_SCALES: tl.constexpr = False, FOLD_VALUE_SCALE: tl.constexpr = False,
     TRANSPOSE_V: tl.constexpr = False, PAGE_TILES: tl.constexpr = False,
-    QUERY_HEAD_GROUP: tl.constexpr = 1,
+    QUERY_HEAD_GROUP: tl.constexpr = 1, K_TME_DESC=None, V_TME_DESC=None,
+    MUSA_TME: tl.constexpr = False, Q_TME_DESC=None, Q_TME: tl.constexpr = False,
 ):
     query_block = tl.program_id(0)
     head = tl.program_id(1)
@@ -134,7 +135,10 @@ def _attention(
         write_query = valid_query
     depth = tl.arange(0, BLOCK_D)
     value_dim = tl.arange(0, BLOCK_V)
-    if PACKED:
+    if Q_TME:
+        first_query = tl.where(query_block_valid, token_start + query0, 0).to(tl.int32)
+        q_codes = Q_TME_DESC.load([first_query, (head % HEADS) * Q_WIDTH])
+    elif PACKED:
         q_codes = load_packed_matrix(q_ptr, q_row, valid_query, Q_WIDTH, Q_STRIDE, BLOCK_D, DIRECT_NIBBLES)
     else:
         q_codes = load_codes(
@@ -143,9 +147,14 @@ def _attention(
         )
     q_scales = tl.load(qs_ptr + q_row, valid_query, other=0.0)
 
+    TRANSPOSE_PV: tl.constexpr = MUSA_TME and QUERIES > 1
+    REDUCE_K: tl.constexpr = 0 if TRANSPOSE_PV else 1
     row_max = tl.full((BLOCK_Q,), -float("inf"), tl.float32)
     row_sum = tl.zeros((BLOCK_Q,), tl.float32)
-    numerator = tl.zeros((BLOCK_Q, BLOCK_V), tl.float32)
+    if TRANSPOSE_PV:
+        numerator = tl.zeros((BLOCK_V, BLOCK_Q), tl.float32)
+    else:
+        numerator = tl.zeros((BLOCK_Q, BLOCK_V), tl.float32)
     key0 = split * KEYS_PER_SPLIT
     end = tl.minimum(key0 + KEYS_PER_SPLIT, seq_len)
     if CAUSAL:
@@ -188,7 +197,13 @@ def _attention(
             k_row, v_row, ks_row, vs_row = kv_row, kv_row, kv_row, kv_row
             k_stride: tl.constexpr = Q_STRIDE
             v_stride: tl.constexpr = V_STRIDE
-        if PAGE_TILES:
+        if MUSA_TME:
+            safe_page = tl.where((page >= 0) & (page < PAGES), page, 0).to(tl.int32)
+            key_page_rows: tl.constexpr = K_PAGE_STRIDE // (KV_HEADS * Q_WIDTH)
+            k_tile = K_TME_DESC.load([safe_page * key_page_rows + start % PAGE_SIZE,
+                                      (kv_head % KV_HEADS) * Q_WIDTH])
+            k_codes = tl.trans(k_tile)
+        elif PAGE_TILES:
             # Read a whole affine tile from one safe page. Invalid keys are masked in the scores.
             safe_page = tl.where((page >= 0) & (page < PAGES), page, 0)
             k_offset = safe_page * K_PAGE_STRIDE + (kv_head % KV_HEADS) * Q_STRIDE
@@ -203,44 +218,61 @@ def _attention(
                 k_stride, False, True,
             ))
         k_scales = tl.load(ks_ptr + ks_row, loadable_key, other=0.0)
-        if VECTOR_DECODE:
-            # FP32 represents the integer products and sums exactly at this head width.
-            qk = tl.sum(q_codes[:, None, :].to(tl.float32)
-                        * tl.trans(k_codes)[None, :, :].to(tl.float32), axis=2)
+        if TRANSPOSE_PV:
+            # Keep scores and P in key-major order through the second SQMMA.
+            qk = tl.dot(tl.trans(k_codes), tl.trans(q_codes), out_dtype=tl.int32)
+            scores = qk.to(tl.float32) * (k_scales[:, None] * q_scales[None, :] * SCALE_LOG2)
         else:
-            qk = tl.dot(q_codes, k_codes, out_dtype=tl.int32)
-        scores = qk.to(tl.float32) * (q_scales[:, None] * k_scales[None, :] * SCALE_LOG2)
+            if VECTOR_DECODE:
+                # FP32 represents the integer products and sums exactly at this head width.
+                qk = tl.sum(q_codes[:, None, :].to(tl.float32)
+                            * tl.trans(k_codes)[None, :, :].to(tl.float32), axis=2)
+            else:
+                qk = tl.dot(q_codes, k_codes, out_dtype=tl.int32)
+            scores = qk.to(tl.float32) * (q_scales[:, None] * k_scales[None, :] * SCALE_LOG2)
         if LOG2_GRID:
             scores = tl.floor(scores + 0.5)
         valid = valid_query[:, None] & valid_key[None, :]
         if CAUSAL:
             if GROUP_DECODE:
                 valid = valid & (key[None, :] <= query_base)
-            elif PAGE_TILES:
+            elif PAGE_TILES or MUSA_TME:
                 if start + BLOCK_K > query0 // QUERY_HEAD_GROUP + query_base + 1:
                     valid = valid & (key[None, :] <= query_token[:, None] + query_base)
             else:
                 valid = valid & (key[None, :] <= query_token[:, None] + query_base)
+        if TRANSPOSE_PV:
+            valid = tl.trans(valid)
         scores = tl.where(valid, scores, -float("inf"))
-        new_max = tl.maximum(row_max, tl.max(scores, axis=1))
+        new_max = tl.maximum(row_max, tl.max(scores, axis=REDUCE_K))
         finite_max = tl.where(new_max == -float("inf"), 0.0, new_max)
         history = exp_weight(row_max - finite_max, LOG2_GRID)
-        weights = exp_weight(scores - finite_max[:, None], LOG2_GRID)
-        row_sum = row_sum * history + tl.sum(weights, axis=1)
+        if TRANSPOSE_PV:
+            weights = exp_weight(scores - finite_max[None, :], LOG2_GRID)
+        else:
+            weights = exp_weight(scores - finite_max[:, None], LOG2_GRID)
+        row_sum = row_sum * history + tl.sum(weights, axis=REDUCE_K)
 
-        if FOLD_VALUE_SCALE:
+        if FOLD_VALUE_SCALE or (MUSA_TME and QUERIES > 1):
             weighted = weights
         else:
             v_scales = tl.load(vs_ptr + vs_row, loadable_key, other=0.0)
             weighted = weights * v_scales[None, :]
-        numerator = numerator * history[:, None]
+        if TRANSPOSE_PV:
+            numerator = numerator * history[None, :]
+        else:
+            numerator = numerator * history[:, None]
         if PV_INT8:
             p_scale = tl.max(weighted, axis=1) * (1.0 / 255.0)
             denominator = tl.maximum(p_scale, 1.0e-30)
             probabilities = tl.minimum(tl.floor(weighted / denominator[:, None] + 0.5), 255.0)
             if not VECTOR_DECODE:
                 p_codes = (probabilities - 128.0).to(tl.int8)
-        if PAGE_TILES:
+        if MUSA_TME:
+            value_page_rows: tl.constexpr = V_PAGE_STRIDE // (KV_HEADS * V_WIDTH)
+            v_codes = V_TME_DESC.load([safe_page * value_page_rows + start % PAGE_SIZE,
+                                       (kv_head % KV_HEADS) * V_WIDTH])
+        elif PAGE_TILES:
             v_offset = safe_page * V_PAGE_STRIDE + (kv_head % KV_HEADS) * (V_WIDTH * PAGE_SIZE)
             v_codes = _load_page_tile(v_ptr, v_offset, start % PAGE_SIZE, PAGE_SIZE, V_WIDTH,
                                        1, BLOCK_K, True)
@@ -269,6 +301,8 @@ def _attention(
                     value_sum = tl.sum(v_codes.to(tl.int32), axis=0)
                 pv += value_sum[None, :] * 128
             numerator += pv.to(tl.float32) * p_scale[:, None]
+        elif TRANSPOSE_PV:
+            numerator = tl.dot(tl.trans(v_codes).to(tl.float16), weighted.to(tl.float16), numerator)
         else:
             numerator = tl.dot(weighted.to(tl.float16), v_codes.to(tl.float16), numerator)
         row_max = new_max
@@ -284,7 +318,12 @@ def _attention(
         tl.store(sum_ptr + target_row, row_sum, write_query)
     else:
         target_row = q_row
-        numerator = numerator / tl.maximum(row_sum[:, None], 1.0)
+        if TRANSPOSE_PV:
+            numerator = numerator / tl.maximum(row_sum[None, :], 1.0)
+        else:
+            numerator = numerator / tl.maximum(row_sum[:, None], 1.0)
+    if TRANSPOSE_PV:
+        numerator = tl.trans(numerator)
     tl.store(
         output_ptr + target_row[:, None] * OUT_STRIDE + value_dim[None, :], numerator,
         write_query[:, None] & (value_dim[None, :] < OUT_STRIDE),
@@ -342,7 +381,7 @@ def low_bit_paged_attention(
     carry_pv: bool = False, num_stages: int | None = None,
     fold_value_scale: bool = False, num_warps: int = 4, transpose_value_pages: bool = False,
     query_head_group: int = 1,
-    use_tuned_tile: bool = True,
+    use_tuned_tile: bool = True, musa_tme: bool = False,
 ) -> torch.Tensor:
     """Read paged KV for trailing queries, optionally using fixed value head scales.
 
@@ -354,6 +393,7 @@ def low_bit_paged_attention(
     Transposing INT8 V pages places the reduction dimension of FP16 PV contiguously.
     Prefill tiles can group multiple query heads that share the same KV head.
     A matching FLAGOS_TLE_PAGED_TUNING profile supplies prefill launch parameters.
+    Compatible MUSA prefill and decode tiles can read pages through TME.
     """
     if num_stages is not None and num_stages < 1:
         raise ValueError("num_stages must be positive")
@@ -363,7 +403,8 @@ def low_bit_paged_attention(
         raise ValueError("paired prefill PV requires running_max")
     if carry_pv and not paired_pv:
         raise ValueError("carry_pv requires paired prefill PV")
-    if transpose_value_pages and (q.bits != 8 or pv_int8 or stage_active_kv or value_head_scales is not None):
+    if ((transpose_value_pages or v.page_transposed)
+            and (q.bits != 8 or pv_int8 or stage_active_kv or value_head_scales is not None)):
         raise ValueError("transposed V pages require paged INT8 V with per-token scales and FP16 PV")
     _, page_size, kv_heads = paged_cache_shape(k, v)
     if fold_value_scale:
@@ -419,7 +460,7 @@ def low_bit_paged_attention(
                              paired_pv=paired_pv, carry_pv=carry_pv,
                              num_stages=num_stages, fold_value_scale=fold_value_scale,
                              num_warps=num_warps, transpose_value_pages=transpose_value_pages,
-                             query_head_group=query_head_group)
+                              query_head_group=query_head_group, musa_tme=musa_tme)
 
 
 def _pad_dense_packed_rows(rows: QuantizedRows) -> QuantizedRows:
@@ -433,11 +474,60 @@ def _pad_dense_packed_rows(rows: QuantizedRows) -> QuantizedRows:
     return QuantizedRows(codes, rows.scales, width, rows.bits)
 
 
+@triton.jit
+def _musa_prefill_stage_values(
+    codes, scales, dest, ROWS: tl.constexpr, PAGE_ROWS: tl.constexpr,
+    CODE_PAGE: tl.constexpr, SCALE_PAGE: tl.constexpr, WIDTH: tl.constexpr, TILE: tl.constexpr,
+    TRANSPOSED_HEADS: tl.constexpr = 0,
+):
+    row = tl.program_id(0) * TILE + tl.arange(0, TILE)
+    column = tl.arange(0, WIDTH)
+    page, slot = row // PAGE_ROWS, row % PAGE_ROWS
+    if TRANSPOSED_HEADS:
+        page_size: tl.constexpr = PAGE_ROWS // TRANSPOSED_HEADS
+        head, token = slot % TRANSPOSED_HEADS, slot // TRANSPOSED_HEADS
+        source = (page * CODE_PAGE + head * WIDTH * page_size + token)[:, None] + column[None, :] * page_size
+    else:
+        source = (page * CODE_PAGE + slot * WIDTH)[:, None] + column[None, :]
+    value = tl.load(codes + source, row[:, None] < ROWS, 0).to(tl.float32)
+    scale = tl.load(scales + page * SCALE_PAGE + slot, row < ROWS, 0)
+    tl.store(dest + row[:, None] * WIDTH + column[None, :], value * scale[:, None], row[:, None] < ROWS)
+
+
+def _musa_kv_descriptors(k_codes, v_codes, v_scales, *, dequantize_v, value_transposed=False):
+    if any(codes.data_ptr() % 16 or codes.stride(0) % codes.stride(1) for codes in (k_codes, v_codes)):
+        return None, None, v_codes
+
+    from triton.tools.tensor_descriptor import TensorDescriptor
+
+    staged_v = v_codes
+    if dequantize_v:
+        # Apply V's per-row scale once before the FP16 PV loop in prefill.
+        pages, slots, heads, width = v_codes.shape
+        page_rows = slots * heads
+        rows = pages * page_rows
+        staged_v = torch.empty(v_codes.shape, dtype=torch.float16, device=v_codes.device)
+        _musa_prefill_stage_values[(triton.cdiv(rows, 16),)](
+            v_codes, v_scales, staged_v, rows, page_rows, v_codes.stride(0), v_scales.stride(0), width, 16,
+            TRANSPOSED_HEADS=heads if value_transposed else 0, num_warps=4,
+        )
+    descriptors = []
+    for codes in (k_codes, staged_v):
+        pages, slots, heads, width = codes.shape
+        row_width = heads * width
+        page_rows = codes.stride(0) // row_width
+        # Flatten the page stride into physical rows so the descriptor skips the per-page scale storage.
+        physical_rows = (pages - 1) * page_rows + slots
+        descriptors.append(TensorDescriptor(codes, [physical_rows, row_width], [row_width, 1], [slots, width]))
+    return *descriptors, staged_v
+
+
 def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, block_queries,
                       block_keys, keys_per_split, grouped_decode, output_dtype, out, paged=None,
                       reuse_value_sums=False, ordered_pages=False, value_head_scales=None, running_max=False,
                       paired_pv=False, carry_pv=False, num_stages=None,
-                      fold_value_scale=False, num_warps=4, transpose_value_pages=False, query_head_group=1):
+                       fold_value_scale=False, num_warps=4, transpose_value_pages=False, query_head_group=1,
+                       musa_tme=False):
     batch, heads, kv_heads, queries, keys, start = shape
     device = q.codes.device
     if device.type == "cpu":
@@ -567,6 +657,7 @@ def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, b
     page_tiles = (device.type == "cuda" and transpose_value_pages and page_size % block_keys == 0
                   and q.width == block_d and v.width == block_v)
     value_codes = v.codes
+    load_transposed_values = transpose_value_pages or v.page_transposed
     if transpose_value_pages:
         value_pages = v.codes.permute(0, 2, 3, 1)
         if page_tiles:
@@ -574,7 +665,27 @@ def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, b
             value_codes = value_pages.to(dtype=torch.float16, memory_format=torch.contiguous_format)
         else:
             value_codes = value_pages.contiguous()
-    stages = num_stages if num_stages is not None else (1 if block_queries >= 128 else 2)
+    k_tme_desc = v_tme_desc = q_tme_desc = None
+    tme_prefill = queries > 1 and splits == 1 and block_queries == 32
+    tme_decode = group_decode and block_queries == 16 and keys_per_split == 512
+    if (musa_tme and device.type == "musa" and paged is not None and causal
+            and q.bits == 8 and not pv_int8 and not log2 and not ordered_pages and not transpose_value_pages
+            and not fold_value_scale and (not v.page_transposed or tme_prefill)
+            and (tme_prefill or tme_decode) and page_size == block_keys == 64
+            and query_width == value_width == 128 and num_warps == 4 and query_head_group == 1):
+        k_tme_desc, v_tme_desc, value_codes = _musa_kv_descriptors(
+            k.codes, value_codes, v_scales, dequantize_v=tme_prefill, value_transposed=v.page_transposed,
+        )
+        if v_tme_desc is not None:
+            load_transposed_values = False
+    if (tme_prefill and k_tme_desc is not None and q.codes.is_contiguous()
+            and total_query_tokens % block_queries == 0 and q.codes.data_ptr() % 16 == 0):
+        from triton.tools.tensor_descriptor import TensorDescriptor
+
+        row_width = heads * query_width
+        q_tme_desc = TensorDescriptor(q.codes, [total_query_tokens, row_width], [row_width, 1],
+                                      [block_queries, query_width])
+    stages = num_stages if num_stages is not None else (1 if k_tme_desc is not None or block_queries >= 128 else 2)
     _attention[(triton.cdiv(grid_rows, block_queries), grid_heads, splits)](
         q.codes, k.codes, value_codes, q.scales, k_scales, v_scales, partial, row_max, row_sum,
         table, lengths, offsets, value_sums,
@@ -584,7 +695,8 @@ def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, b
         k.codes.stride(0), value_codes.stride(0), k_scales.stride(0), v_scales.stride(0),
         total_query_tokens, splits, keys_per_split,
         block_queries, block_keys, block_d, block_v, reuse_value_sums, ordered_pages, direct_nibbles, vector_decode,
-        head_major_scales, fold_value_scale, transpose_value_pages, page_tiles, query_head_group,
+        head_major_scales, fold_value_scale, load_transposed_values, page_tiles, query_head_group,
+        k_tme_desc, v_tme_desc, k_tme_desc is not None, q_tme_desc, q_tme_desc is not None,
         num_warps=num_warps, num_stages=stages,
     )
     if splits > 1:

@@ -54,7 +54,7 @@ def latency_samples(fn, accelerator, warmup, repeats):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--device", required=True, choices=("cuda", "npu"))
+    parser.add_argument("--device", required=True, choices=("cuda", "musa", "npu"))
     parser.add_argument("--int8-checkpoint", type=Path)
     parser.add_argument("--float-checkpoint", type=Path)
     parser.add_argument("--tp-size", type=int, default=1)
@@ -62,6 +62,7 @@ def main():
     parser.add_argument("--rows", nargs="+", type=int, default=(1, 8, 64, 128))
     parser.add_argument("--warmup", type=int, default=20)
     parser.add_argument("--repeats", type=int, default=50)
+    parser.add_argument("--graph", action="store_true", help="time device graph replays")
     args = parser.parse_args()
     if bool(args.float_checkpoint) != bool(args.int8_checkpoint):
         parser.error("supply both checkpoint paths to measure published weights")
@@ -79,6 +80,18 @@ def main():
 
         def quantize(value):
             return torch_npu.npu_dynamic_quant(value)
+    elif args.device == "musa":
+        import torch_musa
+
+        from quant_attention.tensors import quantize_rows
+
+        accelerator = torch.musa
+        vendor_linear = torch.nn.functional.linear
+        vendor_name = "PyTorch/MUSA FP16 linear"
+
+        def quantize(value):
+            rows = quantize_rows(value)
+            return rows.codes, rows.scales
     else:
         from vllm import _custom_ops
 
@@ -92,7 +105,10 @@ def main():
             return quant, scale
 
     import triton
-    from int8_gemm import scaled_int8_gemm
+    if __package__:
+        from .int8_gemm import scaled_int8_gemm
+    else:
+        from int8_gemm import scaled_int8_gemm
 
     accelerator.set_device(0)
     device = torch.device(f"{args.device}:0")
@@ -131,10 +147,33 @@ def main():
         error = ((actual - reference).norm() / reference.norm()).item()
         if not error < 0.01:
             raise AssertionError(f"same-quantization relative L2 for M={rows}: {error:.8g}")
-        before = statistics.median(latency_samples(vendor, accelerator, args.warmup, args.repeats))
-        kernel = statistics.median(latency_samples(lowbit, accelerator, args.warmup, args.repeats))
-        with_quant = statistics.median(
-            latency_samples(lowbit_with_quantization, accelerator, args.warmup, args.repeats)
+        operations = (vendor, lowbit, lowbit_with_quantization)
+        graphs = []
+        calls_per_graph = 1
+        if args.graph:
+            from quant_attention.benchmark import capture_graph
+
+            # Capture independent calls together to amortize graph submission
+            # and event overhead on short GEMMs.
+            calls_per_graph = 32
+            for operation in operations:
+                expected = operation().clone()
+                accelerator.synchronize()
+
+                def repeated_operation():
+                    for _ in range(calls_per_graph):
+                        result = operation()
+                    return result
+
+                graph, result = capture_graph(accelerator, repeated_operation)
+                graph.replay()
+                accelerator.synchronize()
+                torch.testing.assert_close(result, expected, atol=0, rtol=0)
+                graphs.append(graph)
+            operations = tuple(graph.replay for graph in graphs)
+        before, kernel, with_quant = (
+            statistics.median(latency_samples(operation, accelerator, args.warmup, args.repeats)) / calls_per_graph
+            for operation in operations
         )
         print("INT8_GEMM_BENCH " + json.dumps({
             "vendor_fp16": vendor_name,
@@ -147,6 +186,8 @@ def main():
             "tp_size": args.tp_size,
             "tp_rank": args.tp_rank,
             "samples_per_arm": args.repeats,
+            "timing": "device_graph" if args.graph else "device_event",
+            "calls_per_graph": calls_per_graph,
             "relative_l2": error,
             "vendor_fp16_us": before,
             "int8_gemm_us": kernel,

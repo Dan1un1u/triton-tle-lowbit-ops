@@ -1,0 +1,60 @@
+{
+  "gate_precision": {
+    "gate_up": "INT8 × INT8 with INT32 accumulation, FP32 scale and BF16 output",
+    "decode": "uses the original W13 weight layout in the full-request A/B"
+  },
+  "gate_layout": {
+    "layers": [
+      0,
+      23,
+      47
+    ],
+    "graph_replays": 127,
+    "fixture_tokens": [
+      1,
+      775,
+      3701,
+      8082
+    ],
+    "invalid_route_included": true,
+    "bf16_hidden_codes_and_scales_bitwise": true,
+    "same_layer_calls_per_graph": 4,
+    "per_layer_pairs_us": [
+      {
+        "control_us": 37.64333327611288,
+        "packed_us": 37.32333332300186
+      },
+      {
+        "control_us": 36.803332467873894,
+        "packed_us": 36.25999887784322
+      },
+      {
+        "control_us": 36.81999941666921,
+        "packed_us": 36.41666720310847
+      },
+      {
+        "control_us": 36.85333331425985,
+        "packed_us": 36.6966649889946
+      },
+      {
+        "control_us": 37.35333184401194,
+        "packed_us": 37.24000106255213
+      },
+      {
+        "control_us": 36.859999100367226,
+        "packed_us": 36.929999788602196
+      },
+      {
+        "control_us": 36.94000095129013,
+        "packed_us": 37.45333353678385
+      }
+    ],
+    "median_paired_saving_us": 0.15666832526525099
+  },
+  "down_vs_mate_fp16": {
+    "0": 1.146325364449427,
+    "23": 1.165286954843453,
+    "47": 1.1721739659792068
+  },
+  "down_selected": "staged-both"
+}

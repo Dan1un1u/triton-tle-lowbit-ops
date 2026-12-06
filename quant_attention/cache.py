@@ -24,7 +24,8 @@ def _quantize_token_row(
     TOKEN_STRIDE: tl.constexpr, HEAD_STRIDE: tl.constexpr, STORAGE_WIDTH: tl.constexpr,
     SLOT_COUNT: tl.constexpr, PACKED: tl.constexpr, PAGED: tl.constexpr, BLOCK: tl.constexpr,
     PAGE_SIZE: tl.constexpr, CODE_PAGE_STRIDE: tl.constexpr, SCALE_PAGE_STRIDE: tl.constexpr,
-    VECTOR_SCALE_DIVISION: tl.constexpr, head_scales=None,
+    VECTOR_SCALE_DIVISION: tl.constexpr, head_scales=None, PAGE_TRANSPOSED: tl.constexpr = False,
+    PAGE_HEAD_MAJOR: tl.constexpr = False,
 ):
     active = (slot >= 0) & (slot < SLOT_COUNT)
     base = source + token * TOKEN_STRIDE + head * HEAD_STRIDE
@@ -51,8 +52,14 @@ def _quantize_token_row(
         scale = tl.load(head_scales + head)
     if PAGED:
         page = slot.to(tl.int64) // PAGE_SIZE
-        in_page = (slot % PAGE_SIZE) * HEADS + head
-        code_offset = page * CODE_PAGE_STRIDE + in_page * STORAGE_WIDTH
+        page_slot = slot % PAGE_SIZE
+        in_page = page_slot * HEADS + head
+        if PAGE_TRANSPOSED:
+            code_offset = page * CODE_PAGE_STRIDE + head * STORAGE_WIDTH * PAGE_SIZE + page_slot
+        elif PAGE_HEAD_MAJOR:
+            code_offset = page * CODE_PAGE_STRIDE + (head * PAGE_SIZE + page_slot) * STORAGE_WIDTH
+        else:
+            code_offset = page * CODE_PAGE_STRIDE + in_page * STORAGE_WIDTH
         scale_offset = page * SCALE_PAGE_STRIDE + in_page
     else:
         scale_offset = slot.to(tl.int64) * HEADS + head
@@ -63,7 +70,8 @@ def _quantize_token_row(
         tl.store(codes + code_offset + byte, (low | (high << 4)).to(tl.uint8), active & (byte < STORAGE_WIDTH))
     else:
         quant = _round_and_clamp(value, scale, qmax)
-        tl.store(codes + code_offset + dim, quant, active & (dim < WIDTH))
+        dim_stride: tl.constexpr = PAGE_SIZE if PAGE_TRANSPOSED else 1
+        tl.store(codes + code_offset + dim * dim_stride, quant, active & (dim < WIDTH))
     tl.store(scales + scale_offset, scale, active)
 
 
@@ -74,6 +82,7 @@ def _quantize_token_heads(
     SLOT_COUNT: tl.constexpr, PACKED: tl.constexpr, PAGED: tl.constexpr, BLOCK: tl.constexpr,
     PAGE_SIZE: tl.constexpr, CODE_PAGE_STRIDE: tl.constexpr, SCALE_PAGE_STRIDE: tl.constexpr,
     VECTOR_SCALE_DIVISION: tl.constexpr, ROW_START: tl.constexpr, head_scales=None,
+    PAGE_TRANSPOSED: tl.constexpr = False, PAGE_HEAD_MAJOR: tl.constexpr = False,
 ):
     row = tl.program_id(0) + ROW_START
     token, head = row // HEADS, row % HEADS
@@ -84,7 +93,7 @@ def _quantize_token_heads(
     _quantize_token_row(
         source, codes, scales, token, head, slot, HEADS, WIDTH, TOKEN_STRIDE, HEAD_STRIDE, STORAGE_WIDTH,
         SLOT_COUNT, PACKED, PAGED, BLOCK, PAGE_SIZE, CODE_PAGE_STRIDE, SCALE_PAGE_STRIDE, VECTOR_SCALE_DIVISION,
-        head_scales,
+        head_scales, PAGE_TRANSPOSED, PAGE_HEAD_MAJOR,
     )
 
 
@@ -99,6 +108,7 @@ def _quantize_qkv(
     SLOTS: tl.constexpr, PAGE_SIZE: tl.constexpr, K_CODE_PAGE: tl.constexpr, K_SCALE_PAGE: tl.constexpr,
     V_CODE_PAGE: tl.constexpr, V_SCALE_PAGE: tl.constexpr,
     VECTOR_SCALE_DIVISION: tl.constexpr, ROW_START: tl.constexpr, value_head_scales=None,
+    V_PAGE_TRANSPOSED: tl.constexpr = False, K_HEAD_MAJOR: tl.constexpr = False,
 ):
     row = tl.program_id(0) + ROW_START
     token, head = row // Q_HEADS, row % Q_HEADS
@@ -109,10 +119,12 @@ def _quantize_qkv(
         slot = tl.load(slots + token)
         _quantize_token_row(key, k_codes, k_scales, token, head, slot, KV_HEADS, WIDTH,
                             K_TOKEN_STRIDE, K_HEAD_STRIDE, STORAGE, SLOTS, PACKED, True, BLOCK,
-                            PAGE_SIZE, K_CODE_PAGE, K_SCALE_PAGE, VECTOR_SCALE_DIVISION)
+                            PAGE_SIZE, K_CODE_PAGE, K_SCALE_PAGE, VECTOR_SCALE_DIVISION,
+                            PAGE_HEAD_MAJOR=K_HEAD_MAJOR)
         _quantize_token_row(value, v_codes, v_scales, token, head, slot, KV_HEADS, V_WIDTH,
                             V_TOKEN_STRIDE, V_HEAD_STRIDE, V_STORAGE, SLOTS, PACKED, True, V_BLOCK,
-                            PAGE_SIZE, V_CODE_PAGE, V_SCALE_PAGE, VECTOR_SCALE_DIVISION, value_head_scales)
+                             PAGE_SIZE, V_CODE_PAGE, V_SCALE_PAGE, VECTOR_SCALE_DIVISION, value_head_scales,
+                             V_PAGE_TRANSPOSED)
 
 
 @triton.jit
@@ -149,11 +161,15 @@ def allocate_paged_kv(
     ) for width in (key_width, value_width))
 
 
-def view_reserved_kv_page(storage: torch.Tensor, bits: int) -> QuantizedRows:
+def view_reserved_kv_page(
+    storage: torch.Tensor, bits: int, *, transpose: bool = False, head_major: bool = False,
+) -> QuantizedRows:
     """Place the packed rows and FP32 scales within each existing native cache page."""
     if (bits not in (4, 8) or storage.ndim != 4 or not storage.is_contiguous()
             or storage.dtype not in (torch.float16, torch.bfloat16) or min(storage.shape) < 1):
         raise ValueError("use a contiguous native FP16/BF16 KV cache and 4-bit or 8-bit storage")
+    if (transpose or head_major) and (bits != 8 or (transpose and head_major)):
+        raise ValueError("use only one alternative INT8 page layout")
     pages, slots, heads, width = storage.shape
     code_width = (width + 1) // 2 if bits == 4 else width
     byte_count = slots * heads * code_width
@@ -163,11 +179,18 @@ def view_reserved_kv_page(storage: torch.Tensor, bits: int) -> QuantizedRows:
     if page_bytes % 4 or storage.storage_offset() * storage.element_size() % 4 or scale_end > page_bytes:
         raise ValueError("native cache pages need aligned room for codes and FP32 scales")
     raw = storage.view(torch.uint8).reshape(pages, page_bytes)
-    codes = raw[:, :byte_count].view(pages, slots, heads, code_width)
+    codes = raw[:, :byte_count]
     if bits == 8:
         codes = codes.view(torch.int8)
+    if transpose:
+        codes = codes.view(pages, heads, code_width, slots).permute(0, 3, 1, 2)
+    elif head_major:
+        codes = codes.view(pages, heads, slots, code_width).permute(0, 2, 1, 3)
+    else:
+        codes = codes.view(pages, slots, heads, code_width)
     scales = raw[:, scale_start:scale_end].view(torch.float32).view(pages, slots, heads)
-    return QuantizedRows(codes, scales, width, bits, page_strided=True)
+    return QuantizedRows(codes, scales, width, bits, page_strided=True,
+                         page_transposed=transpose, page_head_major=head_major)
 
 
 def _write_rows(source: torch.Tensor, output: QuantizedRows, slots: torch.Tensor | None, capacity: int,
@@ -178,6 +201,7 @@ def _write_rows(source: torch.Tensor, output: QuantizedRows, slots: torch.Tensor
     page_size = 1 if slots is None else output.codes.shape[1]
     on_npu = source.device.type == "npu"
     if (on_npu and slots is not None and output.bits == 8 and output.page_strided
+            and not (output.page_transposed or output.page_head_major)
             and (tokens, heads, width, page_size) == (8192, 2, 128, 128)
             and source.dtype in (torch.float16, torch.bfloat16)
             and torch.npu.get_device_name(source.device) == "Ascend910_9382"):
@@ -190,7 +214,8 @@ def _write_rows(source: torch.Tensor, output: QuantizedRows, slots: torch.Tensor
             source, output.codes, output.scales, slots if slots is not None else output.scales,
             heads, width, source.stride(0), source.stride(1), output.codes.shape[-1], capacity,
             output.bits == 4, slots is not None, max(2, triton.next_power_of_2(width)),
-            page_size, output.codes.stride(0), output.scales.stride(0), on_npu, start, head_scales, num_warps=4,
+            page_size, output.codes.stride(0), output.scales.stride(0), on_npu, start, head_scales,
+            PAGE_TRANSPOSED=output.page_transposed, PAGE_HEAD_MAJOR=output.page_head_major, num_warps=4,
         )
 
 
@@ -295,7 +320,8 @@ def quantize_qkv_to_paged(
             query.stride(0), query.stride(1), key.stride(0), key.stride(1), value.stride(0), value.stride(1),
             k_cache.bits == 4, max(2, triton.next_power_of_2(width)), max(2, triton.next_power_of_2(v_cache.width)),
             capacity, page_size, k_cache.codes.stride(0), k_cache.scales.stride(0),
-            v_cache.codes.stride(0), v_cache.scales.stride(0), on_npu, start, value_head_scales, num_warps=4,
+            v_cache.codes.stride(0), v_cache.scales.stride(0), on_npu, start, value_head_scales,
+            V_PAGE_TRANSPOSED=v_cache.page_transposed, K_HEAD_MAJOR=k_cache.page_head_major, num_warps=4,
         )
     return result
 

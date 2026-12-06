@@ -93,7 +93,7 @@ def qwen3_rmsnorm_quant(x, residual, gamma, *, out=None):
     return out
 
 
-def rmsnorm_bf16(x, gamma, eps, *, residual=None, quantize=False, pack_codes=False):
+def rmsnorm_bf16(x, gamma, eps, *, residual=None, quantize=False, pack_codes=False, num_warps=4):
     """Return BF16 normalized data, residual and optional per-row INT8 data."""
     width = x.shape[-1]
     if x.dtype != torch.bfloat16 or width not in (128, 2048) or gamma.shape != (width,) or gamma.dtype != x.dtype:
@@ -109,5 +109,5 @@ def rmsnorm_bf16(x, gamma, eps, *, residual=None, quantize=False, pack_codes=Fal
         _rmsnorm[(rows,)](x.contiguous(), residual.contiguous() if residual is not None else None,
                           gamma.contiguous(), codes, scales, next_residual, out,
                           width, eps, residual is not None, quantize, True, pack_codes,
-                          num_warps=4, enable_fp_fusion=False)
+                          num_warps=num_warps, enable_fp_fusion=False)
     return out, next_residual, (codes, scales) if quantize else None

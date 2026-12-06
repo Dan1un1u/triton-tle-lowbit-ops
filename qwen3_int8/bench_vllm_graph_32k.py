@@ -82,7 +82,7 @@ class FixedOutputTokens:
     def __call__(self, logits, spec_decode_metadata):
         result = self.original(logits, spec_decode_metadata)
         # vLLM 0.24 can invoke the sampler for intermediate prefill chunks.
-        if self.index is None or self.runner.discard_request_mask.np[0]:
+        if result is None or self.index is None or self.runner.discard_request_mask.np[0]:
             return result
         sampled = result.sampled_token_ids
         if (spec_decode_metadata is not None or result.logprobs_tensors is not None

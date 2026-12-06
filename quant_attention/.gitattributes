@@ -1,0 +1,3 @@
+# Preserve mixed line endings in the original S5000 replay snapshot.
+attention.py -text whitespace=cr-at-eol
+benchmark.py -text whitespace=cr-at-eol

@@ -1,0 +1,50 @@
+{
+  "graph_replays": 127,
+  "correctness_cases": [
+    {
+      "cross_chunk_l2": {
+        "8192": 6.311985998763703e-06,
+        "16384": 4.983096005162224e-06
+      },
+      "pytorch_l2": 7.771647506160662e-05
+    },
+    {
+      "cross_chunk_l2": {
+        "8192": 4.034914582007332e-06,
+        "16384": 3.7592392345686676e-06
+      },
+      "pytorch_l2": 0.00019021896878257394
+    },
+    {
+      "cross_chunk_l2": {
+        "8192": 5.811467417515814e-05,
+        "16384": 4.5345161197474226e-05
+      },
+      "pytorch_l2": 0.0006784750148653984
+    }
+  ],
+  "with_packing_ms": {
+    "fp16": 32.66379928588867,
+    "low_bit": 32.43935775756836
+  },
+  "input_ready_ms": {
+    "fp16": 32.068878173828125,
+    "low_bit": 31.79619789123535
+  },
+  "history_resources": {
+    "registers": 75,
+    "local_bytes": 0,
+    "static_shared": 256,
+    "dynamic_shared": 90880,
+    "threads": 768,
+    "resident_blocks_per_mp": 2
+  },
+  "tail_resources": {
+    "registers": 105,
+    "local_bytes": 0,
+    "static_shared": 256,
+    "dynamic_shared": 82944,
+    "threads": 512,
+    "resident_blocks_per_mp": 2
+  }
+}

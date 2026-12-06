@@ -1,0 +1,753 @@
+{
+  "formal_run": {
+    "report_dir": "/data/flagos-qwen3-s5000/reports/official-v028-head-major-key-candidate-1796516293",
+    "sampler": {
+      "input_token_sha256": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+      "output_token_sha256": "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e",
+      "effective_graph": "FULL_DECODE_ONLY",
+      "effective_kv_blocks": 515
+    },
+    "identical_options": {
+      "model": "/models/int8",
+      "tokenizer": "/models/float",
+      "tensor_parallel_size": 1,
+      "dtype": "bfloat16",
+      "enforce_eager": false,
+      "max_model_len": 32896,
+      "max_num_batched_tokens": 8192,
+      "max_num_seqs": 1,
+      "block_size": 64,
+      "enable_chunked_prefill": true,
+      "enable_prefix_caching": false,
+      "gpu_memory_utilization": 0.95,
+      "num_gpu_blocks_override": 515,
+      "disable_log_stats": false,
+      "async_scheduling": true,
+      "compilation_config": {
+        "mode": 0,
+        "cudagraph_mode": "FULL_DECODE_ONLY",
+        "cudagraph_capture_sizes": [
+          1
+        ]
+      },
+      "worker_extension_cls": "backends.mthreads_s5000.bench_32k.GraphReplayWorker",
+      "attention_config": {
+        "backend": "TRITON_ATTN"
+      }
+    },
+    "medians": {
+      "prefill_s": 2.3849277989938855,
+      "decode_s": 1.2546745450235903,
+      "wall_s": 3.643203071318567,
+      "ttft_s": 2.3881845474243164,
+      "tpot_ms": 9.879327126170002
+    },
+    "sample_ranges_s": {
+      "wall_s": [
+        3.63666214607656,
+        3.6473228000104427
+      ],
+      "prefill_s": [
+        2.377634219825268,
+        2.389784464612603
+      ],
+      "decode_s": [
+        1.2539167683571577,
+        1.2555792145431042
+      ]
+    },
+    "phase_trace": {
+      "qkv_writeback": {
+        "calls": 6288,
+        "sum_ms": 151.36659099999926,
+        "mean_us": 24.072295006361323
+      },
+      "prefill_kv_pack": {
+        "calls": 192,
+        "sum_ms": 15.541843999999994,
+        "mean_us": 80.94710416666668
+      },
+      "decode_main": {
+        "calls": 6096,
+        "sum_ms": 323.99626100000114,
+        "mean_us": 53.14899294619423
+      },
+      "decode_combine": {
+        "calls": 6096,
+        "sum_ms": 68.19196499999994,
+        "mean_us": 11.186345964566929
+      }
+    },
+    "dispatch": {
+      "rank": 0,
+      "quant_methods": {
+        "UnquantizedEmbeddingMethod": 2,
+        "CompressedTensorsLinearMethod": 96,
+        "CompressedTensorsKVCacheMethod": 48,
+        "UnquantizedLinearMethod": 48,
+        "SharedW8A8Int8MoEMethod": 48
+      },
+      "linear_schemes": {
+        "SharedW8A8Int8Scheme": 96
+      },
+      "linear_kernels": {
+        "SharedW8A8Int8LinearKernel": 96
+      },
+      "attention_impls": {
+        "TritonAttentionImpl": 48
+      },
+      "graph_classes": [
+        "MUSAGraph"
+      ]
+    },
+    "profile_coverage": {
+      "prefill": {
+        "rmsnorm_int8": 384,
+        "qkv": 192,
+        "native_qkv_writeback": 192,
+        "native_head_major_key_write": 192,
+        "native_qkv_v_page_tile": 192,
+        "fused_qkv_cache": 192,
+        "head_major_scale_write": 192,
+        "kv_write": 192,
+        "attention_softmax": 192,
+        "o_proj": 192,
+        "prefill_gate_column_pack": 192,
+        "prefill_gate_shared_layout": 192,
+        "gate_up": 192,
+        "swiglu": 192,
+        "down": 192
+      },
+      "decode_capture": {
+        "wide_decode_rmsnorm": 192,
+        "rmsnorm_int8": 192,
+        "qkv": 96,
+        "packed_decode_projection": 192,
+        "native_qkv_writeback": 96,
+        "native_head_major_key_write": 96,
+        "fused_decode_qkv_cache": 96,
+        "head_major_scale_write": 96,
+        "kv_write": 96,
+        "decode_head_major_key": 96,
+        "head_major_scale_decode": 96,
+        "attention_softmax": 96,
+        "wide_decode_o_quantization": 96,
+        "o_proj": 96,
+        "decode_router_projection": 96,
+        "decode_router_topk": 96,
+        "fused_decode_gate_swiglu": 96,
+        "decode_gate_shared_layout": 96,
+        "fused_decode_down": 96,
+        "indexed_moe": 96,
+        "gate_up": 96,
+        "swiglu": 96,
+        "down": 96
+      }
+    }
+  },
+  "decode_key_layout": [
+    {
+      "mode": "head_major_key",
+      "capacity": 514,
+      "layers": [
+        0,
+        23,
+        47
+      ],
+      "replays": 127,
+      "calls_per_graph": 12,
+      "accuracy": [
+        {
+          "layer": 0,
+          "case": 0,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 23,
+          "case": 0,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 47,
+          "case": 0,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 0,
+          "case": 1,
+          "pytorch_l2": 8.192771019821521E-06,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 23,
+          "case": 1,
+          "pytorch_l2": 6.207838243454944E-09,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 47,
+          "case": 1,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 0,
+          "case": 2,
+          "pytorch_l2": 8.516110938217025E-06,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 23,
+          "case": 2,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 47,
+          "case": 2,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 0,
+          "case": 3,
+          "pytorch_l2": 1.744220239974833E-14,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 23,
+          "case": 3,
+          "pytorch_l2": 4.1991142199429706E-17,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 47,
+          "case": 3,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 0,
+          "case": 4,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 23,
+          "case": 4,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 47,
+          "case": 4,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 0,
+          "case": 5,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 23,
+          "case": 5,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 47,
+          "case": 5,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        }
+      ],
+      "unstable": [],
+      "measurements": {
+        "0": {
+          "control_us": 70.08333504199982,
+          "candidate_us": 68.8699980576833,
+          "paired_saving_us": 1.2133369843165127
+        },
+        "2": {
+          "control_us": 70.93666990598042,
+          "candidate_us": 68.80000233650208,
+          "paired_saving_us": 2.2333264350891113
+        }
+      },
+      "max_pytorch_l2": 8.516110938217025E-06,
+      "max_control_l2": 0.0
+    },
+    {
+      "mode": "head_major_key",
+      "capacity": 515,
+      "layers": [
+        0,
+        23,
+        47
+      ],
+      "replays": 127,
+      "calls_per_graph": 12,
+      "accuracy": [
+        {
+          "layer": 0,
+          "case": 0,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 23,
+          "case": 0,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 47,
+          "case": 0,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 0,
+          "case": 1,
+          "pytorch_l2": 8.192771019821521E-06,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 23,
+          "case": 1,
+          "pytorch_l2": 6.207838243454944E-09,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 47,
+          "case": 1,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 0,
+          "case": 2,
+          "pytorch_l2": 8.516110938217025E-06,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 23,
+          "case": 2,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 47,
+          "case": 2,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 0,
+          "case": 3,
+          "pytorch_l2": 8.460856406600215E-06,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 23,
+          "case": 3,
+          "pytorch_l2": 4.1991142199429706E-17,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 47,
+          "case": 3,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 0,
+          "case": 4,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 23,
+          "case": 4,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 47,
+          "case": 4,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 0,
+          "case": 5,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 23,
+          "case": 5,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        },
+        {
+          "layer": 47,
+          "case": 5,
+          "pytorch_l2": 0.0,
+          "control_l2": 0.0,
+          "matches_control_bitwise": true
+        }
+      ],
+      "unstable": [],
+      "measurements": {
+        "0": {
+          "control_us": 69.90332901477814,
+          "candidate_us": 69.36000287532806,
+          "paired_saving_us": 0.7700026035308838
+        },
+        "2": {
+          "control_us": 70.17333308855693,
+          "candidate_us": 69.20999785264333,
+          "paired_saving_us": 1.303335030873626
+        }
+      },
+      "max_pytorch_l2": 8.516110938217025E-06,
+      "max_control_l2": 0.0
+    }
+  ],
+  "decode_phase": {
+    "cases": [
+      0,
+      23,
+      47
+    ],
+    "pages": 515,
+    "launches_per_graph": 12,
+    "variants": {
+      "control": {
+        "phases": {
+          "main": {
+            "us": 49.636916666666664,
+            "symbol": "_decode_pair_contiguous_scales",
+            "grid": [
+              258,
+              4,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ]
+          },
+          "combine": {
+            "us": 11.73,
+            "symbol": "_combine_decode_with_tail",
+            "grid": [
+              32,
+              4,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ]
+          }
+        },
+        "resources": {
+          "_decode_pair_contiguous_scales": [
+            {
+              "registers": 75,
+              "spill_bytes": 0,
+              "shared_bytes": 18432,
+              "warps": 4
+            }
+          ],
+          "_combine_decode_with_tail": [
+            {
+              "registers": 81,
+              "spill_bytes": 0,
+              "shared_bytes": 1024,
+              "warps": 4
+            },
+            {
+              "registers": 85,
+              "spill_bytes": 0,
+              "shared_bytes": 1024,
+              "warps": 4
+            }
+          ]
+        }
+      },
+      "head_major_key": {
+        "phases": {
+          "main": {
+            "us": 48.4535,
+            "symbol": "_decode_pair_head_major_key",
+            "grid": [
+              258,
+              4,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ]
+          },
+          "combine": {
+            "us": 11.83,
+            "symbol": "_combine_decode_with_tail",
+            "grid": [
+              32,
+              4,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ]
+          }
+        },
+        "resources": {
+          "_decode_pair_head_major_key": [
+            {
+              "registers": 75,
+              "spill_bytes": 0,
+              "shared_bytes": 18432,
+              "warps": 4
+            }
+          ],
+          "_combine_decode_with_tail": [
+            {
+              "registers": 81,
+              "spill_bytes": 0,
+              "shared_bytes": 1024,
+              "warps": 4
+            },
+            {
+              "registers": 85,
+              "spill_bytes": 0,
+              "shared_bytes": 1024,
+              "warps": 4
+            }
+          ]
+        }
+      }
+    }
+  },
+  "kv_writer": [
+    {
+      "variant": "plain-scales",
+      "layer": 0,
+      "tokens": 1,
+      "graph_replays": 127,
+      "projection_shape": [
+        1,
+        5120
+      ],
+      "q_mismatches": [],
+      "page_mismatches": {
+        "k_code": 0,
+        "k_scale": 0,
+        "v_code": 0,
+        "v_scale": 0
+      },
+      "head_major_scales_equal": true,
+      "control": "current_fused_writer",
+      "pytorch_reference": {
+        "query_mismatch_count": 0,
+        "query_scale_mismatch_count": 0,
+        "query_max_relative_l2": 0.0,
+        "key": [
+          0,
+          0,
+          0.0
+        ],
+        "value": [
+          0,
+          0,
+          0.0
+        ]
+      },
+      "control_us": 10.43166716893514,
+      "candidate_us": 10.434166838725409
+    },
+    {
+      "variant": "plain-scales",
+      "layer": 23,
+      "tokens": 1,
+      "graph_replays": 127,
+      "projection_shape": [
+        1,
+        5120
+      ],
+      "q_mismatches": [],
+      "page_mismatches": {
+        "k_code": 0,
+        "k_scale": 0,
+        "v_code": 0,
+        "v_scale": 0
+      },
+      "head_major_scales_equal": true,
+      "control": "current_fused_writer",
+      "pytorch_reference": {
+        "query_mismatch_count": 0,
+        "query_scale_mismatch_count": 0,
+        "query_max_relative_l2": 0.0,
+        "key": [
+          0,
+          0,
+          0.0
+        ],
+        "value": [
+          0,
+          0,
+          0.0
+        ]
+      },
+      "control_us": 10.47499974568685,
+      "candidate_us": 10.437499731779099
+    },
+    {
+      "variant": "plain-scales",
+      "layer": 47,
+      "tokens": 1,
+      "graph_replays": 127,
+      "projection_shape": [
+        1,
+        5120
+      ],
+      "q_mismatches": [],
+      "page_mismatches": {
+        "k_code": 0,
+        "k_scale": 0,
+        "v_code": 0,
+        "v_scale": 0
+      },
+      "head_major_scales_equal": true,
+      "control": "current_fused_writer",
+      "pytorch_reference": {
+        "query_mismatch_count": 0,
+        "query_scale_mismatch_count": 0,
+        "query_max_relative_l2": 0.0,
+        "key": [
+          0,
+          0,
+          0.0
+        ],
+        "value": [
+          0,
+          0,
+          0.0
+        ]
+      },
+      "control_us": 10.463332136472067,
+      "candidate_us": 10.46083370844523
+    },
+    {
+      "variant": "tiled-scales",
+      "layer": 23,
+      "tokens": 8192,
+      "graph_replays": 3,
+      "projection_shape": [
+        8192,
+        5120
+      ],
+      "q_mismatches": [],
+      "page_mismatches": {
+        "k_code": 0,
+        "k_scale": 0,
+        "v_code": 0,
+        "v_scale": 0
+      },
+      "head_major_scales_equal": true,
+      "control": "current_fused_writer",
+      "pytorch_reference": {
+        "query_mismatch_count": 0,
+        "query_scale_mismatch_count": 0,
+        "query_max_relative_l2": 0.0,
+        "key": [
+          0,
+          0,
+          0.0
+        ],
+        "value": [
+          0,
+          0,
+          0.0
+        ]
+      },
+      "control_us": 556.439995765686,
+      "candidate_us": 571.7999935150146
+    }
+  ],
+  "prefill_kv_pack": [
+    {
+      "context": 8192,
+      "control_us": 154.52000498771667,
+      "candidate_us": 153.35999429225922,
+      "bitwise": true
+    },
+    {
+      "context": 16384,
+      "control_us": 172.31999337673187,
+      "candidate_us": 197.76000082492828,
+      "bitwise": true
+    },
+    {
+      "context": 24576,
+      "control_us": 213.44000101089478,
+      "candidate_us": 213.79999816417694,
+      "bitwise": true
+    },
+    {
+      "context": 32768,
+      "control_us": 229.2800098657608,
+      "candidate_us": 227.7199923992157,
+      "bitwise": true
+    }
+  ]
+}

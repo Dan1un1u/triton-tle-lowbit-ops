@@ -1,0 +1,118 @@
+{
+  "shape": [
+    256,
+    32768
+  ],
+  "softmax": {
+    "20261205": {
+      "error_l2": 1.1026290849258658E-05,
+      "changed_graph_l2": 1.2631159734155517E-05,
+      "repetitions_per_graph": 32,
+      "fp16_pairs_ms": [
+        {
+          "fp16": 0.05107500031590462,
+          "low_bit": 0.03340249881148338
+        },
+        {
+          "fp16": 0.051253750920295715,
+          "low_bit": 0.03325749933719635
+        }
+      ],
+      "previous_pair_ms": {
+        "fp16": 0.039348751306533813,
+        "low_bit": 0.03253750130534172
+      }
+    },
+    "20261206": {
+      "error_l2": 1.4028634723217692E-05,
+      "changed_graph_l2": 4.630388139048591E-05,
+      "repetitions_per_graph": 32,
+      "fp16_pairs_ms": [
+        {
+          "fp16": 0.051352500915527344,
+          "low_bit": 0.0326324999332428
+        },
+        {
+          "fp16": 0.05111124739050865,
+          "low_bit": 0.033803749829530716
+        }
+      ],
+      "previous_pair_ms": {
+        "fp16": 0.03935999795794487,
+        "low_bit": 0.03273000195622444
+      }
+    },
+    "20261209": {
+      "error_l2": 5.545077783608576E-06,
+      "changed_graph_l2": 4.1028742998605594E-05,
+      "repetitions_per_graph": 32,
+      "fp16_pairs_ms": [
+        {
+          "fp16": 0.05113250017166138,
+          "low_bit": 0.03390999883413315
+        },
+        {
+          "fp16": 0.051416248083114624,
+          "low_bit": 0.033102501183748245
+        }
+      ],
+      "previous_pair_ms": {
+        "fp16": 0.03941125050187111,
+        "low_bit": 0.03294000029563904
+      }
+    },
+    "unaligned": {
+      "graph_l2": 0.0
+    }
+  },
+  "gemm": {
+    "qkv": {
+      "dimensions": [
+        8192,
+        5120,
+        2048
+      ],
+      "exact_old_output": true,
+      "graph_changed_input_exact": true,
+      "torch_full_l2": 0.0,
+      "ms": {
+        "fp16": {
+          "fp16": 0.5181166728337606,
+          "low_bit": 0.65038001537323
+        },
+        "prior": {
+          "fp16": 0.6682032744089762,
+          "low_bit": 0.6234900156656901
+        }
+      }
+    },
+    "o": {
+      "dimensions": [
+        8192,
+        2048,
+        4096
+      ],
+      "exact_old_output": true,
+      "graph_changed_input_exact": true,
+      "torch_full_l2": 0.0,
+      "ms": {
+        "fp16": {
+          "fp16": 0.45267999172210693,
+          "low_bit": 0.5135433276494344
+        },
+        "prior": {
+          "fp16": 0.551800012588501,
+          "low_bit": 0.4998433589935303
+        }
+      }
+    }
+  },
+  "source_sha256": {
+    "quant_attention/attention.py": "b0daeaf1510fb06b3baaec20bc7d9d6a59c176c4de5286764f0d1bf02d36a15f",
+    "quant_attention/softmax.py": "76f15fc79a5be69f53eea776d8362f89de0e158d2cdc3996dfc19e9349747b5e",
+    "qwen3_int8/int8_gemm.py": "9dee4931d3c229e8992ace6ade7b204bb36a86ab8ddfd42e7979420c25e86772",
+    "backends/mthreads_s5000/moe_routes.py": "c9fc51a16fd846e5fb197686fd8157d49f9cc5604cd9e952fa8213146be5e1c9",
+    "backends/mthreads_s5000/activation_quant.py": "065fc68e0c99598fd52258138ee06c01e83d2634fca02d412a4fe81b39e05fef",
+    "backends/mthreads_s5000/portable_runtime.py": "b928675a59661cf2c438385d9a2f440d997306dac2390effc229f319831486ea"
+  }
+}

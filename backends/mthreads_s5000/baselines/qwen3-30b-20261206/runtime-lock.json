@@ -1,0 +1,92 @@
+{
+  "model": "Qwen3-30B-A3B-Instruct-2507",
+  "driver": "3.3.5-server",
+  "image": {
+    "id": "sha256:7a76a0dcb8cecfb3d7b2e3de6a6ccc7483375098241541f4fa0a1ded1db6b52d",
+    "tag": "registry.mthreads.com/mcconline/vllm-openai:v0.28.0-amd64-ph1-musa5.2.0",
+    "digest": "registry.mthreads.com/mcconline/vllm-openai@sha256:5c9c48d53febe7443e100c5554a1009f19294d6365a0dd97cfbe582a3203eac2",
+    "vllm": "0.28.0",
+    "torch": "2.11.0.post2+musa5.2.0"
+  },
+  "server": {
+    "root": "/data/flagos-qwen3-s5000",
+    "frozen_runtime": "baselines/qwen3-30b-s5000-20261206",
+    "flagtree_overlay": "0.7.0+mthreads3.6",
+    "overlay_manifest_sha256": "b32798de4381e49959ead78512303f324d1c14f3e64f870a7d78eddf13d4d86b",
+    "source_archive_sha256": "860f621fdc801f8e7e851d1bc86167b73190a75538b07bf778471329658e7d08"
+  },
+  "checkpoints": {
+    "float": {
+      "model": "Qwen/Qwen3-30B-A3B-Instruct-2507",
+      "huggingface_revision": "0d7cf23991f47feeb3a57ecb4c9cee8ea4a17bfe",
+      "metadata": {
+        "config.json": "a1ee086a68d0cbfc87316da00ba4b8507bd1292978108e2496201a30a450f438",
+        "model.safetensors.index.json": "8dde190b862c7c80ec7403c6495de00c60bbaf246ed479cee4506284989c584c",
+        "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+      }
+    },
+    "int8": {
+      "model": "vllm-ascend/Qwen3-30B-A3B-Instruct-2507-quantized.w8a8",
+      "metadata": {
+        "config.json": "4bd22a3903da056f715dd1b57624c120050e10fc17ba993c939090af0e3cd8b4",
+        "model.safetensors.index.json": "0c0e67ed803356f7cdd910283dc33aa696ac9641ade1e66408cbc4d0e282af7a",
+        "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+      }
+    }
+  },
+  "workload": {
+    "input_tokens": 32768,
+    "output_tokens": 128,
+    "tensor_parallel_size": 1,
+    "max_num_seqs": 1,
+    "max_num_batched_tokens": 8192,
+    "block_size": 64,
+    "kv_blocks": 515,
+    "graph_mode": "FULL_DECODE_ONLY",
+    "graph_replays": 127,
+    "trajectory": "backends/tiangai150/baselines/qwen3-30b-20261204/trajectory.json",
+    "trajectory_sha256": "32d16b25e57fee8e473ee94f161b6b714cbe7388d6e247d6906d41d843ab2a5f",
+    "input_token_sha256": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+    "output_token_sha256": "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e"
+  },
+  "runs": {
+    "bf16": {
+      "arm": "bf16",
+      "archive": "official-v028-bf16-32k-1796403860",
+      "triton": "3.2.0",
+      "attention": "FLASH_ATTN",
+      "warmup": 1,
+      "repeats": 3
+    },
+    "w8a8": {
+      "arm": "portable",
+      "archive": "official-v028-head-major-key-candidate-1796516293",
+      "triton": "3.6.0",
+      "attention": "TRITON_ATTN",
+      "warmup": 3,
+      "repeats": 8,
+      "env": {
+        "FLAGOS_S5000_KEY_HEAD_MAJOR": "1",
+        "FLAGOS_S5000_HISTORY_SHARED_BOUNDARY_8K": "1",
+        "FLAGOS_S5000_HISTORY_QSCALE_FMA": "1",
+        "FLAGOS_S5000_HISTORY_CACHED_ANCHOR": "1",
+        "FLAGOS_S5000_HISTORY_SHARED_BOUNDARY": "1",
+        "FLAGOS_S5000_HISTORY_Q160_16K": "1",
+        "FLAGOS_S5000_QKV_V_PAGE_TILE": "1",
+        "FLAGOS_S5000_DECODE_SCALE_ORDER": "1",
+        "FLAGOS_S5000_DECODE_O_QUANT_WARPS": "8",
+        "FLAGOS_S5000_DECODE_RMSNORM_WARPS": "16",
+        "FLAGOS_S5000_QKV_WRITEBACK": "all",
+        "FLAGOS_S5000_DECODE_ROUTER_TOPK": "1",
+        "FLAGOS_S5000_DOWN_COLUMN_PACK": "1",
+        "FLAGOS_S5000_GATE_COLUMN_PACK": "1",
+        "FLAGOS_S5000_GATE_SHARED_LAYOUT": "1",
+        "FLAGOS_S5000_NATIVE_EXPERT_PREFILL": "1",
+        "FLAGOS_S5000_FUSED_DECODE_DOWN": "1",
+        "FLAGOS_S5000_FUSED_DECODE_GATE_SWIGLU": "1",
+        "FLAGOS_S5000_TME_PREFILL": "1",
+        "FLAGOS_S5000_INDEXED_MOE_DECODE": "1"
+      }
+    }
+  }
+}

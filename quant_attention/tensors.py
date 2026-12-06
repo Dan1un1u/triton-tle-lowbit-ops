@@ -12,6 +12,8 @@ class QuantizedRows:
     width: int
     bits: int
     page_strided: bool = False
+    page_transposed: bool = False
+    page_head_major: bool = False
 
     def __post_init__(self):
         if self.bits not in (4, 8) or self.width < 1:
@@ -26,11 +28,21 @@ class QuantizedRows:
             raise ValueError("expected one float32 scale per row")
         if self.scales.device != self.codes.device:
             raise ValueError("scales must be colocated with codes")
+        if self.page_transposed and (not self.page_strided or self.bits != 8):
+            raise ValueError("transposed pages require a page-strided INT8 cache")
+        if self.page_head_major and (not self.page_strided or self.page_transposed or self.bits != 8):
+            raise ValueError("head-major pages require untransposed page-strided INT8 storage")
         if self.page_strided:
             if self.codes.ndim != 4:
                 raise ValueError("page strides require [pages, slots, heads, width] layout")
             _, slots, heads, _ = self.codes.shape
-            if (self.codes.stride()[1:] != (heads * storage_width, storage_width, 1)
+            if self.page_transposed:
+                code_strides = (1, storage_width * slots, slots)
+            elif self.page_head_major:
+                code_strides = (storage_width, slots * storage_width, 1)
+            else:
+                code_strides = (heads * storage_width, storage_width, 1)
+            if (self.codes.stride()[1:] != code_strides
                     or self.scales.stride()[1:] != (heads, 1)
                     or self.codes.stride(0) < slots * heads * storage_width
                     or self.scales.stride(0) < slots * heads):
@@ -93,6 +105,8 @@ def attention_shape(q: QuantizedRows, k: QuantizedRows, v: QuantizedRows, causal
 
 
 def paged_cache_shape(k: QuantizedRows, v: QuantizedRows) -> tuple[int, int, int]:
+    if k.page_transposed:
+        raise ValueError("only V may use transposed cache pages")
     if k.codes.ndim != 4 or v.codes.shape[:-1] != k.codes.shape[:-1]:
         raise ValueError("paged K/V must share the [pages, page_size, kv_heads] dimensions")
     pages, page_size, heads = k.codes.shape[:-1]

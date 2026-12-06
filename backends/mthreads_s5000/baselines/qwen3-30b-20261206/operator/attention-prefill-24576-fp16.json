@@ -1,0 +1,20 @@
+{
+  "kv_ready": {
+    "timing_ms": {
+      "fp16": 33.2855224609375,
+      "low_bit": 9.364119529724121
+    },
+    "relative_l2": 0.00018238970369566232,
+    "speedup": 3.554581117346986,
+    "same_graph_results": true
+  },
+  "qkv_ready_with_page_write": {
+    "timing_ms": {
+      "fp16": 36.780799865722656,
+      "low_bit": 9.871479988098145
+    },
+    "relative_l2": 0.00018238970369566232,
+    "speedup": 3.725966107419411,
+    "same_graph_results": true
+  }
+}

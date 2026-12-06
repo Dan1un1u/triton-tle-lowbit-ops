@@ -32,7 +32,10 @@ def time_pair(runtime, baseline, candidate, warmup, repeats):
 
 
 def capture_graph(runtime, operation):
-    graph = runtime.CUDAGraph() if runtime is torch.cuda else runtime.NPUGraph()
+    if runtime is getattr(torch, "musa", None):
+        graph = runtime.MUSAGraph()
+    else:
+        graph = runtime.CUDAGraph() if runtime is torch.cuda else runtime.NPUGraph()
     with runtime.graph(graph):
         output = operation()
     return graph, output
@@ -153,6 +156,7 @@ def make_paged_candidate(args, rng, fp, value_head_scales=None, *, vendor_baseli
                                        num_warps=getattr(args, "num_warps", 4),
                                        transpose_value_pages=getattr(args, "transpose_value_pages", False),
                                        query_head_group=getattr(args, "query_head_group", 1),
+                                       musa_tme=getattr(args, "musa_tme_prefill", False),
                                        use_tuned_tile=False, output_dtype=out.dtype,
                                        value_head_scales=value_head_scales if fold_scale else None)
 
@@ -168,6 +172,27 @@ def make_paged_candidate(args, rng, fp, value_head_scales=None, *, vendor_baseli
         return cache
 
     k_pages, v_pages = fp16_cache(k_fp), fp16_cache(v_fp)
+    if native_flash and args.device.startswith("musa"):
+        from vllm_musa.v1.attention.backends.fa_utils import flash_attn_varlen_func, reshape_and_cache_flash
+
+        fp_out = torch.empty_like(q_vendor)
+        unit_scale = torch.ones((), device=args.device, dtype=torch.float32)
+        if args.include_kv_update:
+            native_slots = update_slots.long()
+
+        def baseline():
+            if args.include_kv_update:
+                reshape_and_cache_flash(k_update, v_update, k_pages, v_pages, native_slots,
+                                        "auto", unit_scale, unit_scale)
+            flash_attn_varlen_func(
+                q=q_vendor, k=k_pages, v=v_pages, out=fp_out, cu_seqlens_q=offsets,
+                max_seqlen_q=queries, seqused_k=lengths, max_seqlen_k=args.keys,
+                block_table=table, softmax_scale=args.dim ** -0.5, causal=True,
+            )
+            return fp_out
+
+        return candidate, baseline
+
     if native_flash:
         from ixformer.contrib.vllm_flash_attn.flash_attn_interface import (
             flash_attn_varlen_func,
@@ -230,10 +255,17 @@ def check_attention(args, fp, quantized, vendor, low_bit):
     expected_vendor, expected_low_bit = [], []
     expected_previous_pv = []
     scale = args.dim ** -0.5
+    musa_scaled_v = (getattr(args, "musa_tme_prefill", False) and args.device.startswith("musa") and args.paged
+                     and args.queries > 1 and args.bits == 8 and args.dim == 128 and args.fp16_pv and not args.log2
+                     and args.block_queries == 32 and args.page_size == args.block_keys == 64
+                     and (args.keys_per_split is None or args.keys_per_split >= args.keys)
+                     and getattr(args, "num_warps", 4) == 4 and getattr(args, "query_head_group", 1) == 1
+                     and not getattr(args, "stage_active_kv", False) and not getattr(args, "transpose_value_pages", False)
+                     and getattr(args, "value_scale", "token") != "head-folded")
     pv_reference = dict(block_keys=args.block_keys, fp16_pv_operands=args.fp16_pv and not args.log2,
                         keys_per_split=args.keys_per_split,
                         fold_value_scale=getattr(args, "value_scale", "token") == "head-folded",
-                        dequantize_value=getattr(args, "t150_dequantize_value", False))
+                        dequantize_value=musa_scaled_v or getattr(args, "t150_dequantize_value", False))
     import os
     trial = os.environ.get("FLAGOS_PREFILL_SOFTMAX_TRIAL", "")
     guarded = trial in ("guardedbf", "checkedbf")
@@ -332,6 +364,11 @@ def make_attention_case(args, rng):
         if paged_baseline is not None:
             checks = check_attention(args, fp, (q, k, v), paged_baseline(), candidate())
             if getattr(args, "native_paged_flash", False):
+                if args.device.startswith("musa"):
+                    provider = "MATE flash_attn_varlen_func (FP16 paged)"
+                    if args.include_kv_update:
+                        provider = "vLLM-MUSA reshape-and-cache + " + provider
+                    return provider, paged_baseline, candidate, checks
                 if not checks["fp16_baseline_matches_reference"]:
                     raise RuntimeError(f"ixFormer FP16 paged baseline failed reference check: {checks}")
                 entry = "flash_attn_with_kvcache" if args.queries == 1 else "flash_attn_varlen_func"
@@ -436,7 +473,7 @@ def main():
     parser.add_argument("--rows", type=int, default=256)
     parser.add_argument("--paged", action="store_true")
     parser.add_argument("--native-paged-flash", action="store_true",
-                        help="use the Iluvatar ixFormer FP16 paged attention baseline")
+                        help="use the chip's ixFormer or MATE FP16 paged attention baseline")
     parser.add_argument("--t150-decode", action="store_true", help="use the page-parallel TianGai INT8 KV decoder")
     parser.add_argument("--t150-transposed-v-cache", action="store_true",
                         help="store each TianGai V channel's tokens consecutively in its physical page")
@@ -471,6 +508,8 @@ def main():
                         help="number of query heads sharing one KV head within a prefill tile")
     parser.add_argument("--transpose-value-pages", action="store_true",
                         help="prepare transposed INT8 V pages for floating PV inside the timed call")
+    parser.add_argument("--musa-tme-prefill", action="store_true",
+                        help="use TME to read INT8 pages on the supported MUSA prefill tile")
     parser.add_argument("--value-scale", choices=("token", "head", "head-folded"), default="token",
                         help="compare per-token V scales with a fixed V head scale applied inside or after PV")
     parser.add_argument("--log2", action="store_true")
@@ -502,8 +541,8 @@ def main():
             parser.error("use positive attention sizes and a whole number of query heads per KV head")
     if args.paged and (args.operator != "attention" or args.page_size < 1):
         parser.error("--paged needs attention and a positive page size")
-    if args.native_paged_flash and (not args.paged or not args.device.startswith("cuda")):
-        parser.error("--native-paged-flash requires --paged attention on a CUDA-compatible device")
+    if args.native_paged_flash and (not args.paged or not args.device.startswith(("cuda", "musa"))):
+        parser.error("--native-paged-flash requires --paged attention on CUDA or MUSA")
     if args.t150_decode and not (args.native_paged_flash and args.queries == 1 and args.fp16_pv and args.graph):
         parser.error("--t150-decode requires --native-paged-flash --queries 1 --fp16-pv --graph")
     if args.t150_transposed_v_cache and not (args.t150_decode and args.bits == 8 and args.kv_heads == 2
@@ -550,8 +589,9 @@ def main():
     is_cuda = args.device.startswith("cuda")
     if args.cuda_graph and not is_cuda:
         parser.error("--cuda-graph requires the CUDA backend")
-    if args.graph and not (is_npu or is_cuda):
-        parser.error("--graph requires the CUDA or NPU backend")
+    is_musa = args.device.startswith("musa")
+    if args.graph and not (is_npu or is_cuda or is_musa):
+        parser.error("--graph requires the CUDA, MUSA or NPU backend")
     if args.tune_contexts is not None and not args.autotune:
         parser.error("--tune-contexts requires --autotune")
     if args.autotune:
@@ -564,10 +604,12 @@ def main():
             parser.error("every tuning context must fit the new query block")
     if is_npu:
         import torch_npu
+    if is_musa:
+        import torch_musa
     import triton
 
-    runtime = torch.npu if is_npu else torch.cuda
     device = torch.device(args.device)
+    runtime = getattr(torch, device.type)
     if device.index is not None:
         runtime.set_device(device)
     if args.autotune:
