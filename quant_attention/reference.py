@@ -100,7 +100,8 @@ def attention_reference(
     block_keys: int = 64, row_chunk: int = 128, output_dtype: torch.dtype = torch.float32,
     fp16_pv_operands: bool = False, keys_per_split: int | None = None, fold_value_scale: bool = False,
     dequantize_value: bool = False,
-    fixed_shift_bf16: bool = False, bf16_pv: bool = False,
+    fixed_shift_bf16: bool = False, bf16_pv: bool = False, fixed_shift_fp16: bool = False,
+    fixed_pv_rows: torch.Tensor | None = None,
 ) -> torch.Tensor:
     """Evaluate QK and PV on independently materialized rows of attention scores."""
     if dequantize_value and (not fp16_pv_operands or pv_int8 or fold_value_scale):
@@ -141,6 +142,10 @@ def attention_reference(
             static_weights = torch.exp2(scores)
             denominator = static_weights.sum(dim=-1, keepdim=True)
             numerator = static_weights.bfloat16().float() @ v_codes
+        elif fixed_shift_fp16:
+            static_weights = torch.exp2(scores - 4.0)
+            denominator = static_weights.sum(dim=-1, keepdim=True).clamp_min(torch.finfo(torch.float32).tiny)
+            numerator = static_weights.half().float() @ v_codes
         elif pv_int8:
             weighted = weights * v_scales[:, :, None, :]
             weighted = torch.nn.functional.pad(weighted, (0, padded_keys - keys))
@@ -155,7 +160,14 @@ def attention_reference(
                                            fold_value_scale, dequantize_value, pv_dtype)
         else:
             numerator = (weights * v_scales[:, :, None, :]) @ v_codes
-        out[:, :, start:stop] = (numerator / denominator).to(output_dtype)
+        result = numerator / denominator
+        if fixed_pv_rows is not None:
+            static = torch.exp2(scores - 4.0)
+            static_denominator = static.sum(dim=-1, keepdim=True)
+            static_numerator = static.clamp_max(32768).half().float() @ v_codes
+            static_result = static_numerator / static_denominator.clamp_min(torch.finfo(torch.float32).tiny)
+            result = torch.where(fixed_pv_rows[:, :, start:stop, None], static_result, result)
+        out[:, :, start:stop] = result.to(output_dtype)
     return out
 
 

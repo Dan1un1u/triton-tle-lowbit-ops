@@ -33,7 +33,7 @@ def _target(device):
     runtime = getattr(torch, device.type)
     source = Path(__file__).parent
     digest = hashlib.sha256()
-    for filename in ("attention.py", "kernel_utils.py", "cache.py", "cache_ascend.py"):
+    for filename in ("attention.py", "kernel_utils.py", "cache.py", "cache_ascend.py", "prefill_layout.py"):
         digest.update((source / filename).read_bytes())
     return {
         "device": runtime.get_device_name(device),
@@ -46,15 +46,31 @@ def _target(device):
     }
 
 
-def prefill_workload(shape, *, query_tokens, widths, page_size, bits, pv_int8, output_dtype,
-                     reuse_value_sums, stage_active_kv):
-    batch, heads, kv_heads, queries, keys, _ = shape
+def prefill_schedule(prefill_layout="default", prefill_accumulator="fused", prefill_value_tiled=False,
+                     prefill_split_causal=False, prefill_pipeline=False, prefill_block_io=False,
+                     prefill_full_prefix=False, prefill_row_major_value=False, prefill_affine_query=False, **_):
+    if prefill_layout == "default":
+        return None
     return {
+        "layout": prefill_layout, "accumulator": prefill_accumulator, "value_tiled": prefill_value_tiled,
+        "split_causal": prefill_split_causal, "pipeline": prefill_pipeline, "block_io": prefill_block_io,
+        "full_prefix": prefill_full_prefix, "row_major_value": prefill_row_major_value,
+        "affine_query": prefill_affine_query,
+    }
+
+
+def prefill_workload(shape, *, query_tokens, widths, page_size, bits, pv_int8, output_dtype,
+                     reuse_value_sums, stage_active_kv, schedule=None):
+    batch, heads, kv_heads, queries, keys, _ = shape
+    workload = {
         "batch": batch, "heads": heads, "kv_heads": kv_heads, "queries": queries, "keys": keys,
         "query_tokens": query_tokens, "q_width": widths[0], "v_width": widths[1], "page_size": page_size,
         "bits": bits, "pv_int8": pv_int8, "output_dtype": str(output_dtype),
         "reuse_value_sums": reuse_value_sums, "stage_active_kv": stage_active_kv,
     }
+    if schedule is not None:
+        workload["prefill_schedule"] = schedule
+    return workload
 
 
 @cache
@@ -88,13 +104,22 @@ def _candidates(args, on_npu):
         if q % group or (split is not None and (split < k or split % k)):
             return
         launch = dict(block_queries=q, block_keys=k, num_stages=stages, keys_per_split=split,
-                      num_warps=8 if not on_npu and q == 256 else args.num_warps,
+                      num_warps=8 if args.prefill_layout == "default" and not on_npu and q == 256 else args.num_warps,
                       query_head_group=group, transpose_value_pages=transpose)
         if launch not in choices:
             choices.append(launch)
 
     add(args.block_queries, args.block_keys, group=args.query_head_group, stages=args.num_stages or 1,
         split=args.keys_per_split, transpose=args.transpose_value_pages)
+    if args.prefill_layout != "default":
+        query_tiles = (64, 128) if on_npu else (32, 64) if args.device.startswith("musa") else (256, 512)
+        key_tiles = (128, 256) if on_npu else (64, 128)
+        for q in query_tiles:
+            if args.prefill_full_prefix and args.queries * args.query_head_group % q:
+                continue
+            for k in key_tiles:
+                add(q, k, group=args.query_head_group, stages=args.num_stages or 1, split=args.keys_per_split)
+        return choices
     if args.device.startswith("musa") and args.fp16_pv and not args.transpose_value_pages:
         # Extending the key tile shortens the online Softmax loop. Test this
         # separately from sharing K/V reads and changing the pipeline depth.
@@ -144,7 +169,7 @@ def _measure_graph(runtime, graph, warmup, repeats):
 def _tune_shape(args, device, runtime):
     import torch
 
-    from .benchmark import capture_graph, check_attention, make_attention_inputs, make_paged_candidate
+    from .benchmark import capture_graph, check_attention, fixed_prefill_rows, make_attention_inputs, make_paged_candidate
 
     output_dtype = getattr(torch, args.tune_output_dtype)
     fp, quantized, _ = make_attention_inputs(args, torch.Generator().manual_seed(20261128), output_dtype)
@@ -153,6 +178,7 @@ def _tune_shape(args, device, runtime):
         query_tokens=args.batch * args.queries, widths=(args.dim, args.dim), page_size=args.page_size,
         bits=args.bits, pv_int8=not args.fp16_pv, output_dtype=output_dtype,
         reuse_value_sums=args.reuse_value_sums, stage_active_kv=args.stage_active_kv,
+        schedule=prefill_schedule(**vars(args)),
     )
 
     def candidate_for(launch, full):
@@ -160,7 +186,8 @@ def _tune_shape(args, device, runtime):
         candidate, _ = make_paged_candidate(settings, torch.Generator().manual_seed(20261129), fp,
                                             vendor_baseline=False)
         output = candidate()
-        checks = check_attention(settings, fp, quantized, None, output)
+        fixed = fixed_prefill_rows(settings, candidate.kernel_resources)
+        checks = check_attention(settings, fp, quantized, None, output, fixed_pv_rows=fixed)
         return candidate, output, checks
 
     candidates = []

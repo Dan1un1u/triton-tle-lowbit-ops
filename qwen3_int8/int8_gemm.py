@@ -79,6 +79,7 @@ def _scaled_gemm_tile(
     block_m: tl.constexpr, block_n: tl.constexpr, block_k: tl.constexpr,
     full_tiles: tl.constexpr = False,
     peel_k_tail: tl.constexpr = False,
+    a_desc=None, w_desc=None,
 ):
     column_tiles = tl.cdiv(n, block_n)
     first_row = program // column_tiles * block_m
@@ -88,18 +89,24 @@ def _scaled_gemm_tile(
     acc = tl.zeros((block_m, block_n), tl.int32)
 
     if full_tiles:
-        a_block = tl.make_block_ptr(a_ptr, (m, k), (am, ak), (first_row, 0), (block_m, block_k), (1, 0))
-        w_block = tl.make_block_ptr(w_ptr, (k, n), (wk, wn), (0, first_col), (block_k, block_n), (0, 1))
-        for _ in tl.range(k // block_k - peel_k_tail, loop_unroll_factor=1 if peel_k_tail else None):
-            acc = tl.dot(tl.load(a_block), tl.load(w_block), acc, out_dtype=tl.int32)
-            a_block = tl.advance(a_block, (0, block_k))
-            w_block = tl.advance(w_block, (block_k, 0))
-        if peel_k_tail:
-            acc = tl.dot(tl.load(a_block), tl.load(w_block), acc, out_dtype=tl.int32)
+        if a_desc is not None:
+            for depth in range(0, k, block_k):
+                a = a_desc.load([first_row, depth])
+                w = w_desc.load([first_col, depth])
+                acc = tl.dot(a, tl.trans(w), acc, out_dtype=tl.int32)
+        else:
+            a_block = tl.make_block_ptr(a_ptr, (m, k), (am, ak), (first_row, 0), (block_m, block_k), (1, 0))
+            w_block = tl.make_block_ptr(w_ptr, (k, n), (wk, wn), (0, first_col), (block_k, block_n), (0, 1))
+            for _ in tl.range(k // block_k - peel_k_tail, loop_unroll_factor=1 if peel_k_tail else None):
+                acc = tl.dot(tl.load(a_block), tl.load(w_block), acc, out_dtype=tl.int32)
+                a_block = tl.advance(a_block, (0, block_k))
+                w_block = tl.advance(w_block, (block_k, 0))
+            if peel_k_tail:
+                acc = tl.dot(tl.load(a_block), tl.load(w_block), acc, out_dtype=tl.int32)
         row_scale = tl.load(sa_ptr + rows).to(tl.float32)
         column_scale = tl.load(sw_ptr + cols).to(tl.float32)
-        tl.store(output_ptr + rows[:, None] * om + cols[None, :] * on,
-                 acc.to(tl.float32) * row_scale[:, None] * column_scale[None, :])
+        result = acc.to(tl.float32) * row_scale[:, None] * column_scale[None, :]
+        tl.store(output_ptr + rows[:, None] * om + cols[None, :] * on, result)
     else:
         reduction = tl.arange(0, block_k)
         for step in range(tl.cdiv(k, block_k)):
@@ -127,6 +134,7 @@ def _scaled_gemm(
     full_tiles: tl.constexpr = False,
     peel_k_tail: tl.constexpr = False,
     group_m: tl.constexpr = 1,
+    a_desc=None, w_desc=None,
 ):
     if full_tiles:
         tl.static_assert(m % block_m == 0 and n % block_n == 0 and k % block_k == 0)
@@ -136,7 +144,7 @@ def _scaled_gemm(
         for tile in range(program, tile_count, tl.num_programs(0)):
             _scaled_gemm_tile(
                 a_ptr, w_ptr, sa_ptr, sw_ptr, output_ptr, tile,
-                m, n, k, am, ak, wn, wk, om, on, block_m, block_n, block_k, full_tiles, peel_k_tail,
+                m, n, k, am, ak, wn, wk, om, on, block_m, block_n, block_k, full_tiles, peel_k_tail, a_desc, w_desc,
             )
     else:
         if group_m > 1:
@@ -151,7 +159,7 @@ def _scaled_gemm(
             program = row * column_tiles + column
         _scaled_gemm_tile(
             a_ptr, w_ptr, sa_ptr, sw_ptr, output_ptr, program,
-            m, n, k, am, ak, wn, wk, om, on, block_m, block_n, block_k, full_tiles, peel_k_tail,
+            m, n, k, am, ak, wn, wk, om, on, block_m, block_n, block_k, full_tiles, peel_k_tail, a_desc, w_desc,
         )
 
 
@@ -226,6 +234,15 @@ def _launch_s5000_tme_gemm(activation, weight, activation_scale, weight_scale, o
     w_desc = TensorDescriptor(weight, [experts * n, k], [k, 1], [block, block])
     aligned_bf16_output = out.dtype == torch.bfloat16 and out.data_ptr() % 16 == 0
     if offsets is None:
+        if n == k == 2048 and out.dtype == torch.float16:
+            # Use the common accumulator and only specialize the operand transfers.
+            _scaled_gemm[(m // block * (n // block),)](
+                activation, weight, activation_scale, weight_scale, out,
+                m, n, k, *activation.stride(), *weight.stride(), *out.stride(),
+                block, block, block, False, True, group_m=8, a_desc=a_desc, w_desc=w_desc,
+                num_warps=16, num_stages=1, enable_fp_fusion=False,
+            )
+            return
         qkv = (n, k) == (5120, 2048)
         group_rows, warps = (4, 4) if qkv else (8, 16)
         out_desc = None
@@ -290,7 +307,8 @@ def scaled_int8_gemm(
 
     block_m, block_n, block_k = 32, 32, 64
     pipeline = {}
-    if (m == 8192 and (n, k) in ((5120, 2048), (2048, 4096))
+    tme_shape = (n, k) in ((5120, 2048), (2048, 4096)) or (n == k == 2048 and output_dtype == torch.float16)
+    if (m == 8192 and tme_shape
             and activation.is_contiguous() and weight.is_contiguous() and out.is_contiguous()
             and activation.data_ptr() % 16 == 0 and weight.data_ptr() % 16 == 0
             and _is_s5000(activation.device)):

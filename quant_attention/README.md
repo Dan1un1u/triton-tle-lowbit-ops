@@ -125,6 +125,8 @@ Attention 设 `--full-reference` 时，还按 query 分块对照同规则 PyTorc
 
 使用 `--graph` 在 CUDA 或 NPU 上测图重放。两条路径分别检查图输出与已对拍输出是否逐元素一致，结果写入 `checked_outputs.graph_replay_matches_verified_output`。原有的 CUDA 入口 `--cuda-graph` 仍记录 `checked_outputs.cuda_graph_matches_eager`。
 
+三端当前分块、图模式复跑命令和单算子数据见 [同源 kernel 复测](../docs/portable-kernel-validation.md)。
+
 ## 分页 Prefill 自动调优
 
 `--autotune --graph` 用同一组输入编译并检查多个 launch 配置。每个候选先与 PyTorch 同精度同实现参考抽样对拍，再核对图重放输出。调优器按图重放中位数排序，对最快的合格候选做全量对拍。编译失败、超出片上资源或对拍失败的候选留在报告中。时延包含配置引入的 KV 布局整理和分段归并。`--include-kv-update` 把本次 Q 定标和 KV 写页也计入。

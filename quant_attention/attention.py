@@ -72,6 +72,25 @@ def _paged_value_sums(
 
 
 @triton.jit
+def _staged_value(ptr, descriptor, kv_head, start, CAPACITY: tl.constexpr, WIDTH: tl.constexpr,
+                  BLOCK_K: tl.constexpr, TILED_VALUE: tl.constexpr, MUSA_TME: tl.constexpr,
+                  ROW_MAJOR_VALUE: tl.constexpr):
+    if ROW_MAJOR_VALUE:
+        return _load_page_tile(ptr, kv_head * CAPACITY * WIDTH, start, CAPACITY,
+                               WIDTH, WIDTH, BLOCK_K, False)
+    elif TILED_VALUE:
+        tile = kv_head * (CAPACITY // BLOCK_K) + start // BLOCK_K
+        if MUSA_TME:
+            return tl.trans(descriptor.load([tile * WIDTH, 0]))
+        else:
+            return _load_page_tile(ptr, tile * WIDTH * BLOCK_K, 0, BLOCK_K, WIDTH, 1, BLOCK_K, True)
+    elif MUSA_TME:
+        return tl.trans(descriptor.load([kv_head * WIDTH, start]))
+    else:
+        return _load_page_tile(ptr, kv_head * WIDTH * CAPACITY, start, CAPACITY, WIDTH, 1, BLOCK_K, True)
+
+
+@triton.jit
 def _attention(
     q_ptr, k_ptr, v_ptr, qs_ptr, ks_ptr, vs_ptr, output_ptr, max_ptr, sum_ptr,
     tables_ptr, lengths_ptr, offsets_ptr, value_sums_ptr,
@@ -91,9 +110,21 @@ def _attention(
     TRANSPOSE_V: tl.constexpr = False, PAGE_TILES: tl.constexpr = False,
     QUERY_HEAD_GROUP: tl.constexpr = 1, K_TME_DESC=None, V_TME_DESC=None,
     MUSA_TME: tl.constexpr = False, Q_TME_DESC=None, Q_TME: tl.constexpr = False,
+    STAGED_KV: tl.constexpr = False, CAPACITY: tl.constexpr = 0, PACK_QUERY: tl.constexpr = False,
+    REVERSE_PV: tl.constexpr = False, TILED_VALUE: tl.constexpr = False, SPLIT_CAUSAL: tl.constexpr = False,
+    INDEPENDENT_PV: tl.constexpr = False, FIXED_PV: tl.constexpr = False,
+    guard=None, GUARD_MODE: tl.constexpr = 0, GUARD_STRIDE: tl.constexpr = 1,
+    BLOCK_IO: tl.constexpr = False, full_geometry=None, FULL_PREFIX: tl.constexpr = False,
+    ROW_MAJOR_VALUE: tl.constexpr = False, AFFINE_QUERY: tl.constexpr = False,
 ):
     query_block = tl.program_id(0)
+    if BLOCK_IO:
+        query_block = tl.num_programs(0) - 1 - query_block
     head = tl.program_id(1)
+    if GUARD_MODE:
+        guard_index = (query_block * tl.num_programs(1) + head) * GUARD_STRIDE
+    if GUARD_MODE == 2:
+        recover = tl.load(guard + guard_index) != 0
     split = tl.program_id(2)
     query0 = query_block * BLOCK_Q
     query = query0 + tl.arange(0, BLOCK_Q)
@@ -129,25 +160,46 @@ def _attention(
         # A padded query still owns an output row and must write zeros or empty partials.
         write_query = valid_query & layout_valid
         valid_query = valid_query & metadata_valid
+        if FULL_PREFIX:
+            complete = tl.load(full_geometry + batch * 16) != 0
+            query_block_valid = query_block_valid & complete
+        if GUARD_MODE == 2:
+            query_block_valid = query_block_valid & recover
+            valid_query = valid_query & recover
+            write_query = write_query & recover
     else:
         seq_len = KEYS
         query_base = QUERY_START
         write_query = valid_query
     depth = tl.arange(0, BLOCK_D)
     value_dim = tl.arange(0, BLOCK_V)
+    if PACK_QUERY:
+        query_tile_offset = (head % (HEADS // QUERY_HEAD_GROUP)) * TOTAL_QUERY_TOKENS * QUERY_HEAD_GROUP
+        query_row = query_tile_offset + (token_start + query_token) * QUERY_HEAD_GROUP + query % QUERY_HEAD_GROUP
+    else:
+        query_row = q_row
     if Q_TME:
         first_query = tl.where(query_block_valid, token_start + query0, 0).to(tl.int32)
         q_codes = Q_TME_DESC.load([first_query, (head % HEADS) * Q_WIDTH])
+    elif PACK_QUERY and (BLOCK_IO or AFFINE_QUERY):
+        q_base = (head % (HEADS // QUERY_HEAD_GROUP)) * TOTAL_QUERY_TOKENS * QUERY_HEAD_GROUP * Q_WIDTH
+        q_start = tl.where(query_block_valid, token_start * QUERY_HEAD_GROUP + query0, 0)
+        q_tile = tl.make_block_ptr(q_ptr + q_base, (TOTAL_QUERY_TOKENS * QUERY_HEAD_GROUP, Q_WIDTH),
+                                   (Q_WIDTH, 1), (q_start, 0), (BLOCK_Q, Q_WIDTH), (1, 0))
+        q_codes = tl.load(q_tile, boundary_check=(0,), padding_option="zero")
     elif PACKED:
-        q_codes = load_packed_matrix(q_ptr, q_row, valid_query, Q_WIDTH, Q_STRIDE, BLOCK_D, DIRECT_NIBBLES)
+        q_codes = load_packed_matrix(q_ptr, query_row, valid_query, Q_WIDTH, Q_STRIDE, BLOCK_D, DIRECT_NIBBLES)
     else:
         q_codes = load_codes(
-            q_ptr, q_row[:, None], depth[None, :], valid_query[:, None] & (depth[None, :] < Q_WIDTH),
+            q_ptr, query_row[:, None], depth[None, :], valid_query[:, None] & (depth[None, :] < Q_WIDTH),
             Q_STRIDE, False, True,
         )
-    q_scales = tl.load(qs_ptr + q_row, valid_query, other=0.0)
+    q_scales = tl.load(qs_ptr + query_row, valid_query, other=0.0)
+    if STAGED_KV:
+        q_scales *= SCALE_LOG2
+    LOGIT_FACTOR: tl.constexpr = 1.0 if STAGED_KV else SCALE_LOG2
 
-    TRANSPOSE_PV: tl.constexpr = MUSA_TME and QUERIES > 1
+    TRANSPOSE_PV: tl.constexpr = REVERSE_PV or (MUSA_TME and QUERIES > 1)
     REDUCE_K: tl.constexpr = 0 if TRANSPOSE_PV else 1
     row_max = tl.full((BLOCK_Q,), -float("inf"), tl.float32)
     row_sum = tl.zeros((BLOCK_Q,), tl.float32)
@@ -164,149 +216,210 @@ def _attention(
             end = tl.minimum(end, (query0 + BLOCK_Q) // QUERY_HEAD_GROUP + query_base)
     if PAGED:
         end = tl.where(query_block_valid, end, key0)
-    for start in range(key0, end, BLOCK_K):
-        key = start + tl.arange(0, BLOCK_K)
-        if PAGED:
-            page, in_page, valid_key = _paged_location(tables_ptr, batch, kv_head, start, key, seq_len,
-                                                      PAGE_SIZE, PAGES, TABLE_STRIDE, KV_HEADS, BLOCK_K)
-            if ORDERED_PAGES:
-                # Materialized pages initialize holes to zero. Load them directly,
-                # and use the table only to exclude them from the softmax.
-                token = batch.to(tl.int64) * (TABLE_STRIDE * PAGE_SIZE) + key
-                kv_row = token * KV_HEADS + kv_head % KV_HEADS
+    if SPLIT_CAUSAL:
+        first_partial_tile = (query_base + query0 // QUERY_HEAD_GROUP + 1) // BLOCK_K * BLOCK_K
+        boundary = tl.maximum(key0, tl.minimum(end, first_partial_tile))
+    for phase in tl.static_range(0, 2 if SPLIT_CAUSAL else 1):
+        if SPLIT_CAUSAL:
+            phase_begin = key0 if phase == 0 else boundary
+            phase_end = boundary if phase == 0 else end
+        else:
+            phase_begin, phase_end = key0, end
+        for start in range(phase_begin, phase_end, BLOCK_K):
+            key = start + tl.arange(0, BLOCK_K)
+            if STAGED_KV:
+                key_row = kv_head * CAPACITY + key
+                k_scales = tl.load(ks_ptr + key_row)
+                valid_key = k_scales >= 0
+            elif PAGED:
+                page, in_page, valid_key = _paged_location(tables_ptr, batch, kv_head, start, key, seq_len,
+                                                          PAGE_SIZE, PAGES, TABLE_STRIDE, KV_HEADS, BLOCK_K)
+                if ORDERED_PAGES:
+                    # Materialized pages initialize holes to zero. Load them directly,
+                    # and use the table only to exclude them from the softmax.
+                    token = batch.to(tl.int64) * (TABLE_STRIDE * PAGE_SIZE) + key
+                    kv_row = token * KV_HEADS + kv_head % KV_HEADS
+                    k_row, v_row, ks_row, vs_row = kv_row, kv_row, kv_row, kv_row
+                    k_stride: tl.constexpr = Q_STRIDE
+                    v_stride: tl.constexpr = V_STRIDE
+                    loadable_key = key < seq_len
+                else:
+                    k_row = page * K_PAGE_STRIDE + in_page * Q_STRIDE
+                    v_row = page * V_PAGE_STRIDE + in_page * V_STRIDE
+                    if HEAD_MAJOR_SCALES:
+                        scale_row = (kv_head % KV_HEADS) * PAGE_SIZE + start % PAGE_SIZE + tl.arange(0, BLOCK_K)
+                    else:
+                        scale_row = in_page
+                    ks_row = page * KS_PAGE_STRIDE + scale_row
+                    vs_row = page * VS_PAGE_STRIDE + scale_row
+                    k_stride: tl.constexpr = 1
+                    v_stride: tl.constexpr = 1
+                    loadable_key = valid_key
+            else:
+                valid_key = key < seq_len
+                loadable_key = valid_key
+                kv_row = kv_head * KEYS + key
                 k_row, v_row, ks_row, vs_row = kv_row, kv_row, kv_row, kv_row
                 k_stride: tl.constexpr = Q_STRIDE
                 v_stride: tl.constexpr = V_STRIDE
-                loadable_key = key < seq_len
-            else:
-                k_row = page * K_PAGE_STRIDE + in_page * Q_STRIDE
-                v_row = page * V_PAGE_STRIDE + in_page * V_STRIDE
-                if HEAD_MAJOR_SCALES:
-                    scale_row = (kv_head % KV_HEADS) * PAGE_SIZE + start % PAGE_SIZE + tl.arange(0, BLOCK_K)
+            if STAGED_KV:
+                if MUSA_TME:
+                    k_tile = K_TME_DESC.load([kv_head * CAPACITY + start, 0])
                 else:
-                    scale_row = in_page
-                ks_row = page * KS_PAGE_STRIDE + scale_row
-                vs_row = page * VS_PAGE_STRIDE + scale_row
-                k_stride: tl.constexpr = 1
-                v_stride: tl.constexpr = 1
-                loadable_key = valid_key
-        else:
-            valid_key = key < seq_len
-            loadable_key = valid_key
-            kv_row = kv_head * KEYS + key
-            k_row, v_row, ks_row, vs_row = kv_row, kv_row, kv_row, kv_row
-            k_stride: tl.constexpr = Q_STRIDE
-            v_stride: tl.constexpr = V_STRIDE
-        if MUSA_TME:
-            safe_page = tl.where((page >= 0) & (page < PAGES), page, 0).to(tl.int32)
-            key_page_rows: tl.constexpr = K_PAGE_STRIDE // (KV_HEADS * Q_WIDTH)
-            k_tile = K_TME_DESC.load([safe_page * key_page_rows + start % PAGE_SIZE,
-                                      (kv_head % KV_HEADS) * Q_WIDTH])
-            k_codes = tl.trans(k_tile)
-        elif PAGE_TILES:
-            # Read a whole affine tile from one safe page. Invalid keys are masked in the scores.
-            safe_page = tl.where((page >= 0) & (page < PAGES), page, 0)
-            k_offset = safe_page * K_PAGE_STRIDE + (kv_head % KV_HEADS) * Q_STRIDE
-            k_codes = tl.trans(_load_page_tile(k_ptr, k_offset, start % PAGE_SIZE, PAGE_SIZE, Q_WIDTH,
-                                                KV_HEADS * Q_STRIDE, BLOCK_K, False))
-        elif PACKED:
-            k_codes = tl.trans(load_packed_matrix(k_ptr, k_row, loadable_key, Q_WIDTH, k_stride, BLOCK_D, DIRECT_NIBBLES))
-        else:
-            # Load contiguous head rows from the cache before arranging K for QK.
-            k_codes = tl.trans(load_codes(
-                k_ptr, k_row[:, None], depth[None, :], loadable_key[:, None] & (depth[None, :] < Q_WIDTH),
-                k_stride, False, True,
-            ))
-        k_scales = tl.load(ks_ptr + ks_row, loadable_key, other=0.0)
-        if TRANSPOSE_PV:
-            # Keep scores and P in key-major order through the second SQMMA.
-            qk = tl.dot(tl.trans(k_codes), tl.trans(q_codes), out_dtype=tl.int32)
-            scores = qk.to(tl.float32) * (k_scales[:, None] * q_scales[None, :] * SCALE_LOG2)
-        else:
-            if VECTOR_DECODE:
-                # FP32 represents the integer products and sums exactly at this head width.
-                qk = tl.sum(q_codes[:, None, :].to(tl.float32)
-                            * tl.trans(k_codes)[None, :, :].to(tl.float32), axis=2)
+                    k_tile = _load_page_tile(k_ptr, kv_head * CAPACITY * Q_WIDTH, start,
+                                             CAPACITY, Q_WIDTH, Q_WIDTH, BLOCK_K, False)
+                k_codes = tl.trans(k_tile)
+            elif MUSA_TME:
+                safe_page = tl.where((page >= 0) & (page < PAGES), page, 0).to(tl.int32)
+                key_page_rows: tl.constexpr = K_PAGE_STRIDE // (KV_HEADS * Q_WIDTH)
+                k_tile = K_TME_DESC.load([safe_page * key_page_rows + start % PAGE_SIZE,
+                                          (kv_head % KV_HEADS) * Q_WIDTH])
+                k_codes = tl.trans(k_tile)
+            elif PAGE_TILES:
+                # Read a whole affine tile from one safe page. Invalid keys are masked in the scores.
+                safe_page = tl.where((page >= 0) & (page < PAGES), page, 0)
+                k_offset = safe_page * K_PAGE_STRIDE + (kv_head % KV_HEADS) * Q_STRIDE
+                k_codes = tl.trans(_load_page_tile(k_ptr, k_offset, start % PAGE_SIZE, PAGE_SIZE, Q_WIDTH,
+                                                    KV_HEADS * Q_STRIDE, BLOCK_K, False))
+            elif PACKED:
+                k_codes = tl.trans(load_packed_matrix(k_ptr, k_row, loadable_key, Q_WIDTH, k_stride, BLOCK_D, DIRECT_NIBBLES))
             else:
-                qk = tl.dot(q_codes, k_codes, out_dtype=tl.int32)
-            scores = qk.to(tl.float32) * (q_scales[:, None] * k_scales[None, :] * SCALE_LOG2)
-        if LOG2_GRID:
-            scores = tl.floor(scores + 0.5)
-        valid = valid_query[:, None] & valid_key[None, :]
-        if CAUSAL:
-            if GROUP_DECODE:
-                valid = valid & (key[None, :] <= query_base)
-            elif PAGE_TILES or MUSA_TME:
-                if start + BLOCK_K > query0 // QUERY_HEAD_GROUP + query_base + 1:
-                    valid = valid & (key[None, :] <= query_token[:, None] + query_base)
+                # Load contiguous head rows from the cache before arranging K for QK.
+                k_codes = tl.trans(load_codes(
+                    k_ptr, k_row[:, None], depth[None, :], loadable_key[:, None] & (depth[None, :] < Q_WIDTH),
+                    k_stride, False, True,
+                ))
+            if STAGED_KV and BLOCK_IO:
+                v_codes = _staged_value(v_ptr, V_TME_DESC, kv_head, start, CAPACITY, V_WIDTH,
+                                        BLOCK_K, TILED_VALUE, MUSA_TME, ROW_MAJOR_VALUE)
+            if not STAGED_KV:
+                k_scales = tl.load(ks_ptr + ks_row, loadable_key, other=0.0)
+            if TRANSPOSE_PV:
+                # Keep scores and P in key-major order through the second SQMMA.
+                qk = tl.dot(tl.trans(k_codes), tl.trans(q_codes), out_dtype=tl.int32)
+                scores = qk.to(tl.float32) * (k_scales[:, None] * q_scales[None, :] * LOGIT_FACTOR)
             else:
-                valid = valid & (key[None, :] <= query_token[:, None] + query_base)
-        if TRANSPOSE_PV:
-            valid = tl.trans(valid)
-        scores = tl.where(valid, scores, -float("inf"))
-        new_max = tl.maximum(row_max, tl.max(scores, axis=REDUCE_K))
-        finite_max = tl.where(new_max == -float("inf"), 0.0, new_max)
-        history = exp_weight(row_max - finite_max, LOG2_GRID)
-        if TRANSPOSE_PV:
-            weights = exp_weight(scores - finite_max[None, :], LOG2_GRID)
-        else:
-            weights = exp_weight(scores - finite_max[:, None], LOG2_GRID)
-        row_sum = row_sum * history + tl.sum(weights, axis=REDUCE_K)
-
-        if FOLD_VALUE_SCALE or (MUSA_TME and QUERIES > 1):
-            weighted = weights
-        else:
-            v_scales = tl.load(vs_ptr + vs_row, loadable_key, other=0.0)
-            weighted = weights * v_scales[None, :]
-        if TRANSPOSE_PV:
-            numerator = numerator * history[None, :]
-        else:
-            numerator = numerator * history[:, None]
-        if PV_INT8:
-            p_scale = tl.max(weighted, axis=1) * (1.0 / 255.0)
-            denominator = tl.maximum(p_scale, 1.0e-30)
-            probabilities = tl.minimum(tl.floor(weighted / denominator[:, None] + 0.5), 255.0)
-            if not VECTOR_DECODE:
-                p_codes = (probabilities - 128.0).to(tl.int8)
-        if MUSA_TME:
-            value_page_rows: tl.constexpr = V_PAGE_STRIDE // (KV_HEADS * V_WIDTH)
-            v_codes = V_TME_DESC.load([safe_page * value_page_rows + start % PAGE_SIZE,
-                                       (kv_head % KV_HEADS) * V_WIDTH])
-        elif PAGE_TILES:
-            v_offset = safe_page * V_PAGE_STRIDE + (kv_head % KV_HEADS) * (V_WIDTH * PAGE_SIZE)
-            v_codes = _load_page_tile(v_ptr, v_offset, start % PAGE_SIZE, PAGE_SIZE, V_WIDTH,
-                                       1, BLOCK_K, True)
-        elif TRANSPOSE_V:
-            value_base = page * V_PAGE_STRIDE + (kv_head % KV_HEADS) * (V_WIDTH * PAGE_SIZE)
-            value_slot = in_page // KV_HEADS
-            v_codes = tl.load(
-                v_ptr + value_base + value_slot[:, None] + value_dim[None, :] * PAGE_SIZE,
-                mask=loadable_key[:, None] & (value_dim[None, :] < V_WIDTH),
-                other=0,
-            )
-        else:
-            v_codes = _load_value_tile(v_ptr, v_row, value_dim, loadable_key, V_WIDTH, v_stride, BLOCK_V, PACKED,
-                                       DIRECT_NIBBLES)
-        if PV_INT8:
-            if VECTOR_DECODE:
-                pv = tl.sum(probabilities[:, :, None] * v_codes[None, :, :].to(tl.float32), axis=1)
-            else:
-                pv = tl.dot(p_codes, v_codes, out_dtype=tl.int32)
-                # Undo the probability zero-point in the integer accumulator.
-                if REUSE_VALUE_SUMS:
-                    tiles: tl.constexpr = tl.cdiv(KEYS, BLOCK_K)
-                    value_sum = tl.load(value_sums_ptr + (kv_head * tiles + start // BLOCK_K) * V_WIDTH + value_dim,
-                                        mask=value_dim < V_WIDTH, other=0)
+                if VECTOR_DECODE:
+                    # FP32 represents the integer products and sums exactly at this head width.
+                    qk = tl.sum(q_codes[:, None, :].to(tl.float32)
+                                * tl.trans(k_codes)[None, :, :].to(tl.float32), axis=2)
                 else:
-                    value_sum = tl.sum(v_codes.to(tl.int32), axis=0)
-                pv += value_sum[None, :] * 128
-            numerator += pv.to(tl.float32) * p_scale[:, None]
-        elif TRANSPOSE_PV:
-            numerator = tl.dot(tl.trans(v_codes).to(tl.float16), weighted.to(tl.float16), numerator)
-        else:
-            numerator = tl.dot(weighted.to(tl.float16), v_codes.to(tl.float16), numerator)
-        row_max = new_max
+                    qk = tl.dot(q_codes, k_codes, out_dtype=tl.int32)
+                scores = qk.to(tl.float32) * (q_scales[:, None] * k_scales[None, :] * LOGIT_FACTOR)
+            if LOG2_GRID:
+                scores = tl.floor(scores + 0.5)
+            if FULL_PREFIX:
+                if not SPLIT_CAUSAL or phase == 1:
+                    valid = key[None, :] <= query_token[:, None] + query_base
+                    if TRANSPOSE_PV:
+                        valid = tl.trans(valid)
+                    scores = tl.where(valid, scores, -float("inf"))
+            else:
+                valid = valid_query[:, None] & valid_key[None, :]
+                if CAUSAL and (not SPLIT_CAUSAL or phase == 1):
+                    if GROUP_DECODE:
+                        valid = valid & (key[None, :] <= query_base)
+                    elif PAGE_TILES or MUSA_TME:
+                        if start + BLOCK_K > query0 // QUERY_HEAD_GROUP + query_base + 1:
+                            valid = valid & (key[None, :] <= query_token[:, None] + query_base)
+                    else:
+                        valid = valid & (key[None, :] <= query_token[:, None] + query_base)
+                if TRANSPOSE_PV:
+                    valid = tl.trans(valid)
+                scores = tl.where(valid, scores, -float("inf"))
+            if FIXED_PV:
+                # The fixed anchor is for measuring loop-carried PV on bounded test scores.
+                weights = tl.exp2(scores - 4.0)
+                row_sum += tl.sum(weights, axis=REDUCE_K)
+                if GUARD_MODE == 1:
+                    weights = tl.minimum(weights, 32768.0)
+                new_max = row_max
+            else:
+                new_max = tl.maximum(row_max, tl.max(scores, axis=REDUCE_K))
+                finite_max = tl.where(new_max == -float("inf"), 0.0, new_max)
+                history = exp_weight(row_max - finite_max, LOG2_GRID)
+                if TRANSPOSE_PV:
+                    weights = exp_weight(scores - finite_max[None, :], LOG2_GRID)
+                else:
+                    weights = exp_weight(scores - finite_max[:, None], LOG2_GRID)
+                row_sum = row_sum * history + tl.sum(weights, axis=REDUCE_K)
 
+            if STAGED_KV or FOLD_VALUE_SCALE or (MUSA_TME and QUERIES > 1):
+                weighted = weights
+            else:
+                v_scales = tl.load(vs_ptr + vs_row, loadable_key, other=0.0)
+                weighted = weights * v_scales[None, :]
+            if not FIXED_PV:
+                if TRANSPOSE_PV:
+                    numerator = numerator * history[None, :]
+                else:
+                    numerator = numerator * history[:, None]
+            if PV_INT8:
+                p_scale = tl.max(weighted, axis=1) * (1.0 / 255.0)
+                denominator = tl.maximum(p_scale, 1.0e-30)
+                probabilities = tl.minimum(tl.floor(weighted / denominator[:, None] + 0.5), 255.0)
+                if not VECTOR_DECODE:
+                    p_codes = (probabilities - 128.0).to(tl.int8)
+            if STAGED_KV:
+                if not BLOCK_IO:
+                    v_codes = _staged_value(v_ptr, V_TME_DESC, kv_head, start, CAPACITY, V_WIDTH,
+                                            BLOCK_K, TILED_VALUE, MUSA_TME, ROW_MAJOR_VALUE)
+            elif MUSA_TME:
+                value_page_rows: tl.constexpr = V_PAGE_STRIDE // (KV_HEADS * V_WIDTH)
+                v_codes = V_TME_DESC.load([safe_page * value_page_rows + start % PAGE_SIZE,
+                                           (kv_head % KV_HEADS) * V_WIDTH])
+            elif PAGE_TILES:
+                v_offset = safe_page * V_PAGE_STRIDE + (kv_head % KV_HEADS) * (V_WIDTH * PAGE_SIZE)
+                v_codes = _load_page_tile(v_ptr, v_offset, start % PAGE_SIZE, PAGE_SIZE, V_WIDTH,
+                                           1, BLOCK_K, True)
+            elif TRANSPOSE_V:
+                value_base = page * V_PAGE_STRIDE + (kv_head % KV_HEADS) * (V_WIDTH * PAGE_SIZE)
+                value_slot = in_page // KV_HEADS
+                v_codes = tl.load(
+                    v_ptr + value_base + value_slot[:, None] + value_dim[None, :] * PAGE_SIZE,
+                    mask=loadable_key[:, None] & (value_dim[None, :] < V_WIDTH),
+                    other=0,
+                )
+            else:
+                v_codes = _load_value_tile(v_ptr, v_row, value_dim, loadable_key, V_WIDTH, v_stride, BLOCK_V, PACKED,
+                                           DIRECT_NIBBLES)
+            if PV_INT8:
+                if VECTOR_DECODE:
+                    pv = tl.sum(probabilities[:, :, None] * v_codes[None, :, :].to(tl.float32), axis=1)
+                else:
+                    pv = tl.dot(p_codes, v_codes, out_dtype=tl.int32)
+                    # Undo the probability zero-point in the integer accumulator.
+                    if REUSE_VALUE_SUMS:
+                        tiles: tl.constexpr = tl.cdiv(KEYS, BLOCK_K)
+                        value_sum = tl.load(value_sums_ptr + (kv_head * tiles + start // BLOCK_K) * V_WIDTH + value_dim,
+                                            mask=value_dim < V_WIDTH, other=0)
+                    else:
+                        value_sum = tl.sum(v_codes.to(tl.int32), axis=0)
+                    pv += value_sum[None, :] * 128
+                numerator += pv.to(tl.float32) * p_scale[:, None]
+            elif TRANSPOSE_PV:
+                fp_value = tl.trans(v_codes).to(tl.float16)
+                fp_weight = weighted.to(tl.float16)
+                if INDEPENDENT_PV:
+                    numerator += tl.dot(fp_value, fp_weight, out_dtype=tl.float32)
+                else:
+                    numerator = tl.dot(fp_value, fp_weight, numerator)
+            else:
+                fp_weight = weighted.to(tl.float16)
+                fp_value = v_codes.to(tl.float16)
+                if INDEPENDENT_PV:
+                    numerator += tl.dot(fp_weight, fp_value, out_dtype=tl.float32)
+                else:
+                    numerator = tl.dot(fp_weight, fp_value, numerator)
+            row_max = new_max
+
+    if GUARD_MODE == 1:
+        # The mass bounds both the largest FP16 weight and rounding of very small weights.
+        within = (row_sum >= 1.0) & (row_sum <= 32768.0)
+        unsafe = tl.sum((valid_query & ~within).to(tl.int32), axis=0) > 0
+        if FULL_PREFIX:
+            unsafe = unsafe | ~complete
+        tl.store(guard + guard_index, unsafe.to(tl.int32))
     if FOLD_VALUE_SCALE:
         numerator *= tl.load(vs_ptr + kv_head % KV_HEADS).to(tl.float32)
     if SPLITS > 1:
@@ -318,10 +431,14 @@ def _attention(
         tl.store(sum_ptr + target_row, row_sum, write_query)
     else:
         target_row = q_row
-        if TRANSPOSE_PV:
-            numerator = numerator / tl.maximum(row_sum[None, :], 1.0)
+        if FIXED_PV:
+            divisor = tl.where(row_sum > 0, row_sum, 1.0)
         else:
-            numerator = numerator / tl.maximum(row_sum[:, None], 1.0)
+            divisor = tl.maximum(row_sum, 1.0)
+        if TRANSPOSE_PV:
+            numerator = numerator / divisor[None, :]
+        else:
+            numerator = numerator / divisor[:, None]
     if TRANSPOSE_PV:
         numerator = tl.trans(numerator)
     tl.store(
@@ -381,7 +498,10 @@ def low_bit_paged_attention(
     carry_pv: bool = False, num_stages: int | None = None,
     fold_value_scale: bool = False, num_warps: int = 4, transpose_value_pages: bool = False,
     query_head_group: int = 1,
-    use_tuned_tile: bool = True, musa_tme: bool = False,
+    use_tuned_tile: bool = True, musa_tme: bool = False, prefill_layout: str = 'default',
+    prefill_value_tiled: bool = False, prefill_split_causal: bool = False, prefill_pipeline: bool = False,
+    prefill_accumulator: str = 'fused', prefill_block_io: bool = False, prefill_resources: dict | None = None,
+    prefill_full_prefix: bool = False, prefill_row_major_value: bool = False, prefill_affine_query: bool = False,
 ) -> torch.Tensor:
     """Read paged KV for trailing queries, optionally using fixed value head scales.
 
@@ -433,12 +553,19 @@ def low_bit_paged_attention(
     shape = (batch, q.codes.shape[1], kv_heads, max_query_len, keys, 0)
     tuning_path = os.environ.get("FLAGOS_TLE_PAGED_TUNING") if use_tuned_tile else None
     if tuning_path and causal and max_query_len > 1 and not log2 and value_head_scales is None:
-        from .paged_tuning import prefill_workload, tuned_tile
+        from .paged_tuning import prefill_schedule, prefill_workload, tuned_tile
 
         workload = prefill_workload(
             shape, query_tokens=q.codes.shape[0], widths=(q.width, v.width), page_size=page_size,
             bits=q.bits, pv_int8=pv_int8, output_dtype=output_dtype,
             reuse_value_sums=reuse_value_sums, stage_active_kv=stage_active_kv,
+            schedule=prefill_schedule(
+                prefill_layout=prefill_layout, prefill_accumulator=prefill_accumulator,
+                prefill_value_tiled=prefill_value_tiled, prefill_split_causal=prefill_split_causal,
+                prefill_pipeline=prefill_pipeline, prefill_block_io=prefill_block_io,
+                prefill_full_prefix=prefill_full_prefix, prefill_row_major_value=prefill_row_major_value,
+                prefill_affine_query=prefill_affine_query,
+            ),
         )
         selected = tuned_tile(tuning_path, q.codes.device, workload)
         if selected is not None:
@@ -460,7 +587,13 @@ def low_bit_paged_attention(
                              paired_pv=paired_pv, carry_pv=carry_pv,
                              num_stages=num_stages, fold_value_scale=fold_value_scale,
                              num_warps=num_warps, transpose_value_pages=transpose_value_pages,
-                              query_head_group=query_head_group, musa_tme=musa_tme)
+                              query_head_group=query_head_group, musa_tme=musa_tme, prefill_layout=prefill_layout,
+                              prefill_value_tiled=prefill_value_tiled, prefill_split_causal=prefill_split_causal,
+                              prefill_pipeline=prefill_pipeline, prefill_accumulator=prefill_accumulator,
+                              prefill_block_io=prefill_block_io, prefill_resources=prefill_resources,
+                              prefill_full_prefix=prefill_full_prefix,
+                              prefill_row_major_value=prefill_row_major_value,
+                              prefill_affine_query=prefill_affine_query)
 
 
 def _pad_dense_packed_rows(rows: QuantizedRows) -> QuantizedRows:
@@ -527,15 +660,45 @@ def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, b
                       reuse_value_sums=False, ordered_pages=False, value_head_scales=None, running_max=False,
                       paired_pv=False, carry_pv=False, num_stages=None,
                        fold_value_scale=False, num_warps=4, transpose_value_pages=False, query_head_group=1,
-                       musa_tme=False):
+                       musa_tme=False, prefill_layout='default', prefill_value_tiled=False,
+                       prefill_split_causal=False, prefill_pipeline=False, prefill_accumulator='fused',
+                       prefill_block_io=False, prefill_resources=None, prefill_full_prefix=False,
+                       prefill_row_major_value=False, prefill_affine_query=False):
     batch, heads, kv_heads, queries, keys, start = shape
     device = q.codes.device
     if device.type == "cpu":
         raise ValueError("use accelerator tensors for the Triton-TLE kernel")
     if max(q.width, v.width) > 256:
         raise ValueError("head width must be at most 256")
-    if block_queries not in (16, 32, 64, 128, 256) or block_keys not in (32, 64, 128):
-        raise ValueError("query tile must be 16, 32, 64, 128 or 256 and KV tile must be 32, 64 or 128")
+    staged_kv = prefill_layout != 'default'
+    if prefill_accumulator not in ('fused', 'outer', 'fixed-probe', 'guarded'):
+        raise ValueError('unsupported Prefill accumulator schedule')
+    if not staged_kv and (prefill_value_tiled or prefill_split_causal or prefill_pipeline
+                          or prefill_accumulator != 'fused' or prefill_block_io
+                          or prefill_row_major_value or prefill_affine_query):
+        raise ValueError("Prefill staging options require a staged layout")
+    if prefill_split_causal and not causal:
+        raise ValueError("separating the causal tail requires causal Attention")
+    if prefill_full_prefix and (prefill_accumulator != 'guarded' or not prefill_split_causal
+                                or q.codes.shape[0] != batch * queries or (queries * query_head_group) % block_queries):
+        raise ValueError("full-prefix layout needs guarded, aligned Prefill blocks with a separate causal tail")
+    if prefill_row_major_value and (prefill_value_tiled or prefill_layout == 'staged-tme'):
+        raise ValueError("row-major V requires the non-descriptor staged layout")
+    if prefill_pipeline and device.type != "npu":
+        raise ValueError("the dynamic Cube/Vector pipeline is an NPU compiler option")
+    if prefill_layout not in ('default', 'staged', 'staged-reverse', 'staged-tme'):
+        raise ValueError("unknown Prefill layout")
+    if staged_kv and (
+        paged is None or queries <= 1 or pv_int8 or q.bits != 8 or q.width != 128 or v.width != 128
+        or q.codes.shape[-1] != 128 or v.codes.shape[-1] != 128 or k.codes.size(1) not in (64, 128)
+        or log2 or transpose_value_pages or ordered_pages or fold_value_scale or value_head_scales is not None
+        or (prefill_layout == 'staged-tme' and device.type != "musa")
+    ):
+        raise ValueError("staged Prefill needs paged W8A8 inputs, 128-wide heads and floating PV")
+    query_choices = (16, 32, 64, 128, 256, 512) if staged_kv else (16, 32, 64, 128, 256)
+    key_choices = (32, 64, 128, 256, 512) if staged_kv else (32, 64, 128)
+    if block_queries not in query_choices or block_keys not in key_choices:
+        raise ValueError("unsupported query or KV tile for the selected layout")
     if reuse_value_sums and (paged is None or not pv_int8):
         raise ValueError("value sums are used only by paged attention with INT8 PV")
     if output_dtype not in (torch.float16, torch.bfloat16, torch.float32):
@@ -545,6 +708,8 @@ def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, b
     if keys_per_split < block_keys or keys_per_split % block_keys:
         raise ValueError("keys_per_split must be a positive multiple of block_keys")
     splits = triton.cdiv(keys, keys_per_split)
+    if prefill_accumulator in ('fixed-probe', 'guarded') and splits != 1:
+        raise ValueError('fixed-anchor Prefill requires a single KV segment')
     query_width, value_width = q.width, v.width
     shape = (*q.codes.shape[:-1], value_width)
     if out is None:
@@ -559,7 +724,7 @@ def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, b
     headwise = value_head_scales is not None
     mixed_shape = (batch, heads, kv_heads, queries) == (1, 16, 2, 8192)
     if (
-        on_npu and paged is not None and not ordered_pages and not reuse_value_sums and not fold_value_scale
+        on_npu and paged is not None and not staged_kv and not ordered_pages and not reuse_value_sums and not fold_value_scale
         and num_stages is None and query_head_group == 1
         and causal and (headwise or (not log2 and pv_int8))
         and q.bits == 8 and q.width == v.width == 128 and output_dtype in (torch.float16, torch.bfloat16)
@@ -685,20 +850,71 @@ def _launch_attention(q, k, v, shape, *, causal, softmax_scale, log2, pv_int8, b
         row_width = heads * query_width
         q_tme_desc = TensorDescriptor(q.codes, [total_query_tokens, row_width], [row_width, 1],
                                       [block_queries, query_width])
+    query_data, query_scales = q.codes, q.scales
+    key_codes = k.codes
+    staged_capacity = 0
+    packed_query = staged_kv and (query_head_group > 1 or prefill_affine_query)
+    if staged_kv:
+        from .prefill_layout import stage_prefill_pages
+
+        key_codes, value_codes, k_scales, staged_capacity = stage_prefill_pages(
+            k, v, table, lengths, keys, block_keys, tiled_values=prefill_value_tiled,
+            row_major_values=prefill_row_major_value,
+        )
+        if packed_query:
+            groups = heads // query_head_group
+            query_data = q.codes.view(total_query_tokens, groups, query_head_group, query_width)
+            query_data = query_data.permute(1, 0, 2, 3).contiguous()
+            query_scales = q.scales.view(total_query_tokens, groups, query_head_group)
+            query_scales = query_scales.permute(1, 0, 2).contiguous()
+        if prefill_layout == 'staged-tme':
+            from triton.tools.tensor_descriptor import TensorDescriptor
+
+            k_tme_desc = TensorDescriptor(key_codes, list(key_codes.shape), list(key_codes.stride()),
+                                          [block_keys, query_width])
+            v_tme_desc = TensorDescriptor(value_codes, list(value_codes.shape), list(value_codes.stride()),
+                                          [value_width, block_keys])
+            if not packed_query and q.codes.is_contiguous() and total_query_tokens % block_queries == 0:
+                row_width = heads * query_width
+                q_tme_desc = TensorDescriptor(q.codes, [total_query_tokens, row_width], [row_width, 1],
+                                              [block_queries, query_width])
     stages = num_stages if num_stages is not None else (1 if k_tme_desc is not None or block_queries >= 128 else 2)
-    _attention[(triton.cdiv(grid_rows, block_queries), grid_heads, splits)](
-        q.codes, k.codes, value_codes, q.scales, k_scales, v_scales, partial, row_max, row_sum,
+    options = {"num_warps": num_warps, "num_stages": stages}
+    if prefill_pipeline:
+        options.update(enable_dynamic_cv_pipeline=True)
+    grid = (triton.cdiv(grid_rows, block_queries), grid_heads, splits)
+    launch = _attention[grid]
+    operands = (
+        query_data, key_codes, value_codes, query_scales, k_scales, v_scales, partial, row_max, row_sum,
         table, lengths, offsets, value_sums,
         queries, keys, heads, kv_heads, q.width, v.width, q.codes.shape[-1], v.codes.shape[-1], partial_stride,
         scale_log2, causal, start, q.bits == 4, log2, pv_int8, group_decode,
         paged is not None, page_size, pages, table_stride,
-        k.codes.stride(0), value_codes.stride(0), k_scales.stride(0), v_scales.stride(0),
+        key_codes.stride(0), value_codes.stride(0), k_scales.stride(0), v_scales.stride(0),
         total_query_tokens, splits, keys_per_split,
         block_queries, block_keys, block_d, block_v, reuse_value_sums, ordered_pages, direct_nibbles, vector_decode,
         head_major_scales, fold_value_scale, load_transposed_values, page_tiles, query_head_group,
         k_tme_desc, v_tme_desc, k_tme_desc is not None, q_tme_desc, q_tme_desc is not None,
-        num_warps=num_warps, num_stages=stages,
+        staged_kv, staged_capacity, packed_query, prefill_layout == 'staged-reverse',
+        prefill_value_tiled, prefill_split_causal, prefill_accumulator == 'outer',
     )
+    if prefill_accumulator == 'guarded':
+        flag_stride = 16 if on_npu else 1
+        flags = torch.empty((grid[0], grid[1], flag_stride), dtype=torch.int32, device=device)
+        full = None
+        if prefill_full_prefix:
+            from .prefill_layout import complete_geometry
+
+            full = complete_geometry(table, lengths, offsets, keys, queries, page_size, pages)
+        launch(*operands, True, flags, 1, flag_stride, prefill_block_io, full, prefill_full_prefix,
+               ROW_MAJOR_VALUE=prefill_row_major_value, AFFINE_QUERY=prefill_affine_query, **options)
+        launch(*operands, False, flags, 2, flag_stride, prefill_block_io,
+               ROW_MAJOR_VALUE=prefill_row_major_value, AFFINE_QUERY=prefill_affine_query, **options)
+        if prefill_resources is not None:
+            prefill_resources["guard_flags"] = flags
+    else:
+        launch(*operands, prefill_accumulator == 'fixed-probe', None, 0, 1, prefill_block_io,
+               ROW_MAJOR_VALUE=prefill_row_major_value, AFFINE_QUERY=prefill_affine_query, **options)
     if splits > 1:
         for first_row, programs in program_ranges(output_rows, on_npu):
             _merge_attention[(programs, 1, 1)](

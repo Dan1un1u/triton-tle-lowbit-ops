@@ -158,6 +158,16 @@ def make_paged_candidate(args, rng, fp, value_head_scales=None, *, vendor_baseli
                                        query_head_group=getattr(args, "query_head_group", 1),
                                        musa_tme=getattr(args, "musa_tme_prefill", False),
                                        use_tuned_tile=False, output_dtype=out.dtype,
+                                       prefill_layout=getattr(args, 'prefill_layout', 'default'),
+                                       prefill_value_tiled=getattr(args, 'prefill_value_tiled', False),
+                                       prefill_split_causal=getattr(args, 'prefill_split_causal', False),
+                                       prefill_pipeline=getattr(args, 'prefill_pipeline', False),
+                                       prefill_accumulator=getattr(args, 'prefill_accumulator', 'fused'),
+                                       prefill_block_io=getattr(args, 'prefill_block_io', False),
+                                       prefill_resources=kernel_resources,
+                                       prefill_full_prefix=getattr(args, 'prefill_full_prefix', False),
+                                       prefill_row_major_value=getattr(args, 'prefill_row_major_value', False),
+                                       prefill_affine_query=getattr(args, 'prefill_affine_query', False),
                                        value_head_scales=value_head_scales if fold_scale else None)
 
     candidate.kernel_resources = kernel_resources
@@ -245,7 +255,19 @@ def make_paged_candidate(args, rng, fp, value_head_scales=None, *, vendor_baseli
     return candidate, baseline
 
 
-def check_attention(args, fp, quantized, vendor, low_bit):
+def fixed_prefill_rows(args, resources):
+    flags = resources.get("guard_flags")
+    if flags is None:
+        return None
+    group = args.query_head_group
+    heads = torch.arange(args.heads, device=flags.device)
+    queries = torch.arange(args.queries, device=flags.device)
+    tiles = (queries[None, :] * group + heads[:, None] % group) // args.block_queries
+    by_batch = flags[..., 0].reshape(flags.shape[0], args.batch, args.heads // group).permute(1, 2, 0)
+    return by_batch[:, heads[:, None] // group, tiles] == 0
+
+
+def check_attention(args, fp, quantized, vendor, low_bit, fixed_pv_rows=None):
     from .reference import attention_reference, relative_l2
 
     heads = slice(None, None, args.heads // args.kv_heads)
@@ -265,12 +287,15 @@ def check_attention(args, fp, quantized, vendor, low_bit):
     pv_reference = dict(block_keys=args.block_keys, fp16_pv_operands=args.fp16_pv and not args.log2,
                         keys_per_split=args.keys_per_split,
                         fold_value_scale=getattr(args, "value_scale", "token") == "head-folded",
-                        dequantize_value=musa_scaled_v or getattr(args, "t150_dequantize_value", False))
+                        dequantize_value=(musa_scaled_v or getattr(args, "t150_dequantize_value", False)
+                                          or getattr(args, 'prefill_layout', 'default') != 'default'))
     import os
     trial = os.environ.get("FLAGOS_PREFILL_SOFTMAX_TRIAL", "")
     guarded = trial in ("guardedbf", "checkedbf")
     stress = os.environ.get("FLAGOS_PREFILL_GUARD_STRESS") == "1"
     fixed_shift_bf16 = trial.startswith("fixedbf") or (guarded and not stress)
+    if getattr(args, 'prefill_accumulator', 'fused') == 'fixed-probe':
+        pv_reference['fixed_shift_fp16'] = True
     if guarded and stress:
         pv_reference["bf16_pv"] = True
     if fixed_shift_bf16:
@@ -289,10 +314,13 @@ def check_attention(args, fp, quantized, vendor, low_bit):
                                q.scales[:, heads, position:position + 1].contiguous(), q.width, q.bits)
             kr, vr = (QuantizedRows(rows.codes[:, :, :end].contiguous(), rows.scales[:, :, :end].contiguous(),
                                     rows.width, rows.bits) for rows in (k, v))
+            fixed_rows = None if fixed_pv_rows is None else fixed_pv_rows[:, heads, position:position + 1]
             expected_low_bit.append(attention_reference(qr, kr, vr, log2=args.log2, pv_int8=not args.fp16_pv,
-                                                        output_dtype=low_bit.dtype, **pv_reference))
+                                                        output_dtype=low_bit.dtype, fixed_pv_rows=fixed_rows,
+                                                        **pv_reference))
             if pv_reference["dequantize_value"] or getattr(args, "t150_stage_kv", False) and args.block_keys != 128:
-                previous_pv = dict(pv_reference, dequantize_value=False, block_keys=128, fixed_shift_bf16=False)
+                previous_pv = dict(pv_reference, dequantize_value=False, block_keys=128,
+                                   fixed_shift_bf16=False, fixed_shift_fp16=False)
                 expected_previous_pv.append(attention_reference(qr, kr, vr, pv_int8=False,
                                                                 output_dtype=low_bit.dtype, **previous_pv))
 
@@ -303,7 +331,8 @@ def check_attention(args, fp, quantized, vendor, low_bit):
     }
     if getattr(args, "full_reference", False):
         expected = attention_reference(*quantized, causal=True, log2=args.log2, pv_int8=not args.fp16_pv,
-                                       row_chunk=64, output_dtype=low_bit.dtype, **pv_reference)
+                                       row_chunk=64, output_dtype=low_bit.dtype, fixed_pv_rows=fixed_pv_rows,
+                                       **pv_reference)
         distances["low_bit_full_relative_l2"] = relative_l2(low_bit, expected)
     passed = all(math.isfinite(error) and error < 0.01 for error in distances.values())
     checks = {
@@ -362,7 +391,10 @@ def make_attention_case(args, rng):
     if args.paged:
         candidate, paged_baseline = make_paged_candidate(args, rng, fp, value_head_scales)
         if paged_baseline is not None:
-            checks = check_attention(args, fp, (q, k, v), paged_baseline(), candidate())
+            baseline_output = paged_baseline()
+            candidate_output = candidate()
+            fixed = fixed_prefill_rows(args, candidate.kernel_resources)
+            checks = check_attention(args, fp, (q, k, v), baseline_output, candidate_output, fixed_pv_rows=fixed)
             if getattr(args, "native_paged_flash", False):
                 if args.device.startswith("musa"):
                     provider = "MATE flash_attn_varlen_func (FP16 paged)"
@@ -510,6 +542,14 @@ def main():
                         help="prepare transposed INT8 V pages for floating PV inside the timed call")
     parser.add_argument("--musa-tme-prefill", action="store_true",
                         help="use TME to read INT8 pages on the supported MUSA prefill tile")
+    parser.add_argument("--prefill-layout", choices=("default", "staged", "staged-reverse", "staged-tme"),
+                        default="default", help="stage logical K/V operands for shared paged Prefill")
+    parser.add_argument("--prefill-accumulator", choices=("fused", "outer", "guarded"), default="fused")
+    parser.add_argument("--prefill-value-tiled", action="store_true")
+    parser.add_argument("--prefill-row-major-value", action="store_true")
+    parser.add_argument("--prefill-affine-query", action="store_true")
+    parser.add_argument("--prefill-split-causal", action="store_true")
+    parser.add_argument("--prefill-full-prefix", action="store_true")
     parser.add_argument("--value-scale", choices=("token", "head", "head-folded"), default="token",
                         help="compare per-token V scales with a fixed V head scale applied inside or after PV")
     parser.add_argument("--log2", action="store_true")
@@ -580,6 +620,11 @@ def main():
         parser.error("--num-warps must be a positive power of two and requires paged attention to change")
     if args.query_head_group < 1 or (args.query_head_group != 1 and (not args.paged or args.queries == 1)):
         parser.error("--query-head-group must be positive and requires paged prefill to change")
+    if args.prefill_layout != "default" and not (
+        args.paged and args.fp16_pv and args.bits == 8 and args.dim == 128 and args.queries > 1
+        and args.value_scale == "token" and not args.t150_prefill and not args.log2
+    ):
+        parser.error("staged Prefill requires paged W8A8 with FP16 PV and 128-wide heads")
     if args.value_scale != "token" and (not args.paged or not args.fp16_pv or args.bits != 8):
         parser.error("a fixed head scale requires --paged --fp16-pv --bits 8")
     if args.transpose_value_pages and (not args.paged or not args.fp16_pv or args.bits != 8
@@ -642,8 +687,16 @@ def main():
         report["torch_npu"] = torch_npu.__version__
     if args.operator == "attention":
         report["phase"] = "decode" if args.queries == 1 else "prefill"
-    if getattr(candidate, "kernel_resources", None):
-        report["kernel_resources"] = candidate.kernel_resources
+    resources = getattr(candidate, "kernel_resources", None)
+    if resources:
+        report["kernel_resources"] = {key: value for key, value in resources.items() if key != "guard_flags"}
+        flags = resources.get("guard_flags")
+        if flags is not None:
+            flags = flags[..., 0]
+            report["kernel_resources"]["guard"] = {
+                "rerun": torch.count_nonzero(flags).item(),
+                "tiles": flags.numel(),
+            }
     output_matches = checks["relative_l2_below_1_percent"] and checks.get("fp16_baseline_matches_reference", True)
     timed_baseline, timed_candidate = baseline, candidate
     if output_matches and (args.graph or args.cuda_graph):
