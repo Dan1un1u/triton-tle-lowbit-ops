@@ -1,6 +1,6 @@
 # 910C 负责人开发上手
 
-当前工作从 Qwen3-30B-A3B-Instruct-2507 的 W8A8 和 32K 分页 Attention 接续。910C 负责人负责该芯片的 kernel、派发和实测。宿主机、接入和公共环境由项目 leader 管理。算子的输入输出、量化规则和验收用例由算子负责人、leader 对齐。 [Qwen3 算子交接](handoff-910c.md)
+当前工作从 Qwen3-30B-A3B-Instruct-2507 的 W8A8、32K 分页 Attention 和 C8 Prefill SwiGLU 8 段流水接续。910C 负责人负责该芯片的 kernel、派发和实测。宿主机、接入和公共环境由项目 leader 管理。算子的输入输出、量化规则和验收用例由算子负责人、leader 对齐。 [Qwen3 算子交接](handoff-910c.md)
 
 ## 1. 登录并领取一份个人代码
 
@@ -12,23 +12,23 @@ $gateway = 'leader 提供的堡垒机域名'
 ssh -4 -p 2224 -o ProxyCommand=none -o ProxyJump=none -o StrictHostKeyChecking=yes "$login@$gateway"
 ```
 
-下列命令在 910C 宿主机执行。将 `your-id` 改成自己的标识。现有镜像内有 Git，宿主机可以直接借这个镜像从同步好的基线标签建立个人仓库。
+下列命令在 910C 宿主机执行。将 `your-id` 改成自己的标识。现有镜像内有 Git，宿主机可以直接借这个镜像从同步好的交接分支建立个人仓库。
 
 ```bash
 project=/data/flagos-qwen3-int8-2507
 image=local/flagos-qwen3-int8:ascend-flagtree-2507
-tag=qwen3-30b-910c-baseline-20261202
+handoff=handoff/910c-kernels
 dev=your-id
 work="$project/developers/$dev"
 mkdir -p "$work/results"
 
-docker run --rm --pull=never --network none \
+docker run --runtime=runc --rm --pull=never --network none \
   -v "$project/source/triton-tle-lowbit-ops:/seed:ro" \
   -v "$work:/work" --entrypoint /usr/bin/git "$image" \
-  clone --no-hardlinks --single-branch --branch "$tag" /seed /work/repo
+  clone --no-hardlinks --single-branch --branch "$handoff" /seed /work/repo
 ```
 
-个人仓库使用 `$work/repo`，测试结果和编译缓存放到 `$work/results`。第一次检出基线标签会得到 detached HEAD，进入开发容器后从该位置建任务分支。已有个人检出时可直接复用。
+个人仓库使用 `$work/repo`，测试结果和编译缓存放到 `$work/results`。进入开发容器后从交接分支新建个人任务分支。已有个人检出时，先同步交接分支的更新，再从更新后的提交开任务分支。
 
 ## 2. 选空闲 die 并进入容器
 
@@ -64,7 +64,7 @@ python -m portable.verify --device npu
 
 首次验证预期看到 Qwen3 QKV 投影前的 RMSNorm、SwiGLU 以及两组 expert Down 对拍通过。若 Python 看不到卡，先核对设备映射和本人的容器挂载。宿主机驱动或公共镜像异常由 leader 协调。
 
-## 3. 第一项任务复跑 Qwen3 W8A8 expert Down
+## 3. 单算子开发示例 Qwen3 W8A8 expert Down
 
 在个人容器里运行真实权重用例。TP=2 时单专家的本地矩阵为 `N=2048,K=384`，两边 rank 分别有权重切片。先确认 `M=1` 和 `M=8` 的相对 L2 低于 1%，再记录 CANN FP16 对照的两种计时。
 
@@ -84,28 +84,21 @@ done
 
 ## 4. 复跑整模并确认候选真正被调用
 
-本次已归档的 32K 对照使用一张 910C 的两个 die，物理板卡 1 的逻辑 die 2、3，TP=2，`FULL_DECODE_ONLY`。先结束自己的单 die 容器，再检查两个 die 都空闲。以下命令在宿主机执行，使用个人仓库里的基线清单。
+当前流水包支持四组 32K 路由回放和单板双 die 整模复跑。整模使用物理板卡 3 上的逻辑 die 6、7，按 TP=2、`FULL_DECODE_ONLY` 跑 32,768 输入和 128 输出。先结束自己的单 die 容器，再检查参与复跑的 die 都空闲。下面的命令在宿主机使用个人仓库执行。
 
 ```bash
-npu-smi info -t proc-mem -i 1 -c 0
-npu-smi info -t proc-mem -i 1 -c 1
-python3 "$work/repo/backends/ascend_910c/tools/verify-baseline.py" --project "$project"
-bash "$project/tools/replay-32k.sh"
+bundle="$work/repo/backends/ascend_910c/replay/c8-prefill-swiglu-pipeline-v1"
+npu-smi info -t proc-mem -i 3 -c 0
+npu-smi info -t proc-mem -i 3 -c 1
+bash "$bundle/replay.sh" operator 6
+bash "$bundle/replay.sh" e2e
 ```
 
-复跑脚本会打印独立结果目录。记录同一组 32,768 输入、128 输出、并发 1 的 Prefill、Decode 和整请求中位数。归档的固定轨迹数据如下，单位为 ms。
-
-| 阶段 | BF16 | W8A8 |
-| --- | ---: | ---: |
-| Prefill | 2,095.85 | 1,740.39 |
-| Decode | 1,579.46 | 1,055.13 |
-| 整请求 | 3,685.15 | 2,799.00 |
-
-现有脚本从部署历史目录复制已验证的 overlay。在测个人改动时，使用自己的候选启动配置与输出目录，按 [W8A8 启动脚本](../backends/ascend_910c/replay/c8-decode-host-compat-v2/w8a8-input/run.sh) 的挂载和导入位置接入候选。用 worker 日志或 profiling 确认实际调用及回退，再记入整模结果。交回提交号、镜像 ID、形状、卡号、两种计时的原始样本、相对 L2 和实际派发证据。
+单算子入口可指定空闲的逻辑 die，验证分段版和串行版输出一致，并查看 Cube 和 Vector 的重叠。整模入口在独立目录中比较串行直写与 8 段流水，保存精度、实际派发、Prefill、Decode 和整请求结果。记录候选每个 rank 的 48 层 Prefill 调用及 127 次 Decode 图重放。修改候选时在个人分支保存代码提交、镜像 ID、形状、设备、原始样本和同合同相对 L2。 [当前流水复跑包](../backends/ascend_910c/replay/c8-prefill-swiglu-pipeline-v1/README.md)
 
 ## 5. 回到已验证的基线
 
-GitHub 基线标签是 `qwen3-30b-910c-baseline-20261202`。日常开发从标签开任务分支。恢复时在一个新目录检出标签，取得当时的代码与验收记录。
+原始基线标签是 `qwen3-30b-910c-baseline-20261202`。需要复跑当时的 BF16 与 W8A8 对照时，在一个新目录检出标签，取得当时的代码和验收记录。
 
 ```bash
 git clone --single-branch --branch qwen3-30b-910c-baseline-20261202 \

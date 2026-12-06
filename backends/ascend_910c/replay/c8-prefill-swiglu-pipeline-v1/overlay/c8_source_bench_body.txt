@@ -1,0 +1,77 @@
+    from statistics import median
+
+    arms = ("post_pack", "early_write")
+    select("aiv_fused")
+    enable(engine, "flagos_c8_writer_select", "post_pack")
+    post_count += 1
+    calibration = request("c8-initial-scale-calibration")
+    report["calibration"] = metrics(calibration)
+    write(output, report)
+
+    enable(engine, "flagos_c8_writer_select", "early_write", True)
+    early_count += 1
+    checked = request("c8-verify-early-ready")
+    checks = [entry["early_checks"] for entry in checked["c8_workers"]]
+    assert len(checks) == 2 and all(set(e) == {str(i) for i in range(LAYERS)} for e in checks)
+    report["early_checks"] = checks
+    report["verification_token_sha256"] = checked["output_token_sha256"]
+    pytorch_l2 = [v["relative_l2"] for rank in checks for layer in rank.values()
+                  for v in layer.values() if "relative_l2" in v]
+    assert len(pytorch_l2) == 12 and max(pytorch_l2) < .01
+    print("FLAGOS_C8_EARLY_VERIFIED", len(checks), LAYERS, max(pytorch_l2), flush=True)
+    write(output, report)
+
+    def select_writer(mode):
+        enable(engine, "flagos_c8_writer_select", mode)
+
+    def measured_request(mode, label):
+        nonlocal post_count, early_count
+        if mode == "post_pack":
+            post_count += 1
+        else:
+            early_count += 1
+        return metrics(request(label))
+
+    for i in range(warmups):
+        for mode in (arms if i % 2 == 0 else arms[::-1]):
+            select_writer(mode)
+            report["warmups"].append(dict(variant=mode, **measured_request(mode, f"c8-warm-{mode}-{i}")))
+    for i in range(rounds):
+        order = arms if i % 2 == 0 else arms[::-1]
+        row = {"order": order}
+        for mode in order:
+            select_writer(mode)
+            row[mode] = measured_request(mode, f"c8-early-pair-{mode}-{i}")
+        row["output_tokens_match"] = row["post_pack"]["output_token_sha256"] == row["early_write"]["output_token_sha256"]
+        report["samples"].append(row)
+        print("FLAGOS_C8_EARLY_PAIR", i, {m: {k: row[m][k] for k in METRICS} for m in order}, flush=True)
+        write(output, report)
+
+    report["medians_by_arm"] = {mode: medians([pair[mode] for pair in report["samples"]]) for mode in arms}
+    report["paired_savings"] = {
+        name: median(pair["post_pack"][name] - pair["early_write"][name] for pair in report["samples"])
+        for name in METRICS
+    }
+    print("FLAGOS_C8_EARLY_TIMING", report["medians_by_arm"], report["paired_savings"], flush=True)
+    write(output, report)
+
+    report["device_traces"] = {}
+    home = output.parent
+    for mode in arms:
+        select_writer(mode)
+        if mode == "post_pack":
+            post_count += 1
+        else:
+            early_count += 1
+        directory = home / mode
+        directory.mkdir()
+        state = collect(engine, request, True)
+        for name in ("prefill-traces", "traces"):
+            (home / name).rename(directory / name)
+        write(directory / "c8-result.json", dict(report, completed=True, variant=mode, device_trace=state))
+        report["device_traces"][mode] = state
+        write(output, report)
+
+    report["completed"] = True
+    write(output, report)
+    print("FLAGOS_C8_EARLY_COMPLETE", flush=True)

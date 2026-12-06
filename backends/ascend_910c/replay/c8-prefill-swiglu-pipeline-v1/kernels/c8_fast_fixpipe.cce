@@ -1,0 +1,125 @@
+// CANN 9.0 GroupedMatmul key 34628239874, with only the Cube output epilogue replaced.
+// The installed CANN headers provide both GMMProcess and the static MatmulImpl pipeline.
+#include "kernel_operator.h"
+
+struct GMMBaseParams {
+    uint32_t groupNum, coreNum;
+    int32_t groupType, groupListType;
+    uint32_t singleWeight, singleX, singleY, singleN;
+    uint32_t k, n, ubBaseN, ubBaseK, ubCalSize, activeType, isOutputDisableL2Cache;
+};
+
+#define DTYPE_X int8_t
+#define DTYPE_WEIGHT int8_t
+#define DTYPE_Y half
+#define DTYPE_BIAS int32_t
+#define DTYPE_SCALE float
+#define DT_INT8 2
+#define DT_FLOAT16 1
+#define DT_BF16 27
+#define DT_INT32 3
+#define ORIG_DTYPE_X DT_INT8
+#define ORIG_DTYPE_WEIGHT DT_INT8
+#define ORIG_DTYPE_Y DT_FLOAT16
+#include "grouped_matmul.h"
+
+namespace {
+using namespace AscendC;
+using namespace matmul;
+using namespace GROUPED_MATMUL;
+
+constexpr uint32_t Groups = 128;
+constexpr uint32_t Cores = 24;
+constexpr uint32_t K = 2048;
+constexpr uint32_t N = 768;
+
+using A = MatmulType<TPosition::GM, CubeFormat::ND, int8_t, false>;
+using BType = MatmulType<TPosition::GM, CubeFormat::NZ, int8_t, false>;
+using Output = MatmulType<TPosition::GM, CubeFormat::ND, half>;
+using Bias = MatmulType<TPosition::GM, CubeFormat::ND, int32_t>;
+
+__aicore__ constexpr MatmulApiStaticTiling make_tiling() {
+    auto config = GenGmmConf(true);
+    config.enableQuantVector = true;
+    auto tiling = GetMatmulApiTiling<A, BType, Output, Bias>(config);
+    tiling.depthA1 = STATIC_TILING_DEPTH_A1_B1;
+    tiling.depthB1 = STATIC_TILING_DEPTH_A1_B1;
+    tiling.stepM = 1;
+    tiling.stepN = 1;
+    tiling.stepKa = STATIC_TILING_STEP_KA_KB;
+    tiling.stepKb = STATIC_TILING_STEP_KA_KB;
+    tiling.dbL0A = DOUBLE_BUFFER_L0A_L0B;
+    tiling.dbL0B = DOUBLE_BUFFER_L0A_L0B;
+    tiling.dbL0C = 1;
+    return tiling;
+}
+
+constexpr auto Tiling = make_tiling();
+static_assert(Tiling.baseM == 128 && Tiling.baseN == 256 && Tiling.baseK == 128);
+using CubeMatmul = MatmulImpl<A, BType, Output, Bias, Tiling>;
+
+class DirectProjection {
+public:
+    using B = BType;
+    __aicore__ inline DirectProjection(CubeMatmul &mm, GM_ADDR activation, GM_ADDR weight,
+                                       GM_ADDR scales, GM_ADDR output)
+        : mm_(mm), activation_(reinterpret_cast<__gm__ int8_t *>(activation)),
+          weight_(reinterpret_cast<__gm__ int8_t *>(weight)),
+          scales_(reinterpret_cast<__gm__ uint64_t *>(scales)),
+          output_(reinterpret_cast<__gm__ half *>(output)) {}
+
+    __aicore__ inline void MMCompute(uint32_t, MNConfig &tile, uint32_t) {
+        const uint32_t col = tile.nIdx * tile.singleN;
+        const uint32_t row = tile.mIdx * tile.singleM;
+        const uint32_t m = tile.mIdx < tile.blockDimM - 1 ? tile.singleM : tile.m - row;
+        const uint32_t n = tile.nIdx < tile.blockDimN - 1 ? tile.singleN : tile.n - col;
+        GlobalTensor<int8_t> x, w;
+        GlobalTensor<uint64_t> scale;
+        GlobalTensor<half> out;
+        x.SetGlobalBuffer(activation_ + tile.xBaseOffset + row * tile.k);
+        w.SetGlobalBuffer(weight_ + tile.wBaseOffset + col * AlignUp<16>(tile.k));
+        if (tile.blockDimM == 1) w.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
+        scale.SetGlobalBuffer(scales_ + tile.nAxisBaseOffset + col);
+        out.SetGlobalBuffer(output_ + tile.yBaseOffset + row * tile.n + col);
+        mm_.SetOrgShape(tile.m, tile.n, tile.k);
+        mm_.SetSingleShape(m, n, tile.k);
+        mm_.SetTensorA(x, false);
+        mm_.SetTensorB(w, false);
+        mm_.SetQuantVector(scale);
+        while (mm_.Iterate()) {
+            mm_.GetTensorC(out, 0, false);
+        }
+    }
+
+    __aicore__ inline void VectorCompute(MNConfig &) {}
+    __aicore__ inline void PostCompute() {}
+
+private:
+    CubeMatmul &mm_;
+    __gm__ int8_t *activation_, *weight_;
+    __gm__ uint64_t *scales_;
+    __gm__ half *output_;
+};
+}  // namespace
+
+extern "C" __global__ __aicore__
+void flagos_c8_fast_fixpipe(GM_ADDR activation, GM_ADDR weight, GM_ADDR packed_scales,
+                            GM_ADDR group_ends, GM_ADDR output) {
+    AscendC::TPipe pipe;
+    AscendC::AscendCUtils::SetOverflow(1);
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
+    GMMBaseParams params{};
+    params.groupNum = Groups;
+    params.coreNum = Cores;
+    params.singleWeight = params.singleX = params.singleY = 1;
+    params.k = K;
+    params.n = N;
+    CubeMatmul mm;
+    mm.SetSubBlockIdx(0);
+    mm.Init(static_cast<TCubeTiling *>(nullptr), &pipe);
+    DirectProjection compute(mm, activation, weight, packed_scales, output);
+    GROUPED_MATMUL::GMMProcess<DirectProjection> schedule(compute);
+    schedule.Init(&params, nullptr, nullptr, group_ends, nullptr);
+    schedule.InitStaticTiling(Tiling.baseM, Tiling.baseN);
+    schedule.Process();
+}

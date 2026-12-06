@@ -1,0 +1,11 @@
+# Keep the original bytes used by the replay checksums.
+* -text
+*.md text eol=lf
+
+# Preserve the device CSV line endings and captured source EOFs.
+evidence/*.csv whitespace=cr-at-eol
+bench.py whitespace=-blank-at-eof
+summarize.py whitespace=-blank-at-eof
+kernels/swiglu_row_scale.cce whitespace=-blank-at-eof
+overlay/c8_fixpipe_runtime.py whitespace=-blank-at-eof
+overlay/c8_pipeline_runtime.py whitespace=-blank-at-eof

@@ -1,6 +1,6 @@
 # Qwen3-30B 低比特算子交接
 
-2026-12-02。交接从 Qwen3-30B-A3B-Instruct-2507 的 W8A8 和 32K 推理继续。算子负责人维护逻辑合同和 PyTorch 参考，芯片负责人通过同一组用例验证通用 kernel，再按目标芯片优化。项目 leader 根据模型实际调用确认精度、用例、计时边界和验收基线。
+2026-12-06。交接从 Qwen3-30B-A3B-Instruct-2507 的 W8A8 和 32K 推理继续。算子负责人维护逻辑合同和 PyTorch 参考，芯片负责人通过同一组用例验证通用 kernel，再按目标芯片优化。项目 leader 根据模型实际调用确认精度、用例、计时边界和验收基线。
 
 模型隐藏宽度为 2,048，单专家中间宽度为 768，head dim 为 128。当前 TP=2，每个 rank 的专家中间宽度为 384，Attention 为 16 个 Q 头与 2 个 KV 头。 [Qwen3 模型配置](https://huggingface.co/Qwen/Qwen3-30B-A3B-Instruct-2507/blob/main/config.json)
 
@@ -12,9 +12,9 @@
 | Attention | [稠密及分页 Triton-TLE 实现](../quant_attention/attention.py) · [PyTorch 参考](../quant_attention/reference.py) | [C8 Prefill/Decode 与 vLLM overlay](../backends/ascend_910c/replay/c8-decode-host-compat-v2/w8a8-input/) · [32K QK/因果尾块回放](../backends/ascend_910c/replay/c8-tail-score-replay-v1/input/) · [INT8 PV 候选](../backends/ascend_910c/replay/c8-paged-int8-pv-build-v11/input/) |
 | Softmax | [标准及 log2/NR64](../quant_attention/softmax.py) · [PyTorch 参考](../quant_attention/reference.py) | [910C 向量路径](../quant_attention/softmax_ascend.py) · [32K 固定派发实验](../backends/ascend_910c/replay/nr64-fixed-dispatch-input/) |
 | RMSNorm | [Qwen3 QKV 投影前的残差 RMSNorm 与 INT8 定标](../portable/rmsnorm.py) | [Prefill QKV Norm/定标 Vector](../backends/ascend_910c/replay/profile-32k-oproj-reduce-qkv-norm-native-vector-v3-input/) · [vLLM 图内接入点](../backends/ascend_910c/replay/c8-decode-host-compat-v2/w8a8-input/qkv_native_prefill_pass.py) |
-| SwiGLU | [FP16 输入到逐 token INT8](../portable/swiglu.py) | [SwiGLU Vector 源码、Triton 对照及基准](../backends/ascend_910c/replay/profile-32k-swiglu-quant-native-vector-v1-input/) |
+| SwiGLU | [FP16 输入到逐 token INT8](../portable/swiglu.py) | [C8 Prefill Gate/Up 与 SwiGLU 流水](../backends/ascend_910c/replay/c8-prefill-swiglu-pipeline-v1/README.md) · [SwiGLU Vector 源码、Triton 对照及基准](../backends/ascend_910c/replay/profile-32k-swiglu-quant-native-vector-v1-input/) |
 
-归档以能复跑 32K 的 910C 实现为主，保留了实际运行入口、依赖源码和候选变体。部署机保管权重、fixture、二进制、编译缓存和 profiler 原始报告。按下文的复跑入口可在原镜像、部署目录和数据上复现归档结果。
+交接仓库保存 32K 运行入口、依赖源码和流水版本的二进制与实测样本。部署机提供模型权重、实机输入、C8 runtime 依赖和编译缓存。按下文的入口可在封存镜像与部署数据上复跑。
 
 ## 输入输出合同
 
@@ -25,7 +25,8 @@
 | 910C 当前 Attention | Prefill 用 INT8 QK、浮点在线 Softmax 和 BF16 PV，保留因果尾块回退。Decode 用现有 INT8 KV 写页和 CANN FIA 图更新。与通用 INT8 PV 分别固定 P/V 类型、尺度、页布局及参考。 | 同一组真实分页数据上测正常和强制回退，随后以 32K 请求记录两个阶段的实际派发。 |
 | 独立 Softmax | INT8 或打包 INT4 logits、逐行 scale、可选有效前缀长度，写所选浮点 dtype 的概率，掩码位置为零。标准 Softmax 和 log2/NR64 各用自己的参考。NR64 将指数饱和到 15，使用 64 项查表和一次 Q30 Newton–Raphson 更新，输出 U8 概率码对应的 `code/255`。 | 小行、奇数宽度、全掩码及 32,768 列。整模的在线 Softmax 计入融合 Attention。 |
 | QKV 投影前的 RMSNorm + INT8 定标 | BF16 激活与残差 `[M,2048]`、BF16 gamma `[2048]`。FP32 残差和用于按行计算 RMS，`eps=1e-6`，单位向量和乘 gamma 后的结果各舍入一次到 BF16。采用 `maxabs/127`、最近偶数舍入及 `[-127,127]` 饱和，输出 INT8 码、逐 token FP32 scale 和更新后的 BF16 残差。全零行写零码与零 scale。 | 先验证相消零行和多行输入，再用 32K Prefill 的融合入口核对定标及残差。 |
-| INT8 SwiGLU | 连续 FP16 `[M,2H]`，前半 gate、后半 up。FP32 算 SiLU(gate) × up，再舍入为 FP16。每行 scale 为 `maxabs/127`，最近偶数舍入、饱和到 `[-127,127]`，输出 INT8 `[M,H]` 和 FP32 `[M]`。全零行输出零码和零 scale。 | `H=384`、全零行、token 尾块和实际 MoE 路由形状。 |
+| 通用 SwiGLU + INT8 定标 | 连续 FP16 `[M,2H]`，前半 gate、后半 up。FP32 算 SiLU(gate) × up，再舍入为 FP16。每行 scale 为 `maxabs/127`，最近偶数舍入、饱和到 `[-127,127]`，输出 INT8 `[M,H]` 和 FP32 `[M]`。全零行输出零码和零 scale。 | `H=384`、全零行、token 尾块和实际 MoE 路由形状。 |
+| 910C C8 Prefill Gate/Up → SwiGLU | Gate/Up 使用 INT8 激活与权重，INT32 累加。Fixpipe 应用逐通道权重尺度，写出 FP16 `[262144,768]`。Vector 以 FP32 应用逐行激活尺度和计算 SwiGLU，乘积舍入到 FP16 后做 `maxabs/127` 动态定标。输出 INT8 `[262144,384]` 和逐行 FP32 scale 给 Down。 | 32K Prefill 的两个 TP rank 和第 0、47 层，共四组实机路由。 |
 
 交付时固定舍入、饱和、累加精度、scale 的生成位置和输出类型。物理页布局、Cube/Vector 数据传递、分块、核心映射和图调度由目标后端配置记录。通用分页 Attention 与 910C BF16 PV 当前是两份可运行的合同。做同合同 A/B 时先对齐 PV 中间精度、V 的尺度折叠和写页接口。
 
@@ -44,9 +45,23 @@
 
 芯片负责人为每个提交保留设备型号和单卡/die 拓扑、FlagTree/SDK 版本、输入 shape/dtype、scale 粒度、计时边界、测试原始样本和实际 dispatch。先过同精度参考，再比同卡厂商基线，最后接入现有 runtime 跑同一组 32K 请求。性能回退用 profiling 定位到计算、搬运或等待后再改。
 
-## 910C 已有证据
+## C8 Prefill SwiGLU 更新
 
-新机迁移复验使用 Qwen3-30B-A3B-Instruct-2507，32,768 输入、128 输出、并发 1、单板双 die TP=2、vLLM 0.20.2 和 `FULL_DECODE_ONLY`。当前是 W8A8 组合路径对同机 BF16 的 12 次固定轨迹中位数。正式 4 bit 端到端指标留待同口径测量。
+当前交接的 32K W8A8 配置采用 8 段流水。每段覆盖 16 个专家。Cube 使用原 `128×256×128` 分块、专家调度和双缓冲。Fixpipe 写完一段后发事件，Vector 处理这段时 Cube 可推进下一段。整模两臂使用同一套 `arg_cache` 和 Decode 图，每个 rank 每请求重放 127 次。
+
+同 die 的四组 Gate/Up→SwiGLU 回放，8 段流水从串行直写的 2.15–2.18 ms 降至 1.77–1.83 ms，96 对全胜，与串行直写的中间值、输出码和 scale 逐元素一致。同合同最大相对 L2 为 0.6305%。
+
+| 32K/128 整模 | 串行直写 P50 | 8 段流水 P50 | 配对净省 P50 |
+| --- | ---: | ---: | ---: |
+| Prefill | 1731.34 ms | 1715.45 ms | 15.79 ms |
+| Decode | 1000.23 ms | 998.90 ms | −0.18 ms |
+| 整请求 | 2734.25 ms | 2716.99 ms | 15.55 ms |
+
+配对净省取每对 A/B 时延差的中位数。真实整模输入从 Gate/Up 起算的抽样最大相对 L2 为 0.787%，通过 1% 门槛。交付类型是混合精度 SwiGLU + INT8 动态量化。上表为融合路径及本轮整模 A/B。SwiGLU 的 5×5 一栏按独立算子边界与厂商 FP16 对照，INT4 按对应合同另行验证。 [复跑说明](../backends/ascend_910c/replay/c8-prefill-swiglu-pipeline-v1/README.md) · [原始整模样本](../backends/ascend_910c/replay/c8-prefill-swiglu-pipeline-v1/evidence/e2e.json)
+
+## 12 月 2 日冻结基线
+
+新机迁移复验使用 Qwen3-30B-A3B-Instruct-2507，32,768 输入、128 输出、并发 1、单板双 die TP=2、vLLM 0.20.2 和 `FULL_DECODE_ONLY`。下表为冻结标签中 W8A8 组合路径对同机 BF16 的 12 次固定轨迹中位数。正式 4 bit 端到端指标留待同口径测量。
 
 | 阶段 | BF16 | W8A8 | 加速比 |
 | --- | ---: | ---: | ---: |

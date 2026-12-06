@@ -1,6 +1,6 @@
 # Triton-TLE 低比特算子
 
-当前模型为 Qwen3-30B-A3B-Instruct-2507。交接沿用 910C 上已复跑的 W8A8 与 32K 分页 Attention，首轮移植从 Qwen3 MoE 的 W8A8 expert Down 开始。
+当前模型为 Qwen3-30B-A3B-Instruct-2507。910C 交接包含 W8A8 32K 分页 Attention，以及已通过同卡对照的 C8 Prefill Gate/Up、Fixpipe 和 SwiGLU 8 段流水。
 
 [GEMM、Attention、Softmax、RMSNorm 和 SwiGLU 的交接文档](docs/handoff-910c.md)列出通用 kernel、910C 特化源码、测试用例及厂商基线。通用代码包括 Qwen3 QKV 投影前的残差 RMSNorm 与逐 token INT8 定标。
 
@@ -12,4 +12,4 @@
 python -m portable.verify --device npu
 ~~~
 
-910C 上已有 32,768 输入 token、128 输出 token 的单板双 die TP=2 对照。部署机可通过 `/data/flagos-qwen3-int8-2507/tools/replay-32k.sh` 复跑 BF16 和 W8A8，按阶段记录 Prefill、Decode 和整请求。
+910C 上已有 32,768 输入 token、128 输出 token 的单板双 die TP=2 对照。当前 [C8 Prefill SwiGLU 交接包](backends/ascend_910c/replay/c8-prefill-swiglu-pipeline-v1/README.md) 保存 8 段流水的复跑入口、精度和 A/B。原 BF16 与 W8A8 基线见 `qwen3-30b-910c-baseline-20261202`。
