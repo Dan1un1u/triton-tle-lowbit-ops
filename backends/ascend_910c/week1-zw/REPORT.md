@@ -73,7 +73,7 @@ control, not arithmetic.
 
 1. No new optimization was produced. Production already enables all four
    PV knobs (`hybrid_attention.py:597`); C is a subset of what ships.
-2. CLOSED. QK and PV share `aic_mac_time` (875.0 us total) but are now
+2. QK and PV share `aic_mac_time` (875.0 us total) but are now
    separated. B and C differ only in `pv_int8`, so with
    `r = PV(fp16)/PV(int8)` measured independently by a 128x128x128
    `tl.dot` microbenchmark (`macrate.py`, 32 distinct tiles per launch so
@@ -89,7 +89,7 @@ control, not arithmetic.
    0.88 bit typical loss. That is close to the best case for headwise.
    Real model V has outlier channels; ratios of 10-100 would make B worse
    and would erode C. Timing numbers are unaffected by data distribution.
-4. CLOSED. P requantization is measured, not inferred: differencing
+4. P requantization is measured, not inferred: differencing
    `aiv_vec_time` across the same two configs gives B 9445.5 us vs
    C 5755.0 us, i.e. 3690.5 us per launch -- 0.4% from the 3675 us
    previously inferred end-to-end.
