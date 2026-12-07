@@ -1,0 +1,72 @@
+{
+  "source": "c8-tail-score-replay-zw-conflict",
+  "shape": {
+    "rank": 0,
+    "total_kv": 32768,
+    "layer": 2,
+    "die": 2
+  },
+  "timings_ms": {
+    "ready_s8": 9.560450077056885,
+    "complete_s8": 9.755390167236328,
+    "ready_tail_score": 9.511330127716064,
+    "complete_tail_score": 9.747729778289795,
+    "ready_cann": 12.37762975692749,
+    "complete_cann": 12.25307035446167
+  },
+  "counters": {
+    "s8": {
+      "ResourceConflictRatio": {
+        "Duration(us)": 9498.39,
+        "aic_total_cycles": 404466147.0,
+        "aiv_time(us)": 9477.161,
+        "aiv_total_cycles": 812479199.0,
+        "aiv_vec_bankgroup_cflt_ratio": 0.024,
+        "aiv_vec_bank_cflt_ratio": 0.084
+      },
+      "ArithmeticUtilization": {
+        "Duration(us)": 9442.229,
+        "aic_total_cycles": 401207371.0,
+        "aic_mac_fp16_ratio": 0.324,
+        "aic_mac_int8_ratio": 0.185,
+        "aic_cube_fops": 2280372920320.0,
+        "aiv_time(us)": 9399.251,
+        "aiv_total_cycles": 805799976.0,
+        "aiv_vec_fp32_ratio": 0.403,
+        "aiv_vec_fp16_ratio": 0.073,
+        "aiv_vec_misc_ratio": 0.005,
+        "aiv_vector_fops": 28471525376.0
+      }
+    },
+    "tail_score": {
+      "ResourceConflictRatio": {
+        "Duration(us)": 9445.609,
+        "aic_total_cycles": 401474832.0,
+        "aiv_time(us)": 9406.741,
+        "aiv_total_cycles": 806442059.0,
+        "aiv_vec_bankgroup_cflt_ratio": 0.025,
+        "aiv_vec_bank_cflt_ratio": 0.085
+      },
+      "ArithmeticUtilization": {
+        "Duration(us)": 9428.589,
+        "aic_total_cycles": 400750707.0,
+        "aic_mac_fp16_ratio": 0.324,
+        "aic_mac_int8_ratio": 0.185,
+        "aic_cube_fops": 2277635088384.0,
+        "aiv_time(us)": 9389.35,
+        "aiv_total_cycles": 804951127.0,
+        "aiv_vec_fp32_ratio": 0.404,
+        "aiv_vec_fp16_ratio": 0.073,
+        "aiv_vec_misc_ratio": 0.005,
+        "aiv_vector_fops": 28471525376.0
+      }
+    }
+  },
+  "derived": {
+    "aic_mac_busy_ratio": 0.509,
+    "aic_scalar_ratio_from_pipeutilization": 0.987,
+    "mac_idle_ratio": 0.491,
+    "scalar_busy_during_mac_idle_lower_bound": 0.9735,
+    "note": "occupancy overlap bound from aggregate counters, not an intra-kernel timeline"
+  }
+}

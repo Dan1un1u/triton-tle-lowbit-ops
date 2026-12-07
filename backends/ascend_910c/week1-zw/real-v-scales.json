@@ -1,0 +1,131 @@
+{
+  "keys": [
+    "binary_sha256",
+    "context",
+    "dtype",
+    "full_output",
+    "key",
+    "last_slots",
+    "layer",
+    "pool",
+    "queries",
+    "query",
+    "query_source_stride",
+    "rank",
+    "resident_codes",
+    "resident_scales",
+    "table",
+    "value",
+    "value_codes",
+    "value_head_scales"
+  ],
+  "shapes": {
+    "rank": "0",
+    "layer": "'model.layers.2.self_attn.attn'",
+    "dtype": "'torch.bfloat16'",
+    "query": [
+      [
+        8192,
+        16,
+        128
+      ],
+      "torch.bfloat16"
+    ],
+    "query_source_stride": "[2048, 128, 1]",
+    "key": [
+      [
+        32768,
+        2,
+        128
+      ],
+      "torch.bfloat16"
+    ],
+    "value": [
+      [
+        32768,
+        2,
+        128
+      ],
+      "torch.bfloat16"
+    ],
+    "table": [
+      [
+        1,
+        256
+      ],
+      "torch.int32"
+    ],
+    "last_slots": [
+      [
+        8192
+      ],
+      "torch.int32"
+    ],
+    "value_head_scales": [
+      [
+        2
+      ],
+      "torch.float32"
+    ],
+    "full_output": [
+      [
+        8192,
+        16,
+        128
+      ],
+      "torch.bfloat16"
+    ],
+    "resident_codes": [
+      [
+        256,
+        2,
+        128,
+        128
+      ],
+      "torch.int8"
+    ],
+    "resident_scales": [
+      [
+        256,
+        2,
+        128
+      ],
+      "torch.float32"
+    ],
+    "value_codes": [
+      [
+        256,
+        128,
+        2,
+        128
+      ],
+      "torch.int8"
+    ],
+    "pool": "768",
+    "queries": "8192",
+    "context": "32768",
+    "binary_sha256": "'561a272eeec009a25cb4e7c198f662a52db1768b99396ddff9f9c0b20c7980c3'"
+  },
+  "value_shape": [
+    32768,
+    2,
+    128
+  ],
+  "ratio": {
+    "min": 1.0,
+    "median": 2.201550245285034,
+    "mean": 2.247006893157959,
+    "p99": 3.5061726570129395,
+    "max": 4.813559055328369
+  },
+  "bits_lost_typical": 1.1385197639465332,
+  "bits_lost_worst": 2.267103910446167,
+  "stored_head_scales": [
+    0.0010842150077223778,
+    0.000999630894511938
+  ],
+  "derived_head_scales": [
+    0.0010919044725596905,
+    0.0010150098241865635
+  ]
+}

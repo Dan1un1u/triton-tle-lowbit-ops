@@ -52,14 +52,16 @@ knobs (`hybrid_attention.py:597`).
 On real input with the C configuration, 64 rows is about 2.8 to 2.9 times
 faster than 32, not the other way round. `aic_mac` is identical between the
 two, `aiv_vec` grows about 25%, and the cost lands in control and movement
-plus instruction cache misses. The saturation point is not established: only
-two data points exist.
+plus instruction cache misses. Only 32 and 64 are legal values
+(`quant_attention/attention_ascend.py:391` rejects anything else), so both are
+covered and there is no saturation curve to draw.
 
 ## Open
 
-- Whether the Cube scalar pipe is actually exposed on the critical path.
-  Occupancy of 0.987 is measured; exposure is not.
-- The probability_rows saturation point.
+- Cube MAC is busy 50.9% of cycles (ArithmeticUtilization) against a scalar
+  occupancy of 0.987, so at least 97.35% of MAC-idle time has the scalar pipe
+  busy. That is an occupancy overlap bound, not causation: an intra-kernel
+  timeline is still missing.
 - Real-input measurements cover `model.layers.2`, rank 0 only.
 
 ## Scripts

@@ -127,8 +127,9 @@ P 重量化也是差分出来的。`_probability` 里那轮 `floor(weighted * in
 
 两档的相对 L2 完全相同（0.00021059546270407736），说明这个参数只影响分块不影响数值。
 
-饱和点还没答。只有两个点，看不出饱和在哪，得补 128 / 96 / 48 这些档。首版写的
-「很快饱和」没有依据。
+饱和点这个问题不存在。补测 128、96、48 三档时全部被校验拒掉，
+`quant_attention/attention_ascend.py:391` 要求 `expected 32 or 64 probability rows per
+Vector pass`，合法值就这两个，都测过了。首版写的「很快饱和」没有依据，本来也画不出曲线。
 
 log2 的归因也站不住。代码关 log2 默认 64 行、开 log2 默认 32 行，但开 log2 同时还
 改了概率计算方式、禁用了 P 打包路径。现有实验只确认这套配置更慢，三项变化没拆开，
@@ -216,8 +217,22 @@ FP16 回退在正常路径下一次都没命中（rejected=0，bitwise 相同）
 同一口径下 CANN FP16 是 12.346 ms，生产 s8 是 9.511 ms，生产比 CANN 快 1.30 倍。第四
 节那个「慢 1.56 倍」量的是独立入口对单算子 CANN 调用，和这里不可比。
 
-Scalar 是不是在关键路径上，目前只能答一半。占用率 0.987 是实测，但占用率不等于暴露，
-核内时间线还没做，不下结论。
+Scalar 是否暴露在关键路径上，用另一组 metric 补了一次。同一回放换成
+`ResourceConflictRatio` 和 `ArithmeticUtilization` 重跑，ready_s8 9.514 ms，和封存的
+9.511、上一次的 9.519 一致，被测对象没变。
+
+`ArithmeticUtilization` 给出 Cube 的 MAC 忙碌占 50.9% 的周期（fp16 0.324 + int8 0.185），
+和 `PipeUtilization` 的 `aic_mac` 0.495 差 2.8%，两组 metric 互相印证。`aic_scalar`
+占用率 0.987，空闲 1.3%。MAC 空闲 49.1%，标量空闲最多 1.3%，所以标量忙且 MAC 空闲的
+周期至少占 47.8%，也就是 MAC 空转的时间里至少 97.35% 标量在忙。
+
+这是目前能给出的最强结论：标量覆盖了算术单元几乎全部的空转时间。但它是占用率的交叠
+下界，不是因果——区分不了「标量挡住了 MAC」和「MAC 在等别的东西、标量恰好也在忙」。
+反过来看 `p_split_early` 那个扰动，标量多 1760 us 而墙钟多 4218 us，斜率 2.4，墙钟
+显然不是标量的纯函数。核内时间线没做出来，所以到此为止。
+
+`ResourceConflictRatio` 在这颗芯片上只给 Vector 侧：`aiv_vec_bank_cflt_ratio` 0.084、
+`aiv_vec_bankgroup_cflt_ratio` 0.024，Cube 的指令队列计数器没有，问不到更细的。
 
 预读重叠这个方向已经被证伪了。封存 `c8-probability-half-replay-v2` 测过
 `p_split_early`，也就是在 Vector 生成右半页的同时提前读左边 32 KiB 的 P。32K 下
@@ -236,18 +251,19 @@ Scalar 是不是在关键路径上，目前只能答一半。占用率 0.987 是
    `proc-mem` 占卡检查也只看进程，看不到另一个容器挂住同一个 die。
 4. 阶段消融做不了，见第二节的 cv 信号乒乓，这是方法层面的硬约束。
 5. 真实输入的实测只覆盖 `model.layers.2`、rank 0 一层，别的层没验。
-6. `probability_rows` 的饱和点未定，只有 64 和 32 两个点。
+6. 标量暴露用的是占用率交叠下界，不是核内时间线。它说明标量覆盖了 MAC 的空转时间，
+   不能证明标量就是 MAC 空转的原因。
 
 ## 八、首版被推翻的结论
 
 | 首版写的 | 实测 |
 | --- | --- |
 | probability_rows 越小越快 | 反了，64 行快约 2.8-2.9 倍 |
-| 收益很快饱和 | 无依据，两点看不出饱和 |
+| 收益很快饱和 | 无依据，合法值只有 32 和 64，没有饱和曲线可言 |
 | log2 慢是因为强制拉高行数 | 三项变化没拆开，归因不成立 |
 | 整模 Decode 1.45x | 口径错，按 arg_cache 是 999.04 ms / 1.549x |
 | 单算子比 CANN 慢 1.56 倍 | 同口径下生产 s8 比 CANN 快 1.30 倍 |
-| 墙钟已逼在 aic_scalar 这条地板上 | 超出证据，占用率 0.987 成立但暴露未验 |
+| 墙钟已逼在 aic_scalar 这条地板上 | 占用率 0.987 成立，MAC 空转时间里至少 97.35% 标量在忙；但这是交叠下界不是因果 |
 | 真实 V 有离群通道，比值可能到 10-100，会侵蚀 C | 中位 2.202、最大 4.814；C 的 L2 是 2.11e-04，比 randn 的 2.67e-04 还低 |
 
 最后一条展开说一下。首版说精度数字只在 `torch.randn` 上成立，还推测真实 V 会更差。
@@ -281,7 +297,8 @@ p99 3.506、max 4.814，典型损失 1.14 bit；randn 那组是中位 1.836、ma
 | `stage_profile.py` | 五段 pipe 计数器 |
 | `ab_rows.py` | probability_rows A/B（合成输入，首版） |
 | `ab_knobs.py` | 旋钮消融 |
+| `real_v_scales.py` | 真实 V 的 head 标度与行标度之比，产出 `real-v-scales.json` |
+| `real_rows.py` | 真实输入下 rows=64/32 的 A/B，产出 `real-rows.json` |
+| `real_rows_sweep.py` | 补测 128/96/48，产出 `real-rows-sweep.json` 和 `sweep.log` |
+| `critical-path.json` | 正式基线的 ResourceConflictRatio 与 ArithmeticUtilization 计数器 |
 | `REPORT.md` | 英文精简版 |
-
-第三、六、八节的真实输入实测由 `real_v_scales.py` 和 `real_rows.py` 产出，连同
-`real-v-scales.json`、`real-rows.json` 在后续提交补进本目录。

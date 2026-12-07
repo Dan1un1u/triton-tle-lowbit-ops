@@ -1,0 +1,32 @@
+{
+  "fixture": "/result/week2/rank0-layer2.pt",
+  "layer": "model.layers.2.self_attn.attn",
+  "rank": 0,
+  "check_rows": 256,
+  "scale_per_head_derived": [
+    0.0010919570922851562,
+    0.00101470947265625
+  ],
+  "scale_per_head_stored": [
+    0.0010842150077223778,
+    0.000999630894511938
+  ],
+  "profile_error": null,
+  "rows": {
+    "128": {
+      "probability_rows": 128,
+      "is_default": false,
+      "error": "ValueError('expected 32 or 64 probability rows per Vector pass')"
+    },
+    "96": {
+      "probability_rows": 96,
+      "is_default": false,
+      "error": "ValueError('expected 32 or 64 probability rows per Vector pass')"
+    },
+    "48": {
+      "probability_rows": 48,
+      "is_default": false,
+      "error": "ValueError('expected 32 or 64 probability rows per Vector pass')"
+    }
+  }
+}
