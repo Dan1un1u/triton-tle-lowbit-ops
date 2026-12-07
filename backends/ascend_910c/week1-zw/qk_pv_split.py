@@ -7,6 +7,9 @@ same-implementation; nothing in quant_attention is modified.
 
 Reference Q/K/V are gathered back out of the cache, so the comparison cannot
 drift from the kernel's inputs through a re-implemented quantizer.
+
+Reference errors use the legacy generic contract. Run verify_int8_pv.py for
+the same-contract numerical gate.
 """
 import json
 import math

@@ -9,6 +9,9 @@ P, so the two can be told apart.
 The same run closes the week-1 caveat that the accuracy numbers only held on
 synthetic data: the L2 here is against the same-precision, same-implementation
 PyTorch reference, with reference Q/K/V gathered back out of the cache.
+
+Reference errors use the legacy generic contract. Run verify_int8_pv.py for
+the same-contract numerical gate.
 """
 import json
 import sys

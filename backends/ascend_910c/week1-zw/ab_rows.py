@@ -26,5 +26,7 @@ for name, rows in (("rows64", None), ("rows32", 32)):
 A.npu_paged_prefill = orig
 r["rows32_over_rows64"] = r["variants"]["rows32"]["low_bit"] / r["variants"]["rows64"]["low_bit"]
 r["rows32_vs_rows64_l2"] = float(relative_l2(out["rows32"], out["rows64"]))
-Path("/repo/.week1-results/ab-rows.json").write_text(json.dumps(r, indent=2))
+destination = Path('/result/week1/ab-rows.json')
+destination.parent.mkdir(parents=True, exist_ok=True)
+destination.write_text(json.dumps(r, indent=2), encoding='utf-8')
 print(json.dumps(r, indent=2))

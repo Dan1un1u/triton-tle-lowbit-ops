@@ -1,0 +1,100 @@
+{
+  "completed": true,
+  "pr_revision": "1ac605a43ebb45a3f08c288d4fd824023cd78dfe",
+  "kernel_revision": "e81c7955c1dac4d8b2b8198fe3554ff1cb598ded",
+  "kernel_tag": "qwen3-30b-910c-baseline-20261202",
+  "hardware": "Ascend910_9382",
+  "input_dtype": "torch.float16",
+  "ascend_visible_devices": "7",
+  "torch": "2.10.0+cpu",
+  "torch_npu": "2.10.0",
+  "triton": "3.5.1",
+  "synthetic_seed": 20261128,
+  "real_fixture": "qk-prefill-real-tail-capture/fixtures/rank0-layer2.pt",
+  "queries": 8192,
+  "total_kv": 32768,
+  "heads": 16,
+  "kv_heads": 2,
+  "dim": 128,
+  "block_queries": 64,
+  "page_size": 128,
+  "cases": {
+    "C_real_64": {
+      "case": "C_real_64",
+      "mode": "headwise_fp16",
+      "dispatch": {
+        "kernel": "token_prefill",
+        "pv_int8": false,
+        "headwise": true,
+        "log2": false,
+        "running_max": false,
+        "paired_pv": false,
+        "carry_pv": false,
+        "probability_rows": 64
+      },
+      "packed_probability_words": false,
+      "head_steps": [
+        0.0010919570922851562,
+        0.00101470947265625
+      ],
+      "tail_query_count": 256,
+      "old_tail": {
+        "relative_l2": 0.000210595375392586,
+        "max_head_relative_l2": 0.00022761558648198843,
+        "passes_1pct": true
+      },
+      "same_contract_tail": {
+        "relative_l2": 1.2211182365717832e-05,
+        "max_head_relative_l2": 3.047323480132036e-05,
+        "passes_1pct": true
+      },
+      "graph_exactly_equals_warm_output": true,
+      "synchronized_graph_samples_ms": [
+        27.826379984617233,
+        27.559599839150906,
+        27.529519982635975,
+        27.57107000797987,
+        27.58943010121584
+      ]
+    },
+    "C_real_32": {
+      "case": "C_real_32",
+      "mode": "headwise_fp16",
+      "dispatch": {
+        "kernel": "token_prefill",
+        "pv_int8": false,
+        "headwise": true,
+        "log2": false,
+        "running_max": false,
+        "paired_pv": false,
+        "carry_pv": false,
+        "probability_rows": 32
+      },
+      "packed_probability_words": false,
+      "head_steps": [
+        0.0010919570922851562,
+        0.00101470947265625
+      ],
+      "tail_query_count": 256,
+      "old_tail": {
+        "relative_l2": 0.000210595375392586,
+        "max_head_relative_l2": 0.00022761558648198843,
+        "passes_1pct": true
+      },
+      "same_contract_tail": {
+        "relative_l2": 1.2211182365717832e-05,
+        "max_head_relative_l2": 3.047323480132036e-05,
+        "passes_1pct": true
+      },
+      "graph_exactly_equals_warm_output": true,
+      "synchronized_graph_samples_ms": [
+        79.86371032893658,
+        79.83031030744314,
+        79.83461953699589,
+        79.8714803531766,
+        79.88584041595459
+      ]
+    }
+  },
+  "rows_outputs_equal": true
+}

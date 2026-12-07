@@ -2,7 +2,7 @@
 import argparse, json, sys
 from pathlib import Path
 
-sys.path.insert(0, "/repo/backends/ascend_910c/replay/c8-paged-int8-pv-replay-v11/input")
+sys.path.insert(0, "/workspace/backends/ascend_910c/replay/c8-paged-int8-pv-replay-v11/input")
 
 import torch, torch_npu
 from profile_shared_attention_core import profile_graph
@@ -47,7 +47,7 @@ def flatten(traces):
     return rows
 
 def main():
-    out = Path(sys.argv[1] if len(sys.argv) > 1 else "/repo/.week1-results/prefill-stage-profile.json")
+    out = Path(sys.argv[1] if len(sys.argv) > 1 else "/result/week1/prefill-stage-profile.json")
     out.parent.mkdir(parents=True, exist_ok=True)
     args = case_args(8192, 32768)
     rng = torch.Generator().manual_seed(20261128)
