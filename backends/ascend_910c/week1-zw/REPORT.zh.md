@@ -234,6 +234,17 @@ Scalar 是否暴露在关键路径上，用另一组 metric 补了一次。同�
 `ResourceConflictRatio` 在这颗芯片上只给 Vector 侧：`aiv_vec_bank_cflt_ratio` 0.084、
 `aiv_vec_bankgroup_cflt_ratio` 0.024，Cube 的指令队列计数器没有，问不到更细的。
 
+顺着这条能给出 Cube 真正空等的上界。墙钟 9440.7 us 减 `aic_scalar` 的 9242.2 us 是
+198.5 us；标量在忙的时候 Cube 核一定在做事，所以核完全空转的时间不会超过这 198.5 us，
+摊到 128 个 query tile 上是每个 tile 最多 1.55 us。Cube 在 P 等待点上的空等不是时间的
+去处，时间花在标量本身。
+
+核内时间线做不出来，不是没试。Triton 在这套栈上没有 clock 或 cycle 原语，
+`triton.language` 里没有相关符号；项目里 614 个 .cce 文件没有一个定义 `token_prefill`，
+生产主核是 Triton 生成后封存的 .o，插不了时间戳；op 级 trace 里的 `NOTIFY_WAIT` 是
+host 侧事件，够不到核内。所以 Vector 写完 P、Cube 到达等待点、P 读入完成、PV 开始这
+四个时刻的标注，用现有工具链拿不到，只能给上面那个上界。
+
 预读重叠这个方向已经被证伪了。封存 `c8-probability-half-replay-v2` 测过
 `p_split_early`，也就是在 Vector 生成右半页的同时提前读左边 32 KiB 的 P。32K 下
 13.700 ms 对基线 9.532 ms，慢 4.17 ms，24 轮 `faster_pairs` 全是 0。而
@@ -253,6 +264,8 @@ Scalar 是否暴露在关键路径上，用另一组 metric 补了一次。同�
 5. 真实输入的实测只覆盖 `model.layers.2`、rank 0 一层，别的层没验。
 6. 标量暴露用的是占用率交叠下界，不是核内时间线。它说明标量覆盖了 MAC 的空转时间，
    不能证明标量就是 MAC 空转的原因。
+7. 核内时间线这套工具链拿不到，原因写在第六节末尾。Cube 的等待只有上界，没有逐 tile
+   的实测值。
 
 ## 八、首版被推翻的结论
 

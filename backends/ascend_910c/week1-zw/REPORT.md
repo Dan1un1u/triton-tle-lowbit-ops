@@ -62,6 +62,11 @@ covered and there is no saturation curve to draw.
   occupancy of 0.987, so at least 97.35% of MAC-idle time has the scalar pipe
   busy. That is an occupancy overlap bound, not causation: an intra-kernel
   timeline is still missing.
+- An intra-kernel timeline is out of reach with this toolchain: Triton on this
+  stack exposes no clock or cycle intrinsic, none of the 614 .cce files in the
+  project defines `token_prefill`, and the op-level trace's NOTIFY_WAIT is a
+  host-side event. Cube fully-idle time is bounded at 198.5 us in total, about
+  1.55 us per query tile.
 - Real-input measurements cover `model.layers.2`, rank 0 only.
 
 ## Scripts
