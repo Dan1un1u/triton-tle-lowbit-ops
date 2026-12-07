@@ -1,0 +1,38 @@
+[WARNING] triton.backends.ascend.utils not found. CANN version check skipped.
+/result/week2/real_rows_sweep.py:45: UserWarning: Cannot create tensor with interal format while allow_internel_format=False, tensor will be created with base format. (Triggered internally at ../torch_npu/csrc/aten/common/TensorFactories.cpp:340.)
+  q_fp = data["query"].permute(1, 0, 2).unsqueeze(0).to(DEV, torch.float16).contiguous()
+rows 128 {"probability_rows": 128, "is_default": false, "error": "ValueError('expected 32 or 64 probability rows per Vector pass')"}
+rows 96 {"probability_rows": 96, "is_default": false, "error": "ValueError('expected 32 or 64 probability rows per Vector pass')"}
+rows 48 {"probability_rows": 48, "is_default": false, "error": "ValueError('expected 32 or 64 probability rows per Vector pass')"}
+{
+  "fixture": "/result/week2/rank0-layer2.pt",
+  "layer": "model.layers.2.self_attn.attn",
+  "rank": 0,
+  "check_rows": 256,
+  "scale_per_head_derived": [
+    0.0010919570922851562,
+    0.00101470947265625
+  ],
+  "scale_per_head_stored": [
+    0.0010842150077223778,
+    0.000999630894511938
+  ],
+  "profile_error": null,
+  "rows": {
+    "128": {
+      "probability_rows": 128,
+      "is_default": false,
+      "error": "ValueError('expected 32 or 64 probability rows per Vector pass')"
+    },
+    "96": {
+      "probability_rows": 96,
+      "is_default": false,
+      "error": "ValueError('expected 32 or 64 probability rows per Vector pass')"
+    },
+    "48": {
+      "probability_rows": 48,
+      "is_default": false,
+      "error": "ValueError('expected 32 or 64 probability rows per Vector pass')"
+    }
+  }
+}

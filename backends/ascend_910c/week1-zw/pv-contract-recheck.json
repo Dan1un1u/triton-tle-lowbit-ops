@@ -1,0 +1,191 @@
+{
+  "completed": true,
+  "pr_revision": "1ac605a43ebb45a3f08c288d4fd824023cd78dfe",
+  "kernel_revision": "e81c7955c1dac4d8b2b8198fe3554ff1cb598ded",
+  "kernel_tag": "qwen3-30b-910c-baseline-20261202",
+  "hardware": "Ascend910_9382",
+  "input_dtype": "torch.float16",
+  "ascend_visible_devices": "7",
+  "torch": "2.10.0+cpu",
+  "torch_npu": "2.10.0",
+  "triton": "3.5.1",
+  "synthetic_seed": 20261128,
+  "real_fixture": "qk-prefill-real-tail-capture/fixtures/rank0-layer2.pt",
+  "queries": 8192,
+  "total_kv": 32768,
+  "heads": 16,
+  "kv_heads": 2,
+  "dim": 128,
+  "block_queries": 64,
+  "page_size": 128,
+  "cases": {
+    "B_synthetic": {
+      "case": "B_synthetic",
+      "mode": "headwise_int8",
+      "dispatch": {
+        "kernel": "token_prefill",
+        "pv_int8": true,
+        "headwise": true,
+        "log2": false,
+        "running_max": false,
+        "paired_pv": false,
+        "carry_pv": false,
+        "probability_rows": 64
+      },
+      "packed_probability_words": true,
+      "head_steps": [
+        0.039093017578125,
+        0.04144287109375
+      ],
+      "tail_query_count": 256,
+      "old_tail": {
+        "relative_l2": 0.01561330258846283,
+        "max_head_relative_l2": 0.015922224149107933,
+        "passes_1pct": false
+      },
+      "same_contract_tail": {
+        "relative_l2": 4.97434739372693e-05,
+        "max_head_relative_l2": 9.124850475927815e-05,
+        "passes_1pct": true
+      },
+      "graph_exactly_equals_warm_output": true,
+      "synchronized_graph_samples_ms": [
+        42.19860956072807,
+        41.88113007694483,
+        41.87648929655552,
+        41.87918920069933,
+        41.876270435750484
+      ],
+      "same_contract_full": {
+        "relative_l2": 4.5010870962869376e-05,
+        "max_head_relative_l2": 5.035571666667238e-05,
+        "passes_1pct": true
+      },
+      "full_query_count": 8192,
+      "pytorch_cpu_seconds": 14.059236880391836
+    },
+    "A_synthetic": {
+      "case": "A_synthetic",
+      "mode": "rowwise_int8",
+      "dispatch": {
+        "kernel": "token_prefill",
+        "pv_int8": true,
+        "headwise": false,
+        "log2": false,
+        "running_max": false,
+        "paired_pv": false,
+        "carry_pv": false,
+        "probability_rows": 64
+      },
+      "packed_probability_words": false,
+      "head_steps": null,
+      "tail_query_count": 256,
+      "old_tail": {
+        "relative_l2": 0.0057723806239664555,
+        "max_head_relative_l2": 0.0058881863951683044,
+        "passes_1pct": true
+      },
+      "same_contract_tail": {
+        "relative_l2": 6.142976053524762e-05,
+        "max_head_relative_l2": 7.516942423535511e-05,
+        "passes_1pct": true
+      },
+      "graph_exactly_equals_warm_output": true,
+      "synchronized_graph_samples_ms": [
+        68.08508932590485,
+        67.94651970267296,
+        67.90773011744022,
+        67.89957080036402,
+        67.93383043259382
+      ],
+      "reference_128key_unsigned_tail": {
+        "relative_l2": 0.00021249560813885182,
+        "max_head_relative_l2": 0.00021657772595062852,
+        "passes_1pct": true
+      }
+    },
+    "C_synthetic": {
+      "case": "C_synthetic",
+      "mode": "headwise_fp16",
+      "dispatch": {
+        "kernel": "token_prefill",
+        "pv_int8": false,
+        "headwise": true,
+        "log2": false,
+        "running_max": false,
+        "paired_pv": false,
+        "carry_pv": false,
+        "probability_rows": 64
+      },
+      "packed_probability_words": false,
+      "head_steps": [
+        0.039093017578125,
+        0.04144287109375
+      ],
+      "tail_query_count": 256,
+      "old_tail": {
+        "relative_l2": 0.00026734318817034364,
+        "max_head_relative_l2": 0.00026915984926745296,
+        "passes_1pct": true
+      },
+      "same_contract_tail": {
+        "relative_l2": 3.5248067433713004e-05,
+        "max_head_relative_l2": 4.1971634345827624e-05,
+        "passes_1pct": true
+      },
+      "graph_exactly_equals_warm_output": true,
+      "synchronized_graph_samples_ms": [
+        28.852439485490322,
+        27.294009923934937,
+        27.26930007338524,
+        27.580689638853073,
+        27.296599932014942
+      ]
+    },
+    "B_real_layer2_rank0": {
+      "case": "B_real_layer2_rank0",
+      "mode": "headwise_int8",
+      "dispatch": {
+        "kernel": "token_prefill",
+        "pv_int8": true,
+        "headwise": true,
+        "log2": false,
+        "running_max": false,
+        "paired_pv": false,
+        "carry_pv": false,
+        "probability_rows": 64
+      },
+      "packed_probability_words": true,
+      "head_steps": [
+        0.0010919570922851562,
+        0.00101470947265625
+      ],
+      "tail_query_count": 256,
+      "old_tail": {
+        "relative_l2": 0.010266116820275784,
+        "max_head_relative_l2": 0.013418342918157578,
+        "passes_1pct": false
+      },
+      "same_contract_tail": {
+        "relative_l2": 1.1116408131783828e-05,
+        "max_head_relative_l2": 3.235317853977904e-05,
+        "passes_1pct": true
+      },
+      "graph_exactly_equals_warm_output": true,
+      "synchronized_graph_samples_ms": [
+        42.24267043173313,
+        42.20061004161835,
+        42.20191016793251,
+        42.19174012541771,
+        42.1985499560833
+      ],
+      "same_contract_full": {
+        "relative_l2": 1.1946720405831002e-05,
+        "max_head_relative_l2": 1.571975735714659e-05,
+        "passes_1pct": true
+      },
+      "full_query_count": 8192,
+      "pytorch_cpu_seconds": 12.759135629981756
+    }
+  }
+}
