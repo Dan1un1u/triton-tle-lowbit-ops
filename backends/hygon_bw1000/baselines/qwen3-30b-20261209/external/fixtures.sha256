@@ -1,0 +1,15 @@
+14045002d1f106737213255c42f102a8935c4b0881317ec2b767899cc61c6866  fixtures/pipeline-attention-layer47.pt
+98e54e0a49761923af3f4b26bf67f88e62683fbb089a5e3c6cc5f6627b41c4be  fixtures/pipeline-swiglu-layer47.pt
+a42adcc185fb48579901ade4f51a420d1f4e58eda014fec2815dfdded99ac74e  fixtures/r27-real-rms-tensors/layer-00-chunk-1.pt
+2d02e563f51b16182ba209bf7c15e29f9f02306d8b9e7dff961577227282fe0b  fixtures/r27-real-rms-tensors/layer-00-chunk-2.pt
+c7819aae25b9a15ee1ef988c61a2ac5b58af3aafffc57ac37567801e4d93b962  fixtures/r27-real-rms-tensors/layer-00-chunk-3.pt
+cdf687c04c39858efcb93e5affb270574fdfc41f9fc0f67b1100037941089de5  fixtures/r27-real-rms-tensors/layer-00-chunk-4.pt
+59595f6a72ee1b3d775a1a1b5e1ab1e597fdb34c234617aecd645a81a565fa9d  fixtures/r27-real-rms-tensors/layer-23-chunk-1.pt
+ad8affc7344c6d0f43720eab5d078b222684aa4972e783bb2532451560f5bae6  fixtures/r27-real-rms-tensors/layer-23-chunk-2.pt
+6967b63a4bcdd07ef9bf0817d77bd9362d16f42c9e4e4dcea733ed681fbc1403  fixtures/r27-real-rms-tensors/layer-23-chunk-3.pt
+d92dbf74fb36332bf5630775658e9d695c43649df299b1b3259b2d066201bae1  fixtures/r27-real-rms-tensors/layer-23-chunk-4.pt
+3bd497ffb238785fff5fe6e9ae4d63f6c0acfd78ee0400987554111af50f732d  fixtures/r27-real-rms-tensors/layer-47-chunk-1.pt
+daf36950deef1ba035c396f8502943e232d7a08c60776997bd60c2512f4bda71  fixtures/r27-real-rms-tensors/layer-47-chunk-2.pt
+873ddb36cb1434b1d49fba5d82afa28b09704f555b226792fd24b3ad1a460730  fixtures/r27-real-rms-tensors/layer-47-chunk-3.pt
+d65ef6f3f5e919cbaf23e5d9b24bc5ad50cb4b7d44c942a5d2f32859a37b6d02  fixtures/r27-real-rms-tensors/layer-47-chunk-4.pt
+36446ab11df9d1154c23797a4c40514926bb564adeda4cd5f78cb099782ecd09  fixtures/rms-real-capture.json

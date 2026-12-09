@@ -1,0 +1,9 @@
+{
+  "library": "libbw1000-attention-wave-steady.so",
+  "cases": {
+    "8192": "steady-prefix-lds-kv-q128-k32",
+    "16384": "steady-prefix-lds-kv-q128-k32",
+    "24576": "steady-prefix-lds-kv-q128-k32",
+    "32768": "steady-prefix-lds-kv-q128-k32"
+  }
+}

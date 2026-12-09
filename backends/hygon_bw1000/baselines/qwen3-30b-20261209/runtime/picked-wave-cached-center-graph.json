@@ -1,0 +1,9 @@
+{
+  "library": "libbw1000-attention-wave-cached-center.so",
+  "cases": {
+    "8192": "cached-center-vector-kv",
+    "16384": "cached-center-vector-kv",
+    "24576": "cached-center-vector-kv",
+    "32768": "cached-center-vector-kv"
+  }
+}

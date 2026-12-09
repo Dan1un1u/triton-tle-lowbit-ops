@@ -1,0 +1,9 @@
+{
+  "reference_source_commit": "e667b4d1158cd14b64529f79ba93d18e26810671",
+  "original_runtime_files": 94,
+  "replay_payload_files": 126,
+  "models": [
+    "Qwen3-30B-A3B-Instruct-2507",
+    "Qwen3-30B-A3B-Instruct-2507-RedHatAI-W8A8"
+  ]
+}

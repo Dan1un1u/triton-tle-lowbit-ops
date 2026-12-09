@@ -1,0 +1,12 @@
+{
+  "1": {
+    "head_tile": 4,
+    "num_warps": 2,
+    "round_products": true
+  },
+  "8192": {
+    "head_tile": 4,
+    "num_warps": 2,
+    "round_products": true
+  }
+}

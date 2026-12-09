@@ -1,0 +1,9 @@
+{
+  "library": "libbw1000-attention-wave-softmax.so",
+  "cases": {
+    "8192": "combined-reverse",
+    "16384": "combined-reverse",
+    "24576": "combined-reverse",
+    "32768": "combined-reverse"
+  }
+}

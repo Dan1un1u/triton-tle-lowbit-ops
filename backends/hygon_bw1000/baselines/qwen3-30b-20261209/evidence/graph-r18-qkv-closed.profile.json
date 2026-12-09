@@ -1,0 +1,258 @@
+{
+  "phases": {
+    "prefill": {
+      "phase_trace_ms": 2944.1641572265626,
+      "device_sum_ms": 2921.965606000043,
+      "device_union_ms": 2921.9604326171875,
+      "graph_launches": 0,
+      "device_graph_replays": 0,
+      "graph_nodes_distribution": {},
+      "kernel_signatures": 43,
+      "classified_ms": {
+        "attention": 1962.994736000001,
+        "cache_quant": 63.58160000000003,
+        "projection": 154.4702240000001,
+        "moe": 512.6307199999999,
+        "swiglu": 25.893539999999994,
+        "rmsnorm": 48.700364000000036,
+        "routing": 99.42258999999993,
+        "rope": 0,
+        "output": 2.2487679999999997,
+        "other": 0.589862,
+        "qk_norm_rope": 51.433202
+      },
+      "share_pct": {
+        "attention": 67.1806243019823,
+        "cache_quant": 2.1759872829933644,
+        "projection": 5.286517530624213,
+        "moe": 17.544036758932325,
+        "swiglu": 0.8861685417114381,
+        "rmsnorm": 1.6666987421069601,
+        "routing": 3.4025927545431855,
+        "rope": 0.0,
+        "output": 0.07696079636879884,
+        "other": 0.020187164379648067,
+        "qk_norm_rope": 1.7602261263577645
+      },
+      "calls": {
+        "attention": 624,
+        "cache_quant": 576,
+        "projection": 384,
+        "moe": 384,
+        "swiglu": 192,
+        "rmsnorm": 388,
+        "routing": 4032,
+        "rope": 0,
+        "output": 32,
+        "other": 58,
+        "qk_norm_rope": 192
+      },
+      "other_top": [
+        [
+          "void at::native::vectorized_gather_kernel<16, long>(char*, char*, long*, int, long, long, long, long, bool)",
+          0.261276
+        ],
+        [
+          "Memcpy HtoD (Host -> Device)",
+          0.13740999999999998
+        ],
+        [
+          "void at::native::elementwise_kernel_manual_unroll<128, 4, at::native::gpu_kernel_impl<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}>(at::TensorIteratorBase&, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1} const&)::{lambda(int, bool)#1}>(int, at::native::gpu_kernel_impl<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}>(at::TensorIteratorBase&, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1} const&)::{lambda(int, bool)#1})",
+          0.08590799999999998
+        ],
+        [
+          "void at::native::index_elementwise_kernel<128, 4, at::native::gpu_index_kernel<at::native::index_kernel_impl<at::native::OpaqueType<2> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1}>(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>, at::native::index_kernel_impl<at::native::OpaqueType<2> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1} const&, bool)::{lambda(int)#1}>(long, at::native::gpu_index_kernel<at::native::index_kernel_impl<at::native::OpaqueType<2> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1}>(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>, at::native::index_kernel_impl<at::native::OpaqueType<2> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1} const&, bool)::{lambda(int)#1})",
+          0.047195999999999995
+        ],
+        [
+          "Memcpy DtoH (Device -> Host)",
+          0.045596000000000005
+        ],
+        [
+          "void at::native::unrolled_elementwise_kernel<at::native::CUDAFunctorOnSelf_add<int>, std::array<char*, 2ul>, 4, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast>(int, at::native::CUDAFunctorOnSelf_add<int>, std::array<char*, 2ul>, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast)",
+          0.012476
+        ]
+      ]
+    },
+    "decode": {
+      "phase_trace_ms": 1233.13759375,
+      "device_sum_ms": 1075.699450000123,
+      "device_union_ms": 1075.6948623046876,
+      "graph_launches": 127,
+      "device_graph_replays": 127,
+      "graph_nodes_distribution": {
+        "723": 127
+      },
+      "kernel_signatures": 25,
+      "classified_ms": {
+        "attention": 316.2747619999999,
+        "cache_quant": 90.40564199999986,
+        "projection": 123.82340399999993,
+        "moe": 236.53914199999988,
+        "swiglu": 29.72363999999995,
+        "rmsnorm": 68.64555500000006,
+        "routing": 100.71266500000002,
+        "rope": 0,
+        "output": 70.74490399999999,
+        "other": 9.22945199999996,
+        "qk_norm_rope": 29.600283999999935
+      },
+      "share_pct": {
+        "attention": 29.40177779211471,
+        "cache_quant": 8.404358856927919,
+        "projection": 11.510966562267926,
+        "moe": 21.989333730718187,
+        "swiglu": 2.7631918934233877,
+        "rmsnorm": 6.381480905284473,
+        "routing": 9.36252826010091,
+        "rope": 0.0,
+        "output": 6.576642202429315,
+        "other": 0.857995418701754,
+        "qk_norm_rope": 2.7517243780314242
+      },
+      "calls": {
+        "attention": 12192,
+        "cache_quant": 18288,
+        "projection": 12192,
+        "moe": 12192,
+        "swiglu": 6096,
+        "rmsnorm": 12319,
+        "routing": 12192,
+        "rope": 0,
+        "output": 1016,
+        "other": 1778,
+        "qk_norm_rope": 6096
+      },
+      "other_top": [
+        [
+          "Memcpy HtoD (Host -> Device)",
+          3.56070299999996
+        ],
+        [
+          "void at::native::index_elementwise_kernel<128, 4, at::native::gpu_index_kernel<at::native::index_kernel_impl<at::native::OpaqueType<2> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1}>(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>, at::native::index_kernel_impl<at::native::OpaqueType<2> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1} const&, bool)::{lambda(int)#1}>(long, at::native::gpu_index_kernel<at::native::index_kernel_impl<at::native::OpaqueType<2> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1}>(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>, at::native::index_kernel_impl<at::native::OpaqueType<2> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1} const&, bool)::{lambda(int)#1})",
+          1.4446709999999996
+        ],
+        [
+          "Memcpy DtoH (Device -> Host)",
+          1.4157530000000003
+        ],
+        [
+          "void at::native::elementwise_kernel_manual_unroll<128, 4, at::native::gpu_kernel_impl<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}>(at::TensorIteratorBase&, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1} const&)::{lambda(int, bool)#1}>(int, at::native::gpu_kernel_impl<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}>(at::TensorIteratorBase&, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1} const&)::{lambda(int, bool)#1})",
+          1.1488659999999995
+        ],
+        [
+          "void at::native::unrolled_elementwise_kernel<at::native::CUDAFunctorOnSelf_add<int>, std::array<char*, 2ul>, 4, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast>(int, at::native::CUDAFunctorOnSelf_add<int>, std::array<char*, 2ul>, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast)",
+          0.371393
+        ]
+      ]
+    }
+  },
+  "dispatch": {
+    "graph_replays": 127,
+    "same_layout_replays": 127,
+    "nodes_in_each_graph": {
+      "723": 127
+    },
+    "prefill_features": {
+      "projection": 384,
+      "qk_norm_rope": 192,
+      "prefill_kv_encode": 192,
+      "prefill_q_encode": 192,
+      "matrix_value_pages": 192,
+      "matrix_key_pages": 192,
+      "wave_softmax": 192,
+      "wave_cached_center": 192,
+      "wave_token_query": 144,
+      "wave_prefill": 192,
+      "wave_scale_fold": 192,
+      "wave_resident": 192,
+      "wave_steady": 192,
+      "o_quant": 192,
+      "expert_read_token": 192,
+      "paired_gate_up": 192,
+      "expert_fusion": 192,
+      "routing": 192,
+      "qkv_norm_tile_write": 188,
+      "qkv_tile_projection": 188,
+      "qkv_direct_norm_projection": 188,
+      "wave_fragment_schedule": 48
+    }
+  },
+  "prefill_kernel_detail_ms": {
+    "attention_main_ms": 1940.289906,
+    "routes_fused_ms": 63.002756000000005,
+    "qkv_prefill_encode_ms": 41.00006,
+    "o_proj_int8_quant_ms": 22.58154,
+    "attention_stage_pages_ms": 19.012752,
+    "attention_pack_query_ms": 2.7617099999999994
+  },
+  "decode_o_quant_ms": 31.025407999999977,
+  "prefill_chunks": [
+    {
+      "kv_tokens": 8192,
+      "attention_main_ms": 136.380478,
+      "routes_fused_ms": 15.748688000000005,
+      "qkv_prefill_encode_ms": 10.213815999999998,
+      "o_proj_int8_quant_ms": 5.673707999999999,
+      "attention_stage_pages_ms": 2.99771
+    },
+    {
+      "kv_tokens": 16384,
+      "attention_main_ms": 367.4063660000001,
+      "routes_fused_ms": 15.749490000000002,
+      "qkv_prefill_encode_ms": 10.237658,
+      "o_proj_int8_quant_ms": 5.594505999999998,
+      "attention_stage_pages_ms": 4.2525900000000005
+    },
+    {
+      "kv_tokens": 24576,
+      "attention_main_ms": 600.9101860000001,
+      "routes_fused_ms": 15.750773999999998,
+      "qkv_prefill_encode_ms": 10.197973999999999,
+      "o_proj_int8_quant_ms": 5.617866000000001,
+      "attention_stage_pages_ms": 5.511467999999999
+    },
+    {
+      "kv_tokens": 32768,
+      "attention_main_ms": 835.5928759999996,
+      "routes_fused_ms": 15.753804,
+      "qkv_prefill_encode_ms": 10.350612,
+      "attention_stage_pages_ms": 6.250984,
+      "o_proj_int8_quant_ms": 5.6954600000000015,
+      "attention_pack_query_ms": 2.7617099999999994
+    }
+  ],
+  "medians": {
+    "control": {
+      "prefill_s": 2.946778256446123,
+      "decode_s": 1.1599661521613598,
+      "wall_s": 4.110274400562048,
+      "ttft_s": 2.951005458831787,
+      "tpot_ms": 9.133591749302045
+    },
+    "materialized": {
+      "prefill_s": 2.9426860976964235,
+      "decode_s": 1.1594268288463354,
+      "wall_s": 4.105647675693035,
+      "ttft_s": 2.946855306625366,
+      "tpot_ms": 9.129345109026263
+    },
+    "specialized": {
+      "prefill_s": 2.937255661934614,
+      "decode_s": 1.1596078611910343,
+      "wall_s": 4.100044736638665,
+      "ttft_s": 2.941506862640381,
+      "tpot_ms": 9.130770560559325
+    }
+  },
+  "qkv_panel_prefill_kernels": {
+    "_rmsnorm_direct_panel": {
+      "calls": 188,
+      "device_ms": 22.136274000000004
+    },
+    "_tile_panel_gemm": {
+      "calls": 188,
+      "device_ms": 83.87239200000006
+    }
+  }
+}

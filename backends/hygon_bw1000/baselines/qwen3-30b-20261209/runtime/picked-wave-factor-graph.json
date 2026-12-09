@@ -1,0 +1,9 @@
+{
+  "library": "libbw1000-attention-wave-factor.so",
+  "cases": {
+    "8192": "shared-packed-k-factor-q-scale-4w-q128-k32",
+    "16384": "shared-packed-k-factor-q-scale-4w-q128-k32",
+    "24576": "shared-packed-k-factor-q-scale-4w-q128-k32",
+    "32768": "shared-packed-k-factor-q-scale-4w-q128-k32"
+  }
+}

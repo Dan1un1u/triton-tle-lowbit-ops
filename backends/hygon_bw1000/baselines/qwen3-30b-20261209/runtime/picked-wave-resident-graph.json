@@ -1,0 +1,28 @@
+{
+  "library": "libbw1000-attention-wave-geometry.so",
+  "fused_pack": true,
+  "cases": {
+    "8192": "canonical-p-resident-prefix-packed-fp32-4w-q128-k32",
+    "16384": "canonical-p-resident-prefix-packed-fp32-4w-q128-k32",
+    "24576": "canonical-p-resident-prefix-packed-fp32-4w-q128-k32",
+    "32768": "canonical-p-resident-prefix-packed-fp32-4w-q128-k32"
+  },
+  "checks": {
+    "8192": {
+      "l2": 5.4745869420003146e-05,
+      "speedup": 1.3021474981093906
+    },
+    "16384": {
+      "l2": 6.229523569345474e-05,
+      "speedup": 1.3089589382082325
+    },
+    "24576": {
+      "l2": 5.9412945120129734e-05,
+      "speedup": 1.3093080735878255
+    },
+    "32768": {
+      "l2": 5.372279338189401e-05,
+      "speedup": 1.3061811331733686
+    }
+  }
+}

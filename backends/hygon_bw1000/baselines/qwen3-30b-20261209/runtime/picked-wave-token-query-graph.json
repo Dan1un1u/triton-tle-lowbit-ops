@@ -1,0 +1,8 @@
+{
+  "library": "libbw1000-attention-wave-token-query.so",
+  "cases": {
+    "8192": "token-major-query",
+    "16384": "token-major-query",
+    "24576": "token-major-query"
+  }
+}

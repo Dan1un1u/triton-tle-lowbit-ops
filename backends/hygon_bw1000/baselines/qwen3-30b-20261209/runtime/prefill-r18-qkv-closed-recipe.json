@@ -1,0 +1,36 @@
+{
+  "32768": {
+    "block_queries": 128
+  },
+  "default": {
+    "prefill_layout": "staged",
+    "block_queries": 64,
+    "block_keys": 64,
+    "query_head_group": 8,
+    "num_stages": 1
+  },
+  "features": [
+    "projection",
+    "o_quant",
+    "routing",
+    "expert_fusion",
+    "expert_read_token",
+    "prefill_q_encode",
+    "prefill_kv_encode",
+    "wave_prefill",
+    "wave_scale_fold",
+    "wave_resident",
+    "wave_steady",
+    "matrix_value_pages",
+    "matrix_key_pages",
+    "wave_softmax",
+    "qk_norm_rope",
+    "paired_gate_up",
+    "wave_cached_center",
+    "wave_fragment_schedule",
+    "wave_token_query",
+    "qkv_norm_tile_write",
+    "qkv_tile_projection",
+    "qkv_direct_norm_projection"
+  ]
+}

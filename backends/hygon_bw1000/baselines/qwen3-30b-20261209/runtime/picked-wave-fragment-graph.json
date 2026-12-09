@@ -1,0 +1,7 @@
+{
+  "library": "libbw1000-attention-wave-fragment-pairs.so",
+  "cases": {
+    "24576": "paired-lds-v-reverse-keys",
+    "32768": "paired-lds-v-reverse-keys"
+  }
+}
