@@ -42,7 +42,7 @@ def restore(commit, dest):
 
 def prepare_candidate(chip, dest):
     source = ROOT / "src/lowbit_ops"
-    shutil.copytree(source, dest / "lowbit_ops", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "c8_pipeline"))
+    shutil.copytree(source, dest / "lowbit_ops", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "c8_pipeline", "c8-decode-host-compat-v2"))
     if chip == "hygon_bw1000":
         worker = dest / "backends/hygon_bw1000/baselines/qwen3-30b-20261209/runtime/bw1000_decode_load_worker.py"
         target = "lowbit_ops.integrations.vllm.hygon_bw1000.bw1000_decode_load_worker"

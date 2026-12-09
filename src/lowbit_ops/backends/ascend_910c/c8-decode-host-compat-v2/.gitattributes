@@ -1,0 +1,7 @@
+# Worker inputs are pinned by c8_pipeline/evidence/overlay-sha256.json.
+w8a8-input/* -text
+# The frozen hashes include the final blank line of these inputs.
+w8a8-input/gate_native_cube_runner.py whitespace=-blank-at-eof
+w8a8-input/indexed_gate_overlay.py whitespace=-blank-at-eof
+w8a8-input/native_down_launcher.py whitespace=-blank-at-eof
+w8a8-input/tle_indexed_decode_gate.py whitespace=-blank-at-eof
