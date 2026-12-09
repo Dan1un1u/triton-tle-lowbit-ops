@@ -1,0 +1,8 @@
+{
+  "model": "Qwen3-30B-A3B-Instruct-2507",
+  "precision": "W8A8",
+  "contract": "docs/qwen3-w8a8-contract.md",
+  "swiglu_contract": "docs/swiglu-optimization-contract.md",
+  "swiglu_entrypoint": "lowbit_ops.ops.swiglu:swiglu_int8",
+  "scope": "routed expert Gate/Up activations to INT8 Down input"
+}

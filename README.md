@@ -4,6 +4,43 @@
 
 五芯基线的 Git 恢复点、五个通用算子的源码候选和当前协作顺序见[项目整合清单](docs/integration-start.md)。
 
+## Qwen3 开发入口
+
+在已有本芯片 PyTorch、FlagTree/Triton 的个人环境中，从仓库根目录安装。离线构建需要环境中已有 setuptools 和 wheel。使用仍安装了旧发行包的冻结镜像时，可用 `pip install --no-deps --no-build-isolation --target <个人目录> .` 单独安装，按该 worker 的启动说明设置导入顺序。
+
+```bash
+python -m pip install --no-deps --no-build-isolation .
+python -m unittest discover -s tests -v
+```
+
+| 位置 | 本轮可用内容 |
+| --- | --- |
+| [公共算子](src/lowbit_ops/ops/) | SwiGLU 的 W8A8 kernel、独立 PyTorch 参考和输出缓冲接口。GEMM、Attention、Softmax 和 RMSNorm 目录各自链接冻结源码。 |
+| [芯片后端](src/lowbit_ops/backends/) | 已迁 SwiGLU 冻结入口中的 910C 和天垓发射策略，其余后端记录现有实现位置。 |
+| [vLLM 接入](src/lowbit_ops/integrations/vllm/README.md) | 在预热前将已有 worker 的独立 SwiGLU 调用绑定到所选实现。 |
+| [模型配置](recipes/qwen3_30b_a3b/) | W8A8 合同和当前入口，Qwen3-30B W4A4 标记待定。 |
+| [基线索引](baselines/qwen3_30b_w8a8.json) | 五平台的 W8A8 交接提交、标签及待补项。 |
+
+```python
+from lowbit_ops.ops.swiglu import swiglu_int8
+from lowbit_ops.ops.swiglu.reference import swiglu_int8_reference
+
+codes, scales = swiglu_int8(gate_up, implementation="auto")
+reference_codes, reference_scales = swiglu_int8_reference(gate_up.cpu())
+```
+
+`gate_up` 是连续的 FP16/BF16 `[M,2H]` 张量。结果为 INT8 `[M,H]` 和逐行 FP32 scale。用 `implementation="portable"` 强制公共计算路径，`"specialized"` 要求确实命中这次迁入的专用发射路径。独立 PyTorch 参考可在 CPU 环境运行。
+
+在带卡的个人容器内，可把新入口与冻结源码分别捕图，用同一批输入比较图重放结果。下面的 910C 示例覆盖 32 行 tile 的尾部。命令记录设备同步后的墙钟中位数、实际选择的 launcher、同合同误差及新旧输出的逐项一致性。
+
+```bash
+git fetch origin tag qwen3-30b-bw1000-handoff-20261209
+git show 1b4118679caf59502e01998ad32096a7c41af0c3:portable/swiglu.py > /tmp/frozen_swiglu.py
+python benchmarks/swiglu.py --device npu --rows 1025 --width 384 --dtype float16 --previous /tmp/frozen_swiglu.py
+```
+
+迁移复验覆盖 910C 的新旧入口图重放和天垓 W8A8 整模的实际派发。输入形状、计时方式和原始记录位置见 [SwiGLU 迁移验证](docs/validation/swiglu-layout-20261209.md)。
+
 ## 早期 W4A8 迁移记录
 
 首个实现是 Llama 3.2 3B Instruct 无旋转的 `down_proj`。H100 和昇腾从同一份 Triton-TLE 源码编译，验收项为 FP32 投影输出相对 PyTorch 同精度参考的 L2 误差严格低于 1%。
