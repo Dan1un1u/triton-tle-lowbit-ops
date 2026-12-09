@@ -36,10 +36,12 @@ reference_codes, reference_scales = swiglu_int8_reference(gate_up.cpu())
 ```bash
 git fetch origin tag qwen3-30b-bw1000-handoff-20261209
 git show 1b4118679caf59502e01998ad32096a7c41af0c3:portable/swiglu.py > /tmp/frozen_swiglu.py
-python benchmarks/swiglu.py --device npu --rows 1025 --width 384 --dtype float16 --previous /tmp/frozen_swiglu.py
+python benchmarks/swiglu.py --device npu --rows 1025 --width 384 --dtype float16 --previous /tmp/frozen_swiglu.py --comparison exact
 ```
 
-迁移复验覆盖 910C 的新旧入口图重放和天垓 W8A8 整模的实际派发。输入形状、计时方式和原始记录位置见 [SwiGLU 迁移验证](docs/validation/swiglu-layout-20261209.md)。
+同实现迁移用 `--comparison exact` 额外检查新旧码值及 scale 逐项相等。跨实现对照用默认的 `--comparison contract`，分别检查两臂对同一 PyTorch 参考的恢复值相对 L2 < 1% 和零行。例如上述命令改用 `--rows 65536 --implementation portable --comparison contract` 可比较 910C 的公共逐行和冻结特化路径。
+
+在天垓服务器的本分支仓库根目录运行 `bash benchmarks/tiangai150/run_swiglu_ab.sh`，可在同一单板双 die 上对比冻结版与新版 W8A8 整模。环境前提和结果字段见 [vLLM 复跑说明](src/lowbit_ops/integrations/vllm/README.md)，实测结果见 [SwiGLU 迁移验证](docs/validation/swiglu-layout-20261209.md)。
 
 ## 早期 W4A8 迁移记录
 
