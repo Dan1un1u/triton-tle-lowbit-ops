@@ -2,6 +2,8 @@
 
 当前开发以 Qwen3-30B-A3B-Instruct-2507 的 W8A8 和 32K 推理为模型用例。 [当前量化合同](docs/qwen3-w8a8-contract.md) · [项目协作手册](docs/project-workflow.md)
 
+五芯基线的 Git 恢复点、五个通用算子的源码候选和当前协作顺序见[项目整合清单](docs/integration-start.md)。
+
 ## 早期 W4A8 迁移记录
 
 首个实现是 Llama 3.2 3B Instruct 无旋转的 `down_proj`。H100 和昇腾从同一份 Triton-TLE 源码编译，验收项为 FP32 投影输出相对 PyTorch 同精度参考的 L2 误差严格低于 1%。
