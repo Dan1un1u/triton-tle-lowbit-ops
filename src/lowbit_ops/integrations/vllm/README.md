@@ -1,5 +1,19 @@
 # Qwen3 vLLM 接入
 
+## 按芯片恢复和接入
+
+在目标服务器的项目根目录运行，使用已有的模型、厂商容器和冻结环境。单独运行 `python benchmarks/replay.py 芯片标识` 只恢复已登记的 Git 源码和手册。附加 `--` 后的参数交给该芯片原来的启动器。
+
+| 芯片 | 当前项目接入 | 整模复跑 |
+| --- | --- | --- |
+| 910C | [Attention 适配](ascend_910c/attention.py)、[C8 原生流水](../../backends/ascend_910c/c8_pipeline/README.md) | `python benchmarks/replay.py ascend_910c -- e2e`，按 C8 手册使用已有双 die 环境。 |
+| 天垓 | [整模 worker](tiangai150/vllm_t150_portable.py)、[Attention](tiangai150/vllm_t150_attention.py) | `bash benchmarks/tiangai150/run_swiglu_ab.sh full-layout`，同板按冻结、候选、候选、冻结的顺序运行。 |
+| S5000 | [W8A8 worker](mthreads_s5000/portable_runtime.py) | `python benchmarks/replay.py mthreads_s5000 --candidate --dest /data/my-work/s5000-layout-01 -- pair layout-01 1`，末尾为自行选定的空闲卡号。 |
+| BW1000 | [生产 Decode worker](hygon_bw1000/bw1000_decode_load_worker.py) | `python benchmarks/replay.py hygon_bw1000 --candidate --dest /data/my-work/bw-layout-01 -- pair /data/my-work/bw-run-01 /dev/dri/renderD135`，替换为空闲设备和个人目录。 |
+| P800 | 开发中 | 本轮暂缓。 |
+
+S5000 和 BW1000 的 `--candidate` 将当前工作树的 Python 源码接入独立的冻结环境副本，运行日志通过 `LOWBIT_CANDIDATE_WORKER` 给出实际加载路径。`pair` 对比厂商浮点和当前自研 W8A8；比较目录迁移前后的 W8A8 时，在同一设备上再用冻结副本运行对应 W8A8。每次候选运行指定新的个人目录，保存 `candidate.json` 标记来源。在修改公共实现前先提交代码，以便用同一提交重建候选。
+
 ## 天垓同卡整模复跑
 
 在已部署交接环境的天垓服务器上，从本分支仓库根目录运行以下命令。

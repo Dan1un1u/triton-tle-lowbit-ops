@@ -1,0 +1,472 @@
+{
+  "scope": "full-layout",
+  "devices": "0,1",
+  "frozen_commit": "57f900dcea0206a31b7153f955b3c9768dd3477e",
+  "candidate_wheel_sha256": "da0e513525f7ecb06bc3fddff431fece8380de58c1f338b53733e8ee2d0ecc4b",
+  "input_tokens": 32768,
+  "output_tokens": 128,
+  "chunk": 8192,
+  "graph": "FULL_DECODE_ONLY",
+  "tp": 2,
+  "input_sha256": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+  "fixed_output_sha256": "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e",
+  "effective_kv_blocks": 258,
+  "runs": [
+    {
+      "arm": "1-frozen",
+      "samples_s": [
+        {
+          "prefill_s": 4.310734868049622,
+          "decode_s": 1.8506929837167263,
+          "wall_s": 6.1772463489323854
+        },
+        {
+          "prefill_s": 4.309558384120464,
+          "decode_s": 1.8492698315531015,
+          "wall_s": 6.168609004467726
+        },
+        {
+          "prefill_s": 4.309656837955117,
+          "decode_s": 1.8492718916386366,
+          "wall_s": 6.168362427502871
+        },
+        {
+          "prefill_s": 4.310782607644796,
+          "decode_s": 1.850599478930235,
+          "wall_s": 6.170783841982484
+        }
+      ],
+      "ranks": [
+        {
+          "rank": 0,
+          "swiglu": [
+            [
+              "decode_capture",
+              "portable.swiglu._swiglu_int8"
+            ],
+            [
+              "prefill_request",
+              "portable.swiglu._swiglu_int8_width384_warp_rows"
+            ]
+          ],
+          "graph_replays": [
+            127,
+            127,
+            127,
+            127
+          ],
+          "prefill": {
+            "rmsnorm_int8": 384,
+            "qkv": 192,
+            "rmsnorm_bf16": 388,
+            "kv_write": 192,
+            "attention_softmax": 192,
+            "o_proj": 192,
+            "gate_up": 192,
+            "swiglu": 192,
+            "down": 192
+          },
+          "decode_capture": {
+            "rmsnorm_int8": 96,
+            "qkv": 48,
+            "rmsnorm_bf16": 97,
+            "kv_write": 48,
+            "attention_softmax": 48,
+            "t150_specialized_decode": 48,
+            "o_proj": 48,
+            "gate_up": 48,
+            "swiglu": 48,
+            "down": 48
+          }
+        },
+        {
+          "rank": 1,
+          "swiglu": [
+            [
+              "decode_capture",
+              "portable.swiglu._swiglu_int8"
+            ],
+            [
+              "prefill_request",
+              "portable.swiglu._swiglu_int8_width384_warp_rows"
+            ]
+          ],
+          "graph_replays": [
+            127,
+            127,
+            127,
+            127
+          ],
+          "prefill": {
+            "rmsnorm_int8": 384,
+            "qkv": 192,
+            "rmsnorm_bf16": 388,
+            "kv_write": 192,
+            "attention_softmax": 192,
+            "o_proj": 192,
+            "gate_up": 192,
+            "swiglu": 192,
+            "down": 192
+          },
+          "decode_capture": {
+            "rmsnorm_int8": 96,
+            "qkv": 48,
+            "rmsnorm_bf16": 97,
+            "kv_write": 48,
+            "attention_softmax": 48,
+            "t150_specialized_decode": 48,
+            "o_proj": 48,
+            "gate_up": 48,
+            "swiglu": 48,
+            "down": 48
+          }
+        }
+      ]
+    },
+    {
+      "arm": "2-candidate",
+      "samples_s": [
+        {
+          "prefill_s": 4.316727371886373,
+          "decode_s": 1.8457306362688541,
+          "wall_s": 6.172909153625369
+        },
+        {
+          "prefill_s": 4.315963055938482,
+          "decode_s": 1.8453777637332678,
+          "wall_s": 6.168714376166463
+        },
+        {
+          "prefill_s": 4.315965108573437,
+          "decode_s": 1.8471048306673765,
+          "wall_s": 6.169662199914455
+        },
+        {
+          "prefill_s": 4.316353553906083,
+          "decode_s": 1.8467132691293955,
+          "wall_s": 6.16965614259243
+        }
+      ],
+      "ranks": [
+        {
+          "rank": 0,
+          "swiglu": [
+            [
+              "decode_capture",
+              "lowbit_ops.ops.swiglu.kernels._swiglu_int8"
+            ],
+            [
+              "prefill_request",
+              "lowbit_ops.backends.tiangai150.swiglu._swiglu_int8_width384_warp_rows"
+            ]
+          ],
+          "graph_replays": [
+            127,
+            127,
+            127,
+            127
+          ],
+          "prefill": {
+            "rmsnorm_int8": 384,
+            "qkv": 192,
+            "rmsnorm_bf16": 388,
+            "kv_write": 192,
+            "attention_softmax": 192,
+            "o_proj": 192,
+            "gate_up": 192,
+            "swiglu": 192,
+            "down": 192
+          },
+          "decode_capture": {
+            "rmsnorm_int8": 96,
+            "qkv": 48,
+            "rmsnorm_bf16": 97,
+            "kv_write": 48,
+            "attention_softmax": 48,
+            "t150_specialized_decode": 48,
+            "o_proj": 48,
+            "gate_up": 48,
+            "swiglu": 48,
+            "down": 48
+          }
+        },
+        {
+          "rank": 1,
+          "swiglu": [
+            [
+              "decode_capture",
+              "lowbit_ops.ops.swiglu.kernels._swiglu_int8"
+            ],
+            [
+              "prefill_request",
+              "lowbit_ops.backends.tiangai150.swiglu._swiglu_int8_width384_warp_rows"
+            ]
+          ],
+          "graph_replays": [
+            127,
+            127,
+            127,
+            127
+          ],
+          "prefill": {
+            "rmsnorm_int8": 384,
+            "qkv": 192,
+            "rmsnorm_bf16": 388,
+            "kv_write": 192,
+            "attention_softmax": 192,
+            "o_proj": 192,
+            "gate_up": 192,
+            "swiglu": 192,
+            "down": 192
+          },
+          "decode_capture": {
+            "rmsnorm_int8": 96,
+            "qkv": 48,
+            "rmsnorm_bf16": 97,
+            "kv_write": 48,
+            "attention_softmax": 48,
+            "t150_specialized_decode": 48,
+            "o_proj": 48,
+            "gate_up": 48,
+            "swiglu": 48,
+            "down": 48
+          }
+        }
+      ]
+    },
+    {
+      "arm": "3-candidate",
+      "samples_s": [
+        {
+          "prefill_s": 4.317177230492234,
+          "decode_s": 1.8527649138122797,
+          "wall_s": 6.179895704612136
+        },
+        {
+          "prefill_s": 4.317411910742521,
+          "decode_s": 1.8474975787103176,
+          "wall_s": 6.174386523663998
+        },
+        {
+          "prefill_s": 4.315994968637824,
+          "decode_s": 1.8474910072982311,
+          "wall_s": 6.1721070520579815
+        },
+        {
+          "prefill_s": 4.316553048789501,
+          "decode_s": 1.846950203180313,
+          "wall_s": 6.172611027956009
+        }
+      ],
+      "ranks": [
+        {
+          "rank": 0,
+          "swiglu": [
+            [
+              "decode_capture",
+              "lowbit_ops.ops.swiglu.kernels._swiglu_int8"
+            ],
+            [
+              "prefill_request",
+              "lowbit_ops.backends.tiangai150.swiglu._swiglu_int8_width384_warp_rows"
+            ]
+          ],
+          "graph_replays": [
+            127,
+            127,
+            127,
+            127
+          ],
+          "prefill": {
+            "rmsnorm_int8": 384,
+            "qkv": 192,
+            "rmsnorm_bf16": 388,
+            "kv_write": 192,
+            "attention_softmax": 192,
+            "o_proj": 192,
+            "gate_up": 192,
+            "swiglu": 192,
+            "down": 192
+          },
+          "decode_capture": {
+            "rmsnorm_int8": 96,
+            "qkv": 48,
+            "rmsnorm_bf16": 97,
+            "kv_write": 48,
+            "attention_softmax": 48,
+            "t150_specialized_decode": 48,
+            "o_proj": 48,
+            "gate_up": 48,
+            "swiglu": 48,
+            "down": 48
+          }
+        },
+        {
+          "rank": 1,
+          "swiglu": [
+            [
+              "decode_capture",
+              "lowbit_ops.ops.swiglu.kernels._swiglu_int8"
+            ],
+            [
+              "prefill_request",
+              "lowbit_ops.backends.tiangai150.swiglu._swiglu_int8_width384_warp_rows"
+            ]
+          ],
+          "graph_replays": [
+            127,
+            127,
+            127,
+            127
+          ],
+          "prefill": {
+            "rmsnorm_int8": 384,
+            "qkv": 192,
+            "rmsnorm_bf16": 388,
+            "kv_write": 192,
+            "attention_softmax": 192,
+            "o_proj": 192,
+            "gate_up": 192,
+            "swiglu": 192,
+            "down": 192
+          },
+          "decode_capture": {
+            "rmsnorm_int8": 96,
+            "qkv": 48,
+            "rmsnorm_bf16": 97,
+            "kv_write": 48,
+            "attention_softmax": 48,
+            "t150_specialized_decode": 48,
+            "o_proj": 48,
+            "gate_up": 48,
+            "swiglu": 48,
+            "down": 48
+          }
+        }
+      ]
+    },
+    {
+      "arm": "4-frozen",
+      "samples_s": [
+        {
+          "prefill_s": 4.317525139078498,
+          "decode_s": 1.8429177328944206,
+          "wall_s": 6.170472459867597
+        },
+        {
+          "prefill_s": 4.316205592826009,
+          "decode_s": 1.8433760479092598,
+          "wall_s": 6.168873989954591
+        },
+        {
+          "prefill_s": 4.3168750293552876,
+          "decode_s": 1.8438056018203497,
+          "wall_s": 6.16933817602694
+        },
+        {
+          "prefill_s": 4.316188216209412,
+          "decode_s": 1.8434488158673048,
+          "wall_s": 6.168609246611595
+        }
+      ],
+      "ranks": [
+        {
+          "rank": 0,
+          "swiglu": [
+            [
+              "decode_capture",
+              "portable.swiglu._swiglu_int8"
+            ],
+            [
+              "prefill_request",
+              "portable.swiglu._swiglu_int8_width384_warp_rows"
+            ]
+          ],
+          "graph_replays": [
+            127,
+            127,
+            127,
+            127
+          ],
+          "prefill": {
+            "rmsnorm_int8": 384,
+            "qkv": 192,
+            "rmsnorm_bf16": 388,
+            "kv_write": 192,
+            "attention_softmax": 192,
+            "o_proj": 192,
+            "gate_up": 192,
+            "swiglu": 192,
+            "down": 192
+          },
+          "decode_capture": {
+            "rmsnorm_int8": 96,
+            "qkv": 48,
+            "rmsnorm_bf16": 97,
+            "kv_write": 48,
+            "attention_softmax": 48,
+            "t150_specialized_decode": 48,
+            "o_proj": 48,
+            "gate_up": 48,
+            "swiglu": 48,
+            "down": 48
+          }
+        },
+        {
+          "rank": 1,
+          "swiglu": [
+            [
+              "decode_capture",
+              "portable.swiglu._swiglu_int8"
+            ],
+            [
+              "prefill_request",
+              "portable.swiglu._swiglu_int8_width384_warp_rows"
+            ]
+          ],
+          "graph_replays": [
+            127,
+            127,
+            127,
+            127
+          ],
+          "prefill": {
+            "rmsnorm_int8": 384,
+            "qkv": 192,
+            "rmsnorm_bf16": 388,
+            "kv_write": 192,
+            "attention_softmax": 192,
+            "o_proj": 192,
+            "gate_up": 192,
+            "swiglu": 192,
+            "down": 192
+          },
+          "decode_capture": {
+            "rmsnorm_int8": 96,
+            "qkv": 48,
+            "rmsnorm_bf16": 97,
+            "kv_write": 48,
+            "attention_softmax": 48,
+            "t150_specialized_decode": 48,
+            "o_proj": 48,
+            "gate_up": 48,
+            "swiglu": 48,
+            "down": 48
+          }
+        }
+      ]
+    }
+  ],
+  "median_s": {
+    "candidate": {
+      "prefill_s": 4.316453301347792,
+      "decode_s": 1.8470275169238448,
+      "wall_s": 6.172359040006995
+    },
+    "frozen": {
+      "prefill_s": 4.313485411927104,
+      "decode_s": 1.8465377166867256,
+      "wall_s": 6.169106082990766
+    }
+  }
+}

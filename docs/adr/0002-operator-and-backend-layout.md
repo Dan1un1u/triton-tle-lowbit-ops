@@ -11,7 +11,7 @@ status: accepted
 - 主线 `94bf818` 的根安装包仍叫 `triton-w4a8-migration`，只打包 `w4a8` 并注册早期的 Down 插件。冻结快照 `1b41186` 另有一个安装 `int8_gemm` 和 vLLM 插件的子项目。仅凭仓库名和当前所在目录，成员很难判断装进去的是哪套代码。 [主线打包配置](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/94bf818a23ff1a5a6922bb1705713f9ce5fae5cc/pyproject.toml) · [子项目打包配置](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/1b4118679caf59502e01998ad32096a7c41af0c3/qwen3_int8/pyproject.toml)
 - 在同一份冻结源码中，公共 SwiGLU 同时判断天垓型号和昇腾设备类型，GEMM 文件同时含公共计算和 S5000 的专用实现。多个芯片负责人优化各自的路径时，会同时修改公共算子文件。 [SwiGLU](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/1b4118679caf59502e01998ad32096a7c41af0c3/portable/swiglu.py) · [GEMM](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/1b4118679caf59502e01998ad32096a7c41af0c3/qwen3_int8/int8_gemm.py)
 
-## 建议的目标目录
+## 项目目录
 
 ```text
 pyproject.toml
@@ -19,7 +19,7 @@ src/lowbit_ops/
   ops/                    gemm/  attention/  softmax/  rmsnorm/  swiglu/
   backends/               ascend_910c/  kunlun_p800/  hygon_bw1000/  mthreads_s5000/  tiangai150/
   integrations/vllm/      插件入口、模型调用点、各厂商 vLLM 适配
-  dispatch.py             选择当前设备可用的公共实现或特化实现
+  dispatch.py             SwiGLU 的显式实现选择；其他算子沿用其公共入口的派发
 recipes/qwen3_30b_a3b/    W8A8、W4A4 各自的模型配置与合同引用
 tests/                    CPU 参考样例、真机正确性与派发检查
 benchmarks/               单算子与整模的公共跑测入口
@@ -35,10 +35,6 @@ docs/                     模型数值合同、成员手册、决策与实验报
 
 需要被两个算子实际复用的量化张量表示或基础操作再单独提取。目录随真实交付建立。对上游 FlagGems 的导出接入复用同一份实现，芯片特化的第一落点仍是本仓库已有 FlagTree 后端所编译的 kernel。
 
-## 用一个算子检验结构
+## 执行结果
 
-1. **当前先保基线。** 继续补五芯 W8A8、W4A4 的可复跑记录，并为 P800 实测快照确定 Git 恢复点。冻结手册中的命令、旧版包名、外部二进制及其精确版本仍可从原提交恢复。
-2. **先迁 SwiGLU。** 它已有主线合同、冻结实现、PyTorch 对拍和整模消费者。用原始输入先比旧、新入口的输出码、逐行 scale 和同合同恢复值，再确认 vLLM 图实际命中同一计算路径。保留旧 import、插件名或复跑命令所需的薄转发，直至对应使用者切换完成。结构迁移与性能优化分开提交。
-3. **复制已验证的组织方式。** 接着迁 RMSNorm 和普通、分组 GEMM，再迁 Attention/KV 和独立 Softmax。保留能独立测试的算子边界，单独核对长序列 Prefill、Decode 以及融合后的真实调用。作为新公共优化合入时，仍由优化作者完成五芯同卡 A/B。
-
-SwiGLU 试点的完成信号是成员能在各自已有的厂商镜像中，按同一项目入口安装对应版本，通过公共接口指定实现，复现同合同输出，并在整模确认实际派发。届时再推广目录和安装方式。现有来源与芯片交接版本见[整合清单](../integration-start.md)，已确认的责任和合入规则见[团队协作决定](0001-team-integration.md)。
+SwiGLU 试点验证了安装、旧导入和整模接入方式。五个公共算子与四个已有交接点随后纳入相同目录；每个平台独立保留可复现的冻结版本。P800 正在开发，暂缓迁移。Qwen3-30B W4A4 待确认本模型的合同和基线。复跑的范围与结果见[目录迁移验证](../validation/full-layout-20261209.md)，公共优化的五芯实测规则见[团队协作决定](0001-team-integration.md)。

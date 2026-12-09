@@ -1,3 +1,5 @@
-# mthreads_s5000
+# 摩尔线程 S5000
 
-当前模型的融合实现见[冻结版 Prefill SwiGLU](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/1b4118679caf59502e01998ad32096a7c41af0c3/backends/mthreads_s5000/prefill_swiglu.py)。 该平台的专用模型路径仍从交接环境调用。
+本目录维护 MUSA 原生源码、TME GEMM、QKV 准备、分段 Attention 和 MoE 路径。安装 wheel 后，单独调用原生算子可将 `LOWBIT_S5000_HANDOFF` 指向恢复的交接仓库，或将 `LOWBIT_S5000_NATIVE_DIR` 指向汇集对应 .so 的目录。候选整模命令会在独立副本中准备这些库。
+
+[整模接入](../../integrations/vllm/README.md) · [平台基线登记](../../../../baselines/qwen3_30b_w8a8.json)

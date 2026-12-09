@@ -1,0 +1,49 @@
+"""Run one small W8A8 numerical check for each public operator in an installed wheel."""
+import argparse
+import importlib
+import json
+
+import torch
+
+from lowbit_ops.quantization.tensors import QuantizedRows, quantize_rows
+from lowbit_ops.validation.reference import relative_l2
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--device", required=True, choices=("npu", "cuda", "musa"))
+    args = parser.parse_args()
+    if args.device in ("musa", "npu"):
+        importlib.import_module("torch_" + args.device)
+    from lowbit_ops.ops.attention import low_bit_attention
+    from lowbit_ops.ops.attention.reference import attention_reference
+    from lowbit_ops.ops.softmax import low_bit_softmax
+    from lowbit_ops.ops.softmax.reference import softmax_reference
+    from lowbit_ops.validation.verify_linear import check_rmsnorm, check_swiglu, check_w8a8
+
+    rng = torch.Generator().manual_seed(20261209)
+    device = torch.device(args.device)
+    check_w8a8(device, rng)
+    check_rmsnorm(device, rng)
+    check_swiglu(device, rng)
+
+    def transfer(rows):
+        return QuantizedRows(rows.codes.to(device), rows.scales.to(device), rows.width, rows.bits)
+
+    def check(name, actual, expected):
+        error = relative_l2(actual.cpu(), expected)
+        print(json.dumps({"operator": name, "relative_l2": error}), flush=True)
+        if not error < 0.01:
+            raise AssertionError(f"{name}: {error}")
+
+    logits = quantize_rows(torch.randn((5, 257), generator=rng), 8)
+    check("softmax", low_bit_softmax(transfer(logits)), softmax_reference(logits, output_dtype=torch.float16))
+    q, k, v = [quantize_rows(torch.randn(shape, generator=rng), 8)
+               for shape in ((1, 4, 31, 64), (1, 2, 96, 64), (1, 2, 96, 64))]
+    options = dict(causal=True, pv_int8=False, output_dtype=torch.float16)
+    check("attention", low_bit_attention(*map(transfer, (q, k, v)), **options),
+          attention_reference(q, k, v, **options))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Run on the TianGai host with the frozen model, overlay, trajectory and Docker images.
 set -euo pipefail
+scope=${1:-swiglu}
+[[ $# -le 1 && ( "$scope" == swiglu || "$scope" == full-layout ) ]] || { echo "Usage: bash $0 [swiglu|full-layout]" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 root=${FLAGOS_T150_ROOT:-/data1/flagos-qwen3-tiangai150}
@@ -43,15 +45,22 @@ for marker, insertion in [
         raise RuntimeError(f"frozen harness differs at {marker!r}")
     src = src.replace(marker, insertion + marker)
 Path(sys.argv[2]).write_text(src)
+full = src.replace("from vllm_t150_", "from lowbit_ops.integrations.vllm.tiangai150.vllm_t150_")
+full = full.replace("from qwen3_int8.t150_prefill_attention import", "from lowbit_ops.backends.tiangai150.t150_prefill_attention import")
+Path(sys.argv[2]).with_name("layout-harness.py").write_text(full)
 PY
 
 run_arm() {
-    local run=$1 arm=$2 plugins=fl extra_path=""
+    local run=$1 arm=$2 plugins=fl extra_path="" harness="$out/harness.py"
     local -a extra=()
     if [[ "$arm" == candidate ]]; then
         plugins=fl,lowbit_ops_t150_swiglu
         extra=(-v "$out/package/site:/candidate-site:ro")
         extra_path=:/candidate-site
+        if [[ "$scope" == full-layout ]]; then
+            plugins=fl
+            harness="$out/layout-harness.py"
+        fi
     fi
     mkdir "$out/$run"
     docker run --rm --network none --privileged --pid host --pull=never --entrypoint /bin/bash f7ca2198aa97 -lc '
@@ -73,7 +82,7 @@ run_arm() {
         -v "$baseline/overlay/site:/vllm-stack:ro" \
         -v "$out/worker/qwen3_int8/vllm_t150_reference_ops.py:/vllm-stack/vllm_fl/dispatch/backends/reference/register_ops.py:ro" \
         -v "$root/models/float:/models/float:ro" -v "$root/models/w8a8-ms:/models/int8:ro" \
-        -v "$out/worker:/work:ro" -v "$out/harness.py:/work/qwen3_int8/bench_vllm_graph_32k.py:ro" \
+        -v "$out/worker:/work:ro" -v "$harness:/work/qwen3_int8/bench_vllm_graph_32k.py:ro" \
         -v "$here:/swiglu-audit:ro" -v "$out/$run:/reports" "${extra[@]}" \
         --workdir /work --entrypoint /bin/bash f7ca2198aa97 -lc '
         export PYTHONPATH="/vllm-stack:/work/qwen3_int8:/work:/swiglu-audit$1${PYTHONPATH:+:$PYTHONPATH}"
@@ -88,4 +97,4 @@ run_arm 1-frozen frozen
 run_arm 2-candidate candidate
 run_arm 3-candidate candidate
 run_arm 4-frozen frozen
-python3 "$here/summarize.py" "$out" "$devices"
+python3 "$here/summarize.py" "$out" "$devices" "$scope"

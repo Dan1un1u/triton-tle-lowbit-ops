@@ -4,22 +4,19 @@
 
 算子负责人交付可跨芯片复用的调用接口、数值合同、Triton-TLE 共用实现、独立 PyTorch 参考和验证入口。芯片 Kernel 开发者用这套材料在目标芯片上适配、复验和调优。服务器接入和公共开发环境由项目 leader 管理。 [项目协作手册](project-workflow.md)
 
-当前 Qwen3-30B 的五个候选入口、固定来源提交和各芯片的上手位置见[项目整合清单](integration-start.md)。
+当前 Qwen3-30B 的五个公共入口、固定来源提交和各芯片的上手位置见[项目整合清单](integration-start.md)。
 
-## 开发地点与早期 910C 练习
+## 在目标芯片上开始
 
-有国产目标机时，在目标机的个人容器内开发和验证。当前从 910C 起步，同一容器里用服务器 CPU 跑 PyTorch 参考，用 NPU 跑 Triton-TLE。设备申请期间，可以先在手边的环境完成合同、CPU 参考和小用例。
-
-GEMM 的 `down_proj` 是已有的完整样例。先读懂参考的量化数学，再对照 Python 调用入口和 Triton-TLE kernel，最后看验证脚本怎样比较完整输出。 [PyTorch 参考](../w4a8/reference.py) · [Triton-TLE 实现](../w4a8/linear.py) · [验证脚本](../validate.py)
-
-进入 910C 个人容器后，从仓库根目录执行下面的命令。
+从项目仓库当前开发提交建个人分支，在目标芯片的个人容器中安装。选择 `lowbit_ops/ops/<算子>/` 下已有的公共实现和独立 PyTorch 参考。例如 Qwen3 专家投影使用 INT8 输入、INT32 累加和逐行、逐通道尺度，输出由调用合同指定。 [GEMM 实现](../src/lowbit_ops/ops/gemm/kernels.py) · [PyTorch 参考](../src/lowbit_ops/ops/gemm/reference.py)
 
 ```bash
-cd /workspace
-python validate.py --device npu
+python -m pip install --no-deps --no-build-isolation .
+python -m unittest discover -s tests -v
+python -m lowbit_ops.validation.smoke --device npu
 ```
 
-脚本用固定种子生成输入，覆盖尾块、INT4 符号边界、非零激活零点和零输出。确认 `TARGET` 是预期后端，且各行 `RESULT` 的 `pass` 为 `true`。有已配套的真实形状数据时，追加 `--fixture` 和该文件的路径。[样例与测试数据说明](../README.md)
+最后一条在同一容器内用服务器 CPU 跑参考、用 910C 跑实际 kernel。天垓和 S5000 分别传 `cuda`、`musa`。小输入通过后，在约定的真实形状上检查同合同相对 L2，并按项目口径进行图模式 A/B。
 
 ## 先写算子合同
 

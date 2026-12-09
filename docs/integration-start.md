@@ -6,7 +6,7 @@
 
 - [W8A8 模型合同](qwen3-w8a8-contract.md)、[RMSNorm 合同](rmsnorm-quantization-contract.md)和 [SwiGLU 合同](swiglu-optimization-contract.md)沿用主线版本。现有 [W4A4 合同](qwen3.6-w4a4-contract.md)的对象是 Qwen3.6-35B-A3B 的路由专家。Qwen3-30B 的 W4A4 路径需按本模型另行登记。
 - [910C 首周目录](../backends/ascend_910c/week1-zw/README.md)包含 PR #3 的实验、脚本和证据。其复跑说明明确引用 910C 封存源码和服务器侧输入。生产 C8、独立 Attention 和 INT8 PV 实验各自绑定相应入口。
-- 起点 `94bf818` 的根目录 `w4a8/` 属于早期迁移。当前分支已将 W8A8 SwiGLU 放入 [公共算子包](../src/lowbit_ops/ops/swiglu/)，并验证了 910C 单算子和天垓整模。其余四个算子各有冻结源码索引，待逐项迁入。[验证记录](validation/swiglu-layout-20261209.md)
+- 五个 W8A8 公共算子的实现、参考与五算子小输入检查均已迁入新包。天垓整模迁移、三端小输入和四个冻结恢复点的证据见[目录迁移验证](validation/full-layout-20261209.md)。成员从本分支的同一提交安装，再按芯片手册恢复外部环境。
 
 ## 五芯基线登记
 
@@ -16,23 +16,15 @@
 | 天垓 BI-V150 | [交接手册及恢复点 57f900d](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/57f900dcea0206a31b7153f955b3c9768dd3477e/docs/tiangai150-owner-quickstart.md) | 待登记 | 登记图模式整模入口、Prefill 分段派发和实际 PV 精度。 |
 | 摩尔线程 S5000 | [交接手册 1f351d7](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/1f351d74bddf686d84781c1a196fc4a698fc8122/docs/s5000-owner-quickstart.md)，实测交接 tag 指向 `3df2191` | 待登记 | 按冻结的 8K chunk 配方登记正式结果，32K chunk 的历史探索单列。 |
 | 海光 BW1000 | [交接手册及恢复点 1b41186](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/1b4118679caf59502e01998ad32096a7c41af0c3/docs/bw1000-owner-quickstart.md) | 待登记 | 沿用手册中的环境锁定、单算子和整模复跑入口。 |
-| 昆仑芯 P800 | 已有官方 BF16、原生 W8A8 的实测文件及自研运行快照。核对时团队远端尚无 P800 专属交接分支或 tag | 待登记 | 从实际计时快照选取代码，补齐环境、运行入口、结果索引和 Git 提交。区分官方 W8A8 对照和自研整模配置。 |
+| 昆仑芯 P800 | 已有官方 BF16、原生 W8A8 的实测文件及自研运行快照。核对时团队远端尚无 P800 专属交接分支或 tag | 待登记 | 开发中，按 leader 决定暂缓迁移与冻结。 |
 
 每个芯片负责人补本平台两种精度。每条记录写明模型和检查点、合同或数值变体、浮点对照及精度、低比特实现来源、代码提交、镜像、卡数及 TP、图模式和请求规格、复跑命令、实测结果位置。对照整模分列 Prefill、Decode 和全请求。当前共同请求口径为 32K 输入、128 输出，按 8K Prefill 分块，记录分块实际发生在引擎还是 Attention 内部。缺少权重、算子支持或完整实测时，填写具体缺项。“待登记”表示尚未从本次核对的交接材料建立证据条目。
 
-## 公共代码从哪里取
+## 开发入口和来源
 
-BW1000 冻结提交 `1b41186` 与公共工作提交 `e667b4d` 在以下三个目录的 Git 树相同，提供了团队可获取的候选来源。各算子负责人核对论文或合同约定、公共计算、平台派发、可选依赖、参考和测试后，选出要进入主线的文件。独立工作树中更新的 P800 路径另行比对。已有三端结果可辅助选版本，公共性能优化的采纳依据仍为五芯同卡 A/B。 [冻结源码](https://github.com/Dan1un1u/triton-tle-lowbit-ops/tree/1b4118679caf59502e01998ad32096a7c41af0c3) · [已有通用实现测量](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/1b4118679caf59502e01998ad32096a7c41af0c3/docs/portable-kernel-validation.md)
+公共实现来自冻结提交 `1b41186`。从 [W8A8 配方](../recipes/qwen3_30b_a3b/w8a8.json) 的 `operators` 查找每个算子的 Python 入口及独立参考。普通、分组与按专家索引的矩阵乘都位于 `ops/gemm/`。分页 Attention、写页及调优参数位于 `ops/attention/`。独立 Softmax 位于 `ops/softmax/`。两者共用的低比特行张量在 `quantization/`。旧导入转发到新实现。
 
-| 算子 | 在上述提交检查的入口 | 首次整理关注点 |
-| --- | --- | --- |
-| GEMM | `qwen3_int8/int8_gemm.py` | 区分普通投影和专家 Grouped GEMM，保留各自的调用形状和数值参考。 |
-| Attention | `quant_attention/attention.py`、`quant_attention/cache.py` | 连同页表、KV 尺度和 Prefill、Decode 消费接口整理，区分融合 Softmax 与独立 Softmax。 |
-| Softmax | `quant_attention/softmax.py` | 标明独立入口、近似方式及对应参考，独立计时。 |
-| RMSNorm | `portable/rmsnorm.py` | 核对归一化、残差与动态定标的写回边界。 |
-| SwiGLU | `portable/swiglu.py` | 核对 Gate/Up 输入精度、行尺度和传给 Down 的输出。 |
-
-`portable/verify.py` 包含 GEMM、RMSNorm 和 SwiGLU 对拍，`quant_attention/reference.py` 与 `quant_attention/verify.py` 提供 Attention、Softmax 侧的参考和验证。优先检查导入依赖能否在各端独立加载。平台专用的代码和参数逐项归到相应的后端入口，保留源码出处和证据。
+平台适配、冻结恢复与候选整模的运行方法见 [vLLM 接入](../src/lowbit_ops/integrations/vllm/README.md)。开发者在个人容器安装本分支，在自己有权限的空闲卡上运行。硬件专用镜像、模型和厂商动态库沿用对应手册。
 
 ## 按什么顺序合并
 

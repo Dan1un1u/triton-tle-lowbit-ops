@@ -1,3 +1,5 @@
-# kunlun_p800
+# 昆仑芯 P800
 
-项目的运行快照和 Git 恢复点状态见主仓库 docs/integration-start.md。 该平台的专用模型路径仍从交接环境调用。
+开发中，暂缓纳入本分支。本平台仍使用原工作树。交接提交、整模启动器与模型配方待平台完成交接后登记。
+
+[整模接入](../../integrations/vllm/README.md) · [平台基线登记](../../../../baselines/qwen3_30b_w8a8.json)

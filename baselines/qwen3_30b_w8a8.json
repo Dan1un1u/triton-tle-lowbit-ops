@@ -5,26 +5,30 @@
       "handoff": "e70a4ba29cec4bdf66372d56239efcc79a438d1f",
       "handbook": "docs/910c-owner-quickstart.md",
       "historical_baseline_tag": "qwen3-30b-910c-baseline-20261202",
-      "note": "See the handoff for C8 and the subsequent prefill SwiGLU pipeline."
+      "note": "See the handoff for C8 and the subsequent prefill SwiGLU pipeline.",
+      "replay": "backends/ascend_910c/replay/c8-prefill-swiglu-pipeline-v1/replay.sh"
     },
     "tiangai150": {
       "handoff": "57f900dcea0206a31b7153f955b3c9768dd3477e",
       "handbook": "docs/tiangai150-owner-quickstart.md",
-      "baseline_tag": "qwen3-30b-tiangai150-baseline-20261204"
+      "baseline_tag": "qwen3-30b-tiangai150-baseline-20261204",
+      "replay": "backends/tiangai150/tools/replay-32k.sh"
     },
     "mthreads_s5000": {
       "handoff": "1f351d74bddf686d84781c1a196fc4a698fc8122",
       "handbook": "docs/s5000-owner-quickstart.md",
-      "baseline_tag": "qwen3-30b-s5000-handoff-20261206"
+      "baseline_tag": "qwen3-30b-s5000-handoff-20261206",
+      "replay": "backends/mthreads_s5000/tools/replay-8k.py"
     },
     "hygon_bw1000": {
       "handoff": "1b4118679caf59502e01998ad32096a7c41af0c3",
       "handbook": "docs/bw1000-owner-quickstart.md",
-      "baseline_tag": "qwen3-30b-bw1000-handoff-20261209"
+      "baseline_tag": "qwen3-30b-bw1000-handoff-20261209",
+      "replay": "backends/hygon_bw1000/tools/replay.sh"
     },
     "kunlun_p800": {
       "handoff": null,
-      "status": "pending_frozen_git_snapshot"
+      "status": "deferred_in_development"
     }
   }
 }

@@ -1,0 +1,84 @@
+    from statistics import median
+
+    control, candidate = "shared_native", "shared_fused_rope"
+    arms = (control, candidate)
+    select("aiv_fused")
+    assert Path("/relinked-rope/rope-qk.o").is_file()
+    report["prefill_variants"] = arms
+
+    def run(mode, label, verify=False, instrument_lanes=False):
+        nonlocal post_count, early_count
+        enable(engine, "flagos_c8_writer_select", mode, verify)
+        if mode == "post_pack":
+            post_count += 1
+        else:
+            early_count += 1
+        row = request(label, instrument_lanes=instrument_lanes)
+        fused = mode == candidate
+        shared = mode != "post_pack"
+        for worker in row["attention_workers"]:
+            counts = worker["shared_counts"]
+            expect_fold = 3 * LAYERS if shared and not fused else 0
+            assert counts["q_fold"] == counts["q_native"] == expect_fold, counts
+            assert counts["q_from_rope"] == (3 * LAYERS if fused else 0), counts
+        for status in row["c8_workers"]:
+            rope = status["fused_rope"]
+            assert rope["enabled"] == fused, rope
+            assert rope["launches"] == rope["consumed_layers"] == (LAYERS if fused else 0), rope
+            assert 1 <= rope["slot_launches"] <= LAYERS if fused else rope["slot_launches"] == 0
+        return row
+
+    report["calibration"] = metrics(run("post_pack", "rope-calibration"))
+    write(output, report)
+    checked = run(candidate, "rope-real-reference", True)
+    report["shared_reference"] = [row["shared_checks"] for row in checked["attention_workers"]]
+    report["native_reference"] = [row["native_full_checks"] for row in checked["attention_workers"]]
+    report["writeback_reference"] = [row["fused_rope"]["checks"] for row in checked["c8_workers"]]
+    assert all(len(rank) == 9 for rank in report["shared_reference"])
+    assert all(len(rank) == 3 for rank in report["native_reference"])
+    assert all(len(rank) == 3 for rank in report["writeback_reference"])
+    errors = [item["same_precision_l2"] for rank in report["shared_reference"] for item in rank]
+    errors += [item["q_writeback_l2"] for rank in report["shared_reference"] for item in rank]
+    errors += [item["relative_l2"] for rank in report["native_reference"] for item in rank]
+    assert max(errors) < .01
+    print("FLAGOS_LIVE_ROPE_REFERENCE", max(errors), flush=True)
+    write(output, report)
+
+    for i in range(warmups):
+        for mode in (arms if i % 2 == 0 else arms[::-1]):
+            report["warmups"].append(dict(variant=mode, **metrics(run(mode, f"rope-warm-{mode}-{i}"))))
+    for i in range(rounds):
+        order = arms if i % 2 == 0 else arms[::-1]
+        pair = {"order": order}
+        for mode in order:
+            row = run(mode, f"rope-pair-{mode}-{i}")
+            pair[mode] = metrics(row) | {"shared_counts": [s["shared_counts"] for s in row["attention_workers"]]}
+        pair["output_tokens_match"] = pair[control]["output_token_sha256"] == pair[candidate]["output_token_sha256"]
+        report["samples"].append(pair)
+        print("FLAGOS_LIVE_ROPE_PAIR", i, {mode: {k: pair[mode][k] for k in METRICS} for mode in order}, flush=True)
+        write(output, report)
+
+    report["medians_by_arm"] = {mode: medians([pair[mode] for pair in report["samples"]]) for mode in arms}
+    report["paired_savings"] = {
+        k: median(p[control][k] - p[candidate][k] for p in report["samples"]) for k in METRICS
+    }
+    print("FLAGOS_LIVE_ROPE_TIMING", report["medians_by_arm"], report["paired_savings"], flush=True)
+    write(output, report)
+
+    report["device_traces"] = {}
+    home = output.parent
+    for mode in arms:
+        def trace_request(label, instrument_lanes=False):
+            return run(mode, label, instrument_lanes=instrument_lanes)
+
+        destination = home / mode
+        destination.mkdir()
+        trace = collect(engine, trace_request, True)
+        for name in ("prefill-traces", "traces"):
+            (home / name).rename(destination / name)
+        report["device_traces"][mode] = trace
+        write(output, report)
+
+    report["completed"] = True
+    write(output, report)
+    print("FLAGOS_LIVE_ROPE_COMPLETE", flush=True)

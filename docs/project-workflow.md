@@ -53,7 +53,7 @@ docker exec -it -w /workspace flagos-alice-910c bash
 
 五个公共入口的来源提交、五款芯片的交接点、当前基线缺项以及后续合并顺序见[项目整合清单](integration-start.md)。谁优化谁测评及五芯结果采用规则见[团队协作决定](adr/0001-team-integration.md)。
 
-全组共用 **`triton-tle-lowbit-ops`** 仓库，`main` 是团队开发主线。HTP W4A8 迁移归档在 **`archive/htp-w4a8-migration`**，对应已验证的提交 `24beb56`，内含源码和复跑说明。分页 Attention、Qwen3 W8A8 及相关打包改动按各自任务分支整理。 [项目仓库](https://github.com/Dan1un1u/triton-tle-lowbit-ops) · [W4A8 迁移归档](https://github.com/Dan1un1u/triton-tle-lowbit-ops/tree/archive/htp-w4a8-migration)
+全组共用 **`triton-tle-lowbit-ops`** 仓库，`main` 是团队开发主线。HTP W4A8 迁移归档在 **`archive/htp-w4a8-migration`**，对应已验证的提交 `24beb56`，内含源码和复跑说明。Qwen3 的公共算子、平台实现和整模接入目录见[团队开发入口](../README.md#qwen3-开发入口)。每个平台的已交接成果按[冻结索引](../baselines/qwen3_30b_w8a8.json)恢复，日常修改从当前开发提交开个人分支。 [项目仓库](https://github.com/Dan1un1u/triton-tle-lowbit-ops) · [W4A8 迁移归档](https://github.com/Dan1un1u/triton-tle-lowbit-ops/tree/archive/htp-w4a8-migration)
 
 沿用旧检出的成员在个人仓库目录执行 `git remote set-url origin https://github.com/Dan1un1u/triton-tle-lowbit-ops.git` 更新远端地址。
 

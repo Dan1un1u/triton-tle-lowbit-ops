@@ -2,7 +2,7 @@
 
 当前开发以 Qwen3-30B-A3B-Instruct-2507 的 W8A8 和 32K 推理为模型用例。 [当前量化合同](docs/qwen3-w8a8-contract.md) · [项目协作手册](docs/project-workflow.md)
 
-五芯基线的 Git 恢复点、五个通用算子的源码候选和当前协作顺序见[项目整合清单](docs/integration-start.md)。
+五芯基线的 Git 恢复点、五个通用算子的开发入口和当前协作顺序见[项目整合清单](docs/integration-start.md)。
 
 ## Qwen3 开发入口
 
@@ -13,35 +13,21 @@ python -m pip install --no-deps --no-build-isolation .
 python -m unittest discover -s tests -v
 ```
 
-| 位置 | 本轮可用内容 |
+| 成员要做什么 | 入口 |
 | --- | --- |
-| [公共算子](src/lowbit_ops/ops/) | SwiGLU 的 W8A8 kernel、独立 PyTorch 参考和输出缓冲接口。GEMM、Attention、Softmax 和 RMSNorm 目录各自链接冻结源码。 |
-| [芯片后端](src/lowbit_ops/backends/) | 已迁 SwiGLU 冻结入口中的 910C 和天垓发射策略，其余后端记录现有实现位置。 |
-| [vLLM 接入](src/lowbit_ops/integrations/vllm/README.md) | 在预热前将已有 worker 的独立 SwiGLU 调用绑定到所选实现。 |
-| [模型配置](recipes/qwen3_30b_a3b/) | W8A8 合同和当前入口，Qwen3-30B W4A4 标记待定。 |
-| [基线索引](baselines/qwen3_30b_w8a8.json) | 五平台的 W8A8 交接提交、标签及待补项。 |
+| 改公共算子或对拍 | [五个算子](src/lowbit_ops/ops/) 按 GEMM、Attention、Softmax、RMSNorm、SwiGLU 分目录。各自包含公共实现与独立 PyTorch 参考。 |
+| 改一款芯片的实现 | [芯片后端](src/lowbit_ops/backends/) 存放 tile、页布局、特化 kernel 和原生代码。[vLLM 接入](src/lowbit_ops/integrations/vllm/README.md) 负责选择模型实际调用的实现。 |
+| 查模型数值合同 | [W8A8 配方](recipes/qwen3_30b_a3b/w8a8.json) 列出五个入口和参考。Qwen3-30B 的 [W4A4 配方](recipes/qwen3_30b_a3b/w4a4.json) 等待模型合同确认。 |
+| 复现、对照、交接 | [芯片基线索引](baselines/qwen3_30b_w8a8.json) 固定各端 Git 版本。[整合清单](docs/integration-start.md) 区分已实测的入口与待补项目。 |
 
-```python
-from lowbit_ops.ops.swiglu import swiglu_int8
-from lowbit_ops.ops.swiglu.reference import swiglu_int8_reference
-
-codes, scales = swiglu_int8(gate_up, implementation="auto")
-reference_codes, reference_scales = swiglu_int8_reference(gate_up.cpu())
-```
-
-`gate_up` 是连续的 FP16/BF16 `[M,2H]` 张量。结果为 INT8 `[M,H]` 和逐行 FP32 scale。用 `implementation="portable"` 强制公共计算路径，`"specialized"` 要求确实命中这次迁入的专用发射路径。独立 PyTorch 参考可在 CPU 环境运行。
-
-在带卡的个人容器内，可把新入口与冻结源码分别捕图，用同一批输入比较图重放结果。下面的 910C 示例覆盖 32 行 tile 的尾部。命令记录设备同步后的墙钟中位数、实际选择的 launcher、同合同误差及新旧输出的逐项一致性。
+在芯片的个人容器中安装后，运行五算子的小输入对拍。天垓使用 `cuda`，910C 使用 `npu`，S5000 使用 `musa`。恢复整模时，在目标服务器的仓库根目录使用第二条命令，先查看该版本的启动器与手册。
 
 ```bash
-git fetch origin tag qwen3-30b-bw1000-handoff-20261209
-git show 1b4118679caf59502e01998ad32096a7c41af0c3:portable/swiglu.py > /tmp/frozen_swiglu.py
-python benchmarks/swiglu.py --device npu --rows 1025 --width 384 --dtype float16 --previous /tmp/frozen_swiglu.py --comparison exact
+python -m lowbit_ops.validation.smoke --device npu
+python benchmarks/replay.py ascend_910c
 ```
 
-同实现迁移用 `--comparison exact` 额外检查新旧码值及 scale 逐项相等。跨实现对照用默认的 `--comparison contract`，分别检查两臂对同一 PyTorch 参考的恢复值相对 L2 < 1% 和零行。例如上述命令改用 `--rows 65536 --implementation portable --comparison contract` 可比较 910C 的公共逐行和冻结特化路径。
-
-在天垓服务器的本分支仓库根目录运行 `bash benchmarks/tiangai150/run_swiglu_ab.sh`，可在同一单板双 die 上对比冻结版与新版 W8A8 整模。环境前提和结果字段见 [vLLM 复跑说明](src/lowbit_ops/integrations/vllm/README.md)，实测结果见 [SwiGLU 迁移验证](docs/validation/swiglu-layout-20261209.md)。
+独立 Softmax 单测使用自己的输入输出边界；整模 Attention 内的在线 Softmax 随 Attention 一起计时。公共性能优化由作者完成五芯同卡 A/B。目录迁移的实测范围、端到端数据和复跑命令见[本次验证](docs/validation/full-layout-20261209.md)。
 
 ## 早期 W4A8 迁移记录
 

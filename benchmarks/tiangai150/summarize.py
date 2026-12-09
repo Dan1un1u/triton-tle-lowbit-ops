@@ -7,7 +7,21 @@ import sys
 from pathlib import Path
 
 
-def summarize(out, devices):
+def check_model_coverage(workers, path):
+    if sorted(w["rank"] for w in workers) != [0, 1]:
+        raise ValueError(f"missing warmup rank in {path}")
+    for worker in workers:
+        coverage = worker["portable_coverage"]
+        for phase, calls in (("prefill", 192), ("decode_capture", 48)):
+            expected = dict.fromkeys(("qkv", "kv_write", "attention_softmax", "o_proj", "gate_up", "swiglu", "down"), calls)
+            expected["rmsnorm_int8"] = 2 * calls
+            for name, count in expected.items():
+                if coverage[phase].get(name) != count:
+                    raise ValueError(f"{path}, rank {worker['rank']}, {phase}: expected {count} calls to {name}")
+    return {str(w["rank"]): w["portable_coverage"] for w in workers}
+
+
+def summarize(out, devices, scope="swiglu"):
     keys = ("prefill_s", "decode_s", "wall_s")
     samples = {"frozen": [], "candidate": []}
     runs = []
@@ -37,11 +51,14 @@ def summarize(out, devices):
             raise ValueError(f"wrong replay count in {path}")
         rows = [{k: r[k] for k in keys} for r in data["samples"]]
         samples[arm].extend(rows)
-        runs.append(dict(run=path.name, samples=rows, launches=hits, replays=replays))
+        run = dict(run=path.name, samples=rows, launches=hits, replays=replays)
+        if scope == "full-layout":
+            run["model_coverage"] = check_model_coverage(data["warmup"][0]["workers"], path)
+        runs.append(run)
     median = {arm: {k: statistics.median(s[k] for s in rows) for k in keys} for arm, rows in samples.items()}
     wheel, = (out / "package").glob("*.whl")
     frozen = subprocess.check_output(["git", "-C", str(out / "worker"), "rev-parse", "HEAD"], text=True).strip()
-    result = dict(devices=devices, frozen_commit=frozen, candidate_wheel_sha256=hashlib.sha256(wheel.read_bytes()).hexdigest(),
+    result = dict(scope=scope, devices=devices, frozen_commit=frozen, candidate_wheel_sha256=hashlib.sha256(wheel.read_bytes()).hexdigest(),
                   input_tokens=config[0], output_tokens=config[1], chunk=config[2], graph=config[3], tp=config[4],
                   input_sha256=signature[1], fixed_output_sha256=signature[2], effective_kv_blocks=signature[3],
                   runs=runs, median_s=median,
@@ -52,4 +69,4 @@ def summarize(out, devices):
 
 
 if __name__ == "__main__":
-    summarize(Path(sys.argv[1]), sys.argv[2])
+    summarize(Path(sys.argv[1]), *sys.argv[2:])
