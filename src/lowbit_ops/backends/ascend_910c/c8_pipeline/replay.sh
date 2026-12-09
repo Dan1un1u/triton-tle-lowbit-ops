@@ -7,21 +7,30 @@ project=/data/flagos-qwen3-int8-2507
 frozen="$project/reports/quant-attention-resume-migration-bpGYpi"
 image=local/flagos-qwen3-int8:ascend-flagtree-2507
 name=c8-decode-host-compat-v2
+candidate=0
 usage() {
-    printf 'Usage: %s operator <idle logical die> | e2e\n' "$0" >&2
+    printf 'Usage: %s operator <idle logical die> | e2e [--candidate]\n' "$0" >&2
     exit 2
 }
 
 [[ $# -gt 0 ]] || usage
 case "$1" in
     operator) [[ $# == 2 && "$2" =~ ^[0-9]+$ ]] || usage ;;
-    e2e) [[ $# == 1 ]] || usage ;;
+    e2e)
+        if [[ $# == 2 && "$2" == --candidate ]]; then
+            candidate=1
+        else
+            [[ $# == 1 ]] || usage
+        fi
+        ;;
     *) usage ;;
 esac
 test -f "$project/.flagos-qwen3-int8"
 test "$(docker image inspect --format '{{.Id}}' "$image")" = \
     sha256:30420ed54a8846e18309d73d09fd14e7319660d12660a576689999cae0c0c95a
-(cd "$bundle" && sha256sum --strict --quiet -c SHA256SUMS)
+if (( ! candidate )); then
+    (cd "$bundle" && sha256sum --strict --quiet -c SHA256SUMS)
+fi
 
 run_operator() {
     local die=$1 map board chip run fixture
@@ -62,7 +71,8 @@ run_operator() {
 }
 
 run_e2e() {
-    local run item result
+    local run item result input output objects
+    local -a prepare_args=() summary_args=()
     test -d "$frozen/$name/trajectory"
     run=$(mktemp -d "$project/reports/quant-attention-resume-c8-pipeline-XXXXXX")
     printf 'End-to-end replay: %s\n' "$run"
@@ -70,15 +80,30 @@ run_e2e() {
         case "$(basename "$item")" in "$name"|*.log|*.status|*.pid) continue ;; esac
         ln -s -- "$item" "$run/$(basename "$item")"
     done
-    mkdir -p "$run/$name/w8a8" "$run/prefill-fixpipe" "$run/swiglu-prefill-tile32"
+    input="$run/$name/w8a8-input"
+    output="$run/$name/w8a8"
+    mkdir -p "$output" "$run/prefill-fixpipe" "$run/swiglu-prefill-tile32"
     ln -s -- "$frozen/$name/trajectory" "$run/$name/trajectory"
-    cp -- "$bundle/kernels/tile32-tree.o" "$run/swiglu-prefill-tile32/"
-    cp -- "$bundle/kernels/c8_fast_fixpipe.o" "$bundle/kernels/swiglu_row_scale.o" \
-        "$bundle/kernels/c8_fixpipe_band.o" "$bundle/kernels/swiglu_band.o" "$run/prefill-fixpipe/"
-    python3 "$bundle/prepare_overlay.py" "$run/$name/w8a8-input"
-    bash "$run/$name/w8a8-input/run.sh" "$run"
-    result="$run/$name/w8a8/paired/c8-result.json"
-    python3 "$bundle/summarize.py" "$result"
+    objects="$bundle/kernels"
+    if (( candidate )); then
+        objects="$run/candidate-kernels"
+        mkdir "$objects"
+        docker run --rm --pull=never --network none --entrypoint /bin/bash \
+            -v "$bundle:/c8-source:ro" -v "$objects:/c8-output" "$image" \
+            /c8-source/build.sh /c8-output --candidate
+        prepare_args=(--candidate-kernels "$objects")
+        summary_args=(--candidate-manifest "$input/c8-candidate.json")
+        if [[ -f "$bundle/../candidate.json" ]]; then
+            cp -- "$bundle/../candidate.json" "$output/candidate-source.json"
+        fi
+    fi
+    cp -- "$objects/tile32-tree.o" "$run/swiglu-prefill-tile32/"
+    cp -- "$objects/c8_fast_fixpipe.o" "$objects/swiglu_row_scale.o" \
+        "$objects/c8_fixpipe_band.o" "$objects/swiglu_band.o" "$run/prefill-fixpipe/"
+    python3 "$bundle/prepare_overlay.py" "$input" "${prepare_args[@]}"
+    bash "$input/run.sh" "$run"
+    result="$output/paired/c8-result.json"
+    python3 "$bundle/summarize.py" "$result" "${summary_args[@]}"
 }
 
 case "$1" in

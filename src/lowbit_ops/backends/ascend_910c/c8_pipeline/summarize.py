@@ -1,10 +1,10 @@
 """Summarize the fixed-trajectory 910C C8 Fixpipe serial vs. pipeline Prefill A/B."""
 
+import argparse
 import json
 from pathlib import Path
 import random
 from statistics import median
-import sys
 
 
 LABELS = {
@@ -47,7 +47,7 @@ def describe(samples, key):
     )
 
 
-def summarize(j):
+def summarize(j, candidate_manifest=None):
     assert j["completed"] and j["host_modes"] == ["arg_cache"]
     assert j["prefill_swiglu_arms"] == list(ARMS)
     assert j["physical_devices"] == [2 * j["physical_board"], 2 * j["physical_board"] + 1]
@@ -62,6 +62,14 @@ def summarize(j):
             assert tuple(pair["order"]) == (ARMS if i % 2 == 0 else ARMS[::-1])
     previous_gate = {}
     previous_host = {}
+    expected = None
+    if candidate_manifest is not None:
+        names = ("gate_half_vllm_overlay.py", "c8_fixpipe_runtime.py", "c8_pipeline_runtime.py",
+                 "swiglu_quant_native_runtime.py")
+        expected = {
+            "native_objects": candidate_manifest["native_objects"],
+            "worker_files": {name: candidate_manifest["worker_files"][name] for name in names},
+        }
     for pair in j["warmups"] + samples:
         for arm in pair["order"]:
             request = pair[arm]
@@ -77,6 +85,8 @@ def summarize(j):
                     assert gate["fused_calls"] - previous_gate[rank]["fused_calls"] == 48
                     assert gate["candidate_calls"] - previous_gate[rank]["candidate_calls"] == (48 if arm == "pipe8" else 0)
                 assert gate["prefill_candidate"] == (arm == "pipe8") and gate["candidate_fallbacks"] == 0
+                if expected is not None and gate.get("candidate_artifacts") != expected:
+                    raise ValueError(f"Rank {rank} did not report the staged C8 candidate for {arm}")
                 previous_gate[rank] = gate
                 previous_host[rank] = host
             assert request["output_token_sha256"] == j["trajectory_sha256"]
@@ -95,7 +105,7 @@ def summarize(j):
             sampled_gate_to_output_peak_l2=max(c["relative_l2"] for w in proof for c in w["checks"]),
             cases=cases,
         )
-    return dict(
+    summary = dict(
         phases=[describe(samples, key) for key in LABELS],
         pairs=len(samples),
         warmup_pairs=len(j["warmups"]),
@@ -103,11 +113,19 @@ def summarize(j):
         board=j["physical_board"],
         physical_devices=j["physical_devices"],
     )
+    if expected is not None:
+        summary["candidate_artifacts"] = expected
+    return summary
 
 
 if __name__ == "__main__":
-    raw = Path(sys.argv[1])
-    result = summarize(json.loads(raw.read_text(encoding="utf-8")))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("result", type=Path)
+    parser.add_argument("--candidate-manifest", type=Path)
+    args = parser.parse_args()
+    raw = args.result
+    manifest = json.loads(args.candidate_manifest.read_text(encoding="utf-8")) if args.candidate_manifest else None
+    result = summarize(json.loads(raw.read_text(encoding="utf-8")), manifest)
     output = json.dumps(result, indent=2, ensure_ascii=False) + "\n"
     raw.with_name("summary.json").write_text(output, encoding="utf-8")
     print(output, end="")

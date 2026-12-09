@@ -162,7 +162,12 @@ VERIFY_SINGLE_OPERATOR
 output="$root/$name/w8a8"
 prefill_swiglu="$root/swiglu-prefill-tile32"
 prefill_fixpipe="$root/prefill-fixpipe"
-printf '%s  %s\n' e98bd923f8f5b3d35f8430e81ca64884242ba904e2134a1343ae33cd7359d6bf "$prefill_swiglu/tile32-tree.o" | sha256sum -c --status
+tile32_sha=e98bd923f8f5b3d35f8430e81ca64884242ba904e2134a1343ae33cd7359d6bf
+if [[ -f "$input/c8-candidate.json" ]]; then
+    tile32_sha=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["native_objects"]["tile32-tree.o"])' \
+        "$input/c8-candidate.json")
+fi
+printf '%s  %s\n' "$tile32_sha" "$prefill_swiglu/tile32-tree.o" | sha256sum -c --status
 swiglu="$root/profile-32k-swiglu-quant-native-vector-v1"
 test "$(cat "$swiglu/exit-status")" = 0
 printf '%s  %s\n' f7d6b523724f3894e7ab73d588f412b252c00ee4bad7e7ec32c433c90e94fa41 "$swiglu/report.json" 3dc089e20bb17771422ed9f601a71d3e2655da4e8420bf55cb9a80bcb1b29f8f "$swiglu/swiglu-quant.o" | sha256sum -c --status

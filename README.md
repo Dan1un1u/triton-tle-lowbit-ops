@@ -6,12 +6,15 @@
 
 ## Qwen3 开发入口
 
-在已有本芯片 PyTorch、FlagTree/Triton 的个人环境中，从仓库根目录安装。离线构建需要环境中已有 setuptools 和 wheel。使用仍安装了旧发行包的冻结镜像时，可用 `pip install --no-deps --no-build-isolation --target <个人目录> .` 单独安装，按该 worker 的启动说明设置导入顺序。
+在已有本芯片 PyTorch、FlagTree/Triton 的个人容器中，进入仓库根目录。先将当前检出的 `src` 放在导入路径首位，后续修改会在下一次测试时生效。第一次验证时检查打印的路径应指向本仓库的 `src/lowbit_ops/__init__.py`。
 
 ```bash
-python -m pip install --no-deps --no-build-isolation .
+export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
+python -c 'import lowbit_ops; print(lowbit_ops.__file__)'
 python -m unittest discover -s tests -v
 ```
+
+整模启动器按各芯片说明加载对应的候选源码或 wheel。需要打包部署时，从所选提交执行 `python -m pip install --no-deps --no-build-isolation .`。离线构建需要环境中已有 setuptools 和 wheel。
 
 | 成员要做什么 | 入口 |
 | --- | --- |
@@ -20,7 +23,7 @@ python -m unittest discover -s tests -v
 | 查模型数值合同 | [W8A8 配方](recipes/qwen3_30b_a3b/w8a8.json) 列出五个入口和参考。Qwen3-30B 的 [W4A4 配方](recipes/qwen3_30b_a3b/w4a4.json) 等待模型合同确认。 |
 | 复现、对照、交接 | [芯片基线索引](baselines/qwen3_30b_w8a8.json) 固定各端 Git 版本。[整合清单](docs/integration-start.md) 区分已实测的入口与待补项目。 |
 
-在芯片的个人容器中安装后，运行五算子的小输入对拍。天垓使用 `cuda`，910C 使用 `npu`，S5000 使用 `musa`。恢复整模时，在目标服务器的仓库根目录使用第二条命令，先查看该版本的启动器与手册。
+设置好源码导入路径后，在个人容器中运行五算子的小输入对拍。910C 使用 `npu`，天垓和 BW1000 使用 `cuda`，S5000 使用 `musa`。恢复整模时，在目标服务器的仓库根目录使用第二条命令，先查看冻结版本的启动器与手册。
 
 ```bash
 python -m lowbit_ops.validation.smoke --device npu

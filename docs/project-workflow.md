@@ -77,6 +77,8 @@ git clone "$project_git_url" "$repo_dir"
 cd /workspace
 git switch -c op/alice-gemm
 # 在这个分支修改源码，并在容器内跑测试
+export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
+python -m unittest discover -s tests -v
 git status --short
 git add -p  # 选择本任务要提交的改动，新文件按实际路径单独添加
 git diff --cached
@@ -140,4 +142,4 @@ git rev-parse HEAD
 2. 910C 的芯片 Kernel 开发者在自己的容器里自选空闲卡，按原样复跑对拍，补同卡 CANN FP16 结果。以能复跑并说明时延差距为本轮交接结果。
 3. 整模负责人从已有 910C 分页 Attention 用例继续，核对 vLLM 是否实际命中该 prefill 路径，复跑 prefill 和 decode 对照。
 
-机动成员从结果表中的缺项接工作。缺环境记录就按镜像模板独立复跑，缺同卡基线就补基线，缺整模派发证据就跟进 vLLM 日志。其余芯片到位后，先用 `down_proj` 复刻整套流程，再接入该卡的其余算子。
+机动成员从结果表中的缺项接工作。缺环境记录就按镜像模板独立复跑，缺同卡基线就补基线，缺整模派发证据就跟进 vLLM 日志。新芯片到位后，先用当前 Qwen3 W8A8 的小输入检查走通编译和对拍，再按 [分平台运行说明](../src/lowbit_ops/integrations/vllm/README.md) 复跑模型。
