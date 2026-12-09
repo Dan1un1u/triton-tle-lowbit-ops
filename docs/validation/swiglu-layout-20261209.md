@@ -14,9 +14,18 @@
 
 三组全零行均精确还原。前两组与独立 PyTorch 分别有 1、76 个码值差异，均满足恢复值相对 L2 < 1%。复跑使用仓库根目录 README 的 `benchmarks/swiglu.py` 命令，分别设表中行数和 dtype 并加 `--repeats 51`。当次服务器日志为 `/tmp/flagos-layout-swiglu-ex8QpPzo/graph-final-ab.log`，临时目录可能回收。
 
-## 天垓 150 整模
+复审后在同一 die 上以 FP16 `[65536,768]` 重跑两种判定。每组交替计时 11 次，旧版自动派发均为 32 行特化。
 
-模型为 Qwen3-30B-A3B-Instruct-2507 W8A8。使用[冻结启动器](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/57f900dcea0206a31b7153f955b3c9768dd3477e/qwen3_int8/run_t150_portable.sh)，单板双 die、TP=2、32,768 输入、128 输出、8,192 的 Prefill 分块、固定 token。按[插件接入说明](../../src/lowbit_ops/integrations/vllm/README.md)启用新包，原 worker 和旧 `portable.swiglu` 源码保持冻结版本。基准在派发处记录实际 launcher，在每个 worker 记录 Decode 图重放次数。
+| 候选与判定 | 旧版 / 候选（ms） | 旧版 / 候选对 PyTorch 恢复值相对 L2 | 新旧 INT8 码、scale |
+| --- | ---: | ---: | --- |
+| 强制公共逐行，`contract` | 0.43351 / 2.69424 | 0.009150% / 0.008933% | 两者均有差异，两臂各自通过 |
+| 自动选择 32 行特化，`exact` | 0.42569 / 0.42448 | 0.009150% / 0.009150% | 均逐项相同，通过 |
+
+固定种子和零行与上表相同。此次复跑日志为 `/tmp/pr4-swiglu-contract-Xhm08FS8/results.log`。额外的 CPU 回归用例覆盖两臂相差 0.05% 时两种判定的差别，以及任一臂恢复值相对 L2 达到 1% 时的失败处理。 [两组单算子实测 JSON](data/910c-swiglu-comparison-20261209.json)
+
+## 天垓 150 最初的单臂接入检查
+
+模型为 Qwen3-30B-A3B-Instruct-2507 W8A8。首次在[冻结启动器](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/57f900dcea0206a31b7153f955b3c9768dd3477e/qwen3_int8/run_t150_portable.sh)的实验副本中补传插件及安装目录，原 worker 和旧 `portable.swiglu` 源码保持冻结版本。单板双 die、TP=2、32,768 输入、128 输出、8,192 的 Prefill 分块、固定 token。基准在派发处记录实际 launcher，在每个 worker 记录 Decode 图重放次数。新旧同卡复跑的入口见[插件接入说明](../../src/lowbit_ops/integrations/vllm/README.md)。
 
 | 阶段 | 两个 TP rank 命中的模型输入 | 新包执行路径 |
 | --- | --- | --- |
@@ -31,4 +40,23 @@
 | 2 | 4.310613 | 1.842941 | 6.162298 |
 | 中位数 | 4.310517 | 1.843885 | 6.163108 |
 
-天垓服务器的原始数据在 `/data1/flagos-qwen3-tiangai150/reports/layout-swiglu-plqmy2sp-plugin/`，请求与各 rank 的图计数见 `requests.json`，实际派发见 `adapter-*.jsonl`。本次天垓实验只验证新包接入，旧版整模未同场计时。S5000、BW1000、P800 对新包的硬件验证待补。
+首次单臂计时的天垓服务器原始数据在 `/data1/flagos-qwen3-tiangai150/reports/layout-swiglu-plqmy2sp-plugin/`。S5000、BW1000、P800 对新包的硬件验证待补。
+
+## 天垓 150 同卡旧版与新版对照
+
+在上述同一模型和请求配置下，用[本次提交的入口](../../benchmarks/tiangai150/run_swiglu_ab.sh)运行。冻结版使用 `57f900d`，新版从 PR 的源码构建 wheel。板卡的可见 die 固定为 `0,1`。旧、新、新、旧各独立启动一次，每次一轮预热、四轮计时，每臂共八次计时。两个版本的输入和固定输出轨迹哈希、引擎配置、有效 KV 块数一致。16 次计时请求，每个 rank 每次均重放 127 次 Decode 图。
+
+| 每臂八次请求的中位数 | 旧版（s） | 新版（s） | 新版耗时变化 | 旧版 / 新版 |
+| --- | ---: | ---: | ---: | ---: |
+| Prefill | 4.314370 | 4.309971 | −4.40 ms | 1.00102× |
+| Decode | 1.843351 | 1.844880 | +1.53 ms | 0.99917× |
+| 整请求 | 6.167180 | 6.164296 | −2.88 ms | 1.00047× |
+
+两次相邻的新旧对照，第一次新版整请求中位数少 5.20 ms，调换顺序后新版多 2.33 ms。此次数据支持整模耗时基本持平。Prefill 取调度至首 token，Decode 取首 token 至末 token，整请求用独立墙钟计时。表中三项分别取中位数。
+
+| 两个 rank 的实际 JIT 发射 | 旧版 | 新版 |
+| --- | --- | --- |
+| 首个预热请求的 Prefill，BF16 `[65536,768]` | `portable.swiglu._swiglu_int8_width384_warp_rows` | `lowbit_ops.backends.tiangai150.swiglu._swiglu_int8_width384_warp_rows` |
+| Decode 图捕获，BF16 `[8,768]` | `portable.swiglu._swiglu_int8` | `lowbit_ops.ops.swiglu.kernels._swiglu_int8` |
+
+进程在计时前撤除 JIT 观测。旧臂的源码来自 `/work/portable/`，新臂来自只读挂载的 `/candidate-site/lowbit_ops/`。服务器报告目录是 `/data1/flagos-qwen3-tiangai150/reports/swiglu-ab-usdDiOc0/`，其中四个启动子目录各有请求记录、日志和两个 rank 的派发证据。仓库附逐轮时延、图计数、源码路径、wheel 摘要与请求配置。[同卡对照 JSON](data/tiangai150-swiglu-ab-20261209.json)
