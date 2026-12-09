@@ -1,0 +1,233 @@
+{
+  "source_commit": "b88152085722569d3e1f04f2d85ae618425c4620",
+  "frozen_commit": "1b4118679caf59502e01998ad32096a7c41af0c3",
+  "candidate_source": {
+    "frozen_commit": "1b4118679caf59502e01998ad32096a7c41af0c3",
+    "source_commit": "b88152085722569d3e1f04f2d85ae618425c4620",
+    "source_changes": "",
+    "worker": "lowbit_ops.integrations.vllm.hygon_bw1000.bw1000_decode_load_worker"
+  },
+  "smoke": {
+    "render_node": "renderD134",
+    "log": [
+      "Qwen3 W8A8 expert Down [M=1,N=2048,K=384] relative_L2=0",
+      "Qwen3 W8A8 expert Down [M=8,N=2048,K=384] relative_L2=0",
+      "Qwen3 QKV input RMSNorm [5,2048] relative_L2=4.0507881e-08 scale_relative_L2=4.0121499e-08 residual_exact=True exact_codes=10240/10240",
+      "SwiGLU INT8 [5,768] relative_L2=4.0750475e-08 scale_relative_L2=3.3599211e-08 exact_codes=1920/1920",
+      "{\"operator\": \"softmax\", \"relative_l2\": 0.0}",
+      "{\"operator\": \"attention\", \"relative_l2\": 0.0003303474804852158}"
+    ]
+  },
+  "server_results": "/data/flagos-qwen3-bw1000/reports/package-layout-BW-TKwwdRNs",
+  "pairs": {
+    "candidate": {
+      "device": "0000:f5:00.0 /dev/dri/renderD135 /dev/dri/card8",
+      "image": "sha256:7a9c7c53e77174512f31f38c9bce835fb5f94606d940e12733d0dafe0e68b9a3",
+      "configs": {
+        "bf16": {
+          "samples_s": [
+            {
+              "prefill_s": 4.294978853315115,
+              "decode_s": 1.8525581378489733,
+              "wall_s": 6.151538550853729
+            },
+            {
+              "prefill_s": 4.294972101226449,
+              "decode_s": 1.855059675872326,
+              "wall_s": 6.154232541099191
+            },
+            {
+              "prefill_s": 4.294266367331147,
+              "decode_s": 1.8510374128818512,
+              "wall_s": 6.149343492463231
+            },
+            {
+              "prefill_s": 4.294545831158757,
+              "decode_s": 1.8529350571334362,
+              "wall_s": 6.151322897523642
+            },
+            {
+              "prefill_s": 4.2947784923017025,
+              "decode_s": 1.8531480394303799,
+              "wall_s": 6.151907831430435
+            }
+          ],
+          "median_s": {
+            "prefill_s": 4.2947784923017025,
+            "decode_s": 1.8529350571334362,
+            "wall_s": 6.151538550853729
+          },
+          "graph": "FULL_DECODE_ONLY",
+          "input_hash": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+          "output_hash": "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e",
+          "result_sha256": "8a56082ab725a0b141c588743f0489a4f02e1a39d5247db71f92cc6be5808944",
+          "replays": [
+            127,
+            127,
+            127,
+            127,
+            127
+          ],
+          "official_prefill_calls": 192
+        },
+        "w8a8": {
+          "samples_s": [
+            {
+              "prefill_s": 2.9349634386599064,
+              "decode_s": 1.1068292390555143,
+              "wall_s": 4.045407477766275
+            },
+            {
+              "prefill_s": 2.9334678277373314,
+              "decode_s": 1.1075569428503513,
+              "wall_s": 4.044748378917575
+            },
+            {
+              "prefill_s": 2.9335191287100315,
+              "decode_s": 1.106784088537097,
+              "wall_s": 4.043902104720473
+            },
+            {
+              "prefill_s": 2.934347715228796,
+              "decode_s": 1.1033962797373533,
+              "wall_s": 4.0413417629897594
+            },
+            {
+              "prefill_s": 2.942832848057151,
+              "decode_s": 1.1141960676759481,
+              "wall_s": 4.0605624206364155
+            }
+          ],
+          "median_s": {
+            "prefill_s": 2.934347715228796,
+            "decode_s": 1.1068292390555143,
+            "wall_s": 4.044748378917575
+          },
+          "graph": "FULL_DECODE_ONLY",
+          "input_hash": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+          "output_hash": "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e",
+          "result_sha256": "3e1f9c46e58c7363b2a31acf0cd74f16a2964faafd2e37fb982a486ef1e53fdb",
+          "replays": [
+            127,
+            127,
+            127,
+            127,
+            127
+          ],
+          "packed_k_decode_captures": 48,
+          "prefill_kv_lengths": {
+            "8192": 48,
+            "16384": 48,
+            "24576": 48,
+            "32768": 48
+          }
+        }
+      },
+      "worker": "/frozen/source/lowbit_ops/integrations/vllm/hygon_bw1000/bw1000_decode_load_worker.py"
+    },
+    "frozen": {
+      "device": "0000:f5:00.0 /dev/dri/renderD135 /dev/dri/card8",
+      "image": "sha256:7a9c7c53e77174512f31f38c9bce835fb5f94606d940e12733d0dafe0e68b9a3",
+      "configs": {
+        "bf16": {
+          "samples_s": [
+            {
+              "prefill_s": 4.292905166745186,
+              "decode_s": 1.850592391565442,
+              "wall_s": 6.147224424406886
+            },
+            {
+              "prefill_s": 4.293768934905529,
+              "decode_s": 1.8454446960240602,
+              "wall_s": 6.142897726967931
+            },
+            {
+              "prefill_s": 4.294304037466645,
+              "decode_s": 1.8484436050057411,
+              "wall_s": 6.146527932956815
+            },
+            {
+              "prefill_s": 4.293556729331613,
+              "decode_s": 1.844428202137351,
+              "wall_s": 6.141802607104182
+            },
+            {
+              "prefill_s": 4.294061750173569,
+              "decode_s": 1.85161991417408,
+              "wall_s": 6.149557001888752
+            }
+          ],
+          "median_s": {
+            "prefill_s": 4.293768934905529,
+            "decode_s": 1.8484436050057411,
+            "wall_s": 6.146527932956815
+          },
+          "graph": "FULL_DECODE_ONLY",
+          "input_hash": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+          "output_hash": "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e",
+          "result_sha256": "a275059fb171fb4b3fcd180a0ab0e8f1da45bd514e61beba910f127ce2a9cc64",
+          "replays": [
+            127,
+            127,
+            127,
+            127,
+            127
+          ],
+          "official_prefill_calls": 192
+        },
+        "w8a8": {
+          "samples_s": [
+            {
+              "prefill_s": 2.9398285802453756,
+              "decode_s": 1.1244419161230326,
+              "wall_s": 4.068096304312348
+            },
+            {
+              "prefill_s": 2.939104238525033,
+              "decode_s": 1.1245560087263584,
+              "wall_s": 4.067434908822179
+            },
+            {
+              "prefill_s": 2.940408544614911,
+              "decode_s": 1.1237380113452673,
+              "wall_s": 4.067867549136281
+            },
+            {
+              "prefill_s": 2.9394695982337,
+              "decode_s": 1.1219456903636456,
+              "wall_s": 4.065201848745346
+            },
+            {
+              "prefill_s": 2.9497086089104414,
+              "decode_s": 1.1354345828294754,
+              "wall_s": 4.088897557929158
+            }
+          ],
+          "median_s": {
+            "prefill_s": 2.9398285802453756,
+            "decode_s": 1.1244419161230326,
+            "wall_s": 4.067867549136281
+          },
+          "graph": "FULL_DECODE_ONLY",
+          "input_hash": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+          "output_hash": "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e",
+          "result_sha256": "bf09e57218d76177cd33a9d5f54368c37e39f1b761666c4f723926409c62ff98",
+          "replays": [
+            127,
+            127,
+            127,
+            127,
+            127
+          ],
+          "packed_k_decode_captures": 48,
+          "prefill_kv_lengths": {
+            "8192": 48,
+            "16384": 48,
+            "24576": 48,
+            "32768": 48
+          }
+        }
+      }
+    }
+  }
+}

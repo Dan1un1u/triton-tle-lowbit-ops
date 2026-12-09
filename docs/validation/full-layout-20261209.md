@@ -4,7 +4,7 @@
 
 ## 安装与恢复
 
-从 Git 暂存树导出源码，在空目录离线构建并安装 wheel。初版 10 项 CPU 测试通过，覆盖五个 PyTorch 参考的导入、旧模块身份、分组 GEMM 的空专家、共享输入的专家映射、全零行和跨实现 L2 判定。wheel 包含海光 HIP 源码和摩尔 MUSA 源码。
+从 Git 暂存树导出源码，在空目录离线构建并安装 wheel。修订后 11 项 CPU 测试通过，覆盖五个 PyTorch 参考的导入、旧模块身份、分组 GEMM 的空专家、共享输入的专家映射、全零行和跨实现 L2 判定。wheel 包含海光 HIP 源码和摩尔 MUSA 源码。
 
 已从独立 checkout 恢复下列四个源码版本，并逐项确认手册、启动器存在。910C 的 `c8_pipeline/` 与交接版的 Git 树对象均为 `76815002ed565ad8a33ec533d612927b2003623e`，其中源码、编译产物、清单和原始证据逐字节相同。服务器上的厂商镜像、权重和外部运行资源沿用对应手册。 [基线索引](../../baselines/qwen3_30b_w8a8.json) · [分平台启动命令](../../src/lowbit_ops/integrations/vllm/README.md)
 
@@ -13,7 +13,7 @@
 | 昇腾 910C | `e70a4ba` | 五算子实卡小输入对拍；从干净检出生成 64 个生产 C8 worker 文件，并与冻结输出逐字节对比通过。本次未重新计时 C8 整模。 |
 | 天垓 BI-V150 | `57f900d` | 五算子实卡小输入对拍；冻结与新包 W8A8 同板整模 ABBA。 |
 | 摩尔线程 S5000 | `1f351d7` | 五算子实卡小输入对拍；单卡官方 BF16 与新 worker W8A8 图模式对照。 |
-| 海光 BW1000 | `1b41186` | 已恢复生产 worker、HIP 依赖及冻结入口，并在独立目录生成候选接入。新包的海光实卡正确性和整模性能待复跑。 |
+| 海光 BW1000 | `1b41186` | 五算子设备小输入通过；整模实测见[海光复验](#海光-bw1000-整模接入)。 |
 
 ## 910C 完整 worker 准备
 
@@ -34,8 +34,9 @@ python -m unittest discover -s tests -p test_c8_overlay.py -v
 | 910C，逻辑 die 12 | 0 | 0.00000405% | 0.00000408% | 0 | 0.033027% |
 | 天垓，逻辑 die 0 | 0 | 0.00000405% | 0.00000408% | 0 | 0.033037% |
 | S5000，物理卡 2 | 0 | 0.00000405% | 0.00000408% | 0 | 0.033033% |
+| BW1000，renderD134 | 0 | 0.00000405% | 0.00000408% | 0 | 0.033035% |
 
-原始日志分别为 910C 的 `/tmp/lowbit-layout-all-M6Shlhaj/smoke.log`、天垓的 `/data1/flagos-qwen3-tiangai150/reports/lowbit-layout-all-Vl8jOvhZ/smoke.log`、S5000 的 `/data/flagos-qwen3-s5000/reports/lowbit-layout-all-CxenEnLW/smoke.log`。可用同一入口与固定种子重建。
+原始日志分别为 910C 的 `/tmp/lowbit-layout-all-M6Shlhaj/smoke.log`、天垓的 `/data1/flagos-qwen3-tiangai150/reports/lowbit-layout-all-Vl8jOvhZ/smoke.log`、S5000 的 `/data/flagos-qwen3-s5000/reports/lowbit-layout-all-CxenEnLW/smoke.log`。海光使用冻结镜像与编译器，在容器中安装 wheel 后运行 `--device cuda`；日志摘要与逐轮整模样本一并保存。可用同一入口与固定种子重建。
 
 ## 天垓迁移前后
 
@@ -63,3 +64,18 @@ Qwen3-30B-A3B-Instruct-2507，W8A8，单板双 die、TP=2、32,768 输入、128 
 当次 1.5× 全请求目标对应 3.54227 s，实测还差 92.84 ms。交接手册原先登记的同一 8K 配方为 5.3098 / 3.6432 s，1.457×。原始结果位于 `/data/flagos-qwen3-s5000/reports/layout-replay-nbttr05f-{bf16,w8a8}/requests.json`。
 
 同一物理卡随后复跑冻结 W8A8。候选相对冻结 Prefill +0.13 ms、Decode +1.58 ms、全请求 +1.68 ms（+0.046%）。两个 W8A8 配置各有八轮，BF16 有三轮。冻结对照保存在 `layout-control-04w8frr6/requests.json`。[本轮三臂样本与覆盖](full-layout-s5000.json)
+
+## 海光 BW1000 整模接入
+
+2026-12-10，海光同一张卡（PCI `0000:f5:00.0`、`renderD135`）复跑两组对照。第一组依次运行官方 BF16 与新包 W8A8，第二组在同卡运行官方 BF16 与冻结 W8A8。每个配置取 5 个计时请求的中位数。两组使用同一镜像、模型和固定 token 轨迹，单卡 TP=1，32,768 输入、128 输出、8,192 chunk、520 个 KV 页、`FULL_DECODE_ONLY`。
+
+| 同卡配置 | Prefill | Decode | 全请求 |
+| --- | ---: | ---: | ---: |
+| 官方 BF16（候选同场） | 4.294778 s | 1.852935 s | 6.151539 s |
+| 冻结 W8A8 | 2.939829 s | 1.124442 s | 4.067868 s |
+| 新包 W8A8 | 2.934348 s | 1.106829 s | 4.044748 s |
+| 官方 BF16 / 新包 W8A8 | 1.46362× | 1.67409× | 1.52087× |
+
+每个计时请求都执行四个 8K Prefill 分块并重放 127 次 Decode 图。W8A8 的 48 层均捕获了预定的 packed-K Decode kernel，四个 Prefill 长度各命中 48 层。新包 worker 实际加载自 `/frozen/source/lowbit_ops/integrations/vllm/hygon_bw1000/bw1000_decode_load_worker.py`。
+
+新包相对冻结 W8A8 的三个中位数差值（新减旧）分别为 Prefill -5.48 ms、Decode -17.61 ms、全请求 -23.12 ms（-0.568%）。同卡测量按会话先后进行。每轮原始样本、两次 BF16、图重放次数、实机对拍和文件校验值见[海光实测记录](full-layout-bw1000.json)。服务器结果目录为 `/data/flagos-qwen3-bw1000/reports/package-layout-BW-TKwwdRNs`。
