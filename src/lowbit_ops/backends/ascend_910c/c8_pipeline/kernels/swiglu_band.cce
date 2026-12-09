@@ -1,0 +1,157 @@
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+namespace {
+constexpr int Rows = 32;
+constexpr int Width = 384;
+constexpr int Lanes = 64;
+constexpr int Elements = Rows * Width;
+constexpr int Repeats = Elements / Lanes;
+constexpr int Cores = 48;
+constexpr int RowF32Blocks = Width * sizeof(float) / 32;
+constexpr int RowF16Blocks = Width * sizeof(__fp16) / 32;
+constexpr uint64_t Full = ~uint64_t{0};
+constexpr uint64_t ActiveRows = (uint64_t{1} << Rows) - 1;
+
+constexpr int GateInput = 0;
+constexpr int UpInput = GateInput + Elements * sizeof(__fp16);
+constexpr int GateF32 = UpInput + Elements * sizeof(__fp16);
+constexpr int UpF32 = GateF32 + Elements * sizeof(float);
+constexpr int AuxF32 = GateInput;
+constexpr int Reduce = UpF32 + Elements * sizeof(float);
+constexpr int Peak = Reduce + Rows * 8 * sizeof(float);
+constexpr int Scale = Peak + 256;
+constexpr int Minimum = Scale + 256;
+constexpr int Numerator = Minimum + 256;
+constexpr int Inverse = Numerator + 256;
+constexpr int Broadcast = Inverse + 256;
+constexpr int Token = Broadcast + Rows * 8 * sizeof(float);
+static_assert(Token + Rows * sizeof(float) <= 192 * 1024);
+
+[aicore] __attribute__((always_inline))
+void tile(__gm__ __fp16 *x, __gm__ float *token_scale, __gm__ int8_t *codes,
+          __gm__ float *scales, float inverse_gain) {
+    auto *gate_input = reinterpret_cast<__ubuf__ __fp16 *>(GateInput);
+    auto *up_input = reinterpret_cast<__ubuf__ __fp16 *>(UpInput);
+    auto *gate = reinterpret_cast<__ubuf__ float *>(GateF32);
+    auto *up = reinterpret_cast<__ubuf__ float *>(UpF32);
+    auto *aux = reinterpret_cast<__ubuf__ float *>(AuxF32);
+    auto *reduce = reinterpret_cast<__ubuf__ float *>(Reduce);
+    auto *peak = reinterpret_cast<__ubuf__ float *>(Peak);
+    auto *scale = reinterpret_cast<__ubuf__ float *>(Scale);
+    auto *minimum = reinterpret_cast<__ubuf__ float *>(Minimum);
+    auto *numerator = reinterpret_cast<__ubuf__ float *>(Numerator);
+    auto *inverse = reinterpret_cast<__ubuf__ float *>(Inverse);
+    auto *broadcast = reinterpret_cast<__ubuf__ float *>(Broadcast);
+
+    auto *token = reinterpret_cast<__ubuf__ float *>(Token);
+    copy_gm_to_ubuf(token, token_scale, 0, 1, Rows * sizeof(float) / 32, 0, 0);
+    copy_gm_to_ubuf(gate_input, x, 0, Rows, RowF16Blocks, RowF16Blocks, 0);
+    copy_gm_to_ubuf(up_input, x + Width, 0, Rows, RowF16Blocks, RowF16Blocks, 0);
+    set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+    wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+    set_vector_mask(0, Full);
+    vconv_f162f32(gate, gate_input, Repeats, 1, 1, 8, 4);
+    vconv_f162f32(up, up_input, Repeats, 1, 1, 8, 4);
+    pipe_barrier(PIPE_V);
+    // The projection applied the column scale in Fixpipe. Complete the row scale here.
+    set_vector_mask(0, ActiveRows);
+    // Both branches take the negative row scale. Their product keeps its sign,
+    // and the negative gate is already in the sign required by exp().
+    vmuls(token, token, -inverse_gain, 1, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    vbrcb(reinterpret_cast<__ubuf__ uint32_t *>(broadcast),
+          reinterpret_cast<__ubuf__ uint32_t *>(token), 1, 8, Rows / 8);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(0, Full);
+    for (int col = 0; col < Width; col += Lanes) {
+        vmul(gate + col, gate + col, broadcast, Rows, 1, 1, 0, RowF32Blocks, RowF32Blocks, 1);
+        vmul(up + col, up + col, broadcast, Rows, 1, 1, 0, RowF32Blocks, RowF32Blocks, 1);
+    }
+    pipe_barrier(PIPE_V);
+#if FLAGOS_KEEP_PREACT_HALF
+    vconv_f322f16r(gate_input, gate, Repeats, 1, 1, 4, 8);
+    vconv_f322f16r(up_input, up, Repeats, 1, 1, 4, 8);
+    pipe_barrier(PIPE_V);
+    vconv_f162f32(gate, gate_input, Repeats, 1, 1, 8, 4);
+    vconv_f162f32(up, up_input, Repeats, 1, 1, 8, 4);
+    pipe_barrier(PIPE_V);
+#endif
+    vexp(aux, gate, Repeats, 1, 1, 8, 8);
+    vmul(up, gate, up, Repeats, 1, 1, 1, 8, 8, 8);
+    pipe_barrier(PIPE_V);
+    vadds(aux, aux, 1.0f, Repeats, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    vrec(gate, aux, Repeats, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    vmul(gate, up, gate, Repeats, 1, 1, 1, 8, 8, 8);
+    pipe_barrier(PIPE_V);
+    vconv_f322f16r(gate_input, gate, Repeats, 1, 1, 4, 8);
+    pipe_barrier(PIPE_V);
+    vconv_f162f32(gate, gate_input, Repeats, 1, 1, 8, 4);
+    pipe_barrier(PIPE_V);
+
+    vabs(aux, gate, Repeats, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    vmax(aux, aux, aux + 3 * Lanes, Rows, 1, 1, 1, RowF32Blocks, RowF32Blocks, RowF32Blocks);
+    vmax(aux + Lanes, aux + Lanes, aux + 4 * Lanes, Rows, 1, 1, 1, RowF32Blocks, RowF32Blocks, RowF32Blocks);
+    vmax(aux + 2 * Lanes, aux + 2 * Lanes, aux + 5 * Lanes, Rows, 1, 1, 1, RowF32Blocks, RowF32Blocks, RowF32Blocks);
+    pipe_barrier(PIPE_V);
+    vmax(aux, aux, aux + Lanes, Rows, 1, 1, 1, RowF32Blocks, RowF32Blocks, RowF32Blocks);
+    pipe_barrier(PIPE_V);
+    vmax(aux, aux, aux + 2 * Lanes, Rows, 1, 1, 1, RowF32Blocks, RowF32Blocks, RowF32Blocks);
+    pipe_barrier(PIPE_V);
+    vcgmax(reduce, aux, Rows, 1, 1, RowF32Blocks);
+    pipe_barrier(PIPE_V);
+    vcgmax(peak, reduce, Rows / 8, 1, 1, 8);
+    pipe_barrier(PIPE_V);
+
+    set_vector_mask(0, ActiveRows);
+    vmuls(scale, peak, 1.0f / 127.0f, 1, 1, 1, 8, 8);
+    vector_dup(minimum, 0x1p-24f, 1, 1, 1, 8, 0);
+    vector_dup(numerator, 127.0f, 1, 1, 1, 8, 0);
+    pipe_barrier(PIPE_V);
+    vmax(inverse, peak, minimum, 1, 1, 1, 1, 8, 8, 8);
+    pipe_barrier(PIPE_V);
+    vdiv(inverse, numerator, inverse, 1, 1, 1, 1, 8, 8, 8);
+    pipe_barrier(PIPE_V);
+    vbrcb(reinterpret_cast<__ubuf__ uint32_t *>(broadcast),
+          reinterpret_cast<__ubuf__ uint32_t *>(inverse), 1, 8, Rows / 8);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(0, Full);
+    for (int col = 0; col < Width; col += Lanes) {
+        vmul(gate + col, gate + col, broadcast, Rows, 1, 1, 0, RowF32Blocks, RowF32Blocks, 1);
+    }
+    pipe_barrier(PIPE_V);
+    auto *s16 = reinterpret_cast<__ubuf__ int16_t *>(GateInput);
+    auto *f16 = reinterpret_cast<__ubuf__ __fp16 *>(UpInput);
+    auto *s8 = reinterpret_cast<__ubuf__ int8_t *>(UpF32);
+    vconv_f322s16r(s16, gate, Repeats, 1, 1, 4, 8);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(Full, Full);
+    vconv_s162f16(f16, s16, Elements / 128, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    vconv_f162s8r(s8, f16, Elements / 128, 1, 1, 4, 8);
+    set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+    wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+    copy_ubuf_to_gm(codes, s8, 0, 1, Elements / 32, 0, 0);
+    copy_ubuf_to_gm(scales, scale, 0, 1, Rows * sizeof(float) / 32, 0, 0);
+    pipe_barrier(PIPE_ALL);
+}
+}
+
+extern "C" __global__ [aicore]
+void flagos_swiglu_band_32(__gm__ __fp16 *input, __gm__ float *token_scale,
+                           __gm__ int8_t *codes, __gm__ float *scales,
+                           int32_t tokens, float inverse_gain, __gm__ int64_t *group_ends,
+                           uint32_t first_expert, uint32_t last_expert) {
+    // Round boundaries down so each Vector invocation owns complete 32-row tiles.
+    // An incomplete tile is processed by the following band after its Cube writes.
+    const int start = first_expert == 0 ? 0 : static_cast<int>(group_ends[first_expert - 1]) / Rows * Rows;
+    const int stop = last_expert == 128 ? tokens : static_cast<int>(group_ends[last_expert - 1]) / Rows * Rows;
+    set_mask_norm();
+    for (int row = start + get_block_idx() * Rows; row < stop; row += Cores * Rows) {
+        tile(input + row * 2 * Width, token_scale + row, codes + row * Width,
+             scales + row, inverse_gain);
+    }
+}

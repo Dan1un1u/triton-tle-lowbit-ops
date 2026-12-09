@@ -1,0 +1,6 @@
+{
+  "model": "Qwen3-30B-A3B-Instruct-2507",
+  "precision": "W4A4",
+  "status": "pending_model_contract",
+  "contract": null
+}

@@ -1,0 +1,76 @@
+    from itertools import permutations
+    from statistics import median
+
+    native_q = Path("/native-q-fold/native-c8-q-fold.o").is_file()
+    arms = ("post_pack", "shared_kv", "shared_native") if native_q else ("post_pack", "early_write", "shared_kv")
+    candidate = arms[-1]
+    select("aiv_fused")
+
+    def run(mode, label, verify=False):
+        nonlocal post_count, early_count
+        enable(engine, "flagos_c8_writer_select", mode, verify)
+        if mode == "post_pack":
+            post_count += 1
+        else:
+            early_count += 1
+        result = request(label)
+        expect = 3 * LAYERS if mode == "shared_native" else 0
+        assert all(worker["shared_counts"]["q_native"] == expect for worker in result["attention_workers"])
+        return result
+
+    calibration = run("post_pack", "c8-joint-calibration")
+    report["calibration"] = metrics(calibration)
+    write(output, report)
+    checked = run(candidate, "c8-joint-reference", True)
+    report["shared_reference"] = [row["shared_checks"] for row in checked["attention_workers"]]
+    report["native_reference"] = [row["native_full_checks"] for row in checked["attention_workers"]]
+    assert all(len(rank) == 9 for rank in report["shared_reference"])
+    assert all(len(rank) == 3 for rank in report["native_reference"])
+    assert all(row["relative_l2"] < .01 for rank in report["native_reference"] for row in rank)
+    worst = max(row["same_precision_l2"] for rank in report["shared_reference"] for row in rank)
+    assert worst < .01
+    print("FLAGOS_C8_JOINT_LIVE_REFERENCE", worst, flush=True)
+    write(output, report)
+
+    for i in range(warmups):
+        for mode in (arms if i % 2 == 0 else arms[::-1]):
+            report["warmups"].append(dict(variant=mode, **metrics(run(mode, f"c8-joint-warm-{mode}-{i}"))))
+    orders = tuple(permutations(arms))
+    for i in range(rounds):
+        order = orders[i % len(orders)]
+        pair = {"order": order}
+        for mode in order:
+            observation = run(mode, f"c8-joint-pair-{mode}-{i}")
+            pair[mode] = metrics(observation) | {
+                "shared_counts": [state["shared_counts"] for state in observation["attention_workers"]],
+            }
+        report["samples"].append(pair)
+        print("FLAGOS_C8_JOINT_LIVE_PAIR", i, {mode: {k: pair[mode][k] for k in METRICS} for mode in order}, flush=True)
+        write(output, report)
+
+    report["medians_by_arm"] = {mode: medians([pair[mode] for pair in report["samples"]]) for mode in arms}
+    report["paired_savings"] = {
+        control: {score: median(row[control][score] - row[candidate][score] for row in report["samples"])
+                  for score in METRICS}
+        for control in arms[:2]
+    }
+    print("FLAGOS_C8_JOINT_LIVE_TIMING", report["medians_by_arm"], report["paired_savings"], flush=True)
+    write(output, report)
+
+    report["device_traces"] = {}
+    home = output.parent
+    for mode in arms[1:]:
+        enable(engine, "flagos_c8_writer_select", mode)
+        early_count += 1
+        directory = home / mode
+        directory.mkdir()
+        trace = collect(engine, request, True)
+        for name in ("prefill-traces", "traces"):
+            (home / name).rename(directory / name)
+        write(directory / "c8-result.json", dict(report, completed=True, variant=mode, device_trace=trace))
+        report["device_traces"][mode] = trace
+        write(output, report)
+
+    report["completed"] = True
+    write(output, report)
+    print("FLAGOS_C8_JOINT_LIVE_COMPLETE", flush=True)

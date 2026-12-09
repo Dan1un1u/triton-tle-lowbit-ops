@@ -1,0 +1,55 @@
+{
+  "model": "Qwen3-30B-A3B-Instruct-2507",
+  "precision": "W8A8",
+  "contract": "docs/qwen3-w8a8-contract.md",
+  "swiglu_contract": "docs/swiglu-optimization-contract.md",
+  "swiglu_entrypoint": "lowbit_ops.ops.swiglu:swiglu_int8",
+  "scope": "Qwen3-30B-A3B W8A8 routed projections, activations and paged attention",
+  "operators": {
+    "gemm": {
+      "entrypoint": "lowbit_ops.ops.gemm:scaled_int8_gemm",
+      "reference": "lowbit_ops.ops.gemm.reference:scaled_int8_gemm_reference"
+    },
+    "attention": {
+      "entrypoint": "lowbit_ops.ops.attention:low_bit_paged_attention",
+      "reference": "lowbit_ops.ops.attention.reference:attention_reference",
+      "prefill_options": {
+        "pv_int8": false,
+        "log2": false
+      },
+      "reference_inputs": "Gather logical K/V from the same paged cache and use the same lengths, scales and PV contract."
+    },
+    "softmax": {
+      "entrypoint": "lowbit_ops.ops.softmax:low_bit_softmax",
+      "reference": "lowbit_ops.ops.softmax.reference:softmax_reference",
+      "scope": "Standalone timing; online Softmax is part of the model's Attention timing."
+    },
+    "rmsnorm": {
+      "entrypoint": "lowbit_ops.ops.rmsnorm:qwen3_rmsnorm_quant",
+      "reference": "lowbit_ops.ops.rmsnorm.reference:qwen3_rmsnorm_quant_reference"
+    },
+    "swiglu": {
+      "entrypoint": "lowbit_ops.ops.swiglu:swiglu_int8",
+      "reference": "lowbit_ops.ops.swiglu.reference:swiglu_int8_reference"
+    }
+  },
+  "contract_revision": "94bf818a23ff1a5a6922bb1705713f9ce5fae5cc",
+  "projection": {
+    "weights": "signed INT8, static scale per expert and output channel",
+    "activations": "signed INT8, symmetric dynamic scale per token, nearest even",
+    "accumulator": "INT32",
+    "output": "consumer FP16 or BF16"
+  },
+  "platform_variants": {
+    "ascend_910c": {
+      "kv_scale": "per-channel C8",
+      "expert_gate_up_prefill": "FP16",
+      "attention_prefill": "CANN first 8K; INT8 QK and floating PV for the remaining segments"
+    },
+    "tiangai150": {
+      "kv_scale": "per-token per-KV-head",
+      "expert_gate_up_prefill": "BF16",
+      "attention_prefill": "INT8 QK; FP16 PV at 8K and 16K, guarded BF16 PV at 24K and 32K"
+    }
+  }
+}

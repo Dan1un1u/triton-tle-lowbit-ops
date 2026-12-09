@@ -2,6 +2,33 @@
 
 当前开发以 Qwen3-30B-A3B-Instruct-2507 的 W8A8 和 32K 推理为模型用例。 [当前量化合同](docs/qwen3-w8a8-contract.md) · [项目协作手册](docs/project-workflow.md)
 
+五芯基线的 Git 恢复点、五个通用算子的开发入口和当前协作顺序见[项目整合清单](docs/integration-start.md)。
+
+## Qwen3 开发入口
+
+在已有本芯片 PyTorch、FlagTree/Triton 的个人环境中，从仓库根目录安装。离线构建需要环境中已有 setuptools 和 wheel。使用仍安装了旧发行包的冻结镜像时，可用 `pip install --no-deps --no-build-isolation --target <个人目录> .` 单独安装，按该 worker 的启动说明设置导入顺序。
+
+```bash
+python -m pip install --no-deps --no-build-isolation .
+python -m unittest discover -s tests -v
+```
+
+| 成员要做什么 | 入口 |
+| --- | --- |
+| 改公共算子或对拍 | [五个算子](src/lowbit_ops/ops/) 按 GEMM、Attention、Softmax、RMSNorm、SwiGLU 分目录。各自包含公共实现与独立 PyTorch 参考。 |
+| 改一款芯片的实现 | [芯片后端](src/lowbit_ops/backends/) 存放 tile、页布局、特化 kernel 和原生代码。[vLLM 接入](src/lowbit_ops/integrations/vllm/README.md) 负责选择模型实际调用的实现。 |
+| 查模型数值合同 | [W8A8 配方](recipes/qwen3_30b_a3b/w8a8.json) 列出五个入口和参考。Qwen3-30B 的 [W4A4 配方](recipes/qwen3_30b_a3b/w4a4.json) 等待模型合同确认。 |
+| 复现、对照、交接 | [芯片基线索引](baselines/qwen3_30b_w8a8.json) 固定各端 Git 版本。[整合清单](docs/integration-start.md) 区分已实测的入口与待补项目。 |
+
+在芯片的个人容器中安装后，运行五算子的小输入对拍。天垓使用 `cuda`，910C 使用 `npu`，S5000 使用 `musa`。恢复整模时，在目标服务器的仓库根目录使用第二条命令，先查看该版本的启动器与手册。
+
+```bash
+python -m lowbit_ops.validation.smoke --device npu
+python benchmarks/replay.py ascend_910c
+```
+
+独立 Softmax 单测使用自己的输入输出边界；整模 Attention 内的在线 Softmax 随 Attention 一起计时。公共性能优化由作者完成五芯同卡 A/B。目录迁移的实测范围、端到端数据和复跑命令见[本次验证](docs/validation/full-layout-20261209.md)。
+
 ## 早期 W4A8 迁移记录
 
 首个实现是 Llama 3.2 3B Instruct 无旋转的 `down_proj`。H100 和昇腾从同一份 Triton-TLE 源码编译，验收项为 FP32 投影输出相对 PyTorch 同精度参考的 L2 误差严格低于 1%。

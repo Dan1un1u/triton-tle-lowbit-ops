@@ -51,10 +51,10 @@ docker run --rm -it --pull=never \
 2. 复跑小输入、边界和目标形状。默认在容器内用 CPU 计算独立 PyTorch 参考，用目标卡跑 kernel，比较完整输出，确认相对 L2 < 1%。编译或对拍失败时，记录首个失败形状、实际类型、版本和复现命令。
 3. 找到本芯片的厂商 FP16 算子入口。对齐输入形状、输出语义和输出精度，使用可比的计时边界，记录调用的库和 API。不同接口的布局准备或元数据工作写在测量记录中。
 
-现有 910C `down_proj` 的 FP16 对照使用 CANN 经 `torch_npu.npu_linear` 的路径。拿到算子负责人提供的 fixture 后，从容器里的仓库根目录运行下面的命令，按实际文件路径设置 `fixture`。 [现有厂商基线说明](../README.md)
+已有交接版本的平台，从 [芯片基线登记](../baselines/qwen3_30b_w8a8.json) 恢复锁定的版本。以下命令打印冻结源码、对应手册和整模启动器的位置。候选改动在当前开发分支的 `src/lowbit_ops/backends/<芯片>/` 提交，接入代码放在同包 `integrations/vllm/<芯片>/` 下。 [分平台运行命令](../src/lowbit_ops/integrations/vllm/README.md)
 
 ```bash
-python bench_down.py --device npu --fixture "$fixture"
+python benchmarks/replay.py ascend_910c
 ```
 
 ## 计时与性能优化
@@ -87,4 +87,4 @@ vLLM 请求与候选版本、实际派发、prefill、decode 和整模前后结�
 本轮结论和下一项改动
 ```
 
-在对应 PR 附复跑命令和摘要结果，把原始日志放在团队可访问的项目目录。芯片 Kernel 开发者在目标机复跑整模，vLLM 负责人统一对照条件并核对实际命中、融合和回退。当前先用已有的 `down_proj` 验证从收代码、选卡、进容器到交回 CANN 基线的全过程。
+在对应 PR 附复跑命令和摘要结果，把原始日志放在团队可访问的项目目录。芯片 Kernel 开发者在目标机复跑整模，vLLM 负责人统一对照条件并核对实际命中、融合和回退。在交回的记录中注明所用开发提交和冻结恢复点。

@@ -1,0 +1,38 @@
+{
+  "config": {
+    "model": "/models/int8",
+    "tokenizer": "/models/float",
+    "tensor_parallel_size": 2,
+    "dtype": "bfloat16",
+    "enforce_eager": false,
+    "max_model_len": 32896,
+    "max_num_batched_tokens": 8192,
+    "max_num_seqs": 1,
+    "block_size": 128,
+    "enable_chunked_prefill": true,
+    "enable_prefix_caching": false,
+    "gpu_memory_utilization": 0.85,
+    "num_gpu_blocks_override": 768,
+    "disable_log_stats": false,
+    "compilation_config": {
+      "cudagraph_mode": "FULL_DECODE_ONLY",
+      "cudagraph_capture_sizes": [
+        1
+      ]
+    },
+    "worker_cls": "mid_prefix_worker.MidPrefixWorker",
+    "worker_extension_cls": "tle_moe_runtime.CombinedBenchmarkWorker",
+    "scheduler_cls": "decode_telemetry.TimedAsyncScheduler"
+  },
+  "graph": "FULL_DECODE_ONLY",
+  "input_tokens": 32768,
+  "output_tokens": 128,
+  "input_token_sha256": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+  "prefill_chunk": 8192,
+  "versions": {
+    "vllm": "0.20.2"
+  },
+  "model_config_sha256": "4bd22a3903da056f715dd1b57624c120050e10fc17ba993c939090af0e3cd8b4",
+  "checkpoint_index_sha256": "0c0e67ed803356f7cdd910283dc33aa696ac9641ade1e66408cbc4d0e282af7a",
+  "decode_prefix": true
+}

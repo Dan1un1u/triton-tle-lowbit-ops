@@ -1,0 +1,77 @@
+{
+  "physical_board": 6,
+  "logical_die": 12,
+  "graph_replays_per_arm": 11,
+  "measurements": [
+    {
+      "device": "npu",
+      "rows": 65536,
+      "width": 384,
+      "dtype": "float16",
+      "launcher": "lowbit_ops.backends.ascend_910c.swiglu.launch_portable_rows",
+      "graph_wall_ms": {
+        "candidate": 2.69424,
+        "previous": 0.43351
+      },
+      "restored_l2": 0.0000893332941595293,
+      "scale_l2": 1.778191959066253e-8,
+      "reference_code_differences": 71,
+      "zero_row_exact": true,
+      "passed": true,
+      "comparison": "contract",
+      "arms": {
+        "candidate": {
+          "restored_l2": 0.0000893332941595293,
+          "scale_l2": 1.778191959066253e-8,
+          "reference_code_differences": 71,
+          "zero_row_exact": true,
+          "passed": true
+        },
+        "previous": {
+          "restored_l2": 0.0000915033648963583,
+          "scale_l2": 0.0000017242862735494324,
+          "reference_code_differences": 76,
+          "zero_row_exact": true,
+          "passed": true
+        }
+      },
+      "frozen_codes_equal": false,
+      "frozen_scales_equal": false
+    },
+    {
+      "device": "npu",
+      "rows": 65536,
+      "width": 384,
+      "dtype": "float16",
+      "launcher": "lowbit_ops.backends.ascend_910c.swiglu.launch_row_tiles",
+      "graph_wall_ms": {
+        "candidate": 0.42448,
+        "previous": 0.42569
+      },
+      "restored_l2": 0.0000915033648963583,
+      "scale_l2": 0.0000017242862735494324,
+      "reference_code_differences": 76,
+      "zero_row_exact": true,
+      "passed": true,
+      "comparison": "exact",
+      "arms": {
+        "candidate": {
+          "restored_l2": 0.0000915033648963583,
+          "scale_l2": 0.0000017242862735494324,
+          "reference_code_differences": 76,
+          "zero_row_exact": true,
+          "passed": true
+        },
+        "previous": {
+          "restored_l2": 0.0000915033648963583,
+          "scale_l2": 0.0000017242862735494324,
+          "reference_code_differences": 76,
+          "zero_row_exact": true,
+          "passed": true
+        }
+      },
+      "frozen_codes_equal": true,
+      "frozen_scales_equal": true
+    }
+  ]
+}
