@@ -19,6 +19,18 @@ git switch -c work/bw1000-your-id qwen3-30b-bw1000-handoff-20261209
 ssh -p 2224 -o ProxyCommand=none -o ProxyJump=none -o StrictHostKeyChecking=yes '登录名@堡垒机域名'
 ~~~
 
+如果服务器 GitHub 直连超时，可从同一冻结提交的服务器内镜像克隆。这个浅仓库带有冻结分支和恢复标签。
+
+~~~bash
+resources=/data/flagos-qwen3-bw1000/baselines/qwen3-30b-bw1000-20261209
+git clone --no-hardlinks --branch handoff/bw1000-kernels "$resources/bw1000.git" bw1000-work
+cd bw1000-work
+git switch -c work/bw1000-your-id qwen3-30b-bw1000-handoff-20261209
+git remote set-url origin https://github.com/Dan1un1u/triton-tle-lowbit-ops.git
+~~~
+
+在个人分支提交。使用自己的 fork 时把 `origin` 指向 fork。服务器内镜像用于初始化和恢复。
+
 在服务器自己的目录操作。用站点监控，或查看 `/sys/class/drm/renderD*/device/gpu_busy_percent` 和同目录的 `mem_info_vram_used`，确认空闲卡。下面以验收过的 PCI `0000:f5:00.0` 对应的 `/dev/dri/renderD135` 为例，可替换为空闲的 BW1000 render 节点。工具根据 PCI 找到对应的 card 节点，每次只暴露一张卡，使用独立临时容器和输出目录。镜像、模型、编译器和输入以固定版本复用。 [运行锁定信息](../backends/hygon_bw1000/baselines/qwen3-30b-20261209/runtime-lock.json)
 
 ~~~bash
