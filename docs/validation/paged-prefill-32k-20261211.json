@@ -1,0 +1,130 @@
+{
+  "ascend_910c": {
+    "workload": {
+      "batch": 1,
+      "heads": 16,
+      "kv_heads": 2,
+      "queries": 8192,
+      "keys": 32768,
+      "query_tokens": 8192,
+      "q_width": 128,
+      "v_width": 128,
+      "page_size": 128,
+      "bits": 8,
+      "pv_int8": true,
+      "output_dtype": "torch.bfloat16",
+      "reuse_value_sums": true,
+      "stage_active_kv": false
+    },
+    "target": {
+      "device": "Ascend910_9382",
+      "target": "GPUTarget(backend='npu', arch='Ascend910_9382', warp_size=0)",
+      "torch": "2.10.0+cpu",
+      "torch_npu": "2.10.0",
+      "triton": "3.5.1",
+      "flagtree": "0.7.0+ascend3.5",
+      "kernel_source": "30424b7963c9a7a2eca68c4cf9e6f592945efafefc76006bafb44b8b3bf06ed3"
+    },
+    "captured_launch": {
+      "block_queries": 64,
+      "block_keys": 128,
+      "keys_per_split": null,
+      "num_stages": 1,
+      "num_warps": 4,
+      "transpose_value_pages": false,
+      "query_head_group": 1
+    },
+    "default_graph_ms": 111.33744049072266,
+    "profile_graph_ms": 111.35092163085938,
+    "kernel": "lowbit_ops.ops.attention.npu._attention",
+    "kernel_launches": [
+      {
+        "BLOCK_Q": 64,
+        "BLOCK_K": 128,
+        "QUERY_HEAD_GROUP": 1,
+        "KEYS_PER_SPLIT": 32768,
+        "num_stages": 1,
+        "num_warps": 4
+      }
+    ],
+    "scope": "projected_qkv_with_cache_update",
+    "warmup": 3,
+    "repeats": 11,
+    "explicit_output_exact": true,
+    "checks": {
+      "sampled_query_positions": [
+        0,
+        4096,
+        8191
+      ],
+      "sampled_heads_per_request": 2,
+      "low_bit_relative_l2": 0.00023570474877487868,
+      "low_bit_full_relative_l2": 0.00018191403069067746,
+      "relative_l2_below_1_percent": true
+    }
+  },
+  "tiangai150": {
+    "workload": {
+      "batch": 1,
+      "heads": 16,
+      "kv_heads": 2,
+      "queries": 8192,
+      "keys": 32768,
+      "query_tokens": 8192,
+      "q_width": 128,
+      "v_width": 128,
+      "page_size": 128,
+      "bits": 8,
+      "pv_int8": false,
+      "output_dtype": "torch.bfloat16",
+      "reuse_value_sums": false,
+      "stage_active_kv": false
+    },
+    "target": {
+      "device": "Iluvatar BI-V150",
+      "target": "GPUTarget(backend='corex', arch=71, warp_size=64)",
+      "torch": "2.10.0",
+      "torch_npu": null,
+      "triton": "3.6.0",
+      "flagtree": "0.6.0+iluvatar.git7d5dbab6",
+      "kernel_source": "f694df3e1ca83567789f77ec018d2b346cb6d7596a6590c4fe0672dd1313530a"
+    },
+    "captured_launch": {
+      "block_queries": 256,
+      "block_keys": 128,
+      "keys_per_split": 8192,
+      "num_stages": 1,
+      "num_warps": 8,
+      "transpose_value_pages": true,
+      "query_head_group": 8
+    },
+    "default_graph_ms": 150.1726531982422,
+    "profile_graph_ms": 42.66847229003906,
+    "kernel": "lowbit_ops.ops.attention.gpu._attention",
+    "kernel_launches": [
+      {
+        "BLOCK_Q": 256,
+        "BLOCK_K": 128,
+        "QUERY_HEAD_GROUP": 8,
+        "KEYS_PER_SPLIT": 8192,
+        "num_stages": 1,
+        "num_warps": 8
+      }
+    ],
+    "scope": "projected_qkv_with_cache_update",
+    "warmup": 3,
+    "repeats": 11,
+    "explicit_output_exact": true,
+    "checks": {
+      "sampled_query_positions": [
+        0,
+        4096,
+        8191
+      ],
+      "sampled_heads_per_request": 2,
+      "low_bit_relative_l2": 0.00022685652947984636,
+      "low_bit_full_relative_l2": 5.43166788702365e-05,
+      "relative_l2_below_1_percent": true
+    }
+  }
+}

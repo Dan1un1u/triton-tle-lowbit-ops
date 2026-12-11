@@ -18,7 +18,7 @@ python -m unittest discover -s tests -v
 
 | 成员要做什么 | 入口 |
 | --- | --- |
-| 改公共算子或对拍 | [五个算子](src/lowbit_ops/ops/) 按 GEMM、Attention、Softmax、RMSNorm、SwiGLU 分目录。每个算子在 `gpu.py` 和 `npu.py` 中分别维护 GPU、NPU 通用 kernel，共用调用接口和独立 PyTorch 参考。 |
+| 改公共算子或对拍 | [五个算子](src/lowbit_ops/ops/) 按 GEMM、Attention、Softmax、RMSNorm、SwiGLU 分目录。每个算子的 GPU、NPU 派发入口分别在 `gpu.py`、`npu.py`。两端共用数值合同和 PyTorch 参考；RMSNorm 还共用[同一份设备实现](src/lowbit_ops/ops/rmsnorm/shared.py)。 |
 | 改一款芯片的实现 | [芯片后端](src/lowbit_ops/backends/) 存放 tile、页布局、特化 kernel 和原生代码。[vLLM 接入](src/lowbit_ops/integrations/vllm/README.md) 负责选择模型实际调用的实现。 |
 | 查模型数值合同 | [W8A8 配方](recipes/qwen3_30b_a3b/w8a8.json) 列出五个入口和参考。Qwen3-30B 的 [W4A4 配方](recipes/qwen3_30b_a3b/w4a4.json) 等待模型合同确认。 |
 | 复现、对照、交接 | [芯片基线索引](baselines/qwen3_30b_w8a8.json) 固定各端 Git 版本。[整合清单](docs/integration-start.md) 区分已实测的入口与待补项目。 |

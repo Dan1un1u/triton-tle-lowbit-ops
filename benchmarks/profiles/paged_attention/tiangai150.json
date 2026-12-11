@@ -1,0 +1,698 @@
+{
+  "version": 1,
+  "target": {
+    "device": "Iluvatar BI-V150",
+    "target": "GPUTarget(backend='corex', arch=71, warp_size=64)",
+    "torch": "2.10.0",
+    "torch_npu": null,
+    "triton": "3.6.0",
+    "flagtree": "0.6.0+iluvatar.git7d5dbab6",
+    "kernel_source": "f694df3e1ca83567789f77ec018d2b346cb6d7596a6590c4fe0672dd1313530a"
+  },
+  "timing": "device_graph",
+  "scope": "projected_qkv_with_cache_update",
+  "profiles": [
+    {
+      "workload": {
+        "batch": 1,
+        "heads": 16,
+        "kv_heads": 2,
+        "queries": 8192,
+        "keys": 32768,
+        "query_tokens": 8192,
+        "q_width": 128,
+        "v_width": 128,
+        "page_size": 128,
+        "bits": 8,
+        "pv_int8": false,
+        "output_dtype": "torch.bfloat16",
+        "reuse_value_sums": false,
+        "stage_active_kv": false
+      },
+      "selected": {
+        "launch": {
+          "block_queries": 256,
+          "block_keys": 128,
+          "num_stages": 1,
+          "keys_per_split": 8192,
+          "num_warps": 8,
+          "query_head_group": 8,
+          "transpose_value_pages": true
+        },
+        "median_ms": 42.55939483642578,
+        "relative_l2": 0.00022685652947984636,
+        "full_relative_l2": 5.43166788702365e-05
+      },
+      "candidates": [
+        {
+          "launch": {
+            "block_queries": 128,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 150.3504638671875,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 61.15609359741211,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 128,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 50.905364990234375,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 8,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 52.2953987121582,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 8,
+            "query_head_group": 8,
+            "transpose_value_pages": true
+          },
+          "median_ms": 47.37095260620117,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": 8192,
+            "num_warps": 8,
+            "query_head_group": 8,
+            "transpose_value_pages": true
+          },
+          "median_ms": 47.0255126953125,
+          "relative_l2": 0.00022685933799948543
+        },
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 70.75627899169922,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 128,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 83.65904998779297,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 8,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 46.13652801513672,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 8,
+            "query_head_group": 8,
+            "transpose_value_pages": true
+          },
+          "median_ms": 43.610137939453125,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": 8192,
+            "num_warps": 8,
+            "query_head_group": 8,
+            "transpose_value_pages": true
+          },
+          "median_ms": 42.55939483642578,
+          "relative_l2": 0.00022685652947984636
+        }
+      ]
+    },
+    {
+      "workload": {
+        "batch": 1,
+        "heads": 16,
+        "kv_heads": 2,
+        "queries": 8192,
+        "keys": 8192,
+        "query_tokens": 8192,
+        "q_width": 128,
+        "v_width": 128,
+        "page_size": 128,
+        "bits": 8,
+        "pv_int8": false,
+        "output_dtype": "torch.bfloat16",
+        "reuse_value_sums": false,
+        "stage_active_kv": false
+      },
+      "selected": {
+        "launch": {
+          "block_queries": 256,
+          "block_keys": 128,
+          "num_stages": 1,
+          "keys_per_split": null,
+          "num_warps": 8,
+          "query_head_group": 8,
+          "transpose_value_pages": true
+        },
+        "median_ms": 7.34496545791626,
+        "relative_l2": 0.0,
+        "full_relative_l2": 2.6158561013289727e-05
+      },
+      "candidates": [
+        {
+          "launch": {
+            "block_queries": 128,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 22.98321533203125,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 9.641519546508789,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 128,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 8.597185134887695,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 8,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 9.169007301330566,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 8,
+            "query_head_group": 8,
+            "transpose_value_pages": true
+          },
+          "median_ms": 7.683838367462158,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 11.224457740783691,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 128,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 13.590107917785645,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 8,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 8.23759651184082,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 8,
+            "query_head_group": 8,
+            "transpose_value_pages": true
+          },
+          "median_ms": 7.34496545791626,
+          "relative_l2": 0.0
+        }
+      ]
+    },
+    {
+      "workload": {
+        "batch": 1,
+        "heads": 16,
+        "kv_heads": 2,
+        "queries": 8192,
+        "keys": 16384,
+        "query_tokens": 8192,
+        "q_width": 128,
+        "v_width": 128,
+        "page_size": 128,
+        "bits": 8,
+        "pv_int8": false,
+        "output_dtype": "torch.bfloat16",
+        "reuse_value_sums": false,
+        "stage_active_kv": false
+      },
+      "selected": {
+        "launch": {
+          "block_queries": 256,
+          "block_keys": 128,
+          "num_stages": 1,
+          "keys_per_split": 8192,
+          "num_warps": 8,
+          "query_head_group": 8,
+          "transpose_value_pages": true
+        },
+        "median_ms": 19.1960506439209,
+        "relative_l2": 1.4509355139580293e-07,
+        "full_relative_l2": 5.60435073566623e-05
+      },
+      "candidates": [
+        {
+          "launch": {
+            "block_queries": 128,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 65.287841796875,
+          "relative_l2": 2.3214770408230834e-06
+        },
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 26.39658546447754,
+          "relative_l2": 2.3214770408230834e-06
+        },
+        {
+          "launch": {
+            "block_queries": 128,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 22.601890563964844,
+          "relative_l2": 2.3214770408230834e-06
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 8,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 23.33247947692871,
+          "relative_l2": 2.3214770408230834e-06
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 8,
+            "query_head_group": 8,
+            "transpose_value_pages": true
+          },
+          "median_ms": 20.76716423034668,
+          "relative_l2": 2.3214770408230834e-06
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": 8192,
+            "num_warps": 8,
+            "query_head_group": 8,
+            "transpose_value_pages": true
+          },
+          "median_ms": 21.040428161621094,
+          "relative_l2": 1.4509198820178426e-07
+        },
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 30.848703384399414,
+          "relative_l2": 5.803759108857776e-07
+        },
+        {
+          "launch": {
+            "block_queries": 128,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 36.66960144042969,
+          "relative_l2": 5.803759108857776e-07
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 8,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 20.746395111083984,
+          "relative_l2": 5.803759108857776e-07
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 8,
+            "query_head_group": 8,
+            "transpose_value_pages": true
+          },
+          "median_ms": 19.593233108520508,
+          "relative_l2": 5.803759108857776e-07
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": 8192,
+            "num_warps": 8,
+            "query_head_group": 8,
+            "transpose_value_pages": true
+          },
+          "median_ms": 19.1960506439209,
+          "relative_l2": 1.4509355139580293e-07
+        }
+      ]
+    },
+    {
+      "workload": {
+        "batch": 1,
+        "heads": 16,
+        "kv_heads": 2,
+        "queries": 8192,
+        "keys": 24576,
+        "query_tokens": 8192,
+        "q_width": 128,
+        "v_width": 128,
+        "page_size": 128,
+        "bits": 8,
+        "pv_int8": false,
+        "output_dtype": "torch.bfloat16",
+        "reuse_value_sums": false,
+        "stage_active_kv": false
+      },
+      "selected": {
+        "launch": {
+          "block_queries": 256,
+          "block_keys": 128,
+          "num_stages": 1,
+          "keys_per_split": 8192,
+          "num_warps": 8,
+          "query_head_group": 8,
+          "transpose_value_pages": true
+        },
+        "median_ms": 31.125314712524414,
+        "relative_l2": 0.0,
+        "full_relative_l2": 5.5132288252934813e-05
+      },
+      "candidates": [
+        {
+          "launch": {
+            "block_queries": 128,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 106.62033081054688,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 43.33124923706055,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 128,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 36.57064437866211,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 8,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 37.615989685058594,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 8,
+            "query_head_group": 8,
+            "transpose_value_pages": true
+          },
+          "median_ms": 34.032188415527344,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 64,
+            "num_stages": 1,
+            "keys_per_split": 8192,
+            "num_warps": 8,
+            "query_head_group": 8,
+            "transpose_value_pages": true
+          },
+          "median_ms": 34.3745002746582,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 50.60955047607422,
+          "relative_l2": 0.00019169221923220903
+        },
+        {
+          "launch": {
+            "block_queries": 128,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 60.26751708984375,
+          "relative_l2": 0.00019169221923220903
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 8,
+            "query_head_group": 1,
+            "transpose_value_pages": true
+          },
+          "median_ms": 33.320213317871094,
+          "relative_l2": 0.00019169221923220903
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 8,
+            "query_head_group": 8,
+            "transpose_value_pages": true
+          },
+          "median_ms": 31.58464241027832,
+          "relative_l2": 0.00019169221923220903
+        },
+        {
+          "launch": {
+            "block_queries": 256,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": 8192,
+            "num_warps": 8,
+            "query_head_group": 8,
+            "transpose_value_pages": true
+          },
+          "median_ms": 31.125314712524414,
+          "relative_l2": 0.0
+        }
+      ]
+    }
+  ]
+}

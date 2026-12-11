@@ -30,12 +30,13 @@ def main():
                              ("attention", "_attention"), ("softmax", "_softmax")):
                 module = family_kernels(f"lowbit_ops.ops.{op}", device)
                 kernel = getattr(module, name)
-                launches[f"{module.__name__}.{name}"] = stack.enter_context(patch.object(kernel, "run", wraps=kernel.run))
+                launch = stack.enter_context(patch.object(kernel, "run", wraps=kernel.run))
+                launches[f"{module.__name__}.{name}"] = (launch, kernel.fn.__module__)
         check_operators(device, portable=args.verify_family)
-    for name, launch in launches.items():
+    for name, (launch, source) in launches.items():
         if not launch.called:
             raise AssertionError(f"No dispatch to {name}")
-        print(json.dumps({"kernel": name, "launches": launch.call_count}), flush=True)
+        print(json.dumps({"kernel": name, "implementation_module": source, "launches": launch.call_count}), flush=True)
 
 
 def check_operators(device, *, portable):

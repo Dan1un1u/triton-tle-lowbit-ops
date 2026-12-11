@@ -16,7 +16,7 @@ class KernelFamilyTest(unittest.TestCase):
             with self.subTest(runtime=runtime), self.assertRaises(ValueError):
                 kernel_family(SimpleNamespace(type=runtime))
 
-    def test_both_sources_are_packaged_for_every_operator(self):
+    def test_both_dispatch_modules_are_packaged_for_every_operator(self):
         for operator in ("attention", "gemm", "rmsnorm", "softmax", "swiglu"):
             with self.subTest(operator=operator):
                 gpu, npu = [importlib.util.find_spec(f"lowbit_ops.ops.{operator}.{family}").origin

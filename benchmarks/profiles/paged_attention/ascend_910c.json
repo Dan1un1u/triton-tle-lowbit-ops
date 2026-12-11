@@ -1,0 +1,395 @@
+{
+  "version": 1,
+  "target": {
+    "device": "Ascend910_9382",
+    "target": "GPUTarget(backend='npu', arch='Ascend910_9382', warp_size=0)",
+    "torch": "2.10.0+cpu",
+    "torch_npu": "2.10.0",
+    "triton": "3.5.1",
+    "flagtree": "0.7.0+ascend3.5",
+    "kernel_source": "30424b7963c9a7a2eca68c4cf9e6f592945efafefc76006bafb44b8b3bf06ed3"
+  },
+  "timing": "device_graph",
+  "scope": "projected_qkv_with_cache_update",
+  "profiles": [
+    {
+      "workload": {
+        "batch": 1,
+        "heads": 16,
+        "kv_heads": 2,
+        "queries": 8192,
+        "keys": 32768,
+        "query_tokens": 8192,
+        "q_width": 128,
+        "v_width": 128,
+        "page_size": 128,
+        "bits": 8,
+        "pv_int8": true,
+        "output_dtype": "torch.bfloat16",
+        "reuse_value_sums": true,
+        "stage_active_kv": false
+      },
+      "selected": {
+        "launch": {
+          "block_queries": 64,
+          "block_keys": 128,
+          "num_stages": 1,
+          "keys_per_split": null,
+          "num_warps": 4,
+          "query_head_group": 1,
+          "transpose_value_pages": false
+        },
+        "median_ms": 111.34465789794922,
+        "relative_l2": 0.00023570474877487868,
+        "full_relative_l2": 0.00018191403069067746
+      },
+      "candidates": [
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 111.34465789794922,
+          "relative_l2": 0.00023570474877487868
+        },
+        {
+          "launch": {
+            "block_queries": 32,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 2171.462158203125,
+          "relative_l2": 0.00023570474877487868
+        },
+        {
+          "launch": {
+            "block_queries": 128,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "rejected": "MLIRCompilationError: loc(\"/checkout/src/lowbit_ops/ops/attention/npu.py\":32:0): error: ub overflow, requires 4763648 bits while 1572864 bits available! (possible reason: tiling basic block is too large or block number is more than what user expect due to multi-buffer feature is enabled and some ops need extra local buffer.)"
+        },
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 128,
+            "num_stages": 2,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 111.3514633178711,
+          "relative_l2": 0.00023570474877487868
+        },
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": 8192,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 3128.783203125,
+          "relative_l2": 0.00023570474877487868
+        }
+      ]
+    },
+    {
+      "workload": {
+        "batch": 1,
+        "heads": 16,
+        "kv_heads": 2,
+        "queries": 8192,
+        "keys": 8192,
+        "query_tokens": 8192,
+        "q_width": 128,
+        "v_width": 128,
+        "page_size": 128,
+        "bits": 8,
+        "pv_int8": true,
+        "output_dtype": "torch.bfloat16",
+        "reuse_value_sums": true,
+        "stage_active_kv": false
+      },
+      "selected": {
+        "launch": {
+          "block_queries": 64,
+          "block_keys": 128,
+          "num_stages": 2,
+          "keys_per_split": null,
+          "num_warps": 4,
+          "query_head_group": 1,
+          "transpose_value_pages": false
+        },
+        "median_ms": 16.853219985961914,
+        "relative_l2": 0.0,
+        "full_relative_l2": 6.584798393305391e-05
+      },
+      "candidates": [
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 16.871620178222656,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 32,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 302.66070556640625,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 128,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "rejected": "MLIRCompilationError: loc(\"/checkout/src/lowbit_ops/ops/attention/npu.py\":32:0): error: ub overflow, requires 4763648 bits while 1572864 bits available! (possible reason: tiling basic block is too large or block number is more than what user expect due to multi-buffer feature is enabled and some ops need extra local buffer.)"
+        },
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 128,
+            "num_stages": 2,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 16.853219985961914,
+          "relative_l2": 0.0
+        }
+      ]
+    },
+    {
+      "workload": {
+        "batch": 1,
+        "heads": 16,
+        "kv_heads": 2,
+        "queries": 8192,
+        "keys": 16384,
+        "query_tokens": 8192,
+        "q_width": 128,
+        "v_width": 128,
+        "page_size": 128,
+        "bits": 8,
+        "pv_int8": true,
+        "output_dtype": "torch.bfloat16",
+        "reuse_value_sums": true,
+        "stage_active_kv": false
+      },
+      "selected": {
+        "launch": {
+          "block_queries": 64,
+          "block_keys": 128,
+          "num_stages": 2,
+          "keys_per_split": null,
+          "num_warps": 4,
+          "query_head_group": 1,
+          "transpose_value_pages": false
+        },
+        "median_ms": 48.996299743652344,
+        "relative_l2": 0.0002794712781906128,
+        "full_relative_l2": 0.00014552295033354312
+      },
+      "candidates": [
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 49.00123977661133,
+          "relative_l2": 0.0002794712781906128
+        },
+        {
+          "launch": {
+            "block_queries": 32,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 935.3557739257812,
+          "relative_l2": 0.0002794712781906128
+        },
+        {
+          "launch": {
+            "block_queries": 128,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "rejected": "MLIRCompilationError: loc(\"/checkout/src/lowbit_ops/ops/attention/npu.py\":32:0): error: ub overflow, requires 4495616 bits while 1572864 bits available! (possible reason: tiling basic block is too large or block number is more than what user expect due to multi-buffer feature is enabled and some ops need extra local buffer.)"
+        },
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 128,
+            "num_stages": 2,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 48.996299743652344,
+          "relative_l2": 0.0002794712781906128
+        },
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": 8192,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 1335.4432373046875,
+          "relative_l2": 0.0002794712781906128
+        }
+      ]
+    },
+    {
+      "workload": {
+        "batch": 1,
+        "heads": 16,
+        "kv_heads": 2,
+        "queries": 8192,
+        "keys": 24576,
+        "query_tokens": 8192,
+        "q_width": 128,
+        "v_width": 128,
+        "page_size": 128,
+        "bits": 8,
+        "pv_int8": true,
+        "output_dtype": "torch.bfloat16",
+        "reuse_value_sums": true,
+        "stage_active_kv": false
+      },
+      "selected": {
+        "launch": {
+          "block_queries": 64,
+          "block_keys": 128,
+          "num_stages": 1,
+          "keys_per_split": null,
+          "num_warps": 4,
+          "query_head_group": 1,
+          "transpose_value_pages": false
+        },
+        "median_ms": 79.81571960449219,
+        "relative_l2": 0.0,
+        "full_relative_l2": 0.0001693697413429618
+      },
+      "candidates": [
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 79.81571960449219,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 32,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 1569.99169921875,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 128,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "rejected": "MLIRCompilationError: loc(\"/checkout/src/lowbit_ops/ops/attention/npu.py\":32:0): error: ub overflow, requires 4763648 bits while 1572864 bits available! (possible reason: tiling basic block is too large or block number is more than what user expect due to multi-buffer feature is enabled and some ops need extra local buffer.)"
+        },
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 128,
+            "num_stages": 2,
+            "keys_per_split": null,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 79.91993713378906,
+          "relative_l2": 0.0
+        },
+        {
+          "launch": {
+            "block_queries": 64,
+            "block_keys": 128,
+            "num_stages": 1,
+            "keys_per_split": 8192,
+            "num_warps": 4,
+            "query_head_group": 1,
+            "transpose_value_pages": false
+          },
+          "median_ms": 2241.173583984375,
+          "relative_l2": 0.0
+        }
+      ]
+    }
+  ]
+}
