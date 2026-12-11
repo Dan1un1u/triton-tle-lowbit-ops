@@ -20,8 +20,9 @@ class P800ReplayComparisonTest(unittest.TestCase):
         self.custom = json.loads((EVIDENCE / "device-route-pairs.json").read_text(encoding="utf-8"))
         self.official = json.loads((EVIDENCE / "card7-bf16.json").read_text(encoding="utf-8"))
         self.custom["device_uuid"] = self.official["device_uuid"] = "GPU-test-card"
-        self.tmp = self.enterContext(tempfile.TemporaryDirectory())
-        self.root = Path(self.tmp)
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
         self.bf16 = self.root / "bf16.json"
 
     def compare(self, official):
