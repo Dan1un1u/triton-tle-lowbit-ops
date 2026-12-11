@@ -1,0 +1,94 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+namespace {
+constexpr int width = 128;
+constexpr int words = width / 2;
+constexpr int cache_heads = 4;
+constexpr int page_tokens = 128;
+
+__device__ inline uint32x16_t encode_lanes(float32x16_t value, float inverse) {
+    const auto bounded = vvmax_float32x16((float32x16_t)-127.f,
+        vvmin_float32x16((float32x16_t)127.f, value * inverse));
+    return (__builtin_bit_cast(uint32x16_t, bounded + 12582912.f) - 0x4b400000u) & 255u;
+}
+
+__device__ inline uint32x16_t code_pairs(uint32x16_t word, float inverse) {
+    const auto low = __builtin_bit_cast(float32x16_t, word << 16);
+    const auto high = __builtin_bit_cast(float32x16_t, word & 0xffff0000u);
+    return encode_lanes(low, inverse) | (encode_lanes(high, inverse) << 8);
+}
+}
+
+extern "C" __device__ void quantize_decode_qkv_native(
+    _global_ptr_ const unsigned short* query, _global_ptr_ const unsigned short* key,
+    _global_ptr_ const unsigned short* value, _global_ptr_ const long long* slot,
+    _global_ptr_ signed char* q_codes, _global_ptr_ float* q_scales,
+    _global_ptr_ signed char* k_codes, _global_ptr_ float* k_scales,
+    _global_ptr_ signed char* v_codes, _global_ptr_ float* v_scales,
+    int task, int rows_per_task, int q_stride, int k_stride, int v_stride, int capacity,
+    int k_code_page, int k_scale_page, int v_code_page, int v_scale_page,
+    int k_head_major, int v_head_major) {
+    __local__ __attribute__((aligned(64))) unsigned int input[words];
+    __local__ __attribute__((aligned(64))) unsigned int encoded[width / 4];
+    __local__ __attribute__((aligned(64))) long long cache_slot;
+    __local__ float step;
+    const int first = task * rows_per_task;
+    const int end = first + rows_per_task < 40 ? first + rows_per_task : 40;
+    for (int row = first + core_id(); row < end; row += core_num()) {
+        const bool is_q = row < 32;
+        const bool is_k = row >= 32 && row < 36;
+        const int head = row % cache_heads;
+        const auto* input_row = is_q ? query + row * q_stride :
+            is_k ? key + head * k_stride : value + head * v_stride;
+        GM2LM_ASYNC(input_row, input, sizeof(input));
+        if (!is_q) GM2LM_ASYNC(slot, &cache_slot, sizeof(cache_slot));
+        mfence_lm_gm();
+        if (!is_q && (cache_slot < 0 || cache_slot >= capacity)) continue;
+
+        int32x16_t peak_bits = (int32x16_t)0;
+        for (int word = 0; word < words; word += 16) {
+            const auto lanes = vload_lm_uint32x16_mz(input + word, -1);
+            const auto low = __builtin_bit_cast(int32x16_t, lanes & 0x7fffu);
+            const auto high = __builtin_bit_cast(int32x16_t, (lanes >> 16) & 0x7fffu);
+            peak_bits = vvmax_int32x16(peak_bits, vvmax_int32x16(low, high));
+        }
+        const auto peak = __builtin_xpu_bitcast_to_float(
+            static_cast<unsigned int>(vrmax_int32x16(peak_bits)) << 16);
+        step = peak > 0.f ? peak * (1.f / 127.f) : 1.f;
+        const float inverse = 1.f / step;
+        for (int word = 0; word < words; word += 16) {
+            const auto lanes = vload_lm_uint32x16_mz(input + word, -1);
+            vstore_lm_uint32x16_mz(input + word, code_pairs(lanes, inverse), -1);
+        }
+        mfence_lm_gm();
+        for (int word = 0; word < width / 4; ++word) {
+            encoded[word] = (input[2 * word] & 0xffffu) | (input[2 * word + 1] << 16);
+        }
+        mfence_lm_gm();
+
+        auto* codes = q_codes;
+        auto* scales = q_scales;
+        if (is_q) {
+            codes += row * width;
+            scales += row;
+        } else {
+            const auto page = cache_slot / page_tokens;
+            const int token = cache_slot % page_tokens;
+            const int position = token * cache_heads + head;
+            if (is_k) {
+                const int scalar = k_head_major ? head * page_tokens + token : position;
+                codes = k_codes + page * k_code_page + position * width;
+                scales = k_scales + page * k_scale_page + scalar;
+            } else {
+                const int scalar = v_head_major ? head * page_tokens + token : position;
+                codes = v_codes + page * v_code_page + position * width;
+                scales = v_scales + page * v_scale_page + scalar;
+            }
+        }
+        LM2GM_ASYNC(encoded, codes, sizeof(encoded));
+        LM2GM_ASYNC(&step, scales, sizeof(step));
+        mfence_lm_gm();
+    }
+}
+

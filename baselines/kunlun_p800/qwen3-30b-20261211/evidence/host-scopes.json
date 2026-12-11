@@ -1,0 +1,2315 @@
+{
+  "prefill": {
+    "P1": {
+      "window_ms": 541.3110078125,
+      "hosts": {
+        "BOUNDED_ROUTES_SUBMIT": {
+          "n": 48,
+          "host_scope_ms": 4.8182490234375,
+          "recorded_device_overlap_ms": 4.4836953125,
+          "device_uncovered_ms": 0.3345537109375,
+          "median_scope_us": 99.7255859375
+        },
+        "COMPACT_COMPUTE_SUBMIT": {
+          "n": 48,
+          "host_scope_ms": 29.4167646484375,
+          "recorded_device_overlap_ms": 27.68556640625,
+          "device_uncovered_ms": 1.7311982421875,
+          "median_scope_us": 610.93212890625
+        },
+        "RANGE_FLAGS_READ": {
+          "n": 48,
+          "host_scope_ms": 157.37994140625,
+          "recorded_device_overlap_ms": 155.422833984375,
+          "device_uncovered_ms": 1.957107421875,
+          "median_scope_us": 3275.5439453125
+        },
+        "REPAIR_PLAN": {
+          "n": 48,
+          "host_scope_ms": 2.497935546875,
+          "recorded_device_overlap_ms": 0.0,
+          "device_uncovered_ms": 2.497935546875,
+          "median_scope_us": 50.14501953125
+        },
+        "REPAIR_SUBMIT": {
+          "n": 5,
+          "host_scope_ms": 11.2451923828125,
+          "recorded_device_overlap_ms": 6.290486328125,
+          "device_uncovered_ms": 4.9547060546875,
+          "median_scope_us": 577.091796875
+        },
+        "ROUTE_GATHER_SUBMIT": {
+          "n": 48,
+          "host_scope_ms": 2.16620703125,
+          "recorded_device_overlap_ms": 1.4912958984375,
+          "device_uncovered_ms": 0.6749111328125,
+          "median_scope_us": 44.42041015625
+        },
+        "SCALE_CHECK_READ": {
+          "n": 48,
+          "host_scope_ms": 155.31872265625,
+          "recorded_device_overlap_ms": 153.481041015625,
+          "device_uncovered_ms": 1.837681640625,
+          "median_scope_us": 3295.93408203125
+        },
+        "SCALE_CHECK_SUBMIT": {
+          "n": 48,
+          "host_scope_ms": 5.1018447265625,
+          "recorded_device_overlap_ms": 5.0242001953125,
+          "device_uncovered_ms": 0.07764453125,
+          "median_scope_us": 105.0302734375
+        }
+      },
+      "device": [
+        [
+          "p800_critical_early_kv",
+          136.9122880859375,
+          48
+        ],
+        [
+          "expert_gate_pair_swiglu",
+          69.31271386718751,
+          48
+        ],
+        [
+          "expert_down_route_prefix",
+          60.23645800781249,
+          48
+        ],
+        [
+          "_encode_bounded",
+          19.506400390624997,
+          48
+        ],
+        [
+          "sram_code_scheduled_norm",
+          18.514629882812503,
+          95
+        ],
+        [
+          "dense_qkv_exact_scale",
+          18.087400390625007,
+          48
+        ],
+        [
+          "_p800_prefill_proj",
+          16.9166181640625,
+          48
+        ],
+        [
+          "p�z<�",
+          14.876200195312496,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::index_select_tn<signed char, long>(signed char const*, long const*, signed char*, long, long, long)",
+          12.425344726562516,
+          240
+        ],
+        [
+          "encode_prefill_o_vector",
+          11.4678515625,
+          48
+        ],
+        [
+          "prefill_head_pipeline",
+          11.167598632812505,
+          96
+        ],
+        [
+          "normalize",
+          10.20297265625,
+          48
+        ],
+        [
+          "quantize_vector",
+          8.692936523437501,
+          48
+        ],
+        [
+          "combine_routes",
+          8.3847373046875,
+          48
+        ],
+        [
+          "order_peaks_vector",
+          7.0727958984375014,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::index_select_mt<int, long>(int const*, long const*, int*, long, long, long)",
+          6.081760742187496,
+          289
+        ],
+        [
+          "pack_prefill_kv",
+          5.690818359375001,
+          96
+        ],
+        [
+          "_ZN7xinfer333infer_rotary_embedding_continuousI8bfloat16S1_lLb1",
+          5.3236103515625,
+          48
+        ],
+        [
+          "_ZN7xinfer321moe_softmax_topk_normI8bfloat16fiLb1EEEvPKT_PT1_PT",
+          4.820280273437501,
+          48
+        ],
+        [
+          "read_pages",
+          4.373958007812501,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::index_select_tn<short, long>(short const*, long const*, short*, long, long, long)",
+          3.182121093749998,
+          48
+        ],
+        [
+          "_quantize_packed_norm",
+          2.8909912109375,
+          1
+        ],
+        [
+          "resident_selected",
+          2.7548212890624995,
+          65
+        ],
+        [
+          "copy_repaired",
+          2.735848632812501,
+          34
+        ],
+        [
+          "_rmsnorm",
+          2.1224619140625,
+          1
+        ],
+        [
+          "_ZN10xblas_xpu319fc_bf16_rn_one_loopI27ArgsJL1_5089895436789239",
+          1.9633164062499997,
+          49
+        ],
+        [
+          "_ZN14xpukernel_xpu346sort_stable_int_idx_radix8_m_per_multi_clu",
+          1.7051416015625,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::index_select_mt<long, long>(long const*, long const*, long*, long, long, long)",
+          1.41291015625,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::remainder_scalar<long>(long const*, long, long*, long)",
+          1.3518476562500015,
+          49
+        ],
+        [
+          "xpukernel_xpu3::broadcast_mtn_kl3(signed char const*, signed char*, long, long, long)",
+          1.2937558593749996,
+          96
+        ],
+        [
+          "_ZN14xpukernel_xpu311scatter_srcIiiLb0EEEvPKT_S3_PKT0_PS1_PKlS9",
+          1.0766757812500005,
+          48
+        ],
+        [
+          "xpukernel_xpu3::strided_slice_copy2d(signed char const*, signed char*, long, long, long, long)",
+          0.9035537109374997,
+          48
+        ],
+        [
+          "_scale_chunk_max",
+          0.7674677734375002,
+          48
+        ],
+        [
+          "merge",
+          0.7624628906250001,
+          48
+        ],
+        [
+          "order_jobs",
+          0.7614619140625001,
+          48
+        ],
+        [
+          "_route_plan_bounded",
+          0.7604589843750003,
+          48
+        ],
+        [
+          "check",
+          0.7534677734374995,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<float, float16>(float const*, float16*, long)",
+          0.6822910156249994,
+          144
+        ],
+        [
+          "xpukernel_xpu3::memcpy_2d(char const*, long, char*, long, long, long)",
+          0.6463486328125009,
+          96
+        ],
+        [
+          "_raw_qscale",
+          0.5843359375,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<int, long>(int const*, long*, long)",
+          0.49519433593750034,
+          148
+        ],
+        [
+          "_route_extents_sorted",
+          0.43423632812500007,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::transpose_0213_cluster<signed char>(signed char const*, signed char*, long, long, long, long)",
+          0.41321582031250026,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<long, int>(long const*, int*, long)",
+          0.38814941406249986,
+          97
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<long, float>(long const*, float*, long)",
+          0.3811875000000004,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_scalar<2, float, float, false, float>(float const*, float*)",
+          0.30610156250000015,
+          101
+        ],
+        [
+          "prefill_boundary_norm",
+          0.251171875,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu310reduce_mtnILi0EffEEvPKT0_PT1_lll11ReducePa",
+          0.24811035156250008,
+          56
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_scalar<0, float, float, true, float>(float const*, float*)",
+          0.24304980468750018,
+          96
+        ],
+        [
+          "void xpukernel_xpu3::reduce_mt<3, float, float>(float const*, float*, long, long, ReduceParam)",
+          0.2390947265625003,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_scalar<3, float, float, true, float>(float const*, float*)",
+          0.22909375000000026,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::clamp<float>(float const*, float*, long, float, float)",
+          0.22005664062500024,
+          82
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_n_nk<2, false, float, float, float, float>(float const*, float const*)",
+          0.21910839843750002,
+          34
+        ],
+        [
+          "xpukernel_xpu3::sort_stable_radix_convert_or_deconvert<signed char>",
+          0.21902636718750013,
+          96
+        ],
+        [
+          "void xpukernel_xpu3::log_nvidia_like<float>(float const*, float*, long)",
+          0.21609375000000025,
+          48
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi0EffffEEvPKT0_PKT3_PT2",
+          0.19108984375000018,
+          48
+        ],
+        [
+          "xpukernel_xpu3::memcpy_1d(char const*, char*, long)",
+          0.15505468749999998,
+          50
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi2048EEEvPa12KernelPara",
+          0.15005273437499994,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<int, signed char>(int const*, signed char*, long)",
+          0.14204492187499992,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<signed char, int>(signed char const*, int*, long)",
+          0.10400781250000003,
+          48
+        ],
+        [
+          "_scale_guard_mask",
+          0.10200585937500004,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<float16, float>(float16 const*, float*, long)",
+          0.09000000000000007,
+          48
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_mk_mnkILi3ELb1EffffEEvPKT1_PKT",
+          0.08803124999999998,
+          28
+        ],
+        [
+          "_ZN14xpukernel_xpu310reduce_mtnILi2EffEEvPKT0_PT1_lll11ReducePa",
+          0.08302636718749996,
+          28
+        ],
+        [
+          "void xpukernel_xpu3::exp_fwd_kl<float>(float const*, float*, long)",
+          0.07800976562500003,
+          34
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi2EffffEEvPKT0_PKT3_PT2",
+          0.07500683593750003,
+          34
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_mk_mnkILi1ELb1EffffEEvPKT1_PKT",
+          0.074017578125,
+          28
+        ],
+        [
+          "void xpukernel_xpu3::host2device_async<32>(signed char*, KernelParams)",
+          0.06700000000000005,
+          50
+        ],
+        [
+          "_ZN14xpukernel_xpu39reduce_tnILi0EffEEvPKT0_PT1_lll11ReducePara",
+          0.050021484375,
+          12
+        ],
+        [
+          "void xpukernel_xpu3::embedding_fwd<long>(long const*, char const*, char*, long, long, long, long)",
+          0.0330224609375,
+          1
+        ],
+        [
+          "async_dma",
+          0.029006835937500003,
+          10
+        ],
+        [
+          "xpukernel_xpu3::strided_slice_single_dim_kl(signed char const*, signed char*, long, long, long, long, long, long, long)",
+          0.025009765625,
+          5
+        ],
+        [
+          "void xpukernel_xpu3::sort_large_m<long, long>(long const*, long*, long*, long, long, bool)",
+          0.022013671875,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu39reduce_tnILi2EffEEvPKT0_PT1_lll11ReducePara",
+          0.022009765625,
+          6
+        ],
+        [
+          "get_cluster_clock(unsigned long long volatile*)",
+          0.020008789062499997,
+          4
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_k_nk<3, true, float, float, float, float>(float const*, float const*)",
+          0.0190068359375,
+          6
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_k_nk<1, true, float, float, float, float>(float const*, float const*)",
+          0.0170048828125,
+          6
+        ],
+        [
+          "void xpukernel_xpu3::reduce_1d<6, bool, bool>(bool const*, bool*, long, AuxParam)",
+          0.0130048828125,
+          4
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi16EbbbbEEvPKT0_PKT3_PT",
+          0.011000000000000001,
+          6
+        ],
+        [
+          "xinfer3::infer_compute_slot_mapping(long const*, int const*, long const*, int const*, long, long, long, long, long, long, long, long)",
+          0.0060029296875,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_n1_1kILi0ELb0EllllEEvPKT1_PKT4",
+          0.0060029296875,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi12EllLb1EbEEvPKT0_PT3",
+          0.0050009765625,
+          2
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi14EllLb1EbEEvPKT0_PT3",
+          0.004001953125,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::constant<int>(char*, long, int)",
+          0.004,
+          2
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi0EllllEEvPKT0_PKT3_PT2",
+          0.0030009765625,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::cumsum_mt1<long>(long const*, long*, bool, bool, long, long)",
+          0.0030009765625,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi1EllllEEvPKT0_PKT3_PT2",
+          0.0030009765625,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi13EllLb1EbEEvPKT0_PT3",
+          0.0030009765625,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi0EiiiiEEvPKT0_PKT3_PT2",
+          0.002,
+          1
+        ],
+        [
+          "void xpu3::host2device_async<32>(signed char*, KernelParams<32>, int)",
+          0.002,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_scalar<1, int, int, true, int>(int const*, int*)",
+          0.002,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::clamp<int>(int const*, int*, long, int, int)",
+          0.002,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::arange<long, long>(long*, long, long, long)",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi10EllLb0EbEEvPKT0_PT3",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi11EllLb1EbEEvPKT0_PT3",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi10EllblEEvPKT0_PKT3_PT",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi10EiiLb0EbEEvPKT0_PT3",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi512EEEvPa12KernelParam",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi384EEEvPa12KernelParam",
+          0.002,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::index_select_tn<short, int>(short const*, int const*, short*, long, long, long)",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi8EEEvPa12KernelParamsI",
+          0.001,
+          1
+        ]
+      ]
+    },
+    "P2": {
+      "window_ms": 780.508810546875,
+      "hosts": {
+        "BOUNDED_ROUTES_SUBMIT": {
+          "n": 48,
+          "host_scope_ms": 4.935583984375,
+          "recorded_device_overlap_ms": 2.827220703125,
+          "device_uncovered_ms": 2.10836328125,
+          "median_scope_us": 102.70068359375
+        },
+        "COMPACT_COMPUTE_SUBMIT": {
+          "n": 48,
+          "host_scope_ms": 29.9216669921875,
+          "recorded_device_overlap_ms": 28.4987783203125,
+          "device_uncovered_ms": 1.422888671875,
+          "median_scope_us": 621.3369140625
+        },
+        "RANGE_FLAGS_READ": {
+          "n": 48,
+          "host_scope_ms": 368.89477734375,
+          "recorded_device_overlap_ms": 366.5462373046875,
+          "device_uncovered_ms": 2.3485400390625,
+          "median_scope_us": 7675.7109375
+        },
+        "REPAIR_PLAN": {
+          "n": 48,
+          "host_scope_ms": 2.9216748046875,
+          "recorded_device_overlap_ms": 0.0,
+          "device_uncovered_ms": 2.9216748046875,
+          "median_scope_us": 56.419921875
+        },
+        "REPAIR_SUBMIT": {
+          "n": 12,
+          "host_scope_ms": 25.05169140625,
+          "recorded_device_overlap_ms": 17.9620791015625,
+          "device_uncovered_ms": 7.0896123046875,
+          "median_scope_us": 1368.97900390625
+        },
+        "ROUTE_GATHER_SUBMIT": {
+          "n": 48,
+          "host_scope_ms": 2.2080087890625,
+          "recorded_device_overlap_ms": 1.19780078125,
+          "device_uncovered_ms": 1.0102080078125,
+          "median_scope_us": 45.97021484375
+        },
+        "SCALE_CHECK_READ": {
+          "n": 48,
+          "host_scope_ms": 163.8834326171875,
+          "recorded_device_overlap_ms": 161.877693359375,
+          "device_uncovered_ms": 2.0057392578125,
+          "median_scope_us": 3340.90869140625
+        },
+        "SCALE_CHECK_SUBMIT": {
+          "n": 48,
+          "host_scope_ms": 5.2013623046875,
+          "recorded_device_overlap_ms": 5.1955439453125,
+          "device_uncovered_ms": 0.005818359375,
+          "median_scope_us": 108.18994140625
+        }
+      },
+      "device": [
+        [
+          "p800_critical_early_kv",
+          352.0755654296875,
+          48
+        ],
+        [
+          "expert_gate_pair_swiglu",
+          69.29570605468749,
+          48
+        ],
+        [
+          "expert_down_route_prefix",
+          60.14940039062502,
+          48
+        ],
+        [
+          "_encode_bounded",
+          19.606465820312497,
+          48
+        ],
+        [
+          "sram_code_scheduled_norm",
+          18.415563476562504,
+          95
+        ],
+        [
+          "dense_qkv_exact_scale",
+          18.089403320312503,
+          48
+        ],
+        [
+          "_p800_prefill_proj",
+          16.901609375000003,
+          48
+        ],
+        [
+          "resident_selected",
+          16.243021484375017,
+          144
+        ],
+        [
+          "void xpukernel_xpu3::index_select_tn<signed char, long>(signed char const*, long const*, signed char*, long, long, long)",
+          12.62945605468752,
+          240
+        ],
+        [
+          "encode_prefill_o_vector",
+          11.477860351562502,
+          48
+        ],
+        [
+          "prefill_head_pipeline",
+          11.161593750000005,
+          96
+        ],
+        [
+          "@��C�",
+          11.0225478515625,
+          48
+        ],
+        [
+          "normalize",
+          10.194966796875,
+          48
+        ],
+        [
+          "quantize_vector",
+          8.667920898437497,
+          48
+        ],
+        [
+          "combine_routes",
+          8.38673828125,
+          48
+        ],
+        [
+          "read_pages",
+          7.269952148437498,
+          48
+        ],
+        [
+          "order_peaks_vector",
+          7.068798828124999,
+          48
+        ],
+        [
+          "copy_repaired",
+          6.615481445312499,
+          72
+        ],
+        [
+          "void xpukernel_xpu3::index_select_mt<int, long>(int const*, long const*, int*, long, long, long)",
+          6.185851562499989,
+          289
+        ],
+        [
+          "pack_prefill_kv",
+          5.7218388671875005,
+          96
+        ],
+        [
+          "_ZN7xinfer333infer_rotary_embedding_continuousI8bfloat16S1_lLb1",
+          5.323612304687498,
+          48
+        ],
+        [
+          "_ZN7xinfer321moe_softmax_topk_normI8bfloat16fiLb1EEEvPKT_PT1_PT",
+          4.801264648437503,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::index_select_tn<short, long>(short const*, long const*, short*, long, long, long)",
+          3.1841259765624983,
+          48
+        ],
+        [
+          "_quantize_packed_norm",
+          2.89799609375,
+          1
+        ],
+        [
+          "xpukernel_xpu3::broadcast_mtn_kl3(signed char const*, signed char*, long, long, long)",
+          2.2464423828125,
+          96
+        ],
+        [
+          "_rmsnorm",
+          2.1234619140625,
+          1
+        ],
+        [
+          "_ZN10xblas_xpu319fc_bf16_rn_one_loopI27ArgsJL1_5089895436789239",
+          1.9483085937499995,
+          49
+        ],
+        [
+          "_ZN14xpukernel_xpu346sort_stable_int_idx_radix8_m_per_multi_clu",
+          1.6941328124999997,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::index_select_mt<long, long>(long const*, long const*, long*, long, long, long)",
+          1.4139111328124996,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::remainder_scalar<long>(long const*, long, long*, long)",
+          1.3538496093750012,
+          49
+        ],
+        [
+          "check",
+          1.118716796875,
+          48
+        ],
+        [
+          "_ZN14xpukernel_xpu311scatter_srcIiiLb0EEEvPKT_S3_PKT0_PS1_PKlS9",
+          1.0786777343750005,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_n_nk<2, false, float, float, float, float>(float const*, float const*)",
+          1.068634765625,
+          72
+        ],
+        [
+          "xpukernel_xpu3::memcpy_2d(char const*, long, char*, long, long, long)",
+          1.0075654296874987,
+          96
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<float, float16>(float const*, float16*, long)",
+          0.9924999999999998,
+          144
+        ],
+        [
+          "xpukernel_xpu3::strided_slice_copy2d(signed char const*, signed char*, long, long, long, long)",
+          0.9125624999999997,
+          48
+        ],
+        [
+          "_scale_chunk_max",
+          0.7994990234374997,
+          48
+        ],
+        [
+          "merge",
+          0.7764697265625002,
+          48
+        ],
+        [
+          "_ZN14xpukernel_xpu310reduce_mtnILi0EffEEvPKT0_PT1_lll11ReducePa",
+          0.7754072265624994,
+          106
+        ],
+        [
+          "_route_plan_bounded",
+          0.7704677734375001,
+          48
+        ],
+        [
+          "order_jobs",
+          0.7614619140625,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::transpose_0213_cluster<signed char>(signed char const*, signed char*, long, long, long, long)",
+          0.7064082031250004,
+          48
+        ],
+        [
+          "_raw_qscale",
+          0.5863378906249999,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<int, long>(int const*, long*, long)",
+          0.48318066406250026,
+          148
+        ],
+        [
+          "_route_extents_sorted",
+          0.4292304687500001,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<long, int>(long const*, int*, long)",
+          0.383146484375,
+          97
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<long, float>(long const*, float*, long)",
+          0.3811884765625004,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_scalar<2, float, float, false, float>(float const*, float*)",
+          0.3150966796874998,
+          108
+        ],
+        [
+          "void xpukernel_xpu3::clamp<float>(float const*, float*, long, float, float)",
+          0.2840439453125001,
+          120
+        ],
+        [
+          "prefill_boundary_norm",
+          0.248169921875,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_scalar<0, float, float, true, float>(float const*, float*)",
+          0.24104785156250016,
+          96
+        ],
+        [
+          "void xpukernel_xpu3::reduce_mt<3, float, float>(float const*, float*, long, long, ReduceParam)",
+          0.2360947265625003,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_scalar<3, float, float, true, float>(float const*, float*)",
+          0.22309375000000026,
+          48
+        ],
+        [
+          "xpukernel_xpu3::sort_stable_radix_convert_or_deconvert<signed char>",
+          0.22102832031250014,
+          96
+        ],
+        [
+          "void xpukernel_xpu3::log_nvidia_like<float>(float const*, float*, long)",
+          0.21409375000000025,
+          48
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi0EffffEEvPKT0_PKT3_PT2",
+          0.19008886718750018,
+          48
+        ],
+        [
+          "_ZN14xpukernel_xpu39reduce_tnILi0EffEEvPKT0_PT1_lll11ReducePara",
+          0.18608886718750003,
+          38
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_mk_mnkILi3ELb1EffffEEvPKT1_PKT",
+          0.1840761718750001,
+          53
+        ],
+        [
+          "_ZN14xpukernel_xpu310reduce_mtnILi2EffEEvPKT0_PT1_lll11ReducePa",
+          0.17907128906250006,
+          53
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi2EffffEEvPKT0_PKT3_PT2",
+          0.17102636718750008,
+          72
+        ],
+        [
+          "void xpukernel_xpu3::exp_fwd_kl<float>(float const*, float*, long)",
+          0.16802343750000007,
+          72
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_mk_mnkILi1ELb1EffffEEvPKT1_PKT",
+          0.15805078124999997,
+          53
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi2048EEEvPa12KernelPara",
+          0.1570595703125,
+          48
+        ],
+        [
+          "xpukernel_xpu3::memcpy_1d(char const*, char*, long)",
+          0.15004882812499995,
+          50
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<int, signed char>(int const*, signed char*, long)",
+          0.1400429687499999,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::constant<float>(char*, long, float)",
+          0.11601953124999999,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<signed char, int>(signed char const*, int*, long)",
+          0.10901269531250002,
+          48
+        ],
+        [
+          "_scale_guard_mask",
+          0.10400781250000005,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<float16, float>(float16 const*, float*, long)",
+          0.09000097656250006,
+          48
+        ],
+        [
+          "_ZN14xpukernel_xpu39reduce_tnILi2EffEEvPKT0_PT1_lll11ReducePara",
+          0.0720322265625,
+          19
+        ],
+        [
+          "void xpukernel_xpu3::host2device_async<32>(signed char*, KernelParams)",
+          0.06500000000000004,
+          52
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_k_nk<3, true, float, float, float, float>(float const*, float const*)",
+          0.0630244140625,
+          19
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_k_nk<1, true, float, float, float, float>(float const*, float const*)",
+          0.053014648437500006,
+          19
+        ],
+        [
+          "void xpukernel_xpu3::embedding_fwd<long>(long const*, char const*, char*, long, long, long, long)",
+          0.032021484375,
+          1
+        ],
+        [
+          "async_dma",
+          0.026007812499999998,
+          8
+        ],
+        [
+          "xpukernel_xpu3::strided_slice_single_dim_kl(signed char const*, signed char*, long, long, long, long, long, long, long)",
+          0.024009765625,
+          5
+        ],
+        [
+          "void xpukernel_xpu3::sort_large_m<long, long>(long const*, long*, long*, long, long, bool)",
+          0.0210126953125,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::reduce_1d<6, bool, bool>(bool const*, bool*, long, AuxParam)",
+          0.01200390625,
+          4
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi16EbbbbEEvPKT0_PKT3_PT",
+          0.01,
+          6
+        ],
+        [
+          "get_cluster_clock(unsigned long long volatile*)",
+          0.0080029296875,
+          2
+        ],
+        [
+          "xinfer3::infer_compute_slot_mapping(long const*, int const*, long const*, int const*, long, long, long, long, long, long, long, long)",
+          0.0060029296875,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_n1_1kILi0ELb0EllllEEvPKT1_PKT4",
+          0.0060029296875,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi12EllLb1EbEEvPKT0_PT3",
+          0.006001953125,
+          2
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi1024EEEvPa12KernelPara",
+          0.006001953125,
+          2
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi14EllLb1EbEEvPKT0_PT3",
+          0.004001953125,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi0EllllEEvPKT0_PKT3_PT2",
+          0.0030009765625,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::arange<long, long>(long*, long, long, long)",
+          0.0030009765625,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi1EllllEEvPKT0_PKT3_PT2",
+          0.0030009765625,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::constant<int>(char*, long, int)",
+          0.002,
+          2
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi0EiiiiEEvPKT0_PKT3_PT2",
+          0.002,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_scalar<1, int, int, true, int>(int const*, int*)",
+          0.002,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::cumsum_mt1<long>(long const*, long*, bool, bool, long, long)",
+          0.002,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::clamp<int>(int const*, int*, long, int, int)",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi10EllLb0EbEEvPKT0_PT3",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi11EllLb1EbEEvPKT0_PT3",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi10EllblEEvPKT0_PKT3_PT",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi13EllLb1EbEEvPKT0_PT3",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi10EiiLb0EbEEvPKT0_PT3",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi512EEEvPa12KernelParam",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi8EEEvPa12KernelParamsI",
+          0.002,
+          2
+        ],
+        [
+          "void xpukernel_xpu3::host2device_async<64>(signed char*, KernelParams)",
+          0.002,
+          2
+        ],
+        [
+          "void xpukernel_xpu3::index_select_tn<short, int>(short const*, int const*, short*, long, long, long)",
+          0.002,
+          1
+        ],
+        [
+          "void xpu3::host2device_async<32>(signed char*, KernelParams<32>, int)",
+          0.001,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi128EEEvPa12KernelParam",
+          0.001,
+          1
+        ]
+      ]
+    },
+    "P3": {
+      "window_ms": 1005.278154296875,
+      "hosts": {
+        "BOUNDED_ROUTES_SUBMIT": {
+          "n": 48,
+          "host_scope_ms": 4.9985439453125,
+          "recorded_device_overlap_ms": 1.280796875,
+          "device_uncovered_ms": 3.7177470703125,
+          "median_scope_us": 103.50048828125
+        },
+        "COMPACT_COMPUTE_SUBMIT": {
+          "n": 48,
+          "host_scope_ms": 31.6749814453125,
+          "recorded_device_overlap_ms": 28.4810693359375,
+          "device_uncovered_ms": 3.193912109375,
+          "median_scope_us": 611.73681640625
+        },
+        "RANGE_FLAGS_READ": {
+          "n": 48,
+          "host_scope_ms": 585.2448935546875,
+          "recorded_device_overlap_ms": 582.59352734375,
+          "device_uncovered_ms": 2.6513662109375,
+          "median_scope_us": 12203.337890625
+        },
+        "REPAIR_PLAN": {
+          "n": 48,
+          "host_scope_ms": 3.1916572265625,
+          "recorded_device_overlap_ms": 0.0,
+          "device_uncovered_ms": 3.1916572265625,
+          "median_scope_us": 61.625
+        },
+        "REPAIR_SUBMIT": {
+          "n": 10,
+          "host_scope_ms": 18.9972724609375,
+          "recorded_device_overlap_ms": 14.5955888671875,
+          "device_uncovered_ms": 4.40168359375,
+          "median_scope_us": 1090.2978515625
+        },
+        "ROUTE_GATHER_SUBMIT": {
+          "n": 48,
+          "host_scope_ms": 2.2048603515625,
+          "recorded_device_overlap_ms": 1.17828515625,
+          "device_uncovered_ms": 1.0265751953125,
+          "median_scope_us": 46.1650390625
+        },
+        "SCALE_CHECK_READ": {
+          "n": 48,
+          "host_scope_ms": 173.6177314453125,
+          "recorded_device_overlap_ms": 171.546970703125,
+          "device_uncovered_ms": 2.0707607421875,
+          "median_scope_us": 3466.6845703125
+        },
+        "SCALE_CHECK_SUBMIT": {
+          "n": 48,
+          "host_scope_ms": 5.2500859375,
+          "recorded_device_overlap_ms": 5.2486982421875,
+          "device_uncovered_ms": 0.0013876953125,
+          "median_scope_us": 108.79541015625
+        }
+      },
+      "device": [
+        [
+          "p800_history_640_depth3",
+          547.8154326171875,
+          96
+        ],
+        [
+          "expert_gate_pair_swiglu",
+          69.24066406249997,
+          48
+        ],
+        [
+          "expert_down_route_prefix",
+          60.00530078124999,
+          48
+        ],
+        [
+          "resident_selected",
+          19.578366210937517,
+          104
+        ],
+        [
+          "_encode_bounded",
+          19.4993974609375,
+          48
+        ],
+        [
+          "cohort_calibrate_pipeline2",
+          19.42333007812499,
+          48
+        ],
+        [
+          "sram_code_scheduled_norm",
+          18.618701171875,
+          95
+        ],
+        [
+          "dense_qkv_exact_scale",
+          18.0934072265625,
+          48
+        ],
+        [
+          "compact_guard",
+          17.159769531250003,
+          48
+        ],
+        [
+          "_p800_prefill_proj",
+          16.911614257812495,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::index_select_tn<signed char, long>(signed char const*, long const*, signed char*, long, long, long)",
+          11.94405566406252,
+          192
+        ],
+        [
+          "normalize_scatter",
+          11.80807031249999,
+          48
+        ],
+        [
+          "encode_prefill_o_vector",
+          11.5739228515625,
+          48
+        ],
+        [
+          "prefill_head_pipeline",
+          11.162594726562505,
+          96
+        ],
+        [
+          "pack_prefill_query",
+          11.096597656249997,
+          48
+        ],
+        [
+          "read_kv_pages",
+          10.4061240234375,
+          48
+        ],
+        [
+          "combine_routes",
+          8.385733398437498,
+          48
+        ],
+        [
+          "order_peaks_vector",
+          7.104824218749998,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::index_select_mt<int, long>(int const*, long const*, int*, long, long, long)",
+          6.45501953124999,
+          289
+        ],
+        [
+          "pack_prefill_kv",
+          5.649787109375,
+          96
+        ],
+        [
+          "_ZN7xinfer333infer_rotary_embedding_continuousI8bfloat16S1_lLb1",
+          5.32961328125,
+          48
+        ],
+        [
+          "copy_repaired",
+          5.006392578124999,
+          52
+        ],
+        [
+          "_ZN7xinfer321moe_softmax_topk_normI8bfloat16fiLb1EEEvPKT_PT1_PT",
+          4.880320312499999,
+          48
+        ],
+        [
+          "_quantize_packed_norm",
+          2.8999970703125,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::transpose_0213_cluster<signed char>(signed char const*, signed char*, long, long, long, long)",
+          2.3545908203125006,
+          48
+        ],
+        [
+          "_rmsnorm",
+          2.1224619140625,
+          1
+        ],
+        [
+          "_ZN10xblas_xpu319fc_bf16_rn_one_loopI27ArgsJL1_5089895436789239",
+          1.9433017578124998,
+          49
+        ],
+        [
+          "_ZN14xpukernel_xpu346sort_stable_int_idx_radix8_m_per_multi_clu",
+          1.7001357421874994,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::remainder_scalar<long>(long const*, long, long*, long)",
+          1.3518476562500015,
+          49
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_n_nk<2, false, float, float, float, float>(float const*, float const*)",
+          1.2117626953125002,
+          52
+        ],
+        [
+          "_ZN14xpukernel_xpu311scatter_srcIiiLb0EEEvPKT_S3_PKT0_PS1_PKlS9",
+          1.0786777343750005,
+          48
+        ],
+        [
+          "_scale_chunk_max",
+          0.9596015625000008,
+          48
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi3072EEEvPa12KernelPara",
+          0.882486328125,
+          96
+        ],
+        [
+          "_ZN14xpukernel_xpu310reduce_mtnILi0EffEEvPKT0_PT1_lll11ReducePa",
+          0.8344804687499997,
+          86
+        ],
+        [
+          "order_jobs",
+          0.7564570312500001,
+          48
+        ],
+        [
+          "_route_plan_bounded",
+          0.7524531250000005,
+          48
+        ],
+        [
+          "_raw_qscale",
+          0.5863378906249999,
+          48
+        ],
+        [
+          "_route_extents_sorted",
+          0.43723828125,
+          48
+        ],
+        [
+          "xpukernel_xpu3::broadcast_mtn_kl3(signed char const*, signed char*, long, long, long)",
+          0.43018554687499977,
+          96
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<long, float>(long const*, float*, long)",
+          0.3841875000000004,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<float, float16>(float const*, float16*, long)",
+          0.3770869140624997,
+          144
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<int, long>(int const*, long*, long)",
+          0.32011425781250025,
+          100
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_scalar<2, float, float, false, float>(float const*, float*)",
+          0.31409960937499987,
+          106
+        ],
+        [
+          "void xpukernel_xpu3::clamp<float>(float const*, float*, long, float, float)",
+          0.25104980468750027,
+          100
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_scalar<0, float, float, true, float>(float const*, float*)",
+          0.24004687500000016,
+          96
+        ],
+        [
+          "prefill_boundary_norm",
+          0.2391640625,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::reduce_mt<3, float, float>(float const*, float*, long, long, ReduceParam)",
+          0.2390947265625003,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_scalar<3, float, float, true, float>(float const*, float*)",
+          0.22609375000000026,
+          48
+        ],
+        [
+          "xpukernel_xpu3::sort_stable_radix_convert_or_deconvert<signed char>",
+          0.21902636718750015,
+          96
+        ],
+        [
+          "void xpukernel_xpu3::log_nvidia_like<float>(float const*, float*, long)",
+          0.21509375000000025,
+          48
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi0EffffEEvPKT0_PKT3_PT2",
+          0.19609375000000018,
+          48
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_mk_mnkILi3ELb1EffffEEvPKT1_PKT",
+          0.16807519531250006,
+          43
+        ],
+        [
+          "_ZN14xpukernel_xpu310reduce_mtnILi2EffEEvPKT0_PT1_lll11ReducePa",
+          0.15706933593750003,
+          43
+        ],
+        [
+          "xpukernel_xpu3::memcpy_1d(char const*, char*, long)",
+          0.15505468749999995,
+          50
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<long, int>(long const*, int*, long)",
+          0.15105175781249996,
+          49
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_mk_mnkILi1ELb1EffffEEvPKT1_PKT",
+          0.148060546875,
+          43
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<int, signed char>(int const*, signed char*, long)",
+          0.1360390624999999,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::exp_fwd_kl<float>(float const*, float*, long)",
+          0.13002539062499996,
+          52
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi2EffffEEvPKT0_PKT3_PT2",
+          0.11801367187500002,
+          52
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<signed char, int>(signed char const*, int*, long)",
+          0.1090126953125,
+          48
+        ],
+        [
+          "_scale_guard_mask",
+          0.10801171875,
+          48
+        ],
+        [
+          "_ZN14xpukernel_xpu39reduce_tnILi0EffEEvPKT0_PT1_lll11ReducePara",
+          0.10005078124999998,
+          18
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<float16, float>(float16 const*, float*, long)",
+          0.08900000000000007,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::host2device_async<32>(signed char*, KernelParams)",
+          0.06300000000000004,
+          51
+        ],
+        [
+          "_ZN14xpukernel_xpu39reduce_tnILi2EffEEvPKT0_PT1_lll11ReducePara",
+          0.036017578125,
+          9
+        ],
+        [
+          "void xpukernel_xpu3::embedding_fwd<long>(long const*, char const*, char*, long, long, long, long)",
+          0.0340224609375,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_k_nk<3, true, float, float, float, float>(float const*, float const*)",
+          0.031012695312499998,
+          9
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_k_nk<1, true, float, float, float, float>(float const*, float const*)",
+          0.0260078125,
+          9
+        ],
+        [
+          "async_dma",
+          0.024005859375,
+          8
+        ],
+        [
+          "xpukernel_xpu3::strided_slice_single_dim_kl(signed char const*, signed char*, long, long, long, long, long, long, long)",
+          0.023009765624999998,
+          5
+        ],
+        [
+          "void xpukernel_xpu3::sort_large_m<long, long>(long const*, long*, long*, long, long, bool)",
+          0.022013671875,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi16EbbbbEEvPKT0_PKT3_PT",
+          0.012,
+          6
+        ],
+        [
+          "void xpukernel_xpu3::reduce_1d<6, bool, bool>(bool const*, bool*, long, AuxParam)",
+          0.0110029296875,
+          4
+        ],
+        [
+          "get_cluster_clock(unsigned long long volatile*)",
+          0.009003906249999999,
+          2
+        ],
+        [
+          "xinfer3::infer_compute_slot_mapping(long const*, int const*, long const*, int const*, long, long, long, long, long, long, long, long)",
+          0.0060029296875,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_n1_1kILi0ELb0EllllEEvPKT1_PKT4",
+          0.0060029296875,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi12EllLb1EbEEvPKT0_PT3",
+          0.006001953125,
+          2
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi14EllLb1EbEEvPKT0_PT3",
+          0.004001953125,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::constant<int>(char*, long, int)",
+          0.004,
+          2
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi8EEEvPa12KernelParamsI",
+          0.004,
+          3
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi0EllllEEvPKT0_PKT3_PT2",
+          0.0030009765625,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::arange<long, long>(long*, long, long, long)",
+          0.0030009765625,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi1EllllEEvPKT0_PKT3_PT2",
+          0.0030009765625,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi13EllLb1EbEEvPKT0_PT3",
+          0.0030009765625,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi1024EEEvPa12KernelPara",
+          0.0030009765625,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::index_select_tn<short, int>(short const*, int const*, short*, long, long, long)",
+          0.0030009765625,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi0EiiiiEEvPKT0_PKT3_PT2",
+          0.002,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_scalar<1, int, int, true, int>(int const*, int*)",
+          0.002,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::cumsum_mt1<long>(long const*, long*, bool, bool, long, long)",
+          0.002,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::clamp<int>(int const*, int*, long, int, int)",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi10EllLb0EbEEvPKT0_PT3",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi11EllLb1EbEEvPKT0_PT3",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi10EllblEEvPKT0_PKT3_PT",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi10EiiLb0EbEEvPKT0_PT3",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi512EEEvPa12KernelParam",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi256EEEvPa12KernelParam",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi128EEEvPa12KernelParam",
+          0.002,
+          1
+        ],
+        [
+          "void xpu3::host2device_async<32>(signed char*, KernelParams<32>, int)",
+          0.001,
+          1
+        ]
+      ]
+    },
+    "P4": {
+      "window_ms": 1229.5865869140625,
+      "hosts": {
+        "BOUNDED_ROUTES_SUBMIT": {
+          "n": 48,
+          "host_scope_ms": 5.0526435546875,
+          "recorded_device_overlap_ms": 1.06144140625,
+          "device_uncovered_ms": 3.9912021484375,
+          "median_scope_us": 105.0849609375
+        },
+        "COMPACT_COMPUTE_SUBMIT": {
+          "n": 48,
+          "host_scope_ms": 30.9095244140625,
+          "recorded_device_overlap_ms": 28.496541015625,
+          "device_uncovered_ms": 2.4129833984375,
+          "median_scope_us": 618.146484375
+        },
+        "RANGE_FLAGS_READ": {
+          "n": 48,
+          "host_scope_ms": 789.7627744140625,
+          "recorded_device_overlap_ms": 786.828537109375,
+          "device_uncovered_ms": 2.9342373046875,
+          "median_scope_us": 16458.0048828125
+        },
+        "REPAIR_PLAN": {
+          "n": 48,
+          "host_scope_ms": 3.47783984375,
+          "recorded_device_overlap_ms": 0.0,
+          "device_uncovered_ms": 3.47783984375,
+          "median_scope_us": 67.34521484375
+        },
+        "REPAIR_SUBMIT": {
+          "n": 9,
+          "host_scope_ms": 21.8939990234375,
+          "recorded_device_overlap_ms": 18.388978515625,
+          "device_uncovered_ms": 3.5050205078125,
+          "median_scope_us": 999.1328125
+        },
+        "ROUTE_GATHER_SUBMIT": {
+          "n": 48,
+          "host_scope_ms": 2.2648193359375,
+          "recorded_device_overlap_ms": 1.1987705078125,
+          "device_uncovered_ms": 1.066048828125,
+          "median_scope_us": 46.794921875
+        },
+        "SCALE_CHECK_READ": {
+          "n": 48,
+          "host_scope_ms": 187.8207470703125,
+          "recorded_device_overlap_ms": 185.6239150390625,
+          "device_uncovered_ms": 2.19683203125,
+          "median_scope_us": 3490.90380859375
+        },
+        "SCALE_CHECK_SUBMIT": {
+          "n": 48,
+          "host_scope_ms": 5.2949248046875,
+          "recorded_device_overlap_ms": 5.293369140625,
+          "device_uncovered_ms": 0.0015556640625,
+          "median_scope_us": 109.35498046875
+        }
+      },
+      "device": [
+        [
+          "p800_history_640_depth3",
+          752.0691777343743,
+          96
+        ],
+        [
+          "expert_gate_pair_swiglu",
+          69.2676845703125,
+          48
+        ],
+        [
+          "expert_down_route_prefix",
+          60.130380859374995,
+          48
+        ],
+        [
+          "resident_selected",
+          33.30879882812501,
+          124
+        ],
+        [
+          "_encode_bounded",
+          19.621478515625,
+          48
+        ],
+        [
+          "cohort_calibrate_pipeline2",
+          19.43133691406249,
+          48
+        ],
+        [
+          "dense_qkv_exact_scale",
+          18.087401367187503,
+          48
+        ],
+        [
+          "sram_code_scheduled_norm",
+          17.642042968749998,
+          95
+        ],
+        [
+          "compact_guard",
+          17.1397607421875,
+          48
+        ],
+        [
+          "_p800_prefill_proj",
+          16.914615234374995,
+          48
+        ],
+        [
+          "read_kv_pages",
+          13.563307617187501,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::index_select_tn<signed char, long>(signed char const*, long const*, signed char*, long, long, long)",
+          11.901030273437517,
+          192
+        ],
+        [
+          "normalize_scatter",
+          11.809076171874993,
+          48
+        ],
+        [
+          "encode_prefill_o_vector",
+          11.350767578124998,
+          48
+        ],
+        [
+          "prefill_head_pipeline",
+          11.164595703125004,
+          96
+        ],
+        [
+          "pack_prefill_query",
+          11.091593749999998,
+          48
+        ],
+        [
+          "combine_routes",
+          8.372728515624999,
+          48
+        ],
+        [
+          "order_peaks_vector",
+          7.088808593750001,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::index_select_mt<int, long>(int const*, long const*, int*, long, long, long)",
+          6.49104589843749,
+          289
+        ],
+        [
+          "copy_repaired",
+          6.335299804687499,
+          62
+        ],
+        [
+          "pack_prefill_kv",
+          5.649785156250001,
+          96
+        ],
+        [
+          "_ZN7xinfer333infer_rotary_embedding_continuousI8bfloat16S1_lLb1",
+          5.324611328125,
+          48
+        ],
+        [
+          "_ZN7xinfer321moe_softmax_topk_normI8bfloat16fiLb1EEEvPKT_PT1_PT",
+          4.808271484375,
+          48
+        ],
+        [
+          "_quantize_packed_norm",
+          2.8999970703125,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::transpose_0213_cluster<signed char>(signed char const*, signed char*, long, long, long, long)",
+          2.3605917968750005,
+          48
+        ],
+        [
+          "_rmsnorm",
+          2.1204599609375,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_n_nk<2, false, float, float, float, float>(float const*, float const*)",
+          2.0003027343749995,
+          62
+        ],
+        [
+          "_ZN10xblas_xpu319fc_bf16_rn_one_loopI27ArgsJL1_5089895436789239",
+          1.9593134765624995,
+          49
+        ],
+        [
+          "_ZN14xpukernel_xpu346sort_stable_int_idx_radix8_m_per_multi_clu",
+          1.6971357421875002,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::remainder_scalar<long>(long const*, long, long*, long)",
+          1.361857421875001,
+          49
+        ],
+        [
+          "_ZN14xpukernel_xpu310reduce_mtnILi0EffEEvPKT0_PT1_lll11ReducePa",
+          1.2837626953124996,
+          104
+        ],
+        [
+          "_scale_chunk_max",
+          1.0916855468750002,
+          48
+        ],
+        [
+          "_ZN14xpukernel_xpu311scatter_srcIiiLb0EEEvPKT_S3_PKT0_PS1_PKlS9",
+          1.0796787109375003,
+          48
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi3072EEEvPa12KernelPara",
+          0.882486328125,
+          96
+        ],
+        [
+          "order_jobs",
+          0.7604609375000001,
+          48
+        ],
+        [
+          "_route_plan_bounded",
+          0.7564550781250002,
+          48
+        ],
+        [
+          "_raw_qscale",
+          0.5893408203125,
+          48
+        ],
+        [
+          "_route_extents_sorted",
+          0.43423535156250004,
+          48
+        ],
+        [
+          "xpukernel_xpu3::broadcast_mtn_kl3(signed char const*, signed char*, long, long, long)",
+          0.4341884765624998,
+          96
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<float, float16>(float const*, float16*, long)",
+          0.3911005859374995,
+          144
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<long, float>(long const*, float*, long)",
+          0.3781884765625004,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_scalar<2, float, float, false, float>(float const*, float*)",
+          0.32210937499999986,
+          105
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<int, long>(int const*, long*, long)",
+          0.3091044921875002,
+          100
+        ],
+        [
+          "void xpukernel_xpu3::clamp<float>(float const*, float*, long, float, float)",
+          0.2750556640625002,
+          110
+        ],
+        [
+          "prefill_boundary_norm",
+          0.2471689453125,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_scalar<0, float, float, true, float>(float const*, float*)",
+          0.24204882812500017,
+          96
+        ],
+        [
+          "void xpukernel_xpu3::reduce_mt<3, float, float>(float const*, float*, long, long, ReduceParam)",
+          0.24109863281250027,
+          48
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_mk_mnkILi3ELb1EffffEEvPKT1_PKT",
+          0.2321015625000003,
+          52
+        ],
+        [
+          "void xpukernel_xpu3::log_nvidia_like<float>(float const*, float*, long)",
+          0.22209375000000026,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_scalar<3, float, float, true, float>(float const*, float*)",
+          0.22109472656250023,
+          48
+        ],
+        [
+          "xpukernel_xpu3::sort_stable_radix_convert_or_deconvert<signed char>",
+          0.2200273437500002,
+          96
+        ],
+        [
+          "_ZN14xpukernel_xpu310reduce_mtnILi2EffEEvPKT0_PT1_lll11ReducePa",
+          0.2111005859375002,
+          52
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_mk_mnkILi1ELb1EffffEEvPKT1_PKT",
+          0.2090976562500002,
+          52
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi0EffffEEvPKT0_PKT3_PT2",
+          0.19208984375000016,
+          48
+        ],
+        [
+          "xpukernel_xpu3::memcpy_1d(char const*, char*, long)",
+          0.1610595703125,
+          50
+        ],
+        [
+          "void xpukernel_xpu3::exp_fwd_kl<float>(float const*, float*, long)",
+          0.16103613281249995,
+          62
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<long, int>(long const*, int*, long)",
+          0.1550556640625,
+          49
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi2EffffEEvPKT0_PKT3_PT2",
+          0.15202734375000007,
+          62
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<int, signed char>(int const*, signed char*, long)",
+          0.1400429687499999,
+          48
+        ],
+        [
+          "_ZN14xpukernel_xpu39reduce_tnILi0EffEEvPKT0_PT1_lll11ReducePara",
+          0.12205957031249999,
+          20
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<signed char, int>(signed char const*, int*, long)",
+          0.1090126953125,
+          48
+        ],
+        [
+          "_scale_guard_mask",
+          0.10701074218750002,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::cluster_cast_kl3<float16, float>(float16 const*, float*, long)",
+          0.08600000000000006,
+          48
+        ],
+        [
+          "void xpukernel_xpu3::host2device_async<32>(signed char*, KernelParams)",
+          0.06900000000000005,
+          51
+        ],
+        [
+          "_ZN14xpukernel_xpu39reduce_tnILi2EffEEvPKT0_PT1_lll11ReducePara",
+          0.04001953125,
+          10
+        ],
+        [
+          "void xpukernel_xpu3::embedding_fwd<long>(long const*, char const*, char*, long, long, long, long)",
+          0.0330224609375,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_k_nk<3, true, float, float, float, float>(float const*, float const*)",
+          0.032011718749999994,
+          10
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_k_nk<1, true, float, float, float, float>(float const*, float const*)",
+          0.0280078125,
+          10
+        ],
+        [
+          "async_dma",
+          0.026007812499999998,
+          8
+        ],
+        [
+          "xpukernel_xpu3::strided_slice_single_dim_kl(signed char const*, signed char*, long, long, long, long, long, long, long)",
+          0.022009765625,
+          5
+        ],
+        [
+          "void xpukernel_xpu3::sort_large_m<long, long>(long const*, long*, long*, long, long, bool)",
+          0.0210126953125,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi16EbbbbEEvPKT0_PKT3_PT",
+          0.0130009765625,
+          6
+        ],
+        [
+          "void xpukernel_xpu3::reduce_1d<6, bool, bool>(bool const*, bool*, long, AuxParam)",
+          0.01200390625,
+          4
+        ],
+        [
+          "xinfer3::infer_compute_slot_mapping(long const*, int const*, long const*, int const*, long, long, long, long, long, long, long, long)",
+          0.00700390625,
+          1
+        ],
+        [
+          "get_cluster_clock(unsigned long long volatile*)",
+          0.007002929687499999,
+          2
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi12EllLb1EbEEvPKT0_PT3",
+          0.007002929687499999,
+          2
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_n1_1kILi0ELb0EllllEEvPKT1_PKT4",
+          0.0060029296875,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi1024EEEvPa12KernelPara",
+          0.006001953125,
+          2
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi14EllLb1EbEEvPKT0_PT3",
+          0.004001953125,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi0EllllEEvPKT0_PKT3_PT2",
+          0.0030009765625,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::cumsum_mt1<long>(long const*, long*, bool, bool, long, long)",
+          0.0030009765625,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::arange<long, long>(long*, long, long, long)",
+          0.0030009765625,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi1EllllEEvPKT0_PKT3_PT2",
+          0.0030009765625,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi11EllLb1EbEEvPKT0_PT3",
+          0.0030009765625,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi10EllblEEvPKT0_PKT3_PT",
+          0.0030009765625,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi13EllLb1EbEEvPKT0_PT3",
+          0.0030009765625,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::constant<int>(char*, long, int)",
+          0.002,
+          2
+        ],
+        [
+          "_ZN14xpukernel_xpu317tensor_calc_basicILi0EiiiiEEvPKT0_PKT3_PT2",
+          0.002,
+          1
+        ],
+        [
+          "void xpu3::host2device_async<32>(signed char*, KernelParams<32>, int)",
+          0.002,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::clamp<int>(int const*, int*, long, int, int)",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi10EllLb0EbEEvPKT0_PT3",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu318tensor_calc_scalarILi10EiiLb0EbEEvPKT0_PT3",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi512EEEvPa12KernelParam",
+          0.002,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi8EEEvPa12KernelParamsI",
+          0.002,
+          2
+        ],
+        [
+          "void xpukernel_xpu3::index_select_tn<short, int>(short const*, int const*, short*, long, long, long)",
+          0.002,
+          1
+        ],
+        [
+          "void xpukernel_xpu3::tensor_calc_scalar<1, int, int, true, int>(int const*, int*)",
+          0.001,
+          1
+        ],
+        [
+          "_ZN14xpukernel_xpu317host2device_asyncILi256EEEvPa12KernelParam",
+          0.001,
+          1
+        ]
+      ]
+    }
+  },
+  "summary": {
+    "BOUNDED_ROUTES_SUBMIT": {
+      "n": 192,
+      "host_scope_ms": 19.8050205078125,
+      "recorded_device_overlap_ms": 9.653154296875,
+      "device_uncovered_ms": 10.1518662109375,
+      "median_scope_us": 103.02490234375
+    },
+    "COMPACT_COMPUTE_SUBMIT": {
+      "n": 192,
+      "host_scope_ms": 121.9229375,
+      "recorded_device_overlap_ms": 113.161955078125,
+      "device_uncovered_ms": 8.760982421875,
+      "median_scope_us": 615.501953125
+    },
+    "RANGE_FLAGS_READ": {
+      "n": 192,
+      "host_scope_ms": 1901.28238671875,
+      "recorded_device_overlap_ms": 1891.3911357421875,
+      "device_uncovered_ms": 9.8912509765625,
+      "median_scope_us": 9850.626953125
+    },
+    "REPAIR_PLAN": {
+      "n": 192,
+      "host_scope_ms": 12.089107421875,
+      "recorded_device_overlap_ms": 0.0,
+      "device_uncovered_ms": 12.089107421875,
+      "median_scope_us": 60.63037109375
+    },
+    "REPAIR_SUBMIT": {
+      "n": 36,
+      "host_scope_ms": 77.1881552734375,
+      "recorded_device_overlap_ms": 57.2371328125,
+      "device_uncovered_ms": 19.9510224609375,
+      "median_scope_us": 1116.98828125
+    },
+    "ROUTE_GATHER_SUBMIT": {
+      "n": 192,
+      "host_scope_ms": 8.8438955078125,
+      "recorded_device_overlap_ms": 5.06615234375,
+      "device_uncovered_ms": 3.7777431640625,
+      "median_scope_us": 45.9501953125
+    },
+    "SCALE_CHECK_READ": {
+      "n": 192,
+      "host_scope_ms": 680.6406337890625,
+      "recorded_device_overlap_ms": 672.5296201171875,
+      "device_uncovered_ms": 8.111013671875,
+      "median_scope_us": 3406.37890625
+    },
+    "SCALE_CHECK_SUBMIT": {
+      "n": 192,
+      "host_scope_ms": 20.8482177734375,
+      "recorded_device_overlap_ms": 20.7618115234375,
+      "device_uncovered_ms": 0.08640625,
+      "median_scope_us": 108.31982421875
+    }
+  },
+  "graph_replays": 127
+}

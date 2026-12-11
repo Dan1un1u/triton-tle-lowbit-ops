@@ -1,0 +1,91 @@
+#include "group_shift_primitives_sample64.hpp"
+
+namespace {
+constexpr int sample_mass_sram = row_state + 11*row_bytes;
+constexpr int mask_sram = score_buffer + score_slot_bytes;
+static_assert(mask_sram + 2*keys*bank_bytes <= factor_acc, "Causal masks overlap scales");
+
+__device__ inline void load_token_major_queries(
+        _global_ptr_ const int8_t* source, int kv_head, int task_in_head) {
+    constexpr int tokens = 64;
+    constexpr int query_heads = 32;
+    const int first_token=task_in_head/2*tokens;
+    const int first_head=kv_head*8+(task_in_head%2)*4;
+    lock(load_engine);
+    __builtin_xpu_dma_cfg(4,4,0,0);
+    __builtin_xpu_dma_cfg(1,0,0,1);
+    __builtin_xpu_dma_cfg(width,query_heads*width,tokens,4);
+    for (int group=0; group<rows/tokens; ++group) {
+        const auto src=reinterpret_cast<uint64_t>(
+                source+(first_token*query_heads+first_head+group)*width);
+        __builtin_xpu_dma_cfg(0,src>>32,0,2);
+        __builtin_xpu_dma_cfg(q_input+group*tokens*width,src,width,3);
+        __builtin_xpu3_dma_run(0);
+    }
+    unlock(load_engine);
+}
+
+__device__ inline void mask_prefix(_global_ptr_ const float* mask_bank, int group) {
+    dma_rect(load_engine,mask_sram,
+             reinterpret_cast<uint64_t>(mask_bank+group*2*keys*bank),bank_bytes,2*keys,0);
+    __builtin_xpu_xfence();
+    lock(vector_engine);
+    ew_shape(bank,keys,keys);
+    __builtin_xpu_ewcoeff_cfg_scalar(1.f,1.f,0.f,0);
+    for (int pos=0;pos<rows;pos+=bank) {
+        auto* const block=reinterpret_cast<void*>(score_buffer+pos*keys*sizeof(float));
+        auto* const mask=reinterpret_cast<void*>(mask_sram+(pos/bank%2)*keys*bank_bytes);
+        __builtin_xpu_dsmadd(block,block,mask,0);
+    }
+    reset_ew_streams();
+    unlock(vector_engine);
+    __builtin_xpu_xfence();
+}
+}
+
+extern "C" __global__ void cohort_calibrate_sample64_direct(_global_ptr_ const int8_t* q,
+        _global_ptr_ const float* qs, _global_ptr_ const int8_t* sample_k,
+        _global_ptr_ const float* sample_ks, _global_ptr_ const float* lut,
+        _global_ptr_ float* sample_max, _global_ptr_ float* sample_mass, _global_ptr_ const float* mask_bank, int lanes, int causal_prefix) {
+    if (core_id()!=0) return;
+    const int lane=cluster_id()%lanes;
+    const int head=cluster_id()/lanes;
+    __builtin_xpu_uni_sram_cfg(1,1);
+    lock(vector_engine);
+    __builtin_xpu_ew_cfg(1,0,0,16);
+    unlock(vector_engine);
+    load_exp_table(lut);
+    dma_rect(load_engine,k_input,reinterpret_cast<uint64_t>(sample_k+head*keys*width),width,keys,4);
+    dma_rect(load_engine,calibration_k_scale,reinterpret_cast<uint64_t>(sample_ks+head*keys*bank),
+             bank_bytes,keys,0);
+    __builtin_xpu_xfence();
+    pack_int8(k_l1d,k_input,keys,1);
+    __builtin_xpu_xfence();
+    for (int r=lane; r<256; r+=lanes) {
+        const int task=(r/16)*64+16*head+r%16;
+        load_token_major_queries(q,head,r);
+        __builtin_xpu_xfence();
+        pack_int8(q_l1w,q_input,rows,2);
+        dma_rect(load_engine,q_scale_data,reinterpret_cast<uint64_t>(qs+task*rows),row_bytes,1,0);
+        __builtin_xpu_xfence();
+        qk(score_buffer,k_l1d);
+        __builtin_xpu_xfence();
+        scaled_score<false>(score_buffer,calibration_k_scale,nullptr,nullptr);
+        if (causal_prefix && r < 6) mask_prefix(mask_bank, r/2);
+        lock(vector_engine);
+        reduce_rows(row_state,score_buffer,4);
+        reset_ew_streams();
+        unlock(vector_engine);
+        __builtin_xpu_xfence();
+        exponentiate_anchored(score_buffer);
+        lock(vector_engine);
+        reduce_rows(sample_mass_sram,score_buffer,0);
+        reset_ew_streams();
+        unlock(vector_engine);
+        __builtin_xpu_xfence();
+        dma_rect(store_engine,reinterpret_cast<uint64_t>(sample_max+task*rows),row_state,row_bytes,1,0);
+        dma_rect(store_engine,reinterpret_cast<uint64_t>(sample_mass+task*rows),sample_mass_sram,row_bytes,1,0);
+        __builtin_xpu_xfence();
+    }
+}
+

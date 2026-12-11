@@ -1,0 +1,116 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline uint32x16_t expand_byte(uint32x16_t code, float scale) {
+    const uint32x16_t shifted = 0x4b000000u | ((code & 255u) ^ 128u);
+    const float32x16_t signed_value = __builtin_bit_cast(float32x16_t, shifted) - 8388736.f;
+    const uint32x16_t bits = __builtin_bit_cast(uint32x16_t, signed_value * scale);
+    return (bits + 0x7fffu + ((bits >> 16) & 1u)) >> 16;
+}
+
+static __device__ inline void expand_row(const unsigned int *src, unsigned int *dst, float scale) {
+    for (int word = 0; word < 32; word += 16) {
+        const uint32x16_t packed = vload_lm_uint32x16_mz(src + word, -1);
+        const uint32x16_t low = expand_byte(packed, scale) | (expand_byte(packed >> 8, scale) << 16);
+        const uint32x16_t high = expand_byte(packed >> 16, scale) | (expand_byte(packed >> 24, scale) << 16);
+        const auto first = __builtin_shufflevector(low, high, 0,16,1,17,2,18,3,19,4,20,5,21,6,22,7,23);
+        const auto second = __builtin_shufflevector(low, high, 8,24,9,25,10,26,11,27,12,28,13,29,14,30,15,31);
+        vstore_lm_uint32x16_mz(dst + word * 2, first, -1);
+        vstore_lm_uint32x16_mz(dst + word * 2 + 16, second, -1);
+    }
+}
+
+static __device__ inline float32x16_t load_bf16_lanes(const unsigned int* source) {
+    const int32x16_t offsets={0,0,4,4,8,8,12,12,16,16,20,20,24,24,28,28};
+    const uint32x16_t shift={16,0,16,0,16,0,16,0,16,0,16,0,16,0,16,0};
+    const auto word=vgather_lm_uint32x16_mz(source,offsets,-1);
+    return __builtin_bit_cast(float32x16_t,(word<<shift)&0xffff0000u);
+}
+
+extern "C" __device__ void expand_paged_pv_native(
+    _global_ptr_ const float* k_scales, _global_ptr_ const float* v_scales,
+    _global_ptr_ const unsigned int* v_codes, _global_ptr_ float* k_steps,
+    _global_ptr_ float* v_steps, _global_ptr_ unsigned int* v_bf16,
+    _global_ptr_ unsigned int* history, _global_ptr_ unsigned int* causal,
+    int physical, int logical, int active, int padded, int causal_start,
+    int k_stride, int v_stride, int code_stride) {
+    constexpr int page_length=128;
+    constexpr int heads=4;
+    constexpr int panel=4;
+    constexpr int code_words=32;
+    constexpr int value_words=64;
+    constexpr int pv_words=80;
+    constexpr int panels_per_head=page_length/panel;
+    constexpr unsigned int one=0x3c00;
+    constexpr unsigned int sixteen=0x4c00;
+    __local__ __attribute__((aligned(64))) unsigned int codes[panel*code_words];
+    __local__ __attribute__((aligned(64))) unsigned int bf16_values[panel*value_words];
+    __local__ __attribute__((aligned(64))) unsigned int dense[panel*pv_words];
+    __local__ __attribute__((aligned(64))) unsigned int boost[panel*pv_words];
+    __local__ __attribute__((aligned(64))) float key_scale[panel];
+    __local__ __attribute__((aligned(64))) float value_scale[panel];
+
+    const bool live=physical>=0;
+    for(int task=core_id();task<heads*panels_per_head;task+=core_num()) {
+        const int head=task/panels_per_head;
+        const int page_row=(task%panels_per_head)*panel;
+        const int token=logical*page_length+page_row;
+        const bool in_tail=token>=causal_start;
+        if(live) {
+            const auto scale_offset=head*page_length+page_row;
+            GM2LM_ASYNC(k_scales+static_cast<long long>(physical)*k_stride+scale_offset,
+                        key_scale,sizeof(key_scale));
+            GM2LM_ASYNC(v_scales+static_cast<long long>(physical)*v_stride+scale_offset,
+                        value_scale,sizeof(value_scale));
+            const auto* page=v_codes+static_cast<long long>(physical)*code_stride;
+            for(int row=0;row<panel;++row) {
+                GM2LM_ASYNC(page+((page_row+row)*heads+head)*code_words,
+                            codes+row*code_words,code_words*sizeof(unsigned int));
+            }
+            mfence_lm_gm();
+            for(int row=0;row<panel;++row) {
+                expand_row(codes+row*code_words,bf16_values+row*value_words,value_scale[row]);
+            }
+            mfence_lm_gm();
+        }
+
+        for(int row=0;row<panel;++row) {
+            auto* const original=dense+row*pv_words;
+            auto* const scaled=boost+row*pv_words;
+            for(int word=0;word<value_words;word+=16) {
+                float32x16_t low=(float32x16_t)0.f;
+                float32x16_t high=(float32x16_t)0.f;
+                if(live) {
+                    low=load_bf16_lanes(bf16_values+row*value_words+word);
+                    high=load_bf16_lanes(bf16_values+row*value_words+word+8);
+                }
+                const auto half=vfloat2fp16_lh(low,high);
+                vstore_lm_uint32x16_mz(original+word,__builtin_bit_cast(uint32x16_t,half),-1);
+                if(in_tail) {
+                    const auto value=vfloat2fp16_lh(vfp162float_l(half)*16.f,vfp162float_h(half)*16.f);
+                    vstore_lm_uint32x16_mz(scaled+word,__builtin_bit_cast(uint32x16_t,value),-1);
+                }
+            }
+            vstore_lm_uint32x16_mz(original+value_words,(uint32x16_t)0,-1);
+            if(in_tail) vstore_lm_uint32x16_mz(scaled+value_words,(uint32x16_t)0,-1);
+        }
+        mfence_lm_gm();
+        for(int row=0;row<panel;++row) {
+            dense[row*pv_words+value_words]=one;
+            if(in_tail) boost[row*pv_words+value_words]=sixteen;
+        }
+        mfence_lm_gm();
+        if(live) {
+            const int index=head*active+token;
+            LM2GM_ASYNC(key_scale,k_steps+index,sizeof(key_scale));
+            LM2GM_ASYNC(value_scale,v_steps+index,sizeof(value_scale));
+            LM2GM_ASYNC(bf16_values,v_bf16+index*value_words,sizeof(bf16_values));
+        }
+        LM2GM_ASYNC(dense,history+(head*padded+token)*pv_words,sizeof(dense));
+        if(in_tail) {
+            const int out=(head*(padded-causal_start)+token-causal_start)*pv_words;
+            LM2GM_ASYNC(boost,causal+out,sizeof(boost));
+        }
+        mfence_lm_gm();
+    }
+}

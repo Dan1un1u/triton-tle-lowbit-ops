@@ -50,6 +50,13 @@
       "kv_scale": "per-token per-KV-head",
       "expert_gate_up_prefill": "BF16",
       "attention_prefill": "INT8 QK; FP16 PV at 8K and 16K, guarded BF16 PV at 24K and 32K"
+    },
+    "kunlun_p800": {
+      "kv_scale": "FP32 per token and KV head, physical scale layout [page, head, slot]",
+      "expert_gate_up_prefill": "BF16 handoff in UniSRAM, FP32 SwiGLU with BF16 rounding before INT8 encoding",
+      "attention_prefill": "8K and 16K use early KV, 24K and 32K use K640; INT8 QK, FP32 online softmax, FP16 PV, tilewise stable BF16 PV fallback",
+      "attention_decode": "same resident INT8 KV, INT8 QK, floating softmax, FP16 PV with FP32 accumulation",
+      "contract_and_replay": "docs/p800-owner-quickstart.md"
     }
   }
 }

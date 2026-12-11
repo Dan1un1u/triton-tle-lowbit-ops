@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+
+usage() {
+    printf '%s\n' 'Usage: replay.sh prepare|bf16|w8a8|custom|profile RUN_DIR [REPEATS] [--bf16-json FILE]' >&2
+    exit 2
+}
+(( $# >= 2 )) || usage
+mode=$1
+run=$2
+shift 2
+
+repeats=
+if (( $# )) && [[ "$1" != --* ]]; then
+    repeats=$1
+    shift
+fi
+summary_args=()
+if [[ "$mode" == custom && $# == 2 && "$1" == --bf16-json ]]; then
+    bf16_json=$(realpath -e -- "$2")
+    if [[ ! -f "$bf16_json" ]]; then
+        printf 'Expected an official BF16 result file: %s\n' "$bf16_json" >&2
+        exit 2
+    fi
+    summary_args=(--bf16-json "$bf16_json")
+    shift 2
+fi
+(( $# == 0 )) || usage
+
+case "$mode" in
+    prepare)
+        [[ -z "$repeats" ]] || usage
+        exec python3 "$here/stage.py" "$run"
+        ;;
+    bf16|w8a8) repeats=${repeats:-5}; tag="official-hot-$mode"; arm=$mode ;;
+    custom) repeats=${repeats:-9}; tag=split-decode-query-scales-fused; arm=portable ;;
+    profile)
+        repeats=1
+        tag=split-decode-route-scope-profile
+        arm=portable
+        if [[ -e "$run" ]]; then
+            printf '%s\n' 'Use a new run directory for profiler instrumentation.' >&2
+            exit 2
+        fi
+        ;;
+    *) usage ;;
+esac
+if [[ ! "$repeats" =~ ^[1-9][0-9]*$ ]]; then
+    printf 'Invalid repeat count: %s\n' "$repeats" >&2
+    exit 2
+fi
+
+if [[ ! -e "$run" ]]; then python3 "$here/stage.py" "$run"; fi
+python3 "$here/stage.py" --check "$run"
+cd "$run"
+if [[ "$mode" == profile ]]; then python3 apply_scope_profile.py; fi
+test ! -e "results/$tag.json"
+rc=0
+bash "$here/run_arm.sh" "$PWD" "$arm" "$tag" "$repeats" "$mode" 2>&1 | tee "$tag.log" || rc=$?
+printf '%s\n' "$rc" > "$tag.status"
+if (( rc != 0 )); then exit "$rc"; fi
+case "$mode" in
+    custom)
+        python3 "$here/harness/verify_device_route_model.py" --repeats "$repeats" "${summary_args[@]}"
+        ;;
+    profile)
+        python3 collect_current_paired_phases.py portable "traces/$tag.device.json" profile-phases.json
+        python3 summarize_current_host_scopes.py "traces/$tag.device.json" > host-scopes.json
+        ;;
+esac
+printf 'P800 replay result: %s/results/%s.json\n' "$PWD" "$tag"

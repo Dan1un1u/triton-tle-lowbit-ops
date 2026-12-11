@@ -1,0 +1,83 @@
+{
+  "source_commit": "cb732e2deaa18fe9e0fa7218fd914395cdaeec33",
+  "test": "fresh Git checkout and staged launcher smoke",
+  "scope": "One hot request per official route and one custom pair after warmup. The archived nine-pair custom result remains the stage measurement.",
+  "options": {
+    "graph_mode": "FULL_DECODE_ONLY",
+    "input_tokens": 32768,
+    "output_tokens": 128,
+    "prefill_chunk": 8192,
+    "tp": 1,
+    "graph_replays": 127
+  },
+  "observed_seconds": {
+    "official_bf16": {
+      "prefill": 4.551638522185385,
+      "decode": 2.5721940584480762,
+      "wall": 7.127066360786557
+    },
+    "official_w8a8": {
+      "prefill": 3.618570599704981,
+      "decode": 1.601148996502161,
+      "wall": 5.222884529270232
+    },
+    "custom_candidate": {
+      "prefill": 3.6077675241976976,
+      "decode": 1.431531960144639,
+      "wall": 5.042543106712401
+    }
+  },
+  "custom_dispatch": {
+    "prefill_int8_qk": 192,
+    "long_blocks_kv": [
+      24576,
+      32768
+    ],
+    "long_binary": "p800_history_640_depth3",
+    "bitwise_logit_steps_against_previous_custom_arm": 128
+  },
+  "native_rebuild": {
+    "p800_critical_early_kv.xpubin": "00ca9c28504f28964e551ff3fa22e4c1f1852f9e013b405a56df5e04ece6bc88",
+    "long_variant/p800_history_640_depth3.xpubin": "9c173181dcf7bf0170a0f73b77e68204ceeb4c900d0cb25433ddefbd245aec55"
+  },
+  "profiles_and_tail": {
+    "profile_phases": {
+      "P1": 536.6556552734374,
+      "P2": 771.836947265625,
+      "P3": 993.703822265625,
+      "P4": 1223.011279296875,
+      "D": 1369.9040966796879
+    },
+    "timing_ms": {
+      "144": 16.34207534790039,
+      "191": 16.351940155029297
+    },
+    "tail_timing_bitwise": {
+      "144": {
+        "output": true,
+        "guard": true,
+        "mass": true,
+        "peak": true
+      },
+      "191": {
+        "output": true,
+        "guard": true,
+        "mass": true,
+        "peak": true
+      }
+    },
+    "tail_profile_bitwise": {
+      "144": {
+        "out": true,
+        "guard": true
+      },
+      "191": {
+        "out": true,
+        "guard": true
+      }
+    }
+  },
+  "tail_replay_commit": "ca3dd11ef2ebdd8fee575ce45802ffc30c1b40b9",
+  "tail_operand_staging_tile": 512,
+  "tail_native_key_tile": 640
+}

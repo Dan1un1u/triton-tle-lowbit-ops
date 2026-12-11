@@ -1,0 +1,107 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline uint32x16_t encode_lanes(float32x16_t x, float inverse) {
+    const float32x16_t ratio = vvmax_float32x16((float32x16_t)-127.f,
+        vvmin_float32x16((float32x16_t)127.f, x * inverse));
+    return (__builtin_bit_cast(uint32x16_t, ratio + 12582912.f) - 0x4b400000u) & 255u;
+}
+
+static __device__ inline uint32x16_t code_pairs(uint32x16_t word, float inverse) {
+    const auto low = __builtin_bit_cast(float32x16_t, word << 16);
+    const auto high = __builtin_bit_cast(float32x16_t, word & 0xffff0000u);
+    return encode_lanes(low, inverse) | (encode_lanes(high, inverse) << 8);
+}
+
+template <bool head_major_scales>
+static __device__ inline void pack_kv_page(
+    _global_ptr_ const unsigned short *source, _global_ptr_ signed char *codes,
+    _global_ptr_ float *scales, int logical, int physical, int token_stride,
+    int code_page_stride, int scale_page_stride) {
+    constexpr int width = 128;
+    constexpr int words = width / 2;
+    constexpr int panel = 8;
+    constexpr int heads = 4;
+    constexpr int page = 128;
+    __local__ __attribute__((aligned(64))) unsigned int input[panel * words];
+    __local__ __attribute__((aligned(64))) unsigned int encoded[panel * width / 4];
+    __local__ __attribute__((aligned(64))) float steps[panel];
+    __local__ __attribute__((aligned(64))) float scale_by_head[heads*page];
+    __local__ __attribute__((aligned(64))) unsigned int scratch[32];
+    auto *page_codes = codes + static_cast<long long>(physical) * code_page_stride;
+    auto *page_scales = scales + static_cast<long long>(physical) * scale_page_stride;
+    constexpr int panels = page * heads / panel;
+    const int begin = head_major_scales ? core_id() * panels / core_num() : core_id();
+    const int end = head_major_scales ? (core_id() + 1) * panels / core_num() : panels;
+    const int increment = head_major_scales ? 1 : core_num();
+    for (int block = begin; block < end; block += increment) {
+        const int first = block * panel;
+        const int token = logical * page + first / heads;
+        const auto *left = source + token * token_stride;
+        if (token_stride == width * heads) {
+            GM2LM(left, input, panel * width * sizeof(unsigned short));
+        } else {
+            GM2LM(left, input, heads * width * sizeof(unsigned short));
+            GM2LM(left + token_stride, input + heads * words, heads * width * sizeof(unsigned short));
+        }
+        for (int row = 0; row < panel; ++row) {
+            const unsigned int *src = input + row * words;
+            int32x16_t peak_bits = (int32x16_t)0;
+            for (int word = 0; word < words; word += 16) {
+                const auto lanes = vload_lm_uint32x16_mz(src + word, -1);
+                const auto low = __builtin_bit_cast(int32x16_t, lanes & 0x7fffu);
+                const auto high = __builtin_bit_cast(int32x16_t, (lanes >> 16) & 0x7fffu);
+                peak_bits = vvmax_int32x16(peak_bits, vvmax_int32x16(low, high));
+            }
+            const auto peak = __builtin_xpu_bitcast_to_float(
+                static_cast<unsigned int>(vrmax_int32x16(peak_bits)) << 16);
+            const float step = peak > 0.f ? peak * (1.f / 127.f) : 1.f;
+            if (head_major_scales) {
+                const int page_row = first + row;
+                scale_by_head[(page_row % heads) * page + (page_row - begin * panel) / heads] = step;
+            } else {
+                steps[row] = step;
+            }
+            const float inverse = 1.f / step;
+            auto *dest = encoded + row * width / 4;
+            for (int word = 0; word < words; word += 32) {
+                const uint32x16_t a = code_pairs(vload_lm_uint32x16_mz(src + word, -1), inverse);
+                const uint32x16_t b = code_pairs(vload_lm_uint32x16_mz(src + word + 16, -1), inverse);
+                vstore_lm_uint32x16_mz(scratch, a, -1);
+                vstore_lm_uint32x16_mz(scratch + 16, b, -1);
+                mfence_lm_gm();
+                auto *narrow = reinterpret_cast<unsigned short *>(dest + word / 2);
+                for (int lane = 0; lane < 32; ++lane)
+                    narrow[lane] = static_cast<unsigned short>(scratch[lane]);
+            }
+        }
+        mfence_lm_gm();
+        LM2GM_ASYNC(encoded, page_codes + first * width, panel * width);
+        if (!head_major_scales)
+            LM2GM_ASYNC(steps, page_scales + first, panel * sizeof(float));
+        mfence_lm_gm();
+    }
+    if (head_major_scales && end > begin) {
+        const int first_token = begin * panel / heads;
+        const int tokens = (end - begin) * panel / heads;
+        for (int head = 0; head < heads; ++head) {
+            LM2GM_ASYNC(scale_by_head + head * page, page_scales + head * page + first_token,
+                        tokens * sizeof(float));
+        }
+        mfence_lm_gm();
+    }
+}
+
+extern "C" __device__ void quantize_paged_kv(
+    _global_ptr_ const unsigned short *source, _global_ptr_ signed char *codes,
+    _global_ptr_ float *scales, int logical, int physical, int token_stride,
+    int code_page_stride, int scale_page_stride) {
+    pack_kv_page<false>(source,codes,scales,logical,physical,token_stride,code_page_stride,scale_page_stride);
+}
+
+extern "C" __device__ void quantize_paged_kv_head_scales(
+    _global_ptr_ const unsigned short *source, _global_ptr_ signed char *codes,
+    _global_ptr_ float *scales, int logical, int physical, int token_stride,
+    int code_page_stride, int scale_page_stride) {
+    pack_kv_page<true>(source,codes,scales,logical,physical,token_stride,code_page_stride,scale_page_stride);
+}

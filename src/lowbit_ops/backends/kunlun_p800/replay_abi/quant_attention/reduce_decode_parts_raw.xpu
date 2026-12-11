@@ -1,0 +1,53 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline uint32x16_t as_bf16(float32x16_t value) {
+    const auto bits = __builtin_bit_cast(uint32x16_t, value);
+    return (bits + 0x7fffu + ((bits >> 16) & 1u)) >> 16;
+}
+
+extern "C" __device__ void reduce_decode_parts_raw(
+        _global_ptr_ const float* partial, _global_ptr_ unsigned* output,
+        int task, int rows_per_task) {
+    constexpr int width = 128;
+    constexpr int splits = 33;
+    constexpr int rows = 32;
+    constexpr int panel = 8;
+    __local__ __attribute__((aligned(64))) float buffer[panel * width];
+    __local__ __attribute__((aligned(64))) unsigned result[width / 2];
+    const int first = task * rows_per_task;
+    const int last = first + rows_per_task < rows ? first + rows_per_task : rows;
+    for (int row = first + core_id(); row < last; row += core_num()) {
+        float32x16_t acc[width / 16];
+        #pragma clang loop unroll(full)
+        for (int chunk = 0; chunk < width / 16; ++chunk)
+            acc[chunk] = (float32x16_t)0.f;
+        for (int first_part = 0; first_part < splits; first_part += panel) {
+            const int n = first_part + panel <= splits ? panel : splits - first_part;
+            GM2LM_ASYNC(partial + (row * splits + first_part) * width, buffer, n * width * sizeof(float));
+            mfence_lm_gm();
+            for (int part = 0; part < n; ++part) {
+                #pragma clang loop unroll(full)
+                for (int chunk = 0; chunk < width / 16; ++chunk) {
+                    const auto input = vload_lm_float32x16_mz(buffer + part * width + chunk * 16, -1);
+                    acc[chunk] += input;
+                }
+            }
+        }
+        #pragma clang loop unroll(full)
+        for (int chunk = 0; chunk < width / 16; ++chunk)
+            vstore_lm_float32x16_mz(buffer + chunk * 16, acc[chunk], -1);
+        mfence_lm_gm();
+        const int32x16_t offsets = {0,8,16,24,32,40,48,56,64,72,80,88,96,104,112,120};
+        #pragma clang loop unroll(full)
+        for (int chunk = 0; chunk < width / 32; ++chunk) {
+            const auto lo = vgather_lm_float32x16_mz(buffer + chunk * 32, offsets, -1);
+            const auto hi = vgather_lm_float32x16_mz(buffer + chunk * 32, offsets + 4, -1);
+            const auto packed = as_bf16(lo) | (as_bf16(hi) << 16);
+            vstore_lm_uint32x16_mz(result + chunk * 16, packed, -1);
+        }
+        mfence_lm_gm();
+        LM2GM_ASYNC(result, output + row * width / 2, sizeof(result));
+        mfence_lm_gm();
+    }
+}

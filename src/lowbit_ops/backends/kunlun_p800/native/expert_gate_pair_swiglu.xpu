@@ -1,0 +1,366 @@
+#include "xpu/kernel/xtdk.h"
+#include <stdint.h>
+
+namespace {
+constexpr int rows = 64;
+constexpr int cols = 64;
+constexpr int depth = 2048;
+constexpr int out_width = 1536;
+constexpr int experts = 128;
+constexpr int columns_per_group = 8;
+constexpr int groups = out_width/(columns_per_group*cols);
+constexpr int gate_width = out_width / 2;
+constexpr int half_group = columns_per_group / 2;
+constexpr int operand_slots = 2;
+constexpr int result_slots = 3;
+constexpr int scale_slots = 4;
+constexpr int lane_count = 32;
+constexpr int bank_bytes = lane_count*sizeof(float);
+constexpr int operand_bytes = depth*rows;
+constexpr int result_bytes = rows*cols*sizeof(float);
+constexpr int weight_raw = 0;
+constexpr int input_raw = weight_raw+columns_per_group*cols*depth;
+constexpr int result_raw = input_raw+operand_slots*operand_bytes;
+constexpr int row_scale_base = result_raw+2*result_slots*result_bytes;
+constexpr int col_scale_base = row_scale_base+scale_slots*rows*sizeof(float);
+constexpr int row_scale_expanded = col_scale_base+columns_per_group*cols*sizeof(float);
+constexpr int lut_input = row_scale_expanded + operand_slots * rows * bank_bytes;
+constexpr int lut_packed = lut_input + 4096;
+constexpr int bf16_pair = lut_packed + 2 * 65536;
+static_assert(bf16_pair+2*result_bytes<=1605632,"UniSRAM scratch");
+static_assert(operand_slots*operand_bytes<=768*1024,"Activation panels exceed L1D");
+static_assert(columns_per_group*operand_bytes<=1280*1024,"Weight panels exceed L1W");
+
+enum Engine { shuffle=0, matrix=1, vector=2, load=4, store=5 };
+enum Event {
+    started=6, finished=11,
+    weight_space=16, weight_ready=17, input_free=18, input_ready=20,
+    lhs_free=22, lhs_ready=24, rhs_ready=26,
+    result_free=34, result_ready=38, store_ready=42, row_scale_free=46, l1w_space=50
+};
+
+__device__ inline void signal(int event) { __builtin_xpu_xsignal(event,0); }
+__device__ inline void wait(int event) { __builtin_xpu_xwait(event,0); }
+__device__ inline void sync() { __builtin_xpu_xfence(); }
+
+__device__ inline void read_tile(int dst,uint64_t src,int bytes,int count,int dtype) {
+    __builtin_xpu2_lock(0,load);
+    __builtin_xpu_dma_cfg(dtype,dtype,0,0);
+    __builtin_xpu_dma_cfg(1,0,0,1);
+    __builtin_xpu_dma_cfg(0,src>>32,0,2);
+    __builtin_xpu_dma_cfg(dst,src,bytes,3);
+    __builtin_xpu_dma_cfg(bytes,bytes,count,4);
+    __builtin_xpu3_dma_run(0);
+    __builtin_xpu_unlock(load);
+}
+
+__device__ inline void pack_int8(int dst,int src,int target) {
+    __builtin_xpu2_lock(0,shuffle);
+    __builtin_xpu_ds_cfg(0,0,0);
+    __builtin_xpu_ds_cfg(depth,0,1);
+    __builtin_xpu_ds_cfg(depth,0,14);
+    __builtin_xpu_ds_cfg(rows,0,13);
+    __builtin_xpu2_shuffle_batch(reinterpret_cast<void*>(dst),reinterpret_cast<const void*>(src),depth,target);
+    __builtin_xpu_unlock(shuffle);
+}
+
+__device__ inline void multiply_pair(int out,int l1d,int l1w) {
+    __builtin_xpu2_lock(0,matrix);
+    __builtin_xpu_mm_cfg_int(cols,depth,rows,0);
+    __builtin_xpu_mm_cfg_int(depth/64,1,rows,2);
+    __builtin_xpu_mm_cfg(0,1.f/160000.f,0,1);
+    __builtin_xpu_mm(reinterpret_cast<void*>(out),reinterpret_cast<void*>(l1d),
+                     reinterpret_cast<void*>(l1w),12);
+    __builtin_xpu_mm(reinterpret_cast<void*>(out+result_bytes),reinterpret_cast<void*>(l1d),
+                     reinterpret_cast<void*>(l1w+half_group*operand_bytes),12);
+    __builtin_xpu_unlock(matrix);
+}
+
+__device__ inline void broadcast_row_scale(int source,int member) {
+    __builtin_xpu2_lock(0,shuffle);
+    __builtin_xpu_ds_cfg(2,0,0);
+    __builtin_xpu_ds_cfg(0,0,1);
+    __builtin_xpu_ds_cfg(rows,0,14);
+    __builtin_xpu_ds_cfg(lane_count,0,13);
+    __builtin_xpu2_shuffle_batch(reinterpret_cast<void*>(row_scale_expanded+member*rows*bank_bytes),
+                                reinterpret_cast<const void*>(source),rows,4);
+    __builtin_xpu_unlock(shuffle);
+    sync();
+}
+
+__device__ inline void apply_scale(int data,int weight_column,int member,int source) {
+    __builtin_xpu2_lock(0,vector);
+    __builtin_xpu_ew_cfg(0,0,0,1);
+    __builtin_xpu_ew_cfg(0,lane_count-1,0,2);
+    __builtin_xpu_ew_cfg(rows,0,0,3);
+    __builtin_xpu_ew_cfg(rows,rows,false ? 0 : rows,19);
+    __builtin_xpu_ewcoeff_cfg_scalar(0.f,0.f,0.f,0);
+    constexpr int groups_per_column=cols/lane_count;
+    const int address=false ? source : row_scale_expanded+member*rows*bank_bytes;
+    auto* const steps = reinterpret_cast<void*>(address);
+    for(int group=0;group<groups_per_column;++group) {
+        auto* const bank = reinterpret_cast<void*>(data+group*rows*bank_bytes);
+        auto* const weight = reinterpret_cast<void*>(col_scale_base+(weight_column*cols+group*lane_count)*sizeof(float));
+        __builtin_xpu_ewcoeff_cfg_vector(nullptr,nullptr,weight,4);
+        __builtin_xpu_dsmul(bank,bank,steps,false ? 8 : 0);
+    }
+    __builtin_xpu_ew_cfg(0,0,0,19);
+    __builtin_xpu_unlock(vector);
+    sync();
+}
+
+__device__ inline void ew_shape(int streams) {
+    __builtin_xpu_ew_cfg(0,0,0,1);
+    __builtin_xpu_ew_cfg(0,lane_count-1,0,2);
+    __builtin_xpu_ew_cfg(streams,0,0,3);
+    __builtin_xpu_ew_cfg(streams,streams,streams,19);
+}
+
+__device__ inline void initialize_silu(_global_ptr_ const float* lut) {
+    read_tile(lut_input,reinterpret_cast<uint64_t>(lut),4096,1,0);
+    sync();
+    __builtin_xpu2_lock(0,shuffle);
+    __builtin_xpu_ds_cfg(2,0,0);
+    __builtin_xpu_ds_cfg(0,0,1);
+    __builtin_xpu_ds_cfg(0,0,11);
+    __builtin_xpu_ds_cfg(lane_count,0,13);
+    __builtin_xpu_ds_cfg(1024,0,14);
+    __builtin_xpu2_shuffle_batch(reinterpret_cast<void*>(lut_packed),
+                                reinterpret_cast<const void*>(lut_input),1024,4);
+    __builtin_xpu_unlock(shuffle);
+    sync();
+    __builtin_xpu2_lock(0,vector);
+    __builtin_xpu_ewtable_cfg(reinterpret_cast<void*>(lut_packed),0);
+    __builtin_xpu_ewtable_cfg(reinterpret_cast<void*>(lut_packed+65536),1);
+    ew_shape(2*result_bytes/bank_bytes);
+    __builtin_xpu_ewcoeff_cfg_scalar(0.f,0.f,0.f,0);
+    __builtin_xpu_ssaux(reinterpret_cast<void*>(bf16_pair),0);
+    __builtin_xpu_ew_cfg(0,0,0,19);
+    __builtin_xpu_unlock(vector);
+    sync();
+}
+
+__device__ inline void swiglu_pair(int source) {
+    // The production Gate/Up stores the BF16 high halves. Keep that exact
+    // boundary in SRAM. The reserved low halfwords are zero throughout.
+    __builtin_xpu2_lock(0,store);
+    __builtin_xpu_dma_cfg(1,1,1065353216,0);
+    __builtin_xpu_dma_cfg(1,1,0,1);
+    __builtin_xpu_dma_cfg(0,0,0,2);
+    __builtin_xpu_dma_cfg(bf16_pair+bank_bytes/2,source+bank_bytes/2,bank_bytes/2,3);
+    __builtin_xpu_dma_cfg(bank_bytes,bank_bytes,2*result_bytes/bank_bytes,4);
+    __builtin_xpu3_dma_run(0);
+    __builtin_xpu_unlock(store);
+    sync();
+
+    __builtin_xpu2_lock(0,vector);
+    ew_shape(result_bytes/bank_bytes);
+    __builtin_xpu_ew_cfg(8,0,0,10);
+    __builtin_xpu_ew_cfg(2,1,559992,11);
+    __builtin_xpu_ew_cfg(0,0,3,13);
+    __builtin_xpu_ew_cfg(-1030750208,7,1113554944,14);
+    __builtin_xpu_ew_cfg(0,0,0,15);
+    __builtin_xpu_ew_cfg(1,0,0,18);
+    __builtin_xpu_ewcoeff_cfg_scalar(0.f,0.f,1.f,0);
+    auto* const gate = reinterpret_cast<void*>(bf16_pair);
+    auto* const up = reinterpret_cast<void*>(bf16_pair+result_bytes);
+    auto* const output = reinterpret_cast<void*>(source);
+    __builtin_xpu_dsmul(output,gate,up,0);
+    sync();
+    __builtin_xpu_ew_cfg(0,0,0,10);
+    __builtin_xpu_ew_cfg(0,0,0,18);
+    __builtin_xpu_dsmul(output,gate,output,0);
+    sync();
+    __builtin_xpu_ew_cfg(0,0,0,19);
+    __builtin_xpu_unlock(vector);
+}
+
+__device__ inline void store_swiglu(_global_ptr_ float* output,int src) {
+    const uint64_t out=reinterpret_cast<uint64_t>(output);
+    __builtin_xpu2_lock(0,store);
+    __builtin_xpu_dma_cfg(0,0,1065353216,0);
+    __builtin_xpu_dma_cfg(0,1,0,1);
+    __builtin_xpu_dma_cfg(gate_width*sizeof(float),bank_bytes,rows,4);
+    for(int group=0;group<cols/lane_count;++group) {
+        const uint64_t target=out+group*lane_count*sizeof(float);
+        __builtin_xpu_dma_cfg(target>>32,0,0,2);
+        __builtin_xpu_dma_cfg(target,src+group*rows*bank_bytes,bank_bytes,3);
+        __builtin_xpu3_dma_run(0);
+    }
+    __builtin_xpu_unlock(store);
+    sync();
+}
+
+}
+
+extern "C" __global__ void expert_gate_pair_swiglu(
+        _global_ptr_ const int8_t* activation,_global_ptr_ const int8_t* weight,
+        _global_ptr_ const int* route_prefix,_global_ptr_ const float* row_steps,
+        _global_ptr_ const float* weight_steps,_global_ptr_ float* output,
+        _global_ptr_ const int* permutation,_global_ptr_ const float* lut) {
+    constexpr int peers = 5;
+    const int role=core_id();
+    if (role>peers) return;
+    __builtin_xpu_xsignal_mode_cfg(1);
+    __builtin_xpu_csr_set_sync_group(-1);
+    if (!role) {
+        __builtin_xpu_uni_sram_cfg(1,1);
+        initialize_silu(lut);
+        signal(weight_space);
+        signal(l1w_space);
+        for(int i=0;i<operand_slots;++i) {
+            signal(input_free+i);
+            signal(lhs_free+i);
+        }
+        for(int i=0;i<result_slots;++i) signal(result_free+i);
+        for(int i=0;i<scale_slots;++i) signal(row_scale_free+i);
+        for(int i=0;i<peers;++i) signal(started+i);
+    } else {
+        wait(started+role-1);
+    }
+
+    __local__ __attribute__((aligned(64))) int prefix[2*experts];
+    GM2LM(route_prefix+experts,prefix,sizeof(prefix));
+    mfence_lm();
+    const int* const full=prefix;
+    const int* const tail=prefix+experts;
+    int tile_id=0;
+    int step=0;
+    for(int job=cluster_id();job<experts*groups;job+=cluster_num()) {
+        __local__ __attribute__((aligned(64))) int assigned;
+        int chosen=job;
+        if (permutation) {
+            GM2LM(permutation+job,&assigned,sizeof(assigned));
+            mfence_lm();
+            chosen=assigned;
+        }
+        const int expert=chosen/groups;
+        const int group=chosen%groups;
+        const int full_start=expert ? 2*full[expert-1] : 0;
+        const int full_count=2*full[expert]-full_start;
+        const int tail_start=expert ? tail[expert-1] : 0;
+        const int count=full_count+tail[expert]-tail_start;
+        if (!count) continue;
+        const int col_start=group*half_group*cols;
+        if (role==0) {
+            wait(weight_space);
+            const auto* gate_weight=weight+(expert*out_width+col_start)*depth;
+            read_tile(weight_raw,reinterpret_cast<uint64_t>(gate_weight),depth,half_group*cols,4);
+            read_tile(weight_raw+half_group*operand_bytes,
+                      reinterpret_cast<uint64_t>(gate_weight+gate_width*depth),depth,half_group*cols,4);
+            sync();
+            signal(weight_ready);
+        } else if (role==2) {
+            wait(weight_ready);
+            wait(l1w_space);
+            for (int col=0;col<half_group;++col) {
+                const int g=col*operand_bytes;
+                const int u=(col+half_group)*operand_bytes;
+                pack_int8(g,weight_raw+g,2);
+                pack_int8(u,weight_raw+u,2);
+                sync();
+                signal(rhs_ready+col);
+            }
+            signal(weight_space);
+            continue;
+        } else if (role==4) {
+            const auto* steps=weight_steps+expert*out_width+col_start;
+            read_tile(col_scale_base,reinterpret_cast<uint64_t>(steps),
+                      bank_bytes,half_group*cols/lane_count,0);
+            read_tile(col_scale_base+half_group*cols*sizeof(float),
+                      reinterpret_cast<uint64_t>(steps+gate_width),
+                      bank_bytes,half_group*cols/lane_count,0);
+            sync();
+        }
+        for(int panel=0;panel<count;panel+=operand_slots) {
+            const int live=count-panel<operand_slots ? count-panel : operand_slots;
+            int physical_tile[operand_slots];
+            for(int member=0;member<live;++member) {
+                const int tile=panel+member;
+                physical_tile[member]=tile<full_count ? full_start+tile
+                    : 2*full[experts-1]+tail_start+tile-full_count;
+            }
+            if (role<=1) {
+                for(int member=0;member<live;++member) {
+                    const int act_slot=(tile_id+member)%operand_slots;
+                    const int scale_slot=(tile_id+member)%scale_slots;
+                    const int activation_sram=input_raw+act_slot*operand_bytes;
+                    const int scale_sram=row_scale_base+scale_slot*rows*sizeof(float);
+                    if (!role) {
+                        const int row=physical_tile[member]*rows;
+                        wait(input_free+act_slot);
+                        wait(row_scale_free+scale_slot);
+                        read_tile(activation_sram,reinterpret_cast<uint64_t>(activation+row*depth),depth,rows,4);
+                        read_tile(scale_sram,reinterpret_cast<uint64_t>(row_steps+row),bank_bytes,rows/lane_count,0);
+                        sync();
+                        signal(input_ready+act_slot);
+                    } else {
+                        wait(input_ready+act_slot);
+                        wait(lhs_free+act_slot);
+                        pack_int8(act_slot*operand_bytes,activation_sram,1);
+                        sync();
+                        signal(input_free+act_slot);
+                        signal(lhs_ready+act_slot);
+                    }
+                }
+                tile_id+=live;
+                continue;
+            }
+            if (role==3) {
+                for(int member=0;member<live;++member) wait(lhs_ready+(tile_id+member)%operand_slots);
+            }
+            for(int sub=0;sub<half_group;++sub) {
+                const int col=sub;
+                const int rhs=col*operand_bytes;
+                if (role==3 && !panel) wait(rhs_ready+col);
+                for(int member=0;member<live;++member,++step) {
+                    const int lhs=(tile_id+member)%operand_slots*operand_bytes;
+                    const int scale_slot=(tile_id+member)%scale_slots;
+                    const int scale_sram=row_scale_base+scale_slot*rows*sizeof(float);
+                    const int result_slot=step%result_slots;
+                    const int result=result_raw+result_slot*2*result_bytes;
+                    if (role==3) {
+                        wait(result_free+result_slot);
+                        multiply_pair(result,lhs,rhs);
+                        sync();
+                        signal(result_ready+result_slot);
+                    } else if (role==4) {
+                        wait(result_ready+result_slot);
+                        if (!sub) {
+                            broadcast_row_scale(scale_sram,member);
+                            signal(row_scale_free+scale_slot);
+                        }
+                        apply_scale(result,col,member,scale_sram);
+                        apply_scale(result+result_bytes,col+half_group,member,scale_sram);
+                        swiglu_pair(result);
+                        signal(store_ready+result_slot);
+                    } else {
+                        wait(store_ready+result_slot);
+                        const int row=physical_tile[member]*rows;
+                        store_swiglu(output+row*gate_width+col_start+col*cols,result);
+                        signal(result_free+result_slot);
+                    }
+                }
+            }
+            if (role==3) {
+                for(int member=0;member<live;++member) signal(lhs_free+(tile_id+member)%operand_slots);
+            }
+            tile_id+=live;
+        }
+        if (role==3) signal(l1w_space);
+    }
+    sync();
+    if (role!=0) {
+        signal(finished+role-1);
+        return;
+    }
+    for(int i=0;i<peers;++i) wait(finished+i);
+    wait(weight_space);
+    wait(l1w_space);
+    for(int i=0;i<operand_slots;++i) {
+        wait(input_free+i);
+        wait(lhs_free+i);
+    }
+    for(int i=0;i<scale_slots;++i) wait(row_scale_free+i);
+    for(int i=0;i<result_slots;++i) wait(result_free+i);
+}

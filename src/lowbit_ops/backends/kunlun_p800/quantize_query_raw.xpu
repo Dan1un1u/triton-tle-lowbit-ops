@@ -1,0 +1,58 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline uint32x16_t encode_lanes(float32x16_t x, float inverse) {
+    const float32x16_t ratio = vvmax_float32x16((float32x16_t)-127.f,
+        vvmin_float32x16((float32x16_t)127.f, x * inverse));
+    return (__builtin_bit_cast(uint32x16_t, ratio + 12582912.f) - 0x4b400000u) & 255u;
+}
+
+static __device__ inline uint32x16_t code_pairs(uint32x16_t word, float inverse) {
+    const auto low = __builtin_bit_cast(float32x16_t, word << 16);
+    const auto high = __builtin_bit_cast(float32x16_t, word & 0xffff0000u);
+    return encode_lanes(low, inverse) | (encode_lanes(high, inverse) << 8);
+}
+
+extern "C" __device__ void quantize_query_scalar_pack(
+    _global_ptr_ const unsigned short *source, _global_ptr_ signed char *codes,
+    _global_ptr_ float *scales, int block, int tile) {
+    constexpr int width = 128;
+    constexpr int words = width / 2;
+    constexpr int panel = 8;
+    __local__ __attribute__((aligned(64))) unsigned int input[panel * words];
+    __local__ __attribute__((aligned(64))) unsigned int encoded[panel * width / 4];
+    __local__ __attribute__((aligned(64))) float steps[panel];
+    const int end = (block + 1) * tile;
+    for (int first = block * tile + core_id() * panel; first < end; first += core_num() * panel) {
+        GM2LM(source + first * width, input, panel * width * sizeof(unsigned short));
+        for (int row = 0; row < panel; ++row) {
+            unsigned int *src = input + row * words;
+            int32x16_t peak_bits = (int32x16_t)0;
+            for (int word = 0; word < words; word += 16) {
+                const auto lanes = vload_lm_uint32x16_mz(src + word, -1);
+                const auto low = __builtin_bit_cast(int32x16_t, lanes & 0x7fffu);
+                const auto high = __builtin_bit_cast(int32x16_t, (lanes >> 16) & 0x7fffu);
+                peak_bits = vvmax_int32x16(peak_bits, vvmax_int32x16(low, high));
+            }
+            const auto peak = __builtin_xpu_bitcast_to_float(
+                static_cast<unsigned int>(vrmax_int32x16(peak_bits)) << 16);
+            const float step = peak > 0.f ? peak * (1.f / 127.f) : 1.f;
+            steps[row] = step;
+            const float inverse = 1.f / step;
+            for (int word = 0; word < words; word += 16) {
+                const uint32x16_t lanes = vload_lm_uint32x16_mz(src + word, -1);
+                vstore_lm_uint32x16_mz(src + word, code_pairs(lanes, inverse), -1);
+            }
+        }
+        mfence_lm_gm();
+        for (int word = 0; word < panel * words / 2; ++word) {
+            const unsigned int low = input[word * 2];
+            const unsigned int high = input[word * 2 + 1];
+            encoded[word] = (low & 0xffffu) | (high << 16);
+        }
+        mfence_lm_gm();
+        LM2GM_ASYNC(encoded, codes + first * width, panel * width);
+        LM2GM_ASYNC(steps, scales + first, panel * sizeof(float));
+        mfence_lm_gm();
+    }
+}

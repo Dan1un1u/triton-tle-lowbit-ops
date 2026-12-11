@@ -1,0 +1,133 @@
+#include "anchored_q128_k512.hpp"
+
+namespace {
+constexpr int features=768;
+constexpr int row_panel=64;
+constexpr int lane_bytes=128;
+constexpr int plane=row_panel*features*sizeof(float);
+constexpr int buffer_slots=2;
+constexpr int in_gate=0;
+constexpr int in_up=buffer_slots*plane;
+constexpr int out_sw=in_up+buffer_slots*plane;
+constexpr int lut_input=out_sw+buffer_slots*plane;
+constexpr int lut_packed=lut_input+4096;
+static_assert(lut_packed+2*65536<1605632,"SwiGLU buffers exceed UniSRAM");
+
+__device__ inline void load_silu_table(_global_ptr_ const float* table) {
+    dma_rect(load_engine, lut_input, reinterpret_cast<uint64_t>(table), 4096, 1, 0);
+    __builtin_xpu_xfence();
+    lock(shuffle_engine);
+    __builtin_xpu_ds_cfg(2, 0, 0);
+    __builtin_xpu_ds_cfg(0, 0, 1);
+    __builtin_xpu_ds_cfg(0, 0, 11);
+    __builtin_xpu_ds_cfg(32, 0, 13);
+    __builtin_xpu_ds_cfg(1024, 0, 14);
+    __builtin_xpu2_shuffle_batch(reinterpret_cast<void*>(lut_packed),
+                                  reinterpret_cast<const void*>(lut_input), 1024, 4);
+    unlock(shuffle_engine);
+    __builtin_xpu_xfence();
+    lock(vector_engine);
+    __builtin_xpu_ewtable_cfg(reinterpret_cast<void*>(lut_packed), 0);
+    __builtin_xpu_ewtable_cfg(reinterpret_cast<void*>(lut_packed + 65536), 1);
+    unlock(vector_engine);
+    __builtin_xpu_xfence();
+}
+
+
+__device__ inline void push_inputs(int slot,_global_ptr_ const uint16_t* input,int count) {
+    lock(load_engine);
+    __builtin_xpu_dma_cfg(1,1,0,0);
+    __builtin_xpu_dma_cfg(1,0,0,1);
+    __builtin_xpu_dma_cfg(lane_bytes,lane_bytes/2,features/32,4);
+    __builtin_xpu_dma_cfg(features*sizeof(float),2*features*sizeof(uint16_t),count,5);
+    const auto gate=reinterpret_cast<uint64_t>(input);
+    const auto up=reinterpret_cast<uint64_t>(input+features);
+    __builtin_xpu_dma_cfg(0,gate>>32,0,2);
+    __builtin_xpu_dma_cfg(in_gate+slot*plane+lane_bytes/2,gate,lane_bytes/2,3);
+    __builtin_xpu3_dma_run(0);
+    __builtin_xpu_dma_cfg(0,up>>32,0,2);
+    __builtin_xpu_dma_cfg(in_up+slot*plane+lane_bytes/2,up,lane_bytes/2,3);
+    __builtin_xpu3_dma_run(0);
+    __builtin_xpu_xfence();
+    __builtin_xpu_dma_cfg(0,0,1,5);
+    unlock(load_engine);
+}
+
+__device__ inline void silu_tile(int slot,int streams) {
+    lock(vector_engine);
+    ew_shape(32,streams,streams);
+    start_lut_exp();
+    __builtin_xpu_ew_cfg(1,0,0,18);
+    __builtin_xpu_ewcoeff_cfg_scalar(0.f,0.f,1.f,0);
+    auto* const gate=reinterpret_cast<void*>(in_gate+slot*plane);
+    auto* const up=reinterpret_cast<void*>(in_up+slot*plane);
+    auto* const y=reinterpret_cast<void*>(out_sw+slot*plane);
+    __builtin_xpu_dsmul(y,gate,up,0);
+    __builtin_xpu_xfence();
+    stop_lut_exp();
+    __builtin_xpu_ew_cfg(0,0,0,18);
+    __builtin_xpu_dsmul(y,gate,y,0);
+    __builtin_xpu_xfence();
+    reset_ew_streams();
+    unlock(vector_engine);
+}
+}
+
+extern "C" __global__ void p800_sdnn_swiglu_ring_wide(_global_ptr_ const uint16_t* input,
+                                               _global_ptr_ const float* table,
+                                               _global_ptr_ float* output,
+                                               int total_rows,int tasks) {
+    const int role=core_id();
+    const int first=cluster_id()*row_panel;
+    if (role>3 || first>=total_rows) return;
+    const auto start_role=static_cast<Event>(23+role);
+    const auto end_role=static_cast<Event>(30+role);
+    __builtin_xpu_xsignal_mode_cfg(1);
+    __builtin_xpu_csr_set_sync_group(-1);
+    if (role==0) {
+        __builtin_xpu_uni_sram_cfg(1,1);
+        load_silu_table(table);
+        lock(vector_engine);
+        constexpr int streams=2*buffer_slots*plane/lane_bytes;
+        ew_shape(32,streams,streams);
+        __builtin_xpu_ewcoeff_cfg_scalar(0.f,0.f,0.f,0);
+        __builtin_xpu_ssaux(reinterpret_cast<void*>(in_gate),0);
+        reset_ew_streams();
+        unlock(vector_engine);
+        __builtin_xpu_xfence();
+        for (int i=0;i<buffer_slots;++i) {
+            signal(k_space);
+            signal(score_space);
+        }
+        for (int r=1;r<=3;++r) signal(static_cast<Event>(23+r));
+        for (int r=1;r<=3;++r) wait(static_cast<Event>(30+r));
+        for (int i=0;i<buffer_slots;++i) {
+            wait(k_space);
+            wait(score_space);
+        }
+        return;
+    }
+    wait(start_role);
+    for (int tile=first,slot=0;tile<total_rows;tile+=tasks*row_panel,slot^=1) {
+        const int count=tile+row_panel<=total_rows ? row_panel : total_rows-tile;
+        const int streams=count*features/32;
+        if (role==1) {
+            wait(k_space);
+            push_inputs(slot,input+2*tile*features,count);
+            signal(k_loaded);
+        } else if (role==2) {
+            wait(k_loaded);
+            wait(score_space);
+            silu_tile(slot,streams);
+            signal(k_space);
+            signal(exp_done);
+        } else {
+            wait(exp_done);
+            dma_rect(store_engine,reinterpret_cast<uint64_t>(output+tile*features),
+                     out_sw+slot*plane,lane_bytes,streams,0);
+            __builtin_xpu_xfence();
+            signal(score_space);
+        }
+    }
+    signal(end_role);
+}

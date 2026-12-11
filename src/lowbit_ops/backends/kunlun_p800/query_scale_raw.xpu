@@ -1,0 +1,33 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+extern "C" __device__ void prepare_qscale_head_major(
+    _global_ptr_ const float *source, _global_ptr_ float *target, float factor,
+    int program, int tokens, int groups_per_program) {
+    constexpr int heads = 32;
+    constexpr int token_group = 16;
+    constexpr int group_values = token_group * heads;
+    __local__ __attribute__((aligned(64))) float token_major[group_values];
+    __local__ __attribute__((aligned(64))) float head_major[group_values];
+    const int32x16_t offsets = {
+        0, 128, 256, 384, 512, 640, 768, 896,
+        1024, 1152, 1280, 1408, 1536, 1664, 1792, 1920,
+    };
+    const int first = program * groups_per_program;
+    const int last = first + groups_per_program;
+    for (int g = first + core_id(); g < last; g += core_num()) {
+        const int token = g * token_group;
+        if (token >= tokens) break;
+        GM2LM(source + token * heads, token_major, sizeof(token_major));
+        for (int head = 0; head < heads; ++head) {
+            const auto row = vgather_lm_float32x16_mz(token_major + head, offsets, -1);
+            vstore_lm_float32x16_mz(head_major + head * token_group, row * factor, -1);
+        }
+        mfence_lm_gm();
+        for (int head = 0; head < heads; ++head) {
+            LM2GM_ASYNC(head_major + head * token_group, target + head * tokens + token,
+                        token_group * sizeof(float));
+            if (head % 8 == 7) mfence_lm_gm();
+        }
+    }
+}

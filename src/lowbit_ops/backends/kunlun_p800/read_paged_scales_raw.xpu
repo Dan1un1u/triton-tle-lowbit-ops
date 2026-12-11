@@ -1,0 +1,34 @@
+#include "xpu/kernel/xtdk.h"
+
+extern "C" __device__ void read_paged_scales(
+    _global_ptr_ const float *k_scales, _global_ptr_ const float *v_scales,
+    _global_ptr_ float *k_out, _global_ptr_ float *v_out,
+    int physical, int logical, int pages, int k_stride, int v_stride) {
+    constexpr int length = 128;
+    constexpr int heads = 4;
+    constexpr int tile = 16;
+    __local__ __attribute__((aligned(64))) float key[heads * tile];
+    __local__ __attribute__((aligned(64))) float value[heads * tile];
+    __local__ __attribute__((aligned(64))) float value_token_major[heads * tile];
+    const auto *key_page = k_scales + static_cast<long long>(physical) * k_stride;
+    const auto *value_page = v_scales + static_cast<long long>(physical) * v_stride;
+    for (int panel = core_id(); panel < length / tile; panel += core_num()) {
+        const int start = panel * tile;
+        for (int head = 0; head < heads; ++head) {
+            GM2LM_ASYNC(key_page + head * length + start, key + head * tile, tile * sizeof(float));
+            GM2LM_ASYNC(value_page + head * length + start, value + head * tile, tile * sizeof(float));
+        }
+        mfence_lm_gm();
+        for (int i = 0; i < tile; ++i) {
+            for (int head = 0; head < heads; ++head)
+                value_token_major[i * heads + head] = value[head * tile + i];
+        }
+        mfence_lm_gm();
+        for (int head = 0; head < heads; ++head) {
+            auto *out = k_out + (head * pages + logical) * length + start;
+            LM2GM_ASYNC(key + head * tile, out, tile * sizeof(float));
+        }
+        LM2GM_ASYNC(value_token_major, v_out + (logical * length + start) * heads, heads * tile * sizeof(float));
+        mfence_lm_gm();
+    }
+}

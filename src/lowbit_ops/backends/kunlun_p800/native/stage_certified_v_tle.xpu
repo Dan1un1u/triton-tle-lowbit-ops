@@ -1,0 +1,65 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline float32x16_t load_bf16_lanes(const unsigned int* source) {
+    const int32x16_t offsets={0,0,4,4,8,8,12,12,16,16,20,20,24,24,28,28};
+    const uint32x16_t shift={16,0,16,0,16,0,16,0,16,0,16,0,16,0,16,0};
+    const auto word=vgather_lm_uint32x16_mz(source,offsets,-1);
+    return __builtin_bit_cast(float32x16_t,(word<<shift)&0xffff0000u);
+}
+
+extern "C" __device__ void stage_certified_v_tle(
+        _global_ptr_ const unsigned int* source, _global_ptr_ unsigned int* history,
+        _global_ptr_ unsigned int* causal, int active, int padded, int causal_start, int program, int tile) {
+    constexpr int panel=8;
+    constexpr int heads=4;
+    constexpr int input_words=64;
+    constexpr int output_words=80;
+    constexpr unsigned int one=0x3c00u;
+    constexpr unsigned int sixteen=0x4c00u;
+    const int panels_per_head=padded/panel;
+    const int worker=program*tile+core_id();
+    const int end=program*tile+tile<heads*panels_per_head?program*tile+tile:heads*panels_per_head;
+    __local__ __attribute__((aligned(64))) unsigned int v[panel*input_words];
+    __local__ __attribute__((aligned(64))) unsigned int out[panel*output_words];
+    __local__ __attribute__((aligned(64))) unsigned int tail[panel*output_words];
+
+    for (int block=worker; block<end; block+=core_num()) {
+        const int head=block/panels_per_head;
+        const int token=(block%panels_per_head)*panel;
+        const bool live=token<active;
+        const bool in_tail=token>=causal_start;
+        if(live) GM2LM(source+(head*active+token)*input_words,v,sizeof(v));
+        for(int i=0;i<panel;++i) {
+            auto* const dst=out+i*output_words;
+            auto* const t=tail+i*output_words;
+            for(int w=0;w<input_words;w+=16) {
+                float32x16_t a=(float32x16_t)0.0f;
+                float32x16_t b=(float32x16_t)0.0f;
+                if(live) {
+                    a=load_bf16_lanes(v+i*input_words+w);
+                    b=load_bf16_lanes(v+i*input_words+w+8);
+                }
+                const auto halves=vfloat2fp16_lh(a,b);
+                vstore_lm_uint32x16_mz(dst+w,__builtin_bit_cast(uint32x16_t,halves),-1);
+                if(in_tail) {
+                    const auto boosted=vfloat2fp16_lh(vfp162float_l(halves)*16.f,vfp162float_h(halves)*16.f);
+                    vstore_lm_uint32x16_mz(t+w,__builtin_bit_cast(uint32x16_t,boosted),-1);
+                }
+            }
+            vstore_lm_uint32x16_mz(dst+input_words,(uint32x16_t)0,-1);
+            if(in_tail) vstore_lm_uint32x16_mz(t+input_words,(uint32x16_t)0,-1);
+        }
+        mfence_lm_gm();
+        for(int i=0;i<panel;++i) {
+            out[i*output_words+input_words]=one;
+            if(in_tail) tail[i*output_words+input_words]=sixteen;
+        }
+        mfence_lm_gm();
+        LM2GM_ASYNC(out,history+(head*padded+token)*output_words,sizeof(out));
+        if(in_tail) {
+            LM2GM_ASYNC(tail,causal+(head*(padded-causal_start)+token-causal_start)*output_words,sizeof(tail));
+        }
+        mfence_lm_gm();
+    }
+}

@@ -1,0 +1,173 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+namespace {
+constexpr int width = 2048;
+constexpr int words_per_row = width / 2;
+constexpr int lanes = 16;
+
+__device__ __attribute__((always_inline)) inline float32x16_t fp32(uint32x16_t x) {
+    return __builtin_bit_cast(float32x16_t, x);
+}
+
+__device__ __attribute__((always_inline)) inline uint32x16_t to_bf16(float32x16_t x) {
+    const auto bits = __builtin_bit_cast(uint32x16_t, x);
+    const auto rounded = (bits + 0x7fffu + ((bits >> 16) & 1u)) >> 16;
+    const int nan_lanes = svlt_uint32x16(0x7f800000u, bits & 0x7fffffffu);
+    return svor_uint32x16_mh(0x7fc0u, (uint32x16_t)0, rounded, nan_lanes);
+}
+
+__device__ __attribute__((always_inline)) inline uint32x16_t pair_bf16(
+    float32x16_t low, float32x16_t high) {
+    return to_bf16(low) | (to_bf16(high) << 16);
+}
+
+template <bool shared_gamma>
+__device__ __attribute__((always_inline)) inline float normalize_row(
+    _shared_ptr_ unsigned int* left, _shared_ptr_ unsigned int* right,
+    const unsigned int* weight_lm, _shared_ptr_ const unsigned int* weight_smem, float eps) {
+    auto squares = (float32x16_t)0.f;
+    for (int word = 0; word < words_per_row; word += lanes) {
+        const auto x = vload_sm_uint32x16_mz(left + word, -1);
+        const auto r = vload_sm_uint32x16_mz(right + word, -1);
+        const auto low = fp32(x << 16) + fp32(r << 16);
+        const auto high = fp32(x & 0xffff0000u) + fp32(r & 0xffff0000u);
+        squares += low * low + high * high;
+        vstore_sm_float32x16_mz(left + word, low, -1);
+        vstore_sm_float32x16_mz(right + word, high, -1);
+    }
+    __local__ __attribute__((aligned(64))) float partial[lanes];
+    vstore_lm_float32x16_mz(partial, squares, -1);
+    mfence_lm();
+    mfence_sm();
+    float total = 0.f;
+    for (int i = 0; i < lanes; ++i) total += partial[i];
+    const float inverse = 1.f / __builtin_xpu_sqrtf(total * (1.f / width) + eps);
+    for (int word = 0; word < words_per_row; word += lanes) {
+        const auto low = vload_sm_float32x16_mz(left + word, -1);
+        const auto high = vload_sm_float32x16_mz(right + word, -1);
+        uint32x16_t weight;
+        if constexpr (shared_gamma) {
+            weight = vload_sm_uint32x16_mz(weight_smem + word, -1);
+        } else {
+            weight = vload_lm_uint32x16_mz(weight_lm + word, -1);
+        }
+        const auto n0 = fp32(to_bf16(low * inverse) << 16);
+        const auto n1 = fp32(to_bf16(high * inverse) << 16);
+        vstore_sm_uint32x16_mz(left + word,
+            pair_bf16(n0 * fp32(weight << 16), n1 * fp32(weight & 0xffff0000u)), -1);
+        vstore_sm_uint32x16_mz(right + word, pair_bf16(low, high), -1);
+    }
+    mfence_sm();
+    return inverse;
+}
+}
+
+namespace {
+__device__ inline uint32x16_t quantize_code(float32x16_t x, float inverse) {
+    const auto clipped = vvmax_float32x16(
+        (float32x16_t)-127.f, vvmin_float32x16((float32x16_t)127.f, x * inverse));
+    return (__builtin_bit_cast(uint32x16_t, clipped + 12582912.f) - 0x4b400000u) & 255u;
+}
+}
+
+extern "C" __device__ void rmsnorm_mixed_quant_smem(
+    _global_ptr_ const unsigned short* x, _global_ptr_ const unsigned short* residual,
+    _global_ptr_ const unsigned short* weight, _global_ptr_ unsigned short* y,
+    _global_ptr_ unsigned short* residual_out, _global_ptr_ float* rstd,
+    _global_ptr_ signed char* codes, _global_ptr_ float* scales,
+    int task, int rows, int rows_per_task, float eps, int record_rstd) {
+    constexpr int active_cores = 64;
+    constexpr int panel_words = words_per_row / 2;
+    __shared__ __attribute__((aligned(64))) unsigned int shared[active_cores * words_per_row];
+    __local__ __attribute__((aligned(64))) unsigned int left[words_per_row];
+    __local__ __attribute__((aligned(64))) unsigned int gamma[panel_words];
+    __local__ __attribute__((aligned(64))) float partial[lanes];
+    __local__ __attribute__((aligned(64))) int offsets[lanes];
+
+    const int core = core_id();
+    if (core >= active_cores) return;
+    auto* right = shared + core * words_per_row;
+    const int first = task * rows_per_task;
+    const int end = first + rows_per_task < rows ? first + rows_per_task : rows;
+
+    if (first + core >= end) return;
+    for (int i = 0; i < lanes; ++i) offsets[i] = i * 8;
+    mfence_lm();
+
+    for (int row = first + core; row < end; row += core_num()) {
+        const int offset = row * width;
+        GM2LM_ASYNC(x + offset, left, sizeof(left));
+        GM2LM_ASYNC(weight, gamma, sizeof(gamma));
+        GM2SM_ASYNC(residual + offset, right, width * sizeof(unsigned short));
+        mfence_lm_gm();
+        mfence_sm_gm();
+        auto squares = (float32x16_t)0.f;
+        for (int word = 0; word < words_per_row; word += lanes) {
+            const auto a = vload_lm_uint32x16_mz(left + word, -1);
+            const auto b = vload_sm_uint32x16_mz(right + word, -1);
+            const auto low = fp32(a << 16) + fp32(b << 16);
+            const auto high = fp32(a & 0xffff0000u) + fp32(b & 0xffff0000u);
+            squares += low * low + high * high;
+            {
+                vstore_lm_float32x16_mz(left + word, low, -1);
+                vstore_sm_float32x16_mz(right + word, high, -1);
+            }
+        }
+        vstore_lm_float32x16_mz(partial, squares, -1);
+        mfence_lm();
+        mfence_sm();
+        float total = 0.f;
+        for (int i = 0; i < lanes; ++i) total += partial[i];
+        const float inverse = 1.f / __builtin_xpu_sqrtf(total * (1.f / width) + eps);
+        auto peak = (int32x16_t)0;
+        for (int panel = 0; panel < words_per_row; panel += panel_words) {
+            if (panel != 0) {
+                mfence_lm();
+                GM2LM(weight + panel * 2, gamma, sizeof(gamma));
+            }
+            for (int word = 0; word < panel_words; word += lanes) {
+                const int column = panel + word;
+                const auto a = vload_lm_uint32x16_mz(left + column, -1);
+                const auto b = vload_sm_uint32x16_mz(right + column, -1);
+                const auto low = fp32(a);
+                const auto high = fp32(b);
+                const auto w = vload_lm_uint32x16_mz(gamma + word, -1);
+                const auto n0 = fp32(to_bf16(low * inverse) << 16);
+                const auto n1 = fp32(to_bf16(high * inverse) << 16);
+                const auto normalized = pair_bf16(n0 * fp32(w << 16), n1 * fp32(w & 0xffff0000u));
+                const auto norm_low = __builtin_bit_cast(int32x16_t, normalized & 0x7fffu);
+                const auto norm_high = __builtin_bit_cast(int32x16_t, (normalized >> 16) & 0x7fffu);
+                peak = vvmax_int32x16(peak, vvmax_int32x16(norm_low, norm_high));
+                vstore_lm_uint32x16_mz(left + column, normalized, -1);
+                vstore_sm_uint32x16_mz(right + column, pair_bf16(low, high), -1);
+            }
+        }
+        if (record_rstd) partial[0] = inverse;
+        mfence_lm();
+        mfence_sm();
+        LM2GM_ASYNC(left, y + offset, sizeof(left));
+        SM2GM_ASYNC(right, residual_out + offset, width * sizeof(unsigned short));
+        const auto peak_bits = static_cast<unsigned int>(vrmax_int32x16(peak));
+        const float magnitude = __builtin_xpu_bitcast_to_float(peak_bits << 16);
+        const float reciprocal_scale = 127.f / (magnitude > 0.f ? magnitude : 1.f);
+        const auto gather = vload_lm_int32x16_mz(offsets, -1);
+        // The two BF16 outputs use separate buffers. INT8 packing reuses the consumed gamma panel.
+        for (int word = 0; word < width / 4; word += lanes) {
+            const auto a = vgather_lm_uint32x16_mz(left + 2 * word, gather, -1);
+            const auto b = vgather_lm_uint32x16_mz(left + 2 * word + 1, gather, -1);
+            const auto lo = quantize_code(fp32(a << 16), reciprocal_scale) |
+                            (quantize_code(fp32(a & 0xffff0000u), reciprocal_scale) << 8);
+            const auto hi = quantize_code(fp32(b << 16), reciprocal_scale) |
+                            (quantize_code(fp32(b & 0xffff0000u), reciprocal_scale) << 8);
+            vstore_lm_uint32x16_mz(gamma + word, lo | (hi << 16), -1);
+        }
+        partial[1] = magnitude * (1.f / 127.f);
+        mfence_lm();
+        LM2GM_ASYNC(gamma, codes + offset, width);
+        LM2GM_ASYNC(partial + 1, scales + row, sizeof(float));
+        if (record_rstd) LM2GM_ASYNC(partial, rstd + row, sizeof(float));
+        mfence_lm_gm();
+        mfence_sm_gm();
+    }
+}

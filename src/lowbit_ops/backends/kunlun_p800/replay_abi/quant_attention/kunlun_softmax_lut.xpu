@@ -1,0 +1,131 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline float32x16_t weight_of(const unsigned int *table, uint32x16_t bytes) {
+    const auto offsets = __builtin_bit_cast(int32x16_t, (bytes & 255u) << 2);
+    return __builtin_bit_cast(float32x16_t, vgather_lm_uint32x16_mz(table, offsets, -1));
+}
+
+static __device__ inline uint32x16_t bf16_bits(float32x16_t x) {
+    const auto bits = __builtin_bit_cast(uint32x16_t, x);
+    return (bits + 0x7fffu + ((bits >> 16) & 1u)) >> 16;
+}
+
+static __device__ inline void write_four(unsigned int *out,
+                                        float32x16_t a, float32x16_t b,
+                                        float32x16_t c, float32x16_t d) {
+    const auto ab = bf16_bits(a) | (bf16_bits(b) << 16);
+    const auto cd = bf16_bits(c) | (bf16_bits(d) << 16);
+    const auto low = __builtin_shufflevector(ab,cd,0,16,1,17,2,18,3,19,4,20,5,21,6,22,7,23);
+    const auto high = __builtin_shufflevector(ab,cd,8,24,9,25,10,26,11,27,12,28,13,29,14,30,15,31);
+    vstore_lm_uint32x16_mz(out, low, -1);
+    vstore_lm_uint32x16_mz(out+16, high, -1);
+}
+
+template<bool write_probability>
+static __device__ inline void lut_pass(
+    _global_ptr_ const signed char *codes, _global_ptr_ const unsigned int *tables,
+    _global_ptr_ const float *inverse, _global_ptr_ float *masses,
+    _global_ptr_ unsigned short *probability, int task, int segment, int rows, int rows_per_task) {
+    constexpr int width = 32768;
+    constexpr int span = 4096;
+    constexpr int panel = 512;
+    __local__ __attribute__((aligned(64))) unsigned int table[256];
+    __local__ __attribute__((aligned(64))) unsigned int input[2][panel / 4];
+    __local__ __attribute__((aligned(64))) unsigned int output[panel / 2];
+    __local__ __attribute__((aligned(64))) float partial[16];
+    __local__ float scalar[1];
+    const int first = task * rows_per_task;
+    const int end = first + rows_per_task < rows ? first + rows_per_task : rows;
+    for (int row = first + core_id(); row < end; row += core_num()) {
+        const int start = row * width + segment * span;
+        GM2LM_ASYNC(tables + row * 256, table, 256 * sizeof(unsigned int));
+        if (write_probability)
+            GM2LM_ASYNC(inverse + row, scalar, sizeof(float));
+        GM2LM_ASYNC(codes + start, input[0], panel);
+        mfence_lm_gm();
+        const float inv = write_probability ? scalar[0] : 1.0f;
+        float32x16_t sum = (float32x16_t)0.f;
+        for (int index = 0; index < span; index += panel) {
+            const int slot = (index / panel) & 1;
+            if (index + panel < span)
+                GM2LM_ASYNC(codes + start + index + panel, input[1-slot], panel);
+            for (int word = 0; word < panel / 4; word += 16) {
+                const auto four = vload_lm_uint32x16_mz(input[slot] + word, -1);
+                const auto a = weight_of(table, four);
+                const auto b = weight_of(table, four >> 8);
+                const auto c = weight_of(table, four >> 16);
+                const auto d = weight_of(table, four >> 24);
+                if (write_probability) {
+                    write_four(output + 2 * word, a * inv, b * inv, c * inv, d * inv);
+                } else {
+                    sum += (a + b) + (c + d);
+                }
+            }
+            if (write_probability) {
+                mfence_lm();
+                LM2GM_ASYNC(output, probability + start + index, panel * sizeof(unsigned short));
+            }
+            mfence_lm_gm();
+        }
+        if (!write_probability) {
+            vstore_lm_float32x16_mz(partial, sum, -1);
+            mfence_lm();
+            float total = 0.f;
+            for (int lane = 0; lane < 16; ++lane)
+                total += partial[lane];
+            scalar[0] = total;
+            mfence_lm();
+            LM2GM(scalar, masses + row * (width / span) + segment, sizeof(float));
+        }
+    }
+}
+
+extern "C" __device__ void lut_masses(
+    _global_ptr_ const signed char *codes, _global_ptr_ const unsigned int *tables, _global_ptr_ const float *inverse,
+    _global_ptr_ float *masses, _global_ptr_ unsigned short *probability, int task, int segment, int rows, int tile) {
+    lut_pass<false>(codes, tables, inverse, masses, probability, task, segment, rows, tile);
+}
+
+extern "C" __device__ void lut_probability(
+    _global_ptr_ const signed char *codes, _global_ptr_ const unsigned int *tables, _global_ptr_ const float *inverse,
+    _global_ptr_ float *masses, _global_ptr_ unsigned short *probability, int task, int segment, int rows, int tile) {
+    lut_pass<true>(codes, tables, inverse, masses, probability, task, segment, rows, tile);
+}
+
+static __device__ inline float32x16_t exp_nonpositive(float32x16_t value) {
+    const auto z = vvmax_float32x16((float32x16_t)-126.0f,
+                                    vvmin_float32x16((float32x16_t)0.0f, value * 1.4426950408889634f));
+    const auto power = vfloat2fix_rd(z);
+    const auto f = z - vfix2float(power);
+    const auto base = __builtin_bit_cast(float32x16_t, (power + 127) << 23);
+    return base * (1.0f + f * (0.6931471806f + f * (0.2402265070f
+        + f * (0.0555041087f + f * (0.0096181291f + f * 0.0013333558f)))));
+}
+
+extern "C" __device__ void exp_lut_rows(
+    _global_ptr_ const float *steps, _global_ptr_ const float *peaks, _global_ptr_ float *table,
+    int task, int rows, int tile) {
+    __local__ __attribute__((aligned(64))) float weights[256];
+    __local__ float scalar[2];
+    const int32x16_t lanes = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};
+    const int first = task * tile;
+    const int end = first + tile < rows ? first + tile : rows;
+    for (int row = first + core_id(); row < end; row += core_num()) {
+        GM2LM_ASYNC(steps + row, scalar, sizeof(float));
+        GM2LM_ASYNC(peaks + row, scalar + 1, sizeof(float));
+        mfence_lm_gm();
+        const float step = scalar[0];
+        const float peak = scalar[1];
+        const bool finite = ((__builtin_bit_cast(unsigned int, step) & 0x7fffffffu) < 0x7f800000u)
+                         && ((__builtin_bit_cast(unsigned int, peak) & 0x7fffffffu) < 0x7f800000u);
+        const float nan = __builtin_xpu_bitcast_to_float(0x7fc00000u);
+        for (int byte = 0; byte < 256; byte += 16) {
+            const int code = byte < 128 ? byte : byte - 256;
+            const auto logit = vfix2float(lanes + code) * step;
+            vstore_lm_float32x16_mz(weights + byte, finite ? exp_nonpositive(logit - peak) : (float32x16_t)nan, -1);
+        }
+        mfence_lm();
+        LM2GM(weights, table + 256 * row, 256 * sizeof(float));
+    }
+}

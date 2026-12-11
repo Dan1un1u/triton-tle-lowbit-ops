@@ -1,0 +1,94 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+namespace {
+constexpr int head_dim = 128;
+constexpr int words = head_dim / 2;
+constexpr int half_words = words / 2;
+constexpr int lanes = 16;
+constexpr int q_heads = 32;
+constexpr int kv_heads = 4;
+
+__device__ inline float32x16_t low_bf16(uint32x16_t packed) {
+    return __builtin_bit_cast(float32x16_t, packed << 16);
+}
+
+__device__ inline float32x16_t high_bf16(uint32x16_t packed) {
+    return __builtin_bit_cast(float32x16_t, packed & 0xffff0000u);
+}
+
+__device__ inline uint32x16_t round_bf16(float32x16_t value) {
+    const auto bits = __builtin_bit_cast(uint32x16_t, value);
+    const auto rounded = (bits + 0x7fffu + ((bits >> 16) & 1u)) >> 16;
+    const auto nan = __builtin_bit_cast(uint32x16_t, (bits & 0x7fffffffu) > 0x7f800000u);
+    return (rounded & ~nan) | (nan & 0x7fc0u);
+}
+
+__device__ inline float32x16_t norm_bf16(float32x16_t x, float32x16_t w, float inverse) {
+    const auto normalized = low_bf16(round_bf16(x * inverse));
+    return low_bf16(round_bf16(normalized * w));
+}
+
+__device__ inline uint32x16_t pack_bf16(float32x16_t a, float32x16_t b) {
+    return round_bf16(a) | (round_bf16(b) << 16);
+}
+}
+
+extern "C" __device__ void p800_decode_qk_norm_rope(
+        _global_ptr_ const unsigned short* qkv,
+        _global_ptr_ const unsigned short* q_weight,
+        _global_ptr_ const unsigned short* k_weight,
+        _global_ptr_ const unsigned short* cos_sin,
+        _global_ptr_ const long long* positions,
+        _global_ptr_ unsigned short* result,
+        float q_eps, float k_eps) {
+    const int head = core_id();
+    if (head >= q_heads + kv_heads) return;
+
+    __local__ __attribute__((aligned(64))) unsigned int data[words];
+    __local__ __attribute__((aligned(64))) unsigned int gamma[words];
+    __local__ __attribute__((aligned(64))) unsigned int rope[words];
+    __local__ __attribute__((aligned(64))) float energy[lanes];
+    GM2LM_ASYNC(qkv + head * head_dim, data, sizeof(data));
+    GM2LM_ASYNC(head < q_heads ? q_weight : k_weight, gamma, sizeof(gamma));
+    const auto position = positions[0];
+    GM2LM_ASYNC(cos_sin + position * head_dim, rope, sizeof(rope));
+    mfence_lm_gm();
+
+    auto part = (float32x16_t)0.0f;
+    for (int col = 0; col < words; col += lanes) {
+        const auto word = vload_lm_uint32x16_mz(data + col, -1);
+        const auto a = low_bf16(word);
+        const auto b = high_bf16(word);
+        part += a * a + b * b;
+    }
+    vstore_lm_float32x16_mz(energy, part, -1);
+    mfence_lm();
+    float total = 0.0f;
+    for (int lane = 0; lane < lanes; ++lane) total += energy[lane];
+    const float eps = head < q_heads ? q_eps : k_eps;
+    const float inverse = 1.0f / __builtin_xpu_sqrtf(total * (1.0f / head_dim) + eps);
+
+    // Each packed word preserves two adjacent BF16 channels. NeoX rotates
+    // corresponding channels in the two halves of each 128-channel head.
+    for (int col = 0; col < half_words; col += lanes) {
+        const auto x0 = vload_lm_uint32x16_mz(data + col, -1);
+        const auto x1 = vload_lm_uint32x16_mz(data + half_words + col, -1);
+        const auto g0 = vload_lm_uint32x16_mz(gamma + col, -1);
+        const auto g1 = vload_lm_uint32x16_mz(gamma + half_words + col, -1);
+        const auto c = vload_lm_uint32x16_mz(rope + col, -1);
+        const auto s = vload_lm_uint32x16_mz(rope + half_words + col, -1);
+        const auto a0 = norm_bf16(low_bf16(x0), low_bf16(g0), inverse);
+        const auto a1 = norm_bf16(high_bf16(x0), high_bf16(g0), inverse);
+        const auto b0 = norm_bf16(low_bf16(x1), low_bf16(g1), inverse);
+        const auto b1 = norm_bf16(high_bf16(x1), high_bf16(g1), inverse);
+        const auto lo = pack_bf16(a0 * low_bf16(c) - b0 * low_bf16(s),
+                                 a1 * high_bf16(c) - b1 * high_bf16(s));
+        const auto hi = pack_bf16(b0 * low_bf16(c) + a0 * low_bf16(s),
+                                 b1 * high_bf16(c) + a1 * high_bf16(s));
+        vstore_lm_uint32x16_mz(data + col, lo, -1);
+        vstore_lm_uint32x16_mz(data + half_words + col, hi, -1);
+    }
+    mfence_lm();
+    LM2GM(data, result + head * head_dim, sizeof(data));
+}

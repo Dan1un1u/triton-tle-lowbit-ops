@@ -1,0 +1,60 @@
+#include "xpu/kernel/xtdk.h"
+#include <float.h>
+
+extern "C" __device__ void bucket_order_regions(
+    _global_ptr_ const float *maxima, _global_ptr_ int *ordered,
+    _global_ptr_ int *inverse, int block, int bin_count) {
+    constexpr int rows = 512;
+    constexpr int regions_per_block = 8;
+    union KeyBuffer {
+        float values[rows];
+        int ranks[rows];
+    };
+    __local__ __attribute__((aligned(64))) KeyBuffer keys;
+    __local__ __attribute__((aligned(64))) int forward[rows];
+    __local__ __attribute__((aligned(64))) uint16_t buckets[rows];
+    __local__ __attribute__((aligned(64))) uint16_t counts[256];
+    for (int lane = core_id(); lane < regions_per_block; lane += core_num()) {
+        const int region = block * regions_per_block + lane;
+        const int base = region * rows;
+        GM2LM(maxima + base, keys.values, rows * sizeof(float));
+        mfence_lm_gm();
+        float lower=FLT_MAX, upper=-FLT_MAX;
+        for (int i=0;i<rows;++i) {
+            const float x = keys.values[i];
+            if (x>=-FLT_MAX && x<=FLT_MAX) {
+                lower=x<lower?x:lower;
+                upper=x>upper?x:upper;
+            }
+        }
+        const float width = upper - lower;
+        const float bins_per_unit = width>0.f && width<=FLT_MAX ? (bin_count-1)/width : 0.f;
+        for (int b=0;b<bin_count;++b) counts[b]=0;
+        for (int i=0;i<rows;++i) {
+            const float x=keys.values[i];
+            int bucket=bin_count-1;
+            if (x>=lower && x<=upper) {
+                const float position=(x-lower)*bins_per_unit;
+                bucket=position>0.f ? static_cast<int>(position) : 0;
+                bucket=bucket<bin_count?bucket:bin_count-1;
+            }
+            buckets[i]=bucket;
+            ++counts[bucket];
+        }
+        int cursor=0;
+        for (int b=0;b<bin_count;++b) {
+            const int previous=cursor;
+            cursor+=counts[b];
+            counts[b]=previous;
+        }
+        for (int i=0;i<rows;++i) {
+            const int index=counts[buckets[i]]++;
+            forward[index]=base+i;
+            keys.ranks[i]=base+index;
+        }
+        mfence_lm_gm();
+        LM2GM_ASYNC(forward,ordered+base,rows*sizeof(int));
+        LM2GM_ASYNC(keys.ranks,inverse+base,rows*sizeof(int));
+        mfence_lm_gm();
+    }
+}

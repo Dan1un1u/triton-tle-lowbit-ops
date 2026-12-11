@@ -1,0 +1,48 @@
+#include "xpu/kernel/xtdk.h"
+
+extern "C" __device__ void gate_job_plan(
+        _global_ptr_ const int* prefix,_global_ptr_ int* order,int clusters) {
+    if(core_id()!=0) return;
+    constexpr int experts=128;
+    constexpr int groups=3;
+    constexpr int max_tiles=1024;
+    __local__ __attribute__((aligned(64))) int extents[2*experts];
+    __local__ __attribute__((aligned(64))) int bucket[max_tiles+1];
+    __local__ __attribute__((aligned(64))) int jobs[experts*groups];
+    GM2LM(prefix+experts,extents,sizeof(extents));
+    mfence_lm();
+    int last=0;
+    int largest=0;
+    for(int expert=0;expert<experts;++expert) {
+        const int cumulative=2*extents[expert]+extents[experts+expert];
+        const int rows=cumulative-last;
+        extents[expert]=rows;
+        last=cumulative;
+        if(rows>largest) largest=rows;
+    }
+    if (largest>max_tiles) {
+        for(int i=0;i<experts*groups;++i) jobs[i]=i;
+    } else {
+        for(int n=0;n<=largest;++n) bucket[n]=0;
+        for(int expert=0;expert<experts;++expert) ++bucket[extents[expert]];
+        int offset=0;
+        for(int n=largest;n>=0;--n) {
+            const int count=bucket[n];
+            bucket[n]=offset;
+            offset+=count;
+        }
+        for(int expert=0;expert<experts;++expert) {
+            const int rank=bucket[extents[expert]]++;
+            for(int g=0;g<groups;++g) {
+                const int p=rank*groups+g;
+                const int wave=p/clusters;
+                const int lane=p%clusters;
+                const int dst=wave*clusters+((wave%2) ? clusters-1-lane : lane);
+                jobs[dst]=expert*groups+g;
+            }
+        }
+    }
+    mfence_lm();
+    LM2GM(jobs,order,sizeof(jobs));
+    mfence_lm_gm();
+}

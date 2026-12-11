@@ -1,0 +1,135 @@
+#include "xpu/kernel/xtdk.h"
+
+namespace {
+constexpr int experts = 128;
+
+static __device__ inline int expert_for_tile(const int *ends, int tile) {
+    int low = 0;
+    int high = experts;
+    while (low < high) {
+        const int middle = (low + high) / 2;
+        if (tile >= ends[middle]) low = middle + 1;
+        else high = middle;
+    }
+    return low;
+}
+}
+
+extern "C" __device__ void mixed_route_extents(
+    _global_ptr_ const int *counts, _global_ptr_ int *prefix, _global_ptr_ int *sizes) {
+    if (core_id() != 0) return;
+    __local__ __attribute__((aligned(64))) int local_count[experts];
+    __local__ __attribute__((aligned(64))) int local_prefix[3 * experts];
+    __local__ __attribute__((aligned(64))) int local_size[2];
+    GM2LM_ASYNC(counts, local_count, sizeof(local_count));
+    mfence_lm_gm();
+
+    int rows = 0;
+    int full = 0;
+    int short_tiles = 0;
+    for (int i = 0; i < experts; ++i) {
+        const int count = local_count[i];
+        const int remainder = count % 128;
+        rows += count;
+        full += count / 128 + (remainder > 64);
+        short_tiles += remainder > 0 && remainder <= 64;
+        local_prefix[i] = rows;
+        local_prefix[experts + i] = full;
+        local_prefix[2 * experts + i] = short_tiles;
+    }
+    local_size[0] = full;
+    local_size[1] = short_tiles;
+    mfence_lm();
+    LM2GM_ASYNC(local_prefix, prefix, sizeof(local_prefix));
+    LM2GM_ASYNC(local_size, sizes, sizeof(local_size));
+    mfence_lm_gm();
+}
+
+namespace {
+template<bool Bounded>
+__device__ inline void emit_routes(
+    _global_ptr_ const int *prefix, _global_ptr_ const long long *order,
+    _global_ptr_ long long *padded_tokens, _global_ptr_ int *owners,
+    _global_ptr_ int *restore, int task, int full_tiles, int short_tiles,
+    int routes, int tiles_per_task, int row_capacity) {
+    __local__ __attribute__((aligned(64))) int local_prefix[3 * experts];
+    __local__ __attribute__((aligned(64))) long long tokens[128];
+    __local__ __attribute__((aligned(64))) long long last[1];
+    __local__ __attribute__((aligned(64))) int restored[128];
+    __local__ __attribute__((aligned(64))) int owner[1];
+    const int lane = core_id();
+    if (lane >= tiles_per_task) return;
+    const int first = task * tiles_per_task;
+    if constexpr (!Bounded) {
+        if (first + lane >= full_tiles + short_tiles) return;
+    }
+
+    GM2LM_ASYNC(prefix, local_prefix, sizeof(local_prefix));
+    GM2LM_ASYNC(order + routes - 1, last, sizeof(long long));
+    mfence_lm_gm();
+    if constexpr (Bounded) {
+        full_tiles = local_prefix[2 * experts - 1];
+        short_tiles = local_prefix[3 * experts - 1];
+        const int live_rows = full_tiles * 128 + short_tiles * 64;
+        // Every inactive gather index selects the valid input row zero.
+        // The projection and encoder only consume the active prefix.
+        const int pad = live_rows + (first + lane) * 64;
+        if (pad < row_capacity) {
+            for (int i = 0; i < 64; ++i) tokens[i] = 0;
+            mfence_lm();
+            LM2GM(tokens, padded_tokens + pad, 64 * sizeof(long long));
+        }
+    }
+    const int all_tiles = full_tiles + short_tiles;
+    const int stop = first + tiles_per_task < all_tiles ? first + tiles_per_task : all_tiles;
+    const int *row_ends = local_prefix;
+    const int *full_ends = local_prefix + experts;
+    const int *short_ends = local_prefix + 2 * experts;
+    for (int tile = first + core_id(); tile < stop; tile += core_num()) {
+        const bool short_tile = tile >= full_tiles;
+        const int width = short_tile ? 64 : 128;
+        const int group_index = short_tile ? tile - full_tiles : tile;
+        const int expert = expert_for_tile(short_tile ? short_ends : full_ends, group_index);
+        const int row_start = expert == 0 ? 0 : row_ends[expert - 1];
+        const int rows = row_ends[expert] - row_start;
+        const int previous_full = expert == 0 ? 0 : full_ends[expert - 1];
+        const int logical_start = short_tile
+            ? row_ends[expert] - rows % 128
+            : row_start + (group_index - previous_full) * 128;
+        const int output_start = short_tile
+            ? full_tiles * 128 + group_index * 64
+            : group_index * 128;
+        const int available = routes - logical_start;
+        const int take = available < width ? available : width;
+        const int left = row_ends[expert] - logical_start;
+        const int valid = left < width ? left : width;
+
+        GM2LM_ASYNC(order + logical_start, tokens, take * sizeof(long long));
+        for (int i = 0; i < valid; ++i) restored[i] = output_start + i;
+        owner[0] = expert;
+        mfence_lm_gm();
+        for (int i = 0; i < take; ++i) tokens[i] >>= 3;
+        for (int i = take; i < width; ++i) tokens[i] = last[0] >> 3;
+        mfence_lm();
+        LM2GM_ASYNC(tokens, padded_tokens + output_start, width * sizeof(long long));
+        if constexpr (!Bounded) LM2GM_ASYNC(owner, owners + tile, sizeof(int));
+        LM2GM_ASYNC(restored, restore + logical_start, valid * sizeof(int));
+        mfence_lm_gm();
+    }
+}
+
+}
+
+extern "C" __device__ void mixed_route_plan(
+    _global_ptr_ const int* prefix, _global_ptr_ const long long* order,
+    _global_ptr_ long long* tokens, _global_ptr_ int* owners, _global_ptr_ int* restore,
+    int task, int full, int short_count, int routes, int tiles_per_task) {
+    emit_routes<false>(prefix,order,tokens,owners,restore,task,full,short_count,routes,tiles_per_task,0);
+}
+
+extern "C" __device__ void mixed_route_plan_bounded(
+    _global_ptr_ const int* prefix, _global_ptr_ const long long* order,
+    _global_ptr_ long long* tokens, _global_ptr_ int* restore,
+    int task, int routes, int tiles_per_task, int row_capacity) {
+    emit_routes<true>(prefix,order,tokens,nullptr,restore,task,0,0,routes,tiles_per_task,row_capacity);
+}

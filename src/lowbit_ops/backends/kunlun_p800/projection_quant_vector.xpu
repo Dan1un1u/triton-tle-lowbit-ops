@@ -1,0 +1,89 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline uint32x16_t int8_code(float32x16_t ratio) {
+    const auto clipped = vvmax_float32x16((float32x16_t)-127.0f,
+                                         vvmin_float32x16((float32x16_t)127.0f, ratio));
+    return (__builtin_bit_cast(uint32x16_t, clipped + 12582912.0f) - 0x4b400000u) & 255u;
+}
+
+template<bool EXACT_DIV>
+static __device__ inline void encode_bf16(
+    _global_ptr_ const unsigned short *src, _global_ptr_ signed char *dst,
+    _global_ptr_ float *scales, int task, int rows, int tile) {
+    constexpr int width = 4096;
+    constexpr int panel = 512;
+    __local__ __attribute__((aligned(64))) unsigned int words[2][panel / 2];
+    __local__ __attribute__((aligned(64))) unsigned int packed[panel / 4];
+    __local__ __attribute__((aligned(64))) int offsets[16];
+    __local__ float scale_buffer[1];
+    for (int lane = 0; lane < 16; ++lane) offsets[lane] = lane * 8;
+    mfence_lm();
+    const auto pair_offsets = vload_lm_int32x16_mz(offsets, -1);
+    const int first = task * tile;
+    const int end = first + tile < rows ? first + tile : rows;
+    for (int row = first + core_id(); row < end; row += core_num()) {
+        const auto *input = src + row * width;
+        auto *output = dst + row * width;
+        int32x16_t peak_by_lane = (int32x16_t)0;
+        GM2LM_ASYNC(input, words[0], panel * 2);
+        mfence_lm_gm();
+        for (int start = 0; start < width; start += panel) {
+            const int bank = (start / panel) & 1;
+            if (start + panel < width)
+                GM2LM_ASYNC(input + start + panel, words[1 - bank], panel * 2);
+            for (int j = 0; j < panel / 2; j += 16) {
+                const auto x = vload_lm_uint32x16_mz(words[bank] + j, -1);
+                const auto a = __builtin_bit_cast(int32x16_t, x & 0x7fffu);
+                const auto b = __builtin_bit_cast(int32x16_t, (x >> 16) & 0x7fffu);
+                peak_by_lane = vvmax_int32x16(peak_by_lane, vvmax_int32x16(a, b));
+            }
+            mfence_lm_gm();
+        }
+        const float peak = __builtin_xpu_bitcast_to_float(
+            static_cast<unsigned int>(vrmax_int32x16(peak_by_lane)) << 16
+        );
+        const float scale = peak == 0.0f ? 1.0f : peak * (1.0f / 127.0f);
+        const float inverse = 1.0f / scale;
+        scale_buffer[0] = scale;
+        mfence_lm();
+        LM2GM_ASYNC(scale_buffer, scales + row, sizeof(float));
+        GM2LM_ASYNC(input, words[0], panel * 2);
+        mfence_lm_gm();
+        for (int start = 0; start < width; start += panel) {
+            const int bank = (start / panel) & 1;
+            auto *buffer = words[bank];
+            if (start + panel < width)
+                GM2LM_ASYNC(input + start + panel, words[1 - bank], panel * 2);
+            for (int j = 0; j < panel / 2; j += 16) {
+                const auto raw = vload_lm_uint32x16_mz(buffer + j, -1);
+                const auto lo = __builtin_bit_cast(float32x16_t, raw << 16);
+                const auto hi = __builtin_bit_cast(float32x16_t, raw & 0xffff0000u);
+                const auto a = EXACT_DIV ? lo / (float32x16_t)scale : lo * inverse;
+                const auto b = EXACT_DIV ? hi / (float32x16_t)scale : hi * inverse;
+                vstore_lm_uint32x16_mz(buffer + j, int8_code(a) | (int8_code(b) << 8), -1);
+            }
+            mfence_lm();
+            for (int j = 0; j < panel / 4; j += 16) {
+                const auto low = vgather_lm_uint32x16_mz(buffer + 2 * j, pair_offsets, -1);
+                const auto high = vgather_lm_uint32x16_mz(buffer + 2 * j + 1, pair_offsets, -1);
+                vstore_lm_uint32x16_mz(packed + j, (low & 65535u) | (high << 16), -1);
+            }
+            mfence_lm();
+            LM2GM_ASYNC(packed, output + start, panel);
+            mfence_lm_gm();
+        }
+    }
+}
+
+extern "C" __device__ void encode_o_vector_div(
+    _global_ptr_ const unsigned short *src, _global_ptr_ signed char *dst,
+    _global_ptr_ float *scales, int task, int rows, int tile) {
+    encode_bf16<true>(src, dst, scales, task, rows, tile);
+}
+
+extern "C" __device__ void encode_o_vector_inv(
+    _global_ptr_ const unsigned short *src, _global_ptr_ signed char *dst,
+    _global_ptr_ float *scales, int task, int rows, int tile) {
+    encode_bf16<false>(src, dst, scales, task, rows, tile);
+}

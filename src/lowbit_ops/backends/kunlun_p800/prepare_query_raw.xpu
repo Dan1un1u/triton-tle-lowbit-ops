@@ -1,0 +1,81 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline float32x16_t rounded_codes(float32x16_t values, float inverse) {
+    const float32x16_t t = vvmax_float32x16((float32x16_t)-127.f,
+        vvmin_float32x16((float32x16_t)127.f, values * inverse));
+    return t + 12582912.f;
+}
+
+extern "C" __device__ void prepare_query(
+    _global_ptr_ const unsigned short *source, _global_ptr_ signed char *codes,
+    _global_ptr_ float *scales, _global_ptr_ unsigned short *prepared,
+    int task, int tokens, int token_stride, int heads, int tile, float score_scale) {
+    constexpr int width = 128;
+    constexpr int panel_rows = 8;
+    __local__ __attribute__((aligned(64))) unsigned int input[panel_rows * width / 2];
+    __local__ __attribute__((aligned(64))) signed char packed[panel_rows * width];
+    __local__ __attribute__((aligned(64))) unsigned short folded[panel_rows * width];
+    __local__ __attribute__((aligned(64))) unsigned int scratch[width / 2];
+    __local__ __attribute__((aligned(64))) unsigned short halves[width];
+    __local__ __attribute__((aligned(64))) float steps[panel_rows];
+    const int begin = task * tile;
+    const int end = begin + tile < tokens * heads ? begin + tile : tokens * heads;
+    for (int first = begin + core_id() * panel_rows; first < end; first += core_num() * panel_rows) {
+        const int token = first / heads;
+        const int first_head = first % heads;
+        GM2LM(source + token * token_stride + first_head * width, input, panel_rows * width * 2);
+        for (int row = 0; row < panel_rows; ++row) {
+            const unsigned int *words = input + row * width / 2;
+            int32x16_t pair_peaks = (int32x16_t)0;
+            for (int col = 0; col < width / 2; col += 16) {
+                const uint32x16_t w = vload_lm_uint32x16_mz(words + col, -1);
+                const auto low = __builtin_bit_cast(int32x16_t, w & 0x7fffu);
+                const auto high = __builtin_bit_cast(int32x16_t, (w >> 16) & 0x7fffu);
+                pair_peaks = vvmax_int32x16(pair_peaks, vvmax_int32x16(low, high));
+            }
+            const float peak = __builtin_xpu_bitcast_to_float(
+                static_cast<unsigned int>(vrmax_int32x16(pair_peaks)) << 16);
+            const float step = peak > 0.f ? peak * (1.f / 127.f) : 1.f;
+            const float inverse = 1.f / step;
+            const float factor = step * score_scale;
+            for (int col = 0; col < width / 2; col += 16) {
+                const uint32x16_t w = vload_lm_uint32x16_mz(words + col, -1);
+                const float32x16_t lo = __builtin_bit_cast(float32x16_t, w << 16);
+                const float32x16_t hi = __builtin_bit_cast(float32x16_t, w & 0xffff0000u);
+                const auto q0 = rounded_codes(lo, inverse);
+                const auto q1 = rounded_codes(hi, inverse);
+                const auto z0 = (q0 - 12582912.f) * factor;
+                const auto z1 = (q1 - 12582912.f) * factor;
+                const auto out = vfloat2fp16_lh(z0, z1);
+                vstore_lm_float16x32_mz(halves + col * 2, out, -1);
+                const auto b0 = (__builtin_bit_cast(uint32x16_t, q0) - 0x4b400000u) & 255u;
+                const auto b1 = (__builtin_bit_cast(uint32x16_t, q1) - 0x4b400000u) & 255u;
+                vstore_lm_uint32x16_mz(scratch + col, b0 | (b1 << 8), -1);
+            }
+            mfence_lm_gm();
+            // The XPU conversion emits two contiguous halves. Restore dimension order.
+            for (int chunk = 0; chunk < width; chunk += 32) {
+                auto *target = folded + row * width + chunk;
+                for (int lane = 0; lane < 16; ++lane) {
+                    target[2 * lane] = halves[chunk + lane];
+                    target[2 * lane + 1] = halves[chunk + 16 + lane];
+                }
+            }
+            auto *out_codes = reinterpret_cast<unsigned short *>(packed + row * width);
+            for (int i = 0; i < width / 2; ++i) {
+                out_codes[i] = static_cast<unsigned short>(scratch[i]);
+            }
+            steps[row] = step;
+        }
+        mfence_lm_gm();
+        for (int row = 0; row < panel_rows; ++row) {
+            const int head = first_head + row;
+            LM2GM_ASYNC(folded + row * width, prepared + (head * tokens + token) * width, width * 2);
+        }
+        LM2GM_ASYNC(packed, codes + first * width, panel_rows * width);
+        LM2GM_ASYNC(steps, scales + first, panel_rows * sizeof(float));
+        mfence_lm_gm();
+    }
+}
+

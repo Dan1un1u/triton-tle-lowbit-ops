@@ -1,0 +1,74 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+extern "C" __device__ void prefill_vector_guard(
+    _global_ptr_ const float* masses, _global_ptr_ const int* forward,
+    _global_ptr_ const float* peaks, _global_ptr_ int* parts, float low_bound, int block) {
+    constexpr int task_rows=512;
+    constexpr int stripe_rows=64;
+    constexpr int heads=8;
+    __local__ __attribute__((aligned(64))) float local_mass[task_rows];
+    __local__ __attribute__((aligned(64))) int local_forward[task_rows];
+    __local__ __attribute__((aligned(64))) float local_peak[8];
+    __local__ __attribute__((aligned(64))) int bits[heads];
+    for (int stripe=core_id();stripe<8;stripe+=core_num()) {
+        const int task=block*8+stripe;
+        const int physical=task*task_rows;
+        GM2LM_ASYNC(masses+physical,local_mass,sizeof(local_mass));
+        GM2LM_ASYNC(peaks+task,local_peak,sizeof(float));
+        mfence_lm_gm();
+        const float upper=local_peak[0];
+        const bool peak_outside=!(upper>=0.f && upper<64000.f);
+        const float limit = peak_outside ? 64000.f : 1.e20f;
+        int unsafe = 0;
+        for (int offset = 0; offset < task_rows; offset += 16) {
+            const auto row_mass = vload_lm_float32x16_mz(local_mass + offset, -1);
+            const int above_minimum = svle_float32x16(low_bound, row_mass);
+            const int at_or_above_limit = svle_float32x16(limit, row_mass);
+            unsafe |= (~above_minimum | at_or_above_limit) & 0xffff;
+        }
+        for (int h=0;h<heads;++h) bits[h]=0;
+        if (unsafe == 0) {
+            mfence_lm_gm();
+            LM2GM_ASYNC(bits, parts + task * heads, sizeof(bits));
+            mfence_lm_gm();
+            continue;
+        }
+
+        GM2LM(forward+physical,local_forward,sizeof(local_forward));
+        for (int r=0;r<task_rows;++r) {
+            const float m=local_mass[r];
+            const bool low=!(m>=low_bound);
+            const bool high=peak_outside && m>=64000.f;
+            const bool invalid=!(m>0.f && m<1.e20f);
+            if (low||high||invalid) {
+                const auto original=local_forward[r]-physical;
+                if (static_cast<unsigned int>(original)<task_rows)
+                    bits[original/stripe_rows]|=static_cast<int>(low)|(static_cast<int>(high)<<1)|(static_cast<int>(invalid)<<2);
+                else
+                    bits[0]|=0x100;
+            }
+        }
+        mfence_lm_gm();
+        LM2GM_ASYNC(bits,parts+task*heads,sizeof(bits));
+        mfence_lm_gm();
+    }
+}
+
+extern "C" __device__ void merge_vector_guard(
+    _global_ptr_ const int* parts, _global_ptr_ int* flags, int group) {
+    constexpr int heads = 8;
+    constexpr int stripes = 8;
+    __local__ __attribute__((aligned(64))) int stripe_flags[heads * stripes];
+    GM2LM(parts + group * heads * stripes, stripe_flags, sizeof(stripe_flags));
+    for (int head = core_id(); head < heads; head += core_num()) {
+        int combined = 0;
+        for (int stripe = 0; stripe < stripes; ++stripe) {
+            const int flag = stripe_flags[stripe * heads + head];
+            combined |= flag & 7;
+            if (flag != 0) combined |= 1 << (4 + stripe / 2);
+        }
+        LM2GM(&combined, flags + group * heads + head, sizeof(combined));
+        mfence_lm();
+    }
+}

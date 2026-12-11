@@ -1,0 +1,310 @@
+#include "xpu/kernel/xtdk.h"
+#include <stdint.h>
+
+namespace {
+constexpr int m = 64;
+constexpr int n = 256;
+constexpr int output_columns = 2048;
+constexpr int experts = 128;
+constexpr int columns_per_expert = output_columns / n;
+constexpr int dtype_int8 = 4;
+constexpr int dtype_fp32 = 0;
+constexpr int slots = 2;
+constexpr int output_bytes = m*n*sizeof(float);
+constexpr int output_sram = 524288;
+
+
+constexpr int lanes = 32;
+constexpr int low_word_bytes = lanes * sizeof(uint16_t);
+constexpr int bank_bytes = lanes * sizeof(float);
+constexpr int row_scale_sram = 327680;
+constexpr int scale_slots = 4;
+constexpr int col_scale_sram = 360448;
+constexpr int round_sram = output_sram + slots * output_bytes;
+constexpr int transpose_sram = round_sram + output_bytes;
+static_assert(transpose_sram + output_bytes == 786432, "Unexpected SRAM span");
+
+enum Engine { shuffle_engine=0, matrix_engine=1, vector_engine=2, transpose_engine=3,
+              load_engine=4, store_engine=5 };
+
+enum Event { begin_shuffle=6, begin_mac=9, begin_store=10, weight_ready=11, weight_free=12,
+             input_free=13, input_loaded=14, operand_free=15, operand_ready=16,
+             output_free=17, output_ready=18, done=19, begin_dma=20, scaled_ready=21, scale_free=22 };
+
+__device__ __attribute__((always_inline)) inline void post(Event event) {
+    __builtin_xpu_xsignal(event, 0);
+}
+__device__ __attribute__((always_inline)) inline void await(Event event) {
+    __builtin_xpu_xwait(event, 0);
+}
+
+__device__ __attribute__((always_inline)) inline void transfer(
+        Engine engine, uint64_t dst, uint64_t src, int row_bytes, int rows, int dtype) {
+    __builtin_xpu2_lock(0, engine);
+    __builtin_xpu_dma_cfg(dtype,dtype,dtype==0 && engine==store_engine ? 1065353216 : 0,0);
+    __builtin_xpu_dma_cfg(engine==load_engine,engine==store_engine,0,1);
+    __builtin_xpu_dma_cfg(dst>>32,src>>32,0,2);
+    __builtin_xpu_dma_cfg(dst,src,row_bytes,3);
+    __builtin_xpu_dma_cfg(row_bytes,row_bytes,rows,4);
+    __builtin_xpu3_dma_run(0);
+    __builtin_xpu_unlock(engine);
+}
+
+template<int K>
+__device__ __attribute__((always_inline)) inline void pack(int dst,int src,int rows,int bank) {
+    __builtin_xpu2_lock(0,shuffle_engine);
+    __builtin_xpu_ds_cfg(0,0,0);
+    __builtin_xpu_ds_cfg(K,0,1);
+    __builtin_xpu_ds_cfg(K,0,14);
+    __builtin_xpu_ds_cfg(rows,0,13);
+    __builtin_xpu2_shuffle_batch(reinterpret_cast<void*>(dst),reinterpret_cast<const void*>(src),K,bank);
+    __builtin_xpu_unlock(shuffle_engine);
+}
+
+template<int K>
+__device__ __attribute__((always_inline)) inline void matmul(int buffer,int operand) {
+    __builtin_xpu2_lock(0,matrix_engine);
+    __builtin_xpu_mm_cfg_int(m,K,n,0);
+    __builtin_xpu_mm_cfg_int(K/64,1,n,2);
+    __builtin_xpu_mm_cfg(0,1.0f/160000.0f,0,1);
+    __builtin_xpu_mm(reinterpret_cast<void*>(buffer),nullptr,reinterpret_cast<void*>(operand),12);
+    __builtin_xpu_mm_cfg(0,0.f,0,1);
+    __builtin_xpu_unlock(matrix_engine);
+}
+
+
+__device__ inline void copy_high_words(uint64_t dst, uint64_t src, bool dst_sram,
+                                       int dst_stride, int streams) {
+    __builtin_xpu2_lock(0, store_engine);
+    __builtin_xpu_dma_cfg(1,1,1065353216,0);
+    __builtin_xpu_dma_cfg(dst_sram,1,0,1);
+    __builtin_xpu_dma_cfg(dst>>32,src>>32,0,2);
+    __builtin_xpu_dma_cfg(dst,src+low_word_bytes,low_word_bytes,3);
+    __builtin_xpu_dma_cfg(dst_stride,bank_bytes,streams,4);
+    __builtin_xpu3_dma_run(0);
+    __builtin_xpu_unlock(store_engine);
+    __builtin_xpu_xfence();
+}
+
+__device__ inline void ew_shape(int streams, int src1_stride) {
+    __builtin_xpu_ew_cfg(0,0,0,1);
+    __builtin_xpu_ew_cfg(0,lanes-1,0,2);
+    __builtin_xpu_ew_cfg(streams,0,0,3);
+    __builtin_xpu_ew_cfg(streams,streams,src1_stride,19);
+}
+
+__device__ inline void scale_result(int result, int steps, bool compact) {
+    __builtin_xpu2_lock(0, vector_engine);
+    ew_shape(n,n);
+    __builtin_xpu_ewcoeff_cfg_scalar(0.f,0.f,0.f,0);
+    for (int lane=0; lane<m; lane+=lanes) {
+        auto* bank = reinterpret_cast<void*>(result + lane*n*sizeof(float));
+        auto* row_scale = reinterpret_cast<void*>(steps + lane*sizeof(float));
+        __builtin_xpu_ewcoeff_cfg_vector(row_scale,nullptr,nullptr,1);
+        __builtin_xpu_dsmadd(bank,bank,bank,0);
+    }
+    ew_shape(n,compact ? 0 : n);
+    __builtin_xpu_ewcoeff_cfg_scalar(0.f,0.f,160000.f,0);
+    auto* col_scale = reinterpret_cast<void*>(col_scale_sram);
+    for (int lane=0; lane<m; lane+=lanes) {
+        auto* bank = reinterpret_cast<void*>(result + lane*n*sizeof(float));
+        __builtin_xpu_dsmul(bank,bank,col_scale,compact ? 8 : 0);
+    }
+    __builtin_xpu_ew_cfg(0,0,0,19);
+    __builtin_xpu_unlock(vector_engine);
+    __builtin_xpu_xfence();
+}
+
+__device__ inline void carry_round(int result) {
+    constexpr int streams = m*n/lanes;
+    copy_high_words(round_sram+low_word_bytes, result, true, bank_bytes, streams);
+    __builtin_xpu2_lock(0, vector_engine);
+    ew_shape(streams,streams);
+    __builtin_xpu_ewcoeff_cfg_scalar(2.f,-1.f,0.f,0);
+    auto* values = reinterpret_cast<void*>(result);
+    __builtin_xpu_dsmadd(values,values,reinterpret_cast<void*>(round_sram),0);
+    __builtin_xpu_ew_cfg(0,0,0,19);
+    __builtin_xpu_unlock(vector_engine);
+    __builtin_xpu_xfence();
+}
+
+
+__device__ inline void store_bf16(_global_ptr_ uint16_t* dst, int src) {
+    constexpr int packed = transpose_sram;
+    constexpr int permuted = packed + output_bytes / 2;
+    constexpr int bf16_lanes = 64;
+    static_assert(m == bf16_lanes, "Packing assumes two 32-lane source banks");
+    copy_high_words(packed, src, true, bank_bytes, n);
+    copy_high_words(packed+low_word_bytes, src+n*bank_bytes, true, bank_bytes, n);
+
+    __builtin_xpu2_lock(0, transpose_engine);
+    __builtin_xpu_rs_cfg(0,n,m,1);
+    __builtin_xpu_rs_cfg(0,n,0,3);
+    __builtin_xpu2_rs_col(reinterpret_cast<void*>(permuted),
+                          reinterpret_cast<const void*>(packed),m,3);
+    __builtin_xpu_unlock(transpose_engine);
+    __builtin_xpu_xfence();
+
+    __builtin_xpu2_lock(0, store_engine);
+    __builtin_xpu_dma_cfg(1,1,1065353216,0);
+    __builtin_xpu_dma_cfg(0,1,0,1);
+    __builtin_xpu_dma_cfg(output_columns*sizeof(uint16_t),bank_bytes,m,4);
+    const auto out = reinterpret_cast<uint64_t>(dst);
+    __builtin_xpu_dma_cfg(out>>32,0,0,2);
+    __builtin_xpu_dma_cfg(out,permuted,bank_bytes,3);
+    __builtin_xpu_dma_cfg(bank_bytes,m*bank_bytes,n/bf16_lanes,5);
+    __builtin_xpu3_dma_run(0);
+    __builtin_xpu_dma_cfg(0,0,1,5);
+    __builtin_xpu_unlock(store_engine);
+    __builtin_xpu_xfence();
+}
+
+template<int K>
+__device__ __attribute__((always_inline)) inline void project(
+        _global_ptr_ const int8_t* activation, _global_ptr_ const int8_t* weight,
+        _global_ptr_ const int* expert_rows, _global_ptr_ const float* a_scale,
+        _global_ptr_ const float* b_scale, _global_ptr_ const float* zeros,
+        _global_ptr_ uint16_t* output, bool compact, _global_ptr_ const int* tail_block_ends) {
+    constexpr int weight_sram = slots * m*K;
+    static_assert(n*K <= 262144, "Weight exceeds L1D");
+    static_assert(weight_sram + n*K <= output_sram, "Input collides with result");
+    const int role = core_id();
+    if (role > 4) return;
+    __builtin_xpu_xsignal_mode_cfg(1);
+    __builtin_xpu_csr_set_sync_group(-1);
+    if (role == 0) {
+        __builtin_xpu_uni_sram_cfg(1,1);
+        post(weight_free);
+        for (int i=0;i<slots;++i) {
+            post(input_free);
+            post(operand_free);
+            post(output_free);
+        }
+        for (int i=0;i<scale_slots;++i) post(scale_free);
+        post(begin_shuffle);
+        post(begin_mac);
+        post(begin_store);
+        post(begin_dma);
+    } else if (role==1) await(begin_shuffle);
+    else if (role==2) await(begin_mac);
+    else if (role==3) await(begin_store);
+    else await(begin_dma);
+
+    __local__ __attribute__((aligned(64))) int offsets[experts+1];
+    __local__ __attribute__((aligned(64))) int tails[experts+1];
+    GM2LM(expert_rows,offsets,sizeof(offsets));
+    GM2LM(tail_block_ends,tails,sizeof(tails));
+    mfence_lm();
+    int sequence=0;
+    for (int job=cluster_id();job<experts*columns_per_expert;job+=cluster_num()) {
+        constexpr int jobs_per_triplet = 3*columns_per_expert;
+        const int triplet = job/jobs_per_triplet;
+        const int first = triplet*jobs_per_triplet;
+        const int in_triplet = job-first;
+        const int rotated = first+jobs_per_triplet <= experts*columns_per_expert
+            ? (in_triplet + 4*(triplet%3))%jobs_per_triplet : in_triplet;
+        const int expert = 3*triplet+rotated/columns_per_expert;
+        const int col = rotated%columns_per_expert;
+        const int begin=offsets[expert]/m, end=offsets[expert+1]/m;
+        const int full_tiles=end-begin;
+        const int tail_begin=tails[expert];
+        const int tile_count=full_tiles+tails[expert+1]-tail_begin;
+        if (!tile_count) continue;
+        if (role==0) {
+            await(weight_free);
+            const auto source=reinterpret_cast<uint64_t>(weight+(expert*output_columns+col*n)*K);
+            transfer(load_engine,weight_sram,source,K,n,dtype_int8);
+            __builtin_xpu_xfence();
+            pack<K>(0,weight_sram,n,1);
+            __builtin_xpu_xfence();
+            post(weight_ready);
+        } else if (role==2) {
+            await(weight_ready);
+        } else if (role==3) {
+            const int col_offset = expert*output_columns+col*n;
+            const auto src = reinterpret_cast<uint64_t>(b_scale + col_offset*(compact ? 1 : lanes));
+            transfer(load_engine,col_scale_sram,src,bank_bytes,
+                     compact ? n/lanes : n,dtype_fp32);
+            __builtin_xpu_xfence();
+        }
+        for (int tile=0;tile<tile_count;++tile,++sequence) {
+            const int row = tile < full_tiles ? begin+tile
+                : offsets[experts]/m+tail_begin+tile-full_tiles;
+            const int slot=sequence%slots;
+            const int operand=slot*m*K;
+            const int result=output_sram+slot*output_bytes;
+            if (role==0) {
+                await(input_free);
+                await(scale_free);
+                const int local_steps = row_scale_sram+(sequence%scale_slots)*m*sizeof(float);
+                const auto x = reinterpret_cast<uint64_t>(activation+row*m*K);
+                const auto step = reinterpret_cast<uint64_t>(a_scale+row*m);
+                __builtin_xpu2_lock(0,load_engine);
+                __builtin_xpu_dma_cfg(4,4,0,0);
+                __builtin_xpu_dma_cfg(1,0,0,1);
+                __builtin_xpu_dma_cfg(0,x>>32,0,2);
+                __builtin_xpu_dma_cfg(operand,x,K,3);
+                __builtin_xpu_dma_cfg(K,K,m,4);
+                __builtin_xpu3_dma_run(0);
+                __builtin_xpu_dma_cfg(0,0,0,0);
+                __builtin_xpu_dma_cfg(0,step>>32,0,2);
+                __builtin_xpu_dma_cfg(local_steps,step,bank_bytes,3);
+                __builtin_xpu_dma_cfg(bank_bytes,bank_bytes,m/lanes,4);
+                __builtin_xpu3_dma_run(0);
+                __builtin_xpu_unlock(load_engine);
+                __builtin_xpu_xfence();
+                post(input_loaded);
+            } else if (role==1) {
+                await(input_loaded);
+                await(operand_free);
+                pack<K>(operand,operand,m,2);
+                __builtin_xpu_xfence();
+                post(input_free);
+                post(operand_ready);
+            } else if (role==2) {
+                await(operand_ready);
+                await(output_free);
+                matmul<K>(result,operand);
+                __builtin_xpu_xfence();
+                post(operand_free);
+                post(output_ready);
+            } else if (role==3) {
+                await(output_ready);
+                const int local_steps = row_scale_sram+(sequence%scale_slots)*m*sizeof(float);
+                scale_result(result,local_steps,compact);
+                post(scale_free);
+                post(scaled_ready);
+            } else {
+                await(scaled_ready);
+                store_bf16(output + row*m*output_columns+col*n,result);
+                post(output_free);
+            }
+        }
+        if (role==2) post(weight_free);
+    }
+    if (role!=0) {
+        post(done);
+        return;
+    }
+    for (int i=1;i<=4;++i) await(done);
+    await(weight_free);
+    for (int i=0;i<scale_slots;++i) await(scale_free);
+    for (int i=0;i<slots;++i) {
+        await(input_free);
+        await(operand_free);
+        await(output_free);
+    }
+    // Return the sequencer to the mode used between XBLAS kernels.
+    __builtin_xpu_xfence();
+    __builtin_xpu_xsignal_mode_cfg(0);
+}
+}
+
+
+extern "C" __global__ void expert_down_sram_bf16_mixed_rotated(
+        _global_ptr_ const int8_t* activation, _global_ptr_ const int8_t* weight,
+        _global_ptr_ const int* expert_rows, _global_ptr_ const float* a_scale,
+        _global_ptr_ const float* b_scale, _global_ptr_ const float* zeros,
+        _global_ptr_ uint16_t* output, int compact, _global_ptr_ const int* tail_block_ends) {
+    project<768>(activation,weight,expert_rows,a_scale,b_scale,zeros,output,false,tail_block_ends);
+}

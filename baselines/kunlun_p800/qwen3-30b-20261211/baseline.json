@@ -1,0 +1,172 @@
+{
+  "model": "Qwen3-30B-A3B-Instruct-2507",
+  "precision": "W8A8",
+  "handoff_tag": "qwen3-30b-p800-handoff-20261211",
+  "hardware": {
+    "sku": "Kunlun P800 OAM",
+    "card_count": 1,
+    "tensor_parallel_size": 1
+  },
+  "request": {
+    "input_tokens": 32768,
+    "output_tokens": 128,
+    "max_num_batched_tokens": 8192,
+    "kv_page_tokens": 128,
+    "concurrency": 1,
+    "graph_mode": "FULL_DECODE_ONLY",
+    "graph_replays": 127,
+    "prefix_cache": false,
+    "fixed_token_trajectory": "workload/trajectory.json"
+  },
+  "environment": {
+    "container_image": "sha256:76c73fdeaa3451631d1d29036f257d08130e78f1910de4106909d720499c5e09",
+    "python": "3.10.18",
+    "torch": "2.9.0+cu129",
+    "vllm": "0.20.0",
+    "vllm_xpu": "0.20.0",
+    "compressed_tensors": "0.15.0.1",
+    "flagtree_overlay": "0.7.1+xpu3.6",
+    "checkpoint_dirs": {
+      "bf16": "Qwen3-30B-A3B-Instruct-2507",
+      "w8a8": "Qwen3-30B-A3B-Instruct-2507-RedHatAI-W8A8"
+    },
+    "shared_assets_manifest": "environment.sha256",
+    "model_config_sha256": {
+      "bf16": "a1ee086a68d0cbfc87316da00ba4b8507bd1292978108e2496201a30a450f438",
+      "w8a8": "30390b1e897d2076ac293a0d4479926fdf040ee697c01bac3a35de8760a44a38"
+    }
+  },
+  "native_sha256": {
+    "p800_critical_early_kv.xpubin": "00ca9c28504f28964e551ff3fa22e4c1f1852f9e013b405a56df5e04ece6bc88",
+    "long_variant/p800_history_640_depth3.xpubin": "9c173181dcf7bf0170a0f73b77e68204ceeb4c900d0cb25433ddefbd245aec55"
+  },
+  "e2e_median_seconds": {
+    "official_bf16": {
+      "prefill": 4.551748880185187,
+      "decode": 2.567102290689945,
+      "wall": 7.121889425441623,
+      "evidence": "evidence/card7-bf16.json"
+    },
+    "official_w8a8": {
+      "prefill": 3.619354270398617,
+      "decode": 1.6010474041104317,
+      "wall": 5.223358541727066,
+      "evidence": "evidence/card7-w8a8.json"
+    },
+    "custom_w8a8": {
+      "prefill": 3.5051562320441008,
+      "decode": 1.4062824649736285,
+      "wall": 4.914020100608468,
+      "evidence": "evidence/device-route-verified-summary.json",
+      "sample_evidence": "evidence/device-route-pairs.json"
+    }
+  },
+  "operator_replays": [
+    {
+      "operator": "GEMM",
+      "cases": [
+        {
+          "shape": "8K QKV",
+          "baseline_ms": 1.265,
+          "custom_ms": 0.575,
+          "speedup": 2.201
+        },
+        {
+          "shape": "8K O",
+          "baseline_ms": 1.199,
+          "custom_ms": 0.383,
+          "speedup": 3.131
+        }
+      ],
+      "boundary": "operands ready through BF16 output",
+      "evidence": "evidence/gemm-operators.json"
+    },
+    {
+      "operator": "Attention",
+      "cases": [
+        {
+          "shape": "32K prefill, layer 0, four chunks",
+          "baseline_ms": 58.132,
+          "custom_ms": 47.457,
+          "speedup": 1.225
+        },
+        {
+          "shape": "8192 new query, 32768 KV",
+          "baseline_ms": 25.142,
+          "custom_ms": 19.443,
+          "speedup": 1.293
+        }
+      ],
+      "boundary": "BF16 QKV ready through BF16 output including quantization, page writes, layout and fallback",
+      "evidence": "evidence/attention-four-chunk.json",
+      "note": "Archived same-boundary comparisons. The current K640 ready-input replay is in evidence/k640-schedule.json."
+    },
+    {
+      "operator": "Softmax",
+      "cases": [
+        {
+          "shape": "4096 x 32768",
+          "baseline_ms": 2.011,
+          "custom_ms": 1.544,
+          "speedup": 1.303
+        }
+      ],
+      "boundary": "logits ready through BF16 probabilities",
+      "evidence": "evidence/softmax-bf16-results.json"
+    },
+    {
+      "operator": "Add+RMSNorm",
+      "cases": [
+        {
+          "shape": "8192 x 2048, before projection",
+          "baseline_ms": 0.092521,
+          "custom_ms": 0.114323,
+          "speedup": 0.809
+        },
+        {
+          "shape": "8192 x 2048, after attention",
+          "baseline_ms": 0.093264,
+          "custom_ms": 0.11445,
+          "speedup": 0.815
+        }
+      ],
+      "boundary": "matched BF16 norm and residual outputs",
+      "evidence": [
+        "evidence/rmsnorm-input.json",
+        "evidence/rmsnorm-after-attention.json"
+      ]
+    },
+    {
+      "operator": "SwiGLU",
+      "cases": [
+        {
+          "shape": "72576 MoE rows",
+          "baseline_ms": 0.9046,
+          "custom_ms": 0.5257,
+          "speedup": 1.721
+        },
+        {
+          "shape": "75776 MoE rows",
+          "baseline_ms": 0.9451,
+          "custom_ms": 0.5469,
+          "speedup": 1.728
+        }
+      ],
+      "boundary": "BF16 Gate/Up ready through BF16 output",
+      "evidence": [
+        "evidence/swiglu-matched-native.json",
+        "evidence/swiglu-matched-last.json"
+      ]
+    }
+  ],
+  "profile": {
+    "phases": "evidence/device-phases.json",
+    "host_scopes": "evidence/host-scopes.json",
+    "chart": "evidence/p800-current-prefill-decode.png"
+  },
+  "phase_acceptance": {
+    "status": "accepted_for_handoff",
+    "remaining_to_e2e_1_5x_ms": 166.094,
+    "same_contract_relative_l2_limit": 0.01
+  }
+}

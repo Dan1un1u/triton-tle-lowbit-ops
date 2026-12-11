@@ -1,0 +1,41 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+extern "C" __device__ void int8_softmax_row_peak(
+    _global_ptr_ const signed char* input, _global_ptr_ const float* steps,
+    _global_ptr_ float* output, int task, int rows, int rows_per_task) {
+    constexpr int width = 32768;
+    constexpr int bytes = 2048;
+    __local__ __attribute__((aligned(64))) unsigned int buffers[2][bytes/4];
+    __local__ float value[1];
+    const int first = task * rows_per_task;
+    const int end = first + rows_per_task < rows ? first + rows_per_task : rows;
+    for (int row = first + core_id(); row < end; row += core_num()) {
+        GM2LM_ASYNC(steps + row, value, sizeof(float));
+        GM2LM_ASYNC(input + row * width, buffers[0], bytes);
+        mfence_lm_gm();
+        const float step = value[0];
+        const bool reversed = step < 0.f;
+        // Bias signed bytes by 128, or reverse their ordering for a negative scale.
+        const unsigned int shuffle = reversed ? 0x7f7f7f7fu : 0x80808080u;
+        int32x16_t maxima = (int32x16_t)0;
+        for (int col = 0, slot = 0; col < width; col += bytes, slot ^= 1) {
+            if (col + bytes < width)
+                GM2LM_ASYNC(input + row * width + col + bytes, buffers[slot^1], bytes);
+            for (int word = 0; word < bytes/4; word += 16) {
+                const auto words = vload_lm_uint32x16_mz(buffers[slot] + word, -1) ^ shuffle;
+                const auto a = __builtin_bit_cast(int32x16_t,words & 255u);
+                const auto b = __builtin_bit_cast(int32x16_t,(words >> 8) & 255u);
+                const auto c = __builtin_bit_cast(int32x16_t,(words >> 16) & 255u);
+                const auto d = __builtin_bit_cast(int32x16_t,words >> 24);
+                maxima = vvmax_int32x16(maxima,vvmax_int32x16(vvmax_int32x16(a,b),vvmax_int32x16(c,d)));
+            }
+            mfence_lm_gm();
+        }
+        const int encoded = vrmax_int32x16(maxima);
+        const int extreme = reversed ? 127-encoded : encoded-128;
+        value[0] = static_cast<float>(extreme) * step;
+        mfence_lm_gm();
+        LM2GM(value, output + row, sizeof(float));
+    }
+}
