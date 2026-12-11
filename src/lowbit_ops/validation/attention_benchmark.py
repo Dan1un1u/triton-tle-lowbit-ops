@@ -46,7 +46,7 @@ def packed_heads(tensor):
     return tensor.transpose(1, 2).reshape(batch * tokens, heads, width).contiguous()
 
 
-def make_paged_candidate(args, rng, fp, value_head_scales=None, *, vendor_baseline=True):
+def make_paged_candidate(args, rng, fp, value_head_scales=None, *, vendor_baseline=True, use_tuned_tile=False):
     from lowbit_ops.ops.attention.kernels import low_bit_paged_attention
     from lowbit_ops.ops.attention.cache import quantize_qkv_to_paged, quantize_token_heads, view_reserved_kv_page, write_paged_kv
 
@@ -157,7 +157,7 @@ def make_paged_candidate(args, rng, fp, value_head_scales=None, *, vendor_baseli
                                        transpose_value_pages=getattr(args, "transpose_value_pages", False),
                                        query_head_group=getattr(args, "query_head_group", 1),
                                        musa_tme=getattr(args, "musa_tme_prefill", False),
-                                       use_tuned_tile=False, output_dtype=out.dtype,
+                                       use_tuned_tile=use_tuned_tile, output_dtype=out.dtype,
                                        prefill_layout=getattr(args, 'prefill_layout', 'default'),
                                        prefill_value_tiled=getattr(args, 'prefill_value_tiled', False),
                                        prefill_split_causal=getattr(args, 'prefill_split_causal', False),
@@ -561,7 +561,9 @@ def main():
     parser.add_argument("--warmup", type=int, default=10)
     parser.add_argument("--repeats", type=int, default=30)
     parser.add_argument("--graph", action="store_true", help="compare graph replay on CUDA or NPU")
-    parser.add_argument("--autotune", action="store_true", help="select paged prefill tiles using graph replay")
+    tuning = parser.add_mutually_exclusive_group()
+    tuning.add_argument("--verify-tuning", type=Path, help="replay this profile and time it against caller defaults")
+    tuning.add_argument("--autotune", action="store_true", help="select paged prefill tiles using graph replay")
     parser.add_argument("--tune-contexts", nargs="+", type=int, help="KV lengths to tune for the same query size")
     parser.add_argument("--tune-output-dtype", choices=("float16", "bfloat16"), default="bfloat16")
     parser.add_argument("--cuda-graph", action="store_true", help="compare graph replay on CUDA")
@@ -639,10 +641,10 @@ def main():
         parser.error("--graph requires the CUDA, MUSA or NPU backend")
     if args.tune_contexts is not None and not args.autotune:
         parser.error("--tune-contexts requires --autotune")
-    if args.autotune:
+    if args.autotune or args.verify_tuning:
         if not (args.graph and args.operator == "attention" and args.paged and args.queries > 1
                 and not args.log2 and args.value_scale == "token"):
-            parser.error("--autotune needs --graph and causal paged prefill with per-token V scales")
+            parser.error("paged tuning requires --graph and causal paged prefill with per-token V scales")
         if args.require_task_ratio:
             parser.error("--require-task-ratio needs a timed FP16 baseline")
         if any(keys < args.queries for keys in args.tune_contexts or (args.keys,)):
@@ -657,6 +659,15 @@ def main():
     runtime = getattr(torch, device.type)
     if device.index is not None:
         runtime.set_device(device)
+    if args.verify_tuning:
+        from lowbit_ops.validation.verify_paged_tuning import verify_graph_profile
+
+        report = verify_graph_profile(args, device, runtime)
+        data = json.dumps(report, indent=2)
+        if args.output:
+            args.output.write_text(data + "\n", encoding="utf-8")
+        print(data)
+        return
     if args.autotune:
         from lowbit_ops.ops.attention.paged_tuning import tune_graphs
 

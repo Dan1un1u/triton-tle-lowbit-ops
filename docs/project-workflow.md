@@ -53,7 +53,7 @@ docker exec -it -w /workspace flagos-alice-910c bash
 
 五个公共入口的来源提交、五款芯片的交接点、当前基线缺项以及后续合并顺序见[项目整合清单](integration-start.md)。谁优化谁测评及五芯结果采用规则见[团队协作决定](adr/0001-team-integration.md)。
 
-全组共用 **`triton-tle-lowbit-ops`** 仓库，`main` 是团队开发主线。HTP W4A8 迁移归档在 **`archive/htp-w4a8-migration`**，对应已验证的提交 `24beb56`，内含源码和复跑说明。Qwen3 的公共算子、平台实现和整模接入目录见[团队开发入口](../README.md#qwen3-开发入口)。每个平台的已交接成果按[冻结索引](../baselines/qwen3_30b_w8a8.json)恢复，日常修改从当前开发提交开个人分支。 [项目仓库](https://github.com/Dan1un1u/triton-tle-lowbit-ops) · [W4A8 迁移归档](https://github.com/Dan1un1u/triton-tle-lowbit-ops/tree/archive/htp-w4a8-migration)
+全组共用 **`triton-tle-lowbit-ops`** 仓库，`main` 是团队开发主线。Qwen3 的公共算子、平台实现和整模接入目录见[团队开发入口](../README.md#qwen3-开发入口)。每个平台的已交接成果按[冻结索引](../baselines/qwen3_30b_w8a8.json)恢复，日常修改从当前开发提交开个人分支。 [项目仓库](https://github.com/Dan1un1u/triton-tle-lowbit-ops)
 
 沿用旧检出的成员在个人仓库目录执行 `git remote set-url origin https://github.com/Dan1un1u/triton-tle-lowbit-ops.git` 更新远端地址。
 
@@ -100,7 +100,7 @@ git rev-parse HEAD
 
 ### 公共算子优化的五芯 A/B
 
-1. 谁优化谁测评。优化作者在草稿 PR 标明 A（当前通用实现）和 B（候选通用实现）的提交、受影响的精度、模型形状、输入和计时边界。若根据首测修改了 B，最终评审使用同一候选提交的五端结果。
+1. 谁优化谁测评。优化作者在草稿 PR 标明 A（当前通用实现）和 B（候选通用实现）的提交、受影响的精度、模型形状、输入和计时边界。注明修改的是 GPU 通用核、NPU 通用核还是两者共享的代码，并列出各平台实际命中的实现。若根据首测修改了 B，最终评审使用同一候选提交的五端结果。
 2. 作者分别登录 910C、P800、BW1000、S5000、BI-V150，每端用同一张卡跑 A 和 B。固定各端环境和输入，记录实际 tile、布局和命中 kernel，用同合同 PyTorch 参考检查正确性。在同一份 PR 逐端填写 A/B 时延中位数、波动、加速比 `t_A / t_B` 和证据位置。若走了回退，注明实际路径，候选本身的性能仍待测。项目对厂商 FP16 的验收比另列。
 3. 五端正确性全部通过、至少一端有可复现的提速、其余各端持平或更快时，候选可作为公共实现合入。持平按该端重复测量的波动判断。缺测时由作者在草稿 PR 标明缺项及原因。
 4. 有一端出现可复现的性能回退，作者先定位原因，尝试调整该端的 tile 或布局并复测。若回退仍在，优化仅作为受益芯片的特化保留。芯片专属改动由其作者在目标芯片上测评。影响整模调用时，作者按下文复验 Prefill、Decode 和全请求。
@@ -136,10 +136,6 @@ git rev-parse HEAD
 
 当前阶段先把算子对拍、同卡厂商基线和 vLLM 性能验证流程跑通。32K 以上的模型任务得分在正式验收阶段单独评测。
 
-## 2026 年 11 月的 910C 试点记录
-
-1. 算子负责人在 910C 的个人容器里复跑现有 W4A8 `down_proj`，提交命令、Git 提交号、输入及结果。
-2. 910C 的芯片 Kernel 开发者在自己的容器里自选空闲卡，按原样复跑对拍，补同卡 CANN FP16 结果。以能复跑并说明时延差距为本轮交接结果。
-3. 整模负责人从已有 910C 分页 Attention 用例继续，核对 vLLM 是否实际命中该 prefill 路径，复跑 prefill 和 decode 对照。
+## 机动成员的工作
 
 机动成员从结果表中的缺项接工作。缺环境记录就按镜像模板独立复跑，缺同卡基线就补基线，缺整模派发证据就跟进 vLLM 日志。新芯片到位后，先用当前 Qwen3 W8A8 的小输入检查走通编译和对拍，再按 [分平台运行说明](../src/lowbit_ops/integrations/vllm/README.md) 复跑模型。

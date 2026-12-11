@@ -14,7 +14,8 @@ from lowbit_ops.ops.attention.kernels import low_bit_paged_attention
 from lowbit_ops.ops.attention.cache import allocate_paged_kv, quantize_token_heads, write_paged_kv
 from lowbit_ops.validation.reference import attention_reference, relative_l2
 from lowbit_ops.quantization.tensors import QuantizedRows, quantize_rows
-from lowbit_ops.ops.gemm.kernels import _scaled_gemm, scaled_int8_gemm
+from lowbit_ops.ops.gemm.kernels import scaled_int8_gemm
+from lowbit_ops.ops.gemm.gpu import _scaled_gemm
 
 
 def kernel_stats(name, before):

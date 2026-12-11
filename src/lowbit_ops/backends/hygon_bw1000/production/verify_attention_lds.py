@@ -9,6 +9,7 @@ import re
 import torch
 import triton
 
+from lowbit_ops.ops.attention import low_bit_paged_attention
 from lowbit_ops.backends.hygon_bw1000.production.attention_lds_probe import patched
 from lowbit_ops.backends.hygon_bw1000.production.bench_five import DEVICE, paired, validate
 from lowbit_ops.ops.attention.cache import allocate_paged_kv, quantize_token_heads, write_paged_kv
@@ -16,7 +17,7 @@ from lowbit_ops.validation.reference import attention_reference
 from lowbit_ops.quantization.tensors import quantize_rows
 
 
-ATTENTION = import_module("lowbit_ops.ops.attention.kernels")
+ATTENTION = import_module("lowbit_ops.ops.attention.gpu")
 ARGUMENTS = (
     "q_ptr", "k_ptr", "v_ptr", "qs_ptr", "ks_ptr", "vs_ptr", "output_ptr",
     "max_ptr", "sum_ptr", "tables_ptr", "lengths_ptr", "offsets_ptr", "value_sums_ptr",
@@ -98,7 +99,7 @@ def main():
             ATTENTION._attention = prepared[arm]
             try:
                 write_paged_kv(k[history:tokens], v[history:tokens], slots[history:], pc, pv)
-                return ATTENTION.low_bit_paged_attention(
+                return low_bit_paged_attention(
                     quantize_token_heads(q), pc, pv, pages, lengths, ends,
                     max_query_len=queries, max_seq_len=tokens, out=out, output_dtype=q.dtype,
                     pv_int8=False, use_tuned_tile=False, prefill_layout="staged", num_warps=4,

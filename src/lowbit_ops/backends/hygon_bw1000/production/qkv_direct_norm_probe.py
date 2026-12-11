@@ -11,7 +11,7 @@ import triton.language as tl
 
 from lowbit_ops.backends.hygon_bw1000.gemm import scaled_projection
 from lowbit_ops.backends.hygon_bw1000.production.bench_five import DEVICE, paired, validate
-from lowbit_ops.ops.rmsnorm.kernels import _rmsnorm
+from lowbit_ops.ops.rmsnorm.gpu import _rmsnorm
 from lowbit_ops.backends.hygon_bw1000.production.qkv_norm_tile_panels_probe import _tile_panel_gemm, make_inputs
 from lowbit_ops.backends.hygon_bw1000.production.residual_norm_layout_probe import reference
 

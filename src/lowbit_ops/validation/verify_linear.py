@@ -30,11 +30,11 @@ def check_rmsnorm(device, rng):
           f"residual_exact=True exact_codes={(actual == expected).sum().item()}/{actual.numel()}")
 
 
-def check_swiglu(device, rng):
+def check_swiglu(device, rng, *, implementation="auto"):
     x = torch.randn((5, 768), generator=rng).half()
     x[0].zero_()
     expected, scale = swiglu_int8_reference(x)
-    codes, actual_scale = (tensor.cpu() for tensor in swiglu_int8(x.to(device)))
+    codes, actual_scale = (tensor.cpu() for tensor in swiglu_int8(x.to(device), implementation=implementation))
     error = relative_l2(codes.float() * actual_scale[:, None], expected.float() * scale[:, None])
     scale_error = relative_l2(actual_scale, scale)
     assert error < 0.01 and scale_error < 0.01 and torch.isfinite(actual_scale).all(), (error, scale_error)
