@@ -5,10 +5,11 @@ from pathlib import Path
 from statistics import median
 import sys
 
-from collect_current_paired_phases import read_events, read_prefix, union
+from collect_current_paired_phases import is_xpu0_device_event, read_events, read_prefix, single_xpu_track
 
 raw=Path(sys.argv[1])
-markers, ranges, device, names = {}, [], [], []
+markers, ranges, device = {}, [], []
+tracks = set()
 for event in read_events(raw):
     if event.get("ph")!="X" or event.get("dur",0)<=0:
         continue
@@ -20,9 +21,11 @@ for event in read_events(raw):
         markers[phase]=(t,t+dt)
     elif name.startswith("P800_SCOPE_"):
         ranges.append((t,t+dt,name.removeprefix("P800_SCOPE_")))
-    elif event.get("pid")=="XPU0 HW(0000:bb:00.0)" and event.get("cat") in {"sdnn","cluster","async_dma"}:
+    elif is_xpu0_device_event(event):
+        tracks.add(event["pid"])
         device.append((t,t+dt,name))
 assert len(markers)==131
+hardware_track = single_xpu_track(tracks)
 device.sort()
 spans=[]
 for a,b,_ in device:
@@ -68,6 +71,7 @@ for tag,(a,b) in sorted(markers.items()):
 m=totals(whole)
 assert m["SCALE_CHECK_READ"]["n"]==m["RANGE_FLAGS_READ"]["n"]==m["BOUNDED_ROUTES_SUBMIT"]["n"]==192
 assert m["REPAIR_PLAN"]["n"]==192
-Path("scope-phases.json").write_text(json.dumps(dict(prefill=out,summary=m,graph_replays=127),indent=2)+"\n")
+report = dict(prefill=out, summary=m, graph_replays=127, hardware_track=hardware_track)
+Path("scope-phases.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 print(json.dumps(m,indent=2))
 

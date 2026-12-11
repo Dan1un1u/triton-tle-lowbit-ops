@@ -53,7 +53,7 @@ bash benchmarks/kunlun_p800/replay.sh profile "$p800_run/profile"
 
 - 读各路 `results/*.json` 的 `completed`、图模式和三段时延。官方两路使用厂商模型和两个检查点，自研版使用项目 worker。核对四块共 192 次 INT8 QK、24K 和 32K 各 48 层的 K640 路径，以及每请求 127 次 Decode 图重放。九对自研结果核对有界路由、KV 写槽复用及 SRAM Norm，汇总写在 `device-route-verified-summary.json`。
 - 传入本轮官方 BF16 的 `results/official-hot-bf16.json` 时，汇总从原始样本重算中位数，核对实际卡 UUID、固定 token 轨迹、请求和图配置，再计算加速比及距离 1.5× 的差值。省略 `--bf16-json` 时，汇总只给自研时延和配对差值。
-- `replay-source.json` 记录 Git 提交和本次运行目录的源码来源。`profile-phases.json` 按四块 Prefill 与 Decode 切分，`traces/` 留原始设备轨迹。图内填阶段百分比。浅灰按轨迹内未记录到设备事件的时间统计。
+- `replay-source.json` 记录 Git 提交和本次运行目录的源码来源。`profile-phases.json` 按四块 Prefill 与 Decode 切分，`traces/` 留原始设备轨迹。核对 `profile-phases.json` 和 `scope-phases.json` 的 `hardware_track`，其中的 PCI 地址应对应本轮所选卡。图内填阶段百分比。浅灰按轨迹内未记录到设备事件的时间统计。
 - 在同一张卡上复跑冻结版和个人候选，每次用独立运行目录。复跑用测得的中位数和波动判断差异。用整模证明实际进入候选路径，再报告收益。
 
 ## 在哪里改
@@ -95,7 +95,15 @@ Q、K 在浮点 Norm 和 RoPE 后定标，V 从投影输出定标。页内 K/V �
 ~~~bash
 bash benchmarks/kunlun_p800/tail.sh profile "$p800_run/tail-clock"
 bash benchmarks/kunlun_p800/tail.sh timing "$p800_run/tail-control" --exact
-bash benchmarks/kunlun_p800/tail.sh timing "$p800_run/tail-candidate" CANDIDATE_STEM
+~~~
+
+把候选源文件放到 P800 后端的 `native/` 目录，文件主名和导出的 kernel 符号同名。下面以 `p800_history_640_depth3_candidate.xpu` 为例，先建个人运行目录，再编译和对拍。
+
+~~~bash
+candidate_stem=p800_history_640_depth3_candidate
+bash benchmarks/kunlun_p800/replay.sh prepare "$p800_run/tail-candidate"
+bash benchmarks/kunlun_p800/build_native.sh "$p800_run/tail-candidate" "$candidate_stem"
+bash benchmarks/kunlun_p800/tail.sh timing "$p800_run/tail-candidate" "$candidate_stem"
 ~~~
 
 `tail-timing` 先用 PyTorch 同合同参考检查候选的完整输出。全量相对 L2 严格小于 1% 才计时，JSON 同时记录输出、保护标记、分母和峰值的逐位比较。`--exact` 适用于冻结版 A/A 或查数值回退，逐位一致后才计时。要比较新二进制，先在个人运行目录用 `build_native.sh` 编译带独立符号名的候选，再把符号名作为 `tail.sh timing` 的第三个参数。正确性采集可以用 `PackedDecodeWorker.set_p800_compact_contexts` 的 `capture` 参数指定尾块调用序号。独立运行中采集实际码值、scale、BF16 输出和回退计划，交给 [PyTorch 参考](../benchmarks/kunlun_p800/harness/validate_live.py) 的 `compare_compact`。正式计时使用无采集的运行。
