@@ -10,7 +10,7 @@ Qwen3-30B-A3B-Instruct-2507 的 P800 阶段记录见 **`qwen3-30b-p800-handoff-2
 | 官方原生 W8A8 | 3.61935 s | 1.60105 s | 5.22336 s | 1.363× |
 | 自研 W8A8 | **3.50516 s** | **1.40628 s** | **4.91402 s** | **1.449×** |
 
-自研 Prefill 和 Decode 分别为 **1.299×** 和 **1.825×**。同卡 1.5× 的整请求时延预算为 4.74793 s，阶段版还差 166.1 ms。正式性能来自关闭 XProfiler 后的热测。 [单算子、环境与运行数据](../baselines/kunlun_p800/qwen3-30b-20261211/baseline.json) · [最新 Profiling 图](../baselines/kunlun_p800/qwen3-30b-20261211/evidence/p800-current-prefill-decode.png)
+自研 Prefill 和 Decode 分别为 **1.299×** 和 **1.825×**。同卡 1.5× 的整请求时延预算为 4.74793 s，阶段版还差 166.1 ms。正式性能来自关闭 XProfiler 后的热测。新版入口的同卡复跑和尾块对拍见 [实机验证记录](../baselines/kunlun_p800/qwen3-30b-20261211/evidence/replay-contract-smoke-20261211.json)。 [单算子、环境与运行数据](../baselines/kunlun_p800/qwen3-30b-20261211/baseline.json) · [最新 Profiling 图](../baselines/kunlun_p800/qwen3-30b-20261211/evidence/p800-current-prefill-decode.png)
 
 ## 第一次上机
 
@@ -24,6 +24,7 @@ cd triton-tle-lowbit-ops
 p800_source="$PWD/.artifacts/p800-handoff-source"
 python3 benchmarks/replay.py kunlun_p800 --dest "$p800_source"
 cd "$p800_source"
+git remote add origin https://github.com/Dan1un1u/triton-tle-lowbit-ops.git
 git switch -c backend/p800-prefill-first-week
 git rev-parse HEAD
 

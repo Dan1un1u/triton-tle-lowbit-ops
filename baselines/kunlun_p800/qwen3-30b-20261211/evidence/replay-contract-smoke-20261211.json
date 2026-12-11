@@ -1,0 +1,65 @@
+{
+  "model": "Qwen3-30B-A3B-Instruct-2507",
+  "precision": "W8A8",
+  "hardware": "Kunlun P800 OAM",
+  "scope": "One scored request per official configuration and one scored stock/candidate pair for the custom path. Two 32K tail fixtures were profiled and checked against the PyTorch contract.",
+  "replay_commit": "afeb3835407c066bd16d4b5db49502f0a2113212",
+  "verified_same_card_uuid": true,
+  "shape": {
+    "input_tokens": 32768,
+    "output_tokens": 128,
+    "prefill_chunk": 8192,
+    "tp": 1
+  },
+  "graph_mode": "FULL_DECODE_ONLY",
+  "decode_replays_per_request": 127,
+  "sample_count_per_configuration": 1,
+  "prefill_int8_qk_calls": 192,
+  "hot_seconds": {
+    "official_bf16": {
+      "prefill_s": 4.550193341448903,
+      "decode_s": 2.5717585617676377,
+      "wall_s": 7.125288973562419
+    },
+    "official_w8a8": {
+      "prefill_s": 3.618273489177227,
+      "decode_s": 1.601757905445993,
+      "wall_s": 5.2233304949477315
+    },
+    "custom_w8a8": {
+      "prefill_s": 3.53316549398005,
+      "decode_s": 1.4115694900974631,
+      "wall_s": 4.947809988632798
+    }
+  },
+  "custom_speedup_vs_official_bf16": {
+    "prefill_s": 1.2878517434866004,
+    "decode_s": 1.8219142449657708,
+    "wall_s": 1.4400894516831098
+  },
+  "gap_to_1_5x_ms": 197.61733959118556,
+  "tail_new_query": 8192,
+  "tail_total_kv": 32768,
+  "tail_profiles": {
+    "144": {
+      "main_ms": 15.688206672668457,
+      "ready_operands_to_output_ms": 16.35080337524414,
+      "relative_l2": 0.0007149035498789174,
+      "max_head_l2": 0.001232841644002648,
+      "checked_values": 33554432,
+      "fallback_tiles": 0,
+      "clocked_output_exact": true,
+      "clocked_guard_exact": true
+    },
+    "191": {
+      "main_ms": 15.687232971191406,
+      "ready_operands_to_output_ms": 16.347400665283203,
+      "relative_l2": 0.0002760984298264883,
+      "max_head_l2": 0.00042052849197588845,
+      "checked_values": 33554432,
+      "fallback_tiles": 0,
+      "clocked_output_exact": true,
+      "clocked_guard_exact": true
+    }
+  }
+}
