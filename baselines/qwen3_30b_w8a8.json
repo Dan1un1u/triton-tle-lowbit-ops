@@ -27,7 +27,7 @@
       "replay": "backends/hygon_bw1000/tools/replay.sh"
     },
     "kunlun_p800": {
-      "handoff": "bb1804945b834855772ae2a5aebd4a40235a9d59",
+      "handoff": "7a0ee2e38ae8adcd96530cbbd54cc8b18afc6803",
       "handbook": "docs/p800-owner-quickstart.md",
       "baseline_tag": "qwen3-30b-p800-handoff-20261211",
       "replay": "benchmarks/kunlun_p800/replay.sh",
