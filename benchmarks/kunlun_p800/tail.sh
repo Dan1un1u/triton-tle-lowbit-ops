@@ -31,11 +31,10 @@ here=$(cd "$(dirname "$0")" && pwd)
 source "$here/runtime.sh"
 source "$here/device.sh"
 : "${P800_TAIL_FIXTURES:?Set P800_TAIL_FIXTURES to the shared tail input directory}"
-test -f "$P800_TAIL_FIXTURES/tail-layer-144.pt"
-test -f "$P800_TAIL_FIXTURES/tail-layer-191.pt"
+p800_verify_environment --tail-fixtures "$P800_TAIL_FIXTURES"
 if [[ ! -e "$run" ]]; then python3 "$here/stage.py" "$run"; fi
+python3 "$here/stage.py" --check "$run"
 cd "$run"
-test -f replay-source.json
 cp long_variant/p800_history_640_depth3.xpubin .
 if [[ "$mode" == timing && ! -f "$candidate.xpubin" ]]; then
     printf 'Missing candidate binary: %s.xpubin\n' "$candidate" >&2
@@ -60,6 +59,6 @@ timeout --kill-after=12s "${P800_TIMEOUT_SECONDS:-600}s" docker run --rm --name 
         export PATH=/root/miniconda/envs/python310_torch29_cuda/bin:$PATH
         export PYTHONPATH=/flagtree:/probe/shared:/probe
         export TRITON_CACHE_DIR=/probe/cache/triton
-        xpu-smi -L | grep -F -- "$P800_EXPECTED_UUID"
+        xpu-smi -L | grep -E "^XPU[[:space:]]+0:" | grep -F -- "(UUID: $P800_EXPECTED_UUID)"
         exec python -u "$@"
     ' _ "${args[@]}" 2>&1 | tee "tail-$mode.log"

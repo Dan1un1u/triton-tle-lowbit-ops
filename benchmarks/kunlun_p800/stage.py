@@ -10,6 +10,7 @@ ROOT = HERE.parents[1]
 BACKEND = ROOT / "src/lowbit_ops/backends/kunlun_p800"
 WORKER = ROOT / "src/lowbit_ops/integrations/vllm/kunlun_p800"
 BASELINE = ROOT / "baselines/kunlun_p800/qwen3-30b-20261211"
+REPLAY_SCHEMA = 2
 
 
 def copy_files(source, destination, patterns):
@@ -40,6 +41,7 @@ def stage(dest):
         return subprocess.check_output(["git", "-C", str(ROOT), *args], text=True).strip()
 
     record = {
+        "replay_schema": REPLAY_SCHEMA,
         "commit": git("rev-parse", "HEAD"),
         "source_changes": git("status", "--porcelain", "--", str(BACKEND), str(WORKER),
                               str(HERE), str(BASELINE)).splitlines(),
@@ -49,7 +51,19 @@ def stage(dest):
     print(dest)
 
 
+def check_stage(dest):
+    record = json.loads((dest / "replay-source.json").read_text(encoding="utf-8"))
+    if record.get("replay_schema") != REPLAY_SCHEMA:
+        raise ValueError(f"{dest} uses an incompatible replay layout. Run replay.sh prepare with a new directory.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", type=Path, help="new personal run directory")
-    stage(parser.parse_args().directory.resolve())
+    parser.add_argument("--check", action="store_true", help="validate a prepared run directory")
+    parser.add_argument("directory", type=Path, help="personal run directory")
+    args = parser.parse_args()
+    try:
+        action = check_stage if args.check else stage
+        action(args.directory.resolve())
+    except (OSError, ValueError) as error:
+        parser.error(str(error))

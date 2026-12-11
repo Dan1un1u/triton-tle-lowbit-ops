@@ -7,7 +7,8 @@ fi
 here=$(cd "$(dirname "$0")" && pwd)
 source "$here/runtime.sh"
 trial=$(cd "$1" && pwd)
-test -f "$trial/replay-source.json"
+python3 "$here/stage.py" --check "$trial"
+p800_verify_environment
 shift
 for stem in "$@"; do
     [[ "$stem" =~ ^[a-zA-Z0-9_]+$ ]] && test -f "$trial/$stem.xpu"

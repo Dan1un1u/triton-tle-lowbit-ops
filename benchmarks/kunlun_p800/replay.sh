@@ -52,8 +52,8 @@ if [[ ! "$repeats" =~ ^[1-9][0-9]*$ ]]; then
 fi
 
 if [[ ! -e "$run" ]]; then python3 "$here/stage.py" "$run"; fi
+python3 "$here/stage.py" --check "$run"
 cd "$run"
-test -f replay-source.json
 if [[ "$mode" == profile ]]; then python3 apply_scope_profile.py; fi
 test ! -e "results/$tag.json"
 rc=0
@@ -62,7 +62,7 @@ printf '%s\n' "$rc" > "$tag.status"
 if (( rc != 0 )); then exit "$rc"; fi
 case "$mode" in
     custom)
-        python3 verify_device_route_model.py --repeats "$repeats" "${summary_args[@]}"
+        python3 "$here/harness/verify_device_route_model.py" --repeats "$repeats" "${summary_args[@]}"
         ;;
     profile)
         python3 collect_current_paired_phases.py portable "traces/$tag.device.json" profile-phases.json

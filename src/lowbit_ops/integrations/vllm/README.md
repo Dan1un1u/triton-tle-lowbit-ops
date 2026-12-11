@@ -10,7 +10,7 @@
 | 天垓 | [整模 worker](tiangai150/vllm_t150_portable.py)、[Attention](tiangai150/vllm_t150_attention.py) | `bash benchmarks/tiangai150/run_swiglu_ab.sh full-layout`，同板按冻结、候选、候选、冻结的顺序运行。 |
 | S5000 | [W8A8 worker](mthreads_s5000/portable_runtime.py) | `python benchmarks/replay.py mthreads_s5000 --candidate --dest /data/my-work/s5000-layout-01 -- pair layout-01 1`，末尾为自行选定的空闲卡号。 |
 | BW1000 | [生产 Decode worker](hygon_bw1000/bw1000_decode_load_worker.py) | `python benchmarks/replay.py hygon_bw1000 --candidate --dest /data/my-work/bw-layout-01 -- pair /data/my-work/bw-run-01 /dev/dri/renderD135`，替换为空闲设备和个人目录。 |
-| P800 | [自研 W8A8 worker](kunlun_p800/p800_chunk_profile_worker.py) | 在当前检出先跑官方 BF16，再把该结果传给自研复跑。图模式、同卡对照命令和尾块入口见 [P800 交接手册](../../../../docs/p800-owner-quickstart.md)。 |
+| P800 | [自研 W8A8 worker](kunlun_p800/p800_chunk_profile_worker.py) | 用 `python3 benchmarks/replay.py kunlun_p800` 恢复登记的交接提交。同卡 BF16 对照、图模式和尾块入口见 [P800 交接手册](../../../../docs/p800-owner-quickstart.md)。 |
 
 S5000 和 BW1000 的 `--candidate` 将当前工作树的 Python 源码接入独立的冻结环境副本，运行日志通过 `LOWBIT_CANDIDATE_WORKER` 给出实际加载路径。`pair` 对比厂商浮点和当前自研 W8A8；比较目录迁移前后的 W8A8 时，在同一设备上再用冻结副本运行对应 W8A8。每次候选运行指定新的个人目录，保存 `candidate.json` 标记来源。在修改公共实现前先提交代码，以便用同一提交重建候选。
 

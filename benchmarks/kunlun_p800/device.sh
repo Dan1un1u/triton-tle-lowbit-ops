@@ -3,8 +3,18 @@
 test -c "$P800_DEVICE"
 test -c /dev/xpuctrl
 uuid=$P800_UUID
-card=$(xpu-smi -L | awk -v uuid="$uuid" '$1=="XPU" && index($0,uuid) {print $2+0}')
-[[ "$card" =~ ^[0-9]+$ ]]
-xpu-smi | awk -v card="$card" '$2==card && $3=="P800" {
-    print; getline; print; idle=($0 ~ /[[:space:]]0MiB[[:space:]]*\//)
-} END{exit !idle}'
+node=$(basename -- "$(realpath -e -- "$P800_DEVICE")")
+pci=$(basename -- "$(realpath -e -- "/sys/class/kunlun/$node/device")")
+if ! xpu-smi | awk -v pci="$pci" '
+    $3 == "P800" && tolower(substr($7, length($7)-length(pci)+1)) == tolower(pci) {
+        print
+        if (getline) {
+            print
+            idle = ($0 ~ /[[:space:]]0MiB[[:space:]]*\//)
+        }
+    }
+    END {exit !idle}
+'; then
+    printf 'Selected P800 device %s (%s) is busy or unavailable.\n' "$P800_DEVICE" "$pci" >&2
+    exit 1
+fi

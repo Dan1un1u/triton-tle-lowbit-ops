@@ -2,7 +2,7 @@
 
 ## 从哪个版本接手
 
-Qwen3-30B-A3B-Instruct-2507 的 P800 阶段记录见 **`qwen3-30b-p800-handoff-20261211`**，`handoff/p800-kernels` 是交接分支。下文的新复跑命令从 [PR #8](https://github.com/Dan1un1u/triton-tle-lowbit-ops/pull/8) 的代码分支检出。阶段记录采用单张 P800、TP=1、并发 1、32,768 输入、128 输出、8,192 token Prefill chunk、128 token KV 页、关闭前缀缓存和固定 token 轨迹。vLLM 为 `FULL_DECODE_ONLY`，四个 Prefill 块在图外处理，每请求重放 127 次 Decode 图。
+Qwen3-30B-A3B-Instruct-2507 的 P800 阶段记录见 **`qwen3-30b-p800-handoff-20261211`**，`handoff/p800-kernels` 是交接分支。新版复跑脚本和手册从项目的[基线索引](../baselines/qwen3_30b_w8a8.json)按固定提交恢复。阶段记录采用单张 P800、TP=1、并发 1、32,768 输入、128 输出、8,192 token Prefill chunk、128 token KV 页、关闭前缀缓存和固定 token 轨迹。vLLM 为 `FULL_DECODE_ONLY`，四个 Prefill 块在图外处理，每请求重放 127 次 Decode 图。
 
 | 同卡整模 | Prefill | Decode | 整请求 | 相对官方 BF16 |
 | --- | ---: | ---: | ---: | ---: |
@@ -15,14 +15,16 @@ Qwen3-30B-A3B-Instruct-2507 的 P800 阶段记录见 **`qwen3-30b-p800-handoff-2
 ## 第一次上机
 
 1. 从项目 leader 取得堡垒机权限、设备使用范围和共享目录。在本机终端沿用项目的 SSH 直连方式登录。宿主机、公共镜像和共享存储由 leader 管理。芯片负责人自行选空闲卡，在个人 Git 目录和个人容器中开发。
-2. 宿主机上用 `xpu-smi` 确认空闲，用 `xpu-smi -L` 读 UUID。从 `/sys/class/kunlun/xpu*/device` 查 PCI 地址，再选对应的 `/dev/xpuN`。设备节点编号与 `xpu-smi` 行号可能不同。启动器只映射选中的设备节点和 `/dev/xpuctrl`，进容器后按 UUID 核对。
-3. 在宿主机检出包含本页脚本的版本，从该提交开个人分支。复跑命令会从当前 Git 源码组装个人目录，启动时复用已验证的官方镜像并只读挂载权重和 FlagTree overlay。
+2. 宿主机上用 `xpu-smi` 确认空闲，用 `xpu-smi -q` 核对 PCI 地址和 UUID，从 `/sys/class/kunlun/xpu*/device` 找对应的 `/dev/xpuN`。启动器按 PCI 地址检查占用，只映射选中的设备节点和 `/dev/xpuctrl`，进容器后核对 UUID。
+3. 从已登记 P800 的项目主仓库恢复固定检出，再从中开个人分支。复跑命令会从当前 Git 源码组装个人目录，启动时复用已验证的官方镜像并只读挂载权重和 FlagTree overlay。
 
 ~~~bash
 git clone https://github.com/Dan1un1u/triton-tle-lowbit-ops.git
 cd triton-tle-lowbit-ops
-git fetch origin codex/p800-handoff
-git switch -c backend/p800-prefill-first-week origin/codex/p800-handoff
+p800_source="$PWD/.artifacts/p800-handoff-source"
+python3 benchmarks/replay.py kunlun_p800 --dest "$p800_source"
+cd "$p800_source"
+git switch -c backend/p800-prefill-first-week
 git rev-parse HEAD
 
 export P800_MODEL_DIR=/data/flagos-qwen3-p800/models
@@ -34,11 +36,11 @@ export P800_UUID=GPU-REPLACE_WITH_UUID
 p800_run="$PWD/.artifacts/p800-week1"
 ~~~
 
-镜像默认 ID、模型目录名、Python、vLLM 和 FlagTree 版本见[冻结记录](../baselines/kunlun_p800/qwen3-30b-20261211/baseline.json)。如果服务器没有这套环境，由 leader 提供同版本镜像、权重和 overlay。个人改动提交到任务分支并用 PR 交付。复跑记录随 PR 带上 commit、卡号和 UUID、容器镜像、请求形状、逐轮结果和设备轨迹路径。
+镜像默认 ID、模型目录名、Python、vLLM 和 FlagTree 版本见[冻结记录](../baselines/kunlun_p800/qwen3-30b-20261211/baseline.json)。启动时校验镜像 ID、FlagTree 工具链、所选检查点配置及尾块输入。若服务器缺相应文件，由 leader 提供冻结记录对应的文件。个人改动提交到任务分支并用 PR 交付。复跑记录随 PR 带上 commit、卡号和 UUID、容器镜像、请求形状、逐轮结果和设备轨迹路径。
 
 ## 先复跑，再改代码
 
-在宿主机的仓库根目录执行，三路都用同一张卡。可以分别指定新的个人输出目录。官方两路各有一次预热和五轮热测。自研有一次预热，以及设备侧有界路由与上一版路由的九对交替热测。汇报采用自研候选的中位数。
+在宿主机的仓库根目录执行。同一轮的三路对照使用同一张空闲卡。开始另一轮时，可更新设备节点和 UUID 后使用新的个人目录。升级复跑脚本后，用新目录重新准备源码。官方两路各有一次预热和五轮热测。自研有一次预热，以及设备侧有界路由与上一版路由的九对交替热测。汇报采用自研候选的中位数。
 
 ~~~bash
 bash benchmarks/kunlun_p800/replay.sh bf16 "$p800_run/bf16"

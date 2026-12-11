@@ -14,8 +14,12 @@ source "$here/device.sh"
 bf16=Qwen3-30B-A3B-Instruct-2507
 w8a8=Qwen3-30B-A3B-Instruct-2507-RedHatAI-W8A8
 model=$w8a8
-if [[ "$arm" == bf16 ]]; then model=$bf16; fi
-test -f "$P800_MODEL_DIR/$model/config.json"
+precision=w8a8
+if [[ "$arm" == bf16 ]]; then
+    model=$bf16
+    precision=bf16
+fi
+p800_verify_environment --model-config "$P800_MODEL_DIR/$model/config.json" --precision "$precision"
 test -f "$P800_MODEL_DIR/$bf16/tokenizer.json"
 native=0 resident=0 headnorm=0 vector=1
 tracing=1
