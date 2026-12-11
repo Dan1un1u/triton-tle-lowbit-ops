@@ -40,7 +40,14 @@ docker run --rm -it --pull=never \
    python -c "import torch, torch_npu; print((torch.ones(1, device='npu') + 1).cpu())"
    ```
 
-3. 在容器里运行 `python validate.py --device npu`，用真实 GEMM 验证 FlagTree 能编译并执行。当前脚本使用容器内逻辑设备 `npu:0`。用 H100 开发时改为 `--device cuda`。
+3. 在容器内的仓库根目录运行 Qwen3 W8A8 五算子小输入检查。导入路径应指向当前检出的 `src/lowbit_ops/__init__.py`。910C 使用 `npu`，天垓和 BW1000 使用 `cuda`，S5000 使用 `musa`。
+
+   ```bash
+   export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
+   python -c 'import lowbit_ops; print(lowbit_ops.__file__)'
+   python -m lowbit_ops.validation.smoke --device npu
+   ```
+
 4. 记下本轮使用的镜像 ID、物理和逻辑设备、启动和验证命令。正式计时前再次检查同卡进程。遇到同时用卡，成员自行换卡或择时复测，用完结束自己的任务。
 
 宿主机有卡而个人容器看不到时，先核对传入的卡号和模板。接入、宿主机驱动、Docker 或公共镜像的问题，记录目标机、命令和报错，交给项目 leader 协调。PyTorch 能在设备上运行而 TLE kernel 编译失败时，由芯片 Kernel 开发者用最小失败用例排查 FlagTree 后端和 lowering。
@@ -69,6 +76,8 @@ python benchmarks/replay.py ascend_910c
 ## 在 vLLM 复验同一候选
 
 把完成单算子对拍的候选接入本机 vLLM，和整模负责人用同一模型与量化配置切换前后版本。先用 worker 日志或 profiler 确认实际命中和回退，再用固定请求做正式计时。分开读 prefill 和 decode，并记整模时延与吞吐。发现单算子收益在整模里变小时，当轮核对量化、数据重排、KV cache 更新和调度的时间线，据此选择下一处本机优化。 [项目迭代流程](project-workflow.md#算子与端到端迭代)
+
+修改 910C 生产 C8 的成员，按 [C8 候选复跑](../src/lowbit_ops/integrations/vllm/README.md#910c-c8-候选复跑) 从个人分支编译并接入候选，核对两个 rank 的实际产物与调用次数。
 
 ## 结果怎么回传
 

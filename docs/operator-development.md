@@ -8,15 +8,16 @@
 
 ## 在目标芯片上开始
 
-从项目仓库当前开发提交建个人分支，在目标芯片的个人容器中安装。选择 `lowbit_ops/ops/<算子>/` 下已有的公共实现和独立 PyTorch 参考。例如 Qwen3 专家投影使用 INT8 输入、INT32 累加和逐行、逐通道尺度，输出由调用合同指定。 [GEMM 实现](../src/lowbit_ops/ops/gemm/kernels.py) · [PyTorch 参考](../src/lowbit_ops/ops/gemm/reference.py)
+从项目仓库当前开发提交建个人分支，在目标芯片的个人容器中进入仓库根目录。选择 `src/lowbit_ops/ops/<算子>/` 下的公共实现和独立 PyTorch 参考。 [GEMM 实现](../src/lowbit_ops/ops/gemm/kernels.py) · [PyTorch 参考](../src/lowbit_ops/ops/gemm/reference.py)
 
 ```bash
-python -m pip install --no-deps --no-build-isolation .
+export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
+python -c 'import lowbit_ops; print(lowbit_ops.__file__)'
 python -m unittest discover -s tests -v
 python -m lowbit_ops.validation.smoke --device npu
 ```
 
-最后一条在同一容器内用服务器 CPU 跑参考、用 910C 跑实际 kernel。天垓和 S5000 分别传 `cuda`、`musa`。小输入通过后，在约定的真实形状上检查同合同相对 L2，并按项目口径进行图模式 A/B。
+导入路径应指向本仓库的 `src/lowbit_ops/__init__.py`。每次在新的终端或容器里开始验证，先执行这条 `export`。最后一条在同一容器内用服务器 CPU 跑参考、用 910C 跑实际 kernel。天垓和 BW1000 传 `cuda`，S5000 传 `musa`。小输入通过后，在约定的真实形状上检查同合同相对 L2，并按项目口径进行图模式 A/B。
 
 ## 先写算子合同
 
@@ -32,11 +33,11 @@ Qwen3-30B 的激活、权重与 KV 量化选择，以及昇腾与天垓各自的
 | 测试形状 | 一个便于排错的小用例、一个边界用例、一个来自目标模型的用例。需要时分别覆盖 prefill 和 decode |
 | 计时边界 | 一条从输入就绪到输出可用。一条包括运行时必须做的动态量化、布局转换、KV 写页等实际工作 |
 
-例如 W4A8 `down_proj` 接受行优先的 U8 激活和沿 K 打包的有符号 INT4 权重，按输出通道读取权重 scale。kernel 将激活平移成 INT8，用 INT32 累加，再做零点补偿与反缩放。正确性样例输出 FP32，厂商性能对照将两边输出统一为 FP16。[GEMM 数值约定](../README.md)
+以 Qwen3 W8A8 专家投影为例，输入激活和权重均为有符号 INT8。激活使用逐行 scale，权重使用每个专家的逐输出通道 scale。kernel 用 INT32 累加，应用两份 scale 后按调用合同写出 FP16 或 BF16。 [W8A8 配方和参考入口](../recipes/qwen3_30b_a3b/w8a8.json)
 
 ## 写参考、实现和测试
 
-1. **先写独立 PyTorch 参考。** 用合同规定的量化码值和参数计算，覆盖舍入、裁剪、掩码和输出转换。GEMM 的现有 CPU 参考用 FP64 精确表示整数累加，最终按合同输出 FP32。
+1. **先写独立 PyTorch 参考。** 用合同规定的量化码值和参数计算，覆盖舍入、裁剪、掩码和输出转换。W8A8 GEMM 的 CPU 参考先用 FP64 精确表示整数乘加，再应用尺度并转为约定的输出类型。
 2. **实现可调用的共用路径。** Python 入口接合同规定的参数，Triton-TLE kernel 完成设备上的计算。先选能通过小用例的实现。把按芯片选的 tile、布局和调度参数留在后端配置里，供芯片 Kernel 开发者试验。
 3. **按形状逐级对拍。** 依次跑小输入、边界和真实形状。用相同的量化输入和参数，比较完整输出。相对 L2 为 `||Y - Y_ref||₂ / ||Y_ref||₂`，每个验收用例严格低于 **1%**。参考范数为零时，实际输出全零记为通过，其余情况判为失败。
 4. **整理固定输入。** 提交小用例的生成脚本和种子。真实形状记录模型来源、输入、量化参数和数据校验值，便于在独立机器上原样复跑。调优时保留同一版本的固定输入。
@@ -55,7 +56,7 @@ Qwen3-30B 的激活、权重与 KV 量化选择，以及昇腾与天垓各自的
 
 ## 当前算子开发中的交接点
 
-- **GEMM** 从已有 `down_proj` 练习。接目标 MoE 模型时，进一步从实际线性层或专家请求记录 M、N、K 和分组形状，选代表形状跑参考和厂商基线。
+- **GEMM** 先用五算子小输入检查复跑 W8A8 GEMM。从 Qwen3 的线性层或专家路由记录 M、N、K、每个专家的有效行数和输出类型，选择代表形状跑同合同参考和厂商基线。
 - **Attention** 先固定 8K 新 token、32K 总 KV 的分页 Prefill 用例。默认 INT8 QK、浮点 Softmax、浮点 PV，K/V 保留 INT8 页。按目标后端的尺度、页布局和逐 tile 回退合同对拍，并在整模核对 vLLM 实际派发。 [Attention 与 KV 缓存](qwen3-w8a8-contract.md#attention-与-kv-缓存)
 - **Softmax** 单测交独立入口，整模与 Attention 负责人验证融合。已有 INT8 Softmax 保留为性能候选。涉及 log2 或 NR64 近似时，独立参考按同一指数、倒数近似和舍入规则计算。
 - **RMSNorm 和 SwiGLU** 按已合入的[RMSNorm 合同](rmsnorm-quantization-contract.md)和[SwiGLU 合同](swiglu-optimization-contract.md)分别准备参考和测试。明确归一化或门控结束时的输出，以及后续量化是本算子输出的一部分还是下一算子的输入准备。

@@ -23,6 +23,10 @@ bash replay.sh e2e
 
 在上述 CANN 镜像内，可运行 `bash build.sh <个人输出目录>` 重编译五份二进制，并逐字节对比归档产物。仓库提供可重建的源文件和二进制，部署机提供模型、历史 fixture 及 runtime 依赖。
 
+## 从个人分支复跑候选
+
+在主仓库根目录运行 `python benchmarks/replay.py ascend_910c --candidate --dest /data/my-work/c8-candidate-01 -- e2e`。选定的目录保存本次源码。已用该命令准备源码且省略了 `-- e2e` 时，在副本的 `c8_pipeline/` 目录执行 `bash replay.sh e2e --candidate`。启动器会编译候选并在整模汇总中校验两 rank 加载的产物和派发次数。
+
 ## 实测记录
 
 四组 32K 路由输入分别来自两个 TP rank 的第 0、47 层。8 段流水比串行直写配对净省 331–413 µs，96 对全胜。FP16 中间值、INT8 码及行尺度逐元素一致。对原 PyTorch 同合同全量对拍的最大相对 L2 为 0.6305%。

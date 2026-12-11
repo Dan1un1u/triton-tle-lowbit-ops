@@ -3,6 +3,7 @@
 from bisect import bisect_right
 from hashlib import sha256
 import inspect
+import json
 from pathlib import Path
 
 import torch
@@ -21,6 +22,13 @@ K = 2048
 CHECKPOINT = Path("/models/int8")
 PINS = "0c0e67ed803356f7cdd910283dc33aa696ac9641ade1e66408cbc4d0e282af7a"
 PROBED_LAYERS = (0, 2, 47)
+FROZEN_OBJECTS = {
+    "c8_fast_fixpipe.o": "333be1c02b2df5db62b7df3f42ef0a939684f6baa2522b8e3045e8734e8e6ac6",
+    "c8_fixpipe_band.o": "edebad9cb86e5597f79a4d22d725f70a3c56b8178265c35330374e085b361ca1",
+    "swiglu_band.o": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+    "swiglu_row_scale.o": "093737d715d3d2b3b44e8035fe9589ed1d4399fa4c7f170987d986f86cfc2a0e",
+    "tile32-tree.o": "e98bd923f8f5b3d35f8430e81ca64884242ba904e2134a1343ae33cd7359d6bf",
+}
 
 
 class GateHalf:
@@ -36,17 +44,34 @@ class GateHalf:
         self.fused_tail = NativeSwiGLU("/swiglu-vec/swiglu-quant.o")
         assert sha256(self.fused_tail.binary).hexdigest() == "3dc089e20bb17771422ed9f601a71d3e2655da4e8420bf55cb9a80bcb1b29f8f"
         self.candidate_tail = NativeSwiGLU("/prefill-swiglu-candidate/tile32-tree.o", tile_rows=32)
-        self.candidate_sha256 = sha256(self.candidate_tail.binary).hexdigest()
-        assert self.candidate_sha256 == "e98bd923f8f5b3d35f8430e81ca64884242ba904e2134a1343ae33cd7359d6bf"
         from c8_fixpipe_runtime import C8Fixpipe
         self.fixpipe = C8Fixpipe()
         from c8_pipeline_runtime import C8Pipeline
         self.pipeline = C8Pipeline(self.fixpipe, 8)
-        self.pipeline_sha256 = sha256(self.pipeline.cube.binary).hexdigest()
-        assert self.pipeline_sha256 == "edebad9cb86e5597f79a4d22d725f70a3c56b8178265c35330374e085b361ca1"
-        assert sha256(self.pipeline.vector.binary).hexdigest() == "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4"
-        self.cube_sha256 = sha256(self.fixpipe.cube.binary).hexdigest()
-        assert self.cube_sha256 == "333be1c02b2df5db62b7df3f42ef0a939684f6baa2522b8e3045e8734e8e6ac6"
+        loaded = {
+            "c8_fast_fixpipe.o": sha256(self.fixpipe.cube.binary).hexdigest(),
+            "c8_fixpipe_band.o": sha256(self.pipeline.cube.binary).hexdigest(),
+            "swiglu_band.o": sha256(self.pipeline.vector.binary).hexdigest(),
+            "swiglu_row_scale.o": sha256(self.fixpipe.tail.binary).hexdigest(),
+            "tile32-tree.o": sha256(self.candidate_tail.binary).hexdigest(),
+        }
+        self.pipeline_sha256 = loaded["c8_fixpipe_band.o"]
+        worker_dir = Path("/mid-ab")
+        manifest_path = worker_dir / "c8-candidate.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else None
+        expected = FROZEN_OBJECTS if manifest is None else manifest["native_objects"]
+        if loaded != expected:
+            raise RuntimeError(f"Rank {rank} loaded unexpected C8 objects: {loaded}")
+        self.candidate_artifacts = {}
+        if manifest is not None:
+            sources = {}
+            for cls in (GateHalf, C8Fixpipe, C8Pipeline, NativeSwiGLU):
+                path = Path(inspect.getsourcefile(cls)).resolve()
+                digest = sha256(path.read_bytes()).hexdigest()
+                if path.parent != worker_dir or digest != manifest["worker_files"].get(path.name):
+                    raise RuntimeError(f"Rank {rank} loaded unexpected C8 worker source: {path}")
+                sources[path.name] = digest
+            self.candidate_artifacts = {"native_objects": loaded, "worker_files": sources}
         self.use_prefill_candidate = False
         self.candidate_calls = 0
         self.candidate_fallbacks = 0
@@ -137,7 +162,8 @@ class GateHalf:
         return dict(rank=self.rank, calls=self.calls, unmatched=self.unmatched,
                     implementation_sha256=self.op_sha256, fused=self.fused, fused_calls=self.fused_calls,
                     prefill_candidate=self.use_prefill_candidate, candidate_calls=self.candidate_calls,
-                    candidate_fallbacks=self.candidate_fallbacks, candidate_sha256=self.pipeline_sha256)
+                    candidate_fallbacks=self.candidate_fallbacks, candidate_sha256=self.pipeline_sha256,
+                    candidate_artifacts=self.candidate_artifacts)
 
     def start_sampling(self):
         self.sampling = True

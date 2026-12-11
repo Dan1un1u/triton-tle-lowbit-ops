@@ -1,3 +1,5 @@
+import os
+import subprocess
 import sys
 import unittest
 from types import ModuleType
@@ -52,12 +54,11 @@ class SwiGLUTest(unittest.TestCase):
         self.assertIs(worker.swiglu_int8, swiglu_int8)
 
     def test_reference_import_has_no_vendor_dependency(self):
-        # A clean child covers import side effects even when the suite is embedded.
-        import subprocess
+        # Isolate imports made by the reference from PyTorch's backend discovery.
         subprocess.run([sys.executable, "-c",
                         "import sys; from lowbit_ops.ops.swiglu.reference import swiglu_int8_reference; "
                         "assert not any(m in sys.modules for m in ('triton', 'vllm', 'torch_npu', 'torch_musa'))"],
-                       check=True)
+                       check=True, env={**os.environ, "TORCH_DEVICE_BACKEND_AUTOLOAD": "0"})
 
     def test_vendor_plugin_is_opt_in_and_binds_both_callers(self):
         worker = ModuleType("vllm_t150_portable")

@@ -2,8 +2,8 @@
 set -euo pipefail
 
 bundle=$(cd -- "$(dirname -- "$0")" && pwd -P)
-if [[ $# != 1 ]]; then
-    printf 'Usage: %s <output directory>\n' "$0" >&2
+if [[ $# != 1 && ( $# != 2 || "${2:-}" != --candidate ) ]]; then
+    printf 'Usage: %s <output directory> [--candidate]\n' "$0" >&2
     exit 2
 fi
 mkdir -p -- "$1"
@@ -35,7 +35,11 @@ done
 bisheng -x cce -std=c++17 -O2 --cce-aicore-only --cce-aicore-arch=dav-c220-vec \
     -c tile32-tree.cce -o "$output/tile32-tree.o"
 
-for name in c8_fast_fixpipe c8_fixpipe_band swiglu_band swiglu_row_scale tile32-tree; do
-    cmp "$name.o" "$output/$name.o"
-done
-printf 'Rebuilt all five binaries byte-for-byte in %s\n' "$output"
+if [[ "${2:-}" == --candidate ]]; then
+    printf 'Built five C8 candidate binaries in %s\n' "$output"
+else
+    for name in c8_fast_fixpipe c8_fixpipe_band swiglu_band swiglu_row_scale tile32-tree; do
+        cmp "$name.o" "$output/$name.o"
+    done
+    printf 'Rebuilt all five binaries byte-for-byte in %s\n' "$output"
+fi
