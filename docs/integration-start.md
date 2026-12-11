@@ -2,6 +2,8 @@
 
 2026-12-10 更新。本次目录整合基于主线提交 `94bf818`。当前先补齐五款芯片的 W8A8 和 W4A4 基线，本页用于找源码、认领缺项和安排合并顺序。登记有交接点表示能找到已交付材料，实际可复跑的配置和实测提交以对应手册及结果清单为准。
 
+五个算子均保留 GPU、NPU 两个派发入口，分别在 `src/lowbit_ops/ops/<算子>/gpu.py` 和 `npu.py`。RMSNorm 共用同一份计算实现。下文的历史提交和测量值对应各自的冻结版本。
+
 ## 整合起点与迁移进展
 
 - [W8A8 模型合同](qwen3-w8a8-contract.md)、[RMSNorm 合同](rmsnorm-quantization-contract.md)和 [SwiGLU 合同](swiglu-optimization-contract.md)沿用主线版本。现有 [W4A4 合同](qwen3.6-w4a4-contract.md)的对象是 Qwen3.6-35B-A3B 的路由专家。Qwen3-30B 的 W4A4 路径需按本模型另行登记。

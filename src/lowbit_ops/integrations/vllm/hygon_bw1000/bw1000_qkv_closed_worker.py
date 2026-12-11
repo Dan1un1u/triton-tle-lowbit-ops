@@ -8,7 +8,7 @@ from lowbit_ops.integrations.vllm.hygon_bw1000 import bw1000_norm_rope_worker as
 from lowbit_ops.integrations.vllm.hygon_bw1000 import bw1000_qkv_postcapture_worker as prepared
 
 from lowbit_ops.integrations.vllm.hygon_bw1000.bw1000_profile_worker import ProfilingMixin
-from lowbit_ops.ops.rmsnorm.kernels import _rmsnorm
+from lowbit_ops.ops.rmsnorm.gpu import _rmsnorm
 from lowbit_ops.backends.hygon_bw1000.production.qkv_direct_norm_probe import _rmsnorm_direct_panel
 from lowbit_ops.backends.hygon_bw1000.production.qkv_norm_tile_panels_probe import _tile_panel_gemm
 from lowbit_ops.validation.reference import relative_l2

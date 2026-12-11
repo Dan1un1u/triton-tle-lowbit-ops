@@ -3,7 +3,8 @@
 import torch
 import triton
 
-from lowbit_ops.ops.gemm.kernels import _scaled_gemm, scaled_int8_gemm
+from lowbit_ops.ops.gemm.kernels import scaled_int8_gemm
+from lowbit_ops.ops.gemm.gpu import _scaled_gemm
 
 
 _PREFILL_SHAPES = {(8192, 2048, 2048), (8192, 5120, 2048), (8192, 2048, 4096)}

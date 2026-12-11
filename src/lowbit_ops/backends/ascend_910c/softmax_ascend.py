@@ -8,7 +8,7 @@ import triton
 import triton.language as tl
 from triton.experimental.tle import language as tle
 
-from lowbit_ops.ops.softmax import kernels as old
+from lowbit_ops.ops.softmax import npu as old
 
 
 STEPS = 1 << 20

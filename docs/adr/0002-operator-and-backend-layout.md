@@ -8,8 +8,9 @@ status: accepted
 
 ## 现在重构能解决什么
 
-- 主线 `94bf818` 的根安装包仍叫 `triton-w4a8-migration`，只打包 `w4a8` 并注册早期的 Down 插件。冻结快照 `1b41186` 另有一个安装 `int8_gemm` 和 vLLM 插件的子项目。仅凭仓库名和当前所在目录，成员很难判断装进去的是哪套代码。 [主线打包配置](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/94bf818a23ff1a5a6922bb1705713f9ce5fae5cc/pyproject.toml) · [子项目打包配置](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/1b4118679caf59502e01998ad32096a7c41af0c3/qwen3_int8/pyproject.toml)
 - 在同一份冻结源码中，公共 SwiGLU 同时判断天垓型号和昇腾设备类型，GEMM 文件同时含公共计算和 S5000 的专用实现。多个芯片负责人优化各自的路径时，会同时修改公共算子文件。 [SwiGLU](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/1b4118679caf59502e01998ad32096a7c41af0c3/portable/swiglu.py) · [GEMM](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/1b4118679caf59502e01998ad32096a7c41af0c3/qwen3_int8/int8_gemm.py)
+
+自 2026-12-11 起，五个算子各维护 GPU 和 NPU 两个通用派发入口。两端沿用同一调用接口与量化合同，芯片专用路径在 `backends/` 维护。RMSNorm 的 GPU 与 NPU 派发复用同一份设备代码。设备映射与代码入口见[项目首页](../../README.md)。
 
 ## 项目目录
 

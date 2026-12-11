@@ -7,6 +7,7 @@ import os
 import statistics
 import sys
 import tempfile
+import warnings
 from functools import cache
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -17,6 +18,22 @@ _LAUNCH_FIELDS = (
     "block_queries", "block_keys", "keys_per_split", "num_stages", "num_warps",
     "transpose_value_pages", "query_head_group",
 )
+
+
+def _source_fingerprint(source, device):
+    from lowbit_ops.families import kernel_family
+
+    digest = hashlib.sha256()
+    files = [
+        "ops/attention/kernels.py", f"ops/attention/{kernel_family(device)}.py", "ops/attention/tiles.py",
+        "quantization/kernel_utils.py", "ops/attention/cache.py", "backends/ascend_910c/cache_ascend.py",
+        "ops/attention/prefill_layout.py",
+    ]
+    if device.type == "musa":
+        files.append("backends/mthreads_s5000/attention_tme.py")
+    for filename in files:
+        digest.update((source / filename).read_bytes().replace(b"\r\n", b"\n"))
+    return digest.hexdigest()
 
 
 @cache
@@ -31,11 +48,6 @@ def _target(device):
             return None
 
     runtime = getattr(torch, device.type)
-    source = Path(__file__).resolve().parents[2]
-    digest = hashlib.sha256()
-    for filename in ("ops/attention/kernels.py", "quantization/kernel_utils.py", "ops/attention/cache.py",
-                     "backends/ascend_910c/cache_ascend.py", "ops/attention/prefill_layout.py"):
-        digest.update((source / filename).read_bytes())
     return {
         "device": runtime.get_device_name(device),
         "target": str(triton.runtime.driver.active.get_current_target()),
@@ -43,7 +55,7 @@ def _target(device):
         "torch_npu": installed("torch-npu") if device.type == "npu" else None,
         "triton": triton.__version__,
         "flagtree": installed("flagtree"),
-        "kernel_source": digest.hexdigest(),
+        "kernel_source": _source_fingerprint(Path(__file__).resolve().parents[2], device),
     }
 
 
@@ -82,11 +94,27 @@ def _read_profile(path):
     return result
 
 
+@cache
+def _matches_target(path, device):
+    expected = _read_profile(path)["target"]
+    actual = _target(device)
+    if expected == actual:
+        return True
+    fields = sorted(key for key in expected.keys() | actual.keys()
+                    if key not in expected or key not in actual or expected[key] != actual[key])
+    warnings.warn(
+        f"Paged Attention tuning profile {path} does not match the current target "
+        f"({', '.join(fields)}). Using caller-provided launch parameters. "
+        "Regenerate this profile with --autotune --graph on the target device.",
+        RuntimeWarning, stacklevel=3,
+    )
+    return False
+
+
 def tuned_tile(path, device, workload):
-    profile = _read_profile(path)
-    if profile["target"] != _target(device):
+    if not _matches_target(path, device):
         return None
-    for entry in profile["profiles"]:
+    for entry in _read_profile(path)["profiles"]:
         if entry["workload"] == workload and entry["selected"] is not None:
             launch = entry["selected"]["launch"]
             return tuple(launch[field] for field in _LAUNCH_FIELDS)

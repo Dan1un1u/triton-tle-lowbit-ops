@@ -46,7 +46,7 @@ def install():
     watch(frozen._swiglu_int8_width384_warp_rows)
     if os.environ["SWIGLU_ARM"] == "candidate":
         from lowbit_ops.backends.tiangai150 import swiglu as tiangai
-        from lowbit_ops.ops.swiglu import kernels
+        from lowbit_ops.ops.swiglu import gpu as kernels
         for module in (tiangai, kernels):
             if not Path(module.__file__).resolve().is_relative_to(Path("/candidate-site")):
                 raise RuntimeError(f"unexpected candidate package: {module.__file__}")
@@ -71,7 +71,7 @@ def finish(rank):
     expected = {
         "prefill_request": ("portable.swiglu" if arm == "frozen" else "lowbit_ops.backends.tiangai150.swiglu")
                            + "._swiglu_int8_width384_warp_rows",
-        "decode_capture": ("portable.swiglu" if arm == "frozen" else "lowbit_ops.ops.swiglu.kernels")
+        "decode_capture": ("portable.swiglu" if arm == "frozen" else "lowbit_ops.ops.swiglu.gpu")
                           + "._swiglu_int8",
     }
     path = Path(f"/reports/swiglu-rank{rank}.json")

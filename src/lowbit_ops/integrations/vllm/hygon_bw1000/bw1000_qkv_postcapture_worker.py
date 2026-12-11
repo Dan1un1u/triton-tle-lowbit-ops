@@ -5,7 +5,7 @@ import torch
 from lowbit_ops.backends.hygon_bw1000.gemm import scaled_projection as row_major_projection
 from lowbit_ops.integrations.vllm.hygon_bw1000.bw1000_paired_gate_worker import Audit as BaseAudit, Worker as BaseWorker, pipeline, shared
 from lowbit_ops.integrations.vllm.hygon_bw1000.bw1000_profile_worker import ProfilingMixin
-from lowbit_ops.ops.rmsnorm.kernels import _rmsnorm
+from lowbit_ops.ops.rmsnorm.gpu import _rmsnorm
 from lowbit_ops.backends.hygon_bw1000.production.qkv_block_pointer_panels_probe import panel
 from lowbit_ops.backends.hygon_bw1000.production.qkv_norm_tile_panels_probe import _rmsnorm_tile_panel, _tile_panel_gemm
 from lowbit_ops.backends.hygon_bw1000.production.residual_norm_layout_probe import reference

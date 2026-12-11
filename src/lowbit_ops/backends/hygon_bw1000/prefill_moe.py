@@ -5,7 +5,8 @@ import triton
 import triton.language as tl
 
 from lowbit_ops.ops.swiglu.kernels import _swiglu_round_codes
-from lowbit_ops.ops.gemm.kernels import _scaled_gemm_tile, expert_row_tiles
+from lowbit_ops.ops.gemm.kernels import expert_row_tiles
+from lowbit_ops.ops.gemm.gpu import _scaled_gemm_tile
 
 
 def gate_weight_column_order(tensor, *, packed):

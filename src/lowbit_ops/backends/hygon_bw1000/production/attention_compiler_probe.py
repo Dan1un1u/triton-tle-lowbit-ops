@@ -10,7 +10,7 @@ import triton
 
 from lowbit_ops.backends.hygon_bw1000.production import sweep
 
-attention_module = import_module("lowbit_ops.ops.attention.kernels")
+attention_module = import_module("lowbit_ops.ops.attention.gpu")
 original_attention = attention_module._attention
 launch_attention = sweep.low_bit_paged_attention
 

@@ -10,7 +10,7 @@ import torch
 import triton
 import triton.language as tl
 
-from lowbit_ops.ops.attention.kernels import _musa_prefill_stage_values
+from lowbit_ops.backends.mthreads_s5000.attention_tme import _musa_prefill_stage_values
 
 
 @triton.jit

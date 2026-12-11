@@ -5,7 +5,8 @@ import triton
 import triton.language as tl
 
 from lowbit_ops.ops.swiglu import swiglu_int8
-from lowbit_ops.ops.gemm.kernels import _can_use_corex_dot4, expert_row_tiles
+from lowbit_ops.ops.gemm.kernels import expert_row_tiles
+from lowbit_ops.ops.gemm.gpu import _can_use_corex_dot4
 from .gemv import _corex_dot4
 
 
