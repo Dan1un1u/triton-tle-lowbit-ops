@@ -26,7 +26,7 @@ test "$(git -C "$out/worker" rev-parse HEAD)" = "$frozen"
 docker run --rm --network none --pull=never --entrypoint /bin/bash \
     -v "$repo:/candidate:ro" -v "$out/package:/package" f7ca2198aa97 -ec '
     mkdir /tmp/build && cd /tmp/build
-    cp -r /candidate/{src,w4a8,setup.py,setup.cfg,pyproject.toml} .
+    cp -r /candidate/{src,setup.py,setup.cfg,pyproject.toml} .
     python3 -m pip wheel --no-index --no-deps --no-build-isolation -w /package .
     python3 -m pip install --no-index --no-deps --target /package/site /package/*.whl'
 

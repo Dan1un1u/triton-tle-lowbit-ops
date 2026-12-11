@@ -53,7 +53,7 @@ docker exec -it -w /workspace flagos-alice-910c bash
 
 五个公共入口的来源提交、五款芯片的交接点、当前基线缺项以及后续合并顺序见[项目整合清单](integration-start.md)。谁优化谁测评及五芯结果采用规则见[团队协作决定](adr/0001-team-integration.md)。
 
-全组共用 **`triton-tle-lowbit-ops`** 仓库，`main` 是团队开发主线。HTP W4A8 迁移归档在 **`archive/htp-w4a8-migration`**，对应已验证的提交 `24beb56`，内含源码和复跑说明。Qwen3 的公共算子、平台实现和整模接入目录见[团队开发入口](../README.md#qwen3-开发入口)。每个平台的已交接成果按[冻结索引](../baselines/qwen3_30b_w8a8.json)恢复，日常修改从当前开发提交开个人分支。 [项目仓库](https://github.com/Dan1un1u/triton-tle-lowbit-ops) · [W4A8 迁移归档](https://github.com/Dan1un1u/triton-tle-lowbit-ops/tree/archive/htp-w4a8-migration)
+全组共用 **`triton-tle-lowbit-ops`** 仓库，`main` 是团队开发主线。Qwen3 的公共算子、平台实现和整模接入目录见[团队开发入口](../README.md#qwen3-开发入口)。每个平台的已交接成果按[冻结索引](../baselines/qwen3_30b_w8a8.json)恢复，日常修改从当前开发提交开个人分支。 [项目仓库](https://github.com/Dan1un1u/triton-tle-lowbit-ops)
 
 沿用旧检出的成员在个人仓库目录执行 `git remote set-url origin https://github.com/Dan1un1u/triton-tle-lowbit-ops.git` 更新远端地址。
 
@@ -136,10 +136,6 @@ git rev-parse HEAD
 
 当前阶段先把算子对拍、同卡厂商基线和 vLLM 性能验证流程跑通。32K 以上的模型任务得分在正式验收阶段单独评测。
 
-## 2026 年 11 月的 910C 试点记录
-
-1. 算子负责人在 910C 的个人容器里复跑现有 W4A8 `down_proj`，提交命令、Git 提交号、输入及结果。
-2. 910C 的芯片 Kernel 开发者在自己的容器里自选空闲卡，按原样复跑对拍，补同卡 CANN FP16 结果。以能复跑并说明时延差距为本轮交接结果。
-3. 整模负责人从已有 910C 分页 Attention 用例继续，核对 vLLM 是否实际命中该 prefill 路径，复跑 prefill 和 decode 对照。
+## 机动成员的工作
 
 机动成员从结果表中的缺项接工作。缺环境记录就按镜像模板独立复跑，缺同卡基线就补基线，缺整模派发证据就跟进 vLLM 日志。新芯片到位后，先用当前 Qwen3 W8A8 的小输入检查走通编译和对拍，再按 [分平台运行说明](../src/lowbit_ops/integrations/vllm/README.md) 复跑模型。
