@@ -76,7 +76,8 @@ def main():
                              min_tokens=OUTPUT_TOKENS, ignore_eos=True)
     report = dict(arm=args.arm, vllm=__version__, options=options, effective_graph_mode=mode,
                   input_tokens=INPUT_TOKENS, output_tokens=OUTPUT_TOKENS, input_sha256=INPUT_HASH,
-                  output_sha256=OUTPUT_HASH, native_dispatch=native, warmup=[], samples=[],
+                  output_sha256=OUTPUT_HASH, device_uuid=os.environ.get("P800_VERIFIED_UUID"),
+                  native_dispatch=native, warmup=[], samples=[],
                   completed=False,decode_dispatch=capture_counts if portable else None)
     fused_norm_rope = os.environ.get("FLAGOS_P800_DECODE_QK_NORM_ROPE") == "1"
     kernel_capture = native["portable_decode_capture"]

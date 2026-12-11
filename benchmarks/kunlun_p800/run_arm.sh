@@ -152,7 +152,8 @@ timeout --kill-after=12s "${P800_TIMEOUT_SECONDS:-680}s" docker run \
       ulimit -c 0
       export PATH=/root/miniconda/envs/python310_torch29_cuda/bin:$PATH
       export TRITON_CACHE_DIR=/probe/cache/triton
-      xpu-smi -L | grep -F -- "$P800_EXPECTED_UUID"
+      xpu-smi -L | grep -E "^XPU[[:space:]]+0:" | grep -F -- "(UUID: $P800_EXPECTED_UUID)"
+      export P800_VERIFIED_UUID="$P800_EXPECTED_UUID"
       if [ "$2" = portable ]; then
           export PYTHONPATH=/flagtree:/probe/shared:/probe
           exec python -u /probe/model_timeline.py "$@"

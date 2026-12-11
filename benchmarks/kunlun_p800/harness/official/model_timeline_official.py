@@ -1,6 +1,7 @@
 """Device timeline for one current frozen request on the P800."""
 import argparse
 import json
+import os
 from pathlib import Path
 from statistics import median
 
@@ -65,7 +66,8 @@ def main():
                              min_tokens=OUTPUT_TOKENS, ignore_eos=True)
     report = dict(arm=args.arm, vllm=__version__, options=options, effective_graph_mode=mode,
                   input_tokens=INPUT_TOKENS, output_tokens=OUTPUT_TOKENS, input_sha256=INPUT_HASH,
-                  output_sha256=OUTPUT_HASH, native_dispatch=native, warmup=[], samples=[],
+                  output_sha256=OUTPUT_HASH, device_uuid=os.environ.get("P800_VERIFIED_UUID"),
+                  native_dispatch=native, warmup=[], samples=[],
                   completed=False)
     for group,rounds in (("warmup",args.warmup),("samples",args.repeats)):
         for index in range(rounds):

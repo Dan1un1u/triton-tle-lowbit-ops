@@ -12,6 +12,7 @@ def compare_compact(state):
     heads, n, width = q.shape
     keys = k.size(1)
     prefix = keys-n
+    key_tile = state.get("key_tile", 384)
     # Physical before-sort order is [512-token window, KV head, 64-token
     # segment, Q head in KV head, token in segment].
     center,inverse=shift_ref
@@ -40,7 +41,7 @@ def compare_compact(state):
             scores.mul_(ks[kv,None,:].half().float())
             scores.mul_((qs[head,lo:hi,None]*160000.).half().float())
             scores.sub_(anchors_compact[lo:hi,head,None])
-            boundary=(prefix+(query_pos//64)*64)//384*384
+            boundary=(prefix+(query_pos//64)*64)//key_tile*key_tile
             causal=(columns[None,:]>=boundary[:,None])
             scores.sub_(causal*math.log(gain)).masked_fill_(~live,-torch.inf)
             p=scores.exp().half().float()
