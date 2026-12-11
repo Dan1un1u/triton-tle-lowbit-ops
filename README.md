@@ -18,15 +18,17 @@ python -m unittest discover -s tests -v
 
 | 成员要做什么 | 入口 |
 | --- | --- |
-| 改公共算子或对拍 | [五个算子](src/lowbit_ops/ops/) 按 GEMM、Attention、Softmax、RMSNorm、SwiGLU 分目录。各自包含公共实现与独立 PyTorch 参考。 |
+| 改公共算子或对拍 | [五个算子](src/lowbit_ops/ops/) 按 GEMM、Attention、Softmax、RMSNorm、SwiGLU 分目录。每个算子在 `gpu.py` 和 `npu.py` 中分别维护 GPU、NPU 通用 kernel，共用调用接口和独立 PyTorch 参考。 |
 | 改一款芯片的实现 | [芯片后端](src/lowbit_ops/backends/) 存放 tile、页布局、特化 kernel 和原生代码。[vLLM 接入](src/lowbit_ops/integrations/vllm/README.md) 负责选择模型实际调用的实现。 |
 | 查模型数值合同 | [W8A8 配方](recipes/qwen3_30b_a3b/w8a8.json) 列出五个入口和参考。Qwen3-30B 的 [W4A4 配方](recipes/qwen3_30b_a3b/w4a4.json) 等待模型合同确认。 |
 | 复现、对照、交接 | [芯片基线索引](baselines/qwen3_30b_w8a8.json) 固定各端 Git 版本。[整合清单](docs/integration-start.md) 区分已实测的入口与待补项目。 |
 
+设备按输入张量选择通用实现。天垓 150、S5000 和海光 BW1000 走 GPU，昇腾 910C 走 NPU。P800 的设备映射随该平台接入确认。芯片已有的专用快路径仍由后端选择。
+
 设置好源码导入路径后，在个人容器中运行五算子的小输入对拍。910C 使用 `npu`，天垓和 BW1000 使用 `cuda`，S5000 使用 `musa`。恢复整模时，在目标服务器的仓库根目录使用第二条命令，先查看冻结版本的启动器与手册。
 
 ```bash
-python -m lowbit_ops.validation.smoke --device npu
+python -m lowbit_ops.validation.smoke --device npu --verify-family
 python benchmarks/replay.py ascend_910c
 ```
 

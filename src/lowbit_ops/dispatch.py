@@ -4,6 +4,8 @@ from functools import cache
 
 import torch
 
+from .families import family_kernels
+
 
 @cache
 def _is_tiangai(device):
@@ -20,13 +22,11 @@ def select_swiglu(preactivation, codes, scale, implementation="auto"):
     device = preactivation.device
     if device.type == "cpu":
         raise ValueError("SwiGLU kernel requires an accelerator; use swiglu_int8_reference on CPU")
-    if device.type == "npu":
-        from .backends.ascend_910c.swiglu import launch_portable_rows, select_launcher
+    if device.type == "npu" and implementation != "portable":
+        from .backends.ascend_910c.swiglu import select_launcher
         candidate = select_launcher(preactivation, codes, scale, portable=implementation == "portable")
         if candidate is not None:
             return candidate
-        if implementation != "specialized":
-            return launch_portable_rows
     if implementation != "portable" and device.type == "cuda" and _is_tiangai(device):
         from .backends.tiangai150.swiglu import select_launcher
         candidate = select_launcher(preactivation, codes)
@@ -35,5 +35,4 @@ def select_swiglu(preactivation, codes, scale, implementation="auto"):
     if implementation == "specialized":
         raise ValueError(f"No standalone SwiGLU specialization for {device}, "
                          f"{tuple(preactivation.shape)}, {preactivation.dtype} and this alignment")
-    from .ops.swiglu.kernels import launch_rows
-    return launch_rows
+    return family_kernels("lowbit_ops.ops.swiglu", device).launch_rows

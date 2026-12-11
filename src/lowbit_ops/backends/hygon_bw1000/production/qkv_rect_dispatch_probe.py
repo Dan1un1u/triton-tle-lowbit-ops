@@ -14,7 +14,7 @@ from triton.runtime.errors import HSACOError
 from lowbit_ops.backends.hygon_bw1000.gemm import scaled_projection
 from lowbit_ops.backends.hygon_bw1000.production.bench_five import DEVICE, paired, validate
 from lowbit_ops.backends.hygon_bw1000.production.projection_qkv_probe import full_reference
-from lowbit_ops.ops.gemm.kernels import _scaled_gemm_tile
+from lowbit_ops.ops.gemm.gpu import _scaled_gemm_tile
 
 
 @triton.jit

@@ -3,7 +3,7 @@
 import triton
 import triton.language as tl
 
-from ...ops.swiglu.kernels import _swiglu_codes, _swiglu_round_codes, launch_rows
+from ...ops.swiglu.kernels import _swiglu_codes, _swiglu_round_codes
 
 
 def select_launcher(preactivation, codes, scale, *, portable):
@@ -12,11 +12,6 @@ def select_launcher(preactivation, codes, scale, *, portable):
     if not portable and columns == 768 and rows >= 1024 and aligned:
         return launch_row_tiles
     return None
-
-
-def launch_portable_rows(preactivation, codes, scale):
-    # Preserve the Ascend limit on programs in a single launch.
-    launch_rows(preactivation, codes, scale, max_rows=65535)
 
 
 @triton.jit

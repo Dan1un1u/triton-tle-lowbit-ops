@@ -10,6 +10,8 @@ status: accepted
 
 - 在同一份冻结源码中，公共 SwiGLU 同时判断天垓型号和昇腾设备类型，GEMM 文件同时含公共计算和 S5000 的专用实现。多个芯片负责人优化各自的路径时，会同时修改公共算子文件。 [SwiGLU](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/1b4118679caf59502e01998ad32096a7c41af0c3/portable/swiglu.py) · [GEMM](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/1b4118679caf59502e01998ad32096a7c41af0c3/qwen3_int8/int8_gemm.py)
 
+自 2026-12-11 起，五个算子各维护 GPU 和 NPU 两套通用 kernel。两套实现沿用同一调用接口与量化合同，芯片专用路径在 `backends/` 维护。设备映射与代码入口见[项目首页](../../README.md)。
+
 ## 项目目录
 
 ```text

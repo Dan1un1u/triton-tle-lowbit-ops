@@ -66,7 +66,7 @@ def _s5000_tme_grouped_gemm(
 
 def _launch_s5000_tme_gemm(activation, weight, activation_scale, weight_scale, out, offsets=None):
     from triton.tools.tensor_descriptor import TensorDescriptor
-    from lowbit_ops.ops.gemm.kernels import _scaled_gemm
+    from lowbit_ops.ops.gemm.gpu import _scaled_gemm
 
     m, k = activation.shape
     n = weight.shape[-2]

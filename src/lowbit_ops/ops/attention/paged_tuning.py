@@ -31,10 +31,18 @@ def _target(device):
             return None
 
     runtime = getattr(torch, device.type)
+    from lowbit_ops.families import kernel_family
+
     source = Path(__file__).resolve().parents[2]
     digest = hashlib.sha256()
-    for filename in ("ops/attention/kernels.py", "quantization/kernel_utils.py", "ops/attention/cache.py",
-                     "backends/ascend_910c/cache_ascend.py", "ops/attention/prefill_layout.py"):
+    files = [
+        "ops/attention/kernels.py", f"ops/attention/{kernel_family(device)}.py", "ops/attention/tiles.py",
+        "quantization/kernel_utils.py", "ops/attention/cache.py", "backends/ascend_910c/cache_ascend.py",
+        "ops/attention/prefill_layout.py",
+    ]
+    if device.type == "musa":
+        files.append("backends/mthreads_s5000/attention_tme.py")
+    for filename in files:
         digest.update((source / filename).read_bytes())
     return {
         "device": runtime.get_device_name(device),

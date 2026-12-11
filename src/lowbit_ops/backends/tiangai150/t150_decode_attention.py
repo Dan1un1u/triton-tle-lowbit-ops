@@ -7,7 +7,7 @@ import triton
 import triton.language as tl
 from triton.experimental.tle import language as tle
 
-from lowbit_ops.ops.attention.kernels import _load_page_tile
+from lowbit_ops.ops.attention.tiles import _load_page_tile
 from lowbit_ops.quantization.kernel_utils import load_codes
 from lowbit_ops.backends.tiangai150.t150_prefill_attention import TransposedValuePages, _QUERY_LOADS, _is_t150, _matrix_load_resources
 

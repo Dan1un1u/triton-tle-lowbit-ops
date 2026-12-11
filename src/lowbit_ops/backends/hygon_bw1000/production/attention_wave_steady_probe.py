@@ -10,6 +10,7 @@ import subprocess
 import torch
 import triton
 
+from lowbit_ops.ops.attention import low_bit_paged_attention
 from lowbit_ops.backends.hygon_bw1000.prefill_qkv import quantize_prefill_query, write_prefill_kv
 from lowbit_ops.backends.hygon_bw1000.production.bench_five import DEVICE, paired, validate
 from lowbit_ops.ops.attention.cache import allocate_paged_kv, quantize_token_heads, write_paged_kv
@@ -211,7 +212,7 @@ def benchmark(args, entry, owner, limit, out_path, selected=None):
         q8 = update()
         ATTENTION._attention = launcher
         try:
-            return ATTENTION.low_bit_paged_attention(
+            return low_bit_paged_attention(
                 q8, key_cache, value_cache, table, length, q_start,
                 max_query_len=queries, max_seq_len=keys, out=control, output_dtype=q.dtype,
                 pv_int8=False, use_tuned_tile=False, prefill_layout="staged",

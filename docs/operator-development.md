@@ -8,7 +8,7 @@
 
 ## 在目标芯片上开始
 
-从项目仓库当前开发提交建个人分支，在目标芯片的个人容器中进入仓库根目录。选择 `src/lowbit_ops/ops/<算子>/` 下的公共实现和独立 PyTorch 参考。 [GEMM 实现](../src/lowbit_ops/ops/gemm/kernels.py) · [PyTorch 参考](../src/lowbit_ops/ops/gemm/reference.py)
+从项目仓库当前开发提交建个人分支，在目标芯片的个人容器中进入仓库根目录。在 `src/lowbit_ops/ops/<算子>/` 下先查合同和参考，再按目标设备改 `gpu.py` 或 `npu.py`。两套实现经同一个公共接口调用；若改动共享的数值函数，两个家族都要复核。 [GEMM GPU](../src/lowbit_ops/ops/gemm/gpu.py) · [GEMM NPU](../src/lowbit_ops/ops/gemm/npu.py) · [PyTorch 参考](../src/lowbit_ops/ops/gemm/reference.py)
 
 ```bash
 export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"

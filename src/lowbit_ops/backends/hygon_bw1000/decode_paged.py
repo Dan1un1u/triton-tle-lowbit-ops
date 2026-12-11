@@ -6,7 +6,7 @@ import torch
 import triton
 import triton.language as tl
 
-from lowbit_ops.ops.attention.kernels import _merge_attention
+from lowbit_ops.ops.attention.gpu import _merge_attention
 
 
 @triton.jit

@@ -10,7 +10,7 @@ import triton
 import triton.language as tl
 from triton.experimental.tle import language as tle
 
-from lowbit_ops.ops.attention.kernels import _load_page_tile, _merge_attention
+from lowbit_ops.ops.attention.gpu import _load_page_tile, _merge_attention
 from lowbit_ops.ops.attention.cache import _round_and_clamp, view_reserved_kv_page
 from lowbit_ops.quantization.kernel_utils import load_codes, program_ranges
 from lowbit_ops.quantization.tensors import QuantizedRows

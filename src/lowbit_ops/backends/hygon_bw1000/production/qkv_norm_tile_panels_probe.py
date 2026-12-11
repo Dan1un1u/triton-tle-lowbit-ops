@@ -12,7 +12,7 @@ from triton.runtime.errors import HSACOError, OutOfResources
 
 from lowbit_ops.backends.hygon_bw1000.gemm import scaled_projection
 from lowbit_ops.backends.hygon_bw1000.production.bench_five import DEVICE, paired, validate
-from lowbit_ops.ops.rmsnorm.kernels import _rmsnorm
+from lowbit_ops.ops.rmsnorm.gpu import _rmsnorm
 from lowbit_ops.backends.hygon_bw1000.production.qkv_block_pointer_panels_probe import panel
 from lowbit_ops.backends.hygon_bw1000.production.residual_norm_layout_probe import reference
 
