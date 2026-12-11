@@ -39,5 +39,45 @@
   "native_rebuild": {
     "p800_critical_early_kv.xpubin": "00ca9c28504f28964e551ff3fa22e4c1f1852f9e013b405a56df5e04ece6bc88",
     "long_variant/p800_history_640_depth3.xpubin": "9c173181dcf7bf0170a0f73b77e68204ceeb4c900d0cb25433ddefbd245aec55"
-  }
+  },
+  "profiles_and_tail": {
+    "profile_phases": {
+      "P1": 536.6556552734374,
+      "P2": 771.836947265625,
+      "P3": 993.703822265625,
+      "P4": 1223.011279296875,
+      "D": 1369.9040966796879
+    },
+    "timing_ms": {
+      "144": 16.34207534790039,
+      "191": 16.351940155029297
+    },
+    "tail_timing_bitwise": {
+      "144": {
+        "output": true,
+        "guard": true,
+        "mass": true,
+        "peak": true
+      },
+      "191": {
+        "output": true,
+        "guard": true,
+        "mass": true,
+        "peak": true
+      }
+    },
+    "tail_profile_bitwise": {
+      "144": {
+        "out": true,
+        "guard": true
+      },
+      "191": {
+        "out": true,
+        "guard": true
+      }
+    }
+  },
+  "tail_replay_commit": "ca3dd11ef2ebdd8fee575ce45802ffc30c1b40b9",
+  "tail_operand_staging_tile": 512,
+  "tail_native_key_tile": 640
 }

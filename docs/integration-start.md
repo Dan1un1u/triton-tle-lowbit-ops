@@ -16,7 +16,7 @@
 | 天垓 BI-V150 | [交接手册及恢复点 57f900d](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/57f900dcea0206a31b7153f955b3c9768dd3477e/docs/tiangai150-owner-quickstart.md) | 待登记 | 登记图模式整模入口、Prefill 分段派发和实际 PV 精度。 |
 | 摩尔线程 S5000 | [交接手册 1f351d7](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/1f351d74bddf686d84781c1a196fc4a698fc8122/docs/s5000-owner-quickstart.md)，实测交接 tag 指向 `3df2191` | 待登记 | 按冻结的 8K chunk 配方登记正式结果，32K chunk 的历史探索单列。 |
 | 海光 BW1000 | [交接手册及恢复点 1b41186](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/1b4118679caf59502e01998ad32096a7c41af0c3/docs/bw1000-owner-quickstart.md) | 待登记 | 沿用手册中的环境锁定、单算子和整模复跑入口。 |
-| 昆仑芯 P800 | 已有官方 BF16、原生 W8A8 的实测文件及自研运行快照。核对时团队远端尚无 P800 专属交接分支或 tag | 待登记 | 开发中，按 leader 决定暂缓迁移与冻结。 |
+| 昆仑芯 P800 | [交接手册](p800-owner-quickstart.md)，冻结标签 `qwen3-30b-p800-handoff-20261211` | 待登记 | 同卡复跑三路整模与 32K Attention 尾块，完成首周 A/B。 |
 
 每个芯片负责人补本平台两种精度。每条记录写明模型和检查点、合同或数值变体、浮点对照及精度、低比特实现来源、代码提交、镜像、卡数及 TP、图模式和请求规格、复跑命令、实测结果位置。对照整模分列 Prefill、Decode 和全请求。当前共同请求口径为 32K 输入、128 输出，按 8K Prefill 分块，记录分块实际发生在引擎还是 Attention 内部。缺少权重、算子支持或完整实测时，填写具体缺项。“待登记”表示尚未从本次核对的交接材料建立证据条目。
 
