@@ -1,0 +1,327 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+namespace {
+constexpr int hidden = 2048;
+constexpr int words = 1024;
+constexpr int panel = 256;
+constexpr int local_high_count = 768;
+constexpr int shared_high_count = words - local_high_count;
+constexpr int lanes = 16;
+constexpr int cores = 64;
+
+__device__ __attribute__((always_inline)) inline float32x16_t as_float(uint32x16_t bits) {
+    return __builtin_bit_cast(float32x16_t, bits);
+}
+
+template<bool Finite>
+__device__ __attribute__((always_inline)) inline uint32x16_t rne(float32x16_t value) {
+    const auto bits = __builtin_bit_cast(uint32x16_t, value);
+    const auto rounded = (bits + 0x7fffu + ((bits >> 16) & 1u)) >> 16;
+    if constexpr (Finite) return rounded;
+    const int nan = svlt_uint32x16(0x7f800000u, bits & 0x7fffffffu);
+    return svor_uint32x16_mh(0x7fc0u, (uint32x16_t)0, rounded, nan);
+}
+
+
+template<bool Finite>
+__device__ __attribute__((always_inline)) inline uint32x16_t rounded_word(float32x16_t value);
+
+template<int Begin, int End, bool Recompute, bool EarlyResidual>
+__device__ __attribute__((always_inline)) inline float32x16_t add_panel(
+        unsigned int* low, unsigned int* high, _shared_ptr_ unsigned int* tail,
+        _shared_ptr_ unsigned int* residual, float32x16_t total) {
+    for (int pos = Begin; pos < End; pos += lanes) {
+        const auto x = vload_lm_uint32x16_mz(low + pos, -1);
+        uint32x16_t r;
+        if constexpr (Begin >= local_high_count) {
+            r = vload_sm_uint32x16_mz(tail + pos - local_high_count, -1);
+        } else {
+            r = vload_lm_uint32x16_mz(high + pos, -1);
+        }
+        const auto a = as_float(x << 16) + as_float(r << 16);
+        const auto b = as_float(x & 0xffff0000u) + as_float(r & 0xffff0000u);
+
+        total += a * a + b * b;
+        if constexpr (EarlyResidual) {
+            // Use the full FP32 residual for the square sum. This copy is only
+            // the independent layer-to-layer BF16 residual output.
+            const auto z0 = rne<false>(a);
+            const auto z1 = rounded_word<false>(b) & 0xffff0000u;
+            vstore_sm_uint32x16_mz(residual + pos, z0 | z1, -1);
+        }
+        if constexpr (!Recompute) {
+            vstore_lm_float32x16_mz(low + pos, a, -1);
+            if constexpr (Begin >= local_high_count) {
+                vstore_sm_float32x16_mz(tail + pos - local_high_count, b, -1);
+            } else {
+                vstore_lm_float32x16_mz(high + pos, b, -1);
+            }
+        }
+    }
+    return total;
+}
+
+template<bool Finite>
+__device__ __attribute__((always_inline)) inline uint32x16_t rounded_word(float32x16_t value) {
+    const auto bits = __builtin_bit_cast(uint32x16_t, value);
+    const auto result = bits + 0x7fffu + ((bits >> 16) & 1u);
+    if constexpr (Finite) return result;
+    const int nan = svlt_uint32x16(0x7f800000u, bits & 0x7fffffffu);
+    return svor_uint32x16_mh(0x7fc00000u, (uint32x16_t)0, result, nan);
+}
+
+__device__ __attribute__((always_inline)) inline float16x32_t swapped(uint32x16_t value) {
+    return vshuffle2_float16x32(__builtin_bit_cast(float16x32_t, value));
+}
+
+template<int Begin, int End, bool Quant, bool Finite, bool Recompute, bool GammaPlanes, bool Halfword, bool PreGammaRne, bool EarlyResidual>
+__device__ __attribute__((always_inline)) inline int32x16_t normalize_panel(
+        unsigned int* low, unsigned int* high, _shared_ptr_ unsigned int* tail,
+        _shared_ptr_ const unsigned int* gamma, float inv, int32x16_t peak) {
+    for (int pos = Begin; pos < End; pos += lanes) {
+        const auto l = vload_lm_uint32x16_mz(low + pos, -1);
+        uint32x16_t r;
+        if constexpr (Begin >= local_high_count) {
+            r = vload_sm_uint32x16_mz(tail + pos - local_high_count, -1);
+        } else {
+            r = vload_lm_uint32x16_mz(high + pos, -1);
+        }
+        float32x16_t a, b;
+        if constexpr (Recompute) {
+            a = as_float(l << 16) + as_float(r << 16);
+            b = as_float(l & 0xffff0000u) + as_float(r & 0xffff0000u);
+        } else {
+            a = as_float(l);
+            b = as_float(r);
+        }
+
+        float32x16_t w0, w1;
+        if constexpr (GammaPlanes) {
+            w0 = as_float(vload_sm_uint32x16_mz(gamma + pos, -1));
+            w1 = as_float(vload_sm_uint32x16_mz(gamma + words + pos, -1));
+        } else {
+            const auto w = vload_sm_uint32x16_mz(gamma + pos, -1);
+            w0 = as_float(w << 16);
+            w1 = as_float(w & 0xffff0000u);
+        }
+        if constexpr (Halfword) {
+            constexpr int even = 0x55555555;
+            constexpr int odd = static_cast<int>(0xaaaaaaaau);
+            const auto n0 = PreGammaRne ? as_float(rounded_word<Finite>(a * inv) & 0xffff0000u) : a * inv;
+            const auto n1 = PreGammaRne ? as_float(rounded_word<Finite>(b * inv) & 0xffff0000u) : b * inv;
+            const auto y0 = rounded_word<Finite>(n0 * w0);
+            const auto y1 = rounded_word<Finite>(n1 * w1);
+            if constexpr (Quant) {
+                const auto p0 = __builtin_bit_cast(int32x16_t, (y0 >> 16) & 0x7fffu);
+                const auto p1 = __builtin_bit_cast(int32x16_t, (y1 >> 16) & 0x7fffu);
+                peak = vvmax_int32x16(peak, vvmax_int32x16(p0, p1));
+            }
+            vstore_lm_float16x32_mh(low + pos, swapped(y0), even);
+            vstore_lm_float16x32_mh(low + pos, __builtin_bit_cast(float16x32_t,y1), odd);
+            if constexpr (!EarlyResidual) {
+            const auto r0 = rounded_word<Finite>(a);
+            const auto r1 = rounded_word<Finite>(b);
+            if constexpr (Begin >= local_high_count) {
+                vstore_sm_float16x32_mh(tail + pos - local_high_count, swapped(r0), even);
+                vstore_sm_float16x32_mh(tail + pos - local_high_count, __builtin_bit_cast(float16x32_t,r1), odd);
+            } else {
+                vstore_lm_float16x32_mh(high + pos, swapped(r0), even);
+                vstore_lm_float16x32_mh(high + pos, __builtin_bit_cast(float16x32_t,r1), odd);
+            }
+            }
+        } else {
+            const auto n0 = PreGammaRne ? as_float(rne<Finite>(a * inv) << 16) : a * inv;
+            const auto n1 = PreGammaRne ? as_float(rne<Finite>(b * inv) << 16) : b * inv;
+            const auto y0 = rne<Finite>(n0 * w0);
+            const auto y1 = rne<Finite>(n1 * w1);
+            if constexpr (Quant) {
+                const auto p0 = __builtin_bit_cast(int32x16_t, y0 & 0x7fffu);
+                const auto p1 = __builtin_bit_cast(int32x16_t, y1 & 0x7fffu);
+                peak = vvmax_int32x16(peak, vvmax_int32x16(p0, p1));
+            }
+            vstore_lm_uint32x16_mz(low + pos, y0 | (y1 << 16), -1);
+            if constexpr (!EarlyResidual) {
+            const auto z = rne<Finite>(a) | (rne<Finite>(b) << 16);
+            if constexpr (Begin >= local_high_count) {
+                vstore_sm_uint32x16_mz(tail + pos - local_high_count, z, -1);
+            } else {
+                vstore_lm_uint32x16_mz(high + pos, z, -1);
+            }
+            }
+        }
+    }
+    return peak;
+}
+
+template<bool Clamp>
+__device__ __attribute__((always_inline)) inline float32x16_t scale_codes(float32x16_t v, float inverse) {
+    const auto t = v * inverse;
+    if constexpr (Clamp)
+        return vvmax_float32x16((float32x16_t)-127.f, vvmin_float32x16((float32x16_t)127.f, t));
+    return t;
+}
+
+__device__ __attribute__((always_inline)) inline uint32x16_t round_byte(float32x16_t t) {
+    return (__builtin_bit_cast(uint32x16_t, t + 12582912.f) - 0x4b400000u) & 255u;
+}
+
+template<bool Clamp, bool SharedCodes, bool NativeRound>
+__device__ __attribute__((always_inline)) inline void encode_row(
+        const unsigned int* y, unsigned int* scratch, _shared_ptr_ unsigned int* shared,
+        int32x16_t stride, float inv_scale) {
+    for (int word = 0; word < hidden / 4; word += lanes) {
+        const auto a = vgather_lm_uint32x16_mz(y + 2 * word, stride, -1);
+        const auto b = vgather_lm_uint32x16_mz(y + 2 * word + 1, stride, -1);
+        const auto x0 = scale_codes<Clamp>(as_float(a << 16), inv_scale);
+        const auto x1 = scale_codes<Clamp>(as_float(a & 0xffff0000u), inv_scale);
+        const auto x2 = scale_codes<Clamp>(as_float(b << 16), inv_scale);
+        const auto x3 = scale_codes<Clamp>(as_float(b & 0xffff0000u), inv_scale);
+        uint32x16_t result;
+        if constexpr (NativeRound) {
+            auto bytes = vfloat2fix8_ll_rn((int8x64_t)0, x0);
+            bytes = vfloat2fix8_lh_rn(bytes, x1);
+            bytes = vfloat2fix8_hl_rn(bytes, x2);
+            bytes = vfloat2fix8_hh_rn(bytes, x3);
+            result = __builtin_bit_cast(uint32x16_t, bytes);
+        } else {
+            result = round_byte(x0) | (round_byte(x1) << 8) |
+                     (round_byte(x2) << 16) | (round_byte(x3) << 24);
+        }
+        if constexpr (SharedCodes) vstore_sm_uint32x16_mz(shared + word, result, -1);
+        else vstore_lm_uint32x16_mz(scratch + word, result, -1);
+    }
+}
+
+template<bool Quant, bool Finite, bool EarlyWrite, bool Recompute, bool GammaPlanes, bool Halfword, bool PreGammaRne, bool EarlyResidual>
+__device__ inline int32x16_t normalize_and_publish_front(
+        unsigned int* low, unsigned int* high, _shared_ptr_ unsigned int* tail,
+        _shared_ptr_ const unsigned int* gamma, float inv,
+        _global_ptr_ unsigned short* y, _global_ptr_ unsigned short* z) {
+    auto peak = normalize_panel<0, local_high_count, Quant, Finite, Recompute, GammaPlanes, Halfword, PreGammaRne, EarlyResidual>(
+        low, high, tail, gamma, inv, (int32x16_t)0);
+    if constexpr (EarlyWrite) {
+        constexpr int front_bytes = local_high_count * sizeof(unsigned int);
+        mfence_lm();
+        LM2GM_ASYNC(low, y, front_bytes);
+        if constexpr (!EarlyResidual) LM2GM_ASYNC(high, z, front_bytes);
+    }
+    return normalize_panel<local_high_count, words, Quant, Finite, Recompute, GammaPlanes, Halfword, PreGammaRne, EarlyResidual>(
+        low, high, tail, gamma, inv, peak);
+}
+
+template<bool Quant, bool EarlyWrite, bool Recompute, bool GammaPlanes, bool Halfword, bool PreGammaRne, bool SharedCodes, bool Unclipped, bool NativeRound, bool EarlyResidual>
+__device__ __attribute__((always_inline)) inline void normalize(
+        _global_ptr_ const unsigned short* x, _global_ptr_ const unsigned short* r,
+        _global_ptr_ const unsigned short* w, _global_ptr_ unsigned short* y,
+        _global_ptr_ unsigned short* z, _global_ptr_ float* rstd,
+        _global_ptr_ signed char* codes, _global_ptr_ float* scales,
+        int task, int rows, int tile, float eps, int record) {
+    __local__ __attribute__((aligned(64))) unsigned int low[words];
+    __local__ __attribute__((aligned(64))) unsigned int high[local_high_count];
+    __local__ __attribute__((aligned(64))) float stat[lanes];
+    __local__ __attribute__((aligned(64))) int offsets[lanes];
+    __shared__ __attribute__((aligned(64))) unsigned int tail_shared[cores * shared_high_count];
+    __shared__ __attribute__((aligned(64))) unsigned int gamma[GammaPlanes ? 2*words : words];
+
+
+    __shared__ __attribute__((aligned(64))) unsigned int shared_codes[SharedCodes ? cores * hidden / 4 : 1];
+    __shared__ __attribute__((aligned(64))) unsigned int shared_residual[EarlyResidual ? cores * words : 1];
+
+    const int core = core_id();
+    const int first = task * tile + core;
+    const int end = task * tile + tile < rows ? task * tile + tile : rows;
+    if (core == 0) GM2SM(w, gamma, sizeof(gamma));
+    sync_cluster();
+    if (core >= cores || first >= end) return;
+
+    auto* tail = tail_shared + core * shared_high_count;
+    auto* residual = shared_residual + (EarlyResidual ? core * words : 0);
+    auto* packed_shared = shared_codes + (SharedCodes ? core * (hidden / 4) : 0);
+    if constexpr (Quant) {
+        for (int lane = 0; lane < lanes; ++lane) offsets[lane] = lane * 8;
+        mfence_lm();
+    }
+
+    for (int row = first; row < end; row += core_num()) {
+        const int offset = row * hidden;
+        constexpr int tail_bytes = shared_high_count*sizeof(unsigned int);
+        GM2LM_ASYNC(x + offset, low, sizeof(low));
+        GM2LM_ASYNC(r + offset, high, sizeof(high));
+        GM2SM_ASYNC(r + offset + 2*local_high_count, tail, tail_bytes);
+        mfence_lm_gm();
+        mfence_sm_gm();
+        auto energy = add_panel<0,local_high_count,Recompute,EarlyResidual>(
+            low, high, tail, residual, (float32x16_t)0.f);
+        energy = add_panel<local_high_count,words,Recompute,EarlyResidual>(
+            low, high, tail, residual, energy);
+        if constexpr (EarlyResidual) {
+            mfence_sm();
+            SM2GM_ASYNC(residual, z + offset, words * sizeof(unsigned int));
+        }
+        vstore_lm_float32x16_mz(stat, energy, -1);
+        mfence_lm();
+        if constexpr (!Recompute) mfence_sm();
+        float total = 0.f;
+        for (int lane = 0; lane < lanes; ++lane) total += stat[lane];
+        const float inv = 1.f / __builtin_xpu_sqrtf(total * (1.f / hidden) + eps);
+        const bool finite = __builtin_bit_cast(unsigned int, total) < 0x7f800000u &&
+                            __builtin_bit_cast(unsigned int, inv) < 0x7f800000u;
+        const auto peak = finite
+            ? normalize_and_publish_front<Quant, true, EarlyWrite, Recompute, GammaPlanes, Halfword, PreGammaRne, EarlyResidual>(low, high, tail, gamma, inv, y + offset, z + offset)
+            : normalize_and_publish_front<Quant, false, EarlyWrite, Recompute, GammaPlanes, Halfword, PreGammaRne, EarlyResidual>(low, high, tail, gamma, inv, y + offset, z + offset);
+        if (record) stat[0] = inv;
+        mfence_lm();
+        mfence_sm();
+        if constexpr (EarlyWrite) {
+            LM2GM_ASYNC(low + local_high_count, y + offset + 2 * local_high_count,
+                        shared_high_count * sizeof(unsigned int));
+        } else {
+            LM2GM_ASYNC(low, y + offset, sizeof(low));
+            LM2GM_ASYNC(high, z + offset, sizeof(high));
+        }
+        if constexpr (!EarlyResidual) SM2GM_ASYNC(tail, z + offset + 2 * local_high_count, shared_high_count * sizeof(unsigned int));
+        if constexpr (Quant) {
+            const auto peak_bits = static_cast<unsigned int>(vrmax_int32x16(peak));
+            const float magnitude = __builtin_xpu_bitcast_to_float(peak_bits << 16);
+            const float inv_scale = 127.f / (magnitude > 0.f ? magnitude : 1.f);
+            const auto stride = vload_lm_int32x16_mz(offsets, -1);
+            // The LM scratch overlaps the residual read by the output DMA.
+            // With a separate destination, both paths only read the activation.
+            if constexpr (!SharedCodes && !EarlyResidual) mfence_lm_gm();
+            if constexpr (Unclipped || NativeRound) {
+                if (peak_bits < 0x7f80 && __builtin_bit_cast(unsigned int, inv_scale) < 0x7f800000u) {
+                    encode_row<!Unclipped,SharedCodes,NativeRound>(low, high, packed_shared, stride, inv_scale);
+                } else {
+                    encode_row<true,SharedCodes,false>(low, high, packed_shared, stride, inv_scale);
+                }
+            } else {
+                encode_row<true,SharedCodes,false>(low, high, packed_shared, stride, inv_scale);
+            }
+            stat[1] = magnitude * (1.f / 127.f);
+            mfence_lm();
+            if constexpr (SharedCodes) {
+                mfence_sm();
+                SM2GM_ASYNC(packed_shared, codes + offset, hidden);
+            } else {
+                LM2GM_ASYNC(high, codes + offset, hidden);
+            }
+            LM2GM_ASYNC(stat + 1, scales + row, sizeof(float));
+        }
+        if (record) LM2GM_ASYNC(stat, rstd + row, sizeof(float));
+        mfence_lm_gm();
+        mfence_sm_gm();
+    }
+}
+}
+
+
+extern "C" __device__ void p800_norm_encode_to_shared(
+    _global_ptr_ const unsigned short* x, _global_ptr_ const unsigned short* r,
+    _global_ptr_ const unsigned short* w, _global_ptr_ unsigned short* y,
+    _global_ptr_ unsigned short* z, _global_ptr_ float* rstd,
+    _global_ptr_ signed char* q, _global_ptr_ float* scale,
+    int task, int rows, int tile, float eps, int record) {
+    normalize<true, true, false, false, false, true, true, false, false, false>(x,r,w,y,z,rstd,q,scale,task,rows,tile,eps,record);
+}
+

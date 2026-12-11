@@ -1,0 +1,80 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline float32x16_t low_bf16(uint32x16_t word) {
+    return __builtin_bit_cast(float32x16_t, word << 16);
+}
+
+static __device__ inline float32x16_t high_bf16(uint32x16_t word) {
+    return __builtin_bit_cast(float32x16_t, word & 0xffff0000u);
+}
+
+static __device__ inline uint32x16_t round_bf16(float32x16_t value) {
+    const uint32x16_t bits=__builtin_bit_cast(uint32x16_t,value);
+    const uint32x16_t rounded=(bits+0x7fffu+((bits>>16)&1u))>>16;
+    const int nan_lanes = svlt_uint32x16(0x7f800000u, bits & 0x7fffffffu);
+    return svor_uint32x16_mh(0x7fc0u, (uint32x16_t)0, rounded, nan_lanes);
+}
+
+template <bool RoundUnit>
+static __device__ inline void normalize_head_rows(
+    _global_ptr_ const unsigned short *source, _global_ptr_ const unsigned short *weight,
+    _global_ptr_ unsigned short *output, int task, int rows, int tile,
+    int token_stride, int heads, int panel_rows, float eps) {
+    constexpr int width = 128;
+    constexpr int words = width / 2;
+    __local__ __attribute__((aligned(64))) unsigned int panel[8 * words];
+    __local__ __attribute__((aligned(64))) unsigned int gamma[words];
+    __local__ __attribute__((aligned(64))) float energy[16];
+
+    const int first = task * tile;
+    const int end = first + tile < rows ? first + tile : rows;
+    const int core_first = first + core_id() * panel_rows;
+    if (core_first >= end) return;
+
+    // The launcher chooses a panel height that divides both the Q/K head count and the tile.
+    GM2LM(weight, gamma, width * sizeof(unsigned short));
+    for (int begin = core_first; begin < end; begin += core_num() * panel_rows) {
+        const int src = (begin / heads) * token_stride + (begin % heads) * width;
+        GM2LM(source + src, panel, panel_rows * width * sizeof(unsigned short));
+        for (int row = 0; row < panel_rows; ++row) {
+            unsigned int *row_words = panel + row * words;
+            float32x16_t part = (float32x16_t)0.f;
+            for (int col = 0; col < words; col += 16) {
+                const auto word = vload_lm_uint32x16_mz(row_words + col, -1);
+                const auto lo = low_bf16(word);
+                const auto hi = high_bf16(word);
+                part += lo * lo + hi * hi;
+            }
+            vstore_lm_float32x16_mz(energy, part, -1);
+            mfence_lm_gm();
+            float sum = 0.f;
+            for (int lane = 0; lane < 16; ++lane) sum += energy[lane];
+            const float inverse = 1.f / __builtin_xpu_sqrtf(sum * (1.f / width) + eps);
+
+            for (int col = 0; col < words; col += 16) {
+                const auto x = vload_lm_uint32x16_mz(row_words + col, -1);
+                const auto g = vload_lm_uint32x16_mz(gamma + col, -1);
+                auto lo = low_bf16(x) * inverse;
+                auto hi = high_bf16(x) * inverse;
+                if (RoundUnit) {
+                    lo = low_bf16(round_bf16(lo));
+                    hi = low_bf16(round_bf16(hi));
+                }
+                const auto packed = round_bf16(lo * low_bf16(g))
+                                  | (round_bf16(hi * high_bf16(g)) << 16);
+                vstore_lm_uint32x16_mz(row_words + col, packed, -1);
+            }
+        }
+        mfence_lm_gm();
+        LM2GM(panel, output + begin * width, panel_rows * width * sizeof(unsigned short));
+    }
+}
+
+extern "C" __device__ void normalize_heads_predicated(
+    _global_ptr_ const unsigned short *source, _global_ptr_ const unsigned short *weight,
+    _global_ptr_ unsigned short *output, int task, int rows, int tile,
+    int token_stride, int heads, int panel_rows, float eps) {
+    normalize_head_rows<false>(source, weight, output, task, rows, tile, token_stride, heads, panel_rows, eps);
+}
+

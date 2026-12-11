@@ -1,0 +1,127 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+namespace {
+constexpr int workers = 32;
+constexpr int width = 128;
+constexpr int words_per_head = width / 2;
+constexpr int lanes = 16;
+
+static __device__ inline uint32x16_t as_bf16(float32x16_t value) {
+    const auto bits = __builtin_bit_cast(uint32x16_t, value);
+    return (bits + 0x7fffu + ((bits >> 16) & 1u)) >> 16;
+}
+
+static __device__ inline uint32x16_t quant_code(float32x16_t ratio) {
+    const auto clipped = vvmax_float32x16((float32x16_t)-127.f, vvmin_float32x16((float32x16_t)127.f, ratio));
+    return (__builtin_bit_cast(uint32x16_t, clipped + 12582912.f) - 0x4b400000u) & 255u;
+}
+
+static __device__ inline void sum_head(_global_ptr_ const float* partial, int head, unsigned* bf16) {
+    constexpr int splits = 33;
+    constexpr int panel = 4;
+    __local__ __attribute__((aligned(64))) float buffer[panel * width];
+    float32x16_t accumulator[width / lanes];
+    #pragma unroll
+    for (int i = 0; i < width / lanes; ++i) accumulator[i] = (float32x16_t)0.f;
+    for (int start = 0; start < splits; start += panel) {
+        const int live = start + panel <= splits ? panel : splits - start;
+        GM2LM_ASYNC(partial + (head * splits + start) * width, buffer, live * width * sizeof(float));
+        mfence_lm_gm();
+        for (int part = 0; part < live; ++part) {
+            #pragma unroll
+            for (int i = 0; i < width / lanes; ++i)
+                accumulator[i] += vload_lm_float32x16_mz(buffer + part * width + i * lanes, -1);
+        }
+    }
+    #pragma unroll
+    for (int i = 0; i < width / lanes; ++i)
+        vstore_lm_float32x16_mz(buffer + i * lanes, accumulator[i], -1);
+    mfence_lm();
+    const int32x16_t offsets = {0,8,16,24,32,40,48,56,64,72,80,88,96,104,112,120};
+    #pragma unroll
+    for (int i = 0; i < width / (2 * lanes); ++i) {
+        const auto low = vgather_lm_float32x16_mz(buffer + i * 2 * lanes, offsets, -1);
+        const auto high = vgather_lm_float32x16_mz(buffer + i * 2 * lanes, offsets + 4, -1);
+        vstore_lm_uint32x16_mz(bf16 + i * lanes, as_bf16(low) | (as_bf16(high) << 16), -1);
+    }
+    mfence_lm();
+}
+
+template<bool Merge>
+static __device__ void merge_encode(
+    _global_ptr_ const float* partial, _global_ptr_ const unsigned* source, _global_ptr_ unsigned* output,
+    _global_ptr_ signed char* codes, _global_ptr_ float* scale) {
+#pragma clang fp contract(off)
+    __shared__ __attribute__((aligned(64))) int maxima[workers * lanes];
+    __shared__ __attribute__((aligned(64))) float common_scale[lanes];
+    __local__ __attribute__((aligned(64))) unsigned bf16[words_per_head];
+    __local__ __attribute__((aligned(64))) unsigned half_packed[words_per_head];
+    __local__ __attribute__((aligned(64))) unsigned packed[width / 4];
+    __local__ __attribute__((aligned(64))) float scalar[lanes];
+    const int tid = core_id();
+    const bool live = tid < workers;
+    if (live) {
+        if constexpr (Merge) {
+            sum_head(partial, tid, bf16);
+            LM2GM_ASYNC(bf16, output + tid * words_per_head, sizeof(bf16));
+        } else {
+            GM2LM_ASYNC(source + tid * words_per_head, bf16, sizeof(bf16));
+            mfence_lm_gm();
+        }
+        auto peak = (int32x16_t)0;
+        #pragma unroll
+        for (int i = 0; i < words_per_head; i += lanes) {
+            const auto raw = vload_lm_uint32x16_mz(bf16 + i, -1);
+            const auto low = __builtin_bit_cast(int32x16_t, raw & 0x7fffu);
+            const auto high = __builtin_bit_cast(int32x16_t, (raw >> 16) & 0x7fffu);
+            peak = vvmax_int32x16(peak, vvmax_int32x16(low, high));
+        }
+        vstore_sm_int32x16_mz(maxima + tid * lanes, peak, -1);
+        mfence_sm();
+    }
+    sync_cluster();
+    if (tid == 0) {
+        auto peak = (int32x16_t)0;
+        for (int row = 0; row < workers; ++row)
+            peak = vvmax_int32x16(peak, vload_sm_int32x16_mz(maxima + row * lanes, -1));
+        const unsigned bits = static_cast<unsigned>(vrmax_int32x16(peak));
+        const float magnitude = __builtin_xpu_bitcast_to_float(bits << 16);
+        const float step = magnitude > 0.f ? magnitude / 127.f : 1.f;
+        vstore_sm_float32x16_mz(common_scale, (float32x16_t)step, -1);
+        mfence_sm();
+        scalar[0] = step;
+        mfence_lm();
+        LM2GM_ASYNC(scalar, scale, sizeof(float));
+    }
+    sync_cluster();
+    if (live) {
+        const auto step = vload_sm_float32x16_mz(common_scale, -1);
+        #pragma unroll
+        for (int i = 0; i < words_per_head; i += lanes) {
+            const auto raw = vload_lm_uint32x16_mz(bf16 + i, -1);
+            const auto low = __builtin_bit_cast(float32x16_t, raw << 16);
+            const auto high = __builtin_bit_cast(float32x16_t, raw & 0xffff0000u);
+            vstore_lm_uint32x16_mz(half_packed + i, quant_code(low / step) | (quant_code(high / step) << 8), -1);
+        }
+        mfence_lm();
+        const int32x16_t offsets = {0,8,16,24,32,40,48,56,64,72,80,88,96,104,112,120};
+        #pragma unroll
+        for (int i = 0; i < width / 4; i += lanes) {
+            const auto low = vgather_lm_uint32x16_mz(half_packed + 2 * i, offsets, -1);
+            const auto high = vgather_lm_uint32x16_mz(half_packed + 2 * i + 1, offsets, -1);
+            vstore_lm_uint32x16_mz(packed + i, (low & 65535u) | (high << 16), -1);
+        }
+        mfence_lm();
+        LM2GM_ASYNC(packed, codes + tid * width, width);
+        mfence_lm_gm();
+    }
+}
+}
+
+extern "C" __device__ void merge_and_encode_o(
+    _global_ptr_ const float* partial, _global_ptr_ unsigned* output, _global_ptr_ signed char* codes,
+    _global_ptr_ float* scale) {
+    merge_encode<true>(partial, nullptr, output, codes, scale);
+}
+

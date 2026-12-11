@@ -1,0 +1,47 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline uint32x16_t bf16_from_float(float32x16_t value) {
+    const auto bits=__builtin_bit_cast(uint32x16_t,value);
+    return (bits+0x7fffu+((bits>>16)&1u))>>16;
+}
+
+extern "C" __device__ void compact_normalize_scatter(
+        _global_ptr_ const float* source, _global_ptr_ const float* mass,
+        _global_ptr_ unsigned int* target, _global_ptr_ const long long* forward,
+        int block, int group_rows, int rows, int is_inverse) {
+    constexpr int panel_rows=8;
+    constexpr int width=128;
+    const int start=block*group_rows;
+    const int end=start+group_rows<rows ? start+group_rows : rows;
+    __local__ __attribute__((aligned(64))) float local_mass[panel_rows];
+    __local__ __attribute__((aligned(64))) long long row_source[panel_rows];
+    __local__ __attribute__((aligned(64))) float values[panel_rows*width];
+    __local__ __attribute__((aligned(64))) unsigned int output[panel_rows*width/2];
+    const int32x16_t offsets={0,8,16,24,32,40,48,56,64,72,80,88,96,104,112,120};
+    for(int i=start+core_id()*panel_rows;i<end;i+=core_num()*panel_rows) {
+        GM2LM_ASYNC(source+i*width,values,sizeof(values));
+        GM2LM_ASYNC(mass+i,local_mass,sizeof(local_mass));
+        GM2LM_ASYNC(forward+i,row_source,sizeof(row_source));
+        mfence_lm_gm();
+        for(int row=0;row<panel_rows;++row) {
+            const float den=local_mass[row];
+            const float factor=is_inverse ? den : 1.f/((den>0.f && den<1.e20f)?den:1.f);
+            for(int col=0;col<width;col+=32) {
+                const int offset=row*width+col;
+                const auto a=vgather_lm_float32x16_mz(values+offset,offsets,-1)*factor;
+                const auto b=vgather_lm_float32x16_mz(values+offset,offsets+4,-1)*factor;
+                vstore_lm_uint32x16_mz(output+offset/2,bf16_from_float(a)|(bf16_from_float(b)<<16),-1);
+            }
+        }
+        mfence_lm_gm();
+        for(int row=0;row<panel_rows;++row) {
+            const int original=static_cast<int>(row_source[row]);
+            const int token=(original/16384)*512+((original%4096)/512)*64+original%64;
+            const int head=((original%16384)/4096)*8+(original%512)/64;
+            const int destination=token*32+head;
+            LM2GM_ASYNC(output+row*width/2,target+destination*width/2,width*sizeof(uint16_t));
+        }
+        mfence_lm_gm();
+    }
+}

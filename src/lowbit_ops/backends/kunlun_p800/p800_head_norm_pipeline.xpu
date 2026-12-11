@@ -1,0 +1,104 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+namespace {
+constexpr int width = 128;
+constexpr int words = width / 2;
+constexpr int lanes = 16;
+
+static __device__ inline float32x16_t low_bf16(uint32x16_t x) {
+    return __builtin_bit_cast(float32x16_t, x << 16);
+}
+
+static __device__ inline float32x16_t high_bf16(uint32x16_t x) {
+    return __builtin_bit_cast(float32x16_t, x & 0xffff0000u);
+}
+
+static __device__ inline uint32x16_t round_bf16(float32x16_t value) {
+    const auto bits = __builtin_bit_cast(uint32x16_t, value);
+    const auto rounded = (bits + 0x7fffu + ((bits >> 16) & 1u)) >> 16;
+    const int nan = svlt_uint32x16(0x7f800000u, bits & 0x7fffffffu);
+    return svor_uint32x16_mh(0x7fc0u, (uint32x16_t)0, rounded, nan);
+}
+
+template<bool Pipeline>
+static __device__ void normalize(
+    _global_ptr_ const unsigned short* source, _global_ptr_ const unsigned short* weight,
+    _global_ptr_ unsigned short* output, int task, int rows, int tile,
+    int stride, int heads, int panel_rows, float eps) {
+#pragma clang fp contract(off)
+    constexpr int banks = Pipeline ? 2 : 1;
+    __local__ __attribute__((aligned(64))) unsigned panel[banks][8 * words];
+    __local__ __attribute__((aligned(64))) unsigned gamma[words];
+    __local__ __attribute__((aligned(64))) float energy[8][lanes];
+
+    const int first = task * tile + core_id() * panel_rows;
+    const int end = (task + 1) * tile < rows ? (task + 1) * tile : rows;
+    const int advance = core_num() * panel_rows;
+    const int bytes = panel_rows * width * sizeof(unsigned short);
+    if (first >= end) return;
+    GM2LM_ASYNC(weight, gamma, sizeof(gamma));
+    if constexpr (Pipeline) {
+        const int index = (first / heads) * stride + (first % heads) * width;
+        GM2LM_ASYNC(source + index, panel[0], bytes);
+    }
+    mfence_lm_gm();
+    float32x16_t gamma_low[words / lanes], gamma_high[words / lanes];
+    #pragma unroll
+    for (int col = 0; col < words; col += lanes) {
+        const auto packed = vload_lm_uint32x16_mz(gamma + col, -1);
+        gamma_low[col / lanes] = low_bf16(packed);
+        gamma_high[col / lanes] = high_bf16(packed);
+    }
+    for (int begin = first, bank = 0; begin < end; begin += advance, bank ^= int(Pipeline)) {
+        if constexpr (Pipeline) {
+            const int next = begin + advance;
+            if (next < end) {
+                const int index = (next / heads) * stride + (next % heads) * width;
+                GM2LM_ASYNC(source + index, panel[1 - bank], bytes);
+            }
+        } else {
+            const int index = (begin / heads) * stride + (begin % heads) * width;
+            GM2LM(source + index, panel[0], bytes);
+        }
+
+        for (int row = 0; row < panel_rows; ++row) {
+            auto squares = (float32x16_t)0.f;
+            #pragma unroll
+            for (int col = 0; col < words; col += lanes) {
+                const auto packed = vload_lm_uint32x16_mz(panel[bank] + row * words + col, -1);
+                const auto low = low_bf16(packed);
+                const auto high = high_bf16(packed);
+                squares += low * low + high * high;
+            }
+            vstore_lm_float32x16_mz(energy[row], squares, -1);
+        }
+        mfence_lm();
+
+        for (int row = 0; row < panel_rows; ++row) {
+            float total = 0.f;
+            #pragma unroll
+            for (int lane = 0; lane < lanes; ++lane) total += energy[row][lane];
+            const float inverse = 1.f / __builtin_xpu_sqrtf(total * (1.f / width) + eps);
+            #pragma unroll
+            for (int col = 0; col < words; col += lanes) {
+                auto* entry = panel[bank] + row * words + col;
+                const auto packed = vload_lm_uint32x16_mz(entry, -1);
+                const auto low = (low_bf16(packed) * inverse) * gamma_low[col / lanes];
+                const auto high = (high_bf16(packed) * inverse) * gamma_high[col / lanes];
+                vstore_lm_uint32x16_mz(entry, round_bf16(low) | (round_bf16(high) << 16), -1);
+            }
+        }
+        mfence_lm();
+        LM2GM_ASYNC(panel[bank], output + begin * width, bytes);
+        mfence_lm_gm();
+    }
+}
+}
+
+extern "C" __device__ void prefill_head_prefetch(
+    _global_ptr_ const unsigned short* x, _global_ptr_ const unsigned short* gamma,
+    _global_ptr_ unsigned short* y, int task, int rows, int tile,
+    int stride, int heads, int panel_rows, float eps) {
+    normalize<true>(x, gamma, y, task, rows, tile, stride, heads, panel_rows, eps);
+}

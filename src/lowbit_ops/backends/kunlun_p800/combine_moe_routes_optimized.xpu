@@ -1,0 +1,106 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline float32x16_t low_bf16(uint32x16_t word) {
+    return __builtin_bit_cast(float32x16_t, word << 16);
+}
+
+static __device__ inline float32x16_t high_bf16(uint32x16_t word) {
+    return __builtin_bit_cast(float32x16_t, word & 0xffff0000u);
+}
+
+static __device__ inline uint32x16_t round_bf16(float32x16_t value) {
+    const auto bits = __builtin_bit_cast(uint32x16_t, value);
+    const auto rounded = (bits + 0x7fffu + ((bits >> 16) & 1u)) >> 16;
+    const int nan = svlt_uint32x16(0x7f800000u, bits & 0x7fffffffu);
+    return svor_uint32x16_mh(0x7fc0u, (uint32x16_t)0, rounded, nan);
+}
+
+template<int Columns, int Group, bool Pipeline>
+static __device__ void combine_panels(
+    _global_ptr_ const unsigned short *down, _global_ptr_ const float *weights,
+    _global_ptr_ const int *inverse, _global_ptr_ unsigned short *output,
+    int task, int tokens, int tile) {
+#pragma clang fp contract(off)
+    constexpr int width = 2048;
+    constexpr int routes = 8;
+    constexpr int words = Columns / 2;
+    constexpr int banks = Pipeline ? 2 : 1;
+    __local__ __attribute__((aligned(64))) unsigned int values[banks][Group][words];
+    __local__ __attribute__((aligned(64))) float partial_low[Group == routes ? 1 : words];
+    __local__ __attribute__((aligned(64))) float partial_high[Group == routes ? 1 : words];
+    __local__ __attribute__((aligned(64))) int rows[routes * 2];
+    __local__ __attribute__((aligned(64))) float factors[routes * 2];
+
+    const int start = task * tile;
+    const int stop = start + tile < tokens ? start + tile : tokens;
+    for (int tok = start + core_id(); tok < stop; tok += core_num()) {
+        const int pair = tok / 2 * routes * 2;
+        const int local = tok % 2 * routes;
+        GM2LM_ASYNC(inverse + pair, rows, sizeof(rows));
+        GM2LM_ASYNC(weights + pair, factors, sizeof(factors));
+        mfence_lm_gm();
+        for (int base = 0; base < width; base += Columns) {
+            const int live = Columns < width - base ? Columns : width - base;
+            const int bytes = 2 * live;
+            if (Pipeline) {
+                for (int r = 0; r < Group; ++r)
+                    GM2LM_ASYNC(down + rows[local + r] * width + base, values[0][r], bytes);
+                mfence_lm_gm();
+            }
+            for (int group = 0; group < routes; group += Group) {
+                const int bank = Pipeline ? (group / Group) & 1 : 0;
+                if (Pipeline && group + Group < routes) {
+                    for (int r = 0; r < Group; ++r) {
+                        GM2LM_ASYNC(down + rows[local + group + Group + r] * width + base,
+                                    values[1 - bank][r], bytes);
+                    }
+                }
+                if (!Pipeline) {
+                    for (int r = 0; r < Group; ++r) {
+                        GM2LM_ASYNC(down + rows[local + group + r] * width + base,
+                                    values[0][r], bytes);
+                    }
+                    mfence_lm_gm();
+                }
+                for (int col = 0; col < live / 2; col += 16) {
+                    const auto first = vload_lm_uint32x16_mz(values[bank][0] + col, -1);
+                    const float32x16_t weight0 = (float32x16_t)factors[local + group];
+                    float32x16_t lo = low_bf16(first) * weight0;
+                    float32x16_t hi = high_bf16(first) * weight0;
+                    if (Group != routes && group != 0) {
+                        lo = vload_lm_float32x16_mz(partial_low + col, -1) + lo;
+                        hi = vload_lm_float32x16_mz(partial_high + col, -1) + hi;
+                    }
+#pragma unroll
+                    for (int r = 1; r < Group; ++r) {
+                        const auto x = vload_lm_uint32x16_mz(values[bank][r] + col, -1);
+                        const float32x16_t weight = (float32x16_t)factors[local + group + r];
+                        lo += low_bf16(x) * weight;
+                        hi += high_bf16(x) * weight;
+                    }
+                    if (group + Group == routes) {
+                        const auto out = round_bf16(lo) | (round_bf16(hi) << 16);
+                        vstore_lm_uint32x16_mz(values[bank][0] + col, out, -1);
+                    } else {
+                        vstore_lm_float32x16_mz(partial_low + col, lo, -1);
+                        vstore_lm_float32x16_mz(partial_high + col, hi, -1);
+                    }
+                }
+                mfence_lm_gm();
+            }
+            constexpr int last_bank = Pipeline ? ((routes - Group) / Group) & 1 : 0;
+            LM2GM(values[last_bank][0], output + tok * width + base, bytes);
+        }
+    }
+}
+
+#define COMBINE_ENTRY(Name, Columns, Group, Pipeline) \
+extern "C" __device__ void Name( \
+    _global_ptr_ const unsigned short *down, _global_ptr_ const float *weights, \
+    _global_ptr_ const int *inverse, _global_ptr_ unsigned short *output, \
+    int task, int tokens, int tile) { \
+    combine_panels<Columns, Group, Pipeline>(down, weights, inverse, output, task, tokens, tile); \
+}
+
+COMBINE_ENTRY(combine_optimized, 384, 8, false)

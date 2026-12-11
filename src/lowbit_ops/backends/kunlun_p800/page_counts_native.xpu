@@ -1,0 +1,35 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+extern "C" __device__ void decode_page_counts_native(
+        _global_ptr_ const int* page_table, _global_ptr_ const int* sequence_length,
+        _global_ptr_ float* output, int task, int table_size, int physical_pages) {
+    constexpr int page_size=128;
+    constexpr int tile=8;
+    __local__ __attribute__((aligned(64))) int ids[260];
+    __local__ __attribute__((aligned(64))) float dense[page_size];
+    __local__ int local_length;
+    const int first=task*tile;
+    const int end_page=first+tile<physical_pages ? first+tile : physical_pages;
+    if (first+core_id()>=end_page) return;
+    GM2LM_ASYNC(page_table,ids,table_size*sizeof(int));
+    GM2LM_ASYNC(sequence_length,&local_length,sizeof(int));
+    mfence_lm_gm();
+    const int n=local_length<0 ? 0 : local_length;
+    const int fully_used=n/page_size;
+    const int end=fully_used<table_size ? fully_used : table_size;
+    for (int physical=first+core_id();physical<end_page;physical+=core_num()) {
+        int full=0;
+        for (int i=0;i<end;++i) full+=(ids[i]==physical);
+        int tail=0;
+        if (fully_used<table_size && ids[fully_used]==physical) tail=n%page_size;
+        for (int start=0;start<page_size;start+=16) {
+            vstore_lm_float32x16_mz(dense+start,(float32x16_t)(float)full,-1);
+        }
+        mfence_lm_gm();
+        for (int start=0;start<tail;++start) dense[start]=(float)(full+1);
+        mfence_lm_gm();
+        LM2GM(dense,output+physical*page_size,page_size*sizeof(float));
+    }
+
+}

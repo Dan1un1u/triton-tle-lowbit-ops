@@ -1,0 +1,52 @@
+#include "xpu/kernel/xtdk.h"
+
+extern "C" __device__ void prepare_moe_routes(
+    _global_ptr_ const int *ends, _global_ptr_ const int *tile_ends,
+    _global_ptr_ const long long *tokens, _global_ptr_ long long *padded_tokens,
+    _global_ptr_ int *experts, _global_ptr_ int *restore,
+    int task, int tiles, int routes, int tiles_per_task) {
+    constexpr int block_m = 128;
+    constexpr int expert_count = 128;
+    __local__ __attribute__((aligned(64))) int local_ends[expert_count];
+    __local__ __attribute__((aligned(64))) int local_tile_ends[expert_count];
+    __local__ __attribute__((aligned(64))) long long source[block_m];
+    __local__ __attribute__((aligned(64))) long long last_source[1];
+    __local__ __attribute__((aligned(64))) int position[block_m];
+    __local__ __attribute__((aligned(64))) int owner[1];
+    const int begin = task * tiles_per_task;
+    const int stop = begin + tiles_per_task < tiles ? begin + tiles_per_task : tiles;
+    if (begin + core_id() >= stop) return;
+
+    GM2LM_ASYNC(ends, local_ends, sizeof(local_ends));
+    GM2LM_ASYNC(tile_ends, local_tile_ends, sizeof(local_tile_ends));
+    GM2LM_ASYNC(tokens + routes - 1, last_source, sizeof(long long));
+    mfence_lm_gm();
+    for (int tile = begin + core_id(); tile < stop; tile += core_num()) {
+        int low = 0;
+        int high = expert_count;
+        while (low < high) {
+            const int mid = (low + high) / 2;
+            if (tile >= local_tile_ends[mid]) low = mid + 1;
+            else high = mid;
+        }
+        const bool active = low < expert_count;
+        const int expert = active ? low : expert_count - 1;
+        const int first_tile = expert == 0 ? 0 : local_tile_ends[expert - 1];
+        const int first_route = expert == 0 ? 0 : local_ends[expert - 1];
+        const int logical = first_route + (tile - first_tile) * block_m;
+        const int remaining = routes - logical;
+        const int take = remaining <= 0 ? 0 : remaining < block_m ? remaining : block_m;
+        if (take > 0) GM2LM_ASYNC(tokens + logical, source, take * sizeof(long long));
+        const int valid = active ? (local_ends[expert] - logical) : 0;
+        const int real = valid < block_m ? valid : block_m;
+        for (int lane = 0; lane < real; ++lane) position[lane] = tile * block_m + lane;
+        for (int lane = take; lane < block_m; ++lane) source[lane] = last_source[0];
+        owner[0] = expert;
+        mfence_lm_gm();
+        LM2GM_ASYNC(source, padded_tokens + tile * block_m, sizeof(source));
+        LM2GM_ASYNC(owner, experts + tile, sizeof(int));
+        if (real > 0) LM2GM_ASYNC(position, restore + logical, real * sizeof(int));
+        mfence_lm_gm();
+    }
+}
+

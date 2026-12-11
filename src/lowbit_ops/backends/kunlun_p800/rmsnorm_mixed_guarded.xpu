@@ -1,0 +1,170 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+namespace {
+constexpr int width = 2048;
+constexpr int columns = width / 2;
+constexpr int panel = columns / 2;
+constexpr int lanes = 16;
+constexpr int active_cores = 64;
+
+__device__ __attribute__((always_inline)) inline float32x16_t fp32(uint32x16_t bits) {
+    return __builtin_bit_cast(float32x16_t, bits);
+}
+
+template<bool Finite>
+__device__ __attribute__((always_inline)) inline uint32x16_t rne_bits(float32x16_t value) {
+    const auto bits = __builtin_bit_cast(uint32x16_t, value);
+    const auto rounded = (bits + 0x7fffu + ((bits >> 16) & 1u)) >> 16;
+    if constexpr (Finite) return rounded;
+    const int nan = svlt_uint32x16(0x7f800000u, bits & 0x7fffffffu);
+    return svor_uint32x16_mh(0x7fc0u, (uint32x16_t)0, rounded, nan);
+}
+
+template<bool Finite>
+__device__ __attribute__((always_inline)) inline uint32x16_t pair_rne(
+        float32x16_t low, float32x16_t high) {
+    return rne_bits<Finite>(low) | (rne_bits<Finite>(high) << 16);
+}
+
+__device__ inline uint32x16_t code(float32x16_t value, float inverse) {
+    const auto clipped = vvmax_float32x16(
+        (float32x16_t)-127.f, vvmin_float32x16((float32x16_t)127.f, value * inverse));
+    return (__builtin_bit_cast(uint32x16_t, clipped + 12582912.f) - 0x4b400000u) & 255u;
+}
+
+template<bool Quantized, bool FiniteSum, bool BoundedWeight>
+__device__ __attribute__((always_inline)) inline int32x16_t finish_row(
+        unsigned int *left, _shared_ptr_ unsigned int *right,
+        _global_ptr_ const unsigned short *weight, unsigned int *gamma, float inverse) {
+    auto peak = (int32x16_t)0;
+    for (int offset = 0; offset < columns; offset += panel) {
+        if (offset != 0) {
+            mfence_lm();
+            GM2LM(weight + offset * 2, gamma, panel * sizeof(unsigned int));
+        }
+        for (int word = 0; word < panel; word += lanes) {
+            const int position = offset + word;
+            const auto low = vload_lm_float32x16_mz(left + position, -1);
+            const auto high = vload_sm_float32x16_mz(right + position, -1);
+            const auto w = vload_lm_uint32x16_mz(gamma + word, -1);
+            const auto n0 = fp32(rne_bits<FiniteSum>(low * inverse) << 16);
+            const auto n1 = fp32(rne_bits<FiniteSum>(high * inverse) << 16);
+            const auto normalized = pair_rne<BoundedWeight>(
+                n0 * fp32(w << 16), n1 * fp32(w & 0xffff0000u));
+            if constexpr (Quantized) {
+                const auto norm_lo = __builtin_bit_cast(int32x16_t, normalized & 0x7fffu);
+                const auto norm_hi = __builtin_bit_cast(int32x16_t, (normalized >> 16) & 0x7fffu);
+                peak = vvmax_int32x16(peak, vvmax_int32x16(norm_lo, norm_hi));
+            }
+            vstore_lm_uint32x16_mz(left + position, normalized, -1);
+            vstore_sm_uint32x16_mz(right + position, pair_rne<FiniteSum>(low, high), -1);
+        }
+    }
+    return peak;
+}
+
+template<bool Quantized, int Round>
+__device__ __attribute__((always_inline)) inline void add_norm(
+        _global_ptr_ const unsigned short *x, _global_ptr_ const unsigned short *residual,
+        _global_ptr_ const unsigned short *weight, _global_ptr_ unsigned short *y,
+        _global_ptr_ unsigned short *residual_out, _global_ptr_ float *rstd,
+        _global_ptr_ signed char *codes, _global_ptr_ float *scales,
+        int task, int rows, int rows_per_task, float eps, int record_rstd) {
+    __shared__ __attribute__((aligned(64))) unsigned int shared[active_cores * columns];
+    __local__ __attribute__((aligned(64))) unsigned int left[columns];
+    __local__ __attribute__((aligned(64))) unsigned int gamma[panel];
+    __local__ __attribute__((aligned(64))) float partial[lanes];
+    __local__ __attribute__((aligned(64))) int offsets[lanes];
+
+    const int core = core_id();
+    if (core >= active_cores) return;
+    auto *right = shared + core * columns;
+    const int first = task * rows_per_task;
+    const int end = first + rows_per_task < rows ? first + rows_per_task : rows;
+    if (first + core >= end) return;
+    if constexpr (Quantized) {
+        for (int lane = 0; lane < lanes; ++lane) offsets[lane] = lane * 8;
+        mfence_lm();
+    }
+
+    for (int row = first + core; row < end; row += core_num()) {
+        const int start = row * width;
+        GM2LM_ASYNC(x + start, left, sizeof(left));
+        GM2LM_ASYNC(weight, gamma, sizeof(gamma));
+        GM2SM_ASYNC(residual + start, right, width * sizeof(unsigned short));
+        mfence_lm_gm();
+        mfence_sm_gm();
+        auto squares = (float32x16_t)0.f;
+        for (int word = 0; word < columns; word += lanes) {
+            const auto a = vload_lm_uint32x16_mz(left + word, -1);
+            const auto b = vload_sm_uint32x16_mz(right + word, -1);
+            const auto low = fp32(a << 16) + fp32(b << 16);
+            const auto high = fp32(a & 0xffff0000u) + fp32(b & 0xffff0000u);
+            squares += low * low + high * high;
+            vstore_lm_float32x16_mz(left + word, low, -1);
+            vstore_sm_float32x16_mz(right + word, high, -1);
+        }
+        vstore_lm_float32x16_mz(partial, squares, -1);
+        mfence_lm();
+        mfence_sm();
+        float total = 0.f;
+        for (int lane = 0; lane < lanes; ++lane) total += partial[lane];
+        const float inverse = 1.f / __builtin_xpu_sqrtf(total * (1.f / width) + eps);
+        int32x16_t peak;
+        if constexpr (Round) {
+            const unsigned energy_word = __builtin_bit_cast(unsigned int, total);
+            const unsigned inverse_word = __builtin_bit_cast(unsigned int, inverse);
+            // A finite nonnegative squared sum excludes NaNs in the residual
+            // and bounds the normalized magnitude. Mode 2 also has bounded gamma.
+            if (energy_word < 0x7f800000u && inverse_word < 0x7f800000u) {
+                peak = finish_row<Quantized, true, Round == 2>(left, right, weight, gamma, inverse);
+            } else {
+                peak = finish_row<Quantized, false, false>(left, right, weight, gamma, inverse);
+            }
+        } else {
+            peak = finish_row<Quantized, false, false>(left, right, weight, gamma, inverse);
+        }
+
+        if (record_rstd) partial[0] = inverse;
+        mfence_lm();
+        mfence_sm();
+        LM2GM_ASYNC(left, y + start, sizeof(left));
+        SM2GM_ASYNC(right, residual_out + start, width * sizeof(unsigned short));
+        if constexpr (Quantized) {
+            const auto peak_bits = static_cast<unsigned int>(vrmax_int32x16(peak));
+            const float magnitude = __builtin_xpu_bitcast_to_float(peak_bits << 16);
+            const float inverse_scale = 127.f / (magnitude > 0.f ? magnitude : 1.f);
+            const auto stride = vload_lm_int32x16_mz(offsets, -1);
+            for (int word = 0; word < width / 4; word += lanes) {
+                const auto a = vgather_lm_uint32x16_mz(left + 2 * word, stride, -1);
+                const auto b = vgather_lm_uint32x16_mz(left + 2 * word + 1, stride, -1);
+                const auto lo = code(fp32(a << 16), inverse_scale) |
+                                (code(fp32(a & 0xffff0000u), inverse_scale) << 8);
+                const auto hi = code(fp32(b << 16), inverse_scale) |
+                                (code(fp32(b & 0xffff0000u), inverse_scale) << 8);
+                vstore_lm_uint32x16_mz(gamma + word, lo | (hi << 16), -1);
+            }
+            partial[1] = magnitude * (1.f / 127.f);
+            mfence_lm();
+            LM2GM_ASYNC(gamma, codes + start, width);
+            LM2GM_ASYNC(partial + 1, scales + row, sizeof(float));
+        }
+        if (record_rstd) LM2GM_ASYNC(partial, rstd + row, sizeof(float));
+        mfence_lm_gm();
+        mfence_sm_gm();
+    }
+}
+}
+
+#define ENTRY(SYMBOL, QUANT, ROUND) \
+extern "C" __device__ void SYMBOL( \
+        _global_ptr_ const unsigned short *x, _global_ptr_ const unsigned short *r, \
+        _global_ptr_ const unsigned short *w, _global_ptr_ unsigned short *y, \
+        _global_ptr_ unsigned short *z, _global_ptr_ float *rstd, \
+        _global_ptr_ signed char *q, _global_ptr_ float *scale, \
+        int task, int rows, int tile, float eps, int record) { \
+    add_norm<QUANT, ROUND>(x, r, w, y, z, rstd, q, scale, task, rows, tile, eps, record); \
+}
+
+ENTRY(p800_add_norm_quant_guarded, true, 1)

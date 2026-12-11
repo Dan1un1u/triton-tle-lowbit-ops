@@ -1,0 +1,130 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline float32x16_t unpack_low(uint32x16_t word) {
+    return __builtin_bit_cast(float32x16_t, word << 16);
+}
+
+static __device__ inline float32x16_t unpack_high(uint32x16_t word) {
+    return __builtin_bit_cast(float32x16_t, word & 0xffff0000u);
+}
+
+static __device__ inline uint32x16_t round_bf16(float32x16_t value) {
+    const uint32x16_t bits=__builtin_bit_cast(uint32x16_t,value);
+    const uint32x16_t rounded=(bits+0x7fffu+((bits>>16)&1u))>>16;
+    const int nan_lanes = svlt_uint32x16(0x7f800000u, bits & 0x7fffffffu);
+    return svor_uint32x16_mh(0x7fc0u, (uint32x16_t)0, rounded, nan_lanes);
+}
+
+static __device__ inline uint32x16_t pack_bf16(float32x16_t lo,float32x16_t hi) {
+    return round_bf16(lo)|(round_bf16(hi)<<16);
+}
+
+static __device__ inline uint32x16_t code(float32x16_t x,float inverse) {
+    const float32x16_t z=vvmax_float32x16((float32x16_t)-127.f,
+                                        vvmin_float32x16((float32x16_t)127.f,x*inverse));
+    return (__builtin_bit_cast(uint32x16_t,z+12582912.0f)-0x4b400000u)&255u;
+}
+
+extern "C" __device__ void norm_residual_pipeline(
+    _global_ptr_ const unsigned short *input, _global_ptr_ const unsigned short *residual,
+    _global_ptr_ const unsigned short *weight, _global_ptr_ unsigned short *normalized,
+    _global_ptr_ unsigned short *next_residual, _global_ptr_ signed char *codes,
+    _global_ptr_ float *scales, int task, int rows, int rows_per_task, float eps) {
+    constexpr int width = 2048;
+    constexpr int panel = 512;
+    __local__ __attribute__((aligned(64))) unsigned int first_panel[panel / 2];
+    __local__ __attribute__((aligned(64))) unsigned int second_panel[panel / 2];
+    __local__ __attribute__((aligned(64))) unsigned int gamma[panel / 2];
+    __local__ __attribute__((aligned(64))) unsigned int norm[width / 2];
+    __local__ __attribute__((aligned(64))) float partial_energy[16];
+    __local__ __attribute__((aligned(64))) int gather_offsets[16];
+    __local__ float scale[1];
+    for (int lane = 0; lane < 16; ++lane) gather_offsets[lane] = lane * 8;
+    mfence_lm();
+
+    const int start = task * rows_per_task;
+    const int finish = start + rows_per_task < rows ? start + rows_per_task : rows;
+    for (int row = start + core_id(); row < finish; row += core_num()) {
+        const int offset = row * width;
+        // Reuse this storage for the BF16 normalized output after each residual panel is consumed.
+        GM2LM_ASYNC(residual + offset, norm, width * 2);
+        GM2LM_ASYNC(input + offset, first_panel, panel * 2);
+        mfence_lm_gm();
+        float32x16_t sum = (float32x16_t)0.f;
+        for (int start_col = 0; start_col < width; start_col += panel) {
+            const bool alternate = (start_col / panel) & 1;
+            auto *current = alternate ? second_panel : first_panel;
+            auto *following = alternate ? first_panel : second_panel;
+            if (start_col + panel < width) {
+                GM2LM_ASYNC(input + offset + start_col + panel, following, panel * 2);
+            }
+            for (int col = 0; col < panel / 2; col += 16) {
+                const auto x = vload_lm_uint32x16_mz(current + col, -1);
+                const auto r = vload_lm_uint32x16_mz(norm + start_col / 2 + col, -1);
+                const auto low = unpack_low(x) + unpack_low(r);
+                const auto high = unpack_high(x) + unpack_high(r);
+                sum += low * low + high * high;
+            }
+            mfence_lm_gm();
+        }
+        vstore_lm_float32x16_mz(partial_energy, sum, -1);
+        mfence_lm_gm();
+        float energy = 0.f;
+        for (int lane = 0; lane < 16; ++lane) energy += partial_energy[lane];
+        const float inv_rms = 1.f / __builtin_xpu_sqrtf(energy * (1.f / width) + eps);
+
+        int32x16_t peaks = (int32x16_t)0;
+        GM2LM_ASYNC(input + offset, first_panel, panel * 2);
+        GM2LM_ASYNC(weight, gamma, panel * 2);
+        mfence_lm_gm();
+        for (int start_col = 0; start_col < width; start_col += panel) {
+            const bool alternate = (start_col / panel) & 1;
+            auto *current = alternate ? second_panel : first_panel;
+            auto *following = alternate ? first_panel : second_panel;
+            const bool has_next = start_col + panel < width;
+            if (has_next) {
+                GM2LM_ASYNC(input + offset + start_col + panel, following, panel * 2);
+            }
+            for (int col = 0; col < panel / 2; col += 16) {
+                const int i = start_col / 2 + col;
+                const auto x = vload_lm_uint32x16_mz(current + col, -1);
+                const auto r = vload_lm_uint32x16_mz(norm + i, -1);
+                const auto w = vload_lm_uint32x16_mz(gamma + col, -1);
+                const auto lo = unpack_low(x) + unpack_low(r);
+                const auto hi = unpack_high(x) + unpack_high(r);
+                const auto unit_lo = unpack_low(round_bf16(lo * inv_rms));
+                const auto unit_hi = unpack_low(round_bf16(hi * inv_rms));
+                const auto n = pack_bf16(unit_lo * unpack_low(w), unit_hi * unpack_high(w));
+                vstore_lm_uint32x16_mz(current + col, pack_bf16(lo, hi), -1);
+                vstore_lm_uint32x16_mz(norm + i, n, -1);
+                const auto a = __builtin_bit_cast(int32x16_t, n & 0x7fffu);
+                const auto b = __builtin_bit_cast(int32x16_t, (n >> 16) & 0x7fffu);
+                peaks = vvmax_int32x16(peaks, vvmax_int32x16(a, b));
+            }
+            mfence_lm();
+            LM2GM_ASYNC(current, next_residual + offset + start_col, panel * 2);
+            if (has_next) GM2LM_ASYNC(weight + start_col + panel, gamma, panel * 2);
+            mfence_lm_gm();
+        }
+
+        const auto peak_bits = static_cast<unsigned int>(vrmax_int32x16(peaks));
+        const float peak = __builtin_xpu_bitcast_to_float(peak_bits << 16);
+        const float inverse = 127.f / (peak > 0.f ? peak : 1.f);
+        LM2GM_ASYNC(norm, normalized + offset, width * 2);
+        mfence_lm_gm();
+        const auto offsets = vload_lm_int32x16_mz(gather_offsets, -1);
+        for (int word = 0; word < width / 4; word += 16) {
+            const auto a = vgather_lm_uint32x16_mz(norm + 2 * word, offsets, -1);
+            const auto b = vgather_lm_uint32x16_mz(norm + 2 * word + 1, offsets, -1);
+            const auto ab = code(unpack_low(a), inverse) | (code(unpack_high(a), inverse) << 8);
+            const auto cd = code(unpack_low(b), inverse) | (code(unpack_high(b), inverse) << 8);
+            vstore_lm_uint32x16_mz(norm + word, ab | (cd << 16), -1);
+        }
+        scale[0] = peak * (1.f / 127.f);
+        mfence_lm_gm();
+        LM2GM_ASYNC(norm, codes + offset, width);
+        LM2GM_ASYNC(scale, scales + row, sizeof(float));
+        mfence_lm_gm();
+    }
+}

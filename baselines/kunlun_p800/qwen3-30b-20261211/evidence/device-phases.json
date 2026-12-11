@@ -1,0 +1,2277 @@
+{
+  "arm": "portable",
+  "source": "split-decode-route-scope-profile.device.json",
+  "marks": 131,
+  "traced_kernel_counts": {
+    "cluster": 456518,
+    "sdnn": 224906,
+    "async_dma": 2192
+  },
+  "phases": {
+    "P1": {
+      "marked_ms": 541.3110078125,
+      "busy_ms": 485.404474609375,
+      "summed_kernel_ms": 485.40447460937503,
+      "launched": 4223,
+      "kernels": [
+        {
+          "kernel": "p800_critical_early_kv",
+          "milliseconds": 136.9122880859375,
+          "count": 48
+        },
+        {
+          "kernel": "expert_gate_pair_swiglu",
+          "milliseconds": 69.31271386718751,
+          "count": 48
+        },
+        {
+          "kernel": "expert_down_route_prefix",
+          "milliseconds": 60.23645800781249,
+          "count": 48
+        },
+        {
+          "kernel": "_encode_bounded",
+          "milliseconds": 19.506400390624997,
+          "count": 48
+        },
+        {
+          "kernel": "sram_code_scheduled_norm",
+          "milliseconds": 18.514629882812503,
+          "count": 95
+        },
+        {
+          "kernel": "dense_qkv_exact_scale",
+          "milliseconds": 18.087400390625007,
+          "count": 48
+        },
+        {
+          "kernel": "_p800_prefill_proj",
+          "milliseconds": 16.9166181640625,
+          "count": 48
+        },
+        {
+          "kernel": "p�z<�",
+          "milliseconds": 14.876200195312496,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_select_tn<signed char, long>(signed char const*, long const*, signed char*, long, long, long)",
+          "milliseconds": 12.425344726562516,
+          "count": 240
+        },
+        {
+          "kernel": "encode_prefill_o_vector",
+          "milliseconds": 11.4678515625,
+          "count": 48
+        },
+        {
+          "kernel": "prefill_head_pipeline",
+          "milliseconds": 11.167598632812505,
+          "count": 96
+        },
+        {
+          "kernel": "normalize",
+          "milliseconds": 10.20297265625,
+          "count": 48
+        },
+        {
+          "kernel": "quantize_vector",
+          "milliseconds": 8.692936523437501,
+          "count": 48
+        },
+        {
+          "kernel": "combine_routes",
+          "milliseconds": 8.3847373046875,
+          "count": 48
+        },
+        {
+          "kernel": "order_peaks_vector",
+          "milliseconds": 7.0727958984375014,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_select_mt<int, long>(int const*, long const*, int*, long, long, long)",
+          "milliseconds": 6.081760742187496,
+          "count": 289
+        },
+        {
+          "kernel": "pack_prefill_kv",
+          "milliseconds": 5.690818359375001,
+          "count": 96
+        },
+        {
+          "kernel": "_ZN7xinfer333infer_rotary_embedding_continuousI8bfloat16S1_lLb1",
+          "milliseconds": 5.3236103515625,
+          "count": 48
+        },
+        {
+          "kernel": "_ZN7xinfer321moe_softmax_topk_normI8bfloat16fiLb1EEEvPKT_PT1_PT",
+          "milliseconds": 4.820280273437501,
+          "count": 48
+        },
+        {
+          "kernel": "read_pages",
+          "milliseconds": 4.373958007812501,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_select_tn<short, long>(short const*, long const*, short*, long, long, long)",
+          "milliseconds": 3.182121093749998,
+          "count": 48
+        },
+        {
+          "kernel": "_quantize_packed_norm",
+          "milliseconds": 2.8909912109375,
+          "count": 1
+        },
+        {
+          "kernel": "resident_selected",
+          "milliseconds": 2.7548212890624995,
+          "count": 65
+        },
+        {
+          "kernel": "copy_repaired",
+          "milliseconds": 2.735848632812501,
+          "count": 34
+        },
+        {
+          "kernel": "_rmsnorm",
+          "milliseconds": 2.1224619140625,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN10xblas_xpu319fc_bf16_rn_one_loopI27ArgsJL1_5089895436789239",
+          "milliseconds": 1.9633164062499997,
+          "count": 49
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu346sort_stable_int_idx_radix8_m_per_multi_clu",
+          "milliseconds": 1.7051416015625,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_select_mt<long, long>(long const*, long const*, long*, long, long, long)",
+          "milliseconds": 1.41291015625,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::remainder_scalar<long>(long const*, long, long*, long)",
+          "milliseconds": 1.3518476562500015,
+          "count": 49
+        },
+        {
+          "kernel": "xpukernel_xpu3::broadcast_mtn_kl3(signed char const*, signed char*, long, long, long)",
+          "milliseconds": 1.2937558593749996,
+          "count": 96
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu311scatter_srcIiiLb0EEEvPKT_S3_PKT0_PS1_PKlS9",
+          "milliseconds": 1.0766757812500005,
+          "count": 48
+        },
+        {
+          "kernel": "xpukernel_xpu3::strided_slice_copy2d(signed char const*, signed char*, long, long, long, long)",
+          "milliseconds": 0.9035537109374997,
+          "count": 48
+        },
+        {
+          "kernel": "_scale_chunk_max",
+          "milliseconds": 0.7674677734375002,
+          "count": 48
+        },
+        {
+          "kernel": "merge",
+          "milliseconds": 0.7624628906250001,
+          "count": 48
+        },
+        {
+          "kernel": "order_jobs",
+          "milliseconds": 0.7614619140625001,
+          "count": 48
+        },
+        {
+          "kernel": "_route_plan_bounded",
+          "milliseconds": 0.7604589843750003,
+          "count": 48
+        },
+        {
+          "kernel": "check",
+          "milliseconds": 0.7534677734374995,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<float, float16>(float const*, float16*, long)",
+          "milliseconds": 0.6822910156249994,
+          "count": 144
+        },
+        {
+          "kernel": "xpukernel_xpu3::memcpy_2d(char const*, long, char*, long, long, long)",
+          "milliseconds": 0.6463486328125009,
+          "count": 96
+        },
+        {
+          "kernel": "_raw_qscale",
+          "milliseconds": 0.5843359375,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<int, long>(int const*, long*, long)",
+          "milliseconds": 0.49519433593750034,
+          "count": 148
+        },
+        {
+          "kernel": "_route_extents_sorted",
+          "milliseconds": 0.43423632812500007,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::transpose_0213_cluster<signed char>(signed char const*, signed char*, long, long, long, long)",
+          "milliseconds": 0.41321582031250026,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<long, int>(long const*, int*, long)",
+          "milliseconds": 0.38814941406249986,
+          "count": 97
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<long, float>(long const*, float*, long)",
+          "milliseconds": 0.3811875000000004,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_scalar<2, float, float, false, float>(float const*, float*)",
+          "milliseconds": 0.30610156250000015,
+          "count": 101
+        },
+        {
+          "kernel": "prefill_boundary_norm",
+          "milliseconds": 0.251171875,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu310reduce_mtnILi0EffEEvPKT0_PT1_lll11ReducePa",
+          "milliseconds": 0.24811035156250008,
+          "count": 56
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_scalar<0, float, float, true, float>(float const*, float*)",
+          "milliseconds": 0.24304980468750018,
+          "count": 96
+        },
+        {
+          "kernel": "void xpukernel_xpu3::reduce_mt<3, float, float>(float const*, float*, long, long, ReduceParam)",
+          "milliseconds": 0.2390947265625003,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_scalar<3, float, float, true, float>(float const*, float*)",
+          "milliseconds": 0.22909375000000026,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::clamp<float>(float const*, float*, long, float, float)",
+          "milliseconds": 0.22005664062500024,
+          "count": 82
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_n_nk<2, false, float, float, float, float>(float const*, float const*)",
+          "milliseconds": 0.21910839843750002,
+          "count": 34
+        },
+        {
+          "kernel": "xpukernel_xpu3::sort_stable_radix_convert_or_deconvert<signed char>",
+          "milliseconds": 0.21902636718750013,
+          "count": 96
+        },
+        {
+          "kernel": "void xpukernel_xpu3::log_nvidia_like<float>(float const*, float*, long)",
+          "milliseconds": 0.21609375000000025,
+          "count": 48
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi0EffffEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.19108984375000018,
+          "count": 48
+        },
+        {
+          "kernel": "xpukernel_xpu3::memcpy_1d(char const*, char*, long)",
+          "milliseconds": 0.15505468749999998,
+          "count": 50
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi2048EEEvPa12KernelPara",
+          "milliseconds": 0.15005273437499994,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<int, signed char>(int const*, signed char*, long)",
+          "milliseconds": 0.14204492187499992,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<signed char, int>(signed char const*, int*, long)",
+          "milliseconds": 0.10400781250000003,
+          "count": 48
+        },
+        {
+          "kernel": "_scale_guard_mask",
+          "milliseconds": 0.10200585937500004,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<float16, float>(float16 const*, float*, long)",
+          "milliseconds": 0.09000000000000007,
+          "count": 48
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_mk_mnkILi3ELb1EffffEEvPKT1_PKT",
+          "milliseconds": 0.08803124999999998,
+          "count": 28
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu310reduce_mtnILi2EffEEvPKT0_PT1_lll11ReducePa",
+          "milliseconds": 0.08302636718749996,
+          "count": 28
+        },
+        {
+          "kernel": "void xpukernel_xpu3::exp_fwd_kl<float>(float const*, float*, long)",
+          "milliseconds": 0.07800976562500003,
+          "count": 34
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi2EffffEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.07500683593750003,
+          "count": 34
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_mk_mnkILi1ELb1EffffEEvPKT1_PKT",
+          "milliseconds": 0.074017578125,
+          "count": 28
+        },
+        {
+          "kernel": "void xpukernel_xpu3::host2device_async<32>(signed char*, KernelParams)",
+          "milliseconds": 0.06700000000000005,
+          "count": 50
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu39reduce_tnILi0EffEEvPKT0_PT1_lll11ReducePara",
+          "milliseconds": 0.050021484375,
+          "count": 12
+        },
+        {
+          "kernel": "void xpukernel_xpu3::embedding_fwd<long>(long const*, char const*, char*, long, long, long, long)",
+          "milliseconds": 0.0330224609375,
+          "count": 1
+        },
+        {
+          "kernel": "async_dma",
+          "milliseconds": 0.029006835937500003,
+          "count": 10
+        },
+        {
+          "kernel": "xpukernel_xpu3::strided_slice_single_dim_kl(signed char const*, signed char*, long, long, long, long, long, long, long)",
+          "milliseconds": 0.025009765625,
+          "count": 5
+        },
+        {
+          "kernel": "void xpukernel_xpu3::sort_large_m<long, long>(long const*, long*, long*, long, long, bool)",
+          "milliseconds": 0.022013671875,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu39reduce_tnILi2EffEEvPKT0_PT1_lll11ReducePara",
+          "milliseconds": 0.022009765625,
+          "count": 6
+        },
+        {
+          "kernel": "get_cluster_clock(unsigned long long volatile*)",
+          "milliseconds": 0.020008789062499997,
+          "count": 4
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_k_nk<3, true, float, float, float, float>(float const*, float const*)",
+          "milliseconds": 0.0190068359375,
+          "count": 6
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_k_nk<1, true, float, float, float, float>(float const*, float const*)",
+          "milliseconds": 0.0170048828125,
+          "count": 6
+        },
+        {
+          "kernel": "void xpukernel_xpu3::reduce_1d<6, bool, bool>(bool const*, bool*, long, AuxParam)",
+          "milliseconds": 0.0130048828125,
+          "count": 4
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi16EbbbbEEvPKT0_PKT3_PT",
+          "milliseconds": 0.011000000000000001,
+          "count": 6
+        },
+        {
+          "kernel": "xinfer3::infer_compute_slot_mapping(long const*, int const*, long const*, int const*, long, long, long, long, long, long, long, long)",
+          "milliseconds": 0.0060029296875,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_n1_1kILi0ELb0EllllEEvPKT1_PKT4",
+          "milliseconds": 0.0060029296875,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi12EllLb1EbEEvPKT0_PT3",
+          "milliseconds": 0.0050009765625,
+          "count": 2
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi14EllLb1EbEEvPKT0_PT3",
+          "milliseconds": 0.004001953125,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::constant<int>(char*, long, int)",
+          "milliseconds": 0.004,
+          "count": 2
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi0EllllEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cumsum_mt1<long>(long const*, long*, bool, bool, long, long)",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi1EllllEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi13EllLb1EbEEvPKT0_PT3",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi0EiiiiEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpu3::host2device_async<32>(signed char*, KernelParams<32>, int)",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_scalar<1, int, int, true, int>(int const*, int*)",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::clamp<int>(int const*, int*, long, int, int)",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::arange<long, long>(long*, long, long, long)",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi10EllLb0EbEEvPKT0_PT3",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi11EllLb1EbEEvPKT0_PT3",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi10EllblEEvPKT0_PKT3_PT",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi10EiiLb0EbEEvPKT0_PT3",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi512EEEvPa12KernelParam",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi384EEEvPa12KernelParam",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_select_tn<short, int>(short const*, int const*, short*, long, long, long)",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi8EEEvPa12KernelParamsI",
+          "milliseconds": 0.001,
+          "count": 1
+        }
+      ]
+    },
+    "P2": {
+      "marked_ms": 780.508810546875,
+      "busy_ms": 721.736734375,
+      "summed_kernel_ms": 721.7367343749999,
+      "launched": 4740,
+      "kernels": [
+        {
+          "kernel": "p800_critical_early_kv",
+          "milliseconds": 352.0755654296875,
+          "count": 48
+        },
+        {
+          "kernel": "expert_gate_pair_swiglu",
+          "milliseconds": 69.29570605468749,
+          "count": 48
+        },
+        {
+          "kernel": "expert_down_route_prefix",
+          "milliseconds": 60.14940039062502,
+          "count": 48
+        },
+        {
+          "kernel": "_encode_bounded",
+          "milliseconds": 19.606465820312497,
+          "count": 48
+        },
+        {
+          "kernel": "sram_code_scheduled_norm",
+          "milliseconds": 18.415563476562504,
+          "count": 95
+        },
+        {
+          "kernel": "dense_qkv_exact_scale",
+          "milliseconds": 18.089403320312503,
+          "count": 48
+        },
+        {
+          "kernel": "_p800_prefill_proj",
+          "milliseconds": 16.901609375000003,
+          "count": 48
+        },
+        {
+          "kernel": "resident_selected",
+          "milliseconds": 16.243021484375017,
+          "count": 144
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_select_tn<signed char, long>(signed char const*, long const*, signed char*, long, long, long)",
+          "milliseconds": 12.62945605468752,
+          "count": 240
+        },
+        {
+          "kernel": "encode_prefill_o_vector",
+          "milliseconds": 11.477860351562502,
+          "count": 48
+        },
+        {
+          "kernel": "prefill_head_pipeline",
+          "milliseconds": 11.161593750000005,
+          "count": 96
+        },
+        {
+          "kernel": "@��C�",
+          "milliseconds": 11.0225478515625,
+          "count": 48
+        },
+        {
+          "kernel": "normalize",
+          "milliseconds": 10.194966796875,
+          "count": 48
+        },
+        {
+          "kernel": "quantize_vector",
+          "milliseconds": 8.667920898437497,
+          "count": 48
+        },
+        {
+          "kernel": "combine_routes",
+          "milliseconds": 8.38673828125,
+          "count": 48
+        },
+        {
+          "kernel": "read_pages",
+          "milliseconds": 7.269952148437498,
+          "count": 48
+        },
+        {
+          "kernel": "order_peaks_vector",
+          "milliseconds": 7.068798828124999,
+          "count": 48
+        },
+        {
+          "kernel": "copy_repaired",
+          "milliseconds": 6.615481445312499,
+          "count": 72
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_select_mt<int, long>(int const*, long const*, int*, long, long, long)",
+          "milliseconds": 6.185851562499989,
+          "count": 289
+        },
+        {
+          "kernel": "pack_prefill_kv",
+          "milliseconds": 5.7218388671875005,
+          "count": 96
+        },
+        {
+          "kernel": "_ZN7xinfer333infer_rotary_embedding_continuousI8bfloat16S1_lLb1",
+          "milliseconds": 5.323612304687498,
+          "count": 48
+        },
+        {
+          "kernel": "_ZN7xinfer321moe_softmax_topk_normI8bfloat16fiLb1EEEvPKT_PT1_PT",
+          "milliseconds": 4.801264648437503,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_select_tn<short, long>(short const*, long const*, short*, long, long, long)",
+          "milliseconds": 3.1841259765624983,
+          "count": 48
+        },
+        {
+          "kernel": "_quantize_packed_norm",
+          "milliseconds": 2.89799609375,
+          "count": 1
+        },
+        {
+          "kernel": "xpukernel_xpu3::broadcast_mtn_kl3(signed char const*, signed char*, long, long, long)",
+          "milliseconds": 2.2464423828125,
+          "count": 96
+        },
+        {
+          "kernel": "_rmsnorm",
+          "milliseconds": 2.1234619140625,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN10xblas_xpu319fc_bf16_rn_one_loopI27ArgsJL1_5089895436789239",
+          "milliseconds": 1.9483085937499995,
+          "count": 49
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu346sort_stable_int_idx_radix8_m_per_multi_clu",
+          "milliseconds": 1.6941328124999997,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_select_mt<long, long>(long const*, long const*, long*, long, long, long)",
+          "milliseconds": 1.4139111328124996,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::remainder_scalar<long>(long const*, long, long*, long)",
+          "milliseconds": 1.3538496093750012,
+          "count": 49
+        },
+        {
+          "kernel": "check",
+          "milliseconds": 1.118716796875,
+          "count": 48
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu311scatter_srcIiiLb0EEEvPKT_S3_PKT0_PS1_PKlS9",
+          "milliseconds": 1.0786777343750005,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_n_nk<2, false, float, float, float, float>(float const*, float const*)",
+          "milliseconds": 1.068634765625,
+          "count": 72
+        },
+        {
+          "kernel": "xpukernel_xpu3::memcpy_2d(char const*, long, char*, long, long, long)",
+          "milliseconds": 1.0075654296874987,
+          "count": 96
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<float, float16>(float const*, float16*, long)",
+          "milliseconds": 0.9924999999999998,
+          "count": 144
+        },
+        {
+          "kernel": "xpukernel_xpu3::strided_slice_copy2d(signed char const*, signed char*, long, long, long, long)",
+          "milliseconds": 0.9125624999999997,
+          "count": 48
+        },
+        {
+          "kernel": "_scale_chunk_max",
+          "milliseconds": 0.7994990234374997,
+          "count": 48
+        },
+        {
+          "kernel": "merge",
+          "milliseconds": 0.7764697265625002,
+          "count": 48
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu310reduce_mtnILi0EffEEvPKT0_PT1_lll11ReducePa",
+          "milliseconds": 0.7754072265624994,
+          "count": 106
+        },
+        {
+          "kernel": "_route_plan_bounded",
+          "milliseconds": 0.7704677734375001,
+          "count": 48
+        },
+        {
+          "kernel": "order_jobs",
+          "milliseconds": 0.7614619140625,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::transpose_0213_cluster<signed char>(signed char const*, signed char*, long, long, long, long)",
+          "milliseconds": 0.7064082031250004,
+          "count": 48
+        },
+        {
+          "kernel": "_raw_qscale",
+          "milliseconds": 0.5863378906249999,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<int, long>(int const*, long*, long)",
+          "milliseconds": 0.48318066406250026,
+          "count": 148
+        },
+        {
+          "kernel": "_route_extents_sorted",
+          "milliseconds": 0.4292304687500001,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<long, int>(long const*, int*, long)",
+          "milliseconds": 0.383146484375,
+          "count": 97
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<long, float>(long const*, float*, long)",
+          "milliseconds": 0.3811884765625004,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_scalar<2, float, float, false, float>(float const*, float*)",
+          "milliseconds": 0.3150966796874998,
+          "count": 108
+        },
+        {
+          "kernel": "void xpukernel_xpu3::clamp<float>(float const*, float*, long, float, float)",
+          "milliseconds": 0.2840439453125001,
+          "count": 120
+        },
+        {
+          "kernel": "prefill_boundary_norm",
+          "milliseconds": 0.248169921875,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_scalar<0, float, float, true, float>(float const*, float*)",
+          "milliseconds": 0.24104785156250016,
+          "count": 96
+        },
+        {
+          "kernel": "void xpukernel_xpu3::reduce_mt<3, float, float>(float const*, float*, long, long, ReduceParam)",
+          "milliseconds": 0.2360947265625003,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_scalar<3, float, float, true, float>(float const*, float*)",
+          "milliseconds": 0.22309375000000026,
+          "count": 48
+        },
+        {
+          "kernel": "xpukernel_xpu3::sort_stable_radix_convert_or_deconvert<signed char>",
+          "milliseconds": 0.22102832031250014,
+          "count": 96
+        },
+        {
+          "kernel": "void xpukernel_xpu3::log_nvidia_like<float>(float const*, float*, long)",
+          "milliseconds": 0.21409375000000025,
+          "count": 48
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi0EffffEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.19008886718750018,
+          "count": 48
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu39reduce_tnILi0EffEEvPKT0_PT1_lll11ReducePara",
+          "milliseconds": 0.18608886718750003,
+          "count": 38
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_mk_mnkILi3ELb1EffffEEvPKT1_PKT",
+          "milliseconds": 0.1840761718750001,
+          "count": 53
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu310reduce_mtnILi2EffEEvPKT0_PT1_lll11ReducePa",
+          "milliseconds": 0.17907128906250006,
+          "count": 53
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi2EffffEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.17102636718750008,
+          "count": 72
+        },
+        {
+          "kernel": "void xpukernel_xpu3::exp_fwd_kl<float>(float const*, float*, long)",
+          "milliseconds": 0.16802343750000007,
+          "count": 72
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_mk_mnkILi1ELb1EffffEEvPKT1_PKT",
+          "milliseconds": 0.15805078124999997,
+          "count": 53
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi2048EEEvPa12KernelPara",
+          "milliseconds": 0.1570595703125,
+          "count": 48
+        },
+        {
+          "kernel": "xpukernel_xpu3::memcpy_1d(char const*, char*, long)",
+          "milliseconds": 0.15004882812499995,
+          "count": 50
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<int, signed char>(int const*, signed char*, long)",
+          "milliseconds": 0.1400429687499999,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::constant<float>(char*, long, float)",
+          "milliseconds": 0.11601953124999999,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<signed char, int>(signed char const*, int*, long)",
+          "milliseconds": 0.10901269531250002,
+          "count": 48
+        },
+        {
+          "kernel": "_scale_guard_mask",
+          "milliseconds": 0.10400781250000005,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<float16, float>(float16 const*, float*, long)",
+          "milliseconds": 0.09000097656250006,
+          "count": 48
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu39reduce_tnILi2EffEEvPKT0_PT1_lll11ReducePara",
+          "milliseconds": 0.0720322265625,
+          "count": 19
+        },
+        {
+          "kernel": "void xpukernel_xpu3::host2device_async<32>(signed char*, KernelParams)",
+          "milliseconds": 0.06500000000000004,
+          "count": 52
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_k_nk<3, true, float, float, float, float>(float const*, float const*)",
+          "milliseconds": 0.0630244140625,
+          "count": 19
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_k_nk<1, true, float, float, float, float>(float const*, float const*)",
+          "milliseconds": 0.053014648437500006,
+          "count": 19
+        },
+        {
+          "kernel": "void xpukernel_xpu3::embedding_fwd<long>(long const*, char const*, char*, long, long, long, long)",
+          "milliseconds": 0.032021484375,
+          "count": 1
+        },
+        {
+          "kernel": "async_dma",
+          "milliseconds": 0.026007812499999998,
+          "count": 8
+        },
+        {
+          "kernel": "xpukernel_xpu3::strided_slice_single_dim_kl(signed char const*, signed char*, long, long, long, long, long, long, long)",
+          "milliseconds": 0.024009765625,
+          "count": 5
+        },
+        {
+          "kernel": "void xpukernel_xpu3::sort_large_m<long, long>(long const*, long*, long*, long, long, bool)",
+          "milliseconds": 0.0210126953125,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::reduce_1d<6, bool, bool>(bool const*, bool*, long, AuxParam)",
+          "milliseconds": 0.01200390625,
+          "count": 4
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi16EbbbbEEvPKT0_PKT3_PT",
+          "milliseconds": 0.01,
+          "count": 6
+        },
+        {
+          "kernel": "get_cluster_clock(unsigned long long volatile*)",
+          "milliseconds": 0.0080029296875,
+          "count": 2
+        },
+        {
+          "kernel": "xinfer3::infer_compute_slot_mapping(long const*, int const*, long const*, int const*, long, long, long, long, long, long, long, long)",
+          "milliseconds": 0.0060029296875,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_n1_1kILi0ELb0EllllEEvPKT1_PKT4",
+          "milliseconds": 0.0060029296875,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi12EllLb1EbEEvPKT0_PT3",
+          "milliseconds": 0.006001953125,
+          "count": 2
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi1024EEEvPa12KernelPara",
+          "milliseconds": 0.006001953125,
+          "count": 2
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi14EllLb1EbEEvPKT0_PT3",
+          "milliseconds": 0.004001953125,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi0EllllEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::arange<long, long>(long*, long, long, long)",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi1EllllEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::constant<int>(char*, long, int)",
+          "milliseconds": 0.002,
+          "count": 2
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi0EiiiiEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_scalar<1, int, int, true, int>(int const*, int*)",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cumsum_mt1<long>(long const*, long*, bool, bool, long, long)",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::clamp<int>(int const*, int*, long, int, int)",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi10EllLb0EbEEvPKT0_PT3",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi11EllLb1EbEEvPKT0_PT3",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi10EllblEEvPKT0_PKT3_PT",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi13EllLb1EbEEvPKT0_PT3",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi10EiiLb0EbEEvPKT0_PT3",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi512EEEvPa12KernelParam",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi8EEEvPa12KernelParamsI",
+          "milliseconds": 0.002,
+          "count": 2
+        },
+        {
+          "kernel": "void xpukernel_xpu3::host2device_async<64>(signed char*, KernelParams)",
+          "milliseconds": 0.002,
+          "count": 2
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_select_tn<short, int>(short const*, int const*, short*, long, long, long)",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpu3::host2device_async<32>(signed char*, KernelParams<32>, int)",
+          "milliseconds": 0.001,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi128EEEvPa12KernelParam",
+          "milliseconds": 0.001,
+          "count": 1
+        }
+      ]
+    },
+    "P3": {
+      "marked_ms": 1005.278154296875,
+      "busy_ms": 942.603783203125,
+      "summed_kernel_ms": 942.6037832031249,
+      "launched": 4112,
+      "kernels": [
+        {
+          "kernel": "p800_history_640_depth3",
+          "milliseconds": 547.8154326171875,
+          "count": 96
+        },
+        {
+          "kernel": "expert_gate_pair_swiglu",
+          "milliseconds": 69.24066406249997,
+          "count": 48
+        },
+        {
+          "kernel": "expert_down_route_prefix",
+          "milliseconds": 60.00530078124999,
+          "count": 48
+        },
+        {
+          "kernel": "resident_selected",
+          "milliseconds": 19.578366210937517,
+          "count": 104
+        },
+        {
+          "kernel": "_encode_bounded",
+          "milliseconds": 19.4993974609375,
+          "count": 48
+        },
+        {
+          "kernel": "cohort_calibrate_pipeline2",
+          "milliseconds": 19.42333007812499,
+          "count": 48
+        },
+        {
+          "kernel": "sram_code_scheduled_norm",
+          "milliseconds": 18.618701171875,
+          "count": 95
+        },
+        {
+          "kernel": "dense_qkv_exact_scale",
+          "milliseconds": 18.0934072265625,
+          "count": 48
+        },
+        {
+          "kernel": "compact_guard",
+          "milliseconds": 17.159769531250003,
+          "count": 48
+        },
+        {
+          "kernel": "_p800_prefill_proj",
+          "milliseconds": 16.911614257812495,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_select_tn<signed char, long>(signed char const*, long const*, signed char*, long, long, long)",
+          "milliseconds": 11.94405566406252,
+          "count": 192
+        },
+        {
+          "kernel": "normalize_scatter",
+          "milliseconds": 11.80807031249999,
+          "count": 48
+        },
+        {
+          "kernel": "encode_prefill_o_vector",
+          "milliseconds": 11.5739228515625,
+          "count": 48
+        },
+        {
+          "kernel": "prefill_head_pipeline",
+          "milliseconds": 11.162594726562505,
+          "count": 96
+        },
+        {
+          "kernel": "pack_prefill_query",
+          "milliseconds": 11.096597656249997,
+          "count": 48
+        },
+        {
+          "kernel": "read_kv_pages",
+          "milliseconds": 10.4061240234375,
+          "count": 48
+        },
+        {
+          "kernel": "combine_routes",
+          "milliseconds": 8.385733398437498,
+          "count": 48
+        },
+        {
+          "kernel": "order_peaks_vector",
+          "milliseconds": 7.104824218749998,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_select_mt<int, long>(int const*, long const*, int*, long, long, long)",
+          "milliseconds": 6.45501953124999,
+          "count": 289
+        },
+        {
+          "kernel": "pack_prefill_kv",
+          "milliseconds": 5.649787109375,
+          "count": 96
+        },
+        {
+          "kernel": "_ZN7xinfer333infer_rotary_embedding_continuousI8bfloat16S1_lLb1",
+          "milliseconds": 5.32961328125,
+          "count": 48
+        },
+        {
+          "kernel": "copy_repaired",
+          "milliseconds": 5.006392578124999,
+          "count": 52
+        },
+        {
+          "kernel": "_ZN7xinfer321moe_softmax_topk_normI8bfloat16fiLb1EEEvPKT_PT1_PT",
+          "milliseconds": 4.880320312499999,
+          "count": 48
+        },
+        {
+          "kernel": "_quantize_packed_norm",
+          "milliseconds": 2.8999970703125,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::transpose_0213_cluster<signed char>(signed char const*, signed char*, long, long, long, long)",
+          "milliseconds": 2.3545908203125006,
+          "count": 48
+        },
+        {
+          "kernel": "_rmsnorm",
+          "milliseconds": 2.1224619140625,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN10xblas_xpu319fc_bf16_rn_one_loopI27ArgsJL1_5089895436789239",
+          "milliseconds": 1.9433017578124998,
+          "count": 49
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu346sort_stable_int_idx_radix8_m_per_multi_clu",
+          "milliseconds": 1.7001357421874994,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::remainder_scalar<long>(long const*, long, long*, long)",
+          "milliseconds": 1.3518476562500015,
+          "count": 49
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_n_nk<2, false, float, float, float, float>(float const*, float const*)",
+          "milliseconds": 1.2117626953125002,
+          "count": 52
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu311scatter_srcIiiLb0EEEvPKT_S3_PKT0_PS1_PKlS9",
+          "milliseconds": 1.0786777343750005,
+          "count": 48
+        },
+        {
+          "kernel": "_scale_chunk_max",
+          "milliseconds": 0.9596015625000008,
+          "count": 48
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi3072EEEvPa12KernelPara",
+          "milliseconds": 0.882486328125,
+          "count": 96
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu310reduce_mtnILi0EffEEvPKT0_PT1_lll11ReducePa",
+          "milliseconds": 0.8344804687499997,
+          "count": 86
+        },
+        {
+          "kernel": "order_jobs",
+          "milliseconds": 0.7564570312500001,
+          "count": 48
+        },
+        {
+          "kernel": "_route_plan_bounded",
+          "milliseconds": 0.7524531250000005,
+          "count": 48
+        },
+        {
+          "kernel": "_raw_qscale",
+          "milliseconds": 0.5863378906249999,
+          "count": 48
+        },
+        {
+          "kernel": "_route_extents_sorted",
+          "milliseconds": 0.43723828125,
+          "count": 48
+        },
+        {
+          "kernel": "xpukernel_xpu3::broadcast_mtn_kl3(signed char const*, signed char*, long, long, long)",
+          "milliseconds": 0.43018554687499977,
+          "count": 96
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<long, float>(long const*, float*, long)",
+          "milliseconds": 0.3841875000000004,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<float, float16>(float const*, float16*, long)",
+          "milliseconds": 0.3770869140624997,
+          "count": 144
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<int, long>(int const*, long*, long)",
+          "milliseconds": 0.32011425781250025,
+          "count": 100
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_scalar<2, float, float, false, float>(float const*, float*)",
+          "milliseconds": 0.31409960937499987,
+          "count": 106
+        },
+        {
+          "kernel": "void xpukernel_xpu3::clamp<float>(float const*, float*, long, float, float)",
+          "milliseconds": 0.25104980468750027,
+          "count": 100
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_scalar<0, float, float, true, float>(float const*, float*)",
+          "milliseconds": 0.24004687500000016,
+          "count": 96
+        },
+        {
+          "kernel": "prefill_boundary_norm",
+          "milliseconds": 0.2391640625,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::reduce_mt<3, float, float>(float const*, float*, long, long, ReduceParam)",
+          "milliseconds": 0.2390947265625003,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_scalar<3, float, float, true, float>(float const*, float*)",
+          "milliseconds": 0.22609375000000026,
+          "count": 48
+        },
+        {
+          "kernel": "xpukernel_xpu3::sort_stable_radix_convert_or_deconvert<signed char>",
+          "milliseconds": 0.21902636718750015,
+          "count": 96
+        },
+        {
+          "kernel": "void xpukernel_xpu3::log_nvidia_like<float>(float const*, float*, long)",
+          "milliseconds": 0.21509375000000025,
+          "count": 48
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi0EffffEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.19609375000000018,
+          "count": 48
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_mk_mnkILi3ELb1EffffEEvPKT1_PKT",
+          "milliseconds": 0.16807519531250006,
+          "count": 43
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu310reduce_mtnILi2EffEEvPKT0_PT1_lll11ReducePa",
+          "milliseconds": 0.15706933593750003,
+          "count": 43
+        },
+        {
+          "kernel": "xpukernel_xpu3::memcpy_1d(char const*, char*, long)",
+          "milliseconds": 0.15505468749999995,
+          "count": 50
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<long, int>(long const*, int*, long)",
+          "milliseconds": 0.15105175781249996,
+          "count": 49
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_mk_mnkILi1ELb1EffffEEvPKT1_PKT",
+          "milliseconds": 0.148060546875,
+          "count": 43
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<int, signed char>(int const*, signed char*, long)",
+          "milliseconds": 0.1360390624999999,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::exp_fwd_kl<float>(float const*, float*, long)",
+          "milliseconds": 0.13002539062499996,
+          "count": 52
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi2EffffEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.11801367187500002,
+          "count": 52
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<signed char, int>(signed char const*, int*, long)",
+          "milliseconds": 0.1090126953125,
+          "count": 48
+        },
+        {
+          "kernel": "_scale_guard_mask",
+          "milliseconds": 0.10801171875,
+          "count": 48
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu39reduce_tnILi0EffEEvPKT0_PT1_lll11ReducePara",
+          "milliseconds": 0.10005078124999998,
+          "count": 18
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<float16, float>(float16 const*, float*, long)",
+          "milliseconds": 0.08900000000000007,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::host2device_async<32>(signed char*, KernelParams)",
+          "milliseconds": 0.06300000000000004,
+          "count": 51
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu39reduce_tnILi2EffEEvPKT0_PT1_lll11ReducePara",
+          "milliseconds": 0.036017578125,
+          "count": 9
+        },
+        {
+          "kernel": "void xpukernel_xpu3::embedding_fwd<long>(long const*, char const*, char*, long, long, long, long)",
+          "milliseconds": 0.0340224609375,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_k_nk<3, true, float, float, float, float>(float const*, float const*)",
+          "milliseconds": 0.031012695312499998,
+          "count": 9
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_k_nk<1, true, float, float, float, float>(float const*, float const*)",
+          "milliseconds": 0.0260078125,
+          "count": 9
+        },
+        {
+          "kernel": "async_dma",
+          "milliseconds": 0.024005859375,
+          "count": 8
+        },
+        {
+          "kernel": "xpukernel_xpu3::strided_slice_single_dim_kl(signed char const*, signed char*, long, long, long, long, long, long, long)",
+          "milliseconds": 0.023009765624999998,
+          "count": 5
+        },
+        {
+          "kernel": "void xpukernel_xpu3::sort_large_m<long, long>(long const*, long*, long*, long, long, bool)",
+          "milliseconds": 0.022013671875,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi16EbbbbEEvPKT0_PKT3_PT",
+          "milliseconds": 0.012,
+          "count": 6
+        },
+        {
+          "kernel": "void xpukernel_xpu3::reduce_1d<6, bool, bool>(bool const*, bool*, long, AuxParam)",
+          "milliseconds": 0.0110029296875,
+          "count": 4
+        },
+        {
+          "kernel": "get_cluster_clock(unsigned long long volatile*)",
+          "milliseconds": 0.009003906249999999,
+          "count": 2
+        },
+        {
+          "kernel": "xinfer3::infer_compute_slot_mapping(long const*, int const*, long const*, int const*, long, long, long, long, long, long, long, long)",
+          "milliseconds": 0.0060029296875,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_n1_1kILi0ELb0EllllEEvPKT1_PKT4",
+          "milliseconds": 0.0060029296875,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi12EllLb1EbEEvPKT0_PT3",
+          "milliseconds": 0.006001953125,
+          "count": 2
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi14EllLb1EbEEvPKT0_PT3",
+          "milliseconds": 0.004001953125,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::constant<int>(char*, long, int)",
+          "milliseconds": 0.004,
+          "count": 2
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi8EEEvPa12KernelParamsI",
+          "milliseconds": 0.004,
+          "count": 3
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi0EllllEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::arange<long, long>(long*, long, long, long)",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi1EllllEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi13EllLb1EbEEvPKT0_PT3",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi1024EEEvPa12KernelPara",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_select_tn<short, int>(short const*, int const*, short*, long, long, long)",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi0EiiiiEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_scalar<1, int, int, true, int>(int const*, int*)",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cumsum_mt1<long>(long const*, long*, bool, bool, long, long)",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::clamp<int>(int const*, int*, long, int, int)",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi10EllLb0EbEEvPKT0_PT3",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi11EllLb1EbEEvPKT0_PT3",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi10EllblEEvPKT0_PKT3_PT",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi10EiiLb0EbEEvPKT0_PT3",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi512EEEvPa12KernelParam",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi256EEEvPa12KernelParam",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi128EEEvPa12KernelParam",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpu3::host2device_async<32>(signed char*, KernelParams<32>, int)",
+          "milliseconds": 0.001,
+          "count": 1
+        }
+      ]
+    },
+    "P4": {
+      "marked_ms": 1229.5865869140625,
+      "busy_ms": 1165.75645703125,
+      "summed_kernel_ms": 1165.756457031249,
+      "launched": 4230,
+      "kernels": [
+        {
+          "kernel": "p800_history_640_depth3",
+          "milliseconds": 752.0691777343743,
+          "count": 96
+        },
+        {
+          "kernel": "expert_gate_pair_swiglu",
+          "milliseconds": 69.2676845703125,
+          "count": 48
+        },
+        {
+          "kernel": "expert_down_route_prefix",
+          "milliseconds": 60.130380859374995,
+          "count": 48
+        },
+        {
+          "kernel": "resident_selected",
+          "milliseconds": 33.30879882812501,
+          "count": 124
+        },
+        {
+          "kernel": "_encode_bounded",
+          "milliseconds": 19.621478515625,
+          "count": 48
+        },
+        {
+          "kernel": "cohort_calibrate_pipeline2",
+          "milliseconds": 19.43133691406249,
+          "count": 48
+        },
+        {
+          "kernel": "dense_qkv_exact_scale",
+          "milliseconds": 18.087401367187503,
+          "count": 48
+        },
+        {
+          "kernel": "sram_code_scheduled_norm",
+          "milliseconds": 17.642042968749998,
+          "count": 95
+        },
+        {
+          "kernel": "compact_guard",
+          "milliseconds": 17.1397607421875,
+          "count": 48
+        },
+        {
+          "kernel": "_p800_prefill_proj",
+          "milliseconds": 16.914615234374995,
+          "count": 48
+        },
+        {
+          "kernel": "read_kv_pages",
+          "milliseconds": 13.563307617187501,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_select_tn<signed char, long>(signed char const*, long const*, signed char*, long, long, long)",
+          "milliseconds": 11.901030273437517,
+          "count": 192
+        },
+        {
+          "kernel": "normalize_scatter",
+          "milliseconds": 11.809076171874993,
+          "count": 48
+        },
+        {
+          "kernel": "encode_prefill_o_vector",
+          "milliseconds": 11.350767578124998,
+          "count": 48
+        },
+        {
+          "kernel": "prefill_head_pipeline",
+          "milliseconds": 11.164595703125004,
+          "count": 96
+        },
+        {
+          "kernel": "pack_prefill_query",
+          "milliseconds": 11.091593749999998,
+          "count": 48
+        },
+        {
+          "kernel": "combine_routes",
+          "milliseconds": 8.372728515624999,
+          "count": 48
+        },
+        {
+          "kernel": "order_peaks_vector",
+          "milliseconds": 7.088808593750001,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_select_mt<int, long>(int const*, long const*, int*, long, long, long)",
+          "milliseconds": 6.49104589843749,
+          "count": 289
+        },
+        {
+          "kernel": "copy_repaired",
+          "milliseconds": 6.335299804687499,
+          "count": 62
+        },
+        {
+          "kernel": "pack_prefill_kv",
+          "milliseconds": 5.649785156250001,
+          "count": 96
+        },
+        {
+          "kernel": "_ZN7xinfer333infer_rotary_embedding_continuousI8bfloat16S1_lLb1",
+          "milliseconds": 5.324611328125,
+          "count": 48
+        },
+        {
+          "kernel": "_ZN7xinfer321moe_softmax_topk_normI8bfloat16fiLb1EEEvPKT_PT1_PT",
+          "milliseconds": 4.808271484375,
+          "count": 48
+        },
+        {
+          "kernel": "_quantize_packed_norm",
+          "milliseconds": 2.8999970703125,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::transpose_0213_cluster<signed char>(signed char const*, signed char*, long, long, long, long)",
+          "milliseconds": 2.3605917968750005,
+          "count": 48
+        },
+        {
+          "kernel": "_rmsnorm",
+          "milliseconds": 2.1204599609375,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_n_nk<2, false, float, float, float, float>(float const*, float const*)",
+          "milliseconds": 2.0003027343749995,
+          "count": 62
+        },
+        {
+          "kernel": "_ZN10xblas_xpu319fc_bf16_rn_one_loopI27ArgsJL1_5089895436789239",
+          "milliseconds": 1.9593134765624995,
+          "count": 49
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu346sort_stable_int_idx_radix8_m_per_multi_clu",
+          "milliseconds": 1.6971357421875002,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::remainder_scalar<long>(long const*, long, long*, long)",
+          "milliseconds": 1.361857421875001,
+          "count": 49
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu310reduce_mtnILi0EffEEvPKT0_PT1_lll11ReducePa",
+          "milliseconds": 1.2837626953124996,
+          "count": 104
+        },
+        {
+          "kernel": "_scale_chunk_max",
+          "milliseconds": 1.0916855468750002,
+          "count": 48
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu311scatter_srcIiiLb0EEEvPKT_S3_PKT0_PS1_PKlS9",
+          "milliseconds": 1.0796787109375003,
+          "count": 48
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi3072EEEvPa12KernelPara",
+          "milliseconds": 0.882486328125,
+          "count": 96
+        },
+        {
+          "kernel": "order_jobs",
+          "milliseconds": 0.7604609375000001,
+          "count": 48
+        },
+        {
+          "kernel": "_route_plan_bounded",
+          "milliseconds": 0.7564550781250002,
+          "count": 48
+        },
+        {
+          "kernel": "_raw_qscale",
+          "milliseconds": 0.5893408203125,
+          "count": 48
+        },
+        {
+          "kernel": "_route_extents_sorted",
+          "milliseconds": 0.43423535156250004,
+          "count": 48
+        },
+        {
+          "kernel": "xpukernel_xpu3::broadcast_mtn_kl3(signed char const*, signed char*, long, long, long)",
+          "milliseconds": 0.4341884765624998,
+          "count": 96
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<float, float16>(float const*, float16*, long)",
+          "milliseconds": 0.3911005859374995,
+          "count": 144
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<long, float>(long const*, float*, long)",
+          "milliseconds": 0.3781884765625004,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_scalar<2, float, float, false, float>(float const*, float*)",
+          "milliseconds": 0.32210937499999986,
+          "count": 105
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<int, long>(int const*, long*, long)",
+          "milliseconds": 0.3091044921875002,
+          "count": 100
+        },
+        {
+          "kernel": "void xpukernel_xpu3::clamp<float>(float const*, float*, long, float, float)",
+          "milliseconds": 0.2750556640625002,
+          "count": 110
+        },
+        {
+          "kernel": "prefill_boundary_norm",
+          "milliseconds": 0.2471689453125,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_scalar<0, float, float, true, float>(float const*, float*)",
+          "milliseconds": 0.24204882812500017,
+          "count": 96
+        },
+        {
+          "kernel": "void xpukernel_xpu3::reduce_mt<3, float, float>(float const*, float*, long, long, ReduceParam)",
+          "milliseconds": 0.24109863281250027,
+          "count": 48
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_mk_mnkILi3ELb1EffffEEvPKT1_PKT",
+          "milliseconds": 0.2321015625000003,
+          "count": 52
+        },
+        {
+          "kernel": "void xpukernel_xpu3::log_nvidia_like<float>(float const*, float*, long)",
+          "milliseconds": 0.22209375000000026,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_scalar<3, float, float, true, float>(float const*, float*)",
+          "milliseconds": 0.22109472656250023,
+          "count": 48
+        },
+        {
+          "kernel": "xpukernel_xpu3::sort_stable_radix_convert_or_deconvert<signed char>",
+          "milliseconds": 0.2200273437500002,
+          "count": 96
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu310reduce_mtnILi2EffEEvPKT0_PT1_lll11ReducePa",
+          "milliseconds": 0.2111005859375002,
+          "count": 52
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_mk_mnkILi1ELb1EffffEEvPKT1_PKT",
+          "milliseconds": 0.2090976562500002,
+          "count": 52
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi0EffffEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.19208984375000016,
+          "count": 48
+        },
+        {
+          "kernel": "xpukernel_xpu3::memcpy_1d(char const*, char*, long)",
+          "milliseconds": 0.1610595703125,
+          "count": 50
+        },
+        {
+          "kernel": "void xpukernel_xpu3::exp_fwd_kl<float>(float const*, float*, long)",
+          "milliseconds": 0.16103613281249995,
+          "count": 62
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<long, int>(long const*, int*, long)",
+          "milliseconds": 0.1550556640625,
+          "count": 49
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi2EffffEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.15202734375000007,
+          "count": 62
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<int, signed char>(int const*, signed char*, long)",
+          "milliseconds": 0.1400429687499999,
+          "count": 48
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu39reduce_tnILi0EffEEvPKT0_PT1_lll11ReducePara",
+          "milliseconds": 0.12205957031249999,
+          "count": 20
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<signed char, int>(signed char const*, int*, long)",
+          "milliseconds": 0.1090126953125,
+          "count": 48
+        },
+        {
+          "kernel": "_scale_guard_mask",
+          "milliseconds": 0.10701074218750002,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<float16, float>(float16 const*, float*, long)",
+          "milliseconds": 0.08600000000000006,
+          "count": 48
+        },
+        {
+          "kernel": "void xpukernel_xpu3::host2device_async<32>(signed char*, KernelParams)",
+          "milliseconds": 0.06900000000000005,
+          "count": 51
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu39reduce_tnILi2EffEEvPKT0_PT1_lll11ReducePara",
+          "milliseconds": 0.04001953125,
+          "count": 10
+        },
+        {
+          "kernel": "void xpukernel_xpu3::embedding_fwd<long>(long const*, char const*, char*, long, long, long, long)",
+          "milliseconds": 0.0330224609375,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_k_nk<3, true, float, float, float, float>(float const*, float const*)",
+          "milliseconds": 0.032011718749999994,
+          "count": 10
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_k_nk<1, true, float, float, float, float>(float const*, float const*)",
+          "milliseconds": 0.0280078125,
+          "count": 10
+        },
+        {
+          "kernel": "async_dma",
+          "milliseconds": 0.026007812499999998,
+          "count": 8
+        },
+        {
+          "kernel": "xpukernel_xpu3::strided_slice_single_dim_kl(signed char const*, signed char*, long, long, long, long, long, long, long)",
+          "milliseconds": 0.022009765625,
+          "count": 5
+        },
+        {
+          "kernel": "void xpukernel_xpu3::sort_large_m<long, long>(long const*, long*, long*, long, long, bool)",
+          "milliseconds": 0.0210126953125,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi16EbbbbEEvPKT0_PKT3_PT",
+          "milliseconds": 0.0130009765625,
+          "count": 6
+        },
+        {
+          "kernel": "void xpukernel_xpu3::reduce_1d<6, bool, bool>(bool const*, bool*, long, AuxParam)",
+          "milliseconds": 0.01200390625,
+          "count": 4
+        },
+        {
+          "kernel": "xinfer3::infer_compute_slot_mapping(long const*, int const*, long const*, int const*, long, long, long, long, long, long, long, long)",
+          "milliseconds": 0.00700390625,
+          "count": 1
+        },
+        {
+          "kernel": "get_cluster_clock(unsigned long long volatile*)",
+          "milliseconds": 0.007002929687499999,
+          "count": 2
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi12EllLb1EbEEvPKT0_PT3",
+          "milliseconds": 0.007002929687499999,
+          "count": 2
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_n1_1kILi0ELb0EllllEEvPKT1_PKT4",
+          "milliseconds": 0.0060029296875,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi1024EEEvPa12KernelPara",
+          "milliseconds": 0.006001953125,
+          "count": 2
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi14EllLb1EbEEvPKT0_PT3",
+          "milliseconds": 0.004001953125,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi0EllllEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cumsum_mt1<long>(long const*, long*, bool, bool, long, long)",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::arange<long, long>(long*, long, long, long)",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi1EllllEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi11EllLb1EbEEvPKT0_PT3",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi10EllblEEvPKT0_PKT3_PT",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi13EllLb1EbEEvPKT0_PT3",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::constant<int>(char*, long, int)",
+          "milliseconds": 0.002,
+          "count": 2
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi0EiiiiEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpu3::host2device_async<32>(signed char*, KernelParams<32>, int)",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::clamp<int>(int const*, int*, long, int, int)",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi10EllLb0EbEEvPKT0_PT3",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi10EiiLb0EbEEvPKT0_PT3",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi512EEEvPa12KernelParam",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi8EEEvPa12KernelParamsI",
+          "milliseconds": 0.002,
+          "count": 2
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_select_tn<short, int>(short const*, int const*, short*, long, long, long)",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_scalar<1, int, int, true, int>(int const*, int*)",
+          "milliseconds": 0.001,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317host2device_asyncILi256EEEvPa12KernelParam",
+          "milliseconds": 0.001,
+          "count": 1
+        }
+      ]
+    },
+    "D": {
+      "marked_ms": 1378.8458535156242,
+      "busy_ms": 1287.2438046875,
+      "summed_kernel_ms": 1287.243804687529,
+      "launched": 108097,
+      "kernels": [
+        {
+          "kernel": "_rectangular_gemm",
+          "milliseconds": 306.10692285159723,
+          "count": 24384
+        },
+        {
+          "kernel": "pv_one_launch",
+          "milliseconds": 195.23870312500492,
+          "count": 6096
+        },
+        {
+          "kernel": "qk_reuse_query_staged",
+          "milliseconds": 159.55586035157262,
+          "count": 6096
+        },
+        {
+          "kernel": "bridge",
+          "milliseconds": 107.49259863280633,
+          "count": 6096
+        },
+        {
+          "kernel": "_ZN10xblas_xpu317fc_bf16_rn_km_nmkI27ArgsJL1_747868772494187741",
+          "milliseconds": 91.864158203125,
+          "count": 127
+        },
+        {
+          "kernel": "_swiglu_int8",
+          "milliseconds": 63.96073437499382,
+          "count": 6096
+        },
+        {
+          "kernel": "merge_encode_o",
+          "milliseconds": 55.684534179684114,
+          "count": 6096
+        },
+        {
+          "kernel": "_rmsnorm_decode_split",
+          "milliseconds": 50.0046103515624,
+          "count": 12192
+        },
+        {
+          "kernel": "_decode_qk_norm_rope",
+          "milliseconds": 47.5998515625042,
+          "count": 6096
+        },
+        {
+          "kernel": "_ZN7xinfer329moe_softmax_topk_norm_small_mI8bfloat16fiLb1ELi4EE",
+          "milliseconds": 43.938671874997695,
+          "count": 6096
+        },
+        {
+          "kernel": "_ZN10xblas_xpu319fc_bf16_rn_one_loopI27ArgsJL1_7478687724941877",
+          "milliseconds": 42.976630859371056,
+          "count": 6096
+        },
+        {
+          "kernel": "page_weights_shared",
+          "milliseconds": 40.16533691405967,
+          "count": 6096
+        },
+        {
+          "kernel": "combine_decode_routes",
+          "milliseconds": 35.326622070313604,
+          "count": 6096
+        },
+        {
+          "kernel": "pack_decode_native",
+          "milliseconds": 31.231919921873896,
+          "count": 6096
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_add<int, long>(int const*, int, int*, long const*, long, long, long)",
+          "milliseconds": 4.895041015624986,
+          "count": 254
+        },
+        {
+          "kernel": "publish_packet",
+          "milliseconds": 1.5639111328125004,
+          "count": 126
+        },
+        {
+          "kernel": "get_cluster_clock(unsigned long long volatile*)",
+          "milliseconds": 1.554659179687499,
+          "count": 381
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi16EbbbbEEvPKT0_PKT3_PT",
+          "milliseconds": 0.7550058593750005,
+          "count": 381
+        },
+        {
+          "kernel": "void xpukernel_xpu3::clamp<int>(int const*, int*, long, int, int)",
+          "milliseconds": 0.7510078125000005,
+          "count": 381
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<bool, int>(bool const*, int*, long)",
+          "milliseconds": 0.5860761718749995,
+          "count": 254
+        },
+        {
+          "kernel": "void xpukernel_xpu3::arange<int, long>(int*, long, long, long)",
+          "milliseconds": 0.5580478515624998,
+          "count": 254
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu315tensor_calc_1_kILi1ELb0EiiiiEEvPKT1_PKT4_P",
+          "milliseconds": 0.5572480468750005,
+          "count": 127
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi13EiiLb1EbEEvPKT0_PT3",
+          "milliseconds": 0.5140107421875003,
+          "count": 254
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<int, long>(int const*, long*, long)",
+          "milliseconds": 0.4840019531250004,
+          "count": 256
+        },
+        {
+          "kernel": "_rmsnorm",
+          "milliseconds": 0.44218359375,
+          "count": 127
+        },
+        {
+          "kernel": "void xpukernel_xpu3::constant<int>(char*, long, int)",
+          "milliseconds": 0.40700292968750035,
+          "count": 256
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_n1_1kILi13ELb1EiibiEEvPKT1_PKT",
+          "milliseconds": 0.39213476562499944,
+          "count": 127
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_n_nk<0, false, int, int, int, int>(int const*, int const*)",
+          "milliseconds": 0.3761191406249994,
+          "count": 127
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_select_tn<short, int>(short const*, int const*, short*, long, long, long)",
+          "milliseconds": 0.3320761718749998,
+          "count": 127
+        },
+        {
+          "kernel": "void xpukernel_xpu3::embedding_fwd<long>(long const*, char const*, char*, long, long, long, long)",
+          "milliseconds": 0.29904394531249995,
+          "count": 127
+        },
+        {
+          "kernel": "async_dma",
+          "milliseconds": 0.29802929687500007,
+          "count": 134
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<int, float>(int const*, float*, long)",
+          "milliseconds": 0.2840292968750001,
+          "count": 127
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi12EiiLb1EbEEvPKT0_PT3",
+          "milliseconds": 0.2590068359375002,
+          "count": 127
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi22EaiiiEEvPKT0_PKT3_PT",
+          "milliseconds": 0.2570039062500002,
+          "count": 127
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu318tensor_calc_scalarILi10EiiLb0EbEEvPKT0_PT3",
+          "milliseconds": 0.2550039062500002,
+          "count": 127
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_scalar<2, int, int, false, int>(int const*, int*)",
+          "milliseconds": 0.2540029296875002,
+          "count": 127
+        },
+        {
+          "kernel": "xinfer3::infer_compute_slot_mapping(long const*, int const*, long const*, int const*, long, long, long, long, long, long, long, long)",
+          "milliseconds": 0.004001953125,
+          "count": 1
+        },
+        {
+          "kernel": "xpukernel_xpu3::memcpy_1d(char const*, char*, long)",
+          "milliseconds": 0.004,
+          "count": 2
+        },
+        {
+          "kernel": "void xpukernel_xpu3::index_select_mt<int, long>(int const*, long const*, int*, long, long, long)",
+          "milliseconds": 0.0030009765625,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi0EllllEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "_ZN14xpukernel_xpu317tensor_calc_basicILi0EiiiiEEvPKT0_PKT3_PT2",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::tensor_calc_scalar<1, int, int, true, int>(int const*, int*)",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cumsum_mt1<long>(long const*, long*, bool, bool, long, long)",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpukernel_xpu3::cluster_cast_kl3<long, int>(long const*, int*, long)",
+          "milliseconds": 0.002,
+          "count": 1
+        },
+        {
+          "kernel": "void xpu3::host2device_async<32>(signed char*, KernelParams<32>, int)",
+          "milliseconds": 0.001,
+          "count": 1
+        }
+      ]
+    }
+  }
+}

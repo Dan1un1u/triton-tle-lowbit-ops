@@ -1,0 +1,195 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline float32x16_t masked(int lanes, float32x16_t value, float32x16_t fallback) {
+    const auto x = __builtin_bit_cast(uint32x16_t, value);
+    const auto y = __builtin_bit_cast(uint32x16_t, fallback);
+    return __builtin_bit_cast(float32x16_t, svor_uint32x16_mh(0u, x, y, lanes));
+}
+
+static __device__ inline float32x16_t exp_nonpositive(float32x16_t x) {
+    const float32x16_t z = vvmax_float32x16((float32x16_t)-126.f, x * 1.4426950408889634f);
+    const int32x16_t i = vfloat2fix_rd(z);
+    const float32x16_t f = z - vfix2float(i);
+    const float32x16_t base = __builtin_bit_cast(float32x16_t, (i + 127) << 23);
+    const float32x16_t value = base * (1.f + f * (0.6931471806f + f * (0.2402265070f
+        + f * (0.0555041087f + f * (0.0096181291f + f * 0.0013333558f)))));
+    return value;
+}
+
+template <bool dense_visit>
+static __device__ inline void pair_rows(
+        const unsigned short* raw,float* logits,const float* ks,const float* vs,const float* visits,
+        const float* qs,unsigned short* coeff,float* sums,float* output_stats,
+        float scale) {
+    constexpr int width=128;
+    const float q0=qs[0]*scale;
+    const float q1=qs[1]*scale;
+    float32x16_t top0=(float32x16_t)-65504.f;
+    float32x16_t top1=(float32x16_t)-65504.f;
+    for (int block=0;block<width;block+=32) {
+        const auto packed0=vload_lm_float16x32_mz(raw+block,-1);
+        const auto packed1=vload_lm_float16x32_mz(raw+width+block,-1);
+        #pragma clang loop unroll(full)
+        for (int half=0;half<2;++half) {
+            const int j=block+16*half;
+            const auto k=vload_lm_float32x16_mz(ks+j,-1);
+            auto a=half==0 ? vfp162float_l(packed0) : vfp162float_h(packed0);
+            auto b=half==0 ? vfp162float_l(packed1) : vfp162float_h(packed1);
+            a=((a*160000.f)*q0)*k;
+            b=((b*160000.f)*q1)*k;
+            if constexpr (dense_visit) {
+                const int valid=svlt_int32x16(0,__builtin_bit_cast(int32x16_t,vload_lm_float32x16_mz(visits+j,-1)));
+                a=masked(valid,a,(float32x16_t)-65504.f);
+                b=masked(valid,b,(float32x16_t)-65504.f);
+            }
+            top0=vvmax_float32x16(top0,a);
+            top1=vvmax_float32x16(top1,b);
+            vstore_lm_float32x16_mz(logits+j,a,-1);
+            vstore_lm_float32x16_mz(logits+width+j,b,-1);
+        }
+    }
+    const float peak0=vrmax_float32x16(top0);
+    const float peak1=vrmax_float32x16(top1);
+    mfence_lm_gm();
+    float32x16_t mass0=(float32x16_t)0.f;
+    float32x16_t mass1=(float32x16_t)0.f;
+    for (int j=0;j<width;j+=32) {
+        auto a0=exp_nonpositive(vload_lm_float32x16_mz(logits+j,-1)-peak0);
+        auto a1=exp_nonpositive(vload_lm_float32x16_mz(logits+j+16,-1)-peak0);
+        auto b0=exp_nonpositive(vload_lm_float32x16_mz(logits+width+j,-1)-peak1);
+        auto b1=exp_nonpositive(vload_lm_float32x16_mz(logits+width+j+16,-1)-peak1);
+        auto scale0=vload_lm_float32x16_mz(vs+j,-1);
+        auto scale1=vload_lm_float32x16_mz(vs+j+16,-1);
+        float16x32_t p0,p1;
+        if constexpr (dense_visit) {
+            const auto v0=vload_lm_float32x16_mz(visits+j,-1);
+            const auto v1=vload_lm_float32x16_mz(visits+j+16,-1);
+            const int ok0=svlt_int32x16(0,__builtin_bit_cast(int32x16_t,v0));
+            const int ok1=svlt_int32x16(0,__builtin_bit_cast(int32x16_t,v1));
+            a0=masked(ok0,a0,(float32x16_t)0.f);
+            a1=masked(ok1,a1,(float32x16_t)0.f);
+            b0=masked(ok0,b0,(float32x16_t)0.f);
+            b1=masked(ok1,b1,(float32x16_t)0.f);
+            mass0+=a0*v0+a1*v1;
+            mass1+=b0*v0+b1*v1;
+            const auto r0=vfloat2fp16_lh(a0,a1);
+            const auto r1=vfloat2fp16_lh(b0,b1);
+            p0=vfloat2fp16_lh(vfp162float_l(r0)*v0,vfp162float_h(r0)*v1);
+            p1=vfloat2fp16_lh(vfp162float_l(r1)*v0,vfp162float_h(r1)*v1);
+            scale0=masked(ok0,scale0,(float32x16_t)0.f);
+            scale1=masked(ok1,scale1,(float32x16_t)0.f);
+        } else {
+            mass0+=a0+a1;
+            mass1+=b0+b1;
+            p0=vfloat2fp16_lh(a0,a1);
+            p1=vfloat2fp16_lh(b0,b1);
+        }
+        vstore_lm_float16x32_mz(coeff+j,vfloat2fp16_lh(vfp162float_l(p0)*scale0,
+                                                       vfp162float_h(p0)*scale1),-1);
+        vstore_lm_float16x32_mz(coeff+width+j,vfloat2fp16_lh(vfp162float_l(p1)*scale0,
+                                                             vfp162float_h(p1)*scale1),-1);
+    }
+    vstore_lm_float32x16_mz(sums,mass0,-1);
+    vstore_lm_float32x16_mz(sums+16,mass1,-1);
+    mfence_lm_gm();
+    float den0=0.f;
+    float den1=0.f;
+    for (int lane=0;lane<16;++lane) {
+        den0+=sums[lane];
+        den1+=sums[lane+16];
+    }
+    output_stats[0]=peak0;
+    output_stats[1]=den0;
+    output_stats[2]=peak1;
+    output_stats[3]=den1;
+}
+
+template <int Heads, bool PageMajor = false, bool PackedStats = false>
+static __device__ void grouped_bridge(
+    _global_ptr_ const unsigned short* scores, _global_ptr_ const float* query_steps,
+    _global_ptr_ const float* key_steps, _global_ptr_ const float* value_steps,
+    _global_ptr_ const float* counts, _global_ptr_ unsigned short* weights,
+    _global_ptr_ float* peaks, _global_ptr_ float* masses, int task, int tile,
+    float scale, int stride) {
+    constexpr int pages = 260;
+    constexpr int width = 128;
+    constexpr int groups = (32 / Heads) * pages;
+    __local__ __attribute__((aligned(64))) unsigned short raw[Heads * width];
+    __local__ __attribute__((aligned(64))) float logits[2 * width];
+    __local__ __attribute__((aligned(64))) float ks[width];
+    __local__ __attribute__((aligned(64))) float vs[width];
+    __local__ __attribute__((aligned(64))) float visits[width];
+    __local__ __attribute__((aligned(64))) float sums[32];
+    __local__ float qs[Heads];
+    __local__ __attribute__((aligned(64))) float stats[2 * Heads];
+    const int first = task * tile;
+    const int end = first + tile < groups ? first + tile : groups;
+    for (int item = first + core_id(); item < end; item += core_num()) {
+        const int page = item % pages;
+        const int first_head = (item / pages) * Heads;
+        const int loc = page * stride + (first_head / 8) * width;
+        // All Heads here share the physical page, KV head, scales, and visit counts.
+        GM2LM_ASYNC(key_steps + loc, ks, sizeof(ks));
+        GM2LM_ASYNC(value_steps + loc, vs, sizeof(vs));
+        GM2LM_ASYNC(counts + page * width, visits, sizeof(visits));
+        GM2LM_ASYNC(query_steps + first_head, qs, sizeof(qs));
+        if constexpr (PageMajor) {
+            GM2LM_ASYNC(scores + (page * 32 + first_head) * width, raw, sizeof(raw));
+        } else {
+            for (int h = 0; h < Heads; ++h) {
+                const int row = (first_head + h) * pages + page;
+                GM2LM_ASYNC(scores + row * width, raw + h * width, width * sizeof(unsigned short));
+            }
+        }
+        mfence_lm_gm();
+        // pair_rows finishes reading the scores before storing the coefficients.
+        // Reuse the score tile once each pair has produced its logits.
+        const bool whole_page = visits[0] == 1.f && visits[width-1] == 1.f;
+        if (whole_page) {
+            for (int h = 0; h < Heads; h += 2) {
+                pair_rows<false>(raw + h * width, logits, ks, vs, visits, qs + h,
+                                 raw + h * width, sums, stats + 2 * h, scale);
+            }
+        } else {
+            for (int h = 0; h < Heads; h += 2) {
+                pair_rows<true>(raw + h * width, logits, ks, vs, visits, qs + h,
+                                raw + h * width, sums, stats + 2 * h, scale);
+            }
+        }
+        mfence_lm_gm();
+        for (int h = 0; h < Heads; ++h) {
+            const int row = (first_head + h) * pages + page;
+            LM2GM_ASYNC(raw + h * width, weights + row * width, width * sizeof(unsigned short));
+            if constexpr (!PackedStats) {
+                LM2GM_ASYNC(stats + 2 * h, peaks + row, sizeof(float));
+                LM2GM_ASYNC(stats + 2 * h + 1, masses + row, sizeof(float));
+            }
+        }
+        if constexpr (PackedStats) {
+            LM2GM_ASYNC(stats, peaks + item * 2 * Heads, sizeof(stats));
+        }
+        mfence_lm_gm();
+    }
+}
+
+extern "C" __device__ void decode_pair_fp16_bridge_group8_page(
+    _global_ptr_ const unsigned short* scores, _global_ptr_ const float* query_steps,
+    _global_ptr_ const float* key_steps, _global_ptr_ const float* value_steps,
+    _global_ptr_ const float* counts, _global_ptr_ unsigned short* weights,
+    _global_ptr_ float* peaks, _global_ptr_ float* masses, int task, int tile,
+    float scale, int stride) {
+    grouped_bridge<8, true>(scores, query_steps, key_steps, value_steps, counts, weights,
+                          peaks, masses, task, tile, scale, stride);
+}
+
+
+extern "C" __device__ void decode_pair_fp16_bridge_group8_stats(
+    _global_ptr_ const unsigned short* scores, _global_ptr_ const float* query_steps,
+    _global_ptr_ const float* key_steps, _global_ptr_ const float* value_steps,
+    _global_ptr_ const float* counts, _global_ptr_ unsigned short* weights,
+    _global_ptr_ float* packed_stats, _global_ptr_ float* unused, int task, int tile,
+    float scale, int stride) {
+    grouped_bridge<8, true, true>(scores, query_steps, key_steps, value_steps, counts, weights,
+                                  packed_stats, unused, task, tile, scale, stride);
+}

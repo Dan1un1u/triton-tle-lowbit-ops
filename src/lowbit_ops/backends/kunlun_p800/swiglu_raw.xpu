@@ -1,0 +1,107 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline float32x16_t abs_lanes(float32x16_t value) {
+    return __builtin_bit_cast(float32x16_t,
+         __builtin_bit_cast(uint32x16_t, value) & 0x7fffffffu);
+}
+
+static __device__ inline float32x16_t silu_mul(float32x16_t g, float32x16_t up) {
+    float32x16_t t = vvmax_float32x16((float32x16_t)-126.0f,
+                                     abs_lanes(g) * -1.4426950408889634f);
+    int32x16_t exponent = vfloat2fix_rd(t);
+    float32x16_t f = t - vfix2float(exponent);
+    const float32x16_t base = __builtin_bit_cast(float32x16_t, (exponent + 127) << 23);
+    const float32x16_t exp_value = base * (1.f + f * (0.6931471806f + f * (0.2402265070f
+        + f * (0.0555041087f + f * (0.0096181291f + f * 0.0013333558f)))));
+    const uint32x16_t abs_bits = __builtin_bit_cast(uint32x16_t,g)&0x7fffffffu;
+    const uint32x16_t finite = __builtin_bit_cast(uint32x16_t,abs_bits<0x7f800000u);
+    const float32x16_t u = __builtin_bit_cast(float32x16_t,
+                                  __builtin_bit_cast(uint32x16_t,exp_value)&finite);
+    const float32x16_t den = 1.f + u;
+    float32x16_t r = 1.f - 0.5f * u;
+    r *= 2.f - den * r;
+    r *= 2.f - den * r;
+    r *= 2.f - den * r;
+    uint32x16_t sign = 0u - (__builtin_bit_cast(uint32x16_t, g) >> 31);
+    uint32x16_t neg = __builtin_bit_cast(uint32x16_t, u * r);
+    uint32x16_t pos = __builtin_bit_cast(uint32x16_t, r);
+    return g * up * __builtin_bit_cast(float32x16_t, (neg & sign) | (pos & ~sign));
+}
+
+static __device__ inline float32x16_t low_bf16(uint32x16_t packed) {
+    return __builtin_bit_cast(float32x16_t,packed<<16);
+}
+static __device__ inline float32x16_t high_bf16(uint32x16_t packed) {
+    return __builtin_bit_cast(float32x16_t,packed&0xffff0000u);
+}
+static __device__ inline uint32x16_t bf16_bits(float32x16_t value) {
+    const uint32x16_t bits=__builtin_bit_cast(uint32x16_t,value);
+    return (bits+0x7fffu+((bits>>16)&1u))>>16;
+}
+static __device__ inline uint32x16_t encode(float32x16_t input,float inverse) {
+    const float32x16_t ratio=vvmax_float32x16((float32x16_t)-127.f,
+                                             vvmin_float32x16((float32x16_t)127.f,input*inverse));
+    return (__builtin_bit_cast(uint32x16_t,ratio+12582912.f)-0x4b400000u)&255u;
+}
+static __device__ inline uint32x16_t code_pairs(uint32x16_t packed,float inverse) {
+    return encode(low_bf16(packed),inverse)|(encode(high_bf16(packed),inverse)<<8);
+}
+
+extern "C" __device__ void swiglu_rows(
+        _global_ptr_ const unsigned short *x, _global_ptr_ signed char *q,
+        _global_ptr_ float *scales, int rows, int task, int tile_rows) {
+    const int width=768;
+    const int first=task*tile_rows;
+    const int end=first+tile_rows<rows?first+tile_rows:rows;
+    __local__ __attribute__((aligned(64))) unsigned int row_buffers[2][width];
+    __local__ float step[1];
+    const int start = first + core_id();
+    const int stride = core_num();
+    if (start >= end) return;
+    GM2LM(x + start * 2 * width, row_buffers[0], 2 * width * sizeof(unsigned short));
+    for (int row = start, slot = 0; row < end; row += stride, slot = slot ^ 1) {
+        unsigned int *storage = row_buffers[slot];
+        auto *input = reinterpret_cast<unsigned short *>(storage);
+        auto *activated = input;
+        auto *codes = reinterpret_cast<signed char *>(storage + width / 2);
+        auto *pair_scratch = storage + width / 2 + width / 4;
+        const int next_row = row + stride;
+        if (next_row < end)
+            GM2LM_ASYNC(x + next_row * 2 * width, row_buffers[slot ^ 1], 2 * width * sizeof(unsigned short));
+        float32x16_t maxima=(float32x16_t)0.0f;
+        for (int col=0;col<width;col+=32) {
+            const uint32x16_t g=vload_lm_uint32x16_mz(input+col,-1);
+            const uint32x16_t u=vload_lm_uint32x16_mz(input+width+col,-1);
+            const float32x16_t lo=silu_mul(low_bf16(g),low_bf16(u));
+            const float32x16_t hi=silu_mul(high_bf16(g),high_bf16(u));
+            const uint32x16_t packed=bf16_bits(lo)|(bf16_bits(hi)<<16);
+            vstore_lm_uint32x16_mz(activated+col,packed,-1);
+            maxima=vvmax_float32x16(maxima,vvmax_float32x16(abs_lanes(low_bf16(packed)),
+                                                            abs_lanes(high_bf16(packed))));
+        }
+
+        mfence_lm_gm();
+        const float peak=vrmax_float32x16(maxima);
+        const float inv=127.f/(peak>0.f?peak:1.f);
+        auto *packed_words = storage + width / 2;
+        for (int col = 0; col < width; col += 64) {
+            const auto a = code_pairs(vload_lm_uint32x16_mz(activated + col, -1), inv);
+            const auto b = code_pairs(vload_lm_uint32x16_mz(activated + col + 32, -1), inv);
+            vstore_lm_uint32x16_mz(packed_words + col / 2, a, -1);
+            vstore_lm_uint32x16_mz(packed_words + col / 2 + 16, b, -1);
+        }
+        mfence_lm_gm();
+        for (int word = 0; word < width / 4; ++word) {
+            const unsigned int low = packed_words[2 * word];
+            const unsigned int high = packed_words[2 * word + 1];
+            packed_words[word] = (low & 0xffffu) | (high << 16);
+        }
+        step[0]=peak*(1.0f/127.0f);
+        mfence_lm_gm();
+        LM2GM_ASYNC(codes,q+row*width,width);
+        LM2GM_ASYNC(step,scales+row,sizeof(float));
+        mfence_lm_gm();
+    }
+}
+

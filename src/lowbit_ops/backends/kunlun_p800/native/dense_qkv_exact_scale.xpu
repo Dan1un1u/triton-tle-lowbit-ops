@@ -1,0 +1,307 @@
+#include "xpu/kernel/xtdk.h"
+#include <stdint.h>
+
+namespace {
+constexpr int rows = 80;
+constexpr int cols = 64;
+constexpr int depth = 2048;
+constexpr int k_part = depth / 2;
+constexpr int out_width = 5120;
+constexpr int dense_rows = 8192;
+constexpr int columns_per_group = 10;
+constexpr int col_per_mac = 10;
+constexpr int groups = out_width/(columns_per_group*cols);
+constexpr int operand_slots = 2;
+constexpr int result_slots = 3;
+constexpr int scale_slots = 4;
+constexpr int lane_count = 32;
+constexpr int bank_bytes = lane_count*sizeof(float);
+constexpr int operand_bytes = depth*rows;
+constexpr int weight_operand_bytes = depth*cols;
+constexpr int result_bytes = rows*cols*sizeof(float);
+constexpr int weight_raw = 0;
+constexpr int input_raw = weight_raw+weight_operand_bytes;
+constexpr int result_raw = input_raw+operand_slots*operand_bytes;
+constexpr int row_scale_base = result_raw+result_slots*col_per_mac*result_bytes;
+constexpr int col_scale_base = row_scale_base+scale_slots*rows*sizeof(float);
+constexpr int row_scale_expanded = col_scale_base+columns_per_group*cols*sizeof(float);
+static_assert(row_scale_expanded+operand_slots*rows*bank_bytes<=1605632,"UniSRAM scratch");
+static_assert(operand_slots*operand_bytes<=768*1024,"Activation panels exceed L1D");
+static_assert(columns_per_group*weight_operand_bytes<=1280*1024,"Weight panels exceed L1W");
+
+enum Engine { shuffle=0, matrix=1, vector=2, load=4, store=5 };
+enum Event {
+    started=6, finished=11,
+    weight_space=16, weight_ready=17, input_free=18, input_ready=20,
+    lhs_free=22, lhs_ready=24, rhs_ready=26,
+    result_free=36, result_ready=39, store_ready=42, row_scale_free=46, l1w_space=50
+};
+
+__device__ inline void signal(int event) { __builtin_xpu_xsignal(event,0); }
+__device__ inline void wait(int event) { __builtin_xpu_xwait(event,0); }
+__device__ inline void sync() { __builtin_xpu_xfence(); }
+
+__device__ inline void read_tile(int dst,uint64_t src,int bytes,int count,int dtype,int source_pitch=0) {
+    __builtin_xpu2_lock(0,load);
+    __builtin_xpu_dma_cfg(dtype,dtype,0,0);
+    __builtin_xpu_dma_cfg(1,0,0,1);
+    __builtin_xpu_dma_cfg(0,src>>32,0,2);
+    __builtin_xpu_dma_cfg(dst,src,bytes,3);
+    __builtin_xpu_dma_cfg(bytes,source_pitch ? source_pitch : bytes,count,4);
+    __builtin_xpu3_dma_run(0);
+    __builtin_xpu_unlock(load);
+}
+
+__device__ inline void read_split_int8(int dst, uint64_t src, int count) {
+    read_tile(dst, src, k_part, count, 4, depth);
+    read_tile(dst+count*k_part, src+k_part, k_part, count, 4, depth);
+}
+
+__device__ inline void pack_part(int dst,int src,int target,int count) {
+    __builtin_xpu2_lock(0,shuffle);
+    __builtin_xpu_ds_cfg(0,0,0);
+    __builtin_xpu_ds_cfg(k_part,0,1);
+    __builtin_xpu_ds_cfg(k_part,0,14);
+    __builtin_xpu_ds_cfg(count,0,13);
+    __builtin_xpu2_shuffle_batch(reinterpret_cast<void*>(dst),reinterpret_cast<const void*>(src),k_part,target);
+    __builtin_xpu_unlock(shuffle);
+}
+
+__device__ inline void pack_int8(int dst,int src,int target,int count) {
+    const int part_bytes = count * k_part;
+    pack_part(dst,src,target,count);
+    pack_part(dst+part_bytes,src+part_bytes,target,count);
+}
+
+__device__ inline void multiply(int out,int l1d,int l1w) {
+    __builtin_xpu2_lock(0,matrix);
+    __builtin_xpu_mm_cfg_int(cols,k_part,rows,0);
+    __builtin_xpu_mm_cfg_int(k_part/64,1,rows,2);
+    __builtin_xpu_mm_cfg(0,1.f/160000.f,0,1);
+    for (int col=0;col<col_per_mac;++col) {
+        auto* dst = reinterpret_cast<void*>(out+col*result_bytes);
+        const int weight = l1w+col*weight_operand_bytes;
+        __builtin_xpu_mm(dst,reinterpret_cast<void*>(l1d),reinterpret_cast<void*>(weight),12);
+        __builtin_xpu_mm_acc(dst,reinterpret_cast<void*>(l1d+rows*k_part),
+                            reinterpret_cast<void*>(weight+cols*k_part),12);
+    }
+    __builtin_xpu_unlock(matrix);
+}
+
+__device__ inline void broadcast_row_scale(int source,int member) {
+    __builtin_xpu2_lock(0,shuffle);
+    __builtin_xpu_ds_cfg(2,0,0);
+    __builtin_xpu_ds_cfg(0,0,1);
+    __builtin_xpu_ds_cfg(rows,0,14);
+    __builtin_xpu_ds_cfg(lane_count,0,13);
+    __builtin_xpu2_shuffle_batch(reinterpret_cast<void*>(row_scale_expanded+member*rows*bank_bytes),
+                                reinterpret_cast<const void*>(source),rows,4);
+    __builtin_xpu_unlock(shuffle);
+    sync();
+}
+
+constexpr int unit = row_scale_expanded+operand_slots*rows*bank_bytes;
+static_assert(unit+rows*bank_bytes<=1605632,"UniSRAM unity tile");
+
+__device__ inline void apply_scale(int data,int weight_column,int member,int source,
+                                   int weight_first,int fence_between) {
+    __builtin_xpu2_lock(0,vector);
+    __builtin_xpu_ew_cfg(0,0,0,1);
+    __builtin_xpu_ew_cfg(0,lane_count-1,0,2);
+    __builtin_xpu_ew_cfg(rows,0,0,3);
+    __builtin_xpu_ew_cfg(rows,rows,rows,19);
+    __builtin_xpu_ewcoeff_cfg_scalar(0.f,0.f,0.f,0);
+    constexpr int groups_per_column = cols/lane_count;
+    auto* steps = reinterpret_cast<void*>(row_scale_expanded+member*rows*bank_bytes);
+    auto* one = reinterpret_cast<void*>(unit);
+    for(int phase=0;phase<2;++phase) {
+        bool weigh = phase == (weight_first ? 0 : 1);
+        for(int group=0;group<groups_per_column;++group) {
+            auto* bank = reinterpret_cast<void*>(data+group*rows*bank_bytes);
+            auto* weight = reinterpret_cast<void*>(col_scale_base+(weight_column*cols+group*lane_count)*sizeof(float));
+            __builtin_xpu_ewcoeff_cfg_vector(nullptr,nullptr,weigh ? weight : one,4);
+            __builtin_xpu_dsmul(bank,bank,weigh ? one : steps,0);
+        }
+        if (!phase && fence_between) sync();
+    }
+    __builtin_xpu_ew_cfg(0,0,0,19);
+    __builtin_xpu_unlock(vector);
+}
+
+__device__ inline void store_bf16(_global_ptr_ uint16_t* output,int src,int skip) {
+    const uint64_t out=reinterpret_cast<uint64_t>(output);
+    __builtin_xpu2_lock(0,store);
+    __builtin_xpu_dma_cfg(1,1,1065353216,0);
+    __builtin_xpu_dma_cfg(0,1,0,1);
+    __builtin_xpu_dma_cfg(out_width*sizeof(uint16_t),bank_bytes,rows-skip,4);
+    for(int group=0;group<cols/lane_count;++group) {
+        const uint64_t target=out+group*lane_count*sizeof(uint16_t);
+        __builtin_xpu_dma_cfg(target>>32,0,0,2);
+        __builtin_xpu_dma_cfg(target,src+(group*rows+skip)*bank_bytes+bank_bytes/2,bank_bytes/2,3);
+        __builtin_xpu3_dma_run(0);
+    }
+    __builtin_xpu_unlock(store);
+}
+}
+
+extern "C" __global__ void dense_qkv_exact_scale(
+        _global_ptr_ const int8_t* activation,_global_ptr_ const int8_t* weight,
+        _global_ptr_ const float* row_steps,_global_ptr_ const float* weight_steps,
+        _global_ptr_ uint16_t* output,_global_ptr_ const float* ones,int weight_first,int fence_between) {
+    constexpr int peers = 5;
+    const int role=core_id();
+    if (role>peers) return;
+    __builtin_xpu_xsignal_mode_cfg(1);
+    __builtin_xpu_csr_set_sync_group(-1);
+    if (!role) {
+        __builtin_xpu_uni_sram_cfg(1,1);
+        signal(weight_space);
+        signal(l1w_space);
+        for(int i=0;i<operand_slots;++i) {
+            signal(input_free+i);
+            signal(lhs_free+i);
+        }
+        for(int i=0;i<result_slots;++i) signal(result_free+i);
+        for(int i=0;i<scale_slots;++i) signal(row_scale_free+i);
+        for(int i=0;i<peers;++i) signal(started+i);
+    } else {
+        wait(started+role-1);
+    }
+
+    if (role==4) {
+        read_tile(unit,reinterpret_cast<uint64_t>(ones),bank_bytes,rows,0);
+        sync();
+    }
+    constexpr bool with_scale = true;
+    constexpr int tiles=(dense_rows+rows-1)/rows;
+    constexpr int stripes=3;
+    int tile_id=0;
+    int step=0;
+    for(int job=cluster_id();job<stripes*groups;job+=cluster_num()) {
+        const int group=job%groups;
+        const int stripe=job/groups;
+        const int first_tile=tiles*stripe/stripes;
+        const int count=tiles*(stripe+1)/stripes-first_tile;
+        const int col_start=group*columns_per_group*cols;
+        if (role==0) {
+            for (int col=0;col<columns_per_group;++col) {
+                wait(weight_space);
+                const int first_col=col_start+col*cols;
+                read_split_int8(weight_raw,reinterpret_cast<uint64_t>(weight+first_col*depth),cols);
+                sync();
+                signal(weight_ready);
+            }
+        } else if (role==2) {
+            wait(l1w_space);
+            for (int col=0;col<columns_per_group;++col) {
+                wait(weight_ready);
+                pack_int8(col*weight_operand_bytes,weight_raw,2,cols);
+                sync();
+                signal(rhs_ready+col);
+                signal(weight_space);
+            }
+            continue;
+        } else if (role==4 && with_scale) {
+            read_tile(col_scale_base,reinterpret_cast<uint64_t>(weight_steps+col_start),
+                      bank_bytes,columns_per_group*cols/lane_count,0);
+            sync();
+        }
+        for(int panel=0;panel<count;panel+=operand_slots) {
+            const int live=count-panel<operand_slots ? count-panel : operand_slots;
+            int physical_tile[operand_slots];
+            for(int member=0;member<live;++member) {
+                physical_tile[member]=first_tile+panel+member;
+            }
+            if (role<=1) {
+                for(int member=0;member<live;++member) {
+                    const int act_slot=(tile_id+member)%operand_slots;
+                    const int scale_slot=(tile_id+member)%scale_slots;
+                    const int activation_sram=input_raw+act_slot*operand_bytes;
+                    const int scale_sram=row_scale_base+scale_slot*rows*sizeof(float);
+                    if (!role) {
+                        const int start=physical_tile[member]*rows;
+                        const int row=start+rows>dense_rows ? dense_rows-rows : start;
+                        wait(input_free+act_slot);
+                        wait(row_scale_free+scale_slot);
+                        read_split_int8(activation_sram,reinterpret_cast<uint64_t>(activation+row*depth),rows);
+                        read_tile(scale_sram,reinterpret_cast<uint64_t>(row_steps+row),rows*sizeof(float),1,0);
+                        sync();
+                        signal(input_ready+act_slot);
+                    } else {
+                        wait(input_ready+act_slot);
+                        wait(lhs_free+act_slot);
+                        pack_int8(act_slot*operand_bytes,activation_sram,1,rows);
+                        sync();
+                        signal(input_free+act_slot);
+                        signal(lhs_ready+act_slot);
+                    }
+                }
+                tile_id+=live;
+                continue;
+            }
+            if (role==3) {
+                for(int member=0;member<live;++member) wait(lhs_ready+(tile_id+member)%operand_slots);
+            }
+            for (int sub=0;sub<columns_per_group;sub+=col_per_mac) {
+                if (role==3 && !panel) {
+                    for (int c=0;c<col_per_mac;++c) wait(rhs_ready+sub+c);
+                }
+                for (int member=0;member<live;++member,++step) {
+                    const int lhs=(tile_id+member)%operand_slots*operand_bytes;
+                    const int scale_slot=(tile_id+member)%scale_slots;
+                    const int scale_sram=row_scale_base+scale_slot*rows*sizeof(float);
+                    const int result_slot=step%result_slots;
+                    const int result=result_raw+result_slot*col_per_mac*result_bytes;
+                    if (role==3) {
+                        wait(result_free+result_slot);
+                        multiply(result,lhs,sub*weight_operand_bytes);
+                        sync();
+                        signal(result_ready+result_slot);
+                    } else if (role==4) {
+                        wait(result_ready+result_slot);
+                        if (!sub) {
+                            if (with_scale) broadcast_row_scale(scale_sram,member);
+                            signal(row_scale_free+scale_slot);
+                        }
+                        if (with_scale) {
+                            for (int c=0;c<col_per_mac;++c) {
+                                apply_scale(result+c*result_bytes,sub+c,member,scale_sram,weight_first,fence_between);
+                            }
+                            sync();
+                        }
+                        signal(store_ready+result_slot);
+                    } else {
+                        wait(store_ready+result_slot);
+                        const int start=physical_tile[member]*rows;
+                        const int row=start+rows>dense_rows ? dense_rows-rows : start;
+                        for (int c=0;c<col_per_mac;++c) {
+                            store_bf16(output+start*out_width+col_start+(sub+c)*cols,
+                                       result+c*result_bytes,start-row);
+                        }
+                        sync();
+                        signal(result_free+result_slot);
+                    }
+                }
+            }
+            if (role==3) {
+                for(int member=0;member<live;++member) signal(lhs_free+(tile_id+member)%operand_slots);
+            }
+            tile_id+=live;
+        }
+        if (role==3) signal(l1w_space);
+    }
+    sync();
+    if (role!=0) {
+        signal(finished+role-1);
+        return;
+    }
+    for(int i=0;i<peers;++i) wait(finished+i);
+    wait(weight_space);
+    wait(l1w_space);
+    for(int i=0;i<operand_slots;++i) {
+        wait(input_free+i);
+        wait(lhs_free+i);
+    }
+    for(int i=0;i<scale_slots;++i) wait(row_scale_free+i);
+    for(int i=0;i<result_slots;++i) wait(result_free+i);
+}

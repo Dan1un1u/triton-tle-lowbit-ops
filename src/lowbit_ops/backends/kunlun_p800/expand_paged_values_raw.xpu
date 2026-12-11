@@ -1,0 +1,65 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline uint32x16_t expand_byte(uint32x16_t code, float scale) {
+    const uint32x16_t shifted = 0x4b000000u | ((code & 255u) ^ 128u);
+    const float32x16_t signed_value = __builtin_bit_cast(float32x16_t, shifted) - 8388736.f;
+    const uint32x16_t bits = __builtin_bit_cast(uint32x16_t, signed_value * scale);
+    return (bits + 0x7fffu + ((bits >> 16) & 1u)) >> 16;
+}
+
+static __device__ inline void expand_row(const unsigned int *src, unsigned int *dst, float scale) {
+    for (int word = 0; word < 32; word += 16) {
+        const uint32x16_t packed = vload_lm_uint32x16_mz(src + word, -1);
+        const uint32x16_t low = expand_byte(packed, scale) | (expand_byte(packed >> 8, scale) << 16);
+        const uint32x16_t high = expand_byte(packed >> 16, scale) | (expand_byte(packed >> 24, scale) << 16);
+        const auto first = __builtin_shufflevector(low, high, 0,16,1,17,2,18,3,19,4,20,5,21,6,22,7,23);
+        const auto second = __builtin_shufflevector(low, high, 8,24,9,25,10,26,11,27,12,28,13,29,14,30,15,31);
+        vstore_lm_uint32x16_mz(dst + word * 2, first, -1);
+        vstore_lm_uint32x16_mz(dst + word * 2 + 16, second, -1);
+    }
+}
+
+extern "C" __device__ void expand_paged_values(
+    _global_ptr_ const float *k_scales, _global_ptr_ const float *v_scales,
+    _global_ptr_ const unsigned int *v_codes, _global_ptr_ float *k_out,
+    _global_ptr_ float *v_scales_out, _global_ptr_ unsigned short *v_out,
+    int physical, int logical, int pages, int k_stride, int v_stride, int code_stride) {
+    constexpr int length = 128;
+    constexpr int heads = 4;
+    constexpr int width = 128;
+    constexpr int tile = 4;
+    __local__ __attribute__((aligned(64))) float key[heads * tile];
+    __local__ __attribute__((aligned(64))) float value[heads * tile];
+    __local__ __attribute__((aligned(64))) float value_token_major[heads * tile];
+    __local__ __attribute__((aligned(64))) unsigned int src[heads * tile * width / 4];
+    __local__ __attribute__((aligned(64))) unsigned int dst[heads * tile * width / 2];
+    const auto *k_page = k_scales + static_cast<long long>(physical) * k_stride;
+    const auto *v_page = v_scales + static_cast<long long>(physical) * v_stride;
+    const auto *code_page = v_codes + static_cast<long long>(physical) * code_stride;
+    for (int panel = core_id(); panel < length / tile; panel += core_num()) {
+        const int start = panel * tile;
+        GM2LM_ASYNC(code_page + start * heads * width / 4, src, tile * heads * width);
+        for (int head = 0; head < heads; ++head) {
+            GM2LM_ASYNC(k_page + head * length + start, key + head * tile, tile * sizeof(float));
+            GM2LM_ASYNC(v_page + head * length + start, value + head * tile, tile * sizeof(float));
+        }
+        mfence_lm_gm();
+        for (int head = 0; head < heads; ++head) {
+            for (int row = 0; row < tile; ++row) {
+                const float step = value[head * tile + row];
+                value_token_major[row * heads + head] = step;
+                expand_row(src + (row * heads + head) * width / 4,
+                           dst + (head * tile + row) * width / 2, step);
+            }
+        }
+        mfence_lm_gm();
+        for (int head = 0; head < heads; ++head) {
+            const int logical_row = (head * pages + logical) * length + start;
+            LM2GM_ASYNC(key + head * tile, k_out + logical_row, tile * sizeof(float));
+            LM2GM_ASYNC(dst + head * tile * width / 2, v_out + logical_row * width, tile * width * sizeof(unsigned short));
+        }
+        LM2GM_ASYNC(value_token_major, v_scales_out + (logical * length + start) * heads, heads * tile * sizeof(float));
+        mfence_lm_gm();
+    }
+}

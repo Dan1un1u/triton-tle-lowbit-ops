@@ -1,0 +1,72 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+namespace {
+constexpr int expert_count = 128;
+
+template<int Panel>
+static __device__ void route_extents_from_sorted(const _global_ptr_ int* sorted,
+        _global_ptr_ int* prefix, _global_ptr_ int* sizes, int routes) {
+    __shared__ __attribute__((aligned(64))) int end_offsets[expert_count];
+    __local__ __attribute__((aligned(64))) int values[Panel], previous_block[16];
+    const int thread = core_id();
+
+    for (int begin = thread * Panel; begin < routes; begin += core_num() * Panel) {
+        const int count = routes - begin < Panel ? routes - begin : Panel;
+        GM2LM_ASYNC(sorted + begin, values, count * sizeof(int));
+        if (begin) GM2LM_ASYNC(sorted + begin - 16, previous_block, sizeof(previous_block));
+        mfence_lm_gm();
+        int previous = begin == 0 ? -1 : previous_block[15];
+        for (int start=0; start<count; start+=16) {
+            const int stop = start+16 < count ? start+16 : count;
+            if (values[stop-1] == previous) continue;
+            for (int row=start; row<stop; ++row) {
+                const int next=values[row];
+                if(next == previous) continue;
+                for (int expert=previous < 0 ? 0 : previous; expert<next; ++expert) {
+                    end_offsets[expert] = begin + row;
+                }
+                previous = next;
+            }
+        }
+        if (begin+count==routes) {
+            for(int expert=previous; expert<expert_count; ++expert) end_offsets[expert]=routes;
+        }
+    }
+    mfence_sm();
+    sync_cluster();
+    if (thread != 0) return;
+    __local__ __attribute__((aligned(64))) int output[3*expert_count], totals[2];
+    for (int i=0;i<expert_count;i+=16) {
+        vstore_lm_int32x16_mz(output+i,vload_sm_int32x16_mz(end_offsets+i,-1),-1);
+    }
+    mfence_lm();
+    int full=0, short_tiles=0, start=0;
+    for(int expert=0; expert<expert_count; ++expert) {
+        const int end=output[expert];
+        const int rows=end-start;
+        const int remainder=rows%128;
+        full += rows/128 + (remainder>64);
+        short_tiles += remainder>0 && remainder<=64;
+        output[expert_count+expert]=full;
+        output[2*expert_count+expert]=short_tiles;
+        start=end;
+    }
+    totals[0]=full;
+    totals[1]=short_tiles;
+    mfence_lm();
+    LM2GM_ASYNC(output,prefix,sizeof(output));
+    LM2GM_ASYNC(totals,sizes,sizeof(totals));
+    mfence_lm_gm();
+}
+}
+
+#define EMIT(PANEL) \
+extern "C" __device__ void route_extents_sorted_##PANEL(_global_ptr_ const int* sorted, \
+                _global_ptr_ int* prefix, _global_ptr_ int* sizes, int routes) { \
+    route_extents_from_sorted<PANEL>(sorted,prefix,sizes,routes); \
+}
+EMIT(256)
+EMIT(512)
+EMIT(1024)
+

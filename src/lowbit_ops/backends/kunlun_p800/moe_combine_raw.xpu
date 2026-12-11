@@ -1,0 +1,71 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline float32x16_t low_bf16(uint32x16_t word) {
+    return __builtin_bit_cast(float32x16_t, word << 16);
+}
+
+static __device__ inline float32x16_t high_bf16(uint32x16_t word) {
+    return __builtin_bit_cast(float32x16_t, word & 0xffff0000u);
+}
+
+static __device__ inline uint32x16_t round_bf16(float32x16_t value) {
+    const auto bits = __builtin_bit_cast(uint32x16_t, value);
+    const auto rounded = (bits + 0x7fffu + ((bits >> 16) & 1u)) >> 16;
+    const auto nan = __builtin_bit_cast(uint32x16_t, (bits & 0x7fffffffu) > 0x7f800000u);
+    return (rounded & ~nan) | (nan & 0x7fc0u);
+}
+
+extern "C" __device__ void combine_expert_routes(
+    _global_ptr_ const unsigned short *down, _global_ptr_ const float *weights,
+    _global_ptr_ const int *inverse, _global_ptr_ unsigned short *output,
+    int task, int tokens, int tile) {
+    constexpr int width = 2048;
+    constexpr int block_width = 1024;
+    constexpr int words = block_width / 2;
+    constexpr int routes = 8;
+    constexpr int block_bytes = block_width * sizeof(unsigned short);
+    __local__ __attribute__((aligned(64))) unsigned int values[words];
+    __local__ __attribute__((aligned(64))) float accumulation_low[words];
+    __local__ __attribute__((aligned(64))) float accumulation_high[words];
+    __local__ __attribute__((aligned(64))) int source_rows[routes * 2];
+    __local__ __attribute__((aligned(64))) float route_weights[routes * 2];
+
+    const int first = task * tile;
+    const int end = first + tile < tokens ? first + tile : tokens;
+    for (int token = first + core_id(); token < end; token += core_num()) {
+        // One aligned metadata read covers two adjacent tokens.
+        const int pair = token / 2 * routes * 2;
+        const int offset = token % 2 * routes;
+        GM2LM_ASYNC(inverse + pair, source_rows, sizeof(source_rows));
+        GM2LM_ASYNC(weights + pair, route_weights, sizeof(route_weights));
+        mfence_lm_gm();
+        for (int base = 0; base < width; base += block_width) {
+            for (int route = 0; route < routes; ++route) {
+                GM2LM(down + source_rows[offset + route] * width + base, values, block_bytes);
+                const float32x16_t weight = (float32x16_t)route_weights[offset + route];
+                for (int col = 0; col < words; col += 16) {
+                    const auto v = vload_lm_uint32x16_mz(values + col, -1);
+                    const auto low = low_bf16(v) * weight;
+                    const auto high = high_bf16(v) * weight;
+                    if (route == 0) {
+                        vstore_lm_float32x16_mz(accumulation_low + col, low, -1);
+                        vstore_lm_float32x16_mz(accumulation_high + col, high, -1);
+                    } else {
+                        const auto sum_low = vload_lm_float32x16_mz(accumulation_low + col, -1) + low;
+                        const auto sum_high = vload_lm_float32x16_mz(accumulation_high + col, -1) + high;
+                        if (route == routes - 1) {
+                            const auto packed = round_bf16(sum_low) | (round_bf16(sum_high) << 16);
+                            vstore_lm_uint32x16_mz(values + col, packed, -1);
+                        } else {
+                            vstore_lm_float32x16_mz(accumulation_low + col, sum_low, -1);
+                            vstore_lm_float32x16_mz(accumulation_high + col, sum_high, -1);
+                        }
+                    }
+                }
+                mfence_lm_gm();
+            }
+            LM2GM(values, output + token * width + base, block_bytes);
+        }
+    }
+}

@@ -1,0 +1,80 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline float32x16_t exp_nonpositive(float32x16_t x) {
+    const float32x16_t z = vvmax_float32x16((float32x16_t)-126.f, x * 1.4426950408889634f);
+    const int32x16_t i = vfloat2fix_rd(z);
+    const float32x16_t f = z - vfix2float(i);
+    const float32x16_t base = __builtin_bit_cast(float32x16_t, (i + 127) << 23);
+    const float32x16_t value = base * (1.f + f * (0.6931471806f + f * (0.2402265070f
+        + f * (0.0555041087f + f * (0.0096181291f + f * 0.0013333558f)))));
+    return value;
+}
+
+
+template <int Rows>
+static __device__ void normalize_shared(
+    _global_ptr_ const float* stats, _global_ptr_ float* output, int task) {
+    constexpr int pages = 260;
+    constexpr int rounded = 272;
+    constexpr int fields = 16;
+    constexpr int copy_pages = 64;
+    __shared__ __attribute__((aligned(64))) float packet[pages * fields];
+    __local__ __attribute__((aligned(64))) float peak[rounded];
+    __local__ __attribute__((aligned(64))) float mass[rounded];
+    __local__ __attribute__((aligned(64))) float lanes[16];
+    const int32x16_t offsets = {0,64,128,192,256,320,384,448,512,576,640,704,768,832,896,960};
+    const int core = core_id();
+    const int first = core * copy_pages;
+    const int group = (task * Rows) / 8;
+    if (first < pages) {
+        const int count = pages - first < copy_pages ? pages - first : copy_pages;
+        GM2SM_ASYNC(stats + (group * pages + first) * fields, packet + first * fields,
+                    count * fields * sizeof(float));
+        mfence_sm_gm();
+    }
+    sync_cluster();
+    if (core >= Rows) return;
+    const int row = task * Rows + core;
+    const int field = 2 * (row % 8);
+    {
+        for (int index = 0; index < rounded; index += 16) {
+            const int valid = index + 16 <= pages ? -1 : 0xf;
+            const auto hi = vgather_sm_float32x16_mz(packet + index * fields + field, offsets, valid);
+            const auto lo = vgather_sm_float32x16_mz(packet + index * fields + field + 1, offsets, valid);
+            const auto fill = __builtin_bit_cast(uint32x16_t, (float32x16_t)-65504.f);
+            const auto hi_bits = __builtin_bit_cast(uint32x16_t, hi);
+            const auto padded = __builtin_bit_cast(float32x16_t, svor_uint32x16_mh(0u, hi_bits, fill, valid));
+            vstore_lm_float32x16_mz(peak + index, padded, -1);
+            vstore_lm_float32x16_mz(mass + index, lo, -1);
+        }
+        mfence_lm();
+        float32x16_t max_vector = (float32x16_t)-65504.f;
+        for (int index = 0; index < rounded; index += 16) {
+            max_vector = vvmax_float32x16(max_vector, vload_lm_float32x16_mz(peak + index, -1));
+        }
+        const float maximum = vrmax_float32x16(max_vector);
+        float32x16_t denominator = (float32x16_t)0.f;
+        for (int index = 0; index < rounded; index += 16) {
+            const auto weight = exp_nonpositive(vload_lm_float32x16_mz(peak + index, -1) - maximum);
+            denominator += weight * vload_lm_float32x16_mz(mass + index, -1);
+            vstore_lm_float32x16_mz(peak + index, weight, -1);
+        }
+        vstore_lm_float32x16_mz(lanes, denominator, -1);
+        mfence_lm_gm();
+        float sum = 0.f;
+        for (int lane = 0; lane < 16; ++lane) sum += lanes[lane];
+        const float inverse = 1.f / (sum >= 1.f ? sum : 1.f);
+        for (int index = 0; index < rounded; index += 16) {
+            const auto weight = vload_lm_float32x16_mz(peak + index, -1) * inverse;
+            vstore_lm_float32x16_mz(peak + index, weight, -1);
+        }
+        mfence_lm_gm();
+
+        LM2GM(peak, output + row * pages, pages * sizeof(float));
+    }
+}
+
+extern "C" __device__ void normalize_sm8(_global_ptr_ const float* s, _global_ptr_ float* w, int task) {
+    normalize_shared<8>(s, w, task);
+}

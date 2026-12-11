@@ -1,0 +1,91 @@
+#include "xpu/kernel/xtdk.h"
+
+namespace {
+constexpr unsigned magnitude_mask = 0x7fffffffu;
+constexpr unsigned infinity = 0x7f800000u;
+constexpr int max_cores = 64;
+constexpr int max_partial = 512;
+}
+
+extern "C" __device__ void p800_scale_chunk_bits(
+        _global_ptr_ const unsigned* q, _global_ptr_ const unsigned* k,
+        _global_ptr_ const unsigned* v, _global_ptr_ unsigned* peaks_out,
+        _global_ptr_ unsigned* invalid_out, int task, int qn, int kn,
+        int vn, int nq, int nk, int tile) {
+    const auto* source = task < nq ? q : task < nq + nk ? k : v;
+    const int relative = task < nq ? task : task < nq + nk ? task - nq : task - nq - nk;
+    const int length = task < nq ? qn : task < nq + nk ? kn : vn;
+    const int core = core_id();
+    const int workers = core_num();
+    const int block = (tile + workers - 1) / workers;
+    const int first = relative * tile + core * block;
+    const int bound = (relative + 1) * tile < length ? (relative + 1) * tile : length;
+    const int count = first + block < bound ? block : bound - first;
+    __local__ __attribute__((aligned(64))) unsigned values[512];
+    __shared__ __attribute__((aligned(64))) unsigned shared_peaks[max_cores];
+    __shared__ __attribute__((aligned(64))) unsigned shared_nan[max_cores];
+    unsigned peak = 0;
+    unsigned has_nan = 0;
+    if (count > 0) {
+        GM2LM(source + first, values, count * sizeof(unsigned));
+        for (int i = 0; i < count; ++i) {
+            const unsigned bits = values[i] & magnitude_mask;
+            if (bits > infinity) has_nan = 1;
+            else if (bits > peak) peak = bits;
+        }
+    }
+    shared_peaks[core] = peak;
+    shared_nan[core] = has_nan;
+    mfence_sm();
+    sync_cluster();
+    if (core == 0) {
+        for (int i = 1; i < workers; ++i) {
+            if (shared_peaks[i] > peak) peak = shared_peaks[i];
+            has_nan |= shared_nan[i];
+        }
+        values[0] = peak;
+        values[1] = has_nan;
+        mfence_lm();
+        LM2GM_ASYNC(values, peaks_out + task, sizeof(unsigned));
+        LM2GM_ASYNC(values + 1, invalid_out + task, sizeof(unsigned));
+        mfence_lm_gm();
+    }
+}
+
+extern "C" __device__ void p800_scale_mask_bits(
+        _global_ptr_ const unsigned* peaks, _global_ptr_ const unsigned* invalid,
+        _global_ptr_ int* result, int nq, int nk, int nv) {
+    if (core_id() != 0) return;
+    __local__ __attribute__((aligned(64))) unsigned local_peaks[max_partial];
+    __local__ __attribute__((aligned(64))) unsigned local_nan[max_partial];
+    __local__ int out[1];
+    const int bytes = (nq + nk + nv) * sizeof(unsigned);
+    GM2LM_ASYNC(peaks, local_peaks, bytes);
+    GM2LM_ASYNC(invalid, local_nan, bytes);
+    mfence_lm_gm();
+    unsigned qb = 0, kb = 0, vb = 0;
+    unsigned badq = 0, badk = 0, badv = 0;
+    for (int i = 0; i < nq; ++i) {
+        qb = qb < local_peaks[i] ? local_peaks[i] : qb;
+        badq |= local_nan[i];
+    }
+    for (int i = nq; i < nq + nk; ++i) {
+        kb = kb < local_peaks[i] ? local_peaks[i] : kb;
+        badk |= local_nan[i];
+    }
+    for (int i = nq + nk; i < nq + nk + nv; ++i) {
+        vb = vb < local_peaks[i] ? local_peaks[i] : vb;
+        badv |= local_nan[i];
+    }
+    const float q = __builtin_xpu_bitcast_to_float(qb);
+    const float k = __builtin_xpu_bitcast_to_float(kb);
+    const float v = __builtin_xpu_bitcast_to_float(vb);
+    const bool finite = qb < infinity && kb < infinity && !badq && !badk;
+    const bool safe_v = v <= 512.0f;
+    const bool native = q <= 1024.f && k <= 65536.f && q * k <= 0.25f;
+    const bool compact = q <= 65504.f / 160000.f && k <= 65504.f;
+    const bool gain = !badv && v <= 31.875f;
+    out[0] = finite | (safe_v << 1) | (native << 2) | (compact << 3) | (gain << 4);
+    mfence_lm();
+    LM2GM(out, result, sizeof(int));
+}

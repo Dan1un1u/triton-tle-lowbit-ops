@@ -1,0 +1,161 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline float32x16_t unpack_low(uint32x16_t word) {
+    return __builtin_bit_cast(float32x16_t, word << 16);
+}
+
+static __device__ inline float32x16_t unpack_high(uint32x16_t word) {
+    return __builtin_bit_cast(float32x16_t, word & 0xffff0000u);
+}
+
+static __device__ inline uint32x16_t round_bf16(float32x16_t value) {
+    const uint32x16_t bits=__builtin_bit_cast(uint32x16_t,value);
+    const uint32x16_t rounded=(bits+0x7fffu+((bits>>16)&1u))>>16;
+    const int nan_lanes = svlt_uint32x16(0x7f800000u, bits & 0x7fffffffu);
+    return svor_uint32x16_mh(0x7fc0u, (uint32x16_t)0, rounded, nan_lanes);
+}
+
+static __device__ inline uint32x16_t pack_bf16(float32x16_t lo,float32x16_t hi) {
+    return round_bf16(lo)|(round_bf16(hi)<<16);
+}
+
+static __device__ inline uint32x16_t code(float32x16_t x,float inverse) {
+    const float32x16_t z=vvmax_float32x16((float32x16_t)-127.f,
+                                        vvmin_float32x16((float32x16_t)127.f,x*inverse));
+    return (__builtin_bit_cast(uint32x16_t,z+12582912.0f)-0x4b400000u)&255u;
+}
+
+template<bool ADD_RESIDUAL, bool QUANTIZE>
+__device__ inline void rmsnorm_prefill(
+    _global_ptr_ const unsigned short *input, _global_ptr_ const unsigned short *residual,
+    _global_ptr_ const unsigned short *weight, _global_ptr_ unsigned short *normalized,
+    _global_ptr_ unsigned short *next_residual, _global_ptr_ signed char *codes,
+    _global_ptr_ float *scales, int task, int rows, int rows_per_task, float eps) {
+    constexpr int width=2048;
+    // Use a wider DMA burst while keeping the per-row reduction order.
+    constexpr int panel=512;
+    __local__ __attribute__((aligned(64))) unsigned int input_panel[panel/2];
+    __local__ __attribute__((aligned(64))) unsigned int residual_panel[panel/2];
+    __local__ __attribute__((aligned(64))) unsigned int weight_panel[panel/2];
+    __local__ __attribute__((aligned(64))) unsigned int norm[width/2];
+    __local__ __attribute__((aligned(64))) float energy_partial[16];
+    __local__ float scale_value[1];
+    __local__ __attribute__((aligned(64))) int gather_offsets[16];
+    for (int lane = 0; lane < 16; ++lane) gather_offsets[lane] = lane * 8;
+    mfence_lm();
+    const int first=task*rows_per_task;
+    const int last=first+rows_per_task<rows ? first+rows_per_task : rows;
+    for (int row=first+core_id();row<last;row+=core_num()) {
+        float32x16_t partial=(float32x16_t)0.f;
+        // The normalized row buffer is available during the RMS reduction.
+        GM2LM_ASYNC(input+row*width,input_panel,panel*2);
+        if (ADD_RESIDUAL) GM2LM_ASYNC(residual+row*width,residual_panel,panel*2);
+        mfence_lm_gm();
+        for (int start=0;start<width;start+=panel) {
+            const bool alternate=(start/panel)&1;
+            const auto *x_now=alternate?norm:input_panel;
+            const auto *r_now=alternate?norm+panel/2:residual_panel;
+            if (start+panel<width) {
+                auto *x_next=alternate?input_panel:norm;
+                auto *r_next=alternate?residual_panel:norm+panel/2;
+                GM2LM_ASYNC(input+row*width+start+panel,x_next,panel*2);
+                if (ADD_RESIDUAL) GM2LM_ASYNC(residual+row*width+start+panel,r_next,panel*2);
+            }
+            for (int word=0;word<panel/2;word+=16) {
+                const uint32x16_t x=vload_lm_uint32x16_mz(x_now+word,-1);
+                const uint32x16_t r=ADD_RESIDUAL?vload_lm_uint32x16_mz(r_now+word,-1):(uint32x16_t)0;
+                const float32x16_t lo=ADD_RESIDUAL?unpack_low(x)+unpack_low(r):unpack_low(x);
+                const float32x16_t hi=ADD_RESIDUAL?unpack_high(x)+unpack_high(r):unpack_high(x);
+                partial+=lo*lo+hi*hi;
+            }
+            mfence_lm_gm();
+        }
+        vstore_lm_float32x16_mz(energy_partial,partial,-1);
+        mfence_lm_gm();
+        float energy=0.f;
+        for (int lane=0;lane<16;++lane) energy+=energy_partial[lane];
+        const float inv_rms=1.0f/__builtin_xpu_sqrtf(energy*(1.0f/width)+eps);
+
+        int32x16_t peaks=(int32x16_t)0;
+        for (int start=0;start<width;start+=panel) {
+            GM2LM_ASYNC(input+row*width+start,input_panel,panel*2);
+            if (ADD_RESIDUAL) GM2LM_ASYNC(residual+row*width+start,residual_panel,panel*2);
+            GM2LM_ASYNC(weight+start,weight_panel,panel*2);
+            mfence_lm_gm();
+            for (int word=0;word<panel/2;word+=16) {
+                const uint32x16_t x=vload_lm_uint32x16_mz(input_panel+word,-1);
+                const uint32x16_t r=ADD_RESIDUAL?vload_lm_uint32x16_mz(residual_panel+word,-1):(uint32x16_t)0;
+                const uint32x16_t w=vload_lm_uint32x16_mz(weight_panel+word,-1);
+                const float32x16_t low=ADD_RESIDUAL?unpack_low(x)+unpack_low(r):unpack_low(x);
+                const float32x16_t high=ADD_RESIDUAL?unpack_high(x)+unpack_high(r):unpack_high(x);
+                const float32x16_t unit_lo=unpack_low(round_bf16(low*inv_rms));
+                const float32x16_t unit_hi=unpack_low(round_bf16(high*inv_rms));
+                const uint32x16_t n=pack_bf16(unit_lo*unpack_low(w),unit_hi*unpack_high(w));
+                if (ADD_RESIDUAL) vstore_lm_uint32x16_mz(residual_panel+word,pack_bf16(low,high),-1);
+                vstore_lm_uint32x16_mz(norm+start/2+word,n,-1);
+                const int32x16_t a=__builtin_bit_cast(int32x16_t,n&0x7fffu);
+                const int32x16_t b=__builtin_bit_cast(int32x16_t,(n>>16)&0x7fffu);
+                peaks=vvmax_int32x16(peaks,vvmax_int32x16(a,b));
+            }
+            mfence_lm_gm();
+            if (ADD_RESIDUAL) LM2GM(residual_panel,next_residual+row*width+start,panel*2);
+        }
+        if (!QUANTIZE) {
+            LM2GM(norm,normalized+row*width,width*2);
+            continue;
+        }
+        const unsigned int peak_bits=static_cast<unsigned int>(vrmax_int32x16(peaks));
+        const float peak=__builtin_xpu_bitcast_to_float(peak_bits<<16);
+        const float inverse=127.f/(peak>0.f?peak:1.f);
+
+        // Return BF16 Y before reusing the row's storage for the INT8 output.
+        mfence_lm_gm();
+        LM2GM_ASYNC(norm,normalized+row*width,width*2);
+        mfence_lm_gm();
+        for (int word=0;word<width/2;word+=16) {
+            const uint32x16_t n=vload_lm_uint32x16_mz(norm+word,-1);
+            const uint32x16_t p=code(unpack_low(n),inverse)|(code(unpack_high(n),inverse)<<8);
+            vstore_lm_uint32x16_mz(norm+word,p,-1);
+        }
+        mfence_lm_gm();
+        const auto pair_offsets = vload_lm_int32x16_mz(gather_offsets, -1);
+        for (int word = 0; word < width / 4; word += 16) {
+            const auto low = vgather_lm_uint32x16_mz(norm + 2 * word, pair_offsets, -1);
+            const auto high = vgather_lm_uint32x16_mz(norm + 2 * word + 1, pair_offsets, -1);
+            vstore_lm_uint32x16_mz(norm + word, (low & 0xffffu) | (high << 16), -1);
+        }
+        scale_value[0]=peak*(1.0f/127.f);
+        mfence_lm_gm();
+        LM2GM_ASYNC(norm,codes+row*width,width);
+        LM2GM_ASYNC(scale_value,scales+row,sizeof(float));
+        mfence_lm_gm();
+    }
+}
+
+extern "C" __device__ void rmsnorm_bf16_add(
+    _global_ptr_ const unsigned short *input, _global_ptr_ const unsigned short *residual,
+    _global_ptr_ const unsigned short *weight, _global_ptr_ unsigned short *normalized,
+    _global_ptr_ unsigned short *next_residual, _global_ptr_ signed char *codes,
+    _global_ptr_ float *scales, int task, int rows, int rows_per_task, float eps) {
+    rmsnorm_prefill<true, false>(input, residual, weight, normalized, next_residual, codes, scales,
+                           task, rows, rows_per_task, eps);
+}
+
+extern "C" __device__ void rmsnorm_bf16_no_add(
+    _global_ptr_ const unsigned short *input, _global_ptr_ const unsigned short *residual,
+    _global_ptr_ const unsigned short *weight, _global_ptr_ unsigned short *normalized,
+    _global_ptr_ unsigned short *next_residual, _global_ptr_ signed char *codes,
+    _global_ptr_ float *scales, int task, int rows, int rows_per_task, float eps) {
+    rmsnorm_prefill<false, false>(input, residual, weight, normalized, next_residual, codes, scales,
+                           task, rows, rows_per_task, eps);
+}
+
+extern "C" __device__ void rmsnorm_int8_no_add(
+    _global_ptr_ const unsigned short *input, _global_ptr_ const unsigned short *residual,
+    _global_ptr_ const unsigned short *weight, _global_ptr_ unsigned short *normalized,
+    _global_ptr_ unsigned short *next_residual, _global_ptr_ signed char *codes,
+    _global_ptr_ float *scales, int task, int rows, int rows_per_task, float eps) {
+    rmsnorm_prefill<false, true>(input, residual, weight, normalized, next_residual, codes, scales,
+                           task, rows, rows_per_task, eps);
+}
