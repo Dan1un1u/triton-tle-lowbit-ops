@@ -29,11 +29,16 @@ name="p800-tail-$(date +%s)-$$"
 trap 'docker stop --time 5 "$name" >/dev/null 2>&1 || true' EXIT
 timeout --kill-after=12s "${P800_TIMEOUT_SECONDS:-240}s" docker run --rm --name "$name" \
     --pull=never --network none --ipc=private --shm-size=2g \
-    --device="$P800_DEVICE" --device=/dev/xpuctrl -w /probe \
+    --ulimit core=0:0 --device="$P800_DEVICE" --device=/dev/xpuctrl -w /probe \
     -v "$PWD:/probe:rw" -v "$P800_FLAGTREE_DIR:/flagtree:ro" -v "$P800_TAIL_FIXTURES:/input:ro" \
     -e "P800_EXPECTED_UUID=$uuid" -e TRITON_ALLOW_NON_CONSTEXPR_GLOBALS=0 -e CUDA_VISIBLE_DEVICES=0 \
     -e XPU_USE_DEFAULT_CTX=1 -e XMLIR_FORCE_USE_XPU_GRAPH=1 -e XPU_EVENT_KL3_ENABLE=1 \
-    -e TRITON_XPU_TARGET_BACKEND=xpu -e TRITONXPU_PER_OP_DECISION=0 -e USE_FLAGGEMS=0 \
+    -e XPU_ENABLE_PROFILER_TRACING=0 -e XPU_CUPTI_ENABLE_DEVICE=0 -e XMLIR_MATMUL_FAST_MODE=0 \
+    -e TRITON_XPU_TARGET_BACKEND=xpu -e TRITONXPU_PER_OP_DECISION=0 \
+    -e FLAGOS_P800_DECODE_QK_BATCH4=1 -e FLAGOS_P800_PACK_DECODE_QKV=1 \
+    -e FLAGOS_P800_NATIVE_DECODE_QK=1 -e FLAGOS_P800_INT8_SDNN=1 \
+    -e FLAGOS_P800_DECODE_VECTOR_OPERAND=1 -e FLAGOS_P800_FOLD_DECODE_V=1 \
+    -e FLAGOS_P800_FAST_DECODE_SOFTMAX=1 -e P800_PAIR_COUNT=224 -e OMP_NUM_THREADS=6 \
     --entrypoint /bin/bash "$P800_IMAGE" -c '
         set -euo pipefail
         export PATH=/root/miniconda/envs/python310_torch29_cuda/bin:$PATH

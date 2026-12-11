@@ -19,6 +19,7 @@ def replay(ident, candidate):
     frame = torch.load(fixture, map_location="cpu", weights_only=True)
     q, k, v, qs, ks = (frame[name].cuda() for name in ("q", "k", "v", "qs", "ks"))
     context = k.shape[1]
+    assert full.key_tile(context) == 512
     output = torch.empty((8192, 32, 128), dtype=torch.bfloat16, device=q.device)
     guard = torch.empty((16, 32), dtype=torch.int32, device=q.device)
     selected = STOCK
@@ -104,7 +105,7 @@ def main():
     full.LONG_TAIL_COST_ORDER = True
     full.SHORT_LONG_FIRST = True
     full.PV_NORMALIZE_CONTEXTS = (24576, 32768)
-    full.LONG_PROBE_TILE = 512
+    full.LONG_KEY_TILE_CONTEXTS = frozenset((24576, 32768))
     full.COMPACT_PREFILL_K_SCALE = True
     results = {}
     report = Path(f"{candidate}.json")

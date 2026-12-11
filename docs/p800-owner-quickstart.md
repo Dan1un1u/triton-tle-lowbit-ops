@@ -92,4 +92,6 @@ bash benchmarks/kunlun_p800/tail.sh profile "$p800_run/tail-clock"
 bash benchmarks/kunlun_p800/tail.sh timing "$p800_run/tail-control"
 ~~~
 
-`tail-timing` 默认用同一 K640 做两路，供检查计时波动。要比较新二进制，先在个人运行目录用 `build_native.sh` 编译带独立符号名的候选，再把符号名作为 `tail.sh timing` 的第三个参数。既有四 P 缓冲、合并 PV 栅栏及双发射的对照数和结果位于 [K640 回放](../baselines/kunlun_p800/qwen3-30b-20261211/evidence/k640-schedule.json)。
+`tail-timing` 默认用同一 K640 做两路，供检查计时波动。要比较新二进制，先在个人运行目录用 `build_native.sh` 编译带独立符号名的候选，再把符号名作为 `tail.sh timing` 的第三个参数。正确性采集可以用 `PackedDecodeWorker.set_p800_compact_contexts` 的 `capture` 参数指定尾块调用序号。独立运行中采集实际码值、scale、BF16 输出和回退计划，交给 [PyTorch 参考](../benchmarks/kunlun_p800/harness/validate_live.py) 的 `compare_compact`。正式计时使用无采集的运行。
+
+既有四 P 缓冲、合并 PV 栅栏及双发射的对照数和结果位于 [K640 回放](../baselines/kunlun_p800/qwen3-30b-20261211/evidence/k640-schedule.json)。

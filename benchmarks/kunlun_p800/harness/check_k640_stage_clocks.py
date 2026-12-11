@@ -55,7 +55,7 @@ def main():
     full.LONG_EXP_PRESET=True
     full.LONG_TAIL_COST_ORDER=True
     full.PV_NORMALIZE_CONTEXTS=(24576,32768)
-    full.LONG_PROBE_TILE=512
+    full.LONG_KEY_TILE_CONTEXTS = frozenset((24576, 32768))
     full.COMPACT_PREFILL_K_SCALE=True
 
     raw_loader=full._native_kernel
@@ -64,6 +64,7 @@ def main():
         frame=torch.load(Path("/input")/f"tail-layer-{layer}.pt",map_location="cpu",weights_only=True)
         q,k,v,qs,ks=(frame[key].cuda() for key in ("q","k","v","qs","ks"))
         context=k.shape[1]
+        assert full.key_tile(context) == 512
         tasks=_task_order(q.device,context,224)
         clocks=torch.zeros((len(tasks),4,8),device=q.device,dtype=torch.int64)
         output={}

@@ -29,6 +29,11 @@
     "checkpoint_dirs": {
       "bf16": "Qwen3-30B-A3B-Instruct-2507",
       "w8a8": "Qwen3-30B-A3B-Instruct-2507-RedHatAI-W8A8"
+    },
+    "shared_assets_manifest": "environment.sha256",
+    "model_config_sha256": {
+      "bf16": "a1ee086a68d0cbfc87316da00ba4b8507bd1292978108e2496201a30a450f438",
+      "w8a8": "30390b1e897d2076ac293a0d4479926fdf040ee697c01bac3a35de8760a44a38"
     }
   },
   "native_sha256": {
