@@ -108,6 +108,10 @@ mkdir "$results"
 docker image inspect --format '{{.Id}}' "$image" > "$results/image-id"
 
 rc=0
+if [[ -n "${FLAGOS_S5000_TESTED_LIBRARY:-}" ]]; then
+    runtime_mounts+=(--mount "type=bind,src=$FLAGOS_S5000_TESTED_LIBRARY,dst=/tested-history.so,readonly")
+    runtime_env+=(-e FLAGOS_S5000_HISTORY_LIBRARY=/tested-history.so)
+fi
 docker run --rm --pull=never --runtime=mthreads --network none --ipc private --shm-size 8g \
     --name "flagos-s5000-$run" --label flagos.project=qwen3-s5000 \
     -e "MTHREADS_VISIBLE_DEVICES=$gpu" -e MTHREADS_DRIVER_CAPABILITIES=compute,utility \

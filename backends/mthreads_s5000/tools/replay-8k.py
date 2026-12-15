@@ -130,6 +130,14 @@ def run(project, overlay, name, label, gpu, profile, release_timeout=0):
         FLAGOS_S5000_OFFICIAL_IMAGE="1", FLAGOS_S5000_OVERLAY=str(overlay),
     )
     env.update(spec.get("env", {}))
+    if name == "w8a8":
+        history = BACKEND / "w8a8-prefill-history-cached-anchor.so"
+        tail = BACKEND / "w8a8-prefill-tail-shared-boundary.so"
+        if os.environ.get("S5000_ATTENTION_FROM"):
+            from history_build import validated_library
+            history = validated_library(Path(os.environ["S5000_ATTENTION_FROM"]).resolve(), history, tail)
+            env["FLAGOS_S5000_TESTED_LIBRARY"] = str(history)
+        expected = [hashlib.sha256(p.read_bytes()).hexdigest() for p in (history, tail)]
     command = [
         "bash", str(BACKEND / "run-32k.sh"), spec["arm"], label, gpu,
         "--block-size", str(WORKLOAD["block_size"]), "--warmup", str(spec["warmup"]),
@@ -151,6 +159,12 @@ def run(project, overlay, name, label, gpu, profile, release_timeout=0):
             waiting = True
         time.sleep(2)
     result = load_result(path, name)
+    if name == "w8a8":
+        for sample in result["samples"]:
+            worker = sample["worker"]
+            for context in ("8192", "16384", "24576", "32768"):
+                check(worker["attention_calls"].get(context) == 48, f"Missing native calls at {context}")
+                check(worker["attention_sha256"].get(context) == expected, f"Wrong history/tail at {context}")
     print(path)
     return result
 
@@ -184,7 +198,7 @@ def main():
         w8a8 = run(project, overlay, "w8a8", f"{args.run}-w8a8", args.gpu, args.profile, release_timeout=30)
         compare(bf16, w8a8)
     else:
-        run(project, overlay, args.action, args.run, args.gpu, args.profile)
+        run(project, overlay, args.action, args.run, args.gpu, args.profile, release_timeout=30)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
 # Triton-TLE 低比特算子
 
-本分支交付天垓 150 上已验证的 Qwen3-30B W8A8 算子、运行配置和 32K 图模式结果。请从 [天垓 150 负责人交接](docs/tiangai150-owner-quickstart.md) 开始，按冻结标签创建自己的开发分支。
+**摩尔线程 S5000 交接分支**　[负责人上手与 Attention 开发闭环](docs/s5000-owner-quickstart.md)。请从当前分支最新提交建个人分支。历史标签仅用于复现冻结结果。
 
-## 910C 交接资料
+## 其他平台的历史资料（910C）
 
 当前模型为 Qwen3-30B-A3B-Instruct-2507。交接沿用 910C 上已复跑的 W8A8 与 32K 分页 Attention，首轮移植从 Qwen3 MoE 的 W8A8 expert Down 开始。
 

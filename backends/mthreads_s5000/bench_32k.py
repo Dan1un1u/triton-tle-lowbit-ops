@@ -129,12 +129,17 @@ class GraphReplayWorker:
         self.replays = 0
         self.fixed_decode.begin()
         if shared_runtime is not None:
+            from backends.mthreads_s5000 import native_prefill_experiment as native
+            native.history_calls.clear()
             shared_runtime.begin_request()
 
     def finish_fixed_request(self):
         report = {"rank": self.rank, "replaced": self.fixed_decode.finish(), "graph_replays": self.replays}
         if shared_runtime is not None:
+            from backends.mthreads_s5000 import native_prefill_experiment as native
             report["portable_coverage"] = shared_runtime.finish_request()
+            report["attention_calls"] = native.history_calls.copy()
+            report["attention_sha256"] = native.history_binaries.copy()
         return report
 
     def start_request_trace(self):

@@ -1,5 +1,7 @@
 # 摩尔线程 S5000 负责人交接
 
+**开发从 `handoff/s5000-kernels` 最新提交开个人分支。** 老标签仅供恢复历史成绩。已开工的成员先在个人分支保存改动，再合并上游交接分支。不要把旧工作目录里的预编译文件复制到新目录。单次 A/B 固定同一物理卡、同一请求和图配置，另一次实验可重新选空闲卡。先看下文“Attention 开发闭环”。
+
 从 Qwen3-30B-A3B-Instruct-2507 的 W8A8 路径接续。芯片负责人负责 kernel、后端派发及正确性和性能验证。服务器接入和公共环境由项目 leader 管理。修改算子合同前，按模型调用需求和 leader 对齐形状、布局、scale、舍入和计时边界。
 
 ## 从冻结点开分支
@@ -7,11 +9,9 @@
 最新交接手册在 GitHub 的 `handoff/s5000-kernels` 分支。实测的冻结恢复点为 `qwen3-30b-s5000-handoff-20261206`。可以克隆原仓库或自己的 fork。把 `your-id` 换成个人标识。
 
 ~~~bash
-git clone https://github.com/Dan1un1u/triton-tle-lowbit-ops.git s5000-work
+git clone --branch handoff/s5000-kernels https://github.com/Dan1un1u/triton-tle-lowbit-ops.git s5000-work
 cd s5000-work
-tag=qwen3-30b-s5000-handoff-20261206
-git fetch https://github.com/Dan1un1u/triton-tle-lowbit-ops.git "refs/tags/$tag:refs/tags/$tag"
-git switch -c work/s5000-your-id "$tag"
+git switch -c work/s5000-your-id
 ~~~
 
 从 leader 领取 SSH 登录名、堡垒机地址和已确认的主机指纹。用常用本机直连，在本机 SSH 提示中输入凭据。
@@ -28,9 +28,9 @@ frozen="$FLAGOS_S5000_ROOT/baselines/qwen3-30b-s5000-20261206"
 dev=your-id
 mkdir -p "$FLAGOS_S5000_ROOT/developers/$dev"
 cd "$FLAGOS_S5000_ROOT/developers/$dev"
-git clone --branch handoff/s5000-kernels "$frozen/s5000.bundle" repo
+git clone --branch handoff/s5000-kernels "$frozen/s5000-attention-20261215.bundle" repo
 cd repo
-git switch -c "work/s5000-$dev" qwen3-30b-s5000-handoff-20261206
+git switch -c "work/s5000-$dev"
 ~~~
 
 ## 复跑 8K 分块整模
@@ -81,6 +81,27 @@ KV 页长 64，图配置为 vLLM `FULL_DECODE_ONLY`，每次请求重放 127 次
 ## 单算子验收口径
 
 单算子按同卡厂商 FP16 基线，分别记录输入已就绪、含边界准备两种计时，正式对照选择双方实际等价的计时起止点。Attention 含量化和写页时，两臂都从已完成 Q/K Norm、RoPE 的 QKV 起步，止于 Attention 输出。另报已就绪 KV 的核内计时。融合内的在线 Softmax 同时归入 Attention，独立 Softmax 另测。精度和同精度同实现的 PyTorch 参考比较，相对 L2 < 1%。单算子性能目标为至少 1.2×。 [FP16 单算子原始证据与缺项](../backends/mthreads_s5000/baselines/qwen3-30b-20261206/operator/README.md)
+
+## Attention 开发闭环
+
+**2026-12-15 真机交接验证。** 重编前后输入就绪时延均约 14.55 ms，输出逐位一致，重编版对 PyTorch 的全量相对 L2 为 0.02020%。8 轮整模均命中这份新库，W8A8 整请求中位数 3.655 s。本次只验证 W8A8 接入。 [测试记录](validation/s5000-attention-20261215.json) 保留此次从开发入口运行的实测值和加载证据，历史成绩仍按原始冻结表复现。
+
+32K 尾块通过 [native_prefill_experiment.py](../backends/mthreads_s5000/native_prefill_experiment.py) 的 `prefill_paged_attention` 进入两个原生核。历史页用 `w8a8-prefill-history-cached-anchor.so`，当前因果段用 `w8a8-prefill-tail-shared-boundary.so`。本例只换历史页主核，保持共享状态、因果段、KV 布局和 Decode 不变。早期独立算子的旧库不能证明这个版本的整模收益。
+
+1. 用上面的 `pair` 取未改动的 W8A8 作为 A。下面在个人目录提取封存的 `w8a8.mu` 和三个项目头文件。首先不改源码重编，跑一次 A/A。再编辑个人目录里的 `mixed_mainloop.hpp` 或 `w8a8.mu`，重新执行 `build` 和 `tail`。每版保留独立的源码、编译记录和结果。共享模板库在 `$frozen/history-mutlass`，由 leader 维护。编译前验证三份配套的 FMHA 头文件。普通 MUTLASS 版本缺少这组改动。
+
+~~~bash
+h=backends/mthreads_s5000/tools/history.sh
+b="$PWD/.artifacts/history-b"
+bash "$h" prepare "$b"
+bash "$h" build "$b"
+bash "$h" tail "$b" "$gpu"
+S5000_ATTENTION_FROM="$b" python3 "$tool" w8a8 "$dev-history-b" "$gpu" --profile
+~~~
+
+2. `tail` 用实机第 47 层的 8K 新 query 和 32K KV，在同卡分别捕获冻结库和候选库的图，交替计时。`attention.json` 的 `graph_ms` 从量化页就绪起，含布局准备和两个原生核，止于 BF16 输出。不含上游量化与写页，两个值均为 W8A8。全量 33,554,432 个值在 CPU 分批做同合同 PyTorch 对拍，要求相对 L2 < 1%。不把这组 A/B 当作厂商 FP16 加速比。
+3. `S5000_ATTENTION_FROM` 指向通过对拍的目录。整模以只读挂载使用同一份二进制，源文件或库改动须重新构建并通过单测。`requests.json` 中每条样本的 `worker.attention_sha256` 按历史页、因果段顺序保存，`attention_calls` 在四个块上分别应为 48。首块即使没有历史页也会经过分段入口，这个计数反映派发。脚本还校验 127 次 Decode 图重放。
+4. 对比同卡 A 和 B 的 Prefill、Decode、整请求。将个人目录的源代码改动作为补丁随 PR 提交，附 `build.json`、`attention.json` 和两组整模记录。不要提交编译缓存、厂商目录、权重或二进制。
 
 ## 首周目标与必交项
 

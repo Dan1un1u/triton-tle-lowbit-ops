@@ -71,7 +71,8 @@ def _entry(wide, uniform_rebase=False, k64=False, split_kv_pipeline=False):
 
 
 @cache
-def _history_entries(short_prefix=False, shared_boundary=False, qscale_fma=False, cached_anchor=False):
+def _history_entries(short_prefix=False, shared_boundary=False, qscale_fma=False, cached_anchor=False,
+                     candidate=None):
     if shared_boundary:
         if qscale_fma and cached_anchor:
             prefix = "w8a8-prefill-history-cached-anchor.so"
@@ -84,7 +85,10 @@ def _history_entries(short_prefix=False, shared_boundary=False, qscale_fma=False
     loaded = []
     group_elements = None
     for name in names:
-        library = ctypes.CDLL(str(Path(__file__).with_name(name)))
+        path = Path(__file__).with_name(name)
+        if candidate and name == "w8a8-prefill-history-cached-anchor.so":
+            path = Path(candidate)
+        library = ctypes.CDLL(str(path))
         call = library.flagos_paged_w8a8_part
         call.argtypes = [ctypes.c_void_p] * 10 + [ctypes.c_int] * 7 + [ctypes.c_float, ctypes.c_void_p]
         call.restype = ctypes.c_int
@@ -94,6 +98,11 @@ def _history_entries(short_prefix=False, shared_boundary=False, qscale_fma=False
         group_elements = elements
         loaded.append((library, call))
     return loaded, group_elements
+
+
+history_calls = {}
+history_binaries = {}
+history_candidate = os.environ.get("FLAGOS_S5000_HISTORY_LIBRARY")
 
 
 def prefill_paged_attention(q, k, v, block_table, seq_lens, offsets, out, context, scale):
@@ -161,7 +170,7 @@ def prefill_paged_attention(q, k, v, block_table, seq_lens, offsets, out, contex
         short_prefix = split_16k and not use_q160_at_16k
         shared_boundary = use_shared_boundary and not short_prefix
         parts, group_elements = _history_entries(
-            short_prefix, shared_boundary, use_qscale_fma and shared_boundary, use_cached_anchor,
+            short_prefix, shared_boundary, use_qscale_fma and shared_boundary, use_cached_anchor, history_candidate,
         )
         state = torch.empty((heads, triton.cdiv(queries, 32), group_elements),
                             device=q.codes.device, dtype=torch.float32)
@@ -169,6 +178,11 @@ def prefill_paged_attention(q, k, v, block_table, seq_lens, offsets, out, contex
             status = launch(*boundary_inputs, state.data_ptr(), *geometry)
             if status:
                 raise RuntimeError(f"S5000 Prefill part returned MUSA status {status}")
+        if context not in history_binaries:
+            import hashlib
+            history_binaries[context] = [hashlib.sha256(Path(lib._name).read_bytes()).hexdigest()
+                                         for lib, _ in parts]
+        history_calls[context] = history_calls.get(context, 0) + 1
     else:
         status = _entry(wide, uniform_rebase, k64, split_kv_pipeline or native_early)(*boundary_inputs, *geometry)
         if status:
