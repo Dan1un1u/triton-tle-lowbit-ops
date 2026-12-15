@@ -41,6 +41,7 @@ _steady_library = None
 _softmax_library = None
 _center_library = None
 _fragment_library = None
+_fragment_reported = False
 _query_library = None
 _resident_fused_pack = False
 _original = None
@@ -122,6 +123,16 @@ def _native_prefill(q, k, v, table, lengths, offsets, **options):
             pipeline._record_feature("wave_cached_center")
         if fragment_active and not query_active:
             pipeline._record_feature("wave_fragment_schedule")
+            global _fragment_reported
+            if keys == 32768 and not _fragment_reported:
+                import hashlib
+                digest = hashlib.sha256(Path(_fragment_library._name).read_bytes()).hexdigest()
+                proof = Path("/work/attention-build.json")
+                if proof.exists() and digest != json.loads(proof.read_text())["binary"]:
+                    raise RuntimeError("Staged and tested Attention libraries differ")
+                Path("/work/attention-loaded.json").write_text(json.dumps(
+                    {"variant": variant, "keys": keys, "binary": digest}))
+                _fragment_reported = True
         if query_active:
             pipeline._record_feature("wave_token_query")
     else:

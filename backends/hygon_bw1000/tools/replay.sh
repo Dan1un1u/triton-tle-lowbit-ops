@@ -41,6 +41,21 @@ esac
 out=$2
 render=$3
 shift 3
+build=${BW1000_ATTENTION_BUILD:-0}
+tested=${BW1000_ATTENTION_FROM:-}
+loader=(--reload)
+if [[ "$build" == 1 ]]; then
+    [[ "$action" == operators && "$*" == attention && -z "$tested" ]] || fail "Build with operators OUT RENDER attention"
+    loader=()
+elif [[ "$build" != 0 ]]; then
+    fail "BW1000_ATTENTION_BUILD must be 0 or 1"
+elif [[ -n "$tested" ]]; then
+    [[ "$action" == pair || "$action" == profile ]] || fail "Use BW1000_ATTENTION_FROM with pair/profile"
+elif [[ "$action" != capture-rms ]]; then
+    hip="$baseline/runtime/attention_wave_fragment_pairs.hip"
+    [[ $(sha256sum "$hip" | cut -d' ' -f1) == c065ebd9bb9a82af9b952c12ed4b786e74bc07cd6efa08c7400858a62e4fc0d9 ]] ||
+        fail "Edited HIP source. Use BW1000_ATTENTION_BUILD=1 then BW1000_ATTENTION_FROM."
+fi
 [[ "$render" =~ ^/dev/dri/renderD[0-9]+$ && -c "$render" ]] || fail "Choose a BW1000 render node"
 render_name=${render##*/}
 device=$(readlink -f "/sys/class/drm/$render_name/device")
@@ -84,6 +99,8 @@ printf '%s\n' "$pci $render $card" > "$out/device.txt"
 docker image inspect "$image" --format '{{.Id}}' > "$out/image.txt"
 git -C "$repo" status --short > "$out/git-status.txt"
 
+proof() { "$python" "$backend/tools/attention_build.py" "$1" "$out" "${@:2}"; }
+if [[ -n "$tested" ]]; then proof stage "$tested"; fi
 container=''
 label="bw1000-$$-$(date +%s)"
 cleanup() {
@@ -152,7 +169,7 @@ case "$action" in
                     ;;
                 attention)
                     docker_case attention custom /work/attention_wave_softmax_probe.py \
-                        --fragment-pairs --reload --variants 123 --fp16-vendor --oracle --missing-page \
+                        --fragment-pairs "${loader[@]}" --variants 123 --fp16-vendor --oracle --missing-page \
                         --replay /fixtures/pipeline-attention-layer47.pt --keys 32768 --out /work/attention.json
                     ;;
                 softmax)
@@ -175,6 +192,7 @@ case "$action" in
         done
         "$python" "$backend/tools/compare.py" "$baseline/evidence" "$out" --only operators --ops "$@" \
             | tee "$out/operator-summary.txt"
+        if [[ "$build" == 1 ]]; then proof record; fi
         ;;
     profile)
         docker_case profile custom /work/graph_qkv_closed_check.py \
@@ -188,3 +206,5 @@ case "$action" in
         ;;
 esac
 printf 'Results in %s\n' "$out"
+
+if [[ "$action" == pair || "$action" == profile ]]; then proof verify; fi
