@@ -292,6 +292,12 @@ def _norm_bound(codes, scales, allow_missing):
 _tile_observations = []
 
 
+# Capture the loaded module once, outside the measured launches.
+from pathlib import Path as _SourcePath
+from hashlib import sha256 as _sha256
+SOURCE_SHA256 = _sha256(_SourcePath(__file__).read_bytes()).hexdigest()
+
+
 def take_guard_observations():
     grouped = {}
     for context, flags in _tile_observations:

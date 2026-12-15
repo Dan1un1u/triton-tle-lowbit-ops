@@ -602,6 +602,9 @@ def main():
         report["phase"] = "decode" if args.queries == 1 else "prefill"
     if getattr(candidate, "kernel_resources", None):
         report["kernel_resources"] = candidate.kernel_resources
+    if args.t150_prefill:
+        from qwen3_int8.t150_prefill_attention import SOURCE_SHA256
+        report["prefill_source_sha256"] = SOURCE_SHA256
     output_matches = checks["relative_l2_below_1_percent"] and checks.get("fp16_baseline_matches_reference", True)
     timed_baseline, timed_candidate = baseline, candidate
     if output_matches and (args.graph or args.cuda_graph):

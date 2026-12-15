@@ -147,6 +147,8 @@ class GraphReplayWorker:
         if os.environ.get("FLAGOS_PREFILL_RECORD_GUARD") == "1":
             from qwen3_int8.t150_prefill_attention import take_guard_observations
             report["prefill_domain_guard"] = take_guard_observations()
+            from qwen3_int8.t150_prefill_attention import SOURCE_SHA256
+            report["prefill_source_sha256"] = SOURCE_SHA256
         return report
 
     def flagos_start_prefill_trace(self, include_decode=False):

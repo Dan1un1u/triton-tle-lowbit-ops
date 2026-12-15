@@ -1,14 +1,26 @@
 """Check the fixed-request pair and print comparable wall-clock medians."""
 
+import hashlib
 import json
 from pathlib import Path
 import sys
+
+
+def verify_tail(worker, expected):
+    if worker.get("prefill_source_sha256") != expected:
+        raise ValueError(f"rank {worker['rank']}: unexpected Attention source")
+    observations = worker.get("prefill_domain_guard", {})
+    for context in ("24576", "32768"):
+        if observations.get(context, {}).get("calls") != 48:
+            raise ValueError(f"rank {worker['rank']}: expected 48 calls at {context}, got {observations}")
 
 
 def main():
     reports = Path(sys.argv[1])
     tag, mode = sys.argv[2:4]
     arms = {}
+    source = Path(__file__).resolve().parents[3] / "qwen3_int8/t150_prefill_attention.py"
+    expected = hashlib.sha256(source.read_bytes()).hexdigest()
     for arm in ("bf16", "w8a8"):
         directory = reports / f"{tag}-{arm}"
         row = json.loads((directory / "requests.json").read_bytes())
@@ -20,6 +32,9 @@ def main():
         for sample in row["samples"]:
             assert sorted(w["rank"] for w in sample["workers"]) == [0, 1]
             assert all(w["graph_replays"] == 127 for w in sample["workers"])
+            if arm == "w8a8" and mode != "profile-decode":
+                for worker in sample["workers"]:
+                    verify_tail(worker, expected)
             if mode == "profile-decode":
                 assert all(len(w["decode_graph_segments"]) == 8 for w in sample["workers"])
         if mode == "profile-prefill":
