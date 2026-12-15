@@ -109,7 +109,7 @@ def main(argv=None):
     parser.add_argument("chip", choices=sorted(index))
     parser.add_argument("--dest", type=Path, help="personal directory for the frozen source checkout")
     parser.add_argument("--candidate", action="store_true",
-                        help="prepare this checkout's 910C, BW1000 or S5000 candidate in a new --dest")
+                        help="prepare the 910C Gate/Up + SwiGLU, BW1000 or S5000 candidate in a new --dest")
     args_list = list(sys.argv[1:] if argv is None else argv)
     separator = args_list.index("--") if "--" in args_list else len(args_list)
     args = parser.parse_args(args_list[:separator])
@@ -128,6 +128,8 @@ def main(argv=None):
                 parser.error("candidate end-to-end replay expects -- pair followed by the chip launcher's arguments")
     dest = (args.dest or ROOT / ".artifacts" / "handoffs" / (args.chip + "-" + entry["handoff"][:8])).resolve()
     if c8_candidate:
+        print("910C --candidate builds Gate/Up + SwiGLU only. Attention stays frozen. "
+              "For C8 Prefill Attention use benchmarks/ascend_910c/attention.py instead.")
         script, handbook = prepare_c8_candidate(entry["handoff"], dest)
     else:
         restore(entry["handoff"], dest)

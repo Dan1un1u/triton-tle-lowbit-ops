@@ -1,6 +1,6 @@
 # Qwen3-30B 五芯整合清单
 
-2026-12-10 更新。本次目录整合基于主线提交 `94bf818`。当前先补齐五款芯片的 W8A8 和 W4A4 基线，本页用于找源码、认领缺项和安排合并顺序。登记有交接点表示能找到已交付材料，实际可复跑的配置和实测提交以对应手册及结果清单为准。
+2026-12-15 更新。本次目录整合基于主线提交 `94bf818`。当前先补齐五款芯片的 W8A8 和 W4A4 基线，本页用于找源码、认领缺项和安排合并顺序。登记有交接点表示能找到已交付材料，实际可复跑的配置和实测提交以对应手册及结果清单为准。
 
 五个算子均保留 GPU、NPU 两个派发入口，分别在 `src/lowbit_ops/ops/<算子>/gpu.py` 和 `npu.py`。RMSNorm 共用同一份计算实现。下文的历史提交和测量值对应各自的冻结版本。
 
@@ -14,7 +14,7 @@
 
 | 芯片 | W8A8 的已知来源 | Qwen3-30B W4A4 | 现在先做什么 |
 | --- | --- | --- | --- |
-| 昇腾 910C | [交接手册 e70a4ba](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/e70a4ba29cec4bdf66372d56239efcc79a438d1f/docs/910c-owner-quickstart.md)，早期 baseline tag 指向 `e81c795` | 待登记 | 把早期 C8 复跑与后续 Prefill SwiGLU 更新分别对应到各自的提交、配置和结果。 |
+| 昇腾 910C | [交接手册 e70a4ba](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/e70a4ba29cec4bdf66372d56239efcc79a438d1f/docs/910c-owner-quickstart.md)，早期 baseline tag 指向 `e81c795` | 待登记 | 开发 [C8 生产 Attention](../src/lowbit_ops/backends/ascend_910c/c8_attention/README.md) 时从当前分支构建 S8，单算子与整模加载同一候选。旧 tag 只复现历史结果。 |
 | 天垓 BI-V150 | [交接手册及恢复点 57f900d](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/57f900dcea0206a31b7153f955b3c9768dd3477e/docs/tiangai150-owner-quickstart.md) | 待登记 | 登记图模式整模入口、Prefill 分段派发和实际 PV 精度。 |
 | 摩尔线程 S5000 | [交接手册 1f351d7](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/1f351d74bddf686d84781c1a196fc4a698fc8122/docs/s5000-owner-quickstart.md)，实测交接 tag 指向 `3df2191` | 待登记 | 按冻结的 8K chunk 配方登记正式结果，32K chunk 的历史探索单列。 |
 | 海光 BW1000 | [交接手册及恢复点 1b41186](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/1b4118679caf59502e01998ad32096a7c41af0c3/docs/bw1000-owner-quickstart.md) | 待登记 | 沿用手册中的环境锁定、单算子和整模复跑入口。 |

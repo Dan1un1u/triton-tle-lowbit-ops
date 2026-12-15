@@ -25,6 +25,8 @@ python -m unittest discover -s tests -v
 
 设备按输入张量选择通用实现。天垓 150、S5000 和海光 BW1000 走 GPU，昇腾 910C 走 NPU。P800 的设备映射随该平台接入确认。芯片已有的专用快路径仍由后端选择。
 
+接手昇腾 910C 长序列 Prefill 时，先看 [C8 Attention 主核开发与同卡 A/B](src/lowbit_ops/backends/ascend_910c/c8_attention/README.md)。该流程从个人分支编译整模实际使用的 24K 和 32K 主核。
+
 设置好源码导入路径后，在个人容器中运行五算子的小输入对拍。910C 使用 `npu`，天垓和 BW1000 使用 `cuda`，S5000 使用 `musa`。恢复整模时，在目标服务器的仓库根目录使用第二条命令，先查看冻结版本的启动器与手册。
 
 ```bash

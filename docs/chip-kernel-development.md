@@ -77,7 +77,7 @@ python benchmarks/replay.py ascend_910c
 
 把完成单算子对拍的候选接入本机 vLLM，和整模负责人用同一模型与量化配置切换前后版本。先用 worker 日志或 profiler 确认实际命中和回退，再用固定请求做正式计时。分开读 prefill 和 decode，并记整模时延与吞吐。发现单算子收益在整模里变小时，当轮核对量化、数据重排、KV cache 更新和调度的时间线，据此选择下一处本机优化。 [项目迭代流程](project-workflow.md#算子与端到端迭代)
 
-修改 910C 生产 C8 的成员，按 [C8 候选复跑](../src/lowbit_ops/integrations/vllm/README.md#910c-c8-候选复跑) 从个人分支编译并接入候选，核对两个 rank 的实际产物与调用次数。
+优化 910C 生产 C8 Attention 时，按 [Attention 专用流程](../src/lowbit_ops/backends/ascend_910c/c8_attention/README.md) 重建 `shared-s8.o`，对齐 32K 尾块约 9.5 ms 的输入就绪基线。修改 910C Gate/Up → SwiGLU 的成员，按 [C8 候选复跑](../src/lowbit_ops/integrations/vllm/README.md#910c-c8-候选复跑) 从个人分支编译并接入候选，核对两个 rank 的实际产物与调用次数。
 
 ## 结果怎么回传
 

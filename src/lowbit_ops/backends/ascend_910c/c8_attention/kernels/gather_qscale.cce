@@ -1,0 +1,25 @@
+#include <stdint.h>
+#include <cce_aicore_intrinsics.h>
+
+extern "C" [aicore] __attribute__((always_inline))
+void flagos_gather_qscale(int64_t source_offset, int64_t destination_offset, int32_t first_head) {
+    constexpr uint64_t all_lanes = ~uint64_t{0};
+    constexpr int tokens_per_subcore = 32;
+    constexpr int heads = 16;
+    constexpr int elements_per_repeat = 64;
+    constexpr int repeat_blocks = 8;
+    constexpr int repeats = tokens_per_subcore * heads / elements_per_repeat;
+    auto *source = reinterpret_cast<__ubuf__ uint32_t *>(source_offset);
+    auto *destination = reinterpret_cast<__ubuf__ uint32_t *>(destination_offset);
+    auto *pattern = source + tokens_per_subcore * heads;
+    uint32_t keep_two_heads = uint32_t{0x00030003} << first_head;
+
+    set_mask_norm();
+    set_vector_mask(0, all_lanes);
+    vector_dup(pattern, keep_two_heads, 1, 1, 1, repeat_blocks, 0);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(0, 0);
+    vreducev2(destination, source, pattern, repeats, 1, 0, repeat_blocks, 0);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(all_lanes, all_lanes);
+}
