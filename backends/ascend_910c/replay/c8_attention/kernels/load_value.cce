@@ -1,0 +1,34 @@
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+template <typename Pointer, unsigned Rank>
+struct DeviceView {
+    Pointer allocated;
+    Pointer aligned;
+    int64_t offset;
+    int64_t sizes[Rank];
+    int64_t strides[Rank];
+};
+
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_load_resident_value(
+    DeviceView<__gm__ uint16_t *, 2> *source,
+    DeviceView<__cbuf__ uint16_t *, 4> *target,
+    uint32_t descriptor, int32_t kv_head) {
+    constexpr int page_mask = (1 << 14) - 1;
+    constexpr int page_rows = 128;
+    constexpr int heads = 2;
+    constexpr int width = 128;
+    constexpr int group_width = 16;
+    constexpr int burst_count = width / group_width;
+    constexpr int page_elements = page_rows * width;
+    constexpr int half_group = page_rows * group_width;
+    const int left_page = descriptor & page_mask;
+    const int right_page = (descriptor >> 14) & page_mask;
+    __cbuf__ uint16_t *destination = target->aligned + target->offset;
+    __gm__ uint16_t *left = source->aligned + (left_page * heads + kv_head) * page_elements;
+    __gm__ uint16_t *right = source->aligned + (right_page * heads + kv_head) * page_elements;
+    // Each burst writes 128 rows of one 16-column group, skipping the other page's rows.
+    copy_gm_to_cbuf(destination, left, 0, burst_count, page_rows, 0, page_rows, (pad_t)0);
+    copy_gm_to_cbuf(destination + half_group, right, 0, burst_count, page_rows, 0, page_rows, (pad_t)0);
+}

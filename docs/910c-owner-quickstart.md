@@ -2,7 +2,7 @@
 
 当前工作从 Qwen3-30B-A3B-Instruct-2507 的 W8A8、32K 分页 Attention 和 C8 Prefill SwiGLU 8 段流水接续。910C 负责人负责该芯片的 kernel、派发和实测。宿主机、接入和公共环境由项目 leader 管理。算子的输入输出、量化规则和验收用例由算子负责人、leader 对齐。 [Qwen3 算子交接](handoff-910c.md)
 
-## 1. 登录并领取一份个人代码
+## 1. 登录并选择开发入口
 
 在平时使用的本机和网络上直连堡垒机。从 leader 领取完整 SSH 用户名、堡垒机域名和主机指纹。首次连接核对指纹，保存后使用以下命令。密码在本机终端提示时输入。
 
@@ -12,7 +12,9 @@ $gateway = 'leader 提供的堡垒机域名'
 ssh -4 -p 2224 -o ProxyCommand=none -o ProxyJump=none -o StrictHostKeyChecking=yes "$login@$gateway"
 ```
 
-下列命令在 910C 宿主机执行。将 `your-id` 改成自己的标识。现有镜像内有 Git，宿主机可以直接借这个镜像从同步好的交接分支建立个人仓库。
+**当前首要任务是 C8 Prefill Attention。** 登录后直接按 [C8 Attention 开发手册](../backends/ascend_910c/replay/c8_attention/README.md) 从本分支建立个人仓库，依次执行 `build`、`operator`、`e2e`。目标是复现 8K 新 query、32K 总 KV 的 9.5 ms 级基线，再做同卡 A/B，检查两个 rank 在 24K、32K 都命中候选。该流程自动启动容器，跳过下文第 2～4 节。
+
+以下是其他算子的通用上手流程。下列命令在 910C 宿主机执行。将 `your-id` 改成自己的标识。现有镜像内有 Git，宿主机可以直接借这个镜像从同步好的交接分支建立个人仓库。
 
 ```bash
 project=/data/flagos-qwen3-int8-2507
@@ -82,7 +84,7 @@ done
 
 改动提交到个人任务分支。仓库出网依现有接入安排，也可用 `git bundle create /result/910c-expert-down.bundle HEAD` 带到有仓库权限的本机，从 bundle 取该提交后推送个人分支。
 
-## 4. 复跑整模并确认候选真正被调用
+## 4. 复跑 Gate/Up 与 SwiGLU 流水
 
 当前流水包支持四组 32K 路由回放和单板双 die 整模复跑。整模使用物理板卡 3 上的逻辑 die 6、7，按 TP=2、`FULL_DECODE_ONLY` 跑 32,768 输入和 128 输出。先结束自己的单 die 容器，再检查参与复跑的 die 都空闲。下面的命令在宿主机使用个人仓库执行。
 
@@ -97,6 +99,8 @@ bash "$bundle/replay.sh" e2e
 单算子入口可指定空闲的逻辑 die，验证分段版和串行版输出一致，并查看 Cube 和 Vector 的重叠。整模入口在独立目录中比较串行直写与 8 段流水，保存精度、实际派发、Prefill、Decode 和整请求结果。记录候选每个 rank 的 48 层 Prefill 调用及 127 次 Decode 图重放。修改候选时在个人分支保存代码提交、镜像 ID、形状、设备、原始样本和同合同相对 L2。 [当前流水复跑包](../backends/ascend_910c/replay/c8-prefill-swiglu-pipeline-v1/README.md)
 
 ## 5. 回到已验证的基线
+
+此次新增 C8 Attention 开发入口之前的完整版本是 [e70a4ba](https://github.com/Dan1un1u/triton-tle-lowbit-ops/tree/e70a4ba29cec4bdf66372d56239efcc79a438d1f)，可在新目录按该提交恢复。
 
 原始基线标签是 `qwen3-30b-910c-baseline-20261202`。需要复跑当时的 BF16 与 W8A8 对照时，在一个新目录检出标签，取得当时的代码和验收记录。
 

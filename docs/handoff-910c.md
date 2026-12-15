@@ -1,6 +1,6 @@
 # Qwen3-30B 低比特算子交接
 
-2026-12-06。交接从 Qwen3-30B-A3B-Instruct-2507 的 W8A8 和 32K 推理继续。算子负责人维护逻辑合同和 PyTorch 参考，芯片负责人通过同一组用例验证通用 kernel，再按目标芯片优化。项目 leader 根据模型实际调用确认精度、用例、计时边界和验收基线。
+2026-12-15。交接从 Qwen3-30B-A3B-Instruct-2507 的 W8A8 和 32K 推理继续。算子负责人维护逻辑合同和 PyTorch 参考，芯片负责人通过同一组用例验证通用 kernel，再按目标芯片优化。项目 leader 根据模型实际调用确认精度、用例、计时边界和验收基线。
 
 模型隐藏宽度为 2,048，单专家中间宽度为 768，head dim 为 128。当前 TP=2，每个 rank 的专家中间宽度为 384，Attention 为 16 个 Q 头与 2 个 KV 头。 [Qwen3 模型配置](https://huggingface.co/Qwen/Qwen3-30B-A3B-Instruct-2507/blob/main/config.json)
 
@@ -9,7 +9,7 @@
 | 算子 | 通用入口 | 910C 特化源码 |
 | --- | --- | --- |
 | GEMM/MAC | [Qwen3 W8A8 GEMM](../qwen3_int8/int8_gemm.py) | [MoE Down/Gate Cube、索引与运行入口](../backends/ascend_910c/replay/profile-32k-native-expert-down-cube-v1-input/) · [整模派发](../backends/ascend_910c/replay/c8-decode-host-compat-v2/w8a8-input/) |
-| Attention | [稠密及分页 Triton-TLE 实现](../quant_attention/attention.py) · [PyTorch 参考](../quant_attention/reference.py) | [C8 Prefill/Decode 与 vLLM overlay](../backends/ascend_910c/replay/c8-decode-host-compat-v2/w8a8-input/) · [32K QK/因果尾块回放](../backends/ascend_910c/replay/c8-tail-score-replay-v1/input/) · [INT8 PV 候选](../backends/ascend_910c/replay/c8-paged-int8-pv-build-v11/input/) |
+| Attention | [稠密及分页 Triton-TLE 实现](../quant_attention/attention.py) · [PyTorch 参考](../quant_attention/reference.py) | [生产 C8 主核开发与 A/B](../backends/ascend_910c/replay/c8_attention/README.md) · [C8 Prefill/Decode 与 vLLM overlay](../backends/ascend_910c/replay/c8-decode-host-compat-v2/w8a8-input/) · [32K QK/因果尾块回放](../backends/ascend_910c/replay/c8-tail-score-replay-v1/input/) · [INT8 PV 候选](../backends/ascend_910c/replay/c8-paged-int8-pv-build-v11/input/) |
 | Softmax | [标准及 log2/NR64](../quant_attention/softmax.py) · [PyTorch 参考](../quant_attention/reference.py) | [910C 向量路径](../quant_attention/softmax_ascend.py) · [32K 固定派发实验](../backends/ascend_910c/replay/nr64-fixed-dispatch-input/) |
 | RMSNorm | [Qwen3 QKV 投影前的残差 RMSNorm 与 INT8 定标](../portable/rmsnorm.py) | [Prefill QKV Norm/定标 Vector](../backends/ascend_910c/replay/profile-32k-oproj-reduce-qkv-norm-native-vector-v3-input/) · [vLLM 图内接入点](../backends/ascend_910c/replay/c8-decode-host-compat-v2/w8a8-input/qkv_native_prefill_pass.py) |
 | SwiGLU | [FP16 输入到逐 token INT8](../portable/swiglu.py) | [C8 Prefill Gate/Up 与 SwiGLU 流水](../backends/ascend_910c/replay/c8-prefill-swiglu-pipeline-v1/README.md) · [SwiGLU Vector 源码、Triton 对照及基准](../backends/ascend_910c/replay/profile-32k-swiglu-quant-native-vector-v1-input/) |
@@ -22,7 +22,7 @@
 | --- | --- | --- |
 | W8A8 GEMM | 激活 `[M,K]` 和逻辑权重 `[N,K]` 均为有符号 INT8，零点为零。激活 scale 动态按 token 生成，权重 scale 静态按输出通道加载。INT32 累加乘两者 scale 后写 FP16/BF16，按投影实际边界选择。MoE 另需记录 expert 分组、token 路由及收集边界。 | 先测 TP=2 单专家 Down 的 `M=1/8,N=2048,K=384`，随后用 Qwen3 实际路由分布测分组、写回和合并。 |
 | 通用分页 Attention | 输入 Q 和页式 K/V 的码值、逐行 FP32 scale、设备页表、KV 长度和 query 前缀偏移。INT4 为有符号双码打包，展开到 INT8 点积。默认 INT32 QK、在线 Softmax、分块 INT8 PV，并在累加中补偿 P 的零点。参考沿用相同 `block_keys`、GQA、掩码和页序。输出 `[总 query 数,Hq,Dv]`。 | 长度尾块、页表非顺序、零 KV、单 token decode、8,192 新 query 配 32,768 总 KV。 |
-| 910C 当前 Attention | Prefill 用 INT8 QK、浮点在线 Softmax 和 BF16 PV，保留因果尾块回退。Decode 用现有 INT8 KV 写页和 CANN FIA 图更新。与通用 INT8 PV 分别固定 P/V 类型、尺度、页布局及参考。 | 同一组真实分页数据上测正常和强制回退，随后以 32K 请求记录两个阶段的实际派发。 |
+| 910C 当前 Attention | 首个 8K 子块走原生，16K 走 F16 分数路径，24K 和 32K 走 S8 分数路径。S8 用 INT8 QK、浮点指数及归约、BF16 PV，保留异常分组回退。Decode 用现有 INT8 KV 写页和 CANN FIA 图更新。与通用 INT8 PV 分别固定 P/V 类型、尺度、页布局及参考。 | 同一组真实分页数据上测正常和强制回退，随后以 32K 请求记录两个阶段的实际派发。 |
 | 独立 Softmax | INT8 或打包 INT4 logits、逐行 scale、可选有效前缀长度，写所选浮点 dtype 的概率，掩码位置为零。标准 Softmax 和 log2/NR64 各用自己的参考。NR64 将指数饱和到 15，使用 64 项查表和一次 Q30 Newton–Raphson 更新，输出 U8 概率码对应的 `code/255`。 | 小行、奇数宽度、全掩码及 32,768 列。整模的在线 Softmax 计入融合 Attention。 |
 | QKV 投影前的 RMSNorm + INT8 定标 | BF16 激活与残差 `[M,2048]`、BF16 gamma `[2048]`。FP32 残差和用于按行计算 RMS，`eps=1e-6`，单位向量和乘 gamma 后的结果各舍入一次到 BF16。采用 `maxabs/127`、最近偶数舍入及 `[-127,127]` 饱和，输出 INT8 码、逐 token FP32 scale 和更新后的 BF16 残差。全零行写零码与零 scale。 | 先验证相消零行和多行输入，再用 32K Prefill 的融合入口核对定标及残差。 |
 | 通用 SwiGLU + INT8 定标 | 连续 FP16 `[M,2H]`，前半 gate、后半 up。FP32 算 SiLU(gate) × up，再舍入为 FP16。每行 scale 为 `maxabs/127`，最近偶数舍入、饱和到 `[-127,127]`，输出 INT8 `[M,H]` 和 FP32 `[M]`。全零行输出零码和零 scale。 | `H=384`、全零行、token 尾块和实际 MoE 路由形状。 |
@@ -99,4 +99,4 @@ Qwen3 合同的小用例在 910C 对拍通过。BF16 残差 RMSNorm 与定标的
 
 3. 以共享合同挂接目标芯片的 tile、布局和流水。通用路径通过后优先测厂商 FP16 对照，再跑 32K。每次改动在提交中关联芯片配置、精度结果、计时和 dispatch 日志。
 
-首轮后端适配从 Qwen3 的 W8A8 expert Down 开始。先跑单专家同精度对照，再接 MoE 路由测含定标、分组和写回的收益。Attention 同步接通 32K 页表和 KV 写入，准确记录各阶段 dispatch，再按相同的 P/V 与页布局合同对照通用路径和 910C 特化路径。
+当前优先按 [C8 Attention 开发手册](../backends/ascend_910c/replay/c8_attention/README.md) 复现生产主核，核对 32K 尾块和整模派发。独立分页和 INT8 PV 实验单独记录。

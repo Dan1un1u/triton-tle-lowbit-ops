@@ -1,5 +1,7 @@
 # Triton-TLE 低比特算子
 
+**910C Prefill Attention 开发请从 [生产 C8 主核手册](backends/ascend_910c/replay/c8_attention/README.md) 开始。** 从本分支开个人分支，在 32K 尾块先复现约 9.5 ms 的输入就绪时延，再改主核。单算子和整模使用同一份 `shared-s8.o`。[真机实测](docs/validation/910c-c8-attention-20261215.md)
+
 当前模型为 Qwen3-30B-A3B-Instruct-2507。910C 交接包含 W8A8 32K 分页 Attention，以及已通过同卡对照的 C8 Prefill Gate/Up、Fixpipe 和 SwiGLU 8 段流水。
 
 [GEMM、Attention、Softmax、RMSNorm 和 SwiGLU 的交接文档](docs/handoff-910c.md)列出通用 kernel、910C 特化源码、测试用例及厂商基线。通用代码包括 Qwen3 QKV 投影前的残差 RMSNorm 与逐 token INT8 定标。

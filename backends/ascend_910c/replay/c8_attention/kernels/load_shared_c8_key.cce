@@ -1,0 +1,23 @@
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+template <typename Pointer, unsigned Rank>
+struct DeviceView {
+    Pointer allocated;
+    Pointer aligned;
+    int64_t offset;
+    int64_t sizes[Rank];
+    int64_t strides[Rank];
+};
+
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_load_shared_c8_key(
+    DeviceView<__gm__ int8_t *, 2> *source,
+    DeviceView<__cbuf__ int8_t *, 4> *target) {
+    constexpr int channels = 128 / 32;
+    constexpr int subtile = 128;
+    constexpr int page = 512;
+    auto *src = reinterpret_cast<__gm__ uint64_t *>(source->aligned + source->offset);
+    auto *dst = target->aligned + target->offset;
+    copy_gm_to_cbuf(dst, src, 0, channels, subtile, page - subtile, 0, (pad_t)0);
+}

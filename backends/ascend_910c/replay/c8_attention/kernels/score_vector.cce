@@ -1,0 +1,31 @@
+#include <stdint.h>
+#include <cce_aicore_intrinsics.h>
+
+template <typename Pointer, unsigned Rank>
+struct DeviceView {
+    Pointer allocated;
+    Pointer aligned;
+    int64_t offset;
+    int64_t sizes[Rank];
+    int64_t strides[Rank];
+};
+
+
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_load_score_nd_s8(
+    DeviceView<__gm__ int8_t *, 2> *from,
+    DeviceView<__ubuf__ int8_t *, 1> *to) {
+    constexpr int blocks = 64 * 128 / 32;
+    copy_gm_to_ubuf(to->aligned + to->offset, from->aligned + from->offset, 0, 1, blocks, 0, 0);
+}
+
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_cast_score_nd_s8(
+    DeviceView<__ubuf__ int8_t *, 1> *from,
+    DeviceView<__ubuf__ __fp16 *, 2> *to) {
+    constexpr int repeat_count = 64;
+    set_mask_norm();
+    set_vector_mask(~0ULL, ~0ULL);
+    vconv_s82f16(to->aligned + to->offset, from->aligned + from->offset,
+                repeat_count, 1, 1, 8, 4);
+}
