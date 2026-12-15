@@ -611,6 +611,14 @@ def main():
             )
             assert binaries == {24576:expected_binary,32768:expected_binary}, binaries
             row["long_history_binaries"] = binaries
+            import hashlib
+            from pathlib import Path as BinaryPath
+            (loaded,) = rpc(engine, "configure_p800_long_stripes", "read_history_sha256")
+            expected = hashlib.sha256((BinaryPath(__file__).parent / "long_variant" /
+                                       (expected_binary + ".xpubin")).read_bytes()).hexdigest()
+            if loaded != {24576: expected, 32768: expected}:
+                raise RuntimeError(f"wrong history kernel: {loaded}")
+            row["long_history_sha256"] = loaded
             (sort,)=rpc(engine, "read_p800_prefill_route_sort")
             assert sort == {"int8":192}, sort
             assert row["audit"]["graph_replays"] == 127

@@ -1,5 +1,8 @@
 """Measure the P800 tail from prepared operands through BF16 writeback."""
 import argparse
+import os
+import hashlib
+from launch_sdnn import SdnnKernel
 import json
 import math
 from pathlib import Path
@@ -28,17 +31,33 @@ def replay(ident, candidate, exact):
     assert full.key_tile(context) == KEY_TILE
     output = torch.empty((8192, 32, 128), dtype=torch.bfloat16, device=q.device)
     guard = torch.empty((16, 32), dtype=torch.int32, device=q.device)
-    selected = STOCK
+    selected = "control"
+    if candidate == "control":
+        raise ValueError("reserved candidate name")
+    evidence = {}
     retained = {}
+    # Quiet NaN payload, checked before any fallback can mask missing stores.
+    sentinel = 0x7FC13579
+    checking = False
     raw_load = full._native_kernel
 
     def loader(symbol, device):
         if symbol != NATIVE:
             return raw_load(symbol, device)
-        kernels = {name: raw_load(name, device) for name in (STOCK, candidate)}
+        kernels = {"control": raw_load(STOCK, device)}
+        kernels[candidate] = (SdnnKernel(STOCK, Path("long_variant") / f"{STOCK}.xpubin")
+                              if candidate == STOCK else raw_load(candidate, device))
+        evidence.update({name: hashlib.sha256(kernel.blob).hexdigest() for name, kernel in kernels.items()})
+        if evidence["control"] != evidence[candidate] and kernels["control"].function.value == kernels[candidate].function.value:
+            raise RuntimeError("different XPU binaries resolved to one launch handle")
 
         def invoke(*args, clusters, cores):
-            retained.update(mass=args[7], upper=args[9], factors=args[-1])
+            nonlocal checking
+            if checking:
+                for buf in (args[6], args[7], args[9]):
+                    buf.view(torch.int32).fill_(sentinel)
+                checking = False
+            retained.update(numerator=args[6], mass=args[7], upper=args[9], factors=args[-1])
             kernels[selected](*args, clusters=clusters, cores=cores)
 
         return _mixed_launch(invoke, device, context, 224)
@@ -64,10 +83,21 @@ def replay(ident, candidate, exact):
                 repair()
 
     def audit(name):
+        nonlocal checking
+        checking = True
         output.fill_(float("nan"))
         guard.fill_(-1)
         print("P800_OPERAND_SLOTS_DISPATCH", ident, name, flush=True)
-        launch(name, True)
+        launch(name, False)
+        if checking:
+            raise RuntimeError(f"{name}: K640 not dispatched")
+        for key in ("mass", "upper", "numerator"):
+            values = retained[key].cpu().view(torch.int32)
+            missing = int((values == sentinel).sum())
+            if missing:
+                raise RuntimeError(f"{name}: {missing}/{values.numel()} unwritten {key} values")
+        ranges(arguments)
+        normalize(arguments)
         flags = guard.cpu()
         if bool((flags < 0).any()):
             raise RuntimeError(f"{name} did not write the full tail guard")
@@ -86,7 +116,7 @@ def replay(ident, candidate, exact):
             "peak": retained["upper"].cpu().view(torch.int32),
         }, plan, repair
 
-    stock, stock_plan, stock_repair = audit(STOCK)
+    stock, stock_plan, stock_repair = audit("control")
     factors = retained["factors"].cpu()
     outcome, candidate_plan, candidate_repair = audit(candidate)
     checks = {name: bool(torch.equal(a, outcome[name])) for name, a in stock.items()}
@@ -99,7 +129,7 @@ def replay(ident, candidate, exact):
         fallback_tiles=sum(len(tiles) for _, tiles in stock_plan),
         candidate_fallback_tiles=sum(len(tiles) for _, tiles in candidate_plan),
         l2_vs_stock=float((baseline - candidate_output).norm()) / norm if finite and norm else None,
-        finite=finite, passed=False,
+        finite=finite, passed=False, verified_full_writes=True, binary_sha256=evidence, device_uuid=os.environ["P800_EXPECTED_UUID"],
     )
     print("P800_OPERAND_SLOTS_CHECK", ident, result, flush=True)
     if not finite:
@@ -123,9 +153,9 @@ def replay(ident, candidate, exact):
         return result
 
     result["timing"] = measure({
-        "stock_main": lambda: launch(STOCK, False),
+        "stock_main": lambda: launch("control", False),
         "candidate_main": lambda: launch(candidate, False),
-        "stock_finish": lambda: launch(STOCK, True, stock_repair),
+        "stock_finish": lambda: launch("control", True, stock_repair),
         "candidate_finish": lambda: launch(candidate, True, candidate_repair),
     })
     print("P800_OPERAND_SLOTS_TIMES", ident, {key: v["ms"] for key, v in result["timing"].items()}, flush=True)

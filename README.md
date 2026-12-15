@@ -1,5 +1,7 @@
 # Triton-TLE 低比特算子
 
+**昆仑芯 P800 交接分支**　[负责人上手与 Attention 开发闭环](docs/p800-owner-quickstart.md)。请从当前分支最新提交建个人分支。历史标签仅用于复现冻结结果。
+
 当前开发以 Qwen3-30B-A3B-Instruct-2507 的 W8A8 和 32K 推理为模型用例。 [当前量化合同](docs/qwen3-w8a8-contract.md) · [项目协作手册](docs/project-workflow.md)
 
 五芯基线的 Git 恢复点、五个通用算子的开发入口和当前协作顺序见[项目整合清单](docs/integration-start.md)。

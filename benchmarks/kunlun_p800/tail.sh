@@ -35,7 +35,13 @@ p800_verify_environment --tail-fixtures "$P800_TAIL_FIXTURES"
 if [[ ! -e "$run" ]]; then python3 "$here/stage.py" "$run"; fi
 python3 "$here/stage.py" --check "$run"
 cd "$run"
-cp long_variant/p800_history_640_depth3.xpubin .
+# Keep the root load for the control independent of the staged model binary.
+stock="$here/../../baselines/kunlun_p800/qwen3-30b-20261211/native/long_variant/p800_history_640_depth3.xpubin"
+printf '%s  %s\n' 9c173181dcf7bf0170a0f73b77e68204ceeb4c900d0cb25433ddefbd245aec55 "$stock" | sha256sum --check -
+cp "$stock" .
+if [[ "$mode" == timing && "$candidate" == p800_history_640_depth3 ]]; then
+    python3 "$here/check_attention.py" before-tail
+fi
 if [[ "$mode" == timing && ! -f "$candidate.xpubin" ]]; then
     printf 'Missing candidate binary: %s.xpubin\n' "$candidate" >&2
     exit 2

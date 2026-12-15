@@ -52,10 +52,26 @@ def read_prefix(name, arm):
     return match.group(1) if match else None
 
 
+def is_xpu0_device_event(event):
+    # The launcher exposes one card to XProfiler as logical XPU0.
+    pid = event.get("pid")
+    return (
+        isinstance(pid, str) and pid.startswith("XPU0 HW(") and pid.endswith(")")
+        and event.get("cat") in {"sdnn", "cluster", "async_dma"}
+    )
+
+
+def single_xpu_track(tracks):
+    if len(tracks) != 1:
+        raise ValueError(f"Expected one XPU0 hardware track, found {sorted(tracks)}")
+    return next(iter(tracks))
+
+
 def collect(path, arm):
     markers={}
     durations=[]
     selected=Counter()
+    tracks=set()
     for e in read_events(path):
         if e.get("ph")!="X":
             continue
@@ -65,11 +81,13 @@ def collect(path, arm):
             assert phase not in markers,phase
             markers[phase]=(e["ts"],e["ts"]+e["dur"])
         cat=e.get("cat")
-        if e.get("pid")=="XPU0 HW(0000:bb:00.0)" and cat in ("sdnn","cluster","async_dma"):
+        if is_xpu0_device_event(e):
+            tracks.add(e["pid"])
             durations.append((e["ts"],e["dur"],name,cat))
             selected[cat]+=1
     expected={f"P{i}" for i in range(1,5)}|{f"D{i:03d}" for i in range(1,128)}
     assert set(markers)==expected,(arm,len(markers),sorted(expected-set(markers))[:8])
+    hardware_track = single_xpu_track(tracks)
     ordered=sorted((left,right,stage) for stage,(left,right) in markers.items())
     ix=0
     entries={name:[] for name in ("P1","P2","P3","P4","D")}
@@ -98,7 +116,8 @@ def collect(path, arm):
             kernels=sorted((dict(kernel=k,milliseconds=x[0],count=x[1])
                             for k,x in total.items()),key=lambda x:-x["milliseconds"]),
         )
-    return dict(arm=arm, source=str(path), marks=len(markers), traced_kernel_counts=dict(selected), phases=result)
+    return dict(arm=arm, source=str(path), hardware_track=hardware_track,
+                marks=len(markers), traced_kernel_counts=dict(selected), phases=result)
 
 
 if __name__=="__main__":

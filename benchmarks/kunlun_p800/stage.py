@@ -10,7 +10,7 @@ ROOT = HERE.parents[1]
 BACKEND = ROOT / "src/lowbit_ops/backends/kunlun_p800"
 WORKER = ROOT / "src/lowbit_ops/integrations/vllm/kunlun_p800"
 BASELINE = ROOT / "baselines/kunlun_p800/qwen3-30b-20261211"
-REPLAY_SCHEMA = 2
+REPLAY_SCHEMA = 3
 
 
 def copy_files(source, destination, patterns):

@@ -1,8 +1,10 @@
 # 昆仑芯 P800 接续开发手册
 
+**开发从 `handoff/p800-kernels` 最新提交开个人分支。** 老标签仅供恢复历史成绩。已开工的成员先在个人分支保存改动，再合并上游交接分支。不要把旧工作目录里的预编译文件复制到新目录。单次 A/B 固定同一物理卡、同一请求和图配置，另一次实验可重新选空闲卡。先看下文“Attention 开发闭环”。
+
 ## 从哪个版本接手
 
-Qwen3-30B-A3B-Instruct-2507 的 P800 阶段记录见 **`qwen3-30b-p800-handoff-20261211`**，`handoff/p800-kernels` 是交接分支。新版复跑脚本和手册从项目的[基线索引](../baselines/qwen3_30b_w8a8.json)按固定提交恢复。阶段记录采用单张 P800、TP=1、并发 1、32,768 输入、128 输出、8,192 token Prefill chunk、128 token KV 页、关闭前缀缓存和固定 token 轨迹。vLLM 为 `FULL_DECODE_ONLY`，四个 Prefill 块在图外处理，每请求重放 127 次 Decode 图。
+Qwen3-30B-A3B-Instruct-2507 的 P800 阶段记录见 **`qwen3-30b-p800-handoff-20261211`**，`handoff/p800-kernels` 是交接分支。[基线索引](../baselines/qwen3_30b_w8a8.json)用于历史复现。阶段记录采用单张 P800、TP=1、并发 1、32,768 输入、128 输出、8,192 token Prefill chunk、128 token KV 页、关闭前缀缓存和固定 token 轨迹。vLLM 为 `FULL_DECODE_ONLY`，四个 Prefill 块在图外处理，每请求重放 127 次 Decode 图。
 
 | 同卡整模 | Prefill | Decode | 整请求 | 相对官方 BF16 |
 | --- | ---: | ---: | ---: | ---: |
@@ -16,15 +18,13 @@ Qwen3-30B-A3B-Instruct-2507 的 P800 阶段记录见 **`qwen3-30b-p800-handoff-2
 
 1. 从项目 leader 取得堡垒机权限、设备使用范围和共享目录。在本机终端沿用项目的 SSH 直连方式登录。宿主机、公共镜像和共享存储由 leader 管理。芯片负责人自行选空闲卡，在个人 Git 目录和个人容器中开发。
 2. 宿主机上用 `xpu-smi` 确认空闲，用 `xpu-smi -q` 核对 PCI 地址和 UUID，从 `/sys/class/kunlun/xpu*/device` 找对应的 `/dev/xpuN`。启动器按 PCI 地址检查占用，只映射选中的设备节点和 `/dev/xpuctrl`，进容器后核对 UUID。
-3. 从已登记 P800 的项目主仓库恢复固定检出，再从中开个人分支。复跑命令会从当前 Git 源码组装个人目录，启动时复用已验证的官方镜像并只读挂载权重和 FlagTree overlay。
+3. 直接克隆 P800 交接分支，再从中开个人分支。复跑命令会从当前 Git 源码组装个人目录，启动时复用已验证的官方镜像并只读挂载权重和 FlagTree overlay。
 
 ~~~bash
-git clone https://github.com/Dan1un1u/triton-tle-lowbit-ops.git
+# 不通 GitHub 时将下一行的 URL 换为
+# /data/flagos-qwen3-p800/handoff/qwen3-30b-p800-20261211/p800-attention-20261215.bundle
+git clone --branch handoff/p800-kernels https://github.com/Dan1un1u/triton-tle-lowbit-ops.git
 cd triton-tle-lowbit-ops
-p800_source="$PWD/.artifacts/p800-handoff-source"
-python3 benchmarks/replay.py kunlun_p800 --dest "$p800_source"
-cd "$p800_source"
-git remote add origin https://github.com/Dan1un1u/triton-tle-lowbit-ops.git
 git switch -c backend/p800-prefill-first-week
 git rev-parse HEAD
 
@@ -53,10 +53,12 @@ bash benchmarks/kunlun_p800/replay.sh profile "$p800_run/profile"
 
 - 读各路 `results/*.json` 的 `completed`、图模式和三段时延。官方两路使用厂商模型和两个检查点，自研版使用项目 worker。核对四块共 192 次 INT8 QK、24K 和 32K 各 48 层的 K640 路径，以及每请求 127 次 Decode 图重放。九对自研结果核对有界路由、KV 写槽复用及 SRAM Norm，汇总写在 `device-route-verified-summary.json`。
 - 传入本轮官方 BF16 的 `results/official-hot-bf16.json` 时，汇总从原始样本重算中位数，核对实际卡 UUID、固定 token 轨迹、请求和图配置，再计算加速比及距离 1.5× 的差值。省略 `--bf16-json` 时，汇总只给自研时延和配对差值。
-- `replay-source.json` 记录 Git 提交和本次运行目录的源码来源。`profile-phases.json` 按四块 Prefill 与 Decode 切分，`traces/` 留原始设备轨迹。图内填阶段百分比。浅灰按轨迹内未记录到设备事件的时间统计。
+- `replay-source.json` 记录 Git 提交和本次运行目录的源码来源。`profile-phases.json` 按四块 Prefill 与 Decode 切分，`traces/` 留原始设备轨迹。核对 `profile-phases.json` 和 `scope-phases.json` 的 `hardware_track`，其中的 PCI 地址应对应本轮所选卡。图内填阶段百分比。浅灰按轨迹内未记录到设备事件的时间统计。
 - 在同一张卡上复跑冻结版和个人候选，每次用独立运行目录。复跑用测得的中位数和波动判断差异。用整模证明实际进入候选路径，再报告收益。
 
-## 在哪里改
+## Attention 开发闭环
+
+**2026-12-15 真机交接验证。** 保持原符号重编后，144、191 两份输入的全量相对 L2 为 0.07149% 和 0.02761%。另在隔离副本构造未写分母的反例，检查拦截了 262,144 个未写值。整模用相同摘要的重编主核跑了两对路由样本，确认派发，正式性能仍按九对复跑。 [测试记录](validation/p800-attention-20261215.json) 保留此次从开发入口运行的实测值和加载证据，历史成绩仍按原始冻结表复现。
 
 | 要改的内容 | 入口 |
 | --- | --- |
@@ -70,8 +72,14 @@ bash benchmarks/kunlun_p800/replay.sh profile "$p800_run/profile"
 ~~~bash
 bash benchmarks/kunlun_p800/replay.sh prepare "$p800_run/candidate"
 bash benchmarks/kunlun_p800/build_native.sh "$p800_run/candidate" p800_history_640_depth3
+bash benchmarks/kunlun_p800/tail.sh timing "$p800_run/candidate"
 bash benchmarks/kunlun_p800/replay.sh custom "$p800_run/candidate" --bf16-json "$p800_bf16_json"
 ~~~
+
+1. 先在未改的交接分支按上节跑 `frozen`。在个人分支修改 [K640 源文件](../src/lowbit_ops/backends/kunlun_p800/native/p800_history_640_depth3.xpu) 或其依赖头文件，保留原符号。每次改动都重新 `prepare` 到新目录，后续三步使用同一目录。不要在 `prepare` 生成的副本里改源码。
+2. `tail.sh timing` 在同一设备上加载两份二进制。A 取自仓库冻结目录，B 取自个人运行目录的 `long_variant/p800_history_640_depth3.xpubin`。单测在两臂的精度检查前分别把分子、分母和峰值缓冲填入哨兵值。主核结束立即检查写入，再运行归一化和回退，填充与检查不计入时延。发现 `unwritten` 时先查二进制入口和覆盖范围，尤其不要在同一编译单元新增其它全局入口。两个句柄独立，`p800_history_640_depth3.json` 记录各自的 SHA-256、卡 UUID 及输入 144、191 的全量 PyTorch L2。未改代码重新编译可以得到相同摘要，这是 A/A。改动后摘要仍相同就先查编译产物。候选两份输出都必须满足 L2 < 1%。`--exact` 不替代 PyTorch 对拍。
+3. 整模查看 `long_history_sha256` 和 `long_history_binaries`。24K、32K 各 48 层、每层两次长段调用，各应为 96 次，加载摘要须等于单测 B。Decode 图重放 127 次。`custom` 内部的 `stock/candidate` 对照切换的是专家路由，两者共用本次 K640。评估 Attention 要比较 `frozen` 与 `candidate` 两个不同目录的 `device-route-verified-summary.json` 中 `medians_s.candidate`，同卡看 Prefill、Decode 和整请求。
+4. 若要分析候选整模，用独立新目录重复准备、编译、尾块对拍，然后执行 `replay.sh profile`。单独的 `tail.sh profile` 用的是冻结插桩核，仅用于诊断原版。
 
 ## 当前数值选择
 
@@ -95,9 +103,8 @@ Q、K 在浮点 Norm 和 RoPE 后定标，V 从投影输出定标。页内 K/V �
 ~~~bash
 bash benchmarks/kunlun_p800/tail.sh profile "$p800_run/tail-clock"
 bash benchmarks/kunlun_p800/tail.sh timing "$p800_run/tail-control" --exact
-bash benchmarks/kunlun_p800/tail.sh timing "$p800_run/tail-candidate" CANDIDATE_STEM
 ~~~
 
-`tail-timing` 先用 PyTorch 同合同参考检查候选的完整输出。全量相对 L2 严格小于 1% 才计时，JSON 同时记录输出、保护标记、分母和峰值的逐位比较。`--exact` 适用于冻结版 A/A 或查数值回退，逐位一致后才计时。要比较新二进制，先在个人运行目录用 `build_native.sh` 编译带独立符号名的候选，再把符号名作为 `tail.sh timing` 的第三个参数。正确性采集可以用 `PackedDecodeWorker.set_p800_compact_contexts` 的 `capture` 参数指定尾块调用序号。独立运行中采集实际码值、scale、BF16 输出和回退计划，交给 [PyTorch 参考](../benchmarks/kunlun_p800/harness/validate_live.py) 的 `compare_compact`。正式计时使用无采集的运行。
+开发候选按上面的“Attention 开发闭环”保留原符号。独立命名的变体只能单独探测，整模不会自动选用。正确性采集可以用 `PackedDecodeWorker.set_p800_compact_contexts` 的 `capture` 参数指定尾块调用序号。独立运行中采集实际码值、scale、BF16 输出和回退计划，交给 [PyTorch 参考](../benchmarks/kunlun_p800/harness/validate_live.py) 的 `compare_compact`。正式计时使用无采集的运行。
 
 既有四 P 缓冲、合并 PV 栅栏及双发射的对照数和结果位于 [K640 回放](../baselines/kunlun_p800/qwen3-30b-20261211/evidence/k640-schedule.json)。

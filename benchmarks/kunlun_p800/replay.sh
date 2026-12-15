@@ -54,6 +54,9 @@ fi
 if [[ ! -e "$run" ]]; then python3 "$here/stage.py" "$run"; fi
 python3 "$here/stage.py" --check "$run"
 cd "$run"
+if [[ "$mode" == custom || "$mode" == profile ]]; then
+    python3 "$here/check_attention.py" before-model
+fi
 if [[ "$mode" == profile ]]; then python3 apply_scope_profile.py; fi
 test ! -e "results/$tag.json"
 rc=0

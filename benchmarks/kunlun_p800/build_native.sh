@@ -27,3 +27,8 @@ docker run --rm --pull=never --network none \
         sha256sum "$output"
     done
 ' native "$@"
+for stem in "$@"; do
+    if [[ "$stem" == p800_history_640_depth3 ]]; then
+        (cd "$trial" && python3 "$here/check_attention.py" built)
+    fi
+done
