@@ -64,4 +64,41 @@ python3 "$bench" e2e --work "$work" --board "$board"
 - rank 0 的 `profiles` 记录两版图回放的 PipeUtilization 与 MemoryAccess。该环境图采样可能缺少 AIV 计数。`--vector-counters` 追加同一主核的直接调用采样，单列在 `direct_vector`。性能表仍取图回放。多个 pipe 同时工作，占用率不可相加推算等待时间。
 - 整模原始文件见 `e2e.json` 的两个 `report` 路径。检查 `samples[i].pipe8.attention_dispatch` 中的 rank、context_calls 和 context_binaries。固定轨迹仅用于对齐工作量。
 
-首个优化实验建议选 32K 尾块的一处数据交接，例如在保持每个 K128 的 P 布局及同步语义时调整写出顺序。先比较两份 rank 的 `complete`、回退数和 P 写出相关计数，再判断 24K 和整模是否受益。交付包含个人 Git 提交号、`build.json`、单算子报告、整模报告及对关键路径的判断。
+在算子测试成功后，按下面的方法打印每组的完整边界时延和 L2。数字顺序为 CANN、封存、候选，时延单位为 ms。
+
+```bash
+python3 - "$work" <<'PY'
+import json, sys
+from pathlib import Path
+work = Path(sys.argv[1])
+path = json.loads((work / 'operator.json').read_text())['report']
+for rank, contexts in json.loads(Path(path).read_text())['ranks'].items():
+    for length, row in contexts.items():
+        times = row['timings_ms']
+        ms = [round(times['complete_' + key], 3) for key in ('cann', 's8', 'candidate')]
+        err = row['graph_checks']['complete_candidate']['complete']
+        print(rank, length, ms, f'L2 {err:.5%}')
+PY
+```
+
+首个优化实验建议选 32K 尾块的一处数据交接，例如在保持每个 K128 的 P 布局及同步语义时调整写出顺序。先比较两份 rank 的 `complete`、回退数和 P 写出相关计数，再判断 24K 和整模是否受益。交付包含个人 Git 提交号、`build.json`、单算子报告、整模报告及对关键路径的判断。离线克隆的 `origin` 指向交接包，在个人 Git 分支提交后可用下面的命令导出增量。先检查 `git status`，避免把权重、输入和 profiler 原始目录加入提交。
+
+```bash
+docker run --rm --pull=never --network none --runtime=runc \
+  -v "$home_dir:/personal" -w /personal/repo --entrypoint git "$image" \
+  bundle create "/personal/$dev-attention.bundle" "refs/heads/backend/910c-$dev-attention" \
+  ^refs/remotes/origin/handoff/910c-attention-dev
+```
+
+## 5. 常见问题
+
+| 现象 | 下一步 |
+|---|---|
+| 首次原样重建没有得到 `828a642e8f52…` | 查看 `build.log`、镜像 ID、Git 差异和文件换行。核对 [构建脚本](build.sh) 和 MLIR，先解释产物差异再做性能比较。 |
+| 仍在测 `low_bit_paged_attention`、`probability_rows` 或 `token_prefill` | 回到本页第 2 步。独立实验可以继续单列，不能用其耗时或瓶颈替代 C8。担心选错时先检查 32K 两个 rank 的产物哈希和 `ready_s8`。 |
+| 想把固定最大值 17 移植到 C8 | 先核对 `pagefast_dense` 和 `pagefast_masked`。正常 S8 路径已经没有逐页求最大值，只有异常回退才走动态最大值。检查触发次数和占用时间，保留回退保护。 |
+| 找不到模型、镜像、历史目录或提示模版不匹配 | 在部署好的 910C 宿主机执行，检查 `/data/flagos-qwen3-int8-2507/reports/quant-attention-resume-migration-bpGYpi`。离线包只含 Git 历史和源码，不能单独恢复整台服务器。 |
+| 整模失败 | 在最后一个 `Run directory` 下读 `c8-decode-host-compat-v2/w8a8/paired/worker.log`，找到首个 worker 异常。若出错于第一个目录，候选尚未运行。`flagos_gate_half_verify` 检查的是 MoE 投影与激活。保留失败样本，不降低门槛。 |
+| 只看到旧报告 | 以本次命令成功退出和本次日志的路径为准。每项独立实验新建一个 `work`，不要混用失败前的 JSON。 |
+
+[真机验证记录与可复现的候选示例](../../../../../docs/validation/910c-c8-attention-20261215.md) · [单算子工作进程](../../../../../benchmarks/ascend_910c/attention_worker.py) · [宿主机入口](../../../../../benchmarks/ascend_910c/attention.py)
