@@ -12,11 +12,36 @@ ap.add_argument('--rows',type=int,choices=[4,8,16,32])
 ap.add_argument('--wide',action='store_true',help='use 256-column Cube PV tiles')
 ap.add_argument('--fast',action='store_true',help='unroll repeated row operations')
 ap.add_argument('--renorm',action='store_true',help='normalize with the decoded P mass while checking the original guard')
-ap.add_argument('--opt',choices=['peak','short','lean','exact','compact','adaptive'], help='specialized 910C PV experiment')
+ap.add_argument('--opt',choices=['peak','short','lean','exact','compact','adaptive','static','carry'], help='specialized 910C PV experiment')
 ap.add_argument('--grouped',action='store_true',help='reduce 16 P codes before FP32 conversion')
 ap.add_argument('--ratio',type=float,default=64.)
 ap.add_argument('--row-sum', action='store_true', help='use a masked final reduction for 32 grouped sums')
+ap.add_argument('--stream', action='store_true', help='pipeline P transfer and accumulate denominator lanes')
+ap.add_argument('--sat', action='store_true', help='use hardware saturation on P conversion')
+ap.add_argument('--overlap', action='store_true', help='pipeline four QK pages and two PV products')
+ap.add_argument('--chain', action='store_true', help='separate K and PV in L1 for cross-stage prefetch')
+ap.add_argument('--half-page', action='store_true', help='ping-pong QK in the first 64 KiB of L0C')
+ap.add_argument('--lookahead', action='store_true', help='start loading the next K before the second V finishes L1')
+ap.add_argument('--deep', action='store_true', help='three slots, QK two bands ahead of PV')
+ap.add_argument('--late-fix', action='store_true', help='wait for the last QK write only after independent PV MAD')
+ap.add_argument('--double-ub',action='store_true',help='ping-pong the 32KiB INT8 stream buffers')
 options = ap.parse_args()
+if options.double_ub and not options.stream:
+    ap.error('double-ub requires --stream')
+if options.late_fix and (not options.lookahead or options.half_page or options.deep):
+    ap.error('late-fix requires --lookahead with two slots and 128-column QK')
+if options.deep and (not options.chain or options.half_page):
+    ap.error('deep requires --chain and 128-column QK')
+if options.lookahead and not options.chain:
+    ap.error('lookahead requires --chain')
+if options.half_page and not options.chain:
+    ap.error('half-page requires --chain')
+if options.chain and not options.overlap:
+    ap.error('chain requires --overlap')
+if options.overlap and options.opt!='carry':
+    ap.error('overlap requires --opt carry')
+if (options.stream or options.sat) and options.opt!='carry':
+    ap.error('stream and sat require --opt carry')
 if options.grouped and not (options.renorm and options.opt in ('exact','adaptive')):
     ap.error('--grouped requires --renorm and --opt exact or adaptive')
 if options.row_sum and not (options.grouped and options.opt=='exact'):
@@ -218,7 +243,10 @@ if options.renorm:
     assert 'value_scale[kvhead].float() / mass' in b
     b=b.replace('value_scale[kvhead].float() / mass','value_scale[kvhead].float() / qmass.clamp_min(1e-30)')
 if options.opt:
-    from adaptive_c8 import specialize
+    if options.opt in ('static','carry'):
+        from throughput_c8 import specialize
+    else:
+        from adaptive_c8 import specialize
     b = specialize(src, stage, options, b)
 bench.write_text(b)
 subprocess.run(['bash',str(src/'run-c8-paged-int8-pv-build.sh'),str(work),str(build)],check=True)
