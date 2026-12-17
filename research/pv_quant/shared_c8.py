@@ -12,7 +12,15 @@ ap.add_argument('--rows',type=int,choices=[4,8,16,32])
 ap.add_argument('--wide',action='store_true',help='use 256-column Cube PV tiles')
 ap.add_argument('--fast',action='store_true',help='unroll repeated row operations')
 ap.add_argument('--renorm',action='store_true',help='normalize with the decoded P mass while checking the original guard')
+ap.add_argument('--opt',choices=['peak','short','lean','exact','compact','adaptive'], help='specialized 910C PV experiment')
+ap.add_argument('--grouped',action='store_true',help='reduce 16 P codes before FP32 conversion')
+ap.add_argument('--ratio',type=float,default=64.)
+ap.add_argument('--row-sum', action='store_true', help='use a masked final reduction for 32 grouped sums')
 options = ap.parse_args()
+if options.grouped and not (options.renorm and options.opt in ('exact','adaptive')):
+    ap.error('--grouped requires --renorm and --opt exact or adaptive')
+if options.row_sum and not (options.grouped and options.opt=='exact'):
+    ap.error('--row-sum requires --grouped --opt exact')
 board = options.board
 assert 0<=board<=7
 root = Path('/data/flagos-qwen3-int8-2507/reports')
@@ -209,6 +217,9 @@ if options.renorm:
     b=b.replace('                partial = (quantized','                qmass += quantized.sum(-1,keepdim=True)*(peak/127.)\n                partial = (quantized')
     assert 'value_scale[kvhead].float() / mass' in b
     b=b.replace('value_scale[kvhead].float() / mass','value_scale[kvhead].float() / qmass.clamp_min(1e-30)')
+if options.opt:
+    from adaptive_c8 import specialize
+    b = specialize(src, stage, options, b)
 bench.write_text(b)
 subprocess.run(['bash',str(src/'run-c8-paged-int8-pv-build.sh'),str(work),str(build)],check=True)
 (build/'driver.status').write_text('0\n')
