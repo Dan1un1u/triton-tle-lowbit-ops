@@ -8,9 +8,12 @@ import sys
 from pathlib import Path
 
 import torch
+from group_kernel import build, expected_group
 from screen import ROOT, normal, tensors, units
 
 from qwen3_int8 import t150_prefill_attention as base
+
+GROUPED = ("one", "dual", "two", "pow", "add", "split2", "split4", "packed", "k64", "rolling", "halfbin")
 
 RN = """
 @tl.core.extern
@@ -33,6 +36,8 @@ BODY = """    peak = tl.maximum(tl.max(weighted, axis=1), 1.0e-30)
 def compile_variant(name):
     if name == "bf":
         return base
+    if name in GROUPED:
+        return build(base, name)
     text = Path(base.__file__).read_text()
     assert text.count("@triton.jit\ndef _page_step(") == 1
     text = text.replace("@triton.jit\ndef _page_step(", RN + "@triton.jit\ndef _page_step(")
@@ -144,6 +149,15 @@ def run(context, rank, layer, mods, repeats):
     vb = (v.float() * vs[:, :, None, :]).bfloat16()
     sums = v.sum(-1, dtype=torch.int32)
     bias = sums * 128
+    if "packed" in mods:
+        # Bias centers exact 128-term products at a float bit pattern with unit spacing.
+        packed = bias + 0x4B400000
+    if "k64" in mods:
+        k64 = k.reshape(-1, 2, 2, 64, 128).transpose(1, 2).reshape(-1, 2, 64, 128).contiguous()
+        v64 = v.reshape(-1, 2, 128, 2, 64).permute(0, 3, 1, 2, 4).reshape(-1, 2, 128, 64).contiguous()
+        ks64 = ks.reshape(-1, 2, 2, 64).transpose(1, 2).reshape(-1, 2, 64).contiguous()
+        vs64 = vs.reshape(-1, 2, 2, 64).transpose(1, 2).reshape(-1, 2, 64).contiguous()
+        bias64 = v64.sum(-1, dtype=torch.int32) * 128
     prefix = sums.cumsum(0, dtype=torch.int32)
     peaks = torch.empty((131072,), device="cuda", dtype=torch.float32)
     bound = (base._norm_bound(q, qs, False) * base._norm_bound(k, ks, True)).sqrt() * d["scale"]
@@ -158,33 +172,39 @@ def run(context, rank, layer, mods, repeats):
         key = "bf" if mode == 2 else name
         val = vb if key == "bf" else v
         aux = sums if key.startswith("u8") else val
-        if "bias" in key:
+        if "bias" in key or key in GROUPED:
             aux = bias
         if key.startswith("oracle"):
             aux = prefix
         y = out[name] if name != "peak" else out["bf"]
         bq = 256 if "256" in name else 512
+        kb = 64 if key == "k64" else 128
+        keydata, keyscale, valscale = k, ks, vs
+        if kb == 64:
+            keydata, keyscale, val, valscale, aux = k64, ks64, v64, vs64, bias64
+        if key == "packed":
+            aux = packed
         return mods[key]._prefill[(65536 // bq, 2, 1)](
             q,
-            k,
+            keydata,
             val,
             qs,
-            ks,
-            vs,
+            keyscale,
+            valscale,
             aux,
             table,
             y,
-            peaks if key == "peak" or key.startswith("oracle") else y,
+            peaks if key in ("peak", "one", "two", "dual") or key.startswith("oracle") else y,
             y,
             gate,
             bits["bf" if name == "peak" else name],
-            context // 128,
-            k.stride(0),
+            context // kb,
+            keydata.stride(0),
             val.stride(0),
-            ks.stride(0),
-            vs.stride(0),
+            keyscale.stride(0),
+            valscale.stride(0),
             1,
-            (context - 8192) // 128,
+            (context - 8192) // kb,
             256,
             d["scale"] * math.log2(math.e),
             bq,
@@ -193,7 +213,7 @@ def run(context, rank, layer, mods, repeats):
             3,
             key == "bf",
             True,
-            128,
+            kb,
             mode,
             num_warps=16,
             num_stages=1,
@@ -211,6 +231,8 @@ def run(context, rank, layer, mods, repeats):
             obj = launch(name, 1)
             launch(name, 2)
             record[name] = {"regs": obj.n_regs, "spill": obj.n_spills, "ms": []}
+            ir = obj.asm.get("ttgir", "")
+            record[name]["dot_ir"] = [l.strip()[:200] for l in ir.splitlines() if "tt.dot " in l][:4]
             graphs[name] = torch.cuda.CUDAGraph()
             with torch.cuda.graph(graphs[name], stream=stream):
                 launch(name, 1)
@@ -240,7 +262,11 @@ def run(context, rank, layer, mods, repeats):
             full_vs_bf=rel(out[name], out["bf"]),
             sample_vs_float=rel(z, normal(w) @ val),
         )
-        if name != "bf":
+        if name in GROUPED:
+            expected = expected_group(name, s, vc, vsc)
+            x["sample_impl"] = rel(z, expected.bfloat16())
+            assert x["sample_impl"] < 0.01, (name, context, rank, layer, x["sample_impl"])
+        elif name != "bf":
             wp = units(w * vsc, context if name.startswith("oracle") else 128, 127 if name == "i8" else 255)
             expected = (wp @ vc) / w.sum(-1, keepdim=True)
             x["sample_impl"] = rel(z, expected.bfloat16())
@@ -255,6 +281,12 @@ def run(context, rank, layer, mods, repeats):
 if __name__ == "__main__":
     assert base._is_t150(torch.device("cuda"))
     suites = {
+        "final": ("bf", "u8magicpermbias", "add", "halfbin"),
+        "rolling": ("bf", "add", "rolling"),
+        "layout": ("bf", "add", "packed", "k64"),
+        "split": ("bf", "add", "split2", "split4"),
+        "group": ("bf", "peak", "two", "one", "dual", "pow", "add", "u8magicpermbias"),
+        "online": ("bf", "pow", "add", "u8magicpermbias"),
         "graph": ("bf", "i8", "u8"),
         "tiles": ("bf", "i8", "u8", "u8late", "u8256", "u8256late"),
         "oracle": ("bf", "peak", "oracle", "u8late", "u8magiclate"),
