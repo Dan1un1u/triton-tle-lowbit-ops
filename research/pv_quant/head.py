@@ -537,6 +537,15 @@ def group_steps(obj, name, b, mod, y, bits):
 
 def validate(obj, name, y, rec, steps):
     b, top, span = map(int, name[1:].split("_")[:3])
+    estimate = name[0] in "st"
+    probes = 1 if name[0] == "s" else 4
+    margin = 4.0 if probes == 1 else 2.0
+
+    def predicted(peak, rank):
+        if not estimate:
+            return peak
+        return torch.where(rank < top, peak, torch.where((rank - top) % span < probes, peak * margin, 0.0))
+
     ids = steps["attention"].ids.cpu().long()
     scores = steps["attention"].scores.cpu()
     expected_ids = (
@@ -554,9 +563,11 @@ def validate(obj, name, y, rec, steps):
     rank = ids.argsort(-1)[ti][..., : obj.p]
     g = torch.where(rank < top, rank, top + (rank - top) // span)
     peak = t.amax(-1)
-    caps = torch.zeros((*peak.shape[:-1], 256)).scatter_reduce_(-1, g, peak, "amax")
+    caps = torch.zeros((*peak.shape[:-1], 256)).scatter_reduce_(-1, g, predicted(peak, rank), "amax")
     step = caps.gather(-1, g).clamp_min(1.0e-30) / 255.0
-    est = (((t / step[..., None]).round() * step[..., None]).flatten(-2) @ vc) / w.sum(-1, keepdim=True)
+    est = (((t / step[..., None]).round().clamp(0, 255) * step[..., None]).flatten(-2) @ vc) / w.sum(
+        -1, keepdim=True
+    )
     actual = (
         y[list(obj.d["positions"])]
         .cpu()
@@ -582,9 +593,12 @@ def validate(obj, name, y, rec, steps):
         w = ((q @ k.mT) * ((qs * obj.scale) * ks)).masked_fill(mask[None], -torch.inf).exp2()
         x = (w * vsc).unflatten(-1, (-1, 128))
         peaks = x.amax(-1)
-        relevance = (peaks / peaks.amax(-1, keepdim=True).clamp_min(1e-30)).amax(1)
+        subset = peaks[:, 15::16] if estimate else peaks
+        relevance = (subset / subset.amax(-1, keepdim=True).clamp_min(1e-30)).amax(1)
         stop = int(end[-1] // 128 + 1)
         relevance[:, stop:] = -1.0
+        if getattr(steps["attention"], "causal_first", False):
+            relevance[:, stop - 4 : stop] += 2.0
         pages = relevance.argsort(dim=-1, descending=True, stable=True)
         if steps["attention"].natural:
             pages = torch.arange(obj.p).expand(2, -1)
@@ -593,7 +607,7 @@ def validate(obj, name, y, rec, steps):
         mismatches.append(int((pages != gpu_order).sum()))
         rank = pages.argsort(-1)[:, None].expand(-1, b, -1)
         tag = torch.where(rank < top, rank, top + (rank - top) // span)
-        caps = torch.zeros_like(peaks).scatter_reduce_(-1, tag, peaks, "amax")
+        caps = torch.zeros_like(peaks).scatter_reduce_(-1, tag, predicted(peaks, rank), "amax")
         step = caps.gather(-1, tag).clamp_min(1e-30) / 255.0
         rounded = (x / step[..., None]).round().clamp(0, 255)
         expect = (((rounded * step[..., None]).flatten(-2) @ vc) / w.sum(-1, keepdim=True)).bfloat16().float()
@@ -601,7 +615,7 @@ def validate(obj, name, y, rec, steps):
         ref_errors.append(float((got - expect).norm() / expect.norm()))
     rec["independent_impl"] = max(ref_errors)
     rec["different_page_ids"] = sum(mismatches)
-    assert rec["independent_impl"] < 0.01, rec["independent_impl"]
+    assert rec["independent_impl"] < 0.01, (name, ref_errors, mismatches)
 
 
 if __name__ == "__main__":
