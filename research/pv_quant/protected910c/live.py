@@ -351,7 +351,7 @@ def patch_three_way(m, bench, dispatcher, *, qa=False):
     )
 
 
-def patch_sensitive_qa(m, bench, dispatcher):
+def patch_sensitive(m, bench, dispatcher, *, qa):
     """Predeclare sensitive layers using the synthetic calibration fixture only.
 
     Use the same binaries as the triple. No new operator, scales or answer-
@@ -376,6 +376,14 @@ def patch_sensitive_qa(m, bench, dispatcher):
         'modes = ("frozen","inner16","int8")',
         'modes = ("frozen","inner16","int8","guard")',
     )
+    m.replace_once(
+        bench,
+        "if mode=='inner16' else pv_cfg['mid_sha'",
+        "if (mode=='inner16' or (mode=='guard' and i in pv_cfg['float_layers'])) else pv_cfg['mid_sha'",
+    )
+    if not qa:
+        m.replace_once(bench, "orders[i % 6]", "orders[i % 24]")
+        return
     m.replace_once(bench, "orders[case % 6]", "orders[case % 24]")
     m.replace_once(bench, 'print("QA3",case,', 'print("QA4",case,')
     m.replace_once(
@@ -384,11 +392,6 @@ def patch_sensitive_qa(m, bench, dispatcher):
         """                fp = {pv_cfg['inner_sha'],pv_cfg['inner_mid_sha']}
                 result[mode]['floating_calls'] = [sum(h in fp for _,_,h in w['hits']) for w in proof]
             report['retrieval'].append(result)""",
-    )
-    m.replace_once(
-        bench,
-        "if mode=='inner16' else pv_cfg['mid_sha'",
-        "if (mode=='inner16' or (mode=='guard' and i in pv_cfg['float_layers'])) else pv_cfg['mid_sha'",
     )
     m.replace_once(
         bench.parent / "run.sh", "20s 7200s docker run", "20s 9600s docker run"
@@ -660,7 +663,7 @@ def patch(m, stage, args, cfg):
     if args.three_way:
         patch_three_way(m, b, d, qa=bool(args.recall))
         if cfg.get("float_layers"):
-            patch_sensitive_qa(m, b, d)
+            patch_sensitive(m, b, d, qa=bool(args.recall))
     for f in (b, d):
         compile(f.read_text(), str(f), "exec")
 
@@ -753,15 +756,19 @@ def main():
         help="Balance all orders of frozen C8, new all-FP16 PV, new mixed PV. Supply two --float-control replay directories.",
     )
     cli.add_argument(
-        "--four-way-qa",
+        "--four-way",
         action="store_true",
-        help="On a LongBench run, also measure the fixed layer policy selected from synthetic head error.",
+        help="Measure the fixed layer policy selected from synthetic head error.",
     )
     args = cli.parse_args()
-    if args.four_way_qa:
-        if not args.longbench or args.three_way or args.rounds:
+    if args.four_way:
+        if (
+            args.three_way
+            or (args.longbench and args.rounds)
+            or (not args.longbench and args.rounds != 24)
+        ):
             cli.error(
-                "Use --four-way-qa only with --longbench and no timings/--three-way"
+                "Use --four-way with --longbench or --rounds 24. Do not pass --three-way."
             )
         args.three_way = True
     if args.three_way and (
@@ -908,7 +915,7 @@ def main():
         cfg["shift"] = True
     if args.mid and cfg["wide"] and cfg["natural"] and not args.recall:
         cfg.update(compare_natural=True, control_sha=m.F16)
-    if args.four_way_qa:
+    if args.four_way:
         cfg["float_layers"] = [0, 1, 42, 43]
     if args.three_way:
         for path, key, file in [

@@ -427,6 +427,111 @@ def bf16_speed(bf, pair, engine):
     return out
 
 
+def layer_guard(inputs):
+    """Offline selection from the first fixed synthetic fixture, no QA labels."""
+    layers = sorted(
+        {
+            sample["layer"]
+            for task in ("mid", "tail")
+            for sample in inputs[task + "_abl_0"]["records"]
+            if max(sample["metrics"]["pv8"]["heads"]) >= 0.01
+        }
+    )
+    assert layers == [0, 1, 42, 43]
+    result = {"layers": layers}
+    for c in MID + TAIL:
+        prefix = "mid" if c in MID else "tail"
+        records = []
+        for i in range(4):
+            for sample in inputs[f"{prefix}_abl_{i}"]["records"]:
+                if sample["context"] != c:
+                    continue
+                name = "inner16" if sample["layer"] in layers else "pv8"
+                val = sample["metrics"][name]
+                records.append(((i, sample["rank"], sample["layer"]), val))
+        assert len(records) == 384
+        summary = audit.aggregate(records)
+        summary["worst_input_rank_layer"] = summary.pop("worst_rank_layer")
+        heads = [h for _, val in records for h in val["heads"]]
+        assert len(heads) == 384 * 16
+        summary["worst_head_pct"] = max(heads) * 100
+        summary["heads_over_budget"] = sum(h >= 0.01 for h in heads)
+        summary["flag_mismatches"] = sum(val["flag_diff"] for _, val in records)
+        result[str(c)] = summary
+    return result
+
+
+def diagnostic_qa(inputs, mid, tail, schedule):
+    """Repeat W8A8, isolate the inner product and test predeclared layers."""
+    original, diagnostic = inputs["qa"], inputs["diagnostic_qa"]
+    cross_check_model(diagnostic, mid, tail)
+    assert diagnostic["pv"]["float_layers"] == schedule["layers"]
+    for kind, tag in [("mid", "inner_mid_sha"), ("tail", "inner_sha")]:
+        assert diagnostic["pv"][tag] == inputs[kind + "_matched"]["sha256"]["inner16"]
+    out = audit.qa_results(inputs["qa_bf"], [diagnostic], inputs["manifest"])
+    old = sorted(original["retrieval"], key=lambda r: r["case"])
+    new = sorted(diagnostic["retrieval"], key=lambda r: r["case"])
+    assert len(old) == len(new) and all(
+        x["input_token_sha256"] == y["input_token_sha256"] for x, y in zip(old, new)
+    )
+    out["same_path_repeat_pp"] = {
+        key: audit.qa_comparison([x[key] for x in old], [x[key] for x in new])
+        for key in ("frozen", "int8")
+    }
+    return out
+
+
+MID24_PINS = (
+    "3390f9a93d30249bcd4e83269b51e65b335f32c366de8dc7634337c0f9cd7dd5",
+    "0f27c9cbcae59b3978b47206094e253e19c5a76a677ddab8306897515e60c0b1",
+)
+
+
+def four_arms(d, ref, ctx):
+    """Same-input comparison of CANN FP16, frozen C8 and both new schedules."""
+    spec = d["config"]
+    base = "f16" if ctx == 16384 else "s8"
+    assert (
+        spec["standalone_context"] == ctx and spec["vendor"] and not spec.get("panel")
+    )
+    assert spec["rounds"] == 48 and spec["names"] == ["pv8", "inner16"]
+    assert spec["profile"] == [base, "pv8", "inner16"]
+    assert d["sha256"] == ref["sha256"]
+    assert d["completed"] and not spec["diagnose"]
+    for k in ("center_sha256", "board", "wide", "mid", "overlap", "ranks"):
+        assert spec[k] == ref["config"][k]
+    result = {"profiles": counters(d), "rank_inputs": {}}
+    refs = {"c8": base, "inner16": "inner16", "vendor_fp16": "cann"}
+    for rank in ("0", "1"):
+        run = d["ranks"][rank]
+        fixture = (
+            MID24_PINS[int(rank)] if ctx == 24576 else ref["ranks"][rank]["sha256"]
+        )
+        assert run["sha256"] == fixture
+        for name in (base, "inner16", "pv8"):
+            y = run["stats"][name]
+            assert y["repeat"] and y["l2"] < 0.01
+            for case in ("normal", "stress", "boundary"):
+                z = run[case][name]
+                assert z["reference"] == base and z["rejection_exact"]
+                assert not z["flag_diff"] and z["rejects"] == run[case][base]["rejects"]
+        row = {
+            "fixture": fixture,
+            "pv8_vs_c8_pct": 100 * run["stats"]["pv8"]["l2"],
+            "inner16_vs_c8_pct": 100 * run["stats"]["inner16"]["l2"],
+            "normal_rejections": run["stats"]["pv8"]["rejects"],
+        }
+        for boundary in ("times", "ready"):
+            samples = run[boundary]
+            assert set(samples) == set(refs.values()) | {"pv8"}
+            assert all(len(v) == spec["rounds"] for v in samples.values())
+            row[boundary] = {
+                k: audit.latency(samples[n], samples["pv8"]) for k, n in refs.items()
+            }
+        result["rank_inputs"][rank] = row
+    return result
+
+
 def collect(inputs, complete):
     mid, tail = inputs["mid"], inputs["tail"]
     check_arms(mid, mid)
@@ -451,6 +556,12 @@ def collect(inputs, complete):
             )
         if typ + "_abl_0" in inputs and (complete or typ + "_abl_3" in inputs):
             result[typ + "_ablations"] = ablate(inputs, typ)
+    for context in MID + TAIL:
+        key = f"segment_{context}"
+        if key in inputs:
+            ref = inputs["mid_matched" if context in MID else "tail_matched"]
+            block = four_arms(inputs[key], ref, context)
+            result.setdefault("segments", {})[str(context)] = block
     if "clock" in inputs:
         diag = inputs["clock"]
         assert diag["completed"] and diag["sha256"]["pv8"] != tail["sha256"]["pv8"]
@@ -500,8 +611,20 @@ def collect(inputs, complete):
             ]
             for x in d["samples"]
         ]
-    if "three_way" in inputs:
-        d = inputs["three_way"]
+    if "mid_ablations" in result and "tail_ablations" in result:
+        result["layer_guard_offline"] = layer_guard(inputs)
+    if "diagnostic_qa" in inputs:
+        result["diagnostic_qa"] = diagnostic_qa(
+            inputs, mid, tail, result["layer_guard_offline"]
+        )
+    for comparison in ("three_way", "four_way"):
+        if comparison not in inputs:
+            continue
+        d = inputs[comparison]
+        if comparison == "four_way":
+            assert d["pv"]["float_layers"] == result["layer_guard_offline"]["layers"]
+        else:
+            assert "float_layers" not in d["pv"]
         assert "inner_sha" in d["pv"]
         cross_check_model(d, mid, tail)
         assert d["physical_devices"] == inputs["timing"]["physical_devices"]
@@ -510,11 +633,11 @@ def collect(inputs, complete):
             d["config"]["input_token_sha256"]
             == inputs["timing"]["config"]["input_token_sha256"]
         )
-        result["three_way"] = audit.model(
+        result[comparison] = audit.model(
             d, inputs["tail_matched"], inputs["mid_matched"]
         )
         for attr in ("qkv", "gate_impl_and_candidate"):
-            assert result["three_way"][attr] == result["engine"][attr]
+            assert result[comparison][attr] == result["engine"][attr]
     if complete or ("timing" in inputs and "bf16_time" in inputs):
         result["vs_bf16"] = bf16_speed(
             inputs["bf16_time"], inputs["timing"], result["engine"]

@@ -171,6 +171,11 @@ def model(d, tail=None, mid=None):
         assert len(samples) % 6 == 0 and tail and mid
         for ctx, op in (("16384", mid), ("32768", tail)):
             assert arms["inner16"][ctx] == op["sha256"]["inner16"] != candidate[ctx]
+    sensitive = d["pv"].get("float_layers", [])
+    if sensitive:
+        assert "inner16" in names and sensitive == [0, 1, 42, 43] and len(samples) == 24
+        names.append("guard")
+        arms["guard"] = candidate  # dispatch reported by the final layer
     orders = [list(p) for p in permutations(names)]
     previous = None
     previous_gate = None
@@ -226,7 +231,11 @@ def model(d, tail=None, mid=None):
                 target = set() if n == "frozen" else SITES
                 assert len(worker["hits"]) == len(target)
                 assert {(l, c) for l, c, _ in worker["hits"]} == target
-                assert all(binary == arms[n][str(c)] for _, c, binary in worker["hits"])
+                assert all(
+                    binary
+                    == arms["inner16" if n == "guard" and i in sensitive else n][str(c)]
+                    for i, c, binary in worker["hits"]
+                )
             for w in row["attention_dispatch"]:
                 assert w["context_calls"] == dict.fromkeys(BASE, 48)
                 assert w["last_binaries"] == arms[n]
@@ -251,8 +260,13 @@ def model(d, tail=None, mid=None):
         extra["inner_ms"] = compare("inner16", "int8")
         extra["switch_ms"] = compare("frozen", "inner16")
         extra["control_sha"] = arms["inner16"]
-        extra["repeats_of_each_order"] = len(samples) // 6
-        extra["per_triple_ms"] = [
+        extra["repeats_of_each_order"] = len(samples) // len(orders)
+        if sensitive:
+            extra["guard_ms"] = compare("frozen", "guard")
+            extra["guard_vs_inner_ms"] = compare("inner16", "guard")
+            extra["guard_cost_ms"] = compare("guard", "int8")
+            extra["guarded_layers"] = sensitive
+        extra["per_quad_ms" if sensitive else "per_triple_ms"] = [
             [
                 round(row[a][k] * 1e3, 5)
                 for a in names
@@ -498,6 +512,38 @@ def main():
     print(json.dumps(out, allow_nan=False, indent=2))
 
 
+def qa_comparison(old, new):
+    """Separate parsed-answer changes from losses of a parseable response."""
+    assert len(old) == len(new) and len(old) > 1
+    equal = 0
+    missing = {"loss": 0, "gain": 0, "loss_at_limit": 0, "gain_at_limit": 0}
+    both = {"loss": 0, "gain": 0}
+    for x, y in zip(old, new):
+        assert x["uid"] == y["uid"] and x["gold"] == y["gold"]
+        equal += x["output_token_sha256"] == y["output_token_sha256"]
+        if x["correct"] == y["correct"]:
+            continue
+        key = "loss" if x["correct"] else "gain"
+        wrong = y if x["correct"] else x
+        if wrong["predicted"] is None:
+            missing[key] += 1
+            missing[key + "_at_limit"] += wrong["tokens_before_eos"] == 128
+        else:
+            both[key] += 1
+    a = [row["correct"] * 100.0 for row in new]
+    b = [row["correct"] * 100.0 for row in old]
+    delta = paired(a, b, stat=mean)
+    assert delta["positive"] == both["gain"] + missing["gain"]
+    assert delta["negative"] == both["loss"] + missing["loss"]
+    delta["different_choice"] = sum(
+        x["predicted"] != y["predicted"] for x, y in zip(old, new)
+    )
+    delta["identical_128_tokens"] = equal
+    delta["one_unparsed"] = missing
+    delta["both_parsed"] = both
+    return delta
+
+
 def qa_results(bf, runs, manifest):
     """Pair the whole eligible set before computing multiple-choice accuracy."""
     setup_check(bf["setup"])
@@ -519,18 +565,42 @@ def qa_results(bf, runs, manifest):
     assert set(by_index) == {x["case"] for x in comparisons} == set(range(n))
     assert all(item["tokens"] >= 32768 for item in manifest["rows"])
     assert len({row["sha256"] for row in manifest["rows"]}) == n
+    has_control = "inner_sha" in runs[0]["pv"]
+    layers = runs[0]["pv"].get("float_layers", [])
+    assert all(
+        ("inner_sha" in t["pv"]) == has_control
+        and t["pv"].get("float_layers", []) == layers
+        for t in runs
+    )
+    arms = ["frozen", "int8"]
+    if has_control:
+        arms.insert(1, "inner16")
+    if layers:
+        assert has_control and layers == [0, 1, 42, 43]
+        arms.append("guard")
+    orders = list(permutations(arms))
     rows = []
     for rec in sorted(comparisons, key=lambda x: x["case"]):
         i = rec["case"]
         ref = by_index[i]
         key = manifest["rows"][i]
         assert ref["input_token_sha256"] == rec["input_token_sha256"] == key["sha256"]
-        item = {"bf16": ref["bf16"], "frozen": rec["frozen"], "int8": rec["int8"]}
+        if has_control:
+            assert tuple(rec["order"]) == orders[i % len(orders)]
+        item = {"bf16": ref["bf16"], **{name: rec[name] for name in arms}}
         for name, pred in item.items():
             if name != "bf16":
                 assert pred["graph_replays"] == 127 and pred["calls"] == (
-                    [144, 144] if name == "int8" else [0, 0]
+                    [0, 0] if name == "frozen" else [144, 144]
                 )
+                if layers:
+                    expected = {
+                        "frozen": 0,
+                        "int8": 0,
+                        "inner16": 144,
+                        "guard": 3 * len(layers),
+                    }[name]
+                    assert pred["floating_calls"] == [expected, expected]
             for field in ["domain", "difficulty", "length", "uid", "gold"]:
                 assert pred[field] == key[field]
             assert pred["predicted"] in {None, "A", "B", "C", "D"}
@@ -539,7 +609,7 @@ def qa_results(bf, runs, manifest):
 
     def summarize(batch):
         ans = {"n": len(batch)}
-        for name in ("bf16", "frozen", "int8"):
+        for name in ("bf16", *arms):
             k = sum(rec[name]["correct"] for rec in batch)
             ans[name] = {
                 "correct": k,
@@ -554,14 +624,14 @@ def qa_results(bf, runs, manifest):
             g: summarize([rec for rec in rows if rec["bf16"][group] == g])
             for g in sorted({rec["bf16"][group] for rec in rows})
         }
-    for ref in ["frozen", "bf16"]:
-        a = [x["int8"]["correct"] * 100.0 for x in rows]
-        b = [x[ref]["correct"] * 100.0 for x in rows]
-        delta = paired(a, b, stat=mean)
-        delta["different_choice"] = sum(
-            x[ref]["predicted"] != x["int8"]["predicted"] for x in rows
-        )
-        out["int8_minus_" + ref + "_pp"] = delta
+    names = ["bf16"] + arms
+    for j, name in enumerate(names):
+        for ref in names[:j]:
+            out[f"{name}_minus_{ref}_pp"] = qa_comparison(
+                [x[ref] for x in rows], [x[name] for x in rows]
+            )
+    common = [x for x in rows if all(x[k]["predicted"] for k in names)]
+    out["all_parsed_diagnostic"] = summarize(common) if common else {"n": 0}
     return out
 
 

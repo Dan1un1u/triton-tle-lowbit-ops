@@ -106,7 +106,7 @@ class Integrity(unittest.TestCase):
             "replace_once"
         ]
         tag = "        report['shadow_only'] = True"
-        for variant in ("pair", "three", "doc", "qa", "qa3", "qa4"):
+        for variant in ("pair", "three", "four", "doc", "qa", "qa3", "qa4"):
             natural = variant in ("doc", "qa", "qa3", "qa4")
             args = SimpleNamespace(
                 heldout=False,
@@ -120,7 +120,7 @@ class Integrity(unittest.TestCase):
                 natural=natural,
                 matched=False,
                 rounds=0 if natural else 12,
-                three_way=variant in ("three", "qa3", "qa4"),
+                three_way=variant in ("three", "four", "qa3", "qa4"),
                 document_check=variant == "doc",
                 longbench=natural,
             )
@@ -130,7 +130,7 @@ class Integrity(unittest.TestCase):
                 "contexts": [16384, 24576, 32768],
                 "layers": list(range(48)),
             }
-            if variant == "qa4":
+            if variant in ("four", "qa4"):
                 cfg["float_layers"] = [0, 1, 42, 43]
             with TemporaryDirectory() as work, mock.patch.object(longbench, "deploy"):
                 stage = Path(work) / "overlay"
@@ -138,6 +138,7 @@ class Integrity(unittest.TestCase):
                 live.patch(SimpleNamespace(replace_once=replace), stage, args, cfg)
                 code = (stage / "bench_c8_vllm_32k.py").read_text()
                 self.assertEqual("orders[i % 6]" in code, variant == "three")
+                self.assertEqual("orders[i % 24]" in code, variant == "four")
                 self.assertEqual("documents_completed" in code, variant == "doc")
                 self.assertEqual(
                     "retrieval_completed" in code, variant in ("qa", "qa3", "qa4")
@@ -146,12 +147,33 @@ class Integrity(unittest.TestCase):
                 self.assertEqual('print("QA3"' in code, variant == "qa3")
                 self.assertEqual("orders[case % 24]" in code, variant == "qa4")
                 self.assertEqual(
-                    "i in pv_cfg['float_layers']" in code, variant == "qa4"
+                    "i in pv_cfg['float_layers']" in code, variant in ("four", "qa4")
                 )
                 if natural:
                     self.assertNotIn(tag, code)
                 else:
                     self.assertIn(tag, code)
+
+    def test_qa_does_not_filter_unparsed_answers(self):
+        def row(i, choice, length=128):
+            return dict(
+                uid=i,
+                gold="A",
+                predicted=choice,
+                output_token_sha256=f"{i}-{choice}",
+                correct=int(choice == "A"),
+                tokens_before_eos=length,
+            )
+
+        old = [row(1, "A"), row(2, "A"), row(3, None), row(4, "D")]
+        new = [row(1, None), row(2, "D"), row(3, "A"), row(4, "D")]
+        out = audit.qa_comparison(old, new)
+        self.assertEqual(out["delta"], -25.0)
+        self.assertEqual(out["both_parsed"], {"gain": 0, "loss": 1})
+        self.assertEqual(out["one_unparsed"]["loss_at_limit"], 1)
+        self.assertEqual(out["identical_128_tokens"], 1)
+        with self.assertRaises(AssertionError):
+            audit.qa_comparison(old, new[::-1])
 
     def test_decoder(self):
         for text in ["The correct answer is (B).", "**The correct answer is B**."]:
