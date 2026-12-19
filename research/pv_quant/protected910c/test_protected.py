@@ -21,18 +21,18 @@ class Integrity(unittest.TestCase):
         from contract import replay_context
 
         for ctx in (16384, 24576, 32768):
-            cfg = dict(standalone_context=ctx, mid=ctx == 16384, vendor=True)
+            cfg = {"standalone_context": ctx, "mid": ctx == 16384, "vendor": True}
             self.assertEqual(replay_context(cfg, 32768), ctx)
             with self.assertRaises(AssertionError):
                 replay_context(dict(cfg, standalone_context=None), 32768)
         for contexts in ([16384], [24576, 32768]):
-            cfg = dict(
-                standalone_context=None,
-                mid=contexts[0] == 16384,
-                vendor=False,
-                panel="sample",
-                contexts=contexts,
-            )
+            cfg = {
+                "standalone_context": None,
+                "mid": contexts[0] == 16384,
+                "vendor": False,
+                "panel": "sample",
+                "contexts": contexts,
+            }
             self.assertEqual(replay_context(cfg, 32768), max(contexts))
             with self.assertRaises(AssertionError):
                 replay_context(dict(cfg, mid=not cfg["mid"]), 32768)
