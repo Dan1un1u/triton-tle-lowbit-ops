@@ -7,7 +7,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from run import FROZEN, HERE, REPORTS, digest, replace
+from longbench import check, deploy
+from run import FROZEN, REPORTS, digest, replace
 
 CONTROL = "c8-decode-host-reference-v1"
 PINS = {
@@ -40,16 +41,18 @@ CONTROL_CODE = """
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--board", type=int, choices=range(8), required=True)
-    parser.add_argument(
-        "--recall", type=int, nargs=2, required=True, metavar=("START", "COUNT")
-    )
+    parser.add_argument("--recall", type=int, nargs=2, metavar=("START", "COUNT"))
     parser.add_argument(
         "--private", action="store_true", help="Board-local research queue"
     )
+    parser.add_argument("--longbench", type=Path, help="Prepared 32K task directory")
     args = parser.parse_args()
+    total = len(check(args.longbench)) if args.longbench else 216
+    if args.recall is None:
+        args.recall = [0, total]
     first, count = args.recall
-    if first < 0 or count <= 0 or first + count > 216:
-        parser.error("Expected a non-empty subset of [0,216)")
+    if first < 0 or count <= 0 or first + count > total:
+        parser.error(f"Expected a non-empty subset of [0,{total})")
     owner = FROZEN / CONTROL / "bf16-input"
     for key, expected in PINS.items():
         if digest(owner / key) != expected:
@@ -61,7 +64,7 @@ def main():
     stage = root / CONTROL / "bf16-input"
     shutil.copytree(owner, stage)
     (stage.parent / "trajectory").mkdir()
-    shutil.copyfile(HERE / "recall.py", stage / "recall.py")
+    deploy(stage, args.longbench)
     worker = stage / "bench_fixed_decode_bf16.py"
     original = worker.read_text()
     dies = [2 * args.board, 2 * args.board + 1]
@@ -70,6 +73,11 @@ def main():
         .replace("FIRST", str(first))
         .replace("COUNT", str(count))
     )
+    if args.longbench:
+        body = body.replace(
+            "Natural greedy BF16 control",
+            "LongBench v2 32K subset. Natural greedy BF16 control",
+        )
     worker.write_text(
         original[: original.index('    if phase == "before":')]
         + body

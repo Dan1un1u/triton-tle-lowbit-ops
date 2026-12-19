@@ -1,0 +1,457 @@
+"""Check experiment provenance and report paired changes, without device dependencies.
+
+Usage on a host with the saved result JSONs:
+python audit.py --model c8-result.json --tail tail.json --mid mid.json
+python audit.py --panel report.json extra-1.json --torch rows/all.json
+python audit.py --recall bf16.json c8-recall.json
+"""
+
+import argparse
+import json
+import math
+import random
+from collections import defaultdict
+from pathlib import Path
+from statistics import mean, median
+
+S8 = "828a642e8f52487415fe196eacc39ed24cd6bb79b826332adadab46d13f27bef"
+F16 = "efb43bf981c9331a3416bc588b3d02e092245e9adf778327cb57303fa87afa51"
+BASE = {"16384": F16, "24576": S8, "32768": S8}
+SITES = {(layer, int(c)) for c in BASE for layer in range(48)}
+
+
+def load(file):
+    return json.loads(Path(file).read_bytes())
+
+
+def paired(xs, ys, samples=5000, stat=median):
+    """Resample pairs, not independent requests, layers, or individual answers."""
+    assert len(xs) == len(ys) > 1
+    differences = [a - b for a, b in zip(xs, ys, strict=True)]
+    assert all(math.isfinite(x) for x in differences)
+    rng = random.Random(1641048)
+    n = len(xs)
+    boot = sorted(stat(rng.choices(differences, k=n)) for _ in range(samples))
+    return {
+        "n": n,
+        "left": stat(xs),
+        "right": stat(ys),
+        "delta": stat(differences),
+        "ci95": [boot[int(0.025 * samples)], boot[int(0.975 * samples)]],
+        "positive": sum(x > 0 for x in differences),
+        "negative": sum(x < 0 for x in differences),
+    }
+
+
+def latency(a, b):
+    # Numbers in milliseconds. Speedup is a ratio of per-arm medians.
+    result = paired(a, b)
+    assert min(a) > 0 and min(b) > 0
+    result["speedup"] = result["left"] / result["right"]
+    return result
+
+
+def aggregate(indexed):
+    # Each element is an entire 8192 x 16 x 128 BF16 output, never just one row.
+    assert indexed
+    seen = set()
+    for idx, v in indexed:
+        assert idx not in seen
+        seen.add(idx)
+        assert v["sq_norm"] > 0 and math.isfinite(v["l2"])
+        assert math.isclose(
+            v["l2"], math.sqrt(v["sq_error"] / v["sq_norm"]), rel_tol=2e-5, abs_tol=1e-7
+        )
+    worst = max(indexed, key=lambda item: item[1]["l2"])
+    return {
+        "n": len(indexed),
+        "global_pct": 100
+        * math.sqrt(
+            sum(v["sq_error"] for _, v in indexed)
+            / sum(v["sq_norm"] for _, v in indexed)
+        ),
+        "worst_pct": 100 * worst[1]["l2"],
+        "worst_rank_layer": list(worst[0]),
+        "over_budget": sum(v["l2"] >= 0.01 for _, v in indexed),
+    }
+
+
+def setup_check(cfg):
+    assert (
+        cfg["graph"] == "FULL_DECODE_ONLY"
+        and cfg["input_tokens"] == 32768
+        and cfg["output_tokens"] == 128
+    )
+    assert cfg["prefill_chunk"] == 32768 and cfg["config"]["tensor_parallel_size"] == 2
+    assert (
+        not cfg["config"]["enforce_eager"]
+        and not cfg["config"]["enable_prefix_caching"]
+    )
+
+
+def op(d):
+    c = d["config"]
+    mid = c["mid"]
+    base = "f16" if mid else "s8"
+    assert (
+        not c.get("diagnose")
+        and d["completed"]
+        and not c.get("panel")
+        and c["names"] == ["pv8"]
+    )
+    assert d["sha256"][base] == (F16 if mid else S8)
+    ans = {}
+    for rank in ["0", "1"]:
+        x = d["ranks"][rank]
+        y = x["stats"]["pv8"]
+        assert y["repeat"] and y["rejects"] == 0 and y["l2"] < 0.01
+        for scenario in ("normal", "stress", "boundary"):
+            trial = x[scenario]["pv8"]
+            assert trial["rejection_exact"] and not trial["flag_diff"]
+        assert len(x["times"]["pv8"]) == c["rounds"]
+        ans[rank] = {
+            "full": latency(x["times"][base], x["times"]["pv8"]),
+            "ready": latency(x["ready"][base], x["ready"]["pv8"]),
+            "l2_vs_C8_pct": 100 * y["l2"],
+        }
+        if "cann" in x["times"]:
+            ans[rank]["fp16_full"] = latency(x["times"]["cann"], x["times"]["pv8"])
+    return ans
+
+
+def model(d, tail=None, mid=None):
+    assert d["completed"] and d["pv"]["no_expand"]
+    setup_check(d["config"])
+    assert d["physical_devices"] == [
+        d["physical_board"] * 2,
+        d["physical_board"] * 2 + 1,
+    ]
+    candidate = {
+        "16384": d["pv"]["mid_sha"],
+        "24576": d["pv"]["sha"],
+        "32768": d["pv"]["sha"],
+    }
+    assert d["prefill_swiglu_arms"] == ["pipe8"]
+    for c, x in (("32768", tail), ("16384", mid)):
+        if x is None:
+            continue
+        assert x["sha256"]["pv8"] == candidate[c]
+        assert (
+            x["config"]["board"] == d["physical_board"]
+            and x["config"]["center_sha256"] == d["pv"]["center_sha256"]
+        )
+    samples = d["samples"]
+    names = ["frozen", "int8"]
+    assert len(samples) >= 2
+    previous = None
+    for i, s in enumerate(samples):
+        assert s["order"] == (names if i % 2 == 0 else names[::-1])
+        for n in s["order"]:
+            row = s[n]
+            assert (
+                row["decode_graph_replays"] == 127
+                and row["output_token_sha256"] == d["trajectory_sha256"]
+            )
+            assert max(w["replaced"] for w in row["fixed_decode_workers"]) == 128
+            workers = sorted(row["host_workers"], key=lambda w: w["rank"])
+            assert [w["rank"] for w in workers] == [0, 1]
+            assert all(not w["graph_fallbacks"] for w in workers)
+            if previous is not None:
+                assert all(
+                    w["graph_calls"] - x["graph_calls"] == 127
+                    for w, x in zip(workers, previous, strict=True)
+                )
+            previous = workers
+            for field in ("pv_workers", "attention_dispatch"):
+                assert sorted(w["rank"] for w in row[field]) == [0, 1]
+            for worker in row["pv_workers"]:
+                assert worker["mode"] == n
+                target = SITES if n == "int8" else set()
+                assert len(worker["hits"]) == len(target)
+                assert {(l, c) for l, c, _ in worker["hits"]} == target
+                assert all(
+                    binary == candidate[str(c)] for _, c, binary in worker["hits"]
+                )
+            for w in row["attention_dispatch"]:
+                assert w["context_calls"] == dict.fromkeys(BASE, 48)
+                assert w["last_binaries"] == (BASE if n == "frozen" else candidate)
+                assert w["expanded_layers"] == (48 if n == "frozen" else 0)
+    errors = defaultdict(list)
+    for w in d["pv_shadow"]:
+        assert {(v["layer"], v["context"]) for v in w["checks"]} == SITES
+        for v in w["checks"]:
+            assert v["rejection_exact"] and v["flag_diff"] == 0
+            errors[v["context"]].append(((w["rank"], v["layer"]), v))
+    return {
+        "timing_ms": {
+            k: latency(*([x[n][k] * 1e3 for x in samples] for n in names))
+            for k in ["prefill_s", "decode_s", "wall_s"]
+        },
+        "frozen_input_shadow": {c: aggregate(e) for c, e in errors.items()},
+        "sha": candidate,
+        "board": d["physical_board"],
+    }
+
+
+def panel(d):
+    assert d["completed"]
+    rows = d["records"]
+    conf = d["config"]
+    out = {}
+    for ctx in conf["contexts"]:
+        matches = [x for x in rows if x["context"] == ctx]
+        assert {(x["rank"], x["layer"]) for x in matches} == {
+            (k, l) for k in (0, 1) for l in range(48)
+        }
+        assert len(matches) == 96 and all(x["bitwise"] for x in matches)
+        metrics = [((x["rank"], x["layer"]), x["metrics"]["pv8"]) for x in matches]
+        assert all(y["common_fallback_exact"] for _, y in metrics)
+        item = aggregate(metrics)
+        item.update(
+            fallback_tiles=sum(y["rejects"] for _, y in metrics),
+            different_tile_routes=sum(y["route_diff"] for _, y in metrics) // 128,
+            different_mask_bits=sum(y["flag_diff"] for _, y in metrics),
+        )
+        out[ctx] = item
+    return out
+
+
+def reference(rows):
+    assert all(x["rows"] == 8192 and x["heads"] == 16 for x in rows)
+    assert len({x["binary"] for x in rows}) == 1
+    res = {}
+    for c in sorted({x["context"] for x in rows}):
+        batch = [x for x in rows if x["context"] == c]
+        assert len(batch) == 96
+        res[c] = {
+            k: aggregate([((x["rank"], x["layer"]), x[k]) for x in batch])
+            for k in ("contract", "vs_c8", "row255_vs_c8", "fixed", "matched_fixed")
+        }
+    return res
+
+
+def retrieval(bf, runs, expected=216):
+    """Check exact prompts, case order, all answer positions and graph use."""
+    setup_check(bf["setup"])
+    assert bf["completed"] and all(run["retrieval_completed"] for run in runs)
+    for run in runs:
+        setup_check(run["config"])
+        assert run["physical_devices"] == bf["physical_devices"]
+        assert run["pv"]["no_expand"] and not run["samples"]
+    assert len({(run["pv"]["sha"], run["pv"]["mid_sha"]) for run in runs}) == 1
+    reference_cases = bf["retrieval"]
+    candidates = [case for run in runs for case in run["retrieval"]]
+    assert len(reference_cases) == len(candidates) == expected
+    ids = {c["case"] for c in candidates}
+    assert ids == {c["case"] for c in reference_cases} == set(range(expected))
+    by_case = {row["case"]: row for row in reference_cases}
+    data = {}
+    modes = ["bf16", "frozen", "int8"]
+    for entry in candidates:
+        index = entry["case"]
+        base = by_case[index]
+        assert entry["input_token_sha256"] == base["input_token_sha256"]
+        rec = {"bf16": base["bf16"], "frozen": entry["frozen"], "int8": entry["int8"]}
+        for name, case in rec.items():
+            if name != "bf16":
+                assert case["graph_replays"] == 127 and case["calls"] == (
+                    [144, 144] if name == "int8" else [0, 0]
+                )
+            assert (
+                case["gold"] == base["bf16"]["gold"]
+                and case["positions"] == base["bf16"]["positions"]
+            )
+            assert sorted(p // 4096 for p in case["positions"]) == list(range(8))
+            assert len(set(case["gold"])) == 8 and len(case["gold"]) == 8
+            pred = case["predicted"]
+            order = [i < len(pred) and t == pred[i] for i, t in enumerate(case["gold"])]
+            assert order == case["ordered"] and sum(order) == case["correct"]
+            assert case["exact"] == (pred == case["gold"])
+            assert case["retrieved"] == len(set(pred) & set(case["gold"]))
+        data[index] = rec
+    assert len({c["input_token_sha256"] for c in reference_cases}) == expected
+    result = {"n": expected, "items": 8 * expected, "comparisons": {}}
+    for name in modes:
+        correct = sum(v[name]["correct"] for v in data.values())
+        result[name] = {
+            "correct": correct,
+            "pct": 100 * correct / (8 * expected),
+            "exact": sum(v[name]["exact"] for v in data.values()),
+            "unordered": sum(v[name]["retrieved"] for v in data.values()),
+            "by_template": [
+                sum(v[name]["correct"] for k, v in data.items() if k % 3 == fmt)
+                for fmt in range(3)
+            ],
+            "by_band": [
+                sum(
+                    v[name]["ordered"][
+                        next(
+                            i
+                            for i, p in enumerate(v[name]["positions"])
+                            if p // 4096 == band
+                        )
+                    ]
+                    for v in data.values()
+                )
+                for band in range(8)
+            ],
+        }
+    for base in ["frozen", "bf16"]:
+        a = [data[i]["int8"]["correct"] * 12.5 for i in range(expected)]
+        b = [data[i][base]["correct"] * 12.5 for i in range(expected)]
+        result["comparisons"]["int8_minus_" + base + "_pp"] = paired(a, b, stat=mean)
+    return result
+
+
+def clocks(d):
+    assert d["config"]["diagnose"]
+    fields = [
+        "score_load",
+        "unpack",
+        "causal_or_edge",
+        "maximum",
+        "row_coeff",
+        "affine",
+        "exp",
+        "sum_partial",
+        "phase",
+        "sum_finish",
+        "encode_store_issue",
+        "mass_cast",
+        "mass_acc",
+        "merge_previous",
+        "tick_pair",
+    ]
+    result = {}
+    for rank, rec in d["ranks"].items():
+        times = rec["ticks"]
+        assert len(times) == 24 and len(times[0]) == 2
+        # Ignore the prologue, first and current pages. The last mark is
+        # a back-to-back sample of probe overhead on the same vector core.
+        rows = [ticks for site in times for sub in site for ticks in sub[4:-1]]
+        durations = [[t[i + 1] - t[i] for t in rows] for i in range(15)]
+        assert all(min(times) >= 0 for times in durations)
+        empty = median(durations[-1])
+        result[rank] = {
+            "interior_pages": len(rows),
+            "median_ticks": {
+                n: median(s) for n, s in zip(fields, durations, strict=True)
+            },
+            "net_ticks_estimate": {
+                n: max(0, median(s) - empty)
+                for n, s in zip(fields, durations, strict=True)
+            },
+        }
+    return result
+
+
+def main():
+    cli = argparse.ArgumentParser()
+    cli.add_argument("--model", type=Path)
+    cli.add_argument("--tail", type=Path)
+    cli.add_argument("--mid", type=Path)
+    cli.add_argument("--panel", type=Path, nargs="+", default=[])
+    cli.add_argument("--torch", type=Path, nargs="+", default=[])
+    cli.add_argument("--recall", type=Path, nargs="+", default=[])
+    cli.add_argument("--clocks", type=Path)
+    cli.add_argument("--qa", type=Path, nargs="+", default=[])
+    args = cli.parse_args()
+    out = {}
+    t = load(args.tail) if args.tail else None
+    m = load(args.mid) if args.mid else None
+    if t:
+        out["tail"] = op(t)
+    if m:
+        out["mid"] = op(m)
+    if args.model:
+        out["model"] = model(load(args.model), t, m)
+    if args.panel:
+        out["panels"] = [panel(load(p)) for p in args.panel]
+    if args.torch:
+        out["torch"] = [reference(load(p)) for p in args.torch]
+    if args.recall:
+        if len(args.recall) < 2:
+            cli.error("Supply BF16 followed by the paired W8A8 result(s)")
+        out["recall"] = retrieval(
+            load(args.recall[0]), [load(p) for p in args.recall[1:]]
+        )
+    if args.qa:
+        if len(args.qa) < 3:
+            cli.error(
+                "--qa expects manifest followed by BF16 and paired response JSONs"
+            )
+        out["longbench_v2_32k"] = qa_results(
+            load(args.qa[1]), [load(k) for k in args.qa[2:]], load(args.qa[0])
+        )
+    if args.clocks:
+        out["clock_diagnostic"] = clocks(load(args.clocks))
+    if not out:
+        cli.error("Supply saved JSONs to audit")
+    print(json.dumps(out, allow_nan=False, indent=2))
+
+
+def qa_results(bf, runs, manifest):
+    """Pair the whole eligible set before computing multiple-choice accuracy."""
+    setup_check(bf["setup"])
+    assert bf["completed"] and all(run["retrieval_completed"] for run in runs)
+    for run in runs:
+        setup_check(run["config"])
+        assert run["physical_devices"] == bf["physical_devices"]
+        assert run["pv"]["no_expand"] and not run["samples"]
+        assert run["pv"]["benchmark"] == "longbench_v2_32k"
+    assert len({(run["pv"]["sha"], run["pv"]["mid_sha"]) for run in runs}) == 1
+    n = len(manifest["rows"])
+    by_index = {x["case"]: x for x in bf["retrieval"]}
+    comparisons = [x for run in runs for x in run["retrieval"]]
+    assert len(bf["retrieval"]) == len(by_index) == len(comparisons) == n
+    assert set(by_index) == {x["case"] for x in comparisons} == set(range(n))
+    assert all(item["tokens"] >= 32768 for item in manifest["rows"])
+    assert len({row["sha256"] for row in manifest["rows"]}) == n
+    rows = []
+    for rec in sorted(comparisons, key=lambda x: x["case"]):
+        i = rec["case"]
+        ref = by_index[i]
+        key = manifest["rows"][i]
+        assert ref["input_token_sha256"] == rec["input_token_sha256"] == key["sha256"]
+        item = {"bf16": ref["bf16"], "frozen": rec["frozen"], "int8": rec["int8"]}
+        for name, pred in item.items():
+            if name != "bf16":
+                assert pred["graph_replays"] == 127 and pred["calls"] == (
+                    [144, 144] if name == "int8" else [0, 0]
+                )
+            for field in ["domain", "difficulty", "length", "uid", "gold"]:
+                assert pred[field] == key[field]
+            assert pred["predicted"] in {None, "A", "B", "C", "D"}
+            assert pred["correct"] == int(pred["predicted"] == pred["gold"])
+        rows.append(item)
+
+    def summarize(batch):
+        ans = {"n": len(batch)}
+        for name in ("bf16", "frozen", "int8"):
+            k = sum(rec[name]["correct"] for rec in batch)
+            ans[name] = {
+                "correct": k,
+                "pct": k * 100 / len(batch),
+                "unparsed": sum(rec[name]["predicted"] is None for rec in batch),
+            }
+        return ans
+
+    out = summarize(rows)
+    for group in ("length", "difficulty", "domain"):
+        out[group] = {
+            g: summarize([rec for rec in rows if rec["bf16"][group] == g])
+            for g in sorted({rec["bf16"][group] for rec in rows})
+        }
+    for ref in ["frozen", "bf16"]:
+        a = [x["int8"]["correct"] * 100.0 for x in rows]
+        b = [x[ref]["correct"] * 100.0 for x in rows]
+        delta = paired(a, b, stat=mean)
+        delta["different_choice"] = sum(
+            x[ref]["predicted"] != x["int8"]["predicted"] for x in rows
+        )
+        out["int8_minus_" + ref + "_pp"] = delta
+    return out
+
+
+if __name__ == "__main__":
+    main()

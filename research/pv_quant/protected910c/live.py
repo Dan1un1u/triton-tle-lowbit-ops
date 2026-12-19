@@ -58,7 +58,11 @@ def stage_c8(m, board, private=False):
         [sys.executable, m.PIPELINE / "prepare_overlay.py", stage], check=True
     )
     if private:
-        m.replace_once(stage / "run.sh", "logs/ascend-baselines.lock", f"logs/pv-private-board-{board}.lock")
+        m.replace_once(
+            stage / "run.sh",
+            "logs/ascend-baselines.lock",
+            f"logs/pv-private-board-{board}.lock",
+        )
     devices = [2 * board, 2 * board + 1]
     m.replace_once(stage / "run.sh", "proc-mem -i 3 ", f"proc-mem -i {board} ")
     m.replace_once(
@@ -459,11 +463,22 @@ def patch(m, stage, args, cfg):
             )
             assert alternate.count('report["next_token"]') == 1
         if args.recall:
-            shutil.copyfile(HERE / "recall.py", stage / "recall.py")
+            from longbench import deploy
+
+            deploy(stage, args.longbench)
             # Benchmark execution is unchanged until after the pinned calibration
             # and candidate shadow pass. Test completions are always unconstrained.
-            alternate = SHADOW.replace("        report['shadow_only'] = True", RECALL_PHASE)
-            m.replace_once(stage / "run.sh", "20s 1000s docker run", "20s 2400s docker run")
+            alternate = SHADOW.replace(
+                "        report['shadow_only'] = True", RECALL_PHASE
+            )
+            if args.longbench:
+                alternate = alternate.replace(
+                    "Greedy retrieval.", "LongBench v2 32K subset, greedy decode."
+                )
+            m.replace_once(
+                stage / "run.sh", "20s 1000s docker run", "20s 4800s docker run"
+            )
+            m.replace_once(stage / "run.sh", "flock -w 1600 9", "flock -w 5400 9")
         m.replace_once(b, key, alternate + key)
     else:
         m.replace_once(b, '    modes = ("serial", "pipe8")', SHADOW)
@@ -570,14 +585,42 @@ def main():
         action="store_true",
         help="Untimed change of format after 8K. Use archived K/V calibration.",
     )
-    cli.add_argument("--private",action="store_true",help="Board-local research queue")
-    cli.add_argument("--recall",type=int,nargs=2,metavar=("START","COUNT"),help="Untimed, 32K retrieval probes shared with T150")
+    cli.add_argument(
+        "--private", action="store_true", help="Board-local research queue"
+    )
+    cli.add_argument(
+        "--recall",
+        type=int,
+        nargs=2,
+        metavar=("START", "COUNT"),
+        help="Untimed, 32K retrieval probes shared with T150",
+    )
+    cli.add_argument("--longbench", type=Path, help="Prepared 32K task directory")
     args = cli.parse_args()
+    total = 216
+    if args.longbench:
+        from longbench import check
+
+        total = len(check(args.longbench))
+        if args.recall is None:
+            args.recall = [0, total]
     if args.recall:
-        start,count=args.recall
-        if count<1 or start<0 or start+count>216 or args.rounds or args.capture or args.teacher or args.transfer or args.heldout or args.shift:
-            cli.error("Select a valid standalone retrieval slice without timing, teacher forcing, or tracing.")
-        args.natural=True
+        start, count = args.recall
+        if (
+            count < 1
+            or start < 0
+            or start + count > total
+            or args.rounds
+            or args.capture
+            or args.teacher
+            or args.transfer
+            or args.heldout
+            or args.shift
+        ):
+            cli.error(
+                "Select a valid standalone retrieval slice without timing, teacher forcing, or tracing."
+            )
+        args.natural = True
     if args.shift:
         if args.transfer:
             cli.error("--shift selects its own transfer prompt")
@@ -649,6 +692,9 @@ def main():
         "sha": digest,
         "private": args.private,
         "recall": args.recall,
+        "benchmark": "longbench_v2_32k"
+        if args.longbench
+        else ("retrieval" if args.recall else None),
         "center_sha256": center_sha,
         "mid_sha": mid_sha,
         "no_expand": args.no_expand,
@@ -697,7 +743,9 @@ def main():
     assert final["pv"] == cfg and len(final["pv_shadow"]) == 2
     assert final.get("completed") if args.rounds else final.get("shadow_only")
     if args.recall:
-        assert final['retrieval_completed'] and len(final['retrieval'])==args.recall[1]
+        assert (
+            final["retrieval_completed"] and len(final["retrieval"]) == args.recall[1]
+        )
     if args.teacher:
         assert final["next_token"]["positions"] == 128
     print("DONE", flush=True)
