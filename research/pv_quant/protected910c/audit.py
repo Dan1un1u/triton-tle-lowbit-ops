@@ -132,6 +132,13 @@ def model(d, tail=None, mid=None):
         "32768": d["pv"]["sha"],
     }
     assert d["prefill_swiglu_arms"] == ["pipe8"]
+    assert d["pv"]["contexts"] == sorted(map(int, BASE)) and d["pv"]["layers"] == list(
+        range(48)
+    )
+    assert not d["pv"]["wide"] and not d["pv"]["natural"]
+    assert len(d["warmups"]) == 2 and d["page_size"] == 512
+    assert d["pv"]["baseline"] == S8
+    assert sorted(w["rank"] for w in d["pv_shadow"]) == [0, 1]
     for c, x in (("32768", tail), ("16384", mid)):
         if x is None:
             continue
@@ -152,7 +159,9 @@ def model(d, tail=None, mid=None):
                 row["decode_graph_replays"] == 127
                 and row["output_token_sha256"] == d["trajectory_sha256"]
             )
-            assert max(w["replaced"] for w in row["fixed_decode_workers"]) == 128
+            assert sorted(
+                (w["rank"], w["replaced"]) for w in row["fixed_decode_workers"]
+            ) == [(0, 128), (1, 128)]
             workers = sorted(row["host_workers"], key=lambda w: w["rank"])
             assert [w["rank"] for w in workers] == [0, 1]
             assert all(not w["graph_fallbacks"] for w in workers)
@@ -178,6 +187,7 @@ def model(d, tail=None, mid=None):
                 assert w["expanded_layers"] == (48 if n == "frozen" else 0)
     errors = defaultdict(list)
     for w in d["pv_shadow"]:
+        assert len(w["checks"]) == len(SITES)
         assert {(v["layer"], v["context"]) for v in w["checks"]} == SITES
         for v in w["checks"]:
             assert v["rejection_exact"] and v["flag_diff"] == 0
@@ -188,9 +198,37 @@ def model(d, tail=None, mid=None):
             for k in ["prefill_s", "decode_s", "wall_s"]
         },
         "frozen_input_shadow": {c: aggregate(e) for c, e in errors.items()},
+        "swiglu_checks": swiglu_checks(d["full_tail_reference"]),
         "sha": candidate,
         "board": d["physical_board"],
     }
+
+
+def swiglu_checks(ref):
+    """Keep the frozen Gate/Up audit, including both orders of scale and cast."""
+    assert set(ref) == {"frozen", "int8"}
+    summary = {}
+    for arm, workers in ref.items():
+        assert sorted(w["rank"] for w in workers) == [0, 1]
+        for w in workers:
+            assert w["fused"] and w["prefill_candidate"] and w["zero_rows"] == 32
+            assert sorted(s["layer"] for s in w["checks"]) == [0, 2, 47]
+            assert sorted(s["layer"] for s in w["full_checks"]) == [0, 47]
+            for row in w["full_checks"]:
+                assert row["rows"] == 262144 and row["values"] == 262144 * 384
+                assert 0 <= row["relative_l2"] < 0.01
+            assert all(0 <= row["preact_l2"] < 0.001 for row in w["checks"])
+
+        def maximum(field, key, workers=workers):
+            return 100 * max(row[key] for w in workers for row in w[field])
+
+        summary[arm] = {
+            "max_full_pct": maximum("full_checks", "relative_l2"),
+            "max_sample_original_pct": maximum("checks", "relative_l2"),
+            "max_sample_fixpipe_pct": maximum("checks", "fixpipe_order_l2"),
+        }
+        assert max(summary[arm].values()) < 1
+    return summary
 
 
 def panel(d):
@@ -223,6 +261,9 @@ def reference(rows):
     for c in sorted({x["context"] for x in rows}):
         batch = [x for x in rows if x["context"] == c]
         assert len(batch) == 96
+        assert {(x["rank"], x["layer"]) for x in batch} == {
+            (r, l) for r in range(2) for l in range(48)
+        }
         res[c] = {
             k: aggregate([((x["rank"], x["layer"]), x[k]) for x in batch])
             for k in ("contract", "vs_c8", "row255_vs_c8", "fixed", "matched_fixed")
@@ -397,7 +438,11 @@ def qa_results(bf, runs, manifest):
         assert run["pv"]["no_expand"] and not run["samples"]
         assert run["pv"]["benchmark"] == "longbench_v2_32k"
     assert len({(run["pv"]["sha"], run["pv"]["mid_sha"]) for run in runs}) == 1
+    from longbench import DATA, TEMPLATE
+
+    assert manifest["data"] == DATA and manifest["template"] == TEMPLATE
     n = len(manifest["rows"])
+    assert n == 387 and len({x["uid"] for x in manifest["rows"]}) == n
     by_index = {x["case"]: x for x in bf["retrieval"]}
     comparisons = [x for run in runs for x in run["retrieval"]]
     assert len(bf["retrieval"]) == len(by_index) == len(comparisons) == n

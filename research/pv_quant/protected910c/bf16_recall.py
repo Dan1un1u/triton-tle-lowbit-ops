@@ -1,4 +1,4 @@
-"""Run greedy retrieval on the pinned BF16 deployment. No timing or token injection."""
+"""Isolate greedy generation from the original BF16 timing run on the same board."""
 
 import argparse
 import os
@@ -46,7 +46,14 @@ def main():
         "--private", action="store_true", help="Board-local research queue"
     )
     parser.add_argument("--longbench", type=Path, help="Prepared 32K task directory")
+    parser.add_argument(
+        "--timing",
+        action="store_true",
+        help="Run the pinned 12 fixed and 6 natural BF16 requests, without evaluation prompts.",
+    )
     args = parser.parse_args()
+    if args.timing and (args.recall or args.longbench):
+        parser.error("Timing and downstream checks must run separately.")
     total = len(check(args.longbench)) if args.longbench else 216
     if args.recall is None:
         args.recall = [0, total]
@@ -63,26 +70,38 @@ def main():
         (root / d).symlink_to(FROZEN / d, target_is_directory=True)
     stage = root / CONTROL / "bf16-input"
     shutil.copytree(owner, stage)
-    (stage.parent / "trajectory").mkdir()
-    deploy(stage, args.longbench)
     worker = stage / "bench_fixed_decode_bf16.py"
-    original = worker.read_text()
     dies = [2 * args.board, 2 * args.board + 1]
-    body = (
-        CONTROL_CODE.replace("DIES", str(dies))
-        .replace("FIRST", str(first))
-        .replace("COUNT", str(count))
-    )
-    if args.longbench:
-        body = body.replace(
-            "Natural greedy BF16 control",
-            "LongBench v2 32K subset. Natural greedy BF16 control",
+    if args.timing:
+        # The pinned BF16 "after" run loads the same reference continuation
+        # as the C8 pair. The copied trajectory is mounted read-only.
+        import json
+
+        trajectory = FROZEN / CONTROL / "trajectory" / "trajectory.json"
+        paired = FROZEN / "c8-decode-host-compat-v2" / "trajectory" / trajectory.name
+        assert json.loads(trajectory.read_bytes()) == json.loads(paired.read_bytes())
+        (stage.parent / "trajectory").mkdir()
+        shutil.copyfile(trajectory, stage.parent / "trajectory" / trajectory.name)
+        replace(worker, "physical_devices=[2, 3]", f"physical_devices={dies}")
+    else:
+        (stage.parent / "trajectory").mkdir()
+        deploy(stage, args.longbench)
+        original = worker.read_text()
+        body = (
+            CONTROL_CODE.replace("DIES", str(dies))
+            .replace("FIRST", str(first))
+            .replace("COUNT", str(count))
         )
-    worker.write_text(
-        original[: original.index('    if phase == "before":')]
-        + body
-        + original[original.index("if __name__") :]
-    )
+        if args.longbench:
+            body = body.replace(
+                "Natural greedy BF16 control",
+                "LongBench v2 32K subset. Natural greedy BF16 control",
+            )
+        worker.write_text(
+            original[: original.index('    if phase == "before":')]
+            + body
+            + original[original.index("if __name__") :]
+        )
     compile(worker.read_text(), str(worker), "exec")
     launcher = stage / "run.sh"
     if args.private:
