@@ -342,9 +342,10 @@ def verify_shadow_workers(proofs, cfg, check_target):
         assert worker["mode"] == "shadow"
         assert len(worker["hits"]) == len(audit.SITES)
         assert {(i, c) for i, c, _ in worker["hits"]} == audit.SITES
-        assert all(
-            h == cfg["mid_sha" if c == 16384 else "sha"] for _, c, h in worker["hits"]
-        )
+        for layer, c, binary in worker["hits"]:
+            protected = cfg.get("shadow_guard") and layer in cfg["float_layers"]
+            prefix = "inner_" if protected else ""
+            assert binary == cfg[prefix + ("mid_sha" if c == 16384 else "sha")]
         rec = worker["checks"]
         assert len(rec) == len(audit.SITES)
         assert {(x["layer"], x["context"]) for x in rec} == audit.SITES
@@ -387,6 +388,12 @@ def document_accuracy(d, manifest):
         assert len(heads) == len(batch) * 16
         res["heads_over_budget"] = sum(h >= 0.01 for h in heads)
         res["max_head_pct"] = 100 * max(heads)
+        res["outlying_case_rank_layer_head"] = [
+            [*key, h]
+            for key, rec in batch
+            for h, e in enumerate(rec["heads"])
+            if e >= 0.01
+        ]
         result[c] = res
     return result
 
@@ -656,6 +663,17 @@ def collect(inputs, complete):
         result["document_accuracy"] = document_accuracy(
             inputs["documents"], inputs["manifest"]
         )
+    if "guard_documents" in inputs:
+        trial = inputs["guard_documents"]
+        cross_check_model(trial, mid, tail)
+        config = trial["pv"]
+        assert (
+            config["shadow_guard"]
+            and config["float_layers"] == result["layer_guard_offline"]["layers"]
+        )
+        for tag, which in (("inner_mid_sha", "mid"), ("inner_sha", "tail")):
+            assert config[tag] == inputs[which + "_matched"]["sha256"]["inner16"]
+        result["document_guard"] = document_accuracy(trial, inputs["manifest"])
     if complete or ("qa" in inputs and "qa_bf" in inputs):
         cross_check_model(inputs["qa"], mid, tail)
         result["longbench_v2_32k"] = audit.qa_results(

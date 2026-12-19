@@ -288,7 +288,7 @@ def add_gate_reference(m, stage):
     )
 
 
-def patch_three_way(m, bench, dispatcher, *, qa=False):
+def patch_three_way(m, bench, dispatcher, *, qa=False, shadow=False):
     """Compare frozen C8, protected pages and the same kernel using half on every page.
 
     Reuse a single Center allocation for both new arms. All six orders are equally
@@ -301,6 +301,14 @@ def patch_three_way(m, bench, dispatcher, *, qa=False):
         anchor + '\n        binaries["control"] = Path("/mid-ab/control.o")'
         '\n        binaries["control16"] = Path("/mid-ab/control16.o")',
     )
+    if shadow:
+        m.replace_once(
+            bench,
+            "else pv_cfg['mid_sha' if c==16384 else 'sha']) for i,c,h in s['hits'])",
+            "else pv_cfg['inner_mid_sha' if c==16384 else 'inner_sha'] if i in pv_cfg['float_layers'] "
+            "else pv_cfg['mid_sha' if c==16384 else 'sha']) for i,c,h in s['hits'])",
+        )
+        return
     m.replace_once(
         dispatcher,
         "expanded = stage_value and live_probe.MODE != 'int8'",
@@ -661,8 +669,8 @@ def patch(m, stage, args, cfg):
         stage / "run.sh", "FLAGOS_32K_ROUNDS=12", f"FLAGOS_32K_ROUNDS={args.rounds}"
     )
     if args.three_way:
-        patch_three_way(m, b, d, qa=bool(args.recall))
-        if cfg.get("float_layers"):
+        patch_three_way(m, b, d, qa=bool(args.recall), shadow=args.document_check)
+        if cfg.get("float_layers") and not args.document_check:
             patch_sensitive(m, b, d, qa=bool(args.recall))
     for f in (b, d):
         compile(f.read_text(), str(f), "exec")
@@ -777,7 +785,7 @@ def main():
         or args.name != "pv8"
         or args.matched
         or args.direct_v
-        or args.document_check
+        or (args.document_check and not args.four_way)
         or (args.longbench and args.rounds)
         or (
             not args.longbench
@@ -944,6 +952,8 @@ def main():
         cases = shadow_cases(check(args.longbench))
         assert total == 387 and len(cases) == 17
         cfg["documents"] = cases
+        if args.four_way:
+            cfg["shadow_guard"] = True
     if args.teacher:
         if not cfg.get("compare_natural"):
             cli.error("--teacher needs FP16 scores at all three positions")

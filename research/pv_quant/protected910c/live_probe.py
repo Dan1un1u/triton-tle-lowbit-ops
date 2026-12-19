@@ -157,7 +157,8 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
         return result, "f16"
     base = "f16" if context == 16384 else "s8"
     custom = "pv16" if context == 16384 else "pv"
-    if MODE == "inner16" or (MODE == "guard" and layer in CFG["float_layers"]):
+    guard = MODE == "guard" or (MODE == "shadow" and CFG.get("shadow_guard"))
+    if MODE == "inner16" or (guard and layer in CFG["float_layers"]):
         custom = "control16" if context == 16384 else "control"
     if MODE == "frozen" or not eligible(layer, context):
         result = call(base, output, check)
