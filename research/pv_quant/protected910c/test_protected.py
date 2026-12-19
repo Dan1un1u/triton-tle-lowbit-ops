@@ -156,14 +156,14 @@ class Integrity(unittest.TestCase):
 
     def test_qa_does_not_filter_unparsed_answers(self):
         def row(i, choice, length=128):
-            return dict(
-                uid=i,
-                gold="A",
-                predicted=choice,
-                output_token_sha256=f"{i}-{choice}",
-                correct=int(choice == "A"),
-                tokens_before_eos=length,
-            )
+            return {
+                "uid": i,
+                "gold": "A",
+                "predicted": choice,
+                "output_token_sha256": f"{i}-{choice}",
+                "correct": int(choice == "A"),
+                "tokens_before_eos": length,
+            }
 
         old = [row(1, "A"), row(2, "A"), row(3, None), row(4, "D")]
         new = [row(1, None), row(2, "D"), row(3, "A"), row(4, "D")]
