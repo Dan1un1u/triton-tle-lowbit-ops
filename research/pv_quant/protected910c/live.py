@@ -288,7 +288,7 @@ def add_gate_reference(m, stage):
     )
 
 
-def patch_three_way(m, bench, dispatcher):
+def patch_three_way(m, bench, dispatcher, *, qa=False):
     """Compare frozen C8, protected pages and the same kernel using half on every page.
 
     Reuse a single Center allocation for both new arms. All six orders are equally
@@ -326,11 +326,23 @@ def patch_three_way(m, bench, dispatcher):
         "    modes = (pv_cfg.get('control','frozen'),'int8')",
         '    from itertools import permutations\n    modes = ("frozen","inner16","int8")\n    orders = tuple(permutations(modes))',
     )
-    m.replace_once(
-        bench,
-        "            order = modes if i % 2 == 0 else modes[::-1]",
-        "            order = orders[i % 6]",
-    )
+    if qa:
+        m.replace_once(
+            bench,
+            '            order = ("frozen","int8") if case%2==0 else ("int8","frozen")',
+            '            order = orders[case % 6]\n            result["order"] = list(order)',
+        )
+        m.replace_once(
+            bench,
+            "print(\"RECALL\",case,result['frozen']['correct'],result['int8']['correct'],flush=True)",
+            'print("QA3",case,*(result[x]["correct"] for x in modes),flush=True)',
+        )
+    else:
+        m.replace_once(
+            bench,
+            "            order = modes if i % 2 == 0 else modes[::-1]",
+            "            order = orders[i % 6]",
+        )
     m.replace_once(
         bench,
         "else pv_cfg['mid_sha' if c==16384 else 'sha']) for i,c,h in s['hits'])",
@@ -560,7 +572,9 @@ def patch(m, stage, args, cfg):
                     "Greedy retrieval.", "LongBench v2 32K subset, greedy decode."
                 )
             m.replace_once(
-                stage / "run.sh", "20s 1000s docker run", "20s 4800s docker run"
+                stage / "run.sh",
+                "20s 1000s docker run",
+                "20s 7200s docker run" if args.three_way else "20s 4800s docker run",
             )
             m.replace_once(stage / "run.sh", "flock -w 1600 9", "flock -w 5400 9")
         m.replace_once(b, key, alternate + key)
@@ -600,7 +614,7 @@ def patch(m, stage, args, cfg):
         stage / "run.sh", "FLAGOS_32K_ROUNDS=12", f"FLAGOS_32K_ROUNDS={args.rounds}"
     )
     if args.three_way:
-        patch_three_way(m, b, d)
+        patch_three_way(m, b, d, qa=bool(args.recall))
     for f in (b, d):
         compile(f.read_text(), str(f), "exec")
 
@@ -699,12 +713,15 @@ def main():
         or args.name != "pv8"
         or args.matched
         or args.direct_v
-        or args.rounds not in (6, 12, 18, 24, 30)
-        or args.recall
-        or args.longbench
+        or args.document_check
+        or (args.longbench and args.rounds)
+        or (
+            not args.longbench
+            and (args.recall or args.rounds not in (6, 12, 18, 24, 30))
+        )
     ):
         cli.error(
-            "--three-way requires --mid --no-expand and a positive multiple of six rounds"
+            "--three-way requires --mid --no-expand with either timed multiples of six or untimed --longbench"
         )
     if args.document_check and (
         not args.longbench or args.recall or not args.no_expand or not args.mid

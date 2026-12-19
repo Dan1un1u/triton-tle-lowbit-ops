@@ -106,8 +106,8 @@ class Integrity(unittest.TestCase):
             "replace_once"
         ]
         tag = "        report['shadow_only'] = True"
-        for variant in ("pair", "three", "doc", "qa"):
-            natural = variant in ("doc", "qa")
+        for variant in ("pair", "three", "doc", "qa", "qa3"):
+            natural = variant in ("doc", "qa", "qa3")
             args = SimpleNamespace(
                 heldout=False,
                 transfer=False,
@@ -120,7 +120,7 @@ class Integrity(unittest.TestCase):
                 natural=natural,
                 matched=False,
                 rounds=0 if natural else 12,
-                three_way=variant == "three",
+                three_way=variant in ("three", "qa3"),
                 document_check=variant == "doc",
                 longbench=natural,
             )
@@ -137,7 +137,11 @@ class Integrity(unittest.TestCase):
                 code = (stage / "bench_c8_vllm_32k.py").read_text()
                 self.assertEqual("orders[i % 6]" in code, variant == "three")
                 self.assertEqual("documents_completed" in code, variant == "doc")
-                self.assertEqual("retrieval_completed" in code, variant == "qa")
+                self.assertEqual(
+                    "retrieval_completed" in code, variant in ("qa", "qa3")
+                )
+                self.assertEqual("orders[case % 6]" in code, variant == "qa3")
+                self.assertEqual('print("QA3"' in code, variant == "qa3")
                 if natural:
                     self.assertNotIn(tag, code)
                 else:
