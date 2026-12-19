@@ -1,0 +1,271 @@
+#include "c8_band_pv_cube.cce"
+#include "c8_paged_int8_pv_layout.h"
+
+namespace {
+using namespace paged;
+using Bytes = View<__gm__ int8_t *>;
+constexpr uint64_t Nd = 1ULL | (1ULL << 16) | (1ULL << 32);
+#ifdef PV8_WIDE_QK
+constexpr auto ScoreMode = QuantMode_t::DEQF16;
+constexpr uint64_t ScoreScale = 0x3c800000ULL; // FP32 1/64
+#else
+constexpr auto ScoreMode = QuantMode_t::REQ8;
+constexpr uint64_t ScoreScale = 0x3a800000ULL | (1ULL << 46); // Signed, 1/1024
+#endif
+constexpr int QueryL1Address = 128 * 1024;
+constexpr int Fractal = 16 * BlockBytes;
+
+[aicore] __attribute__((always_inline)) void qk_page(__gm__ paged::Score *out, __gm__ int8_t *key, int kvhead,
+                                                     int page) {
+    const int base = ((page / 4) * KeyHeads + kvhead) * C8Keys * Dim;
+    const int offset = (page % 4) * PageKeys * BlockBytes;
+    auto *local = reinterpret_cast<__cbuf__ int8_t *>(163840 + (page % 4) * 16384);
+    auto *left = reinterpret_cast<__ca__ int8_t *>(0);
+    auto *right = reinterpret_cast<__cb__ int8_t *>((page % 4) * 16384);
+    auto *accum = reinterpret_cast<__cc__ int32_t *>((page % 2) * 65536);
+    copy_gm_to_cbuf(local, reinterpret_cast<__gm__ uint64_t *>(key + base + offset), 0, C1, PageKeys,
+                    C8Keys - PageKeys, 0, (pad_t)0);
+    set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+    wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+    load_cbuf_to_cb(right, local, 0, PageKeys * Dim / Fractal, 1, 0, 0, 0, inc);
+    set_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+    wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+    if (page % 4 >= 2)
+        wait_flag(PIPE_FIX, PIPE_M, EVENT_ID0);
+    mad(accum, left, right, TileRows, Dim, PageKeys, 0, false, false, true);
+    set_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
+    wait_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
+    copy_matrix_cc_to_gm(out, accum, 0, PageKeys, TileRows, BandKeys, TileRows, 0, ScoreMode, 0,
+                         false, true);
+    if (page % 4 < 2)
+        set_flag(PIPE_FIX, PIPE_M, EVENT_ID0);
+}
+} // namespace
+
+extern "C" [aicore] __attribute__((always_inline)) int64_t
+           _mlir_ciface_flagos_paged_pv_cube_begin(Bytes *query, int32_t tile, int32_t head_pair) {
+               const uint64_t old = get_ctrl();
+               set_ctrl(sbitset1(old, 51));
+               set_nd_para(Nd);
+               set_fpc(0);
+               auto *start = address(query) + (tile * TileTokens * Heads + head_pair * 2) * Dim;
+               auto *packed = reinterpret_cast<__cbuf__ int8_t *>(QueryL1Address);
+               for (int row_group = 0; row_group < TileRows / 16; ++row_group) {
+                   auto *src = start + row_group * 8 * Heads * Dim;
+                   copy_gm_to_cbuf_multi_nd2nz_b8(packed + row_group * 16 * Dim, src, 0, 8, 2, Dim,
+                                                  Heads * Dim, Dim, 16, 1, 2 * BlockBytes);
+               }
+               pipe_barrier(PIPE_ALL);
+               return static_cast<int64_t>(old);
+           }
+
+extern "C" [aicore] __attribute__((always_inline)) void flagos_paged_pv_cube_end(int64_t old) {
+    set_ctrl(static_cast<uint64_t>(old));
+}
+
+extern "C" [aicore]
+    __attribute__((always_inline)) void _mlir_ciface_flagos_paged_pv_qk(Bytes *key, Bytes *workspace,
+                                                                        int32_t core, int32_t band,
+                                                                        int32_t kvhead, int32_t visible) {
+        auto *score = reinterpret_cast<__gm__ paged::Score *>(slot(address(workspace), core, band));
+        auto *query = reinterpret_cast<__cbuf__ int8_t *>(QueryL1Address);
+        auto *left = reinterpret_cast<__ca__ int8_t *>(0);
+        load_cbuf_to_ca(left, query, 0, TileRows * Dim / Fractal, 1, 0, 0, 0, inc);
+        set_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+        wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+        set_quant_pre(ScoreScale);
+        const int pages = (bounded_count(visible - band * BandKeys, BandKeys) + PageKeys - 1) / PageKeys;
+        const int first = band * (BandKeys / PageKeys);
+#pragma unroll
+        for (int page = 0; page < 4; ++page) {
+            qk_page(score + page * PageKeys, address(key), kvhead, first + page);
+        }
+        pipe_barrier(PIPE_ALL);
+    }
+
+namespace {
+// Floating boundary pages. Keep Q in the lower L0A half for the next
+// INT8 QK. Expand V codes exactly to half /512 during V staging. The
+// accumulator is FP32 and the common FP16 page format needs no extra scale.
+[aicore] __attribute__((always_inline))
+void protected_product(__gm__ int8_t *storage, __gm__ int8_t *values, int band, int kvhead) {
+    auto *p = reinterpret_cast<__gm__ uint16_t *>(storage + ScoreBytes);
+    auto *v = reinterpret_cast<__gm__ __fp16 *>(values + ValueHalfOffset)
+              + (band * 2 + kvhead) * BandKeys * Dim;
+    auto *acc = reinterpret_cast<__cc__ float *>(65536);
+    auto *pl1 = reinterpret_cast<__cbuf__ uint16_t *>(0);
+    auto *vl1 = reinterpret_cast<__cbuf__ __fp16 *>(65536);
+    auto *a = reinterpret_cast<__ca__ __fp16 *>(32768);
+    auto *b = reinterpret_cast<__cb__ __fp16 *>(0);
+#pragma unroll
+    for (int i=0; i<4; ++i) {
+        copy_gm_to_cbuf_multi_nd2nz_b16(pl1, p + i*128, 0, 8, 16, 128,
+                                      16*512, 512, 16, 1, 2048);
+        copy_gm_to_cbuf(vl1, reinterpret_cast<__gm__ uint64_t *>(v+i*16384),
+                        0, 1, 1024, 0, 0, (pad_t)0);
+        set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID2);
+        wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID2);
+        load_cbuf_to_ca(a, reinterpret_cast<__cbuf__ __fp16 *>(pl1), 0, 64, 1, 0, 0, 0, inc);
+        // Stage is NZ [n1,k1,k0,n0]. L0B needs [k1,n1,n0,k0].
+        // Transpose each 16x16 fractal *and* scatter it to the K-major slot.
+#pragma unroll
+        for (int j = 0; j < 8; ++j)
+            load_cbuf_to_cb(b + j*256, vl1 + j*2048, 0, 8, 1, 7, 0, true, inc);
+        set_flag(PIPE_MTE1, PIPE_M, EVENT_ID2);
+        wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID2);
+        mad(acc, a, b, 128, 128, 128, 0, false, false, i == 0);
+        pipe_barrier(PIPE_ALL);
+    }
+    auto *out = reinterpret_cast<__gm__ __fp16 *>(storage + ResultOffset);
+    copy_matrix_cc_to_gm(out, acc, 0, 128, 128, 128, 128, 0,
+                        QuantMode_t::F322F16, 0, false, true);
+    pipe_barrier(PIPE_ALL);
+}
+} // namespace
+
+extern "C" [aicore] __attribute__((always_inline)) void _mlir_ciface_flagos_paged_pv_product(
+               View<__gm__ __bf16 *> *values, Bytes *workspace, int32_t core, int32_t band, int32_t kvhead,
+               int32_t visible) {
+    auto *storage = slot(address(workspace), core, band);
+    auto *probability = storage + ScoreBytes;
+    auto *value = reinterpret_cast<__gm__ int8_t *>(address(values));
+    if (protect(band, visible)) {
+        protected_product(storage, value, band, kvhead);
+        return;
+    }
+    const int pairs = (bounded_count(visible - band * BandKeys, BandKeys) + kKeys - 1) / kKeys;
+    const int first = band * (BandKeys / kKeys);
+#pragma unroll
+    for (int step = 0; step < 4; ++step) {
+        int8_product<true, BandKeys>(probability + step * kKeys, value, kvhead, first + step, step == 0);
+    }
+    pipe_barrier(PIPE_ALL);
+    set_quant_pre(0x3b000000ULL);
+    auto *result = reinterpret_cast<__gm__ __fp16 *>(storage + ResultOffset);
+    copy_matrix_cc_to_gm(result, reinterpret_cast<__cc__ int32_t *>(65536), 0, Dim, TileRows, Dim, TileRows,
+                         0, QuantMode_t::DEQF16, 0, false, true);
+    pipe_barrier(PIPE_ALL);
+}
+
+// One 128x128 QK accumulation and one 128x128 PV accumulation reside in L0C.
+// Both consume alternating L0B stripes. Never overwrite an outstanding Fixpipe tile.
+namespace {
+    constexpr int Stripe = 128 * 128;
+    constexpr int LD = 512;
+    constexpr int LocalK = 0;
+    constexpr int LocalP = 65536;
+    constexpr int LocalV = 163840;
+
+    [aicore] __attribute__((always_inline)) void fused_stripe(
+        __gm__ paged::Score *score, __gm__ int8_t *key, __gm__ int8_t *p, __gm__ int8_t *v, int i, bool first,
+        bool init, bool last, __gm__ int8_t *bias) {
+        const int off = (i & 1) * Stripe;
+        auto *kt = reinterpret_cast<__cbuf__ int8_t *>(LocalK + i * Stripe);
+        auto *pt = reinterpret_cast<__cbuf__ int8_t *>(LocalP + i * Stripe);
+        auto *vt = reinterpret_cast<__cbuf__ int8_t *>(LocalV + i * Stripe);
+        auto *q0 = reinterpret_cast<__ca__ int8_t *>(0);
+        auto *p0 = reinterpret_cast<__ca__ int8_t *>(32768 + off);
+        auto *k0 = reinterpret_cast<__cb__ int8_t *>(off);
+        auto *v0 = reinterpret_cast<__cb__ int8_t *>(32768 + off);
+        auto *z = reinterpret_cast<__cc__ int32_t *>(0);
+        auto *acc = reinterpret_cast<__cc__ int32_t *>(65536);
+        // The first accesses of each band wait for the corresponding L1 slot to be free.
+        if (!first && i == 0)
+            wait_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID4);
+        copy_gm_to_cbuf(kt, reinterpret_cast<__gm__ uint64_t *>(key + i * 128 * 32), 0, 4, 128, 384, 0,
+                        (pad_t)0);
+        set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+        copy_gm_to_cbuf_multi_nd2nz_b8(pt, p + i * 128, 0, 8, 16, 128, 16 * LD, LD, 16, 1, 2048);
+        auto *bt = reinterpret_cast<__cbuf__ int8_t *>(245760);
+        if (i == 0)
+            copy_gm_to_cbuf(bt, reinterpret_cast<__gm__ uint64_t *>(bias), 0, 1, 16, 0, 0, (pad_t)0);
+        copy_gm_to_cbuf(vt, reinterpret_cast<__gm__ uint64_t *>(v + i * 128 * 32), 0, 4, 128, 384, 0,
+                        (pad_t)0);
+        set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID1);
+        // The same double-buffer half was last consumed two stripes ago.
+        if (!first || i >= 2) {
+            if ((i & 1) == 0)
+                wait_flag(PIPE_M, PIPE_MTE1, EVENT_ID2);
+            else
+                wait_flag(PIPE_M, PIPE_MTE1, EVENT_ID3);
+        }
+        wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+        load_cbuf_to_cb(k0, kt, 0, 32, 1, 0, 0, 0, inc);
+        set_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+        wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID1);
+        if (i == 0)
+            copy_cbuf_to_bt(uint64_t{0}, (__cbuf__ void *)bt, 0, 1, 16, 0, 0);
+        load_cbuf_to_ca(p0, pt, 0, 32, 1, 0, 0, 0, inc);
+#pragma unroll
+        for (int j = 0; j < 4; ++j) {
+            load_cbuf_to_cb_transpose(v0 + 1024 * j, vt + 4096 * j, 0, 4, 1, 7, inc, 0);
+        }
+        set_flag(PIPE_MTE1, PIPE_M, EVENT_ID1);
+        if (i == 3 && !last)
+            set_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID4);
+
+        wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+        if (!first || i > 0)
+            wait_flag(PIPE_FIX, PIPE_M, EVENT_ID0);
+        mad(z, q0, k0, 128, 128, 128, 0, false, false, true);
+        set_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
+        wait_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
+        copy_matrix_cc_to_gm(score + i * 128, z, 0, 128, 128, LD, 128, 0, ScoreMode, 0, false,
+                             true);
+        if (!last || i < 3)
+            set_flag(PIPE_FIX, PIPE_M, EVENT_ID0);
+        wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID1);
+        if (!first && i == 0)
+            wait_flag(PIPE_FIX, PIPE_M, EVENT_ID1);
+        if (init)
+            mad(acc, p0, v0, uint64_t{0}, 128, 128, 128, 0, false, true, false);
+        else
+            mad(acc, p0, v0, 128, 128, 128, 0, false, false, false);
+        if (!last || i < 2) {
+            if ((i & 1) == 0)
+                set_flag(PIPE_M, PIPE_MTE1, EVENT_ID2);
+            else
+                set_flag(PIPE_M, PIPE_MTE1, EVENT_ID3);
+        }
+    }
+} // namespace
+
+extern "C" [aicore]
+    __attribute__((always_inline)) void
+    _mlir_ciface_flagos_paged_pv_mix(Bytes *key, View<__gm__ __bf16 *> *values, Bytes *workspace,
+                                     int32_t core, int32_t band, int32_t kvhead, int32_t visible) {
+        const int prev = band - 3;
+        auto *score = reinterpret_cast<__gm__ paged::Score *>(slot(address(workspace), core, band));
+        auto *prob = slot(address(workspace), core, prev) + ScoreBytes;
+        auto *k = address(key) + (band * 2 + kvhead) * LD * 128;
+        auto *v = reinterpret_cast<__gm__ int8_t *>(address(values)) + (prev * 2 + kvhead) * LD * 128;
+        // After 64 V pages the private allocation carries one int32 bias per channel and page.
+        auto *bias =
+            reinterpret_cast<__gm__ int8_t *>(address(values)) + 8388608 + (prev * 2 + kvhead) * 512;
+        // Earlier QK-only iterations loaded Q into L0A[0:16KiB].
+#if PV_FIRST
+        if (prev == 0) {
+            _mlir_ciface_flagos_paged_pv_qk(key, workspace, core, band, kvhead, visible);
+            protected_product(slot(address(workspace), core, prev),
+                              reinterpret_cast<__gm__ int8_t *>(address(values)),prev,kvhead);
+            return;
+        }
+#endif
+        bool first = band == 3 + PV_FIRST;
+        bool last = (band + 1) * LD >= visible;
+#pragma unroll
+        for (int i = 0; i < 4; ++i) {
+            fused_stripe(score, k, prob, v, i, first, i == 0, last, bias);
+        }
+        set_flag(PIPE_M, PIPE_FIX, EVENT_ID1);
+        wait_flag(PIPE_M, PIPE_FIX, EVENT_ID1);
+        set_quant_pre(0x3b000000ULL);
+        auto *result = reinterpret_cast<__gm__ __fp16 *>(prob + ProbBytes);
+        copy_matrix_cc_to_gm(result, reinterpret_cast<__cc__ int32_t *>(65536), 0, 128, 128, 128, 128, 0,
+                             QuantMode_t::DEQF16, 0, false, true);
+        set_quant_pre(ScoreScale);
+        if (last)
+            pipe_barrier(PIPE_ALL);
+        else
+            set_flag(PIPE_FIX, PIPE_M, EVENT_ID1);
+    }
