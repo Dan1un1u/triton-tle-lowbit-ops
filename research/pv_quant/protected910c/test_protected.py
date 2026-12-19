@@ -16,6 +16,17 @@ import longbench
 
 
 class Integrity(unittest.TestCase):
+    def test_coverage(self):
+        rows = evidence.logical_coverage()
+        self.assertEqual(rows["8192"]["int8_pairs"], 0)
+        self.assertEqual(rows["all"]["pairs"], 32768 * 32769 // 2)
+        for end in ("16384", "24576", "32768"):
+            entry = rows[end]
+            # Every non-first chunk protects 8192 copies of the first
+            # 512 keys and 16 causal triangles with side length 512.
+            extra = 8192 * 512 + 16 * (512 * 513 // 2)
+            self.assertEqual(entry["pairs"] - entry["int8_pairs"], extra)
+
     def test_l2_and_threshold(self):
         def example(e, den):
             return {"sq_norm": den, "sq_error": e * e * den, "l2": e}

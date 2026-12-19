@@ -17,6 +17,34 @@ MID = (16384,)
 TAIL = (24576, 32768)
 
 
+def logical_coverage():
+    """Count visible query/key pairs on the normal path, with no padding."""
+    result = {}
+    keys = 512
+    chunk = 8192
+    full = 0
+    quant = 0
+    for end in (chunk, *MID, *TAIL):
+        all_pairs = 0
+        inner_pairs = 0
+        for visible in range(end - chunk + 1, end + 1):
+            # For t visible keys on the mixed route, pages 1..last-1
+            # contribute exactly (last-1)*keys, last is zero-based.
+            last = (visible - 1) // keys
+            all_pairs += visible
+            if end > chunk:
+                inner_pairs += (last - 1) * keys
+        result[str(end)] = {
+            "pairs": all_pairs,
+            "int8_pairs": inner_pairs,
+            "pct": inner_pairs * 100.0 / all_pairs,
+        }
+        full += all_pairs
+        quant += inner_pairs
+    result["all"] = {"pairs": full, "int8_pairs": quant, "pct": quant * 100.0 / full}
+    return result
+
+
 def check_arms(op, candidate):
     assert op["completed"] and not op["config"].get("diagnose")
     assert op["config"]["board"] == candidate["config"]["board"]
@@ -409,6 +437,7 @@ def collect(inputs, complete):
         "board": tail["config"]["board"],
         "binary": {},
         "archived_fixed_gain": archived_deep_control(tail),
+        "logical_normal_path_per_head": logical_coverage(),
         "full_and_ready_ms": {},
         "profiles": {},
     }
