@@ -127,6 +127,11 @@ def main():
         help="Export all 8192 query results per rank/layer/context",
     )
     args.add_argument(
+        "--score-pair",
+        action="store_true",
+        help="Include the original narrow score candidate in an isolated 32K --wide --overlap run.",
+    )
+    args.add_argument(
         "--wide",
         action="store_true",
         help="Preserve FP16 scores after INT8 QK also at 24K and 32K",
@@ -217,6 +222,19 @@ def main():
             "Use --context 32768 for multi-layer 24K+32K panels or clock diagnostics"
         )
     mid = opts.context == 16384
+    if opts.score_pair and (
+        opts.context != 32768
+        or not opts.wide
+        or not opts.overlap
+        or opts.panel
+        or opts.diagnose
+        or opts.tune
+        or opts.only_build
+        or opts.float_control
+    ):
+        args.error(
+            "--score-pair needs a standalone --wide --overlap tail run without other variants"
+        )
     wide = mid or opts.wide
     if opts.raw_control and not (opts.panel and wide):
         args.error("--raw-control requires --panel and FP16 scores")
@@ -307,6 +325,14 @@ def main():
         if opts.profile:
             cfg["profile"].append("inner16")
         print("ALT", "inner16", ctl, flush=True)
+    if opts.score_pair:
+        alt, other = inputs(opts.board, False, False, opts.private, "")
+        shutil.copyfile(other / "pv8.o", stage / "narrow.o")
+        print("ALT", "narrow", alt, flush=True)
+        cfg["score_pair"] = True
+        cfg["names"].append("narrow")
+        if opts.profile:
+            cfg["profile"].append("narrow")
     if opts.ablate:
         # Historical and current pages independently toggled. Leave the gains,
         # affine rounding, FP denominator and the causal mask unchanged.

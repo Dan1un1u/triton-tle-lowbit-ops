@@ -183,7 +183,7 @@ def run(rank, out, report, bins):
             shared.links[name] = PagedInt8PVLink(
                 shared.links[name], c.storage, scales[1]
             )
-            c.bind(shared.links[name], wide=WIDE)
+            c.bind(shared.links[name], wide=WIDE and name != "narrow")
             if CFG.get("diagnose"):
                 shared.links[name].workspace[22 * 1024**2 :][
                     : 24 * 2 * 64 * 512
@@ -300,7 +300,7 @@ def run(rank, out, report, bins):
             if case == "boundary":
                 probe[:, 3].copy_(guard_rows(q, codes, scale, kc))
             details = record[case] = {}
-            flagged = None
+            controls = {}
             for name in bins:
                 buf = outputs[name]
                 shared.run(
@@ -321,12 +321,13 @@ def run(rank, out, report, bins):
                 result = buf.cpu()
                 assert torch.isfinite(result).all()
                 if name in ("s8", "f16"):
-                    flagged = flags
-                    baseline = result
+                    controls[name] = flags, result
+                    ref = name
+                else:
+                    ref = "f16" if WIDE and name != "narrow" else "s8"
+                flagged, baseline = controls[ref]
                 details[name] = {
-                    "reference": ("f16" if WIDE else "s8")
-                    if name in CFG["names"]
-                    else name,
+                    "reference": ref,
                     "rejects": int(fail.sum()),
                     "flag_diff": int((flags != flagged).sum()),
                     "rejection_exact": bool(result[rows].equal(baseline[rows])),
