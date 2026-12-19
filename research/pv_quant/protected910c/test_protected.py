@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import audit
+import continuation
 import evidence
 import live
 import longbench
@@ -106,8 +107,18 @@ class Integrity(unittest.TestCase):
             "replace_once"
         ]
         tag = "        report['shadow_only'] = True"
-        for variant in ("pair", "three", "four", "doc", "qa", "qa3", "qa4"):
-            natural = variant in ("doc", "qa", "qa3", "qa4")
+        for variant in (
+            "pair",
+            "three",
+            "four",
+            "doc",
+            "doc4",
+            "qa",
+            "qa3",
+            "qa4",
+            "text4",
+        ):
+            natural = variant in ("doc", "doc4", "qa", "qa3", "qa4", "text4")
             args = SimpleNamespace(
                 heldout=False,
                 transfer=False,
@@ -120,9 +131,10 @@ class Integrity(unittest.TestCase):
                 natural=natural,
                 matched=False,
                 rounds=0 if natural else 12,
-                three_way=variant in ("three", "four", "qa3", "qa4"),
-                document_check=variant == "doc",
-                longbench=natural,
+                three_way=variant in ("three", "four", "qa3", "qa4", "doc4", "text4"),
+                document_check=variant in ("doc", "doc4"),
+                longbench=natural and variant != "text4",
+                continuation=variant == "text4",
             )
             cfg = {
                 "no_expand": True,
@@ -130,24 +142,35 @@ class Integrity(unittest.TestCase):
                 "contexts": [16384, 24576, 32768],
                 "layers": list(range(48)),
             }
-            if variant in ("four", "qa4"):
+            if variant in ("four", "qa4", "doc4", "text4"):
                 cfg["float_layers"] = [0, 1, 42, 43]
-            with TemporaryDirectory() as work, mock.patch.object(longbench, "deploy"):
+            with (
+                TemporaryDirectory() as work,
+                mock.patch.object(longbench, "deploy"),
+                mock.patch.object(continuation, "stage_files"),
+            ):
                 stage = Path(work) / "overlay"
                 build(stage)
                 live.patch(SimpleNamespace(replace_once=replace), stage, args, cfg)
                 code = (stage / "bench_c8_vllm_32k.py").read_text()
                 self.assertEqual("orders[i % 6]" in code, variant == "three")
                 self.assertEqual("orders[i % 24]" in code, variant == "four")
-                self.assertEqual("documents_completed" in code, variant == "doc")
                 self.assertEqual(
-                    "retrieval_completed" in code, variant in ("qa", "qa3", "qa4")
+                    "documents_completed" in code, variant in ("doc", "doc4")
+                )
+                self.assertEqual(
+                    "retrieval_completed" in code,
+                    variant in ("qa", "qa3", "qa4", "text4"),
                 )
                 self.assertEqual("orders[case % 6]" in code, variant == "qa3")
                 self.assertEqual('print("QA3"' in code, variant == "qa3")
-                self.assertEqual("orders[case % 24]" in code, variant == "qa4")
                 self.assertEqual(
-                    "i in pv_cfg['float_layers']" in code, variant in ("four", "qa4")
+                    "orders[case % 24]" in code, variant in ("qa4", "text4")
+                )
+                self.assertEqual("text_score=stop(" in code, variant == "text4")
+                self.assertEqual(
+                    "i in pv_cfg['float_layers']" in code,
+                    variant in ("four", "qa4", "doc4", "text4"),
                 )
                 if natural:
                     self.assertNotIn(tag, code)
@@ -188,6 +211,15 @@ class Integrity(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec("torch"), "CPU torch required")
 class Arithmetic(unittest.TestCase):
+    def test_text_log_likelihood(self):
+        import torch
+
+        logits = torch.tensor([[1.0, 0.0, 0.0]])
+        a = continuation.measure([logits] * 128, [0] * 96 + [1] * 32)
+        self.assertEqual(a["correct"], 96)
+        self.assertAlmostEqual(a["nll"], math.log(math.e + 2) - 0.75)
+        self.assertAlmostEqual(a["nll_by_32"][-1] - a["nll_by_32"][0], 1)
+
     def test_cube_bias_and_exact_range(self):
         import torch
 

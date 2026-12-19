@@ -615,7 +615,15 @@ def patch(m, stage, args, cfg):
         if args.recall:
             from longbench import deploy
 
-            deploy(stage, args.longbench)
+            if args.continuation:
+                from continuation import METHODS as text_methods
+                from continuation import stage_files
+
+                stage_files(stage, args.continuation)
+                key_method = "    def flagos_prefill_swiglu_only("
+                m.replace_once(b, key_method, text_methods + key_method)
+            else:
+                deploy(stage, args.longbench)
             # Benchmark execution is unchanged until after the pinned calibration
             # and candidate shadow pass. Test completions are always unconstrained.
             alternate = SHADOW.replace(
@@ -672,6 +680,13 @@ def patch(m, stage, args, cfg):
         patch_three_way(m, b, d, qa=bool(args.recall), shadow=args.document_check)
         if cfg.get("float_layers") and not args.document_check:
             patch_sensitive(m, b, d, qa=bool(args.recall))
+    if args.continuation:
+        from continuation import inject_text
+
+        inject_text(m, b)
+        m.replace_once(
+            stage / "run.sh", "20s 9600s docker run", "20s 12600s docker run"
+        )
     for f in (b, d):
         compile(f.read_text(), str(f), "exec")
 
@@ -768,12 +783,24 @@ def main():
         action="store_true",
         help="Measure the fixed layer policy selected from synthetic head error.",
     )
+    cli.add_argument(
+        "--continuation",
+        type=Path,
+        help="Score a document continuation with --four-way. No timing.",
+    )
     args = cli.parse_args()
+    if args.continuation and (
+        args.longbench or args.document_check or not args.four_way or args.rounds
+    ):
+        cli.error(
+            "--continuation requires untimed --four-way without --longbench or --document-check"
+        )
+    documents = args.longbench or args.continuation
     if args.four_way:
         if (
             args.three_way
             or (args.longbench and args.rounds)
-            or (not args.longbench and args.rounds != 24)
+            or (not documents and args.rounds != 24)
         ):
             cli.error(
                 "Use --four-way with --longbench or --rounds 24. Do not pass --three-way."
@@ -787,10 +814,7 @@ def main():
         or args.direct_v
         or (args.document_check and not args.four_way)
         or (args.longbench and args.rounds)
-        or (
-            not args.longbench
-            and (args.recall or args.rounds not in (6, 12, 18, 24, 30))
-        )
+        or (not documents and (args.recall or args.rounds not in (6, 12, 18, 24, 30)))
     ):
         cli.error(
             "--three-way requires --mid --no-expand with either timed multiples of six or untimed --longbench"
@@ -802,10 +826,12 @@ def main():
             "--document-check requires --longbench, --no-expand and --mid with no --recall"
         )
     total = 216
-    if args.longbench:
-        from longbench import check
-
-        total = len(check(args.longbench))
+    if documents:
+        if args.continuation:
+            from continuation import check
+        else:
+            from longbench import check
+        total = len(check(documents))
         if args.recall is None:
             args.recall = [0, total]
     if args.recall:
@@ -921,6 +947,10 @@ def main():
         cfg["prefix_sha256"] = prefix_sha
     if args.shift:
         cfg["shift"] = True
+    if args.continuation:
+        from continuation import FORMAT
+
+        cfg["benchmark"] = FORMAT
     if args.mid and cfg["wide"] and cfg["natural"] and not args.recall:
         cfg.update(compare_natural=True, control_sha=m.F16)
     if args.four_way:

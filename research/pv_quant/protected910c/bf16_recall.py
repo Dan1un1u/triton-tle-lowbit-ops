@@ -51,10 +51,21 @@ def main():
         action="store_true",
         help="Run the pinned 12 fixed and 6 natural BF16 requests, without evaluation prompts.",
     )
+    parser.add_argument(
+        "--continuation",
+        type=Path,
+        help="Measure NLL of the actual document continuation",
+    )
     args = parser.parse_args()
-    if args.timing and (args.recall or args.longbench):
+    if args.continuation and args.longbench:
+        parser.error("Choose one scoring protocol")
+    if args.timing and (args.recall or args.longbench or args.continuation):
         parser.error("Timing and downstream checks must run separately.")
     total = len(check(args.longbench)) if args.longbench else 216
+    if args.continuation:
+        import continuation
+
+        total = len(continuation.check(args.continuation))
     if args.recall is None:
         args.recall = [0, total]
     first, count = args.recall
@@ -85,10 +96,17 @@ def main():
         replace(worker, "physical_devices=[2, 3]", f"physical_devices={dies}")
     else:
         (stage.parent / "trajectory").mkdir()
-        deploy(stage, args.longbench)
         original = worker.read_text()
+        if args.continuation:
+            continuation.stage_files(stage, args.continuation)
+            assert original.count("    pass") == 1
+            original = original.replace("    pass", continuation.METHODS)
+            code = continuation.BF16_PHASE
+        else:
+            deploy(stage, args.longbench)
+            code = CONTROL_CODE
         body = (
-            CONTROL_CODE.replace("DIES", str(dies))
+            code.replace("DIES", str(dies))
             .replace("FIRST", str(first))
             .replace("COUNT", str(count))
         )
