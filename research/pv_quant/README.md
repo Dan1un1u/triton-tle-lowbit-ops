@@ -1,6 +1,8 @@
 # 天垓 150 的 Prefill PV 量化实验
 
-当前进展见 [分页 Attention 的 INT8 PV 实验与复跑](ONLINE_PV.md)。本轮从冻结交接代码导出独立副本，验证了受保护的浮点页和 INT8 内页共同工作时的整模表现。建议从 [replay_online.sh](replay_online.sh) 开始。冻结交接版仍保持原有行为。
+最新结果及复跑步骤见 [敏感层扩窗实验](WINDOWS.md)。当前研究候选为 `full_select`。在同板 32K 对照中，整请求比冻结 W8A8 快约 406 ms，相对官方 BF16 达到 1.525×。误差改善指相同 Q/K/V 下的长块 Attention 输出，任务得分另列。冻结交接分支和默认派发未改。
+
+[第一阶段实验](ONLINE_PV.md) 介绍保护页、INT8 内页、预取和归一化。[replay_online.sh](replay_online.sh) 从冻结代码导出独立副本进行验证。
 
 ## 早期实验 · 2026-12-17
 

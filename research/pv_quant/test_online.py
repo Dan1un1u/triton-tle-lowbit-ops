@@ -148,6 +148,215 @@ class TestOnlinePV(unittest.TestCase):
         self.assertEqual(weighted_coverage("edges")["int8_pct"], 0)
         self.assertEqual(weighted_coverage("pilot"), weighted_coverage("long"))
 
+    def test_window_policy(self):
+        # Errors on archive and source only were used to fix this list.
+        for n in CONTEXTS:
+            for layer in range(48):
+                pick = resolve("select", layer, n)
+                reserve = resolve("reserve", layer, n)
+                start = resolve("wide45", layer, n)
+                if n == 16384 and layer in (27, 34, 36, 37, 38, 39, 40, 41):
+                    self.assertEqual(
+                        (start, pick, reserve), ("relay", "relay16", "fast")
+                    )
+                elif n >= 24576 and layer in (22, 27, 34, 36, 37, 39):
+                    self.assertEqual(
+                        (start, pick, reserve), ("relay", "relay8", "relay16")
+                    )
+                else:
+                    self.assertEqual((start, pick), (reserve, reserve))
+        self.assertEqual(PLANS["relay8"]._replace(suffix=2), PLANS["relay"])
+        self.assertEqual(PLANS["relay16"]._replace(suffix=2), PLANS["relay"])
+
+    def test_paired_float_window(self):
+        pairs = Counter()
+        for context in CONTEXTS:
+            for layer in range(48):
+                x = resolve("select", layer, context)
+                y = resolve("windowbf", layer, context)
+                pairs[(x, y)] += 1
+                if x == "fast":
+                    self.assertEqual(y, x)
+                    continue
+                a, b = PLANS[x], PLANS[y]
+                self.assertFalse(a.float_interior)
+                self.assertTrue(b.float_interior)
+                self.assertEqual((a.prefix, a.suffix), (b.prefix, b.suffix))
+                self.assertEqual(a.phase, b.phase)
+        self.assertEqual(
+            pairs,
+            {
+                ("fast", "fast"): 56,
+                ("relay", "win2"): 106,
+                ("relay8", "win8"): 12,
+                ("relay16", "win16"): 18,
+            },
+        )
+
+    def test_paired_window_telemetry(self):
+        path = Path(__file__).with_name("online_results.json")
+        if not path.exists():
+            self.skipTest("No consolidated artifact yet")
+        d = json.loads(path.read_text(encoding="utf-8"))
+        if "windows" not in d.get("model", {}):
+            self.skipTest("This artifact predates the control")
+        matches = d["model"]["matched_pv"]
+        self.assertEqual(matches["order_design"], "williams4")
+        arms = matches["arms"]
+        self.assertEqual(
+            set(arms), {"frozen", "full_select", "full_fixed", "full_windowbf"}
+        )
+        self.assertEqual(d["pv_tile_coverage"]["windowbf"]["int8_pct"], 0)
+        for arm in arms.values():
+            self.assertEqual(len(arm["samples_s"]), 12)
+        # Within the same engine the FP16 fallback layers must really
+        # share the same binary. Independent processes may recompile.
+        for rank, kernels in arms["full_select"]["kernel_hashes_by_rank"].items():
+            for control in ("full_windowbf", "full_fixed"):
+                others = arms[control]["kernel_hashes_by_rank"][rank]
+                shared = {
+                    key: val for key, val in kernels.items() if key.endswith("_fast")
+                }
+                self.assertEqual(len(shared), 4)
+                for key, val in shared.items():
+                    self.assertEqual(others[key.replace("full_select", control)], val)
+        for key in ("full_select", "full_windowbf", "full_fixed"):
+            hits = arms[key]["physical_calls_per_rank"]
+            for n in CONTEXTS:
+                expected = Counter(resolve(key[5:], layer, n) for layer in range(48))
+                self.assertEqual({k: hits.get(f"{k}_{n}") for k in expected}, expected)
+        self.assertEqual(d["paired_interior"]["all"]["total"], 1536)
+        self.assertEqual(d["paired_interior"]["all"]["changed"], 1088)
+        for n in (*map(str, CONTEXTS), "all"):
+            row = d["paired_interior"][n]
+            self.assertLessEqual(row["better"] + row["worse"], row["changed"])
+            for key in ("select", "windowbf"):
+                v = d["pooled"][key]
+                block = v["overall"] if n == "all" else v["by_context"][n]
+                self.assertAlmostEqual(
+                    row["pooled_pct"][key], block["all_float"]["pooled_pct"], places=5
+                )
+        for x in d["boundary"]["matched_pv"]:
+            if not x["stress"]:
+                for key in ("select", "windowbf"):
+                    counts = Counter(resolve(key, layer, 32768) for layer in range(48))
+                    counts["fixed"] = counts.pop("fast")
+                    self.assertEqual(x["policy_replay"][key]["hits"], counts)
+
+    def test_window_report(self):
+        path = Path(__file__).with_name("online_results.json")
+        if not path.exists():
+            self.skipTest("No consolidated artifact yet")
+        d = json.loads(path.read_text(encoding="utf-8"))
+        if "windows" not in d.get("model", {}):
+            self.skipTest("This artifact predates the independent window comparison")
+        m = d["model"]["windows"]
+        self.assertEqual(m["order_design"], "williams4")
+        for k in ("full_wide45", "full_select", "full_reserve"):
+            q = m["arms"][k]
+            self.assertEqual(len(q["samples_s"]), 12)
+            self.assertEqual(set(q["verified_layer_names_per_rank"].values()), {48})
+            self.assertEqual(q["physical_calls_per_rank"]["fast_32768"], 1)
+            self.assertEqual(
+                q["physical_calls_per_rank"]["fast_16384"],
+                14 if k == "full_reserve" else 6,
+            )
+            self.assertEqual(sum(q["physical_calls_per_rank"].values()), 192)
+        if "window_test" in d["retrieval_summary"]:
+            row = d["retrieval_summary"]["window_test"]
+            for k in ("full_wide45", "full_select", "full_reserve"):
+                for ref, c in row["contrasts"][k].items():
+                    self.assertIn(ref, ("frozen", "full_wide45", "bf16"))
+                    self.assertEqual(row[k]["n"], 96)
+                    self.assertEqual(row[k]["targets"], 768)
+                    diff = row[k]["ordered"] - row[ref]["ordered"]
+                    self.assertEqual(diff, c["improved_values"] - c["lost_values"])
+                    self.assertAlmostEqual(diff / 768, c["ordered_delta"]["mean_delta"])
+                    self.assertAlmostEqual(
+                        (row[k]["exact"] - row[ref]["exact"]) / 96,
+                        c["exact_delta"]["mean_delta"],
+                    )
+
+    def test_window_recheck(self):
+        path = Path(__file__).with_name("online_results.json")
+        if not path.exists():
+            self.skipTest("No consolidated artifact yet")
+        d = json.loads(path.read_text(encoding="utf-8"))
+        if "windows" not in d.get("model", {}):
+            self.skipTest("This artifact predates the expanded-window study")
+        for name in ("select", "reserve"):
+            stats = d["selection_audit"][name]
+            for group, count in (
+                ("combined", 1536),
+                ("calibration", 768),
+                ("holdout", 768),
+            ):
+                audit = stats[group]["all"]
+                self.assertEqual(audit["n"], count)
+                self.assertEqual(audit["changed_paths"], count // 96 * 10)
+                self.assertEqual(
+                    audit["changed_paths"], audit["fewer_errors"] + audit["more_errors"]
+                )
+            live = d["verify"]["live" + name]
+            self.assertEqual(live["live_output_hash_matches"], 384)
+            self.assertEqual(live["overall"]["count"], 384)
+            self.assertLess(live["overall"]["all_impl"]["max_pct"], 1)
+            self.assertEqual(
+                d["diagnostic"]["windows24"]["summary"]["full_" + name]["steps"], 3072
+            )
+        rec = d["retrieval_recheck"]
+        self.assertEqual(rec["unique_requests"], 216)
+        self.assertEqual(
+            120 - rec["identical_frozen_output"], len(rec["frozen_changed_cases"])
+        )
+        self.assertLessEqual(
+            rec["identical_frozen_output"], rec["identical_frozen_score"]
+        )
+        self.assertLessEqual(rec["identical_frozen_score"], 120)
+        g = rec["groups"]
+        self.assertEqual(g["unique216"]["targets"], 1728)
+        for name, block in g.items():
+            self.assertEqual(block["targets"], block["n"] * 8, name)
+            for arm in ("bf16", "frozen", "full_wide45", "full_select"):
+                a = block[arm]
+                self.assertEqual(a["ordered"], sum(a["by_format"]))
+                self.assertEqual(a["ordered"], sum(a["by_position"]))
+                self.assertGreaterEqual(a["unordered"], a["ordered"])
+                if arm == "full_select":
+                    continue
+                paired = block["paired"][arm]
+                diff = block["full_select"]["ordered"] - a["ordered"]
+                self.assertEqual(diff, paired["recovered"] - paired["lost"])
+                self.assertAlmostEqual(
+                    diff / block["targets"], paired["ordered_delta"]["mean_delta"]
+                )
+        for arm in ("bf16", "frozen", "full_wide45", "full_select"):
+            for metric in ("ordered", "unordered", "exact"):
+                self.assertEqual(
+                    g["earlier120"][arm][metric] + g["new96"][arm][metric],
+                    g["unique216"][arm][metric],
+                )
+                self.assertEqual(
+                    d["retrieval_summary"]["window_test"][arm][metric],
+                    g["new96"][arm][metric],
+                )
+                self.assertEqual(
+                    g["first24"][arm][metric] + g["both96"][arm][metric],
+                    g["unique216"][arm][metric],
+                )
+        answers = [
+            sample
+            for i in (4, 5, 6)
+            for sample in d["recall"][f"probe{i}"]["generations"][
+                "full_select"
+            ].values()
+        ]
+        self.assertEqual(len(answers), 96)
+        ordered = sum(
+            sum(a == b for a, b in zip(x["gold"], x["predicted"])) for x in answers
+        )
+        self.assertEqual(ordered, g["new96"]["full_select"]["ordered"])
+
     def test_recall_parser(self):
         if __package__:
             from .recall import score

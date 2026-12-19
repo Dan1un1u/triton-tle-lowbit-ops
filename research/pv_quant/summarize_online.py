@@ -9,10 +9,10 @@ from pathlib import Path
 
 if __package__:
     from .holdout import ADDITIONAL, CODE_NAMES
-    from .pv_policy import CONTEXTS, PLANS, POLICY, resolve
+    from .pv_policy import CONTEXTS, LONG_RISK, MID_RISK, PLANS, POLICY, resolve
 else:
     from holdout import ADDITIONAL, CODE_NAMES
-    from pv_policy import CONTEXTS, PLANS, POLICY, resolve
+    from pv_policy import CONTEXTS, LONG_RISK, MID_RISK, PLANS, POLICY, resolve
 
 REF_SHA = "fc8c0c4a87b249b765bc86150ae16e4d14edaf24b30c662dbe849b568788aa6d"
 FIRST = {(8192, k, l) for k in range(2) for l in range(48)}
@@ -680,9 +680,12 @@ def enrich(result):
                         "frozen",
                         "full_guarded",
                         "full_edges",
+                        "full_windowbf",
+                        "full_fixed",
                         "full_pilot",
                         "full_wide",
                     )
+                    + (("full_wide45",) if a in ("full_select", "full_reserve") else ())
                     if ref in arms and ref != a
                 }
     for entry in result.get("diagnostic", {}).values():
@@ -755,7 +758,7 @@ def recall(rows):
         assert inputs.setdefault(index, meta) == meta
         groups[k][index] = {**score, "token_hash": s["output_token_sha256"]}
     start = d.get("recall_start", 0)
-    assert start in (0, 24, 56, 88)
+    assert start in (0, 24, 56, 88, 120, 152, 184)
     n = 24 if start == 0 else 32
     assert all(set(g) == set(range(n)) for g in groups.values())
     assert len({v[0] for v in inputs.values()}) == n
@@ -800,10 +803,13 @@ def pool_recall(runs):
             grouped[start][arm] = results
     checksums = [vals[0] for bundle in specs.values() for vals in bundle.values()]
     assert len(checksums) == len(set(checksums))
-    if not all(x in specs for x in (24, 56, 88)):
-        return {}
     out = {}
-    for key, starts in (("independent", [24, 56, 88]), ("all", [0, 24, 56, 88])):
+    for key, starts in (
+        ("independent", [24, 56, 88]),
+        ("all", [0, 24, 56, 88]),
+        ("window_test", [120, 152, 184]),
+        ("combined_independent", [24, 56, 88, 120, 152, 184]),
+    ):
         if not all(s in specs for s in starts):
             continue
         arms = set.intersection(*(set(grouped[s]) for s in starts))
@@ -842,14 +848,12 @@ def pool_recall(runs):
                 )
                 for a in sorted(arms)
             }
-        comparisons = {}
-        for ref in ("frozen", "bf16"):
-            if ref not in arms:
-                continue
-            x, y = join("full_wide45"), join(ref)
+
+        def compare(trial, ref, join=join, indices=indices):
+            x, y = join(trial), join(ref)
             before = [z["correct"] / 8 for z in y]
             after = [z["correct"] / 8 for z in x]
-            comparisons[ref] = {
+            return {
                 "ordered_delta": paired_distribution(after, before),
                 "exact_delta": paired_distribution(
                     [int(z["exact"]) for z in x], [int(z["exact"]) for z in y]
@@ -868,7 +872,23 @@ def pool_recall(runs):
                     for q, p in zip(a["ordered"], b["ordered"], strict=True)
                 ),
             }
-        row["paired"] = comparisons
+
+        if key in ("independent", "all"):
+            row["paired"] = {
+                ref: compare("full_wide45", ref)
+                for ref in ("frozen", "bf16")
+                if ref in arms
+            }
+        else:
+            row["contrasts"] = {
+                trial: {
+                    ref: compare(trial, ref)
+                    for ref in ("frozen", "bf16", "full_wide45")
+                    if trial != ref and ref in arms
+                }
+                for trial in ("full_wide45", "full_select", "full_reserve")
+                if trial in arms
+            }
         out[key] = row
     return out
 
@@ -920,6 +940,318 @@ def distribution_audit(groups):
     return final
 
 
+def retrieval_repeat(old, repeat):
+    """Validate the old request set on a fresh engine without double-counting.
+
+    Historical scores and the first 96 new probes are always preserved.
+    The primary frozen comparison here uses the *same engine* as select.
+    """
+    index = {}
+    controls = {}
+    historic = {}
+    for row in old.values():
+        start = row["start"]
+        for i, signature in row["inputs"].items():
+            k = start + i
+            assert index.setdefault(k, signature) == signature
+            rec = historic.setdefault(k, {})
+            for arm, values in row["generations"].items():
+                assert arm not in rec
+                rec[arm] = values[i]
+    for row in repeat.values():
+        assert set(row["generations"]) == {"full_select", "frozen"}
+        for i, signature in row["inputs"].items():
+            k = row["start"] + i
+            assert k < 120 and index[k] == signature and k not in controls
+            controls[k] = {arm: seq[i] for arm, seq in row["generations"].items()}
+    if set(controls) != set(range(120)) or set(index) != set(range(216)):
+        return {}
+    assert len({s[0] for s in index.values()}) == 216
+    primary = ("bf16", "frozen", "full_wide45", "full_select")
+    current = []
+    for k in range(216):
+        merged = dict(historic[k])
+        if k < 120:
+            assert "full_select" not in merged
+            merged.update(controls[k])
+        assert set(primary).issubset(merged)
+        current.append(merged)
+    ret = {
+        "unique_requests": len(index),
+        "identical_frozen_output": sum(
+            historic[i]["frozen"]["token_hash"] == controls[i]["frozen"]["token_hash"]
+            for i in controls
+        ),
+        "identical_frozen_score": sum(
+            historic[i]["frozen"]["ordered"] == controls[i]["frozen"]["ordered"]
+            for i in controls
+        ),
+        "frozen_changed_cases": [
+            i
+            for i in sorted(controls)
+            if historic[i]["frozen"]["token_hash"]
+            != controls[i]["frozen"]["token_hash"]
+        ],
+        "groups": {},
+    }
+    for label, lo, hi in (
+        ("first24", 0, 24),
+        ("first96", 24, 120),
+        ("earlier120", 0, 120),
+        ("new96", 120, 216),
+        ("both96", 24, 216),
+        ("unique216", 0, 216),
+    ):
+        samples = current[lo:hi]
+        row = {"n": len(samples), "targets": 8 * len(samples)}
+        for arm in primary:
+            s = [x[arm] for x in samples]
+            row[arm] = {
+                "ordered": sum(x["correct"] for x in s),
+                "unordered": sum(x["retrieved"] for x in s),
+                "exact": sum(int(x["exact"]) for x in s),
+                "by_format": [
+                    sum(z["correct"] for i, z in enumerate(s, lo) if i % 3 == k)
+                    for k in range(3)
+                ],
+                "by_position": [
+                    sum(
+                        hit
+                        for v in s
+                        for place, hit in zip(v["positions"], v["ordered"], strict=True)
+                        if place // 4096 == j
+                    )
+                    for j in range(8)
+                ],
+            }
+        row["paired"] = {}
+        a = [x["full_select"] for x in samples]
+        for ref in ("frozen", "full_wide45", "bf16"):
+            b = [x[ref] for x in samples]
+            improvement = sum(
+                w and not z
+                for x, y in zip(a, b, strict=True)
+                for w, z in zip(x["ordered"], y["ordered"], strict=True)
+            )
+            lost = sum(
+                z and not w
+                for x, y in zip(a, b, strict=True)
+                for w, z in zip(x["ordered"], y["ordered"], strict=True)
+            )
+            assert (
+                improvement - lost
+                == row["full_select"]["ordered"] - row[ref]["ordered"]
+            )
+            row["paired"][ref] = {
+                "ordered_delta": paired_distribution(
+                    [x["correct"] / 8 for x in a], [x["correct"] / 8 for x in b]
+                ),
+                "recovered": improvement,
+                "lost": lost,
+                "exact_improved": sum(
+                    x["exact"] and not y["exact"] for x, y in zip(a, b, strict=True)
+                ),
+                "exact_decreased": sum(
+                    not x["exact"] and y["exact"] for x, y in zip(a, b, strict=True)
+                ),
+            }
+        ret["groups"][label] = row
+    return ret
+
+
+def sensitivity_screen(rows):
+    """Pilot on two real inputs. Not a complete tensor grid."""
+    wanted = {
+        (n, rank, layer)
+        for n in (16384, 24576, 32768)
+        for layer in (MID_RISK if n == 16384 else (*LONG_RISK, 44))
+        for rank in (0, 1)
+    }
+    assert len(rows) == len(wanted) == 44
+    assert {(x["n"], x["r"], x["l"]) for x in rows} == wanted
+    assert all(x["arm"] == "relay16" and 0 <= x["all_impl"][0] < 0.01 for x in rows)
+    return {
+        "arm": "relay16",
+        "outputs": len(rows),
+        "max_impl_pct": pct(max(x["all_impl"][0] for x in rows)),
+        "relative_l2_pct_by_layer": {
+            str(n): {
+                str(layer): pooled(
+                    [
+                        v["all_float"][1]
+                        for v in rows
+                        if v["n"] == n and v["l"] == layer
+                    ],
+                    [
+                        v["all_float"][2]
+                        for v in rows
+                        if v["n"] == n and v["l"] == layer
+                    ],
+                )
+                for layer in sorted({v["l"] for v in rows if v["n"] == n})
+            }
+            for n in (16384, 24576, 32768)
+        },
+    }
+
+
+def scheduling_screen(rows):
+    """Exploratory graph checks. Keep every paired event for each actual layer."""
+    assert len(rows) == 4
+    checks = {}
+    for sample in rows:
+        data = sample["metrics"]
+        group = f"{sample['context']}/{sample['rank']}/{sample['layer']}"
+        assert group not in checks and len(data) >= 3
+        out = {}
+        for k, m in data.items():
+            shared = 32768 if k == "bf" and sample["context"] == 16384 else 65536
+            assert m["reruns"] == 0 and m["spills"] == 0 and m["shared"] == shared
+            assert min(m["ms"]) > 0 and st.median(m["ms"]) == m["median_ms"]
+            if k.startswith(("next", "turn")):
+                sfx = k.removeprefix("next")
+                old = "relay" if k.startswith("turn") or sfx == "2" else "relay" + sfx
+                base = data[old]
+                assert m["mismatch"] == 0
+                assert (
+                    m["error_sq"] == base["error_sq"] and m["ref_sq"] == base["ref_sq"]
+                )
+                assert m["cubin_sha256"] != base["cubin_sha256"]
+                assert len(m["ms"]) == len(base["ms"])
+                out[k] = {
+                    "base": old,
+                    "baseline_ms": base["median_ms"],
+                    "trial_ms": m["median_ms"],
+                    "savings_ms": base["median_ms"] - m["median_ms"],
+                    "repetitions": len(m["ms"]),
+                }
+        assert len(out) in (3, 5)
+        checks[group] = out
+    return checks
+
+
+def matched_window_audit(checks):
+    """Compare interior precision using the same real projected and quantized input."""
+    traces = ("archive", "records", "source", "sql")
+    if not all(
+        trace in checks.get(arm, {})
+        for trace in traces
+        for arm in ("select", "windowbf")
+    ):
+        return {}
+    rows = []
+    for trace in traces:
+        x = grid(checks["select"][trace], ("n", "r", "l"))
+        y = grid(checks["windowbf"][trace], ("n", "r", "l"))
+        assert x.keys() == y.keys() and len(x) == 384
+        for key, a in x.items():
+            n, _, layer = key
+            b = y[key]
+            assert a["bf_float"] == b["bf_float"], (trace, key)
+            assert a["all_float"][2] == b["all_float"][2]
+            first = resolve("select", layer, n)
+            second = resolve("windowbf", layer, n)
+            if first == second:
+                assert first == "fast"
+                assert all(a[k] == b[k] for k in ("all_float", "all_impl", "vs_bf"))
+            else:
+                i, f = PLANS[first], PLANS[second]
+                assert not i.float_interior and f.float_interior
+                assert (i.prefix, i.suffix) == (f.prefix, f.suffix)
+            rows.append((n, a, b, first != second))
+    result = {}
+    for ctx in (*CONTEXTS, None):
+        part = [item for item in rows if ctx is None or item[0] == ctx]
+        values = {}
+        for label, idx in [("select", 1), ("windowbf", 2)]:
+            values[label] = pooled(
+                [r[idx]["all_float"][1] for r in part],
+                [r[idx]["all_float"][2] for r in part],
+            )
+        result[str(ctx) if ctx else "all"] = {
+            "total": len(part),
+            "changed": sum(a[3] for a in part),
+            "better": sum(a[1]["all_float"][0] < a[2]["all_float"][0] for a in part),
+            "worse": sum(a[1]["all_float"][0] > a[2]["all_float"][0] for a in part),
+            "pooled_pct": values,
+        }
+    return result
+
+
+def selection_audit(checks):
+    """Trace-level controls. Match original layer, TP rank and context exactly."""
+    if "wide45" not in checks:
+        return {}
+    out = {}
+    sets = ("archive", "source", "records", "sql")
+    for arm in ("select", "reserve"):
+        if arm not in checks or not all(
+            s in checks[arm] and s in checks["wide45"] for s in sets
+        ):
+            continue
+        result = {}
+        for kind, traces in (
+            ("calibration", sets[:2]),
+            ("holdout", sets[2:]),
+            ("combined", sets),
+        ):
+            part = {}
+            for ctx in (*CONTEXTS, None):
+                rows = []
+                for trace in traces:
+                    before = grid(checks["wide45"][trace], ("n", "r", "l"))
+                    after = grid(checks[arm][trace], ("n", "r", "l"))
+                    assert before.keys() == after.keys() and len(after) == 384
+                    for key, a in before.items():
+                        n, _, l = key
+                        if ctx and n != ctx:
+                            continue
+                        b = after[key]
+                        changed = resolve("wide45", l, n) != resolve(arm, l, n)
+                        if not changed:
+                            # Identical mathematical paths, irrespective of JIT hash.
+                            for metric in (
+                                "bf_float",
+                                "all_float",
+                                "all_impl",
+                                "vs_bf",
+                            ):
+                                assert a[metric] == b[metric], (arm, trace, key, metric)
+                        else:
+                            # Online FP16 normalizes by a running maximum, leading
+                            # to small differences in the FP32 reduction order.
+                            assert math.isclose(
+                                a["bf_float"][2], b["bf_float"][2], rel_tol=2e-5
+                            )
+                            if arm == "select" or n >= 24576:
+                                assert a["bf_float"] == b["bf_float"]
+                        rows.append((a, b, changed))
+
+                def rel(j, k, rows=rows):
+                    return pooled(
+                        [row[j][k][1] for row in rows], [row[j][k][2] for row in rows]
+                    )
+
+                part[str(ctx) if ctx else "all"] = {
+                    "n": len(rows),
+                    "frozen_pct": rel(0, "bf_float"),
+                    "wide45_pct": rel(0, "all_float"),
+                    "candidate_pct": rel(1, "all_float"),
+                    "impl_max_pct": pct(max(b["all_impl"][0] for _, b, _ in rows)),
+                    "changed_paths": sum(c for _, _, c in rows),
+                    "fewer_errors": sum(
+                        b["all_float"][0] < a["all_float"][0] for a, b, _ in rows
+                    ),
+                    "more_errors": sum(
+                        b["all_float"][0] > a["all_float"][0] for a, b, _ in rows
+                    ),
+                    "max_pct": pct(max(b["all_float"][0] for _, b, _ in rows)),
+                }
+            result[kind] = part
+        out[arm] = result
+    return out
+
+
 def main():
     if not __debug__:
         raise RuntimeError("Enable Python assertions for evidence validation")
@@ -937,6 +1269,9 @@ def main():
     result = defaultdict(dict)
     methods = {
         "recall": recall,
+        "repeat_recall": recall,
+        "sensitivity": sensitivity_screen,
+        "scheduling": scheduling_screen,
         "replay": replay,
         "ablate": ablation,
         "model": model,
@@ -979,6 +1314,12 @@ def main():
     if result.get("verify"):
         result["pooled"] = grouped_verify(result["verify"])
         result["distribution_audit"] = distribution_audit(checks)
+        direct = matched_window_audit(checks)
+        if direct:
+            result["paired_interior"] = direct
+        windows = selection_audit(checks)
+        if windows:
+            result["selection_audit"] = windows
     if result.get("model"):
         arms = {
             k.removeprefix("full_")
@@ -991,6 +1332,10 @@ def main():
         }
     if result.get("recall"):
         result["retrieval_summary"] = pool_recall(result["recall"])
+        if result.get("repeat_recall"):
+            result["retrieval_recheck"] = retrieval_repeat(
+                result["recall"], result["repeat_recall"]
+            )
     enrich(result)
     args.out.write_text(
         json.dumps(

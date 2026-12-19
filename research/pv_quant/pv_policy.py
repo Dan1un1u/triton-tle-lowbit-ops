@@ -23,8 +23,10 @@ class Plan(NamedTuple):
 PLANS = {
     "relay": Plan(debias=True, alu_fence=True),
     "relay4": Plan(debias=True, alu_fence=True, suffix=4),
+    "relay8": Plan(debias=True, alu_fence=True, suffix=8),
     "relay16": Plan(debias=True, alu_fence=True, suffix=16),
     "win2": Plan(float_interior=True),
+    "win8": Plan(suffix=8, float_interior=True),
     "win16": Plan(suffix=16, float_interior=True),
     "nearest": Plan(phase=1),
     "round16": Plan(),
@@ -62,7 +64,31 @@ REACH = part("damp", 42, "damp16")
 GUARD45 = REACH[:45] + ("fast",) + REACH[46:]
 RELAY = part("relay", 42, "relay16")
 KEPT = RELAY[:45] + ("fast",) + RELAY[46:]
+
+# Additional window experiment. Fixed from squared PV errors on the two
+# calibration traces (archive and source), prior to any new text generation.
+# The 16K baseline already uses FP16. For that block rank candidate layers
+# by absolute excess SSE. For long blocks keep consistent errors across both.
+MID_RISK = (27, 34, 36, 37, 38, 39, 40, 41)
+LONG_RISK = (22, 27, 34, 36, 37, 39)
+
+
+def protect(layers, switch, replacement):
+    assert all(layers[i] == "relay" for i in switch)
+    return tuple(replacement if i in switch else t for i, t in enumerate(layers))
+
+
 POLICY = {
+    "select": chunks(
+        FP,
+        protect(KEPT, LONG_RISK, "relay8"),
+        protect(part("relay", 42), MID_RISK, "relay16"),
+    ),
+    "reserve": chunks(
+        FP,
+        protect(KEPT, LONG_RISK, "relay16"),
+        protect(part("relay", 42), MID_RISK, "fast"),
+    ),
     # The same rounded codes as long and early45. Use an ALU fence at the
     # former shared-memory gather, keeping the tile synchronization intact.
     "pilot": chunks(FP, RELAY),
@@ -100,6 +126,15 @@ POLICY = {
     "early45": chunks(FP, GUARD45),
     "rush": chunks(part("damp", 40), part("damp", 42, "bfp")[:47] + ("damp",)),
 }
+
+
+# Counterfactual for select. Resolve the exact same protected page set at
+# every layer. Replace only the interior INT8 PV path (including staging and
+# its scheduling) with the paired BF16 floating_window implementation.
+TO_FLOAT = {"fast": "fast", "relay": "win2", "relay8": "win8", "relay16": "win16"}
+POLICY["windowbf"] = tuple(
+    tuple(TO_FLOAT[tier] for tier in chunk) for chunk in POLICY["select"]
+)
 
 
 def resolve(name, layer, context):

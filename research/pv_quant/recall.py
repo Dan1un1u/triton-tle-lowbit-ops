@@ -14,7 +14,7 @@ REQUESTS = 24
 
 
 def example(tok, i):
-    if not 0 <= i < 120:
+    if not 0 <= i < 216:
         raise ValueError(i)
     rng = random.Random(81934062 + i)
     values = rng.sample(range(100000, 1000000), 3000)
@@ -179,8 +179,10 @@ def inject(path, bf16):
         'replaced = {worker["observed"] for worker in workers}',
     )
     split = int(os.environ.get("PV_RECALL_SUITE", "0"))
-    if split not in range(4):
-        raise ValueError("Expected suite 0 (initial) or 1, 2, 3 (independent)")
+    if split not in range(7):
+        raise ValueError(
+            "Expected 0 for initial, 1-3 for original holdout, 4-6 for window holdout"
+        )
     block = (24 + 32 * (split - 1), 32) if split else (0, REQUESTS)
     rep("__RECALL_RANGE__", repr(block))
     target.write_text(s)
