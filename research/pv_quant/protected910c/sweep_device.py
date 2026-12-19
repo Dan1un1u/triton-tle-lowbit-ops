@@ -5,6 +5,7 @@ import sys
 from hashlib import sha256
 from pathlib import Path
 from statistics import median
+from types import SimpleNamespace
 
 import torch
 import torch_npu  # noqa: F401 - register the Ascend device before loading the replay harness
@@ -38,7 +39,8 @@ CFG = json.loads((ROOT / "sweep.json").read_text())
 MID = CFG["mid"]
 WIDE = CFG["wide"]
 F16_SHA = "efb43bf981c9331a3416bc588b3d02e092245e9adf778327cb57303fa87afa51"
-CONTEXT = 16384 if MID else CAPACITY
+CONTEXT = CFG.get("standalone_context", 16384 if MID else CAPACITY)
+assert CONTEXT in (16384, 24576, CAPACITY) and MID == (CONTEXT == 16384)
 if MID:
     BASELINE = "f16"
     BASELINE_SHA = "efb43bf981c9331a3416bc588b3d02e092245e9adf778327cb57303fa87afa51"
@@ -83,6 +85,13 @@ def run(rank, out, report, bins):
     assert replay.sha == PINS[rank]
     q, k, v = replay.q, replay.k, replay.v
     digest = replay.sha
+    partial = None
+    if CONTEXT == 24576:
+        # The archived helper verifies both the fixture digest and slot mapping.
+        from bench_c8_probability_order import middle
+
+        partial = middle(rank)
+        q, k, v, digest = partial.q, partial.k, partial.v, partial.sha
     if MID:
         path = Path(f"/mid-fixtures/rank{rank}-layer2-kv16384.pt")
         digest = sha256(path.read_bytes()).hexdigest()
@@ -96,8 +105,20 @@ def run(rank, out, report, bins):
         mid = torch.load(path, weights_only=True, map_location="cpu")
         q, k, v = (mid[t].contiguous().to(q.device) for t in ("query", "key", "value"))
         assert k.shape == v.shape == (CONTEXT, 2, 128)
-        # C8 descriptor has a fixed 32K capacity. Only 16K entries are visible.
-        k, v = (torch.cat([x, torch.zeros_like(x)]) for x in (k, v))
+        from c8_shared_prefill import PAGE
+
+        pages = mid["table"].flatten().long()
+        slots = (pages[:, None] * PAGE + torch.arange(PAGE)).flatten()
+        assert pages.numel() == pages.unique().numel() == CONTEXT // PAGE
+        assert slots[-QUERY:].equal(mid["slots"].long())
+        partial = SimpleNamespace(q=q, k=k, v=v, pages=pages)
+    if partial is not None:
+        # Pad only the C8 cache descriptor. CANN sees exactly the visible keys.
+        assert k.shape == v.shape == (CONTEXT, 2, 128)
+        k, v = (
+            torch.cat([x, torch.zeros_like(x[: CAPACITY - CONTEXT])]) for x in (k, v)
+        )
+        assert k.shape == v.shape == (CAPACITY, 2, 128)
     record = {"sha256": digest, "stats": {}}
     report["ranks"][str(rank)] = record
     shared = SharedNZPrefill(
@@ -205,7 +226,14 @@ def run(rank, out, report, bins):
     if CFG.get("vendor"):
         from bench_c8_probability_order import full_context_cann_calls
 
-        cann_ready, cann_update = full_context_cann_calls(replay)
+        if partial is not None:
+            from bench_c8_probability_order import mid_context_cann_calls
+
+            cann_ready, cann_update = mid_context_cann_calls(
+                partial, replay.slots.dtype, context=CONTEXT
+            )
+        else:
+            cann_ready, cann_update = full_context_cann_calls(replay)
         captured["cann"] = capture(cann_update)
     times = graph_samples(captured, CFG["rounds"])
     if CFG.get("ready"):

@@ -109,9 +109,9 @@ def main():
     args.add_argument(
         "--context",
         type=int,
-        choices=(16384, 32768),
+        choices=(16384, 24576, 32768),
         default=32768,
-        help="16K uses the C8 FP16 score handoff, 32K includes 24K on panel replay",
+        help="16K uses FP16 scores, 24K is standalone, 32K includes 24K on panel replay",
     )
     args.add_argument(
         "--profile",
@@ -212,6 +212,10 @@ def main():
         args.error("--export-all requires --panel")
     if opts.panel and opts.profile:
         args.error("profile is for the standalone pair")
+    if opts.context == 24576 and (opts.panel or opts.diagnose):
+        args.error(
+            "Use --context 32768 for multi-layer 24K+32K panels or clock diagnostics"
+        )
     mid = opts.context == 16384
     wide = mid or opts.wide
     if opts.raw_control and not (opts.panel and wide):
@@ -228,12 +232,13 @@ def main():
         "names": ["pv8"],
         "board": opts.board,
         "ranks": [0, 1],
-        "contexts": [16384] if mid else [24576, 32768],
+        "contexts": [opts.context] if opts.context != 32768 else [24576, 32768],
+        "standalone_context": None if opts.panel else opts.context,
         "rounds": opts.rounds,
         "export": True,
         "export_all": opts.export_all,
         "guard_test": True,
-        "vendor": not mid,
+        "vendor": not opts.panel,
         "ready": True,
         "profile": (["f16"] if mid else (["s8", "f16"] if wide else ["s8"])) + ["pv8"]
         if opts.profile
