@@ -27,7 +27,7 @@ def load(file):
 def paired(xs, ys, samples=5000, stat=median):
     """Resample pairs, not independent requests, layers, or individual answers."""
     assert len(xs) == len(ys) > 1
-    differences = [a - b for a, b in zip(xs, ys, strict=True)]
+    differences = [x - ys[i] for i, x in enumerate(xs)]
     assert all(math.isfinite(x) for x in differences)
     rng = random.Random(1641048)
     n = len(xs)
@@ -158,8 +158,8 @@ def model(d, tail=None, mid=None):
             assert all(not w["graph_fallbacks"] for w in workers)
             if previous is not None:
                 assert all(
-                    w["graph_calls"] - x["graph_calls"] == 127
-                    for w, x in zip(workers, previous, strict=True)
+                    w["graph_calls"] - previous[idx]["graph_calls"] == 127
+                    for idx, w in enumerate(workers)
                 )
             previous = workers
             for field in ("pv_workers", "attention_dispatch"):
@@ -334,12 +334,9 @@ def clocks(d):
         empty = median(durations[-1])
         result[rank] = {
             "interior_pages": len(rows),
-            "median_ticks": {
-                n: median(s) for n, s in zip(fields, durations, strict=True)
-            },
+            "median_ticks": {n: median(durations[i]) for i, n in enumerate(fields)},
             "net_ticks_estimate": {
-                n: max(0, median(s) - empty)
-                for n, s in zip(fields, durations, strict=True)
+                n: max(0, median(durations[i]) - empty) for i, n in enumerate(fields)
             },
         }
     return result

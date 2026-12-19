@@ -163,6 +163,10 @@ def run(rank, out, report, bins):
                 shared.links[name], c.storage, scales[1]
             )
             c.bind(shared.links[name], wide=WIDE)
+            if CFG.get("diagnose"):
+                shared.links[name].workspace[22 * 1024**2 :][
+                    : 24 * 2 * 64 * 128
+                ].zero_()
         outputs[name] = torch.empty_like(q)
         print("RUN", rank, name, flush=True)
         shared.attend(cache, scales, CONTEXT, outputs[name], name, observe=True)
@@ -178,8 +182,23 @@ def run(rank, out, report, bins):
         area = shared.links["pv8"].workspace[22 * 1024**2 :][: 24 * 2 * 64 * 128]
         ts = area.cpu().view(torch.int64).view(24, 2, 64, 16)
         valid = ts[:, :, : CONTEXT // 512 - 15]
+        # Inspect monotonically advancing on-device timestamps independently
+        # of any upper status bits in the 64-bit counter register.
+        torch.npu.synchronize()
+        save(out.parent / f"probe-{rank}.json", {"raw": valid.tolist()})
+        valid = valid & ((1 << 48) - 1)
         dif = valid.diff(dim=-1)
-        assert int(dif.min()) >= 0 and int(valid[..., 0].min()) > 0
+        print(
+            "TICKS",
+            rank,
+            valid[0, 0, 0].tolist(),
+            valid[1, 1, 5].tolist(),
+            "counts",
+            int((valid == 0).sum()),
+            int((dif < 0).sum()),
+            flush=True,
+        )
+        assert int(dif.min()) >= 0 and int(valid.min()) > 0
         record["ticks"] = valid.tolist()
     if CFG.get("vendor"):
         from bench_c8_probability_order import full_context_cann_calls
