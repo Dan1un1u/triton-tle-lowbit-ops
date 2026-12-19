@@ -101,15 +101,14 @@ def score(tok, ids, gold, positions):
     }
 
 
-
-
 def tokenizer():
     from transformers import AutoTokenizer
-    return AutoTokenizer.from_pretrained("/models/float",local_files_only=True)
+
+    return AutoTokenizer.from_pretrained("/models/float", local_files_only=True)
 
 
 def input_rows(ranges):
-    tok=tokenizer()
-    for start,num in ranges:
-        for i in range(start,start+num):
-            yield i,tok,example(tok,i)
+    tok = tokenizer()
+    for start, num in ranges:
+        for i in range(start, start + num):
+            yield i, tok, example(tok, i)

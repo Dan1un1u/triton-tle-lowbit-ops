@@ -612,6 +612,7 @@ def main():
     def validate_source(work, mid):
         source = work / REPLAY / "input"
         result = m.read(source.parent / "report.json")
+        assert not result["config"].get("diagnose")
         digest = m.digest(source / (args.name + ".o"))
         expected = m.F16 if mid else m.BASELINE
         assert result["completed"] and result["sha256"][args.name] == digest != expected

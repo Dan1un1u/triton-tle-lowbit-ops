@@ -11,6 +11,7 @@ from multiprocessing import get_context
 from pathlib import Path
 
 import torch
+
 from contract import (
     guarded_reference,
     score_reference,
@@ -119,13 +120,22 @@ def case(job):
                 x = score_reference(dot, row["qs"][ix, head, None], wide)
                 x.masked_fill_(positions[None, :size] > visible, -torch.inf)
                 expected[sl, head], p = guarded_reference(
-                    x, dot, row["qs"][ix,head], v[:size], sv, ix + (ctx - size),
-                    panel["fallback"][sl,head], panel["matched_fallback"][sl,head], wide,
+                    x,
+                    dot,
+                    row["qs"][ix, head],
+                    v[:size],
+                    sv,
+                    ix + (ctx - size),
+                    panel["fallback"][sl, head],
+                    panel["matched_fallback"][sl, head],
+                    wide,
                 )
-                high[sl,head] = p @ raw[:size]
-                deq[sl,head] = p @ dequant[:size]
+                high[sl, head] = p @ raw[:size]
+                deq[sl, head] = p @ dequant[:size]
                 peak = p.amax(-1, True).clamp_min(1e-30)
-                row255[sl,head] = ((p*(255/peak)).round() @ v[:size]) * (peak/255) * sv
+                row255[sl, head] = (
+                    ((p * (255 / peak)).round() @ v[:size]) * (peak / 255) * sv
+                )
                 if full_reference:
                     fp = (post_q[sl, head].contiguous() @ post_key[:size].T) * (
                         128**-0.5

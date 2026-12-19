@@ -28,6 +28,7 @@ from bench_c8_paged_int8_pv import (
     write_prefill,
 )
 from bench_c8_paged_int8_pv import CONTEXT as CAPACITY
+
 from contract import score_reference
 
 ROOT = Path("/variant")
@@ -134,7 +135,6 @@ def run(rank, out, report, bins):
         if name in CFG["names"]:
             from center_runtime import Center
 
-            assert name == "pv8"
             c = centers[name] = Center(cache[1], scales[1], v)
             refc = torch.zeros_like(vc[0]).float()
             expected = vc
@@ -152,8 +152,13 @@ def run(rank, out, report, bins):
             assert c.bias_out.cpu().equal(
                 expected.view(64, 512, 256).int().sum(1).view(-1) * 128
             )
-            half = c.half.cpu().view(64,2,4,8,128,16).permute(0,2,4,1,3,5).reshape(32768,2,128)
-            assert (half.float()*512).equal(vc.float()), "FP16 edge storage"
+            half = (
+                c.half.cpu()
+                .view(64, 2, 4, 8, 128, 16)
+                .permute(0, 2, 4, 1, 3, 5)
+                .reshape(32768, 2, 128)
+            )
+            assert (half.float() * 512).equal(vc.float()), "FP16 edge storage"
             shared.links[name] = PagedInt8PVLink(
                 shared.links[name], c.storage, scales[1]
             )
@@ -169,6 +174,13 @@ def run(rank, out, report, bins):
             **err(verified[name], verified[BASELINE]),
         }
         captured[name] = capture(lambda name=name: complete(name, outputs[name]))
+    if CFG.get("diagnose"):
+        area = shared.links["pv8"].workspace[22 * 1024**2 :][: 24 * 2 * 64 * 128]
+        ts = area.cpu().view(torch.int64).view(24, 2, 64, 16)
+        valid = ts[:, :, : CONTEXT // 512 - 15]
+        dif = valid.diff(dim=-1)
+        assert int(dif.min()) >= 0 and int(valid[..., 0].min()) > 0
+        record["ticks"] = valid.tolist()
     if CFG.get("vendor"):
         from bench_c8_probability_order import full_context_cann_calls
 
@@ -263,7 +275,9 @@ def run(rank, out, report, bins):
                     flagged = flags
                     baseline = result
                 details[name] = {
-                    "reference": ("f16" if WIDE else "s8") if name == "pv8" else name,
+                    "reference": ("f16" if WIDE else "s8")
+                    if name in CFG["names"]
+                    else name,
                     "rejects": int(fail.sum()),
                     "flag_diff": int((flags != flagged).sum()),
                     "rejection_exact": bool(result[rows].equal(baseline[rows])),

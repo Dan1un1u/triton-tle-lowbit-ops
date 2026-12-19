@@ -30,7 +30,18 @@ def symmetric(x, axis, bf_scale=False):
     return (x.float() / s.clamp_min(1e-30)).round().clamp(-127, 127), s
 
 
-def reference(x, vc, sv, positions, *, unscaled=None, first_pages=1, recent_pages=1, bins=16, correction=0.):
+def reference(
+    x,
+    vc,
+    sv,
+    positions,
+    *,
+    unscaled=None,
+    first_pages=1,
+    recent_pages=1,
+    bins=16,
+    correction=0.0,
+):
     """Model a single query head and the signed INT8 matrix product.
 
     V is the original C8 INT8 code, sv is a channel scale. For FP16 boundary
@@ -40,16 +51,16 @@ def reference(x, vc, sv, positions, *, unscaled=None, first_pages=1, recent_page
     """
     m = len(x)
     width = len(vc)
-    assert x.shape == (m,width) and vc.shape == (width,128)
-    z = x.reshape(m,-1,512).half()
+    assert x.shape == (m, width) and vc.shape == (width, 128)
+    z = x.reshape(m, -1, 512).half()
     last = (width - 8192 + positions) // 512
-    page = torch.arange(width//512)[None,:]
-    edge = (page < first_pages) | (page + recent_pages > last[:,None])
-    peak = z.amax(-1,True).clamp_min(-80.)
+    page = torch.arange(width // 512)[None, :]
+    edge = (page < first_pages) | (page + recent_pages > last[:, None])
+    peak = z.amax(-1, True).clamp_min(-80.0)
     shift = peak - 5.53125
     if unscaled is not None:
-        interior = (page > 0) & (page < last[:,None])
-        scores = torch.where(interior[...,None], unscaled.reshape_as(z), z.float())
+        interior = (page > 0) & (page < last[:, None])
+        scores = torch.where(interior[..., None], unscaled.reshape_as(z), z.float())
         shifted = (scores - shift.float()).half()
     else:
         shifted = z - shift
@@ -60,34 +71,43 @@ def reference(x, vc, sv, positions, *, unscaled=None, first_pages=1, recent_page
     lane = torch.arange(512)
     phase = (lane * 5) % 16
     if bins == 8:
-        delta = ((phase // 2 + .5)/8. - 128.).half()
+        delta = ((phase // 2 + 0.5) / 8.0 - 128.0).half()
     elif bins == 16:
-        delta = (phase/16. - 128.).half()
+        delta = (phase / 16.0 - 128.0).half()
     elif bins == 1:
         delta = torch.tensor(-127.5, dtype=torch.float16)
     else:
         raise ValueError(bins)
-    signed = (e + delta).floor().float().clamp(-128,127)
-    coded = torch.where(edge[...,None], e.float(), signed + 128.)
-    q = e.reshape(m,-1,4,128)
-    sums = (q[:,:,0] + q[:,:,1]) + (q[:,:,2] + q[:,:,3])
-    mass = ((sums.float().sum(-1)*.5).half().float()*2*multipliers.squeeze(-1)).sum(1,True)
-    part = torch.bmm(coded.transpose(0,1).contiguous(), vc.reshape(-1,512,128)).transpose(0,1)
+    signed = (e + delta).floor().float().clamp(-128, 127)
+    coded = torch.where(edge[..., None], e.float(), signed + 128.0)
+    q = e.reshape(m, -1, 4, 128)
+    sums = (q[:, :, 0] + q[:, :, 1]) + (q[:, :, 2] + q[:, :, 3])
+    mass = (
+        (sums.float().sum(-1) * 0.5).half().float() * 2 * multipliers.squeeze(-1)
+    ).sum(1, True)
+    part = torch.bmm(
+        coded.transpose(0, 1).contiguous(), vc.reshape(-1, 512, 128)
+    ).transpose(0, 1)
     if correction:
         assert bins == 16
-        corr = ((phase.float()*2-15) @ vc.reshape(-1,512,128) * (correction/32.)).round()
-        part -= (~edge)[...,None] * corr[None,:,:]
-    accum = ((part / 512).half().float()*multipliers).sum(1)
-    return (accum*(sv*(512/127))/(mass/127)).bfloat16().float()
+        corr = (
+            (phase.float() * 2 - 15) @ vc.reshape(-1, 512, 128) * (correction / 32.0)
+        ).round()
+        part -= (~edge)[..., None] * corr[None, :, :]
+    accum = ((part / 512).half().float() * multipliers).sum(1)
+    return (accum * (sv * (512 / 127)) / (mass / 127)).bfloat16().float()
 
 
 def affine_input(dot, qs, wide):
     """Input to fused row-scale and maximum subtraction on interior pages."""
-    step = 64. if wide else 1024.
+    step = 64.0 if wide else 1024.0
     val = dot / step
     if not wide:
-        val = val.round().clamp(-128,127)
-    return val.half().float() * (qs.reshape(-1,1)*(step/math.sqrt(128))).half().float()
+        val = val.round().clamp(-128, 127)
+    return (
+        val.half().float()
+        * (qs.reshape(-1, 1) * (step / math.sqrt(128))).half().float()
+    )
 
 
 def online_fallback(logits, value):
@@ -105,17 +125,22 @@ def online_fallback(logits, value):
 
 
 def guarded_reference(x, dot, qs, vc, sv, positions, rejected, frozen, wide):
-    raw = dot * (qs.reshape(-1,1) * (128**-.5))
+    raw = dot * (qs.reshape(-1, 1) * (128**-0.5))
     raw.masked_fill_(~x.isfinite(), -torch.inf)
-    reference_logits = torch.where(frozen[:,None], raw, x)
-    pred = torch.empty((len(x),128))
+    reference_logits = torch.where(frozen[:, None], raw, x)
+    pred = torch.empty((len(x), 128))
     fast = ~rejected
     if fast.any():
-        pred[fast] = reference(x[fast], vc, sv, positions[fast],
-                               unscaled=affine_input(dot[fast],qs[fast],wide))
+        pred[fast] = reference(
+            x[fast],
+            vc,
+            sv,
+            positions[fast],
+            unscaled=affine_input(dot[fast], qs[fast], wide),
+        )
     if rejected.any():
-        pred[rejected] = online_fallback(raw[rejected], (vc*sv).bfloat16().float())
-    return pred,reference_logits.softmax(-1)
+        pred[rejected] = online_fallback(raw[rejected], (vc * sv).bfloat16().float())
+    return pred, reference_logits.softmax(-1)
 
 
 class Errors:
@@ -227,7 +252,7 @@ def test(file, args):
             for n in names:
                 assert d["centers"][n][g].count_nonzero() == 0
                 actual = d["outputs"][n][ix, h].float()
-                out = reference(x, v, sv, ix, unscaled=affine_input(dot,rs,wide))
+                out = reference(x, v, sv, ix, unscaled=affine_input(dot, rs, wide))
                 for key, target in [
                     ("contract", out),
                     (base, s8),

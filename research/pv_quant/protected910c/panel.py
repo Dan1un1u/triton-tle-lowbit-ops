@@ -5,6 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import torch
+
 from raw_value import pack_raw_bf16
 from sweep_device import (
     BASELINE,
@@ -49,6 +50,7 @@ def main(out):
     torch.set_num_threads(4)
     assert torch.npu.device_count() == 1
     from center_runtime import Center
+
     replay = Replay(Path("/real-fixtures"), 0, out.parent)
     assert replay.sha == PINS[0]
     device = replay.q.device
@@ -76,7 +78,7 @@ def main(out):
         shas["raw16"] = shas["f16"]
     buffers = {n: torch.empty_like(replay.q) for n in modes}
     for n in CFG["names"]:
-        c = centers[n] = Center(packed[1],scales[1],live_values)
+        c = centers[n] = Center(packed[1], scales[1], live_values)
         link = PagedInt8PVLink(shared.links[n], c.storage, scales[1])
         c.bind(link, wide=CFG["wide"])
         shared.links[n] = link
@@ -108,8 +110,31 @@ def main(out):
         else torch.cat([torch.arange(i, i + 64) for i in (0, 4096, 8128)])
     )
     cases = CFG.get("cases") or [(r, l) for l in range(48) for r in CFG["ranks"]]
-    for rank, layer in cases:
-        path = Path(f"/live/pv-r{rank}")
+    jobs = [
+        (number, capture_path, rank, layer)
+        for number, capture_path in enumerate(
+            [CFG["panel"], *CFG.get("extra_panels", [])]
+        )
+        for rank, layer in cases
+    ]
+    reports = {0: report}
+    for number, capture_path, rank, layer in jobs:
+        file = out if not number else out.with_name(f"extra-{number}.json")
+        if number not in reports:
+            reports[number] = {
+                "sha256": shas,
+                "config": dict(
+                    CFG,
+                    panel=capture_path,
+                    export=False,
+                    export_all=False,
+                    panel_rounds=0,
+                ),
+                "records": [],
+                "completed": False,
+            }
+        report = reports[number]
+        path = Path(f"/live{number}/pv-r{rank}")
         d = read(path / f"cache-{layer}.pt")
         live_values.copy_(read(path / f"value-{layer}.pt"))
         for i, k in enumerate(["k", "v"]):
@@ -197,9 +222,9 @@ def main(out):
                 )
                 metric["route_diff"] = int((rows != frozen_rows).sum())
                 assert metric["common_fallback_exact"]
-                if CFG["export"]:
+                if CFG["export"] and not number:
                     sample[n] = actual[ix]
-            if CFG.get("panel_rounds"):
+            if CFG.get("panel_rounds") and not number:
                 # Each individual graph here rebuilds its own whole 32K V stage.
                 # This isolates one context. Never sum these as the model latency,
                 # where one V stage is shared by all three post-8K contexts.
@@ -230,9 +255,11 @@ def main(out):
                 flush=True,
             )
         if layer % 8 == 0:
-            save(out, report)
-    report["completed"] = True
-    save(out, report)
+            save(file, report)
+    for number, report in reports.items():
+        assert len(report["records"]) == len(cases) * len(CFG["contexts"])
+        report["completed"] = True
+        save(out if not number else out.with_name(f"extra-{number}.json"), report)
     print("DONE", flush=True)
 
 

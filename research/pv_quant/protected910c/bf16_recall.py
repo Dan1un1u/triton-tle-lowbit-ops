@@ -1,0 +1,100 @@
+"""Run greedy retrieval on the pinned BF16 deployment. No timing or token injection."""
+
+import argparse
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+from run import FROZEN, HERE, REPORTS, digest, replace
+
+CONTROL = "c8-decode-host-reference-v1"
+PINS = {
+    "bench_fixed_decode_bf16.py": "e0c53b216a0ee5b0c6aa4f6559fcfd8de808e7bd9cb42f1f12cfa5f255f42ffd",
+    "e2e_bench_common.py": "3a2170adaadc02c741ff52331ec617359376c59f86e2bbac3dd4bf20ec971f4c",
+    "run.sh": "1d362644dd989d4b2f566c3cec5c097d4d40915d0fde1b9b08632471dda01c35",
+}
+CONTROL_CODE = """
+    from recall import input_rows, score
+    from e2e_bench_common import token_hash
+    report = dict(completed=False, setup=config, physical_devices=DIES, retrieval=[],
+                  diagnostic="Natural greedy BF16 control. No token injection. Not a latency run.")
+    for i in range(2):
+        request(engine, ids, sampler, arm, f"warm-{i}")
+    for case,tok,(prompt,gold,locations) in input_rows([(FIRST,COUNT)]):
+        assert len(prompt)==32768
+        row,generated = request(engine, prompt, sampler, arm, f"recall-{case}")
+        assert token_hash(generated)==row["output_token_sha256"]
+        result = {"case": case, "input_token_sha256":token_hash(prompt),
+                  "bf16":dict(score(tok,generated,gold,locations),output_token_sha256=token_hash(generated))}
+        report["retrieval"].append(result)
+        print("RECALL",case,result["bf16"]["correct"],flush=True)
+        write(output,report)
+    assert len(report["retrieval"])==COUNT
+    report["completed"]=True
+    write(output,report)
+"""
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--board", type=int, choices=range(8), required=True)
+    parser.add_argument(
+        "--recall", type=int, nargs=2, required=True, metavar=("START", "COUNT")
+    )
+    parser.add_argument(
+        "--private", action="store_true", help="Board-local research queue"
+    )
+    args = parser.parse_args()
+    first, count = args.recall
+    if first < 0 or count <= 0 or first + count > 216:
+        parser.error("Expected a non-empty subset of [0,216)")
+    owner = FROZEN / CONTROL / "bf16-input"
+    for key, expected in PINS.items():
+        if digest(owner / key) != expected:
+            raise ValueError(f"BF16 reference changed: {key}")
+    root = Path(tempfile.mkdtemp(prefix="quant-attention-resume-bfrec-", dir=REPORTS))
+    print("WORK", root, flush=True)
+    for d in ("tle-e2e-decode-profile-input", "cann-moe-decode-prefix-vllm-input"):
+        (root / d).symlink_to(FROZEN / d, target_is_directory=True)
+    stage = root / CONTROL / "bf16-input"
+    shutil.copytree(owner, stage)
+    (stage.parent / "trajectory").mkdir()
+    shutil.copyfile(HERE / "recall.py", stage / "recall.py")
+    worker = stage / "bench_fixed_decode_bf16.py"
+    original = worker.read_text()
+    dies = [2 * args.board, 2 * args.board + 1]
+    body = (
+        CONTROL_CODE.replace("DIES", str(dies))
+        .replace("FIRST", str(first))
+        .replace("COUNT", str(count))
+    )
+    worker.write_text(
+        original[: original.index('    if phase == "before":')]
+        + body
+        + original[original.index("if __name__") :]
+    )
+    compile(worker.read_text(), str(worker), "exec")
+    launcher = stage / "run.sh"
+    if args.private:
+        replace(
+            launcher,
+            "logs/ascend-baselines.lock",
+            f"logs/pv-private-board-{args.board}.lock",
+        )
+    replace(launcher, "proc-mem -i 1 ", f"proc-mem -i {args.board} ")
+    replace(
+        launcher,
+        "ASCEND_VISIBLE_DEVICES=2,3 ",
+        f"ASCEND_VISIBLE_DEVICES={dies[0]},{dies[1]} ",
+    )
+    replace(launcher, "flock -w 1600 9", "flock -w 5400 9")
+    replace(launcher, "20s 1800s docker run", "20s 3600s docker run")
+    env = dict(os.environ, FLAGOS_FIXED_PHASE="after", FLAGOS_FIXED_ACCESS="ro")
+    subprocess.run(["bash", str(launcher), str(root)], check=True, env=env)
+    print("RESULT", root / CONTROL / "bf16-after/default/bf16.json", flush=True)
+
+
+if __name__ == "__main__":
+    main()

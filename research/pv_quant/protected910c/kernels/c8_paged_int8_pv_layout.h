@@ -1,4 +1,23 @@
 #pragma once
+#ifndef PV_BLOCK_MAX
+#define PV_BLOCK_MAX 0
+#endif
+#ifndef PV_BLOCK_SUM
+#define PV_BLOCK_SUM 0
+#endif
+#ifndef PV_OFFSET
+#define PV_OFFSET 0
+#endif
+#ifndef PV_BROADCAST
+#define PV_BROADCAST 0
+#endif
+#ifndef PV_PAIR_DEN
+#define PV_PAIR_DEN 0
+#endif
+#ifndef PV_EDGE_DMA
+#define PV_EDGE_DMA 1
+#endif
+
 
 namespace paged {
 constexpr int Dim = 128;

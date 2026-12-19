@@ -36,7 +36,7 @@ def replace(path, old, new):
     path.write_text(text.replace(old, new))
 
 
-def inputs(board, wide, overlap, private=False):
+def inputs(board, wide, overlap, private=False, defines=""):
     for key, value in PINS.items():
         path = FROZEN / (BUILD if key == SCRIPT else REPLAY) / "input" / key
         if digest(path) != value:
@@ -57,7 +57,11 @@ def inputs(board, wide, overlap, private=False):
     if private:
         # Only for an isolated single-board research replay. Do not touch
         # the shared runner or its lock. Verify both dies before allocation.
-        replace(launcher, 'logs/ascend-baselines.lock', f'logs/pv-private-board-{board}.lock')
+        replace(
+            launcher,
+            "logs/ascend-baselines.lock",
+            f"logs/pv-private-board-{board}.lock",
+        )
     die = 2 * board
     replace(launcher, "$1==1 && $2==0 && $3==2", f"$1=={board} && $2==0 && $3=={die}")
     replace(launcher, "proc-mem -i 1 ", f"proc-mem -i {board} ")
@@ -71,6 +75,9 @@ def inputs(board, wide, overlap, private=False):
     shutil.copytree(
         HERE / "kernels", source, ignore=shutil.ignore_patterns("__pycache__")
     )
+    if defines:
+        header = source / "c8_paged_int8_pv_layout.h"
+        header.write_text(defines + header.read_text())
     if wide:
         header = source / "c8_paged_int8_pv_layout.h"
         header.write_text(
@@ -140,8 +147,42 @@ def main():
         action="store_true",
         help="Also stage all projected BF16 V directly for the same C8 FP16 score binary in panel mode",
     )
-    args.add_argument("--private", action="store_true", help="Use a board-local queue in the isolated research replay")
+    args.add_argument(
+        "--private",
+        action="store_true",
+        help="Use a board-local queue in the isolated research replay",
+    )
+    args.add_argument(
+        "--tune",
+        type=str,
+        nargs="+",
+        default=[],
+        help="One or more 3 to 6 bit settings for block max, block sum, pipelined edge DMA, sign, broadcast, pairwise denominator. First is pv8.",
+    )
+    args.add_argument(
+        "--extra-panels",
+        type=Path,
+        nargs="+",
+        default=[],
+        help="Repeat all layers on additional private C8 captures. Only the first panel exports to CPU.",
+    )
+    args.add_argument(
+        "--diagnose",
+        action="store_true",
+        help="Invasive serialized AIV clock probes. Do not report these as uninstrumented speed.",
+    )
     opts = args.parse_args()
+    if opts.diagnose and (opts.profile or opts.panel or len(opts.tune or []) > 1):
+        args.error("Clock probes require a single standalone build")
+    if opts.extra_panels and not opts.panel:
+        args.error("--extra-panels requires --panel")
+    if opts.tune:
+        if len(set(opts.tune)) != len(opts.tune) or not all(
+            re.fullmatch("[01]{3,6}", x) for x in opts.tune
+        ):
+            args.error("tune codes must be distinct 3 to 6 bit settings")
+        if len(opts.tune) > 1 and (opts.panel or opts.only_build):
+            args.error("one tune setting per panel or build")
     if opts.panel_rounds and not opts.panel:
         args.error("--panel-rounds requires --panel")
     if opts.export_all and not opts.panel:
@@ -158,6 +199,7 @@ def main():
         "center_sha256": digest(HERE / "center_runtime.py"),
         "mid": mid,
         "private": opts.private,
+        "diagnose": opts.diagnose,
         "wide": wide,
         "overlap": opts.overlap,
         "names": ["pv8"],
@@ -176,22 +218,57 @@ def main():
     }
     panel = opts.panel.resolve(strict=True) if opts.panel else None
     if panel:
-        if (
-            not re.fullmatch(r"[/A-Za-z0-9_.-]+", str(panel))
-            or REPORTS not in panel.parents
-        ):
-            args.error("panel must be a local private C8 capture")
-        for rank in range(2):
-            for layer in range(48):
-                for file in ("cache", "value"):
-                    if not (panel / f"pv-r{rank}" / f"{file}-{layer}.pt").is_file():
-                        raise FileNotFoundError(
-                            f"Incomplete capture: {rank}/{layer}/{file}"
-                        )
+        panels = [panel] + [p.resolve(strict=True) for p in opts.extra_panels]
+        if len(set(panels)) != len(panels):
+            args.error("duplicate input panel")
+        for selected in panels:
+            if (
+                not re.fullmatch(r"[/A-Za-z0-9_.-]+", str(selected))
+                or REPORTS not in selected.parents
+            ):
+                args.error("panel must be a local private C8 capture")
+            for rank in range(2):
+                for layer in range(48):
+                    for file in ("cache", "value"):
+                        if not (
+                            selected / f"pv-r{rank}" / f"{file}-{layer}.pt"
+                        ).is_file():
+                            raise FileNotFoundError((selected, rank, layer, file))
+        cfg["extra_panels"] = [str(p) for p in panels[1:]]
         cfg["panel"] = str(panel)
         cfg["panel_rounds"] = opts.panel_rounds
         cfg["raw_control"] = opts.raw_control
-    root, stage = inputs(opts.board, wide, opts.overlap, opts.private)
+
+    def build(setting):
+        defines = "".join(
+            f"#define PV_{k} {v}\n"
+            for k, v in zip(
+                [
+                    "BLOCK_MAX",
+                    "BLOCK_SUM",
+                    "EDGE_DMA",
+                    "OFFSET",
+                    "BROADCAST",
+                    "PAIR_DEN",
+                ],
+                setting,
+            )
+        )
+        if opts.diagnose:
+            defines += "#define FLAGOS_PAGED_TIMING 1\n"
+        return inputs(opts.board, wide, opts.overlap, opts.private, defines)
+
+    if opts.tune:
+        cfg["tune"] = opts.tune
+    root, stage = build(opts.tune[0] if opts.tune else "")
+    for setting in opts.tune[1:]:
+        name = "alt" + setting
+        alt, other = build(setting)
+        shutil.copyfile(other / "pv8.o", stage / (name + ".o"))
+        cfg["names"].append(name)
+        if opts.profile:
+            cfg["profile"].append(name)
+        print("ALT", name, alt, flush=True)
     if opts.only_build:
         return
     launcher = stage / "run-replay.sh"
@@ -205,7 +282,8 @@ def main():
         shutil.copyfile(HERE / name, stage / name)
     if panel:
         key = '-v "$input:/variant:ro"'
-        replace(launcher, key, f'-v "{panel}:/live:ro" ' + key)
+        mounts = "".join(f'-v "{p}:/live{i}:ro" ' for i, p in enumerate(panels))
+        replace(launcher, key, mounts + key)
     entry = "panel.py" if panel else "sweep_device.py"
     replace(launcher, "/variant/bench_c8_paged_int8_pv.py", "/variant/" + entry)
     (stage / "sweep.json").write_text(json.dumps(cfg))
