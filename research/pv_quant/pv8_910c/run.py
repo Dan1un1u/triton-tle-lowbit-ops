@@ -1,0 +1,203 @@
+"""Rebuild the PV8 kernel from source, then run the private 910C C8 graph harness."""
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+from hashlib import sha256
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPORTS = Path("/data/flagos-qwen3-int8-2507/reports")
+FROZEN = REPORTS / "quant-attention-resume-Jt8gkS"
+REPLAY = "c8-paged-int8-pv-replay-v11"
+BUILD = "c8-paged-int8-pv-build-v12"
+SCRIPT = "run-c8-paged-int8-pv-build.sh"
+PINS = {
+    "run-replay.sh": "6fdd8626b5ebbcbf73cd1a78af3fcf8596798b7178c894b09c85e4712b1cb113",
+    "bench_c8_paged_int8_pv.py": "023edd0d1d273455c978d0ba84b9242a347b19bf98e41ee3361d9c4bfa430291",
+    "bench_c8_probability_order.py": "fa4eeb43bc4427aa964ddfc25ff6e3cf8fd02616e038a9c2e1d34932e040adb4",
+    "c8_paged_int8_pv_runtime.py": "cd1971874696f16e4b8e48dcbf6586708e1b1b9630889698b83a1676e5f4ff41",
+    "c8_shared_prefill.py": "dea4efffca7be04cda4ea3b614c056781efefc2eb4605c23c4df3b3c43eca10b",
+    SCRIPT: "b5b9c1dc7f6f671d1546b510066db495b2c651b46918d88bef888cb7026c636e",
+}
+
+
+def digest(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def replace(path, old, new):
+    text = path.read_text()
+    if text.count(old) != 1:
+        raise RuntimeError(f"Unexpected C8 revision in {path.name}: {old!r}")
+    path.write_text(text.replace(old, new))
+
+
+def inputs(board, wide, overlap):
+    for key, value in PINS.items():
+        path = FROZEN / (BUILD if key == SCRIPT else REPLAY) / "input" / key
+        if digest(path) != value:
+            raise RuntimeError(f"Frozen C8 input changed: {path}")
+    root = Path(tempfile.mkdtemp(prefix="quant-attention-resume-pv-", dir=REPORTS))
+    print("WORK", root, flush=True)
+    for entry in FROZEN.iterdir():
+        if entry.is_dir() and entry.name not in (BUILD, REPLAY):
+            (root / entry.name).symlink_to(entry, target_is_directory=True)
+    stage = root / REPLAY / "input"
+    shutil.copytree(FROZEN / REPLAY / "input", stage)
+    launcher = stage / "run-replay.sh"
+    # Checkpoint-heavy captures can take longer to stage on a shared host.
+    # Change time limits in our temporary replay script only. Keep the
+    # board lock, idle-device checks, mounts and benchmark path unchanged.
+    replace(launcher, "flock -w 1000 9", "flock -w 3600 9")
+    replace(launcher, "15s 330s docker run", "15s 900s docker run")
+    die = 2 * board
+    replace(launcher, "$1==1 && $2==0 && $3==2", f"$1=={board} && $2==0 && $3=={die}")
+    replace(launcher, "proc-mem -i 1 ", f"proc-mem -i {board} ")
+    replace(launcher, "ASCEND_VISIBLE_DEVICES=2 ", f"ASCEND_VISIBLE_DEVICES={die} ")
+    replace(stage / "bench_c8_paged_int8_pv.py", "logical_die=2", f"logical_die={die}")
+    abi = stage / "c8_paged_int8_pv_runtime.py"
+    replace(abi, "BAND = 1024", "BAND = 512")
+    replace(abi, "SITES * 2 * (2 * SCORE_BYTES", "SITES * 3 * (2 * SCORE_BYTES")
+    build = root / BUILD
+    source = build / "input"
+    shutil.copytree(
+        HERE / "kernels", source, ignore=shutil.ignore_patterns("__pycache__")
+    )
+    if wide:
+        header = source / "c8_paged_int8_pv_layout.h"
+        header.write_text(
+            "#define PV8_WIDE_QK 1\n"
+            + ("#define PV8_OVERLAP 1\n" if overlap else "")
+            + header.read_text()
+        )
+    sh = source / SCRIPT
+    shutil.copyfile(FROZEN / BUILD / "input" / SCRIPT, sh)
+    replace(sh, 'flagos-$(basename "$output")', 'flagos-$(basename "$root")-build')
+    subprocess.run(["bash", str(sh), str(root), str(build)], check=True)
+    (build / "driver.status").write_text("0\n")
+    binary = build / "paged-int8-pv.o"
+    shutil.copyfile(binary, stage / "pv8.o")
+    assert digest(binary) == digest(stage / "pv8.o")
+    print("BUILD", "pv8", digest(binary), flush=True)
+    return root, stage
+
+
+def main():
+    if not __debug__:
+        raise RuntimeError("Use Python with assertions enabled")
+    args = argparse.ArgumentParser()
+    args.add_argument("--board", required=True, type=int, choices=range(8))
+    args.add_argument(
+        "--rounds", type=int, default=60, choices=range(1, 101), metavar="N"
+    )
+    args.add_argument("--only-build", action="store_true")
+    args.add_argument(
+        "--context",
+        type=int,
+        choices=(16384, 32768),
+        default=32768,
+        help="16K uses the C8 FP16 score handoff, 32K includes 24K on panel replay",
+    )
+    args.add_argument(
+        "--profile",
+        action="store_true",
+        help="Record pipeline counters after graph timings",
+    )
+    args.add_argument(
+        "--panel", type=Path, help="Replay a private live.py --capture --raw directory"
+    )
+    args.add_argument(
+        "--export-all",
+        action="store_true",
+        help="Export all 8192 query results per rank/layer/context",
+    )
+    args.add_argument(
+        "--panel-rounds",
+        type=int,
+        default=0,
+        choices=range(31),
+        metavar="N",
+        help="On captured layers, also time N rotated graph replays including the full V staging step",
+    )
+    args.add_argument(
+        "--future-test",
+        action="store_true",
+        help="After timing, perturb the invisible V suffix at 17 cut points",
+    )
+    opts = args.parse_args()
+    if opts.panel and opts.future_test:
+        args.error("--future-test requires a standalone case")
+    if opts.panel_rounds and not opts.panel:
+        args.error("--panel-rounds requires --panel")
+    if opts.export_all and not opts.panel:
+        args.error("--export-all requires --panel")
+    if opts.panel and opts.profile:
+        args.error("profile is for the standalone pair")
+    mid = opts.context == 16384
+    wide = mid
+    cfg = {
+        "center_sha256": digest(HERE / "center_runtime.py"),
+        "mid": mid,
+        "future_check": opts.future_test,
+        "wide": wide,
+        "overlap": mid,
+        "names": ["pv8"],
+        "board": opts.board,
+        "ranks": [0, 1],
+        "contexts": [16384] if mid else [24576, 32768],
+        "rounds": opts.rounds,
+        "export": True,
+        "export_all": opts.export_all,
+        "guard_test": True,
+        "vendor": not mid,
+        "ready": True,
+        "profile": (["f16"] if mid else (["s8", "f16"] if wide else ["s8"])) + ["pv8"]
+        if opts.profile
+        else [],
+    }
+    panel = opts.panel.resolve(strict=True) if opts.panel else None
+    if panel:
+        if (
+            not re.fullmatch(r"[/A-Za-z0-9_.-]+", str(panel))
+            or REPORTS not in panel.parents
+        ):
+            args.error("panel must be a local private C8 capture")
+        for rank in range(2):
+            for layer in range(48):
+                for file in ("cache", "value"):
+                    if not (panel / f"pv-r{rank}" / f"{file}-{layer}.pt").is_file():
+                        raise FileNotFoundError(
+                            f"Incomplete capture: {rank}/{layer}/{file}"
+                        )
+        cfg["panel"] = str(panel)
+        cfg["panel_rounds"] = opts.panel_rounds
+    root, stage = inputs(opts.board, wide, mid)
+    if opts.only_build:
+        return
+    launcher = stage / "run-replay.sh"
+    for name in [
+        "sweep_device.py",
+        "center_runtime.py",
+        "panel.py",
+        "contract.py",
+    ]:
+        shutil.copyfile(HERE / name, stage / name)
+    if panel:
+        key = '-v "$input:/variant:ro"'
+        replace(launcher, key, f'-v "{panel}:/live:ro" ' + key)
+    entry = "panel.py" if panel else "sweep_device.py"
+    replace(launcher, "/variant/bench_c8_paged_int8_pv.py", "/variant/" + entry)
+    (stage / "sweep.json").write_text(json.dumps(cfg))
+    print("REPLAY", root, flush=True)
+    subprocess.run(["bash", str(launcher), str(root)], check=True)
+    report = json.loads((stage.parent / "report.json").read_text())
+    assert report["completed"] and report["sha256"]["pv8"] == digest(stage / "pv8.o")
+    print("RESULT", stage.parent / "report.json", flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,58 @@
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+namespace {
+constexpr int kRows = 128;
+constexpr int kWidth = 128;
+constexpr int kKeys = 128;
+constexpr int kCachePage = 512;
+constexpr int kHeads = 2;
+constexpr int kElements = kRows * kKeys;
+// Drain the final INT8 product after the joint QK/PV loop.
+// Add 128*sum(V) on the first 128-key stripe, once per page.
+template <bool KnOrder, int ProbabilityBand, bool NeedBias = true>
+[aicore] __attribute__((always_inline)) void int8_product(__gm__ int8_t *prob, __gm__ int8_t *values,
+                                                          __gm__ int8_t *sums, int head, int pair,
+                                                          bool first) {
+    constexpr int lane = 32;
+    constexpr int groups = kWidth / lane;
+    constexpr int fractal = 16 * lane;
+    constexpr int repeat = kKeys / lane;
+    auto *pl1 = reinterpret_cast<__cbuf__ int8_t *>((pair % 4) * 32768);
+    auto *vl1 = reinterpret_cast<__cbuf__ int8_t *>((pair % 4) * 32768 + kElements);
+    auto *a = reinterpret_cast<__ca__ int8_t *>((pair % 4) * 16384);
+    auto *b = reinterpret_cast<__cb__ int8_t *>((pair % 4) * 16384);
+    copy_gm_to_cbuf_multi_nd2nz_b8(pl1, prob, 0, 8, 16, 128, 16 * 512, 512, 16, 1, 2048);
+    auto *bt = reinterpret_cast<__cbuf__ int8_t *>(245760);
+    auto *bias = sums + (pair / 4 * 2 + head) * 512;
+    if (first && NeedBias)
+        copy_gm_to_cbuf(bt, reinterpret_cast<__gm__ uint64_t *>(bias), 0, 1, 16, 0, 0, (pad_t)0);
+    auto *src = values + ((pair / 4 * kHeads + head) * kCachePage * kWidth + pair % 4 * kKeys * lane);
+    copy_gm_to_cbuf(vl1, reinterpret_cast<__gm__ uint64_t *>(src), 0, groups, kKeys, kCachePage - kKeys, 0,
+                    (pad_t)0);
+    set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+    wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+    if (first && NeedBias)
+        copy_cbuf_to_bt(uint64_t{0}, (__cbuf__ void *)bt, 0, 1, 16, 0, 0);
+    load_cbuf_to_ca(a, pl1, 0, 32, 1, 0, 0, 0, inc);
+    for (int stripe = 0; stripe < groups; ++stripe) {
+        auto *source = vl1 + stripe * kKeys * lane;
+        if constexpr (KnOrder) {
+            load_cbuf_to_cb_transpose(b + 2 * stripe * fractal, source, 0, repeat, 1, kWidth / 16 - 1, inc,
+                                      0);
+        } else {
+            load_cbuf_to_cb_transpose(b + stripe * kKeys * lane, source, 0, repeat, 1, 0, inc, repeat - 1);
+        }
+    }
+    set_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+    wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+    auto *target = reinterpret_cast<__cc__ int32_t *>(65536);
+    if (first && !NeedBias)
+        mad(target, a, b, 128, 128, 128, 0, false, false, true);
+    else if (first)
+        mad(target, a, b, uint64_t{0}, 128, 128, 128, 0, false, true, false);
+    else
+        mad(target, a, b, 128, 128, 128, 0, false, false, false);
+}
+
+} // namespace
