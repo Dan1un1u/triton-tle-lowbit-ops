@@ -605,6 +605,271 @@ def score_format_test(inputs):
     return out
 
 
+def score_pair(inputs):
+    """2 x 2 score handoff and PV schedule on exactly the same two rank fixtures."""
+    mid, tail, trial = (inputs[name] for name in ("mid", "tail", "score_pair"))
+    cfg = trial["config"]
+    assert trial["completed"] and cfg["score_pair"]
+    assert cfg["wide"] and cfg["overlap"] and cfg["vendor"]
+    assert cfg["standalone_context"] == 32768 and not cfg["diagnose"]
+    assert cfg["board"] == tail["config"]["board"]
+    assert cfg["center_sha256"] == mid["config"]["center_sha256"]
+    assert cfg["rounds"] == 48 and cfg["names"] == ["pv8", "narrow"]
+    assert trial["sha256"]["narrow"] == tail["sha256"]["pv8"]
+    assert trial["sha256"]["pv8"] == mid["sha256"]["pv8"]
+    assert trial["sha256"]["s8"] == audit.S8
+    assert trial["sha256"]["f16"] == audit.F16
+    out = {"profiles": counters(trial), "binary": trial["sha256"]}
+    for rank in ("0", "1"):
+        y = trial["ranks"][rank]
+        assert y["sha256"] == tail["ranks"][rank]["sha256"]
+        result = {}
+        for arm, ref, replay in (
+            ("narrow", "s8", tail),
+            ("pv8", "f16", inputs["wide"]),
+        ):
+            assert y["stats"][arm]["repeat"] and y["stats"][ref]["repeat"]
+            for case in ("normal", "stress", "boundary"):
+                z = y[case][arm]
+                assert z["reference"] == ref and z["rejection_exact"]
+                assert not z["flag_diff"] and z["rejects"] == y[case][ref]["rejects"]
+                assert 0 <= z["error"]["l2"] < 0.01
+            norm = y["normal"][arm]["error"]["l2"]
+            assert (
+                abs(norm - replay["ranks"][rank]["normal"]["pv8"]["error"]["l2"]) < 1e-6
+            )
+            result[arm + "_vs_" + ref + "_pct"] = 100 * norm
+        for field in ("ready", "times"):
+            v = y[field]
+            assert set(v) == {"cann", "f16", "s8", "pv8", "narrow"}
+            assert all(len(arr) == 48 for arr in v.values())
+            result[field] = {
+                left + "_to_" + right: audit.latency(v[left], v[right])
+                for left, right in (
+                    ("s8", "narrow"),
+                    ("f16", "pv8"),
+                    ("s8", "f16"),
+                    ("narrow", "pv8"),
+                    ("cann", "pv8"),
+                )
+            }
+        out[rank] = result
+    return out
+
+
+def gate_audit(inputs):
+    """Independent untimed probe for the surrounding fused MLP, not a PV score."""
+    d = inputs["gate_check"]
+    cross_check_model(d, inputs["mid"], inputs["tail"])
+    assert d["gate_check_completed"] and d["shadow_only"] and d["pv"]["gate_check"]
+    assert not d["samples"] and not d["warmups"]
+    arms = ("frozen", "inner16", "int8", "guard")
+    assert set(d["gate_dispatch"]) == set(arms)
+    assert d["pv"]["float_layers"] == [0, 1, 42, 43]
+    assert d["pv"]["inner_sha"] == inputs["tail_matched"]["sha256"]["inner16"]
+    assert d["pv"]["inner_mid_sha"] == inputs["mid_matched"]["sha256"]["inner16"]
+    ref = d["full_tail_reference"]
+    out = audit.swiglu_checks(ref, arms)
+    for name in arms:
+        trace = d["gate_dispatch"][name]
+        assert trace["replays"] == 127
+        assert sorted(w["rank"] for w in trace["workers"]) == [0, 1]
+        for worker in trace["workers"]:
+            assert worker["mode"] == name
+            sites = set() if name == "frozen" else audit.SITES
+            assert len(worker["hits"]) == len(sites)
+            assert {(l, c) for l, c, _ in worker["hits"]} == sites
+            for l, ctx, binary in worker["hits"]:
+                floating = name == "inner16" or (
+                    name == "guard" and l in d["pv"]["float_layers"]
+                )
+                key = ("inner_" if floating else "") + (
+                    "mid_sha" if ctx == 16384 else "sha"
+                )
+                assert binary == d["pv"][key]
+        wide = [sample for w in ref[name] for sample in w["full_checks"]]
+        assert len(wide) == 4 and all(
+            0 <= row["fixpipe_order_l2"] < 0.01 for row in wide
+        )
+        out[name].update(
+            max_fixpipe_full_pct=100 * max(row["fixpipe_order_l2"] for row in wide),
+            max_code_delta=max(row["fixpipe_code_peak"] for row in wide),
+            code_mismatch_pct=100
+            * sum(row["fixpipe_code_diff"] for row in wide)
+            / sum(row["values"] for row in wide),
+        )
+    return out
+
+
+def wide_panel(inputs):
+    """Do not use error to a second QK format as if this were PV-only error."""
+    blocks = [inputs[f"wide_panel_{i}"] for i in range(4)]
+    endpoints = inputs["mid"], inputs["tail"]
+    bins = {
+        "s8": audit.S8,
+        "f16": audit.F16,
+        "pv8": endpoints[0]["sha256"]["pv8"],
+        "inner16": inputs["mid_matched"]["sha256"]["inner16"],
+    }
+    indexed = {}
+    out = {"binary": bins}
+    for i, d in enumerate(blocks):
+        cfg = d["config"]
+        assert d["completed"] and cfg["wide"] and cfg["overlap"] and not cfg["mid"]
+        assert d["sha256"] == bins and cfg["board"] == endpoints[1]["config"]["board"]
+        assert cfg["center_sha256"] == endpoints[1]["config"]["center_sha256"]
+        assert cfg["panel"] == inputs[f"tail_panel_{i}"]["config"]["panel"]
+        assert len(d["records"]) == 192 and cfg["contexts"] == list(TAIL)
+        for item in d["records"]:
+            idx = (i, item["rank"], item["layer"], item["context"])
+            assert idx not in indexed and item["bitwise"]
+            for arm in ("f16", "inner16", "pv8"):
+                e = item["metrics"][arm]
+                assert e["common_fallback_exact"] and e["matched_exact"]
+                assert e["frozen_rejects"] == item["metrics"]["f16"]["frozen_rejects"]
+            indexed[idx] = item
+    for c in TAIL:
+        keys = [(i, r, l, c) for i in range(4) for r in range(2) for l in range(48)]
+        out[c] = {}
+        for arm in ("f16", "inner16", "pv8"):
+            vals = [(k, indexed[k]["metrics"][arm]) for k in keys]
+            rec = audit.aggregate(vals)
+            rec["worst_input_rank_layer_kv"] = rec.pop("worst_rank_layer")
+            rec["vs_f16_flag_changes"] = sum(row["matched_diff"] for k, row in vals)
+            rec["vs_s8_flag_changes"] = sum(row["flag_diff"] for k, row in vals)
+            rec["vs_s8_route_changes"] = sum(row["route_diff"] for k, row in vals)
+            out[c][arm + "_vs_s8"] = rec
+    if "wide_torch" in inputs:
+        rows = inputs["wide_torch"]
+        assert len(rows) == 192 and blocks[0]["config"]["export_all"]
+        check = audit.reference(rows)
+        assert set(check) == set(TAIL)
+        for row in rows:
+            assert row["wide"] and row["binary"] == bins["pv8"]
+            k = (0, row["rank"], row["layer"], row["context"])
+            old = indexed[k]["metrics"]["pv8"]
+            assert abs(row["vs_c8"]["l2"] - old["l2"]) < 1e-6
+            assert (
+                row["route_diff"] == old["route_diff"] and row["contract"]["l2"] < 0.01
+            )
+        for c in TAIL:
+            sub = [x for x in rows if x["context"] == c]
+            for k in ("vs_matched", "archive_full", "matched_full", "full", "qk_only"):
+                check[c][k] = audit.aggregate(
+                    [((x["rank"], x["layer"]), x[k]) for x in sub]
+                )
+        out["torch"] = check
+    return out
+
+
+def guarded_panel(inputs, typ, layers):
+    """Full CPU checks of each selected kernel, including the 4 protected layers."""
+    capture = inputs[typ + "_guard_panel"]
+    source = inputs[typ + "_panel_0"]
+    four = inputs[typ + "_matched"]
+    check_arms(capture, inputs[typ])
+    cfg = capture["config"]
+    assert cfg["panel"] == source["config"]["panel"] and cfg["export_all"]
+    assert capture["sha256"] == four["sha256"]
+    assert cfg["names"] == ["pv8", "inner16"] and cfg["wide"] == cfg["mid"]
+    assert set(audit.panel(capture)) == set(cfg["contexts"])
+    base = {
+        (v["rank"], v["layer"], v["context"]): v
+        for v in inputs[typ + "_abl_0"]["records"]
+    }
+    observed = {}
+    for v in capture["records"]:
+        k = (v["rank"], v["layer"], v["context"])
+        assert k not in observed
+        for t in ("pv8", "inner16"):
+            val = v["metrics"][t]
+            assert val["common_fallback_exact"] and val["matched_exact"]
+            assert (
+                not val["flag_diff"]
+                and not val["route_diff"]
+                and not val["matched_diff"]
+            )
+            assert val["l2"] == base[k]["metrics"][t]["l2"]
+        observed[k] = v
+    rows = inputs[typ + "_guard_torch"]
+    assert len(rows) == len(observed)
+    keys = set()
+    for v in rows:
+        k = (v["rank"], v["layer"], v["context"])
+        assert k not in keys and v["rows"] == 8192 and v["heads"] == 16
+        keys.add(k)
+        arm = "inner16" if k[1] in layers else "pv8"
+        assert v["arm"] == arm and v["binary"] == capture["sha256"][arm]
+        assert v["wide"] == cfg["wide"] and v["route_diff"] == 0
+        assert v["contract"]["l2"] < 0.01 and v["vs_c8"]["l2"] < 0.01
+        assert abs(v["vs_c8"]["l2"] - observed[k]["metrics"][arm]["l2"]) < 1e-6
+    assert keys == set(observed)
+    result = {}
+    for c in cfg["contexts"]:
+        summary = {}
+        data = [v for v in rows if v["context"] == c]
+        assert len(data) == 96 and sum(v["arm"] == "inner16" for v in data) == 8
+        for key in ("contract", "vs_c8", "full", "fixed", "archive_full", "qk_only"):
+            summary[key] = audit.aggregate(
+                [((v["rank"], v["layer"]), v[key]) for v in data]
+            )
+        for key in ("pv8", "inner16"):
+            summary[key + "_contract"] = audit.aggregate(
+                [
+                    ((v["rank"], v["layer"]), v["contract"])
+                    for v in data
+                    if v["arm"] == key
+                ]
+            )
+        result[c] = summary
+    return result
+
+
+def score_transfer(inputs, name):
+    """Changing the QK contract does not count towards the main C8 threshold."""
+    d = inputs[name]
+    mid, tail = inputs["mid"], inputs["tail"]
+    cross_check_model(d, mid, tail)
+    cfg = d["pv"]
+    assert cfg["score_grid"] and not cfg["wide"] and cfg["control_sha"] == audit.F16
+    assert cfg["sha"] == inputs["score_pair"]["sha256"]["narrow"]
+    assert cfg["mid_sha"] == inputs["score_pair"]["sha256"]["pv8"]
+    result = {"wide_input_shadow": {}}
+    for c in TAIL:
+        block = [
+            ((w["rank"], v["layer"]), v["wide_control"])
+            for w in d["pv_shadow"]
+            for v in w["checks"]
+            if v["context"] == c
+        ]
+        assert len(block) == 96
+        assert all(v["sha"] == [audit.F16, cfg["mid_sha"]] for k, v in block)
+        summary = audit.aggregate(block)
+        summary["different_reject_bits"] = sum(v["flag_diff"] for k, v in block)
+        summary["rejection_mismatches"] = sum(
+            not v["rejection_exact"] for k, v in block
+        )
+        summary["max_score_change_pct"] = 100 * max(
+            v["score_delta_l2"] for k, v in block
+        )
+        summary["changed_bits_from_changing_qk"] = sum(
+            v["score_flag_diff"] for k, v in block
+        )
+        result["wide_input_shadow"][c] = summary
+    if name == "score_grid":
+        assert d["trajectory_sha256"] == inputs["timing"]["trajectory_sha256"]
+        assert (
+            d["config"]["input_token_sha256"]
+            == inputs["timing"]["config"]["input_token_sha256"]
+        )
+        result["performance"] = audit.model(d, tail, mid)
+    elif name == "score_qa":
+        result["qa"] = audit.qa_results(inputs["qa_bf"], [d], inputs["manifest"])
+    else:
+        raise ValueError(name)
+    return result
+
+
 def collect(inputs, complete):
     mid, tail = inputs["mid"], inputs["tail"]
     check_arms(mid, mid)
@@ -644,6 +909,12 @@ def collect(inputs, complete):
             result.setdefault("standalone_cpu", {})[str(ctx)] = standalone_cpu(
                 inputs[k], inputs[checks], ctx
             )
+    if all(f"wide_panel_{i}" in inputs for i in range(4)):
+        result["wide_panel"] = wide_panel(inputs)
+    if "gate_check" in inputs:
+        result["gate_check"] = gate_audit(inputs)
+    if "score_pair" in inputs:
+        result["score_pair"] = score_pair(inputs)
     if "wide" in inputs:
         result["score_format_diagnostic"] = score_format_test(inputs)
     if "clock" in inputs:
@@ -697,6 +968,14 @@ def collect(inputs, complete):
         ]
     if "mid_ablations" in result and "tail_ablations" in result:
         result["layer_guard_offline"] = layer_guard(inputs)
+    for typ in ("mid", "tail"):
+        if typ + "_guard_torch" in inputs:
+            result.setdefault("guard_torch", {}).update(
+                guarded_panel(inputs, typ, result["layer_guard_offline"]["layers"])
+            )
+    for study in ("score_grid", "score_qa"):
+        if study in inputs:
+            result[study] = score_transfer(inputs, study)
     if "diagnostic_qa" in inputs:
         result["diagnostic_qa"] = diagnostic_qa(
             inputs, mid, tail, result["layer_guard_offline"]

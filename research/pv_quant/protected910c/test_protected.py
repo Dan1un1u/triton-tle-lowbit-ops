@@ -17,25 +17,62 @@ import longbench
 
 
 class Integrity(unittest.TestCase):
-    def test_panel_context(self):
-        from contract import replay_context
-
-        for ctx in (16384, 24576, 32768):
-            cfg = {"standalone_context": ctx, "mid": ctx == 16384, "vendor": True}
-            self.assertEqual(replay_context(cfg, 32768), ctx)
-            with self.assertRaises(AssertionError):
-                replay_context(dict(cfg, standalone_context=None), 32768)
-        for contexts in ([16384], [24576, 32768]):
-            cfg = {
-                "standalone_context": None,
-                "mid": contexts[0] == 16384,
-                "vendor": False,
-                "panel": "sample",
-                "contexts": contexts,
+    def test_grid_requires_same_score_handoff_and_correct_reference(self):
+        cfg = {
+            "layers": list(range(48)),
+            "contexts": [16384, 24576, 32768],
+            "wide": False,
+            "sha": "pv-narrow",
+            "mid_sha": "pv-wide",
+            "center_sha256": "pack",
+        }
+        report = {
+            "config": {
+                "score_pair": True,
+                "wide": True,
+                "overlap": True,
+                "board": 3,
+                "standalone_context": 32768,
+                "center_sha256": "pack",
+            },
+            "completed": True,
+            "sha256": {
+                "s8": "s8",
+                "f16": "f16",
+                "pv8": "pv-wide",
+                "narrow": "pv-narrow",
+            },
+            "ranks": {},
+        }
+        args = SimpleNamespace(board=3)
+        for rank in ("0", "1"):
+            item = report["ranks"][rank] = {
+                "stats": {name: {"repeat": True} for name in ("narrow", "pv8")}
             }
-            self.assertEqual(replay_context(cfg, 32768), max(contexts))
-            with self.assertRaises(AssertionError):
-                replay_context(dict(cfg, mid=not cfg["mid"]), 32768)
+            for case in ("normal", "stress", "boundary"):
+                item[case] = {
+                    arm: {
+                        "reference": ref,
+                        "rejection_exact": True,
+                        "flag_diff": 0,
+                        "error": {"l2": 0.004},
+                    }
+                    for arm, ref in (("narrow", "s8"), ("pv8", "f16"))
+                }
+        live.score_grid_config(args, cfg, report, "s8", "f16")
+        self.assertTrue(cfg["score_grid"])
+        with self.assertRaises(AssertionError):
+            live.score_grid_config(
+                args, dict(cfg, mid_sha="invalid"), report, "s8", "f16"
+            )
+        trial = report["ranks"]["1"]["boundary"]["pv8"]
+        trial["reference"] = "s8"
+        with self.assertRaises(AssertionError):
+            live.score_grid_config(args, cfg, report, "s8", "f16")
+        trial["reference"] = "f16"
+        trial["error"]["l2"] = 0.01
+        with self.assertRaises(AssertionError):
+            live.score_grid_config(args, cfg, report, "s8", "f16")
 
     def test_coverage(self):
         rows = evidence.logical_coverage()
@@ -138,8 +175,10 @@ class Integrity(unittest.TestCase):
             "qa3",
             "qa4",
             "text4",
+            "grid",
+            "qgrid",
         ):
-            natural = variant in ("doc", "doc4", "qa", "qa3", "qa4", "text4")
+            natural = variant in ("doc", "doc4", "qa", "qa3", "qa4", "text4", "qgrid")
             args = SimpleNamespace(
                 heldout=False,
                 transfer=False,
@@ -166,6 +205,9 @@ class Integrity(unittest.TestCase):
             }
             if variant in ("four", "gate", "qa4", "doc4", "text4"):
                 cfg["float_layers"] = [0, 1, 42, 43]
+            if variant in ("grid", "qgrid"):
+                cfg["score_grid"] = True
+                args.rounds = 0 if natural else 24
             if variant == "gate":
                 cfg["gate_check"] = True
                 args.rounds = 0
@@ -179,25 +221,29 @@ class Integrity(unittest.TestCase):
                 live.patch(SimpleNamespace(replace_once=replace), stage, args, cfg)
                 code = (stage / "bench_c8_vllm_32k.py").read_text()
                 self.assertEqual("orders[i % 6]" in code, variant == "three")
-                self.assertEqual("orders[i % 24]" in code, variant in ("gate", "four"))
+                self.assertEqual(
+                    "orders[i % 24]" in code, variant in ("gate", "four", "grid")
+                )
                 self.assertEqual("gate_check_completed" in code, variant == "gate")
                 self.assertEqual(
                     "documents_completed" in code, variant in ("doc", "doc4")
                 )
                 self.assertEqual(
                     "retrieval_completed" in code,
-                    variant in ("qa", "qa3", "qa4", "text4"),
+                    variant in ("qa", "qa3", "qa4", "text4", "qgrid"),
                 )
                 self.assertEqual("orders[case % 6]" in code, variant == "qa3")
                 self.assertEqual('print("QA3"' in code, variant == "qa3")
                 self.assertEqual(
-                    "orders[case % 24]" in code, variant in ("qa4", "text4")
+                    "orders[case % 24]" in code, variant in ("qa4", "text4", "qgrid")
                 )
                 self.assertEqual("text_score=stop(" in code, variant == "text4")
                 self.assertEqual(
                     "i in pv_cfg['float_layers']" in code,
                     variant in ("four", "gate", "qa4", "doc4", "text4"),
                 )
+                self.assertEqual('print("SCORE4"' in code, variant == "qgrid")
+                self.assertEqual("mode=='wide'" in code, variant in ("grid", "qgrid"))
                 if natural:
                     self.assertNotIn(tag, code)
                 else:
@@ -237,6 +283,26 @@ class Integrity(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec("torch"), "CPU torch required")
 class Arithmetic(unittest.TestCase):
+    def test_panel_context(self):
+        from contract import replay_context
+
+        for ctx in (16384, 24576, 32768):
+            cfg = {"standalone_context": ctx, "mid": ctx == 16384, "vendor": True}
+            self.assertEqual(replay_context(cfg, 32768), ctx)
+            with self.assertRaises(AssertionError):
+                replay_context(dict(cfg, standalone_context=None), 32768)
+        for contexts in ([16384], [24576, 32768]):
+            cfg = {
+                "standalone_context": None,
+                "mid": contexts[0] == 16384,
+                "vendor": False,
+                "panel": "sample",
+                "contexts": contexts,
+            }
+            self.assertEqual(replay_context(cfg, 32768), max(contexts))
+            with self.assertRaises(AssertionError):
+                replay_context(dict(cfg, mid=not cfg["mid"]), 32768)
+
     def test_text_log_likelihood(self):
         import torch
 
@@ -261,7 +327,8 @@ class Arithmetic(unittest.TestCase):
 
     def test_protected_layer_reference(self):
         import torch
-        from contract import guarded_reference, reference, score_reference, affine_input
+
+        from contract import affine_input, guarded_reference, reference, score_reference
 
         rng = torch.Generator().manual_seed(6435)
         scale = torch.tensor([0.00072, 0.001])

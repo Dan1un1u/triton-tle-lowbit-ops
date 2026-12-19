@@ -356,6 +356,96 @@ def add_dense_audit(m, stage, bench):
     )
 
 
+def patch_score_grid(m, bench, dispatcher, *, qa):
+    """Frozen/mixed PV x narrow/wide Fixpipe scores, no layer or cache changes.
+
+    Reuse the validated 16K binaries at 24K/32K only after matching the 32K
+    standalone grid by hash. Keep every label distinct from the layer policy.
+    """
+    m.replace_once(
+        dispatcher,
+        "live_probe.MODE != 'int8'",
+        "live_probe.MODE not in ('int8','wide')",
+    )
+    m.replace_once(
+        bench,
+        '0 if label.startswith("pv-int8-") else LAYERS',
+        '0 if label.startswith(("pv-int8-","pv-wide-")) else LAYERS',
+    )
+    m.replace_once(
+        bench,
+        '"pv16" if label.startswith("pv-int8-") else "f16"',
+        '"pv16" if label.startswith(("pv-int8-","pv-wide-")) else "f16"',
+    )
+    for c in (24576, 32768):
+        s = f'"{c}": state["shared_ids"]['
+        m.replace_once(bench, s, s + '"pv16" if label.startswith("pv-wide-") else ')
+    m.replace_once(
+        bench,
+        "    modes = (pv_cfg.get('control','frozen'),'int8')",
+        '    from itertools import permutations\n    modes = ("frozen","matched","int8","wide")\n    orders = tuple(permutations(modes))',
+    )
+    m.replace_once(
+        bench,
+        "else pv_cfg['mid_sha' if c==16384 else 'sha']) for i,c,h in s['hits'])",
+        "else pv_cfg['mid_sha' if (c==16384 or mode=='wide') else 'sha']) for i,c,h in s['hits'])",
+    )
+    if qa:
+        m.replace_once(
+            bench,
+            '            order = ("frozen","int8") if case%2==0 else ("int8","frozen")',
+            '            order = orders[case % 24]\n            result["order"] = list(order)',
+        )
+        m.replace_once(
+            bench,
+            """print("RECALL",case,result['frozen']['correct'],result['int8']['correct'],flush=True)""",
+            'print("SCORE4",case,*(result[x]["correct"] for x in modes),flush=True)',
+        )
+        m.replace_once(
+            bench,
+            "            report['retrieval'].append(result)",
+            """                result[mode]["handoffs"] = [
+                    [sum(h==pv_cfg[k] for _,_,h in w["hits"]) for k in ("control_sha","sha","mid_sha")]
+                    for w in proof]
+            report['retrieval'].append(result)""",
+        )
+        m.replace_once(
+            bench.parent / "run.sh", "20s 7200s docker run", "20s 9600s docker run"
+        )
+    else:
+        m.replace_once(
+            bench,
+            "            order = modes if i % 2 == 0 else modes[::-1]",
+            "            order = orders[i % 24]",
+        )
+
+
+def score_grid_config(args, cfg, report, baseline, f16):
+    """Fail closed on a mislabeled score interface or mismatched center ABI."""
+    assert not cfg["wide"] and cfg["layers"] == list(range(48))
+    assert cfg["contexts"] == [16384, 24576, 32768]
+    c = report["config"]
+    assert c["score_pair"] and c["wide"] and c["overlap"] and report["completed"]
+    assert c["board"] == args.board and c["standalone_context"] == 32768
+    assert c["center_sha256"] == cfg["center_sha256"]
+    assert report["sha256"] == {
+        "s8": baseline,
+        "f16": f16,
+        "pv8": cfg["mid_sha"],
+        "narrow": cfg["sha"],
+    }
+    assert len(set(report["sha256"].values())) == 4
+    for rank in ("0", "1"):
+        data = report["ranks"][rank]
+        for arm, ref in (("narrow", "s8"), ("pv8", "f16")):
+            assert data["stats"][arm]["repeat"]
+            for case in ("normal", "stress", "boundary"):
+                trial = data[case][arm]
+                assert trial["reference"] == ref and trial["rejection_exact"]
+                assert not trial["flag_diff"] and 0 <= trial["error"]["l2"] < 0.01
+    cfg.update(score_grid=True, control_sha=f16)
+
+
 def patch_three_way(m, bench, dispatcher, *, qa=False, shadow=False):
     """Compare frozen C8, protected pages and the same kernel using half on every page.
 
@@ -705,7 +795,9 @@ def patch(m, stage, args, cfg):
             m.replace_once(
                 stage / "run.sh",
                 "20s 1000s docker run",
-                "20s 7200s docker run" if args.three_way else "20s 4800s docker run",
+                "20s 7200s docker run"
+                if args.three_way or cfg.get("score_grid")
+                else "20s 4800s docker run",
             )
             m.replace_once(stage / "run.sh", "flock -w 1600 9", "flock -w 5400 9")
         m.replace_once(b, key, alternate + key)
@@ -724,7 +816,7 @@ def patch(m, stage, args, cfg):
     # Always run the initial C8 audits and capture with the frozen dispatch.
     control = (
         '("f16" if label.startswith("pv-matched-") else "s8")'
-        if args.matched or cfg.get("compare_natural")
+        if args.matched or cfg.get("compare_natural") or cfg.get("score_grid")
         else '"s8"'
     )
     for context in (24576, 32768):
@@ -744,6 +836,8 @@ def patch(m, stage, args, cfg):
     m.replace_once(
         stage / "run.sh", "FLAGOS_32K_ROUNDS=12", f"FLAGOS_32K_ROUNDS={args.rounds}"
     )
+    if cfg.get("score_grid"):
+        patch_score_grid(m, b, d, qa=bool(args.recall))
     if args.three_way:
         patch_three_way(m, b, d, qa=bool(args.recall), shadow=args.document_check)
         if cfg.get("float_layers") and not args.document_check:
@@ -863,7 +957,36 @@ def main():
         action="store_true",
         help="Untimed four-way audits of the full layer 0 and 47 SwiGLU in the Fixpipe rounding order.",
     )
+    cli.add_argument(
+        "--score-grid",
+        type=Path,
+        help="WORK from --score-pair. Run the two-by-two score/PV comparison, without layer guards.",
+    )
     args = cli.parse_args()
+    if args.score_grid and (
+        not args.mid
+        or not args.no_expand
+        or args.three_way
+        or args.four_way
+        or args.gate_check
+        or args.teacher
+        or args.capture
+        or args.shift
+        or args.transfer
+        or args.heldout
+        or args.raw
+        or args.natural
+        or args.matched
+        or args.continuation
+        or args.direct_v
+        or args.document_check
+        or args.name != "pv8"
+        or (not args.longbench and not args.recall and args.rounds != 24)
+    ):
+        cli.error(
+            "--score-grid needs --mid, --no-expand and either --rounds 24 or standalone scoring"
+        )
+
     if args.gate_check and (
         not args.four_way
         or args.rounds
@@ -1048,6 +1171,14 @@ def main():
         from continuation import FORMAT
 
         cfg["benchmark"] = FORMAT
+    if args.score_grid:
+        score_grid_config(
+            args,
+            cfg,
+            m.read(args.score_grid / REPLAY / "report.json"),
+            m.BASELINE,
+            m.F16,
+        )
     if args.mid and cfg["wide"] and cfg["natural"] and not args.recall:
         cfg.update(compare_natural=True, control_sha=m.F16)
     if args.four_way:

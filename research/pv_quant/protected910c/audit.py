@@ -176,6 +176,15 @@ def model(d, tail=None, mid=None):
         assert "inner16" in names and sensitive == [0, 1, 42, 43] and len(samples) == 24
         names.append("guard")
         arms["guard"] = candidate  # dispatch reported by the final layer
+    if d["pv"].get("score_grid"):
+        assert (
+            names == ["frozen", "int8"]
+            and d["pv"]["control_sha"] == F16
+            and len(samples) == 24
+        )
+        names = ["frozen", "matched", "int8", "wide"]
+        arms["matched"] = dict.fromkeys(BASE, F16)
+        arms["wide"] = dict.fromkeys(BASE, candidate["16384"])
     orders = [list(p) for p in permutations(names)]
     previous = None
     previous_gate = None
@@ -239,7 +248,7 @@ def model(d, tail=None, mid=None):
             for w in row["attention_dispatch"]:
                 assert w["context_calls"] == dict.fromkeys(BASE, 48)
                 assert w["last_binaries"] == arms[n]
-                assert w["expanded_layers"] == (48 if n == "frozen" else 0)
+                assert w["expanded_layers"] == (48 if n in ("frozen", "matched") else 0)
     assert len(gates) == 1
     errors = defaultdict(list)
     for w in d["pv_shadow"]:
@@ -256,6 +265,19 @@ def model(d, tail=None, mid=None):
         }
 
     extra = {}
+    if "wide" in names:
+        extra["same_wide_ms"] = compare("matched", "wide")
+        extra["wide_vs_frozen_ms"] = compare("frozen", "wide")
+        extra["score_only_frozen_ms"] = compare("frozen", "matched")
+        extra["score_only_mixed_ms"] = compare("int8", "wide")
+        extra["per_score_quad_ms"] = [
+            [
+                round(row[a][k] * 1e3, 5)
+                for a in names
+                for k in ("prefill_s", "decode_s", "wall_s")
+            ]
+            for row in samples
+        ]
     if "inner16" in names:
         extra["inner_ms"] = compare("inner16", "int8")
         extra["switch_ms"] = compare("frozen", "inner16")
@@ -600,6 +622,13 @@ def qa_results(bf, runs, manifest):
     if layers:
         assert has_control and layers == [0, 1, 42, 43]
         arms.append("guard")
+    grid = runs[0]["pv"].get("score_grid", False)
+    assert all(t["pv"].get("score_grid", False) == grid for t in runs)
+    if grid:
+        assert not (has_control or layers) and all(
+            t["pv"]["control_sha"] == F16 for t in runs
+        )
+        arms = ["frozen", "matched", "int8", "wide"]
     orders = list(permutations(arms))
     rows = []
     for rec in sorted(comparisons, key=lambda x: x["case"]):
@@ -607,7 +636,7 @@ def qa_results(bf, runs, manifest):
         ref = by_index[i]
         key = manifest["rows"][i]
         assert ref["input_token_sha256"] == rec["input_token_sha256"] == key["sha256"]
-        if has_control:
+        if has_control or grid:
             assert tuple(rec["order"]) == orders[i % len(orders)]
         item = {"bf16": ref["bf16"], **{name: rec[name] for name in arms}}
         for name, pred in item.items():
@@ -615,6 +644,14 @@ def qa_results(bf, runs, manifest):
                 assert pred["graph_replays"] == 127 and pred["calls"] == (
                     [0, 0] if name == "frozen" else [144, 144]
                 )
+                if grid:
+                    schedule = {
+                        "frozen": [0, 0, 0],
+                        "matched": [144, 0, 0],
+                        "int8": [0, 96, 48],
+                        "wide": [0, 0, 144],
+                    }[name]
+                    assert pred["handoffs"] == [schedule, schedule]
                 if layers:
                     expected = {
                         "frozen": 0,

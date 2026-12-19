@@ -22,6 +22,8 @@ def select(mode):
         assert CFG.get("teacher") and CFG.get("no_expand")
         if mode == "cached8":
             assert CFG.get("prefix_sha256")
+    elif mode == "wide":
+        assert CFG.get("score_grid") and CFG["no_expand"] and not CFG["wide"]
     elif mode in ("inner16", "guard"):
         if mode == "guard":
             assert CFG["float_layers"] == [0, 1, 42, 43]
@@ -136,8 +138,12 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
         )
 
     if MODE in ("matched", "direct"):
-        assert CFG.get("control") == "matched" or CFG.get("compare_natural")
-        assert CFG["wide"] and eligible(layer, context)
+        assert (
+            CFG.get("control") == "matched"
+            or CFG.get("compare_natural")
+            or CFG.get("score_grid")
+        )
+        assert (CFG["wide"] or CFG.get("score_grid")) and eligible(layer, context)
         assert shared.binary_ids["f16"] == CFG["control_sha"]
         if CFG.get("direct_v") or MODE == "direct":
             from raw_value import pack_raw_bf16
@@ -156,7 +162,7 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
         HITS.append((layer, context, shared.binary_ids["f16"]))
         return result, "f16"
     base = "f16" if context == 16384 else "s8"
-    custom = "pv16" if context == 16384 else "pv"
+    custom = "pv16" if context == 16384 or MODE == "wide" else "pv"
     guard = MODE == "guard" or (MODE == "shadow" and CFG.get("shadow_guard"))
     if MODE == "inner16" or (guard and layer in CFG["float_layers"]):
         custom = "control16" if context == 16384 else "control"
@@ -200,7 +206,7 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
         call(custom, buf, MODE == "shadow")
     assert link.launches == before + 1
     HITS.append((layer, context, shared.binary_ids[custom]))
-    if MODE in ("int8", "cached8", "inner16", "guard"):
+    if MODE in ("int8", "cached8", "inner16", "guard", "wide"):
         return output, custom
     candidate = shared.reject_flags.cpu().bool()
     reject = ~candidate.all(1)
@@ -224,6 +230,44 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
         "p99": float(errors.quantile(0.99)),
         "max_row": float(errors.max()),
     }
+    if CFG.get("score_grid") and context != 16384:
+        # Keep the narrow frozen output as the only input to the next layer.
+        # Additional same-score comparisons happen only in the untimed shadow.
+        assert shared.binary_ids["f16"] == CFG["control_sha"]
+        assert shared.binary_ids["pv16"] == CFG["mid_sha"]
+        wide_ref, wide_buf = torch.empty_like(output), torch.empty_like(output)
+        call("f16", wide_ref, True)
+        wide_flags = shared.reject_flags.cpu().bool()
+        prior = shared.links["pv16"].launches
+        expanded = shared.values_bf16
+        try:
+            shared.values_bf16 = shared.pv_poison
+            call("pv16", wide_buf, True)
+        finally:
+            shared.values_bf16 = expanded
+        assert shared.links["pv16"].launches == prior + 1
+        computed = shared.reject_flags.cpu().bool()
+        wr, wb = _cpu(wide_ref).float(), _cpu(wide_buf).float()
+        assert torch.isfinite(wr).all() and torch.isfinite(wb).all()
+        sel = (
+            (~computed.all(1))
+            .view(8, 128)
+            .T.repeat_interleave(64, 0)
+            .repeat_interleave(2, 1)
+        )
+        energy = float(wr.square().sum())
+        assert energy > 0
+        row["wide_control"] = {
+            "sha": [shared.binary_ids["f16"], shared.binary_ids["pv16"]],
+            "sq_error": float((wb - wr).square().sum()),
+            "sq_norm": energy,
+            "l2": float((wb - wr).square().sum() / energy) ** 0.5,
+            "rejects": int((~computed.all(1)).sum()),
+            "flag_diff": int((wide_flags != computed).sum()),
+            "rejection_exact": wb[sel].equal(wr[sel]),
+            "score_delta_l2": float((wr - ref).square().sum() / n.sum()) ** 0.5,
+            "score_flag_diff": int((wide_flags != flags).sum()),
+        }
     if CFG.get("natural"):
         # Outside timed requests. Compare the host replay against the actual
         # worker's BF16 tensor after all guarded rows have been overwritten.
