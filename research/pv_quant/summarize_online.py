@@ -1059,6 +1059,164 @@ def retrieval_repeat(old, repeat):
     return ret
 
 
+def retrieval_window_controls(historical, rechecked, controlled):
+    """Compare free generation at fixed page boundaries without duplicating prompts.
+
+    Frozen is repeated on every engine. The fixed historical prompt set was
+    already scored before these checks; separate the first 120 and newer 96
+    and never treat repeated generations as independent samples.
+    """
+    inputs, prior, new = {}, {}, {}
+    for run in historical.values():
+        for i, signature in run["inputs"].items():
+            k = run["start"] + i
+            assert inputs.setdefault(k, signature) == signature
+            entry = prior.setdefault(k, {})
+            for arm, rows in run["generations"].items():
+                assert arm not in entry
+                entry[arm] = rows[i]
+    # Reuse exactly the same select / frozen pair used in retrieval_repeat.
+    for run in rechecked.values():
+        assert set(run["generations"]) == {"full_select", "frozen"}
+        for i, signature in run["inputs"].items():
+            k = run["start"] + i
+            assert k < 120 and inputs[k] == signature
+            assert "full_select" not in prior[k]
+            prior[k].update({a: rows[i] for a, rows in run["generations"].items()})
+
+    for run in controlled.values():
+        arms = {"frozen", "full_windowbf"}
+        if run["start"] < 120:
+            arms.add("full_reserve")
+        assert set(run["generations"]) == arms
+        for i, signature in run["inputs"].items():
+            k = run["start"] + i
+            assert k not in new and inputs[k] == signature
+            new[k] = {a: rows[i] for a, rows in run["generations"].items()}
+    if set(new) != set(range(216)):
+        return {"complete": False, "captured": len(new)}
+    assert set(prior) == set(new)
+    assert len({v[0] for v in inputs.values()}) == 216
+    keys = (
+        "bf16",
+        "frozen",
+        "full_windowbf",
+        "full_select",
+        "full_reserve",
+        "full_wide45",
+    )
+    matched = []
+    diff_output, diff_score = [], []
+    for k in range(216):
+        old, ctrl = prior[k], new[k]
+        if old["frozen"]["token_hash"] != ctrl["frozen"]["token_hash"]:
+            diff_output.append(k)
+        if old["frozen"]["ordered"] != ctrl["frozen"]["ordered"]:
+            diff_score.append(k)
+        assert k < 120 or "full_reserve" not in ctrl
+        combined = {**old, **ctrl}
+        matched.append({a: combined[a] for a in keys})
+
+    def compare(group, arm, ref):
+        lhs = [x[arm] for x in group]
+        rhs = [x[ref] for x in group]
+        sides = [
+            (m, n)
+            for x, y in zip(lhs, rhs, strict=True)
+            for m, n in zip(x["ordered"], y["ordered"], strict=True)
+        ]
+        return {
+            "recovered": sum(a and not b for a, b in sides),
+            "lost": sum(b and not a for a, b in sides),
+            "earlier_termination": sum(
+                x["tokens_before_eos"] < y["tokens_before_eos"]
+                for x, y in zip(lhs, rhs, strict=True)
+            ),
+            "identical_128_token_sequence": sum(
+                x["token_hash"] == y["token_hash"]
+                for x, y in zip(lhs, rhs, strict=True)
+            ),
+            "ordered_delta": paired_distribution(
+                [v["correct"] / 8 for v in lhs], [v["correct"] / 8 for v in rhs]
+            ),
+        }
+
+    def summarize(lo, hi):
+        group = matched[lo:hi]
+        per_arm = {}
+        for arm in keys:
+            entries = [x[arm] for x in group]
+            per_arm[arm] = {
+                "ordered": sum(x["correct"] for x in entries),
+                "unordered": sum(x["retrieved"] for x in entries),
+                "exact": sum(int(x["exact"]) for x in entries),
+                "by_format": [
+                    sum(x["correct"] for i, x in enumerate(entries, lo) if i % 3 == fmt)
+                    for fmt in range(3)
+                ],
+                "by_position": [
+                    sum(
+                        hit
+                        for x in entries
+                        for loc, hit in zip(x["positions"], x["ordered"], strict=True)
+                        if loc // 4096 == band
+                    )
+                    for band in range(8)
+                ],
+                "answer_count_not_eight": sum(
+                    len(x["predicted"]) != 8 for x in entries
+                ),
+            }
+        comparisons = {}
+        for left, right in (
+            ("full_windowbf", "frozen"),
+            ("full_select", "full_windowbf"),
+            ("full_reserve", "frozen"),
+            ("full_reserve", "full_select"),
+            ("full_select", "frozen"),
+        ):
+            v = compare(group, left, right)
+            assert (
+                v["recovered"] - v["lost"]
+                == per_arm[left]["ordered"] - per_arm[right]["ordered"]
+            )
+            comparisons[left + "_vs_" + right] = v
+        # One bit per correct answer, in order frozen / windowbf / select.
+        transitions = {f"{i:03b}": 0 for i in range(8)}
+        for row in group:
+            for hit in zip(
+                *(
+                    row[k]["ordered"]
+                    for k in ("frozen", "full_windowbf", "full_select")
+                ),
+                strict=True,
+            ):
+                transitions["".join(str(int(b)) for b in hit)] += 1
+        assert sum(transitions.values()) == 8 * len(group)
+        return {
+            "requests": len(group),
+            "targets": 8 * len(group),
+            "arms": per_arm,
+            "contrasts": comparisons,
+            "hit_patterns": transitions,
+        }
+
+    return {
+        "complete": True,
+        "captured": 216,
+        "changed_frozen_output": diff_output,
+        "changed_frozen_score": diff_score,
+        "groups": {
+            name: summarize(lo, hi)
+            for name, lo, hi in (
+                ("earlier120", 0, 120),
+                ("new96", 120, 216),
+                ("unique216", 0, 216),
+            )
+        },
+    }
+
+
 def sensitivity_screen(rows):
     """Pilot on two real inputs. Not a complete tensor grid."""
     wanted = {
@@ -1270,6 +1428,7 @@ def main():
     methods = {
         "recall": recall,
         "repeat_recall": recall,
+        "matched_recall": recall,
         "sensitivity": sensitivity_screen,
         "scheduling": scheduling_screen,
         "replay": replay,
@@ -1336,6 +1495,10 @@ def main():
             result["retrieval_recheck"] = retrieval_repeat(
                 result["recall"], result["repeat_recall"]
             )
+    if result.get("matched_recall"):
+        result["retrieval_control"] = retrieval_window_controls(
+            result["recall"], result["repeat_recall"], result["matched_recall"]
+        )
     enrich(result)
     args.out.write_text(
         json.dumps(

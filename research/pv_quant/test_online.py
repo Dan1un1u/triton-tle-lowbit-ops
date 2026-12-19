@@ -357,6 +357,110 @@ class TestOnlinePV(unittest.TestCase):
         )
         self.assertEqual(ordered, g["new96"]["full_select"]["ordered"])
 
+    def test_retrieval_control_accounting(self):
+        if __package__:
+            from .summarize_online import retrieval_window_controls
+        else:
+            from summarize_online import retrieval_window_controls
+        signature = ["test-input", ["000001"] * 8, list(range(8))]
+        orig = {
+            "start": 0,
+            "inputs": {0: signature},
+            "generations": {"frozen": {0: {}}},
+        }
+        ctrl = {
+            "start": 0,
+            "inputs": {0: signature},
+            "generations": {
+                name: {0: {}} for name in ("full_windowbf", "full_reserve", "frozen")
+            },
+        }
+        result = retrieval_window_controls({"a": orig}, {}, {"b": ctrl})
+        self.assertEqual(result, {"complete": False, "captured": 1})
+        with self.assertRaises(AssertionError):
+            retrieval_window_controls({"a": orig}, {}, {"b": ctrl, "duplicate": ctrl})
+        with self.assertRaises(AssertionError):
+            retrieval_window_controls(
+                {"a": orig},
+                {},
+                {"b": {**ctrl, "inputs": {0: ["wrong-input", *signature[1:]]}}},
+            )
+        with self.assertRaises(AssertionError):
+            retrieval_window_controls(
+                {"a": orig},
+                {},
+                {
+                    "b": {
+                        **ctrl,
+                        "generations": {
+                            k: v
+                            for k, v in ctrl["generations"].items()
+                            if k != "frozen"
+                        },
+                    }
+                },
+            )
+
+    def test_matched_retrieval_report(self):
+        path = Path(__file__).with_name("online_results.json")
+        if not path.exists():
+            self.skipTest("No consolidated artifact yet")
+        d = json.loads(path.read_text(encoding="utf-8"))
+        if "matched_recall" not in d:
+            self.skipTest("The artifact predates the generation controls")
+        x = d["retrieval_control"]
+        self.assertTrue(x["complete"])
+        self.assertEqual(x["captured"], 216)
+        self.assertTrue(
+            set(x["changed_frozen_score"]) <= set(x["changed_frozen_output"])
+        )
+        self.assertEqual(len(d["matched_recall"]), 7)
+        groups = x["groups"]
+        for k, g in groups.items():
+            self.assertEqual(g["targets"], 8 * g["requests"])
+            self.assertEqual(sum(g["hit_patterns"].values()), g["targets"])
+            self.assertEqual(len(g["arms"]), 6)
+            self.assertEqual(len(g["contrasts"]), 5)
+            for arm, v in g["arms"].items():
+                self.assertEqual(v["ordered"], sum(v["by_format"]))
+                self.assertEqual(v["ordered"], sum(v["by_position"]))
+                self.assertLessEqual(v["ordered"], v["unordered"])
+                if arm in ("full_select", "full_wide45", "bf16") or (
+                    arm == "frozen" and not x["changed_frozen_output"]
+                ):
+                    initial = d["retrieval_recheck"]["groups"][k][arm]
+                    for metric in (
+                        "ordered",
+                        "exact",
+                        "unordered",
+                        "by_position",
+                        "by_format",
+                    ):
+                        self.assertEqual(v[metric], initial[metric])
+            for idx, key in enumerate(("frozen", "full_windowbf", "full_select")):
+                self.assertEqual(
+                    sum(v for mask, v in g["hit_patterns"].items() if mask[idx] == "1"),
+                    g["arms"][key]["ordered"],
+                )
+            for pair, values in g["contrasts"].items():
+                lhs, rhs = pair.split("_vs_")
+                delta = g["arms"][lhs]["ordered"] - g["arms"][rhs]["ordered"]
+                self.assertEqual(delta, values["recovered"] - values["lost"])
+                self.assertAlmostEqual(
+                    delta / g["targets"], values["ordered_delta"]["mean_delta"]
+                )
+                self.assertEqual(values["ordered_delta"]["n"], g["requests"])
+        for key, row in groups["unique216"]["arms"].items():
+            for field in ("ordered", "unordered", "exact"):
+                self.assertEqual(
+                    row[field],
+                    sum(groups[k]["arms"][key][field] for k in ("earlier120", "new96")),
+                )
+        self.assertEqual(
+            groups["new96"]["arms"]["full_reserve"]["ordered"],
+            d["retrieval_summary"]["window_test"]["full_reserve"]["ordered"],
+        )
+
     def test_recall_parser(self):
         if __package__:
             from .recall import score
