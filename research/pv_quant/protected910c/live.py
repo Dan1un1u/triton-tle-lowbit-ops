@@ -126,6 +126,33 @@ SHADOW = """
         return
 """
 
+DOCUMENT_PHASE = """
+        from recall import input_rows
+        from e2e_bench_common import token_hash
+        report["shadow_only"] = True
+        report["diagnostic"] = "Full-tensor shadow checks only. No timing or scoring."
+        report["document_checks"] = []
+        ranges = [(i,1) for i in pv_cfg["documents"]]
+        for case,_,(prompt,_,meta) in input_rows(ranges):
+            ids = prompt
+            assert len(ids) == 32768 and token_hash(ids) == meta["sha256"]
+            enable(engine,'flagos_select_pv','shadow')
+            before = get_test_workers("arg_cache")
+            sample = run(candidate, f"pv-doc-{case}")
+            proofs = validate("shadow")
+            after = sorted(get_workers(engine, "flagos_host_decode_status"), key=lambda x:x["rank"])
+            for left,right in zip(before,after,strict=True):
+                assert right["graph_calls"] - left["graph_calls"] == 127
+                assert right["graph_fallbacks"] == left["graph_fallbacks"]
+            row=dict(case=case,input_token_sha256=token_hash(prompt),proofs=proofs,
+                     graph_replays=127,output_token_sha256=sample['output_token_sha256'])
+            report["document_checks"].append(row)
+            print("PV_DOC",case,len(proofs),max(x["l2"] for w in proofs for x in w["checks"]),flush=True)
+            write(output,report)
+        assert [x["case"] for x in report["document_checks"]] == pv_cfg["documents"]
+        report["documents_completed"] = True
+"""
+
 RECALL_PHASE = """
         from recall import input_rows, score
         from e2e_bench_common import token_hash
@@ -258,6 +285,57 @@ def add_gate_reference(m, stage):
         gate,
         "relative_l2=error, preact_l2=half_error,",
         "relative_l2=error, fixpipe_order_l2=pv_error, scale_delta=scale_delta, projection_error=projection_error, preact_l2=half_error,",
+    )
+
+
+def patch_three_way(m, bench, dispatcher):
+    """Compare frozen C8, protected pages and the same kernel using half on every page.
+
+    Reuse a single Center allocation for both new arms. All six orders are equally
+    frequent over measured triples. No changes to the trajectory or graph replay.
+    """
+    anchor = '        binaries["pv16"] = Path("/mid-ab/pv16.o")'
+    m.replace_once(
+        dispatcher,
+        anchor,
+        anchor + '\n        binaries["control"] = Path("/mid-ab/control.o")'
+        '\n        binaries["control16"] = Path("/mid-ab/control16.o")',
+    )
+    m.replace_once(
+        dispatcher,
+        "expanded = stage_value and live_probe.MODE != 'int8'",
+        "expanded = stage_value and live_probe.MODE not in ('int8','inner16')",
+    )
+    m.replace_once(
+        bench,
+        '0 if label.startswith("pv-int8-") else LAYERS',
+        '0 if label.startswith(("pv-int8-","pv-inner16-")) else LAYERS',
+    )
+    m.replace_once(
+        bench,
+        '"pv16" if label.startswith("pv-int8-") else "f16"',
+        '"pv16" if label.startswith("pv-int8-") else "control16" if label.startswith("pv-inner16-") else "f16"',
+    )
+    for c in (24576, 32768):
+        tag = f'"{c}": state["shared_ids"]['
+        m.replace_once(
+            bench, tag, tag + '"control" if label.startswith("pv-inner16-") else '
+        )
+    m.replace_once(
+        bench,
+        "    modes = (pv_cfg.get('control','frozen'),'int8')",
+        '    from itertools import permutations\n    modes = ("frozen","inner16","int8")\n    orders = tuple(permutations(modes))',
+    )
+    m.replace_once(
+        bench,
+        "            order = modes if i % 2 == 0 else modes[::-1]",
+        "            order = orders[i % 6]",
+    )
+    m.replace_once(
+        bench,
+        "else pv_cfg['mid_sha' if c==16384 else 'sha']) for i,c,h in s['hits'])",
+        "else pv_cfg['inner_mid_sha' if c==16384 else 'inner_sha'] if mode=='inner16' "
+        "else pv_cfg['mid_sha' if c==16384 else 'sha']) for i,c,h in s['hits'])",
     )
 
 
@@ -407,6 +485,11 @@ def patch(m, stage, args, cfg):
         + (TEACHER_METHODS if cfg.get("teacher") else "")
         + "    def flagos_prefill_swiglu_only(",
     )
+    if args.private and not args.recall:
+        # A natural-generation job ahead of this private replay may occupy
+        # the same board for over 30 minutes. Keep the per-job timeout and
+        # device checks intact while extending only this private queue wait.
+        m.replace_once(stage / "run.sh", "flock -w 1600 9", "flock -w 5400 9")
     if args.heldout or args.natural:
         # A different prompt cannot use the pinned continuation. Finish the
         # untimed natural-generation check before constructing FixedRequestReplay.
@@ -469,7 +552,8 @@ def patch(m, stage, args, cfg):
             # Benchmark execution is unchanged until after the pinned calibration
             # and candidate shadow pass. Test completions are always unconstrained.
             alternate = SHADOW.replace(
-                "        report['shadow_only'] = True", RECALL_PHASE
+                "        report['shadow_only'] = True",
+                DOCUMENT_PHASE if args.document_check else RECALL_PHASE,
             )
             if args.longbench:
                 alternate = alternate.replace(
@@ -515,6 +599,8 @@ def patch(m, stage, args, cfg):
     m.replace_once(
         stage / "run.sh", "FLAGOS_32K_ROUNDS=12", f"FLAGOS_32K_ROUNDS={args.rounds}"
     )
+    if args.three_way:
+        patch_three_way(m, b, d)
     for f in (b, d):
         compile(f.read_text(), str(f), "exec")
 
@@ -596,7 +682,36 @@ def main():
         help="Untimed, 32K retrieval probes shared with T150",
     )
     cli.add_argument("--longbench", type=Path, help="Prepared 32K task directory")
+    cli.add_argument(
+        "--document-check",
+        action="store_true",
+        help="Untimed. One real shadow request per LongBench domain-length cell.",
+    )
+    cli.add_argument(
+        "--three-way",
+        action="store_true",
+        help="Balance all orders of frozen C8, new all-FP16 PV, new mixed PV. Supply two --float-control replay directories.",
+    )
     args = cli.parse_args()
+    if args.three_way and (
+        not args.no_expand
+        or not args.mid
+        or args.name != "pv8"
+        or args.matched
+        or args.direct_v
+        or args.rounds not in (6, 12, 18, 24, 30)
+        or args.recall
+        or args.longbench
+    ):
+        cli.error(
+            "--three-way requires --mid --no-expand and a positive multiple of six rounds"
+        )
+    if args.document_check and (
+        not args.longbench or args.recall or not args.no_expand or not args.mid
+    ):
+        cli.error(
+            "--document-check requires --longbench, --no-expand and --mid with no --recall"
+        )
     total = 216
     if args.longbench:
         from longbench import check
@@ -719,6 +834,33 @@ def main():
         cfg["shift"] = True
     if args.mid and cfg["wide"] and cfg["natural"] and not args.recall:
         cfg.update(compare_natural=True, control_sha=m.F16)
+    if args.three_way:
+        for path, key, file in [
+            (source, "inner_sha", "control.o"),
+            (second, "inner_mid_sha", "control16.o"),
+        ]:
+            pair = m.read(path.parent / "report.json")
+            assert pair["config"]["names"] == ["pv8", "inner16"]
+            binary = path / "inner16.o"
+            cfg[key] = m.digest(binary)
+            assert cfg[key] == pair["sha256"]["inner16"] != pair["sha256"]["pv8"]
+            for rec in pair["ranks"].values():
+                assert (
+                    rec["stats"]["inner16"]["repeat"]
+                    and rec["stats"]["inner16"]["l2"] < 0.01
+                )
+                for case in ("normal", "stress", "boundary"):
+                    assert (
+                        not rec[case]["inner16"]["flag_diff"]
+                        and rec[case]["inner16"]["rejection_exact"]
+                    )
+            shutil.copyfile(binary, stage / file)
+    if args.document_check:
+        from longbench import shadow_cases
+
+        cases = shadow_cases(check(args.longbench))
+        assert total == 387 and len(cases) == 17
+        cfg["documents"] = cases
     if args.teacher:
         if not cfg.get("compare_natural"):
             cli.error("--teacher needs FP16 scores at all three positions")
@@ -742,7 +884,11 @@ def main():
     final = m.read(out / "paired/c8-result.json")
     assert final["pv"] == cfg and len(final["pv_shadow"]) == 2
     assert final.get("completed") if args.rounds else final.get("shadow_only")
-    if args.recall:
+    if args.document_check:
+        assert final["documents_completed"] and len(final["document_checks"]) == len(
+            cfg["documents"]
+        )
+    elif args.recall:
         assert (
             final["retrieval_completed"] and len(final["retrieval"]) == args.recall[1]
         )

@@ -163,6 +163,10 @@ extern "C" [aicore] __attribute__((always_inline)) void _mlir_ciface_flagos_page
     auto *storage = slot(address(workspace), core, band);
     auto *probability = storage + ScoreBytes;
     auto *value = reinterpret_cast<__gm__ int8_t *>(address(values));
+#ifdef PV_INNER_FLOAT
+    protected_product(storage, value, band, kvhead);
+    return;
+#else
     if (protect(band, visible)) {
         protected_product(storage, value, band, kvhead);
         return;
@@ -179,6 +183,7 @@ extern "C" [aicore] __attribute__((always_inline)) void _mlir_ciface_flagos_page
     copy_matrix_cc_to_gm(result, reinterpret_cast<__cc__ int32_t *>(65536), 0, Dim, TileRows, Dim, TileRows,
                          0, QuantMode_t::DEQF16, 0, false, true);
     pipe_barrier(PIPE_ALL);
+#endif
 }
 
 // One 128x128 QK accumulation and one 128x128 PV accumulation reside in L0C.
@@ -264,6 +269,9 @@ namespace {
     }
 } // namespace
 
+#ifdef PV_INNER_FLOAT
+#include "c8_inner_float_control.cce"
+#endif
 extern "C" [aicore]
     __attribute__((always_inline)) void
     _mlir_ciface_flagos_paged_pv_mix(Bytes *key, View<__gm__ __bf16 *> *values, Bytes *workspace,
@@ -287,6 +295,20 @@ extern "C" [aicore]
 #endif
         bool first = band == 3 + PV_FIRST;
         bool last = (band + 1) * LD >= visible;
+#ifdef PV_INNER_FLOAT
+        auto *hv = reinterpret_cast<__gm__ __fp16 *>(
+            reinterpret_cast<__gm__ int8_t *>(address(values)) + ValueHalfOffset)
+            + (prev * KeyHeads + kvhead) * LD * Dim;
+#pragma unroll
+        for (int i = 0; i < 4; ++i) {
+            float_stripe(score, k, reinterpret_cast<__gm__ uint16_t *>(prob), hv, i, first, last);
+        }
+        set_flag(PIPE_M, PIPE_FIX, EVENT_ID1);
+        wait_flag(PIPE_M, PIPE_FIX, EVENT_ID1);
+        auto *result = reinterpret_cast<__gm__ __fp16 *>(prob + ProbBytes);
+        copy_matrix_cc_to_gm(result, reinterpret_cast<__cc__ float *>(65536), 0, 128, 128, 128, 128, 0,
+                             QuantMode_t::F322F16, 0, false, true);
+#else
 #pragma unroll
         for (int i = 0; i < 4; ++i) {
             fused_stripe(score, k, prob, v, i, first, i == 0, last, bias);
@@ -298,6 +320,7 @@ extern "C" [aicore]
         copy_matrix_cc_to_gm(result, reinterpret_cast<__cc__ int32_t *>(65536), 0, 128, 128, 128, 128, 0,
                              QuantMode_t::DEQF16, 0, false, true);
         set_quant_pre(ScoreScale);
+#endif
         if (last)
             pipe_barrier(PIPE_ALL);
         else

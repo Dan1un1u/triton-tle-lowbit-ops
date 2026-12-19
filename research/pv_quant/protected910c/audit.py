@@ -11,6 +11,7 @@ import json
 import math
 import random
 from collections import defaultdict
+from itertools import permutations
 from pathlib import Path
 from statistics import mean, median
 
@@ -83,6 +84,15 @@ def setup_check(cfg):
         and cfg["output_tokens"] == 128
     )
     assert cfg["prefill_chunk"] == 32768 and cfg["config"]["tensor_parallel_size"] == 2
+    assert cfg["versions"]["vllm"] == "0.20.2"
+    assert cfg["config"]["dtype"] == "bfloat16"
+    assert cfg["config"]["block_size"] == 128 and cfg["config"]["max_num_seqs"] == 1
+    assert cfg["config"]["enable_chunked_prefill"]
+    assert cfg["config"]["max_num_batched_tokens"] == 32768
+    assert cfg["config"]["compilation_config"] == {
+        "cudagraph_mode": "FULL_DECODE_ONLY",
+        "cudagraph_capture_sizes": [1],
+    }
     assert (
         not cfg["config"]["enforce_eager"]
         and not cfg["config"]["enable_prefix_caching"]
@@ -150,9 +160,23 @@ def model(d, tail=None, mid=None):
     samples = d["samples"]
     names = ["frozen", "int8"]
     assert len(samples) >= 2
+    arms = {"frozen": BASE, "int8": candidate}
+    if "inner_sha" in d["pv"]:
+        names = ["frozen", "inner16", "int8"]
+        arms["inner16"] = {
+            "16384": d["pv"]["inner_mid_sha"],
+            "24576": d["pv"]["inner_sha"],
+            "32768": d["pv"]["inner_sha"],
+        }
+        assert len(samples) % 6 == 0 and tail and mid
+        for ctx, op in (("16384", mid), ("32768", tail)):
+            assert arms["inner16"][ctx] == op["sha256"]["inner16"] != candidate[ctx]
+    orders = [list(p) for p in permutations(names)]
     previous = None
+    previous_gate = None
+    gates = set()
     for i, s in enumerate(samples):
-        assert s["order"] == (names if i % 2 == 0 else names[::-1])
+        assert s["order"] == orders[i % len(orders)]
         for n in s["order"]:
             row = s[n]
             assert (
@@ -171,20 +195,43 @@ def model(d, tail=None, mid=None):
                     for idx, w in enumerate(workers)
                 )
             previous = workers
-            for field in ("pv_workers", "attention_dispatch"):
+            for field in (
+                "pv_workers",
+                "attention_dispatch",
+                "c8_workers",
+                "gate_half_workers",
+                "qkv_workers",
+            ):
                 assert sorted(w["rank"] for w in row[field]) == [0, 1]
+            for w in row["c8_workers"]:
+                assert w["layers"] == w["calibrated"] == 48 and w["page_size"] == 512
+                assert w["conversions"] == [1] * 48
+            for w in row["qkv_workers"]:
+                assert (
+                    w["mode"] == "native"
+                    and w["binary_sha256"] == d["qkv_binary_sha256"]
+                )
+            gate_rows = sorted(row["gate_half_workers"], key=lambda w: w["rank"])
+            for j, w in enumerate(gate_rows):
+                assert w["fused"] and w["prefill_candidate"] and not w["unmatched"]
+                assert w["candidate_fallbacks"] == 0 and w["calls"] == w["fused_calls"]
+                gates.add((w["implementation_sha256"], w["candidate_sha256"]))
+                if previous_gate is not None:
+                    assert (
+                        w["candidate_calls"] - previous_gate[j]["candidate_calls"] == 48
+                    )
+            previous_gate = gate_rows
             for worker in row["pv_workers"]:
                 assert worker["mode"] == n
-                target = SITES if n == "int8" else set()
+                target = set() if n == "frozen" else SITES
                 assert len(worker["hits"]) == len(target)
                 assert {(l, c) for l, c, _ in worker["hits"]} == target
-                assert all(
-                    binary == candidate[str(c)] for _, c, binary in worker["hits"]
-                )
+                assert all(binary == arms[n][str(c)] for _, c, binary in worker["hits"])
             for w in row["attention_dispatch"]:
                 assert w["context_calls"] == dict.fromkeys(BASE, 48)
-                assert w["last_binaries"] == (BASE if n == "frozen" else candidate)
+                assert w["last_binaries"] == arms[n]
                 assert w["expanded_layers"] == (48 if n == "frozen" else 0)
+    assert len(gates) == 1
     errors = defaultdict(list)
     for w in d["pv_shadow"]:
         assert len(w["checks"]) == len(SITES)
@@ -192,21 +239,44 @@ def model(d, tail=None, mid=None):
         for v in w["checks"]:
             assert v["rejection_exact"] and v["flag_diff"] == 0
             errors[v["context"]].append(((w["rank"], v["layer"]), v))
-    return {
-        "timing_ms": {
-            k: latency(*([x[n][k] * 1e3 for x in samples] for n in names))
+
+    def compare(left, right):
+        return {
+            k: latency(*([x[n][k] * 1e3 for x in samples] for n in (left, right)))
             for k in ["prefill_s", "decode_s", "wall_s"]
-        },
+        }
+
+    extra = {}
+    if "inner16" in names:
+        extra["inner_ms"] = compare("inner16", "int8")
+        extra["switch_ms"] = compare("frozen", "inner16")
+        extra["control_sha"] = arms["inner16"]
+        extra["repeats_of_each_order"] = len(samples) // 6
+        extra["per_triple_ms"] = [
+            [
+                round(row[a][k] * 1e3, 5)
+                for a in names
+                for k in ("prefill_s", "decode_s", "wall_s")
+            ]
+            for row in samples
+        ]
+    return {
+        **extra,
+        "timing_ms": compare("frozen", "int8"),
         "frozen_input_shadow": {c: aggregate(e) for c, e in errors.items()},
-        "swiglu_checks": swiglu_checks(d["full_tail_reference"]),
+        "swiglu_checks": swiglu_checks(d["full_tail_reference"], names),
+        "gate_impl_and_candidate": list(next(iter(gates))),
+        "qkv": d["qkv_binary_sha256"],
+        "trajectory": d["trajectory_sha256"],
+        "input_tokens": d["config"]["input_token_sha256"],
         "sha": candidate,
         "board": d["physical_board"],
     }
 
 
-def swiglu_checks(ref):
+def swiglu_checks(ref, arms=("frozen", "int8")):
     """Keep the frozen Gate/Up audit, including both orders of scale and cast."""
-    assert set(ref) == {"frozen", "int8"}
+    assert set(ref) == set(arms)
     summary = {}
     for arm, workers in ref.items():
         assert sorted(w["rank"] for w in workers) == [0, 1]

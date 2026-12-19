@@ -2,9 +2,16 @@
 
 import importlib.util
 import math
+import runpy
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest import mock
 
 import audit
+import evidence
+import live
 import longbench
 
 
@@ -30,6 +37,100 @@ class Integrity(unittest.TestCase):
         self.assertEqual(out["positive"], len(first))
         with self.assertRaises(AssertionError):
             audit.paired([2.0, 3.0], [1.0, float("nan")])
+
+    def test_shadow_selection_is_label_independent(self):
+        data = [
+            {"domain": "a", "length": "long", "sha256": "d", "gold": "A"},
+            {"domain": "b", "length": "long", "sha256": "b", "gold": "B"},
+            {"domain": "a", "length": "long", "sha256": "c", "gold": "C"},
+            {"domain": "a", "length": "short", "sha256": "a", "gold": "D"},
+        ]
+        self.assertEqual(longbench.shadow_cases(data), [1, 2, 3])
+        for row in data:
+            row.update(gold="D")
+        self.assertEqual(longbench.shadow_cases(data), [1, 2, 3])
+
+    def test_each_worker_hits_the_expected_binary(self):
+        cfg = {"mid_sha": "a", "sha": "b"}
+
+        def emit(rank):
+            sites = sorted(audit.SITES)
+            return {
+                "rank": rank,
+                "mode": "shadow",
+                "hits": [(l, c, "a" if c == 16384 else "b") for l, c in sites],
+                "checks": [
+                    {
+                        "context": c,
+                        "layer": l,
+                        "rejection_exact": True,
+                        "flag_diff": 0,
+                        "l2": 0.009,
+                    }
+                    for l, c in sites
+                ],
+            }
+
+        proof = [emit(rank) for rank in (0, 1)]
+        evidence.verify_shadow_workers(proof, cfg, True)
+        proof[1]["checks"][0]["l2"] = 0.01
+        with self.assertRaises(AssertionError):
+            evidence.verify_shadow_workers(proof, cfg, True)
+        # A held-out result must remain reportable even when it misses the budget.
+        evidence.verify_shadow_workers(proof, cfg, False)
+        proof[1]["hits"][0] = (0, 16384, "b")
+        with self.assertRaises(AssertionError):
+            evidence.verify_shadow_workers(proof, cfg, False)
+
+    def test_archived_overlay_composition(self):
+        root = Path(__file__).resolve().parent.parent.parent.parent
+        src = (
+            root
+            / "backends/ascend_910c/replay/c8-prefill-swiglu-pipeline-v1/prepare_overlay.py"
+        )
+        if not src.exists():
+            self.skipTest("source checkout required for C8 staging check")
+        build = runpy.run_path(str(src))["stage_overlay"]
+        replace = runpy.run_path(str(root / "benchmarks/ascend_910c/attention.py"))[
+            "replace_once"
+        ]
+        tag = "        report['shadow_only'] = True"
+        for variant in ("pair", "three", "doc", "qa"):
+            natural = variant in ("doc", "qa")
+            args = SimpleNamespace(
+                heldout=False,
+                transfer=False,
+                shift=False,
+                float_qk=False,
+                no_expand=True,
+                direct_v=False,
+                private=True,
+                recall=[0, 387] if natural else None,
+                natural=natural,
+                matched=False,
+                rounds=0 if natural else 12,
+                three_way=variant == "three",
+                document_check=variant == "doc",
+                longbench=natural,
+            )
+            cfg = {
+                "no_expand": True,
+                "mid_sha": "m",
+                "contexts": [16384, 24576, 32768],
+                "layers": list(range(48)),
+            }
+            with TemporaryDirectory() as work, mock.patch.object(longbench, "deploy"):
+                stage = Path(work) / "overlay"
+                build(stage)
+                live.patch(SimpleNamespace(replace_once=replace), stage, args, cfg)
+                code = (stage / "bench_c8_vllm_32k.py").read_text()
+                self.assertEqual("orders[i % 6]" in code, variant == "three")
+                self.assertEqual("documents_completed" in code, variant == "doc")
+                self.assertEqual("retrieval_completed" in code, variant == "qa")
+                if natural:
+                    self.assertNotIn(tag, code)
+                else:
+                    self.assertIn(tag, code)
 
     def test_decoder(self):
         for text in ["The correct answer is (B).", "**The correct answer is B**."]:

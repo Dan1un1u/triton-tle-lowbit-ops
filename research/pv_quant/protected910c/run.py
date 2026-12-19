@@ -52,7 +52,9 @@ def inputs(board, wide, overlap, private=False, defines=""):
     # Checkpoint-heavy captures can take longer to stage on a shared host.
     # Change time limits in our temporary replay script only. Keep the
     # board lock, idle-device checks, mounts and benchmark path unchanged.
-    replace(launcher, "flock -w 1000 9", "flock -w 3600 9")
+    replace(
+        launcher, "flock -w 1000 9", "flock -w 7200 9" if private else "flock -w 3600 9"
+    )
     replace(launcher, "15s 330s docker run", "15s 900s docker run")
     if private:
         # Only for an isolated single-board research replay. Do not touch
@@ -171,7 +173,28 @@ def main():
         action="store_true",
         help="Invasive serialized AIV clock probes. Do not report these as uninstrumented speed.",
     )
+    args.add_argument(
+        "--float-control",
+        action="store_true",
+        help="Also profile an all-FP16 PV control with the same QK and denominator.",
+    )
+    args.add_argument(
+        "--ablate",
+        action="store_true",
+        help="Real-input panel only. Include boundary and rounding ablations.",
+    )
     opts = args.parse_args()
+    if opts.ablate and (
+        not opts.panel
+        or opts.tune
+        or opts.raw_control
+        or opts.only_build
+        or opts.export_all
+        or opts.diagnose
+    ):
+        args.error("--ablate requires a normal --panel with no tune or full exports")
+    if opts.float_control and (opts.diagnose or len(opts.tune) > 1):
+        args.error("Use the controlled pair alone or with one tune setting.")
     if opts.diagnose and (opts.profile or opts.panel or len(opts.tune or []) > 1):
         args.error("Clock probes require a single standalone build")
     if opts.extra_panels and not opts.panel:
@@ -239,7 +262,7 @@ def main():
         cfg["panel_rounds"] = opts.panel_rounds
         cfg["raw_control"] = opts.raw_control
 
-    def build(setting):
+    def build(setting, floating=False, modifiers=""):
         defines = "".join(
             f"#define PV_{k} {v}\n"
             for k, v in zip(
@@ -254,6 +277,9 @@ def main():
                 setting,
             )
         )
+        defines += modifiers
+        if floating:
+            defines += "#define PV_INNER_FLOAT 1\n"
         if opts.diagnose:
             defines += "#define FLAGOS_PAGED_TIMING 1\n"
         return inputs(opts.board, wide, opts.overlap, opts.private, defines)
@@ -269,6 +295,27 @@ def main():
         if opts.profile:
             cfg["profile"].append(name)
         print("ALT", name, alt, flush=True)
+    if opts.float_control:
+        ctl, other = build(opts.tune[0] if opts.tune else "", floating=True)
+        shutil.copyfile(other / "pv8.o", stage / "inner16.o")
+        cfg["names"].append("inner16")
+        if opts.profile:
+            cfg["profile"].append("inner16")
+        print("ALT", "inner16", ctl, flush=True)
+    if opts.ablate:
+        # Historical and current pages independently toggled. Leave the gains,
+        # affine rounding, FP denominator and the causal mask unchanged.
+        cfg["ablation"] = True
+        for name, flags in {
+            "all8": "#define PV_FIRST 0\n#define PV_RECENT 0\n",
+            "first_only": "#define PV_RECENT 0\n",
+            "recent_only": "#define PV_FIRST 0\n",
+            "uniform": "#define PV_NO_PHASE 1\n",
+        }.items():
+            arm, other = build("", modifiers=flags)
+            shutil.copyfile(other / "pv8.o", stage / (name + ".o"))
+            cfg["names"].append(name)
+            print("ALT", name, arm, flush=True)
     if opts.only_build:
         return
     launcher = stage / "run-replay.sh"

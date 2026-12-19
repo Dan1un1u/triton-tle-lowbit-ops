@@ -31,13 +31,21 @@ static_assert(Partial + 16384 <= 192 * 1024);
 constexpr int OrderMask = Tmp16;
 #ifdef FLAGOS_PAGED_TIMING
 // Debug-only serialized measurements. Never include this binary in timings.
-constexpr int ClockOffset = 192*1024 - 128;
-static_assert(Partial + 16384 <= ClockOffset);
+// Scalar stores to a UB pointer did not produce usable samples on this target.
+// Duplicate the low clock word into a complete 32-byte vector block instead.
+// The first KiB of QueryStage is free after vector_begin selects the two heads.
+constexpr int ClockOffset = QueryStage;
+static_assert(ClockOffset + 16 * BlockBytes <= QueryStage + 1024);
 [aicore] __attribute__((always_inline)) void tick(int index) {
     set_flag(PIPE_V, PIPE_S, EVENT_ID7);
     wait_flag(PIPE_V, PIPE_S, EVENT_ID7);
-    volatile __ubuf__ int64_t *ts = scratch<int64_t>(ClockOffset);
-    ts[index] = get_sys_cnt();
+    uint32_t value = static_cast<uint32_t>(get_sys_cnt());
+    set_vector_mask(0, 0xff);
+    vector_dup(scratch<uint32_t>(ClockOffset) + index*8, value, 1, 1, 1, 8, 0);
+    if (index == 12 || index == 13 || index == 14 || index == 15)
+        set_vector_mask(0, Mask);
+    else
+        set_vector_mask(Mask, Mask);
 }
 #else
 [aicore] __attribute__((always_inline)) void tick(int index) {}
@@ -105,7 +113,11 @@ constexpr int BlockFloats = BlockBytes / sizeof(float);
         }
         pipe_barrier(PIPE_V);
     }
+#ifdef PV_INNER_FLOAT
+    const bool edge = true;
+#else
     const bool edge = paged::protect(band, absolute_start + TileTokens);
+#endif
     if ((band + 1) * Keys >= absolute_start + TileTokens) {
         // A 64-token tile never straddles a 512-token page. Both query heads
         // of one token use its same causal prefix. Process the entire page.
@@ -259,7 +271,12 @@ constexpr int BlockFloats = BlockBytes / sizeof(float);
         auto *dst = reinterpret_cast<__gm__ __fp16 *>(destination);
         copy_ubuf_to_gm(dst + first_row * Keys, x, 0, 1, 2048, 0, 0);
         // This page is about to free X16 for the next DMA/merge.
+#ifdef PV_INNER_FLOAT
+        // Allow denominator rows to proceed while MTE3 is writing P.
+        set_flag(PIPE_MTE3, PIPE_V, EVENT_ID6);
+#else
         pipe_barrier(PIPE_ALL);
+#endif
     } else {
         vconv_f162s8f(codes, x, 128, 1, 1, 4, 8);
         vconv_f162s8f(codes + 16384, x + 16384, 128, 1, 1, 4, 8);
@@ -285,6 +302,9 @@ constexpr int BlockFloats = BlockBytes / sizeof(float);
     pipe_barrier(PIPE_V);
     tick(12);
     vmla(mass, m32, factor, 1, 1, 1, 1, 8, 8, 8);
+#ifdef PV_INNER_FLOAT
+    wait_flag(PIPE_MTE3, PIPE_V, EVENT_ID6);
+#endif
     pipe_barrier(PIPE_V);
 }
 } // namespace
@@ -328,6 +348,14 @@ extern "C" [aicore] __attribute__((always_inline)) void
                wait_flag(PIPE_V, PIPE_MTE2, EVENT_ID6);
                copy_gm_to_ubuf(scratch<__fp16>(QueryStage + 1024),
                                reinterpret_cast<__gm__ __fp16 *>(bf16 + Dim), 0, 1, 8, 0, 0);
+#ifdef PV_NO_PHASE
+               // Preserve the same vadd and floor as the mixed threshold path.
+               set_flag(PIPE_MTE2, PIPE_V, EVENT_ID6);
+               wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID6);
+               set_vector_mask(Mask, Mask);
+               vector_dup(scratch<__fp16>(QueryStage + 1024), static_cast<__fp16>(-127.5f), 1, 1, 1, 8, 0);
+               set_vector_mask(0, Mask);
+#endif
 #if PV_OFFSET
                vector_dup(scratch<__fp16>(QueryStage + 1536), static_cast<__fp16>(5.53125f), 1, 1, 1, 8, 0);
 #endif
@@ -442,13 +470,13 @@ extern "C" [aicore] __attribute__((always_inline)) void _mlir_ciface_flagos_page
     tick(14);
     tick(15);
     if (tile < 6 && head_pair < 4) {
-        auto *dst = reinterpret_cast<__gm__ int64_t *>(address(workspace) + 22*1024*1024);
-        set_flag(PIPE_S, PIPE_MTE3, EVENT_ID7);
-        wait_flag(PIPE_S, PIPE_MTE3, EVENT_ID7);
-        copy_ubuf_to_gm(dst + ((core * 2 + sub) * 64 + band) * 16,
-                        scratch<int64_t>(ClockOffset), 0, 1, 4, 0, 0);
-        set_flag(PIPE_MTE3, PIPE_S, EVENT_ID7);
-        wait_flag(PIPE_MTE3, PIPE_S, EVENT_ID7);
+        auto *dst = reinterpret_cast<__gm__ uint32_t *>(address(workspace) + 22*1024*1024);
+        set_flag(PIPE_V, PIPE_MTE3, EVENT_ID7);
+        wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID7);
+        copy_ubuf_to_gm(dst + ((core * 2 + sub) * 64 + band) * 128,
+                        scratch<uint32_t>(ClockOffset), 0, 1, 16, 0, 0);
+        set_flag(PIPE_MTE3, PIPE_V, EVENT_ID7);
+        wait_flag(PIPE_MTE3, PIPE_V, EVENT_ID7);
     }
 #endif
     if ((band + 1) * Keys >= absolute_start + TileTokens)

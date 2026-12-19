@@ -165,7 +165,7 @@ def run(rank, out, report, bins):
             c.bind(shared.links[name], wide=WIDE)
             if CFG.get("diagnose"):
                 shared.links[name].workspace[22 * 1024**2 :][
-                    : 24 * 2 * 64 * 128
+                    : 24 * 2 * 64 * 512
                 ].zero_()
         outputs[name] = torch.empty_like(q)
         print("RUN", rank, name, flush=True)
@@ -179,14 +179,16 @@ def run(rank, out, report, bins):
         }
         captured[name] = capture(lambda name=name: complete(name, outputs[name]))
     if CFG.get("diagnose"):
-        area = shared.links["pv8"].workspace[22 * 1024**2 :][: 24 * 2 * 64 * 128]
-        ts = area.cpu().view(torch.int64).view(24, 2, 64, 16)
-        valid = ts[:, :, : CONTEXT // 512 - 15]
-        # Inspect monotonically advancing on-device timestamps independently
-        # of any upper status bits in the 64-bit counter register.
-        torch.npu.synchronize()
-        save(out.parent / f"probe-{rank}.json", {"raw": valid.tolist()})
-        valid = valid & ((1 << 48) - 1)
+        area = shared.links["pv8"].workspace[22 * 1024**2 :][: 24 * 2 * 64 * 512]
+        block = area.cpu().view(torch.int32).view(24, 2, 64, 16, 8)
+        block = block[:, :, : CONTEXT // 512 - 15]
+        assert (block == block[..., :1]).all()
+        raw = block[..., 0].long() & 0xFFFFFFFF
+        save(out.parent / f"probe-{rank}.json", {"raw": raw.tolist()})
+        # Only the intervals inside a single page are of interest. A single
+        # wrap of the low 32-bit cycle counter is possible across markers.
+        valid = ((raw - raw[..., :1]) & 0xFFFFFFFF) + 1
+        assert int(raw.abs().sum()) > 0 and int(valid.max()) < 2**31
         dif = valid.diff(dim=-1)
         print(
             "TICKS",

@@ -22,6 +22,8 @@ def select(mode):
         assert CFG.get("teacher") and CFG.get("no_expand")
         if mode == "cached8":
             assert CFG.get("prefix_sha256")
+    elif mode == "inner16":
+        assert CFG["inner_sha"] and CFG["inner_mid_sha"] and CFG["no_expand"]
     else:
         assert mode in ("frozen", "shadow", "int8", "matched")
     MODE = mode
@@ -52,12 +54,15 @@ def _prepare(shared, state):
         scale = state.scales[1]
         center = Center(raw, scale, values)
         shared.pv_center = center
-        for name in ["pv", "pv16"] if CFG.get("mid_sha") else ["pv"]:
+        names = ["pv", "pv16"] if CFG.get("mid_sha") else ["pv"]
+        if CFG.get("inner_sha"):
+            names.extend(["control", "control16"])
+        for name in names:
             if name == "pv16" and CFG["mid_sha"] == CFG["sha"]:
                 shared.links[name] = shared.links["pv"]
                 continue
             link = PagedInt8PVLink(shared.links[name], center.storage, scale)
-            center.bind(link, wide=(name == "pv16" or CFG["wide"]))
+            center.bind(link, wide=(name in ("pv16", "control16") or CFG["wide"]))
             shared.links[name] = link
     else:
         center = shared.pv_center
@@ -150,6 +155,8 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
         return result, "f16"
     base = "f16" if context == 16384 else "s8"
     custom = "pv16" if context == 16384 else "pv"
+    if MODE == "inner16":
+        custom = "control16" if context == 16384 else "control"
     if MODE == "frozen" or not eligible(layer, context):
         result = call(base, output, check)
         if context == 16384 and MODE == "shadow" and CFG.get("capture"):
@@ -190,7 +197,7 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
         call(custom, buf, MODE == "shadow")
     assert link.launches == before + 1
     HITS.append((layer, context, shared.binary_ids[custom]))
-    if MODE in ("int8", "cached8"):
+    if MODE in ("int8", "cached8", "inner16"):
         return output, custom
     candidate = shared.reject_flags.cpu().bool()
     reject = ~candidate.all(1)

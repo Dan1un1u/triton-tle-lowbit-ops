@@ -115,6 +115,63 @@ def panels(inputs, mid, tail):
     return summary
 
 
+def ablate(inputs, typ):
+    """All switches are measured on the same complete layer/rank outputs."""
+    variants = ("pv8", "inner16", "all8", "first_only", "recent_only", "uniform")
+    blocks = [inputs[f"{typ}_abl_{i}"] for i in range(4)]
+    endpoint = inputs[typ]
+    base = "f16" if typ == "mid" else "s8"
+    hashes = blocks[0]["sha256"]
+    assert hashes["inner16"] == inputs[typ + "_matched"]["sha256"]["inner16"]
+    assert len(set(hashes.values())) == len(hashes)
+    for i, doc in enumerate(blocks):
+        check_arms(doc, endpoint)
+        assert doc["config"]["ablation"] and doc["sha256"] == hashes
+        assert tuple(doc["config"]["names"]) == variants
+        assert set(audit.panel(doc)) == set(endpoint["config"]["contexts"])
+        pinned = inputs[f"{typ}_panel_{i}"]
+        assert doc["config"]["panel"] == pinned["config"]["panel"]
+        old = {
+            (x["rank"], x["layer"], x["context"]): x["metrics"]["pv8"]
+            for x in pinned["records"]
+        }
+        for x in doc["records"]:
+            m = x["metrics"]
+            original = old[x["rank"], x["layer"], x["context"]]
+            assert m["pv8"]["sq_error"] == original["sq_error"]
+            for name in variants:
+                assert m[name]["sq_norm"] == original["sq_norm"]
+                assert m[name]["common_fallback_exact"] and m[name]["matched_exact"]
+    out = {"binary": hashes}
+    for ctx in endpoint["config"]["contexts"]:
+        out[ctx] = {}
+        batch = [
+            (i, rec)
+            for i, doc in enumerate(blocks)
+            for rec in doc["records"]
+            if rec["context"] == ctx
+        ]
+        assert len(batch) == 384
+        timed = [row["panel_ms"] for i, row in batch if not i]
+        assert len(timed) == 96
+        assert all(len(row[name]) == 3 for row in timed for name in (base, *variants))
+        out[ctx]["isolated_ms"] = {
+            name: median(median(row[name]) for row in timed)
+            for name in (base, *variants)
+        }
+        for name in variants:
+            rows = [((i, x["rank"], x["layer"]), x["metrics"][name]) for i, x in batch]
+            summary = audit.aggregate(rows)
+            summary["worst_input_rank_layer"] = summary.pop("worst_rank_layer")
+            summary["flag_mismatches"] = sum(x["flag_diff"] for _, x in rows)
+            summary["changed_route_rows"] = sum(x["route_diff"] for _, x in rows)
+            summary["head_over_budget"] = sum(
+                h >= 0.01 for _, x in rows for h in x["heads"]
+            )
+            out[ctx][name] = summary
+    return out
+
+
 def reference(data, endpoint, panel, proof=None):
     detail = audit.reference(data)
     assert set(detail) == set(endpoint["config"]["contexts"])
@@ -138,8 +195,14 @@ def reference(data, endpoint, panel, proof=None):
         old = per_layer[x["rank"], x["layer"], x["context"]]
         assert abs(x["vs_c8"]["l2"] - old["l2"]) < 1.0e-6
         assert x["contract"]["l2"] < 0.01 and x["vs_c8"]["l2"] < 0.01
-    for item in detail.values():
+    for ctx, item in detail.items():
         del item["matched_fixed"]
+        sub = [x for x in data if x["context"] == ctx]
+        for k in ("archive_full", "full", "qk_only"):
+            if all(k in x for x in sub):
+                item[k] = audit.aggregate(
+                    [((x["rank"], x["layer"]), x[k]) for x in sub]
+                )
     return detail
 
 
@@ -160,6 +223,19 @@ def control(d, v2, checks):
             field: audit.latency(rec[field]["inner16"], rec[field]["pv8"])
             for field in ["times", "ready"]
         }
+        key = "f16" if d["config"]["mid"] else "s8"
+        summary["against_frozen"] = {
+            mode: audit.latency(rec["times"][key], rec["times"][mode])
+            for mode in ("inner16", "pv8")
+        }
+        # Increment between matched paths, expressed as a share of net time saved.
+        # This is an order-dependent decomposition, not isolated MAC throughput.
+        saved = summary["against_frozen"]["pv8"]["left"] - summary["times"]["right"]
+        summary["increment_fraction"] = (
+            (summary["times"]["left"] - summary["times"]["right"]) / saved
+            if saved > 0
+            else None
+        )
         (check,) = [row for row in checks if row["rank"] == int(rank)]
         assert check["rows"] == 8192 and check["ctx"] == max(v2["config"]["contexts"])
         for k in ("pv8/contract", "inner16/contract"):
@@ -171,6 +247,15 @@ def control(d, v2, checks):
 
 
 def cross_check_model(d, mid, tail):
+    audit.setup_check(d["config"])
+    assert d["host_modes"] == ["arg_cache"] and d["prefill_swiglu_arms"] == ["pipe8"]
+    assert d["page_size"] == 512 and d["decode_graph_for_both_arms"] == "down"
+    assert not d["native_first_16k"] and d["pv"]["no_expand"]
+    assert d["physical_devices"] == [
+        d["physical_board"] * 2,
+        d["physical_board"] * 2 + 1,
+    ]
+    assert sorted(w["rank"] for w in d["pv_shadow"]) == [0, 1]
     assert d["pv"]["sha"] == tail["sha256"]["pv8"]
     assert d["pv"]["mid_sha"] == mid["sha256"]["pv8"]
     assert d["pv"]["center_sha256"] == tail["config"]["center_sha256"]
@@ -178,13 +263,62 @@ def cross_check_model(d, mid, tail):
     assert d["pv"]["contexts"] == list(MID + TAIL)
     assert d["pv"]["layers"] == list(range(48))
     assert len(d["pv_shadow"]) == 2
-    for worker in d["pv_shadow"]:
+    verify_shadow_workers(d["pv_shadow"], d["pv"], check_target=True)
+
+
+def verify_shadow_workers(proofs, cfg, check_target):
+    assert sorted(w["rank"] for w in proofs) == [0, 1]
+    for worker in proofs:
+        assert worker["mode"] == "shadow"
+        assert len(worker["hits"]) == len(audit.SITES)
+        assert {(i, c) for i, c, _ in worker["hits"]} == audit.SITES
+        assert all(
+            h == cfg["mid_sha" if c == 16384 else "sha"] for _, c, h in worker["hits"]
+        )
         rec = worker["checks"]
         assert len(rec) == len(audit.SITES)
         assert {(x["layer"], x["context"]) for x in rec} == audit.SITES
         assert all(
-            x["rejection_exact"] and not x["flag_diff"] and x["l2"] < 0.01 for x in rec
+            x["rejection_exact"]
+            and not x["flag_diff"]
+            and (not check_target or x["l2"] < 0.01)
+            for x in rec
         )
+
+
+def document_accuracy(d, manifest):
+    from longbench import DATA, TEMPLATE, shadow_cases
+
+    assert manifest["data"] == DATA and manifest["template"] == TEMPLATE
+    cases = shadow_cases(manifest["rows"])
+    assert (
+        len(cases) == 17 and cases == d["pv"]["documents"] and d["documents_completed"]
+    )
+    assert d["pv"]["benchmark"] == "longbench_v2_32k" and not d["samples"]
+    assert cases == [j["case"] for j in d["document_checks"]]
+    grouped = {c: [] for c in MID + TAIL}
+    for doc in d["document_checks"]:
+        case = doc["case"]
+        assert doc["input_token_sha256"] == manifest["rows"][case]["sha256"]
+        assert doc["graph_replays"] == 127
+        verify_shadow_workers(doc["proofs"], d["pv"], check_target=False)
+        for worker in doc["proofs"]:
+            for m in worker["checks"]:
+                grouped[m["context"]].append(((case, worker["rank"], m["layer"]), m))
+    result = {"indices": cases}
+    for c, batch in grouped.items():
+        assert len(batch) == 17 * 96
+        res = audit.aggregate(batch)
+        res["worst_case_rank_layer"] = res.pop("worst_rank_layer")
+        res["fallback_tiles"] = sum(x["rejects"] for _, x in batch)
+        res["flag_differences"] = sum(x["flag_diff"] for _, x in batch)
+        res["max_row_pct"] = 100 * max(x["max_row"] for _, x in batch)
+        heads = [h for _, x in batch for h in x["heads"]]
+        assert len(heads) == len(batch) * 16
+        res["heads_over_budget"] = sum(h >= 0.01 for h in heads)
+        res["max_head_pct"] = 100 * max(heads)
+        result[c] = res
+    return result
 
 
 def bf16_speed(bf, pair, engine):
@@ -210,7 +344,7 @@ def bf16_speed(bf, pair, engine):
         assert row["output_token_sha256"] == bf["trajectory_sha256"]
         workers = row["fixed_decode_workers"]
         assert sorted(w["rank"] for w in workers) == [0, 1]
-        assert max(w["replaced"] for w in workers) == 128
+        assert all(w["replaced"] == 128 for w in workers)
     out = {}
     for k in ("prefill_s", "decode_s", "wall_s"):
         baseline = median(x[k] for x in bf["fixed"])
@@ -239,9 +373,27 @@ def collect(inputs, complete):
         result["binary"][typ] = d["sha256"]
         result["full_and_ready_ms"][typ] = audit.op(d)
         result["profiles"][typ] = counters(d)
-        if complete or typ + "_matched" in inputs:
+        if complete or (typ + "_matched" in inputs and typ + "_checks" in inputs):
             result[typ + "_matched"] = control(
                 inputs[typ + "_matched"], d, inputs[typ + "_checks"]
+            )
+        if typ + "_abl_0" in inputs and (complete or typ + "_abl_3" in inputs):
+            result[typ + "_ablations"] = ablate(inputs, typ)
+    if "clock" in inputs:
+        diag = inputs["clock"]
+        assert diag["completed"] and diag["sha256"]["pv8"] != tail["sha256"]["pv8"]
+        assert diag["sha256"]["s8"] == tail["sha256"]["s8"]
+        assert diag["config"]["board"] == tail["config"]["board"]
+        assert diag["config"]["center_sha256"] == tail["config"]["center_sha256"]
+        result["instrumented_vector_ticks"] = audit.clocks(diag)
+        for rank, rec in diag["ranks"].items():
+            assert rec["stats"]["pv8"]["repeat"]
+            assert (
+                abs(
+                    rec["stats"]["pv8"]["l2"]
+                    - tail["ranks"][rank]["stats"]["pv8"]["l2"]
+                )
+                < 1.0e-6
             )
     result["panels"] = panels(inputs, mid, tail)
     result["reference"] = {
@@ -252,11 +404,23 @@ def collect(inputs, complete):
     }
     if "identity" in inputs:
         result["schedule_identical_tensors"] = len(inputs["identity"]["results"])
-    if complete or "timing" in inputs:
-        d = inputs["timing"]
+    for label, name in [("timing", "engine"), ("replication", "replication")]:
+        if label not in inputs and (not complete or label == "replication"):
+            continue
+        d = inputs[label]
+        if label == "replication":
+            prev = inputs["timing"]
+            assert d["trajectory_sha256"] == prev["trajectory_sha256"]
+            assert (
+                d["config"]["input_token_sha256"]
+                == prev["config"]["input_token_sha256"]
+            )
+            assert d["physical_devices"] == prev["physical_devices"]
+            assert d["config"]["config"] == prev["config"]["config"]
+            assert d["samples"] != prev["samples"]
         cross_check_model(d, mid, tail)
-        result["engine"] = audit.model(d, tail, mid)
-        result["engine"]["paired_ms"] = [
+        result[name] = audit.model(d, tail, mid)
+        result[name]["paired_ms"] = [
             [
                 round(x[arm][k] * 1e3, 5)
                 for arm in ("frozen", "int8")
@@ -264,16 +428,40 @@ def collect(inputs, complete):
             ]
             for x in d["samples"]
         ]
+    if "three_way" in inputs:
+        d = inputs["three_way"]
+        assert "inner_sha" in d["pv"]
+        cross_check_model(d, mid, tail)
+        assert d["physical_devices"] == inputs["timing"]["physical_devices"]
+        assert d["trajectory_sha256"] == inputs["timing"]["trajectory_sha256"]
+        assert (
+            d["config"]["input_token_sha256"]
+            == inputs["timing"]["config"]["input_token_sha256"]
+        )
+        result["three_way"] = audit.model(
+            d, inputs["tail_matched"], inputs["mid_matched"]
+        )
+        for attr in ("qkv", "gate_impl_and_candidate"):
+            assert result["three_way"][attr] == result["engine"][attr]
     if complete or ("timing" in inputs and "bf16_time" in inputs):
         result["vs_bf16"] = bf16_speed(
             inputs["bf16_time"], inputs["timing"], result["engine"]
         )
+        if "replication" in result:
+            result["replication"]["vs_bf16"] = bf16_speed(
+                inputs["bf16_time"], inputs["replication"], result["replication"]
+            )
     if complete or "recall" in inputs:
         cross_check_model(inputs["recall"], mid, tail)
         result["retrieval_32k"] = audit.retrieval(
             inputs["recall_bf"], [inputs["recall"]]
         )
-    if complete or "qa" in inputs:
+    if "documents" in inputs:
+        cross_check_model(inputs["documents"], mid, tail)
+        result["document_accuracy"] = document_accuracy(
+            inputs["documents"], inputs["manifest"]
+        )
+    if complete or ("qa" in inputs and "qa_bf" in inputs):
         cross_check_model(inputs["qa"], mid, tail)
         result["longbench_v2_32k"] = audit.qa_results(
             inputs["qa_bf"], [inputs["qa"]], inputs["manifest"]

@@ -173,7 +173,7 @@ def test(file, args):
     d = torch.load(file, map_location="cpu", mmap=True, weights_only=True)
     qc = d["qc"].float().view(-1, 16, 128)
     qs = d["qs"].float().view(-1, 16, 1)
-    names = ["pv8"]
+    names = ["pv8"] + (["inner16"] if "inner16" in d["outputs"] else [])
     rows = (
         torch.arange(8192)
         if args.all
@@ -252,7 +252,14 @@ def test(file, args):
             for n in names:
                 assert d["centers"][n][g].count_nonzero() == 0
                 actual = d["outputs"][n][ix, h].float()
-                out = reference(x, v, sv, ix, unscaled=affine_input(dot, rs, wide))
+                out = reference(
+                    x,
+                    v,
+                    sv,
+                    ix,
+                    unscaled=affine_input(dot, rs, wide),
+                    first_pages=ctx // 512 if n == "inner16" else 1,
+                )
                 for key, target in [
                     ("contract", out),
                     (base, s8),
@@ -281,4 +288,10 @@ if __name__ == "__main__":
     records = [test(f, args) for f in sorted(args.folder.glob("proof?.pt"))]
     assert [row["rank"] for row in records] == [0, 1]
     args.out.write_text(json.dumps(records, indent=1, allow_nan=False) + "\n")
-    assert all(row["metrics"]["pv8/contract"]["l2"] < 0.01 for row in records)
+    for row in records:
+        assert "pv8/contract" in row["metrics"]
+        assert all(
+            item["l2"] < 0.01
+            for key, item in row["metrics"].items()
+            if key.endswith("/contract")
+        )

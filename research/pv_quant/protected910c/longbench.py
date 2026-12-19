@@ -122,6 +122,17 @@ def deploy(stage, source):
     shutil.copyfile(HERE / "longbench.py", stage / "recall.py")
 
 
+def shadow_cases(items):
+    """One fixed prompt per populated (domain, original length) cell, no labels."""
+    chosen = {}
+    for i, item in enumerate(items):
+        cell = item["domain"], item["length"]
+        pair = (item["sha256"], i)
+        if cell not in chosen or pair < chosen[cell]:
+            chosen[cell] = pair
+    return sorted(i for _, i in chosen.values())
+
+
 def input_rows(ranges):
     root = Path(__file__).resolve().parent / "longbench"
     rows = check(root)
