@@ -62,7 +62,7 @@ def head_module(width):
 class Replay:
     def __init__(self, n, rank, layer):
         self.d = d = torch.load(ROOT / f"pv-{n}-{rank}-{layer:02d}.pt", map_location="cpu", weights_only=True)
-        assert n in (24576, 32768) and (n, rank, layer) == (d["context"], d["rank"], d["layer"])
+        assert n in (8192, 16384, 24576, 32768) and (n, rank, layer) == (d["context"], d["rank"], d["layer"])
         self.n = n
         self.p = n // 128
         self.scale = d["scale"] * math.log2(math.e)

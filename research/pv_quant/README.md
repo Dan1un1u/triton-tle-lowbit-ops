@@ -1,4 +1,8 @@
-# 天垓 150 的 Prefill PV 量化实验 · 2026-12-17
+# 天垓 150 的 Prefill PV 量化实验
+
+当前进展见 [分页 Attention 的 INT8 PV 实验与复跑](ONLINE_PV.md)。本轮从冻结交接代码导出独立副本，验证了受保护的浮点页和 INT8 内页共同工作时的整模表现。建议从 [replay_online.sh](replay_online.sh) 开始。冻结交接版仍保持原有行为。
+
+## 早期实验 · 2026-12-17
 
 基于天垓冻结交接提交 `3a9fe8294e7a8cf4093a332083e8f65a12136090`。保持 Qwen3-30B-A3B-Instruct-2507 W8A8 的逐 token、逐头 INT8 Q/K/V 及其 scale，不改 Decode。结果在 [measurements.json](measurements.json)。暂留 BF16 PV。
 
