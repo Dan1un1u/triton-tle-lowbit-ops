@@ -9,6 +9,18 @@ from pathlib import Path
 import torch
 
 
+def replay_context(config, capacity):
+    """Standalone captures have one length. A panel loops over all stored contexts."""
+    ctx = config.get("standalone_context", 16384 if config["mid"] else capacity)
+    if ctx is None:
+        assert config.get("panel") and not config["vendor"]
+        contexts = config["contexts"]
+        assert contexts == ([16384] if config["mid"] else [24576, capacity])
+        ctx = max(contexts)
+    assert ctx in (16384, 24576, capacity) and config["mid"] == (ctx == 16384)
+    return ctx
+
+
 def center_reference(v):
     """C8 codes are consumed verbatim, including on protected pages."""
     return torch.zeros_like(v[0], dtype=torch.float32)

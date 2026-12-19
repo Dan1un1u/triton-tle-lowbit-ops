@@ -30,7 +30,7 @@ from bench_c8_paged_int8_pv import (
 )
 from bench_c8_paged_int8_pv import CONTEXT as CAPACITY
 
-from contract import score_reference
+from contract import replay_context, score_reference
 
 ROOT = Path("/variant")
 CFG = json.loads((ROOT / "sweep.json").read_text())
@@ -39,8 +39,7 @@ CFG = json.loads((ROOT / "sweep.json").read_text())
 MID = CFG["mid"]
 WIDE = CFG["wide"]
 F16_SHA = "efb43bf981c9331a3416bc588b3d02e092245e9adf778327cb57303fa87afa51"
-CONTEXT = CFG.get("standalone_context", 16384 if MID else CAPACITY)
-assert CONTEXT in (16384, 24576, CAPACITY) and MID == (CONTEXT == 16384)
+CONTEXT = replay_context(CFG, CAPACITY)
 if MID:
     BASELINE = "f16"
     BASELINE_SHA = "efb43bf981c9331a3416bc588b3d02e092245e9adf778327cb57303fa87afa51"
