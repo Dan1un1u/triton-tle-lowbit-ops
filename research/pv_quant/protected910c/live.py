@@ -288,6 +288,74 @@ def add_gate_reference(m, stage):
     )
 
 
+def add_dense_audit(m, stage, bench):
+    """Run the original checks and a second full-tensor check in the actual Fixpipe order.
+
+    Keep both 1% thresholds. This run exits after the four audit requests. It
+    supplies no latency samples or QA answers. The CPU input is the exact FP16
+    projection multiplied by the activation factor supplied to the kernel.
+    """
+    gate = stage / "gate_half_vllm_overlay.py"
+    m.replace_once(
+        gate,
+        "        matches = 0",
+        "        matches = 0\n        power, energy, misses, worst = 0., 0., 0, 0.",
+    )
+    m.replace_once(
+        gate,
+        "            matches += (actual_codes == ref_codes).sum().item()",
+        """            matches += (actual_codes == ref_codes).sum().item()
+            fused = ((gate*up)*torch.reciprocal(torch.exp(-gate)+1.)).half().float()
+            peak = fused.abs().amax(1)
+            scale = peak * (1./127.)
+            code = (fused*(127./peak.clamp_min(2.**(-24)))[:,None]).round().clamp(-127,127)
+            target = code * scale[:,None]
+            numerator = (actual.double()-target.double()).square().sum(1)
+            denominator = target.double().square().sum(1)
+            assert torch.isfinite(numerator).all() and torch.isfinite(denominator).all()
+            power += float(numerator.sum())
+            energy += float(denominator.sum())
+            misses += int((actual_codes != code).sum())
+            worst = max(worst, float((actual_codes.float()-code).abs().max()))""",
+    )
+    m.replace_once(
+        gate,
+        "        return dict(layer=layer, rows=hidden.shape[0], values=codes.numel(), code_matches=matches,",
+        """        assert energy>0
+        direct=(power/energy)**0.5
+        print("PV_GATE_DENSE",self.rank,layer,hidden.shape[0],l2,direct,misses,worst,flush=True)
+        assert direct<0.01,(self.rank, layer, direct)
+        return dict(layer=layer, rows=hidden.shape[0], values=codes.numel(), code_matches=matches,
+                    fixpipe_order_l2=direct,fixpipe_code_diff=misses,fixpipe_code_peak=worst,""",
+    )
+    m.replace_once(
+        bench,
+        "    if not rounds:\n        report['shadow_only'] = True",
+        "    if not rounds and not pv_cfg.get('gate_check'):\n        report['shadow_only'] = True",
+    )
+    m.replace_once(
+        bench,
+        '        call(mode, f"pv-{mode}-audit", audit=True)',
+        """        checked = call(mode, f"pv-{mode}-audit", audit=True)
+        report.setdefault("gate_dispatch", {})[mode] = {
+            "workers": checked["pv_workers"],
+            "replays":checked["decode_graph_replays"],
+        }""",
+    )
+    key = '    for target, count in (("warmups", warmups), ("samples", rounds)):'
+    m.replace_once(
+        bench,
+        key,
+        """    report["gate_check_completed"]=True
+    report["shadow_only"]=True
+    write(output,report)
+    return
+
+"""
+        + key,
+    )
+
+
 def patch_three_way(m, bench, dispatcher, *, qa=False, shadow=False):
     """Compare frozen C8, protected pages and the same kernel using half on every page.
 
@@ -680,6 +748,8 @@ def patch(m, stage, args, cfg):
         patch_three_way(m, b, d, qa=bool(args.recall), shadow=args.document_check)
         if cfg.get("float_layers") and not args.document_check:
             patch_sensitive(m, b, d, qa=bool(args.recall))
+    if cfg.get("gate_check"):
+        add_dense_audit(m, stage, b)
     if args.continuation:
         from continuation import inject_text
 
@@ -687,7 +757,7 @@ def patch(m, stage, args, cfg):
         m.replace_once(
             stage / "run.sh", "20s 9600s docker run", "20s 12600s docker run"
         )
-    for f in (b, d):
+    for f in (b, d, stage / "gate_half_vllm_overlay.py"):
         compile(f.read_text(), str(f), "exec")
 
 
@@ -788,7 +858,29 @@ def main():
         type=Path,
         help="Score a document continuation with --four-way. No timing.",
     )
+    cli.add_argument(
+        "--gate-check",
+        action="store_true",
+        help="Untimed four-way audits of the full layer 0 and 47 SwiGLU in the Fixpipe rounding order.",
+    )
     args = cli.parse_args()
+    if args.gate_check and (
+        not args.four_way
+        or args.rounds
+        or args.longbench
+        or args.recall
+        or args.continuation
+        or args.capture
+        or args.natural
+        or args.transfer
+        or args.heldout
+        or args.shift
+        or args.teacher
+        or args.direct_v
+    ):
+        cli.error(
+            "--gate-check requires a dedicated --four-way run without timing or scoring"
+        )
     if args.continuation and (
         args.longbench or args.document_check or not args.four_way or args.rounds
     ):
@@ -796,14 +888,15 @@ def main():
             "--continuation requires untimed --four-way without --longbench or --document-check"
         )
     documents = args.longbench or args.continuation
+    scoring = bool(documents or args.recall)
     if args.four_way:
         if (
             args.three_way
-            or (args.longbench and args.rounds)
-            or (not documents and args.rounds != 24)
+            or (scoring and args.rounds)
+            or (not scoring and not args.gate_check and args.rounds != 24)
         ):
             cli.error(
-                "Use --four-way with --longbench or --rounds 24. Do not pass --three-way."
+                "Use --four-way with a scoring mode or with --rounds 24. Do not pass --three-way."
             )
         args.three_way = True
     if args.three_way and (
@@ -813,11 +906,15 @@ def main():
         or args.matched
         or args.direct_v
         or (args.document_check and not args.four_way)
-        or (args.longbench and args.rounds)
-        or (not documents and (args.recall or args.rounds not in (6, 12, 18, 24, 30)))
+        or (scoring and args.rounds)
+        or (
+            not scoring
+            and not args.gate_check
+            and args.rounds not in (6, 12, 18, 24, 30)
+        )
     ):
         cli.error(
-            "--three-way requires --mid --no-expand with either timed multiples of six or untimed --longbench"
+            "--three-way requires --mid --no-expand with either timed multiples of six or untimed scoring"
         )
     if args.document_check and (
         not args.longbench or args.recall or not args.no_expand or not args.mid
@@ -955,6 +1052,8 @@ def main():
         cfg.update(compare_natural=True, control_sha=m.F16)
     if args.four_way:
         cfg["float_layers"] = [0, 1, 42, 43]
+        if args.gate_check:
+            cfg["gate_check"] = True
     if args.three_way:
         for path, key, file in [
             (source, "inner_sha", "control.o"),
@@ -1014,6 +1113,12 @@ def main():
     elif args.recall:
         assert (
             final["retrieval_completed"] and len(final["retrieval"]) == args.recall[1]
+        )
+    if args.gate_check:
+        assert (
+            final["gate_check_completed"]
+            and not final["samples"]
+            and not final["warmups"]
         )
     if args.teacher:
         assert final["next_token"]["positions"] == 128

@@ -371,17 +371,36 @@ def retrieval(bf, runs, expected=216):
     assert ids == {c["case"] for c in reference_cases} == set(range(expected))
     by_case = {row["case"]: row for row in reference_cases}
     data = {}
-    modes = ["bf16", "frozen", "int8"]
+    guard = "float_layers" in runs[0]["pv"]
+    modes = (
+        ["bf16", "frozen", "inner16", "int8", "guard"]
+        if guard
+        else ["bf16", "frozen", "int8"]
+    )
+    orders = list(permutations(modes[1:]))
+    for run in runs:
+        assert run["pv"]["benchmark"] == "retrieval"
+        if guard:
+            assert run["pv"]["float_layers"] == [0, 1, 42, 43]
+        else:
+            assert "inner_sha" not in run["pv"]
     for entry in candidates:
         index = entry["case"]
         base = by_case[index]
         assert entry["input_token_sha256"] == base["input_token_sha256"]
-        rec = {"bf16": base["bf16"], "frozen": entry["frozen"], "int8": entry["int8"]}
+        rec = {"bf16": base["bf16"], **{k: entry[k] for k in modes[1:]}}
+        if guard:
+            assert tuple(entry["order"]) == orders[index % len(orders)]
         for name, case in rec.items():
             if name != "bf16":
                 assert case["graph_replays"] == 127 and case["calls"] == (
-                    [144, 144] if name == "int8" else [0, 0]
+                    [0, 0] if name == "frozen" else [144, 144]
                 )
+                if guard:
+                    expected_fp = {"frozen": 0, "inner16": 144, "int8": 0, "guard": 12}[
+                        name
+                    ]
+                    assert case["floating_calls"] == [expected_fp] * 2
             assert (
                 case["gold"] == base["bf16"]["gold"]
                 and case["positions"] == base["bf16"]["positions"]
@@ -421,10 +440,13 @@ def retrieval(bf, runs, expected=216):
                 for band in range(8)
             ],
         }
-    for base in ["frozen", "bf16"]:
-        a = [data[i]["int8"]["correct"] * 12.5 for i in range(expected)]
-        b = [data[i][base]["correct"] * 12.5 for i in range(expected)]
-        result["comparisons"]["int8_minus_" + base + "_pp"] = paired(a, b, stat=mean)
+    for j, name in enumerate(modes[2:], start=2):
+        for base in modes[:j]:
+            a = [data[i][name]["correct"] * 12.5 for i in range(expected)]
+            b = [data[i][base]["correct"] * 12.5 for i in range(expected)]
+            result["comparisons"][name + "_minus_" + base + "_pp"] = paired(
+                a, b, stat=mean
+            )
     return result
 
 
@@ -633,6 +655,98 @@ def qa_results(bf, runs, manifest):
     common = [x for x in rows if all(x[k]["predicted"] for k in names)]
     out["all_parsed_diagnostic"] = summarize(common) if common else {"n": 0}
     return out
+
+
+def text_results(bf, d, metadata):
+    """Score exactly one independent 128-token tail after every distinct 32K context."""
+    from statistics import fmean
+
+    from continuation import FORMAT, PROMPT, TAIL
+    from longbench import DATA
+
+    setup_check(bf["setup"])
+    setup_check(d["config"])
+    assert bf["completed"] and d["retrieval_completed"] and not d["samples"]
+    assert d["physical_devices"] == bf["physical_devices"]
+    assert d["pv"]["benchmark"] == metadata["format"] == FORMAT
+    assert metadata["data"] == DATA
+    docs = metadata["rows"]
+    n = len(docs)
+    assert n > 1 and n + sum(metadata["skipped"].values()) == 503
+    assert all(row["tokens"] >= PROMPT + TAIL for row in docs)
+    assert (
+        n
+        == len({row["prompt"] for row in docs})
+        == len(bf["retrieval"])
+        == len(d["retrieval"])
+    )
+    assert d["pv"]["recall"] == [0, n]
+    arms = ["frozen", "inner16", "int8", "guard"]
+    orders = list(permutations(arms))
+    layers = d["pv"]["float_layers"]
+    assert layers == [0, 1, 42, 43]
+    scored = {k: [] for k in ["bf16"] + arms}
+    for i, key in enumerate(docs):
+        x = bf["retrieval"][i]
+        y = d["retrieval"][i]
+        assert x["case"] == y["case"] == i
+        assert x["input_token_sha256"] == y["input_token_sha256"] == key["prompt"]
+        assert tuple(y["order"]) == orders[i % len(orders)]
+        for name, out in scored.items():
+            result = (x if name == "bf16" else y)[name]
+            assert result["replaced"] == [TAIL, TAIL]
+            assert result["n"] == TAIL and 0 <= result["correct"] <= TAIL
+            assert key["target"] == result["output_token_sha256"]
+            assert len(result["nll_by_32"]) == 4
+            assert min(result["nll_by_32"]) >= -1e-9
+            assert math.isclose(fmean(result["nll_by_32"]), result["nll"], abs_tol=1e-8)
+            if name != "bf16":
+                assert result["graph_replays"] == TAIL - 1
+                assert (
+                    result["calls"] == [0, 0]
+                    if name == "frozen"
+                    else result["calls"] == [144, 144]
+                )
+                fp = {"frozen": 0, "inner16": 144, "int8": 0, "guard": 3 * len(layers)}[
+                    name
+                ]
+                assert result["floating_calls"] == [fp, fp]
+            out.append(result)
+    report = {"n": n, "tokens": n * TAIL, "skipped": metadata["skipped"]}
+    for name, rows in scored.items():
+        loss = fmean(row["nll"] for row in rows)
+        matches = sum(row["correct"] for row in rows)
+        report[name] = {
+            "nll": loss,
+            "perplexity": math.exp(loss),
+            "correct": matches,
+            "accuracy_pct": 100 * matches / (n * TAIL),
+            "nll_by_32": [fmean(row["nll_by_32"][i] for row in rows) for i in range(4)],
+        }
+    for left, right in [
+        ("int8", "frozen"),
+        ("guard", "frozen"),
+        ("inner16", "frozen"),
+        ("frozen", "bf16"),
+        ("int8", "bf16"),
+        ("guard", "bf16"),
+        ("int8", "inner16"),
+        ("guard", "int8"),
+    ]:
+        a, b = scored[left], scored[right]
+        delta = paired([x["nll"] for x in a], [x["nll"] for x in b], stat=fmean)
+        ac = paired(
+            [100 * x["correct"] / TAIL for x in a],
+            [100 * x["correct"] / TAIL for x in b],
+            stat=fmean,
+        )
+        report[left + "_minus_" + right] = {
+            "nll": delta,
+            "perplexity_change_pct": 100 * math.expm1(delta["delta"]),
+            "perplexity_change_ci95_pct": [100 * math.expm1(v) for v in delta["ci95"]],
+            "accuracy_pp": ac,
+        }
+    return report
 
 
 if __name__ == "__main__":

@@ -111,6 +111,7 @@ class Integrity(unittest.TestCase):
             "pair",
             "three",
             "four",
+            "gate",
             "doc",
             "doc4",
             "qa",
@@ -131,7 +132,8 @@ class Integrity(unittest.TestCase):
                 natural=natural,
                 matched=False,
                 rounds=0 if natural else 12,
-                three_way=variant in ("three", "four", "qa3", "qa4", "doc4", "text4"),
+                three_way=variant
+                in ("three", "four", "gate", "qa3", "qa4", "doc4", "text4"),
                 document_check=variant in ("doc", "doc4"),
                 longbench=natural and variant != "text4",
                 continuation=variant == "text4",
@@ -142,8 +144,11 @@ class Integrity(unittest.TestCase):
                 "contexts": [16384, 24576, 32768],
                 "layers": list(range(48)),
             }
-            if variant in ("four", "qa4", "doc4", "text4"):
+            if variant in ("four", "gate", "qa4", "doc4", "text4"):
                 cfg["float_layers"] = [0, 1, 42, 43]
+            if variant == "gate":
+                cfg["gate_check"] = True
+                args.rounds = 0
             with (
                 TemporaryDirectory() as work,
                 mock.patch.object(longbench, "deploy"),
@@ -154,7 +159,8 @@ class Integrity(unittest.TestCase):
                 live.patch(SimpleNamespace(replace_once=replace), stage, args, cfg)
                 code = (stage / "bench_c8_vllm_32k.py").read_text()
                 self.assertEqual("orders[i % 6]" in code, variant == "three")
-                self.assertEqual("orders[i % 24]" in code, variant == "four")
+                self.assertEqual("orders[i % 24]" in code, variant in ("gate", "four"))
+                self.assertEqual("gate_check_completed" in code, variant == "gate")
                 self.assertEqual(
                     "documents_completed" in code, variant in ("doc", "doc4")
                 )
@@ -170,7 +176,7 @@ class Integrity(unittest.TestCase):
                 self.assertEqual("text_score=stop(" in code, variant == "text4")
                 self.assertEqual(
                     "i in pv_cfg['float_layers']" in code,
-                    variant in ("four", "qa4", "doc4", "text4"),
+                    variant in ("four", "gate", "qa4", "doc4", "text4"),
                 )
                 if natural:
                     self.assertNotIn(tag, code)

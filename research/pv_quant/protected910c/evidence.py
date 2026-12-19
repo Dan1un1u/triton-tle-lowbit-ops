@@ -539,6 +539,72 @@ def four_arms(d, ref, ctx):
     return result
 
 
+def standalone_cpu(report, checks, context):
+    """Independent int8 input quantization and full outputs, by rank fixture."""
+    assert report["completed"] and max(report["config"]["contexts"]) == context
+    assert len(checks) == 2
+    arm = "f16" if report["config"]["wide"] else "s8"
+    rows = {}
+    for row in checks:
+        rank = str(row["rank"])
+        assert rank not in rows and rank in {"0", "1"}
+        assert row["ctx"] == context and row["rows"] == 8192
+        stats = row["metrics"]
+        assert all(
+            rec["count"] == 16 * 8192 and 0 <= rec["l2"] for rec in stats.values()
+        )
+        for name in report["config"]["names"]:
+            assert stats[name + "/contract"]["l2"] < 0.01
+            actual = report["ranks"][rank]["normal"][name]
+            assert actual["reference"] == arm
+            # A few half-way Q codes can round differently in the CPU check.
+            # Keep both measurements and require close agreement, never replace one.
+            assert abs(actual["error"]["l2"] - stats[name + "/" + arm]["l2"]) < 1e-4
+        rows[rank] = {
+            "qcode_differences": row["qcode_mismatches"],
+            "values": 16 * 8192 * 128,
+            "relative_l2_pct": {name: 100 * rec["l2"] for name, rec in stats.items()},
+        }
+    return rows
+
+
+def score_format_test(inputs):
+    """Changing the score interface is an independent diagnostic, not the PV pass."""
+    d = inputs["wide"]
+    mid, tail = inputs["mid"], inputs["tail"]
+    assert d["completed"] and d["config"]["wide"] and d["config"]["overlap"]
+    assert d["config"]["board"] == tail["config"]["board"]
+    assert d["config"]["standalone_context"] == 32768
+    assert d["config"]["center_sha256"] == mid["config"]["center_sha256"]
+    assert d["sha256"]["pv8"] == mid["sha256"]["pv8"]
+    assert d["sha256"]["s8"] == audit.S8 and d["sha256"]["f16"] == audit.F16
+    out = {"binary": d["sha256"], "profiles": counters(d)}
+    for rank in ("0", "1"):
+        record = d["ranks"][rank]
+        assert record["sha256"] == tail["ranks"][rank]["sha256"]
+        assert set(record["times"]) == {"s8", "f16", "cann", "pv8"}
+        assert all(len(row) == 48 for row in record["times"].values())
+        assert all(record["stats"][n]["repeat"] for n in ("f16", "s8", "pv8"))
+        for case in ("normal", "stress", "boundary"):
+            rec = record[case]["pv8"]
+            assert rec["reference"] == "f16"
+            assert not rec["flag_diff"] and rec["rejection_exact"]
+            assert rec["error"]["l2"] < 0.01
+        out[rank] = {
+            "frozen_wide_vs_frozen_narrow_pct": 100 * record["stats"]["f16"]["l2"],
+            "mixed_wide_vs_frozen_narrow_pct": 100 * record["stats"]["pv8"]["l2"],
+            "mixed_wide_vs_frozen_wide_pct": 100
+            * record["normal"]["pv8"]["error"]["l2"],
+            "times": {
+                mode: audit.latency(record["times"][mode], record["times"]["pv8"])
+                for mode in ("s8", "f16", "cann")
+            },
+        }
+    if "wide_checks" in inputs:
+        out["cpu"] = standalone_cpu(d, inputs["wide_checks"], 32768)
+    return out
+
+
 def collect(inputs, complete):
     mid, tail = inputs["mid"], inputs["tail"]
     check_arms(mid, mid)
@@ -569,6 +635,17 @@ def collect(inputs, complete):
             ref = inputs["mid_matched" if context in MID else "tail_matched"]
             block = four_arms(inputs[key], ref, context)
             result.setdefault("segments", {})[str(context)] = block
+    for k, checks, ctx in (
+        ("mid_matched", "mid_checks", 16384),
+        ("segment_24576", "segment_24576_checks", 24576),
+        ("tail_matched", "tail_checks", 32768),
+    ):
+        if checks in inputs:
+            result.setdefault("standalone_cpu", {})[str(ctx)] = standalone_cpu(
+                inputs[k], inputs[checks], ctx
+            )
+    if "wide" in inputs:
+        result["score_format_diagnostic"] = score_format_test(inputs)
     if "clock" in inputs:
         diag = inputs["clock"]
         assert diag["completed"] and diag["sha256"]["pv8"] != tail["sha256"]["pv8"]
@@ -658,6 +735,13 @@ def collect(inputs, complete):
         result["retrieval_32k"] = audit.retrieval(
             inputs["recall_bf"], [inputs["recall"]]
         )
+    if "guard_recall" in inputs:
+        trial = inputs["guard_recall"]
+        cross_check_model(trial, mid, tail)
+        assert trial["pv"]["float_layers"] == result["layer_guard_offline"]["layers"]
+        for tag, which in (("inner_mid_sha", "mid"), ("inner_sha", "tail")):
+            assert trial["pv"][tag] == inputs[which + "_matched"]["sha256"]["inner16"]
+        result["guard_retrieval"] = audit.retrieval(inputs["recall_bf"], [trial])
     if "documents" in inputs:
         cross_check_model(inputs["documents"], mid, tail)
         result["document_accuracy"] = document_accuracy(
@@ -674,6 +758,15 @@ def collect(inputs, complete):
         for tag, which in (("inner_mid_sha", "mid"), ("inner_sha", "tail")):
             assert config[tag] == inputs[which + "_matched"]["sha256"]["inner16"]
         result["document_guard"] = document_accuracy(trial, inputs["manifest"])
+    if "continuation" in inputs:
+        trial = inputs["continuation"]
+        cross_check_model(trial, mid, tail)
+        assert trial["pv"]["float_layers"] == result["layer_guard_offline"]["layers"]
+        for tag, which in (("inner_mid_sha", "mid"), ("inner_sha", "tail")):
+            assert trial["pv"][tag] == inputs[which + "_matched"]["sha256"]["inner16"]
+        result["continuation"] = audit.text_results(
+            inputs["text_bf16"], trial, inputs["text_manifest"]
+        )
     if complete or ("qa" in inputs and "qa_bf" in inputs):
         cross_check_model(inputs["qa"], mid, tail)
         result["longbench_v2_32k"] = audit.qa_results(
