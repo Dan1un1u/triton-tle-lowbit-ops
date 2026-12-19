@@ -136,7 +136,9 @@ def online_fallback(logits, value):
     return ((part * gain[..., None]).sum(1) / mass[:, None]).bfloat16().float()
 
 
-def guarded_reference(x, dot, qs, vc, sv, positions, rejected, frozen, wide):
+def guarded_reference(
+    x, dot, qs, vc, sv, positions, rejected, frozen, wide, *, float_inner=False
+):
     raw = dot * (qs.reshape(-1, 1) * (128**-0.5))
     raw.masked_fill_(~x.isfinite(), -torch.inf)
     reference_logits = torch.where(frozen[:, None], raw, x)
@@ -149,6 +151,7 @@ def guarded_reference(x, dot, qs, vc, sv, positions, rejected, frozen, wide):
             sv,
             positions[fast],
             unscaled=affine_input(dot[fast], qs[fast], wide),
+            first_pages=len(vc) // 512 if float_inner else 1,
         )
     if rejected.any():
         pred[rejected] = online_fallback(raw[rejected], (vc * sv).bfloat16().float())

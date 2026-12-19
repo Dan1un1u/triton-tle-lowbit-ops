@@ -26,6 +26,11 @@ def main():
     ap.add_argument("--workers", type=int, default=4, choices=range(1, 17))
     ap.add_argument("--cpu-offset", type=int, default=0)
     ap.add_argument("--cpu-step", type=int, choices=(1, 2), default=1)
+    ap.add_argument(
+        "--guard",
+        action="store_true",
+        help="Verify the full four-layer protection policy using a --float-control panel.",
+    )
     args = ap.parse_args()
     work = args.work.resolve(strict=True)
     if work.parent != REPORTS or not work.name.startswith("quant-attention-resume-pv-"):
@@ -34,6 +39,15 @@ def main():
     doc = json.loads((result / "report.json").read_text())
     assert doc["completed"] and "pv8" in doc["sha256"]
     frozen = doc["config"].get("panel")
+    if args.guard and (
+        not frozen
+        or not doc["config"].get("export_all")
+        or "inner16" not in doc["sha256"]
+        or doc["config"]["wide"] != doc["config"]["mid"]
+    ):
+        ap.error(
+            "--guard needs an exported --float-control panel with unchanged QK scores"
+        )
     expected = len(doc["config"]["contexts"]) * 96 if frozen else 2
     from run import digest
 
@@ -106,6 +120,8 @@ def main():
         ]
         if not doc["config"].get("export_all"):
             script.append("--partial")
+        if args.guard:
+            script.append("--guard")
         path = "rows/all.json"
     else:
         script = ["contract.py", "/data", "--out", "/out/check.json", "--all"]

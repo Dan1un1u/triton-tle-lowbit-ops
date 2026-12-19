@@ -259,6 +259,28 @@ class Arithmetic(unittest.TestCase):
         self.assertLess(512 * 255 * 128, 2**24)
         self.assertLess(512 * 255 * 128 / 512.0, 65504.0)
 
+    def test_protected_layer_reference(self):
+        import torch
+        from contract import guarded_reference, reference, score_reference, affine_input
+
+        rng = torch.Generator().manual_seed(6435)
+        scale = torch.tensor([0.00072, 0.001])
+        d = torch.randint(-30000, 30001, (2, 1536), generator=rng).float()
+        v = torch.randint(-127, 128, (1536, 128), generator=rng).float()
+        sv = torch.full((128,), 0.015625)
+        ids = torch.tensor([8191, 8191])
+        ok = torch.zeros(2, dtype=torch.bool)
+        for wide in (True, False):
+            x = score_reference(d, scale[:, None], wide)
+            args = (x, d, scale, v, sv, ids, ok, ok, wide)
+            regular, p = guarded_reference(*args)
+            protected, p2 = guarded_reference(*args, float_inner=True)
+            full = reference(
+                x, v, sv, ids, unscaled=affine_input(d, scale, wide), first_pages=3
+            )
+            self.assertTrue(protected.equal(full) and p.equal(p2))
+            self.assertFalse(regular.equal(protected))
+
     def test_guard_and_page_ownership(self):
         import torch
 

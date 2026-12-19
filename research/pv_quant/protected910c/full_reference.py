@@ -64,7 +64,16 @@ def case(job):
     assert index.numel() >= 192 and torch.unique(index).numel() == index.numel()
     if not args.partial:
         assert index.equal(torch.arange(8192))
-    observed = panel["outputs"]["pv8"].float()
+    arm = "inner16" if args.guard and layer in (0, 1, 42, 43) else "pv8"
+    if args.guard:
+        # The panel stores one fallback mask. It can be shared only after verifying
+        # that both candidates and the frozen execution took identical branches.
+        assert not args.partial and item["bitwise"]
+        for which in ("inner16", "pv8"):
+            metric = item["metrics"][which]
+            assert not metric["flag_diff"] and metric["common_fallback_exact"]
+        assert torch.equal(panel["fallback"], panel["c8_fallback"])
+    observed = panel["outputs"][arm].float()
     cache = load(path / f"cache-{layer}.pt")
     v0 = load(path / f"value-{layer}.pt")
     row = load(path / f"rows-{layer}-{ctx}.pt")
@@ -129,6 +138,7 @@ def case(job):
                     panel["fallback"][sl, head],
                     panel["matched_fallback"][sl, head],
                     wide,
+                    float_inner=(arm == "inner16"),
                 )
                 high[sl, head] = p @ raw[:size]
                 deq[sl, head] = p @ dequant[:size]
@@ -147,6 +157,7 @@ def case(job):
         "rank": rank,
         "layer": layer,
         "context": ctx,
+        "arm": arm,
         "rows": len(index),
         "heads": 16,
         "contract": norm(observed, expected),
@@ -194,6 +205,7 @@ if __name__ == "__main__":
     )
     ap.add_argument("--block", type=int, default=96)
     ap.add_argument("--partial", action="store_true")
+    ap.add_argument("--guard", action="store_true")
     ap.add_argument("--limit", type=int)
     args = ap.parse_args()
     if args.cpu_offset < 0 or args.threads < 1 or args.workers < 1:
@@ -207,6 +219,9 @@ if __name__ == "__main__":
     doc = json.loads((args.panel / "report.json").read_text())
     assert doc["completed"] and "pv8" in doc["sha256"]
     assert all(a["bitwise"] for a in doc["records"])
+    if args.guard:
+        assert "inner16" in doc["sha256"] and not args.partial and not args.limit
+        assert doc["config"]["mid"] == doc["config"]["wide"]
     args.out.mkdir(parents=True, exist_ok=True)
 
     def path(k):
@@ -222,7 +237,7 @@ if __name__ == "__main__":
             initargs=(args.workers, args.threads, args.cpu_offset, args.cpu_step),
         ) as pool:
             for n, v in enumerate(pool.imap_unordered(case, remaining), 1):
-                v["binary"] = doc["sha256"]["pv8"]
+                v["binary"] = doc["sha256"][v["arm"]]
                 tmp = path(v).with_suffix(".tmp")
                 tmp.write_text(json.dumps(v, allow_nan=False) + "\n")
                 tmp.replace(path(v))
@@ -242,7 +257,9 @@ if __name__ == "__main__":
                     flush=True,
                 )
     results = [json.loads(path(k).read_text()) for k in tasks]
-    assert all(r["binary"] == doc["sha256"]["pv8"] for r in results)
+    for r in results:
+        arm = "inner16" if args.guard and r["layer"] in (0, 1, 42, 43) else "pv8"
+        assert r["binary"] == doc["sha256"][arm] and r.get("arm", "pv8") == arm
     (args.out / "all.json").write_text(json.dumps(results, indent=1) + "\n")
     print("DONE", len(results), flush=True)
     assert all(i["contract"]["l2"] < 0.01 for i in results)
