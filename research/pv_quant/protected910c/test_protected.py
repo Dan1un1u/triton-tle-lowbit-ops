@@ -106,8 +106,8 @@ class Integrity(unittest.TestCase):
             "replace_once"
         ]
         tag = "        report['shadow_only'] = True"
-        for variant in ("pair", "three", "doc", "qa", "qa3"):
-            natural = variant in ("doc", "qa", "qa3")
+        for variant in ("pair", "three", "doc", "qa", "qa3", "qa4"):
+            natural = variant in ("doc", "qa", "qa3", "qa4")
             args = SimpleNamespace(
                 heldout=False,
                 transfer=False,
@@ -120,7 +120,7 @@ class Integrity(unittest.TestCase):
                 natural=natural,
                 matched=False,
                 rounds=0 if natural else 12,
-                three_way=variant in ("three", "qa3"),
+                three_way=variant in ("three", "qa3", "qa4"),
                 document_check=variant == "doc",
                 longbench=natural,
             )
@@ -130,6 +130,8 @@ class Integrity(unittest.TestCase):
                 "contexts": [16384, 24576, 32768],
                 "layers": list(range(48)),
             }
+            if variant == "qa4":
+                cfg["float_layers"] = [0, 1, 42, 43]
             with TemporaryDirectory() as work, mock.patch.object(longbench, "deploy"):
                 stage = Path(work) / "overlay"
                 build(stage)
@@ -138,10 +140,14 @@ class Integrity(unittest.TestCase):
                 self.assertEqual("orders[i % 6]" in code, variant == "three")
                 self.assertEqual("documents_completed" in code, variant == "doc")
                 self.assertEqual(
-                    "retrieval_completed" in code, variant in ("qa", "qa3")
+                    "retrieval_completed" in code, variant in ("qa", "qa3", "qa4")
                 )
                 self.assertEqual("orders[case % 6]" in code, variant == "qa3")
                 self.assertEqual('print("QA3"' in code, variant == "qa3")
+                self.assertEqual("orders[case % 24]" in code, variant == "qa4")
+                self.assertEqual(
+                    "i in pv_cfg['float_layers']" in code, variant == "qa4"
+                )
                 if natural:
                     self.assertNotIn(tag, code)
                 else:

@@ -351,6 +351,50 @@ def patch_three_way(m, bench, dispatcher, *, qa=False):
     )
 
 
+def patch_sensitive_qa(m, bench, dispatcher):
+    """Predeclare sensitive layers using the synthetic calibration fixture only.
+
+    Use the same binaries as the triple. No new operator, scales or answer-
+    dependent decisions. All 24 permutations repeat before restarting.
+    """
+    m.replace_once(
+        dispatcher,
+        "live_probe.MODE not in ('int8','inner16')",
+        "live_probe.MODE not in ('int8','inner16','guard')",
+    )
+    m.replace_once(
+        bench, '("pv-int8-","pv-inner16-")', '("pv-int8-","pv-inner16-","pv-guard-")'
+    )
+    # The original engine validates the dispatch at layer 47. It is not
+    # protected here. Full 48-layer validation is performed by validate().
+    text = bench.read_text()
+    key = 'label.startswith("pv-int8-")'
+    assert text.count(key) == 3
+    bench.write_text(text.replace(key, 'label.startswith(("pv-int8-", "pv-guard-"))'))
+    m.replace_once(
+        bench,
+        'modes = ("frozen","inner16","int8")',
+        'modes = ("frozen","inner16","int8","guard")',
+    )
+    m.replace_once(bench, "orders[case % 6]", "orders[case % 24]")
+    m.replace_once(bench, 'print("QA3",case,', 'print("QA4",case,')
+    m.replace_once(
+        bench,
+        "            report['retrieval'].append(result)",
+        """                fp = {pv_cfg['inner_sha'],pv_cfg['inner_mid_sha']}
+                result[mode]['floating_calls'] = [sum(h in fp for _,_,h in w['hits']) for w in proof]
+            report['retrieval'].append(result)""",
+    )
+    m.replace_once(
+        bench,
+        "if mode=='inner16' else pv_cfg['mid_sha'",
+        "if (mode=='inner16' or (mode=='guard' and i in pv_cfg['float_layers'])) else pv_cfg['mid_sha'",
+    )
+    m.replace_once(
+        bench.parent / "run.sh", "20s 7200s docker run", "20s 9600s docker run"
+    )
+
+
 def patch(m, stage, args, cfg):
     add_gate_reference(m, stage)
     d = stage / "c8_live_joint.py"
@@ -615,6 +659,8 @@ def patch(m, stage, args, cfg):
     )
     if args.three_way:
         patch_three_way(m, b, d, qa=bool(args.recall))
+        if cfg.get("float_layers"):
+            patch_sensitive_qa(m, b, d)
     for f in (b, d):
         compile(f.read_text(), str(f), "exec")
 
@@ -706,7 +752,18 @@ def main():
         action="store_true",
         help="Balance all orders of frozen C8, new all-FP16 PV, new mixed PV. Supply two --float-control replay directories.",
     )
+    cli.add_argument(
+        "--four-way-qa",
+        action="store_true",
+        help="On a LongBench run, also measure the fixed layer policy selected from synthetic head error.",
+    )
     args = cli.parse_args()
+    if args.four_way_qa:
+        if not args.longbench or args.three_way or args.rounds:
+            cli.error(
+                "Use --four-way-qa only with --longbench and no timings/--three-way"
+            )
+        args.three_way = True
     if args.three_way and (
         not args.no_expand
         or not args.mid
@@ -851,6 +908,8 @@ def main():
         cfg["shift"] = True
     if args.mid and cfg["wide"] and cfg["natural"] and not args.recall:
         cfg.update(compare_natural=True, control_sha=m.F16)
+    if args.four_way_qa:
+        cfg["float_layers"] = [0, 1, 42, 43]
     if args.three_way:
         for path, key, file in [
             (source, "inner_sha", "control.o"),

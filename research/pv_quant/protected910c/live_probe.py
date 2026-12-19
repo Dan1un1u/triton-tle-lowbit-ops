@@ -22,7 +22,9 @@ def select(mode):
         assert CFG.get("teacher") and CFG.get("no_expand")
         if mode == "cached8":
             assert CFG.get("prefix_sha256")
-    elif mode == "inner16":
+    elif mode in ("inner16", "guard"):
+        if mode == "guard":
+            assert CFG["float_layers"] == [0, 1, 42, 43]
         assert CFG["inner_sha"] and CFG["inner_mid_sha"] and CFG["no_expand"]
     else:
         assert mode in ("frozen", "shadow", "int8", "matched")
@@ -155,7 +157,7 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
         return result, "f16"
     base = "f16" if context == 16384 else "s8"
     custom = "pv16" if context == 16384 else "pv"
-    if MODE == "inner16":
+    if MODE == "inner16" or (MODE == "guard" and layer in CFG["float_layers"]):
         custom = "control16" if context == 16384 else "control"
     if MODE == "frozen" or not eligible(layer, context):
         result = call(base, output, check)
@@ -197,7 +199,7 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
         call(custom, buf, MODE == "shadow")
     assert link.launches == before + 1
     HITS.append((layer, context, shared.binary_ids[custom]))
-    if MODE in ("int8", "cached8", "inner16"):
+    if MODE in ("int8", "cached8", "inner16", "guard"):
         return output, custom
     candidate = shared.reject_flags.cpu().bool()
     reject = ~candidate.all(1)
