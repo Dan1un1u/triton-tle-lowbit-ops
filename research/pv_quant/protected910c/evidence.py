@@ -27,6 +27,48 @@ def check_arms(op, candidate):
         assert op["sha256"][n] == candidate["sha256"][n]
 
 
+def archived_deep_control(tail):
+    """Pair the earlier fixed-P accuracy by fixture hash. No cross-board timing."""
+    raw = (
+        (Path(__file__).resolve().parent.parent / "throughput_results.json")
+        .read_bytes()
+        .replace(b"\r\n", b"\n")
+    )
+    digest = sha256(raw).hexdigest()
+    assert digest == "1896215ba11b20e2de895f28bd540c8167fe18fb8c04c21bc5b1132e19ef1916"
+    archive = json.loads(raw)
+    old = archive["deep"]
+    repeat = archive["repeat"]
+    assert old["completed"] and repeat["completed"]
+    assert old["query"] == 8192 and old["context"] == 32768
+    assert old["binary_sha256"] == repeat["binary_sha256"]
+    assert old["binary_sha256"]["s8"] == tail["sha256"]["s8"] == audit.S8
+    result = {
+        "record_sha256": digest,
+        "older_die": old["hardware"]["logical_die"],
+        "binary_sha256": old["binary_sha256"],
+    }
+    for rank in ["0", "1"]:
+        earlier = old["ranks"][rank]
+        now = tail["ranks"][rank]
+        second = repeat["ranks"][rank]
+        assert earlier["fixture_sha256"] == second["fixture_sha256"] == now["sha256"]
+        ref = earlier["checks"]["normal"]
+        alt = now["normal"]["pv8"]
+        assert ref["rejects"] == alt["rejects"] == 0
+        assert ref["finite"] and ref["full_vs_c8"]["finite"] and ref["old_flags_equal"]
+        assert not alt["flag_diff"] and alt["reference"] == "s8"
+        err = ref["full_vs_c8"]["complete"]
+        assert err == second["checks"]["normal"]["full_vs_c8"]["complete"]
+        assert alt["error"]["l2"] == now["stats"]["pv8"]["l2"]
+        result[rank] = {
+            "fixture": now["sha256"],
+            "fixed_vs_c8_pct": 100 * err,
+            "protected_vs_c8_pct": 100 * alt["error"]["l2"],
+        }
+    return result
+
+
 def counters(d):
     # PipeUtilization is measured separately from the graph MemoryAccess run.
     # The latter counts traffic crossing interfaces, not physical HBM traffic.
@@ -366,6 +408,7 @@ def collect(inputs, complete):
     result = {
         "board": tail["config"]["board"],
         "binary": {},
+        "archived_fixed_gain": archived_deep_control(tail),
         "full_and_ready_ms": {},
         "profiles": {},
     }
