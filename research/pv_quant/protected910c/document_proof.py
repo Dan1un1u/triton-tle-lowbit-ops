@@ -58,6 +58,53 @@ def measure(ref, pred, selected, calibrate):
     return d, n, exact, difference
 
 
+def paired_mixed(ref, alternate, frozen, flags, binary, layer, context):
+    """One extra mixed-PV call on exactly the protected layer's state."""
+    common = ~frozen.all(1) & ~flags.all(1)
+    rows = common.view(8, 128).T.repeat_interleave(64, 0).repeat_interleave(2, 1)
+    d, n, exact, delta = measure(ref, alternate, rows, layer == 45 and context == 24576)
+    return {
+        "layer": layer,
+        "context": context,
+        "sha256": binary,
+        "cpu_l2_delta": delta,
+        "rejection_exact": exact,
+        "flag_diff": int((flags != frozen).sum()),
+        "routes": routing(frozen, flags, d, n),
+        "rejects": int((~flags.all(1)).sum()),
+        "l2": float((d.sum() / n.sum()).sqrt()),
+        "sq_error": float(d.sum()),
+        "sq_norm": float(n.sum()),
+        "heads": (d.sum(0) / n.sum(0).clamp_min(1e-30)).sqrt().tolist(),
+        "max_row": float((d / n.clamp_min(1e-30)).max().sqrt()),
+        "p99": float((d / n.clamp_min(1e-30)).sqrt().quantile(0.99)),
+    }
+
+
+def paired_check(x, cfg):
+    paired = bool(cfg.get("pair_protection") and x["layer"] in cfg["float_layers"])
+    assert ("mixed_control" in x) == paired
+    if not paired:
+        return
+    assert cfg["route_audit"] and cfg["outer_eight"]
+    p = x["mixed_control"]
+    for k in ("layer", "context"):
+        assert p[k] == x[k]
+    key = "mid_sha" if x["context"] == 16384 else "sha"
+    assert p["sha256"] == cfg[key] != cfg["inner_" + key]
+    assert math.isclose(p["sq_norm"], x["sq_norm"], rel_tol=2e-6)
+    assert p["sq_error"] >= 0 and math.isclose(
+        p["l2"], math.sqrt(p["sq_error"] / p["sq_norm"]), rel_tol=2e-5, abs_tol=1e-7
+    )
+    assert len(p["heads"]) == 16 and all(math.isfinite(v) for v in p["heads"])
+    assert p["routes"]["frozen_rejects"] == x["routes"]["frozen_rejects"]
+    check_routes(p)
+    if p["rejects"] or p["l2"] >= 0.008001 or max(p["heads"]) >= 0.009001:
+        assert p["cpu_l2_delta"] is not None
+    if x["layer"] == 45 and x["context"] == 24576:
+        assert p["cpu_l2_delta"] is not None and x["cpu_l2_delta"] is not None
+
+
 def routing(base, candidate, d, n):
     """Report actual differences on the 64-query, two-head guard units."""
     assert base.shape == candidate.shape and base.shape[0] == 1024
@@ -165,6 +212,7 @@ def digest_case(row, cfg):
                 assert x["rejection_exact"] and x["flag_diff"] == 0
             if x["rejects"] or x["l2"] >= 0.008001 or max(x["heads"]) >= 0.009001:
                 assert x["cpu_l2_delta"] is not None
+            paired_check(x, cfg)
             groups[x["context"]].append(dict(x, rank=w["rank"]))
     assert seen == {0, 1}
     out = {k: v for k, v in row.items() if k != "proofs"}

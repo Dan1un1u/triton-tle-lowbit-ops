@@ -208,6 +208,7 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
             torch.save(_cpu(raw.view(32768, 2, 128)), target / f"value-{layer}.pt")
     before = link.launches
     buf = torch.empty_like(output) if MODE == "shadow" else output
+    paired = None
     if MODE == "shadow" and CFG.get("no_expand"):
         # The serving path must not depend on a stale BF16 staging buffer.
         # In the untimed audit poison only that buffer. Retain the real V
@@ -217,6 +218,26 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
             shared.pv_poison = torch.full_like(expanded, float("nan"))
         try:
             shared.values_bf16 = shared.pv_poison
+            if CFG.get("pair_protection") and layer in CFG["float_layers"]:
+                from document_proof import paired_mixed
+
+                # Reuse the same prepared Q, K/V pages, scales, fallback and V
+                # staging. Save metrics before overwriting this private buffer.
+                assert CFG["outer_eight"] and CFG["route_audit"]
+                assert custom == ("control16" if context == 16384 else "control")
+                other = "pv16" if context == 16384 else "pv"
+                launch = shared.links[other].launches
+                call(other, buf, True)
+                assert shared.links[other].launches == launch + 1
+                paired = paired_mixed(
+                    output,
+                    buf,
+                    flags,
+                    shared.reject_flags.cpu().bool(),
+                    shared.binary_ids[other],
+                    layer,
+                    context,
+                )
             call(custom, buf, True)
         finally:
             shared.values_bf16 = expanded
@@ -241,7 +262,14 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
             rows = (
                 common.view(8, 128).T.repeat_interleave(64, 0).repeat_interleave(2, 1)
             )
-        d, n, exact, cpu_delta = measure(output, buf, rows, layer == 0 or diverged)
+        d, n, exact, cpu_delta = measure(
+            output,
+            buf,
+            rows,
+            layer == 0
+            or diverged
+            or (paired is not None and layer == 45 and context == 24576),
+        )
     else:
         ref = _cpu(output).float()
         pred = _cpu(buf).float()
@@ -265,6 +293,8 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
     }
     if CFG.get("all_documents"):
         row["cpu_l2_delta"] = cpu_delta
+        if paired is not None:
+            row["mixed_control"] = paired
         if CFG.get("route_audit"):
             from document_proof import routing
 

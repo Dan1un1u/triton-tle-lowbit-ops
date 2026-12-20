@@ -178,6 +178,49 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             document_proof.digest_case(row, cfg)
 
+    def test_layer_pairs_must_share_energy_and_distinguish_pv_binary(self):
+        import document_proof as proofs
+
+        cfg = {
+            "pair_protection": True,
+            "float_layers": [0, 1, 42, 43, 44, 45, 46, 47],
+            "outer_eight": True,
+            "route_audit": True,
+            "sha": "m",
+            "inner_sha": "half",
+        }
+        routes = {"frozen_rejects": 0, "bits": 2, "diffs": []}
+        obs = {
+            "layer": 45,
+            "context": 24576,
+            "sq_norm": 4.0,
+            "routes": routes,
+            "cpu_l2_delta": 0.0,
+        }
+        with self.assertRaises(AssertionError):
+            proofs.paired_check(obs, cfg)
+        obs["mixed_control"] = {
+            **obs,
+            "sha256": "m",
+            "l2": 0.012,
+            "sq_error": 4 * 0.012**2,
+            "heads": [0.012] * 16,
+            "rejection_exact": True,
+            "rejects": 0,
+            "flag_diff": 0,
+        }
+        proofs.paired_check(obs, cfg)
+        for failure in (
+            {"sq_norm": 16.0},
+            {"sha256": "half"},
+            {"cpu_l2_delta": None},
+            {"layer": 44},
+        ):
+            with self.assertRaises(AssertionError):
+                proofs.paired_check(
+                    {**obs, "mixed_control": obs["mixed_control"] | failure}, cfg
+                )
+
     def test_grid_requires_same_score_handoff_and_correct_reference(self):
         cfg = {
             "layers": list(range(48)),

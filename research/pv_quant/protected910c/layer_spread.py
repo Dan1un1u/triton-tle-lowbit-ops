@@ -48,6 +48,59 @@ def describe(rows):
     }
 
 
+def intervention(rows, cfg):
+    """Recompose three fixed layer schedules using the same frozen upstream state."""
+    import guard_policy
+
+    assert cfg["pair_protection"] and cfg["outer_eight"]
+    protected = [x for x in rows if "mixed_control" in x]
+    assert len(protected) == proof.dataset_size(cfg) * 2 * 3 * 8
+
+    def unguarded(x):
+        if "mixed_control" not in x:
+            return x
+        return dict(x["mixed_control"], case=x["case"], rank=x["rank"])
+
+    def report_change(items):
+        alt = [unguarded(x) for x in items]
+        return {
+            "before": describe(alt),
+            "after": describe(items),
+            "improved": sum(a["l2"] > b["l2"] for a, b in zip(alt, items)),
+            "reference_flag_diff": [
+                sum(y["flag_diff"] for y in side) for side in (alt, items)
+            ],
+        }
+
+    pairs = {
+        "all_mixed": describe([unguarded(x) for x in rows]),
+        "all_four": describe(
+            [x if x["layer"] in guard_policy.FOUR else unguarded(x) for x in rows]
+        ),
+        "all_eight": describe(rows),
+        "first_four": report_change(
+            [x for x in protected if x["layer"] in guard_policy.FOUR]
+        ),
+        "last_four": report_change([x for x in protected if x["layer"] >= 44]),
+    }
+    if cfg["benchmark"] == "longbench_v2_32k":
+        (x,) = [
+            x
+            for x in protected
+            if (x["case"], x["rank"], x["layer"], x["context"]) == (206, 1, 45, 24576)
+        ]
+        pairs["sample206"] = [
+            {
+                "l2_pct": 100 * y["l2"],
+                "head_pct": 100 * max(y["heads"]),
+                "sq_norm": y["sq_norm"],
+                "cpu_delta": y["cpu_l2_delta"],
+            }
+            for y in (x["mixed_control"], x)
+        ]
+    return pairs
+
+
 def collect(path):
     raw = path.read_bytes()
     data = json.loads(raw)
@@ -79,6 +132,8 @@ def collect(path):
             )
     for i in range(proof.LAYERS):
         result["by_layer"][str(i)] = describe([r for r in samples if r["layer"] == i])
+    if cfg.get("pair_protection"):
+        result["intervention"] = intervention(samples, cfg)
     return result
 
 
@@ -89,6 +144,25 @@ def verify(data, report, shadow):
     assert data["protected"] == layers
     length = proof.dataset_size(report["pv"])
     assert shadow["prompts"] == length
+    assert ("intervention" in data) == bool(report["pv"].get("pair_protection"))
+    if "intervention" in data:
+        assert len(layers) == 8
+        cmp = data["intervention"]
+        for k in ("all_mixed", "all_four", "all_eight"):
+            assert cmp[k]["n"] == length * 288
+        for k in ("first_four", "last_four"):
+            pair = cmp[k]
+            assert pair["before"]["n"] == pair["after"]["n"] == length * 24
+            assert 0 <= pair["improved"] <= length * 24
+        for name in ("n_ge_one", "heads_ge_one", "fallback_tiles"):
+            a = cmp["all_eight"][name]
+            assert a == sum(data["by_policy"][k][name] for k in ("protected", "mixed"))
+            b = a + cmp["last_four"]["before"][name] - cmp["last_four"]["after"][name]
+            assert b == cmp["all_four"][name]
+            assert (
+                b + cmp["first_four"]["before"][name] - cmp["first_four"]["after"][name]
+                == cmp["all_mixed"][name]
+            )
     for ctx in proof.CONTEXTS:
         ref = shadow[str(ctx)]
         a, b = [data["by_policy"][f"{k}_{ctx}"] for k in ("protected", "mixed")]

@@ -1119,7 +1119,21 @@ def main():
         action="store_true",
         help="Timing only. Compare C8, four or eight protected layers, and eight plus exact C8 layer 2.",
     )
+    cli.add_argument(
+        "--pair-protection",
+        action="store_true",
+        help="Untimed shadow only. Replay both modes on the same QKV on all eight protected layers.",
+    )
     args = cli.parse_args()
+    if args.pair_protection and not (
+        args.outer_eight
+        and args.document_check
+        and args.all_documents
+        and args.route_audit
+    ):
+        cli.error(
+            "--pair-protection requires --outer-eight --document-check --all-documents --route-audit"
+        )
     if args.guard_grid and (
         not args.outer_eight
         or args.rounds != 24
@@ -1464,6 +1478,8 @@ def main():
             cases = list(range(total))
             cfg["all_documents"] = True
             cfg["route_audit"] = args.route_audit
+            if args.pair_protection:
+                cfg["pair_protection"] = True
             shutil.copyfile(HERE / "document_proof.py", stage / "document_proof.py")
         cfg["documents"] = cases
         if args.four_way:

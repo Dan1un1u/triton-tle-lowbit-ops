@@ -1284,6 +1284,7 @@ def advance_runs(inputs, result, extended=False):
         "validation",
         "guard_grid",
         "source_documents",
+        "paired_documents",
         "retrieval_documents",
         "qa",
         "recall",
@@ -1314,6 +1315,16 @@ def advance_runs(inputs, result, extended=False):
             response[name] = audit.qa_results(inputs["qa_bf"], [d], inputs["manifest"])
         elif name == "recall":
             response[name] = audit.retrieval(inputs["recall_bf"], [d])
+        elif name == "paired_documents":
+            import document_proof
+            import layer_spread
+
+            assert extended and d["pv"]["shadow_guard"] and d["pv"]["pair_protection"]
+            response[name] = document_proof.summary(d, inputs["manifest"])
+            if prefix + "paired_layers" in inputs:
+                response["paired_spread"] = layer_spread.verify(
+                    inputs[prefix + "paired_layers"], d, response[name]
+                )
         elif name in ("retrieval_documents", "source_documents"):
             import document_proof
             import layer_spread
@@ -1619,7 +1630,13 @@ def read(root, files):
             raw = file.read_bytes()
             records[k] = json.loads(raw)
         hashes[k] = sha256(raw).hexdigest()
-    for kind in ("advance_", "outer_", "outer_retrieval_", "outer_source_"):
+    for kind in (
+        "advance_",
+        "outer_",
+        "outer_retrieval_",
+        "outer_source_",
+        "outer_paired_",
+    ):
         if kind + "layers" in records:
             assert (
                 records[kind + "layers"]["report_sha256"] == hashes[kind + "documents"]
