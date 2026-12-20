@@ -56,7 +56,14 @@ def main():
         type=Path,
         help="Measure NLL of the actual document continuation",
     )
+    parser.add_argument(
+        "--choice-probe",
+        action="store_true",
+        help="Format diagnostic only. Requires --longbench.",
+    )
     args = parser.parse_args()
+    if args.choice_probe and not args.longbench:
+        parser.error("--choice-probe requires --longbench DIR")
     if args.continuation and args.longbench:
         parser.error("Choose one scoring protocol")
     if args.timing and (args.recall or args.longbench or args.continuation):
@@ -105,6 +112,13 @@ def main():
         else:
             deploy(stage, args.longbench)
             code = CONTROL_CODE
+            if args.choice_probe:
+                import choice_probe
+
+                choice_probe.deploy(stage)
+                assert original.count("    pass") == 1
+                original = original.replace("    pass", choice_probe.METHODS)
+                code = choice_probe.bf_phase(code)
         body = (
             code.replace("DIES", str(dies))
             .replace("FIRST", str(first))

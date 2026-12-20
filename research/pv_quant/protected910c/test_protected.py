@@ -19,6 +19,35 @@ from kernels import lower_c8_paged_int8_pv as schedule
 
 
 class Integrity(unittest.TestCase):
+    def test_format_probe_never_supplies_a_label(self):
+        import bf16_recall
+        import choice_probe as cp
+
+        entry = {
+            "prefix": cp.START,
+            "injected": [5, 5],
+            "scores": [1, 2, -1, -2],
+            "logsum": 3,
+            "top": 33,
+            "sampled": 33,
+        }
+        a = cp.measure(entry, "A")
+        b = cp.measure(entry, "B")
+        self.assertEqual(a["pick"], "B")
+        self.assertEqual(b["pick"], "B")
+        self.assertEqual(a["hit"], 0)
+        self.assertEqual(b["hit"], 1)
+        self.assertAlmostEqual(a["nll"] - b["nll"], 1)
+        self.assertAlmostEqual(sum(a["p"]), 1)
+        self.assertEqual(a["p"], b["p"])
+        with self.assertRaises(AssertionError):
+            cp.measure({**entry, "injected": [5, 6]}, "B")
+        script = cp.bf_phase(bf16_recall.CONTROL_CODE)
+        self.assertNotIn("Natural greedy BF16 control", script)
+        self.assertIn("choice_probe.start(engine,tok)", script)
+        self.assertIn("choice_probe.finish(engine,generated)", script)
+        compile("def runner():\n" + script, "<choice>", "exec")
+
     def test_segment_diagnostic(self):
         import guard_policy as gp
         import segment_probe as p
@@ -442,6 +471,7 @@ class Integrity(unittest.TestCase):
             "trace_segments",
             "layer_grid",
             "layer_question",
+            "choice_test",
             "layer_text",
             "layer_recall",
             "source_shadow",
@@ -471,6 +501,9 @@ class Integrity(unittest.TestCase):
             segments = variant == "trace_segments"
             if trace or segments:
                 variant = "ext_four"
+            choice_test = variant == "choice_test"
+            if choice_test:
+                variant = "ext_qa4"
             layer_grid = variant.startswith("layer_")
             layer_recall = variant == "layer_recall"
             if layer_grid:
@@ -525,6 +558,8 @@ class Integrity(unittest.TestCase):
                 args.longbench = False
                 args.continuation = doc_set == "source"
                 args.recall = [0, 344 if args.continuation else 216]
+            if choice_test:
+                cfg["choice_probe"] = True
             if segments:
                 cfg["observe_segments"] = True
                 args.rounds = 24
@@ -561,6 +596,11 @@ class Integrity(unittest.TestCase):
                 code = (stage / "bench_c8_vllm_32k.py").read_text()
                 self.assertEqual('"decode_trace":detail' in code, trace)
                 self.assertEqual('"segment_trace":segments' in code, segments)
+                self.assertEqual("choice_probe.start" in code, choice_test)
+                if choice_test:
+                    self.assertIn("choice_probe.finish", code)
+                    self.assertIn("fixed-five-option-scores-v1", code)
+                    self.assertNotIn("No forced tokens", code)
                 if segments:
                     self.assertIn(
                         "segment_probe.record",

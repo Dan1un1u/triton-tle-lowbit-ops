@@ -1222,6 +1222,15 @@ def fixed_replay(inputs, key):
         )
         for n in ("s8", "deep", "inner16"):
             entry[n + "_vs_choice_ms"] = audit.latency(times(n), times("choice"))
+        entry["sum_layer_ms"] = {
+            str(rank): {
+                mode: sum(
+                    v for v, row in zip(times(mode), subset) if row["rank"] == rank
+                )
+                for mode in ("s8", "deep", "inner16", "choice")
+            }
+            for rank in (0, 1)
+        }
     return out
 
 
@@ -1308,6 +1317,7 @@ def advance_runs(inputs, result, extended=False):
     for name in (
         "timing",
         "validation",
+        "choice",
         "layer_qa",
         "layer_text",
         "layer_recall",
@@ -1362,7 +1372,15 @@ def advance_runs(inputs, result, extended=False):
             response[name] = audit.model(d, tail, mid)
             for attr in ("qkv", "gate_impl_and_candidate"):
                 assert response[name][attr] == result["engine"][attr]
+        elif name == "choice":
+            import choice_probe
+
+            assert extended
+            response[name] = choice_probe.summary(
+                inputs["choice_bf"], d, inputs["manifest"]
+            )
         elif name in ("qa", "layer_qa"):
+            assert not d["pv"].get("choice_probe")
             response[name] = audit.qa_results(inputs["qa_bf"], [d], inputs["manifest"])
         elif name in ("recall", "layer_recall"):
             response[name] = audit.retrieval(inputs["recall_bf"], [d])

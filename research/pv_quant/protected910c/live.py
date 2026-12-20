@@ -977,6 +977,10 @@ def patch(m, stage, args, cfg):
             )
     if cfg.get("guard_grid"):
         patch_guard_grid(m, b, d, scoring=bool(args.recall))
+    if cfg.get("choice_probe"):
+        import choice_probe
+
+        choice_probe.patch(m, stage, b)
     if cfg.get("observe_segments"):
         import segment_probe
 
@@ -1150,7 +1154,22 @@ def main():
         action="store_true",
         help="Separate event diagnostic. Capture QK norm/RoPE, write, preparation and all four prefill chunks at all layers.",
     )
+    cli.add_argument(
+        "--choice-probe",
+        action="store_true",
+        help="Diagnostic only. Force a constant five-token answer prefix and score the next letter.",
+    )
     args = cli.parse_args()
+    if args.choice_probe and (
+        not args.longbench
+        or not args.outer_eight
+        or args.guard_grid
+        or args.document_check
+        or args.rounds
+    ):
+        cli.error(
+            "--choice-probe requires untimed --outer-eight --four-way --longbench DIR"
+        )
     if (args.observe_decode or args.observe_segments) and (
         (args.observe_decode and args.observe_segments)
         or not args.outer_eight
@@ -1468,6 +1487,8 @@ def main():
             cfg["observe_decode"] = True
         if args.observe_segments:
             cfg["observe_segments"] = True
+        if args.choice_probe:
+            cfg["choice_probe"] = True
         if args.guard_grid:
             cfg.update(guard_grid=True, frozen_mid_sha=m.F16)
         cfg["float_layers"] = list(guard_policy.select(args.outer_eight))
