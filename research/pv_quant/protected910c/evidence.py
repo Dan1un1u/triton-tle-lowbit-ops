@@ -866,13 +866,21 @@ def summarize_selected(rows, observed, capture, layers):
                 [((v["rank"], v["layer"]), v[key]) for v in data]
             )
         for key in ("pv8", "inner16"):
-            summary[key + "_contract"] = audit.aggregate(
-                [
-                    ((v["rank"], v["layer"]), v["contract"])
-                    for v in data
-                    if v["arm"] == key
-                ]
-            )
+            subset = [v for v in data if v["arm"] == key]
+            for metric in ("contract", "vs_c8", "row255_vs_c8"):
+                summary[key + "_" + metric] = audit.aggregate(
+                    [((v["rank"], v["layer"]), v[metric]) for v in subset]
+                )
+            # Track improvements at the very same locus as the largest
+            # single-row-scale ablation error, without pooling protected layers.
+            worst = max(subset, key=lambda v: v["row255_vs_c8"]["l2"])
+            summary[key + "_same_site"] = {
+                "rank": worst["rank"],
+                "layer": worst["layer"],
+                "row255_pct": 100.0 * worst["row255_vs_c8"]["l2"],
+                "vs_c8_pct": 100.0 * worst["vs_c8"]["l2"],
+                "contract_pct": 100.0 * worst["contract"]["l2"],
+            }
         result[c] = summary
     return result
 
@@ -1130,6 +1138,10 @@ def advance_runs(inputs, result, extended=False):
     prefix = "outer_" if extended else "advance_"
     torch_key = "outer_" if extended else "real_"
     response = {"layers": list(guard_policy.select(extended))}
+    mixed_layers = 48 - len(response["layers"])
+    response["int8_pairs_pct"] = {
+        str(key): v["pct"] * mixed_layers / 48 for key, v in logical_coverage().items()
+    }
     for ctx in () if extended else MID + TAIL:
         name = f"advance_{ctx}"
         if name in inputs:
@@ -1447,6 +1459,8 @@ def collect(inputs, complete):
         ("qa", "diagnostic_qa", ("frozen", "int8")),
         ("diagnostic_qa", "score_qa", ("frozen", "int8")),
         ("diagnostic_qa", "advance_qa", ("frozen", "inner16", "int8", "guard")),
+        # Only the shared modes. The fourth arm deliberately changes the protected layers.
+        ("diagnostic_qa", "outer_qa", ("frozen", "inner16", "int8")),
     ]
     for source, target, arms in repeats:
         if source in inputs and target in inputs:
