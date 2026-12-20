@@ -530,6 +530,19 @@ class NaturalTiming(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec("torch"), "CPU torch required")
 class Arithmetic(unittest.TestCase):
+    def test_mass_uses_pre_quantization_weights(self):
+        import torch
+
+        from boundary_mass import log_mass
+
+        x = torch.full((2, 32768), -torch.inf)
+        x[:, :1024] = 1.0
+        x[1, 0] = 53.0
+        frozen, mixed = log_mass(x, x, torch.tensor([0, 1]))
+        self.assertAlmostEqual(float(frozen[0]), 1 + math.log(1024), places=5)
+        self.assertTrue(torch.allclose(mixed, frozen, atol=0.002, rtol=0))
+        self.assertEqual((mixed > 52).tolist(), [False, True])
+
     def test_subflags_can_differ_without_changing_fallback(self):
         import torch
 

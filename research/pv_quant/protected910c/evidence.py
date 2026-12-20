@@ -1072,6 +1072,48 @@ def real_reference(inputs, typ, layers):
     )
 
 
+def repeat_boundary(inputs):
+    """Isolate one repeated prompt. Its activations can differ from the first occurrence."""
+    d = inputs["boundary_case"]
+    check = inputs["boundary_mass"]
+    cross_check_model(d, inputs["advance_16384"], inputs["advance_32768"])
+    expected = inputs["manifest"]["rows"][76]["sha256"]
+    assert d["pv"]["panel_case"] == 76 and d["pv"]["capture"]
+    assert (
+        d["pv"]["panel_prompt"]
+        == check["input"]
+        == d["config"]["input_token_sha256"]
+        == expected
+    )
+    assert (
+        d["calibration_input_sha256"]
+        == inputs["timing"]["config"]["input_token_sha256"]
+    )
+    assert not d["samples"] and d["shadow_only"]
+    rows = {
+        (w["rank"], x["layer"], x["context"]): x
+        for w in d["pv_shadow"]
+        for x in w["checks"]
+    }
+    assert len(rows) == 288
+    target = rows[(1, 2, 32768)]
+    obs = check["observed"]
+    assert all(obs[k] == target[k] for k in ("l2", "flag_diff", "rejects"))
+    m = check["modeled"]
+    assert m["rows"] == 8192 * 16
+    assert m["mixed_rejections"] == m["legacy_rejections"] == obs["rejects"]
+    assert not m["changed_tiles"] and not obs["flag_diff"]
+    return {
+        "case": 76,
+        "rank": 1,
+        "layer": 2,
+        "context": 32768,
+        "new_capture": check,
+        "max_l2_pct": 100 * max(x["l2"] for x in rows.values()),
+        "flags_different": sum(x["flag_diff"] for x in rows.values()),
+    }
+
+
 def advance_runs(inputs, result):
     response = {}
     for ctx in MID + TAIL:
@@ -1127,6 +1169,8 @@ def advance_runs(inputs, result):
             response[name] = audit.text_results(
                 inputs["text_bf16"], d, inputs["text_manifest"]
             )
+    if "boundary_mass" in inputs:
+        response["boundary_repeat"] = repeat_boundary(inputs)
     if "advance_gate" in inputs:
         response["gate_check"] = gate_audit(inputs, "advance_gate")
     if "advance_layers" in inputs:
