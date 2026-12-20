@@ -1613,6 +1613,9 @@ def main():
                     for row in pair["ranks"].values()
                     for name in ("pv8", "inner16")
                 )
+            if pair["config"].get("phase_controls"):
+                phase_pages.validate(pair["config"])
+                expected += ["legacy", "rotate", "roll"]
             assert pair["config"]["names"] == expected
             binary = path / "inner16.o"
             cfg[key] = m.digest(binary)

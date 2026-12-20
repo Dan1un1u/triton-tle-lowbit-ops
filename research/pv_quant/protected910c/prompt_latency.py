@@ -133,6 +133,16 @@ def collect(inputs):
         ("recall_bf", "outer_recall"),
         ("qa_bf", "outer_layer_qa"),
         ("recall_bf", "outer_layer_recall"),
+        *(
+            (control, name + "_" + task)
+            for name in ("orbit", "rotate", "roll", "mirror", "xor")
+            for control, task in (
+                ("qa_bf", "qa"),
+                ("recall_bf", "recall"),
+                ("qa_bf", "layer_qa"),
+                ("recall_bf", "layer_recall"),
+            )
+        ),
     ):
         if trial + "_events" in inputs:
             out[trial] = summarize(

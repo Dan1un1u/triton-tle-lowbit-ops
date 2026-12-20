@@ -1276,16 +1276,37 @@ def repeat_boundary(inputs):
     }
 
 
-def advance_runs(inputs, result, extended=False):
+def advance_runs(inputs, result, extended=False, variant=None):
     import guard_policy
 
     prefix = "outer_" if extended else "advance_"
+    if variant:
+        import phase_audit
+        import phase_pages
+
+        assert extended and variant in phase_pages.CHOICES[1:]
+        prefix = variant + "_"
     torch_key = "outer_" if extended else "real_"
     response = {"layers": list(guard_policy.select(extended))}
     mixed_layers = 48 - len(response["layers"])
     response["int8_pairs_pct"] = {
         str(key): v["pct"] * mixed_layers / 48 for key, v in logical_coverage().items()
     }
+    if variant:
+        for ctx in MID + TAIL:
+            if f"{variant}_{ctx}" in inputs:
+                response[str(ctx)] = phase_audit.op(
+                    inputs[f"{variant}_{ctx}"], inputs[f"advance_{ctx}"], variant, ctx
+                )
+        for fixture, key in [("real_capture", "real")] + [
+            (f"phase_grid_{i}", f"grid{i}") for i in range(3)
+        ]:
+            for kind in ("mid", "tail"):
+                tag = prefix + key + "_" + kind
+                if tag + "_panel" in inputs:
+                    response[tag] = phase_audit.proof_panel(
+                        inputs, tag, variant, kind, fixture
+                    )
     for ctx in () if extended else MID + TAIL:
         name = f"advance_{ctx}"
         if name in inputs:
@@ -1296,16 +1317,16 @@ def advance_runs(inputs, result, extended=False):
     if not extended:
         assert layers == result["layer_guard_offline"]["layers"]
     for typ in ("mid", "tail"):
-        if f"advance_{typ}_3" in inputs:
+        if not variant and f"advance_{typ}_3" in inputs:
             response[typ + "_panel"] = advance_panel(inputs, typ, layers)
-    if "real_capture" in inputs:
+    if not variant and "real_capture" in inputs:
         response["real_input"] = real_capture(inputs)
         for typ in ("mid", "tail"):
             if f"{torch_key}{typ}_torch" in inputs:
                 response.setdefault("real_torch", {}).update(
                     real_reference(inputs, typ, layers, torch_key)
                 )
-    if extended:
+    if extended and not variant:
         for typ in ("mid", "tail"):
             key = f"outer_{typ}_delta"
             if key in inputs:
@@ -1336,7 +1357,21 @@ def advance_runs(inputs, result, extended=False):
         if prefix + name not in inputs:
             continue
         d = inputs[prefix + name]
-        mid, tail = (inputs[f"advance_{c}"] for c in (16384, 32768))
+        source_name = variant or "advance"
+        mid, tail = (inputs[f"{source_name}_{c}"] for c in (16384, 32768))
+        if variant:
+            phase_pages.validate(d["pv"])
+            assert d["pv"]["thresholds"] == variant
+            for src in (mid, tail):
+                for flag in (
+                    "thresholds",
+                    "threshold_sha256",
+                    "threshold_source",
+                    "page_source",
+                ):
+                    assert d["pv"][flag] == src["config"][flag]
+        else:
+            assert "thresholds" not in d["pv"]
         cross_check_model(d, mid, tail)
         assert guard_policy.checked(d["pv"]) == layers
         for tag, ref in (("inner_mid_sha", mid), ("inner_sha", tail)):
@@ -1419,6 +1454,10 @@ def advance_runs(inputs, result, extended=False):
             source = inputs[
                 "recall_bf" if audit_set == "retrieval" else "text_manifest"
             ]
+            if audit_set == "retrieval":
+                from phase_audit import split_templates
+
+                response["by_template"] = split_templates(d)
             response[name] = document_proof.summary(d, source)
             key = prefix + audit_set + "_layers"
             if key in inputs:
@@ -1752,6 +1791,29 @@ def collect(inputs, complete):
             result["outer"] = advance_runs(inputs, result, extended=True)
             if "outer_base" in inputs and "outer_validation" in inputs:
                 result["outer"]["vs_bf16"] = repeat_bf16(inputs, result["outer"])
+    import phase_audit
+    import phase_pages
+
+    if "phase_periods" in inputs:
+        result["periodic_stress"] = phase_audit.numerical_stress(inputs)
+    for i in range(3):
+        if f"phase_grid_{i}" in inputs:
+            result.setdefault("phase_grid", {})[str(i)] = phase_audit.grids(inputs, i)
+    for name in phase_pages.CHOICES[1:]:
+        if not any(k.startswith(name + "_") for k in inputs):
+            continue
+        summary = result[name] = advance_runs(
+            inputs, result, extended=True, variant=name
+        )
+        if name + "_base" in inputs and name + "_validation" in inputs:
+            records = {
+                **inputs,
+                **{
+                    "outer_" + key: inputs[name + "_" + key]
+                    for key in ("validation", "timing", "base")
+                },
+            }
+            summary["vs_bf16"] = repeat_bf16(records, summary)
     repeats = [
         ("qa", "diagnostic_qa", ("frozen", "int8")),
         ("diagnostic_qa", "score_qa", ("frozen", "int8")),
@@ -1760,6 +1822,9 @@ def collect(inputs, complete):
         ("diagnostic_qa", "outer_qa", ("frozen", "inner16", "int8")),
         ("outer_qa", "outer_layer_qa", ("frozen", "guard")),
     ]
+    for name in phase_pages.CHOICES[1:]:
+        repeats.append(("outer_qa", name + "_qa", ("frozen", "inner16", "guard")))
+        repeats.append((name + "_qa", name + "_layer_qa", ("frozen", "guard")))
     for source, target, arms in repeats:
         if source in inputs and target in inputs:
             result.setdefault("repeat_qa", {})[source + "_to_" + target] = repeat_qa(
@@ -1819,6 +1884,11 @@ def read(root, files):
         "outer_source_",
         "outer_paired_",
         "outer_candidate_",
+        *(
+            name + "_" + suffix
+            for name in ("rotate", "mirror", "xor", "orbit", "roll")
+            for suffix in ("", "retrieval_", "source_", "paired_", "candidate_")
+        ),
     ):
         if kind + "layers" in records:
             assert (

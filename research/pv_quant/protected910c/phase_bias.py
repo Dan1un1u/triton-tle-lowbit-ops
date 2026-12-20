@@ -5,6 +5,7 @@ import itertools
 import json
 import math
 import struct
+from functools import lru_cache
 
 import phase_policy
 
@@ -32,6 +33,7 @@ def trial_table(name, count=16384):
     return [code(i) for i in range(count)]
 
 
+@lru_cache(maxsize=1)
 def shifts():
     # FP16 values in (0,1) at 1024 exactly representable midpoints.
     # In this range floor(half(e - 128 + c/16))+128 is a 0/1 code.
@@ -50,9 +52,9 @@ def shifts():
 def stress(codes, period):
     """Deviation in P-code units for a fixed fractional part in each column."""
     offsets = shifts()
+    histograms = (collections.Counter(codes[i::period]) for i in range(period))
     lengths = collections.Counter(
-        tuple(collections.Counter(codes[i::period])[k] for k in range(16))
-        for i in range(period)
+        tuple(hist[k] for k in range(16)) for hist in histograms
     )
     worst = 0.0
     ss = 0.0
