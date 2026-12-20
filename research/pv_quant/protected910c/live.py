@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import phase_policy
+
 HERE = Path(__file__).resolve().parent
 PROJECT = Path("/data/flagos-qwen3-int8-2507")
 SOURCE = PROJECT / "source/triton-tle-lowbit-ops"
@@ -710,7 +712,13 @@ def patch(m, stage, args, cfg):
         with Path(__file__).with_name("panel-prompt.bin").open("rb") as stream:
             return list(struct.unpack("<32768I", stream.read()))""",
         )
-        m.replace_once(b, "synthetic-python-static-kv-v1", "longbench-32k-panel")
+        m.replace_once(
+            b,
+            "synthetic-python-static-kv-v1",
+            "retrieval-32k-panel"
+            if args.retrieval_panel is not None
+            else "longbench-32k-panel",
+        )
     if args.shift:
         m.replace_once(
             b,
@@ -819,7 +827,14 @@ def patch(m, stage, args, cfg):
         # A natural-generation job ahead of this private replay may occupy
         # the same board for over 30 minutes. Keep the per-job timeout and
         # device checks intact while extending only this private queue wait.
-        m.replace_once(stage / "run.sh", "flock -w 1600 9", "flock -w 5400 9")
+        m.replace_once(
+            stage / "run.sh",
+            "flock -w 1600 9",
+            "flock -w 14400 9"
+            if args.retrieval_panel is not None
+            or args.thresholds != phase_policy.DEFAULT
+            else "flock -w 5400 9",
+        )
     if args.heldout or args.natural:
         # A different prompt cannot use the pinned continuation. Finish the
         # untimed natural-generation check before constructing FixedRequestReplay.
@@ -930,7 +945,14 @@ def patch(m, stage, args, cfg):
                 if args.three_way or cfg.get("score_grid")
                 else "20s 4800s docker run",
             )
-            m.replace_once(stage / "run.sh", "flock -w 1600 9", "flock -w 5400 9")
+            m.replace_once(
+                stage / "run.sh",
+                "flock -w 1600 9",
+                "flock -w 14400 9"
+                if args.retrieval_panel is not None
+                or args.thresholds != phase_policy.DEFAULT
+                else "flock -w 5400 9",
+            )
         m.replace_once(b, key, alternate + key)
     else:
         m.replace_once(b, '    modes = ("serial", "pipe8")', SHADOW)
@@ -1133,6 +1155,24 @@ def main():
         help="Export one 32K prompt chosen by input hash, after the pinned calibration. No timings.",
     )
     cli.add_argument(
+        "--retrieval-panel",
+        type=int,
+        choices=range(216),
+        metavar="N",
+        help="Private retrieval fixture at index N after unmodified C8 calibration.",
+    )
+    cli.add_argument(
+        "--thresholds",
+        choices=phase_policy.NAMES,
+        default=phase_policy.DEFAULT,
+        help="Set the fixed P rounding table once on worker creation.",
+    )
+    cli.add_argument(
+        "--phase-grid",
+        action="store_true",
+        help="Untimed matched schedules on --retrieval-panel.",
+    )
+    cli.add_argument(
         "--real-case",
         type=int,
         help="Explicit index for a separate diagnostic capture. Requires --real-panel.",
@@ -1237,9 +1277,21 @@ def main():
         )
     if args.route_audit and not args.all_documents:
         cli.error("--route-audit requires --all-documents")
+    if args.retrieval_panel is not None and args.real_panel:
+        cli.error("Select exactly one capture source")
+    if args.phase_grid and (
+        args.retrieval_panel is None or args.thresholds != phase_policy.DEFAULT
+    ):
+        cli.error("--phase-grid needs --retrieval-panel with legacy thresholds")
+    if args.thresholds != phase_policy.DEFAULT and not (
+        args.outer_eight or args.retrieval_panel is not None or args.real_panel
+    ):
+        cli.error(
+            "Non-default thresholds require an eight-layer run or a panel capture"
+        )
     if args.real_case is not None and not args.real_panel:
         cli.error("--real-case requires --real-panel")
-    if args.real_panel:
+    if args.real_panel or args.retrieval_panel is not None:
         if (
             not args.mid
             or not args.no_expand
@@ -1493,6 +1545,24 @@ def main():
         cfg["shift"] = True
     if args.real_panel:
         cfg.update(prepare_prompt(args.real_panel, stage, args.real_case))
+    if args.retrieval_panel is not None:
+        import retrieval_case
+
+        cfg.update(retrieval_case.deploy(args.retrieval_panel, stage, PROJECT))
+    if args.thresholds != phase_policy.DEFAULT or args.phase_grid:
+        assert not prefix_sha and not cfg["wide"]
+        for panel in (args.work, args.mid):
+            sw = m.read(panel / REPLAY / "report.json")["config"]
+            assert sw["advance_tiles"] and not sw.get("tune")
+        cfg.update(
+            thresholds=args.thresholds,
+            threshold_sha256=phase_policy.fingerprint(args.thresholds),
+            threshold_source=m.digest(HERE / "phase_policy.py"),
+        )
+        shutil.copyfile(HERE / "phase_policy.py", stage / "phase_policy.py")
+    if args.phase_grid:
+        cfg["phase_grid"] = {k: phase_policy.fingerprint(k) for k in phase_policy.NAMES}
+        shutil.copyfile(HERE / "document_proof.py", stage / "document_proof.py")
     if args.continuation:
         from continuation import FORMAT
 
@@ -1597,9 +1667,20 @@ def main():
     final = m.read(out / "paired/c8-result.json")
     assert final["pv"] == cfg and len(final["pv_shadow"]) == 2
     assert final.get("completed") if args.rounds else final.get("shadow_only")
-    if args.real_panel:
+    if args.real_panel or args.retrieval_panel is not None:
         assert final["config"]["input_token_sha256"] == cfg["panel_prompt"]
-        assert final["config"]["input_kind"] == "longbench-32k-panel"
+        assert final["config"]["input_kind"] == (
+            "retrieval-32k-panel"
+            if args.retrieval_panel is not None
+            else "longbench-32k-panel"
+        )
+    if args.phase_grid:
+        for worker in final["pv_shadow"]:
+            assert len(worker["checks"]) == 144
+            assert all(
+                set(x["phase_grid"]) == set(phase_policy.NAMES[1:])
+                for x in worker["checks"]
+            )
     if args.document_check:
         assert final["documents_completed"] and len(final["document_checks"]) == len(
             cfg["documents"]

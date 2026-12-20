@@ -73,6 +73,13 @@ def _prepare(shared, state):
         raw = state.packed[1]
         scale = state.scales[1]
         center = Center(raw, scale, values)
+        if CFG.get("thresholds"):
+            import phase_policy
+
+            assert CFG["threshold_sha256"] == phase_policy.fingerprint(
+                CFG["thresholds"]
+            )
+            phase_policy.apply(center, CFG["thresholds"])
         shared.pv_center = center
         names = ["pv", "pv16"] if CFG.get("mid_sha") else ["pv"]
         if CFG.get("inner_sha"):
@@ -218,6 +225,7 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
     before = link.launches
     buf = torch.empty_like(output) if MODE == "shadow" else output
     paired = None
+    phase_grid = None
     if MODE == "shadow" and CFG.get("no_expand"):
         # The serving path must not depend on a stale BF16 staging buffer.
         # In the untimed audit poison only that buffer. Retain the real V
@@ -227,6 +235,22 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
             shared.pv_poison = torch.full_like(expanded, float("nan"))
         try:
             shared.values_bf16 = shared.pv_poison
+            if CFG.get("phase_grid"):
+                import phase_policy
+
+                phase_grid = phase_policy.compare(
+                    shared.pv_center,
+                    shared,
+                    call,
+                    buf,
+                    output,
+                    flags,
+                    custom,
+                    layer,
+                    context,
+                )
+                # Only the last (legacy) launch counts towards this call.
+                before = link.launches
             if CFG.get("pair_protection") and layer in CFG["float_layers"]:
                 from document_proof import paired_mixed
 
@@ -300,6 +324,8 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
         "p99": float(errors.quantile(0.99)),
         "max_row": float(errors.max()),
     }
+    if phase_grid is not None:
+        row["phase_grid"] = phase_grid
     if CFG.get("all_documents"):
         row["cpu_l2_delta"] = cpu_delta
         if paired is not None:

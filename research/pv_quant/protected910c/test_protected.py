@@ -547,6 +547,23 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             evidence.verify_shadow_workers(proof, cfg, False)
 
+    def test_phase_coverage(self):
+        import phase_policy as p
+
+        self.assertEqual(p.codes("legacy"), tuple(5 * i % 16 for i in range(128)))
+        self.assertEqual(len({p.fingerprint(k) for k in p.NAMES}), len(p.NAMES))
+        for k in p.NAMES:
+            a = p.codes(k)
+            for g in range(8):
+                self.assertEqual(sorted(a[g * 16 : g * 16 + 16]), list(range(16)))
+            for i in range(16):
+                self.assertEqual(len(set(a[i::16])), 1 if k == "legacy" else 8)
+        for k in ["rotate", "xor"]:
+            for i in range(64):
+                self.assertEqual(abs(p.codes(k)[i] - p.codes(k)[i + 64]), 8)
+        with self.assertRaises(ValueError):
+            p.codes("adaptive")
+
     def test_archived_overlay_composition(self):
         root = Path(__file__).resolve().parent.parent.parent.parent
         src = (
@@ -633,6 +650,8 @@ class Integrity(unittest.TestCase):
                 no_expand=True,
                 direct_v=False,
                 private=True,
+                retrieval_panel=None,
+                thresholds="legacy",
                 recall=[0, 387] if natural and variant != "panel_prompt" else None,
                 natural=natural,
                 matched=False,
@@ -1120,6 +1139,25 @@ class Arithmetic(unittest.TestCase):
         self.assertTrue(a.float().equal(unsigned.float() @ v.float()))
         self.assertLess(512 * 255 * 128, 2**24)
         self.assertLess(512 * 255 * 128 / 512.0, 65504.0)
+
+    def test_threshold_switch(self):
+        import torch
+
+        import phase_policy as p
+
+        orig = torch.arange(2 * 384).reshape(2, 384).bfloat16()
+        center = SimpleNamespace(packed=orig.clone())
+        for k in (*p.NAMES, "legacy"):
+            p.apply(center, k)
+            self.assertTrue(torch.equal(center.packed[0, :128], orig[0, :128]))
+            self.assertTrue(torch.equal(center.packed[0, 256:], orig[0, 256:]))
+            self.assertTrue(torch.equal(center.packed[1], orig[1]))
+            self.assertEqual(
+                center.packed[0, 128:256].view(torch.float16).tolist(),
+                list(p.offsets(k)),
+            )
+        with self.assertRaises(AssertionError):
+            p.verify(center, "rotate")
 
     def test_protected_layer_reference(self):
         import torch
