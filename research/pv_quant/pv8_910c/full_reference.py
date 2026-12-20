@@ -113,6 +113,7 @@ def case(job):
         assert (raw / sv).round().clamp(-127, 127).equal(v)
         dequant = (v * sv).bfloat16().float()
         center = center_reference(v)
+        depth = 3 if ctx == 16384 else FINE_PAGES
         # Control for the value policy. Apply exact probabilities to the same
         # history codes, BF16 anchors and unmodified raw terminal V codes.
         main, alpha = split_codes(v, center)
@@ -154,7 +155,7 @@ def case(job):
                 restored = p @ bulk[:size] + prefix @ delta_v[:FRONT_KEYS]
                 active = visible.view(-1) // 512
                 for j in active.unique().tolist():
-                    win = slice((j - FINE_PAGES + 1) * 512, (j + 1) * 512)
+                    win = slice((j - depth + 1) * 512, (j + 1) * 512)
                     who = active == j
                     edge_p[sl, head, 1][who] = (~guard[who, 0]) * p[who, win].sum(1)
                     restored[who] += p[who, win] @ delta_page[win]

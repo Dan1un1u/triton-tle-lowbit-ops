@@ -1,0 +1,19 @@
+{
+  "input_sha256": "d457840fd70bdc6f01c05f0eae81b6c02c6ac5f2021399348a73c70784c412c9",
+  "board": 6,
+  "capture_binary": "248220f969cf996504eb10f2655fb3008ecf751112c8b04b8bd92bdb6495c9f5",
+  "frozen": "828a642e8f52487415fe196eacc39ed24cd6bb79b826332adadab46d13f27bef",
+  "sources": {
+    "d3": {
+      "candidate": "708298c3f87e1e0b474f6728c2a16288c381630dda2a0ee9627f383220f4ee80",
+      "runtime": "026c6ffd892919f9c05f8d6306bbbaf2512969cddd7207fd1ee11239f0cb823a",
+      "rounds": 8
+    },
+    "d6": {
+      "candidate": "248220f969cf996504eb10f2655fb3008ecf751112c8b04b8bd92bdb6495c9f5",
+      "runtime": "de05e9a8645cf6699fa7344253dfb2def9678e4228eb01656cc3133d8ab5b914",
+      "rounds": 8
+    }
+  },
+  "table": "470de88638941b40269508cd441017b5682497442d92da617a7a92a29f76cfec"
+}

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "time_utc": "2026-12-19T21:58:57.827108+00:00",
+  "plan": "wider residual window for every layer of long contexts, before model tests and task scores",
+  "depth": {
+    "16384": 3,
+    "24576": 6,
+    "32768": 6
+  },
+  "prefix_tokens": 2,
+  "want": "full KV-update to attention output faster than same-run C8, lower end-to-end Prefill, all same-precision and C8 incremental tensors <1%. Report natural greedy paired differences and 95% intervals, no chosen equivalence margin.",
+  "trigger": "frozen three-page candidate had one outlier in block02. No per-layer or per-domain policies.",
+  "last_two_blocks": [
+    "block04.json",
+    "block05.json"
+  ],
+  "source_sha256": {
+    "kernels/c8_band_pv_cube.cce": "f8d15d29b4a6d220ba94a91730b90fd788d79498620e7cc3a2151b3e442e5fb3",
+    "kernels/c8_paged_int8_pv_cube.cce": "96f9cb96aa36a03c7e1dd551cec9fe9f89cb4f5ae663088ccefc12f18196bf2c",
+    "kernels/c8_paged_int8_pv_layout.h": "c6a99c67d2eeea94b0a3228ac53d6370df6345df3054b928e553d17b24a5d6fd",
+    "kernels/c8_paged_int8_pv_vector.cce": "b16c0aa82a75286ca6d7973dc569ba54598ce5cbdd8717446ed522e90e4ac9a7",
+    "kernels/c8_stream_pv_pack.cce": "0d6fee1e26e014ab38605e395756717e68eb1d58ece3c239a8b2ceb66f84e2cb",
+    "kernels/lower_c8_paged_int8_pv.py": "a4bb1fdb5160d45f8792bdbc1eec853c7afeb1b03b9d8f0cb6bd375b962ac96e",
+    "center_runtime.py": "de05e9a8645cf6699fa7344253dfb2def9678e4228eb01656cc3133d8ab5b914",
+    "contract.py": "123eefb27472db198080c4dea121178d7db54fbf5d0714f0df11377028481d49",
+    "run.py": "8a535f4a8b1343a3d7e66a4dc8ea85d05b6af59fbe6a52a5b84c7331d11f16bf",
+    "live.py": "1604742f88665bec84064594e2eeeb4d928a2abcb45fed0ad95a5f1d4eb64c6f",
+    "live_probe.py": "4553bae3dfda417a0416e8fab83e2ef20e33ec65c22c6bd7fb59f23f6415d5d8",
+    "score_repeat.py": "ad3ba7e4cf9b26252a79c11dcbc366eb9d8c5e2ad4bda4f634afc98209bb3a02",
+    "full_reference.py": "13c2683567db2f6354fcca85768099bef42eed666b5951aff40ed81f3a73c1fe"
+  }
+}

@@ -248,7 +248,7 @@ extern "C" [aicore]
     __attribute__((always_inline)) void
     _mlir_ciface_flagos_paged_pv_mix(Bytes *key, View<__gm__ __bf16 *> *values, Bytes *workspace,
                                      int32_t core, int32_t band, int32_t kvhead, int32_t visible) {
-        const int prev = band - 3;
+        const int prev = band - paged::Slots;
         auto *score = reinterpret_cast<__gm__ paged::Score *>(slot(address(workspace), core, band));
         auto *prob = slot(address(workspace), core, prev) + ScoreBytes;
         auto *k = address(key) + (band * 2 + kvhead) * LD * 128;
@@ -257,7 +257,7 @@ extern "C" [aicore]
         auto *bias = reinterpret_cast<__gm__ int8_t *>(address(values)) + 8388608 + (prev * 2 + kvhead) * 512;
         stage_factor(reinterpret_cast<__gm__ int8_t *>(address(values)), prev, kvhead);
         // Earlier QK-only iterations loaded Q into L0A[0:16KiB].
-        bool first = band == 3;
+        bool first = band == paged::Slots;
         bool last = (band + 1) * LD >= visible;
 #pragma unroll
         for (int i = 0; i < 4; ++i) {

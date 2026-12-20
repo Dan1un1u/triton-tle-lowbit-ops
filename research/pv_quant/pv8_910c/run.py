@@ -67,8 +67,12 @@ def inputs(board, wide, overlap):
     shutil.copytree(
         HERE / "kernels", source, ignore=shutil.ignore_patterns("__pycache__")
     )
+    depth = 3 if wide else 6
+    lower = source / "lower_c8_paged_int8_pv.py"
+    replace(lower, "DEPTH = 3  # injected by run.py", f"DEPTH = {depth}")
+    header = source / "c8_paged_int8_pv_layout.h"
+    header.write_text(f"#define PV8_SLOTS {depth}\n" + header.read_text())
     if wide:
-        header = source / "c8_paged_int8_pv_layout.h"
         header.write_text(
             "#define PV8_WIDE_QK 1\n"
             + ("#define PV8_OVERLAP 1\n" if overlap else "")
@@ -141,6 +145,7 @@ def main():
     wide = mid
     cfg = {
         "center_sha256": digest(HERE / "center_runtime.py"),
+        "fine_pages": 3 if mid else 6,
         "mid": mid,
         "future_check": opts.future_test,
         "wide": wide,

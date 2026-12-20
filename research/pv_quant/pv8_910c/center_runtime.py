@@ -106,7 +106,7 @@ class Center:
         self.write(0)
 
     def bind(self, link, wide=False):
-        offset = (24 if wide else 12) * 1024**2
+        offset = 24 * 1024**2
         assert link.workspace.nbytes < offset
         mask = attention_mask(self.raw.device)
         link.scale = self.packed.view(torch.float32)

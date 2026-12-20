@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "locked_utc": "2026-12-20T02:08:37.575697+00:00",
+  "threshold": 0.005,
+  "policy": "3 pages at 16k. Widen the recent window to 6 if either TP rank of the unscored development capture at the same layer and length has D3 L2 >= half the one percent budget. No task inputs or labels in the selector.",
+  "source_table": "681dacf1e542c2bbad9b6192a7a7cfb4cc12530e35f9fd91b76537772bc35594",
+  "layers": {
+    "24576": [
+      22,
+      30,
+      34,
+      36,
+      38,
+      43,
+      44,
+      45,
+      46
+    ],
+    "32768": [
+      22,
+      24,
+      26,
+      29,
+      30,
+      32,
+      34,
+      36,
+      38,
+      39,
+      40,
+      43,
+      44,
+      45,
+      46
+    ]
+  },
+  "digests": {
+    "mid": "94e8c959d0d7b6c05882f8dc38ee7da2b80e80a376a1ff09ba426ecc2920dc5d",
+    "short": "708298c3f87e1e0b474f6728c2a16288c381630dda2a0ee9627f383220f4ee80",
+    "long": "248220f969cf996504eb10f2655fb3008ecf751112c8b04b8bd92bdb6495c9f5"
+  },
+  "evaluation": "Exploratory follow-up. Try to recover at least half the Prefill saving sacrificed when widening the residual window on every long block. Need no output >=1 percent in original same-input checks, confirm with fresh live shadow and record both orders on all 387 prompts. Freeze selections even on failures. Actual task data are not a new holdout."
+}

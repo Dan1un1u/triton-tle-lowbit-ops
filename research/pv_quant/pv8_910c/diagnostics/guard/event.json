@@ -1,0 +1,176 @@
+{
+  "request_sha256": "ea69459e7c7502824c63468f877aa4f443727fa5a18c3569830a9f88a5a9c054",
+  "proximity": {
+    "rank": 1,
+    "layer": 2,
+    "context": 24576,
+    "log_thresholds": [
+      -40,
+      52
+    ],
+    "columns": [
+      "fp32",
+      "half_affine",
+      "half_shift"
+    ],
+    "rejected_tiles": [
+      20,
+      20,
+      21
+    ],
+    "different": [
+      {
+        "tile": 218,
+        "half": 0,
+        "min": [
+          11.8243989944458,
+          11.824650764465332,
+          11.824528694152832
+        ],
+        "max": [
+          51.999977111816406,
+          51.999778747558594,
+          52.0001335144043
+        ],
+        "accepted": [
+          true,
+          true,
+          false
+        ]
+      }
+    ],
+    "near": [
+      {
+        "tile": 218,
+        "half": 0,
+        "min": [
+          11.8243989944458,
+          11.824650764465332,
+          11.824528694152832
+        ],
+        "max": [
+          51.999977111816406,
+          51.999778747558594,
+          52.0001335144043
+        ],
+        "accepted": [
+          true,
+          true,
+          false
+        ]
+      },
+      {
+        "tile": 226,
+        "half": 1,
+        "min": [
+          12.466777801513672,
+          12.466691970825195,
+          12.466721534729004
+        ],
+        "max": [
+          52.01205062866211,
+          52.01011276245117,
+          52.0121955871582
+        ],
+        "accepted": [
+          false,
+          false,
+          false
+        ]
+      },
+      {
+        "tile": 232,
+        "half": 1,
+        "min": [
+          12.759380340576172,
+          12.759228706359863,
+          12.759408950805664
+        ],
+        "max": [
+          51.92689514160156,
+          51.92295837402344,
+          51.92684555053711
+        ],
+        "accepted": [
+          true,
+          true,
+          true
+        ]
+      }
+    ]
+  },
+  "local": {
+    "rank": 1,
+    "layer": 2,
+    "context": 24576,
+    "row_heads": 128,
+    "flat_tiles": [
+      218
+    ],
+    "extra_rejected_rows": 128,
+    "candidate_c8": {
+      "sq_error": 0.001581291242760934,
+      "sq_norm": 1.7298032267890966,
+      "l2": 0.03023483350785707
+    },
+    "candidate_oracle": {
+      "sq_error": 9.313225746154785e-10,
+      "sq_norm": 1.728960413165031,
+      "l2": 2.320905940963134e-05
+    },
+    "c8_wide_score": {
+      "sq_error": 0.0015783528626716775,
+      "sq_norm": 1.7286001342732535,
+      "l2": 0.030217239023934306
+    },
+    "candidate_wide_score": {
+      "sq_error": 4.487294895675504e-06,
+      "sq_norm": 1.7286001342732535,
+      "l2": 0.0016111836070036183
+    }
+  },
+  "panels": {
+    "3": {
+      "binary": "708298c3f87e1e0b474f6728c2a16288c381630dda2a0ee9627f383220f4ee80",
+      "board": 6,
+      "frozen_exact": true,
+      "common_fallback_exact": true,
+      "l2": 0.0040537589229643345,
+      "proof": {
+        "method": "forced_union_v1",
+        "old_only": [],
+        "new_only": [
+          218
+        ],
+        "halves": [
+          436
+        ],
+        "common": 20,
+        "sq_error": 0.001581291202455759,
+        "sq_norm": 1.729803204536438,
+        "both_match": true
+      }
+    },
+    "6": {
+      "binary": "248220f969cf996504eb10f2655fb3008ecf751112c8b04b8bd92bdb6495c9f5",
+      "board": 6,
+      "frozen_exact": true,
+      "common_fallback_exact": true,
+      "l2": 0.003941778093576431,
+      "proof": {
+        "method": "forced_union_v1",
+        "old_only": [],
+        "new_only": [
+          218
+        ],
+        "halves": [
+          436
+        ],
+        "common": 20,
+        "sq_error": 0.001581291202455759,
+        "sq_norm": 1.729803204536438,
+        "both_match": true
+      }
+    }
+  }
+}

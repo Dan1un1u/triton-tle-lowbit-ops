@@ -28,7 +28,22 @@ constexpr int PvHalf = Numerator + 32768;
 constexpr int PvFloat = X16;
 constexpr int Partial = PvHalf + 32768;
 static_assert(Partial + 16384 <= 192 * 1024);
-// The old partial sum is not live before band three.
+// Keep unbroadcast FP32 page scales in a small ring, leaving one more
+// slot for the new score before merging the oldest PV product.
+static_assert(2048 + (paged::Slots + 1) * VectorRows * sizeof(float) <= 8192);
+[aicore] __attribute__((always_inline)) __ubuf__ float *page_scale(int band) {
+    return reinterpret_cast<__ubuf__ float *>(BandStep + 2048)
+           + (band % (paged::Slots+1)) * VectorRows;
+}
+[aicore] __attribute__((always_inline)) __ubuf__ float *expanded(int band) {
+    if constexpr (paged::Slots == 3)
+        return reinterpret_cast<__ubuf__ float *>(BandStep) + (band % 4) * VectorRows * 8;
+    auto *dst = reinterpret_cast<__ubuf__ float *>(BandStep);
+    vbrcb(reinterpret_cast<__ubuf__ uint32_t *>(dst),
+          reinterpret_cast<__ubuf__ uint32_t *>(page_scale(band)), 1, 8, 8);
+    return dst;
+}
+// The old partial sum is not live when the prefix contribution is added.
 constexpr int Front = 2;
 constexpr int FrontV = Partial;
 constexpr int FrontLogit = FrontV + Front * Dim * sizeof(float);
@@ -70,7 +85,7 @@ constexpr int BlockFloats = BlockBytes / sizeof(float);
     auto *rs = tmp + 1152;
     auto *weights = scratch<float>(Tmp16 + 2496);
     auto *m32 = weights;
-    auto *factor = weights + 64;
+    auto *factor = paged::Slots == 3 ? weights + 64 : page_scale(band);
     auto *coeff = scratch<__fp16>(Coefficients) + group * 16;
     auto *mass = scratch<float>(Mass) + group;
     auto *steps = scratch<float>(BandStep) + (band % 4) * VectorRows * BlockFloats + group * BlockFloats;
@@ -108,7 +123,7 @@ constexpr int BlockFloats = BlockBytes / sizeof(float);
     }
     // Only causal masking remains. A score tile never crosses a page boundary.
     const bool final = (band + 1) * Keys >= absolute_start + TileTokens;
-    const bool fine = (band + 3) * Keys >= absolute_start + TileTokens;
+    const bool fine = (band + paged::Slots) * Keys >= absolute_start + TileTokens;
     if (final) {
         auto *mask = scratch<__fp16>(InputU8);
         const int start = (absolute_start + first_row / 2) % Keys;
@@ -154,7 +169,8 @@ constexpr int BlockFloats = BlockBytes / sizeof(float);
     vexp(factor, factor, 1, 1, 1, 8, 8);
     vbrcb(reinterpret_cast<__ubuf__ uint16_t *>(bc), reinterpret_cast<__ubuf__ uint16_t *>(offset), 1, 8, 8);
     pipe_barrier(PIPE_V);
-    vbrcb(reinterpret_cast<__ubuf__ uint32_t *>(steps), reinterpret_cast<__ubuf__ uint32_t *>(factor), 1, 8,
+    if constexpr (paged::Slots == 3)
+        vbrcb(reinterpret_cast<__ubuf__ uint32_t *>(steps), reinterpret_cast<__ubuf__ uint32_t *>(factor), 1, 8,
           8);
     set_vector_mask(Mask, Mask);
     if (affine) {
@@ -240,7 +256,7 @@ constexpr int BlockFloats = BlockBytes / sizeof(float);
     vadd(m32, m32, m32, 1, 1, 1, 1, 8, 8, 8);
     pipe_barrier(PIPE_V);
     // Restore the common center with just the mass from the compressed history.
-    if (fine && (band + 2) * Keys < absolute_start + TileTokens) {
+    if (fine && (band + paged::Slots - 1) * Keys < absolute_start + TileTokens) {
         vmuls(scratch<float>(QueryStage), mass, 1.f / 127.f, 1, 1, 1, 8, 8);
         pipe_barrier(PIPE_V);
     }
@@ -369,11 +385,11 @@ extern "C" [aicore] __attribute__((always_inline)) void _mlir_ciface_flagos_page
 #endif
 #endif
     set_flag(PIPE_MTE2, PIPE_V, EVENT_ID3);
-    // Merge the page produced three slots earlier.
-    if (band >= 3) {
-        auto *p = paged::slot(address(workspace), core, band - 3);
+    // Merge the oldest outstanding page.
+    if (band >= paged::Slots) {
+        auto *p = paged::slot(address(workspace), core, band - paged::Slots);
         auto *prev = reinterpret_cast<__gm__ __fp16 *>(p + 2 * paged::ScoreBytes);
-        if (band > 3)
+        if (band > paged::Slots)
             wait_flag(PIPE_V, PIPE_MTE2, EVENT_ID4);
         copy_gm_to_ubuf(scratch<__fp16>(Partial), prev + sub * Channels, 0, 1, Channels * 2 / 32, 0, 0);
         set_flag(PIPE_MTE2, PIPE_V, EVENT_ID4);
@@ -395,10 +411,10 @@ extern "C" [aicore] __attribute__((always_inline)) void _mlir_ciface_flagos_page
 #else
     constexpr int Merge = X16;
 #endif
-    if (band >= 3) {
+    if (band >= paged::Slots) {
         auto *part32 = scratch<float>(Merge);
         auto *acc = scratch<float>(Numerator);
-        auto *pc = scratch<float>(BandStep) + ((band - 3) % 4) * VectorRows * BlockFloats;
+        auto *pc = expanded(band - paged::Slots);
         wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID4);
         set_vector_mask(0, Mask);
         vconv_f162f32(part32, scratch<__fp16>(Partial), 128, 1, 1, 8, 4);
@@ -429,7 +445,7 @@ extern "C" [aicore]
         auto *part16 = scratch<__fp16>(PvHalf);
         auto *part32 = scratch<float>(X16);
         auto *acc = scratch<float>(Numerator);
-        auto *steps = scratch<float>(BandStep) + (band % 4) * VectorRows * BlockFloats;
+        auto *steps = expanded(band);
         copy_gm_to_ubuf(part16, partial + sub * Channels, 0, 1, Channels * 2 / 32, 0, 0);
         auto *low = reinterpret_cast<__gm__ __fp16 *>(storage + paged::ScoreBytes);
         copy_gm_to_ubuf(part16 + Channels, low + sub * Channels, 0, 1, Channels * 2 / 32, 0, 0);

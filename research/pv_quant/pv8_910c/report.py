@@ -69,7 +69,24 @@ def make(d):
         model["tasks"][i]["bf16_ms"] = rep["time_ms"][phase]["bf16_ms"] if rep else None
     for i, tm in enumerate(summary["bf16_ms"]):
         model["fixed"][i]["bf16_ms"] = tm
+    matched = None
+    # Only join the extra five-arm measurement to the archived study. A
+    # separate replication with --data is never decorated with old timings.
+    here = Path(__file__).resolve().parent
+    if (
+        d.resolve() == here / "evidence"
+        and (here / "diagnostics/matched.json").is_file()
+    ):
+        from diagnostics import matched_fast
+
+        old = here / "evidence_3/run.json"
+        matched = matched_fast(
+            json.loads((here / "diagnostics/matched.json").read_text(encoding="utf-8")),
+            json.loads(old.read_text(encoding="utf-8")),
+            details,
+        )
     return {
+        "matched": matched,
         "audit": summary,
         "model": model,
         "profile": prof,

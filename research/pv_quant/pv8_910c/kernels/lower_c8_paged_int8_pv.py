@@ -1,4 +1,4 @@
-"""Build a three-slot K512 MIX schedule under the verified C8 prefill ABI."""
+"""Build a pipelined K512 MIX schedule under the verified C8 prefill ABI."""
 
 import sys
 from hashlib import sha256
@@ -19,11 +19,16 @@ VIEWS = {
     "%output": (13, "f32"),
     "%flags": (14, "f32"),
 }
+DEPTH = 3  # injected by run.py
 OPS = {
     "cube_begin": ("AIC", ("%query", "i32", "i32"), "i64"),
     "qk": ("AIC", ("%key", "%scratch", "i32", "i32", "i32", "i32"), "()"),
     "mix": ("AIC", ("%key", "%value", "%scratch", "i32", "i32", "i32", "i32"), "()"),
-    "product": ("AIC", ("%value", "%phase", "%scratch", "i32", "i32", "i32", "i32"), "()"),
+    "product": (
+        "AIC",
+        ("%value", "%phase", "%scratch", "i32", "i32", "i32", "i32"),
+        "()",
+    ),
     "cube_end": ("AIC", ("i64",), "()"),
     "vector_begin": ("AIV", ("%qscale", "%vscale", "i32", "i32", "i32"), "()"),
     "probability": (
@@ -93,22 +98,31 @@ def synchronization(event, first, second=None, *, sending, even="%even"):
     message = lambda suffix: instruction + str(suffix) + base + "\n"
     if event in ("qk", "p", "pv"):
         rem = "%parity" if even == "%even" else even[:-5] + "_parity"
-        mark = even + "_mid_" + event
-        other = message(6 if event == "qk" else (7 if event == "p" else 13))
-        branch = (
-            f"{mark} = arith.cmpi eq, {rem}, %one : i32\nscf.if {mark} {{\n"
-            + indent(message(second), "  ")
-            + "} else {\n"
-            + indent(other, "  ")
-            + "}\n"
-        )
-        return (
-            f"scf.if {even} {{\n"
-            + indent(message(first), "  ")
-            + "} else {\n"
-            + indent(branch, "  ")
-            + "}\n"
-        )
+        if DEPTH == 3:
+            codes = {"qk": (4, 5, 6), "p": (8, 11, 7), "pv": (9, 10, 13)}[event]
+        else:
+            # A PV tail can reuse slot i's QK event after both Vector lanes
+            # finish QK consumption and return its P-ready signal. Release
+            # (event 12) still synchronizes successive query tiles.
+            codes = (
+                (8, 9, 10, 11, 13, 14, 15) if event == "p" else (2, 3, 4, 5, 6, 7, 1)
+            )
+
+        def choose(lo, hi):
+            if hi - lo == 1:
+                return message(codes[lo])
+            split = (lo + hi) // 2
+            test = f"{even}_{event}_lt_{split}"
+            return (
+                f"{test} = arith.cmpi slt, {rem}, %depth_{split} : i32\nscf.if {test} {{\n"
+                + indent(choose(lo, split), "  ")
+                + "} else {\n"
+                + indent(choose(split, hi), "  ")
+                + "}\n"
+            )
+
+        return choose(0, DEPTH)
+
     if second is None:
         return message(first)
     return (
@@ -122,7 +136,7 @@ def synchronization(event, first, second=None, *, sending, even="%even"):
 
 def run_qk(cube):
     sync = synchronization("qk", 4, 5, sending=cube)
-    parity = "%parity = arith.remsi %band, %three : i32\n%even = arith.cmpi eq, %parity, %zero : i32\n"
+    parity = "%parity = arith.remsi %band, %depth : i32\n%even = arith.cmpi eq, %parity, %zero : i32\n"
     if cube:
         return (
             parity
@@ -150,7 +164,7 @@ def run_qk(cube):
 def run_pv(cube, band):
     parity_name = f"{band}_parity"
     even = f"{band}_even"
-    parity = f"{parity_name} = arith.remsi {band}, %three : i32\n{even} = arith.cmpi eq, {parity_name}, %zero : i32\n"
+    parity = f"{parity_name} = arith.remsi {band}, %depth : i32\n{even} = arith.cmpi eq, {parity_name}, %zero : i32\n"
     if band == "%previous":
         if not cube:
             return ""
@@ -158,7 +172,14 @@ def run_pv(cube, band):
             parity
             + synchronization("p", 8, 11, sending=False, even=even)
             + call(
-                "product", "%value", "%phase", "%scratch", "%site", band, "%kvhead", "%visible"
+                "product",
+                "%value",
+                "%phase",
+                "%scratch",
+                "%site",
+                band,
+                "%kvhead",
+                "%visible",
             )
         )
     if cube:
@@ -166,7 +187,14 @@ def run_pv(cube, band):
             parity
             + synchronization("p", 8, 11, sending=False, even=even)
             + call(
-                "product", "%value", "%phase", "%scratch", "%site", band, "%kvhead", "%visible"
+                "product",
+                "%value",
+                "%phase",
+                "%scratch",
+                "%site",
+                band,
+                "%kvhead",
+                "%visible",
             )
             + synchronization("pv", 9, 10, sending=True, even=even)
         )
@@ -201,7 +229,7 @@ def per_tile(cube):
         )
     main = run_qk(cube)
     if cube:
-        start = "%previous = arith.subi %band, %three : i32\n"
+        start = "%previous = arith.subi %band, %depth : i32\n"
         prior = run_pv(True, "%previous").split("func.call")[0]
         mixed = call(
             "mix", "%key", "%value", "%scratch", "%site", "%band", "%kvhead", "%visible"
@@ -209,7 +237,7 @@ def per_tile(cube):
         head = main.split("func.call")[0]
         send = synchronization("qk", 4, 5, sending=True)
         main = (
-            "%has_previous = arith.cmpi sgt, %band, %two : i32\nscf.if %has_previous {\n"
+            "%has_previous = arith.cmpi sge, %band, %depth : i32\nscf.if %has_previous {\n"
             + indent(start + prior + mixed + head + send, "  ")
             + "} else {\n"
             + indent(main, "  ")
@@ -220,9 +248,9 @@ def per_tile(cube):
         + indent(main, "  ")
         + "}\n"
     )
-    body += "%earlier = arith.subi %bands, %three : i32\n" + run_pv(cube, "%earlier")
-    body += "%tail = arith.subi %bands, %two : i32\n" + run_pv(cube, "%tail")
-    body += "%last_band = arith.subi %bands, %one : i32\n" + run_pv(cube, "%last_band")
+    for k in range(DEPTH, 0, -1):
+        name = f"%flush_{k}"
+        body += f"{name} = arith.subi %bands, %depth_{k} : i32\n" + run_pv(cube, name)
     if cube:
         body += call("cube_end", "%old_ctrl")
     else:
@@ -250,6 +278,8 @@ def entry_body(cube):
         "one": 1,
         "two": 2,
         "three": 3,
+        "depth": DEPTH,
+        **{f"depth_{k}": k for k in range(1, DEPTH + 1)},
         "head_pairs_per_kv": 4,
         "sites": 24,
         "tile_tokens": 64,
@@ -264,8 +294,7 @@ def entry_body(cube):
         f"%{label} = arith.constant {value} : i32\n" for label, value in params.items()
     )
     text += "".join(
-        f"%event_{event} = arith.constant {event} : i64\n"
-        for event in (4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
+        f"%event_{event} = arith.constant {event} : i64\n" for event in range(1, 16)
     )
     text += "%raw_site = hivm.hir.get_block_idx -> i64\n%site = arith.trunci %raw_site : i64 to i32\n"
     if not cube:

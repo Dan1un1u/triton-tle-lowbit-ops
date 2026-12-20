@@ -62,7 +62,7 @@ footer{padding:7px 0}
 <main>
 <header>
 <div class="eyebrow">昇腾 910C　/　Qwen3-30B-A3B-Instruct-2507　/　Prefill Attention</div>
-<h1>长上下文 PV 量化 · 近三页保留余量</h1>
+<h1>长上下文 PV 量化 · 近六页保留余量</h1>
 <p id="hardware" class="sub"></p>
 </header>
 <div id="kpis" class="kpis"></div>
@@ -75,6 +75,11 @@ footer{padding:7px 0}
 <div class="row"><label>计时范围　<select id="boundary"><option value="update">从 KV 写页到输出</option><option value="ready">输入就绪到输出</option></select></label><span class="tag">单 die · 每项 60 对</span></div>
 <div id="op" class="grid"></div>
 <p class="sub" id="opNote"></p>
+<div id="matched" hidden>
+<h3>32K 尾块 · 早期快版与新方案同场轮换</h3>
+<div id="matchedTable" class="grid"></div>
+<p id="matchedNote" class="sub"></p>
+</div>
 </section>
 <section>
 <h2>误差是否集中在少数层</h2>
@@ -110,7 +115,7 @@ footer{padding:7px 0}
 <p class="sub">32K 尾块、rank 0。主核单独采集各硬件流水的活跃时间，多个单元会重叠运行。这些数无法相加得到墙钟时延。整段性能以最上方的图计时为准。</p>
 </section>
 <section><details><summary>计算规则与数据来源</summary>
-<p>首个 8K 沿用冻结路径。16K、24K 和 32K 三个分块，每次处理 8K 新查询。Q、K 与 V 沿用 C8 的 INT8 码。分数按每行每 512 个键缩放，前两个位置单独保留浮点权重，历史页对 V 中心化，每个 P 主码占一字节。最近三页使用原 V 码和第二个有符号余量字节，在 Cube 上再算一次 INT8 点积。分母使用 P 取整前的权重和，最后恢复中心并输出 BF16。</p>
+<p>首个 8K 沿用冻结路径。16K、24K 和 32K 三个分块，每次处理 8K 新查询。Q、K 与 V 沿用 C8 的 INT8 码。分数按每行每 512 个键缩放，前两个位置单独保留浮点权重，历史页对 V 中心化，每个 P 主码占一字节。16K 段的最近三页、24K 和 32K 段的最近六页用原 V 码和第二个有符号余量字节，在 Cube 上再算一次 INT8 点积。分母使用 P 取整前的权重和，最后恢复中心并输出 BF16。</p>
 <p>单算子回放两份 TP 输入。整模使用相同的 arg_cache 与 pipe8，外层调度预算 32K。图模式 FULL_DECODE_ONLY，每个 rank 重放 127 步。下游分析与逐层核验均不使用题目标签来决定回退。</p>
 <p>数据来自同板实测和独立 PyTorch 重算。任务资料见 <a href="https://longbench2.github.io/">LongBench v2</a>、<a href="https://huggingface.co/datasets/zai-org/LongBench-v2/blob/main/data.json">数据集</a>、<a href="https://github.com/THUDM/LongBench/blob/main/pred.py">提示与评分程序</a>。本地固定 32K 的评估有独立的取样和生成限制，不能直接用于榜单排名。</p>
 </details></section>
@@ -144,6 +149,15 @@ function op(){
  }
  table("op",["总 KV","输入 rank","CANN FP16","C8","新方案","相对 C8","相对 CANN","更快于 C8"],rows);
  $("opNote").textContent=(kind==="update"?"包含 KV 写页、Q 与 V 准备、主核、检测及回退。":"两边提前准备好输入，保留主核、检测及回退。")+" 同一 die 分别回放两个 rank 的输入。16K 未单测 CANN，24K 在整模逐层回放中单列。";
+ if(data.matched){
+   const stages=[data.matched["0"],data.matched["1"]],b=kind==="update"?"times":"ready";
+   const records=[["cann","厂商 FP16"],["s8","冻结 C8"],["probe","固定倍率探针"],["three","保护近三页"],["pv8","长段保护近六页"]].map(([k,label])=>{
+     return [label,...stages.map(q=>num(q[b].median_ms[k],3)),...stages.map(q=>k==="cann"?"—":pct(q.l2[k],4)),...stages.map(q=>speed(q[b].median_ms.s8/q[b].median_ms[k]))];
+   });
+   $("matched").hidden=false;
+   table("matchedTable",["路径","rank 0 · ms","rank 1 · ms","对 C8 误差 · 0","对 C8 误差 · 1","对 C8 速度 · 0","对 C8 速度 · 1"],records);
+   $("matchedNote").textContent="同一层、同一输入和同一进程，五个版本每轮轮换顺序，共 60 轮。六页版相对早期固定倍率探针为 "+stages.map(q=>speed(q[b].compared_to.probe.speedup)).join(" / ")+"。误差为完整输出的相对 L2。固定倍率探针只测单算子。";
+ }
 }
 function scores(){
  const hold=$("subset").value==="holdout",x=t[hold?"holdout":"overall"],y=t[hold?"holdout_original":"against_original"];
@@ -215,7 +229,7 @@ function profile(){
 }
 function bars(){
  if(!a.articles){$("abWrap").hidden=true;$("fixture").querySelector('[value=articles]').remove();return}
- const z=a.articles.ablation, variants={page:"单页定标",no_anchors:"去掉开头两位置保护",no_digits:"去掉近三页余量码",first_recent:"去掉历史 V 中心化",all:"三种机制同时保留",real_pv8:"实机输出"};
+ const z=a.articles.ablation, variants={page:"单页定标",no_anchors:"去掉开头两位置保护",no_digits:"去掉近六页余量码",first_recent:"去掉历史 V 中心化",all:"三种机制同时保留",real_pv8:"实机输出"};
  const peak=Math.max(...Object.keys(variants).map(k=>z[k].global_l2));
  $("bars").innerHTML=Object.keys(variants).map(k=>{
   let x=z[k].global_l2;

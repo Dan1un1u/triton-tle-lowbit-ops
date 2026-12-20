@@ -44,7 +44,7 @@ def symmetric(x, axis, bf_scale=False):
 
 
 FRONT_KEYS = 2
-FINE_PAGES = 3
+FINE_PAGES = 6
 EXP_GAIN = 252.45929  # exp(5.53125), used before normalization
 LO_GAIN = 128
 
@@ -61,7 +61,7 @@ def digits(e):
     return h.clamp(0, 255), low
 
 
-def reference(x, vc, sv, c, offset=None, *, keep_first=True, fine_pages=FINE_PAGES):
+def reference(x, vc, sv, c, offset=None, *, keep_first=True, fine_pages=None):
     """Device-independent PyTorch oracle, one query head at a time.
 
     x contains the masked C8 scores. vc is the unmodified signed V cache,
@@ -72,7 +72,11 @@ def reference(x, vc, sv, c, offset=None, *, keep_first=True, fine_pages=FINE_PAG
     assert vc.shape == (x.shape[1], 128)
     last = torch.isfinite(x).sum(1) - 1 if offset is None else len(vc) - 8192 + offset
     active = last // 512
-    assert int(active.min()) >= FINE_PAGES and 0 <= fine_pages <= FINE_PAGES
+    # CPU calls see a page-aligned prefix of the original cache.
+    # The first page of the 24K chunk ends at 16896.
+    depth = 3 if len(vc) <= 16384 else FINE_PAGES
+    fine_pages = depth if fine_pages is None else fine_pages
+    assert int(active.min()) >= depth and 0 <= fine_pages <= depth
     u = x.reshape(m, -1, 512).to(dtype=torch.float16, copy=True)
     anchor = u[:, 0, :FRONT_KEYS].float().exp() * EXP_GAIN
     if keep_first:
@@ -93,10 +97,10 @@ def reference(x, vc, sv, c, offset=None, *, keep_first=True, fine_pages=FINE_PAG
     code, step = split_codes(vc, c, keep_first=keep_first)
     main = torch.bmm(q.transpose(0, 1).contiguous(), code.float().view(-1, 512, 128))
     part = (main.transpose(0, 1) * step[None] / 512).half().float()
-    historical = torch.arange(e.shape[1])[None, :] <= active[:, None] - FINE_PAGES
+    historical = torch.arange(e.shape[1])[None, :] <= active[:, None] - depth
     for j in active.unique().tolist():
         who = active == j
-        for pg in range(j - FINE_PAGES + 1, j + 1):
+        for pg in range(j - depth + 1, j + 1):
             v_page = vc[pg * 512 : pg * 512 + 512].float()
             if pg <= j - fine_pages:
                 # Only used by ablate.py. Preserve the causal cache contract

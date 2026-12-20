@@ -123,7 +123,7 @@ class TestAlignedPV(unittest.TestCase):
                 atol=0.001,
             )
         )
-        self.assertIn(FINE_PAGES, (1, 2, 3))
+        self.assertIn(FINE_PAGES, (3, 4, 5, 6, 7))
 
     def test_mask_never_uses_future_values(self):
         g = torch.Generator().manual_seed(305)
@@ -168,6 +168,74 @@ class TestAlignedPV(unittest.TestCase):
         self.assertTrue(guarded[0].equal(out[0]))
         self.assertTrue(guarded[1:].equal(online_fallback(x[1:] * (128**-0.5), v * sv)))
         self.assertTrue(original.sum(1).equal(torch.ones(2)))
+
+    def test_residual_stops_at_causal_window(self):
+        """A tiny in-page weight is below the first digit but above the second."""
+        for length, depth in ((16384, 3), (24576, 6), (32768, 6)):
+            for ix in (0, 126, 511, 512, 8191):
+                j = (length - 8192 + ix) // 512
+                begin = 512 * (j - depth)
+                v = torch.zeros(length, 128)
+                v[begin + 1] = v[begin + 513] = 127
+                x = torch.full((2, length), -torch.inf)
+                x[0, begin : begin + 2] = torch.tensor([0.0, -7.0])
+                x[1, begin + 512 : begin + 514] = torch.tensor([0.0, -7.0])
+                y = reference(
+                    x, v, torch.ones(128), torch.zeros(128), torch.tensor([ix, ix])
+                )
+                self.assertTrue((y[0] == 0).all())
+                self.assertTrue(((y[1] > 0.1) & (y[1] < 0.13)).all())
+
+    def test_prefix_replay_uses_same_number_of_residual_pages(self):
+        """full_reference and ablation can present a page-aligned visible prefix."""
+        gen = torch.Generator().manual_seed(412)
+        for n in (16384, 24576, 32768):
+            vc = torch.randint(-120, 121, (n, 128), generator=gen).float()
+            center = center_reference(vc)
+            scales = torch.linspace(1, 3, 128).bfloat16().float() / 128
+            ix = torch.tensor([0, 1, 63, 507, 511, 512, 521, 6124, 8191])
+            u = torch.randn(len(ix), n, generator=gen) * 2.5
+            last = n - 8192 + ix
+            u.masked_fill_(torch.arange(n)[None, :] > last[:, None], -torch.inf)
+            y = reference(u, vc, scales, center, ix)
+            for group in (last // 512).unique().tolist():
+                selected = last // 512 == group
+                end = 512 * (group + 1)
+                trial = reference(u[selected, :end], vc[:end], scales, center)
+                delta = (y[selected] - trial).norm() / y[selected].norm()
+                # Reducing a different count of explicitly zero terms can change
+                # the last FP32 bit before rounding the answer to BF16.
+                self.assertLess(float(delta), 0.001)
+
+    def test_long_tail_rewrite_is_causal_in_each_head(self):
+        gen = torch.Generator().manual_seed(918)
+        for n in (24576, 32768):
+            start = n - 8192
+            ix = torch.tensor([0, 19, 242, 243, 511, 512, 1023, 8191])
+            u = torch.randn(len(ix), n, generator=gen)
+            u.masked_fill_(torch.arange(n)[None, :] > start + ix[:, None], -torch.inf)
+            for sign in (-1, 1):
+                v = torch.full((n, 128), 85.0 * sign)
+                v[0] = torch.arange(128) * sign
+                v[1] = -v[0]
+                v[start:] = (
+                    torch.randint(-12, 106, (8192, 128), generator=gen).float() * sign
+                )
+                w = v.clone()
+                w[start + 243 :] = -127 * sign
+                c = center_reference(v)
+                s = torch.linspace(2, 4, 128).bfloat16().float() / 128
+                self.assertTrue(c.equal(center_reference(w)))
+                self.assertFalse(
+                    torch.equal(
+                        split_codes(v, c)[1][start // 512],
+                        split_codes(w, c)[1][start // 512],
+                    )
+                )
+                a = reference(u, v, s, c, ix)
+                b = reference(u, w, s, c, ix)
+                self.assertTrue(a[ix < 243].equal(b[ix < 243]))
+                self.assertFalse(a[ix >= 243].equal(b[ix >= 243]))
 
     def test_mask_proofs_must_cover_all_differences(self):
         import json
