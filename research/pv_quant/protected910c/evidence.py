@@ -1913,6 +1913,9 @@ def collect(inputs, complete):
         for tag in ("paired_width", "paired_recall"):
             if name + "_" + tag + "_documents" in inputs:
                 summary[tag] = matched_phases(inputs, name, tag)
+        joint = phase_audit.jointly_verified(inputs, name)
+        if joint:
+            summary["joint_pytorch"] = joint
         comparison = phase_audit.compare_campaigns(inputs, name)
         if comparison:
             summary["campaign"] = comparison

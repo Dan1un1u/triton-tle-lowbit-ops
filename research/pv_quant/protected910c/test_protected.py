@@ -718,6 +718,60 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             proof.prompt_digests(cfg, manifest)
 
+    def test_row255_matched_pool(self):
+        import guard_policy
+        import phase_audit
+
+        def metric(value):
+            return {
+                "sq_error": value**2,
+                "sq_norm": 1.0,
+                "l2": value,
+                "max_row": value * 0.9 + 0.02,
+            }
+
+        # Most large errors below are injected into the protected layers.
+        # Do not count them as wins for INT8.
+        docs = {}
+        for tag in ("real", "grid0", "grid1", "grid2"):
+            for kind, sizes in (("mid", [16384]), ("tail", [24576, 32768])):
+                dest = docs["orbit_" + tag + "_" + kind + "_torch"] = []
+                for ctx in sizes:
+                    for rank in range(2):
+                        for layer in range(48):
+                            safe = layer in guard_policy.OUTER_EIGHT
+                            dest.append(
+                                {
+                                    "arm": "inner16" if safe else "pv8",
+                                    "rank": rank,
+                                    "layer": layer,
+                                    "context": ctx,
+                                    "rows": 8192,
+                                    "heads": 16,
+                                    "route_diff": 0,
+                                    "fallback_rows": 0,
+                                    "contract": metric(0.004),
+                                    "vs_c8": metric(0.003),
+                                    "row255_vs_c8": metric(
+                                        0.8 if safe else (0.2 if layer == 8 else 0.01)
+                                    ),
+                                }
+                            )
+        check = phase_audit.jointly_verified
+        result = check(docs, "orbit")["all"]
+        self.assertEqual((result["outputs"], result["mixed"]), (1152, 960))
+        self.assertEqual(result["reduced"], 960)
+        self.assertEqual(result["new_lt_one_in_large"], 24)
+        self.assertAlmostEqual(result["same_contract"]["global_pct"], 0.4)
+        self.assertEqual(result["old_mixed"]["peak"]["layer"], 8)
+        self.assertAlmostEqual(result["old_mixed"]["peak"]["vs_c8_pct"], 0.3)
+        self.assertGreater(result["vs_c8"]["max_row_pct"], 1.0)
+        dest[0]["row255_vs_c8"]["sq_norm"] = 2.0
+        with self.assertRaises(AssertionError):
+            check(docs, "orbit")
+        del docs["orbit_real_tail_torch"]
+        self.assertIsNone(check(docs, "orbit"))
+
     def test_vector_probes_leave_p_and_denominator_intact(self):
         import phase_pages
         import vector_study as v

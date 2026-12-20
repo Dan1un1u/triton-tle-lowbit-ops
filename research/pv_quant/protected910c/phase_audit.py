@@ -255,6 +255,101 @@ def original_errors(references):
     return result
 
 
+def jointly_verified(inputs, name):
+    """Pool the independent PyTorch proof only after validating each full panel.
+
+    Old/new comparisons include only layers where mixed PV really ran. Per-row
+    diagnostics and whole-output criteria are kept separate.
+    """
+    prefixes = [name + "_" + tag for tag in ("real", "grid0", "grid1", "grid2")]
+    keys = {
+        prefix + "_" + span + "_torch": lengths
+        for prefix in prefixes
+        for span, lengths in (("mid", (16384,)), ("tail", (24576, 32768)))
+    }
+    if not keys.keys() <= inputs.keys():
+        return None
+    combined = []
+    for key, lengths in keys.items():
+        data = inputs[key]
+        assert len(data) == 96 * len(lengths)
+        assert {(r["rank"], r["layer"], r["context"]) for r in data} == {
+            (i, j, c) for i in range(2) for j in range(48) for c in lengths
+        }
+        for r in data:
+            assert r["arm"] == (
+                "inner16" if r["layer"] in guard_policy.OUTER_EIGHT else "pv8"
+            )
+            assert r["rows"] == 8192 and r["heads"] == 16 and not r["route_diff"]
+            assert r["vs_c8"]["sq_norm"] == r["row255_vs_c8"]["sq_norm"] > 0
+            for metric in ("contract", "vs_c8", "row255_vs_c8"):
+                stat = r[metric]
+                assert math.isclose(
+                    stat["l2"],
+                    math.sqrt(stat["sq_error"] / stat["sq_norm"]),
+                    rel_tol=2e-5,
+                    abs_tol=1e-7,
+                )
+            combined.append((key, r))
+    assert len(combined) == 1152
+
+    def describe(group):
+        mixed = [item for item in group if item[1]["arm"] == "pv8"]
+        high = [item for item in mixed if item[1]["row255_vs_c8"]["l2"] >= 0.2]
+
+        def peak(items, metric):
+            if not items:
+                return None
+            file, r = max(items, key=lambda pair: pair[1][metric]["l2"])
+            return {
+                "source": file,
+                "rank": r["rank"],
+                "layer": r["layer"],
+                "context": r["context"],
+                **{
+                    k + "_pct": 100 * r[k]["l2"]
+                    for k in ("row255_vs_c8", "vs_c8", "contract")
+                },
+            }
+
+        def stats(items, metric):
+            rows = [row[metric] for _, row in items]
+            return {
+                "global_pct": 100
+                * math.sqrt(
+                    math.fsum(v["sq_error"] for v in rows)
+                    / math.fsum(v["sq_norm"] for v in rows)
+                ),
+                "max_row_pct": 100 * max(v["max_row"] for v in rows),
+                "over_budget": sum(v["l2"] >= 0.01 for v in rows),
+                "peak": peak(items, metric),
+            }
+
+        return {
+            "outputs": len(group),
+            "mixed": len(mixed),
+            "old_ge_twenty_pct": len(high),
+            "new_lt_one_in_large": sum(r["vs_c8"]["l2"] < 0.01 for _, r in high),
+            "worst_after_in_large": peak(high, "vs_c8"),
+            "reduced": sum(
+                r["vs_c8"]["l2"] < r["row255_vs_c8"]["l2"] for _, r in mixed
+            ),
+            "old_mixed": stats(mixed, "row255_vs_c8"),
+            "new_mixed": stats(mixed, "vs_c8"),
+            "same_contract": stats(group, "contract"),
+            "vs_c8": stats(group, "vs_c8"),
+            "fallback_rows": sum(r["fallback_rows"] for _, r in group),
+        }
+
+    return {
+        "all": describe(combined),
+        **{
+            k: describe([(f, r) for f, r in combined if f.startswith(k + "_")])
+            for k in prefixes
+        },
+    }
+
+
 def proof_panel(inputs, key, mode, kind, fixture):
     import evidence
 
