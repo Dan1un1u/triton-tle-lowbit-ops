@@ -325,9 +325,18 @@ def jointly_verified(inputs, name):
                 "peak": peak(items, metric),
             }
 
+        direct = [(k, r) for k, r in mixed if not r["fallback_rows"]]
         return {
             "outputs": len(group),
             "mixed": len(mixed),
+            "old_ge_twenty_with_fallback": sum(
+                bool(r["fallback_rows"]) for _, r in high
+            ),
+            "direct_only": {
+                "n": len(direct),
+                "previous": stats(direct, "row255_vs_c8") if direct else None,
+                "current": stats(direct, "vs_c8") if direct else None,
+            },
             "old_ge_twenty_pct": len(high),
             "new_lt_one_in_large": sum(r["vs_c8"]["l2"] < 0.01 for _, r in high),
             "worst_after_in_large": peak(high, "vs_c8"),

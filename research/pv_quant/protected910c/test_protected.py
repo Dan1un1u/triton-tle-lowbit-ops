@@ -766,6 +766,12 @@ class Integrity(unittest.TestCase):
         self.assertEqual(result["old_mixed"]["peak"]["layer"], 8)
         self.assertAlmostEqual(result["old_mixed"]["peak"]["vs_c8_pct"], 0.3)
         self.assertGreater(result["vs_c8"]["max_row_pct"], 1.0)
+        self.assertEqual(result["direct_only"]["n"], 960)
+        self.assertEqual(result["old_ge_twenty_with_fallback"], 0)
+        dest[8]["fallback_rows"] = 128
+        combined = check(docs, "orbit")["all"]
+        self.assertEqual(combined["direct_only"]["n"], 959)
+        self.assertEqual(combined["old_ge_twenty_with_fallback"], 1)
         dest[0]["row255_vs_c8"]["sq_norm"] = 2.0
         with self.assertRaises(AssertionError):
             check(docs, "orbit")
