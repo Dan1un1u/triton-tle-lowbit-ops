@@ -1,0 +1,76 @@
+# 910C 混合 PV 的补充复跑
+
+以下是实验方法。成绩的分母分别按输入请求、整份 Attention 输出和查表字段计算。执行顺序不影响各个脚本，但仓库外的新结果必须写进同一批次的独立目录。
+
+## 依赖
+
+先按[实机手册](RUNBOOK.md)准备变量和脚本，在[分层版](MIXED.md)的相同 32K 模型、板、归档二进制上分别运行 C8 和混合 PV。三页版与分层版的 16K 配套程序不同。变量 `middle` 对应六页及分层版的 16K 程序，`old_middle` 对应三页版。前两套实验使用 `middle`。下列命令沿用上述 Bash 会话。调用板前确认两个 die 都空闲。
+
+```bash
+image=sha256:30420ed54a8846e18309d73d09fd14e7319660d12660a576689999cae0c0c95a
+long_inputs="$out/lb32"
+data_short="$out/short_inputs"
+run_short="$out/short_runner"
+common=(--board "$board" --no-expand --rounds 0 --natural)
+```
+
+## 结构化输入
+
+两套输入都从原项目已有的输入生成器构造。保持一条请求 32K 上下文、最多 128 步贪心生成用于解答，保存的图重放计数仍为每个 rank 127 次。
+
+1. [周期性记录](record_inputs/format_stress.py)有 12 种行跨度和 8 种起始偏移，合计 96 条。这些请求只做数值压力测试，不打答题分。请求内的 288 份完整输出分别计算相对 L2。
+2. [随机查表](record_inputs/recall.py)有 216 条，英文、中文、XML 各 72 条。每题含 8 个不重复的六位数，分别分布在 8 个 4K 区间。按给定顺序作答。只解析第一个结束标志前的文本。[评分函数](record_score.py)同时报告完整列表完全一致、位置正确的字段数、不限顺序命中的数字数。多返回一个六位数就不能算列表完全正确。各项分母分别是 216、1728 和 1728。95% 区间按整题配对抽样 10,000 次，一题内的八项一起抽取。
+
+```bash
+python3 -B stage_records.py "$out/record_runner"
+docker run --rm --runtime=runc --pull=never --network none --ipc=private \
+    -e TOKENIZERS_PARALLELISM=false -e PYTHONDONTWRITEBYTECODE=1 \
+    -v "$project/models/float:/models/float:ro" -v "$PWD:/src:ro" -v "$out:/out:rw" \
+    -w /src --entrypoint /usr/bin/env "$image" python3 -B record_protocol.py /out/record_inputs
+rv=()
+rf=()
+for file in "$out"/record_inputs/block*.json; do
+    name=$(basename "$file")
+    tag="rec_${name%.json}"
+    if [[ "$name" != block00.json && "$name" != block01.json ]]; then
+        run_case "float_$tag" "$out/record_runner/float_control.py" \
+            "$out/record_inputs/manifest.json" --board "$board" --only "$name"
+        rf+=("$(field PAIRED "float_$tag")/bf16.json")
+    fi
+    run_case "$tag" "$out/record_runner/mixed_depth.py" primary "$three" "$six" \
+        --mid "$middle" "${common[@]}" --longbench "$file"
+    rv+=("$(field PAIRED "$tag")/c8-result.json")
+done
+python3 -B record_audit.py --out "$out/record_results" --manifest "$out/record_inputs/manifest.json" \
+    --pv "${rv[@]}" --bf16 "${rf[@]}"
+```
+
+## 把候选输出传给下一层
+
+常规逐层对照让冻结路径继续驱动模型。为检查上游激活已经变化时是否仍能通过，在新的一次请求内，每层在相同输入上计算两份输出，完成误差和回退核验后，复制候选输出并检查逐位相同，让该输出驱动后续计算。所以逐层 L2 的分母依然是**这一次、这一层、同一份输入下的 C8**。这种测法能发现候选输入分布变化造成的新超线。它不能代替从第 0 层分别独立推理后比对答题分数。两条路线都要做。
+
+按[短答案协议](SHORT_QA.md)准备输入与运行目录，用 [LongBench v2 对照](MIXED.md)的输入文件。每条复用 32K 模式并对两份实现各做三段 × 48 层 × 两个 rank 的检查。影子运行不计作性能样本。两次进程的激活可能有微小差异。相同问题的数值差不能简单归因为层间传播。
+
+```bash
+ql=()
+qq=()
+for kind in long short; do
+    base=$PWD
+    inputs=$long_inputs
+    if [[ "$kind" == short ]]; then base=$run_short; inputs=$data_short; fi
+    for file in "$inputs"/block*.json; do
+        tag="forward_${kind}_$(basename "$file" .json)"
+        run_case "$tag" "$base/propagate.py" primary "$three" "$six" --mid "$middle" \
+            "${common[@]}" --longbench "$file"
+        if [[ "$kind" == short ]]; then
+            qq+=("$(field PAIRED "$tag")/c8-result.json")
+        else
+            ql+=("$(field PAIRED "$tag")/c8-result.json")
+        fi
+    done
+done
+python3 -B propagate_audit.py --root "$out/forward" --long "${ql[@]}" --short "${qq[@]}" \
+    --long-ref "$out/mixed" --short-ref "$out/short_results/layerqa"
+```
+
+`--long-ref` 和 `--short-ref` 分别指向同批次冻结输出驱动的逐层表所在目录。使用仓库里已导出的证据复核时，运行 `python3 -B propagate_audit.py` 和 `python3 -B record_audit.py`。将捕获时的两种对照放在不同目录，避免把来自不同问题集的计数合在一起。

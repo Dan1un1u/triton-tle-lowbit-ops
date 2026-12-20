@@ -34,12 +34,23 @@ def hex64(value):
     assert re.fullmatch("[0-9a-f]{64}", value)
 
 
-def original(kind):
+def reference_folder(kind, directory=None):
+    assert kind in ("lb", "qa")
+    return directory if directory is not None else ROOT / ("mixed" if kind == "lb" else "layerqa")
+
+
+def reference_files(kind, directory):
+    if kind == "lb":
+        return (directory / "downstream.csv", directory / "downstream_layers.csv.gz")
+    return (directory / "score.csv", directory / "layers.csv.gz")
+
+
+def original(kind, directory=None):
     meta = pack.read(META)
     if kind == "lb":
         return meta["benchmark"]["batches"], checksum(HOME / "paired_tasks.py")
     assert kind == "qa"
-    man = pack.read(ROOT / "layerqa" / "protocol.json")["bench"]
+    man = pack.read(reference_folder(kind, directory) / "protocol.json")["bench"]
     return qa.data_plan(man), qa.adapter_digest()
 
 
@@ -99,9 +110,9 @@ def batch(record, kind, plan, adapter):
         yield layers
 
 
-def expected(kind):
-    path = ROOT / ("mixed" if kind == "lb" else "layerqa")
-    with (path / ("downstream.csv" if kind == "lb" else "score.csv")).open(
+def expected(kind, directory=None):
+    rows, _ = reference_files(kind, reference_folder(kind, directory))
+    with rows.open(
         encoding="utf8", newline=""
     ) as f:
         items = [v["item"] for v in csv.DictReader(f)]
@@ -109,8 +120,9 @@ def expected(kind):
     return items
 
 
-def build(kind, paths, target):
-    setup, adapter = original(kind)
+def build(kind, paths, target, directory=None):
+    ref = reference_folder(kind, directory)
+    setup, adapter = original(kind, ref)
     out = target / (kind + ".csv.gz")
     files = []
     with (
@@ -134,7 +146,10 @@ def build(kind, paths, target):
                     **doc["pv"]["propagate"],
                 )
             )
-    return {"files": files, "sha": checksum(out)}
+    return {
+        "files": files, "sha": checksum(out),
+        "reference": [checksum(file) for file in reference_files(kind, ref)],
+    }
 
 
 def new():
@@ -174,8 +189,9 @@ def consume(v, line):
         )
 
 
-def verify(kind, root, spec):
-    plan, adapter = original(kind)
+def verify(kind, root, spec, directory=None):
+    ref_dir = reference_folder(kind, directory)
+    plan, adapter = original(kind, ref_dir)
     out = root / (kind + ".csv.gz")
     assert spec["sha"] == checksum(out)
     for f, b in zip(spec["files"], plan, strict=True):
@@ -184,12 +200,9 @@ def verify(kind, root, spec):
         assert f["source"] == checksum(HOME / "propagate.py")
         for k in ("report", "host", "probe"):
             hex64(f[k])
-    items = expected(kind)
-    prior = (
-        ROOT
-        / ("mixed" if kind == "lb" else "layerqa")
-        / ("downstream_layers.csv.gz" if kind == "lb" else "layers.csv.gz")
-    )
+    items = expected(kind, ref_dir)
+    scores, prior = reference_files(kind, ref_dir)
+    assert spec["reference"] == [checksum(scores), checksum(prior)]
     policy = mixed_depth.plan()
     groups = {k: new() for k in ("all", 16384, 24576, 32768)}
     n0 = n1 = n2 = n3 = 0
@@ -249,19 +262,22 @@ def main():
     cli.add_argument("--root", type=Path, default=OUT)
     cli.add_argument("--long", type=Path, nargs=7)
     cli.add_argument("--short", type=Path, nargs=16)
+    cli.add_argument("--long-ref", type=Path, help="Fresh mixed-depth LongBench result directory")
+    cli.add_argument("--short-ref", type=Path, help="Fresh mixed-depth short-answer directory")
     a = cli.parse_args()
+    refs = {"lb": a.long_ref, "qa": a.short_ref}
     if bool(a.long) != bool(a.short):
         cli.error("provide both sets together")
     target = a.root / "source.json"
     if a.long:
         a.root.mkdir(exist_ok=False, parents=True)
         m = {
-            name: build(name, work, a.root)
+            name: build(name, work, a.root, refs[name])
             for name, work in (("lb", a.long), ("qa", a.short))
         }
         target.write_bytes((json.dumps(m, indent=2, allow_nan=False) + "\n").encode())
     source = pack.read(target)
-    result = {name: verify(name, a.root, source[name]) for name in TOTALS}
+    result = {name: verify(name, a.root, source[name], refs[name]) for name in TOTALS}
     print(json.dumps(result, indent=2, allow_nan=False))
 
 
