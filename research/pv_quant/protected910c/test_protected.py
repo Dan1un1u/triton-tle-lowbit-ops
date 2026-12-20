@@ -11,6 +11,7 @@ from unittest import mock
 
 import audit
 import continuation
+import document_proof
 import evidence
 import live
 import longbench
@@ -85,6 +86,52 @@ class Integrity(unittest.TestCase):
                     sum(i + 1 < stripes for i in range(stripes)), stripes - 1
                 )
                 self.assertEqual((stripes > 2) + (stripes > 3), max(0, stripes - 2))
+
+    def test_full_document_proof_rejects_incomplete_and_wrong_routes(self):
+        cfg = {
+            "all_documents": True,
+            "shadow_guard": True,
+            "no_expand": True,
+            "float_layers": [0, 1, 42, 43],
+            "mid_sha": "mid",
+            "inner_mid_sha": "midf",
+            "sha": "tail",
+            "inner_sha": "tailf",
+        }
+        a = {
+            "sq_norm": 1.0,
+            "sq_error": 0.005**2,
+            "l2": 0.005,
+            "heads": [0.005] * 16,
+            "rejects": 0,
+            "flag_diff": 0,
+            "rejection_exact": True,
+            "max_row": 0.04,
+            "cpu_l2_delta": 0.0,
+        }
+
+        def proof(rank):
+            hits, checks = [], []
+            for layer, c in sorted(document_proof.SITES):
+                prefix = "inner_" if layer in cfg["float_layers"] else ""
+                hits.append(
+                    [layer, c, cfg[prefix + ("mid_sha" if c == 16384 else "sha")]]
+                )
+                checks.append(dict(a, layer=layer, context=c))
+            return {"rank": rank, "mode": "shadow", "hits": hits, "checks": checks}
+
+        row = {"case": 1, "graph_replays": 127, "proofs": [proof(0), proof(1)]}
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "out.json"
+            result = document_proof.store(path, row, cfg)
+            self.assertEqual(result["groups"]["16384"]["n"], 96)
+            self.assertTrue((path.parent / "document-evidence" / "001.json").exists())
+        row["proofs"][0]["hits"][0][2] = "other"
+        with self.assertRaises(AssertionError):
+            document_proof.digest_case(row, cfg)
+        row["proofs"].pop(0)
+        with self.assertRaises(AssertionError):
+            document_proof.digest_case(row, cfg)
 
     def test_grid_requires_same_score_handoff_and_correct_reference(self):
         cfg = {
@@ -240,6 +287,7 @@ class Integrity(unittest.TestCase):
             "gate",
             "doc",
             "doc4",
+            "all4",
             "qa",
             "qa3",
             "qa4",
@@ -247,7 +295,16 @@ class Integrity(unittest.TestCase):
             "grid",
             "qgrid",
         ):
-            natural = variant in ("doc", "doc4", "qa", "qa3", "qa4", "text4", "qgrid")
+            natural = variant in (
+                "doc",
+                "doc4",
+                "all4",
+                "qa",
+                "qa3",
+                "qa4",
+                "text4",
+                "qgrid",
+            )
             args = SimpleNamespace(
                 heldout=False,
                 transfer=False,
@@ -261,8 +318,8 @@ class Integrity(unittest.TestCase):
                 matched=False,
                 rounds=0 if natural else 12,
                 three_way=variant
-                in ("three", "four", "gate", "qa3", "qa4", "doc4", "text4"),
-                document_check=variant in ("doc", "doc4"),
+                in ("three", "four", "gate", "qa3", "qa4", "doc4", "all4", "text4"),
+                document_check=variant in ("doc", "doc4", "all4"),
                 longbench=natural and variant != "text4",
                 continuation=variant == "text4",
             )
@@ -272,8 +329,10 @@ class Integrity(unittest.TestCase):
                 "contexts": [16384, 24576, 32768],
                 "layers": list(range(48)),
             }
-            if variant in ("four", "gate", "qa4", "doc4", "text4"):
+            if variant in ("four", "gate", "qa4", "doc4", "all4", "text4"):
                 cfg["float_layers"] = [0, 1, 42, 43]
+            if variant == "all4":
+                cfg.update(all_documents=True, shadow_guard=True)
             if variant in ("grid", "qgrid"):
                 cfg["score_grid"] = True
                 args.rounds = 0 if natural else 24
@@ -289,13 +348,18 @@ class Integrity(unittest.TestCase):
                 build(stage)
                 live.patch(SimpleNamespace(replace_once=replace), stage, args, cfg)
                 code = (stage / "bench_c8_vllm_32k.py").read_text()
+                if variant == "all4":
+                    self.assertIn(
+                        "20s 12600s docker run", (stage / "run.sh").read_text()
+                    )
+                    self.assertIn("store_doc(output, row, pv_cfg)", code)
                 self.assertEqual("orders[i % 6]" in code, variant == "three")
                 self.assertEqual(
                     "orders[i % 24]" in code, variant in ("gate", "four", "grid")
                 )
                 self.assertEqual("gate_check_completed" in code, variant == "gate")
                 self.assertEqual(
-                    "documents_completed" in code, variant in ("doc", "doc4")
+                    "documents_completed" in code, variant in ("doc", "doc4", "all4")
                 )
                 self.assertEqual(
                     "retrieval_completed" in code,
@@ -309,7 +373,7 @@ class Integrity(unittest.TestCase):
                 self.assertEqual("text_score=stop(" in code, variant == "text4")
                 self.assertEqual(
                     "i in pv_cfg['float_layers']" in code,
-                    variant in ("four", "gate", "qa4", "doc4", "text4"),
+                    variant in ("four", "gate", "qa4", "doc4", "all4", "text4"),
                 )
                 self.assertEqual('print("SCORE4"' in code, variant == "qgrid")
                 self.assertEqual("mode=='wide'" in code, variant in ("grid", "qgrid"))
@@ -352,6 +416,24 @@ class Integrity(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec("torch"), "CPU torch required")
 class Arithmetic(unittest.TestCase):
+    def test_shadow_reduction_includes_end_of_each_half(self):
+        import torch
+
+        base = torch.ones(8192, 16, 128, dtype=torch.bfloat16)
+        cand = base.clone()
+        selected = torch.zeros(8192, 16, dtype=torch.bool)
+        cand[4095, 5, 127] += 1
+        cand[8191, 3, 0] += 1
+        d, n, ok, delta = document_proof.measure(base, cand, selected, False)
+        self.assertTrue(ok)
+        self.assertIsNone(delta)
+        self.assertEqual(float(d.sum()), 2.0)
+        self.assertEqual(float(n.sum()), 8192 * 16 * 128.0)
+        selected[4095, 5] = True
+        _, _, ok, delta = document_proof.measure(base, cand, selected, False)
+        self.assertFalse(ok)
+        self.assertEqual(delta, 0.0)
+
     def test_panel_context(self):
         from contract import replay_context
 

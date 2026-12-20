@@ -211,18 +211,27 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
     candidate = shared.reject_flags.cpu().bool()
     reject = ~candidate.all(1)
     rows = reject.view(8, 128).T.repeat_interleave(64, 0).repeat_interleave(2, 1)
-    ref = _cpu(output).float()
-    pred = _cpu(buf).float()
-    assert torch.isfinite(pred).all()
-    d = (pred - ref).square().sum(-1)
-    n = ref.square().sum(-1)
+    if CFG.get("all_documents"):
+        from document_proof import measure
+
+        # Only the untimed shadow run. Limit host copies, using independent
+        # FP32 CPU checks on layer zero and on all risky tensors.
+        assert CFG["shadow_guard"] and not CFG.get("score_grid")
+        d, n, exact, cpu_delta = measure(output, buf, rows, layer == 0)
+    else:
+        ref = _cpu(output).float()
+        pred = _cpu(buf).float()
+        assert torch.isfinite(pred).all()
+        d = (pred - ref).square().sum(-1)
+        n = ref.square().sum(-1)
+        exact = pred[rows].equal(ref[rows])
     errors = (d / n.clamp_min(1e-30)).sqrt()
     row = {
         "layer": layer,
         "context": context,
         "rejects": int(reject.sum()),
         "flag_diff": int((candidate != flags).sum()),
-        "rejection_exact": pred[rows].equal(ref[rows]),
+        "rejection_exact": exact,
         "l2": float((d.sum() / n.sum()).sqrt()),
         "sq_error": float(d.sum()),
         "sq_norm": float(n.sum()),
@@ -230,6 +239,8 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
         "p99": float(errors.quantile(0.99)),
         "max_row": float(errors.max()),
     }
+    if CFG.get("all_documents"):
+        row["cpu_l2_delta"] = cpu_delta
     if CFG.get("score_grid") and context != 16384:
         # Keep the narrow frozen output as the only input to the next layer.
         # Additional same-score comparisons happen only in the untimed shadow.
@@ -268,7 +279,7 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
             "score_delta_l2": float((wr - ref).square().sum() / n.sum()) ** 0.5,
             "score_flag_diff": int((wide_flags != flags).sum()),
         }
-    if CFG.get("natural"):
+    if CFG.get("natural") and not CFG.get("all_documents"):
         # Outside timed requests. Compare the host replay against the actual
         # worker's BF16 tensor after all guarded rows have been overwritten.
         def digest(a):

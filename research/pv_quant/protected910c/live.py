@@ -146,11 +146,16 @@ DOCUMENT_PHASE = """
                 assert right["graph_fallbacks"] == left["graph_fallbacks"]
             row=dict(case=case,input_token_sha256=token_hash(prompt),proofs=proofs,
                      graph_replays=127,output_token_sha256=sample['output_token_sha256'])
+            if pv_cfg.get("all_documents"):
+                from document_proof import store as store_doc
+                row = store_doc(output, row, pv_cfg)
             report["document_checks"].append(row)
             print("PV_DOC",case,len(proofs),max(x["l2"] for w in proofs for x in w["checks"]),flush=True)
-            write(output,report)
+            if not pv_cfg.get("all_documents") or case % 8 == 0:
+                write(output,report)
         assert [x["case"] for x in report["document_checks"]] == pv_cfg["documents"]
         report["documents_completed"] = True
+        write(output,report)
 """
 
 RECALL_PHASE = """
@@ -795,7 +800,9 @@ def patch(m, stage, args, cfg):
             m.replace_once(
                 stage / "run.sh",
                 "20s 1000s docker run",
-                "20s 7200s docker run"
+                "20s 12600s docker run"
+                if cfg.get("all_documents")
+                else "20s 7200s docker run"
                 if args.three_way or cfg.get("score_grid")
                 else "20s 4800s docker run",
             )
@@ -938,6 +945,11 @@ def main():
         help="Untimed. One real shadow request per LongBench domain-length cell.",
     )
     cli.add_argument(
+        "--all-documents",
+        action="store_true",
+        help="Full 387-prompt shadow run. Requires --document-check --four-way.",
+    )
+    cli.add_argument(
         "--three-way",
         action="store_true",
         help="Balance all orders of frozen C8, new all-FP16 PV, new mixed PV. Supply two --float-control replay directories.",
@@ -1039,6 +1051,8 @@ def main():
         cli.error(
             "--three-way requires --mid --no-expand with either timed multiples of six or untimed scoring"
         )
+    if args.all_documents and not (args.document_check and args.four_way):
+        cli.error("--all-documents requires --document-check --four-way")
     if args.document_check and (
         not args.longbench or args.recall or not args.no_expand or not args.mid
     ):
@@ -1195,8 +1209,7 @@ def main():
             if pair["config"].get("advance_tiles"):
                 expected += ["prior8", "prior16"]
                 assert all(
-                    row["stats"][name]["same_v2"]
-                    and row["stats"][name]["repeat"]
+                    row["stats"][name]["same_v2"] and row["stats"][name]["repeat"]
                     for row in pair["ranks"].values()
                     for name in ("pv8", "inner16")
                 )
@@ -1220,6 +1233,10 @@ def main():
 
         cases = shadow_cases(check(args.longbench))
         assert total == 387 and len(cases) == 17
+        if args.all_documents:
+            cases = list(range(total))
+            cfg["all_documents"] = True
+            shutil.copyfile(HERE / "document_proof.py", stage / "document_proof.py")
         cfg["documents"] = cases
         if args.four_way:
             cfg["shadow_guard"] = True
@@ -1250,6 +1267,10 @@ def main():
         assert final["documents_completed"] and len(final["document_checks"]) == len(
             cfg["documents"]
         )
+        if args.all_documents:
+            import document_proof
+
+            assert document_proof.verify_raw(out / "paired/c8-result.json") == total
     elif args.recall:
         assert (
             final["retrieval_completed"] and len(final["retrieval"]) == args.recall[1]

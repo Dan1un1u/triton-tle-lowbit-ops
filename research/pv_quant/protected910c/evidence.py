@@ -1006,7 +1006,12 @@ def advance_runs(inputs, result):
             response[name] = audit.retrieval(inputs["recall_bf"], [d])
         elif name == "documents":
             assert d["pv"]["shadow_guard"]
-            response[name] = document_accuracy(d, inputs["manifest"])
+            if d["pv"].get("all_documents"):
+                import document_proof
+
+                response[name] = document_proof.summary(d, inputs["manifest"])
+            else:
+                response[name] = document_accuracy(d, inputs["manifest"])
         elif name == "text":
             response[name] = audit.text_results(
                 inputs["text_bf16"], d, inputs["text_manifest"]
