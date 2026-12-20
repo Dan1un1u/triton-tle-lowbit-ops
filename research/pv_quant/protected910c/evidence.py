@@ -1480,6 +1480,39 @@ def repeat_qa(left, right, modes):
     return out
 
 
+def isolated_vector_trial(record, verified):
+    """Do not pool screening timings with the independently frozen numbers."""
+    cfg = record["config"]
+    assert record["completed"] and cfg["standalone_context"] == 32768
+    assert cfg["board"] == verified["config"]["board"] and cfg["guard_test"]
+    assert cfg["center_sha256"] == verified["config"]["center_sha256"]
+    assert cfg["names"] == ["pv8"] + ["alt" + name for name in cfg["tune"][1:]]
+    for name in ("s8", "pv8"):
+        assert record["sha256"][name] == verified["sha256"][name]
+    assert set(record["ranks"]) == {"0", "1"}
+    result = {"binary": record["sha256"], "experiments": cfg["tune"]}
+    for rank, run in record["ranks"].items():
+        assert run["sha256"] == verified["ranks"][rank]["sha256"]
+        result[rank] = {}
+        for which in cfg["names"][1:]:
+            row = run["stats"][which]
+            assert row["same_v3"] and row["repeat"] and run["stats"]["pv8"]["repeat"]
+            assert row["l2"] < 0.01
+            for case in ("normal", "boundary", "stress"):
+                info = run[case][which]
+                assert info["rejection_exact"] and not info["flag_diff"]
+                assert info["error"]["l2"] < 0.01
+                assert info["rejects"] == run[case]["pv8"]["rejects"]
+            result[rank][which] = {}
+            for boundary in ("ready", "times"):
+                base = run[boundary]["pv8"]
+                assert len(base) == cfg["rounds"]
+                result[rank][which][boundary] = audit.latency(
+                    base, run[boundary][which]
+                )
+    return result
+
+
 def gate_abort(raw):
     """Keep failed preflight observations separate from all usable timings."""
     import math
@@ -1732,6 +1765,9 @@ def collect(inputs, complete):
             result.setdefault("repeat_qa", {})[source + "_to_" + target] = repeat_qa(
                 inputs[source], inputs[target], arms
             )
+    for test in ("layout_lab", "vector_lab"):
+        if test in inputs:
+            result[test] = isolated_vector_trial(inputs[test], inputs["advance_32768"])
     failures = {k[6:]: v for k, v in inputs.items() if k.startswith("abort_")}
     if failures:
         result["failed_prechecks"] = failures

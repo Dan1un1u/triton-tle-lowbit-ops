@@ -46,6 +46,57 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             evidence.gate_abort(raw + b"FLAGOS_E2E_REQUEST c8_combined pv-frozen-1\n")
 
+    def test_layout_comparison_is_bound_to_v3(self):
+        ref = {
+            "config": {"center_sha256": "f", "board": 3},
+            "sha256": {"pv8": "v3", "s8": "standard"},
+            "ranks": {"0": {"sha256": "r0"}, "1": {"sha256": "r1"}},
+        }
+        samples = {"pv8": [8, 8, 8], "alt001": [9, 9, 9]}
+        record = {
+            "completed": True,
+            "config": {
+                **ref["config"],
+                "guard_test": True,
+                "standalone_context": 32768,
+                "names": ["pv8", "alt001"],
+                "rounds": 3,
+                "tune": ["000", "001"],
+            },
+            "sha256": dict(ref["sha256"], alt001="changed"),
+            "ranks": {},
+        }
+        for key, rank in ref["ranks"].items():
+            data = {
+                **rank,
+                "times": samples,
+                "ready": samples,
+                "stats": {
+                    "pv8": {"repeat": True},
+                    "alt001": {"l2": 0.003, "same_v3": True, "repeat": True},
+                },
+            }
+            for name in ("normal", "boundary", "stress"):
+                data[name] = {
+                    "pv8": {"rejects": 0},
+                    "alt001": {
+                        "rejection_exact": True,
+                        "flag_diff": 0,
+                        "error": {"l2": 0.003},
+                        "rejects": 0,
+                    },
+                }
+            record["ranks"][key] = data
+        measured = evidence.isolated_vector_trial(record, ref)
+        self.assertEqual(measured["0"]["alt001"]["times"]["delta"], -1)
+        record["ranks"]["1"]["stats"]["alt001"]["same_v3"] = False
+        with self.assertRaises(AssertionError):
+            evidence.isolated_vector_trial(record, ref)
+        record["ranks"]["1"]["stats"]["alt001"]["same_v3"] = True
+        record["sha256"]["pv8"] = "mismatch"
+        with self.assertRaises(AssertionError):
+            evidence.isolated_vector_trial(record, ref)
+
     def test_format_probe_never_supplies_a_label(self):
         import bf16_recall
         import choice_probe as cp
