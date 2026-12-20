@@ -307,3 +307,94 @@ def proof_panel(inputs, key, mode, kind, fixture):
             refs, observed, cap, guard_policy.OUTER_EIGHT
         )
     return result
+
+
+CORPORA = ("documents", "source_documents", "retrieval_documents", "format_documents")
+
+
+def pool(sources):
+    """Combine only C8-fed captures. Candidate-fed captures are separate checks."""
+    groups, prompts = [], []
+    for label, report in sources.items():
+        assert label in CORPORA
+        cfg = report["pv"]
+        assert cfg["shadow_guard"] and cfg["outer_eight"]
+        assert not cfg.get("candidate_states") and not cfg.get("pair_protection")
+        for record in report["document_checks"]:
+            prompts.append(record["input_token_sha256"])
+            assert set(record["groups"]) == {"16384", "24576", "32768"}
+            for ctx, g in record["groups"].items():
+                assert g["n"] == 96
+                groups.append((label, int(ctx), g))
+    n = len(prompts) * 288
+    assert n == sum(g["n"] for _, _, g in groups) and n > 0
+
+    def worst(field, pos):
+        name, ctx, g = max(groups, key=lambda x: x[2][field])
+        return {"pct": 100 * g[field], "dataset": name, "length": ctx, "index": g[pos]}
+
+    return {
+        "cases": len(prompts),
+        "distinct_inputs": len(set(prompts)),
+        "tensors": n,
+        "heads": 16 * n,
+        "global_pct": 100
+        * math.sqrt(
+            math.fsum(g["sq_error"] for _, _, g in groups)
+            / math.fsum(g["sq_norm"] for _, _, g in groups)
+        ),
+        "worst": worst("max_l2", "worst"),
+        "worst_head": worst("max_head", "worst_head"),
+        "rows_max_pct": 100 * max(g["max_row"] for _, _, g in groups),
+        "over_budget": sum(len(g["over"]) for _, _, g in groups),
+        "heads_over_budget": sum(g["heads_over"] for _, _, g in groups),
+        "prompts_over_budget": len(
+            {(name, item[0]) for name, _, g in groups for item in g["over"]}
+        ),
+        "flag_diff": sum(g["flag_differences"] for _, _, g in groups),
+        "fallback_tiles": sum(g["fallback_tiles"] for _, _, g in groups),
+    }
+
+
+def compare_campaigns(inputs, variant):
+    """Match prompts and sites across engines. Identical activations are not assumed."""
+    old, new, changes = {}, {}, {}
+    for tag in CORPORA:
+        if variant + "_" + tag not in inputs or "outer_" + tag not in inputs:
+            continue
+        a = old[tag] = inputs["outer_" + tag]
+        b = new[tag] = inputs[variant + "_" + tag]
+        for key in (
+            "board",
+            "center_sha256",
+            "float_layers",
+            "inner_sha",
+            "inner_mid_sha",
+        ):
+            assert a["pv"][key] == b["pv"][key]
+        assert "thresholds" not in a["pv"] and b["pv"]["thresholds"] == variant
+        x, y = a["document_checks"], b["document_checks"]
+        assert len(x) == len(y) > 0
+        before, after = set(), set()
+        same, lower = 0, 0
+        for i, (lft, rgt) in enumerate(zip(x, y)):
+            assert lft["case"] == rgt["case"] == i
+            assert lft["input_token_sha256"] == rgt["input_token_sha256"]
+            same += lft["output_token_sha256"] == rgt["output_token_sha256"]
+            for ctx, group in lft["groups"].items():
+                other = rgt["groups"][ctx]
+                lower += other["max_l2"] < group["max_l2"]
+                before.update((int(ctx), *p) for p in group["over"])
+                after.update((int(ctx), *p) for p in other["over"])
+        changes[tag] = {
+            "requests": len(x),
+            "same_token_trajectory": same,
+            "contexts": len(x) * 3,
+            "lower_context_peak": lower,
+            "recovered": len(before - after),
+            "still_over": len(before & after),
+            "new_over": len(after - before),
+        }
+    if not changes:
+        return {}
+    return {"paired": changes, "legacy": pool(old), "candidate": pool(new)}

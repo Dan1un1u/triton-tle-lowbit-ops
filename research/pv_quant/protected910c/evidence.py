@@ -1849,6 +1849,9 @@ def collect(inputs, complete):
         for key in ("fixed_timing", "fixed_real"):
             if name + "_" + key in inputs:
                 summary[key] = fixed_replay(inputs, key, name)
+        comparison = phase_audit.compare_campaigns(inputs, name)
+        if comparison:
+            summary["campaign"] = comparison
         if name + "_base" in inputs and name + "_validation" in inputs:
             records = {
                 **inputs,

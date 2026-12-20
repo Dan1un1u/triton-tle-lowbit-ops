@@ -562,6 +562,66 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             matched(a, b)
 
+    def test_input_matched_phase_comparison(self):
+        from copy import deepcopy
+
+        import phase_audit as p
+
+        group = {
+            "n": 96,
+            "sq_error": 0.25,
+            "sq_norm": 10_000.0,
+            "max_l2": 0.009,
+            "max_head": 0.012,
+            "worst": [0, 0, 2],
+            "worst_head": [0, 0, 2, 5],
+            "max_row": 0.03,
+            "over": [],
+            "heads_over": 1,
+            "flag_differences": 0,
+            "fallback_tiles": 2,
+        }
+        pv = {
+            "board": 3,
+            "center_sha256": "v",
+            "float_layers": [0, 1, 42, 43, 44, 45, 46, 47],
+            "inner_sha": "a",
+            "inner_mid_sha": "b",
+            "shadow_guard": True,
+            "outer_eight": True,
+        }
+        record = {
+            "case": 0,
+            "input_token_sha256": "same",
+            "output_token_sha256": "frozen",
+            "groups": {str(j * 8192): deepcopy(group) for j in (2, 3, 4)},
+        }
+        old = {"pv": pv, "document_checks": [record]}
+        new = deepcopy(old)
+        new["pv"]["thresholds"] = "orbit"
+        record["groups"]["32768"].update(over=[[0, 0, 2]], max_l2=0.011)
+        new["document_checks"][0]["groups"]["16384"].update(
+            over=[[0, 0, 2]], max_l2=0.012
+        )
+        fixtures = {"outer_documents": old, "orbit_documents": new}
+        x = p.compare_campaigns(fixtures, "orbit")
+        self.assertEqual(x["paired"]["documents"]["recovered"], 1)
+        self.assertEqual(x["paired"]["documents"]["still_over"], 0)
+        self.assertEqual(x["paired"]["documents"]["new_over"], 1)
+        self.assertEqual(x["legacy"]["worst"]["length"], 32768)
+        self.assertEqual(x["candidate"]["worst"]["length"], 16384)
+        self.assertEqual(x["candidate"]["tensors"], 288)
+        self.assertEqual(x["candidate"]["heads"], 4608)
+        self.assertEqual(x["candidate"]["prompts_over_budget"], 1)
+        self.assertAlmostEqual(x["legacy"]["global_pct"], 0.5)
+        new["pv"]["candidate_states"] = True
+        with self.assertRaises(AssertionError):
+            p.compare_campaigns(fixtures, "orbit")
+        new["pv"].pop("candidate_states")
+        new["document_checks"][0]["input_token_sha256"] = "other"
+        with self.assertRaises(AssertionError):
+            p.compare_campaigns(fixtures, "orbit")
+
     def test_phase_coverage(self):
         import phase_policy as p
 
