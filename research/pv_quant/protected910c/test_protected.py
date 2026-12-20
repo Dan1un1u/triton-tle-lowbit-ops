@@ -37,6 +37,72 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             vector_pair.exact(a, flags, b, flags)
 
+    def test_tile_permutations(self):
+        import tile_order as t
+
+        # Check both emitted functions as well as interpreting the scalar
+        # instructions for every site and tile (including odd final groups).
+        def evaluate(body, ctx, raw):
+            values = {
+                "%context": ctx,
+                "%site": raw % 24,
+                "%launch_id": raw,
+                "%sites": 24,
+                "%zero": 0,
+            }
+            for line in body.splitlines():
+                if line.startswith("scf.for"):
+                    continue
+                key, op = line.strip().split(" = arith.")
+                tokens = op.split(" : ")[0].replace(",", "").split()
+                name = tokens[0]
+                if name == "constant":
+                    values[key] = int(tokens[1])
+                    continue
+                x, y = values[tokens[-2]], values[tokens[-1]]
+                if name == "cmpi":
+                    values[key] = {
+                        "eq": x == y,
+                        "slt": x < y,
+                        "sge": x >= y,
+                        "ne": x != y,
+                    }[tokens[1]]
+                elif name == "select":
+                    values[key] = x if values[tokens[1]] else y
+                else:
+                    values[key] = {
+                        "addi": x + y,
+                        "subi": x - y,
+                        "muli": x * y,
+                        "andi": x & y,
+                        "xori": x ^ y,
+                        "divsi": x // (y or 1),
+                        "remsi": x % (y or 1),
+                    }[name]
+            return values["%task"]
+
+        for key, (_, *actions) in t.CASES.items():
+            body = t.schedule(actions)
+            with TemporaryDirectory() as d:
+                source = Path(d) / "lower.py"
+                source.write_bytes(Path(schedule.__file__).read_bytes())
+                t.specialize(source, key)
+                entry = runpy.run_path(str(source))["entry_body"]
+                for cube in (True, False):
+                    self.assertIn(body, entry(cube))
+            for ctx in t.LONG:
+                self.assertEqual(
+                    [evaluate(body, ctx, i) for i in range(1024)],
+                    [t.permutation(i, ctx, actions) for i in range(1024)],
+                )
+                work = t.loads(ctx, actions)
+                base = t.loads(ctx, ())
+                self.assertEqual(sum(work), sum(base))
+                if "balance" in actions:
+                    self.assertLessEqual(max(work) - min(work), 4)
+                else:
+                    self.assertEqual(work, base)
+
     def test_vector_lane_generation(self):
         import phase_pages
         import vector_lanes
