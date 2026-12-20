@@ -1260,7 +1260,6 @@ def main():
                 args.pair_protection,
                 args.gate_check,
                 args.paired_phases,
-                args.observe_segments,
                 args.observe_decode,
                 args.phase_grid,
             )

@@ -403,6 +403,45 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             p.summarize(worker, gp.OUTER_EIGHT)
 
+    def test_trial_segments(self):
+        import segment_probe as p
+        import vector_pair as v
+
+        cfg = {
+            "observe_segments": True,
+            "outer_eight": True,
+            "thresholds": "orbit",
+            "float_layers": [0, 1, *range(42, 48)],
+            "sha": "original",
+            "mid_sha": "orig16",
+            "inner_sha": "parent",
+            "inner_mid_sha": "parent16",
+            "vector_trial": {"phase": {"sha": "a"}, "phase16": {"sha": "b"}},
+        }
+
+        def item(t):
+            return {
+                "prefill_s": 2.0,
+                "segment_trace": [
+                    {
+                        "marks": list(p.MARKS),
+                        "rank": r,
+                        "layer_ms": [[t] * 9 + [9 * t] for _ in range(48)],
+                    }
+                    for r in (1, 0)
+                ],
+            }
+
+        sample = {m: item(i + 1) for i, m in enumerate(v.ARMS)}
+        d = {"pv": cfg, "samples": [sample] * 24}
+        with mock.patch.object(audit, "paired", side_effect=lambda x, y: x[0] - y[0]):
+            stats = p.report(d)
+        self.assertEqual(stats["0"]["main16"]["trial_vs_guard_ms"], 48)
+        self.assertEqual(stats["1"]["long"]["trial_vs_c8_ms"], -2 * 48 * 4)
+        self.assertEqual(stats["0"]["mixed_layers"]["trial_vs_inner_ms"], -40 * 4)
+        self.assertIn("trial", stats["1"]["kv32"]["median_ms"])
+        self.assertNotIn("int8", stats["0"]["kv24"]["median_ms"])
+
     def test_host_observation(self):
         from host_observe import request_stats
 
@@ -1210,6 +1249,7 @@ class Integrity(unittest.TestCase):
             "vector_qa",
             "vector_text",
             "vector_recall",
+            "vector_segments",
             "layer_grid",
             "layer_question",
             "choice_test",
@@ -1243,6 +1283,7 @@ class Integrity(unittest.TestCase):
             if vector:
                 variant = {
                     "vector_timing": "ext_four",
+                    "vector_segments": "trace_segments",
                     "vector_documents": "ext_all4",
                     "vector_qa": "ext_qa4",
                     "vector_text": "ext_text4",

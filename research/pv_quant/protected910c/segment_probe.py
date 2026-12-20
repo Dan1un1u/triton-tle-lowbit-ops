@@ -179,7 +179,7 @@ def report(d):
     assert d["pv"]["observe_segments"] and not d["pv"].get("observe_decode")
     protected = guard_policy.checked(d["pv"])
     assert len(protected) == 8 and len(d["samples"]) == 24
-    modes = ("frozen", "inner16", "int8", "guard")
+    modes = audit.trial_arms([d]) or ("frozen", "inner16", "int8", "guard")
     out = {}
     for rank in (0, 1):
         series = {m: [] for m in modes}
@@ -202,5 +202,11 @@ def report(d):
                 "saved_ms": audit.paired(xs["frozen"], xs["guard"]),
                 "pv_only_ms": audit.paired(xs["inner16"], xs["guard"]),
             }
+            if "trial" in modes:
+                metrics[k].update(
+                    trial_vs_c8_ms=audit.paired(xs["frozen"], xs["trial"]),
+                    trial_vs_inner_ms=audit.paired(xs["inner16"], xs["trial"]),
+                    trial_vs_guard_ms=audit.paired(xs["guard"], xs["trial"]),
+                )
         out[str(rank)] = metrics
     return out

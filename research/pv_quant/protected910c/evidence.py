@@ -2067,7 +2067,8 @@ def trial_evidence(inputs, result, key):
             scores = audit.text_results(inputs["text_bf16"], d, inputs["text_manifest"])
         evidence["scores"] = scores
     else:
-        assert not cfg.get("all_documents") and not cfg.get("observe_segments")
+        assert not cfg.get("all_documents") and not cfg.get("observe_decode")
+        assert bool(cfg.get("observe_segments")) == key.endswith("_segments")
         ref = inputs["orbit_timing"]
         assert d["physical_devices"] == ref["physical_devices"]
         assert d["trajectory_sha256"] == ref["trajectory_sha256"]
@@ -2076,7 +2077,13 @@ def trial_evidence(inputs, result, key):
         assert report["arms"] == list(vector_pair.ARMS)
         for attr in ("qkv", "gate_impl_and_candidate"):
             assert report[attr] == result["engine"][attr]
-        evidence["model"] = report
+        if cfg.get("observe_segments"):
+            import segment_probe
+
+            evidence["segment_diagnostic"] = report
+            evidence["segments"] = segment_probe.report(d)
+        else:
+            evidence["model"] = report
     return evidence
 
 
