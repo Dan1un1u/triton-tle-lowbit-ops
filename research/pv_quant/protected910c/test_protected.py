@@ -1210,6 +1210,52 @@ class Arithmetic(unittest.TestCase):
         b = reference(x[:, 512:], v[512:], sv, idx, first_pages=2)
         self.assertTrue(torch.equal(a, b))
 
+    def test_position_assignment(self):
+        import torch
+
+        import phase_policy
+        from contract import reference
+
+        # A fixed query with 16 distinct weights repeated across a whole page.
+        # Permuting groups of 16 retains the same exact floating result.
+        gen = torch.Generator().manual_seed(7205)
+        width = 1536
+        idx = torch.tensor([8191])
+        values = torch.randint(-127, 128, (width, 128), generator=gen).float()
+        logits = torch.linspace(-6.0, 0.0, 16).repeat(width // 16).reshape(1, width)
+        scale = torch.full((128,), 0.03125)
+        base = reference(logits, values, scale, idx, first_pages=3)
+        old = reference(logits, values, scale, idx)
+        for name in phase_policy.NAMES:
+            fp = reference(logits, values, scale, idx, thresholds=name, first_pages=3)
+            out = reference(logits, values, scale, idx, thresholds=name)
+            self.assertTrue(base.equal(fp))
+            self.assertEqual(out.equal(old), name == "legacy")
+            # Compare with an explicit scalar accumulation for the middle page.
+            e = torch.exp((logits[0, :16].half() + 5.53125).float()).half().repeat(32)
+            offset = torch.tensor(
+                phase_policy.offsets(name), dtype=torch.float16
+            ).repeat(4)
+            coef = (e + offset).float().floor().clamp(-128, 127) + 128
+            coeff = torch.stack((e.float(), coef, e.float()))
+            partial = torch.bmm(coeff[:, None, :], values.view(3, 512, 128)).view(
+                3, 128
+            )
+            mass = (
+                (((e[:128] + e[128:256]) + (e[256:384] + e[384:])).float().sum() / 2)
+                .half()
+                .float()
+                * 2
+            ) * 3
+            expected = (
+                (partial / 512.0).half().float().sum(0)
+                * (scale * (512 / 127))
+                / (mass / 127)
+            ).bfloat16()
+            self.assertTrue(out[0].equal(expected.float()))
+        with self.assertRaises(ValueError):
+            reference(logits, values, scale, idx, thresholds="invalid")
+
     def test_maximum_uniform_page_does_not_overflow(self):
         import torch
 

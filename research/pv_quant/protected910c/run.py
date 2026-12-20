@@ -204,7 +204,21 @@ def main():
         type=Path,
         help="32K comparison only. Replay archived fixed-gain deep.o against the same C8, v3, and full-float PV.",
     )
+    import phase_policy
+
+    args.add_argument(
+        "--thresholds",
+        choices=phase_policy.NAMES,
+        default=phase_policy.DEFAULT,
+        help="Only the 128 fixed P offsets change. Requires --advance-tiles.",
+    )
     opts = args.parse_args()
+    if opts.thresholds != phase_policy.DEFAULT and (
+        not opts.advance_tiles or opts.only_build
+    ):
+        args.error(
+            "Nondefault P rounding tables require a v3 replay with --advance-tiles."
+        )
     if opts.fixed_control:
         if (
             not opts.advance_tiles
@@ -306,6 +320,12 @@ def main():
         if opts.profile
         else [],
     }
+    if opts.thresholds != phase_policy.DEFAULT:
+        cfg.update(
+            thresholds=opts.thresholds,
+            threshold_sha256=phase_policy.fingerprint(opts.thresholds),
+            threshold_source=digest(HERE / "phase_policy.py"),
+        )
     panel = opts.panel.resolve(strict=True) if opts.panel else None
     if panel:
         panels = [panel] + [p.resolve(strict=True) for p in opts.extra_panels]
@@ -421,6 +441,7 @@ def main():
     for name in [
         "sweep_device.py",
         "center_runtime.py",
+        "phase_policy.py",
         "panel.py",
         "raw_value.py",
         "contract.py",

@@ -163,6 +163,13 @@ def run(rank, out, report, bins):
             from center_runtime import Center
 
             c = centers[name] = Center(cache[1], scales[1], v)
+            if CFG.get("thresholds"):
+                import phase_policy
+
+                assert CFG["threshold_sha256"] == phase_policy.fingerprint(
+                    CFG["thresholds"]
+                )
+                phase_policy.apply(c, CFG["thresholds"])
             refc = torch.zeros_like(vc[0]).float()
             expected = vc
             actual_center = c.center.cpu().float()
@@ -312,6 +319,7 @@ def run(rank, out, report, bins):
             "centers": {n: c.center.cpu() for n, c in centers.items()},
             "prefix_v": bool(CFG.get("prefix_sha256")),
             "work_scale": centers["pv8"].packed[:, :128].cpu(),
+            "thresholds": CFG.get("thresholds", "legacy"),
             "outputs": verified,
         }
         torch.save(args, out.parent / f"proof{rank}.pt")

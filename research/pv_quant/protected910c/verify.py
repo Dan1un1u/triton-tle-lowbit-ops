@@ -62,6 +62,13 @@ def main():
     from run import digest
 
     assert doc["config"]["center_sha256"] == digest(HERE / "center_runtime.py")
+    if doc["config"].get("thresholds"):
+        import phase_policy
+
+        cfg = doc["config"]
+        assert cfg["advance_tiles"]
+        assert cfg["threshold_sha256"] == phase_policy.fingerprint(cfg["thresholds"])
+        assert cfg["threshold_source"] == digest(HERE / "phase_policy.py")
     if doc["config"].get("prefix_sha256"):
         assert doc["config"]["prefix_sha256"] == digest(HERE / "prefix_v.py")
     out = Path(tempfile.mkdtemp(dir=result, prefix="pytorch-"))

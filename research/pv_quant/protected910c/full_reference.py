@@ -144,6 +144,7 @@ def case(job):
                     panel["matched_fallback"][sl, head],
                     wide,
                     float_inner=(arm == "inner16"),
+                    thresholds=args.thresholds,
                 )
                 high[sl, head] = p @ raw[:size]
                 deq[sl, head] = p @ dequant[:size]
@@ -178,6 +179,9 @@ def case(job):
         "route_diff": int((panel["fallback"] != panel["c8_fallback"]).sum()),
         "elapsed": time.monotonic() - stamp,
     }
+    if args.thresholds != "legacy":
+        result["thresholds"] = args.thresholds
+        result["threshold_sha256"] = args.threshold_sha256
     if full_reference:
         result.update(
             archive_full=norm(archived, ideal),
@@ -226,6 +230,8 @@ if __name__ == "__main__":
         ap.error("Requested CPU placement extends outside an assigned worker partition")
     doc = json.loads((args.panel / "report.json").read_text())
     assert doc["completed"] and "pv8" in doc["sha256"]
+    args.thresholds = doc["config"].get("thresholds", "legacy")
+    args.threshold_sha256 = doc["config"].get("threshold_sha256")
     assert all(a["bitwise"] for a in doc["records"])
     if args.guard:
         assert "inner16" in doc["sha256"] and not args.partial and not args.limit
@@ -272,6 +278,8 @@ if __name__ == "__main__":
             else "pv8"
         )
         assert r["binary"] == doc["sha256"][arm] and r.get("arm", "pv8") == arm
+        assert r.get("thresholds", "legacy") == args.thresholds
+        assert r.get("threshold_sha256") == args.threshold_sha256
     (args.out / "all.json").write_text(json.dumps(results, indent=1) + "\n")
     print("DONE", len(results), flush=True)
     assert all(i["contract"]["l2"] < 0.01 for i in results)

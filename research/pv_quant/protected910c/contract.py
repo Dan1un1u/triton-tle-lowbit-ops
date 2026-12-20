@@ -56,6 +56,7 @@ def reference(
     recent_pages=1,
     bins=16,
     correction=0.0,
+    thresholds="legacy",
 ):
     """Model a single query head and the signed INT8 matrix product.
 
@@ -84,7 +85,19 @@ def reference(
     # Adding in FP16 at -128 rounds to a grid of 1/16 on the high side.
     # The native floor converts this to the 16 effective phase thresholds.
     lane = torch.arange(512)
+    # Independently reconstruct the offsets from absolute key columns.
+    # Do not import the worker's table, to catch generation/indexing errors.
     phase = (lane * 5) % 16
+    group = (lane % 128) // 16
+    if thresholds == "rotate":
+        phase = (phase + 2 * group) % 16
+    elif thresholds == "xor":
+        phase = phase ^ (2 * group)
+    elif thresholds == "mirror":
+        phase = (phase + 2 * (group // 2)) % 16
+        phase = torch.where(group % 2 == 1, 15 - phase, phase)
+    elif thresholds != "legacy":
+        raise ValueError(thresholds)
     if bins == 8:
         delta = ((phase // 2 + 0.5) / 8.0 - 128.0).half()
     elif bins == 16:
@@ -140,7 +153,18 @@ def online_fallback(logits, value):
 
 
 def guarded_reference(
-    x, dot, qs, vc, sv, positions, rejected, frozen, wide, *, float_inner=False
+    x,
+    dot,
+    qs,
+    vc,
+    sv,
+    positions,
+    rejected,
+    frozen,
+    wide,
+    *,
+    float_inner=False,
+    thresholds="legacy",
 ):
     raw = dot * (qs.reshape(-1, 1) * (128**-0.5))
     raw.masked_fill_(~x.isfinite(), -torch.inf)
@@ -155,6 +179,7 @@ def guarded_reference(
             positions[fast],
             unscaled=affine_input(dot[fast], qs[fast], wide),
             first_pages=len(vc) // 512 if float_inner else 1,
+            thresholds=thresholds,
         )
     if rejected.any():
         pred[rejected] = online_fallback(raw[rejected], (vc * sv).bfloat16().float())
@@ -200,6 +225,8 @@ def test(file, args):
     ctx = d["vc"].shape[0]
     wide = d.get("wide", ctx == 16384)
     report = {"rank": d["rank"], "heads": {}, "rows": rows.numel(), "ctx": ctx}
+    if d.get("thresholds", "legacy") != "legacy":
+        report["thresholds"] = d["thresholds"]
     print("START", file, ctx, d["qc"].shape, d["qs"].shape, flush=True)
     qdiff = 0
     for letter in ("k", "v"):
@@ -277,6 +304,7 @@ def test(file, args):
                     ix,
                     unscaled=affine_input(dot, rs, wide),
                     first_pages=ctx // 512 if n == "inner16" else 1,
+                    thresholds=d.get("thresholds", "legacy"),
                 )
                 for key, target in [
                     ("contract", out),
