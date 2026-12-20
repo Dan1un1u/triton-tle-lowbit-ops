@@ -141,6 +141,47 @@ class Integrity(unittest.TestCase):
             with mock.patch.dict(last, {k: value}), self.assertRaises(AssertionError):
                 schedule_panel.compare_calls(trial, frozen)
 
+    def test_striped_score_to_probability_roundtrip(self):
+        import stripe_layout as st
+
+        # Cube outputs four independent 128x128 tiles. AIV sub-cores
+        # interleave in GM, but each holds four contiguous UB stripes.
+        gm = list(range(128 * 512))
+        back = [None] * len(gm)
+        for sub in (0, 1):
+            half = [
+                gm[16384 * col + 8192 * sub + k]
+                for col in range(4)
+                for k in range(8192)
+            ]
+            for row in range(64):
+                for key in range(512):
+                    lane = key % 128
+                    ub = (key // 128) * 8192 + row * 128 + lane
+                    origin = (key // 128) * 16384 + (sub * 64 + row) * 128 + lane
+                    self.assertEqual(half[ub], origin)
+                    self.assertEqual(ub % 128, key % 128)
+                    back[origin] = half[ub]
+            mask = [
+                (i % 4) * 8192 + (i // 4) * 128 + j * 256
+                for i in range(8)
+                for j in range(32)
+            ]
+            self.assertEqual(sorted(mask), list(range(0, 32768, 128)))
+            self.assertTrue(
+                all((z % 8192) // 256 == i % 32 for i, z in enumerate(mask))
+            )
+        self.assertEqual(back, gm)
+        for name, (score, prob, separate) in st.PLANS.items():
+            st.validate(name, 32768)
+            if not score:
+                with self.assertRaises(ValueError):
+                    st.validate(name, 16384)
+            else:
+                st.validate(name, 16384)
+        with self.assertRaises(AssertionError):
+            st.vector("missing original instructions", "stripe")
+
     def test_combined_probes_record_exact_edits(self):
         import shutil
 

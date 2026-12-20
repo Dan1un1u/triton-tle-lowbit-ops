@@ -10,6 +10,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import page_pipeline
+import stripe_layout
 import tile_order
 import vector_issue
 import vector_lanes
@@ -18,12 +19,17 @@ from schedule_recipes import CASES
 
 
 def classify(names, ctx):
+    layout = [k for k in names if k in stripe_layout.PLANS]
+    assert len(layout) <= 1
+    stripe = layout[0] if layout else None
+    stripe_layout.validate(stripe, ctx)
     jobs = [k for k in names if k in tile_order.CASES]
     plans = [k for k in names if k in page_pipeline.CASES]
     lanes = [n for k in names if k in vector_lanes.CASES for n in vector_lanes.CASES[k]]
     issue = [k for k in names if k in vector_issue.CASES]
     known = (
-        tile_order.CASES.keys()
+        stripe_layout.PLANS.keys()
+        | tile_order.CASES.keys()
         | page_pipeline.CASES.keys()
         | vector_lanes.CASES.keys()
         | vector_issue.CASES.keys()
@@ -39,10 +45,14 @@ def classify(names, ctx):
         )
     if "den" in lanes or "pack" in lanes:
         assert not any(k.startswith(("pack", "den")) for k in issue)
+    if stripe:
+        assert not any(k in lanes for k in ("den", "pack", "fold", "stride", "cross"))
+        assert not any(k.startswith(("pack", "flatload", "col")) for k in issue)
     if "rows8" in lanes:
         assert "colaffine" not in issue
     return {
         "probes": list(names),
+        "stripe": stripe,
         "lanes": lanes,
         "issue": issue,
         "schedule": jobs[0] if jobs else None,
@@ -74,6 +84,7 @@ def definitions(cfg):
         for path in (
             __file__,
             tile_order.__file__,
+            stripe_layout.__file__,
             page_pipeline.__file__,
             vector_study.__file__,
             vector_lanes.__file__,
@@ -105,3 +116,4 @@ def specialize(source, name):
         text = vector_issue.edit(text, plan["issue"])
     path.write_text(text)
     page_pipeline.apply(source, plan["pipeline"])
+    stripe_layout.apply(source, plan["stripe"])
