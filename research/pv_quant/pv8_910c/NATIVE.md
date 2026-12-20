@@ -1,0 +1,59 @@
+# 原生 W8A8 任务对照
+
+## 用它回答什么
+
+对原始 BF16、原生 W8A8、冻结 C8 和分层 PV 分别测自由生成结果，分三步考察下游变化。原生 W8A8 相对 BF16 反映更换量化检查点和整套对应实现的影响。C8 相对原生 W8A8 反映整套自研推理路径的额外变化，可能同时包含分数精度、缓存、路由、MoE 与其他算子。只有 C8 相对分层 PV 的同引擎比较控制住了其余算子。
+
+本次额外对照沿用已有样本。在设计对照时已看到部分冻结 C8 与分层 PV 的比较，没有按答题情况删题。为避免把两次生成算成两个样本，四路表使用每组第一次自由生成。原先的长文复测保留在[分层版主报告](MIXED.md)。长文为 387 题，并用[短答案任务](SHORT_QA.md)的 1,024 题和[八字段查表](EXTRA_CHECKS.md)的 216 题作补充。三种任务保留各自的分母。
+
+## 约束与检查
+
+- 使用原 BF16 对照的相同镜像、计时调度器、固定轨迹和原生模型加载入口，选择和 C8 相同的 INT8 权重。加载配置为 `compressed-tensors`，静态逐通道 INT8 权重，动态逐 token 对称 INT8 激活。路由门和语言模型输出层在量化配置的排除表内。
+- 原生入口不加载我们的 C8、Decode 前缀派发、TLE MoE 或 PV 实现。诊断在计时和计分以外读取两个 rank 上实际构造的 Attention 实现、投影和专家权重、KV 缓存的类型，同时比对起止记录。模型元数据与二进制指令级 profiling 是不同层面的证据。
+- 每个进程使用同板双 die，TP=2，单请求 32,768 个输入、128 个输出，vLLM 外层批预算为 32,768，图配置 `FULL_DECODE_ONLY`，每个 rank 核对 127 次重放。8K 是 C8/分层 PV 内部分块，不强行更改原生库内部的划分。
+- 固定轨迹两轮预热、16 轮正式计时。随后正常贪心生成，禁用提前停止，计分只读第一个结束符之前的内容。评分器和请求摘要与同一批 BF16 对照逐题核对。原生和 C8 处于不同进程，不将时延差解释为单一机制的贡献。
+- 对同题的分数之差做 5,000 次配对重抽样。SQuAD 同一来源文章整组抽取，其他问题以题为单位。短答案汇总两个题库等权，查表三种格式等权。区间按单个对比给出，多个探索性对比未作联合校正。
+
+## 入口核实
+
+先在原长文第 06 组的 3 个请求启动这一条路径。两边 rank 各有 48 处 QKV 投影和 48 处专家模块，实际类型分别为 `AscendQKVParallelLinear` 与 `AscendFusedMoE`。加载完成后，每层的本地 QKV 权重是 INT8 [2048,2560]，Gate/Up 为 INT8 [128,2048,768]，Down 为 INT8 [128,384,2048]。每个 rank 上 96 个 KV 张量是 BF16。48 层使用 `AscendAttentionBackendImpl`，逐层确认关闭 C8，没有安装自研替换。每层模块与权重类型在测量前后都一致。
+
+初次进程 16 轮固定轨迹的三个时延中位数为 2047.19、2076.32、4128.44 ms。三题只核实运行时和完整协议，纳入 387 题后不重复计数。对原始记录分别模拟缺层、缓存数量不符、INT8 权重改成半精度和少一次图重放，[检查程序](native_audit.py)都拒绝了相应记录。
+
+## 复跑
+
+先按照[手册](RUNBOOK.md)、[短答案](SHORT_QA.md)与[查表](EXTRA_CHECKS.md)生成原始输入、各自适配目录和 BF16 对照。这里的 `bf16` 取 LongBench v2 首次 387 题的输出目录，`bfs` 是短答案的 16 份文件。`rf` 是查表 02 至 05 四份 BF16 文件组成的数组。
+
+```bash
+nr="$out/native"
+mkdir -m 700 "$nr"
+python3 -B stage_native.py long "$PWD" "$nr/long"
+python3 -B stage_native.py short "$out/short_runner" "$nr/short"
+python3 -B stage_native.py lookup "$out/record_runner" "$nr/lookup"
+run_native() {
+    local mode=$1 folder=$2 begin=$3 end=$4 label=$5
+    local blocks=()
+    local i
+    for ((i=begin;i<=end;i++)); do
+        blocks+=("$(printf 'block%02d.json' "$i")")
+    done
+    run_case "$label" "$nr/$mode/native_w8.py" "$folder/manifest.json" \
+      --board "$board" --only "${blocks[@]}"
+}
+run_native long "$out/lb32" 6 6 native_smoke
+run_native long "$out/lb32" 0 5 native_long
+run_native short "$out/short_inputs" 0 7 native_short_a
+run_native short "$out/short_inputs" 8 15 native_short_b
+run_native lookup "$out/record_inputs" 2 5 native_lookup
+native_file() {
+    printf '%s/native.json\n' "$(field PAIRED "$1")"
+}
+python3 -B native_audit.py long --out "$nr/evidence" \
+    --native "$(native_file native_long)" "$(native_file native_smoke)" --bf16 "$bf16/bf16.json"
+python3 -B native_audit.py short --out "$nr/evidence" \
+    --native "$(native_file native_short_a)" "$(native_file native_short_b)" --bf16 "${bfs[@]}"
+python3 -B native_audit.py lookup --out "$nr/evidence" \
+    --native "$(native_file native_lookup)" --bf16 "${rf[@]}"
+```
+
+只读复核可用 `python3 -B native_audit.py long`、`python3 -B native_audit.py short` 或 `python3 -B native_audit.py lookup`。
