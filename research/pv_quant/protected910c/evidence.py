@@ -1480,6 +1480,55 @@ def repeat_qa(left, right, modes):
     return out
 
 
+def gate_abort(raw):
+    """Keep failed preflight observations separate from all usable timings."""
+    import math
+    import re
+
+    requests = re.findall(
+        rb"^FLAGOS_E2E_REQUEST c8_combined ([^\s]+)", raw, re.MULTILINE
+    )
+    last = requests[-1].decode("ascii")
+    assert last in (
+        "pv-frozen-audit",
+        "pv-inner16-audit",
+        "pv-int8-audit",
+        "pv-guard-audit",
+    )
+    section = raw.rsplit(b"FLAGOS_E2E_REQUEST c8_combined " + requests[-1], 1)[-1]
+    assert b"FLAGOS_E2E_REQUEST" not in section
+    failing = []
+    observed = []
+    for match in re.finditer(
+        rb"PV_GATE_CHECK ([01]) (\d+) ((?:[0-9eE.+-]+ ){4}[0-9eE.+-]+)", section
+    ):
+        rank, layer = map(int, match.groups()[:2])
+        old, half, actual, scales, projection = map(float, match.group(3).split())
+        assert all(
+            math.isfinite(x) and x >= 0 for x in (old, half, actual, scales, projection)
+        )
+        observed.append(match.group(0))
+        if max(old, actual) >= 0.01:
+            reason = (rank, layer, actual) if actual >= 0.01 else (layer, old, half)
+            marker = ("AssertionError: " + str(reason)).encode("ascii")
+            assert marker in section
+            observed.append(marker)
+            failing.append(
+                {
+                    "rank": rank,
+                    "layer": layer,
+                    "old_pct": 100 * old,
+                    "fixpipe_pct": 100 * actual,
+                    "scale_delta": scales,
+                    "projection_pct": 100 * projection,
+                }
+            )
+    assert failing
+    return {"last_request": last, "violations": failing}, b"\n".join(
+        requests + observed
+    )
+
+
 def collect(inputs, complete):
     mid, tail = inputs["mid"], inputs["tail"]
     check_arms(mid, mid)
@@ -1683,6 +1732,9 @@ def collect(inputs, complete):
             result.setdefault("repeat_qa", {})[source + "_to_" + target] = repeat_qa(
                 inputs[source], inputs[target], arms
             )
+    failures = {k[6:]: v for k, v in inputs.items() if k.startswith("abort_")}
+    if failures:
+        result["failed_prechecks"] = failures
     if any(k.endswith("_events") for k in inputs):
         import prompt_latency
 
@@ -1698,10 +1750,20 @@ def read(root, files):
     for k, v in files.items():
         file = (root / v).resolve(strict=True)
         is_log = k.endswith("_events")
-        suffix = ".log" if is_log else ".json"
+        aborted = k.startswith("abort_")
+        suffix = ".log" if is_log or aborted else ".json"
         if root not in file.parents or file.suffix != suffix:
             raise ValueError(v)
-        if is_log:
+        if aborted:
+            if file.parent == root:
+                assert file.name == k + ".log"
+            else:
+                assert (
+                    file.name == "worker.log"
+                    and "quant-attention-resume-attn-" + k[6:] in file.parts
+                )
+            records[k], raw = gate_abort(file.read_bytes())
+        elif is_log:
             owner = k[: -len("_events")]
             main_result = (root / files[owner]).resolve(strict=True)
             assert main_result.parent == file.parent
@@ -1720,6 +1782,7 @@ def read(root, files):
         "outer_retrieval_",
         "outer_source_",
         "outer_paired_",
+        "outer_candidate_",
     ):
         if kind + "layers" in records:
             assert (

@@ -32,6 +32,20 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             document_proof.propagate(result, result, {}, "wrong")
 
+    def test_abort_needs_matching_failure_and_no_postcheck_run(self):
+        raw = (
+            b"FLAGOS_E2E_REQUEST c8_combined pv-inner16-audit\r\n"
+            b"(Worker) PV_GATE_CHECK 1 47 0.002 0.0 0.012 0.0 0.0\n"
+            b"AssertionError: (1, 47, 0.012)\n"
+        )
+        parsed, canon = evidence.gate_abort(raw)
+        self.assertEqual(parsed["violations"][0]["fixpipe_pct"], 1.2)
+        self.assertIn(b"0.012", canon)
+        with self.assertRaises(AssertionError):
+            evidence.gate_abort(raw.replace(b"(1, 47", b"(0, 47"))
+        with self.assertRaises(AssertionError):
+            evidence.gate_abort(raw + b"FLAGOS_E2E_REQUEST c8_combined pv-frozen-1\n")
+
     def test_format_probe_never_supplies_a_label(self):
         import bf16_recall
         import choice_probe as cp
