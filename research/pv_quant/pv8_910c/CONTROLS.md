@@ -18,9 +18,11 @@
 
 ## 复跑用的输入
 
-在[实机手册](RUNBOOK.md)、[分层对照](MIXED.md)、[短答案对照](SHORT_QA.md)相同会话完成基础数据准备。这里复用 `three`、`six`、`middle` 与 `bfs`、`mx`。确认短答案运行目录包含本次脚本。固定旧三页版 16K 二进制与开发集目录如下。更换输入、权重、设备、底层实现后需另外建立一套可比材料。
+在[实机手册](RUNBOOK.md)、[分层对照](MIXED.md)、[短答案对照](SHORT_QA.md)相同会话完成基础数据准备。这里复用 `three`、`six`、`middle` 与 `bfs`、`mx`。分数交接对照使用早期三页工作区的偏移，V 重标定使用当前分层版的偏移。二者分别生成目录。`stage_three_controls.py` 会核对旧提交 `e776c75` 的 `center_runtime.py` 摘要。固定旧三页版 16K 二进制与开发集目录如下。更换输入、权重、设备、底层实现后需另外建立一套可比材料。
 
 ```bash
+run_three="$out/three_controls"
+python3 -B stage_three_controls.py "$run_three"
 old_middle="$project/reports/quant-attention-resume-pv-1a1qrg4u"
 dev_capture="$project/reports/quant-attention-resume-attn-0d5is_4x/c8-decode-host-compat-v2/w8a8/paired"
 dev_panel="$project/reports/quant-attention-resume-pv-k1puv_9n/$R/report.json"
@@ -38,7 +40,7 @@ cal=()
 for n in 0 7 8 15; do
     k=$(printf '%02d' "$n")
     opt=(--board "$board" --no-expand --rounds 0 --natural --longbench "$data_short/block$k.json")
-    run_case "handoff_$k" "$run_short/score_control.py" "$three" --mid "$old_middle" "${opt[@]}"
+    run_case "handoff_$k" "$run_three/score_control.py" "$three" --mid "$old_middle" "${opt[@]}"
     run_case "value_$k" "$run_short/value_live.py" "$out/value_trial/dev_scale.json" primary \
       "$three" "$six" --mid "$middle" "${opt[@]}"
     qb+=("${bfs[$n]}")
