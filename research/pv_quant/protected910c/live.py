@@ -586,8 +586,8 @@ def patch_sensitive(m, bench, dispatcher, *, qa, last_float=False):
     )
 
 
-def patch_guard_grid(m, bench, dispatcher):
-    """Hold the trajectory fixed and compare two schedules with an exact layer-2 bypass."""
+def patch_guard_grid(m, bench, dispatcher, *, scoring):
+    """Compare protected layers with an exact layer-2 bypass on the same requests."""
     m.replace_once(
         dispatcher,
         "expanded = stage_value and live_probe.MODE not in ('int8','inner16','guard')",
@@ -626,6 +626,14 @@ def patch_guard_grid(m, bench, dispatcher):
         old,
         "            assert all(h==guard_policy.grid_hash(pv_cfg,mode,i,c) for i,c,h in s['hits'])",
     )
+    if scoring:
+        m.replace_once(
+            bench,
+            "            report['retrieval'].append(result)",
+            """                c8 = {pv_cfg['baseline'], pv_cfg['frozen_mid_sha']}
+                result[mode]['frozen_calls'] = [sum(h in c8 for _,_,h in w['hits']) for w in proof]
+            report['retrieval'].append(result)""",
+        )
 
 
 def prepare_prompt(folder, stage, case=None):
@@ -968,7 +976,7 @@ def patch(m, stage, args, cfg):
                 m, b, d, qa=bool(args.recall), last_float=47 in cfg["float_layers"]
             )
     if cfg.get("guard_grid"):
-        patch_guard_grid(m, b, d)
+        patch_guard_grid(m, b, d, scoring=bool(args.recall))
     if cfg.get("observe_decode"):
         import host_observe
 
@@ -1121,7 +1129,7 @@ def main():
     cli.add_argument(
         "--guard-grid",
         action="store_true",
-        help="Timing only. Compare C8, four or eight protected layers, and eight plus exact C8 layer 2.",
+        help="Compare C8, four or eight protected layers, and eight plus exact C8 layer 2. Use --rounds 24 or untimed scoring.",
     )
     cli.add_argument(
         "--pair-protection",
@@ -1156,15 +1164,10 @@ def main():
             "--pair-protection requires --outer-eight --document-check --all-documents --route-audit"
         )
     if args.guard_grid and (
-        not args.outer_eight
-        or args.rounds != 24
-        or args.recall
-        or args.longbench
-        or args.continuation
-        or args.document_check
+        not args.outer_eight or args.document_check or args.gate_check
     ):
         cli.error(
-            "--guard-grid requires a timed --outer-eight --four-way --rounds 24 run"
+            "--guard-grid requires --outer-eight --four-way with --rounds 24 or untimed scoring"
         )
     if args.outer_eight and (
         not args.four_way

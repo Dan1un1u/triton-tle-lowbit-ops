@@ -1282,6 +1282,9 @@ def advance_runs(inputs, result, extended=False):
     for name in (
         "timing",
         "validation",
+        "layer_qa",
+        "layer_text",
+        "layer_recall",
         "guard_grid",
         "host_diagnostic",
         "source_documents",
@@ -1300,13 +1303,15 @@ def advance_runs(inputs, result, extended=False):
         assert guard_policy.checked(d["pv"]) == layers
         for tag, ref in (("inner_mid_sha", mid), ("inner_sha", tail)):
             assert d["pv"][tag] == ref["sha256"]["inner16"]
+        assert bool(d["pv"].get("guard_grid")) == (
+            name.startswith("layer_") or name == "guard_grid"
+        )
         if name in ("timing", "validation", "guard_grid", "host_diagnostic"):
             assert bool(d["pv"].get("observe_decode")) == (name == "host_diagnostic")
             if name == "host_diagnostic":
                 import host_observe
 
                 response["thread_intervals"] = host_observe.report(d)
-            assert bool(d["pv"].get("guard_grid")) == (name == "guard_grid")
             reference = inputs["four_way"]
             assert d["physical_devices"] == reference["physical_devices"]
             assert d["trajectory_sha256"] == reference["trajectory_sha256"]
@@ -1317,9 +1322,9 @@ def advance_runs(inputs, result, extended=False):
             response[name] = audit.model(d, tail, mid)
             for attr in ("qkv", "gate_impl_and_candidate"):
                 assert response[name][attr] == result["engine"][attr]
-        elif name == "qa":
+        elif name in ("qa", "layer_qa"):
             response[name] = audit.qa_results(inputs["qa_bf"], [d], inputs["manifest"])
-        elif name == "recall":
+        elif name in ("recall", "layer_recall"):
             response[name] = audit.retrieval(inputs["recall_bf"], [d])
         elif name == "paired_documents":
             import document_proof
@@ -1358,7 +1363,7 @@ def advance_runs(inputs, result, extended=False):
                 response[name] = document_proof.summary(d, inputs["manifest"])
             else:
                 response[name] = document_accuracy(d, inputs["manifest"])
-        elif name == "text":
+        elif name in ("text", "layer_text"):
             response[name] = audit.text_results(
                 inputs["text_bf16"], d, inputs["text_manifest"]
             )

@@ -417,6 +417,48 @@ def reference(rows):
     return res
 
 
+def scoring_grid(runs):
+    """Bind all sampled schedules to the original binary set before computing quality."""
+    enabled = bool(runs[0]["pv"].get("guard_grid"))
+    for run in runs:
+        cfg = run["pv"]
+        assert bool(cfg.get("guard_grid")) == enabled
+        if enabled:
+            assert not cfg.get("score_grid") and cfg["outer_eight"]
+            assert guard_policy.checked(cfg) == list(guard_policy.OUTER_EIGHT)
+            assert cfg["baseline"] == S8 and cfg["frozen_mid_sha"] == F16
+            assert (
+                len(
+                    {
+                        cfg[k]
+                        for k in (
+                            "baseline",
+                            "frozen_mid_sha",
+                            "sha",
+                            "mid_sha",
+                            "inner_sha",
+                            "inner_mid_sha",
+                        )
+                    }
+                )
+                == 6
+            )
+    return enabled
+
+
+def check_protection(sample, name, layers, grid):
+    """Report exact C8 reuses separately from new FP16-PV calls on both ranks."""
+    if grid:
+        assert name in guard_policy.GRID
+        assert layers == list(guard_policy.OUTER_EIGHT)
+        fp = {"frozen": 0, "guard4": 12, "guard": 24, "keep2": 24}[name]
+        original = 3 if name == "keep2" else 0
+        assert sample["frozen_calls"] == [original, original]
+    else:
+        fp = {"frozen": 0, "inner16": 144, "int8": 0, "guard": 3 * len(layers)}[name]
+    assert sample["floating_calls"] == [fp, fp]
+
+
 def retrieval(bf, runs, expected=216):
     """Check exact prompts, case order, all answer positions and graph use."""
     setup_check(bf["setup"])
@@ -439,6 +481,10 @@ def retrieval(bf, runs, expected=216):
         if guard
         else ["bf16", "frozen", "int8"]
     )
+    layers_grid = scoring_grid(runs)
+    if layers_grid:
+        assert guard
+        modes = ["bf16", *guard_policy.GRID]
     orders = list(permutations(modes[1:]))
     for run in runs:
         assert run["pv"]["benchmark"] == "retrieval"
@@ -461,13 +507,9 @@ def retrieval(bf, runs, expected=216):
                     [0, 0] if name == "frozen" else [144, 144]
                 )
                 if guard:
-                    expected_fp = {
-                        "frozen": 0,
-                        "inner16": 144,
-                        "int8": 0,
-                        "guard": 3 * len(runs[0]["pv"]["float_layers"]),
-                    }[name]
-                    assert case["floating_calls"] == [expected_fp] * 2
+                    check_protection(
+                        case, name, runs[0]["pv"]["float_layers"], layers_grid
+                    )
             assert (
                 case["gold"] == base["bf16"]["gold"]
                 and case["positions"] == base["bf16"]["positions"]
@@ -676,6 +718,9 @@ def qa_results(bf, runs, manifest):
             t["pv"]["control_sha"] == F16 for t in runs
         )
         arms = ["frozen", "matched", "int8", "wide"]
+    layers_grid = scoring_grid(runs)
+    if layers_grid:
+        arms = list(guard_policy.GRID)
     orders = list(permutations(arms))
     rows = []
     for rec in sorted(comparisons, key=lambda x: x["case"]):
@@ -700,13 +745,7 @@ def qa_results(bf, runs, manifest):
                     }[name]
                     assert pred["handoffs"] == [schedule, schedule]
                 if layers:
-                    expected = {
-                        "frozen": 0,
-                        "int8": 0,
-                        "inner16": 144,
-                        "guard": 3 * len(layers),
-                    }[name]
-                    assert pred["floating_calls"] == [expected, expected]
+                    check_protection(pred, name, layers, layers_grid)
             for field in ["domain", "difficulty", "length", "uid", "gold"]:
                 assert pred[field] == key[field]
             assert pred["predicted"] in {None, "A", "B", "C", "D"}
@@ -773,6 +812,9 @@ def text_results(bf, d, metadata):
         arms = ["frozen", "inner16", "int8", "guard"]
         layers = d["pv"]["float_layers"]
         assert layers == guard_policy.checked(d["pv"])
+    layers_grid = scoring_grid([d])
+    if layers_grid:
+        arms = list(guard_policy.GRID)
     orders = list(permutations(arms))
     scored = {k: [] for k in ["bf16"] + arms}
     for i, key in enumerate(docs):
@@ -805,13 +847,7 @@ def text_results(bf, d, metadata):
                     }[name]
                     assert result["handoffs"] == [counts, counts]
                 else:
-                    fp = {
-                        "frozen": 0,
-                        "inner16": 144,
-                        "int8": 0,
-                        "guard": 3 * len(layers),
-                    }[name]
-                    assert result["floating_calls"] == [fp, fp]
+                    check_protection(result, name, layers, layers_grid)
             out.append(result)
     report = {"n": n, "tokens": n * TAIL, "skipped": metadata["skipped"]}
     for name, rows in scored.items():
@@ -845,6 +881,9 @@ def text_results(bf, d, metadata):
             ("wide", "int8"),
             ("wide", "matched"),
         ]
+    if layers_grid:
+        all_arms = ["bf16", *arms]
+        pairs = [(a, b) for i, a in enumerate(all_arms) for b in all_arms[:i]]
     for left, right in pairs:
         a, b = scored[left], scored[right]
         delta = paired([x["nll"] for x in a], [x["nll"] for x in b], stat=fmean)

@@ -80,6 +80,39 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(ValueError):
             gp.grid_arm("other", 2)
 
+    def test_scoring_rejects_missing_c8_calls(self):
+        import guard_policy as gp
+
+        layers = list(gp.OUTER_EIGHT)
+        conf = {
+            "guard_grid": True,
+            "outer_eight": True,
+            "float_layers": layers,
+            "baseline": audit.S8,
+            "frozen_mid_sha": audit.F16,
+            "inner_sha": "m",
+            "inner_mid_sha": "m16",
+            "mid_sha": "p16",
+            "sha": "p",
+        }
+        self.assertTrue(audit.scoring_grid([{"pv": conf}]))
+        for bad in ({"guard_grid": False}, {"sha": "m"}, {"baseline": "bad"}):
+            with self.assertRaises(AssertionError):
+                audit.scoring_grid([{"pv": conf}, {"pv": {**conf, **bad}}])
+        for mode, orig, wide in (
+            ("frozen", 0, 0),
+            ("guard4", 0, 12),
+            ("guard", 0, 24),
+            ("keep2", 3, 24),
+        ):
+            entry = {"frozen_calls": [orig, orig], "floating_calls": [wide, wide]}
+            audit.check_protection(entry, mode, layers, True)
+            for field in entry:
+                with self.assertRaises(AssertionError):
+                    audit.check_protection(
+                        {**entry, field: [entry[field][0], -1]}, mode, layers, True
+                    )
+
     def test_advance_checks_both_v2_binaries(self):
         ref = {
             "config": {
@@ -389,6 +422,9 @@ class Integrity(unittest.TestCase):
             "ext_four",
             "trace_decode",
             "layer_grid",
+            "layer_question",
+            "layer_text",
+            "layer_recall",
             "source_shadow",
             "retrieval_shadow",
             "ext_qa4",
@@ -415,9 +451,15 @@ class Integrity(unittest.TestCase):
             trace = variant == "trace_decode"
             if trace:
                 variant = "ext_four"
-            layer_grid = variant == "layer_grid"
+            layer_grid = variant.startswith("layer_")
+            layer_recall = variant == "layer_recall"
             if layer_grid:
-                variant = "ext_four"
+                variant = {
+                    "layer_grid": "ext_four",
+                    "layer_text": "ext_text4",
+                    "layer_question": "ext_qa4",
+                    "layer_recall": "ext_qa4",
+                }[variant]
             extended = variant.startswith("ext_")
             variant = variant.removeprefix("ext_")
             natural = variant in (
@@ -468,7 +510,10 @@ class Integrity(unittest.TestCase):
                 args.rounds = 24
             if layer_grid:
                 cfg["guard_grid"] = True
-                args.rounds = 24
+                args.rounds = 0 if natural else 24
+                if layer_recall:
+                    args.longbench = False
+                    args.recall = [0, 216]
             if extended:
                 cfg["outer_eight"] = True
                 cfg["float_layers"] = [0, 1, 42, 43, 44, 45, 46, 47]
@@ -500,6 +545,8 @@ class Integrity(unittest.TestCase):
                 if layer_grid:
                     self.assertIn("guard_policy.grid_hash(pv_cfg,mode,i,c)", code)
                     self.assertIn("modes = guard_policy.GRID", code)
+                    self.assertEqual("result[mode]['frozen_calls']" in code, natural)
+                    self.assertEqual("result[mode]['floating_calls']" in code, natural)
                     self.assertIn(
                         "layer_id == 2", (stage / "c8_live_joint.py").read_text()
                     )
