@@ -85,13 +85,28 @@ def replay(d, previous="peak"):
     for key, v in old["config"].items():
         if key != "rounds":
             assert cfg[key] == v, key
-    assert cfg["replay"] == digest(BASE / "repair_replay.py")
-    assert cfg["repair"] == {
-        k: digest(BASE / k) for k in ("guard_workers.py", "repair_device.py")
-    }
     spans = cfg["spans"]
     assert spans[0] == 32 and cfg["rounds"] % len(spans) == 0
-    assert min(spans) > 0 and all(32 % z == 0 for z in spans)
+    assert len(spans) == len(set(spans)) and cfg["rounds"] > 0
+    if spans == [32, 1, 24, 48]:
+        import tempfile
+        from repair_order_test import stage
+
+        # Rebuild both launcher sources to verify what ran. The third digest
+        # is checked at run time before loading the private C8-derived body.
+        with tempfile.TemporaryDirectory() as parent:
+            temp = Path(parent) / "transformed"
+            stage(BASE, temp)
+            assert cfg["replay"] == digest(temp / "repair_replay.py")
+            assert cfg["repair"] == {
+                k: digest(temp / k) for k in ("guard_workers.py", "repair_device.py", "repair_order.py")
+            } | {"private_repair.py": "487cdeb7c7018c8bbc999cc420fb792765c25de2a0d4b386bc4638a5723b5945"}
+    else:
+        assert cfg["replay"] == digest(BASE / "repair_replay.py")
+        assert cfg["repair"] == {
+            k: digest(BASE / k) for k in ("guard_workers.py", "repair_device.py")
+        }
+        assert min(spans) > 0 and all(32 % z == 0 for z in spans)
     assert set(d["hits"]) == {"s8", "three"}
     for lst in d["hits"].values():
         assert sorted(set(lst)) == sorted(spans[1:])
@@ -118,13 +133,20 @@ def replay(d, previous="peak"):
         times = item["times"]
         stats = {}
         for span in spans:
-            bucket = Counter(i // span for i in ids)
+            if span in (24, 48):
+                # Here span names the grid width. The sorted reject list
+                # is partitioned round-robin, ignoring original tile spans.
+                tasks = span
+                bucket = Counter(i % tasks for i in range(len(ids)))
+            else:
+                tasks = 1024 // span
+                bucket = Counter(i // span for i in ids)
             samples = times[str(span)]
             assert len(samples) == cfg["rounds"]
             assert all(0 < s < 1000 and math.isfinite(s) for s in samples)
             pairs = list(zip(times["32"], samples, strict=True))
             stats[str(span)] = dict(
-                tasks=1024 // span, active_programs=len(bucket),
+                tasks=tasks, active_programs=len(bucket),
                 most_in_one_program=max(bucket.values(),default=0),
                 median=median(samples), ratio=median(times["32"]) / median(samples),
                 saved=median(a - b for a, b in pairs),
