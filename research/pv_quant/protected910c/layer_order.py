@@ -34,7 +34,7 @@ def check(result, plans, rounds):
         expected.extend(names[j:] + names[:j])
     assert result["order"] == expected and result["plans"] == plans
     assert set(result["sequence_ms"]) == set(plans)
-    for mode, seq in result["sequence_ms"].items():
+    for seq in result["sequence_ms"].values():
         assert len(seq) == rounds and all(v > 0 for v in seq)
     assert result["calls"] == dict(Counter(n for k in expected for n in plans[k]))
 
