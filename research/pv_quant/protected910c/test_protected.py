@@ -19,6 +19,19 @@ from kernels import lower_c8_paged_int8_pv as schedule
 
 
 class Integrity(unittest.TestCase):
+    def test_guard_policy_must_agree_with_dispatch(self):
+        import guard_policy
+
+        for k in (True, False):
+            seq = list(guard_policy.select(k))
+            self.assertEqual(len(seq), 8 if k else 4)
+            self.assertEqual(k, 47 in seq)
+            self.assertEqual(
+                guard_policy.checked({"outer_eight": k, "float_layers": seq}), seq
+            )
+            with self.assertRaises(ValueError):
+                guard_policy.checked({"outer_eight": not k, "float_layers": seq})
+
     def test_advance_checks_both_v2_binaries(self):
         ref = {
             "config": {
@@ -282,6 +295,10 @@ class Integrity(unittest.TestCase):
         tag = "        report['shadow_only'] = True"
         for variant in (
             "pair",
+            "ext_four",
+            "ext_qa4",
+            "ext_all4",
+            "ext_text4",
             "panel_prompt",
             "three",
             "four",
@@ -297,6 +314,8 @@ class Integrity(unittest.TestCase):
             "qgrid",
             "tgrid",
         ):
+            extended = variant.startswith("ext_")
+            variant = variant.removeprefix("ext_")
             natural = variant in (
                 "panel_prompt",
                 "doc",
@@ -335,6 +354,9 @@ class Integrity(unittest.TestCase):
             }
             if variant in ("four", "gate", "qa4", "doc4", "all4", "text4"):
                 cfg["float_layers"] = [0, 1, 42, 43]
+            if extended:
+                cfg["outer_eight"] = True
+                cfg["float_layers"] = [0, 1, 42, 43, 44, 45, 46, 47]
             if variant == "panel_prompt":
                 cfg["panel_prompt"] = "prompt"
             if variant == "all4":
@@ -354,6 +376,13 @@ class Integrity(unittest.TestCase):
                 build(stage)
                 live.patch(SimpleNamespace(replace_once=replace), stage, args, cfg)
                 code = (stage / "bench_c8_vllm_32k.py").read_text()
+                if extended and variant != "all4":
+                    self.assertEqual(
+                        code.count('label.startswith(("pv-inner16-", "pv-guard-"))'), 3
+                    )
+                    self.assertNotIn(
+                        'label.startswith(("pv-int8-", "pv-guard-"))', code
+                    )
                 if variant == "all4":
                     self.assertIn(
                         "20s 12600s docker run", (stage / "run.sh").read_text()
@@ -504,6 +533,7 @@ class NaturalTiming(unittest.TestCase):
             "retrieval_completed": True,
             "retrieval": [],
         }
+        replay["pv"] = {"float_layers": [0, 1, 42, 43]}
         b, t = [], []
         for i, names in enumerate((p.CANDIDATES, p.CANDIDATES[::-1])):
             key = {"case": i, "input_token_sha256": str(i)}

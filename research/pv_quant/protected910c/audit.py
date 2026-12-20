@@ -15,6 +15,8 @@ from itertools import permutations
 from pathlib import Path
 from statistics import mean, median
 
+import guard_policy
+
 S8 = "828a642e8f52487415fe196eacc39ed24cd6bb79b826332adadab46d13f27bef"
 F16 = "efb43bf981c9331a3416bc588b3d02e092245e9adf778327cb57303fa87afa51"
 BASE = {"16384": F16, "24576": S8, "32768": S8}
@@ -173,9 +175,15 @@ def model(d, tail=None, mid=None):
             assert arms["inner16"][ctx] == op["sha256"]["inner16"] != candidate[ctx]
     sensitive = d["pv"].get("float_layers", [])
     if sensitive:
-        assert "inner16" in names and sensitive == [0, 1, 42, 43] and len(samples) == 24
+        assert (
+            "inner16" in names
+            and sensitive == guard_policy.checked(d["pv"])
+            and len(samples) == 24
+        )
         names.append("guard")
-        arms["guard"] = candidate  # dispatch reported by the final layer
+        arms["guard"] = (
+            candidate  # Per-layer checks select the FP16 exception separately.
+        )
     if d["pv"].get("score_grid"):
         assert (
             names == ["frozen", "int8"]
@@ -247,7 +255,8 @@ def model(d, tail=None, mid=None):
                 )
             for w in row["attention_dispatch"]:
                 assert w["context_calls"] == dict.fromkeys(BASE, 48)
-                assert w["last_binaries"] == arms[n]
+                final = "inner16" if n == "guard" and 47 in sensitive else n
+                assert w["last_binaries"] == arms[final]
                 assert w["expanded_layers"] == (48 if n in ("frozen", "matched") else 0)
     assert len(gates) == 1
     errors = defaultdict(list)
@@ -403,7 +412,9 @@ def retrieval(bf, runs, expected=216):
     for run in runs:
         assert run["pv"]["benchmark"] == "retrieval"
         if guard:
-            assert run["pv"]["float_layers"] == [0, 1, 42, 43]
+            assert guard_policy.checked(run["pv"]) == guard_policy.checked(
+                runs[0]["pv"]
+            )
         else:
             assert "inner_sha" not in run["pv"]
     for entry in candidates:
@@ -419,9 +430,12 @@ def retrieval(bf, runs, expected=216):
                     [0, 0] if name == "frozen" else [144, 144]
                 )
                 if guard:
-                    expected_fp = {"frozen": 0, "inner16": 144, "int8": 0, "guard": 12}[
-                        name
-                    ]
+                    expected_fp = {
+                        "frozen": 0,
+                        "inner16": 144,
+                        "int8": 0,
+                        "guard": 3 * len(runs[0]["pv"]["float_layers"]),
+                    }[name]
                     assert case["floating_calls"] == [expected_fp] * 2
             assert (
                 case["gold"] == base["bf16"]["gold"]
@@ -620,7 +634,9 @@ def qa_results(bf, runs, manifest):
     if has_control:
         arms.insert(1, "inner16")
     if layers:
-        assert has_control and layers == [0, 1, 42, 43]
+        assert has_control and all(
+            layers == guard_policy.checked(r["pv"]) for r in runs
+        )
         arms.append("guard")
     grid = runs[0]["pv"].get("score_grid", False)
     assert all(t["pv"].get("score_grid", False) == grid for t in runs)
@@ -725,7 +741,7 @@ def text_results(bf, d, metadata):
     else:
         arms = ["frozen", "inner16", "int8", "guard"]
         layers = d["pv"]["float_layers"]
-        assert layers == [0, 1, 42, 43]
+        assert layers == guard_policy.checked(d["pv"])
     orders = list(permutations(arms))
     scored = {k: [] for k in ["bf16"] + arms}
     for i, key in enumerate(docs):

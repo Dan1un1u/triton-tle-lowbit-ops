@@ -141,7 +141,9 @@ def _energy_totals(items):
 
 def digest_case(row, cfg):
     assert cfg["all_documents"] and cfg["shadow_guard"] and cfg["no_expand"]
-    assert cfg["float_layers"] == [0, 1, 42, 43]
+    import guard_policy
+
+    guard_policy.checked(cfg)
     assert row["graph_replays"] == 127
     assert len(row["proofs"]) == 2
     seen = set()

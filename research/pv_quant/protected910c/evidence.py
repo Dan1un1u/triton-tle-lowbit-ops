@@ -850,8 +850,18 @@ def summarize_selected(rows, observed, capture, layers):
     for c in cfg["contexts"]:
         summary = {}
         data = [v for v in rows if v["context"] == c]
-        assert len(data) == 96 and sum(v["arm"] == "inner16" for v in data) == 8
-        for key in ("contract", "vs_c8", "full", "fixed", "archive_full", "qk_only"):
+        assert len(data) == 96 and sum(v["arm"] == "inner16" for v in data) == 2 * len(
+            layers
+        )
+        for key in (
+            "contract",
+            "vs_c8",
+            "row255_vs_c8",
+            "full",
+            "fixed",
+            "archive_full",
+            "qk_only",
+        ):
             summary[key] = audit.aggregate(
                 [((v["rank"], v["layer"]), v[key]) for v in data]
             )
@@ -1038,7 +1048,7 @@ def real_capture(inputs):
     return {"case": idx, "input": digest, "domain": manifest["rows"][idx]["domain"]}
 
 
-def real_reference(inputs, typ, layers):
+def real_reference(inputs, typ, layers, source="real_"):
     capture = inputs[f"real_{typ}_panel"]
     reference = inputs["advance_16384" if typ == "mid" else "advance_32768"]
     cfg = capture["config"]
@@ -1068,7 +1078,7 @@ def real_reference(inputs, typ, layers):
             )
         observed[k] = row
     return summarize_selected(
-        inputs["real_" + typ + "_torch"], observed, capture, layers
+        inputs[source + typ + "_torch"], observed, capture, layers
     )
 
 
@@ -1114,32 +1124,38 @@ def repeat_boundary(inputs):
     }
 
 
-def advance_runs(inputs, result):
-    response = {}
-    for ctx in MID + TAIL:
+def advance_runs(inputs, result, extended=False):
+    import guard_policy
+
+    prefix = "outer_" if extended else "advance_"
+    torch_key = "outer_" if extended else "real_"
+    response = {"layers": list(guard_policy.select(extended))}
+    for ctx in () if extended else MID + TAIL:
         name = f"advance_{ctx}"
         if name in inputs:
             response[str(ctx)] = advance_segment(
                 inputs[name], inputs[f"segment_{ctx}"], ctx
             )
-    layers = result["layer_guard_offline"]["layers"]
+    layers = response["layers"]
+    if not extended:
+        assert layers == result["layer_guard_offline"]["layers"]
     for typ in ("mid", "tail"):
         if f"advance_{typ}_3" in inputs:
             response[typ + "_panel"] = advance_panel(inputs, typ, layers)
     if "real_capture" in inputs:
         response["real_input"] = real_capture(inputs)
         for typ in ("mid", "tail"):
-            if f"real_{typ}_torch" in inputs:
+            if f"{torch_key}{typ}_torch" in inputs:
                 response.setdefault("real_torch", {}).update(
-                    real_reference(inputs, typ, layers)
+                    real_reference(inputs, typ, layers, torch_key)
                 )
     for name in ("timing", "validation", "qa", "recall", "documents", "text"):
-        if "advance_" + name not in inputs:
+        if prefix + name not in inputs:
             continue
-        d = inputs["advance_" + name]
+        d = inputs[prefix + name]
         mid, tail = (inputs[f"advance_{c}"] for c in (16384, 32768))
         cross_check_model(d, mid, tail)
-        assert d["pv"]["float_layers"] == layers
+        assert guard_policy.checked(d["pv"]) == layers
         for tag, ref in (("inner_mid_sha", mid), ("inner_sha", tail)):
             assert d["pv"][tag] == ref["sha256"]["inner16"]
         if name in ("timing", "validation"):
@@ -1169,15 +1185,17 @@ def advance_runs(inputs, result):
             response[name] = audit.text_results(
                 inputs["text_bf16"], d, inputs["text_manifest"]
             )
-    if "boundary_mass" in inputs:
+    if not extended and "boundary_mass" in inputs:
         response["boundary_repeat"] = repeat_boundary(inputs)
-    if "advance_gate" in inputs:
+    if not extended and "advance_gate" in inputs:
         response["gate_check"] = gate_audit(inputs, "advance_gate")
-    if "advance_layers" in inputs:
+    if prefix + "layers" in inputs:
         import layer_spread
 
         response["spread"] = layer_spread.verify(
-            inputs["advance_layers"], inputs["advance_documents"], response["documents"]
+            inputs[prefix + "layers"],
+            inputs[prefix + "documents"],
+            response["documents"],
         )
     return response
 
@@ -1393,6 +1411,8 @@ def collect(inputs, complete):
         )
     if any(key.startswith("advance_") for key in inputs):
         result["advance"] = advance_runs(inputs, result)
+        if any(k.startswith("outer_") for k in inputs):
+            result["outer"] = advance_runs(inputs, result, extended=True)
     repeats = [
         ("qa", "diagnostic_qa", ("frozen", "int8")),
         ("diagnostic_qa", "score_qa", ("frozen", "int8")),
@@ -1434,8 +1454,11 @@ def read(root, files):
             raw = file.read_bytes()
             records[k] = json.loads(raw)
         hashes[k] = sha256(raw).hexdigest()
-    if "advance_layers" in records:
-        assert records["advance_layers"]["report_sha256"] == hashes["advance_documents"]
+    for kind in ("advance_", "outer_"):
+        if kind + "layers" in records:
+            assert (
+                records[kind + "layers"]["report_sha256"] == hashes[kind + "documents"]
+            )
     return records, hashes
 
 

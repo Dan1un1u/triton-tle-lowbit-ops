@@ -26,7 +26,9 @@ def select(mode):
         assert CFG.get("score_grid") and CFG["no_expand"] and not CFG["wide"]
     elif mode in ("inner16", "guard"):
         if mode == "guard":
-            assert CFG["float_layers"] == [0, 1, 42, 43]
+            import guard_policy
+
+            guard_policy.checked(CFG)
         assert CFG["inner_sha"] and CFG["inner_mid_sha"] and CFG["no_expand"]
     else:
         assert mode in ("frozen", "shadow", "int8", "matched")

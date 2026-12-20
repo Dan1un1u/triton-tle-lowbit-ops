@@ -539,8 +539,8 @@ def patch_three_way(m, bench, dispatcher, *, qa=False, shadow=False):
     )
 
 
-def patch_sensitive(m, bench, dispatcher, *, qa):
-    """Predeclare sensitive layers using the synthetic calibration fixture only.
+def patch_sensitive(m, bench, dispatcher, *, qa, last_float=False):
+    """Validate the selected layer schedule for both the four- and eight-layer replay.
 
     Use the same binaries as the triple. No new operator, scales or answer-
     dependent decisions. All 24 permutations repeat before restarting.
@@ -553,12 +553,12 @@ def patch_sensitive(m, bench, dispatcher, *, qa):
     m.replace_once(
         bench, '("pv-int8-","pv-inner16-")', '("pv-int8-","pv-inner16-","pv-guard-")'
     )
-    # The original engine validates the dispatch at layer 47. It is not
-    # protected here. Full 48-layer validation is performed by validate().
+    # The original engine inspects layer 47. validate() also checks every other layer.
     text = bench.read_text()
-    key = 'label.startswith("pv-int8-")'
+    final = "pv-inner16-" if last_float else "pv-int8-"
+    key = f'label.startswith("{final}")'
     assert text.count(key) == 3
-    bench.write_text(text.replace(key, 'label.startswith(("pv-int8-", "pv-guard-"))'))
+    bench.write_text(text.replace(key, f'label.startswith(("{final}", "pv-guard-"))'))
     m.replace_once(
         bench,
         'modes = ("frozen","inner16","int8")',
@@ -898,7 +898,9 @@ def patch(m, stage, args, cfg):
     if args.three_way:
         patch_three_way(m, b, d, qa=bool(args.recall), shadow=args.document_check)
         if cfg.get("float_layers") and not args.document_check:
-            patch_sensitive(m, b, d, qa=bool(args.recall))
+            patch_sensitive(
+                m, b, d, qa=bool(args.recall), last_float=47 in cfg["float_layers"]
+            )
     if cfg.get("gate_check"):
         add_dense_audit(m, stage, b)
     if args.continuation:
@@ -1039,7 +1041,20 @@ def main():
         action="store_true",
         help="Diagnostic only. Separate internal rejection bits, effective tile decisions and output error on all 387 prompts.",
     )
+    cli.add_argument(
+        "--outer-eight",
+        action="store_true",
+        help="Additional four-way study. Protect layers 0, 1, and 42 through 47. Requires --four-way.",
+    )
     args = cli.parse_args()
+    if args.outer_eight and (
+        not args.four_way
+        or args.gate_check
+        or (args.document_check and not args.all_documents)
+    ):
+        cli.error(
+            "--outer-eight requires --four-way without --gate-check. For document checks use --all-documents."
+        )
     if args.route_audit and not args.all_documents:
         cli.error("--route-audit requires --all-documents")
     if args.real_case is not None and not args.real_panel:
@@ -1298,7 +1313,11 @@ def main():
     if args.mid and cfg["wide"] and cfg["natural"] and not args.recall:
         cfg.update(compare_natural=True, control_sha=m.F16)
     if args.four_way:
-        cfg["float_layers"] = [0, 1, 42, 43]
+        import guard_policy
+
+        if args.outer_eight:
+            cfg["outer_eight"] = True
+        cfg["float_layers"] = list(guard_policy.select(args.outer_eight))
         if args.gate_check:
             cfg["gate_check"] = True
     if args.three_way:
@@ -1358,7 +1377,7 @@ def main():
     shutil.copyfile(
         source / "c8_paged_int8_pv_runtime.py", stage / "c8_paged_int8_pv_runtime.py"
     )
-    for file in ("live_probe.py", "center_runtime.py"):
+    for file in ("live_probe.py", "center_runtime.py", "guard_policy.py"):
         shutil.copyfile(HERE / file, stage / file)
     patch(m, stage, args, cfg)
     print("PAIRED", out / "paired", flush=True)

@@ -52,6 +52,9 @@ def align(bf, run, bf_log, run_log):
     """Bind every sample to the run, input, arm dispatch and case order before pairing."""
     assert bf["physical_devices"] == run["physical_devices"] == [6, 7]
     assert bf["completed"] and run["retrieval_completed"]
+    import guard_policy
+
+    layers = guard_policy.checked(run["pv"])
     rows = run["retrieval"]
     n = len(rows)
     assert len(bf["retrieval"]) == len(bf_log) == n
@@ -72,7 +75,12 @@ def align(bf, run, bf_log, run_log):
             assert entry[:2] == ("c8_combined", f"pv-{name}-recall-{i}")
             assert row[name]["graph_replays"] == 127
             assert row[name]["calls"] == ([0, 0] if name == "frozen" else [144, 144])
-            expected = {"frozen": 0, "inner16": 144, "guard": 12, "int8": 0}[name]
+            expected = {
+                "frozen": 0,
+                "inner16": 144,
+                "guard": 3 * len(layers),
+                "int8": 0,
+            }[name]
             assert row[name]["floating_calls"] == [expected, expected]
             values[name].append(entry[2])
     assert 0 < sum(first) < n
@@ -118,6 +126,8 @@ def collect(inputs):
         ("qa_bf", "diagnostic_qa"),
         ("qa_bf", "advance_qa"),
         ("recall_bf", "advance_recall"),
+        ("qa_bf", "outer_qa"),
+        ("recall_bf", "outer_recall"),
     ):
         if trial + "_events" in inputs:
             out[trial] = summarize(

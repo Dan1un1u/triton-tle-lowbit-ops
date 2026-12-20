@@ -12,6 +12,7 @@ from pathlib import Path
 
 import torch
 
+import guard_policy
 from contract import (
     guarded_reference,
     score_reference,
@@ -64,7 +65,11 @@ def case(job):
     assert index.numel() >= 192 and torch.unique(index).numel() == index.numel()
     if not args.partial:
         assert index.equal(torch.arange(8192))
-    arm = "inner16" if args.guard and layer in (0, 1, 42, 43) else "pv8"
+    arm = (
+        "inner16"
+        if args.guard and layer in guard_policy.select(args.outer_eight)
+        else "pv8"
+    )
     if args.guard:
         # The panel stores one fallback mask. It can be shared only after verifying
         # that both candidates and the frozen execution took identical branches.
@@ -206,8 +211,11 @@ if __name__ == "__main__":
     ap.add_argument("--block", type=int, default=96)
     ap.add_argument("--partial", action="store_true")
     ap.add_argument("--guard", action="store_true")
+    ap.add_argument("--outer-eight", action="store_true")
     ap.add_argument("--limit", type=int)
     args = ap.parse_args()
+    if args.outer_eight and not args.guard:
+        ap.error("--outer-eight requires --guard")
     if args.cpu_offset < 0 or args.threads < 1 or args.workers < 1:
         ap.error("Invalid CPU placement")
     width = len(os.sched_getaffinity(0)) // args.workers
@@ -258,7 +266,11 @@ if __name__ == "__main__":
                 )
     results = [json.loads(path(k).read_text()) for k in tasks]
     for r in results:
-        arm = "inner16" if args.guard and r["layer"] in (0, 1, 42, 43) else "pv8"
+        arm = (
+            "inner16"
+            if args.guard and r["layer"] in guard_policy.select(args.outer_eight)
+            else "pv8"
+        )
         assert r["binary"] == doc["sha256"][arm] and r.get("arm", "pv8") == arm
     (args.out / "all.json").write_text(json.dumps(results, indent=1) + "\n")
     print("DONE", len(results), flush=True)

@@ -31,7 +31,10 @@ def main():
         action="store_true",
         help="Verify the full four-layer protection policy using a --float-control panel.",
     )
+    ap.add_argument("--outer-eight", action="store_true")
     args = ap.parse_args()
+    if args.outer_eight and not args.guard:
+        ap.error("--outer-eight requires --guard")
     work = args.work.resolve(strict=True)
     if work.parent != REPORTS or not work.name.startswith("quant-attention-resume-pv-"):
         ap.error("Use the WORK directory from run.py")
@@ -122,6 +125,8 @@ def main():
             script.append("--partial")
         if args.guard:
             script.append("--guard")
+            if args.outer_eight:
+                script.append("--outer-eight")
         path = "rows/all.json"
     else:
         script = ["contract.py", "/data", "--out", "/out/check.json", "--all"]

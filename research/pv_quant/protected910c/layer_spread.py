@@ -83,12 +83,18 @@ def collect(path):
 
 
 def verify(data, report, shadow):
-    assert data["protected"] == report["pv"]["float_layers"] == [0, 1, 42, 43]
+    import guard_policy
+
+    layers = guard_policy.checked(report["pv"])
+    assert data["protected"] == layers
     assert shadow["prompts"] == proof.DOCS
     for ctx in proof.CONTEXTS:
         ref = shadow[str(ctx)]
         a, b = [data["by_policy"][f"{k}_{ctx}"] for k in ("protected", "mixed")]
-        assert a["n"] == 8 * proof.DOCS and b["n"] == 88 * proof.DOCS
+        assert (
+            a["n"] == 2 * len(layers) * proof.DOCS
+            and b["n"] == 2 * (48 - len(layers)) * proof.DOCS
+        )
         assert a["n"] + b["n"] == ref["n"]
         assert max(a["max_pct"], b["max_pct"]) == ref["worst_pct"]
         assert max(a["max_head_pct"], b["max_head_pct"]) == ref["worst_head_pct"]
