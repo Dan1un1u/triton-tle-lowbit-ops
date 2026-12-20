@@ -1944,6 +1944,13 @@ def collect(inputs, complete):
     for test in ("layout_lab", "vector_lab"):
         if test in inputs:
             result[test] = isolated_vector_trial(inputs[test], inputs["advance_32768"])
+    for key in inputs:
+        if key.startswith("vector_study_"):
+            import vector_study
+
+            ctx = int(key.split("_")[2])
+            assert ctx in (16384, 24576, 32768)
+            result[key] = vector_study.proof(inputs, key, ctx)
     failures = {k[6:]: v for k, v in inputs.items() if k.startswith("abort_")}
     if failures:
         result["failed_prechecks"] = failures

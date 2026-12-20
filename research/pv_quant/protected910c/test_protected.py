@@ -718,6 +718,54 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             proof.prompt_digests(cfg, manifest)
 
+    def test_vector_probes_leave_p_and_denominator_intact(self):
+        import phase_pages
+        import vector_study as v
+
+        self.assertEqual(len(v.signature()), 64)
+        src = Path(__file__).parent / "kernels/c8_paged_int8_pv_vector.cce"
+        with TemporaryDirectory() as tmp:
+            temp = Path(tmp) / "vector.cce"
+            temp.write_bytes(src.read_bytes())
+            with self.assertRaises(AssertionError):
+                v.specialize(temp, "quarter")
+            phase_pages.specialize(temp, "orbit")
+            base = temp.read_text()
+            all_variants = set()
+            for key, switches in v.CASES.items():
+                temp.write_text(base)
+                v.specialize(temp, key)
+                actual = temp.read_text()
+                all_variants.add(actual)
+                self.assertEqual("vcmax(bc + i" in actual, "quarter" in switches)
+                self.assertEqual("32768 + 256;" in actual, "shift" in switches)
+                self.assertEqual("rows = 16;" in actual, "rows16" in switches)
+                self.assertEqual("PV_BLOCK_MAX 1" in actual, "groupmax" in switches)
+                self.assertEqual("PV_OFFSET 1" in actual, "offset" in switches)
+                self.assertEqual(actual.count("((band * 5) & 15)"), 1)
+                for fragment in ("vexp(", "vconv_f162s8f(", "vcadd(", "vmla("):
+                    self.assertEqual(actual.count(fragment), base.count(fragment))
+                self.assertEqual(
+                    actual.count("wait_flag(PIPE_MTE3, PIPE_V, EVENT_ID5)"),
+                    1 if "quarter" in switches else 2,
+                )
+                if "rows16" in switches:
+
+                    def addresses(rows):
+                        return {
+                            (
+                                (i & 3) * 128 + (i >> 2) * rows * 512 + r * 512,
+                                (i >> 2) * rows * 16 + r * 16,
+                            )
+                            for i in range(256 // rows)
+                            for r in range(rows)
+                        }
+
+                    self.assertEqual(addresses(16), addresses(32))
+                with self.assertRaises(AssertionError):
+                    v.specialize(temp, key)
+            self.assertEqual(len(all_variants), len(v.CASES))
+
     def test_phase_page_schedule(self):
         import phase_bias
         import phase_pages as p

@@ -38,7 +38,14 @@ def replace(path, old, new):
 
 
 def inputs(
-    board, wide, overlap, private=False, defines="", advance=False, page_table=None
+    board,
+    wide,
+    overlap,
+    private=False,
+    defines="",
+    advance=False,
+    page_table=None,
+    vector_case=None,
 ):
     for key, value in PINS.items():
         path = FROZEN / (BUILD if key == SCRIPT else REPLAY) / "input" / key
@@ -86,6 +93,10 @@ def inputs(
         import phase_pages
 
         phase_pages.specialize(source / "c8_paged_int8_pv_vector.cce", page_table)
+    if vector_case:
+        import vector_study
+
+        vector_study.specialize(source / "c8_paged_int8_pv_vector.cce", vector_case)
     if advance:
         replace(
             source / "lower_c8_paged_int8_pv.py", "ADVANCE = False", "ADVANCE = True"
@@ -219,14 +230,30 @@ def main():
         "--thresholds",
         choices=phase_pages.CHOICES,
         default=phase_policy.DEFAULT,
-        help="Only the 128 fixed P offsets change. Requires --advance-tiles.",
+        help="Choose the P rounding policy and the corresponding page schedule.",
     )
     args.add_argument(
         "--phase-controls",
         action="store_true",
         help="Compare orbit to legacy, 128-column rotation, and eight-page rotation.",
     )
+    import vector_study
+
+    args.add_argument(
+        "--vector-study",
+        nargs="+",
+        choices=list(vector_study.CASES),
+        help="Add bit-exact Vector scheduling probes to a standalone orbit run.",
+    )
     opts = args.parse_args()
+    if opts.vector_study and (
+        opts.thresholds != "orbit"
+        or opts.phase_controls
+        or opts.panel
+        or opts.fixed_control
+        or len(set(opts.vector_study)) != len(opts.vector_study)
+    ):
+        args.error("Use distinct Vector probes in a standalone --thresholds orbit run.")
     if opts.phase_controls and opts.thresholds != "orbit":
         args.error("--phase-controls requires --thresholds orbit")
     if opts.thresholds != phase_policy.DEFAULT and (
@@ -366,7 +393,9 @@ def main():
         cfg["panel_rounds"] = opts.panel_rounds
         cfg["raw_control"] = opts.raw_control
 
-    def build(setting, floating=False, modifiers="", prior=False, table=None):
+    def build(
+        setting, floating=False, modifiers="", prior=False, table=None, vector_case=None
+    ):
         defines = "".join(
             f"#define PV_{k} {v}\n"
             for k, v in zip(
@@ -395,6 +424,7 @@ def main():
             defines,
             opts.advance_tiles and not prior,
             table if not floating and table in phase_pages.PAGED else None,
+            vector_case,
         )
 
     if opts.tune:
@@ -423,6 +453,16 @@ def main():
             if opts.profile:
                 cfg["profile"].append(name)
             print("ALT", name, ctl, flush=True)
+    if opts.vector_study:
+        cfg["vector_probe"] = vector_study.signature()
+        cfg["vector_study"] = list(opts.vector_study)
+        for name in opts.vector_study:
+            variant, other = build("", vector_case=name)
+            shutil.copyfile(other / "pv8.o", stage / (name + ".o"))
+            cfg["names"].append(name)
+            if opts.profile:
+                cfg["profile"].append(name)
+            print("ALT", name, variant, flush=True)
     if opts.phase_controls:
         cfg["phase_controls"] = {"legacy": "legacy", "rotate": "rotate", "roll": "roll"}
         cfg["control_tables"] = {}

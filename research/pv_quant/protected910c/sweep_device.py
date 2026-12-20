@@ -295,6 +295,10 @@ def run(rank, out, report, bins):
             )
             record["stats"][new]["same_v2"] = same
             assert same and all(record["stats"][key]["repeat"] for key in (new, old))
+    for name in CFG.get("vector_study", ()):
+        same = verified["pv8"].view(torch.uint8).equal(verified[name].view(torch.uint8))
+        record["stats"][name]["same_orbit"] = same
+        assert same and record["stats"][name]["repeat"], (name, rank, "graph")
     if CFG.get("export"):
         for n in bins:
             if n in CFG["names"] and n != "deep":
@@ -375,6 +379,13 @@ def run(rank, out, report, bins):
                         )
                         details[key]["same_v2"] = same
                         assert same, (name, rank, case)
+                if name in CFG.get("vector_study", ()):
+                    f, y = controls["pv8"]
+                    same = flags.equal(f) and result.view(torch.uint8).equal(
+                        y.view(torch.uint8)
+                    )
+                    details[name]["same_orbit"] = same
+                    assert same, (name, rank, case)
                 if case == "normal":
                     assert result.equal(verified[name])
                 print("CHECK", rank, name, case, details[name], flush=True)
