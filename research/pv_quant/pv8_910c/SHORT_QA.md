@@ -1,0 +1,66 @@
+# 32K 短答案补充验证
+
+## 目的与顺序
+
+LongBench v2 适合检查长文理解，但部分自由生成结果在 128 个 token 之内尚未写到选项。为判断精度变化是否也出现在一次就能回答的问题上，在检查了六页版首轮和反序复测之后，再另取两组独立数据。分层规则只用一篇未计分的文章校准。整理这套补充协议时，尚未在这些问题上比较任何候选。两组问答分别给分，保留原先的 LongBench v2 主结果。
+
+最初按固定六页版设计补充验证。分层版通过长文逐层检查后也纳入对照，沿用固定名单。两次 W8A8 比较各有同进程的 C8 对照，两版不得混用对照时延。禁止根据单个问题、答案或分数切换路径。主比较使用同板相同请求的冻结 C8 与新 PV，原始 BF16 在同板独立运行。每个请求均独立贪心生成 128 个 token，计分截到第一个消息结束符。两个 W8A8 分支交替改变先后次序。每道题还做一次同输入逐层检查，覆盖 48 层 × 2 个 rank × 3 个长度，向下一层传递冻结输出。
+
+## 数据与构造
+
+选用 [SQuAD 2.0](https://rajpurkar.github.io/SQuAD-explorer/) 和 [HotpotQA](https://hotpotqa.github.io/) 公开开发集，参考 [RULER 的长文问答构造](https://github.com/NVIDIA/RULER/blob/main/scripts/data/synthetic/qa.py)。本实验的选择、上下文长度、提示与评分在本项目内定义，分数不对应上述项目的官方榜单。两份原始数据的下载来源见 [RULER 下载脚本](https://github.com/NVIDIA/RULER/blob/main/scripts/data/synthetic/json/download_qa_dataset.sh)。保留各数据集的许可与署名要求，仓库只收录代码和不含问题、原文及回答的统计。
+
+- SQuAD 选取有答案的问题。先按固定哈希每段取一题，再按另一固定哈希取 512 个不同段落。每题保留原段落和全部标注答案。同一篇文章可能多次出现。32K 输入含 174 至 205 个完整段落，中位数 187。
+- HotpotQA 从带干扰段落的开发集按固定哈希取 512 题，保留题目对应的所有原始段落，包括干扰信息。32K 输入含 214 至 269 个完整段落，中位数 243。
+- 从同一数据集的其他标题中取段落填充，每个问题使用单独且确定的乱序。必要时只截断最后一个填充段落，题目和全部原始段落完整。原始段落起始位置的中位数分别为 16,125 和 16,221。问题在末尾，提示要求只给简短答案。段落按模型分词后拼接，共 32,768 个 token，未向模型提供标准答案。
+- 批次文件按每组 64 题、总计 16 组固定，记录生成脚本、词表、原数据与每个输入文件的摘要。生成清单 SHA-256 为 `3003f4f2990d754d8529595b9eb136f01e23d1280a24d8e903938a163a65b9b1`。
+
+## 评分
+
+严格匹配 EM 与词级 F1 同时报。先将回答和参考转为小写，去掉英文标点、冠词，合并空白。完整规范化回答需要与某个参考相同才算答对。多参考各自取最高分，重复词按重合次数计算。若 yes、no、noanswer 之一与参考不一致，F1 记零。不会因为回答里刚好含有答案子串就算对，不裁掉解释。方法参考 [HotpotQA 评测代码](https://github.com/hotpotqa/hotpot/blob/master/hotpot_evaluate_v1.py)，这里只看回答，不评价支持句定位。
+
+比较同题配对得分之差，做 5,000 轮有放回抽样，报告双侧 95% 百分位区间。SQuAD 以文章为单位整组抽样，共 35 组。HotpotQA 以题目为单位抽样。合计分对两组等权，每次抽样也保持同样的权重。区间描述此协议下的样本不确定性，不能覆盖所有长文分布或证明严格等效。重复出现的填充段落可能引入额外相关性。
+
+## 实机复跑
+
+在 [RUNBOOK](RUNBOOK.md) 已准备好的同一 Bash 会话中执行。使用不同的空目录保存新结果。运行前保留 Python 断言。使用系统 Python 负责准备任务，在已有的隔离容器中构造输入。如果前面的手册没有定义 image，请在下方使用同一个已核验镜像。三页和六页对应的运行目录 three、six 与 middle 见[分层版](MIXED.md)。
+
+```bash
+image=sha256:30420ed54a8846e18309d73d09fd14e7319660d12660a576689999cae0c0c95a
+mkdir -m 700 "$out/short_assets"
+# 将以下两个文件放入 short_assets 并按旁边的名称保存，脚本检查内容摘要
+# https://rajpurkar.github.io/SQuAD-explorer/dataset/dev-v2.0.json   squad.json
+# https://huggingface.co/datasets/namlh2004/hotpotqa/resolve/7e54db4656209750ff487f6fdf8e39a66dba136b/hotpot_dev_distractor_v1.json   hotpot.json
+python3 -B stage_short_qa.py "$out/short_runner"
+docker run --rm --runtime=runc --network none --pull=never --ipc=private \
+  -e TOKENIZERS_PARALLELISM=false -e PYTHONDONTWRITEBYTECODE=1 \
+  -v "$project/models/int8/tokenizer.json:/tok.json:ro" \
+  -v "$PWD:/src:ro" -v "$out/short_assets:/assets:ro" -v "$out:/out:rw" \
+  -w /src --entrypoint /usr/bin/nice "$image" -n 15 python3 -u prepare_short_qa.py \
+  /assets /tok.json /out/short_inputs
+run_short="$out/short_runner"
+data_short="$out/short_inputs"
+bfs=()
+pv=()
+mx=()
+for file in "$data_short"/block*.json; do
+    key="short_$(basename "$file" .json)"
+    run_case "bf_$key" "$run_short/float_control.py" "$data_short/manifest.json" \
+      --board "$board" --only "$(basename "$file")"
+    bfs+=("$(field PAIRED "bf_$key")/bf16.json")
+    run_case "$key" "$run_short/live.py" "$tail_work" --mid "$mid_work" \
+      --board "$board" --no-expand --rounds 0 --natural --longbench "$file"
+    pv+=("$(field PAIRED "$key")/c8-result.json")
+    run_case "mix_$key" "$run_short/mixed_depth.py" primary "$three" "$six" --mid "$middle" \
+        --board "$board" --no-expand --rounds 0 --natural --longbench "$file"
+    mx+=("$(field PAIRED "mix_$key")/c8-result.json")
+done
+python3 -B short_audit.py --manifest "$data_short/manifest.json" --bf "${bfs[@]}" \
+  --pv "${pv[@]}" --out "$out/short_results/short"
+python3 -B short_audit.py --manifest "$data_short/manifest.json" --bf "${bfs[@]}" \
+  --pv "${mx[@]}" --out "$out/short_results/layerqa" --mixed
+python3 -B short_pairs.py --root "$out/short_results" --bf "${bfs[@]}" \
+  --six "${pv[@]}" --mixed "${mx[@]}"
+```
+
+`--longbench` 只借用原有的固定长度多任务入口。新建的私有目录使用短答案的输入检查和评分函数，模型、C8 与候选计算保持原样。结果汇总使用 Python 3.10 及以上和 NumPy。在已有证据目录上复核可直接用 `python3 -B short_audit.py`。若更换编译产物、设备编号或版本，需要先按复跑方法生成同一批实验的 `evidence/run.json`，不能把本次记录当成新的校验对象。
