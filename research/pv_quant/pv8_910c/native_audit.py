@@ -289,6 +289,30 @@ def stats(examples):
     }
 
 
+def changes(cases):
+    """Separate unparsed answers and wrong choices, without dropping either."""
+    result = {}
+    for i, j in ((0, 1), (1, 2), (2, 3), (1, 3), (0, 3)):
+        # Matrix order is correct, wrong, no choice. Rows are the reference.
+        counts = np.zeros((3, 3), dtype=int)
+        for _, _, metrics in cases:
+            labels = []
+            for k in (i, j):
+                right, empty = metrics[k]
+                assert right in (0, 1) and empty in (0, 1) and right + empty <= 1
+                labels.append(0 if right else 2 if empty else 1)
+            counts[tuple(labels)] += 1
+        parsed = int(counts[1, 0] - counts[0, 1])
+        no_choice = int(counts[2, 0] - counts[0, 2])
+        assert parsed + no_choice == counts[:, 0].sum() - counts[0].sum()
+        result[ARMS[j] + "-" + ARMS[i]] = {
+            "counts": counts.tolist(),
+            "both_parsed_net": parsed,
+            "one_unparsed_net": no_choice,
+        }
+    return result
+
+
 def verify(data):
     mode = data["mode"]
     blocks = []
@@ -324,6 +348,8 @@ def verify(data):
         assert all(math.isfinite(v) and 0 <= v <= 1 for v in native)
         cases.append((domain, cluster, [bf, native, c8, pv]))
     summary = {"runs_ms": times, "all": stats(cases)}
+    if mode == "long":
+        summary["transitions"] = changes(cases)
     if mode != "long":
         for domain in sorted({c[0] for c in cases}):
             summary[domain] = stats([c for c in cases if c[0] == domain])

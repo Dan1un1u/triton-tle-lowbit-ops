@@ -11,6 +11,20 @@ import stage_native
 
 
 class NativeTests(unittest.TestCase):
+    def test_answer_transitions(self):
+        hit, miss, empty = [1, 0], [0, 0], [0, 1]
+        data = [
+            ("a", "A", [hit, hit, miss, empty]),
+            ("a", "B", [miss, miss, hit, hit]),
+            ("a", "C", [miss, empty, hit, hit]),
+        ]
+        x = native_audit.changes(data)["mixed-native"]
+        self.assertEqual(x["counts"], [[0, 0, 1], [1, 0, 0], [1, 0, 0]])
+        self.assertEqual(x["both_parsed_net"], 1)
+        self.assertEqual(x["one_unparsed_net"], 0)
+        with self.assertRaises(AssertionError):
+            native_audit.changes([("a", "A", [hit, hit, [1, 1], empty])])
+
     def test_generated_fixture(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "copy"
