@@ -816,6 +816,30 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(KeyError):
             layer_order.measure("f16", cfg, graphs, samples)
 
+    def test_vector_interactions_are_the_complete_cube(self):
+        import itertools
+
+        import vector_interactions as v
+
+        factors = ["offset", "rows16", "shift"]
+        cases = v.register()
+        self.assertEqual(
+            {frozenset(val) for val in v.EXTRA.values()},
+            {
+                frozenset(sub)
+                for n in (2, 3)
+                for sub in itertools.combinations(factors, n)
+            },
+        )
+        cfg = {"vector_study": [*factors, *v.EXTRA]}
+        cfg["interactions"] = v.definitions(cfg["vector_study"])
+        v.verify(cfg)
+        self.assertEqual(tuple(cfg["interactions"]["cases"]["fast3"]), cases["fast3"])
+        cfg["interactions"]["cases"]["fast3"].pop()
+        with self.assertRaises(AssertionError):
+            v.verify(cfg)
+        v.verify({"vector_study": factors})
+
     def test_vector_probes_leave_p_and_denominator_intact(self):
         import phase_pages
         import vector_study as v

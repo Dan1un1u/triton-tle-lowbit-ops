@@ -237,12 +237,13 @@ def main():
         action="store_true",
         help="Compare orbit to legacy, 128-column rotation, and eight-page rotation.",
     )
+    import vector_interactions
     import vector_study
 
     args.add_argument(
         "--vector-study",
         nargs="+",
-        choices=list(vector_study.CASES),
+        choices=list(vector_interactions.register()),
         help="Add bit-exact Vector scheduling probes to a standalone orbit run.",
     )
     args.add_argument(
@@ -480,6 +481,8 @@ def main():
     if opts.vector_study:
         cfg["vector_probe"] = vector_study.signature()
         cfg["vector_study"] = list(opts.vector_study)
+        if grid := vector_interactions.definitions(opts.vector_study):
+            cfg["interactions"] = grid
         for name in opts.vector_study:
             variant, other = build("", vector_case=name)
             shutil.copyfile(other / "pv8.o", stage / (name + ".o"))
