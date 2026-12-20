@@ -432,6 +432,64 @@ class Integrity(unittest.TestCase):
             audit.op({"config": {"diagnose": True, "mid": False}})
 
 
+class NaturalTiming(unittest.TestCase):
+    def test_event_order_and_clock(self):
+        import prompt_latency as p
+
+        sample = b"FLAGOS_E2E_SAMPLE c8_combined pv-frozen-recall-1 "
+        metrics = b"{'prefill_s': 1.4, 'decode_s': 0.508, 'wall_s': 2, 'tpot_ms': 4, 'generation_tokens_per_s':64}\n"
+        request = b"FLAGOS_E2E_REQUEST c8_combined pv-frozen-recall-1\n"
+        both = request + sample + metrics
+        raw = b"ignored\n" + both + b"FLAGOS_E2E_REQUEST bf16-after warm-2\n"
+        rows, filtered = p.parse(raw)
+        self.assertEqual(filtered, both)
+        self.assertEqual(
+            rows, [("c8_combined", "pv-frozen-recall-1", [1400, 508, 2000])]
+        )
+        for invalid in (
+            request,
+            sample + metrics,
+            request + both,
+            both.replace(b"0.508", b"0.507"),
+            both.replace(b":64", b":99"),
+            request + sample.replace(b"-1", b"-2") + metrics,
+        ):
+            with self.assertRaises(AssertionError):
+                p.parse(invalid)
+
+    def test_matching_case_and_graph(self):
+        import prompt_latency as p
+
+        ref = {"physical_devices": [6, 7], "completed": True, "retrieval": []}
+        replay = {
+            "physical_devices": [6, 7],
+            "retrieval_completed": True,
+            "retrieval": [],
+        }
+        b, t = [], []
+        for i, names in enumerate((p.CANDIDATES, p.CANDIDATES[::-1])):
+            key = {"case": i, "input_token_sha256": str(i)}
+            ref["retrieval"].append(key)
+            b.append(("bf16-after", f"recall-{i}", [1, 2, 3]))
+            x = {**key, "order": names}
+            for name in names:
+                t.append(("c8_combined", f"pv-{name}-recall-{i}", [1, 2, 3]))
+                x[name] = {
+                    "calls": [0 if name == "frozen" else 144] * 2,
+                    "graph_replays": 127,
+                    "floating_calls": [{"guard": 12, "inner16": 144}.get(name, 0)] * 2,
+                }
+            replay["retrieval"].append(x)
+        out, order = p.align(ref, replay, b, t)
+        self.assertEqual(order, [False, True])
+        self.assertEqual(len(out["guard"]), 2)
+        with self.assertRaises(AssertionError):
+            p.align(ref, replay, b, t[::-1])
+        replay["retrieval"][0]["guard"]["floating_calls"][1] = 0
+        with self.assertRaises(AssertionError):
+            p.align(ref, replay, b, t)
+
+
 @unittest.skipUnless(importlib.util.find_spec("torch"), "CPU torch required")
 class Arithmetic(unittest.TestCase):
     def test_shadow_reduction_includes_end_of_each_half(self):

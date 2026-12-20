@@ -1313,18 +1313,36 @@ def collect(inputs, complete):
             result.setdefault("repeat_qa", {})[source + "_to_" + target] = repeat_qa(
                 inputs[source], inputs[target], arms
             )
+    if any(k.endswith("_events") for k in inputs):
+        import prompt_latency
+
+        result["natural_prompt_latency"] = prompt_latency.collect(inputs)
     return result
 
 
 def read(root, files):
+    import prompt_latency
+
     records = {}
     hashes = {}
     for k, v in files.items():
         file = (root / v).resolve(strict=True)
-        if root not in file.parents or file.suffix != ".json":
+        is_log = k.endswith("_events")
+        suffix = ".log" if is_log else ".json"
+        if root not in file.parents or file.suffix != suffix:
             raise ValueError(v)
-        raw = file.read_bytes()
-        records[k] = json.loads(raw)
+        if is_log:
+            owner = k[: -len("_events")]
+            main_result = (root / files[owner]).resolve(strict=True)
+            assert main_result.parent == file.parent
+            if file.parent == root:
+                assert file.name == k + ".log"
+            else:
+                assert file.name == "worker.log"
+            records[k], raw = prompt_latency.parse(file.read_bytes())
+        else:
+            raw = file.read_bytes()
+            records[k] = json.loads(raw)
         hashes[k] = sha256(raw).hexdigest()
     return records, hashes
 
