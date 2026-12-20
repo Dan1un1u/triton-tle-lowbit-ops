@@ -263,7 +263,14 @@ def main(out):
                 torch.save(
                     {
                         "indices": ix,
-                        "outputs": sample,
+                        # Graph repeats above still compare all control outputs.
+                        # Retain the two independent reference arms, not five
+                        # additional copies of each 32 MiB diagnostic output.
+                        "outputs": (
+                            {k: sample[k] for k in ("pv8", "inner16")}
+                            if CFG.get("phase_controls")
+                            else sample
+                        ),
                         "wide": CFG["wide"],
                         "fallback": candidate_rows[ix],
                         "matched_fallback": matched[ix],
