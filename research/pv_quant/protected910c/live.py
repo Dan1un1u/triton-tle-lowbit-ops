@@ -303,8 +303,13 @@ def add_dense_audit(m, stage, bench):
     gate = stage / "gate_half_vllm_overlay.py"
     m.replace_once(
         gate,
+        "        self.snapshots[layer] = (",
+        "        self.boundary_rows = sampled\n        self.snapshots[layer] = (",
+    )
+    m.replace_once(
+        gate,
         "        matches = 0",
-        "        matches = 0\n        power, energy, misses, worst = 0., 0., 0, 0.",
+        "        matches = 0\n        power, energy, misses, worst = 0., 0., 0, 0.\n        row_totals=[]",
     )
     m.replace_once(
         gate,
@@ -318,6 +323,7 @@ def add_dense_audit(m, stage, bench):
             numerator = (actual.double()-target.double()).square().sum(1)
             denominator = target.double().square().sum(1)
             assert torch.isfinite(numerator).all() and torch.isfinite(denominator).all()
+            row_totals.append(torch.stack((numerator,denominator)))
             power += float(numerator.sum())
             energy += float(denominator.sum())
             misses += int((actual_codes != code).sum())
@@ -328,10 +334,21 @@ def add_dense_audit(m, stage, bench):
         "        return dict(layer=layer, rows=hidden.shape[0], values=codes.numel(), code_matches=matches,",
         """        assert energy>0
         direct=(power/energy)**0.5
-        print("PV_GATE_DENSE",self.rank,layer,hidden.shape[0],l2,direct,misses,worst,flush=True)
+        # Untimed sensitivity only. Keep every archived pass/fail check unchanged.
+        totals = torch.cat(row_totals,1)
+        assert len(self.boundary_rows) <= 12
+        shifts = torch.zeros_like(totals)
+        for row in self.boundary_rows:
+            shifts += torch.roll(totals,-row,1)
+        assert (shifts[1]>0).all()
+        rel=(shifts[0]/shifts[1]).sqrt()
+        assert torch.isfinite(rel).all()
+        ss=dict(n=rel.numel(),rows=self.boundary_rows,selected=float(rel[0]),
+                median=float(rel.median()),worst=float(rel.max()),over=int((rel>=.01).sum()))
+        print("PV_GATE_DENSE",self.rank,layer,hidden.shape[0],l2,direct,misses,worst,ss,flush=True)
         assert direct<0.01,(self.rank, layer, direct)
         return dict(layer=layer, rows=hidden.shape[0], values=codes.numel(), code_matches=matches,
-                    fixpipe_order_l2=direct,fixpipe_code_diff=misses,fixpipe_code_peak=worst,""",
+                    fixpipe_order_l2=direct,fixpipe_code_diff=misses,fixpipe_code_peak=worst,shift_audit=ss,""",
     )
     m.replace_once(
         bench,

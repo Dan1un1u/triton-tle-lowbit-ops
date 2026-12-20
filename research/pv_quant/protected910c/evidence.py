@@ -657,17 +657,26 @@ def score_pair(inputs):
     return out
 
 
-def gate_audit(inputs):
+def gate_audit(inputs, key="gate_check"):
     """Independent untimed probe for the surrounding fused MLP, not a PV score."""
-    d = inputs["gate_check"]
-    cross_check_model(d, inputs["mid"], inputs["tail"])
+    d = inputs[key]
+    advance = key == "advance_gate"
+    mid = inputs["advance_16384" if advance else "mid"]
+    tail = inputs["advance_32768" if advance else "tail"]
+    cross_check_model(d, mid, tail)
     assert d["gate_check_completed"] and d["shadow_only"] and d["pv"]["gate_check"]
     assert not d["samples"] and not d["warmups"]
     arms = ("frozen", "inner16", "int8", "guard")
     assert set(d["gate_dispatch"]) == set(arms)
     assert d["pv"]["float_layers"] == [0, 1, 42, 43]
-    assert d["pv"]["inner_sha"] == inputs["tail_matched"]["sha256"]["inner16"]
-    assert d["pv"]["inner_mid_sha"] == inputs["mid_matched"]["sha256"]["inner16"]
+    assert (
+        d["pv"]["inner_sha"]
+        == (tail if advance else inputs["tail_matched"])["sha256"]["inner16"]
+    )
+    assert (
+        d["pv"]["inner_mid_sha"]
+        == (mid if advance else inputs["mid_matched"])["sha256"]["inner16"]
+    )
     ref = d["full_tail_reference"]
     out = audit.swiglu_checks(ref, arms)
     for name in arms:
@@ -691,6 +700,35 @@ def gate_audit(inputs):
         assert len(wide) == 4 and all(
             0 <= row["fixpipe_order_l2"] < 0.01 for row in wide
         )
+        if advance:
+            tails = []
+            for worker in ref[name]:
+                samples = {s["layer"]: s for s in worker["checks"]}
+                for x in worker["full_checks"]:
+                    scan = x["shift_audit"]
+                    sample = samples[x["layer"]]
+                    assert scan["n"] == x["rows"] == 262144
+                    assert scan["rows"] == sorted(set(scan["rows"]))
+                    assert scan["rows"][0] == 0 and scan["rows"][-1] == x["rows"] - 1
+                    assert len(scan["rows"]) == sample["rows"] <= 12
+                    assert abs(scan["selected"] - sample["fixpipe_order_l2"]) < 1e-6
+                    assert 0 <= scan["over"] <= x["rows"]
+                    assert 0 <= scan["median"] <= scan["worst"]
+                    tails.append(
+                        {
+                            "rank": worker["rank"],
+                            "layer": x["layer"],
+                            "n": scan["n"],
+                            "sampled_rows": len(scan["rows"]),
+                            "full_pct": 100 * x["fixpipe_order_l2"],
+                            "sample_pct": 100 * scan["selected"],
+                            "max_pct": 100 * scan["worst"],
+                            "shift_median_pct": 100 * scan["median"],
+                            "n_ge_one": scan["over"],
+                            "share_ge_one_pct": 100 * scan["over"] / scan["n"],
+                        }
+                    )
+            out[name]["sensitivity"] = tails
         out[name].update(
             max_fixpipe_full_pct=100 * max(row["fixpipe_order_l2"] for row in wide),
             max_code_delta=max(row["fixpipe_code_peak"] for row in wide),
@@ -1089,6 +1127,8 @@ def advance_runs(inputs, result):
             response[name] = audit.text_results(
                 inputs["text_bf16"], d, inputs["text_manifest"]
             )
+    if "advance_gate" in inputs:
+        response["gate_check"] = gate_audit(inputs, "advance_gate")
     if "advance_layers" in inputs:
         import layer_spread
 
