@@ -271,6 +271,19 @@ def run(rank, out, report, bins):
             stats["bad_rows"] = int(
                 (outputs[name].cpu() != verified[name]).any(-1).sum()
             )
+    if CFG.get("fixed_control"):
+        # Run after graph timing. Reproduce the archived device reduction
+        # and cross-check it with FP64 over the exact same output on CPU.
+        from replay_fallback import l2 as archived_l2
+
+        ref64 = verified[BASELINE].double()
+        for name in ("deep", "pv8", "inner16"):
+            assert outputs[name].cpu().equal(verified[name])
+            delta = verified[name].double() - ref64
+            record["stats"][name].update(
+                device_norm=archived_l2(outputs[name], outputs[BASELINE]),
+                cpu_fp64=float(delta.norm() / ref64.norm()),
+            )
     if CFG.get("advance_tiles"):
         for new, old in (("pv8", "prior8"), ("inner16", "prior16")):
             same = (

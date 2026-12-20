@@ -1090,6 +1090,124 @@ def real_reference(inputs, typ, layers, source="real_"):
     )
 
 
+def fixed_replay(inputs, key):
+    """Never use the fixed-gain speed probe as the accuracy reference."""
+    import guard_policy
+
+    trial = inputs[key]
+    base = inputs["advance_32768"]
+    archive = archived_deep_control(base)
+    cfg = trial["config"]
+    deep = archive["binary_sha256"]["paged_int8_pv"]
+    assert cfg["fixed_control"] == deep and cfg["advance_tiles"]
+    assert cfg["contexts"] == [32768] and not cfg["wide"] and not cfg["mid"]
+    assert cfg["names"] == ["pv8", "inner16", "prior8", "prior16", "deep"]
+    assert trial["completed"] and cfg["board"] == base["config"]["board"]
+    assert cfg["center_sha256"] == base["config"]["center_sha256"]
+    assert trial["sha256"] == {**base["sha256"], "deep": deep}
+    if key == "fixed_timing":
+        assert cfg["standalone_context"] == 32768 and cfg["rounds"] == 48
+        assert cfg["vendor"] and cfg["ready"]
+        result = {"profiles": counters(trial)}
+        for rank in ("0", "1"):
+            data = trial["ranks"][rank]
+            assert data["sha256"] == archive[rank]["fixture"]
+            stats = data["stats"]
+            assert all(x["repeat"] for x in stats.values())
+            assert stats["pv8"]["same_v2"] and stats["inner16"]["same_v2"]
+            for a in ("deep", "pv8"):
+                assert data["normal"][a]["reference"] == "s8"
+                assert stats[a]["rejects"] == data["normal"][a]["flag_diff"] == 0
+                assert data["normal"][a]["error"]["l2"] == stats[a]["l2"]
+            old, new = [stats[a]["cpu_fp64"] * 100 for a in ("deep", "pv8")]
+            assert (
+                abs(
+                    stats["deep"]["device_norm"] * 100
+                    - archive[rank]["fixed_vs_c8_pct"]
+                )
+                < 0.0001
+            )
+            assert (
+                abs(stats["pv8"]["l2"] * 100 - archive[rank]["protected_vs_c8_pct"])
+                < 0.0001
+            )
+            result[rank] = {
+                "old_pct": old,
+                "mixed_pct": new,
+                "reduction_pct": {
+                    k: {v: 100 * stats[k][v] for v in ("l2", "cpu_fp64", "device_norm")}
+                    for k in ("deep", "pv8", "inner16")
+                },
+            }
+            for boundary in ("times", "ready"):
+                t = data[boundary]
+                assert set(t) == set(trial["sha256"]) | {"cann"}
+                assert all(len(x) == cfg["rounds"] for x in t.values())
+                result[rank][boundary] = {
+                    n: audit.latency(t[n], t["pv8"])
+                    for n in ("cann", "s8", "deep", "inner16")
+                }
+        return result
+
+    assert key == "fixed_real" and not cfg["vendor"] and cfg["panel_rounds"] == 6
+    ref = inputs["real_tail_panel"]
+    assert cfg["panel"] == ref["config"]["panel"]
+    source = {
+        (r["rank"], r["layer"]): r for r in ref["records"] if r["context"] == 32768
+    }
+    rows = trial["records"]
+    points = {(r["rank"], r["layer"]) for r in rows}
+    assert len(rows) == 96 and points == set(source) == {
+        (r, l) for r in (0, 1) for l in range(48)
+    }
+    for row in rows:
+        assert row["bitwise"] and row["context"] == 32768
+        k = row["rank"], row["layer"]
+        for mode in ("pv8", "inner16"):
+            m = row["metrics"][mode]
+            assert m["same_v2"] and not m["flag_diff"]
+            assert m["l2"] == source[k]["metrics"][mode]["l2"]
+        t = row["panel_ms"]
+        assert set(t) == set(trial["sha256"])
+        assert all(len(x) == 6 and min(x) > 0 for x in t.values())
+
+    out = {}
+    for group in ("mixed_layers", "eight_policy", "all_mixed"):
+        subset = [
+            r
+            for r in rows
+            if group != "mixed_layers" or r["layer"] not in guard_policy.OUTER_EIGHT
+        ]
+
+        def select(r, g=group):
+            return (
+                "inner16"
+                if g == "eight_policy" and r["layer"] in guard_policy.OUTER_EIGHT
+                else "pv8"
+            )
+
+        def detail(r, n):
+            return r["metrics"][n if n == "deep" else select(r)]
+
+        def times(n, subset=subset):
+            return [
+                median(row["panel_ms"][select(row) if n == "choice" else n])
+                for row in subset
+            ]
+
+        entry = out[group] = {"n": len(subset)}
+        for mode in ("deep", "choice"):
+            values = [((r["rank"], r["layer"]), detail(r, mode)) for r in subset]
+            entry[mode] = audit.aggregate(values)
+            entry[mode]["changed_flags"] = sum(v["flag_diff"] for _, v in values)
+        entry["error_decreased"] = sum(
+            detail(r, "choice")["l2"] < detail(r, "deep")["l2"] for r in subset
+        )
+        for n in ("s8", "deep", "inner16"):
+            entry[n + "_vs_choice_ms"] = audit.latency(times(n), times("choice"))
+    return out
+
+
 def repeat_boundary(inputs):
     """Isolate one repeated prompt. Its activations can differ from the first occurrence."""
     d = inputs["boundary_case"]
@@ -1453,6 +1571,9 @@ def collect(inputs, complete):
         )
     if any(key.startswith("advance_") for key in inputs):
         result["advance"] = advance_runs(inputs, result)
+        for key in ("fixed_timing", "fixed_real"):
+            if key in inputs:
+                result[key] = fixed_replay(inputs, key)
         if any(k.startswith("outer_") for k in inputs):
             result["outer"] = advance_runs(inputs, result, extended=True)
     repeats = [
