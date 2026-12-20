@@ -255,7 +255,7 @@ def original_errors(references):
     return result
 
 
-def jointly_verified(inputs, name):
+def jointly_verified(inputs, name, mixed_by_context=None):
     """Pool the independent PyTorch proof only after validating each full panel.
 
     Old/new comparisons include only layers where mixed PV really ran. Per-row
@@ -278,7 +278,9 @@ def jointly_verified(inputs, name):
         }
         for r in data:
             assert r["arm"] == (
-                "inner16" if r["layer"] in guard_policy.OUTER_EIGHT else "pv8"
+                "inner16"
+                if r["layer"] in guard_policy.OUTER_EIGHT
+                else (mixed_by_context[r["context"]] if mixed_by_context else "pv8")
             )
             assert r["rows"] == 8192 and r["heads"] == 16 and not r["route_diff"]
             assert r["vs_c8"]["sq_norm"] == r["row255_vs_c8"]["sq_norm"] > 0
@@ -294,7 +296,7 @@ def jointly_verified(inputs, name):
     assert len(combined) == 1152
 
     def describe(group):
-        mixed = [item for item in group if item[1]["arm"] == "pv8"]
+        mixed = [item for item in group if item[1]["arm"] != "inner16"]
         high = [item for item in mixed if item[1]["row255_vs_c8"]["l2"] >= 0.2]
 
         def peak(items, metric):

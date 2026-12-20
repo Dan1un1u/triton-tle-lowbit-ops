@@ -103,6 +103,44 @@ class Integrity(unittest.TestCase):
                 else:
                     self.assertEqual(work, base)
 
+    def test_schedule_panel_requires_all_graph_outputs(self):
+        import copy
+
+        import schedule_panel
+
+        base = {
+            "l2": 0.001,
+            "sq_error": 1.0e-6,
+            "sq_norm": 1.0,
+            "rejects": 0,
+            "common_fallback_exact": True,
+            "matched_exact": True,
+            "flag_diff": 0,
+            "route_diff": 0,
+        }
+        rows = [
+            {
+                "rank": i,
+                "layer": j,
+                "context": 16384,
+                "bitwise": True,
+                "metrics": {"pv8": base.copy(), "inner16": base.copy()},
+            }
+            for i in (0, 1)
+            for j in range(48)
+        ]
+        frozen = {"completed": True, "config": {"contexts": [16384]}, "records": rows}
+        trial = copy.deepcopy(frozen)
+        trial["config"]["panel_trial"] = "candidate"
+        for r in trial["records"]:
+            r["metrics"]["candidate"] = dict(base, same_orbit=True)
+        observed, _ = schedule_panel.compare_calls(trial, frozen)
+        self.assertEqual(len(observed), 96)
+        last = trial["records"][-1]["metrics"]["candidate"]
+        for k, value in (("same_orbit", False), ("route_diff", 1), ("l2", 0.002)):
+            with mock.patch.dict(last, {k: value}), self.assertRaises(AssertionError):
+                schedule_panel.compare_calls(trial, frozen)
+
     def test_joint_pipeline_depth(self):
         import shutil
 

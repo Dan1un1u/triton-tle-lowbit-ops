@@ -68,13 +68,16 @@ def case(job):
     arm = (
         "inner16"
         if args.guard and layer in guard_policy.select(args.outer_eight)
-        else "pv8"
+        else args.mixed
     )
     if args.guard:
         # The panel stores one fallback mask. It can be shared only after verifying
         # that both candidates and the frozen execution took identical branches.
         assert not args.partial and item["bitwise"]
-        for which in ("inner16", "pv8"):
+        if args.mixed != "pv8":
+            assert set(panel["outputs"]) == {arm}
+            assert item["metrics"][args.mixed]["same_orbit"]
+        for which in ("inner16", "pv8", args.mixed):
             metric = item["metrics"][which]
             assert not metric["flag_diff"] and metric["common_fallback_exact"]
         assert torch.equal(panel["fallback"], panel["c8_fallback"])
@@ -230,6 +233,13 @@ if __name__ == "__main__":
         ap.error("Requested CPU placement extends outside an assigned worker partition")
     doc = json.loads((args.panel / "report.json").read_text())
     assert doc["completed"] and "pv8" in doc["sha256"]
+    args.mixed = doc["config"].get("panel_trial", "pv8")
+    if args.mixed != "pv8":
+        assert (
+            args.guard
+            and args.outer_eight
+            and doc["config"]["vector_study"] == [args.mixed]
+        )
     args.thresholds = doc["config"].get("thresholds", "legacy")
     args.threshold_sha256 = doc["config"].get("threshold_sha256")
     assert all(a["bitwise"] for a in doc["records"])
@@ -275,7 +285,7 @@ if __name__ == "__main__":
         arm = (
             "inner16"
             if args.guard and r["layer"] in guard_policy.select(args.outer_eight)
-            else "pv8"
+            else args.mixed
         )
         assert r["binary"] == doc["sha256"][arm] and r.get("arm", "pv8") == arm
         assert r.get("thresholds", "legacy") == args.thresholds

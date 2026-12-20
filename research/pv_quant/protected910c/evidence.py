@@ -849,7 +849,7 @@ def guarded_panel(inputs, typ, layers):
     return summarize_selected(inputs[typ + "_guard_torch"], observed, capture, layers)
 
 
-def summarize_selected(rows, observed, capture, layers):
+def summarize_selected(rows, observed, capture, layers, mixed="pv8"):
     cfg = capture["config"]
     assert len(rows) == len(observed)
     keys = set()
@@ -857,7 +857,7 @@ def summarize_selected(rows, observed, capture, layers):
         k = (v["rank"], v["layer"], v["context"])
         assert k not in keys and v["rows"] == 8192 and v["heads"] == 16
         keys.add(k)
-        arm = "inner16" if k[1] in layers else "pv8"
+        arm = "inner16" if k[1] in layers else mixed
         assert v["arm"] == arm and v["binary"] == capture["sha256"][arm]
         assert v["wide"] == cfg["wide"] and v["route_diff"] == 0
         assert v["contract"]["l2"] < 0.01 and v["vs_c8"]["l2"] < 0.01
@@ -882,7 +882,7 @@ def summarize_selected(rows, observed, capture, layers):
             summary[key] = audit.aggregate(
                 [((v["rank"], v["layer"]), v[key]) for v in data]
             )
-        for key in ("pv8", "inner16"):
+        for key in (mixed, "inner16"):
             subset = [v for v in data if v["arm"] == key]
             for metric in ("contract", "vs_c8", "row255_vs_c8"):
                 summary[key + "_" + metric] = audit.aggregate(
@@ -1985,6 +1985,10 @@ def collect(inputs, complete):
             result.setdefault("scheduling", {})[key] = trial_evidence(
                 inputs, result, key
             )
+    if any(k.startswith("scheduled_panel_") for k in inputs):
+        import schedule_panel
+
+        result["schedule_reference"] = schedule_panel.collect(inputs, result)
     failures = {k[6:]: v for k, v in inputs.items() if k.startswith("abort_")}
     if failures:
         result["failed_prechecks"] = failures

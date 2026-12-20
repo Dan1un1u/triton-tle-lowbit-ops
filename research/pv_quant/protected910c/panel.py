@@ -213,6 +213,16 @@ def main(out):
                         ) and mask.equal(f)
                         rec["metrics"][key]["same_v2"] = same
                         assert same, (rank, ctx, layer, n)
+                if n == CFG.get("panel_trial"):
+                    # Same replay, updated scheduling only. Check bytes and
+                    # routes for every layer, even those guarded in production.
+                    original, flags_original = advance["pv8"]
+                    assert torch.isfinite(actual).all()
+                    assert torch.equal(
+                        actual.view(torch.int16), original.view(torch.int16)
+                    )
+                    assert torch.equal(mask, flags_original)
+                    metric["same_orbit"] = True
                 metric["flag_diff"] = int((ref_flags != mask).sum())
                 rows = (
                     (~mask.all(1))
@@ -260,6 +270,11 @@ def main(out):
                     assert buffers[name].cpu()[ix].equal(y)
             if sample:
                 assert candidate_rows is not None
+                if trial := CFG.get("panel_trial"):
+                    from guard_policy import OUTER_EIGHT
+
+                    active = "inner16" if layer in OUTER_EIGHT else trial
+                    sample = {active: sample[active]}
                 torch.save(
                     {
                         "indices": ix,

@@ -283,11 +283,21 @@ def main():
     if opts.vector_study and (
         opts.thresholds != "orbit"
         or opts.phase_controls
-        or opts.panel
         or opts.fixed_control
+        or (
+            opts.panel
+            and (
+                len(opts.vector_study) != 1
+                or not opts.export_all
+                or opts.extra_panels
+                or opts.panel_rounds
+            )
+        )
         or len(set(opts.vector_study)) != len(opts.vector_study)
     ):
-        args.error("Use distinct Vector probes in a standalone --thresholds orbit run.")
+        args.error(
+            "Use distinct orbit probes or a single --panel with one probe and --export-all."
+        )
     if opts.phase_controls and opts.thresholds != "orbit":
         args.error("--phase-controls requires --thresholds orbit")
     if opts.thresholds != phase_policy.DEFAULT and (
@@ -494,15 +504,18 @@ def main():
     if opts.vector_study:
         cfg["vector_probe"] = vector_study.signature()
         cfg["vector_study"] = list(opts.vector_study)
+        if opts.panel:
+            cfg["panel_trial"] = opts.vector_study[0]
+        probe_context = cfg | {"standalone_context": opts.context}
         if grid := vector_interactions.definitions(opts.vector_study):
             cfg["interactions"] = grid
         if lane_sweep := vector_lanes.definitions(opts.vector_study):
             cfg["lane_sweep"] = lane_sweep
-        if ring := page_pipeline.definitions(cfg):
+        if ring := page_pipeline.definitions(probe_context):
             cfg["page_pipeline"] = ring
-        if issues := vector_issue.definitions(cfg):
+        if issues := vector_issue.definitions(probe_context):
             cfg["vector_issue"] = issues
-        if tasks := tile_order.definitions(cfg):
+        if tasks := tile_order.definitions(probe_context):
             cfg["tile_order"] = tasks
         for name in opts.vector_study:
             variant, other = build("", vector_case=name)

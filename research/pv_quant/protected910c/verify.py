@@ -49,6 +49,10 @@ def main():
     doc = json.loads((result / "report.json").read_text())
     assert doc["completed"] and "pv8" in doc["sha256"]
     frozen = doc["config"].get("panel")
+    if doc["config"].get("panel_trial") and not (args.guard and args.outer_eight):
+        ap.error(
+            "A scheduling panel contains the eight-layer policy. Use --guard --outer-eight."
+        )
     if (args.guard or args.pv_delta) and (
         not frozen
         or not doc["config"].get("export_all")
