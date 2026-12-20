@@ -703,6 +703,56 @@ class NaturalTiming(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 p.parse(invalid)
 
+    def test_layer_grid_measurement_cost(self):
+        import guard_policy as gp
+        import prompt_latency as p
+
+        conf = {
+            "guard_grid": True,
+            "outer_eight": True,
+            "float_layers": list(gp.OUTER_EIGHT),
+            "baseline": audit.S8,
+            "frozen_mid_sha": audit.F16,
+            "inner_sha": "m",
+            "inner_mid_sha": "m16",
+            "mid_sha": "p16",
+            "sha": "p",
+        }
+        ref = {"physical_devices": [6, 7], "completed": True, "retrieval": []}
+        replay = {
+            "pv": conf,
+            "physical_devices": [6, 7],
+            "retrieval_completed": True,
+            "retrieval": [],
+        }
+        b, t = [], []
+        for i, names in enumerate((gp.GRID, gp.GRID[::-1])):
+            key = {"case": i, "input_token_sha256": str(i)}
+            ref["retrieval"].append(key)
+            b.append(("bf16-after", f"recall-{i}", [20, 10, 30]))
+            x = {**key, "order": names}
+            for name in names:
+                ms = {"frozen": 18, "guard": 14, "keep2": 15, "guard4": 13}[name]
+                t.append(("c8_combined", f"pv-{name}-recall-{i}", [ms, 10, ms + 10]))
+                x[name] = {
+                    "calls": [0 if name == "frozen" else 144] * 2,
+                    "graph_replays": 127,
+                    "floating_calls": [
+                        {"guard": 24, "guard4": 12, "keep2": 24}.get(name, 0)
+                    ]
+                    * 2,
+                    "frozen_calls": [3 if name == "keep2" else 0] * 2,
+                }
+            replay["retrieval"].append(x)
+        report = p.summarize(ref, replay, b, t)["phases"]["prefill_s"]
+        self.assertEqual(report["keep2_cost"]["delta"], 1)
+        self.assertEqual(report["guard_cost"]["delta"], 1)
+        self.assertEqual(report["keep2_vs_c8"]["delta"], 3)
+        self.assertNotIn("inner16_minus_guard_ms", report)
+        replay["retrieval"][1]["keep2"]["frozen_calls"] = [0, 0]
+        with self.assertRaises(AssertionError):
+            p.align(ref, replay, b, t)
+
     def test_matching_case_and_graph(self):
         import prompt_latency as p
 

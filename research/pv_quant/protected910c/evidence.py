@@ -398,7 +398,7 @@ def document_accuracy(d, manifest):
     return result
 
 
-def bf16_speed(bf, pair, engine):
+def bf16_speed(bf, pair, engine, *, protection=False):
     """Same-day device and exact token replay, different processes, no paired CI."""
     assert bf["completed"] and bf["physical_devices"] == pair["physical_devices"]
     assert bf["trajectory_sha256"] == pair["trajectory_sha256"]
@@ -423,15 +423,32 @@ def bf16_speed(bf, pair, engine):
         assert sorted(w["rank"] for w in workers) == [0, 1]
         assert all(w["replaced"] == 128 for w in workers)
     out = {}
+    timing = engine["guard_ms" if protection else "timing_ms"]
     for k in ("prefill_s", "decode_s", "wall_s"):
         baseline = median(x[k] for x in bf["fixed"])
         assert abs(baseline - bf["fixed_median"][k]) < 1.0e-7
         out[k] = {
             "bf16_ms": 1000 * baseline,
-            "frozen_x": 1000 * baseline / engine["timing_ms"][k]["left"],
-            "pv8_x": 1000 * baseline / engine["timing_ms"][k]["right"],
+            "frozen_x": 1000 * baseline / timing[k]["left"],
+            "guard_x" if protection else "pv8_x": 1000 * baseline / timing[k]["right"],
         }
     return out
+
+
+def repeat_bf16(inputs, measured):
+    """A new fixed-trajectory BF16 launch immediately after the protected replay."""
+    bf = inputs["outer_base"]
+    run = inputs["outer_validation"]
+    assert bf["fixed"] != inputs["bf16_time"]["fixed"]
+    assert run["samples"] != inputs["outer_timing"]["samples"]
+    timing = measured["validation"]["guard_ms"]
+    result = bf16_speed(bf, run, measured["validation"], protection=True)
+    for key, row in result.items():
+        vals = [1000 * x[key] for x in bf["fixed"]]
+        row["bf16_range_ms"] = [min(vals), max(vals)]
+        row["c8_ms"] = timing[key]["left"]
+        row["guard_ms"] = timing[key]["right"]
+    return result
 
 
 def layer_guard(inputs):
@@ -1598,12 +1615,15 @@ def collect(inputs, complete):
                 result[key] = fixed_replay(inputs, key)
         if any(k.startswith("outer_") for k in inputs):
             result["outer"] = advance_runs(inputs, result, extended=True)
+            if "outer_base" in inputs and "outer_validation" in inputs:
+                result["outer"]["vs_bf16"] = repeat_bf16(inputs, result["outer"])
     repeats = [
         ("qa", "diagnostic_qa", ("frozen", "int8")),
         ("diagnostic_qa", "score_qa", ("frozen", "int8")),
         ("diagnostic_qa", "advance_qa", ("frozen", "inner16", "int8", "guard")),
         # Only the shared modes. The fourth arm deliberately changes the protected layers.
         ("diagnostic_qa", "outer_qa", ("frozen", "inner16", "int8")),
+        ("outer_qa", "outer_layer_qa", ("frozen", "guard")),
     ]
     for source, target, arms in repeats:
         if source in inputs and target in inputs:

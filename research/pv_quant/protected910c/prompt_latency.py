@@ -59,7 +59,9 @@ def align(bf, run, bf_log, run_log):
     n = len(rows)
     assert len(bf["retrieval"]) == len(bf_log) == n
     assert len(run_log) == 4 * n
-    values = {arm: [] for arm in ORDER}
+    grid = audit.scoring_grid([run])
+    modes = guard_policy.GRID if grid else CANDIDATES
+    values = {arm: [] for arm in ("bf16", *modes)}
     first = []
     for i, row in enumerate(rows):
         base = bf["retrieval"][i]
@@ -68,20 +70,14 @@ def align(bf, run, bf_log, run_log):
         assert bf_log[i][:2] == ("bf16-after", f"recall-{i}")
         values["bf16"].append(bf_log[i][2])
         order = row["order"]
-        assert sorted(order) == sorted(CANDIDATES)
+        assert sorted(order) == sorted(modes)
         first.append(order.index("guard") < order.index("frozen"))
         for pos, name in enumerate(order):
             entry = run_log[i * 4 + pos]
             assert entry[:2] == ("c8_combined", f"pv-{name}-recall-{i}")
             assert row[name]["graph_replays"] == 127
             assert row[name]["calls"] == ([0, 0] if name == "frozen" else [144, 144])
-            expected = {
-                "frozen": 0,
-                "inner16": 144,
-                "guard": 3 * len(layers),
-                "int8": 0,
-            }[name]
-            assert row[name]["floating_calls"] == [expected, expected]
+            audit.check_protection(row[name], name, layers, grid)
             values[name].append(entry[2])
     assert 0 < sum(first) < n
     return values, first
@@ -109,10 +105,17 @@ def summarize(bf, run, bf_log, run_log):
             "c8_first_ms": median(
                 base[i] - candidate[i] for i in range(n) if not first[i]
             ),
-            "inner16_minus_guard_ms": median(
-                times["inner16"][i] - candidate[i] for i in range(n)
-            ),
         }
+        if "inner16" in times:
+            phases[phase]["inner16_minus_guard_ms"] = median(
+                x - y for x, y in zip(times["inner16"], candidate)
+            )
+        else:
+            phases[phase].update(
+                keep2_vs_c8=audit.latency(base, times["keep2"]),
+                keep2_cost=audit.paired(times["keep2"], candidate),
+                guard_cost=audit.paired(candidate, times["guard4"]),
+            )
     return {
         "guard_first": sum(first),
         "c8_first": len(first) - sum(first),
@@ -128,6 +131,8 @@ def collect(inputs):
         ("recall_bf", "advance_recall"),
         ("qa_bf", "outer_qa"),
         ("recall_bf", "outer_recall"),
+        ("qa_bf", "outer_layer_qa"),
+        ("recall_bf", "outer_layer_recall"),
     ):
         if trial + "_events" in inputs:
             out[trial] = summarize(
