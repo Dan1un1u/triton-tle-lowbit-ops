@@ -74,3 +74,24 @@ python3 -B propagate_audit.py --root "$out/forward" --long "${ql[@]}" --short "$
 ```
 
 `--long-ref` 和 `--short-ref` 分别指向同批次冻结输出驱动的逐层表所在目录。使用仓库里已导出的证据复核时，运行 `python3 -B propagate_audit.py` 和 `python3 -B record_audit.py`。将捕获时的两种对照放在不同目录，避免把来自不同问题集的计数合在一起。
+
+## 查表题调换顺序复测
+
+最先完成的 54 道查表题里，分层 PV 按位答对的字段比 C8 少 18 个。其中两题分别少 8 个和 6 个，两题的候选答案都没解析出六位数。只看整条答对数时两者只差一题。为确认这种变化在重新启动、交换出场顺序后是否仍然存在，给原 216 题补一轮完整复测。这个决定在首批结果之后作出。保留首轮结果，不以两轮中更好的一轮替换，也不删掉没有六位数的回答。
+
+复测用同一个评分器，逐题将先后次序反转。核对权重、图配置、请求和实际派发，两个 rank 各重放 127 次 Decode 图。第一轮已经检查全部层，第二轮只重复两次自由生成。以题为单位，先平均同一题两轮之差，再对 216 题重抽样 10,000 次。两轮只产生 216 个配对样本。字段位置和每行的八个答案始终一起抽取。
+
+在本文件“结构化输入”一节的会话中，先完成首轮导出，再接着运行。
+
+```bash
+rr=()
+for file in "$out"/record_inputs/block0{2,3,4,5}.json; do
+    id="rev_$(basename "$file" .json)"
+    run_case "$id" "$out/record_runner/mixed_depth.py" reverse "$three" "$six" --mid "$middle" \
+        "${common[@]}" --longbench "$file"
+    rr+=("$(field PAIRED "$id")/c8-result.json")
+done
+python3 -B record_repeat.py --folder "$out/record_results" --primary "${rv[@]:2}" --repeat "${rr[@]}"
+```
+
+已归档表使用 `python3 -B record_repeat.py` 复核。每个 `counts` 的两行分别为首次、复测，两列分别为 C8、分层 PV。

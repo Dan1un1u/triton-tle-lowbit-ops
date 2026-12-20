@@ -1,0 +1,55 @@
+# 长段分数交接和 V 尺度的独立诊断
+
+这两项实验都用[短答案测试](SHORT_QA.md)中预先指定的第 00、07、08、15 组，每组 64 题。每个数据集各取第一和最后一组。生成、输入、分词和评分不变。每题按自身的输出推进后续层，并在单板双 die 上完成 128 步贪心生成。实验出发点是[按层定位](SCORE_PATH.md)中看到的量化偏差。
+
+## 长段 QK 的输出精度
+
+[四路交叉实验](score_control.py)在同一进程里分别用 BF16 PV 和固定三页保护的 INT8 PV。两种 PV 各测一次原交接和一次 FP16 交接。原交接在 16K 采用 FP16，在 24K、32K 采用有符号 INT8。FP16 方案在这三段都用 FP16。**四路的 QK 仍然是 INT8 乘 INT8，INT32 累加。** 改变的是定标后送到 Vector 的分数格式和对应主核，不能把这组差值全归为存储字节数。三页方案是为了让同一套布局能在长段交换二进制，不能拿它代替按层三页或六页的主比较。
+
+每道题运行四路，按预定顺序每四题轮换，核对两边 rank 的 144 次派发、二进制标识和 127 次 Decode 图。回答按匹配、词级 F1 两个维度计分。四题预试验不再单独计分。此实验不作逐层 1% 验收。
+
+## V 的静态尺度
+
+[开发集重标定](prepare_v_scale.py)只访问事先保留的单篇开发长文激活。每层每个 rank 在 32,768 个 token 上按 KV 头、通道计算一次 `max(abs(V)) / 127`，以 BF16 保存。每层每个 rank 为 [2,128]，共 24,576 个数。预先固定整张表。测试时不读题目来选择尺度。原 KV 格式与 K 尺度保留。
+
+[整模对照](value_live.py)只在独立进程的原校准位置替换这张表，确认原张量地址保持不变，运行前后在两边 rank 核对 K 和 V 的逐层摘要。组内测C8 的 BF16 PV 与分层 INT8 PV。另取主比较同题的两臂作为原尺度组。只有同标定下的两种 PV 是同引擎成对切换。两种标定跨进程，存在整模自身的波动。标定同时作用于 Prefill、Decode，不能单独归因于 Prefill 的某一处。
+
+按题统计严格匹配和词级 F1。重抽样时 SQuAD 按文章成组，HotpotQA 按题抽取。总分先分别算两个来源的均值再等权平均，每次抽样也各占一半。
+
+## 复跑用的输入
+
+在[实机手册](RUNBOOK.md)、[分层对照](MIXED.md)、[短答案对照](SHORT_QA.md)相同会话完成基础数据准备。这里复用 `three`、`six`、`middle` 与 `bfs`、`mx`。确认短答案运行目录包含本次脚本。固定旧三页版 16K 二进制与开发集目录如下。更换输入、权重、设备、底层实现后需另外建立一套可比材料。
+
+```bash
+old_middle="$project/reports/quant-attention-resume-pv-1a1qrg4u"
+dev_capture="$project/reports/quant-attention-resume-attn-0d5is_4x/c8-decode-host-compat-v2/w8a8/paired"
+dev_panel="$project/reports/quant-attention-resume-pv-k1puv_9n/$R/report.json"
+image=sha256:30420ed54a8846e18309d73d09fd14e7319660d12660a576689999cae0c0c95a
+mkdir -m 700 "$out/value_trial"
+docker run --rm --runtime=runc --network none --pull=never --ipc=private --cpus 3 \
+  -e TORCH_DEVICE_BACKEND_AUTOLOAD=0 -e PYTHONDONTWRITEBYTECODE=1 \
+  -v "$PWD:/src:ro" -v "$dev_capture:/devdata:ro" -v "$dev_panel:/reference.json:ro" \
+  -v "$out/value_trial:/out" -w /src --entrypoint /usr/bin/env "$image" \
+  python3 -B prepare_v_scale.py /devdata /reference.json /out/dev_scale.json
+qb=()
+raw=()
+hand=()
+cal=()
+for n in 0 7 8 15; do
+    k=$(printf '%02d' "$n")
+    opt=(--board "$board" --no-expand --rounds 0 --natural --longbench "$data_short/block$k.json")
+    run_case "handoff_$k" "$run_short/score_control.py" "$three" --mid "$old_middle" "${opt[@]}"
+    run_case "value_$k" "$run_short/value_live.py" "$out/value_trial/dev_scale.json" primary \
+      "$three" "$six" --mid "$middle" "${opt[@]}"
+    qb+=("${bfs[$n]}")
+    raw+=("${mx[$n]}")
+    hand+=("$(field PAIRED "handoff_$k")/c8-result.json")
+    cal+=("$(field PAIRED "value_$k")/c8-result.json")
+done
+python3 -B score_audit.py --out "$out/score/factorial.json" --manifest "$data_short/manifest.json" \
+    --pv "${hand[@]}" --bf "${qb[@]}"
+python3 -B value_model_audit.py --out "$out/value_model.json" --manifest "$data_short/manifest.json" \
+    --mixed "${raw[@]}" --cal "${cal[@]}" --bf "${qb[@]}"
+```
+
+两类脚本都使用断言，保持 Python 的常规检查开启。聚合证据不含回答原文、开发集激活或 V 尺度文件。独立调用 `python3 -B score_audit.py` 和 `python3 -B value_model_audit.py` 可在本地复算汇总。
