@@ -870,6 +870,178 @@ def score_transfer(inputs, name):
     return result
 
 
+def advance_contract(d, ref):
+    spec = d["config"]
+    assert d["completed"] and spec["advance_tiles"] and not spec["diagnose"]
+    assert spec["names"] == ["pv8", "inner16", "prior8", "prior16"]
+    for field in ("board", "center_sha256", "overlap", "wide", "mid", "ranks"):
+        assert spec[field] == ref["config"][field]
+    base = "f16" if spec["mid"] else "s8"
+    assert d["sha256"][base] == ref["sha256"][base]
+    for now, old in (("pv8", "prior8"), ("inner16", "prior16")):
+        assert d["sha256"][old] == ref["sha256"][now] != d["sha256"][now]
+    assert len(set(d["sha256"].values())) == len(d["sha256"])
+    return base
+
+
+def advance_segment(d, ref, ctx):
+    """Balanced graph speed, real input, unchanged rejection decisions and exact output."""
+    spec = d["config"]
+    base = advance_contract(d, ref)
+    assert spec["standalone_context"] == ctx and not spec.get("panel")
+    assert spec["vendor"] and spec["rounds"] == 48
+    assert spec["profile"] == [base] + spec["names"]
+    result = {"profiles": counters(d), "rank_inputs": {}, "binaries": d["sha256"]}
+    refs = {"c8": base, "inner16": "inner16", "vendor_fp16": "cann", "v2": "prior8"}
+    for rank in ("0", "1"):
+        run = d["ranks"][rank]
+        previous = ref["ranks"][rank]
+        assert run["sha256"] == previous["sha256"]
+        for name in (base, *spec["names"]):
+            stats = run["stats"][name]
+            assert stats["repeat"] and stats["l2"] < 0.01
+            for case in ("normal", "stress", "boundary"):
+                z = run[case][name]
+                assert z["reference"] == base and z["rejection_exact"]
+                assert not z["flag_diff"] and z["rejects"] == run[case][base]["rejects"]
+                if name in ("pv8", "inner16"):
+                    assert stats["same_v2"] and z["same_v2"]
+                    assert abs(stats["l2"] - previous["stats"][name]["l2"]) < 1e-6
+        row = {
+            "pv8_vs_c8_pct": 100 * run["stats"]["pv8"]["l2"],
+            "normal_stress_boundary_exact": True,
+        }
+        for boundary in ("times", "ready"):
+            times = run[boundary]
+            assert set(times) == set(spec["names"]) | {base, "cann"}
+            assert all(len(v) == spec["rounds"] for v in times.values())
+            row[boundary] = {
+                k: audit.latency(times[n], times["pv8"]) for k, n in refs.items()
+            }
+            row[boundary]["all_fp16_change"] = audit.latency(
+                times["prior16"], times["inner16"]
+            )
+        result["rank_inputs"][rank] = row
+    return result
+
+
+def advance_panel(inputs, typ, layers):
+    """Same input and selected arms as v2. Validate raw tensor bytes and flags before reuse."""
+    ctxs = MID if typ == "mid" else TAIL
+    indices = {ctx: [] for ctx in ctxs}
+    shas = None
+    count = 0
+    for i in range(4):
+        d = inputs[f"advance_{typ}_{i}"]
+        ref = inputs[f"{typ}_abl_{i}"]
+        advance_contract(d, ref)
+        assert d["config"]["panel"] == ref["config"]["panel"]
+        if shas is None:
+            shas = d["sha256"]
+        assert d["sha256"] == shas
+        assert set(audit.panel(d)) == set(ctxs)
+        previous = {
+            (r["context"], r["rank"], r["layer"]): r["metrics"] for r in ref["records"]
+        }
+        for row in d["records"]:
+            ctx, rank, layer = row["context"], row["rank"], row["layer"]
+            assert row["bitwise"]
+            for name in ("pv8", "inner16"):
+                v = row["metrics"][name]
+                assert v["same_v2"] and v["flag_diff"] == v["matched_diff"] == 0
+                assert v["matched_exact"] and v["common_fallback_exact"]
+                old = previous[(ctx, rank, layer)][name]
+                for field in ("l2", "sq_norm", "sq_error"):
+                    assert abs(v[field] - old[field]) <= 1e-6 * (abs(old[field]) + 1e-8)
+                count += 1
+            selected = "inner16" if layer in layers else "pv8"
+            indices[ctx].append(((i, rank, layer), row["metrics"][selected]))
+    out = {"exact_comparisons": count, "binaries": shas, "guard": {}}
+    if f"advance_{max(ctxs)}" in inputs:
+        assert shas == inputs[f"advance_{max(ctxs)}"]["sha256"]
+    for ctx, entries in indices.items():
+        agg = audit.aggregate(entries)
+        assert agg["n"] == 384 and not agg["over_budget"]
+        agg["worst_head_pct"] = max(max(v["heads"]) for _, v in entries) * 100
+        agg["worst_row_pct"] = max(v["max_row"] for _, v in entries) * 100
+        out["guard"][str(ctx)] = agg
+    return out
+
+
+def advance_runs(inputs, result):
+    response = {}
+    for ctx in MID + TAIL:
+        name = f"advance_{ctx}"
+        if name in inputs:
+            response[str(ctx)] = advance_segment(
+                inputs[name], inputs[f"segment_{ctx}"], ctx
+            )
+    layers = result["layer_guard_offline"]["layers"]
+    for typ in ("mid", "tail"):
+        if f"advance_{typ}_3" in inputs:
+            response[typ + "_panel"] = advance_panel(inputs, typ, layers)
+    for name in ("timing", "validation", "qa", "recall", "documents", "text"):
+        if "advance_" + name not in inputs:
+            continue
+        d = inputs["advance_" + name]
+        mid, tail = (inputs[f"advance_{c}"] for c in (16384, 32768))
+        cross_check_model(d, mid, tail)
+        assert d["pv"]["float_layers"] == layers
+        for tag, ref in (("inner_mid_sha", mid), ("inner_sha", tail)):
+            assert d["pv"][tag] == ref["sha256"]["inner16"]
+        if name in ("timing", "validation"):
+            reference = inputs["four_way"]
+            assert d["physical_devices"] == reference["physical_devices"]
+            assert d["trajectory_sha256"] == reference["trajectory_sha256"]
+            assert (
+                d["config"]["input_token_sha256"]
+                == reference["config"]["input_token_sha256"]
+            )
+            response[name] = audit.model(d, tail, mid)
+            for attr in ("qkv", "gate_impl_and_candidate"):
+                assert response[name][attr] == result["engine"][attr]
+        elif name == "qa":
+            response[name] = audit.qa_results(inputs["qa_bf"], [d], inputs["manifest"])
+        elif name == "recall":
+            response[name] = audit.retrieval(inputs["recall_bf"], [d])
+        elif name == "documents":
+            assert d["pv"]["shadow_guard"]
+            response[name] = document_accuracy(d, inputs["manifest"])
+        elif name == "text":
+            response[name] = audit.text_results(
+                inputs["text_bf16"], d, inputs["text_manifest"]
+            )
+    return response
+
+
+def repeat_qa(left, right, modes):
+    """Re-run variability with identical prompts. No assumption of independent questions across launches."""
+    assert left["retrieval_completed"] and right["retrieval_completed"]
+    assert left["config"] == right["config"]
+    for key in (
+        "physical_devices",
+        "physical_board",
+        "host_modes",
+        "prefill_swiglu_arms",
+        "attention_binaries",
+        "physical_attention_sha256",
+        "qkv_binary_sha256",
+        "prefill_down_binary",
+        "page_size",
+        "decode_graph_for_both_arms",
+    ):
+        assert left[key] == right[key]
+    a, b = [sorted(x["retrieval"], key=lambda p: p["case"]) for x in (left, right)]
+    assert len(a) == len(b) == 387
+    for i, (x, y) in enumerate(zip(a, b)):
+        assert x["case"] == y["case"] == i
+        assert x["input_token_sha256"] == y["input_token_sha256"]
+    out = {}
+    for mode in modes:
+        out[mode] = audit.qa_comparison([p[mode] for p in a], [p[mode] for p in b])
+    return out
+
+
 def collect(inputs, complete):
     mid, tail = inputs["mid"], inputs["tail"]
     check_arms(mid, mid)
@@ -1051,6 +1223,18 @@ def collect(inputs, complete):
         result["longbench_v2_32k"] = audit.qa_results(
             inputs["qa_bf"], [inputs["qa"]], inputs["manifest"]
         )
+    if any(key.startswith("advance_") for key in inputs):
+        result["advance"] = advance_runs(inputs, result)
+    repeats = [
+        ("qa", "diagnostic_qa", ("frozen", "int8")),
+        ("diagnostic_qa", "score_qa", ("frozen", "int8")),
+        ("diagnostic_qa", "advance_qa", ("frozen", "inner16", "int8", "guard")),
+    ]
+    for source, target, arms in repeats:
+        if source in inputs and target in inputs:
+            result.setdefault("repeat_qa", {})[source + "_to_" + target] = repeat_qa(
+                inputs[source], inputs[target], arms
+            )
     return result
 
 

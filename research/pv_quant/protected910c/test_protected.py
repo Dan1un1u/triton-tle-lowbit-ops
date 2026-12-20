@@ -18,6 +18,44 @@ from kernels import lower_c8_paged_int8_pv as schedule
 
 
 class Integrity(unittest.TestCase):
+    def test_advance_checks_both_v2_binaries(self):
+        ref = {
+            "config": {
+                "board": 3,
+                "center_sha256": "reference",
+                "overlap": False,
+                "wide": False,
+                "mid": False,
+                "ranks": [0, 1],
+            },
+            "sha256": {"s8": "s", "pv8": "q", "inner16": "f"},
+        }
+        d = {
+            "completed": True,
+            "config": {
+                **ref["config"],
+                "diagnose": False,
+                "advance_tiles": True,
+                "names": ["pv8", "inner16", "prior8", "prior16"],
+            },
+            "sha256": {
+                "s8": "s",
+                "pv8": "q3",
+                "inner16": "f3",
+                "prior8": "q",
+                "prior16": "f",
+            },
+        }
+        self.assertEqual(evidence.advance_contract(d, ref), "s8")
+        for name in ("prior8", "prior16", "s8"):
+            wrong = dict(d, sha256={**d["sha256"], name: "other"})
+            with self.assertRaises(AssertionError):
+                evidence.advance_contract(wrong, ref)
+        for name in ("pv8", "inner16"):
+            duplicate = dict(d, sha256={**d["sha256"], name: ref["sha256"][name]})
+            with self.assertRaises(AssertionError):
+                evidence.advance_contract(duplicate, ref)
+
     def test_release_moves_without_removing_event_or_changing_cube(self):
         with mock.patch.object(schedule, "ADVANCE", False):
             previous = [schedule.per_tile(c) for c in (False, True)]
