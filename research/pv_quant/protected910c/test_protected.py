@@ -19,6 +19,19 @@ from kernels import lower_c8_paged_int8_pv as schedule
 
 
 class Integrity(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "torch")
+    def test_on_policy_copy(self):
+        import torch
+
+        result = torch.zeros((3, 2, 5), dtype=torch.bfloat16)[:, 0]
+        test = torch.arange(15).reshape(3, 5).bfloat16()
+        check = {}
+        document_proof.propagate(result, test, check, "mixed")
+        self.assertTrue(torch.equal(result, test))
+        self.assertEqual(check["propagated_sha"], "mixed")
+        with self.assertRaises(AssertionError):
+            document_proof.propagate(result, result, {}, "wrong")
+
     def test_format_probe_never_supplies_a_label(self):
         import bf16_recall
         import choice_probe as cp
@@ -267,6 +280,24 @@ class Integrity(unittest.TestCase):
             result = document_proof.store(path, row, cfg)
             self.assertEqual(result["groups"]["16384"]["n"], 96)
             self.assertTrue((path.parent / "document-evidence" / "001.json").exists())
+        real = dict(cfg, candidate_states=True)
+        with self.assertRaises(AssertionError):
+            document_proof.digest_case(row, real)
+        for worker in row["proofs"]:
+            which = {(l0, c): binary for l0, c, binary in worker["hits"]}
+            for check in worker["checks"]:
+                check["propagated_sha"] = which[check["layer"], check["context"]]
+        self.assertEqual(
+            document_proof.digest_case(row, real)["candidate_forwards"], 288
+        )
+        with self.assertRaises(AssertionError):
+            document_proof.digest_case(row, cfg)
+        row["proofs"][0]["checks"][1]["propagated_sha"] = "wrong"
+        with self.assertRaises(AssertionError):
+            document_proof.digest_case(row, real)
+        for worker in row["proofs"]:
+            for check in worker["checks"]:
+                del check["propagated_sha"]
         row["proofs"][0]["hits"][0][2] = "other"
         with self.assertRaises(AssertionError):
             document_proof.digest_case(row, cfg)
@@ -474,6 +505,7 @@ class Integrity(unittest.TestCase):
             "choice_test",
             "layer_text",
             "layer_recall",
+            "candidate_states",
             "source_shadow",
             "retrieval_shadow",
             "ext_qa4",
@@ -495,7 +527,8 @@ class Integrity(unittest.TestCase):
             "tgrid",
         ):
             doc_set = variant.split("_")[0] if variant.endswith("_shadow") else None
-            if doc_set:
+            on_policy = variant == "candidate_states"
+            if doc_set or on_policy:
                 variant = "ext_all4"
             trace = variant == "trace_decode"
             segments = variant == "trace_segments"
@@ -558,6 +591,8 @@ class Integrity(unittest.TestCase):
                 args.longbench = False
                 args.continuation = doc_set == "source"
                 args.recall = [0, 344 if args.continuation else 216]
+            if on_policy:
+                cfg.update(route_audit=True, candidate_states=True)
             if choice_test:
                 cfg["choice_probe"] = True
             if segments:
@@ -639,6 +674,13 @@ class Integrity(unittest.TestCase):
                         "20s 12600s docker run", (stage / "run.sh").read_text()
                     )
                     self.assertIn("store_doc(output, row, pv_cfg)", code)
+                    self.assertEqual(
+                        code.count('label.startswith("pv-doc-")'), 3 if on_policy else 0
+                    )
+                    if on_policy:
+                        self.assertIn(
+                            "'candidate-shadow' if pv_cfg.get('candidate_states')", code
+                        )
                 if variant == "panel_prompt":
                     self.assertIn("longbench-32k-panel", code)
                     self.assertIn("panel-prompt.bin", code)

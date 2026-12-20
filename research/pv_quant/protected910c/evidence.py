@@ -1326,6 +1326,7 @@ def advance_runs(inputs, result, extended=False):
         "segment_diagnostic",
         "source_documents",
         "paired_documents",
+        "candidate_documents",
         "retrieval_documents",
         "qa",
         "recall",
@@ -1340,6 +1341,7 @@ def advance_runs(inputs, result, extended=False):
         assert guard_policy.checked(d["pv"]) == layers
         for tag, ref in (("inner_mid_sha", mid), ("inner_sha", tail)):
             assert d["pv"][tag] == ref["sha256"]["inner16"]
+        assert bool(d["pv"].get("candidate_states")) == (name == "candidate_documents")
         assert bool(d["pv"].get("guard_grid")) == (
             name.startswith("layer_") or name == "guard_grid"
         )
@@ -1384,6 +1386,16 @@ def advance_runs(inputs, result, extended=False):
             response[name] = audit.qa_results(inputs["qa_bf"], [d], inputs["manifest"])
         elif name in ("recall", "layer_recall"):
             response[name] = audit.retrieval(inputs["recall_bf"], [d])
+        elif name == "candidate_documents":
+            import document_proof
+            import layer_spread
+
+            assert extended and d["pv"]["shadow_guard"] and d["pv"]["candidate_states"]
+            response[name] = document_proof.summary(d, inputs["manifest"])
+            if prefix + "candidate_layers" in inputs:
+                response["candidate_spread"] = layer_spread.verify(
+                    inputs[prefix + "candidate_layers"], d, response[name]
+                )
         elif name == "paired_documents":
             import document_proof
             import layer_spread

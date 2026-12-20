@@ -136,7 +136,7 @@ DOCUMENT_PHASE = """
         for case,_,(prompt,_,meta) in input_rows(ranges):
             ids = prompt
             assert len(ids) == 32768 and token_hash(ids) == meta["sha256"]
-            enable(engine,'flagos_select_pv','shadow')
+            enable(engine,'flagos_select_pv','candidate-shadow' if pv_cfg.get('candidate_states') else 'shadow')
             before = get_test_workers("arg_cache")
             sample = run(candidate, f"pv-doc-{case}")
             proofs = validate("shadow")
@@ -975,6 +975,19 @@ def patch(m, stage, args, cfg):
             patch_sensitive(
                 m, b, d, qa=bool(args.recall), last_float=47 in cfg["float_layers"]
             )
+    if cfg.get("candidate_states"):
+        # The final layer is protected for all three contexts. Require the
+        # serving worker to report the binary whose output it passed onward.
+        for condition, target in (
+            ('"pv16" if label.startswith("pv-int8-") else "f16"', "control16"),
+            ('"pv" if label.startswith("pv-int8-") and 24576 in', "control"),
+            ('"pv" if label.startswith("pv-int8-") and 32768 in', "control"),
+        ):
+            m.replace_once(
+                b,
+                condition,
+                f'"{target}" if label.startswith("pv-doc-") else ' + condition,
+            )
     if cfg.get("guard_grid"):
         patch_guard_grid(m, b, d, scoring=bool(args.recall))
     if cfg.get("choice_probe"):
@@ -1140,6 +1153,11 @@ def main():
         help="Compare C8, four or eight protected layers, and eight plus exact C8 layer 2. Use --rounds 24 or untimed scoring.",
     )
     cli.add_argument(
+        "--candidate-states",
+        action="store_true",
+        help="Untimed LongBench audit. Propagate candidate outputs and run C8 on the same layer inputs.",
+    )
+    cli.add_argument(
         "--pair-protection",
         action="store_true",
         help="Untimed shadow only. Replay both modes on the same QKV on all eight protected layers.",
@@ -1182,6 +1200,17 @@ def main():
     ):
         cli.error(
             "Choose one observation mode with --outer-eight --four-way --rounds 24, without other diagnostics"
+        )
+    if args.candidate_states and not (
+        args.outer_eight
+        and args.longbench
+        and args.document_check
+        and args.all_documents
+        and args.route_audit
+        and not args.pair_protection
+    ):
+        cli.error(
+            "--candidate-states is only for the full eight-layer document audit without paired controls"
         )
     if args.pair_protection and not (
         args.outer_eight
@@ -1537,6 +1566,8 @@ def main():
             cases = list(range(total))
             cfg["all_documents"] = True
             cfg["route_audit"] = args.route_audit
+            if args.candidate_states:
+                cfg["candidate_states"] = True
             if args.pair_protection:
                 cfg["pair_protection"] = True
             shutil.copyfile(HERE / "document_proof.py", stage / "document_proof.py")

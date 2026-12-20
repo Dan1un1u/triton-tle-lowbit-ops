@@ -1,4 +1,4 @@
-"""Per-layer, fixed-state audit of all 32K task prompts. No model answers are scored here."""
+"""Same-input audits along frozen or candidate trajectories. No task answers are scored."""
 
 import argparse
 import json
@@ -166,13 +166,26 @@ def check_routes(x):
     return plus, minus
 
 
+def propagate(output, candidate, record, binary):
+    """The two measurements finish before output becomes the next layer's input."""
+    import torch
+
+    assert output.shape == candidate.shape and output.dtype == candidate.dtype
+    assert output.data_ptr() != candidate.data_ptr()
+    output.copy_(candidate)
+    assert torch.equal(output, candidate)
+    record["propagated_sha"] = binary
+
+
 def _check_worker(r, pv, seen):
     assert r["rank"] in (0, 1) and r["rank"] not in seen and r["mode"] == "shadow"
     seen.add(r["rank"])
     assert len(r["hits"]) == len(r["checks"]) == len(SITES)
     assert {(i, c) for i, c, _ in r["hits"]} == SITES
     assert {(x["layer"], x["context"]) for x in r["checks"]} == SITES
+    used = {(x["layer"], x["context"]): x.get("propagated_sha") for x in r["checks"]}
     for layer, context, binary in r["hits"]:
+        assert used[layer, context] == (binary if pv.get("candidate_states") else None)
         key = "mid_sha" if context == 16384 else "sha"
         if layer in pv["float_layers"]:
             key = "inner_" + key
@@ -216,6 +229,8 @@ def digest_case(row, cfg):
             groups[x["context"]].append(dict(x, rank=w["rank"]))
     assert seen == {0, 1}
     out = {k: v for k, v in row.items() if k != "proofs"}
+    if cfg.get("candidate_states"):
+        out["candidate_forwards"] = sum(len(items) for items in groups.values())
     out["groups"] = {}
     for ctx, items in groups.items():
         assert len(items) == 96
@@ -317,6 +332,12 @@ def summary(data, manifest):
         assert row["graph_replays"] == 127
         assert set(row["groups"]) == {str(c) for c in CONTEXTS}
     answer = {"prompts": len(rows)}
+    if cfg.get("candidate_states"):
+        assert (
+            cfg["outer_eight"] and cfg["route_audit"] and not cfg.get("pair_protection")
+        )
+        assert all(r["candidate_forwards"] == 288 for r in rows)
+        answer["candidate_forwards"] = sum(r["candidate_forwards"] for r in rows)
     for ctx in CONTEXTS:
         key = str(ctx)
         parts = [r["groups"][key] for r in rows]

@@ -11,13 +11,22 @@ HERE = Path(__file__).resolve().parent
 CFG = json.loads((HERE / "pv_config.json").read_text())
 SPEC = CFG["name"]
 MODE = "frozen"
+CANDIDATE_STATES = False
 HITS = []
 CHECKS = []
 PACKED_LAYERS = []
 
 
 def select(mode):
-    global MODE
+    global MODE, CANDIDATE_STATES
+    # Only expose the candidate during explicit, untimed document checks.
+    # The engine's preflight continues to propagate the frozen C8 output.
+    CANDIDATE_STATES = mode == "candidate-shadow"
+    if CANDIDATE_STATES:
+        assert CFG["candidate_states"] and CFG["all_documents"] and CFG["shadow_guard"]
+        assert CFG["outer_eight"] and CFG["route_audit"] and CFG["no_expand"]
+        assert not CFG.get("pair_protection")
+        mode = "shadow"
     if mode in ("direct", "cached8"):
         assert CFG.get("teacher") and CFG.get("no_expand")
         if mode == "cached8":
@@ -349,6 +358,11 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
 
         row["frozen_output_sha256"] = digest(ref)
         row["candidate_output_sha256"] = digest(pred)
+    if CANDIDATE_STATES:
+        assert MODE == "shadow" and CFG["all_documents"]
+        from document_proof import propagate
+
+        propagate(output, buf, row, shared.binary_ids[custom])
     CHECKS.append(row)
     print(
         "PV_SHADOW",
@@ -360,4 +374,4 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
         row["flag_diff"],
         flush=True,
     )
-    return output, base
+    return output, custom if CANDIDATE_STATES else base
