@@ -245,7 +245,27 @@ def main():
         choices=list(vector_study.CASES),
         help="Add bit-exact Vector scheduling probes to a standalone orbit run.",
     )
+    args.add_argument(
+        "--layer-order",
+        type=int,
+        default=0,
+        metavar="ROUNDS",
+        help="Replay 48 complete graphs per timing sample including the eight protected layers.",
+    )
     opts = args.parse_args()
+    if opts.layer_order:
+        n = 5 + len(opts.vector_study or [])
+        if (
+            opts.thresholds != "orbit"
+            or opts.panel
+            or opts.phase_controls
+            or opts.fixed_control
+            or not n <= opts.layer_order <= 50
+            or opts.layer_order % n
+        ):
+            args.error(
+                "Layer order needs balanced complete orbit replay groups (at most 50)."
+            )
     if opts.vector_study and (
         opts.thresholds != "orbit"
         or opts.phase_controls
@@ -363,6 +383,10 @@ def main():
         if opts.profile
         else [],
     }
+    if opts.layer_order:
+        import layer_order
+
+        cfg.update(layer_order=opts.layer_order, order_source=layer_order.signature())
     if opts.thresholds != phase_policy.DEFAULT:
         cfg.update(
             thresholds=opts.thresholds,
@@ -513,6 +537,8 @@ def main():
     launcher = stage / "run-replay.sh"
     for name in [
         "sweep_device.py",
+        "guard_policy.py",
+        "layer_order.py",
         "center_runtime.py",
         "phase_policy.py",
         "phase_pages.py",

@@ -1954,6 +1954,16 @@ def collect(inputs, complete):
             ctx = int(key.split("_")[2])
             assert ctx in (16384, 24576, 32768)
             result[key] = vector_study.proof(inputs, key, ctx)
+        if key.startswith("layer_order_") or (
+            key.startswith("vector_study_") and inputs[key]["config"].get("layer_order")
+        ):
+            import layer_order
+
+            ctx = int(key.split("_")[2])
+            assert ctx in (16384, 24576, 32768)
+            result.setdefault("layer_order", {})[key] = layer_order.validate(
+                inputs, key, ctx
+            )
     failures = {k[6:]: v for k, v in inputs.items() if k.startswith("abort_")}
     if failures:
         result["failed_prechecks"] = failures

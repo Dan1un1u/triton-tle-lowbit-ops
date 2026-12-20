@@ -246,6 +246,19 @@ def run(rank, out, report, bins):
             cann_ready, cann_update = full_context_cann_calls(replay)
         captured["cann"] = capture(cann_update)
     times = graph_samples(captured, CFG["rounds"])
+    if CFG.get("layer_order"):
+        import layer_order
+
+        record["layer_order"] = layer_order.measure(
+            BASELINE, CFG, captured, graph_samples
+        )
+        for name in (BASELINE, "inner16", "pv8", *CFG.get("vector_study", ())):
+            assert outputs[name].cpu().equal(verified[name]), (
+                rank,
+                "layer_order",
+                name,
+            )
+        print("ORDER", rank, record["layer_order"]["calls"], flush=True)
     if CFG.get("ready"):
         inputs_ready = {
             name: capture(

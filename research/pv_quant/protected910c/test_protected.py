@@ -772,6 +772,44 @@ class Integrity(unittest.TestCase):
         del docs["orbit_real_tail_torch"]
         self.assertIsNone(check(docs, "orbit"))
 
+    def test_balanced_layer_order(self):
+        import layer_order
+
+        def samples(functions, rounds):
+            names = tuple(functions)
+            for i in range(rounds):
+                s = i % len(names)
+                for k in names[s:] + names[:s]:
+                    functions[k]()
+            return {k: [480.0] * rounds for k in names}
+
+        calls = []
+        graphs = {
+            k: (lambda k=k: calls.append(k))
+            for k in ("s8", "pv8", "inner16", "cann", "shift")
+        }
+        cfg = {
+            "layer_order": 12,
+            "order_source": layer_order.signature(),
+            "vector_study": ["shift"],
+        }
+        report = layer_order.measure("s8", cfg, graphs, samples)
+        self.assertEqual(report["calls"]["inner16"], 12 * (48 + 8 + 8))
+        self.assertEqual(report["calls"]["pv8"], 12 * (48 + 40))
+        self.assertEqual(report["calls"]["shift"], 12 * 40)
+        self.assertEqual(
+            calls[4 * 48 : 5 * 48], ["inner16"] * 2 + ["pv8"] * 40 + ["inner16"] * 6
+        )
+        self.assertEqual(sum(report["calls"].values()), 12 * 6 * 48)
+        plans = layer_order.policies("s8", ["shift"])
+        with self.assertRaises(AssertionError):
+            layer_order.check(report, plans, 11)
+        report["plans"]["guard"][47] = "pv8"
+        with self.assertRaises(AssertionError):
+            layer_order.check(report, plans, 12)
+        with self.assertRaises(KeyError):
+            layer_order.measure("f16", cfg, graphs, samples)
+
     def test_vector_probes_leave_p_and_denominator_intact(self):
         import phase_pages
         import vector_study as v
