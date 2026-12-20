@@ -479,6 +479,25 @@ def scoring_grid(runs):
     return enabled
 
 
+def trial_arms(runs):
+    """All natural generations in one comparison must share the same policy."""
+    spec = runs[0]["pv"].get("vector_trial")
+    for run in runs:
+        cfg = run["pv"]
+        assert spec == cfg.get("vector_trial")
+        if spec:
+            assert not cfg.get("guard_grid") and not cfg.get("score_grid")
+            assert cfg["outer_eight"] and cfg["thresholds"] == "orbit"
+            assert guard_policy.checked(cfg) == list(guard_policy.OUTER_EIGHT)
+            for tag, base in (("phase", "sha"), ("phase16", "mid_sha")):
+                assert spec[tag]["sha"] not in (cfg[base], cfg["inner_" + base])
+    if spec:
+        import vector_pair
+
+        return list(vector_pair.ARMS)
+    return None
+
+
 def check_protection(sample, name, layers, grid):
     """Report exact C8 reuses separately from new FP16-PV calls on both ranks."""
     if grid:
@@ -488,7 +507,13 @@ def check_protection(sample, name, layers, grid):
         original = 3 if name == "keep2" else 0
         assert sample["frozen_calls"] == [original, original]
     else:
-        fp = {"frozen": 0, "inner16": 144, "int8": 0, "guard": 3 * len(layers)}[name]
+        fp = {
+            "frozen": 0,
+            "inner16": 144,
+            "int8": 0,
+            "guard": 3 * len(layers),
+            "trial": 3 * len(layers),
+        }[name]
     assert sample["floating_calls"] == [fp, fp]
 
 
@@ -518,6 +543,8 @@ def retrieval(bf, runs, expected=216):
     if layers_grid:
         assert guard
         modes = ["bf16", *guard_policy.GRID]
+    if trial := trial_arms(runs):
+        modes = ["bf16", *trial]
     orders = list(permutations(modes[1:]))
     for run in runs:
         assert run["pv"]["benchmark"] == "retrieval"
@@ -754,6 +781,7 @@ def qa_results(bf, runs, manifest):
     layers_grid = scoring_grid(runs)
     if layers_grid:
         arms = list(guard_policy.GRID)
+    arms = trial_arms(runs) or arms
     orders = list(permutations(arms))
     rows = []
     for rec in sorted(comparisons, key=lambda x: x["case"]):
@@ -848,6 +876,7 @@ def text_results(bf, d, metadata):
     layers_grid = scoring_grid([d])
     if layers_grid:
         arms = list(guard_policy.GRID)
+    arms = trial_arms([d]) or arms
     orders = list(permutations(arms))
     scored = {k: [] for k in ["bf16"] + arms}
     for i, key in enumerate(docs):
@@ -914,7 +943,7 @@ def text_results(bf, d, metadata):
             ("wide", "int8"),
             ("wide", "matched"),
         ]
-    if layers_grid:
+    if layers_grid or "trial" in arms:
         all_arms = ["bf16", *arms]
         pairs = [(a, b) for i, a in enumerate(all_arms) for b in all_arms[:i]]
     for left, right in pairs:

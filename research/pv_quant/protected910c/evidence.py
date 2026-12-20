@@ -1968,7 +1968,7 @@ def collect(inputs, complete):
                 inputs, key, ctx
             )
     for key in inputs:
-        if key.startswith("trial_") and not key.endswith("_layers"):
+        if key.startswith("trial_") and not key.endswith(("_layers", "_events")):
             result.setdefault("scheduling", {})[key] = trial_evidence(
                 inputs, result, key
             )
@@ -2042,6 +2042,17 @@ def trial_evidence(inputs, result, key):
             evidence["spread"] = layer_spread.verify(
                 inputs[spread], d, evidence["accuracy"]
             )
+    elif key.endswith(("_qa", "_text", "_recall")):
+        assert not cfg.get("choice_probe") and not cfg.get("observe_segments")
+        assert audit.trial_arms([d]) == list(vector_pair.ARMS)
+        assert d["retrieval_completed"]
+        if key.endswith("_qa"):
+            scores = audit.qa_results(inputs["qa_bf"], [d], inputs["manifest"])
+        elif key.endswith("_recall"):
+            scores = audit.retrieval(inputs["recall_bf"], [d])
+        else:
+            scores = audit.text_results(inputs["text_bf16"], d, inputs["text_manifest"])
+        evidence["scores"] = scores
     else:
         assert not cfg.get("all_documents") and not cfg.get("observe_segments")
         ref = inputs["orbit_timing"]

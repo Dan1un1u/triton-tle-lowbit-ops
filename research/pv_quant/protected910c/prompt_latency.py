@@ -60,7 +60,7 @@ def align(bf, run, bf_log, run_log):
     assert len(bf["retrieval"]) == len(bf_log) == n
     assert len(run_log) == 4 * n
     grid = audit.scoring_grid([run])
-    modes = guard_policy.GRID if grid else CANDIDATES
+    modes = guard_policy.GRID if grid else audit.trial_arms([run]) or CANDIDATES
     values = {arm: [] for arm in ("bf16", *modes)}
     first = []
     for i, row in enumerate(rows):
@@ -106,6 +106,13 @@ def summarize(bf, run, bf_log, run_log):
                 base[i] - candidate[i] for i in range(n) if not first[i]
             ),
         }
+        if "trial" in times:
+            trial = times["trial"]
+            phases[phase].update(
+                trial_vs_c8=audit.latency(base, trial),
+                guard_vs_trial_ms=audit.latency(candidate, trial),
+                trial_vs_inner_ms=audit.latency(times["inner16"], trial),
+            )
         if "inner16" in times:
             phases[phase]["inner16_minus_guard_ms"] = median(
                 x - y for x, y in zip(times["inner16"], candidate)
@@ -126,6 +133,14 @@ def summarize(bf, run, bf_log, run_log):
 def collect(inputs):
     out = {}
     for control, trial in (
+        *(
+            (
+                ("qa_bf" if k.endswith("_qa_events") else "recall_bf"),
+                k.removesuffix("_events"),
+            )
+            for k in inputs
+            if k.startswith("trial_") and k.endswith(("_qa_events", "_recall_events"))
+        ),
         ("qa_bf", "diagnostic_qa"),
         ("qa_bf", "advance_qa"),
         ("recall_bf", "advance_recall"),

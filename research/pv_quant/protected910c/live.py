@@ -1268,6 +1268,11 @@ def main():
         and (
             (args.rounds == 24 and not args.document_check)
             or (
+                not args.rounds
+                and not args.document_check
+                and (args.longbench or args.continuation or args.recall == [0, 216])
+            )
+            or (
                 args.document_check
                 and args.all_documents
                 and args.route_audit
@@ -1276,7 +1281,7 @@ def main():
         )
     ):
         cli.error(
-            "--vector-trial needs an isolated orbit eight-layer timing or full document check"
+            "--vector-trial needs eight-layer orbit timing, full scoring or a document check"
         )
     if args.paired_phases and not (
         args.thresholds == "orbit"

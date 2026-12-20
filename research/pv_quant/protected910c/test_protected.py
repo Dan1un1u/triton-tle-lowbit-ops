@@ -135,6 +135,33 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             vector_lanes.verify(cfg)
 
+    def test_trial_requires_protected_scoring(self):
+        cfg = {
+            "outer_eight": True,
+            "float_layers": [0, 1, *range(42, 48)],
+            "thresholds": "orbit",
+            "sha": "old",
+            "mid_sha": "old16",
+            "inner_sha": "fp",
+            "inner_mid_sha": "fp16",
+            "vector_trial": {"phase": {"sha": "new"}, "phase16": {"sha": "new16"}},
+        }
+        self.assertEqual(
+            audit.trial_arms([{"pv": cfg}]), ["frozen", "inner16", "trial", "guard"]
+        )
+        audit.check_protection(
+            {"floating_calls": [24, 24]}, "trial", cfg["float_layers"], False
+        )
+        with self.assertRaises(AssertionError):
+            audit.check_protection(
+                {"floating_calls": [0, 0]}, "trial", cfg["float_layers"], False
+            )
+        with self.assertRaises(AssertionError):
+            audit.trial_arms([{"pv": cfg}, {"pv": {}}])
+        cfg["vector_trial"]["phase16"]["sha"] = "old16"
+        with self.assertRaises(AssertionError):
+            audit.trial_arms([{"pv": cfg}])
+
     def test_vector_pair_hits(self):
         import vector_pair
 
@@ -1102,6 +1129,9 @@ class Integrity(unittest.TestCase):
             "trace_segments",
             "vector_timing",
             "vector_documents",
+            "vector_qa",
+            "vector_text",
+            "vector_recall",
             "layer_grid",
             "layer_question",
             "choice_test",
@@ -1130,9 +1160,16 @@ class Integrity(unittest.TestCase):
             "qgrid",
             "tgrid",
         ):
-            vector = variant in ("vector_timing", "vector_documents")
+            vector = variant.startswith("vector_")
+            vector_recall = variant == "vector_recall"
             if vector:
-                variant = "ext_four" if variant == "vector_timing" else "ext_all4"
+                variant = {
+                    "vector_timing": "ext_four",
+                    "vector_documents": "ext_all4",
+                    "vector_qa": "ext_qa4",
+                    "vector_text": "ext_text4",
+                    "vector_recall": "ext_qa4",
+                }[variant]
             paired_phases = variant == "paired_phases"
             if paired_phases:
                 variant = "format_shadow"
@@ -1212,6 +1249,9 @@ class Integrity(unittest.TestCase):
             if on_policy:
                 cfg.update(route_audit=True, candidate_states=True)
             if vector:
+                if vector_recall:
+                    args.longbench = False
+                    args.recall = [0, 216]
                 cfg["vector_trial"] = {"phase": {"sha": "trial"}}
                 if not natural:
                     args.rounds = 24
@@ -1293,7 +1333,7 @@ class Integrity(unittest.TestCase):
                         code.count('label.startswith(("pv-guard-", "pv-keep2-"))'), 3
                     )
                     self.assertIn('1 if label.startswith("pv-keep2-")', code)
-                elif vector and variant == "four":
+                elif vector and variant != "all4":
                     self.assertIn("modes = vector_pair.ARMS", code)
                     self.assertIn("vector_pair.expected(pv_cfg,mode,i,c)", code)
                     self.assertEqual(
@@ -1352,7 +1392,7 @@ class Integrity(unittest.TestCase):
                 self.assertEqual(
                     "i in pv_cfg['float_layers']" in code,
                     not layer_grid
-                    and not (vector and variant == "four")
+                    and not (vector and variant != "all4")
                     and variant in ("four", "gate", "qa4", "doc4", "all4", "text4"),
                 )
                 self.assertEqual('print("SCORE4"' in code, variant == "qgrid")
