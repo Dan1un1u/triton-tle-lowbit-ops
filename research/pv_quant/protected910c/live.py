@@ -586,7 +586,7 @@ def patch_sensitive(m, bench, dispatcher, *, qa):
     )
 
 
-def prepare_prompt(folder, stage):
+def prepare_prompt(folder, stage, case=None):
     from longbench import TOKENS, check
     from run import REPORTS
     from run import digest as file_digest
@@ -596,6 +596,9 @@ def prepare_prompt(folder, stage):
     rows = check(root)
     assert len(rows) == 387
     digest, idx = min((row["sha256"], i) for i, row in enumerate(rows))
+    if case is not None:
+        assert 0 <= case < len(rows)
+        idx, digest = case, rows[case]["sha256"]
     with (root / "inputs.bin").open("rb") as stream:
         stream.seek(TOKENS.size * idx)
         raw = stream.read(TOKENS.size)
@@ -1026,7 +1029,21 @@ def main():
         type=Path,
         help="Export one 32K prompt chosen by input hash, after the pinned calibration. No timings.",
     )
+    cli.add_argument(
+        "--real-case",
+        type=int,
+        help="Explicit index for a separate diagnostic capture. Requires --real-panel.",
+    )
+    cli.add_argument(
+        "--route-audit",
+        action="store_true",
+        help="Diagnostic only. Separate internal rejection bits, effective tile decisions and output error on all 387 prompts.",
+    )
     args = cli.parse_args()
+    if args.route_audit and not args.all_documents:
+        cli.error("--route-audit requires --all-documents")
+    if args.real_case is not None and not args.real_panel:
+        cli.error("--real-case requires --real-panel")
     if args.real_panel:
         if (
             not args.mid
@@ -1265,7 +1282,7 @@ def main():
     if args.shift:
         cfg["shift"] = True
     if args.real_panel:
-        cfg.update(prepare_prompt(args.real_panel, stage))
+        cfg.update(prepare_prompt(args.real_panel, stage, args.real_case))
     if args.continuation:
         from continuation import FORMAT
 
@@ -1321,6 +1338,7 @@ def main():
         if args.all_documents:
             cases = list(range(total))
             cfg["all_documents"] = True
+            cfg["route_audit"] = args.route_audit
             shutil.copyfile(HERE / "document_proof.py", stage / "document_proof.py")
         cfg["documents"] = cases
         if args.four_way:

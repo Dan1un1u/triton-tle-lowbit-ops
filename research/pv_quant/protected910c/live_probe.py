@@ -217,7 +217,13 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
         # Only the untimed shadow run. Limit host copies, using independent
         # FP32 CPU checks on layer zero and on all risky tensors.
         assert CFG["shadow_guard"] and not CFG.get("score_grid")
-        d, n, exact, cpu_delta = measure(output, buf, rows, layer == 0)
+        diverged = not torch.equal(flags, candidate)
+        if diverged and CFG.get("route_audit"):
+            common = reject & ~flags.all(1)
+            rows = (
+                common.view(8, 128).T.repeat_interleave(64, 0).repeat_interleave(2, 1)
+            )
+        d, n, exact, cpu_delta = measure(output, buf, rows, layer == 0 or diverged)
     else:
         ref = _cpu(output).float()
         pred = _cpu(buf).float()
@@ -241,6 +247,12 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
     }
     if CFG.get("all_documents"):
         row["cpu_l2_delta"] = cpu_delta
+        if CFG.get("route_audit"):
+            from document_proof import routing
+
+            row["routes"] = routing(flags, candidate, d, n)
+            if row["flag_diff"]:
+                print("PV_ROUTE_DIFF", rank, layer, context, row["routes"], flush=True)
     if CFG.get("score_grid") and context != 16384:
         # Keep the narrow frozen output as the only input to the next layer.
         # Additional same-score comparisons happen only in the untimed shadow.

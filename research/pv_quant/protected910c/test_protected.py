@@ -530,6 +530,35 @@ class NaturalTiming(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec("torch"), "CPU torch required")
 class Arithmetic(unittest.TestCase):
+    def test_subflags_can_differ_without_changing_fallback(self):
+        import torch
+
+        old = torch.ones((1024, 2), dtype=torch.bool)
+        old[0, 0] = False
+        old[-1, 1] = False
+        new = old.clone()
+        new[0, 1] = False
+        new[128, 0] = False
+        new[-1, 1] = True
+        d = torch.zeros((8192, 16))
+        n = torch.ones_like(d)
+        d[1, 2] = 2
+        d[-1, -1] = 3
+        report = document_proof.routing(old, new, d, n)
+        self.assertEqual([a["sq_error"] for a in report["diffs"]], [0, 2, 3])
+        row = {
+            "routes": report,
+            "cpu_l2_delta": 0.0,
+            "flag_diff": 3,
+            "rejects": 2,
+            "rejection_exact": True,
+        }
+        self.assertEqual(document_proof.check_routes(row), (1, 1))
+        with self.assertRaises(AssertionError):
+            document_proof.check_routes(dict(row, rejection_exact=False))
+        with self.assertRaises(AssertionError):
+            document_proof.check_routes(dict(row, cpu_l2_delta=None))
+
     def test_shadow_reduction_includes_end_of_each_half(self):
         import torch
 

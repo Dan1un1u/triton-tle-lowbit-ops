@@ -58,6 +58,67 @@ def measure(ref, pred, selected, calibrate):
     return d, n, exact, difference
 
 
+def routing(base, candidate, d, n):
+    """Report actual differences on the 64-query, two-head guard units."""
+    assert base.shape == candidate.shape and base.shape[0] == 1024
+    assert d.shape == n.shape == (8192, 16)
+    result = {
+        "frozen_rejects": int((~base.all(1)).sum()),
+        "bits": base.shape[1],
+        "diffs": [],
+    }
+    for idx in (base != candidate).any(1).nonzero().flatten().tolist():
+        pair, block = divmod(idx, 128)
+        sl = (slice(64 * block, 64 * (block + 1)), slice(2 * pair, 2 * pair + 2))
+        a, b = d[sl], n[sl]
+        assert b.sum() > 0
+        result["diffs"].append(
+            {
+                "tile": idx,
+                "frozen_ok": base[idx].tolist(),
+                "candidate_ok": candidate[idx].tolist(),
+                "sq_error": float(a.sum()),
+                "sq_norm": float(b.sum()),
+                "tile_l2": float((a.sum() / b.sum()).sqrt()),
+                "row_max": float((a / b.clamp_min(1e-30)).sqrt().max()),
+            }
+        )
+    return result
+
+
+def check_routes(x):
+    """All accepted and all divergent outputs enter the same full-tensor error."""
+    v = x["routes"]
+    details = v["diffs"]
+    assert v["bits"] > 0 and x["rejection_exact"]
+    assert len({p["tile"] for p in details}) == len(details)
+    diff = plus = minus = 0
+    for record in details:
+        assert 0 <= record["tile"] < 1024
+        a, b = record["frozen_ok"], record["candidate_ok"]
+        assert len(a) == len(b) == v["bits"] and a != b
+        assert all(type(bit) is bool for bit in a + b)
+        diff += sum(i != j for i, j in zip(a, b))
+        assert record["sq_norm"] > 0 and record["sq_error"] >= 0
+        assert math.isclose(
+            record["tile_l2"],
+            math.sqrt(record["sq_error"] / record["sq_norm"]),
+            rel_tol=1e-5,
+            abs_tol=1e-7,
+        )
+        if all(a) and not all(b):
+            plus += 1
+        elif not all(a) and all(b):
+            minus += 1
+        else:
+            assert record["sq_error"] == 0
+    assert diff == x["flag_diff"]
+    assert v["frozen_rejects"] + plus - minus == x["rejects"]
+    if diff:
+        assert x["cpu_l2_delta"] is not None
+    return plus, minus
+
+
 def _check_worker(r, pv, seen):
     assert r["rank"] in (0, 1) and r["rank"] not in seen and r["mode"] == "shadow"
     seen.add(r["rank"])
@@ -96,7 +157,10 @@ def digest_case(row, cfg):
                 abs_tol=1e-7,
             )
             assert len(x["heads"]) == 16 and all(math.isfinite(h) for h in x["heads"])
-            assert x["rejection_exact"] and x["flag_diff"] == 0
+            if cfg.get("route_audit"):
+                check_routes(x)
+            else:
+                assert x["rejection_exact"] and x["flag_diff"] == 0
             if x["rejects"] or x["l2"] >= 0.008001 or max(x["heads"]) >= 0.009001:
                 assert x["cpu_l2_delta"] is not None
             groups[x["context"]].append(dict(x, rank=w["rank"]))
@@ -125,6 +189,23 @@ def digest_case(row, cfg):
             cpu_checks=sum(x["cpu_l2_delta"] is not None for x in items),
             max_delta=max((x["cpu_l2_delta"] or 0) for x in items),
         )
+        if cfg.get("route_audit"):
+            report = out["groups"][str(ctx)]
+            report["flag_differences"] = sum(x["flag_diff"] for x in items)
+            report["frozen_fallback_tiles"] = sum(
+                x["routes"]["frozen_rejects"] for x in items
+            )
+            report["different"] = [
+                {
+                    "at": idx(x),
+                    "l2": x["l2"],
+                    "extra": check_routes(x)[0],
+                    "fewer": check_routes(x)[1],
+                    "tiles": x["routes"]["diffs"],
+                }
+                for x in items
+                if x["flag_diff"]
+            ]
     return out
 
 
@@ -182,6 +263,26 @@ def summary(data, manifest):
             "cpu_checks": sum(x["cpu_checks"] for x in parts),
             "max_cpu_l2_delta": max(x["max_delta"] for x in parts),
         }
+        if cfg.get("route_audit"):
+            affected = [q for p in parts for q in p["different"]]
+            extra = sum(q["extra"] for q in affected)
+            fewer = sum(q["fewer"] for q in affected)
+            old = sum(p["frozen_fallback_tiles"] for p in parts)
+            assert old + extra - fewer == answer[key]["fallback_tiles"]
+            answer[key]["routing"] = {
+                "affected_outputs": len(affected),
+                "different_outputs": sum(q["extra"] + q["fewer"] > 0 for q in affected),
+                "flag_differences": sum(p["flag_differences"] for p in parts),
+                "frozen_fallback_tiles": old,
+                "extra": extra,
+                "fewer": fewer,
+                "tile_count": answer[key]["n"] * 1024,
+                "worst_changed_tile_pct": 100
+                * max((a["tile_l2"] for q in affected for a in q["tiles"]), default=0),
+                "worst_affected_output_pct": 100
+                * max((q["l2"] for q in affected), default=0),
+                "strict_flags_match": not affected,
+            }
     return answer
 
 
