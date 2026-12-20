@@ -134,3 +134,24 @@ python3 -B repair_model_audit.py --paired --path "$out/panel.json" \
     --live "$(field PAIRED fix_panel)/c8-result.json" "${ma[5]}"
 python3 -B repair_model_audit.py --paired --path diagnostics/repair/panel.json
 ```
+
+## 从 64 题扩展到 387 题
+
+上述 64 条包含四个开发用例，其中有一条触发了全部长文中最多的 278 个异常块。为了检查 P95 改善是否由少数输入造成，先保留这 64 条，再按照同一四路次序覆盖其余 323 条。原 64 条在总数内只计一次。所有题目都属于之前已使用的长文集，因此也列出新覆盖的子集，不将它称为新测试集。每种实现每题独立生成一次。所有 P95 均沿用 NumPy 默认线性分位数，区间以完整问题为单位配对抽样，保留同题四路的关联。P95 差值先各算一个分位数再相减。
+
+在前面的会话继续执行。最后一组只有三条，用生成脚本固定这个数量和文件名，其余初始化、派发、计时和评分逻辑与 64 题组相同。生成的文件需与 `repair_panel.py` 放在同一独立工作目录中。请使用新的工作副本，避免覆盖已完成的测量。
+
+```bash
+python3 -B repair_grid.py --make-tail repair_tail.py
+for i in 0 1 2 3 4 6; do
+    name=$(printf 'repair_%02d' "$i")
+    driver=repair_panel.py
+    if [[ $i == 6 ]]; then driver=repair_tail.py; fi
+    run_case "$name" "$driver" "$three" "$six" --mid "$middle" \
+        --board "$board" --natural --no-expand --rounds 0 \
+        --longbench "$out/lb32/block0$i.json" --span 1 --reps 1
+    python3 -B repair_grid.py --block "$i" --folder "$out/repair_grid" \
+        --live "$(field PAIRED "$name")/c8-result.json" "${ma[$i]}"
+done
+python3 -B repair_grid.py --pilot "$out/panel.json" --folder "$out/repair_grid"
+```
