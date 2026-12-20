@@ -1107,21 +1107,40 @@ def real_reference(inputs, typ, layers, source="real_"):
     )
 
 
-def fixed_replay(inputs, key):
+def fixed_replay(inputs, key, variant=None):
     """Never use the fixed-gain speed probe as the accuracy reference."""
     import guard_policy
 
-    trial = inputs[key]
-    base = inputs["advance_32768"]
+    prefix = variant + "_" if variant else ""
+    trial = inputs[prefix + key]
+    base = inputs[(prefix or "advance_") + "32768"]
     archive = archived_deep_control(base)
     cfg = trial["config"]
+    if variant:
+        import phase_pages
+
+        phase_pages.validate(cfg)
+        assert cfg["thresholds"] == variant
+        for attr in (
+            "thresholds",
+            "threshold_source",
+            "threshold_sha256",
+            "page_source",
+        ):
+            assert cfg[attr] == base["config"][attr]
     deep = archive["binary_sha256"]["paged_int8_pv"]
     assert cfg["fixed_control"] == deep and cfg["advance_tiles"]
     assert cfg["contexts"] == [32768] and not cfg["wide"] and not cfg["mid"]
     assert cfg["names"] == ["pv8", "inner16", "prior8", "prior16", "deep"]
     assert trial["completed"] and cfg["board"] == base["config"]["board"]
     assert cfg["center_sha256"] == base["config"]["center_sha256"]
-    assert trial["sha256"] == {**base["sha256"], "deep": deep}
+    # The timed page campaign additionally holds three comparison tables.
+    # Only its main path, two v2 checks and FP16 PV are used here.
+    hashes = base["sha256"].copy()
+    if variant:
+        for label in base["config"].get("phase_controls", {}):
+            hashes.pop(label)
+    assert trial["sha256"] == {**hashes, "deep": deep}
     if key == "fixed_timing":
         assert cfg["standalone_context"] == 32768 and cfg["rounds"] == 48
         assert cfg["vendor"] and cfg["ready"]
@@ -1167,7 +1186,7 @@ def fixed_replay(inputs, key):
         return result
 
     assert key == "fixed_real" and not cfg["vendor"] and cfg["panel_rounds"] == 6
-    ref = inputs["real_tail_panel"]
+    ref = inputs[prefix + "real_tail_panel"]
     assert cfg["panel"] == ref["config"]["panel"]
     source = {
         (r["rank"], r["layer"]): r for r in ref["records"] if r["context"] == 32768
@@ -1827,6 +1846,9 @@ def collect(inputs, complete):
         summary = result[name] = advance_runs(
             inputs, result, extended=True, variant=name
         )
+        for key in ("fixed_timing", "fixed_real"):
+            if name + "_" + key in inputs:
+                summary[key] = fixed_replay(inputs, key, name)
         if name + "_base" in inputs and name + "_validation" in inputs:
             records = {
                 **inputs,
