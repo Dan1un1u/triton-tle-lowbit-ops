@@ -2,11 +2,11 @@
 
 import math
 
-import affine_issue
 import audit
 import guard_policy
 import phase_audit
 import phase_pages
+import schedule_variants
 import vector_study
 
 
@@ -62,7 +62,7 @@ def collect(inputs, result):
             assert cfg["thresholds"] == "orbit" and cfg["export"] and cfg["export_all"]
             assert not cfg.get("phase_controls") and not cfg["extra_panels"]
             assert not cfg["diagnose"] and cfg["advance_tiles"]
-            affine_issue.verify(cfg | {"standalone_context": max(contexts)})
+            schedule_variants.verify(cfg | {"standalone_context": max(contexts)})
             phase_pages.validate(cfg)
             for prop in (
                 "board",

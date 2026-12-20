@@ -21,6 +21,8 @@ CASES = {
 
 # Row count, column-first issue, optional overlay selected in CASES.
 BATCHES = {
+    "batch8": (8, False, None),
+    "batch16": (16, False, None),
     "batch_even4": (4, False, "mix_even"),
     "batch_even8": (8, False, "mix_even"),
     "batch_plus4": (4, False, "mix_plus"),
@@ -45,4 +47,12 @@ BATCHES = {
     "batch12": (12, False, None),
     "batch4c": (4, True, None),
     "batch8c": (8, True, None),
+}
+
+
+# Derive four 128-lane issues from evenly interleaved 16-value blocks.
+STRIDES = {
+    f"stride{step}_{suffix.lstrip('_')}": (f"batch{suffix}", step)
+    for step in (2, 4)
+    for suffix in ("4", "8", "16", "_skew8", "_plus8")
 }

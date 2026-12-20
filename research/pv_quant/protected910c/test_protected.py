@@ -141,6 +141,52 @@ class Integrity(unittest.TestCase):
             with mock.patch.dict(last, {k: value}), self.assertRaises(AssertionError):
                 schedule_panel.compare_calls(trial, frozen)
 
+    def test_strided_vmadd_covers_every_block_with_its_original_broadcast(self):
+        import shutil
+
+        import affine_issue
+        import phase_pages
+        import schedule_variants as q
+        import vector_study
+
+        expected = [(x, x // 512 * 16) for x in range(0, 64 * 512, 16)]
+        for stride in (2, 4):
+            for n in (1, 2, 4, 6, 8, 10, 12, 16, 32, 64):
+                for column in (False, True):
+                    actual = sorted(
+                        (q.offset(x, stride) + (i * step + b * stride) * 16, c + i * 16)
+                        for x, c, rows, step in affine_issue.calls(n, column, False)
+                        for i in range(rows)
+                        for b in range(8)
+                    )
+                    self.assertEqual(actual, expected)
+        with mock.patch.dict(vector_study.CASES), TemporaryDirectory() as tmp:
+            q.register()
+            for case, (base, stride) in q.STRIDES.items():
+                src = Path(tmp) / case
+                shutil.copytree(Path(__file__).parent / "kernels", src)
+                f = src / "c8_paged_int8_pv_vector.cce"
+                phase_pages.specialize(f, "orbit")
+                vector_study.specialize(f, case)
+                q.specialize(src, case)
+                n = affine_issue.BATCHES[base][0]
+                lines = [l for l in f.read_text().splitlines() if "vmadd(" in l]
+                self.assertEqual(len(lines), 4 * math.ceil(64 / n))
+                self.assertTrue(
+                    all(l.endswith(f", {stride}, 0, 0, 32, 1, 1);") for l in lines)
+                )
+
+            cfg = {"standalone_context": 32768, "vector_study": list(q.STRIDES)}
+            cfg["affine_stride"] = q.definitions(cfg)
+            q.verify(cfg)
+            cfg["affine_stride"]["source"] = "changed"
+            with self.assertRaises(AssertionError):
+                q.verify(cfg)
+            cfg["affine_stride"] = q.definitions(cfg)
+            cfg["affine_stride"]["plans"]["stride4_8"][1] = 1
+            with self.assertRaises(AssertionError):
+                q.verify(cfg)
+
     def test_affine_issue_covers_rows_and_exact_column_phases(self):
         import shutil
 

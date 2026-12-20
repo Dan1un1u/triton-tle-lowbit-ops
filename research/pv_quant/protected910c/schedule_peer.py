@@ -11,6 +11,7 @@ import layer_order
 import page_pipeline
 import phase_pages
 import schedule_mix
+import schedule_variants
 import tile_order
 import vector_interactions
 import vector_issue
@@ -19,7 +20,7 @@ import vector_study
 
 
 def describe(names, ctx):
-    candidates = affine_issue.register()
+    candidates = schedule_variants.register()
     assert names and set(names) <= set(candidates) and len(set(names)) == len(names)
     cfg = {"vector_probe": vector_study.signature(), "vector_study": list(names)}
     probe = cfg | {"standalone_context": ctx}
@@ -28,6 +29,7 @@ def describe(names, ctx):
         "lane_sweep": vector_lanes.definitions(names),
         "schedule_mix": schedule_mix.definitions(probe),
         "affine_issue": affine_issue.definitions(probe),
+        "affine_stride": schedule_variants.definitions(probe),
         "page_pipeline": page_pipeline.definitions(probe),
         "vector_issue": vector_issue.definitions(probe),
         "tile_order": tile_order.definitions(probe),
@@ -45,7 +47,7 @@ def validate(cfg, ctx):
     descriptor = cfg["peer_schedule"]
     (name,) = descriptor["vector_study"]
     assert descriptor == describe([name], ctx)
-    affine_issue.verify(descriptor | {"standalone_context": ctx})
+    schedule_variants.verify(descriptor | {"standalone_context": ctx})
     return name
 
 
