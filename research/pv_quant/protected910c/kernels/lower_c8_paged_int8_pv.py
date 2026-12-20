@@ -6,6 +6,7 @@ from pathlib import Path
 from textwrap import indent
 
 PIN = "32d2e5da07e29d6cbe7e91213a14c0c44cb7156ab01cf766bde1f3107344ec60"
+ADVANCE = False
 GM = "#hivm.address_space<gm>"
 PREFIX = "flagos_paged_pv_"
 VIEWS = {
@@ -220,6 +221,13 @@ def per_tile(cube):
         + indent(main, "  ")
         + "}\n"
     )
+    # At this point the last P has been sent. No Vector reads of old
+    # scores remain. The next tile can overwrite score slots while Vector
+    # drains the last three results. A new PV cannot overwrite any result
+    # until Vector has finished the drain and produced a new P. Keep all
+    # three handshakes and exactly one release/wait pair per tile.
+    if not cube and ADVANCE:
+        body += synchronization("release", 12, sending=True)
     body += "%earlier = arith.subi %bands, %three : i32\n" + run_pv(cube, "%earlier")
     body += "%tail = arith.subi %bands, %two : i32\n" + run_pv(cube, "%tail")
     body += "%last_band = arith.subi %bands, %one : i32\n" + run_pv(cube, "%last_band")
@@ -238,7 +246,11 @@ def per_tile(cube):
         )
     return (
         body
-        + synchronization("release", 12, sending=not cube)
+        + (
+            synchronization("release", 12, sending=not cube)
+            if cube or not ADVANCE
+            else ""
+        )
         + "hivm.hir.pipe_barrier[<PIPE_ALL>]\n"
     )
 

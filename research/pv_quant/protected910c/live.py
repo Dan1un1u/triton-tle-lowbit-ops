@@ -1191,7 +1191,16 @@ def main():
             (second, "inner_mid_sha", "control16.o"),
         ]:
             pair = m.read(path.parent / "report.json")
-            assert pair["config"]["names"] == ["pv8", "inner16"]
+            expected = ["pv8", "inner16"]
+            if pair["config"].get("advance_tiles"):
+                expected += ["prior8", "prior16"]
+                assert all(
+                    row["stats"][name]["same_v2"]
+                    and row["stats"][name]["repeat"]
+                    for row in pair["ranks"].values()
+                    for name in ("pv8", "inner16")
+                )
+            assert pair["config"]["names"] == expected
             binary = path / "inner16.o"
             cfg[key] = m.digest(binary)
             assert cfg[key] == pair["sha256"]["inner16"] != pair["sha256"]["pv8"]

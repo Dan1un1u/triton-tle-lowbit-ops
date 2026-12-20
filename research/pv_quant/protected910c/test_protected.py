@@ -14,9 +14,40 @@ import continuation
 import evidence
 import live
 import longbench
+from kernels import lower_c8_paged_int8_pv as schedule
 
 
 class Integrity(unittest.TestCase):
+    def test_release_moves_without_removing_event_or_changing_cube(self):
+        with mock.patch.object(schedule, "ADVANCE", False):
+            previous = [schedule.per_tile(c) for c in (False, True)]
+        with mock.patch.object(schedule, "ADVANCE", True):
+            advanced = [schedule.per_tile(c) for c in (False, True)]
+        send = schedule.synchronization("release", 12, sending=True)
+        wait = schedule.synchronization("release", 12, sending=False)
+        self.assertEqual(previous[1], advanced[1])
+        self.assertEqual(advanced[1].count(wait), 1)
+        for program in (previous[0], advanced[0]):
+            self.assertEqual(program.count(send), 1)
+        self.assertEqual(previous[0].replace(send, ""), advanced[0].replace(send, ""))
+        self.assertLess(advanced[0].index(send), advanced[0].index("%earlier"))
+        self.assertGreater(previous[0].index(send), previous[0].index("%last_band"))
+
+    def test_causal_stripes_keep_all_live_tokens(self):
+        for end in (16384, 24576, 32768):
+            for visible in range(end - 8192 + 64, end + 1, 64):
+                count = (visible + 511) // 512
+                stripes = (visible - (count - 1) * 512 + 127) // 128
+                self.assertIn(stripes, (1, 2, 3, 4))
+                stop = (count - 1) * 512 + stripes * 128
+                self.assertLessEqual(visible, stop)
+                self.assertLess(stop - visible, 128)
+                # One M->MTE1 event per reuse, one MTE1->MTE2 per buffer wrap.
+                self.assertEqual(
+                    sum(i + 1 < stripes for i in range(stripes)), stripes - 1
+                )
+                self.assertEqual((stripes > 2) + (stripes > 3), max(0, stripes - 2))
+
     def test_grid_requires_same_score_handoff_and_correct_reference(self):
         cfg = {
             "layers": list(range(48)),

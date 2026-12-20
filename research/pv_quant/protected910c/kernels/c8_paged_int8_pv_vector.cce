@@ -192,9 +192,13 @@ constexpr int BlockFloats = BlockBytes / sizeof(float);
     tick(5);
     set_vector_mask(Mask, Mask);
     if (affine) {
+        // Shorter issue groups, same broadcast offsets and per-element math.
+        constexpr int rows = PV_ADVANCE ? 32 : 64;
 #pragma unroll
-        for (int i = 0; i < 4; ++i) {
-            vmadd(x + i * 128, coeff, bc, 64, 1, 0, 0, 32, 1, 1);
+        for (int i = 0; i < (PV_ADVANCE ? 8 : 4); ++i) {
+            const int j = (i & 3) * 128 + (i >> 2) * rows * 512;
+            const int c = (i >> 2) * rows * 16;
+            vmadd(x + j, coeff + c, bc + c, rows, 1, 0, 0, 32, 1, 1);
         }
     } else {
 #pragma unroll

@@ -88,7 +88,7 @@ namespace {
 // INT8 QK. Expand V codes exactly to half /512 during V staging. The
 // accumulator is FP32 and the common FP16 page format needs no extra scale.
 [aicore] __attribute__((always_inline))
-void protected_product(__gm__ int8_t *storage, __gm__ int8_t *values, int band, int kvhead) {
+void protected_product(__gm__ int8_t *storage, __gm__ int8_t *values, int band, int kvhead, int visible) {
     auto *p = reinterpret_cast<__gm__ uint16_t *>(storage + ScoreBytes);
     auto *v = reinterpret_cast<__gm__ __fp16 *>(values + ValueHalfOffset)
               + (band * 2 + kvhead) * BandKeys * Dim;
@@ -97,8 +97,16 @@ void protected_product(__gm__ int8_t *storage, __gm__ int8_t *values, int band, 
     // L1 holds alternating P and V stripes. The query remains resident in
     // L0A[0:16 KiB] for the first protected page of each causal tile.
     auto *a = reinterpret_cast<__ca__ __fp16 *>(32768);
+// Within the final causal band, fully masked stripes have a zero P
+// for all rows. Do not issue their transfers, MADs or completion events.
+#if PV_ADVANCE
+    const int stripes = (bounded_count(visible - band * BandKeys, BandKeys) + 127) / 128;
+#else
+    constexpr int stripes = 4;
+#endif
 #pragma unroll
     for (int i = 0; i < 4; ++i) {
+        if (i >= stripes) continue;
         const int off = (i & 1) * 32768;
         auto *pl1 = reinterpret_cast<__cbuf__ uint16_t *>(off);
         auto *vl1 = reinterpret_cast<__cbuf__ __fp16 *>(65536 + off);
@@ -116,12 +124,12 @@ void protected_product(__gm__ int8_t *storage, __gm__ int8_t *values, int band, 
             load_cbuf_to_cb(b + j*256, vl1 + j*2048, 0, 8, 1, 7, 0, true, inc);
         if (i > 0) wait_flag(PIPE_M, PIPE_MTE1, EVENT_ID2);
         load_cbuf_to_ca(a, reinterpret_cast<__cbuf__ __fp16 *>(pl1), 0, 64, 1, 0, 0, 0, inc);
-        if (i == 0) set_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID2);
-        if (i == 1) set_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID3);
+        if (i == 0 && stripes > 2) set_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID2);
+        if (i == 1 && stripes > 3) set_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID3);
         set_flag(PIPE_MTE1, PIPE_M, EVENT_ID2);
         wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID2);
         mad(acc, a, b, 128, 128, 128, 0, false, false, i == 0);
-        if (i < 3) set_flag(PIPE_M, PIPE_MTE1, EVENT_ID2);
+        if (i + 1 < stripes) set_flag(PIPE_M, PIPE_MTE1, EVENT_ID2);
     }
     set_flag(PIPE_M, PIPE_FIX, EVENT_ID2);
     wait_flag(PIPE_M, PIPE_FIX, EVENT_ID2);
@@ -164,11 +172,11 @@ extern "C" [aicore] __attribute__((always_inline)) void _mlir_ciface_flagos_page
     auto *probability = storage + ScoreBytes;
     auto *value = reinterpret_cast<__gm__ int8_t *>(address(values));
 #ifdef PV_INNER_FLOAT
-    protected_product(storage, value, band, kvhead);
+    protected_product(storage, value, band, kvhead, visible);
     return;
 #else
     if (protect(band, visible)) {
-        protected_product(storage, value, band, kvhead);
+        protected_product(storage, value, band, kvhead, visible);
         return;
     }
     const int pairs = (bounded_count(visible - band * BandKeys, BandKeys) + kKeys - 1) / kKeys;
@@ -289,7 +297,7 @@ extern "C" [aicore]
         if (prev == 0) {
             _mlir_ciface_flagos_paged_pv_qk(key, workspace, core, band, kvhead, visible);
             protected_product(slot(address(workspace), core, prev),
-                              reinterpret_cast<__gm__ int8_t *>(address(values)),prev,kvhead);
+                              reinterpret_cast<__gm__ int8_t *>(address(values)),prev,kvhead,visible);
             return;
         }
 #endif

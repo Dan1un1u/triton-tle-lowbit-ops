@@ -14,6 +14,9 @@
 #ifndef PV_PAIR_DEN
 #define PV_PAIR_DEN 0
 #endif
+#ifndef PV_ADVANCE
+#define PV_ADVANCE 0
+#endif
 #ifndef PV_EDGE_DMA
 #define PV_EDGE_DMA 1
 #endif

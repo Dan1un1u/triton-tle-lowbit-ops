@@ -36,7 +36,7 @@ def replace(path, old, new):
     path.write_text(text.replace(old, new))
 
 
-def inputs(board, wide, overlap, private=False, defines=""):
+def inputs(board, wide, overlap, private=False, defines="", advance=False):
     for key, value in PINS.items():
         path = FROZEN / (BUILD if key == SCRIPT else REPLAY) / "input" / key
         if digest(path) != value:
@@ -77,6 +77,11 @@ def inputs(board, wide, overlap, private=False, defines=""):
     shutil.copytree(
         HERE / "kernels", source, ignore=shutil.ignore_patterns("__pycache__")
     )
+    if advance:
+        replace(
+            source / "lower_c8_paged_int8_pv.py", "ADVANCE = False", "ADVANCE = True"
+        )
+        defines += "#define PV_ADVANCE 1\n"
     if defines:
         header = source / "c8_paged_int8_pv_layout.h"
         header.write_text(defines + header.read_text())
@@ -188,7 +193,24 @@ def main():
         action="store_true",
         help="Real-input panel only. Include boundary and rounding ablations.",
     )
+    args.add_argument(
+        "--advance-tiles",
+        action="store_true",
+        help="Overlap next QK with the previous tile drain; include exact v2 controls.",
+    )
     opts = args.parse_args()
+    if opts.advance_tiles and (
+        not opts.float_control
+        or opts.wide
+        or opts.ablate
+        or opts.tune
+        or opts.raw_control
+        or opts.diagnose
+    ):
+        args.error(
+            "--advance-tiles requires --float-control with standard score formats"
+        )
+
     if opts.ablate and (
         not opts.panel
         or opts.tune
@@ -248,6 +270,7 @@ def main():
         "wide": wide,
         "overlap": opts.overlap,
         "names": ["pv8"],
+        "advance_tiles": opts.advance_tiles,
         "board": opts.board,
         "ranks": [0, 1],
         "contexts": [opts.context] if opts.context != 32768 else [24576, 32768],
@@ -285,7 +308,7 @@ def main():
         cfg["panel_rounds"] = opts.panel_rounds
         cfg["raw_control"] = opts.raw_control
 
-    def build(setting, floating=False, modifiers=""):
+    def build(setting, floating=False, modifiers="", prior=False):
         defines = "".join(
             f"#define PV_{k} {v}\n"
             for k, v in zip(
@@ -305,7 +328,14 @@ def main():
             defines += "#define PV_INNER_FLOAT 1\n"
         if opts.diagnose:
             defines += "#define FLAGOS_PAGED_TIMING 1\n"
-        return inputs(opts.board, wide, opts.overlap, opts.private, defines)
+        return inputs(
+            opts.board,
+            wide,
+            opts.overlap,
+            opts.private,
+            defines,
+            opts.advance_tiles and not prior,
+        )
 
     if opts.tune:
         cfg["tune"] = opts.tune
@@ -325,6 +355,14 @@ def main():
         if opts.profile:
             cfg["profile"].append("inner16")
         print("ALT", "inner16", ctl, flush=True)
+    if opts.advance_tiles:
+        for name in ("prior8", "prior16"):
+            ctl, other = build("", floating=name == "prior16", prior=True)
+            shutil.copyfile(other / "pv8.o", stage / (name + ".o"))
+            cfg["names"].append(name)
+            if opts.profile:
+                cfg["profile"].append(name)
+            print("ALT", name, ctl, flush=True)
     if opts.score_pair:
         alt, other = inputs(opts.board, False, False, opts.private, "")
         shutil.copyfile(other / "pv8.o", stage / "narrow.o")

@@ -160,6 +160,7 @@ def main(out):
                     calls[ctx][n] = capture(lambda n=n, ctx=ctx: run(n, ctx))
                     flags[ctx, n] = shared.reject_flags
             sample = {}
+            advance = {}
             candidate_rows = None
             matched_flags = None
             for n in modes:
@@ -187,6 +188,17 @@ def main(out):
                     matched_output = actual
                 metric = rec["metrics"][n] = compare(actual, row["bf"])
                 metric["rejects"] = int((~mask.all(1)).sum())
+                if CFG.get("advance_tiles"):
+                    if n in ("pv8", "inner16"):
+                        advance[n] = actual, mask
+                    if n in ("prior8", "prior16"):
+                        key = "pv8" if n == "prior8" else "inner16"
+                        y, f = advance[key]
+                        same = actual.view(torch.uint8).equal(
+                            y.view(torch.uint8)
+                        ) and mask.equal(f)
+                        rec["metrics"][key]["same_v2"] = same
+                        assert same, (rank, ctx, layer, n)
                 metric["flag_diff"] = int((ref_flags != mask).sum())
                 rows = (
                     (~mask.all(1))

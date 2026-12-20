@@ -264,6 +264,13 @@ def run(rank, out, report, bins):
             stats["bad_rows"] = int(
                 (outputs[name].cpu() != verified[name]).any(-1).sum()
             )
+    if CFG.get("advance_tiles"):
+        for new, old in (("pv8", "prior8"), ("inner16", "prior16")):
+            same = (
+                verified[new].view(torch.uint8).equal(verified[old].view(torch.uint8))
+            )
+            record["stats"][new]["same_v2"] = same
+            assert same and all(record["stats"][key]["repeat"] for key in (new, old))
     if CFG.get("export"):
         for n in bins:
             if n in CFG["names"]:
@@ -332,6 +339,17 @@ def run(rank, out, report, bins):
                     "rejection_exact": bool(result[rows].equal(baseline[rows])),
                     "error": err(result, baseline),
                 }
+                if CFG.get("advance_tiles"):
+                    if name in ("pv8", "inner16"):
+                        controls[name] = flags, result
+                    if name in ("prior8", "prior16"):
+                        key = "pv8" if name == "prior8" else "inner16"
+                        f, y = controls[key]
+                        same = flags.equal(f) and result.view(torch.uint8).equal(
+                            y.view(torch.uint8)
+                        )
+                        details[key]["same_v2"] = same
+                        assert same, (name, rank, case)
                 if case == "normal":
                     assert result.equal(verified[name])
                 print("CHECK", rank, name, case, details[name], flush=True)
