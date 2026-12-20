@@ -1,0 +1,597 @@
+{
+  "schema": 1,
+  "protocol": "One attempt, then two fresh runs. All use untouched pre-existing C8 gate accuracy checks. Keep the first failure. Attribute latency only to completed runs.",
+  "runs": [
+    {
+      "board": 6,
+      "dies": [
+        12,
+        13
+      ],
+      "graph": "FULL_DECODE_ONLY",
+      "input_sha": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+      "worker_sha": "6b514da91001dfed74a6e1adda92820fa5f219e14687b3478e9b8495b4ae5910",
+      "digests": {
+        "mid": "94e8c959d0d7b6c05882f8dc38ee7da2b80e80a376a1ff09ba426ecc2920dc5d",
+        "short": "708298c3f87e1e0b474f6728c2a16288c381630dda2a0ee9627f383220f4ee80",
+        "long": "248220f969cf996504eb10f2655fb3008ecf751112c8b04b8bd92bdb6495c9f5"
+      },
+      "loaded": [
+        [
+          0,
+          144,
+          0.005553757771849632
+        ],
+        [
+          1,
+          144,
+          0.005062025971710682
+        ]
+      ],
+      "order": [
+        "shadow",
+        "frozen-audit"
+      ],
+      "asserts": [
+        "(1, 47, 0.010728142224252224)"
+      ],
+      "checks": [
+        {
+          "arm": "frozen-audit",
+          "rank": 0,
+          "layer": 0,
+          "output": 0.004932973068207502,
+          "preactivation": 0.0002999918651767075,
+          "fixpipe_order": 0.004927368368953466,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "frozen-audit",
+          "rank": 1,
+          "layer": 0,
+          "output": 0.005793273914605379,
+          "preactivation": 0.0002967915206681937,
+          "fixpipe_order": 0.005026556085795164,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "frozen-audit",
+          "rank": 0,
+          "layer": 2,
+          "output": 0.007208347786217928,
+          "preactivation": 0.0002875956706702709,
+          "fixpipe_order": 0.0073372903279960155,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "frozen-audit",
+          "rank": 0,
+          "layer": 47,
+          "output": 0.006051031872630119,
+          "preactivation": 0.00028572333394549787,
+          "fixpipe_order": 0.003299509407952428,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "frozen-audit",
+          "rank": 1,
+          "layer": 2,
+          "output": 0.007878112606704235,
+          "preactivation": 0.0002955158706754446,
+          "fixpipe_order": 0.007088094018399715,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "frozen-audit",
+          "rank": 1,
+          "layer": 47,
+          "output": 0.01043003611266613,
+          "preactivation": 0.0002964987070299685,
+          "fixpipe_order": 0.010728142224252224,
+          "scale_mismatch": 0,
+          "projection": 0
+        }
+      ],
+      "samples": 0,
+      "exit": 1,
+      "sha256": "a0b9f9eea1d1ed2db0ba335b298b86c31eee8b1647d2d9cde21678f4c5d1e107"
+    },
+    {
+      "board": 6,
+      "dies": [
+        12,
+        13
+      ],
+      "graph": "FULL_DECODE_ONLY",
+      "input_sha": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+      "worker_sha": "6b514da91001dfed74a6e1adda92820fa5f219e14687b3478e9b8495b4ae5910",
+      "digests": {
+        "mid": "94e8c959d0d7b6c05882f8dc38ee7da2b80e80a376a1ff09ba426ecc2920dc5d",
+        "short": "708298c3f87e1e0b474f6728c2a16288c381630dda2a0ee9627f383220f4ee80",
+        "long": "248220f969cf996504eb10f2655fb3008ecf751112c8b04b8bd92bdb6495c9f5"
+      },
+      "loaded": [
+        [
+          0,
+          144,
+          0.005562833976000547
+        ],
+        [
+          1,
+          144,
+          0.0050989058800041676
+        ]
+      ],
+      "order": [
+        "shadow",
+        "frozen-audit",
+        "int8-audit",
+        "frozen-warmups-0",
+        "int8-warmups-0",
+        "int8-warmups-1",
+        "frozen-warmups-1",
+        "frozen-samples-0",
+        "int8-samples-0",
+        "int8-samples-1",
+        "frozen-samples-1",
+        "frozen-samples-2",
+        "int8-samples-2",
+        "int8-samples-3",
+        "frozen-samples-3",
+        "frozen-samples-4",
+        "int8-samples-4",
+        "int8-samples-5",
+        "frozen-samples-5",
+        "frozen-samples-6",
+        "int8-samples-6",
+        "int8-samples-7",
+        "frozen-samples-7",
+        "frozen-samples-8",
+        "int8-samples-8",
+        "int8-samples-9",
+        "frozen-samples-9",
+        "frozen-samples-10",
+        "int8-samples-10",
+        "int8-samples-11",
+        "frozen-samples-11",
+        "frozen-samples-12",
+        "int8-samples-12",
+        "int8-samples-13",
+        "frozen-samples-13",
+        "frozen-samples-14",
+        "int8-samples-14",
+        "int8-samples-15",
+        "frozen-samples-15"
+      ],
+      "asserts": [],
+      "checks": [
+        {
+          "arm": "frozen-audit",
+          "rank": 0,
+          "layer": 0,
+          "output": 0.004932973068207502,
+          "preactivation": 0.0002999918651767075,
+          "fixpipe_order": 0.004927368368953466,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "frozen-audit",
+          "rank": 0,
+          "layer": 2,
+          "output": 0.007088892161846161,
+          "preactivation": 0.0002880907850340009,
+          "fixpipe_order": 0.007297815755009651,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "frozen-audit",
+          "rank": 0,
+          "layer": 47,
+          "output": 0.006433578673750162,
+          "preactivation": 0.0002937336976174265,
+          "fixpipe_order": 0.004025730770081282,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "frozen-audit",
+          "rank": 1,
+          "layer": 0,
+          "output": 0.005793273914605379,
+          "preactivation": 0.0002967915206681937,
+          "fixpipe_order": 0.005026556085795164,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "frozen-audit",
+          "rank": 1,
+          "layer": 2,
+          "output": 0.007890977896749973,
+          "preactivation": 0.0002937341923825443,
+          "fixpipe_order": 0.0071307760663330555,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "frozen-audit",
+          "rank": 1,
+          "layer": 47,
+          "output": 0.007006712723523378,
+          "preactivation": 0.00029706975328736007,
+          "fixpipe_order": 0.006343457847833633,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "int8-audit",
+          "rank": 0,
+          "layer": 0,
+          "output": 0.007821726612746716,
+          "preactivation": 0.00029748494853265584,
+          "fixpipe_order": 0.007578957825899124,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "int8-audit",
+          "rank": 1,
+          "layer": 0,
+          "output": 0.005934339947998524,
+          "preactivation": 0.0002925748412963003,
+          "fixpipe_order": 0.005929472856223583,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "int8-audit",
+          "rank": 0,
+          "layer": 2,
+          "output": 0.0070655993185937405,
+          "preactivation": 0.0002866289287339896,
+          "fixpipe_order": 0.0072748856619000435,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "int8-audit",
+          "rank": 1,
+          "layer": 2,
+          "output": 0.00788042414933443,
+          "preactivation": 0.0002953031216748059,
+          "fixpipe_order": 0.007122218143194914,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "int8-audit",
+          "rank": 0,
+          "layer": 47,
+          "output": 0.006280793808400631,
+          "preactivation": 0.000293540972052142,
+          "fixpipe_order": 0.0036677871830761433,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "int8-audit",
+          "rank": 1,
+          "layer": 47,
+          "output": 0.007287423126399517,
+          "preactivation": 0.0002923943684436381,
+          "fixpipe_order": 0.0085164625197649,
+          "scale_mismatch": 0,
+          "projection": 0
+        }
+      ],
+      "samples": 16,
+      "exit": 0,
+      "sha256": "0eb14f3573678cb4a2d5b2f889a320594a41523fb7590d89e11598e4aaa5297d",
+      "frozen_full": [
+        [
+          0,
+          0,
+          262144,
+          0.006120133846076104
+        ],
+        [
+          0,
+          47,
+          262144,
+          0.006169529563504045
+        ],
+        [
+          1,
+          0,
+          262144,
+          0.006084605431542595
+        ],
+        [
+          1,
+          47,
+          262144,
+          0.00428780176015729
+        ]
+      ],
+      "int8_full": [
+        [
+          0,
+          0,
+          262144,
+          0.0061108706850834206
+        ],
+        [
+          0,
+          47,
+          262144,
+          0.006170493994055391
+        ],
+        [
+          1,
+          0,
+          262144,
+          0.006087664276453026
+        ],
+        [
+          1,
+          47,
+          262144,
+          0.004315194509466065
+        ]
+      ]
+    },
+    {
+      "board": 6,
+      "dies": [
+        12,
+        13
+      ],
+      "graph": "FULL_DECODE_ONLY",
+      "input_sha": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+      "worker_sha": "6b514da91001dfed74a6e1adda92820fa5f219e14687b3478e9b8495b4ae5910",
+      "digests": {
+        "mid": "94e8c959d0d7b6c05882f8dc38ee7da2b80e80a376a1ff09ba426ecc2920dc5d",
+        "short": "708298c3f87e1e0b474f6728c2a16288c381630dda2a0ee9627f383220f4ee80",
+        "long": "248220f969cf996504eb10f2655fb3008ecf751112c8b04b8bd92bdb6495c9f5"
+      },
+      "loaded": [
+        [
+          0,
+          144,
+          0.005542203318327665
+        ],
+        [
+          1,
+          144,
+          0.00511199003085494
+        ]
+      ],
+      "order": [
+        "shadow",
+        "frozen-audit",
+        "int8-audit",
+        "frozen-warmups-0",
+        "int8-warmups-0",
+        "int8-warmups-1",
+        "frozen-warmups-1",
+        "frozen-samples-0",
+        "int8-samples-0",
+        "int8-samples-1",
+        "frozen-samples-1",
+        "frozen-samples-2",
+        "int8-samples-2",
+        "int8-samples-3",
+        "frozen-samples-3",
+        "frozen-samples-4",
+        "int8-samples-4",
+        "int8-samples-5",
+        "frozen-samples-5",
+        "frozen-samples-6",
+        "int8-samples-6",
+        "int8-samples-7",
+        "frozen-samples-7",
+        "frozen-samples-8",
+        "int8-samples-8",
+        "int8-samples-9",
+        "frozen-samples-9",
+        "frozen-samples-10",
+        "int8-samples-10",
+        "int8-samples-11",
+        "frozen-samples-11",
+        "frozen-samples-12",
+        "int8-samples-12",
+        "int8-samples-13",
+        "frozen-samples-13",
+        "frozen-samples-14",
+        "int8-samples-14",
+        "int8-samples-15",
+        "frozen-samples-15"
+      ],
+      "asserts": [],
+      "checks": [
+        {
+          "arm": "frozen-audit",
+          "rank": 1,
+          "layer": 0,
+          "output": 0.005793273914605379,
+          "preactivation": 0.0002967915206681937,
+          "fixpipe_order": 0.005026556085795164,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "frozen-audit",
+          "rank": 0,
+          "layer": 0,
+          "output": 0.004932973068207502,
+          "preactivation": 0.0002999918651767075,
+          "fixpipe_order": 0.004927368368953466,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "frozen-audit",
+          "rank": 1,
+          "layer": 2,
+          "output": 0.007905751466751099,
+          "preactivation": 0.0002950613561552018,
+          "fixpipe_order": 0.007135502994060516,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "frozen-audit",
+          "rank": 0,
+          "layer": 2,
+          "output": 0.007130701094865799,
+          "preactivation": 0.00028689621831290424,
+          "fixpipe_order": 0.007317358627915382,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "frozen-audit",
+          "rank": 1,
+          "layer": 47,
+          "output": 0.008310753852128983,
+          "preactivation": 0.0002975957759190351,
+          "fixpipe_order": 0.00787528045475483,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "frozen-audit",
+          "rank": 0,
+          "layer": 47,
+          "output": 0.00616722134873271,
+          "preactivation": 0.00028455955907702446,
+          "fixpipe_order": 0.00411852216348052,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "int8-audit",
+          "rank": 1,
+          "layer": 0,
+          "output": 0.005934339947998524,
+          "preactivation": 0.0002925748412963003,
+          "fixpipe_order": 0.005929472856223583,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "int8-audit",
+          "rank": 0,
+          "layer": 0,
+          "output": 0.007821726612746716,
+          "preactivation": 0.00029748494853265584,
+          "fixpipe_order": 0.007578957825899124,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "int8-audit",
+          "rank": 1,
+          "layer": 2,
+          "output": 0.007889147847890854,
+          "preactivation": 0.00029464499675668776,
+          "fixpipe_order": 0.007106285076588392,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "int8-audit",
+          "rank": 0,
+          "layer": 2,
+          "output": 0.007190542295575142,
+          "preactivation": 0.0002871462784241885,
+          "fixpipe_order": 0.007376800291240215,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "int8-audit",
+          "rank": 1,
+          "layer": 47,
+          "output": 0.004471542313694954,
+          "preactivation": 0.00028679613023996353,
+          "fixpipe_order": 0.0038400311022996902,
+          "scale_mismatch": 0,
+          "projection": 0
+        },
+        {
+          "arm": "int8-audit",
+          "rank": 0,
+          "layer": 47,
+          "output": 0.006311013828963041,
+          "preactivation": 0.0002912517811637372,
+          "fixpipe_order": 0.003837583353742957,
+          "scale_mismatch": 0,
+          "projection": 0
+        }
+      ],
+      "samples": 16,
+      "exit": 0,
+      "sha256": "8d7824ae3e832e4ff2934bd3f634d9c34a1caa197dc2d847b8cde8ce0e50acf1",
+      "frozen_full": [
+        [
+          0,
+          0,
+          262144,
+          0.006120133846076104
+        ],
+        [
+          0,
+          47,
+          262144,
+          0.006176343332185207
+        ],
+        [
+          1,
+          0,
+          262144,
+          0.006084605431542595
+        ],
+        [
+          1,
+          47,
+          262144,
+          0.004264233631807463
+        ]
+      ],
+      "int8_full": [
+        [
+          0,
+          0,
+          262144,
+          0.0061108706850834206
+        ],
+        [
+          0,
+          47,
+          262144,
+          0.006157436554112121
+        ],
+        [
+          1,
+          0,
+          262144,
+          0.006087664276453026
+        ],
+        [
+          1,
+          47,
+          262144,
+          0.004224256259837015
+        ]
+      ]
+    }
+  ]
+}

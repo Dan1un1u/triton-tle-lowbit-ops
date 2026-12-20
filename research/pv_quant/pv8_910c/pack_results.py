@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from statistics import median
 
-from summarize import F16, S8, accuracy, model, panel, standalone
+from summarize import F16, S8, accuracy, dispatch_id, model, panel, standalone
 
 CTX = (16384, 24576, 32768)
 METRICS = (
@@ -124,7 +124,7 @@ def full_model(d, a):
             for rnk, w in enumerate(hit):
                 assert rnk == w["rank"]
                 expected = (
-                    {(l, c, bins(d)[c]) for c in CTX for l in range(48)}
+                    {(l, c, dispatch_id(d["pv"], l, c)) for c in CTX for l in range(48)}
                     if name == "int8"
                     else set()
                 )
@@ -208,14 +208,23 @@ def aligned(a, out, files, prefix=""):
     }
     assert set(cases) == KEYS
     table = []
-    for path, ref, mid in (
-        (a.panel_mid, a.ref_mid, True),
-        (a.panel_tail, a.ref_tail, False),
-    ):
+    subpanels = [
+        (a.panel_mid, a.ref_mid, True, False),
+        (a.panel_tail, a.ref_tail, False, False),
+    ]
+    mixed = "depth_policy" in out
+    assert natural["pv"].get("depth_policy") == out.get("depth_policy")
+    if mixed:
+        subpanels.append((a.panel_three, a.ref_three, False, True))
+        assert test["selections"] == {"mid": 96, "three": 144, "tail": 48}
+        assert test["binary_map"]["three"] == natural["pv"]["three_sha"]
+    for path, ref, mid, short in subpanels:
         doc = read(path)
         info = panel(doc)
         assert info["full_queries"] and doc["config"]["board"] == out["board"]
-        assert doc["config"]["center_sha256"] == out["center_sha256"]
+        assert doc["config"]["center_sha256"] == (
+            natural["pv"]["three_center"] if short else out["center_sha256"]
+        )
         assert doc["config"]["mid"] == mid
         truth = read(ref)
         accuracy(truth)
@@ -223,8 +232,15 @@ def aligned(a, out, files, prefix=""):
         for row in doc["records"]:
             rank, layer, ctx = loc = key(row)
             ref = by_key.pop(loc)
+            assert (
+                ref["binary"]
+                == doc["sha256"]["pv8"]
+                == (natural["pv"]["three_sha"] if short else files[ctx])
+            )
+            if ref["binary"] != dispatch_id(natural["pv"], layer, ctx):
+                assert mixed
+                continue
             shadow = cases.pop(loc)
-            assert ref["binary"] == doc["sha256"]["pv8"] == files[ctx]
             assert ref["rows"] == 8192 and ref["heads"] == 16
             live = row["metrics"]["pv8"]
             assert (
@@ -256,6 +272,8 @@ def aligned(a, out, files, prefix=""):
                 "max_row": live["max_row"],
                 "max_head": max(live["heads"]),
             }
+            if mixed:
+                record["depth"] = 6 if not mid and not short else 3
             for metric in METRICS:
                 for stat in ("sq_error", "sq_norm", "l2"):
                     record[metric + "_" + stat] = ref[metric][stat]
@@ -363,6 +381,7 @@ def tasks(a, out, files, *, repeat=False):
         run = read(path)
         cfg = run["pv"]
         status = model(run)
+        assert cfg.get("depth_policy") == out.get("depth_policy")
         assert status["input_sha256"] == out["input_sha256"]
         assert status["physical_board"] == out["board"]
         assert bins(run) == files and status["center_sha256"] == out["center_sha256"]

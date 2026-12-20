@@ -1,0 +1,364 @@
+{
+  "board": 6,
+  "dies": [
+    12,
+    13
+  ],
+  "model": "Qwen3-30B-A3B-Instruct-2507 W8A8",
+  "vllm": "0.20.2",
+  "graph": "FULL_DECODE_ONLY",
+  "warmups": 2,
+  "outer": 32768,
+  "inner_query": 8192,
+  "output_tokens": 128,
+  "tp": 2,
+  "host": "arg_cache",
+  "swiglu": "pipe8",
+  "input_sha256": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+  "checkpoint_index_sha256": "0c0e67ed803356f7cdd910283dc33aa696ac9641ade1e66408cbc4d0e282af7a",
+  "trajectory_sha256": "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e",
+  "center_sha256": "de05e9a8645cf6699fa7344253dfb2def9678e4228eb01656cc3133d8ab5b914",
+  "binaries": {
+    "c8_s8": "828a642e8f52487415fe196eacc39ed24cd6bb79b826332adadab46d13f27bef",
+    "c8_f16": "efb43bf981c9331a3416bc588b3d02e092245e9adf778327cb57303fa87afa51",
+    "pv8_16": "94e8c959d0d7b6c05882f8dc38ee7da2b80e80a376a1ff09ba426ecc2920dc5d",
+    "pv8_32": "248220f969cf996504eb10f2655fb3008ecf751112c8b04b8bd92bdb6495c9f5",
+    "pv8_three": "708298c3f87e1e0b474f6728c2a16288c381630dda2a0ee9627f383220f4ee80"
+  },
+  "op": [],
+  "timing_json_lf": "0eb14f3573678cb4a2d5b2f889a320594a41523fb7590d89e11598e4aaa5297d",
+  "depth_policy": {
+    "schema": 1,
+    "locked_utc": "2026-12-20T02:08:37.575697+00:00",
+    "threshold": 0.005,
+    "policy": "3 pages at 16k. Widen the recent window to 6 if either TP rank of the unscored development capture at the same layer and length has D3 L2 >= half the one percent budget. No task inputs or labels in the selector.",
+    "source_table": "681dacf1e542c2bbad9b6192a7a7cfb4cc12530e35f9fd91b76537772bc35594",
+    "layers": {
+      "24576": [
+        22,
+        30,
+        34,
+        36,
+        38,
+        43,
+        44,
+        45,
+        46
+      ],
+      "32768": [
+        22,
+        24,
+        26,
+        29,
+        30,
+        32,
+        34,
+        36,
+        38,
+        39,
+        40,
+        43,
+        44,
+        45,
+        46
+      ]
+    },
+    "digests": {
+      "mid": "94e8c959d0d7b6c05882f8dc38ee7da2b80e80a376a1ff09ba426ecc2920dc5d",
+      "short": "708298c3f87e1e0b474f6728c2a16288c381630dda2a0ee9627f383220f4ee80",
+      "long": "248220f969cf996504eb10f2655fb3008ecf751112c8b04b8bd92bdb6495c9f5"
+    },
+    "evaluation": "Exploratory follow-up. Try to recover at least half the Prefill saving sacrificed when widening the residual window on every long block. Need no output >=1 percent in original same-input checks, confirm with fresh live shadow and record both orders on all 387 prompts. Freeze selections even on failures. Actual task data are not a new holdout."
+  },
+  "link": {
+    "cases": {
+      "16384": 96,
+      "24576": 96,
+      "32768": 96
+    },
+    "selections": {
+      "mid": 96,
+      "tail": 48,
+      "three": 144
+    },
+    "binary_map": {
+      "mid": "94e8c959d0d7b6c05882f8dc38ee7da2b80e80a376a1ff09ba426ecc2920dc5d",
+      "tail": "248220f969cf996504eb10f2655fb3008ecf751112c8b04b8bd92bdb6495c9f5",
+      "three": "708298c3f87e1e0b474f6728c2a16288c381630dda2a0ee9627f383220f4ee80"
+    },
+    "elements_per_arm": 4831838208,
+    "input_sha256": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+    "prefix_sha256": null,
+    "long_binary": "248220f969cf996504eb10f2655fb3008ecf751112c8b04b8bd92bdb6495c9f5",
+    "mid_binary": "94e8c959d0d7b6c05882f8dc38ee7da2b80e80a376a1ff09ba426ecc2920dc5d",
+    "mismatches": []
+  },
+  "natural": {
+    "tokens": {
+      "frozen_repeat": {
+        "same_positions": 128,
+        "same_prefix": 128
+      },
+      "int8_repeat": {
+        "same_positions": 128,
+        "same_prefix": 128
+      },
+      "frozen_int8": {
+        "same_positions": 128,
+        "same_prefix": 128
+      }
+    },
+    "hashes": [
+      "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e",
+      "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e"
+    ],
+    "teacher": {
+      "positions": 128,
+      "rounds": 4,
+      "values": {
+        "frozen/frozen": {
+          "tv": 0.0041539386013722136,
+          "top1": 1.0,
+          "pairs": 6
+        },
+        "frozen/int8": {
+          "tv": 0.004638532841909,
+          "top1": 1.0,
+          "pairs": 4
+        },
+        "int8/int8": {
+          "tv": 0.004614532157639839,
+          "top1": 1.0,
+          "pairs": 6
+        }
+      }
+    }
+  },
+  "bf16": {
+    "checkpoint_index_sha256": "8dde190b862c7c80ec7403c6495de00c60bbaf246ed479cee4506284989c584c",
+    "warmups": 2,
+    "trajectory_sha256": "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e",
+    "samples_ms": [
+      [
+        2090.6032398343086,
+        1606.1173006892204,
+        3700.611788779497
+      ],
+      [
+        2097.932269796729,
+        1572.8453900665045,
+        3674.0831807255745
+      ],
+      [
+        2096.086310222745,
+        1582.2375696152449,
+        3681.74229003489
+      ],
+      [
+        2091.410869732499,
+        1584.329780191183,
+        3679.35605160892
+      ],
+      [
+        2094.327559694648,
+        1603.1437292695045,
+        3701.1420093476772
+      ],
+      [
+        2101.29171051085,
+        1608.3741206675768,
+        3714.0463404357433
+      ],
+      [
+        2088.08458968997,
+        1582.5181193649769,
+        3674.038039520383
+      ],
+      [
+        2090.248640626669,
+        1571.7007908970118,
+        3667.5745099782944
+      ],
+      [
+        2097.448669373989,
+        1577.7596198022366,
+        3678.2936602830887
+      ],
+      [
+        2088.8454392552376,
+        1570.0599905103445,
+        3662.327989935875
+      ],
+      [
+        2093.4236999601126,
+        1574.422299861908,
+        3672.1463911235332
+      ],
+      [
+        2098.0050899088383,
+        1573.8309100270271,
+        3676.090609282255
+      ],
+      [
+        2088.339138776064,
+        1575.3175895661116,
+        3667.1720389276743
+      ],
+      [
+        2090.71478061378,
+        1571.010209619999,
+        3664.8547500371933
+      ],
+      [
+        2094.2626018077135,
+        1572.8252287954092,
+        3670.4230401664972
+      ],
+      [
+        2087.05672994256,
+        1569.3816896528006,
+        3659.546760842204
+      ]
+    ]
+  },
+  "benchmark": {
+    "version": "LongBench-v2-C8-32K-v1",
+    "data_sha256": "15d61c22d92c96900b3c4948b6aeea218d3214b676a65df48e7b8555604c7fe2",
+    "template_sha256": "68a162252bc9ff71d5d7abca3d69bb31aac3c35f832d657a2866f2018b8a6950",
+    "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+    "eligible": 387,
+    "total": 503,
+    "batches": [
+      {
+        "file": "block00.json",
+        "count": 64,
+        "sha256": "11337b6837ebf9c935c2ab5fb767bdf80e4539e489601e5e35ea6e4068b01dad"
+      },
+      {
+        "file": "block01.json",
+        "count": 64,
+        "sha256": "fe2b3253b3b35d2c91880fb02c3d04ac83958aa09262de146b02e78eeb05b3b0"
+      },
+      {
+        "file": "block02.json",
+        "count": 64,
+        "sha256": "2d11fdd278399dcbeab415de8f8655f585019a8fb874da0b0f35b95ce3bfd108"
+      },
+      {
+        "file": "block03.json",
+        "count": 64,
+        "sha256": "7ee7fbbb88f2151e30d5b476ee17757137a878fe46bf2b53e35f0ef8f88ceed9"
+      },
+      {
+        "file": "block04.json",
+        "count": 64,
+        "sha256": "6e9aef267fe41234b52466b1315540b974a8c1eb52fb1a3cb3fd296f53e520b1"
+      },
+      {
+        "file": "block05.json",
+        "count": 64,
+        "sha256": "b05e0af43038ca11d03a25fe3c71589967566d61e3b180c8cd678c7d01818d30"
+      },
+      {
+        "file": "block06.json",
+        "count": 3,
+        "sha256": "0328662e68af357026debf4eb921a91d3555140167e8cba1eeb4758dc9e92e92"
+      }
+    ]
+  },
+  "bf16_repeat": {
+    "checkpoint_index_sha256": "8dde190b862c7c80ec7403c6495de00c60bbaf246ed479cee4506284989c584c",
+    "warmups": 2,
+    "trajectory_sha256": "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e",
+    "samples_ms": [
+      [
+        2099.4325391948223,
+        1566.939840093255,
+        3669.735100120306
+      ],
+      [
+        2097.676480188966,
+        1559.999829158187,
+        3661.009320989251
+      ],
+      [
+        2089.9365097284317,
+        1550.0397197902203,
+        3643.2458590716124
+      ],
+      [
+        2091.0659097135067,
+        1552.8225898742676,
+        3647.137340158224
+      ],
+      [
+        2088.9874510467052,
+        1560.100980103016,
+        3652.3584704846144
+      ],
+      [
+        2096.6237988322973,
+        1552.0633608102798,
+        3651.9610304385424
+      ],
+      [
+        2095.457149669528,
+        1554.75590005517,
+        3653.245320543647
+      ],
+      [
+        2100.429320707917,
+        1551.2578301131725,
+        3654.532490298152
+      ],
+      [
+        2093.9936097711325,
+        1549.517199397087,
+        3646.5851105749607
+      ],
+      [
+        2095.018470659852,
+        1548.0096694082022,
+        3653.084371238947
+      ],
+      [
+        2097.5056495517492,
+        1551.0958600789309,
+        3651.8316697329283
+      ],
+      [
+        2093.2043604552746,
+        1550.483800470829,
+        3646.5083304792643
+      ],
+      [
+        2097.209859639406,
+        1550.7276505231857,
+        3651.038410142064
+      ],
+      [
+        2098.7286902964115,
+        1554.6100605279207,
+        3656.361199915409
+      ],
+      [
+        2092.077510431409,
+        1551.5642184764147,
+        3646.722389385104
+      ],
+      [
+        2096.2342508137226,
+        1547.7056801319122,
+        3646.795731037855
+      ]
+    ]
+  },
+  "tables": {
+    "dispatch.csv": "76d10088b7dc21466dae8aa28853fbfa348ba5899a055f9b1d4a6383749fcaff",
+    "downstream.csv": "f0fca57705580c6f05b3d505ed8fc938ba2c3997850123f61e7de9b8e85f3583",
+    "downstream_layers.csv.gz": "8d9f9df5779c9965ff3646eb9c1a93ade7b5957d3585f9115833ea9faed1edc3",
+    "layers.csv": "8fc96fd226139e705a741deda7d9b31e37c2ec100f5cfefa53968b8df0eccda5",
+    "model.csv": "62fea3a2191845eb5d2fc0c52473e5c3b4b1ecd8b96bf608c5472c26e3f25310",
+    "repeat.csv": "c74c51c4391b89bc996b7efb9e3291bc6690fba6d82a39f59a3848f1fd8529f8"
+  }
+}

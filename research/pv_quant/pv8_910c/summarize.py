@@ -69,8 +69,27 @@ def standalone(doc):
     return {"binaries": doc["sha256"], "config": doc["config"], "ranks": result}
 
 
+def dispatch_id(pv, layer, context):
+    if pv.get("depth_policy") is not None:
+        from mixed_depth import expected
+
+        return expected(pv, layer, context)
+    return pv["mid_sha"] if context == 16384 else pv["sha"]
+
+
 def model(doc):
     pv = doc["pv"]
+    if pv.get("depth_policy") is not None:
+        from mixed_depth import D3_CENTER, D6_CENTER, plan
+
+        policy = plan()
+        assert policy == pv["depth_policy"]
+        assert pv["three_center"] == D3_CENTER and pv["center_sha256"] == D6_CENTER
+        assert policy["digests"] == {
+            "mid": pv["mid_sha"],
+            "short": pv["three_sha"],
+            "long": pv["sha"],
+        }
     contexts = set(pv["contexts"])
     control = pv.get("control", "frozen")
     assert control in ("frozen", "matched")
@@ -117,11 +136,7 @@ def model(doc):
     def check_workers(workers, mode):
         assert sorted(w["rank"] for w in workers) == [0, 1]
         want = (
-            {
-                (l, c, pv["mid_sha"] if c == 16384 else pv["sha"])
-                for l in range(48)
-                for c in contexts
-            }
+            {(l, c, dispatch_id(pv, l, c)) for l in range(48) for c in contexts}
             if mode != "frozen"
             else set()
         )
@@ -233,12 +248,7 @@ def model(doc):
                 if tag == "matched":
                     expected = dict.fromkeys(expected, F16)
                 if tag == "int8":
-                    expected.update(
-                        {
-                            str(c): pv["mid_sha"] if c == 16384 else pv["sha"]
-                            for c in contexts
-                        }
-                    )
+                    expected.update({str(c): dispatch_id(pv, 47, c) for c in contexts})
                 assert state["context_calls"] == {k: 48 for k in expected}
                 assert state["last_binaries"] == expected
                 if pv.get("no_expand"):

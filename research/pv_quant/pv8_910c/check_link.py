@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from run import HERE, REPLAY, REPORTS
-from summarize import model, panel
+from summarize import dispatch_id, model, panel
 from verify import PIN, mount
 
 
@@ -37,21 +37,28 @@ def run_worker():
     assert len(audit) == 288
     errors = []
     totals = {}
-    for sub in ("mid", "tail"):
+    pv = desc["pv"]
+    mixed = "depth_policy" in pv
+    branches = {"mid": meta["mid_binary"], "tail": meta["long_binary"]}
+    if mixed:
+        branches["three"] = pv["three_sha"]
+    counts = {}
+    for sub, code in branches.items():
         folder = Path("/" + sub)
         doc = json.loads((folder / "report.json").read_text())
         metadata = panel(doc)
         assert (
             metadata["full_queries"]
-            and doc["config"]["center_sha256"] == desc["pv"]["center_sha256"]
+            and doc["config"]["center_sha256"]
+            == pv["three_center" if sub == "three" else "center_sha256"]
             and doc["config"].get("prefix_sha256") == meta.get("prefix_sha256")
         )
-        assert (
-            metadata["binaries"]["pv8"]
-            == meta["mid_binary" if sub == "mid" else "long_binary"]
-        )
+        assert metadata["binaries"]["pv8"] == code
         for item in doc["records"]:
             r, l, c = item["rank"], item["layer"], item["context"]
+            if dispatch_id(pv, l, c) != code:
+                continue
+            counts[sub] = counts.get(sub, 0) + 1
             expected = audit.pop((r, l, c))
             observed = tensor(folder / f"rows-{r}-{l}-{c}.pt")
             assert torch.equal(observed["indices"], torch.arange(8192))
@@ -70,6 +77,8 @@ def run_worker():
         json.dumps(
             {
                 "cases": totals,
+                "selections": counts,
+                "binary_map": branches,
                 "elements_per_arm": 288 * 8192 * 16 * 128,
                 "input_sha256": meta["input_sha256"],
                 "prefix_sha256": meta.get("prefix_sha256"),
@@ -90,6 +99,11 @@ def host():
     )
     parser.add_argument("mid", type=Path, help="WORK from the 16K --panel replay")
     parser.add_argument("tail", type=Path, help="WORK from the 24/32K --panel replay")
+    parser.add_argument(
+        "--three",
+        type=Path,
+        help="Three-page replay from this same capture for mixed-depth checks",
+    )
     args = parser.parse_args()
 
     def checked(path):
@@ -118,7 +132,7 @@ def host():
         *mount(HERE, "/src"),
         *mount(checked(args.paired), "/live"),
     ]
-    for key in ("mid", "tail"):
+    for key in ("mid", "tail", "three") if args.three else ("mid", "tail"):
         directory = checked(getattr(args, key) / REPLAY)
         original = checked(
             Path(json.loads((directory / "report.json").read_text())["config"]["panel"])
