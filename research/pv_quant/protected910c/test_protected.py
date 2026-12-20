@@ -32,6 +32,38 @@ class Integrity(unittest.TestCase):
             with self.assertRaises(ValueError):
                 guard_policy.checked({"outer_eight": not k, "float_layers": seq})
 
+    def test_route_grid(self):
+        import guard_policy as gp
+
+        cfg = {
+            "guard_grid": True,
+            "mid_sha": "p16",
+            "sha": "p",
+            "inner_mid_sha": "m16",
+            "inner_sha": "m",
+            "frozen_mid_sha": "f",
+            "baseline": "s",
+        }
+        for mode, nf, nh, ni in (
+            ("frozen", 144, 0, 0),
+            ("guard4", 0, 12, 132),
+            ("guard", 0, 24, 120),
+            ("keep2", 3, 24, 117),
+        ):
+            hashes = [
+                gp.grid_hash(cfg, mode, i, j)
+                for i in range(48)
+                for j in (16384, 24576, 32768)
+            ]
+            self.assertEqual(nf, hashes.count("f") + hashes.count("s"))
+            self.assertEqual(nh, hashes.count("m") + hashes.count("m16"))
+            self.assertEqual(ni, hashes.count("p") + hashes.count("p16"))
+            if mode == "keep2":
+                self.assertEqual(hashes[6:9], ["f", "s", "s"])
+                self.assertEqual(hashes[-3:], ["m16", "m", "m"])
+        with self.assertRaises(ValueError):
+            gp.grid_arm("other", 2)
+
     def test_advance_checks_both_v2_binaries(self):
         ref = {
             "config": {
@@ -296,6 +328,7 @@ class Integrity(unittest.TestCase):
         for variant in (
             "pair",
             "ext_four",
+            "layer_grid",
             "ext_qa4",
             "ext_all4",
             "ext_text4",
@@ -314,6 +347,9 @@ class Integrity(unittest.TestCase):
             "qgrid",
             "tgrid",
         ):
+            layer_grid = variant == "layer_grid"
+            if layer_grid:
+                variant = "ext_four"
             extended = variant.startswith("ext_")
             variant = variant.removeprefix("ext_")
             natural = variant in (
@@ -354,6 +390,9 @@ class Integrity(unittest.TestCase):
             }
             if variant in ("four", "gate", "qa4", "doc4", "all4", "text4"):
                 cfg["float_layers"] = [0, 1, 42, 43]
+            if layer_grid:
+                cfg["guard_grid"] = True
+                args.rounds = 24
             if extended:
                 cfg["outer_eight"] = True
                 cfg["float_layers"] = [0, 1, 42, 43, 44, 45, 46, 47]
@@ -376,7 +415,17 @@ class Integrity(unittest.TestCase):
                 build(stage)
                 live.patch(SimpleNamespace(replace_once=replace), stage, args, cfg)
                 code = (stage / "bench_c8_vllm_32k.py").read_text()
-                if extended and variant != "all4":
+                if layer_grid:
+                    self.assertIn("guard_policy.grid_hash(pv_cfg,mode,i,c)", code)
+                    self.assertIn("modes = guard_policy.GRID", code)
+                    self.assertIn(
+                        "layer_id == 2", (stage / "c8_live_joint.py").read_text()
+                    )
+                    self.assertEqual(
+                        code.count('label.startswith(("pv-guard-", "pv-keep2-"))'), 3
+                    )
+                    self.assertIn('1 if label.startswith("pv-keep2-")', code)
+                elif extended and variant != "all4":
                     self.assertEqual(
                         code.count('label.startswith(("pv-inner16-", "pv-guard-"))'), 3
                     )
@@ -415,7 +464,8 @@ class Integrity(unittest.TestCase):
                 )
                 self.assertEqual(
                     "i in pv_cfg['float_layers']" in code,
-                    variant in ("four", "gate", "qa4", "doc4", "all4", "text4"),
+                    not layer_grid
+                    and variant in ("four", "gate", "qa4", "doc4", "all4", "text4"),
                 )
                 self.assertEqual('print("SCORE4"' in code, variant == "qgrid")
                 self.assertEqual(

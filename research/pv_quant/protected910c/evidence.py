@@ -1149,7 +1149,15 @@ def advance_runs(inputs, result, extended=False):
                 response.setdefault("real_torch", {}).update(
                     real_reference(inputs, typ, layers, torch_key)
                 )
-    for name in ("timing", "validation", "qa", "recall", "documents", "text"):
+    for name in (
+        "timing",
+        "validation",
+        "guard_grid",
+        "qa",
+        "recall",
+        "documents",
+        "text",
+    ):
         if prefix + name not in inputs:
             continue
         d = inputs[prefix + name]
@@ -1158,7 +1166,8 @@ def advance_runs(inputs, result, extended=False):
         assert guard_policy.checked(d["pv"]) == layers
         for tag, ref in (("inner_mid_sha", mid), ("inner_sha", tail)):
             assert d["pv"][tag] == ref["sha256"]["inner16"]
-        if name in ("timing", "validation"):
+        if name in ("timing", "validation", "guard_grid"):
+            assert bool(d["pv"].get("guard_grid")) == (name == "guard_grid")
             reference = inputs["four_way"]
             assert d["physical_devices"] == reference["physical_devices"]
             assert d["trajectory_sha256"] == reference["trajectory_sha256"]

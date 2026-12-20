@@ -193,6 +193,23 @@ def model(d, tail=None, mid=None):
         names = ["frozen", "matched", "int8", "wide"]
         arms["matched"] = dict.fromkeys(BASE, F16)
         arms["wide"] = dict.fromkeys(BASE, candidate["16384"])
+    grid = d["pv"].get("guard_grid", False)
+    if grid:
+        assert (
+            names == ["frozen", "inner16", "int8", "guard"] and d["pv"]["outer_eight"]
+        )
+        assert d["pv"]["frozen_mid_sha"] == F16
+        names = list(guard_policy.GRID)
+
+    def expected(n, layer):
+        # Derive independently of the worker grid dispatch.
+        if grid:
+            if n == "frozen" or (n == "keep2" and layer == 2):
+                return BASE
+            exceptions = {0, 1, 42, 43} if n == "guard4" else {0, 1, *range(42, 48)}
+            return arms["inner16" if layer in exceptions else "int8"]
+        return arms["inner16" if n == "guard" and layer in sensitive else n]
+
     orders = [list(p) for p in permutations(names)]
     previous = None
     previous_gate = None
@@ -249,15 +266,14 @@ def model(d, tail=None, mid=None):
                 assert len(worker["hits"]) == len(target)
                 assert {(l, c) for l, c, _ in worker["hits"]} == target
                 assert all(
-                    binary
-                    == arms["inner16" if n == "guard" and i in sensitive else n][str(c)]
-                    for i, c, binary in worker["hits"]
+                    binary == expected(n, i)[str(c)] for i, c, binary in worker["hits"]
                 )
             for w in row["attention_dispatch"]:
                 assert w["context_calls"] == dict.fromkeys(BASE, 48)
-                final = "inner16" if n == "guard" and 47 in sensitive else n
-                assert w["last_binaries"] == arms[final]
-                assert w["expanded_layers"] == (48 if n in ("frozen", "matched") else 0)
+                assert w["last_binaries"] == expected(n, 47)
+                assert w["expanded_layers"] == (
+                    48 if n in ("frozen", "matched") else 1 if n == "keep2" else 0
+                )
     assert len(gates) == 1
     errors = defaultdict(list)
     for w in d["pv_shadow"]:
@@ -274,6 +290,21 @@ def model(d, tail=None, mid=None):
         }
 
     extra = {}
+    if grid:
+        extra["arms"] = names
+        extra["layers"] = sensitive
+        extra["saved_four_ms"] = compare("frozen", "guard4")
+        extra["saved_eight_ms"] = compare("frozen", "guard")
+        extra["extra_four_cost_ms"] = compare("guard", "guard4")
+        extra["keep2_cost_ms"] = compare("keep2", "guard")
+        extra["per_quad_ms"] = [
+            [
+                round(row[a][k] * 1e3, 5)
+                for a in names
+                for k in ("prefill_s", "decode_s", "wall_s")
+            ]
+            for row in samples
+        ]
     if "wide" in names:
         extra["same_wide_ms"] = compare("matched", "wide")
         extra["wide_vs_frozen_ms"] = compare("frozen", "wide")
@@ -307,7 +338,7 @@ def model(d, tail=None, mid=None):
         ]
     return {
         **extra,
-        "timing_ms": compare("frozen", "int8"),
+        "timing_ms": compare("frozen", "keep2" if grid else "int8"),
         "frozen_input_shadow": {c: aggregate(e) for c, e in errors.items()},
         "swiglu_checks": swiglu_checks(d["full_tail_reference"], names),
         "gate_impl_and_candidate": list(next(iter(gates))),

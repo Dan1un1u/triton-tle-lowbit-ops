@@ -24,6 +24,11 @@ def select(mode):
             assert CFG.get("prefix_sha256")
     elif mode == "wide":
         assert CFG.get("score_grid") and CFG["no_expand"] and not CFG["wide"]
+    elif mode in ("guard4", "keep2"):
+        import guard_policy
+
+        assert CFG["guard_grid"] and CFG["outer_eight"] and CFG["no_expand"]
+        guard_policy.checked(CFG)
     elif mode in ("inner16", "guard"):
         if mode == "guard":
             import guard_policy
@@ -166,6 +171,17 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
     base = "f16" if context == 16384 else "s8"
     custom = "pv16" if context == 16384 or MODE == "wide" else "pv"
     guard = MODE == "guard" or (MODE == "shadow" and CFG.get("shadow_guard"))
+    if MODE in ("guard4", "keep2"):
+        import guard_policy
+
+        kind = guard_policy.grid_arm(MODE, layer)
+        if kind == "frozen":
+            assert MODE == "keep2" and layer == 2 and eligible(layer, context)
+            result = call(base, output, check)
+            HITS.append((layer, context, shared.binary_ids[base]))
+            return result, base
+        if kind == "inner16":
+            custom = "control16" if context == 16384 else "control"
     if MODE == "inner16" or (guard and layer in CFG["float_layers"]):
         custom = "control16" if context == 16384 else "control"
     if MODE == "frozen" or not eligible(layer, context):
@@ -208,7 +224,7 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
         call(custom, buf, MODE == "shadow")
     assert link.launches == before + 1
     HITS.append((layer, context, shared.binary_ids[custom]))
-    if MODE in ("int8", "cached8", "inner16", "guard", "wide"):
+    if MODE in ("int8", "cached8", "inner16", "guard", "wide", "guard4", "keep2"):
         return output, custom
     candidate = shared.reject_flags.cpu().bool()
     reject = ~candidate.all(1)

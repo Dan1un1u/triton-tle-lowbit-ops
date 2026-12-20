@@ -586,6 +586,48 @@ def patch_sensitive(m, bench, dispatcher, *, qa, last_float=False):
     )
 
 
+def patch_guard_grid(m, bench, dispatcher):
+    """Hold the trajectory fixed and compare two schedules with an exact layer-2 bypass."""
+    m.replace_once(
+        dispatcher,
+        "expanded = stage_value and live_probe.MODE not in ('int8','inner16','guard')",
+        "expanded = stage_value and (live_probe.MODE not in ('guard4','guard','keep2')"
+        " or (live_probe.MODE == 'keep2' and layer_id == 2))",
+    )
+    m.replace_once(
+        bench,
+        '0 if label.startswith(("pv-int8-","pv-inner16-","pv-guard-")) else LAYERS',
+        '1 if label.startswith("pv-keep2-") else 0 if label.startswith(("pv-guard4-","pv-guard-")) else LAYERS',
+    )
+    text = bench.read_text()
+    for old, new in (
+        (
+            'label.startswith(("pv-inner16-", "pv-guard-"))',
+            'label.startswith(("pv-guard-", "pv-keep2-"))',
+        ),
+        ('label.startswith("pv-int8-")', 'label.startswith("pv-guard4-")'),
+    ):
+        assert text.count(old) == 3
+        text = text.replace(old, new)
+    bench.write_text(text)
+    m.replace_once(
+        bench,
+        'modes = ("frozen","inner16","int8","guard")',
+        "import guard_policy\n    modes = guard_policy.GRID",
+    )
+    old = next(
+        line
+        for line in text.splitlines()
+        if "assert all(h==(pv_cfg['control_sha']" in line
+    )
+    assert "i in pv_cfg['float_layers']" in old
+    m.replace_once(
+        bench,
+        old,
+        "            assert all(h==guard_policy.grid_hash(pv_cfg,mode,i,c) for i,c,h in s['hits'])",
+    )
+
+
 def prepare_prompt(folder, stage, case=None):
     from longbench import TOKENS, check
     from run import REPORTS
@@ -901,6 +943,8 @@ def patch(m, stage, args, cfg):
             patch_sensitive(
                 m, b, d, qa=bool(args.recall), last_float=47 in cfg["float_layers"]
             )
+    if cfg.get("guard_grid"):
+        patch_guard_grid(m, b, d)
     if cfg.get("gate_check"):
         add_dense_audit(m, stage, b)
     if args.continuation:
@@ -1046,7 +1090,23 @@ def main():
         action="store_true",
         help="Additional four-way study. Protect layers 0, 1, and 42 through 47. Requires --four-way.",
     )
+    cli.add_argument(
+        "--guard-grid",
+        action="store_true",
+        help="Timing only. Compare C8, four or eight protected layers, and eight plus exact C8 layer 2.",
+    )
     args = cli.parse_args()
+    if args.guard_grid and (
+        not args.outer_eight
+        or args.rounds != 24
+        or args.recall
+        or args.longbench
+        or args.continuation
+        or args.document_check
+    ):
+        cli.error(
+            "--guard-grid requires a timed --outer-eight --four-way --rounds 24 run"
+        )
     if args.outer_eight and (
         not args.four_way
         or args.gate_check
@@ -1317,6 +1377,8 @@ def main():
 
         if args.outer_eight:
             cfg["outer_eight"] = True
+        if args.guard_grid:
+            cfg.update(guard_grid=True, frozen_mid_sha=m.F16)
         cfg["float_layers"] = list(guard_policy.select(args.outer_eight))
         if args.gate_check:
             cfg["gate_check"] = True
