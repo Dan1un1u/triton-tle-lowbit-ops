@@ -1349,6 +1349,7 @@ def advance_runs(inputs, result, extended=False, variant=None):
         "paired_documents",
         "candidate_documents",
         "retrieval_documents",
+        "format_documents",
         "qa",
         "recall",
         "documents",
@@ -1441,7 +1442,7 @@ def advance_runs(inputs, result, extended=False, variant=None):
                 response["paired_spread"] = layer_spread.verify(
                     inputs[prefix + "paired_layers"], d, response[name]
                 )
-        elif name in ("retrieval_documents", "source_documents"):
+        elif name in ("retrieval_documents", "source_documents", "format_documents"):
             import document_proof
             import layer_spread
 
@@ -1452,8 +1453,16 @@ def advance_runs(inputs, result, extended=False, variant=None):
                 and d["pv"]["audit_set"] == audit_set
             )
             source = inputs[
-                "recall_bf" if audit_set == "retrieval" else "text_manifest"
+                {
+                    "retrieval": "recall_bf",
+                    "source": "text_manifest",
+                    "format": "phase_manifest",
+                }[audit_set]
             ]
+            if audit_set == "format":
+                from phase_audit import split_widths
+
+                response["by_width"] = split_widths(d)
             if audit_set == "retrieval":
                 from phase_audit import split_templates
 
@@ -1882,12 +1891,20 @@ def read(root, files):
         "outer_",
         "outer_retrieval_",
         "outer_source_",
+        "outer_format_",
         "outer_paired_",
         "outer_candidate_",
         *(
             name + "_" + suffix
             for name in ("rotate", "mirror", "xor", "orbit", "roll")
-            for suffix in ("", "retrieval_", "source_", "paired_", "candidate_")
+            for suffix in (
+                "",
+                "retrieval_",
+                "source_",
+                "paired_",
+                "candidate_",
+                "format_",
+            )
         ),
     ):
         if kind + "layers" in records:

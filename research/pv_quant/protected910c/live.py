@@ -927,7 +927,13 @@ def patch(m, stage, args, cfg):
                     )
                     .replace('meta["sha256"]', 'meta["prompt"]')
                 )
-            if args.document_check and not args.longbench and not args.continuation:
+            if cfg.get("audit_set") == "format":
+                shutil.copyfile(HERE / "format_stress.py", stage / "format_stress.py")
+                alternate = alternate.replace(
+                    "from recall import input_rows",
+                    "from format_stress import input_rows",
+                )
+            elif args.document_check and not args.longbench and not args.continuation:
                 # A retrieval input has answer positions as its metadata.
                 # Independently verify all prompt IDs against the baseline report.
                 alternate = alternate.replace(
@@ -1115,6 +1121,11 @@ def main():
         help="Untimed, 32K retrieval probes shared with T150",
     )
     cli.add_argument("--longbench", type=Path, help="Prepared 32K task directory")
+    cli.add_argument(
+        "--format-stress",
+        action="store_true",
+        help="Sequential untimed audit of independent record widths and offsets. No answer scoring.",
+    )
     cli.add_argument(
         "--document-check",
         action="store_true",
@@ -1371,6 +1382,23 @@ def main():
             "--continuation requires untimed --four-way or --score-grid without --longbench, or a full source-document shadow check"
         )
     documents = args.longbench or args.continuation
+    if args.format_stress:
+        import format_stress
+
+        if (
+            documents
+            or args.recall
+            or not (
+                args.all_documents
+                and args.route_audit
+                and args.outer_eight
+                and args.document_check
+            )
+        ):
+            cli.error(
+                "--format-stress requires a separate eight-layer document audit with --route-audit"
+            )
+        args.recall = [0, format_stress.TOTAL]
     scoring = bool(documents or args.recall)
     if args.four_way:
         if (
@@ -1412,6 +1440,7 @@ def main():
                 and args.route_audit
                 and (
                     (args.continuation and not args.recall)
+                    or args.format_stress
                     or (not documents and args.recall == [0, 216])
                 )
             )
@@ -1422,7 +1451,7 @@ def main():
             "For --outer-eight --all-documents --route-audit, --recall 0 216 "
             "or --continuation DIR may replace --longbench."
         )
-    total = 216
+    total = format_stress.TOTAL if args.format_stress else 216
     if documents:
         if args.continuation:
             from continuation import check
@@ -1634,7 +1663,14 @@ def main():
     if args.document_check:
         from longbench import shadow_cases
 
-        if args.longbench:
+        if args.format_stress:
+            cfg.update(
+                audit_set="format",
+                benchmark=format_stress.FORMAT,
+                format_source=m.digest(HERE / "format_stress.py"),
+            )
+            assert total == format_stress.TOTAL
+        elif args.longbench:
             cases = shadow_cases(check(args.longbench))
             assert total == 387 and len(cases) == 17
         else:

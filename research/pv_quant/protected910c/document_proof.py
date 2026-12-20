@@ -291,6 +291,11 @@ def dataset_size(cfg):
         assert cfg["benchmark"] == "longbench_v2_32k"
         return DOCS
     assert cfg["all_documents"] and cfg["outer_eight"] and cfg["route_audit"]
+    if cfg["audit_set"] == "format":
+        import format_stress
+
+        assert cfg["benchmark"] == format_stress.FORMAT
+        return format_stress.TOTAL
     if cfg["audit_set"] == "retrieval":
         assert cfg["benchmark"] == "retrieval"
         return 216
@@ -304,6 +309,10 @@ def prompt_digests(cfg, manifest):
     from longbench import DATA, TEMPLATE
 
     length = dataset_size(cfg)
+    if cfg.get("audit_set") == "format":
+        import format_stress
+
+        return format_stress.check(manifest)
     if cfg.get("audit_set") == "retrieval":
         runs = manifest["retrieval"]
         assert manifest["completed"] and [x["case"] for x in runs] == list(

@@ -564,6 +564,39 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(ValueError):
             p.codes("adaptive")
 
+    def test_unseen_records(self):
+        import document_proof as proof
+        import format_stress as f
+
+        self.assertEqual(f.TOTAL, 96)
+        cfg = {
+            "benchmark": f.FORMAT,
+            "audit_set": "format",
+            "outer_eight": True,
+            "all_documents": True,
+            "route_audit": True,
+        }
+        rows = []
+        for i in range(f.TOTAL):
+            width, shift = f.spec(i)
+            rows.append(
+                {
+                    "width": width,
+                    "shift": shift,
+                    "table": str(width),
+                    "prefix": 40 + shift,
+                    "complete_rows": 32700 // width,
+                    "sha256": str(i),
+                }
+            )
+        manifest = {"rows": rows, "format": f.FORMAT}
+        self.assertEqual(
+            proof.prompt_digests(cfg, manifest), list(map(str, range(f.TOTAL)))
+        )
+        rows[-1]["table"] = "wrong"
+        with self.assertRaises(AssertionError):
+            proof.prompt_digests(cfg, manifest)
+
     def test_phase_page_schedule(self):
         import phase_bias
         import phase_pages as p
@@ -630,6 +663,7 @@ class Integrity(unittest.TestCase):
             "candidate_states",
             "source_shadow",
             "retrieval_shadow",
+            "format_shadow",
             "ext_qa4",
             "ext_all4",
             "ext_text4",
@@ -714,7 +748,10 @@ class Integrity(unittest.TestCase):
                 cfg.update(audit_set=doc_set, route_audit=True)
                 args.longbench = False
                 args.continuation = doc_set == "source"
-                args.recall = [0, 344 if args.continuation else 216]
+                args.recall = [
+                    0,
+                    {"format": 96, "source": 344, "retrieval": 216}[doc_set],
+                ]
             if on_policy:
                 cfg.update(route_audit=True, candidate_states=True)
             if choice_test:
@@ -772,7 +809,13 @@ class Integrity(unittest.TestCase):
                 if doc_set:
                     self.assertIn("PV_DOC", code)
                     self.assertEqual("in texts(0,344)" in code, doc_set == "source")
-                    self.assertNotIn('token_hash(ids) == meta["sha256"]', code)
+                    self.assertEqual(
+                        'token_hash(ids) == meta["sha256"]' in code, doc_set == "format"
+                    )
+                    self.assertEqual(
+                        "from format_stress import input_rows" in code,
+                        doc_set == "format",
+                    )
                     self.assertNotIn("text_score=stop(", code)
                 if layer_grid:
                     self.assertIn("guard_policy.grid_hash(pv_cfg,mode,i,c)", code)

@@ -14,12 +14,25 @@ import phase_stress
 def split_templates(d):
     """Equal counts of three token layouts. Never average away a violation."""
     assert d["pv"]["audit_set"] == "retrieval"
+    return _split(d, ("en16", "zh16", "xml18"), 72)
+
+
+def split_widths(d):
+    import format_stress
+
+    assert d["pv"]["audit_set"] == "format"
+    return _split(d, tuple(map(str, format_stress.WIDTHS)), len(format_stress.OFFSETS))
+
+
+def _split(d, labels, n):
     rows = d["document_checks"]
-    assert len(rows) == 216 and all(x["case"] == i for i, x in enumerate(rows))
+    assert len(rows) == n * len(labels) and all(
+        x["case"] == i for i, x in enumerate(rows)
+    )
     result = {}
-    for i, label in enumerate(("en16", "zh16", "xml18")):
-        groups = [v for x in rows[i::3] for v in x["groups"].values()]
-        assert len(groups) == 216
+    for i, label in enumerate(labels):
+        groups = [v for x in rows[i :: len(labels)] for v in x["groups"].values()]
+        assert len(groups) == 3 * n
         largest = max(groups, key=lambda x: x["max_l2"])
         head = max(groups, key=lambda x: x["max_head"])
         result[label] = {
