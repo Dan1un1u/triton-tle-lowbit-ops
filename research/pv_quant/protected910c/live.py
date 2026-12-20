@@ -969,6 +969,10 @@ def patch(m, stage, args, cfg):
             )
     if cfg.get("guard_grid"):
         patch_guard_grid(m, b, d)
+    if cfg.get("observe_decode"):
+        import host_observe
+
+        host_observe.patch(m, stage, b)
     if cfg.get("gate_check"):
         add_dense_audit(m, stage, b)
     if args.continuation and not args.document_check:
@@ -1124,7 +1128,24 @@ def main():
         action="store_true",
         help="Untimed shadow only. Replay both modes on the same QKV on all eight protected layers.",
     )
+    cli.add_argument(
+        "--observe-decode",
+        action="store_true",
+        help="Explicit diagnostic. Sample thread CPU and wall intervals from the frozen parameter update hook.",
+    )
     args = cli.parse_args()
+    if args.observe_decode and (
+        not args.outer_eight
+        or args.guard_grid
+        or args.rounds != 24
+        or args.recall
+        or args.continuation
+        or args.longbench
+        or args.document_check
+    ):
+        cli.error(
+            "--observe-decode requires --outer-eight --four-way --rounds 24 with no other diagnostics"
+        )
     if args.pair_protection and not (
         args.outer_eight
         and args.document_check
@@ -1430,6 +1451,8 @@ def main():
 
         if args.outer_eight:
             cfg["outer_eight"] = True
+        if args.observe_decode:
+            cfg["observe_decode"] = True
         if args.guard_grid:
             cfg.update(guard_grid=True, frozen_mid_sha=m.F16)
         cfg["float_layers"] = list(guard_policy.select(args.outer_eight))

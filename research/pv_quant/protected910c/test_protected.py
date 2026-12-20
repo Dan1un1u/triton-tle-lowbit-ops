@@ -19,6 +19,22 @@ from kernels import lower_c8_paged_int8_pv as schedule
 
 
 class Integrity(unittest.TestCase):
+    def test_host_observation(self):
+        from host_observe import request_stats
+
+        worker = {
+            "updates": [(10, 8)] * 127,
+            "starts": [(5000000 * i, 2000000 * i, i, 2 * i, 5) for i in range(127)],
+            "load_after": [5, 4, 3],
+        }
+        summary = request_stats(worker)
+        self.assertEqual(summary["scheduled_ms"], 252)
+        self.assertEqual(summary["not_running_ms"], 378)
+        self.assertEqual(summary["involuntary"], 252)
+        worker["starts"][-1] = (*worker["starts"][-1][:4], 4)
+        with self.assertRaises(AssertionError):
+            request_stats(worker)
+
     def test_guard_policy_must_agree_with_dispatch(self):
         import guard_policy
 
@@ -371,6 +387,7 @@ class Integrity(unittest.TestCase):
         for variant in (
             "pair",
             "ext_four",
+            "trace_decode",
             "layer_grid",
             "source_shadow",
             "retrieval_shadow",
@@ -395,6 +412,9 @@ class Integrity(unittest.TestCase):
             doc_set = variant.split("_")[0] if variant.endswith("_shadow") else None
             if doc_set:
                 variant = "ext_all4"
+            trace = variant == "trace_decode"
+            if trace:
+                variant = "ext_four"
             layer_grid = variant == "layer_grid"
             if layer_grid:
                 variant = "ext_four"
@@ -443,6 +463,9 @@ class Integrity(unittest.TestCase):
                 args.longbench = False
                 args.continuation = doc_set == "source"
                 args.recall = [0, 344 if args.continuation else 216]
+            if trace:
+                cfg["observe_decode"] = True
+                args.rounds = 24
             if layer_grid:
                 cfg["guard_grid"] = True
                 args.rounds = 24
@@ -468,6 +491,7 @@ class Integrity(unittest.TestCase):
                 build(stage)
                 live.patch(SimpleNamespace(replace_once=replace), stage, args, cfg)
                 code = (stage / "bench_c8_vllm_32k.py").read_text()
+                self.assertEqual('"decode_trace":detail' in code, trace)
                 if doc_set:
                     self.assertIn("PV_DOC", code)
                     self.assertEqual("in texts(0,344)" in code, doc_set == "source")

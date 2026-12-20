@@ -1283,6 +1283,7 @@ def advance_runs(inputs, result, extended=False):
         "timing",
         "validation",
         "guard_grid",
+        "host_diagnostic",
         "source_documents",
         "paired_documents",
         "retrieval_documents",
@@ -1299,7 +1300,12 @@ def advance_runs(inputs, result, extended=False):
         assert guard_policy.checked(d["pv"]) == layers
         for tag, ref in (("inner_mid_sha", mid), ("inner_sha", tail)):
             assert d["pv"][tag] == ref["sha256"]["inner16"]
-        if name in ("timing", "validation", "guard_grid"):
+        if name in ("timing", "validation", "guard_grid", "host_diagnostic"):
+            assert bool(d["pv"].get("observe_decode")) == (name == "host_diagnostic")
+            if name == "host_diagnostic":
+                import host_observe
+
+                response["thread_intervals"] = host_observe.report(d)
             assert bool(d["pv"].get("guard_grid")) == (name == "guard_grid")
             reference = inputs["four_way"]
             assert d["physical_devices"] == reference["physical_devices"]
