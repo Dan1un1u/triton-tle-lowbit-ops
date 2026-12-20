@@ -32,7 +32,14 @@ def main():
         help="Verify the full four-layer protection policy using a --float-control panel.",
     )
     ap.add_argument("--outer-eight", action="store_true")
+    ap.add_argument(
+        "--pv-delta",
+        action="store_true",
+        help="CPU-only direct difference between the v3 INT8 and FP16 PV outputs",
+    )
     args = ap.parse_args()
+    if args.pv_delta and (args.guard or args.outer_eight):
+        ap.error("--pv-delta checks all layers. Do not pass a guard option.")
     if args.outer_eight and not args.guard:
         ap.error("--outer-eight requires --guard")
     work = args.work.resolve(strict=True)
@@ -42,14 +49,14 @@ def main():
     doc = json.loads((result / "report.json").read_text())
     assert doc["completed"] and "pv8" in doc["sha256"]
     frozen = doc["config"].get("panel")
-    if args.guard and (
+    if (args.guard or args.pv_delta) and (
         not frozen
         or not doc["config"].get("export_all")
         or "inner16" not in doc["sha256"]
         or doc["config"]["wide"] != doc["config"]["mid"]
     ):
         ap.error(
-            "--guard needs an exported --float-control panel with unchanged QK scores"
+            "--guard and --pv-delta need an exported --float-control panel with unchanged QK scores"
         )
     expected = len(doc["config"]["contexts"]) * 96 if frozen else 2
     from run import digest
@@ -128,6 +135,10 @@ def main():
             if args.outer_eight:
                 script.append("--outer-eight")
         path = "rows/all.json"
+        if args.pv_delta:
+            assert doc["config"]["advance_tiles"]
+            script = ["pv_delta.py"]
+            path = "paired.json"
     else:
         script = ["contract.py", "/data", "--out", "/out/check.json", "--all"]
         path = "check.json"

@@ -1296,6 +1296,15 @@ def advance_runs(inputs, result, extended=False):
                 response.setdefault("real_torch", {}).update(
                     real_reference(inputs, typ, layers, torch_key)
                 )
+    if extended:
+        for typ in ("mid", "tail"):
+            key = f"outer_{typ}_delta"
+            if key in inputs:
+                import pv_delta
+
+                response.setdefault("pv_delta", {}).update(
+                    pv_delta.summary(inputs[key], inputs[f"real_{typ}_panel"])
+                )
     for name in (
         "timing",
         "validation",

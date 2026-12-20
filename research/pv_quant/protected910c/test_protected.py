@@ -822,6 +822,23 @@ class NaturalTiming(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec("torch"), "CPU torch required")
 class Arithmetic(unittest.TestCase):
+    def test_output_change_uses_matched_wide_control(self):
+        import torch
+
+        import pv_delta
+
+        ref = torch.ones(3, 2, 4, dtype=torch.bfloat16)
+        fp = ref * 2
+        mixed = fp.clone()
+        mixed[:, 1] = 1
+        vals = pv_delta.measure(mixed, fp, ref)
+        self.assertEqual(vals["same"], 12)
+        self.assertEqual(vals["head_l2"], [0, 0.5])
+        self.assertEqual(vals["pv_only_sq"], 12)
+        self.assertEqual(vals["mixed_sq"], 12)
+        self.assertEqual(vals["rewrite_sq"], 24)
+        self.assertEqual(vals["cross"], -12)
+
     def test_mass_uses_pre_quantization_weights(self):
         import torch
 
