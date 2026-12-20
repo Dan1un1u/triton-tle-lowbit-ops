@@ -95,13 +95,15 @@ def inputs(
         phase_pages.specialize(source / "c8_paged_int8_pv_vector.cce", page_table)
     if vector_case:
         import tile_order
+        import vector_issue
         import vector_lanes
         import vector_study
 
-        tile_order.register()
+        vector_issue.register()
         tile_order.specialize(source / "lower_c8_paged_int8_pv.py", vector_case)
         vector_study.specialize(source / "c8_paged_int8_pv_vector.cce", vector_case)
         vector_lanes.specialize(source / "c8_paged_int8_pv_vector.cce", vector_case)
+        vector_issue.specialize(source / "c8_paged_int8_pv_vector.cce", vector_case)
     if advance:
         replace(
             source / "lower_c8_paged_int8_pv.py", "ADVANCE = False", "ADVANCE = True"
@@ -244,13 +246,14 @@ def main():
     )
     import tile_order
     import vector_interactions
+    import vector_issue
     import vector_lanes
     import vector_study
 
     args.add_argument(
         "--vector-study",
         nargs="+",
-        choices=list(tile_order.register()),
+        choices=list(vector_issue.register()),
         help="Add bit-exact Vector scheduling probes to a standalone orbit run.",
     )
     args.add_argument(
@@ -492,6 +495,8 @@ def main():
             cfg["interactions"] = grid
         if lane_sweep := vector_lanes.definitions(opts.vector_study):
             cfg["lane_sweep"] = lane_sweep
+        if issues := vector_issue.definitions(cfg):
+            cfg["vector_issue"] = issues
         if tasks := tile_order.definitions(cfg):
             cfg["tile_order"] = tasks
         for name in opts.vector_study:

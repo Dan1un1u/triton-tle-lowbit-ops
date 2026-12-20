@@ -103,6 +103,51 @@ class Integrity(unittest.TestCase):
                 else:
                     self.assertEqual(work, base)
 
+    def test_issue_specialization(self):
+        import phase_pages
+        import vector_issue as issue
+        import vector_study
+
+        source = Path(__file__).parent / "kernels" / "c8_paged_int8_pv_vector.cce"
+        with mock.patch.dict(vector_study.CASES), TemporaryDirectory() as d:
+            issue.register()
+            x = Path(d) / source.name
+            seen = set()
+            for k in issue.CASES:
+                x.write_bytes(source.read_bytes())
+                phase_pages.specialize(x, "orbit")
+                vector_study.specialize(x, k)
+                old = x.read_text()
+                issue.specialize(x, k)
+                body = x.read_text()
+                self.assertNotEqual(body, old)
+                self.assertIn("    vexp(factor, factor,", body)
+                self.assertIn("    vmla(mass, m32, factor,", body)
+                self.assertIn("((band * 5) & 15)", body)
+                self.assertIn("    tick(10);", body)
+                self.assertEqual(body.count("EVENT_ID4"), old.count("EVENT_ID4"))
+                for builtin in ("set_flag(", "wait_flag("):
+                    self.assertEqual(body.count(builtin), old.count(builtin))
+                self.assertNotIn(body, seen)
+                seen.add(body)
+                if k == "movepart":
+                    self.assertLess(
+                        body.index("prev + sub * Channels"),
+                        body.index("storage + sub * VectorRows * Keys"),
+                    )
+                if k in ("densplit", "denpipe", "denfirst"):
+                    self.assertIn("        vcadd(rs, a, 64, 1, 1, 8, 0);\n", body)
+                    self.assertEqual(body.count("1 - PV_BROADCAST"), 4)
+            cfg = {"vector_study": list(issue.CASES), "standalone_context": 32768}
+            cfg["vector_issue"] = issue.definitions(cfg)
+            issue.verify(cfg)
+            cfg["vector_issue"]["switches"]["denpipe"] = []
+            with self.assertRaises(AssertionError):
+                issue.verify(cfg)
+            cfg["standalone_context"] = 16384
+            with self.assertRaises(ValueError):
+                issue.definitions(cfg)
+
     def test_vector_lane_generation(self):
         import phase_pages
         import vector_lanes

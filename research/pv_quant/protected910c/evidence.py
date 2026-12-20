@@ -1951,10 +1951,10 @@ def collect(inputs, complete):
     for key in inputs:
         if key.startswith("vector_study_"):
             import schedule_evidence
-            import tile_order
+            import vector_issue
             import vector_study
 
-            tile_order.verify(inputs[key]["config"])
+            vector_issue.verify(inputs[key]["config"])
             ctx = int(key.split("_")[2])
             assert ctx in (16384, 24576, 32768)
             result[key] = vector_study.proof(inputs, key, ctx)
