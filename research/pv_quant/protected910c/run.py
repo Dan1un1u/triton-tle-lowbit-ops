@@ -37,7 +37,9 @@ def replace(path, old, new):
     path.write_text(text.replace(old, new))
 
 
-def inputs(board, wide, overlap, private=False, defines="", advance=False):
+def inputs(
+    board, wide, overlap, private=False, defines="", advance=False, page_table=None
+):
     for key, value in PINS.items():
         path = FROZEN / (BUILD if key == SCRIPT else REPLAY) / "input" / key
         if digest(path) != value:
@@ -56,6 +58,8 @@ def inputs(board, wide, overlap, private=False, defines="", advance=False):
     replace(
         launcher, "flock -w 1000 9", "flock -w 7200 9" if private else "flock -w 3600 9"
     )
+    if private and page_table:
+        replace(launcher, "flock -w 7200 9", "flock -w 14400 9")
     replace(launcher, "15s 330s docker run", "15s 900s docker run")
     if private:
         # Only for an isolated single-board research replay. Do not touch
@@ -78,6 +82,10 @@ def inputs(board, wide, overlap, private=False, defines="", advance=False):
     shutil.copytree(
         HERE / "kernels", source, ignore=shutil.ignore_patterns("__pycache__")
     )
+    if page_table:
+        import phase_pages
+
+        phase_pages.specialize(source / "c8_paged_int8_pv_vector.cce", page_table)
     if advance:
         replace(
             source / "lower_c8_paged_int8_pv.py", "ADVANCE = False", "ADVANCE = True"
@@ -204,15 +212,23 @@ def main():
         type=Path,
         help="32K comparison only. Replay archived fixed-gain deep.o against the same C8, v3, and full-float PV.",
     )
+    import phase_pages
     import phase_policy
 
     args.add_argument(
         "--thresholds",
-        choices=phase_policy.NAMES,
+        choices=phase_pages.CHOICES,
         default=phase_policy.DEFAULT,
         help="Only the 128 fixed P offsets change. Requires --advance-tiles.",
     )
+    args.add_argument(
+        "--phase-controls",
+        action="store_true",
+        help="Compare orbit to legacy, 128-column rotation, and eight-page rotation.",
+    )
     opts = args.parse_args()
+    if opts.phase_controls and opts.thresholds != "orbit":
+        args.error("--phase-controls requires --thresholds orbit")
     if opts.thresholds != phase_policy.DEFAULT and (
         not opts.advance_tiles or opts.only_build
     ):
@@ -323,7 +339,8 @@ def main():
     if opts.thresholds != phase_policy.DEFAULT:
         cfg.update(
             thresholds=opts.thresholds,
-            threshold_sha256=phase_policy.fingerprint(opts.thresholds),
+            threshold_sha256=phase_pages.fingerprint(opts.thresholds),
+            page_source=digest(HERE / "phase_pages.py"),
             threshold_source=digest(HERE / "phase_policy.py"),
         )
     panel = opts.panel.resolve(strict=True) if opts.panel else None
@@ -349,7 +366,7 @@ def main():
         cfg["panel_rounds"] = opts.panel_rounds
         cfg["raw_control"] = opts.raw_control
 
-    def build(setting, floating=False, modifiers="", prior=False):
+    def build(setting, floating=False, modifiers="", prior=False, table=None):
         defines = "".join(
             f"#define PV_{k} {v}\n"
             for k, v in zip(
@@ -369,6 +386,7 @@ def main():
             defines += "#define PV_INNER_FLOAT 1\n"
         if opts.diagnose:
             defines += "#define FLAGOS_PAGED_TIMING 1\n"
+        table = table or opts.thresholds
         return inputs(
             opts.board,
             wide,
@@ -376,6 +394,7 @@ def main():
             opts.private,
             defines,
             opts.advance_tiles and not prior,
+            table if not floating and table in phase_pages.PAGED else None,
         )
 
     if opts.tune:
@@ -404,6 +423,20 @@ def main():
             if opts.profile:
                 cfg["profile"].append(name)
             print("ALT", name, ctl, flush=True)
+    if opts.phase_controls:
+        cfg["phase_controls"] = {"legacy": "legacy", "rotate": "rotate", "roll": "roll"}
+        cfg["control_tables"] = {}
+        for mode in cfg["phase_controls"]:
+            if mode == "rotate":
+                # Identical machine code, independent centers and offset tables.
+                shutil.copyfile(stage / "legacy.o", stage / "rotate.o")
+            else:
+                ctl, other = build("", table=mode)
+                shutil.copyfile(other / "pv8.o", stage / (mode + ".o"))
+                print("ALT", mode, ctl, flush=True)
+            cfg["control_tables"][mode] = phase_pages.fingerprint(mode)
+            cfg["names"].append(mode)
+        phase_pages.validate(cfg)
     if opts.score_pair:
         alt, other = inputs(opts.board, False, False, opts.private, "")
         shutil.copyfile(other / "pv8.o", stage / "narrow.o")
@@ -442,6 +475,7 @@ def main():
         "sweep_device.py",
         "center_runtime.py",
         "phase_policy.py",
+        "phase_pages.py",
         "panel.py",
         "raw_value.py",
         "contract.py",

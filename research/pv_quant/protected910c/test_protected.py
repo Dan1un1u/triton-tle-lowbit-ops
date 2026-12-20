@@ -564,6 +564,46 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(ValueError):
             p.codes("adaptive")
 
+    def test_phase_page_schedule(self):
+        import phase_bias
+        import phase_pages as p
+
+        for k in p.PAGED:
+            cfg = {
+                "thresholds": k,
+                "threshold_sha256": p.fingerprint(k),
+                "advance_tiles": True,
+            }
+            p.check_live(cfg, k)
+            with self.assertRaises(ValueError):
+                p.check_live(cfg, "legacy")
+            with self.assertRaises(ValueError):
+                p.check_live({}, k)
+            with self.assertRaises(AssertionError):
+                p.check_live({**cfg, "threshold_sha256": "0"}, k)
+            a = p.order(k)
+            steps = 16 if k == "orbit" else 8
+            self.assertEqual(len(a), 16 * (steps + 8))
+            self.assertEqual(a[-128:], a[:128])
+            chunks = []
+            for i in range(steps):
+                base = (i * (5 if k == "orbit" else 3)) % steps * 16
+                seg = a[base : base + 128]
+                self.assertEqual(sorted(seg), sorted(list(range(16)) * 8))
+                chunks.extend(seg * 4)
+            self.assertEqual(chunks, phase_bias.trial_table(k, steps * 512))
+            for c in range(512):
+                self.assertEqual(len(set(chunks[c::512])), steps)
+            with TemporaryDirectory() as tmp:
+                src = Path(__file__).parent / "kernels/c8_paged_int8_pv_vector.cce"
+                temp = Path(tmp) / "vector.cce"
+                temp.write_bytes(src.read_bytes())
+                p.specialize(temp, k)
+                self.assertEqual("bf16 + 4 * Dim" in temp.read_text(), k == "orbit")
+                self.assertEqual(temp.read_text().count("auto *order ="), 1)
+                with self.assertRaises(AssertionError):
+                    p.specialize(temp, k)
+
     def test_archived_overlay_composition(self):
         root = Path(__file__).resolve().parent.parent.parent.parent
         src = (
@@ -1209,6 +1249,48 @@ class Arithmetic(unittest.TestCase):
         a = reference(x[:, 512:], v[512:], sv, idx)
         b = reference(x[:, 512:], v[512:], sv, idx, first_pages=2)
         self.assertTrue(torch.equal(a, b))
+
+    def test_phase_page_torch(self):
+        import torch
+
+        import phase_pages as p
+        from contract import reference
+
+        gen = torch.Generator().manual_seed(232335)
+        original = torch.arange(768).reshape(2, 384).bfloat16()
+        pages = 20
+        z = torch.linspace(-6.0, 0.0, 16).repeat(32 * pages).reshape(1, -1)
+        v = torch.randint(-127, 128, (512 * pages, 128), generator=gen).float()
+        sv = torch.full((128,), 0.03125)
+        e = (z.reshape(pages, 512).half() + 5.53125).float().exp().half()
+        mass = (
+            ((e[:, :128] + e[:, 128:256]) + (e[:, 256:384] + e[:, 384:])).float().sum(1)
+            / 2
+        ).half().float().sum() * 2
+        for k in p.PAGED:
+            c = SimpleNamespace(packed=original.clone())
+            p.deploy({"thresholds": k, "threshold_sha256": p.fingerprint(k)}, "pv8", c)
+            self.assertTrue(torch.equal(c.packed[:, :128], original[:, :128]))
+            self.assertTrue(torch.equal(c.packed[1, 256:], original[1, 256:]))
+            tables = torch.cat((c.packed[0, 128:], c.packed[1, 128:256])).view(
+                torch.float16
+            )
+            weights = e.float()
+            for i in range(1, pages - 1):
+                base = ((5 * i) % 16 if k == "orbit" else (3 * i) % 8) * 16
+                weights[i] = (
+                    e[i] + tables[base : base + 128].repeat(4)
+                ).float().floor().clamp(-128, 127) + 128
+            partial = torch.bmm(weights[:, None, :], v.view(pages, 512, 128)).view(
+                pages, 128
+            )
+            expected = (
+                (partial / 512).half().float().sum(0)
+                * (sv * (512 / 127))
+                / (mass / 127)
+            ).bfloat16()
+            y = reference(z, v, sv, torch.tensor([8191]), thresholds=k)
+            self.assertTrue(y[0].equal(expected.float()))
 
     def test_position_assignment(self):
         import torch

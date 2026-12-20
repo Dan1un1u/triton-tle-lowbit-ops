@@ -164,12 +164,9 @@ def run(rank, out, report, bins):
 
             c = centers[name] = Center(cache[1], scales[1], v)
             if CFG.get("thresholds"):
-                import phase_policy
+                import phase_pages
 
-                assert CFG["threshold_sha256"] == phase_policy.fingerprint(
-                    CFG["thresholds"]
-                )
-                phase_policy.apply(c, CFG["thresholds"])
+                phase_pages.deploy(CFG, name, c)
             refc = torch.zeros_like(vc[0]).float()
             expected = vc
             actual_center = c.center.cpu().float()

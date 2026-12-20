@@ -89,7 +89,14 @@ def reference(
     # Do not import the worker's table, to catch generation/indexing errors.
     phase = (lane * 5) % 16
     group = (lane % 128) // 16
-    if thresholds == "rotate":
+    if thresholds in ("orbit", "roll"):
+        # Derive key addresses independently of the two physical UB copies.
+        groups = group[None, :] + page.T * (5 if thresholds == "orbit" else 3)
+        phase = (phase[None, :] + 2 * (groups % 8)) % 16
+        if thresholds == "orbit":
+            phase = (phase + (groups // 8) % 2) % 16
+        assert bins == 16 and correction == 0.0
+    elif thresholds == "rotate":
         phase = (phase + 2 * group) % 16
     elif thresholds == "xor":
         phase = phase ^ (2 * group)

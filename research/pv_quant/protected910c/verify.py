@@ -63,11 +63,13 @@ def main():
 
     assert doc["config"]["center_sha256"] == digest(HERE / "center_runtime.py")
     if doc["config"].get("thresholds"):
-        import phase_policy
+        import phase_pages
 
         cfg = doc["config"]
         assert cfg["advance_tiles"]
-        assert cfg["threshold_sha256"] == phase_policy.fingerprint(cfg["thresholds"])
+        phase_pages.validate(cfg)
+        if "page_source" in cfg:
+            assert cfg["page_source"] == digest(HERE / "phase_pages.py")
         assert cfg["threshold_source"] == digest(HERE / "phase_policy.py")
     if doc["config"].get("prefix_sha256"):
         assert doc["config"]["prefix_sha256"] == digest(HERE / "prefix_v.py")

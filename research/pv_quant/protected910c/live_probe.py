@@ -74,12 +74,9 @@ def _prepare(shared, state):
         scale = state.scales[1]
         center = Center(raw, scale, values)
         if CFG.get("thresholds"):
-            import phase_policy
+            import phase_pages
 
-            assert CFG["threshold_sha256"] == phase_policy.fingerprint(
-                CFG["thresholds"]
-            )
-            phase_policy.apply(center, CFG["thresholds"])
+            phase_pages.deploy(CFG, "pv", center)
         shared.pv_center = center
         names = ["pv", "pv16"] if CFG.get("mid_sha") else ["pv"]
         if CFG.get("inner_sha"):

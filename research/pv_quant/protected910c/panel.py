@@ -88,12 +88,9 @@ def main(out):
             continue
         c = centers[n] = Center(packed[1], scales[1], live_values)
         if CFG.get("thresholds"):
-            import phase_policy
+            import phase_pages
 
-            assert CFG["threshold_sha256"] == phase_policy.fingerprint(
-                CFG["thresholds"]
-            )
-            phase_policy.apply(c, CFG["thresholds"])
+            phase_pages.deploy(CFG, n, c)
         link = PagedInt8PVLink(shared.links[n], c.storage, scales[1])
         c.bind(link, wide=CFG["wide"])
         shared.links[n] = link

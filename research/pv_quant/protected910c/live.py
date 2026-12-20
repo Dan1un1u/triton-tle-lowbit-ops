@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import phase_pages
 import phase_policy
 
 HERE = Path(__file__).resolve().parent
@@ -1163,7 +1164,7 @@ def main():
     )
     cli.add_argument(
         "--thresholds",
-        choices=phase_policy.NAMES,
+        choices=phase_pages.CHOICES,
         default=phase_policy.DEFAULT,
         help="Set the fixed P rounding table once on worker creation.",
     )
@@ -1482,6 +1483,9 @@ def main():
         source = work / REPLAY / "input"
         result = m.read(source.parent / "report.json")
         assert not result["config"].get("diagnose")
+        phase_pages.check_live(result["config"], args.thresholds)
+        if args.thresholds in phase_pages.PAGED:
+            assert result["config"]["page_source"] == m.digest(HERE / "phase_pages.py")
         digest = m.digest(source / (args.name + ".o"))
         expected = m.F16 if mid else m.BASELINE
         assert result["completed"] and result["sha256"][args.name] == digest != expected
@@ -1556,10 +1560,12 @@ def main():
             assert sw["advance_tiles"] and not sw.get("tune")
         cfg.update(
             thresholds=args.thresholds,
-            threshold_sha256=phase_policy.fingerprint(args.thresholds),
+            threshold_sha256=phase_pages.fingerprint(args.thresholds),
+            page_source=m.digest(HERE / "phase_pages.py"),
             threshold_source=m.digest(HERE / "phase_policy.py"),
         )
         shutil.copyfile(HERE / "phase_policy.py", stage / "phase_policy.py")
+        shutil.copyfile(HERE / "phase_pages.py", stage / "phase_pages.py")
     if args.phase_grid:
         cfg["phase_grid"] = {k: phase_policy.fingerprint(k) for k in phase_policy.NAMES}
         shutil.copyfile(HERE / "document_proof.py", stage / "document_proof.py")
