@@ -622,6 +622,52 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             p.compare_campaigns(fixtures, "orbit")
 
+    def test_paired_phase_attribution(self):
+        import guard_policy
+        import phase_pair
+        import phase_policy
+
+        policy = {
+            "phase": "tail",
+            "phase16": "mid",
+            "tables": {k: phase_policy.fingerprint(k) for k in phase_pair.LABELS},
+        }
+        cfg = {"paired_phases": policy, "float_layers": guard_policy.OUTER_EIGHT}
+        row = {
+            "l2": 0.003,
+            "sq_norm": 100,
+            "sq_error": 0.0009,
+            "heads": [0.003] * 16,
+            "flag_diff": 0,
+            "routes": {"diffs": [], "bits": 2, "frozen_rejects": 0},
+            "rejects": 0,
+            "rejection_exact": True,
+            "cpu_l2_delta": 0.0,
+        }
+        data = []
+        for rank in range(2):
+            for layer in range(48):
+                x = {**row, "context": 32768, "rank": rank, "layer": layer}
+                if layer not in guard_policy.OUTER_EIGHT:
+                    x["phase_pair"] = {
+                        k: {**x, "sha256": "tail", "threshold_sha256": v}
+                        for k, v in policy["tables"].items()
+                    }
+                data.append(x)
+        prev = data[2]["phase_pair"]["legacy"]
+        prev.update(l2=0.02, sq_error=0.04, heads=[0.02] * 16)
+        z = phase_pair.extract(data, cfg, 9, 32768)
+        self.assertEqual(
+            z["legacy"]["tensor"], {"over": 1, "recovered": 1, "new_over": 0}
+        )
+        self.assertEqual(z["legacy"]["head"]["recovered"], 16)
+        self.assertEqual(z["legacy"]["at"], [9, 0, 2, 32768])
+        self.assertEqual(z["legacy"]["orbit_here"], 0.003)
+        self.assertEqual(z["orbit"]["tensor"]["over"], 0)
+        prev["sq_norm"] = 101
+        with self.assertRaises(AssertionError):
+            phase_pair.extract(data, cfg, 9, 32768)
+
     def test_phase_coverage(self):
         import phase_policy as p
 
@@ -739,6 +785,7 @@ class Integrity(unittest.TestCase):
             "source_shadow",
             "retrieval_shadow",
             "format_shadow",
+            "paired_phases",
             "ext_qa4",
             "ext_all4",
             "ext_text4",
@@ -757,6 +804,9 @@ class Integrity(unittest.TestCase):
             "qgrid",
             "tgrid",
         ):
+            paired_phases = variant == "paired_phases"
+            if paired_phases:
+                variant = "format_shadow"
             doc_set = variant.split("_")[0] if variant.endswith("_shadow") else None
             on_policy = variant == "candidate_states"
             if doc_set or on_policy:
@@ -827,6 +877,9 @@ class Integrity(unittest.TestCase):
                     0,
                     {"format": 96, "source": 344, "retrieval": 216}[doc_set],
                 ]
+            if paired_phases:
+                cfg.update(paired_phases={"phase": "test"}, thresholds="orbit")
+                args.thresholds = "orbit"
             if on_policy:
                 cfg.update(route_audit=True, candidate_states=True)
             if choice_test:
@@ -868,6 +921,9 @@ class Integrity(unittest.TestCase):
                 self.assertEqual('"decode_trace":detail' in code, trace)
                 self.assertEqual('"segment_trace":segments' in code, segments)
                 self.assertEqual("choice_probe.start" in code, choice_test)
+                d = (stage / "c8_live_joint.py").read_text()
+                for key in ("phase16", "phase"):
+                    self.assertEqual(f'binaries["{key}"]' in d, paired_phases)
                 if choice_test:
                     self.assertIn("choice_probe.finish", code)
                     self.assertIn("fixed-five-option-scores-v1", code)

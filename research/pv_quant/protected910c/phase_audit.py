@@ -216,6 +216,45 @@ def op(data, original, mode, ctx):
     return out
 
 
+def original_errors(references):
+    """Compare whole outputs for layers that actually use INT8 interior PV.
+
+    '20%' is a description of the old error, never a dispatch threshold.
+    Protected layers have their own accounting in summarize_selected.
+    """
+    result = {}
+    for ctx in sorted({r["context"] for r in references}):
+        samples = [r for r in references if r["context"] == ctx and r["arm"] == "pv8"]
+        assert len(samples) == 80
+        assert {(r["rank"], r["layer"]) for r in samples} == {
+            (rank, layer)
+            for rank in (0, 1)
+            for layer in range(48)
+            if layer not in guard_policy.OUTER_EIGHT
+        }
+        large = [r for r in samples if r["row255_vs_c8"]["l2"] >= 0.2]
+        result[str(ctx)] = {
+            "mixed": len(samples),
+            "reduced": sum(r["vs_c8"]["l2"] < r["row255_vs_c8"]["l2"] for r in samples),
+            "old_ge_twenty_pct": len(large),
+            "new_lt_one_in_large": sum(r["vs_c8"]["l2"] < 0.01 for r in large),
+            "max_new_in_large_pct": max(
+                (100 * r["vs_c8"]["l2"] for r in large), default=None
+            ),
+            "sites": [
+                [
+                    r["rank"],
+                    r["layer"],
+                    100 * r["row255_vs_c8"]["l2"],
+                    100 * r["vs_c8"]["l2"],
+                    100 * r["contract"]["l2"],
+                ]
+                for r in sorted(large, key=lambda x: (x["rank"], x["layer"]))
+            ],
+        }
+    return result
+
+
 def proof_panel(inputs, key, mode, kind, fixture):
     import evidence
 
@@ -303,6 +342,7 @@ def proof_panel(inputs, key, mode, kind, fixture):
             r["thresholds"] == mode and r["threshold_sha256"] == cfg["threshold_sha256"]
             for r in refs
         )
+        result["against_row255"] = original_errors(refs)
         result["pytorch"] = evidence.summarize_selected(
             refs, observed, cap, guard_policy.OUTER_EIGHT
         )

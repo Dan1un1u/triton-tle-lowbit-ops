@@ -254,6 +254,12 @@ def digest_case(row, cfg):
             cpu_checks=sum(x["cpu_l2_delta"] is not None for x in items),
             max_delta=max((x["cpu_l2_delta"] or 0) for x in items),
         )
+        if cfg.get("paired_phases"):
+            import phase_pair
+
+            out["groups"][str(ctx)]["phase_comparison"] = phase_pair.extract(
+                items, cfg, row["case"], ctx
+            )
         if cfg.get("route_audit"):
             report = out["groups"][str(ctx)]
             report["flag_differences"] = sum(x["flag_diff"] for x in items)

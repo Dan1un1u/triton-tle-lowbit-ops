@@ -81,12 +81,16 @@ def _prepare(shared, state):
         names = ["pv", "pv16"] if CFG.get("mid_sha") else ["pv"]
         if CFG.get("inner_sha"):
             names.extend(["control", "control16"])
+        if CFG.get("paired_phases"):
+            names.extend(["phase", "phase16"])
         for name in names:
             if name == "pv16" and CFG["mid_sha"] == CFG["sha"]:
                 shared.links[name] = shared.links["pv"]
                 continue
             link = PagedInt8PVLink(shared.links[name], center.storage, scale)
-            center.bind(link, wide=(name in ("pv16", "control16") or CFG["wide"]))
+            center.bind(
+                link, wide=(name in ("pv16", "control16", "phase16") or CFG["wide"])
+            )
             shared.links[name] = link
     else:
         center = shared.pv_center
@@ -223,6 +227,7 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
     buf = torch.empty_like(output) if MODE == "shadow" else output
     paired = None
     phase_grid = None
+    comparisons = None
     if MODE == "shadow" and CFG.get("no_expand"):
         # The serving path must not depend on a stale BF16 staging buffer.
         # In the untimed audit poison only that buffer. Retain the real V
@@ -232,6 +237,12 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
             shared.pv_poison = torch.full_like(expanded, float("nan"))
         try:
             shared.values_bf16 = shared.pv_poison
+            if CFG.get("paired_phases") and layer not in CFG["float_layers"]:
+                import phase_pair
+
+                comparisons = phase_pair.compare(
+                    CFG, shared, call, buf, output, flags, layer, context
+                )
             if CFG.get("phase_grid"):
                 import phase_policy
 
@@ -323,6 +334,8 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
     }
     if phase_grid is not None:
         row["phase_grid"] = phase_grid
+    if comparisons is not None:
+        row["phase_pair"] = comparisons
     if CFG.get("all_documents"):
         row["cpu_l2_delta"] = cpu_delta
         if paired is not None:

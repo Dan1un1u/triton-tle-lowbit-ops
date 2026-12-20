@@ -1000,6 +1000,10 @@ def patch(m, stage, args, cfg):
         patch_score_grid(m, b, d, qa=bool(args.recall))
     if args.three_way:
         patch_three_way(m, b, d, qa=bool(args.recall), shadow=args.document_check)
+        if cfg.get("paired_phases"):
+            import phase_pair
+
+            phase_pair.dispatch_config(m, d)
         if cfg.get("float_layers") and not args.document_check:
             patch_sensitive(
                 m, b, d, qa=bool(args.recall), last_float=47 in cfg["float_layers"]
@@ -1229,7 +1233,29 @@ def main():
         action="store_true",
         help="Diagnostic only. Force a constant five-token answer prefix and score the next letter.",
     )
+    cli.add_argument(
+        "--paired-phases",
+        action="store_true",
+        help="Shadow only. Measure legacy, rotate and orbit against exactly one C8 output.",
+    )
     args = cli.parse_args()
+    if args.paired_phases and not (
+        args.thresholds == "orbit"
+        and args.document_check
+        and args.all_documents
+        and args.four_way
+        and args.outer_eight
+        and args.route_audit
+        and not args.pair_protection
+        and not args.candidate_states
+        and not args.rounds
+        and not args.longbench
+        and not args.continuation
+        and (args.recall or args.format_stress)
+    ):
+        cli.error(
+            "--paired-phases requires orbit, an eight-layer document audit and retrieval or format inputs"
+        )
     if args.choice_probe and (
         not args.longbench
         or not args.outer_eight
@@ -1699,6 +1725,10 @@ def main():
         cfg.update(control="matched", control_sha=m.F16)
     if args.direct_v:
         cfg.update(direct_v=True, packing_sha=m.digest(HERE / "raw_value.py"))
+    if args.paired_phases:
+        import phase_pair
+
+        phase_pair.stage_controls(m, stage, cfg, source, second)
     m.save(stage / "pv_config.json", cfg)
     shutil.copyfile(source / (args.name + ".o"), stage / "pv.o")
     shutil.copyfile(

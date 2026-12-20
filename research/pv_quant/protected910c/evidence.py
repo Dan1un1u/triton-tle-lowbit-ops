@@ -1642,6 +1642,67 @@ def gate_abort(raw):
     )
 
 
+def matched_phases(inputs, name, tag):
+    """Same call, same inputs and base reference, three threshold policies."""
+    import document_proof
+    import guard_policy
+    import layer_spread
+    import phase_pages
+    import phase_pair
+    import phase_policy
+
+    key = name + "_" + tag
+    src = inputs[key + "_documents"]
+    pv = src["pv"]
+    assert pv["outer_eight"] and not pv.get("candidate_states")
+    guard_policy.checked(pv)
+    assert pv["thresholds"] == name == "orbit"
+    phase_pages.validate(pv)
+    spec = pv["paired_phases"]
+    assert (
+        spec["source"]
+        == sha256(
+            (Path(__file__).parent / "phase_pair.py")
+            .read_bytes()
+            .replace(b"\r\n", b"\n")
+        ).hexdigest()
+    )
+    assert spec["tables"] == {k: phase_policy.fingerprint(k) for k in phase_pair.LABELS}
+    mid, tail = [inputs[f"{name}_{ctx}"] for ctx in (16384, 32768)]
+    cross_check_model(src, mid, tail)
+    for path, label in ((mid, "phase16"), (tail, "phase")):
+        assert spec[label] == path["sha256"]["legacy"] == path["sha256"]["rotate"]
+        for flag in ("threshold_sha256", "threshold_source", "page_source"):
+            assert pv[flag] == path["config"][flag]
+        assert (
+            path["sha256"]["inner16"]
+            == pv["inner_mid_sha" if label == "phase16" else "inner_sha"]
+        )
+    width = tag == "paired_width"
+    assert pv["audit_set"] == ("format" if width else "retrieval")
+    truth = document_proof.summary(
+        src, inputs["phase_manifest" if width else "recall_bf"]
+    )
+    if key + "_layers" in inputs:
+        layer_spread.verify(inputs[key + "_layers"], src, truth)
+    rows = src["document_checks"]
+    if width:
+        import format_stress
+
+        keys = tuple(map(str, format_stress.WIDTHS))
+    else:
+        keys = ("en16", "zh16", "xml18")
+    all_results = phase_pair.combine(rows)
+    assert all_results["orbit"]["n"] == len(rows) * 240
+    return {
+        "overall": all_results,
+        "groups": {
+            k: phase_pair.combine(rows[i :: len(keys)]) for i, k in enumerate(keys)
+        },
+        "actual": truth,
+    }
+
+
 def collect(inputs, complete):
     mid, tail = inputs["mid"], inputs["tail"]
     check_arms(mid, mid)
@@ -1849,6 +1910,9 @@ def collect(inputs, complete):
         for key in ("fixed_timing", "fixed_real"):
             if name + "_" + key in inputs:
                 summary[key] = fixed_replay(inputs, key, name)
+        for tag in ("paired_width", "paired_recall"):
+            if name + "_" + tag + "_documents" in inputs:
+                summary[tag] = matched_phases(inputs, name, tag)
         comparison = phase_audit.compare_campaigns(inputs, name)
         if comparison:
             summary["campaign"] = comparison
@@ -1942,6 +2006,8 @@ def read(root, files):
                 "paired_",
                 "candidate_",
                 "format_",
+                "paired_width_",
+                "paired_recall_",
             )
         ),
     ):
