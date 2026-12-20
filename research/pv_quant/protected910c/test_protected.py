@@ -141,6 +141,48 @@ class Integrity(unittest.TestCase):
             with mock.patch.dict(last, {k: value}), self.assertRaises(AssertionError):
                 schedule_panel.compare_calls(trial, frozen)
 
+    def test_affine_issue_covers_rows_and_exact_column_phases(self):
+        import shutil
+
+        import affine_issue as q
+        import phase_pages
+        import vector_study
+
+        for stripe in (False, True):
+            expected = sorted(
+                (r * 128 + col * 8192 if stripe else r * 512 + 128 * col, r * 16)
+                for r in range(64)
+                for col in range(4)
+            )
+            for n in (1, 2, 4, 6, 8, 10, 12, 16, 32, 64):
+                for column in (False, True):
+                    actual = sorted(
+                        (x + i * step * 16, c + i * 16)
+                        for x, c, rows, step in q.calls(n, column, stripe)
+                        for i in range(rows)
+                    )
+                    self.assertEqual(actual, expected)
+        with (
+            mock.patch.dict(vector_study.CASES),
+            mock.patch.dict(q.BATCHES, {"batch_test": (6, True, "mix_both")}),
+            TemporaryDirectory() as tmp,
+        ):
+            q.register()
+            for case, (n, _, _) in q.BATCHES.items():
+                src = Path(tmp) / case
+                shutil.copytree(Path(__file__).parent / "kernels", src)
+                f = src / "c8_paged_int8_pv_vector.cce"
+                phase_pages.specialize(f, "orbit")
+                vector_study.specialize(f, case)
+                q.specialize(src, case)
+                self.assertEqual(f.read_text().count("vmadd("), 4 * math.ceil(64 / n))
+            cfg = {"standalone_context": 32768, "vector_study": list(q.BATCHES)}
+            cfg["affine_issue"] = q.definitions(cfg)
+            q.verify(cfg)
+            cfg["affine_issue"]["plans"]["batch_test"][0] = 0
+            with self.assertRaises(AssertionError):
+                q.verify(cfg)
+
     def test_independent_table_uses_only_the_staged_generator(self):
         import recall
 
