@@ -103,6 +103,70 @@ class Integrity(unittest.TestCase):
                 else:
                     self.assertEqual(work, base)
 
+    def test_joint_pipeline_depth(self):
+        import shutil
+
+        import page_pipeline as ring
+        import phase_pages
+        import vector_study
+
+        root = Path(__file__).parent / "kernels"
+        with mock.patch.dict(vector_study.CASES), TemporaryDirectory() as d:
+            ring.register()
+            names = list(ring.CASES)
+            cfg = {"standalone_context": 16384, "vector_study": names}
+            cfg["page_pipeline"] = ring.definitions(cfg)
+            ring.verify(cfg)
+            cfg["page_pipeline"]["switches"]["pipe2"].remove("two")
+            with self.assertRaises(AssertionError):
+                ring.verify(cfg)
+            for name, switches in ring.CASES.items():
+                source = Path(d) / name
+                shutil.copytree(root, source)
+                phase_pages.specialize(source / ring.VECTOR, "orbit")
+                vector_study.specialize(source / ring.VECTOR, name)
+                ring.specialize(source, name)
+                namespace = runpy.run_path(str(source / ring.LOWER))
+                fn = namespace["per_tile"]
+                fn.__globals__["ADVANCE"] = True
+                aic, aiv = fn(True), fn(False)
+                depth = 2 if "two" in switches else 3
+                self.assertEqual(
+                    aic.count("func.call @flagos_paged_pv_product("), depth
+                )
+                self.assertEqual(aiv.count("func.call @flagos_paged_pv_add("), depth)
+                self.assertEqual(aic.count("func.call @flagos_paged_pv_mix("), 1)
+                self.assertIn(f"sgt, %band, %{'one' if depth == 2 else 'two'}", aic)
+                self.assertEqual(aic.count("flag = %event_12"), 1)
+                self.assertEqual(aiv.count("flag = %event_12"), 1)
+                self.assertLess(aiv.index("flag = %event_12"), aiv.index("%tail ="))
+                self.assertEqual("flag = %event_13" in aic, depth == 3)
+                self.assertEqual("flag = %event_13" in aiv, depth == 3)
+                header = (source / ring.LAYOUT).read_text()
+                cube = (source / ring.CUBE).read_text()
+                vec = (source / ring.VECTOR).read_text()
+                self.assertIn(f"core * 3 + band % {depth}", header)
+                self.assertIn(f"const int prev = band - {depth};", cube)
+                self.assertIn(f"bool first = band == {depth} + PV_FIRST;", cube)
+                self.assertIn(f"if (band > {depth})", vec)
+                self.assertIn(f"((band - {depth}) % 4) * VectorRows", vec)
+                self.assertEqual("(band % 3) * Bytes" in vec, "v" in switches)
+                if "c" in switches:
+                    self.assertIn(f"(band + {depth - 1}) * BandKeys >= visible", cube)
+        # Cover every causal edge, including all eight possible partially
+        # visible stripe counts in a final 512-key page.
+        for depth in (2, 3):
+            for visible in range(8192 + 64, 32768 + 1, 64):
+                n = (visible + 511) // 512
+                drain = range(n - depth, n)
+                self.assertEqual(
+                    [b for b in drain if (b + depth - 1) * 512 >= visible],
+                    list(drain)[1:],
+                )
+                self.assertEqual(len({b % 3 for b in drain}), depth)
+                self.assertEqual(list(range(n - depth)) + list(drain), list(range(n)))
+                self.assertTrue(all((b + depth) % 4 != b % 4 for b in range(n - depth)))
+
     def test_issue_specialization(self):
         import phase_pages
         import vector_issue as issue

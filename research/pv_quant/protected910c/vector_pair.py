@@ -17,7 +17,7 @@ CASES = (("phase", 32768), ("phase16", 16384))
 
 
 def validate_source(base, study, ctx, name):
-    import vector_issue
+    import page_pipeline
     import vector_study
 
     key = f"orbit_{ctx}"
@@ -25,7 +25,7 @@ def validate_source(base, study, ctx, name):
     assert base["config"]["standalone_context"] == ctx
     assert base["config"]["mid"] == (ctx == 16384)
     phase_pages.validate(base["config"])
-    vector_issue.verify(study["config"])
+    page_pipeline.verify(study["config"])
     assert name in study["config"]["vector_study"]
     assert study["config"]["mid"] == (ctx == 16384)
     # Includes both ranks, normal/large/near-threshold inputs, byte equality,

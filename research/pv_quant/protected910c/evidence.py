@@ -1956,11 +1956,11 @@ def collect(inputs, complete):
             result[test] = isolated_vector_trial(inputs[test], inputs["advance_32768"])
     for key in inputs:
         if key.startswith("vector_study_"):
+            import page_pipeline
             import schedule_evidence
-            import vector_issue
             import vector_study
 
-            vector_issue.verify(inputs[key]["config"])
+            page_pipeline.verify(inputs[key]["config"])
             ctx = int(key.split("_")[2])
             assert ctx in (16384, 24576, 32768)
             result[key] = vector_study.proof(inputs, key, ctx)
