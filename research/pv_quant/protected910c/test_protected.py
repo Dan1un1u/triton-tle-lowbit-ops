@@ -187,6 +187,49 @@ class Integrity(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 q.verify(cfg)
 
+    def test_fp32_merge_buffers_stay_disjoint_and_expand_after_last_merge(self):
+        import shutil
+
+        import phase_pages
+        import schedule_peer
+        import schedule_variants as q
+        import vector_study
+
+        for bad in ((256, -1), (32, 64), (512, 256), (8, 0), (64, 8)):
+            with self.assertRaises(AssertionError):
+                q._displacements(*bad)
+        with mock.patch.dict(vector_study.CASES), TemporaryDirectory() as tmp:
+            q.register()
+            for name, (_, step, acc) in q.PLACEMENTS.items():
+                first, second = q._displacements(step, acc)
+                self.assertGreaterEqual(first, 0)
+                self.assertLessEqual(first + 8192, second)
+                self.assertLessEqual(second + 32768, 41216)
+                src = Path(tmp) / name
+                shutil.copytree(Path(__file__).parent / "kernels", src)
+                f = src / "c8_paged_int8_pv_vector.cce"
+                phase_pages.specialize(f, "orbit")
+                vector_study.specialize(f, name)
+                q.specialize(src, name)
+                code = f.read_text()
+                self.assertIn("constexpr int Mass = QueryStage + 512;", code)
+                self.assertIn(f"int BandStep = ValueScale + 512 + {first};", code)
+                self.assertIn(f"int Numerator = ValueScale + 512 + {second};", code)
+                out = code.split("_mlir_ciface_flagos_paged_pv_output(")[1]
+                self.assertLess(
+                    out.index("vmuls(compact, mass,"),
+                    out.index("mass = scratch<float>(BandStep);"),
+                )
+                self.assertLess(
+                    out.index("mass = scratch<float>(BandStep);"), out.index("vbrcb(")
+                )
+            cfg = schedule_peer.describe(list(q.PLACEMENTS), 16384)
+            cfg["standalone_context"] = 16384
+            q.verify(cfg)
+            cfg["affine_stride"]["placements"]["place_n_ref"][1] = 192
+            with self.assertRaises(AssertionError):
+                q.verify(cfg)
+
     def test_affine_issue_covers_rows_and_exact_column_phases(self):
         import shutil
 

@@ -56,3 +56,31 @@ STRIDES = {
     for step in (2, 4)
     for suffix in ("4", "8", "16", "_skew8", "_plus8")
 }
+
+
+# Parent, bytes reserved before the running scale ring, before the numerator.
+# Each displacement is measured back from the end of the original layout.
+# The 256-byte row sums move into the query staging hole for this screen.
+PLACEMENT_OFFSETS = {
+    "ref": (0, 0),
+    "p32": (32, 0),
+    "p64": (64, 0),
+    "p96": (96, 0),
+    "p128": (128, 0),
+    "p160": (160, 0),
+    "p192": (192, 0),
+    "p224": (224, 0),
+    "p256": (256, 0),
+    "a64": (64, 64),
+    "a128": (128, 128),
+    "a192": (192, 192),
+    "a256": (256, 256),
+    "d64": (128, 64),
+    "d128": (256, 128),
+}
+
+PLACEMENTS = {
+    f"place_{stream}_{setting}": (parent, step, num)
+    for stream, parent in (("n", "batch_plus8"), ("w", "batch_tide8"))
+    for setting, (step, num) in PLACEMENT_OFFSETS.items()
+}
