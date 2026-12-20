@@ -230,6 +230,79 @@ class Integrity(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 q.verify(cfg)
 
+    def test_scheduled_coverage_uses_distinct_prompts_and_weights_by_norm(self):
+        import schedule_evidence as se
+
+        selected = {"phase": {"sha": "a"}, "phase16": {"sha": "b"}}
+        data = {"trial_best_repeat": {"schedule": selected}}
+        docs = {}
+        studies = {
+            "documents": ("doc", 1),
+            "reserve_retrieval_documents": ("reserved", 1),
+        }
+        with mock.patch.object(se, "STUDIES", studies):
+            for k, n in studies.values():
+                data[k] = {
+                    "schedule": selected,
+                    "bit_exact_vector_calls": 240,
+                    "accuracy": {
+                        "prompts": n,
+                        **{str(ctx): {"n": 96} for ctx in (16384, 24576, 32768)},
+                    },
+                }
+                group = {
+                    "n": 96,
+                    "sq_error": 1e-4,
+                    "sq_norm": 2 if k == "doc" else 8,
+                    "max_l2": 0.0075,
+                    "max_head": 0.009,
+                    "max_row": 0.012,
+                    "worst": [],
+                    "worst_head": [],
+                    "over": [],
+                    "heads_over": 0,
+                    "flag_differences": 0,
+                    "fallback_tiles": 1,
+                }
+                docs[k] = {
+                    "pv": {
+                        "shadow_guard": True,
+                        "outer_eight": True,
+                        "vector_trial": selected,
+                        "reserve_table": k == "reserved",
+                    },
+                    "document_checks": [
+                        {
+                            "input_token_sha256": k,
+                            "bit_exact_vector_calls": 240,
+                            "groups": dict.fromkeys(("16384", "24576", "32768"), group),
+                        }
+                    ],
+                }
+            result = {"scheduling": data}
+            x = se.coverage(docs, result)
+            self.assertTrue(x["covered_all_five"])
+            self.assertEqual(x["bit_exact_mixed_calls"], 480)
+            self.assertEqual(x["unique"]["tensors"], 576)
+            self.assertAlmostEqual(x["unique"]["global_pct"], 100 * math.sqrt(2e-5))
+            rec = docs["reserved"]["document_checks"][0]
+            for changes in (
+                {"input_token_sha256": "doc"},
+                {"bit_exact_vector_calls": 239},
+            ):
+                with mock.patch.dict(rec, changes), self.assertRaises(AssertionError):
+                    se.coverage(docs, result)
+            for changes in (
+                {"candidate_states": True},
+                {"reserve_table": False},
+                {"vector_trial": {}},
+            ):
+                with (
+                    mock.patch.dict(docs["reserved"]["pv"], changes),
+                    self.assertRaises(AssertionError),
+                ):
+                    se.coverage(docs, result)
+
     def test_affine_issue_covers_rows_and_exact_column_phases(self):
         import shutil
 

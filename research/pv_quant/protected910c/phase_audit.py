@@ -462,8 +462,11 @@ def pool(sources):
     """Combine only C8-fed captures. Candidate-fed captures are separate checks."""
     groups, prompts = [], []
     for label, report in sources.items():
-        assert label in CORPORA
         cfg = report["pv"]
+        if cfg.get("reserve_table"):
+            assert label == "reserve_retrieval_documents"
+        else:
+            assert label in CORPORA
         assert cfg["shadow_guard"] and cfg["outer_eight"]
         assert not cfg.get("candidate_states") and not cfg.get("pair_protection")
         for record in report["document_checks"]:

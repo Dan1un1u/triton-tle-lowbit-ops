@@ -86,3 +86,59 @@ def repeat(inputs, result, check_bf):
         "bf16": aligned,
         "intervals": numbers,
     }
+
+
+STUDIES = {
+    "documents": ("trial_best_documents", 387),
+    "source_documents": ("trial_best_source_documents", 344),
+    "format_documents": ("trial_best_format_documents", 96),
+    "retrieval_documents": ("trial_best_retrieval_documents", 216),
+    "reserve_retrieval_documents": ("trial_reserve_retrieval_documents", 216),
+}
+
+
+def coverage(inputs, result):
+    """Pool unique C8-fed prompts, keeping the extra retrieval set identifiable.
+
+    The candidate is compared to the page implementation bit for bit, on
+    each mixed layer. The eight protected layers share the same FP16 object.
+    Repeats of a prompt, including candidate-fed trajectories, are excluded.
+    """
+    import phase_audit
+
+    data = result["scheduling"]
+    selected = data["trial_best_repeat"]["schedule"]
+    sources, subsets = {}, {}
+    total = 0
+    for name, (key, count) in STUDIES.items():
+        if key not in inputs:
+            continue
+        d, metrics = inputs[key], data[key]
+        assert metrics["schedule"] == selected == d["pv"]["vector_trial"]
+        assert metrics["accuracy"]["prompts"] == count
+        assert metrics["bit_exact_vector_calls"] == count * 240
+        assert len(d["document_checks"]) == count
+        assert all(r["bit_exact_vector_calls"] == 240 for r in d["document_checks"])
+        assert all(
+            metrics["accuracy"][str(ctx)]["n"] == count * 96
+            for ctx in (16384, 24576, 32768)
+        )
+        subset = phase_audit.pool({name: d})
+        assert subset["cases"] == subset["distinct_inputs"] == count
+        assert subset["tensors"] == count * 288
+        subsets[name] = subset
+        total += count
+        sources[name] = d
+    if not sources:
+        return None
+    merged = phase_audit.pool(sources)
+    assert merged["cases"] == merged["distinct_inputs"] == total
+    assert merged["tensors"] == total * 288
+    return {
+        "covered_all_five": set(sources) == set(STUDIES),
+        "same_model": "trial_best_repeat",
+        "bit_exact_mixed_calls": total * 240,
+        "shared_fp16_calls": total * 48,
+        "sets": subsets,
+        "unique": merged,
+    }

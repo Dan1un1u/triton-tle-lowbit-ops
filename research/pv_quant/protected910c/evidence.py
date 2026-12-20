@@ -2026,6 +2026,12 @@ def collect(inputs, complete):
         import recall_audit
 
         result["reserve_check"] = recall_audit.reserve(inputs, result)
+    if "trial_best_repeat" in inputs:
+        import schedule_evidence
+
+        covered = schedule_evidence.coverage(inputs, result)
+        if covered:
+            result["schedule_coverage"] = covered
     if "scheduled_bf16" in inputs:
         import schedule_evidence
 
