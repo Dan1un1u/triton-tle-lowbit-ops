@@ -1751,6 +1751,12 @@ def collect(inputs, complete):
         result["score_pair"] = score_pair(inputs)
     if "wide" in inputs:
         result["score_format_diagnostic"] = score_format_test(inputs)
+    if "factor_range" in inputs:
+        import factor_range
+
+        result["factor_range"] = factor_range.verify(
+            inputs["factor_range"], inputs["real_capture"]
+        )
     if "clock" in inputs:
         diag = inputs["clock"]
         assert diag["completed"] and diag["sha256"]["pv8"] != tail["sha256"]["pv8"]
