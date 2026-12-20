@@ -37,6 +37,38 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             vector_pair.exact(a, flags, b, flags)
 
+    def test_vector_lane_generation(self):
+        import phase_pages
+        import vector_lanes
+        import vector_study
+
+        # The first screen has its own closed set of variants.
+        registry = mock.patch.dict(vector_study.CASES)
+        registry.start()
+        self.addCleanup(registry.stop)
+        vector_lanes.register()
+        source = Path(__file__).parent / "kernels" / "c8_paged_int8_pv_vector.cce"
+        names = list(vector_lanes.CASES)
+        seen = set()
+        with TemporaryDirectory() as d:
+            x = Path(d) / source.name
+            for name in names:
+                x.write_bytes(source.read_bytes())
+                phase_pages.specialize(x, "orbit")
+                vector_study.specialize(x, name)
+                vector_lanes.specialize(x, name)
+                variant = x.read_text()
+                self.assertEqual(variant.count("vconv_f162s8f("), 2)
+                self.assertIn("((band * 5) & 15)", variant)
+                self.assertIn("static_assert(Partial + 16384 <= 192 * 1024)", variant)
+                self.assertNotIn(variant, seen)
+                seen.add(variant)
+        cfg = {"lane_sweep": vector_lanes.definitions(names), "vector_study": names}
+        vector_lanes.verify(cfg)
+        cfg["lane_sweep"]["edits"][names[0]] = []
+        with self.assertRaises(AssertionError):
+            vector_lanes.verify(cfg)
+
     def test_vector_pair_hits(self):
         import vector_pair
 
