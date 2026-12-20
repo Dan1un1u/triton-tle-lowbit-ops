@@ -19,6 +19,24 @@ from kernels import lower_c8_paged_int8_pv as schedule
 
 
 class Integrity(unittest.TestCase):
+    def test_segment_diagnostic(self):
+        import guard_policy as gp
+        import segment_probe as p
+
+        worker = {
+            "marks": list(p.MARKS),
+            "layer_ms": [[1.0] * 9 + [9.0] for i in range(48)],
+        }
+        q = p.summarize(worker, gp.OUTER_EIGHT)
+        self.assertEqual(q["span"], 9 * 48)
+        self.assertEqual(q["kv16"], 96)
+        self.assertEqual(q["long"], 4 * 48)
+        self.assertEqual(q["mixed_layers"], 4 * 40)
+        self.assertEqual(q["protected_layers"], 4 * 8)
+        worker["layer_ms"][5][6] = 0.01
+        with self.assertRaises(AssertionError):
+            p.summarize(worker, gp.OUTER_EIGHT)
+
     def test_host_observation(self):
         from host_observe import request_stats
 
@@ -421,6 +439,7 @@ class Integrity(unittest.TestCase):
             "pair",
             "ext_four",
             "trace_decode",
+            "trace_segments",
             "layer_grid",
             "layer_question",
             "layer_text",
@@ -449,7 +468,8 @@ class Integrity(unittest.TestCase):
             if doc_set:
                 variant = "ext_all4"
             trace = variant == "trace_decode"
-            if trace:
+            segments = variant == "trace_segments"
+            if trace or segments:
                 variant = "ext_four"
             layer_grid = variant.startswith("layer_")
             layer_recall = variant == "layer_recall"
@@ -505,6 +525,9 @@ class Integrity(unittest.TestCase):
                 args.longbench = False
                 args.continuation = doc_set == "source"
                 args.recall = [0, 344 if args.continuation else 216]
+            if segments:
+                cfg["observe_segments"] = True
+                args.rounds = 24
             if trace:
                 cfg["observe_decode"] = True
                 args.rounds = 24
@@ -537,6 +560,16 @@ class Integrity(unittest.TestCase):
                 live.patch(SimpleNamespace(replace_once=replace), stage, args, cfg)
                 code = (stage / "bench_c8_vllm_32k.py").read_text()
                 self.assertEqual('"decode_trace":detail' in code, trace)
+                self.assertEqual('"segment_trace":segments' in code, segments)
+                if segments:
+                    self.assertIn(
+                        "segment_probe.record",
+                        (stage / "live_fused_rope.py").read_text(),
+                    )
+                    self.assertIn(
+                        "segment_probe.record", (stage / "live_probe.py").read_text()
+                    )
+                    self.assertTrue((stage / "segment_probe.py").is_file())
                 if doc_set:
                     self.assertIn("PV_DOC", code)
                     self.assertEqual("in texts(0,344)" in code, doc_set == "source")

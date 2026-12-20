@@ -977,6 +977,10 @@ def patch(m, stage, args, cfg):
             )
     if cfg.get("guard_grid"):
         patch_guard_grid(m, b, d, scoring=bool(args.recall))
+    if cfg.get("observe_segments"):
+        import segment_probe
+
+        segment_probe.patch(m, stage, b)
     if cfg.get("observe_decode"):
         import host_observe
 
@@ -1141,9 +1145,15 @@ def main():
         action="store_true",
         help="Explicit diagnostic. Sample thread CPU and wall intervals from the frozen parameter update hook.",
     )
+    cli.add_argument(
+        "--observe-segments",
+        action="store_true",
+        help="Separate event diagnostic. Capture QK norm/RoPE, write, preparation and all four prefill chunks at all layers.",
+    )
     args = cli.parse_args()
-    if args.observe_decode and (
-        not args.outer_eight
+    if (args.observe_decode or args.observe_segments) and (
+        (args.observe_decode and args.observe_segments)
+        or not args.outer_eight
         or args.guard_grid
         or args.rounds != 24
         or args.recall
@@ -1152,7 +1162,7 @@ def main():
         or args.document_check
     ):
         cli.error(
-            "--observe-decode requires --outer-eight --four-way --rounds 24 with no other diagnostics"
+            "Choose one observation mode with --outer-eight --four-way --rounds 24, without other diagnostics"
         )
     if args.pair_protection and not (
         args.outer_eight
@@ -1456,6 +1466,8 @@ def main():
             cfg["outer_eight"] = True
         if args.observe_decode:
             cfg["observe_decode"] = True
+        if args.observe_segments:
+            cfg["observe_segments"] = True
         if args.guard_grid:
             cfg.update(guard_grid=True, frozen_mid_sha=m.F16)
         cfg["float_layers"] = list(guard_policy.select(args.outer_eight))

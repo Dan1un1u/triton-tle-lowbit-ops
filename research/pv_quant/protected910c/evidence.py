@@ -1304,6 +1304,7 @@ def advance_runs(inputs, result, extended=False):
         "layer_recall",
         "guard_grid",
         "host_diagnostic",
+        "segment_diagnostic",
         "source_documents",
         "paired_documents",
         "retrieval_documents",
@@ -1323,7 +1324,20 @@ def advance_runs(inputs, result, extended=False):
         assert bool(d["pv"].get("guard_grid")) == (
             name.startswith("layer_") or name == "guard_grid"
         )
-        if name in ("timing", "validation", "guard_grid", "host_diagnostic"):
+        if name in (
+            "timing",
+            "validation",
+            "guard_grid",
+            "host_diagnostic",
+            "segment_diagnostic",
+        ):
+            assert bool(d["pv"].get("observe_segments")) == (
+                name == "segment_diagnostic"
+            )
+            if name == "segment_diagnostic":
+                import segment_probe
+
+                response["segments"] = segment_probe.report(d)
             assert bool(d["pv"].get("observe_decode")) == (name == "host_diagnostic")
             if name == "host_diagnostic":
                 import host_observe
