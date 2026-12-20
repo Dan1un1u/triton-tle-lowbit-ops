@@ -135,6 +135,39 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             vector_lanes.verify(cfg)
 
+    def test_sequence_speedup_uses_protected_replays(self):
+        import schedule_evidence
+
+        rank = {
+            "layer_order": {
+                "sequence_ms": {
+                    k: [48 * t, 48 * t]
+                    for k, t in {
+                        "s8": 10.0,
+                        "cann": 12.0,
+                        "inner16": 9.0,
+                        "guard": 8.5,
+                        "guard_fast3": 8.0,
+                        "pv8": 6.0,
+                    }.items()
+                }
+            },
+            "times": {"fast3": [7.0, 7.0], "peak_cross": [6.0, 6.0]},
+            "ready": {"fast3": [6.0, 6.0], "peak_cross": [5.0, 5.0]},
+        }
+        rpt = {
+            "config": {"mid": False, "vector_study": ["fast3", "peak_cross"]},
+            "ranks": {"0": rank},
+        }
+        panel = schedule_evidence.complete(rpt)["0"]["guard_fast3"]
+        self.assertEqual(panel["s8"]["speedup"], 1.25)
+        self.assertEqual(panel["guard"]["delta"], 0.5)
+        self.assertEqual(panel["cann"]["speedup"], 1.5)
+        self.assertNotIn("pv8", panel)
+        paired = schedule_evidence.screen(rpt)["0"]["peak_cross"]
+        self.assertEqual(paired["times"]["delta"], 1.0)
+        self.assertEqual(paired["ready"]["speedup"], 1.2)
+
     def test_trial_requires_protected_scoring(self):
         cfg = {
             "outer_eight": True,

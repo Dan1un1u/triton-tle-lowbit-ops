@@ -1950,6 +1950,7 @@ def collect(inputs, complete):
             result[test] = isolated_vector_trial(inputs[test], inputs["advance_32768"])
     for key in inputs:
         if key.startswith("vector_study_"):
+            import schedule_evidence
             import tile_order
             import vector_study
 
@@ -1957,6 +1958,10 @@ def collect(inputs, complete):
             ctx = int(key.split("_")[2])
             assert ctx in (16384, 24576, 32768)
             result[key] = vector_study.proof(inputs, key, ctx)
+            if inputs[key]["config"].get("tile_order"):
+                result[key]["tile_order"] = inputs[key]["config"]["tile_order"]
+            if paired := schedule_evidence.screen(inputs[key]):
+                result[key]["vs_fast3"] = paired
         if key.startswith("layer_order_") or (
             key.startswith("vector_study_") and inputs[key]["config"].get("layer_order")
         ):
@@ -1967,6 +1972,8 @@ def collect(inputs, complete):
             result.setdefault("layer_order", {})[key] = layer_order.validate(
                 inputs, key, ctx
             )
+            if key.startswith("vector_study_"):
+                result[key]["ordered"] = schedule_evidence.complete(inputs[key])
     for key in inputs:
         if key.startswith("trial_") and not key.endswith(("_layers", "_events")):
             result.setdefault("scheduling", {})[key] = trial_evidence(
