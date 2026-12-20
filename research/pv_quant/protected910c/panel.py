@@ -78,6 +78,14 @@ def main(out):
         shas["raw16"] = shas["f16"]
     buffers = {n: torch.empty_like(replay.q) for n in modes}
     for n in CFG["names"]:
+        if n == "deep":
+            assert (
+                CFG["fixed_control"] == shas[n]
+                and CFG["contexts"] == [32768]
+                and not CFG["wide"]
+            )
+            shared.links[n] = PagedInt8PVLink(shared.links[n], packed[1], scales[1])
+            continue
         c = centers[n] = Center(packed[1], scales[1], live_values)
         link = PagedInt8PVLink(shared.links[n], c.storage, scales[1])
         c.bind(link, wide=CFG["wide"])
@@ -93,6 +101,8 @@ def main(out):
 
             CachedCenter.prepare(centers["pv8"])
             CachedCenter.write(centers["pv8"], 0)
+        elif n == "deep":
+            assert ctx == 32768 and CFG["fixed_control"]
         elif n not in CFG["names"]:
             shared.prepare_value(packed[1], scales[1])
         else:

@@ -705,6 +705,39 @@ class Arithmetic(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 replay_context(dict(cfg, mid=not cfg["mid"]), 32768)
 
+        cfg = {
+            "standalone_context": None,
+            "mid": False,
+            "vendor": False,
+            "panel": "sample",
+            "contexts": [32768],
+            "wide": False,
+            "fixed_control": True,
+        }
+        self.assertEqual(replay_context(cfg, 32768), 32768)
+        for wrong in (
+            {"contexts": [24576, 32768]},
+            {"mid": True},
+            {"wide": True},
+            {"fixed_control": False},
+        ):
+            with self.assertRaises(AssertionError):
+                replay_context(cfg | wrong, 32768)
+
+    def test_archived_gain_binary(self):
+        import json
+
+        import run
+
+        source = Path(run.HERE).parent / "throughput_results.json"
+        if not source.is_file():
+            self.skipTest("need archived throughput record")
+        data = json.loads(source.read_bytes())
+        for name in ("deep", "repeat"):
+            self.assertEqual(
+                data[name]["binary_sha256"]["paged_int8_pv"], run.FIXED_SHA
+            )
+
     def test_text_log_likelihood(self):
         import torch
 

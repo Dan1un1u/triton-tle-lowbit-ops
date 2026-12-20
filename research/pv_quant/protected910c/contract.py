@@ -15,7 +15,10 @@ def replay_context(config, capacity):
     if ctx is None:
         assert config.get("panel") and not config["vendor"]
         contexts = config["contexts"]
-        assert contexts == ([16384] if config["mid"] else [24576, capacity])
+        if config.get("fixed_control"):
+            assert not config["mid"] and contexts == [capacity] and not config["wide"]
+        else:
+            assert contexts == ([16384] if config["mid"] else [24576, capacity])
         ctx = max(contexts)
     assert ctx in (16384, 24576, capacity) and config["mid"] == (ctx == 16384)
     return ctx

@@ -152,7 +152,14 @@ def run(rank, out, report, bins):
         return shared.run(q, cache, scales, CONTEXT, target, name, native_q=True)
 
     for name in bins:
-        if name in CFG["names"]:
+        if name == "deep":
+            # The original fixed-gain INT8 PV ABI reads the existing V codes
+            # directly, with the original stride and per-channel scales.
+            assert CFG["fixed_control"] and CONTEXT == 32768 and not WIDE
+            shared.links[name] = PagedInt8PVLink(
+                shared.links[name], cache[1], scales[1]
+            )
+        elif name in CFG["names"]:
             from center_runtime import Center
 
             c = centers[name] = Center(cache[1], scales[1], v)
@@ -273,7 +280,7 @@ def run(rank, out, report, bins):
             assert same and all(record["stats"][key]["repeat"] for key in (new, old))
     if CFG.get("export"):
         for n in bins:
-            if n in CFG["names"]:
+            if n in CFG["names"] and n != "deep":
                 assert n in centers
         codes = shared.query.codes.cpu()
         scale = shared.query.scales.cpu()
@@ -395,6 +402,8 @@ def main(out):
     bins.update({n: ROOT / (n + ".o") for n in CFG["names"]})
     shas = {name: sha256(path.read_bytes()).hexdigest() for name, path in bins.items()}
     assert shas[BASELINE] == BASELINE_SHA
+    if CFG.get("fixed_control"):
+        assert shas["deep"] == CFG["fixed_control"]
     assert not any(shas[BASELINE] == shas[n] for n in CFG["names"])
     report = {"completed": False, "sha256": shas, "config": CFG, "ranks": {}}
     for rank in CFG["ranks"]:

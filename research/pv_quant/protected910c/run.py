@@ -15,6 +15,7 @@ FROZEN = REPORTS / "quant-attention-resume-Jt8gkS"
 REPLAY = "c8-paged-int8-pv-replay-v11"
 BUILD = "c8-paged-int8-pv-build-v12"
 SCRIPT = "run-c8-paged-int8-pv-build.sh"
+FIXED_SHA = "792c8a8ad9539e7121374d81dbb656978c237cd6fc257108d98f6597aa52fa2a"
 PINS = {
     "run-replay.sh": "6fdd8626b5ebbcbf73cd1a78af3fcf8596798b7178c894b09c85e4712b1cb113",
     "bench_c8_paged_int8_pv.py": "023edd0d1d273455c978d0ba84b9242a347b19bf98e41ee3361d9c4bfa430291",
@@ -198,7 +199,27 @@ def main():
         action="store_true",
         help="Overlap next QK with the previous tile drain; include exact v2 controls.",
     )
+    args.add_argument(
+        "--fixed-control",
+        type=Path,
+        help="32K comparison only. Replay archived fixed-gain deep.o against the same C8, v3, and full-float PV.",
+    )
     opts = args.parse_args()
+    if opts.fixed_control:
+        if (
+            not opts.advance_tiles
+            or opts.context != 32768
+            or opts.only_build
+            or opts.export_all
+        ):
+            args.error(
+                "--fixed-control requires --context 32768 --advance-tiles; no export-all"
+            )
+        fixed_control = opts.fixed_control.resolve(strict=True)
+        if REPORTS not in fixed_control.parents or digest(fixed_control) != FIXED_SHA:
+            args.error(
+                "Expected a fixed-gain control matching the 910C deep/replicate archive"
+            )
     if opts.advance_tiles and (
         not opts.float_control
         or opts.wide
@@ -385,6 +406,15 @@ def main():
             shutil.copyfile(other / "pv8.o", stage / (name + ".o"))
             cfg["names"].append(name)
             print("ALT", name, arm, flush=True)
+    if opts.fixed_control:
+        target = stage / "deep.o"
+        shutil.copyfile(fixed_control, target)
+        assert digest(target) == FIXED_SHA
+        cfg["fixed_control"] = FIXED_SHA
+        cfg["names"].append("deep")
+        cfg["contexts"] = [32768]
+        if opts.profile:
+            cfg["profile"].append("deep")
     if opts.only_build:
         return
     launcher = stage / "run-replay.sh"
