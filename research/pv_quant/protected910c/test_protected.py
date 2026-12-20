@@ -282,6 +282,7 @@ class Integrity(unittest.TestCase):
         tag = "        report['shadow_only'] = True"
         for variant in (
             "pair",
+            "panel_prompt",
             "three",
             "four",
             "gate",
@@ -296,6 +297,7 @@ class Integrity(unittest.TestCase):
             "qgrid",
         ):
             natural = variant in (
+                "panel_prompt",
                 "doc",
                 "doc4",
                 "all4",
@@ -307,20 +309,20 @@ class Integrity(unittest.TestCase):
             )
             args = SimpleNamespace(
                 heldout=False,
-                transfer=False,
+                transfer=variant == "panel_prompt",
                 shift=False,
-                float_qk=False,
+                float_qk=variant == "panel_prompt",
                 no_expand=True,
                 direct_v=False,
                 private=True,
-                recall=[0, 387] if natural else None,
+                recall=[0, 387] if natural and variant != "panel_prompt" else None,
                 natural=natural,
                 matched=False,
                 rounds=0 if natural else 12,
                 three_way=variant
                 in ("three", "four", "gate", "qa3", "qa4", "doc4", "all4", "text4"),
                 document_check=variant in ("doc", "doc4", "all4"),
-                longbench=natural and variant != "text4",
+                longbench=natural and variant not in ("panel_prompt", "text4"),
                 continuation=variant == "text4",
             )
             cfg = {
@@ -331,6 +333,8 @@ class Integrity(unittest.TestCase):
             }
             if variant in ("four", "gate", "qa4", "doc4", "all4", "text4"):
                 cfg["float_layers"] = [0, 1, 42, 43]
+            if variant == "panel_prompt":
+                cfg["panel_prompt"] = "prompt"
             if variant == "all4":
                 cfg.update(all_documents=True, shadow_guard=True)
             if variant in ("grid", "qgrid"):
@@ -353,6 +357,10 @@ class Integrity(unittest.TestCase):
                         "20s 12600s docker run", (stage / "run.sh").read_text()
                     )
                     self.assertIn("store_doc(output, row, pv_cfg)", code)
+                if variant == "panel_prompt":
+                    self.assertIn("longbench-32k-panel", code)
+                    self.assertIn("panel-prompt.bin", code)
+                    self.assertNotIn("from heldout import code_prompt", code)
                 self.assertEqual("orders[i % 6]" in code, variant == "three")
                 self.assertEqual(
                     "orders[i % 24]" in code, variant in ("gate", "four", "grid")
@@ -377,7 +385,10 @@ class Integrity(unittest.TestCase):
                 )
                 self.assertEqual('print("SCORE4"' in code, variant == "qgrid")
                 self.assertEqual("mode=='wide'" in code, variant in ("grid", "qgrid"))
-                if natural:
+                if variant == "panel_prompt":
+                    self.assertIn("natural_frozen_sha", code)
+                    self.assertIn(tag, code)
+                elif natural:
                     self.assertNotIn(tag, code)
                 else:
                     self.assertIn(tag, code)

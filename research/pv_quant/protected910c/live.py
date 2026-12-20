@@ -569,6 +569,26 @@ def patch_sensitive(m, bench, dispatcher, *, qa):
     )
 
 
+def prepare_prompt(folder, stage):
+    from longbench import TOKENS, check
+    from run import REPORTS
+    from run import digest as file_digest
+
+    root = folder.resolve(strict=True)
+    assert REPORTS in root.parents and root.name == "prepared"
+    rows = check(root)
+    assert len(rows) == 387
+    digest, idx = min((row["sha256"], i) for i, row in enumerate(rows))
+    with (root / "inputs.bin").open("rb") as stream:
+        stream.seek(TOKENS.size * idx)
+        raw = stream.read(TOKENS.size)
+    require = stage / "panel-prompt.bin"
+    with require.open("xb") as dest:
+        dest.write(raw)
+    assert file_digest(require) == digest
+    return {"panel_case": idx, "panel_prompt": digest}
+
+
 def patch(m, stage, args, cfg):
     add_gate_reference(m, stage)
     d = stage / "c8_live_joint.py"
@@ -611,6 +631,16 @@ def patch(m, stage, args, cfg):
     config = dict(config, input_token_sha256=token_hash(ids), input_kind="synthetic-python-static-kv-v1")
     report["config"] = config""",
         )
+    if cfg.get("panel_prompt"):
+        m.replace_once(
+            b,
+            "    from heldout import code_prompt",
+            """    import struct
+    def code_prompt(length):
+        with Path(__file__).with_name("panel-prompt.bin").open("rb") as stream:
+            return list(struct.unpack("<32768I", stream.read()))""",
+        )
+        m.replace_once(b, "synthetic-python-static-kv-v1", "longbench-32k-panel")
     if args.shift:
         m.replace_once(
             b,
@@ -974,7 +1004,36 @@ def main():
         type=Path,
         help="WORK from --score-pair. Run the two-by-two score/PV comparison, without layer guards.",
     )
+    cli.add_argument(
+        "--real-panel",
+        type=Path,
+        help="Export one 32K prompt chosen by input hash, after the pinned calibration. No timings.",
+    )
     args = cli.parse_args()
+    if args.real_panel:
+        if (
+            not args.mid
+            or not args.no_expand
+            or args.rounds
+            or args.natural
+            or args.teacher
+            or args.longbench
+            or args.continuation
+            or args.recall
+            or args.transfer
+            or args.heldout
+            or args.shift
+            or args.matched
+            or args.direct_v
+            or args.four_way
+            or args.three_way
+            or args.score_grid
+            or args.gate_check
+        ):
+            cli.error(
+                "--real-panel needs --mid and --no-expand with no other experiments"
+            )
+        args.capture = args.raw = args.float_qk = args.all_q = args.transfer = True
     if args.score_grid and (
         not args.mid
         or not args.no_expand
@@ -1181,6 +1240,8 @@ def main():
         cfg["prefix_sha256"] = prefix_sha
     if args.shift:
         cfg["shift"] = True
+    if args.real_panel:
+        cfg.update(prepare_prompt(args.real_panel, stage))
     if args.continuation:
         from continuation import FORMAT
 
@@ -1263,6 +1324,9 @@ def main():
     final = m.read(out / "paired/c8-result.json")
     assert final["pv"] == cfg and len(final["pv_shadow"]) == 2
     assert final.get("completed") if args.rounds else final.get("shadow_only")
+    if args.real_panel:
+        assert final["config"]["input_token_sha256"] == cfg["panel_prompt"]
+        assert final["config"]["input_kind"] == "longbench-32k-panel"
     if args.document_check:
         assert final["documents_completed"] and len(final["document_checks"]) == len(
             cfg["documents"]
