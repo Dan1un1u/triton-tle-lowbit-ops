@@ -718,10 +718,15 @@ def text_results(bf, d, metadata):
         == len(d["retrieval"])
     )
     assert d["pv"]["recall"] == [0, n]
-    arms = ["frozen", "inner16", "int8", "guard"]
+    grid = d["pv"].get("score_grid", False)
+    if grid:
+        arms = ["frozen", "matched", "int8", "wide"]
+        assert d["pv"]["control_sha"] == F16 and "float_layers" not in d["pv"]
+    else:
+        arms = ["frozen", "inner16", "int8", "guard"]
+        layers = d["pv"]["float_layers"]
+        assert layers == [0, 1, 42, 43]
     orders = list(permutations(arms))
-    layers = d["pv"]["float_layers"]
-    assert layers == [0, 1, 42, 43]
     scored = {k: [] for k in ["bf16"] + arms}
     for i, key in enumerate(docs):
         x = bf["retrieval"][i]
@@ -744,10 +749,22 @@ def text_results(bf, d, metadata):
                     if name == "frozen"
                     else result["calls"] == [144, 144]
                 )
-                fp = {"frozen": 0, "inner16": 144, "int8": 0, "guard": 3 * len(layers)}[
-                    name
-                ]
-                assert result["floating_calls"] == [fp, fp]
+                if grid:
+                    counts = {
+                        "frozen": [0, 0, 0],
+                        "matched": [144, 0, 0],
+                        "int8": [0, 96, 48],
+                        "wide": [0, 0, 144],
+                    }[name]
+                    assert result["handoffs"] == [counts, counts]
+                else:
+                    fp = {
+                        "frozen": 0,
+                        "inner16": 144,
+                        "int8": 0,
+                        "guard": 3 * len(layers),
+                    }[name]
+                    assert result["floating_calls"] == [fp, fp]
             out.append(result)
     report = {"n": n, "tokens": n * TAIL, "skipped": metadata["skipped"]}
     for name, rows in scored.items():
@@ -760,7 +777,7 @@ def text_results(bf, d, metadata):
             "accuracy_pct": 100 * matches / (n * TAIL),
             "nll_by_32": [fmean(row["nll_by_32"][i] for row in rows) for i in range(4)],
         }
-    for left, right in [
+    pairs = [
         ("int8", "frozen"),
         ("guard", "frozen"),
         ("inner16", "frozen"),
@@ -769,7 +786,19 @@ def text_results(bf, d, metadata):
         ("guard", "bf16"),
         ("int8", "inner16"),
         ("guard", "int8"),
-    ]:
+    ]
+    if grid:
+        pairs = [
+            ("frozen", "bf16"),
+            ("matched", "bf16"),
+            ("int8", "bf16"),
+            ("wide", "bf16"),
+            ("matched", "frozen"),
+            ("int8", "frozen"),
+            ("wide", "int8"),
+            ("wide", "matched"),
+        ]
+    for left, right in pairs:
         a, b = scored[left], scored[right]
         delta = paired([x["nll"] for x in a], [x["nll"] for x in b], stat=fmean)
         ac = paired(

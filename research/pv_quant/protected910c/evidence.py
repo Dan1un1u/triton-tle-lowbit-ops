@@ -867,6 +867,10 @@ def score_transfer(inputs, name):
             == inputs["timing"]["config"]["input_token_sha256"]
         )
         result["performance"] = audit.model(d, tail, mid)
+    elif name == "score_text":
+        result["text"] = audit.text_results(
+            inputs["text_bf16"], d, inputs["text_manifest"]
+        )
     elif name == "score_qa":
         result["qa"] = audit.qa_results(inputs["qa_bf"], [d], inputs["manifest"])
     else:
@@ -1219,7 +1223,7 @@ def collect(inputs, complete):
             result.setdefault("guard_torch", {}).update(
                 guarded_panel(inputs, typ, result["layer_guard_offline"]["layers"])
             )
-    for study in ("score_grid", "score_qa"):
+    for study in ("score_grid", "score_qa", "score_text"):
         if study in inputs:
             result[study] = score_transfer(inputs, study)
     if "diagnostic_qa" in inputs:

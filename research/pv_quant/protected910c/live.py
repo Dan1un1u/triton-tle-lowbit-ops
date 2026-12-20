@@ -884,7 +884,7 @@ def patch(m, stage, args, cfg):
     if args.continuation:
         from continuation import inject_text
 
-        inject_text(m, b)
+        inject_text(m, b, grid=bool(cfg.get("score_grid")))
         m.replace_once(
             stage / "run.sh", "20s 9600s docker run", "20s 12600s docker run"
         )
@@ -992,7 +992,7 @@ def main():
     cli.add_argument(
         "--continuation",
         type=Path,
-        help="Score a document continuation with --four-way. No timing.",
+        help="Score a document continuation with --four-way or --score-grid. No timing.",
     )
     cli.add_argument(
         "--gate-check",
@@ -1048,11 +1048,15 @@ def main():
         or args.raw
         or args.natural
         or args.matched
-        or args.continuation
         or args.direct_v
         or args.document_check
         or args.name != "pv8"
-        or (not args.longbench and not args.recall and args.rounds != 24)
+        or (
+            not args.longbench
+            and not args.continuation
+            and not args.recall
+            and args.rounds != 24
+        )
     ):
         cli.error(
             "--score-grid needs --mid, --no-expand and either --rounds 24 or standalone scoring"
@@ -1076,10 +1080,13 @@ def main():
             "--gate-check requires a dedicated --four-way run without timing or scoring"
         )
     if args.continuation and (
-        args.longbench or args.document_check or not args.four_way or args.rounds
+        args.longbench
+        or args.document_check
+        or not (args.four_way or args.score_grid)
+        or args.rounds
     ):
         cli.error(
-            "--continuation requires untimed --four-way without --longbench or --document-check"
+            "--continuation requires untimed --four-way or --score-grid without --longbench or --document-check"
         )
     documents = args.longbench or args.continuation
     scoring = bool(documents or args.recall)

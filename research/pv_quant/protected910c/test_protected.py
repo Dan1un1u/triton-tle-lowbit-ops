@@ -295,6 +295,7 @@ class Integrity(unittest.TestCase):
             "text4",
             "grid",
             "qgrid",
+            "tgrid",
         ):
             natural = variant in (
                 "panel_prompt",
@@ -306,6 +307,7 @@ class Integrity(unittest.TestCase):
                 "qa4",
                 "text4",
                 "qgrid",
+                "tgrid",
             )
             args = SimpleNamespace(
                 heldout=False,
@@ -322,8 +324,8 @@ class Integrity(unittest.TestCase):
                 three_way=variant
                 in ("three", "four", "gate", "qa3", "qa4", "doc4", "all4", "text4"),
                 document_check=variant in ("doc", "doc4", "all4"),
-                longbench=natural and variant not in ("panel_prompt", "text4"),
-                continuation=variant == "text4",
+                longbench=natural and variant not in ("panel_prompt", "text4", "tgrid"),
+                continuation=variant in ("text4", "tgrid"),
             )
             cfg = {
                 "no_expand": True,
@@ -337,7 +339,7 @@ class Integrity(unittest.TestCase):
                 cfg["panel_prompt"] = "prompt"
             if variant == "all4":
                 cfg.update(all_documents=True, shadow_guard=True)
-            if variant in ("grid", "qgrid"):
+            if variant in ("grid", "qgrid", "tgrid"):
                 cfg["score_grid"] = True
                 args.rounds = 0 if natural else 24
             if variant == "gate":
@@ -371,20 +373,25 @@ class Integrity(unittest.TestCase):
                 )
                 self.assertEqual(
                     "retrieval_completed" in code,
-                    variant in ("qa", "qa3", "qa4", "text4", "qgrid"),
+                    variant in ("qa", "qa3", "qa4", "text4", "qgrid", "tgrid"),
                 )
                 self.assertEqual("orders[case % 6]" in code, variant == "qa3")
                 self.assertEqual('print("QA3"' in code, variant == "qa3")
                 self.assertEqual(
-                    "orders[case % 24]" in code, variant in ("qa4", "text4", "qgrid")
+                    "orders[case % 24]" in code,
+                    variant in ("qa4", "text4", "qgrid", "tgrid"),
                 )
-                self.assertEqual("text_score=stop(" in code, variant == "text4")
+                self.assertEqual(
+                    "text_score=stop(" in code, variant in ("text4", "tgrid")
+                )
                 self.assertEqual(
                     "i in pv_cfg['float_layers']" in code,
                     variant in ("four", "gate", "qa4", "doc4", "all4", "text4"),
                 )
                 self.assertEqual('print("SCORE4"' in code, variant == "qgrid")
-                self.assertEqual("mode=='wide'" in code, variant in ("grid", "qgrid"))
+                self.assertEqual(
+                    "mode=='wide'" in code, variant in ("grid", "qgrid", "tgrid")
+                )
                 if variant == "panel_prompt":
                     self.assertIn("natural_frozen_sha", code)
                     self.assertIn(tag, code)

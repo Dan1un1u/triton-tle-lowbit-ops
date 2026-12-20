@@ -225,7 +225,7 @@ BF16_PHASE = """
 """
 
 
-def inject_text(m, bench):
+def inject_text(m, bench, *, grid=False):
     """Use the same dispatch, order and graph checks as the free-generation job."""
     m.replace_once(
         bench,
@@ -257,9 +257,10 @@ def inject_text(m, bench):
         """                assert list(generated)==labels and token_hash(generated)==text_meta["target"]
                 result[mode] = dict(text_score,""",
     )
+    tag = "SCORE4" if grid else "QA4"
     m.replace_once(
         bench,
-        'print("QA4",case,*(result[x]["correct"] for x in modes),flush=True)',
+        f'print("{tag}",case,*(result[x]["correct"] for x in modes),flush=True)',
         'print("NLL",case,*(result[x]["nll"] for x in modes),flush=True)',
     )
 
