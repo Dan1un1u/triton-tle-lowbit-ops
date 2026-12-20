@@ -1,6 +1,13 @@
 """Fixed combinations of measured one-factor probes for the selected kernel."""
 
 CASES = {
+    "mix_even": ("balance_heads3", "mergecols"),
+    "mix_plus": ("balance_heads3", "mergecols", "co64_bc128"),
+    "mix_solo": ("mergecols", "co64_bc128"),
+    "mix_exp": ("balance_heads3", "mergecols", "co64_bc128", "exp64"),
+    "mix_band": ("balance_heads3", "mergecols", "stripe"),
+    "mix_tide": ("balance_heads3", "mergecols", "co64_bc128", "stripe"),
+    "mix_drip": ("balance_heads3", "mergecols", "co64_bc128", "burst4"),
     "mix_skew": ("co64_bc128",),
     "mix_asym": ("co128", "bc32"),
     "mix_short": ("co64", "bc32"),
@@ -14,6 +21,16 @@ CASES = {
 
 # Row count, column-first issue, optional overlay selected in CASES.
 BATCHES = {
+    "batch_even4": (4, False, "mix_even"),
+    "batch_even8": (8, False, "mix_even"),
+    "batch_plus4": (4, False, "mix_plus"),
+    "batch_plus8": (8, False, "mix_plus"),
+    "batch_solo8": (8, False, "mix_solo"),
+    "batch_exp8": (8, False, "mix_exp"),
+    "batch_band8": (8, False, "mix_band"),
+    "batch_tide4": (4, False, "mix_tide"),
+    "batch_tide8": (8, False, "mix_tide"),
+    "batch_drip8": (8, False, "mix_drip"),
     "batch_skew8": (8, False, "mix_skew"),
     "batch_skew4": (4, False, "mix_skew"),
     "batch_skew6": (6, False, "mix_skew"),
