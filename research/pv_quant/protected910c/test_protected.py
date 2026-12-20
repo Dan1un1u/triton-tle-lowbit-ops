@@ -547,6 +547,21 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             evidence.verify_shadow_workers(proof, cfg, False)
 
+    def test_threshold_recovery(self):
+        from phase_audit import matched
+
+        a = {(0, 2): 0.01, (1, 3): 0.005, (1, 9): 0.011}
+        b = {(0, 2): 0.01, (1, 3): 0.016, (1, 9): 0.003}
+        result = matched(a, b)
+        self.assertEqual(result["old_worst"], [1, 9])
+        self.assertAlmostEqual(result["after_pct"], 0.3)
+        self.assertEqual(result["old_over"], 2)
+        self.assertEqual(result["new_over"], 1)
+        self.assertEqual(result["recovered"], 1)
+        b.pop((0, 2))
+        with self.assertRaises(AssertionError):
+            matched(a, b)
+
     def test_phase_coverage(self):
         import phase_policy as p
 

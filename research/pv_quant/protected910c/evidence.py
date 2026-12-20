@@ -1358,12 +1358,25 @@ def advance_runs(inputs, result, extended=False, variant=None):
         if prefix + name not in inputs:
             continue
         d = inputs[prefix + name]
-        source_name = variant or "advance"
+        # The rotate control deliberately uses the unchanged v3 object with
+        # new bytes in the padding of the value-scale tensor. No new binary.
+        fixed_control = variant == "rotate" and name == "format_documents"
+        source_name = "advance" if fixed_control else variant or "advance"
         mid, tail = (inputs[f"{source_name}_{c}"] for c in (16384, 32768))
         if variant:
             phase_pages.validate(d["pv"])
             assert d["pv"]["thresholds"] == variant
             for src in (mid, tail):
+                if fixed_control:
+                    assert (
+                        src["config"]["advance_tiles"]
+                        and "thresholds" not in src["config"]
+                    )
+                    assert (
+                        d["pv"]["threshold_sha256"]
+                        == inputs["phase_grid_0"]["pv"]["phase_grid"][variant]
+                    )
+                    continue
                 for flag in (
                     "thresholds",
                     "threshold_sha256",

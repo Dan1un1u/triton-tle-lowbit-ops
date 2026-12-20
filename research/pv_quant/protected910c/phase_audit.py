@@ -68,6 +68,24 @@ def numerical_stress(inputs):
     }
 
 
+def matched(before, after):
+    """Use a fixed set of sites, including the worst original site."""
+    assert before and before.keys() == after.keys()
+    assert all(math.isfinite(z) and z >= 0 for v in (before, after) for z in v.values())
+    peak = max(before, key=before.get)
+    bad = [i for i in before if before[i] >= 0.01]
+    return {
+        "n": len(before),
+        "improved": sum(after[i] < v for i, v in before.items()),
+        "old_over": len(bad),
+        "recovered": sum(after[i] < 0.01 for i in bad),
+        "new_over": sum(after[i] >= 0.01 and v < 0.01 for i, v in before.items()),
+        "old_worst": list(peak),
+        "before_pct": 100 * before[peak],
+        "after_pct": 100 * after[peak],
+    }
+
+
 def grids(inputs, case):
     import evidence
 
@@ -127,6 +145,13 @@ def grids(inputs, case):
             str(c): audit.aggregate([(i, y) for i, y in vals if i[-1] == c])
             for c in document_proof.CONTEXTS
         }
+        points = {i: v["l2"] for i, v in vals}
+        by_head = {(*i, h): z for i, v in vals for h, z in enumerate(v["heads"])}
+        if mode == "legacy":
+            initial, initial_heads = points, by_head
+        else:
+            out["same_outputs"] = matched(initial, points)
+            out["same_heads"] = matched(initial_heads, by_head)
         summary["layers"][mode] = out
     return summary
 
@@ -245,6 +270,33 @@ def proof_panel(inputs, key, mode, kind, fixture):
             for i, x in observed.items()
         ]
     )
+    if cfg.get("phase_controls"):
+        ins = [i for i in observed if i[1] not in guard_policy.OUTER_EIGHT]
+        base = {i: observed[i]["metrics"]["legacy"]["l2"] for i in ins}
+        result["paired_mixed"] = {
+            n: matched(base, {i: observed[i]["metrics"][n]["l2"] for i in ins})
+            for n in ("rotate", "roll", "pv8", "inner16")
+        }
+        if cfg.get("panel_rounds"):
+            # These are independent graphs with a full V staging per call.
+            # Take one median per layer before comparing across both ranks.
+            from statistics import median
+
+            result["isolated_ms"] = {}
+            for c in cfg["contexts"]:
+                base_name = "f16" if c == 16384 else "s8"
+                sites = [i for i in ins if i[-1] == c]
+                x = {
+                    n: [observed[i]["panel_ms"][n] for i in sites]
+                    for n in [base_name, *labels]
+                }
+                assert all(
+                    len(s) == cfg["panel_rounds"] for group in x.values() for s in group
+                )
+                y = {k: list(map(median, u)) for k, u in x.items()}
+                result["isolated_ms"][str(c)] = {
+                    k: audit.latency(v, y["pv8"]) for k, v in y.items() if k != "pv8"
+                }
     if key + "_torch" in inputs:
         refs = inputs[key + "_torch"]
         assert cfg["export_all"] and all(
