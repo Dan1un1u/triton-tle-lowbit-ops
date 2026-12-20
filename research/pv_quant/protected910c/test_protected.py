@@ -141,6 +141,36 @@ class Integrity(unittest.TestCase):
             with mock.patch.dict(last, {k: value}), self.assertRaises(AssertionError):
                 schedule_panel.compare_calls(trial, frozen)
 
+    def test_retrieval_diagnostics_keep_the_numeric_contract(self):
+        import random
+
+        import recall
+        import recall_audit
+
+        ids = [0] * 128
+        rows = list(range(8))
+        gold = [
+            str(n)
+            for n in random.Random(81934062).sample(range(100000, 1000000), 3000)[:8]
+        ]
+
+        def score(text):
+            tok = SimpleNamespace(eos_token_id=1, decode=lambda tokens, **kwargs: text)
+            return recall.score(tok, ids, gold, rows)
+
+        for text, pattern, n in (
+            (",".join(f"{i:04d}" for i in rows), "keys", 0),
+            ("abcd", "no_digit", 0),
+            ("1" + "1" * 6, "other", 0),
+            (",".join(gold), "parsed", 8),
+        ):
+            item = score(text)
+            self.assertEqual(recall_audit.kind(0, item), pattern)
+            self.assertEqual(item["correct"], n)
+        item["predicted"] = []
+        with self.assertRaises(AssertionError):
+            recall_audit.kind(0, item)
+
     def test_striped_score_to_probability_roundtrip(self):
         import stripe_layout as st
 

@@ -2,7 +2,7 @@
 
 Every test contains eight distinct six-digit values. The query gives record IDs
 only. Every 4K band contributes one value. Generated sequences are NOT forced.
-Only the parsed numbers and token hashes are saved. Never include timings.
+Keep numeric runs for format diagnostics. Do not save decoded text or prompts.
 """
 
 import random
@@ -92,6 +92,8 @@ def score(tok, ids, gold, positions):
     return {
         "gold": gold,
         "predicted": pred,
+        # Diagnostic only. Keep the exact historical six-digit-only scoring rule.
+        "digit_runs": re.findall(r"\d+", output),
         "positions": positions,
         "ordered": ordered,
         "correct": sum(ordered),

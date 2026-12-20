@@ -2009,6 +2009,17 @@ def collect(inputs, complete):
         import schedule_panel
 
         result["schedule_reference"] = schedule_panel.collect(inputs, result)
+    if "orbit_recall" in inputs:
+        import recall_audit
+
+        result["orbit"]["parse_counts"] = recall_audit.breakdown(
+            inputs["orbit_recall"], "guard", "frozen"
+        )
+        runs = sorted(
+            k for k in inputs if k.startswith("trial_best_") and k.endswith("_recall")
+        )
+        if runs:
+            result["repeat_recall"] = recall_audit.repeats(inputs, result, runs)
     if "scheduled_bf16" in inputs:
         import schedule_evidence
 
@@ -2122,6 +2133,12 @@ def read(root, files):
 
     records = {}
     hashes = {}
+    retrieval_runs = [
+        k for k in files if k.startswith("trial_best_") and k.endswith("_recall")
+    ]
+    assert len({(root / files[k]).resolve(strict=True) for k in retrieval_runs}) == len(
+        retrieval_runs
+    )
     for k, v in files.items():
         file = (root / v).resolve(strict=True)
         is_log = k.endswith("_events")
