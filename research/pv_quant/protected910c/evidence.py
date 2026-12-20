@@ -791,7 +791,11 @@ def guarded_panel(inputs, typ, layers):
             )
             assert val["l2"] == base[k]["metrics"][t]["l2"]
         observed[k] = v
-    rows = inputs[typ + "_guard_torch"]
+    return summarize_selected(inputs[typ + "_guard_torch"], observed, capture, layers)
+
+
+def summarize_selected(rows, observed, capture, layers):
+    cfg = capture["config"]
     assert len(rows) == len(observed)
     keys = set()
     for v in rows:
@@ -968,6 +972,64 @@ def advance_panel(inputs, typ, layers):
     return out
 
 
+def real_capture(inputs):
+    from longbench import DATA, TEMPLATE
+
+    record = inputs["real_capture"]
+    manifest = inputs["manifest"]
+    assert manifest["data"] == DATA and manifest["template"] == TEMPLATE
+    digest, idx = min((r["sha256"], i) for i, r in enumerate(manifest["rows"]))
+    cross_check_model(record, inputs["mid_matched"], inputs["tail_matched"])
+    cfg = record["pv"]
+    assert cfg["panel_prompt"] == digest == record["config"]["input_token_sha256"]
+    assert (
+        cfg["panel_case"] == idx
+        and record["config"]["input_kind"] == "longbench-32k-panel"
+    )
+    assert all(cfg[k] for k in ("capture", "raw", "float_qk", "all_q", "transfer"))
+    assert (
+        record["calibration_input_sha256"]
+        == inputs["timing"]["config"]["input_token_sha256"]
+        != digest
+    )
+    assert record["shadow_only"] and not record["samples"]
+    return {"case": idx, "input": digest, "domain": manifest["rows"][idx]["domain"]}
+
+
+def real_reference(inputs, typ, layers):
+    capture = inputs[f"real_{typ}_panel"]
+    reference = inputs["advance_16384" if typ == "mid" else "advance_32768"]
+    cfg = capture["config"]
+    assert cfg["advance_tiles"] and cfg["export_all"] and cfg["panel"]
+    assert capture["sha256"] == reference["sha256"]
+    assert (
+        set(audit.panel(capture))
+        == set(cfg["contexts"])
+        == set(MID if typ == "mid" else TAIL)
+    )
+    original = {
+        (w["rank"], row["layer"], row["context"]): row
+        for w in inputs["real_capture"]["pv_shadow"]
+        for row in w["checks"]
+    }
+    observed = {}
+    for row in capture["records"]:
+        k = row["rank"], row["layer"], row["context"]
+        assert k not in observed and row["bitwise"]
+        for name in ("pv8", "inner16"):
+            x = row["metrics"][name]
+            assert x["same_v2"] and not x["flag_diff"] and x["common_fallback_exact"]
+        for field in ("sq_norm", "sq_error", "l2"):
+            assert (
+                abs(row["metrics"]["pv8"][field] - original[k][field])
+                <= 1e-5 * abs(original[k][field]) + 1e-9
+            )
+        observed[k] = row
+    return summarize_selected(
+        inputs["real_" + typ + "_torch"], observed, capture, layers
+    )
+
+
 def advance_runs(inputs, result):
     response = {}
     for ctx in MID + TAIL:
@@ -980,6 +1042,13 @@ def advance_runs(inputs, result):
     for typ in ("mid", "tail"):
         if f"advance_{typ}_3" in inputs:
             response[typ + "_panel"] = advance_panel(inputs, typ, layers)
+    if "real_capture" in inputs:
+        response["real_input"] = real_capture(inputs)
+        for typ in ("mid", "tail"):
+            if f"real_{typ}_torch" in inputs:
+                response.setdefault("real_torch", {}).update(
+                    real_reference(inputs, typ, layers)
+                )
     for name in ("timing", "validation", "qa", "recall", "documents", "text"):
         if "advance_" + name not in inputs:
             continue
