@@ -505,6 +505,21 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             p.summarize(worker, gp.OUTER_EIGHT)
 
+    def test_budget_uses_paired_requests(self):
+        import compare_speed as compare
+
+        xs = [(i + 1) * 3 for i in range(5)]
+        ys = [v / 2 for v in xs]
+        for key in compare.GOALS:
+            rec = compare.pair(xs, ys, key)
+            self.assertEqual(rec["ci95_ratio"], [2, 2])
+            self.assertEqual(rec["ratio"], 2)
+            self.assertEqual(rec["faster_pairs"], 5)
+            self.assertLess(rec["needed_ms"], 0)
+        self.assertNotIn("needed_ms", compare.pair(ys, xs, "decode_s"))
+        with self.assertRaises(AssertionError):
+            compare.pair(ys, xs[1:], "prefill_s")
+
     def test_trial_segments(self):
         import segment_probe as p
         import vector_pair as v
