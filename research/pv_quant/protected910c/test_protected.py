@@ -1256,6 +1256,47 @@ class Integrity(unittest.TestCase):
         del docs["orbit_real_tail_torch"]
         self.assertIsNone(check(docs, "orbit"))
 
+    def test_schedule_peer_tracks_exactly_one_recipe(self):
+        import layer_order
+        import phase_pages
+        import schedule_peer as peer
+        import vector_study
+
+        registry = mock.patch.dict(vector_study.CASES)
+        registry.start()
+        self.addCleanup(registry.stop)
+        cfg = {
+            "thresholds": "orbit",
+            "threshold_sha256": phase_pages.fingerprint("orbit"),
+            "names": ["pv8", "inner16", "prior8", "prior16"],
+            "advance_tiles": True,
+            "vendor": True,
+            "guard_test": True,
+            "ready": True,
+            "order_source": layer_order.signature(),
+            "standalone_context": 32768,
+        }
+        for name in (
+            "fast3",
+            "offset",
+            "den_fold",
+            "merge32",
+            "flatload",
+            "pipe2",
+            "balance3",
+        ):
+            cfg["peer_schedule"] = peer.describe([name], 32768)
+            self.assertEqual(peer.validate(cfg, 32768), name)
+        with self.assertRaises(AssertionError):
+            peer.validate(cfg | {"vector_study": ["balance3"]}, 32768)
+        cfg["peer_schedule"]["vector_probe"] = "a" * 64
+        with self.assertRaises(AssertionError):
+            peer.validate(cfg, 32768)
+        with self.assertRaises(ValueError):
+            peer.describe(["flatload"], 16384)
+        with self.assertRaises(AssertionError):
+            peer.describe(["fast3", "fast3"], 32768)
+
     def test_balanced_layer_order(self):
         import layer_order
 

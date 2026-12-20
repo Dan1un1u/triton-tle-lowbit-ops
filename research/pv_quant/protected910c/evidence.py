@@ -1964,8 +1964,22 @@ def collect(inputs, complete):
             ctx = int(key.split("_")[2])
             assert ctx in (16384, 24576, 32768)
             result[key] = vector_study.proof(inputs, key, ctx)
-            if inputs[key]["config"].get("tile_order"):
-                result[key]["tile_order"] = inputs[key]["config"]["tile_order"]
+            cfg = inputs[key]["config"]
+            for experiment in (
+                "lane_sweep",
+                "tile_order",
+                "interactions",
+                "vector_issue",
+                "page_pipeline",
+                "schedule_mix",
+            ):
+                if cfg.get(experiment):
+                    result[key][experiment] = cfg[experiment]
+            if cfg["profile"]:
+                prof = counters(inputs[key])
+                assert set(prof) == set(cfg["profile"])
+                assert set(cfg["vector_study"]) <= prof.keys()
+                result[key]["profiles"] = prof
             if paired := schedule_evidence.screen(inputs[key]):
                 result[key]["vs_fast3"] = paired
         if key.startswith("layer_order_") or (
@@ -1985,6 +1999,12 @@ def collect(inputs, complete):
             result.setdefault("scheduling", {})[key] = trial_evidence(
                 inputs, result, key
             )
+    if any(k.startswith("peer_") for k in inputs):
+        import schedule_peer
+
+        result["matched_schedule"] = schedule_peer.collect(
+            inputs, result, counters, cross_check_model
+        )
     if any(k.startswith("scheduled_panel_") for k in inputs):
         import schedule_panel
 

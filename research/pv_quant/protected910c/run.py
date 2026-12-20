@@ -248,14 +248,14 @@ def main():
         action="store_true",
         help="Compare orbit to legacy, 128-column rotation, and eight-page rotation.",
     )
-    import page_pipeline
     import schedule_mix
-    import tile_order
-    import vector_interactions
-    import vector_issue
-    import vector_lanes
-    import vector_study
+    import schedule_peer
 
+    args.add_argument(
+        "--peer-schedule",
+        choices=list(schedule_mix.register()),
+        help="Apply the same orbit schedule to pv8 and to inner16. Requires --layer-order.",
+    )
     args.add_argument(
         "--vector-study",
         nargs="+",
@@ -270,6 +270,12 @@ def main():
         help="Replay 48 complete graphs per timing sample including the eight protected layers.",
     )
     opts = args.parse_args()
+    if opts.peer_schedule:
+        if opts.vector_study or not opts.layer_order:
+            args.error(
+                "Use --peer-schedule with --layer-order and without --vector-study"
+            )
+        peer = schedule_peer.describe([opts.peer_schedule], opts.context)
     if opts.layer_order:
         n = 5 + len(opts.vector_study or [])
         if (
@@ -474,13 +480,19 @@ def main():
             opts.private,
             defines,
             opts.advance_tiles and not prior,
-            table if not floating and table in phase_pages.PAGED else None,
+            table
+            if (not floating or vector_case) and table in phase_pages.PAGED
+            else None,
             vector_case,
         )
 
     if opts.tune:
         cfg["tune"] = opts.tune
-    root, stage = build(opts.tune[0] if opts.tune else "")
+    if opts.peer_schedule:
+        cfg["peer_schedule"] = peer
+    root, stage = build(
+        opts.tune[0] if opts.tune else "", vector_case=opts.peer_schedule
+    )
     for setting in opts.tune[1:]:
         name = "alt" + setting
         alt, other = build(setting)
@@ -490,7 +502,11 @@ def main():
             cfg["profile"].append(name)
         print("ALT", name, alt, flush=True)
     if opts.float_control:
-        ctl, other = build(opts.tune[0] if opts.tune else "", floating=True)
+        ctl, other = build(
+            opts.tune[0] if opts.tune else "",
+            floating=True,
+            vector_case=opts.peer_schedule,
+        )
         shutil.copyfile(other / "pv8.o", stage / "inner16.o")
         cfg["names"].append("inner16")
         if opts.profile:
@@ -505,23 +521,9 @@ def main():
                 cfg["profile"].append(name)
             print("ALT", name, ctl, flush=True)
     if opts.vector_study:
-        cfg["vector_probe"] = vector_study.signature()
-        cfg["vector_study"] = list(opts.vector_study)
+        cfg.update(schedule_peer.describe(opts.vector_study, opts.context))
         if opts.panel:
             cfg["panel_trial"] = opts.vector_study[0]
-        probe_context = cfg | {"standalone_context": opts.context}
-        if grid := vector_interactions.definitions(opts.vector_study):
-            cfg["interactions"] = grid
-        if lane_sweep := vector_lanes.definitions(opts.vector_study):
-            cfg["lane_sweep"] = lane_sweep
-        if mix := schedule_mix.definitions(probe_context):
-            cfg["schedule_mix"] = mix
-        if ring := page_pipeline.definitions(probe_context):
-            cfg["page_pipeline"] = ring
-        if issues := vector_issue.definitions(probe_context):
-            cfg["vector_issue"] = issues
-        if tasks := tile_order.definitions(probe_context):
-            cfg["tile_order"] = tasks
         for name in opts.vector_study:
             variant, other = build("", vector_case=name)
             shutil.copyfile(other / "pv8.o", stage / (name + ".o"))
