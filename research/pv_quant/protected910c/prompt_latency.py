@@ -135,7 +135,13 @@ def collect(inputs):
     for control, trial in (
         *(
             (
-                ("qa_bf" if k.endswith("_qa_events") else "recall_bf"),
+                (
+                    "qa_bf"
+                    if k.endswith("_qa_events")
+                    else "reserve_bf"
+                    if k.startswith("trial_reserve_")
+                    else "recall_bf"
+                ),
                 k.removesuffix("_events"),
             )
             for k in inputs

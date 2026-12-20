@@ -141,6 +141,23 @@ class Integrity(unittest.TestCase):
             with mock.patch.dict(last, {k: value}), self.assertRaises(AssertionError):
                 schedule_panel.compare_calls(trial, frozen)
 
+    def test_independent_table_uses_only_the_staged_generator(self):
+        import recall
+
+        code = Path(recall.__file__).read_bytes()
+        with TemporaryDirectory() as tmp:
+            dst = Path(tmp)
+            longbench.deploy(dst, None, reserve=True)
+            fresh = runpy.run_path(str(dst / "recall.py"))
+            self.assertEqual(fresh["SEED"], recall.RESERVE)
+            self.assertGreater(abs(fresh["SEED"] - recall.SEED), recall.REQUESTS)
+            with self.assertRaises(AssertionError):
+                longbench.deploy(dst, dst, reserve=True)
+            longbench.deploy(dst, None)
+            self.assertEqual((dst / "recall.py").read_bytes(), code)
+            self.assertEqual(recall.SEED, recall.PRIMARY)
+            self.assertEqual(Path(recall.__file__).read_bytes(), code)
+
     def test_retrieval_diagnostics_keep_the_numeric_contract(self):
         import random
 

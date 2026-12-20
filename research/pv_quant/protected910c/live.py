@@ -902,7 +902,7 @@ def patch(m, stage, args, cfg):
                 key_method = "    def flagos_prefill_swiglu_only("
                 m.replace_once(b, key_method, text_methods + key_method)
             else:
-                deploy(stage, args.longbench)
+                deploy(stage, args.longbench, reserve=cfg.get("reserve_table", False))
             # Benchmark execution is unchanged until after the pinned calibration
             # and candidate shadow pass. Test completions are always unconstrained.
             alternate = SHADOW.replace(
@@ -1248,7 +1248,21 @@ def main():
         metavar=("TAIL_WORK", "MID_WORK", "TAIL_NAME", "MID_NAME"),
         help="Compare one verified Vector schedule to orbit with the same eight protected layers.",
     )
+    cli.add_argument(
+        "--reserve-table",
+        action="store_true",
+        help="Use all 216 preselected reserve retrieval requests without changing the scoring rule.",
+    )
     args = cli.parse_args()
+    if args.reserve_table and (
+        args.recall != [0, 216]
+        or args.longbench
+        or args.continuation
+        or not args.vector_trial
+        or args.format_stress
+        or args.paired_phases
+    ):
+        cli.error("--reserve-table requires a complete --recall 0 216 scheduling run")
     if args.vector_trial and not (
         args.thresholds == "orbit"
         and args.outer_eight
@@ -1772,6 +1786,8 @@ def main():
         import phase_pair
 
         phase_pair.stage_controls(m, stage, cfg, source, second)
+    if args.reserve_table:
+        cfg["reserve_table"] = True
     if args.vector_trial:
         import vector_pair
 

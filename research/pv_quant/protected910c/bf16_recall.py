@@ -61,7 +61,16 @@ def main():
         action="store_true",
         help="Format diagnostic only. Requires --longbench.",
     )
+    parser.add_argument(
+        "--reserve-table",
+        action="store_true",
+        help="Run the complete, independent 216-case retrieval control.",
+    )
     args = parser.parse_args()
+    if args.reserve_table and (
+        args.recall != [0, 216] or args.timing or args.longbench or args.continuation
+    ):
+        parser.error("Use --reserve-table with --recall 0 216")
     if args.choice_probe and not args.longbench:
         parser.error("--choice-probe requires --longbench DIR")
     if args.continuation and args.longbench:
@@ -110,7 +119,7 @@ def main():
             original = original.replace("    pass", continuation.METHODS)
             code = continuation.BF16_PHASE
         else:
-            deploy(stage, args.longbench)
+            deploy(stage, args.longbench, reserve=args.reserve_table)
             code = CONTROL_CODE
             if args.choice_probe:
                 import choice_probe

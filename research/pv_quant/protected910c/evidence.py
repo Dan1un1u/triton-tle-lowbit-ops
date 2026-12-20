@@ -2020,6 +2020,10 @@ def collect(inputs, complete):
         )
         if runs:
             result["repeat_recall"] = recall_audit.repeats(inputs, result, runs)
+    if "reserve_bf" in inputs:
+        import recall_audit
+
+        result["reserve_check"] = recall_audit.reserve(inputs, result)
     if "scheduled_bf16" in inputs:
         import schedule_evidence
 
@@ -2049,6 +2053,7 @@ def trial_evidence(inputs, result, key):
     assert cfg["outer_eight"] and not cfg.get("guard_grid")
     assert cfg["thresholds"] == "orbit" and cfg["no_expand"]
     assert vector_pair.check_pair(cfg, d["pv_shadow"]) == 240
+    assert bool(cfg.get("reserve_table")) == key.startswith("trial_reserve_")
     spec = cfg["vector_trial"]
     assert set(spec) == {"phase", "phase16"}
     evidence = {"schedule": spec, "sources": {}}
@@ -2086,6 +2091,9 @@ def trial_evidence(inputs, result, key):
             "source": "text_manifest",
             "qa": "manifest",
         }[dataset]
+        if cfg.get("reserve_table"):
+            assert dataset == "retrieval"
+            source = "reserve_bf"
         evidence["dataset"] = dataset
         evidence["accuracy"] = document_proof.summary(d, inputs[source])
         n = evidence["accuracy"]["prompts"]
@@ -2103,7 +2111,8 @@ def trial_evidence(inputs, result, key):
         if key.endswith("_qa"):
             scores = audit.qa_results(inputs["qa_bf"], [d], inputs["manifest"])
         elif key.endswith("_recall"):
-            scores = audit.retrieval(inputs["recall_bf"], [d])
+            control = "reserve_bf" if cfg.get("reserve_table") else "recall_bf"
+            scores = audit.retrieval(inputs[control], [d])
         else:
             scores = audit.text_results(inputs["text_bf16"], d, inputs["text_manifest"])
         evidence["scores"] = scores

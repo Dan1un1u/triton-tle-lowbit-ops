@@ -9,12 +9,16 @@ import random
 import re
 
 REQUESTS = 216
+PRIMARY = 81934062
+RESERVE = 2026122100
+USE_RESERVE = False
+SEED = RESERVE if USE_RESERVE else PRIMARY
 
 
 def example(tok, i):
     if not 0 <= i < 216:
         raise ValueError(i)
-    rng = random.Random(81934062 + i)
+    rng = random.Random(SEED + i)
     values = rng.sample(range(100000, 1000000), 3000)
     formats = (
         "Row {r:04d} | value {v}\n",
@@ -93,6 +97,7 @@ def score(tok, ids, gold, positions):
         "gold": gold,
         "predicted": pred,
         # Diagnostic only. Keep the exact historical six-digit-only scoring rule.
+        "table_seed": SEED,
         "digit_runs": re.findall(r"\d+", output),
         "positions": positions,
         "ordered": ordered,

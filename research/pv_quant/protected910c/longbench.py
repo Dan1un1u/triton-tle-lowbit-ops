@@ -99,15 +99,24 @@ def check(folder):
     return items
 
 
-def deploy(stage, source):
+def deploy(stage, source, *, reserve=False):
     """Copy the validated 32K token file only, leaving source texts off the worker."""
     import shutil
 
     from run import HERE, REPORTS
 
     if source is None:
-        shutil.copyfile(HERE / "recall.py", stage / "recall.py")
+        target = stage / "recall.py"
+        shutil.copyfile(HERE / "recall.py", target)
+        if reserve:
+            text = target.read_text(encoding="utf8")
+            assert text.count("USE_RESERVE = False") == 1
+            target.write_text(
+                text.replace("USE_RESERVE = False", "USE_RESERVE = True"),
+                encoding="utf8",
+            )
         return
+    assert not reserve
     directory = source.resolve(strict=True)
     if REPORTS not in directory.parents or directory.name != "prepared":
         raise ValueError("Expected the private prepared directory under reports")

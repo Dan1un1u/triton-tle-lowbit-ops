@@ -2,7 +2,7 @@
 
 One resampling unit is always one prompt. Repeated runs are aggregated
 within each prompt before drawing any bootstrap sample. No substitutions
-for the official parse and no dropping difficult prompts.
+for the primary parse and no dropping difficult prompts.
 """
 
 import random
@@ -10,6 +10,7 @@ import re
 from statistics import fmean
 
 import audit
+import recall
 import vector_pair
 
 
@@ -20,7 +21,8 @@ def kind(case, row):
     assert six == row["predicted"]
     if six:
         return "parsed"
-    pool = random.Random(81934062 + case).sample(range(100000, 1000000), 3000)
+    assert row["table_seed"] in (recall.PRIMARY, recall.RESERVE)
+    pool = random.Random(row["table_seed"] + case).sample(range(100000, 1000000), 3000)
     keys = [f"{pool.index(int(v)):04d}" for v in row["gold"]]
     if digits == keys:
         return "keys"
@@ -72,6 +74,12 @@ def repeats(inputs, result, names):
     for k in names:
         assert result["scheduling"][k]["scores"]["n"] == 216
     assert all(len(d["retrieval"]) == 216 for d in batch)
+    assert all(
+        r[k]["table_seed"] == recall.PRIMARY
+        for d in batch
+        for r in d["retrieval"]
+        for k in arms
+    )
     # Independent invocations only. Do not count the guard arm again.
     scores = {k: [] for k in arms + ["bf16"]}
     exact = {k: [] for k in scores}
@@ -103,3 +111,33 @@ def repeats(inputs, result, names):
         },
         "one_process": {k: breakdown(inputs[k], "trial", "frozen") for k in names},
     }
+
+
+def reserve(inputs, result):
+    """A disjoint sample. Keep it out of the primary repeat statistics."""
+    ref = inputs["reserve_bf"]
+    assert ref["completed"] and len(ref["retrieval"]) == recall.REQUESTS
+    base = {r["input_token_sha256"] for r in inputs["recall_bf"]["retrieval"]}
+    ids = {r["input_token_sha256"] for r in ref["retrieval"]}
+    assert len(ids) == len(base) == recall.REQUESTS and not ids.intersection(base)
+    assert [r["case"] for r in ref["retrieval"]] == list(range(recall.REQUESTS))
+    for r in ref["retrieval"]:
+        assert r["bf16"]["table_seed"] == recall.RESERVE
+        kind(r["case"], r["bf16"])
+    out = {"seed": recall.RESERVE, "new_prompts": len(ids)}
+    for k in ("trial_reserve_recall", "trial_reserve_retrieval_documents"):
+        if k not in inputs:
+            continue
+        assert inputs[k]["pv"]["reserve_table"]
+        trial = result["scheduling"][k]["schedule"]
+        assert trial == result["scheduling"]["trial_best_repeat"]["schedule"]
+        if k.endswith("_documents"):
+            out["outputs"] = result["scheduling"][k]["accuracy"]
+            continue
+        assert all(
+            r[m]["table_seed"] == recall.RESERVE
+            for r in inputs[k]["retrieval"]
+            for m in vector_pair.ARMS
+        )
+        out["parse_counts"] = breakdown(inputs[k], "trial", "frozen")
+    return out
