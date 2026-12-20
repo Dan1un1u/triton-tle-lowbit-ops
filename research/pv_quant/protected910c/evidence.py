@@ -2009,6 +2009,12 @@ def collect(inputs, complete):
         import schedule_panel
 
         result["schedule_reference"] = schedule_panel.collect(inputs, result)
+    if "scheduled_bf16" in inputs:
+        import schedule_evidence
+
+        result["scheduled_validation"] = schedule_evidence.repeat(
+            inputs, result, bf16_speed
+        )
     failures = {k[6:]: v for k, v in inputs.items() if k.startswith("abort_")}
     if failures:
         result["failed_prechecks"] = failures
