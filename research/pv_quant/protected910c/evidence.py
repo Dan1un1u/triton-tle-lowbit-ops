@@ -1089,6 +1089,12 @@ def advance_runs(inputs, result):
             response[name] = audit.text_results(
                 inputs["text_bf16"], d, inputs["text_manifest"]
             )
+    if "advance_layers" in inputs:
+        import layer_spread
+
+        response["spread"] = layer_spread.verify(
+            inputs["advance_layers"], inputs["advance_documents"], response["documents"]
+        )
     return response
 
 
@@ -1344,6 +1350,8 @@ def read(root, files):
             raw = file.read_bytes()
             records[k] = json.loads(raw)
         hashes[k] = sha256(raw).hexdigest()
+    if "advance_layers" in records:
+        assert records["advance_layers"]["report_sha256"] == hashes["advance_documents"]
     return records, hashes
 
 

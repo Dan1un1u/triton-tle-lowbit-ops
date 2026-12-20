@@ -432,6 +432,44 @@ class Integrity(unittest.TestCase):
             audit.op({"config": {"diagnose": True, "mid": False}})
 
 
+class LayerSafety(unittest.TestCase):
+    def test_quantized_layers_report_head_and_row_tails_separately(self):
+        from layer_spread import describe
+
+        row = {
+            "case": 0,
+            "rank": 1,
+            "layer": 3,
+            "context": 32768,
+            "l2": 0.003,
+            "sq_error": 9e-6,
+            "sq_norm": 1,
+            "p99": 0.008,
+            "max_row": 0.015,
+            "rejects": 0,
+            "heads": [0.003] * 16,
+        }
+        d = describe(
+            [
+                row,
+                {
+                    **row,
+                    "case": 9,
+                    "rejects": 1,
+                    "p99": 0.01,
+                    "heads": [0.01] + [0.002] * 15,
+                },
+            ]
+        )
+        self.assertEqual(d["n_ge_one"], 0)
+        self.assertEqual(d["heads_ge_one"], 1)
+        self.assertEqual(d["head_exceptions_by_layer"], {"3": 1})
+        self.assertEqual(d["n_p99_row_ge_one"], 1)
+        self.assertEqual(d["max_head_at"], [9, 1, 3, 32768, 0])
+        self.assertAlmostEqual(d["global_pct"], 0.3)
+        self.assertAlmostEqual(d["fallback_pct"], 100 / 2048)
+
+
 class NaturalTiming(unittest.TestCase):
     def test_event_order_and_clock(self):
         import prompt_latency as p
