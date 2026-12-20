@@ -20,6 +20,62 @@ from kernels import lower_c8_paged_int8_pv as schedule
 
 class Integrity(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("torch"), "torch")
+    def test_vector_pair_requires_all_bits(self):
+        import torch
+
+        import vector_pair
+
+        a = torch.tensor([0.0, 0.5], dtype=torch.bfloat16)
+        flags = torch.tensor([True])
+        b = a.clone()
+        vector_pair.exact(a, flags, b, flags.clone())
+        with self.assertRaises(AssertionError):
+            vector_pair.exact(a, flags, a, flags)
+        with self.assertRaises(AssertionError):
+            vector_pair.exact(a, flags, b, ~flags)
+        b[0] = -0.0
+        with self.assertRaises(AssertionError):
+            vector_pair.exact(a, flags, b, flags)
+
+    def test_vector_pair_hits(self):
+        import vector_pair
+
+        cfg = {
+            "float_layers": [0, 1, *range(42, 48)],
+            "outer_eight": True,
+            "thresholds": "orbit",
+            "inner_mid_sha": "half16",
+            "inner_sha": "half",
+            "mid_sha": "mid",
+            "sha": "tail",
+            "vector_trial": {"phase": {"sha": "A"}, "phase16": {"sha": "B"}},
+        }
+        v = vector_pair.expected
+        self.assertEqual(v(cfg, "trial", 42, 16384), "half16")
+        self.assertEqual(v(cfg, "guard", 42, 24576), "half")
+        self.assertEqual(v(cfg, "trial", 2, 16384), "B")
+        self.assertEqual(v(cfg, "trial", 40, 32768), "A")
+        self.assertEqual(v(cfg, "guard", 40, 32768), "tail")
+        self.assertEqual(v(cfg, "shadow", 42, 32768), "tail")
+        workers = []
+        for rank in (0, 1):
+            checks = []
+            for i in range(48):
+                for ctx in [16384, 24576, 32768]:
+                    row = {"layer": i, "context": ctx}
+                    if 2 <= i <= 41:
+                        row["vector_equal"] = "B" if ctx == 16384 else "A"
+                    checks.append(row)
+            workers.append({"rank": rank, "checks": checks})
+        self.assertEqual(vector_pair.check_pair(cfg, workers), 240)
+        checks[8]["vector_equal"] = "wrong"
+        with self.assertRaises(AssertionError):
+            vector_pair.check_pair(cfg, workers)
+        checks[8] = checks[7]
+        with self.assertRaises(AssertionError):
+            vector_pair.check_pair(cfg, workers)
+
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "torch")
     def test_on_policy_copy(self):
         import torch
 
@@ -946,6 +1002,8 @@ class Integrity(unittest.TestCase):
             "ext_four",
             "trace_decode",
             "trace_segments",
+            "vector_timing",
+            "vector_documents",
             "layer_grid",
             "layer_question",
             "choice_test",
@@ -974,6 +1032,9 @@ class Integrity(unittest.TestCase):
             "qgrid",
             "tgrid",
         ):
+            vector = variant in ("vector_timing", "vector_documents")
+            if vector:
+                variant = "ext_four" if variant == "vector_timing" else "ext_all4"
             paired_phases = variant == "paired_phases"
             if paired_phases:
                 variant = "format_shadow"
@@ -1052,6 +1113,10 @@ class Integrity(unittest.TestCase):
                 args.thresholds = "orbit"
             if on_policy:
                 cfg.update(route_audit=True, candidate_states=True)
+            if vector:
+                cfg["vector_trial"] = {"phase": {"sha": "trial"}}
+                if not natural:
+                    args.rounds = 24
             if choice_test:
                 cfg["choice_probe"] = True
             if segments:
@@ -1093,7 +1158,7 @@ class Integrity(unittest.TestCase):
                 self.assertEqual("choice_probe.start" in code, choice_test)
                 d = (stage / "c8_live_joint.py").read_text()
                 for key in ("phase16", "phase"):
-                    self.assertEqual(f'binaries["{key}"]' in d, paired_phases)
+                    self.assertEqual(f'binaries["{key}"]' in d, paired_phases or vector)
                 if choice_test:
                     self.assertIn("choice_probe.finish", code)
                     self.assertIn("fixed-five-option-scores-v1", code)
@@ -1130,6 +1195,18 @@ class Integrity(unittest.TestCase):
                         code.count('label.startswith(("pv-guard-", "pv-keep2-"))'), 3
                     )
                     self.assertIn('1 if label.startswith("pv-keep2-")', code)
+                elif vector and variant == "four":
+                    self.assertIn("modes = vector_pair.ARMS", code)
+                    self.assertIn("vector_pair.expected(pv_cfg,mode,i,c)", code)
+                    self.assertEqual(
+                        code.count(
+                            'label.startswith(("pv-inner16-", "pv-guard-", "pv-trial-"))'
+                        ),
+                        3,
+                    )
+                    self.assertIn(
+                        "live_probe.MODE not in ('trial','inner16','guard')", d
+                    )
                 elif extended and variant != "all4":
                     self.assertEqual(
                         code.count('label.startswith(("pv-inner16-", "pv-guard-"))'), 3
@@ -1177,6 +1254,7 @@ class Integrity(unittest.TestCase):
                 self.assertEqual(
                     "i in pv_cfg['float_layers']" in code,
                     not layer_grid
+                    and not (vector and variant == "four")
                     and variant in ("four", "gate", "qa4", "doc4", "all4", "text4"),
                 )
                 self.assertEqual('print("SCORE4"' in code, variant == "qgrid")

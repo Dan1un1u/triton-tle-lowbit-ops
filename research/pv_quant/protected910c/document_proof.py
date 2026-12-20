@@ -229,6 +229,10 @@ def digest_case(row, cfg):
             groups[x["context"]].append(dict(x, rank=w["rank"]))
     assert seen == {0, 1}
     out = {k: v for k, v in row.items() if k != "proofs"}
+    if cfg.get("vector_trial"):
+        import vector_pair
+
+        out["bit_exact_vector_calls"] = vector_pair.check_pair(cfg, row["proofs"])
     if cfg.get("candidate_states"):
         out["candidate_forwards"] = sum(len(items) for items in groups.values())
     out["groups"] = {}

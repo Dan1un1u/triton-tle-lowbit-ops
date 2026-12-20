@@ -201,6 +201,19 @@ def model(d, tail=None, mid=None):
         assert d["pv"]["frozen_mid_sha"] == F16
         names = list(guard_policy.GRID)
 
+    trial = d["pv"].get("vector_trial")
+    if trial:
+        import vector_pair
+
+        assert not grid and d["pv"]["outer_eight"] and sensitive
+        assert names == ["frozen", "inner16", "int8", "guard"]
+        assert vector_pair.check_pair(d["pv"], d["pv_shadow"]) == 240
+        names = list(vector_pair.ARMS)
+        arms["trial"] = {
+            ctx: trial["phase16" if ctx == "16384" else "phase"]["sha"] for ctx in BASE
+        }
+        assert all(arms["trial"][k] != arms["guard"][k] for k in BASE)
+
     def expected(n, layer):
         # Derive independently of the worker grid dispatch.
         if grid:
@@ -208,7 +221,7 @@ def model(d, tail=None, mid=None):
                 return BASE
             exceptions = {0, 1, 42, 43} if n == "guard4" else {0, 1, *range(42, 48)}
             return arms["inner16" if layer in exceptions else "int8"]
-        return arms["inner16" if n == "guard" and layer in sensitive else n]
+        return arms["inner16" if n in ("guard", "trial") and layer in sensitive else n]
 
     orders = [list(p) for p in permutations(names)]
     previous = None
@@ -318,7 +331,25 @@ def model(d, tail=None, mid=None):
             ]
             for row in samples
         ]
-    if "inner16" in names:
+    if trial:
+        extra["arms"] = names
+        extra["trial_binaries"] = arms["trial"]
+        extra["guarded_layers"] = sensitive
+        extra["repeats_of_each_order"] = len(samples) // len(orders)
+        extra["guard_vs_trial_ms"] = compare("guard", "trial")
+        extra["switch_ms"] = compare("frozen", "inner16")
+        extra["guard_ms"] = compare("frozen", "guard")
+        extra["guard_vs_inner_ms"] = compare("inner16", "guard")
+        extra["trial_vs_inner_ms"] = compare("inner16", "trial")
+        extra["per_quad_ms"] = [
+            [
+                round(row[a][k] * 1e3, 5)
+                for a in names
+                for k in ("prefill_s", "decode_s", "wall_s")
+            ]
+            for row in samples
+        ]
+    elif "inner16" in names:
         extra["inner_ms"] = compare("inner16", "int8")
         extra["switch_ms"] = compare("frozen", "inner16")
         extra["control_sha"] = arms["inner16"]
@@ -338,7 +369,9 @@ def model(d, tail=None, mid=None):
         ]
     return {
         **extra,
-        "timing_ms": compare("frozen", "keep2" if grid else "int8"),
+        "timing_ms": compare(
+            "frozen", "keep2" if grid else "trial" if trial else "int8"
+        ),
         "frozen_input_shadow": {c: aggregate(e) for c, e in errors.items()},
         "swiglu_checks": swiglu_checks(d["full_tail_reference"], names),
         "gate_impl_and_candidate": list(next(iter(gates))),

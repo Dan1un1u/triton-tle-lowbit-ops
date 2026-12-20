@@ -1000,7 +1000,7 @@ def patch(m, stage, args, cfg):
         patch_score_grid(m, b, d, qa=bool(args.recall))
     if args.three_way:
         patch_three_way(m, b, d, qa=bool(args.recall), shadow=args.document_check)
-        if cfg.get("paired_phases"):
+        if cfg.get("paired_phases") or cfg.get("vector_trial"):
             import phase_pair
 
             phase_pair.dispatch_config(m, d)
@@ -1021,6 +1021,10 @@ def patch(m, stage, args, cfg):
                 condition,
                 f'"{target}" if label.startswith("pv-doc-") else ' + condition,
             )
+    if cfg.get("vector_trial") and not args.document_check:
+        import vector_pair
+
+        vector_pair.patch(m, b, d)
     if cfg.get("guard_grid"):
         patch_guard_grid(m, b, d, scoring=bool(args.recall))
     if cfg.get("choice_probe"):
@@ -1238,7 +1242,42 @@ def main():
         action="store_true",
         help="Shadow only. Measure legacy, rotate and orbit against exactly one C8 output.",
     )
+    cli.add_argument(
+        "--vector-trial",
+        nargs=4,
+        metavar=("TAIL_WORK", "MID_WORK", "TAIL_NAME", "MID_NAME"),
+        help="Compare one verified Vector schedule to orbit with the same eight protected layers.",
+    )
     args = cli.parse_args()
+    if args.vector_trial and not (
+        args.thresholds == "orbit"
+        and args.outer_eight
+        and args.four_way
+        and not any(
+            (
+                args.guard_grid,
+                args.choice_probe,
+                args.pair_protection,
+                args.gate_check,
+                args.paired_phases,
+                args.observe_segments,
+                args.observe_decode,
+                args.phase_grid,
+            )
+        )
+        and (
+            (args.rounds == 24 and not args.document_check)
+            or (
+                args.document_check
+                and args.all_documents
+                and args.route_audit
+                and not args.rounds
+            )
+        )
+    ):
+        cli.error(
+            "--vector-trial needs an isolated orbit eight-layer timing or full document check"
+        )
     if args.paired_phases and not (
         args.thresholds == "orbit"
         and args.document_check
@@ -1729,6 +1768,18 @@ def main():
         import phase_pair
 
         phase_pair.stage_controls(m, stage, cfg, source, second)
+    if args.vector_trial:
+        import vector_pair
+
+        vector_pair.stage_trial(
+            m,
+            stage,
+            cfg,
+            args.vector_trial,
+            (source, second),
+            REPLAY,
+            PROJECT / "reports",
+        )
     m.save(stage / "pv_config.json", cfg)
     shutil.copyfile(source / (args.name + ".o"), stage / "pv.o")
     shutil.copyfile(
@@ -1742,6 +1793,8 @@ def main():
     final = m.read(out / "paired/c8-result.json")
     assert final["pv"] == cfg and len(final["pv_shadow"]) == 2
     assert final.get("completed") if args.rounds else final.get("shadow_only")
+    if args.vector_trial:
+        assert vector_pair.check_pair(cfg, final["pv_shadow"]) == 240
     if args.real_panel or args.retrieval_panel is not None:
         assert final["config"]["input_token_sha256"] == cfg["panel_prompt"]
         assert final["config"]["input_kind"] == (

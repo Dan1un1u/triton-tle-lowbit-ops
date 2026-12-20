@@ -1377,6 +1377,7 @@ def advance_runs(inputs, result, extended=False, variant=None):
         if prefix + name not in inputs:
             continue
         d = inputs[prefix + name]
+        assert "vector_trial" not in d["pv"]
         # The rotate control deliberately uses the unchanged v3 object with
         # new bytes in the padding of the value-scale tensor. No new binary.
         fixed_control = variant == "rotate" and name == "format_documents"
@@ -1966,6 +1967,11 @@ def collect(inputs, complete):
             result.setdefault("layer_order", {})[key] = layer_order.validate(
                 inputs, key, ctx
             )
+    for key in inputs:
+        if key.startswith("trial_") and not key.endswith("_layers"):
+            result.setdefault("scheduling", {})[key] = trial_evidence(
+                inputs, result, key
+            )
     failures = {k[6:]: v for k, v in inputs.items() if k.startswith("abort_")}
     if failures:
         result["failed_prechecks"] = failures
@@ -1974,6 +1980,80 @@ def collect(inputs, complete):
 
         result["natural_prompt_latency"] = prompt_latency.collect(inputs)
     return result
+
+
+def trial_evidence(inputs, result, key):
+    """Check both candidate objects against device tests, then verify the model."""
+    import phase_pages
+    import vector_pair
+
+    d = inputs[key]
+    cfg = d["pv"]
+    mid, tail = (inputs[f"orbit_{c}"] for c in (16384, 32768))
+    cross_check_model(d, mid, tail)
+    phase_pages.validate(cfg)
+    assert cfg["outer_eight"] and not cfg.get("guard_grid")
+    assert cfg["thresholds"] == "orbit" and cfg["no_expand"]
+    assert vector_pair.check_pair(cfg, d["pv_shadow"]) == 240
+    spec = cfg["vector_trial"]
+    assert set(spec) == {"phase", "phase16"}
+    evidence = {"schedule": spec, "sources": {}}
+    for tag, ctx in vector_pair.CASES:
+        op = inputs[f"orbit_{ctx}"]
+        for field in ("threshold_sha256", "threshold_source", "page_source"):
+            assert cfg[field] == op["config"][field]
+        assert (
+            cfg["inner_mid_sha" if ctx == 16384 else "inner_sha"]
+            == op["sha256"]["inner16"]
+        )
+        item = spec[tag]
+        assert item["sha"] not in op["sha256"].values()
+        # Every study included below has passed vector_study.proof. The
+        # shared 24K/32K executable must match both measurements.
+        for length in [16384] if ctx == 16384 else [24576, 32768]:
+            valid = [
+                k
+                for k in result
+                if k.startswith(f"vector_study_{length}")
+                and item["name"] in result[k]["variants"]
+                and item["sha"] == result[k]["binaries"][item["name"]]
+            ]
+            assert valid
+            evidence["sources"][str(length)] = sorted(valid)
+    if key.endswith("_documents"):
+        import document_proof
+        import layer_spread
+
+        assert cfg["shadow_guard"] and cfg["route_audit"]
+        dataset = cfg.get("audit_set", "qa")
+        source = {
+            "format": "phase_manifest",
+            "retrieval": "recall_bf",
+            "source": "text_manifest",
+            "qa": "manifest",
+        }[dataset]
+        evidence["dataset"] = dataset
+        evidence["accuracy"] = document_proof.summary(d, inputs[source])
+        n = evidence["accuracy"]["prompts"]
+        assert all(x["bit_exact_vector_calls"] == 240 for x in d["document_checks"])
+        evidence["bit_exact_vector_calls"] = n * 240
+        spread = key.removesuffix("_documents") + "_layers"
+        if spread in inputs:
+            evidence["spread"] = layer_spread.verify(
+                inputs[spread], d, evidence["accuracy"]
+            )
+    else:
+        assert not cfg.get("all_documents") and not cfg.get("observe_segments")
+        ref = inputs["orbit_timing"]
+        assert d["physical_devices"] == ref["physical_devices"]
+        assert d["trajectory_sha256"] == ref["trajectory_sha256"]
+        assert d["config"]["input_token_sha256"] == ref["config"]["input_token_sha256"]
+        report = audit.model(d, tail, mid)
+        assert report["arms"] == list(vector_pair.ARMS)
+        for attr in ("qkv", "gate_impl_and_candidate"):
+            assert report[attr] == result["engine"][attr]
+        evidence["model"] = report
+    return evidence
 
 
 def read(root, files):
@@ -2036,6 +2116,12 @@ def read(root, files):
         if kind + "layers" in records:
             assert (
                 records[kind + "layers"]["report_sha256"] == hashes[kind + "documents"]
+            )
+    for name in records:
+        if name.startswith("trial_") and name.endswith("_layers"):
+            assert (
+                records[name]["report_sha256"]
+                == hashes[name.removesuffix("_layers") + "_documents"]
             )
     return records, hashes
 

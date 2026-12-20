@@ -38,6 +38,11 @@ def select(mode):
 
         assert CFG["guard_grid"] and CFG["outer_eight"] and CFG["no_expand"]
         guard_policy.checked(CFG)
+    elif mode == "trial":
+        import guard_policy
+
+        assert CFG["vector_trial"] and CFG["outer_eight"] and CFG["no_expand"]
+        guard_policy.checked(CFG)
     elif mode in ("inner16", "guard"):
         if mode == "guard":
             import guard_policy
@@ -81,7 +86,7 @@ def _prepare(shared, state):
         names = ["pv", "pv16"] if CFG.get("mid_sha") else ["pv"]
         if CFG.get("inner_sha"):
             names.extend(["control", "control16"])
-        if CFG.get("paired_phases"):
+        if CFG.get("paired_phases") or CFG.get("vector_trial"):
             names.extend(["phase", "phase16"])
         for name in names:
             if name == "pv16" and CFG["mid_sha"] == CFG["sha"]:
@@ -187,7 +192,9 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
         return result, "f16"
     base = "f16" if context == 16384 else "s8"
     custom = "pv16" if context == 16384 or MODE == "wide" else "pv"
-    guard = MODE == "guard" or (MODE == "shadow" and CFG.get("shadow_guard"))
+    guard = MODE in ("guard", "trial") or (MODE == "shadow" and CFG.get("shadow_guard"))
+    if MODE == "trial":
+        custom = "phase16" if context == 16384 else "phase"
     if MODE in ("guard4", "keep2"):
         import guard_policy
 
@@ -228,6 +235,7 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
     paired = None
     phase_grid = None
     comparisons = None
+    vector = None
     if MODE == "shadow" and CFG.get("no_expand"):
         # The serving path must not depend on a stale BF16 staging buffer.
         # In the untimed audit poison only that buffer. Retain the real V
@@ -243,6 +251,10 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
                 comparisons = phase_pair.compare(
                     CFG, shared, call, buf, output, flags, layer, context
                 )
+            if CFG.get("vector_trial") and layer not in CFG["float_layers"]:
+                import vector_pair
+
+                vector = vector_pair.compare(shared, call, buf, context)
             if CFG.get("phase_grid"):
                 import phase_policy
 
@@ -286,7 +298,16 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
         call(custom, buf, MODE == "shadow")
     assert link.launches == before + 1
     HITS.append((layer, context, shared.binary_ids[custom]))
-    if MODE in ("int8", "cached8", "inner16", "guard", "wide", "guard4", "keep2"):
+    if MODE in (
+        "int8",
+        "cached8",
+        "inner16",
+        "guard",
+        "wide",
+        "guard4",
+        "keep2",
+        "trial",
+    ):
         return output, custom
     candidate = shared.reject_flags.cpu().bool()
     reject = ~candidate.all(1)
@@ -332,6 +353,11 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
         "p99": float(errors.quantile(0.99)),
         "max_row": float(errors.max()),
     }
+    if vector is not None:
+        alternate, trial_flags, sha = vector
+        assert vector_pair.expected(CFG, "trial", layer, context) == sha
+        vector_pair.exact(buf, candidate, alternate, trial_flags)
+        row["vector_equal"] = sha
     if phase_grid is not None:
         row["phase_grid"] = phase_grid
     if comparisons is not None:
