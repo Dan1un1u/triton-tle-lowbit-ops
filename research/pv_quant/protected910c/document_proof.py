@@ -223,24 +223,49 @@ def store(output, row, cfg):
     return record
 
 
-def summary(data, manifest):
+def dataset_size(cfg):
+    if "audit_set" not in cfg:
+        assert cfg["benchmark"] == "longbench_v2_32k"
+        return DOCS
+    assert cfg["all_documents"] and cfg["outer_eight"] and cfg["route_audit"]
+    if cfg["audit_set"] == "retrieval":
+        assert cfg["benchmark"] == "retrieval"
+        return 216
+    from continuation import FORMAT
+
+    assert cfg["audit_set"] == "source" and cfg["benchmark"] == FORMAT
+    return 344
+
+
+def prompt_digests(cfg, manifest):
     from longbench import DATA, TEMPLATE
 
-    assert manifest["data"] == DATA and manifest["template"] == TEMPLATE
+    length = dataset_size(cfg)
+    if cfg.get("audit_set") == "retrieval":
+        runs = manifest["retrieval"]
+        assert manifest["completed"] and [x["case"] for x in runs] == list(
+            range(length)
+        )
+        return [x["input_token_sha256"] for x in runs]
+    assert manifest["data"] == DATA
+    if cfg.get("audit_set") == "source":
+        assert manifest["format"] == cfg["benchmark"]
+        return [x["prompt"] for x in manifest["rows"]]
+    assert manifest["template"] == TEMPLATE
+    return [x["sha256"] for x in manifest["rows"]]
+
+
+def summary(data, manifest):
     rows = data["document_checks"]
     cfg = data["pv"]
+    length = dataset_size(cfg)
+    expected = prompt_digests(cfg, manifest)
     assert data["documents_completed"] and data["shadow_only"] and not data["samples"]
-    assert cfg["benchmark"] == "longbench_v2_32k" and cfg["all_documents"]
-    assert (
-        cfg["documents"] == list(range(DOCS))
-        and len(rows) == len(manifest["rows"]) == DOCS
-    )
-    assert len({r["sha256"] for r in rows}) == DOCS
+    assert cfg["all_documents"] and cfg["documents"] == list(range(length))
+    assert len(rows) == len(expected) == length
+    assert len({r["sha256"] for r in rows}) == length
     for i, row in enumerate(rows):
-        assert (
-            row["case"] == i
-            and row["input_token_sha256"] == manifest["rows"][i]["sha256"]
-        )
+        assert row["case"] == i and row["input_token_sha256"] == expected[i]
         assert row["graph_replays"] == 127
         assert set(row["groups"]) == {str(c) for c in CONTEXTS}
     answer = {"prompts": len(rows)}
@@ -290,7 +315,9 @@ def summary(data, manifest):
 
 def verify_raw(path):
     data = json.loads(path.read_bytes())
-    assert data["documents_completed"] and len(data["document_checks"]) == DOCS
+    assert data["documents_completed"] and len(data["document_checks"]) == dataset_size(
+        data["pv"]
+    )
     for i, rec in enumerate(data["document_checks"]):
         assert rec["case"] == i
         raw = (path.parent / "document-evidence" / f"{i:03d}.json").read_bytes()

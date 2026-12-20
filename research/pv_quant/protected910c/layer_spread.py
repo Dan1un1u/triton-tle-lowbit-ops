@@ -52,7 +52,7 @@ def collect(path):
     raw = path.read_bytes()
     data = json.loads(raw)
     assert data["documents_completed"] and data["shadow_only"] and not data["samples"]
-    assert len(data["document_checks"]) == proof.DOCS
+    assert len(data["document_checks"]) == proof.dataset_size(data["pv"])
     cfg = data["pv"]
     samples = []
     for i, meta in enumerate(data["document_checks"]):
@@ -87,13 +87,14 @@ def verify(data, report, shadow):
 
     layers = guard_policy.checked(report["pv"])
     assert data["protected"] == layers
-    assert shadow["prompts"] == proof.DOCS
+    length = proof.dataset_size(report["pv"])
+    assert shadow["prompts"] == length
     for ctx in proof.CONTEXTS:
         ref = shadow[str(ctx)]
         a, b = [data["by_policy"][f"{k}_{ctx}"] for k in ("protected", "mixed")]
         assert (
-            a["n"] == 2 * len(layers) * proof.DOCS
-            and b["n"] == 2 * (48 - len(layers)) * proof.DOCS
+            a["n"] == 2 * len(layers) * length
+            and b["n"] == 2 * (48 - len(layers)) * length
         )
         assert a["n"] + b["n"] == ref["n"]
         assert max(a["max_pct"], b["max_pct"]) == ref["worst_pct"]
@@ -105,7 +106,7 @@ def verify(data, report, shadow):
         ):
             assert a[key] + b[key] == ref[expected]
     for i in range(proof.LAYERS):
-        assert data["by_layer"][str(i)]["n"] == 6 * proof.DOCS
+        assert data["by_layer"][str(i)]["n"] == 6 * length
     for name in ("protected", "mixed"):
         subset = [data["by_policy"][f"{name}_{c}"] for c in proof.CONTEXTS]
         group = data["by_policy"][name]

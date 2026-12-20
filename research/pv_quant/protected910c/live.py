@@ -885,6 +885,30 @@ def patch(m, stage, args, cfg):
                 "        report['shadow_only'] = True",
                 DOCUMENT_PHASE if args.document_check else RECALL_PHASE,
             )
+            if args.document_check and args.continuation:
+                # These requests only use the original 32K prefix. No target
+                # tokens are forced and no text scores are read or written.
+                alternate = (
+                    alternate.replace(
+                        "from recall import input_rows",
+                        "from continuation import texts",
+                    )
+                    .replace(
+                        'ranges = [(i,1) for i in pv_cfg["documents"]]',
+                        'assert pv_cfg["documents"]==list(range(344))',
+                    )
+                    .replace(
+                        "for case,_,(prompt,_,meta) in input_rows(ranges):",
+                        "for case,prompt,_,meta in texts(0,344):",
+                    )
+                    .replace('meta["sha256"]', 'meta["prompt"]')
+                )
+            if args.document_check and not args.longbench and not args.continuation:
+                # A retrieval input has answer positions as its metadata.
+                # Independently verify all prompt IDs against the baseline report.
+                alternate = alternate.replace(
+                    ' and token_hash(ids) == meta["sha256"]', ""
+                )
             if args.longbench:
                 alternate = alternate.replace(
                     "Greedy retrieval.", "LongBench v2 32K subset, greedy decode."
@@ -947,7 +971,7 @@ def patch(m, stage, args, cfg):
         patch_guard_grid(m, b, d)
     if cfg.get("gate_check"):
         add_dense_audit(m, stage, b)
-    if args.continuation:
+    if args.continuation and not args.document_check:
         from continuation import inject_text
 
         inject_text(m, b, grid=bool(cfg.get("score_grid")))
@@ -1043,7 +1067,7 @@ def main():
     cli.add_argument(
         "--all-documents",
         action="store_true",
-        help="Full 387-prompt shadow run. Requires --document-check --four-way.",
+        help="Full shadow run over the selected prompts. Requires --document-check --four-way.",
     )
     cli.add_argument(
         "--three-way",
@@ -1083,7 +1107,7 @@ def main():
     cli.add_argument(
         "--route-audit",
         action="store_true",
-        help="Diagnostic only. Separate internal rejection bits, effective tile decisions and output error on all 387 prompts.",
+        help="Diagnostic only. Separate internal rejection bits, effective tile decisions and output error on all prompts.",
     )
     cli.add_argument(
         "--outer-eight",
@@ -1190,12 +1214,12 @@ def main():
         )
     if args.continuation and (
         args.longbench
-        or args.document_check
+        or (args.document_check and not args.all_documents)
         or not (args.four_way or args.score_grid)
         or args.rounds
     ):
         cli.error(
-            "--continuation requires untimed --four-way or --score-grid without --longbench or --document-check"
+            "--continuation requires untimed --four-way or --score-grid without --longbench, or a full source-document shadow check"
         )
     documents = args.longbench or args.continuation
     scoring = bool(documents or args.recall)
@@ -1229,10 +1253,25 @@ def main():
     if args.all_documents and not (args.document_check and args.four_way):
         cli.error("--all-documents requires --document-check --four-way")
     if args.document_check and (
-        not args.longbench or args.recall or not args.no_expand or not args.mid
+        not args.no_expand
+        or not args.mid
+        or not (
+            (args.longbench and not args.recall)
+            or (
+                args.all_documents
+                and args.outer_eight
+                and args.route_audit
+                and (
+                    (args.continuation and not args.recall)
+                    or (not documents and args.recall == [0, 216])
+                )
+            )
+        )
     ):
         cli.error(
-            "--document-check requires --longbench, --no-expand and --mid with no --recall"
+            "--document-check requires --mid --no-expand and --longbench. "
+            "For --outer-eight --all-documents --route-audit, --recall 0 216 "
+            "or --continuation DIR may replace --longbench."
         )
     total = 216
     if documents:
@@ -1414,8 +1453,13 @@ def main():
     if args.document_check:
         from longbench import shadow_cases
 
-        cases = shadow_cases(check(args.longbench))
-        assert total == 387 and len(cases) == 17
+        if args.longbench:
+            cases = shadow_cases(check(args.longbench))
+            assert total == 387 and len(cases) == 17
+        else:
+            assert args.all_documents and args.outer_eight and args.route_audit
+            assert total == (344 if args.continuation else 216)
+            cfg["audit_set"] = "source" if args.continuation else "retrieval"
         if args.all_documents:
             cases = list(range(total))
             cfg["all_documents"] = True

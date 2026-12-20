@@ -1153,6 +1153,8 @@ def advance_runs(inputs, result, extended=False):
         "timing",
         "validation",
         "guard_grid",
+        "source_documents",
+        "retrieval_documents",
         "qa",
         "recall",
         "documents",
@@ -1182,8 +1184,27 @@ def advance_runs(inputs, result, extended=False):
             response[name] = audit.qa_results(inputs["qa_bf"], [d], inputs["manifest"])
         elif name == "recall":
             response[name] = audit.retrieval(inputs["recall_bf"], [d])
+        elif name in ("retrieval_documents", "source_documents"):
+            import document_proof
+            import layer_spread
+
+            audit_set = name.split("_")[0]
+            assert (
+                extended
+                and d["pv"]["shadow_guard"]
+                and d["pv"]["audit_set"] == audit_set
+            )
+            source = inputs[
+                "recall_bf" if audit_set == "retrieval" else "text_manifest"
+            ]
+            response[name] = document_proof.summary(d, source)
+            key = prefix + audit_set + "_layers"
+            if key in inputs:
+                response[audit_set + "_spread"] = layer_spread.verify(
+                    inputs[key], d, response[name]
+                )
         elif name == "documents":
-            assert d["pv"]["shadow_guard"]
+            assert d["pv"]["shadow_guard"] and not d["pv"].get("audit_set")
             if d["pv"].get("all_documents"):
                 import document_proof
 
@@ -1463,7 +1484,7 @@ def read(root, files):
             raw = file.read_bytes()
             records[k] = json.loads(raw)
         hashes[k] = sha256(raw).hexdigest()
-    for kind in ("advance_", "outer_"):
+    for kind in ("advance_", "outer_", "outer_retrieval_", "outer_source_"):
         if kind + "layers" in records:
             assert (
                 records[kind + "layers"]["report_sha256"] == hashes[kind + "documents"]

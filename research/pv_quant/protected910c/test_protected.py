@@ -329,6 +329,8 @@ class Integrity(unittest.TestCase):
             "pair",
             "ext_four",
             "layer_grid",
+            "source_shadow",
+            "retrieval_shadow",
             "ext_qa4",
             "ext_all4",
             "ext_text4",
@@ -347,6 +349,9 @@ class Integrity(unittest.TestCase):
             "qgrid",
             "tgrid",
         ):
+            doc_set = variant.split("_")[0] if variant.endswith("_shadow") else None
+            if doc_set:
+                variant = "ext_all4"
             layer_grid = variant == "layer_grid"
             if layer_grid:
                 variant = "ext_four"
@@ -390,6 +395,11 @@ class Integrity(unittest.TestCase):
             }
             if variant in ("four", "gate", "qa4", "doc4", "all4", "text4"):
                 cfg["float_layers"] = [0, 1, 42, 43]
+            if doc_set:
+                cfg.update(audit_set=doc_set, route_audit=True)
+                args.longbench = False
+                args.continuation = doc_set == "source"
+                args.recall = [0, 344 if args.continuation else 216]
             if layer_grid:
                 cfg["guard_grid"] = True
                 args.rounds = 24
@@ -415,6 +425,11 @@ class Integrity(unittest.TestCase):
                 build(stage)
                 live.patch(SimpleNamespace(replace_once=replace), stage, args, cfg)
                 code = (stage / "bench_c8_vllm_32k.py").read_text()
+                if doc_set:
+                    self.assertIn("PV_DOC", code)
+                    self.assertEqual("in texts(0,344)" in code, doc_set == "source")
+                    self.assertNotIn('token_hash(ids) == meta["sha256"]', code)
+                    self.assertNotIn("text_score=stop(", code)
                 if layer_grid:
                     self.assertIn("guard_policy.grid_hash(pv_cfg,mode,i,c)", code)
                     self.assertIn("modes = guard_policy.GRID", code)
