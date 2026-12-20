@@ -208,6 +208,105 @@ def check_layers(d, prefix=""):
     return by_ctx
 
 
+def repeated(first, second):
+    """Treat the question as the sampling unit. Both repetitions stay together."""
+    assert len(first) == len(second)
+    for old, new in zip(first, second):
+        assert old["item"] == new["item"] and old["block"] == new["block"]
+        assert old["index"] == new["index"] and old["domain"] == new["domain"]
+        assert {old["first"], new["first"]} == {"frozen", "int8"}
+        assert int(old["audited"]) == 1 and int(new["audited"]) == 0
+        for name in ("bf16", "c8", "pv8"):
+            assert int(new[name]) in (0, 1)
+            assert not (int(new[name]) and int(new[name + "_no_choice"]))
+            assert 0 <= int(new[name + "_n"]) <= 128
+            for phase in ("prefill", "decode", "wall"):
+                x = float(new[name + "_" + phase + "_ms"])
+                assert x > 0 and isfinite(x)
+
+    def compare(pairs, base):
+        n = len(pairs)
+        baseline = [(int(a[base]) + int(b[base])) / 2 for a, b in pairs]
+        updated = [(int(a["pv8"]) + int(b["pv8"])) / 2 for a, b in pairs]
+        diff = [u - v for u, v in zip(updated, baseline)]
+        rng = Random(910)
+        samples = sorted(sum(rng.choices(diff, k=n)) / n for _ in range(5000))
+        return {
+            "n": n,
+            "base": base,
+            "control_rate": sum(baseline) / n,
+            "candidate_rate": sum(updated) / n,
+            "delta": sum(diff) / n,
+            "bootstrap95": [samples[125], samples[4874]],
+            "repeat_flips": {
+                name: sum(int(a[name]) != int(b[name]) for a, b in pairs)
+                for name in ("bf16", "c8", "pv8")
+            },
+            "both_better": sum(t == 1 for t in diff),
+            "both_worse": sum(t == -1 for t in diff),
+        }
+
+    out = {}
+    for label, items in (
+        ("overall", list(zip(first, second))),
+        (
+            "holdout",
+            [(a, b) for a, b in zip(first, second) if a["block"] != "block06.json"],
+        ),
+    ):
+        out[label] = {base: compare(items, base) for base in ("c8", "bf16")}
+        out[label]["second"] = {
+            base: score([x[1] for x in items], base) for base in ("c8", "bf16")
+        }
+    times = {}
+    for phase in ("prefill", "decode", "wall"):
+        xx = [float(k["c8_" + phase + "_ms"]) for k in second]
+        yy = [float(k["pv8_" + phase + "_ms"]) for k in second]
+        times[phase] = {
+            **pair(xx, yy),
+            "paired_median_95_ms": paired_interval(xx, yy),
+            "bf16_ms": median(float(k["bf16_" + phase + "_ms"]) for k in second),
+        }
+    out["time_ms"] = times
+    return out
+
+
+def audit_proofs(studies):
+    """Every mask difference must have an independent C8 union replay.
+
+    The verdicts may differ at a floating point threshold. Keep the original
+    unmodified outputs in the norms and record the exact tiles involved.
+    """
+    diffs = []
+    for z in studies:
+        count = int(z["flags"])
+        if not count:
+            assert not z.get("guard_proof")
+            continue
+        proof = json.loads(z["guard_proof"])
+        assert proof["method"] == "forced_union_v1" and proof["both_match"] is True
+        old, new, halves = [set(proof[t]) for t in ("old_only", "new_only", "halves")]
+        assert count == len(halves) == len(proof["halves"])
+        assert all(isinstance(k, int) and 0 <= k < 2048 for k in halves)
+        assert old.isdisjoint(new) and old | new <= {k // 2 for k in halves}
+        assert len(old) == len(proof["old_only"]) and len(new) == len(proof["new_only"])
+        common = proof["common"]
+        assert isinstance(common, int) and common >= 0
+        assert (
+            common + len(new) == int(z["rejects"]) and common + len(old | new) <= 1024
+        )
+        e, n = proof["sq_error"], proof["sq_norm"]
+        assert (
+            0 <= e <= float(z["sq_error"]) * 1.00001
+            and 0 <= n <= float(z["sq_norm"]) * 1.00001
+        )
+        assert (old or new) or (not e and not n)
+        diffs.append(
+            {**{k: z[k] for k in ("item", "layer", "context", "rank", "l2")}, **proof}
+        )
+    return diffs
+
+
 def check_tasks(d, info):
     from prepare_longbench import DATA, TEMPLATE, VERSION
 
@@ -269,6 +368,9 @@ def check_tasks(d, info):
         }
 
     notes = {}
+    if "bf16_repeat" in info:
+        assert info["bf16_repeat"]["trajectory_sha256"] == info["trajectory_sha256"]
+        notes["repeat"] = repeated(t, rows(d / "repeat.csv"))
     if "pilot" in info:
         p = info["pilot"]
         assert p["long"] != info["binaries"]["pv8_32"]
@@ -303,6 +405,11 @@ def check_tasks(d, info):
 
     request_results = [request_summary(z) for z in by_request]
     worst = max(studies, key=lambda z: float(z["l2"]))
+    row_q99 = [float(z["p99"]) for z in studies]
+    assert all(isfinite(v) and v >= 0 for v in row_q99)
+    assert all(0 <= int(z["rejects"]) <= 1024 for z in studies)
+    verified_guards = audit_proofs(studies)
+    assert all(float(z["l2"]) >= 0 for z in studies)
     domains = sorted({v["domain"] for v in t})
     return {
         **notes,
@@ -319,9 +426,17 @@ def check_tasks(d, info):
             "passed": sum(x["l2"] < 0.01 for x in request_results),
             "all_layers_pass": sum(x["passes"] == len(CASES) for x in request_results),
         },
+        "row_p99": {
+            "count": len(row_q99),
+            "median": median(row_q99),
+            "worst": max(row_q99),
+            "below": sum(q < 0.01 for q in row_q99),
+        },
+        "total_tiles": len(studies) * 1024,
         "worst_case": {k: worst[k] for k in ("item", "rank", "layer", "context", "l2")},
         "audit": relative(studies),
         "rejections": sum(int(row["rejects"]) for row in studies),
+        "guard_proofs": verified_guards,
         "flag_changes": sum(int(row["flags"]) for row in studies),
         "per_context": {
             c: relative([v for v in studies if int(v["context"]) == c]) for c in CTX
@@ -368,6 +483,8 @@ def audit(d):
         if "articles" in info
         else set()
     )
+    if "bf16_repeat" in info:
+        extra_tables.add("repeat.csv")
     assert set(info["tables"]) == extra_tables | {
         "ablation.csv",
         "graph.csv",

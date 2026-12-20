@@ -342,7 +342,7 @@ def float_control(a, out):
     return {q["id"]: q for q in f["tasks"]}
 
 
-def tasks(a, out, files):
+def tasks(a, out, files, *, repeat=False):
     from prepare_longbench import DATA, TEMPLATE, VERSION
 
     manifest = read(a.manifest)
@@ -401,9 +401,15 @@ def tasks(a, out, files):
                 assert arm["choice"] or not arm["correct"]
             assert (
                 row["order"]
-                == ["frozen", "int8"][:: 1 - 2 * ((i // 4 + i + row["suite"]) % 2)]
+                == ["frozen", "int8"][
+                    :: 1 - 2 * ((i // 4 + i + row["suite"] + int(repeat)) % 2)
+                ]
             )
-            assert len(row.get("audit", [])) == len(KEYS)
+            assert row["suite"] == 0 and bool(row.get("repeat_reversed")) == repeat
+            if repeat:
+                assert "audit" not in row
+            else:
+                assert len(row.get("audit", [])) == len(KEYS)
             answers.append(
                 {
                     "item": short,
@@ -433,7 +439,17 @@ def tasks(a, out, files):
                     },
                 }
             )
+            proofs = {(r, l, c): v for r, l, c, v in row.get("guard_proofs", [])}
+            assert len(proofs) == len(row.get("guard_proofs", []))
             for rank, l, c, e, n, l2, p99, rejects, flags in row.get("audit", []):
+                proof = proofs.pop((rank, l, c), None)
+                assert bool(flags) == (proof is not None)
+                if proof:
+                    assert (
+                        proof["method"] == "forced_union_v1"
+                        and proof["both_match"] is True
+                    )
+                    assert len(proof["halves"]) == flags
                 stats.append(
                     {
                         "item": short,
@@ -446,13 +462,23 @@ def tasks(a, out, files):
                         "p99": p99,
                         "rejects": rejects,
                         "flags": flags,
+                        "guard_proof": json.dumps(
+                            proof, sort_keys=True, allow_nan=False
+                        )
+                        if proof
+                        else "",
                     }
                 )
+            assert not proofs
     assert not by_hash and not by_id and not bf
     assert [v["item"] for v in answers] == [
         hashlib.sha256(i.encode()).hexdigest()[:16] for i in selected
     ]
     out["benchmark"] = {k: v for k, v in manifest.items() if k != "samples"}
+    if repeat:
+        assert not stats
+        save(a.out, "repeat.csv", answers)
+        return
     save(a.out, "downstream.csv", answers)
     with (
         (a.out / "downstream_layers.csv.gz").open("xb") as raw,
@@ -574,6 +600,8 @@ def main():
         type=Path,
         help="Optional older development run for matched-input checks on the three-item pilot",
     )
+    ap.add_argument("--repeat-bf16", type=Path)
+    ap.add_argument("--repeat-tasks", nargs="+", type=Path)
     ap.add_argument("--tasks", required=True, nargs="+", type=Path)
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=False)
@@ -584,6 +612,19 @@ def main():
     aligned(a, out, files)
     ablation(a, out)
     tasks(a, out, files)
+    if a.repeat_bf16 or a.repeat_tasks:
+        assert a.repeat_bf16 and a.repeat_tasks and a.repeat_bf16 != a.bf16
+        assert not (set(a.tasks) & set(a.repeat_tasks))
+        repeat = argparse.Namespace(**vars(a))
+        repeat.bf16, repeat.tasks = a.repeat_bf16, a.repeat_tasks
+        meta = dict(out)
+        tasks(repeat, meta, files, repeat=True)
+        assert (
+            meta["bf16"]["checkpoint_index_sha256"]
+            == out["bf16"]["checkpoint_index_sha256"]
+        )
+        assert meta["benchmark"] == out["benchmark"]
+        out["bf16_repeat"] = meta["bf16"]
     if a.prose:
         prose(a, out, files)
     if a.pilot:

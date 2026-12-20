@@ -103,6 +103,7 @@ docker run --rm --runtime=runc --network none --pull=never --ipc=private \
   /tok.json /out/lb32 --batch 64 --workers 6
 manifest="$out/lb32/manifest.json"
 extra=()
+again=()
 tasks=()
 for block in "$out"/lb32/block*.json; do
     tag=$(basename "$block" .json)
@@ -116,6 +117,23 @@ bf16=$(field PAIRED bf16)
 - 每组内，新旧 W8A8 在一个引擎中逐题交替先后顺序。正式任务不使用固定输出，逐题核验两个 rank 的 Decode 图重放与 C8/PV 二进制派发。答案生成结束后，每道题另跑一次影子检查，每层把同一份输入交给两个 Attention 实现，保留冻结输出供下一层使用。对每份输出全部元素计算 L2。题目正确率来自前两次独立生成，影子请求不计分也不计时。
 - `float_control.py` 按相同输入运行原始 BF16 权重和归档浮点入口。先在同一输出轨迹上计时，随后放开生成，逐题记录图重放次数。该控制组在另一个进程运行，适合报告整体部署效果。PV 的净贡献以进程内 W8A8 A/B 为准。
 - 不对比不同版本各自生成的中间状态来隔离 PV 误差。任务正确率、题目得失和张量误差分别统计。协议与官方榜单的采样、长度及题目覆盖均有差异。
+
+## 反转每题的新旧版本顺序
+
+初次对照已逐题采集整层误差。为区分模型自由生成的自身波动与 PV 变化，再使用同一批输入复测。第二轮每题仍做两次独立生成，先后顺序与第一轮相反，继续核对权重、候选二进制和图重放，省略已经做过的逐题第三次影子请求。原始 BF16 同样独立跑两次。两轮结果按同一题的两次正确率取平均，置信区间按题重采样，样本量仍为 387。
+
+```bash
+repeated=()
+for block in "$out"/lb32/block*.json; do
+    tag="again_$(basename "$block" .json)"
+    run_case "$tag" score_repeat.py "$tail_work" --mid "$mid_work" --board "$board" \
+        --no-expand --rounds 0 --natural --longbench "$block"
+    repeated+=("$(field PAIRED "$tag")/c8-result.json")
+done
+run_case bf16_repeat float_control.py "$manifest" --board "$board"
+bf16_repeat=$(field PAIRED bf16_repeat)
+again=(--repeat-bf16 "$bf16_repeat/bf16.json" --repeat-tasks "${repeated[@]}")
+```
 
 ## 用额外的长文检查误差
 
@@ -151,7 +169,7 @@ python3 -B pack_results.py --tail "$tail_work/$R/report.json" --mid "$mid_work/$
     --ref-mid "$(field CHECKS ref_mid)" --ref-tail "$(field CHECKS ref_tail)" \
     --link "$out/link.json" --ablation "$(field CHECKS ablation)" \
     --bf16 "$bf16/bf16.json" --manifest "$manifest" --tasks "${tasks[@]}" \
-    --previous ../throughput_results.json "${extra[@]}" --out "$out/evidence"
+    --previous ../throughput_results.json "${again[@]}" "${extra[@]}" --out "$out/evidence"
 python3 -B audit.py "$out/evidence"
 ```
 

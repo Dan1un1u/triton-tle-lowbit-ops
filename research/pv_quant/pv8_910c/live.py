@@ -191,6 +191,10 @@ TASK_PHASE = """
                         assert len(worker["checks"])==144
                         for check in worker["checks"]:
                             assert check["rejection_exact"]
+                            if check["flag_diff"]:
+                                proof = check["mask_proof"]
+                                assert proof["both_match"] and proof["method"] == "forced_union_v1"
+                                case.setdefault("guard_proofs", []).append([worker["rank"],check["layer"],check["context"],proof])
                             audited.append([worker["rank"],check["layer"],check["context"],
                                   check["sq_error"],check["sq_norm"],check["l2"],
                                   check["p99"],check["rejects"],check["flag_diff"]])

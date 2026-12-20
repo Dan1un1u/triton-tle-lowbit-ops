@@ -169,6 +169,54 @@ class TestAlignedPV(unittest.TestCase):
         self.assertTrue(guarded[1:].equal(online_fallback(x[1:] * (128**-0.5), v * sv)))
         self.assertTrue(original.sum(1).equal(torch.ones(2)))
 
+    def test_mask_proofs_must_cover_all_differences(self):
+        import json
+
+        from audit import audit_proofs
+
+        event = {
+            "item": "test",
+            "layer": 2,
+            "context": 24576,
+            "rank": 1,
+            "l2": 0.004,
+            "rejects": 21,
+            "flags": 1,
+            "sq_error": 0.25,
+            "sq_norm": 15625.0,
+        }
+        proof = {
+            "method": "forced_union_v1",
+            "halves": [3],
+            "old_only": [],
+            "new_only": [1],
+            "common": 20,
+            "sq_error": 0.1,
+            "sq_norm": 12.0,
+            "both_match": True,
+        }
+
+        def audited(record):
+            return audit_proofs([{**event, "guard_proof": json.dumps(record)}])
+
+        self.assertEqual(len(audited(proof)), 1)
+        for field, value in (
+            ("both_match", False),
+            ("common", 19),
+            ("new_only", [6]),
+            ("halves", []),
+            ("old_only", [1]),
+            ("sq_error", 1.0),
+            ("sq_norm", -1.0),
+        ):
+            with self.assertRaises(AssertionError):
+                audited({**proof, field: value})
+        with self.assertRaises((KeyError, AssertionError)):
+            audit_proofs([event])
+        with self.assertRaises(AssertionError):
+            audit_proofs([{**event, "flags": 0, "guard_proof": json.dumps(proof)}])
+        self.assertEqual(audit_proofs([{**event, "flags": 0}]), [])
+
     def test_score_handoff(self):
         dot = torch.tensor([[2048.0, 512.0, 1536.0, 136192.0, -133120.0]])
         s = torch.ones(1, 1) * (0.5**0.5) / 64

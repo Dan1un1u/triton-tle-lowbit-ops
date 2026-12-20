@@ -62,7 +62,7 @@ footer{padding:7px 0}
 <main>
 <header>
 <div class="eyebrow">昇腾 910C　/　Qwen3-30B-A3B-Instruct-2507　/　Prefill Attention</div>
-<h1>长上下文 PV 量化的收益与误差</h1>
+<h1>长上下文 PV 量化 · 近三页保留余量</h1>
 <p id="hardware" class="sub"></p>
 </header>
 <div id="kpis" class="kpis"></div>
@@ -88,12 +88,14 @@ footer{padding:7px 0}
 <div class="stack"><label class="row">查看层　<input id="layer" type="range" min="0" max="47" step="1"></label><span id="detail"></span></div>
 <p class="note" id="scope"></p>
 <div id="coverage" class="grid"></div>
+<p id="guard" class="sub"></p>
 <p class="sub">每份输出为 8,192 × 16 × 128 个元素。全局 L2 等于所有平方误差之和除以所有参考平方和后再开方。每份张量另算一次相对 L2。逐层比较时冻结上游，候选结果不传入下一层。</p>
 </section>
 <section>
 <div class="stack"><h2>下游答题结果</h2><label>范围　<select id="subset"><option value="all">387 题</option><option value="holdout">排除先导测试的 384 题</option></select></label></div>
 <div id="score" class="grid"></div>
 <p class="sub" id="scoreFoot"></p>
+<div id="repBox"><h3>颠倒先后顺序后，结果是否稳定</h3><div id="repeated" class="grid"></div><p class="sub" id="repNote"></p></div>
 <p class="note">从 LongBench v2 选出经 Qwen 分词后不少于 32K 的题，保留前后各 16K。三组独立贪心生成 128 个 token，按第一个结束标记截取答案。按题配对重采样 5,000 次。区间跨过零时，不能据此证明统计等效。</p>
 </section>
 <section id="abWrap">
@@ -125,14 +127,14 @@ const bestCount=t.audit.below+'/'+t.audit.count;
 $("hardware").textContent="板 "+data.board+" · die "+data.dies.join(" / ")+" · TP 2 · 单请求 · 32,768 输入 / 128 输出 · vLLM "+data.version+" · FULL_DECODE_ONLY";
 const card=(label,value,sub)=>'<div class="kpi"><small>'+label+'</small><b>'+value+'</b><small>'+sub+'</small></div>';
 $("kpis").innerHTML=card("固定轨迹 · 整模 Prefill 加速比",speed(a.full.prefill_ms.speedup),"相对 C8，净省 "+num(a.full.prefill_ms.delta_ms,1)+" ms")+
-card("长文 · 相对 C8 的全局 L2",pct(t.audit.global_l2),bestCount+" 份分层输出低于 1%")+
-card("长文 · 答对题数的差值",signed(t.overall.wins-t.overall.losses,0)+" 题","新方案 "+t.overall.pv8+" 题，C8 "+t.overall.baseline+" 题");
+card("长文 · 相对 C8 的全局 L2",pct(t.audit.global_l2),"单份最高 "+pct(t.audit.worst)+"，"+bestCount+" 低于 1%")+
+(t.repeat?card("长文 · 两轮平均正确率差",signed(100*t.repeat.overall.c8.delta,2)+" 个百分点","新方案 "+pct(t.repeat.overall.c8.candidate_rate,2)+"，C8 "+pct(t.repeat.overall.c8.control_rate,2)):card("长文 · 答对题数的差值",signed(t.overall.wins-t.overall.losses,0)+" 题","新方案 "+t.overall.pv8+" 题，C8 "+t.overall.baseline+" 题"));
 function model(){
  const fixed=$("traj").value==="fixed",q=data.model[$("traj").value];
  table("model",["阶段","原始 BF16","冻结 C8","新方案","相对 C8","配对净省中位数 [95% 区间]","更快轮数"],q.map((z,i)=>[
- ["Prefill","Decode","整请求"][i],num(z.bf16_ms),num(z.baseline_ms),num(z.candidate_ms),speed(z.speedup),
+ ["Prefill","Decode","整请求"][i],z.bf16_ms==null?"—":num(z.bf16_ms),num(z.baseline_ms),num(z.candidate_ms),speed(z.speedup),
  fmt(z.paired_median_ms)+" "+bracket(z.paired_median_95_ms),z.wins+"/"+z.rounds]));
- $("mNote").textContent=(fixed?"归档输入使用固定伪随机 token，输出轨迹相同。预热 2 对，正式运行 16 对。":"每题前后各取 16K，自由生成，结果包含后续路由的变动。配对区间按题抽样。")+" 各阶段分别取中位数，整请求另含框架开销。";
+ $("mNote").textContent=(fixed?"归档输入使用固定伪随机 token，输出轨迹相同。预热 2 对，正式运行 16 对。":"每题前后各取 16K，自由生成。W8A8 为首轮成对计时。原始 BF16 仅列不与 CPU 对拍并发的第二轮。配对区间按题抽样。")+" 各阶段分别取中位数，整请求另含框架开销。";
 }
 function op(){
  const kind=$("boundary").value,rows=[];
@@ -145,7 +147,15 @@ function op(){
 }
 function scores(){
  const hold=$("subset").value==="holdout",x=t[hold?"holdout":"overall"],y=t[hold?"holdout_original":"against_original"];
- table("score",["对照","对照答对","新方案答对","新答对 / 新答错","正确率差（百分点）","配对 95% 区间"],[x,y].map((r,i)=>[i?"原始 BF16":"冻结 C8",r.baseline+" / "+r.n+" · "+pct(r.baseline/r.n,1),r.pv8+" / "+r.n+" · "+pct(r.pv8/r.n,1),r.wins+" / "+r.losses,fmt(r.delta*100),bracket(r.bootstrap95.map(x=>100*x))]));
+ table("score",["对照","首轮答对","新方案首轮答对","新答对 / 新答错","正确率差（百分点）","配对 95% 区间"],[x,y].map((r,i)=>[i?"原始 BF16":"冻结 C8",r.baseline+" / "+r.n+" · "+pct(r.baseline/r.n,1),r.pv8+" / "+r.n+" · "+pct(r.pv8/r.n,1),r.wins+" / "+r.losses,fmt(r.delta*100),bracket(r.bootstrap95.map(x=>100*x))]));
+ $("repBox").hidden=!t.repeat;
+ if(t.repeat){
+  const r=t.repeat[hold?"holdout":"overall"],flips=r.c8.repeat_flips;
+  table("repeated",["对照","第二轮答对","新方案第二轮答对","两轮平均正确率","新方案平均正确率","平均差（百分点）","配对 95% 区间"],["c8","bf16"].map((k,i)=>{
+   const v=r[k],j=r.second[k];return [i?"原始 BF16":"冻结 C8",j.baseline+" / "+v.n,j.pv8+" / "+v.n,pct(v.control_rate,2),pct(v.candidate_rate,2),fmt(v.delta*100),bracket(v.bootstrap95.map(x=>x*100))]
+  }));
+  $("repNote").textContent="同一版本在两轮中的正误发生变化，原始 BF16、C8 和新方案分别有 "+[flips.bf16,flips.c8,flips.pv8].join("、")+" 道题。两轮在同一题上先取平均再重采样，样本量仍为 "+x.n+"。";
+ }
  $("scoreFoot").textContent="未识别到有效选项按答错计。原始 BF16、C8 和新方案分别有 "+[y.missing[0],x.missing[0],x.missing[1]].join("、")+" 例。"+(hold?" 其中 3 道先前用于排查误差的题已排除。":"");
 }
 let points=[],metric="",bounds=null;
@@ -166,6 +176,8 @@ function change(){
  $("agg").innerHTML=(svc?"387 题 · ":"")+"96 个层与 rank 组合。全局 L2 <b>"+pct(info.global_l2)+"</b>，最大单份 <b>"+pct(info.worst)+"</b>。"+(metric.includes("full")?"":("低于 1% 的有 <b>"+info.below+"/"+info.count+"</b> 份。"));
  $("scope").textContent=svc?"每个点汇总同一层与 rank 在 387 道题中的误差。圆点代表 rank 0，方点代表 rank 1。选择上方指标或滑动查看单层。":
   "每个点对应一份完整输出。圆点代表 rank 0，方点代表 rank 1。"+(metric.includes("full")?"全浮点参考使用量化前 Q、K、V，包含原有 QK 与缓存误差。此项不使用 PV 增量的 1% 门槛。":metric==="contract"?"从实际量化码按相同数值规则重算，检查实现偏差。":metric==="fixed"?"使用相同的 QK 分数与反量化 V，Softmax 和乘加在 FP32 上重算。":"C8 和候选共用上游输入，比较从 P 处理到输出的净变化。");
+ $("guard").hidden=!svc;
+ $("guard").textContent="整套长文共 "+(t.audit.count*1024).toLocaleString("en-US")+" 个查询块，候选重算 "+t.rejections.toLocaleString("en-US")+" 个。"+(t.flag_changes?("两路有 "+t.flag_changes+" 个半块的标记不同。对所有差异另用冻结路径强制重算，逐项核对回退输出。表中 L2 仍使用原始输出。"):"全部回退标记一致。");
  const per=svc?t.per_context:(src==="articles"?a.articles:a).layers;
  table("coverage",["总 KV","份数","全局 L2","单份中位数","单份最大值",metric.includes("full")?"用途":"低于 1%"],[16384,24576,32768].map(n=>{
   const q=svc?per[n]:per[n][metric];return [n/1024+"K",q.count,pct(q.global_l2),pct(q.median),pct(q.worst),metric.includes("full")?"诊断":q.below+"/"+q.count]
@@ -198,7 +210,7 @@ function draw(){
 }
 function profile(){
  const p=data.profile,ref=p.s8.direct,exp=p.pv8.direct;
- const metrics={"Duration(us)":"主核墙钟","aic_mac_time(us)":"Cube 矩阵计算","aiv_vec_time(us)":"Vector 计算","aic_fixpipe_time(us)":"Cube 写回","aic_mte2_time(us)":"Cube 读入","aiv_mte2_time(us)":"Vector 读入","aiv_mte3_time(us)":"Vector 写出"};
+ const metrics={"Duration(us)":"主核墙钟","aic_mac_time(us)":"Cube 矩阵计算","aiv_vec_time(us)":"Vector 计算","aiv_scalar_time(us)":"Vector 标量控制","aic_fixpipe_time(us)":"Cube 写回","aic_mte2_time(us)":"Cube 读入","aiv_mte2_time(us)":"Vector 读入","aiv_mte3_time(us)":"Vector 写出"};
  table("profile",["流水","C8","新方案","减少的活跃时间","变化"],Object.entries(metrics).map(([k,v])=>[v,num(ref[k]/1000,3),num(exp[k]/1000,3),fmt((ref[k]-exp[k])/1000,3),signed(100*(exp[k]/ref[k]-1),1)+"%"]));
 }
 function bars(){

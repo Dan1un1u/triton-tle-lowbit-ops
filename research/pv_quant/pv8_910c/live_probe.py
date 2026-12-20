@@ -96,6 +96,66 @@ def _capture(state, prepared, output, rank, context, layer):
     )
 
 
+def _check_fallback(shared, call, mode, output, buf, flags, candidate):
+    """Untimed shadow diagnostic. Preserve both original outputs for L2.
+
+    On a verdict difference force a third, frozen invocation to recompute
+    every tile rejected by either implementation. Derive the entire guard
+    input, including needs_pack and enabled, in the frozen Triton epilogue.
+    Merely changing prefix_flags after packing would be insufficient.
+    """
+    from unittest.mock import patch
+
+    import torch
+
+    assert flags.shape == candidate.shape == (1024, 2)
+    forced = flags & candidate
+    original = shared.module.prepare_epilogue_fallback_tiles
+
+    class ReplayMask:
+        def __getitem__(self, grid):
+            decode = original[grid]
+
+            def kernel(raw, prefix, *args, **kwargs):
+                assert raw.dtype == torch.int32 and raw.numel() == forced.numel() * 16
+                assert prefix.shape == forced.shape and raw.is_contiguous()
+                # Accepted subtiles have all their status bits set to one.
+                mask = -forced.to(torch.int32).view(-1, 1).expand(-1, 16)
+                raw.copy_(mask.contiguous().reshape_as(raw))
+                return decode(raw, prefix, *args, **kwargs)
+
+            return kernel
+
+    forced_buf = torch.empty_like(output)
+    with patch.object(shared.module, "prepare_epilogue_fallback_tiles", ReplayMask()):
+        call(mode, forced_buf, True)
+    assert shared.reject_flags.cpu().bool().equal(forced)
+
+    def rows(rejected):
+        return rejected.view(8, 128).T.repeat_interleave(64, 0).repeat_interleave(2, 1)
+
+    a, b = ~flags.all(1), ~candidate.all(1)
+    y0, y1, check = map(_cpu, (output, buf, forced_buf))
+    # Comparing only the intersection would miss the very tiles at issue.
+    assert y0[rows(a)].equal(check[rows(a)])
+    assert y1[rows(b)].equal(check[rows(b)])
+    assert y0[rows(~(a | b))].equal(check[rows(~(a | b))])
+    selected = rows(a ^ b)
+    delta = (y1[selected].float() - y0[selected].float()).square().sum()
+    norm = y0[selected].float().square().sum()
+    assert torch.isfinite(delta) and torch.isfinite(norm)
+    return {
+        "method": "forced_union_v1",
+        "old_only": (a & ~b).nonzero().flatten().tolist(),
+        "new_only": (b & ~a).nonzero().flatten().tolist(),
+        "halves": (candidate != flags).flatten().nonzero().flatten().tolist(),
+        "common": int((a & b).sum()),
+        "sq_error": float(delta),
+        "sq_norm": float(norm),
+        "both_match": True,
+    }
+
+
 def dispatch(shared, state, context, output, prepared, layer, rank, check):
     def call(mode, buf, observe):
         return shared.attend(
@@ -172,6 +232,11 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
         d = (pred - ref).square().sum(-1)
         n = ref.square().sum(-1)
         rejection_exact = pred[rows].equal(ref[rows])
+    proof = None
+    if not candidate.equal(flags):
+        proof = _check_fallback(shared, call, base, output, buf, flags, candidate)
+        rejection_exact = proof["both_match"]
+        print("PV_MASK_PROOF", rank, layer, context, proof, flush=True)
     errors = (d / n.clamp_min(1e-30)).sqrt()
     if CFG.get("benchmark"):
         e = errors.view(-1)
@@ -205,6 +270,8 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
 
         row["frozen_output_sha256"] = digest(ref)
         row["candidate_output_sha256"] = digest(pred)
+    if proof is not None:
+        row["mask_proof"] = proof
     CHECKS.append(row)
     print(
         "PV_SHADOW",

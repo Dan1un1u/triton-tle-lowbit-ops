@@ -60,6 +60,13 @@ def make(d):
         else [summary["tasks"]["time_ms"][k] for k in ("prefill", "decode", "wall")]
         for s in ("fixed", "tasks")
     }
+    # The first BF16 free-generation pass overlapped the offline CPU checks.
+    # Its per-task times are retained as diagnostics in downstream.csv. The
+    # repeat was run without these workers, as were both fixed-trajectory sets.
+    for i, phase in enumerate(("prefill", "decode", "wall")):
+        model["tasks"][i] = dict(model["tasks"][i])
+        rep = summary["tasks"].get("repeat")
+        model["tasks"][i]["bf16_ms"] = rep["time_ms"][phase]["bf16_ms"] if rep else None
     for i, tm in enumerate(summary["bf16_ms"]):
         model["fixed"][i]["bf16_ms"] = tm
     return {
