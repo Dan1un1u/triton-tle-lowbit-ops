@@ -4,9 +4,9 @@ import math
 
 import audit
 import guard_policy
-import page_pipeline
 import phase_audit
 import phase_pages
+import schedule_mix
 import vector_study
 
 
@@ -62,7 +62,7 @@ def collect(inputs, result):
             assert cfg["thresholds"] == "orbit" and cfg["export"] and cfg["export_all"]
             assert not cfg.get("phase_controls") and not cfg["extra_panels"]
             assert not cfg["diagnose"] and cfg["advance_tiles"]
-            page_pipeline.verify(cfg | {"standalone_context": max(contexts)})
+            schedule_mix.verify(cfg | {"standalone_context": max(contexts)})
             phase_pages.validate(cfg)
             for prop in (
                 "board",

@@ -10,8 +10,8 @@ from statistics import median
 import audit
 import guard_policy
 import layer_order
-import page_pipeline
 import phase_pages
+import schedule_mix
 
 # These are point estimates from 4e3b8b9, research/pv_quant/WINDOWS.md.
 # Use only to budget time. Their sampling uncertainty is not available here.
@@ -108,7 +108,7 @@ def checked(d, ops):
             plans = layer_order.policies(base, names)
             name = "guard"
             if trial:
-                page_pipeline.verify(c)
+                schedule_mix.verify(c)
                 spec = trial["phase16" if mid else "phase"]
                 assert (
                     spec["name"] in names and op["sha256"][spec["name"]] == spec["sha"]

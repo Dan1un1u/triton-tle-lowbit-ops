@@ -141,6 +141,69 @@ class Integrity(unittest.TestCase):
             with mock.patch.dict(last, {k: value}), self.assertRaises(AssertionError):
                 schedule_panel.compare_calls(trial, frozen)
 
+    def test_combined_probes_record_exact_edits(self):
+        import shutil
+
+        import phase_pages
+        import schedule_mix as mix
+        import vector_study
+
+        root = Path(__file__).parent / "kernels"
+        cases = {
+            "mix_example": ("balance3", "a64", "co128", "mergecols", "denpipe", "pipe2")
+        }
+        with (
+            mock.patch.dict(mix.CASES, cases),
+            mock.patch.dict(vector_study.CASES),
+            TemporaryDirectory() as d,
+        ):
+            registry = mix.register()
+            self.assertEqual(registry["mix_example"], registry["fast3"])
+            for name in mix.CASES:
+                source = Path(d) / name
+                shutil.copytree(root, source)
+                f = source / mix.page_pipeline.VECTOR
+                phase_pages.specialize(f, "orbit")
+                vector_study.specialize(f, name)
+                before = f.read_text()
+                mix.specialize(source, name)
+                self.assertTrue(
+                    any(
+                        (
+                            (source / k).read_text()
+                            != (before if k == f.name else (root / k).read_text())
+                        )
+                        for k in (
+                            f.name,
+                            mix.page_pipeline.CUBE,
+                            mix.page_pipeline.LOWER,
+                        )
+                    )
+                )
+                if name == "mix_example":
+                    self.assertIn("band - 2", f.read_text())
+                    self.assertIn("PvHalf + 64", f.read_text())
+                    self.assertIn("16, 16, 1);", f.read_text())
+                    self.assertIn(
+                        "%launch_id", (source / mix.page_pipeline.LOWER).read_text()
+                    )
+            cfg = {"vector_study": list(mix.CASES), "standalone_context": 32768}
+            cfg["schedule_mix"] = mix.definitions(cfg)
+            mix.verify(cfg)
+            cfg["schedule_mix"]["cases"]["mix_example"]["lanes"] = []
+            with self.assertRaises(AssertionError):
+                mix.verify(cfg)
+            with self.assertRaises(ValueError):
+                mix.classify(("merge64b",), 16384)
+            for bad in (
+                ("den_fold", "denfirst"),
+                ("balance3", "heads3"),
+                ("ring2", "drainc"),
+                ("z",),
+            ):
+                with self.assertRaises(AssertionError):
+                    mix.classify(bad, 32768)
+
     def test_joint_pipeline_depth(self):
         import shutil
 
