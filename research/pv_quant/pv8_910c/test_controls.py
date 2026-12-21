@@ -19,9 +19,9 @@ def example():
         # Hotpot contains six independent questions.
         squad = q < 6
         cluster = str(int(q > 0) if squad else q)
-        err = dict(n=288, d2=1e-6, n2=1, over=0, worst=0.003)
-        r = dict(item=str(q), cluster=cluster, domain="squad" if squad else "hotpot")
-        r.update({k: zero for k in set(score.ARMS) | set(value.ARMS)})
+        err = {"n": 288, "d2": 1e-6, "n2": 1, "over": 0, "worst": 0.003}
+        r = {"item": str(q), "cluster": cluster, "domain": "squad" if squad else "hotpot"}
+        r.update(dict.fromkeys(set(score.ARMS) | set(value.ARMS), zero))
         r.update(bf16=one, pv_errors=err, dev_pv_errors=err)
         r.update(mixed=one if squad else zero, dev_mixed=one if squad else zero)
         r.update(wide=one if squad else zero)
@@ -30,6 +30,17 @@ def example():
 
 
 class TestControls(unittest.TestCase):
+    def test_which_scale_is_held_constant(self):
+        original = {(r, lid): ("k", "old", "new", 1) for r in range(2) for lid in range(48)}
+        same = value.compare_scales(original, original)
+        self.assertTrue(same["initial_scales_match"])
+        other = {**original, (0, 7): ("changed", "old", "new", 1)}
+        diff = value.compare_scales(original, other)
+        self.assertFalse(diff["initial_scales_match"])
+        self.assertEqual(diff["different_layers"][0]["k"], [7])
+        with self.assertRaises(AssertionError):
+            value.compare_scales(original, {**other, (0, 7): ("k", "old", "bad", 1)})
+
     def test_equal_sources_even_with_unequal_article_sizes(self):
         rows = example()
         estimates = value.paired(rows)
@@ -51,7 +62,7 @@ class TestControls(unittest.TestCase):
         result = value.analyze(rows)
         self.assertAlmostEqual(result["pv_errors"]["relative"], 0.001)
         self.assertEqual(result["dev_pv_errors"]["n"], 288 * 12)
-        for change in [dict(over=1), dict(n=287), dict(worst=0.0001), dict(n2=float("inf"))]:
+        for change in [{"over": 1}, {"n": 287}, {"worst": 0.0001}, {"n2": float("inf")}]:
             changed = copy.deepcopy(rows)
             changed[0]["pv_errors"].update(change)
             with self.assertRaises(AssertionError):

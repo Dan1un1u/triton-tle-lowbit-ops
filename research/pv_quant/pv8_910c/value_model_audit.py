@@ -168,23 +168,42 @@ def paired(items):
     return report
 
 
-def check(doc):
+def compare_scales(baseline, current):
+    # Each launch recalibrates its original cache. Preserve that equality test
+    # as an explicit outcome. The development table *must* match bitwise.
+    assert set(baseline) == set(current) == {(r, layer) for r in range(2) for layer in range(48)}
+    by_rank = []
+    for rank in range(2):
+        result = {}
+        for col, key in enumerate(("k", "v_before", "v_development", "values_changed")):
+            result[key] = [i for i in range(48) if baseline[rank, i][col] != current[rank, i][col]]
+        assert result["v_development"] == []
+        by_rank.append(result)
+    return {"initial_scales_match": baseline == current, "different_layers": by_rank}
+
+
+def check(doc, require_initial_match=False):
     assert len(doc) == len(TRIALS)
     meta = read(BASE / "evidence" / "run.json")
     prev = None
+    comparisons = {}
     items = []
     for k, rec in zip(TRIALS, doc, strict=True):
         assert len(rec["data"]) == rec["spec"]["count"] == 64
         assert rec["spec"]["file"] == f"block{k:02}.json"
         assert all(len(v) == 64 for v in rec["records"]) and len(rec["records"]) == 3
         scales = proof(meta, rec["v_calibration"], rec["device"])
-        assert prev is None or prev == scales
-        prev = scales
+        if prev is None:
+            prev = scales
+        comparison = compare_scales(prev, scales)
+        comparisons[str(k)] = comparison
+        if require_initial_match:
+            assert comparison["initial_scales_match"], comparison
         for j, row in enumerate(rec["data"]):
             assert row["index"] == j and row["block"] == k
             assert row["domain"] == ("squad" if k < 8 else "hotpot")
             items.append(row)
-    return {"all": analyze(items), "contrast": paired(items)} | {
+    return {"initial_vs_first": comparisons, "all": analyze(items), "contrast": paired(items)} | {
         d: analyze([x for x in items if x["domain"] == d]) for d in ("squad", "hotpot")
     }
 
@@ -195,6 +214,11 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--out", type=Path, default=OUT)
     p.add_argument("--manifest", type=Path)
+    p.add_argument(
+        "--require-initial-match",
+        action="store_true",
+        help="Reject independent runs with different original scale hashes.",
+    )
     for name in ("bf", "mixed", "cal"):
         p.add_argument("--" + name, type=Path, nargs=len(TRIALS))
     a = p.parse_args()
@@ -205,10 +229,10 @@ if __name__ == "__main__":
             one = collect(i, batches[i], read(f), read(t), read(b))
             one["records"] = [digest(x) for x in (b, f, t)]
             out.append(one)
-        check(out)
+        check(out, a.require_initial_match)
         a.out.parent.mkdir(exist_ok=True, parents=True)
         with a.out.open("x", encoding="ascii", newline="\n") as fp:
             fp.write(
                 json.dumps(out, ensure_ascii=True, allow_nan=False, separators=(",", ":")) + "\n"
             )
-    print(json.dumps(check(read(a.out)), indent=2, allow_nan=False))
+    print(json.dumps(check(read(a.out), a.require_initial_match), indent=2, allow_nan=False))
