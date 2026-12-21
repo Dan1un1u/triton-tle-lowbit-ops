@@ -401,7 +401,7 @@ def scoring(rows):
         },
         "contrasts": {},
     }
-    for old, new in (*MATCHES, ("native", "stock_c8"), ("native", "dev_c8"),
+    for old, new in (*MATCHES, ("native", "stock_c8"), ("native", "stock_pv"), ("native", "dev_c8"),
                      ("native", "dev_pv"), ("bf16", "dev_pv")):
         i, j = labels.index(old), labels.index(new)
         diff = items[:, j] - items[:, i]
