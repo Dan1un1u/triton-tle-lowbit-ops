@@ -53,10 +53,29 @@ def load(path):
     return read(path)
 
 
-def scale_ids(x):
+def first_time_source():
+    """Recover the preflight launcher identity, for its timed panel only."""
+    import hashlib
+
+    src = (BASE / "calibrated_panel.py").read_bytes()
+    current = b'assert now["graph_fallbacks"] == prev["graph_fallbacks"] == {}'
+    old = b'assert now["graph_fallbacks"]==prev["graph_fallbacks"]==0'
+    assert src.count(current) == 1
+    first = hashlib.sha256(src.replace(current, old)).hexdigest()
+    assert first == "614395b53fbb1e15719fab0f822e9322717d09defc9e4d3685a8daff7d6bf494"
+    return first
+
+
+def scale_ids(x, *, first_time=False):
     assert x["joint_study"]
     pin = x["pv"]["joint_diagnostic"]
-    assert pin["source"] == digest(BASE / "calibrated_panel.py")
+    if first_time:
+        assert "tasks" not in x and not x["pv"].get("natural")
+        assert pin["source"] == first_time_source()
+        assert pin["runner"] == "1822a51f787b8dd015f8c19de6e9f8852089b328cd07496a19f77fe3540ac667"
+        assert pin["probe"] == "848d48d48df5bcf8b5b760ded02f8117d61ced0f3725c83376f2ae3a5b2c4c9b"
+    else:
+        assert pin["source"] == digest(BASE / "calibrated_panel.py")
     assert pin["template"] == digest(BASE / "both_live.py")
     assert pin["input_hash"] == driver.key_live.REQUEST
     assert pin["scales"] == [driver.key_live.SCALES, driver.value_live.SCALES]
@@ -78,7 +97,7 @@ def scale_ids(x):
     return {arm: out[arm.split("_")[0] + "_kv"] for arm in ARMS}
 
 
-def check_meta(d):
+def check_meta(d, *, first_time=False):
     pv = d["pv"]
     assert d["physical_board"] == pv["board"] == INFO["board"]
     assert d["physical_devices"] == INFO["dies"]
@@ -97,7 +116,7 @@ def check_meta(d):
     assert d["config"]["input_tokens"] == d["config"]["prefill_chunk"] == 32768
     assert d["config"]["output_tokens"] == 128 and d["config"]["versions"]["vllm"] == INFO["vllm"]
     assert d["prefill_swiglu_arms"] == ["pipe8"]
-    return scale_ids(d)
+    return scale_ids(d, first_time=first_time)
 
 
 def extract_counts(obj):
@@ -278,9 +297,9 @@ def check_fixed_worker(arm, x, pv, table):
     return t
 
 
-def fixed(file):
+def fixed(file, *, first_time=False):
     doc = read(file)
-    tables = check_meta(doc)
+    tables = check_meta(doc, first_time=first_time)
     assert doc["completed"] and doc["trajectory_sha256"] == INFO["trajectory_sha256"]
     assert doc["host_modes"] == ["arg_cache"] and not doc["pv"]["natural"]
     assert len(doc["warmups"]) == 2 and len(doc["samples"]) == 16
@@ -331,8 +350,8 @@ def paired_times(rows):
     return {"n": len(rows), "median_ms": {k: v.tolist() for k, v in m.items()}, "paired": gains}
 
 
-def check_fixed(doc):
-    scale_ids(doc)
+def check_fixed(doc, *, first_time=False):
+    scale_ids(doc, first_time=first_time)
     assert doc["graph"] == INFO["graph"] and doc["trajectory"] == INFO["trajectory_sha256"]
     assert set(doc["gates"]) == set(ARMS)
     for v in doc["gates"].values():
@@ -437,6 +456,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--folder", default=HOME, type=Path)
     p.add_argument("--fixed", type=Path)
+    p.add_argument("--initial-timing", type=Path, help="Archived timing process before the free-generation schema correction")
     p.add_argument("--mode", choices=("long", "short", "time", "all"), default="all")
     p.add_argument("--manifest", type=Path)
     p.add_argument("--block", type=int)
@@ -461,6 +481,19 @@ def main():
         evidence = read(one)
         ids = scale_ids(evidence)["dev_pv"]
         summary = {"fixed": check_fixed(evidence)}
+        initial = a.folder / "initial_fixed.json"
+        if a.initial_timing:
+            data = fixed(a.initial_timing, first_time=True)
+            check_fixed(data, first_time=True)
+            save(initial, data)
+        if initial.is_file():
+            earlier = load(initial)
+            first = earlier["pv"]["joint_diagnostic"]
+            last = evidence["pv"]["joint_diagnostic"]
+            assert all(first[k] == last[k] for k in ("runner", "probe", "template", "scales", "input_hash"))
+            assert earlier["tables"]["dev_kv"][0]["k"] == ids[0][0]
+            assert scale_ids(earlier, first_time=True)["dev_pv"] == ids
+            summary["initial"] = check_fixed(earlier, first_time=True)
         for mode in ("long", "short"):
             if a.mode in ("all", mode):
                 summary[mode] = check_set(mode, a.folder, ids)

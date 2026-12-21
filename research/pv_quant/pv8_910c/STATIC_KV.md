@@ -1,0 +1,70 @@
+# 使用一次加载的 K、V 尺度复核分层 PV
+
+[四路交叉实验](CALIBRATED.md)在同一引擎内切换两种 KV 尺度，适合区分缓存和 PV 的作用。为确认实际部署的一次加载也具有相同的数值语义，新增一组独立对照。两条路径共用开发长文生成的两张表，唯一有意改变的是 Prefill 的 PV 计算。对照由 C8 算术和新尺度组成，不能当作原封不动的冻结模型。
+
+## 固定方式
+
+- 开发长文、每层每通道的 BF16 定标值与检查点由摘要绑定。仅在启动时一次性加载。每个 rank 各写入 K 和 V 两张 `[48,2,128]` 的 BF16 表，两个 rank 合计 96 KiB。加载后仍用原设备地址。两端在运行前后分别核对所有 48 层。表的计算与加载属于离线校准和启动成本。
+- 计时和取数使用两个独立进程。两次必须通过相同的 W8A8 检查点、静态表、RoPE、分层派发、SwiGLU、`arg_cache` 与 Decode 图检查。计时固定 128 步轨迹，独立取数允许自然生成。
+- 在新表下重新捕获所有实际输入，按三个长度 16K、24K、32K 执行图回放，核对两块 die 上合计 288 份分层输出，再用同份输入运行独立 PyTorch 参考。计时与正确性核对分开。原表和新表的输入不能相互替代。
+
+## 复测的原因
+
+首次单次加载的 16 对计时中，Prefill 每轮都快，整请求每轮也都快，但 Decode 配对中位数慢约 25 ms。四路轮换的固定轨迹中未见同样幅度的差值。为核实这项不利结果，安排在独立时段按原参数再运行一组完整的 16 对。两组分别汇报，保留首次结果。另一个进程和另一个时段会同时带入环境波动，不能用跨进程的时延差对某个内核归因。
+
+## 复跑
+
+在 [分层版本](MIXED.md)和[交叉实验](CALIBRATED.md)已准备好 `d3`、三个二进制目录、两张尺度表及 `$out/calibrated/fixed.json` 后执行。首次复跑需要在已验证的工作目录，先按 [运行手册](RUNBOOK.md) 定义 `run_case` 等工具。CPU 的参数可根据共享机器上的空闲资源调小。
+
+```bash
+fk=( static_calibration.py "$out/key_trial/dev_k.json" "$out/value_trial/dev_scale.json"
+     primary "$three" "$six" --mid "$middle" --board "$board" --no-expand )
+run_case fk_time "${fk[@]}" --rounds 16
+run_case fk_capture "${fk[@]}" --rounds 0 --natural --capture --raw --float-qk --all-q
+timing=$(field PAIRED fk_time)/c8-result.json
+capture=$(field PAIRED fk_capture)
+run_case fk16 run.py --board "$board" --panel "$capture" --export-all --panel-rounds 6 --context 16384
+run_case fk6 run.py --board "$board" --panel "$capture" --export-all --panel-rounds 8
+run_case fk3 "$d3/run.py" --board "$board" --panel "$capture" --export-all --panel-rounds 8
+f16=$(field REPLAY fk16)
+f6=$(field REPLAY fk6)
+f3=$(field REPLAY fk3)
+run_case fk_link check_link.py "$capture" "$f16" "$f6" --three "$f3"
+tail -n 1 "$out/fk_link.log" > "$out/fk_link.json"
+run_case fk16_cpu verify.py "$f16" --workers 12 --threads 5 --cpu-step 2 --cpu-offset 24
+run_case fk6_cpu verify.py "$f6" --workers 16 --threads 6 --cpu-step 2 --cpu-offset 6
+run_case fk3_cpu "$d3/verify.py" "$f3" --workers 16 --threads 6 --cpu-step 2 --cpu-offset 22
+R=c8-paged-int8-pv-replay-v11
+python3 -B mixed_audit.py --out "$out/static_kv" --timing "$timing" \
+    --natural "$capture/c8-result.json" --link "$out/fk_link.json" \
+    --panel-mid "$f16/$R/report.json" --panel-tail "$f6/$R/report.json" --panel-three "$f3/$R/report.json" \
+    --ref-mid "$(field CHECKS fk16_cpu)" --ref-tail "$(field CHECKS fk6_cpu)" --ref-three "$(field CHECKS fk3_cpu)"
+run_case fk_rep "${fk[@]}" --rounds 16
+repeat=$(field PAIRED fk_rep)/c8-result.json
+python3 -B mixed_audit.py --out "$out/static_kv/repeat" --timing "$repeat"
+python3 -B static_audit.py --out "$out/static_kv" --fixed "$out/calibrated/fixed.json" \
+    --timing "$timing" --natural "$capture/c8-result.json" --repeat "$repeat"
+```
+
+使用本次的归档副本离线检查则运行 `python3 -B static_audit.py`。该命令检查证据的一致性，无法重新测量设备时间。
+
+## 同一张开发集尺度表能否改善多字段提取
+
+[首次查表](NATIVE.md)看到分层 PV 相对原生 W8A8 的 1,728 个位置里少对 65 项，其中 52 项在换到冻结 C8 时已经出现。这个发现和开发长文取表规则均早于下述复测。复测保留原 216 道题，也保留原来的错误。通过独立进程对比原尺度和固定尺度，同一进程内则比较新尺度下的浮点 PV 和分层 PV。
+
+沿用[首次查表](EXTRA_CHECKS.md)的 `rf`、`record_runner`、`record_inputs`、评分器、四批划分和逐题顺序。若此前生成的评分副本缺少下述入口，改用 `stage_records.py` 从当前源码重新生成一份新目录。每题分别自由生成两次，第三次在浮点 PV 的输入轨迹上核对所有参与替换的层和 rank。只复测四批计分题。汇总时与已核对的 BF16、原生 W8A8、原校准的两组结果按请求标识逐题配对。95% 区间按英文、中文和 XML 三组分别重抽 72 题，共 5,000 次。不把同一个问题中的八个字段当作八个独立样本。
+
+```bash
+for i in 2 3 4 5; do
+    name="lookup_kv_$i"
+    run_case "$name" "$out/record_runner/lookup_calibration.py" \
+        "$out/key_trial/dev_k.json" "$out/value_trial/dev_scale.json" primary \
+        "$three" "$six" --mid "$middle" --board "$board" --no-expand \
+        --rounds 0 --natural --longbench "$out/record_inputs/block0$i.json"
+    python3 -B lookup_audit.py --out "$out/lookup_kv" --fixed "$out/calibrated/fixed.json" \
+        --block "$i" --candidate "$(field PAIRED "$name")/c8-result.json" --bf16 "${rf[$((i-2))]}"
+done
+python3 -B lookup_audit.py --out "$out/lookup_kv" --fixed "$out/calibrated/fixed.json"
+```
+
+新实验要把同批首次查表和原生 W8A8 证据分别放在私有分析副本的 `diagnostics/records` 和 `diagnostics/native`。打包的离线数据可直接用 `python3 -B lookup_audit.py` 核对。测试问题和模型输出文本未进入归档。
