@@ -109,7 +109,7 @@ def coverage(inputs, result):
     data = result["scheduling"]
     selected = data["trial_best_repeat"]["schedule"]
     sources, subsets = {}, {}
-    total = 0
+    total = protected = 0
     for name, (key, count) in STUDIES.items():
         if key not in inputs:
             continue
@@ -117,6 +117,12 @@ def coverage(inputs, result):
         assert metrics["schedule"] == selected == d["pv"]["vector_trial"]
         assert metrics["accuracy"]["prompts"] == count
         assert metrics["bit_exact_vector_calls"] == count * 240
+        if d["pv"].get("peer_control"):
+            assert metrics["bit_exact_protected_calls"] == count * 48
+            assert all(
+                r["bit_exact_protected_calls"] == 48 for r in d["document_checks"]
+            )
+            protected += metrics["bit_exact_protected_calls"]
         assert len(d["document_checks"]) == count
         assert all(r["bit_exact_vector_calls"] == 240 for r in d["document_checks"])
         assert all(
@@ -139,6 +145,71 @@ def coverage(inputs, result):
         "same_model": "trial_best_repeat",
         "bit_exact_mixed_calls": total * 240,
         "shared_fp16_calls": total * 48,
+        "extra_bit_exact_protected_calls": protected,
+        "all_checked_with_new_fp16": protected == total * 48,
         "sets": subsets,
         "unique": merged,
+    }
+
+
+def matched(inputs, result, check_bf):
+    """Two separate process pairs. Compare each arm only with its own C8."""
+    import compare_speed
+
+    selected = result["scheduling"]["trial_best"]["schedule"]
+    reference = inputs["trial_best"]["pv"]
+    modes = ("trial_best", "trial_best_repeat", "peer_model", "peer_model_repeat")
+    assert inputs[modes[0]]["samples"] != inputs[modes[1]]["samples"]
+    assert inputs[modes[2]]["samples"] != inputs[modes[3]]["samples"]
+    operators = [inputs[f"peer_{ctx}"] for ctx in (16384, 24576, 32768)]
+    report = {}
+    for key in modes:
+        data = inputs[key]
+        cfg = data["pv"]
+        for field in (
+            "float_layers",
+            "threshold_sha256",
+            "center_sha256",
+            "page_source",
+            "threshold_source",
+            "contexts",
+            "layers",
+        ):
+            assert cfg[field] == reference[field]
+        if key.startswith("peer_"):
+            assert cfg["sha"] == selected["phase"]["sha"]
+            assert cfg["mid_sha"] == selected["phase16"]["sha"]
+            assert all(cfg[k] != reference[k] for k in ("inner_sha", "inner_mid_sha"))
+            engine = result["matched_schedule"][key]
+            summary = compare_speed.checked(data, operators)
+            bf = check_bf(inputs["scheduled_bf16"], data, engine, protection=True)
+            assert summary["target"] == "guard"
+        else:
+            assert cfg["vector_trial"] == selected
+            assert all(cfg[k] == reference[k] for k in ("inner_sha", "inner_mid_sha"))
+            engine = result["scheduling"][key]["model"]
+            ops = [inputs[k] for k in result["scheduled_validation"]["ordered_sources"]]
+            summary = compare_speed.checked(data, ops)
+            bf = check_bf(inputs["scheduled_bf16"], data, engine)
+            assert summary["target"] == "trial"
+            for value in bf.values():
+                value["trial_x"] = value.pop("pv8_x")
+        assert engine["repeats_of_each_order"] == 1
+        report[key] = {"bf16": bf, "intervals": summary}
+        if key.startswith("peer_"):
+            report[key]["prefill_breakdown"] = split_prefill(summary)
+    return report
+
+
+def split_prefill(summary):
+    """An accounting identity between three medians; no overlapping pipes."""
+    base, control = (summary[k]["prefill_s"] for k in ("frozen", "inner16"))
+    assert base["candidate_ms"] == control["candidate_ms"]
+    combined = base["left_ms"] - base["candidate_ms"]
+    switch = control["left_ms"] - control["candidate_ms"]
+    return {
+        "other_changes_ms": base["left_ms"] - control["left_ms"],
+        "pv_switch_ms": switch,
+        "combined_ms": combined,
+        "pv_fraction": (switch / combined) if combined > 0 else None,
     }

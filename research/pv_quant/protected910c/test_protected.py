@@ -260,6 +260,21 @@ class Integrity(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 q.verify(cfg)
 
+    def test_matched_controls_use_single_candidate(self):
+        from schedule_evidence import split_prefill
+
+        def case(x, y):
+            return {"prefill_s": {"left_ms": x, "candidate_ms": y}}
+
+        row = {"frozen": case(10, 7), "inner16": case(8, 7)}
+        result = split_prefill(row)
+        self.assertEqual(result["combined_ms"], 3)
+        self.assertEqual(result["other_changes_ms"], 2)
+        self.assertAlmostEqual(result["pv_fraction"], 1 / 3)
+        with self.assertRaises(AssertionError):
+            split_prefill(dict(row, inner16=case(8, 6)))
+        self.assertIsNone(split_prefill(dict(row, frozen=case(7, 7)))["pv_fraction"])
+
     def test_scheduled_coverage_uses_distinct_prompts_and_weights_by_norm(self):
         import schedule_evidence as se
 
@@ -315,6 +330,14 @@ class Integrity(unittest.TestCase):
             self.assertEqual(x["bit_exact_mixed_calls"], 480)
             self.assertEqual(x["unique"]["tensors"], 576)
             self.assertAlmostEqual(x["unique"]["global_pct"], 100 * math.sqrt(2e-5))
+            self.assertFalse(x["all_checked_with_new_fp16"])
+            for k in ("doc", "reserved"):
+                docs[k]["pv"]["peer_control"] = {"peer": "a", "peer16": "b"}
+                docs[k]["document_checks"][0]["bit_exact_protected_calls"] = 48
+                data[k]["bit_exact_protected_calls"] = 48
+            y = se.coverage(docs, result)
+            self.assertTrue(y["all_checked_with_new_fp16"])
+            self.assertEqual(y["extra_bit_exact_protected_calls"], 96)
             rec = docs["reserved"]["document_checks"][0]
             for changes in (
                 {"input_token_sha256": "doc"},

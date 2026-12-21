@@ -2039,6 +2039,10 @@ def collect(inputs, complete):
         result["scheduled_validation"] = schedule_evidence.repeat(
             inputs, result, bf16_speed
         )
+        if {"peer_model", "peer_model_repeat"} <= inputs.keys():
+            result["scheduled_comparison"] = schedule_evidence.matched(
+                inputs, result, bf16_speed
+            )
     failures = {k[6:]: v for k, v in inputs.items() if k.startswith("abort_")}
     if failures:
         result["failed_prechecks"] = failures
