@@ -1956,11 +1956,11 @@ def collect(inputs, complete):
             result[test] = isolated_vector_trial(inputs[test], inputs["advance_32768"])
     for key in inputs:
         if key.startswith("vector_study_"):
+            import mass_issue
             import schedule_evidence
-            import schedule_variants
             import vector_study
 
-            schedule_variants.verify(inputs[key]["config"])
+            mass_issue.verify(inputs[key]["config"])
             ctx = int(key.split("_")[2])
             assert ctx in (16384, 24576, 32768)
             result[key] = vector_study.proof(inputs, key, ctx)
@@ -1974,6 +1974,7 @@ def collect(inputs, complete):
                 "schedule_mix",
                 "affine_issue",
                 "affine_stride",
+                "mass_strategy",
             ):
                 if cfg.get(experiment):
                     result[key][experiment] = cfg[experiment]

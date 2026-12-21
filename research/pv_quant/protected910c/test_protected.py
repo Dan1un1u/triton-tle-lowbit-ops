@@ -303,6 +303,47 @@ class Integrity(unittest.TestCase):
                 ):
                     se.coverage(docs, result)
 
+    def test_row_mass_modes_leave_probability_values_and_sums_live(self):
+        import shutil
+
+        import mass_issue as m
+        import phase_pages
+        import schedule_peer
+        import vector_study
+
+        with mock.patch.dict(vector_study.CASES), TemporaryDirectory() as tmp:
+            m.register()
+            for name, (_, early, defer, split) in m.MASS_STUDY.items():
+                src = Path(tmp) / name
+                shutil.copytree(Path(__file__).parent / "kernels", src)
+                f = src / "c8_paged_int8_pv_vector.cce"
+                phase_pages.specialize(f, "orbit")
+                vector_study.specialize(f, name)
+                m.specialize(src, name)
+                s = f.read_text()
+                self.assertEqual(s.count("vconv_f162f32(m32, rs,"), 1)
+                a = s.index("vconv_f162f32(m32, rs,")
+                b = s.index("vmla(mass, m32, factor,")
+                self.assertLess(s.index("tick(10);"), a)
+                self.assertEqual(a < s.index("tick(11);"), early)
+                self.assertIn("pipe_barrier(PIPE_V);", s[a:b])
+                self.assertEqual("vadd(m32, m32, m32" not in s, defer)
+                self.assertEqual("vmuls(compact, mass, 2.f / 127.f," in s, defer)
+                if split:
+                    block = s[s.index("#if PV_PAIR_DEN\n") : s.index("    tick(10);")]
+                    self.assertLess(
+                        block.index("vmuls(a,"), block.index("vadd(x + 16384,")
+                    )
+                    self.assertLess(
+                        block.index("vadd(x + 16384,"), block.rindex("vcadd(rs,")
+                    )
+            cfg = schedule_peer.describe(list(m.MASS_STUDY), 16384)
+            cfg["standalone_context"] = 16384
+            m.verify(cfg)
+            cfg["mass_strategy"]["plans"]["denom_w_half"][2] = False
+            with self.assertRaises(AssertionError):
+                m.verify(cfg)
+
     def test_affine_issue_covers_rows_and_exact_column_phases(self):
         import shutil
 

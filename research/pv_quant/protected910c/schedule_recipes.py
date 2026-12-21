@@ -111,3 +111,18 @@ PLACEMENTS = {
     for stream, parent in (("n", "batch_plus8"), ("w", "batch_tide8"))
     for setting, (step, num) in PLACEMENT_OFFSETS.items()
 }
+
+# Move the cast forward, restore the factor of two at output, interleave
+# the second threshold addition with the independent FP16 half-scaling.
+MASS_STUDY = {
+    f"denom_{tag}_{variation}": (base, early, defer, split)
+    for tag, base in (("n", "batch_plus8"), ("w", "mix_tide"), ("e", "batch_even6"))
+    for variation, early, defer, split in (
+        ("first", True, False, False),
+        ("half", False, True, False),
+        ("both", True, True, False),
+        ("mix", False, False, True),
+        ("all", True, True, True),
+    )
+    if not (tag == "w" and split)
+}
