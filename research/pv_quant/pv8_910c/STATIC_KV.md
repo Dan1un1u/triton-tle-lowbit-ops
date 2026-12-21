@@ -28,6 +28,45 @@
 
 首次单次加载的 16 对计时中，Prefill 每轮都快，整请求每轮也都快，但 Decode 配对中位数慢约 25 ms。四路轮换的固定轨迹中未见同样幅度的差值。为核实这项不利结果，安排在独立时段按原参数再运行一组完整的 16 对。两组分别汇报，保留首次结果。另一个进程和另一个时段会同时带入环境波动，不能用跨进程的时延差对某个内核归因。
 
+## 两次独立启动的同板复测
+
+固定标定表只装入一次，以下两次运行均通过 48 层双 rank 尺度逐项核对、派发和图重放断言。两边各自预热两轮后交替 16 对。对照为采用同一张新表的 C8 浮点 PV，候选使用分层 INT8 PV。这两次的独立进程都没有在每条请求前换表。
+
+| 运行 | 阶段 | 同表 C8 ms | 分层 PV ms | 中位数之比 | 配对净省 ms 和 95% 区间 | 更快轮数 |
+|---|---|---:|---:|---:|---:|---:|
+| [首次](diagnostics/static_kv/model.csv) | Prefill | 1,716.24 | 1,598.53 | 1.074× | +118.06 [117.19, 118.28] | 16/16 |
+| 首次 | Decode | 1,237.88 | 1,264.09 | 0.979× | −25.36 [−58.75, −5.55] | 4/16 |
+| 首次 | 整请求 | 2,957.36 | 2,866.37 | 1.032× | +90.67 [59.76, 112.31] | 16/16 |
+| [复测](diagnostics/static_kv/repeat/model.csv) | Prefill | 1,717.00 | 1,599.19 | 1.074× | +117.57 [117.17, 118.39] | 16/16 |
+| 复测 | Decode | 1,259.23 | 1,263.46 | 0.997× | +0.37 [−22.66, 15.61] | 8/16 |
+| 复测 | 整请求 | 2,979.97 | 2,866.03 | 1.040× | +117.78 [94.80, 134.16] | 16/16 |
+
+两次的 Prefill 和整请求均为 16 对全快。首次观察到 Decode 慢约 25 ms，复测中没有重现这个幅度。两次分层版的 Decode 中位数相差 0.63 ms，对照中位数相差 21.35 ms。没有定位到首次波动的硬件或调度原因，既不宣称 Decode 有收益，也不排除个别时段回退。表内净省为每轮对照减候选后再取中位数，与两列中位数直接相减可能不同，复测的 Decode 就属于这种情况。
+
+## 在本次 910C 上复跑一组同板计时
+
+在已保留 C8 交接环境的服务器上，进入研究版本的 `research/pv_quant/pv8_910c`。先用 `npu-smi info -m` 和 `npu-smi info` 确认板 6 的两个 die 都空闲。本节复用这块板上已验证的三个回放目录。若换板，需要按[运行手册](RUNBOOK.md)和[分层说明](MIXED.md)重建对应目录，因为入口会核对来源板号与二进制。以下路径只在保留原实验数据的服务器上有效。
+
+```bash
+set -euo pipefail
+umask 077
+reports=/data/flagos-qwen3-int8-2507/reports
+study="$reports/pv910c-20261219-kgX0MGHX"
+three="$reports/quant-attention-resume-pv-ussmqpoi"
+six="$reports/quant-attention-resume-pv-1w3l7cou"
+middle="$reports/quant-attention-resume-pv-hoo9o2b3"
+trial=$(mktemp -d "$reports/pv8-static-check-XXXXXX")
+echo "$trial"
+python3 -B -u static_calibration.py \
+    "$study/keyScale1/dev_k.json" "$study/vcal1/dev_scale.json" \
+    primary "$three" "$six" --mid "$middle" --board 6 --no-expand --rounds 16 \
+    2>&1 | tee "$trial/one.log"
+pair=$(awk '/^PAIRED / {v=$2; n++} END{if(n!=1)exit 1; print v}' "$trial/one.log")
+python3 -B mixed_audit.py --out "$trial/check" --timing "$pair/c8-result.json"
+```
+
+这里的 `baseline_ms` 是载入同一套开发集表的 C8 浮点 PV，`candidate_ms` 是分层 PV。两个 rank 和 16 对的逐层派发在 `$trial/check/dispatch.csv` 中核验，应该有 4,608 条数据。该命令复核固定轨迹的速度，不能用于给答题计分。原生 W8A8 的任务对照另见[下游结果](W8A8.md)。如果使用其他机器，先查阅下方完整步骤，注意归档包不携带静态尺度值或权重。
+
 ## 复跑
 
 在 [分层版本](MIXED.md)和[交叉实验](CALIBRATED.md)已准备好 `d3`、三个二进制目录、两张尺度表及 `$out/calibrated/fixed.json` 后执行。首次复跑需要在已验证的工作目录，先按 [运行手册](RUNBOOK.md) 定义 `run_case` 等工具。CPU 的参数可根据共享机器上的空闲资源调小。
