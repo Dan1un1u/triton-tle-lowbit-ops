@@ -254,7 +254,7 @@ def main():
     args.add_argument(
         "--peer-schedule",
         choices=list(edge_study.register()),
-        help="Apply the same orbit schedule to pv8 and to inner16. Requires --layer-order.",
+        help="Apply one orbit schedule to pv8 and inner16 with --layer-order or --fixed-control.",
     )
     args.add_argument(
         "--vector-study",
@@ -271,9 +271,15 @@ def main():
     )
     opts = args.parse_args()
     if opts.peer_schedule:
-        if opts.vector_study or not opts.layer_order:
+        if (
+            opts.vector_study
+            or opts.thresholds != "orbit"
+            or opts.phase_controls
+            or bool(opts.layer_order) == bool(opts.fixed_control)
+        ):
             args.error(
-                "Use --peer-schedule with --layer-order and without --vector-study"
+                "Use --peer-schedule with orbit and exactly one of --layer-order or --fixed-control, "
+                "without --phase-controls or --vector-study."
             )
         peer = schedule_peer.describe([opts.peer_schedule], opts.context)
     if opts.layer_order:

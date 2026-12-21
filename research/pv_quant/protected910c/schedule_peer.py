@@ -57,6 +57,50 @@ def validate(cfg, ctx):
     return name
 
 
+def fixed_pair(run, base, old):
+    """Require the real archived object and the exact timed scheduled pair."""
+    validate(base["config"], 32768)
+    cfg = run["config"]
+    assert cfg["peer_schedule"] == base["config"]["peer_schedule"]
+    for key in (
+        "thresholds",
+        "page_source",
+        "threshold_source",
+        "threshold_sha256",
+        "private",
+        "board",
+    ):
+        assert cfg[key] == base["config"][key] == old["config"][key]
+    assert not cfg.get("vector_study") and not cfg.get("layer_order")
+    assert run["sha256"] == (base["sha256"] | {"deep": old["sha256"]["deep"]})
+    for key in ("deep", "s8", "prior8", "prior16"):
+        assert run["sha256"][key] == old["sha256"][key]
+    assert cfg["contexts"] == old["config"]["contexts"] == [32768]
+    assert run["completed"] and old["completed"]
+    if cfg.get("panel"):
+        assert cfg["panel"] == old["config"]["panel"]
+
+        def points(record):
+            assert len(record["records"]) == 96
+            return {
+                (row["rank"], row["layer"], row["context"]): (
+                    row["metrics"]["deep"]["l2"],
+                    row["metrics"]["deep"]["flag_diff"],
+                )
+                for row in record["records"]
+            }
+
+        assert points(run) == points(old)
+    else:
+        assert cfg["ready"] and cfg["vendor"] and cfg["guard_test"]
+        for rank in ("0", "1"):
+            assert (
+                run["ranks"][rank]["sha256"]
+                == base["ranks"][rank]["sha256"]
+                == old["ranks"][rank]["sha256"]
+            )
+
+
 def measure(record, ref, trials, ctx):
     cfg = record["config"]
     name = validate(cfg, ctx)

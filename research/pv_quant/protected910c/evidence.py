@@ -1107,13 +1107,21 @@ def real_reference(inputs, typ, layers, source="real_"):
     )
 
 
-def fixed_replay(inputs, key, variant=None):
+def fixed_replay(inputs, key, variant=None, *, scheduled=False):
     """Never use the fixed-gain speed probe as the accuracy reference."""
     import guard_policy
 
     prefix = variant + "_" if variant else ""
-    trial = inputs[prefix + key]
-    base = inputs[(prefix or "advance_") + "32768"]
+    if scheduled:
+        import schedule_peer
+
+        assert variant == "orbit"
+        trial = inputs["scheduled_" + key]
+        base = inputs["peer_32768"]
+        schedule_peer.fixed_pair(trial, base, inputs[prefix + key])
+    else:
+        trial = inputs[prefix + key]
+        base = inputs[(prefix or "advance_") + "32768"]
     archive = archived_deep_control(base)
     cfg = trial["config"]
     if variant:
@@ -2013,6 +2021,12 @@ def collect(inputs, complete):
         result["matched_schedule"] = schedule_peer.collect(
             inputs, result, counters, cross_check_model
         )
+    for name in ("fixed_timing", "fixed_real"):
+        if "scheduled_" + name in inputs:
+            assert "peer_32768" in result["matched_schedule"]
+            result["scheduled_" + name] = fixed_replay(
+                inputs, name, "orbit", scheduled=True
+            )
     if any(k.startswith("scheduled_panel_") for k in inputs):
         import schedule_panel
 

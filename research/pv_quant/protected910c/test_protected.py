@@ -1956,6 +1956,70 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             peer.describe(["fast3", "fast3"], 32768)
 
+    def test_fixed_probe_requires_both_archived_and_current_binaries(self):
+        import schedule_peer as peer
+
+        meta = {
+            name: name
+            for name in (
+                "thresholds",
+                "page_source",
+                "threshold_source",
+                "threshold_sha256",
+                "private",
+                "board",
+            )
+        }
+        hashes = {
+            name: name + "1" for name in ("s8", "prior8", "prior16", "pv8", "inner16")
+        }
+        base = {
+            "config": meta | {"peer_schedule": "selection"},
+            "sha256": hashes,
+            "ranks": {"0": {"sha256": "A"}, "1": {"sha256": "B"}},
+        }
+        old = {
+            "config": meta | {"contexts": [32768]},
+            "sha256": hashes | {"deep": "archived", "pv8": "old", "inner16": "old16"},
+            "ranks": base["ranks"],
+            "completed": True,
+        }
+        run = {
+            "config": base["config"]
+            | {"contexts": [32768], "vendor": True, "ready": True, "guard_test": True},
+            "sha256": hashes | {"deep": "archived"},
+            "completed": True,
+            "ranks": base["ranks"],
+        }
+        with mock.patch.object(peer, "validate", return_value="selection"):
+            peer.fixed_pair(run, base, old)
+            for mode in ("pv8", "deep", "s8", "inner16", "prior8", "prior16"):
+                corrupt = run | {"sha256": run["sha256"] | {mode: "wrong"}}
+                with self.assertRaises(AssertionError):
+                    peer.fixed_pair(corrupt, base, old)
+            with self.assertRaises(AssertionError):
+                peer.fixed_pair(
+                    run | {"ranks": {"0": {"sha256": "B"}, "1": {"sha256": "A"}}},
+                    base,
+                    old,
+                )
+            run["config"]["panel"] = old["config"]["panel"] = "doc"
+
+            def record(i):
+                return {
+                    "rank": i // 48,
+                    "layer": i % 48,
+                    "context": 32768,
+                    "metrics": {"deep": {"l2": i / 100.0, "flag_diff": 0}},
+                }
+
+            run["records"] = [record(i) for i in range(96)]
+            old["records"] = [record(i) for i in reversed(range(96))]
+            peer.fixed_pair(run, base, old)
+            run["records"][37]["metrics"]["deep"]["flag_diff"] = 1
+            with self.assertRaises(AssertionError):
+                peer.fixed_pair(run, base, old)
+
     def test_balanced_layer_order(self):
         import layer_order
 
