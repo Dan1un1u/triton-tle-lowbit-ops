@@ -28,6 +28,32 @@ class Integrity(unittest.TestCase):
             self.assertEqual(len(plans), n)
             self.assertEqual(sum(2 * k for _, k in plans), files)
 
+    def test_prefill_profile_must_share_uninstrumented_objects(self):
+        import confirm_quality as quality
+
+        cfg = {"sha": "a", "inner_sha": "b"}
+        default = dict.fromkeys(quality.SAME)
+        default.update(completed=True, trajectory_sha256="tokens", samples=[1], pv=cfg)
+        run = dict(default, samples=[2], pv=cfg | {"observe_segments": True})
+        check = mock.Mock()
+
+        def inspect():
+            return quality.segmented_replay(run, default, "m", "t", check)
+
+        with (
+            mock.patch("segment_probe.report", return_value="ok"),
+            mock.patch("audit.model", return_value={"repeats_of_each_order": 1}),
+        ):
+            self.assertEqual(inspect()["events"], "ok")
+            check.assert_called_once_with(run, "m", "t")
+            run["pv"]["inner_sha"] = "other"
+            with self.assertRaises(AssertionError):
+                inspect()
+            run["pv"]["inner_sha"] = "b"
+            run["samples"] = default["samples"]
+            with self.assertRaises(AssertionError):
+                inspect()
+
     def test_fresh_bf16_must_keep_the_identical_w8a8_pair(self):
         import schedule_evidence
 

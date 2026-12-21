@@ -2132,6 +2132,17 @@ def collect(inputs, complete):
                 match="edge_schedule",
                 validation="edge_validation",
             )
+    if "adjacent_segments" in inputs:
+        import confirm_quality
+
+        assert "boost_model_repeat" in result["edge_schedule"]
+        result["adjacent_profile"] = confirm_quality.segmented_replay(
+            inputs["adjacent_segments"],
+            inputs["boost_model_repeat"],
+            inputs["boost_16384"],
+            inputs["boost_32768"],
+            cross_check_model,
+        )
     if "adjacent_base" in inputs:
         import schedule_evidence
 

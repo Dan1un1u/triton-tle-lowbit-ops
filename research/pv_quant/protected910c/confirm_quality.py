@@ -49,6 +49,22 @@ def check_objects(data, speed, task):
     return {k: cfg[k] for k in ("sha", "mid_sha", "inner_sha", "inner_mid_sha")}
 
 
+def segmented_replay(measured, plain, mid, tail, check_model):
+    """Only the device-event flag may differ from uninstrumented timing."""
+    import segment_probe
+
+    assert measured["completed"] and plain["completed"]
+    assert all(measured[k] == plain[k] for k in SAME)
+    assert measured["trajectory_sha256"] == plain["trajectory_sha256"]
+    assert measured["samples"] != plain["samples"]
+    assert not plain["pv"].get("observe_segments")
+    assert measured["pv"] == plain["pv"] | {"observe_segments": True}
+    check_model(measured, mid, tail)
+    model = audit.model(measured, tail, mid)
+    assert model["repeats_of_each_order"] == 1
+    return {"instrumented_model": model, "events": segment_probe.report(measured)}
+
+
 def collect(inputs, check_model, *, group="peer", prefix="confirm"):
     timed = group + "_model_repeat"
     speed = inputs[timed]
