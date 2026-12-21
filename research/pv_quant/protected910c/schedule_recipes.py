@@ -68,6 +68,20 @@ STRIDES = {
     f"stride{step}_{suffix.lstrip('_')}": (f"batch{suffix}", step)
     for step in (2, 4)
     for suffix in ("4", "8", "16", "_skew8", "_plus8")
+} | {
+    "stride4_even2": ("batch_even2", 4),
+    "stride4_even4": ("batch_even4", 4),
+    "stride4_even6": ("batch_even6", 4),
+    "stride4_even8": ("batch_even8", 4),
+    "stride2_even2": ("batch_even2", 2),
+    "stride2_even4": ("batch_even4", 2),
+    "stride2_even6": ("batch_even6", 2),
+    "stride2_plus2": ("batch_plus2", 2),
+    "stride2_plus4": ("batch_plus4", 2),
+    "stride2_plus6": ("batch_plus6", 2),
+    "stride4_plus2": ("batch_plus2", 4),
+    "stride4_plus4": ("batch_plus4", 4),
+    "stride4_plus6": ("batch_plus6", 4),
 }
 
 
