@@ -1,5 +1,7 @@
 """Score the actual four-arm objects timed in the final 910C prefill test."""
 
+from statistics import fmean
+
 import audit
 import guard_policy
 import phase_pages
@@ -29,6 +31,8 @@ SAME = (
     "page_size",
     "decode_graph_for_both_arms",
 )
+RETRIEVAL_SETS = ("recall", "reserve_recall")
+REPETITIONS = ("actual", "recheck2", "recheck3")
 
 
 def check_objects(data, speed, task):
@@ -101,4 +105,52 @@ def collect(inputs, check_model, *, group="peer", prefix="confirm"):
             )
         report[task] = entry | {"scores": scores}
     assert allowed == {k for k in inputs if k.startswith(prefix + "_")}
+    return report
+
+
+def prompt_scores(groups):
+    """One pair per distinct prompt, even after repeated natural decoding."""
+    pairs = {}
+    for batch in groups:
+        assert len(batch) == len(REPETITIONS)
+        assert len({len(run) for run in batch}) == 1
+        for rows in zip(*batch):
+            prompt = rows[0]["input_token_sha256"]
+            assert prompt not in pairs
+            assert all(r["input_token_sha256"] == prompt for r in rows)
+            pairs[prompt] = rows
+    out = {}
+    for metric, budget in (("correct", 8), ("exact", 1)):
+        rates = {}
+        for arm in ("guard", "frozen"):
+            rates[arm] = [
+                100 * sum(r[arm][metric] for r in rows) / (budget * len(rows))
+                for rows in pairs.values()
+            ]
+        out[metric + "_pp"] = audit.paired(rates["guard"], rates["frozen"], stat=fmean)
+    return out
+
+
+def repeat_retrieval(inputs, check_model):
+    """Retain all three runs per seed and tie every binary to the same timing."""
+    report = {}
+    for prefix in REPETITIONS[1:]:
+        if any(k.startswith(prefix + "_") for k in inputs):
+            report[prefix] = collect(inputs, check_model, group="boost", prefix=prefix)
+            assert report[prefix].keys() <= set(RETRIEVAL_SETS)
+    batches = []
+    for task in RETRIEVAL_SETS:
+        names = [p + "_" + task for p in REPETITIONS]
+        if any(k not in inputs for k in names):
+            continue
+        batch = [inputs[k]["retrieval"] for k in names]
+        assert all(len(rows) == recall.REQUESTS for rows in batch)
+        report[task] = {
+            "runs": names,
+            "paired": prompt_scores([batch]),
+            "drift": recall_audit.changes(inputs, names),
+        }
+        batches.append(batch)
+    if len(batches) == len(RETRIEVAL_SETS):
+        report["combined"] = prompt_scores(batches)
     return report

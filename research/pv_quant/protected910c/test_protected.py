@@ -19,6 +19,31 @@ from kernels import lower_c8_paged_int8_pv as schedule
 
 
 class Integrity(unittest.TestCase):
+    def test_repeated_retrieval_uses_the_prompt_as_sampling_unit(self):
+        from confirm_quality import prompt_scores
+
+        def record(label, n):
+            return {
+                "input_token_sha256": label,
+                "guard": {"correct": n, "exact": n == 8},
+                "frozen": {"correct": 7, "exact": False},
+            }
+
+        primary = [[record("a", n), record("b", 6)] for n in (6, 7, 8)]
+        reserve = [[record("c", 8), record("d", 7)] for _ in range(3)]
+        rates = prompt_scores([primary, reserve])
+        self.assertEqual(rates["correct_pp"]["n"], 4)
+        self.assertAlmostEqual(rates["correct_pp"]["delta"], 0)
+        self.assertAlmostEqual(rates["exact_pp"]["delta"], 100 / 3)
+        for wrong in (primary[:2], primary + [primary[-1]], primary[:2] + [[]]):
+            with self.assertRaises(AssertionError):
+                prompt_scores([wrong])
+        with self.assertRaises(AssertionError):
+            prompt_scores([primary, primary])
+        primary[2].reverse()
+        with self.assertRaises(AssertionError):
+            prompt_scores([primary])
+
     def test_expected_profile_files_and_extra_comparisons(self):
         from verify_counters import expected
 

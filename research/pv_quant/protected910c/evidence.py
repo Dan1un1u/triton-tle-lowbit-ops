@@ -2056,6 +2056,20 @@ def collect(inputs, complete):
         result["actual_quality"] = confirm_quality.collect(
             inputs, cross_check_model, group="boost", prefix="actual"
         )
+    if any(k.startswith("recheck") for k in inputs):
+        import confirm_quality
+
+        assert "actual_quality" in result
+        assert all(
+            k.startswith(("recheck2_", "recheck3_"))
+            for k in inputs
+            if k.startswith("recheck")
+        )
+        result["repeat_quality"] = confirm_quality.repeat_retrieval(
+            inputs, cross_check_model
+        )
+        if complete:
+            assert "combined" in result["repeat_quality"]
     if any(k.startswith("edge_panel_") for k in inputs):
         import schedule_panel
 
@@ -2343,6 +2357,12 @@ def read(root, files):
                 records[name]["report_sha256"]
                 == hashes[name.removesuffix("_layers") + "_documents"]
             )
+    new_trials = [
+        hashes[k]
+        for k in records
+        if k.startswith(("actual_", "recheck")) and k.endswith("_recall")
+    ]
+    assert len(set(new_trials)) == len(new_trials)
     return records, hashes
 
 
