@@ -171,6 +171,16 @@ def respond(row, mode):
     return [*v, row["response_tokens"]]
 
 
+def check_input(case, ref, mode, index):
+    # LongBench stores the pre-truncation length. The hashed model input
+    # always consists of 32768 IDs, including for much longer documents.
+    assert mode in ("short", "long")
+    for k in ("id", "index", "input_sha", "kind", "tokens", "length_bin", "difficulty"):
+        assert case[k] == ref[k], k
+    assert case["index"] == index and len(case["input_sha"]) == 64
+    assert (case["tokens"] >= 32768 if mode == "long" else case["tokens"] == 32768)
+
+
 def collect(candidate, control, mode, number, manifest):
     assert mode in ("long", "short")
     if mode == "long":
@@ -187,11 +197,12 @@ def collect(candidate, control, mode, number, manifest):
     assert len(baseline) == len(d["tasks"]) == spec["count"]
     if mode == "short":
         qa.original(bf, spec, INFO)
+    # long_pair asserts length 32768 on the actual token IDs before hashing.
+    # LongBench's tokens metadata denotes the untruncated source length.
+    assert d["config"]["input_tokens"] == bf["config"]["input_tokens"] == 32768
     rows = []
     for j, (case, ref) in enumerate(zip(d["tasks"], baseline, strict=True)):
-        for k in ("id", "index", "input_sha", "kind", "tokens", "length_bin", "difficulty"):
-            assert case[k] == ref[k], k
-        assert case["tokens"] == 32768 and case["index"] == j
+        check_input(case, ref, mode, j)
         assert case["order"] == ORDERS[j % 4] and case["suite"] == 0
         assert case["reference_table"] == table["dev_pv"]
         ident = native_audit.item_id(case, mode)

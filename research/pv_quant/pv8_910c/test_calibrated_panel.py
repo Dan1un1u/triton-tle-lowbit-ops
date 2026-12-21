@@ -32,6 +32,20 @@ class CalibrationComparison(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 check(prev, now)
 
+    def test_original_and_consumed_length(self):
+        item = dict(id="id", index=0, input_sha="f" * 64, kind="text",
+                    length_bin="long", difficulty="hard", tokens=93018)
+        audit.check_input(item, dict(item), "long", 0)
+        with self.assertRaises(AssertionError):
+            audit.check_input(item, dict(item), "short", 0)
+        with self.assertRaises(AssertionError):
+            audit.check_input(item, dict(item, input_sha="0" * 64), "long", 0)
+        item["tokens"] = 32768
+        audit.check_input(item, dict(item), "short", 0)
+        item["tokens"] = 32767
+        with self.assertRaises(AssertionError):
+            audit.check_input(item, dict(item), "long", 0)
+
     def test_direction(self):
         data = {"guard_proofs": [], "audit": [list(k)+[1e-6,1.,.001,.002,0,0] for k in audit.TRACKED]}
         orig = audit.extract_counts(data)
