@@ -153,6 +153,18 @@ def markdown(r):
     for k, title in STAGES.items():
         yield show(title, r["frozen"][k])
     yield ""
+    yield "| 整模阶段 | 全 FP16 PV，ms | 候选，ms | 节时，ms | 加速比 | 配对 95% 区间 | 更快轮数 |"
+    yield "|---|---:|---:|---:|---:|---:|---:|"
+    for k, title in STAGES.items():
+        v = r["inner16"][k]
+        a, b = v["ci95_ratio"]
+        left, right = v["left_ms"], v["candidate_ms"]
+        yield (
+            f"| {title} | {left:.4f} | {right:.4f} | {left - right:+.4f} | "
+            f"{v['ratio']:.4f}× | [{a:.4f}, {b:.4f}] | {v['faster_pairs']}/{v['n']} |"
+        )
+    yield ""
+    yield "第二张表基准仍是 W8A8 模型，全部长块执行 FP16 PV。节时为两臂中位数之差。"
     yield "加速比为两臂各自中位数的比值。负的节时缺口表示已超过对照点。区间仅反映本轮配对波动。整模输出轨迹固定，任务质量需另测。"
 
 

@@ -1551,6 +1551,32 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             compare.pair(ys, xs[1:], "prefill_s")
 
+    def test_quick_report_separates_the_fp16_pv_control(self):
+        import compare_speed as compare
+
+        def stage(left, right):
+            return {
+                "left_ms": left,
+                "candidate_ms": right,
+                "ratio": left / right,
+                "ci95_ratio": [left / right, left / right],
+                "faster_pairs": 24 if left > right else 0,
+                "n": 24,
+            }
+
+        r = {
+            "board": 3,
+            "devices": [6, 7],
+            "target": "guard",
+            "frozen": {k: stage(12, 10) for k in compare.STAGES},
+            "inner16": {k: stage(11, 10) for k in compare.STAGES},
+        }
+        r["inner16"]["decode_s"] = stage(9, 10)
+        output = "\n".join(compare.markdown(r))
+        self.assertIn("Prefill | 12.0000 | 10.0000 | 1.2000×", output)
+        self.assertIn("Prefill | 11.0000 | 10.0000 | +1.0000 | 1.1000×", output)
+        self.assertIn("Decode | 9.0000 | 10.0000 | -1.0000 | 0.9000×", output)
+
     def test_trial_segments(self):
         import segment_probe as p
         import vector_pair as v
