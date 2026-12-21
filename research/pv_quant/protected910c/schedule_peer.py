@@ -20,10 +20,11 @@ import vector_interactions
 import vector_issue
 import vector_lanes
 import vector_study
+import wave_study
 
 
 def describe(names, ctx):
-    candidates = edge_study.register()
+    candidates = wave_study.register()
     assert names and set(names) <= set(candidates) and len(set(names)) == len(names)
     cfg = {"vector_probe": vector_study.signature(), "vector_study": list(names)}
     probe = cfg | {"standalone_context": ctx}
@@ -36,6 +37,7 @@ def describe(names, ctx):
         "mass_strategy": mass_issue.definitions(probe),
         "carry_tasks": carry_study.definitions(probe),
         "edge_dma": edge_study.definitions(probe),
+        "waves": wave_study.definitions(probe),
         "page_pipeline": page_pipeline.definitions(probe),
         "vector_issue": vector_issue.definitions(probe),
         "tile_order": tile_order.definitions(probe),
@@ -53,7 +55,7 @@ def validate(cfg, ctx):
     descriptor = cfg["peer_schedule"]
     (name,) = descriptor["vector_study"]
     assert descriptor == describe([name], ctx)
-    edge_study.verify(descriptor | {"standalone_context": ctx})
+    wave_study.verify(descriptor | {"standalone_context": ctx})
     return name
 
 

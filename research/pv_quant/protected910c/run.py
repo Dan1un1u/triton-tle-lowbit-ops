@@ -94,20 +94,20 @@ def inputs(
 
         phase_pages.specialize(source / "c8_paged_int8_pv_vector.cce", page_table)
     if vector_case:
-        import edge_study
         import page_pipeline
         import tile_order
         import vector_issue
         import vector_lanes
         import vector_study
+        import wave_study
 
-        edge_study.register()
+        wave_study.register()
         tile_order.specialize(source / "lower_c8_paged_int8_pv.py", vector_case)
         vector_study.specialize(source / "c8_paged_int8_pv_vector.cce", vector_case)
         vector_lanes.specialize(source / "c8_paged_int8_pv_vector.cce", vector_case)
         vector_issue.specialize(source / "c8_paged_int8_pv_vector.cce", vector_case)
         page_pipeline.specialize(source, vector_case)
-        edge_study.specialize(source, vector_case)
+        wave_study.specialize(source, vector_case)
     if advance:
         replace(
             source / "lower_c8_paged_int8_pv.py", "ADVANCE = False", "ADVANCE = True"
@@ -248,18 +248,18 @@ def main():
         action="store_true",
         help="Compare orbit to legacy, 128-column rotation, and eight-page rotation.",
     )
-    import edge_study
     import schedule_peer
+    import wave_study
 
     args.add_argument(
         "--peer-schedule",
-        choices=list(edge_study.register()),
+        choices=list(wave_study.register()),
         help="Apply one orbit schedule to pv8 and inner16 with --layer-order or --fixed-control.",
     )
     args.add_argument(
         "--vector-study",
         nargs="+",
-        choices=list(edge_study.register()),
+        choices=list(wave_study.register()),
         help="Add bit-exact Vector scheduling probes to a standalone orbit run.",
     )
     args.add_argument(

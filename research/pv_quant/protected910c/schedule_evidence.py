@@ -30,7 +30,7 @@ def task_boundaries(run):
     """
     cfg = run["config"]
     plans = {}
-    for key in ("edge_dma", "carry_tasks"):
+    for key in ("edge_dma", "carry_tasks", "waves"):
         if not cfg.get(key):
             continue
         for name, detail in cfg[key]["plans"].items():

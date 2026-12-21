@@ -412,6 +412,94 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             traffic(profile, 32768)
 
+    def test_ordered_exponent_and_partial_merge_waves(self):
+        import re
+        import shutil
+
+        import phase_pages
+        import schedule_peer
+        import vector_study
+        import wave_study as w
+
+        # Interpret data footprints independently of the source generator.
+        def check_exponents(text):
+            writes, ready, exp = set(), set(), set()
+            t = text[text.index("    tick(5);") :]
+            for line in t[: t.index("    } else {")].splitlines():
+                match = w.VMADD.fullmatch(line)
+                if match:
+                    x, scale, add, stride = map(int, match.groups())
+                    self.assertEqual(scale, add)
+                    for i in range(8):
+                        p = x + i * stride * 16
+                        self.assertNotIn(p, writes)
+                        self.assertNotIn(p, ready)
+                        writes.add(p)
+                elif "pipe_barrier(PIPE_V);" in line:
+                    ready.update(writes)
+                    writes.clear()
+                elif "vexp(" in line:
+                    pos, other, n, *_ = map(int, re.findall(r"\d+", line))
+                    self.assertEqual(pos, other)
+                    for p in range(pos, pos + 128 * n, 128):
+                        self.assertIn(p, ready)
+                        self.assertNotIn(p, exp)
+                        exp.add(p)
+            self.assertEqual(exp, set(range(0, 32768, 128)))
+            self.assertEqual(ready, exp)
+            self.assertEqual(len(writes), 0)
+
+        def check_merge(text):
+            calls = text[text.index("auto *part32 = scratch<float>(Merge)") :].split(
+                "#ifdef PV8_OVERLAP"
+            )[0]
+            blocks = []
+            for line in calls.splitlines():
+                if "vmla(acc + " not in line:
+                    continue
+                args = line.split("vmla(")[1].split(");")[0].split(", ")
+                start = int(args[0].split(" + ")[1])
+                count, bd, bs, bt, rd, rs, rt = map(int, args[3:])
+                sources = {}
+                for src, blk, rep in ((args[1], bs, rs), (args[2], bt, rt)):
+                    ptr, idx = src.split(" + ")
+                    sources[ptr] = (int(idx), blk, rep)
+                for r in range(count):
+                    for lane in range(8):
+                        dest = start + 8 * (lane * bd + r * rd)
+                        blocks.append(dest)
+                        for name, expected in (
+                            ("part32", dest),
+                            ("pc", dest // 128 * 8),
+                        ):
+                            base, blk, rep = sources[name]
+                            self.assertEqual(
+                                base + 8 * (blk * lane + rep * r), expected
+                            )
+            self.assertEqual(sorted(blocks), list(range(0, 8192, 8)))
+
+        with mock.patch.dict(vector_study.CASES), TemporaryDirectory() as tmp:
+            w.register()
+            for name, (_base, spans, *_) in w.PLANS.items():
+                src = Path(tmp) / name
+                shutil.copytree(Path(__file__).parent / "kernels", src)
+                f = src / w.KERNEL
+                phase_pages.specialize(f, "orbit")
+                vector_study.specialize(f, name)
+                w.specialize(src, name)
+                text = f.read_text()
+                self.assertEqual(text.count("{"), text.count("}"))
+                if spans:
+                    check_exponents(text)
+                else:
+                    check_merge(text)
+                ctx = 16384 if name.endswith("wide") else 32768
+                cfg = schedule_peer.describe([name], ctx) | {"standalone_context": ctx}
+                w.verify(cfg)
+                cfg["waves"]["source"] = "incorrect"
+                with self.assertRaises(AssertionError):
+                    w.verify(cfg)
+
     def test_earlier_edge_dma_changes_no_math_or_copy_shape(self):
         import re
         import shutil
