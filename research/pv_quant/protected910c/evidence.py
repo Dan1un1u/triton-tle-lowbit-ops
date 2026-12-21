@@ -1607,6 +1607,7 @@ def gate_abort(raw):
         "pv-frozen-audit",
         "pv-inner16-audit",
         "pv-int8-audit",
+        "pv-trial-audit",
         "pv-guard-audit",
     )
     section = raw.rsplit(b"FLAGOS_E2E_REQUEST c8_combined " + requests[-1], 1)[-1]

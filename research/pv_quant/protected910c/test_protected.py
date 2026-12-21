@@ -865,6 +865,13 @@ class Integrity(unittest.TestCase):
         parsed, canon = evidence.gate_abort(raw)
         self.assertEqual(parsed["violations"][0]["fixpipe_pct"], 1.2)
         self.assertIn(b"0.012", canon)
+        trial = raw.replace(b"pv-inner16-audit", b"pv-trial-audit")
+        trial = trial.replace(b"0.002 0.0 0.012", b"0.011 0.0 0.009")
+        trial = trial.replace(b"(1, 47, 0.012)", b"(47, 0.011, 0.0)")
+        detail, _ = evidence.gate_abort(trial)
+        self.assertEqual(detail["last_request"], "pv-trial-audit")
+        self.assertAlmostEqual(detail["violations"][0]["old_pct"], 1.1)
+        self.assertAlmostEqual(detail["violations"][0]["fixpipe_pct"], 0.9)
         with self.assertRaises(AssertionError):
             evidence.gate_abort(raw.replace(b"(1, 47", b"(0, 47"))
         with self.assertRaises(AssertionError):
