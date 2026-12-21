@@ -1,0 +1,121 @@
+{
+  "board": 6,
+  "dies": [
+    12,
+    13
+  ],
+  "model": "Qwen3-30B-A3B-Instruct-2507 W8A8",
+  "vllm": "0.20.2",
+  "graph": "FULL_DECODE_ONLY",
+  "warmups": 2,
+  "outer": 32768,
+  "inner_query": 8192,
+  "output_tokens": 128,
+  "tp": 2,
+  "host": "arg_cache",
+  "swiglu": "pipe8",
+  "input_sha256": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+  "checkpoint_index_sha256": "0c0e67ed803356f7cdd910283dc33aa696ac9641ade1e66408cbc4d0e282af7a",
+  "trajectory_sha256": "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e",
+  "center_sha256": "de05e9a8645cf6699fa7344253dfb2def9678e4228eb01656cc3133d8ab5b914",
+  "binaries": {
+    "c8_s8": "828a642e8f52487415fe196eacc39ed24cd6bb79b826332adadab46d13f27bef",
+    "c8_f16": "efb43bf981c9331a3416bc588b3d02e092245e9adf778327cb57303fa87afa51",
+    "pv8_16": "94e8c959d0d7b6c05882f8dc38ee7da2b80e80a376a1ff09ba426ecc2920dc5d",
+    "pv8_32": "248220f969cf996504eb10f2655fb3008ecf751112c8b04b8bd92bdb6495c9f5",
+    "pv8_three": "708298c3f87e1e0b474f6728c2a16288c381630dda2a0ee9627f383220f4ee80"
+  },
+  "op": [],
+  "timing_json_lf": "5ef3b0b832f30e05b803821a36667817cea7eee88e92f5fc1171013edc714b75",
+  "depth_policy": {
+    "schema": 1,
+    "locked_utc": "2026-12-20T02:08:37.575697+00:00",
+    "threshold": 0.005,
+    "policy": "3 pages at 16k. Widen the recent window to 6 if either TP rank of the unscored development capture at the same layer and length has D3 L2 >= half the one percent budget. No task inputs or labels in the selector.",
+    "source_table": "681dacf1e542c2bbad9b6192a7a7cfb4cc12530e35f9fd91b76537772bc35594",
+    "layers": {
+      "24576": [
+        22,
+        30,
+        34,
+        36,
+        38,
+        43,
+        44,
+        45,
+        46
+      ],
+      "32768": [
+        22,
+        24,
+        26,
+        29,
+        30,
+        32,
+        34,
+        36,
+        38,
+        39,
+        40,
+        43,
+        44,
+        45,
+        46
+      ]
+    },
+    "digests": {
+      "mid": "94e8c959d0d7b6c05882f8dc38ee7da2b80e80a376a1ff09ba426ecc2920dc5d",
+      "short": "708298c3f87e1e0b474f6728c2a16288c381630dda2a0ee9627f383220f4ee80",
+      "long": "248220f969cf996504eb10f2655fb3008ecf751112c8b04b8bd92bdb6495c9f5"
+    },
+    "evaluation": "Exploratory follow-up. Try to recover at least half the Prefill saving sacrificed when widening the residual window on every long block. Need no output >=1 percent in original same-input checks, confirm with fresh live shadow and record both orders on all 387 prompts. Freeze selections even on failures. Actual task data are not a new holdout."
+  },
+  "link": {
+    "cases": {
+      "16384": 96,
+      "24576": 96,
+      "32768": 96
+    },
+    "selections": {
+      "mid": 96,
+      "tail": 48,
+      "three": 144
+    },
+    "binary_map": {
+      "mid": "94e8c959d0d7b6c05882f8dc38ee7da2b80e80a376a1ff09ba426ecc2920dc5d",
+      "tail": "248220f969cf996504eb10f2655fb3008ecf751112c8b04b8bd92bdb6495c9f5",
+      "three": "708298c3f87e1e0b474f6728c2a16288c381630dda2a0ee9627f383220f4ee80"
+    },
+    "elements_per_arm": 4831838208,
+    "input_sha256": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+    "prefix_sha256": null,
+    "long_binary": "248220f969cf996504eb10f2655fb3008ecf751112c8b04b8bd92bdb6495c9f5",
+    "mid_binary": "94e8c959d0d7b6c05882f8dc38ee7da2b80e80a376a1ff09ba426ecc2920dc5d",
+    "mismatches": []
+  },
+  "natural": {
+    "tokens": {
+      "frozen_repeat": {
+        "same_positions": 128,
+        "same_prefix": 128
+      },
+      "int8_repeat": {
+        "same_positions": 128,
+        "same_prefix": 128
+      },
+      "frozen_int8": {
+        "same_positions": 1,
+        "same_prefix": 1
+      }
+    },
+    "hashes": [
+      "1a7421671293a6bacd704daa674f5adb942975db9938424c832545738cfa71f7",
+      "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e"
+    ]
+  },
+  "tables": {
+    "dispatch.csv": "76d10088b7dc21466dae8aa28853fbfa348ba5899a055f9b1d4a6383749fcaff",
+    "layers.csv": "03820b16018f96f6fad2e61cec336b9819b0ebf6f7f311ee97cfc1c16f7343c8",
+    "model.csv": "028ff5dfda2efaf8a6f7af252af1a7d3762ac46cee5ca6344560276e43942c44"
+  }
+}
