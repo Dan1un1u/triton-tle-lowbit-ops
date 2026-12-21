@@ -397,6 +397,21 @@ class Integrity(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 m.verify(cfg)
 
+    def test_aic_reads_charge_the_zero_point_bias_on_every_inner_page(self):
+        from schedule_peer import traffic
+
+        def counts(kib):
+            return {"graph": {"aic_GM_to_L1_datas(KB)": kib}}
+
+        profile = {"inner16": counts(18481152), "pv8": counts(11365632)}
+        report = traffic(profile, 32768)
+        self.assertEqual(report["inner_pages_with_repeats"], 55808)
+        self.assertEqual(report["bias_bytes_added"], 55808 * 512)
+        self.assertEqual(report["observed_bytes_saved"], report["expected_bytes_saved"])
+        profile["pv8"] = counts(11365631)
+        with self.assertRaises(AssertionError):
+            traffic(profile, 32768)
+
     def test_join_handoffs_at_every_site(self):
         import tile_order
 

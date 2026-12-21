@@ -119,6 +119,40 @@ def measure(record, ref, trials, ctx):
     return out
 
 
+def traffic(profiles, ctx):
+    """Test the predicted change in AIC GM-to-L1 with an unchanged tiling.
+
+    For each interior page, the Cube reads the two byte matrices instead
+    of half matrices. Initialization additionally reads one INT32 bias
+    per output column. Q, K and the two protected pages cancel by design.
+    """
+    if ctx not in (16384, 24576, 32768):
+        raise ValueError("unmeasured prefill shape")
+    pairs = 16 // 2
+    blocks = 8192 // 64
+    inner = sum(
+        pairs * (((ctx - 8192 + 64 * (i + 1)) + 511) // 512 - 2) for i in range(blocks)
+    )
+    saved_p = inner * 128 * 512
+    saved_v = inner * 512 * 128
+    bias = inner * 128 * 4
+    expected = saved_p + saved_v - bias
+    reads = [
+        profiles[mode]["graph"]["aic_GM_to_L1_datas(KB)"] for mode in ("inner16", "pv8")
+    ]
+    observed = (reads[0] - reads[1]) * 1024
+    assert observed == expected
+    return {
+        "inner_pages_with_repeats": inner,
+        "p_bytes_saved": saved_p,
+        "v_bytes_saved": saved_v,
+        "bias_bytes_added": bias,
+        "expected_bytes_saved": expected,
+        "observed_bytes_saved": int(observed),
+        "observed_reduction_pct": 100 * observed / (reads[0] * 1024),
+    }
+
+
 def collect(inputs, result, counters, check_model):
     report = {}
     for ctx in (16384, 24576, 32768):
@@ -130,6 +164,7 @@ def collect(inputs, result, counters, check_model):
         if op["config"]["profile"]:
             item["profiles"] = counters(op)
             assert set(item["profiles"]) == set(op["config"]["profile"])
+            item["traffic"] = traffic(item["profiles"], ctx)
         report[key] = item
     if {"peer_24576", "peer_32768"} <= report.keys():
         assert report["peer_24576"]["hashes"] == report["peer_32768"]["hashes"]
