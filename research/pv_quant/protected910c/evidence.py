@@ -1107,17 +1107,18 @@ def real_reference(inputs, typ, layers, source="real_"):
     )
 
 
-def fixed_replay(inputs, key, variant=None, *, scheduled=False):
+def fixed_replay(inputs, key, variant=None, *, schedule=None):
     """Never use the fixed-gain speed probe as the accuracy reference."""
     import guard_policy
 
     prefix = variant + "_" if variant else ""
-    if scheduled:
+    if schedule is not None:
         import schedule_peer
 
         assert variant == "orbit"
-        trial = inputs["scheduled_" + key]
-        base = inputs["peer_32768"]
+        label = {"peer": "scheduled", "boost": "edge"}[schedule]
+        trial = inputs[label + "_" + key]
+        base = inputs[schedule + "_32768"]
         schedule_peer.fixed_pair(trial, base, inputs[prefix + key])
     else:
         trial = inputs[prefix + key]
@@ -2029,7 +2030,7 @@ def collect(inputs, complete):
         if "scheduled_" + name in inputs:
             assert "peer_32768" in result["matched_schedule"]
             result["scheduled_" + name] = fixed_replay(
-                inputs, name, "orbit", scheduled=True
+                inputs, name, "orbit", schedule="peer"
             )
     if any(k.startswith("confirm_") for k in inputs):
         import confirm_quality
@@ -2042,6 +2043,12 @@ def collect(inputs, complete):
         result["edge_schedule"] = schedule_peer.collect(
             inputs, result, counters, cross_check_model, group="boost"
         )
+    for name in ("fixed_timing", "fixed_real"):
+        if "edge_" + name in inputs:
+            assert "boost_32768" in result["edge_schedule"]
+            result["edge_" + name] = fixed_replay(
+                inputs, name, "orbit", schedule="boost"
+            )
     if any(k.startswith("actual_") for k in inputs):
         import confirm_quality
 

@@ -72,12 +72,13 @@ class Integrity(unittest.TestCase):
 
         full = list(expected(include_final=True))
         self.assertEqual(full, list(expected(True, True)))
-        self.assertEqual(len(full), 16)
+        self.assertEqual(len(full), 17)
         self.assertEqual(len(dict(full)), len(full))
-        self.assertEqual(sum(2 * count for _, count in full), 222)
+        self.assertEqual(sum(2 * count for _, count in full), 234)
         self.assertEqual(
             set(full) - set(expected(True)),
-            {(f"boost_{ctx}", 5) for ctx in (16384, 24576, 32768)},
+            {(f"boost_{ctx}", 5) for ctx in (16384, 24576, 32768)}
+            | {("edge_fixed_timing", 6)},
         )
 
     def test_profile_requires_raw_complete_replays(self):

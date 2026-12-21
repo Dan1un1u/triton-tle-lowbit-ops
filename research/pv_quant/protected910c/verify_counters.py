@@ -42,6 +42,8 @@ def expected(boundaries=False, include_final=False):
             yield f"boost_{ctx}", 5
     if boundaries:
         yield "scheduled_fixed_timing", 6
+    if include_final:
+        yield "edge_fixed_timing", 6
 
 
 def validate(root, files, boundaries=False, include_final=False):
