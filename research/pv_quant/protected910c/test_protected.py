@@ -19,6 +19,15 @@ from kernels import lower_c8_paged_int8_pv as schedule
 
 
 class Integrity(unittest.TestCase):
+    def test_expected_profile_files_and_extra_comparisons(self):
+        from verify_counters import expected
+
+        for extra, n, files in ((False, 6, 78), (True, 13, 192)):
+            plans = list(expected(extra))
+            self.assertEqual(len(dict(plans)), n)
+            self.assertEqual(len(plans), n)
+            self.assertEqual(sum(2 * k for _, k in plans), files)
+
     def test_profile_requires_raw_complete_replays(self):
         import hashlib
 

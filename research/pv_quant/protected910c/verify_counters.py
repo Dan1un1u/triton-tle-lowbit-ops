@@ -1,4 +1,4 @@
-"""Re-open the six on-device replay profiles. No accelerator is required."""
+"""Verify the six core profiles and optional task-boundary studies. CPU only."""
 
 import argparse
 import csv
@@ -30,34 +30,42 @@ def verify_kernel(blob, field):
     return len(rows), len(meta["median_counters"])
 
 
-def validate(root, files):
+def expected(boundaries=False):
+    for ctx in (16384, 24576, 32768):
+        yield f"vector_study_{ctx}_order", 8
+        yield f"peer_{ctx}", 5
+        if boundaries:
+            yield f"vector_study_{ctx}_carry", 8
+            yield f"vector_study_{ctx}_edge", 9
+    if boundaries:
+        yield "scheduled_fixed_timing", 6
+
+
+def validate(root, files, boundaries=False):
     paths = set()
     launches = counters = 0
-    for ctx in (16384, 24576, 32768):
-        for tag, modes in [(f"vector_study_{ctx}_order", 8), (f"peer_{ctx}", 5)]:
-            path = (root / files[tag]).resolve(strict=True)
-            path.relative_to(root)
-            report = json.loads(path.read_bytes())
-            profiles = report["ranks"]["0"]["profiles"]
-            if len(profiles) != modes or set(profiles) != set(
-                report["config"]["profile"]
-            ):
-                raise ValueError(f"{tag}: unexpected profiling modes")
-            base = path.parent / "profiles"
-            for mode, fields in profiles.items():
-                for phase in ("direct", "graph"):
-                    field = fields[phase]
-                    detail = (base / field["csv"]).resolve(strict=True)
-                    detail.relative_to(base / mode / phase)
-                    if detail in paths:
-                        raise ValueError(f"duplicate profile {detail}")
-                    paths.add(detail)
-                    try:
-                        n, m = verify_kernel(detail.read_bytes(), field)
-                    except (KeyError, ValueError) as exc:
-                        raise ValueError(f"{tag}/{mode}/{phase}: {exc}") from exc
-                    launches += n
-                    counters += m
+    for tag, modes in expected(boundaries):
+        path = (root / files[tag]).resolve(strict=True)
+        path.relative_to(root)
+        report = json.loads(path.read_bytes())
+        profiles = report["ranks"]["0"]["profiles"]
+        if len(profiles) != modes or set(profiles) != set(report["config"]["profile"]):
+            raise ValueError(f"{tag}: unexpected profiling modes")
+        base = path.parent / "profiles"
+        for mode, fields in profiles.items():
+            for phase in ("direct", "graph"):
+                field = fields[phase]
+                detail = (base / field["csv"]).resolve(strict=True)
+                detail.relative_to(base / mode / phase)
+                if detail in paths:
+                    raise ValueError(f"duplicate profile {detail}")
+                paths.add(detail)
+                try:
+                    n, m = verify_kernel(detail.read_bytes(), field)
+                except (KeyError, ValueError) as exc:
+                    raise ValueError(f"{tag}/{mode}/{phase}: {exc}") from exc
+                launches += n
+                counters += m
     return {"files": len(paths), "launches": launches, "medians": counters}
 
 
@@ -65,11 +73,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("filemap", type=Path)
     parser.add_argument(
+        "--boundaries",
+        action="store_true",
+        help="Include carry, edge DMA and the scheduled fixed-gain comparison.",
+    )
+    parser.add_argument(
         "--root", type=Path, default=Path("/data/flagos-qwen3-int8-2507/reports")
     )
     args = parser.parse_args()
     result = validate(
-        args.root.resolve(strict=True), json.loads(args.filemap.read_bytes())
+        args.root.resolve(strict=True),
+        json.loads(args.filemap.read_bytes()),
+        args.boundaries,
     )
     print(json.dumps(result, sort_keys=True))
 
