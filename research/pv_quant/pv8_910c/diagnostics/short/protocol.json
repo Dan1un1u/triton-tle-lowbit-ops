@@ -1,0 +1,172 @@
+{
+  "adapter": "ba290e1f3e3997d373459913a4de2dbc59e77aaf854e61a47d44bce8202128a2",
+  "sources": [
+    {
+      "bf": "ea7702029a055c4ed110627b169a149ca54c2d28a383c625de4d6aaacdd8c829",
+      "w8": "e5b29f9c7e0d83fdc56c6cb72c8991e99f0de3bdac2c9d8bd3dfbe3b88689c6d"
+    },
+    {
+      "bf": "9912d43bbbe319a725f0ff00223ce11bf79756e35dbec6f8f6e63c1f4eb083ff",
+      "w8": "7663a184b4a2819a696b57215501897c31843049daa61b06f76e03451c19535a"
+    },
+    {
+      "bf": "369b4e89b04825047f95091ffbc2f465092576a36a1e5d625f2f26f90c96040b",
+      "w8": "0bd93942f29e8aa5d2c65c458bfd994f2e7bcb7adf78e77a58ac9a8ba9dafa46"
+    },
+    {
+      "bf": "449f5495a73873621d0407b5ff3c263c48a0ddda62b6d51cbbebeb3db0318294",
+      "w8": "92827bb7de185c36dc03fa26a6d95446b2104f0c78e908ddd5694a551d608674"
+    },
+    {
+      "bf": "2a00c9efc1279bf198eef2fa87a795bace657f58ca668adfe0461ac1b48e32bb",
+      "w8": "e819b00c17abb64ad4c69981970711ef63949f9f3ecb4f05d8ceb4b2095fc659"
+    },
+    {
+      "bf": "74966470435f05150e93a8cd99d7af8d28491bd96dbe10d074a66bddbb27d9cb",
+      "w8": "f56c5a75a7c9274c0bd3767de12359872bf8ce061f027b3cbf32ada52e13227b"
+    },
+    {
+      "bf": "b124fc82c365a296ba4ed5c7aa5c7eb8f554445357f2d739ffeffd37825fb724",
+      "w8": "223bfbdc6efa612504cf6852571e74de413cb759078e2c1ae9399bc4c08d5414"
+    },
+    {
+      "bf": "322c501cf90870ce347dde3a4b5bda8cef049825b577d05850f7e9cbe53b7608",
+      "w8": "48b7cbe01e170f291809dbf34a33a295cef2e6e3f278f10e5866f6c296e64112"
+    },
+    {
+      "bf": "4520709a5c3c881c59037d2c64c20d05afb5cece4b67ba2425d7ddbcf02f7ca7",
+      "w8": "5d2b9422cc9133b82a1e7bc1b7500097426dd9edb2d33588ac846a46bd2f627e"
+    },
+    {
+      "bf": "6b858a7ffce971575cffd02c5e39a44207479a764e14ed41421d85385a71b567",
+      "w8": "d0ceafa1d4cbf1114ced21bb4559d165840d49e0fe1a829fe4b5ec0060d81ce9"
+    },
+    {
+      "bf": "9dc73a220b11ef882b031e5689074db927534adce2b8cd0c4c69577c13baeabd",
+      "w8": "b6b8d3d1f0007aa40b5738df0572287120c305b2f5fad1497b39f41f95aae910"
+    },
+    {
+      "bf": "75487b2b914c97aae72a6bdf0a1f1394c2a98125786316e0f7a68c24737757de",
+      "w8": "d361896590fe1c9ed0db27f9b37a99c4de2f5f4c04d998162626d5ced388a681"
+    },
+    {
+      "bf": "2729d5b7dbfc2694df5b3e1e4b797d203653d3821cf57dc46866780ebed6673d",
+      "w8": "551a8fefe13f456eca2a70abe6b55d86b0c6d7d03839ad27d581a1295d479fee"
+    },
+    {
+      "bf": "808466ecbbaa35c7c1dbaf03fdebb1626381b5804c23497041c91821a7e8dfba",
+      "w8": "14eceefb53aac224401f070bbb295889b9617ba7b85d544bd580d6f962b909b8"
+    },
+    {
+      "bf": "aa957c68b0669e14206e8271f4ebc733c686d8ff578922bd68393c013c88fecd",
+      "w8": "2d10adf8d8ed01808074a2e8755ed4d8a0ef8ee197c33c006bd5cc698f7a598c"
+    },
+    {
+      "bf": "6578d38ae4d692f46a12661fe5f5c5f9860ff8e96f5998b88472e673b989a3c1",
+      "w8": "7a395c6db7990ad850e9a2471edcce65763ee5eb3dc4e812d09a065818dd406c"
+    }
+  ],
+  "control": "8dde190b862c7c80ec7403c6495de00c60bbaf246ed479cee4506284989c584c",
+  "kernels": {
+    "c8_s8": "828a642e8f52487415fe196eacc39ed24cd6bb79b826332adadab46d13f27bef",
+    "c8_f16": "efb43bf981c9331a3416bc588b3d02e092245e9adf778327cb57303fa87afa51",
+    "pv8_16": "94e8c959d0d7b6c05882f8dc38ee7da2b80e80a376a1ff09ba426ecc2920dc5d",
+    "pv8_32": "248220f969cf996504eb10f2655fb3008ecf751112c8b04b8bd92bdb6495c9f5"
+  },
+  "board": 6,
+  "policy": null,
+  "bench": {
+    "data_sha256": "f1e896c46fe92084e6e96f7510833e785a0c1a5fa50e8d825a0071e64e6d4097",
+    "version": "pv-short32-v1",
+    "template_sha256": "df97171271c368d07ab0e2f9b9e2e13b17c2ccbcef35e3e9cb1b71f4c4f752bd",
+    "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+    "total": 1024,
+    "batches": [
+      {
+        "count": 64,
+        "file": "block00.json",
+        "sha256": "56a2aa797ef6ae57407be695179edccfec54d96925ca6eb940c72bf45d8b1e95"
+      },
+      {
+        "count": 64,
+        "file": "block01.json",
+        "sha256": "7ee510a20e60ca838840575805de46320603ba85dd700b04d6d1059a94a0d48b"
+      },
+      {
+        "count": 64,
+        "file": "block02.json",
+        "sha256": "ba8fa600439e5bf92034cfe431fe93bd4e6c6778397cadb95030fffe36374669"
+      },
+      {
+        "count": 64,
+        "file": "block03.json",
+        "sha256": "827d98d895afaa2ccfa29792a3e3ab72fefb74da321645ae157b3668a50fe110"
+      },
+      {
+        "count": 64,
+        "file": "block04.json",
+        "sha256": "8ebae337c3c3648899723b9080a2b999e29a20c7caa0e95b81626b13f789bf95"
+      },
+      {
+        "count": 64,
+        "file": "block05.json",
+        "sha256": "a1f2c08e6e65c012fdcc8bd199cd9298734e421d7743b81826b80626a885e13b"
+      },
+      {
+        "count": 64,
+        "file": "block06.json",
+        "sha256": "691a2a4e0127752ad5109d09eeac20385c2f0a1905216d0d2cf82e3d7c7136e3"
+      },
+      {
+        "count": 64,
+        "file": "block07.json",
+        "sha256": "1eed551efc5904798386e374000f18afe7dc34ece61bd9720123fd75e0f63f33"
+      },
+      {
+        "count": 64,
+        "file": "block08.json",
+        "sha256": "966fe03a5de1bd28904ac01e28cf3feb79375d21b763a4db38c586b5d30d33aa"
+      },
+      {
+        "count": 64,
+        "file": "block09.json",
+        "sha256": "9e735143f7ecbd3ee13fef891d75bd9d9e1877acb41babbd747be7c056c4086f"
+      },
+      {
+        "count": 64,
+        "file": "block10.json",
+        "sha256": "c1922a8253a8f8cc484ba8d705faaec16f73905db909382b3d1715de6a362cb4"
+      },
+      {
+        "count": 64,
+        "file": "block11.json",
+        "sha256": "4a03dc1a1467fee275c99d332821be40d88235dab3c5929c4d51ba069444755c"
+      },
+      {
+        "count": 64,
+        "file": "block12.json",
+        "sha256": "4f9463cb71c6a357407d2946971e952c583b6544a4eacdbb8fadf531db850ae5"
+      },
+      {
+        "count": 64,
+        "file": "block13.json",
+        "sha256": "d0e97c8f9746a49a473b87b41b5ddb05e3dc4ce26398e611ec4bc98ca7cc3828"
+      },
+      {
+        "count": 64,
+        "file": "block14.json",
+        "sha256": "b745b7189fb7ee400318c86eacf79168dcd152307b78d84711130d367da8e34f"
+      },
+      {
+        "count": 64,
+        "file": "block15.json",
+        "sha256": "798b1f34b7738cb879a85e2c7d9afdf265e9223e09641c1e1c27d94d3334557d"
+      }
+    ],
+    "builder_sha256": "cad95bcf78c873184a733d12b7d21560ea253603513529d61f0463a7a05ef04c",
+    "assets": {
+      "squad": "80a5225e94905956a6446d296ca1093975c4d3b3260f1d6c8f68bc2ab77182d8",
+      "hotpot": "e3da074df24e8369009918aa5cdbdd254dadcde4c63f7569d36afd6f2268caa8"
+    }
+  }
+}
