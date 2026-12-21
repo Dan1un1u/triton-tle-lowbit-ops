@@ -21,6 +21,19 @@ CASES = {
 
 # Row count, column-first issue, optional overlay selected in CASES.
 BATCHES = {
+    "batch_plus2": (2, False, "mix_plus"),
+    "batch_plus6": (6, False, "mix_plus"),
+    "batch_even2": (2, False, "mix_even"),
+    "batch_even6": (6, False, "mix_even"),
+    "batch_tide2": (2, False, "mix_tide"),
+    "batch_tide6": (6, False, "mix_tide"),
+    "batch_band2": (2, False, "mix_band"),
+    "batch_band6": (6, False, "mix_band"),
+    "batch_drip2": (2, False, "mix_drip"),
+    "batch_drip6": (6, False, "mix_drip"),
+    "batch3": (3, False, None),
+    "batch5": (5, False, None),
+    "batch7": (7, False, None),
     "batch8": (8, False, None),
     "batch16": (16, False, None),
     "batch_even4": (4, False, "mix_even"),
