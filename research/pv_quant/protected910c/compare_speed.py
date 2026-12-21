@@ -8,9 +8,9 @@ from random import Random
 from statistics import median
 
 import audit
+import carry_study
 import guard_policy
 import layer_order
-import mass_issue
 import phase_pages
 
 # These are point estimates from 4e3b8b9, research/pv_quant/WINDOWS.md.
@@ -108,7 +108,7 @@ def checked(d, ops):
             plans = layer_order.policies(base, names)
             name = "guard"
             if trial:
-                mass_issue.verify(c)
+                carry_study.verify(c)
                 spec = trial["phase16" if mid else "phase"]
                 assert (
                     spec["name"] in names and op["sha256"][spec["name"]] == spec["sha"]

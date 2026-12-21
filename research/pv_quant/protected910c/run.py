@@ -94,20 +94,20 @@ def inputs(
 
         phase_pages.specialize(source / "c8_paged_int8_pv_vector.cce", page_table)
     if vector_case:
-        import mass_issue
+        import carry_study
         import page_pipeline
         import tile_order
         import vector_issue
         import vector_lanes
         import vector_study
 
-        mass_issue.register()
+        carry_study.register()
         tile_order.specialize(source / "lower_c8_paged_int8_pv.py", vector_case)
         vector_study.specialize(source / "c8_paged_int8_pv_vector.cce", vector_case)
         vector_lanes.specialize(source / "c8_paged_int8_pv_vector.cce", vector_case)
         vector_issue.specialize(source / "c8_paged_int8_pv_vector.cce", vector_case)
         page_pipeline.specialize(source, vector_case)
-        mass_issue.specialize(source, vector_case)
+        carry_study.specialize(source, vector_case)
     if advance:
         replace(
             source / "lower_c8_paged_int8_pv.py", "ADVANCE = False", "ADVANCE = True"
@@ -248,18 +248,18 @@ def main():
         action="store_true",
         help="Compare orbit to legacy, 128-column rotation, and eight-page rotation.",
     )
-    import mass_issue
+    import carry_study
     import schedule_peer
 
     args.add_argument(
         "--peer-schedule",
-        choices=list(mass_issue.register()),
+        choices=list(carry_study.register()),
         help="Apply the same orbit schedule to pv8 and to inner16. Requires --layer-order.",
     )
     args.add_argument(
         "--vector-study",
         nargs="+",
-        choices=list(mass_issue.register()),
+        choices=list(carry_study.register()),
         help="Add bit-exact Vector scheduling probes to a standalone orbit run.",
     )
     args.add_argument(

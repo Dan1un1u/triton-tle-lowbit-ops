@@ -7,6 +7,7 @@ uses the original four-arm driver, never a precomputed timing ratio.
 
 import affine_issue
 import audit
+import carry_study
 import layer_order
 import mass_issue
 import page_pipeline
@@ -21,7 +22,7 @@ import vector_study
 
 
 def describe(names, ctx):
-    candidates = mass_issue.register()
+    candidates = carry_study.register()
     assert names and set(names) <= set(candidates) and len(set(names)) == len(names)
     cfg = {"vector_probe": vector_study.signature(), "vector_study": list(names)}
     probe = cfg | {"standalone_context": ctx}
@@ -32,6 +33,7 @@ def describe(names, ctx):
         "affine_issue": affine_issue.definitions(probe),
         "affine_stride": schedule_variants.definitions(probe),
         "mass_strategy": mass_issue.definitions(probe),
+        "carry_tasks": carry_study.definitions(probe),
         "page_pipeline": page_pipeline.definitions(probe),
         "vector_issue": vector_issue.definitions(probe),
         "tile_order": tile_order.definitions(probe),
@@ -49,7 +51,7 @@ def validate(cfg, ctx):
     descriptor = cfg["peer_schedule"]
     (name,) = descriptor["vector_study"]
     assert descriptor == describe([name], ctx)
-    mass_issue.verify(descriptor | {"standalone_context": ctx})
+    carry_study.verify(descriptor | {"standalone_context": ctx})
     return name
 
 

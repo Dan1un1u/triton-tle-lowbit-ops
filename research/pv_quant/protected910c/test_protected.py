@@ -397,6 +397,125 @@ class Integrity(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 m.verify(cfg)
 
+    def test_join_handoffs_at_every_site(self):
+        import tile_order
+
+        # Each FIFO has one outstanding item per physical slot. Check both
+        # producer-first and consumer-first execution, including the last
+        # drain. The vector side must observe all logical pages in order.
+        def producer(work):
+            for i, count in enumerate(work):
+                if i:
+                    for b in range(work[i - 1] - 3, work[i - 1]):
+                        yield False, "p", i - 1, b
+                        yield True, "result", i - 1, b
+                        yield True, "qk", i, b % 3
+                    yield False, "release", i - 1, 0
+                else:
+                    for b in range(3):
+                        yield True, "qk", i, b
+                for b in range(3, count):
+                    yield False, "p", i, b - 3
+                    yield True, "qk", i, b
+            for b in range(count - 3, count):
+                yield False, "p", i, b
+                yield True, "result", i, b
+            yield False, "release", i, 0
+
+        def consumer(work):
+            for i, count in enumerate(work):
+                for b in range(count):
+                    yield False, "qk", i, b
+                    yield True, "p", i, b
+                yield True, "release", i, 0
+                for b in range(count - 3, count):
+                    yield False, "result", i, b
+
+        for n in (16384, 24576, 32768):
+            stages = []
+            for slot in range(1024):
+                task = tile_order.permutation(slot, n, ["balance", "heads"])
+                tile = task % 512 // 4
+                if task >= 512:
+                    tile = 127 - tile
+                stages.append((n - 8192) // 512 + tile // 8 + 1)
+            for site in range(24):
+                for left, right in [(producer, consumer), (consumer, producer)]:
+                    queue = [
+                        list(reversed(list(stream(stages[site::24]))))
+                        for stream in (left, right)
+                    ]
+                    active = {}
+                    while any(queue):
+                        progress = False
+                        for stream in queue:
+                            while stream:
+                                send, channel, task, b = stream[-1]
+                                here = (channel, b % 3)
+                                if send:
+                                    self.assertNotIn(here, active)
+                                    active[here] = (task, b)
+                                elif here in active:
+                                    self.assertEqual(active.pop(here), (task, b))
+                                else:
+                                    break
+                                stream.pop()
+                                progress = True
+                        self.assertTrue(progress)
+                    self.assertFalse(active)
+
+    def test_cross_task_carry_keeps_the_vector_program(self):
+        import shutil
+
+        import carry_study as c
+        import phase_pages
+        import schedule_peer
+        import vector_study
+
+        def lower(name):
+            dest = Path(tmp) / name
+            shutil.copytree(Path(__file__).parent / "kernels", dest)
+            f = dest / "c8_paged_int8_pv_vector.cce"
+            phase_pages.specialize(f, "orbit")
+            vector_study.specialize(f, name)
+            c.specialize(dest, name)
+            p = dest / c.LOWER
+            p.write_text(p.read_text().replace("ADVANCE = False", "ADVANCE = True"))
+            harness = runpy.run_path(str(p))
+            return (
+                harness["entry_body"](True),
+                harness["entry_body"](False),
+                (dest / c.KERNEL).read_text(),
+                f.read_text(),
+            )
+
+        with mock.patch.dict(vector_study.CASES), TemporaryDirectory() as tmp:
+            c.register()
+            controls = {}
+            for plan, (base, fused) in c.PLANS.items():
+                if base not in controls:
+                    controls[base] = lower(base)
+                a, v, bridge, src = lower(plan)
+                original = controls[base]
+                self.assertEqual(v, original[1])
+                self.assertEqual(src, original[3])
+                self.assertIn("%old_launch_id = arith.subi %launch_id, %sites", a)
+                self.assertIn("%old_kvhead =", a)
+                self.assertEqual(
+                    a.count("func.call @flagos_paged_pv_carry("), int(fused)
+                )
+                self.assertEqual(a.count("flag = %event_12"), 2)
+                self.assertTrue(bridge.startswith(original[2]))
+                if fused:
+                    self.assertIn("(band * 2 + next_kvhead)", bridge)
+                    self.assertIn("prev % 3", bridge)
+                ctx = 16384 if plan.endswith("wide") else 32768
+                cfg = schedule_peer.describe([plan], ctx) | {"standalone_context": ctx}
+                c.verify(cfg)
+                cfg["carry_tasks"]["plans"][plan][1] = not fused
+                with self.assertRaises(AssertionError):
+                    c.verify(cfg)
+
     def test_affine_issue_covers_rows_and_exact_column_phases(self):
         import shutil
 
