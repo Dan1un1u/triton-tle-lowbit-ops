@@ -19,6 +19,36 @@ from kernels import lower_c8_paged_int8_pv as schedule
 
 
 class Integrity(unittest.TestCase):
+    def test_profile_requires_raw_complete_replays(self):
+        import hashlib
+
+        from verify_counters import verify_kernel
+
+        name = "token_prefill_carried_1"
+        header = "Name,Duration(us),aiv_vec_time(us)\n"
+        rows = [f"{name},{x},{x + 1}" for x in (5, 2, 3)]
+        rows.insert(1, "write_c8,33,21")
+        meta = {
+            "count": 3,
+            "median_counters": {"Duration(us)": 3, "aiv_vec_time(us)": 4},
+        }
+        field = {"kernels": {name: meta}}
+
+        def check(values):
+            blob = (header + "\n".join(values)).encode("utf-8-sig")
+            field["sha256"] = hashlib.sha256(blob).hexdigest()
+            return verify_kernel(blob, field)
+
+        self.assertEqual(check(rows), (3, 2))
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            verify_kernel(b"", field)
+        with self.assertRaisesRegex(ValueError, "three matching"):
+            check(rows[:-1])
+        with self.assertRaisesRegex(ValueError, "mismatch"):
+            check(rows[:-1] + [f"{name},3,8"])
+        with self.assertRaisesRegex(ValueError, "mismatch"):
+            check(rows[:-1] + [f"{name},3,nan"])
+
     @unittest.skipUnless(importlib.util.find_spec("torch"), "torch")
     def test_vector_pair_requires_all_bits(self):
         import torch
