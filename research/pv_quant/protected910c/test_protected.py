@@ -494,6 +494,42 @@ class Integrity(unittest.TestCase):
                     self.assertLessEqual(row + 32, 512)
                     self.assertEqual(32 * 512 * 2, 32768)
 
+    def test_boundary_timing_requires_a_real_anchor_and_preserves_pairs(self):
+        import schedule_evidence as s
+
+        run = {
+            "config": {
+                "vector_study": ["start", "move", "other"],
+                "layer_order": 2,
+                "edge_dma": {"plans": {"move": ["start", True, True]}},
+                "carry_tasks": {"plans": {"other": ["untimed", True]}},
+            },
+            "ranks": {
+                "1": {
+                    "times": {"start": [3.0, 4.0], "move": [4.0, 3.5]},
+                    "ready": {"start": [2.0, 2.0], "move": [1.6, 1.6]},
+                    "layer_order": {
+                        "sequence_ms": {
+                            "guard_start": [384.0, 432.0],
+                            "guard_move": [336.0, 336.0],
+                            "cann": [96.0, 96.0],
+                        }
+                    },
+                },
+            },
+        }
+        ans = s.task_boundaries(run)
+        self.assertEqual(ans["anchor"], {"move": "start"})
+        paired = ans["paired_ms"]["1"]["move"]
+        self.assertEqual(paired["ordered"]["delta"], 1.5)
+        self.assertEqual(paired["times"]["negative"], 1)
+        self.assertAlmostEqual(paired["ready"]["speedup"], 1.25)
+        run["ranks"]["1"]["times"]["move"].pop()
+        with self.assertRaises(AssertionError):
+            s.task_boundaries(run)
+        run["config"]["vector_study"].remove("start")
+        self.assertIsNone(s.task_boundaries(run))
+
     def test_join_handoffs_at_every_site(self):
         import tile_order
 

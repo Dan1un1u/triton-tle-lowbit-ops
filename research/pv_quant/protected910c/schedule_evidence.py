@@ -22,6 +22,41 @@ def complete(run):
     return result
 
 
+def task_boundaries(run):
+    """Pair every boundary probe only with a base measured in that same run.
+
+    Include complete operator time and the real ordered sequence of eight
+    protected and forty mixed launches. Keep raw rank comparisons separate.
+    """
+    cfg = run["config"]
+    plans = {}
+    for key in ("edge_dma", "carry_tasks"):
+        if not cfg.get(key):
+            continue
+        for name, detail in cfg[key]["plans"].items():
+            if detail[0] in cfg["vector_study"]:
+                plans[name] = detail[0]
+    if not plans:
+        return None
+    measurements = {}
+    for rank, d in run["ranks"].items():
+        measures = {"times": d["times"], "ready": d["ready"]}
+        if cfg.get("layer_order"):
+            measures["ordered"] = {
+                k.removeprefix("guard_"): [v / 48 for v in rows]
+                for k, rows in d["layer_order"]["sequence_ms"].items()
+                if k.startswith("guard_")
+            }
+        measurements[rank] = {
+            name: {
+                label: audit.latency(data[base], data[name])
+                for label, data in measures.items()
+            }
+            for name, base in plans.items()
+        }
+    return {"anchor": plans, "paired_ms": measurements}
+
+
 def screen(run):
     """Measure each single modification of fast3 against its actual anchor."""
     names = run["config"]["vector_study"]

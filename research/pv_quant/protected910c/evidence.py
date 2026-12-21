@@ -1976,6 +1976,8 @@ def collect(inputs, complete):
                 "affine_issue",
                 "affine_stride",
                 "mass_strategy",
+                "carry_tasks",
+                "edge_dma",
             ):
                 if cfg.get(experiment):
                     result[key][experiment] = cfg[experiment]
@@ -1984,6 +1986,8 @@ def collect(inputs, complete):
                 assert set(prof) == set(cfg["profile"])
                 assert set(cfg["vector_study"]) <= prof.keys()
                 result[key]["profiles"] = prof
+            if paired := schedule_evidence.task_boundaries(inputs[key]):
+                result[key]["vs_parent"] = paired
             if paired := schedule_evidence.screen(inputs[key]):
                 result[key]["vs_fast3"] = paired
         if key.startswith("layer_order_") or (
