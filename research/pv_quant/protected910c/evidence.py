@@ -1951,6 +1951,8 @@ def collect(inputs, complete):
         # Only the shared modes. The fourth arm deliberately changes the protected layers.
         ("diagnostic_qa", "outer_qa", ("frozen", "inner16", "int8")),
         ("outer_qa", "outer_layer_qa", ("frozen", "guard")),
+        ("orbit_qa", "trial_best_qa", ("frozen", "inner16", "guard")),
+        ("trial_best_qa", "confirm_qa", ("frozen",)),
     ]
     for name in phase_pages.CHOICES[1:]:
         repeats.append(("outer_qa", name + "_qa", ("frozen", "inner16", "guard")))
