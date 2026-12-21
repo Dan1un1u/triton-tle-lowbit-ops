@@ -1,4 +1,4 @@
-"""Verify the six core profiles and optional task-boundary studies. CPU only."""
+"""Recompute 910C counters from raw profiles, including the final paired kernels. CPU only."""
 
 import argparse
 import csv
@@ -30,21 +30,24 @@ def verify_kernel(blob, field):
     return len(rows), len(meta["median_counters"])
 
 
-def expected(boundaries=False):
+def expected(boundaries=False, include_final=False):
+    boundaries = boundaries or include_final
     for ctx in (16384, 24576, 32768):
         yield f"vector_study_{ctx}_order", 8
         yield f"peer_{ctx}", 5
         if boundaries:
             yield f"vector_study_{ctx}_carry", 8
             yield f"vector_study_{ctx}_edge", 9
+        if include_final:
+            yield f"boost_{ctx}", 5
     if boundaries:
         yield "scheduled_fixed_timing", 6
 
 
-def validate(root, files, boundaries=False):
+def validate(root, files, boundaries=False, include_final=False):
     paths = set()
     launches = counters = 0
-    for tag, modes in expected(boundaries):
+    for tag, modes in expected(boundaries, include_final):
         path = (root / files[tag]).resolve(strict=True)
         path.relative_to(root)
         report = json.loads(path.read_bytes())
@@ -78,6 +81,11 @@ def main():
         help="Include carry, edge DMA and the scheduled fixed-gain comparison.",
     )
     parser.add_argument(
+        "--include-final",
+        action="store_true",
+        help="Include all boundary studies and the three matching edge schedules.",
+    )
+    parser.add_argument(
         "--root", type=Path, default=Path("/data/flagos-qwen3-int8-2507/reports")
     )
     args = parser.parse_args()
@@ -85,6 +93,7 @@ def main():
         args.root.resolve(strict=True),
         json.loads(args.filemap.read_bytes()),
         args.boundaries,
+        args.include_final,
     )
     print(json.dumps(result, sort_keys=True))
 
