@@ -2119,6 +2119,12 @@ def collect(inputs, complete):
                 match="edge_schedule",
                 validation="edge_validation",
             )
+    if "adjacent_base" in inputs:
+        import schedule_evidence
+
+        result["adjacent_baseline"] = schedule_evidence.adjacent_bf16(
+            inputs, result, bf16_speed
+        )
     if any(k.endswith("_events") for k in inputs):
         import prompt_latency
 

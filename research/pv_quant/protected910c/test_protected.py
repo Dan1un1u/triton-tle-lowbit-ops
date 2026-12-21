@@ -28,6 +28,45 @@ class Integrity(unittest.TestCase):
             self.assertEqual(len(plans), n)
             self.assertEqual(sum(2 * k for _, k in plans), files)
 
+    def test_fresh_bf16_must_keep_the_identical_w8a8_pair(self):
+        import schedule_evidence
+
+        trials = ("boost_model", "boost_model_repeat")
+        data = {
+            "scheduled_bf16": {"fixed": [{"wall_s": 3.2}]},
+            "adjacent_base": {"fixed": [{"wall_s": 3.0}, {"wall_s": 3.1}]},
+            **{t: {} for t in trials},
+        }
+
+        def ref(time):
+            return {
+                "wall_s": {
+                    "bf16_ms": time,
+                    "guard_x": time / 2500,
+                    "frozen_x": time / 2700,
+                }
+            }
+
+        result = {
+            "edge_comparison": {t: {"bf16": ref(3200)} for t in trials},
+            "edge_schedule": {t: {} for t in trials},
+        }
+
+        def verify():
+            return schedule_evidence.adjacent_bf16(
+                data, result, lambda *args, **kwargs: ref(3050)
+            )
+
+        output = verify()
+        self.assertEqual(output["boost_model"]["wall_s"]["bf16_range_ms"], [3000, 3100])
+        result["edge_comparison"][trials[1]]["bf16"]["wall_s"]["guard_x"] = 1
+        with self.assertRaises(AssertionError):
+            verify()
+        result["edge_comparison"][trials[1]]["bf16"] = ref(3200)
+        data["adjacent_base"] = data["scheduled_bf16"]
+        with self.assertRaises(AssertionError):
+            verify()
+
     def test_final_profiles_bind_all_three_lengths(self):
         from verify_counters import expected
 

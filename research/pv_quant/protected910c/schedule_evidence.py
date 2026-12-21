@@ -247,6 +247,30 @@ def matched(
     return report
 
 
+def adjacent_bf16(inputs, result, check_bf):
+    """Recheck the complete configuration against a fresh FP model process."""
+    baseline = inputs["adjacent_base"]
+    assert baseline["fixed"] != inputs["scheduled_bf16"]["fixed"]
+    measured = {}
+    for key in ("boost_model", "boost_model_repeat"):
+        aligned = check_bf(
+            baseline, inputs[key], result["edge_schedule"][key], protection=True
+        )
+        for k, stats in aligned.items():
+            original = result["edge_comparison"][key]["bf16"][k]
+            for field in ("guard_x", "frozen_x"):
+                # The two normalizations must refer to the identical candidate.
+                ref_ms = original["bf16_ms"] / original[field]
+                assert abs(stats["bf16_ms"] / stats[field] - ref_ms) < 1e-7
+            samples = [1000 * row[k] for row in baseline["fixed"]]
+            stats["bf16_range_ms"] = [min(samples), max(samples)]
+            stats["reference_change_pct"] = 100 * (
+                stats["bf16_ms"] / original["bf16_ms"] - 1
+            )
+        measured[key] = aligned
+    return measured
+
+
 def split_prefill(summary):
     """An accounting identity between three medians; no overlapping pipes."""
     base, control = (summary[k]["prefill_s"] for k in ("frozen", "inner16"))
