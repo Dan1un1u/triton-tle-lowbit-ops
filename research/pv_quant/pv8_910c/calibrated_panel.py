@@ -83,7 +83,7 @@ TASK = """
                 end=sorted(get_workers(engine,"flagos_host_decode_status"),key=lambda z:z["rank"])
                 for rn,(prev,now) in enumerate(zip(start,end,strict=True)):
                     assert rn==prev["rank"]==now["rank"] and prev["active"]==now["active"]
-                    assert now["graph_fallbacks"]==prev["graph_fallbacks"]==0
+                    assert now["graph_fallbacks"] == prev["graph_fallbacks"] == {}
                     assert now["graph_calls"]-prev["graph_calls"]==127
                 assert len(end)==len(workers)==2
                 got=pv_ids.pop(label)

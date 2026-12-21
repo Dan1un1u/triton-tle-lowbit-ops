@@ -22,6 +22,16 @@ class CalibrationComparison(unittest.TestCase):
         self.assertIn("for forward in (False,True)", run.TASK)
         self.assertIn('assert len(got)==OUTPUT_TOKENS==128', run.TASK)
 
+    def test_decode_fallback_mapping(self):
+        # decode_host_compat.status returns a mapping of reasons to counts.
+        assertion = next(s.strip() for s in run.TASK.splitlines() if "graph_fallbacks" in s)
+        def check(previous, current):
+            exec(assertion, dict(prev={"graph_fallbacks":previous}, now={"graph_fallbacks":current}))
+        check({}, {})
+        for prev, now in [({}, {"fallback":1}), ({"fallback":1}, {"fallback":1}), (0, 0), ({}, 0)]:
+            with self.assertRaises(AssertionError):
+                check(prev, now)
+
     def test_direction(self):
         data = {"guard_proofs": [], "audit": [list(k)+[1e-6,1.,.001,.002,0,0] for k in audit.TRACKED]}
         orig = audit.extract_counts(data)

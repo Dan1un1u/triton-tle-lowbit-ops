@@ -263,7 +263,7 @@ def check_fixed_worker(arm, x, pv, table):
         assert w["mode"] == mode and len(w["hits"]) == len(want)
         assert set(map(tuple, w["hits"])) == want
     for w in x["host_workers"]:
-        assert w["verified_layers"] == 127 * 48 and w["graph_fallbacks"] == 0
+        assert w["verified_layers"] == 127 * 48 and w["graph_fallbacks"] == {}
     for w in x["fixed_decode_workers"]:
         assert w["replaced"] in (0, 128)
     assert 128 in [w["replaced"] for w in x["fixed_decode_workers"]]
