@@ -58,6 +58,61 @@ def stage_trial(m, stage, cfg, args, sources, replay, reports):
     shutil.copyfile(__file__, stage / "vector_pair.py")
 
 
+def control_source(cfg, op, ctx):
+    """The peer and the selected mixed trial must already share one object."""
+    import schedule_peer
+
+    assert cfg["all_documents"] and cfg["route_audit"] and cfg["shadow_guard"]
+    assert cfg["outer_eight"] and cfg["thresholds"] == "orbit"
+    name = schedule_peer.validate(op["config"], ctx)
+    assert op["completed"] and set(op["ranks"]) == {"0", "1"}
+    mid = ctx == 16384
+    trial = cfg["vector_trial"]["phase16" if mid else "phase"]
+    assert trial == {"name": name, "sha": op["sha256"]["pv8"]}
+    sha = op["sha256"]["inner16"]
+    assert len(sha) == 64 and sha not in (
+        trial["sha"],
+        cfg["inner_mid_sha" if mid else "inner_sha"],
+    )
+    for key in ("threshold_sha256", "page_source", "threshold_source"):
+        assert op["config"][key] == cfg[key]
+    for row in op["ranks"].values():
+        for case in ("normal", "stress", "boundary"):
+            proof = row[case]["inner16"]
+            assert (
+                proof["same_v2"] and proof["rejection_exact"] and not proof["flag_diff"]
+            )
+    return sha
+
+
+def stage_peers(m, stage, cfg, paths, replay, reports):
+    """Load rescheduled floating PV only in untimed document passes."""
+    peer = {}
+    for (tag, ctx), raw in zip((("peer", 32768), ("peer16", 16384)), paths):
+        root = Path(raw).resolve(strict=True)
+        assert reports in root.parents
+        source = (root / replay / "input" / "inner16.o").resolve(strict=True)
+        assert root in source.parents
+        sha = control_source(cfg, m.read(root / replay / "report.json"), ctx)
+        assert m.digest(source) == sha
+        target = stage / (tag + ".o")
+        shutil.copyfile(source, target)
+        assert m.digest(target) == sha
+        peer[tag] = sha
+    assert set(peer) == {"peer", "peer16"}
+    cfg["peer_control"] = peer
+
+
+def patch_peers(m, path):
+    old = '        binaries["phase16"] = Path("/mid-ab/phase16.o")'
+    m.replace_once(
+        path,
+        old,
+        old + '\n        binaries["peer"] = Path("/mid-ab/peer.o")'
+        '\n        binaries["peer16"] = Path("/mid-ab/peer16.o")',
+    )
+
+
 def patch(m, bench, dispatcher):
     """Keep the normal audit of all 144 calls, including the final layer."""
     m.replace_once(
@@ -110,11 +165,11 @@ def expected(cfg, mode, layer, ctx):
     return cfg["mid_sha" if mid else "sha"]
 
 
-def compare(shared, call, buf, context):
+def compare(shared, call, buf, context, *, floating=False):
     """Run adjacent to the original untimed shadow call, with identical pages."""
     import torch
 
-    tag = "phase16" if context == 16384 else "phase"
+    tag = ("peer" if floating else "phase") + ("16" if context == 16384 else "")
     trial = torch.empty_like(buf)
     # Avoid leaving an unwritten region equal by virtue of allocation reuse.
     trial.fill_(float("nan"))
@@ -142,14 +197,28 @@ def check_pair(cfg, proofs):
     assert cfg["outer_eight"] and cfg["thresholds"] == "orbit"
     assert sorted(p["rank"] for p in proofs) == [0, 1]
     layers = guard_policy.checked(cfg)
-    pairs = set()
+    pairs, protected = set(), set()
     for worker in proofs:
         for check in worker["checks"]:
             i, ctx = check["layer"], check["context"]
             if i in layers:
                 assert "vector_equal" not in check
+                if cfg.get("peer_control"):
+                    tag = "peer16" if ctx == 16384 else "peer"
+                    assert check.get("peer_equal") == cfg["peer_control"][tag]
+                    protected.add((worker["rank"], i, ctx))
+                else:
+                    assert "peer_equal" not in check
             else:
+                assert "peer_equal" not in check
                 assert check["vector_equal"] == expected(cfg, "trial", i, ctx)
                 pairs.add((worker["rank"], i, ctx))
+    if cfg.get("peer_control"):
+        assert protected == {
+            (rank, layer, ctx)
+            for rank in (0, 1)
+            for layer in layers
+            for ctx in (16384, 24576, 32768)
+        }
     assert len(pairs) == 2 * 40 * 3
     return len(pairs)

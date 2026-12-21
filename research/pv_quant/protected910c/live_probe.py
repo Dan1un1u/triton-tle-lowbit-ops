@@ -88,13 +88,18 @@ def _prepare(shared, state):
             names.extend(["control", "control16"])
         if CFG.get("paired_phases") or CFG.get("vector_trial"):
             names.extend(["phase", "phase16"])
+        if CFG.get("peer_control"):
+            names.extend(["peer", "peer16"])
         for name in names:
             if name == "pv16" and CFG["mid_sha"] == CFG["sha"]:
                 shared.links[name] = shared.links["pv"]
                 continue
             link = PagedInt8PVLink(shared.links[name], center.storage, scale)
             center.bind(
-                link, wide=(name in ("pv16", "control16", "phase16") or CFG["wide"])
+                link,
+                wide=(
+                    name in ("pv16", "control16", "phase16", "peer16") or CFG["wide"]
+                ),
             )
             shared.links[name] = link
     else:
@@ -251,10 +256,15 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
                 comparisons = phase_pair.compare(
                     CFG, shared, call, buf, output, flags, layer, context
                 )
-            if CFG.get("vector_trial") and layer not in CFG["float_layers"]:
+            if CFG.get("vector_trial") and (
+                layer not in CFG["float_layers"] or CFG.get("peer_control")
+            ):
                 import vector_pair
 
-                vector = vector_pair.compare(shared, call, buf, context)
+                floating = layer in CFG["float_layers"]
+                vector = vector_pair.compare(
+                    shared, call, buf, context, floating=floating
+                )
             if CFG.get("phase_grid"):
                 import phase_policy
 
@@ -355,9 +365,14 @@ def dispatch(shared, state, context, output, prepared, layer, rank, check):
     }
     if vector is not None:
         alternate, trial_flags, sha = vector
-        assert vector_pair.expected(CFG, "trial", layer, context) == sha
         vector_pair.exact(buf, candidate, alternate, trial_flags)
-        row["vector_equal"] = sha
+        if floating:
+            assert sha == CFG["peer_control"]["peer16" if context == 16384 else "peer"]
+            assert custom == ("control16" if context == 16384 else "control")
+            row["peer_equal"] = sha
+        else:
+            assert vector_pair.expected(CFG, "trial", layer, context) == sha
+            row["vector_equal"] = sha
     if phase_grid is not None:
         row["phase_grid"] = phase_grid
     if comparisons is not None:

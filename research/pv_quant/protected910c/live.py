@@ -1004,6 +1004,10 @@ def patch(m, stage, args, cfg):
             import phase_pair
 
             phase_pair.dispatch_config(m, d)
+            if cfg.get("peer_control"):
+                import vector_pair
+
+                vector_pair.patch_peers(m, d)
         if cfg.get("float_layers") and not args.document_check:
             patch_sensitive(
                 m, b, d, qa=bool(args.recall), last_float=47 in cfg["float_layers"]
@@ -1253,7 +1257,19 @@ def main():
         action="store_true",
         help="Use all 216 preselected reserve retrieval requests without changing the scoring rule.",
     )
+    cli.add_argument(
+        "--check-peer-control",
+        nargs=2,
+        metavar=("PEER_TAIL", "PEER_MID"),
+        help="Additionally check both FP16 schedules byte for byte on protected layers. Untimed only.",
+    )
     args = cli.parse_args()
+    if args.check_peer_control and not (
+        args.document_check and args.vector_trial and not args.rounds
+    ):
+        cli.error(
+            "--check-peer-control requires an untimed --document-check --vector-trial"
+        )
     if args.reserve_table and (
         args.recall != [0, 216]
         or args.longbench
@@ -1800,6 +1816,10 @@ def main():
             REPLAY,
             PROJECT / "reports",
         )
+        if args.check_peer_control:
+            vector_pair.stage_peers(
+                m, stage, cfg, args.check_peer_control, REPLAY, PROJECT / "reports"
+            )
     m.save(stage / "pv_config.json", cfg)
     shutil.copyfile(source / (args.name + ".o"), stage / "pv.o")
     shutil.copyfile(

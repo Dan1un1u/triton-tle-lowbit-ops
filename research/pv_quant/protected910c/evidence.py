@@ -2063,6 +2063,14 @@ def trial_evidence(inputs, result, key):
     assert cfg["thresholds"] == "orbit" and cfg["no_expand"]
     assert vector_pair.check_pair(cfg, d["pv_shadow"]) == 240
     assert bool(cfg.get("reserve_table")) == key.startswith("trial_reserve_")
+    if cfg.get("peer_control"):
+        assert key.endswith("_documents") and cfg["all_documents"]
+        assert set(cfg["peer_control"]) == {"peer", "peer16"}
+        for ctx in (16384, 24576, 32768):
+            tag = "peer16" if ctx == 16384 else "peer"
+            assert cfg["peer_control"][tag] == vector_pair.control_source(
+                cfg, inputs[f"peer_{ctx}"], ctx
+            )
     spec = cfg["vector_trial"]
     assert set(spec) == {"phase", "phase16"}
     evidence = {"schedule": spec, "sources": {}}
@@ -2108,6 +2116,12 @@ def trial_evidence(inputs, result, key):
         n = evidence["accuracy"]["prompts"]
         assert all(x["bit_exact_vector_calls"] == 240 for x in d["document_checks"])
         evidence["bit_exact_vector_calls"] = n * 240
+        if cfg.get("peer_control"):
+            assert all(
+                x["bit_exact_protected_calls"] == 48 for x in d["document_checks"]
+            )
+            evidence["bit_exact_protected_calls"] = n * 48
+            evidence["peer_control"] = cfg["peer_control"]
         spread = key.removesuffix("_documents") + "_layers"
         if spread in inputs:
             evidence["spread"] = layer_spread.verify(

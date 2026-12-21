@@ -799,6 +799,20 @@ class Integrity(unittest.TestCase):
                     checks.append(row)
             workers.append({"rank": rank, "checks": checks})
         self.assertEqual(vector_pair.check_pair(cfg, workers), 240)
+        extra = dict(cfg, peer_control={"peer": "fp", "peer16": "fp_wide"})
+        with self.assertRaises(AssertionError):
+            vector_pair.check_pair(extra, workers)
+        for worker in workers:
+            for row in worker["checks"]:
+                if row["layer"] in cfg["float_layers"]:
+                    row["peer_equal"] = "fp_wide" if row["context"] == 16384 else "fp"
+        self.assertEqual(vector_pair.check_pair(extra, workers), 240)
+        checks[0]["peer_equal"] = "fp"
+        with self.assertRaises(AssertionError):
+            vector_pair.check_pair(extra, workers)
+        for worker in workers:
+            for row in worker["checks"]:
+                row.pop("peer_equal", None)
         checks[8]["vector_equal"] = "wrong"
         with self.assertRaises(AssertionError):
             vector_pair.check_pair(cfg, workers)
@@ -1956,6 +1970,8 @@ class Integrity(unittest.TestCase):
                     args.longbench = False
                     args.recall = [0, 216]
                 cfg["vector_trial"] = {"phase": {"sha": "trial"}}
+                if args.document_check:
+                    cfg["peer_control"] = {"peer": "A", "peer16": "B"}
                 if not natural:
                     args.rounds = 24
             if choice_test:
@@ -2000,6 +2016,10 @@ class Integrity(unittest.TestCase):
                 d = (stage / "c8_live_joint.py").read_text()
                 for key in ("phase16", "phase"):
                     self.assertEqual(f'binaries["{key}"]' in d, paired_phases or vector)
+                for key in ("peer", "peer16"):
+                    self.assertEqual(
+                        f'binaries["{key}"]' in d, bool(cfg.get("peer_control"))
+                    )
                 if choice_test:
                     self.assertIn("choice_probe.finish", code)
                     self.assertIn("fixed-five-option-scores-v1", code)

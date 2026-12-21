@@ -233,6 +233,13 @@ def digest_case(row, cfg):
         import vector_pair
 
         out["bit_exact_vector_calls"] = vector_pair.check_pair(cfg, row["proofs"])
+        if cfg.get("peer_control"):
+            out["bit_exact_protected_calls"] = sum(
+                "peer_equal" in site
+                for worker in row["proofs"]
+                for site in worker["checks"]
+            )
+            assert out["bit_exact_protected_calls"] == 48
     if cfg.get("candidate_states"):
         out["candidate_forwards"] = sum(len(items) for items in groups.values())
     out["groups"] = {}
