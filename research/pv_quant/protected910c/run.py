@@ -254,7 +254,7 @@ def main():
     args.add_argument(
         "--peer-schedule",
         choices=list(wave_study.register()),
-        help="Apply one orbit schedule to pv8 and inner16 with --layer-order or --fixed-control.",
+        help="Use one orbit schedule for pv8 and inner16 in a layer-order, fixed-control or full-panel run.",
     )
     args.add_argument(
         "--vector-study",
@@ -271,15 +271,23 @@ def main():
     )
     opts = args.parse_args()
     if opts.peer_schedule:
+        full_panel = bool(
+            opts.panel
+            and opts.export_all
+            and not opts.extra_panels
+            and not opts.fixed_control
+            and not opts.layer_order
+        )
         if (
             opts.vector_study
+            or not opts.advance_tiles
             or opts.thresholds != "orbit"
             or opts.phase_controls
-            or bool(opts.layer_order) == bool(opts.fixed_control)
+            or sum(map(bool, (opts.layer_order, opts.fixed_control, full_panel))) != 1
         ):
             args.error(
-                "Use --peer-schedule with orbit and exactly one of --layer-order or --fixed-control, "
-                "without --phase-controls or --vector-study."
+                "Use --peer-schedule with orbit and exactly one of --layer-order, --fixed-control or "
+                "--panel --export-all, without --phase-controls or --vector-study."
             )
         peer = schedule_peer.describe([opts.peer_schedule], opts.context)
     if opts.layer_order:

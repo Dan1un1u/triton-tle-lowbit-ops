@@ -36,12 +36,106 @@ def compare_calls(doc, archived):
     return current, stats
 
 
-def collect(inputs, result):
+def exact_pair(inputs, result):
+    """Read back both actual production objects, including the FP16 protection arm."""
+    import schedule_peer
+    from evidence import summarize_selected
+
+    prefix = "edge_panel"
+    checks = {}
+    legal = set()
+    for fixture in ("real", "grid0", "grid1", "grid2"):
+        for tag, contexts in (("mid", [16384]), ("tail", [24576, 32768])):
+            key = f"{prefix}_{fixture}_{tag}"
+            refkey = f"orbit_{fixture}_{tag}"
+            legal.update([key, key + "_torch"])
+            if key not in inputs:
+                assert key + "_torch" not in inputs
+                continue
+            doc = inputs[key]
+            cfg = doc["config"]
+            base = inputs[refkey + "_panel"]
+            assert cfg["standalone_context"] is None and cfg["contexts"] == contexts
+            assert cfg["advance_tiles"] and cfg["export"] and cfg["export_all"]
+            assert not cfg.get("panel_trial") and not cfg["extra_panels"]
+            assert not cfg.get("fixed_control") and not cfg.get("phase_controls")
+            phase_pages.validate(cfg)
+            hashes = doc["sha256"]
+            for ctx in contexts:
+                source = f"boost_{ctx}"
+                authenticated = result["edge_schedule"][source]
+                op = inputs[source]
+                assert (
+                    schedule_peer.validate(op["config"], ctx) == authenticated["name"]
+                )
+                assert hashes == authenticated["hashes"] == op["sha256"]
+                for field in (
+                    "peer_schedule",
+                    "names",
+                    "thresholds",
+                    "threshold_sha256",
+                    "threshold_source",
+                    "center_sha256",
+                    "page_source",
+                    "overlap",
+                    "wide",
+                    "board",
+                    "ranks",
+                    "private",
+                ):
+                    assert cfg[field] == op["config"][field]
+            assert cfg["panel"] == base["config"]["panel"]
+            assert doc["completed"] and set(audit.panel(doc)) == set(contexts)
+            earlier = {at(row): row for row in base["records"]}
+            records = {at(row): row for row in doc["records"]}
+            assert records.keys() == earlier.keys() and len(records) == 96 * len(
+                contexts
+            )
+            for pos, row in records.items():
+                assert row["bitwise"] and earlier[pos]["bitwise"]
+                for k, prior in (("pv8", "prior8"), ("inner16", "prior16")):
+                    assert hashes[prior] == base["sha256"][prior]
+                    m = row["metrics"][k]
+                    prev = earlier[pos]["metrics"][k]
+                    assert m["same_v2"] and prev["same_v2"]
+                    assert m["matched_exact"] and m["common_fallback_exact"]
+                    assert m["flag_diff"] == m["route_diff"] == 0
+                    for field in ("l2", "sq_norm", "sq_error", "rejects"):
+                        assert m[field] == prev[field]
+            checks[key] = {"objects": hashes, "positions": len(records)}
+            if key + "_torch" in inputs:
+                rows = inputs[key + "_torch"]
+                old = {at(row): row for row in inputs[refkey + "_torch"]}
+                for row in rows:
+                    assert (
+                        row["thresholds"] == "orbit"
+                        and row["threshold_sha256"] == cfg["threshold_sha256"]
+                    )
+                    for metric in ("contract", "vs_c8", "row255_vs_c8"):
+                        assert math.isclose(
+                            row[metric]["l2"],
+                            old[at(row)][metric]["l2"],
+                            rel_tol=2e-5,
+                            abs_tol=1e-7,
+                        )
+                checks[key]["pytorch"] = summarize_selected(
+                    rows, records, doc, guard_policy.OUTER_EIGHT
+                )
+    assert all(k in legal for k in inputs if k.startswith(prefix + "_"))
+    if legal <= inputs.keys():
+        checks["combined"] = phase_audit.jointly_verified(inputs, prefix)
+        assert checks["combined"]["all"]["outputs"] == 1152
+        checks["model_runs"] = [
+            key for key in result["edge_schedule"] if key.startswith("boost_model")
+        ]
+    return checks
+
+
+def collect(inputs, result, *, prefix="scheduled_panel"):
     from evidence import summarize_selected
 
     out = {}
     active = {}
-    prefix = "scheduled_panel"
     valid_keys = set()
     for fixture in ("real", "grid0", "grid1", "grid2"):
         for tag, contexts in (("mid", [16384]), ("tail", [24576, 32768])):

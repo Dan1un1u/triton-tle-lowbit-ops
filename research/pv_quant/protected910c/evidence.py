@@ -1953,6 +1953,7 @@ def collect(inputs, complete):
         ("outer_qa", "outer_layer_qa", ("frozen", "guard")),
         ("orbit_qa", "trial_best_qa", ("frozen", "inner16", "guard")),
         ("trial_best_qa", "confirm_qa", ("frozen",)),
+        ("trial_best_qa", "actual_qa", ("frozen",)),
     ]
     for name in phase_pages.CHOICES[1:]:
         repeats.append(("outer_qa", name + "_qa", ("frozen", "inner16", "guard")))
@@ -2035,6 +2036,23 @@ def collect(inputs, complete):
 
         assert "peer_model_repeat" in result["matched_schedule"]
         result["confirm_quality"] = confirm_quality.collect(inputs, cross_check_model)
+    if any(k.startswith("boost_") for k in inputs):
+        import schedule_peer
+
+        result["edge_schedule"] = schedule_peer.collect(
+            inputs, result, counters, cross_check_model, group="boost"
+        )
+    if any(k.startswith("actual_") for k in inputs):
+        import confirm_quality
+
+        assert "boost_model_repeat" in result["edge_schedule"]
+        result["actual_quality"] = confirm_quality.collect(
+            inputs, cross_check_model, group="boost", prefix="actual"
+        )
+    if any(k.startswith("edge_panel_") for k in inputs):
+        import schedule_panel
+
+        result["edge_reference"] = schedule_panel.exact_pair(inputs, result)
     if any(k.startswith("scheduled_panel_") for k in inputs):
         import schedule_panel
 
@@ -2073,6 +2091,34 @@ def collect(inputs, complete):
     failures = {k[6:]: v for k, v in inputs.items() if k.startswith("abort_")}
     if failures:
         result["failed_prechecks"] = failures
+    if "trial_edges_repeat" in inputs:
+        import schedule_evidence
+
+        study = "trial_edges"
+        result["edge_validation"] = schedule_evidence.repeat(
+            inputs, result, bf16_speed, study=study, suffix="_edge"
+        )
+        covered = schedule_evidence.coverage(
+            inputs,
+            result,
+            study=study,
+            studies={
+                task: (study + "_" + task, n)
+                for task, (_, n) in schedule_evidence.STUDIES.items()
+            },
+        )
+        if covered:
+            result["edge_coverage"] = covered
+        if {"boost_model", "boost_model_repeat"} <= inputs.keys():
+            result["edge_comparison"] = schedule_evidence.matched(
+                inputs,
+                result,
+                bf16_speed,
+                study=study,
+                group="boost",
+                match="edge_schedule",
+                validation="edge_validation",
+            )
     if any(k.endswith("_events") for k in inputs):
         import prompt_latency
 
@@ -2093,14 +2139,17 @@ def trial_evidence(inputs, result, key):
     assert cfg["outer_eight"] and not cfg.get("guard_grid")
     assert cfg["thresholds"] == "orbit" and cfg["no_expand"]
     assert vector_pair.check_pair(cfg, d["pv_shadow"]) == 240
-    assert bool(cfg.get("reserve_table")) == key.startswith("trial_reserve_")
+    assert bool(cfg.get("reserve_table")) == key.startswith(
+        ("trial_reserve_", "trial_edges_reserve_")
+    )
     if cfg.get("peer_control"):
         assert key.endswith("_documents") and cfg["all_documents"]
         assert set(cfg["peer_control"]) == {"peer", "peer16"}
+        group = "boost" if key.startswith("trial_edges_") else "peer"
         for ctx in (16384, 24576, 32768):
             tag = "peer16" if ctx == 16384 else "peer"
             assert cfg["peer_control"][tag] == vector_pair.control_source(
-                cfg, inputs[f"peer_{ctx}"], ctx
+                cfg, inputs[f"{group}_{ctx}"], ctx
             )
     spec = cfg["vector_trial"]
     assert set(spec) == {"phase", "phase16"}

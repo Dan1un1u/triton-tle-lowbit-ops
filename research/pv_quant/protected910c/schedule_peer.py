@@ -201,10 +201,10 @@ def traffic(profiles, ctx):
     }
 
 
-def collect(inputs, result, counters, check_model):
+def collect(inputs, result, counters, check_model, *, group="peer"):
     report = {}
     for ctx in (16384, 24576, 32768):
-        key = f"peer_{ctx}"
+        key = f"{group}_{ctx}"
         if key not in inputs:
             continue
         op = inputs[key]
@@ -214,15 +214,15 @@ def collect(inputs, result, counters, check_model):
             assert set(item["profiles"]) == set(op["config"]["profile"])
             item["traffic"] = traffic(item["profiles"], ctx)
         report[key] = item
-    if {"peer_24576", "peer_32768"} <= report.keys():
-        assert report["peer_24576"]["hashes"] == report["peer_32768"]["hashes"]
-        assert report["peer_24576"]["name"] == report["peer_32768"]["name"]
+    if {f"{group}_24576", f"{group}_32768"} <= report.keys():
+        assert report[f"{group}_24576"]["hashes"] == report[f"{group}_32768"]["hashes"]
+        assert report[f"{group}_24576"]["name"] == report[f"{group}_32768"]["name"]
     for key in inputs:
-        if not key.startswith("peer_model"):
+        if not key.startswith(f"{group}_model"):
             continue
-        assert all(f"peer_{n}" in report for n in (16384, 24576, 32768))
+        assert all(f"{group}_{n}" in report for n in (16384, 24576, 32768))
         d = inputs[key]
-        mid, tail = inputs["peer_16384"], inputs["peer_32768"]
+        mid, tail = inputs[f"{group}_16384"], inputs[f"{group}_32768"]
         check_model(d, mid, tail)
         cfg = d["pv"]
         assert (
@@ -245,5 +245,5 @@ def collect(inputs, result, counters, check_model):
             assert model[field] == result["engine"][field]
         assert model["repeats_of_each_order"] >= 1
         report[key] = model
-    assert report.keys() == {k for k in inputs if k.startswith("peer_")}
+    assert report.keys() == {k for k in inputs if k.startswith(group + "_")}
     return report

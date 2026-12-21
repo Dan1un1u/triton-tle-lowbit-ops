@@ -142,6 +142,93 @@ class Integrity(unittest.TestCase):
                 else:
                     self.assertEqual(work, base)
 
+    def test_protected_pair_cannot_use_the_prior_float_binary(self):
+        import copy
+
+        import schedule_panel
+
+        kv = {"rank": 0, "layer": 0, "bitwise": True, "context": 16384}
+        metric = {
+            "l2": 0.001,
+            "sq_error": 1e-6,
+            "sq_norm": 1.0,
+            "rejects": 0,
+            "common_fallback_exact": True,
+            "matched_exact": True,
+            "flag_diff": 0,
+            "route_diff": 0,
+            "same_v2": True,
+        }
+        rows = [
+            kv
+            | {
+                "rank": r,
+                "layer": i,
+                "metrics": {"pv8": metric.copy(), "inner16": metric.copy()},
+            }
+            for r in (0, 1)
+            for i in range(48)
+        ]
+        hashes = {"pv8": "p", "inner16": "h", "prior8": "b", "prior16": "a"}
+        cfg = {
+            k: k
+            for k in (
+                "peer_schedule",
+                "names",
+                "thresholds",
+                "threshold_sha256",
+                "threshold_source",
+                "center_sha256",
+                "page_source",
+                "overlap",
+                "wide",
+                "board",
+                "ranks",
+                "private",
+            )
+        }
+        cfg.update(
+            standalone_context=None,
+            contexts=[16384],
+            advance_tiles=True,
+            export=True,
+            export_all=True,
+            extra_panels=[],
+            panel="case",
+        )
+        op = {"config": cfg, "sha256": hashes}
+        original = op | {"records": rows, "completed": True}
+        cur = copy.deepcopy(original)
+        inputs = {
+            "boost_16384": op,
+            "orbit_real_mid_panel": original,
+            "edge_panel_real_mid": cur,
+        }
+        result = {"edge_schedule": {"boost_16384": {"hashes": hashes, "name": "fast"}}}
+
+        def check():
+            return schedule_panel.exact_pair(inputs, result)["edge_panel_real_mid"][
+                "positions"
+            ]
+
+        with (
+            mock.patch("schedule_peer.validate", return_value="fast"),
+            mock.patch("phase_pages.validate"),
+        ):
+            self.assertEqual(check(), 96)
+            cur["sha256"]["inner16"] = "old"
+            with self.assertRaises(AssertionError):
+                check()
+            cur["sha256"]["inner16"] = "h"
+            cur["records"][-1]["metrics"]["inner16"]["same_v2"] = False
+            with self.assertRaises(AssertionError):
+                check()
+            cur["records"][-1]["metrics"]["inner16"]["same_v2"] = True
+            self.assertEqual(check(), 96)
+            cur["records"].pop()
+            with self.assertRaises(AssertionError):
+                check()
+
     def test_schedule_panel_requires_all_graph_outputs(self):
         import copy
 

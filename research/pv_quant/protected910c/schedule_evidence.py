@@ -77,11 +77,11 @@ def screen(run):
     }
 
 
-def repeat(inputs, result, check_bf):
+def repeat(inputs, result, check_bf, *, study="trial_best", suffix="_order"):
     """Join a fresh BF16 process to the matched, uninstrumented rerun."""
     import compare_speed
 
-    name = "trial_best_repeat"
+    name = study + "_repeat"
     chosen = result["scheduling"][name]
     d = inputs[name]
     bf = inputs["scheduled_bf16"]
@@ -104,14 +104,14 @@ def repeat(inputs, result, check_bf):
             if inputs[k]["config"].get("layer_order")
         ]
         assert candidates
-        preferred = [k for k in candidates if k.endswith("_order")]
+        preferred = [k for k in candidates if k.endswith(suffix)]
         (key,) = preferred or candidates
         sources.append(key)
     numbers = compare_speed.checked(d, [inputs[k] for k in sources])
     assert numbers["target"] == "trial" and numbers["object"] == chosen["schedule"]
     same = []
     for key, item in result["scheduling"].items():
-        if key.startswith("trial_best_"):
+        if key.startswith(study + "_"):
             assert item["schedule"] == chosen["schedule"]
         if item["schedule"] == chosen["schedule"]:
             same.append(key)
@@ -132,7 +132,7 @@ STUDIES = {
 }
 
 
-def coverage(inputs, result):
+def coverage(inputs, result, *, study="trial_best", studies=None):
     """Pool unique C8-fed prompts, keeping the extra retrieval set identifiable.
 
     The candidate is compared to the page implementation bit for bit, on
@@ -142,10 +142,12 @@ def coverage(inputs, result):
     import phase_audit
 
     data = result["scheduling"]
-    selected = data["trial_best_repeat"]["schedule"]
+    selected = data[study + "_repeat"]["schedule"]
+    if studies is None:
+        studies = STUDIES
     sources, subsets = {}, {}
     total = protected = 0
-    for name, (key, count) in STUDIES.items():
+    for name, (key, count) in studies.items():
         if key not in inputs:
             continue
         d, metrics = inputs[key], data[key]
@@ -176,8 +178,8 @@ def coverage(inputs, result):
     assert merged["cases"] == merged["distinct_inputs"] == total
     assert merged["tensors"] == total * 288
     return {
-        "covered_all_five": set(sources) == set(STUDIES),
-        "same_model": "trial_best_repeat",
+        "covered_all_five": set(sources) == set(studies),
+        "same_model": study + "_repeat",
         "bit_exact_mixed_calls": total * 240,
         "shared_fp16_calls": total * 48,
         "extra_bit_exact_protected_calls": protected,
@@ -187,16 +189,25 @@ def coverage(inputs, result):
     }
 
 
-def matched(inputs, result, check_bf):
+def matched(
+    inputs,
+    result,
+    check_bf,
+    *,
+    study="trial_best",
+    group="peer",
+    match="matched_schedule",
+    validation="scheduled_validation",
+):
     """Two separate process pairs. Compare each arm only with its own C8."""
     import compare_speed
 
-    selected = result["scheduling"]["trial_best"]["schedule"]
-    reference = inputs["trial_best"]["pv"]
-    modes = ("trial_best", "trial_best_repeat", "peer_model", "peer_model_repeat")
+    selected = result["scheduling"][study]["schedule"]
+    reference = inputs[study]["pv"]
+    modes = (study, study + "_repeat", group + "_model", group + "_model_repeat")
     assert inputs[modes[0]]["samples"] != inputs[modes[1]]["samples"]
     assert inputs[modes[2]]["samples"] != inputs[modes[3]]["samples"]
-    operators = [inputs[f"peer_{ctx}"] for ctx in (16384, 24576, 32768)]
+    operators = [inputs[f"{group}_{ctx}"] for ctx in (16384, 24576, 32768)]
     report = {}
     for key in modes:
         data = inputs[key]
@@ -211,11 +222,11 @@ def matched(inputs, result, check_bf):
             "layers",
         ):
             assert cfg[field] == reference[field]
-        if key.startswith("peer_"):
+        if key.startswith(group + "_"):
             assert cfg["sha"] == selected["phase"]["sha"]
             assert cfg["mid_sha"] == selected["phase16"]["sha"]
             assert all(cfg[k] != reference[k] for k in ("inner_sha", "inner_mid_sha"))
-            engine = result["matched_schedule"][key]
+            engine = result[match][key]
             summary = compare_speed.checked(data, operators)
             bf = check_bf(inputs["scheduled_bf16"], data, engine, protection=True)
             assert summary["target"] == "guard"
@@ -223,7 +234,7 @@ def matched(inputs, result, check_bf):
             assert cfg["vector_trial"] == selected
             assert all(cfg[k] == reference[k] for k in ("inner_sha", "inner_mid_sha"))
             engine = result["scheduling"][key]["model"]
-            ops = [inputs[k] for k in result["scheduled_validation"]["ordered_sources"]]
+            ops = [inputs[k] for k in result[validation]["ordered_sources"]]
             summary = compare_speed.checked(data, ops)
             bf = check_bf(inputs["scheduled_bf16"], data, engine)
             assert summary["target"] == "trial"
@@ -231,7 +242,7 @@ def matched(inputs, result, check_bf):
                 value["trial_x"] = value.pop("pv8_x")
         assert engine["repeats_of_each_order"] == 1
         report[key] = {"bf16": bf, "intervals": summary}
-        if key.startswith("peer_"):
+        if key.startswith(group + "_"):
             report[key]["prefill_breakdown"] = split_prefill(summary)
     return report
 
