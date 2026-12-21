@@ -27,6 +27,7 @@ class Integrity(unittest.TestCase):
                 "input_token_sha256": label,
                 "guard": {"correct": n, "exact": n == 8},
                 "frozen": {"correct": 7, "exact": False},
+                "inner16": {"correct": 6, "exact": False},
             }
 
         primary = [[record("a", n), record("b", 6)] for n in (6, 7, 8)]
@@ -35,6 +36,10 @@ class Integrity(unittest.TestCase):
         self.assertEqual(rates["correct_pp"]["n"], 4)
         self.assertAlmostEqual(rates["correct_pp"]["delta"], 0)
         self.assertAlmostEqual(rates["exact_pp"]["delta"], 100 / 3)
+        self.assertAlmostEqual(rates["guard_minus_inner16_correct_pp"]["delta"], 12.5)
+        first = prompt_scores([primary, reserve], first_only=True)
+        self.assertEqual(first["correct_pp"]["delta"], -3.125)
+        self.assertEqual(first["exact_pp"]["delta"], 25)
         for wrong in (primary[:2], primary + [primary[-1]], primary[:2] + [[]]):
             with self.assertRaises(AssertionError):
                 prompt_scores([wrong])

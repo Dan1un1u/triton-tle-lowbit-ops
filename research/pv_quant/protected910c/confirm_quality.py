@@ -108,8 +108,8 @@ def collect(inputs, check_model, *, group="peer", prefix="confirm"):
     return report
 
 
-def prompt_scores(groups):
-    """One pair per distinct prompt, even after repeated natural decoding."""
+def prompt_scores(groups, *, first_only=False):
+    """One pair per distinct prompt. Also retain the original single run."""
     pairs = {}
     for batch in groups:
         assert len(batch) == len(REPETITIONS)
@@ -118,16 +118,20 @@ def prompt_scores(groups):
             prompt = rows[0]["input_token_sha256"]
             assert prompt not in pairs
             assert all(r["input_token_sha256"] == prompt for r in rows)
-            pairs[prompt] = rows
+            pairs[prompt] = rows[:1] if first_only else rows
     out = {}
     for metric, budget in (("correct", 8), ("exact", 1)):
         rates = {}
-        for arm in ("guard", "frozen"):
+        for arm in ("guard", "frozen", "inner16"):
             rates[arm] = [
                 100 * sum(r[arm][metric] for r in rows) / (budget * len(rows))
                 for rows in pairs.values()
             ]
         out[metric + "_pp"] = audit.paired(rates["guard"], rates["frozen"], stat=fmean)
+        for a, b in (("guard", "inner16"), ("inner16", "frozen")):
+            out[f"{a}_minus_{b}_{metric}_pp"] = audit.paired(
+                rates[a], rates[b], stat=fmean
+            )
     return out
 
 
@@ -152,5 +156,6 @@ def repeat_retrieval(inputs, check_model):
         }
         batches.append(batch)
     if len(batches) == len(RETRIEVAL_SETS):
+        report["first"] = prompt_scores(batches, first_only=True)
         report["combined"] = prompt_scores(batches)
     return report
