@@ -3,7 +3,7 @@
 import math
 
 import audit
-import carry_study
+import edge_study
 import guard_policy
 import phase_audit
 import phase_pages
@@ -62,7 +62,7 @@ def collect(inputs, result):
             assert cfg["thresholds"] == "orbit" and cfg["export"] and cfg["export_all"]
             assert not cfg.get("phase_controls") and not cfg["extra_panels"]
             assert not cfg["diagnose"] and cfg["advance_tiles"]
-            carry_study.verify(cfg | {"standalone_context": max(contexts)})
+            edge_study.verify(cfg | {"standalone_context": max(contexts)})
             phase_pages.validate(cfg)
             for prop in (
                 "board",

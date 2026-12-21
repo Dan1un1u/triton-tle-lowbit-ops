@@ -8,7 +8,7 @@ from random import Random
 from statistics import median
 
 import audit
-import carry_study
+import edge_study
 import guard_policy
 import layer_order
 import phase_pages
@@ -108,7 +108,7 @@ def checked(d, ops):
             plans = layer_order.policies(base, names)
             name = "guard"
             if trial:
-                carry_study.verify(c)
+                edge_study.verify(c)
                 spec = trial["phase16" if mid else "phase"]
                 assert (
                     spec["name"] in names and op["sha256"][spec["name"]] == spec["sha"]

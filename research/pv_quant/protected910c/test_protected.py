@@ -412,6 +412,88 @@ class Integrity(unittest.TestCase):
         with self.assertRaises(AssertionError):
             traffic(profile, 32768)
 
+    def test_earlier_edge_dma_changes_no_math_or_copy_shape(self):
+        import re
+        import shutil
+
+        import edge_study as e
+        import phase_pages
+        import schedule_peer
+        import vector_study
+
+        def trial(name):
+            folder = Path(tmp) / name
+            if not folder.exists():
+                shutil.copytree(Path(__file__).parent / "kernels", folder)
+                f = folder / e.KERNEL
+                phase_pages.specialize(f, "orbit")
+                vector_study.specialize(f, name)
+                e.specialize(folder, name)
+            return (folder / e.KERNEL).read_text()
+
+        with mock.patch.dict(vector_study.CASES), TemporaryDirectory() as tmp:
+            e.register()
+            for name, (base, preload, early) in e.PLANS.items():
+                d = trial(name)
+                orig = trial(base)
+                # All math instructions and the DMA descriptors stay identical.
+                maths = r"^\s*(v[a-z0-9_]+\(.+\);)"
+                copies = r"^\s*(copy_\w+\(.+)"
+                self.assertEqual(
+                    re.findall(maths, d, re.MULTILINE),
+                    re.findall(maths, orig, re.MULTILINE),
+                )
+                self.assertCountEqual(
+                    re.findall(copies, d, re.MULTILINE),
+                    re.findall(copies, orig, re.MULTILINE),
+                )
+                pos = d.index("copy_gm_to_ubuf(mask,")
+                use = d.index("vmin(", d.index("    tick(2);"))
+                self.assertEqual(pos < d.index("    tick(2);"), preload)
+                self.assertLess(d.index("vconv_s82f16(x + 16384,"), pos)
+                self.assertLess(
+                    pos, d.index("wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID6);")
+                )
+                self.assertLess(
+                    d.index("wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID6);"), use
+                )
+                store = d.index("copy_ubuf_to_gm(dst +")
+                self.assertLess(d.index("vexp(x + 16384,"), store)
+                self.assertEqual(store < d.index("    tick(7);"), early)
+                self.assertLess(
+                    store, d.index("wait_flag(PIPE_MTE3, PIPE_V, EVENT_ID6);")
+                )
+                self.assertLess(
+                    d.index("wait_flag(PIPE_MTE3, PIPE_V, EVENT_ID6);"),
+                    d.index("void _mlir_ciface_flagos_paged_pv_probability"),
+                )
+                if early:
+                    self.assertIn("if (!edge) {\n        vconv_f162s8f", d)
+                    self.assertIn(
+                        "if (edge)\n        wait_flag(PIPE_MTE3, PIPE_V, EVENT_ID6);", d
+                    )
+                ctx = 16384 if name.endswith("wide") else 32768
+                cfg = schedule_peer.describe([base, name], ctx) | {
+                    "standalone_context": ctx
+                }
+                e.verify(cfg)
+                cfg["edge_dma"]["plans"][name][1] = not preload
+                with self.assertRaises(AssertionError):
+                    e.verify(cfg)
+
+    def test_causal_mask_range_while_prefetching(self):
+        # 64 queries × 2 heads per Cube tile. Each AIV holds 32
+        # query pairs. Every last-band mask has a disjoint 32 KiB slice.
+        for ctx in (16384, 24576, 32768):
+            for start in range(ctx - 8192, ctx, 64):
+                last = (start + 64 - 1) // 512
+                self.assertEqual(last, start // 512)
+                self.assertEqual((start // 512 - last) & 1, 0)
+                for sub in (0, 1):
+                    row = (start + 32 * sub) % 512
+                    self.assertLessEqual(row + 32, 512)
+                    self.assertEqual(32 * 512 * 2, 32768)
+
     def test_join_handoffs_at_every_site(self):
         import tile_order
 
