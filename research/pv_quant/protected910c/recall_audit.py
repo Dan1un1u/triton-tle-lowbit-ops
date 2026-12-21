@@ -66,6 +66,78 @@ def breakdown(doc, left, right):
     }
 
 
+def paired_changes(left, right, a, b):
+    """Measure run-to-run changes on a fixed set of prompts, not extra samples."""
+    assert len(left) == len(right) > 0
+    out = {
+        "requests": len(left),
+        "different_tokens": 0,
+        "different_parse": 0,
+        "different_score": 0,
+        "different_targets": 0,
+        "net_targets": 0,
+        "net_both_parsed": 0,
+        "net_one_parsed": 0,
+    }
+    for i, (x, y) in enumerate(zip(left, right)):
+        assert x["case"] == y["case"] == i
+        assert x["input_token_sha256"] == y["input_token_sha256"]
+        lrow, rrow = x[a], y[b]
+        for key in ("table_seed", "gold", "positions"):
+            assert lrow[key] == rrow[key]
+        for row in (lrow, rrow):
+            assert len(row["ordered"]) == len(row["gold"]) == 8
+            assert row["correct"] == sum(row["ordered"])
+            assert row["predicted"] or not row["correct"]
+        diff = lrow["output_token_sha256"] != rrow["output_token_sha256"]
+        if not diff:
+            assert lrow["predicted"] == rrow["predicted"]
+            assert lrow["ordered"] == rrow["ordered"]
+        reduced = bool(lrow["predicted"]) != bool(rrow["predicted"])
+        delta = lrow["correct"] - rrow["correct"]
+        out["different_tokens"] += diff
+        out["different_parse"] += reduced
+        out["different_score"] += delta != 0
+        out["different_targets"] += sum(
+            v != w for v, w in zip(lrow["ordered"], rrow["ordered"])
+        )
+        out["net_targets"] += delta
+        out["net_one_parsed" if reduced else "net_both_parsed"] += delta
+    return out
+
+
+def changes(inputs, names):
+    """Measure variation of unchanged controls and the paired substitution."""
+    from itertools import combinations
+
+    result = {"within": {}, "between_controls": {}}
+    for name in names:
+        rows = inputs[name]["retrieval"]
+        candidate = "trial" if name.startswith("trial_") else "guard"
+        result["within"][name] = paired_changes(rows, rows, candidate, "frozen")
+    for earlier, later in combinations(names, 2):
+        d, e = inputs[earlier], inputs[later]
+        for field in (
+            "config",
+            "physical_board",
+            "physical_devices",
+            "host_modes",
+            "prefill_swiglu_arms",
+            "attention_binaries",
+            "physical_attention_sha256",
+            "qkv_binary_sha256",
+            "prefill_down_binary",
+            "page_size",
+            "decode_graph_for_both_arms",
+        ):
+            assert d[field] == e[field]
+        assert len(d["retrieval"]) == len(e["retrieval"]) == 216
+        result["between_controls"][later + "_minus_" + earlier] = paired_changes(
+            e["retrieval"], d["retrieval"], "frozen", "frozen"
+        )
+    return result
+
+
 def repeats(inputs, result, names):
     assert len(names) == len(set(names)) > 0
     arms = list(vector_pair.ARMS)

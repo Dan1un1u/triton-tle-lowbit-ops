@@ -2075,10 +2075,16 @@ def collect(inputs, complete):
         )
         if runs:
             result["repeat_recall"] = recall_audit.repeats(inputs, result, runs)
+            primary = runs + [k for k in ("actual_recall",) if k in inputs]
+            result["primary_drift"] = recall_audit.changes(inputs, primary)
     if "reserve_bf" in inputs:
         import recall_audit
 
         result["reserve_check"] = recall_audit.reserve(inputs, result)
+        if "trial_reserve_recall" in inputs and "actual_reserve_recall" in inputs:
+            result["reserve_drift"] = recall_audit.changes(
+                inputs, ["trial_reserve_recall", "actual_reserve_recall"]
+            )
     if "trial_best_repeat" in inputs:
         import schedule_evidence
 

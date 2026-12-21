@@ -945,6 +945,52 @@ class Integrity(unittest.TestCase):
             self.assertEqual(recall.SEED, recall.PRIMARY)
             self.assertEqual(Path(recall.__file__).read_bytes(), code)
 
+    def test_retrieval_pairs_compare_target_positions_and_keep_unparsed_cases(self):
+        from copy import deepcopy
+
+        from recall_audit import paired_changes
+
+        hit = [True, False] * 4
+        p = {
+            "positions": list(range(8)),
+            "table_seed": 1,
+            "gold": list(range(8)),
+            "ordered": hit,
+            "correct": 4,
+            "predicted": ["100000"],
+            "output_token_sha256": "p",
+        }
+        q = {**p, "ordered": hit[::-1], "output_token_sha256": "q"}
+        miss = dict(
+            p,
+            ordered=[False] * 8,
+            correct=0,
+            predicted=[],
+            output_token_sha256="miss",
+        )
+        rows = [
+            {"case": i, "input_token_sha256": str(i), "a": p, "b": target}
+            for i, target in enumerate((p, q, miss))
+        ]
+        summary = paired_changes(rows, rows, "a", "b")
+        self.assertEqual(summary["net_one_parsed"], 4)
+        self.assertEqual(summary["net_both_parsed"], 0)
+        self.assertEqual(summary["net_targets"], 4)
+        self.assertEqual(summary["different_tokens"], 2)
+        self.assertEqual(summary["different_score"], 1)
+        self.assertEqual(summary["different_parse"], 1)
+        self.assertEqual(summary["different_targets"], 12)
+        other = deepcopy(rows)
+        other[0]["input_token_sha256"] = "other"
+        with self.assertRaises(AssertionError):
+            paired_changes(rows, other, "a", "b")
+        other = deepcopy(rows)
+        other[1]["b"]["output_token_sha256"] = "p"
+        with self.assertRaises(AssertionError):
+            paired_changes(rows, other, "a", "b")
+        with self.assertRaises(AssertionError):
+            paired_changes(rows, rows[:2], "a", "b")
+
     def test_retrieval_diagnostics_keep_the_numeric_contract(self):
         import random
 
