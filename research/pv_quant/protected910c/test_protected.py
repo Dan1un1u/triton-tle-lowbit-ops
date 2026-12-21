@@ -2020,6 +2020,48 @@ class Integrity(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 peer.fixed_pair(run, base, old)
 
+    def test_confirmation_requires_full_scoring_with_timed_objects(self):
+        import confirm_quality as c
+
+        same = {f: f for f in c.SAME}
+        objects = {k: k for k in ("sha", "mid_sha", "inner_sha", "inner_mid_sha")}
+        cfg = dict(
+            **objects,
+            thresholds="orbit",
+            no_expand=True,
+            outer_eight=True,
+            benchmark=None,
+            natural=False,
+            recall=None,
+        )
+        speed = same | {"completed": True, "pv": cfg}
+        for task, (bench, n, _) in c.RUNS.items():
+            current = cfg | {"recall": [0, n], "natural": True, "benchmark": bench}
+            if task == "reserve_recall":
+                current["reserve_table"] = True
+            data = same | {
+                "pv": current,
+                "completed": False,
+                "retrieval": [None] * n,
+                "retrieval_completed": True,
+            }
+            self.assertEqual(c.check_objects(data, speed, task), objects)
+            for k in objects:
+                with self.assertRaises(AssertionError):
+                    c.check_objects(data | {"pv": current | {k: "other"}}, speed, task)
+            with self.assertRaises(AssertionError):
+                c.check_objects(data | {"retrieval_completed": False}, speed, task)
+            with self.assertRaises(AssertionError):
+                c.check_objects(
+                    data
+                    | {"pv": current | {"reserve_table": task != "reserve_recall"}},
+                    speed,
+                    task,
+                )
+            data["retrieval"].pop()
+            with self.assertRaises(AssertionError):
+                c.check_objects(data, speed, task)
+
     def test_balanced_layer_order(self):
         import layer_order
 

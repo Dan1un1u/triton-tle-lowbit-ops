@@ -1274,11 +1274,25 @@ def main():
         args.recall != [0, 216]
         or args.longbench
         or args.continuation
-        or not args.vector_trial
+        or not (
+            args.vector_trial
+            or (
+                args.thresholds == "orbit"
+                and args.four_way
+                and args.outer_eight
+                and not args.rounds
+                and not args.document_check
+                and not args.guard_grid
+                and not args.score_grid
+                and not args.phase_grid
+            )
+        )
         or args.format_stress
         or args.paired_phases
     ):
-        cli.error("--reserve-table requires a complete --recall 0 216 scheduling run")
+        cli.error(
+            "--reserve-table requires --recall 0 216 with an orbit scheduling run or final eight-layer policy"
+        )
     if args.vector_trial and not (
         args.thresholds == "orbit"
         and args.outer_eight

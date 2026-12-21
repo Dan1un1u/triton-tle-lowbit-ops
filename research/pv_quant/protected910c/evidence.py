@@ -2027,6 +2027,11 @@ def collect(inputs, complete):
             result["scheduled_" + name] = fixed_replay(
                 inputs, name, "orbit", scheduled=True
             )
+    if any(k.startswith("confirm_") for k in inputs):
+        import confirm_quality
+
+        assert "peer_model_repeat" in result["matched_schedule"]
+        result["confirm_quality"] = confirm_quality.collect(inputs, cross_check_model)
     if any(k.startswith("scheduled_panel_") for k in inputs):
         import schedule_panel
 
