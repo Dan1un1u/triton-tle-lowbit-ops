@@ -80,6 +80,15 @@ def configure(m, stage, args, cfg, study):
     if study.free:
         import natural
         natural.install(m,bench,cfg)
+    if study.reduction:
+        import route_live
+        route_live.install(m,stage,bench,study,cfg)
+    if study.route_test:
+        import route_patch
+        route_patch.probe(m,stage,bench,study,cfg)
+    if study.localize:
+        import localize
+        localize.install(m,stage,bench,study,cfg)
     if study.workload:
         import workload
         workload.candidate(stage, bench, study.assets, study.workload, cfg)
@@ -125,6 +134,12 @@ def main():
     ap.add_argument("--io-pair",choices=("vector","triton"))
     ap.add_argument("--value-writer",nargs=2,metavar=("PILOT_REPORT","VARIANT"))
     ap.add_argument("--slots",action="store_true")
+    ap.add_argument("--reduction",nargs=3,metavar=("KIND","BIN_DIR","MEASUREMENTS"),
+                    help="Candidate-only ordered Prefill reduction after real-board checks")
+    ap.add_argument("--reduction-check",action="store_true",help="Recheck each layer on a QA request")
+    ap.add_argument("--route-range",action="store_true",help="Inspect every unrounded Down contribution")
+    ap.add_argument("--route-test",type=Path,help="Compare deterministic routing on the same operands")
+    ap.add_argument("--localize",action="store_true",help="Inspect layer repeatability on private inputs")
     ap.add_argument("--workload", choices=("forward","reverse"), help="Time 64 diverse 32K inputs")
     ap.add_argument("--free",action="store_true",help="Append 6 unforced greedy requests per arm")
     ap.add_argument("--fia",type=Path)
@@ -139,6 +154,21 @@ def main():
         ap.error("V ablation uses static scales and FP16 score handoff")
     if opts.table_pair and not (opts.projected and opts.part and opts.arms=="guard" and not opts.check_tokens):
         ap.error("Pair static tables in a dedicated non-timing run with --part and --arms guard")
+    if opts.reduction_check and (not opts.reduction or not opts.part or opts.arms!="guard"):
+        ap.error("Per-layer reduction checks require a dedicated candidate QA run")
+    if opts.reduction and (opts.route_test or opts.localize or opts.io_pair or opts.kv!="static"
+                           or opts.fia or opts.parts_shadow or opts.trace_only or opts.observe_segments
+                           or opts.table_pair or opts.check_tokens or not opts.value_writer
+                           or not opts.token_writer or not opts.slots or not opts.fp16_scores
+                           or not (opts.free or (opts.part and opts.arms=="guard"))):
+        ap.error("Ordered reduction requires both writers on wide scores and verified controls")
+    if opts.route_range and not opts.route_test:
+        ap.error("Use --route-range with --route-test")
+    if opts.localize and opts.route_test:
+        ap.error("Separate the two diagnostic requests")
+    if (opts.localize or opts.route_test) and (not opts.free or not opts.token_writer or not opts.value_writer or
+                          opts.io_pair or opts.workload or opts.fia or opts.projected or not opts.fp16_scores):
+        ap.error("Repeatability requires the two writers, A table and wide hand-off")
     if opts.workload and (not opts.free or opts.io_pair or opts.fia or opts.table_pair or not opts.fp16_scores):
         ap.error("Diverse workload requires --free, wide scores and one static plan")
     if opts.io_pair and not (opts.free and opts.value_writer and opts.token_writer and opts.slots and not opts.fia):

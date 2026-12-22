@@ -44,6 +44,23 @@ def check_cfg(data,board,native=False):
     else:
         assert board==data["physical_board"] and data["physical_devices"]==[board*2,board*2+1]
         pv=data["pv"]
+        if pv.get("reduction"):
+            from route_patch import PINS as route_binaries
+            plan=pv["reduction"]
+            assert route_binaries==plan["binaries"]
+            kind=plan["kind"]
+            assert data["prefill_down_for_guard"]==route_binaries[kind]!=data["prefill_down_binary"]
+            for trial in data.get("retrieval",[]):
+                rank_info=trial["reduction_workers"]
+                assert [w["rank"] for w in rank_info]==[0,1]
+                for w in rank_info:
+                    assert w["layers"]==list(range(48)) and w["kind"]==kind and w["binary"]==route_binaries[kind]
+                    checks=w["checks"]
+                    assert [z["layer"] for z in checks]==(list(range(48)) if plan["audit"] else [])
+                    for z in checks:
+                        assert z["second_run_equal"] and z["rows"]>=258
+                        assert max(z["torch_l2"],z["vs_fp32_tree"])<.01
+                        assert 0<=z["highest"]<3.4e38
         if pv.get("value_writer"):
             assert all(z["v_calls"]==z["v_layers"]==z["v_checked"]==48 for z in data["pv_shadow"])
         if pv.get("token_writer"):

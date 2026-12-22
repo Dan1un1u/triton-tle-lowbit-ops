@@ -113,7 +113,13 @@ def check_run(data, board, expected, arm):
         assert not pv.get("projected", {}).get("paired")
         sig = signature(data)
         assert sig["token"] and sig["value"] and sig["fp16"]
-        assert sig["scales"] == [KEY, VALUE if arm == "fused" else scale_pair.PROJECTED]
+        assert sig["scales"] == [
+            KEY,
+            scale_pair.PROJECTED if arm == "projected" else VALUE,
+        ]
+        assert ("reduction" in sig) == (arm == "ordered")
+        if arm == "ordered":
+            assert sig["reduction"][-1] is False
     times = {}
     for key, row in zip(order, data["multi"]):
         assert (row["task"], row["input_sha"]) == key and key not in times
@@ -129,6 +135,21 @@ def check_run(data, board, expected, arm):
             assert found == route
         times[key] = timing(metrics)
     return direction, times, sig, route
+
+
+def agreement(outputs):
+    assert set(outputs) == {"forward", "reverse"}
+    a, b = outputs["forward"], outputs["reverse"]
+    assert set(a) == set(b) and a
+    delta = {k: a[k] != b[k] for k in a}
+    return dict(
+        total=len(a),
+        different=sum(delta.values()),
+        different_by_task={
+            d: sum(v for k, v in delta.items() if k[0] == d)
+            for d in sorted({k[0] for k in a})
+        },
+    )
 
 
 def audit(opts):
@@ -155,19 +176,28 @@ def audit(opts):
     sets = {"bf16": opts.bf16, "fused": opts.fused}
     if opts.projected:
         sets["projected"] = opts.projected
+    if getattr(opts, "ordered", None):
+        sets["ordered"] = opts.ordered
     averaged = {}
     canonical = None
     for arm, labels in sets.items():
         launches = {}
+        outputs = {}
         report = result["arms"][arm] = dict(loads={})
         for tag in labels:
             data = read_run(pointer(opts.output, tag), tag)
             direction, times, sig, route = check_run(data, board, subsets, arm)
             assert direction not in launches
             launches[direction] = times
+            outputs[direction] = {
+                (x["task"], x["input_sha"]): x["metrics"]["output_token_sha256"]
+                for x in data["multi"]
+            }
             if sig:
                 models.add(data["config"]["model_config_sha256"])
                 base = dict(sig, scales=[KEY, VALUE])
+                if arm == "ordered":
+                    del base["reduction"]
                 if canonical is None:
                     canonical = base
                 assert base == canonical
@@ -178,6 +208,7 @@ def audit(opts):
             )
         assert set(launches) == set(w.DIRECTIONS)
         keys = w.ordered(subsets, "forward")
+        report["repeat_128"] = agreement(outputs)
         combined = averaged[arm] = {
             k: mean_times([run[k] for run in launches.values()]) for k in keys
         }
@@ -201,6 +232,7 @@ if __name__ == "__main__":
     cli.add_argument("--bf16", nargs=2, required=True)
     cli.add_argument("--fused", nargs=2, required=True)
     cli.add_argument("--projected", nargs=2)
+    cli.add_argument("--ordered", nargs=2)
     cli.add_argument("--save", type=Path, required=True)
     args = cli.parse_args()
     summary = audit(args)

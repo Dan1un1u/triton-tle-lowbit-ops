@@ -31,6 +31,14 @@ def proof(case, cfg, arm, trajectory):
         if cfg.get("value_writer"):
             assert w["v_calls"]==w["v_layers"]==(48 if arm=="guard" else 0)
             assert w["v_checked"]==48
+        if cfg.get("reduction"):
+            from route_patch import PINS
+            plan=cfg["reduction"]
+            assert not plan["audit"] and plan["binaries"]==PINS
+            action=arm=="guard"
+            assert w["reduction"]==dict(kind=plan["kind"] if action else None,
+                                       binary=PINS[plan["kind"]] if action else None,
+                                       layers=list(range(48)) if action else [],checks=[])
         hits=w["hits"]
         steps=[(i,c) for i in range(48) for c in layer_plan.LENGTHS]
         assert [(i,c) for i,c,_ in hits]==([] if arm=="frozen" else steps)

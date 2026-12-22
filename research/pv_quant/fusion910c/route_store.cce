@@ -1,0 +1,101 @@
+// Study three ways of completing the frozen 32K Down matrix tile.
+// Compiled only for the checked 64x256 Vector slice and 8 routes/token.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+template <typename Ptr, unsigned Rank>
+struct View {
+    Ptr allocated;
+    Ptr aligned;
+    int64_t offset;
+    int64_t sizes[Rank];
+    int64_t strides[Rank];
+};
+
+using Tile = View<__ubuf__ float *,2>;
+using Out = View<__gm__ float *,1>;
+using Ids = View<__gm__ int32_t *,1>;
+
+// Modes 1 and 2 receive the full assignment 8*t+slot. Mode 3 receives
+// the original token address t. Mode 4 uses a shared per-token binary exponent.
+extern "C" [aicore] __attribute__((always_inline))
+void _mlir_ciface_flagos_mte3_routed_store(Tile *src,Out *dest,Ids *route_ids,
+                                          int32_t first,int32_t col,int32_t rows) {
+    constexpr int width=256;
+    constexpr int hidden=2048;
+    if (rows<=0 || rows>64) return;
+    auto *keys=route_ids->aligned+route_ids->offset+first;
+    auto *base=dest->aligned+dest->offset+col;
+    auto *tile=src->aligned+src->offset;
+#if REDUCE_MODE == 3 || REDUCE_MODE == 4
+    // FP32 scratch at [0,65536). The last foreign region in the pinned
+    // MLIR ends at 106496, with 192 KiB total UB for this target.
+    auto *codes=reinterpret_cast<__ubuf__ int32_t *>(114688);
+    set_mask_norm();
+    set_vector_mask(0,~uint64_t(0));
+#if REDUCE_MODE == 3
+    // Rejected fixed format. Only for reproducing the range diagnostic.
+    // A signed sum of eight clamped values always fits, in every order.
+    // +/- (2^28 - 16) is exactly representable in binary32.
+#pragma unroll
+    for(int i=0;i<2;++i){
+        int begin=i*8192;
+        vmuls(tile+begin,tile+begin,1048576.f,128,1,1,8,8);
+    }
+    pipe_barrier(PIPE_V);
+#pragma unroll
+    for(int i=0;i<2;++i){
+        int begin=i*8192;
+        vmaxs(tile+begin,tile+begin,-268435440.f,128,1,1,8,8,false,false);
+    }
+    pipe_barrier(PIPE_V);
+#pragma unroll
+    for(int i=0;i<2;++i){
+        int begin=i*8192;
+        vmins(tile+begin,tile+begin,268435440.f,128,1,1,8,8,false,false);
+    }
+    pipe_barrier(PIPE_V);
+#else
+    // Bound computed once per token from the original eight route scales
+    // and the largest layer weight scale. V conversion is the only extra pass.
+    static_assert(REDUCE_MODE==4, "Unrecognized route reduction");
+#endif
+#pragma unroll
+    for(int i=0;i<2;++i){
+        int begin=i*8192;
+        vconv_f322s32r(codes+begin,tile+begin,128,1,1,8,8);
+    }
+    set_flag(PIPE_V,PIPE_MTE3,EVENT_ID1);
+    wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID1);
+    set_vector_mask(~uint64_t(0),~uint64_t(0));
+    set_atomic_add();
+    set_atomic_s32();
+    for(int i=0;i<rows;++i){
+        int t=keys[i];
+        if(static_cast<unsigned>(t)<32768u)
+            copy_ubuf_to_gm(reinterpret_cast<__gm__ int32_t *>(base)+t*hidden,
+                            codes+i*width,0,1,32,0,0);
+    }
+#elif REDUCE_MODE == 1 || REDUCE_MODE == 2
+#if REDUCE_MODE == 2
+    set_atomic_add();
+    set_atomic_f32();
+#else
+    set_atomic_none();
+#endif
+    for(int i=0;i<rows;++i){
+        int k=keys[i];
+        if(static_cast<unsigned>(k)<262144u){
+            // Single writes to 8 outputs, or two contributions to each
+            // of 4 initially zero buffers. Each pair has one true add.
+            int plane=(k & 7)>>(REDUCE_MODE-1);
+            int target=(k>>3)+plane*32768;
+            copy_ubuf_to_gm(base+target*hidden,tile+i*width,0,1,32,0,0);
+        }
+    }
+#else
+#error Unknown mode
+#endif
+    pipe_barrier(PIPE_MTE3);
+    set_atomic_none();
+}

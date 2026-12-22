@@ -114,7 +114,11 @@ def signature(report):
     cfg=report["pv"]
     policy=cfg.get("fusion_policy", {})
     variants={str(c):[p["sha"],p["recipe"]] for c,p in policy.get("series",{}).items()}
-    return dict(layers=cfg["float_layers"],orbit=policy.get("keep_orbit",[]),
+    reduction={}
+    if cfg.get("reduction"):
+        z=cfg["reduction"]
+        reduction=dict(reduction=[z["kind"],z["binaries"][z["kind"]],z["worker"],z["audit"]])
+    return dict(**reduction,layers=cfg["float_layers"],orbit=policy.get("keep_orbit",[]),
                 extra=policy.get("extra_fp",[]),fp16=policy.get("fp16_scores",False),
                 calibration=cfg["fusion"]["calibration"],
                 scales=cfg.get("fixed_kv",{}).get("scales",[]),variants=variants,

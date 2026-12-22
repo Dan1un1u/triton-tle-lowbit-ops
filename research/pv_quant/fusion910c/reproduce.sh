@@ -79,6 +79,10 @@ PY
 variant() {
     case "$1" in
         base) args=() ;;
+        reduce_scaled|reduce_tree|reduce_pair)
+            require_writers
+            variant both
+            args+=(--reduction "${1#reduce_}" "$D/build_route/obj" "$(cat route_probe.path)") ;;
         projected)
             variant both
             args+=(--projected "$D/scales/projected.json") ;;
@@ -116,6 +120,44 @@ case "$1" in
         ;;
     bf)
         evidence "$2" RESULT "" python3 "$B/bf16_recall.py" --board "$BOARD" --private --timing
+        ;;
+    route_localize)
+        require_writers
+        variant both
+        study layers "${args[@]}" --free --localize
+        python3 "$F/down_evidence.py" layers --input "$(cat layers.path)" --board "$BOARD" --save layers.json
+        ;;
+    route_build)
+        image=local/flagos-qwen3-int8:ascend-flagtree-2507
+        [[ $(docker image inspect --format '{{.Id}}' "$image") == sha256:30420ed54a8846e18309d73d09fd14e7319660d12660a576689999cae0c0c95a ]]
+        frozen=$(cd "$B"; python3 -c 'import run; print(run.FROZEN)')
+        hf=$frozen/profile-32k-prefill-down-fp16-handoff-build-v1
+        test -s "$hf/half.mlir"
+        mkdir "$D/build_route"
+        docker run --rm --runtime=runc --network none --pull=never --ipc private --cpus 4 \
+            -v "$F:/src:ro" -v "$hf:/base:ro" -v "$D/build_route:/tmp/build" --entrypoint /bin/bash "$image" -c '
+                set -eo pipefail
+                source /usr/local/Ascend/cann-9.0.0/set_env.sh
+                bash /src/build_route.sh /tmp/build/obj'
+        ;;
+    route_range)
+        require_writers
+        variant both
+        study route_range "${args[@]}" --free --route-test "$D/build_route/obj" --route-range
+        python3 "$F/down_evidence.py" range --input "$(cat route_range.path)" --board "$BOARD" --save route_range.json
+        ;;
+    route_probe)
+        require_writers
+        variant both
+        study route_probe "${args[@]}" --free --route-test "$D/build_route/obj"
+        python3 "$F/down_evidence.py" probe --input "$(cat route_probe.path)" --board "$BOARD" --save route_probe.json
+        ;;
+    route_check)
+        [[ $2 == reduce_scaled || $2 == reduce_tree || $2 == reduce_pair ]]
+        variant "$2"
+        study "$2-check" "${args[@]}" --arms guard --reduction-check \
+            --part lookup:2:0:1 --part long:0:0:1 --part fresh:0:0:1 --part fresh:8:0:1
+        python3 "$F/down_evidence.py" audit --input "$(cat "$2-check.path")" --board "$BOARD" --save "$2-check.json"
         ;;
     build_host)
         image=local/flagos-qwen3-int8:ascend-flagtree-2507
@@ -265,6 +307,7 @@ PY
             wide) mode=guard; variant wide ;;
             fused) require_writers; mode=paired; variant both ;;
             retained) require_writers; mode=guard; variant narrow_io ;;
+            reduce_*) mode=guard; variant "$2" ;;
             projected) require_writers; mode=guard; variant projected; args+=(--table-pair) ;;
             *) echo "Unknown arm $2" >&2; exit 2 ;;
         esac

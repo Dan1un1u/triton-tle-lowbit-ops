@@ -450,5 +450,72 @@ class Workload(unittest.TestCase):
             a.check_run(report,2,rows,"bf16")
 
 
+class ReductionControls(unittest.TestCase):
+    def test_reduction_must_match_both_workers_and_all_48_layers(self):
+        from route_patch import PINS
+        cfg=plan()
+        cfg["reduction"]=dict(kind="scaled",binaries=dict(PINS),audit=False)
+        row=trial("guard",cfg)
+        for info in row["pv_workers"]:
+            info["reduction"]=dict(kind="scaled",binary=PINS["scaled"],layers=list(range(48)),checks=[])
+        timing.proof(row,cfg,"guard","yes")
+        leaf=row["pv_workers"][1]["reduction"]
+        for name,bad in (("binary",PINS["pair"]),("layers",list(range(47))),("checks",[1]),("kind","pair")):
+            old=leaf[name]
+            leaf[name]=bad
+            with self.assertRaises(AssertionError):
+                timing.proof(row,cfg,"guard","yes")
+            leaf[name]=old
+        ctrl=trial("orbit8",cfg)
+        for info in ctrl["pv_workers"]:
+            info["reduction"]=dict(kind=None,binary=None,layers=[],checks=[])
+        timing.proof(ctrl,cfg,"orbit8","yes")
+        ctrl["pv_workers"][0]["reduction"]=leaf
+        with self.assertRaises(AssertionError):
+            timing.proof(ctrl,cfg,"orbit8","yes")
+
+    def test_greedy_order_agreement_uses_matched_requests(self):
+        from workload_audit import agreement
+        f={("long","x"):"x",("records","r"):"y"}
+        r={("records","r"):"w",("long","x"):"x"}
+        stats=agreement(dict(forward=f,reverse=r))
+        self.assertEqual(stats,dict(total=2,different=1,different_by_task=dict(long=0,records=1)))
+        del r["long","x"]
+        with self.assertRaises(AssertionError):
+            agreement(dict(forward=f,reverse=r))
+
+    def test_shifted_bound(self):
+        from route_math import BASE_LIMIT, PAD, base_exponent, MAX_SHIFT
+        for weight in (0.000005,.0004,.004,.008,.03,1.,100.):
+            q=base_exponent(weight)
+            for e in range(-38,10):
+                gain=min(MAX_SHIFT,q-e)
+                worst=BASE_LIMIT*PAD*weight*(2**(e+1))*2**gain
+                self.assertLess(8*(worst+0.5),2**31)
+        with self.assertRaises(AssertionError):
+            base_exponent(float("nan"))
+
+    def test_routed_store_limits(self):
+        import itertools
+        from struct import pack,unpack
+        def f32(q):
+            return unpack("<f",pack("<f",q))[0]
+        # Exact extrema under all possible prefix sums of up to eight routes.
+        bound=2**28-16
+        self.assertEqual(bound,f32(bound))
+        for values in itertools.product((-bound,bound),repeat=8):
+            self.assertTrue(-2**31<=sum(values)<2**31)
+        # A test where naive FP32 addition is order-dependent.
+        values=[f32(v) for v in (1,1.e-8,-1,0.00001)]
+        def accum(xs):
+            t=0
+            for x in xs:
+                t=f32(t+x)
+            return t
+        perms=list(itertools.permutations(values))
+        self.assertGreater(len({accum(xs) for xs in perms}),1)
+        self.assertEqual(len({sum(round(x*2**20) for x in xs) for xs in perms}),1)
+
+
 if __name__=="__main__":
     unittest.main()
