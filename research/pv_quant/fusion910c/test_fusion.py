@@ -66,6 +66,13 @@ class Dispatch(unittest.TestCase):
         values=[81934062,2026122100,*seeded.SEEDS]
         self.assertTrue(all(abs(a-b) >= 216 for i,a in enumerate(values) for b in values[i+1:]))
 
+    def test_writer_trial(self):
+        import writer_trial
+        const=writer_trial.estimate([.5]*24,n=200)
+        self.assertEqual(const,dict(paired_ms=.5, positive=24, interval=[.5,.5]))
+        self.assertEqual(writer_trial.estimate([-1,1]*12,n=200)["paired_ms"],0.0)
+        self.assertEqual(writer_trial.estimate([-1,1]*12,n=200)["positive"],12)
+
     def test_profile_writer(self):
         steps=[(i,2,"fusion_token_32","0") for i in range(48)]
         self.assertEqual(device_report.writer_profile(steps,False,True)["total_us"],96)

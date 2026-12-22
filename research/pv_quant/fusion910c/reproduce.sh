@@ -129,6 +129,14 @@ case "$1" in
                 ;;
         esac
         ;;
+    writer_ab)
+        require_writers
+        variant both
+        study oldFirst "${args[@]}" --free --io-pair triton
+        study newFirst "${args[@]}" --free --io-pair vector
+        python3 "$F/writer_trial.py" --output "$D" --board "$BOARD" \
+            --labels oldFirst newFirst --save writer-graphs.json
+        ;;
     writers)
         source_files=$(dirname "$(dirname "$(dirname "$(cat "$2.path")")")")/w8a8-input
         test -s "$source_files/c8_prefill_source.py"

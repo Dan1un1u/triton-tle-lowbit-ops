@@ -80,6 +80,9 @@ def configure(m, stage, args, cfg, study):
     if study.free:
         import natural
         natural.install(m,bench,cfg)
+    if study.io_pair:
+        import writer_trial
+        writer_trial.install(m,bench,cfg,study.io_pair)
     if study.trace_only:
         import model_trace
         model_trace.patch(m,stage,bench,cfg)
@@ -111,6 +114,7 @@ def main():
     ap.add_argument("--decode-writer",type=Path,help="Passed isolated decode-writer report")
     ap.add_argument("--token-writer",type=Path)
     ap.add_argument("--check-tokens",action="store_true")
+    ap.add_argument("--io-pair",choices=("vector","triton"))
     ap.add_argument("--value-writer",nargs=2,metavar=("PILOT_REPORT","VARIANT"))
     ap.add_argument("--slots",action="store_true")
     ap.add_argument("--free",action="store_true",help="Append 6 unforced greedy requests per arm")
@@ -119,6 +123,8 @@ def main():
     opts = ap.parse_args()
     if opts.fp16_scores and (opts.variant or not opts.mid_variant or opts.mid_mode!="mixed"):
         ap.error("--fp16-scores requires a single 16K candidate and matching 24K/32K evidence")
+    if opts.io_pair and not (opts.free and opts.value_writer and opts.token_writer and opts.slots and not opts.fia):
+        ap.error("Writer trial needs --free, both writers and --slots without FIA overrides")
     if opts.check_tokens and not (opts.part and opts.token_writer):
         ap.error("Cache verification requires a dedicated task run")
     if opts.free and (opts.trace_only or opts.fia_trial or opts.part or opts.kv!="static" or opts.observe_segments):

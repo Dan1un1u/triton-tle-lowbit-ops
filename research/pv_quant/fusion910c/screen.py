@@ -220,8 +220,13 @@ def run_job(root):
         for n,item in r["stats"].items():
             name = rec["config"]["variants"].get(n, {"name":n})["name"]
             delta = statistics.median(a-b for a,b in zip(r["times"]["pv8"], r["times"][n]))
-            print(key, name, round(item["ms"],4), "saved_us", round(1000*delta,2),
-                  "l2%", round(100*item["l2"],4), "B", item.get("same_as_b", "-"),
+            check = r.get("normal", {}).get(n)
+            local_error = (f"{100*check['error']['l2']:.4f}% vs {check['reference']}"
+                           if check is not None else "n/a")
+            print(key, name, round(item["ms"],4), "saved_vs_B_us", round(1000*delta,2),
+                  "PV_L2_same_score", local_error,
+                  "legacy_C8_L2_pct", round(100*item["l2"],4),
+                  "bitwise_B", item.get("same_as_b", "-"),
                   "flags", item["rejects"], flush=True)
     print("RESULT", replay / "report.json", flush=True)
 
