@@ -359,6 +359,24 @@ class Workload(unittest.TestCase):
         import workload as w
         return {ds:{f"{ds}-{i:02}":0 for i in range(22,-1,-1)} for ds in w.SETS}
 
+    def test_no_mismatched_table_repeats(self):
+        import table_repeat as check
+        import tables
+        import scale_pair
+        original=dict(scales=[tables.KEY,tables.VALUE],fp16=True,token="t",value="v",plan=[0,1])
+        projected=dict(original,scales=[tables.KEY,scale_pair.PROJECTED])
+        check.verify_policy(projected,original)
+        for wrong in (dict(projected,plan=[0,2]),dict(projected,token="u"),original):
+            with self.assertRaises(AssertionError):
+                check.verify_policy(wrong,original)
+        rows={"fused":{"a":1},"native":{"a":1}}
+        out={"fused":{},"native":{}}
+        with self.assertRaises(AssertionError):
+            check.combine(out,rows,"fused",{"a"})
+        check.combine(out,rows,"fused",set())
+        with self.assertRaises(AssertionError):
+            check.combine(out,rows,"fused",set())
+
     def test_forward_reverse_are_hash_balanced(self):
         import workload as w
         rows=self.rows()

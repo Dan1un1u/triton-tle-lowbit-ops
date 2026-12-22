@@ -156,3 +156,14 @@ python3 "$F/workload_audit.py" --output "$D" --board "$BOARD" --native-root "$D"
 ```
 
 汇总先对同一输入的两次生成取平均，再按耗时总和的比值计算加速。另报达到 1.5× 的请求数。按任务分层、每个输入成对抽取 5000 次。该样本与下游题集相交，仅扩大时延对照的输入范围，不增加独立答题样本数。
+
+## 两块板上复核完全相同的融合配置
+
+两块板各用一个目录和自己的原生 W8A8 结果。在第一块板跑 `score fused`、`extra` 和 `timing both fused1`，在第二块板跑可选 V 静态表对照的全部步骤。这里专门取第二块板中装回 A 表的每次回答，逐一核对两个 rank 的表、二进制和写页配置与第一块板一致。先算每块板与本板原生 W8A8 的差，再按同题两次生成汇总。
+
+```bash
+python3 "$F/table_repeat.py" --root "$FIRST" --board "$FIRST_BOARD" --extra "$FIRST/extra" \
+  --other "$D" --other-board "$BOARD" --other-extra "$D/extra" \
+  --primary-timing "$(cat "$FIRST/fused1.path")" --other-timing "$(cat "$D/fused1.path")" \
+  --save "$D/production-repeat.json"
+```
