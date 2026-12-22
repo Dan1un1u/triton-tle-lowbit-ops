@@ -34,3 +34,32 @@ python3 -B answer_positions.py --mode squad
 - 同进程四路轮换，每路单独完成真实的 128 步生成，记录每个 rank 的图重放次数和 48 层派发。四路是同表 C8、分层 PV、一次相同分层 PV 的重复以及末尾 64 查询恢复 C8 输出的诊断。重复用于估计同配置答案的自然波动。只加载一次固定 K/V 表。
 - 诊断版仅在 32K 尾块多运行一次相同输入的 C8。每层最后 64 行选择 C8 对应结果，前 8,128 行仍用分层 PV。按两个 rank 各 48 层核对覆盖范围、C8 对象摘要、有效值以及覆盖后逐位一致。16K 和 24K 不变，首个 8K 和 Decode 都不改。诊断会展开 V 和重复计算整个尾块，不用它给出任何速度结论。
 - 主要看末尾恢复相对两次分层的平均严格匹配与词级 F1 变化，同时报告两次分层相互差值和同表 C8。先观察两个题库的方向是否一致、与同版本波动的大小关系，再判断这个位置值得单独开发与否。题目数有限，不把探索性结果写入正式 W8A8 成绩。
+
+## 复跑末尾查询诊断
+
+按[新题手册](HELD_OUT.md)的方式准备一个新的研究目录。沿用已生成的 `fresh_live.py` 和相同的静态表。从该目录启动[诊断脚本](suffix_live.py)，使用的是原题目录 `data_short`。诊断只在每次新建的临时副本内生效。程序先核对原始 C8 文件、混合版本和宿主脚本的摘要，再将末尾查询调整及计数检查写进这次实验的独立副本。两次分层 PV 的实现完全相同。所有时延都排除在主表外。
+
+在[运行手册](RUNBOOK.md)的会话中，`src` 指研究代码目录，`n0` 与 `n8` 是[原生短答](NATIVE.md)两份原始 `native.json`。为保护已归档记录，下列命令使用新目录并在其中导出匿名结果。
+
+```bash
+set -eu
+probe="$out/suffix"
+mkdir "$probe"
+cp -R "$out/fresh_runner" "$probe/run"
+cp "$src/suffix_live.py" "$probe/run/"
+cd "$src"
+for i in 0 7 8 15; do
+    block=$(printf '%02d' "$i")
+    label="suffix_$block"
+    if ((i<8)); then control="$n0"; else control="$n8"; fi
+    run_case "$label" "$probe/run/suffix_live.py" \
+        "$out/key_trial/dev_k.json" "$out/value_trial/dev_scale.json" \
+        primary "$three" "$six" --mid "$middle" --board "$board" --no-expand \
+        --rounds 0 --natural --longbench "$data_short/block$block.json"
+    python3 -B suffix_audit.py --folder "$probe/evidence" --block "$i" \
+        --native "$control" --candidate "$(field PAIRED "$label")/c8-result.json"
+done
+python3 -B suffix_audit.py --folder "$probe/evidence"
+```
+
+复用档案时直接运行 `python3 -B suffix_audit.py`。对新基线重新实验需在独立工作区生成配套的原生、固定标定和四路结果。脚本会检查原生成绩的文件摘要和参与对照的任务清单，不能把别次启动的分数混入原样本。
