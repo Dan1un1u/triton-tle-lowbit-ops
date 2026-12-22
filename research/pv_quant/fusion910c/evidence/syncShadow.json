@@ -1,0 +1,107 @@
+{
+  "all": {
+    "matched_pv": {
+      "at_or_above_1pct": 0,
+      "median": 0.0035645458847284317,
+      "n": 468576,
+      "p99": 0.004222978837788105,
+      "worst": 0.006260992959141731
+    }
+  },
+  "by_arm": {
+    "floating": {
+      "matched_pv": {
+        "at_or_above_1pct": 0,
+        "median": 0.0033239031909033656,
+        "n": 78096,
+        "p99": 0.0036687019746750593,
+        "worst": 0.003686636220663786
+      }
+    },
+    "orbit": {
+      "matched_pv": {
+        "at_or_above_1pct": 0,
+        "median": 0.003591167274862528,
+        "n": 390480,
+        "p99": 0.004250481724739075,
+        "worst": 0.006260992959141731
+      }
+    }
+  },
+  "by_context": {
+    "16384": {
+      "matched_pv": {
+        "at_or_above_1pct": 0,
+        "median": 0.0035607272293418646,
+        "n": 156192,
+        "p99": 0.004221562296152115,
+        "worst": 0.0057875425554811954
+      }
+    },
+    "24576": {
+      "matched_pv": {
+        "at_or_above_1pct": 0,
+        "median": 0.0035722112515941262,
+        "n": 156192,
+        "p99": 0.004245588555932045,
+        "worst": 0.006239763461053371
+      }
+    },
+    "32768": {
+      "matched_pv": {
+        "at_or_above_1pct": 0,
+        "median": 0.0035613462096080184,
+        "n": 156192,
+        "p99": 0.004199150018393993,
+        "worst": 0.006260992959141731
+      }
+    }
+  },
+  "changed_flags": 3,
+  "config": {
+    "calibration": "static",
+    "controls": [
+      "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+      "50e1d43da90c0343049ad7e7a66428ea6ba9264b73073102cda9eea4e656084b",
+      "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+      "06e39828eb69b78375839c51fbf7428427d02452d99a4b386e812b27d39a223c"
+    ],
+    "extra": [],
+    "fp16": false,
+    "layers": [
+      0,
+      1,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47
+    ],
+    "orbit": [],
+    "scales": [
+      "a2cf0c9d9412bc332bffd49e032f70e9e2c39d9aed3a69310ae1db83ba91b18a",
+      "56eac415dd221d665099288ee6fb8470f3730179a314a6596df83fb7f31222ce"
+    ],
+    "slots": null,
+    "token": null,
+    "value": null,
+    "variants": {}
+  },
+  "documents": 1627,
+  "pooled_matched_l2": 0.00339321297814289,
+  "rejected_tiles": 14302,
+  "sources": [
+    "272dda169b07a3e14574811bc73c50cde05caf630172ef131ee27665cd52ee4f",
+    "a0c359f860d21de64e57e5be55f26c7c2fbd5cfc5c75b26669dca808bfc8e62d",
+    "36ba3e3022eb69c8501b5c9249b80d936d508a44448de72d673e290de12c9669",
+    "8f6393fb11a2dc73f420eaadf24bc2838d0f6dcf3bcaa264b3016d7b22462a77",
+    "6bac71757ffb64e143bec6a8d005938f062de1f33f504293d00bd2d68fb3bf43",
+    "b05ebda425d5513cec88bf366e9c635266cd1297d80453480bc92390cfa423c1",
+    "d3aab37dabd5d5a3d333d0537ab44bbebb983b62697dc6a8af6773377564d7b4",
+    "f3883adb114b516c68dd7dae9fd315f1aa6d2229e8d4a7709a7b5fe040b6ed47",
+    "68000ccd6c3f2c6462f6a393b1dba843fd1d06b40eef4d2a5860ef04a9df61cb"
+  ],
+  "tensors": 468576,
+  "worst_single_row": 0.08422308415174484
+}

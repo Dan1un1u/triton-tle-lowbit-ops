@@ -1,0 +1,1939 @@
+[
+  {
+    "board": 6,
+    "context": 16384,
+    "diagnostic_only": false,
+    "ranks": {
+      "0": {
+        "arms": {
+          "f16": {
+            "binary": "efb43bf981c9331a3416bc588b3d02e092245e9adf778327cb57303fa87afa51",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "f16",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "f16",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "f16",
+                "rejected": 128
+              }
+            },
+            "drift": 0.0,
+            "full_ms": 4.5731401443481445,
+            "ready_ms": 4.360589981079102,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                -855.5600643157959,
+                -845.9999561309814
+              ],
+              "n_faster": 0,
+              "saved_us": -852.60009765625
+            }
+          },
+          "inner16": {
+            "binary": "06e39828eb69b78375839c51fbf7428427d02452d99a4b386e812b27d39a223c",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0030356808565557003,
+                "reference": "f16",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003100196598097682,
+                "reference": "f16",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.002998154843226075,
+                "reference": "f16",
+                "rejected": 128
+              }
+            },
+            "direct_aiv_aic": {
+              "median_us": {
+                "Duration": 3386.288,
+                "aic_fixpipe_time": 1950.12,
+                "aic_mac_time": 1944.204,
+                "aic_mte1_time": 1549.206,
+                "aic_mte2_time": 2292.87,
+                "aic_scalar_time": 2204.835,
+                "aiv_mte2_time": 979.446,
+                "aiv_mte3_time": 803.803,
+                "aiv_scalar_time": 2499.106,
+                "aiv_time": 3286.062,
+                "aiv_vec_time": 2649.448
+              },
+              "n": 3,
+              "source": "6608bac59f4972ef34e998bfac6248964b616616857bfd9ceb27d57e84e8c01d"
+            },
+            "drift": 0.003100196598097682,
+            "full_ms": 3.650969982147217,
+            "ready_ms": 3.431939959526062,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                63.139915466308594,
+                72.96991348266602
+              ],
+              "n_faster": 59,
+              "saved_us": 68.63009929656982
+            }
+          },
+          "pv8": {
+            "binary": "50e1d43da90c0343049ad7e7a66428ea6ba9264b73073102cda9eea4e656084b",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003996953833848238,
+                "reference": "f16",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0040820008143782616,
+                "reference": "f16",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0039262715727090836,
+                "reference": "f16",
+                "rejected": 128
+              }
+            },
+            "direct_aiv_aic": {
+              "median_us": {
+                "Duration": 3424.79,
+                "aic_fixpipe_time": 1817.873,
+                "aic_mac_time": 1395.669,
+                "aic_mte1_time": 1182.189,
+                "aic_mte2_time": 1144.178,
+                "aic_scalar_time": 2207.018,
+                "aiv_mte2_time": 867.03,
+                "aiv_mte3_time": 432.063,
+                "aiv_scalar_time": 2980.014,
+                "aiv_time": 3411.79,
+                "aiv_vec_time": 3070.109
+              },
+              "n": 3,
+              "source": "53e1cfca5a46ae7f84836a826ef129439cd479626cbbbbdc87905bd2af064576"
+            },
+            "drift": 0.0040820008143782616,
+            "full_ms": 3.72501003742218,
+            "ready_ms": 3.4994499683380127,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                0.0,
+                0.0
+              ],
+              "n_faster": 0,
+              "saved_us": 0.0
+            }
+          },
+          "r7+den+center+native+prefix": {
+            "binary": "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.004407571163028479,
+                "reference": "f16",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.00453710975125432,
+                "reference": "f16",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.004290791228413582,
+                "reference": "f16",
+                "rejected": 128
+              }
+            },
+            "direct_aiv_aic": {
+              "median_us": {
+                "Duration": 3119.264,
+                "aic_fixpipe_time": 1840.416,
+                "aic_mac_time": 1393.657,
+                "aic_mte1_time": 1140.831,
+                "aic_mte2_time": 1226.215,
+                "aic_scalar_time": 2209.056,
+                "aiv_mte2_time": 824.413,
+                "aiv_mte3_time": 410.944,
+                "aiv_scalar_time": 2724.016,
+                "aiv_time": 3096.223,
+                "aiv_vec_time": 2732.33
+              },
+              "n": 3,
+              "source": "1748b4b097a655c0b869e4c82d15567632da94dc7d7e93577b2d223ecf6f947a"
+            },
+            "drift": 0.00453710975125432,
+            "full_ms": 3.4151101112365723,
+            "ready_ms": 3.2113900184631348,
+            "same_as_b": false,
+            "vs_page_b": {
+              "ci95_us": [
+                311.8000030517578,
+                324.4001865386963
+              ],
+              "n_faster": 60,
+              "saved_us": 318.36998462677
+            }
+          }
+        },
+        "input_sha256": "4e059e048b93cc7a8087f873546b4e1c1c5380e432306b294b9e2c33a06ffc59"
+      },
+      "1": {
+        "arms": {
+          "f16": {
+            "binary": "efb43bf981c9331a3416bc588b3d02e092245e9adf778327cb57303fa87afa51",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "f16",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "f16",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "f16",
+                "rejected": 128
+              }
+            },
+            "drift": 0.0,
+            "full_ms": 4.5777199268341064,
+            "ready_ms": 4.346689939498901,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                -869.6200847625732,
+                -853.3700704574585
+              ],
+              "n_faster": 0,
+              "saved_us": -860.7101440429688
+            }
+          },
+          "inner16": {
+            "binary": "06e39828eb69b78375839c51fbf7428427d02452d99a4b386e812b27d39a223c",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.002778684487566352,
+                "reference": "f16",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003161981236189604,
+                "reference": "f16",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0024791460018604994,
+                "reference": "f16",
+                "rejected": 128
+              }
+            },
+            "drift": 0.003161981236189604,
+            "full_ms": 3.656409978866577,
+            "ready_ms": 3.435260057449341,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                52.56009101867676,
+                77.3000717163086
+              ],
+              "n_faster": 58,
+              "saved_us": 61.50996685028076
+            }
+          },
+          "pv8": {
+            "binary": "50e1d43da90c0343049ad7e7a66428ea6ba9264b73073102cda9eea4e656084b",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0034427468199282885,
+                "reference": "f16",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0037156844045966864,
+                "reference": "f16",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003067359561100602,
+                "reference": "f16",
+                "rejected": 128
+              }
+            },
+            "drift": 0.0037156844045966864,
+            "full_ms": 3.71288001537323,
+            "ready_ms": 3.5102699995040894,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                0.0,
+                0.0
+              ],
+              "n_faster": 0,
+              "saved_us": 0.0
+            }
+          },
+          "r7+den+center+native+prefix": {
+            "binary": "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.004212003201246262,
+                "reference": "f16",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.004570639226585627,
+                "reference": "f16",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0038142495322972536,
+                "reference": "f16",
+                "rejected": 128
+              }
+            },
+            "drift": 0.004570639226585627,
+            "full_ms": 3.40939998626709,
+            "ready_ms": 3.2020699977874756,
+            "same_as_b": false,
+            "vs_page_b": {
+              "ci95_us": [
+                305.1900863647461,
+                324.2800235748291
+              ],
+              "n_faster": 60,
+              "saved_us": 317.17002391815186
+            }
+          }
+        },
+        "input_sha256": "7e1d889ef17e5241ccc2f55656b82174acb02d38324095eed4bbd3d1cc7a07a6"
+      }
+    },
+    "repeats": 60,
+    "sha256": "eeeef90799948fe55038d0a5ea810e7eb26fec8a21ca15af345572a4bfb0e072",
+    "tag": "mix16"
+  },
+  {
+    "board": 6,
+    "context": 32768,
+    "diagnostic_only": false,
+    "ranks": {
+      "0": {
+        "arms": {
+          "cann": {
+            "full_ms": 12.379119873046875,
+            "ready_ms": 12.375030040740967,
+            "vs_page_b": {
+              "ci95_us": [
+                -4434.880256652832,
+                -4322.800159454346
+              ],
+              "n_faster": 0,
+              "saved_us": -4367.22993850708
+            },
+            "vs_vendor": 1.0
+          },
+          "inner16": {
+            "binary": "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0030129177030175924,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0030692846048623323,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0029720610473304987,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "direct_aiv_aic": {
+              "median_us": {
+                "Duration": 8628.992,
+                "aic_fixpipe_time": 6388.749,
+                "aic_mac_time": 4507.378,
+                "aic_mte1_time": 3358.856,
+                "aic_mte2_time": 6261.245,
+                "aic_scalar_time": 7012.969,
+                "aiv_mte2_time": 1518.982,
+                "aiv_mte3_time": 2454.353,
+                "aiv_scalar_time": 6481.913,
+                "aiv_time": 8333.876,
+                "aiv_vec_time": 6099.885
+              },
+              "n": 3,
+              "source": "316dea4a6abfce7fe434c834f98e669f0433a4745cdecf7848d096bd09196060"
+            },
+            "drift": 0.0030692846048623323,
+            "full_ms": 8.875550270080566,
+            "ready_ms": 8.627409934997559,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                -861.7000579833984,
+                -753.0701160430908
+              ],
+              "n_faster": 0,
+              "saved_us": -827.9101848602295
+            },
+            "vs_vendor": 1.3947439309511687
+          },
+          "pv8": {
+            "binary": "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003802709747105837,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003877522423863411,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003736932761967182,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "direct_aiv_aic": {
+              "median_us": {
+                "Duration": 7688.614,
+                "aic_fixpipe_time": 5677.735,
+                "aic_mac_time": 3205.945,
+                "aic_mte1_time": 2339.915,
+                "aic_mte2_time": 4789.255,
+                "aic_scalar_time": 6646.361,
+                "aiv_mte2_time": 1421.284,
+                "aiv_mte3_time": 973.712,
+                "aiv_scalar_time": 6892.256,
+                "aiv_time": 7563.858,
+                "aiv_vec_time": 7140.451
+              },
+              "n": 3,
+              "source": "46403a10e8bde2e3f625b601fcba728c43eb03863faff55380be8239c16ec67b"
+            },
+            "drift": 0.003877522423863411,
+            "full_ms": 8.016129970550537,
+            "ready_ms": 7.769590139389038,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                0.0,
+                0.0
+              ],
+              "n_faster": 0,
+              "saved_us": 0.0
+            },
+            "vs_vendor": 1.5442763426397754
+          },
+          "qfour": {
+            "binary": "e675321f2a8dcac5a48747b78cfb7773c19f3d47e3df4f14414feaa20b7ceb79",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003802709747105837,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003877522423863411,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003736932761967182,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "direct_aiv_aic": {
+              "median_us": {
+                "Duration": 7551.13,
+                "aic_fixpipe_time": 3877.44,
+                "aic_mac_time": 3146.727,
+                "aic_mte1_time": 2398.59,
+                "aic_mte2_time": 4066.231,
+                "aic_scalar_time": 5270.616,
+                "aiv_mte2_time": 1530.63,
+                "aiv_mte3_time": 985.235,
+                "aiv_scalar_time": 6903.56,
+                "aiv_time": 7539.891,
+                "aiv_vec_time": 7215.094
+              },
+              "n": 3,
+              "source": "861e700b7a149f5598eda1cfe452a16d6a298934fe49682aec16fcde5f6074a6"
+            },
+            "drift": 0.003877522423863411,
+            "full_ms": 7.794409990310669,
+            "ready_ms": 7.613850116729736,
+            "same_as_b": true,
+            "vs_page_b": {
+              "ci95_us": [
+                199.99980926513672,
+                221.56023979187012
+              ],
+              "n_faster": 72,
+              "saved_us": 208.35018157958984
+            },
+            "vs_vendor": 1.5882048658507208
+          },
+          "qfour+r7+den+center+native+prefix": {
+            "binary": "5b3c62beea31fd7e7d723e3f13c4ecf17c770c449b8885c663c55307c38f4b16",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.00517313601449132,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0053092483431100845,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0050538270734250546,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "direct_aiv_aic": {
+              "median_us": {
+                "Duration": 6762.236,
+                "aic_fixpipe_time": 3936.625,
+                "aic_mac_time": 3171.376,
+                "aic_mte1_time": 2337.99,
+                "aic_mte2_time": 4244.763,
+                "aic_scalar_time": 5182.673,
+                "aiv_mte2_time": 1658.305,
+                "aiv_mte3_time": 1136.54,
+                "aiv_scalar_time": 6366.619,
+                "aiv_time": 6744.099,
+                "aiv_vec_time": 6392.824
+              },
+              "n": 3,
+              "source": "5763e4549708270045ca15992400e0ddefcdfa5471edf0bc55a556e031f9d385"
+            },
+            "drift": 0.0053092483431100845,
+            "full_ms": 7.031790018081665,
+            "ready_ms": 6.81400990486145,
+            "same_as_b": false,
+            "vs_page_b": {
+              "ci95_us": [
+                980.8197021484375,
+                1003.6001205444336
+              ],
+              "n_faster": 72,
+              "saved_us": 993.0100440979004
+            },
+            "vs_vendor": 1.7604507303567078
+          },
+          "s8": {
+            "binary": "828a642e8f52487415fe196eacc39ed24cd6bb79b826332adadab46d13f27bef",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.0,
+            "full_ms": 9.765379905700684,
+            "ready_ms": 9.527040004730225,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                -1764.0600204467773,
+                -1741.999626159668
+              ],
+              "n_faster": 0,
+              "saved_us": -1754.3699741363525
+            },
+            "vs_vendor": 1.2676536901365592
+          }
+        },
+        "input_sha256": "3a5b851a19be067af571a50c0fc7eae3ba33cb54590a033bbc64c0c37e9f1cee"
+      },
+      "1": {
+        "arms": {
+          "cann": {
+            "full_ms": 12.444050312042236,
+            "ready_ms": 12.41828966140747,
+            "vs_page_b": {
+              "ci95_us": [
+                -4455.979824066162,
+                -4355.500221252441
+              ],
+              "n_faster": 0,
+              "saved_us": -4397.860050201416
+            },
+            "vs_vendor": 1.0
+          },
+          "inner16": {
+            "binary": "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.002803685376420617,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003136507933959365,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.002485019853338599,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.003136507933959365,
+            "full_ms": 8.763750076293945,
+            "ready_ms": 8.597430229187012,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                -805.7997226715088,
+                -734.1501712799072
+              ],
+              "n_faster": 0,
+              "saved_us": -766.9799327850342
+            },
+            "vs_vendor": 1.4199458227024924
+          },
+          "pv8": {
+            "binary": "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0033323916140943766,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003618572372943163,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.002986689331009984,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.003618572372943163,
+            "full_ms": 8.015210151672363,
+            "ready_ms": 7.783159971237183,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                0.0,
+                0.0
+              ],
+              "n_faster": 0,
+              "saved_us": 0.0
+            },
+            "vs_vendor": 1.5525544653930006
+          },
+          "qfour": {
+            "binary": "e675321f2a8dcac5a48747b78cfb7773c19f3d47e3df4f14414feaa20b7ceb79",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0033323916140943766,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003618572372943163,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.002986689331009984,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.003618572372943163,
+            "full_ms": 7.796649932861328,
+            "ready_ms": 7.6189398765563965,
+            "same_as_b": true,
+            "vs_page_b": {
+              "ci95_us": [
+                199.30005073547363,
+                223.05035591125488
+              ],
+              "n_faster": 72,
+              "saved_us": 212.12005615234375
+            },
+            "vs_vendor": 1.5960765738106364
+          },
+          "qfour+r7+den+center+native+prefix": {
+            "binary": "5b3c62beea31fd7e7d723e3f13c4ecf17c770c449b8885c663c55307c38f4b16",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.006079044193029404,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.006718027871102095,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.005648680962622166,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.006718027871102095,
+            "full_ms": 7.013480186462402,
+            "ready_ms": 6.818499803543091,
+            "same_as_b": false,
+            "vs_page_b": {
+              "ci95_us": [
+                984.5800399780273,
+                1007.6899528503418
+              ],
+              "n_faster": 72,
+              "saved_us": 994.2901134490967
+            },
+            "vs_vendor": 1.7743046221278358
+          },
+          "s8": {
+            "binary": "828a642e8f52487415fe196eacc39ed24cd6bb79b826332adadab46d13f27bef",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.0,
+            "full_ms": 9.76740026473999,
+            "ready_ms": 9.509049892425537,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                -1785.7398986816406,
+                -1750.2198219299316
+              ],
+              "n_faster": 0,
+              "saved_us": -1760.200023651123
+            },
+            "vs_vendor": 1.2740391480591688
+          }
+        },
+        "input_sha256": "c8176ace23abed1a751e6c26f647652a5430ad3e7a2fa9e4c8603613c6840ae4"
+      }
+    },
+    "repeats": 72,
+    "sha256": "9337509194904380d7de30e1d7ea0a8efb352a6b6bf3fa2ed4c05078fcb61e69",
+    "tag": "mix32"
+  },
+  {
+    "board": 6,
+    "context": 24576,
+    "diagnostic_only": false,
+    "ranks": {
+      "0": {
+        "arms": {
+          "f16": {
+            "binary": "efb43bf981c9331a3416bc588b3d02e092245e9adf778327cb57303fa87afa51",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "f16",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "f16",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "f16",
+                "rejected": 128
+              }
+            },
+            "drift": 0.028922028839588165,
+            "full_ms": 7.288480043411255,
+            "ready_ms": 7.041860103607178,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                -1362.1299266815186,
+                -1344.789981842041
+              ],
+              "n_faster": 0,
+              "saved_us": -1354.7601699829102
+            }
+          },
+          "inner16": {
+            "binary": "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003027341328561306,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.00307799712754786,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.002975546522065997,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.00307799712754786,
+            "full_ms": 6.450330018997192,
+            "ready_ms": 6.241650104522705,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                -542.4401760101318,
+                -508.6197853088379
+              ],
+              "n_faster": 0,
+              "saved_us": -524.8599052429199
+            }
+          },
+          "pv8": {
+            "binary": "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0038992632180452347,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.00397854158654809,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003815161297097802,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.00397854158654809,
+            "full_ms": 5.931810140609741,
+            "ready_ms": 5.700350046157837,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                0.0,
+                0.0
+              ],
+              "n_faster": 0,
+              "saved_us": 0.0
+            }
+          },
+          "qfour+r7+den+center+native+prefix": {
+            "binary": "5b3c62beea31fd7e7d723e3f13c4ecf17c770c449b8885c663c55307c38f4b16",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0049166069366037846,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0050684986636042595,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.004771068226546049,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.0050684986636042595,
+            "full_ms": 5.206209897994995,
+            "ready_ms": 4.988019943237305,
+            "same_as_b": false,
+            "vs_page_b": {
+              "ci95_us": [
+                732.4700355529785,
+                748.5702037811279
+              ],
+              "n_faster": 56,
+              "saved_us": 740.9801483154297
+            }
+          },
+          "s8": {
+            "binary": "828a642e8f52487415fe196eacc39ed24cd6bb79b826332adadab46d13f27bef",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.0,
+            "full_ms": 7.131899833679199,
+            "ready_ms": 6.894050121307373,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                -1210.319995880127,
+                -1186.9597434997559
+              ],
+              "n_faster": 0,
+              "saved_us": -1199.1796493530273
+            }
+          },
+          "wide+r7+den+center+native+prefix": {
+            "binary": "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.004706788808107376,
+                "reference": "f16",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.004840291570872068,
+                "reference": "f16",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.004575094673782587,
+                "reference": "f16",
+                "rejected": 128
+              }
+            },
+            "drift": 0.02912185713648796,
+            "full_ms": 5.210139989852905,
+            "ready_ms": 5.030400037765503,
+            "same_as_b": false,
+            "vs_page_b": {
+              "ci95_us": [
+                707.0498466491699,
+                732.6700687408447
+              ],
+              "n_faster": 56,
+              "saved_us": 719.3400859832764
+            }
+          }
+        },
+        "input_sha256": "3390f9a93d30249bcd4e83269b51e65b335f32c366de8dc7634337c0f9cd7dd5"
+      },
+      "1": {
+        "arms": {
+          "f16": {
+            "binary": "efb43bf981c9331a3416bc588b3d02e092245e9adf778327cb57303fa87afa51",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "f16",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "f16",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "f16",
+                "rejected": 128
+              }
+            },
+            "drift": 0.04026754945516586,
+            "full_ms": 7.288520097732544,
+            "ready_ms": 7.036789894104004,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                -1364.4602298736572,
+                -1345.639944076538
+              ],
+              "n_faster": 0,
+              "saved_us": -1351.5198230743408
+            }
+          },
+          "inner16": {
+            "binary": "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.00284986081533134,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003149426309391856,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0024878252297639847,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.003149426309391856,
+            "full_ms": 6.484210014343262,
+            "ready_ms": 6.36627984046936,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                -638.7200355529785,
+                -529.1500091552734
+              ],
+              "n_faster": 0,
+              "saved_us": -564.1701221466064
+            }
+          },
+          "pv8": {
+            "binary": "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0033780632074922323,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003682065987959504,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003050843719393015,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.003682065987959504,
+            "full_ms": 5.933310031890869,
+            "ready_ms": 5.710009813308716,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                0.0,
+                0.0
+              ],
+              "n_faster": 0,
+              "saved_us": 0.0
+            }
+          },
+          "qfour+r7+den+center+native+prefix": {
+            "binary": "5b3c62beea31fd7e7d723e3f13c4ecf17c770c449b8885c663c55307c38f4b16",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.005631669890135527,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.005914811510592699,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.005024830810725689,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.005914811510592699,
+            "full_ms": 5.2236998081207275,
+            "ready_ms": 4.990000009536743,
+            "same_as_b": false,
+            "vs_page_b": {
+              "ci95_us": [
+                710.2301120758057,
+                732.719898223877
+              ],
+              "n_faster": 56,
+              "saved_us": 720.7200527191162
+            }
+          },
+          "s8": {
+            "binary": "828a642e8f52487415fe196eacc39ed24cd6bb79b826332adadab46d13f27bef",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.0,
+            "full_ms": 7.121800184249878,
+            "ready_ms": 6.885780096054077,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                -1192.690134048462,
+                -1176.339864730835
+              ],
+              "n_faster": 0,
+              "saved_us": -1189.2399787902832
+            }
+          },
+          "wide+r7+den+center+native+prefix": {
+            "binary": "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.005120579153299332,
+                "reference": "f16",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0054387496784329414,
+                "reference": "f16",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.004529304802417755,
+                "reference": "f16",
+                "rejected": 128
+              }
+            },
+            "drift": 0.040487583726644516,
+            "full_ms": 5.2146899700164795,
+            "ready_ms": 5.00915002822876,
+            "same_as_b": false,
+            "vs_page_b": {
+              "ci95_us": [
+                710.9599113464355,
+                726.6499996185303
+              ],
+              "n_faster": 56,
+              "saved_us": 722.1901416778564
+            }
+          }
+        },
+        "input_sha256": "0f27c9cbcae59b3978b47206094e253e19c5a76a677ddab8306897515e60c0b1"
+      }
+    },
+    "repeats": 56,
+    "sha256": "dc5079b0543167c608eaa508ed501b6c8ef14b9289e69529f03d1bb20ce9281b",
+    "tag": "wide24"
+  },
+  {
+    "board": 6,
+    "context": 32768,
+    "diagnostic_only": false,
+    "ranks": {
+      "0": {
+        "arms": {
+          "cann": {
+            "full_ms": 12.4197096824646,
+            "ready_ms": 12.428150177001953,
+            "vs_page_b": {
+              "ci95_us": [
+                -4455.390214920044,
+                -4362.990140914917
+              ],
+              "n_faster": 0,
+              "saved_us": -4418.49946975708
+            },
+            "vs_vendor": 1.0
+          },
+          "f16": {
+            "binary": "efb43bf981c9331a3416bc588b3d02e092245e9adf778327cb57303fa87afa51",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "f16",
+                "rejected": 80
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "f16",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "f16",
+                "rejected": 128
+              }
+            },
+            "drift": 0.02699199505150318,
+            "full_ms": 9.959280014038086,
+            "ready_ms": 9.717240333557129,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                -1974.829912185669,
+                -1942.5599575042725
+              ],
+              "n_faster": 0,
+              "saved_us": -1957.289695739746
+            },
+            "vs_vendor": 1.247048949819507
+          },
+          "inner16": {
+            "binary": "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0030129177030175924,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0030692846048623323,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0029720610473304987,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "direct_aiv_aic": {
+              "median_us": {
+                "Duration": 8467.428,
+                "aic_fixpipe_time": 6235.952,
+                "aic_mac_time": 4507.2,
+                "aic_mte1_time": 3331.969,
+                "aic_mte2_time": 6244.655,
+                "aic_scalar_time": 6865.431,
+                "aiv_mte2_time": 1149.686,
+                "aiv_mte3_time": 1744.822,
+                "aiv_scalar_time": 5881.246,
+                "aiv_time": 8174.761,
+                "aiv_vec_time": 6099.884
+              },
+              "n": 3,
+              "source": "98258c494393bd649bfb9c14be572cd2b63c0065d47edad542784d236e526123"
+            },
+            "drift": 0.0030692846048623323,
+            "full_ms": 8.898280143737793,
+            "ready_ms": 8.708029747009277,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                -908.0400466918945,
+                -776.9002914428711
+              ],
+              "n_faster": 0,
+              "saved_us": -838.3996486663818
+            },
+            "vs_vendor": 1.3957427145295072
+          },
+          "pv8": {
+            "binary": "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003802709747105837,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003877522423863411,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003736932761967182,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "direct_aiv_aic": {
+              "median_us": {
+                "Duration": 7730.054,
+                "aic_fixpipe_time": 5707.005,
+                "aic_mac_time": 3205.501,
+                "aic_mte1_time": 2353.307,
+                "aic_mte2_time": 4722.559,
+                "aic_scalar_time": 6671.081,
+                "aiv_mte2_time": 1694.364,
+                "aiv_mte3_time": 1181.732,
+                "aiv_scalar_time": 7055.445,
+                "aiv_time": 7617.538,
+                "aiv_vec_time": 7140.451
+              },
+              "n": 3,
+              "source": "2e809831051f732e7f3081907a66aac10a6248f9842efa55a2f1ef37d8d9a3e1"
+            },
+            "drift": 0.003877522423863411,
+            "full_ms": 8.008659839630127,
+            "ready_ms": 7.789780139923096,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                0.0,
+                0.0
+              ],
+              "n_faster": 0,
+              "saved_us": 0.0
+            },
+            "vs_vendor": 1.5507850166149888
+          },
+          "qfour+r7+den+center+native+prefix": {
+            "binary": "5b3c62beea31fd7e7d723e3f13c4ecf17c770c449b8885c663c55307c38f4b16",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.00517313601449132,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0053092483431100845,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0050538270734250546,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "direct_aiv_aic": {
+              "median_us": {
+                "Duration": 6722.394,
+                "aic_fixpipe_time": 3922.598,
+                "aic_mac_time": 3168.78,
+                "aic_mte1_time": 2340.476,
+                "aic_mte2_time": 4236.174,
+                "aic_scalar_time": 5173.04,
+                "aiv_mte2_time": 1440.849,
+                "aiv_mte3_time": 886.737,
+                "aiv_scalar_time": 6301.512,
+                "aiv_time": 6705.165,
+                "aiv_vec_time": 6392.824
+              },
+              "n": 3,
+              "source": "f4176333ad159ed9d39158fe942f7646e812ce512d5dcc6dd55ba651b470ed70"
+            },
+            "drift": 0.0053092483431100845,
+            "full_ms": 7.028749942779541,
+            "ready_ms": 6.794659852981567,
+            "same_as_b": false,
+            "vs_page_b": {
+              "ci95_us": [
+                979.3598651885986,
+                998.1203079223633
+              ],
+              "n_faster": 56,
+              "saved_us": 988.8200759887695
+            },
+            "vs_vendor": 1.7669869868144985
+          },
+          "s8": {
+            "binary": "828a642e8f52487415fe196eacc39ed24cd6bb79b826332adadab46d13f27bef",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.0,
+            "full_ms": 9.757959842681885,
+            "ready_ms": 9.509739875793457,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                -1765.510082244873,
+                -1736.3801002502441
+              ],
+              "n_faster": 0,
+              "saved_us": -1753.9901733398438
+            },
+            "vs_vendor": 1.27277728979167
+          },
+          "wide+r7+den+center+native+prefix": {
+            "binary": "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0049168383702635765,
+                "reference": "f16",
+                "rejected": 80
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.005052460357546806,
+                "reference": "f16",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.004826968070119619,
+                "reference": "f16",
+                "rejected": 128
+              }
+            },
+            "direct_aiv_aic": {
+              "median_us": {
+                "Duration": 6746.696,
+                "aic_fixpipe_time": 4307.162,
+                "aic_mac_time": 3172.096,
+                "aic_mte1_time": 2632.828,
+                "aic_mte2_time": 2642.706,
+                "aic_scalar_time": 5703.137,
+                "aiv_mte2_time": 2057.88,
+                "aiv_mte3_time": 941.515,
+                "aiv_scalar_time": 6362.8,
+                "aiv_time": 6736.924,
+                "aiv_vec_time": 6232.242
+              },
+              "n": 3,
+              "source": "ac064380b4caa8a8983d122bd2af493cff18da5eb799799e113c36c588ddfe8f"
+            },
+            "drift": 0.027236150577664375,
+            "full_ms": 7.031749963760376,
+            "ready_ms": 6.825540065765381,
+            "same_as_b": false,
+            "vs_page_b": {
+              "ci95_us": [
+                971.7397689819336,
+                987.3099327087402
+              ],
+              "n_faster": 56,
+              "saved_us": 980.7100296020508
+            },
+            "vs_vendor": 1.7662331206985777
+          }
+        },
+        "input_sha256": "3a5b851a19be067af571a50c0fc7eae3ba33cb54590a033bbc64c0c37e9f1cee"
+      },
+      "1": {
+        "arms": {
+          "cann": {
+            "full_ms": 12.421969890594482,
+            "ready_ms": 12.416659832000732,
+            "vs_page_b": {
+              "ci95_us": [
+                -4431.9000244140625,
+                -4345.860004425049
+              ],
+              "n_faster": 0,
+              "saved_us": -4374.01008605957
+            },
+            "vs_vendor": 1.0
+          },
+          "f16": {
+            "binary": "efb43bf981c9331a3416bc588b3d02e092245e9adf778327cb57303fa87afa51",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "f16",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "f16",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "f16",
+                "rejected": 128
+              }
+            },
+            "drift": 0.041091661900281906,
+            "full_ms": 9.98173999786377,
+            "ready_ms": 9.742609977722168,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                -1978.5199165344238,
+                -1956.7499160766602
+              ],
+              "n_faster": 0,
+              "saved_us": -1965.2900695800781
+            },
+            "vs_vendor": 1.2444693904322248
+          },
+          "inner16": {
+            "binary": "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.002803685376420617,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003136507933959365,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.002485019853338599,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.003136507933959365,
+            "full_ms": 8.90491008758545,
+            "ready_ms": 8.558949947357178,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                -885.0598335266113,
+                -757.6899528503418
+              ],
+              "n_faster": 0,
+              "saved_us": -825.8199691772461
+            },
+            "vs_vendor": 1.3949573626703151
+          },
+          "pv8": {
+            "binary": "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0033323916140943766,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.003618572372943163,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.002986689331009984,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.003618572372943163,
+            "full_ms": 8.022560119628906,
+            "ready_ms": 7.791569948196411,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                0.0,
+                0.0
+              ],
+              "n_faster": 0,
+              "saved_us": 0.0
+            },
+            "vs_vendor": 1.548379782184677
+          },
+          "qfour+r7+den+center+native+prefix": {
+            "binary": "5b3c62beea31fd7e7d723e3f13c4ecf17c770c449b8885c663c55307c38f4b16",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.006079044193029404,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.006718027871102095,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.005648680962622166,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.006718027871102095,
+            "full_ms": 7.030750036239624,
+            "ready_ms": 6.800110101699829,
+            "same_as_b": false,
+            "vs_page_b": {
+              "ci95_us": [
+                991.7001724243164,
+                1017.9400444030762
+              ],
+              "n_faster": 56,
+              "saved_us": 1010.0500583648682
+            },
+            "vs_vendor": 1.7668057926346556
+          },
+          "s8": {
+            "binary": "828a642e8f52487415fe196eacc39ed24cd6bb79b826332adadab46d13f27bef",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "s8",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "s8",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.0,
+                "reference": "s8",
+                "rejected": 128
+              }
+            },
+            "drift": 0.0,
+            "full_ms": 9.77357006072998,
+            "ready_ms": 9.506289958953857,
+            "same_as_b": null,
+            "vs_page_b": {
+              "ci95_us": [
+                -1765.7499313354492,
+                -1742.419719696045
+              ],
+              "n_faster": 0,
+              "saved_us": -1753.730297088623
+            },
+            "vs_vendor": 1.2709756837479196
+          },
+          "wide+r7+den+center+native+prefix": {
+            "binary": "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+            "checks": {
+              "boundary": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.005559787154197693,
+                "reference": "f16",
+                "rejected": 64
+              },
+              "normal": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.006159797310829163,
+                "reference": "f16",
+                "rejected": 0
+              },
+              "stress": {
+                "fallback_exact": true,
+                "flag_diff": 0,
+                "l2": 0.005074606742709875,
+                "reference": "f16",
+                "rejected": 128
+              }
+            },
+            "drift": 0.04141677916049957,
+            "full_ms": 7.044269800186157,
+            "ready_ms": 6.822569847106934,
+            "same_as_b": false,
+            "vs_page_b": {
+              "ci95_us": [
+                964.3797874450684,
+                997.9796409606934
+              ],
+              "n_faster": 56,
+              "saved_us": 990.4704093933105
+            },
+            "vs_vendor": 1.763414838293986
+          }
+        },
+        "input_sha256": "c8176ace23abed1a751e6c26f647652a5430ad3e7a2fa9e4c8603613c6840ae4"
+      }
+    },
+    "repeats": 56,
+    "sha256": "81b190d04e8ceb8addb29e5523dd9e43132a0fee2f95835d166ad144f8ab077d",
+    "tag": "wide32"
+  }
+]

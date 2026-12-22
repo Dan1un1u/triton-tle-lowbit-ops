@@ -1,0 +1,86 @@
+{
+  "board": 6,
+  "config": {
+    "calibration": "static",
+    "controls": [
+      "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+      "50e1d43da90c0343049ad7e7a66428ea6ba9264b73073102cda9eea4e656084b",
+      "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+      "06e39828eb69b78375839c51fbf7428427d02452d99a4b386e812b27d39a223c"
+    ],
+    "extra": [],
+    "fp16": true,
+    "layers": [
+      0,
+      1,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47
+    ],
+    "orbit": [
+      15,
+      32,
+      34,
+      36
+    ],
+    "scales": [
+      "a2cf0c9d9412bc332bffd49e032f70e9e2c39d9aed3a69310ae1db83ba91b18a",
+      "56eac415dd221d665099288ee6fb8470f3730179a314a6596df83fb7f31222ce"
+    ],
+    "slots": "674762e193e66dfa01d2abcab3e4f34dc106a3f753a928344035f1124d6c925d",
+    "token": "6d2385163c98aada258effc44cfce10abee31fd4a32093f5266fa955570b0f5a",
+    "value": "eb863d6895b05a040ac7523fd3f55f4e94bce34047edeceb3347b3a8458763a8",
+    "variants": {
+      "16384": [
+        "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+        "r7+den+center+native+prefix"
+      ],
+      "24576": [
+        "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+        "r7+den+center+native+prefix"
+      ],
+      "32768": [
+        "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+        "r7+den+center+native+prefix"
+      ]
+    }
+  },
+  "layers": 96,
+  "layers_reaching": {
+    "1024": 0,
+    "128": 5,
+    "16": 12,
+    "2048": 0,
+    "256": 2,
+    "4096": 0,
+    "512": 1,
+    "64": 7,
+    "8192": 0
+  },
+  "maximum": 711.605712890625,
+  "model": "4bd22a3903da056f715dd1b57624c120050e10fc17ba993c939090af0e3cd8b4",
+  "peak_percentiles": [
+    8.660903930664062,
+    151.55455017089844,
+    164.2937774658203,
+    711.605712890625
+  ],
+  "source": "65362e013ba3fd355bebae665d9d9cb3898456d549476d750c20afadb7e18dfc",
+  "tokens": 3145728,
+  "tokens_reaching": {
+    "1024": 0,
+    "128": 3094,
+    "16": 25691,
+    "2048": 0,
+    "256": 2,
+    "4096": 0,
+    "512": 1,
+    "64": 10700,
+    "8192": 0
+  },
+  "tree": "cd53db964caf332b538dc5a3cf85b941bd127877264d70b564da9a35bc68a563",
+  "worst_l2": 3.773297430598177e-05
+}

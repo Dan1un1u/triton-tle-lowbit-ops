@@ -1,0 +1,124 @@
+{
+  "binding": "67b6fb66b87da9e30c53f4b886c2f31ff7fb88690a11fde8853c04c30798065a",
+  "board": 6,
+  "config": {
+    "calibration": "static",
+    "controls": [
+      "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+      "50e1d43da90c0343049ad7e7a66428ea6ba9264b73073102cda9eea4e656084b",
+      "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+      "06e39828eb69b78375839c51fbf7428427d02452d99a4b386e812b27d39a223c"
+    ],
+    "extra": [],
+    "fp16": true,
+    "layers": [
+      0,
+      1,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47
+    ],
+    "orbit": [
+      15,
+      32,
+      34,
+      36
+    ],
+    "scales": [
+      "a2cf0c9d9412bc332bffd49e032f70e9e2c39d9aed3a69310ae1db83ba91b18a",
+      "56eac415dd221d665099288ee6fb8470f3730179a314a6596df83fb7f31222ce"
+    ],
+    "slots": "674762e193e66dfa01d2abcab3e4f34dc106a3f753a928344035f1124d6c925d",
+    "token": null,
+    "value": "eb863d6895b05a040ac7523fd3f55f4e94bce34047edeceb3347b3a8458763a8",
+    "variants": {
+      "16384": [
+        "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+        "r7+den+center+native+prefix"
+      ],
+      "24576": [
+        "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+        "r7+den+center+native+prefix"
+      ],
+      "32768": [
+        "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+        "r7+den+center+native+prefix"
+      ]
+    }
+  },
+  "cpp": "baa7f3a5923cbbf1786d5df48e72ec765f30b0ef682fce6ea9287ffb8d6d7754",
+  "fixed": {
+    "equal_outputs": 16,
+    "per_host": {
+      "arg_cache": [
+        1426.2946704402566,
+        978.0719792470336,
+        2407.1227349340916
+      ],
+      "typed": [
+        1426.9885839894414,
+        968.6124743893743,
+        2398.484354838729
+      ]
+    },
+    "requests": 16,
+    "route": {
+      "control16": 24,
+      "mix16": 108,
+      "pv16": 12
+    },
+    "saved": {
+      "faster": [
+        3,
+        16,
+        16
+      ],
+      "paired_ci_ms": [
+        [
+          -0.9187441319227219,
+          -0.28126128017902374
+        ],
+        [
+          7.678408175706863,
+          22.692205384373665
+        ],
+        [
+          7.254350930452347,
+          21.321299485862255
+        ]
+      ],
+      "paired_saved_ms": [
+        -0.7076850160956383,
+        9.389564394950867,
+        9.31921973824501
+      ]
+    }
+  },
+  "host_update": {
+    "arg_cache": [
+      {
+        "thread_us": 4255.7,
+        "wall_us": 4283.96
+      },
+      {
+        "thread_us": 4208.99,
+        "wall_us": 4235.77
+      }
+    ],
+    "typed": [
+      {
+        "thread_us": 2657.98,
+        "wall_us": 2671.65
+      },
+      {
+        "thread_us": 2625.39,
+        "wall_us": 2641.27
+      }
+    ]
+  },
+  "model": "4bd22a3903da056f715dd1b57624c120050e10fc17ba993c939090af0e3cd8b4",
+  "source": "c4c8b1b82262ff5109514a1e79f9e20bc62c8cd2f2344809e2bb96bb0d6e9ea0"
+}

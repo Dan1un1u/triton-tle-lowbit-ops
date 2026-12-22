@@ -1,0 +1,284 @@
+[
+  {
+    "board": 3,
+    "capture": [
+      "triton",
+      "vector"
+    ],
+    "config": {
+      "calibration": "static",
+      "controls": [
+        "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+        "50e1d43da90c0343049ad7e7a66428ea6ba9264b73073102cda9eea4e656084b",
+        "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+        "06e39828eb69b78375839c51fbf7428427d02452d99a4b386e812b27d39a223c"
+      ],
+      "extra": [],
+      "fp16": true,
+      "layers": [
+        0,
+        1,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47
+      ],
+      "orbit": [
+        15,
+        32,
+        34,
+        36
+      ],
+      "scales": [
+        "a2cf0c9d9412bc332bffd49e032f70e9e2c39d9aed3a69310ae1db83ba91b18a",
+        "56eac415dd221d665099288ee6fb8470f3730179a314a6596df83fb7f31222ce"
+      ],
+      "slots": "674762e193e66dfa01d2abcab3e4f34dc106a3f753a928344035f1124d6c925d",
+      "token": "6d2385163c98aada258effc44cfce10abee31fd4a32093f5266fa955570b0f5a",
+      "value": "eb863d6895b05a040ac7523fd3f55f4e94bce34047edeceb3347b3a8458763a8",
+      "variants": {
+        "16384": [
+          "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+          "r7+den+center+native+prefix"
+        ],
+        "24576": [
+          "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+          "r7+den+center+native+prefix"
+        ],
+        "32768": [
+          "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+          "r7+den+center+native+prefix"
+        ]
+      }
+    },
+    "free_output": {
+      "n": 12,
+      "same_generated_ids": 12,
+      "saved": [
+        {
+          "interval": [
+            -1.5117507427930832,
+            0.578390434384346
+          ],
+          "paired_ms": -0.16651954501867294,
+          "positive": 6
+        },
+        {
+          "interval": [
+            -35.09111050516367,
+            9.95945930480957
+          ],
+          "paired_ms": -4.5329490676522255,
+          "positive": 5
+        },
+        {
+          "interval": [
+            -36.43931448459625,
+            10.226966813206673
+          ],
+          "paired_ms": -3.4974850714206696,
+          "positive": 5
+        }
+      ],
+      "time": {
+        "triton": [
+          1427.7700195088983,
+          978.9243610575795,
+          2409.797609783709
+        ],
+        "vector": [
+          1427.8865400701761,
+          1003.5684453323483,
+          2434.6524802967906
+        ]
+      }
+    },
+    "model": "4bd22a3903da056f715dd1b57624c120050e10fc17ba993c939090af0e3cd8b4",
+    "samples": {
+      "n": 24,
+      "same_generated_ids": 24,
+      "saved": [
+        {
+          "interval": [
+            -0.5525704473257065,
+            0.1913905143737793
+          ],
+          "paired_ms": -0.17172936350107193,
+          "positive": 10
+        },
+        {
+          "interval": [
+            -14.896698296070099,
+            13.868939131498337
+          ],
+          "paired_ms": -5.956715904176235,
+          "positive": 9
+        },
+        {
+          "interval": [
+            -14.105400070548058,
+            13.707110658288002
+          ],
+          "paired_ms": -6.526189856231213,
+          "positive": 9
+        }
+      ],
+      "time": {
+        "triton": [
+          1427.2826947271824,
+          1010.5276303365827,
+          2440.3005642816424
+        ],
+        "vector": [
+          1427.391835488379,
+          1013.4691447019577,
+          2443.800739943981
+        ]
+      }
+    },
+    "source": "5b3dc9a8d43d4249a8b0e1ac8293794ce374faa5d67fdb11b0d927fc86f4233e"
+  },
+  {
+    "board": 3,
+    "capture": [
+      "vector",
+      "triton"
+    ],
+    "config": {
+      "calibration": "static",
+      "controls": [
+        "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+        "50e1d43da90c0343049ad7e7a66428ea6ba9264b73073102cda9eea4e656084b",
+        "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+        "06e39828eb69b78375839c51fbf7428427d02452d99a4b386e812b27d39a223c"
+      ],
+      "extra": [],
+      "fp16": true,
+      "layers": [
+        0,
+        1,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47
+      ],
+      "orbit": [
+        15,
+        32,
+        34,
+        36
+      ],
+      "scales": [
+        "a2cf0c9d9412bc332bffd49e032f70e9e2c39d9aed3a69310ae1db83ba91b18a",
+        "56eac415dd221d665099288ee6fb8470f3730179a314a6596df83fb7f31222ce"
+      ],
+      "slots": "674762e193e66dfa01d2abcab3e4f34dc106a3f753a928344035f1124d6c925d",
+      "token": "6d2385163c98aada258effc44cfce10abee31fd4a32093f5266fa955570b0f5a",
+      "value": "eb863d6895b05a040ac7523fd3f55f4e94bce34047edeceb3347b3a8458763a8",
+      "variants": {
+        "16384": [
+          "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+          "r7+den+center+native+prefix"
+        ],
+        "24576": [
+          "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+          "r7+den+center+native+prefix"
+        ],
+        "32768": [
+          "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+          "r7+den+center+native+prefix"
+        ]
+      }
+    },
+    "free_output": {
+      "n": 12,
+      "same_generated_ids": 12,
+      "saved": [
+        {
+          "interval": [
+            -0.6303396075963974,
+            0.532444566488266
+          ],
+          "paired_ms": 0.03013014793395996,
+          "positive": 6
+        },
+        {
+          "interval": [
+            -14.835109002888203,
+            22.44970016181469
+          ],
+          "paired_ms": -0.568765215575695,
+          "positive": 6
+        },
+        {
+          "interval": [
+            -14.896302483975887,
+            21.66292816400528
+          ],
+          "paired_ms": -0.5207611247897148,
+          "positive": 6
+        }
+      ],
+      "time": {
+        "triton": [
+          1427.4394698441029,
+          1000.7412396371365,
+          2430.4824704304338
+        ],
+        "vector": [
+          1427.5488900020719,
+          999.9009855091572,
+          2430.4292360320687
+        ]
+      }
+    },
+    "model": "4bd22a3903da056f715dd1b57624c120050e10fc17ba993c939090af0e3cd8b4",
+    "samples": {
+      "n": 24,
+      "same_generated_ids": 24,
+      "saved": [
+        {
+          "interval": [
+            -0.30022114515304565,
+            0.6085503846406937
+          ],
+          "paired_ms": 0.020949169993400574,
+          "positive": 12
+        },
+        {
+          "interval": [
+            -3.4076813608407974,
+            9.277880191802979
+          ],
+          "paired_ms": 4.980974830687046,
+          "positive": 15
+        },
+        {
+          "interval": [
+            -4.424664191901684,
+            8.98968055844307
+          ],
+          "paired_ms": 4.884860478341579,
+          "positive": 15
+        }
+      ],
+      "time": {
+        "triton": [
+          1427.545660175383,
+          990.0781791657209,
+          2422.1494952216744
+        ],
+        "vector": [
+          1427.5429947301745,
+          988.922948949039,
+          2419.7958298027515
+        ]
+      }
+    },
+    "source": "6badd350ff776a1a5deb1ee404657378f88367956e6afc4e1391e99d810bb4c9"
+  }
+]

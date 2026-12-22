@@ -1,0 +1,370 @@
+[
+  {
+    "board": 3,
+    "context": 32768,
+    "diagnostic_only": true,
+    "ranks": {
+      "0": {
+        "arms": {
+          "inner16": {
+            "binary": "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+            "full_ms": 8.906579971313477,
+            "ready_ms": 8.566450119018555,
+            "vs_page_b": {
+              "ci95_us": [
+                -899.3797302246094,
+                -776.0000228881836
+              ],
+              "n_faster": 0,
+              "saved_us": -852.0197868347168
+            }
+          },
+          "pv8": {
+            "binary": "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+            "full_ms": 8.000489711761475,
+            "ready_ms": 7.76626992225647,
+            "vs_page_b": {
+              "ci95_us": [
+                0.0,
+                0.0
+              ],
+              "n_faster": 0,
+              "saved_us": 0.0
+            }
+          },
+          "qfour+r7+den": {
+            "binary": "94bcf004cfdee7152a4724c0ea43a563c471d66eba448f0e637b104cde9611fe",
+            "full_ms": 7.019100189208984,
+            "ready_ms": 6.8041298389434814,
+            "vs_page_b": {
+              "ci95_us": [
+                960.5598449707031,
+                991.8999671936035
+              ],
+              "n_faster": 48,
+              "saved_us": 975.3599166870117
+            }
+          },
+          "qfour+r7+den+no-mass": {
+            "binary": "b3e2ef0885a7bddcd93019f7e8322ab37ab20261c02197a9834aad6b12a06833",
+            "full_ms": 6.312900066375732,
+            "ready_ms": 6.126039981842041,
+            "vs_page_b": {
+              "ci95_us": [
+                1655.0397872924805,
+                1711.2700939178467
+              ],
+              "n_faster": 48,
+              "saved_us": 1680.8898448944092
+            }
+          },
+          "qfour+r7+den+no-mass+no-exp": {
+            "binary": "1603db88b2650013e1d899ab9b51c85e4ed5649c3baffbd981a4cc8f4933127c",
+            "full_ms": 6.350549936294556,
+            "ready_ms": 6.12746000289917,
+            "vs_page_b": {
+              "ci95_us": [
+                1637.9199028015137,
+                1675.1399040222168
+              ],
+              "n_faster": 48,
+              "saved_us": 1660.829782485962
+            }
+          },
+          "qfour+r7+den+no-mass+no-exp+no-max": {
+            "binary": "6e06e582a5bada394befa1077d1bb8b381f81169187b849db652a812b3ff9b27",
+            "full_ms": 6.315720081329346,
+            "ready_ms": 6.104940176010132,
+            "vs_page_b": {
+              "ci95_us": [
+                1679.2993545532227,
+                1706.1400413513184
+              ],
+              "n_faster": 48,
+              "saved_us": 1687.880039215088
+            }
+          },
+          "qfour+r7+den+no-merge": {
+            "binary": "c5df2231dfb734c30875c8ed50ee9b86c80a6709484999a3236d0a5469c904ce",
+            "full_ms": 6.57600998878479,
+            "ready_ms": 6.363909959793091,
+            "vs_page_b": {
+              "ci95_us": [
+                1426.5799522399902,
+                1450.239658355713
+              ],
+              "n_faster": 48,
+              "saved_us": 1435.9498023986816
+            }
+          },
+          "qfour+r7+den+no-pvw": {
+            "binary": "a41b852fdcfc6ea9aa4b915b3a247a5e1ef4219795e10d45fbfdc9c7677543a9",
+            "full_ms": 7.033099889755249,
+            "ready_ms": 6.804689884185791,
+            "vs_page_b": {
+              "ci95_us": [
+                966.4099216461182,
+                995.3398704528809
+              ],
+              "n_faster": 48,
+              "saved_us": 978.3999919891357
+            }
+          },
+          "qfour+r7+den+no-qkm+no-pvm": {
+            "binary": "004c31b6c2c01e56f77816026d256839d6f5a1f7274e83968b6bf3b26584c5dd",
+            "full_ms": 7.026240110397339,
+            "ready_ms": 6.805660009384155,
+            "vs_page_b": {
+              "ci95_us": [
+                971.7397689819336,
+                997.9801177978516
+              ],
+              "n_faster": 48,
+              "saved_us": 985.3298664093018
+            }
+          },
+          "qfour+r7+den+no-qkw": {
+            "binary": "6bf048558b53bd1bd239ab59a812c10ea35fde88df808110e5b5b530398baa1c",
+            "full_ms": 6.990300178527832,
+            "ready_ms": 6.815360069274902,
+            "vs_page_b": {
+              "ci95_us": [
+                1000.5598068237305,
+                1019.7999477386475
+              ],
+              "n_faster": 48,
+              "saved_us": 1007.3201656341553
+            }
+          },
+          "qfour+r7+den+no-qkw+no-pvw": {
+            "binary": "50d1f5ba4ef1776eb00f50eb5d306335702acbd7952aeab08ae2d8527b5b6e1a",
+            "full_ms": 7.001389980316162,
+            "ready_ms": 6.797940015792847,
+            "vs_page_b": {
+              "ci95_us": [
+                984.1604232788086,
+                1016.2298679351807
+              ],
+              "n_faster": 48,
+              "saved_us": 991.3899898529053
+            }
+          },
+          "qfour+r7+den+no-read": {
+            "binary": "5f51636f59c2510e07e47045e25c3b71276a6e07cc2138c3eb0fd5476d71ca7b",
+            "full_ms": 6.530920028686523,
+            "ready_ms": 6.326970100402832,
+            "vs_page_b": {
+              "ci95_us": [
+                1450.239658355713,
+                1503.3202171325684
+              ],
+              "n_faster": 48,
+              "saved_us": 1489.4599914550781
+            }
+          },
+          "qfour+r7+den+no-read+no-mass+no-exp+no-max": {
+            "binary": "30406fcc50ea88f2ffe24fad15e038947ea033e7d36af0a1660779aa87a406b1",
+            "full_ms": 6.2885401248931885,
+            "ready_ms": 6.057420015335083,
+            "vs_page_b": {
+              "ci95_us": [
+                1696.2003707885742,
+                1731.0101985931396
+              ],
+              "n_faster": 48,
+              "saved_us": 1712.7599716186523
+            }
+          },
+          "qfour+r7+den+no-v+no-k+no-p": {
+            "binary": "698f048e51deb45294f540c12784e67f73733286e90a6c3dc7dd0ef092d4f1da",
+            "full_ms": 7.010850191116333,
+            "ready_ms": 6.78560996055603,
+            "vs_page_b": {
+              "ci95_us": [
+                993.0601119995117,
+                1020.4601287841797
+              ],
+              "n_faster": 48,
+              "saved_us": 1007.2498321533203
+            }
+          },
+          "s8": {
+            "binary": "828a642e8f52487415fe196eacc39ed24cd6bb79b826332adadab46d13f27bef",
+            "full_ms": 9.76147985458374,
+            "ready_ms": 9.528349876403809,
+            "vs_page_b": {
+              "ci95_us": [
+                -1766.9200897216797,
+                -1728.9800643920898
+              ],
+              "n_faster": 0,
+              "saved_us": -1746.6297149658203
+            }
+          }
+        },
+        "input_sha256": "3a5b851a19be067af571a50c0fc7eae3ba33cb54590a033bbc64c0c37e9f1cee"
+      }
+    },
+    "repeats": 48,
+    "sha256": "672ad29fb2974c533b4b353d57ca8219c4be8a66d8494bd693e6a77a2b579ec6",
+    "tag": "rcost"
+  },
+  {
+    "board": 3,
+    "context": 32768,
+    "diagnostic_only": true,
+    "ranks": {
+      "0": {
+        "arms": {
+          "inner16": {
+            "binary": "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+            "full_ms": 8.790940284729004,
+            "ready_ms": 8.565019607543945,
+            "vs_page_b": {
+              "ci95_us": [
+                -914.1597747802734,
+                -755.699872970581
+              ],
+              "n_faster": 0,
+              "saved_us": -788.8298034667969
+            }
+          },
+          "pv8": {
+            "binary": "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+            "full_ms": 8.007519721984863,
+            "ready_ms": 7.7573699951171875,
+            "vs_page_b": {
+              "ci95_us": [
+                0.0,
+                0.0
+              ],
+              "n_faster": 0,
+              "saved_us": 0.0
+            }
+          },
+          "qfour": {
+            "binary": "e675321f2a8dcac5a48747b78cfb7773c19f3d47e3df4f14414feaa20b7ceb79",
+            "full_ms": 7.819519996643066,
+            "ready_ms": 7.6095099449157715,
+            "vs_page_b": {
+              "ci95_us": [
+                187.849760055542,
+                210.37030220031738
+              ],
+              "n_faster": 40,
+              "saved_us": 195.33991813659668
+            }
+          },
+          "qfour+no-mass": {
+            "binary": "4d76344f6f967a736979d7ad9a756c4f6dc48c65080701a788f5e578912e6e2b",
+            "full_ms": 6.796880006790161,
+            "ready_ms": 6.569119930267334,
+            "vs_page_b": {
+              "ci95_us": [
+                1202.3601531982422,
+                1238.3501529693604
+              ],
+              "n_faster": 40,
+              "saved_us": 1226.219892501831
+            }
+          },
+          "qfour+no-mass+no-exp+no-max": {
+            "binary": "890e6608762663695cc13e90184adb9e1e52bedf5de56e6841cbb7374e1f3674",
+            "full_ms": 6.330049991607666,
+            "ready_ms": 6.115010023117065,
+            "vs_page_b": {
+              "ci95_us": [
+                1670.2699661254883,
+                1694.7100162506104
+              ],
+              "n_faster": 40,
+              "saved_us": 1677.8898239135742
+            }
+          },
+          "qfour+no-mass+no-exp+no-max+no-k+no-p+no-v": {
+            "binary": "4f2ba6236d16ca6100fa3d724f82485843a11415b2b3c5656e59cfff4ec6449a",
+            "full_ms": 6.176069974899292,
+            "ready_ms": 5.974140167236328,
+            "vs_page_b": {
+              "ci95_us": [
+                1816.659927368164,
+                1842.0600891113281
+              ],
+              "n_faster": 40,
+              "saved_us": 1832.7200412750244
+            }
+          },
+          "qfour+no-mass+no-exp+no-max+no-qkw": {
+            "binary": "9f2f093c42733264c1961bff1f0a3012589bd702f49897f21a45f05386ec8c16",
+            "full_ms": 5.752820014953613,
+            "ready_ms": 5.52878999710083,
+            "vs_page_b": {
+              "ci95_us": [
+                2242.4702644348145,
+                2281.3100814819336
+              ],
+              "n_faster": 40,
+              "saved_us": 2268.42999458313
+            }
+          },
+          "qfour+no-merge": {
+            "binary": "96fd13e009deaaba99f52e933a642369298b160c0205e58fa10515b9afd555cd",
+            "full_ms": 7.310290098190308,
+            "ready_ms": 7.095030069351196,
+            "vs_page_b": {
+              "ci95_us": [
+                679.26025390625,
+                705.4698467254639
+              ],
+              "n_faster": 40,
+              "saved_us": 692.0199394226074
+            }
+          },
+          "qfour+no-phase": {
+            "binary": "6caecc1a01899d008fca73d78acff3adc77ec204de2d4178cf5756ae8056147a",
+            "full_ms": 7.148509979248047,
+            "ready_ms": 6.94228982925415,
+            "vs_page_b": {
+              "ci95_us": [
+                840.7998085021973,
+                871.8299865722656
+              ],
+              "n_faster": 40,
+              "saved_us": 854.1998863220215
+            }
+          },
+          "qfour+no-read": {
+            "binary": "8a9da70484d5bb63dce704bd246d3510cdb8465780d857e57062070d10324f2f",
+            "full_ms": 7.245139837265015,
+            "ready_ms": 7.060549974441528,
+            "vs_page_b": {
+              "ci95_us": [
+                743.3803081512451,
+                767.7698135375977
+              ],
+              "n_faster": 40,
+              "saved_us": 761.8598937988281
+            }
+          },
+          "s8": {
+            "binary": "828a642e8f52487415fe196eacc39ed24cd6bb79b826332adadab46d13f27bef",
+            "full_ms": 9.745919704437256,
+            "ready_ms": 9.509729862213135,
+            "vs_page_b": {
+              "ci95_us": [
+                -1759.279727935791,
+                -1729.799509048462
+              ],
+              "n_faster": 0,
+              "saved_us": -1744.2200183868408
+            }
+          }
+        },
+        "input_sha256": "3a5b851a19be067af571a50c0fc7eae3ba33cb54590a033bbc64c0c37e9f1cee"
+      }
+    },
+    "repeats": 40,
+    "sha256": "323bf3e75a62dc879a2e6f61c19fc81319a8c4ed0946b1d78ba417d34eeb0158",
+    "tag": "qcuts"
+  }
+]
