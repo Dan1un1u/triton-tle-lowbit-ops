@@ -178,3 +178,5 @@ run_stage host_pair compareHost forward
 ```
 
 复跑时也可将方向改为 `reverse`。同一进程先检查两臂自由生成的完整输出 token 摘要、两个 rank 的图重放和回退计数。单独采样每步主机参数更新。随后交错执行 16 对固定轨迹，最后对 64 份不同的 32K 输入逐题交替两条路径。每类题各有 8 份先执行 `typed`。在输出的 `compareHost.json` 中查看 `natural.equal_outputs` 和 `natural.saved`。主机提交与设备执行存在重叠，单步更新减少的时间不能直接乘 127 当作整请求收益。
+
+如果两臂自然生成校验不一致，保留失败记录，不能把失败的一轮计入加速比。另用 `run_stage host_stability repeatHost forward` 做诊断。每条输入对两种方式各运行两次，交替两次运行所占的四个位置。报告每种方式内部的分歧率、跨方式的分歧率以及两种方式各自稳定但生成不同的输入数。该诊断不提供发布版性能结论。

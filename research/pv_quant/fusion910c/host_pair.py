@@ -52,9 +52,14 @@ def install(m, stage, bench, cfg, study):
 """
         + "".join("    " + line + "\n" for line in block.splitlines()),
     )
+    pattern = LOOP
+    if study.fia_stability:
+        import host_stability
+
+        pattern = host_stability.DOCUMENTS
     tail = '    report["kv_after"] = fixed_tables("check")'
     m.replace_once(
-        bench, tail, LOADER.replace("WORKLOAD_SPEC", repr(spec)) + LOOP + tail
+        bench, tail, LOADER.replace("WORKLOAD_SPEC", repr(spec)) + pattern + tail
     )
 
 

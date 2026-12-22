@@ -104,7 +104,12 @@ def install(m,stage,bench,study,cfg):
         t=bench.read_text()
         start=t.index('    for mode in modes:\n        call(mode, f"pv-{mode}-audit", audit=True)')
         end=t.index('    report["kv_after"]',start)
-        m.replace_once(bench,t[start:end],TRIAL)
+        if study.fia_stability:
+            import host_stability
+            m.replace_once(bench,t[start:end],host_stability.START)
+            cfg["fia"]["diagnostic"] = "host_stability"
+        else:
+            m.replace_once(bench,t[start:end],TRIAL)
         if study.fia_documents:
             import host_pair
             host_pair.install(m,stage,bench,cfg,study)

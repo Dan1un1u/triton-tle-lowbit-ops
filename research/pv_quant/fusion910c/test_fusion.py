@@ -389,6 +389,15 @@ class Workload(unittest.TestCase):
         with self.assertRaises(AssertionError):
             w.ordered(rows,"forward")
 
+    def test_generation_disagreement_is_not_a_speed_gate(self):
+        import host_stability as diag
+        self.assertEqual(diag.counts(["x","y"],["y","y"])["cross_disagreement"],.5)
+        self.assertEqual(diag.counts(["x","y"],["y","y"])["stable_but_disjoint"],0)
+        self.assertEqual(diag.counts(["x","x"],["y","y"])["stable_but_disjoint"],1)
+        self.assertEqual(diag.counts(["x","x"],["x","x"])["all_equal"],1)
+        with self.assertRaises(AssertionError):
+            diag.counts(["x"],["x","x"])
+
     def test_host_pair_keeps_the_same_graph(self):
         import host_pair
         self.assertIn("call(",host_pair.LOOP)

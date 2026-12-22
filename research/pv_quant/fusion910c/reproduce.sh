@@ -129,6 +129,12 @@ case "$1" in
                 export PYTHONPATH=/opt/flagos-flagtree:/src:$PYTHONPATH
                 bash /src/build_fia.sh /build'
         ;;
+    host_stability)
+        require_writers
+        variant both
+        study "$2" "${args[@]}" --fia "$D/fia" --fia-trial --fia-documents "$3" --fia-stability
+        python3 "$F/host_stability.py" --input "$(cat "$2.path")" --board "$BOARD" --save "$D/$2.json"
+        ;;
     host_pair)
         require_writers
         variant both

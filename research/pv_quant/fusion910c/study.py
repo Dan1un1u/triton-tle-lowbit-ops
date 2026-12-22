@@ -129,6 +129,7 @@ def main():
     ap.add_argument("--free",action="store_true",help="Append 6 unforced greedy requests per arm")
     ap.add_argument("--fia",type=Path)
     ap.add_argument("--fia-trial",action="store_true")
+    ap.add_argument("--fia-stability",action="store_true",help="Independent diagnostic only, no promotion")
     ap.add_argument("--fia-documents",choices=("forward","reverse"),
                     help="Pair graph updates on 64 natural requests after the fixed comparison")
     opts = ap.parse_args()
@@ -146,6 +147,8 @@ def main():
         ap.error("Cache verification requires a dedicated task run")
     if opts.free and (opts.trace_only or opts.fia_trial or opts.part or opts.kv!="static" or opts.observe_segments):
         ap.error("--free only complements the uninstrumented full timing trial")
+    if opts.fia_stability and not opts.fia_documents:
+        ap.error("Stability diagnostic requires --fia-documents")
     if opts.fia_documents and not (opts.fia_trial and opts.fp16_scores and opts.value_writer and
                                    opts.token_writer and opts.slots and not opts.io_pair and
                                    not opts.check_tokens and opts.kv=="static"):
