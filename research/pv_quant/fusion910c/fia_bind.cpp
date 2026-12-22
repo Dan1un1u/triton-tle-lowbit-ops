@@ -2,7 +2,7 @@
 // metadata. Refresh page tables and both length vectors on every decode step.
 // CANN's task group and external event protocol are unchanged.
 #include <torch/csrc/utils/pybind.h>
-#include <torch_npu/csrc/aten/CustomFunctions.h>
+#include <ATen/core/dispatch/Dispatcher.h>
 #include <array>
 #include <optional>
 #include <vector>
@@ -47,18 +47,32 @@ struct Layer {
     }
 
     void run(const py::dict &d, const Tensor &logical) {
-        namespace npu = at_npu::native::custom_ops;
+        // The 2.10 image generated a C++ wrapper with two Tensor& out
+        // parameters. Its dispatcher registration actually takes Tensor[].
+        // Go through the registered schema and check the output aliases.
+        using T = const Tensor&;
+        using O = const Opt&;
+        using S = at::OptionalSymIntArrayRef;
+        using I = int64_t;
+        using Op = std::tuple<Tensor,Tensor>(
+            T,T,T,O,O,S,S,
+            O,O,O,O,O,O,O, O,O,O,O,O,O,O,O,O, S,O,O,O,
+            I,double,I,I,std::string_view,I,I,I,I,I,I,I,bool,O,at::TensorList);
+        static auto fia = c10::Dispatcher::singleton()
+            .findSchemaOrThrow("npu::npu_fused_infer_attention_score","out").typed<Op>();
         c10::SymInt qn, kn;
         auto sq=length(d["actual_seq_lengths"],qn);
         auto sk=length(d["actual_seq_lengths_kv"],kn);
         // c8_vllm_overlay.nz_fia_calls also sets inner_precise=1.
         // This logical table is the live Tensor held by that exact overlay.
         TORCH_CHECK(sk.has_value());
-        npu::npu_fused_infer_attention_score_out(
+        std::array<Tensor,2> buffers{out,lse};
+        auto result = fia.call(
             q,k,v,{},mask,sq,sk,
             {},{},{},{},{},{},{},
             ks,kz,vs,vz,logical,{},{},{},{},{},{},{},{},
-            heads,scale,pre,next,"BNSD",groups,0,1,512,0,0,0,false,ws,out,lse);
+            heads,scale,pre,next,"BNSD",groups,0,1,512,0,0,0,false,ws,buffers);
+        TORCH_CHECK(std::get<0>(result).is_same(out) && std::get<1>(result).is_same(lse));
     }
 };
 

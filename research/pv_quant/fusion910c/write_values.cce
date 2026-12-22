@@ -1,0 +1,85 @@
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+// Preserve the frozen BF16 -> [64, 2, 4, 512, 32] INT8 cache contract.
+// Single 32K prefill. The 65th page belongs exclusively to Decode.
+// Unlike the previous writer this holds the two 32-wide column scales in UB.
+namespace {
+constexpr uint64_t mask = ~uint64_t{0};
+
+template <int Rows, int Method>
+[aicore] __attribute__((always_inline)) void write(__gm__ __bf16 *v, __gm__ __bf16 *scale, __gm__ int8_t *codes) {
+    constexpr int Count = Rows * 32;
+    constexpr int Steps = 32768 / Rows;
+    constexpr int Repeats = Count / 64;
+    static_assert(Count <= 8192);
+    const int id = get_block_idx();
+    const int group = id % 8;
+    auto *in = reinterpret_cast<__ubuf__ __bf16 *>(0);
+    auto *x = reinterpret_cast<__ubuf__ float *>(32768);
+    auto *f = reinterpret_cast<__ubuf__ __fp16 *>(65536);
+    auto *out = reinterpret_cast<__ubuf__ int8_t *>(81920);
+    auto *s = reinterpret_cast<__ubuf__ __bf16 *>(98304);
+    auto *g = reinterpret_cast<__ubuf__ float *>(98560);
+    auto *r = reinterpret_cast<__ubuf__ int32_t *>(99072);
+    set_mask_norm();
+    set_vector_mask(0,mask);
+    copy_gm_to_ubuf(s,scale+group*32,0,1,2,0,0);
+    copy_gm_to_ubuf(s+32,scale+group*32,0,1,2,0,0);
+    set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    vconv_bf162f32(g,s,1,1,1,8,4);
+    pipe_barrier(PIPE_V);
+    for(int j=id/8; j<Steps; j+=6) {
+        int slot = j/6 % 2;
+        auto *t = in + Count * slot;
+        auto *dest = out + Count * slot;
+        if(j>=6) wait_flag(PIPE_V,PIPE_MTE2,EVENT_ID1);
+        copy_gm_to_ubuf(t,v+j*Rows*256+group*32,0,Rows,2,14,0);
+        set_flag(PIPE_MTE2,PIPE_V,EVENT_ID1);
+        wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID1);
+        set_vector_mask(0,mask);
+        vconv_bf162f32(x,t,Repeats,1,1,8,4);
+        if(j+6<Steps) set_flag(PIPE_V,PIPE_MTE2,EVENT_ID1);
+        pipe_barrier(PIPE_V);
+        vdiv(x,x,g,Repeats,1,1,1,8,8,0);
+        pipe_barrier(PIPE_V);
+        vmaxs(x,x,-127.f,Repeats,1,1,8,8,false,false);
+        pipe_barrier(PIPE_V);
+        vmins(x,x,127.f,Repeats,1,1,8,8,false,false);
+        pipe_barrier(PIPE_V);
+        if constexpr(Method==0) {
+            vconv_f322s32r(r,x,Repeats,1,1,8,8);
+            pipe_barrier(PIPE_V);
+            vconv_s322f32(x,r,Repeats,1,1,8,8);
+        } else {
+            vadds(x,x,12582912.f,Repeats,1,1,8,8);
+            pipe_barrier(PIPE_V);
+            vadds(x,x,-12582912.f,Repeats,1,1,8,8);
+        }
+        pipe_barrier(PIPE_V);
+        vconv_f322f16r(f,x,Repeats,1,1,4,8);
+        pipe_barrier(PIPE_V);
+        if(j>=6) wait_flag(PIPE_MTE3,PIPE_V,EVENT_ID2);
+        set_vector_mask(mask,mask);
+        vconv_f162s8r(dest,f,Count/128,1,1,4,8);
+        set_flag(PIPE_V,PIPE_MTE3,EVENT_ID2);
+        wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID2);
+        const int offset = ((j/(512/Rows))*8+group)*512*32 + j%(512/Rows)*Count;
+        copy_ubuf_to_gm(codes+offset,dest,0,1,Count/32,0,0);
+        if(j+6<Steps) set_flag(PIPE_MTE3,PIPE_V,EVENT_ID2);
+    }
+    pipe_barrier(PIPE_ALL);
+}
+}
+
+#define DEFINE_V(rows,method) \
+extern "C" __global__ [aicore] void fusion_value_##rows##_##method( \
+        __gm__ __bf16 *v, __gm__ __bf16 *scales, __gm__ int8_t *codes) { \
+    write<rows,method>(v,scales,codes); \
+}
+DEFINE_V(64,0)
+DEFINE_V(128,0)
+DEFINE_V(256,0)
+DEFINE_V(128,1)
+DEFINE_V(256,1)

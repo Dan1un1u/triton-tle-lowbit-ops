@@ -28,6 +28,9 @@ def proof(case, cfg, arm, trajectory):
     applies.setdefault("fusion_policy",dict(extra_fp=[],keep_orbit=[],series={}))
     for w in case["pv_workers"]:
         assert w["mode"]==arm
+        if cfg.get("value_writer"):
+            assert w["v_calls"]==w["v_layers"]==(48 if arm=="guard" else 0)
+            assert w["v_checked"]==48
         hits=w["hits"]
         steps=[(i,c) for i in range(48) for c in layer_plan.LENGTHS]
         assert [(i,c) for i,c,_ in hits]==([] if arm=="frozen" else steps)
@@ -74,7 +77,8 @@ def audit(args):
         base.append(bf)
         sources[label]=sha256(path.read_bytes()).hexdigest()
     bf_ms=medians([timing(t) for b in base for t in b["fixed"]])
-    result=dict(board=args.board,baselines=[medians([timing(t) for t in b["fixed"]]) for b in base],
+    natural_bf=medians([timing(t) for b in base for t in b["natural"]])
+    result=dict(board=args.board,bf16_natural_ms=natural_bf,baselines=[medians([timing(t) for t in b["fixed"]]) for b in base],
                 bf16_fixed_ms=bf_ms,sources=sources,experiments={})
     for lab in args.runs:
         path=pointer(args.output,lab)
@@ -110,6 +114,21 @@ def audit(args):
             guard_vs={k:compare(rows[k],rows["guard"]) for k in keys if k!="guard"},
             warmups=len(data["warmups"]),ms=rows,variant=data["pv"].get("fusion_policy"),
             kv=data["pv"]["fusion"]["calibration"])
+        if data["pv"].get("natural_timing"):
+            free=data["free_output"]
+            subset=["frozen","orbit8" if "orbit8" in keys else "int8","guard"]
+            assert len(free)==6 and {tuple(z["order"]) for z in free}==set(permutations(subset))
+            values={}
+            for k in subset:
+                for batch in free:
+                    x=batch[k]
+                    assert not x["fixed_decode_workers"] and x["output_token_sha256"]
+                    assert proof(x,data["pv"],k,x["output_token_sha256"])==route[k]
+                values[k]=[timing(batch[k]) for batch in free]
+            natural={k:medians(v) for k,v in values.items()}
+            result["experiments"][lab]["free_output"]=dict(n=6,ms=values,times_ms=natural,
+                vs_bf16={k:[a/b for a,b in zip(natural_bf,v)] for k,v in natural.items()})
+            print(lab,"natural",[round(v,3) for v in natural["guard"]],round(natural_bf[2]/natural["guard"][2],4))
         print(lab, "BF16", [round(y,3) for y in bf_ms], "gap",round(gap,2))
         for k in keys:
             print(k,[round(y,3) for y in m[k]],[round(y,4) for y in rel[k]])

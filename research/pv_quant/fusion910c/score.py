@@ -44,6 +44,13 @@ def check_cfg(data,board,native=False):
     else:
         assert board==data["physical_board"] and data["physical_devices"]==[board*2,board*2+1]
         pv=data["pv"]
+        if pv.get("value_writer"):
+            assert all(z["v_calls"]==z["v_layers"]==z["v_checked"]==48 for z in data["pv_shadow"])
+        if pv.get("decode_writer"):
+            assert data["writer_proof"]==[dict(rank=r,captured=48) for r in (0,1)]
+        if pv.get("slot_tiles"):
+            assert all((w["slots_verified"],w["slots_prefill"],w["slots_decode"])==(128,1,127)
+                       for w in data["arg_reference"])
         assert pv["board"]==board and pv["no_expand"] and pv["shadow_guard"] and pv["outer_eight"]
         assert pv["layers"]==list(range(48)) and pv["contexts"]==[16384,24576,32768]
         assert pv.get("task_pack",{"tokenizer":TOKENIZER})["tokenizer"]==TOKENIZER
