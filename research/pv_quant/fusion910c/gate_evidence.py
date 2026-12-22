@@ -106,7 +106,7 @@ def audit(result):
     )
 
 
-def completed_controls(sources):
+def completed_controls(sources, division=False):
     from check_results import PLAN
     from quality_matrix import signature
 
@@ -115,10 +115,34 @@ def completed_controls(sources):
         raw = path.read_bytes()
         doc = json.loads(raw)
         assert doc["completed"] and len(doc["samples"]) == 24
-        sig = sha256(json.dumps(signature(doc), sort_keys=True).encode()).hexdigest()[
-            :16
-        ]
-        assert sig == PLAN
+        cfg = signature(doc)
+        sig = sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest()[:16]
+        if division:
+            from reserved import DIVISION
+            from score import check_cfg
+            from gate_live import proof
+
+            check_cfg(doc, doc["physical_board"])
+            base = dict(cfg)
+            if "reduction" in base:
+                reduction = base.pop("reduction")
+                assert reduction[0] == "scaled" and not reduction[-1]
+            assert (
+                sha256(json.dumps(base, sort_keys=True).encode()).hexdigest()[:16]
+                == DIVISION
+            )
+            expected = proof(doc["pv"]["gate_math"])
+            assert len(doc["free_output"]) == 6
+            for trial in doc["samples"] + doc["free_output"]:
+                for mode in trial["order"]:
+                    workers = trial[mode]["pv_workers"]
+                    assert [x["rank"] for x in workers] == [0, 1]
+                    assert all(
+                        x["arithmetic"] == expected and x["mode"] == mode
+                        for x in workers
+                    )
+        else:
+            assert sig == PLAN
         key = sha256(raw).hexdigest()
         assert key not in results
         report = results[key] = dict(
@@ -157,13 +181,16 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--input", type=Path)
     ap.add_argument("--controls", type=Path, nargs="+")
+    ap.add_argument("--division-controls", type=Path, nargs="+")
     ap.add_argument("--aborted", type=Path, nargs="+")
     ap.add_argument("--save", type=Path, required=True)
     opts = ap.parse_args()
-    assert opts.input or opts.aborted or opts.controls
+    assert opts.input or opts.aborted or opts.controls or opts.division_controls
     report = audit(opts.input) if opts.input else {}
     if opts.controls:
         report["controls"] = completed_controls(opts.controls)
+    if opts.division_controls:
+        report["division"] = completed_controls(opts.division_controls, division=True)
     if opts.aborted:
         report["aborted"] = [failed(p) for p in opts.aborted]
     opts.save.write_text(

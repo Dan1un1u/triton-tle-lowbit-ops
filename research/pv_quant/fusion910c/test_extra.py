@@ -13,6 +13,9 @@ sys.path.insert(0, str(HERE))
 
 import build_unseen  # noqa: E402
 import campaign  # noqa: E402
+import confirm_gate  # noqa: E402
+import floors  # noqa: E402
+import measure_vector  # noqa: E402
 import gate_evidence  # noqa: E402
 import gate_live  # noqa: E402
 import gate_variants  # noqa: E402
@@ -81,6 +84,67 @@ class Extend(unittest.TestCase):
             sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()[:16],
             reserved.DIVISION,
         )
+
+    def test_confirm_selection(self):
+        base = json.loads((HERE / "evidence/release6.json").read_bytes())["groups"][
+            reserved.DEFAULT
+        ]["config"]
+        direct = dict(
+            base,
+            swiglu=dict(
+                original=gate_live.STOCK,
+                binary=gate_live.OBJECTS["div"],
+                variant="div",
+                adapter="9fa899b8b276a9e80c20e78fd0b41e4965788efd05547ce650e85aced9e0fc15",
+            ),
+        )
+        ordered = dict(direct, reduction=["scaled", {"fast": True}, False])
+        expected = {
+            confirm_gate.tag(a): dict(config=a) for a in (base, direct, ordered)
+        }
+        specs = dict(
+            projected=dict(base, scales=[confirm_gate.KEY, confirm_gate.PROJECTED]),
+            precise=direct,
+            ordered=ordered,
+        )
+        got = confirm_gate.verify_configs(specs, expected)
+        self.assertEqual(got["precise"], reserved.DIVISION)
+        self.assertEqual(got["a_table"], reserved.DEFAULT)
+        for change in (
+            dict(precise=base),
+            dict(ordered=dict(ordered, reduction=["scaled", {}, False])),
+        ):
+            with self.assertRaises(AssertionError):
+                confirm_gate.verify_configs({**specs, **change}, expected)
+
+    def test_layout_diagnostics(self):
+        for op in ("vadd", "vmax"):
+            for stride in (128, 8192):
+                marker = f"        {op}(a, x, x + {stride},"
+                self.assertEqual(floors.paired_reduction(marker, op), 0)
+                with self.assertRaises(AssertionError):
+                    floors.paired_reduction(marker + marker, op)
+        with self.assertRaises(AssertionError):
+            floors.paired_reduction("untested", "vmax")
+
+    def test_sample_coverage(self):
+        data = dict(
+            same_bits=True,
+            same_mask=True,
+            durations=[[3] * 14 + [i % 2] for i in range(2112)],
+        )
+        result = measure_vector.summary(data)
+        self.assertEqual(result["empty_zero"], 1056)
+        self.assertEqual(result["adjusted"]["previous_pv"], 2.5)
+        for invalid in ([0] * 14 + [1], [-1] + [1] * 14, [2] * 14, [1] * 14 + [-1]):
+            data["durations"][0] = invalid
+            with self.assertRaises(AssertionError):
+                measure_vector.summary(data)
+        data["durations"][0] = [1] * 15
+        with self.assertRaises(AssertionError):
+            measure_vector.summary(dict(data, same_bits=False))
+        with self.assertRaises(AssertionError):
+            measure_vector.summary(dict(data, same_mask=False))
 
     def test_gate_identity(self):
         spec = dict(

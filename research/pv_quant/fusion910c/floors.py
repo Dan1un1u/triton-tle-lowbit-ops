@@ -6,12 +6,21 @@ results. dispatch.py rejects any such binary independently of its output.
 """
 import re
 
+def paired_reduction(x, op):
+    # The FP16-score producer stores four 64x128 tiles contiguously. For
+    # INT8 scores these bands are still interleaved in the 512-key row.
+    anchors = [f"        {op}(a, x, x + {offset}," for offset in (128,8192)]
+    present = [a for a in anchors if a in x]
+    assert len(present) == 1 and x.count(present[0]) == 1
+    return x.index(present[0])
+
+
 PROBES = ("no-mass", "no-merge", "no-restore", "no-read", "no-phase", "no-exp", "no-max")
 
 
 def cut(x, key):
     if key == "no-mass":
-        left = x.index("        vadd(a, x, x + 128,")
+        left = paired_reduction(x,"vadd")
         right = x.index("        tick(8);",left)
         x=x[:left]+"""        set_vector_mask(0, Mask);
         vector_dup(rs, static_cast<__fp16>(127.0f), 1, 1, 1, 8, 0);
@@ -40,7 +49,7 @@ def cut(x, key):
     elif key=="no-max":
         # Keep the wait for P to have left the original scratch buffer.
         assert "static_cast<__fp16>(127.0f)" in x
-        left=x.index('        vmax(a, x, x + 128,')
+        left=paired_reduction(x,"vmax")
         right=x.index('        vcmax(mx, a, 64, 1, 1, 8, Order_t::ONLY_VALUE);',left)
         x=x[:left]+"""        set_vector_mask(0, Mask);
         vector_dup(mx, static_cast<__fp16>(0.f), 1, 1, 1, 8, 0);

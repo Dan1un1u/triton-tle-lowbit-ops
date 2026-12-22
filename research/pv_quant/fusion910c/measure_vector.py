@@ -46,7 +46,10 @@ HOOK = """
             ticks=(ticks-ticks[...,:1])&0xffffffff
             durations=ticks.diff(dim=-1)[:,:,4:-1,:].reshape(-1,15)
             assert int(durations.min())>=0 and int(ticks.max())<2**31
-            assert int(durations[:,-1].min())>0
+            print("TICKS_COVERAGE",rank,name,int((durations.sum(1)>0).sum()),int(durations[:,-1].min()),float(durations[:,-1].float().median()),flush=True)
+            # Adjacent clock reads can fall within the same tick. Validate
+            # every real compute interval as a group, ignoring the empty pair.
+            assert (durations[:,:-1].sum(1)>0).all()
             record.setdefault("clock_samples",{})[name]=dict(
                 same_bits=True,same_mask=True,durations=durations.tolist())
         mask_by_name[name]=flags.clone()
@@ -59,6 +62,14 @@ def probe(anchor, name):
     src = build / "input"
     shutil.copytree(anchor / run.BUILD / "input", src)
     variants.apply(src, name[: -len(MARK)])
+    # The balanced schedule permutes launch ids. Six logical tiles x four
+    # head pairs can visit the same physical core twice, so address samples
+    # by the unique logical pair, never by the executing core id.
+    run.replace(
+        src / variants.VEC,
+        "dst + ((core * 2 + sub) * 64 + band) * 128,",
+        "dst + (((tile * 4 + head_pair) * 2 + sub) * 64 + band) * 128,",
+    )
     (src / "timing").touch(exist_ok=False)
     subprocess.run(["bash", str(src / run.SCRIPT), str(root), str(build)], check=True)
     assert (build / "timing-enabled").is_file()
@@ -112,10 +123,11 @@ def setup(opt):
 def summary(sample):
     rows = sample["durations"]
     assert len(rows) == 24 * 2 * 44 and sample["same_bits"] and sample["same_mask"]
-    assert all(len(row) == 15 and min(row) >= 0 and row[-1] > 0 for row in rows)
+    assert all(len(row) == 15 and min(row) >= 0 and sum(row[:-1]) > 0 for row in rows)
     elapsed = [statistics.median(x) for x in zip(*rows)]
     return dict(
         n=len(rows),
+        empty_zero=sum(not row[-1] for row in rows),
         bitwise=True,
         flags=True,
         raw_median=dict(zip(LABELS, elapsed)),
