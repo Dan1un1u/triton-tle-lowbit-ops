@@ -59,7 +59,8 @@ def check_cfg(data,board,native=False):
 
 def paired(left,right,seed=3911,resamples=5000):
     """Point estimate and a paired bootstrap interval, in percentage points."""
-    delta=[(b-a)*100 for a,b in zip(left,right,strict=True)]
+    assert len(left) == len(right) > 0
+    delta=[(b-a)*100 for a,b in zip(left,right)]
     q=random.Random(seed)
     n=len(delta)
     if min(delta)!=max(delta):

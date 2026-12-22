@@ -19,6 +19,7 @@ def checked(m, root, recipe, anchor, board, context):
     cfg = data["config"]
     assert data["completed"] and cfg["private"] and cfg["board"]==board
     assert not cfg.get("cost_probes") and "no-" not in recipe
+    assert "wide" not in recipe.split("+"), "The score format must also be updated in the live guard"
     assert cfg["standalone_context"]==context
     assert cfg["fusion_anchor"]==anchor.name
     assert cfg["device_source"] == m.digest(panel / "input/sweep_device.py")
@@ -36,9 +37,14 @@ def checked(m, root, recipe, anchor, board, context):
             assert "copy_cbuf_to_bt(" not in (built/"input"/source).read_text()
     if "center" in recipe.split("+"):
         assert cfg["offset_source"]==m.digest(HERE / "offset_runtime.py")
+    packed = bool(set(recipe.split("+")) & {"vpack","vfast"})
+    if packed:
+        assert cfg["v_stage"] == m.digest(HERE/"transpose_runtime.py")
     assert set(data["ranks"])=={"0","1"}
     for rank,r in data["ranks"].items():
         assert r["stats"][key]["repeat"]
+        if packed:
+            assert r["stats"][key]["same_as_b"]
         for case in ("normal","stress","boundary"):
             check = r[case][key]
             assert check["rejection_exact"] and not check["flag_diff"]
@@ -57,8 +63,12 @@ def _prepare(shared, state, family):
     if not hasattr(shared,"fusion_buffers"):
         shared.fusion_buffers = {}
     if family not in shared.fusion_buffers:
-        if family=="stock":
-            obj = Center(raw,scale,values)
+        if family in ("stock","vpack","vfast"):
+            if family=="stock":
+                obj = Center(raw,scale,values)
+            else:
+                import transpose_runtime
+                obj = transpose_runtime.Center(raw,scale,values,family=="vfast")
             import phase_pages
             phase_pages.deploy(CFG, "pv", obj)
         else:
@@ -103,11 +113,14 @@ def install(m, stage, bench, args, cfg, study):
         family="stock"
         if "center" in r.split("+"):
             family="offset" if "r7" in r.split("+") else "signed"
+        for pack in ("vpack","vfast"):
+            if pack in r.split("+"):
+                family=pack
         plan["buffers"][name]=family
         shutil.copyfile(obj,stage/(name+".o"))
         paths.append(f'        binaries["{name}"] = Path("/mid-ab/{name}.o")')
     assert not (cfg["float_mid"] and study.mid_variant)
-    for file in ("layer_plan.py","offset_runtime.py"):
+    for file in ("layer_plan.py","offset_runtime.py","transpose_runtime.py"):
         shutil.copyfile(HERE/file, stage/file)
     probe=stage/"live_probe.py"
     joint=stage/"c8_live_joint.py"

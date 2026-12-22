@@ -27,3 +27,7 @@ if __name__=="__main__":
         generate(offset_runtime._residual,["*i8","*fp16","*i8","*i32","*fp16"],[0,bias])
     generate(offset_runtime._parts,["*i8","*i32"],[])
     generate(offset_runtime._finish,["*i32","*bf16","*fp16","*bf16","*fp32"],[])
+
+    import transpose_runtime
+    for swap in (True,False):
+        generate(transpose_runtime._prepare_v,["*i8","*i8","*i32","*fp16"],[0,swap])

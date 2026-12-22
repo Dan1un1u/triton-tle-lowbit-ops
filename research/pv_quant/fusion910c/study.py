@@ -61,6 +61,9 @@ def configure(m, stage, args, cfg, study):
     if study.variant or study.mid_variant or study.extra_fp or study.keep_orbit:
         import dispatch
         dispatch.install(m,stage,bench,args,cfg,study)
+    if study.fia:
+        import decode_binding
+        decode_binding.install(m,stage,bench,study,cfg)
     if study.trace_only:
         import model_trace
         model_trace.patch(m,stage,bench,cfg)
@@ -88,7 +91,11 @@ def main():
     ap.add_argument("--extra-fp",nargs="+",type=int,default=[])
     ap.add_argument("--keep-orbit",nargs="+",type=int,default=[])
     ap.add_argument("--trace-only",action="store_true")
+    ap.add_argument("--fia",type=Path)
+    ap.add_argument("--fia-trial",action="store_true")
     opts = ap.parse_args()
+    if opts.fia_trial and (not opts.fia or opts.part or opts.trace_only or opts.observe_segments):
+        ap.error("Use --fia-trial with --fia for a standalone crossover")
     if opts.trace_only and (opts.part or opts.observe_segments or opts.kv!="static"):
         ap.error("Trace is separate from timing and QA")
     if opts.witness and not opts.parts_shadow:

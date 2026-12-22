@@ -52,7 +52,38 @@ def apply(source: Path, recipe: str):
             continue
         elif key.startswith("no-"):
             import floors
-            x = floors.cut(x,key)
+            import cube_study
+            if key in cube_study.COUNTERS:
+                old=c
+                c=cube_study.diagnostic(c,key)
+                assert c!=old
+            else:
+                x = floors.cut(x,key)
+        elif key in {"gain2","gain2q","fastsum","threadsum"}:
+            x = small_sum(x,key)
+        elif key in ("vpack","vfast"):
+            import cube_study
+            assert not {"r7","center"}.intersection(recipe.split("+"))
+            c = cube_study.staged(source,c,key=="vfast")
+        elif key in ("gate","early"):
+            import early_signal
+            x,c = early_signal.patch(source,x,c,key)
+        elif key in ("qpack","qfour","qpair"):
+            import score_layout
+            x,c = score_layout.rewrite(x,c,key)
+        elif key == "wide":
+            assert "#define PV8_WIDE_QK 1" in h
+        elif key == "aligned":
+            # Both FP16 handoffs then share 1/512. Moving a binary exponent
+            # between the score and the coefficient is exact on normal values.
+            assert "#define PV8_WIDE_QK 1" in h
+            c = change(c, "0x3c800000ULL; // FP32 1/64", "0x3b000000ULL; // FP32 1/512")
+            x = change(x, "0.7071067811865475f", "5.65685424949238f")
+            start=c.index("fused_stripe(score,")
+            part=c[start:]
+            part=change(part,"set_quant_pre(0x3b000000ULL);","")
+            part=change(part,"set_quant_pre(ScoreScale);","")
+            c=c[:start]+part
         elif key == "center":
             assert {"two","scalar","stagger","r7"} & set(recipe.split("+"))
             x = centered(x)
@@ -176,4 +207,35 @@ def centered(x):
     vadd(acc + FloatLanes, acc + FloatLanes, restore + FloatLanes, VectorRows, 1, 1, 1, DimBlocks, DimBlocks, 0);
     pipe_barrier(PIPE_V);
     vconv_f322bf16r(bf16, acc, Channels / FloatLanes, 1, 1, 4, 8);""")
+    return x
+
+
+def small_sum(x, key):
+    """Lower unnormalized interior gain so all 512 entries fit in an FP16 sum.
+
+    vmadd doubles that gain just before the INT8 conversion. The existing
+    post-reduction doubling restores the floating denominator. Edges are kept
+    on their exact original path, including the pre-reduction half multiply.
+    """
+    half = "vmuls(a, a, static_cast<__fp16>(.5f), 64, 1, 1, 8, 8);"
+    if key=="fastsum":
+        x=change(x,half,"")
+        return change(x,"vadd(m32, m32, m32, 1, 1, 1, 1, 8, 8, 8);","")
+    if key=="threadsum":
+        x=change(x,"vadd(a, a, b, 64, 1, 1, 1, 8, 8, 8);",
+                   "vadd(a, a, b, 64, 1, 1, 1, 8, 8, 8);\n        pipe_barrier(PIPE_V);\n        "+half)
+        return change(x,"#if !PV_PAIR_DEN\n        "+half,"#if !PV_PAIR_DEN")
+    # QueryStage was 2048 bytes. All data below byte 768 are dead after Q selection.
+    start="vector_dup(scratch<__fp16>(QueryStage + 1536), static_cast<__fp16>(5.53125f), 1, 1, 1, 8, 0);"
+    x=change(x,start,start+"""
+               vector_dup(scratch<__fp16>(QueryStage + 256), static_cast<__fp16>(4.83984375f), 1, 1, 1, 8, 0);
+               vector_dup(scratch<__fp16>(QueryStage + 512), static_cast<__fp16>(2.f), 1, 1, 1, 8, 0);""")
+    x=change(x,"vsub(offset, scratch<__fp16>(QueryStage + 1536), mx,",
+               "vsub(offset, scratch<__fp16>(QueryStage + (edge ? 1536 : 256)), mx,")
+    x=change(x,half,"if (edge) "+half)
+    for v in ["x","x + 16384"]:
+        x=change(x,f"vadd({v}, {v}, order, 128, 1, 1, 1 - PV_BROADCAST, 8, 8, 0);",
+                 f"vmadd({v}, scratch<__fp16>(QueryStage + 512), order, 128, 1, 0, 1, 8, 0, 0);",2)
+    if key=="gain2q":
+        x=change(x,"4.83984375f","4.8359375f")
     return x

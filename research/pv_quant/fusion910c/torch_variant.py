@@ -7,6 +7,9 @@ def reference(recipe, x, v, sv, positions, logits):
     modes = set(recipe.split("+"))
     unknown = modes - {"r7","shrink","den","two","scalar","center","stagger",
                        "four","cp","lanes","pool","group","slow","dual","orbit"}
+    unknown -= {"gain2","gain2q","fastsum","threadsum"}
+    unknown -= {"vpack","vfast"}
+    unknown -= {"qpack","qfour","qpair","early","gate"}
     if unknown:
         raise ValueError(unknown)
     h = len(x)
@@ -20,6 +23,8 @@ def reference(recipe, x, v, sv, positions, logits):
     z = x.half().view(h,b,512)
     mx = z.amax(2,True).clamp_min(-80)
     gain = (4.78125 if "shrink" in modes else 4.84375) if "r7" in modes else 5.53125
+    if modes.intersection({"gain2","gain2q"}):
+        gain = torch.where(edge, 5.53125, 4.83984375 if "gain2" in modes else 4.8359375).half()
     shift = (mx - gain).float()
     phi = torch.where(edge, z.float(), logits.reshape_as(z))
     exp = (phi-shift).half().float().exp().half()
@@ -37,6 +42,8 @@ def reference(recipe, x, v, sv, positions, logits):
             j = torch.arange(512)
             phase = (j%128)//16 + 5*page.T
             bias = ((j*5 + 2*(phase%8) + (phase//8)%2)%16/16 - 128).half()
+        if modes.intersection({"gain2","gain2q"}):
+            exp = torch.where(edge,exp,exp*2)
         code = (exp+bias).floor().clamp(-128,127).float()+128
 
     q = exp.view(h,b,4,128)
@@ -53,7 +60,7 @@ def reference(recipe, x, v, sv, positions, logits):
     else:
         y = (q[:,:,0]+q[:,:,1])+(q[:,:,2]+q[:,:,3])
         total = y.float().sum(2)
-    if modes.intersection({"den","pool","cp","four"}):
+    if modes.intersection({"den","pool","cp","four","fastsum"}):
         total = total.half().float()
     elif "dual" not in modes:
         total = (total.float()*.5).half().float()*2

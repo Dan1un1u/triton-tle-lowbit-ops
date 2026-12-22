@@ -35,6 +35,7 @@ def proof(case, cfg, arm, trajectory):
             layer_plan.select(applies,arm,i,c) for i,c,_ in hits)))
         assert all(sha==layer_plan.proof(applies,arm,i,c) for i,c,sha in hits)
     assert counts[0]==counts[1]
+    assert sorted(z["rank"] for z in case["attention_dispatch"])==[0,1]
     for z in case["attention_dispatch"]:
         assert z["expanded_layers"]==(48 if arm=="frozen" else 0)
         assert all(z["context_calls"][str(c)]==48 for c in layer_plan.LENGTHS)
@@ -52,7 +53,9 @@ def medians(values):
 
 
 def compare(control,case):
-    diffs=[[a-b for a,b in zip(old,new,strict=True)] for old,new in zip(control,case,strict=True)]
+    assert len(control) == len(case) > 0
+    assert all(len(x) == 3 for x in control + case)
+    diffs=[[a-b for a,b in zip(old,new)] for old,new in zip(control,case)]
     gain=medians(diffs)
     return dict(paired_saved_ms=gain, paired_ci_ms=[interval(x) for x in zip(*diffs)],
                 faster=[sum(y>0 for y in x) for x in zip(*diffs)])
@@ -79,7 +82,9 @@ def audit(args):
         sources[lab]=sha256(path.read_bytes()).hexdigest()
         check_cfg(data,args.board)
         assert data["completed"] and not data["pv"].get("trace_only")
-        assert not data["pv"].get("observe_segments")
+        assert not data["pv"].get("observe_segments") and not data["pv"].get("fia",{}).get("trial")
+        if data["pv"].get("fia"):
+            assert all(all(w["typed_steps"] > 0 for w in s["guard"]["host_workers"]) for s in data["samples"])
         assert data["host_modes"]==["arg_cache"] and data["prefill_swiglu_arms"]==["pipe8"]
         h=data["trajectory_sha256"]
         assert all(b["trajectory_sha256"]==h for b in base)

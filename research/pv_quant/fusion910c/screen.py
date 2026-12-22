@@ -53,8 +53,19 @@ def prepare(args):
     if probes and not args.cost_probes:
         raise ValueError("Diagnostics require --cost-probes and must not be used for model scoring")
     binaries = {}
-    for name in args.names:
-        binaries[name] = binary(anchor, name)
+    wide_ids = []
+    for i,name in enumerate(args.names):
+        parent=anchor
+        if "wide" in name.split("+"):
+            assert not cfg["wide"] and args.wide_source
+            parent=args.wide_source.resolve(strict=True)
+            wide_data=json.loads((parent/run.REPLAY/"report.json").read_bytes())
+            assert wide_data["completed"] and wide_data["config"]["board"]==args.board
+            assert wide_data["config"]["wide"] and wide_data["config"]["overlap"]
+            assert wide_data["config"]["thresholds"]=="orbit"
+            assert run.digest(parent/run.BUILD/"paged-int8-pv.o")==wide_data["sha256"]["pv8"]
+            wide_ids.append(f"var{i}")
+        binaries[name] = binary(parent, name)
     root = folder(anchor)
     (root / run.BUILD).symlink_to(anchor / run.BUILD, target_is_directory=True)
     stage = root / run.REPLAY / "input"
@@ -76,6 +87,19 @@ def prepare(args):
             cfg["profile"].append(label)
     if any("center" in name.split("+") for name in args.names):
         patch_center(stage, cfg)
+    if any({"vfast","vpack"}.intersection(n.split("+")) for n in args.names):
+        assert not any("center" in n for n in args.names)
+        init_pack(stage,cfg)
+    if wide_ids:
+        p=stage/"sweep_device.py"
+        cfg["wide_variants"] = wide_ids
+        run.replace(p,'c.bind(shared.links[name], wide=WIDE and name != "narrow")',
+                    'c.bind(shared.links[name], wide=name in CFG["wide_variants"])')
+        run.replace(p,'ref = "f16" if WIDE and name != "narrow" else "s8"',
+                    'ref = "f16" if name in CFG["wide_variants"] else "s8"')
+        run.replace(p,'    if WIDE:\n        bins["f16"]', '    if CFG.get("wide_variants"):\n        bins["f16"]')
+        # Compare guard flags with the same QK handoff format. 'stats' still
+        # compares all outputs with S8 to make the contract change visible.
     if args.pipe_graph:
         run.replace(stage / "sweep_device.py",
                     '("direct", direct, "PipeUtilization"),',
@@ -123,6 +147,24 @@ def patch_center(stage, cfg):
                 "assert (half.float() * 512).equal(vc.float()-refc)")
 
 
+def init_pack(stage,cfg):
+    file=HERE/"transpose_runtime.py"
+    shutil.copyfile(file,stage/file.name)
+    cfg["v_stage"]=run.digest(file)
+    p=stage/"sweep_device.py"
+    run.replace(p,"            c = centers[name] = Center(cache[1], scales[1], v)", """
+            recipe=CFG["variants"].get(name, {}).get("name","").split("+")
+            swapped="vfast" in recipe
+            repacked=swapped or "vpack" in recipe
+            if repacked:
+                import transpose_runtime
+                c = centers[name] = transpose_runtime.Center(cache[1],scales[1],v,swapped)
+            else:
+                c = centers[name] = Center(cache[1], scales[1], v)""")
+    run.replace(p,"            actual_codes = compact_codes(c.storage)",
+                "            actual_codes = c.unpack() if repacked else compact_codes(c.storage)")
+
+
 def run_job(root):
     print("REPLAY", root, flush=True)
     replay = root / run.REPLAY
@@ -152,6 +194,7 @@ def main():
     for opt in ("profile","fast","vendor","ready","pipe-graph","export","build-only"):
         cli.add_argument("--"+opt,action="store_true")
     cli.add_argument("--cost-probes",action="store_true")
+    cli.add_argument("--wide-source",type=Path)
     args = cli.parse_args()
     root = prepare(args)
     print("STAGED", root, flush=True)
