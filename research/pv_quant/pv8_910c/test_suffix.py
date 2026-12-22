@@ -37,6 +37,12 @@ class Protocol(unittest.TestCase):
         with self.assertRaises(AssertionError):
             audit.analyze([a,a])
 
+    def test_empty_locations(self):
+        v = answer_positions.score([])
+        self.assertEqual(v["n"],0)
+        self.assertIsNone(v["vs_native"])
+        self.assertIsNone(v["vs_c8"])
+
     def test_direction(self):
         p = answer_positions.score([[[0,.2],[1,1],[1,1]], [[1,1],[0,.8],[1,1]]])
         self.assertEqual(p["vs_native"], [1,0,50.,40.])

@@ -47,6 +47,9 @@ def score(rows):
     out = dict(n=len(rows))
     for i, label in enumerate(("native", "c8", "pv")):
         out[label] = sum(r[i][0] for r in rows)
+    if not rows:
+        # Empty location bins carry no estimate, even if all counts are zero.
+        return dict(out, vs_native=None, vs_c8=None)
     for i, label in enumerate(("native", "c8")):
         diff = [r[2][0] - r[i][0] for r in rows]
         f1 = [r[2][1] - r[i][1] for r in rows]
