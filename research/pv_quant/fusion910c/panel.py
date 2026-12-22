@@ -90,7 +90,15 @@ def report(folder,tag,diagnostics):
                     if key in r.get(case,{}):
                         chk=r[case][key]
                         item["checks"][case]=dict(rejected=chk["rejects"],flag_diff=chk["flag_diff"],
-                            fallback_exact=chk["rejection_exact"],l2=chk["error"]["l2"])
+                            fallback_exact=chk["rejection_exact"],l2=chk["error"]["l2"],
+                            reference=chk["reference"])
+                        if "bits" in chk:
+                            ctl=r[case]["var0"]
+                            assert len(chk["bits"])==len(chk["mask_bits"])==64
+                            item["checks"][case].update(
+                                output_bits=chk["bits"],mask_bits=chk["mask_bits"],
+                                same_bits_as_first=(chk["bits"],chk["mask_bits"])==
+                                    (ctl["bits"],ctl["mask_bits"]))
             if "direct" in r.get("profiles",{}).get(key,{}):
                 item["direct_aiv_aic"]=verify_counters(root,r["profiles"][key]["direct"])
     return result

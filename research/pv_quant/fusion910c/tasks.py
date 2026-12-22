@@ -23,6 +23,14 @@ def trusted(path, pin):
     return json.loads(raw)
 
 
+# Alternate lookup manifests are opt-in via an explicit asset root named
+# after the seed. No fallback to a different seed on a primary-manifest mismatch.
+EXTRA = {
+    "2026122500": "449cdc586dd4610f6f5bf510c4be37b324d8023fa136823f72e7aa2873de6cf7",
+    "2026123000": "159d05e0c72fa57c5a1c8963177b3acba3f3796d5dda2e6b1068e13ee4245015",
+}
+
+
 def select(root, parts):
     """Each slice = dataset, block index, offset inside block, count."""
     records = []
@@ -30,7 +38,12 @@ def select(root, parts):
     for name, block, start, n in parts:
         kind, sub, pin = MANIFESTS[name]
         folder = root / sub
-        manifest = trusted(folder / "manifest.json", pin)
+        if name == "lookup" and root.name in EXTRA:
+            manifest = trusted(folder / "manifest.json", EXTRA[root.name])
+            assert manifest["seed"] == int(root.name) and manifest["primary"] == pin
+            assert block >= 2
+        else:
+            manifest = trusted(folder / "manifest.json", pin)
         assert manifest["tokenizer_sha256"] == TOKENIZER
         assert 0 <= block < len(manifest["batches"])
         spec = manifest["batches"][block]

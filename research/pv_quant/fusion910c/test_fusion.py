@@ -31,6 +31,41 @@ def trial(key,cfg):
 
 
 class Dispatch(unittest.TestCase):
+    def test_striped_affine_coverage(self):
+        import wide_issue
+        for n in (2, 4, 6, 8, 16, 32, 64):
+            seen = []
+            for base, scale, count in wide_issue.tile(n):
+                for r in range(count):
+                    stripe, row = divmod(base // 128 + r, 64)
+                    self.assertEqual(scale + 16*r, 16*row)
+                    seen.append((stripe, row))
+            self.assertEqual(sorted(seen), [(s,r) for s in range(4) for r in range(64)])
+
+    def test_time_units(self):
+        import release
+        a = [[(2,1,3.1)] * 2, [(2,1,3.1)] * 2]
+        b = [[(3,2,5.1)] * 3]
+        got = release.summary(a, b, n=100)
+        self.assertEqual(got["n"], 4)
+        self.assertEqual(got["wall_ratio_ci"], [5.1/3.1]*2)
+        self.assertGreater(got["headroom_ms"], 0)
+
+    def test_flattened_reference(self):
+        import numeric_audit
+        d = [dict(test=dict(l2=0.01,error_sq=0.01,reference_sq=100)),
+             dict(test=dict(l2=0,error_sq=0,reference_sq=300))]
+        z = numeric_audit.errors(d, "test")
+        self.assertEqual(z["pooled"],.005)
+        self.assertEqual(z["above_or_equal_1pct"], 1)
+
+    def test_seeds(self):
+        import seeded
+        import tasks
+        self.assertEqual(set(map(int, tasks.EXTRA)),set(seeded.SEEDS))
+        values=[81934062,2026122100,*seeded.SEEDS]
+        self.assertTrue(all(abs(a-b) >= 216 for i,a in enumerate(values) for b in values[i+1:]))
+
     def test_route(self):
         cfg=plan()
         self.assertEqual(timing.proof(trial("guard",cfg),cfg,"guard","yes"),

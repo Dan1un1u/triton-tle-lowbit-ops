@@ -129,6 +129,15 @@ def prepare(args):
         item["same_as_b"] = torch.equal(verified[variant], verified["pv8"])
         item["diff_from_b"] = err(verified[variant], verified["pv8"])
 """ + hook)
+    if any({"compact","writefirst","rows2","rows4","rows6","rows16","rows32","rows64"} &
+           set(name.split("+")) for name in args.names):
+        assert args.export and not probes
+        target = stage / "sweep_device.py"
+        run.replace(target, '                if case == "normal":', """
+                from hashlib import sha256 as _digest
+                details[name]["bits"]=_digest(result.contiguous().view(torch.uint8).numpy().tobytes()).hexdigest()
+                details[name]["mask_bits"]=_digest(flags.contiguous().view(torch.uint8).numpy().tobytes()).hexdigest()
+                if case == "normal":""")
     cfg["device_source"] = run.digest(stage / "sweep_device.py")
     (stage / "sweep.json").write_text(json.dumps(cfg))
     return root

@@ -1,4 +1,4 @@
-"""Isolate the 32K score ABI on the calibration capture, without using any labels.
+"""Isolate the 32K score ABI on fixed saved activations, without using any labels.
 
 This deliberately holds PV and the Softmax reduction in FP32. It diagnoses the
 effect of the score interchange and does not pretend to be a kernel reference.
@@ -12,6 +12,9 @@ from pathlib import Path
 import torch
 
 import tables
+
+EXTERNAL="3b34c7272b9eafbdd1ecec75d801b0eca6c0e21bbe4c443f8c567f89ff20eacd"
+EXTERNAL_TOKENS="d457840fd70bdc6f01c05f0eae81b6c02c6ac5f2021399348a73c70784c412c9"
 
 
 def load(path):
@@ -27,7 +30,7 @@ def matrix(data):
 
 
 @torch.inference_mode()
-def measure(root, rank, layer, kt, vt, queries):
+def measure(root, rank, layer, kt, vt, queries, independent):
     source=root/f"pv-r{rank}"
     saved=load(source/f"rows-{layer}-32768.pt")
     assert torch.equal(saved["index"],torch.arange(8192))
@@ -37,10 +40,14 @@ def measure(root, rank, layer, kt, vt, queries):
     assert k.dtype==v.dtype==torch.bfloat16
     sk=matrix(kt)
     sv=matrix(vt)
-    assert kt["activation"]==digest(k)
+    if not independent:
+        assert kt["activation"]==digest(k)
     for vec,scale in ((k,sk),(v,sv)):
-        expected=(vec.float().abs().amax(dim=0)/127.).bfloat16()
-        assert digest(scale.bfloat16())==digest(expected)
+        assert torch.isfinite(vec).all()
+        assert (scale>0).all() and torch.isfinite(scale).all()
+        if not independent:
+            expected=(vec.float().abs().amax(dim=0)/127.).bfloat16()
+            assert digest(scale.bfloat16())==digest(expected)
     q=saved["query"]
     assert q.shape==(8192,16,128) and q.dtype==torch.bfloat16
     points=torch.arange(queries)*8191//(queries-1)
@@ -86,7 +93,10 @@ def measure(root, rank, layer, kt, vt, queries):
                 for metric,vec in (("error_raw",estimate-ref),("error_full",estimate-exact),
                                    ("norm",estimate)):
                     r[metric]=r.get(metric,0.)+float(vec.double().square().sum())
-    return dict(rank=rank,layer=layer,valid=count,results=results)
+    return dict(rank=rank,layer=layer,valid=count,results=results,
+                qkv=[digest(x) for x in (q,k,v)],
+                clipped_codes=[int(((z.float()/scale).round().abs()>127).sum())
+                               for z,scale in ((k,sk),(v,sv))])
 
 
 def summarize(rows):
@@ -108,21 +118,30 @@ if __name__=="__main__":
     parser.add_argument("capture",type=Path)
     parser.add_argument("assets",type=Path)
     parser.add_argument("save",type=Path)
+    parser.add_argument("--independent",action="store_true")
     parser.add_argument("--queries",type=int,default=48)
     parser.add_argument("--threads",type=int,default=6)
     arg=parser.parse_args()
     assert 2<=arg.queries<=256 and 1<=arg.threads<=16
     torch.set_num_threads(arg.threads)
-    assert sha256((arg.capture/"c8-result.json").read_bytes()).hexdigest()==tables.CAPTURE
+    blob=(arg.capture/"c8-result.json").read_bytes()
+    source=sha256(blob).hexdigest()
+    assert source==(EXTERNAL if arg.independent else tables.CAPTURE)
+    item=json.loads(blob)
+    assert item["config"]["checkpoint_index_sha256"]==tables.CHECKPOINT
+    assert item["config"]["input_token_sha256"]==(EXTERNAL_TOKENS if arg.independent else tables.REQUEST)
+    if arg.independent:
+        assert item["shadow_only"] and item["pv"]["raw"] and item["pv"]["all_q"]
+        assert [(z["rank"],len(z["hits"]),len(z["checks"])) for z in item["pv_shadow"]]==[(0,144,144),(1,144,144)]
     files=tables.check_files(arg.assets)
     k,v=[json.loads(p.read_bytes()) for p in files]
     rows=[]
     for lid in range(48):
         for rank in (0,1):
-            row=measure(arg.capture,rank,lid,k["ranks"][rank][lid],v["rows"][rank][lid],arg.queries)
+            row=measure(arg.capture,rank,lid,k["ranks"][rank][lid],v["rows"][rank][lid],arg.queries,arg.independent)
             rows.append(row)
         print("SCORE",lid,flush=True)
-    info=dict(development=tables.CAPTURE,queries=arg.queries,**summarize(rows))
+    info=dict(development=tables.CAPTURE,input=source,queries=arg.queries,**summarize(rows))
     arg.save.write_text(json.dumps(info,indent=2,allow_nan=False)+"\n")
     for name,val in info["overall"].items():
         print(name,val["error_raw_l2"],val["error_full_l2"],val.get("clipped",0))

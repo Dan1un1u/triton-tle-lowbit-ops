@@ -78,6 +78,10 @@ def apply(source: Path, recipe: str):
             import issue
             assert {"r7","den"} <= set(recipe.split("+"))
             x=issue.apply(x,key)
+        elif key in ("rows2","rows4","rows6","rows16","rows32","rows64","compact","writefirst"):
+            import wide_issue
+            assert {"den", "r7", "prefix"} <= set(recipe.split("+"))
+            x=wide_issue.update(x,key)
         elif key=="tile8":
             assert "wide" not in recipe.split("+")
             h=change(h,"#define PV8_WIDE_QK 1","")
