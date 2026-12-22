@@ -24,7 +24,11 @@ def evidence(m,pilot,board):
 
 
 def install(m,stage,bench,cfg,study):
-    assert study.kv=="static" and not study.decode_writer and not study.fia
+    assert study.kv=="static" and not study.decode_writer
+    if study.fia:
+        # Only the checked, same-process comparison can mix these two changes.
+        assert study.fia_trial and study.fia_documents and not study.check_tokens
+        assert not study.part and not study.trace_only
     pilot=study.token_writer.resolve(strict=True)
     record=evidence(m,pilot,study.board)
     if study.check_tokens:

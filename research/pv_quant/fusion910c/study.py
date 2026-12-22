@@ -129,6 +129,8 @@ def main():
     ap.add_argument("--free",action="store_true",help="Append 6 unforced greedy requests per arm")
     ap.add_argument("--fia",type=Path)
     ap.add_argument("--fia-trial",action="store_true")
+    ap.add_argument("--fia-documents",choices=("forward","reverse"),
+                    help="Pair graph updates on 64 natural requests after the fixed comparison")
     opts = ap.parse_args()
     if opts.fp16_scores and (opts.variant or not opts.mid_variant or opts.mid_mode!="mixed"):
         ap.error("--fp16-scores requires a single 16K candidate and matching 24K/32K evidence")
@@ -144,6 +146,10 @@ def main():
         ap.error("Cache verification requires a dedicated task run")
     if opts.free and (opts.trace_only or opts.fia_trial or opts.part or opts.kv!="static" or opts.observe_segments):
         ap.error("--free only complements the uninstrumented full timing trial")
+    if opts.fia_documents and not (opts.fia_trial and opts.fp16_scores and opts.value_writer and
+                                   opts.token_writer and opts.slots and not opts.io_pair and
+                                   not opts.check_tokens and opts.kv=="static"):
+        ap.error("Host pair requires one verified static wide plan with both writers")
     if opts.fia_trial and (not opts.fia or opts.part or opts.trace_only or opts.observe_segments):
         ap.error("Use --fia-trial with --fia for a standalone crossover")
     if opts.trace_only and (opts.part or opts.observe_segments or opts.kv!="static"):

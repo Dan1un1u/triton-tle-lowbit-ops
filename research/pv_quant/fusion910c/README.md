@@ -167,3 +167,14 @@ python3 "$F/table_repeat.py" --root "$FIRST" --board "$FIRST_BOARD" --extra "$FI
   --primary-timing "$(cat "$FIRST/fused1.path")" --other-timing "$(cat "$D/fused1.path")" \
   --save "$D/production-repeat.json"
 ```
+
+## 可选的 Decode 主机端试验
+
+这一项与正式 `arg_cache` 整模计时分开。先完成 `writers`。使用固定镜像编译 [fia_bind.cpp](fia_bind.cpp)，只支持该镜像、TP=2、单请求和固定 C8 缓存布局。运行时复用当前图上的逻辑页表地址以及 48 个更新句柄与事件，不改变序列长度。每个 worker 只有满足这些条件才能走 `typed`。正式计时和答题仍然使用原入口。
+
+```bash
+run_stage build_host
+run_stage host_pair compareHost forward
+```
+
+复跑时也可将方向改为 `reverse`。同一进程先检查两臂自由生成的完整输出 token 摘要、两个 rank 的图重放和回退计数。单独采样每步主机参数更新。随后交错执行 16 对固定轨迹，最后对 64 份不同的 32K 输入逐题交替两条路径。每类题各有 8 份先执行 `typed`。在输出的 `compareHost.json` 中查看 `natural.equal_outputs` 和 `natural.saved`。主机提交与设备执行存在重叠，单步更新减少的时间不能直接乘 127 当作整请求收益。

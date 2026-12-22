@@ -389,6 +389,20 @@ class Workload(unittest.TestCase):
         with self.assertRaises(AssertionError):
             w.ordered(rows,"forward")
 
+    def test_host_pair_keeps_the_same_graph(self):
+        import host_pair
+        self.assertIn("call(",host_pair.LOOP)
+        self.assertIn("free=True",host_pair.LOOP)
+        self.assertNotIn("begin_fixed_decode",host_pair.LOOP)
+        exec_source="def generated():\n"+host_pair.LOOP
+        compile(exec_source,"host_pair_test","exec")
+        order=[]
+        for reverse in (False,True):
+            first=[(i//4+i%4+int(reverse))%2 for i in range(64)]
+            self.assertTrue(all(sum(first[j::4])==8 for j in range(4)))
+            order.append(first[::-1] if reverse else first)
+        self.assertTrue(all(a!=b for a,b in zip(*order)))
+
     def test_pair_whole_requests(self):
         import workload as w
         import workload_audit as a

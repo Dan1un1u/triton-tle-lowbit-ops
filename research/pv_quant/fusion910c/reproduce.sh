@@ -117,6 +117,24 @@ case "$1" in
     bf)
         evidence "$2" RESULT "" python3 "$B/bf16_recall.py" --board "$BOARD" --private --timing
         ;;
+    build_host)
+        image=local/flagos-qwen3-int8:ascend-flagtree-2507
+        [[ $(docker image inspect --format '{{.Id}}' "$image") == sha256:30420ed54a8846e18309d73d09fd14e7319660d12660a576689999cae0c0c95a ]]
+        mkdir "$D/fia"
+        docker run --rm --runtime=runc --network none --pull=never --ipc private --cpus 6 \
+            -e TORCH_DEVICE_BACKEND_AUTOLOAD=0 -e OPENBLAS_NUM_THREADS=1 -e OMP_NUM_THREADS=1 \
+            -v "$F:/src:ro" -v "$D/fia:/build:rw" --entrypoint /bin/bash "$image" -c '
+                set -eo pipefail
+                source /usr/local/Ascend/cann-9.0.0/set_env.sh
+                export PYTHONPATH=/opt/flagos-flagtree:/src:$PYTHONPATH
+                bash /src/build_fia.sh /build'
+        ;;
+    host_pair)
+        require_writers
+        variant both
+        study "$2" "${args[@]}" --fia "$D/fia" --fia-trial --fia-documents "$3"
+        python3 "$F/host_pair.py" --input "$(cat "$2.path")" --board "$BOARD" --save "$D/$2.json"
+        ;;
     documents)
         [[ $4 == forward || $4 == reverse ]]
         if [[ $2 == bf ]]; then
