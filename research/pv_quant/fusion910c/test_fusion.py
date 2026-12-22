@@ -66,6 +66,28 @@ class Dispatch(unittest.TestCase):
         values=[81934062,2026122100,*seeded.SEEDS]
         self.assertTrue(all(abs(a-b) >= 216 for i,a in enumerate(values) for b in values[i+1:]))
 
+    def test_scale_swap(self):
+        import scale_pair
+        self.assertIn("self._v_tables",scale_pair.worker(True))
+        self.assertNotIn("self._v_tables",scale_pair.worker(False))
+        original=[["ka","va"],["kb","vb"]]
+        altered=[["ka","v1"],["kb","v2"]]
+        def case(order):
+            row=dict(calls=[144,144],floating_calls=[24,24],graph_replays=127)
+            return dict(order=order,guard=dict(row,installed=altered),a_table=dict(row,installed=original))
+        trial=dict(pv=dict(projected=dict(source=scale_pair.tables.VALUE,selected=scale_pair.PROJECTED,
+                                          paired=True)),
+                   kv_install=[dict(tables=pair) for pair in altered],
+                   retrieval=[case(["guard","a_table"]),case(["a_table","guard"])])
+        trial["kv_after"]=trial["kv_install"]
+        self.assertEqual(scale_pair.proof(trial)["control"],original)
+        trial["retrieval"][0]["a_table"]["installed"]=altered
+        with self.assertRaises(AssertionError):
+            scale_pair.proof(trial)
+        trial["retrieval"][0]["a_table"]["installed"]=[["wrong","va"],["kb","vb"]]
+        with self.assertRaises(AssertionError):
+            scale_pair.proof(trial)
+
     def test_writer_trial(self):
         import writer_trial
         const=writer_trial.estimate([.5]*24,n=200)

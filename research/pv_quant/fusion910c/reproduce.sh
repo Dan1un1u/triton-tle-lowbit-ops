@@ -79,6 +79,9 @@ PY
 variant() {
     case "$1" in
         base) args=() ;;
+        projected)
+            variant both
+            args+=(--projected "$D/scales/projected.json") ;;
         narrow_io)
             variant narrow
             args+=(--value-writer "$(cat value.path)" 128_0 --token-writer "$(cat token.path)") ;;
@@ -116,7 +119,7 @@ case "$1" in
         ;;
     timing|profile|witness)
         variant "$2"
-        if [[ $2 == both || $2 == narrow_io ]]; then require_writers; fi
+        if [[ $2 == both || $2 == narrow_io || $2 == projected ]]; then require_writers; fi
         case "$1" in
             timing) study "$3" "${args[@]}" --free ;;
             profile)
@@ -150,6 +153,31 @@ case "$1" in
         variant both
         study verify "${args[@]}" --part old:0:0:1 --arms guard --check-tokens
         ;;
+    fit)
+        : "${DEV_CAPTURE:?Set route A calibration capture root}"
+        : "${SECOND_CAPTURE:?Set disjoint diagnostic capture root}"
+        test -s "$DEV_CAPTURE/c8-result.json"
+        test -s "$SECOND_CAPTURE/c8-result.json"
+        image=local/flagos-qwen3-int8:ascend-flagtree-2507
+        [[ $(docker image inspect --format '{{.Id}}' "$image") == sha256:30420ed54a8846e18309d73d09fd14e7319660d12660a576689999cae0c0c95a ]]
+        mkdir "$D/scales"
+        docker run --rm --runtime=runc --network none --pull=never --ipc private --cpus 6 \
+            -e TORCH_DEVICE_BACKEND_AUTOLOAD=0 -e OPENBLAS_NUM_THREADS=1 -e OMP_NUM_THREADS=1 \
+            -v "$F:/src:ro" -v "$DEV_CAPTURE:/dev-activation:ro" -v "$SECOND_CAPTURE:/second:ro" \
+            -v "$A/keyScale1:/asset/keyScale1:ro" -v "$A/vcal1:/asset/vcal1:ro" \
+            -v "$D/scales:/output" --entrypoint /bin/bash "$image" -c '
+                set -eo pipefail
+                source /usr/local/Ascend/cann-9.0.0/set_env.sh
+                export PYTHONPATH=/opt/flagos-flagtree:/src:$PYTHONPATH
+                python3 -B -u /src/value_sensitivity.py /dev-activation /second /asset /output --threads 6'
+        python3 -B - "$F" "$D/scales/projected.json" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+import scale_pair
+scale_pair.validate(Path(sys.argv[2]))
+PY
+        ;;
     make_extra)
         : "${FLOAT_MODEL:?Choose the local tokenizer directory from the BF16 checkpoint}"
         image=local/flagos-qwen3-int8:ascend-flagtree-2507
@@ -176,9 +204,14 @@ case "$1" in
             dest="$D/extra/$seed"
             params=(--board "$BOARD" --output "$dest" --assets "$dest" --anchors b --sets records)
             python3 "$F/campaign.py" native "${params[@]}" --prefix n
-            for arm in fused retained; do
-                mode=paired
-                if [[ "$arm" == fused ]]; then variant both; else variant narrow_io; mode=guard; fi
+            arms=(fused retained)
+            if [[ "${2:-}" == projected ]]; then arms=(projected); fi
+            for arm in "${arms[@]}"; do
+                case "$arm" in
+                    fused) variant both; mode=paired ;;
+                    retained) variant narrow_io; mode=guard ;;
+                    projected) variant projected; args+=(--table-pair); mode=guard ;;
+                esac
                 opts=$(python3 -c 'import sys,shlex; print(shlex.join(sys.argv[1:]))' "${args[@]}")
                 python3 "$F/campaign.py" "$mode" "${params[@]}" --prefix "$arm" --flags="$opts"
                 python3 "$F/score.py" --board "$BOARD" --output "$dest" --prefix "$arm" \
@@ -198,6 +231,7 @@ case "$1" in
             wide) mode=guard; variant wide ;;
             fused) require_writers; mode=paired; variant both ;;
             retained) require_writers; mode=guard; variant narrow_io ;;
+            projected) require_writers; mode=guard; variant projected; args+=(--table-pair) ;;
             *) echo "Unknown arm $2" >&2; exit 2 ;;
         esac
         opts=$(python3 -c 'import sys,shlex; print(shlex.join(sys.argv[1:]))' "${args[@]}")

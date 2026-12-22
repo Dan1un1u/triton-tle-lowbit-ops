@@ -49,7 +49,7 @@ def release(args):
     configs = set()
     native = []
     for label in args.native:
-        path = pointer(args.output, label)
+        path = pointer(getattr(args, 'native_output', None) or args.output, label)
         stock = read(path)
         configs.add(check_cfg(stock, args.board, True))
         assert stock["trajectory_sha256"] == out["fixed_tokens"]
@@ -107,6 +107,7 @@ if __name__ == "__main__":
     cli.add_argument("--board", type=int, required=True)
     cli.add_argument("--baselines", nargs="+", required=True)
     cli.add_argument("--native", nargs="*", default=[])
+    cli.add_argument("--native-output", type=Path, help="Separate task directory on the same board")
     cli.add_argument("--runs", nargs="+", required=True)
     cli.add_argument("--save", type=Path, required=True)
     opts = cli.parse_args()

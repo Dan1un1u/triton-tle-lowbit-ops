@@ -80,6 +80,9 @@ def configure(m, stage, args, cfg, study):
     if study.free:
         import natural
         natural.install(m,bench,cfg)
+    if study.projected:
+        import scale_pair
+        scale_pair.install(m,stage,bench,cfg,study)
     if study.io_pair:
         import writer_trial
         writer_trial.install(m,bench,cfg,study.io_pair)
@@ -95,6 +98,8 @@ def configure(m, stage, args, cfg, study):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--assets", type=Path, required=True)
+    ap.add_argument("--projected",type=Path,help="Validated probability-weighted V table")
+    ap.add_argument("--table-pair",action="store_true",help="Compare both static V tables on each task")
     ap.add_argument("--kv", choices=("static", "original"), default="static")
     ap.add_argument("--mid-mode", choices=("mixed", "fp16"), default="mixed")
     ap.add_argument("--part", action="append", type=slice_arg, default=[])
@@ -123,6 +128,10 @@ def main():
     opts = ap.parse_args()
     if opts.fp16_scores and (opts.variant or not opts.mid_variant or opts.mid_mode!="mixed"):
         ap.error("--fp16-scores requires a single 16K candidate and matching 24K/32K evidence")
+    if opts.projected and (opts.kv!="static" or not opts.fp16_scores or opts.io_pair):
+        ap.error("V ablation uses static scales and FP16 score handoff")
+    if opts.table_pair and not (opts.projected and opts.part and opts.arms=="guard" and not opts.check_tokens):
+        ap.error("Pair static tables in a dedicated non-timing run with --part and --arms guard")
     if opts.io_pair and not (opts.free and opts.value_writer and opts.token_writer and opts.slots and not opts.fia):
         ap.error("Writer trial needs --free, both writers and --slots without FIA overrides")
     if opts.check_tokens and not (opts.part and opts.token_writer):
@@ -143,7 +152,12 @@ def main():
         ap.error("--arms is for QA only")
     if opts.kv == "static":
         tables.check_files(opts.assets)
-        live.METHODS += tables.WORKER
+        if opts.projected:
+            import scale_pair
+            scale_pair.validate(opts.projected)
+            live.METHODS += scale_pair.worker(opts.table_pair)
+        else:
+            live.METHODS += tables.WORKER
     base = live.patch
 
     def hook(m, stage, args, cfg):

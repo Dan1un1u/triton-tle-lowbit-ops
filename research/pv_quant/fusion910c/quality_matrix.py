@@ -167,6 +167,9 @@ def collect(folder,board,labels,sets):
                     k=trial["input_token_sha256"]
                     assert k not in rows[name] and k in ids
                     rows[name][k]=score(trial["guard"],ds)
+                    if "a_table" in trial:
+                        assert name=="projected" and loaded["pv"]["projected"]["paired"]
+                        rows.setdefault("a_table",{})[k]=score(trial["a_table"],ds)
                     if name=="sync":
                         rows.setdefault("C8_A",{})[k]=score(trial["frozen"],ds)
                     if name=="fused" and "frozen" in trial:
@@ -200,7 +203,7 @@ def main():
     groups,configs,pilot,refs=collect(args.output,args.board,args.labels,args.sets)
     arms=list(next(iter(groups.values())))
     comparisons=[(m,"native") for m in arms if m!="native"]
-    for m,ref in [("sync","C8_A"),("sync","orig"),("final","sync"),("wide","final"),
+    for m,ref in [("projected","a_table"),("sync","C8_A"),("sync","orig"),("final","sync"),("wide","final"),
                   ("wide","C8_A"),("final","C8_A"),("fused","wide"),("fused","C8_writer"),("fused","retained"),("retained","C8_writer")]:
         if m in arms and ref in arms:
             comparisons.append((m,ref))

@@ -58,6 +58,10 @@ def external(folders, name, board, known=None, config=None):
     assert len(folders) == len(SEEDS)
     seen=set(known or set())
     merged={"native":{},name:{}}
+    comparisons=[(name,"native")]
+    if name=="projected":
+        merged["a_table"]={}
+        comparisons.extend([("a_table","native"),(name,"a_table")])
     summaries={}
     for path,seed in zip(folders, SEEDS):
         assert path.name == str(seed)
@@ -67,12 +71,12 @@ def external(folders, name, board, known=None, config=None):
         assert not pilot and modes[name] == config
         group=data["records"]
         assert not set(group["native"]) & seen
-        summaries[seed]=dict(results=tables(group,[(name,"native")]),sources=refs)
+        summaries[seed]=dict(results=tables(group,comparisons),sources=refs)
         seen.update(group["native"])
         for label in merged:
             merged[label].update(group[label])
     assert all(len(s)==216*len(SEEDS) for s in merged.values())
-    return dict(board=board, new_only=tables(merged,[(name,"native")]), by_seed=summaries,
+    return dict(board=board, new_only=tables(merged,comparisons), by_seed=summaries,
                 config=config, primary_corpus_excluded=bool(known))
 
 

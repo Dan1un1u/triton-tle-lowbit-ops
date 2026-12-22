@@ -61,7 +61,14 @@ def check_cfg(data,board,native=False):
         assert pv["layers"]==list(range(48)) and pv["contexts"]==[16384,24576,32768]
         assert pv.get("task_pack",{"tokenizer":TOKENIZER})["tokenizer"]==TOKENIZER
         if "fixed_kv" in pv:
-            assert pv["fixed_kv"]["scales"]==[KEY,VALUE]
+            if "projected" in pv:
+                import scale_pair
+                assert pv["projected"]["source"]==VALUE and pv["projected"]["selected"]==scale_pair.PROJECTED
+                assert pv["fixed_kv"]["scales"]==[KEY,scale_pair.PROJECTED]
+                if pv["projected"]["paired"]:
+                    scale_pair.proof(data)
+            else:
+                assert pv["fixed_kv"]["scales"]==[KEY,VALUE]
             assert data["kv_install"]==data["kv_after"] and len(data["kv_after"])==2
             assert all(len(z["checks"])==48 for z in data["kv_install"])
         assert [w["rank"] for w in data["pv_shadow"]]==[0,1]
@@ -188,6 +195,9 @@ def audit(args):
                             assert z[m]["floating_calls"]==[expected]*2
                     pack=rows.setdefault(k,{"native":score(stock[k],ds)})
                     pack["guard" if source==args.prefix else "static_B"]=score(z["guard"],ds)
+                    if "a_table" in z:
+                        assert pv["projected"]["paired"]
+                        pack["a_table"]=score(z["a_table"],ds)
                     if "frozen" in z and "c8_table" not in pack:
                         pack["c8_table"]=score(z["frozen"],ds)
                     if "tensors" in z and source==args.prefix:
