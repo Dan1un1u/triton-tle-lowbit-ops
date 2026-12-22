@@ -1,0 +1,64 @@
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+// Capture-time replacement for a single live Decode slot on the static KV path.
+// Each AIV combines 32 K channels and 32 V channels in one vector instruction.
+// All scales were independently checked for positivity when installed.
+namespace {
+constexpr uint64_t Full = ~uint64_t{0};
+
+template <class Slot>
+[aicore] __attribute__((always_inline)) void page(
+    __gm__ __bf16 *k, __gm__ __bf16 *v, __gm__ __bf16 *sk, __gm__ __bf16 *sv,
+    __gm__ int8_t *kc, __gm__ int8_t *vc, volatile __gm__ Slot *position) {
+    const int start = get_block_idx()*32;
+    const Slot slot=position[0];
+    auto *a=reinterpret_cast<__ubuf__ __bf16 *>(0);
+    auto *b=reinterpret_cast<__ubuf__ __bf16 *>(128);
+    auto *x=reinterpret_cast<__ubuf__ float *>(256);
+    auto *y=reinterpret_cast<__ubuf__ float *>(512);
+    auto *r=reinterpret_cast<__ubuf__ int32_t *>(768);
+    auto *f=reinterpret_cast<__ubuf__ __fp16 *>(1024);
+    auto *q=reinterpret_cast<__ubuf__ int8_t *>(1152);
+    copy_gm_to_ubuf(a,k+start,0,1,2,0,0);
+    copy_gm_to_ubuf(a+32,v+start,0,1,2,0,0);
+    copy_gm_to_ubuf(b,sk+start,0,1,2,0,0);
+    copy_gm_to_ubuf(b+32,sv+start,0,1,2,0,0);
+    set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    set_mask_norm();
+    set_vector_mask(0,Full);
+    vconv_bf162f32(x,a,1,1,1,8,4);
+    vconv_bf162f32(y,b,1,1,1,8,4);
+    pipe_barrier(PIPE_V);
+    vdiv(x,x,y,1,1,1,1,8,8,8);
+    pipe_barrier(PIPE_V);
+    vmaxs(x,x,-127.f,1,1,1,8,8,false,false);
+    pipe_barrier(PIPE_V);
+    vmins(x,x,127.f,1,1,1,8,8,false,false);
+    pipe_barrier(PIPE_V);
+    vconv_f322s32r(r,x,1,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vconv_s322f32(x,r,1,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vconv_f322f16r(f,x,1,1,1,4,8);
+    pipe_barrier(PIPE_V);
+    vconv_f162s8r(q,f,1,1,1,4,8);
+    set_flag(PIPE_V,PIPE_MTE3,EVENT_ID0);
+    wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID0);
+    if(slot>=0) {
+        const int dst=64*512*256 + start*512 + (static_cast<int>(slot)&127)*32;
+        copy_ubuf_to_gm(kc+dst,q,0,1,1,0,0);
+        copy_ubuf_to_gm(vc+dst,q+32,0,1,1,0,0);
+    }
+    pipe_barrier(PIPE_ALL);
+}
+}
+#define LAUNCH(T, W) \
+extern "C" __global__ [aicore] void fusion_token_##W( \
+    __gm__ __bf16 *k,__gm__ __bf16 *v,__gm__ __bf16 *sk,__gm__ __bf16 *sv, \
+    __gm__ int8_t *kc,__gm__ int8_t *vc,__gm__ T *slot) { \
+    page<T>(k,v,sk,sv,kc,vc,slot); \
+}
+LAUNCH(int64_t,64)
+LAUNCH(int32_t,32)

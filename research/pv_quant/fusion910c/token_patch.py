@@ -1,0 +1,66 @@
+"""Bind the verified 8-vector Decode writer before capturing C8."""
+import json
+from pathlib import Path
+import shutil
+
+HERE=Path(__file__).resolve().parent
+
+
+def evidence(m,pilot,board):
+    data=json.loads(pilot.read_bytes())
+    assert data["completed"] and data["board"]==board
+    assert set(data["modes"])=={"torch.int32","torch.int64"}
+    for mode in data["modes"].values():
+        assert len(mode["checks"])==3 and all(p=={"old":0,"new":0} for p in mode["checks"])
+    root=pilot.parent/"input"
+    assert data["binary"]==m.digest(root/"write_token.o")
+    assert m.digest(root/"write_token.cce")==m.digest(HERE/"write_token.cce")
+    assert data["digest"]==m.digest(root/"token_runtime.py")
+    current=(HERE/"token_runtime.py").read_text()
+    staged=(root/"token_runtime.py").read_text()
+    assert current.split("twins=[]")[0].strip()==staged.split("twins=[]")[0].strip()
+    return dict(digest=m.digest(HERE/"token_runtime.py"),source=m.digest(HERE/"write_token.cce"),
+                binary=data["binary"],proof=m.digest(pilot),applies="all graph arms")
+
+
+def install(m,stage,bench,cfg,study):
+    assert study.kv=="static" and not study.decode_writer and not study.fia
+    pilot=study.token_writer.resolve(strict=True)
+    record=evidence(m,pilot,study.board)
+    if study.check_tokens:
+        assert study.part and not study.trace_only
+        record["debug"]=True
+    cfg["token_writer"]=record
+    shutil.copyfile(pilot.parent/"input"/"write_token.o",stage/"write_token.o")
+    shutil.copyfile(HERE/"token_runtime.py",stage/"token_runtime.py")
+    assert m.digest(stage/"c8_logical_pages.py")=="f375eb85c59c7d822db385cdee83c80d93ea816e413d819ce634681301a618f2"
+    overlay=stage/"c8_vllm_overlay.py"
+    body="""            import token_runtime
+            token_runtime.write(state,key,value,slot,INPUT_TOKENS,PAGE)"""
+    if study.check_tokens:
+        body+="""
+            token_runtime.duplicate(state,key,value,slot,INPUT_TOKENS,PAGE)"""
+    m.replace_once(overlay,"            state.write((key, value), slot)",body)
+    k="    def flagos_qk_heads_verify(self):"
+    m.replace_once(bench,k,'''    def flagos_token_prep(self):
+        import token_runtime
+        return token_runtime.prepare()
+    def flagos_token_proof(self):
+        import token_runtime
+        rec=token_runtime.proof()
+        if token_runtime.twins:
+            rec["checked"]=token_runtime.check()
+        return dict(rank=self.rank,**rec)
+\n'''+k)
+    if study.check_tokens:
+        # Clear the final page after warmup, before the 127 dynamic updates.
+        k='    checked = run(candidate, "rope-real-reference", True)'
+        m.replace_once(bench,k,'    assert get_workers(engine,"flagos_token_prep")==[True,True]\n'+k)
+    k='    report["arg_reference_token_sha256"] = checked["output_token_sha256"]'
+    m.replace_once(bench,k,k+'''
+    tested = sorted(get_workers(engine,"flagos_token_proof"),key=lambda x:x["rank"])
+    assert [x["rank"] for x in tested]==[0,1] and all(x["layers"]==48 for x in tested)
+    report["token_proof"]=tested
+    print("FUSION_DECODE",tested,flush=True)''')
+    for file in (overlay,bench):
+        compile(file.read_text(),str(file),"exec")

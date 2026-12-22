@@ -1,0 +1,174 @@
+"""Match disjoint QA inputs, preserve the task-specific units and paired counts.
+
+Use only after running score.py for each candidate. Macro and pooled exact
+match are descriptive supplements. Neither substitutes for the four tasks.
+"""
+import argparse
+from collections import Counter
+from hashlib import sha256
+import json
+from pathlib import Path
+from statistics import fmean
+import random
+
+from campaign import SETS, parts
+from score import check_cfg, paired, pointer, read, score
+
+
+def contrast(a,b):
+    out=paired(a,b)
+    if set(a+b)<={0,1}:
+        out["both_correct"]=sum(x and y for x,y in zip(a,b))
+    return out
+
+
+def tables(groups, comparisons):
+    modes=sorted(groups)
+    keys=sorted(groups[modes[0]])
+    assert all(sorted(groups[m])==keys for m in modes)
+    metrics={}
+    for attribute in sorted(groups[modes[0]][keys[0]]):
+        factors=8 if attribute=="fields" else 1
+        vals={m:[groups[m][k][attribute] for k in keys] for m in modes}
+        res=dict(n=len(keys)*factors,rate={m:fmean(a) for m,a in vals.items()})
+        if attribute!="token_f1":
+            res["count"]={m:round(sum(a)*factors) for m,a in vals.items()}
+        res["comparisons"]={f"{m}_minus_{ref}":contrast(vals[ref],vals[m]) for m,ref in comparisons}
+        metrics[attribute]=res
+    return metrics
+
+
+def stratified(groups,m,ref,n=5000):
+    # Each request is one unit, including a document with eight fields.
+    changes=[]
+    for ds,rows in groups.items():
+        assert set(rows[m])==set(rows[ref])
+        a=[rows[m][k]["correct"]-rows[ref][k]["correct"] for k in sorted(rows[m])]
+        changes.append(a)
+    rng=random.Random(881)
+    totals=[len(a) for a in changes]
+    macro=[]
+    pooled=[]
+    for _ in range(n):
+        sums=[sum(rng.choices(a,k=len(a))) for a in changes]
+        macro.append(fmean(t/k for t,k in zip(sums,totals))*100)
+        pooled.append(sum(sums)*100/sum(totals))
+    def ci(v):
+        v.sort()
+        return [v[int(n*.025)],v[int(n*.975)-1]]
+    return dict(macro_pp=fmean(fmean(a) for a in changes)*100,
+                pooled_pp=sum(sum(a) for a in changes)*100/sum(totals),
+                macro_ci=ci(macro),pooled_ci=ci(pooled))
+
+
+def signature(report):
+    cfg=report["pv"]
+    policy=cfg.get("fusion_policy", {})
+    variants={str(c):[p["sha"],p["recipe"]] for c,p in policy.get("series",{}).items()}
+    return dict(layers=cfg["float_layers"],orbit=policy.get("keep_orbit",[]),
+                extra=policy.get("extra_fp",[]),fp16=policy.get("fp16_scores",False),
+                calibration=cfg["fusion"]["calibration"],
+                scales=cfg.get("fixed_kv",{}).get("scales",[]),variants=variants,
+                controls=[cfg[k] for k in ("sha","mid_sha","inner_sha","inner_mid_sha")],
+                slots=cfg.get("slot_tiles"),token=cfg.get("token_writer",{}).get("binary"),
+                value=cfg.get("value_writer",{}).get("binary"))
+
+
+def collect(folder,board,labels,sets):
+    all_ids=set()
+    groups={}
+    configs={}
+    refs={}
+    identities=set()
+    seen_dev=set()
+    if (folder/"qaPilot.path").is_file():
+        pilot=read(pointer(folder,"qaPilot"))
+        seen_dev={z["input_token_sha256"] for z in pilot["retrieval"]}
+        assert len(seen_dev)==64
+    for ds in sets:
+        rows=groups[ds]={}
+        base="n-"+ds
+        data=read(pointer(folder,base))
+        identities.add(check_cfg(data,board,True))
+        counts=sum(SETS[ds][2])
+        ids={z["input_sha"] for z in data["tasks"]}
+        assert len(ids)==len(data["tasks"])==counts and not (ids&all_ids)
+        all_ids|=ids
+        rows["native"]={z["input_sha"]:score(z,ds) for z in data["tasks"]}
+        digest=sha256("".join(sorted(ids)).encode()).hexdigest()
+        refs[base]=sha256(pointer(folder,base).read_bytes()).hexdigest()
+        for name in labels:
+            evidence=read(folder/(name+"-summary.json"))
+            assert evidence["board"]==board and evidence["sources"][base]==refs[base]
+            assert evidence["datasets"][ds]["inputs"]==digest
+            assert name not in rows
+            rows[name]={}
+            for dataset,i,_ in parts():
+                if ds!=dataset:
+                    continue
+                key=f"{name}-{ds}{i}"
+                raw=pointer(folder,key).read_bytes()
+                refs[key]=sha256(raw).hexdigest()
+                assert refs[key]==evidence["sources"][key]
+                loaded=json.loads(raw)
+                identities.add(check_cfg(loaded,board))
+                current=signature(loaded)
+                assert current==configs.setdefault(name,current)
+                for trial in loaded["retrieval"]:
+                    k=trial["input_token_sha256"]
+                    assert k not in rows[name] and k in ids
+                    rows[name][k]=score(trial["guard"],ds)
+                    if name=="sync":
+                        rows.setdefault("C8_A",{})[k]=score(trial["frozen"],ds)
+            assert set(rows[name])==ids
+    assert len(identities)==1
+    return groups,configs,seen_dev,refs
+
+
+def analyze(groups,comparisons):
+    data={}
+    for ds,rows in groups.items():
+        data[ds]=tables(rows,comparisons)
+    pooled={m:list(z["correct"] for dataset in groups.values() for z in dataset[m].values())
+            for m in next(iter(groups.values()))}
+    overall={m:dict(correct=sum(a),n=len(a),fraction=fmean(a),
+                    macro=fmean(ds["correct"]["rate"][m] for ds in data.values()))
+             for m,a in pooled.items()}
+    return dict(tasks=data,exact=overall,
+                paired={f"{m}_minus_{ref}":stratified(groups,m,ref) for m,ref in comparisons})
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output",type=Path,required=True)
+    parser.add_argument("--board",type=int,required=True)
+    parser.add_argument("--sets",nargs="+",choices=SETS,default=list(SETS))
+    parser.add_argument("--labels",required=True,nargs="+")
+    parser.add_argument("--save",required=True,type=Path)
+    args=parser.parse_args()
+    groups,configs,pilot,refs=collect(args.output,args.board,args.labels,args.sets)
+    arms=list(next(iter(groups.values())))
+    comparisons=[(m,"native") for m in arms if m!="native"]
+    for m,ref in [("sync","C8_A"),("sync","orig"),("final","sync"),("wide","final"),
+                  ("wide","C8_A"),("final","C8_A"),("fused","wide")]:
+        if m in arms and ref in arms:
+            comparisons.append((m,ref))
+    report=analyze(groups,comparisons)
+    print("ALL",report["exact"],flush=True)
+    if pilot:
+        # The early table-only pilot used 16 questions per stratum. Never count
+        # them twice. Show a sensitivity analysis omitting all of them.
+        cut={ds:{m:{k:s for k,s in answers.items() if k not in pilot} for m,answers in rows.items()}
+             for ds,rows in groups.items()}
+        omitted=Counter({d:len(groups[d]["native"])-len(cut[d]["native"]) for d in groups})
+        assert all(n==16 for n in omitted.values())
+        report["without_pilot"]=analyze(cut,[(m,"native") for m in arms if m!="native"])
+        report["pilot_excluded"]=dict(omitted)
+    report.update(configs=configs,board=args.board,sources=refs)
+    args.save.write_text(json.dumps(report,indent=2,sort_keys=True,allow_nan=False)+"\n")
+
+
+if __name__=="__main__":
+    if not __debug__:
+        raise RuntimeError("Assertions required")
+    main()

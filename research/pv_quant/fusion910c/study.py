@@ -61,6 +61,9 @@ def configure(m, stage, args, cfg, study):
     if study.variant or study.mid_variant or study.extra_fp or study.keep_orbit:
         import dispatch
         dispatch.install(m,stage,bench,args,cfg,study)
+    if study.token_writer:
+        import token_patch
+        token_patch.install(m,stage,bench,cfg,study)
     if study.value_writer:
         import value_patch
         value_patch.install(m,stage,bench,cfg,study)
@@ -101,15 +104,22 @@ def main():
     ap.add_argument("--variant",nargs=2,metavar=("REPLAY_ROOT","VARIANT"))
     ap.add_argument("--mid-variant",nargs=2,metavar=("REPLAY_ROOT","VARIANT"))
     ap.add_argument("--extra-fp",nargs="+",type=int,default=[])
+    ap.add_argument("--fp16-scores",nargs=2,type=Path,metavar=("REPLAY_24K","REPLAY_32K"))
     ap.add_argument("--keep-orbit",nargs="+",type=int,default=[])
     ap.add_argument("--trace-only",action="store_true")
     ap.add_argument("--decode-writer",type=Path,help="Passed isolated decode-writer report")
+    ap.add_argument("--token-writer",type=Path)
+    ap.add_argument("--check-tokens",action="store_true")
     ap.add_argument("--value-writer",nargs=2,metavar=("PILOT_REPORT","VARIANT"))
     ap.add_argument("--slots",action="store_true")
     ap.add_argument("--free",action="store_true",help="Append 6 unforced greedy requests per arm")
     ap.add_argument("--fia",type=Path)
     ap.add_argument("--fia-trial",action="store_true")
     opts = ap.parse_args()
+    if opts.fp16_scores and (opts.variant or not opts.mid_variant or opts.mid_mode!="mixed"):
+        ap.error("--fp16-scores requires a single 16K candidate and matching 24K/32K evidence")
+    if opts.check_tokens and not (opts.part and opts.token_writer):
+        ap.error("Cache verification requires a dedicated task run")
     if opts.free and (opts.trace_only or opts.fia_trial or opts.part or opts.kv!="static" or opts.observe_segments):
         ap.error("--free only complements the uninstrumented full timing trial")
     if opts.fia_trial and (not opts.fia or opts.part or opts.trace_only or opts.observe_segments):

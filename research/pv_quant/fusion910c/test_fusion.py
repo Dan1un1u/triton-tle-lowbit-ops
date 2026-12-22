@@ -41,6 +41,32 @@ class Dispatch(unittest.TestCase):
         self.assertEqual(timing.proof(trial("guard",cfg),cfg,"guard","yes"),
                          {"pv":80,"control":16,"control16":48})
 
+    def test_fp16_scores_do_not_change_controls(self):
+        cfg=plan()
+        p=cfg["fusion_policy"]
+        p["fp16_scores"]=True
+        p["keep_orbit"]=[15,32,34,36]
+        p["buffers"].update(mix16="prefix")
+        p["series"]={str(c):dict(binary="mix16",sha="wide") for c in layer_plan.LENGTHS}
+        self.assertEqual(timing.proof(trial("guard",cfg),cfg,"guard","yes"),
+                         {"mix16":108,"pv16":12,"control16":24})
+        self.assertEqual(timing.proof(trial("orbit8",cfg),cfg,"orbit8","yes"),
+                         {"pv":80,"pv16":40,"control":16,"control16":8})
+        self.assertEqual(layer_plan.select(cfg,"frozen",47,32768),"s8")
+        self.assertEqual(layer_plan.select(cfg,"shadow",47,32768),"control16")
+        self.assertEqual(layer_plan.select(cfg,"guard",34,24576),"pv16")
+
+    def test_value_writer_requires_evidence(self):
+        cfg=plan()
+        cfg["value_writer"]={"variant":"128_0"}
+        x=trial("guard",cfg)
+        for worker in x["pv_workers"]:
+            worker.update(v_calls=48,v_layers=48,v_checked=48)
+        timing.proof(x,cfg,"guard","yes")
+        x["pv_workers"][1]["v_calls"]=47
+        with self.assertRaises(AssertionError):
+            timing.proof(x,cfg,"guard","yes")
+
     def test_prefix_executed_once(self):
         cfg=plan()
         p=cfg["fusion_policy"]
@@ -153,6 +179,24 @@ class Assessment(unittest.TestCase):
         self.assertEqual(result["disjoint_us"]["SwiGLU"],96.-19.)
 
 
+class Aggregate(unittest.TestCase):
+    def test_requests_not_fields_are_resampling_units(self):
+        import quality_matrix
+        groups={"a":{"native":{"x":{"correct":0,"fields":.5}},
+                     "guard":{"x":{"correct":1,"fields":1.}}},
+                "b":{"native":{"j":{"correct":1},"k":{"correct":1}},
+                     "guard":{"k":{"correct":0},"j":{"correct":1}}}}
+        out=quality_matrix.analyze(groups,[("guard","native")])
+        self.assertEqual(out["exact"]["guard"]["n"],3)
+        self.assertEqual(out["tasks"]["a"]["fields"]["count"]["native"],4)
+        self.assertEqual(out["tasks"]["a"]["fields"]["comparisons"]["guard_minus_native"]["n"],1)
+        self.assertEqual(out["paired"]["guard_minus_native"]["pooled_pp"],0)
+        self.assertEqual(out["paired"]["guard_minus_native"]["macro_pp"],25)
+        groups["b"]["guard"]["i"]=groups["b"]["guard"].pop("k")
+        with self.assertRaises(AssertionError):
+            quality_matrix.tables(groups["b"],[("guard","native")])
+
+
 class PagedValues(unittest.TestCase):
     def test_center_ties_and_signs(self):
         # Exhaust the constructive half-way case and the adjacent totals on
@@ -162,6 +206,24 @@ class PagedValues(unittest.TestCase):
             got=(num+65535+((num>>17)&1))>>17
             if got!=round(num/131072):
                 self.fail((raw,got))
+
+    def test_full_value_coverage_and_slot(self):
+        for rows in (64,128,256):
+            groups=set()
+            for core in range(48):
+                group=core%8
+                for j in range(core//8,32768//rows,6):
+                    page,local=divmod(j,512//rows)
+                    dst=(page*8+group)*512*32+local*(rows*32)
+                    self.assertNotIn(dst,groups)
+                    groups.add(dst)
+            self.assertEqual(groups,set(range(0,32768*256,rows*32)))
+        for slot in range(128):
+            for tile in range(8):
+                start=tile*32
+                base=64*512*256+start*512+(slot&127)*32
+                self.assertEqual(base,((64*8+tile)*512+slot)*32)
+                self.assertLess(base+31,65*512*256)
 
     def test_pack_layout(self):
         # Match the 48-core CCE traversal to the independent mathematical

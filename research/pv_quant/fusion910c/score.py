@@ -46,6 +46,12 @@ def check_cfg(data,board,native=False):
         pv=data["pv"]
         if pv.get("value_writer"):
             assert all(z["v_calls"]==z["v_layers"]==z["v_checked"]==48 for z in data["pv_shadow"])
+        if pv.get("token_writer"):
+            assert [t["rank"] for t in data["token_proof"]]==[0,1]
+            for t in data["token_proof"]:
+                assert t["layers"]==48 and t["slot"] in ("torch.int32","torch.int64")
+                if pv["token_writer"].get("debug"):
+                    assert t["checked"]==48*127*512
         if pv.get("decode_writer"):
             assert data["writer_proof"]==[dict(rank=r,captured=48) for r in (0,1)]
         if pv.get("slot_tiles"):
@@ -155,7 +161,10 @@ def audit(args):
                 raw=read(path)
                 identity.add(check_cfg(raw,args.board))
                 pv=raw["pv"]
-                assert pv.get("fixed_kv") and pv["natural"] and raw["retrieval_completed"]
+                dynamic=getattr(args,"original",False) and source==args.prefix
+                assert bool(pv.get("fixed_kv"))!=dynamic
+                assert pv["fusion"]["calibration"]==("original" if dynamic else "static")
+                assert pv["natural"] and raw["retrieval_completed"]
                 expected=[[kind,*map(int,s.split(":")[1:])] for s in sections]
                 assert pv["task_pack"]["parts"]==expected
                 expected_arms=pv["qa_modes"]
@@ -201,6 +210,7 @@ if __name__=="__main__":
     ap.add_argument("--native",default="n")
     ap.add_argument("--sets",choices=SETS,nargs="+",default=list(SETS))
     ap.add_argument("--compare")
+    ap.add_argument("--original",action="store_true",help="Audit route B with its unmodified scales")
     ap.add_argument("--board",type=int,required=True)
     ap.add_argument("--save",type=Path,required=True)
     args=ap.parse_args()

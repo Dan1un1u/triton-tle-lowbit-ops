@@ -37,7 +37,7 @@ def category(n):
         return "route_and_dense"
     if n.startswith(("flagos_qkv_vector","AddRmsNorm","RmsNorm")):
         return "residual_rms"
-    if n.startswith(("flagos_norm_rope","qk_rope","fusion_center","fusion_prefix","fusion_value_","qkv_to_page","write_c8","update_logical","ReshapeAndCache",
+    if n.startswith(("flagos_norm_rope","qk_rope","fusion_center","fusion_prefix","fusion_value_","fusion_token_","qkv_to_page","write_c8","update_logical","ReshapeAndCache",
                      "_stage","prepare_epilogue","pack_rejected","prepare_rejected","token_prefill_grouped")):
         return "attention_pre_post"
     return "other"

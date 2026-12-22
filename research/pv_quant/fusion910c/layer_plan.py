@@ -8,6 +8,8 @@ def select(cfg, mode, layer, context):
     suffix = "16" if context==16384 else ""
     if mode in ("guard", "shadow"):
         plan = cfg["fusion_policy"]
+        if plan.get("fp16_scores"):
+            suffix = "16"
         if layer in cfg["float_layers"] or layer in plan["extra_fp"] or (
                 context == 16384 and cfg["float_mid"]):
             return "control" + suffix

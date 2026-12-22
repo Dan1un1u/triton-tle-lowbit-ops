@@ -62,7 +62,7 @@ def evaluate(args):
     folder = data / f"pv-r{rank}"
     record = read(folder / f"observed-{lid}-{ctx}.pt")
     assert (record["rank"], record["layer"], record["context"]) == (rank,lid,ctx)
-    wide = ctx==16384
+    wide = ctx==16384 or cfg.get("fusion_policy", {}).get("fp16_scores",False)
     full_fp = lid in cfg["float_layers"] or (wide and cfg["float_mid"])
     arm = ("control" if full_fp else "pv") + ("16" if wide else "")
     binary = cfg[("inner_" if full_fp else "") + ("mid_sha" if wide else "sha")]

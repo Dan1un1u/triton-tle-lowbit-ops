@@ -86,6 +86,7 @@ def audit(args):
         sources[lab]=sha256(path.read_bytes()).hexdigest()
         check_cfg(data,args.board)
         assert data["completed"] and not data["pv"].get("trace_only")
+        assert not data["pv"].get("token_writer",{}).get("debug")
         assert not data["pv"].get("observe_segments") and not data["pv"].get("fia",{}).get("trial")
         if data["pv"].get("fia"):
             assert all(all(w["typed_steps"] > 0 for w in s["guard"]["host_workers"]) for s in data["samples"])

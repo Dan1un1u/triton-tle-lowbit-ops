@@ -69,7 +69,7 @@ def run(folder, label, cmd, indicator, subdir, check):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("mode",choices=("native","anchors","paired","guard"))
+    ap.add_argument("mode",choices=("native","anchors","paired","guard","original"))
     ap.add_argument("--output",type=Path,required=True)
     ap.add_argument("--assets",type=Path,required=True)
     ap.add_argument("--board",type=int,required=True)
@@ -121,13 +121,18 @@ def main():
     def anchor(ctx):
         return (folder/f"{args.anchors}{ctx}.path").read_text().strip()
     flags = ["--parts-shadow"] if args.mode=="paired" else ["--arms","guard"]
+    if args.mode=="original":
+        flags += ["--kv","original"]
     for ds,i,specs in parts():
         if ds not in args.sets:
             continue
         def check(p):
             data = json.loads(p.read_bytes())
             assert data["retrieval_completed"] and data["physical_board"]==args.board
-            assert data["kv_after"]==data["kv_install"]
+            if args.mode=="original":
+                assert data["pv"]["fusion"]["calibration"]=="original" and not data["pv"].get("fixed_kv")
+            else:
+                assert data["kv_after"]==data["kv_install"]
             assert len(data["retrieval"])==sum(int(s.split(":")[-1]) for s in specs)
             for row in data["retrieval"]:
                 assert row["guard"]["calls"]==[144,144] and row["guard"]["graph_replays"]==127

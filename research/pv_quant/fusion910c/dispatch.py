@@ -31,14 +31,18 @@ def safe_recipe(recipe):
         raise ValueError("The restore offset overlaps the Orbit threshold table")
 
 
-def checked(m, root, recipe, anchor, board, context):
-    safe_recipe(recipe)
+def checked(m, root, recipe, anchor, board, context, *, fp16=False):
+    if fp16:
+        assert context in (24576,32768) and recipe.startswith("wide+")
+        safe_recipe(recipe[5:])
+    else:
+        safe_recipe(recipe)
     panel = root.resolve(strict=True) / REPLAY
     data = json.loads((panel/"report.json").read_bytes())
     cfg = data["config"]
     assert data["completed"] and cfg["private"] and cfg["board"]==board
     assert not cfg.get("cost_probes") and "no-" not in recipe
-    assert "wide" not in recipe.split("+"), "The score format must also be updated in the live guard"
+    assert ("wide" in recipe.split("+"))==fp16
     assert cfg["standalone_context"]==context
     assert cfg["fusion_anchor"]==anchor.name
     assert cfg["device_source"] == m.digest(panel / "input/sweep_device.py")
@@ -46,6 +50,7 @@ def checked(m, root, recipe, anchor, board, context):
     for name in ("inner16","pv8","f16" if context==16384 else "s8"):
         assert controls["sha256"][name]==data["sha256"][name]
     key, = [n for n,v in cfg["variants"].items() if v["name"]==recipe]
+    assert (key in cfg.get("wide_variants", []))==fp16
     obj = panel / "input" / (key+".o")
     record = cfg["variants"][key]
     assert m.digest(obj)==record["sha"]==data["sha256"][key]
@@ -75,6 +80,8 @@ def checked(m, root, recipe, anchor, board, context):
             assert r["stats"][key]["same_as_b"]
         for case in ("normal","stress","boundary"):
             check = r[case][key]
+            if fp16:
+                assert check["reference"]=="f16"
             assert check["rejection_exact"] and not check["flag_diff"]
             assert check["error"]["l2"] < .01, (case, key, check["error"])
     return obj, dict(sha=record["sha"],source=root.name,recipe=recipe,build=record["root"],
@@ -172,6 +179,9 @@ def install(m, stage, bench, args, cfg, study):
         plan["buffers"][name]=family
         shutil.copyfile(obj,stage/(name+".o"))
         paths.append(f'        binaries["{name}"] = Path("/mid-ab/{name}.o")')
+    if getattr(study,"fp16_scores",None):
+        import wide_guard
+        wide_guard.verify(m,study,cfg,checked)
     assert not (cfg["float_mid"] and study.mid_variant)
     for file in ("layer_plan.py","offset_runtime.py","transpose_runtime.py","residual_pack.py"):
         shutil.copyfile(HERE/file, stage/file)
@@ -206,4 +216,9 @@ def install(m, stage, bench, args, cfg, study):
     from collections import Counter
     for mode in ("guard","orbit8","inner16"):
         cfg["calls_expected"][mode]=dict(Counter(policy.select(cfg,mode,i,c) for i in range(48) for c in policy.LENGTHS))
-    assert policy.select(cfg,"guard",47,32768)=="control"
+    if plan.get("fp16_scores"):
+        import wide_guard
+        wide_guard.patch(m,probe,bench)
+        assert policy.select(cfg,"guard",47,32768)=="control16"
+    else:
+        assert policy.select(cfg,"guard",47,32768)=="control"
