@@ -117,6 +117,16 @@ case "$1" in
     bf)
         evidence "$2" RESULT "" python3 "$B/bf16_recall.py" --board "$BOARD" --private --timing
         ;;
+    documents)
+        [[ $4 == forward || $4 == reverse ]]
+        if [[ $2 == bf ]]; then
+            evidence "$3" RESULT "" python3 "$F/workload.py" --board "$BOARD" --assets "$A" --direction "$4"
+        else
+            variant "$2"
+            if [[ $2 == both || $2 == projected ]]; then require_writers; fi
+            study "$3" "${args[@]}" --free --workload "$4"
+        fi
+        ;;
     timing|profile|witness)
         variant "$2"
         if [[ $2 == both || $2 == narrow_io || $2 == projected ]]; then require_writers; fi

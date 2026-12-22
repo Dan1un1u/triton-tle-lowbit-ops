@@ -139,3 +139,20 @@ python3 "$F/projected_audit.py" --output "$D" --board "$BOARD" \
 ```
 
 `score projected` 和 `extra projected` 在同一进程中交替两表的顺序。每次切换只更新固定地址中的 V 尺度，并检查两个 rank 的摘要。此阶段的切换和验证成本只用于研究，不计入时延。在性能阶段只安装所选的表，不逐请求切换。
+
+## 64 个不同输入的自然生成时延
+
+该复核使用上述四个任务的全部输入摘要，不按答案筛选。每个任务按输入摘要升序取 16 条，四组交错运行，再用相反次序复测。私有工作目录只向计时进程传入 token 编号和输入摘要。BF16 和候选都用原始请求函数和相同的计时起止点。每次进程先用固定的预热请求检查图，正式请求全用自然生成，每个 rank 必须实测 127 次图重放。这里没有评分、逐层对拍或 profiler。先运行 `writers` 和 `native`。两条 `projected` 命令依赖 `fit`，未拟合时可同时略去它们和汇总中的 `--projected newF newR`。
+
+```bash
+run_stage documents bf refF forward
+run_stage documents both vtF forward
+run_stage documents projected newF forward
+run_stage documents projected newR reverse
+run_stage documents both vtR reverse
+run_stage documents bf refR reverse
+python3 "$F/workload_audit.py" --output "$D" --board "$BOARD" --native-root "$D" \
+  --bf16 refF refR --fused vtF vtR --projected newF newR --save "$D/documents.json"
+```
+
+汇总先对同一输入的两次生成取平均，再按耗时总和的比值计算加速。另报达到 1.5× 的请求数。按任务分层、每个输入成对抽取 5000 次。该样本与下游题集相交，仅扩大时延对照的输入范围，不增加独立答题样本数。

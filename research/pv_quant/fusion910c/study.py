@@ -80,6 +80,9 @@ def configure(m, stage, args, cfg, study):
     if study.free:
         import natural
         natural.install(m,bench,cfg)
+    if study.workload:
+        import workload
+        workload.candidate(stage, bench, study.assets, study.workload, cfg)
     if study.projected:
         import scale_pair
         scale_pair.install(m,stage,bench,cfg,study)
@@ -122,6 +125,7 @@ def main():
     ap.add_argument("--io-pair",choices=("vector","triton"))
     ap.add_argument("--value-writer",nargs=2,metavar=("PILOT_REPORT","VARIANT"))
     ap.add_argument("--slots",action="store_true")
+    ap.add_argument("--workload", choices=("forward","reverse"), help="Time 64 diverse 32K inputs")
     ap.add_argument("--free",action="store_true",help="Append 6 unforced greedy requests per arm")
     ap.add_argument("--fia",type=Path)
     ap.add_argument("--fia-trial",action="store_true")
@@ -132,6 +136,8 @@ def main():
         ap.error("V ablation uses static scales and FP16 score handoff")
     if opts.table_pair and not (opts.projected and opts.part and opts.arms=="guard" and not opts.check_tokens):
         ap.error("Pair static tables in a dedicated non-timing run with --part and --arms guard")
+    if opts.workload and (not opts.free or opts.io_pair or opts.fia or opts.table_pair or not opts.fp16_scores):
+        ap.error("Diverse workload requires --free, wide scores and one static plan")
     if opts.io_pair and not (opts.free and opts.value_writer and opts.token_writer and opts.slots and not opts.fia):
         ap.error("Writer trial needs --free, both writers and --slots without FIA overrides")
     if opts.check_tokens and not (opts.part and opts.token_writer):

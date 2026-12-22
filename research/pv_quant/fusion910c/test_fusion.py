@@ -353,5 +353,61 @@ class PagedValues(unittest.TestCase):
         self.assertEqual(outputs,inputs)
 
 
+class Workload(unittest.TestCase):
+    @staticmethod
+    def rows():
+        import workload as w
+        return {ds:{f"{ds}-{i:02}":0 for i in range(22,-1,-1)} for ds in w.SETS}
+
+    def test_forward_reverse_are_hash_balanced(self):
+        import workload as w
+        rows=self.rows()
+        chosen=w.ordered(rows,"forward")
+        self.assertEqual(chosen,w.ordered(rows,"reverse")[::-1])
+        self.assertEqual(len(chosen),64)
+        for ds in rows:
+            self.assertEqual([k for d,k in chosen if d==ds],sorted(rows[ds])[:16])
+        rows["squad"]["long-22"]=True
+        with self.assertRaises(AssertionError):
+            w.ordered(rows,"forward")
+
+    def test_pair_whole_requests(self):
+        import workload as w
+        import workload_audit as a
+        other={k:([11.,6.,18.],[5.,5.,12.]) for k in w.ordered(self.rows(),"forward")}
+        data=a.compare(other,resamples=100)
+        self.assertEqual(data["wall_ci"],[1.5,1.5])
+        self.assertEqual(data["requests_at_least_1_5"],64)
+        self.assertEqual(data["ratio"],[2.2,1.2,1.5])
+        del other[next(iter(other))]
+        with self.assertRaises(AssertionError):
+            a.compare(other,resamples=100)
+
+    def test_reject_incomplete_or_forced_bf16_requests(self):
+        import workload as w
+        import workload_audit as a
+        rows=self.rows()
+        keys=w.ordered(rows,"forward")
+        spec=dict(direction="forward",common=w.COMMON,sha=w.PROMPTS["forward"],
+                  per_task=16,order=list(map(list,keys)))
+        items=[dict(task=task,input_sha=digest,replays=[127,127],
+                    metrics=dict(prefill_s=1.,decode_s=.5,wall_s=1.6,
+                                 output_token_sha256="b"*64)) for task,digest in keys]
+        cfg=dict(tensor_parallel_size=2,max_num_seqs=1,enforce_eager=False,enable_prefix_caching=False)
+        setup=dict(graph="FULL_DECODE_ONLY",input_tokens=32768,prefill_chunk=32768,output_tokens=128,
+                   decode_prefix=False,config=cfg)
+        report=dict(completed=True,physical_devices=[4,5],workload=spec,setup=setup,multi=items)
+        self.assertEqual(a.check_run(report,2,rows,"bf16")[0],"forward")
+        for field,invalid in (("replays",[127,126]),("input_sha",items[1]["input_sha"])):
+            saved=items[0][field]
+            items[0][field]=invalid
+            with self.assertRaises(AssertionError):
+                a.check_run(report,2,rows,"bf16")
+            items[0][field]=saved
+        items[1]["metrics"]["fixed_decode_workers"]=[1]
+        with self.assertRaises(AssertionError):
+            a.check_run(report,2,rows,"bf16")
+
+
 if __name__=="__main__":
     unittest.main()
