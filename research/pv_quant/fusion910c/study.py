@@ -1,0 +1,129 @@
+"""Pinned route A tables on route B's private graph and same-board timing harness."""
+import argparse
+from pathlib import Path
+import sys
+
+HERE = Path(__file__).resolve().parent
+PAGES = HERE.parent / "protected910c"
+sys.path.insert(1, str(PAGES))
+
+import live  # noqa: E402
+import tables  # noqa: E402
+import tasks  # noqa: E402
+
+
+def slice_arg(text):
+    name, block, start, count = text.split(":")
+    if name not in tasks.MANIFESTS:
+        raise ValueError(name)
+    return [name, int(block), int(start), int(count)]
+
+
+def configure(m, stage, args, cfg, study):
+    bench = stage / "bench_c8_vllm_32k.py"
+    assert cfg["outer_eight"] and cfg["thresholds"] == "orbit"
+    assert cfg["no_expand"] and cfg["contexts"] == [16384,24576,32768]
+    cfg["fusion"] = dict(parent="66a7823", donor="b78ae80",
+                         source={p.name: m.digest(p) for p in sorted(HERE.glob("*.py"))},
+                         calibration=study.kv, mid=study.mid_mode)
+    if study.kv == "static":
+        cfg["fixed_kv"] = tables.install(m, stage, bench, study.assets, bool(args.rounds))
+    if study.part:
+        assert not args.rounds and args.recall and args.natural
+        cfg["task_pack"] = tasks.stage_files(study.assets, stage, study.part)
+        assert cfg["task_pack"]["count"] == cfg["recall"][1]
+        cfg["benchmark"] = "same-prompts-vs-native"
+        cfg["qa_modes"] = ["frozen", "guard"] if study.arms == "both" else [study.arms]
+        tasks.patch(m, bench)
+
+    # The preflight shadow should test the same eight protected layers as the candidate.
+    cfg["shadow_guard"] = True
+    cfg["float_mid"] = study.mid_mode == "fp16"
+    check = "(mode=='guard' and i in pv_cfg['float_layers'])"
+    m.replace_once(bench, check,
+                   "(mode in ('shadow','guard') and (i in pv_cfg['float_layers'] or "
+                   "(c==16384 and pv_cfg['float_mid'])))")
+    if cfg["float_mid"]:
+        m.replace_once(stage / "live_probe.py",
+                       'if MODE == "inner16" or (guard and layer in CFG["float_layers"]):',
+                       'if MODE == "inner16" or (guard and (context == 16384 or layer in CFG["float_layers"])):')
+    if study.parts_shadow:
+        cfg["all_documents"] = True
+        cfg["route_audit"] = True
+        # This run uses the C8 continuation at each layer. Each candidate has the
+        # exact same Q, K, V and KV scales as the baseline at that location.
+        import shutil
+        shutil.copyfile(PAGES / "document_proof.py", stage / "document_proof.py")
+        tasks.shadow_patch(m, bench)
+        if study.witness:
+            import witness
+            witness.patch(m, stage, bench, cfg)
+    if study.variant or study.mid_variant or study.extra_fp or study.keep_orbit:
+        import dispatch
+        dispatch.install(m,stage,bench,args,cfg,study)
+    if study.trace_only:
+        import model_trace
+        model_trace.patch(m,stage,bench,cfg)
+    for path in (bench, stage / "live_probe.py", stage / "c8_live_joint.py"):
+        compile(path.read_text(), str(path), "exec")
+    cfg["fusion"]["staged"] = {p.name:m.digest(p) for p in sorted(stage.glob("*.py"))}
+    m.save(stage / "pv_config.json", cfg)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--assets", type=Path, required=True)
+    ap.add_argument("--kv", choices=("static", "original"), default="static")
+    ap.add_argument("--mid-mode", choices=("mixed", "fp16"), default="mixed")
+    ap.add_argument("--part", action="append", type=slice_arg, default=[])
+    ap.add_argument("--arms", choices=("both", "frozen", "guard"), default="both")
+    ap.add_argument("--parts-shadow", action="store_true")
+    ap.add_argument("--board", required=True, type=int)
+    ap.add_argument("--tail", required=True, type=Path)
+    ap.add_argument("--mid", required=True, type=Path)
+    ap.add_argument("--observe-segments", action="store_true")
+    ap.add_argument("--witness", action="store_true")
+    ap.add_argument("--variant",nargs=2,metavar=("REPLAY_ROOT","VARIANT"))
+    ap.add_argument("--mid-variant",nargs=2,metavar=("REPLAY_ROOT","VARIANT"))
+    ap.add_argument("--extra-fp",nargs="+",type=int,default=[])
+    ap.add_argument("--keep-orbit",nargs="+",type=int,default=[])
+    ap.add_argument("--trace-only",action="store_true")
+    opts = ap.parse_args()
+    if opts.trace_only and (opts.part or opts.observe_segments or opts.kv!="static"):
+        ap.error("Trace is separate from timing and QA")
+    if opts.witness and not opts.parts_shadow:
+        ap.error("--witness requires --parts-shadow")
+    if opts.parts_shadow and (not opts.part or opts.arms != "both"):
+        ap.error("--parts-shadow requires --part and both arms")
+    if opts.part and opts.observe_segments:
+        ap.error("Cannot time the QA run")
+    if not opts.part and opts.arms != "both":
+        ap.error("--arms is for QA only")
+    if opts.kv == "static":
+        tables.check_files(opts.assets)
+        live.METHODS += tables.WORKER
+    base = live.patch
+
+    def hook(m, stage, args, cfg):
+        base(m, stage, args, cfg)
+        configure(m, stage, args, cfg, opts)
+
+    live.patch = hook
+    sys.argv = ["live.py", str(opts.tail), "--board", str(opts.board), "--mid", str(opts.mid),
+                "--private", "--no-expand", "--four-way", "--outer-eight", "--thresholds", "orbit"]
+    if opts.part:
+        count = sum(x[3] for x in opts.part)
+        if not 0 < count <= 216:
+            ap.error("Choose 1 to 216 examples per batch")
+        sys.argv += ["--recall", "0", str(count)]
+    else:
+        sys.argv += ["--rounds", "24"]
+        if opts.observe_segments:
+            sys.argv += ["--observe-segments"]
+    live.main()
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        sys.exit("Run without -O")
+    main()
