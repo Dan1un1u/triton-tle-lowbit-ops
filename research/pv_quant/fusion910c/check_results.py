@@ -117,6 +117,19 @@ def verify(directory):
             "pv16": 12,
         }
     print("32K final chunk, CANN FP16 / candidate:", check_tail(get("panel"), cfg))
+    checks = get("controlAudit")
+    gate = checks["controls"]
+    assert len(gate) == 8
+    assert {z["board"] for z in gate.values()} == {3, 6, 7}
+    for attempt in checks["aborted"]:
+        assert not attempt["completed"] and attempt["measured"] == 0
+        assert attempt["failures"] and all(
+            max(result["legacy"], result["exact"]) >= 0.01
+            or result["preactivation"] >= 0.001
+            for result in attempt["failures"]
+        )
+    sources = set()
+
     for name in (
         "release6",
         "verify3",
@@ -134,6 +147,17 @@ def verify(directory):
         if PLAN in pack["groups"]:
             group = pack["groups"][PLAN]
             assert cfg == group["config"]
+            for label in group["labels"]:
+                key = pack["sources"][label]
+                assert (
+                    gate[key]["board"] == pack["board"]
+                    and gate[key]["signature"] == PLAN
+                )
+                arms = gate[key]["arms"]
+                assert set(arms) == {"guard", "orbit8", "inner16", "frozen"}
+                for trial in arms.values():
+                    assert max(trial.values()) < 0.01 and trial["preactivation"] < 0.001
+                sources.add(key)
             print(
                 name,
                 "board",
@@ -143,6 +167,13 @@ def verify(directory):
                 "natural",
                 group["natural"]["speed_vs_bf16"],
             )
+    assert sources == set(gate)
+    print(
+        "Pinned gate preflights",
+        len(sources),
+        "aborted control diagnostics",
+        len(checks["aborted"]),
+    )
     check_l2(get("numericAll"), cfg)
     extra = get("extraShadow")
     assert extra["config"] == cfg

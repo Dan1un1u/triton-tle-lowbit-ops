@@ -60,4 +60,10 @@ def install(m, stage, bench, study, cfg):
         '    for target, count in (("warmups", warmups), ("samples", rounds)):'
     )
     end = raw.index('    report["kv_after"]', start)
-    m.replace_once(bench, raw[start:end], BODY)
+    # Collect isolated, non-returned controls even when a later stock audit aborts.
+    # Keep all original acceptance checks, gate outcomes and assertions.
+    m.replace_once(bench, raw[start:end], "")
+    marker = (
+        '    for mode in modes:\n        call(mode, f"pv-{mode}-audit", audit=True)'
+    )
+    m.replace_once(bench, marker, BODY + marker)

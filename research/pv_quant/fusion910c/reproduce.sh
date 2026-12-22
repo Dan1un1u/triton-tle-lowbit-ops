@@ -126,6 +126,10 @@ case "$1" in
     bf)
         evidence "$2" RESULT "" python3 "$B/bf16_recall.py" --board "$BOARD" --private --timing
         ;;
+    vector_clocks)
+        python3 "$F/measure_vector.py" "$(cat b32768.path)" --board "$BOARD" \
+            --wide-source "$(cat b16384.path)" --edge-pack "$D/edge" --save "$D/vector_clocks.json"
+        ;;
     gate_build)
         gate=${GATE_SOURCE:-"$F/../../../backends/ascend_910c/replay/c8-prefill-swiglu-pipeline-v1/kernels/swiglu_band.cce"}
         test -s "$gate"

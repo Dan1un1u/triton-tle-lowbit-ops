@@ -106,16 +106,64 @@ def audit(result):
     )
 
 
+def completed_controls(sources):
+    from check_results import PLAN
+    from quality_matrix import signature
+
+    results = {}
+    for path in sources:
+        raw = path.read_bytes()
+        doc = json.loads(raw)
+        assert doc["completed"] and len(doc["samples"]) == 24
+        sig = sha256(json.dumps(signature(doc), sort_keys=True).encode()).hexdigest()[
+            :16
+        ]
+        assert sig == PLAN
+        key = sha256(raw).hexdigest()
+        assert key not in results
+        report = results[key] = dict(
+            board=doc["physical_board"], signature=sig, arms={}
+        )
+        for tag, workers in doc["full_tail_reference"].items():
+            assert sorted(z["rank"] for z in workers) == [0, 1]
+            assert all(
+                z["prefill_candidate"] and z["zero_rows"] == 32 and z["fused"]
+                for z in workers
+            )
+            for worker in workers:
+                assert sorted(x["layer"] for x in worker["full_checks"]) == [0, 47]
+                assert sorted(x["layer"] for x in worker["checks"]) == [0, 2, 47]
+            whole = [x for z in workers for x in z["full_checks"]]
+            rows = [x for z in workers for x in z["checks"]]
+            assert all(
+                x["rows"] == 262144 and x["values"] == 262144 * 384 for x in whole
+            )
+            assert all(2 <= x["rows"] <= 12 for x in rows)
+            report["arms"][tag] = dict(
+                whole=max(x["relative_l2"] for x in whole),
+                sample_old=max(x["relative_l2"] for x in rows),
+                sample_exact=max(x["fixpipe_order_l2"] for x in rows),
+                preactivation=max(x["preact_l2"] for x in rows),
+            )
+            stats = report["arms"][tag]
+            assert stats["preactivation"] < 0.001 and max(stats.values()) < 0.01
+        assert set(report["arms"]) == {"frozen", "inner16", "orbit8", "guard"}
+    return results
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Assertions required")
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--input", type=Path)
+    ap.add_argument("--controls", type=Path, nargs="+")
     ap.add_argument("--aborted", type=Path, nargs="+")
     ap.add_argument("--save", type=Path, required=True)
     opts = ap.parse_args()
-    assert opts.input or opts.aborted
+    assert opts.input or opts.aborted or opts.controls
     report = audit(opts.input) if opts.input else {}
+    if opts.controls:
+        report["controls"] = completed_controls(opts.controls)
     if opts.aborted:
         report["aborted"] = [failed(p) for p in opts.aborted]
     opts.save.write_text(
