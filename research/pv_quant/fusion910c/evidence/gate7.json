@@ -1,0 +1,1461 @@
+{
+  "board": 7,
+  "probe": {
+    "objects": {
+      "div": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+      "newton": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+      "peak": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f"
+    },
+    "sources": {
+      "c8_fixpipe_runtime.py": "91d92b61f7bcc509e2eecea895cfca23de19c785903393a78a7e8156c2cc6234",
+      "c8_pipeline_runtime.py": "b0d0823000a7555e1c04fbf37936b43c9541809a60bd85cec8924f9baa94ba47",
+      "gate_half_vllm_overlay.py": "6b514da91001dfed74a6e1adda92820fa5f219e14687b3478e9b8495b4ae5910"
+    },
+    "worker": "16b809f21794fbc7433b22092ace18ed494d77145d2ed32d86e73a0b2782ba6f"
+  },
+  "records": [
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 480,
+          "exact": 0.0,
+          "full": 0.0001547381184004875,
+          "legacy": 0.00537697970867157,
+          "max_row": 0.010401722975075245,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 2,
+          "scale": 3,
+          "us": 705.130010843277
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1381,
+          "exact": 0.0,
+          "full": 0.00034369971454015934,
+          "legacy": 0.00537697970867157,
+          "max_row": 0.010564491152763367,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 8,
+          "scale": 813,
+          "us": 832.2100043296814
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 1836,
+          "exact": 0.0,
+          "full": 0.000374506498004272,
+          "legacy": 0.00537697970867157,
+          "max_row": 0.010761609300971031,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 8,
+          "scale": 813,
+          "us": 843.0800139904022
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 448611,
+          "exact": 0.006524907425045967,
+          "full": 0.006177059651224841,
+          "legacy": 0.008380789309740067,
+          "max_row": 0.019285961985588074,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 18111,
+          "scale": 230753,
+          "us": 688.7499988079071
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.005375656299293041,
+      "mode": "orbit8",
+      "n": 262144,
+      "rank": 0,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 527,
+          "exact": 0.0,
+          "full": 0.00016386905713671254,
+          "legacy": 0.005106844007968903,
+          "max_row": 0.012738078832626343,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 4,
+          "scale": 8,
+          "us": 708.5299789905548
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1449,
+          "exact": 0.0,
+          "full": 0.00035086870634154174,
+          "legacy": 0.005106844007968903,
+          "max_row": 0.012738078832626343,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 14,
+          "scale": 828,
+          "us": 831.4000070095062
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 1897,
+          "exact": 0.0,
+          "full": 0.00038483122232355375,
+          "legacy": 0.005106844007968903,
+          "max_row": 0.011393099091947079,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 11,
+          "scale": 828,
+          "us": 843.9299762248993
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 445661,
+          "exact": 0.006342937704175711,
+          "full": 0.006157652964779904,
+          "legacy": 0.008103899657726288,
+          "max_row": 0.01941908895969391,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 17935,
+          "scale": 230707,
+          "us": 689.8100078105927
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.005105992779135704,
+      "mode": "guard",
+      "n": 262144,
+      "rank": 0,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 470,
+          "exact": 0.0,
+          "full": 0.00016541981238906006,
+          "legacy": 0.005286932922899723,
+          "max_row": 0.011588849127292633,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 5,
+          "scale": 5,
+          "us": 705.8600187301636
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1329,
+          "exact": 0.0,
+          "full": 0.0003281119331691366,
+          "legacy": 0.005286932922899723,
+          "max_row": 0.012794421054422855,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 10,
+          "scale": 793,
+          "us": 831.8199813365936
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 1821,
+          "exact": 0.0,
+          "full": 0.000360443846224406,
+          "legacy": 0.005286932922899723,
+          "max_row": 0.012794421054422855,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 7,
+          "scale": 793,
+          "us": 844.8500037193298
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 447606,
+          "exact": 0.0064568365924060345,
+          "full": 0.006163914838728135,
+          "legacy": 0.007915771566331387,
+          "max_row": 0.0190789345651865,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 18236,
+          "scale": 230944,
+          "us": 687.6499950885773
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.005286334548145533,
+      "mode": "guard",
+      "n": 262144,
+      "rank": 0,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 438,
+          "exact": 0.0,
+          "full": 0.0001509355078558185,
+          "legacy": 0.005334951914846897,
+          "max_row": 0.009557133540511131,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 0,
+          "scale": 3,
+          "us": 704.8700153827667
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1355,
+          "exact": 0.0,
+          "full": 0.00032155693753702644,
+          "legacy": 0.005334951914846897,
+          "max_row": 0.01140369288623333,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 15,
+          "scale": 847,
+          "us": 833.3799839019775
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 1870,
+          "exact": 0.0,
+          "full": 0.00035972355007517166,
+          "legacy": 0.005334951914846897,
+          "max_row": 0.011617963202297688,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 17,
+          "scale": 847,
+          "us": 843.0500030517578
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 447339,
+          "exact": 0.0037383735179901123,
+          "full": 0.006155554450607906,
+          "legacy": 0.005963737610727549,
+          "max_row": 0.02035200223326683,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 18055,
+          "scale": 230811,
+          "us": 687.2099936008453
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.005331690888851881,
+      "mode": "orbit8",
+      "n": 262144,
+      "rank": 0,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 451,
+          "exact": 0.0,
+          "full": 0.00015057794647688237,
+          "legacy": 0.0053587607108056545,
+          "max_row": 0.009372025728225708,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 0,
+          "scale": 8,
+          "us": 707.7099978923798
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1354,
+          "exact": 9.048367792274803e-05,
+          "full": 0.0003533907016723476,
+          "legacy": 0.005359355825930834,
+          "max_row": 0.012885777279734612,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 13,
+          "scale": 861,
+          "us": 832.3400020599365
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 1881,
+          "exact": 9.048367792274803e-05,
+          "full": 0.000388420100298052,
+          "legacy": 0.005359355825930834,
+          "max_row": 0.012885777279734612,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 15,
+          "scale": 861,
+          "us": 843.5499966144562
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 448748,
+          "exact": 0.006768227554857731,
+          "full": 0.006181831796820381,
+          "legacy": 0.00851801224052906,
+          "max_row": 0.019005365669727325,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 18245,
+          "scale": 230932,
+          "us": 688.4200274944305
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.005358255468308926,
+      "mode": "orbit8",
+      "n": 262144,
+      "rank": 0,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 487,
+          "exact": 0.0,
+          "full": 0.00015648291384338315,
+          "legacy": 0.007850363850593567,
+          "max_row": 0.011500712484121323,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 3,
+          "scale": 4,
+          "us": 704.5900225639343
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1390,
+          "exact": 0.0,
+          "full": 0.00033735823875946614,
+          "legacy": 0.007850363850593567,
+          "max_row": 0.011500712484121323,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 14,
+          "scale": 843,
+          "us": 830.5599987506866
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 1849,
+          "exact": 0.0,
+          "full": 0.00036783525016622303,
+          "legacy": 0.007850363850593567,
+          "max_row": 0.010937281884253025,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 13,
+          "scale": 843,
+          "us": 844.0299928188324
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 447106,
+          "exact": 0.006763305980712175,
+          "full": 0.006162637369320006,
+          "legacy": 0.00660244096070528,
+          "max_row": 0.019122449681162834,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 18128,
+          "scale": 230725,
+          "us": 688.1400048732758
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.00784740038216114,
+      "mode": "guard",
+      "n": 262144,
+      "rank": 0,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 531,
+          "exact": 0.0,
+          "full": 0.00016039265902028662,
+          "legacy": 0.005140325520187616,
+          "max_row": 0.011646226979792118,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 2,
+          "scale": 8,
+          "us": 704.1900157928467
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1459,
+          "exact": 0.0,
+          "full": 0.000351140955146707,
+          "legacy": 0.005140325520187616,
+          "max_row": 0.012256668880581856,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 7,
+          "scale": 905,
+          "us": 831.7200243473053
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 1912,
+          "exact": 0.0,
+          "full": 0.0003842553582065057,
+          "legacy": 0.005140325520187616,
+          "max_row": 0.012256668880581856,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 8,
+          "scale": 905,
+          "us": 843.2900011539459
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 446160,
+          "exact": 0.006277413573116064,
+          "full": 0.00616806652385231,
+          "legacy": 0.00806725025177002,
+          "max_row": 0.019026875495910645,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 18118,
+          "scale": 230635,
+          "us": 688.5600090026855
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.005141081288456917,
+      "mode": "guard",
+      "n": 262144,
+      "rank": 0,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 453,
+          "exact": 0.0,
+          "full": 0.0001469481583931406,
+          "legacy": 0.005129537545144558,
+          "max_row": 0.01023369375616312,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 3,
+          "scale": 9,
+          "us": 703.3400237560272
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1380,
+          "exact": 0.0,
+          "full": 0.00031408344942065693,
+          "legacy": 0.005129537545144558,
+          "max_row": 0.014653452672064304,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 7,
+          "scale": 876,
+          "us": 830.5999934673309
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 1809,
+          "exact": 0.0,
+          "full": 0.0003421615967001911,
+          "legacy": 0.005129537545144558,
+          "max_row": 0.014653452672064304,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 4,
+          "scale": 876,
+          "us": 842.9700136184692
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 449471,
+          "exact": 0.006504002492874861,
+          "full": 0.006170967468786246,
+          "legacy": 0.008222284726798534,
+          "max_row": 0.019547240808606148,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 18130,
+          "scale": 231065,
+          "us": 686.6700053215027
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.005128792952746153,
+      "mode": "orbit8",
+      "n": 262144,
+      "rank": 0,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 431,
+          "exact": 0.0,
+          "full": 0.0001451922685942451,
+          "legacy": 0.005893922410905361,
+          "max_row": 0.010391328483819962,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 2,
+          "scale": 11,
+          "us": 703.929990530014
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1345,
+          "exact": 0.0,
+          "full": 0.0003433088922597283,
+          "legacy": 0.005893922410905361,
+          "max_row": 0.011278968304395676,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 9,
+          "scale": 853,
+          "us": 829.479992389679
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 1841,
+          "exact": 0.0,
+          "full": 0.0003784639296256414,
+          "legacy": 0.005893922410905361,
+          "max_row": 0.011278968304395676,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 8,
+          "scale": 853,
+          "us": 840.7099843025208
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 446686,
+          "exact": 0.0037667981814593077,
+          "full": 0.006169989716252173,
+          "legacy": 0.006682259496301413,
+          "max_row": 0.021012259647250175,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 18237,
+          "scale": 230771,
+          "us": 686.2099766731262
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.005897045135498047,
+      "mode": "orbit8",
+      "n": 262144,
+      "rank": 0,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 465,
+          "exact": 0.0,
+          "full": 0.0001427256847433184,
+          "legacy": 0.005553978495299816,
+          "max_row": 0.010858666151762009,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 2,
+          "scale": 4,
+          "us": 706.030011177063
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1423,
+          "exact": 0.0,
+          "full": 0.0003416607595348971,
+          "legacy": 0.005553978495299816,
+          "max_row": 0.012738790363073349,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 8,
+          "scale": 908,
+          "us": 832.3099911212921
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 1895,
+          "exact": 0.0,
+          "full": 0.0003804662995060083,
+          "legacy": 0.005553978495299816,
+          "max_row": 0.012738790363073349,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 8,
+          "scale": 908,
+          "us": 843.4499800205231
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 448213,
+          "exact": 0.00983276404440403,
+          "full": 0.006171941756865129,
+          "legacy": 0.011059947311878204,
+          "max_row": 0.02023252844810486,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 18217,
+          "scale": 230835,
+          "us": 689.1199946403503
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.005553648341447115,
+      "mode": "guard",
+      "n": 262144,
+      "rank": 0,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 489,
+          "exact": 0.0,
+          "full": 0.00015314141210906687,
+          "legacy": 0.005349189043045044,
+          "max_row": 0.009445623494684696,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 0,
+          "scale": 8,
+          "us": 704.4100165367126
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1379,
+          "exact": 0.0,
+          "full": 0.0003089434428095241,
+          "legacy": 0.005349189043045044,
+          "max_row": 0.011701368726789951,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 8,
+          "scale": 841,
+          "us": 830.7600021362305
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 1814,
+          "exact": 0.0,
+          "full": 0.00034067971512325606,
+          "legacy": 0.005349189043045044,
+          "max_row": 0.011701368726789951,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 8,
+          "scale": 841,
+          "us": 842.6900207996368
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 446118,
+          "exact": 0.006551001220941544,
+          "full": 0.006160454317172915,
+          "legacy": 0.008046668022871017,
+          "max_row": 0.019684268161654472,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 17899,
+          "scale": 231054,
+          "us": 687.419980764389
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.005348621867597103,
+      "mode": "guard",
+      "n": 262144,
+      "rank": 0,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 489,
+          "exact": 0.0,
+          "full": 0.00017175610368258,
+          "legacy": 0.0050886403769254684,
+          "max_row": 0.010404818691313267,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 4,
+          "scale": 3,
+          "us": 704.690009355545
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1352,
+          "exact": 0.0,
+          "full": 0.0003243651235041675,
+          "legacy": 0.0050886403769254684,
+          "max_row": 0.01203342154622078,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 16,
+          "scale": 800,
+          "us": 830.3900063037872
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 1794,
+          "exact": 0.0,
+          "full": 0.00034800937281719057,
+          "legacy": 0.0050886403769254684,
+          "max_row": 0.01203342154622078,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 13,
+          "scale": 800,
+          "us": 842.769980430603
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 447774,
+          "exact": 0.006380079779773951,
+          "full": 0.0061796251986112926,
+          "legacy": 0.00797607284039259,
+          "max_row": 0.019126886501908302,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 18319,
+          "scale": 231097,
+          "us": 687.6299977302551
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.005086906719952822,
+      "mode": "orbit8",
+      "n": 262144,
+      "rank": 0,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 440,
+          "exact": 0.0,
+          "full": 0.00013277578231014696,
+          "legacy": 0.006317167542874813,
+          "max_row": 0.009300615638494492,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 0,
+          "scale": 3,
+          "us": 702.1499872207642
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1428,
+          "exact": 0.0,
+          "full": 0.0002429676928962193,
+          "legacy": 0.006317167542874813,
+          "max_row": 0.011252089403569698,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 3,
+          "scale": 651,
+          "us": 830.5499851703644
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 2141,
+          "exact": 0.0,
+          "full": 0.00024198466901692738,
+          "legacy": 0.006317167542874813,
+          "max_row": 0.011252089403569698,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 3,
+          "scale": 651,
+          "us": 840.9999907016754
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 505819,
+          "exact": 0.004469205625355244,
+          "full": 0.004257611601247382,
+          "legacy": 0.007346761412918568,
+          "max_row": 0.017521589994430542,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 10949,
+          "scale": 225754,
+          "us": 688.4700059890747
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.006318908650428057,
+      "mode": "orbit8",
+      "n": 262144,
+      "rank": 1,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 402,
+          "exact": 0.0,
+          "full": 8.69454855013149e-05,
+          "legacy": 0.0027931255754083395,
+          "max_row": 0.011761857196688652,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 3,
+          "scale": 3,
+          "us": 705.7600021362305
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1384,
+          "exact": 0.0,
+          "full": 0.00021497321532821517,
+          "legacy": 0.0027931255754083395,
+          "max_row": 0.011780827306210995,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 4,
+          "scale": 665,
+          "us": 831.5600156784058
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 2200,
+          "exact": 0.0,
+          "full": 0.00024330908820716738,
+          "legacy": 0.0027931255754083395,
+          "max_row": 0.011780827306210995,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 2,
+          "scale": 665,
+          "us": 839.9400115013123
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 505574,
+          "exact": 0.004096229560673237,
+          "full": 0.004266039463218717,
+          "legacy": 0.004913708195090294,
+          "max_row": 0.01903783343732357,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 11180,
+          "scale": 225765,
+          "us": 690.0300085544586
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.0027926841285079718,
+      "mode": "guard",
+      "n": 262144,
+      "rank": 1,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 448,
+          "exact": 0.0,
+          "full": 0.0001158454118076908,
+          "legacy": 0.002764518605545163,
+          "max_row": 0.010769511573016644,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 2,
+          "scale": 8,
+          "us": 703.4900188446045
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1441,
+          "exact": 0.0,
+          "full": 0.00020847577120710714,
+          "legacy": 0.002764518605545163,
+          "max_row": 0.010769511573016644,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 5,
+          "scale": 655,
+          "us": 832.6399922370911
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 2240,
+          "exact": 0.0,
+          "full": 0.00024655090071091097,
+          "legacy": 0.002764518605545163,
+          "max_row": 0.01071277353912592,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 4,
+          "scale": 655,
+          "us": 842.6100015640259
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 505505,
+          "exact": 0.0036029797047376633,
+          "full": 0.00425580629763002,
+          "legacy": 0.004375859629362822,
+          "max_row": 0.017940813675522804,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 11049,
+          "scale": 226004,
+          "us": 689.3300116062164
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.0027639921754598618,
+      "mode": "guard",
+      "n": 262144,
+      "rank": 1,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 458,
+          "exact": 0.0,
+          "full": 0.00013486970094822706,
+          "legacy": 0.003562387079000473,
+          "max_row": 0.011312381364405155,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 2,
+          "scale": 2,
+          "us": 702.3600041866302
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1455,
+          "exact": 0.0,
+          "full": 0.00026224819489962056,
+          "legacy": 0.003562387079000473,
+          "max_row": 0.011312381364405155,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 8,
+          "scale": 644,
+          "us": 829.2399942874908
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 2205,
+          "exact": 0.0,
+          "full": 0.000282562873530409,
+          "legacy": 0.003562387079000473,
+          "max_row": 0.01100277341902256,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 8,
+          "scale": 644,
+          "us": 840.399980545044
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 506025,
+          "exact": 0.006280854810029268,
+          "full": 0.00430304215218483,
+          "legacy": 0.006687879096716642,
+          "max_row": 0.01736653968691826,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 11239,
+          "scale": 225775,
+          "us": 687.8499984741211
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.0035621393471956253,
+      "mode": "orbit8",
+      "n": 262144,
+      "rank": 1,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 417,
+          "exact": 0.0,
+          "full": 0.00012745748870224673,
+          "legacy": 0.0029666416812688112,
+          "max_row": 0.009245398454368114,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 0,
+          "scale": 5,
+          "us": 702.569991350174
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1465,
+          "exact": 0.0,
+          "full": 0.0002707971923894923,
+          "legacy": 0.0029666416812688112,
+          "max_row": 0.010513614863157272,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 4,
+          "scale": 698,
+          "us": 829.8499882221222
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 2242,
+          "exact": 0.0,
+          "full": 0.0002723791567845981,
+          "legacy": 0.0029666416812688112,
+          "max_row": 0.010927819646894932,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 6,
+          "scale": 698,
+          "us": 841.5200114250183
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 506252,
+          "exact": 0.0032662113662809134,
+          "full": 0.004275686154784151,
+          "legacy": 0.004493679851293564,
+          "max_row": 0.017846200615167618,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 11081,
+          "scale": 225701,
+          "us": 691.2299990653992
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.002968068700283766,
+      "mode": "orbit8",
+      "n": 262144,
+      "rank": 1,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 469,
+          "exact": 0.0,
+          "full": 0.00014609540265338628,
+          "legacy": 0.004035287071019411,
+          "max_row": 0.010234230197966099,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 3,
+          "scale": 7,
+          "us": 702.9799818992615
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1573,
+          "exact": 0.0,
+          "full": 0.00027473249737986106,
+          "legacy": 0.004035287071019411,
+          "max_row": 0.011148322373628616,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 10,
+          "scale": 687,
+          "us": 831.3699960708618
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 2371,
+          "exact": 0.0,
+          "full": 0.00029560418228107737,
+          "legacy": 0.004035287071019411,
+          "max_row": 0.011148322373628616,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 7,
+          "scale": 687,
+          "us": 843.2199954986572
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 505620,
+          "exact": 0.006524727679789066,
+          "full": 0.004272935298253978,
+          "legacy": 0.006155218929052353,
+          "max_row": 0.018331892788410187,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 10988,
+          "scale": 225795,
+          "us": 690.6599998474121
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.004035058431327343,
+      "mode": "guard",
+      "n": 262144,
+      "rank": 1,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 409,
+          "exact": 0.0,
+          "full": 9.488407754046822e-05,
+          "legacy": 0.007649929262697697,
+          "max_row": 0.010315035469830036,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 2,
+          "scale": 7,
+          "us": 699.4900107383728
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1456,
+          "exact": 0.0,
+          "full": 0.00023191354504255906,
+          "legacy": 0.007649929262697697,
+          "max_row": 0.011060280725359917,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 5,
+          "scale": 643,
+          "us": 829.8099935054779
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 2279,
+          "exact": 0.0,
+          "full": 0.0002480344853498413,
+          "legacy": 0.007649929262697697,
+          "max_row": 0.011060280725359917,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 4,
+          "scale": 643,
+          "us": 842.1399891376495
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 504709,
+          "exact": 0.009223157539963722,
+          "full": 0.004267176942555666,
+          "legacy": 0.009275578893721104,
+          "max_row": 0.018360638990998268,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 11001,
+          "scale": 225876,
+          "us": 688.4899735450745
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.007639196701347828,
+      "mode": "guard",
+      "n": 262144,
+      "rank": 1,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 396,
+          "exact": 0.0,
+          "full": 7.870989238666216e-05,
+          "legacy": 0.003010444575920701,
+          "max_row": 0.009576286189258099,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 0,
+          "scale": 2,
+          "us": 701.7299830913544
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1447,
+          "exact": 0.0,
+          "full": 0.0002725850450249082,
+          "legacy": 0.003010444575920701,
+          "max_row": 0.010951528325676918,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 4,
+          "scale": 657,
+          "us": 831.5199911594391
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 2315,
+          "exact": 0.0,
+          "full": 0.0002972283159886503,
+          "legacy": 0.003010444575920701,
+          "max_row": 0.010951528325676918,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 4,
+          "scale": 657,
+          "us": 841.9800102710724
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 505687,
+          "exact": 0.0026858702767640352,
+          "full": 0.004256391332050849,
+          "legacy": 0.0040492587722837925,
+          "max_row": 0.01729801669716835,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 11121,
+          "scale": 225744,
+          "us": 689.7799968719482
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.0030118930153548717,
+      "mode": "orbit8",
+      "n": 262144,
+      "rank": 1,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 455,
+          "exact": 0.0,
+          "full": 0.00011033536496880279,
+          "legacy": 0.002967091975733638,
+          "max_row": 0.010543854907155037,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 1,
+          "scale": 6,
+          "us": 703.6300003528595
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1376,
+          "exact": 0.0,
+          "full": 0.00020509346828054758,
+          "legacy": 0.002967091975733638,
+          "max_row": 0.012517420575022697,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 3,
+          "scale": 609,
+          "us": 832.5099945068359
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 2141,
+          "exact": 0.0,
+          "full": 0.00024892345234569157,
+          "legacy": 0.002967091975733638,
+          "max_row": 0.012517420575022697,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 2,
+          "scale": 609,
+          "us": 842.2899842262268
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 505392,
+          "exact": 0.0034449175000190735,
+          "full": 0.004281770418834588,
+          "legacy": 0.004153721500188112,
+          "max_row": 0.017891209572553635,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 11124,
+          "scale": 225759,
+          "us": 690.8900141716003
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.0029669436626136303,
+      "mode": "orbit8",
+      "n": 262144,
+      "rank": 1,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 382,
+          "exact": 0.0,
+          "full": 8.382842992214167e-05,
+          "legacy": 0.002975614508613944,
+          "max_row": 0.011632101610302925,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 4,
+          "scale": 3,
+          "us": 704.3199837207794
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1403,
+          "exact": 0.0,
+          "full": 0.00020530389667499575,
+          "legacy": 0.002975614508613944,
+          "max_row": 0.01274964027106762,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 11,
+          "scale": 650,
+          "us": 832.4500024318695
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 2220,
+          "exact": 0.0,
+          "full": 0.00025459545685085753,
+          "legacy": 0.002975614508613944,
+          "max_row": 0.01274964027106762,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 7,
+          "scale": 650,
+          "us": 841.70001745224
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 505935,
+          "exact": 0.003957927692681551,
+          "full": 0.004295384678057218,
+          "legacy": 0.004284630063921213,
+          "max_row": 0.017902666702866554,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 11045,
+          "scale": 225911,
+          "us": 691.100001335144
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.0029753465205430984,
+      "mode": "guard",
+      "n": 262144,
+      "rank": 1,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 420,
+          "exact": 0.0011776130413636565,
+          "full": 8.130262010914668e-05,
+          "legacy": 0.0036602341569960117,
+          "max_row": 0.010389084927737713,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 4,
+          "scale": 6,
+          "us": 703.8699984550476
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1434,
+          "exact": 0.0011776130413636565,
+          "full": 0.00024306503966874614,
+          "legacy": 0.0036602341569960117,
+          "max_row": 0.012437254190444946,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 6,
+          "scale": 680,
+          "us": 832.7099978923798
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 2282,
+          "exact": 0.0,
+          "full": 0.0002638642096959819,
+          "legacy": 0.0034654003102332354,
+          "max_row": 0.012437254190444946,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 4,
+          "scale": 680,
+          "us": 843.0799841880798
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 504391,
+          "exact": 0.004158863797783852,
+          "full": 0.0042838076952391715,
+          "legacy": 0.004072870127856731,
+          "max_row": 0.018072865903377533,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 11102,
+          "scale": 225680,
+          "us": 691.0000145435333
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.0034634722396731377,
+      "mode": "guard",
+      "n": 262144,
+      "rank": 1,
+      "selected": 12
+    },
+    {
+      "arms": {
+        "div": {
+          "code_gap_gt_one": 0,
+          "codes": 439,
+          "exact": 0.0,
+          "full": 0.00012947372595563833,
+          "legacy": 0.003651902312412858,
+          "max_row": 0.009545913897454739,
+          "object": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+          "row_ge_1pct": 0,
+          "scale": 2,
+          "us": 699.4999945163727
+        },
+        "newton": {
+          "code_gap_gt_one": 0,
+          "codes": 1496,
+          "exact": 0.0,
+          "full": 0.0002709433681041609,
+          "legacy": 0.003651902312412858,
+          "max_row": 0.012502099387347698,
+          "object": "1bc8e06db0c554a6399e59b1a202d4bfa0ae7ba1a7961076bf00c3eb0bca26f3",
+          "row_ge_1pct": 5,
+          "scale": 664,
+          "us": 830.3499817848206
+        },
+        "peak": {
+          "code_gap_gt_one": 0,
+          "codes": 2293,
+          "exact": 0.0,
+          "full": 0.0002771957041789505,
+          "legacy": 0.003651902312412858,
+          "max_row": 0.012502099387347698,
+          "object": "8b9c95c1bd0b3d80b2bf16b299a370fb2df54ca66e461a250a4b3bde4978388f",
+          "row_ge_1pct": 5,
+          "scale": 664,
+          "us": 839.1000032424927
+        },
+        "stock": {
+          "code_gap_gt_one": 0,
+          "codes": 505831,
+          "exact": 0.006268986035138369,
+          "full": 0.00428885841778645,
+          "legacy": 0.0065124304965138435,
+          "max_row": 0.01935465633869171,
+          "object": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+          "row_ge_1pct": 10985,
+          "scale": 225664,
+          "us": 688.3000135421753
+        }
+      },
+      "layer": 47,
+      "legacy_displacement": 0.0036514687817543745,
+      "mode": "orbit8",
+      "n": 262144,
+      "rank": 1,
+      "selected": 12
+    }
+  ],
+  "source": "e843bf8ceecf090346d08d74d1e0dbc8aba3d737f6c84c445f33a4436f28ad2a",
+  "summary": {
+    "div": {
+      "bad_rows": 48,
+      "different_codes": 10846,
+      "larger_diff": 0,
+      "legacy_failures": 0,
+      "max_full": 0.00017175610368258,
+      "max_sample": 0.0011776130413636565,
+      "median_sample": 0.0,
+      "median_us": 704.0600031614304,
+      "sample_failures": 0,
+      "total_rows": 6291456
+    },
+    "newton": {
+      "bad_rows": 197,
+      "different_codes": 33954,
+      "larger_diff": 0,
+      "legacy_failures": 0,
+      "max_full": 0.0003533907016723476,
+      "max_sample": 0.0011776130413636565,
+      "median_sample": 0.0,
+      "median_us": 831.4599990844727,
+      "sample_failures": 0,
+      "total_rows": 6291456
+    },
+    "peak": {
+      "bad_rows": 176,
+      "different_codes": 49148,
+      "larger_diff": 0,
+      "legacy_failures": 0,
+      "max_full": 0.000388420100298052,
+      "max_sample": 9.048367792274803e-05,
+      "median_sample": 0.0,
+      "median_us": 842.7300006151199,
+      "sample_failures": 0,
+      "total_rows": 6291456
+    },
+    "stock": {
+      "bad_rows": 350494,
+      "different_codes": 11436233,
+      "larger_diff": 0,
+      "legacy_failures": 1,
+      "max_full": 0.006181831796820381,
+      "max_sample": 0.00983276404440403,
+      "median_sample": 0.006279134191572666,
+      "median_us": 688.52499127388,
+      "sample_failures": 0,
+      "total_rows": 6291456
+    }
+  }
+}

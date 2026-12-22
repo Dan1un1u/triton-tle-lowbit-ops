@@ -79,6 +79,11 @@ PY
 variant() {
     case "$1" in
         base) args=() ;;
+        precise|ordered)
+            local select="$1"
+            require_writers
+            if [[ $select == ordered ]]; then variant reduce_fast; else variant both; fi
+            args+=(--gate-math div "$D/build_gate" "${GATE_PROOF:-$F/evidence/gate7.json}") ;;
         reduce_fast)
             require_writers
             variant both
@@ -187,7 +192,7 @@ case "$1" in
         python3 "$F/down_evidence.py" probe --input "$(cat route_probe.path)" --board "$BOARD" --save route_probe.json
         ;;
     route_check)
-        [[ $2 == reduce_fast || $2 == reduce_scaled || $2 == reduce_tree || $2 == reduce_pair ]]
+        [[ $2 == ordered || $2 == reduce_fast || $2 == reduce_scaled || $2 == reduce_tree || $2 == reduce_pair ]]
         variant "$2"
         study "$2-check" "${args[@]}" --arms guard --reduction-check \
             --part lookup:2:0:1 --part long:0:0:1 --part fresh:0:0:1 --part fresh:8:0:1
@@ -233,10 +238,16 @@ case "$1" in
         case "$1" in
             timing) study "$3" "${args[@]}" --free ;;
             profile)
+                if [[ $2 == reduce_* || $2 == ordered ]]; then
+                    echo "The counter mapping requires the standard Down kernel" >&2; exit 2
+                fi
                 study "$3" "${args[@]}" --trace-only
                 python3 "$F/device_report.py" "$(dirname "$(cat "$3.path")")" --save "$3.json"
                 ;;
             witness)
+                if [[ $2 == reduce_* || $2 == ordered ]]; then
+                    echo "Use the same attention in precise, and run route_check separately" >&2; exit 2
+                fi
                 study "$3" "${args[@]}" --part old:0:0:1 --parts-shadow --witness
                 python3 "$F/reference.py" "$(dirname "$(cat "$3.path")")" --workers 8 --threads 2
                 ;;
@@ -263,13 +274,28 @@ case "$1" in
         variant both
         study verify "${args[@]}" --part old:0:0:1 --arms guard --check-tokens
         ;;
-    fit)
+    fit|score_precision)
         : "${DEV_CAPTURE:?Set route A calibration capture root}"
         : "${SECOND_CAPTURE:?Set disjoint diagnostic capture root}"
         test -s "$DEV_CAPTURE/c8-result.json"
         test -s "$SECOND_CAPTURE/c8-result.json"
         image=local/flagos-qwen3-int8:ascend-flagtree-2507
         [[ $(docker image inspect --format '{{.Id}}' "$image") == sha256:30420ed54a8846e18309d73d09fd14e7319660d12660a576689999cae0c0c95a ]]
+        if [[ $1 == score_precision ]]; then
+            mkdir "$D/score_precision"
+            docker run --rm --runtime=runc --network none --pull=never --ipc private --cpus 6 \
+                -e TORCH_DEVICE_BACKEND_AUTOLOAD=0 -e OPENBLAS_NUM_THREADS=1 -e OMP_NUM_THREADS=1 \
+                -v "$F:/src:ro" -v "$DEV_CAPTURE:/dev-activation:ro" -v "$SECOND_CAPTURE:/second:ro" \
+                -v "$A/keyScale1:/asset/keyScale1:ro" -v "$A/vcal1:/asset/vcal1:ro" \
+                -v "$D/score_precision:/output" --entrypoint /bin/bash "$image" -c '
+                    set -eo pipefail
+                    source /usr/local/Ascend/cann-9.0.0/set_env.sh
+                    export PYTHONPATH=/opt/flagos-flagtree:/src:$PYTHONPATH
+                    python3 -B /src/score_handoff.py /dev-activation /asset /output/dev.json --queries 48
+                    python3 -B /src/score_handoff.py /second /asset /output/test.json --independent --queries 48'
+            python3 -B "$F/score_summary.py" score_precision/dev.json score_precision/test.json score_precision/summary.json
+            exit 0
+        fi
         mkdir "$D/scales"
         docker run --rm --runtime=runc --network none --pull=never --ipc private --cpus 6 \
             -e TORCH_DEVICE_BACKEND_AUTOLOAD=0 -e OPENBLAS_NUM_THREADS=1 -e OMP_NUM_THREADS=1 \
@@ -293,12 +319,21 @@ PY
         bash "$F/make_unseen.sh" "$A" "$FLOAT_MODEL" "$D"
         for ctx in 16384 32768; do ln -s "$D/b$ctx.path" "$D/reserved692/b$ctx.path"; done
         ;;
-    reserved)
+    reserved|reserved_precise)
         require_writers
-        variant both
+        stages=(native candidate report)
+        configure=()
+        if [[ $1 == reserved_precise ]]; then
+            test -s "$D/reserved692/heldout.json"
+            configure=(--secondary)
+            stages=(candidate report)
+            variant precise
+        else
+            variant both
+        fi
         opts=$(python3 -c 'import shlex,sys;print(shlex.join(sys.argv[1:]))' "${args[@]}")
-        for step in native candidate report; do
-            python3 "$F/reserved.py" "$step" --board "$BOARD" --dir "$D/reserved692" --flags="$opts"
+        for step in "${stages[@]}"; do
+            python3 "$F/reserved.py" "$step" --board "$BOARD" --dir "$D/reserved692" "${configure[@]}" --flags="$opts"
         done
         ;;
     make_extra)
@@ -328,11 +363,16 @@ PY
             params=(--board "$BOARD" --output "$dest" --assets "$dest" --anchors b --sets records)
             python3 "$F/campaign.py" native "${params[@]}" --prefix n
             arms=(fused retained)
-            if [[ "${2:-}" == projected ]]; then arms=(projected); fi
+            case "${2:-}" in
+                projected|precise|ordered) arms=("$2") ;;
+                "") ;;
+                *) echo "Unknown extra arm $2" >&2; exit 2 ;;
+            esac
             for arm in "${arms[@]}"; do
                 case "$arm" in
                     fused) variant both; mode=paired ;;
                     retained) variant narrow_io; mode=guard ;;
+                    precise|ordered) variant "$arm"; mode=guard ;;
                     projected) variant projected; args+=(--table-pair); mode=guard ;;
                 esac
                 opts=$(python3 -c 'import sys,shlex; print(shlex.join(sys.argv[1:]))' "${args[@]}")
@@ -354,7 +394,7 @@ PY
             wide) mode=guard; variant wide ;;
             fused) require_writers; mode=paired; variant both ;;
             retained) require_writers; mode=guard; variant narrow_io ;;
-            reduce_*) mode=guard; variant "$2" ;;
+            precise|ordered|reduce_*) mode=guard; variant "$2" ;;
             projected) require_writers; mode=guard; variant projected; args+=(--table-pair) ;;
             *) echo "Unknown arm $2" >&2; exit 2 ;;
         esac

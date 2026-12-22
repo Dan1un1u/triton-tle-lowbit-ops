@@ -118,6 +118,9 @@ def signature(report):
     if cfg.get("reduction"):
         z=cfg["reduction"]
         reduction=dict(reduction=[z["kind"],z["binaries"][z["kind"]],z["worker"],z["runtime"],z["tiles"],z["arithmetic"],z.get("fast",{}),z["audit"]])
+    if cfg.get("gate_math"):
+        gate=cfg["gate_math"]
+        reduction["swiglu"]={k:gate[k] for k in ("original","variant","binary","adapter")}
     return dict(**reduction,layers=cfg["float_layers"],orbit=policy.get("keep_orbit",[]),
                 extra=policy.get("extra_fp",[]),fp16=policy.get("fp16_scores",False),
                 calibration=cfg["fusion"]["calibration"],
@@ -208,7 +211,9 @@ def main():
     arms=list(next(iter(groups.values())))
     comparisons=[(m,"native") for m in arms if m!="native"]
     for m,ref in [("projected","a_table"),("sync","C8_A"),("sync","orig"),("final","sync"),("wide","final"),
-                  ("wide","C8_A"),("final","C8_A"),("fused","wide"),("fused","C8_writer"),("fused","retained"),("retained","C8_writer")]:
+                  ("wide","C8_A"),("final","C8_A"),("fused","wide"),("fused","C8_writer"),("fused","retained"),("retained","C8_writer"),
+                  ("ordered","a_table"),("precise","wide"),("precise","a_table"),
+                  ("ordered","precise")]:
         if m in arms and ref in arms:
             comparisons.append((m,ref))
     report=analyze(groups,comparisons)

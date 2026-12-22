@@ -44,6 +44,16 @@ def check_cfg(data,board,native=False):
     else:
         assert board==data["physical_board"] and data["physical_devices"]==[board*2,board*2+1]
         pv=data["pv"]
+        if pv.get("gate_math"):
+            from gate_live import proof
+            expected=proof(pv["gate_math"])
+            assert [z["rank"] for z in data["pv_shadow"]]==[0,1]
+            assert all(w["arithmetic"]==expected for w in data["pv_shadow"])
+            for trial in data.get("retrieval",[]):
+                worker_proof=[dict(rank=r,**expected) for r in range(2)]
+                assert trial["arithmetic_workers"]==worker_proof
+                if pv.get("fusion_capture"):
+                    assert trial["shadow_arithmetic_workers"]==worker_proof
         if pv.get("reduction"):
             from route_patch import PINS as route_binaries
             plan=pv["reduction"]

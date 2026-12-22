@@ -56,6 +56,44 @@
       "log": "2c50d0089a6a3440eb297c3bbb4187dfdef4b64235bd16b6e027140c3ba20c57",
       "measured": 0,
       "source": "c5b6a9283fef4a0f898bd3695cbebd94207f431eca29b1c82088db5c590d5704"
+    },
+    {
+      "board": 3,
+      "completed": false,
+      "failed_at": "pv-inner16-audit",
+      "failures": [
+        {
+          "exact": 0.011589971370995045,
+          "layer": 47,
+          "legacy": 0.01193479634821415,
+          "preactivation": 0.0002904417924582958,
+          "projection": 0.0,
+          "rank": 1,
+          "scale_delta": 0.0
+        }
+      ],
+      "log": "bb575bbbb8c1dcd2b8bfabfaa12da15348a058caf3095bbc51ed83d185e7db16",
+      "measured": 0,
+      "source": "1cf29daec5567253c49df267f4193cf8e9cb7fad8e63ee976ffedeaaebe5be9c"
+    },
+    {
+      "board": 6,
+      "completed": false,
+      "failed_at": "pv-guard-audit-arg_cache",
+      "failures": [
+        {
+          "exact": 0.008724983781576157,
+          "layer": 47,
+          "legacy": 0.010154327377676964,
+          "preactivation": 0.0002848082222044468,
+          "projection": 0.0,
+          "rank": 0,
+          "scale_delta": 0.0
+        }
+      ],
+      "log": "561ec810b7379ee9a406262913030f68634c0ebac90e9700872fe600f8ade381",
+      "measured": 0,
+      "source": "f8e6b26c94f1206a5b9b6bd3b4992666794d82d33ecc576636fd69faa3c430e5"
     }
   ],
   "controls": {

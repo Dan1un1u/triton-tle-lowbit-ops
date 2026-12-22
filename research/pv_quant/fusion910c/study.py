@@ -83,6 +83,9 @@ def configure(m, stage, args, cfg, study):
     if study.reduction:
         import route_live
         route_live.install(m,stage,bench,study,cfg)
+    if study.gate_math:
+        import gate_live
+        gate_live.install(m,stage,bench,study,cfg)
     if study.gate_probe:
         import gate_patch
         gate_patch.install(m,stage,bench,study,cfg)
@@ -140,6 +143,8 @@ def main():
     ap.add_argument("--reduction",nargs=3,metavar=("KIND","BIN_DIR","MEASUREMENTS"),
                     help="Candidate-only ordered Prefill reduction after real-board checks")
     ap.add_argument("--reduction-check",action="store_true",help="Recheck each layer on a QA request")
+    ap.add_argument("--gate-math",nargs=3,metavar=("KIND","DIRECTORY","CONTROL"),
+                    help="Apply the measured arithmetic to all pipe8 prefill arms")
     ap.add_argument("--gate-probe",type=Path,help="Isolated SwiGLU arithmetic controls on identical prefill activations")
     ap.add_argument("--route-range",action="store_true",help="Inspect every unrounded Down contribution")
     ap.add_argument("--route-fast",type=Path,nargs=2,metavar=("BUILD","PARTS"),help="Verified restore and metadata on this board")
@@ -167,6 +172,12 @@ def main():
                            or not opts.token_writer or not opts.slots or not opts.fp16_scores
                            or not (opts.free or (opts.part and opts.arms=="guard"))):
         ap.error("Ordered reduction requires both writers on wide scores and verified controls")
+    if opts.gate_math and (opts.gate_probe or opts.localize or opts.route_test or opts.table_pair or
+                           opts.fia or opts.io_pair or (opts.parts_shadow and not opts.witness) or opts.check_tokens or
+                           not opts.fp16_scores or not opts.token_writer or not opts.value_writer or
+                           not opts.slots or opts.kv!="static" or
+                           not (opts.free or opts.trace_only or opts.witness or (opts.part and opts.arms=="guard"))):
+        ap.error("Measured SwiGLU requires the wide plan with both writers and verified graph controls")
     if opts.gate_probe and (not opts.free or opts.part or not opts.slots or not opts.value_writer or
                             not opts.token_writer or opts.io_pair or opts.workload or opts.fia or opts.trace_only or
                             opts.localize or opts.route_test or opts.projected or not opts.fp16_scores or opts.reduction):

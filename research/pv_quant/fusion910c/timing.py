@@ -28,6 +28,9 @@ def proof(case, cfg, arm, trajectory):
     applies.setdefault("fusion_policy",dict(extra_fp=[],keep_orbit=[],series={}))
     for w in case["pv_workers"]:
         assert w["mode"]==arm
+        if cfg.get("gate_math"):
+            from gate_live import proof as gate
+            assert w["arithmetic"]==gate(cfg["gate_math"])
         if cfg.get("value_writer"):
             assert w["v_calls"]==w["v_layers"]==(48 if arm=="guard" else 0)
             assert w["v_checked"]==48

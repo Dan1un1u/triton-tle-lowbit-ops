@@ -95,7 +95,7 @@ def install(m, stage, bench, study, cfg):
             label,
             label
             + """
-                assert worker_mode == 'guard'
+                assert mode == 'guard'
                 result['reduction_workers'] = [dict(rank=z["rank"], **z["reduction"]) for z in proof]""",
         )
     for p in (down, bench):

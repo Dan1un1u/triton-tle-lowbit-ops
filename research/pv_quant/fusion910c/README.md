@@ -124,6 +124,7 @@ python3 "$F/shadow_stats.py" --output "$D" --prefix fused --save "$D/shadow.json
 : "${DEV_CAPTURE:?Export A development capture}"
 : "${SECOND_CAPTURE:?Export a different capture for diagnosis}"
 export DEV_CAPTURE SECOND_CAPTURE
+run_stage score_precision
 run_stage fit
 run_stage bf pjbefore
 run_stage timing projected pjtime
@@ -243,3 +244,30 @@ run_stage gate_probe
 ## 页内指令分段测量
 
 在 `anchors` 和 `replay` 后运行 `run_stage vector_clocks`。脚本用同板两份真实输入比较 Orbit、直接舍入的 INT8 分数版和 FP16 分数版。每份插桩对象都要与对应的未插桩对象核对完整输出和回退位。采样刻意串行化部分 Vector 操作，只能用来解释哪些段发生了变化。`vector_clocks.json` 保存低位计数器差和扣除连续两次计数开销后的估算。计数值不是微秒。完整时延与加速比始终取正常的回放。
+
+## 可选的严格算术与跨次一致性
+
+`both` 复跑原融合结果。使用下方两种配置前，先按本页运行 `writers`、`gate_build` 和 `native`。核实程序会读取[第 47 层同输入对照](evidence/gate7.json)，验证探针源码、厂商构建对象和 24 份结果。也可以把 `GATE_PROOF` 设为自己用 `gate_probe` 生成的完整报告。若冻结入口在预检中报错，应保存本次退出证据，不能跳过检查或将只通过的轮次当作全部。
+
+- `precise` 只在预填充的 8 组 Cube 与 Vector 流水内把门控的近似倒数乘法改为直接除法，保留上一版的定标、量化写回、Down 和全部 Decode。四个测速臂都使用这个选择。
+- `ordered` 在 `precise` 上仅对融合臂的 Prefill Down 启用逐 token 整数归并。仍允许并发发射，整数加法的结果与归并次序无关。需先完成上一节链路中的 `route_fast_probe`。运行 `route_check` 时单独调用诊断入口，候选与参考不参与计时。
+
+```bash
+run_stage timing precise divTrial
+run_stage witness precise divWitness
+run_stage profile precise divProfile
+run_stage score precise
+# 需已有主留出实验的 heldout.json。复用同一批题及同一次原生 W8A8。
+run_stage reserved_precise
+
+# 下列步骤仅用于加入逐 token 归并的配置
+run_stage route_check ordered
+run_stage timing ordered jointTrial
+run_stage score ordered
+python3 "$F/quality_matrix.py" --output "$D" --board "$BOARD" \
+  --labels projected precise ordered --save "$D/quality-choices.json"
+```
+
+上面的完整质量矩阵还要求先运行 `run_stage score projected`，只需比较最后两臂时可省略参数 `projected`。补充两组查找题可以使用 `run_stage extra precise` 和 `run_stage extra ordered`。在同一运行目录中复用之前的原生任务，程序会核对调用参数和已完成状态。
+
+若要比较同样一批 64 条长文，保留 BF16 的 `refF` 和 `refR`。以 `precise` 代替示例里的 `both`，以 `ordered` 代替 `reduce_fast`。每个进程须用新的结果名。给 `workload_audit.py` 传 `--fused` 和 `--ordered` 的两对记录时，除了 Down 归并设置外各参数须完全一致。首个成功的计时报告也要核验标识，原配置为 `92dcef4273f5891e`，只改门控为 `75dbd54c5c549787`。留出实验的两个配置分开存放，第二个的汇总为 `reserved692/heldout-precise.json`。
