@@ -71,6 +71,28 @@ def apply(source: Path, recipe: str):
         elif key in ("qpack","qfour","qpair"):
             import score_layout
             x,c = score_layout.rewrite(x,c,key)
+        elif key in ("pstripe","pblock","pnz16"):
+            import p_layout
+            x,c=p_layout.rewrite(source,x,c,key)
+        elif key in ("merge64","merge32","merge8","flip","flip8","tight","inverse","fold","cross","push","push2"):
+            import issue
+            assert {"r7","den"} <= set(recipe.split("+"))
+            x=issue.apply(x,key)
+        elif key=="tile8":
+            assert "wide" not in recipe.split("+")
+            h=change(h,"#define PV8_WIDE_QK 1","")
+            h=change(h,"#define PV8_OVERLAP 1","")
+            assert "vadd(a, x, x + 8192," in x and "i * Stripe, z, 0, 128, 128, 128," in c
+        elif key=="split":
+            x=change(x,"copy_gm_to_ubuf(scratch<int8_t>(InputU8), storage + sub * 8192, 0, 4, 256, 256, 0);",
+                     """#pragma unroll
+    for (int j = 0; j < 4; ++j)
+        copy_gm_to_ubuf(scratch<int8_t>(InputU8) + j*8192, storage + j*16384 + sub*8192, 0, 1, 256, 0, 0);""")
+        elif key=="splitp":
+            x=change(x, "copy_ubuf_to_gm(destination + sub * 8192, codes, 0, 4, 256, 0, 256);",
+                     """#pragma unroll
+        for (int j=0; j<4; ++j)
+            copy_ubuf_to_gm(destination+j*16384+sub*8192,codes+j*8192,0,1,256,0,0);""")
         elif key == "wide":
             assert "#define PV8_WIDE_QK 1" in h
         elif key == "aligned":
@@ -84,6 +106,10 @@ def apply(source: Path, recipe: str):
             part=change(part,"set_quant_pre(0x3b000000ULL);","")
             part=change(part,"set_quant_pre(ScoreScale);","")
             c=c[:start]+part
+        elif key in ("fast16","fast32","fast64","fast128","native"):
+            assert {"center","r7"} <= set(recipe.split("+"))
+        elif key == "prefix":
+            assert "native" in recipe.split("+")
         elif key == "center":
             assert {"two","scalar","stagger","r7"} & set(recipe.split("+"))
             x = centered(x)

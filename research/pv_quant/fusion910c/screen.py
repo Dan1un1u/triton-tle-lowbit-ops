@@ -56,7 +56,7 @@ def prepare(args):
     wide_ids = []
     for i,name in enumerate(args.names):
         parent=anchor
-        if "wide" in name.split("+"):
+        if {"wide","tile8"}.intersection(name.split("+")):
             assert not cfg["wide"] and args.wide_source
             parent=args.wide_source.resolve(strict=True)
             wide_data=json.loads((parent/run.REPLAY/"report.json").read_bytes())
@@ -64,7 +64,8 @@ def prepare(args):
             assert wide_data["config"]["wide"] and wide_data["config"]["overlap"]
             assert wide_data["config"]["thresholds"]=="orbit"
             assert run.digest(parent/run.BUILD/"paged-int8-pv.o")==wide_data["sha256"]["pv8"]
-            wide_ids.append(f"var{i}")
+            if "wide" in name.split("+"):
+                wide_ids.append(f"var{i}")
         binaries[name] = binary(parent, name)
     root = folder(anchor)
     (root / run.BUILD).symlink_to(anchor / run.BUILD, target_is_directory=True)
@@ -86,6 +87,20 @@ def prepare(args):
         if args.profile:
             cfg["profile"].append(label)
     if any("center" in name.split("+") for name in args.names):
+        if any("native" in n.split("+") for n in args.names):
+            assert args.edge_pack
+            obj=args.edge_pack/"pack_edges.o"
+            code,sha=[line.split()[0] for line in (args.edge_pack/"pack.sha256").read_text().splitlines()]
+            assert code==run.digest(HERE/"pack_edges.cce") and sha==run.digest(obj)
+            cfg["pack_native"]=dict(source=code,binary=sha,runtime=run.digest(HERE/"edge_runtime.py"))
+            shutil.copyfile(obj,stage/obj.name)
+            shutil.copyfile(HERE/"edge_runtime.py",stage/"edge_runtime.py")
+            if any("prefix" in n.split("+") for n in args.names):
+                lib=args.edge_pack/"sum_prefix.o"
+                code,sha=[line.split()[0] for line in (args.edge_pack/"prefix.sha256").read_text().splitlines()]
+                assert code==run.digest(HERE/"sum_prefix.cce") and sha==run.digest(lib)
+                cfg["prefix_native"]=dict(source=code,binary=sha)
+                shutil.copyfile(lib,stage/lib.name)
         patch_center(stage, cfg)
     if any({"vfast","vpack"}.intersection(n.split("+")) for n in args.names):
         assert not any("center" in n for n in args.names)
@@ -123,13 +138,30 @@ def patch_center(stage, cfg):
     src = HERE / "offset_runtime.py"
     shutil.copyfile(src, stage / src.name)
     cfg["offset_source"] = run.digest(src)
+    pack = HERE / "residual_pack.py"
+    shutil.copyfile(pack,stage/pack.name)
+    cfg["residual_source"] = run.digest(pack)
     p = stage / "sweep_device.py"
     run.replace(p, """            c = centers[name] = Center(cache[1], scales[1], v)
             if CFG.get("thresholds"):""", """            plan = CFG["variants"].get(name, {}).get("name","").split("+")
             centered = "center" in plan
             if centered:
                 from offset_runtime import Center
-                c = centers[name] = Center(cache[1], scales[1], v, bias="r7" not in plan)
+                pack_sizes = [int(k[4:]) for k in plan if k.startswith("fast") and k[4:].isdigit()]
+                if "native" in plan:
+                    import edge_runtime
+                    implementation = edge_runtime.Prefix if "prefix" in plan else edge_runtime.Center
+                    c = centers[name] = implementation(cache[1],scales[1],v)
+                    mark = (CONTEXT-8192)//512
+                    c.storage[mark:mark+16].zero_()
+                    c.half[2*mark:2*mark+32].zero_()
+                    c.write(CONTEXT-8192,CONTEXT)
+                elif pack_sizes:
+                    from residual_pack import Center as Packed
+                    (size,) = pack_sizes
+                    c = centers[name] = Packed(cache[1],scales[1],v,size)
+                else:
+                    c = centers[name] = Center(cache[1], scales[1], v, bias="r7" not in plan)
             else:
                 c = centers[name] = Center(cache[1], scales[1], v)
             if CFG.get("thresholds") and not centered:""")
@@ -195,6 +227,7 @@ def main():
         cli.add_argument("--"+opt,action="store_true")
     cli.add_argument("--cost-probes",action="store_true")
     cli.add_argument("--wide-source",type=Path)
+    cli.add_argument("--edge-pack",type=Path)
     args = cli.parse_args()
     root = prepare(args)
     print("STAGED", root, flush=True)

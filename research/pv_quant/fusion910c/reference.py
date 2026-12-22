@@ -167,6 +167,7 @@ def main():
     cli.add_argument("--workers",type=int,default=8)
     cli.add_argument("--threads",type=int,default=5)
     cli.add_argument("--out",type=Path)
+    cli.add_argument("--cpu-first",type=int,help="Pin only this CPU verification container to a free core range")
     cli.add_argument("--inside",action="store_true")
     args=cli.parse_args()
     if args.inside:
@@ -182,7 +183,13 @@ def main():
     print("REFERENCE",out,flush=True)
     image = subprocess.check_output(["docker","image","inspect",verify.IMAGE,"--format","{{.Id}}"],text=True).strip()
     assert image==verify.PIN
-    subprocess.run(["docker","run","--rm","--runtime=runc","--network","none","--pull=never",
+    extra=[]
+    if args.cpu_first is not None:
+        lo=args.cpu_first
+        hi=lo+args.workers*args.threads-1
+        assert set(range(lo,hi+1))<=os.sched_getaffinity(0)
+        extra=["--cpuset-cpus",f"{lo}-{hi}"]
+    subprocess.run(["docker","run",*extra,"--rm","--runtime=runc","--network","none","--pull=never",
                     "--ipc=private","-e","TORCH_DEVICE_BACKEND_AUTOLOAD=0","-e","OPENBLAS_NUM_THREADS=1",
                     "-e",f"OMP_NUM_THREADS={args.threads}", "--cpus",str(args.workers*args.threads),
                     *verify.mount(HERE.parent,"/src"),*verify.mount(data,"/data"),*verify.mount(out,"/out","rw"),

@@ -13,7 +13,26 @@ REPLAY = "c8-paged-int8-pv-replay-v11"
 BUILD = "c8-paged-int8-pv-build-v12"
 
 
+def safe_recipe(recipe):
+    items=recipe.split("+")
+    if "no-" in recipe or set(items).intersection({"fastsum","cp","wide"}):
+        raise ValueError("Replay-only diagnostic, unsafe denominator, or different QK format")
+    if len(items)!=len(set(items)):
+        raise ValueError("Duplicate variant switch")
+    if "prefix" in items and "native" not in items:
+        raise ValueError("Native prefix reduction requires the fused V writer")
+    if "native" in items and not {"r7","center"} <= set(items):
+        raise ValueError("Fused V writer requires signed zero-centered P and a V offset")
+    if "r7" in items and "center" not in items:
+        raise ValueError("Nonnegative P without V compensation is limited to a replay")
+    if "den" in items and "r7" not in items:
+        raise ValueError("FP16 reduction needs the reduced gain")
+    if "center" in items and {"r7","two","stagger","scalar"}.isdisjoint(items):
+        raise ValueError("The restore offset overlaps the Orbit threshold table")
+
+
 def checked(m, root, recipe, anchor, board, context):
+    safe_recipe(recipe)
     panel = root.resolve(strict=True) / REPLAY
     data = json.loads((panel/"report.json").read_bytes())
     cfg = data["config"]
@@ -37,13 +56,22 @@ def checked(m, root, recipe, anchor, board, context):
             assert "copy_cbuf_to_bt(" not in (built/"input"/source).read_text()
     if "center" in recipe.split("+"):
         assert cfg["offset_source"]==m.digest(HERE / "offset_runtime.py")
+    if "prefix" in recipe.split("+"):
+        assert cfg["prefix_native"]==dict(source=m.digest(HERE/"sum_prefix.cce"),
+            binary=m.digest(panel/"input"/"sum_prefix.o"))
+    if "native" in recipe.split("+"):
+        assert cfg["pack_native"]==dict(source=m.digest(HERE/"pack_edges.cce"),
+            runtime=m.digest(HERE/"edge_runtime.py"),binary=m.digest(panel/"input"/"pack_edges.o"))
+    if any(k.startswith("fast") and k[4:].isdigit() for k in recipe.split("+")):
+        assert cfg["residual_source"]==m.digest(HERE / "residual_pack.py")
     packed = bool(set(recipe.split("+")) & {"vpack","vfast"})
     if packed:
         assert cfg["v_stage"] == m.digest(HERE/"transpose_runtime.py")
     assert set(data["ranks"])=={"0","1"}
     for rank,r in data["ranks"].items():
         assert r["stats"][key]["repeat"]
-        if packed:
+        assert r["sha256"]==controls["ranks"][rank]["sha256"]
+        if packed or recipe in {"qfour","qpack","qpair","qfour+early"}:
             assert r["stats"][key]["same_as_b"]
         for case in ("normal","stress","boundary"):
             check = r[case][key]
@@ -72,8 +100,16 @@ def _prepare(shared, state, family):
             import phase_pages
             phase_pages.deploy(CFG, "pv", obj)
         else:
-            assert family in ("offset","signed")
-            obj = Residual(raw,scale,values,bias=family=="signed")
+            assert family in ("offset","signed","native","prefix") or family.startswith("fast")
+            if family in ("native","prefix"):
+                import edge_runtime
+                cls = edge_runtime.Prefix if family=="prefix" else edge_runtime.Center
+                obj=cls(raw,scale,values)
+            elif family.startswith("fast"):
+                import residual_pack
+                obj = residual_pack.Center(raw,scale,values,int(family[4:]))
+            else:
+                obj = Residual(raw,scale,values,bias=family=="signed")
         for k,v in CFG["fusion_policy"]["buffers"].items():
             if v==family:
                 link=PagedInt8PVLink(shared.links[k],obj.storage,scale)
@@ -113,14 +149,31 @@ def install(m, stage, bench, args, cfg, study):
         family="stock"
         if "center" in r.split("+"):
             family="offset" if "r7" in r.split("+") else "signed"
-        for pack in ("vpack","vfast"):
+        if "native" in r.split("+"):
+            family="native"
+            lib=obj.parent/"pack_edges.o"
+            if (stage/lib.name).exists():
+                assert m.digest(lib)==m.digest(stage/lib.name)
+            else:
+                shutil.copyfile(lib,stage/lib.name)
+                shutil.copyfile(HERE/"edge_runtime.py",stage/"edge_runtime.py")
+            entry["pack"]=m.digest(lib)
+            if "prefix" in r.split("+"):
+                family="prefix"
+                lib=obj.parent/"sum_prefix.o"
+                if (stage/lib.name).exists():
+                    assert m.digest(lib)==m.digest(stage/lib.name)
+                else:
+                    shutil.copyfile(lib,stage/lib.name)
+                entry["prefix"]=m.digest(lib)
+        for pack in ("vpack","vfast","fast16","fast32","fast64","fast128"):
             if pack in r.split("+"):
                 family=pack
         plan["buffers"][name]=family
         shutil.copyfile(obj,stage/(name+".o"))
         paths.append(f'        binaries["{name}"] = Path("/mid-ab/{name}.o")')
     assert not (cfg["float_mid"] and study.mid_variant)
-    for file in ("layer_plan.py","offset_runtime.py","transpose_runtime.py"):
+    for file in ("layer_plan.py","offset_runtime.py","transpose_runtime.py","residual_pack.py"):
         shutil.copyfile(HERE/file, stage/file)
     probe=stage/"live_probe.py"
     joint=stage/"c8_live_joint.py"

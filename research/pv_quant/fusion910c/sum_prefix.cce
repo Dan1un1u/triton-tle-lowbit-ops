@@ -1,0 +1,97 @@
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+namespace {
+constexpr uint64_t Full = ~uint64_t{0};
+
+template<int Width, typename T>
+[aicore] __attribute__((always_inline))
+void pair_rows(__ubuf__ T *in) {
+    vadd(in,in,in+Width,Width*sizeof(T)/256,1,1,1,8,8,8);
+    pipe_barrier(PIPE_V);
+}
+
+[aicore] __attribute__((always_inline))
+void reduce32(__ubuf__ float *tmp) {
+    set_vector_mask(0,Full);
+    pair_rows<256>(tmp);
+    pair_rows<128>(tmp);
+    pair_rows<64>(tmp);
+    set_vector_mask(0,0xffffffffULL);
+    vadd(tmp,tmp,tmp+32,1,1,1,1,8,8,8);
+    pipe_barrier(PIPE_V);
+}
+}
+
+// Input codes are exact integers, so summing at most 16 codes fits exactly in
+// binary16. The remaining tree is FP32. Even 8192 * 128 * 15 fits in 24 bits.
+extern "C" __global__ [aicore]
+void fusion_prefix_sums(__gm__ int8_t *raw, __gm__ float *sums) {
+    auto *a=reinterpret_cast<__ubuf__ int8_t *>(0);
+    auto *u=reinterpret_cast<__ubuf__ __fp16 *>(8192);
+    auto *t=reinterpret_cast<__ubuf__ float *>(24576);
+    set_mask_norm();
+    for(int id=get_block_idx();id<256;id+=48){
+        const int group=id%8;
+        const int tile=id/8;
+        const int start=((tile/2*8+group)*512+tile%2*256)*32;
+        if (id>=48) wait_flag(PIPE_V,PIPE_MTE2,EVENT_ID0);
+        copy_gm_to_ubuf(a,raw+start,0,1,256,0,0);
+        set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+        wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+        set_vector_mask(Full,Full);
+        vconv_s82f16(u,a,64,1,1,8,4);
+        if (id+48<256) set_flag(PIPE_V,PIPE_MTE2,EVENT_ID0);
+        pipe_barrier(PIPE_V);
+        pair_rows<4096>(u);
+        pair_rows<2048>(u);
+        pair_rows<1024>(u);
+        pair_rows<512>(u);
+        if (id>=48) wait_flag(PIPE_MTE3,PIPE_V,EVENT_ID0);
+        set_vector_mask(0,Full);
+        vconv_f162f32(t,u,8,1,1,8,4);
+        pipe_barrier(PIPE_V);
+        reduce32(t);
+        set_flag(PIPE_V,PIPE_MTE3,EVENT_ID0);
+        wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID0);
+        copy_ubuf_to_gm(sums+id*32,t,0,1,4,0,0);
+        if (id+48<256) set_flag(PIPE_MTE3,PIPE_V,EVENT_ID0);
+    }
+    pipe_barrier(PIPE_ALL);
+}
+
+extern "C" __global__ [aicore]
+void fusion_prefix_finish(__gm__ float *sums,__gm__ __bf16 *scale,
+                          __gm__ __fp16 *center,__gm__ __bf16 *packed) {
+    const int id=get_block_idx();
+    const int group=id*32;
+    auto *t=reinterpret_cast<__ubuf__ float *>(0);
+    auto *s=reinterpret_cast<__ubuf__ __bf16 *>(4096);
+    auto *sc=reinterpret_cast<__ubuf__ float *>(4352);
+    auto *ci=reinterpret_cast<__ubuf__ int32_t *>(4608);
+    auto *c=reinterpret_cast<__ubuf__ __fp16 *>(4864);
+    copy_gm_to_ubuf(t,sums+group,0,32,4,28,0);
+    copy_gm_to_ubuf(s,scale+group,0,1,2,0,0);
+    set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+    set_mask_norm();
+    set_vector_mask(0,Full);
+    pair_rows<512>(t);
+    reduce32(t);
+    vmuls(t,t,15.f/131072.f,1,1,1,8,8);
+    vconv_bf162f32(sc,s,1,1,1,8,4);
+    pipe_barrier(PIPE_V);
+    vconv_f322s32r(ci,t,1,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vconv_s322f32(t,ci,1,1,1,8,8);
+    pipe_barrier(PIPE_V);
+    vconv_f322f16r(c,t,1,1,1,4,8);
+    vmul(sc,sc,t,1,1,1,1,8,8,8);
+    set_flag(PIPE_V,PIPE_MTE3,EVENT_ID0);
+    wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID0);
+    const int head=id/4, channel=id%4*32;
+    copy_ubuf_to_gm(center+group,c,0,1,2,0,0);
+    copy_ubuf_to_gm(packed+head*384+channel,s,0,1,2,0,0);
+    copy_ubuf_to_gm(reinterpret_cast<__gm__ float *>(packed)+head*192+64+channel,sc,0,1,4,0,0);
+    pipe_barrier(PIPE_ALL);
+}

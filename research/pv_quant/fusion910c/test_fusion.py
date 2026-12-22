@@ -41,6 +41,34 @@ class Dispatch(unittest.TestCase):
         self.assertEqual(timing.proof(trial("guard",cfg),cfg,"guard","yes"),
                          {"pv":80,"control":16,"control16":48})
 
+    def test_prefix_executed_once(self):
+        cfg=plan()
+        p=cfg["fusion_policy"]
+        p["buffers"].update(mix16="prefix",mix="prefix")
+        p["series"]={str(c):dict(binary=("mix16" if c==16384 else "mix"),sha=str(c))
+                     for c in layer_plan.LENGTHS}
+        p["keep_orbit"]=[15,32,34,36]
+        calls=timing.proof(trial("guard",cfg),cfg,"guard","yes")
+        self.assertEqual(calls,dict(control16=8,control=16,mix16=36,mix=72,pv16=4,pv=8))
+        for label in ("guard","shadow","orbit8","inner16"):
+            for i in range(48):
+                seq=[]
+                for c in layer_plan.LENGTHS:
+                    choice=layer_plan.select(cfg,label,i,c)
+                    seq.append(layer_plan.preparation(cfg,choice,i,c,label))
+                self.assertEqual([r[1] for r in seq],[True,False,False])
+                self.assertEqual(len({r[0] for r in seq}),1)
+        self.assertEqual(layer_plan.proof(cfg,"shadow",30,24576),"24576")
+        self.assertEqual(layer_plan.proof(cfg,"orbit8",30,24576),"p")
+
+    def test_unsafe_promotion(self):
+        import dispatch
+        for variant in ("no-mass","r7","r7+den","qfour+fastsum","qfour+cp",
+                        "prefix","native","center","den","wide","qfour+qfour"):
+            with self.assertRaises(ValueError):
+                dispatch.safe_recipe(variant)
+        dispatch.safe_recipe("qfour+r7+den+center+native+prefix")
+
     def test_unchanged_control(self):
         cfg=plan()
         p=cfg["fusion_policy"]
@@ -123,6 +151,38 @@ class Assessment(unittest.TestCase):
         self.assertEqual(result["by_op_us"]["SwiGLU"],384.)
         # Of 96 visible us, 19 are covered by TP on the critical stream.
         self.assertEqual(result["disjoint_us"]["SwiGLU"],96.-19.)
+
+
+class PagedValues(unittest.TestCase):
+    def test_center_ties_and_signs(self):
+        # Exhaust the constructive half-way case and the adjacent totals on
+        # both sides. The sum of 8192 signed codes is always within this range.
+        for raw in range(-1048576,1048577):
+            num=15*raw
+            got=(num+65535+((num>>17)&1))>>17
+            if got!=round(num/131072):
+                self.fail((raw,got))
+
+    def test_pack_layout(self):
+        # Match the 48-core CCE traversal to the independent mathematical
+        # arrangement [page, head, 128-key block, 16-channel strip, row, col].
+        inputs=set()
+        outputs=set()
+        for core in range(48):
+            g=core%8
+            for n in range(core//8,256,6):
+                page,part=divmod(n,4)
+                inputs.add(((page*8+g)*4+part))
+                dst=(((page*2+g//4)*4+part)*4+g%4)*4096
+                outputs.add(dst//4096)
+                for row in (0,3,17,127):
+                    for col in (0,15,16,31):
+                        t=dst+col//16*2048+row*16+col%16
+                        ch=(g%4)*32+col
+                        ref=((((page*2+g//4)*4+part)*8+ch//16)*128+row)*16+ch%16
+                        self.assertEqual(t,ref)
+        self.assertEqual(inputs,set(range(2048)))
+        self.assertEqual(outputs,inputs)
 
 
 if __name__=="__main__":

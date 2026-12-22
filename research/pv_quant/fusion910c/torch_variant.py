@@ -10,6 +10,10 @@ def reference(recipe, x, v, sv, positions, logits):
     unknown -= {"gain2","gain2q","fastsum","threadsum"}
     unknown -= {"vpack","vfast"}
     unknown -= {"qpack","qfour","qpair","early","gate"}
+    unknown -= {"tile8","split","splitp"}
+    unknown -= {"fast16","fast32","fast64","fast128","native","prefix"}
+    unknown -= {"pnz16","pstripe","pblock"}
+    unknown -= {"merge64","merge32","merge8","flip","flip8","tight","inverse","fold","cross","push","push2"}
     if unknown:
         raise ValueError(unknown)
     h = len(x)
@@ -55,6 +59,9 @@ def reference(recipe, x, v, sv, positions, logits):
             total = (partial[:,:,0]+partial[:,:,1])+(partial[:,:,2]+partial[:,:,3])
     elif "pool" in modes or "slow" in modes:
         total = exp.view(h,b,32,16).float().sum(3).half().float().sum(2)
+    elif "cross" in modes:
+        y=(q[:,:,0]+q[:,:,2])+(q[:,:,1]+q[:,:,3])
+        total=y.float().sum(2)
     elif "dual" in modes:
         total = sum((q[:,:,i]+q[:,:,i+1]).float().sum(2).half().float() for i in (0,2))
     else:
@@ -77,4 +84,6 @@ def reference(recipe, x, v, sv, positions, logits):
                 p[row,idx,None,:], diff.index_select(0,idx)
             ).squeeze(1)
     acc = ((partial/512).half().float()*scale).sum(1)
-    return ((acc*(sv*(512/127))/(mass/127)) + c*sv).bfloat16().float()
+    scaled=acc*(sv*(512/127))
+    product=scaled*(mass/127).reciprocal() if "inverse" in modes else scaled/(mass/127)
+    return (product+c*sv).bfloat16().float()

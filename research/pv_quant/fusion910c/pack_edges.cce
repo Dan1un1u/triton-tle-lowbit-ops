@@ -1,0 +1,82 @@
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+// Input C8 pages [page, 2, 4, 512, 32] S8. One program always owns one
+// channel group (32 channels), keeping a replicated FP16 offset live in UB.
+// Output is the same S8 layout plus two NZ half tiles, one per 16 channels.
+// Retain the untruncated difference on both floating edges.
+namespace {
+constexpr uint64_t Full = ~uint64_t{0};
+
+template <int Tokens>
+[aicore] __attribute__((always_inline))
+void pack(__gm__ int8_t *raw, __gm__ __fp16 *offset, __gm__ int8_t *dst, __gm__ __fp16 *edge) {
+    constexpr int Groups=8;
+    constexpr int Size=4096;
+    constexpr int Tasks=Tokens/128;
+    const int id=get_block_idx();
+    const int group=id%Groups;
+    auto *in=reinterpret_cast<__ubuf__ int8_t *>(0);
+    auto *sub=reinterpret_cast<__ubuf__ __fp16 *>(8192);
+    auto *floating=reinterpret_cast<__ubuf__ __fp16 *>(24576);
+    auto *code=reinterpret_cast<__ubuf__ int8_t *>(40960);
+    auto *bias=reinterpret_cast<__ubuf__ __fp16 *>(49152);
+    set_mask_norm();
+    set_vector_mask(Full,Full);
+    #pragma unroll
+    for (int j=0;j<4;++j)
+        copy_gm_to_ubuf(bias+32*j,offset+group*32,0,1,2,0,0);
+    for(int i=id/Groups; i<Tasks; i+=6){
+        const int slot=(i/6)%2;
+        const int page=i/4;
+        const int block=i%4;
+        const int start=((page*8+group)*4+block)*Size;
+        const int output=(((page*2+group/4)*4+block)*4+group%4)*Size;
+        auto *a=in+slot*Size;
+        auto *x=sub+slot*Size;
+        auto *y=floating+slot*Size;
+        auto *q=code+slot*Size;
+        if(i>=6){
+            wait_flag(PIPE_V,PIPE_MTE2,EVENT_ID0);
+        }
+        copy_gm_to_ubuf(a,raw+start,0,1,128,0,0);
+        set_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+        wait_flag(PIPE_MTE2,PIPE_V,EVENT_ID0);
+        vconv_s82f16(x,a,32,1,1,8,4);
+        if(i+6<Tasks)
+            set_flag(PIPE_V,PIPE_MTE2,EVENT_ID0);
+        pipe_barrier(PIPE_V);
+        vsub(x,x,bias,32,1,1,1,8,8,0);
+        pipe_barrier(PIPE_V);
+        if(i>=6)
+            wait_flag(PIPE_MTE3,PIPE_V,EVENT_ID0);
+        vmuls(y,x,static_cast<__fp16>(0.001953125f),16,1,2,8,16);
+        vmuls(y+2048,x+16,static_cast<__fp16>(0.001953125f),16,1,2,8,16);
+        pipe_barrier(PIPE_V);
+        vmaxs(x,x,static_cast<__fp16>(-128.f),32,1,1,8,8,false,false);
+        pipe_barrier(PIPE_V);
+        vmins(x,x,static_cast<__fp16>(127.f),32,1,1,8,8,false,false);
+        pipe_barrier(PIPE_V);
+        vconv_f162s8r(q,x,32,1,1,4,8);
+        set_flag(PIPE_V,PIPE_MTE3,EVENT_ID0);
+        wait_flag(PIPE_V,PIPE_MTE3,EVENT_ID0);
+        copy_ubuf_to_gm(dst+start,q,0,1,128,0,0);
+        copy_ubuf_to_gm(edge+output,y,0,1,256,0,0);
+        if(i+6<Tasks)
+            set_flag(PIPE_MTE3,PIPE_V,EVENT_ID0);
+    }
+    pipe_barrier(PIPE_ALL);
+}
+}
+
+extern "C" __global__ [aicore]
+void fusion_center_tail(__gm__ int8_t *raw,__gm__ __fp16 *offset,
+                        __gm__ int8_t *dst,__gm__ __fp16 *edge) {
+    pack<8192>(raw,offset,dst,edge);
+}
+
+extern "C" __global__ [aicore]
+void fusion_center_full(__gm__ int8_t *raw,__gm__ __fp16 *offset,
+                        __gm__ int8_t *dst,__gm__ __fp16 *edge) {
+    pack<32768>(raw,offset,dst,edge);
+}
