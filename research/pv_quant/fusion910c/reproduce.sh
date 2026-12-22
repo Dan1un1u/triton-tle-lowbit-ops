@@ -79,6 +79,9 @@ PY
 variant() {
     case "$1" in
         base) args=() ;;
+        range|range_ordered)
+            if [[ $1 == range ]]; then variant precise; else variant ordered; fi
+            args+=(--mass-panels "$(cat mass16384.path)" "$(cat mass24576.path)" "$(cat mass32768.path)") ;;
         precise|ordered)
             local select="$1"
             require_writers
@@ -130,6 +133,57 @@ case "$1" in
         ;;
     bf)
         evidence "$2" RESULT "" python3 "$B/bf16_recall.py" --board "$BOARD" --private --timing
+        ;;
+    skew)
+        replay skew 32768 "$score" "$score+pad0" "$score+pad32" "$score+pad64" "$score+pad96" "$score+pad128" "$score+pad192" \
+            --rounds 64 --profile --wide-source "$(cat b16384.path)"
+        python3 "$F/stripe_gap.py" --dir "$D" --tag skew --save skew.json
+        ;;
+    range_panels)
+        replay mass16384 16384 "$r7" "$r7+limit68" --rounds 40
+        for size in 24576 32768; do
+            replay "mass$size" "$size" "$score" "$score+limit68" --rounds 40 --wide-source "$(cat b16384.path)"
+        done
+        python3 "$F/upper_mass.py" "$(cat mass16384.path)" "$(cat mass24576.path)" "$(cat mass32768.path)" --save mass.json
+        ;;
+    range_capture)
+        [[ $2 == precise || $2 == range ]]
+        variant "$2"
+        study "$3" "${args[@]}" --part long:2:12:1 --parts-shadow --witness
+        ;;
+    range_cpu)
+        proof=$(dirname "$(cat "$2.path")")
+        python3 "$F/peak_range.py" "$proof" --full --save "$2-range.json"
+        ;;
+    range_pair)
+        [[ $2 == range || $2 == range_ordered ]]
+        [[ $4 == forward || $4 == reverse ]]
+        variant "$2"
+        study "$3" "${args[@]}" --free --workload "$4" --mass-pair
+        ;;
+    notify_p)
+        replay notify_p 32768 "$score" "$score+postmerge" "$score+premerge" "$score+postsum" "$score+presum" \
+            --rounds 64 --profile --wide-source "$(cat b16384.path)"
+        python3 "$F/release_p.py" --dir "$D" --tag notify_p --save "$D/notify_p.json"
+        ;;
+    cut_vector|cut_joint)
+        if [[ $1 == cut_vector ]]; then
+            cuts=(no-mass no-mass+no-exp no-mass+no-exp+no-max no-merge no-restore
+                  no-read no-qkw no-pvw no-qkw+no-pvw no-qkm+no-pvm
+                  no-p+no-k+no-v no-read+no-mass+no-exp+no-max)
+        else
+            cuts=(no-mass no-qkw+no-pvw no-mass+no-qkw+no-pvw no-mass+no-merge
+                  no-mass+no-merge+no-qkw+no-pvw no-mass+no-exp+no-max+no-read
+                  no-mass+no-exp+no-max+no-read+no-qkw+no-pvw
+                  no-mass+no-exp+no-max+no-read+no-qkm+no-pvm
+                  no-mass+no-exp+no-max+no-read+no-p+no-k+no-v)
+        fi
+        variants=("$score")
+        for item in "${cuts[@]}"; do variants+=("$score+$item"); done
+        evidence "$1" STAGED /c8-paged-int8-pv-replay-v11/report.json \
+            python3 "$F/screen.py" "$(cat b32768.path)" "${variants[@]}" --board "$BOARD" \
+            --ready --cost-probes --profile --rounds 40 --wide-source "$(cat b16384.path)" --edge-pack "$D/edge"
+        python3 "$F/panel.py" --dir "$D" --diagnostics --save "$D/$1.json" "$1"
         ;;
     vector_clocks)
         python3 "$F/measure_vector.py" "$(cat b32768.path)" --board "$BOARD" \
@@ -210,6 +264,16 @@ case "$1" in
                 export PYTHONPATH=/opt/flagos-flagtree:/src:$PYTHONPATH
                 bash /src/build_fia.sh /build'
         ;;
+    host_grid)
+        variant precise
+        if [[ $2 == typed ]]; then
+            args+=(--fia "$D/fia")
+        else
+            [[ $2 == python ]]
+        fi
+        study "$3" "${args[@]}" --free --host-grid
+        python3 "$F/placement.py" "$(cat "$3.path")" --board "$BOARD" --save "$3.json"
+        ;;
     host_stability)
         require_writers
         variant both
@@ -238,14 +302,14 @@ case "$1" in
         case "$1" in
             timing) study "$3" "${args[@]}" --free ;;
             profile)
-                if [[ $2 == reduce_* || $2 == ordered ]]; then
+                if [[ $2 == reduce_* || $2 == ordered || $2 == range_ordered ]]; then
                     echo "The counter mapping requires the standard Down kernel" >&2; exit 2
                 fi
                 study "$3" "${args[@]}" --trace-only
                 python3 "$F/device_report.py" "$(dirname "$(cat "$3.path")")" --save "$3.json"
                 ;;
             witness)
-                if [[ $2 == reduce_* || $2 == ordered ]]; then
+                if [[ $2 == reduce_* || $2 == ordered || $2 == range_ordered ]]; then
                     echo "Use the same attention in precise, and run route_check separately" >&2; exit 2
                 fi
                 study "$3" "${args[@]}" --part old:0:0:1 --parts-shadow --witness
@@ -394,7 +458,7 @@ PY
             wide) mode=guard; variant wide ;;
             fused) require_writers; mode=paired; variant both ;;
             retained) require_writers; mode=guard; variant narrow_io ;;
-            precise|ordered|reduce_*) mode=guard; variant "$2" ;;
+            precise|ordered|range|range_ordered|reduce_*) mode=guard; variant "$2" ;;
             projected) require_writers; mode=guard; variant projected; args+=(--table-pair) ;;
             *) echo "Unknown arm $2" >&2; exit 2 ;;
         esac

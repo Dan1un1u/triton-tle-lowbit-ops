@@ -95,9 +95,15 @@ def configure(m, stage, args, cfg, study):
     if study.localize:
         import localize
         localize.install(m,stage,bench,study,cfg)
+    if study.host_grid:
+        import placement
+        placement.install(m,stage,bench,cfg)
     if study.workload:
         import workload
         workload.candidate(stage, bench, study.assets, study.workload, cfg)
+    if study.mass_panels:
+        import mass_live
+        mass_live.install(m,stage,bench,cfg,study)
     if study.projected:
         import scale_pair
         scale_pair.install(m,stage,bench,cfg,study)
@@ -150,6 +156,10 @@ def main():
     ap.add_argument("--route-fast",type=Path,nargs=2,metavar=("BUILD","PARTS"),help="Verified restore and metadata on this board")
     ap.add_argument("--route-test",type=Path,help="Compare deterministic routing on the same operands")
     ap.add_argument("--localize",action="store_true",help="Inspect layer repeatability on private inputs")
+    ap.add_argument("--mass-panels",nargs=3,type=Path,metavar=("AT16","AT24","AT32"),
+                    help="Exact 52/68 replays for the verified wide threshold study")
+    ap.add_argument("--mass-pair",action="store_true",help="Crossover the mass limit on the same graph")
+    ap.add_argument("--host-grid",action="store_true",help="Topology crossover on worker main threads")
     ap.add_argument("--workload", choices=("forward","reverse"), help="Time 64 diverse 32K inputs")
     ap.add_argument("--free",action="store_true",help="Append 6 unforced greedy requests per arm")
     ap.add_argument("--fia",type=Path)
@@ -173,7 +183,7 @@ def main():
                            or not (opts.free or (opts.part and opts.arms=="guard"))):
         ap.error("Ordered reduction requires both writers on wide scores and verified controls")
     if opts.gate_math and (opts.gate_probe or opts.localize or opts.route_test or opts.table_pair or
-                           opts.fia or opts.io_pair or (opts.parts_shadow and not opts.witness) or opts.check_tokens or
+                           (opts.fia and not opts.host_grid) or opts.io_pair or (opts.parts_shadow and not opts.witness) or opts.check_tokens or
                            not opts.fp16_scores or not opts.token_writer or not opts.value_writer or
                            not opts.slots or opts.kv!="static" or
                            not (opts.free or opts.trace_only or opts.witness or (opts.part and opts.arms=="guard"))):
@@ -191,6 +201,16 @@ def main():
     if (opts.localize or opts.route_test) and (not opts.free or not opts.token_writer or not opts.value_writer or
                           opts.io_pair or opts.workload or opts.fia or opts.projected or not opts.fp16_scores):
         ap.error("Repeatability requires the two writers, A table and wide hand-off")
+    if opts.mass_pair and not (opts.workload and opts.mass_panels):
+        ap.error("Mass crossover requires --workload and --mass-panels")
+    if opts.mass_panels and (opts.host_grid or opts.fia or opts.projected or not opts.gate_math or
+                            opts.gate_math[0]!="div" or not opts.fp16_scores or not opts.slots or
+                            opts.observe_segments or opts.reduction_check or opts.io_pair or
+                            not (opts.free or opts.part or opts.trace_only)):
+        ap.error("Use the wide FP16 score recipe and checked division before the mass study")
+    if opts.host_grid and (not opts.free or not opts.gate_math or opts.gate_math[0]!="div" or
+                           opts.workload or opts.reduction or opts.trace_only or opts.gate_probe or opts.fia_trial):
+        ap.error("Host grid is a dedicated --free --gate-math div crossover")
     if opts.workload and (not opts.free or opts.io_pair or opts.fia or opts.table_pair or not opts.fp16_scores):
         ap.error("Diverse workload requires --free, wide scores and one static plan")
     if opts.io_pair and not (opts.free and opts.value_writer and opts.token_writer and opts.slots and not opts.fia):

@@ -19,6 +19,12 @@ import measure_vector  # noqa: E402
 import gate_evidence  # noqa: E402
 import gate_live  # noqa: E402
 import gate_variants  # noqa: E402
+import release_p  # noqa: E402
+import overlap_audit  # noqa: E402
+import placement  # noqa: E402
+import mass_live  # noqa: E402
+import stripe_gap  # noqa: E402
+import upper_mass  # noqa: E402
 import reserved  # noqa: E402
 import tasks  # noqa: E402
 
@@ -145,6 +151,75 @@ class Extend(unittest.TestCase):
             measure_vector.summary(dict(data, same_bits=False))
         with self.assertRaises(AssertionError):
             measure_vector.summary(dict(data, same_mask=False))
+
+    def test_balanced_switches(self):
+        flags = [
+            dict(completed=i, cpu_active=v, changed_ns=125 + i)
+            for i, v in overlap_audit.TURNS
+        ]
+        groups = overlap_audit.batches(flags)
+        self.assertEqual(groups["active"], [1, 2, 10, 11, 13, 14, 22, 23])
+        self.assertEqual(groups["quiet"], [4, 5, 7, 8, 16, 17, 19, 20])
+        for bad in (flags[:-1], flags[::-1], flags[1:]):
+            with self.assertRaises(AssertionError):
+                overlap_audit.batches(bad)
+        for extra in (False, True):
+            selection = placement.settings(extra)
+            orders = list(placement.orders(selection))
+            for i in range(len(selection)):
+                for k in selection:
+                    self.assertEqual(sum(v[i] == k for v in orders), 2)
+            self.assertTrue(all(set(r) == set(selection) for r in orders))
+
+    def test_private_layout(self):
+        for gap in stripe_gap.GAPS:
+            pairs = stripe_gap.spans(gap)
+            self.assertTrue(all(b - a == 16384 and a % 32 == 0 for a, b in pairs))
+            self.assertEqual(pairs[2][0], 32768 + gap * 2)
+            self.assertEqual(pairs[4][0], 65536 + gap * 4)
+            self.assertLessEqual(pairs[-1][1], 98304 + 1024)
+            self.assertTrue(
+                all(b + gap == c for (_, b), (c, _) in zip(pairs, pairs[1:]))
+            )
+        with self.assertRaises(AssertionError):
+            stripe_gap.spans(256)
+
+    def test_mass_limits(self):
+        example = """// Match the original e^-40 and e^52 guard in the new denominator units.
+constexpr float MaxMass = 3.831008000716577e22f * (126.94450215f / 127.f);
+    vcmpvs_ge(bits, compact, static_cast<float>(MinMass), 1, 1, 1, 1, 8);
+    vcmpvs_le(bits + BlockBytes, compact, static_cast<float>(MaxMass), 1, 1, 1, 1, 8);"""
+        out = upper_mass.patch(example)
+        self.assertEqual(out.splitlines()[2:], example.splitlines()[2:])
+        self.assertIn("e^68", out)
+        with self.assertRaises(AssertionError):
+            upper_mass.patch(example.replace("vcmpvs_ge", "//"))
+        with self.assertRaises(ValueError):
+            upper_mass.patch(out)
+        compile(
+            mass_live.SETTER.lstrip("\n").replace(
+                "    def flagos_choose_mass", "def flagos_choose_mass"
+            ),
+            "<mode>",
+            "exec",
+        )
+        compile("def test():\n" + mass_live.CROSS, "<cross>", "exec")
+
+    def test_ring_order(self):
+        prefix = "func.call @flagos_paged_pv_probability("
+        consume = "func.call @flagos_paged_pv_page_tail("
+        post = [
+            f"sync_block_set[<VECTOR>, <PIPE_MTE3>, <PIPE_MTE2>] flag = %event_{i} "
+            for i in (8, 11, 7)
+        ]
+        self.assertTrue(release_p.layout(prefix + "".join(post) + consume)["early"])
+        self.assertFalse(release_p.layout(prefix + consume + "".join(post))["early"])
+        for bad in (
+            prefix + consume + post[0],
+            prefix + post[0] + consume + "".join(post[1:]),
+        ):
+            with self.assertRaises(AssertionError):
+                release_p.layout(bad)
 
     def test_gate_identity(self):
         spec = dict(

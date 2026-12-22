@@ -65,6 +65,21 @@ def apply(source: Path, recipe: str):
             import cube_study
             assert not {"r7","center"}.intersection(recipe.split("+"))
             c = cube_study.staged(source,c,key=="vfast")
+        elif key=="limit68":
+            import upper_mass
+            assert recipe in (upper_mass.BASE+"+limit68","wide+"+upper_mass.BASE+"+limit68")
+            assert "#define PV8_OVERLAP 1" in h and "#define PV8_WIDE_QK 1" in h
+            x=upper_mass.patch(x)
+        elif key.startswith("pad"):
+            import stripe_gap
+            assert key in stripe_gap.NAMES and recipe==stripe_gap.BASE+"+"+key
+            assert "#define PV8_OVERLAP 1" in h and "#define PV8_WIDE_QK 1" in h
+            x=stripe_gap.build(x,int(key[3:]))
+        elif key in ("premerge","postmerge","presum","postsum"):
+            import release_p
+            assert recipe == "wide+r7+den+center+native+prefix+"+key
+            assert "#define PV8_OVERLAP 1" in h
+            x=release_p.patch(source,x,key)
         elif key in ("gate","early"):
             import early_signal
             x,c = early_signal.patch(source,x,c,key)

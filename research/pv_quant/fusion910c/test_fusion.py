@@ -196,7 +196,8 @@ class Dispatch(unittest.TestCase):
     def test_unsafe_promotion(self):
         import dispatch
         for variant in ("no-mass","r7","r7+den","qfour+fastsum","qfour+cp",
-                        "prefix","native","center","den","wide","qfour+qfour"):
+                        "prefix","native","center","den","wide","qfour+qfour",
+                        "r7+den+center+native+prefix+presum"):
             with self.assertRaises(ValueError):
                 dispatch.safe_recipe(variant)
         dispatch.safe_recipe("qfour+r7+den+center+native+prefix")

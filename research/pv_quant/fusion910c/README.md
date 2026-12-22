@@ -271,3 +271,45 @@ python3 "$F/quality_matrix.py" --output "$D" --board "$BOARD" \
 上面的完整质量矩阵还要求先运行 `run_stage score projected`，只需比较最后两臂时可省略参数 `projected`。补充两组查找题可以使用 `run_stage extra precise` 和 `run_stage extra ordered`。在同一运行目录中复用之前的原生任务，程序会核对调用参数和已完成状态。
 
 若要比较同样一批 64 条长文，保留 BF16 的 `refF` 和 `refR`。以 `precise` 代替示例里的 `both`，以 `ordered` 代替 `reduce_fast`。每个进程须用新的结果名。给 `workload_audit.py` 传 `--fused` 和 `--ordered` 的两对记录时，除了 Down 归并设置外各参数须完全一致。首个成功的计时报告也要核验标识，原配置为 `92dcef4273f5891e`，只改门控为 `75dbd54c5c549787`。留出实验的两个配置分开存放，第二个的汇总为 `reserved692/heldout-precise.json`。
+
+## 测量跨核通知和分母归约
+
+```bash
+run_stage cut_vector
+run_stage cut_joint
+run_stage notify_p
+```
+
+前两项在同一 FP16 分数、INT8 PV 的尾块回放上做删减诊断。它们保留页数、工作区与通知次数，但有意跳过某些运算或读写。生成的报告用 `diagnostic_only` 标识，严禁接入整模或报告为候选性能。对照压力输入的真实输出请用独立的 `replay`。
+
+`notify_p` 中对照两种通知时机。两对实现均在发出 P 之前确保上轮 PV 的结果已经读入片上缓冲。每对保留相同的 Vector 和 Cube CCE 源码，只改变 MLIR 中发出三槽通知和执行尾部计算的先后顺序。`postmerge/premerge` 改动上一页归并的相对位置。`postsum/presum` 还把归约移到通知之后。逐份核对输入、正常输出、压力输出、边界输出、回退位和 MLIR，结果保存在 `notify_p.json`。
+
+补充执行 `run_stage skew` 可改变同一工作区相邻槽的间隔，同时保留无改动和零间隔的对照。只对已完成的设备回放计算时间差。核对输出和拒绝位，不能用不同板卡的时长相减。
+
+## 长文中归一化范围与回退
+
+下列配置依赖 `precise` 的全套预检。保留原有下界和拒绝机制，在实数域仅改变分母上限。先使用 `range_panels` 编译 16K、24K、32K 的原候选与扩展版，依次核对正常、压力、原边界与新边界的输出码和标志。每段只允许一个校验过的实现，三个长度共用同一二进制。对给定的长文，`range_capture` 保存两个 rank 上的候选与冻结对照，`range_cpu` 独立计算第 2 层的 6,144 个块。下列 CPU 工作与所有正式测速错开。
+
+```bash
+run_stage range_panels
+run_stage range_capture precise hardOld
+run_stage range_capture range hardNew
+run_stage range_cpu hardOld
+run_stage range_cpu hardNew
+python3 "$F/recovered.py" "$(dirname "$(cat "$D/hardNew.path")")" --save "$D/recovered.json"
+```
+
+`recovered.py` 限定在浮点 PV 影子路径拒绝而新路径接纳的块，分别对比 PyTorch 同合同、同一输入的浮点 PV 影子输出和未舍入点积。对应的整层对拍仍需运行 `reference.py`。不要把两个进程不同输入之差当成局部误差。
+
+```bash
+run_stage range_pair range pairF forward
+run_stage range_pair range pairR reverse
+python3 "$F/mass_compare.py" --dir "$D" --native "$D" --board "$BOARD" \
+    --bf16 refF refR --ctl divTrial --cases pairF pairR --save "$D/mass-pair.json"
+```
+
+`range_pair` 在同一个进程中对每条长文轮流使用两个对象。独立加载两次，第二次反转题序和每道题的先后顺序。要加入逐 token 归并，先做 `ordered` 的验证，再把参数改为 `range_ordered`，并给 `mass_compare.py` 传 `--ordered --ctl jointTrial`。64 条多输入比较也需要先复跑上面列出的原生输入和两个 BF16 对照。
+
+## 排查主机干扰
+
+`run_stage host_grid python gridA` 在当前进程里按多种允许的主机 CPU 集合复跑固定请求，`run_stage host_grid typed gridB` 另需先生成 FIA 绑定。仅用于诊断，不能用改变亲和性后的计时替代默认时延。只对本研究的临时进程做改变。CPU 参考、轨迹采集和测速互相错开。

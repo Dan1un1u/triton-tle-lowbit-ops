@@ -1,0 +1,82 @@
+{
+  "board": 3,
+  "checked_full_repeats": 384,
+  "config": {
+    "calibration": "static",
+    "controls": [
+      "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+      "50e1d43da90c0343049ad7e7a66428ea6ba9264b73073102cda9eea4e656084b",
+      "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+      "06e39828eb69b78375839c51fbf7428427d02452d99a4b386e812b27d39a223c"
+    ],
+    "extra": [],
+    "fp16": true,
+    "layers": [
+      0,
+      1,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47
+    ],
+    "orbit": [
+      15,
+      32,
+      34,
+      36
+    ],
+    "reduction": [
+      "scaled",
+      "9f4e26d36d2c52c3335fe61cd3b07537f23a143ca850ab3504065930563b3f60",
+      "bb9e75bf9f2bc7be924fc407fe0ff319f5dc3f269ab2355d5691cdd768808296",
+      "42be5c204e6294e1d42cbd6620f84234ed66db32637e668f215246627fee8017",
+      "ba2456cabf783fe1d87ce373c4a2b7c78b8cf29e3b2d70ef226f518da058a291",
+      "c5aba333b83d82224683312b8a19e13992b82e450d23d0d117f167379dd0cb96",
+      {
+        "apply": "bank16",
+        "arrange": "max",
+        "binary": "2ad32a846d5ea8de34740c645bcfa83cf5c5c621709c4c2e942349ef3e389cda",
+        "pilot": "97333a87f49832aefbefba490a0604cf7761c26a8d65fa16f9e6fceb251212d1",
+        "restore": "4",
+        "runtime": "631ef77207e7258d1de150989e6259e3c1442cca128c25f592fbd27c8cbede50"
+      },
+      true
+    ],
+    "scales": [
+      "a2cf0c9d9412bc332bffd49e032f70e9e2c39d9aed3a69310ae1db83ba91b18a",
+      "56eac415dd221d665099288ee6fb8470f3730179a314a6596df83fb7f31222ce"
+    ],
+    "slots": "674762e193e66dfa01d2abcab3e4f34dc106a3f753a928344035f1124d6c925d",
+    "token": "6d2385163c98aada258effc44cfce10abee31fd4a32093f5266fa955570b0f5a",
+    "value": "eb863d6895b05a040ac7523fd3f55f4e94bce34047edeceb3347b3a8458763a8",
+    "variants": {
+      "16384": [
+        "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+        "r7+den+center+native+prefix"
+      ],
+      "24576": [
+        "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+        "r7+den+center+native+prefix"
+      ],
+      "32768": [
+        "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+        "r7+den+center+native+prefix"
+      ]
+    }
+  },
+  "digest": "9f4e26d36d2c52c3335fe61cd3b07537f23a143ca850ab3504065930563b3f60",
+  "highest_contribution": 711.605712890625,
+  "kind": "scaled",
+  "max_torch_l2": 0.0,
+  "max_tree_l2": 0.0006958156009204686,
+  "model": "4bd22a3903da056f715dd1b57624c120050e10fc17ba993c939090af0e3cd8b4",
+  "pilot": "58afe275c70183a57d913d657c992468b73dd6b3aead150620fac6883a181cf4",
+  "prompts": 4,
+  "requests_with_variation": 0,
+  "runs": 4,
+  "scored_elements": 202932224,
+  "source": "113bdb85eb249a647666538c7db27180959fd6d8b8af332b95b0a7c060e53c73",
+  "torch_differences": 0
+}

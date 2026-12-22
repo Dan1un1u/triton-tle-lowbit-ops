@@ -1,0 +1,265 @@
+{
+  "board": 3,
+  "diagnostic_only": true,
+  "programs": {
+    "narrow": {
+      "clock": "09d0b9d0b58fcce1e16fe5aa44410c7b4cc734b8922bcfcac2ef9bc12bb1c25f",
+      "regular": "5b3c62beea31fd7e7d723e3f13c4ecf17c770c449b8885c663c55307c38f4b16"
+    },
+    "orbit": {
+      "clock": "19f6b726fd4bded6bb593b97403e73455a4cdfea1ecb5ff17f059f4dfc2b0dbb",
+      "regular": "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e"
+    },
+    "wide": {
+      "clock": "2e19d58298ea812322ec81c47bdef2dc753e1ce5b9d0922f8e29932b5bf7d05c",
+      "regular": "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1"
+    }
+  },
+  "ranks": {
+    "0": {
+      "narrow": {
+        "adjusted": {
+          "affine": 22.0,
+          "coeff": 3.0,
+          "empty": 0,
+          "encode_issue": 7.0,
+          "exp": 29.0,
+          "load": 14.0,
+          "mask": 0,
+          "mass_cast": 1.0,
+          "mass_update": 0,
+          "max": 20.0,
+          "phase": 0,
+          "previous_pv": 15.0,
+          "sum1": 7.0,
+          "sum2": 13.0,
+          "unpack": 10.0
+        },
+        "bitwise": true,
+        "empty_zero": 280,
+        "flags": true,
+        "n": 2112,
+        "raw_median": {
+          "affine": 23.0,
+          "coeff": 4.0,
+          "empty": 1.0,
+          "encode_issue": 8.0,
+          "exp": 30.0,
+          "load": 15.0,
+          "mask": 1.0,
+          "mass_cast": 2.0,
+          "mass_update": 1.0,
+          "max": 21.0,
+          "phase": 1.0,
+          "previous_pv": 16.0,
+          "sum1": 8.0,
+          "sum2": 14.0,
+          "unpack": 11.0
+        }
+      },
+      "orbit": {
+        "adjusted": {
+          "affine": 22.0,
+          "coeff": 3.0,
+          "empty": 0,
+          "encode_issue": 7.0,
+          "exp": 29.0,
+          "load": 14.0,
+          "mask": 0,
+          "mass_cast": 1.0,
+          "mass_update": 0,
+          "max": 21.0,
+          "phase": 15.0,
+          "previous_pv": 15.0,
+          "sum1": 7.0,
+          "sum2": 16.0,
+          "unpack": 9.0
+        },
+        "bitwise": true,
+        "empty_zero": 299,
+        "flags": true,
+        "n": 2112,
+        "raw_median": {
+          "affine": 23.0,
+          "coeff": 4.0,
+          "empty": 1.0,
+          "encode_issue": 8.0,
+          "exp": 30.0,
+          "load": 15.0,
+          "mask": 1.0,
+          "mass_cast": 2.0,
+          "mass_update": 1.0,
+          "max": 22.0,
+          "phase": 16.0,
+          "previous_pv": 16.0,
+          "sum1": 8.0,
+          "sum2": 17.0,
+          "unpack": 10.0
+        }
+      },
+      "wide": {
+        "adjusted": {
+          "affine": 20.5,
+          "coeff": 3.0,
+          "empty": 0,
+          "encode_issue": 7.0,
+          "exp": 29.0,
+          "load": 20.0,
+          "mask": 0,
+          "mass_cast": 1.0,
+          "mass_update": 0,
+          "max": 24.0,
+          "phase": 0,
+          "previous_pv": 16.5,
+          "sum1": 11.0,
+          "sum2": 13.0,
+          "unpack": 0
+        },
+        "bitwise": true,
+        "empty_zero": 308,
+        "flags": true,
+        "n": 2112,
+        "raw_median": {
+          "affine": 21.5,
+          "coeff": 4.0,
+          "empty": 1.0,
+          "encode_issue": 8.0,
+          "exp": 30.0,
+          "load": 21.0,
+          "mask": 1.0,
+          "mass_cast": 2.0,
+          "mass_update": 1.0,
+          "max": 25.0,
+          "phase": 1.0,
+          "previous_pv": 17.5,
+          "sum1": 12.0,
+          "sum2": 14.0,
+          "unpack": 1.0
+        }
+      }
+    },
+    "1": {
+      "narrow": {
+        "adjusted": {
+          "affine": 22.0,
+          "coeff": 3.0,
+          "empty": 0,
+          "encode_issue": 7.0,
+          "exp": 29.0,
+          "load": 14.0,
+          "mask": 0,
+          "mass_cast": 1.0,
+          "mass_update": 0,
+          "max": 20.0,
+          "phase": 0,
+          "previous_pv": 15.0,
+          "sum1": 7.0,
+          "sum2": 13.0,
+          "unpack": 10.0
+        },
+        "bitwise": true,
+        "empty_zero": 293,
+        "flags": true,
+        "n": 2112,
+        "raw_median": {
+          "affine": 23.0,
+          "coeff": 4.0,
+          "empty": 1.0,
+          "encode_issue": 8.0,
+          "exp": 30.0,
+          "load": 15.0,
+          "mask": 1.0,
+          "mass_cast": 2.0,
+          "mass_update": 1.0,
+          "max": 21.0,
+          "phase": 1.0,
+          "previous_pv": 16.0,
+          "sum1": 8.0,
+          "sum2": 14.0,
+          "unpack": 11.0
+        }
+      },
+      "orbit": {
+        "adjusted": {
+          "affine": 22.0,
+          "coeff": 3.0,
+          "empty": 0,
+          "encode_issue": 7.0,
+          "exp": 29.0,
+          "load": 14.0,
+          "mask": 0,
+          "mass_cast": 1.0,
+          "mass_update": 0,
+          "max": 21.0,
+          "phase": 15.0,
+          "previous_pv": 15.0,
+          "sum1": 7.0,
+          "sum2": 16.0,
+          "unpack": 9.0
+        },
+        "bitwise": true,
+        "empty_zero": 282,
+        "flags": true,
+        "n": 2112,
+        "raw_median": {
+          "affine": 23.0,
+          "coeff": 4.0,
+          "empty": 1.0,
+          "encode_issue": 8.0,
+          "exp": 30.0,
+          "load": 15.0,
+          "mask": 1.0,
+          "mass_cast": 2.0,
+          "mass_update": 1.0,
+          "max": 22.0,
+          "phase": 16.0,
+          "previous_pv": 16.0,
+          "sum1": 8.0,
+          "sum2": 17.0,
+          "unpack": 10.0
+        }
+      },
+      "wide": {
+        "adjusted": {
+          "affine": 20.5,
+          "coeff": 3.0,
+          "empty": 0,
+          "encode_issue": 7.0,
+          "exp": 29.0,
+          "load": 21.0,
+          "mask": 0,
+          "mass_cast": 1.0,
+          "mass_update": 0,
+          "max": 24.0,
+          "phase": 0,
+          "previous_pv": 16.5,
+          "sum1": 11.0,
+          "sum2": 13.0,
+          "unpack": 0
+        },
+        "bitwise": true,
+        "empty_zero": 315,
+        "flags": true,
+        "n": 2112,
+        "raw_median": {
+          "affine": 21.5,
+          "coeff": 4.0,
+          "empty": 1.0,
+          "encode_issue": 8.0,
+          "exp": 30.0,
+          "load": 22.0,
+          "mask": 1.0,
+          "mass_cast": 2.0,
+          "mass_update": 1.0,
+          "max": 25.0,
+          "phase": 1.0,
+          "previous_pv": 17.5,
+          "sum1": 12.0,
+          "sum2": 14.0,
+          "unpack": 1.0
+        }
+      }
+    }
+  },
+  "source": "972fa5df17249228e1cc06ab6521a3e0eb7e758a7e43bf51ca8c6c37d106c225"
+}

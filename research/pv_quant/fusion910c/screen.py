@@ -129,8 +129,8 @@ def prepare(args):
         item["same_as_b"] = torch.equal(verified[variant], verified["pv8"])
         item["diff_from_b"] = err(verified[variant], verified["pv8"])
 """ + hook)
-    if any({"compact","writefirst","rows2","rows4","rows6","rows16","rows32","rows64"} &
-           set(name.split("+")) for name in args.names):
+    if any(token in {"compact","writefirst","premerge","postmerge","presum","postsum"}
+           or token.startswith(("rows","pad","limit")) for name in args.names for token in name.split("+")):
         assert args.export and not probes
         target = stage / "sweep_device.py"
         run.replace(target, '                if case == "normal":', """
@@ -138,6 +138,10 @@ def prepare(args):
                 details[name]["bits"]=_digest(result.contiguous().view(torch.uint8).numpy().tobytes()).hexdigest()
                 details[name]["mask_bits"]=_digest(flags.contiguous().view(torch.uint8).numpy().tobytes()).hexdigest()
                 if case == "normal":""")
+    if any("limit68" in name.split("+") for name in args.names):
+        import upper_mass
+        assert len(args.names)==2 and args.names[1]==args.names[0]+"+limit68"
+        upper_mass.install_sweep(run,stage/"sweep_device.py")
     cfg["device_source"] = run.digest(stage / "sweep_device.py")
     (stage / "sweep.json").write_text(json.dumps(cfg))
     return root

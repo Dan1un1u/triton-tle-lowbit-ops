@@ -15,7 +15,7 @@ BUILD = "c8-paged-int8-pv-build-v12"
 
 def safe_recipe(recipe):
     items=recipe.split("+")
-    if any(k.startswith("rows") or k in ("compact","writefirst") for k in items):
+    if any(k.startswith(("rows","pad","limit")) or k in ("compact","writefirst","premerge","postmerge","presum","postsum") for k in items):
         raise ValueError("Wide scheduling ablations remain replay-only")
     if "no-" in recipe or set(items).intersection({"fastsum","cp","wide"}):
         raise ValueError("Replay-only diagnostic, unsafe denominator, or different QK format")
