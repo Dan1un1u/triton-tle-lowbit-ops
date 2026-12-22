@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+# Use one private evidence directory and a single physical card per A/B.
+set -euo pipefail
+umask 077
+export PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+: "${D:?Create and export a private evidence directory}"
+: "${A:?Set the immutable A assets root}"
+: "${BOARD:?Choose one free physical board}"
+[[ $D != *$'\n'* && $A != *$'\n'* ]]
+
+F=$(dirname "$(realpath "$0")")
+B=$(realpath -e "$F/../protected910c")
+D=$(realpath -e "$D")
+A=$(realpath -e "$A")
+[[ $BOARD =~ ^[0-7]$ && -d "$D" && -d "$A" && "$D" != "$A" && "$D" != / ]]
+cd "$D"
+# Never switch boards or source trees inside a run directory.
+if [[ -s board ]]; then
+    [[ $(cat board) == "$BOARD:$F:$A" ]]
+else
+    (set -o noclobber; echo "$BOARD:$F:$A" > board)
+fi
+base=(--board "$BOARD" --output "$D" --assets "$A" --anchors b)
+die=(--board "$BOARD" --ready --export --edge-pack "$D/edge")
+r7=r7+den+center+native+prefix
+mixed=qfour+$r7
+score=wide+$r7
+
+# No tailing of unfinished output. Use paths only after exit and file validation.
+evidence() {
+    local tag=$1 marker=$2 suffix=$3
+    shift 3
+    [[ $tag =~ ^[A-Za-z0-9_-]+$ ]]
+    [[ ! -e $tag.log && ! -e $tag.path ]]
+    "$@" | tee "$tag.log"
+    local pointer
+    pointer=$(awk -v key="$marker" '$1==key{print $2}' "$tag.log")
+    [[ -n "$pointer" && -s "$pointer$suffix" ]]
+    if [[ $marker == STAGED ]]; then
+        echo "$pointer" > "$tag.path"
+    else
+        echo "$pointer$suffix" > "$tag.path"
+    fi
+}
+# The replay supplies actual binaries and device results, not just source flags.
+replay() {
+    local tag=$1 shape=$2
+    shift 2
+    evidence "$tag" STAGED /c8-paged-int8-pv-replay-v11/report.json \
+        python3 "$F/screen.py" "$(cat "b$shape.path")" "$@" "${die[@]}"
+}
+study() {
+    local tag=$1
+    shift
+    evidence "$tag" PAIRED /c8-result.json python3 "$F/study.py" \
+        --board "$BOARD" --assets "$A" --tail "$(cat b32768.path)" --mid "$(cat b16384.path)" "$@"
+}
+# Match the two verified pilots to a live, fully compared graph on this board.
+require_writers() {
+    test -s verify.path
+    python3 -B - "$F" "$BOARD" <<'PY'
+import sys
+from pathlib import Path
+if not __debug__:
+    sys.exit("Assertions required")
+sys.path.insert(0,sys.argv[1])
+from numeric_audit import writers, digest
+from score import pointer
+root=Path.cwd()
+report=writers(root,"verify",pointer(root,"value"),pointer(root,"token"))
+assert report["board"] == int(sys.argv[2])
+assert report["token"]["independent_reference"] == digest(Path(sys.argv[1])/"token_verify.py")
+assert report["token"]["digest"] == digest(Path(sys.argv[1])/"token_runtime.py")
+assert report["value"]["variant"] == "128_0"
+PY
+}
+
+# Alternate score layouts and incremental exact writers.
+variant() {
+    case "$1" in
+        base) args=() ;;
+        narrow_io)
+            variant narrow
+            args+=(--value-writer "$(cat value.path)" 128_0 --token-writer "$(cat token.path)") ;;
+        narrow) args=(--variant "$(cat mix32.path)" "$mixed" --mid-variant "$(cat mix16.path)" "$r7"
+            --keep-orbit 15 32 34 36 --slots) ;;
+        wide|values|both)
+            args=(--mid-variant "$(cat mix16.path)" "$r7"
+                --fp16-scores "$(cat wide24.path)" "$(cat wide32.path)"
+                --keep-orbit 15 32 34 36 --slots)
+            if [[ $1 == values || $1 == both ]]; then
+                args+=(--value-writer "$(cat value.path)" 128_0)
+            fi
+            if [[ $1 == both ]]; then
+                args+=(--token-writer "$(cat token.path)")
+            fi ;;
+        *) echo "Unknown variant $1" >&2; exit 2 ;;
+    esac
+}
+
+case "$1" in
+    anchors)
+        python3 "$F/campaign.py" anchors "${base[@]}" --profile --prefix b
+        mkdir edge
+        bash "$F/build_edges.sh" "$D/edge"
+        ;;
+    replay)
+        replay mix16 16384 "$r7" --rounds 60 --profile
+        replay mix32 32768 qfour "$mixed" --rounds 72 --profile --vendor
+        replay wide24 24576 "$mixed" "$score" --rounds 56 --wide-source "$(cat b16384.path)"
+        replay wide32 32768 "$mixed" "$score" --rounds 56 --profile --vendor --wide-source "$(cat b16384.path)"
+        python3 "$F/panel.py" --dir "$D" --save panel.json mix16 mix32 wide24 wide32
+        ;;
+    bf)
+        evidence "$2" RESULT "" python3 "$B/bf16_recall.py" --board "$BOARD" --private --timing
+        ;;
+    timing|profile|witness)
+        variant "$2"
+        if [[ $2 == both || $2 == narrow_io ]]; then require_writers; fi
+        case "$1" in
+            timing) study "$3" "${args[@]}" --free ;;
+            profile)
+                study "$3" "${args[@]}" --trace-only
+                python3 "$F/device_report.py" "$(dirname "$(cat "$3.path")")" --save "$3.json"
+                ;;
+            witness)
+                study "$3" "${args[@]}" --part old:0:0:1 --parts-shadow --witness
+                python3 "$F/reference.py" "$(dirname "$(cat "$3.path")")" --workers 8 --threads 2
+                ;;
+        esac
+        ;;
+    writers)
+        source_files=$(dirname "$(dirname "$(dirname "$(cat "$2.path")")")")/w8a8-input
+        test -s "$source_files/c8_prefill_source.py"
+        mkdir writers
+        bash "$F/build_values.sh" "$D/writers"
+        bash "$F/build_token.sh" "$D/writers"
+        for tag in value token; do
+            evidence "$tag" RESULT "" python3 "$F/probe_$tag.py" --board "$BOARD" \
+                "$(cat b32768.path)" "$source_files" "$D/writers"
+        done
+        variant both
+        study verify "${args[@]}" --part old:0:0:1 --arms guard --check-tokens
+        ;;
+    make_extra)
+        : "${FLOAT_MODEL:?Choose the local tokenizer directory from the BF16 checkpoint}"
+        image=local/flagos-qwen3-int8:ascend-flagtree-2507
+        [[ $(docker image inspect --format '{{.Id}}' "$image") == sha256:30420ed54a8846e18309d73d09fd14e7319660d12660a576689999cae0c0c95a ]]
+        test -s "$FLOAT_MODEL/tokenizer.json"
+        mkdir "$D/extra"
+        docker run --rm --runtime=runc --network none --pull=never --ipc private --cpus 4 \
+            -e TORCH_DEVICE_BACKEND_AUTOLOAD=0 -e OPENBLAS_NUM_THREADS=1 -e OMP_NUM_THREADS=1 \
+            -e TOKENIZERS_PARALLELISM=false -v "$F:/src:ro" -v "$A/records1:/assets:ro" \
+            -v "$B:/generator:ro" -v "$D/extra:/out:rw" -v "$FLOAT_MODEL:/models/float:ro" \
+            --entrypoint /bin/bash "$image" -c '
+                set -eo pipefail
+                source /usr/local/Ascend/cann-9.0.0/set_env.sh
+                export PYTHONPATH=/opt/flagos-flagtree:/src:$PYTHONPATH
+                python3 -B /src/seeded.py /assets /generator /out'
+        for seed in 2026122500 2026123000; do
+            for key in native1 keyScale1 vcal1; do ln -s "$A/$key" "$D/extra/$seed/$key"; done
+            for ctx in 16384 24576 32768; do ln -s "$D/b$ctx.path" "$D/extra/$seed/b$ctx.path"; done
+        done
+        ;;
+    extra)
+        require_writers
+        for seed in 2026122500 2026123000; do
+            dest="$D/extra/$seed"
+            params=(--board "$BOARD" --output "$dest" --assets "$dest" --anchors b --sets records)
+            python3 "$F/campaign.py" native "${params[@]}" --prefix n
+            for arm in fused retained; do
+                mode=paired
+                if [[ "$arm" == fused ]]; then variant both; else variant narrow_io; mode=guard; fi
+                opts=$(python3 -c 'import sys,shlex; print(shlex.join(sys.argv[1:]))' "${args[@]}")
+                python3 "$F/campaign.py" "$mode" "${params[@]}" --prefix "$arm" --flags="$opts"
+                python3 "$F/score.py" --board "$BOARD" --output "$dest" --prefix "$arm" \
+                    --sets records --save "$dest/$arm-summary.json"
+            done
+        done
+        ;;
+    native)
+        python3 "$F/campaign.py" native "${base[@]}" --prefix n
+        ;;
+    score)
+        controls=()
+        case "$2" in
+            sync) mode=paired; args=() ;;
+            orig) mode=original; args=(); controls=(--original) ;;
+            final) mode=guard; variant narrow ;;
+            wide) mode=guard; variant wide ;;
+            fused) require_writers; mode=paired; variant both ;;
+            retained) require_writers; mode=guard; variant narrow_io ;;
+            *) echo "Unknown arm $2" >&2; exit 2 ;;
+        esac
+        opts=$(python3 -c 'import sys,shlex; print(shlex.join(sys.argv[1:]))' "${args[@]}")
+        python3 "$F/campaign.py" "$mode" "${base[@]}" --prefix "$2" --flags="$opts"
+        python3 "$F/score.py" --board "$BOARD" --output "$D" --prefix "$2" \
+            --save "$2-summary.json" "${controls[@]}"
+        ;;
+    *) echo 'See README.md for stages' >&2; exit 2 ;;
+esac

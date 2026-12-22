@@ -38,19 +38,68 @@ def tables(groups, comparisons):
     return metrics
 
 
-def stratified(groups,m,ref,n=5000):
+def squad_clusters(folder):
+    trials = read(pointer(folder,"n-squad"))["tasks"]
+    assert all(len(x["length_bin"]) >= 16 for x in trials)
+    groups = {z["input_sha"]:z["length_bin"][:16] for z in trials}
+    assert len(groups)==len(trials) and 1<len(set(groups.values()))<len(groups)
+    return groups
+
+
+def cluster_units(items,cluster):
+    grouped={}
+    for k in sorted(items):
+        value,count=grouped.get(cluster[k],(0,0))
+        grouped[cluster[k]]=(value+items[k],count+1)
+    return list(grouped.values())
+
+
+def resample_groups(units,rng):
+    # Draw documents uniformly with replacement. A selected source contributes
+    # *all* its questions each time. Reweight by the resulting question count.
+    sums,counts=zip(*rng.choices(units,k=len(units)))
+    return sum(sums)/sum(counts)
+
+
+def by_source(groups,comparisons,cluster,n=5000):
+    rows=groups["squad"]
+    keys=sorted(rows["native"])
+    assert keys and set(keys)<=set(cluster)
+    sources=Counter(cluster[k] for k in keys)
+    out=dict(documents=len(sources),questions=len(keys),largest=max(sources.values()),
+             stratified={},squad={})
+    for m,ref in comparisons:
+        name=f"{m}_minus_{ref}"
+        out["stratified"][name]=stratified(groups,m,ref,n,cluster)
+        out["squad"][name]={}
+        for field in ("correct","token_f1"):
+            delta={k:100*(rows[m][k][field]-rows[ref][k][field]) for k in keys}
+            units=cluster_units(delta,cluster)
+            rng=random.Random(3911)
+            draw=sorted(resample_groups(units,rng) for _ in range(n))
+            out["squad"][name][field]=dict(pp=fmean(delta.values()),
+                interval=[draw[int(.025*n)],draw[int(.975*n)-1]])
+    return out
+
+
+def stratified(groups,m,ref,n=5000,cluster=None):
     # Each request is one unit, including a document with eight fields.
     changes=[]
+    squad_index=None
     for ds,rows in groups.items():
         assert set(rows[m])==set(rows[ref])
         a=[rows[m][k]["correct"]-rows[ref][k]["correct"] for k in sorted(rows[m])]
+        if cluster and ds=="squad":
+            squad_index=len(changes)
+            units=cluster_units(dict(zip(sorted(rows[m]),a)),cluster)
         changes.append(a)
     rng=random.Random(881)
     totals=[len(a) for a in changes]
     macro=[]
     pooled=[]
     for _ in range(n):
-        sums=[sum(rng.choices(a,k=len(a))) for a in changes]
+        sums=[len(a)*resample_groups(units,rng) if j==squad_index
+              else sum(rng.choices(a,k=len(a))) for j,a in enumerate(changes)]
         macro.append(fmean(t/k for t,k in zip(sums,totals))*100)
         pooled.append(sum(sums)*100/sum(totals))
     def ci(v):
@@ -120,6 +169,8 @@ def collect(folder,board,labels,sets):
                     rows[name][k]=score(trial["guard"],ds)
                     if name=="sync":
                         rows.setdefault("C8_A",{})[k]=score(trial["frozen"],ds)
+                    if name=="fused" and "frozen" in trial:
+                        rows.setdefault("C8_writer",{})[k]=score(trial["frozen"],ds)
             assert set(rows[name])==ids
     assert len(identities)==1
     return groups,configs,seen_dev,refs
@@ -150,10 +201,12 @@ def main():
     arms=list(next(iter(groups.values())))
     comparisons=[(m,"native") for m in arms if m!="native"]
     for m,ref in [("sync","C8_A"),("sync","orig"),("final","sync"),("wide","final"),
-                  ("wide","C8_A"),("final","C8_A"),("fused","wide")]:
+                  ("wide","C8_A"),("final","C8_A"),("fused","wide"),("fused","C8_writer"),("fused","retained"),("retained","C8_writer")]:
         if m in arms and ref in arms:
             comparisons.append((m,ref))
     report=analyze(groups,comparisons)
+    if "squad" in groups:
+        report["by_source"]=by_source(groups,comparisons,squad_clusters(args.output))
     print("ALL",report["exact"],flush=True)
     if pilot:
         # The early table-only pilot used 16 questions per stratum. Never count

@@ -182,6 +182,10 @@ def audit(args):
                         assert z[m]["graph_replays"]==127
                         if m=="guard":
                             assert z[m]["calls"]==[144,144]
+                            policy=pv.get("fusion_policy",{})
+                            expected=len(set(pv["float_layers"]+policy.get("extra_fp",[])))
+                            expected=3*expected if not pv.get("float_mid") else 2*expected+48
+                            assert z[m]["floating_calls"]==[expected]*2
                     pack=rows.setdefault(k,{"native":score(stock[k],ds)})
                     pack["guard" if source==args.prefix else "static_B"]=score(z["guard"],ds)
                     if "frozen" in z and "c8_table" not in pack:

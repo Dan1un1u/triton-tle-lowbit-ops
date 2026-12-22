@@ -66,6 +66,48 @@ class Dispatch(unittest.TestCase):
         values=[81934062,2026122100,*seeded.SEEDS]
         self.assertTrue(all(abs(a-b) >= 216 for i,a in enumerate(values) for b in values[i+1:]))
 
+    def test_profile_writer(self):
+        steps=[(i,2,"fusion_token_32","0") for i in range(48)]
+        self.assertEqual(device_report.writer_profile(steps,False,True)["total_us"],96)
+        with self.assertRaises(AssertionError):
+            device_report.writer_profile(steps,False,None)
+        with self.assertRaises(AssertionError):
+            device_report.writer_profile(steps[:-1],False,True)
+
+    def test_clustered_intervals(self):
+        import quality_matrix as qa
+        # Repetition within a source does not create new independent articles.
+        clusters = {"a":0, "b":0, "c":1}
+        delta = {"a":1, "b":1, "c":-1}
+        self.assertEqual(qa.cluster_units(delta,clusters),[(2,2),(-1,1)])
+        rows = {"squad":{m:{k:{"correct":int(z==sign),"token_f1":int(z==sign)}
+                                 for k,z in delta.items()}
+                         for m,sign in [("native",-1),("test",1)]}}
+        stats=qa.by_source(rows,[("test","native")],clusters,500)
+        self.assertEqual(stats["documents"],2)
+        self.assertEqual(stats["squad"]["test_minus_native"]["correct"]["interval"],[-100,100])
+        self.assertAlmostEqual(stats["stratified"]["test_minus_native"]["macro_pp"],100/3)
+
+    def test_pair_same_document(self):
+        import replication
+        old = {"native":{"a":{"correct":0}, "b":{"correct":1}},
+               "wide":{"a":{"correct":1}, "b":{"correct":1}}}
+        new = {"native":{"a":{"correct":0}, "b":{"correct":0}},
+               "fused":{"a":{"correct":0}, "b":{"correct":0}}}
+        report = replication.repeated({"task":old}, {"task":new}, "fused", set())
+        self.assertEqual(report["requests"], 2)
+        self.assertEqual(report["tasks"]["task"]["correct"]["native"], .25)
+        self.assertEqual(report["tasks"]["task"]["correct"]["fusion"], .5)
+        self.assertEqual(report["differences"]["macro_pp"], 25)
+        self.assertEqual(report["tasks"]["task"]["fusion_correctness_changes"],2)
+
+    def test_do_not_pool_different_pv(self):
+        import replication
+        a = dict(fp16=True, calibration="static", value=None, token=None, variants={"q":1})
+        self.assertEqual(replication.same_policy(a,dict(a,value="a")), ["value"])
+        with self.assertRaises(AssertionError):
+            replication.same_policy(a,dict(a,variants={"q":2}))
+
     def test_route(self):
         cfg=plan()
         self.assertEqual(timing.proof(trial("guard",cfg),cfg,"guard","yes"),

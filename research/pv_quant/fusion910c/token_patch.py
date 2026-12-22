@@ -35,16 +35,44 @@ def install(m,stage,bench,cfg,study):
     shutil.copyfile(HERE/"token_runtime.py",stage/"token_runtime.py")
     assert m.digest(stage/"c8_logical_pages.py")=="f375eb85c59c7d822db385cdee83c80d93ea816e413d819ce634681301a618f2"
     overlay=stage/"c8_vllm_overlay.py"
+    # C8 captures several graphs. Only "down" is replayed for both arms.
+    # Bind just that capture, and leave the initialization graphs untouched.
+    trigger="""        down.enabled = True
+        try:
+            used_bytes = runner.capture_model()
+            capture = model.concrete_aclgraph_entries"""
+    m.replace_once(bench,trigger,"""        down.enabled = True
+        import token_runtime
+        assert not token_runtime.captures
+        token_runtime.down_capture = True
+        try:
+            try:
+                used_bytes = runner.capture_model()
+            finally:
+                token_runtime.down_capture = False
+            assert len(token_runtime.captures) == 48, len(token_runtime.captures)
+            capture = model.concrete_aclgraph_entries""")
+    if study.check_tokens:
+        shutil.copyfile(HERE/"token_verify.py",stage/"token_verify.py")
+        record["independent_reference"]=m.digest(stage/"token_verify.py")
+        m.replace_once(bench,"        token_runtime.down_capture = True",
+                       "        token_runtime.reserve(self.flagos_c8.states)\n        token_runtime.down_capture = True")
     body="""            import token_runtime
-            token_runtime.write(state,key,value,slot,INPUT_TOKENS,PAGE)"""
+            if getattr(token_runtime, "down_capture", False):
+                token_runtime.write(state,key,value,slot,INPUT_TOKENS,PAGE)"""
     if study.check_tokens:
         body+="""
-            token_runtime.duplicate(state,key,value,slot,INPUT_TOKENS,PAGE)"""
+                token_runtime.duplicate(state,key,value,slot,INPUT_TOKENS,PAGE)"""
+    body+="""
+            else:
+                state.write((key, value), slot)"""
     m.replace_once(overlay,"            state.write((key, value), slot)",body)
     k="    def flagos_qk_heads_verify(self):"
     m.replace_once(bench,k,'''    def flagos_token_prep(self):
         import token_runtime
-        return token_runtime.prepare()
+        import torch
+        with torch.inference_mode():
+            return dict(rank=self.rank,ready=token_runtime.prepare())
     def flagos_token_proof(self):
         import token_runtime
         rec=token_runtime.proof()
@@ -54,8 +82,8 @@ def install(m,stage,bench,cfg,study):
 \n'''+k)
     if study.check_tokens:
         # Clear the final page after warmup, before the 127 dynamic updates.
-        k='    checked = run(candidate, "rope-real-reference", True)'
-        m.replace_once(bench,k,'    assert get_workers(engine,"flagos_token_prep")==[True,True]\n'+k)
+        k='    checked = run(candidate, "decode-host-argument-reference")'
+        m.replace_once(bench,k,'    assert all(w["ready"] for w in get_workers(engine,"flagos_token_prep"))\n'+k)
     k='    report["arg_reference_token_sha256"] = checked["output_token_sha256"]'
     m.replace_once(bench,k,k+'''
     tested = sorted(get_workers(engine,"flagos_token_proof"),key=lambda x:x["rank"])

@@ -99,6 +99,17 @@ def breakdown(rows,prefill):
                 prefill_main_us=ids)
 
 
+def writer_profile(rows, prefill, candidate):
+    legacy, new = (("write_c8_prefill_from_qkv","fusion_value_") if prefill
+                   else ("update_logical_kv","fusion_token_"))
+    selected=[(n,t) for _,t,n,_ in rows if n.startswith((legacy,new))]
+    assert len(selected)==48, collections.Counter(n for n,_ in selected)
+    expect=new if candidate else legacy
+    assert all(name.startswith(expect) for name,_ in selected)
+    return dict(names=sorted({n for n,_ in selected}), calls=len(selected),
+                total_us=sum(t for _,t in selected), median_us=median(t for _,t in selected))
+
+
 def report(path):
     evidence=json.loads((path/"c8-result.json").read_bytes())
     assert evidence["completed"] and evidence["pv"]["trace_only"] and not evidence["samples"]
@@ -108,15 +119,22 @@ def report(path):
         p,=(d for d in trace["prefill"] if d["rank"]==rank)
         part,=p["chunks"]
         assert part["tokens"]==32768
-        item=breakdown(load_csv(path/"prefill-traces"/f"rank{rank}"/"chunk1"),True)
+        kernels=load_csv(path/"prefill-traces"/f"rank{rank}"/"chunk1")
+        item=breakdown(kernels,True)
+        item["writer"]=writer_profile(kernels,True,evidence["pv"].get("value_writer"))
         item["event_ms"]=part["device_ms"]
         dec,=(d for d in trace["decode"] if d["rank"]==rank)
         assert len(dec["steps"])==127
         obs=[s for s in dec["steps"] if s["step"] not in SAMPLED]
         de={k:median(s[k] for s in obs if s[k] is not None) for k in (
             "device_step_ms","worker_execute_us","worker_sample_us","device_inter_step_ms")}
-        de["sampled"]=[breakdown(load_csv(
-            path/"traces"/"optimized"/f"rank{rank}"/f"step{step}"),False) for step in SAMPLED]
+        de["sampled"]=[]
+        for step in SAMPLED:
+            kernels=load_csv(path/"traces"/"optimized"/f"rank{rank}"/f"step{step}")
+            info=breakdown(kernels,False)
+            info["writer"]=writer_profile(kernels,False,evidence["pv"].get("token_writer"))
+            de["sampled"].append(info)
+        de["median_writer_us"]=median(t["writer"]["total_us"] for t in de["sampled"])
         de["median_op_us"]={k:median(t["by_op_us"][k] for t in de["sampled"])
                             for k in de["sampled"][0]["by_op_us"]}
         result["ranks"].append(dict(rank=rank,prefill=item,decode=de))

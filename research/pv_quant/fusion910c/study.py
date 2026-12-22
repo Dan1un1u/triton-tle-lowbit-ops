@@ -61,12 +61,13 @@ def configure(m, stage, args, cfg, study):
     if study.variant or study.mid_variant or study.extra_fp or study.keep_orbit:
         import dispatch
         dispatch.install(m,stage,bench,args,cfg,study)
-    if study.token_writer:
-        import token_patch
-        token_patch.install(m,stage,bench,cfg,study)
+    # Validate the frozen overlay before binding the Decode writer.
     if study.value_writer:
         import value_patch
         value_patch.install(m,stage,bench,cfg,study)
+    if study.token_writer:
+        import token_patch
+        token_patch.install(m,stage,bench,cfg,study)
     if study.decode_writer:
         import decode_capture
         decode_capture.install(m,stage,bench,cfg,study)
