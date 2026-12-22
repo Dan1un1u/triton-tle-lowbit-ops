@@ -83,6 +83,9 @@ def configure(m, stage, args, cfg, study):
     if study.reduction:
         import route_live
         route_live.install(m,stage,bench,study,cfg)
+    if study.gate_probe:
+        import gate_patch
+        gate_patch.install(m,stage,bench,study,cfg)
     if study.route_test:
         import route_patch
         route_patch.probe(m,stage,bench,study,cfg)
@@ -137,7 +140,9 @@ def main():
     ap.add_argument("--reduction",nargs=3,metavar=("KIND","BIN_DIR","MEASUREMENTS"),
                     help="Candidate-only ordered Prefill reduction after real-board checks")
     ap.add_argument("--reduction-check",action="store_true",help="Recheck each layer on a QA request")
+    ap.add_argument("--gate-probe",type=Path,help="Isolated SwiGLU arithmetic controls on identical prefill activations")
     ap.add_argument("--route-range",action="store_true",help="Inspect every unrounded Down contribution")
+    ap.add_argument("--route-fast",type=Path,nargs=2,metavar=("BUILD","PARTS"),help="Verified restore and metadata on this board")
     ap.add_argument("--route-test",type=Path,help="Compare deterministic routing on the same operands")
     ap.add_argument("--localize",action="store_true",help="Inspect layer repeatability on private inputs")
     ap.add_argument("--workload", choices=("forward","reverse"), help="Time 64 diverse 32K inputs")
@@ -162,6 +167,12 @@ def main():
                            or not opts.token_writer or not opts.slots or not opts.fp16_scores
                            or not (opts.free or (opts.part and opts.arms=="guard"))):
         ap.error("Ordered reduction requires both writers on wide scores and verified controls")
+    if opts.gate_probe and (not opts.free or opts.part or not opts.slots or not opts.value_writer or
+                            not opts.token_writer or opts.io_pair or opts.workload or opts.fia or opts.trace_only or
+                            opts.localize or opts.route_test or opts.projected or not opts.fp16_scores or opts.reduction):
+        ap.error("Arithmetic probe is isolated from QA, timing and routing trials")
+    if opts.route_fast and not (opts.route_test or opts.reduction):
+        ap.error("Use --route-fast only with an ordered or pilot request")
     if opts.route_range and not opts.route_test:
         ap.error("Use --route-range with --route-test")
     if opts.localize and opts.route_test:

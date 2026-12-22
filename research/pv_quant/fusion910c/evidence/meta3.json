@@ -1,0 +1,89 @@
+{
+  "binary": "2ad32a846d5ea8de34740c645bcfa83cf5c5c621709c4c2e942349ef3e389cda",
+  "board": 3,
+  "checks": {
+    "apply-bank16": 0,
+    "apply-bank8": 0,
+    "apply-index": 0,
+    "apply-torch": 0,
+    "arrange-index": 0,
+    "arrange-max": 0,
+    "arrange-nd32": 0,
+    "arrange-scatter": 0,
+    "powers": 0,
+    "restore-2": 0,
+    "restore-4": 0,
+    "restore-tle": 0
+  },
+  "completed": true,
+  "failures": {},
+  "source": {
+    "mini_route.py": "e46fe006e8de2ca9075763713f2fbc98a51138673ec9bee798e530dd563d7269",
+    "route_fast.cce": "30a1038cbabad40dff9a1e9a292c48f15cb16c29d10fb8f1717199fbf8a796cb",
+    "route_fast.py": "631ef77207e7258d1de150989e6259e3c1442cca128c25f592fbd27c8cbede50",
+    "route_math.py": "c5aba333b83d82224683312b8a19e13992b82e450d23d0d117f167379dd0cb96",
+    "route_tiles.py": "ba2456cabf783fe1d87ce373c4a2b7c78b8cf29e3b2d70ef226f518da058a291"
+  },
+  "times": {
+    "apply-bank16": {
+      "max_us": 36.10000014305115,
+      "median_us": 29.260000213980675,
+      "min_us": 23.879999294877052
+    },
+    "apply-bank8": {
+      "max_us": 40.98000004887581,
+      "median_us": 37.17000037431717,
+      "min_us": 23.520000278949738
+    },
+    "apply-index": {
+      "max_us": 154.08000349998474,
+      "median_us": 147.63999730348587,
+      "min_us": 135.29999554157257
+    },
+    "apply-torch": {
+      "max_us": 226.99999809265137,
+      "median_us": 221.47000581026077,
+      "min_us": 210.36000549793243
+    },
+    "arrange-index": {
+      "max_us": 4226.840019226074,
+      "median_us": 4221.780061721802,
+      "min_us": 4217.080116271973
+    },
+    "arrange-max": {
+      "max_us": 112.30000108480453,
+      "median_us": 107.56999999284744,
+      "min_us": 102.27999836206436
+    },
+    "arrange-nd32": {
+      "max_us": 1006.9600343704224,
+      "median_us": 996.2599873542786,
+      "min_us": 981.0600280761719
+    },
+    "arrange-scatter": {
+      "max_us": 3667.9201126098633,
+      "median_us": 3612.2699975967407,
+      "min_us": 3600.300073623657
+    },
+    "powers": {
+      "max_us": 19.840000197291374,
+      "median_us": 14.979999978095293,
+      "min_us": 10.099999606609344
+    },
+    "restore-2": {
+      "max_us": 358.5200011730194,
+      "median_us": 355.0200015306473,
+      "min_us": 259.02000069618225
+    },
+    "restore-4": {
+      "max_us": 336.4799916744232,
+      "median_us": 270.73000371456146,
+      "min_us": 262.25998997688293
+    },
+    "restore-tle": {
+      "max_us": 1409.8800420761108,
+      "median_us": 1216.6799902915955,
+      "min_us": 1031.9600105285645
+    }
+  }
+}

@@ -117,7 +117,7 @@ def signature(report):
     reduction={}
     if cfg.get("reduction"):
         z=cfg["reduction"]
-        reduction=dict(reduction=[z["kind"],z["binaries"][z["kind"]],z["worker"],z["audit"]])
+        reduction=dict(reduction=[z["kind"],z["binaries"][z["kind"]],z["worker"],z["runtime"],z["tiles"],z["arithmetic"],z.get("fast",{}),z["audit"]])
     return dict(**reduction,layers=cfg["float_layers"],orbit=policy.get("keep_orbit",[]),
                 extra=policy.get("extra_fp",[]),fp16=policy.get("fp16_scores",False),
                 calibration=cfg["fusion"]["calibration"],

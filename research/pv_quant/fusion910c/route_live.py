@@ -37,7 +37,7 @@ def install(m, stage, bench, study, cfg):
     results = summarize(diag, study.board)
     assert results["binaries"][kind] == PINS[kind]
     assert results["source"] == sha256(diag.read_bytes()).hexdigest()
-    sources = stage_code(m, stage, Path(directory))
+    sources = stage_code(m, stage, Path(directory), study)
     assert results["config"]["fp16"] and cfg["fusion_policy"]["fp16_scores"]
     assert (
         sources["source"]

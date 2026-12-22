@@ -484,6 +484,18 @@ class ReductionControls(unittest.TestCase):
         with self.assertRaises(AssertionError):
             agreement(dict(forward=f,reverse=r))
 
+    def test_parts_selection_rejects_incorrect_outputs(self):
+        from route_patch import select
+        chips={"times":{k:dict(median_us=v) for k,v in (
+            ("arrange-nd32",54),("arrange-index",21),("apply-index",99),
+            ("apply-bank8",90),("restore-4",420),("restore-tle",1201))}}
+        chips["checks"]=dict.fromkeys(chips["times"],0)
+        chips["checks"].update({"powers":0,"arrange-index":4,"apply-bank8":2})
+        self.assertEqual(select(chips),dict(arrange="nd32",apply="index",restore="4"))
+        chips["checks"]["arrange-nd32"]=1
+        with self.assertRaises(ValueError):
+            select(chips)
+
     def test_shifted_bound(self):
         from route_math import BASE_LIMIT, PAD, base_exponent, MAX_SHIFT
         for weight in (0.000005,.0004,.004,.008,.03,1.,100.):

@@ -25,6 +25,7 @@ def trusted(path, pin):
 
 # Alternate lookup manifests are opt-in via an explicit asset root named
 # after the seed. No fallback to a different seed on a primary-manifest mismatch.
+RESERVED = "fd4b0b1996a8ad0b4fb28af4c1705ff6aacc73b79d5305361c04680675225969"
 EXTRA = {
     "2026122500": "449cdc586dd4610f6f5bf510c4be37b324d8023fa136823f72e7aa2873de6cf7",
     "2026123000": "159d05e0c72fa57c5a1c8963177b3acba3f3796d5dda2e6b1068e13ee4245015",
@@ -38,7 +39,11 @@ def select(root, parts):
     for name, block, start, n in parts:
         kind, sub, pin = MANIFESTS[name]
         folder = root / sub
-        if name == "lookup" and root.name in EXTRA:
+        if name == "fresh" and root.name == "reserved692":
+            manifest = trusted(folder / "manifest.json", RESERVED)
+            assert manifest["previous"] == [MANIFESTS[x][2] for x in ("old", "fresh")]
+            assert manifest["sampling"] == "next-unseen-180-512-v1" and manifest["total"] == 692
+        elif name == "lookup" and root.name in EXTRA:
             manifest = trusted(folder / "manifest.json", EXTRA[root.name])
             assert manifest["seed"] == int(root.name) and manifest["primary"] == pin
             assert block >= 2

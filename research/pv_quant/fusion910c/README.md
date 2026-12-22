@@ -180,3 +180,62 @@ run_stage host_pair compareHost forward
 复跑时也可将方向改为 `reverse`。同一进程先检查两臂自由生成的完整输出 token 摘要、两个 rank 的图重放和回退计数。单独采样每步主机参数更新。随后交错执行 16 对固定轨迹，最后对 64 份不同的 32K 输入逐题交替两条路径。每类题各有 8 份先执行 `typed`。在输出的 `compareHost.json` 中查看 `natural.equal_outputs` 和 `natural.saved`。主机提交与设备执行存在重叠，单步更新减少的时间不能直接乘 127 当作整请求收益。
 
 如果两臂自然生成校验不一致，保留失败记录，不能把失败的一轮计入加速比。另用 `run_stage host_stability repeatHost forward` 做诊断。每条输入对两种方式各运行两次，交替两次运行所占的四个位置。报告每种方式内部的分歧率、跨方式的分歧率以及两种方式各自稳定但生成不同的输入数。该诊断不提供发布版性能结论。
+
+## 检查重复生成的分歧
+
+先完成 `writers`。这组操作完全在新的私有目录中执行。冻结 C8、原生 W8A8、两条研究分支的源码和二进制保持不变。代码只选择 Prefill 的 32K Down，Decode 保持原图。这项实验独立于上面的 PV 主结果。
+
+```bash
+run_stage route_localize
+run_stage route_build
+run_stage route_probe
+```
+
+- `route_localize` 使用四组任务中第一份按摘要选出的查找题，各跑三次原始 C8 加 A 表和融合版，顺序为融合、原始、原始、融合、融合、原始。记录两 rank 上第 0、1、2、47 层的输入和输出指纹。在第 0、2 层拿原始缓冲原地重放两次，只把第一次的输出送给模型。含同步、回读和 CPU 检查，不能用于计时。
+- `route_build` 只在容器内编译。复用原来的 Cube 分块、调度、Fixpipe 和编译器 IR，替换 Vector 写回最后一步。脚本检查原始文件、二进制和重新编译结果。需要原冻结目录下的 `profile-32k-prefill-down-fp16-handoff-build-v1`。
+- `route_probe` 在同一请求的 0、2、20、47 层分别比较 4 种归并。每个 rank 和层遍历全部 24 种运行次序。计时从清零与准备路由元数据开始，覆盖 Down 主核、归并和输出 BF16。重放只用相同的当前层输入，候选输出不回灌模型。汇总时先按每层、每 rank 求中位数，再对 8 组取中位数。
+
+再运行 `run_stage route_range`。这一步读回两 rank 全 48 层每个 token 的全部 8 个专家贡献极值。聚合结果为 `$D/route_range.json`。上面的 `route_probe` 只量四个代表层，`route_range` 则查大值并验证界限。两者都不需要把实机激活复制出服务器。
+
+```bash
+# 可选研究，另开进程并保留正式 Attention 配置。
+run_stage route_parts
+run_stage route_fast_probe
+run_stage route_check reduce_fast
+run_stage bf ordBefore
+run_stage timing reduce_fast ordTrial
+run_stage bf ordAfter
+python3 "$F/release.py" --board "$BOARD" --output "$D" --baselines ordBefore ordAfter \
+  --runs ordTrial --save "$D/ordered-timing.json"
+run_stage documents reduce_fast ordF forward
+run_stage documents reduce_fast ordR reverse
+python3 "$F/workload_audit.py" --output "$D" --board "$BOARD" --native-root "$D" \
+  --bf16 refF refR --fused vtF vtR --ordered ordF ordR --save "$D/ordered-documents.json"
+```
+
+先运行 `route_parts`，在同一份路由数据上验证并比较每个阶段的实现。只有所有值逐码相等的实现才能参与选择。用各阶段的中位时延选出配置后，`route_fast_probe` 在真实模型中重新测试完整的归并。
+
+`reduce_scaled` 使用原始逐 token 方案。`reduce_tree` 和 `reduce_pair` 也可用相同命令，标签需随之更改。每项实验在本地配置中保留原始 Down 二进制及替代二进制的摘要。控制臂、影子臂仍断言原来的摘要，候选臂的每个 rank 必须看到 48 次替代归并。独立的 `route_check` 对四组任务各选一份输入，逐层检查重放以及按 127 个 token 的间隔轮换抽查 PyTorch 对拍。验证进程包含额外的清零、归并和 CPU 拷贝，不能计入性能。
+
+## 独立的 692 道短答题
+
+在运行 `writers` 后，用同一块板复核原生 W8A8 和已锁定配置 `92dcef4273f5891e`。这批题只用于报告，不能据此选择层号、表和实现。运行目录需要新的子目录 `reserved692`。
+
+```bash
+: "${FLOAT_MODEL:?Use the local BF16 directory containing tokenizer.json}"
+export FLOAT_MODEL
+run_stage reserve
+run_stage reserved
+```
+
+[选题脚本](build_unseen.py)沿用 A 的 `fresh1/src` 生成器、本地 `qa_public` 语料、原始 32K 拼接及解析方式。先核对 `qa32` 和 `fresh1` 共 2,048 个已用输入。去掉重复题目后，选择剩余全部 180 道 SQuAD 和原顺序的后续 512 道 HotpotQA。检查题目 ID、归一化文本、整段 token 摘要与原两批的重复情况。SQuAD 目标段不同，仍可能共用文章或干扰材料。输出 `$D/reserved692/heldout.json`，包括原生与候选逐题配对的差值及按文章重抽样的敏感性检查。
+
+## 独立排查第 47 层 SwiGLU
+
+```bash
+# 在完整仓库内可直接定位源文件。若只复制研究目录，需另设 GATE_SOURCE。
+run_stage gate_build
+run_stage gate_probe
+```
+
+`GATE_SOURCE` 指向 [C8 冻结源码](../../../backends/ascend_910c/replay/c8-prefill-swiglu-pipeline-v1/kernels/swiglu_band.cce)。只在私有目录生成三个算术变体，构建后核对二进制。沿用原 C8 的所有入口检查。在 Orbit 和融合版各进行 6 次完整固定轨迹的过程中，保留第 47 层原版实际输入，回放同一组路由和 8 个专家分组。对照原倒数、直接除法、倒数一次牛顿修正、另加峰值倒数修正。每个 rank 都必须先逐位重现原版量化码与尺度。对拍按全部行、小样本当前舍入顺序、小样本旧舍入顺序分别报告，输出 `$D/gate_test.json`。变体只在影子调用中运行，不传给 Down，也不用这次进程计算整模加速比。

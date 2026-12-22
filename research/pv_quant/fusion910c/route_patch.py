@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import shutil
+import json
 
 from workload import LOADER, stage_prompts
 
@@ -30,7 +31,53 @@ TIMING = """
 """
 
 
-def stage_code(m, stage, root):
+def select(parts):
+    policy = {}
+    for field, values in (
+        ("arrange", ("max", "nd32", "index", "scatter")),
+        ("apply", ("index", "bank16", "bank8", "torch")),
+        ("restore", ("2", "4", "tle")),
+    ):
+        options = {}
+        for option in values:
+            name = field + "-" + option
+            if name in parts["times"] and parts["checks"][name] == 0:
+                us = parts["times"][name]["median_us"]
+                assert 0 < us < 1.0e6
+                options[option] = us
+        if not options:
+            raise ValueError("No verified implementation of " + field)
+        policy[field] = min(options, key=options.get)
+    assert parts["checks"]["powers"] == 0
+    return policy
+
+
+def plan(m, stage, study):
+    if not study.route_fast:
+        return {}
+    build, trial = study.route_fast
+    rec = json.loads(trial.read_bytes())
+    assert rec["completed"] and rec["board"] == study.board
+    for name in (
+        "route_tiles.py",
+        "route_fast.py",
+        "route_math.py",
+        "route_fast.cce",
+        "mini_route.py",
+    ):
+        assert rec["source"][name] == m.digest(HERE / name)
+    assert rec["binary"] == m.digest(build / "route_fast.o")
+    shutil.copyfile(build / "route_fast.o", stage / "route_fast.o")
+    shutil.copyfile(HERE / "route_fast.py", stage / "route_fast.py")
+    return dict(
+        **select(rec),
+        runtime=m.digest(stage / "route_fast.py"),
+        binary=rec["binary"],
+        pilot=m.digest(trial),
+    )
+
+
+def stage_code(m, stage, root, study):
     assert (
         m.digest(stage / "tle_moe_runtime.py")
         == "2a8c43a2b6e94a402df596ad40568b667d77a7d5752bb0e79fd58d808dc31e33"
@@ -44,19 +91,25 @@ def stage_code(m, stage, root):
         src = root / (k + ".o")
         assert m.digest(src) == sha
         shutil.copyfile(src, stage / ("route-" + k + ".o"))
-    (stage / "route_pins.py").write_text("BINARIES=" + repr(PINS) + "\n")
+    params = plan(m, stage, study)
+    (stage / "route_pins.py").write_text(
+        "BINARIES=" + repr(PINS) + "\nFAST=" + repr(params) + "\n"
+    )
     shutil.copyfile(HERE / "ordered_down.py", stage / "ordered_down.py")
+    shutil.copyfile(HERE / "route_tiles.py", stage / "route_tiles.py")
     shutil.copyfile(HERE / "route_math.py", stage / "route_math.py")
     return dict(
         binaries=PINS,
+        fast=params,
         source=m.digest(root / "route_store.cce"),
         runtime=m.digest(stage / "ordered_down.py"),
         arithmetic=m.digest(stage / "route_math.py"),
+        tiles=m.digest(stage / "route_tiles.py"),
     )
 
 
 def probe(m, stage, bench, study, cfg):
-    cfg["ordered_probe"] = stage_code(m, stage, study.route_test)
+    cfg["ordered_probe"] = stage_code(m, stage, study.route_test, study)
     src = "route_range.py" if study.route_range else "route_probe.py"
     shutil.copyfile(HERE / src, stage / "route_probe.py")
     cfg["ordered_probe"]["range_only"] = study.route_range

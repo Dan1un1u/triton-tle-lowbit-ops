@@ -79,6 +79,11 @@ PY
 variant() {
     case "$1" in
         base) args=() ;;
+        reduce_fast)
+            require_writers
+            variant both
+            args+=(--reduction scaled "$D/build_route/obj" "$(cat route_fast_probe.path)"
+                   --route-fast "$D/build_restore" "$(cat route_parts.path)") ;;
         reduce_scaled|reduce_tree|reduce_pair)
             require_writers
             variant both
@@ -121,6 +126,18 @@ case "$1" in
     bf)
         evidence "$2" RESULT "" python3 "$B/bf16_recall.py" --board "$BOARD" --private --timing
         ;;
+    gate_build)
+        gate=${GATE_SOURCE:-"$F/../../../backends/ascend_910c/replay/c8-prefill-swiglu-pipeline-v1/kernels/swiglu_band.cce"}
+        test -s "$gate"
+        mkdir "$D/build_gate"
+        bash "$F/build_gate.sh" "$D/build_gate" "$gate"
+        ;;
+    gate_probe)
+        require_writers
+        variant both
+        study gate_test "${args[@]}" --free --gate-probe "$D/build_gate"
+        python3 "$F/gate_evidence.py" --input "$(cat gate_test.path)" --save gate_test.json
+        ;;
     route_localize)
         require_writers
         variant both
@@ -140,6 +157,19 @@ case "$1" in
                 source /usr/local/Ascend/cann-9.0.0/set_env.sh
                 bash /src/build_route.sh /tmp/build/obj'
         ;;
+    route_parts)
+        mkdir "$D/build_restore"
+        bash "$F/build_restore.sh" "$D/build_restore"
+        evidence route_parts RESULT "" python3 "$F/probe_route_parts.py" \
+            "$(cat b32768.path)" "$D/build_restore" --board "$BOARD"
+        ;;
+    route_fast_probe)
+        require_writers
+        variant both
+        study route_fast_probe "${args[@]}" --free --route-test "$D/build_route/obj" \
+            --route-fast "$D/build_restore" "$(cat route_parts.path)"
+        python3 "$F/down_evidence.py" probe --input "$(cat route_fast_probe.path)" --board "$BOARD" --save route_fast_probe.json
+        ;;
     route_range)
         require_writers
         variant both
@@ -153,7 +183,7 @@ case "$1" in
         python3 "$F/down_evidence.py" probe --input "$(cat route_probe.path)" --board "$BOARD" --save route_probe.json
         ;;
     route_check)
-        [[ $2 == reduce_scaled || $2 == reduce_tree || $2 == reduce_pair ]]
+        [[ $2 == reduce_fast || $2 == reduce_scaled || $2 == reduce_tree || $2 == reduce_pair ]]
         variant "$2"
         study "$2-check" "${args[@]}" --arms guard --reduction-check \
             --part lookup:2:0:1 --part long:0:0:1 --part fresh:0:0:1 --part fresh:8:0:1
@@ -253,6 +283,19 @@ sys.path.insert(0,sys.argv[1])
 import scale_pair
 scale_pair.validate(Path(sys.argv[2]))
 PY
+        ;;
+    reserve)
+        : "${FLOAT_MODEL:?Choose the local tokenizer directory from the BF16 checkpoint}"
+        bash "$F/make_unseen.sh" "$A" "$FLOAT_MODEL" "$D"
+        for ctx in 16384 32768; do ln -s "$D/b$ctx.path" "$D/reserved692/b$ctx.path"; done
+        ;;
+    reserved)
+        require_writers
+        variant both
+        opts=$(python3 -c 'import shlex,sys;print(shlex.join(sys.argv[1:]))' "${args[@]}")
+        for step in native candidate report; do
+            python3 "$F/reserved.py" "$step" --board "$BOARD" --dir "$D/reserved692" --flags="$opts"
+        done
         ;;
     make_extra)
         : "${FLOAT_MODEL:?Choose the local tokenizer directory from the BF16 checkpoint}"
