@@ -30,6 +30,42 @@ import tasks  # noqa: E402
 
 
 class Extend(unittest.TestCase):
+    def test_served_state_capture_is_diagnostic_only(self):
+        import trajectory
+        from tempfile import TemporaryDirectory
+
+        class PatchOne:
+            @staticmethod
+            def replace_once(path, old, new):
+                text = path.read_text("utf-8")
+                assert text.count(old) == 1
+                path.write_text(text.replace(old, new), "utf-8")
+
+        with TemporaryDirectory() as folder:
+            stage = Path(folder)
+            worker = stage / "live_probe.py"
+            worker.write_bytes(
+                (HERE.parent / "protected910c" / "live_probe.py").read_bytes()
+            )
+            bench = stage / "benchmark.py"
+            bench.write_text(
+                "                enable(engine,'flagos_select_pv',mode)", "utf-8"
+            )
+            cfg = dict(qa_modes=["guard"], task_pack={"count": 1})
+            with patch.object(trajectory.bridge, "check_config") as validate:
+                trajectory.install(PatchOne, stage, bench, cfg)
+                validate.assert_called_once_with(cfg)
+            self.assertTrue(cfg["trajectory_capture"])
+            code = worker.read_text("utf-8")
+            compile(code, str(worker), "exec")
+            self.assertIn('MODE == "shadow" or FLOW_ACTIVE', code)
+            self.assertIn('mode="guard"', code)
+            self.assertIn("'flow-guard'", bench.read_text("utf-8"))
+            with self.assertRaises(AssertionError):
+                trajectory.install(
+                    PatchOne, stage, bench, dict(cfg, qa_modes=["frozen", "guard"])
+                )
+
     def test_no_repeat(self):
         rows = [("c", "C"), ("a", "A"), ("a2", "a"), ("d", "D"), ("e", "d")]
         picked, n = build_unseen.unused(

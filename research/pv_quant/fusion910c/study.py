@@ -107,6 +107,9 @@ def configure(m, stage, args, cfg, study):
     if study.verified_host:
         import bridge
         bridge.install(m,stage,bench,cfg,study)
+    if study.trajectory:
+        import trajectory
+        trajectory.install(m,stage,bench,cfg)
     if study.projected:
         import scale_pair
         scale_pair.install(m,stage,bench,cfg,study)
@@ -137,6 +140,7 @@ def main():
     ap.add_argument("--mid", required=True, type=Path)
     ap.add_argument("--observe-segments", action="store_true")
     ap.add_argument("--witness", action="store_true")
+    ap.add_argument("--trajectory",action="store_true",help="Untimed capture of the serving candidate with downstream propagation")
     ap.add_argument("--variant",nargs=2,metavar=("REPLAY_ROOT","VARIANT"))
     ap.add_argument("--mid-variant",nargs=2,metavar=("REPLAY_ROOT","VARIANT"))
     ap.add_argument("--extra-fp",nargs="+",type=int,default=[])
@@ -188,6 +192,9 @@ def main():
                       and opts.reduction and opts.reduction[0]=="scaled" and opts.route_fast
                       and opts.gate_math and opts.gate_math[0]=="div"
                       and not (opts.mass_pair or opts.fia_stability or opts.projected or opts.host_grid))
+    if opts.trajectory and not (opts.verified_host and opts.part and not opts.free and opts.arms=="guard" and
+                                 len(opts.part)==1 and opts.part[0][-1]==1 and not opts.parts_shadow):
+        ap.error("A flow capture requires exactly one verified guard request")
     if opts.verified_host:
         import bridge
         if not bridge.allowed(opts):
