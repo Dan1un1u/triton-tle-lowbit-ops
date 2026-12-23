@@ -252,6 +252,22 @@ def main(root):
         measurements(read(k))
     paired_timing(read("steady3"), read("steady3Checks")["division"])
     paired_timing(read("rangeTime3"), read("rangeTime3Checks")["division"])
+    from upper_mass import DIRECT_LIMIT
+
+    raised = read("verifyRaised")
+    assert raised["board"] == 3 and raised["requests"] == 1
+    assert raised["source"] == read("recovered3")["source"]
+    assert raised["config"] == read("rangeTime3")["groups"][DIRECT_LIMIT]["config"]
+    assert raised["hits"] == {"control16": 48, "pv16": 24, "mix16": 216}
+    assert raised["all"]["n"] == raised["matched_c8_tensors"] == 288
+    assert set(raised["by_context"]) == {"16384", "24576", "32768"}
+    for group in (raised["all"], *raised["by_context"].values()):
+        assert 0 <= group["torch"]["pooled"] <= group["torch"]["worst"] < 0.01
+        assert group["torch"]["above_or_equal_1pct"] == 0
+    assert all(x["n"] == 96 for x in raised["by_context"].values())
+    assert raised["all"]["torch"]["worst"] == max(
+        row["torch"]["worst"] for row in raised["by_context"].values()
+    )
     graph_pair(read("p6-bindLong9F"), read("p6-bindLong9R"), bridge.ORDERED_LIMIT9)
     recovered_tiles(read("scan-stressL3"), read("scan-raisedHard3"), read("recovered3"))
     verify_handoff(read("fix-ir7"), read("exponent7"))

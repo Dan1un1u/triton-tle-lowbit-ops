@@ -1,0 +1,338 @@
+{
+  "board": 6,
+  "configs": {
+    "bound": {
+      "binding": {
+        "binding": "67b6fb66b87da9e30c53f4b886c2f31ff7fb88690a11fde8853c04c30798065a",
+        "cpp": "baa7f3a5923cbbf1786d5df48e72ec765f30b0ef682fce6ea9287ffb8d6d7754"
+      },
+      "calibration": "static",
+      "controls": [
+        "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+        "50e1d43da90c0343049ad7e7a66428ea6ba9264b73073102cda9eea4e656084b",
+        "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+        "06e39828eb69b78375839c51fbf7428427d02452d99a4b386e812b27d39a223c"
+      ],
+      "extra": [],
+      "fp16": true,
+      "layers": [
+        0,
+        1,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47
+      ],
+      "orbit": [
+        15,
+        32,
+        34,
+        36
+      ],
+      "reduction": [
+        "scaled",
+        "9f4e26d36d2c52c3335fe61cd3b07537f23a143ca850ab3504065930563b3f60",
+        "bb9e75bf9f2bc7be924fc407fe0ff319f5dc3f269ab2355d5691cdd768808296",
+        "42be5c204e6294e1d42cbd6620f84234ed66db32637e668f215246627fee8017",
+        "ba2456cabf783fe1d87ce373c4a2b7c78b8cf29e3b2d70ef226f518da058a291",
+        "c5aba333b83d82224683312b8a19e13992b82e450d23d0d117f167379dd0cb96",
+        {
+          "apply": "bank16",
+          "arrange": "max",
+          "binary": "2ad32a846d5ea8de34740c645bcfa83cf5c5c621709c4c2e942349ef3e389cda",
+          "restore": "4",
+          "runtime": "631ef77207e7258d1de150989e6259e3c1442cca128c25f592fbd27c8cbede50"
+        },
+        false
+      ],
+      "scales": [
+        "a2cf0c9d9412bc332bffd49e032f70e9e2c39d9aed3a69310ae1db83ba91b18a",
+        "56eac415dd221d665099288ee6fb8470f3730179a314a6596df83fb7f31222ce"
+      ],
+      "slots": "674762e193e66dfa01d2abcab3e4f34dc106a3f753a928344035f1124d6c925d",
+      "swiglu": {
+        "adapter": "9fa899b8b276a9e80c20e78fd0b41e4965788efd05547ce650e85aced9e0fc15",
+        "binary": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+        "original": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+        "variant": "div"
+      },
+      "token": "6d2385163c98aada258effc44cfce10abee31fd4a32093f5266fa955570b0f5a",
+      "value": "eb863d6895b05a040ac7523fd3f55f4e94bce34047edeceb3347b3a8458763a8",
+      "variants": {
+        "16384": [
+          "f62af85033c741b9819c0de4fba492ef1813218829ace52d7b663c4d67ba3414",
+          "r7+den+center+native+prefix"
+        ],
+        "24576": [
+          "f62af85033c741b9819c0de4fba492ef1813218829ace52d7b663c4d67ba3414",
+          "r7+den+center+native+prefix"
+        ],
+        "32768": [
+          "f62af85033c741b9819c0de4fba492ef1813218829ace52d7b663c4d67ba3414",
+          "r7+den+center+native+prefix"
+        ]
+      }
+    },
+    "bound9": {
+      "binding": {
+        "binding": "67b6fb66b87da9e30c53f4b886c2f31ff7fb88690a11fde8853c04c30798065a",
+        "cpp": "baa7f3a5923cbbf1786d5df48e72ec765f30b0ef682fce6ea9287ffb8d6d7754"
+      },
+      "calibration": "static",
+      "controls": [
+        "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+        "50e1d43da90c0343049ad7e7a66428ea6ba9264b73073102cda9eea4e656084b",
+        "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+        "06e39828eb69b78375839c51fbf7428427d02452d99a4b386e812b27d39a223c"
+      ],
+      "extra": [],
+      "fp16": true,
+      "layers": [
+        0,
+        1,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47
+      ],
+      "orbit": [
+        15,
+        22,
+        24,
+        25,
+        26,
+        27,
+        28,
+        30,
+        32,
+        34,
+        36,
+        37,
+        39
+      ],
+      "reduction": [
+        "scaled",
+        "9f4e26d36d2c52c3335fe61cd3b07537f23a143ca850ab3504065930563b3f60",
+        "bb9e75bf9f2bc7be924fc407fe0ff319f5dc3f269ab2355d5691cdd768808296",
+        "42be5c204e6294e1d42cbd6620f84234ed66db32637e668f215246627fee8017",
+        "ba2456cabf783fe1d87ce373c4a2b7c78b8cf29e3b2d70ef226f518da058a291",
+        "c5aba333b83d82224683312b8a19e13992b82e450d23d0d117f167379dd0cb96",
+        {
+          "apply": "bank16",
+          "arrange": "max",
+          "binary": "2ad32a846d5ea8de34740c645bcfa83cf5c5c621709c4c2e942349ef3e389cda",
+          "restore": "4",
+          "runtime": "631ef77207e7258d1de150989e6259e3c1442cca128c25f592fbd27c8cbede50"
+        },
+        false
+      ],
+      "scales": [
+        "a2cf0c9d9412bc332bffd49e032f70e9e2c39d9aed3a69310ae1db83ba91b18a",
+        "56eac415dd221d665099288ee6fb8470f3730179a314a6596df83fb7f31222ce"
+      ],
+      "slots": "674762e193e66dfa01d2abcab3e4f34dc106a3f753a928344035f1124d6c925d",
+      "swiglu": {
+        "adapter": "9fa899b8b276a9e80c20e78fd0b41e4965788efd05547ce650e85aced9e0fc15",
+        "binary": "bf2f43337f31ce526968fa35df7c5c131a2a219c03168e73a2ba91fb289cdb6c",
+        "original": "2d75f392c9b554ed8e4f0c65255ef68b7fd740c87087dfbf615094bfa0c4c9a4",
+        "variant": "div"
+      },
+      "token": "6d2385163c98aada258effc44cfce10abee31fd4a32093f5266fa955570b0f5a",
+      "value": "eb863d6895b05a040ac7523fd3f55f4e94bce34047edeceb3347b3a8458763a8",
+      "variants": {
+        "16384": [
+          "f62af85033c741b9819c0de4fba492ef1813218829ace52d7b663c4d67ba3414",
+          "r7+den+center+native+prefix"
+        ],
+        "24576": [
+          "f62af85033c741b9819c0de4fba492ef1813218829ace52d7b663c4d67ba3414",
+          "r7+den+center+native+prefix"
+        ],
+        "32768": [
+          "f62af85033c741b9819c0de4fba492ef1813218829ace52d7b663c4d67ba3414",
+          "r7+den+center+native+prefix"
+        ]
+      }
+    }
+  },
+  "exact": {
+    "bound": {
+      "correct": 487,
+      "fraction": 0.4755859375,
+      "macro": 0.4755859375,
+      "n": 1024
+    },
+    "bound9": {
+      "correct": 490,
+      "fraction": 0.478515625,
+      "macro": 0.478515625,
+      "n": 1024
+    },
+    "native": {
+      "correct": 481,
+      "fraction": 0.4697265625,
+      "macro": 0.4697265625,
+      "n": 1024
+    }
+  },
+  "manifests": {
+    "fresh512a": "0dbbad6687e5200e8026bec53ddcc28b8c8e2db37338a75bf81d3de02fbe3a33",
+    "fresh512b": "176df4b0c74422d2e8440cf0a321b31e7c01568a0f78afa8b91580dd373a1fcc"
+  },
+  "paired": {
+    "bound9_minus_bound": {
+      "macro_ci": [
+        -0.68359375,
+        1.26953125
+      ],
+      "macro_pp": 0.29296875,
+      "pooled_ci": [
+        -0.68359375,
+        1.26953125
+      ],
+      "pooled_pp": 0.29296875
+    },
+    "bound9_minus_native": {
+      "macro_ci": [
+        -0.09765625,
+        1.953125
+      ],
+      "macro_pp": 0.87890625,
+      "pooled_ci": [
+        -0.09765625,
+        1.953125
+      ],
+      "pooled_pp": 0.87890625
+    },
+    "bound_minus_native": {
+      "macro_ci": [
+        -0.48828125,
+        1.66015625
+      ],
+      "macro_pp": 0.5859375,
+      "pooled_ci": [
+        -0.48828125,
+        1.66015625
+      ],
+      "pooled_pp": 0.5859375
+    }
+  },
+  "protocol": "after-2740-hotpot-v1",
+  "signature": "4065bae9c0c24cd1",
+  "sources": {
+    "fresh512a": {
+      "bound-hotpot0": "4fc78495571ceddc430fdbe8141bbfba74683e6e8b81030de158564bfd3a4780",
+      "bound-hotpot1": "43f5068e7e0b60a0132bae3acd801d7b74327d3d6a7bb96b253ab059a315496f",
+      "bound-hotpot2": "10716c93c1617ee7e03baab2d5d032671b950d595d1da39de278a44965d9ec9f",
+      "bound9-hotpot0": "36ea50f58213e8df52df6992e59c6124a4c658e73bff51a2841417c738b901e5",
+      "bound9-hotpot1": "67c59771261eec7f23d7d3eac992983aa19352dc6f0e51fd19cbef1c8ed447fd",
+      "bound9-hotpot2": "8d66b3719f647e784e09011331b0883961e5068f982b2c71c421f1354be93b34",
+      "n-hotpot": "5481f53e47a9dd71e8b1f238d3ab68335637435b1ca889d045bbdc556b9e3d2d"
+    },
+    "fresh512b": {
+      "bound-hotpot0": "cec467a0eda41ef2adc15b085ee8f3de060e0454b3a197276fba266a1f4e404c",
+      "bound-hotpot1": "29e41f13b6c04bf460f3a80a94dc33545c0b88fee795374b36423edabf9dc7b3",
+      "bound-hotpot2": "b42c38a47756442431183368a5f130663e4677b99ffcfbad3cd5b6dba02d63ef",
+      "bound9-hotpot0": "9cb1682c9475c024b26a297799cd97e10460d2ecd97b1221cb79eb128276c41b",
+      "bound9-hotpot1": "7bc7c3d3e5d283128547d7a34a98b53e15d8bdbcee22ce30d5170aa02147e417",
+      "bound9-hotpot2": "d31dbfae3a0eaf14eb25ec38fe586d15467496a5aef5a3cdc30d5707b900de87",
+      "n-hotpot": "65baf8df4ca565c48bca853f0673660b4a8a72927f370cb384ece07abbd9c02f"
+    }
+  },
+  "tasks": {
+    "hotpot": {
+      "correct": {
+        "comparisons": {
+          "bound9_minus_bound": {
+            "better": 15,
+            "both_correct": 475,
+            "interval": [
+              -0.68359375,
+              1.26953125
+            ],
+            "n": 1024,
+            "pp": 0.29296875,
+            "worse": 12
+          },
+          "bound9_minus_native": {
+            "better": 19,
+            "both_correct": 471,
+            "interval": [
+              -0.1953125,
+              1.953125
+            ],
+            "n": 1024,
+            "pp": 0.87890625,
+            "worse": 10
+          },
+          "bound_minus_native": {
+            "better": 18,
+            "both_correct": 469,
+            "interval": [
+              -0.48828125,
+              1.66015625
+            ],
+            "n": 1024,
+            "pp": 0.5859375,
+            "worse": 12
+          }
+        },
+        "count": {
+          "bound": 487,
+          "bound9": 490,
+          "native": 481
+        },
+        "n": 1024,
+        "rate": {
+          "bound": 0.4755859375,
+          "bound9": 0.478515625,
+          "native": 0.4697265625
+        }
+      },
+      "token_f1": {
+        "comparisons": {
+          "bound9_minus_bound": {
+            "better": 34,
+            "interval": [
+              -0.9527361500025666,
+              0.8151078573631724
+            ],
+            "n": 1024,
+            "pp": -0.06314153457502253,
+            "worse": 37
+          },
+          "bound9_minus_native": {
+            "better": 39,
+            "interval": [
+              -0.6991993054082069,
+              1.2480183730822714
+            ],
+            "n": 1024,
+            "pp": 0.2738362191908251,
+            "worse": 38
+          },
+          "bound_minus_native": {
+            "better": 47,
+            "interval": [
+              -0.6704841834881567,
+              1.3729911612420782
+            ],
+            "n": 1024,
+            "pp": 0.33697775376584765,
+            "worse": 45
+          }
+        },
+        "n": 1024,
+        "rate": {
+          "bound": 0.6190671717672047,
+          "bound9": 0.6184357564214545,
+          "native": 0.6156973942295463
+        }
+      }
+    }
+  }
+}
