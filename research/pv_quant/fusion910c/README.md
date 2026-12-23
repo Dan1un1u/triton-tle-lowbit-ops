@@ -525,3 +525,14 @@ run_stage verify_served served9 bound9
 ### 单独诊断 Down 的峰值收集和恢复
 
 在 `route_parts` 成功后运行 `run_stage stream_probe`。该步骤另编译 [route_stream.cce](route_stream.cce)，保留原 `route_fast.o` 作对照。结果在 `$D/stream.json`。测试用合成路由和完整尺寸的 INT32 数据，交换输入后重放同一张图，核对所有码位及符号位。该命令不修改模型派发。性能按未采集的 120 轮配对，硬件计数来自额外执行。
+
+### 用同一份问答对照核验可选策略
+
+`confirm_fresh`、`confirm_repeat`、`prepare_bound9` 成功后，可追加以下两项。它们只执行第二个候选。脚本读取原有的原生 W8A8 和 4 层 Orbit 输出，核对输入清单、原始文件摘要、两个策略的配置和逐题身份。只将三方结果写到新文件，不能作为另一次独立留出。
+
+```bash
+run_stage confirm_fresh9
+run_stage confirm_repeat9
+```
+
+结果分别是 `$D/confirm/fresh1024-paired.json` 和 `$D/repeat692-paired.json`。两套分层在查看这两批成绩前已经确定。不可根据某几道题的答案做运行时派发。

@@ -42,7 +42,11 @@ def choose(folder):
 
 
 def start(opt, folder):
-    mode, label = ("native", "n") if opt.step == "native" else ("guard", "bound")
+    mode, label = (
+        ("native", "n")
+        if opt.step == "native"
+        else ("guard", "bound9" if opt.compare_orbit else "bound")
+    )
     if mode == "guard":
         assert opt.flags and opt.anchors
         for ctx in (16384, 32768):
@@ -67,32 +71,60 @@ def start(opt, folder):
     campaign.main()
 
 
-def audit(folder, board):
+def audit(folder, board, comparison=False):
+    arm = "bound9" if comparison else "bound"
     labels = list(campaign.SETS)
     opts = SimpleNamespace(
         board=board,
         output=folder,
         native="n",
-        prefix="bound",
+        prefix=arm,
         sets=labels,
         compare=None,
         original=False,
     )
     evidence = score.audit(opts)
-    (folder / "bound-summary.json").write_text(
+    (folder / f"{arm}-summary.json").write_text(
         json.dumps(evidence, sort_keys=True, allow_nan=False)
     )
-    group, cfg, pilot, refs = qm.collect(folder, board, ["bound"], labels)
+    variants = ["bound", "bound9"] if comparison else ["bound"]
+    group, cfg, pilot, refs = qm.collect(folder, board, variants, labels)
     assert not pilot and bridge.tag(cfg["bound"]) == bridge.BOUND
-    for domain, index, _ in campaign.parts():
-        obj = score.read(score.pointer(folder, f"bound-{domain}{index}"))
-        bridge.check_report(obj)
+    if comparison:
+        assert bridge.tag(cfg["bound9"]) == bridge.BOUND9
+        assert cfg["bound9"] == dict(cfg["bound"], orbit=cfg["bound9"]["orbit"])
+    for name in variants:
+        for domain, index, _ in campaign.parts():
+            obj = score.read(score.pointer(folder, f"{name}-{domain}{index}"))
+            bridge.check_report(obj)
     return group, cfg, refs
+
+
+def verify_anchor(original, data):
+    # Keep the original evaluation immutable. The extension must reuse
+    # all baselines and all 4-Orbit answers in both halves.
+    assert original["signature"] == bridge.BOUND and data["signature"] == bridge.BOUND9
+    for key in ("board", "manifests", "protocol"):
+        assert original[key] == data[key]
+    assert original["configs"]["bound"] == data["configs"]["bound"]
+    assert set(original["sources"]) == set(data["sources"])
+    for name, controls in original["sources"].items():
+        assert all(data["sources"][name][k] == v for k, v in controls.items())
+    assert all(data["exact"][k] == row for k, row in original["exact"].items())
 
 
 def main(opt):
     root = opt.directory.resolve(strict=True)
     names = ["reserved692"] if opt.repeat else list(tasks.CONFIRM)
+    path = root / ("repeat692.json" if opt.repeat else "fresh1024.json")
+    if opt.compare_orbit:
+        assert opt.step != "native"
+        original = score.read(path)
+        assert original["board"] == opt.board and original["signature"] == bridge.BOUND
+        assert original["manifests"] == (
+            {"reserved692": tasks.RESERVED} if opt.repeat else tasks.CONFIRM
+        )
+        check_matrix(original, UNSEEN if opt.repeat else {"hotpot": 1024})
     merged, references, hashes = {}, {}, {}
     sig = None
     for name in names:
@@ -101,7 +133,7 @@ def main(opt):
         if opt.step != "report":
             start(opt, folder)
             continue
-        group, cfg, refs = audit(folder, opt.board)
+        group, cfg, refs = audit(folder, opt.board, opt.compare_orbit)
         if sig is None:
             sig = cfg
         assert sig == cfg
@@ -114,6 +146,8 @@ def main(opt):
     if opt.step != "report":
         return
     comparisons = [("bound", "native")]
+    if opt.compare_orbit:
+        comparisons.extend([("bound9", "native"), ("bound9", "bound")])
     data = qm.analyze(merged, comparisons)
     if opt.repeat:
         data["by_source"] = qm.by_source(
@@ -124,11 +158,13 @@ def main(opt):
         configs=sig,
         board=opt.board,
         sources=references,
-        signature=bridge.BOUND,
+        signature=bridge.BOUND9 if opt.compare_orbit else bridge.BOUND,
         manifests=hashes,
         protocol="replicate-692" if opt.repeat else "after-2740-hotpot-v1",
     )
-    path = root / ("repeat692.json" if opt.repeat else "fresh1024.json")
+    if opt.compare_orbit:
+        verify_anchor(original, data)
+        path = path.with_name(path.stem + "-paired.json")
     path.write_text(json.dumps(data, sort_keys=True, indent=2, allow_nan=False) + "\n")
     print(path.name, data["exact"], data["paired"], flush=True)
 
@@ -142,5 +178,6 @@ if __name__ == "__main__":
     ap.add_argument("--directory", type=Path, required=True)
     ap.add_argument("--anchors", type=Path)
     ap.add_argument("--flags", default="")
+    ap.add_argument("--compare-orbit", action="store_true")
     ap.add_argument("--repeat", action="store_true")
     main(ap.parse_args())

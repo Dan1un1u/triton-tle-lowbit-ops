@@ -486,12 +486,19 @@ PY
         mkdir "$D/confirm"
         bash "$F/make_followup.sh" "$A" "$FLOAT_MODEL" "$D/confirm" "$D/reserved692"
         ;;
-    confirm_fresh|confirm_repeat)
-        variant bound
+    confirm_fresh|confirm_repeat|confirm_fresh9|confirm_repeat9)
+        steps=(native candidate report)
         settings=(--directory "$D/confirm")
-        if [[ $1 == confirm_repeat ]]; then settings=(--directory "$D" --repeat); fi
+        if [[ $1 == confirm_repeat* ]]; then settings=(--directory "$D" --repeat); fi
+        if [[ $1 == *9 ]]; then
+            variant bound9
+            steps=(candidate report)
+            settings+=(--compare-orbit)
+        else
+            variant bound
+        fi
         opts=$(python3 -c 'import shlex,sys;print(shlex.join(sys.argv[1:]))' "${args[@]}")
-        for step in native candidate report; do
+        for step in "${steps[@]}"; do
             python3 "$F/confirm_policy.py" "$step" --board "$BOARD" "${settings[@]}" \
                 --anchors "$D" --flags="$opts"
         done

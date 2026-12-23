@@ -30,6 +30,23 @@ import tasks  # noqa: E402
 
 
 class Extend(unittest.TestCase):
+    def test_extra_orbit_uses_exactly_the_prespecified_controls(self):
+        import bridge
+        import confirm_policy
+
+        path = HERE / "evidence" / "fresh1024.json"
+        if not path.exists():
+            self.skipTest("Needs the original independent question pair")
+        old = json.loads(path.read_bytes())
+        paired = json.loads(path.read_bytes())
+        paired["signature"] = bridge.BOUND9
+        paired["exact"]["bound9"] = dict(old["exact"]["bound"])
+        confirm_policy.verify_anchor(old, paired)
+        name = next(iter(old["sources"]))
+        paired["sources"][name]["n-hotpot"] = "0" * 64
+        with self.assertRaises(AssertionError):
+            confirm_policy.verify_anchor(old, paired)
+
     def test_peak_pipeline_has_complete_numerical_evidence(self):
         import stream_probe
         path = HERE / "evidence" / "six-stream.json"

@@ -270,6 +270,17 @@ def main(root):
     assert tail["groups"]["e60c565ffafa6277"]["config"] == dict(base, orbit=TAIL9)
     graph_pair(read("abi3fwd"), read("abi3rev"), "49d2fa4bf37140cf")
     graph_pair(read("uabi3fwd"), read("uabi3rev"), ORDERED_LIMIT)
+    graph_pair(read("p7-bindLong9F"), read("p7-bindLong9R"), bridge.ORDERED_LIMIT9)
+    import tasks
+    from quality_matrix import policy
+
+    confirm = read("fresh1024")
+    assert confirm["signature"] == bridge.BOUND and confirm["board"] == 6
+    assert confirm["manifests"] == tasks.CONFIRM
+    assert confirm["configs"]["bound"] == dict(
+        policy(read("bindWideF")["config"]), binding=bridge.PINS
+    )
+    check_matrix(confirm, {"hotpot": 1024})
     print(
         "Verified the KV ablation, precision follow-up, timing, workload means and floating PV differences."
     )
