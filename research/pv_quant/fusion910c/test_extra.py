@@ -30,6 +30,27 @@ import tasks  # noqa: E402
 
 
 class Extend(unittest.TestCase):
+    def test_output_agreement_uses_complete_sequences(self):
+        from policy_repeat import agree
+        a, b = {"a": "s", "b": "t"}, {"a": "s", "b": "z"}
+        good = {"a": {"correct": 1}, "b": {"correct": 0}}
+        self.assertEqual(agree(a, b, good, good), dict(n=2, changed_tokens=1, changed_correctness=0))
+        with self.assertRaises(AssertionError):
+            agree(a, b, good, {**good, "a": {"correct": 0}})
+        with self.assertRaises(AssertionError):
+            agree(a, {"b": "z"}, good, good)
+
+    def test_shared_pilot_is_not_an_independent_trial(self):
+        groups = {kind: {"native": {f"{kind}-{i}": i for i in range(18)}}
+                  for kind in confirm_gate.MAIN}
+        pilot = {f"{kind}-{i}" for kind in groups for i in range(16)}
+        rest = confirm_gate.remove_pilot(groups, pilot)
+        self.assertTrue(all(len(g["native"]) == 2 for g in rest.values()))
+        self.assertEqual(len(groups["long"]["native"]), 18)
+        for other in ("records-16", "unrelated"):
+            with self.assertRaises(AssertionError):
+                confirm_gate.remove_pilot(groups, pilot - {"long-0"} | {other})
+
     def test_extra_orbit_uses_exactly_the_prespecified_controls(self):
         import bridge
         import confirm_policy

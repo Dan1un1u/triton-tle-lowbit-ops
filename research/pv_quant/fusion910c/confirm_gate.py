@@ -39,12 +39,28 @@ def verify_configs(configs, groups):
     return keys
 
 
+def remove_pilot(main, pilot):
+    # A shared pilot pointer is allowed on both boards. Membership refers to
+    # input ids only, and its answers can never be counted as another trial.
+    assert len(pilot) == 64 and main.keys() == MAIN.keys()
+    cut = {}
+    for ds, group in main.items():
+        ids = set(group["native"])
+        assert len(ids & pilot) == 16
+        assert all(set(rows) == ids for rows in group.values())
+        cut[ds] = {
+            arm: {i: v for i, v in rows.items() if i not in pilot}
+            for arm, rows in group.items()
+        }
+    assert set().union(*(set(g["native"]) & pilot for g in main.values())) == pilot
+    return cut
+
+
 def report(opt):
     labels = ["projected", "precise"]
     if opt.ordered:
         labels.append("ordered")
     main, configs, pilot, sources = collect(opt.root, opt.board, labels, list(SETS))
-    assert not pilot
     perf = read(opt.timing)
     assert perf["board"] == opt.board
     keys = verify_configs(configs, perf["groups"])
@@ -56,6 +72,10 @@ def report(opt):
     clusters = squad_clusters(opt.root)
     result = analyze(main, pairs)
     result["by_source"] = by_source(main, pairs, clusters)
+    if pilot:
+        cut = remove_pilot(main, pilot)
+        result["without_pilot"] = analyze(cut, pairs)
+        result["pilot_excluded"] = dict.fromkeys(MAIN, 16)
     check_matrix(result, MAIN)
     result.update(
         board=opt.board,
@@ -94,8 +114,11 @@ def report(opt):
         sources=refs,
         full=repeated(main, second, "precise", set(), "precise", clusters),
     )
+    if pilot and old:
+        assert pilot == old
+    old = old or pilot
     if old:
-        assert len(old) == 64 and old <= seen
+        remove_pilot(main, old)
         result["repeat"]["without_pilot"] = repeated(
             main, second, "precise", old, "precise", clusters
         )

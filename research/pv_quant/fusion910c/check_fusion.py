@@ -251,6 +251,8 @@ def main(root):
     for k in ("limitDocs", "jointDocs"):
         measurements(read(k))
     paired_timing(read("steady3"), read("steady3Checks")["division"])
+    paired_timing(read("rangeTime3"), read("rangeTime3Checks")["division"])
+    graph_pair(read("p6-bindLong9F"), read("p6-bindLong9R"), bridge.ORDERED_LIMIT9)
     recovered_tiles(read("scan-stressL3"), read("scan-raisedHard3"), read("recovered3"))
     verify_handoff(read("fix-ir7"), read("exponent7"))
     trace_summary(read("finalTrace6"))
@@ -281,6 +283,12 @@ def main(root):
         policy(read("bindWideF")["config"]), binding=bridge.PINS
     )
     check_matrix(confirm, {"hotpot": 1024})
+    repeat = read("repeat692")
+    check_matrix(repeat, UNSEEN)
+    assert (
+        repeat["configs"] == confirm["configs"] and repeat["board"] == confirm["board"]
+    )
+    assert repeat["manifests"] == {"reserved692": tasks.RESERVED}
     print(
         "Verified the KV ablation, precision follow-up, timing, workload means and floating PV differences."
     )
