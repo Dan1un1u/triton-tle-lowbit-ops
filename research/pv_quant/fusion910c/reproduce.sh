@@ -273,9 +273,9 @@ case "$1" in
         evidence route_parts RESULT "" python3 "$F/probe_route_parts.py" \
             "$(cat b32768.path)" "$D/build_restore" --board "$BOARD"
         ;;
-    route_fast_probe)
+    route_fast_probe|route_fast_checked)
         require_writers
-        variant both
+        if [[ $1 == route_fast_checked ]]; then variant precise; else variant both; fi
         study route_fast_probe "${args[@]}" --free --route-test "$D/build_route/obj" \
             --route-pinned --route-fast "$D/build_restore" "$(cat route_parts.path)"
         python3 "$F/down_evidence.py" probe --input "$(cat route_fast_probe.path)" --board "$BOARD" --save route_fast_probe.json
@@ -391,8 +391,19 @@ case "$1" in
         python3 "$F/writer_trial.py" --output "$D" --board "$BOARD" \
             --labels oldFirst newFirst --save writer-graphs.json
         ;;
-    writers)
-        source_files=$(dirname "$(dirname "$(dirname "$(cat "$2.path")")")")/w8a8-input
+    prepare_sources)
+        variant wide
+        evidence prepared CHECKED /pv_config.json python3 "$F/study.py" \
+            --board "$BOARD" --assets "$A" --tail "$(cat b32768.path)" --mid "$(cat b16384.path)" \
+            "${args[@]}" --prepare-only --free
+        ;;
+    writers|writers_checked)
+        if [[ $1 == writers_checked ]]; then
+            source_files=$(dirname "$(cat prepared.path)")
+            test -s "$D/build_gate/div.o"
+        else
+            source_files=$(dirname "$(dirname "$(dirname "$(cat "$2.path")")")")/w8a8-input
+        fi
         test -s "$source_files/c8_prefill_source.py"
         mkdir writers
         bash "$F/build_values.sh" "$D/writers"
@@ -402,6 +413,9 @@ case "$1" in
                 "$(cat b32768.path)" "$source_files" "$D/writers"
         done
         variant both
+        if [[ $1 == writers_checked ]]; then
+            args+=(--gate-math div "$D/build_gate" "${GATE_PROOF:-$F/evidence/gate7.json}")
+        fi
         study verify "${args[@]}" --part old:0:0:1 --arms guard --check-tokens
         ;;
     fit|score_precision)

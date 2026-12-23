@@ -1,0 +1,19 @@
+{
+  "board": 6,
+  "completed": false,
+  "failed_at": "pv-orbit8-audit",
+  "failures": [
+    {
+      "exact": 0.008113639429211617,
+      "layer": 47,
+      "legacy": 0.010919064283370972,
+      "preactivation": 0.00028564283275045455,
+      "projection": 0.0,
+      "rank": 0,
+      "scale_delta": 0.0
+    }
+  ],
+  "log": "54b8157488f2bbb8dc8a60b46870180ec08341d4df1c18be6dec46215efd15ce",
+  "measured": 0,
+  "source": "bc80e9e66026413324ae506c1a01b4043d0beeee170d3e5b22428d7b9ee82be6"
+}

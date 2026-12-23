@@ -66,6 +66,55 @@ class Extend(unittest.TestCase):
                     PatchOne, stage, bench, dict(cfg, qa_modes=["frozen", "guard"])
                 )
 
+    def test_join_requires_matching_questions_and_counts_both_orders(self):
+        from timed_quality import compare_ids, SETS
+
+        qa = {(ds, k): str(k) for ds in SETS for k in (1, 2)}
+        timed = dict(forward=qa.copy(), reverse=qa.copy())
+        timed["reverse"][("records", 1)] = "other"
+        counts = compare_ids(qa, timed, list(qa))
+        self.assertEqual(counts["records"], dict(n=2, forward=2, reverse=1, both=1))
+        del timed["forward"][("long", 2)]
+        with self.assertRaises(AssertionError):
+            compare_ids(qa, timed, list(qa))
+
+    def test_direct_checks_only_on_the_expected_probes(self):
+        from study import direct_precheck
+
+        fields = dict.fromkeys(
+            (
+                "reduction route_range projected mass_panels host_grid fia gate_probe "
+                "localize io_pair parts_shadow workload trace_only witness observe_segments "
+                "free part check_tokens route_test route_pinned route_fast"
+            ).split(),
+            False,
+        )
+        fields.update(
+            gate_math=["div"],
+            kv="static",
+            token_writer=True,
+            value_writer=True,
+            slots=True,
+            fp16_scores=True,
+            arms="both",
+        )
+        for setup in [
+            dict(part=[1], arms="guard", check_tokens=True),
+            dict(route_test=True, route_pinned=True, route_fast=True, free=True),
+        ]:
+            base = dict(fields, **setup)
+            self.assertTrue(direct_precheck(SimpleNamespace(**base)))
+            for disabled in [
+                dict(gate_math=["stock"]),
+                dict(fia=True),
+                dict(kv="original"),
+                dict(token_writer=False),
+                dict(route_range=True),
+            ]:
+                self.assertFalse(
+                    direct_precheck(SimpleNamespace(**dict(base, **disabled)))
+                )
+
     def test_fixpipe_exponent_handoff(self):
         import math
         import struct

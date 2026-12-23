@@ -357,18 +357,20 @@ python3 "$F/mass_compare.py" --dir "$D" --native "$D" --board "$BOARD" \
 ```bash
 run_stage anchors
 run_stage replay
-run_stage timing wide widePre
-run_stage writers widePre
+run_stage gate_build
+run_stage prepare_sources
+run_stage writers_checked
 run_stage route_build
 run_stage route_parts
-run_stage route_fast_probe
-run_stage gate_build
+run_stage route_fast_checked
 run_stage route_check ordered
 run_stage range_panels
 run_stage build_host
 run_stage host_range bindWideF forward
 run_stage host_range bindWideR reverse
 ```
+
+这里 `prepare_sources` 只构建私有目录和运行所需文件。随后 `writers_checked` 和 `route_fast_checked` 都使用最终的直接除法门控，仍要实机核对每层写页和归并。早期研究的 `writers`、`route_fast_probe` 输入使用封存的倒数乘法。第 47 层曾在一个对照上触发旧舍入顺序的 1% 检查，见[停止记录](evidence/stopped6.json)。遇到检查失败应保留日志并单独查明原因，不能把该次运行当成计时样本。两种准备流程请分别使用空目录。
 
 可选的 `run_stage prepare_bound` 会先在私有目录分别组装答题、计时、采集、256 条自然请求和候选轨迹五种入口。每种入口都要输出 `CHECKED`。此步骤只核对静态配置、实机对照凭据和启动代码，不提交设备计算，也不能代替实际推理。
 
@@ -403,6 +405,15 @@ python3 "$F/workload_audit.py" --output "$D" --board "$BOARD" --native-root "$D"
   --bf16 beforeLarge afterLarge --bound bridgeF bridgeR --large --save "$D/bridge-large.json"
 ```
 
+
+若还完成了 `run_stage score bound`，请核对正序、反序和答题三次独立运行中的完整输出。以下脚本按输入摘要匹配，只输出汇总。这里的 256 条属于开发题中的计时子集，不能另算为 256 条新题。
+
+```bash
+python3 "$F/timed_quality.py" --timing "$D/bridge-large.json" --output "$D" \
+  --questions "$D" --save "$D/graded-times.json"
+```
+
+只有 `same_both` 为 256 时，该子集的实机答题率才能直接对应两次计时中的全部自然输出。查看 `answers` 可按任务和运行顺序定位不一致数。
 
 ### 采集完整组合的设备时间
 

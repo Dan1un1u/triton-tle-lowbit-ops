@@ -125,6 +125,21 @@ def configure(m, stage, args, cfg, study):
     m.save(stage / "pv_config.json", cfg)
 
 
+def direct_precheck(opt):
+    """Only the exact direct-division gate may run alongside a writer/route probe."""
+    if not (opt.gate_math and opt.gate_math[0]=="div" and opt.slots and
+            opt.token_writer and opt.value_writer and opt.fp16_scores and opt.kv=="static"):
+        return False
+    if any((opt.reduction,opt.route_range,opt.projected,opt.mass_panels,opt.host_grid,
+            opt.fia,opt.gate_probe,opt.localize,opt.io_pair,opt.parts_shadow,opt.workload,
+            opt.trace_only,opt.witness,opt.observe_segments)):
+        return False
+    if opt.check_tokens:
+        return (bool(opt.part) and opt.arms=="guard" and not opt.free and
+                not opt.route_test and not opt.route_fast)
+    return bool(opt.free and opt.route_test and opt.route_pinned and opt.route_fast and not opt.part)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--assets", type=Path, required=True)
@@ -214,8 +229,9 @@ def main():
     pair_direct = (opts.parts_shadow and opts.part and opts.arms=="both" and
                    opts.gate_math and opts.gate_math[0]=="div" and
                    not (opts.reduction or opts.projected or opts.verified_host or opts.mass_panels))
-    if opts.gate_math and (opts.gate_probe or opts.localize or opts.route_test or opts.table_pair or
-                           (opts.fia and not (opts.host_grid or exact_host)) or opts.io_pair or (opts.parts_shadow and not (opts.witness or pair_direct)) or opts.check_tokens or
+    gate_extra = (opts.route_test or opts.check_tokens) and not direct_precheck(opts)
+    if opts.gate_math and (opts.gate_probe or opts.localize or gate_extra or opts.table_pair or
+                           (opts.fia and not (opts.host_grid or exact_host)) or opts.io_pair or (opts.parts_shadow and not (opts.witness or pair_direct)) or
                            not opts.fp16_scores or not opts.token_writer or not opts.value_writer or
                            not opts.slots or opts.kv!="static" or
                            not (exact_host or opts.free or opts.trace_only or opts.witness or pair_direct or (opts.part and opts.arms=="guard"))):
