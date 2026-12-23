@@ -44,6 +44,9 @@ def check_cfg(data,board,native=False):
     else:
         assert board==data["physical_board"] and data["physical_devices"]==[board*2,board*2+1]
         pv=data["pv"]
+        if pv.get("verified_host"):
+            import bridge
+            bridge.check_report(data)
         if pv.get("gate_math"):
             from gate_live import proof
             expected=proof(pv["gate_math"])

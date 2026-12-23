@@ -104,6 +104,9 @@ def configure(m, stage, args, cfg, study):
     if study.mass_panels:
         import mass_live
         mass_live.install(m,stage,bench,cfg,study)
+    if study.verified_host:
+        import bridge
+        bridge.install(m,stage,bench,cfg,study)
     if study.projected:
         import scale_pair
         scale_pair.install(m,stage,bench,cfg,study)
@@ -158,6 +161,8 @@ def main():
     ap.add_argument("--localize",action="store_true",help="Inspect layer repeatability on private inputs")
     ap.add_argument("--mass-panels",nargs=3,type=Path,metavar=("AT16","AT24","AT32"),
                     help="Exact 52/68 replays for the verified wide threshold study")
+    ap.add_argument("--verified-host",type=Path,nargs=2,metavar=("FORWARD","REVERSE"),
+                    help="Use checked Decode update ABI after the two independent ordered comparisons")
     ap.add_argument("--mass-pair",action="store_true",help="Crossover the mass limit on the same graph")
     ap.add_argument("--host-grid",action="store_true",help="Topology crossover on worker main threads")
     ap.add_argument("--large",action="store_true",help="Use separate follow-up timing inputs")
@@ -182,7 +187,12 @@ def main():
     exact_host = bool(opts.fia_trial and opts.fia_documents and opts.fia
                       and opts.reduction and opts.reduction[0]=="scaled" and opts.route_fast
                       and opts.gate_math and opts.gate_math[0]=="div"
-                      and not (opts.mass_panels or opts.fia_stability or opts.projected or opts.host_grid))
+                      and not (opts.mass_pair or opts.fia_stability or opts.projected or opts.host_grid))
+    if opts.verified_host:
+        import bridge
+        if not bridge.allowed(opts):
+            ap.error("Typed submission needs the scored deterministic expanded policy")
+        exact_host=True
     if opts.reduction and (opts.route_test or opts.localize or opts.io_pair or opts.kv!="static"
                            or (opts.fia and not exact_host) or opts.parts_shadow or opts.trace_only or opts.observe_segments
                            or opts.table_pair or opts.check_tokens or not opts.value_writer
@@ -208,19 +218,19 @@ def main():
     if (opts.localize or opts.route_test) and (not opts.free or not opts.token_writer or not opts.value_writer or
                           opts.io_pair or opts.workload or opts.fia or opts.projected or not opts.fp16_scores):
         ap.error("Repeatability requires the two writers, A table and wide hand-off")
-    if opts.large and not opts.mass_pair:
-        ap.error("Second timing set needs the matched original and expanded arms")
+    if opts.large and not (opts.mass_pair or (opts.verified_host and opts.workload)):
+        ap.error("Use the second timing set only for matched policies or checked host submission")
     if opts.mass_pair and not (opts.workload and opts.mass_panels):
         ap.error("Mass crossover requires --workload and --mass-panels")
-    if opts.mass_panels and (opts.host_grid or opts.fia or opts.projected or not opts.gate_math or
+    if opts.mass_panels and (opts.host_grid or (opts.fia and not exact_host) or opts.projected or not opts.gate_math or
                             opts.gate_math[0]!="div" or not opts.fp16_scores or not opts.slots or
                             opts.observe_segments or opts.reduction_check or opts.io_pair or
-                            not (opts.free or opts.part or opts.trace_only)):
+                            not (opts.free or opts.part or opts.trace_only or exact_host)):
         ap.error("Use the wide FP16 score recipe and checked division before the mass study")
     if opts.host_grid and (not opts.free or not opts.gate_math or opts.gate_math[0]!="div" or
                            opts.workload or opts.reduction or opts.trace_only or opts.gate_probe or opts.fia_trial):
         ap.error("Host grid is a dedicated --free --gate-math div crossover")
-    if opts.workload and (not opts.free or opts.io_pair or opts.fia or opts.table_pair or not opts.fp16_scores):
+    if opts.workload and (not opts.free or opts.io_pair or (opts.fia and not opts.verified_host) or opts.table_pair or not opts.fp16_scores):
         ap.error("Diverse workload requires --free, wide scores and one static plan")
     if opts.io_pair and not (opts.free and opts.value_writer and opts.token_writer and opts.slots and not opts.fia):
         ap.error("Writer trial needs --free, both writers and --slots without FIA overrides")

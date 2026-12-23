@@ -79,6 +79,9 @@ PY
 variant() {
     case "$1" in
         base) args=() ;;
+        bound)
+            variant range_ordered
+            args+=(--fia "$D/fia" --verified-host "$(cat bindWideF.path)" "$(cat bindWideR.path)") ;;
         range|range_ordered)
             if [[ $1 == range ]]; then variant precise; else variant ordered; fi
             args+=(--mass-panels "$(cat mass16384.path)" "$(cat mass24576.path)" "$(cat mass32768.path)") ;;
@@ -154,6 +157,11 @@ case "$1" in
     range_cpu)
         proof=$(dirname "$(cat "$2.path")")
         python3 "$F/peak_range.py" "$proof" --full --save "$2-range.json"
+        ;;
+    followup_bound)
+        [[ $3 == forward || $3 == reverse ]]
+        variant bound
+        study "$2" "${args[@]}" --free --workload "$3" --large
         ;;
     followup_bf)
         [[ $3 == forward || $3 == reverse ]]
@@ -285,9 +293,13 @@ case "$1" in
         study "$2" "${args[@]}" --fia "$D/fia" --fia-trial --fia-documents "$3" --fia-stability
         python3 "$F/host_stability.py" --input "$(cat "$2.path")" --board "$BOARD" --save "$D/$2.json"
         ;;
-    host_pair|host_ordered)
+    host_pair|host_ordered|host_range)
         require_writers
-        if [[ $1 == host_ordered ]]; then variant ordered; else variant both; fi
+        case $1 in
+            host_pair) variant both ;;
+            host_ordered) variant ordered ;;
+            host_range) variant range_ordered ;;
+        esac
         study "$2" "${args[@]}" --fia "$D/fia" --fia-trial --fia-documents "$3"
         python3 "$F/host_pair.py" --input "$(cat "$2.path")" --board "$BOARD" --save "$D/$2.json"
         ;;
@@ -307,14 +319,14 @@ case "$1" in
         case "$1" in
             timing) study "$3" "${args[@]}" --free ;;
             profile)
-                if [[ $2 == reduce_* || $2 == ordered || $2 == range_ordered ]]; then
+                if [[ $2 == reduce_* || $2 == ordered || $2 == range_ordered || $2 == bound ]]; then
                     echo "The counter mapping requires the standard Down kernel" >&2; exit 2
                 fi
                 study "$3" "${args[@]}" --trace-only
                 python3 "$F/device_report.py" "$(dirname "$(cat "$3.path")")" --save "$3.json"
                 ;;
             witness)
-                if [[ $2 == reduce_* || $2 == ordered || $2 == range_ordered ]]; then
+                if [[ $2 == reduce_* || $2 == ordered || $2 == range_ordered || $2 == bound ]]; then
                     echo "Use the same attention in precise, and run route_check separately" >&2; exit 2
                 fi
                 study "$3" "${args[@]}" --part old:0:0:1 --parts-shadow --witness
@@ -433,7 +445,7 @@ PY
             python3 "$F/campaign.py" native "${params[@]}" --prefix n
             arms=(fused retained)
             case "${2:-}" in
-                projected|precise|ordered) arms=("$2") ;;
+                projected|precise|ordered|range|range_ordered|bound) arms=("$2") ;;
                 "") ;;
                 *) echo "Unknown extra arm $2" >&2; exit 2 ;;
             esac
@@ -441,7 +453,7 @@ PY
                 case "$arm" in
                     fused) variant both; mode=paired ;;
                     retained) variant narrow_io; mode=guard ;;
-                    precise|ordered) variant "$arm"; mode=guard ;;
+                    precise|ordered|range|range_ordered|bound) variant "$arm"; mode=guard ;;
                     projected) variant projected; args+=(--table-pair); mode=guard ;;
                 esac
                 opts=$(python3 -c 'import sys,shlex; print(shlex.join(sys.argv[1:]))' "${args[@]}")
@@ -463,7 +475,7 @@ PY
             wide) mode=guard; variant wide ;;
             fused) require_writers; mode=paired; variant both ;;
             retained) require_writers; mode=guard; variant narrow_io ;;
-            precise|ordered|range|range_ordered|reduce_*) mode=guard; variant "$2" ;;
+            precise|ordered|range|range_ordered|bound|reduce_*) mode=guard; variant "$2" ;;
             projected) require_writers; mode=guard; variant projected; args+=(--table-pair) ;;
             *) echo "Unknown arm $2" >&2; exit 2 ;;
         esac

@@ -24,6 +24,9 @@ def proof(case, cfg, arm, trajectory):
     assert case["decode_graph_replays"]==127 and case["output_token_sha256"]==trajectory
     assert sorted(w["rank"] for w in case["pv_workers"])==[0,1]
     counts=[]
+    if cfg.get("verified_host"):
+        n=127 if arm=="guard" else 0
+        assert case["host_proof"]==[[0,127,n],[1,127,n]]
     applies=dict(cfg)
     applies.setdefault("fusion_policy",dict(extra_fp=[],keep_orbit=[],series={}))
     for w in case["pv_workers"]:

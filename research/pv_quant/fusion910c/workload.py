@@ -177,7 +177,10 @@ def candidate(stage, bench, assets, direction, cfg, large=False):
     spec = stage_prompts(stage, assets, direction, large)
     cfg["workload"] = spec
     text = bench.read_text()
-    assert "    def call(mode, label, audit=False, free=False):" in text
+    if cfg.get("fia"):
+        assert "    def call(mode, label, audit=False, host=None, free=False):" in text
+    else:
+        assert "    def call(mode, label, audit=False, free=False):" in text
     assert "pv-guard-document" not in text and 'report["free_output"] = []' in text
     bench.write_text(
         insert(

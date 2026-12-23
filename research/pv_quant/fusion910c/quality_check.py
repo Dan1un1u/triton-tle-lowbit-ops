@@ -70,7 +70,12 @@ def check_matrix(data, sizes):
                 same(z["stratified"][pair][label + "_pp"], c[label + "_pp"])
                 ci(z["stratified"][pair][label + "_ci"])
     if "without_pilot" in data:
-        assert data["pilot_excluded"] == dict.fromkeys(sizes, 16)
+        # The fixed-table ablation predates the redundant pilot_excluded field.
+        # Its retained counts and exact pooled rates are still checked below.
+        if "pilot_excluded" in data:
+            assert data["pilot_excluded"] == dict.fromkeys(sizes, 16)
+        else:
+            assert "table_ids" in data and set(data["configs"]) == {"projected"}
         check_matrix(data["without_pilot"], {d: n - 16 for d, n in sizes.items()})
 
 

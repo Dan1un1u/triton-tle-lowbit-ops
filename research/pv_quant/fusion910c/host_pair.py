@@ -138,7 +138,16 @@ def analyze(path, board):
     if cfg.get("reduction"):
         # Only the checked, same-graph crossover is allowed.
         from confirm_gate import tag
-        assert tag(signature(data)) == "a0e86266957867ba"
+
+        if "mass_limits" in cfg:
+            from upper_mass import prior_signature
+
+            assert (
+                tag(prior_signature(signature(data), cfg["mass_limits"]))
+                == "a0e86266957867ba"
+            )
+        else:
+            assert tag(signature(data)) == "a0e86266957867ba"
         assert cfg["gate_math"]["variant"] == "div" and "workload" in data
     result = dict(
         board=board,

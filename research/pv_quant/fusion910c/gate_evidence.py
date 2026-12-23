@@ -124,6 +124,11 @@ def completed_controls(sources, division=False):
 
             check_cfg(doc, doc["physical_board"])
             base = dict(cfg)
+            if "verified_host" in doc["pv"]:
+                import bridge
+
+                bridge.check_report(doc)
+                assert base.pop("binding") == bridge.PINS
             if "mass_limits" in doc["pv"]:
                 from upper_mass import prior_signature
 

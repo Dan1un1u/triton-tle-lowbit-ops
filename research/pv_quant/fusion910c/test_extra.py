@@ -184,6 +184,40 @@ class Extend(unittest.TestCase):
         with self.assertRaises(AssertionError):
             stripe_gap.spans(256)
 
+    def test_host_controls(self):
+        import bridge
+
+        path = HERE / "evidence" / "stable3timing.json"
+        if not path.exists():
+            self.skipTest("Needs control config")
+        plan = json.loads(path.read_bytes())["groups"]["a0e86266957867ba"]["config"]
+        plan["variants"] = {
+            k: [upper_mass.NEW_KERNEL, upper_mass.BASE] for k in plan["variants"]
+        }
+        self.assertEqual(bridge.tag(plan), upper_mass.ORDERED_LIMIT)
+        self.assertEqual(bridge.tag(dict(plan, binding=bridge.PINS)), bridge.BOUND)
+        self.assertEqual(
+            bridge.PINS["cpp"], sha256((HERE / "fia_bind.cpp").read_bytes()).hexdigest()
+        )
+        cfg = dict(
+            verified_host=dict(
+                build=bridge.PINS, inputs=dict(forward="a", reverse="b")
+            ),
+            reduction=dict(kind="scaled", audit=False),
+            gate_math=dict(variant="div"),
+            mass_limits=dict(paired=False),
+            fia=dict(source=bridge.PINS["cpp"], so=bridge.PINS["binding"], trial=False),
+        )
+        bridge.check_config(cfg)
+        for field in (
+            dict(reduction=dict(kind="tree")),
+            dict(gate_math=dict(variant="stock")),
+            dict(mass_limits=dict(paired=True)),
+            dict(fia=dict(trial=True)),
+        ):
+            with self.assertRaises(AssertionError):
+                bridge.check_config(dict(cfg, **field))
+
     def test_separate_speed_set(self):
         import workload as w
         from workload_audit import compare

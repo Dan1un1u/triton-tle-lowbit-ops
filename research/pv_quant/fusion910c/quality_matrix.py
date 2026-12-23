@@ -115,6 +115,8 @@ def signature(report):
     policy=cfg.get("fusion_policy", {})
     variants={str(c):[p["sha"],p["recipe"]] for c,p in policy.get("series",{}).items()}
     reduction={}
+    if cfg.get("verified_host"):
+        reduction["binding"]=cfg["verified_host"]["build"]
     if cfg.get("reduction"):
         z=cfg["reduction"]
         reduction=dict(reduction=[z["kind"],z["binaries"][z["kind"]],z["worker"],z["runtime"],z["tiles"],z["arithmetic"],z.get("fast",{}),z["audit"]])
@@ -214,7 +216,7 @@ def main():
                   ("wide","C8_A"),("final","C8_A"),("fused","wide"),("fused","C8_writer"),("fused","retained"),("retained","C8_writer"),
                   ("ordered","a_table"),("precise","wide"),("precise","a_table"),
                   ("ordered","precise"),("range","precise"),("range_ordered","ordered"),
-                  ("range_ordered","range"),("range","a_table")]:
+                  ("range_ordered","range"),("range","a_table"),("bound","precise"),("bound","range"),("bound","ordered")]:
         if m in arms and ref in arms:
             comparisons.append((m,ref))
     report=analyze(groups,comparisons)

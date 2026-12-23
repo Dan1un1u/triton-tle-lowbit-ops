@@ -171,7 +171,7 @@ python3 "$F/table_repeat.py" --root "$FIRST" --board "$FIRST_BOARD" --extra "$FI
 
 ## 可选的 Decode 主机端试验
 
-这一项与正式 `arg_cache` 整模计时分开。先完成 `writers`。使用固定镜像编译 [fia_bind.cpp](fia_bind.cpp)，只支持该镜像、TP=2、单请求和固定 C8 缓存布局。运行时复用当前图上的逻辑页表地址以及 48 个更新句柄与事件，不改变序列长度。每个 worker 只有满足这些条件才能走 `typed`。正式计时和答题仍然使用原入口。
+这一项与正式 `arg_cache` 整模计时分开。先完成 `writers`。使用固定镜像编译 [fia_bind.cpp](fia_bind.cpp)，只支持该镜像、TP=2、单请求和固定 C8 缓存布局。运行时复用当前图上的逻辑页表地址以及 48 个更新句柄与事件，不改变序列长度。每个 worker 只有满足这些条件才能走 `typed`。普通候选的正式计时和答题仍然使用原入口。文末的 `bound` 是单列的主机优化组合。
 
 ```bash
 run_stage build_host
@@ -331,3 +331,53 @@ python3 "$F/mass_compare.py" --dir "$D" --native "$D" --board "$BOARD" \
 ```
 
 用 `--large` 核对输入集合和摘要。每条题先平均正反两次原始耗时，再计算基线总时长除以候选总时长。报告中另有逐题加速比中位数、达到 1.5 倍的请求数和各任务分组。配对重采样按问题分组，反序测量不算新题。
+
+
+## 验证完整的确定性组合
+
+若只需复跑最终候选，可在空的运行目录中执行下列阶段。除了本节需要的 `swiglu_band.cce`，使用与上文相同的两个源码目录和 A 资产。如果只复制两份目录，设置 `GATE_SOURCE` 为本分支 [swiglu_band.cce](../../../backends/ascend_910c/replay/c8-prefill-swiglu-pipeline-v1/kernels/swiglu_band.cce) 的绝对路径。脚本核对原件与构建产物，沿用相同的 `A`、`BOARD`、`D` 和 `run_stage`。已成功的准备步骤不需要重做。
+
+```bash
+run_stage anchors
+run_stage replay
+run_stage timing wide widePre
+run_stage writers widePre
+run_stage route_build
+run_stage route_parts
+run_stage route_fast_probe
+run_stage gate_build
+run_stage route_check ordered
+run_stage range_panels
+run_stage build_host
+run_stage host_range bindWideF forward
+run_stage host_range bindWideR reverse
+```
+
+两次 `host_range` 在相同的 PV、SwiGLU、Down 和图配置下比较 `arg_cache` 与 C++ 批量提交。每次都需要 16 对固定轨迹和 64 对自然生成的输出完全一致。两次的自然输出也要按输入逐条一致。每个 rank 的实测记录会核对 127 次图重放与对应提交次数。通过这些检查，才允许选择 `bound`。原始 BF16 和普通候选保留自己的基线调用。
+
+```bash
+run_stage bf warmBF
+run_stage timing range_ordered plainFirst
+run_stage timing bound bridgeFirst
+run_stage timing bound bridgeLast
+run_stage timing range_ordered plainLast
+run_stage bf coldBF
+python3 "$F/release.py" --output "$D" --board "$BOARD" --baselines warmBF coldBF \
+  --runs plainFirst bridgeFirst bridgeLast plainLast --save "$D/bridge.json"
+python3 "$F/gate_evidence.py" --division-controls \
+  "$(cat "$D/plainFirst.path")" "$(cat "$D/bridgeFirst.path")" \
+  "$(cat "$D/bridgeLast.path")" "$(cat "$D/plainLast.path")" --save "$D/bridge-checks.json"
+run_stage native
+run_stage score bound
+python3 "$F/quality_matrix.py" --output "$D" --board "$BOARD" \
+  --labels bound --save "$D/bridge-quality.json"
+```
+
+需要扩展测试时，在 `make_extra` 后用 `run_stage extra bound`。同一套 256 条输入需先完成本机 `native` 和两次 `followup_bf`，避免混用不同板的 BF16。计时没有并发 CPU 参考对拍。
+
+```bash
+run_stage followup_bound bridgeF forward
+run_stage followup_bound bridgeR reverse
+python3 "$F/workload_audit.py" --output "$D" --board "$BOARD" --native-root "$D" \
+  --bf16 beforeLarge afterLarge --bound bridgeF bridgeR --large --save "$D/bridge-large.json"
+```

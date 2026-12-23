@@ -105,7 +105,6 @@ def check_run(data, board, expected, arm, *, large=False):
             for k in (
                 "trace_only",
                 "observe_segments",
-                "fia",
                 "task_pack",
                 "io_pair",
                 "decode_writer",
@@ -113,13 +112,19 @@ def check_run(data, board, expected, arm, *, large=False):
         )
         assert not pv["token_writer"].get("debug")
         assert not pv.get("projected", {}).get("paired")
+        if arm == "bound":
+            import bridge
+
+            bridge.check_report(data)
+        else:
+            assert not pv.get("verified_host") and not pv.get("fia")
         sig = signature(data)
         assert sig["token"] and sig["value"] and sig["fp16"]
         assert sig["scales"] == [
             KEY,
             scale_pair.PROJECTED if arm == "projected" else VALUE,
         ]
-        assert ("reduction" in sig) == (arm == "ordered")
+        assert ("reduction" in sig) == (arm in ("ordered", "bound"))
         if arm == "ordered":
             assert sig["reduction"][-1] is False
     times = {}
@@ -156,7 +161,11 @@ def agreement(outputs):
 
 def audit(opts):
     board = opts.board
-    result = dict(board=board, sources={}, arms={}, prompts=w.PROMPTS, per_task=w.N)
+    large = getattr(opts, "large", False)
+    bound = getattr(opts, "bound", None)
+    _, n, pins = w.population(large)
+    assert not large or bound
+    result = dict(board=board, sources={}, arms={}, prompts=pins, per_task=n)
     subsets = {}
     models = set()
     used = set()
@@ -175,7 +184,13 @@ def audit(opts):
         bucket = subsets[ds] = {r["input_sha"]: True for r in baseline["tasks"]}
         assert len(bucket) == len(baseline["tasks"]) == sum(sizes)
         assert all(t["replays"] == [127, 127] for t in baseline["tasks"])
-    sets = {"bf16": opts.bf16, "fused": opts.fused}
+    assert bool(opts.fused) != bool(bound)
+    assert not bound or not (opts.projected or getattr(opts, "ordered", None))
+    sets = {"bf16": opts.bf16}
+    if bound:
+        sets["bound"] = bound
+    else:
+        sets["fused"] = opts.fused
     if opts.projected:
         sets["projected"] = opts.projected
     if getattr(opts, "ordered", None):
@@ -188,7 +203,9 @@ def audit(opts):
         report = result["arms"][arm] = dict(loads={})
         for tag in labels:
             data = read_run(pointer(opts.output, tag), tag)
-            direction, times, sig, route = check_run(data, board, subsets, arm)
+            direction, times, sig, route = check_run(
+                data, board, subsets, arm, large=large
+            )
             assert direction not in launches
             launches[direction] = times
             outputs[direction] = {
@@ -209,7 +226,7 @@ def audit(opts):
                 label=tag, mean_ms=mean_times(list(times.values()))
             )
         assert set(launches) == set(w.DIRECTIONS)
-        keys = w.ordered(subsets, "forward")
+        keys = w.ordered(subsets, "forward", large)
         report["repeat_128"] = agreement(outputs)
         combined = averaged[arm] = {
             k: mean_times([run[k] for run in launches.values()]) for k in keys
@@ -217,7 +234,7 @@ def audit(opts):
         report["per_input_ms"] = [combined[k] for k in keys]
         if arm != "bf16":
             report["vs_bf16"] = compare(
-                {k: (averaged["bf16"][k], combined[k]) for k in combined}
+                {k: (averaged["bf16"][k], combined[k]) for k in combined}, large=large
             )
     assert len(models) == 1
     result["model"] = models.pop()
@@ -232,7 +249,10 @@ if __name__ == "__main__":
     cli.add_argument("--board", type=int, required=True, choices=range(8))
     cli.add_argument("--native-root", type=Path, required=True)
     cli.add_argument("--bf16", nargs=2, required=True)
-    cli.add_argument("--fused", nargs=2, required=True)
+    mode = cli.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--fused", nargs=2)
+    mode.add_argument("--bound", nargs=2)
+    cli.add_argument("--large", action="store_true")
     cli.add_argument("--projected", nargs=2)
     cli.add_argument("--ordered", nargs=2)
     cli.add_argument("--save", type=Path, required=True)
