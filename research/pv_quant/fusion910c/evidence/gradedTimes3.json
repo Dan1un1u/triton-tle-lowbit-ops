@@ -1,0 +1,292 @@
+{
+  "answers": {
+    "hotpot": {
+      "both": 64,
+      "forward": 64,
+      "n": 64,
+      "reverse": 64
+    },
+    "long": {
+      "both": 64,
+      "forward": 64,
+      "n": 64,
+      "reverse": 64
+    },
+    "records": {
+      "both": 64,
+      "forward": 64,
+      "n": 64,
+      "reverse": 64
+    },
+    "squad": {
+      "both": 64,
+      "forward": 64,
+      "n": 64,
+      "reverse": 64
+    }
+  },
+  "board": 3,
+  "by_source": {
+    "documents": 28,
+    "largest": 5,
+    "questions": 64,
+    "squad": {
+      "bound_minus_native": {
+        "correct": {
+          "interval": [
+            -8.333333333333334,
+            9.25925925925926
+          ],
+          "pp": 0.0
+        },
+        "token_f1": {
+          "interval": [
+            -3.8873355793930466,
+            8.459413873076112
+          ],
+          "pp": 1.7145208523292015
+        }
+      }
+    },
+    "stratified": {
+      "bound_minus_native": {
+        "macro_ci": [
+          -5.078125,
+          2.759176587301587
+        ],
+        "macro_pp": -1.171875,
+        "pooled_ci": [
+          -5.078125,
+          2.759176587301587
+        ],
+        "pooled_pp": -1.171875
+      }
+    }
+  },
+  "exact": {
+    "bound": {
+      "correct": 145,
+      "fraction": 0.56640625,
+      "macro": 0.56640625,
+      "n": 256
+    },
+    "native": {
+      "correct": 148,
+      "fraction": 0.578125,
+      "macro": 0.578125,
+      "n": 256
+    }
+  },
+  "paired": {
+    "bound_minus_native": {
+      "macro_ci": [
+        -5.078125,
+        2.734375
+      ],
+      "macro_pp": -1.171875,
+      "pooled_ci": [
+        -5.078125,
+        2.734375
+      ],
+      "pooled_pp": -1.171875
+    }
+  },
+  "policy": "30694b4e905a6b10",
+  "prompts": {
+    "forward": "8f62c3a6dabba6ebe8d82ca767dd621d937165b2782c1aac718fd6714efe9138",
+    "reverse": "501a85b0ee7245b45d0d5fcb0e3995aa9021116082aa2259057970338e8a8c3e"
+  },
+  "same_both": 256,
+  "scored": {
+    "bound-hotpot0": "e5250aff7c7d4f91c548fe8a2ebef9b601a5f1ee59cea27683439e2bc60c3451",
+    "bound-hotpot1": "c76a278a1d32b01f9735835a614a5d918f22bb23b0007872085454fb518b8c3c",
+    "bound-hotpot2": "6115de95f0d3ab710da337692943207369c8207a1996414bb569e8610b7ec4f8",
+    "bound-long0": "740fb9a5eb78fbd0949901100b7797bb5afd3295315d14d9715c40376706c817",
+    "bound-long1": "a7e80edbf03f57e29b13222d583147db547309bca88c4f5688d348cce649322b",
+    "bound-records0": "19635bdd1584e28abfd85449a4503fa80ae0336208197c848f1ab788f3eb953a",
+    "bound-squad0": "d916080c2e1b0a50925fcfdbc0832bba40c840e00f15b13da7675ac4a363d1ff",
+    "bound-squad1": "85fa16b025d1217c3d64590fdeb83f2ab0f5dd95f24b7e3cf5c01f64d87f1108",
+    "bound-squad2": "dc65e64a610f7ee306cf876e81b8c666865589550284a220b0229ab3a4ed301e",
+    "n-hotpot": "f349f1cc6c89d0b9d85f824738f2917130fde647fbce200455840f347c43e197",
+    "n-long": "a4921a2770f94e0ca3669c015a3b3dd1d9d5b3d279690b6f0ac8b0810977a9c6",
+    "n-records": "36610eafaeccb1eff75e10b7c2b0acdbfe6cc079e9a717bcdccd41961e8c8ec6",
+    "n-squad": "1c9431326cccff1f39a7f7e613eb59ae1b4a2d7bd791caca78ed5f7a3e7e5db5"
+  },
+  "tasks": {
+    "hotpot": {
+      "correct": {
+        "comparisons": {
+          "bound_minus_native": {
+            "better": 0,
+            "both_correct": 38,
+            "interval": [
+              -7.8125,
+              0.0
+            ],
+            "n": 64,
+            "pp": -3.125,
+            "worse": 2
+          }
+        },
+        "count": {
+          "bound": 38,
+          "native": 40
+        },
+        "n": 64,
+        "rate": {
+          "bound": 0.59375,
+          "native": 0.625
+        }
+      },
+      "token_f1": {
+        "comparisons": {
+          "bound_minus_native": {
+            "better": 1,
+            "interval": [
+              -10.143671735241503,
+              -0.3656552663438256
+            ],
+            "n": 64,
+            "pp": -4.656241133964577,
+            "worse": 4
+          }
+        },
+        "n": 64,
+        "rate": {
+          "bound": 0.662812271371434,
+          "native": 0.7093746827110797
+        }
+      }
+    },
+    "long": {
+      "correct": {
+        "comparisons": {
+          "bound_minus_native": {
+            "better": 2,
+            "both_correct": 25,
+            "interval": [
+              -3.125,
+              7.8125
+            ],
+            "n": 64,
+            "pp": 1.5625,
+            "worse": 1
+          }
+        },
+        "count": {
+          "bound": 27,
+          "native": 26
+        },
+        "n": 64,
+        "rate": {
+          "bound": 0.421875,
+          "native": 0.40625
+        }
+      }
+    },
+    "records": {
+      "correct": {
+        "comparisons": {
+          "bound_minus_native": {
+            "better": 6,
+            "both_correct": 30,
+            "interval": [
+              -14.0625,
+              7.8125
+            ],
+            "n": 64,
+            "pp": -3.125,
+            "worse": 8
+          }
+        },
+        "count": {
+          "bound": 36,
+          "native": 38
+        },
+        "n": 64,
+        "rate": {
+          "bound": 0.5625,
+          "native": 0.59375
+        }
+      },
+      "fields": {
+        "comparisons": {
+          "bound_minus_native": {
+            "better": 9,
+            "interval": [
+              -4.296875,
+              1.7578125
+            ],
+            "n": 64,
+            "pp": -1.171875,
+            "worse": 12
+          }
+        },
+        "count": {
+          "bound": 440,
+          "native": 446
+        },
+        "n": 512,
+        "rate": {
+          "bound": 0.859375,
+          "native": 0.87109375
+        }
+      }
+    },
+    "squad": {
+      "correct": {
+        "comparisons": {
+          "bound_minus_native": {
+            "better": 4,
+            "both_correct": 40,
+            "interval": [
+              -9.375,
+              7.8125
+            ],
+            "n": 64,
+            "pp": 0.0,
+            "worse": 4
+          }
+        },
+        "count": {
+          "bound": 44,
+          "native": 44
+        },
+        "n": 64,
+        "rate": {
+          "bound": 0.6875,
+          "native": 0.6875
+        }
+      },
+      "token_f1": {
+        "comparisons": {
+          "bound_minus_native": {
+            "better": 6,
+            "interval": [
+              -4.302333103329309,
+              8.004851134001987
+            ],
+            "n": 64,
+            "pp": 1.7145208523292015,
+            "worse": 5
+          }
+        },
+        "n": 64,
+        "rate": {
+          "bound": 0.8216414851038351,
+          "native": 0.804496276580543
+        }
+      }
+    }
+  },
+  "timing": {
+    "broad3BF": "d76c15ec1bf98ec994b8bff84829fb484a4f534f68e5d049eaeac412a145b7d4",
+    "broad3BR": "4e2fdd1546a7b67e37681812265092963522c63dd682fca6dc8cd9bf5e849760",
+    "certMany3F": "f3e63f0786fc618a32c7209a31db5969d5e0267fff0db30ce49ba95fbdf6b8d4",
+    "certMany3R": "a32e3e836766cd3511a8d661bb06267617d78c0291f922a950b11c6c4b4f01db",
+    "n-hotpot": "f349f1cc6c89d0b9d85f824738f2917130fde647fbce200455840f347c43e197",
+    "n-long": "a4921a2770f94e0ca3669c015a3b3dd1d9d5b3d279690b6f0ac8b0810977a9c6",
+    "n-records": "36610eafaeccb1eff75e10b7c2b0acdbfe6cc079e9a717bcdccd41961e8c8ec6",
+    "n-squad": "1c9431326cccff1f39a7f7e613eb59ae1b4a2d7bd791caca78ed5f7a3e7e5db5"
+  }
+}

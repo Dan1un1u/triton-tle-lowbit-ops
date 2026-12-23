@@ -9,8 +9,9 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from bridge import BOUND, BOUND9, tag
+from bridge import BOUND, BOUND9, check_report, tag
 from campaign import parts
+from policy_repeat import check_answers
 from quality_check import check_matrix, MAIN
 from quality_matrix import analyze, by_source, collect, squad_clusters
 from score import check_cfg, pointer, read
@@ -49,19 +50,20 @@ def audit(args):
     for ds in SETS:
         assert sources["n-" + ds] == refs["n-" + ds]
     graded = {}
-    for ds, index, _ in parts():
+    for ds, index, requested in parts():
         name = f"{label}-{ds}{index}"
         path = pointer(args.questions, name)
         assert sha256(path.read_bytes()).hexdigest() == refs[name]
         doc = read(path)
         assert check_cfg(doc, board) == report["model"]
-        assert doc["completed"] and doc["retrieval_completed"]
+        check_answers(doc, requested)
+        check_report(doc)
         for trial in doc["retrieval"]:
             key = (ds, trial["input_token_sha256"])
             assert key not in graded
             item = trial["guard"]
             assert item["graph_replays"] == 127 and item["calls"] == [144, 144]
-            assert len(item["output_token_sha256"]) == 64
+            assert len(bytes.fromhex(item["output_token_sha256"])) == 32
             graded[key] = item["output_token_sha256"]
     assert len(graded) == sum(MAIN.values())
     universe = {ds: g["native"] for ds, g in groups.items()}
@@ -113,9 +115,9 @@ if __name__ == "__main__":
     p.add_argument("--save", required=True, type=Path)
     a = p.parse_args()
     summary = audit(a)
-    a.save.write_text(
-        json.dumps(summary, sort_keys=True, indent=2, allow_nan=False) + "\n"
-    )
+    with a.save.open("x") as f:
+        json.dump(summary, f, sort_keys=True, indent=2, allow_nan=False)
+        f.write("\n")
     print(
         "Same 128 tokens in the graded run and both timed runs:",
         summary["same_both"],
