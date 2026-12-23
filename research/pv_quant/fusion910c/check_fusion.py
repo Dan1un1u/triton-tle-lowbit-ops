@@ -3,6 +3,9 @@
 import argparse
 import json
 from math import isclose
+from statistics import fmean
+
+import bridge
 from pathlib import Path
 
 from bridge import PINS, tag
@@ -175,10 +178,45 @@ def verify_layer_change(read, times):
         risk(profile, read(name + "-risk"))
         assert profile["documents"] == MAIN["long"]
         assert profile["tensors"] == profile["documents"] * 48 * 2 * 3
-        assert profile["config"] == quality["configs"][name] == times["groups"][key]["config"]
+        assert (
+            profile["config"]
+            == quality["configs"][name]
+            == times["groups"][key]["config"]
+        )
         assert profile["sources"] == [
             quality["sources"][f"{name}-long{i}"] for i in range(2)
         ]
+
+
+def trace_summary(trace):
+    assert trace["policy"] == bridge.BOUND and trace["board"] == 6
+    assert trace["host"] == [[0, 127, 127], [1, 127, 127]]
+    assert trace["calls"] == {"control16": 24, "pv16": 12, "mix16": 108}
+    assert [arm["rank"] for arm in trace["ranks"]] == [0, 1]
+    for arm in trace["ranks"]:
+        p, d = arm["prefill"], arm["decode"]
+        assert p["writer"]["calls"] == 48
+        assert set(p["ordered_steps"]) == {
+            "shifts",
+            "route_scatter_peak",
+            "apply_gain",
+            "route_restore_4",
+        }
+        assert all(v["calls"] == 48 for v in p["ordered_steps"].values())
+        assert len(d["sampled"]) == 3 and len(p["prefill_main_us"]) == 144
+        for k in ("16384", "24576", "32768"):
+            assert p["calls"][k] == 48
+        for r in [p, *d["sampled"]]:
+            assert r["calls"]["FIA"] == 48 and r["calls"]["TP"] == 98
+            assert isclose(
+                r["visible_span_us"], sum(r["disjoint_us"].values()), abs_tol=1.0
+            )
+    keys = ("16384", "24576", "32768", "FIA", "attention_pre_post")
+    span = fmean(x["prefill"]["visible_span_us"] for x in trace["ranks"])
+    attn = fmean(
+        sum(x["prefill"]["disjoint_us"][k] for k in keys) for x in trace["ranks"]
+    )
+    return attn / 1e3, 100 * attn / span
 
 
 def main(root):
@@ -215,6 +253,15 @@ def main(root):
     paired_timing(read("steady3"), read("steady3Checks")["division"])
     recovered_tiles(read("scan-stressL3"), read("scan-raisedHard3"), read("recovered3"))
     verify_handoff(read("fix-ir7"), read("exponent7"))
+    trace_summary(read("finalTrace6"))
+    from stream_probe import summarize as stream_summary
+
+    stream = read("six-stream")
+    assert stream["board"] == 6 and stream_summary(stream) == stream["paired"]
+    for prefix in ("", "p7-"):
+        graph_pair(
+            read(prefix + "bindWideF"), read(prefix + "bindWideR"), ORDERED_LIMIT
+        )
     tail = read("speedTail7")
     paired_timing(tail, read("speedTail7Checks")["division"])
     verify_layer_change(read, tail)

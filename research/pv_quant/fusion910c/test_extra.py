@@ -30,6 +30,53 @@ import tasks  # noqa: E402
 
 
 class Extend(unittest.TestCase):
+    def test_peak_pipeline_has_complete_numerical_evidence(self):
+        import stream_probe
+        path = HERE / "evidence" / "six-stream.json"
+        if not path.exists():
+            self.skipTest("Needs the same-die stream comparison")
+        a = json.loads(path.read_bytes())
+        self.assertEqual(stream_probe.summarize(a), a["paired"])
+        a["groups"]["peak"]["checks"][1]["dual_peak4"] += 1
+        with self.assertRaises(AssertionError):
+            stream_probe.verify(a)
+
+    def test_fixed_rows_and_two_slots_are_fully_covered(self):
+        rows = 32768
+        restored = set()
+        reduced = set()
+        for core in range(48):
+            start = core * 688
+            n = min(688, rows - start)
+            self.assertIn(n, (688, 432))
+            for width in (2, 4):
+                chunks = n // width
+                self.assertEqual(n % (2 * width), 0)
+                for slot in range(2):
+                    sequence = list(range(slot, chunks, 2))
+                    self.assertEqual([i + 2 for i in sequence[:-1]], sequence[1:])
+            self.assertEqual((n * 8) % 64, 0)
+            self.assertLessEqual(n * 2 // 8, 255)
+            self.assertLessEqual(49152 + n * 2 * 32 * 2, 192 * 1024)
+            restored.update(range(start, start + n))
+            for shard in range(4):
+                a = 8 * start + shard * 2 * n
+                reduced.update(range(a, a + 2 * n))
+        self.assertEqual(restored, set(range(rows)))
+        self.assertEqual(reduced, set(range(8 * rows)))
+
+    def test_trace_fails_for_incomplete_graph(self):
+        from check_fusion import trace_summary
+        path = HERE / "evidence" / "finalTrace6.json"
+        if not path.exists():
+            self.skipTest("Needs the full calibrated graph trace")
+        trace = json.loads(path.read_bytes())
+        ms, part = trace_summary(trace)
+        self.assertTrue(0 < ms < 1500 and 0 < part < 100)
+        trace["ranks"][1]["prefill"]["calls"]["24576"] -= 1
+        with self.assertRaises(AssertionError):
+            trace_summary(trace)
+
     def test_trajectory_pins_the_served_policy_and_host_pair(self):
         import bridge
         import trajectory

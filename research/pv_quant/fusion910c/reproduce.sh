@@ -281,6 +281,13 @@ case "$1" in
         evidence route_parts RESULT "" python3 "$F/probe_route_parts.py" \
             "$(cat b32768.path)" "$D/build_restore" --board "$BOARD"
         ;;
+    stream_probe)
+        mkdir "$D/build_stream"
+        bash "$F/build_stream.sh" "$D/build_stream"
+        evidence stream_probe RESULT "" python3 "$F/stream_probe.py" \
+            --anchor "$(cat b32768.path)" --control "$D/build_restore" \
+            --trial "$D/build_stream" --board "$BOARD" --save "$D/stream.json"
+        ;;
     route_fast_probe|route_fast_checked)
         require_writers
         if [[ $1 == route_fast_checked ]]; then variant precise; else variant both; fi

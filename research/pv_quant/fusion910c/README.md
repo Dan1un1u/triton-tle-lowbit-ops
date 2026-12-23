@@ -521,3 +521,7 @@ run_stage capture_served served9 bound9
 run_stage verify_served served4 bound
 run_stage verify_served served9 bound9
 ```
+
+### 单独诊断 Down 的峰值收集和恢复
+
+在 `route_parts` 成功后运行 `run_stage stream_probe`。该步骤另编译 [route_stream.cce](route_stream.cce)，保留原 `route_fast.o` 作对照。结果在 `$D/stream.json`。测试用合成路由和完整尺寸的 INT32 数据，交换输入后重放同一张图，核对所有码位及符号位。该命令不修改模型派发。性能按未采集的 120 轮配对，硬件计数来自额外执行。

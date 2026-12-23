@@ -1,0 +1,142 @@
+// Replay-only. No changes to the pinned arithmetic, inputs or output types.
+// Compile alongside, never in place of route_fast.o.
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+namespace {
+constexpr int rows = 32768;
+constexpr int cols = 2048;
+constexpr int group = 688;
+constexpr int aivs = 48;
+constexpr uint64_t full = ~uint64_t(0);
+static_assert(rows - (aivs - 1) * group == 432);
+
+// Bisheng requires the event argument to be a literal event_t.
+#define SLOT_EVENT(op, src, dst) do { \
+    if constexpr (odd) op(src, dst, EVENT_ID1); \
+    else op(src, dst, EVENT_ID0); \
+} while (0)
+
+template<int width, int slot>
+[aicore] __attribute__((always_inline)) void chunk(
+        __gm__ int32_t *src, __gm__ __bf16 *dest,
+        __ubuf__ float *factors, int first, int start, int n) {
+    // Match each release to the *next use of the same slot*. The other
+    // slot may be using a different pipe in the meantime.
+    constexpr bool odd = slot == 1;
+    constexpr int tile = width * cols;
+    constexpr int reps = tile / 64;
+    static_assert(reps <= 255);
+    auto *a = reinterpret_cast<__ubuf__ int32_t *>(0) + slot * tile;
+    auto *x = reinterpret_cast<__ubuf__ float *>(65536) + slot * tile;
+    auto *y = reinterpret_cast<__ubuf__ __bf16 *>(131072) + slot * tile;
+    if (start >= 2 * width) SLOT_EVENT(wait_flag, PIPE_V, PIPE_MTE2);
+    copy_gm_to_ubuf(a, src + (first + start) * cols, 0, 1, tile / 8, 0, 0);
+    SLOT_EVENT(set_flag, PIPE_MTE2, PIPE_V);
+    SLOT_EVENT(wait_flag, PIPE_MTE2, PIPE_V);
+    vconv_s322f32(x, a, reps, 1,1,8,8);
+    if (start + 2 * width < n) SLOT_EVENT(set_flag, PIPE_V, PIPE_MTE2);
+    pipe_barrier(PIPE_V);
+#pragma unroll
+    for(int j = 0; j < width; ++j) {
+        float f = factors[start + j];
+        vmuls(x + j * cols, x + j * cols, f, 32,1,1,8,8);
+    }
+    pipe_barrier(PIPE_V);
+    if (start >= 2 * width) SLOT_EVENT(wait_flag, PIPE_MTE3, PIPE_V);
+    vconv_f322bf16r(y, x, reps, 1,1,4,8);
+    SLOT_EVENT(set_flag, PIPE_V, PIPE_MTE3);
+    SLOT_EVENT(wait_flag, PIPE_V, PIPE_MTE3);
+    copy_ubuf_to_gm(dest + (first + start) * cols, y, 0, 1, tile / 16, 0, 0);
+    if (start + 2 * width < n) SLOT_EVENT(set_flag, PIPE_MTE3, PIPE_V);
+}
+
+template<int width>
+[aicore] __attribute__((always_inline)) void pipeline(
+        __gm__ int32_t *src, __gm__ float *inv, __gm__ __bf16 *dest) {
+    static_assert(width == 2 || width == 4);
+    static_assert(group % (2 * width) == 0 && rows % (2 * width) == 0);
+    int first = get_block_idx() * group;
+    int n = first + group <= rows ? group : rows - first;
+    auto *factors = reinterpret_cast<__ubuf__ float *>(163840);
+    copy_gm_to_ubuf(factors, inv + first, 0, 1, n/8, 0, 0);
+    set_flag(PIPE_MTE2, PIPE_S, EVENT_ID0);
+    set_mask_norm();
+    set_vector_mask(0, full);
+    wait_flag(PIPE_MTE2, PIPE_S, EVENT_ID0);
+    for(int i = 0; i < n; i += 2 * width) {
+        chunk<width,0>(src, dest, factors, first, i, n);
+        chunk<width,1>(src, dest, factors, first, i + width, n);
+    }
+    pipe_barrier(PIPE_ALL);
+}
+
+// One contiguous read per AIV. Each output is still eight copies of the
+// maximum absolute pre-folded coefficient, and each DMA is one atomic block.
+template<int slot, bool overlap, int lanes>
+[aicore] __attribute__((always_inline)) void scatter(
+        __ubuf__ float *in, __ubuf__ int32_t *index, __gm__ float *dest,
+        int shard, int n) {
+    constexpr bool odd = slot == 1 && overlap;
+    constexpr int depth = overlap ? 2 : 1;
+    auto *x = reinterpret_cast<__ubuf__ uint32_t *>(49152) + (overlap ? slot * 1376 * 8 : 0);
+    if (shard >= depth) SLOT_EVENT(wait_flag, PIPE_MTE3, PIPE_V);
+    vbrcb(x, reinterpret_cast<__ubuf__ uint32_t *>(in + shard * n), 1, 8, n / 8);
+    SLOT_EVENT(set_flag, PIPE_V, PIPE_MTE3);
+    SLOT_EVENT(wait_flag, PIPE_V, PIPE_MTE3);
+    for(int i = 0; i < n; i += lanes) {
+#pragma unroll
+        for(int k = 0; k < lanes; ++k) {
+            const unsigned id = index[shard * n + i + k];
+            if (id < rows)
+                copy_ubuf_to_gm(dest + 8 * id, reinterpret_cast<__ubuf__ float *>(x) + 8 * (i + k), 0,1,1,0,0);
+        }
+    }
+    if (shard + depth < 4) SLOT_EVENT(set_flag, PIPE_MTE3, PIPE_V);
+}
+
+template<bool overlap, int lanes>
+[aicore] __attribute__((always_inline)) void peak(
+        __gm__ float *input, __gm__ int32_t *mapping, __gm__ float *dest) {
+    constexpr int region = group * 8;
+    constexpr int tail = (rows - (aivs - 1) * group) * 8;
+    static_assert(region / 4 == 1376 && tail / 4 == 864);
+    static_assert((region / 4) % lanes == 0 && (tail / 4) % lanes == 0);
+    int first = get_block_idx() * region;
+    int n = first + region <= rows * 8 ? region : tail;
+    auto *values = reinterpret_cast<__ubuf__ float *>(0);
+    auto *ids = reinterpret_cast<__ubuf__ int32_t *>(24576);
+    copy_gm_to_ubuf(ids, mapping + first, 0,1,n/8,0,0);
+    set_flag(PIPE_MTE2, PIPE_S, EVENT_ID0);
+    copy_gm_to_ubuf(values, input + first, 0,1,n/8,0,0);
+    set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+    set_mask_norm();
+    set_vector_mask(0, full);
+    wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+    vabs(values, values, n / 64, 1,1,8,8);
+    pipe_barrier(PIPE_V);
+    wait_flag(PIPE_MTE2, PIPE_S, EVENT_ID0);
+    set_atomic_max();
+    set_atomic_f32();
+    for(int i = 0; i < 4; i += 2) {
+        scatter<0,overlap,lanes>(values, ids, dest, i, n/4);
+        scatter<1,overlap,lanes>(values, ids, dest, i+1, n/4);
+    }
+    pipe_barrier(PIPE_ALL);
+    set_atomic_none();
+}
+}
+
+#undef SLOT_EVENT
+#define RESTORE(SYMBOL, WIDTH) \
+    extern "C" __global__ [aicore] void SYMBOL( \
+        __gm__ int32_t *a,__gm__ float *b,__gm__ __bf16 *c) { pipeline<WIDTH>(a,b,c); }
+#define PEAK(SYMBOL, OVERLAP, LANES) \
+    extern "C" __global__ [aicore] void SYMBOL( \
+        __gm__ float *a,__gm__ int32_t *b,__gm__ float *c) { peak<OVERLAP, LANES>(a,b,c); }
+RESTORE(dual_restore4,4)
+RESTORE(dual_restore2,2)
+PEAK(local_peak,false,1)
+PEAK(dual_peak,true,1)
+PEAK(dual_peak4,true,4)
+PEAK(dual_peak8,true,8)
