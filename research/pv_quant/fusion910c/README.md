@@ -4,12 +4,13 @@
 
 请先读[结果与取舍](RESULTS.md)和[数据流与验证边界](METHOD.md)。逐轮对照和失败案例见[实验记录](EXPERIMENTS.md)。对应模型为 Qwen3-30B-A3B-Instruct-2507。整模加速比取同板原始 BF16 耗时除以候选耗时。下游质量与原生 W8A8 比较。
 
-第一次复跑建议先核对环境，直接跳到[完整组合](#验证完整的确定性组合)。其他章节保留各阶段单项实验。只想复核已提交的脱敏记录时，在本目录运行以下命令。前三条仅需 Python 标准库，第四条检查离线单元测试。实际推理另需服务器上的模型、原始输入和运行环境。
+第一次复跑建议阅读[环境与目录设置](#在已有-910c-上复跑)，再跳到[完整组合](#验证完整的确定性组合)。其中 `bound` 为推荐的 4 层 Orbit 策略，`bound9` 在此基础上再保护 9 层。其他章节保留各阶段单项实验。只想复核已提交的脱敏记录时，在本目录运行以下命令。前四条仅需 Python 标准库，第五条运行离线单元测试。实际推理另需服务器上的模型、原始输入和运行环境。
 
 ```bash
 python3 -B check_results.py
 python3 -B quality_check.py --expanded
 python3 -B check_fusion.py
+python3 -B check_decision.py
 python3 -B -m unittest test_fusion test_extra
 ```
 
@@ -26,7 +27,8 @@ umask 077
 : "${A:?Export the route A assets directory}"
 : "${BOARD:?Export one free physical board ID}"
 export A BOARD PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-export D=$(mktemp -d)
+D=$(mktemp -d)
+export D
 F=$(realpath research/pv_quant/fusion910c)
 run_stage() { bash "$F/reproduce.sh" "$@"; }
 printf 'Run directory %s\n' "$D"
@@ -396,11 +398,13 @@ python3 "$F/quality_matrix.py" --output "$D" --board "$BOARD" \
   --labels bound --save "$D/bridge-quality.json"
 ```
 
-需要扩展测试时，在 `make_extra` 后用 `run_stage extra bound`。同一套 256 条输入需先完成本机 `native` 和两次 `followup_bf`，避免混用不同板的 BF16。计时没有并发 CPU 参考对拍。
+需要扩展测试时，在 `make_extra` 后用 `run_stage extra bound`。同一套 256 条输入需先完成本机 `native`。以下代码包含两次 `followup_bf`。若之前在本运行目录已生成并检查过 `beforeLarge` 和 `afterLarge`，跳过这两行，避免重复使用同一个标签。计时期间请停用本实验的 CPU 参考对拍。
 
 ```bash
+run_stage followup_bf beforeLarge forward
 run_stage followup_bound bridgeF forward
 run_stage followup_bound bridgeR reverse
+run_stage followup_bf afterLarge reverse
 python3 "$F/workload_audit.py" --output "$D" --board "$BOARD" --native-root "$D" \
   --bf16 beforeLarge afterLarge --bound bridgeF bridgeR --large --save "$D/bridge-large.json"
 ```
