@@ -15,7 +15,7 @@ PINS = {
     "binding": "67b6fb66b87da9e30c53f4b886c2f31ff7fb88690a11fde8853c04c30798065a",
     "cpp": "baa7f3a5923cbbf1786d5df48e72ec765f30b0ef682fce6ea9287ffb8d6d7754",
 }
-BOUND = "90435847875861ea"
+BOUND = "30694b4e905a6b10"
 HOST_PAIR = {
     "frozen": "arg_cache",
     "inner16": "arg_cache",
@@ -25,6 +25,9 @@ HOST_PAIR = {
 
 
 def tag(x):
+    from quality_matrix import policy
+
+    x = policy(x)
     return sha256(json.dumps(x, sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -46,7 +49,7 @@ def allowed(o):
         and o.reduction[0] == "scaled"
         and o.route_fast
         and not o.reduction_check
-        and (o.free or (o.part and o.arms == "guard"))
+        and (o.free or o.trace_only or (o.part and o.arms == "guard"))
     )
 
 
@@ -85,6 +88,7 @@ def check_config(cfg):
     assert set(proof["inputs"]) == {"forward", "reverse"}
     assert cfg["fia"] == dict(source=PINS["cpp"], so=PINS["binding"], trial=False)
     assert cfg["reduction"]["kind"] == "scaled" and not cfg["reduction"]["audit"]
+    assert len(bytes.fromhex(cfg["reduction"]["fast"]["pilot"])) == 32
     assert cfg["gate_math"]["variant"] == "div" and not cfg["mass_limits"]["paired"]
 
 

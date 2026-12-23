@@ -5,7 +5,8 @@ import json
 from math import isclose
 from pathlib import Path
 
-from bridge import tag
+from bridge import PINS, tag
+from upper_mass import ORDERED_LIMIT
 from check_results import PLAN, verify_release
 from quality_check import check_matrix, MAIN, UNSEEN
 from reserved import DIVISION
@@ -79,6 +80,26 @@ def measurements(pack):
         assert repeat["different"] == sum(repeat["different_by_task"].values())
 
 
+def graph_pair(forward, reverse, policy):
+    assert forward["board"] == reverse["board"]
+    assert forward["source"] != reverse["source"]
+    assert forward["config"] == reverse["config"]
+    assert tag(forward["config"]) == policy
+    for report, direction in ((forward, "forward"), (reverse, "reverse")):
+        assert report["order"] == direction
+        assert {k: report[k] for k in PINS} == PINS
+        for mode, n in (("fixed", 16), ("natural", 64)):
+            cell = report[mode]
+            assert cell["requests"] == cell["equal_outputs"] == n
+            assert set(cell["per_host"]) == {"arg_cache", "typed"}
+            assert sum(cell["route"].values()) == 144
+            assert all(0 <= z <= n for z in cell["saved"]["faster"])
+            for x, (lo, hi) in zip(
+                cell["saved"]["paired_saved_ms"], cell["saved"]["paired_ci_ms"]
+            ):
+                assert lo <= x <= hi
+
+
 def main(root):
     def read(label):
         return json.loads((root / (label + ".json")).read_bytes())
@@ -110,10 +131,13 @@ def main(root):
     )
     for k in ("limitDocs", "jointDocs"):
         measurements(read(k))
-    for k in ("abi3fwd", "abi3rev"):
-        report = read(k)
-        for a, n in (("fixed", 16), ("natural", 64)):
-            assert report[a]["requests"] == report[a]["equal_outputs"] == n
+    tail = read("speedTail7")
+    paired_timing(tail, read("speedTail7Checks")["division"])
+    base = tail["groups"][DIVISION]["config"]
+    assert base == quality["configs"]["precise"]
+    assert tail["groups"]["e60c565ffafa6277"]["config"] == dict(base, orbit=TAIL9)
+    graph_pair(read("abi3fwd"), read("abi3rev"), "49d2fa4bf37140cf")
+    graph_pair(read("uabi3fwd"), read("uabi3rev"), ORDERED_LIMIT)
     print(
         "Verified the KV ablation, precision follow-up, timing, workload means and floating PV differences."
     )

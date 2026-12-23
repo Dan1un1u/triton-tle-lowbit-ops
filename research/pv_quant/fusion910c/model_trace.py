@@ -9,12 +9,15 @@ TRACE = '''
     call('guard','pv-guard-check',audit=True)
     report['warmups'] = [call('guard','pv-guard-warmup')]
     report['samples'] = []
-    report['profile_host_mode'] = 'arg_cache'
+    report['profile_host_mode'] = 'typed' if pv_cfg.get('verified_host') else 'arg_cache'
     write(output,report)
     def run_trace(label, instrument_lanes=False):
         assert not instrument_lanes
         obj = call('guard','pv-guard-'+label)
         report['trace_proof'] = obj['pv_workers']
+        if pv_cfg.get('verified_host'):
+            assert obj['host_proof']==[[0,127,127],[1,127,127]]
+            report['trace_host_proof']=obj['host_proof']
         return obj
     report['device_trace'] = collect(engine,run_trace,True)
     report['kv_after'] = fixed_tables("check")

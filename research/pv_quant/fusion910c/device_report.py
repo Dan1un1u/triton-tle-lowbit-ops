@@ -29,7 +29,8 @@ def category(n):
         return "SwiGLU"
     if n.startswith(("flagos_c8_fixpipe","flagos_gate_nz","gate_up_epilogue")):
         return "GateUp"
-    if n.startswith(("grouped_live","prepare_and_clear","_down_tail","flagos_down_native")):
+    if n.startswith(("grouped_live","prepare_and_clear","_down_tail","flagos_down_native",
+                     "route_restore_", "route_scatter_peak", "apply_gain", "shifts")):
         return "Down"
     if n.startswith(("aclnnQuantMatmul","aclnnDynamicQuant")):
         return "QKV_O_quant_matmul"
@@ -115,12 +116,33 @@ def report(path):
     assert evidence["completed"] and evidence["pv"]["trace_only"] and not evidence["samples"]
     trace=evidence["device_trace"]
     result={"board":evidence["physical_board"],"ranks":[]}
+    if evidence["pv"].get("verified_host"):
+        from bridge import check_report, BOUND
+        from score import check_cfg
+        from timing import proof
+        from hashlib import sha256
+        check_cfg(evidence,evidence["physical_board"])
+        check_report(evidence)
+        assert evidence["profile_host_mode"]=="typed"
+        assert evidence["trace_host_proof"]==[[0,127,127],[1,127,127]]
+        calls=proof(evidence["warmups"][0],evidence["pv"],"guard",evidence["trajectory_sha256"])
+        assert calls==dict(mix16=108,pv16=12,control16=24)
+        assert all(len(w["hits"])==144 and len(w["reduction"]["layers"])==48 for w in evidence["trace_proof"])
+        result.update(policy=BOUND,host=evidence["trace_host_proof"],calls=calls,
+            source=sha256((path/"c8-result.json").read_bytes()).hexdigest())
     for rank in (0,1):
         p,=(d for d in trace["prefill"] if d["rank"]==rank)
         part,=p["chunks"]
         assert part["tokens"]==32768
         kernels=load_csv(path/"prefill-traces"/f"rank{rank}"/"chunk1")
         item=breakdown(kernels,True)
+        if result.get("policy"):
+            steps={}
+            for name in ("route_scatter_peak","apply_gain","route_restore_4","shifts"):
+                times=[elapsed for _,elapsed,fn,_ in kernels if fn.startswith(name)]
+                assert len(times)==48,(name,len(times))
+                steps[name]=dict(calls=len(times),us=sum(times))
+            item["ordered_steps"]=steps
         item["writer"]=writer_profile(kernels,True,evidence["pv"].get("value_writer"))
         item["event_ms"]=part["device_ms"]
         dec,=(d for d in trace["decode"] if d["rank"]==rank)

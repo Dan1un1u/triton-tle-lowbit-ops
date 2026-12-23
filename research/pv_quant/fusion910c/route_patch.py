@@ -31,7 +31,10 @@ TIMING = """
 """
 
 
-def select(parts):
+FIXED = dict(arrange="max",apply="bank16",restore="4")
+
+
+def select(parts, pinned=False):
     policy = {}
     for field, values in (
         ("arrange", ("max", "nd32", "index", "scatter")),
@@ -47,7 +50,9 @@ def select(parts):
                 options[option] = us
         if not options:
             raise ValueError("No verified implementation of " + field)
-        policy[field] = min(options, key=options.get)
+        if pinned and FIXED[field] not in options:
+            raise ValueError("Local probe did not validate " + FIXED[field])
+        policy[field] = FIXED[field] if pinned else min(options, key=options.get)
     assert parts["checks"]["powers"] == 0
     return policy
 
@@ -70,7 +75,7 @@ def plan(m, stage, study):
     shutil.copyfile(build / "route_fast.o", stage / "route_fast.o")
     shutil.copyfile(HERE / "route_fast.py", stage / "route_fast.py")
     return dict(
-        **select(rec),
+        **select(rec, getattr(study, "route_pinned", False)),
         runtime=m.digest(stage / "route_fast.py"),
         binary=rec["binary"],
         pilot=m.digest(trial),

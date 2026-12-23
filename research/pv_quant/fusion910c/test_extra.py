@@ -232,6 +232,94 @@ class Extend(unittest.TestCase):
         with self.assertRaises(AssertionError):
             stripe_gap.spans(256)
 
+    def test_binding_and_reduction_are_both_identified(self):
+        from quality_matrix import signature, policy
+        import bridge
+
+        base = json.loads((HERE / "evidence" / "uabi3fwd.json").read_bytes())["config"]
+        kind, obj, worker, runtime, tiles, arithmetic, fast, audit = base["reduction"]
+        control, mid, inner, inner_mid = base["controls"]
+        cfg = dict(
+            verified_host=dict(build=bridge.PINS),
+            reduction=dict(
+                kind=kind,
+                binaries={kind: obj},
+                worker=worker,
+                runtime=runtime,
+                tiles=tiles,
+                arithmetic=arithmetic,
+                fast=dict(fast),
+                audit=audit,
+            ),
+            float_layers=base["layers"],
+            fusion=dict(calibration=base["calibration"]),
+            fixed_kv=dict(scales=base["scales"]),
+            sha=control,
+            mid_sha=mid,
+            inner_sha=inner,
+            inner_mid_sha=inner_mid,
+            gate_math=base["swiglu"],
+            slot_tiles=base["slots"],
+            token_writer=dict(binary=base["token"]),
+            value_writer=dict(binary=base["value"]),
+            fusion_policy=dict(
+                keep_orbit=base["orbit"],
+                extra_fp=base["extra"],
+                fp16_scores=base["fp16"],
+                series={
+                    k: dict(sha=v[0], recipe=v[1]) for k, v in base["variants"].items()
+                },
+            ),
+        )
+        combined = signature({"pv": cfg})
+        self.assertEqual(combined, dict(policy(base), binding=bridge.PINS))
+        self.assertEqual(bridge.tag(combined), bridge.BOUND)
+        cfg["reduction"]["fast"]["pilot"] = "a" * 64
+        self.assertEqual(combined, signature({"pv": cfg}))
+        cfg["reduction"]["fast"]["apply"] = "bank8"
+        self.assertNotEqual(bridge.tag(signature({"pv": cfg})), bridge.BOUND)
+        self.assertEqual(fast["apply"], "bank16")
+
+    def test_verified_writer_compatibility(self):
+        from token_patch import require_host_policy
+
+        control = dict(
+            verified_host=["f", "r"],
+            fia="build",
+            fia_trial=False,
+            fia_stability=False,
+            fia_documents=False,
+            mass_panels=["16", "24", "32"],
+            mass_pair=False,
+            projected=False,
+            host_grid=False,
+            gate_math=["div"],
+            reduction=["scaled"],
+            route_fast=["folder", "probe"],
+            reduction_check=False,
+            check_tokens=False,
+            free=False,
+            trace_only=False,
+            part=[],
+            arms="both",
+        )
+        for phase in (
+            dict(free=True),
+            dict(trace_only=True),
+            dict(part=[1], arms="guard"),
+        ):
+            target = dict(control, **phase)
+            require_host_policy(SimpleNamespace(**target))
+            for change in (
+                dict(verified_host=None),
+                dict(gate_math=["stock"]),
+                dict(check_tokens=True),
+                dict(fia_trial=True),
+                dict(mass_panels=None),
+            ):
+                with self.assertRaises(AssertionError):
+                    require_host_policy(SimpleNamespace(**dict(target, **change)))
+
     def test_host_controls(self):
         import bridge
 
@@ -267,7 +355,7 @@ class Extend(unittest.TestCase):
             verified_host=dict(
                 build=bridge.PINS, inputs=dict(forward="a", reverse="b")
             ),
-            reduction=dict(kind="scaled", audit=False),
+            reduction=dict(kind="scaled", audit=False, fast=dict(pilot="4" * 64)),
             gate_math=dict(variant="div"),
             mass_limits=dict(paired=False),
             fia=dict(source=bridge.PINS["cpp"], so=bridge.PINS["binding"], trial=False),

@@ -1,0 +1,124 @@
+{
+  "division": {
+    "270027ac5b26a455e47cefc29a6a796ad40312a6fc98ad704eafe4521e2b8ae3": {
+      "arms": {
+        "frozen": {
+          "preactivation": 0.00030029367189854383,
+          "sample_exact": 0.00020461557141970843,
+          "sample_old": 0.004154226742684841,
+          "whole": 0.0001415829418210772
+        },
+        "guard": {
+          "preactivation": 0.0002989229978993535,
+          "sample_exact": 0.0,
+          "sample_old": 0.006494562141597271,
+          "whole": 0.00012582009286252787
+        },
+        "inner16": {
+          "preactivation": 0.0002973058435600251,
+          "sample_exact": 8.553584484616295e-05,
+          "sample_old": 0.006716293282806873,
+          "whole": 0.0001443145251667551
+        },
+        "orbit8": {
+          "preactivation": 0.0002993491943925619,
+          "sample_exact": 0.0,
+          "sample_old": 0.0035190971102565527,
+          "whole": 0.0001443145251667551
+        }
+      },
+      "board": 7,
+      "signature": "e60c565ffafa6277"
+    },
+    "b14e4578f993c71ef4bcee0ec8eff1889379673dde91455f27b25d4ad117cb8f": {
+      "arms": {
+        "frozen": {
+          "preactivation": 0.00030029367189854383,
+          "sample_exact": 0.0,
+          "sample_old": 0.004154226742684841,
+          "whole": 0.0001415829418210772
+        },
+        "guard": {
+          "preactivation": 0.0002989229978993535,
+          "sample_exact": 0.0,
+          "sample_old": 0.006494562141597271,
+          "whole": 0.00013498278319519128
+        },
+        "inner16": {
+          "preactivation": 0.0002973058435600251,
+          "sample_exact": 0.0,
+          "sample_old": 0.004145899321883917,
+          "whole": 0.0001443145251667551
+        },
+        "orbit8": {
+          "preactivation": 0.0002977017720695585,
+          "sample_exact": 0.0,
+          "sample_old": 0.0036547835916280746,
+          "whole": 0.0001443145251667551
+        }
+      },
+      "board": 7,
+      "signature": "75dbd54c5c549787"
+    },
+    "c927f0dc16b483d59e759f1aee59709af62d210a94a1d2c5c097f026d89e6f5b": {
+      "arms": {
+        "frozen": {
+          "preactivation": 0.00030029367189854383,
+          "sample_exact": 0.000204614014364779,
+          "sample_old": 0.004154226742684841,
+          "whole": 0.0001415829418210772
+        },
+        "guard": {
+          "preactivation": 0.00029980935505591333,
+          "sample_exact": 0.0004228728066664189,
+          "sample_old": 0.006494562141597271,
+          "whole": 0.00013818523316593283
+        },
+        "inner16": {
+          "preactivation": 0.0002973058435600251,
+          "sample_exact": 8.554024680051953e-05,
+          "sample_old": 0.006077310536056757,
+          "whole": 0.0001443145251667551
+        },
+        "orbit8": {
+          "preactivation": 0.00029864010866731405,
+          "sample_exact": 0.0,
+          "sample_old": 0.004071807488799095,
+          "whole": 0.0001443145251667551
+        }
+      },
+      "board": 7,
+      "signature": "75dbd54c5c549787"
+    },
+    "f2e26820c33560a3a002ae4ae353dff0b0a38e2d43ee2419eee3a019b3203724": {
+      "arms": {
+        "frozen": {
+          "preactivation": 0.00030029367189854383,
+          "sample_exact": 0.00020461439271457493,
+          "sample_old": 0.005979720503091812,
+          "whole": 0.00014307875753140345
+        },
+        "guard": {
+          "preactivation": 0.0002989229978993535,
+          "sample_exact": 0.00032026669941842556,
+          "sample_old": 0.006494562141597271,
+          "whole": 0.0001284702601706759
+        },
+        "inner16": {
+          "preactivation": 0.0002989143249578774,
+          "sample_exact": 0.0,
+          "sample_old": 0.006057891063392162,
+          "whole": 0.0001443145251667551
+        },
+        "orbit8": {
+          "preactivation": 0.0002973058435600251,
+          "sample_exact": 0.0,
+          "sample_old": 0.0036346502602100372,
+          "whole": 0.0001443145251667551
+        }
+      },
+      "board": 7,
+      "signature": "e60c565ffafa6277"
+    }
+  }
+}

@@ -137,17 +137,17 @@ def analyze(path, board):
     baseline = paired(data["samples"], cfg, data["trajectory_sha256"])
     if cfg.get("reduction"):
         # Only the checked, same-graph crossover is allowed.
-        from confirm_gate import tag
+        from bridge import tag
 
         if "mass_limits" in cfg:
             from upper_mass import prior_signature
 
             assert (
                 tag(prior_signature(signature(data), cfg["mass_limits"]))
-                == "a0e86266957867ba"
+                == "49d2fa4bf37140cf"
             )
         else:
-            assert tag(signature(data)) == "a0e86266957867ba"
+            assert tag(signature(data)) == "49d2fa4bf37140cf"
         assert cfg["gate_math"]["variant"] == "div" and "workload" in data
     result = dict(
         board=board,

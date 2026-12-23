@@ -128,6 +128,8 @@ def configure(m, stage, args, cfg, study):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--assets", type=Path, required=True)
+    ap.add_argument("--prepare-only", action="store_true",
+                    help="Assemble and verify a private launcher without submitting a device job")
     ap.add_argument("--projected",type=Path,help="Validated probability-weighted V table")
     ap.add_argument("--table-pair",action="store_true",help="Compare both static V tables on each task")
     ap.add_argument("--kv", choices=("static", "original"), default="static")
@@ -160,6 +162,7 @@ def main():
                     help="Apply the measured arithmetic to all pipe8 prefill arms")
     ap.add_argument("--gate-probe",type=Path,help="Isolated SwiGLU arithmetic controls on identical prefill activations")
     ap.add_argument("--route-range",action="store_true",help="Inspect every unrounded Down contribution")
+    ap.add_argument("--route-pinned",action="store_true",help="Use the verified max/bank16/4 route subject to a fresh local check")
     ap.add_argument("--route-fast",type=Path,nargs=2,metavar=("BUILD","PARTS"),help="Verified restore and metadata on this board")
     ap.add_argument("--route-test",type=Path,help="Compare deterministic routing on the same operands")
     ap.add_argument("--localize",action="store_true",help="Inspect layer repeatability on private inputs")
@@ -201,7 +204,7 @@ def main():
             ap.error("Typed submission needs the scored deterministic expanded policy")
         exact_host=True
     if opts.reduction and (opts.route_test or opts.localize or opts.io_pair or opts.kv!="static"
-                           or (opts.fia and not exact_host) or opts.parts_shadow or opts.trace_only or opts.observe_segments
+                           or (opts.fia and not exact_host) or opts.parts_shadow or (opts.trace_only and not opts.verified_host) or opts.observe_segments
                            or opts.table_pair or opts.check_tokens or not opts.value_writer
                            or not opts.token_writer or not opts.slots or not opts.fp16_scores
                            or not (exact_host or opts.free or (opts.part and opts.arms=="guard"))):
@@ -221,6 +224,8 @@ def main():
                             not opts.token_writer or opts.io_pair or opts.workload or opts.fia or opts.trace_only or
                             opts.localize or opts.route_test or opts.projected or not opts.fp16_scores or opts.reduction):
         ap.error("Arithmetic probe is isolated from QA, timing and routing trials")
+    if opts.route_pinned and not opts.route_fast:
+        ap.error("A pinned route requires a measured --route-fast proof")
     if opts.route_fast and not (opts.route_test or opts.reduction):
         ap.error("Use --route-fast only with an ordered or pilot request")
     if opts.route_range and not opts.route_test:
@@ -281,6 +286,13 @@ def main():
     def hook(m, stage, args, cfg):
         base(m, stage, args, cfg)
         configure(m, stage, args, cfg, opts)
+        if opts.prepare_only:
+            if opts.verified_host:
+                from bridge import tag, BOUND
+                from quality_matrix import signature
+                assert tag(signature({"pv":cfg})) == BOUND
+            print("CHECKED", stage, flush=True)
+            raise SystemExit(0)
 
     live.patch = hook
     sys.argv = ["live.py", str(opts.tail), "--board", str(opts.board), "--mid", str(opts.mid),

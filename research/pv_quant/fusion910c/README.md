@@ -4,6 +4,15 @@
 
 请先读[结果与取舍](RESULTS.md)和[数据流与验证边界](METHOD.md)。逐轮对照和失败案例见[实验记录](EXPERIMENTS.md)。对应模型为 Qwen3-30B-A3B-Instruct-2507。整模加速比取同板原始 BF16 耗时除以候选耗时。下游质量与原生 W8A8 比较。
 
+第一次复跑建议先核对环境，直接跳到[完整组合](#验证完整的确定性组合)。其他章节保留各阶段单项实验。只想复核已提交的脱敏记录时，在本目录运行以下命令。前三条仅需 Python 标准库，第四条检查离线单元测试。实际推理另需服务器上的模型、原始输入和运行环境。
+
+```bash
+python3 -B check_results.py
+python3 -B quality_check.py --expanded
+python3 -B check_fusion.py
+python3 -B -m unittest test_fusion test_extra
+```
+
 ## 在已有 910C 上复跑
 
 1. 选一张两个 die 都空闲的物理板卡，避免和别人的任务共享。一次对比中的重放、基线、候选保持同板。下次换板使用新目录。
@@ -214,7 +223,7 @@ python3 "$F/workload_audit.py" --output "$D" --board "$BOARD" --native-root "$D"
   --bf16 refF refR --fused vtF vtR --ordered ordF ordR --save "$D/ordered-documents.json"
 ```
 
-先运行 `route_parts`，在同一份路由数据上验证并比较每个阶段的实现。只有所有值逐码相等的实现才能参与选择。用各阶段的中位时延选出配置后，`route_fast_probe` 在真实模型中重新测试完整的归并。
+先运行 `route_parts`，在同一份路由数据上验证并比较每个阶段的实现。只有所有值逐码相等的实现才能参与选择。探索时可以按各阶段中位时延选配置。正式复跑默认传 `--route-pinned`，逐项确认 `max`、`bank16` 和 `restore_4` 在本板通过对拍，再由 `route_fast_probe` 在真实模型中测试完整归并。任一项未通过就停止。这样换卡时测量噪声不会悄悄切换内核。
 
 `reduce_scaled` 使用原始逐 token 方案。`reduce_tree` 和 `reduce_pair` 也可用相同命令，标签需随之更改。每项实验在本地配置中保留原始 Down 二进制及替代二进制的摘要。控制臂、影子臂仍断言原来的摘要，候选臂的每个 rank 必须看到 48 次替代归并。独立的 `route_check` 对四组任务各选一份输入，逐层检查重放以及按 127 个 token 的间隔轮换抽查 PyTorch 对拍。验证进程包含额外的清零、归并和 CPU 拷贝，不能计入性能。
 
@@ -353,7 +362,11 @@ run_stage host_range bindWideF forward
 run_stage host_range bindWideR reverse
 ```
 
+可选的 `run_stage prepare_bound` 会先在私有目录分别组装答题、计时、采集、256 条自然请求和候选轨迹五种入口。每种入口都要输出 `CHECKED`。此步骤只核对静态配置、实机对照凭据和启动代码，不提交设备计算，也不能代替实际推理。
+
 两次 `host_range` 在相同的 PV、SwiGLU、Down 和图配置下比较 `arg_cache` 与 C++ 批量提交。每次都需要 16 对固定轨迹和 64 对自然生成的输出完全一致。两次的自然输出也要按输入逐条一致。每个 rank 的实测记录会核对 127 次图重放与对应提交次数。通过这些检查，才允许选择 `bound`。原始 BF16 和普通候选保留自己的基线调用。
+
+`bound` 的配置标识为 `30694b4e905a6b10`。它同时包含图参数提交库、Down 归并代码与所选的三段实现、Attention 内核、静态表、门控方式和两个写入器。单板试跑记录的摘要仍保存在每份原始结果中，跨板比较配置时只剔除该试跑文件的摘要。若代码、二进制或选择的实现变化，复跑不能沿用此标识。
 
 ```bash
 run_stage bf warmBF
@@ -382,6 +395,14 @@ python3 "$F/workload_audit.py" --output "$D" --board "$BOARD" --native-root "$D"
   --bf16 beforeLarge afterLarge --bound bridgeF bridgeR --large --save "$D/bridge-large.json"
 ```
 
+
+### 采集完整组合的设备时间
+
+```bash
+run_stage profile bound boundTrace
+```
+
+检查 `$D/boundTrace.json`。两份 rank 记录都要命中 144 次自研 Prefill Attention 和 48 个 Down 层。两份图计数均须为 127 次图重放及 127 次批量参数更新。Prefill 收集整个前向，Decode 只取第 9、57、105 步。分析使用设备时间线，各流水可能重叠。整模延迟取自关闭采集的独立进程。
 
 ### 检查真实候选向后传递的输出
 

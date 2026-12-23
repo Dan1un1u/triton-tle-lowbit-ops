@@ -18,13 +18,15 @@ LIMIT = "limit68"
 OLD_KERNEL = "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1"
 NEW_KERNEL = "f62af85033c741b9819c0de4fba492ef1813218829ace52d7b663c4d67ba3414"
 DIRECT_LIMIT = "6549fa745f1e0654"
-ORDERED_LIMIT = "ce9c7e804452e01e"
+# Exclude the timing file digest, while retaining the exact chosen route.
+ORDERED_LIMIT = "3f2f7b1763341728"
 
 
 def prior_signature(config, spec):
     # A different tag or a different vdiv implementation should fail the
     # independent gate controls. Only normalize this exact object substitution.
     from hashlib import sha256
+    from quality_matrix import policy
 
     assert not spec["paired"] and spec["legacy"] == dict(
         sha=OLD_KERNEL, binary="mixPrev16", limit=52
@@ -32,7 +34,7 @@ def prior_signature(config, spec):
     assert spec["wide"] == dict(sha=NEW_KERNEL, binary="mix16", limit=68)
     assert len(set(spec["evidence"])) == 3
     assert all(len(x) == 64 for x in spec["evidence"])
-    assert sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()[:16] == (
+    assert sha256(json.dumps(policy(config), sort_keys=True).encode()).hexdigest()[:16] == (
         ORDERED_LIMIT if "reduction" in config else DIRECT_LIMIT
     )
     variants = {str(c): [NEW_KERNEL, BASE] for c in (16384, 24576, 32768)}

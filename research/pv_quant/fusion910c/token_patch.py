@@ -23,13 +23,26 @@ def evidence(m,pilot,board):
                 binary=data["binary"],proof=m.digest(pilot),applies="all graph arms")
 
 
+def require_host_policy(study):
+    if not study.fia:
+        return
+    assert not study.check_tokens
+    if study.verified_host:
+        # The pairing proofs and binary hashes are checked by bridge.install
+        # after the private bench has been assembled and before it can run.
+        import bridge
+
+        assert bridge.allowed(study)
+        return
+    assert (study.fia_trial and study.fia_documents) or (
+        study.host_grid and study.free and not study.fia_trial
+    )
+    assert not study.part and not study.trace_only
+
+
 def install(m,stage,bench,cfg,study):
     assert study.kv=="static" and not study.decode_writer
-    if study.fia:
-        # Only the checked, same-process comparison can mix these two changes.
-        assert ((study.fia_trial and study.fia_documents) or
-                (study.host_grid and study.free and not study.fia_trial)) and not study.check_tokens
-        assert not study.part and not study.trace_only
+    require_host_policy(study)
     pilot=study.token_writer.resolve(strict=True)
     record=evidence(m,pilot,study.board)
     if study.check_tokens:

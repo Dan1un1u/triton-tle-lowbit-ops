@@ -110,21 +110,41 @@ def stratified(groups,m,ref,n=5000,cluster=None):
                 macro_ci=ci(macro),pooled_ci=ci(pooled))
 
 
+def policy(config):
+    """Remove just the local tuning result digest, retaining all code and selected modes.
+
+    The pilot is still signed in the raw per-board report. Two boards can use
+    the same measured, checked binaries and flags with different pilot times.
+    """
+    if "reduction" not in config or not config["reduction"][-2]:
+        return config
+    settings = list(config["reduction"])
+    plan = settings[-2].copy()
+    receipt = plan.pop("pilot", None)
+    if receipt is not None:
+        assert len(receipt) == 64 and len(bytes.fromhex(receipt)) == 32
+    settings[-2] = plan
+    return dict(config, reduction=settings)
+
+
 def signature(report):
     cfg=report["pv"]
-    policy=cfg.get("fusion_policy", {})
-    variants={str(c):[p["sha"],p["recipe"]] for c,p in policy.get("series",{}).items()}
+    dispatch=cfg.get("fusion_policy", {})
+    variants={str(c):[p["sha"],p["recipe"]] for c,p in dispatch.get("series",{}).items()}
     reduction={}
     if cfg.get("verified_host"):
         reduction["binding"]=cfg["verified_host"]["build"]
     if cfg.get("reduction"):
         z=cfg["reduction"]
-        reduction=dict(reduction=[z["kind"],z["binaries"][z["kind"]],z["worker"],z["runtime"],z["tiles"],z["arithmetic"],z.get("fast",{}),z["audit"]])
+        reduction["reduction"]=[z["kind"],z["binaries"][z["kind"]],z["worker"],z["runtime"],z["tiles"],z["arithmetic"],z.get("fast",{}),z["audit"]]
+        if "binding" in reduction:
+            assert z["fast"]["pilot"]
+            reduction=policy(reduction)
     if cfg.get("gate_math"):
         gate=cfg["gate_math"]
         reduction["swiglu"]={k:gate[k] for k in ("original","variant","binary","adapter")}
-    return dict(**reduction,layers=cfg["float_layers"],orbit=policy.get("keep_orbit",[]),
-                extra=policy.get("extra_fp",[]),fp16=policy.get("fp16_scores",False),
+    return dict(**reduction,layers=cfg["float_layers"],orbit=dispatch.get("keep_orbit",[]),
+                extra=dispatch.get("extra_fp",[]),fp16=dispatch.get("fp16_scores",False),
                 calibration=cfg["fusion"]["calibration"],
                 scales=cfg.get("fixed_kv",{}).get("scales",[]),variants=variants,
                 controls=[cfg[k] for k in ("sha","mid_sha","inner_sha","inner_mid_sha")],

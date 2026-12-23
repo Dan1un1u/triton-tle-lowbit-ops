@@ -99,7 +99,7 @@ variant() {
             require_writers
             variant both
             args+=(--reduction scaled "$D/build_route/obj" "$(cat route_fast_probe.path)"
-                   --route-fast "$D/build_restore" "$(cat route_parts.path)") ;;
+                   --route-pinned --route-fast "$D/build_restore" "$(cat route_parts.path)") ;;
         reduce_scaled|reduce_tree|reduce_pair)
             require_writers
             variant both
@@ -268,7 +268,7 @@ case "$1" in
         require_writers
         variant both
         study route_fast_probe "${args[@]}" --free --route-test "$D/build_route/obj" \
-            --route-fast "$D/build_restore" "$(cat route_parts.path)"
+            --route-pinned --route-fast "$D/build_restore" "$(cat route_parts.path)"
         python3 "$F/down_evidence.py" probe --input "$(cat route_fast_probe.path)" --board "$BOARD" --save route_fast_probe.json
         ;;
     route_range)
@@ -338,14 +338,29 @@ case "$1" in
             study "$3" "${args[@]}" --free --workload "$4"
         fi
         ;;
+    prepare_bound)
+        variant bound
+        for phase in quality timing profile large capture; do
+            case "$phase" in
+                quality) options=(--arms guard --part long:2:12:1) ;;
+                timing) options=(--free) ;;
+                profile) options=(--trace-only) ;;
+                large) options=(--free --workload forward --large) ;;
+                capture) options=(--arms guard --part long:2:12:1 --trajectory) ;;
+            esac
+            evidence "prepare_$phase" CHECKED /pv_config.json python3 "$F/study.py" \
+                --board "$BOARD" --assets "$A" --tail "$(cat b32768.path)" --mid "$(cat b16384.path)" \
+                "${args[@]}" --prepare-only "${options[@]}"
+        done
+        ;;
     timing|profile|witness)
         variant "$2"
         if [[ $2 == both || $2 == narrow_io || $2 == projected ]]; then require_writers; fi
         case "$1" in
             timing) study "$3" "${args[@]}" --free ;;
             profile)
-                if [[ $2 == reduce_* || $2 == ordered || $2 == range_ordered || $2 == bound ]]; then
-                    echo "The counter mapping requires the standard Down kernel" >&2; exit 2
+                if [[ $2 == reduce_* || $2 == ordered || $2 == range_ordered ]]; then
+                    echo "Profile the checked bound policy or the ordinary Down path" >&2; exit 2
                 fi
                 study "$3" "${args[@]}" --trace-only
                 python3 "$F/device_report.py" "$(dirname "$(cat "$3.path")")" --save "$3.json"
