@@ -1,0 +1,124 @@
+{
+  "division": {
+    "4ade556d52776a1726f73325147148478d89d20b330fa5b604e090b610c0a599": {
+      "arms": {
+        "frozen": {
+          "preactivation": 0.00030082641751505435,
+          "sample_exact": 0.0,
+          "sample_old": 0.004154226742684841,
+          "whole": 0.0001415829418210772
+        },
+        "guard": {
+          "preactivation": 0.0002989229978993535,
+          "sample_exact": 0.0,
+          "sample_old": 0.006494562141597271,
+          "whole": 0.00012529349187006888
+        },
+        "inner16": {
+          "preactivation": 0.0002973058435600251,
+          "sample_exact": 8.55399775900878e-05,
+          "sample_old": 0.00377538800239563,
+          "whole": 0.0001443145251667551
+        },
+        "orbit8": {
+          "preactivation": 0.0002973058435600251,
+          "sample_exact": 0.00092856161063537,
+          "sample_old": 0.004216774366796017,
+          "whole": 0.0001443145251667551
+        }
+      },
+      "board": 7,
+      "signature": "4065bae9c0c24cd1"
+    },
+    "88ed6c591cc5249095eaa74168344acde32a740e7e21399382b0d65869e9998e": {
+      "arms": {
+        "frozen": {
+          "preactivation": 0.00030029367189854383,
+          "sample_exact": 0.00020461308304220438,
+          "sample_old": 0.004393336363136768,
+          "whole": 0.0001415829418210772
+        },
+        "guard": {
+          "preactivation": 0.0002989229978993535,
+          "sample_exact": 0.0,
+          "sample_old": 0.006494562141597271,
+          "whole": 0.00013171890564457836
+        },
+        "inner16": {
+          "preactivation": 0.0002974417293444276,
+          "sample_exact": 0.0,
+          "sample_old": 0.0034940142650157213,
+          "whole": 0.0001443145251667551
+        },
+        "orbit8": {
+          "preactivation": 0.0002973058435600251,
+          "sample_exact": 0.0,
+          "sample_old": 0.004002074245363474,
+          "whole": 0.0001443145251667551
+        }
+      },
+      "board": 7,
+      "signature": "30694b4e905a6b10"
+    },
+    "e8341d5d7ee7eb1fefb9cb5a85d7aaf5a7129cf4fe63bd2a0cbacd770c7870d0": {
+      "arms": {
+        "frozen": {
+          "preactivation": 0.00030029367189854383,
+          "sample_exact": 0.000204612995730713,
+          "sample_old": 0.005658762529492378,
+          "whole": 0.0001415829418210772
+        },
+        "guard": {
+          "preactivation": 0.0002989229978993535,
+          "sample_exact": 0.0,
+          "sample_old": 0.006494562141597271,
+          "whole": 0.00013171890564457836
+        },
+        "inner16": {
+          "preactivation": 0.00029884022660553455,
+          "sample_exact": 0.0,
+          "sample_old": 0.006257285363972187,
+          "whole": 0.0001443145251667551
+        },
+        "orbit8": {
+          "preactivation": 0.00029746346990577877,
+          "sample_exact": 0.005221185740083456,
+          "sample_old": 0.006528971716761589,
+          "whole": 0.0001443145251667551
+        }
+      },
+      "board": 7,
+      "signature": "30694b4e905a6b10"
+    },
+    "fae1c157e44b5b8f67c8730a4804dc43b7ac0b8c62bc8b3c0304c788062e6bb4": {
+      "arms": {
+        "frozen": {
+          "preactivation": 0.00030029367189854383,
+          "sample_exact": 0.0,
+          "sample_old": 0.004154226742684841,
+          "whole": 0.0001415829418210772
+        },
+        "guard": {
+          "preactivation": 0.0002989229978993535,
+          "sample_exact": 0.0,
+          "sample_old": 0.006494562141597271,
+          "whole": 0.00012529349187006888
+        },
+        "inner16": {
+          "preactivation": 0.00030097272247076035,
+          "sample_exact": 0.0,
+          "sample_old": 0.00674657104536891,
+          "whole": 0.0001443145251667551
+        },
+        "orbit8": {
+          "preactivation": 0.00029988581081852317,
+          "sample_exact": 0.0,
+          "sample_old": 0.0038097479846328497,
+          "whole": 0.0001443145251667551
+        }
+      },
+      "board": 7,
+      "signature": "4065bae9c0c24cd1"
+    }
+  }
+}
