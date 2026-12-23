@@ -106,6 +106,33 @@ def audit(result):
     )
 
 
+def check_policy(doc, cfg):
+    """Validate each allowed departure from the recorded division policy."""
+    from reserved import DIVISION
+
+    base = dict(cfg)
+    if "verified_host" in doc["pv"]:
+        import bridge
+
+        bridge.check_report(doc)
+        assert base.pop("binding") == bridge.PINS
+    if "mass_limits" in doc["pv"]:
+        from upper_mass import prior_signature
+
+        base = prior_signature(base, doc["pv"]["mass_limits"])
+    if base.get("orbit") != [15, 32, 34, 36]:
+        from risk_map import TAIL9
+
+        assert base["orbit"] == TAIL9 and "reduction" not in base
+        base = dict(base, orbit=[15, 32, 34, 36])
+    if "reduction" in base:
+        reduction = base.pop("reduction")
+        assert reduction[0] == "scaled" and not reduction[-1]
+    assert (
+        sha256(json.dumps(base, sort_keys=True).encode()).hexdigest()[:16] == DIVISION
+    )
+
+
 def completed_controls(sources, division=False):
     from check_results import PLAN
     from quality_matrix import signature
@@ -118,28 +145,11 @@ def completed_controls(sources, division=False):
         cfg = signature(doc)
         sig = sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest()[:16]
         if division:
-            from reserved import DIVISION
             from score import check_cfg
             from gate_live import proof
 
             check_cfg(doc, doc["physical_board"])
-            base = dict(cfg)
-            if "verified_host" in doc["pv"]:
-                import bridge
-
-                bridge.check_report(doc)
-                assert base.pop("binding") == bridge.PINS
-            if "mass_limits" in doc["pv"]:
-                from upper_mass import prior_signature
-
-                base = prior_signature(cfg, doc["pv"]["mass_limits"])
-            if "reduction" in base:
-                reduction = base.pop("reduction")
-                assert reduction[0] == "scaled" and not reduction[-1]
-            assert (
-                sha256(json.dumps(base, sort_keys=True).encode()).hexdigest()[:16]
-                == DIVISION
-            )
+            check_policy(doc, cfg)
             expected = proof(doc["pv"]["gate_math"])
             assert len(doc["free_output"]) == 6
             for trial in doc["samples"] + doc["free_output"]:

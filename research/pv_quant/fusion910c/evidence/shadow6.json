@@ -1,0 +1,218 @@
+{
+  "all": {
+    "matched_pv": {
+      "at_or_above_1pct": 894,
+      "median": 0.004000435816124082,
+      "n": 468576,
+      "p99": 0.008357672952115536,
+      "worst": 0.015639903023838997
+    },
+    "score_only_vs_legacy": {
+      "at_or_above_1pct": 311370,
+      "median": 0.06468622013926506,
+      "n": 312384,
+      "p99": 0.12216925621032715,
+      "worst": 0.15658611059188843
+    },
+    "total_vs_legacy": {
+      "at_or_above_1pct": 311357,
+      "median": 0.06473084911704063,
+      "n": 312384,
+      "p99": 0.12219412624835968,
+      "worst": 0.15663881599903107
+    }
+  },
+  "by_arm": {
+    "control16": {
+      "matched_pv": {
+        "at_or_above_1pct": 0,
+        "median": 0.0033104545436799526,
+        "n": 78096,
+        "p99": 0.003667795564979315,
+        "worst": 0.0036839190870523453
+      },
+      "score_only_vs_legacy": {
+        "at_or_above_1pct": 51050,
+        "median": 0.06297646462917328,
+        "n": 52064,
+        "p99": 0.12364041805267334,
+        "worst": 0.15106357634067535
+      },
+      "total_vs_legacy": {
+        "at_or_above_1pct": 51037,
+        "median": 0.06296247988939285,
+        "n": 52064,
+        "p99": 0.12365267425775528,
+        "worst": 0.15109919011592865
+      }
+    },
+    "mix16": {
+      "matched_pv": {
+        "at_or_above_1pct": 894,
+        "median": 0.00419034855440259,
+        "n": 351432,
+        "p99": 0.008657444268465042,
+        "worst": 0.015639903023838997
+      },
+      "score_only_vs_legacy": {
+        "at_or_above_1pct": 234288,
+        "median": 0.06374731287360191,
+        "n": 234288,
+        "p99": 0.12186399102210999,
+        "worst": 0.15658611059188843
+      },
+      "total_vs_legacy": {
+        "at_or_above_1pct": 234288,
+        "median": 0.06384076178073883,
+        "n": 234288,
+        "p99": 0.12189867347478867,
+        "worst": 0.15663881599903107
+      }
+    },
+    "pv16": {
+      "matched_pv": {
+        "at_or_above_1pct": 0,
+        "median": 0.0035887546837329865,
+        "n": 39048,
+        "p99": 0.004323810804635286,
+        "worst": 0.004984412807971239
+      },
+      "score_only_vs_legacy": {
+        "at_or_above_1pct": 26032,
+        "median": 0.07769625261425972,
+        "n": 26032,
+        "p99": 0.11072465777397156,
+        "worst": 0.11457214504480362
+      },
+      "total_vs_legacy": {
+        "at_or_above_1pct": 26032,
+        "median": 0.07769657671451569,
+        "n": 26032,
+        "p99": 0.11073694378137589,
+        "worst": 0.11458660662174225
+      }
+    }
+  },
+  "by_context": {
+    "16384": {
+      "matched_pv": {
+        "at_or_above_1pct": 40,
+        "median": 0.003973346669226885,
+        "n": 156192,
+        "p99": 0.007298314478248358,
+        "worst": 0.014151307754218578
+      }
+    },
+    "24576": {
+      "matched_pv": {
+        "at_or_above_1pct": 300,
+        "median": 0.004003938054665923,
+        "n": 156192,
+        "p99": 0.008402682840824127,
+        "worst": 0.013543246313929558
+      },
+      "score_only_vs_legacy": {
+        "at_or_above_1pct": 155654,
+        "median": 0.06431281194090843,
+        "n": 156192,
+        "p99": 0.12150177359580994,
+        "worst": 0.15658611059188843
+      },
+      "total_vs_legacy": {
+        "at_or_above_1pct": 155646,
+        "median": 0.06437989696860313,
+        "n": 156192,
+        "p99": 0.12151419371366501,
+        "worst": 0.15663881599903107
+      }
+    },
+    "32768": {
+      "matched_pv": {
+        "at_or_above_1pct": 554,
+        "median": 0.004030127311125398,
+        "n": 156192,
+        "p99": 0.008924680761992931,
+        "worst": 0.015639903023838997
+      },
+      "score_only_vs_legacy": {
+        "at_or_above_1pct": 155716,
+        "median": 0.0649895891547203,
+        "n": 156192,
+        "p99": 0.12270131707191467,
+        "worst": 0.15448307991027832
+      },
+      "total_vs_legacy": {
+        "at_or_above_1pct": 155711,
+        "median": 0.06503063067793846,
+        "n": 156192,
+        "p99": 0.12273494899272919,
+        "worst": 0.15449972450733185
+      }
+    }
+  },
+  "changed_flags": 1,
+  "config": {
+    "calibration": "static",
+    "controls": [
+      "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+      "50e1d43da90c0343049ad7e7a66428ea6ba9264b73073102cda9eea4e656084b",
+      "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+      "06e39828eb69b78375839c51fbf7428427d02452d99a4b386e812b27d39a223c"
+    ],
+    "extra": [],
+    "fp16": true,
+    "layers": [
+      0,
+      1,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47
+    ],
+    "orbit": [
+      15,
+      32,
+      34,
+      36
+    ],
+    "scales": [
+      "a2cf0c9d9412bc332bffd49e032f70e9e2c39d9aed3a69310ae1db83ba91b18a",
+      "56eac415dd221d665099288ee6fb8470f3730179a314a6596df83fb7f31222ce"
+    ],
+    "slots": "674762e193e66dfa01d2abcab3e4f34dc106a3f753a928344035f1124d6c925d",
+    "token": "6d2385163c98aada258effc44cfce10abee31fd4a32093f5266fa955570b0f5a",
+    "value": "eb863d6895b05a040ac7523fd3f55f4e94bce34047edeceb3347b3a8458763a8",
+    "variants": {
+      "16384": [
+        "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+        "r7+den+center+native+prefix"
+      ],
+      "24576": [
+        "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+        "r7+den+center+native+prefix"
+      ],
+      "32768": [
+        "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+        "r7+den+center+native+prefix"
+      ]
+    }
+  },
+  "documents": 1627,
+  "pooled_matched_l2": 0.003741302893158332,
+  "rejected_tiles": 12972,
+  "sources": [
+    "7eedd956eed16d99eff82428aa63bef4a7c6b2eb1c094609edbb18696d463ad1",
+    "b6c0b59d774becf1ea8ce366ff79e45bc57cee54eb2686619c23f80926dfad0c",
+    "a6bb32ba75a059210763a66a62518f9c317bf98c9f740859f1ba14808f90d66c",
+    "aef784a040f6939d2af56aecb5aaa2e3f4843e28d3f99cfa053eb6834b4833fe",
+    "e1deec944eddb7813c26a5e2b1e94140f1f5ba72bc92a0744a797ba3e23b8c78",
+    "c2d84472a3d2c29924c2147e7dbef8e5dd6faa214ade2b6797bda62254186318",
+    "5c110b010c2fab889017ffadec29408257aaa1c9e9e8470dadb2ad2583e24fd8",
+    "6ad6266e1d5bb7839515f803f06948449649d94b6cb1ba8c20148a959cc40567",
+    "25d2c39d9e05652c11ab1d1879577d2c9153d7e77cd097130ddce60f4b1c17dd"
+  ],
+  "tensors": 468576,
+  "worst_single_row": 0.2545962333679199
+}

@@ -55,7 +55,7 @@ def check_cfg(data,board,native=False):
             for trial in data.get("retrieval",[]):
                 worker_proof=[dict(rank=r,**expected) for r in range(2)]
                 assert trial["arithmetic_workers"]==worker_proof
-                if pv.get("fusion_capture"):
+                if pv.get("fusion_capture") or pv.get("all_documents"):
                     assert trial["shadow_arithmetic_workers"]==worker_proof
         if pv.get("reduction"):
             from route_patch import PINS as route_binaries

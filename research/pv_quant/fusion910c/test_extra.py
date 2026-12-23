@@ -66,6 +66,18 @@ class Extend(unittest.TestCase):
                     PatchOne, stage, bench, dict(cfg, qa_modes=["frozen", "guard"])
                 )
 
+    def test_orbit_selection(self):
+        import risk_map
+
+        data = json.loads((HERE / "evidence/risk6.json").read_bytes())
+        self.assertEqual(risk_map.protect(data), risk_map.TAIL9)
+        control = json.loads((HERE / "evidence/proofDiv3.json").read_bytes())["config"]
+        gate_evidence.check_policy({"pv": {}}, dict(control, orbit=risk_map.TAIL9))
+        with self.assertRaises(AssertionError):
+            gate_evidence.check_policy(
+                {"pv": {}}, dict(control, orbit=risk_map.TAIL9[:-1])
+            )
+
     def test_no_repeat(self):
         rows = [("c", "C"), ("a", "A"), ("a2", "a"), ("d", "D"), ("e", "d")]
         picked, n = build_unseen.unused(
@@ -232,6 +244,22 @@ class Extend(unittest.TestCase):
         }
         self.assertEqual(bridge.tag(plan), upper_mass.ORDERED_LIMIT)
         self.assertEqual(bridge.tag(dict(plan, binding=bridge.PINS)), bridge.BOUND)
+        spec = dict(
+            paired=False,
+            evidence=["a" * 64, "b" * 64, "c" * 64],
+            legacy=dict(limit=52, binary="mixPrev16", sha=upper_mass.OLD_KERNEL),
+            wide=dict(limit=68, binary="mix16", sha=upper_mass.NEW_KERNEL),
+        )
+        doc = {"pv": {"mass_limits": spec, "verified_host": {}}}
+        with patch.object(bridge, "check_report") as verify:
+            gate_evidence.check_policy(doc, dict(plan, binding=bridge.PINS))
+            verify.assert_called_once_with(doc)
+            with self.assertRaises(AssertionError):
+                gate_evidence.check_policy(doc, dict(plan, binding={}))
+            with self.assertRaises(AssertionError):
+                gate_evidence.check_policy(
+                    doc, dict(plan, binding=bridge.PINS, fp16=False)
+                )
         self.assertEqual(
             bridge.PINS["cpp"], sha256((HERE / "fia_bind.cpp").read_bytes()).hexdigest()
         )

@@ -216,7 +216,7 @@ def main():
                   ("wide","C8_A"),("final","C8_A"),("fused","wide"),("fused","C8_writer"),("fused","retained"),("retained","C8_writer"),
                   ("ordered","a_table"),("precise","wide"),("precise","a_table"),
                   ("ordered","precise"),("range","precise"),("range_ordered","ordered"),
-                  ("range_ordered","range"),("range","a_table"),("bound","precise"),("bound","range"),("bound","ordered")]:
+                  ("range_ordered","range"),("range","a_table"),("bound","precise"),("bound","range"),("bound","ordered"),("tail9","plain4")]:
         if m in arms and ref in arms:
             comparisons.append((m,ref))
     report=analyze(groups,comparisons)

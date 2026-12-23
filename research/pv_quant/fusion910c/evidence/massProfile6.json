@@ -1,0 +1,63 @@
+{
+  "by_location": [
+    {
+      "context": 16384,
+      "layer": 2,
+      "rank": 1,
+      "rejected": 2775
+    },
+    {
+      "context": 24576,
+      "layer": 2,
+      "rank": 1,
+      "rejected": 3909
+    },
+    {
+      "context": 32768,
+      "layer": 2,
+      "rank": 1,
+      "rejected": 6288
+    }
+  ],
+  "by_task": {
+    "hotpot": {
+      "any": 230,
+      "median": 0.0,
+      "n": 512,
+      "peak": 12,
+      "total": 373
+    },
+    "long": {
+      "any": 358,
+      "median": 12,
+      "n": 387,
+      "peak": 278,
+      "total": 11480
+    },
+    "records": {
+      "any": 128,
+      "median": 1.0,
+      "n": 216,
+      "peak": 18,
+      "total": 598
+    },
+    "squad": {
+      "any": 311,
+      "median": 1.0,
+      "n": 512,
+      "peak": 5,
+      "total": 521
+    }
+  },
+  "sources": {
+    "hotpot0": "5c110b010c2fab889017ffadec29408257aaa1c9e9e8470dadb2ad2583e24fd8",
+    "hotpot1": "6ad6266e1d5bb7839515f803f06948449649d94b6cb1ba8c20148a959cc40567",
+    "hotpot2": "25d2c39d9e05652c11ab1d1879577d2c9153d7e77cd097130ddce60f4b1c17dd",
+    "long0": "b6c0b59d774becf1ea8ce366ff79e45bc57cee54eb2686619c23f80926dfad0c",
+    "long1": "a6bb32ba75a059210763a66a62518f9c317bf98c9f740859f1ba14808f90d66c",
+    "records0": "7eedd956eed16d99eff82428aa63bef4a7c6b2eb1c094609edbb18696d463ad1",
+    "squad0": "aef784a040f6939d2af56aecb5aaa2e3f4843e28d3f99cfa053eb6834b4833fe",
+    "squad1": "e1deec944eddb7813c26a5e2b1e94140f1f5ba72bc92a0744a797ba3e23b8c78",
+    "squad2": "c2d84472a3d2c29924c2147e7dbef8e5dd6faa214ade2b6797bda62254186318"
+  }
+}

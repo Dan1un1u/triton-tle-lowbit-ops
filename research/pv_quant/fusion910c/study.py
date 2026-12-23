@@ -206,11 +206,16 @@ def main():
                            or not opts.token_writer or not opts.slots or not opts.fp16_scores
                            or not (exact_host or opts.free or (opts.part and opts.arms=="guard"))):
         ap.error("Ordered reduction requires both writers on wide scores and verified controls")
+    # Isolate the nine-layer ablation on matched floating-PV states,
+    # while keeping the externally propagated candidate in a separate arm.
+    pair_direct = (opts.parts_shadow and opts.part and opts.arms=="both" and
+                   opts.gate_math and opts.gate_math[0]=="div" and
+                   not (opts.reduction or opts.projected or opts.verified_host or opts.mass_panels))
     if opts.gate_math and (opts.gate_probe or opts.localize or opts.route_test or opts.table_pair or
-                           (opts.fia and not (opts.host_grid or exact_host)) or opts.io_pair or (opts.parts_shadow and not opts.witness) or opts.check_tokens or
+                           (opts.fia and not (opts.host_grid or exact_host)) or opts.io_pair or (opts.parts_shadow and not (opts.witness or pair_direct)) or opts.check_tokens or
                            not opts.fp16_scores or not opts.token_writer or not opts.value_writer or
                            not opts.slots or opts.kv!="static" or
-                           not (exact_host or opts.free or opts.trace_only or opts.witness or (opts.part and opts.arms=="guard"))):
+                           not (exact_host or opts.free or opts.trace_only or opts.witness or pair_direct or (opts.part and opts.arms=="guard"))):
         ap.error("Measured SwiGLU requires the wide plan with both writers and verified graph controls")
     if opts.gate_probe and (not opts.free or opts.part or not opts.slots or not opts.value_writer or
                             not opts.token_writer or opts.io_pair or opts.workload or opts.fia or opts.trace_only or

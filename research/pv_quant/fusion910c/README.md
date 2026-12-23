@@ -2,7 +2,7 @@
 
 研究分支 `research/910c-pv-fusion` 从 [路线 B 的受保护页分支](https://github.com/Dan1un1u/triton-tle-lowbit-ops/tree/66a7823d90e932a216d70cb328ab92cfac96b6ea/research/pv_quant/protected910c) 开出。引入[路线 A 的开发集标定与下游对照](https://github.com/Dan1un1u/triton-tle-lowbit-ops/tree/b78ae80169bc771fff3eac7307504eb3a3d7ed34/research/pv_quant/pv8_910c)。改动全部放在此目录，保留原分支和冻结交接入口。
 
-请先读[结果与取舍](RESULTS.md)和[数据流与验证边界](METHOD.md)。对应模型为 Qwen3-30B-A3B-Instruct-2507。整模加速比取同板原始 BF16 耗时除以候选耗时。下游质量与原生 W8A8 比较。
+请先读[结果与取舍](RESULTS.md)和[数据流与验证边界](METHOD.md)。逐轮对照和失败案例见[实验记录](EXPERIMENTS.md)。对应模型为 Qwen3-30B-A3B-Instruct-2507。整模加速比取同板原始 BF16 耗时除以候选耗时。下游质量与原生 W8A8 比较。
 
 ## 在已有 910C 上复跑
 
@@ -112,7 +112,7 @@ done
 python3 "$F/shadow_stats.py" --output "$D" --prefix fused --save "$D/shadow.json"
 ```
 
-初期标定探索用了主集合中每类 16 道题。如工作目录中有 `qaPilot.path`，分析脚本也给出去掉这 64 题的结果。与主集合严格分离的新增复核只有两批查找题。不要把相同输入在两张板的结果累加成更多的独立样本。
+初期标定探索用了主集合中每类 16 道题。如工作目录中有 `qaPilot.path`，分析脚本也给出去掉这 64 题的结果。这里新增两批查找题，文末另有独立短答题。不要把相同输入在两张板的结果累加成更多的独立样本。
 
 ## 可选的 V 静态表对照
 
@@ -392,7 +392,7 @@ run_stage capture_served served
 run_stage verify_served served
 ```
 
-检查 `served-check.json`。捕获和正常推理需相同输入、完成相同的双 rank 候选调用，并且 128 个输出 token 完全一致。这条输入不参与选参。CPU 读取真实 Q 码、KV 码、尺度和实际回退位置，逐份核验 288 个完整 Attention 输出。另保留同一分数格式和同一回退位置，计算与 PyTorch 浮点 PV 的偏差。计时期间不要运行该对拍。
+检查 `served-check.json`。捕获和正常推理需相同输入、完成相同的双 rank 候选调用，并且 128 个输出 token 完全一致。这条输入用于回退诊断，不能重复计为独立问题。CPU 读取真实 Q 码、KV 码、尺度和实际回退位置，逐份核验 288 个完整 Attention 输出。另保留同一分数格式和同一回退位置，计算与 PyTorch 浮点 PV 的偏差。计时期间不要运行该对拍。
 
 ### 最终配置的两批问答
 
@@ -406,3 +406,26 @@ run_stage confirm_repeat
 
 - `confirm/fresh1024.json` 对应预先固定的完整候选与同板原生 W8A8。延续原始采样顺序，跳过已使用的 2,740 道短答题，在余下 HotpotQA 中取 1,024 个不同问题。原生驱动每次最多接收 512 道，分两组后按输入摘要合并。生成器会核对题目、规范化文本和输入，验收脚本校验两份已登记的清单。该组只有一个题型。
 - `repeat692.json` 复核已使用过的 692 道题。单独记录，不能当作 692 条新样本重复计数。两项复核不用于调参。
+
+
+### 按层检查长文偏差
+
+只使用先行 64 题确定层号。在装载 A 表、两套写入器和 4 层 Orbit 的版本上，每层统计相对同分数格式浮点 PV 的偏差达到 1% 的张量数。取至少 3 次的层，得到 22、24、25、26、27、28、30、37、39 共 9 层。`tail9` 把它们连同原 4 层交给 Orbit，保持 8 个浮点层和两端受保护页。对照 `plain4` 与 `precise` 相同，二者均使用直接除法、原始 Down、上限 52 和 `arg_cache`。该消融单独运行，完整 `bound` 仍用 4 层 Orbit。
+
+```bash
+run_stage pilot
+run_stage long_shadow plain4
+run_stage long_shadow tail9
+python3 "$F/quality_matrix.py" --output "$D" --board "$BOARD" \
+  --labels plain4 tail9 --sets long --save "$D/long-paired.json"
+run_stage bf riskBF1
+run_stage timing plain4 riskA
+run_stage timing tail9 riskB
+run_stage timing tail9 riskC
+run_stage timing plain4 riskD
+run_stage bf riskBF2
+python3 "$F/release.py" --output "$D" --board "$BOARD" --baselines riskBF1 riskBF2 \
+  --runs riskA riskB riskC riskD --save "$D/risk-time.json"
+```
+
+先完成 `native` 和 `precise` 的准备。已有 `qaPilot.path` 时省略第一步。每个影子任务固定源文档，分开记录浮点 PV 下游状态上的局部差异和候选向下传递得到的答题结果。两次进程的上游张量可能受原归并顺序影响。

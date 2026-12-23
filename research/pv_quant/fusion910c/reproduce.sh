@@ -25,6 +25,7 @@ die=(--board "$BOARD" --ready --export --edge-pack "$D/edge")
 r7=r7+den+center+native+prefix
 mixed=qfour+$r7
 score=wide+$r7
+active_orbit=(15 32 34 36)
 
 # No tailing of unfinished output. Use paths only after exit and file validation.
 evidence() {
@@ -79,6 +80,10 @@ PY
 variant() {
     case "$1" in
         base) args=() ;;
+        plain4|tail9)
+            local active_orbit=(15 32 34 36)
+            if [[ $1 == tail9 ]]; then active_orbit=(15 22 24 25 26 27 28 30 32 34 36 37 39); fi
+            variant precise ;;
         bound)
             variant range_ordered
             args+=(--fia "$D/fia" --verified-host "$(cat bindWideF.path)" "$(cat bindWideR.path)") ;;
@@ -110,7 +115,7 @@ variant() {
         wide|values|both)
             args=(--mid-variant "$(cat mix16.path)" "$r7"
                 --fp16-scores "$(cat wide24.path)" "$(cat wide32.path)"
-                --keep-orbit 15 32 34 36 --slots)
+                --keep-orbit "${active_orbit[@]}" --slots)
             if [[ $1 == values || $1 == both ]]; then
                 args+=(--value-writer "$(cat value.path)" 128_0)
             fi
@@ -157,6 +162,18 @@ case "$1" in
     range_cpu)
         proof=$(dirname "$(cat "$2.path")")
         python3 "$F/peak_range.py" "$proof" --full --save "$2-range.json"
+        ;;
+    long_shadow)
+        [[ $2 == plain4 || $2 == tail9 ]]
+        variant "$2"
+        opts=$(python3 -c 'import shlex,sys; print(shlex.join(sys.argv[1:]))' "${args[@]}")
+        python3 "$F/campaign.py" paired "${base[@]}" --prefix "$2" --sets long --flags="$opts"
+        python3 "$F/score.py" --board "$BOARD" --output "$D" --prefix "$2" --sets long --save "$2-summary.json"
+        python3 "$F/shadow_stats.py" --output "$D" --tags "$2-long0" "$2-long1" "$2-long2" --save "$2-stats.json"
+        python3 "$F/risk_map.py" --dir "$D" --prefix "$2" --shadow "$2-stats.json" --save "$2-risk.json" --long-only
+        ;;
+    pilot)
+        study qaPilot --part lookup:2:0:16 --part long:0:0:16 --part fresh:0:0:16 --part fresh:8:0:16
         ;;
     capture_served)
         variant bound
