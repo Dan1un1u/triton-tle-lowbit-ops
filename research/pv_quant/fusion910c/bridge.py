@@ -8,7 +8,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from upper_mass import ORDERED_LIMIT
+from upper_mass import ORDERED_LIMIT, ORDERED_LIMIT9, ordered_tag
 
 HERE = Path(__file__).resolve().parent
 PINS = {
@@ -16,6 +16,8 @@ PINS = {
     "cpp": "baa7f3a5923cbbf1786d5df48e72ec765f30b0ef682fce6ea9287ffb8d6d7754",
 }
 BOUND = "30694b4e905a6b10"
+BOUND9 = "4065bae9c0c24cd1"
+PAIRED = {ORDERED_LIMIT: BOUND, ORDERED_LIMIT9: BOUND9}
 HOST_PAIR = {
     "frozen": "arg_cache",
     "inner16": "arg_cache",
@@ -53,7 +55,7 @@ def allowed(o):
     )
 
 
-def pairing(paths, board):
+def pairing(paths, board, required=ORDERED_LIMIT):
     from host_pair import analyze
     from score import read
     from workload import DIRECTIONS
@@ -63,7 +65,7 @@ def pairing(paths, board):
     for direction, path in zip(DIRECTIONS, paths):
         raw = read(path)
         row = analyze(path, board)
-        assert tag(row["config"]) == ORDERED_LIMIT
+        assert required in PAIRED and tag(row["config"]) == required
         assert row["order"] == direction and {k: row[k] for k in PINS} == PINS
         assert row["fixed"]["equal_outputs"] == row["fixed"]["requests"] == 16
         assert row["natural"]["equal_outputs"] == row["natural"]["requests"] == 64
@@ -97,7 +99,8 @@ def check_report(data):
 
     check_config(data["pv"])
     assert data["host_by_arm"] == HOST_PAIR
-    assert tag(signature(data)) == BOUND
+    cfg = signature(data)
+    assert tag(cfg) == PAIRED[ordered_tag(cfg)]
     for trial in data.get("retrieval", []):
         assert trial["order"] == ["guard"]
         counts = trial["host_proof"]
@@ -109,15 +112,16 @@ def install(m, stage, bench, cfg, opt):
     from upper_mass import prior_signature
 
     assert allowed(opt)
-    assert tag(signature({"pv": cfg})) == ORDERED_LIMIT
+    preset = ordered_tag(signature({"pv": cfg}))
+    assert tag(signature({"pv": cfg})) == preset
     prior_signature(signature({"pv": cfg}), cfg["mass_limits"])
     assert m.digest(HERE / "fia_bind.cpp") == PINS["cpp"]
     assert m.digest(stage / "pv_fia.so") == PINS["binding"]
     cfg["verified_host"] = dict(
-        build=PINS, inputs=pairing(opt.verified_host, opt.board)
+        build=PINS, inputs=pairing(opt.verified_host, opt.board, preset)
     )
     check_config(cfg)
-    assert tag(signature({"pv": cfg})) == BOUND
+    assert tag(signature({"pv": cfg})) == PAIRED[preset]
     # Preserve the stock arg_cache preflight, then identify the actual method
     # per arm. Save step counts, not the addresses of tensors or graph handles.
     key = '    report["host_modes"] = ["arg_cache"]'

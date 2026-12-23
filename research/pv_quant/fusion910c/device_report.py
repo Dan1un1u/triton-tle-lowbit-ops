@@ -117,7 +117,8 @@ def report(path):
     trace=evidence["device_trace"]
     result={"board":evidence["physical_board"],"ranks":[]}
     if evidence["pv"].get("verified_host"):
-        from bridge import check_report, BOUND
+        from bridge import check_report, tag
+        from quality_matrix import signature
         from score import check_cfg
         from timing import proof
         from hashlib import sha256
@@ -126,9 +127,11 @@ def report(path):
         assert evidence["profile_host_mode"]=="typed"
         assert evidence["trace_host_proof"]==[[0,127,127],[1,127,127]]
         calls=proof(evidence["warmups"][0],evidence["pv"],"guard",evidence["trajectory_sha256"])
-        assert calls==dict(mix16=108,pv16=12,control16=24)
+        policy=signature(evidence)
+        layers=len(policy["orbit"])
+        assert calls==dict(mix16=3*(40-layers),pv16=3*layers,control16=24)
         assert all(len(w["hits"])==144 and len(w["reduction"]["layers"])==48 for w in evidence["trace_proof"])
-        result.update(policy=BOUND,host=evidence["trace_host_proof"],calls=calls,
+        result.update(policy=tag(policy),host=evidence["trace_host_proof"],calls=calls,
             source=sha256((path/"c8-result.json").read_bytes()).hexdigest())
     for rank in (0,1):
         p,=(d for d in trace["prefill"] if d["rank"]==rank)

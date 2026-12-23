@@ -469,3 +469,55 @@ python3 "$F/release.py" --output "$D" --board "$BOARD" --baselines riskBF1 riskB
 ```
 
 先完成 `native` 和 `precise` 的准备。已有 `qaPilot.path` 时省略第一步。每个影子任务固定源文档，分开记录浮点 PV 下游状态上的局部差异和候选向下传递得到的答题结果。两次进程的上游张量可能受原归并顺序影响。
+
+### 在完整融合版上单独启用 9 层保护
+
+从已经完成 `prepare_bound` 和 `native` 的目录开始。四层策略用 `bound`，十三层策略用 `bound9`。第二种策略另需两次同图交叉对照，禁止拿第一种策略的主机对照替代。若已经完成 `score bound`，复用该目录的原始结果，跳过相应命令。计时、答题、采集及 CPU 数值核验分开运行。
+
+```bash
+run_stage host_range9 bindLong9F forward
+run_stage host_range9 bindLong9R reverse
+run_stage prepare_bound9
+run_stage score bound
+run_stage bf compareStart
+run_stage timing bound compareA
+run_stage timing bound9 compareB
+run_stage timing bound9 compareC
+run_stage timing bound compareD
+run_stage bf compareEnd
+python3 "$F/release.py" --output "$D" --board "$BOARD" \
+  --baselines compareStart compareEnd --runs compareA compareB compareC compareD \
+  --native n-records n-long n-squad n-hotpot --save "$D/policyPair.json"
+python3 "$F/gate_evidence.py" --division-controls \
+  "$(cat "$D/compareA.path")" "$(cat "$D/compareB.path")" \
+  "$(cat "$D/compareC.path")" "$(cat "$D/compareD.path")" --save "$D/policyPairChecks.json"
+
+run_stage followup_bf multiStart forward
+run_stage followup_bound multiA forward
+run_stage followup_bound9 multiB forward
+run_stage followup_bound9 multiC reverse
+run_stage followup_bound multiD reverse
+run_stage followup_bf multiEnd reverse
+run_stage score bound9
+python3 "$F/quality_matrix.py" --output "$D" --board "$BOARD" \
+  --labels bound bound9 --save "$D/policyGrades.json"
+for key in bound bound9; do
+    names=(multiA multiD)
+    if [[ $key == bound9 ]]; then names=(multiB multiC); fi
+    python3 "$F/workload_audit.py" --output "$D" --board "$BOARD" --native-root "$D" \
+      --bf16 multiStart multiEnd --bound "${names[@]}" --large --save "$D/multi-$key.json"
+    python3 "$F/timed_quality.py" --timing "$D/multi-$key.json" --output "$D" \
+      --questions "$D" --label "$key" --save "$D/check-$key.json"
+done
+```
+
+`workload_audit.py` 的 `--bound` 指经过图参数核对的完整融合候选。实际层组由结果中的 `config.orbit` 标识。第二步由 `--label` 约束该策略的配置摘要，逐题核对自然输出与计时期间生成的完整 token 序列。反转输入顺序不会新增题数。
+
+用以下命令对同一文档在两种策略下的生成轨迹分别作同合同数值验证。若已经使用前文的 `served` 捕获，沿用已有结果即可。两种策略都分别与各自未采集的正常推理核对，不能相互替用。
+
+```bash
+run_stage capture_served served4 bound
+run_stage capture_served served9 bound9
+run_stage verify_served served4 bound
+run_stage verify_served served9 bound9
+```

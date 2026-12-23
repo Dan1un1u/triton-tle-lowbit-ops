@@ -30,6 +30,39 @@ import tasks  # noqa: E402
 
 
 class Extend(unittest.TestCase):
+    def test_trajectory_pins_the_served_policy_and_host_pair(self):
+        import bridge
+        import trajectory
+        from tempfile import TemporaryDirectory
+        from risk_map import TAIL9
+
+        source = HERE / "evidence" / "uabi3fwd.json"
+        if not source.exists():
+            self.skipTest("Needs an ABI configuration")
+        cfg = dict(json.loads(source.read_bytes())["config"], binding=bridge.PINS)
+        variant = dict(cfg, orbit=TAIL9)
+        row = dict(guard=dict(calls=[144, 144], graph_replays=127), dataset="long",
+                   block=2, index=12, host_proof=[[0, 127, 127], [1, 127, 127]],
+                   input_token_sha256="a" * 64)
+        raw = dict(physical_board=7, retrieval_completed=True, retrieval=[row],
+                   pv=dict(trajectory_capture=True, verified_host="sample"), sig=variant)
+        with TemporaryDirectory() as td:
+            here = Path(td)
+            (here / "c8-result.json").write_text(json.dumps(raw))
+            ordinary = here / "ordinary.json"
+            with patch.object(trajectory, "check_cfg"), patch.object(
+                bridge, "check_report"
+            ), patch.object(trajectory, "signature", side_effect=lambda z: z["sig"]):
+                for plan, pair in ((cfg, "sample"), (variant, "unrelated"), (variant, "sample")):
+                    ordinary.write_text(json.dumps(dict(raw, sig=plan, pv=dict(verified_host=pair))))
+                    if (plan, pair) == (variant, "sample"):
+                        _, proof = trajectory.verified(here, ordinary)
+                        self.assertEqual(proof["signature"], bridge.BOUND9)
+                        self.assertTrue(proof["tokens_identical"])
+                    else:
+                        with self.assertRaises(AssertionError):
+                            trajectory.verified(here, ordinary)
+
     def test_served_state_capture_is_diagnostic_only(self):
         import trajectory
         from tempfile import TemporaryDirectory
@@ -400,6 +433,37 @@ class Extend(unittest.TestCase):
             ):
                 with self.assertRaises(AssertionError):
                     require_host_policy(SimpleNamespace(**dict(target, **change)))
+
+    def test_alt_requires_its_own_calibrated_pairing(self):
+        import bridge
+        from risk_map import TAIL9
+
+        path = HERE / "evidence" / "uabi3fwd.json"
+        if not path.exists():
+            self.skipTest("Needs a verified ABI configuration")
+        base = json.loads(path.read_bytes())["config"]
+        candidates = dict(base, orbit=TAIL9)
+        self.assertEqual(upper_mass.ordered_tag(candidates), upper_mass.ORDERED_LIMIT9)
+        self.assertEqual(bridge.tag(candidates), upper_mass.ORDERED_LIMIT9)
+        self.assertEqual(
+            bridge.tag(dict(candidates, binding=bridge.PINS)), bridge.BOUND9
+        )
+        self.assertNotEqual(bridge.tag(base), bridge.tag(candidates))
+        with self.assertRaises(AssertionError):
+            upper_mass.ordered_tag(dict(base, orbit=[0, 1]))
+        spec = dict(
+            paired=False,
+            evidence=["a" * 64, "b" * 64, "c" * 64],
+            legacy=dict(limit=52, binary="mixPrev16", sha=upper_mass.OLD_KERNEL),
+            wide=dict(limit=68, binary="mix16", sha=upper_mass.NEW_KERNEL),
+        )
+        old = upper_mass.prior_signature(candidates, spec)
+        self.assertEqual(bridge.tag(old), "fddb3fcffd55ba0b")
+        doc = {"pv": {"mass_limits": spec, "verified_host": {}}}
+        with patch.object(bridge, "check_report"):
+            gate_evidence.check_policy(doc, dict(candidates, binding=bridge.PINS))
+        with self.assertRaises(AssertionError):
+            gate_evidence.check_policy({"pv": {"mass_limits": spec}}, candidates)
 
     def test_host_controls(self):
         import bridge

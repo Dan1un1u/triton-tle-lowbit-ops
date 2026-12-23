@@ -123,7 +123,9 @@ def check_policy(doc, cfg):
     if base.get("orbit") != [15, 32, 34, 36]:
         from risk_map import TAIL9
 
-        assert base["orbit"] == TAIL9 and "reduction" not in base
+        assert base["orbit"] == TAIL9
+        if "reduction" in base:
+            assert "verified_host" in doc["pv"] and bridge.tag(cfg) == bridge.BOUND9
         base = dict(base, orbit=[15, 32, 34, 36])
     if "reduction" in base:
         reduction = base.pop("reduction")

@@ -304,9 +304,10 @@ def main():
         configure(m, stage, args, cfg, opts)
         if opts.prepare_only:
             if opts.verified_host:
-                from bridge import tag, BOUND
+                from bridge import tag, ordered_tag, PAIRED
                 from quality_matrix import signature
-                assert tag(signature({"pv":cfg})) == BOUND
+                signed = signature({"pv":cfg})
+                assert tag(signed) == PAIRED[ordered_tag(signed)]
             print("CHECKED", stage, flush=True)
             raise SystemExit(0)
 

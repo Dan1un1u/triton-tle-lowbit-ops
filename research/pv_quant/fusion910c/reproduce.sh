@@ -84,6 +84,12 @@ variant() {
             local active_orbit=(15 32 34 36)
             if [[ $1 == tail9 ]]; then active_orbit=(15 22 24 25 26 27 28 30 32 34 36 37 39); fi
             variant precise ;;
+        bound9)
+            variant range_ordered9
+            args+=(--fia "$D/fia" --verified-host "$(cat bindLong9F.path)" "$(cat bindLong9R.path)") ;;
+        range_ordered9)
+            local active_orbit=(15 22 24 25 26 27 28 30 32 34 36 37 39)
+            variant range_ordered ;;
         bound)
             variant range_ordered
             args+=(--fia "$D/fia" --verified-host "$(cat bindWideF.path)" "$(cat bindWideR.path)") ;;
@@ -176,16 +182,18 @@ case "$1" in
         study qaPilot --part lookup:2:0:16 --part long:0:0:16 --part fresh:0:0:16 --part fresh:8:0:16
         ;;
     capture_served)
-        variant bound
+        [[ ${3:-bound} == bound || ${3:-bound} == bound9 ]]
+        variant "${3:-bound}"
         study "$2" "${args[@]}" --part long:2:12:1 --arms guard --trajectory
         ;;
     verify_served)
+        [[ ${3:-bound} == bound || ${3:-bound} == bound9 ]]
         proof=$(dirname "$(cat "$2.path")")
-        python3 "$F/trajectory_cpu.py" "$proof" --matched "$(cat bound-long0.path)" --save "$2-check.json"
+        python3 "$F/trajectory_cpu.py" "$proof" --matched "$(cat "${3:-bound}-long0.path")" --save "$2-check.json"
         ;;
-    followup_bound)
+    followup_bound|followup_bound9)
         [[ $3 == forward || $3 == reverse ]]
-        variant bound
+        variant "${1#followup_}"
         study "$2" "${args[@]}" --free --workload "$3" --large
         ;;
     followup_bf)
@@ -327,12 +335,13 @@ case "$1" in
         study "$2" "${args[@]}" --fia "$D/fia" --fia-trial --fia-documents "$3" --fia-stability
         python3 "$F/host_stability.py" --input "$(cat "$2.path")" --board "$BOARD" --save "$D/$2.json"
         ;;
-    host_pair|host_ordered|host_range)
+    host_pair|host_ordered|host_range|host_range9)
         require_writers
         case $1 in
             host_pair) variant both ;;
             host_ordered) variant ordered ;;
             host_range) variant range_ordered ;;
+            host_range9) variant range_ordered9 ;;
         esac
         study "$2" "${args[@]}" --fia "$D/fia" --fia-trial --fia-documents "$3"
         python3 "$F/host_pair.py" --input "$(cat "$2.path")" --board "$BOARD" --save "$D/$2.json"
@@ -347,9 +356,11 @@ case "$1" in
             study "$3" "${args[@]}" --free --workload "$4"
         fi
         ;;
-    prepare_bound)
-        variant bound
-        for phase in quality timing profile large capture; do
+    prepare_bound|prepare_bound9)
+        name=${1#prepare_}
+        variant "$name"
+        phases=(quality timing profile large capture)
+        for phase in "${phases[@]}"; do
             case "$phase" in
                 quality) options=(--arms guard --part long:2:12:1) ;;
                 timing) options=(--free) ;;
@@ -357,7 +368,7 @@ case "$1" in
                 large) options=(--free --workload forward --large) ;;
                 capture) options=(--arms guard --part long:2:12:1 --trajectory) ;;
             esac
-            evidence "prepare_$phase" CHECKED /pv_config.json python3 "$F/study.py" \
+            evidence "prepare_${name}_$phase" CHECKED /pv_config.json python3 "$F/study.py" \
                 --board "$BOARD" --assets "$A" --tail "$(cat b32768.path)" --mid "$(cat b16384.path)" \
                 "${args[@]}" --prepare-only "${options[@]}"
         done
@@ -375,7 +386,7 @@ case "$1" in
                 python3 "$F/device_report.py" "$(dirname "$(cat "$3.path")")" --save "$3.json"
                 ;;
             witness)
-                if [[ $2 == reduce_* || $2 == ordered || $2 == range_ordered || $2 == bound ]]; then
+                if [[ $2 == reduce_* || $2 == ordered || $2 == range_ordered || $2 == bound || $2 == bound9 ]]; then
                     echo "Use the same attention in precise, and run route_check separately" >&2; exit 2
                 fi
                 study "$3" "${args[@]}" --part old:0:0:1 --parts-shadow --witness
@@ -553,7 +564,7 @@ PY
             wide) mode=guard; variant wide ;;
             fused) require_writers; mode=paired; variant both ;;
             retained) require_writers; mode=guard; variant narrow_io ;;
-            precise|ordered|range|range_ordered|bound|reduce_*) mode=guard; variant "$2" ;;
+            precise|ordered|range|range_ordered|bound|bound9|reduce_*) mode=guard; variant "$2" ;;
             projected) require_writers; mode=guard; variant projected; args+=(--table-pair) ;;
             *) echo "Unknown arm $2" >&2; exit 2 ;;
         esac

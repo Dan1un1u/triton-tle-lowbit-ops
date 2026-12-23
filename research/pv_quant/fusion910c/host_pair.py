@@ -142,10 +142,13 @@ def analyze(path, board):
         if "mass_limits" in cfg:
             from upper_mass import prior_signature
 
-            assert (
-                tag(prior_signature(signature(data), cfg["mass_limits"]))
-                == "49d2fa4bf37140cf"
+            from risk_map import TAIL9
+
+            previous = prior_signature(signature(data), cfg["mass_limits"])
+            expected = (
+                "fddb3fcffd55ba0b" if previous["orbit"] == TAIL9 else "49d2fa4bf37140cf"
             )
+            assert tag(previous) == expected
         else:
             assert tag(signature(data)) == "49d2fa4bf37140cf"
         assert cfg["gate_math"]["variant"] == "div" and "workload" in data

@@ -9,6 +9,7 @@ from pathlib import Path
 import json
 
 import bridge
+from quality_matrix import signature
 from score import check_cfg, read
 
 # Prefix flags must come from this very launch. In the pinned C8 entry,
@@ -76,7 +77,7 @@ def verified(folder, other=None):
     assert row["guard"]["calls"] == [144, 144] and row["guard"]["graph_replays"] == 127
     info = dict(
         board=board,
-        signature=bridge.BOUND,
+        signature=bridge.tag(signature(capture)),
         sample=[row[k] for k in ("dataset", "block", "index")],
         source=sha256(path.read_bytes()).hexdigest(),
         graph_steps=[p[-1] for p in row["host_proof"]],
@@ -88,6 +89,8 @@ def verified(folder, other=None):
         )
         check_cfg(regular, board)
         bridge.check_report(regular)
+        assert signature(capture) == signature(regular)
+        assert cfg["verified_host"] == regular["pv"]["verified_host"]
         (hit,) = [
             t
             for t in regular["retrieval"]

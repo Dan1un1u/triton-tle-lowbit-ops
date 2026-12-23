@@ -130,6 +130,57 @@ def recovered_tiles(before, after, sample):
     assert aggregate["comparison"]["torch"]["tile_max"] < 0.01
 
 
+def verify_handoff(ir, data):
+    """Bind separately profiled counters, graph timings and exact replay checks."""
+    from fix_ir import audit
+    from shared_fix import CASES, PAIRS, PREFIX
+
+    audit(ir)
+    assert data["valid"] and not data["diagnostic_only"] and data["context"] == 32768
+    assert data["repeats"] == 80 and set(data["ranks"]) == {"0", "1"}
+    assert len({r["input_sha256"] for r in data["ranks"].values()}) == 2
+    for key in CASES:
+        for col in ("object", "schedule"):
+            assert ir[key][col] == data["kernels"][key][col]
+    for rank, result in data["ranks"].items():
+        baseline = result["arms"][PREFIX + "+limit68"]["checks"]
+        assert set(baseline) == {"normal", "boundary", "limit_near", "stress"}
+        for key in CASES:
+            arm = result["arms"][PREFIX + "+" + key]
+            assert arm["binary"] == ir[key]["object"]
+            assert 0 < arm["ready_ms"] < arm["full_ms"] and arm["all_identical"]
+            assert set(arm["checks"]) == set(baseline)
+            for case, entry in arm["checks"].items():
+                assert entry["same_bits_as_first"] and entry["fallback_exact"]
+                for field in ("output_bits", "mask_bits", "rejected"):
+                    assert entry[field] == baseline[case][field]
+            if rank == "0":
+                trace = arm["direct_aiv_aic"]
+                assert trace["n"] >= 3 and trace["median_us"]["Duration"] > 0
+        assert set(result["paired"]) == {i + "_to_" + j for i, j in PAIRS}
+        for pair in result["paired"].values():
+            for timing in ("ready", "times"):
+                entry = pair[timing]
+                assert 0 <= entry["n_faster"] <= data["repeats"]
+                lo, hi = entry["ci95_us"]
+                assert lo <= entry["saved_us"] <= hi
+
+
+def verify_layer_change(read, times):
+    quality = read("qaTail7")
+    check_matrix(quality, {"long": MAIN["long"]})
+    assert times["board"] == quality["board"] == 7
+    for name, key in (("plain4", DIVISION), ("tail9", "e60c565ffafa6277")):
+        profile = read(name + "-stats")
+        risk(profile, read(name + "-risk"))
+        assert profile["documents"] == MAIN["long"]
+        assert profile["tensors"] == profile["documents"] * 48 * 2 * 3
+        assert profile["config"] == quality["configs"][name] == times["groups"][key]["config"]
+        assert profile["sources"] == [
+            quality["sources"][f"{name}-long{i}"] for i in range(2)
+        ]
+
+
 def main(root):
     def read(label):
         return json.loads((root / (label + ".json")).read_bytes())
@@ -163,11 +214,10 @@ def main(root):
         measurements(read(k))
     paired_timing(read("steady3"), read("steady3Checks")["division"])
     recovered_tiles(read("scan-stressL3"), read("scan-raisedHard3"), read("recovered3"))
-    from fix_ir import audit
-
-    audit(read("fix-ir7"))
+    verify_handoff(read("fix-ir7"), read("exponent7"))
     tail = read("speedTail7")
     paired_timing(tail, read("speedTail7Checks")["division"])
+    verify_layer_change(read, tail)
     base = tail["groups"][DIVISION]["config"]
     assert base == quality["configs"]["precise"]
     assert tail["groups"]["e60c565ffafa6277"]["config"] == dict(base, orbit=TAIL9)

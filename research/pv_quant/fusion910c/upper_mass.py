@@ -20,6 +20,17 @@ NEW_KERNEL = "f62af85033c741b9819c0de4fba492ef1813218829ace52d7b663c4d67ba3414"
 DIRECT_LIMIT = "6549fa745f1e0654"
 # Exclude the timing file digest, while retaining the exact chosen route.
 ORDERED_LIMIT = "3f2f7b1763341728"
+ORDERED_LIMIT9 = "1c4576691c6c9596"
+
+
+def ordered_tag(config):
+    from risk_map import BASE as FOUR, TAIL9
+
+    assert "reduction" in config
+    if config["orbit"] == FOUR:
+        return ORDERED_LIMIT
+    assert config["orbit"] == TAIL9
+    return ORDERED_LIMIT9
 
 
 def prior_signature(config, spec):
@@ -35,7 +46,7 @@ def prior_signature(config, spec):
     assert len(set(spec["evidence"])) == 3
     assert all(len(x) == 64 for x in spec["evidence"])
     assert sha256(json.dumps(policy(config), sort_keys=True).encode()).hexdigest()[:16] == (
-        ORDERED_LIMIT if "reduction" in config else DIRECT_LIMIT
+        ordered_tag(config) if "reduction" in config else DIRECT_LIMIT
     )
     variants = {str(c): [NEW_KERNEL, BASE] for c in (16384, 24576, 32768)}
     assert config["variants"] == variants
