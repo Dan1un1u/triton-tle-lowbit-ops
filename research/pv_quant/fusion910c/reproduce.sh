@@ -548,7 +548,7 @@ PY
             python3 "$F/campaign.py" native "${params[@]}" --prefix n
             arms=(fused retained)
             case "${2:-}" in
-                projected|precise|ordered|range|range_ordered|bound) arms=("$2") ;;
+                projected|precise|ordered|range|range_ordered|bound|bound9) arms=("$2") ;;
                 "") ;;
                 *) echo "Unknown extra arm $2" >&2; exit 2 ;;
             esac
@@ -556,7 +556,7 @@ PY
                 case "$arm" in
                     fused) variant both; mode=paired ;;
                     retained) variant narrow_io; mode=guard ;;
-                    precise|ordered|range|range_ordered|bound) variant "$arm"; mode=guard ;;
+                    precise|ordered|range|range_ordered|bound|bound9) variant "$arm"; mode=guard ;;
                     projected) variant projected; args+=(--table-pair); mode=guard ;;
                 esac
                 opts=$(python3 -c 'import sys,shlex; print(shlex.join(sys.argv[1:]))' "${args[@]}")

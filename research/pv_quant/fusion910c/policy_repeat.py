@@ -30,6 +30,9 @@ def check_answers(raw, requested):
 def load(root, board, labels, domains):
     data, config, pilot, sources = qm.collect(root, board, labels, domains)
     assert bridge.tag(config["bound"]) == bridge.BOUND
+    if "bound9" in labels:
+        assert bridge.tag(config["bound9"]) == bridge.BOUND9
+        assert config["bound9"] == dict(config["bound"], orbit=config["bound9"]["orbit"])
     codes = {}
     models = set()
     for label in labels:
@@ -44,9 +47,9 @@ def load(root, board, labels, domains):
             models.add(check_cfg(raw, board))
             check_answers(raw, requested)
             assert qm.signature(raw) == config[label]
-            if label == "bound":
+            if label in ("bound", "bound9"):
                 bridge.check_report(raw)
-                if "ordered" in labels:
+                if label == "bound" and "ordered" in labels:
                     spec = config[label].copy()
                     assert spec.pop("binding") == bridge.PINS
                     assert prior_signature(spec, raw["pv"]["mass_limits"]) == qm.policy(

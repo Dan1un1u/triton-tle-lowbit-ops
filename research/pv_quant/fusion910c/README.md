@@ -552,3 +552,16 @@ python3 "$F/policy_repeat.py" --primary "$D" --extra "$D/extra" --board "$BOARD"
 `same_policy` 检查同一题在两板的 128 个 token 是否完全相同。`change_policy` 比较第一板的上限 52 与 68，同时涉及主机调用的切换，需结合 `host_range` 看。`additional_records` 只含独立种子的 432 道查找题。问答流程会提早返回，核验时使用 `retrieval_completed` 和完整分片数。常规计时的 `completed` 在该模式下为假。
 
 如运行 256 条的 `followup_pair`，两个上限在正序和反序各执行一遍，每个进程需要生成 512 条结果。脚本仅对这种双候选大批测试将私有启动脚本的时间上限从 1,000 秒延至 2,400 秒。单候选和正式计时不变。出错时保留原始日志，使用新标签完整复跑，不拼接中断前后的样本。
+
+### 额外核对两个锁定方案的查找题
+
+在同一板已跑完 `score bound` 和 `score bound9` 的目录中，先按上文生成两组额外查找题。若已经有额外问题的原生或 4 层版本，不要更改命令行，复用原始结果。每组输入只算一次。
+
+```bash
+run_stage extra bound
+run_stage extra bound9
+python3 "$F/lookup_choices.py" --primary "$D" --extra "$D/extra" --board "$BOARD" \
+  --save "$D/lookup-choices.json"
+```
+
+汇总包含开发集 216 道原题和另外 432 道复测题。逐批检查两候选及原生的输入一致、三批互斥、图重放与完整回答数量。按每题全部 8 项正确和按单项正确两种口径分别统计。比较整题时以题为重采样单位。

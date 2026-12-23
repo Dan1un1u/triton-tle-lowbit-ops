@@ -30,6 +30,19 @@ import tasks  # noqa: E402
 
 
 class Extend(unittest.TestCase):
+    def test_lookup_batches_require_fresh_whole_questions(self):
+        from lookup_choices import add_batch, LABELS
+        merged = {name: {} for name in ("native", *LABELS)}
+        batch = {k: dict.fromkeys(range(216)) for k in merged}
+        add_batch(merged, batch)
+        with self.assertRaises(AssertionError):
+            add_batch(merged, batch)
+        shifted = {k: dict.fromkeys(range(216, 432)) for k in merged}
+        shifted["bound9"].pop(293)
+        with self.assertRaises(AssertionError):
+            add_batch(merged, shifted)
+        self.assertEqual([len(g) for g in merged.values()], [216] * 3)
+
     def test_retrieval_uses_the_qa_terminal_marker_and_expected_rows(self):
         from policy_repeat import check_answers
         raw = dict(completed=False, retrieval_completed=True, samples=[],
