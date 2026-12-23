@@ -19,6 +19,14 @@ from seeded import SEEDS
 from upper_mass import prior_signature
 
 
+def check_answers(raw, requested):
+    # The retrieval driver returns before the separate timing-only completed
+    # flag. Require its own completion marker and the exact requested batch.
+    assert raw["retrieval_completed"] is True and not raw["samples"]
+    assert len(raw["retrieval"]) == sum(int(x.split(":")[-1]) for x in requested)
+    assert not raw["pv"].get("trajectory_capture")
+
+
 def load(root, board, labels, domains):
     data, config, pilot, sources = qm.collect(root, board, labels, domains)
     assert bridge.tag(config["bound"]) == bridge.BOUND
@@ -26,7 +34,7 @@ def load(root, board, labels, domains):
     models = set()
     for label in labels:
         arm = codes[label] = {ds: {} for ds in domains}
-        for ds, index, _ in parts():
+        for ds, index, requested in parts():
             if ds not in domains:
                 continue
             name = f"{label}-{ds}{index}"
@@ -34,8 +42,7 @@ def load(root, board, labels, domains):
             assert sha256(path.read_bytes()).hexdigest() == sources[name]
             raw = read(path)
             models.add(check_cfg(raw, board))
-            assert raw["completed"] and raw["retrieval_completed"]
-            assert not raw["pv"].get("trajectory_capture")
+            check_answers(raw, requested)
             assert qm.signature(raw) == config[label]
             if label == "bound":
                 bridge.check_report(raw)
@@ -69,7 +76,7 @@ def agree(a, b, left, right):
     return dict(n=len(a), changed_tokens=len(changed), changed_correctness=len(scores))
 
 
-def report(first, second, board, other_board):
+def report(first, second, board, other_board, extra=None):
     assert board != other_board
     domains = list(SETS)
     labels = ["ordered", "bound"]
@@ -116,9 +123,10 @@ def report(first, second, board, other_board):
     assert len(seen) == sum(MAIN.values())
     merged = {k: {} for k in data["records"]}
     result["extra"] = {}
+    extra_root = extra if extra is not None else first
     for seed in SEEDS:
         part, new_ids, extra_cfg, ignored, used, src = load(
-            first / str(seed), board, labels, ["records"]
+            extra_root / str(seed), board, labels, ["records"]
         )
         assert not ignored and model == src and extra_cfg == cfg
         group = part["records"]
@@ -147,11 +155,12 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--primary", required=True, type=Path)
     p.add_argument("--replica", required=True, type=Path)
+    p.add_argument("--extra", type=Path, help="Root of both additional lookup sets. Defaults to primary.")
     p.add_argument("--board", required=True, type=int)
     p.add_argument("--other-board", required=True, type=int)
     p.add_argument("--save", required=True, type=Path)
     opt = p.parse_args()
-    summary = report(opt.primary, opt.replica, opt.board, opt.other_board)
+    summary = report(opt.primary, opt.replica, opt.board, opt.other_board, opt.extra)
     assert not opt.save.exists()
     opt.save.write_text(
         json.dumps(summary, sort_keys=True, allow_nan=False, indent=2) + "\n"

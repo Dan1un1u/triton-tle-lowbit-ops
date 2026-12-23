@@ -93,6 +93,15 @@ def certify(m, stage, cfg, opt):
     return old, sha, obj, evidence
 
 
+def paired_timeout(m, stage, large):
+    # 256 prompts times two arms exceed the 1000 s single-arm budget.
+    # Only extend the private paired launcher, never the model/graph settings.
+    if large:
+        m.replace_once(
+            stage / "run.sh", "20s 1000s docker run", "20s 2400s docker run"
+        )
+
+
 def install(m, stage, bench, cfg, opt):
     old, sha, obj, evidence = certify(m, stage, cfg, opt)
     policy = cfg["fusion_policy"]
@@ -105,6 +114,7 @@ def install(m, stage, bench, cfg, opt):
     )
     if opt.mass_pair:
         assert opt.workload and opt.free
+        paired_timeout(m, stage, opt.large)
         policy["buffers"]["mixPrev16"] = "prefix"
         prev = stage / "mixPrev16.o"
         assert not prev.exists()

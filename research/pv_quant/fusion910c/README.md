@@ -536,3 +536,19 @@ run_stage confirm_repeat9
 ```
 
 结果分别是 `$D/confirm/fresh1024-paired.json` 和 `$D/repeat692-paired.json`。两套分层在查看这两批成绩前已经确定。不可根据某几道题的答案做运行时派发。
+
+### 比较同一候选在两块物理板的完整输出
+
+这里仍为两次独立的单板试验。先在两板各自的空运行目录中完成同板原生对照和 `score bound`。第一板另完成 `score ordered`。下列命令在第一板运行，预先导出 `SECOND` 和 `SECOND_BOARD`，分别为第二板同一主机上的运行目录和板号。若两批补充问题已生成，跳过 `make_extra`。
+
+```bash
+run_stage make_extra
+run_stage extra ordered
+run_stage extra bound
+python3 "$F/policy_repeat.py" --primary "$D" --extra "$D/extra" --board "$BOARD" \
+  --replica "$SECOND" --other-board "$SECOND_BOARD" --save "$D/cross-board.json"
+```
+
+`same_policy` 检查同一题在两板的 128 个 token 是否完全相同。`change_policy` 比较第一板的上限 52 与 68，同时涉及主机调用的切换，需结合 `host_range` 看。`additional_records` 只含独立种子的 432 道查找题。问答流程会提早返回，核验时使用 `retrieval_completed` 和完整分片数。常规计时的 `completed` 在该模式下为假。
+
+如运行 256 条的 `followup_pair`，两个上限在正序和反序各执行一遍，每个进程需要生成 512 条结果。脚本仅对这种双候选大批测试将私有启动脚本的时间上限从 1,000 秒延至 2,400 秒。单候选和正式计时不变。出错时保留原始日志，使用新标签完整复跑，不拼接中断前后的样本。

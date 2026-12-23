@@ -30,6 +30,28 @@ import tasks  # noqa: E402
 
 
 class Extend(unittest.TestCase):
+    def test_retrieval_uses_the_qa_terminal_marker_and_expected_rows(self):
+        from policy_repeat import check_answers
+        raw = dict(completed=False, retrieval_completed=True, samples=[],
+                   retrieval=[{}, {}, {}], pv={})
+        jobs = ["fresh:1:0:1", "fresh:2:0:2"]
+        check_answers(raw, jobs)
+        for change in (dict(completed=True, retrieval_completed=False),
+                       dict(retrieval=[{}]), dict(samples=[{}]),
+                       dict(pv={"trajectory_capture": True})):
+            with self.assertRaises(AssertionError):
+                check_answers(dict(raw, **change), jobs)
+
+    def test_large_mass_pair_gets_its_own_launcher_timeout(self):
+        from unittest.mock import Mock
+        m = Mock()
+        mass_live.paired_timeout(m, HERE, False)
+        m.replace_once.assert_not_called()
+        mass_live.paired_timeout(m, HERE, True)
+        m.replace_once.assert_called_once_with(
+            HERE / "run.sh", "20s 1000s docker run", "20s 2400s docker run"
+        )
+
     def test_output_agreement_uses_complete_sequences(self):
         from policy_repeat import agree
         a, b = {"a": "s", "b": "t"}, {"a": "s", "b": "z"}
