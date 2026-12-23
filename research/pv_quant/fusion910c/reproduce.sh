@@ -158,6 +158,14 @@ case "$1" in
         proof=$(dirname "$(cat "$2.path")")
         python3 "$F/peak_range.py" "$proof" --full --save "$2-range.json"
         ;;
+    capture_served)
+        variant bound
+        study "$2" "${args[@]}" --part long:2:12:1 --arms guard --trajectory
+        ;;
+    verify_served)
+        proof=$(dirname "$(cat "$2.path")")
+        python3 "$F/trajectory_cpu.py" "$proof" --matched "$(cat bound-long0.path)" --save "$2-check.json"
+        ;;
     followup_bound)
         [[ $3 == forward || $3 == reverse ]]
         variant bound
@@ -399,6 +407,21 @@ PY
         : "${FLOAT_MODEL:?Choose the local tokenizer directory from the BF16 checkpoint}"
         bash "$F/make_unseen.sh" "$A" "$FLOAT_MODEL" "$D"
         for ctx in 16384 32768; do ln -s "$D/b$ctx.path" "$D/reserved692/b$ctx.path"; done
+        ;;
+    reserve_followup)
+        : "${FLOAT_MODEL:?Choose the local tokenizer directory from the BF16 checkpoint}"
+        mkdir "$D/confirm"
+        bash "$F/make_followup.sh" "$A" "$FLOAT_MODEL" "$D/confirm" "$D/reserved692"
+        ;;
+    confirm_fresh|confirm_repeat)
+        variant bound
+        settings=(--directory "$D/confirm")
+        if [[ $1 == confirm_repeat ]]; then settings=(--directory "$D" --repeat); fi
+        opts=$(python3 -c 'import shlex,sys;print(shlex.join(sys.argv[1:]))' "${args[@]}")
+        for step in native candidate report; do
+            python3 "$F/confirm_policy.py" "$step" --board "$BOARD" "${settings[@]}" \
+                --anchors "$D" --flags="$opts"
+        done
         ;;
     reserved|reserved_precise)
         require_writers

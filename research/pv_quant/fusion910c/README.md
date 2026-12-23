@@ -381,3 +381,28 @@ run_stage followup_bound bridgeR reverse
 python3 "$F/workload_audit.py" --output "$D" --board "$BOARD" --native-root "$D" \
   --bf16 beforeLarge afterLarge --bound bridgeF bridgeR --large --save "$D/bridge-large.json"
 ```
+
+
+### 检查真实候选向后传递的输出
+
+完成 `bound` 的同板答题和整模测速之后，执行以下两步。每次捕获一条已知存在高回退的 32K 长文。需要数十 GiB 的临时目录，先确保该板及 CPU 空闲。运行时沿用候选自身的输出推进下一层。前面的 `witness` 用冻结浮点 PV 的上游状态逐层对比，两种输入序列不同。
+
+```bash
+run_stage capture_served served
+run_stage verify_served served
+```
+
+检查 `served-check.json`。捕获和正常推理需相同输入、完成相同的双 rank 候选调用，并且 128 个输出 token 完全一致。这条输入不参与选参。CPU 读取真实 Q 码、KV 码、尺度和实际回退位置，逐份核验 288 个完整 Attention 输出。另保留同一分数格式和同一回退位置，计算与 PyTorch 浮点 PV 的偏差。计时期间不要运行该对拍。
+
+### 最终配置的两批问答
+
+先设置 `FLOAT_MODEL`，在本运行目录内执行一次 `run_stage reserve`。先前的 692 题既可重用本板的原生记录，也能在另一板从头生成配对。以下步骤要求 `bound` 的主机对照已通过。
+
+```bash
+run_stage reserve_followup
+run_stage confirm_fresh
+run_stage confirm_repeat
+```
+
+- `confirm/fresh1024.json` 对应预先固定的完整候选与同板原生 W8A8。延续原始采样顺序，跳过已使用的 2,740 道短答题，在余下 HotpotQA 中取 1,024 个不同问题。原生驱动每次最多接收 512 道，分两组后按输入摘要合并。生成器会核对题目、规范化文本和输入，验收脚本校验两份已登记的清单。该组只有一个题型。
+- `repeat692.json` 复核已使用过的 692 道题。单独记录，不能当作 692 条新样本重复计数。两项复核不用于调参。

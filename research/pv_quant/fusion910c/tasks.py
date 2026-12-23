@@ -26,6 +26,10 @@ def trusted(path, pin):
 # Alternate lookup manifests are opt-in via an explicit asset root named
 # after the seed. No fallback to a different seed on a primary-manifest mismatch.
 RESERVED = "fd4b0b1996a8ad0b4fb28af4c1705ff6aacc73b79d5305361c04680675225969"
+CONFIRM = {
+    "fresh512a": "0dbbad6687e5200e8026bec53ddcc28b8c8e2db37338a75bf81d3de02fbe3a33",
+    "fresh512b": "176df4b0c74422d2e8440cf0a321b31e7c01568a0f78afa8b91580dd373a1fcc",
+}
 EXTRA = {
     "2026122500": "449cdc586dd4610f6f5bf510c4be37b324d8023fa136823f72e7aa2873de6cf7",
     "2026123000": "159d05e0c72fa57c5a1c8963177b3acba3f3796d5dda2e6b1068e13ee4245015",
@@ -43,6 +47,11 @@ def select(root, parts):
             manifest = trusted(folder / "manifest.json", RESERVED)
             assert manifest["previous"] == [MANIFESTS[x][2] for x in ("old", "fresh")]
             assert manifest["sampling"] == "next-unseen-180-512-v1" and manifest["total"] == 692
+        elif name == "fresh" and root.name in CONFIRM:
+            manifest = trusted(folder / "manifest.json", CONFIRM[root.name])
+            assert manifest["previous"] == [MANIFESTS["old"][2], MANIFESTS["fresh"][2], RESERVED]
+            assert manifest["arm"] == root.name and manifest["total"] == 512
+            assert manifest["sampling"] == "after-2740-hotpot-v1"
         elif name == "lookup" and root.name in EXTRA:
             manifest = trusted(folder / "manifest.json", EXTRA[root.name])
             assert manifest["seed"] == int(root.name) and manifest["primary"] == pin
