@@ -77,7 +77,7 @@ HOOK = """
 """
 
 
-def install_sweep(run, path):
+def install_sweep(run, path, *, compare_limits=True):
     run.replace(
         path,
         '["normal", "stress", "boundary"]',
@@ -100,7 +100,8 @@ def install_sweep(run, path):
         + key,
     )
     key = '                print("CHECK", rank, name, case, details[name], flush=True)'
-    run.replace(path, key, HOOK + key)
+    if compare_limits:
+        run.replace(path, key, HOOK + key)
     compile(path.read_text(), str(path), "exec")
 
 

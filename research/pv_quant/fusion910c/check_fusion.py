@@ -100,6 +100,36 @@ def graph_pair(forward, reverse, policy):
                 assert lo <= x <= hi
 
 
+def recovered_tiles(before, after, sample):
+    assert before["full"] and after["full"]
+    assert before["reference"] == after["reference"]
+    assert sample["source"] == after["input"]
+    for pack, upper in ((before, 52), (after, 68)):
+        assert len(pack["rows"]) == 6
+        for row in pack["rows"]:
+            assert row["log_upper"] == upper
+            assert not (row["mask_mismatch"] or row["nonfinite"] or row["low"])
+            assert row["predicted_by_upper"][str(upper)] == row["rejected"]
+    recovered = sample["recovered_tiles"]
+    assert recovered == sample["old_tiles"] - sample["new_tiles"]
+    assert recovered == sum(r["tiles"] for r in sample["per_tensor"])
+    assert sample["checked"] == 288
+    aggregate = sample["aggregate"]
+    assert aggregate["rows"] == 128 * recovered
+    assert aggregate["over52"] == sum(row["high"] for row in after["rows"])
+    for k, values in aggregate["comparison"].items():
+        assert values["tile_max"] == max(
+            r["comparison"][k]["tile_max"] for r in sample["per_tensor"]
+        )
+        for stats in (values, values["high_only"]):
+            assert isclose(
+                stats["l2"] ** 2,
+                stats["error_sq"] / stats["reference_sq"],
+                rel_tol=1e-6,
+            )
+    assert aggregate["comparison"]["torch"]["tile_max"] < 0.01
+
+
 def main(root):
     def read(label):
         return json.loads((root / (label + ".json")).read_bytes())
@@ -131,6 +161,11 @@ def main(root):
     )
     for k in ("limitDocs", "jointDocs"):
         measurements(read(k))
+    paired_timing(read("steady3"), read("steady3Checks")["division"])
+    recovered_tiles(read("scan-stressL3"), read("scan-raisedHard3"), read("recovered3"))
+    from fix_ir import audit
+
+    audit(read("fix-ir7"))
     tail = read("speedTail7")
     paired_timing(tail, read("speedTail7Checks")["division"])
     base = tail["groups"][DIVISION]["config"]

@@ -66,6 +66,38 @@ class Extend(unittest.TestCase):
                     PatchOne, stage, bench, dict(cfg, qa_modes=["frozen", "guard"])
                 )
 
+    def test_fixpipe_exponent_handoff(self):
+        import math
+        import struct
+        import shared_fix
+
+        def as_half(x):
+            return struct.unpack("e", struct.pack("e", x))[0]
+
+        # INT8 x INT8, 128 columns. Include both limits and half-way cases.
+        for dot in (0, 1, -1, 2049, 4099, 65535, -1000001, 128 * 128 * 128):
+            self.assertEqual(as_half(dot / 64), 8 * as_half(dot / 512))
+        for scale in (2.0**-11, 0.0003, 0.09, 2.5):
+            c = scale * 64 / math.sqrt(128)
+            self.assertEqual(as_half(c * 8), as_half(c) * 8)
+        # Do not claim unconditional bit equality if the coefficient is subnormal.
+        self.assertNotEqual(as_half(2**-26 * 8), as_half(2**-26) * 8)
+        self.assertEqual(len(set(shared_fix.NAMES)), 6)
+        self.assertEqual(shared_fix.CASES[0], "limit68")
+        with self.assertRaises(AssertionError):
+            shared_fix.constants("", "", keep=False)
+
+    def test_long_batch_paths_follow_the_campaign(self):
+        from shadow_stats import campaign_tags
+
+        self.assertEqual(
+            campaign_tags("plain4", ["long"]), ["plain4-long0", "plain4-long1"]
+        )
+        for bad in (["missing"], ["long", "long"], []):
+            with self.assertRaises(ValueError):
+                campaign_tags("plain4", bad)
+        self.assertEqual(len(campaign_tags("x", None)), len(list(campaign.parts())))
+
     def test_orbit_selection(self):
         import risk_map
 

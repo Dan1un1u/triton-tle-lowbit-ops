@@ -169,7 +169,7 @@ case "$1" in
         opts=$(python3 -c 'import shlex,sys; print(shlex.join(sys.argv[1:]))' "${args[@]}")
         python3 "$F/campaign.py" paired "${base[@]}" --prefix "$2" --sets long --flags="$opts"
         python3 "$F/score.py" --board "$BOARD" --output "$D" --prefix "$2" --sets long --save "$2-summary.json"
-        python3 "$F/shadow_stats.py" --output "$D" --tags "$2-long0" "$2-long1" "$2-long2" --save "$2-stats.json"
+        python3 "$F/shadow_stats.py" --output "$D" --prefix "$2" --sets long --save "$2-stats.json"
         python3 "$F/risk_map.py" --dir "$D" --prefix "$2" --shadow "$2-stats.json" --save "$2-risk.json" --long-only
         ;;
     pilot)
@@ -198,6 +198,15 @@ case "$1" in
         variant "$2"
         if [[ $1 == followup_pair ]]; then args+=(--large); fi
         study "$3" "${args[@]}" --free --workload "$4" --mass-pair
+        ;;
+    shared_fix)
+        names=()
+        for kind in limit68 scale512 shared512 early64 earlyset early512; do
+            names+=("$score+$kind")
+        done
+        replay shared_fix 32768 "${names[@]}" --rounds 80 --profile --wide-source "$(cat b16384.path)"
+        python3 "$F/fix_ir.py" "$(cat shared_fix.path)" --save "$D/fix-ir.json"
+        python3 "$F/shared_fix.py" --dir "$D" --tag shared_fix --save "$D/shared_fix.json"
         ;;
     notify_p)
         replay notify_p 32768 "$score" "$score+postmerge" "$score+premerge" "$score+postsum" "$score+presum" \

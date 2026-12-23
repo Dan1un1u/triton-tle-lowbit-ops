@@ -65,6 +65,11 @@ def apply(source: Path, recipe: str):
             import cube_study
             assert not {"r7","center"}.intersection(recipe.split("+"))
             c = cube_study.staged(source,c,key=="vfast")
+        elif key in ("scale512", "shared512", "early64", "earlyset", "early512"):
+            import shared_fix
+            assert recipe in shared_fix.NAMES[1:]
+            assert "#define PV8_OVERLAP 1" in h and "#define PV8_WIDE_QK 1" in h
+            c,x = shared_fix.patch(source,key,c,x)
         elif key=="limit68":
             import upper_mass
             assert recipe in (upper_mass.BASE+"+limit68","wide+"+upper_mass.BASE+"+limit68")

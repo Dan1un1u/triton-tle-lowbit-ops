@@ -140,8 +140,14 @@ def prepare(args):
                 if case == "normal":""")
     if any("limit68" in name.split("+") for name in args.names):
         import upper_mass
-        assert len(args.names)==2 and args.names[1]==args.names[0]+"+limit68"
-        upper_mass.install_sweep(run,stage/"sweep_device.py")
+        import shared_fix
+        shared = tuple(args.names)==shared_fix.NAMES
+        assert shared or (len(args.names)==2 and args.names[1]==args.names[0]+"+limit68")
+        upper_mass.install_sweep(run,stage/"sweep_device.py", compare_limits=not shared)
+    if any(name.split("+")[-1] in ("scale512","shared512","early64","earlyset","early512")
+           for name in args.names):
+        import shared_fix
+        assert tuple(args.names)==shared_fix.NAMES and args.ready and args.export
     cfg["device_source"] = run.digest(stage / "sweep_device.py")
     (stage / "sweep.json").write_text(json.dumps(cfg))
     return root

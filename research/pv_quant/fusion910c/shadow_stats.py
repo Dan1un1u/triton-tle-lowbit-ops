@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 from statistics import median
 
-from campaign import parts
+from campaign import SETS, parts
 from quality_matrix import signature
 from score import check_cfg, pointer, read, tensor_rows
 from layer_plan import select, LENGTHS
@@ -22,6 +22,13 @@ def statistics(values):
 
 def result(rows):
     return {field:statistics(vals) for field,vals in rows.items()}
+
+
+def campaign_tags(prefix, datasets):
+    selected = list(SETS) if datasets is None else list(datasets)
+    if not selected or len(set(selected)) != len(selected) or not set(selected) <= SETS.keys():
+        raise ValueError("Choose distinct campaign datasets")
+    return [f"{prefix}-{ds}{i}" for ds, i, _ in parts() if ds in selected]
 
 
 def compute(paths):
@@ -85,9 +92,12 @@ if __name__=="__main__":
     group=cli.add_mutually_exclusive_group(required=True)
     group.add_argument("--tags",nargs="+")
     group.add_argument("--prefix")
+    cli.add_argument("--sets",nargs="+",choices=SETS)
     cli.add_argument("--save",type=Path,required=True)
     args=cli.parse_args()
-    tags=args.tags or [f"{args.prefix}-{ds}{i}" for ds,i,_ in parts()]
+    if args.tags and args.sets:
+        cli.error("--sets requires --prefix")
+    tags=args.tags or campaign_tags(args.prefix,args.sets)
     res=compute([pointer(args.output,tag) for tag in tags])
     print("SHADOW",res["documents"],res["all"])
     args.save.write_text(json.dumps(res,allow_nan=False,sort_keys=True,indent=2)+"\n")
