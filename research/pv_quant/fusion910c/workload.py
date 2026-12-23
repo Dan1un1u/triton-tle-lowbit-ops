@@ -24,18 +24,33 @@ PROMPTS = {
 }
 
 
-def ordered(rows, direction):
+# New timing population, disjoint from the first 4x16. These are development
+# prompts, not new quality observations. Index 293 of LongBench-v2, used for
+# the fallback stress test, is outside both timing populations.
+FOLLOWUP = {
+    "forward": "8f62c3a6dabba6ebe8d82ca767dd621d937165b2782c1aac718fd6714efe9138",
+    "reverse": "501a85b0ee7245b45d0d5fcb0e3995aa9021116082aa2259057970338e8a8c3e",
+}
+
+
+def population(large):
+    return (N, 64, FOLLOWUP) if large else (0, N, PROMPTS)
+
+
+def ordered(rows, direction, large=False):
     """Interleave four equally sized strata, each chosen by lowest input SHA."""
     assert direction in DIRECTIONS and set(rows) == set(SETS)
     assert len({k for d in rows.values() for k in d}) == sum(map(len, rows.values()))
-    chosen = {ds: sorted(rows[ds])[:N] for ds in SETS}
-    assert all(len(x) == N for x in chosen.values())
-    order = [(ds, chosen[ds][i]) for i in range(N) for ds in SETS]
+    start, count, _ = population(large)
+    chosen = {ds: sorted(rows[ds])[start : start + count] for ds in SETS}
+    assert all(len(x) == count for x in chosen.values())
+    order = [(ds, chosen[ds][i]) for i in range(count) for ds in SETS]
     return order if direction == "forward" else order[::-1]
 
 
-def select(assets, direction):
-    # Retain only the lowest N token arrays per stratum while scanning the input.
+def select(assets, direction, large=False):
+    start, count, _ = population(large)
+    keep = start + count
     rows = {}
     seen = set()
     for ds, (kind, _, counts, first) in SETS.items():
@@ -48,25 +63,26 @@ def select(assets, direction):
                 key = meta["input_token_sha256"]
                 assert key not in seen
                 seen.add(key)
-                if len(best) < N or key < max(best):
+                if len(best) < keep or key < max(best):
                     best[key] = item["ids"]
-                    if len(best) > N:
+                    if len(best) > keep:
                         del best[max(best)]
     assert len(seen) == sum(sum(x[2]) for x in SETS.values()) == 1627
-    return [(ds, k, rows[ds][k]) for ds, k in ordered(rows, direction)]
+    return [(ds, k, rows[ds][k]) for ds, k in ordered(rows, direction, large)]
 
 
-def stage_prompts(stage, assets, direction):
-    data = select(assets, direction)
+def stage_prompts(stage, assets, direction, large=False):
+    _, count, pins = population(large)
+    data = select(assets, direction, large)
     blob = json.dumps(data, separators=(",", ":")).encode()
-    assert sha256(blob).hexdigest() == PROMPTS[direction]
+    assert sha256(blob).hexdigest() == pins[direction]
     with (stage / "timing-input.json").open("xb") as stream:
         stream.write(blob)
     return dict(
         direction=direction,
         sha=sha256(blob).hexdigest(),
         common=COMMON,
-        per_task=N,
+        per_task=count,
         order=[[ds, k] for ds, k, _ in data],
     )
 
@@ -81,7 +97,8 @@ LOADER = """
     data = (Path(__file__).parent / 'timing-input.json').read_bytes()
     assert sha256(data).hexdigest() == spec["sha"]
     prompts = json.loads(data)
-    assert len(prompts) == 64 and len({k for _, k, _ in prompts}) == 64
+    assert spec["per_task"] in (16,64)
+    assert len(prompts)==4*spec["per_task"]==len({k for _, k, _ in prompts})
     assert [[ds, k] for ds, k, _ in prompts] == spec["order"]
     assert all(len(ids_) == 32768 and k == token_hash(ids_) for _, k, ids_ in prompts)
     report["workload"] = spec
@@ -156,8 +173,8 @@ def insert(original, start, stop, body):
     return out
 
 
-def candidate(stage, bench, assets, direction, cfg):
-    spec = stage_prompts(stage, assets, direction)
+def candidate(stage, bench, assets, direction, cfg, large=False):
+    spec = stage_prompts(stage, assets, direction, large)
     cfg["workload"] = spec
     text = bench.read_text()
     assert "    def call(mode, label, audit=False, free=False):" in text
@@ -200,7 +217,7 @@ def bf16(opts):
             assert not applied and before == "physical_devices=[2, 3]"
             assert path.parent.name == "bf16-input"
             assert driver.REPORTS in path.parents and driver.FROZEN not in path.parents
-            spec = stage_prompts(path.parent, opts.assets, opts.direction)
+            spec = stage_prompts(path.parent, opts.assets, opts.direction, opts.large)
             path.write_text(bf_source(path.read_text(), spec, opts.board))
             applied.append(path)
         elif path.name == "run.sh":
@@ -219,4 +236,7 @@ if __name__ == "__main__":
     cli.add_argument("--assets", type=Path, required=True)
     cli.add_argument("--board", type=int, required=True, choices=range(8))
     cli.add_argument("--direction", choices=DIRECTIONS, required=True)
+    cli.add_argument(
+        "--large", action="store_true", help="Second timing set of 256 prompts"
+    )
     bf16(cli.parse_args())

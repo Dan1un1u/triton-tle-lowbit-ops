@@ -38,23 +38,24 @@ def speed(first, second):
     )
 
 
-def compare(pairs, resamples=5000):
+def compare(pairs, resamples=5000, *, large=False):
     """Use each input only once. Stratify by task. Each process is fixed."""
     inputs = sorted(pairs)
-    assert len(inputs) == len(w.SETS) * w.N
+    _, count, _ = w.population(large)
+    assert len(inputs) == len(w.SETS) * count
     all_rows = speed(*zip(*(pairs[i] for i in inputs)))
     strata = {}
     groups = []
     for ds in w.SETS:
         rows = [pairs[k] for k in inputs if k[0] == ds]
-        assert len(rows) == w.N
+        assert len(rows) == count
         item = strata[ds] = speed(*zip(*rows))
         item.pop("wall_margins_ms")
         groups.append([(a[-1], b[-1]) for a, b in rows])
     rng = random.Random(90211)
     samples = []
     for _ in range(resamples):
-        draw = [item for group in groups for item in rng.choices(group, k=w.N)]
+        draw = [item for group in groups for item in rng.choices(group, k=count)]
         a, b = zip(*draw)
         samples.append(sum(a) / sum(b))
     samples.sort()
@@ -66,13 +67,14 @@ def compare(pairs, resamples=5000):
     return all_rows
 
 
-def check_run(data, board, expected, arm):
+def check_run(data, board, expected, arm, *, large=False):
+    _, count, pins = w.population(large)
     assert data["completed"] and data["physical_devices"] == [2 * board, 2 * board + 1]
     spec = data["workload"]
     direction = spec["direction"]
-    assert spec["common"] == w.COMMON and spec["sha"] == w.PROMPTS[direction]
-    assert spec["per_task"] == w.N
-    order = w.ordered(expected, direction)
+    assert spec["common"] == w.COMMON and spec["sha"] == pins[direction]
+    assert spec["per_task"] == count
+    order = w.ordered(expected, direction, large)
     assert len(data["multi"]) == len(order) and order == list(map(tuple, spec["order"]))
     route = None
     sig = None

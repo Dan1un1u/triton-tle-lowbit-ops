@@ -80,7 +80,51 @@ def check_plan(signal, plan):
     assert h[:16] == PLAN
 
 
-def verify(root):
+def verify_followups(root, plan):
+    # Confirm each follow-up used the selected binaries, the same native
+    # answers, and the declared subset. The reserved set is never pooled into
+    # development or used to adjust quantization settings.
+    from reserved import DIVISION
+    from tasks import RESERVED
+    from confirm_gate import tag
+
+    def read(name):
+        return json.loads((root / (name + ".json")).read_bytes())
+
+    controls = read("heldout")
+    hold = read("heldout-precise")
+    assert controls["board"] == hold["board"] == 7
+    assert controls["manifest"] == hold["manifest"] == RESERVED
+    assert hold["signature"] == DIVISION
+    assert all(hold["sources"][k] == v for k, v in controls["sources"].items())
+    assert all(hold["exact"][k] == v for k, v in controls["exact"].items())
+    assert hold["configs"]["fused"] == plan
+    reference = hold["configs"]["precise"]
+    assert tag(reference) == DIVISION
+    copy = reference.copy()
+    assert copy.pop("swiglu")["variant"] == "div" and copy == plan
+    check_matrix(hold, UNSEEN)
+    print(
+        "Reserved 692", hold["exact"]["precise"], hold["paired"]["precise_minus_native"]
+    )
+
+    panel = read("choices3")
+    assert panel["board"] == 3 and panel["repeat"]["board"] == 7
+    assert panel["configs"]["precise"] == reference
+    variant = panel["configs"]["ordered"].copy()
+    assert variant.pop("reduction")[0] == "scaled" and variant == reference
+    assert panel["groups"] == dict(
+        a_table=PLAN, precise=DIVISION, ordered=tag(panel["configs"]["ordered"])
+    )
+    check_matrix(panel, MAIN)
+    print(
+        "Direct on board 3",
+        panel["exact"]["precise"],
+        panel["paired"]["precise_minus_native"],
+    )
+
+
+def verify(root, expanded=False):
     def read(name):
         return json.loads((root / (name + ".json")).read_bytes())
 
@@ -113,10 +157,15 @@ def verify(root):
             data["paired"][arm + "_minus_native"],
         )
 
+    if expanded:
+        verify_followups(root, plan)
+
 
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Assertions required")
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--path", type=Path, default=HERE / "evidence")
-    verify(cli.parse_args().path)
+    cli.add_argument("--expanded", action="store_true")
+    args = cli.parse_args()
+    verify(args.path, args.expanded)

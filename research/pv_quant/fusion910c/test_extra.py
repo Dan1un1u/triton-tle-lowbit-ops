@@ -184,6 +184,45 @@ class Extend(unittest.TestCase):
         with self.assertRaises(AssertionError):
             stripe_gap.spans(256)
 
+    def test_separate_speed_set(self):
+        import workload as w
+        from workload_audit import compare
+
+        rows = {d: list(range(i * 1000, i * 1000 + 128)) for i, d in enumerate(w.SETS)}
+        front = w.ordered(rows, "forward")
+        second = w.ordered(rows, "forward", large=True)
+        self.assertEqual((len(front), len(second)), (64, 256))
+        self.assertFalse(set(front).intersection(second))
+        self.assertEqual(second, w.ordered(rows, "reverse", large=True)[::-1])
+        pairs = {v: ([3.0, 2.0, 6.0], [2.0, 1.0, 4.0]) for v in second}
+        self.assertEqual(compare(pairs, 100, large=True)["wall_ci"], [1.5, 1.5])
+        with self.assertRaises(AssertionError):
+            compare(pairs, 100)
+        for d in w.SETS:
+            self.assertEqual([k for ds, k in second if ds == d], rows[d][16:80])
+        self.assertFalse(set(w.FOLLOWUP.values()).intersection(w.PROMPTS.values()))
+
+    def test_range_signature(self):
+        root = HERE / "evidence"
+        if not (root / "proofDiv3.json").is_file():
+            self.skipTest("Need the three recorded panels")
+        parent = json.loads((root / "proofDiv3.json").read_bytes())["config"]
+        next_config = dict(parent, variants={})
+        spec = dict(paired=False, evidence=[])
+        for ctx in (16384, 24576, 32768):
+            (rec,) = json.loads((root / f"range3x{ctx}.json").read_bytes())
+            self.assertEqual(rec["original"], upper_mass.OLD_KERNEL)
+            spec["legacy"] = dict(limit=52, binary="mixPrev16", sha=rec["original"])
+            spec["wide"] = dict(limit=68, binary="mix16", sha=rec["candidate"])
+            spec["evidence"].append(rec["source"])
+            next_config["variants"][str(ctx)] = [rec["candidate"], upper_mass.BASE]
+        self.assertEqual(upper_mass.prior_signature(next_config, spec), parent)
+        for bad in (dict(spec, paired=True), dict(spec, legacy=spec["wide"])):
+            with self.assertRaises(AssertionError):
+                upper_mass.prior_signature(next_config, bad)
+        with self.assertRaises(AssertionError):
+            upper_mass.prior_signature(dict(next_config, fp16=False), spec)
+
     def test_mass_limits(self):
         example = """// Match the original e^-40 and e^52 guard in the new denominator units.
 constexpr float MaxMass = 3.831008000716577e22f * (126.94450215f / 127.f);

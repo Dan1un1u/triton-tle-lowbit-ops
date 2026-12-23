@@ -135,6 +135,11 @@ def analyze(path, board):
             )
         traces[name] = metrics
     baseline = paired(data["samples"], cfg, data["trajectory_sha256"])
+    if cfg.get("reduction"):
+        # Only the checked, same-graph crossover is allowed.
+        from confirm_gate import tag
+        assert tag(signature(data)) == "a0e86266957867ba"
+        assert cfg["gate_math"]["variant"] == "div" and "workload" in data
     result = dict(
         board=board,
         model=model,

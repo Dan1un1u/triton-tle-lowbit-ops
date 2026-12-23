@@ -1,0 +1,1231 @@
+{
+  "board": 3,
+  "context": 32768,
+  "diagnostic_only": false,
+  "ranks": {
+    "0": {
+      "arms": {
+        "f16": {
+          "binary": "efb43bf981c9331a3416bc588b3d02e092245e9adf778327cb57303fa87afa51",
+          "checks": {
+            "boundary": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0,
+              "mask_bits": "f4d4db1e9767327ba35ffbede4ebec324e1e1f9f8580d64617037bc4f8fc11dc",
+              "output_bits": "55490d3516203bd58ed0e0ffe94cde26017087e5cf068110ff3b99cfb24dbe22",
+              "reference": "f16",
+              "rejected": 80,
+              "same_bits_as_first": false
+            },
+            "normal": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0,
+              "mask_bits": "7c7d2eb358671b401d2a5e59bf56e7163e16994a170d4788faad9be5d82363b2",
+              "output_bits": "0e5b976db98a1edd1c2739dfbbbf6116fbc670709f3dd289769160c3c6178895",
+              "reference": "f16",
+              "rejected": 0,
+              "same_bits_as_first": false
+            },
+            "stress": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0,
+              "mask_bits": "065de03ebd7585f1f4b31af94bbf07ee6e16a41f04018c5e1da1dcda2684c663",
+              "output_bits": "ebe6e7902479d2dd0038f5b816b145e881906a93dba101cb8ae57abfc69baddd",
+              "reference": "f16",
+              "rejected": 128,
+              "same_bits_as_first": false
+            }
+          },
+          "drift": 0.02699199505150318,
+          "full_ms": 9.969529628753662,
+          "ready_ms": 9.739899635314941,
+          "same_as_b": null,
+          "vs_page_b": {
+            "ci95_us": [
+              -2001.2798309326172,
+              -1956.4194679260254
+            ],
+            "n_faster": 0,
+            "saved_us": -1983.3903312683105
+          }
+        },
+        "inner16": {
+          "binary": "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+          "checks": {
+            "boundary": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0030129177030175924,
+              "mask_bits": "6d5fb9cff54a560b27ff43d5c852684a78beeea523d189774cbe1770ce5ce4df",
+              "output_bits": "3b3c52f67448dbba2f570921f5a67324f5504b8ca7701aae4d591ca96b3d7b1d",
+              "reference": "s8",
+              "rejected": 64,
+              "same_bits_as_first": false
+            },
+            "normal": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0030692846048623323,
+              "mask_bits": "7c7d2eb358671b401d2a5e59bf56e7163e16994a170d4788faad9be5d82363b2",
+              "output_bits": "87522e58aeb54d2d550631cae654e01c696d7462f5f5d4a40d36626d1183be25",
+              "reference": "s8",
+              "rejected": 0,
+              "same_bits_as_first": false
+            },
+            "stress": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0029720610473304987,
+              "mask_bits": "065de03ebd7585f1f4b31af94bbf07ee6e16a41f04018c5e1da1dcda2684c663",
+              "output_bits": "65044c1a1eaebdeb0dbfd489f6ddb5f6ec082c4f9b5b5fbe9efc20d826a3a5b7",
+              "reference": "s8",
+              "rejected": 128,
+              "same_bits_as_first": false
+            }
+          },
+          "direct_aiv_aic": {
+            "median_us": {
+              "Duration": 8629.912,
+              "aic_fixpipe_time": 6398.779,
+              "aic_mac_time": 4507.121,
+              "aic_mte1_time": 3358.147,
+              "aic_mte2_time": 6247.726,
+              "aic_scalar_time": 7017.642,
+              "aiv_mte2_time": 1510.928,
+              "aiv_mte3_time": 2457.597,
+              "aiv_scalar_time": 6484.236,
+              "aiv_time": 8341.577,
+              "aiv_vec_time": 6099.884
+            },
+            "n": 3,
+            "source": "1e76088d79926403c5af281e6084787c921452b52675f97cea83b30d6079d48c"
+          },
+          "drift": 0.0030692846048623323,
+          "full_ms": 8.913489818572998,
+          "ready_ms": 8.701690196990967,
+          "same_as_b": null,
+          "vs_page_b": {
+            "ci95_us": [
+              -903.0399322509766,
+              -781.3596725463867
+            ],
+            "n_faster": 0,
+            "saved_us": -879.8503875732422
+          }
+        },
+        "pv8": {
+          "binary": "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+          "checks": {
+            "boundary": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.003802709747105837,
+              "mask_bits": "6d5fb9cff54a560b27ff43d5c852684a78beeea523d189774cbe1770ce5ce4df",
+              "output_bits": "25a1700beda3d678cefb85e6dfd50085d30601688804369b0a22710aa5bbe95b",
+              "reference": "s8",
+              "rejected": 64,
+              "same_bits_as_first": false
+            },
+            "normal": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.003877522423863411,
+              "mask_bits": "7c7d2eb358671b401d2a5e59bf56e7163e16994a170d4788faad9be5d82363b2",
+              "output_bits": "b4dbeb1684fb6ca2f28c725bccb7a2d0134d27b06f368a81f1028d6fce08784d",
+              "reference": "s8",
+              "rejected": 0,
+              "same_bits_as_first": false
+            },
+            "stress": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.003736932761967182,
+              "mask_bits": "065de03ebd7585f1f4b31af94bbf07ee6e16a41f04018c5e1da1dcda2684c663",
+              "output_bits": "4e02a873ad5a154e6e140fce5cb6f823bb5caae76c4eed8e29b966a8a8f9b552",
+              "reference": "s8",
+              "rejected": 128,
+              "same_bits_as_first": false
+            }
+          },
+          "direct_aiv_aic": {
+            "median_us": {
+              "Duration": 7673.652,
+              "aic_fixpipe_time": 5671.306,
+              "aic_mac_time": 3206.135,
+              "aic_mte1_time": 2340.006,
+              "aic_mte2_time": 4784.607,
+              "aic_scalar_time": 6640.086,
+              "aiv_mte2_time": 1424.095,
+              "aiv_mte3_time": 972.33,
+              "aiv_scalar_time": 6891.618,
+              "aiv_time": 7569.452,
+              "aiv_vec_time": 7140.451
+            },
+            "n": 3,
+            "source": "7d471767efb3f138b7d5332e9dd441e75efb309177eb7a71a89a5c1480f51e83"
+          },
+          "drift": 0.003877522423863411,
+          "full_ms": 8.00534963607788,
+          "ready_ms": 7.781800031661987,
+          "same_as_b": null,
+          "vs_page_b": {
+            "ci95_us": [
+              0.0,
+              0.0
+            ],
+            "n_faster": 0,
+            "saved_us": 0.0
+          }
+        },
+        "s8": {
+          "binary": "828a642e8f52487415fe196eacc39ed24cd6bb79b826332adadab46d13f27bef",
+          "checks": {
+            "boundary": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0,
+              "mask_bits": "6d5fb9cff54a560b27ff43d5c852684a78beeea523d189774cbe1770ce5ce4df",
+              "output_bits": "875138b97a5236afae04ac0ac9ae76f2bc86b6af7352d050d30c18a5709366e8",
+              "reference": "s8",
+              "rejected": 64,
+              "same_bits_as_first": false
+            },
+            "normal": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0,
+              "mask_bits": "7c7d2eb358671b401d2a5e59bf56e7163e16994a170d4788faad9be5d82363b2",
+              "output_bits": "889e80b8b11979bfa964bf130ab0e5d55855285300407e9dc2eaa576ea1086b3",
+              "reference": "s8",
+              "rejected": 0,
+              "same_bits_as_first": false
+            },
+            "stress": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0,
+              "mask_bits": "065de03ebd7585f1f4b31af94bbf07ee6e16a41f04018c5e1da1dcda2684c663",
+              "output_bits": "a24fabbbd0292fbec531ca7fb630c9fd67ca94e3145c7921f00eeeb93f7f1acd",
+              "reference": "s8",
+              "rejected": 128,
+              "same_bits_as_first": false
+            }
+          },
+          "drift": 0.0,
+          "full_ms": 9.752150058746338,
+          "ready_ms": 9.517290115356445,
+          "same_as_b": null,
+          "vs_page_b": {
+            "ci95_us": [
+              -1772.7398872375488,
+              -1733.5205078125
+            ],
+            "n_faster": 0,
+            "saved_us": -1752.4402141571045
+          }
+        },
+        "wide+r7+den+center+native+prefix": {
+          "binary": "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+          "checks": {
+            "boundary": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0049168383702635765,
+              "mask_bits": "f4d4db1e9767327ba35ffbede4ebec324e1e1f9f8580d64617037bc4f8fc11dc",
+              "output_bits": "13b11672a85bc2f367a43f10785b1468cc51a03af93361df5996f89e03a2d0a2",
+              "reference": "f16",
+              "rejected": 80,
+              "same_bits_as_first": true
+            },
+            "normal": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.005052460357546806,
+              "mask_bits": "7c7d2eb358671b401d2a5e59bf56e7163e16994a170d4788faad9be5d82363b2",
+              "output_bits": "e0da9283d5feb546425bf0b8a9f4dfa7099afb72a0f7a029e8b0fc7b215e2d54",
+              "reference": "f16",
+              "rejected": 0,
+              "same_bits_as_first": true
+            },
+            "stress": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.004826968070119619,
+              "mask_bits": "065de03ebd7585f1f4b31af94bbf07ee6e16a41f04018c5e1da1dcda2684c663",
+              "output_bits": "3c44ef0143fcf7a974415532b8d1d0e2664f2745bc67218af4a9d431b69a46c4",
+              "reference": "f16",
+              "rejected": 128,
+              "same_bits_as_first": true
+            }
+          },
+          "direct_aiv_aic": {
+            "median_us": {
+              "Duration": 6758.434,
+              "aic_fixpipe_time": 4323.67,
+              "aic_mac_time": 3171.944,
+              "aic_mte1_time": 2629.706,
+              "aic_mte2_time": 2664.06,
+              "aic_scalar_time": 5717.064,
+              "aiv_mte2_time": 2049.463,
+              "aiv_mte3_time": 937.362,
+              "aiv_scalar_time": 6363.287,
+              "aiv_time": 6737.211,
+              "aiv_vec_time": 6232.201
+            },
+            "n": 3,
+            "source": "8a37980e4e1ece379dcd90381617523572cedf4d4753944f5515c8360689fff5"
+          },
+          "drift": 0.027236150577664375,
+          "full_ms": 7.031090021133423,
+          "ready_ms": 6.8206398487091064,
+          "same_as_b": false,
+          "vs_page_b": {
+            "ci95_us": [
+              959.9695205688477,
+              986.1397743225098
+            ],
+            "n_faster": 64,
+            "saved_us": 975.3701686859131
+          }
+        },
+        "wide+r7+den+center+native+prefix+postmerge": {
+          "binary": "ce121e0a8ff75543a7505625ed21abfe8417de7b78fdcde46970cc0302f9c5ac",
+          "checks": {
+            "boundary": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0049168383702635765,
+              "mask_bits": "f4d4db1e9767327ba35ffbede4ebec324e1e1f9f8580d64617037bc4f8fc11dc",
+              "output_bits": "13b11672a85bc2f367a43f10785b1468cc51a03af93361df5996f89e03a2d0a2",
+              "reference": "f16",
+              "rejected": 80,
+              "same_bits_as_first": true
+            },
+            "normal": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.005052460357546806,
+              "mask_bits": "7c7d2eb358671b401d2a5e59bf56e7163e16994a170d4788faad9be5d82363b2",
+              "output_bits": "e0da9283d5feb546425bf0b8a9f4dfa7099afb72a0f7a029e8b0fc7b215e2d54",
+              "reference": "f16",
+              "rejected": 0,
+              "same_bits_as_first": true
+            },
+            "stress": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.004826968070119619,
+              "mask_bits": "065de03ebd7585f1f4b31af94bbf07ee6e16a41f04018c5e1da1dcda2684c663",
+              "output_bits": "3c44ef0143fcf7a974415532b8d1d0e2664f2745bc67218af4a9d431b69a46c4",
+              "reference": "f16",
+              "rejected": 128,
+              "same_bits_as_first": true
+            }
+          },
+          "direct_aiv_aic": {
+            "median_us": {
+              "Duration": 6753.214,
+              "aic_fixpipe_time": 4315.584,
+              "aic_mac_time": 3172.073,
+              "aic_mte1_time": 2635.036,
+              "aic_mte2_time": 2631.147,
+              "aic_scalar_time": 5707.616,
+              "aiv_mte2_time": 2041.063,
+              "aiv_mte3_time": 930.841,
+              "aiv_scalar_time": 6355.449,
+              "aiv_time": 6724.795,
+              "aiv_vec_time": 6231.803
+            },
+            "n": 3,
+            "source": "e015fd4d7dc5164b498bb41a35cb6150170e207559d8e1bf1efbec44360e1f4d"
+          },
+          "drift": 0.027236150577664375,
+          "full_ms": 7.024239778518677,
+          "ready_ms": 6.8206398487091064,
+          "same_as_b": false,
+          "versus_unsplit": {
+            "ready": {
+              "ci95_us": [
+                -4.3697357177734375,
+                9.1400146484375
+              ],
+              "n_faster": 33,
+              "saved_us": 1.9500255584716797
+            },
+            "times": {
+              "ci95_us": [
+                -1.7800331115722656,
+                18.15009117126465
+              ],
+              "n_faster": 38,
+              "saved_us": 8.47005844116211
+            }
+          },
+          "vs_page_b": {
+            "ci95_us": [
+              964.320182800293,
+              1002.38037109375
+            ],
+            "n_faster": 64,
+            "saved_us": 988.2497787475586
+          }
+        },
+        "wide+r7+den+center+native+prefix+postsum": {
+          "binary": "388a4031e6a4b40e13aed2affd4fed61813d377400d805037b42039dc747cb6b",
+          "checks": {
+            "boundary": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0049168383702635765,
+              "mask_bits": "f4d4db1e9767327ba35ffbede4ebec324e1e1f9f8580d64617037bc4f8fc11dc",
+              "output_bits": "13b11672a85bc2f367a43f10785b1468cc51a03af93361df5996f89e03a2d0a2",
+              "reference": "f16",
+              "rejected": 80,
+              "same_bits_as_first": true
+            },
+            "normal": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.005052460357546806,
+              "mask_bits": "7c7d2eb358671b401d2a5e59bf56e7163e16994a170d4788faad9be5d82363b2",
+              "output_bits": "e0da9283d5feb546425bf0b8a9f4dfa7099afb72a0f7a029e8b0fc7b215e2d54",
+              "reference": "f16",
+              "rejected": 0,
+              "same_bits_as_first": true
+            },
+            "stress": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.004826968070119619,
+              "mask_bits": "065de03ebd7585f1f4b31af94bbf07ee6e16a41f04018c5e1da1dcda2684c663",
+              "output_bits": "3c44ef0143fcf7a974415532b8d1d0e2664f2745bc67218af4a9d431b69a46c4",
+              "reference": "f16",
+              "rejected": 128,
+              "same_bits_as_first": true
+            }
+          },
+          "direct_aiv_aic": {
+            "median_us": {
+              "Duration": 6779.274,
+              "aic_fixpipe_time": 4353.364,
+              "aic_mac_time": 3172.119,
+              "aic_mte1_time": 2622.575,
+              "aic_mte2_time": 2634.867,
+              "aic_scalar_time": 5758.549,
+              "aiv_mte2_time": 1847.296,
+              "aiv_mte3_time": 924.004,
+              "aiv_scalar_time": 5080.089,
+              "aiv_time": 6751.658,
+              "aiv_vec_time": 6298.016
+            },
+            "n": 3,
+            "source": "ffbb66e40934295330aada37ce2ea27fe9eadb22a99c770252d73276808161b5"
+          },
+          "drift": 0.027236150577664375,
+          "full_ms": 7.058780193328857,
+          "ready_ms": 6.85536003112793,
+          "same_as_b": false,
+          "versus_unsplit": {
+            "ready": {
+              "ci95_us": [
+                -37.64009475708008,
+                -26.800155639648438
+              ],
+              "n_faster": 4,
+              "saved_us": -31.419992446899414
+            },
+            "times": {
+              "ci95_us": [
+                -34.079790115356445,
+                -21.610260009765625
+              ],
+              "n_faster": 8,
+              "saved_us": -26.960134506225586
+            }
+          },
+          "vs_page_b": {
+            "ci95_us": [
+              923.7399101257324,
+              964.2195701599121
+            ],
+            "n_faster": 64,
+            "saved_us": 942.2695636749268
+          }
+        },
+        "wide+r7+den+center+native+prefix+premerge": {
+          "binary": "9fb7019009c5cad2a05505ef7f34902ff672c000b249cf23c041292bdecab3ee",
+          "checks": {
+            "boundary": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0049168383702635765,
+              "mask_bits": "f4d4db1e9767327ba35ffbede4ebec324e1e1f9f8580d64617037bc4f8fc11dc",
+              "output_bits": "13b11672a85bc2f367a43f10785b1468cc51a03af93361df5996f89e03a2d0a2",
+              "reference": "f16",
+              "rejected": 80,
+              "same_bits_as_first": true
+            },
+            "normal": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.005052460357546806,
+              "mask_bits": "7c7d2eb358671b401d2a5e59bf56e7163e16994a170d4788faad9be5d82363b2",
+              "output_bits": "e0da9283d5feb546425bf0b8a9f4dfa7099afb72a0f7a029e8b0fc7b215e2d54",
+              "reference": "f16",
+              "rejected": 0,
+              "same_bits_as_first": true
+            },
+            "stress": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.004826968070119619,
+              "mask_bits": "065de03ebd7585f1f4b31af94bbf07ee6e16a41f04018c5e1da1dcda2684c663",
+              "output_bits": "3c44ef0143fcf7a974415532b8d1d0e2664f2745bc67218af4a9d431b69a46c4",
+              "reference": "f16",
+              "rejected": 128,
+              "same_bits_as_first": true
+            }
+          },
+          "direct_aiv_aic": {
+            "median_us": {
+              "Duration": 6743.074,
+              "aic_fixpipe_time": 4330.586,
+              "aic_mac_time": 3172.658,
+              "aic_mte1_time": 2627.074,
+              "aic_mte2_time": 2657.762,
+              "aic_scalar_time": 5727.154,
+              "aiv_mte2_time": 1864.063,
+              "aiv_mte3_time": 911.766,
+              "aiv_scalar_time": 6507.202,
+              "aiv_time": 6728.923,
+              "aiv_vec_time": 6232.513
+            },
+            "n": 3,
+            "source": "36fbb7b3619384624d9dca8717d03e663e2f50a6e30bce53e3ba6c379c7cd6e2"
+          },
+          "drift": 0.027236150577664375,
+          "full_ms": 7.018560171127319,
+          "ready_ms": 6.806030035018921,
+          "same_as_b": false,
+          "versus_post": {
+            "ready": {
+              "ci95_us": [
+                4.580259323120117,
+                22.269725799560547
+              ],
+              "n_faster": 43,
+              "saved_us": 12.629985809326172
+            },
+            "times": {
+              "ci95_us": [
+                -10.320186614990234,
+                17.280101776123047
+              ],
+              "n_faster": 36,
+              "saved_us": 5.409955978393555
+            }
+          },
+          "versus_unsplit": {
+            "ready": {
+              "ci95_us": [
+                9.260177612304688,
+                20.080089569091797
+              ],
+              "n_faster": 45,
+              "saved_us": 15.010356903076172
+            },
+            "times": {
+              "ci95_us": [
+                6.9599151611328125,
+                17.679929733276367
+              ],
+              "n_faster": 46,
+              "saved_us": 11.440038681030273
+            }
+          },
+          "vs_page_b": {
+            "ci95_us": [
+              965.3799533843994,
+              1002.4995803833008
+            ],
+            "n_faster": 64,
+            "saved_us": 984.3401908874512
+          }
+        },
+        "wide+r7+den+center+native+prefix+presum": {
+          "binary": "bf7f4d01ea020fef02fe1a9d21e3f1c29c16ba7cc107ac2bfbf200b300805397",
+          "checks": {
+            "boundary": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0049168383702635765,
+              "mask_bits": "f4d4db1e9767327ba35ffbede4ebec324e1e1f9f8580d64617037bc4f8fc11dc",
+              "output_bits": "13b11672a85bc2f367a43f10785b1468cc51a03af93361df5996f89e03a2d0a2",
+              "reference": "f16",
+              "rejected": 80,
+              "same_bits_as_first": true
+            },
+            "normal": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.005052460357546806,
+              "mask_bits": "7c7d2eb358671b401d2a5e59bf56e7163e16994a170d4788faad9be5d82363b2",
+              "output_bits": "e0da9283d5feb546425bf0b8a9f4dfa7099afb72a0f7a029e8b0fc7b215e2d54",
+              "reference": "f16",
+              "rejected": 0,
+              "same_bits_as_first": true
+            },
+            "stress": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.004826968070119619,
+              "mask_bits": "065de03ebd7585f1f4b31af94bbf07ee6e16a41f04018c5e1da1dcda2684c663",
+              "output_bits": "3c44ef0143fcf7a974415532b8d1d0e2664f2745bc67218af4a9d431b69a46c4",
+              "reference": "f16",
+              "rejected": 128,
+              "same_bits_as_first": true
+            }
+          },
+          "direct_aiv_aic": {
+            "median_us": {
+              "Duration": 6746.494,
+              "aic_fixpipe_time": 4340.624,
+              "aic_mac_time": 3170.115,
+              "aic_mte1_time": 2606.475,
+              "aic_mte2_time": 2708.056,
+              "aic_scalar_time": 5738.184,
+              "aiv_mte2_time": 1784.676,
+              "aiv_mte3_time": 894.837,
+              "aiv_scalar_time": 6479.327,
+              "aiv_time": 6723.501,
+              "aiv_vec_time": 6298.5
+            },
+            "n": 3,
+            "source": "9becc06e2ed298bdd14fd9483fe6aa41ee989c7b8ea7daa929f9975ac93e2a6f"
+          },
+          "drift": 0.027236150577664375,
+          "full_ms": 7.013200044631958,
+          "ready_ms": 6.811569929122925,
+          "same_as_b": false,
+          "versus_post": {
+            "ready": {
+              "ci95_us": [
+                37.240028381347656,
+                45.060157775878906
+              ],
+              "n_faster": 63,
+              "saved_us": 41.59998893737793
+            },
+            "times": {
+              "ci95_us": [
+                36.19956970214844,
+                50.9798526763916
+              ],
+              "n_faster": 63,
+              "saved_us": 40.3897762298584
+            }
+          },
+          "versus_unsplit": {
+            "ready": {
+              "ci95_us": [
+                4.519939422607422,
+                12.820005416870117
+              ],
+              "n_faster": 46,
+              "saved_us": 6.129741668701172
+            },
+            "times": {
+              "ci95_us": [
+                7.080078125,
+                24.019718170166016
+              ],
+              "n_faster": 47,
+              "saved_us": 11.970043182373047
+            }
+          },
+          "vs_page_b": {
+            "ci95_us": [
+              975.7401943206787,
+              1009.4199180603027
+            ],
+            "n_faster": 64,
+            "saved_us": 987.1602058410645
+          }
+        }
+      },
+      "input_sha256": "3a5b851a19be067af571a50c0fc7eae3ba33cb54590a033bbc64c0c37e9f1cee"
+    },
+    "1": {
+      "arms": {
+        "f16": {
+          "binary": "efb43bf981c9331a3416bc588b3d02e092245e9adf778327cb57303fa87afa51",
+          "checks": {
+            "boundary": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0,
+              "mask_bits": "6d5fb9cff54a560b27ff43d5c852684a78beeea523d189774cbe1770ce5ce4df",
+              "output_bits": "75c239bd372597a5806c5214bf0f6512ffcef2d8c3ff0bef9d0d1a5afd34c3c9",
+              "reference": "f16",
+              "rejected": 64,
+              "same_bits_as_first": false
+            },
+            "normal": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0,
+              "mask_bits": "7c7d2eb358671b401d2a5e59bf56e7163e16994a170d4788faad9be5d82363b2",
+              "output_bits": "199cfaf5f76f4cef1bfae2c36111f9d74d2c1365050c1e9689102b3a6cb0c97d",
+              "reference": "f16",
+              "rejected": 0,
+              "same_bits_as_first": false
+            },
+            "stress": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0,
+              "mask_bits": "065de03ebd7585f1f4b31af94bbf07ee6e16a41f04018c5e1da1dcda2684c663",
+              "output_bits": "fb700e47c6858da195fb86663661e6f671465b7d39d547f65f666070e5ca080e",
+              "reference": "f16",
+              "rejected": 128,
+              "same_bits_as_first": false
+            }
+          },
+          "drift": 0.041091661900281906,
+          "full_ms": 9.969470024108887,
+          "ready_ms": 9.730550289154053,
+          "same_as_b": null,
+          "vs_page_b": {
+            "ci95_us": [
+              -1984.5499992370605,
+              -1937.9205703735352
+            ],
+            "n_faster": 0,
+            "saved_us": -1956.360101699829
+          }
+        },
+        "inner16": {
+          "binary": "b15023657d3c7dd194bed7bfbcb216d637859367351c9a4341a1c9a959e57fc6",
+          "checks": {
+            "boundary": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.002803685376420617,
+              "mask_bits": "6d5fb9cff54a560b27ff43d5c852684a78beeea523d189774cbe1770ce5ce4df",
+              "output_bits": "418e6f9024ad139d582b58f6dcb11e8e9a380fec3d0a5d74cfec3709b23ae767",
+              "reference": "s8",
+              "rejected": 64,
+              "same_bits_as_first": false
+            },
+            "normal": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.003136507933959365,
+              "mask_bits": "7c7d2eb358671b401d2a5e59bf56e7163e16994a170d4788faad9be5d82363b2",
+              "output_bits": "dc8df73bfeac55e6cf5c18b7997c375edad4fefa4d83059e3cccd4458f1e88b3",
+              "reference": "s8",
+              "rejected": 0,
+              "same_bits_as_first": false
+            },
+            "stress": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.002485019853338599,
+              "mask_bits": "065de03ebd7585f1f4b31af94bbf07ee6e16a41f04018c5e1da1dcda2684c663",
+              "output_bits": "4146458ecbb3277d305037ffd100b204684e60ed0d31cc33d75c044ab5e1015a",
+              "reference": "s8",
+              "rejected": 128,
+              "same_bits_as_first": false
+            }
+          },
+          "drift": 0.003136507933959365,
+          "full_ms": 8.751489639282227,
+          "ready_ms": 8.685699939727783,
+          "same_as_b": null,
+          "vs_page_b": {
+            "ci95_us": [
+              -844.9602127075195,
+              -725.4199981689453
+            ],
+            "n_faster": 0,
+            "saved_us": -743.8497543334961
+          }
+        },
+        "pv8": {
+          "binary": "0fc51e7bc349bd231a238defd508149cd7767985670139ff81ff42c126c15d2e",
+          "checks": {
+            "boundary": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0033323916140943766,
+              "mask_bits": "6d5fb9cff54a560b27ff43d5c852684a78beeea523d189774cbe1770ce5ce4df",
+              "output_bits": "ef0a76173ef3d07e6ae6604a5751e96e403c190c1096e4fb5b9d771f379cb154",
+              "reference": "s8",
+              "rejected": 64,
+              "same_bits_as_first": false
+            },
+            "normal": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.003618572372943163,
+              "mask_bits": "7c7d2eb358671b401d2a5e59bf56e7163e16994a170d4788faad9be5d82363b2",
+              "output_bits": "c31f1dda73959cde0fe0b6173a495509fd48f1db35225ffe44da2900c97c16e0",
+              "reference": "s8",
+              "rejected": 0,
+              "same_bits_as_first": false
+            },
+            "stress": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.002986689331009984,
+              "mask_bits": "065de03ebd7585f1f4b31af94bbf07ee6e16a41f04018c5e1da1dcda2684c663",
+              "output_bits": "d06a3a83374f10b76568f4d973ce6974e209896a7094859d7520527a44a25bf5",
+              "reference": "s8",
+              "rejected": 128,
+              "same_bits_as_first": false
+            }
+          },
+          "drift": 0.003618572372943163,
+          "full_ms": 8.01375961303711,
+          "ready_ms": 7.7858500480651855,
+          "same_as_b": null,
+          "vs_page_b": {
+            "ci95_us": [
+              0.0,
+              0.0
+            ],
+            "n_faster": 0,
+            "saved_us": 0.0
+          }
+        },
+        "s8": {
+          "binary": "828a642e8f52487415fe196eacc39ed24cd6bb79b826332adadab46d13f27bef",
+          "checks": {
+            "boundary": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0,
+              "mask_bits": "6d5fb9cff54a560b27ff43d5c852684a78beeea523d189774cbe1770ce5ce4df",
+              "output_bits": "648806a518250be3135ee6bc8d26a0d094ef8671dfc81504084ffa6be70a50b9",
+              "reference": "s8",
+              "rejected": 64,
+              "same_bits_as_first": false
+            },
+            "normal": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0,
+              "mask_bits": "7c7d2eb358671b401d2a5e59bf56e7163e16994a170d4788faad9be5d82363b2",
+              "output_bits": "85dd30b1d43f1f114ce746045b59ec620a198e674f8f023b87d1cdf356d5e7fd",
+              "reference": "s8",
+              "rejected": 0,
+              "same_bits_as_first": false
+            },
+            "stress": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.0,
+              "mask_bits": "065de03ebd7585f1f4b31af94bbf07ee6e16a41f04018c5e1da1dcda2684c663",
+              "output_bits": "7978e3fd458ff4c36d561bd242ee8a403f2b867cd148c56375be88be0b5125cf",
+              "reference": "s8",
+              "rejected": 128,
+              "same_bits_as_first": false
+            }
+          },
+          "drift": 0.0,
+          "full_ms": 9.748610019683838,
+          "ready_ms": 9.524680137634277,
+          "same_as_b": null,
+          "vs_page_b": {
+            "ci95_us": [
+              -1746.2997436523438,
+              -1725.3398895263672
+            ],
+            "n_faster": 0,
+            "saved_us": -1741.0399913787842
+          }
+        },
+        "wide+r7+den+center+native+prefix": {
+          "binary": "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1",
+          "checks": {
+            "boundary": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.005559787154197693,
+              "mask_bits": "6d5fb9cff54a560b27ff43d5c852684a78beeea523d189774cbe1770ce5ce4df",
+              "output_bits": "00c47a7d3f0c40315d0003c31f1adaed8e24a0b176e7bef021da7df520007a3e",
+              "reference": "f16",
+              "rejected": 64,
+              "same_bits_as_first": true
+            },
+            "normal": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.006159797310829163,
+              "mask_bits": "7c7d2eb358671b401d2a5e59bf56e7163e16994a170d4788faad9be5d82363b2",
+              "output_bits": "14816917475c2c9c271b5cc08ee6787c95a4c7668da969595722cb3ca7d604d5",
+              "reference": "f16",
+              "rejected": 0,
+              "same_bits_as_first": true
+            },
+            "stress": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.005074606742709875,
+              "mask_bits": "065de03ebd7585f1f4b31af94bbf07ee6e16a41f04018c5e1da1dcda2684c663",
+              "output_bits": "1467fc1bc269519f55e1a26448e886bc3fceeb7a86ecf4f72a7d60c5eaf9ec26",
+              "reference": "f16",
+              "rejected": 128,
+              "same_bits_as_first": true
+            }
+          },
+          "drift": 0.04141677916049957,
+          "full_ms": 7.025350093841553,
+          "ready_ms": 6.821720123291016,
+          "same_as_b": false,
+          "vs_page_b": {
+            "ci95_us": [
+              984.799861907959,
+              1000.1099109649658
+            ],
+            "n_faster": 64,
+            "saved_us": 992.8596019744873
+          }
+        },
+        "wide+r7+den+center+native+prefix+postmerge": {
+          "binary": "ce121e0a8ff75543a7505625ed21abfe8417de7b78fdcde46970cc0302f9c5ac",
+          "checks": {
+            "boundary": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.005559787154197693,
+              "mask_bits": "6d5fb9cff54a560b27ff43d5c852684a78beeea523d189774cbe1770ce5ce4df",
+              "output_bits": "00c47a7d3f0c40315d0003c31f1adaed8e24a0b176e7bef021da7df520007a3e",
+              "reference": "f16",
+              "rejected": 64,
+              "same_bits_as_first": true
+            },
+            "normal": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.006159797310829163,
+              "mask_bits": "7c7d2eb358671b401d2a5e59bf56e7163e16994a170d4788faad9be5d82363b2",
+              "output_bits": "14816917475c2c9c271b5cc08ee6787c95a4c7668da969595722cb3ca7d604d5",
+              "reference": "f16",
+              "rejected": 0,
+              "same_bits_as_first": true
+            },
+            "stress": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.005074606742709875,
+              "mask_bits": "065de03ebd7585f1f4b31af94bbf07ee6e16a41f04018c5e1da1dcda2684c663",
+              "output_bits": "1467fc1bc269519f55e1a26448e886bc3fceeb7a86ecf4f72a7d60c5eaf9ec26",
+              "reference": "f16",
+              "rejected": 128,
+              "same_bits_as_first": true
+            }
+          },
+          "drift": 0.04141677916049957,
+          "full_ms": 7.032289981842041,
+          "ready_ms": 6.8201799392700195,
+          "same_as_b": false,
+          "versus_unsplit": {
+            "ready": {
+              "ci95_us": [
+                -8.32986831665039,
+                7.500171661376953
+              ],
+              "n_faster": 28,
+              "saved_us": -1.0499954223632812
+            },
+            "times": {
+              "ci95_us": [
+                -13.680219650268555,
+                -0.14019012451171875
+              ],
+              "n_faster": 23,
+              "saved_us": -9.739875793457031
+            }
+          },
+          "vs_page_b": {
+            "ci95_us": [
+              974.9994277954102,
+              992.2902584075928
+            ],
+            "n_faster": 64,
+            "saved_us": 982.5799465179443
+          }
+        },
+        "wide+r7+den+center+native+prefix+postsum": {
+          "binary": "388a4031e6a4b40e13aed2affd4fed61813d377400d805037b42039dc747cb6b",
+          "checks": {
+            "boundary": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.005559787154197693,
+              "mask_bits": "6d5fb9cff54a560b27ff43d5c852684a78beeea523d189774cbe1770ce5ce4df",
+              "output_bits": "00c47a7d3f0c40315d0003c31f1adaed8e24a0b176e7bef021da7df520007a3e",
+              "reference": "f16",
+              "rejected": 64,
+              "same_bits_as_first": true
+            },
+            "normal": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.006159797310829163,
+              "mask_bits": "7c7d2eb358671b401d2a5e59bf56e7163e16994a170d4788faad9be5d82363b2",
+              "output_bits": "14816917475c2c9c271b5cc08ee6787c95a4c7668da969595722cb3ca7d604d5",
+              "reference": "f16",
+              "rejected": 0,
+              "same_bits_as_first": true
+            },
+            "stress": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.005074606742709875,
+              "mask_bits": "065de03ebd7585f1f4b31af94bbf07ee6e16a41f04018c5e1da1dcda2684c663",
+              "output_bits": "1467fc1bc269519f55e1a26448e886bc3fceeb7a86ecf4f72a7d60c5eaf9ec26",
+              "reference": "f16",
+              "rejected": 128,
+              "same_bits_as_first": true
+            }
+          },
+          "drift": 0.04141677916049957,
+          "full_ms": 7.058689832687378,
+          "ready_ms": 6.855900049209595,
+          "same_as_b": false,
+          "versus_unsplit": {
+            "ready": {
+              "ci95_us": [
+                -44.70014572143555,
+                -24.700164794921875
+              ],
+              "n_faster": 3,
+              "saved_us": -37.039756774902344
+            },
+            "times": {
+              "ci95_us": [
+                -42.220115661621094,
+                -26.420116424560547
+              ],
+              "n_faster": 6,
+              "saved_us": -31.70013427734375
+            }
+          },
+          "vs_page_b": {
+            "ci95_us": [
+              950.4199028015137,
+              973.9501476287842
+            ],
+            "n_faster": 64,
+            "saved_us": 959.6197605133057
+          }
+        },
+        "wide+r7+den+center+native+prefix+premerge": {
+          "binary": "9fb7019009c5cad2a05505ef7f34902ff672c000b249cf23c041292bdecab3ee",
+          "checks": {
+            "boundary": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.005559787154197693,
+              "mask_bits": "6d5fb9cff54a560b27ff43d5c852684a78beeea523d189774cbe1770ce5ce4df",
+              "output_bits": "00c47a7d3f0c40315d0003c31f1adaed8e24a0b176e7bef021da7df520007a3e",
+              "reference": "f16",
+              "rejected": 64,
+              "same_bits_as_first": true
+            },
+            "normal": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.006159797310829163,
+              "mask_bits": "7c7d2eb358671b401d2a5e59bf56e7163e16994a170d4788faad9be5d82363b2",
+              "output_bits": "14816917475c2c9c271b5cc08ee6787c95a4c7668da969595722cb3ca7d604d5",
+              "reference": "f16",
+              "rejected": 0,
+              "same_bits_as_first": true
+            },
+            "stress": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.005074606742709875,
+              "mask_bits": "065de03ebd7585f1f4b31af94bbf07ee6e16a41f04018c5e1da1dcda2684c663",
+              "output_bits": "1467fc1bc269519f55e1a26448e886bc3fceeb7a86ecf4f72a7d60c5eaf9ec26",
+              "reference": "f16",
+              "rejected": 128,
+              "same_bits_as_first": true
+            }
+          },
+          "drift": 0.04141677916049957,
+          "full_ms": 7.005170106887817,
+          "ready_ms": 6.8127501010894775,
+          "same_as_b": false,
+          "versus_post": {
+            "ready": {
+              "ci95_us": [
+                3.12042236328125,
+                15.520095825195312
+              ],
+              "n_faster": 43,
+              "saved_us": 8.350133895874023
+            },
+            "times": {
+              "ci95_us": [
+                17.439842224121094,
+                31.659841537475586
+              ],
+              "n_faster": 51,
+              "saved_us": 22.23992347717285
+            }
+          },
+          "versus_unsplit": {
+            "ready": {
+              "ci95_us": [
+                1.2698173522949219,
+                14.919757843017578
+              ],
+              "n_faster": 41,
+              "saved_us": 7.090091705322266
+            },
+            "times": {
+              "ci95_us": [
+                10.940074920654297,
+                24.119853973388672
+              ],
+              "n_faster": 51,
+              "saved_us": 16.410112380981445
+            }
+          },
+          "vs_page_b": {
+            "ci95_us": [
+              999.4595050811768,
+              1019.6599960327148
+            ],
+            "n_faster": 64,
+            "saved_us": 1009.9101066589355
+          }
+        },
+        "wide+r7+den+center+native+prefix+presum": {
+          "binary": "bf7f4d01ea020fef02fe1a9d21e3f1c29c16ba7cc107ac2bfbf200b300805397",
+          "checks": {
+            "boundary": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.005559787154197693,
+              "mask_bits": "6d5fb9cff54a560b27ff43d5c852684a78beeea523d189774cbe1770ce5ce4df",
+              "output_bits": "00c47a7d3f0c40315d0003c31f1adaed8e24a0b176e7bef021da7df520007a3e",
+              "reference": "f16",
+              "rejected": 64,
+              "same_bits_as_first": true
+            },
+            "normal": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.006159797310829163,
+              "mask_bits": "7c7d2eb358671b401d2a5e59bf56e7163e16994a170d4788faad9be5d82363b2",
+              "output_bits": "14816917475c2c9c271b5cc08ee6787c95a4c7668da969595722cb3ca7d604d5",
+              "reference": "f16",
+              "rejected": 0,
+              "same_bits_as_first": true
+            },
+            "stress": {
+              "fallback_exact": true,
+              "flag_diff": 0,
+              "l2": 0.005074606742709875,
+              "mask_bits": "065de03ebd7585f1f4b31af94bbf07ee6e16a41f04018c5e1da1dcda2684c663",
+              "output_bits": "1467fc1bc269519f55e1a26448e886bc3fceeb7a86ecf4f72a7d60c5eaf9ec26",
+              "reference": "f16",
+              "rejected": 128,
+              "same_bits_as_first": true
+            }
+          },
+          "drift": 0.04141677916049957,
+          "full_ms": 7.02593994140625,
+          "ready_ms": 6.8143699169158936,
+          "same_as_b": false,
+          "versus_post": {
+            "ready": {
+              "ci95_us": [
+                36.119937896728516,
+                46.5397834777832
+              ],
+              "n_faster": 62,
+              "saved_us": 41.73994064331055
+            },
+            "times": {
+              "ci95_us": [
+                25.189876556396484,
+                43.309926986694336
+              ],
+              "n_faster": 63,
+              "saved_us": 31.16011619567871
+            }
+          },
+          "versus_unsplit": {
+            "ready": {
+              "ci95_us": [
+                1.2497901916503906,
+                14.310121536254883
+              ],
+              "n_faster": 40,
+              "saved_us": 8.229732513427734
+            },
+            "times": {
+              "ci95_us": [
+                -7.560253143310547,
+                5.719900131225586
+              ],
+              "n_faster": 31,
+              "saved_us": -1.8801689147949219
+            }
+          },
+          "vs_page_b": {
+            "ci95_us": [
+              982.7497005462646,
+              1000.4401206970215
+            ],
+            "n_faster": 64,
+            "saved_us": 993.4096336364746
+          }
+        }
+      },
+      "input_sha256": "c8176ace23abed1a751e6c26f647652a5430ad3e7a2fa9e4c8603613c6840ae4"
+    }
+  },
+  "repeats": 64,
+  "schedule": {
+    "postmerge": {
+      "cube": "26b8398a0c1562626b643963c7d58d9b2f50a09dd866315843f145ceb27620ef",
+      "early": false,
+      "mlir": "9c133dfd65238b870bdb4c2aba46d5c84f1595ab7dda39027ee4d2210510368a",
+      "sends": 3,
+      "vector": "37bb2f09a7aeace7133e569d44df132d6d7cc5df7896286b03f1a445fcf32df2"
+    },
+    "postsum": {
+      "cube": "26b8398a0c1562626b643963c7d58d9b2f50a09dd866315843f145ceb27620ef",
+      "early": false,
+      "mlir": "9c133dfd65238b870bdb4c2aba46d5c84f1595ab7dda39027ee4d2210510368a",
+      "sends": 3,
+      "vector": "abc7a6455f126de01b1c09ed5bcd637122ef80a4e4f2c409d91b0c3f1cc7b06c"
+    },
+    "premerge": {
+      "cube": "26b8398a0c1562626b643963c7d58d9b2f50a09dd866315843f145ceb27620ef",
+      "early": true,
+      "mlir": "ff663434cb7e2913604bb59ccbfbae4306d7a797bc7a01c4a9fb46ed7cb3de69",
+      "sends": 3,
+      "vector": "37bb2f09a7aeace7133e569d44df132d6d7cc5df7896286b03f1a445fcf32df2"
+    },
+    "presum": {
+      "cube": "26b8398a0c1562626b643963c7d58d9b2f50a09dd866315843f145ceb27620ef",
+      "early": true,
+      "mlir": "ff663434cb7e2913604bb59ccbfbae4306d7a797bc7a01c4a9fb46ed7cb3de69",
+      "sends": 3,
+      "vector": "abc7a6455f126de01b1c09ed5bcd637122ef80a4e4f2c409d91b0c3f1cc7b06c"
+    }
+  },
+  "sha256": "0ab4f548a3bd413c2c55f30ede864e2d0aa735a4633be614a24a0bab78546a67",
+  "tag": "notify3b"
+}

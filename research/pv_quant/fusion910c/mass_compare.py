@@ -1,4 +1,4 @@
-"""Compare the two FP32 normalization limits on the same 64 natural prompts."""
+"""Compare the two FP32 normalization limits on the same 64 or 256 natural prompts."""
 
 import argparse
 import collections
@@ -15,9 +15,10 @@ from timing import compare as differences
 from workload_audit import check_run, compare, agreement, mean_times
 
 
-def old_copy(data):
+def old_copy(data, large=False):
+    _, count, _ = w.population(large)
     pair = data["matched_mass"]
-    assert len(pair) == len(data["multi"]) == 64
+    assert len(pair) == len(data["multi"]) == count * 4
     old = deepcopy(data["pv"])
     switch = old["mass_limits"]
     assert (
@@ -43,6 +44,8 @@ def old_copy(data):
 
 def batches(opt):
     board = opt.board
+    large = opt.large
+    _, count, _ = w.population(large)
     output = dict(board=board, sources={}, arms={}, ordered=opt.ordered)
 
     def get(name, src):
@@ -70,7 +73,7 @@ def batches(opt):
     labels = collections.defaultdict(dict)
     for lab in opt.bf16:
         b = get(lab, opt.dir)
-        d, t, _, _ = check_run(b, board, expected, "bf16")
+        d, t, _, _ = check_run(b, board, expected, "bf16", large=large)
         assert d not in stats["bf16"]
         stats["bf16"][d] = t
         labels["bf16"][d] = lab
@@ -83,9 +86,9 @@ def batches(opt):
         case = get(lab, opt.dir)
         assert case["kv_install"] == case["kv_after"]
         checkpoints.add(check_cfg(case, board))
-        for name, z in (("legacy", old_copy(case)), ("wide", case)):
+        for name, z in (("legacy", old_copy(case, large)), ("wide", case)):
             d, t, sig, route = check_run(
-                z, board, expected, "ordered" if opt.ordered else "fused"
+                z, board, expected, "ordered" if opt.ordered else "fused", large=large
             )
             if name == "legacy":
                 assert sig == ctl
@@ -109,11 +112,14 @@ def batches(opt):
             key = (v["task"], v["input_sha"])
             paired.setdefault(key, []).append(k["order"][0])
     assert len(checkpoints) == 1
-    assert len(paired) == 64 and all(
+    assert len(paired) == count * 4 and all(
         sorted(v) == ["legacy", "wide"] for v in paired.values()
     )
     output["model"] = checkpoints.pop()
-    keys = w.ordered(expected, "forward")
+    keys = w.ordered(expected, "forward", large)
+    if large:
+        assert not set(keys).intersection(w.ordered(expected, "forward"))
+    output["selection"] = dict(first_per_task=16 if large else 0, count_per_task=count)
     means = {}
     for name, loads in stats.items():
         assert set(loads) == {"forward", "reverse"}
@@ -127,10 +133,10 @@ def batches(opt):
         )
         if name != "bf16":
             result["vs_bf16"] = compare(
-                {k: (means["bf16"][k], means[name][k]) for k in keys}
+                {k: (means["bf16"][k], means[name][k]) for k in keys}, large=large
             )
     output["paired"] = compare(
-        {k: (means["legacy"][k], means["wide"][k]) for k in keys}
+        {k: (means["legacy"][k], means["wide"][k]) for k in keys}, large=large
     )
     output["ms"] = differences(
         *[[means[v][k] for k in keys] for v in ("legacy", "wide")]
@@ -197,6 +203,7 @@ if __name__ == "__main__":
     cli.add_argument("--cases", nargs=2)
     cli.add_argument("--ordered", action="store_true")
     cli.add_argument("--ctl")
+    cli.add_argument("--large", action="store_true")
     cli.add_argument("--histogram")
     cli.add_argument("--save", required=True, type=Path)
     a = cli.parse_args()

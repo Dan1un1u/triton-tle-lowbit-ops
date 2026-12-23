@@ -100,7 +100,7 @@ def configure(m, stage, args, cfg, study):
         placement.install(m,stage,bench,cfg)
     if study.workload:
         import workload
-        workload.candidate(stage, bench, study.assets, study.workload, cfg)
+        workload.candidate(stage, bench, study.assets, study.workload, cfg, study.large)
     if study.mass_panels:
         import mass_live
         mass_live.install(m,stage,bench,cfg,study)
@@ -160,6 +160,7 @@ def main():
                     help="Exact 52/68 replays for the verified wide threshold study")
     ap.add_argument("--mass-pair",action="store_true",help="Crossover the mass limit on the same graph")
     ap.add_argument("--host-grid",action="store_true",help="Topology crossover on worker main threads")
+    ap.add_argument("--large",action="store_true",help="Use separate follow-up timing inputs")
     ap.add_argument("--workload", choices=("forward","reverse"), help="Time 64 diverse 32K inputs")
     ap.add_argument("--free",action="store_true",help="Append 6 unforced greedy requests per arm")
     ap.add_argument("--fia",type=Path)
@@ -176,17 +177,23 @@ def main():
         ap.error("Pair static tables in a dedicated non-timing run with --part and --arms guard")
     if opts.reduction_check and (not opts.reduction or not opts.part or opts.arms!="guard"):
         ap.error("Per-layer reduction checks require a dedicated candidate QA run")
+    # One additional ABI-only crossover on the deterministic path. Passing
+    # --fia by itself does not enable this combination in ordinary timings.
+    exact_host = bool(opts.fia_trial and opts.fia_documents and opts.fia
+                      and opts.reduction and opts.reduction[0]=="scaled" and opts.route_fast
+                      and opts.gate_math and opts.gate_math[0]=="div"
+                      and not (opts.mass_panels or opts.fia_stability or opts.projected or opts.host_grid))
     if opts.reduction and (opts.route_test or opts.localize or opts.io_pair or opts.kv!="static"
-                           or opts.fia or opts.parts_shadow or opts.trace_only or opts.observe_segments
+                           or (opts.fia and not exact_host) or opts.parts_shadow or opts.trace_only or opts.observe_segments
                            or opts.table_pair or opts.check_tokens or not opts.value_writer
                            or not opts.token_writer or not opts.slots or not opts.fp16_scores
-                           or not (opts.free or (opts.part and opts.arms=="guard"))):
+                           or not (exact_host or opts.free or (opts.part and opts.arms=="guard"))):
         ap.error("Ordered reduction requires both writers on wide scores and verified controls")
     if opts.gate_math and (opts.gate_probe or opts.localize or opts.route_test or opts.table_pair or
-                           (opts.fia and not opts.host_grid) or opts.io_pair or (opts.parts_shadow and not opts.witness) or opts.check_tokens or
+                           (opts.fia and not (opts.host_grid or exact_host)) or opts.io_pair or (opts.parts_shadow and not opts.witness) or opts.check_tokens or
                            not opts.fp16_scores or not opts.token_writer or not opts.value_writer or
                            not opts.slots or opts.kv!="static" or
-                           not (opts.free or opts.trace_only or opts.witness or (opts.part and opts.arms=="guard"))):
+                           not (exact_host or opts.free or opts.trace_only or opts.witness or (opts.part and opts.arms=="guard"))):
         ap.error("Measured SwiGLU requires the wide plan with both writers and verified graph controls")
     if opts.gate_probe and (not opts.free or opts.part or not opts.slots or not opts.value_writer or
                             not opts.token_writer or opts.io_pair or opts.workload or opts.fia or opts.trace_only or
@@ -201,6 +208,8 @@ def main():
     if (opts.localize or opts.route_test) and (not opts.free or not opts.token_writer or not opts.value_writer or
                           opts.io_pair or opts.workload or opts.fia or opts.projected or not opts.fp16_scores):
         ap.error("Repeatability requires the two writers, A table and wide hand-off")
+    if opts.large and not opts.mass_pair:
+        ap.error("Second timing set needs the matched original and expanded arms")
     if opts.mass_pair and not (opts.workload and opts.mass_panels):
         ap.error("Mass crossover requires --workload and --mass-panels")
     if opts.mass_panels and (opts.host_grid or opts.fia or opts.projected or not opts.gate_math or

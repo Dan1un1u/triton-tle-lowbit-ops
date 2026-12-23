@@ -124,6 +124,10 @@ def completed_controls(sources, division=False):
 
             check_cfg(doc, doc["physical_board"])
             base = dict(cfg)
+            if "mass_limits" in doc["pv"]:
+                from upper_mass import prior_signature
+
+                base = prior_signature(cfg, doc["pv"]["mass_limits"])
             if "reduction" in base:
                 reduction = base.pop("reduction")
                 assert reduction[0] == "scaled" and not reduction[-1]

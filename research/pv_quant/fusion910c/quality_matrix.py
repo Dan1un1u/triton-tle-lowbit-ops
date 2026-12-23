@@ -213,7 +213,8 @@ def main():
     for m,ref in [("projected","a_table"),("sync","C8_A"),("sync","orig"),("final","sync"),("wide","final"),
                   ("wide","C8_A"),("final","C8_A"),("fused","wide"),("fused","C8_writer"),("fused","retained"),("retained","C8_writer"),
                   ("ordered","a_table"),("precise","wide"),("precise","a_table"),
-                  ("ordered","precise")]:
+                  ("ordered","precise"),("range","precise"),("range_ordered","ordered"),
+                  ("range_ordered","range"),("range","a_table")]:
         if m in arms and ref in arms:
             comparisons.append((m,ref))
     report=analyze(groups,comparisons)

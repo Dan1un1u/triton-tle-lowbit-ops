@@ -15,6 +15,29 @@ from variants import change, CUBE, VEC, HEAD
 
 BASE = "r7+den+center+native+prefix"
 LIMIT = "limit68"
+OLD_KERNEL = "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1"
+NEW_KERNEL = "f62af85033c741b9819c0de4fba492ef1813218829ace52d7b663c4d67ba3414"
+DIRECT_LIMIT = "6549fa745f1e0654"
+ORDERED_LIMIT = "ce9c7e804452e01e"
+
+
+def prior_signature(config, spec):
+    # A different tag or a different vdiv implementation should fail the
+    # independent gate controls. Only normalize this exact object substitution.
+    from hashlib import sha256
+
+    assert not spec["paired"] and spec["legacy"] == dict(
+        sha=OLD_KERNEL, binary="mixPrev16", limit=52
+    )
+    assert spec["wide"] == dict(sha=NEW_KERNEL, binary="mix16", limit=68)
+    assert len(set(spec["evidence"])) == 3
+    assert all(len(x) == 64 for x in spec["evidence"])
+    assert sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()[:16] == (
+        ORDERED_LIMIT if "reduction" in config else DIRECT_LIMIT
+    )
+    variants = {str(c): [NEW_KERNEL, BASE] for c in (16384, 24576, 32768)}
+    assert config["variants"] == variants
+    return dict(config, variants={c: [OLD_KERNEL, BASE] for c in variants})
 
 
 def patch(x):

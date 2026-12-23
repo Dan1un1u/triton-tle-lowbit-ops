@@ -155,10 +155,15 @@ case "$1" in
         proof=$(dirname "$(cat "$2.path")")
         python3 "$F/peak_range.py" "$proof" --full --save "$2-range.json"
         ;;
-    range_pair)
+    followup_bf)
+        [[ $3 == forward || $3 == reverse ]]
+        evidence "$2" RESULT "" python3 "$F/workload.py" --board "$BOARD" --assets "$A" --direction "$3" --large
+        ;;
+    followup_pair|range_pair)
         [[ $2 == range || $2 == range_ordered ]]
         [[ $4 == forward || $4 == reverse ]]
         variant "$2"
+        if [[ $1 == followup_pair ]]; then args+=(--large); fi
         study "$3" "${args[@]}" --free --workload "$4" --mass-pair
         ;;
     notify_p)
@@ -280,9 +285,9 @@ case "$1" in
         study "$2" "${args[@]}" --fia "$D/fia" --fia-trial --fia-documents "$3" --fia-stability
         python3 "$F/host_stability.py" --input "$(cat "$2.path")" --board "$BOARD" --save "$D/$2.json"
         ;;
-    host_pair)
+    host_pair|host_ordered)
         require_writers
-        variant both
+        if [[ $1 == host_ordered ]]; then variant ordered; else variant both; fi
         study "$2" "${args[@]}" --fia "$D/fia" --fia-trial --fia-documents "$3"
         python3 "$F/host_pair.py" --input "$(cat "$2.path")" --board "$BOARD" --save "$D/$2.json"
         ;;

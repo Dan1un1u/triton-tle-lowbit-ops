@@ -313,3 +313,21 @@ python3 "$F/mass_compare.py" --dir "$D" --native "$D" --board "$BOARD" \
 ## 排查主机干扰
 
 `run_stage host_grid python gridA` 在当前进程里按多种允许的主机 CPU 集合复跑固定请求，`run_stage host_grid typed gridB` 另需先生成 FIA 绑定。仅用于诊断，不能用改变亲和性后的计时替代默认时延。只对本研究的临时进程做改变。CPU 参考、轨迹采集和测速互相错开。
+
+使用 `run_stage host_ordered bindF forward` 和 `run_stage host_ordered bindR reverse` 可把主机对照限定到通过实机核验的 `ordered`。每次先核对两种入口的自然输出，再测 16 对固定轨迹和 64 对自然输入。只允许在当前镜像、双方同参数更新次数和相同 Decode 图上做这个附加实验。保留 `arg_cache` 作为正式基线。
+
+## 扩大自然生成计时范围
+
+在 64 条主测速输入之外，锁定同样四类题每类各 64 条，使用按输入 token 摘要升序的第 17–80 个样本。首轮 64 条和高回退诊断长文均不在该集合中。这 256 条用于速度复核，仍来自同一个开发语料库，不再计为新答题样本。两个集合的正式整模复跑都要在 CPU 对拍结束后进行。
+
+```bash
+run_stage followup_bf beforeLarge forward
+run_stage followup_pair range rangeLargeF forward
+run_stage followup_pair range rangeLargeR reverse
+run_stage followup_bf afterLarge reverse
+python3 "$F/mass_compare.py" --dir "$D" --native "$D" --board "$BOARD" \
+    --bf16 beforeLarge afterLarge --ctl divTrial --cases rangeLargeF rangeLargeR \
+    --large --save "$D/large.json"
+```
+
+用 `--large` 核对输入集合和摘要。每条题先平均正反两次原始耗时，再计算基线总时长除以候选总时长。报告中另有逐题加速比中位数、达到 1.5 倍的请求数和各任务分组。配对重采样按问题分组，反序测量不算新题。
