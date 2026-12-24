@@ -1,4 +1,4 @@
-"""Temporary A/B harness. Decode always uses the original implementation."""
+"""Temporary A/B harness. Decode extensions are opt-in in the disposable export."""
 
 import hashlib
 import math
@@ -6,10 +6,10 @@ import os
 from collections import Counter
 
 import torch
+from qwen3_int8 import t150_prefill_attention as base
+
 from online import FROZEN_HASH, OnlinePV
 from pv_policy import PLANS, POLICY, resolve
-
-from qwen3_int8 import t150_prefill_attention as base
 
 STATIC = ("full_ak", "full_av", "full_akv")
 LIVE_ARMS = ()
@@ -40,6 +40,7 @@ def begin(arm):
         raise ValueError(arm)
     if arm in STATIC:
         import kv_shadow
+
         kv_shadow.WRITES.clear()
     ARM = arm
     VISITS[arm] += 1
@@ -60,6 +61,7 @@ def record():
         )
     if ARM in STATIC:
         import kv_shadow
+
         assert kv_shadow.WRITES == dict.fromkeys(range(48), 4)
     return {
         "static_calls": sum(kv_shadow.WRITES.values()) if ARM in STATIC else 0,
@@ -151,8 +153,15 @@ def dispatch(q, k, v, table, **kw):
     HITS[f"{tier}_{ctx}"] += 1
     o = Data(q, k, v, table, ctx, scale)
     static_v = None
+    if ARM in ("full_direct", "full_center"):
+        import direct_v
+
+        assert direct_v.PREFILL[layer_index] == ctx // 8192 and o.transposed
+        o.direct_meta = direct_v.state()[0][layer_index]
+        static_v = o.direct_meta[0]
     if ARM in STATIC:
         import kv_shadow
+
         static_v = kv_shadow.apply(o, projected, ARM, layer_index, ctx, base)
     key = f"{ARM}_{ctx}_{out.dtype}"
     if plan_id in POLICY:
@@ -193,7 +202,9 @@ def dispatch(q, k, v, table, **kw):
     else:
         candidate = OnlinePV(o, PLANS[tier])
         candidate.stage()
-    if static_v is not None:
+    if static_v is not None and (
+        tier in ("fast", "bfp") or not hasattr(o, "direct_meta")
+    ):
         # Fallback and all-floating tiers require values in real units.
         o.vb.mul_(static_v[None, :, :, None])
     operands = (
@@ -234,7 +245,11 @@ def dispatch(q, k, v, table, **kw):
     else:
         args = candidate.args(flags, out)
         if static_v is not None:
-            meta = torch.stack((static_v, torch.zeros_like(static_v)))
+            meta = (
+                o.direct_meta
+                if hasattr(o, "direct_meta")
+                else torch.stack((static_v, torch.zeros_like(static_v)))
+            )
             args = (*args[:5], meta, *args[6:], True)
         if key not in CACHE:
             CACHE[key] = candidate.config(args)

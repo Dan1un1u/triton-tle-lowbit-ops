@@ -159,7 +159,7 @@ POLICY["mix127"] = tuple(
 )
 
 
-for trial in ("ak", "av", "akv"):
+for trial in ("ak", "av", "akv", "direct", "center"):
     POLICY[trial] = POLICY["select"]
 
 

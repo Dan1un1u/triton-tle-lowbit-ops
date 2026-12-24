@@ -10,6 +10,7 @@ from statistics import median
 import torch
 import triton
 import triton.language as tl
+
 from head import Replay, _load_page_tile, base, once
 from pv_policy import PLANS, resolve
 
@@ -316,6 +317,7 @@ def _both(
     TRANSPOSED: tl.constexpr,
     HALF_TAIL: tl.constexpr,
     DEBIAS: tl.constexpr,
+    meta=None,
 ):
     tile = tl.program_id(0)
     group = tl.program_id(1)
@@ -336,9 +338,17 @@ def _both(
     val = tl.load(v + page * SV + vindex, valid, 0)
     scale = tl.load(vs + page * SVS + c * 2 + group, valid, 0.0)
     dst = h * 16384 + r[:, None] * 128 + c[None, :]
+    if meta is not None:
+        channel = group * 128 + r
+        sv = tl.load(meta + channel)
+        center = tl.load(meta + channel + 256)
+        vf = val.to(tl.float32) - center[:, None]
+        tl.store(vb + dst, val.to(tl.float32) * sv[:, None])
+        val = tl.maximum(-128.0, tl.minimum(127.0, vf)).to(tl.int8)
+    else:
+        vf = val.to(tl.float32) * scale[None, :]
+        tl.store(vb + dst, vf)
     tl.store(ov + dst, val)
-    vf = val.to(tl.float32) * scale[None, :]
-    tl.store(vb + dst, vf)
     if HALF_TAIL:  # noqa: SIM102 - drop unused FP16 I/O at compile time
         if (idx < 2) | (idx >= tl.num_programs(2) - 64 - HALF_TAIL + 1):
             tl.store(ve + dst, vf)
@@ -415,6 +425,7 @@ def fused_stage(o, sums, ve, tail, partials, debias):
         getattr(o, "transposed", True),
         tail,
         debias,
+        getattr(o, "direct_meta", None),
         num_warps=1,
     )
     bound_reduce(o, *partials)

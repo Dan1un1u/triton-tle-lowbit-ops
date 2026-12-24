@@ -25,10 +25,14 @@ def raw(root, n, rank, layer):
     ).float()
 
 
-def inputs(n, rank, layer):
+def inputs(n, rank, layer, pinned=None):
     d = load("fixtures", n, rank, layer)
     x = raw("fixtures", n, rank, layer)
-    scale = raw("cal", 32768, rank, layer).abs().amax(0).clamp_min(1e-12) / 127
+    scale = (
+        raw("cal", 32768, rank, layer).abs().amax(0).clamp_min(1e-12) / 127
+        if pinned is None
+        else pinned
+    )
     u = (x / scale).round()
     codes = u.clamp(-127, 127)
     center = (codes[:8192].mean(0) * (15 / 16)).round()
@@ -50,18 +54,26 @@ def inputs(n, rank, layer):
     )
 
 
-def sample(n, rank, layer):
+def sample(n, rank, layer, pinned=None, diagnose=False):
     tier = resolve("select", layer, n)
     if tier == "fast":
         return
     plan = PLANS[tier]
-    d, x, scale, codes, center, diag = inputs(n, rank, layer)
+    d, x, scale, codes, center, diag = inputs(n, rank, layer, pinned)
     poses = torch.tensor(d["positions"], device="cuda").repeat_interleave(8) + n - 8192
     tokens = torch.arange(n, device="cuda")
     pages = tokens[::128] // 128
     protected = (pages < plan.prefix) | (pages > poses[:, None] // 128 - plan.suffix)
     offset = (torch.arange(128, device="cuda") * 5 % 16).float() * 16 + 8
     metrics = {}
+    methods = "ABCDEG" if pinned is None else "ABC"
+    if diagnose:
+        # U is a hypothetical wide centered operand, not an INT8 candidate.
+        # H only uses prefix extrema already available to causal inference.
+        methods = "BCUH"
+        lo = codes[:8192].amax(0) - 127
+        hi = codes[:8192].amin(0) + 128
+        bounded = torch.minimum(torch.maximum(center, lo), hi)
     for g in range(2):
         q = d["q"][g].cuda().reshape(-1, 128).float()
         k = d["k"][:, g].cuda().reshape(-1, 128).float()
@@ -76,8 +88,10 @@ def sample(n, rank, layer):
         truth = w.flatten(1) @ x[:, g] / den
         factor = w.sum(-1, keepdim=True).clamp_min(1e-30) / 1024
         edge_p = (w / factor).half().float().transpose(0, 1)
-        for name in "ABCDEG":
-            c = center[g] if name in "CDE" else 0
+        for name in methods:
+            c = center[g] if name in "CDEU" else 0
+            if name == "H":
+                c = bounded[g]
             sv = scale[g] if name not in "AG" else 1
             if name in "AG":
                 vc = d["v"][:, g].cuda().float().transpose(1, 2).contiguous()
@@ -86,12 +100,12 @@ def sample(n, rank, layer):
                 z = w * vs
             else:
                 edge = (codes[:, g] - c).reshape(-1, 128, 128)
-                vc = edge.clamp(-128, 127)
+                vc = edge if name == "U" else edge.clamp(-128, 127)
                 z = w
             f = torch.bmm(edge_p, edge.half().float()).transpose(0, 1) * factor
             peak = z.amax(-1, keepdim=True).clamp_min(1e-30)
             levels = 127 if name in "EG" else 255
-            if name in "ABC":
+            if name in "ABCUH":
                 p = ((z * (65280 / peak) + offset).round() / 256).floor().clamp(0, 255)
                 correction = ((offset - 128) @ vc / 1024).round()
             else:
@@ -132,6 +146,16 @@ if __name__ == "__main__":
         from transfer_calibration import run
 
         run()
+    elif sys.argv[1] in ("pinned", "residual"):
+        from kv_910 import tables
+
+        scales = [tables("/kv", rank)[1] for rank in range(2)]
+        for n in map(int, sys.argv[2:]):
+            for layer in range(48):
+                for rank in (0, 1):
+                    sample(
+                        n, rank, layer, scales[rank][layer], sys.argv[1] == "residual"
+                    )
     elif sys.argv[1] == "screen":
         for n in map(int, sys.argv[2:]):
             for layer in range(48):

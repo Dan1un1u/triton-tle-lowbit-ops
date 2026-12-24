@@ -14,7 +14,7 @@ IFS=, read -r -a variants <<< "$arms"
 count=${#variants[@]}
 [[ "$pairs" =~ ^[1-9][0-9]*$ && "$count" -ge 2 ]]
 cp pv_policy.py online.py short.py schedule.py pv_runtime.py head.py screen.py "$src/qwen3_int8/"
-if [[ "$arms" == *full_ak* || "$arms" == *full_av* ]]; then
+if [[ "$arms" == *full_ak* || "$arms" == *full_av* || "$arms" == *full_direct* || "$arms" == *full_center* ]]; then
     : "${PV_TABLES:?Supply the original 910C calibration directory}"
     cp kv_910.py kv_shadow.py "$src/qwen3_int8/"
     for pair in keyScale1/dev_k.json vcal1/dev_scale.json; do
@@ -23,7 +23,11 @@ if [[ "$arms" == *full_ak* || "$arms" == *full_av* ]]; then
     done
 fi
 python3 inject_ab.py "$arms"
-if [[ "${PV_BOTH_PHASES:-0}" == 1 ]]; then
+if [[ "$arms" == *full_direct* || "$arms" == *full_center* ]]; then
+    [[ "${PV_BOTH_PHASES:-0}" == 0 && "$arms" != *full_ak* && "$arms" != *full_av* ]]
+    cp direct_v.py "$src/qwen3_int8/"
+    python3 -c "from inject_direct import inject; inject('repo/qwen3_int8')"
+elif [[ "${PV_BOTH_PHASES:-0}" == 1 ]]; then
     cp kv_decode.py "$src/qwen3_int8/"
     python3 -c "from inject_kv_decode import inject; inject('repo/qwen3_int8')"
 fi

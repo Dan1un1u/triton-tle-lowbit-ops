@@ -45,7 +45,7 @@ if [[ $action == recall-bf16 || $action == recall ]]; then
     unset PV_LIVE_ARMS PV_TEACHER_DIR
     export PV_RECALL=1
     export PV_RECALL_SUITE=${PV_RECALL_SUITE:-0}
-    [[ $PV_RECALL_SUITE =~ ^[0-6]$ ]]
+    [[ $PV_RECALL_SUITE =~ ^[0-8]$ ]]
     cases=24
     if [[ $PV_RECALL_SUITE != 0 ]]; then cases=32; fi
     if [[ $action == recall-bf16 ]]; then
