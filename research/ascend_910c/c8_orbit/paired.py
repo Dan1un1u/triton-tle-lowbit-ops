@@ -38,6 +38,8 @@ def verify(data, panel, mode, proofs):
 
 
 def stage(config, panel, board, mode, proofs):
+    import orbit_board
+
     source = config.parent
     original = source.parent.parent
     cfg = json.loads(config.read_text())
@@ -76,6 +78,9 @@ def stage(config, panel, board, mode, proofs):
     (model / "w8a8").mkdir()
     out = model / source.name
     shutil.copytree(source, out)
+    assert cfg["board"] == data["config"]["template_board"] == orbit_board.anchor()
+    orbit_board.bind(out, cfg["board"], board, model=True)
+    cfg["board"] = board
     assert (
         f"ASCEND_VISIBLE_DEVICES={2 * board},{2 * board + 1} "
         in (out / "run.sh").read_text()
@@ -91,6 +96,7 @@ def stage(config, panel, board, mode, proofs):
     cfg["fusion_policy"]["buffers"]["mixZ16"] = "prefix"
     cfg["schedule_ab"] = dict(
         parent=digest(config),
+        template_board=orbit_board.anchor(),
         panel=digest(panel / "report.json"),
         candidate=candidate,
         original=baseline,

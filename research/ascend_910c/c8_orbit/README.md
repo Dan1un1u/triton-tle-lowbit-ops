@@ -25,16 +25,19 @@ python -B -X utf8 "$I/bundle.py" orbit-reproduce.tgz
 
 ## 真机运行
 
-在宿主机执行。此处 7 号板对应 die 14、15，为已有同板资产示例。用 npu-smi 确认空闲，不停止他人作业。若换板，请同时换成匹配的 P。P/board 的首字段、回放输入、整模模板必须对应本次板号。无现成资产时，按包内 src/research/pv_quant/fusion910c/README.md 准备 anchors、replay、edge 与 prepare_bound。不要手改板号或摘要。
+每次运行前用 npu-smi 查看空闲物理板，按提示输入板号。两次独立运行可以换板，同一轮的单算子、整模和 A/B 两臂都在本次所选板上。若任一 die 有进程，退出并重选，不停止其他人的作业。
+
+P 是只读输入模板路径，目录名 policy7 表示历史采集来源。换板时保持 P 不变。脚本只修改新工作目录中的设备锁、可见设备、空闲检查和报告板号，保留模板来源，不沿用旧板的计时。
 
 ~~~bash
 set -euo pipefail
 umask 077
-npu-smi info
-export BOARD=7
 export P=/data/flagos-qwen3-int8-2507/reports/fusion910c-17gShevd/policy7
 run_orbit() {
-    local package=$1 mode=$2
+    local package=$1 mode=$2 BOARD
+    npu-smi info
+    read -r -p '输入本轮空闲物理板号（NPU ID）> ' BOARD
+    export BOARD
     R=$(mktemp -d /data/flagos-qwen3-int8-2507/reports/orbit-member-XXXXXXXX)
     export R
     echo "$R"

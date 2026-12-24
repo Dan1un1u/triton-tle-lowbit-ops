@@ -286,10 +286,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("build", "operator", "e2e"))
     parser.add_argument("--work", required=True, type=Path)
-    parser.add_argument("--board", type=int, choices=range(8), default=3)
+    parser.add_argument("--board", type=int, choices=range(8))
     parser.add_argument("--vector-counters", action="store_true",
                         help="add direct-launch Vector PMU probes to the graph operator benchmark")
     args = parser.parse_args()
+    if args.action != "build" and args.board is None:
+        parser.error("Choose an idle physical board with --board")
     if args.vector_counters and args.action != "operator":
         parser.error("--vector-counters is for operator only")
     work = args.work.resolve()

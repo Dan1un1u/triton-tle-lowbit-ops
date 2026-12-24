@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run on the 910C host after prepare.py; P is the existing same-board Orbit evidence directory.
+# Run on the 910C host after prepare.py; P is the existing read-only Orbit template directory.
 set -euo pipefail
 umask 077
 : "${P:?set Orbit evidence directory}" "${BOARD:?choose a free board}" "${R:?set private prepare.py output parent}"
@@ -9,10 +9,14 @@ export PYTHONDONTWRITEBYTECODE=1
 unset PYTHONOPTIMIZE C8_PVRW_WORK
 mode=${1:-reproduce}
 if [[ $mode == bound ]]; then mode=reproduce; fi
+[[ "$BOARD" =~ ^[0-7]$ ]] || { echo "Invalid physical board" >&2; exit 2; }
+ORBIT_TEMPLATE_BOARD=$(cut -d: -f1 "$P/board")
+export ORBIT_TEMPLATE_BOARD
+python3 "$I/orbit_board.py" "$BOARD"
 if [[ $mode == develop ]]; then
     cp -r "$I/candidate" "$F/candidate"
 fi
-[[ "$BOARD" =~ ^[0-7]$ && "$(cut -d: -f1 "$P/board")" == "$BOARD" ]]
+cp "$I/orbit_board.py" "$F/"
 if [[ ! -e $F/zw_schedule.py ]]; then
     cp "$I/zw_schedule.py" "$F/"
     python3 "$F/zw_schedule.py"
