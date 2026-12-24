@@ -41,10 +41,12 @@
 
 ## 复跑
 
-首次接手按 [README](README.md) 跑 reproduce 和 develop。以下仅供历史消融，在仓库根目录按 README 的离线步骤准备 R，使用 Linux 宿主机上的源码和 Python 3。宿主机需有同板 Orbit 的 b16384、b24576、b32768、edge 和 prepare_bound_timing 证据。新建环境可在固定研究版本的 fusion910c/README.md 中查阅 anchors、replay 和 prepare_bound 的依赖。复用路径应可读，所有新增结果写入新的运行目录。选择空闲板并确认 P/board 的首字段一致。
+首次接手按 [README](README.md) 跑 reproduce 和 develop。以下仅供历史消融，在仓库根目录按 README 的离线步骤准备 R，使用 Linux 宿主机上的源码和 Python 3。宿主机需有同一套 Orbit 模板的 b16384、b24576、b32768、edge 和 prepare_bound_timing 证据。新建环境可在固定研究版本的 fusion910c/README.md 中查阅 anchors、replay 和 prepare_bound 的依赖。复用路径应可读，所有新增结果写入新的运行目录。P/board 记录模板来源，运行板独立选择。
 
 ~~~bash
-export BOARD=7
+npu-smi info
+read -r -p '输入本轮空闲物理板号（NPU ID）> ' BOARD
+export BOARD
 export P=/data/flagos-qwen3-int8-2507/reports/fusion910c-17gShevd/policy7
 export R
 bash "$I/replay.sh" ablation

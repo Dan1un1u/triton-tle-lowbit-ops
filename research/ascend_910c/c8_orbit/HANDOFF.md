@@ -4,7 +4,7 @@
 
 ## 第一天 · 复跑封存版本
 
-在个人分支运行 reproduce。Qwen3-30B-A3B-Instruct-2507 W8A8，单板双 die、TP=2、vLLM 图模式，32,768 输入、128 输出，Prefill 每块 8,192 个新 token。8K 首块沿用原路径。原分支组员 S8 的 8.876 ms、独立 low_bit_paged_attention、生产 C8 冻结回放均不能用作本次开发基线。
+在个人分支运行 reproduce。每次按空闲情况自行选板，develop 可以另选，一次 A/B 内保持同一物理板。Qwen3-30B-A3B-Instruct-2507 W8A8，单板双 die、TP=2、vLLM 图模式，32,768 输入、128 输出，Prefill 每块 8,192 个新 token。8K 首块沿用原路径。原分支组员 S8 的 8.876 ms、独立 low_bit_paged_attention、生产 C8 冻结回放均不能用作本次开发基线。
 
 | 指标 | 融合版历史参考 | 怎么核实 |
 |---|---:|---|

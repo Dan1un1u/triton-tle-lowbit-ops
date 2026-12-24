@@ -19,6 +19,7 @@ def bundle(output):
             for item in (
                 "replay.sh",
                 "paired.py",
+                "orbit_board.py",
                 "check_torch.py",
                 "summary.py",
                 "zw_schedule.py",

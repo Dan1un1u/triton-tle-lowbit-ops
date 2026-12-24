@@ -144,6 +144,26 @@ def install(folder):
         variants.apply(src, name)""",
         )
     )
+    # The input provenance stays pinned. Only the fresh replay is rebound.
+    s = once(
+        screen.read_text(), "import variants", "import variants\nimport orbit_board"
+    )
+    s = once(s, 'cfg["board"] == args.board', 'cfg["board"] == orbit_board.anchor()')
+    s = once(
+        s,
+        'wide_data["config"]["board"]==args.board',
+        'wide_data["config"]["board"]==orbit_board.anchor()',
+    )
+    screen.write_text(
+        once(
+            s,
+            '    cfg["cost_probes"] = probes',
+            """    orbit_board.bind(stage, cfg["board"], args.board, model=False)
+    cfg["template_board"] = cfg["board"]
+    cfg["board"] = args.board
+    cfg["cost_probes"] = probes""",
+        )
+    )
     path = Path(folder) / "variants.py"
     old = '        elif key == "wide":'
     path.write_text(

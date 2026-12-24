@@ -106,6 +106,8 @@ def model(path, paired):
     )
     if paired:
         result["config"] = j["schedule_ab"]
+        b = result["config"]["board"]
+        assert result["board"] == b and result["dies"] == [2 * b, 2 * b + 1]
 
         checks = {
             (s["rank"], r["layer"], r["context"]): r
