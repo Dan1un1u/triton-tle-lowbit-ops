@@ -16,7 +16,7 @@ from online import FROZEN_HASH, PLANS, base, make, resolve
 
 
 @torch.inference_mode()
-def reference(o, plan, output_dtype=torch.bfloat16, device="cuda"):
+def reference(o, plan, output_dtype=torch.bfloat16, device="cuda", static_v=None):
     fp16 = plan == "fast"
     bfp = plan == "bfp"
     half = not bfp
@@ -25,6 +25,12 @@ def reference(o, plan, output_dtype=torch.bfloat16, device="cuda"):
         o.d[key].to(device).float()
         for key in ("full_q", "k", "v", "full_qs", "ks", "vs")
     ]
+    levels = 127 if getattr(plan, "phase", None) == 0 else 255
+    if static_v is not None:
+        codes, scale, center = static_v
+        vs = torch.ones_like(vs)
+        residual = (codes - center).reshape(-1, 128, 2, 128).permute(0, 2, 3, 1)
+        v = residual.clamp(-128, 127)
     output = torch.zeros((2, 65536, 128), dtype=torch.float32, device=device)
     ideal = torch.zeros_like(output)
     for g in (0, 1):
@@ -35,6 +41,8 @@ def reference(o, plan, output_dtype=torch.bfloat16, device="cuda"):
         vc = v[:, g].transpose(-1, -2).contiguous()
         sv = vs[:, g].reshape(-1)
         val = vc.flatten(0, 1) * sv[:, None]
+        if static_v is not None:
+            val = residual[:, g].transpose(-1, -2).reshape(-1, 128)
         vb = val.half().float() if half else val.bfloat16().float()
         for t in range(128):
             i = 512 * t
@@ -105,15 +113,19 @@ def reference(o, plan, output_dtype=torch.bfloat16, device="cuda"):
                 fixed = (z * (65280.0 / peak) + offset).round()
                 code = torch.floor(fixed / 256.0).clamp(0, 255)
             else:
-                code = (z * (255.0 / peak)).round().clamp(0, 255)
+                code = (z * (levels / peak)).round().clamp(0, levels)
             sub = vc[plan.prefix : limit - plan.suffix]
             dots = torch.bmm(code.transpose(0, 1), sub)
             if plan.debias:
                 correction = ((offset.float() - 128) @ sub / 1024).round()
                 dots -= correction[:, None, :]
-            mixed = f + (dots * peak.transpose(0, 1) * (1.0 / 255.0)).sum(0)
+            mixed = f + (dots * peak.transpose(0, 1) * (1.0 / levels)).sum(0)
             output[g, r] = mixed / den
             ideal[g, r] = (w @ val[:b]) / den
+
+    if static_v is not None:
+        output = (output + center[:, None, :]) * scale[:, None, :]
+        ideal = (ideal + center[:, None, :]) * scale[:, None, :]
 
     def user(x):
         return x.reshape(2, 8192, 8, 128).transpose(0, 1).reshape(8192, 16, 128)

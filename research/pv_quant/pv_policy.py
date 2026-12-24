@@ -137,6 +137,28 @@ POLICY["windowbf"] = tuple(
 )
 
 
+# Signed positive 127, with the original dynamic V cache and protection windows.
+SIGNED = {"fast": "fast", "relay": "s127", "relay8": "s127w8", "relay16": "s127w16"}
+for tier, target in SIGNED.items():
+    if tier != "fast":
+        PLANS[target] = PLANS[tier]._replace(phase=0, debias=False)
+POLICY["dyn127"] = tuple(tuple(SIGNED[t] for t in chunk) for chunk in POLICY["select"])
+
+
+# Frozen from source only (transfer_summary.signed_layers, max_ratio=1.05).
+# Keep original dynamic select on layers sensitive to coarsening the P grid.
+KEEP_SELECT = {
+    8192: tuple(range(48)),
+    16384: (22, 29, 30, 32, 33, 34, 35, 36, 37, 38, 40, 41, 42, 43, 44, 45, 46, 47),
+    24576: (38, 40, 41, 43, 44, 45, 46, 47),
+    32768: (40, 41, 44, 45, 47),
+}
+POLICY["mix127"] = tuple(
+    tuple(t if i in KEEP_SELECT[n] else SIGNED[t] for i, t in enumerate(chunk))
+    for n, chunk in zip(CONTEXTS, POLICY["select"])
+)
+
+
 def resolve(name, layer, context):
     if not 0 <= layer < LAYERS or context not in CONTEXTS:
         raise ValueError(f"Unsupported layer {layer}, context {context}")

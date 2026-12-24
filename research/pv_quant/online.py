@@ -88,6 +88,7 @@ def _step(
     mass,
     B: tl.constexpr,
     PHASE: tl.constexpr,
+    STATIC: tl.constexpr = False,
 ):
     cols = tl.arange(0, 128)
     off = page * 2 + kv
@@ -98,12 +99,16 @@ def _step(
     s = s * (qs[:, None] * ks[None, :])
     w = tl.exp2(s)
     mass += tl.sum(w, axis=1)
-    vs = tl.load(vsp + off * 128 + cols)
-    t = w * vs[None, :]
+    if STATIC:
+        t = w
+    else:
+        vs = tl.load(vsp + off * 128 + cols)
+        t = w * vs[None, :]
     peak = tl.maximum(tl.max(t, axis=1), 1.0e-30)
+    # PHASE=0 uses [0,127] directly, so no unsigned dot correction.
     # 12582784 = 1.5 * 2**23 - 128. Its fp32 ulp is 1. The low
     # byte of the FMA is roundEven(t * 255 / peak) - 128 in two's complement.
-    step = peak * (1.0 / 255.0)
+    step = peak * (1.0 / 127.0 if PHASE == 0 else 1.0 / 255.0)
     inv = rcp(step)
     if PHASE > 1:
         # Each column gets a different fixed rounding threshold. Use byte 1
@@ -120,7 +125,7 @@ def _step(
         tmp = tl.fma(t, (inv * 256.0)[:, None], (12550144.0 + phase)[None, :])
         code = (tmp.to(tl.int32, bitcast=True) >> 8).to(tl.int8)
     else:
-        magic = tl.fma(t, inv[:, None], 12582784.0)
+        magic = tl.fma(t, inv[:, None], 12582912.0 if PHASE == 0 else 12582784.0)
         code = magic.to(tl.int32, bitcast=True).to(tl.int8)
     # Match the row order of the INT8 MMA. Apply the same involution to
     # the recovery scale, the FP16 edge pages and the final denominator.
@@ -130,9 +135,12 @@ def _step(
     ri = tl.arange(0, B)
     swap = ri // 16 * 16 + ri % 4 * 4 + ri // 4 % 4
     step = tl.gather(step, swap, axis=0)
-    bias = tl.load(sums + off * 128 + cols)
-    initial = tl.broadcast_to(bias[None, :], (B, 128))
-    prod = tl.dot(code, v, initial, out_dtype=tl.int32)
+    if PHASE == 0:
+        prod = tl.dot(code, v, out_dtype=tl.int32)
+    else:
+        bias = tl.load(sums + off * 128 + cols)
+        initial = tl.broadcast_to(bias[None, :], (B, 128))
+        prod = tl.dot(code, v, initial, out_dtype=tl.int32)
     total = tl.fma(prod.to(tl.float32), step[:, None], total)
     return total, mass
 
@@ -156,6 +164,7 @@ def kernel(
     PREFIX: tl.constexpr,
     SUFFIX: tl.constexpr,
     PHASE: tl.constexpr,
+    STATIC: tl.constexpr = False,
 ):
     ok = (
         (tl.load(gate) <= 65504.0 / 127.0)
@@ -195,6 +204,7 @@ def kernel(
             mass,
             B,
             PHASE,
+            STATIC,
         )
     # Prefix and moving suffix can overlap on the first chunk.
     count = (
@@ -210,7 +220,13 @@ def kernel(
     valid = (mass >= 8.470329472543003e-22) & (mass <= 1.2089258196146292e24)
     bad = tl.min(valid.to(tl.int32), axis=0) == 0
     tl.store(bits + tl.program_id(0) * 2 + kv, bad.to(tl.int8))
-    tl.store(output + dst[:, None] * 128 + cols[None, :], total / mass[:, None])
+    result = total / mass[:, None]
+    if STATIC:
+        # Only the research replay supplies [scale, center] instead of token scales.
+        sv = tl.load(vsp + kv * 128 + cols)
+        center = tl.load(vsp + 256 + kv * 128 + cols)
+        result = (result + center[None, :]) * sv[None, :]
+    tl.store(output + dst[:, None] * 128 + cols[None, :], result)
 
 
 @triton.jit
