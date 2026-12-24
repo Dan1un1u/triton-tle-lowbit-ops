@@ -1,0 +1,597 @@
+// orbit Vector probe
+#define PV_OFFSET 1
+#include "c8_stream_pv_pack.cce"
+#include "c8_paged_int8_pv_layout.h"
+
+namespace {
+using paged::address;
+using paged::Dim;
+using paged::Heads;
+using paged::TileRows;
+using paged::TileTokens;
+using paged::VectorRows;
+using paged::View;
+using Bytes = View<__gm__ int8_t *>;
+using FloatView = View<__gm__ float *>;
+using HalfView = View<__gm__ __bf16 *>;
+
+constexpr int HalfRows = VectorRows / 2;
+constexpr int Channels = VectorRows * Dim;
+constexpr int InputU8 = 0;
+constexpr int X16 = 32768;
+constexpr int Tmp16 = X16 + 65536;
+constexpr int QueryStage = Tmp16 + 3072;
+constexpr int Coefficients = QueryStage + 2048;
+constexpr int ValueScale = Coefficients + 2048;
+constexpr int Mass = ValueScale + 512;
+constexpr int BandStep = Mass + 256;
+constexpr int Numerator = BandStep + 8192;
+constexpr int PvHalf = Numerator + 32768;
+constexpr int PvFloat = X16;
+constexpr int Partial = PvHalf + 32768 + 256;
+static_assert(Partial + 16384 <= 192 * 1024);
+constexpr int OrderMask = Tmp16;
+#ifdef FLAGOS_PAGED_TIMING
+// Debug-only serialized measurements. Never include this binary in timings.
+// Scalar stores to a UB pointer did not produce usable samples on this target.
+// Duplicate the low clock word into a complete 32-byte vector block instead.
+// The first KiB of QueryStage is free after vector_begin selects the two heads.
+constexpr int ClockOffset = QueryStage + 512;
+static_assert(ClockOffset + 16 * BlockBytes <= QueryStage + 1024);
+[aicore] __attribute__((always_inline)) void tick(int index) {
+    set_flag(PIPE_V, PIPE_S, EVENT_ID7);
+    wait_flag(PIPE_V, PIPE_S, EVENT_ID7);
+    uint32_t value = static_cast<uint32_t>(get_sys_cnt());
+    set_vector_mask(0, 0xff);
+    vector_dup(scratch<uint32_t>(ClockOffset) + index*8, value, 1, 1, 1, 8, 0);
+    if (index == 12 || index == 13 || index == 14 || index == 15)
+        set_vector_mask(0, Mask);
+    else
+        set_vector_mask(Mask, Mask);
+}
+#else
+[aicore] __attribute__((always_inline)) void tick(int index) {}
+#endif
+static_assert(PvHalf + 16384 <= 192 * 1024);
+// Retain e^-40. Extend the finite FP32 denominator range to e^68.
+constexpr float MinMass = 4.248354255291589e-18f * (126.94450215f / 127.f);
+constexpr float MaxMass = 3.4042760499317408e+29f * (126.94450215f / 127.f);
+// The shared Q folding hands off 8 * per-row scale to either PV8 variant.
+#ifdef PV8_WIDE_QK
+constexpr float HandoffFactor = 0.7071067811865475f; // 8 / sqrt(128)
+#else
+constexpr float HandoffFactor = 11.313708498984761f; // 128 / sqrt(128)
+#endif
+constexpr int DimRepeats = Dim / FloatLanes;
+constexpr int DimBlocks = Dim * sizeof(float) / BlockBytes;
+constexpr int BlockFloats = BlockBytes / sizeof(float);
+
+// P is formed in bounded FP16 after a per-query local shift.
+// Each AIV handles 64 interleaved queries (two heads per token).
+[aicore] __attribute__((always_inline)) void encode_rows(__gm__ int8_t *source, __gm__ int8_t *destination,
+                                                         __gm__ float *phase, __gm__ __bf16 *nearby,
+                                                         int head_pair, int band, int tile, int sub,
+                                                         int group, int absolute_start, __gm__ float *probe,
+                                                         __gm__ int64_t *trace) {
+
+    static_assert(VectorRows == 64 && Keys == 512 && Elements == 8192);
+    static_assert(paged::TileRows == 128 && paged::PageKeys == 128);
+    static_assert(PV_BLOCK_MAX == 0 && PV_BLOCK_SUM == 0 && PV_PAIR_DEN == 0);
+    auto *codes = scratch<int8_t>(InputU8) + group * Keys;
+#ifdef PV8_OVERLAP
+    // Alternate [0,64) and [32,96) KiB. The last page must start at
+    // 32 KiB, so that its causal gather and mask own the lower 32 KiB.
+    const bool upper = ((absolute_start / Keys - band) & 1) == 0;
+    auto *x = scratch<__fp16>(upper ? X16 : InputU8);
+#else
+    auto *x = scratch<__fp16>(X16);
+#endif
+    auto *tmp = scratch<__fp16>(Tmp16);
+    auto *mx = tmp + 0;
+    auto *offset = tmp + 64;
+    auto *bc = tmp + 192;
+    auto *rs = tmp + 1152;
+    auto *weights = scratch<float>(Tmp16 + 2496);
+    auto *m32 = weights;
+    auto *factor = weights + 64;
+    auto *coeff = scratch<__fp16>(Coefficients - 64) + group * 16;
+    auto *mass = scratch<float>(Mass) + group;
+    auto *steps = scratch<float>(BandStep) + (band % 4) * VectorRows * BlockFloats + group * BlockFloats;
+    const int first_row = sub * VectorRows + group;
+    wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID3);
+    tick(1);
+    set_vector_mask(Mask, Mask);
+#ifndef PV8_WIDE_QK
+    vconv_s82f16(x, codes, 128, 1, 1, 8, 4);
+    vconv_s82f16(x + 16384, codes + 16384, 128, 1, 1, 8, 4);
+    if ((band + 1) * Keys < absolute_start + TileTokens)
+        set_flag(PIPE_V, PIPE_MTE2, EVENT_ID5);
+    pipe_barrier(PIPE_V);
+#endif
+    if ((band + 1) * Keys >= absolute_start + TileTokens) {
+        // A 64-token tile never straddles a 512-token page. Both query heads
+        // of one token use its same causal prefix. Process the entire page.
+        auto *mask = scratch<__fp16>(InputU8);
+        const int start = (absolute_start + first_row / 2) % Keys;
+        auto *base = reinterpret_cast<__gm__ __fp16 *>(phase);
+        set_flag(PIPE_V, PIPE_MTE2, EVENT_ID6);
+        wait_flag(PIPE_V, PIPE_MTE2, EVENT_ID6);
+        copy_gm_to_ubuf(mask, base + start * Keys, 0, 1, 1024, 0, 0);
+        set_flag(PIPE_MTE2, PIPE_V, EVENT_ID6);
+    }
+    tick(2);
+    // Positive row scale preserves the position of the maximum. Save one full
+    // pass by doing the shift and scale together on interior pages.
+    const bool affine = band > 0 && (band + 1) * Keys < absolute_start + TileTokens;
+    if (!affine) {
+#pragma unroll
+        for (int i = 0; i < 4; ++i) {
+            vmul(x + i * 8192, x + i * 8192, coeff, 64, 1, 1, 0, 8, 8, 1);
+        }
+        pipe_barrier(PIPE_V);
+    }
+#ifdef PV_INNER_FLOAT
+    const bool edge = true;
+#else
+    const bool edge = paged::protect(band, absolute_start + TileTokens);
+#endif
+    if ((band + 1) * Keys >= absolute_start + TileTokens) {
+        auto *mask = scratch<__fp16>(InputU8);
+        wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID6);
+#pragma unroll
+        for (int i = 0; i < 8; i++) {
+            auto *h = x + (i % 4) * 8192 + (i / 4) * 128;
+            vmin(h, h, mask + (i % 4) * 128, 32, 1, 1, 1, 16, 16, 32);
+        }
+        pipe_barrier(PIPE_V);
+    }
+    tick(3);
+    {
+        static_assert(PvHalf + 32768 <= 192 * 1024);
+        auto *a = scratch<__fp16>(PvHalf);
+#if PV_BLOCK_MAX
+        if (band > 0)
+            wait_flag(PIPE_MTE3, PIPE_V, EVENT_ID5);
+        // Reduce each 16-half block to one value, then 32 blocks to one row.
+        vcgmax(a, x, 128, 1, 1, 8);
+        vcgmax(a + 1024, x + 16384, 128, 1, 1, 8);
+        pipe_barrier(PIPE_V);
+        set_vector_mask(0, 0xffffffffULL);
+        vcmax(mx, a, 64, 1, 1, 2, Order_t::ONLY_VALUE);
+#else
+        auto *b = a + 8192 + 128;
+        if (band > 0)
+            wait_flag(PIPE_MTE3, PIPE_V, EVENT_ID5);
+        vmax(a, x, x + 8192, 64, 1, 1, 1, 8, 8, 8);
+        vmax(b, x + 16384, x + 24576, 64, 1, 1, 1, 8, 8, 8);
+        pipe_barrier(PIPE_V);
+        vmax(a, a, b, 64, 1, 1, 1, 8, 8, 8);
+        pipe_barrier(PIPE_V);
+        vcmax(mx, a, 64, 1, 1, 8, Order_t::ONLY_VALUE);
+#endif
+        pipe_barrier(PIPE_V);
+    }
+    tick(4);
+    set_vector_mask(0, 0xffffffffffffffffULL);
+    if (affine) {
+        vmul(mx, mx, scratch<__fp16>(QueryStage + 1792), 1, 1, 1, 1, 8, 8, 8);
+        pipe_barrier(PIPE_V);
+    }
+    vmaxs(mx, mx, static_cast<__fp16>(-80.f), 1, 1, 1, 8, 8, false, false);
+    pipe_barrier(PIPE_V);
+#if PV_OFFSET
+    // Keep +log(gain) resident and broadcast the signed intercept.
+    vsub(offset, scratch<__fp16>(QueryStage + 1536), mx, 1, 1, 1, 1, 8, 8, 8);
+#else
+    vadds(offset, mx, static_cast<__fp16>(-4.84375f), 1, 1, 1, 8, 8);
+#endif
+    vconv_f162f32(factor, mx, 1, 1, 1, 8, 4);
+    pipe_barrier(PIPE_V);
+#if !PV_OFFSET
+    if (affine) {
+        vmuls(offset, offset, static_cast<__fp16>(-1.f), 1, 1, 1, 8, 8);
+        pipe_barrier(PIPE_V);
+    }
+#endif
+    vexp(factor, factor, 1, 1, 1, 8, 8);
+    vbrcb(reinterpret_cast<__ubuf__ uint16_t *>(bc), reinterpret_cast<__ubuf__ uint16_t *>(offset), 1, 8,
+          8);
+    pipe_barrier(PIPE_V);
+    vbrcb(reinterpret_cast<__ubuf__ uint32_t *>(steps), reinterpret_cast<__ubuf__ uint32_t *>(factor), 1, 8,
+          8);
+    tick(5);
+    set_vector_mask(Mask, Mask);
+    if (affine) {
+        // Shorter issue groups, same broadcast offsets and per-element math.
+        vmadd(x + 0, coeff + 0, bc + 0, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 8192, coeff + 0, bc + 0, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 16384, coeff + 0, bc + 0, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 24576, coeff + 0, bc + 0, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 1024, coeff + 128, bc + 128, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 9216, coeff + 128, bc + 128, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 17408, coeff + 128, bc + 128, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 25600, coeff + 128, bc + 128, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 2048, coeff + 256, bc + 256, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 10240, coeff + 256, bc + 256, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 18432, coeff + 256, bc + 256, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 26624, coeff + 256, bc + 256, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 3072, coeff + 384, bc + 384, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 11264, coeff + 384, bc + 384, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 19456, coeff + 384, bc + 384, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 27648, coeff + 384, bc + 384, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 4096, coeff + 512, bc + 512, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 12288, coeff + 512, bc + 512, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 20480, coeff + 512, bc + 512, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 28672, coeff + 512, bc + 512, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 5120, coeff + 640, bc + 640, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 13312, coeff + 640, bc + 640, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 21504, coeff + 640, bc + 640, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 29696, coeff + 640, bc + 640, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 6144, coeff + 768, bc + 768, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 14336, coeff + 768, bc + 768, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 22528, coeff + 768, bc + 768, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 30720, coeff + 768, bc + 768, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 7168, coeff + 896, bc + 896, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 15360, coeff + 896, bc + 896, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 23552, coeff + 896, bc + 896, 8, 1, 0, 0, 8, 1, 1);
+        vmadd(x + 31744, coeff + 896, bc + 896, 8, 1, 0, 0, 8, 1, 1);
+    } else {
+#pragma unroll
+        for (int i = 0; i < 4; ++i) {
+#if PV_OFFSET
+            vadd(x + i * 8192, x + i * 8192, bc, 64, 1, 1, 0, 8, 8, 1);
+#else
+            vsub(x + i * 8192, x + i * 8192, bc, 64, 1, 1, 0, 8, 8, 1);
+#endif
+        }
+    }
+    pipe_barrier(PIPE_V);
+    tick(6);
+    vexp(x, x, 128, 1, 1, 8, 8);
+    vexp(x + 16384, x + 16384, 128, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    if (edge) {
+        set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+        wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+        auto *dst = reinterpret_cast<__gm__ __fp16 *>(destination);
+        const int active = paged::bounded_count(absolute_start + TileTokens - band * Keys, Keys);
+        const int stripes = (active + 127) / 128;
+        copy_ubuf_to_gm(dst + sub * 8192, x, 0, stripes, 512, 0, 512);
+        set_flag(PIPE_MTE3, PIPE_V, EVENT_ID6);
+    }
+    tick(7);
+    // The denominator always consumes the pre-quantization weights.
+    // The inner page uses sixteen representable FP16 thresholds below one.
+    static_assert(PV_BROADCAST == 0 && PV_PAIR_DEN == 0);
+    // Rotate one 128-half vector, at aligned sixteen-key boundaries.
+    auto *order = scratch<__fp16>(QueryStage + 768) + ((band * 5) & 15) * 16;
+    codes = scratch<int8_t>(PvHalf);
+#if PV_BLOCK_SUM
+    {
+        auto *a = scratch<__fp16>(PvHalf);
+        vcgadd(a, x, 128, 1, 1, 8);
+        vcgadd(a + 1024, x + 16384, 128, 1, 1, 8);
+        pipe_barrier(PIPE_V);
+        tick(8);
+        if (!edge) {
+
+
+        }
+        pipe_barrier(PIPE_V);
+        tick(9);
+        vmuls(a, a, static_cast<__fp16>(.5f), 16, 1, 1, 8, 8);
+        pipe_barrier(PIPE_V);
+        set_vector_mask(0, 0xffffffffULL);
+        vcadd(rs, a, 64, 1, 1, 2, 0);
+        set_vector_mask(Mask, Mask);
+        pipe_barrier(PIPE_V);
+    }
+#else
+    {
+        auto *a = scratch<__fp16>(PvHalf);
+        auto *b = a + 8192 + 128;
+        vadd(a, x, x + 8192, 64, 1, 1, 1, 8, 8, 8);
+        vadd(b, x + 16384, x + 24576, 64, 1, 1, 1, 8, 8, 8);
+        pipe_barrier(PIPE_V);
+#if PV_PAIR_DEN
+        vcadd(rs, a, 64, 1, 1, 8, 0);
+        vcadd(scratch<__fp16>(QueryStage + 1280), b, 64, 1, 1, 8, 0);
+#else
+        vadd(a, a, b, 64, 1, 1, 1, 8, 8, 8);
+#endif
+        tick(8);
+        if (!edge) {
+
+
+        }
+        pipe_barrier(PIPE_V);
+        tick(9);
+#if !PV_PAIR_DEN
+
+        pipe_barrier(PIPE_V);
+        vcadd(rs, a, 64, 1, 1, 8, 0);
+        pipe_barrier(PIPE_V);
+#endif
+    }
+#endif
+    tick(10);
+    if (!edge) {
+        vconv_f162s8r(codes, x, 128, 1, 1, 4, 8);
+        vconv_f162s8r(codes + 16384, x + 16384, 128, 1, 1, 4, 8);
+        set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+        wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+        copy_ubuf_to_gm(destination + sub * 8192, codes, 0, 4, 256, 0, 256);
+    }
+    tick(11);
+    if ((band + 1) * Keys < absolute_start + TileTokens)
+        set_flag(PIPE_MTE3, PIPE_V, EVENT_ID5);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(0, 0xffffffffffffffffULL);
+    vconv_f162f32(m32, rs, 1, 1, 1, 8, 4);
+#if PV_PAIR_DEN && !PV_BLOCK_SUM
+    auto *right_sum = scratch<float>(Tmp16);
+    vconv_f162f32(right_sum, scratch<__fp16>(QueryStage + 1280), 1, 1, 1, 8, 4);
+    pipe_barrier(PIPE_V);
+    vadd(m32, m32, right_sum, 1, 1, 1, 1, 8, 8, 8);
+#else
+    pipe_barrier(PIPE_V);
+
+#endif
+    pipe_barrier(PIPE_V);
+    tick(12);
+    vmla(mass, m32, factor, 1, 1, 1, 1, 8, 8, 8);
+    if (edge)
+        wait_flag(PIPE_MTE3, PIPE_V, EVENT_ID6);
+    pipe_barrier(PIPE_V);
+}
+} // namespace
+
+extern "C" [aicore] __attribute__((always_inline)) void
+           _mlir_ciface_flagos_paged_pv_vector_begin(FloatView *query_scale, FloatView *value_scale,
+                                                     int32_t tile, int32_t head_pair, int32_t sub) {
+               auto *query = scratch<float>(QueryStage);
+               auto *coeff = scratch<__fp16>(Coefficients - 64);
+               auto *value16 = scratch<__bf16>(Raw);
+               auto *value32 = scratch<float>(ValueScale);
+               auto *selected = scratch<float>(PvFloat);
+               auto *expanded = selected + VectorRows;
+               auto *pattern = scratch<uint32_t>(OrderMask);
+               const int token = tile * TileTokens + sub * HalfRows;
+               copy_gm_to_ubuf(query, address(query_scale) + token * Heads, 0, 1,
+                               HalfRows * Heads * sizeof(float) / BlockBytes, 0, 0);
+               auto *bf16 = reinterpret_cast<__gm__ __bf16 *>(address(value_scale));
+               copy_gm_to_ubuf(value16, bf16 + head_pair / 4 * Dim * 3, 0, 1,
+                               Dim * sizeof(__bf16) / BlockBytes, 0, 0);
+               set_flag(PIPE_MTE2, PIPE_V, EVENT_ID7);
+               wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID7);
+               set_mask_norm();
+               set_vector_mask(0, Mask);
+               vector_dup(pattern, uint32_t{0x00030003} << (2 * head_pair), 1, 1, 1, 8, 0);
+               pipe_barrier(PIPE_V);
+               set_vector_mask(0, 0);
+               vreducev2(reinterpret_cast<__ubuf__ uint32_t *>(selected),
+                         reinterpret_cast<__ubuf__ uint32_t *>(query), pattern,
+                         HalfRows * Heads / FloatLanes, 1, 0, 8, 0);
+               pipe_barrier(PIPE_V);
+               set_vector_mask(0, Mask);
+               vmuls(selected, selected, static_cast<float>(HandoffFactor), 1, 1, 1, 8, 8);
+               pipe_barrier(PIPE_V);
+               vbrcb(reinterpret_cast<__ubuf__ uint32_t *>(expanded),
+                     reinterpret_cast<__ubuf__ uint32_t *>(selected), 2, 16, VectorRows / 8);
+               vbrcb(reinterpret_cast<__ubuf__ uint32_t *>(expanded + BlockFloats),
+                     reinterpret_cast<__ubuf__ uint32_t *>(selected), 2, 16, VectorRows / 8);
+               pipe_barrier(PIPE_V);
+               set_flag(PIPE_V, PIPE_MTE2, EVENT_ID6);
+               wait_flag(PIPE_V, PIPE_MTE2, EVENT_ID6);
+
+               // The Q scale above is dead after MTE2 waits for V.
+               copy_gm_to_ubuf(scratch<float>(QueryStage),
+                               reinterpret_cast<__gm__ float *>(bf16 + head_pair / 4 * Dim * 3 + Dim),
+                               0, 1, 16, 0, 0);
+#ifdef PV_NO_PHASE
+               // Preserve the same vadd and floor as the mixed threshold path.
+               set_flag(PIPE_MTE2, PIPE_V, EVENT_ID6);
+               wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID6);
+               set_vector_mask(Mask, Mask);
+               vector_dup(scratch<__fp16>(QueryStage + 1024), static_cast<__fp16>(-127.5f), 1, 1, 1, 8, 0);
+               set_vector_mask(0, Mask);
+#endif
+#if PV_OFFSET
+               vector_dup(scratch<__fp16>(QueryStage + 1536), static_cast<__fp16>(4.84375f), 1, 1, 1, 8, 0);
+#endif
+               vconv_f322f16r(scratch<__fp16>(QueryStage + 1792), selected, 1, 1, 1, 4, 8);
+               vconv_f322f16r(coeff, expanded, VectorRows * 2 * BlockFloats / FloatLanes, 1, 1, 4, 8);
+               vconv_bf162f32(value32, value16, DimRepeats, 1, 1, 8, 4);
+               pipe_barrier(PIPE_V);
+               vmuls(value32, value32, 512.f / 127.f, DimRepeats, 1, 1, 8, 8);
+
+               vector_dup(scratch<float>(Mass), 0.f, 1, 1, 1, 8, 0);
+               vector_dup(scratch<float>(Numerator), 0.f, 128, 1, 1, 8, 0);
+               pipe_barrier(PIPE_ALL);
+           }
+
+extern "C" [aicore] __attribute__((always_inline)) void _mlir_ciface_flagos_paged_pv_probability(
+               Bytes *workspace, HalfView *phase, int32_t head_pair, int32_t core, int32_t band,
+               int32_t tile, int32_t sub, int32_t absolute_start) {
+    auto *storage = paged::slot(address(workspace), core, band);
+    tick(0);
+    auto *table = reinterpret_cast<__gm__ float *>(address(workspace) + paged::MaskOffset);
+#ifdef PV8_OVERLAP
+    // Only the middle 32 KiB of the two score buffers overlap. Prefetch
+    // the non-shared half as soon as band-2 has consumed its old partial.
+    const bool upper = ((absolute_start / Keys - band) & 1) == 0;
+    auto *src = reinterpret_cast<__gm__ __fp16 *>(storage) + sub * 8192;
+    if (band >= 2) {
+        if (upper)
+            wait_flag(PIPE_V, PIPE_MTE2, EVENT_ID1);
+        else
+            wait_flag(PIPE_V, PIPE_MTE2, EVENT_ID2);
+    }
+    copy_gm_to_ubuf(scratch<__fp16>(upper ? 65536 : 0), src + (upper ? 32768 : 0),
+                    0, 2, 512, 512, 0);
+    if (band > 0)
+        wait_flag(PIPE_V, PIPE_MTE2, EVENT_ID5);
+    copy_gm_to_ubuf(scratch<__fp16>(X16), src + (upper ? 0 : 32768), 0, 2, 512, 512, 0);
+#else
+    if (band > 0)
+        wait_flag(PIPE_V, PIPE_MTE2, EVENT_ID5);
+#ifdef PV8_WIDE_QK
+    copy_gm_to_ubuf(scratch<__fp16>(X16), reinterpret_cast<__gm__ __fp16 *>(storage) + sub * 8192,
+                    0, 4, 512, 512, 0);
+#else
+    copy_gm_to_ubuf(scratch<int8_t>(InputU8), storage + sub * 8192, 0, 4, 256, 256, 0);
+#endif
+#endif
+    set_flag(PIPE_MTE2, PIPE_V, EVENT_ID3);
+    // Merge the page produced three slots earlier.
+    if (band >= 3) {
+        auto *p = paged::slot(address(workspace), core, band - 3);
+        auto *prev = reinterpret_cast<__gm__ __fp16 *>(p + paged::ResultOffset);
+        if (band > 3)
+            wait_flag(PIPE_V, PIPE_MTE2, EVENT_ID4);
+        copy_gm_to_ubuf(scratch<__fp16>(Partial), prev + sub * Channels, 0, 1, Channels * 2 / 32, 0, 0);
+        set_flag(PIPE_MTE2, PIPE_V, EVENT_ID4);
+    }
+#pragma unroll
+    for (int group = 0; group < VectorRows; group += 64) {
+        __gm__ float *probe = nullptr;
+        __gm__ int64_t *trace = nullptr;
+        if (core == 0 && tile == 3 && band == 48 && group == 0) {
+            const int offset = paged::WorkspaceBytes + TileRows * BlockBytes + sub * 4 * BlockBytes;
+            probe = reinterpret_cast<__gm__ float *>(address(workspace) + offset);
+        }
+        encode_rows(storage, storage + paged::ScoreBytes, table, address(phase), head_pair, band, tile, sub,
+                    group, absolute_start, probe, trace);
+    }
+    tick(13);
+#ifdef PV8_WIDE_QK
+    // The next score DMA reuses X16 directly. Signal after the current
+    // exponent conversion; use InputU8 for the previous partial sum.
+    if ((band + 1) * Keys < absolute_start + TileTokens)
+        set_flag(PIPE_V, PIPE_MTE2, EVENT_ID5);
+#ifdef PV8_OVERLAP
+    const int Merge = upper ? 65536 : InputU8;
+#else
+    constexpr int Merge = InputU8;
+#endif
+#else
+    constexpr int Merge = X16;
+#endif
+    if (band >= 3) {
+        auto *part32 = scratch<float>(Merge);
+        auto *acc = scratch<float>(Numerator);
+        auto *pc = scratch<float>(BandStep) + ((band - 3) % 4) * VectorRows * BlockFloats;
+        wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID4);
+        set_vector_mask(0, Mask);
+        vconv_f162f32(part32, scratch<__fp16>(Partial), 128, 1, 1, 8, 4);
+        if ((band + 1) * Keys < absolute_start + TileTokens)
+            set_flag(PIPE_V, PIPE_MTE2, EVENT_ID4);
+        pipe_barrier(PIPE_V);
+        vmla(acc, part32, pc, 64, 2, 2, 0, 16, 16, 1);
+        vmla(acc + 8, part32 + 8, pc, 64, 2, 2, 0, 16, 16, 1);
+        pipe_barrier(PIPE_V);
+    }
+#ifdef PV8_OVERLAP
+    if ((band + 2) * Keys < absolute_start + TileTokens) {
+        if (upper)
+            set_flag(PIPE_V, PIPE_MTE2, EVENT_ID1);
+        else
+            set_flag(PIPE_V, PIPE_MTE2, EVENT_ID2);
+    }
+#endif
+#ifdef FLAGOS_PAGED_TIMING
+    tick(14);
+    tick(15);
+    if (tile < 6 && head_pair < 4) {
+        auto *dst = reinterpret_cast<__gm__ uint32_t *>(address(workspace) + 22*1024*1024);
+        set_flag(PIPE_V, PIPE_MTE3, EVENT_ID7);
+        wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID7);
+        copy_ubuf_to_gm(dst + ((core * 2 + sub) * 64 + band) * 128,
+                        scratch<uint32_t>(ClockOffset), 0, 1, 16, 0, 0);
+        set_flag(PIPE_MTE3, PIPE_V, EVENT_ID7);
+        wait_flag(PIPE_MTE3, PIPE_V, EVENT_ID7);
+    }
+#endif
+    if ((band + 1) * Keys >= absolute_start + TileTokens)
+        pipe_barrier(PIPE_ALL);
+}
+
+extern "C" [aicore]
+    __attribute__((always_inline)) void _mlir_ciface_flagos_paged_pv_add(Bytes *workspace, int32_t core,
+                                                                         int32_t band, int32_t sub) {
+        auto *storage = paged::slot(address(workspace), core, band);
+        auto *partial = reinterpret_cast<__gm__ __fp16 *>(storage + paged::ResultOffset);
+        auto *part16 = scratch<__fp16>(PvHalf);
+        auto *part32 = scratch<float>(X16);
+        auto *acc = scratch<float>(Numerator);
+        auto *steps = scratch<float>(BandStep) + (band % 4) * VectorRows * BlockFloats;
+        copy_gm_to_ubuf(part16, partial + sub * Channels, 0, 1, Channels * 2 / 32, 0, 0);
+        set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+        wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+        set_vector_mask(0, Mask);
+        vconv_f162f32(part32, part16, 128, 1, 1, 8, 4);
+        pipe_barrier(PIPE_V);
+        vmla(acc, part32, steps, 64, 1, 1, 0, 16, 16, 1);
+        vmla(acc + 64, part32 + 64, steps, 64, 1, 1, 0, 16, 16, 1);
+        pipe_barrier(PIPE_ALL);
+    }
+
+extern "C" [aicore] __attribute__((always_inline)) void _mlir_ciface_flagos_paged_pv_output(
+               FloatView *out, FloatView *flags, Bytes *workspace, int32_t site, int32_t tile,
+               int32_t head_pair, int32_t sub) {
+    auto *mass = scratch<float>(Mass);
+    auto *pattern = scratch<uint32_t>(OrderMask);
+    auto *compact = scratch<float>(PvFloat);
+    set_vector_mask(0, Mask);
+    vmuls(compact, mass, 1.f / 127.f, 1, 1, 1, 8, 8);
+    pipe_barrier(PIPE_V);
+    vbrcb(reinterpret_cast<__ubuf__ uint32_t *>(mass), reinterpret_cast<__ubuf__ uint32_t *>(compact), 1, 8,
+          8);
+    pipe_barrier(PIPE_V);
+    auto *bits = scratch<uint8_t>(Raw);
+    set_vector_mask(0, Mask);
+    vector_dup(pattern, uint32_t{0x01010101}, 1, 1, 1, 8, 0);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(0, 0);
+    vreducev2(reinterpret_cast<__ubuf__ uint32_t *>(compact), reinterpret_cast<__ubuf__ uint32_t *>(mass),
+              pattern, VectorRows / BlockFloats, 1, 0, 8, 0);
+    pipe_barrier(PIPE_V);
+    set_vector_mask(0, Mask);
+    vcmpvs_ge(bits, compact, static_cast<float>(MinMass), 1, 1, 1, 1, 8);
+    vcmpvs_le(bits + BlockBytes, compact, static_cast<float>(MaxMass), 1, 1, 1, 1, 8);
+    vmaxs(mass, mass, static_cast<float>(MinMass), VectorRows * BlockFloats / FloatLanes, 1, 1, 8, 8, false,
+          false);
+    set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+    wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+    const int task = head_pair * (paged::QueryTokens / TileTokens) + tile;
+    auto *global_flags = reinterpret_cast<__gm__ int32_t *>(address(flags));
+    copy_ubuf_to_gm(global_flags + task * 32 + sub * 16, bits, 0, 1, 2, 0, 0);
+    if (site == 0 && tile == 3 && head_pair == 4) {
+        auto *probe = address(workspace) + paged::WorkspaceBytes + sub * VectorRows * BlockBytes;
+        copy_ubuf_to_gm(reinterpret_cast<__gm__ float *>(probe), mass, 0, 1, VectorRows, 0, 0);
+    }
+
+    auto *acc = scratch<float>(Numerator);
+    set_vector_mask(0, Mask);
+    auto *scale = scratch<float>(ValueScale);
+    vmul(acc, acc, scale, VectorRows, 1, 1, 1, DimBlocks, DimBlocks, 0);
+    vmul(acc + FloatLanes, acc + FloatLanes, scale + FloatLanes, VectorRows, 1, 1, 1, DimBlocks, DimBlocks,
+         0);
+    pipe_barrier(PIPE_V);
+    vdiv(acc, acc, mass, VectorRows, 1, 1, 0, DimBlocks, DimBlocks, 1);
+    vdiv(acc + FloatLanes, acc + FloatLanes, mass, VectorRows, 1, 1, 0, DimBlocks, DimBlocks, 1);
+    auto *bf16 = scratch<__bf16>(PvHalf);
+    pipe_barrier(PIPE_V);
+    auto *restore = scratch<float>(QueryStage);
+    vadd(acc, acc, restore, VectorRows, 1, 1, 1, DimBlocks, DimBlocks, 0);
+    vadd(acc + FloatLanes, acc + FloatLanes, restore + FloatLanes, VectorRows, 1, 1, 1, DimBlocks, DimBlocks, 0);
+    pipe_barrier(PIPE_V);
+    vconv_f322bf16r(bf16, acc, Channels / FloatLanes, 1, 1, 4, 8);
+    set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+    wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+    const int first = (tile * TileTokens + sub * HalfRows) * Heads + head_pair * 2;
+    auto *output = reinterpret_cast<__gm__ __bf16 *>(address(out)) + first * Dim;
+    copy_ubuf_to_gm(output, bf16, 0, HalfRows, 2 * Dim * sizeof(__bf16) / BlockBytes, 0,
+                    (Heads - 2) * Dim * sizeof(__bf16) / BlockBytes);
+    pipe_barrier(PIPE_ALL);
+}

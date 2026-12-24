@@ -1,0 +1,77 @@
+diff --git a/research/ascend_910c/c8_orbit/candidate/c8_paged_int8_pv_cube.cce b/research/ascend_910c/c8_orbit/candidate/c8_paged_int8_pv_cube.cce
+index e090eb8..7b241b7 100644
+--- a/research/ascend_910c/c8_orbit/candidate/c8_paged_int8_pv_cube.cce
++++ b/research/ascend_910c/c8_orbit/candidate/c8_paged_int8_pv_cube.cce
+@@ -205,11 +205,11 @@ namespace {
+
+     [aicore] __attribute__((always_inline)) void fused_stripe(
+         __gm__ paged::Score *score, __gm__ int8_t *key, __gm__ int8_t *p, __gm__ int8_t *v, int i, bool first,
+-        bool init, bool last, __gm__ int8_t *bias, int head) {
++        bool init, bool last, __gm__ int8_t *bias, int slot_id, bool seed) {
+         const int off = (i & 1) * Stripe;
+-        auto *kt = reinterpret_cast<__cbuf__ int8_t *>((first ? 262144 + head * 65536 : LocalK) + i * Stripe);
++        auto *kt = reinterpret_cast<__cbuf__ int8_t *>((slot_id < 2 ? 262144 + slot_id * 65536 : LocalK) + i * Stripe);
+         auto *pt = reinterpret_cast<__cbuf__ int8_t *>(LocalP + i * Stripe);
+-        auto *vt = reinterpret_cast<__cbuf__ int8_t *>((first ? 393216 + head * 65536 : LocalV) + i * Stripe);
++        auto *vt = reinterpret_cast<__cbuf__ int8_t *>((slot_id < 2 ? 393216 + slot_id * 65536 : LocalV) + i * Stripe);
+         auto *q0 = reinterpret_cast<__ca__ int8_t *>(0);
+         auto *p0 = reinterpret_cast<__ca__ int8_t *>(32768 + off);
+         auto *k0 = reinterpret_cast<__cb__ int8_t *>(off);
+@@ -219,12 +219,12 @@ namespace {
+         // The first accesses of each band wait for the corresponding L1 slot to be free.
+         if (!first && i == 0)
+             wait_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID4);
+-        if (!first)
++        if (seed || slot_id >= 2)
+             copy_gm_to_cbuf(kt, reinterpret_cast<__gm__ uint64_t *>(key + i * 128 * 32), 0, 4, 128, 384, 0,
+                         (pad_t)0);
+         set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+         copy_gm_to_cbuf_multi_nd2nz_b8(pt, p + i * Stripe, 0, 8, 16, 128, 16 * 128, 128, 16, 1, 2048);
+-        if (!first)
++        if (seed || slot_id >= 2)
+             copy_gm_to_cbuf(vt, reinterpret_cast<__gm__ uint64_t *>(v + i * 128 * 32), 0, 4, 128, 384, 0,
+                         (pad_t)0);
+         set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID1);
+@@ -301,20 +301,6 @@ extern "C" [aicore]
+         }
+ #endif
+         bool first = band == 3 + PV_FIRST;
+-        if (first && seed) {
+-#pragma unroll
+-            for (int h=0; h<2; ++h) {
+-#pragma unroll
+-                for (int t=0; t<4; ++t) {
+-                    const int off = h*65536 + t*Stripe;
+-                    const int src = (h-kvhead)*65536 + t*128*32;
+-                    copy_gm_to_cbuf(reinterpret_cast<__cbuf__ int8_t *>(262144+off),
+-                                    reinterpret_cast<__gm__ uint64_t *>(k+src),0,4,128,384,0,(pad_t)0);
+-                    copy_gm_to_cbuf(reinterpret_cast<__cbuf__ int8_t *>(393216+off),
+-                                    reinterpret_cast<__gm__ uint64_t *>(v+src),0,4,128,384,0,(pad_t)0);
+-                }
+-            }
+-        }
+         bool last = (band + 1) * LD >= visible;
+ #ifdef PV_INNER_FLOAT
+         auto *hv = reinterpret_cast<__gm__ __fp16 *>(
+@@ -332,7 +318,7 @@ extern "C" [aicore]
+ #else
+ #pragma unroll
+         for (int i = 0; i < 4; ++i) {
+-            fused_stripe(score, k, prob, v, i, first, i == 0, last, bias, kvhead);
++            fused_stripe(score, k, prob, v, i, first, i == 0, last, bias, band - (3 + PV_FIRST), seed);
+         }
+         set_flag(PIPE_M, PIPE_FIX, EVENT_ID1);
+         wait_flag(PIPE_M, PIPE_FIX, EVENT_ID1);
+diff --git a/research/ascend_910c/c8_orbit/candidate/lower_c8_paged_int8_pv.py b/research/ascend_910c/c8_orbit/candidate/lower_c8_paged_int8_pv.py
+index d398408..a7d1dff 100644
+--- a/research/ascend_910c/c8_orbit/candidate/lower_c8_paged_int8_pv.py
++++ b/research/ascend_910c/c8_orbit/candidate/lower_c8_paged_int8_pv.py
+@@ -204,7 +204,7 @@ def per_tile(cube):
+     if cube:
+         start = "%previous = arith.subi %band, %three : i32\n"
+         prior = run_pv(True, "%previous").split("func.call")[0]
+-        start += ("%zw_first = arith.cmpi slt, %launch_id, %sites : i32\n"
++        start += ("%zw_local = arith.remsi %launch_id, %tasks_per_kv : i32\n%zw_first = arith.cmpi slt, %zw_local, %sites : i32\n"
+                   "%zw_mark = arith.addi %site, %sites : i32\n"
+                   "%zw_core = arith.select %zw_first, %zw_mark, %site : i32\n")
+         mixed = call(

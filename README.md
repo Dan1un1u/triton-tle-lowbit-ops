@@ -1,5 +1,7 @@
 # Triton-TLE 低比特算子
 
+**910C Prefill Attention 开发**　从 [Orbit 融合版交接手册](research/ascend_910c/c8_orbit/README.md) 开始。使用 reproduce 复现封存版本，使用 develop 对照自己的候选。下方生产 C8 复跑仍保留。
+
 当前开发以 Qwen3-30B-A3B-Instruct-2507 的 W8A8 和 32K 推理为模型用例。 [当前量化合同](docs/qwen3-w8a8-contract.md) · [项目协作手册](docs/project-workflow.md)
 
 五芯基线的 Git 恢复点、五个通用算子的开发入口和当前协作顺序见[项目整合清单](docs/integration-start.md)。
