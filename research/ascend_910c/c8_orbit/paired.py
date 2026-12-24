@@ -17,7 +17,27 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def stage(config, panel, board):
+def verify(data, panel, mode, proofs):
+    assert mode in ("reproduce", "develop")
+    original = BASE if mode == "reproduce" else CAND
+    candidate = digest(panel / "input/var1.o")
+    assert data["sha256"]["var0"] == digest(panel / "input/var0.o") == original
+    assert data["sha256"]["var1"] == candidate
+    if mode == "reproduce":
+        assert candidate == CAND
+    elif candidate == original:
+        raise ValueError("Unchanged kernel. Edit candidate/ or use reproduce.")
+    for rank in (0, 1):
+        check = json.loads((proofs / f"graph68-r{rank}.json").read_text())
+        assert check["rank"] == rank and check["sha"] == candidate
+        assert check["context"] == 32768 and check["elements"] == 8192 * 16 * 128
+        assert 0 <= check["l2"] < 0.01 and check["panel"] == digest(
+            panel / "report.json"
+        )
+    return original, candidate
+
+
+def stage(config, panel, board, mode, proofs):
     source = config.parent
     original = source.parent.parent
     cfg = json.loads(config.read_text())
@@ -27,8 +47,7 @@ def stage(config, panel, board):
     assert set(data["ranks"]) == {"0", "1"}
     assert cfg["calls_expected"]["guard"] == {"control16": 24, "pv16": 12, "mix16": 108}
     assert cfg["mass_limits"]["wide"]["sha"] == digest(source / "mix16.o") == BASE
-    assert data["sha256"]["var0"] == BASE
-    assert data["sha256"]["var1"] == digest(panel / "input/var1.o") == CAND
+    baseline, candidate = verify(data, panel, mode, proofs)
     for rank, r in data["ranks"].items():
         for name in ("normal", "stress", "boundary"):
             x, y = (r[name][k] for k in ("var0", "var1"))
@@ -61,13 +80,21 @@ def stage(config, panel, board):
         f"ASCEND_VISIBLE_DEVICES={2 * board},{2 * board + 1} "
         in (out / "run.sh").read_text()
     )
+    if mode == "develop":
+        shutil.copyfile(panel / "input/var0.o", out / "mix16.o")
+        for entry in cfg["fusion_policy"]["series"].values():
+            assert entry["binary"] == "mix16" and entry["sha"] == BASE
+            entry["sha"] = baseline
+        cfg["mass_limits"]["wide"]["sha"] = baseline
     shutil.copyfile(panel / "input/var1.o", out / "mixZ16.o")
+    assert digest(out / "mix16.o") == baseline and digest(out / "mixZ16.o") == candidate
     cfg["fusion_policy"]["buffers"]["mixZ16"] = "prefix"
     cfg["schedule_ab"] = dict(
         parent=digest(config),
         panel=digest(panel / "report.json"),
-        candidate=CAND,
-        original=BASE,
+        candidate=candidate,
+        original=baseline,
+        workflow=mode,
         board=board,
         mode="bound-schedule-only",
     )
@@ -184,5 +211,13 @@ if __name__ == "__main__":
     cli.add_argument("config", type=Path)
     cli.add_argument("panel", type=Path)
     cli.add_argument("board", type=int)
+    cli.add_argument("mode", choices=["reproduce", "develop"])
+    cli.add_argument("proofs", type=Path)
     opt = cli.parse_args()
-    stage(opt.config.resolve(strict=True), opt.panel.resolve(strict=True), opt.board)
+    stage(
+        opt.config.resolve(strict=True),
+        opt.panel.resolve(strict=True),
+        opt.board,
+        opt.mode,
+        opt.proofs,
+    )

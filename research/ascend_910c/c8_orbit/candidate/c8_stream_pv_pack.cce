@@ -1,0 +1,18 @@
+#include <cce_aicore_intrinsics.h>
+#include <stdint.h>
+
+// One transfer is 16 query rows by 512 keys. Four transfers form a Vector tile.
+namespace {
+constexpr int Rows = 16;
+constexpr int Keys = 512;
+constexpr int FloatLanes = 64;
+constexpr int Elements = Rows * Keys;
+constexpr int BlockBytes = 32;
+constexpr uint64_t Mask = ~uint64_t{0};
+constexpr int Raw = 0;
+template <typename T>
+[aicore] __attribute__((always_inline)) __ubuf__ T *scratch(int offset) {
+    return reinterpret_cast<__ubuf__ T *>(offset);
+}
+
+} // namespace

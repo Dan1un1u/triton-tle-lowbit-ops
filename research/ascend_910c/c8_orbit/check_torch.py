@@ -1,6 +1,7 @@
 """Full two-rank Orbit reference on normal no-rejection replay fixtures (CPU)."""
 
 from pathlib import Path
+import hashlib
 import sys
 import json
 import torch
@@ -46,6 +47,7 @@ def check(folder, rank, name):
     print(
         json.dumps(
             dict(
+                panel=hashlib.sha256((folder / "report.json").read_bytes()).hexdigest(),
                 rank=rank,
                 context=ctx,
                 l2=l2,

@@ -102,13 +102,46 @@ def trim(x):
     )
 
 
+FILES = (
+    "c8_band_pv_cube.cce",
+    "c8_inner_float_control.cce",
+    "c8_paged_int8_pv_cube.cce",
+    "c8_paged_int8_pv_layout.h",
+    "c8_paged_int8_pv_vector.cce",
+    "c8_stream_pv_pack.cce",
+    "lower_c8_paged_int8_pv.py",
+)
+
+
+def copy_candidate(dst):
+    import shutil
+
+    folder = Path(__file__).parent / "candidate"
+    for name in FILES:
+        if not (dst / name).is_file():
+            raise FileNotFoundError(name)
+        shutil.copyfile(folder / name, dst / name)
+
+
 def install(folder):
     screen = Path(folder) / "screen.py"
     screen.write_text(
         once(
             screen.read_text(),
             'token in {"compact","writefirst"',
-            'token in {"zwlag","zwboth","zwkv","zwtrim","zwall","zw68","stock68","compact","writefirst"',
+            'token in {"zwlag","zwboth","zwkv","zwtrim","zwall","zw68","stock68","workspace","compact","writefirst"',
+        )
+    )
+    screen.write_text(
+        once(
+            screen.read_text(),
+            "    variants.apply(src, name)",
+            """
+    if name.endswith("+workspace"):
+        from zw_schedule import copy_candidate
+        copy_candidate(src)
+    else:
+        variants.apply(src, name)""",
         )
     )
     path = Path(folder) / "variants.py"

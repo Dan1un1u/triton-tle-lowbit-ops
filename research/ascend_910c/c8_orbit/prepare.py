@@ -17,6 +17,8 @@ def prepare(root):
         subprocess.run(
             [
                 "git",
+                "-c",
+                "core.autocrlf=false",
                 "archive",
                 "--format=zip",
                 PIN,

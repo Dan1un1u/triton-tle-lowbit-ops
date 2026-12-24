@@ -2,3 +2,4 @@
 *.mlir text eol=lf
 *.cce text eol=lf
 *.sh text eol=lf
+*.h text eol=lf

@@ -1,0 +1,62 @@
+// Matched control only. The same QK handoff and three live slots are retained.
+// 128x128 FP16 P and V use 32 KiB each. Keep two copies in L1, one in
+// L0A and L0B, with an extra L0B pair for INT8 K. Keep Q resident in L0A.
+// The integer path fits twice as many P/V fragments in L0. That is an actual
+// property of this tiling, so this ablation compares paths, not peak FLOPS.
+namespace {
+[aicore] __attribute__((always_inline)) void float_stripe(
+        __gm__ paged::Score *score, __gm__ int8_t *key,
+        __gm__ uint16_t *prob, __gm__ __fp16 *value,
+        int i, bool first, bool last) {
+    const int index = i & 1;
+    auto *kt = reinterpret_cast<__cbuf__ int8_t *>(LocalK + i * Stripe);
+    auto *pt = reinterpret_cast<__cbuf__ uint16_t *>(LocalP + index * Stripe * 2);
+    auto *vt = reinterpret_cast<__cbuf__ __fp16 *>(LocalV + index * Stripe * 2);
+    auto *q0 = reinterpret_cast<__ca__ int8_t *>(0);
+    auto *p0 = reinterpret_cast<__ca__ __fp16 *>(32768);
+    auto *k0 = reinterpret_cast<__cb__ int8_t *>(index * Stripe);
+    auto *v0 = reinterpret_cast<__cb__ __fp16 *>(32768);
+    auto *z = reinterpret_cast<__cc__ int32_t *>(0);
+    auto *acc = reinterpret_cast<__cc__ float *>(65536);
+
+    if (!first || i >= 2) {
+        if (index == 0) wait_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID2);
+        else wait_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID3);
+    }
+    copy_gm_to_cbuf(kt, reinterpret_cast<__gm__ uint64_t *>(key + i * 128 * 32),
+                    0, 4, 128, 384, 0, (pad_t)0);
+    set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+    copy_gm_to_cbuf_multi_nd2nz_b16(pt, prob + i * Stripe, 0, 8, 16, 128, 16 * 128, 128, 16, 1, 2048);
+    copy_gm_to_cbuf(vt, reinterpret_cast<__gm__ uint64_t *>(value + i * Stripe),
+                    0, 1, 1024, 0, 0, (pad_t)0);
+    set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID1);
+    wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);
+    // K[i-2] was consumed before PV[i-2], whose release was consumed at i-1.
+    load_cbuf_to_cb(k0, kt, 0, 32, 1, 0, 0, 0, inc);
+    set_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+    wait_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID1);
+    if (!first || i != 0) wait_flag(PIPE_M, PIPE_MTE1, EVENT_ID2);
+    load_cbuf_to_ca(p0, reinterpret_cast<__cbuf__ __fp16 *>(pt), 0, 64, 1, 0, 0, 0, inc);
+#pragma unroll
+    for (int j = 0; j < 8; ++j)
+        load_cbuf_to_cb(v0 + j * 256, vt + j * 2048, 0, 8, 1, 7, 0, true, inc);
+    set_flag(PIPE_MTE1, PIPE_M, EVENT_ID1);
+    if (!last || i < 2) {
+        if (index == 0) set_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID2);
+        else set_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID3);
+    }
+    wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID0);
+    if (!first || i > 0) wait_flag(PIPE_FIX, PIPE_M, EVENT_ID0);
+    mad(z, q0, k0, 128, 128, 128, 0, false, false, true);
+    set_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
+    wait_flag(PIPE_M, PIPE_FIX, EVENT_ID0);
+    copy_matrix_cc_to_gm(score + i * Stripe, z, 0, 128, 128, 128, 128,
+                         0, ScoreMode, 0, false, true);
+    if (!last || i < 3) set_flag(PIPE_FIX, PIPE_M, EVENT_ID0);
+
+    wait_flag(PIPE_MTE1, PIPE_M, EVENT_ID1);
+    if (!first && i == 0) wait_flag(PIPE_FIX, PIPE_M, EVENT_ID1);
+    mad(acc, p0, v0, 128, 128, 128, 0, false, false, i == 0);
+    if (!last || i < 3) set_flag(PIPE_M, PIPE_MTE1, EVENT_ID2);
+}
+} // namespace

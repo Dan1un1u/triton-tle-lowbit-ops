@@ -6,6 +6,12 @@ umask 077
 I=$(dirname "$(realpath "$0")")
 F="$R/src/research/pv_quant/fusion910c"
 export PYTHONDONTWRITEBYTECODE=1
+unset PYTHONOPTIMIZE C8_PVRW_WORK
+mode=${1:-reproduce}
+if [[ $mode == bound ]]; then mode=reproduce; fi
+if [[ $mode == develop ]]; then
+    cp -r "$I/candidate" "$F/candidate"
+fi
 [[ "$BOARD" =~ ^[0-7]$ && "$(cut -d: -f1 "$P/board")" == "$BOARD" ]]
 if [[ ! -e $F/zw_schedule.py ]]; then
     cp "$I/zw_schedule.py" "$F/"
@@ -32,7 +38,7 @@ screen() {
             -n 12 python3 -B /check.py /proof "$rank" "$candidate" | tee "$R/$tag-r$rank.json"
     done
 }
-case "${1:-}" in
+case "$mode" in
     ablation)
         for n in 32768 24576 16384; do
             u=wide+$base
@@ -40,13 +46,17 @@ case "${1:-}" in
             screen "$n" "graph$n" 90 var3 "$u" "$u+zwboth" "$u+zwtrim" "$u+zwall"
         done
         ;;
-    bound)
-        screen 32768 graph68 96 var1 "wide+$base+stock68" "wide+$base+zw68"
-        root=$(python3 "$I/paired.py" "$(cat "$P/prepare_bound_timing.path")" "$panel" "$BOARD")
+    reproduce|develop)
+        if [[ $mode == reproduce ]]; then
+            screen 32768 graph68 96 var1 "wide+$base+stock68" "wide+$base+zw68"
+        else
+            screen 32768 graph68 96 var1 "wide+$base+zw68" "wide+$base+workspace"
+        fi
+        root=$(python3 "$I/paired.py" "$(cat "$P/prepare_bound_timing.path")" "$panel" "$BOARD" "$mode" "$R")
         echo "$root" > "$R/paired.path"
         model="$root/c8-decode-host-compat-v2"
         bash "$model/w8a8-input/run.sh" "$root"
         python3 "$I/summary.py" paired "$model/w8a8/paired/c8-result.json" > "$R/paired.json"
         ;;
-    *) echo "Choose ablation or bound" >&2; exit 2 ;;
+    *) echo "Choose reproduce, develop or ablation" >&2; exit 2 ;;
 esac
