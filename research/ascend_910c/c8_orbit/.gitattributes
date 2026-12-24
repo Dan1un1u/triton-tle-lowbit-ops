@@ -1,0 +1,3 @@
+*.py text eol=lf
+*.mlir text eol=lf
+*.cce text eol=lf
