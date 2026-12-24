@@ -352,18 +352,19 @@ def _both(
     if HALF_TAIL:  # noqa: SIM102 - drop unused FP16 I/O at compile time
         if (idx < 2) | (idx >= tl.num_programs(2) - 64 - HALF_TAIL + 1):
             tl.store(ve + dst, vf)
-    vsum = tl.sum(val.to(tl.int32), axis=1)
-    bias0 = vsum * 128
-    if DEBIAS:
-        # Subtract 1/4 of the known column offset, rounded once per page.
-        u = (c * 5) & 15
-        if DEBIAS == 14:
-            delta = tl.where((u < 2) | (u >= 14), 16 * u - 120, 14 * u - 105)
-        else:
-            delta = 16 * u - 120
-        offset = tl.sum(val.to(tl.int32) * delta[None, :], axis=1)
-        bias0 -= (offset + 511 + ((offset >> 10) & 1)) >> 10
-    tl.store(bias + h * 128 + r, bias0)
+    if bias is not None:
+        vsum = tl.sum(val.to(tl.int32), axis=1)
+        bias0 = vsum * 128
+        if DEBIAS:
+            # Subtract 1/4 of the known column offset, rounded once per page.
+            u = (c * 5) & 15
+            if DEBIAS == 14:
+                delta = tl.where((u < 2) | (u >= 14), 16 * u - 120, 14 * u - 105)
+            else:
+                delta = 16 * u - 120
+            offset = tl.sum(val.to(tl.int32) * delta[None, :], axis=1)
+            bias0 -= (offset + 511 + ((offset >> 10) & 1)) >> 10
+        tl.store(bias + h * 128 + r, bias0)
     kscale = tl.load(ks + page * SKS + r * 2 + group, valid, -1.0)
     vscale = tl.load(vs + page * SVS + r * 2 + group, valid, 0.0)
     tl.store(oks + h * 128 + r, kscale)
@@ -447,7 +448,7 @@ class OnlinePV:
         p = self.plan
         fused_stage(
             self.o,
-            self.sums,
+            None if p.phase == 0 and hasattr(self.o, "direct_meta") else self.sums,
             self.edge,
             p.suffix,
             self.partials,

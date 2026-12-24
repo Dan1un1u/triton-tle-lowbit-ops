@@ -10,10 +10,17 @@ from statistics import median
 from pv_policy import CONTEXTS, resolve
 
 ARMS = ("frozen", "full_select", "full_direct", "full_center")
+SIGNED_ARMS = (
+    "full_select",
+    "full_direct",
+    "full_center",
+    "full_direct127",
+    "full_center127",
+)
 TIMES = ("prefill_s", "decode_s", "wall_s")
 
 
-def read(path, native, timed, reverse=False):
+def read(path, native, timed, reverse=False, *, signed=False):
     r = json.loads((Path(path) / "requests.json").read_text())
     assert (
         r["completed"]
@@ -38,11 +45,15 @@ def read(path, native, timed, reverse=False):
         assert r["attention"] == "prefill-decode"
     if timed:
         if not native:
-            assert r["order_design"] == "williams4"
+            assert r["order_design"] == ("williams5" if signed else "williams4")
     else:
         assert r["forced_tokens"] == 0
     arms = ("w8a8",) if native else ARMS
     count = 8 if timed else 32
+    if signed:
+        assert not native and not reverse
+        arms = SIGNED_ARMS
+        count = 10 if timed else 16
     rows = {a: [] for a in arms}
     seen = {}
     for i, row in enumerate(r["samples"]):
@@ -50,7 +61,10 @@ def read(path, native, timed, reverse=False):
         assert a in rows
         case = i // len(arms)
         assert len(rows[a]) == case
-        if timed and not native:
+        if timed and signed:
+            order = [arms[(j + case) % 5] for j in (0, 1, 4, 2, 3)]
+            assert a == (order if case < 5 else order[::-1])[i % 5]
+        elif timed and not native:
             order = (ARMS[0], *ARMS[:0:-1]) if reverse else ARMS
             assert a == order[((0, 1, 3, 2)[i % 4] + case) % 4]
         assert sorted(w["rank"] for w in row["workers"]) == [0, 1]
@@ -61,9 +75,9 @@ def read(path, native, timed, reverse=False):
             p = w["pv_trial"]
             assert p["arm"] == a and p["static_calls"] == 0
             assert p["direct"]["writes_per_layer"] == (
-                [4, 127] if a in ARMS[2:] else [0, 0]
+                [4, 127] if a in SIGNED_ARMS[1:] else [0, 0]
             )
-            assert (p["direct"]["nonzero"] > 0) == (a == "full_center")
+            assert (p["direct"]["nonzero"] > 0) == a.startswith("full_center")
             if a != "frozen":
                 assert (
                     p["calls"]
@@ -71,9 +85,7 @@ def read(path, native, timed, reverse=False):
                     == {str(n): 48 for n in CONTEXTS}
                 )
                 assert p["physical"] == Counter(
-                    f"{resolve('select', l, n)}_{n}"
-                    for l in range(48)
-                    for n in CONTEXTS
+                    f"{resolve(a[5:], l, n)}_{n}" for l in range(48) for n in CONTEXTS
                 )
             assert all(
                 z["rerun_tiles"] == 0 for z in w["prefill_domain_guard"].values()
@@ -98,7 +110,7 @@ def read(path, native, timed, reverse=False):
             "medians": {a: [median(x) for x in zip(*s)] for a, s in rows.items()},
             "trajectory": [r["input_token_sha256"], r["output_token_sha256"]],
         }
-    assert len(set(seen.values())) == 32
+    assert len(set(seen.values())) == count
     return {
         "start": r["recall_start"],
         "inputs": hashlib.sha256(json.dumps(seen, sort_keys=True).encode()).hexdigest(),
@@ -133,12 +145,12 @@ def screen(a, b):
     return x
 
 
-def combine(rows):
+def combine(rows, methods="ABCUH"):
     data = {}
     for n in CONTEXTS[1:]:
         sub = [t["metrics"] for t in rows if t["n"] == n]
         stats = {}
-        for arm in "ABCUH":
+        for arm in methods:
             s = [sum(i) for i in zip(*(r[arm] for r in sub))]
             stats[arm] = [
                 math.sqrt(s[i] / s[j]) * 100 for i, j in ((0, 1), (2, 3), (4, 1))

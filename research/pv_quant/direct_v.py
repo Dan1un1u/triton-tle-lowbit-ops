@@ -10,7 +10,7 @@ from qwen3_int8.t150_prefill_attention import _quantize_grouped_rows
 
 from kv_shadow import pinned
 
-ARMS = ("full_direct", "full_center")
+ARMS = ("full_direct", "full_center", "full_direct127", "full_center127")
 PREFILL = {}
 CURRENT = "frozen"
 
@@ -54,7 +54,7 @@ def audit():
     want = [4, 127] if CURRENT in ARMS else [0, 0]
     assert hits.cpu().tolist() == [want] * 48
     nonzero = int(torch.count_nonzero(meta[:, 1]))
-    assert (nonzero > 0) == (CURRENT == "full_center")
+    assert (nonzero > 0) == (CURRENT in ("full_center", "full_center127"))
     if CURRENT in ARMS:
         assert PREFILL == dict.fromkeys(range(48), 4)
     return {"writes_per_layer": want, "nonzero": nonzero}
@@ -147,7 +147,7 @@ def write(layer, key, value, slots, k, v):
     meta, active, flag, hits, partial = state()
     first = False
     if rows == 8192 and CURRENT in ARMS:
-        first = CURRENT == "full_center" and not PREFILL.get(i)
+        first = CURRENT in ("full_center", "full_center127") and not PREFILL.get(i)
         PREFILL[i] = PREFILL.get(i, 0) + 1
     _write[(triton.cdiv(rows * 2, 32),)](
         key,

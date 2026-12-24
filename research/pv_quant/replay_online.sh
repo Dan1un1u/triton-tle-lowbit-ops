@@ -48,6 +48,10 @@ if [[ $action == recall-bf16 || $action == recall ]]; then
     [[ $PV_RECALL_SUITE =~ ^[0-8]$ ]]
     cases=24
     if [[ $PV_RECALL_SUITE != 0 ]]; then cases=32; fi
+    if [[ -n ${PV_RECALL_PART:-} ]]; then
+        [[ $action == recall && $PV_RECALL_SUITE =~ ^[78]$ && $PV_RECALL_PART =~ ^[01]$ ]]
+        cases=16
+    fi
     if [[ $action == recall-bf16 ]]; then
         action=bf16; set -- "$cases"
     else

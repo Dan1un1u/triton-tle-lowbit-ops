@@ -21,7 +21,7 @@ from verify_online import reference
 
 
 @torch.inference_mode()
-def check(rank, lid):
+def check(rank, lid, signed=False):
     n = 32768
     o = Replay(n, rank, lid)
     d = o.d
@@ -36,11 +36,12 @@ def check(rank, lid):
     table = phys.int()[None, :]
     slots = (phys[:, None] * 128 + torch.arange(128, device="cuda")).flatten()
     q = NS(codes=o.q, scales=o.qs, bits=8)
-    for arm in ("full_select", "full_direct", "full_center"):
+    trials = direct_v.ARMS if signed else ("full_direct", "full_center")
+    for arm in ("full_select", *trials):
         rt.begin(arm)
         direct_v.begin(arm)
         static = arm in direct_v.ARMS
-        center = c if arm == "full_center" else torch.zeros_like(c)
+        center = c if arm in ("full_center", "full_center127") else torch.zeros_like(c)
         kc, vc, ks, vs = [torch.empty_like(t) for t in o.raw]
         k = NS(codes=kc, scales=ks, bits=8)
         v = TransposedValuePages(vc.permute(0, 3, 1, 2), vs)
@@ -75,7 +76,7 @@ def check(rank, lid):
             resources=res,
         )
         assert not res["tile_domain_check"]["rerun_tiles"]
-        plan = PLANS[resolve("select", lid, n)]
+        plan = PLANS[resolve(arm.removeprefix("full_"), lid, n)]
         ref, ideal = reference(
             o, plan, static_v=(orig.cuda().float(), sv, center) if static else None
         )
@@ -137,11 +138,12 @@ def check(rank, lid):
 if __name__ == "__main__":
     torch.backends.cuda.matmul.allow_tf32 = False
     with torch.cuda.stream(torch.cuda.Stream()):
-        for spec in sys.argv[1:]:
+        signed = sys.argv[1] == "--signed"
+        for spec in sys.argv[2 if signed else 1 :]:
             rank, lid = map(int, spec.split(","))
             direct_v.state.cache_clear()
             with (
                 patch.object(direct_v, "pinned", return_value=tables("/kv", rank)),
                 patch.object(torch.distributed, "get_rank", return_value=rank),
             ):
-                check(rank, lid)
+                check(rank, lid, signed)

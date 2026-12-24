@@ -54,7 +54,7 @@ def inputs(n, rank, layer, pinned=None):
     )
 
 
-def sample(n, rank, layer, pinned=None, diagnose=False):
+def sample(n, rank, layer, pinned=None, diagnose=False, signed=False):
     tier = resolve("select", layer, n)
     if tier == "fast":
         return
@@ -67,6 +67,8 @@ def sample(n, rank, layer, pinned=None, diagnose=False):
     offset = (torch.arange(128, device="cuda") * 5 % 16).float() * 16 + 8
     metrics = {}
     methods = "ABCDEG" if pinned is None else "ABC"
+    if signed:
+        methods = "ABCFEX"
     if diagnose:
         # U is a hypothetical wide centered operand, not an INT8 candidate.
         # H only uses prefix extrema already available to causal inference.
@@ -89,7 +91,7 @@ def sample(n, rank, layer, pinned=None, diagnose=False):
         factor = w.sum(-1, keepdim=True).clamp_min(1e-30) / 1024
         edge_p = (w / factor).half().float().transpose(0, 1)
         for name in methods:
-            c = center[g] if name in "CDEU" else 0
+            c = center[g] if name in "CDEUX" else 0
             if name == "H":
                 c = bounded[g]
             sv = scale[g] if name not in "AG" else 1
@@ -100,11 +102,11 @@ def sample(n, rank, layer, pinned=None, diagnose=False):
                 z = w * vs
             else:
                 edge = (codes[:, g] - c).reshape(-1, 128, 128)
-                vc = edge if name == "U" else edge.clamp(-128, 127)
+                vc = edge if name in "UX" else edge.clamp(-128, 127)
                 z = w
             f = torch.bmm(edge_p, edge.half().float()).transpose(0, 1) * factor
             peak = z.amax(-1, keepdim=True).clamp_min(1e-30)
-            levels = 127 if name in "EG" else 255
+            levels = 127 if name in "EGFX" else 255
             if name in "ABCUH":
                 p = ((z * (65280 / peak) + offset).round() / 256).floor().clamp(0, 255)
                 correction = ((offset - 128) @ vc / 1024).round()
@@ -146,7 +148,7 @@ if __name__ == "__main__":
         from transfer_calibration import run
 
         run()
-    elif sys.argv[1] in ("pinned", "residual"):
+    elif sys.argv[1] in ("pinned", "residual", "signed"):
         from kv_910 import tables
 
         scales = [tables("/kv", rank)[1] for rank in range(2)]
@@ -154,7 +156,12 @@ if __name__ == "__main__":
             for layer in range(48):
                 for rank in (0, 1):
                     sample(
-                        n, rank, layer, scales[rank][layer], sys.argv[1] == "residual"
+                        n,
+                        rank,
+                        layer,
+                        scales[rank][layer],
+                        sys.argv[1] == "residual",
+                        sys.argv[1] == "signed",
                     )
     elif sys.argv[1] == "screen":
         for n in map(int, sys.argv[2:]):

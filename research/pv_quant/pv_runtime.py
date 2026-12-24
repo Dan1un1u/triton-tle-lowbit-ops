@@ -153,7 +153,7 @@ def dispatch(q, k, v, table, **kw):
     HITS[f"{tier}_{ctx}"] += 1
     o = Data(q, k, v, table, ctx, scale)
     static_v = None
-    if ARM in ("full_direct", "full_center"):
+    if ARM in ("full_direct", "full_center", "full_direct127", "full_center127"):
         import direct_v
 
         assert direct_v.PREFILL[layer_index] == ctx // 8192 and o.transposed

@@ -1,0 +1,23 @@
+{
+  "timing": "pvnext-gfowz64c-ab",
+  "parts": [
+    "pvnext-epb2p26j-ab",
+    "pvnext-yk7wg2e7-ab",
+    "pvnext-tldj3tes-ab",
+    "pvnext-mhkvcmvv-ab"
+  ],
+  "native": [
+    "pvnative-gjsxtjdt-w8",
+    "pvnative-twqvtoow-w8"
+  ],
+  "checks": [
+    "signedV1/direct1.log",
+    "signedV1/direct2.log"
+  ],
+  "screen": [
+    "signedV1/signed1.log",
+    "signedV1/signed2.log"
+  ],
+  "bench": "signedBench3/bench.log",
+  "elf": "signedV1/elf.json"
+}

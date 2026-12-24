@@ -17,7 +17,14 @@ def edit(name, changes):
 
 
 arms = sys.argv[1].split(",")
-assert arms[0] == "frozen" and len(arms) >= 2
+signed_trial = arms == [
+    "full_select",
+    "full_direct",
+    "full_center",
+    "full_direct127",
+    "full_center127",
+]
+assert (arms[0] == "frozen" and len(arms) >= 2) or signed_trial
 projected = ""
 if any(a in ("full_ak", "full_av", "full_akv") for a in arms):
     projected = " projected=(query[:n], getattr(self, '_pvk', None), getattr(self, '_pvv', None)),"
@@ -39,7 +46,8 @@ edit(
         ),
         (
             "candidate = specialized_prefill(grouped_query, k_cache, v_cache, meta.block_table,",
-            "candidate = specialized_prefill(grouped_query, k_cache, v_cache, meta.block_table, source_layer=layer.layer_name," + projected,
+            "candidate = specialized_prefill(grouped_query, k_cache, v_cache, meta.block_table, source_layer=layer.layer_name,"
+            + projected,
         ),
     ],
 )
@@ -75,12 +83,27 @@ edit(
             """    report["arm_medians"] = {
         arm:{key:statistics.median(row[key] for row in report['samples'] if row['arm']==arm) for key in METRICS}
         for arm in arms}
-    report["median"]=report["arm_medians"]["frozen"]""",
+    report["median"]=report["arm_medians"][arms[0]]""",
         ),
     ],
 )
 
-if os.environ.get("PV_WILLIAMS") == "1":
+if signed_trial and os.environ.get("PV_WILLIAMS") == "1":
+    assert not os.environ.get("PV_DIAGNOSTIC") and not os.environ.get("PV_RECALL")
+    edit(
+        "bench_vllm_graph_32k.py",
+        [
+            (
+                "            order=arms if index//len(arms)%2==0 else arms[::-1]",
+                """            assert args.repeats % 50 == 0
+            report["order_design"]="williams5"
+            shift=index//5
+            order=[arms[(i+shift)%5] for i in (0,1,4,2,3)]
+            if shift%10>=5: order.reverse()""",
+            )
+        ],
+    )
+elif os.environ.get("PV_WILLIAMS") == "1":
     assert len(arms) == 4 and len(set(arms)) == 4
     assert not os.environ.get("PV_DIAGNOSTIC") and not os.environ.get("PV_RECALL")
     edit(

@@ -184,5 +184,9 @@ def inject(path, bf16):
             "Expected 0 for initial, 1-3 for original holdout, 4-6 for window holdout, 7-8 for direct V"
         )
     block = (24 + 32 * (split - 1), 32) if split else (0, REQUESTS)
+    if "PV_RECALL_PART" in os.environ:
+        part = int(os.environ["PV_RECALL_PART"])
+        assert split in (7, 8) and part in (0, 1) and not bf16
+        block = (block[0] + 16 * part, 16)
     rep("__RECALL_RANGE__", repr(block))
     target.write_text(s)
