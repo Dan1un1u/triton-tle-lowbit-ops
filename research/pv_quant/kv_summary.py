@@ -46,7 +46,7 @@ def aggregate(screen):
     }
 
 
-def collect(path, both, timing=False):
+def collect(path, both, timing=False, vonly=False):
     data = json.loads(Path(path).read_text())
     assert data["completed"] and data["effective_graph"] == "FULL_DECODE_ONLY"
     assert data["options"]["tensor_parallel_size"] == 2
@@ -56,6 +56,11 @@ def collect(path, both, timing=False):
         assert data["forced_tokens"] == 0
     assert data["options"]["max_num_batched_tokens"] == 8192
     arms = {"frozen", "full_select", "full_ak", "full_akv"}
+    if vonly:
+        assert both
+        arms = {"frozen", "full_av"}
+        if timing:
+            arms.update(("full_select", "full_akv"))
     if not both:
         arms.add("full_av")
     samples = {a: {} for a in sorted(arms)}
@@ -112,10 +117,20 @@ def collect(path, both, timing=False):
 if __name__ == "__main__":
     import sys
 
-    if sys.argv[1] == "timing":
-        print(json.dumps(collect(sys.argv[2], True, timing=True)))
+    if sys.argv[1] in ("timing", "timing_v"):
+        result = collect(
+            sys.argv[2], True, timing=True, vonly=sys.argv[1] == "timing_v"
+        )
+        print(json.dumps(result))
     elif sys.argv[1] == "recall":
-        print(json.dumps(collect(sys.argv[2], sys.argv[3] == "both")))
+        assert sys.argv[3] in ("prefill", "both", "vonly")
+        print(
+            json.dumps(
+                collect(
+                    sys.argv[2], sys.argv[3] != "prefill", vonly=sys.argv[3] == "vonly"
+                )
+            )
+        )
     else:
         for path in sys.argv[1:]:
             result = {s["n"]: aggregate(s) for s in read_jsonl(path)}

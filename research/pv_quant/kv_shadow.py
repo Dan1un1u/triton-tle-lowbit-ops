@@ -1,4 +1,4 @@
-"""Diagnostic shadow pages for prefill only. Decode always uses native dynamic pages."""
+"""Diagnostic shadow pages for prefill only. Optional Decode handover lives in kv_decode."""
 
 from collections import Counter
 from functools import lru_cache
