@@ -1,0 +1,387 @@
+{
+  "s8": {
+    "board": 6,
+    "report": "2a7e96ee5621fab89ed8895706b9f50e7cfc407fc91d47fa2595cb389fc26c6c",
+    "binary": "2c5c48c6ca093524c58860cb6e457648a582bce94c9038886f19ab253db081aa",
+    "ranks": {
+      "0": {
+        "32768": {
+          "timings_ms": {
+            "ready_s8": 9.51481008529663,
+            "complete_s8": 9.792609691619873,
+            "ready_candidate": 8.62309980392456,
+            "complete_candidate": 8.881110191345215,
+            "ready_cann": 12.41264009475708,
+            "complete_cann": 12.339960098266602
+          },
+          "l2": {
+            "normal": 6.547244265675545e-05,
+            "forced_fallback": 6.414922972908244e-05
+          }
+        },
+        "24576": {
+          "timings_ms": {
+            "ready_s8": 6.872889995574951,
+            "complete_s8": 7.125279903411865,
+            "ready_candidate": 6.2256999015808105,
+            "complete_candidate": 6.478460073471069,
+            "ready_cann": 8.931239604949951,
+            "complete_cann": 8.875459671020508
+          },
+          "l2": {
+            "normal": 0.0001975695340661332,
+            "forced_fallback": 0.00019585376139730215
+          }
+        }
+      },
+      "1": {
+        "32768": {
+          "timings_ms": {
+            "ready_s8": 9.543999671936035,
+            "complete_s8": 9.769700050354004,
+            "ready_candidate": 8.612070083618164,
+            "complete_candidate": 8.87116003036499,
+            "ready_cann": 12.405439853668213,
+            "complete_cann": 12.287280082702637
+          },
+          "l2": {
+            "normal": 7.828680099919438e-05,
+            "forced_fallback": 7.015679148025811e-05
+          }
+        },
+        "24576": {
+          "timings_ms": {
+            "ready_s8": 6.8874900341033936,
+            "complete_s8": 7.141769886016846,
+            "ready_candidate": 6.22953987121582,
+            "complete_candidate": 6.483739852905273,
+            "ready_cann": 8.925599575042725,
+            "complete_cann": 8.858009815216064
+          },
+          "l2": {
+            "normal": 0.00036279516643844545,
+            "forced_fallback": 4.1169692849507555e-05
+          }
+        }
+      }
+    }
+  },
+  "orbit": {
+    "16384": {
+      "report": "de6652a60e36defd3b55469a6883f1b48503f9caec4e73d07eb7d363a68cd51e",
+      "board": 7,
+      "context": 16384,
+      "recipes": {
+        "var0": {
+          "name": "r7+den+center+native+prefix",
+          "root": "quant-attention-resume-pv-bouoe7p2",
+          "sha": "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1"
+        },
+        "var1": {
+          "name": "r7+den+center+native+prefix+zwboth",
+          "root": "quant-attention-resume-pv-webzk3u4",
+          "sha": "4e3d568b1813030d528752fb52e8460197b74078883c301b8427ba944f9ca653"
+        },
+        "var2": {
+          "name": "r7+den+center+native+prefix+zwtrim",
+          "root": "quant-attention-resume-pv-gwst843r",
+          "sha": "ba63e23717e42245084453b2d86e231a168e4507c174ecdf348078a54e52c083"
+        },
+        "var3": {
+          "name": "r7+den+center+native+prefix+zwall",
+          "root": "quant-attention-resume-pv-36iilr2y",
+          "sha": "06c76269174be5051542148a03e18838351042387082017b2424a5e90e3744cf"
+        }
+      },
+      "rows": [
+        {
+          "rank": 0,
+          "rounds": 90,
+          "wins": 58,
+          "complete_ms": {
+            "var0": 3.4077099561691284,
+            "var1": 3.3950799703598022,
+            "var2": 3.41418993473053,
+            "var3": 3.3924800157546997
+          },
+          "ready_ms": {
+            "var0": 3.2048100233078003,
+            "var1": 3.2074499130249023,
+            "var2": 3.18490993976593,
+            "var3": 3.1892400979995728
+          },
+          "pair_delta_us": 10.569930076599121,
+          "cases_bitwise_equal": 3,
+          "normal_l2_vs_f16": 0.00453710975125432
+        },
+        {
+          "rank": 1,
+          "rounds": 90,
+          "wins": 62,
+          "complete_ms": {
+            "var0": 3.398010015487671,
+            "var1": 3.379439949989319,
+            "var2": 3.401840090751648,
+            "var3": 3.39424991607666
+          },
+          "ready_ms": {
+            "var0": 3.2000499963760376,
+            "var1": 3.193809986114502,
+            "var2": 3.201909899711609,
+            "var3": 3.1869300603866577
+          },
+          "pair_delta_us": 19.069910049438477,
+          "cases_bitwise_equal": 3,
+          "normal_l2_vs_f16": 0.004570639226585627
+        }
+      ]
+    },
+    "24576": {
+      "report": "a96aef17500a6b2e24c08c7f3e7c60d2c7196bd04ca691926a5cf34200701313",
+      "board": 7,
+      "context": 24576,
+      "recipes": {
+        "var0": {
+          "name": "wide+r7+den+center+native+prefix",
+          "root": "quant-attention-resume-pv-qmgjuqre",
+          "sha": "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1"
+        },
+        "var1": {
+          "name": "wide+r7+den+center+native+prefix+zwboth",
+          "root": "quant-attention-resume-pv-o5_l0ktm",
+          "sha": "4e3d568b1813030d528752fb52e8460197b74078883c301b8427ba944f9ca653"
+        },
+        "var2": {
+          "name": "wide+r7+den+center+native+prefix+zwtrim",
+          "root": "quant-attention-resume-pv-5pss1o5p",
+          "sha": "ba63e23717e42245084453b2d86e231a168e4507c174ecdf348078a54e52c083"
+        },
+        "var3": {
+          "name": "wide+r7+den+center+native+prefix+zwall",
+          "root": "quant-attention-resume-pv-cbnzys2q",
+          "sha": "06c76269174be5051542148a03e18838351042387082017b2424a5e90e3744cf"
+        }
+      },
+      "rows": [
+        {
+          "rank": 0,
+          "rounds": 90,
+          "wins": 79,
+          "complete_ms": {
+            "var0": 5.2209999561309814,
+            "var1": 5.203999996185303,
+            "var2": 5.230479955673218,
+            "var3": 5.195080041885376
+          },
+          "ready_ms": {
+            "var0": 5.0096800327301025,
+            "var1": 5.009999990463257,
+            "var2": 5.011759996414185,
+            "var3": 4.999880075454712
+          },
+          "pair_delta_us": 30.01999855041504,
+          "cases_bitwise_equal": 3,
+          "normal_l2_vs_f16": 0.004840291570872068
+        },
+        {
+          "rank": 1,
+          "rounds": 90,
+          "wins": 60,
+          "complete_ms": {
+            "var0": 5.212239980697632,
+            "var1": 5.203660011291504,
+            "var2": 5.226539850234985,
+            "var3": 5.2038798332214355
+          },
+          "ready_ms": {
+            "var0": 5.000979900360107,
+            "var1": 4.993430137634277,
+            "var2": 4.997239828109741,
+            "var3": 4.9825599193573
+          },
+          "pair_delta_us": 10.659933090209961,
+          "cases_bitwise_equal": 3,
+          "normal_l2_vs_f16": 0.0054387496784329414
+        }
+      ]
+    },
+    "32768": {
+      "report": "8b4dc899a511848731fe7a084212659c93f05b23bfc031d496e9d47f29730eb2",
+      "board": 7,
+      "context": 32768,
+      "recipes": {
+        "var0": {
+          "name": "wide+r7+den+center+native+prefix",
+          "root": "quant-attention-resume-pv-1hs4mqk3",
+          "sha": "12ce9d19b85559353999bbe501f944e400172d923ebac164893b4d899696dba1"
+        },
+        "var1": {
+          "name": "wide+r7+den+center+native+prefix+zwboth",
+          "root": "quant-attention-resume-pv-5qb0tb98",
+          "sha": "4e3d568b1813030d528752fb52e8460197b74078883c301b8427ba944f9ca653"
+        },
+        "var2": {
+          "name": "wide+r7+den+center+native+prefix+zwtrim",
+          "root": "quant-attention-resume-pv-ydtgmqau",
+          "sha": "ba63e23717e42245084453b2d86e231a168e4507c174ecdf348078a54e52c083"
+        },
+        "var3": {
+          "name": "wide+r7+den+center+native+prefix+zwall",
+          "root": "quant-attention-resume-pv-qb4_kp46",
+          "sha": "06c76269174be5051542148a03e18838351042387082017b2424a5e90e3744cf"
+        }
+      },
+      "rows": [
+        {
+          "rank": 0,
+          "rounds": 90,
+          "wins": 71,
+          "complete_ms": {
+            "var0": 7.029330015182495,
+            "var1": 7.017169952392578,
+            "var2": 7.015820026397705,
+            "var3": 7.008739948272705
+          },
+          "ready_ms": {
+            "var0": 6.816740036010742,
+            "var1": 6.805520057678223,
+            "var2": 6.8067100048065186,
+            "var3": 6.807029962539673
+          },
+          "pair_delta_us": 22.590160369873047,
+          "cases_bitwise_equal": 3,
+          "normal_l2_vs_f16": 0.005052460357546806
+        },
+        {
+          "rank": 1,
+          "rounds": 90,
+          "wins": 73,
+          "complete_ms": {
+            "var0": 7.040110111236572,
+            "var1": 7.023000001907349,
+            "var2": 7.024499893188477,
+            "var3": 7.011019945144653
+          },
+          "ready_ms": {
+            "var0": 6.820539951324463,
+            "var1": 6.807349920272827,
+            "var2": 6.826099872589111,
+            "var3": 6.80925989151001
+          },
+          "pair_delta_us": 33.280134201049805,
+          "cases_bitwise_equal": 3,
+          "normal_l2_vs_f16": 0.006159797310829163
+        }
+      ]
+    },
+    "68": {
+      "report": "93b23538a8c418e7585c3d2284a280ee01d3857cf8aa374f1e03873e7c310c1b",
+      "board": 7,
+      "context": 32768,
+      "recipes": {
+        "var0": {
+          "name": "wide+r7+den+center+native+prefix+stock68",
+          "root": "quant-attention-resume-pv-4o5i35w8",
+          "sha": "f62af85033c741b9819c0de4fba492ef1813218829ace52d7b663c4d67ba3414"
+        },
+        "var1": {
+          "name": "wide+r7+den+center+native+prefix+zw68",
+          "root": "quant-attention-resume-pv-0gg8r42u",
+          "sha": "6592cdc84f13fea26a3470692333392fddc04efe224bae0f19ca4cf2f065e71b"
+        }
+      },
+      "rows": [
+        {
+          "rank": 0,
+          "rounds": 96,
+          "wins": 59,
+          "complete_ms": {
+            "var0": 7.025429964065552,
+            "var1": 7.015630006790161
+          },
+          "ready_ms": {
+            "var0": 6.818049907684326,
+            "var1": 6.803690195083618
+          },
+          "pair_delta_us": 6.619930267333984,
+          "cases_bitwise_equal": 3,
+          "normal_l2_vs_f16": 0.005052460357546806
+        },
+        {
+          "rank": 1,
+          "rounds": 96,
+          "wins": 80,
+          "complete_ms": {
+            "var0": 7.036730051040649,
+            "var1": 7.011690139770508
+          },
+          "ready_ms": {
+            "var0": 6.819239854812622,
+            "var1": 6.8043999671936035
+          },
+          "pair_delta_us": 22.950172424316406,
+          "cases_bitwise_equal": 3,
+          "normal_l2_vs_f16": 0.006159797310829163
+        }
+      ]
+    }
+  },
+  "torch": [
+    {
+      "rank": 0,
+      "context": 16384,
+      "l2": 0.0014466445427387953,
+      "sha": "06c76269174be5051542148a03e18838351042387082017b2424a5e90e3744cf",
+      "elements": 16777216
+    },
+    {
+      "rank": 1,
+      "context": 16384,
+      "l2": 0.001318357652053237,
+      "sha": "06c76269174be5051542148a03e18838351042387082017b2424a5e90e3744cf",
+      "elements": 16777216
+    },
+    {
+      "rank": 0,
+      "context": 24576,
+      "l2": 0.001417140243574977,
+      "sha": "06c76269174be5051542148a03e18838351042387082017b2424a5e90e3744cf",
+      "elements": 16777216
+    },
+    {
+      "rank": 1,
+      "context": 24576,
+      "l2": 0.0013146551791578531,
+      "sha": "06c76269174be5051542148a03e18838351042387082017b2424a5e90e3744cf",
+      "elements": 16777216
+    },
+    {
+      "rank": 0,
+      "context": 32768,
+      "l2": 0.0013901098864153028,
+      "sha": "06c76269174be5051542148a03e18838351042387082017b2424a5e90e3744cf",
+      "elements": 16777216
+    },
+    {
+      "rank": 1,
+      "context": 32768,
+      "l2": 0.0013375943526625633,
+      "sha": "06c76269174be5051542148a03e18838351042387082017b2424a5e90e3744cf",
+      "elements": 16777216
+    },
+    {
+      "rank": 0,
+      "context": 32768,
+      "l2": 0.0013901098864153028,
+      "sha": "6592cdc84f13fea26a3470692333392fddc04efe224bae0f19ca4cf2f065e71b",
+      "elements": 16777216
+    },
+    {
+      "rank": 1,
+      "context": 32768,
+      "l2": 0.0013375943526625633,
+      "sha": "6592cdc84f13fea26a3470692333392fddc04efe224bae0f19ca4cf2f065e71b",
+      "elements": 16777216
+    }
+  ]
+}
