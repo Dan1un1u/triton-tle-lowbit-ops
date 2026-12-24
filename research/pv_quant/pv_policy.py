@@ -159,6 +159,10 @@ POLICY["mix127"] = tuple(
 )
 
 
+for trial in ("ak", "av", "akv"):
+    POLICY[trial] = POLICY["select"]
+
+
 def resolve(name, layer, context):
     if not 0 <= layer < LAYERS or context not in CONTEXTS:
         raise ValueError(f"Unsupported layer {layer}, context {context}")

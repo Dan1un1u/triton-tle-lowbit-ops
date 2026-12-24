@@ -11,6 +11,7 @@ from pv_policy import PLANS, POLICY, resolve
 
 from qwen3_int8 import t150_prefill_attention as base
 
+STATIC = ("full_ak", "full_av", "full_akv")
 LIVE_ARMS = ()
 VISITS = Counter()
 ARM = "frozen"
@@ -37,6 +38,9 @@ def begin(arm):
         and arm_plan not in POLICY
     ):
         raise ValueError(arm)
+    if arm in STATIC:
+        import kv_shadow
+        kv_shadow.WRITES.clear()
     ARM = arm
     VISITS[arm] += 1
     CALLS.clear()
@@ -54,7 +58,11 @@ def record():
             for ctx in contexts(ARM)
             for l in range(48)
         )
+    if ARM in STATIC:
+        import kv_shadow
+        assert kv_shadow.WRITES == dict.fromkeys(range(48), 4)
     return {
+        "static_calls": sum(kv_shadow.WRITES.values()) if ARM in STATIC else 0,
         "arm": ARM,
         "calls": dict(CALLS),
         "physical": dict(HITS),
@@ -105,6 +113,7 @@ def remember(key, obj):
 def dispatch(q, k, v, table, **kw):
     ctx = kw["context"]
     source_layer = kw.pop("source_layer", None)
+    projected = kw.pop("projected", None)
     if ctx not in contexts(ARM) or ARM in ("frozen", "repeat"):
         return base.prefill_attention(q, k, v, table, **kw)
     assert (
@@ -141,6 +150,10 @@ def dispatch(q, k, v, table, **kw):
     CALLS[ctx] += 1
     HITS[f"{tier}_{ctx}"] += 1
     o = Data(q, k, v, table, ctx, scale)
+    static_v = None
+    if ARM in STATIC:
+        import kv_shadow
+        static_v = kv_shadow.apply(o, projected, ARM, layer_index, ctx, base)
     key = f"{ARM}_{ctx}_{out.dtype}"
     if plan_id in POLICY:
         key += "_" + tier
@@ -180,6 +193,9 @@ def dispatch(q, k, v, table, **kw):
     else:
         candidate = OnlinePV(o, PLANS[tier])
         candidate.stage()
+    if static_v is not None:
+        # Fallback and all-floating tiers require values in real units.
+        o.vb.mul_(static_v[None, :, :, None])
     operands = (
         o.q,
         o.k,
@@ -217,6 +233,9 @@ def dispatch(q, k, v, table, **kw):
         obj = CACHE[key]._prefill[(128, 2, 1)](*operands, 1, num_warps=16, num_stages=1)
     else:
         args = candidate.args(flags, out)
+        if static_v is not None:
+            meta = torch.stack((static_v, torch.zeros_like(static_v)))
+            args = (*args[:5], meta, *args[6:], True)
         if key not in CACHE:
             CACHE[key] = candidate.config(args)
         obj = candidate.launch(args, CACHE[key])

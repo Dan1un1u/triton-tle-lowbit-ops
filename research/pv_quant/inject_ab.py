@@ -16,6 +16,20 @@ def edit(name, changes):
     p.write_text(s)
 
 
+arms = sys.argv[1].split(",")
+assert arms[0] == "frozen" and len(arms) >= 2
+projected = ""
+if any(a in ("full_ak", "full_av", "full_akv") for a in arms):
+    projected = " projected=(query[:n], getattr(self, '_pvk', None), getattr(self, '_pvv', None)),"
+    edit(
+        "vllm_t150_portable.py",
+        [
+            (
+                '        _count("kv_write", key.size(0))',
+                '        _count("kv_write", key.size(0))\n        if key.size(0)==8192:\n            self._pvk, self._pvv = key, value',
+            ),
+        ],
+    )
 edit(
     "vllm_t150_portable.py",
     [
@@ -25,12 +39,10 @@ edit(
         ),
         (
             "candidate = specialized_prefill(grouped_query, k_cache, v_cache, meta.block_table,",
-            "candidate = specialized_prefill(grouped_query, k_cache, v_cache, meta.block_table, source_layer=layer.layer_name,",
+            "candidate = specialized_prefill(grouped_query, k_cache, v_cache, meta.block_table, source_layer=layer.layer_name," + projected,
         ),
     ],
 )
-arms = sys.argv[1].split(",")
-assert arms[0] == "frozen" and len(arms) >= 2
 edit(
     "bench_vllm_graph_32k.py",
     [

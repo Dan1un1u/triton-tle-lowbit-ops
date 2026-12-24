@@ -6,7 +6,7 @@ export FLAGOS_T150_OVERLAY="$root/baselines/qwen3-30b-tiangai150-20261204/overla
 export FLAGOS_T150_BENCH_DATA=$PWD/repo/backends/tiangai150/baselines/qwen3-30b-20261204
 src="$PWD/repo"
 parent=${PV_REPO:-$root/attention-handoff-verifytiangai1501797339615779/repo}
-[[ ${PV_PROMPT:-benchmark} == benchmark || ${PV_PROMPT:-benchmark} == records || ${PV_PROMPT:-benchmark} == sql || ${PV_PROMPT:-benchmark} == source ]]
+[[ ${PV_PROMPT:-benchmark} == benchmark || ${PV_PROMPT:-benchmark} == records || ${PV_PROMPT:-benchmark} == sql || ${PV_PROMPT:-benchmark} == source || ${PV_PROMPT:-benchmark} == articles ]]
 mkdir "$src"
 git -C "$parent" archive 3a9fe8294e7a8cf4093a332083e8f65a12136090 | tar -xC "$src"
 python3 - <<'PY'
@@ -39,6 +39,9 @@ if [[ ${PV_CAPTURE_FULL:-0} == 1 ]]; then
 fi
 if [[ ${PV_PROMPT:-benchmark} != benchmark ]]; then
   cp holdout.py quality.py "$src/qwen3_int8/"
+  if [[ "$PV_PROMPT" == articles ]]; then
+    cp "$PV_ARTICLE" "$src/long-context.txt"
+  fi
   export PV_PROMPT
   python3 - <<'PY'
 from pathlib import Path
@@ -49,7 +52,16 @@ src = path.read_text()
 mark = "    ids, output = workload(args.trajectory)"
 assert src.count(mark) == 1
 prompt=os.environ['PV_PROMPT']
-if prompt=='records':
+if prompt=="articles":
+    src=src.replace(mark,mark+"""
+    from tokenizers import Tokenizer
+    tok=Tokenizer.from_file('/models/int8/tokenizer.json')
+    text=Path('/work/long-context.txt').read_text(encoding='utf8')
+    seq=tok.encode(text,add_special_tokens=False).ids
+    assert len(seq)>32768
+    ids=seq[:16384]+seq[-16384:]
+    assert token_hash(ids)=='4f1c0f5efdb95ad57c0fd54b853bf18b025d175384b81ef742b921714bb4511f'""")
+elif prompt=='records':
     src = src.replace(mark, mark + """
     from qwen3_int8.holdout import tokens
     ids = tokens()""")

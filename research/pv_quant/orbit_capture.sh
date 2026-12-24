@@ -12,12 +12,12 @@ pos='file.write_text(text)'
 assert s.count(pos)==1
 s=s.replace(pos,'''hook='        _count("kv_write", key.size(0))'
 assert text.count(hook)==1
-text=text.replace(hook,hook+"\\n        if value.shape[0] == 8192:\\n            self._pv_raw = value.detach().clone()")
-text=text.replace("self.scale,output[:n])","self.scale,output[:n],projected=self._pv_raw)")
+text=text.replace(hook,hook+"\\n        if value.shape[0] == 8192:\\n            self._pv_raw = (key.detach().clone(), value.detach().clone())")
+text=text.replace("self.scale,output[:n])","self.scale,output[:n],projected=(*self._pv_raw,query[:n]))")
 file.write_text(text)''')
 p.write_text(s)
 p=Path("capture_pv.py")
-s=p.read_text().replace('live_arm=None):','live_arm=None, projected=None):').replace('        "context": context,','        "projected": projected.cpu(),\n        "context": context,')
+s=p.read_text().replace('live_arm=None):','live_arm=None, projected=None):').replace('        "context": context,','        "projected": projected[1].cpu(),\n        "raw_k": projected[0].cpu(),\n        "raw_q": projected[2].cpu(),\n        "context": context,')
 p.write_text(s)
 PY
 for kind in "$@"; do
