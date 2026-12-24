@@ -91,7 +91,8 @@ def synchronization(event, first, second=None, *, sending, even="%even"):
     label = core if sending else receiver
     base = " ffts_base_addr = %arg0" if sending else ""
     instruction = f"hivm.hir.{op}[<{label}>, <{pipe}>, <PIPE_MTE2>] flag = %event_"
-    message = lambda suffix: instruction + str(suffix) + base + "\n"
+    def message(suffix):
+        return instruction + str(suffix) + base + "\n"
     if event in ("qk", "p", "pv"):
         rem = "%parity" if even == "%even" else even[:-5] + "_parity"
         mark = even + "_mid_" + event
