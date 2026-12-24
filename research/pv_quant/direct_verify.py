@@ -21,7 +21,7 @@ from verify_online import reference
 
 
 @torch.inference_mode()
-def check(rank, lid, signed=False):
+def check(rank, lid, signed=False, block=False):
     n = 32768
     o = Replay(n, rank, lid)
     d = o.d
@@ -37,6 +37,8 @@ def check(rank, lid, signed=False):
     slots = (phys[:, None] * 128 + torch.arange(128, device="cuda")).flatten()
     q = NS(codes=o.q, scales=o.qs, bits=8)
     trials = direct_v.ARMS if signed else ("full_direct", "full_center")
+    if block:
+        trials = ("full_dyn127", "full_center127", "full_block127", "full_block255")
     for arm in ("full_select", *trials):
         rt.begin(arm)
         direct_v.begin(arm)
@@ -77,9 +79,25 @@ def check(rank, lid, signed=False):
         )
         assert not res["tile_domain_check"]["rerun_tiles"]
         plan = PLANS[resolve(arm.removeprefix("full_"), lid, n)]
-        ref, ideal = reference(
-            o, plan, static_v=(orig.cuda().float(), sv, center) if static else None
-        )
+        args = (orig.cuda().float(), sv, center) if static else None
+        recode = arm.startswith("full_block")
+        clip = None
+        if recode:
+            dynamic = (
+                (o.raw[1].float() * o.raw[3].transpose(1, 2)[:, :, None, :])
+                .permute(0, 3, 1, 2)
+                .reshape(-1, 2, 128)
+            )
+            prefix = dynamic[256:8192]
+            step = prefix.abs().amax(0).clamp_min(1e-5) * (1.0 / 127.0)
+            center = prefix.mean(0) / step
+            meta = rt.BLOCK_META[lid]
+            torch.testing.assert_close(meta[0], step)
+            torch.testing.assert_close(meta[1], center, rtol=1e-5, atol=1e-4)
+            norm = dynamic / step
+            args = (norm, step, center)
+            clip = int(((norm - center).round().abs() > 127).sum())
+        ref, ideal = reference(o, plan, static_v=args, recode=recode)
         err = float((y.float() - ref).norm() / ref.norm())
         pv = float((y.float() - ideal).norm() / ideal.norm())
         before = [t.clone() for t in (kc, vc, ks, vs)]
@@ -124,7 +142,9 @@ def check(rank, lid, signed=False):
                     "pv": pv,
                     "decode_l2": dl,
                     "center_nonzero": int(center.count_nonzero()),
-                    "clip": int(
+                    "clip": clip
+                    if recode
+                    else int(
                         ((orig.int() - center.cpu()) < -128).sum()
                         + ((orig.int() - center.cpu()) > 127).sum()
                     ),
@@ -139,11 +159,12 @@ if __name__ == "__main__":
     torch.backends.cuda.matmul.allow_tf32 = False
     with torch.cuda.stream(torch.cuda.Stream()):
         signed = sys.argv[1] == "--signed"
-        for spec in sys.argv[2 if signed else 1 :]:
+        block = sys.argv[1] == "--block"
+        for spec in sys.argv[2 if signed or block else 1 :]:
             rank, lid = map(int, spec.split(","))
             direct_v.state.cache_clear()
             with (
                 patch.object(direct_v, "pinned", return_value=tables("/kv", rank)),
                 patch.object(torch.distributed, "get_rank", return_value=rank),
             ):
-                check(rank, lid, signed)
+                check(rank, lid, signed, block)

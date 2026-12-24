@@ -11,12 +11,13 @@ import sys
 import time
 
 import torch
+
 from head import Replay
 from online import FROZEN_HASH, PLANS, base, make, resolve
 
 
 @torch.inference_mode()
-def reference(o, plan, output_dtype=torch.bfloat16, device="cuda", static_v=None):
+def reference(o, plan, output_dtype=torch.bfloat16, device="cuda", static_v=None,recode=False):
     fp16 = plan == "fast"
     bfp = plan == "bfp"
     half = not bfp
@@ -30,7 +31,7 @@ def reference(o, plan, output_dtype=torch.bfloat16, device="cuda", static_v=None
         codes, scale, center = static_v
         vs = torch.ones_like(vs)
         residual = (codes - center).reshape(-1, 128, 2, 128).permute(0, 2, 3, 1)
-        v = residual.clamp(-128, 127)
+        v = residual.round().clamp(-127,127) if recode else residual.clamp(-128, 127)
     output = torch.zeros((2, 65536, 128), dtype=torch.float32, device=device)
     ideal = torch.zeros_like(output)
     for g in (0, 1):

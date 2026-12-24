@@ -24,7 +24,20 @@ signed_trial = arms == [
     "full_direct127",
     "full_center127",
 ]
-assert (arms[0] == "frozen" and len(arms) >= 2) or signed_trial
+signed_trial = signed_trial or arms == [
+    "full_select",
+    "full_dyn127",
+    "full_center127",
+    "full_block127",
+    "full_block255",
+]
+outer_trial = os.getenv("PV_REPLAY_EVENTS") == "1"
+if outer_trial:
+    assert arms == ["full_select", "full_center127", "full_block127"]
+    assert not any(
+        os.getenv(k) for k in ("PV_GRAPH_SCOPES", "PV_WILLIAMS", "PV_RECALL")
+    )
+assert (arms[0] == "frozen" and len(arms) >= 2) or signed_trial or outer_trial
 projected = ""
 if any(a in ("full_ak", "full_av", "full_akv") for a in arms):
     projected = " projected=(query[:n], getattr(self, '_pvk', None), getattr(self, '_pvv', None)),"
@@ -115,5 +128,94 @@ elif os.environ.get("PV_WILLIAMS") == "1":
             report["order_design"]="williams4"
             order=[arms[(i + index//4)%4] for i in (0,1,3,2)]""",
             )
+        ],
+    )
+
+
+if os.getenv("PV_GRAPH_SCOPES"):
+    from shutil import copyfile
+
+    copyfile(os.environ["PV_GRAPH_SCOPES"], root / "decode_graph_native.py")
+    edit(
+        "bench_vllm_graph_32k.py",
+        [
+            (
+                "\n\nINPUT_TOKENS =",
+                "\n    import decode_graph_native as _dp\n    _dp.install()\n\nINPUT_TOKENS =",
+            ),
+            (
+                "            replay(graph)",
+                """            step=self.flagos_graph_replays+1
+            _dp.before_replay(graph,step)
+            replay(graph)
+            _dp.record_replay(graph,step)""",
+            ),
+            (
+                "        pv_runtime.begin(arm)",
+                "        pv_runtime.begin(arm)\n        _dp.begin_request()",
+            ),
+            (
+                '            "rank": self.rank,',
+                '            "rank": self.rank,\n            "segments":_dp.finish_request(),',
+            ),
+        ],
+    )
+    edit(
+        "t150_decode_attention.py",
+        [
+            (
+                "    page_kernel = _page_decode[",
+                '    from decode_graph_native import transition\n    transition("attn_pages",True)\n    page_kernel = _page_decode[',
+            ),
+            (
+                "    _merge_decode[(16, 8)]",
+                '    transition("attn_pages",False)\n    transition("attn_merge",True)\n    _merge_decode[(16, 8)]',
+            ),
+            (
+                "    return out\n",
+                '    transition("attn_merge",False)\n    return out\n',
+            ),
+        ],
+    )
+    edit(
+        "direct_v.py",
+        [
+            (
+                "    _write[(triton.cdiv",
+                '    from decode_graph_native import transition\n    transition("kv_store",True)\n    _write[(triton.cdiv',
+            ),
+            ("    if first:\n", '    transition("kv_store",False)\n    if first:\n'),
+        ],
+    )
+
+if outer_trial:
+    # Surround replays with asynchronous events. Never synchronize inside a step.
+    edit(
+        "bench_vllm_graph_32k.py",
+        [
+            (
+                "        replay = torch.cuda.CUDAGraph.replay",
+                """        self.graph_marks=[(torch.cuda.Event(enable_timing=True),torch.cuda.Event(enable_timing=True)) for _ in range(127)]
+        replay = torch.cuda.CUDAGraph.replay""",
+            ),
+            (
+                "            replay(graph)",
+                """            left,right=self.graph_marks[self.flagos_graph_replays]
+            left.record()
+            replay(graph)
+            right.record()""",
+            ),
+            (
+                '        report = {\n            "rank": self.rank,',
+                """        self.graph_marks[-1][1].synchronize()
+        report = {
+            "replay_ms":[l.elapsed_time(r) for l,r in self.graph_marks],
+            "rank": self.rank,""",
+            ),
+            (
+                "            order=arms if index//len(arms)%2==0 else arms[::-1]",
+                """            order=[arms[(j+index//3)%3] for j in range(3)]
+            if index//3%6>=3:order.reverse()""",
+            ),
         ],
     )

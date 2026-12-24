@@ -318,6 +318,7 @@ def _both(
     HALF_TAIL: tl.constexpr,
     DEBIAS: tl.constexpr,
     meta=None,
+    RECODE: tl.constexpr = False,
 ):
     tile = tl.program_id(0)
     group = tl.program_id(1)
@@ -342,9 +343,16 @@ def _both(
         channel = group * 128 + r
         sv = tl.load(meta + channel)
         center = tl.load(meta + channel + 256)
-        vf = val.to(tl.float32) - center[:, None]
-        tl.store(vb + dst, val.to(tl.float32) * sv[:, None])
-        val = tl.maximum(-128.0, tl.minimum(127.0, vf)).to(tl.int8)
+        if RECODE:
+            real = val.to(tl.float32) * scale[None, :]
+            tl.store(vb + dst, real)
+            vf = tl.div_rn(real, sv[:, None]) - center[:, None]
+            clamped = tl.maximum(-127.0, tl.minimum(127.0, vf))
+            val = (clamped + 12582912.0).to(tl.int32, bitcast=True).to(tl.int8)
+        else:
+            vf = val.to(tl.float32) - center[:, None]
+            tl.store(vb + dst, val.to(tl.float32) * sv[:, None])
+            val = tl.maximum(-128.0, tl.minimum(127.0, vf)).to(tl.int8)
     else:
         vf = val.to(tl.float32) * scale[None, :]
         tl.store(vb + dst, vf)
@@ -367,6 +375,10 @@ def _both(
         tl.store(bias + h * 128 + r, bias0)
     kscale = tl.load(ks + page * SKS + r * 2 + group, valid, -1.0)
     vscale = tl.load(vs + page * SVS + r * 2 + group, valid, 0.0)
+    if RECODE:
+        # Route the entire chunk to the unmodified dynamic-value fallback on FP16 overflow.
+        large = tl.max(tl.max(tl.abs(vf), axis=1), axis=0) > 65504.0
+        vscale = tl.where(large, 1.0e8, vscale)
     tl.store(oks + h * 128 + r, kscale)
     tl.store(ovs + h * 128 + r, vscale)
 
@@ -427,6 +439,7 @@ def fused_stage(o, sums, ve, tail, partials, debias):
         tail,
         debias,
         getattr(o, "direct_meta", None),
+        getattr(o, "block_v", False),
         num_warps=1,
     )
     bound_reduce(o, *partials)

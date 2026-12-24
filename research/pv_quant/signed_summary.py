@@ -70,9 +70,9 @@ def verify_kernel(paths):
     return measured
 
 
-def quality(paths):
+def quality(paths, arms=ARMS, block=False):
     codes = {}
-    results = {a: [] for a in (*ARMS, "w8a8")}
+    results = {a: [] for a in (*arms, "w8a8")}
     for d in paths["native"]:
         native = read(d, True, False)
         for j, x in enumerate(report(d)["samples"]):
@@ -81,14 +81,14 @@ def quality(paths):
     assert set(codes) == set(range(216, 280))
     assert len({s[0] for s in codes.values()}) == 64
     for i, d in enumerate(paths["parts"]):
-        local = read(d, False, False, signed=True)
+        local = read(d, False, False, signed=True, block=block)
         assert local["start"] == 216 + 16 * i
         for x in report(d)["samples"]:
             assert codes[local["start"] + x["case"]] == (
                 x["input_token_sha256"],
                 x["retrieval"]["gold"],
             )
-        for a in ARMS:
+        for a in arms:
             results[a].extend(local["rows"][a])
     assert all(len(v) == 64 for v in results.values())
     return {

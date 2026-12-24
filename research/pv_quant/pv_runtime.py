@@ -20,6 +20,8 @@ HITS = Counter()
 VERIFIED = Counter()
 CACHE = {}
 OBJECTS = {}
+BLOCK_META = {}
+BLOCK_ARMS = ("full_block127", "full_block255")
 
 
 def contexts(arm):
@@ -45,6 +47,7 @@ def begin(arm):
     ARM = arm
     VISITS[arm] += 1
     CALLS.clear()
+    BLOCK_META.clear()
     HITS.clear()
     VERIFIED.clear()
 
@@ -59,11 +62,14 @@ def record():
             for ctx in contexts(ARM)
             for l in range(48)
         )
+    if ARM in BLOCK_ARMS:
+        assert set(BLOCK_META) == set(range(48)) - {45}
     if ARM in STATIC:
         import kv_shadow
 
         assert kv_shadow.WRITES == dict.fromkeys(range(48), 4)
     return {
+        "block_fits": len(BLOCK_META),
         "static_calls": sum(kv_shadow.WRITES.values()) if ARM in STATIC else 0,
         "arm": ARM,
         "calls": dict(CALLS),
@@ -153,6 +159,15 @@ def dispatch(q, k, v, table, **kw):
     HITS[f"{tier}_{ctx}"] += 1
     o = Data(q, k, v, table, ctx, scale)
     static_v = None
+    if ARM in BLOCK_ARMS and tier not in ("fast", "bfp"):
+        import block_v
+
+        assert ctx >= 16384 and o.transposed
+        if layer_index not in BLOCK_META:
+            BLOCK_META[layer_index] = block_v.fit(v, table)
+        o.direct_meta = BLOCK_META[layer_index]
+        o.block_v = True
+        static_v = o.direct_meta[0]
     if ARM in ("full_direct", "full_center", "full_direct127", "full_center127"):
         import direct_v
 

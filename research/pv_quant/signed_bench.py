@@ -144,7 +144,16 @@ def measure(rank, lid):
 
 if __name__ == "__main__":
     with torch.cuda.stream(torch.cuda.Stream()):
-        for spec in sys.argv[1:]:
+        block = sys.argv[1] == "--block"
+        if block:
+            ARMS = [
+                "full_select",
+                "full_dyn127",
+                "full_center127",
+                "full_block127",
+                "full_block255",
+            ]
+        for spec in sys.argv[2 if block else 1 :]:
             rank, lid = map(int, spec.split(","))
             with (
                 patch.object(direct_v, "pinned", return_value=tables("/kv", rank)),
