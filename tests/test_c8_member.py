@@ -107,3 +107,64 @@ class Member(unittest.TestCase):
                 (self.p / name).read_bytes(), (ROOT / "candidate" / name).read_bytes()
             )
         self.assertEqual(script.read_bytes(), b"pinned")
+
+    def test_recorded_member_workflows(self):
+        from statistics import median
+
+        repo = ROOT / "evidence"
+        example = json.loads((repo / "window.json").read_text())["recipes"]["var2"][
+            "sha"
+        ]
+        self.assertNotEqual(example, paired.CAND)
+        for record, mode, orig, cand in [
+            ("repro1", "reproduce", paired.BASE, paired.CAND),
+            ("dev2", "develop", paired.CAND, example),
+        ]:
+            data = json.loads((repo / (record + ".json")).read_text())
+            g = data["graph68"]
+            j = data["paired"]
+            cfg = j["config"]
+            self.assertEqual(
+                (cfg["workflow"], cfg["original"], cfg["candidate"]), (mode, orig, cand)
+            )
+            self.assertEqual(
+                [g["recipes"][v]["sha"] for v in ("var0", "var1")], [orig, cand]
+            )
+            self.assertEqual(g["report"], cfg["panel"])
+            self.assertEqual((g["board"], cfg["board"], j["board"]), (7, 7, 7))
+            self.assertEqual(j["dies"], [14, 15])
+            self.assertEqual(
+                (j["exact_tensors_and_masks"], j["changed_tensors"], j["free_equal"]),
+                (288, 216, 6),
+            )
+            self.assertEqual(j["order"], [["base", "zw"], ["zw", "base"]] * 12)
+            for rank in range(2):
+                proof = data[f"graph68-r{rank}"]
+                self.assertEqual(
+                    (proof["rank"], proof["sha"], proof["panel"]),
+                    (rank, cand, g["report"]),
+                )
+                self.assertLess(proof["l2"], 0.01)
+                row = g["rows"][rank]
+                self.assertEqual(
+                    (row["rank"], row["rounds"], row["cases_bitwise_equal"]),
+                    (rank, 96, 3),
+                )
+                for arm, sha in (("base", orig), ("zw", cand)):
+                    hits = j[arm]["hits"][rank]
+                    self.assertEqual((hits[sha], sum(hits.values())), (108, 144))
+            for idx, field in enumerate(("prefill_s", "decode_s", "wall_s")):
+                values = [
+                    [r[idx] for r in j[arm]["times_ms"]] for arm in ("base", "zw")
+                ]
+                for arm, times in zip(("base", "zw"), values):
+                    self.assertEqual(len(times), 24)
+                    self.assertAlmostEqual(
+                        median(times), j[arm]["medians_ms"][field], delta=1e-5
+                    )
+                saved = [a - b for a, b in zip(*values)]
+                self.assertAlmostEqual(
+                    median(saved),
+                    j["paired_stats"][field]["median_saved_ms"],
+                    delta=2e-5,
+                )
