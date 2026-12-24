@@ -1,69 +1,88 @@
-# 910C C8 分组调度与 Orbit 联合实验
+# 910C Prefill Attention 开发交接
 
-量化层移植与测试见 [Orbit 调度移植](PORT.md)。下面的用法只替换浮点保护层，实测整请求慢 23.92 ms，仅作负对照。
+当前开发基线是 **Orbit bound + 交错调度、首段 K/V 复用、尾页裁剪**，二进制前缀为 `6592cdc84f13`。本目录提供独立的 vLLM 研究回放。合入仓库不改变默认运行时。先[复跑](#真机运行)，再从 [candidate](candidate/) 改代码。首周交付见 [HANDOFF.md](HANDOFF.md)。
 
-本目录只用于显式启用的研究回放。主线默认派发、封存目录和 Decode 均保持原样。实验需要已部署的 910C 宿主机、原 C8 镜像、回放数据和静态 KV 标定表。不要从历史单算子或整模数字推算联合收益。
+| 模式 | var0 / base | var1 / zw | 用途 |
+|---|---|---|---|
+| reproduce | 原 Orbit f62af850 | 封存融合版 6592cdc8 | 两边从固定模板生成并锁定哈希，忽略个人内核修改 |
+| develop | 封存融合版 6592cdc8 | candidate 目录现场编译 | 必须生成不同二进制，复用同一套精度与整模检查 |
 
-## 来源和边界
+两条路径只比较 36 层的混合 PV 调度。其余 4 个特殊层和 8 个浮点保护层不动。每 rank 在 16K、24K、32K 三块共调用候选 108 次，另 36 次保持原路。首个 8K 和 Decode 不变。历史 S8 替换方案慢 23.92 ms，[历史实验](HISTORY.md)只供追溯。
 
-组员 [Lag Weave](https://github.com/liewzw/triton-tle-lowbit-ops/commit/abdac59) 交错处理半页加载和计算，[KV448](https://github.com/liewzw/triton-tle-lowbit-ops/commit/8fbb75c) 让前 192 个块各共享 4 个逻辑任务的 K/V，其余 256 个块各处理 1 个任务。[PVRW448](https://github.com/liewzw/triton-tle-lowbit-ops/commit/9f9e4e41884a93cafdb994106289277df8369dd5) 在因果掩码完全遮住右半页时同步裁剪 Vector 写 P 和 Cube 读 P/V。两份源码保留该提交的原始内容。据提交者反馈，只有第一版完成整模验证。
+## 本机准备
 
-[Orbit 研究快照](https://github.com/Dan1un1u/triton-tle-lowbit-ops/tree/feb8d435b6767079cb2ae6577342a59add662054/research/pv_quant/fusion910c) 与上述改动共享祖先 ec7c39f。采用该快照的静态 KV、wide 配置和分层策略。bound 的历史证明绑定了旧的派发与图配置，联合实验禁止复用该证明。先比较 wide 对 wide + PVRW448。
+使用独立检出或个人分支，Python 3.10+、Git。以下在 Git Bash 或 Linux 的仓库根目录执行。示例假定 origin 是项目仓库，使用 fork 时将 fetch 指向上游。已有检出先确认没有未保存的工作。服务器无需 Git。
 
-| 每个 rank 的 Prefill | 原 wide | 开启 C8_PVRW_WORK |
-|---|---|---|
-| 首个 8K | 原生 | 不变 |
-| 16K 总 KV | 分层 wide | 不变，8 个保护层在此额外展开 BF16 V 供后两块使用 |
-| 24K、32K 的 0、1、42–47 层 | control16 | zw，S8 分数交接、BF16 PV，网格 (64,7,1) |
-| 24K、32K 的 15、32、34、36 层 | pv16 | 不变 |
-| 24K、32K 的其余 36 层 | mix16 | 不变 |
+~~~bash
+set -eu
+git fetch origin main refs/tags/archive/910c-orbit-feb8d43:refs/tags/archive/910c-orbit-feb8d43
+git switch -c backend/910c-my-orbit origin/main
+I=research/ascend_910c/c8_orbit
+python -B -X utf8 "$I/bundle.py" orbit-reproduce.tgz
+~~~
 
-这里的 8K 指每次新增的 query 数。除首块外每个 rank 预计命中 144 次，其中 zw 16、control16 8、pv16 12、mix16 108。前后两版的 QK 都用 INT8。保护层除调度外还改变了分数交接精度，并引入 V 展开成本。联合 A/B 反映这几项的净效果，无法单独归因给交错调度。原始 S8 与组员 S8 的对照另跑。
+将包传到 910C 自己的目录，使用现有堡垒机直连或文件传输入口。无需上传仓库的 .git、口令、权重或其他工作目录。每次打包用新文件名。包中包含完整编译模板、7 个可编辑源文件及源码摘要 manifest.json。若从 Windows 打包，脚本会统一源文件换行。
 
-禁止把 zw_half_prob 和 zw_half_value 直接接在 INT8 PV 上。二者按 BF16 宽度和步幅寻址。Orbit 还依赖保护页、中心化编码和归并。联合版保留这些层原有的读写、网格和回退。影子验证对 zw 使用封存 S8 参考，对其他层继续使用 FP16 分数参考。
+## 真机运行
 
-## 离线检查
-
-在本 PR 的仓库根目录执行。prepare.py 从本地 Git 对象导出固定版本，避免把旧项目目录和历史结果并入主线。浅克隆需先取回该对象。目标路径必须尚不存在。
+在宿主机执行。此处 7 号板对应 die 14、15，为已有同板资产示例。用 npu-smi 确认空闲，不停止他人作业。若换板，请同时换成匹配的 P。P/board 的首字段、回放输入、整模模板必须对应本次板号。无现成资产时，按包内 src/research/pv_quant/fusion910c/README.md 准备 anchors、replay、edge 与 prepare_bound。不要手改板号或摘要。
 
 ~~~bash
 set -euo pipefail
 umask 077
-git fetch --no-tags origin feb8d435b6767079cb2ae6577342a59add662054
-I=research/ascend_910c/c8_orbit
-R=$(mktemp -d)
-python3 -X utf8 "$I/prepare.py" "$R/src"
-python3 -X utf8 "$I/check_overlay.py" "$R/src"
-python3 -m unittest discover -s tests -p 'test_c8*.py'
-F="$R/src/research/pv_quant/fusion910c"
-(cd "$F" && python3 -m unittest test_fusion test_extra)
+npu-smi info
+export BOARD=7
+export P=/data/flagos-qwen3-int8-2507/reports/fusion910c-17gShevd/policy7
+run_orbit() {
+    local package=$1 mode=$2
+    R=$(mktemp -d /data/flagos-qwen3-int8-2507/reports/orbit-member-XXXXXXXX)
+    export R
+    echo "$R"
+    tar -xzmf "$package" -C "$R"
+    bash "$R/runner/replay.sh" "$mode" 2>&1 | tee "$R/run.log"
+    cat "$R/paired.json"
+}
+run_orbit orbit-reproduce.tgz reproduce
 ~~~
 
-离线测试读取真实工作模板，模拟设备产物、标定表及回放证明，检查启动、派发和哈希校验逻辑。它不能证明内核可编译、L2 达标或真机提速。
+保留本次 R 路径。每次运行都用独立目录，避免测试复用旧编译结果。正式输出以脚本退出码 0、非空 paired.json 及命中记录为准。性能读法和复现目标见[首周任务](HANDOFF.md)。
 
-## 同板验证
+## 开发自己的候选
 
-继续使用上一节的 shell。BOARD 为自选空闲物理板编号。A 指向原研究标定与任务资产绝对路径。宿主机须保留 /data/flagos-qwen3-int8-2507 下的冻结回放环境。先看独立 S8，再做同板联合实验。
+在本机修改 candidate。第一次可以在独立练习分支执行以下示例，应用已测过的双段缓存改动。已有自己的修改时跳过 git apply，直接打包。示例只检验开发流程，不是推荐升级。
 
 ~~~bash
-: "${BOARD:?set free board}" "${A:?set absolute asset path}"
-export BOARD A PYTHONDONTWRITEBYTECODE=1
-unset C8_PVRW_WORK
-T="$R/src/benchmarks/ascend_910c/attention.py"
-for stage in build operator e2e; do
-    python3 "$T" "$stage" --work "$R/s8" --board "$BOARD"
-done
-export D="$R/orbit"
-mkdir "$D"
-bash "$F/reproduce.sh" anchors
-bash "$F/reproduce.sh" replay
-bash "$F/reproduce.sh" timing wide original
-export C8_PVRW_WORK="$R/s8"
-bash "$F/reproduce.sh" timing wide grouped
-unset C8_PVRW_WORK
-bash "$F/reproduce.sh" timing wide original_after
+I=research/ascend_910c/c8_orbit
+git apply --check "$I/window2.patch"
+git apply "$I/window2.patch"
+git diff --stat -- "$I/candidate"
+python -B -X utf8 "$I/bundle.py" orbit-dev.tgz
 ~~~
 
-- 构建哈希必须匹配 PVRW448。检查 s8/operator.json 指向的同板两份 rank 输入、24K 和 32K、正常和强制回退、输入就绪与含写页两种边界，验证回退位一致、相对 L2 低于 1%。s8/e2e.json 仅代表全 S8 对照。
-- 在 orbit 下读取 original.path、grouped.path、original_after.path 指向的整模记录。比较各自 guard，检查两个 rank 的逐层哈希、每次 8 个 V 展开、127 次 Decode 图重放和零额外图回退。单板双 die、TP=2、8K 分块、32K 输入、128 输出。分列 Prefill、Decode、整请求中位数和波动。
-- 合入前还需在真实输入上对混合路径逐层做 PyTorch 同精度同实现对拍，验证相对 L2 低于 1%，并与同板原生 W8A8 对比下游表现。影子差值不替代同合同对拍。不得用旧 bound 数字或单独的 S8 结果背书。
+把新包传上去。在刚才定义 run_orbit 的宿主机 shell 中再次确认空闲，然后执行以下命令。
+
+~~~bash
+run_orbit orbit-dev.tgz develop
+~~~
+
+若脚本提示 Unchanged kernel，请检查 candidate 下的改动是否实际参与编译。不要改 paired.py 的 BASE、CAND 或手改 SHA。两个模式都要求调度优化保持同输入输出逐位一致。改变量化数学或布局合同时另开算法研究，不能放宽此处的回归检查。
+
+## 排查与离线检查
+
+- 编译与单算子查看 graph68.log。每个 VARIANT 对应一个独立目录，可从 c8-paged-int8-pv-build-v12/input 对照实际编译源文件。
+- 精度查看 graph68-r0.json、graph68-r1.json。两份均需绑定本次报告和候选摘要。完整测时和输入就绪测时分列在 graph68.json。
+- 整模查看 paired.path 指向目录下的 c8-decode-host-compat-v2/w8a8/paired/worker.log 及 c8-result.json。新候选实际名为 mixZ16。检查两个 rank 的 hits，不能只看总时间。
+- [移植与对照](PORT.md) · [最新双流程复核](VALIDATION.md) · [固定研究版本](https://github.com/Dan1un1u/triton-tle-lowbit-ops/tree/archive/910c-orbit-feb8d43/research/pv_quant/fusion910c)
+
+只做离线检查时，在仓库根目录运行以下命令。
+
+~~~bash
+I=research/ascend_910c/c8_orbit
+R=$(mktemp -d)
+export R
+python -B -X utf8 "$I/prepare.py" "$R/src"
+python -B -X utf8 "$I/check_overlay.py" "$R/src"
+python -B -X utf8 -m unittest discover -s tests -p 'test_c8*.py'
+F="$R/src/research/pv_quant/fusion910c"
+(cd "$F" && python -B -X utf8 -m unittest test_fusion test_extra)
+~~~

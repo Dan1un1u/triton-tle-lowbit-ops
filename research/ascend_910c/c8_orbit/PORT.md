@@ -41,14 +41,14 @@
 
 ## 复跑
 
-先按 [README](README.md) 的离线步骤准备 R。宿主机需有同板 Orbit 的 b16384、b24576、b32768、edge 和 prepare_bound_timing 证据。新建环境可在固定研究版本的 fusion910c/README.md 中查阅 anchors、replay 和 prepare_bound 的依赖。复用路径应可读，所有新增结果写入新的运行目录。选择空闲板并确认 P/board 的首字段一致。
+首次接手按 [README](README.md) 跑 reproduce 和 develop。以下仅供历史消融，在仓库根目录按 README 的离线步骤准备 R，使用 Linux 宿主机上的源码和 Python 3。宿主机需有同板 Orbit 的 b16384、b24576、b32768、edge 和 prepare_bound_timing 证据。新建环境可在固定研究版本的 fusion910c/README.md 中查阅 anchors、replay 和 prepare_bound 的依赖。复用路径应可读，所有新增结果写入新的运行目录。选择空闲板并确认 P/board 的首字段一致。
 
 ~~~bash
 export BOARD=7
 export P=/data/flagos-qwen3-int8-2507/reports/fusion910c-17gShevd/policy7
 export R
 bash "$I/replay.sh" ablation
-bash "$I/replay.sh" bound
+bash "$I/replay.sh" reproduce
 ~~~
 
 第一条在早期 wide 上限 52 下对 16K、24K、32K 做各 90 轮图重放。var0 是原版，var1 是交错与复用，var2 只做裁剪，var3 三项都开。第二条验证最终上限 68 的 32K 原版和移植版，各 96 轮。每个单算子测试在同一 die 上分别回放两个 rank 的真实输入。完整时间从当前块写页开始，包含 V 准备及 Q 定标。ready 只计就绪后的 Attention。两列分别计时。
