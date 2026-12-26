@@ -18,8 +18,8 @@ ALL=TRAIN+CHECK
 SLOTS=96
 
 
-def load(root):
-    files={k:root/(k+".json") for k in ALL}
+def load(root,universe=ALL):
+    files={k:root/(k+".json") for k in universe}
     digests={n:sha256(p.read_bytes()).hexdigest() for n,p in files.items()}
     data=[json.loads(p.read_bytes()) for p in files.values()]
     for s in data:
@@ -39,8 +39,8 @@ def load(root):
     return blocks,digests
 
 
-def envelope(batch,domains,prefix,limit,cap):
-    ids=[ALL.index(k) for k in domains]
+def envelope(batch,domains,prefix,limit,cap,universe=ALL):
+    ids=[universe.index(k) for k in domains]
     choices=[z for z in batch[0][0] if not prefix or z[0]==1]
     lengths=np.array([b for a,b in choices])
     indiv=[]
@@ -77,15 +77,15 @@ def envelope(batch,domains,prefix,limit,cap):
     return [choices[k] for k in order[j]]
 
 
-def fit(data,cohort,shared,prefix,limit,cap):
+def fit(data,cohort,shared,prefix,limit,cap,universe=ALL):
     cues=[]
     for i in range(48 if shared else 96):
         pools=[data[i],data[i+48]] if shared else [data[i]]
-        cues.append(envelope(pools,cohort,prefix,limit,cap))
+        cues.append(envelope(pools,cohort,prefix,limit,cap,universe))
     return cues*2 if shared else cues
 
 
-def score(data,cues):
+def score(data,cues,universe=ALL):
     summary={}
     for offset in (0,48):
         starts=Counter()
@@ -102,7 +102,7 @@ def score(data,cues):
         l2=np.sqrt(e/d)
         ctx={"mean_caps":np.mean(service).item(),"transition_pairs":len(service)-service.count(0),
              "starts":dict(starts)}
-        for i,k in enumerate(ALL):
+        for i,k in enumerate(universe):
             ctx[k]={"pooled":np.sqrt(e[:,i].sum()/d[:,i].sum()).item(),
                     "worst":l2[:,i].max().item(),"over1":np.flatnonzero(l2[:,i]>=.01).tolist()}
         summary[24576 if offset==0 else 32768]=ctx
