@@ -96,6 +96,22 @@ def report(folder):
         rows.append([labels[name],*ratios(x["relative"]["fp16"] for x in blocks+[a["aggregate"],b]),
                      f'{b["ms"]["fp16"]:.3f}',f'{b["ms"]["custom"]:.3f}'])
     table(out,["配置","8K","16K","24K","32K","四块联合","末层尾块","FP16 ms","自研 ms"],rows)
+    out.extend(["## 生产快照的 K640 回放","",
+        "保留两个槽位的独立对照，单位 ms。左列的对照是冻结 K640，已经采用 INT8 QK 和浮点 PV。"
+        "主核只计两次长段发射。收尾列另含风险检查、归一化和预先确定的保护重算。"
+        "均为九次设备图中位数，未计前置写页和主机选行。与上表同卡厂商 FP16 的比较分开解释。"
+        "下表的槽位为实机输入的编号，144 对应最后一块第 0 层，191 对应第 47 层。"])
+    rows=[]
+    for name in arms:
+        if name in CONTROL or name.endswith("0"):
+            continue
+        for slot in ("144","191"):
+            item=evidence[name]["tail"][slot]
+            clocks=item["timing"]
+            durations=[clocks[k]["ms"] for k in ("stock_main","candidate_main","stock_finish","candidate_finish")]
+            rows.append([labels[name],slot,*(f"{x:.4f}" for x in durations),item["fallback_tiles"],
+                         item["candidate_fallback_tiles"],f'{item["pytorch"]["l2"]:.5%}'])
+    table(out,["配置","槽位","冻结主核","候选主核","冻结含收尾","候选含收尾","冻结重算块","候选重算块","同合同 L2"],rows)
     out.extend(["## 输出误差与整数覆盖","",
         "两份生产快照取槽 144 与 191。另在固定输入的 4 × 48 层完整输出上用同尺度、同编码、同保护和同舍入"
         "的 PyTorch 复算实现误差。整数占比使用该次捕获中两个长段的有效因果 QK 对数作分母。"

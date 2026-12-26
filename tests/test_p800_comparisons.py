@@ -11,10 +11,52 @@ with patch.object(sys,"path",[str(LAB),*sys.path]):
     import guard_summary as gs
     import guard_toggle_score as guard_switch
     import refit_compare
+    import omission_score as omit
+    import prefix_balance as prefix
+    import recovery_fit as recovery
+    import numpy as np
     import window_model
     from layout_report import compute as layout_audit
     import group_sensitivity as risks
     from dev_pair import check as compare_clipping
+
+
+class ScheduleAndRecoveryControls(unittest.TestCase):
+    def test_assignment_preserves_every_descriptor(self):
+        for n in prefix.PREFIX:
+            orders=dict(prefix.descriptors(n))
+            self.assertEqual(len(orders),len(set(tuple(v) for v in orders.values())))
+            for order in orders.values():
+                self.assertEqual(sorted(order),list(range(512)))
+            self.assertEqual(prefix.load_model(n,orders["greedy3"]),prefix.load_model(n,orders["permuted"]))
+            self.assertLess(prefix.load_model(n,orders["greedy3"]),prefix.load_model(n,orders["descending"]))
+
+    def test_ratio_changes_allowed_only_where_requested(self):
+        values=np.arange(3*4*5*2).reshape(3,4,5,2)
+        data=([(1,0),(1,3),(3,4)],np.zeros((3,4)),np.ones((3,4)),values)
+        choices,_,_,result=recovery.pick(data,[3,2])
+        self.assertEqual(choices,[(1,0),(1,3),(3,4),(1,3),(3,4)])
+        self.assertTrue((result[:,:,0]==0).all())
+        self.assertTrue(np.array_equal(result[:,:,1:3],values[:,:,3]))
+        self.assertTrue(np.array_equal(result[:,:,3:],values[:,:,2]))
+
+
+class OmissionControls(unittest.TestCase):
+    def test_pool_by_output_energy_and_count_violations_per_layer(self):
+        n=len(omit.METHODS)
+        g=[[0.]*n for _ in range(n)]
+        g[0][0]=.000025
+        g[1][1]=.0004
+        x=dict(reference=1.,gram=g,checked=33554432,hits=1,invalid=0,pairs=640,
+               lost=.02,l2=.0001,algorithm_l2=.005)
+        y=dict(x,reference=3.,pairs=0,hits=0,lost=0.,gram=[[0.]*n for _ in range(n)],algorithm_l2=0.)
+        result=omit.aggregate([x,y])
+        self.assertEqual(result["active"],1)
+        self.assertEqual(result["methods"]["omit"]["failures"],1)
+        self.assertEqual(result["methods"]["integer"]["pooled"],.0025)
+        for bad in (dict(x,algorithm_l2=.002),dict(y,hits=1),dict(x,invalid=2)):
+            with self.assertRaises(AssertionError):
+                omit.aggregate([bad])
 
 
 class ControlRuns(unittest.TestCase):

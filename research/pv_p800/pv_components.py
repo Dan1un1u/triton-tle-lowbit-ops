@@ -187,6 +187,7 @@ def main():
     p.add_argument("--run",type=Path,default=Path("/states"))
     p.add_argument("--input",required=True,help="Subdirectory of the trial containing the capture")
     p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--omit",action="store_true")
     p.add_argument("--cast",action="store_true")
     p.add_argument("--reference",type=Path)
     p.add_argument("--threads",type=int,default=4)
@@ -200,7 +201,8 @@ def main():
     sys.path.insert(0,str(args.run.resolve()))
     import pv_features as cfg
     assert cfg.POLICY==29 and cfg.MODE==3 and cfg.FIRST>=1 and cfg.DYNAMIC
-    if args.cast:
+    assert not (args.cast and args.omit)
+    if args.cast or args.omit:
         assert getattr(cfg,"P_TARGET",127.)==127.
     src=args.reference or args.run/"pv_mixed_reference.py"
     spec=importlib.util.spec_from_file_location("observer",src)
@@ -213,6 +215,9 @@ def main():
                 reference=digest(src),rank=args.rank,workers=args.workers,rows={})
     if args.cast:
         record.update(basis=("before","after","rounding","interaction"),levels=list(CastControl.levels))
+    if args.omit:
+        from pv_omission import METHODS, Omission
+        record.update(basis=METHODS)
     if args.output.exists():
         old=json.loads(args.output.read_bytes())
         assert {**old,"basis":tuple(old["basis"]),"rows":{}}==record
@@ -224,7 +229,7 @@ def main():
             continue
         state=torch.load(path,map_location="cpu",weights_only=True)
         assert state["layer"]==idx%48 and state["k"].shape[1]==8192*(1+idx//48)
-        cb=CastControl() if args.cast else Contributions()
+        cb=Omission() if args.omit else (CastControl() if args.cast else Contributions())
         ref=module.mixed_reference(state,integer_dots=True,observer=cb)
         row=cb.conclude(ref,state["k"].shape[1])
         row.update(source=digest(path))

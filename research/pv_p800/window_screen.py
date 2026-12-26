@@ -18,7 +18,7 @@ def choices(n):
             if start+length<=n]
 
 
-def sample(frame,idx,banks,*,observe=None,target=127,integer_dots=False):
+def sample(frame,idx,banks,*,observe=None,target=127,integer_dots=False,recovery=None):
     q,k,v,qs,ks=(frame[x].cpu() for x in ("q","k","v","qs","ks"))
     q=q.reshape(-1,128)
     if integer_dots:
@@ -94,6 +94,10 @@ def sample(frame,idx,banks,*,observe=None,target=127,integer_dots=False):
             dm=pc.sum(2,keepdim=True)/scale-p.sum(2,keepdim=True)
             if observe is not None:
                 observe(h,d,y,dn,dm)
+            if recovery is not None:
+                assert integer_dots
+                recovery(h, w, d, y, dn, dm, contractions/(scale*vg),
+                         pc.sum(2,keepdim=True)/scale, first, stop)
             prefix=torch.cat((dn-dm*y,dm),dim=2).cumsum(0)
             z=torch.cat((torch.zeros_like(prefix[:1]),prefix),dim=0)
             diff=z.index_select(0,stop)-z.index_select(0,first)

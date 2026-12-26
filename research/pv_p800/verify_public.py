@@ -123,7 +123,6 @@ def check_witness(folder,tag,rec,src,obs,*,complete):
         meta=next(r["meta"] for r in obs if r["meta"]["domain"]==name)
         assert meta["shard"]==0 and q["input_hash"]==meta["input_hash"] and q["index"]==meta["index"]
         assert q["plan"]==d["plan"] and q["early"]==d["early"]
-        assert q["plan"]==d["plan"] and q["early"]==d["early"]
         print(tag,name,"PyTorch max layer L2",check_impl(q["blocks"],.01),"same output",q["same_output"])
 
 
@@ -197,6 +196,25 @@ def check_panels(folder, ledger):
         trial=read(path)
         match(compare_multiplier(trial["ledger"],read(folder/"p192_dev.json")["ledger"],trial["shadow"]),
               trial["summary"])
+    for target in (127,192):
+        path=folder/f"recovery_{target}.json"
+        if path.is_file():
+            from recovery_fit import summarize as validate_ratio
+            curves=read(path)
+            env=read(folder/"peak_envelope.json")
+            assert curves["target"]==target
+            assert curves["prior"]==env["source"][str(target)]
+            for name,value in validate_ratio(curves).items():
+                match(curves[name],value)
+            baseline=next(z for z in curves["curves"] if z["ratio"]==1.)
+            assert baseline["panels"]==env["fit"]["base" if target==127 else "alt"]["after_minimum"]
+    path=folder/"prefix_schedule.json"
+    if path.is_file():
+        from prefix_balance import summarize as validate_schedule
+        data=read(path)
+        assert [row["index"] for row in data["rows"]]==[0,2,4,10,14,18,30,47,48,50,52,58,62,66,78,95]
+        assert len({row["source"] for row in data["rows"]})==16
+        match(validate_schedule(data["rows"]),data["summary"])
     path=folder/"window_pressure.json"
     if path.is_file():
         from window_pressure import combine as window_score, ARMS as variants, sizes
@@ -308,6 +326,18 @@ def check_panels(folder, ledger):
         assert len(page["records"]) in (24,96)
         assert [x["meta"] for x in page["records"]]==expected_inputs(ledger,len(page["records"])//6)
         match(layout_stats(page["records"]),page["summary"])
+    path=folder/"omission.json"
+    if path.is_file():
+        from omission_score import evaluate as omission_summary
+        proof=read(folder/"qa_drain.json")
+        data=read(path)
+        assert proof["binary"]==sym["stream"]==data["binary"]
+        assert all(proof[k]==data[k] for k in ("board","source"))
+        assert set(proof["results"])==set(data["domains"])
+        for key,group in data["domains"].items():
+            item=proof["results"][key]
+            assert item["source"]==group["audit"] and item["input_hash"]==group["input_hash"]
+        match(omission_summary(data),data["summary"])
     path=folder/"drain_cross.json"
     if path.is_file():
         from drain_score import compute, ARMS as cross_arms

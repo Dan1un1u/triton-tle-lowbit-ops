@@ -44,6 +44,12 @@ def check_record(name,d,ref):
             for id in ("144","191"):
                 r=d["tail"][id]
                 assert r["independently_checked_guard"] and r["verified_full_writes"]
+                assert r["context"]==32768 and r["candidate_fallback_tiles"]>=0
+                assert set(r["timing"])=={"stock_main","candidate_main","stock_finish","candidate_finish"}
+                for phase in r["timing"].values():
+                    samples=phase["samples_ms"]
+                    assert len(samples)==9 and all(math.isfinite(v) and v>0 for v in samples)
+                    assert math.isclose(phase["ms"],median(samples),rel_tol=1.e-6)
                 assert r["pytorch"]["checked_values"]==33554432 and r["pytorch"]["l2"]<.01
             for phase,contexts in (("four-0",("8192","16384","24576","32768")),("tail-47",("32768",))):
                 g=d[phase]

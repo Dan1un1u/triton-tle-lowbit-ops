@@ -293,3 +293,70 @@ unset PV_STATES
 ```
 
 另在原写回版本上对比 `bound`、`sat192`、`refit192`，依次改变编译倍率和运行时区间。每个版本在独立目录做 prepare、fixed、boundary 和 natural。`refit192` 另做 shadow。切换目录时仍需同卡。复跑 [refit_compare.py](refit_compare.py) 的跨板一致性检查需要与之前的独立测量使用不同的板卡。一般复现实验用 [stage_results.py](stage_results.py)，输入时将本板的 bf16 和 w8a8 放在最前，再加上述三个配置。
+
+## 风险位的提交、等候和整段重叠
+
+保持物理卡和版本不变，各自新建追踪目录。脚本复用对应的历史源码，必要时只在采集目录使用新版 NVTX 插桩脚本，`profile-instrumentation.json` 记录插桩器切换前后的摘要和当前驱动提交。操作顺序由 [AST 测试](../../tests/test_p800_profile_hooks.py) 核对。不要拿附加标记的耗时填九对速度表。
+
+```bash
+H=research/pv_p800
+for t in drain early-flags; do
+    python3 -B "$H/replay_case.py" "$t" "$RUNS/trace-$t" profile
+done
+python3 -B "$H/guard_profile.py" "$RUNS/flag-pair.json" "$RUNS/trace-drain" "$RUNS/trace-early-flags"
+```
+
+`FLAG_EARLY_ISSUE` 位于 `COMPACT_COMPUTE_SUBMIT` 内，前者不能再加到后者上。同步版的 `RANGE_FLAGS_READ` 包含复制和等待。提前版在同一条流上，主机等待的是标志复制结束时记录的事件。范围未被记录设备活动覆盖的部分仍可能包含调度和采样遗漏。必须配合前述无追踪、按题交错的比较。
+
+## 关闭整数区间与直接丢掉计算的区别
+
+零配额关闭整数编码后，所有面板仍做浮点 PV。删掉面板则既不累加分子，也不累加分母。先在新的 `drain` 目录做未计时的 `spot`，用其 3 条实机输入的逐层记录作交叉校验。采集完成后，误差对照只运行 CPU，重算 288 份 24K 和 32K 长段。保留所有物理行、保护和真实输入。下列最后一条命令需要 NumPy。
+
+```bash
+H=research/pv_p800
+Q="$RUNS/drain-spot"
+for action in prepare spot; do python3 -B "$H/replay_case.py" drain "$Q" "$action"; done
+python3 -B "$H/audit_captures.py" "$Q" --spot --workers 4 --threads 4
+python3 -B "$H/component_audit.py" "$Q" --omit --workers 4 --threads 4 --parallel 4
+python3 -B "$H/omission_score.py" "$Q" "$RUNS/omission.json"
+```
+
+`omit` 是删掉整数区间后重归一，`centroid` 按每个面板内 V 的算术均值和精确浮点权重和近似被删分子。`mass_only` 保留现有整数分子、使用原分母。`mass_with_centroid` 进一步按每个面板损失或多出的权重和、用对应 V 均值补偿分子。此处假设可以免费获得这些统计量，不能按它们推算速度。
+
+## 矩阵恢复系数的离线筛选
+
+用同一批 7 份非评测输入，在程序输出 INT8 PV 的局部结果后，按相同比例改变分子与附加的分母列。P127、P192 都另外跑一遍原始估计器。原始恢复倍率为 1，扫描需复现该点的每个头与区间的误差。离线容器使用 `PV_STATES` 挂载实机输入。主机侧的拟合步骤需要 NumPy。材料含义见本页开头。
+
+```bash
+H=research/pv_p800
+RATIO="$RUNS/ratio-check"
+bash "$H/lab.sh" prepare "$RATIO"
+for t in 127 192; do
+    mkdir "$RATIO/g$t" "$RATIO/rec$t"
+    for label in base memo program stream repeat tables logbook; do
+        input="$CAL/calibrate-$label"
+        if [ "$label" = base ]; then input="$BASE"; fi
+        PV_STATES="$input" bash "$H/lab.sh" cpu "$RATIO" window_screen.py \
+            --input /states --integer-dots --banks 32 --threads 3 --p-target "$t" --out "g$t/$label.json"
+        PV_STATES="$input" bash "$H/lab.sh" cpu "$RATIO" recovery_gain.py \
+            --threads 3 --target "$t" --out "rec$t/$label.json"
+    done
+    python3 -B "$H/recovery_fit.py" "$RATIO/g$t" "$RATIO/rec$t" \
+        "$H/evidence/peak_envelope.json" "$RATIO/summary-$t.json" --target "$t"
+done
+```
+
+上面最后一条命令会用 [原始标定摘要](evidence/peak_envelope.json) 检查输入。若采用新采集，在独立目录用对应的两套新标定结果生成新的摘要，禁止将其当作对旧样本的精确复现。以上扫描不读取问答标签或得分。每层、每头可分别选择倍率的数字只说明此离散集合内的标定覆盖能力。
+
+## 两个短段的任务投放对照
+
+使用尚未修改短核的 `drain` 目录和前述 `safe` 的 192 份快照。8K、16K 各用 8 层。首层子集扫描会减少发射的任务数，只用于判断逻辑任务数和时间的关系。正式对照完整运行 512 个任务，校验所有分子、分母、峰值、风险位、未重算结果。时间仅包含主核，不包含校准和输出归一化。
+
+```bash
+H=research/pv_p800
+python3 -B "$H/replay_case.py" drain "$RUNS/prefix-load" prepare
+D="$RUNS/prefix-load/run"
+cp "$H/prefix_balance.py" "$D/"
+PV_STATES="$RUNS/safe/run/live-tensors" bash "$H/lab.sh" run "$D" prefix_balance.py --out balance.json
+python3 -B "$H/prefix_balance.py" --score "$D/balance.json" --out "$RUNS/short-summary.json"
+```
