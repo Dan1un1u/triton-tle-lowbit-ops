@@ -133,10 +133,11 @@ def tables(tag):
     if tag == "b80h":
         for suffix in ("", "b"):
             name = "natural-1099" + suffix
-            cross(
-                same_card.compare(get(name + "-pairs"), get("natural-1017" + suffix + "-pairs")),
-                get(name + "-vs-1017"),
-            )
+            for control in ("1017", "1091"):
+                cross(
+                    same_card.compare(get(name + "-pairs"), get("natural-" + control + suffix + "-pairs")),
+                    get(name + "-vs-" + control),
+                )
         assert full >= 1.2 and min(speeds) >= 1.5
     return dict(
         variant=v,
