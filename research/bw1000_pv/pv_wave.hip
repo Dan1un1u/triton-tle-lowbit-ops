@@ -83,19 +83,33 @@ __device__ __forceinline__ float peak4(const float* p) {
     return fmaxf(a,p[3]);
 }
 
-template<int X,int T,bool Edge>
+// Modes with 0x10 and 0x20 are diagnostic bounds ONLY, never model arms.
+// 0x10 removes blockwise restoration but leaves the original P127 procedure.
+// 0x20 removes data-dependent scaling, only used with 0x10.
+template<int X,int T,bool Edge,int Flags=0>
 __device__ __forceinline__ void consume(
     const QA (&q)[X][4], const float* qs, const Word* k, const float* ks, const Word* v,
     int row, int lane, int offset, int history, float (&mass)[X], float (&acc)[X][8][4]) {
     constexpr int Tiles=T/16;
+    constexpr bool raw=(Flags&16)!=0;
+    constexpr bool fixed=(Flags&32)!=0;
+    constexpr bool packed=(Flags&64)!=0;
+    constexpr bool early=(Flags&128)!=0;
     const int group=lane/16;
     float weights[X][Tiles][4];
+    F4 prefetched[Tiles];
+    if constexpr(early) {
+        #pragma unroll
+        for(int t=0;t<Tiles;++t)
+            __builtin_memcpy(&prefetched[t],__builtin_assume_aligned(ks+t*16+group*4,16),16);
+    }
     float peak[X]={};
     float subtotal[X]={};
     #pragma unroll
     for(int t=0;t<Tiles;++t) {
         F4 scales;
-        __builtin_memcpy(&scales,__builtin_assume_aligned(ks+t*16+group*4,16),16);
+        if constexpr(early) scales=prefetched[t];
+        else __builtin_memcpy(&scales,__builtin_assume_aligned(ks+t*16+group*4,16),16);
         CI dot[X];
         #pragma unroll
         for(int x=0;x<X;++x) du_fill_fragment(dot[x],0);
@@ -119,7 +133,13 @@ __device__ __forceinline__ void consume(
                 p[j]=e;
             }
             subtotal[x]+=(p[0]+p[1])+(p[2]+p[3]);
-            peak[x]=fmaxf(peak[x],peak4(p));
+            if constexpr(!fixed) {
+                if constexpr(packed) {
+                    float t;
+                    asm("v_max3_f32 %0, %1, %2, %3":"=v"(t):"v"(p[0]),"v"(p[1]),"v"(p[2]));
+                    asm("v_max3_f32 %0, %1, %2, %3":"=v"(peak[x]):"v"(peak[x]),"v"(t),"v"(p[3]));
+                } else peak[x]=fmaxf(peak[x],peak4(p));
+            }
         }
     }
     using A = typename std::conditional<Edge,PA,QA>::type;
@@ -131,7 +151,7 @@ __device__ __forceinline__ void consume(
     #pragma unroll
     for(int x=0;x<X;++x) {
         mass[x]+=subtotal[x];
-        const float a=fmaxf(maximum(peak[x]),1e-28f);
+        const float a=fixed?0.015625f:fmaxf(maximum(peak[x]),1e-28f);
         const float levels=Edge?1024.f:127.f;
         step[x]=a*(1.0f/levels);
         const float inv=__builtin_amdgcn_rcpf(a)*levels;
@@ -151,8 +171,16 @@ __device__ __forceinline__ void consume(
         C dot[X][2];
         #pragma unroll
         for(int x=0;x<X;++x) {
-            du_fill_fragment(dot[x][0],0);
-            du_fill_fragment(dot[x][1],0);
+            if constexpr(raw) {
+                #pragma unroll
+                for(int j=0;j<4;++j) {
+                    dot[x][0].x[j]=__float_as_int(acc[x][group_col*2][j]);
+                    dot[x][1].x[j]=__float_as_int(acc[x][group_col*2+1][j]);
+                }
+            } else {
+                du_fill_fragment(dot[x][0],0);
+                du_fill_fragment(dot[x][1],0);
+            }
         }
         #pragma unroll
         for(int u=0;u<Frags;++u) {
@@ -168,10 +196,24 @@ __device__ __forceinline__ void consume(
         for(int x=0;x<X;++x) {
             #pragma unroll
             for(int c=0;c<2;++c) {
-                #pragma unroll
-                for(int j=0;j<4;++j) {
-                    float& value=acc[x][group_col*2+c][j];
-                    value=__builtin_fmaf(static_cast<float>(dot[x][c].x[j]),step[x],value);
+                if constexpr(packed&&!raw) {
+                    using Pair=float __attribute__((ext_vector_type(2)));
+                    Pair s={step[x],step[x]};
+                    #pragma unroll
+                    for(int j=0;j<4;j+=2) {
+                        Pair v={acc[x][group_col*2+c][j],acc[x][group_col*2+c][j+1]};
+                        Pair p={float(dot[x][c].x[j]),float(dot[x][c].x[j+1])};
+                        asm("v_pk_fma_f32 %0, %1, %2, %3":"=v"(v):"v"(p),"v"(s),"v"(v));
+                        acc[x][group_col*2+c][j]=v.x;
+                        acc[x][group_col*2+c][j+1]=v.y;
+                    }
+                } else {
+                    #pragma unroll
+                    for(int j=0;j<4;++j) {
+                        float& value=acc[x][group_col*2+c][j];
+                        if constexpr(raw) value=__int_as_float(dot[x][c].x[j]);
+                        else value=__builtin_fmaf(static_cast<float>(dot[x][c].x[j]),step[x],value);
+                    }
                 }
             }
         }
@@ -179,8 +221,9 @@ __device__ __forceinline__ void consume(
     return;
 }
 
-template<int W,int X,int T,int Mode>
+template<int W,int X,int T,int Options>
 __global__ __launch_bounds__(W*64) void block127(Args a) {
+    constexpr int Mode=Options&7;
     constexpr int threads=W*64, R=W*X*16, words=T*16;
     static_assert((words/2)%threads==0);
     const int tid=threadIdx.x, wave=tid/64, lane=tid%64, group=lane/16;
@@ -268,8 +311,16 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             }
             if(tid<T) rs=ks[start+step+tid];
         }
-        consume<X,T,false>(q,qs,slot,share?sk:ks+start,slot+words,row,lane,start,history,mass,acc);
+        consume<X,T,false,Options&~7>(q,qs,slot,share?sk:ks+start,slot+words,row,lane,start,history,mass,acc);
         if constexpr(!dual) __syncthreads();
+    }
+    if constexpr(Options&16) {
+        #pragma unroll
+        for(int x=0;x<X;++x) {
+            #pragma unroll
+            for(int j=0;j<32;++j)
+                acc[x][j/4][j%4]=float(__float_as_int(acc[x][j/4][j%4]))*0x1p-15f;
+        }
     }
     const int limit=history+(first+R)/8;
     // Compact FP16 storage covers the protected prefix and the union of all
@@ -310,15 +361,21 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant) {
     if(n<16384||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
     bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale};
-    #define TILE(ID,W,X,T,M) case ID: bwpv::block127<W,X,T,M><<<dim3(65536/(W*X*16),4),W*64,T*(M>=2?260:256)*(M==3||M==5?2:1),stream>>>(a);break
+    #define TILE(ID,W,X,T,M) case ID: bwpv::block127<W,X,T,M><<<dim3(65536/(W*X*16),4),W*64,T*((M&7)>=2?260:256)*((M&7)==3||(M&7)==5?2:1),stream>>>(a);break
     switch(variant) {
+    #ifndef PV_FAMILY
+    #define PV_FAMILY 0
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 2
         TILE(130,4,2,32,0);
         TILE(131,4,2,64,0);
         TILE(132,4,1,64,0);
         TILE(133,8,1,64,0);
         TILE(134,8,1,128,0);
         TILE(135,4,1,128,0);
+    #endif
         TILE(136,4,2,64,1);
+    #if PV_FAMILY == 0 || PV_FAMILY == 2
         TILE(137,4,2,64,2);
         TILE(138,4,2,64,3);
         TILE(139,4,2,64,4);
@@ -331,6 +388,20 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         TILE(146,4,2,32,2);
         TILE(147,4,2,32,3);
         TILE(148,4,2,128,2);
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 3
+        TILE(149,4,2,64,17);
+        TILE(150,4,2,64,49);
+        TILE(151,4,2,64,65);
+        TILE(152,4,2,64,129);
+        TILE(153,4,2,64,193);
+        TILE(154,4,2,32,193);
+        TILE(155,4,2,32,17);
+        TILE(156,4,2,32,49);
+        TILE(157,8,1,128,193);
+        TILE(158,8,1,128,17);
+        TILE(159,8,1,128,49);
+    #endif
         default: return hipErrorInvalidValue;
     }
     #undef TILE

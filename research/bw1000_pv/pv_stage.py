@@ -28,6 +28,9 @@ def policy(variant):
         146: (4, 2, 32),
         147: (4, 2, 32),
         148: (4, 2, 128),
+        **dict.fromkeys(range(149, 154), (4, 2, 64)),
+        **dict.fromkeys(range(154, 157), (4, 2, 32)),
+        **dict.fromkeys(range(157, 160), (8, 1, 128)),
     }[variant]
 
 
