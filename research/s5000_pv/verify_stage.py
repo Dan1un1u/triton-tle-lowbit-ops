@@ -193,7 +193,47 @@ def verify(e,version=17):
         assert route["meta_reuse_checked"] and route["median_ms"]["pv_reuse"]>0
         info["unchanged_vs17"]=sum(
             a["output_hash"]==b["output_hash"] for a,b in zip(requests,read(e/"nat17.jsonl.gz")[1]))
+        rep=repeat(meta/"control.jsonl.gz",meta/"study.jsonl.gz")
+        measured=doc(meta/"replication.json")
+        assert rep["gpu"]==measured["gpu"] and rep["trajectory"]==measured["trajectory"]
+        for k,v in rep["median_speed"].items():
+            assert math.isclose(v,measured["median_speed"][k])
+        replay=read(meta/"study.jsonl.gz")[0]["dispatch"]["pv"]
+        assert replay["builds"]==selected["builds"]
+        assert replay["guard"]["builds"]==selected["guard"]["builds"]
+        info["rebuilt_median_speed"]=rep["median_speed"]
     return info
+
+
+def check_summary(e):
+    """Check the tables against every unprofiled request, not a copy of its aggregates."""
+    from stats import analyze
+    from report_tables import render
+    def same(x,y):
+        if type(x) is dict:
+            assert x.keys()==y.keys()
+            for key in x:
+                same(x[key],y[key])
+        elif type(x) is list:
+            assert len(x)==len(y)
+            for a,b in zip(x,y):
+                same(a,b)
+        elif type(x) is float:
+            assert math.isclose(x,y,rel_tol=1e-10,abs_tol=1e-11),(x,y)
+        else:
+            assert x==y,(x,y)
+    src={"bf16":e/"natbf.jsonl.gz","frozen":e/"natw.jsonl.gz","matched":e/"natmatched26.jsonl.gz",
+         "pv":e/"nat26.jsonl.gz","guarded":e/"natguard26.jsonl.gz"}
+    summary=analyze(src)
+    same(doc(e/"stage26.json"),summary)
+    table=e.parent/"TABLES.md"
+    assert table.read_text(encoding="utf-8")==render(summary,doc(e/"mdl26-trace.json"))
+    if (e/"stability26.json").is_file():
+        from stability import retest
+        src.pop("bf16")
+        src["repeat"]=e/"natwrepeat26.jsonl.gz"
+        same(doc(e/"stability26.json"),retest(src))
+    return summary
 
 
 def repeat(controls,study):
@@ -219,11 +259,15 @@ if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--evidence",type=Path,default=Path(__file__).with_name("evidence"))
     p.add_argument("--version",choices=(17,26),type=int,default=17)
+    p.add_argument("--check-stats",action="store_true",help="also recompute the bootstrap and official tables for version 26")
     p.add_argument("--control",type=Path)
     p.add_argument("--study",type=Path)
     p.add_argument("--out",type=Path)
     a=p.parse_args()
     obj=repeat(a.control,a.study) if a.control else verify(a.evidence,a.version)
+    if a.check_stats:
+        assert a.version==26 and not a.control
+        check_summary(a.evidence)
     print(json.dumps(obj,indent=2))
     if a.out:
         a.out.write_bytes((json.dumps(obj,indent=2,allow_nan=False)+"\n").encode())

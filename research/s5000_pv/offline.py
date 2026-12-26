@@ -7,7 +7,7 @@ from string import Template
 
 from report_tables import NAMES,SCORES,point
 from contract_suite import validate
-from verify_stage import verify
+from verify_stage import verify,check_summary
 
 HERE=Path(__file__).parent
 SPAN=("prefill_s","decode_s","wall_s")
@@ -173,6 +173,6 @@ if __name__=="__main__":
     verify(root,26)
     def data(file):
         return json.loads((root/(file+".json")).read_bytes())
-    opts.out.write_bytes(report(data("stage26"),data("common26"),data("suite26/reference-suite"),
+    opts.out.write_bytes(report(check_summary(root),data("common26"),data("suite26/reference-suite"),
         data("routes26reuse"),data("raw26"),dict(pv=data("mdl26-trace"),
         guarded=data("mdlguard26-trace")),opts.primary,data("ticks26")).encode())

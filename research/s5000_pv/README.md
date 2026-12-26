@@ -8,7 +8,7 @@
 | 从新目录复建、验证、进入 vLLM | [芯片负责人交接草稿](HANDOFF.md)与[逐步运行脚本](replay.sh) |
 | 核实从投影到恢复的输入、精度和页布局 | [数据流与数值合同](METHOD.md) |
 | 开发新候选 | [暂存与标定](runtime.py)、[历史核生成](generate.py)、[等待顺序](overlap.py)、[因果尾核](boundary.py)、[实际派发](serving.py) |
-| 检查数值与二进制 | [全量 PyTorch](reference.py)、[层内偏差](layer_audit.py)、[封存检查](seal.py)、[浮点保护检查](fp_seal.py) |
+| 检查数值与二进制 | [全量 PyTorch](reference.py)、[同前向逐层比较](one_compare.py)和[逐层热图](layer-map.svg)、[封存检查](seal.py)、[浮点保护检查](fp_seal.py) |
 
 只想核验已提交的记录时，不需要登录服务器。在仓库根目录用带 NumPy 的 Python 3 运行。所有输出可写到个人临时目录，仓库内的原始证据保持不变。
 
@@ -16,6 +16,8 @@
 p=research/s5000_pv
 e="$p/evidence"
 w=$(mktemp -d)
+python3 -B "$p/one_compare.py" "$e/common26.jsonl.gz" "$w/common.json"
+python3 -B "$p/error_map.py" "$e/common26.jsonl.gz" "$w/layer-map.svg"
 python3 -B "$p/verify_stage.py" --version 17
 python3 -B "$p/stats.py" --bf16 "$e/natbf.jsonl.gz" --frozen "$e/natw.jsonl.gz" \
   --pv "$e/nat17.jsonl.gz" --out "$w/stage17.json"
