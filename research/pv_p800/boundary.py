@@ -1,14 +1,16 @@
 """Frozen QKV snapshots through page append, packing, guards, PV and BF16 output.
 
-The operator benchmark replays device graphs. The guard action (if any) is
-selected on the same input before capture and checked after each graph series.
-End-to-end timing additionally captures the runtime's host decisions.
+One graph prepares pages, another runs the compact core. A repair graph is
+captured on the actual replay buffers when needed. Measure both device replay
+and host-inclusive replay with guard reads and plan selection. Graph allocation
+and repair metadata creation are measured in the real model, not here.
 """
 import argparse
 import hashlib
 import json
 import os
 import statistics
+import time
 from pathlib import Path
 from threading import get_ident
 from types import SimpleNamespace
@@ -88,6 +90,42 @@ def vendor(frame, tensors, table, ids, slots, dtype):
     return op,result,check
 
 
+def capture(call):
+    call()
+    torch.cuda.synchronize()
+    graph=torch.cuda.CUDAGraph()
+    with torch.cuda.graph(graph,stream=torch.cuda.current_stream()):
+        call()
+    graph.replay()
+    torch.cuda.synchronize()
+    return graph
+
+
+class Segments:
+    def __init__(self,pages,attention,repair,known,guard,plan):
+        self.pages=pages
+        self.attention=attention
+        self.repair=repair
+        self.known=known
+        self.guard=guard
+        self.plan=plan
+
+    def replay(self):
+        self.pages.replay()
+        self.attention.replay()
+        if self.repair is not None:
+            self.repair.replay()
+
+    def with_host(self):
+        self.pages.replay()
+        assert int(self.known["certificate"].item())==31
+        self.attention.replay()
+        current=_select_repairs_vectorized(self.guard.cpu())
+        assert current==self.plan
+        if current:
+            self.repair.replay()
+
+
 def candidate(frame, tensors, ids, slots, layer):
     ctx=int(frame["context"])
     short=ctx in SHORT
@@ -114,7 +152,7 @@ def candidate(frame, tensors, ids, slots, layer):
         assert key == f"prefill_k_redundant_copy_elided_{ctx}" and count==8192
         known["shared_k"]=True
 
-    def op():
+    def pages():
         # Check the exact physical map once, like vLLM's per-forward reuse.
         def certified(s,capacity):
             if s is slots and capacity==shape[0]*128:
@@ -139,17 +177,25 @@ def candidate(frame, tensors, ids, slots, layer):
             stream=torch.cuda.current_stream(q.device).cuda_stream
             k=full._resident_workspace(q.device,ctx,ctx-8192,ctx,stream,get_ident())[0]
             ks,vs,v=expand_paged_kv(*caches,ids,*pv,k)
-        known["certificate"]=scale_guard_device(qs,ks,vs)
+        from backends.kunlun_p800.prefill_scale_guard import prefix_workspace
+        prefix=prefix_workspace(vs,v) if not short else None
+        known["certificate"]=scale_guard_device(qs,ks,vs,values=v,prefix=prefix)
+        known["keep"]=(q,k,v,qs,ks)
+        known["pv"]=pv
+        known["prefix"]=prefix
+
+    def compute():
+        q,k,v,qs,ks=known["keep"]
+        pv,prefix=known["pv"],known["prefix"]
         name="p800_compact_writeback_bank_anchor" if short else SYMBOL
         from pv_features import recent_layer
-        work=full.build_compact(q,k,v,qs,ks,out,guard,name,certified_v_gain=True,prepared_pv=pv,on_k_reuse=record_reuse,refine_peak=recent_layer(layer,ctx))
+        work=full.build_compact(q,k,v,qs,ks,out,guard,name,certified_v_gain=True,prepared_pv=pv,on_k_reuse=record_reuse,refine_peak=recent_layer(layer,ctx),layer=layer,prefix=prefix)
         work()
-        known["keep"]=(q,k,v,qs,ks)
         known["launch"]=work
-        if "correct" in known:
-            known["correct"]()
 
-    op()
+    page_graph=capture(pages)
+    core_graph=capture(compute)
+    fix_graph=None
     assert short or known["shared_k"]
     known["decision"]=guard.cpu()
     assert int(known["certificate"].item())==31
@@ -163,7 +209,9 @@ def candidate(frame, tensors, ids, slots, layer):
         else:
             known["correct"]=build_repair(q,k,v,qs,ks,128,256,512,plan,out,selected_tiles=True,
                                           packed_metadata=True,copy_block=8192)
-        known["correct"]()
+        fix_graph=capture(known["correct"])
+    graphs=Segments(page_graph,core_graph,fix_graph,known,guard,plan)
+    graphs.with_host()
     reference=out.cpu()
     assert torch.isfinite(reference).all()
     def audit():
@@ -180,12 +228,12 @@ def candidate(frame, tensors, ids, slots, layer):
         assert center.numel()==32*8192 and inverse.numel()==32*8192
         ref=compare_compact(dict(q=q.cpu(), k=k.cpu(), v=v.cpu(), qs=qs.cpu(),
             ks=ks.cpu(), output=out.cpu(), center=center.cpu(), inverse=inverse.cpu(),
-            factors=launch.compact_factor.cpu(), repair_plan=plan, key_tile=full.key_tile(ctx)))
+            factors=launch.compact_factor.cpu(), layer=layer, repair_plan=plan, key_tile=full.key_tile(ctx)))
         print("PYTORCH_FULL", ctx, ref["l2"],ref["max_head_l2"],ref["checked_values"])
         if not (ref["checked_values"]==32*8192*128 and ref["l2"]<.01):
             raise AssertionError(ref)
         return ref
-    return op,out,audit,sum(len(group) for _,group in plan),verify
+    return graphs,out,audit,sum(len(group) for _,group in plan),verify
 
 
 def prepare(ctx,layer):
@@ -203,37 +251,46 @@ def prepare(ctx,layer):
     for dtype,name in ((torch.bfloat16,"bf16"),(torch.float16,"fp16")):
         calls[name],dest,checks[name]=vendor(frame,values,table,ids,slots,dtype)
         held.append(dest)
-    calls["custom"],dest,audit,repairs,verify=candidate(frame,values,ids,slots,layer)
+    custom,dest,audit,repairs,verify=candidate(frame,values,ids,slots,layer)
     held.append(dest)
     graphs={}
     for name,fn in calls.items():
-        fn()
-        torch.cuda.synchronize()
-        g=torch.cuda.CUDAGraph()
-        with torch.cuda.graph(g,stream=torch.cuda.current_stream()):
-            fn()
-        g.replay()
-        torch.cuda.synchronize()
-        graphs[name]=g
+        graphs[name]=capture(fn)
+    graphs["custom"]=custom
+    custom.replay()
     audit()
     return graphs,audit,held,calls,verify,dict(repairs=repairs,vendor_bf16_cross_l2=checks)
 
 
-def timing(groups):
+def timing(groups,host=False):
     rows={name:[] for name in groups}
     tags=list(groups)
     for i in range(9):
         shift=i%len(tags)
         for name in tags[shift:]+tags[:shift]:
-            start,end=torch.cuda.Event(enable_timing=True),torch.cuda.Event(enable_timing=True)
-            start.record()
-            for graph in groups[name]:
-                graph.replay()
-            end.record()
-            end.synchronize()
-            rows[name].append(start.elapsed_time(end))
+            if host:
+                torch.cuda.synchronize()
+                begin=time.perf_counter_ns()
+                for graph in groups[name]:
+                    if name=="custom":
+                        graph.with_host()
+                    else:
+                        graph.replay()
+                torch.cuda.synchronize()
+                rows[name].append((time.perf_counter_ns()-begin)/1.e6)
+            else:
+                start,end=torch.cuda.Event(enable_timing=True),torch.cuda.Event(enable_timing=True)
+                start.record()
+                for graph in groups[name]:
+                    graph.replay()
+                end.record()
+                end.synchronize()
+                rows[name].append(start.elapsed_time(end))
     ms={k:statistics.median(v) for k,v in rows.items()}
-    return dict(ms=ms,relative={k:v/ms["custom"] for k,v in ms.items()},samples=rows)
+    result=dict(ms=ms,relative={k:v/ms["custom"] for k,v in ms.items()},samples=rows)
+    if not host:
+        result["host"]=timing(groups,True)
+    return result
 
 
 def main():

@@ -29,6 +29,9 @@ def mixed_reference(state):
     base_norm=torch.zeros_like(loss)
     valid_pairs=quantized=0
     v_gains=[]
+    caps=cfg.layer_budget(state.get("layer"))
+    if caps:
+        assert tuple(factors[8:].tolist())==caps
     for h in range(4):
         vv=v[h].half().float()
         if cfg.ADAPT_V:
@@ -68,10 +71,12 @@ def mixed_reference(state):
             stop=(boundary+639)//640-cfg.SUFFIX
             if cfg.COUNT:
                 stop=min(stop,cfg.FIRST+cfg.COUNT)
+            if caps:
+                stop=min(stop,cfg.FIRST+caps[h])
             if cfg.ADAPTIVE:
                 stop=min(stop,cfg.FIRST+(3 if vg>=127 else (2 if vg<12 else 4)))
             hi=min(stop*640,boundary)
-            assert hi>lo
+            assert hi>=lo
             valid_pairs+=int((limit+1).sum())
             quantized+=(hi-lo)*512
             numerator=p[:,:lo]@vv[:lo]+p[:,hi:]@vv[hi:]
@@ -123,4 +128,4 @@ def mixed_reference(state):
     return dict(contract="ew16_interp_mixed_int8pv",l2=math.sqrt(float(loss.sum()/norm.sum())),
                 checked_values=out.numel(), max_head_l2=float(per.max()),head_l2=per.tolist(),
                 algorithm_l2=math.sqrt(float(approx.sum()/base_norm.sum())),
-                algorithm_head_l2=alg.tolist(),fraction_before_repairs=quantized/valid_pairs,v_gains=v_gains)
+                algorithm_head_l2=alg.tolist(),fraction_before_repairs=quantized/valid_pairs,v_gains=v_gains,budgets=caps)

@@ -43,6 +43,8 @@ def check(path, sample=False, require_model=True):
             for c,block in value["by_context"].items():
                 assert block["pytorch"]["checked_values"]==8192*32*128 and block["pytorch"]["l2"]<.01
                 assert len(block["samples"]["custom"])==len(block["samples"]["fp16"])==9
+                if "host" in block:
+                    assert all(len(values)==9 for values in block["host"]["samples"].values())
             result[detail]=value
     return result
 
@@ -59,6 +61,8 @@ if __name__=="__main__":
     if args.natural:
         data,_=natural(args.natural)
         assert data["k640"]==summary["binary"] and data["board"]==summary["board"]
+        if "formal" in summary:
+            assert data.get("pv_dispatch")==summary["formal"].get("pv_dispatch")
         summary["natural"]=data
     args.result.write_text(json.dumps(summary,indent=2,allow_nan=False)+"\n")
     print("checked",summary["board"],summary["binary"])

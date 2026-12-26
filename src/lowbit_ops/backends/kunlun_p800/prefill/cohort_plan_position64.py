@@ -7,7 +7,7 @@ from pathlib import Path
 import torch
 from weakref import ref
 from launch_sdnn import SdnnKernel
-from pv_features import RECENT, RECENT_BIAS
+from pv_features import RECENT, RECENT_BIAS, HEAD_ROWS, direct_heads
 
 USE_VISIBLE_PREFIX = False
 USE_VECTOR_BUCKETS = False
@@ -66,6 +66,12 @@ def make_region_plan(maxima,masses,region_offsets,ranks,bank_bits=None, use_head
     centers=torch.where(shared,group_center,row_center.view(-1,_ROWS//_GROUP,_GROUP)).contiguous().view(_REGIONS,-1)
     inverse=torch.empty_like(permutation).scatter_(1,permutation,ranks)
     return (permutation+region_offsets).flatten(),(inverse+region_offsets).int().flatten(),centers,flags
+
+
+@lru_cache(maxsize=16)
+def _identity_plan(device,stream):
+    order=torch.arange(_REGIONS*_REGION,dtype=torch.int64,device=device)
+    return order,order.int()
 
 
 def make_compact_plan(maxima,masses,region_offsets,ranks):
@@ -161,7 +167,7 @@ def _immutable_indices(device, stream, ctx, nq, count, visible, columns):
     return selector,positions
 
 
-def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=False,compact_plan=False,relative_positions=False,refine_peak=True):
+def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=False,compact_plan=False,relative_positions=False,refine_peak=True,layer=None):
     device=q.device
     vector_buckets = USE_VECTOR_BUCKETS and compact_plan
     program,lut=calibration_resources(device)
@@ -230,6 +236,12 @@ def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=F
         if direct_query:
             DIRECT_QUERY_LAUNCHES[context] = DIRECT_QUERY_LAUNCHES.get(context, 0) + 1
 
+    # The unpacked calibration region already contains eight 64-query
+    # heads in sequence. Only use this special case for historical K640.
+    intact_heads=compact_plan and context in (24576,32768) and not direct_query and direct_heads(layer, HEAD_ROWS)
+    if intact_heads:
+        direct,back=_identity_plan(device,stream)
+
     def compute(prepare=False):
         if prepare:
             if not direct_query:
@@ -254,6 +266,10 @@ def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=F
             masses.view(16,4,8,512)[0,:,:3,:].fill_(1.0)
         if compact_plan:
             assert subgroup and with_positions and sample_only
+            if intact_heads:
+                centers=maxima+torch.log((masses*.99).clamp_min(1.)/.055)
+                owner().forward=direct
+                return source_q,source_s,dense_ks,value,centers,None,back,positions
             if vector_buckets:
                 from cohort_buckets import bucket_cohorts
                 indices,inverse,centers,flags=bucket_cohorts(maxima,masses,256,vector=True)

@@ -1,0 +1,131 @@
+"""Matched K640 inputs across all layers. Private diagnostic, not model timing.
+
+Use one calibrated request, full rows and real fallbacks. Reuse the *same*
+QK/EW binary, replacing only the four panel limits between launches.
+A cap of zero keeps the arithmetic floating without changing the dispatcher.
+Compare shape/packing separately, as different bank grouping can alter the
+FP16 exponent and cause repairs even without integer PV.
+"""
+import argparse
+import hashlib
+import json
+import os
+import math
+from pathlib import Path
+import torch
+from probe_history import setup, full, cal, SYMBOL, NATIVE, STEM, SdnnKernel, _mixed_launch, measure
+from compact_live import _select_repairs_vectorized
+from pv_features import recent_layer, COUNT, POLICY
+from pv_caps import BY_PLAN
+from pv_repair import grouped
+
+
+def delta(a,b):
+    t=(a.float()-b.float()).flatten()
+    u=b.float().flatten()
+    return [float(torch.dot(t,t)),float(torch.dot(u,u))]
+
+
+def run(path,layer,kernel,plans,clock):
+    s=torch.load(path,map_location="cpu",weights_only=True)
+    q,k,v,qs,ks=(s[key].cuda() for key in ("q","k","v","qs","ks"))
+    assert k.size(1) in (24576,32768) and q.shape==(32,8192,128)
+    device=q.device
+    out=torch.empty((8192,32,128),device=device,dtype=torch.bfloat16)
+    flags=torch.empty((16,32),device=device,dtype=torch.int32)
+    old=full._native_kernel
+    hook={}
+    def wrapper(name,d):
+        if name!=NATIVE:
+            return old(name,d)
+        def actual(*args,clusters,cores):
+            hook["control"]=args[-1]
+            kernel(*args,clusters=clusters,cores=cores)
+        return _mixed_launch(actual,d,k.size(1),224)
+    full._native_kernel=wrapper
+    calls={}
+    result={}
+    try:
+        for order,direct in [("cohort",False),("head",True)]:
+            cal.HEAD_ROWS=direct
+            compute=full.build_compact(q,k,v,qs,ks,out,flags,SYMBOL,
+                                       certified_v_gain=True,layer=layer%48,
+                                       refine_peak=recent_layer(layer%48,k.size(1)))
+            ready,mac,guard,_,finish=compute.stages
+            args=ready(prepare=True)
+            mac(args)
+            caps=hook.pop("control")
+            assert len(caps)==12 and list(caps[8:].cpu().tolist())==list(BY_PLAN[POLICY-1][layer%48])
+            if direct:
+                assert torch.equal(args[3].cpu().flatten(),torch.arange(32*8192,dtype=torch.int32))
+            variants={"fp":[0]*4}
+            for idx in plans:
+                variants[str(idx)]=list(BY_PLAN[idx-1][layer%48]) if idx>0 else [-idx]*4
+            if clock:
+                calls[order+"_preparation"]=lambda fn=ready: fn(prepare=True)
+            for tag,budget in variants.items():
+                assert min(budget)>=0 and max(budget)<=COUNT
+                choice=torch.tensor(budget,device=device,dtype=torch.float32)
+                caps[8:].copy_(choice)
+                out.fill_(float("nan"))
+                mac(args)
+                guard(args)
+                finish(args)
+                status=flags.cpu()
+                repairs=_select_repairs_vectorized(status)
+                repair=None
+                if repairs:
+                    repair=grouped(q,k,v,qs,ks,repairs,out,bucketed=True)
+                    repair()
+                measured=out.cpu()
+                assert torch.isfinite(measured).all()
+                if tag=="fp":
+                    base=measured
+                    if not direct:
+                        standard=base
+                observation=dict(caps=budget,tiles=sum(len(t) for _,t in repairs),
+                     windows=len(repairs),pivot=delta(measured,base),overall=delta(measured,standard),
+                     low=int((status&1!=0).sum()), high=int((status&2!=0).sum()))
+                label=order+"_"+tag
+                result[label]=observation
+                if clock:
+                    def main(fn=mac,x=args,b=caps,c=choice):
+                        b[8:].copy_(c)
+                        fn(x)
+                    def all_stages(fn=main,check=guard,end=finish,x=args,r=repair):
+                        fn()
+                        check(x)
+                        end(x)
+                        if r is not None:
+                            r()
+                    calls[label+"_core"]=main
+                    calls[label+"_repaired"]=all_stages
+                # Keep the executor alive while its weak stage owners are used.
+                calls.setdefault("_owners",[]).append(compute)
+        if clock:
+            owners=calls.pop("_owners")
+            result["timing"]=measure(calls)
+        print("ORDER",layer,{key:(row["tiles"],round(100*math.sqrt(row["pivot"][0]/row["pivot"][1]),3))
+             for key,row in result.items() if key!="timing"})
+    finally:
+        full._native_kernel=old
+    return result
+
+
+if __name__=="__main__":
+    cli=argparse.ArgumentParser()
+    cli.add_argument("--input",type=Path,default=Path("/states/fast2/live-tensors"))
+    cli.add_argument("--out",type=Path,default=Path("observed-panels.json"))
+    cli.add_argument("--layers",type=int,nargs="+",default=list(range(144,192)))
+    cli.add_argument("--clock",type=int,nargs="*",default=[144,146,148,162,166,191])
+    cli.add_argument("--plans",type=int,nargs="+",default=[1,2,3,-2,-4,-8])
+    args=cli.parse_args()
+    setup()
+    os.environ["FLAGOS_P800_PREFILL_CALIBRATION_PIPELINE"]="1"
+    full.DIRECT_NORMALIZE_MODE="direct"
+    kernel=SdnnKernel(STEM,Path("long_variant")/(STEM+".xpubin"))
+    records=dict(binary=hashlib.sha256(kernel.blob).hexdigest(),rows={})
+    with torch.cuda.stream(torch.cuda.Stream()):
+        for layer in args.layers:
+            records["rows"][layer]=run(args.input/f"tail-layer-{layer}.pt",layer,kernel,args.plans,layer in args.clock)
+            args.out.write_text(json.dumps(records,allow_nan=False))

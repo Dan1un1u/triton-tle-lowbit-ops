@@ -24,6 +24,16 @@ asm)
         for stem in "$@"; do
             "$x"/clang --xpu-arch=xpu3 --xpu-device-only -x xpu -DCDNN_Inst_Is_Used -O2 -S "$stem.xpu" -o "$stem.s"
             "$x"/llvm-readelf -S "$stem.o" > "$stem.sections"
+            # Cross-check the compiler invocation against the original
+            # object. The bundled objdump may lack the XPU disassembler.
+            "$x"/clang --xpu-arch=xpu3 --xpu-device-only -x xpu -DCDNN_Inst_Is_Used -O2 -c "$stem.xpu" -o "$stem.audit.o"
+            "$x/xpu3-elfconv-triton" "$stem.audit.o" "$stem.audit.xpubin" "$x"
+            target="$stem.xpubin"
+            if [ -e long_variant/"$stem.xpubin" ]; then target=long_variant/"$stem.xpubin"; fi
+            cmp "$target" "$stem.audit.xpubin"
+            echo "Checked original loadable binary for $stem"
+            "$x"/llvm-objdump -d --triple=xpu3 "$stem.o" > "$stem.disasm" 2>"$stem.objdump-status" || echo "No XPU disassembler, kept XCC assembly + exact object check"
+            "$x"/clang --version > "$stem.version"
         done' _ "$@"
     exit ;;
 cpu|run|profile) ;;

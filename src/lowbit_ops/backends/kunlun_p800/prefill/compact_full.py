@@ -10,7 +10,7 @@ import triton.language as tl
 
 from cohort_plan_position64 import calibration_resources, compact_sample_count, prepare_cohort
 from launch_sdnn import SdnnKernel
-from pv_features import LONG_VECTOR, ADAPT_V, FUSED_GAIN
+from pv_features import LONG_VECTOR, ADAPT_V, FUSED_GAIN, POLICY, layer_number
 
 
 USE_DENSE_DENOMINATOR = False
@@ -174,7 +174,13 @@ def _certified_v_steps(device):
     return torch.full((4,),16.,device=device,dtype=torch.float16)
 
 
-def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gain=False,prepared_pv=None,*,on_k_reuse=None,refine_peak=None):
+@lru_cache(maxsize=16)
+def _budgets(device,policy):
+    from pv_caps import BY_PLAN
+    return torch.tensor(BY_PLAN[policy-1],device=device,dtype=torch.float32)
+
+
+def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gain=False,prepared_pv=None,*,on_k_reuse=None,refine_peak=None,layer=None,prefix=None):
     assert q.shape==(32,8192,128) and k.size(1) in (8192,16384,24576,32768)
     ctx=k.size(1)
     tile=key_tile(ctx)
@@ -191,7 +197,7 @@ def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gai
         from pv_features import RECENT_MASK
         refine_peak = not RECENT_MASK and k.size(1)>8192
     prepare,_,_=prepare_cohort(q,k,v,qs,ks,subgroup=True,with_positions=True,sample_only=True,
-                              compact_plan=split_mass,relative_positions=relative_positions,refine_peak=refine_peak)
+                              compact_plan=split_mass,relative_positions=relative_positions,refine_peak=refine_peak,layer=layer)
     _,lut=calibration_resources(q.device)
     use_exp_preset = (LONG_EXP_PRESET and ctx in (24576, 32768)
                       and symbol == "p800_compact_writeback_overlap")
@@ -236,16 +242,21 @@ def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gai
     # unchanged. The extra four floats are read once per task on roles 4/6.
     gain_table=factor
     if ADAPT_V and ctx in (24576, 32768):
-        gain_table=torch.empty((8,),device=q.device,dtype=torch.float32)
+        gain_table=(torch.empty((12 if POLICY else 8,),device=q.device,dtype=torch.float32)
+                    if prefix is None else prefix)
         factor=gain_table[:4]
+        if POLICY:
+            gain_table[8:].copy_(_budgets(q.device,POLICY)[layer_number(layer)])
 
     def prepare_inputs(value):
-        if gain_table is not factor and FUSED_GAIN:
+        if prefix is not None:
+            assert ADAPT_V and FUSED_GAIN and gain_table is prefix
+        elif gain_table is not factor and FUSED_GAIN:
             from pv_gain import estimate_gains
-            estimate_gains(value,gain_table)
+            estimate_gains(value,gain_table[:8])
         elif gain_table is not factor:
             peak=value[:,256:8192].abs().amax(dim=(1,2)).float().clamp_min_(1.e-5)
-            gain_table[4:].copy_((112./peak).floor_().clamp_(1.,127.))
+            gain_table[4:8].copy_((112./peak).floor_().clamp_(1.,127.))
         destination = resident_k[:, :ctx]
         if destination.data_ptr() != k.data_ptr() or destination.stride() != k.stride():
             destination.copy_(k)

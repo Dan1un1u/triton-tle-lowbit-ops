@@ -536,8 +536,9 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
     // Read once per role; no predicate depends on scores not yet produced.
     const float vh=PV_HEAD ? read_value_factor(value_factor+4,head) : V_GAIN;
     int end_int=history_tiles;
-    if (PV_ADAPTIVE) {
-        const int cap=vh>=127.f ? 3 : (vh<12.f ? 2 : 4);
+    if (PV_POLICY || PV_ADAPTIVE) {
+        const int cap=PV_POLICY ? static_cast<int>(read_value_factor(value_factor+8,head))
+                               : (vh>=127.f ? 3 : (vh<12.f ? 2 : 4));
         const int stop=PV_FIRST+cap+PV_SUFFIX;
         if (stop<end_int) end_int=stop;
     }
@@ -1056,8 +1057,9 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
     // Read once per role; no predicate depends on scores not yet produced.
     const float vh=PV_HEAD ? read_value_factor(value_factor+4,head) : V_GAIN;
     int end_int=history_tiles;
-    if (PV_ADAPTIVE) {
-        const int cap=vh>=127.f ? 3 : (vh<12.f ? 2 : 4);
+    if (PV_POLICY || PV_ADAPTIVE) {
+        const int cap=PV_POLICY ? static_cast<int>(read_value_factor(value_factor+8,head))
+                               : (vh>=127.f ? 3 : (vh<12.f ? 2 : 4));
         const int stop=PV_FIRST+cap+PV_SUFFIX;
         if (stop<end_int) end_int=stop;
     }

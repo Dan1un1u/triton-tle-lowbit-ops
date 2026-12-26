@@ -32,6 +32,10 @@ def main():
     p.add_argument("--early", action="store_true", help="Use the half LUT also in K384")
     p.add_argument("--evs", type=int,choices=(1,2),default=1)
     p.add_argument("--eps", type=int,choices=(2,3,4),default=2)
+    p.add_argument("--page-gain",action="store_true",help="Use four prefix programs in the existing page guard launch")
+    p.add_argument("--ordered-layers",type=int,nargs="+",choices=range(48),
+                   help="Keep peak bucketing in layers where direct head order increases fallback")
+    p.add_argument("--head-rows",action="store_true",help="Use one Q head per bank, keeping the original 64-token stripes")
     p.add_argument("--recent",type=int,choices=(0,1,2),default=0,help="Add diagonal or local causal scores to calibration")
     p.add_argument("--recent-layers",type=int,nargs="+",choices=range(48),
                    help="Only refine high-risk layers selected on a separate calibration request")
@@ -42,10 +46,15 @@ def main():
     p.add_argument("--adaptive",action="store_true",help="Limit the integer span using the V gain of each KV head")
     p.add_argument("--fused-gain",action="store_true",help="Read original V once via a pair of reductions")
     p.add_argument("--head",action="store_true",help="Compute a scalar V gain from the first 8K prefix, per KV head")
+    p.add_argument("--policy",type=int,choices=range(4),default=0,
+                   help="Per-layer and KV head cap table. 0 off, 1/2/3 for 0.5/0.7/0.9 percent calibration limits")
     p.add_argument("--count",type=int,default=0,help="Use at most this many K640 integer panels after --first. 0: no cap")
     args = p.parse_args()
     if args.recent_layers and not args.recent:
         p.error("--recent-layers requires a nonzero --recent")
+    if args.ordered_layers and not args.head_rows:
+        p.error("--ordered-layers requires --head-rows")
+    order_mask=sum(1<<i for i in set(args.ordered_layers or ()))
     recent_mask=sum(1<<i for i in set(args.recent_layers or ()))
     if args.inline_p and args.early_release:
         p.error("inline P and early release are mutually exclusive")
@@ -55,6 +64,10 @@ def main():
         p.error("keep tile 0 protected and the auxiliary mass column within INT8 range")
     if (args.fused_gain or args.adaptive) and not args.head:
         p.error("adaptive coverage and gain fusion require --head")
+    if args.page_gain and not (args.head and args.fused_gain):
+        p.error('--page-gain requires --head and --fused-gain')
+    if args.policy and (not args.dynamic or args.adaptive or not args.head or args.first!=1 or args.suffix):
+        p.error("per-head coverage requires dynamic P, prefix V and a protected first panel")
     if args.dynamic and args.name!="pipeline":
         p.error("--dynamic requires pipeline")
     if args.early and args.ew != 1:
@@ -62,7 +75,7 @@ def main():
     path = SOURCE / "p800_pv_config.hpp"
     assert args.first >= 0 and args.suffix >= 0 and 0 < args.p_gain <= 1.e30 and 0 < args.v_gain <= 1.e30
     data = path.read_text()
-    for symbol, value in dict(PV_EARLY_RELEASE=int(args.early_release),PV_PREP=args.prepare_scale,PV_INLINE_P=int(args.inline_p),PV_RECENT_MASK=recent_mask,PV_RECENT=args.recent,PV_RECENT_BIAS=f"{args.recent_bias}f",PV_PEAK_MASS=f"{args.peak_mass}f",PV_ADAPTIVE=int(args.adaptive),PV_FUSED_GAIN=int(args.fused_gain),PV_MODE=PLANS[args.name], PV_COUNT=args.count, PV_HEAD=int(args.head), PV_DYNAMIC=int(args.dynamic), PV_SHORT=int(args.early),
+    for symbol, value in dict(PV_ORDER_MASK=order_mask,PV_PAGE_GAIN=int(args.page_gain),PV_HEAD_ROWS=int(args.head_rows),PV_POLICY=args.policy,PV_EARLY_RELEASE=int(args.early_release),PV_PREP=args.prepare_scale,PV_INLINE_P=int(args.inline_p),PV_RECENT_MASK=recent_mask,PV_RECENT=args.recent,PV_RECENT_BIAS=f"{args.recent_bias}f",PV_PEAK_MASS=f"{args.peak_mass}f",PV_ADAPTIVE=int(args.adaptive),PV_FUSED_GAIN=int(args.fused_gain),PV_MODE=PLANS[args.name], PV_COUNT=args.count, PV_HEAD=int(args.head), PV_DYNAMIC=int(args.dynamic), PV_SHORT=int(args.early),
                               PV_EARLY_V_SLOTS=args.evs, PV_EARLY_P_SLOTS=args.eps, PV_FIRST=args.first, PV_SUFFIX=args.suffix,
                               PV_GAIN=f"{args.p_gain}f", V_GAIN=f"{args.v_gain}f", PV_TYPE=args.ew, PV_V_SLOTS=args.vs, PV_P_SLOTS=args.ps, PV_GUARD=int(args.guard), PV_REPAIRS=(2 if args.bucket_repairs else int(args.group_repairs)), PV_EW_OP=args.op, PV_NO_EW=int(args.no_ew or args.name=="no_ew")).items():
         data, count = re.subn(rf"^#define {symbol} .*$", f"#define {symbol} {value}", data, flags=re.M)

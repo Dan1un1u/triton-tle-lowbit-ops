@@ -22,11 +22,13 @@ RECENT_BIAS = float(_settings.get("PV_RECENT_BIAS","8.").rstrip("f"))
 RECENT_MASK = int(_settings.get("PV_RECENT_MASK","0"))
 
 
-def recent_layer(name,ctx):
-    if not RECENT or ctx == 8192:
-        return False
-    if not RECENT_MASK:
-        return True
+PAGE_GAIN = int(_settings.get("PV_PAGE_GAIN","0")) == 1
+ORDER_MASK = int(_settings.get("PV_ORDER_MASK","0"))
+HEAD_ROWS = int(_settings.get('PV_HEAD_ROWS','0')) == 1
+POLICY = int(_settings.get('PV_POLICY','0'))
+
+
+def layer_number(name):
     # In a stand-alone replay, the caller supplies an explicit model layer.
     if isinstance(name,int):
         idx=name
@@ -36,4 +38,21 @@ def recent_layer(name,ctx):
             raise ValueError(f"Missing model layer for peak calibration: {name!r}")
         idx=int(match[1])
     assert 0<=idx<48
-    return bool((RECENT_MASK>>idx)&1)
+    return idx
+
+
+def direct_heads(name,enabled=HEAD_ROWS):
+    return enabled and (not ORDER_MASK or not ((ORDER_MASK>>layer_number(name)) & 1))
+
+
+def recent_layer(name,ctx):
+    if not RECENT or ctx == 8192:
+        return False
+    return not RECENT_MASK or bool((RECENT_MASK>>layer_number(name))&1)
+
+
+def layer_budget(name):
+    if not POLICY:
+        return ()
+    from pv_caps import BY_PLAN
+    return BY_PLAN[POLICY-1][layer_number(name)]

@@ -26,8 +26,8 @@ code=code[:first] + '''        trace_profile = True
 compile(code,str(path),"exec")
 path.write_text(code)
 edit("shared/backends/kunlun_p800/prefill_scale_guard.py", [
-    ('    mask_device = scale_guard_device(q, k, v)',
-     '    with torch.cuda.nvtx.range("P800_SCOPE_SCALE_CHECK_SUBMIT"):\n        mask_device = scale_guard_device(q, k, v)'),
+    ('    mask_device = scale_guard_device(q, k, v, values=values, prefix=prefix)',
+     '    with torch.cuda.nvtx.range("P800_SCOPE_SCALE_CHECK_SUBMIT"):\n        mask_device = scale_guard_device(q, k, v, values=values, prefix=prefix)'),
     ('    mask = int(mask_device.item())',
      '    with torch.cuda.nvtx.range("P800_SCOPE_SCALE_CHECK_READ"):\n        mask = int(mask_device.item())'),
 ])

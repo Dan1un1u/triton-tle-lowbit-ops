@@ -53,6 +53,19 @@ def percentile(values,q):
     return series[i]+(x-i)*(series[min(len(series)-1,i+1)]-series[i])
 
 
+def dispatch_sample(row):
+    check=row.get("pv_dispatch")
+    if check is None:
+        return None
+    assert set(check)==set(LONG)
+    for value in check.values():
+        assert value["page_gain"] in (0,48)
+        if value["policy"]:
+            assert len(value["per_layer"])==48 and all(len(r)==4 for r in value["per_layer"])
+    assert check["24576"]==check["32768"]
+    return check["32768"]
+
+
 def fixed(path):
     (src,)=path.glob("results/*.json") if not (path/"device-route-verified-summary.json").exists() else [path/"results/split-decode-query-scales-fused.json"]
     x=read(src)
@@ -83,6 +96,10 @@ def fixed(path):
             validate_history(row,sha)
             assert row["early_kv_launches"]==EARLY and row["persistent_event_launches"]==EARLY
             assert row["audit"]["portable_prefill_dispatch"]["prefill_native_int8_qk"]==192
+        chosen=dispatch_sample(samples[0])
+        assert all(dispatch_sample(sample)==chosen for sample in samples)
+        if chosen is not None:
+            result["pv_dispatch"]=chosen
         result.update(k640=sha,audited_rows=len(samples),launches_per_request=LONG,
                       early_per_request=EARLY,internal_route="candidate")
         for key,filename in (("early_sha",SHORT+".xpubin"),("loaded_sha","long_variant/"+STEM+".xpubin")):
@@ -138,6 +155,10 @@ def natural(src):
         for row in s:
             validate_history(row,sha)
             assert row["qk_calls"]==192
+        chosen=dispatch_sample(s[0])
+        assert all(dispatch_sample(sample)==chosen for sample in s)
+        if chosen is not None:
+            result["pv_dispatch"]=chosen
         result["k640"]=sha
     result["medians"]={k:median(r[k] for r in s) for k in METRICS}
     result["means"]={k:mean(r[k] for r in s) for k in METRICS}

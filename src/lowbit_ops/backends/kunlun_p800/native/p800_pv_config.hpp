@@ -27,3 +27,7 @@
 #define PV_PREP 0
 #define PV_INLINE_P 0
 #define PV_EARLY_RELEASE 0
+#define PV_POLICY 0
+#define PV_ORDER_MASK 0
+#define PV_HEAD_ROWS 0
+#define PV_PAGE_GAIN 0

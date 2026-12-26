@@ -56,7 +56,7 @@ for name, items in (("paired", order[order < 0]), ("single", order[order >= 0]))
         return wave
     full._native_kernel = wrapped
     try:
-        runner = full.build_compact(q, k, v, qs, ks, out, guard, SYMBOL)
+        runner = full.build_compact(q, k, v, qs, ks, out, guard, SYMBOL,layer=layer%48)
     finally:
         full._native_kernel = raw_loader
     ready, matrix, *_ = runner.stages

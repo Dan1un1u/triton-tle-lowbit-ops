@@ -514,7 +514,10 @@ def main():
             peaks=dict(arms[name]["peak_context_counts"])
             count=peaks.get(context,short_keys if context==8192 else history_keys)
             assert stats.get(f"prefill_peak_calibration_{context}",0)==(48 if context in peaks else 0),stats
-            assert stats[f"prefill_compact_vector_buckets_{context}"]==48,stats
+            from pv_features import direct_heads
+            direct_order=sum(direct_heads(j) for j in range(48)) if context in (24576,32768) else 0
+            assert stats.get(f"prefill_compact_vector_buckets_{context}",0)==48-direct_order,stats
+            assert stats.get(f"prefill_direct_head_order_{context}",0)==direct_order,stats
             assert stats.get(f"prefill_contiguous_guard_{context}",0)==(48 if context in (8192,16384) else 0),stats
             assert stats.get(f"prefill_vector_qpack_{context}",0)==(48 if context in arms[name]["vector_q_contexts"] else 0),stats
             page_checks = stats.get(f"prefill_page_ids_check_{context}", 0)
@@ -635,7 +638,17 @@ def main():
             assert norm_calls == 380, (mode, norm_calls)
             row["scheduled_norm_calls"] = norm_calls
             dispatch = row["audit"]["portable_prefill_dispatch"]
-            from pv_features import RECENT, RECENT_MASK
+            from pv_features import RECENT, RECENT_MASK, PAGE_GAIN, POLICY, COUNT, direct_heads, layer_budget
+            row["pv_dispatch"] = {}
+            for c in (24576,32768):
+                observed=dispatch.get(f"prefill_prefix_gain_{c}",0)
+                assert observed == 48*PAGE_GAIN, (c,observed)
+                limits=[]
+                if POLICY:
+                    for l in range(48):
+                        assert dispatch.get(f"prefill_pv_budget_{c}_{l}",0)==1, (c,l)
+                        limits.append([min(m,COUNT) if COUNT else m for m in layer_budget(l)])
+                row["pv_dispatch"][c]=dict(page_gain=observed, per_layer=limits, direct_heads=[j for j in range(48) if direct_heads(j)],policy=POLICY)
             expected = (RECENT_MASK.bit_count() if RECENT_MASK else 48) if RECENT else 0
             row["refined_layers"] = {}
             for ctx in (16384, 24576, 32768):

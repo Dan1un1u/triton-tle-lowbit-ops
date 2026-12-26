@@ -473,13 +473,19 @@ def _native_prefill(encoded, k_pages, v_pages, metadata, scale, target, *, layer
         raise TypeError("Native INT8 QK and BF16 output are required")
     # Keep reductions and products in FP32 and transfer the four decisions together.
     certified_v_gain = False
+    prefix = None
     if _PREFILL_GROUPED_RANGE:
         verify_v_gain = keys in _PREFILL_V_GAIN_CONTEXTS
         decisions = None
         if _PREFILL_SCALE_GUARD_MODE:
-            from .prefill_scale_guard import try_scale_guard
+            from .prefill_scale_guard import try_scale_guard, prefix_workspace
 
-            decisions = try_scale_guard(qsteps, ksteps, vsteps, verify_v_gain)
+            prefix = prefix_workspace(vsteps, values) if fused_kv_pages else None
+            decisions = try_scale_guard(qsteps, ksteps, vsteps, verify_v_gain,values=values,prefix=prefix)
+            if decisions is None:
+                prefix = None
+            elif prefix is not None:
+                _count(f"prefill_prefix_gain_{keys}",n)
             if decisions is not None:
                 _count(f"prefill_fused_scale_guard_{keys}", n)
                 if _PREFILL_SCALE_GUARD_MODE == 2:
@@ -529,7 +535,7 @@ def _native_prefill(encoded, k_pages, v_pages, metadata, scale, target, *, layer
                 if refine_peak:
                     _count(f"prefill_refined_peak_{keys}",n)
                 flags, plan = run_tail(q,k,values,qsteps,ksteps,target,capture_index=capture,
-                                       certified_v_gain=certified_v_gain,prepared_pv=active_pv,refine_peak=refine_peak)
+                                       certified_v_gain=certified_v_gain,prepared_pv=active_pv,refine_peak=refine_peak,layer=layer_name,prefix=prefix)
                 if active_pv is not None:
                     _count(f"prefill_direct_paged_v_{keys}",n)
                 if certified_v_gain:
@@ -557,8 +563,14 @@ def _native_prefill(encoded, k_pages, v_pages, metadata, scale, target, *, layer
                 if keys in PEAK_ONLY_SAMPLE_BY_CONTEXT:
                     _count(f"prefill_peak_calibration_{keys}",n)
                 import cohort_plan_position64
-                if cohort_plan_position64.USE_VECTOR_BUCKETS:
+                if keys in (24576,32768) and cohort_plan_position64.direct_heads(layer_name):
+                    _count(f"prefill_direct_head_order_{keys}",n)
+                elif cohort_plan_position64.USE_VECTOR_BUCKETS:
                     _count(f"prefill_compact_vector_buckets_{keys}",n)
+                if _audit_prefill and keys in (24576,32768):
+                    from pv_features import POLICY,layer_number
+                    if POLICY:
+                        _count(f"prefill_pv_budget_{keys}_{layer_number(layer_name)}",n)
                 if SAMPLE_MASS_COMPENSATION and keys > 8192 and sample_keys < 192:
                     _count(f"prefill_compact_rebase_{keys}",n)
                 if keys != 8192:

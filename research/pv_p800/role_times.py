@@ -68,7 +68,7 @@ def run(layer,inputs):
     dump={}
     full._native_kernel=loader
     try:
-        execute=full.build_compact(q,k,v,qs,ks,out,guard,SYMBOL)
+        execute=full.build_compact(q,k,v,qs,ks,out,guard,SYMBOL,layer=layer%48)
     finally:
         full._native_kernel=old
     ready,matrix,*_=execute.stages

@@ -64,7 +64,7 @@ def replay(ident, candidate, exact):
 
     full._native_kernel = loader
     try:
-        run = full.build_compact(q, k, v, qs, ks, output, guard, SYMBOL)
+        run = full.build_compact(q, k, v, qs, ks, output, guard, SYMBOL, layer=int(ident)%48)
     finally:
         full._native_kernel = raw_load
 
@@ -144,7 +144,7 @@ def replay(ident, candidate, exact):
         reference = compare_compact(
             dict(
                 **{key: frame[key] for key in OPERANDS}, output=outcome["output"],
-                center=center, inverse=inverse, factors=factors, repair_plan=candidate_plan, key_tile=KEY_TILE,
+                center=center, inverse=inverse, factors=factors, layer=int(ident)%48, repair_plan=candidate_plan, key_tile=KEY_TILE,
             )
         )
         result["pytorch"] = reference

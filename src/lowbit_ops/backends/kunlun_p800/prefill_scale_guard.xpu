@@ -89,3 +89,59 @@ extern "C" __device__ void p800_scale_mask_bits(
     mfence_lm();
     LM2GM(out, result, sizeof(int));
 }
+
+// An extra program per KV head. For a nonzero symmetric code row the peak
+// code is exactly 127. The pages carry the original FP32 step, so recover
+// the peak after BF16 rounding without rereading the 128-channel vector.
+// A step of 1 may mean a zero row OR a true magnitude of 127. Inspect that
+// exceptional row, never assume that it is empty.
+extern "C" __device__ void p800_scale_and_prefix(
+        _global_ptr_ const unsigned* q, _global_ptr_ const unsigned* k,
+        _global_ptr_ const unsigned* v, _global_ptr_ unsigned* peaks_out,
+        _global_ptr_ unsigned* invalid_out, int task, int qn, int kn,
+        int vn, int nq, int nk, int tile,
+        _global_ptr_ const unsigned* values, _global_ptr_ float* gains) {
+    const int head = task - (nq+nk+vn/tile);
+    if (head<0) {
+        p800_scale_chunk_bits(q,k,v,peaks_out,invalid_out,task,qn,kn,vn,nq,nk,tile);
+        return;
+    }
+    constexpr int rows=128;
+    __local__ __attribute__((aligned(64))) unsigned block[rows];
+    __local__ __attribute__((aligned(64))) unsigned vector[64];
+    __shared__ __attribute__((aligned(64))) unsigned shared_prefix[max_cores];
+    const int lane=core_id();
+    unsigned best=0;
+    for(int i=256+lane*rows;i<8192;i+=core_num()*rows) {
+        int first=head*(vn/4)+i;
+        GM2LM(v+first,block,sizeof(block));
+        unsigned highest=0;
+        for (int j=0;j<rows;++j) {
+            const unsigned bits=block[j];
+            if (bits==0x3f800000u) {
+                GM2LM(values+(first+j)*64,vector,sizeof(vector));
+                unsigned any=0;
+                for(int w=0;w<64;++w) any|=vector[w];
+                if (!(any&0x7fff7fffu)) continue;
+            }
+            if(bits>highest && bits<infinity) highest=bits;
+        }
+        if (highest>best) best=highest;
+    }
+    shared_prefix[lane]=best;
+    mfence_sm();
+    sync_cluster();
+    if(!lane) {
+        for(int c=1;c<core_num();++c)
+            if(shared_prefix[c]>best) best=shared_prefix[c];
+        const float estimate=127.f*__builtin_xpu_bitcast_to_float(best);
+        unsigned word=__builtin_bit_cast(unsigned,estimate);
+        word=(word+0x7fffu+((word>>16)&1u))&0xffff0000u;
+        float value=__builtin_xpu_bitcast_to_float(word);
+        float scale=112.f/(value>0.00001f?value:0.00001f);
+        __local__ float out[1];
+        out[0]=scale>=127.f ? 127.f : scale<1.f ? 1.f : static_cast<float>(static_cast<int>(scale));
+        mfence_lm();
+        LM2GM(out,gains+4+head,sizeof(float));
+    }
+}

@@ -74,7 +74,7 @@ def probe(layer, kernels):
         return _mixed_launch(invoke, device, ctx, 224)
     full._native_kernel = loader
     try:
-        execute = full.build_compact(q, k, v, qs, ks, output, guard, SYMBOL)
+        execute = full.build_compact(q, k, v, qs, ks, output, guard, SYMBOL, layer=layer%48)
     finally:
         full._native_kernel = old
     ready, matrix, ranges, _, normalize = execute.stages
