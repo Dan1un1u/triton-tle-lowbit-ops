@@ -228,6 +228,22 @@ python3 -B "$run/dev/$p/workflow.py" develop front-causal --out "$devout" \
 
 ## 6　成员视角的独立复跑样例
 
+### 1119 从空目录复跑
+
+在另一张空闲卡上从 [5127edd](https://github.com/Dan1un1u/triton-tle-lowbit-ops/tree/5127edd18feab2a8a46bd7b46d2c82518c8741df) 的独立工作树编译。上面的固定提交命令选择 `b82h`，没有复用主测的输入捕获目录和动态库。先用原手册的两个环境变量做 [A/A](evidence/rep82-aa.json)。交接库和从源码重编的 variant 123 机器码相同，FP16 尾块分别 1.526×、1.524×。对应整模固定轨迹为 1.513×、1.499×，后者略低于 1.50×。两次对照各自的 BF16 也重新载入，整请求中位数为 6.1605、6.1300 秒。不要把其中某次波动当成更换 PV 的效果。
+
+随后[完整尾块](evidence/rep82-tail.json)与[整模](evidence/rep82-receipt.json)使用同一份 82 族库。摘要与主测一致。可运行 `python3 -B research/bw1000_pv/review.py --subset owner1119` 验证二进制、派发、图与下表。这里的固定轨迹用于核对接入。
+
+| 验收点 | 复跑结果 |
+|---|---|
+| 尾块 FP16 完整，厂商 / 冻结 / 1119 | 26.9971 / 17.6833 / 11.8685 ms，同实现相对 L2 0.00492% |
+| 冻结 Prefill / Decode / 全请求 | 2.93878 / 1.11303 / 4.05576 秒 |
+| 1119 Prefill / Decode / 全请求 | 2.28718 / 1.11353 / 3.40518 秒 |
+| 10 对请求，逐对相减再取中位数 | Prefill 省 651.60 ms，Decode 多 0.63 ms，整请求省 650.41 ms |
+| 只切换首个 8K 分块 | Prefill 省 30.25 ms，后面三个分块保持相同的混合 PV |
+
+[运行摘要](evidence/rep82-check.json) · [四块单算子](evidence/rep82-replay.json) · [首块](evidence/rep82-first-pair.json) · [交替测量](evidence/rep82-model.json) · [整模事件](evidence/rep82-trace.json)
+
 ### 1099 从独立工作树重建
 
 从固定提交 `4894f09` 在一张空闲卡上重新做封存与重编 A/A、完整单算子、真实形状回放、同卡固定轨迹和跟踪。使用第 1 节到第 3 节的流程，运行至 `inspect_run.py --level pair`。重编 80 族动态库的 SHA-256 与主测一致。固定轨迹用于判断接手时是否走对路径。自然生成成绩另见[四组对照](TABLES-1099.md)。

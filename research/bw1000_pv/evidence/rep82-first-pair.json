@@ -1,0 +1,613 @@
+{
+  "policy": "P127-1119-8192-16384-24576-32768-tail256",
+  "binary": "6db0926c6fd8a0fdce346facded507da23b9d8aae67df01079363e1a671aed7a",
+  "stage": "e6cc2b38065e3677c19ef491dd6f056fa528b1cfd4a764e6b7303163f5d8374e",
+  "graph": "FULL_DECODE_ONLY",
+  "board": 133,
+  "model": "Qwen3-30B-A3B-Instruct-2507",
+  "chunk": 8192,
+  "input_tokens": 32768,
+  "output_tokens": 128,
+  "rounds": 10,
+  "complete": true,
+  "variant": 1119,
+  "samples": [
+    {
+      "prefill_s": 2.3189354054629803,
+      "decode_s": 1.1128667555749416,
+      "wall_s": 3.4355724565684795,
+      "arm": "tail_three",
+      "round": 0,
+      "pv": {
+        "shifted_heads": {
+          "16384": 18,
+          "24576": 7,
+          "32768": 5
+        },
+        "checked_heads": 576,
+        "shifted_tiles": 1000,
+        "calls": 144,
+        "by_keys": {
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 144,
+        "variant": 1119,
+        "rescue_waves": 0,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.2887698635458946,
+      "decode_s": 1.1139420941472054,
+      "wall_s": 3.406444691121578,
+      "arm": "all_four",
+      "round": 0,
+      "pv": {
+        "shifted_heads": {
+          "8192": 25,
+          "16384": 12,
+          "24576": 6,
+          "32768": 4
+        },
+        "checked_heads": 768,
+        "shifted_tiles": 1200,
+        "calls": 192,
+        "by_keys": {
+          "8192": 48,
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 192,
+        "variant": 1119,
+        "rescue_waves": 1,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.287760015577078,
+      "decode_s": 1.1135946288704872,
+      "wall_s": 3.4051004350185394,
+      "arm": "all_four",
+      "round": 1,
+      "pv": {
+        "shifted_heads": {
+          "8192": 25,
+          "16384": 12,
+          "24576": 6,
+          "32768": 4
+        },
+        "checked_heads": 768,
+        "shifted_tiles": 1200,
+        "calls": 192,
+        "by_keys": {
+          "8192": 48,
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 192,
+        "variant": 1119,
+        "rescue_waves": 1,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.318903625011444,
+      "decode_s": 1.1127328164875507,
+      "wall_s": 3.43538024649024,
+      "arm": "tail_three",
+      "round": 1,
+      "pv": {
+        "shifted_heads": {
+          "16384": 18,
+          "24576": 7,
+          "32768": 5
+        },
+        "checked_heads": 576,
+        "shifted_tiles": 1000,
+        "calls": 144,
+        "by_keys": {
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 144,
+        "variant": 1119,
+        "rescue_waves": 0,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.31847133487463,
+      "decode_s": 1.108716744929552,
+      "wall_s": 3.430893149226904,
+      "arm": "tail_three",
+      "round": 2,
+      "pv": {
+        "shifted_heads": {
+          "16384": 18,
+          "24576": 7,
+          "32768": 5
+        },
+        "checked_heads": 576,
+        "shifted_tiles": 1000,
+        "calls": 144,
+        "by_keys": {
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 144,
+        "variant": 1119,
+        "rescue_waves": 0,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.2878812700510025,
+      "decode_s": 1.1049349941313267,
+      "wall_s": 3.396516975015402,
+      "arm": "all_four",
+      "round": 2,
+      "pv": {
+        "shifted_heads": {
+          "8192": 25,
+          "16384": 12,
+          "24576": 6,
+          "32768": 4
+        },
+        "checked_heads": 768,
+        "shifted_tiles": 1200,
+        "calls": 192,
+        "by_keys": {
+          "8192": 48,
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 192,
+        "variant": 1119,
+        "rescue_waves": 1,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.287323646247387,
+      "decode_s": 1.1082095615565777,
+      "wall_s": 3.3992468416690826,
+      "arm": "all_four",
+      "round": 3,
+      "pv": {
+        "shifted_heads": {
+          "8192": 25,
+          "16384": 12,
+          "24576": 6,
+          "32768": 4
+        },
+        "checked_heads": 768,
+        "shifted_tiles": 1200,
+        "calls": 192,
+        "by_keys": {
+          "8192": 48,
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 192,
+        "variant": 1119,
+        "rescue_waves": 1,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.3173394948244095,
+      "decode_s": 1.1096060276031494,
+      "wall_s": 3.430684294551611,
+      "arm": "tail_three",
+      "round": 3,
+      "pv": {
+        "shifted_heads": {
+          "16384": 18,
+          "24576": 7,
+          "32768": 5
+        },
+        "checked_heads": 576,
+        "shifted_tiles": 1000,
+        "calls": 144,
+        "by_keys": {
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 144,
+        "variant": 1119,
+        "rescue_waves": 0,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.3168848007917404,
+      "decode_s": 1.1091221310198307,
+      "wall_s": 3.429764822125435,
+      "arm": "tail_three",
+      "round": 4,
+      "pv": {
+        "shifted_heads": {
+          "16384": 18,
+          "24576": 7,
+          "32768": 5
+        },
+        "checked_heads": 576,
+        "shifted_tiles": 1000,
+        "calls": 144,
+        "by_keys": {
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 144,
+        "variant": 1119,
+        "rescue_waves": 0,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.287872511893511,
+      "decode_s": 1.1066716834902763,
+      "wall_s": 3.3982962407171726,
+      "arm": "all_four",
+      "round": 4,
+      "pv": {
+        "shifted_heads": {
+          "8192": 25,
+          "16384": 12,
+          "24576": 6,
+          "32768": 4
+        },
+        "checked_heads": 768,
+        "shifted_tiles": 1200,
+        "calls": 192,
+        "by_keys": {
+          "8192": 48,
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 192,
+        "variant": 1119,
+        "rescue_waves": 1,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.2879613414406776,
+      "decode_s": 1.1064926832914352,
+      "wall_s": 3.3981206119060516,
+      "arm": "all_four",
+      "round": 5,
+      "pv": {
+        "shifted_heads": {
+          "8192": 25,
+          "16384": 12,
+          "24576": 6,
+          "32768": 4
+        },
+        "checked_heads": 768,
+        "shifted_tiles": 1200,
+        "calls": 192,
+        "by_keys": {
+          "8192": 48,
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 192,
+        "variant": 1119,
+        "rescue_waves": 1,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.3173546083271503,
+      "decode_s": 1.1091756075620651,
+      "wall_s": 3.4302552342414856,
+      "arm": "tail_three",
+      "round": 5,
+      "pv": {
+        "shifted_heads": {
+          "16384": 18,
+          "24576": 7,
+          "32768": 5
+        },
+        "checked_heads": 576,
+        "shifted_tiles": 1000,
+        "calls": 144,
+        "by_keys": {
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 144,
+        "variant": 1119,
+        "rescue_waves": 0,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.3181361444294453,
+      "decode_s": 1.1058894619345665,
+      "wall_s": 3.427662964910269,
+      "arm": "tail_three",
+      "round": 6,
+      "pv": {
+        "shifted_heads": {
+          "16384": 18,
+          "24576": 7,
+          "32768": 5
+        },
+        "checked_heads": 576,
+        "shifted_tiles": 1000,
+        "calls": 144,
+        "by_keys": {
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 144,
+        "variant": 1119,
+        "rescue_waves": 0,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.2873033098876476,
+      "decode_s": 1.1067408174276352,
+      "wall_s": 3.397707547992468,
+      "arm": "all_four",
+      "round": 6,
+      "pv": {
+        "shifted_heads": {
+          "8192": 25,
+          "16384": 12,
+          "24576": 6,
+          "32768": 4
+        },
+        "checked_heads": 768,
+        "shifted_tiles": 1200,
+        "calls": 192,
+        "by_keys": {
+          "8192": 48,
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 192,
+        "variant": 1119,
+        "rescue_waves": 1,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.289392277598381,
+      "decode_s": 1.1080206669867039,
+      "wall_s": 3.4011105746030807,
+      "arm": "all_four",
+      "round": 7,
+      "pv": {
+        "shifted_heads": {
+          "8192": 25,
+          "16384": 12,
+          "24576": 6,
+          "32768": 4
+        },
+        "checked_heads": 768,
+        "shifted_tiles": 1200,
+        "calls": 192,
+        "by_keys": {
+          "8192": 48,
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 192,
+        "variant": 1119,
+        "rescue_waves": 1,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.3181418739259243,
+      "decode_s": 1.1092013753950596,
+      "wall_s": 3.430994126945734,
+      "arm": "tail_three",
+      "round": 7,
+      "pv": {
+        "shifted_heads": {
+          "16384": 18,
+          "24576": 7,
+          "32768": 5
+        },
+        "checked_heads": 576,
+        "shifted_tiles": 1000,
+        "calls": 144,
+        "by_keys": {
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 144,
+        "variant": 1119,
+        "rescue_waves": 0,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.318523906171322,
+      "decode_s": 1.1084414161741734,
+      "wall_s": 3.4306855127215385,
+      "arm": "tail_three",
+      "round": 8,
+      "pv": {
+        "shifted_heads": {
+          "16384": 18,
+          "24576": 7,
+          "32768": 5
+        },
+        "checked_heads": 576,
+        "shifted_tiles": 1000,
+        "calls": 144,
+        "by_keys": {
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 144,
+        "variant": 1119,
+        "rescue_waves": 0,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.288194827735424,
+      "decode_s": 1.1081640161573887,
+      "wall_s": 3.4000770524144173,
+      "arm": "all_four",
+      "round": 8,
+      "pv": {
+        "shifted_heads": {
+          "8192": 25,
+          "16384": 12,
+          "24576": 6,
+          "32768": 4
+        },
+        "checked_heads": 768,
+        "shifted_tiles": 1200,
+        "calls": 192,
+        "by_keys": {
+          "8192": 48,
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 192,
+        "variant": 1119,
+        "rescue_waves": 1,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.2879597283899784,
+      "decode_s": 1.1072450801730156,
+      "wall_s": 3.3989036083221436,
+      "arm": "all_four",
+      "round": 9,
+      "pv": {
+        "shifted_heads": {
+          "8192": 25,
+          "16384": 12,
+          "24576": 6,
+          "32768": 4
+        },
+        "checked_heads": 768,
+        "shifted_tiles": 1200,
+        "calls": 192,
+        "by_keys": {
+          "8192": 48,
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 192,
+        "variant": 1119,
+        "rescue_waves": 1,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    },
+    {
+      "prefill_s": 2.318675398826599,
+      "decode_s": 1.1080423332750797,
+      "wall_s": 3.430418811738491,
+      "arm": "tail_three",
+      "round": 9,
+      "pv": {
+        "shifted_heads": {
+          "16384": 18,
+          "24576": 7,
+          "32768": 5
+        },
+        "checked_heads": 576,
+        "shifted_tiles": 1000,
+        "calls": 144,
+        "by_keys": {
+          "16384": 48,
+          "24576": 48,
+          "32768": 48
+        },
+        "fit_layers": 48,
+        "fit_calls": 144,
+        "variant": 1119,
+        "rescue_waves": 0,
+        "waves_per_launch": 8192
+      },
+      "graph_replays": 127
+    }
+  ],
+  "arms": {
+    "tail_three": "P127-1119-16384-24576-32768-tail256",
+    "all_four": "P127-1119-8192-16384-24576-32768-tail256"
+  },
+  "forced_trajectory": "cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e",
+  "median": {
+    "tail_three": {
+      "prefill_s": 2.318306604400277,
+      "decode_s": 1.109148869290948,
+      "wall_s": 3.4306849036365747
+    },
+    "all_four": {
+      "prefill_s": 2.2879204992204905,
+      "decode_s": 1.1076328735798597,
+      "wall_s": 3.399075224995613
+    }
+  }
+}

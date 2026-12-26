@@ -229,7 +229,22 @@ def audit_grid():
     )
 
 
+def owner1119():
+    return onboarding("rep82", "b82h")
+
+
+def triad1119():
+    raw = get("triad-1119")
+    scripts("triad", raw["probe"], "dc1383d604dcd4a30fc5c2d297e74f72930a4f88")
+    assert raw["trial"] == 1119 and raw["op"] == sha(E / "b82-screen.json")
+    answer = triad.analyze(raw)
+    cross(answer, get("triad-1119-summary"))
+    return dict(paired_natural=answer["pairs"]["1119_vs_1099"]["wall_s"], matches=answer["matches"])
+
+
 CHECKS = {
+    "triad1119": triad1119,
+    "owner1119": owner1119,
     "original": original,
     "onboarding": onboarding,
     "owner1099": lambda: onboarding("own99", "b80h"),
