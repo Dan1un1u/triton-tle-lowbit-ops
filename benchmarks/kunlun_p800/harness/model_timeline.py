@@ -649,7 +649,7 @@ def main():
                         assert dispatch.get(f"prefill_pv_budget_{c}_{l}",0)==1, (c,l)
                         limits.append([min(m,COUNT) if COUNT else m for m in layer_budget(l)])
                 row["pv_dispatch"][c]=dict(page_gain=observed, per_layer=limits, direct_heads=[j for j in range(48) if direct_heads(j)],policy=POLICY)
-                if POLICY in (11,12):
+                if POLICY in (11,12,14):
                     row["pv_dispatch"][c]["head_panels"]=[decoded_budgets(l) for l in range(48)]
                     row["pv_dispatch"][c]["transposed_layers"]=[l for l in range(48) if pairing(l,int(c))]
             expected = (RECENT_MASK.bit_count() if RECENT_MASK else 48) if RECENT else 0

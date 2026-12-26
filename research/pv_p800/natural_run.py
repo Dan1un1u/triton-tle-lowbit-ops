@@ -61,6 +61,12 @@ def run(engine, args, rpc, report, warmup, ask):
     if plan.get("domains"):
         import domain_capture
         return domain_capture.run(engine,args,rpc,report,ask,plan["domains"],plan["capture"])
+    shadow=plan.get("shadow",False)
+    if shadow:
+        report["untimed_pv_shadow"]=True
+        assert rpc(engine,"enable_pv_counterfactual")==[0]
+        path=pathlib.Path(args.output).with_suffix(".shadow.jsonl")
+        path.touch(exist_ok=False)
     for tok, shard, idx, item, digest in cases(args.tokenizer):
         row = ask(item[1], idx)
         ids = row.pop("natural_token_ids")
@@ -83,6 +89,13 @@ def run(engine, args, rpc, report, warmup, ask):
             dispatch = audit["portable_prefill_dispatch"]
             result["qk_calls"] = dispatch["prefill_native_int8_qk"]
             result["guard"] = {k:v for k,v in dispatch.items() if "fallback" in k}
+        if shadow:
+            (values,)=rpc(engine,"read_pv_counterfactual")
+            assert values["binary"]==row["long_history_sha256"][32768]
+            assert values["total_extra"]==192*(len(report["samples"])+1)
+            with path.open("a") as f:
+                f.write(json.dumps(dict(input_hash=digest,domain=item[0],shard=shard,index=idx,
+                    token_hash=result["output_token_sha256"],**values),allow_nan=False)+"\n")
         report["samples"].append(result)
         print("PV_NATURAL", args.arm, shard, idx, item[0], result["score"]["correct"],
               round(result["wall_s"], 4), flush=True)

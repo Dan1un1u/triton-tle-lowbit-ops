@@ -44,6 +44,10 @@ def generate(work, arm, ref, shards, limit):
         assert trace_layers and portable and not os.getenv("PV_DRIFT")
         shutil.copy2(Path(__file__).with_name("domain_capture.py"),root)
     drift=os.getenv("PV_DRIFT", "") or ("adaptive" if trace_layers and not domains else "")
+    shadow=os.getenv("PV_SHADOW","0")=="1"
+    if shadow:
+        assert portable and not drift and not domains and not trace_layers
+        shutil.copy2(Path(__file__).with_name("shadow_p800.py"),root)
     if drift:
         assert drift.replace("_","").isalnum()
         module="portable_timeline_worker" if portable else "timeline_worker"
@@ -55,7 +59,7 @@ def generate(work, arm, ref, shards, limit):
     if trace_layers:
         assert portable and all(0 <= t < 192 for t in trace_layers)
         assert not (work/"live-tensors").exists()
-    (root / "stage_plan.json").write_text(json.dumps(dict(shards=shards,limit=limit,inputs=expected,capture=trace_layers,drift=drift,domains=domains)))
+    (root / "stage_plan.json").write_text(json.dumps(dict(shards=shards,limit=limit,inputs=expected,capture=trace_layers,drift=drift,domains=domains,shadow=shadow)))
     if portable:
         source = (work / "model_timeline.py").read_text()
         pos = source.index('        report["warmup"] = [projection_sample("stock", 0')
@@ -106,6 +110,9 @@ def generate(work, arm, ref, shards, limit):
     if drift:
         source = modify(source,"    engine = LLM(**options)",
             '    options["worker_extension_cls"]="layer_probe.LayerProbe"\n    engine = LLM(**options)')
+    if shadow:
+        source=modify(source,"    engine = LLM(**options)",
+            '    options["worker_extension_cls"]="shadow_p800.LayerProbe"\n    engine = LLM(**options)')
     compile(source, "natural_model.py", "exec")
     (root / "natural_model.py").write_text(source)
 

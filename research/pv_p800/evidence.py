@@ -143,6 +143,7 @@ def quality(data):
 def natural(src):
     x=read(src)
     board=verify_options(x)
+    assert not x.get("untimed_pv_shadow"), "Extra full-layer launches, not a timing arm"
     assert x["natural"] and not x.get("captured") and not x.get("probe")
     s=x["samples"]
     assert len(s)==384 and len(set(r["input_hash"] for r in s))==384

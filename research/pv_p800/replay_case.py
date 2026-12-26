@@ -26,6 +26,7 @@ CORRECT_REV="6f64521b0919aac81f75de75ad15133308ab0321"
 TRIAL_REV="37efb7a7e3779a02b6e635fff7bdf1b2a53ffb53"
 STABLE_REV="07208f12fb325fae2540e8216237c8fcae407b4e"
 DYNAMIC_REV="ba630841d0eb75f7e645e57a076f5f48d69d9b97"
+AMORT_REV="59aceacec0da3912d7f572adcf5923bfb35e6a02"
 PLANS={
     "bf16":(FROZEN_REV,None),
     "w8a8":(FROZEN_REV,None),
@@ -37,6 +38,8 @@ PLANS={
     "floating":(STABLE_REV,"fp --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 2"),
     "disabled":(STABLE_REV,"pipeline --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 8 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 4 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3"),
     "mixed":(STABLE_REV,"pipeline --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 8 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 9 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3"),
+    "amortized":(AMORT_REV,"pipeline --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 8 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 13 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3"),
+    "paired":(AMORT_REV,"pipeline --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 0 --grouped --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 14 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3"),
     "dual":(DYNAMIC_REV,"pipeline --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 0 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 0 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3 --local 1"),
 }
 
@@ -72,7 +75,7 @@ def run(root,name,action,revision,flags):
     arm=name if official else "portable"
     basic=name in {"frozen","aa","bf16","w8a8"}
     env=os.environ.copy()
-    for k in ("PV_CAPTURE","PV_DOMAINS","PV_DRIFT","P800_MOE_SCALE_AUDIT","PV_TOOLROOT"):
+    for k in ("PV_SHADOW","PV_CAPTURE","PV_DOMAINS","PV_DRIFT","P800_MOE_SCALE_AUDIT","PV_TOOLROOT"):
         env.pop(k,None)
     env.setdefault("P800_TIMEOUT_SECONDS","14400")
     def cmd(*args,**extra):
