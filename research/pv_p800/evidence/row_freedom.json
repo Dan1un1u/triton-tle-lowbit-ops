@@ -1,0 +1,746 @@
+{
+  "base": {
+    "source": "220583b07da1c2c633f4c3445cdaef0b118cf5aeeb49cfff134b6d3abb760e1e",
+    "independent_control": "ffb9716a45d195f77066de626414ceeddeb9831991f86368ba4098bff35ee68b",
+    "banks": 4608,
+    "rows": 294862,
+    "by_panels": {
+      "4": {
+        "positive_pairs": 1163278,
+        "unavoidable_disappearances": 159,
+        "affected_banks": 101,
+        "banks_fraction": 0.021918402777777776,
+        "minimum_fraction": 0.00013668271900611892,
+        "minimum_absent_mass": 7.176632080205417e-07,
+        "relative_to_coded_mass": 2.4251057802851327e-05,
+        "methods": {
+          "normal": {
+            "energy_l2": 0.007695509446899924,
+            "worst": 0.040666969432387796,
+            "over1": 50,
+            "vanished": 116958,
+            "absent_mass": 0.0032247634840537687
+          },
+          "probe_peak": {
+            "energy_l2": 0.006508765328564429,
+            "worst": 0.03879270277451385,
+            "over1": 41,
+            "vanished": 100430,
+            "absent_mass": 0.002282131121023854
+          },
+          "probe_sum": {
+            "energy_l2": 0.006119483836794413,
+            "worst": 0.037447120943409025,
+            "over1": 36,
+            "vanished": 82278,
+            "absent_mass": 0.001624366885825149
+          },
+          "prefix_l2": {
+            "energy_l2": 0.0035632194412272902,
+            "worst": 0.012795309209451383,
+            "over1": 1,
+            "vanished": 5908,
+            "absent_mass": 3.5277495208937944e-05
+          },
+          "panel_geomean": {
+            "energy_l2": 0.0041014918375269285,
+            "worst": 0.01374040718691801,
+            "over1": 9,
+            "vanished": 10902,
+            "absent_mass": 0.00021737010486355037
+          },
+          "full_row_mass": {
+            "energy_l2": 0.004252275833379413,
+            "worst": 0.012832951700179292,
+            "over1": 6,
+            "vanished": 21868,
+            "absent_mass": 0.00015604844448739494
+          },
+          "panel_per_row": {
+            "energy_l2": 0.001574960937091441,
+            "worst": 0.012464797842848062,
+            "over1": 1,
+            "vanished": 0,
+            "absent_mass": 0.0
+          }
+        }
+      },
+      "8": {
+        "positive_pairs": 2328542,
+        "unavoidable_disappearances": 310,
+        "affected_banks": 131,
+        "banks_fraction": 0.028428819444444444,
+        "minimum_fraction": 0.00013313051686420085,
+        "minimum_absent_mass": 1.2870983619159232e-06,
+        "relative_to_coded_mass": 2.2197571155989892e-05,
+        "methods": {
+          "normal": {
+            "energy_l2": 0.013705179908735621,
+            "worst": 0.05410419611362155,
+            "over1": 81,
+            "vanished": 233314,
+            "absent_mass": 0.006470891373944476
+          },
+          "probe_peak": {
+            "energy_l2": 0.011625014107021117,
+            "worst": 0.05167889688912332,
+            "over1": 81,
+            "vanished": 199317,
+            "absent_mass": 0.004518479520667038
+          },
+          "probe_sum": {
+            "energy_l2": 0.010978108552642675,
+            "worst": 0.04736605724979342,
+            "over1": 77,
+            "vanished": 162846,
+            "absent_mass": 0.0032145596799209226
+          },
+          "prefix_l2": {
+            "energy_l2": 0.006655440828178837,
+            "worst": 0.02145968168291966,
+            "over1": 16,
+            "vanished": 11559,
+            "absent_mass": 7.0914940526226e-05
+          },
+          "panel_geomean": {
+            "energy_l2": 0.007500561243505556,
+            "worst": 0.02246791913530404,
+            "over1": 34,
+            "vanished": 20098,
+            "absent_mass": 0.0004006812653100138
+          },
+          "full_row_mass": {
+            "energy_l2": 0.00780133340562319,
+            "worst": 0.02139343871332238,
+            "over1": 41,
+            "vanished": 41570,
+            "absent_mass": 0.00029744906241911076
+          },
+          "panel_per_row": {
+            "energy_l2": 0.002771036021384374,
+            "worst": 0.02028944779018885,
+            "over1": 4,
+            "vanished": 0,
+            "absent_mass": 0.0
+          }
+        }
+      },
+      "16": {
+        "positive_pairs": 4651891,
+        "unavoidable_disappearances": 611,
+        "affected_banks": 162,
+        "banks_fraction": 0.03515625,
+        "minimum_fraction": 0.0001313444360583685,
+        "minimum_absent_mass": 2.1823746842598694e-06,
+        "relative_to_coded_mass": 1.8156960215711902e-05,
+        "methods": {
+          "normal": {
+            "energy_l2": 0.02733218163326577,
+            "worst": 0.09993194941353309,
+            "over1": 92,
+            "vanished": 467508,
+            "absent_mass": 0.013323245946004916
+          },
+          "probe_peak": {
+            "energy_l2": 0.023099847942946228,
+            "worst": 0.08840755404058141,
+            "over1": 92,
+            "vanished": 401125,
+            "absent_mass": 0.00927321011362786
+          },
+          "probe_sum": {
+            "energy_l2": 0.021809563606305246,
+            "worst": 0.0771806365199724,
+            "over1": 92,
+            "vanished": 327387,
+            "absent_mass": 0.006574588816009447
+          },
+          "prefix_l2": {
+            "energy_l2": 0.01349147877525502,
+            "worst": 0.03410621357032918,
+            "over1": 65,
+            "vanished": 22522,
+            "absent_mass": 0.00014077383017978035
+          },
+          "panel_geomean": {
+            "energy_l2": 0.014775571910100323,
+            "worst": 0.04072373073718511,
+            "over1": 74,
+            "vanished": 37140,
+            "absent_mass": 0.0006961280028434645
+          },
+          "full_row_mass": {
+            "energy_l2": 0.015673456888991383,
+            "worst": 0.041987594873399176,
+            "over1": 83,
+            "vanished": 80895,
+            "absent_mass": 0.0005566344591303519
+          },
+          "panel_per_row": {
+            "energy_l2": 0.005393610280597062,
+            "worst": 0.029400719107953124,
+            "over1": 7,
+            "vanished": 0,
+            "absent_mass": 0.0
+          }
+        }
+      },
+      "24": {
+        "positive_pairs": 6983979,
+        "unavoidable_disappearances": 922,
+        "affected_banks": 186,
+        "banks_fraction": 0.040364583333333336,
+        "minimum_fraction": 0.0001320164336118422,
+        "minimum_absent_mass": 3.137677117534103e-06,
+        "relative_to_coded_mass": 1.555168263385635e-05,
+        "methods": {
+          "normal": {
+            "energy_l2": 0.046340903700864015,
+            "worst": 0.16278690590186543,
+            "over1": 93,
+            "vanished": 700904,
+            "absent_mass": 0.02179071751740096
+          },
+          "probe_peak": {
+            "energy_l2": 0.03826986645333436,
+            "worst": 0.1612169210757225,
+            "over1": 93,
+            "vanished": 604027,
+            "absent_mass": 0.015198632584745487
+          },
+          "probe_sum": {
+            "energy_l2": 0.035790152649274425,
+            "worst": 0.14009889552490992,
+            "over1": 93,
+            "vanished": 493568,
+            "absent_mass": 0.01072922709943705
+          },
+          "prefix_l2": {
+            "energy_l2": 0.021772726941247083,
+            "worst": 0.05504624667638844,
+            "over1": 88,
+            "vanished": 33037,
+            "absent_mass": 0.0002130951449186151
+          },
+          "panel_geomean": {
+            "energy_l2": 0.02367559891725954,
+            "worst": 0.06178856507496721,
+            "over1": 89,
+            "vanished": 56722,
+            "absent_mass": 0.0010724537871302712
+          },
+          "full_row_mass": {
+            "energy_l2": 0.02536477137941984,
+            "worst": 0.06575530993941366,
+            "over1": 91,
+            "vanished": 119829,
+            "absent_mass": 0.0008492297724224749
+          },
+          "panel_per_row": {
+            "energy_l2": 0.008652852193025695,
+            "worst": 0.04319096507760796,
+            "over1": 18,
+            "vanished": 0,
+            "absent_mass": 0.0
+          }
+        }
+      }
+    }
+  },
+  "repeat": {
+    "source": "cc840b5cc4bd938560ae1357c83b4f0b93c2c15f15cb36be662d5231095a8e45",
+    "independent_control": "8e424415f9ec72fadb527550bf6f1d3e3e0f74a80053e7fc6a095bd990c311db",
+    "banks": 4606,
+    "rows": 294784,
+    "by_panels": {
+      "4": {
+        "positive_pairs": 1119720,
+        "unavoidable_disappearances": 0,
+        "affected_banks": 0,
+        "banks_fraction": 0.0,
+        "minimum_fraction": 0.0,
+        "minimum_absent_mass": 0.0,
+        "relative_to_coded_mass": 0.0,
+        "methods": {
+          "normal": {
+            "energy_l2": 0.007682276869651765,
+            "worst": 0.02867110761523267,
+            "over1": 30,
+            "vanished": 76581,
+            "absent_mass": 0.0012082390262055968
+          },
+          "probe_peak": {
+            "energy_l2": 0.006574811253617976,
+            "worst": 0.01773883863470255,
+            "over1": 16,
+            "vanished": 70066,
+            "absent_mass": 0.0004829420649759661
+          },
+          "probe_sum": {
+            "energy_l2": 0.005454468823128056,
+            "worst": 0.0174807331479807,
+            "over1": 4,
+            "vanished": 53187,
+            "absent_mass": 0.00025075294592720633
+          },
+          "prefix_l2": {
+            "energy_l2": 0.0022056823705718653,
+            "worst": 0.01738499438540172,
+            "over1": 2,
+            "vanished": 742,
+            "absent_mass": 4.5864122119299473e-07
+          },
+          "panel_geomean": {
+            "energy_l2": 0.00257150670865749,
+            "worst": 0.0174164688934667,
+            "over1": 3,
+            "vanished": 261,
+            "absent_mass": 5.331866351744053e-07
+          },
+          "full_row_mass": {
+            "energy_l2": 0.0031529909421882728,
+            "worst": 0.017477870959924813,
+            "over1": 2,
+            "vanished": 11819,
+            "absent_mass": 8.460031523997151e-06
+          },
+          "panel_per_row": {
+            "energy_l2": 0.0012175258447168628,
+            "worst": 0.017200308318325974,
+            "over1": 2,
+            "vanished": 0,
+            "absent_mass": 0.0
+          }
+        }
+      },
+      "8": {
+        "positive_pairs": 2238766,
+        "unavoidable_disappearances": 0,
+        "affected_banks": 0,
+        "banks_fraction": 0.0,
+        "minimum_fraction": 0.0,
+        "minimum_absent_mass": 0.0,
+        "relative_to_coded_mass": 0.0,
+        "methods": {
+          "normal": {
+            "energy_l2": 0.013029632706040496,
+            "worst": 0.04770010891746858,
+            "over1": 57,
+            "vanished": 147931,
+            "absent_mass": 0.002295709199622316
+          },
+          "probe_peak": {
+            "energy_l2": 0.011346914421389928,
+            "worst": 0.0279276203732394,
+            "over1": 47,
+            "vanished": 137144,
+            "absent_mass": 0.0009884100151955199
+          },
+          "probe_sum": {
+            "energy_l2": 0.009456740073803082,
+            "worst": 0.024780206932394463,
+            "over1": 37,
+            "vanished": 103005,
+            "absent_mass": 0.0004966483105223373
+          },
+          "prefix_l2": {
+            "energy_l2": 0.003904994904812272,
+            "worst": 0.024582875659905332,
+            "over1": 4,
+            "vanished": 969,
+            "absent_mass": 5.392330306505737e-07
+          },
+          "panel_geomean": {
+            "energy_l2": 0.004353537630128692,
+            "worst": 0.024591259305711675,
+            "over1": 6,
+            "vanished": 319,
+            "absent_mass": 5.700762694917591e-07
+          },
+          "full_row_mass": {
+            "energy_l2": 0.005587883203453765,
+            "worst": 0.024640786189670128,
+            "over1": 8,
+            "vanished": 20082,
+            "absent_mass": 1.2943001834780454e-05
+          },
+          "panel_per_row": {
+            "energy_l2": 0.0020598839007063352,
+            "worst": 0.024305419142101894,
+            "over1": 4,
+            "vanished": 0,
+            "absent_mass": 0.0
+          }
+        }
+      },
+      "16": {
+        "positive_pairs": 4475944,
+        "unavoidable_disappearances": 1,
+        "affected_banks": 1,
+        "banks_fraction": 0.00021710811984368216,
+        "minimum_fraction": 2.2341655749044224e-07,
+        "minimum_absent_mass": 2.0174839250742353e-10,
+        "relative_to_coded_mass": 2.996167846262639e-09,
+        "methods": {
+          "normal": {
+            "energy_l2": 0.024323685914118997,
+            "worst": 0.08705486926176031,
+            "over1": 83,
+            "vanished": 294588,
+            "absent_mass": 0.005015984965223056
+          },
+          "probe_peak": {
+            "energy_l2": 0.021439180448589095,
+            "worst": 0.06117753114170055,
+            "over1": 83,
+            "vanished": 275727,
+            "absent_mass": 0.002326587371558562
+          },
+          "probe_sum": {
+            "energy_l2": 0.01764189557294334,
+            "worst": 0.059317207953359645,
+            "over1": 77,
+            "vanished": 207730,
+            "absent_mass": 0.0011698875472471472
+          },
+          "prefix_l2": {
+            "energy_l2": 0.007812160021834619,
+            "worst": 0.058499237398037224,
+            "over1": 11,
+            "vanished": 1397,
+            "absent_mass": 6.801608631137186e-07
+          },
+          "panel_geomean": {
+            "energy_l2": 0.008044305973322645,
+            "worst": 0.0585361256700376,
+            "over1": 14,
+            "vanished": 392,
+            "absent_mass": 7.309732184793793e-07
+          },
+          "full_row_mass": {
+            "energy_l2": 0.010793965538962648,
+            "worst": 0.05861088658943617,
+            "over1": 28,
+            "vanished": 38035,
+            "absent_mass": 2.6079196526407495e-05
+          },
+          "panel_per_row": {
+            "energy_l2": 0.0041468099660785145,
+            "worst": 0.05795761591065365,
+            "over1": 6,
+            "vanished": 0,
+            "absent_mass": 0.0
+          }
+        }
+      },
+      "24": {
+        "positive_pairs": 6741991,
+        "unavoidable_disappearances": 1,
+        "affected_banks": 1,
+        "banks_fraction": 0.00021710811984368216,
+        "minimum_fraction": 1.4832413748401622e-07,
+        "minimum_absent_mass": 2.128617368624632e-10,
+        "relative_to_coded_mass": 1.877714027372911e-09,
+        "methods": {
+          "normal": {
+            "energy_l2": 0.038869060646521354,
+            "worst": 0.16984499775531758,
+            "over1": 91,
+            "vanished": 439264,
+            "absent_mass": 0.008747385110276168
+          },
+          "probe_peak": {
+            "energy_l2": 0.034456309636000215,
+            "worst": 0.1038167695171759,
+            "over1": 93,
+            "vanished": 414272,
+            "absent_mass": 0.004253509425898509
+          },
+          "probe_sum": {
+            "energy_l2": 0.027283875435042144,
+            "worst": 0.09754706164456504,
+            "over1": 92,
+            "vanished": 312864,
+            "absent_mass": 0.002143745785410616
+          },
+          "prefix_l2": {
+            "energy_l2": 0.011538434146775052,
+            "worst": 0.09512147970500698,
+            "over1": 26,
+            "vanished": 1978,
+            "absent_mass": 9.329768611332224e-07
+          },
+          "panel_geomean": {
+            "energy_l2": 0.011864185220488719,
+            "worst": 0.095408027707281,
+            "over1": 30,
+            "vanished": 723,
+            "absent_mass": 2.5244478806120177e-06
+          },
+          "full_row_mass": {
+            "energy_l2": 0.0155997933760484,
+            "worst": 0.0953112277374992,
+            "over1": 42,
+            "vanished": 53800,
+            "absent_mass": 3.843343480801887e-05
+          },
+          "panel_per_row": {
+            "energy_l2": 0.005648733991266965,
+            "worst": 0.09405424181037611,
+            "over1": 7,
+            "vanished": 0,
+            "absent_mass": 0.0
+          }
+        }
+      }
+    }
+  },
+  "tables": {
+    "source": "248836e8d0ca66c722a0da3f66604d8cb5a24745f59b56a2ebdb7b58daa9006a",
+    "independent_control": "649aad7b73b498fa4fcd3dd66e78f545916a495473f8bbc283fba41f4d9fcea8",
+    "banks": 4575,
+    "rows": 292520,
+    "by_panels": {
+      "4": {
+        "positive_pairs": 1149606,
+        "unavoidable_disappearances": 107,
+        "affected_banks": 68,
+        "banks_fraction": 0.014863387978142076,
+        "minimum_fraction": 9.307536669084887e-05,
+        "minimum_absent_mass": 9.32056784241116e-08,
+        "relative_to_coded_mass": 4.512932439598322e-06,
+        "methods": {
+          "normal": {
+            "energy_l2": 0.013479867895849125,
+            "worst": 0.03962630924852198,
+            "over1": 72,
+            "vanished": 258286,
+            "absent_mass": 0.004609830077820146
+          },
+          "probe_peak": {
+            "energy_l2": 0.012599647318032134,
+            "worst": 0.04662115762199817,
+            "over1": 63,
+            "vanished": 243266,
+            "absent_mass": 0.0032350192305149986
+          },
+          "probe_sum": {
+            "energy_l2": 0.011030970899949645,
+            "worst": 0.042261445680631844,
+            "over1": 56,
+            "vanished": 213139,
+            "absent_mass": 0.00242302212086201
+          },
+          "prefix_l2": {
+            "energy_l2": 0.0030688126721005,
+            "worst": 0.014253484090462917,
+            "over1": 2,
+            "vanished": 18340,
+            "absent_mass": 1.735693324222776e-05
+          },
+          "panel_geomean": {
+            "energy_l2": 0.003906898984347204,
+            "worst": 0.01591515523023775,
+            "over1": 8,
+            "vanished": 10512,
+            "absent_mass": 0.00010294598491975317
+          },
+          "full_row_mass": {
+            "energy_l2": 0.004108637635309454,
+            "worst": 0.014254175400865675,
+            "over1": 3,
+            "vanished": 68316,
+            "absent_mass": 0.00010990787017378431
+          },
+          "panel_per_row": {
+            "energy_l2": 0.0013934014715511716,
+            "worst": 0.01422384613338965,
+            "over1": 2,
+            "vanished": 0,
+            "absent_mass": 0.0
+          }
+        }
+      },
+      "8": {
+        "positive_pairs": 2295079,
+        "unavoidable_disappearances": 1085,
+        "affected_banks": 383,
+        "banks_fraction": 0.08371584699453552,
+        "minimum_fraction": 0.00047275061119900447,
+        "minimum_absent_mass": 2.264248163248504e-07,
+        "relative_to_coded_mass": 4.624996747817929e-06,
+        "methods": {
+          "normal": {
+            "energy_l2": 0.029016401597019705,
+            "worst": 0.09906561282647126,
+            "over1": 91,
+            "vanished": 523851,
+            "absent_mass": 0.011581818735776657
+          },
+          "probe_peak": {
+            "energy_l2": 0.026687376954189226,
+            "worst": 0.09325841179228074,
+            "over1": 91,
+            "vanished": 489007,
+            "absent_mass": 0.007543690217479232
+          },
+          "probe_sum": {
+            "energy_l2": 0.023168888793603033,
+            "worst": 0.08978129804394408,
+            "over1": 91,
+            "vanished": 429533,
+            "absent_mass": 0.005740786853378556
+          },
+          "prefix_l2": {
+            "energy_l2": 0.006749555549271031,
+            "worst": 0.023112148900513378,
+            "over1": 16,
+            "vanished": 39927,
+            "absent_mass": 3.4657760198357535e-05
+          },
+          "panel_geomean": {
+            "energy_l2": 0.01116390654711984,
+            "worst": 0.04623948004144452,
+            "over1": 49,
+            "vanished": 29691,
+            "absent_mass": 0.0004486221643021407
+          },
+          "full_row_mass": {
+            "energy_l2": 0.008540568901635558,
+            "worst": 0.023139154428245958,
+            "over1": 44,
+            "vanished": 139759,
+            "absent_mass": 0.0002525719493364881
+          },
+          "panel_per_row": {
+            "energy_l2": 0.003241816961383796,
+            "worst": 0.023097154308931056,
+            "over1": 4,
+            "vanished": 0,
+            "absent_mass": 0.0
+          }
+        }
+      },
+      "16": {
+        "positive_pairs": 4577533,
+        "unavoidable_disappearances": 2026,
+        "affected_banks": 545,
+        "banks_fraction": 0.11912568306010929,
+        "minimum_fraction": 0.0004425964815545841,
+        "minimum_absent_mass": 4.880842800828459e-07,
+        "relative_to_coded_mass": 5.155266853595981e-06,
+        "methods": {
+          "normal": {
+            "energy_l2": 0.04891383771963875,
+            "worst": 0.1774788379552449,
+            "over1": 94,
+            "vanished": 1075648,
+            "absent_mass": 0.02300631902563405
+          },
+          "probe_peak": {
+            "energy_l2": 0.046783922864633926,
+            "worst": 0.12289282797903411,
+            "over1": 95,
+            "vanished": 1007737,
+            "absent_mass": 0.015055547504037092
+          },
+          "probe_sum": {
+            "energy_l2": 0.041195639504843166,
+            "worst": 0.10844634083426416,
+            "over1": 94,
+            "vanished": 889037,
+            "absent_mass": 0.01150599558187553
+          },
+          "prefix_l2": {
+            "energy_l2": 0.012105807396385376,
+            "worst": 0.04508360640214105,
+            "over1": 59,
+            "vanished": 77339,
+            "absent_mass": 6.582442032164359e-05
+          },
+          "panel_geomean": {
+            "energy_l2": 0.016847646358790817,
+            "worst": 0.0523942058285333,
+            "over1": 78,
+            "vanished": 55031,
+            "absent_mass": 0.0007156439095141956
+          },
+          "full_row_mass": {
+            "energy_l2": 0.014905260157075429,
+            "worst": 0.045191691322411465,
+            "over1": 86,
+            "vanished": 279368,
+            "absent_mass": 0.0004913766172413627
+          },
+          "panel_per_row": {
+            "energy_l2": 0.005361002940131045,
+            "worst": 0.04488411217702236,
+            "over1": 12,
+            "vanished": 0,
+            "absent_mass": 0.0
+          }
+        }
+      },
+      "24": {
+        "positive_pairs": 6864580,
+        "unavoidable_disappearances": 3008,
+        "affected_banks": 620,
+        "banks_fraction": 0.1355191256830601,
+        "minimum_fraction": 0.0004381914115648736,
+        "minimum_absent_mass": 5.773974146365576e-07,
+        "relative_to_coded_mass": 3.931949335211603e-06,
+        "methods": {
+          "normal": {
+            "energy_l2": 0.07568367611870207,
+            "worst": 0.2408589573365799,
+            "over1": 96,
+            "vanished": 1631527,
+            "absent_mass": 0.03541878244525642
+          },
+          "probe_peak": {
+            "energy_l2": 0.0748380275600341,
+            "worst": 0.18401111928279218,
+            "over1": 96,
+            "vanished": 1532652,
+            "absent_mass": 0.023446260164830857
+          },
+          "probe_sum": {
+            "energy_l2": 0.06578043234360537,
+            "worst": 0.16493049261033313,
+            "over1": 96,
+            "vanished": 1355714,
+            "absent_mass": 0.018008161889276817
+          },
+          "prefix_l2": {
+            "energy_l2": 0.018497259527710617,
+            "worst": 0.07213787015936518,
+            "over1": 86,
+            "vanished": 114924,
+            "absent_mass": 0.0001019143743878385
+          },
+          "panel_geomean": {
+            "energy_l2": 0.023924861889045187,
+            "worst": 0.07225334782725529,
+            "over1": 93,
+            "vanished": 81495,
+            "absent_mass": 0.0009653728472608748
+          },
+          "full_row_mass": {
+            "energy_l2": 0.02285359911784181,
+            "worst": 0.07243765440631121,
+            "over1": 94,
+            "vanished": 411919,
+            "absent_mass": 0.000750240763005159
+          },
+          "panel_per_row": {
+            "energy_l2": 0.007602296225323253,
+            "worst": 0.07135472763696266,
+            "over1": 22,
+            "vanished": 0,
+            "absent_mass": 0.0
+          }
+        }
+      }
+    }
+  }
+}

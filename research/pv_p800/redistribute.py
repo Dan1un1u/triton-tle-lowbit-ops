@@ -33,7 +33,7 @@ def priors(q,qs,k,ks,h):
                 norm=positive(norm),first_peak=positive(sample.amax(dim=0)))
 
 
-def evaluate(frame,idx,banks):
+def sampled_banks(frame,idx,banks,*,key_priors=True):
     q,k,v,qs,ks=(frame[x].cpu() for x in ("q","k","v","qs","ks"))
     assert k.dtype==q.dtype==torch.int8
     ctx=k.shape[1]
@@ -46,9 +46,6 @@ def evaluate(frame,idx,banks):
     for start,tiles in frame["repair_plan"]:
         for head,t in tiles:
             repaired[head,start//128+t]=True
-    loss={}
-    energy=0.
-    rows=0
     col=torch.arange(ctx)[None,:]
     for h in range(4):
         vv=v[h].half().float()
@@ -59,8 +56,8 @@ def evaluate(frame,idx,banks):
         def move(raw):
             mass=(raw*vg).round().clamp(1.,vg)
             return mass,(targets*mass[:,:,None]).round().clamp(-128,127)
-        extra=priors(q,qs,k,ks,h)
-        extra["normal"]=torch.ones_like(extra["first"])
+        extra=priors(q,qs,k,ks,h) if key_priors else {}
+        extra["normal"]=targets.new_ones(targets.shape[:2])
         stored={name:move(value) for name,value in extra.items()}
         for b in range(banks):
             w=(b*5+h*3+idx)%16
@@ -70,7 +67,6 @@ def evaluate(frame,idx,banks):
             keep=~repaired[pos//8192,pos%8192//128]
             if not keep.any():
                 continue
-            rows+=int(keep.sum())
             tail=ctx-8192+w*512
             dot=q.reshape(-1,128)[pos].float()@operand
             p=fast_weights(dot,qs.flatten()[pos,None],ks[h][None,:],anchors[loc,0],
@@ -81,37 +77,46 @@ def evaluate(frame,idx,banks):
             rows_p=x[:,keep]
             d=p[keep].sum(1,keepdim=True)
             y=(p[keep]@vv)/d
-            energy+=y.square().sum(dtype=torch.float64).item()
             real=rows_p@targets
             rmass=rows_p.sum(2,keepdim=True)
-            def experiment(tag,entry,codes=127.,dither=False):
-                s,values=entry
-                xp=x*(vg/s[:,None,:])
-                scale=codes/xp.amax((1,2),keepdim=True).clamp_min(1.e-7)
-                units=xp[:,keep]*scale
-                if dither:
-                    u=(units+torch.rand_like(units)).floor()
-                else:
-                    u=units.round()
-                u=u.clamp(0.,codes)
-                denom=(u@s[:,:,None])/(scale*vg)
-                num=(u@values)/(scale*vg)
-                dn=(num-real).cumsum(0)
-                dm=(denom-rmass).cumsum(0)
-                point=loss.setdefault(tag,torch.zeros(len(N),dtype=torch.float64))
-                for j,n in enumerate(N):
-                    difference=(dn[n-1]-y*dm[n-1])/(d+dm[n-1]).clamp_min(1.e-30)
-                    point[j]+=difference.square().sum(dtype=torch.float64)
-            for tag,entry in stored.items():
-                experiment(tag,entry)
-            experiment("u8_oracle",stored["normal"],255.)
-            experiment("dither_oracle",stored["normal"],127.,True)
-            # These variants require the complete P for this very bank
-            # before V could be chosen, breaking cross-bank V sharing.
-            peak=x.amax(1)
-            ratio=(peak/peak.amax(1,keepdim=True).clamp_min(1.e-7)).clamp(0.,1.)
-            experiment("bank_oracle",move(ratio.sqrt().clamp_min(.0625)))
-            experiment("bank_oracle_low",move(ratio.clamp_min(.0625)))
+            yield p,x,keep,d,y,vg,real,rmass,stored,move
+
+
+def evaluate(frame,idx,banks):
+    loss={}
+    energy=0.
+    rows=0
+    for p,x,keep,d,y,vg,real,rmass,stored,move in sampled_banks(frame,idx,banks):
+        rows+=int(keep.sum())
+        energy+=y.square().sum(dtype=torch.float64).item()
+        def experiment(tag,entry,codes=127.,dither=False):
+            s,values=entry
+            xp=x*(vg/s[:,None,:])
+            scale=codes/xp.amax((1,2),keepdim=True).clamp_min(1.e-7)
+            units=xp[:,keep]*scale
+            if dither:
+                u=(units+torch.rand_like(units)).floor()
+            else:
+                u=units.round()
+            u=u.clamp(0.,codes)
+            denom=(u@s[:,:,None])/(scale*vg)
+            num=(u@values)/(scale*vg)
+            dn=(num-real).cumsum(0)
+            dm=(denom-rmass).cumsum(0)
+            point=loss.setdefault(tag,torch.zeros(len(N),dtype=torch.float64))
+            for j,n in enumerate(N):
+                difference=(dn[n-1]-y*dm[n-1])/(d+dm[n-1]).clamp_min(1.e-30)
+                point[j]+=difference.square().sum(dtype=torch.float64)
+        for tag,entry in stored.items():
+            experiment(tag,entry)
+        experiment("u8_oracle",stored["normal"],255.)
+        experiment("dither_oracle",stored["normal"],127.,True)
+        # These variants require the complete P for this very bank
+        # before V could be chosen, breaking cross-bank V sharing.
+        peak=x.amax(1)
+        ratio=(peak/peak.amax(1,keepdim=True).clamp_min(1.e-7)).clamp(0.,1.)
+        experiment("bank_oracle",move(ratio.sqrt().clamp_min(.0625)))
+        experiment("bank_oracle_low",move(ratio.clamp_min(.0625)))
     assert rows>0 and energy>0
     return {"rows":rows,"energy":energy,"loss":{tag:y.tolist() for tag,y in loss.items()}}
 
