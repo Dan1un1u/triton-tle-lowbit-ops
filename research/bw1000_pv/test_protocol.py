@@ -1048,6 +1048,89 @@ class Protocol(unittest.TestCase):
         with self.assertRaises(AssertionError):
             dc.sample(dict(row, waves=0))
 
+    def test_extra_recall_is_not_stage_data(self):
+        from extra_recall import BASE, DATA
+        from stage import verify_recall
+
+        row = {
+            "audit": {
+                "graph_replays": 127,
+                "frozen_output_steps": 0,
+                "scheduled_items": [8192] * 4 + [1] * 127,
+            }
+        }
+        samples = [
+            dict(
+                row,
+                input_hash=f"{i:064x}",
+                output_hash=f"{i + 3:064x}",
+                shard=-1,
+                index=i,
+                score=dict(correct=True, fields=1.0, response_tokens=34),
+                domain="lookup",
+                wall_s=6.0,
+                prefill_s=4.0,
+                decode_s=1.9,
+            )
+            for i in range(240)
+        ]
+        run = dict(
+            complete=True,
+            case_set=DATA,
+            source_set=BASE,
+            input_tokens=32768,
+            output_tokens=128,
+            natural=True,
+            sampling=dict(temperature=0.0, min_tokens=0, max_tokens=128, ignore_eos=True),
+            shards=[-1],
+            graph_mode="FULL_DECODE_ONLY",
+            pages=520,
+            chunk=8192,
+            dispatch={"visible_devices": 1},
+            arm="bf16",
+            aiter_prefill=192,
+            aiter_graph={"1": 48},
+            warmup=[row],
+            samples=samples,
+        )
+        verify_recall(run)
+        with self.assertRaises(AssertionError):
+            verify(run)
+        for bad in (
+            dict(case_set=BASE),
+            dict(samples=samples[:-1]),
+            dict(samples=[dict(samples[0], input_hash=samples[1]["input_hash"]), *samples[1:]]),
+            dict(aiter_prefill=0),
+            dict(chunk=32768),
+        ):
+            with self.assertRaises(AssertionError):
+                verify_recall(dict(run, **bad))
+
+    def test_extra_recall_pairing(self):
+        from argparse import Namespace
+
+        from extra_recall import plan
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Namespace(
+                out=Path(tmp) / "confirm",
+                gpu="one",
+                inputs="cases",
+                control="old-replay",
+                chosen="new-replay",
+                variant=1122,
+            )
+            calls = list(plan(cfg))
+            self.assertEqual(len(calls), 5)
+            self.assertTrue(all("--extra-recall" in row and "--limit" not in row for row in calls))
+            for row, version, replay in zip(calls[3:], ("1099", "1122"), ("old-replay", "new-replay")):
+                self.assertEqual(row[row.index("--variant") + 1], version)
+                self.assertEqual(row[row.index("--verified") + 1], replay)
+                self.assertEqual(row[row.index("--keys") + 1 : -1], ["8192", "16384", "24576", "32768"])
+            cfg.variant = 1099
+            with self.assertRaises(ValueError):
+                list(plan(cfg))
+
     def test_audit_detects_shortcuts(self):
         row = {
             "audit": {

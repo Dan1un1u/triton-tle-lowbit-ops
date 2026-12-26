@@ -15,9 +15,31 @@ N = 20000
 
 
 def verify(run):
+    assert run["case_set"] == "5e4aae417ac07b5e6039e8bf8ace708cf924fc9ec99dc4cb2608a4e0eec36714"
+    assert len(run["samples"]) == len(run["shards"]) * 64
+    verify_dispatch(run)
+
+
+def verify_recall(run):
+    """Never include this additional stress set in the original four-way results."""
+    base = "5e4aae417ac07b5e6039e8bf8ace708cf924fc9ec99dc4cb2608a4e0eec36714"
+    assert run["case_set"] == hashlib.sha256(f"{base}/lookup/0:240".encode()).hexdigest()
+    assert run["source_set"] == base and run["shards"] == [-1]
+    assert len(run["samples"]) == len({x["input_hash"] for x in run["samples"]}) == 240
+    for seed, row in enumerate(run["samples"]):
+        assert (row["shard"], row["index"], row["domain"]) == (-1, seed, "lookup")
+        assert len(row["input_hash"]) == len(row["output_hash"]) == 64
+        z = row["score"]
+        assert 0 <= z["response_tokens"] <= 128 and z["fields"] * 8 in range(9)
+        assert z["correct"] in (0, 1)
+        assert all(math.isfinite(row[k]) and row[k] > 0 for k in TIMES)
+    verify_dispatch(run)
+
+
+def verify_dispatch(run):
+    """Shared runtime assertions. Both callers verify the dataset and length separately."""
     assert __debug__ and run["complete"] and run["natural"]
     assert (run["input_tokens"], run["output_tokens"]) == (32768, 128)
-    assert run["case_set"] == "5e4aae417ac07b5e6039e8bf8ace708cf924fc9ec99dc4cb2608a4e0eec36714"
     assert run["arm"] in ARMS and len(set(run["shards"])) == len(run["shards"])
     assert run["sampling"] == dict(temperature=0.0, min_tokens=0, max_tokens=128, ignore_eos=True)
     assert run["graph_mode"] == "FULL_DECODE_ONLY" and (run["pages"], run["chunk"]) == (520, 8192)
@@ -38,7 +60,6 @@ def verify(run):
                 str(int(l)) == l and 0 <= int(l) < 48 and 128 <= w <= 2048 and not w % 128
                 for l, w in layer_map.items()
             )
-    assert len(run["samples"]) == len(run["shards"]) * 64
     assert run["warmup"]
     for x in run["warmup"] + run["samples"]:
         a = x["audit"]

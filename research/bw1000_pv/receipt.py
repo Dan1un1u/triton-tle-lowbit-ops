@@ -50,7 +50,7 @@ def op_check(path, variant, tail):
     return dict(sha256=sha(path / "op.json"), cases=cases, binary=proof["binary"], stage=proof["stage"])
 
 
-def record(compiled, op, run):
+def record(compiled, op, run, *, extra_recall=False):
     a = origin(op)
     b = origin(run)
     assert a["pci"] == b["pci"] and a["image"] == b["image"]
@@ -67,10 +67,11 @@ def record(compiled, op, run):
     case = run / ("paired.json" if paired else "requests.json")
     d = read(case)
     if paired:
+        assert not extra_recall
         checks = fixed.audit(d)
         count = checks["rounds"]
     else:
-        stage.verify(d)
+        (stage.verify_recall if extra_recall else stage.verify)(d)
         count = len(d["samples"])
         assert d["arm"] == "pv"
     assert int(a["pci"][5:7], 16) == d["dispatch"]["pci_bus_id"]
@@ -94,7 +95,7 @@ def record(compiled, op, run):
     return dict(
         compile_flags=flags,
         proof=proof,
-        pair="fixed" if paired else "natural",
+        pair="fixed" if paired else ("recall" if extra_recall else "natural"),
         policy=d["policy"],
         n=count,
         chunk=d["chunk"],

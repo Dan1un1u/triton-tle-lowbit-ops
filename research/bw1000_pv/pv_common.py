@@ -25,7 +25,11 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def read_inputs(shards, limit):
+RECALL_COUNT = 240
+RECALL_HASH = sha(f"{CASE_HASH}/lookup/0:{RECALL_COUNT}".encode())
+
+
+def read_inputs(shards, limit, *, extra_recall=False):
     """Run the exact T150 case generator and scoring code against pinned files."""
     from transformers import AutoTokenizer
 
@@ -46,6 +50,16 @@ def read_inputs(shards, limit):
     seen = set()
     examples = []
     assert shards and len(shards) == len(set(shards))
+    if extra_recall:
+        if limit or shards != list(range(6)):
+            raise ValueError("Do not mix extra recall with the stage shards or a reduced case count")
+        for seed in range(RECALL_COUNT):
+            item = ["lookup", *stage_lookup.example(tok, seed)]
+            h = token_hash(item[1])
+            assert h not in seen and h not in meta["inputs"] and len(item[1]) == 32768
+            seen.add(h)
+            examples.append((-1, seed, item))
+        return examples, lambda item, ids: stage_eval.grade(tok, item, ids)
     for shard in shards:
         rows = json.loads((CASES / f"shard{shard}.json").read_bytes())
         assert len(rows) == 64
@@ -167,6 +181,9 @@ def measure(engine, report, args, warmup=2, after_first=None):
     fixed, _ = inputs()
     natural = report["natural"]
     params = sampler(natural)
+    extra = getattr(args, "extra_recall", False)
+    if extra and not natural:
+        raise ValueError("Supplementary recall is a natural generation check only")
     if natural:
         report["sampling"] = dict(
             temperature=params.temperature,
@@ -174,8 +191,11 @@ def measure(engine, report, args, warmup=2, after_first=None):
             max_tokens=params.max_tokens,
             ignore_eos=params.ignore_eos,
         )
-        cases, grade = read_inputs(args.shards, args.limit)
-        report.update(case_set=CASE_HASH, shards=args.shards)
+        cases, grade = read_inputs(args.shards, args.limit, extra_recall=extra)
+        if extra:
+            report.update(case_set=RECALL_HASH, shards=[-1], source_set=CASE_HASH)
+        else:
+            report.update(case_set=CASE_HASH, shards=args.shards)
     else:
         cases = [None] * args.rounds
     output = Path("requests.json")
@@ -210,6 +230,7 @@ def measure(engine, report, args, warmup=2, after_first=None):
 
 def add_evaluation(parser):
     parser.add_argument("--natural", action="store_true")
+    parser.add_argument("--extra-recall", action="store_true", help="Use separate recall seeds 0..239 only")
     parser.add_argument("--shards", type=int, choices=range(6), nargs="+", default=list(range(6)))
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--rounds", type=int, default=5)
