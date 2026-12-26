@@ -1028,6 +1028,75 @@ def cycles():
     f.save("cycles")
 
 
+def timeline():
+    x=evidence("timeline")["early-flags"]["report"]
+    f=Figure(1260)
+    f.header("P800    /    15    /    XProfiler  ·  early-flags",
+             "长段主核决定 Prefill，Decode 的 QK、PV 与中间转换都占时间",
+             "单板   /   32K 输入，8K 分块，128 输出   /   同一次固定请求，四段 Prefill 和 127 次 Decode   /   追踪开启，仅用于归因")
+    f.rect(32,188,1656,357,"white",16)
+    f.tag(64,231,"A    模型阶段内的设备活动")
+    scheme=(("Attention",TEAL),("QKV / O 与 QK Norm、RoPE",BLUE),("MoE","#9c5b29"),("层归一化","#85669e"),
+            ("末端 FC","#317f9a"),("其他","#adbac7"),("未覆盖","#e2e9ee"))
+    for j,(k,c) in enumerate(scheme):
+        f.legend((66,300,768,916,1146,1342,1490)[j],285,c,k)
+    for i,k in enumerate(("P","D")):
+        y=326+i*99
+        s=x[k]
+        v=s["parts_ms"]
+        vlist=(s["attention_ms"],sum(v[t] for t in ("qkv","o_encode","o_proj","qk_rope")),
+               sum(v[t] for t in ("gate","activation","down","route","combine")),v["norm"],
+               v["last_fc"],v["other"],s["gap_ms"])
+        assert abs(sum(vlist)-s["marked_ms"])<1.e-4
+        f.text(64,y+17,("Prefill","Decode")[i],24,INK,True)
+        f.text(64,y+53,"%0.2f ms"%s["marked_ms"],19,MUTED)
+        pos=278
+        for j,(val,(label,c)) in enumerate(zip(vlist,scheme)):
+            r=val/s["marked_ms"]
+            w=1360*r
+            if w>0:
+                f.rect(pos,y,w,68,c)
+            if w>49:
+                f.text(pos+w/2,y+34,"%0.1f%%"%(100*r),20 if w>71 else 16,"white" if j<5 else INK,True,"mm")
+            pos+=w
+    f.rect(32,576,871,551,"white",16)
+    f.rect(925,576,763,551,"white",16)
+    f.tag(62,622,"B    Prefill 每个分块的 Attention")
+    f.tag(952,622,"C    Decode 的 Attention 拆分")
+    f.text(62,670,"单块 48 层。柱内占比用该块 Attention 的设备活动作分母。",19,MUTED,limit=801)
+    f.text(952,670,"127 次重放 × 48 层。合计 %.2f ms。"%x["D"]["attention_ms"],19,MUTED,limit=686)
+    for pos,name,c in ((62,"定标、分页、准备",BLUE),(389,"融合主核",TEAL),(626,"保护、归一化",GOLD)):
+        f.legend(pos,723,c,name)
+    for i in range(4):
+        d=x["P"+str(i+1)]
+        parts=d["parts_ms"]
+        y=771+i*82
+        f.text(65,y+26,str(8*(1+i))+"K",22,INK,True)
+        pos=142.
+        for val,c in ((sum(parts[t] for t in ("pack","guard","page","prepare")),BLUE),
+                      (parts["long"]+parts["short"],TEAL),
+                      (parts["flags"]+parts["normalize"]+parts["repair"],GOLD)):
+            w=val*605./x["P4"]["attention_ms"]
+            f.rect(pos,y,w,52,c)
+            if w>=60:
+                f.text(pos+w/2,y+26,"%.1f%%"%(val*100./d["attention_ms"]),19,"white",True,"mm")
+            pos+=w
+        f.text(pos+15,y+26,"%.1f ms"%d["attention_ms"],20,INK,True)
+    dm=x["D"]["parts_ms"]
+    items=(("KV 写页","pack_decode_native"),("QK","qk_reuse_query_staged"),("分数转换与页内权重","bridge"),
+           ("跨页权重","page_weights_shared"),("PV","pv_one_launch"),("归并与 O 编码","merge_encode_o"))
+    for j,(name,k) in enumerate(items):
+        y=732+63*j
+        f.text(952,y+17,name,20,INK,limit=193)
+        span=306*dm[k]/max(dm[s] for t,s in items)
+        f.rect(1171,y,span,37,TEAL if j in (1,4) else BLUE,3)
+        f.text(1561,y+18,"%.1f%%"%(100.*dm[k]/x["D"]["attention_ms"]),19,INK,True,"rm")
+        f.text(1656,y+18,"%.2f"%dm[k],18,MUTED,anchor="rm")
+    f.text(49,1173,"A 的分母是对应阶段的标记时长。未覆盖表示没有记录到设备活动，不能全部归因给 CPU。小块省略标签。C 最右列为毫秒。",20,MUTED,limit=1620)
+    f.text(49,1216,"Prefill 的 O 输入编码独立列入投影。Decode 归并与 O 编码融合，计在 Attention 内。两种阶段均未把同时发生的主机等待再加进来。",20,MUTED,limit=1620)
+    f.save("timeline")
+
+
 if __name__=="__main__":
     mechanism()
     pressure()
@@ -1043,3 +1112,4 @@ if __name__=="__main__":
     readback()
     omission()
     cycles()
+    timeline()

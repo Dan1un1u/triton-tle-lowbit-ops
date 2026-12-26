@@ -315,6 +315,16 @@ python3 -B "$H/guard_intervals.py" "$RUNS/trace-drain" "$RUNS/trace-early-flags"
     "$RUNS/flag-pair.json" "$RUNS/guard-intervals.json"
 ```
 
+要把 131 段的设备事件逐层还原，继续执行以下命令。保留原始追踪及中间文件在本地。仅发布核对过时间和调用次数的分类结果。遇到新的发射顺序需先重新确认其含义。
+
+```bash
+for t in drain early-flags; do
+    python3 -B "$H/timeline_sections.py" "$RUNS/trace-$t" "$RUNS/trace-$t.private.json"
+done
+python3 -B "$H/phase_attribution.py" "$RUNS/trace-drain.private.json" "$RUNS/trace-early-flags.private.json" \
+    "$RUNS/flag-pair.json" "$RUNS/timeline.json"
+```
+
 ## 关闭整数区间与直接丢掉计算的区别
 
 零配额关闭整数编码后，所有面板仍做浮点 PV。删掉面板则既不累加分子，也不累加分母。先在新的 `drain` 目录做未计时的 `spot`，用其 3 条实机输入的逐层记录作交叉校验。采集完成后，误差对照只运行 CPU，重算 288 份 24K 和 32K 长段。保留所有物理行、保护和真实输入。下列最后一条命令需要 NumPy。

@@ -11,6 +11,7 @@ with patch.object(sys,"path",[str(LAB),*sys.path]):
     import guard_summary as gs
     import guard_toggle_score as guard_switch
     import guard_intervals as events
+    import phase_attribution as phases
     import refit_compare
     import omission_score as omit
     import softmax_score as soft
@@ -23,6 +24,22 @@ with patch.object(sys,"path",[str(LAB),*sys.path]):
     from layout_report import compute as layout_audit
     import group_sensitivity as risks
     from dev_pair import check as compare_clipping
+
+
+class PhaseAttribution(unittest.TestCase):
+    def test_decode_attention_includes_pack_and_bridge(self):
+        layer = ["_rmsnorm_decode_split", "_rectangular_gemm", "_decode_qk_norm_rope",
+                 "pack_decode_native", *phases.D_ATTN, "_rectangular_gemm",
+                 "_rmsnorm_decode_split", "router", "_rectangular_gemm",
+                 "_swiglu_int8", "_rectangular_gemm", "combine_decode_routes"]
+        seq = layer * 48 + ["_rmsnorm", "_ZN10xblas_xpu317fc_bf16"]
+        labels = phases.locate(seq, True)
+        self.assertEqual(labels.count("other"), 0)
+        for role in phases.DEC:
+            self.assertEqual(labels.count(role), 48)
+        seq[seq.index("bridge")] = "unknown"
+        with self.assertRaises(AssertionError):
+            phases.locate(seq, True)
 
 
 class CycleCertificate(unittest.TestCase):

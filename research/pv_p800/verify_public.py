@@ -288,6 +288,10 @@ def check_panels(folder, ledger):
         from guard_joint import compute as check_timing
         linked=read(path)
         match(check_timing(linked["records"]),linked["summary"])
+    path=folder/"timeline.json"
+    if path.is_file():
+        from phase_attribution import verify as check_sections
+        check_sections(read(path),read(folder/"guard_profile.json"))
     path=folder/"guard_schedule.json"
     if path.is_file():
         from guard_summary import summarize as guard_score

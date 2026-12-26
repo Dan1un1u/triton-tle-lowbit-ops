@@ -1,6 +1,6 @@
 # P800 生产 Attention 的混合 PV 研究
 
-本目录随 `research/pv-quant-p800` 提供。基于 `handoff/p800-kernels` 的 `7e43e38349001910135d9ce33f51a4cf93b82fda`，只研究 Qwen3-30B-A3B-Instruct-2507、单板 TP=1、并发 1、32,768 输入、128 输出、8,192 chunk。先看[研究报告](REPORT.md)、[所有同卡配置](SCORECARD.md)、[量化和存储位置](DATAFLOW.md)及[原环境说明](../../docs/p800-owner-quickstart.md)。所有命令从研究仓库根目录执行。
+本目录随 `research/pv-quant-p800` 提供。基于 `handoff/p800-kernels` 的 `7e43e38349001910135d9ce33f51a4cf93b82fda`，只研究 Qwen3-30B-A3B-Instruct-2507、单板 TP=1、并发 1、32,768 输入、128 输出、8,192 chunk。先看[研究报告](REPORT.md)、[所有同卡配置](SCORECARD.md)、[量化和存储位置](DATAFLOW.md)、[阶段耗时图](figures/timeline.png)及[原环境说明](../../docs/p800-owner-quickstart.md)。所有命令从研究仓库根目录执行。
 
 ## 1. 复现所需材料
 
