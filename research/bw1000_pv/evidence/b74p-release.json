@@ -6,5 +6,6 @@
   "panels": [
     "natural-1014",
     "natural-1014b"
-  ]
+  ],
+  "check_rescues": true
 }

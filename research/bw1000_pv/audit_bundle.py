@@ -76,6 +76,7 @@ def read_op(path, fmt, identity):
         m = tm["median_us"]
         assert tm["graph_replay_verified"] and tm["graph_batch"] == 2
         assert op["args"]["rounds"] >= 11
+        assert set(tm["samples_us"]) == set(m)
         for name, seq in tm["samples_us"].items():
             assert len(seq) == op["args"]["rounds"] and all(math.isfinite(x) and x > 0 for x in seq)
             assert statistics.median(seq) == m[name]
@@ -346,6 +347,45 @@ def first_pairs(d, receipt):
     return result
 
 
+def checked_repairs(doc, identity, event):
+    """Recompute the match between the raw flagged tensor and the fallback proof."""
+    assert doc["verified"] and (doc["variant"], doc["binary"], doc["stage"]) == identity
+    assert len(doc["tests"]) == 1
+    result = doc["tests"][0]
+    assert (result["keys"], result["layer"]) == (event["keys"], event["layer"])
+    target = event["accuracy"][str(doc["variant"])]
+    assert result["elements"] == target["elements"] == numerics.N
+    assert result["graph_replays"] >= 3 and result["rescued_waves"] == target["rescued_waves"] == 1
+    assert len(result["rows"]) == result["tokens"] == 1
+    row = result["rows"][0]
+    assert (row["token"], row["kv_head"]) == (0, 2)
+    assert row["log2_mass_min"] < -58 and not row["unsafe_v"]
+    cross(result["before_l2"], target["same_l2"])
+    assert all(0 <= x < 0.01 for x in (row["effective_l2"], result["masked_l2"], result["effective_l2"]))
+    return dict(
+        layer=result["layer"],
+        keys=result["keys"],
+        repaired_l2=result["masked_l2"],
+        full_l2=result["effective_l2"],
+        min_log2_mass=row["log2_mass_min"],
+    )
+
+
+def rescue_checks(f, identity, summary, groups):
+    checked = {}
+    for grp, path in (("replay", "rescue"), ("live", "live-rescue")):
+        assert summary[grp]["normal_rescues"] == 1
+        flagged = [
+            x for x in read(f(grp + "-base"))["tests"] if x["accuracy"][str(identity[0])]["rescued_waves"]
+        ]
+        assert len(flagged) == 1
+        check = checked_repairs(read(f(path)), identity, flagged[0])
+        assert check["full_l2"] <= summary[grp]["metrics"]["same_l2"]["maximum"]
+        checked[grp] = check
+    assert all(summary[g]["normal_rescues"] == 0 for g in groups[2:])
+    return checked
+
+
 def audit(root, level, release="b65"):
     assert re.fullmatch(r"b[0-9]+[a-z]?", release)
     f = lambda k: root / f"{release}-{k}.json"
@@ -403,6 +443,8 @@ def audit(root, level, release="b65"):
         )
     for k in groups:
         assert summary[k]["metrics"]["same_l2"]["maximum"] < 0.01
+    if record.get("check_rescues"):
+        summary["rescues"] = rescue_checks(f, identity, summary, groups)
     if level == "tensors":
         return summary
     from guard_cost import analyze as guard_analysis
@@ -425,6 +467,8 @@ def audit(root, level, release="b65"):
             delta_native=one["paired"]["pv_vs_native"]["quality"]["all"],
         )
         guards = root / f"{label}-guards.json"
+        if record.get("require_guards"):
+            assert guards.is_file(), guards
         if guards.exists():
             runs[label]["guard_summary"] = guard_analysis(x, read(guards))
         read_op(root / f"{label}-replay.json", lengths(identity[0]), identity)

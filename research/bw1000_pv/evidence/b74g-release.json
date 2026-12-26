@@ -7,5 +7,7 @@
     "natural-1017",
     "natural-1017b"
   ],
-  "confirmation": true
+  "confirmation": true,
+  "check_rescues": true,
+  "require_guards": true
 }

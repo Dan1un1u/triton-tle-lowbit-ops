@@ -421,6 +421,20 @@ class Protocol(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 summarize(d)
 
+    def test_rescue_evidence_matches_flagged_tensor(self):
+        from audit_bundle import checked_repairs
+
+        d = json.loads((EVIDENCE / "b74p-rescue.json").read_bytes())
+        e = json.loads((EVIDENCE / "b74p-replay-base.json").read_bytes())
+        identity = (1014, e["binary"], e["stage"])
+        x = checked_repairs(d, identity, e["tests"][2])
+        self.assertEqual(x["repaired_l2"], 0)
+        with self.assertRaises(AssertionError):
+            checked_repairs(d, identity, e["tests"][1])
+        d["tests"][0]["rows"][0]["effective_l2"] = 0.01
+        with self.assertRaises(AssertionError):
+            checked_repairs(d, identity, e["tests"][2])
+
     def test_schedule_switch_rejects_missing_or_reordered_arms(self):
         from schedule_audit import TIMES, TRAJECTORY, analyze
 
