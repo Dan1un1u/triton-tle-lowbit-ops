@@ -132,6 +132,17 @@ python3 -B "$lab/replay_case.py" "$candidate" "$RUNS/my-experiment" waves --curr
 python3 -B "$lab/replay_case.py" "$candidate" "$RUNS/my-profile" profile --current
 ```
 
+在改源码前，可以先用两份干净目录检验开发入口。下例要求第 2 节的候选已在同一物理卡上完成。两套命令都需要重新 prepare，不复用旧的运行目录。新提交应保留原计算与二进制。真正改动数值实现后，改用上面的开发流程重新验证精度和速度。
+
+```bash
+for action in prepare fixed boundary waves; do
+    python3 -B "$lab/replay_case.py" "$candidate" "$RUNS/rebuilt" "$action" --current
+done
+python3 -B "$lab/member_rebuild.py" "$RUNS/$candidate" "$RUNS/rebuilt" "$RUNS/rebuilt.json"
+```
+
+这会检查二进制、九对计时、候选策略、两份尾块回放、五份分页输入和计数器插桩前后的输出。XProfiler 波形仅用于解释设备上的流水重叠。
+
 静态预算、排序、近似补偿、缓冲回收及编译阶段的独立诊断见[补充实验复现](EXTENSIONS.md)。
 
 更多对照见 [逐轮研究记录](EXPERIMENTS.md) 和 [机器可核对的汇总](evidence/)。输入、模型、运行目录及设备凭据均留在私有环境。

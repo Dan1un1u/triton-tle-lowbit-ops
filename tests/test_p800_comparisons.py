@@ -12,6 +12,7 @@ with patch.object(sys,"path",[str(LAB),*sys.path]):
     import guard_toggle_score as guard_switch
     import guard_intervals as events
     import phase_attribution as phases
+    import member_rebuild as rebuilt
     import refit_compare
     import omission_score as omit
     import softmax_score as soft
@@ -27,6 +28,19 @@ with patch.object(sys,"path",[str(LAB),*sys.path]):
 
 
 class PhaseAttribution(unittest.TestCase):
+    def test_pipeline_rejects_an_impossible_overlap(self):
+        tick = dict(wall_us=5., ew=4., mac=4., ds=4., dmai=0., dmao=0., rs=0.,
+                    mac_ew_overlap=3., mac_ds_overlap=3., mac_dmai_overlap=0.,
+                    dmao_overlap_mac=0., last_retire_lag_us=0., dmao_uncovered=0.)
+        unit = dict(samples=[dict(tick, index=i) for i in range(12)], rounds=12, medians=tick)
+        wave = dict(launches=12, traced_units={"0": unit})
+        self.assertEqual(rebuilt.waves(wave)["mac_ew_overlap"], 3.)
+        # Both affected rounds have the same median as before.
+        for impossible in (1., 5.):
+            unit["samples"][10]["mac_ew_overlap"] = impossible
+            with self.assertRaises(AssertionError):
+                rebuilt.waves(wave)
+
     def test_decode_attention_includes_pack_and_bridge(self):
         layer = ["_rmsnorm_decode_split", "_rectangular_gemm", "_decode_qk_norm_rope",
                  "pack_decode_native", *phases.D_ATTN, "_rectangular_gemm",

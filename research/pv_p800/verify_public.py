@@ -421,6 +421,15 @@ def verify(folder,full):
             match(compare_natural(ledger,comparison["natural"],arm),comparison["comparison"])
         print("Verified repeated baselines for",arm)
     if full:
+        if (folder / "member.json").is_file():
+            from member_rebuild import audit as audit_rebuild
+            rebuild = read(folder / "member.json")
+            arm = rebuild["pinned"]["recipe"]["case"]
+            replayed = audit_rebuild(rebuild)
+            if arm in ledger["sources"]:
+                assert replayed["k640"] == ledger["sources"][arm]["k640"]
+                assert replayed["pv_dispatch"] == ledger["sources"][arm]["pv_dispatch"]
+            print("Verified independent clean research replay for", arm)
         check_panels(folder,ledger)
     replay=summarize_stage(ledger)
     match(read(folder/"stage.json"),replay)
