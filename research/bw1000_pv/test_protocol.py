@@ -245,6 +245,21 @@ class Protocol(unittest.TestCase):
         with self.assertRaises(AssertionError):
             compare(a, b)
 
+    def test_inspector_matches_reconstructed_case_tuples(self):
+        from inspect_run import match_receipts
+
+        stored = json.loads((EVIDENCE / "natural-928b-receipt.json").read_bytes())
+        new = copy.deepcopy(stored)
+        new["proof"]["cases"] = list(map(tuple, new["proof"]["cases"]))
+        match_receipts(stored, new)
+        changed = copy.deepcopy(new)
+        changed["proof"]["cases"].pop()
+        with self.assertRaises(AssertionError):
+            match_receipts(stored, changed)
+        new["proof"]["binary"] = "0" * 64
+        with self.assertRaises(AssertionError):
+            match_receipts(stored, new)
+
     def test_inspector_uses_paired_means(self):
         from inspect_run import means
 

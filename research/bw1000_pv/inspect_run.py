@@ -58,6 +58,28 @@ def means(pairs):
     )
 
 
+def match_receipts(fixed, natural):
+    # Python builds case tuples. JSON decodes those tuples as lists.
+    # Compare their fields recursively, including the exact replay binary.
+    for k in (
+        "pci",
+        "proof",
+        "scaffold",
+        "policy",
+        "image",
+        "hits",
+        "variant",
+        "compile_flags",
+        "op_source",
+        "integration_source",
+        "kernel_source",
+        "chunk",
+        "graph",
+        "graph_replays",
+    ):
+        bundle.cross(fixed[k], natural[k], "fixed vs natural/" + k)
+
+
 def inspect(root, level):
     if not __debug__:
         raise RuntimeError("Do not disable assertions")
@@ -108,8 +130,7 @@ def inspect(root, level):
         return summary
     run = receipt.record(root / "build", root / "replay", root / "pv")
     bundle.cross(run, receipt.read(root / "natural-receipt.json"), "natural proof")
-    for k in ("pci", "proof", "scaffold", "policy", "image", "hits", "variant", "compile_flags"):
-        assert r[k] == run[k], k
+    match_receipts(r, run)
     paths = [root / a / "requests.json" for a in stage.ARMS]
     for folder in paths:
         arm = receipt.origin(folder.parent)

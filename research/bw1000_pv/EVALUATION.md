@@ -145,7 +145,7 @@
 
 ### 1017，首轮单卡四组自然生成
 
-冻结配方的四个独立进程，每个进程 384 条。汇总来自[同卡面板](evidence/natural-1017-summary.json)，[实际派发](evidence/natural-1017-receipt.json)与[逐题记录](evidence/natural-1017-pairs.json)可离线核对。官方 BF16 的 AITER Prefill 检查为 192 次，图内 48 层。原生 W8A8 的 48 个 MoE 模块使用镜像内压缩权重路径。每种配置均自然生成 49,152 个 token，其中 Decode 图共重放 48,768 次，没有固定输出。
+冻结配方的四个独立进程，每个进程 384 条。汇总来自[同卡面板](evidence/natural-1017-summary.json)，[实际派发](evidence/natural-1017-receipt.json)与[逐题记录](evidence/natural-1017-pairs.json)可离线核对。官方 BF16 在同配置预热请求中核对 AITER Prefill 192 次、图内 48 层，撤下 AITER 探针后再测正式请求。原生 W8A8 的 48 个 MoE 模块使用镜像内压缩权重路径。每种配置均自然生成 49,152 个 token，其中 Decode 图共重放 48,768 次，没有固定输出。
 
 | 配置 | Prefill s | Decode s | 整请求 s | 整请求比 | 严格命中 / 384 |
 |---|---:|---:|---:|---:|---:|
@@ -167,3 +167,9 @@
 两组均在固定轨迹首块第 2 层出现一处稳定回退。位置为第 0 个新 token、KV 头 2，对应分母的最小 log2 值分别为 −63.923、−63.947。原始 V 有限且未触发危险范围保护。对照每 64 键更新峰值、归一化和 FP16 PV 的 PyTorch 参考，[冻结输入](evidence/b74g-rescue.json)和[候选输入](evidence/b74g-live-rescue.json)修复位置的 BF16 输出均完全相同，整张量也通过 1% 检查。这个请求用于采集和数值检查，与 384 题自然生成的统计分开。
 
 前述四组共 2,016 份完整输出，来自 15 个不同请求，最大实现误差 0.08754%，最大 PV 单项偏差 0.82489%。两条轨迹使用同一批 3 个输入，另外 12 个是附加和独立输入。其它真实请求上的误差仍需实测。另设[自然生成逐层探针](TRAJECTORY.md)，不复用其中任何时延作为整模成绩。
+
+### 1091，保留硬件指数的对照
+
+1091 固定于 [e7bba11](https://github.com/Dan1un1u/triton-tle-lowbit-ops/tree/e7bba11b9d47ae3fa2cced240a08dc4097fd3fcf/research/bw1000_pv)，编译族 79。使用 `v_exp_f32`，保留首块与后续保护、P127、V 中心化和恢复规则。单独构建的[FP16 完整尾块](evidence/b79h-tail.json)从冻结 17.693 ms 降至 14.358 ms，同卡厂商为 26.998 ms，相对厂商为 1.880×。独立的 [PyTorch 对拍](evidence/b79h-replay.json)覆盖四块的 FP16 与 BF16 接口。
+
+[10 对固定轨迹](evidence/b79h-model.json)的配对中位数为 Prefill 省 350.45 ms、Decode 多 0.77 ms、整请求省 350.27 ms。同场[跟踪](evidence/b79h-trace.json)中 192 次 Attention 的设备时长从 2,004.63 ms 降至 1,650.84 ms，单独[切换首块](evidence/b79h-first-pair.json)的 Prefill 配对中位数省 12.56 ms。证明即便不使用内区分段指数，整数 PV 加上布局与调度改动仍有净收益。固定轨迹没有用来评估自然生成质量。

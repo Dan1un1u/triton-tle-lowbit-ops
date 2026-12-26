@@ -5,6 +5,7 @@
 | 角色 | 固定实现提交 | family | variant | 8K 首块 |
 |---|---|---:|---:|---|
 | 比较对象 | `b899412` | 原实现 | 124、123 | token-query 124 |
+| 硬件指数对照 | `e7bba11b9d47ae3fa2cced240a08dc4097fd3fcf` | 79 | 1091 | 沿用 1017 的保护，所有区域使用硬件指数 |
 | 三块备选 | `5e232212d9f13d67c1dc7bea77685195b9d61527` | 65 | 928 | 完整保留 124 |
 | 四块接管 | `f1bc51a7a312fd177e627fd9dbab3a889afe6c4c` | 74 | **1017** | 2048 个查询用 FP16 PV，其后混合并按头保护 |
 
@@ -127,6 +128,8 @@ python3 -B "$p/stage.py" summarize "$out/summary.json" "$out/pairs.json"
 python3 -B "$p/audit_bundle.py" --release b74g --level all
 python3 -B "$p/audit_bundle.py" --release b65 --level all
 ~~~
+
+需要检查 384 条自然请求的中间输出时，另按[敏感层与保护事件核对](TRAJECTORY.md)运行。带采集的运行不能参与速度排名。
 
 <details>
 <summary>核对真实重算行</summary>
