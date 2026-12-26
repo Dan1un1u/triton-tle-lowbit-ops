@@ -199,7 +199,8 @@ def natural(folder,exclude):
             for d in STRATA:
                 metric='fields' if d=='lookup' else 'token_f1'
                 diff=vals('eight',metric)-vals(k,metric)
-                y[d]=dict(delta=float(diff[sub[d]].mean()),ci=interval(diff[draws[d]].mean(1)))
+                y[d]=dict(delta=float(diff[sub[d]].mean()),ci=interval(diff[draws[d]].mean(1)),
+                          em_ci=interval(em[draws[d]].mean(1)))
     return result
 
 
