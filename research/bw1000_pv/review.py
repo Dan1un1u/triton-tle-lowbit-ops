@@ -36,8 +36,8 @@ def get(name):
     return read(E / (name + ".json"))
 
 
-def scripts(section, data):
-    pin = SCRIPTS[section]
+def scripts(section, data, pin=None):
+    pin = pin or SCRIPTS[section]
     assert "runner.py" in data and section + ".py" in data
     for name, h in data.items():
         assert name.endswith(".py") and Path(name).name == name
@@ -175,6 +175,25 @@ def audit_triad():
     return dict(paired_natural=answer["pairs"]["1099_vs_1017"]["wall_s"])
 
 
+def guard_trials():
+    import guard_review
+
+    early = get("terms-pilot")
+    scripts("terms", early["probe"], "0501bcedcf94ff36d889313258cb1fc5884ab4d4")
+    pins = {81: "9bedada26caeb83934c44db41d8038174a850c5c", 82: "cdfb2c77232902f7a74a42a84384e2714c5cb145"}
+    result = {}
+    for n, pin in pins.items():
+        scripts("thresholds", get(f"b{n}-thresholds")["probe"], pin)
+        v = guard_review.verify(n)
+        result[n] = dict(
+            arms=len(v),
+            worst_implementation=max(t["worst_implementation"] for t in v.values()),
+            old_24k=v["1099"]["late_l2"],
+            guard_24k=v["1111"]["late_l2"],
+        )
+    return result
+
+
 def audit_grid():
     data = grid_check.load_many([E / f"grid-1099-{i}.json" for i in range(6)])
     scripts("grid", data["parts"][0]["probe"])
@@ -201,6 +220,7 @@ CHECKS = {
     "dual": audit_dual,
     "triad": audit_triad,
     "grid": audit_grid,
+    "guards": guard_trials,
 }
 
 

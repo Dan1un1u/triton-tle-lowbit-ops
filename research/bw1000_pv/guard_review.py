@@ -21,6 +21,36 @@ def call(rec):
     assert 0 <= rec["tiles"] <= 64 * sum(rec["heads"]) and rec["waves"] >= 0
 
 
+def pilot():
+    terms = get("terms-pilot")
+    owner = get("own99-receipt")
+    assert (
+        terms["op"]
+        == owner["proof"]["sha256"]
+        == hashlib.sha256((E / "own99-replay.json").read_bytes()).hexdigest()
+    )
+    assert terms["binary"] == owner["proof"]["binary"] and terms["stage"] == owner["proof"]["stage"]
+    assert terms["source"] == get("b80h-release")["source"] and terms["image"] == owner["image"]
+    old = get("natural-1099-pairs")
+    assert terms["case_set"] == old["receipts"][0]["cases"]
+    panel = {(x["meta"]["shard"], x["meta"]["index"]): x for x in old["rows"]}
+    out = {}
+    for s in terms["samples"]:
+        key = s["shard"], s["index"]
+        assert s["input_hash"] == panel[key]["meta"]["input_hash"]
+        assert s["output_hash"] == panel[key]["values"]["pv"]["output_hash"]
+        assert s["calls"] == 192 and s["graphs"] == 127 and not s["forced"]
+        for a in s["checked"]:
+            pos = key + (a["keys"], a["layer"])
+            z = a["verification"]
+            assert pos not in out and a["elements"] == z["elements"] == 33554432
+            assert abs(a["incremental_l2"]["all"] - z["pv_only_l2"]) < 1e-5
+            assert abs(sum(a["projection"].values()) - 1) < 1e-5 and z["same_l2"] < 0.01
+            out[pos] = z
+    assert set(out) == CHECKS | {(2, 24, 8192, 25)}
+    return out
+
+
 def verify(family):
     assert family in (81, 82)
     tag = f"b{family}"
@@ -94,6 +124,12 @@ def verify(family):
                 audited[v][pos] = m
     assert all(set(a) == CHECKS for a in audited.values())
 
+    diagnosed = pilot()
+    for pos, item in audited[1099].items():
+        assert all(
+            abs(item[k] - diagnosed[pos][k]) < 1.0e-8
+            for k in ("same_l2", "pv_only_l2", "algorithm_l2", "actual_l2")
+        )
     result = {}
     for v in arms:
         m = audited[v]

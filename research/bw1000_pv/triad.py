@@ -184,7 +184,7 @@ def validate(payload):
                 assert all(type(t) is int and t >= 0 for t in z["guards"])
 
 
-def analyze(payload):
+def analyze(payload, op_record=None):
     import numpy as np
 
     validate(payload)
@@ -194,7 +194,13 @@ def analyze(payload):
     proof = "b80s-op" if trial == 1099 else "b82-screen"
     pin = json.loads((ROOT / f"{stem}-release.json").read_bytes())
     assert pin["variant"] == trial
-    assert hashlib.sha256((ROOT / f"{proof}.json").read_bytes()).hexdigest() == payload["op"]
+    source = op_record or ROOT / f"{proof}.json"
+    raw = source.read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == payload["op"]
+    recipe = json.loads(raw)
+    assert recipe["verified"] and recipe["args"]["verify"]
+    assert {int(v) for v in panel[1:]}.issubset(recipe["args"]["variants"])
+    assert recipe["binary"] == pin["binary"] and recipe["stage"] == payload["stage"]
     assert payload["binary"] == pin["binary"] and payload["source"] == pin["source"]
     assert payload["image"] == json.loads((ROOT / "b74g-receipt.json").read_bytes())["image"]
     assert payload["stage"] == json.loads((ROOT / f"{proof}.json").read_bytes())["stage"]
@@ -266,9 +272,10 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--inspect", type=Path)
     p.add_argument("--summary", type=Path)
+    p.add_argument("--op-record", type=Path, help="Use the measured two-variant op.json for a fresh rerun")
     a = p.parse_args()
     if a.inspect:
-        summary = analyze(json.loads(a.inspect.read_bytes()))
+        summary = analyze(json.loads(a.inspect.read_bytes()), a.op_record)
         if a.summary:
             with a.summary.open("x", encoding="utf8") as f:
                 json.dump(summary, f, allow_nan=False, indent=2)

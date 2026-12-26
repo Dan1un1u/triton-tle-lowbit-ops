@@ -174,3 +174,83 @@ python3 -B "$p/runner.py" --gpu "$gpu" --probe-source "$pin99" \
 python3 -B "$p/terms_check.py" --raw "$out99/terms/terms.json" \
     --save "$out99/terms-checked.json" > "$out99/terms-summary.json"
 ~~~
+
+## 带 V 裁剪保护的确认流程
+
+以下复用[交接手册](HANDOFF.md)中指定的 `p`、`gpu`、`cases`、`cap`、`pin` 和 `out`，要求本次选择 `b82h`，已经完成 `build` 和同卡 `replay`。工具工作树提供记录代码。候选的派发、计算、定标、缓存和数值参考从手册固定的提交加载。输入变化时切勿把历史误差直接算作新的实测。
+
+### 单题定位与完整核对
+
+~~~bash
+test "$release" = b82h
+check_bw1000_guard() {
+    local part=$1 begin=$2 end=$3
+    python3 -B "$p/runner.py" --gpu "$gpu" --probe-source "$pin" \
+        --verified "$out/replay" --inputs "$cases" --grid-variant "$variant" \
+        --out "$out/guard-$part-$begin-$end" \
+        grid --shard "$part" --start "$begin" --end "$end"
+}
+python3 -B "$p/locate.py" --variant "$variant" --metric pv_only_l2 --top 8
+~~~
+
+可以只复查单题，例如 `check_bw1000_guard 2 24 25`。如需复查所有题，在尚无 `guard-*` 目录的新输出根目录内完成上述前置步骤后再执行以下命令。记得保留长任务的同卡空闲条件。各题独立执行。
+
+~~~bash
+for i in 0 1 2 3 4 5; do
+    for start in 0 32; do
+        check_bw1000_guard "$i" "$start" "$((start + 32))"
+    done
+    python3 -B "$p/grid_check.py" "$out/guard-part-$i.json" \
+        --partial --variant "$variant" \
+        --from-raw "$out"/guard-"$i"-*/grid.json
+done
+python3 -B "$p/grid_check.py" "$out"/guard-part-{0..5}.json \
+    --variant "$variant" --summary "$out/guard-summary.json"
+~~~
+
+新结果逐个输入核对**该变体**的自然生成输出哈希、保护头次、被保护的区段数和紧急重算数。更换变体时，不能把 1099 的记录当作新变体的目标。归档的 [grid_compare.py](grid_compare.py) 按输入、KV 长度与层号比较两条真实轨迹。两个配置在后续层的 Q/K/V 可以不同。用它检查整条推理路径上的影响。若要把因果关系精确到一项算术操作，使用同一输入的对拍或对上文的分解实验做扩展。
+
+### 保护开销与额外检索
+
+同一台空闲设备上先做一份同时含 1099 与新规则的对照用例。请在固定实现工作树调用 `runner.py` 构建这份对照，避免把工具分支的源码记为实际执行的算子。
+
+~~~bash
+python3 -B "$pin/$p/runner.py" --gpu "$gpu" --out "$out/two-arm" \
+    --compiled "$out/build" --inputs "$cap/base" \
+    --first-inputs "$cap/front/base" op --verify --rounds 11 --extras \
+    --variants 1099 "$variant" --keys 8192 16384 24576 32768 --dtypes fp16 bf16
+
+python3 -B "$p/runner.py" --gpu "$gpu" --out "$out/triple" \
+    --probe-source "$pin" --verified "$out/two-arm" \
+    --inputs "$cases" --triad-variant "$variant" triad
+~~~
+
+`triple/triad.json` 每题都有三个完整请求。按任务将六种顺序分配给不同题目。三者共享基础模型与 Decode 图，每次只在计时外切换 Prefill 派发。临时开启的算子在下一次切换前恢复。每个配置都要命中原定调用数，同时核对从首 token 至第 128 个 token 的哈希。下列汇总命令需要带 NumPy 的 Python 环境。
+
+~~~bash
+python3 -B "$p/triad.py" --inspect "$out/triple/triad.json" \
+    --op-record "$out/two-arm/op.json" --summary "$out/triple/summary.json"
+~~~
+
+增加检索压力测试时，先按[评测方案](EVALUATION.md)确认种子与用途。运行以下命令只使用额外的 240 条样本。这里使用带 `--extra-recall` 的辅助提交。其相对固定源码的改动包含额外输入和取证工具，计算和运行时集成保持原样。两套候选均要求单算子和模型使用同一份已验证动态库。
+
+~~~bash
+git worktree add --detach ../bw-recall-tools 18dc85b1bcd4742089d974c99b89d1f3f3b3c853
+python3 -B "../bw-recall-tools/$p/extra_recall.py" run \
+    --gpu "$gpu" --inputs "$cases" --out "$out/extra" --build "$out/build" \
+    --control "$out/two-arm" --chosen "$out/replay" --variant "$variant"
+~~~
+
+`extra/recall.json` 只保存逐题得分、时延、输入及输出摘要、设备与派发证据。未保存题干、目标答案或生成文本。程序在五组测量后检查输入唯一性与图重放。组间统计使用 [extra_recall.analyze](extra_recall.py)，按题内八个字段整体重采样，不能把八个字段当作八个独立题目。
+
+~~~bash
+python3 -B - "$p" "$out/extra/recall.json" <<'PY'
+import json, sys
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+import extra_recall
+p = Path(sys.argv[1]) / "evidence/natural-1099-pairs.json"
+ids = {x["meta"]["input_hash"] for x in json.loads(p.read_bytes())["rows"]}
+print(json.dumps(extra_recall.analyze(json.loads(Path(sys.argv[2]).read_bytes()), ids), indent=2))
+PY
+~~~

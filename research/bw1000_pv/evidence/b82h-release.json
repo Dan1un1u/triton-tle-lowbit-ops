@@ -1,0 +1,13 @@
+{
+  "variant": 1119,
+  "family": 82,
+  "source": "5127edd18feab2a8a46bd7b46d2c82518c8741df",
+  "binary": "6db0926c6fd8a0fdce346facded507da23b9d8aae67df01079363e1a671aed7a",
+  "panels": [
+    "natural-1119",
+    "natural-1119b"
+  ],
+  "confirmation": true,
+  "check_rescues": true,
+  "require_guards": true
+}

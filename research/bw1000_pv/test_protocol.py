@@ -1057,6 +1057,28 @@ class Protocol(unittest.TestCase):
         with self.assertRaises(AssertionError):
             dc.sample(dict(row, waves=0))
 
+    def test_guard_compare_threshold(self):
+        import grid_compare as g
+
+        def result(x, shifted):
+            return {"pv_only_l2": x, "shifts": shifted}
+
+        pair = [
+            (result(0.01, 0), result(0.004, 1)),
+            (result(0.003, 1), result(0.01, 2)),
+            (result(0.0, 0), result(0.0, 0)),
+        ]
+        z = g.describe(pair)
+        self.assertEqual(
+            [z[k] for k in ("count", "above_to_below", "below_to_above", "equal", "shifts")],
+            [3, 1, 1, 1, [1, 3]],
+        )
+        self.assertEqual(z["new"]["median"], 0.004)
+        with self.assertRaises(AssertionError):
+            g.quantiles([0.0, float("inf")])
+        with self.assertRaises(AssertionError):
+            g.quantiles([float("nan"), 0.5])
+
     def test_extra_recall_is_not_stage_data(self):
         from extra_recall import BASE, DATA
         from stage import verify_recall
