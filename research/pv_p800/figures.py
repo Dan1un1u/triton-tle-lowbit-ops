@@ -582,12 +582,12 @@ def saturation():
     f.save("saturation")
 
 
-def overview(arm="drain"):
+def overview(arm="early-flags"):
     stage=evidence("stage")
     times=evidence("stage_fixed")
     if arm not in stage["arms"]:
         arm="safe"
-    rows=(("bf16","官方 BF16"),("w8a8","原生 W8A8"),("frozen","冻结自研 †"),(arm,"混合 PV · "+arm))
+    rows=(("bf16","官方 BF16"),("w8a8","原生 W8A8"),("frozen","冻结自研 †"),(arm,"混合 PV · 提前回传" if arm=="early-flags" else "混合 PV · "+arm))
     f=Figure(1224)
     ratio=stage["paired"][arm+"_vs_bf16"]["wall_s"]
     f.header("P800    /    08    /    单卡  ·  Qwen3-30B-A3B-Instruct-2507",

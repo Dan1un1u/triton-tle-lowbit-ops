@@ -17,7 +17,7 @@ lab=research/pv_p800
 mkdir -p "$RUNS"
 export P800_TIMEOUT_SECONDS=14400
 case_run() { python3 -B "$lab/replay_case.py" "$1" "$RUNS/$1" "$2" --official-repeats 9; }
-candidate=drain
+candidate=early-flags
 control=${candidate}0
 case_run "$candidate" describe
 case_run "$control" describe
@@ -94,7 +94,7 @@ bash "$lab/stage_offline.sh" "$RUNS/eval-384" \
 | early-flags / early-flags0 | 在归一化前异步回传保护标志，事件完成后才由主机读取。沿用 drain 的二进制，单独评估调度 |
 | drain192 / drain-refit | 研究开关，将逐份写回与两套截峰策略组合。只存在开关不代表已经验收 |
 
-[实测明细](SCORECARD.md)和证据中的 `safe0` 是 `joined0` 的统计别名，命令行请使用 `joined0`。手册中的 `drain` 与 `drain0` 是分批写回的二进制与其纯浮点 PV 对照。名称以 0 结尾的配置使用相同长核、相同重算策略，关闭整数 PV 区间。记得在各自目录先完成 prepare 和 fixed。以下以 `bound` 为例，`targeted` 和 `fusion` 的操作相同。第一次 factorial 仍有固定请求及两条合成预热。`factorialwarm` 启动新的引擎并保留上次的磁盘缓存。
+[实测明细](SCORECARD.md)和证据中的 `safe0` 是 `joined0` 的统计别名，命令行请使用 `joined0`。建议先复跑 `early-flags` 和 `early-flags0`。要隔离标志回传的增量，另跑 `drain` 和 `drain0`。四组使用同一份分批写回的长核。名称以 0 结尾的配置使用相同长核、相同重算策略，关闭整数 PV 区间。记得在各自目录先完成 prepare 和 fixed。以下以 `bound` 为例，`targeted` 和 `fusion` 的操作相同。第一次 factorial 仍有固定请求及两条合成预热。`factorialwarm` 启动新的引擎并保留上次的磁盘缓存。
 
 ```bash
 for cfg in bound0 bound; do
