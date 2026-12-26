@@ -7,9 +7,11 @@ stored shell command. --subset only inspects named sections, not the release.
 import argparse
 import hashlib
 import json
+import statistics
 import subprocess
 from pathlib import Path
 
+import audit_bundle
 import dual_check
 import grid_check
 import result_tables
@@ -43,8 +45,8 @@ def scripts(section, data):
         assert hashlib.sha256(blob).hexdigest() == h, (name, pin)
 
 
-def original():
-    z = get("handoff")
+def original(name="handoff"):
+    z = get(name)
     k = z["kernel"]
     assert k["same_code"] and k["frozen"]["variant123"] == k["rebuilt"]["variant123"]
     arm = []
@@ -61,6 +63,31 @@ def original():
         assert 0 <= op["pytorch_l2"] < 0.01
         arm.append(x["speedups"]["wall_s"])
     return dict(aa_wall_ratios=arm)
+
+
+def onboarding():
+    x = get("onboard-check")
+    r = get("onboard-receipt")
+    p = get("b74g-release")
+    a = get("onboard-aa")
+    z = original("onboard-aa")
+    assert r["pci"] == a["aa"]["device"] != get("b74g-receipt")["pci"]
+    assert r["image"] == a["aa"]["image"]
+    assert x["source"] == p["source"] and x["binary"] == p["binary"] == r["proof"]["binary"]
+    assert (
+        x["compiler"] == ["-DPV_FAMILY=74"] and x["replays"] == 127 and x["hits"] == audit_bundle.hits(1017)
+    )
+    assert x["graph"] == audit_bundle.G and r["proof"]["sha256"] == sha(E / "onboard-replay.json")
+    audit_bundle.check_source(r, p["source"])
+    identity = (p["variant"], p["binary"], r["proof"]["stage"])
+    cross(audit_bundle.read_op(E / "onboard-tail.json", (32768,), identity)[32768, "fp16"], x["tail"])
+    rep = audit_bundle.read_op(E / "onboard-replay.json", triad.KEYS, identity)
+    cross({str(n): rep[n, "bf16"] for n in triad.KEYS}, x["production"])
+    fixed = get("onboard-model")
+    cross(audit_bundle.check_pair(fixed, get("onboard-trace"), r), x["fixed"])
+    cross({k: statistics.median(v) for k, v in fixed["paired_saving_ms"].items()}, x["paired_saving_ms"])
+    cross(audit_bundle.first_pairs(get("onboard-first-pair"), r), x["first_increment_ms"])
+    return dict(**z, paired_ms=x["paired_saving_ms"], first_ms=x["first_increment_ms"])
 
 
 def schedule():
@@ -163,6 +190,7 @@ def audit_grid():
 
 CHECKS = {
     "original": original,
+    "onboarding": onboarding,
     "schedule": schedule,
     **{k: lambda name=k: tables(name) for k in TABLES},
     "sensitive": audit_sensitive,

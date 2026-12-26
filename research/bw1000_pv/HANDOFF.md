@@ -207,3 +207,16 @@ python3 -B "$run/dev/$p/workflow.py" develop front-causal --out "$devout" \
 给新实验加一个未用的变体号，必要时增加一个编译族。相同内核配置也要确认 `policy`、`TRANSFER`、`shift_limits`、`FRONT` 等 Python 选择器返回的值。调整算法时独立更新数值合同和参考。更换 HIP 调度时保持输入与参考不动，同输入核对每个输出元素。保留单卡同轮 A/B，记录真实回退次数，训练用例与阶段验收输入分开。
 
 工作流在 `--compiled` 下只接受已编译库，在 `--verified` 下使用已对拍的库和证据。勿在两步中间换文件。编译失败先看 `build/pv_wave.log`，对拍看 `tail/op.json` 和 `replay/op.json`，整模看 `fixed/paired.json` 及 `fixed-receipt.json`，展开性能归因看 `profile.json`。区分固定输出轨迹的耗时和自然生成得分。二者都需要核实 4×8192 的输入分块与 127 次图重放。
+
+## 6　成员视角的独立复跑样例
+
+这组复跑专门核对驱动能否从干净的固定检出重建 1017。使用另一块空闲 BW1000，源码固定在 `f1bc51a`，由独立工具工作树驱动。结果对照使用固定 token，只核验计时与图重放。
+
+| 检查 | 独立实测 | 用什么判断 |
+|---|---:|---|
+| 厂商 BF16 与冻结 W8A8，封存库、重编库 | 1.509×、1.508× | 两种库的 123 设备函数字节相同，FP16 与 BF16 都核对 |
+| 第 47 层 FP16 完整 Attention，厂商、冻结、1017 | 26.999、17.683、11.687 ms | 对厂商 2.310×，同合同相对 L2 0.00495% |
+| 只把首块从 124 改为 1017 | Prefill 净省 27.52 ms | 后三块均为同一候选，10 对时差中位数 |
+| 从四块冻结改为四块 1017 | Prefill 省 639.32 ms，Decode 增 1.11 ms，整请求省 638.15 ms | 同一进程、同一张卡，10 对时差分开统计，图重放 127 次 |
+
+复核使用 `python3 -B "$p/review.py" --subset original onboarding`。可逐项查[冻结 A/A](evidence/onboard-aa.json)、[尾块](evidence/onboard-tail.json)、[模型实际分块](evidence/onboard-replay.json)、[摘要](evidence/onboard-check.json)、[源码和库回执](evidence/onboard-receipt.json)、[整模配对](evidence/onboard-model.json)和[设备跟踪](evidence/onboard-trace.json)。这个样例用于判断自己的脚本和派发是否走对，1099 应使用自己的记录。
