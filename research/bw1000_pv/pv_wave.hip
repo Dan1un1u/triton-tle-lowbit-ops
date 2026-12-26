@@ -81,6 +81,19 @@ __device__ __forceinline__ uint32_t pack_fused(const float *p,float scale) {
     return __builtin_amdgcn_perm(v,u,0x05040100);
 }
 
+__device__ __forceinline__ uint32_t pack_scalar(const float *p, float inv) {
+    uint32_t u[4];
+    #pragma unroll
+    for(int i=0;i<4;++i) {
+        float code;
+        asm("v_fma_f32 %0, %1, %2, %3":"=v"(code):"v"(p[i]),"v"(inv),"v"(12582912.f));
+        u[i]=__float_as_uint(code);
+    }
+    uint32_t a=__builtin_amdgcn_perm(u[1],u[0],0x01000400);
+    uint32_t b=__builtin_amdgcn_perm(u[3],u[2],0x01000400);
+    return __builtin_amdgcn_perm(b,a,0x05040100);
+}
+
 __device__ __forceinline__ uint32_t half2bits(float x,float y) {
     auto t=__floats2half2_rn(x,y);
     uint32_t r;
@@ -151,7 +164,8 @@ template<int X,int T,bool Edge,int Flags=0,int Threads=0,int Measure=0,int Tune=
 __device__ __forceinline__ void consume(
     const QA (&q)[X][4], const float* qs, const Word* k, const float* ks, const Word* v,
     int row, int lane, int offset, int history, float (&mass)[X], float (&acc)[X][8][4],
-    const F4* cached=nullptr,Word* scratch=nullptr,uint32_t* stamp=nullptr) {
+    const F4* cached=nullptr,Word* scratch=nullptr,uint32_t* stamp=nullptr,
+    Vec* next_k=nullptr,const Vec* src_k=nullptr,int n=0) {
     constexpr int Tiles=T/16;
     constexpr bool raw=(Flags&16)!=0;
     constexpr bool fixed=(Flags&32)!=0;
@@ -170,6 +184,16 @@ __device__ __forceinline__ void consume(
     constexpr bool prefetch_v=(Flags&8388608)!=0;
     constexpr bool early_v=(Flags&16777216)!=0;
     constexpr int copies=split?T*8/Threads:1;
+    // Load the next group's K only after K for this group has been consumed.
+    constexpr int k_phase=(Tune>>7)&7;
+    auto issue_k=[&]() {
+        if constexpr(k_phase) {
+            __builtin_amdgcn_sched_barrier(0);
+            #pragma unroll
+            for(int j=0;j<copies;++j) next_k[j]=src_k[threadIdx.x+Threads*j];
+            if constexpr(Tune&1024) __builtin_amdgcn_sched_barrier(0);
+        }
+    };
     Vec staged[copies];
     if constexpr(split&&prefetch_v) {
         auto src=reinterpret_cast<const Vec*>(v);
@@ -203,6 +227,8 @@ __device__ __forceinline__ void consume(
     }
     float peak[X]={};
     float subtotal[X]={};
+    F4 vertical[X]={};
+    constexpr int reduce=(Tune>>16)&3;
     constexpr int parallel=1<<((Tune>>1)&3);
     static_assert(Tiles%parallel==0);
     #pragma unroll
@@ -210,12 +236,19 @@ __device__ __forceinline__ void consume(
         CI pending[parallel][X];
         #pragma unroll
         for(int j=0;j<parallel;++j) {
-            auto& dot=pending[j];
-            int t=base+j;
             #pragma unroll
-            for(int x=0;x<X;++x) du_fill_fragment(dot[x],shifted_q?bias:0);
-            #pragma unroll
-            for(int d=0;d<4;++d) {
+            for(int x=0;x<X;++x) du_fill_fragment(pending[j][x],shifted_q?bias:0);
+        }
+        constexpr int hop=4>>((Tune>>18)&3);
+        static_assert(hop>0);
+        #pragma unroll
+        for(int pair=0;pair<parallel*4;++pair) {
+                int j=(pair/hop)%parallel;
+                int d=pair/(parallel*hop)*hop + pair%hop;
+                auto& dot=pending[j];
+                int t=base+j;
+                if constexpr(Tune&1048576)
+                    if(pair==parallel*2) __builtin_amdgcn_sched_barrier(0);
                 Word live;
                 if constexpr(Tune&1) {
                     auto pair=pair_at(k,(t*4+(d&~1))*64+2*lane);
@@ -233,7 +266,6 @@ __device__ __forceinline__ void consume(
                     if(init_q&&d==0) start_mma<(Flags>>14)&3>(dot[x],q[x][d],b,dot[x]);
                     else du_mma_sync(dot[x],q[x][d],b,dot[x]);
                 }
-            }
         }
         if constexpr(Tune&8) __builtin_amdgcn_sched_barrier(0);
         #pragma unroll
@@ -255,7 +287,16 @@ __device__ __forceinline__ void consume(
                     if constexpr(shifted_q)
                         ints=F2{__int_as_float(dot[x].x[j]),__int_as_float(dot[x].x[j+1])}-12582912.f;
                     else ints=F2{float(dot[x].x[j]),float(dot[x].x[j+1])};
-                    F2 z=ints*F2{scales[j],scales[j+1]};
+                    F2 z;
+                    if constexpr(Tune&49152) {
+                        F2 gain{scales[j],scales[j+1]};
+                        F2 correction;
+                        if constexpr(Tune&32768) {
+                            __builtin_memcpy(&correction,ks+4*n+t*16+group*4+j,8);
+                        } else correction = gain*(-12582912.f);
+                        F2 biasdot{__int_as_float(dot[x].x[j]),__int_as_float(dot[x].x[j+1])};
+                        z=__builtin_elementwise_fma(biasdot,gain,correction);
+                    } else z=ints*F2{scales[j],scales[j+1]};
                     F2 arg=__builtin_elementwise_fma(z,mul,neg);
                     p[j]=__builtin_amdgcn_exp2f(arg.x);
                     p[j+1]=__builtin_amdgcn_exp2f(arg.y);
@@ -277,7 +318,21 @@ __device__ __forceinline__ void consume(
                 p[j]=e;
             }
             }
-            subtotal[x]+=(p[0]+p[1])+(p[2]+p[3]);
+            if constexpr(reduce==1) {
+                vertical[x]+=F4{p[0],p[1],p[2],p[3]};
+            } else if constexpr(reduce==2) {
+                vertical[x].xy+=F2{p[0],p[1]}+F2{p[2],p[3]};
+            } else if constexpr(reduce==3) {
+                float a,b;
+                asm("v_add_f32 %0,%1,%2":"=v"(a):"v"(p[0]),"v"(p[1]));
+                asm("v_add_f32 %0,%1,%2":"=v"(b):"v"(p[2]),"v"(p[3]));
+                vertical[x].xy+=F2{a,b};
+            } else if constexpr(Tune&8192) {
+                float a,b;
+                asm("v_add_f32 %0,%1,%2":"=v"(a):"v"(p[0]),"v"(p[1]));
+                asm("v_add_f32 %0,%1,%2":"=v"(b):"v"(p[2]),"v"(p[3]));
+                subtotal[x]+=a+b;
+            } else subtotal[x]+=(p[0]+p[1])+(p[2]+p[3]);
             if constexpr(!fixed) {
                 if constexpr(packed) {
                     float t;
@@ -289,6 +344,7 @@ __device__ __forceinline__ void consume(
     }
     }
     if constexpr(Measure) stamp[2]=ticks<Measure>();
+    if constexpr(k_phase==1) issue_k();
     auto to_v=[&]() {
         // All waves have consumed K. The same LDS bytes now hold V.
         if constexpr(split) {
@@ -301,6 +357,7 @@ __device__ __forceinline__ void consume(
         }
     };
     if constexpr(split&&early_v) to_v();
+    if constexpr(k_phase==2) issue_k();
     if constexpr(Measure) stamp[3]=ticks<Measure>();
     using A = typename std::conditional<Edge,PA,QA>::type;
     using B = typename std::conditional<Edge,VB,KB>::type;
@@ -310,10 +367,19 @@ __device__ __forceinline__ void consume(
     float step[X];
     #pragma unroll
     for(int x=0;x<X;++x) {
-        mass[x]+=subtotal[x];
+        if constexpr(reduce) {
+            F4 v=vertical[x];
+            mass[x]+=(v.x+v.y)+(v.z+v.w);
+        } else mass[x]+=subtotal[x];
         float a;
         if constexpr(fixed) a=0.015625f;
-        else if constexpr(lane_sw) {
+        else if constexpr(Tune&2048) {
+            float l=peak[x];
+            float v=__int_as_float(__builtin_amdgcn_ds_bpermute((lane^16)*4,__float_as_int(l)));
+            asm("v_max_f32 %0, %1, %2":"=v"(l):"v"(l),"v"(v));
+            float f=__int_as_float(__builtin_amdgcn_ds_bpermute((lane^32)*4,__float_as_int(l)));
+            asm("v_max3_f32 %0, %1, %2, %3":"=v"(a):"v"(l),"v"(f),"v"(1.e-28f));
+        } else if constexpr(lane_sw) {
             float local=peak[x];
             float remote=__int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(local),0x401f));
             asm("v_max_f32 %0, %1, %2":"=v"(local):"v"(local),"v"(remote));
@@ -329,22 +395,28 @@ __device__ __forceinline__ void consume(
                 const float* p=weights[x][u];
                 left[x][u]=fragment<PA>({half2bits(p[0]*inv,p[1]*inv),half2bits(p[2]*inv,p[3]*inv)});
             } else {
-                if constexpr(fast)
+                if constexpr(Tune&4096)
+                    left[x][u]=fragment<QA>({pack_scalar(weights[x][u*2],inv),pack_scalar(weights[x][u*2+1],inv)});
+                else if constexpr(fast)
                     left[x][u]=fragment<QA>({pack_fused(weights[x][u*2],inv),pack_fused(weights[x][u*2+1],inv)});
                 else left[x][u]=fragment<QA>({low_four(weights[x][u*2],inv),low_four(weights[x][u*2+1],inv)});
             }
         }
     }
+    if constexpr(k_phase==3) issue_k();
     if constexpr(Measure) stamp[4]=ticks<Measure>();
     if constexpr(split) {
         if constexpr(!early_v) to_v();
         __syncthreads();
         v=scratch;
     }
+    if constexpr(k_phase==4) issue_k();
     if constexpr(Measure) stamp[5]=ticks<Measure>();
     // Accumulate T positions in INT32 and restore the P step only once.
     #pragma unroll
     for(int group_col=0;group_col<4;++group_col) {
+        if constexpr(k_phase==5) if(group_col==1) issue_k();
+        if constexpr(k_phase==6) if(group_col==2) issue_k();
         C dot[X][2];
         #pragma unroll
         for(int x=0;x<X;++x) {
@@ -505,7 +577,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             if(tid<T) sk[tid]=dual?rs:ks[start+tid];
         }
         if constexpr(!directk||!directv) __syncthreads();
-        if constexpr(dual||next) {
+        if constexpr((dual||next)&&!(Tune&896)) {
             // The extra load is from a valid prefix/guard on the last step.
             const int step=reverse?-T:T;
             #pragma unroll
@@ -518,7 +590,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             if constexpr(schedule) __builtin_amdgcn_sched_barrier(0);
         }
         if constexpr(Measure) stamp[1]=ticks<Measure>();
-        consume<X,T,false,Options&~7,threads,Measure,Tune>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off:slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp);
+        consume<X,T,false,Options&~7,threads,Measure,Tune>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off:slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?-T*8:0),n);
         if constexpr(Measure) stamp[6]=ticks<Measure>();
         if constexpr(!dual&&(!directk||!directv)) __syncthreads();
         if constexpr(Measure) {
@@ -792,6 +864,102 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         DUALQ(270,86);
         DUALQ(271,87);
     #undef DUALQ
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 13
+    #define AHEAD(ID,M,TUNE) case ID: bwpv::block127<4,2,128,40896+M+4194304+8388608+16777216+262144,0,TUNE><<<dim3(512,4),256,16384,stream>>>(a);break
+        AHEAD(272,1,2);
+        AHEAD(273,1,0);
+        AHEAD(274,6,2);
+        AHEAD(275,6,2+1*128);
+        AHEAD(276,6,2+2*128);
+        AHEAD(277,6,2+3*128);
+        AHEAD(278,6,2+4*128);
+        AHEAD(279,6,2+5*128);
+        AHEAD(280,6,2+6*128);
+        AHEAD(281,6,2+1*128+1024);
+        AHEAD(282,6,2+2*128+1024);
+        AHEAD(283,6,2+3*128+1024);
+        AHEAD(284,6,2+4*128+1024);
+        AHEAD(285,6,2+5*128+1024);
+        AHEAD(286,6,2+6*128+1024);
+    #undef AHEAD
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 14
+    #define TRY_PV(ID,OPT,TUNE) case ID: bwpv::block127<4,2,128,OPT,0,TUNE><<<dim3(512,4),256,16384,stream>>>(a);break
+        TRY_PV(287,40897+4194304+8388608+16777216+262144,82);
+        TRY_PV(288,40897+4194304+8388608+16777216+262144,2130);
+        TRY_PV(289,40897+4194304+8388608+16777216+262144,4178);
+        TRY_PV(290,40897+4194304+8388608+16777216+262144,6226);
+        TRY_PV(291,40897+4194304+8388608+16777216+262144,8274);
+        TRY_PV(292,40897+4194304+8388608+16777216+262144,10322);
+        TRY_PV(293,40897+4194304+8388608+16777216+262144,12370);
+        TRY_PV(294,40897+4194304+8388608+16777216+262144,14418);
+        TRY_PV(295,40897+4194304+8388608+16777216+262144,84);
+        TRY_PV(296,40897+4194304+8388608+16777216+262144,2132);
+        TRY_PV(297,40897+4194304+8388608+16777216+262144,4180);
+        TRY_PV(298,40897+4194304+8388608+16777216+262144,6228);
+        TRY_PV(299,40897+4194304+8388608+16777216+262144,8276);
+        TRY_PV(300,40897+4194304+8388608+16777216+262144,10324);
+        TRY_PV(301,40897+4194304+8388608+16777216+262144,12372);
+        TRY_PV(302,40897+4194304+8388608+16777216+262144,14420);
+    #undef TRY_PV
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 15
+    #define TRY_PV(ID,OPT,TUNE) case ID: bwpv::block127<4,2,128,OPT,0,TUNE><<<dim3(512,4),256,16384,stream>>>(a);break
+        TRY_PV(303,40897+4194304+8388608+16777216+262144,8276);
+        TRY_PV(304,40897+4194304+8388608+16777216+262144,16466);
+        TRY_PV(305,40897+4194304+8388608+16777216+262144,16468);
+        TRY_PV(306,40897+4194304+8388608+16777216+262144,24658);
+        TRY_PV(307,40897+4194304+8388608+16777216+262144,24660);
+        TRY_PV(308,40897+4194304+8388608+16777216+262144,24662);
+        TRY_PV(309,40897+4194304+8388608+16777216+262144,24586);
+        TRY_PV(310,40897+4194304+8388608+16777216+262144,32850);
+        TRY_PV(311,40897+4194304+8388608+16777216+262144,32852);
+        TRY_PV(312,40897+4194304+8388608+16777216+262144,41042);
+        TRY_PV(313,40897+4194304+8388608+16777216+262144,41044);
+        TRY_PV(314,40897+4194304+8388608+16777216+262144,41046);
+        TRY_PV(315,40897+4194304+8388608+16777216+262144,40970);
+    #undef TRY_PV
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 16
+    #define TRY_PV(ID,OPT,TUNE) case ID: bwpv::block127<4,2,128,OPT,0,TUNE><<<dim3(512,4),256,16384,stream>>>(a);break
+        TRY_PV(316,40897+4194304+8388608+16777216+262144,8274);
+        TRY_PV(317,40897+4194304+8388608+16777216+262144,65618);
+        TRY_PV(318,40897+4194304+8388608+16777216+262144,131154);
+        TRY_PV(319,40897+4194304+8388608+16777216+262144,196690);
+        TRY_PV(320,40897+4194304+8388608+16777216+262144,8276);
+        TRY_PV(321,40897+4194304+8388608+16777216+262144,65620);
+        TRY_PV(322,40897+4194304+8388608+16777216+262144,131156);
+        TRY_PV(323,40897+4194304+8388608+16777216+262144,196692);
+        TRY_PV(324,40897+4194304+8388608+16777216+262144,24658);
+        TRY_PV(325,40897+4194304+8388608+16777216+262144,82002);
+        TRY_PV(326,40897+4194304+8388608+16777216+262144,147538);
+        TRY_PV(327,40897+4194304+8388608+16777216+262144,213074);
+        TRY_PV(328,40897+4194304+8388608+16777216+262144,24660);
+        TRY_PV(329,40897+4194304+8388608+16777216+262144,82004);
+        TRY_PV(330,40897+4194304+8388608+16777216+262144,147540);
+        TRY_PV(331,40897+4194304+8388608+16777216+262144,213076);
+    #undef TRY_PV
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 17
+    #define TRY_PV(ID,OPT,TUNE) case ID: bwpv::block127<4,2,128,OPT,0,TUNE><<<dim3(512,4),256,16384,stream>>>(a);break
+        TRY_PV(332,40897+4194304+8388608+16777216+262144,24660);
+        TRY_PV(333,40897+4194304+8388608+16777216+262144,286802);
+        TRY_PV(334,40897+4194304+8388608+16777216+262144,286804);
+        TRY_PV(335,40897+4194304+8388608+16777216+262144,286806);
+        TRY_PV(336,40897+4194304+8388608+16777216+262144,548946);
+        TRY_PV(337,40897+4194304+8388608+16777216+262144,548948);
+        TRY_PV(338,40897+4194304+8388608+16777216+262144,548950);
+        TRY_PV(339,40897+4194304+8388608+16777216+262144,1335378);
+        TRY_PV(340,40897+4194304+8388608+16777216+262144,1335380);
+        TRY_PV(341,40897+4194304+8388608+16777216+262144,1335382);
+        TRY_PV(342,40897+4194304+8388608+16777216+262144,1597522);
+        TRY_PV(343,40897+4194304+8388608+16777216+262144,1597524);
+        TRY_PV(344,40897+4194304+8388608+16777216+262144,1597526);
+        TRY_PV(345,40897+4194304+8388608+16777216+262144,24658);
+        TRY_PV(346,40897+4194304+8388608+16777216+262144,24660);
+        TRY_PV(347,40897+4194304+8388608+16777216+262144,24662);
+    #undef TRY_PV
     #endif
         default: return hipErrorInvalidValue;
     }

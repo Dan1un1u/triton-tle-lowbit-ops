@@ -73,8 +73,14 @@ def policy(variant):
         227: (4, 2, 128),
         228: (4, 2, 128),
         **dict.fromkeys(range(229, 242), (4, 2, 64)),
-        **dict.fromkeys(range(242, 272), (4, 2, 128)),
+        **dict.fromkeys(range(242, 348), (4, 2, 128)),
     }[variant]
+
+
+def k_correction(variant):
+    if 304 <= variant <= 309 or 324 <= variant <= 347:
+        return 1
+    return 2 if 310 <= variant <= 315 else 0
 
 
 def edge_width(variant):
@@ -159,6 +165,7 @@ def _pack(
     Vo,
     Edge,
     PAIR_K: tl.constexpr,
+    K_FMA: tl.constexpr,
     N: tl.constexpr,
     TAIL: tl.constexpr,
     PAGES: tl.constexpr,
@@ -188,7 +195,13 @@ def _pack(
     valid = ok & (t < tl.load(Lengths))
     row = t % 64 * 4 + head
     ks = tl.load(KS + p * KS_STRIDE + row, valid, -1.0)
+    # Research probe. Preserve the physical K scale. Round only the
+    # request-local copy to make -1.5*2**23 times the scale exact.
+    if K_FMA:
+        ks = ((ks.to(tl.int32, bitcast=True) + 2) & -4).to(tl.float32, bitcast=True)
     tl.store(KSo + head * N + t, ks)
+    if K_FMA == 2:
+        tl.store(KSo + 4 * N + head * N + t, ks * (-12582912.0))
     addr = value_fragment_offset((t % 64)[:, None], head, d[None, :])
     value = tl.load(V + p * V_STRIDE + addr)
     vs = tl.load(VS + p * VS_STRIDE + row, valid, 0.0)
@@ -221,7 +234,8 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     assert k.codes.shape[0] == v.codes.shape[0] and meta.shape == (2, 4, 128)
     device = q.codes.device
     ko = torch.empty((4, n, 128), dtype=torch.int8, device=device)
-    kso = torch.empty((4, n), dtype=torch.float32, device=device)
+    k_fma = k_correction(variant)
+    kso = torch.empty((8 if k_fma == 2 else 4, n), dtype=torch.float32, device=device)
     vo = torch.empty_like(ko)
     edge = torch.empty((4, 8320 + tail, 128), dtype=torch.float16, device=device)
     _pack[(n // 32, 4)](
@@ -237,6 +251,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
         vo,
         edge,
         ((246 <= variant <= 258 and variant % 2 == 0) or (261 <= variant <= 271 and variant % 2 == 1)),
+        k_fma,
         n,
         tail,
         k.codes.shape[0],

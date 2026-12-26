@@ -5,7 +5,7 @@ import math
 import torch
 from fixtures import encode
 from operator_base import distance
-from pv_stage import edge_width, policy
+from pv_stage import edge_width, k_correction, policy
 from survey import score_block
 
 
@@ -27,10 +27,13 @@ def edge_sum(weights, v, chunk):
     return torch.bmm((narrow * (peak * (1.0 / 1024))).view_as(weights), v.half().float())
 
 
-def reference(raw, width, tail, edge):
+def reference(raw, width, tail, edge, correct_scale):
     q0, k0, v0 = raw
     q, qs = encode(q0)
     k, ks = encode(k0)
+    ks_exact = ks
+    if correct_scale:
+        ks = ((ks.view(torch.int32) + 2) & -4).view(torch.float32)
     v, vs = encode(v0)
     vf = v.float() * vs[..., None]
     history = vf[256:8192]
@@ -41,6 +44,7 @@ def reference(raw, width, tail, edge):
     truth = vf.transpose(0, 1).contiguous()
     base = torch.empty_like(q0, dtype=torch.float32)
     target = torch.empty_like(base)
+    physical = torch.empty_like(base) if correct_scale else base
     n = k.size(0)
     max_log2 = torch.full((), -torch.inf, device=q.device)
     for start in range(0, 8192, 128):
@@ -60,9 +64,14 @@ def reference(raw, width, tail, edge):
         mid += edge_sum(weights[:, :, right:], offset[:, right:stop], edge)
         y = (mid / mass + center[:, None, :]) * step[:, None, :]
         old = torch.bmm(weights, truth[:, :stop]) / mass
-        for out, x in ((base, old), (target, y)):
+        pairs = [(base, old), (target, y)]
+        if correct_scale:
+            original = score_block(q, qs, k, ks_exact, idx)[:, :, :stop]
+            original = torch.exp2(original - 16.0)
+            pairs.append((physical, torch.bmm(original, truth[:, :stop]) / original.sum(-1, keepdim=True)))
+        for out, x in pairs:
             out[start : start + 128].copy_(x.view(4, 128, 8, 128).transpose(0, 1).reshape(128, 32, 128))
-    return target.to(q0.dtype), base, target, math.log2(float(max_log2)) + 16.0
+    return target.to(q0.dtype), base, physical, target, math.log2(float(max_log2)) + 16.0
 
 
 @torch.no_grad()
@@ -73,7 +82,9 @@ def check(f, c):
     nflags = int(c.flags.sum())
     assert torch.equal(ready, result) and torch.isfinite(result).all()
     old = f.frozen(True).clone()
-    ref, control, new, peak = reference(f.raw, width, c.tail, edge_width(c.variant))
+    ref, control, physical, new, peak = reference(
+        f.raw, width, c.tail, edge_width(c.variant), k_correction(c.variant)
+    )
     # Remove one page on the device to force the stable FP16 path. Both
     # paths consume the original dynamic cache, with the same missing page.
     saved = f.table[0, 3].clone()
@@ -89,10 +100,12 @@ def check(f, c):
     return dict(
         elements=ref.numel(),
         same_l2=distance(result, ref),
-        algorithm_l2=distance(new, control),
+        algorithm_l2=distance(new, physical),
+        scale_l2=distance(control, physical),
+        pv_only_l2=distance(new, control),
         frozen_l2=distance(result, old),
         missing_l2=distance(missing, gap),
-        actual_l2=distance(result, control),
+        actual_l2=distance(result, physical),
         max_mass_log2=peak,
         missing_waves=all_flags,
         rescued_waves=nflags,
