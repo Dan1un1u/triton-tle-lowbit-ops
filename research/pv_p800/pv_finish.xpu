@@ -1,0 +1,82 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+// Forward is the physical 64-lane bank -> original query map. Normalize
+// in FP32. In-flight GM loads and stores must never alias either live bank.
+static __device__ __attribute__((always_inline)) inline void drain_rows(
+        _global_ptr_ const float* source,_global_ptr_ const float* mass,
+        _global_ptr_ unsigned int* target,_global_ptr_ const long long* forward,
+        int block,int group_rows,int rows,int spec) {
+    constexpr int N=4,Slots=2;
+    const int Conversion=spec%3;
+    const bool Pipeline=spec>=3;
+    const bool Natural=spec>=6;
+    constexpr int W=128;
+    constexpr int Packed=W/2;
+    const int start=block*group_rows;
+    const int limit=start+group_rows<rows ? start+group_rows : rows;
+    __local__ __attribute__((aligned(64))) float denominators[Slots][N];
+    __local__ __attribute__((aligned(64))) long long mapped[Slots][N];
+    __local__ __attribute__((aligned(64))) float values[Slots][W*N];
+    __local__ __attribute__((aligned(64))) unsigned int output[Slots][Packed*N];
+    const int32x16_t stride={0,8,16,24,32,40,48,56,64,72,80,88,96,104,112,120};
+    const int step=core_num()*N;
+    const int initial=start+core_id()*N;
+    if(Pipeline && initial<limit) {
+        GM2LM_ASYNC(source+initial*W,values[0],N*W*4);
+        GM2LM_ASYNC(mass+initial,denominators[0],N*4);
+        if(!Natural) GM2LM_ASYNC(forward+initial,mapped[0],N*8);
+        mfence_lm_gm();
+    }
+    for(int i=initial,p=0;i<limit;i+=step,++p) {
+        const int s=Pipeline?(p&1):0;
+        const int q=Pipeline?(1-s):0;
+        const int next=Pipeline?i+step:i;
+        if(!Pipeline || next<limit) {
+            GM2LM_ASYNC(source+next*W,values[q],N*W*4);
+            GM2LM_ASYNC(mass+next,denominators[q],N*4);
+            if(!Natural) GM2LM_ASYNC(forward+next,mapped[q],N*8);
+        }
+        if(!Pipeline) mfence_lm_gm();
+        for(int r=0;r<N;++r) {
+            const float d=denominators[s][r];
+            const float inv=1.f/((d>0.f && d<1.e20f)?d:1.f);
+            for(int col=0;col<W;col+=32) {
+                const int pos=r*W+col;
+                const auto a=(Conversion==2 ?
+                    vload_lm_float32x16_mz(values[s]+pos,-1):
+                    vgather_lm_float32x16_mz(values[s]+pos,stride,-1))*inv;
+                const auto b=(Conversion==2 ?
+                    vload_lm_float32x16_mz(values[s]+pos+16,-1):
+                    vgather_lm_float32x16_mz(values[s]+pos,stride+4,-1))*inv;
+                uint32x16_t z;
+                if(Conversion==0) {
+                    const auto x=__builtin_bit_cast(uint32x16_t,a);
+                    const auto y=__builtin_bit_cast(uint32x16_t,b);
+                    z=((x+0x7fffu+((x>>16)&1u))>>16)|((y+0x7fffu+((y>>16)&1u))&0xffff0000u);
+                } else {
+                    z=__builtin_bit_cast(uint32x16_t,vfloat2bf16_h(b,vfloat2bf16_l(a,bfloat16x32_t{})));
+                }
+                vstore_lm_uint32x16_mz(output[s]+pos/2,z,-1);
+            }
+        }
+        // Retire the prior result and the next row read. The next iteration
+        // uses different source and output slots until the fence.
+        mfence_lm_gm();
+        for(int r=0;r<N;++r) {
+            const int original=Natural?(i+r):static_cast<int>(mapped[s][r]);
+            const int token=(original/16384)*512+((original%4096)/512)*64+original%64;
+            const int head=((original%16384)/4096)*8+(original%512)/64;
+            LM2GM_ASYNC(output[s]+r*Packed,target+(token*32+head)*Packed,Packed*4);
+        }
+        if(!Pipeline) mfence_lm_gm();
+    }
+    if(Pipeline) mfence_lm_gm();
+}
+
+extern "C" __device__ void finish_pv_trial(
+        _global_ptr_ const float* source,_global_ptr_ const float* mass,
+        _global_ptr_ unsigned int* target,_global_ptr_ const long long* forward,
+        int block,int group_rows,int rows,int spec) {
+    drain_rows(source,mass,target,forward,block,group_rows,rows,spec);
+}
