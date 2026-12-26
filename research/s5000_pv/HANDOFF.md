@@ -1,0 +1,82 @@
+# S5000 混合精度 PV 交接草稿
+
+从 [冻结交接手册](../../docs/s5000-owner-quickstart.md) 的 ddcac941 延伸。当前分支研究范围为 Qwen3-30B-A3B-Instruct-2507 的单请求长 Prefill。运行脚本不会替换冻结库。进入研究版需要同时设置两条候选路径，撤销后重新启动原手册的运行命令即可回到冻结状态。
+
+## 1. 新成员上手
+
+在自己的工作目录里从 `origin/research/pv-quant-s5000` 新建个人 worktree 和独立分支。请保留服务器上原来的镜像、只读数据和其他人的容器。只用直连 SSH 登录，凭据由本地客户端管理。若服务器不方便访问代码托管站，用本地 `git archive` 将个人提交传到服务器的空目录，记下提交号。不要把密码、私钥或桌面文件放进工作目录。下述命令均在 S5000 服务器上、自己的仓库根目录执行。
+
+先按原手册检查宿主机、锁定镜像、模型和 overlay，做 BF16、冻结 W8A8 和未改源码的历史段 A/A。研究版依赖相同的源码包、原始动态库、原始实机输入与编译头文件。每一组 A/B 选同一张空闲卡，各轮可以换卡。正式三组 384 条对照需使用同一张物理卡。若当时不空闲，等它空闲后再继续同组对照。脚本启动独立的临时容器，无需在公共环境安装 Python 依赖。
+
+~~~bash
+export FLAGOS_S5000_ROOT=/data/flagos-qwen3-s5000
+mthreads-gmi
+read -rp '选择一张计算和显存均空闲的卡 ' GPU
+export GPU
+umask 077
+mkdir -p "$FLAGOS_S5000_ROOT/developers"
+export PV_SCRATCH="$(mktemp -d "$FLAGOS_S5000_ROOT/developers/pv.XXXXXXXX")"
+export PV_RUN="pv-$(date +%s)"
+r=research/s5000_pv/replay.sh
+printf '%s\n' "$PV_SCRATCH" "$PV_RUN" "$GPU"
+~~~
+
+记下本次的 `PV_SCRATCH` 与 `PV_RUN`，重连后沿用。每套候选用全新目录与名称，不要覆盖旧证据。启动前用 `mthreads-gmi` 看空闲情况，刚退出容器时利用率指标可能滞后数秒。脚本检查失败会退出，无需操作别人的进程。原始测试样本和激活张量仅在服务器保存。
+
+## 2. 先单测再整模
+
+~~~bash
+bash "$r" build
+bash "$r" test-pv
+bash "$r" test-fp
+bash "$r" seal-pv
+bash "$r" seal-fp
+bash "$r" op
+~~~
+
+- `build` 使用原交接的 history.sh 提取和编译。历史段分别构建 FP8 和 FP16 的快速核及显式同步参考核。另构建 2 个因果尾核，共 6 个。原生核由 mcc 针对 mp_31 编译，Triton 仅用于标定、暂存等步骤。
+- `test-pv` 在 8K 新 query、32K 总 KV 的第 47 层实机数据上比较冻结、显式同步和部署版，检测逐位稳定性和 V 暂存。 `test-fp` 覆盖 6 组形状和层，包含首块、敏感层。两步各要求 256 次压力重放。正式单算子需要再做包含写页的对比。
+- `seal-pv` 和 `seal-fp` 在同一服务器 CPU 上用 PyTorch 对全部 32 个头、33,554,432 个 BF16 输出做独立对拍。检查合格后才生成 `attention.json`、`fp.json`，绑定两套历史核、两套尾核、Python 实现及对拍结果。源码或二进制变化需重新验证。不要手改清单。
+- `op` 用旧交接中已量化的动态码和尺度重建共同的投影后输入，比较 FP16 MATE、冻结和候选，并做同合同 CPU 参考。只做快速回归时到这里即可。接下来的 `projected` 使用原始投影，作为更严格的单算子结果。
+
+## 3. 在整模中验证调用，也用它提取原始投影
+
+~~~bash
+bash "$r" study
+bash "$r" projected
+bash "$r" reference-post
+bash "$r" routes
+bash "$r" control
+~~~
+
+`study` 自动设置 `S5000_ATTENTION_FROM` 和 `S5000_GUARD_FROM`。使用同一个 32K 提示，输出为贪心自然生成。6 次预热，每种实现计时 12 次，冻结、同调度 FP16、混合 FP8 三条路径往返交替。另做 1 次同输入逐层比较、12 条独立开发样本、1 次原始投影采集、1 次独立 trace，全部排除在计时外。查看 `$PV_SCRATCH/study.json`、`study-scan.json`、`study-trace.json`。日志位于 `$FLAGOS_S5000_ROOT/reports/$PV_RUN-study`。相对偏差检查时把冻结版输出传到下一层，避免将前层误差传播混入本层误差。
+
+`projected` 先核对写回器的 QKV 码和尺度，再对两种计时边界做图重放。第一种从已完成 QK Norm 和 RoPE 的 QKV 到输出，包含双方写页与自研动态量化、标定、暂存和归并。第二种从未做 QK Norm 的真实 BF16 投影开始，使用原有融合写回器，只比较三种自研实现。两者都重新计算首块标定，因此尾块的独立测试比整模复用元数据的做法保守。第 26、47 层均为实际启用 FP8 的层。`reference-post` 对第一种边界重新编码输入，对第二种边界读取与整模逐位一致的写回结果，分别运行 PyTorch 全量参考。后者检查从物理量化缓存到最终输出的实现误差。
+
+`routes` 额外核对厂商 FP16 和 BF16 分页、连续化后的 Attention 和实际派发。`control` 采集 24 条同提示的官方 BF16 自然生成，只用于观察跨进程复现性。它和 `study` 都只含一条不同的提示，不能用于推断下游精度。
+
+## 4. 自然生成与 384 条下游评测
+
+正式对照必须三组同卡、同输入、同顺序。每条输入 32,768 个 token，输出 128 个，贪心自然生成，EOS 后继续生成至满 128 个，评分按首个 EOS 前文本。TP=1，8,192 分块，64 token 物理页，并发 1，禁用前缀复用。沿用原配置 `FULL_DECODE_ONLY`，Prefill 为普通分块发射，Decode 的 127 步均须命中 MUSA Graph。不得使用增大分块、强制输出 token、打开 profiler 或缩短请求的结果替代。
+
+本次实测的输入包在同机 `$FLAGOS_S5000_ROOT/developers/pvq26/inputs`，仅限有权限的组员只读挂载。脚本不依赖这个目录名。若迁移服务器，复用天垓 5faa5c0 对应的 `fresh1/inputs`，保留 manifest.json 与 block00、01、08、09、10 共五个 JSON。在 `PV_INPUTS` 下保持同一层次。不要把原始语料或真实激活提交到 Git。每个任务的 prompt 和评分规则由 [cases.py](cases.py)、[qa.py](qa.py)、[lookup.py](lookup.py) 固定。启动时校验 tokenizer、样本文件和 [384 个输入摘要](request_ids.txt)。
+
+~~~bash
+export PV_INPUTS="$FLAGOS_S5000_ROOT/developers/pvq26/inputs"
+bash "$r" eval-bf
+bash "$r" eval-w
+bash "$r" eval-pv
+bash "$r" stats
+~~~
+
+每条模型命令应完成并退出后再执行下一条。脚本按 `PV_RUN` 保存独立的报告与编译缓存，每次开始前重新确认物理卡空闲。复跑失败时使用新的运行名称，先看 `worker.log` 和 `exit-status`。三个进程分别启动，速度区间仅反映本轮样本的离散性，硬件状态变化需用另一次同卡对照检查。没有可用的官方原生 W8A8 对照时，明确标注 `eval-w` 为冻结的自研 W8A8 + 浮点 PV。[该镜像原生入口报错](evidence/native-failure.txt)来自 compressed-tensors 的设备能力检查。
+
+`stats` 在宿主机用 Python 3 和 NumPy，写入 `$PV_SCRATCH/stage.json`。它检查逐请求输入、派发与图重放。整请求为 generate 墙钟，Prefill 从调度至首 token，Decode 从首 token 至末 token，TPOT 为 Decode 除以 127。前两段之和比整请求少量的差值来自边界外的引擎调用。主结果用基线总时间除以候选总时间，另给中位、P95 及 6 个子集。三项分数分别为双跳问答和单段问答的精确匹配率与 token F1、8 字段检索的整条精确匹配率与逐字段命中率。置信区间用相同请求索引按任务和子集分层配对重抽 20,000 次。
+
+## 5. 继续开发
+
+1. 新建自己的实验目录与个人分支。先记录提交号、镜像、配置和设备。每次只改变一个因素，保留当前脚本里的三路对照和部署检查。
+2. 先按 [serving.py](serving.py) 看 vLLM 实际派发，再看 [runtime.py](runtime.py) 的页准备、[generate.py](generate.py) 的历史核和 [boundary.py](boundary.py) 的因果尾核。调整分块时要同时对齐 480-query 分界、64-token 页、状态布局和保护页。改舍入、中心化或保护策略时同步更新 [reference.py](reference.py)。
+3. [replay.sh](replay.sh) 顶部的 e、g、et、gt 是两套历史和尾核。维护匹配的显式同步对照，保留 INT8 动态物理 KV 和 Decode 入口。更换二进制后，重新执行 test、seal、study。注意封存路径不会自动采用其它实验代码。
+4. `bash "$r" clocks` 构建独立的时钟探针，`bash "$r" tail-cost` 构建删减计算的因果尾核，只用于分析。二者不能挂入整模。优先根据完整请求差分来选方案，探针会改变寄存器和流水行为。核心计算较快而整模没有收益时，先排查命中、额外重排和上下文长度。
+5. 分别记录与同合同 PyTorch 的误差、与冻结 FP16 PV 的算法偏差、下游任务分差，缺一项时要明确标注。默认候选和回退路径均需在同卡图模式下测量。更新个人分支即可，不要更新冻结分支。

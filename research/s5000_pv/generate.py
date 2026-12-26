@@ -105,6 +105,12 @@ def generate(work, name):
             assert ("wide" in flags or flag=="burstks" and kind=="u8") and set(flags)&{"join","joint","joinv","waitq","separate"}
             from schedule15 import schedule
             s,sm=schedule(s,sm,flag)
+        elif flag in ("denseflags","pre4","pre8","wide4","loader4","eager4"):
+            from stage19 import tweak
+            s=tweak(s,flag)
+        elif flag in ("intvote","maxvote","warpcheck","bypass","sum4"):
+            from stage22 import vote
+            sm=vote(sm,flag)
         elif flag == "floatpv":
             assert kind=="fp" and "wide" in flags
             s = replace(s,"ptr[i * Lanes] = acc_pv(i);","ptr[i * Lanes] = acc_pv(i) * (1.f/256.f);")

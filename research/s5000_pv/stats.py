@@ -120,6 +120,6 @@ if __name__=="__main__":
     p.add_argument("--out",type=Path,required=True)
     a = p.parse_args()
     report=analyze({k:v for k,v in vars(a).items() if k!="out" and v})
-    a.out.write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
+    a.out.write_bytes((json.dumps(report,indent=2,allow_nan=False)+"\n").encode())
     for k,v in report["paired"].items():
         print(k, v["speed"]["wall_s"], v["quality"]["macro_em"])

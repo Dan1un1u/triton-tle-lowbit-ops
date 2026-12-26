@@ -1,0 +1,429 @@
+{
+  "gpu": "7",
+  "context": 32768,
+  "layer": 47,
+  "median_ms": {
+    "fp16_paged": 48.084999084472656,
+    "fp16_paged_no_meta": 44.987239837646484,
+    "bf16_paged": 13.892439842224121,
+    "fp16_gather": 11.164480209350586,
+    "bf16_gather": 11.305319786071777,
+    "pv": 10.304840087890625
+  },
+  "raw_ms": {
+    "fp16_paged": [
+      47.822200775146484,
+      48.084999084472656,
+      50.725799560546875,
+      50.023040771484375,
+      50.65216064453125,
+      47.93159866333008,
+      49.30820083618164,
+      44.40544128417969,
+      48.779083251953125,
+      44.26416015625,
+      48.722999572753906,
+      44.3096809387207,
+      44.441200256347656,
+      44.44575881958008,
+      45.43436050415039,
+      47.832759857177734,
+      48.75148010253906,
+      47.918479919433594,
+      49.06132125854492,
+      44.217037200927734,
+      45.60700225830078,
+      47.776283264160156,
+      48.52791976928711,
+      48.10896301269531,
+      48.002357482910156,
+      44.32659912109375,
+      48.660160064697266,
+      48.43939971923828,
+      48.68204116821289,
+      44.2093620300293,
+      49.09003829956055,
+      44.24475860595703,
+      48.903160095214844,
+      44.28584289550781,
+      48.56515884399414,
+      44.484519958496094,
+      48.273441314697266,
+      48.148521423339844,
+      48.845558166503906,
+      47.87535858154297,
+      48.875919342041016
+    ],
+    "fp16_paged_no_meta": [
+      44.57164001464844,
+      45.908878326416016,
+      44.59444046020508,
+      45.874359130859375,
+      44.65359878540039,
+      44.641597747802734,
+      44.79140090942383,
+      45.14659881591797,
+      45.13943862915039,
+      45.82123947143555,
+      44.64191818237305,
+      46.053558349609375,
+      44.575443267822266,
+      45.96535873413086,
+      45.06631851196289,
+      46.090362548828125,
+      44.677398681640625,
+      44.69327926635742,
+      44.71171951293945,
+      45.24932098388672,
+      44.8120002746582,
+      45.85424041748047,
+      44.72768020629883,
+      45.983360290527344,
+      44.5897216796875,
+      46.17375946044922,
+      44.59128189086914,
+      45.713077545166016,
+      44.76679992675781,
+      44.5401611328125,
+      44.89215850830078,
+      45.016639709472656,
+      44.63372039794922,
+      45.633201599121094,
+      45.1083984375,
+      46.02288055419922,
+      44.57112121582031,
+      46.273677825927734,
+      44.95643997192383,
+      45.82976150512695,
+      44.987239837646484
+    ],
+    "bf16_paged": [
+      13.255760192871094,
+      14.614360809326172,
+      13.56067943572998,
+      14.514519691467285,
+      13.653679847717285,
+      14.873400688171387,
+      13.627679824829102,
+      14.019000053405762,
+      13.288439750671387,
+      14.339879989624023,
+      13.493639945983887,
+      14.83568000793457,
+      13.73539924621582,
+      14.605400085449219,
+      13.735079765319824,
+      14.727399826049805,
+      13.301239967346191,
+      14.611200332641602,
+      13.544159889221191,
+      13.774840354919434,
+      13.797719955444336,
+      14.725600242614746,
+      13.607760429382324,
+      14.68847942352295,
+      13.895400047302246,
+      14.932960510253906,
+      13.373039245605469,
+      14.475800514221191,
+      13.914480209350586,
+      14.397600173950195,
+      13.493319511413574,
+      13.766639709472656,
+      13.722360610961914,
+      14.338279724121094,
+      13.433839797973633,
+      14.723639488220215,
+      13.64583969116211,
+      14.956999778747559,
+      13.892439842224121,
+      14.373720169067383,
+      13.643040657043457
+    ],
+    "fp16_gather": [
+      11.08672046661377,
+      11.620320320129395,
+      11.122840881347656,
+      11.347519874572754,
+      10.882080078125,
+      11.392840385437012,
+      11.581839561462402,
+      11.006119728088379,
+      11.078559875488281,
+      10.81548023223877,
+      11.060720443725586,
+      11.496479988098145,
+      11.09708023071289,
+      11.63308048248291,
+      11.11255931854248,
+      11.39136028289795,
+      11.149999618530273,
+      11.386079788208008,
+      11.39031982421875,
+      11.370479583740234,
+      11.164480209350586,
+      10.983759880065918,
+      11.04419994354248,
+      11.642759323120117,
+      10.966639518737793,
+      11.589360237121582,
+      10.54699993133545,
+      11.03048038482666,
+      11.359439849853516,
+      11.396240234375,
+      11.597320556640625,
+      11.36892032623291,
+      11.01963996887207,
+      11.30780029296875,
+      11.056000709533691,
+      11.423120498657227,
+      10.768360137939453,
+      11.455479621887207,
+      11.12455940246582,
+      11.249800682067871,
+      10.829079627990723
+    ],
+    "bf16_gather": [
+      10.842040061950684,
+      11.180720329284668,
+      11.324440002441406,
+      10.906999588012695,
+      11.375080108642578,
+      11.243879318237305,
+      11.675600051879883,
+      11.243720054626465,
+      11.464520454406738,
+      11.157480239868164,
+      10.867440223693848,
+      11.375480651855469,
+      10.928640365600586,
+      11.176080703735352,
+      11.407719612121582,
+      11.305399894714355,
+      11.371319770812988,
+      11.208319664001465,
+      11.771599769592285,
+      10.987759590148926,
+      11.57804012298584,
+      11.02791976928711,
+      11.387639999389648,
+      11.339720726013184,
+      11.305319786071777,
+      11.597840309143066,
+      11.20479965209961,
+      11.217240333557129,
+      11.128840446472168,
+      11.101880073547363,
+      11.439239501953125,
+      11.198599815368652,
+      11.558159828186035,
+      11.189559936523438,
+      11.018159866333008,
+      11.405839920043945,
+      11.385720252990723,
+      11.642439842224121,
+      11.398280143737793,
+      10.690119743347168,
+      11.371079444885254
+    ],
+    "pv": [
+      10.467519760131836,
+      10.482880592346191,
+      10.604360580444336,
+      9.633360862731934,
+      10.169880867004395,
+      9.6156005859375,
+      10.64799976348877,
+      10.207039833068848,
+      10.268519401550293,
+      9.885720252990723,
+      9.953080177307129,
+      10.126239776611328,
+      10.443519592285156,
+      10.944199562072754,
+      10.535280227661133,
+      9.681000709533691,
+      10.644960403442383,
+      10.081999778747559,
+      10.574679374694824,
+      10.048439979553223,
+      10.92035961151123,
+      9.23512077331543,
+      10.338920593261719,
+      10.492759704589844,
+      10.343000411987305,
+      10.637880325317383,
+      10.512800216674805,
+      10.069879531860352,
+      10.623759269714355,
+      9.940720558166504,
+      10.428160667419434,
+      9.608839988708496,
+      10.382119178771973,
+      10.144000053405762,
+      10.875880241394043,
+      9.948559761047363,
+      10.715439796447754,
+      10.200360298156738,
+      10.304840087890625,
+      10.047760009765625,
+      10.188679695129395
+    ]
+  },
+  "speed": {
+    "fp16_paged": 4.666253786992588,
+    "fp16_paged_no_meta": 4.36564172310754,
+    "bf16_paged": 1.3481470574734429,
+    "fp16_gather": 1.0834210054816995,
+    "bf16_gather": 1.0970883283629826,
+    "pv": 1.0
+  },
+  "proof": {
+    "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-epi-g1x0",
+    "tail_id": "epi14",
+    "builds": [
+      {
+        "w8a8.mu": "730b5bea1f54a97316e297d84bcb6a05aa79c2116b3cc79e163dc61d216ac5c6",
+        "fmha_collective_softmax.hpp": "fc4606241afdbdfd6f78fefdf9dfa67469bf23771249e44d9eaa5de00fbe464b",
+        "mate_sqmma_wait.hpp": "51f439371f389ee186ad080d2c17ca5ef2a90dd7813fa8ca710be34fe5e329ac",
+        "mixed_mainloop.hpp": "40f37409825f33ec59d859552feda10fdef529b6fd6f30ea914bea0a3c4b72d2",
+        "candidate.so": "8364b8244566fcd0eb803da4c023b375291e49eafeb7ba84a998039db84cbe34"
+      },
+      {
+        "w8a8.mu": "672c2decaa93997b2056c48f37e339eab388f7860891395ae8664851863dea4e",
+        "fmha_collective_softmax.hpp": "39382cb59c7419ad782aee32ee9c47723279e93901a3ed9efb5603782f5a9b24",
+        "mate_sqmma_wait.hpp": "51f439371f389ee186ad080d2c17ca5ef2a90dd7813fa8ca710be34fe5e329ac",
+        "mixed_mainloop.hpp": "af0a08fc4e58c8dfb2b991de70b44a89cd6fd6cbd76b0983f6de06bb3432dd4a",
+        "candidate.so": "26cb2781e5279b9ebc144f5402f642489f50fc21311d4252dcf9229f542ac291"
+      }
+    ],
+    "original": [
+      "02b32080683a29a24393c8ad4347183244cf60f93577c41f3280a5115e7bee6c",
+      "5dc3a30557e4ca4d234eae459f212dde4651d74cc5c52587c27835e981b8224c"
+    ],
+    "runtime": "45070f29162efa7091c8d0d0105abe57ad4cccfc1c1e89cff8427037e6017027",
+    "gpu": "7",
+    "block": 16,
+    "cols": 128,
+    "graph_ms": {
+      "control": 13.843839645385742,
+      "candidate": 10.174480438232422
+    },
+    "pytorch_l2": 5.3535685838596244e-05,
+    "algo_l2": 0.001481677255784385,
+    "elements": 33554432,
+    "output_sha256": "e2049e2a4b238b9ca293873cb618b767744dc9a6692ae61091eb24831abd802b",
+    "trial_sha256": "57799cecec331c2e6e0ce106425554f2009bdae00cd96069f6121a14b312e2a2",
+    "cpu_sha256": "6d06acca0360968a87335bf660d241c3b162868c6459f215561141874df7cf52"
+  },
+  "l2_vs_fp16_including_qkv": {
+    "fp16_paged": 0.0,
+    "fp16_paged_no_meta": 0.0,
+    "bf16_paged": 0.001664411418847291,
+    "fp16_gather": 0.00026497020255292474,
+    "bf16_gather": 0.0016799261203976667,
+    "pv": 0.02192749319197884
+  },
+  "diagnostic_traces": {
+    "fp16_paged": [
+      {
+        "name": "void vllm_musa::reshape_and_cache_flash_nhd_kernel<__half, 512, 8>(__half const*, __half const*, __half*, __half*, long const*, int, int, int, long, long, long, long)",
+        "us": 36.44
+      },
+      {
+        "name": "void mutlass::device_kernel<mate::attention::fmha::FmhaFwdKernelWarpSpecialized<mate::attention::fmha::Mp31FmhaFwdTmeWarpSpecialized<mutlass::half_t, float, mute::tuple<mute::C<256>, mute::C<64>, mute::C<128> >, 3, 3, 128, 4, true, false, false, false, false, true, false, false, false, false, true, false, false, true, false, false, false, false, false, false, 8, false, true, false, false, false, false, false, 4, 0>, mate::attention::fmha::CollectiveEpilogueFwd<mutlass::half_t, mute::tuple<mute::C<256>, mute::C<128>, mute::C<64> >, true, false, false, 512, true, 8>, mate::attention::fmha::StaticPersistentTileScheduler<true> > >(mate::attention::fmha::FmhaFwdKernelWarpSpecialized<mate::attention::fmha::Mp31FmhaFwdTmeWarpSpecialized<mutlass::half_t, float, mute::tuple<mute::C<256>, mute::C<64>, mute::C<128> >, 3, 3, 128, 4, true, false, false, false, false, true, false, false, false, false, true, false, false, true, false, false, false, false, false, false, 8, false, true, false, false, false, false, false, 4, 0>, mate::attention::fmha::CollectiveEpilogueFwd<mutlass::half_t, mute::tuple<mute::C<256>, mute::C<128>, mute::C<64> >, true, false, false, 512, true, 8>, mate::attention::fmha::StaticPersistentTileScheduler<true> >::Params)",
+        "us": 47030.865
+      },
+      {
+        "name": "void mutlass::device_kernel<mate::attention::fmha::FmhaFwdCombine<mute::tuple<mute::C<16>, mute::C<64> >, 16, 256, 1, true, true, false, mutlass::half_t, float> >(mate::attention::fmha::FmhaFwdCombine<mute::tuple<mute::C<16>, mute::C<64> >, 16, 256, 1, true, true, false, mutlass::half_t, float>::Params)",
+        "us": 59.76
+      }
+    ],
+    "fp16_paged_no_meta": [
+      {
+        "name": "void vllm_musa::reshape_and_cache_flash_nhd_kernel<__half, 512, 8>(__half const*, __half const*, __half*, __half*, long const*, int, int, int, long, long, long, long)",
+        "us": 35.56
+      },
+      {
+        "name": "void mutlass::device_kernel<mate::attention::fmha::FmhaFwdKernelWarpSpecialized<mate::attention::fmha::Mp31FmhaFwdTmeWarpSpecialized<mutlass::half_t, float, mute::tuple<mute::C<256>, mute::C<64>, mute::C<128> >, 3, 3, 128, 4, true, false, false, false, false, true, false, false, false, false, true, false, false, true, false, false, false, false, false, false, 8, false, false, false, false, false, false, false, 4, 0>, mate::attention::fmha::CollectiveEpilogueFwd<mutlass::half_t, mute::tuple<mute::C<256>, mute::C<128>, mute::C<64> >, true, false, false, 512, true, 8>, mate::attention::fmha::SingleTileScheduler<true, false, false, 256, false> > >(mate::attention::fmha::FmhaFwdKernelWarpSpecialized<mate::attention::fmha::Mp31FmhaFwdTmeWarpSpecialized<mutlass::half_t, float, mute::tuple<mute::C<256>, mute::C<64>, mute::C<128> >, 3, 3, 128, 4, true, false, false, false, false, true, false, false, false, false, true, false, false, true, false, false, false, false, false, false, 8, false, false, false, false, false, false, false, 4, 0>, mate::attention::fmha::CollectiveEpilogueFwd<mutlass::half_t, mute::tuple<mute::C<256>, mute::C<128>, mute::C<64> >, true, false, false, 512, true, 8>, mate::attention::fmha::SingleTileScheduler<true, false, false, 256, false> >::Params)",
+        "us": 43360.059
+      }
+    ],
+    "bf16_paged": [
+      {
+        "name": "void vllm_musa::reshape_and_cache_flash_nhd_kernel<__mt_bfloat16, 512, 8>(__mt_bfloat16 const*, __mt_bfloat16 const*, __mt_bfloat16*, __mt_bfloat16*, long const*, int, int, int, long, long, long, long)",
+        "us": 37.08
+      },
+      {
+        "name": "void mutlass::device_kernel<mate::attention::fmha::FmhaFwdKernelWarpSpecialized<mate::attention::fmha::Mp31FmhaFwdTmeWarpSpecialized<mutlass::bfloat16_t, float, mute::tuple<mute::C<256>, mute::C<64>, mute::C<128> >, 3, 3, 128, 4, true, false, false, false, false, true, false, false, false, false, true, false, false, true, false, false, false, false, false, false, 8, false, true, false, false, false, false, false, 4, 0>, mate::attention::fmha::CollectiveEpilogueFwd<mutlass::bfloat16_t, mute::tuple<mute::C<256>, mute::C<128>, mute::C<64> >, true, false, false, 512, true, 8>, mate::attention::fmha::StaticPersistentTileScheduler<true> > >(mate::attention::fmha::FmhaFwdKernelWarpSpecialized<mate::attention::fmha::Mp31FmhaFwdTmeWarpSpecialized<mutlass::bfloat16_t, float, mute::tuple<mute::C<256>, mute::C<64>, mute::C<128> >, 3, 3, 128, 4, true, false, false, false, false, true, false, false, false, false, true, false, false, true, false, false, false, false, false, false, 8, false, true, false, false, false, false, false, 4, 0>, mate::attention::fmha::CollectiveEpilogueFwd<mutlass::bfloat16_t, mute::tuple<mute::C<256>, mute::C<128>, mute::C<64> >, true, false, false, 512, true, 8>, mate::attention::fmha::StaticPersistentTileScheduler<true> >::Params)",
+        "us": 13726.339
+      },
+      {
+        "name": "void mutlass::device_kernel<mate::attention::fmha::FmhaFwdCombine<mute::tuple<mute::C<16>, mute::C<64> >, 16, 256, 1, true, true, false, mutlass::bfloat16_t, float> >(mate::attention::fmha::FmhaFwdCombine<mute::tuple<mute::C<16>, mute::C<64> >, 16, 256, 1, true, true, false, mutlass::bfloat16_t, float>::Params)",
+        "us": 63.68
+      }
+    ],
+    "fp16_gather": [
+      {
+        "name": "void vllm_musa::reshape_and_cache_flash_nhd_kernel<__half, 512, 8>(__half const*, __half const*, __half*, __half*, long const*, int, int, int, long, long, long, long)",
+        "us": 38.08
+      },
+      {
+        "name": "void at::native::(anonymous namespace)::IndexSelectVectorKernel<__half, long, true, 128>(__half*, long*, __half*, long, long, long, long, unsigned int)",
+        "us": 43.76
+      },
+      {
+        "name": "void at::native::(anonymous namespace)::IndexSelectVectorKernel<__half, long, true, 128>(__half*, long*, __half*, long, long, long, long, unsigned int)",
+        "us": 52.56
+      },
+      {
+        "name": "htce_flash_atten_512_256x128x128_causal_persistence",
+        "us": 10892.695
+      }
+    ],
+    "bf16_gather": [
+      {
+        "name": "void vllm_musa::reshape_and_cache_flash_nhd_kernel<__mt_bfloat16, 512, 8>(__mt_bfloat16 const*, __mt_bfloat16 const*, __mt_bfloat16*, __mt_bfloat16*, long const*, int, int, int, long, long, long, long)",
+        "us": 37.521
+      },
+      {
+        "name": "void at::native::(anonymous namespace)::IndexSelectVectorKernel<__mt_bfloat16, long, true, 128>(__mt_bfloat16*, long*, __mt_bfloat16*, long, long, long, long, unsigned int)",
+        "us": 43.64
+      },
+      {
+        "name": "void at::native::(anonymous namespace)::IndexSelectVectorKernel<__mt_bfloat16, long, true, 128>(__mt_bfloat16*, long*, __mt_bfloat16*, long, long, long, long, unsigned int)",
+        "us": 53.36
+      },
+      {
+        "name": "bf16tce_flash_atten_512_256x128x128_causal_persistence",
+        "us": 10728.375
+      }
+    ],
+    "pv": [
+      {
+        "name": "_quantize_prefill",
+        "us": 230.84
+      },
+      {
+        "name": "_page_stats",
+        "us": 24.08
+      },
+      {
+        "name": "_affine",
+        "us": 5.56
+      },
+      {
+        "name": "_prepare",
+        "us": 126.72
+      },
+      {
+        "name": "void mutlass::history_q160_cached_anchor<mutlass::fmha::kernel::PagedFmhaKernelTmeWarpSpecialized<mutlass::fmha::collective::FmhaPagedMainloopTmeWarpSpecialized<mutlass::half_t, float, mute::tuple<mute::C<160>, mute::C<64>, mute::C<128>, mute::C<128> >, mute::tuple<int, mute::C<1>, mute::tuple<int, int> >, mute::tuple<int, mute::C<1>, mute::tuple<int, int> >, mute::tuple<int, mute::C<1>, mute::tuple<int, int> >, mutlass::fmha::collective::CausalFusion<false, false>, mutlass::fmha::Option<(mutlass::fmha::Tag)0, mute::C<5> >, mutlass::fmha::Option<(mutlass::fmha::Tag)1, mute::C<2> >, mutlass::fmha::Option<(mutlass::fmha::Tag)2, mute::C<2> > >, mutlass::fmha::collective::FmhaFwdEpilogue<mutlass::bfloat16_t, float, mute::tuple<mute::C<32>, mute::C<128> >, mute::tuple<int, mute::C<1>, mute::tuple<int, int> >, mute::tuple<mute::C<1>, mute::tuple<int, int> >, 4>, mutlass::fmha::kernel::FmhaIndividualTileScheduler<true>> >(mutlass::fmha::kernel::PagedFmhaKernelTmeWarpSpecialized<mutlass::fmha::collective::FmhaPagedMainloopTmeWarpSpecialized<mutlass::half_t, float, mute::tuple<mute::C<160>, mute::C<64>, mute::C<128>, mute::C<128> >, mute::tuple<int, mute::C<1>, mute::tuple<int, int> >, mute::tuple<int, mute::C<1>, mute::tuple<int, int> >, mute::tuple<int, mute::C<1>, mute::tuple<int, int> >, mutlass::fmha::collective::CausalFusion<false, false>, mutlass::fmha::Option<(mutlass::fmha::Tag)0, mute::C<5> >, mutlass::fmha::Option<(mutlass::fmha::Tag)1, mute::C<2> >, mutlass::fmha::Option<(mutlass::fmha::Tag)2, mute::C<2> > >, mutlass::fmha::collective::FmhaFwdEpilogue<mutlass::bfloat16_t, float, mute::tuple<mute::C<32>, mute::C<128> >, mute::tuple<int, mute::C<1>, mute::tuple<int, int> >, mute::tuple<mute::C<1>, mute::tuple<int, int> >, 4>, mutlass::fmha::kernel::FmhaIndividualTileScheduler<true>>::Params)",
+        "us": 9122.173
+      },
+      {
+        "name": "void mutlass::causal_q96_pv_guard<mutlass::fmha::kernel::PagedFmhaKernelTmeWarpSpecialized<mutlass::fmha::collective::FmhaPagedMainloopTmeWarpSpecialized<mutlass::half_t, float, mute::tuple<mute::C<96>, mute::C<64>, mute::C<128>, mute::C<128> >, mute::tuple<int, mute::C<1>, mute::tuple<int, int> >, mute::tuple<int, mute::C<1>, mute::tuple<int, int> >, mute::tuple<int, mute::C<1>, mute::tuple<int, int> >, mutlass::fmha::collective::CausalFusion<false, false>, mutlass::fmha::Option<(mutlass::fmha::Tag)0, mute::C<3> >, mutlass::fmha::Option<(mutlass::fmha::Tag)1, mute::C<2> >, mutlass::fmha::Option<(mutlass::fmha::Tag)2, mute::C<2> > >, mutlass::fmha::collective::FmhaFwdEpilogue<mutlass::bfloat16_t, float, mute::tuple<mute::C<32>, mute::C<128> >, mute::tuple<int, mute::C<1>, mute::tuple<int, int> >, mute::tuple<mute::C<1>, mute::tuple<int, int> >, 4>, mutlass::fmha::kernel::FmhaIndividualTileScheduler<true>> >(mutlass::fmha::kernel::PagedFmhaKernelTmeWarpSpecialized<mutlass::fmha::collective::FmhaPagedMainloopTmeWarpSpecialized<mutlass::half_t, float, mute::tuple<mute::C<96>, mute::C<64>, mute::C<128>, mute::C<128> >, mute::tuple<int, mute::C<1>, mute::tuple<int, int> >, mute::tuple<int, mute::C<1>, mute::tuple<int, int> >, mute::tuple<int, mute::C<1>, mute::tuple<int, int> >, mutlass::fmha::collective::CausalFusion<false, false>, mutlass::fmha::Option<(mutlass::fmha::Tag)0, mute::C<3> >, mutlass::fmha::Option<(mutlass::fmha::Tag)1, mute::C<2> >, mutlass::fmha::Option<(mutlass::fmha::Tag)2, mute::C<2> > >, mutlass::fmha::collective::FmhaFwdEpilogue<mutlass::bfloat16_t, float, mute::tuple<mute::C<32>, mute::C<128> >, mute::tuple<int, mute::C<1>, mute::tuple<int, int> >, mute::tuple<mute::C<1>, mute::tuple<int, int> >, 4>, mutlass::fmha::kernel::FmhaIndividualTileScheduler<true>>::Params)",
+        "us": 666.361
+      }
+    ]
+  }
+}

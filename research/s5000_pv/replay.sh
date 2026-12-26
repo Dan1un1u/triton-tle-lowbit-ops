@@ -97,6 +97,21 @@ reference-post)
     bash "$p/cpu.sh" reference.py /work/post-out/writer "$e"
     bash "$p/cpu.sh" reference.py /work/post-out/writer "$g"
     ;;
+routes)
+    projected
+    single vendor_routes.py "/work/kernels/$e" /work/routes.json --repeats 41
+    ;;
+clocks)
+    bash "$p/build.sh" "$w/probes" "$e-jointclock" "$e-serial-clock"
+    single trace_loop.py "/work/kernels/$e" "/work/kernels/$et" /work/probes /work/ticks.json --repeats 19
+    ;;
+tail-cost)
+    python3 -B "$p/tail_cost.py" build "$b/$et" "$w/tail-cost"
+    single tail_cost.py run "/work/kernels/$e" /work/tail-cost
+    ;;
+control)
+    model bf16 control --trajectory-only --count 24 --warmup 3
+    ;;
 eval-bf)
     model bf16 eval-bf --warmup 3 --count 384
     ;;
@@ -114,6 +129,6 @@ stats)
         --pv "$d-pv/requests.jsonl" --out "$w/stage.json"
     ;;
 *)
-    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | projected | reference-post | eval-bf | eval-w | eval-pv | stats'
+    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | projected | reference-post | routes | clocks | tail-cost | control | eval-bf | eval-w | eval-pv | stats'
     exit 2
 esac
