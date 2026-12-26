@@ -63,7 +63,9 @@ def record():
             for l in range(48)
         )
     if ARM in BLOCK_ARMS:
-        assert set(BLOCK_META) == set(range(48)) - {45}
+        expected = {layer for ctx in contexts(ARM) for layer in range(48)
+                    if resolve(logical, layer, ctx) not in ("fast", "bfp")}
+        assert set(BLOCK_META) == expected
     if ARM in STATIC:
         import kv_shadow
 

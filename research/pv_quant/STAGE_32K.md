@@ -71,4 +71,3 @@ python3 -B stage_audit.py . > paired.json
 # 有 NumPy 的环境
 python3 -B stage_summary.py paired.json > stage_results.json
 ```
-

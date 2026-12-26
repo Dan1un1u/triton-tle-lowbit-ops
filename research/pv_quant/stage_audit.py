@@ -16,7 +16,7 @@ CHUNKS = dict.fromkeys(("8192","16384","24576","32768"),48)
 TIMES = ("prefill_s","decode_s","wall_s","tpot_ms")
 
 
-def validate(row, arm):
+def validate(row, arm, hits=HITS, fits=47):
     assert sorted(w["rank"] for w in row["workers"]) == [0,1]
     assert {w["observed"] for w in row["workers"]} in ({0,128}, {128})
     assert all(w["graph_replays"] == 127 for w in row["workers"])
@@ -30,7 +30,7 @@ def validate(row, arm):
         p=w["pv_trial"]
         assert p["arm"]==row["arm"]=="full_block127"
         assert p["verified_layer_names"]==p["calls"]==CHUNKS
-        assert p["block_fits"]==47 and p["physical"]==HITS
+        assert p["block_fits"]==fits and p["physical"]==hits
         guards=w["prefill_domain_guard"]
         assert {k:g["calls"] for k,g in guards.items()}==CHUNKS
         for g in guards.values():
@@ -39,7 +39,7 @@ def validate(row, arm):
     return rerun
 
 
-def audit(folder, shard, arm, suffix=""):
+def audit(folder, shard, arm, suffix="", count=64, hits=HITS, fits=47):
     tag=f"{folder.name}-{shard}-{arm}{suffix}"
     job=folder/tag
     path=folder.parent/tag/"requests.json"
@@ -53,7 +53,7 @@ def audit(folder, shard, arm, suffix=""):
     assert o["tensor_parallel_size"]==2 and o["max_num_seqs"]==1
     assert not o["enable_prefix_caching"] and o["max_num_batched_tokens"]==8192
     assert o["enable_chunked_prefill"] and o["async_scheduling"]
-    assert len(d["warmup"])==2 and len(d["samples"])==64
+    assert len(d["warmup"])==2 and len(d["samples"])==count
     log=(job/"run.log").read_text(errors="replace")
     if arm!="block":
         for phase in ("prefill","decode"):
@@ -67,16 +67,17 @@ def audit(folder, shard, arm, suffix=""):
             c=w["portable_coverage"]
             assert c["t150_specialized_prefill"]==CHUNKS
             assert c["decode_capture"]["t150_specialized_decode"]==48
-    assert Counter(r["domain"] for r in d["samples"])==COUNTS
+    if count==64:
+        assert Counter(r["domain"] for r in d["samples"])==COUNTS
     out=[]
     for j,r in enumerate(d["samples"]):
         assert r["round"]==j
-        count=validate(r, arm)
+        reruns=validate(r, arm, hits, fits)
         s=r["score"]
         assert isinstance(s["correct"],bool)
         assert 0<=s["fields" if r["domain"]=="lookup" else "token_f1"]<=1
         out.append(dict(domain=r["domain"],input_hash=r["input_token_sha256"],
-                        output_hash=r["output_token_sha256"],reruns=count,
+                        output_hash=r["output_token_sha256"],reruns=reruns,
                         **s,**{k:r[k] for k in TIMES}))
     return out
 

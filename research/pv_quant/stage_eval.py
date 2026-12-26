@@ -10,7 +10,7 @@ TOKENIZER = "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
 MANIFEST = "f31fb37af48c505bb51f086097686d5f8476fac662d4acad3acd209939ae67c8"
 
 
-def prepare(root, shard, dst):
+def prepare(root, shard, dst, count=64):
     def load(name, want):
         data = (root / "fresh1/inputs" / name).read_bytes()
         assert hashlib.sha256(data).hexdigest() == want
@@ -30,7 +30,14 @@ def prepare(root, shard, dst):
     rows.extend(["lookup", i, None] for i in range(280+16*shard,296+16*shard))
     assert len(rows) == 64
     random.Random(5693+shard).shuffle(rows)
-    (dst / "stage_inputs.json").write_text(json.dumps(rows))
+    if not 1 <= count <= len(rows):
+        raise ValueError("Use 1 to 64 cases per shard")
+    if count < 64:
+        # Smoke runs include all domains once at least three cases are requested.
+        first = [next(i for i,x in enumerate(rows) if x[0]==d)
+                 for d in ("hotpot","squad","lookup")]
+        rows = [rows[i] for i in first + [i for i in range(64) if i not in first]]
+    (dst / "stage_inputs.json").write_text(json.dumps(rows[:count]))
 
 
 def install(dst, custom):
