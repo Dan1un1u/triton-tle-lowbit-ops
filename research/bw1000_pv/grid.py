@@ -58,6 +58,11 @@ def main():
     assert report["stage"] == run["tested"]["proof"]["stage"]
     assert report["dispatch"]["pci_bus_id"] == int(run["tested"]["pci"][5:7], 16)
     assert rpc(engine, "install_sensitive", True, variant)
+    # With a more conservative guard even a warmup can select over a
+    # hundred layers. Stream those Q and output tensors into host memory
+    # from the first request to stay within the same 64 GiB device budget.
+    if variant != VAR:
+        assert rpc(engine, "watch_every_output")
     assert rpc(engine, "select_pv", True)
     cases, _ = read_inputs([a.shard], 0)
     cases = cases[a.start : a.end]
@@ -92,10 +97,10 @@ def main():
         }
         print("checking", shard, index, flush=True)
         (rows,) = engine.collective_rpc("compare_live", timeout=900, args=())
-        if i >= 0:
+        if i >= 0 or variant != VAR:
             assert [(r["keys"], r["layer"]) for r in rows] == ORDER
         else:
-            # Only the warmup uses the sensitive set. It is reported separately.
+            # Only the 1099 warmup uses the sensitive set. Exclude all warmups.
             assert rpc(engine, "watch_every_output")
         tiles = sum((r["keys"] - 256) // 128 - cut for r in rows for cut in r["cuts"])
         assert tiles == obs["shifted_tiles"]
