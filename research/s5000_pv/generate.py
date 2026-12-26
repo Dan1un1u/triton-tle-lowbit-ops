@@ -323,6 +323,13 @@ def generate(work, name):
             s = "#undef FLAGOS_KEEP_K_UNTIL_P_WRITTEN\n#define FLAGOS_KEEP_K_UNTIL_SCORES_READY 1\n" + s
         elif flag == "nosync":
             s = replace(s, "      __syncwarp();\n      if constexpr (PublishesProbability)", "      if constexpr (PublishesProbability)")
+        elif flag in ("mirrorq","stripe4","stripe13"):
+            from order import schedule
+            mu=schedule(mu,flag)
+        elif flag == "headsfirst":
+            # The installed causal scheduler splits by query position first,
+            # with all heads adjacent and longer rows launched first.
+            mu = "#undef FLAGOS_TILE_ORDER\n#define FLAGOS_TILE_ORDER 1\n" + mu
         elif flag == "longfirst":
             s = "#undef FLAGOS_TILE_ORDER\n#define FLAGOS_TILE_ORDER 3\n" + s
         elif flag == "two":
