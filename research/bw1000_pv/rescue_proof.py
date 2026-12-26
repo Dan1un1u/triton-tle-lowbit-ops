@@ -17,6 +17,7 @@ from pv_stage import (
     edge_width,
     exp_mode,
     fp_control,
+    isolated,
     k_correction,
     p_levels,
     policy,
@@ -105,6 +106,7 @@ def test(api, var, layer, n):
         aligned_v(var),
         FRONT[var] if n == 8192 else 0,
         range_factor(var, n),
+        [] if isolated(var, n) else None,
     )
     item["before_l2"] = distance(output, ref)
     q, qs = encode(f.q)

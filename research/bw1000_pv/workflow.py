@@ -67,7 +67,15 @@ def plan(args):
         raise ValueError("Need four first-chunk pairs")
     if len(phases) != len(set(phases)):
         raise ValueError("A stage appears twice")
-    if not cases and {"controls", "heldout", "natural", "recapture", "reserve", "front"} & set(phases):
+    if not cases and {
+        "controls",
+        "heldout",
+        "natural",
+        "recapture",
+        "reserve",
+        "confirmation-capture",
+        "front",
+    } & set(phases):
         raise ValueError("Use --cases with the six pinned shards, including heldout.json for heldout")
     if set(phases) - {"pack", "verify"} and not device:
         raise ValueError("Select an idle /dev/dri/renderD* via --gpu")
@@ -151,25 +159,30 @@ def plan(args):
             )
         elif step == "front-causal":
             launch(step, *binary, "--inputs", source / "front" / "base", "causal", "--front", *ids)
-        elif step == "reserve":
-            outputs.append(source / "reserve")
+        elif step in ("reserve", "confirmation-capture"):
+            extra = step == "confirmation-capture"
+            samples = source / ("confirmation" if extra else "reserve")
+            outputs.append(samples)
             launch(
                 step,
                 "--inputs",
                 cases,
                 "--capture-to",
-                source / "reserve",
+                samples,
                 "capture",
                 "--reserve",
+                *(["--confirmation"] if extra else []),
                 *all_keys,
             )
-        elif step == "challenge":
-            for probe in reserve.NAMES:
+        elif step in ("challenge", "confirmation"):
+            extra = step == "confirmation"
+            samples = source / ("confirmation" if extra else "reserve")
+            for probe in reserve.CONFIRM_NAMES if extra else reserve.NAMES:
                 launch(
-                    "challenge-" + probe,
+                    step + "-" + probe,
                     *binary,
                     "--inputs",
-                    source / "reserve" / probe,
+                    samples / probe,
                     *verify,
                     *keys,
                     "--layers",
@@ -180,7 +193,13 @@ def plan(args):
                     "--no-timing",
                 )
             file(
-                "challenge", source / "reserve", new("challenge.json"), "--variant", args.variant, *all_keys
+                "challenge",
+                samples,
+                new(step + ".json"),
+                "--variant",
+                args.variant,
+                *all_keys,
+                *(["--prefix", "confirmation-", "--confirmation"] if extra else []),
             )
         elif step == "capture":
             outputs.append(source / "base")
@@ -288,7 +307,9 @@ def cli():
     p.add_argument(
         "phases",
         nargs="+",
-        choices=STEPS + ("reserve", "challenge", "front", "front-causal") + tuple(PRESETS),
+        choices=STEPS
+        + ("reserve", "challenge", "confirmation-capture", "confirmation", "front", "front-causal")
+        + tuple(PRESETS),
     )
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--gpu", help="Use the same idle render node for all arms of one comparison")
@@ -332,12 +353,16 @@ def main():
             ("heldout", 2),
             ("recapture", 3 + first),
             ("reserve", 1 + 2 * first),
+            ("confirmation-capture", 1 + 2 * first),
             ("front", 1),
         )
         if tag in phases
     )
     if n:
         capture_space((args.captures or args.out / "captures") / "placeholder", n)
+    if "confirmation-capture" in phases:
+        check_cases(args.cases, True, False)
+        reserve.check(json.loads((args.cases / "confirmation.json").read_bytes()), True)
     if "reserve" in phases:
         check_cases(args.cases, True, False)
         reserve.check(json.loads((args.cases / "reserve.json").read_bytes()))

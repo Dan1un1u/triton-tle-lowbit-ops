@@ -16,9 +16,21 @@ LAYERS = (0, 4, 14, 22, 34, 42, 44, 45)
 NAMES = tuple(f"squad{x}" for x in QUESTIONS) + tuple(f"lookup{x}" for x in SEEDS)
 
 
-def check(data):
-    assert set(data) == {f"squad{x}" for x in QUESTIONS}
-    for n, digest in QUESTIONS.items():
+# These inputs are outside the 384 scored prompts and the first two
+# numeric panels. Lock them before selecting a clipping policy.
+CONFIRM = {
+    98: "beee92be554cf45d8fbb9d22a67562a254e06cc422faf2e2d5b22e11b90c1d3e",
+    107: "0f9bcd1e3ad8588259965f57191615f7a0c7d6d3b000b864b7ac05a54a70b547",
+    119: "b58d716029a6c06425f3b0a991f5605591bd6a3c4a44d83db669f6c4fd2f868d",
+}
+NEW_SEEDS = (254, 262, 271)
+CONFIRM_NAMES = tuple(f"squad{x}" for x in CONFIRM) + tuple(f"lookup{x}" for x in NEW_SEEDS)
+
+
+def check(data, confirmation=False):
+    questions = CONFIRM if confirmation else QUESTIONS
+    assert set(data) == {f"squad{x}" for x in questions}
+    for n, digest in questions.items():
         p = data["squad" + str(n)]
         assert len(p) == 32768 and hashlib.sha256(struct.pack("<32768I", *p)).hexdigest() == digest
 
@@ -27,11 +39,14 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("root", type=Path, help="Parent of fresh1/inputs")
     p.add_argument("output", type=Path, help="Private reserve.json outside Git")
+    p.add_argument(
+        "--confirmation", action="store_true", help="Produce confirmation.json instead of reserve.json"
+    )
     a = p.parse_args()
     if not __debug__ or Path(__file__).resolve().parents[2] in a.output.resolve().parents:
         raise ValueError("Enable checks and use a private location")
     raw = json.loads((a.root / "fresh1/inputs/block01.json").read_bytes())
-    tokens = {"squad" + str(k): raw[k - 64]["input"] for k in QUESTIONS}
-    check(tokens)
+    tokens = {"squad" + str(k): raw[k - 64]["input"] for k in (CONFIRM if a.confirmation else QUESTIONS)}
+    check(tokens, a.confirmation)
     with a.output.open("x") as f:
         json.dump(tokens, f, separators=(",", ":"))

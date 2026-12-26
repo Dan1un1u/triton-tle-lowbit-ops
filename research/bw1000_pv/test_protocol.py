@@ -175,14 +175,14 @@ class Protocol(unittest.TestCase):
             n
             for n in tree.body
             if (isinstance(n, ast.FunctionDef) and n.name in names)
-            or (isinstance(n, ast.FunctionDef) and n.name == "range_factor")
+            or (isinstance(n, ast.FunctionDef) and n.name in ("range_factor", "isolated"))
             or (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in ("FRONT", "TRANSFER"))
         ]
         env = dict(FRONT=FRONT)
         exec(compile(tree, "<feature selectors>", "exec"), env)
         current = tuple(env[n](928) for n in names)
         self.assertEqual(current, ((4, 2, 128), True, 2, 128, True, True, 3, True, 2, 1, (64, 381.0), 127))
-        for variant in (930, 932, 933, 934, 935, *range(950, 996), *range(1002, 1063)):
+        for variant in (930, 932, 933, 934, 935, *range(950, 996), *range(1002, 1073)):
             self.assertEqual(current, tuple(env[n](variant) for n in names))
         self.assertEqual(env["shift_limits"](1003, 8192), (16, 254.0))
         self.assertEqual(env["shift_limits"](1009, 8192), (1, 127.5))
@@ -194,6 +194,12 @@ class Protocol(unittest.TestCase):
             self.assertEqual(env["range_factor"](v, 8192), (1.25, 1.5, 2.0, 1.25)[(v - 1010) % 4])
             for n in (16384, 24576, 32768):
                 self.assertEqual(env["range_factor"](v, n), 1.0)
+        for v in range(1063, 1073):
+            self.assertEqual(env["isolated"](v, 8192), v not in (1069, 1070))
+            self.assertFalse(env["isolated"](v, 16384))
+            self.assertEqual(
+                env["shift_limits"](v, 8192), (4, 190.5) if v in (1063, 1067, 1070) else (1, 127.5)
+            )
         self.assertFalse(env["aligned_v"](929))
         self.assertEqual(env["exp_mode"](931), 0)
 
@@ -227,6 +233,36 @@ class Protocol(unittest.TestCase):
             self.assertEqual(len(matches("--keys")), 9)
             self.assertTrue(all(t[t.index("--keys") + 1] == "8192" for t in matches("--keys")))
             self.assertEqual(len([row for row in matches("capturepv") if "--all-chunks" in row]), 1)
+
+    def test_independent_confirmation(self):
+        import reserve
+
+        self.assertFalse(set(reserve.NAMES + ("squad96", "lookup277")) & set(reserve.CONFIRM_NAMES))
+        self.assertEqual(len(reserve.CONFIRM_NAMES), 6)
+        with tempfile.TemporaryDirectory() as tmp:
+            phases = [
+                "confirmation-capture",
+                "confirmation",
+                "--out",
+                tmp,
+                "--gpu",
+                "/dev/dri/renderD131",
+                "--cases",
+                tmp,
+                "--variant",
+                "1017",
+                "--family",
+                "74",
+            ]
+            cmds, paths = plan(cli().parse_args(phases))
+            self.assertEqual(len(paths), len(set(paths)))
+            self.assertEqual(sum("--confirmation" in row for row in cmds), 2)
+            self.assertEqual(sum("--all-first-layers" in row for row in cmds), 6)
+            self.assertEqual(sum("--all-chunks" in row for row in cmds), 2)
+            self.assertEqual(
+                {Path(row[row.index("--inputs") + 1]).name for row in cmds if "op" in row},
+                set(reserve.CONFIRM_NAMES),
+            )
 
     def test_additional_probes(self):
         with tempfile.TemporaryDirectory() as tmp:

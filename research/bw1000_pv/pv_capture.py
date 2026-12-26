@@ -82,7 +82,7 @@ def build_audit():
             return True
 
         def next_probe(self, name):
-            assert name in ("base", "squad96", "lookup277", *reserve.NAMES)
+            assert name in ("base", "squad96", "lookup277", *reserve.NAMES, *reserve.CONFIRM_NAMES)
             self._bw_trace.clear()
             self.output_view = Path("/captured") / name
             self.output_view.mkdir(mode=0o700)
@@ -98,7 +98,7 @@ if __name__ == "pv_capture":
     Audit = build_audit()
 
 
-def extras(reserved=False):
+def extras(reserved=False, confirmation=False):
     import sys
 
     from transformers import AutoTokenizer
@@ -118,11 +118,13 @@ def extras(reserved=False):
     lookup, _, _ = stage_lookup.example(tok, 277)
     rows = {"squad96": data["squad"], "lookup277": lookup}
     if reserved:
-        rows = json.loads((CASES / "reserve.json").read_bytes())
-        reserve.check(rows)
-        for seed in reserve.SEEDS:
+        file = "confirmation.json" if confirmation else "reserve.json"
+        rows = json.loads((CASES / file).read_bytes())
+        reserve.check(rows, confirmation)
+        for seed in reserve.NEW_SEEDS if confirmation else reserve.SEEDS:
             rows["lookup" + str(seed)] = stage_lookup.example(tok, seed)[0]
-        assert len({token_hash(v) for v in rows.values()}) == len(reserve.NAMES)
+        names = reserve.CONFIRM_NAMES if confirmation else reserve.NAMES
+        assert set(rows) == set(names) and len({token_hash(v) for v in rows.values()}) == len(names)
     for prompt in rows.values():
         assert len(prompt) == 32768 and token_hash(prompt) not in proof["inputs"]
     return rows
@@ -136,6 +138,7 @@ def main():
     parser.add_argument(
         "--reserve", action="store_true", help="Six unscored prompts, eight sensitive layers"
     )
+    parser.add_argument("--confirmation", action="store_true")
     parser.add_argument("--combined", action="store_true", help="Save all three trajectories in one engine")
     parser.add_argument(
         "--front", action="store_true", help="Save only the first 8192-token QKV of each layer"
@@ -157,9 +160,10 @@ def main():
     if args.combined:
         assert not args.heldout
         prompts = {"base": inputs()[0], **extras()}
+    assert not args.confirmation or args.reserve
     if args.reserve:
         assert not args.heldout and not args.combined
-        prompts = extras(True)
+        prompts = extras(True, args.confirmation)
     assert not (args.front and args.all_chunks)
     assert (args.variant is not None) == Path("/work/proof.json").is_file()
     engine = LLM(**options)

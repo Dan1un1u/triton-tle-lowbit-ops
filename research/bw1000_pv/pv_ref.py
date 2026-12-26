@@ -12,6 +12,7 @@ from pv_stage import (
     edge_width,
     exp_mode,
     fp_control,
+    isolated,
     k_correction,
     p_levels,
     policy,
@@ -68,6 +69,7 @@ def reference(
     align=False,
     lead=0,
     headroom=1.0,
+    groups_out=None,
 ):
     q0, k0, v0 = raw
     q, qs = encode(q0)
@@ -108,7 +110,12 @@ def reference(
             first = n - 8192 + lead + 32 * int(ids[0, 0]) if ids.numel() else 65536
             if checkpoints is not None:
                 checkpoints.append(first)
-            if first < 65536:
+            if groups_out is not None:
+                assert lead and width == 128
+                ids = sorted({(lead + 32 * int(i)) // 128 for i in ids.flatten().tolist()})
+                groups_out.append(sum(1 << k for k in ids))
+                cuts.extend((h, k * 128) for k in ids)
+            elif first < 65536:
                 cuts.append((h, first // 128 * 128))
     max_log2 = torch.full((), -torch.inf, device=q.device)
     for start in range(0, 8192, 128):
@@ -122,7 +129,8 @@ def reference(
                 weights[:, :, 256 : stop - tail] = fast_weight(logit[:, :, 256 : stop - tail], mode)
         for h, cut in cuts:
             if cut < stop - tail:
-                weights[h, :, cut : stop - tail] = torch.exp2(logit[h, :, cut : stop - tail] - 16.0)
+                finish = cut + 128 if groups_out is not None else stop - tail
+                weights[h, :, cut:finish] = torch.exp2(logit[h, :, cut:finish] - 16.0)
         mass = weights.sum(-1, keepdim=True)
         max_log2 = torch.maximum(max_log2, torch.amax(mass))
         if start < lead:
@@ -135,6 +143,10 @@ def reference(
             inner = weights[:, :, left:right].contiguous().view(4, 1024, -1, width)
             peak = inner.amax(-1, keepdim=True).clamp_min_(1e-28)
             codes = (inner * (float(levels) / peak)).round_().view(4, 1024, -1)
+            if groups_out is not None:
+                for h, cut in cuts:
+                    if cut < right:
+                        codes[h, :, cut - left : cut + 128 - left] = 0
             mid = (
                 edge_sum(weights[:, :, left:right].contiguous(), offset[:, left:right], width)
                 if fp
@@ -143,6 +155,13 @@ def reference(
             for h, cut in cuts:
                 if cut < right:
                     span = slice(h, h + 1)
+                    if groups_out is not None:
+                        mid[span] += edge_sum(
+                            weights[span, :, cut : cut + 128].contiguous(),
+                            offset[span, cut : cut + 128],
+                            edge,
+                        )
+                        continue
                     mid[span] = mm_parts(
                         codes[span, :, : cut - left],
                         quant[span, left:cut],
@@ -207,6 +226,7 @@ def check(f, c):
     assert torch.equal(ready, result) and torch.isfinite(result).all()
     old = f.frozen(True).clone()
     boundaries = []
+    groups_out = [] if isolated(c.variant, f.keys) else None
     ref, control, physical, mixed, new, peak = reference(
         f.raw,
         width,
@@ -223,7 +243,11 @@ def check(f, c):
         aligned_v(c.variant),
         FRONT[c.variant] if f.keys == 8192 else 0,
         range_factor(c.variant, f.keys),
+        groups_out,
     )
+    if groups_out is not None:
+        band_words = c.prepared[-1][1032:1040].view(torch.int64).tolist()
+        assert band_words == groups_out, (band_words, groups_out)
     if boundaries:
         observed = c.prepared[-1][1028:1032].tolist()
         assert observed == boundaries, (observed, boundaries)
@@ -242,6 +266,7 @@ def check(f, c):
     return dict(
         elements=ref.numel(),
         **(dict(shift_position=boundaries) if boundaries else {}),
+        **(dict(protected_bands=groups_out) if groups_out is not None else {}),
         same_l2=distance(result, ref),
         algorithm_l2=distance(new, physical),
         scale_l2=distance(control, physical),

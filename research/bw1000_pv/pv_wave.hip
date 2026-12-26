@@ -1005,7 +1005,7 @@ __device__ __forceinline__ void consume(
     return;
 }
 
-template<int W,int X,int T,int Options,int Measure=0,int Tune=0,int Path=0,int Lead=0,int Pickup=0,bool Stripe=false>
+template<int W,int X,int T,int Options,int Measure=0,int Tune=0,int Path=0,int Lead=0,int Pickup=0,bool Stripe=false,bool Sparse=false>
 __global__ __launch_bounds__(W*64) void block127(Args a) {
     constexpr int Mode=Options&7;
     constexpr int threads=W*64, R=W*X*16, words=T*16;
@@ -1064,7 +1064,19 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     // On a shift of the V distribution, reuse the FP16 V view which is
     // already present for the causal edge. Only include *complete*, visible
     // 128-token groups. No query can select its path based on a future token.
-    if constexpr((Options&8)&&(Path&(1<<25))&&(Options&(1<<29))) {
+    // On the first chunk the raw prefix and the full centered edge view
+    // are already staged. For a visible outlier tile, elide just one INT8
+    // contribution and consume that same group in the FP16 epilogue.
+    uint64_t repaired=0;
+    if constexpr(Sparse) {
+        static_assert(Lead>0 && T==128 && Mode==7 && !Measure && !Stripe && W==4 && X==2);
+        if(!warm) {
+            const float* bits=a.meta+1032+head*2;
+            uint64_t mask=__float_as_uint(bits[0]) | (uint64_t(__float_as_uint(bits[1]))<<32);
+            // stop is exclusive, group-aligned and strictly below 8192.
+            repaired=mask&((uint64_t(1)<<(stop/128))-1);
+        }
+    } else if constexpr((Options&8)&&(Path&(1<<25))&&(Options&(1<<29))) {
         static_assert(T==128 || T==64);
         int cut=int(a.meta[1028+head])&~127;
         stop=stop<cut?stop:cut;
@@ -1144,6 +1156,23 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
         auto vd=reinterpret_cast<Vec*>(slot+(directk?0:words));
         auto ka=reinterpret_cast<const Vec*>(k+off);
         auto va=reinterpret_cast<const Vec*>(v+off*(fp_inner?2:1));
+        if constexpr(Sparse) {
+            static_assert(!prime_k && !dual && !share && ks_phase==5 && !(Tune&896));
+            if ((repaired>>(start/128))&1u) {
+                // Uniform at CTA scope. Refresh *all* lookahead operands,
+                // including KS, even for two consecutive skipped tiles.
+                #pragma unroll
+                for(int j=0;j<copies;++j) {
+                    int src=tid+j*threads+T*8;
+                    rk[j]=ka[src];
+                    rv[j]=va[src];
+                }
+                #pragma unroll
+                for(int j=0;j<T/16;++j)
+                    __builtin_memcpy(&cached[j],__builtin_assume_aligned(ks+start+T+j*16+group*4,16),16);
+                continue;
+            }
+        }
         if constexpr(cache_scale&&!ks_phase) {
             #pragma unroll
             for(int j=0;j<T/16;++j) __builtin_memcpy(&cached[j],__builtin_assume_aligned(ks+start+j*16+group*4,16),16);
@@ -1222,8 +1251,17 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     constexpr int EdgeMath=agile?40896-512-4096:0;
     constexpr bool edge_lds=(Options&268435456)!=0;
     const int protected_prefix=warm?0:256;
-    for(int t=0;t<protected_prefix+limit-stop;t+=EdgeSize) {
-        const int start=t<protected_prefix?t:stop+t-protected_prefix;
+    const int ordinary=protected_prefix+limit-stop;
+    const int extra=Sparse?128*__builtin_popcountll(repaired):0;
+    for(int t=0;t<ordinary+extra;t+=EdgeSize) {
+        int start=t<protected_prefix?t:stop+t-protected_prefix;
+        if constexpr(Sparse) {
+            static_assert(EdgeSize==128);
+            if(t>=ordinary) {
+                start=__builtin_ctzll(repaired)*128;
+                repaired&=repaired-1;
+            }
+        }
         const int pos=fp_inner?start:(t<256?t:256+start-edge0);
         auto ek=k+start*16;
         auto ev=edge+pos*32;
@@ -1330,7 +1368,7 @@ static_assert(Options==734306255 && Tune==675430482 && Path==1185035264);
 constexpr int Handoff=Path+(1<<15)+(2<<17)+(1<<19);
 static_assert(Handoff==1185854464);
 template<bool NativeMma=false,bool HardwareExp=false,int Lead=0,
-         bool Publish=false, int ScalePhase=5, int Pickup=0, int Measure=0>
+         bool Publish=false, int ScalePhase=5, int Pickup=0, int Measure=0, bool Sparse=false>
 inline void launch(Args a,hipStream_t stream) {
     constexpr int opt=NativeMma?Options&~((1<<11)|(1<<12)):Options;
     static_assert(ScalePhase>0 && ScalePhase<=7);
@@ -1341,7 +1379,7 @@ inline void launch(Args a,hipStream_t stream) {
     constexpr int waves=4, fragments=2, positions=128;
     constexpr int rows=waves*fragments*16;
     constexpr int bytes=positions*128+((Pickup&256)?4096:0);
-    block127<waves,fragments,positions,opt,Measure,tune,path,Lead,Pickup>
+    block127<waves,fragments,positions,opt,Measure,tune,path,Lead,Pickup,false,Sparse>
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
@@ -1394,11 +1432,20 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1062)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
     bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale,cycles};
+    #if PV_FAMILY == 0 || PV_FAMILY == 77
+    if(variant>=1063 && variant<=1072) {
+        if(n!=8192) bwpv::transfer::launch<false,false,0,true,5,100>(a,stream);
+        else if(variant==1069||variant==1070) bwpv::transfer::launch<false,false,2048>(a,stream);
+        else if(variant>=1071) bwpv::transfer::launch<false,false,1024,false,5,0,0,true>(a,stream);
+        else bwpv::transfer::launch<false,false,2048,false,5,0,0,true>(a,stream);
+        return hipGetLastError();
+    }
+    #endif
     #if PV_FAMILY == 0 || PV_FAMILY == 76
     if(variant>=1044 && variant<=1062) {
         if(n==8192) bwpv::transfer::stripe<2048>(a,stream,variant-1044);
@@ -1461,7 +1508,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1042: bwpv::transfer::launch<false,false,0,true,5,7140>(a,stream); break;
         case 1043: bwpv::transfer::launch<false,false,0,true,5,8164>(a,stream); break;
     #endif
-    #if PV_FAMILY == 0 || PV_FAMILY == 74 || PV_FAMILY == 76
+    #if PV_FAMILY == 0 || PV_FAMILY == 74 || PV_FAMILY == 76 || PV_FAMILY == 77
         case 1010: case 1011: case 1012: case 1013:
         case 1014: case 1015: case 1016: case 1017:
             if(n!=8192) bwpv::transfer::launch<false,false,0,true,5,100>(a,stream);

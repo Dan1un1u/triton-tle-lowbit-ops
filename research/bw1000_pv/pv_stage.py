@@ -155,7 +155,15 @@ def token_rescue(variant):
     return 827 <= variant < 9000
 
 
+def isolated(variant, n):
+    # One bit for each 128 keys of the first chunk; the other chunks still
+    # retain the existing suffix policy.  1069/1070 are suffix controls.
+    return n == 8192 and (1063 <= variant <= 1068 or variant in (1071, 1072))
+
+
 def range_factor(variant, n):
+    if n == 8192 and 1063 <= variant <= 1072:
+        return (1.25, 1.25, 1.5, 2.0, 1.5, 1.375, 1.375, 1.5, 1.375, 1.5)[variant - 1063]
     if n == 8192 and 1044 <= variant <= 1062:
         return 1.25
     # On the first chunk only, reserve headroom for previously unseen V.
@@ -165,6 +173,8 @@ def range_factor(variant, n):
 
 
 def shift_limits(variant, n=32768):
+    if n == 8192 and 1063 <= variant <= 1072:
+        return (4, 190.5) if variant in (1063, 1067, 1070) else (1, 127.5)
     if n == 8192 and (1010 <= variant <= 1017 or 1044 <= variant <= 1062):
         return (4, 190.5) if variant in (1013, 1017) else (16, 254.0)
     if n == 8192 and 1002 <= variant <= 1009:
@@ -322,6 +332,7 @@ def _combine(
     B: tl.constexpr,
     ALIGN: tl.constexpr,
     HEADROOM: tl.constexpr,
+    ISOLATED: tl.constexpr,
 ):
     d = tl.program_id(0) * 16 + tl.arange(0, 16)
     tile = tl.arange(0, B)
@@ -354,6 +365,8 @@ def _combine(
             tl.store(Meta + 1024 + tl.arange(0, 4), 65536.0)
             if GUARD == 2:
                 tl.store(Meta + 1028 + tl.arange(0, 4), 65536.0)
+                if ISOLATED:
+                    tl.store(Meta + 1032 + tl.arange(0, 8), 0.0)
     tl.store(Meta + d, step)
     center = tl.div_rn(mean, step)
     if ALIGN:
@@ -374,7 +387,13 @@ def fit(v, table, variant, n):
     assert s in (4, 12, 28, 60, 124, 252, 380) and table.shape[0] == 1 and table.shape[1] >= s + 4
     tmp = torch.empty((3 if center else 2, s, 4, 128), device=table.device, dtype=torch.float32)
     meta = torch.empty(
-        1032 if shift_limits(variant)[0] else 1028 if v_guard(variant) else (2, 4, 128),
+        1040
+        if isolated(variant, n)
+        else 1032
+        if shift_limits(variant)[0]
+        else 1028
+        if v_guard(variant)
+        else (2, 4, 128),
         device=table.device,
         dtype=torch.float32,
     )
@@ -419,6 +438,7 @@ def fit(v, table, variant, n):
         triton.next_power_of_2(s),
         aligned_v(variant),
         range_factor(variant, n),
+        isolated(variant, n),
         num_warps=(2 if s == 124 else 4),
         enable_fp_fusion=False,
     )
@@ -524,6 +544,8 @@ def _pack_dwords(
     KSo,
     VoWords,
     EdgeWords,
+    Bits,
+    ISOLATED: tl.constexpr,
     FLIP: tl.constexpr,
     MAGIC: tl.constexpr,
     GUARD: tl.constexpr,
@@ -636,6 +658,9 @@ def _pack_dwords(
         if (start >= N - 8192 + LEAD) & (start < N - TAIL):
             if (tl.sum(count, 0) >= CLIP_N) | (tl.max(high, 0) > CLIP_MAG):
                 tl.atomic_min(Meta + 1028 + head, start.to(tl.float32), sem="relaxed")
+                if ISOLATED:
+                    band = start // 128
+                    tl.atomic_or(Bits + 1032 + head * 2 + band // 32, 1 << (band % 32), sem="relaxed")
 
 
 @triton.jit
@@ -671,7 +696,13 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     assert not lead or tail == 256
     assert k.codes.shape[1:] == v.codes.shape[1:] == (64, 4, 128)
     assert k.codes.shape[0] == v.codes.shape[0] and meta.numel() == (
-        1032 if shift_limits(variant)[0] else 1028 if v_guard(variant) else 1024
+        1040
+        if isolated(variant, n)
+        else 1032
+        if shift_limits(variant)[0]
+        else 1028
+        if v_guard(variant)
+        else 1024
     )
     device = q.codes.device
     ko = torch.empty((4, n, 128), dtype=torch.int8, device=device)
@@ -699,6 +730,8 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             kso,
             vo.view(torch.int32),
             edge.view(torch.int32),
+            meta.view(torch.int32),
+            isolated(variant, n),
             bool(index & 1),
             bool(index & 2),
             v_guard(variant),

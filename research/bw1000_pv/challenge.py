@@ -11,7 +11,7 @@ from receipt import origin, read, sha
 from risk import first_layers
 
 
-def check(captures, output, prefix, variant, all_chunks=False):
+def check(captures, output, prefix, variant, all_chunks=False, confirmation=False):
     keys = numerics.ALL if all_chunks else numerics.CHUNKS
     unused, protected = [], []
 
@@ -20,7 +20,8 @@ def check(captures, output, prefix, variant, all_chunks=False):
 
     assert __debug__
     all_rows, receipts, identity = [], {}, set()
-    for name in reserve.NAMES:
+    questions = reserve.CONFIRM if confirmation else reserve.QUESTIONS
+    for name in reserve.CONFIRM_NAMES if confirmation else reserve.NAMES:
         inp = captures / name
         meta = read(inp / "inputs.json")
         assert meta["complete"] and meta["counts"] == {"kv": 192, "q": 192}
@@ -29,7 +30,7 @@ def check(captures, output, prefix, variant, all_chunks=False):
         assert meta["dispatch"]["visible_devices"] == 1
         assert "variant" not in meta and meta["saved_layers"] == list(reserve.LAYERS)
         if name.startswith("squad"):
-            assert meta["input_hash"] == reserve.QUESTIONS[int(name[5:])]
+            assert meta["input_hash"] == questions[int(name[5:])]
         audit = meta["diagnostic_only"]["audit"]
         assert not audit.get("pv") and audit["graph_replays"] == 127 and audit["frozen_output_steps"] == 128
         assert [k for k in audit["scheduled_items"] if k > 1] == [8192] * 4
@@ -109,8 +110,9 @@ if __name__ == "__main__":
     parser.add_argument("--prefix", default="challenge-")
     parser.add_argument("--variant", required=True, type=int)
     parser.add_argument("--all-chunks", action="store_true")
+    parser.add_argument("--confirmation", action="store_true")
     a = parser.parse_args()
-    result = check(a.captures, a.out.parent, a.prefix, a.variant, a.all_chunks)
+    result = check(a.captures, a.out.parent, a.prefix, a.variant, a.all_chunks, a.confirmation)
     with a.out.open("x") as f:
         json.dump(result, f, indent=2, allow_nan=False)
         f.write("\n")

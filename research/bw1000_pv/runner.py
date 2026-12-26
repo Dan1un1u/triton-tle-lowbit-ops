@@ -119,7 +119,9 @@ def launch():
         if "--reserve" in a.args:
             import reserve
 
-            reserve.check(json.loads((a.inputs / "reserve.json").read_bytes()))
+            confirm = "--confirmation" in a.args
+            file = "confirmation.json" if confirm else "reserve.json"
+            reserve.check(json.loads((a.inputs / file).read_bytes()), confirm)
     if out.exists():
         raise FileExistsError(out)
     script = REPLAY.read_text()

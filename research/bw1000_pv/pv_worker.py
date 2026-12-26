@@ -158,7 +158,7 @@ class Observer:
         ops = pack(q, k, v, table, lengths, n, tail, self.meta[layer], self.variant)
         # Retain the four head cutoffs from each fit. Avoid synchronizing
         # or adding copies to the timed forward pass.
-        if self.meta[layer].numel() == 1032:
+        if self.meta[layer].numel() in (1032, 1040):
             self.shift_marks.append(self.meta[layer])
         geometry = complete_geometry(table, lengths, offsets, n, 8192, 64, k.codes.shape[0])
         pipeline._record_feature("matrix_value_pages")
@@ -182,13 +182,25 @@ class Observer:
             # effective FP16 suffix extensions in units of 128-token tiles.
             cutoffs = torch.stack([m[1028:1032] for m in self.shift_marks]).cpu().tolist()
             tiles, counts = 0, Counter()
-            for pos, row in zip(self.hits, cutoffs):
+            for pos, row, meta in zip(self.hits, cutoffs, self.shift_marks, strict=True):
                 n, layer = pos
-                for mark in row:
+                masks = None
+                if meta.numel() == 1040:
+                    masks = [m & ((1 << 64) - 1) for m in meta[1032:1040].view(torch.int64).tolist()]
+                for head, mark in enumerate(row):
+                    if masks is not None:
+                        mask = masks[head]
+                        assert (mask != 0) == (mark < n)
+                        if mask:
+                            assert (mask & -mask).bit_length() - 1 == int(mark) // 128
                     if mark < n:
                         assert n - 8192 <= mark < n - self.mixed[pos] and mark % 32 == 0
                         counts[n] += 1
-                        tiles += (n - self.mixed[pos] - (int(mark) & ~127)) // 128
+                        tiles += (
+                            masks[head].bit_count()
+                            if masks is not None
+                            else (n - self.mixed[pos] - (int(mark) & ~127)) // 128
+                        )
             shifts = dict(shifted_heads=dict(counts), checked_heads=4 * len(self.hits), shifted_tiles=tiles)
         return dict(
             **shifts,
