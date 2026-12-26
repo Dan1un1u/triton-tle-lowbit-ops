@@ -50,7 +50,7 @@ def export(data):
         for j in range(0,48,4):
             lines.append('        '+', '.join(str(v) for v in values[j:j+4])+',')
         lines.append('    ),')
-    return '\n'.join(lines+[')',''])
+    return '\n'.join(lines+['    ((0,0,0,0),)*48,  # Negative control, same binary and staging.',')',''])
 
 
 if __name__=="__main__":

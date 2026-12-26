@@ -1,0 +1,41 @@
+// Controlled alternative to repeated FP16 V reads. Preserve the original
+// payload, including the unit column and padding, for a like-for-like test.
+#include "xpu/kernel/xtdk.h"
+#include <stdint.h>
+#include "anchored_p800_compact_causal_key512_p800_history_640_depth3.hpp"
+
+extern "C" __global__ void pv_stage_v(
+        _global_ptr_ const uint16_t* v, _global_ptr_ const float* gains,
+        _global_ptr_ float* packet, int stride, int count) {
+    if (core_id()) return;
+    __builtin_xpu_uni_sram_cfg(1,1);
+    __builtin_xpu_xsignal_mode_cfg(1);
+    __builtin_xpu_csr_set_sync_group(-1);
+    float info[12];
+    GM2LM(gains,info,sizeof(info));
+    mfence_lm();
+    const int group=cluster_id();
+    const int head=group/count;
+    const int tile=group%count;
+    if (!group) {
+        LM2GM(info,packet,sizeof(info));
+        mfence_lm();
+    }
+    if (tile>=static_cast<int>(info[head+8])) return;
+    const auto* in=v+(head*stride+(tile+1)*640)*160;
+    auto* dst=reinterpret_cast<_global_ptr_ int8_t*>(packet+32)+group*640*160;
+    int scalar;
+    __builtin_memcpy(&scalar,&info[head+4],sizeof(scalar));
+    const uint64_t from=reinterpret_cast<uint64_t>(in);
+    lock(load_engine);
+    __builtin_xpu_dma_cfg(4,1,scalar,0);
+    __builtin_xpu_dma_cfg(1,0,0,1);
+    __builtin_xpu_dma_cfg(0,from>>32,0,2);
+    __builtin_xpu_dma_cfg(0,from,320,3);
+    __builtin_xpu_dma_cfg(160,320,640,4);
+    __builtin_xpu3_dma_run(0);
+    unlock(load_engine);
+    __builtin_xpu_xfence();
+    dma_rect(store_engine,reinterpret_cast<uint64_t>(dst),0,160,640,4);
+    __builtin_xpu_xfence();
+}

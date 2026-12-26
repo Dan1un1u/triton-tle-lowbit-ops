@@ -59,12 +59,14 @@ __device__ inline void stream_codes(int tiles,int history,int history_end,int ta
         int tile=step/query_parts;
         if (!interior(tile,history)) continue;
         if (!PV_INLINE_P && step==PV_FIRST*query_parts) wait(cast_start);
-        wait(ew_to_dma);
-        // XWAIT orders SDNN issue, not scalar shared-memory loads (see sm_link).
-        if (PV_DYNAMIC) __builtin_xpu_xfence();
-        const int src=score_buffer+(step%score_slots)*packed_pitch;
+        const int src=score_address(step);
         const int live=key_length(tile,history_end,tail_live);
         for(int half=0;half<2;++half) {
+            if (!half || (PV_HALF_SIGNAL&1)) {
+                wait(ew_to_dma);
+                // XWAIT orders SDNN issue, not scalar shared-memory loads (see sm_link).
+                if (PV_DYNAMIC) __builtin_xpu_xfence();
+            }
             wait(code_space);
             float gain=PV_GAIN;
             if (PV_DYNAMIC) gain=gains[2*step+half];
@@ -107,7 +109,7 @@ __device__ inline void stage_v(_global_ptr_ const uint16_t* v,int live,bool use_
 }
 
 __device__ inline void stage_p(int step,int live,int half,int operand,bool use_int) {
-    const int src=score_buffer+(step%score_slots)*packed_pitch;
+    const int src=score_address(step);
     if (use_int && pipeline) wait(code_ready);
     wait(p_space);
     if (use_int) {

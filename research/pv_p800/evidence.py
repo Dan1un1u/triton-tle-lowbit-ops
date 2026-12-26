@@ -150,6 +150,8 @@ def natural(src):
     assert all((r["shard"],r["index"])==divmod(i,64) for i,r in enumerate(s))
     result=dict(board=board,version=x["vllm"],source=sha256(src.read_bytes()).hexdigest(),n=len(s),
                 mode=x["effective_graph_mode"],quality=quality(s))
+    if "restart_record" in x:
+        result["restart_record"]=x["restart_record"]
     if x["arm"]=="portable":
         sha=s[0]["long_history_sha256"]["32768"]
         for row in s:

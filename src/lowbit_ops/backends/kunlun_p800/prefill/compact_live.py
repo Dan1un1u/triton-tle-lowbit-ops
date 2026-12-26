@@ -61,13 +61,14 @@ def _select_repairs_vectorized(flags):
 def _capture(call, q, k, v, qs, ks, out, compute, plan):
     evidence = Path(__file__).with_name("live-tensors")
     evidence.mkdir(exist_ok=True)
+    from compact_full import key_tile
     center, inverse = compute.shift_reference
     if compute.history_symbol == "p800_compact_writeback_bank_anchor":
         center = center[:,None].expand(-1,64).contiguous()
     torch.save(
         dict(q=q.cpu(), k=k.cpu(), v=v.cpu(), qs=qs.cpu(), ks=ks.cpu(),
              output=out.cpu(), center=center.cpu(), inverse=inverse.cpu(),
-             factors=compute.compact_factor.cpu(), layer=call%48, repair_plan=plan),
+             factors=compute.compact_factor.cpu(), layer=call%48, key_tile=key_tile(k.size(1)), repair_plan=plan),
         evidence / f"tail-layer-{call}.pt",
     )
 

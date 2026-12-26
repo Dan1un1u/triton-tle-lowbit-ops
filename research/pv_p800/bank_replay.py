@@ -15,7 +15,7 @@ from pathlib import Path
 import torch
 from probe_history import setup, full, cal, SYMBOL, NATIVE, STEM, SdnnKernel, _mixed_launch, measure
 from compact_live import _select_repairs_vectorized
-from pv_features import recent_layer, COUNT, POLICY
+from pv_features import direct_heads, recent_layer, COUNT, POLICY
 from pv_caps import BY_PLAN
 from pv_repair import grouped
 
@@ -26,7 +26,11 @@ def delta(a,b):
     return [float(torch.dot(t,t)),float(torch.dot(u,u))]
 
 
-def run(path,layer,kernel,plans,clock):
+def group_delta(a,b):
+    return [delta(a[:,h*8:(h+1)*8],b[:,h*8:(h+1)*8]) for h in range(4)]
+
+
+def run(path,layer,kernel,plans,clock,tuned=False):
     s=torch.load(path,map_location="cpu",weights_only=True)
     q,k,v,qs,ks=(s[key].cuda() for key in ("q","k","v","qs","ks"))
     assert k.size(1) in (24576,32768) and q.shape==(32,8192,128)
@@ -46,7 +50,8 @@ def run(path,layer,kernel,plans,clock):
     calls={}
     result={}
     try:
-        for order,direct in [("cohort",False),("head",True)]:
+        orders=[("tuned",direct_heads(layer%48))] if tuned else [("cohort",False),("head",True)]
+        for order,direct in orders:
             cal.HEAD_ROWS=direct
             compute=full.build_compact(q,k,v,qs,ks,out,flags,SYMBOL,
                                        certified_v_gain=True,layer=layer%48,
@@ -56,7 +61,7 @@ def run(path,layer,kernel,plans,clock):
             mac(args)
             caps=hook.pop("control")
             assert len(caps)==12 and list(caps[8:].cpu().tolist())==list(BY_PLAN[POLICY-1][layer%48])
-            if direct:
+            if direct_heads(layer%48,direct):
                 assert torch.equal(args[3].cpu().flatten(),torch.arange(32*8192,dtype=torch.int32))
             variants={"fp":[0]*4}
             for idx in plans:
@@ -81,11 +86,14 @@ def run(path,layer,kernel,plans,clock):
                 assert torch.isfinite(measured).all()
                 if tag=="fp":
                     base=measured
-                    if not direct:
+                    if not direct or tuned:
                         standard=base
                 observation=dict(caps=budget,tiles=sum(len(t) for _,t in repairs),
                      windows=len(repairs),pivot=delta(measured,base),overall=delta(measured,standard),
                      low=int((status&1!=0).sum()), high=int((status&2!=0).sum()))
+                if tuned:
+                    observation["per_head"]=group_delta(measured,base)
+                    observation["direct"]=direct
                 label=order+"_"+tag
                 result[label]=observation
                 if clock:
@@ -119,6 +127,8 @@ if __name__=="__main__":
     cli.add_argument("--layers",type=int,nargs="+",default=list(range(144,192)))
     cli.add_argument("--clock",type=int,nargs="*",default=[144,146,148,162,166,191])
     cli.add_argument("--plans",type=int,nargs="+",default=[1,2,3,-2,-4,-8])
+    cli.add_argument("--tuned-order",action="store_true",
+                     help="Use the selected row layout and return four KV-head error contributions")
     args=cli.parse_args()
     setup()
     os.environ["FLAGOS_P800_PREFILL_CALIBRATION_PIPELINE"]="1"
@@ -127,5 +137,5 @@ if __name__=="__main__":
     records=dict(binary=hashlib.sha256(kernel.blob).hexdigest(),rows={})
     with torch.cuda.stream(torch.cuda.Stream()):
         for layer in args.layers:
-            records["rows"][layer]=run(args.input/f"tail-layer-{layer}.pt",layer,kernel,args.plans,layer in args.clock)
+            records["rows"][layer]=run(args.input/f"tail-layer-{layer}.pt",layer,kernel,args.plans,layer in args.clock,args.tuned_order)
             args.out.write_text(json.dumps(records,allow_nan=False))

@@ -85,6 +85,7 @@ def probe(layer, kernels):
         matrix(operands)
     call("frozen")
     stock = {}
+    control = None
     report = {}
     for name in kernels:
         print("DIAGNOSTIC_LAUNCH", layer, name)
@@ -100,10 +101,16 @@ def probe(layer, kernels):
             stock = records
             torch.save(dict(center=operands[2].cpu(), inverse=operands[3].cpu(),
                             factors=keep["factors"].cpu(), out=data), f"state-{layer}.pt")
+        checked=None
+        if os.environ.get("VERIFY_ALL_AGAINST_FIRST") and name!="frozen":
+            if control is None:
+                control={**records,"flags":bits}
+            checked={k:bool(torch.equal(v,control[k])) for k,v in {**records,"flags":bits}.items()}
+            assert all(checked.values()),(name,checked)
         checks = {key: ratio(value, stock[key]) for key, value in records.items()}
         unwritten = {key: int((keep[key].view(torch.int32).cpu()==sentinel).sum())
                      for key in ("num", "mass", "peak")}
-        report[name] = dict(before_fallback_l2=checks, unwritten=unwritten,
+        report[name] = dict(against_first=checked,before_fallback_l2=checks, unwritten=unwritten,
                             mass=stats(records["mass"]), peak=stats(records["peak"]),
                             fallback_tiles=sum(len(tiles) for _, tiles in _select_repairs_vectorized(bits)))
         print("DIAGNOSTIC_RESULT", name, checks, report[name]["fallback_tiles"], unwritten)

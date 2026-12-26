@@ -257,7 +257,17 @@ __device__ inline void qk_compact(int dst,int k_slot,int part,int live) {
 }
 
 
-constexpr int score_slots=3;
+constexpr int score_slots=(query_parts==4 ? PV_SOLO_SLOTS : 3);
+// The paired CTA uses the whole output area. In the single-stripe CTA
+// the final 80 KiB transpose can run before the remaining PV steps.
+// Leave its destination disjoint from every live score.
+constexpr int score_extra=pv_numerator+query_parts*pv_numerator_bytes+(query_parts==4 ? pv_numerator_bytes : 0);
+static_assert(score_extra+(score_slots-3)*packed_pitch<=1605632,"extra score exceeds UniSRAM");
+__device__ inline int score_address(int step) {
+    int slot=step%score_slots;
+    return score_slots==3 || slot<3 ? score_buffer+slot*packed_pitch :
+                                      score_extra+(slot-3)*packed_pitch;
+}
 constexpr int causal_keys=512;
 constexpr int prob_slots=PV_P_SLOTS==2?3:PV_P_SLOTS;
 constexpr int half_prob_bytes=64*keys*sizeof(uint16_t);
@@ -343,7 +353,7 @@ __device__ inline void compact_mask(int base,int band,int stripe,int part) {
 
 __device__ __attribute__((always_inline)) inline void prob_compact(
         int dst,int ks,int part,const int* lower,const int* upper,
-        _shared_ptr_ volatile float* gains,int step,uint32_t& seen,bool dynamic,float vg) {
+        _shared_ptr_ volatile float* gains,int step,uint32_t& seen,bool dynamic,float vg,int handoff) {
     for (int i=0;i<rows/packed_bank;++i) {
         const int offset=part*rows+i*packed_bank;
         const int group=part*(rows/packed_bank)+i;
@@ -379,6 +389,13 @@ __device__ __attribute__((always_inline)) inline void prob_compact(
             gains[2*step+i]=mult;
             if(PV_PREP==2)
                 gains[2*query_parts*53+((2*step+i)&31)]=1.f/(mult*vg);
+        }
+        if (handoff && i==0) {
+            // The other half writes disjoint SRAM and scale addresses.
+            // The whole score slot remains protected until both DS reads.
+            if (dynamic) mfence_sm();
+            __builtin_xpu_xfence();
+            signal(handoff==1 ? query_reuse : exp_done);
         }
     }
     if (dynamic) mfence_sm();
@@ -457,7 +474,7 @@ __device__ inline void issue_score(int step,int live) {
     const int tile = step / query_parts;
     if (q_part == 0) wait(k_packed);
     wait(score_space);
-    qk_compact(score_buffer+(step%score_slots)*packed_pitch,k_l1d+(tile%k_operand_slots)*keys*width,q_part,live);
+    qk_compact(score_address(step),k_l1d+(tile%k_operand_slots)*keys*width,q_part,live);
     __builtin_xpu_xfence();
     if (q_part==query_parts-1) signal(k_operand_space);
     signal(qk_done);
@@ -534,10 +551,17 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
     const int tail_live=stripe+64;
     // Every producer and consumer selects exactly the same contiguous span.
     // Read once per role; no predicate depends on scores not yet produced.
-    const float vh=PV_HEAD ? read_value_factor(value_factor+4,head) : V_GAIN;
+    const bool read_controls=PV_CONTROL_LOAD<2 || role==0 || role>=4;
+    float ctrl[12];
+    if ((PV_CONTROL_LOAD&1) && read_controls) {
+        GM2LM(value_factor,ctrl,sizeof(ctrl));
+        mfence_lm();
+    }
+    const float vh=(PV_HEAD && read_controls) ?
+        ((PV_CONTROL_LOAD&1) ? ctrl[4+head] : read_value_factor(value_factor+4,head)) : V_GAIN;
     int end_int=history_tiles;
-    if (PV_POLICY || PV_ADAPTIVE) {
-        const int cap=PV_POLICY ? static_cast<int>(read_value_factor(value_factor+8,head))
+    if ((PV_POLICY || PV_ADAPTIVE) && read_controls) {
+        const int cap=PV_POLICY ? static_cast<int>((PV_CONTROL_LOAD&1) ? ctrl[8+head] : read_value_factor(value_factor+8,head))
                                : (vh>=127.f ? 3 : (vh<12.f ? 2 : 4));
         const int stop=PV_FIRST+cap+PV_SUFFIX;
         if (stop<end_int) end_int=stop;
@@ -650,7 +674,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         float anchors[query_parts*rows];
         GM2LM(peak+block*rows,anchors,query_parts*row_bytes);
         mfence_lm();
-        const float gain=read_value_factor(value_factor,head);
+        const float gain=(PV_CONTROL_LOAD&1) ? ctrl[head] : read_value_factor(value_factor,head);
         const float rebase=gain==16.f ? 2.77258872224f : 0.f;
         constexpr int banks_per_task=query_parts*rows/packed_bank;
         int history_lower[banks_per_task], history_upper[banks_per_task];
@@ -676,7 +700,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             if (part==0) wait(compact_scale_ready);
             const int ks=k_scale_base+((step/query_parts)%slots)*k_scale_bytes;
             const int tile=step/query_parts;
-            const int dst=score_buffer+(step%score_slots)*packed_pitch;
+            const int dst=score_address(step);
             const bool causal_tile=tile>=history_tiles;
             const int live=key_length(tile,history_end,tail_live);
             if(live!=keys || causal_tile) {
@@ -688,7 +712,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
                 seen=__builtin_xpu3_ld_sd_rdout(vector_engine,0,0);
             }
             if(!PV_NO_EW || causal_tile) prob_compact(dst,ks,part,causal_tile?tail_lower:history_lower,
-                                      causal_tile?tail_upper:history_upper,gains,step,seen,PV_DYNAMIC && to_dma,vh);
+                                      causal_tile?tail_upper:history_upper,gains,step,seen,PV_DYNAMIC && to_dma,vh,causal_tile ? 0 : (PV_HALF_SIGNAL & (to_dma ? 1 : 2)));
             if(causal_tile) {
                 stop_lut_exp();
                 compact_mask(dst,task%8,stripe,part);
@@ -725,9 +749,10 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
     } else if (role == 7) {
         for (int step=0; step<query_parts*tiles; ++step) {
             const bool integer=interior(step/query_parts,end_int);
-            if (!pipeline || !integer) wait(exp_done);
             const int live=key_length(step/query_parts,history_end,tail_live);
             for (int half=0;half<2;++half) {
+                if ((!pipeline || !integer) && (!half ||
+                    ((PV_HALF_SIGNAL&2) && step/query_parts<history_tiles))) wait(exp_done);
                 stage_p(step,live,half,p_l1w+((2*step+half)%prob_slots)*half_prob_bytes,integer);
             }
             if (PV_EARLY_RELEASE && integer && step%query_parts==query_parts-1 &&
@@ -803,7 +828,17 @@ __device__ inline void qk_compact(int dst,int k_slot,int part,int live) {
 }
 
 
-constexpr int score_slots=3;
+constexpr int score_slots=(query_parts==4 ? PV_SOLO_SLOTS : 3);
+// The paired CTA uses the whole output area. In the single-stripe CTA
+// the final 80 KiB transpose can run before the remaining PV steps.
+// Leave its destination disjoint from every live score.
+constexpr int score_extra=pv_numerator+query_parts*pv_numerator_bytes+(query_parts==4 ? pv_numerator_bytes : 0);
+static_assert(score_extra+(score_slots-3)*packed_pitch<=1605632,"extra score exceeds UniSRAM");
+__device__ inline int score_address(int step) {
+    int slot=step%score_slots;
+    return score_slots==3 || slot<3 ? score_buffer+slot*packed_pitch :
+                                      score_extra+(slot-3)*packed_pitch;
+}
 constexpr int causal_keys=512;
 constexpr int prob_slots=PV_P_SLOTS;
 constexpr int half_prob_bytes=64*keys*sizeof(uint16_t);
@@ -888,7 +923,7 @@ __device__ inline void compact_mask(int base,int band,int stripe,int part) {
 
 __device__ __attribute__((always_inline)) inline void prob_compact(
         int dst,int ks,int part,const int* lower,const int* upper,
-        _shared_ptr_ volatile float* gains,int step,uint32_t& seen,bool dynamic,float vg) {
+        _shared_ptr_ volatile float* gains,int step,uint32_t& seen,bool dynamic,float vg,int handoff) {
     for (int i=0;i<rows/packed_bank;++i) {
         const int offset=part*rows+i*packed_bank;
         const int group=part*(rows/packed_bank)+i;
@@ -924,6 +959,13 @@ __device__ __attribute__((always_inline)) inline void prob_compact(
             gains[2*step+i]=mult;
             if(PV_PREP==2)
                 gains[2*query_parts*53+((2*step+i)&31)]=1.f/(mult*vg);
+        }
+        if (handoff && i==0) {
+            // The other half writes disjoint SRAM and scale addresses.
+            // The whole score slot remains protected until both DS reads.
+            if (dynamic) mfence_sm();
+            __builtin_xpu_xfence();
+            signal(handoff==1 ? query_reuse : exp_done);
         }
     }
     if (dynamic) mfence_sm();
@@ -1002,7 +1044,7 @@ __device__ inline void issue_score(int step,int live) {
     const int tile = step / query_parts;
     if (q_part == 0) wait(k_packed);
     wait(score_space);
-    qk_compact(score_buffer+(step%score_slots)*packed_pitch,k_l1d+(tile%k_operand_slots)*keys*width,q_part,live);
+    qk_compact(score_address(step),k_l1d+(tile%k_operand_slots)*keys*width,q_part,live);
     __builtin_xpu_xfence();
     if (q_part==query_parts-1) signal(k_operand_space);
     signal(qk_done);
@@ -1055,10 +1097,17 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
     constexpr int parts_per_stripe=query_parts/2;
     // Every producer and consumer selects exactly the same contiguous span.
     // Read once per role; no predicate depends on scores not yet produced.
-    const float vh=PV_HEAD ? read_value_factor(value_factor+4,head) : V_GAIN;
+    const bool read_controls=PV_CONTROL_LOAD<2 || role==0 || role>=4;
+    float ctrl[12];
+    if ((PV_CONTROL_LOAD&1) && read_controls) {
+        GM2LM(value_factor,ctrl,sizeof(ctrl));
+        mfence_lm();
+    }
+    const float vh=(PV_HEAD && read_controls) ?
+        ((PV_CONTROL_LOAD&1) ? ctrl[4+head] : read_value_factor(value_factor+4,head)) : V_GAIN;
     int end_int=history_tiles;
-    if (PV_POLICY || PV_ADAPTIVE) {
-        const int cap=PV_POLICY ? static_cast<int>(read_value_factor(value_factor+8,head))
+    if ((PV_POLICY || PV_ADAPTIVE) && read_controls) {
+        const int cap=PV_POLICY ? static_cast<int>((PV_CONTROL_LOAD&1) ? ctrl[8+head] : read_value_factor(value_factor+8,head))
                                : (vh>=127.f ? 3 : (vh<12.f ? 2 : 4));
         const int stop=PV_FIRST+cap+PV_SUFFIX;
         if (stop<end_int) end_int=stop;
@@ -1171,7 +1220,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         float anchors[query_parts*rows];
         GM2LM(peak+block*rows,anchors,query_parts*row_bytes);
         mfence_lm();
-        const float gain=read_value_factor(value_factor,head);
+        const float gain=(PV_CONTROL_LOAD&1) ? ctrl[head] : read_value_factor(value_factor,head);
         const float rebase=gain==16.f ? 2.77258872224f : 0.f;
         constexpr int banks_per_task=query_parts*rows/packed_bank;
         int history_lower[banks_per_task], history_upper[banks_per_task];
@@ -1197,7 +1246,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             if (part==0) wait(compact_scale_ready);
             const int ks=k_scale_base+((step/query_parts)%slots)*k_scale_bytes;
             const int tile=step/query_parts;
-            const int dst=score_buffer+(step%score_slots)*packed_pitch;
+            const int dst=score_address(step);
             const bool causal_tile=tile>=history_tiles;
             const bool first_stripe=part<parts_per_stripe;
             const int inactive_suffix=first_stripe?64:0;
@@ -1211,7 +1260,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
                 seen=__builtin_xpu3_ld_sd_rdout(vector_engine,0,0);
             }
             if(!PV_NO_EW || causal_tile) prob_compact(dst,ks,part,causal_tile?tail_lower:history_lower,
-                                      causal_tile?tail_upper:history_upper,gains,step,seen,PV_DYNAMIC && to_dma,vh);
+                                      causal_tile?tail_upper:history_upper,gains,step,seen,PV_DYNAMIC && to_dma,vh,causal_tile ? 0 : (PV_HALF_SIGNAL & (to_dma ? 1 : 2)));
             if(causal_tile) {
                 stop_lut_exp();
                 compact_mask(dst,first_task%8+(first_stripe?0:1),stripe+(first_stripe?0:64),part);
@@ -1260,9 +1309,10 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
     } else if (role == 7) {
         for (int step=0; step<query_parts*tiles; ++step) {
             const bool integer=interior(step/query_parts,end_int);
-            if (!pipeline || !integer) wait(exp_done);
             const int live=key_length(step/query_parts,history_end,tail_live);
             for (int half=0;half<2;++half) {
+                if ((!pipeline || !integer) && (!half ||
+                    ((PV_HALF_SIGNAL&2) && step/query_parts<history_tiles))) wait(exp_done);
                 stage_p(step,live,half,p_l1w+((2*step+half)%prob_slots)*half_prob_bytes,integer);
             }
             if (PV_EARLY_RELEASE && integer && step%query_parts==query_parts-1 &&

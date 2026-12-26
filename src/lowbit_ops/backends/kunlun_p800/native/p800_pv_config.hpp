@@ -31,3 +31,6 @@
 #define PV_ORDER_MASK 0
 #define PV_HEAD_ROWS 0
 #define PV_PAGE_GAIN 0
+#define PV_HALF_SIGNAL 0
+#define PV_CONTROL_LOAD 0
+#define PV_SOLO_SLOTS 3

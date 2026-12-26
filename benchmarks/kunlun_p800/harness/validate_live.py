@@ -8,6 +8,8 @@ def compare_compact(state):
     from pv_features import HALF_LUT, MODE, SHORT_LUT
     from pv_rounding import fast_weights
     if MODE and state["k"].shape[1] in (24576,32768):
+        # Captures prior to the key_tile field used K512 causal tiles.
+        state.setdefault("key_tile",512)
         from pv_mixed_reference import mixed_reference
         return mixed_reference(state)
     if MODE not in (0,3):

@@ -118,7 +118,8 @@ class Segments:
 
     def with_host(self):
         self.pages.replay()
-        assert int(self.known["certificate"].item())==31
+        certificate=int(self.known["certificate"].item())
+        assert certificate==31, (self.known["context"],certificate)
         self.attention.replay()
         current=_select_repairs_vectorized(self.guard.cpu())
         assert current==self.plan
@@ -146,7 +147,10 @@ def candidate(frame, tensors, ids, slots, layer):
     actual_check=cache._complete_kunlun_page_slots
     assert actual_check(slots,shape[0]*128)
     pack=pack_prefill_query_vector if short else try_prefill_query_pack
-    known={}
+    # Graph replay uses raw addresses. None of the cached projection
+    # inputs, slot indices or physical KV views can be freed after capture.
+    # Retain them until the final four-context replay and bytewise audit.
+    known={"context":ctx,"page_inputs":(tensors,ids,slots,caches)}
 
     def record_reuse(key,count):
         assert key == f"prefill_k_redundant_copy_elided_{ctx}" and count==8192
@@ -313,6 +317,7 @@ def main():
         result["aggregate"]=timing({k:[v[0][k] for v in blocks.values()] for k in blocks[32768][0]})
         for v in blocks.values():
             v[1]()
+        result["after_aggregate_audit"]=True
     if args.verify:
         for ctx, block in blocks.items():
             result["by_context"][ctx]["pytorch"]=block[-2]()
