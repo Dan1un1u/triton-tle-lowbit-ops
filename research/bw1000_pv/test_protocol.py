@@ -1070,6 +1070,36 @@ class Protocol(unittest.TestCase):
         self.assertTrue(screen["verified"] and set(ARMS) <= set(screen["args"]["variants"]))
         self.assertTrue(all(t["accuracy"][str(v)]["same_l2"] < 0.01 for t in screen["tests"] for v in ARMS))
 
+    def test_fixed_input_extremes(self):
+        from cross_sites import select, split
+        from guard_cross import SITES, selected_sites
+
+        self.assertEqual(SITES, selected_sites(None))
+        for invalid in ([], ["0:1:8192:48"], ["6:4:8192:3"], ["2:3:8000:0"], ["0:2:8192:1"] * 2):
+            with self.assertRaises(ValueError):
+                selected_sites(invalid)
+        rows = [
+            ((1, 5, 24576, 3), 0.0100, 0.006, 0),
+            ((1, 5, 24576, 1), 0.002, 0.004, 0),
+            ((0, 2, 24576, 2), 0.007, 0.008, 0),
+            ((0, 6, 24576, 2), 0.004, 0.012, 1),
+        ]
+
+        def val(t, w):
+            return dict(pv_only_l2=t, waves=w)
+
+        cases, repairs = select([(p, val(a, 0), val(b, w)) for p, a, b, w in rows])
+        self.assertEqual(cases["1:5:24576:3"], ["at_least_one_pct", "decrease"])
+        self.assertEqual(cases["1:5:24576:1"], ["increase"])
+        self.assertEqual(cases["0:2:24576:2"], ["new_max"])
+        self.assertEqual(repairs, ["0:6:24576:2"])
+        self.assertEqual(selected_sites(list(cases))[1, 5], [(24576, 1), (24576, 3)])
+        x = split(0.013, 0.004, 0.008, 0.003)
+        self.assertAlmostEqual(x["mean_local"], 0.007)
+        self.assertAlmostEqual(x["mean_input_change"], 0.003)
+        self.assertAlmostEqual(x["interaction"], 0.004)
+        self.assertAlmostEqual(split(0.003, 0.003, 0.004, 0.004)["mean_local"], 0)
+
     def test_guard_compare_threshold(self):
         import grid_compare as g
 

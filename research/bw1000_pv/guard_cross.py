@@ -14,6 +14,25 @@ KEYS = (8192, 16384, 24576, 32768)
 SITES = {(0, 20): [(32768, 0)], (2, 24): [(n, 25) for n in KEYS], (3, 57): [(8192, 33)]}
 
 
+def selected_sites(values):
+    """Validate optional sharded call sites and preserve the frozen pilot if omitted."""
+    if values is None:
+        return SITES
+    if not values:
+        raise ValueError("Supply at least one call site")
+    sites = {}
+    for raw in values:
+        s, i, n, layer = map(int, raw.split(":"))
+        key = s, i
+        if not (0 <= s < 6 and 0 <= i < 64 and n in KEYS and 0 <= layer < 48):
+            raise ValueError(f"Invalid site {raw}")
+        point = (n, layer)
+        if point in sites.setdefault(key, []):
+            raise ValueError(f"Duplicate site {raw}")
+        sites[key].append(point)
+    return {k: sorted(sites[k]) for k in sorted(sites)}
+
+
 def extension():
     import torch
     from front_error import decompose
@@ -146,9 +165,12 @@ def __getattr__(name):
     raise AttributeError(name)
 
 
-def analyze(twins, trial, proof):
+def analyze(twins, trial, proof, sites=None):
     import math
 
+    if sites is None:
+        sites = SITES
+    assert sites
     assert {x["primary"] for x in twins} == set(ARMS) and len(twins) == 2
     by_input = {}
     for group in trial["diagnostics"]:
@@ -159,20 +181,20 @@ def analyze(twins, trial, proof):
     summary = {}
     for data in twins:
         u = data["primary"]
-        assert data["complete"] and len(data["samples"]) == len(SITES)
+        assert data["complete"] and len(data["samples"]) == len(sites)
         assert all(
             data[k] == trial[k]
             for k in ("case_set", "image", "source", "op", "graph", "board", "stage", "binary", "sampling")
         )
         assert data["probe"] == twins[0]["probe"]
         assert data["op"] == proof
-        assert {(x["shard"], x["index"]) for x in data["samples"]} == set(SITES)
+        assert {(x["shard"], x["index"]) for x in data["samples"]} == set(sites)
         for group in data["samples"]:
             s, i = group["shard"], group["index"]
             ref = by_input[u, s, i]
             assert group["calls"] == 192 and group["graphs"] == 127 and not group["forced"]
             assert group["output_hash"] == ref["output_hash"] and group["input_hash"] == ref["input_hash"]
-            assert [(m["keys"], m["layer"]) for m in group["checks"]] == SITES[s, i]
+            assert [(m["keys"], m["layer"]) for m in group["checks"]] == sites[s, i]
             checks = {(q["keys"], q["layer"]): q for q in ref["checked"]}
             for m in group["checks"]:
                 n, lid = m["keys"], m["layer"]
@@ -217,7 +239,7 @@ def analyze(twins, trial, proof):
                     changed=sum(m["changed_elements"]),
                     prefixes=m["identical_prefix"],
                 )
-    assert len(summary) == 2 * sum(map(len, SITES.values()))
+    assert len(summary) == 2 * sum(map(len, sites.values()))
     return summary
 
 
@@ -237,7 +259,9 @@ def main():
 
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--primary", type=int, required=True, choices=ARMS)
+    p.add_argument("--sites", nargs="+", help="shard:index:keys:layer, chosen offline by cross_sites.py")
     a = p.parse_args()
+    sites = selected_sites(a.sites)
     launch = json.loads(Path("run.json").read_bytes())
     budget()
     options = dict(
@@ -270,7 +294,7 @@ def main():
     )
     dest = Path("guard-cross.json")
     publish(dest, info)
-    for (s, i), positions in SITES.items():
+    for (s, i), positions in sites.items():
         budget()
         entries, _ = read_inputs([s], 0)
         shard, index, item = entries[i]
