@@ -47,6 +47,7 @@ def dist(rows):
 
 def combine(paths, all_chunks=False):
     keys = ALL if all_chunks else CHUNKS
+    protected = []
     expected = {(n, l) for n in keys for l in range(48)}
     unused = []
     assert __debug__ and set(paths) == {"base", "squad96", "lookup277"}
@@ -72,6 +73,9 @@ def combine(paths, all_chunks=False):
             # Exercise even first-chunk alternatives not used by the model.
             # Never count those outputs towards the deployed-path result.
             used = t["keys"] != 8192 or t["layer"] in first_layers(v)
+            if not used:
+                assert 0 <= t["frozen124_l2"] < 0.01
+                protected.append(t["frozen124_l2"])
             (rows if used else unused).append(dict(request=name, layer=t["layer"], keys=t["keys"], **x))
         reports[name] = dict(
             sha256=hashlib.sha256(raw).hexdigest(), **dist([x for x in rows if x["request"] == name])
@@ -83,6 +87,8 @@ def combine(paths, all_chunks=False):
     out = dict(variant=v, binary=binary, stage=stage, all=all_stats, by_request=reports, by_chunk=chunks)
     if unused:
         out["excluded_first_alternatives"] = dist(unused)
+        out["frozen124_count"] = len(protected)
+        out["frozen124_max_l2"] = max(protected)
     for k in ("same_l2", "missing_l2"):
         assert all_stats["metrics"][k]["maximum"] < 0.01, k
     return out

@@ -1343,7 +1343,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (variant<932 || variant>935 || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1009)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -1373,6 +1373,14 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
             else if(variant==933) bwpv::transfer::launch<false,false,1024>(a,stream);
             else if(variant==934) bwpv::transfer::launch<false,false,2048>(a,stream);
             else bwpv::transfer::launch<false,false,4096>(a,stream);
+            break;
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 73
+        case 1002: case 1003: case 1004: case 1005:
+        case 1006: case 1007: case 1008: case 1009:
+            if(n!=8192) bwpv::transfer::launch<false,false,0,true,5,100>(a,stream);
+            else if(variant<1006) bwpv::transfer::launch<false,false,1024>(a,stream);
+            else bwpv::transfer::launch<false,false,2048>(a,stream);
             break;
     #endif
     #if PV_FAMILY == 72

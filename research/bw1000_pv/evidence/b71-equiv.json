@@ -1,0 +1,398 @@
+{
+  "binary": "ef77c08702a0792cd34b821cc2b448a101923f6795af69450778a7aed612dc34",
+  "stage": "119905def44ebbb1008814ac74fce1496e9e43a1988f80fe93af318e370db35d",
+  "args": {
+    "variants": [
+      972,
+      973,
+      974,
+      975,
+      976,
+      977,
+      978,
+      979,
+      980,
+      981,
+      982,
+      983,
+      984,
+      985,
+      986,
+      987,
+      988,
+      989,
+      990,
+      991,
+      992,
+      993,
+      994,
+      995
+    ],
+    "tail": 256,
+    "inputs": 5,
+    "burst": 2,
+    "keys": [
+      32768
+    ],
+    "layer": 47
+  },
+  "complete": true,
+  "tests": [
+    {
+      "dtype": "torch.float16",
+      "keys": 32768,
+      "layer": 47,
+      "elements": 33554432,
+      "input_changes": 4,
+      "reference": 972,
+      "results": {
+        "972": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "973": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "974": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "975": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "976": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "977": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "978": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "979": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "980": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "981": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "982": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "983": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "984": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "985": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "986": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "987": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "988": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "989": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "990": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "991": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "992": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "993": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "994": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "995": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        }
+      }
+    },
+    {
+      "dtype": "torch.bfloat16",
+      "keys": 32768,
+      "layer": 47,
+      "elements": 33554432,
+      "input_changes": 4,
+      "reference": 972,
+      "results": {
+        "972": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "973": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "974": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "975": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "976": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "977": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "978": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "979": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "980": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "981": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "982": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "983": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "984": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "985": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "986": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "987": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "988": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "989": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "990": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "991": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "992": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "993": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "994": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "995": {
+          "replays": 10,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        }
+      }
+    }
+  ]
+}

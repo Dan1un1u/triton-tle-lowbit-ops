@@ -174,6 +174,7 @@ def plan(args):
                     *keys,
                     "--layers",
                     *reserve.LAYERS,
+                    *(["--all-first-layers"] if first else []),
                     "--dtypes",
                     "bf16",
                     "--no-timing",
@@ -330,7 +331,7 @@ def main():
             ("capture", 1),
             ("heldout", 2),
             ("recapture", 3 + first),
-            ("reserve", 1 + first),
+            ("reserve", 1 + 2 * first),
             ("front", 1),
         )
         if tag in phases

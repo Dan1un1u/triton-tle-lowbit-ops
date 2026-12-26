@@ -6,7 +6,14 @@ import sys
 
 # Lead tokens use raw FP16 PV. A non-empty exclusion skips only the first
 # chunk of that layer, retaining production 124 and all its cache writes.
-FRONT = {932: 512, 933: 1024, 934: 2048, 935: 4096}
+FRONT = {
+    932: 512,
+    933: 1024,
+    934: 2048,
+    935: 4096,
+    **dict.fromkeys(range(1002, 1006), 1024),
+    **dict.fromkeys(range(1006, 1010), 2048),
+}
 FRONT_EXCLUSIONS = {}
 
 

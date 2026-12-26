@@ -109,6 +109,7 @@ def run():
         default=256,
         help="-1 BW, -2 BW wide, 0 T150, positive multiple of 128 for fixed",
     )
+    p.add_argument("--all-first-layers", action="store_true")
     p.add_argument("--layers", type=int, nargs="+", default=[47])
     p.add_argument("--keys", type=int, nargs="+", default=[32768])
     p.add_argument("--dtypes", choices=["bf16", "fp16"], nargs="+", default=["fp16"])
@@ -141,7 +142,7 @@ def run():
     report = dict(args=vars(a), binary=native.digest, stage=native.source, verified=False, tests=[])
     path = Path("op.json")
     for n in a.keys:
-        for layer in a.layers:
+        for layer in range(48) if n == 8192 and a.all_first_layers else a.layers:
             tail = width(a.tail, layer, n)
             if not tail:
                 continue
@@ -158,6 +159,12 @@ def run():
                         assert all("rejected" not in m for m in test["time"]["variants"].values())
                     from pv_ref import check
 
+                    if n == 8192:
+                        from pv_ref import check_124
+                        from risk import first_layers
+
+                        if any(layer not in first_layers(v) for v in a.variants):
+                            test["frozen124_l2"] = check_124(f)
                     test["accuracy"] = {}
                     for var in a.variants:
                         c = Candidate(f, native, tail, var)

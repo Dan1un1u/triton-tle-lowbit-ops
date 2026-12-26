@@ -167,6 +167,36 @@ def reference(
 
 
 @torch.no_grad()
+def check_124(f):
+    """Check the actually dispatched FP16-PV control of a protected first layer."""
+    from quant_attention.reference import attention_reference
+    from quant_attention.tensors import quantize_rows
+
+    assert f.keys == 8192 and f.control_var == 124
+    actual = f.frozen(True).clone()
+    assert torch.equal(actual, f.frozen(False)) and torch.isfinite(actual).all()
+    qkv = [quantize_rows(x.transpose(0, 1).unsqueeze(0).contiguous(), bits=8) for x in f.raw]
+    ref = (
+        attention_reference(
+            *qkv,
+            causal=True,
+            query_start=0,
+            pv_int8=False,
+            fp16_pv_operands=True,
+            dequantize_value=True,
+            block_keys=32,
+            output_dtype=f.q.dtype,
+        )[0]
+        .transpose(0, 1)
+        .contiguous()
+    )
+    assert ref.shape == actual.shape
+    err = distance(actual, ref)
+    assert 0 <= err < 0.01, err
+    return err
+
+
+@torch.no_grad()
 def check(f, c):
     _, x, width = policy(c.variant)
     ready = c(False).clone()
@@ -186,7 +216,7 @@ def check(f, c):
         centered_fit(c.variant),
         refit(c.variant),
         fp_control(c.variant),
-        shift_limits(c.variant),
+        shift_limits(c.variant, f.keys),
         boundaries,
         aligned_v(c.variant),
         FRONT[c.variant] if f.keys == 8192 else 0,

@@ -50,7 +50,9 @@ def build_audit():
                     assert index == trace["q"]
                     layer = index % 48
                     chunk = 1 + index // 48
-                    if (not reduced or layer in reserve.LAYERS) and (not front or chunk == 1):
+                    if (not reduced or layer in reserve.LAYERS or (all_chunks and chunk == 1)) and (
+                        not front or chunk == 1
+                    ):
                         torch.save((cpu(k), cpu(v)), self.output_view / f"kv-{chunk}-{layer}.pt")
                     trace["kv"] += 1
                 return write(k, v, *rest, **kwargs)
@@ -69,7 +71,7 @@ def build_audit():
                     )
                     assert query.shape == (8192, 32, 128)
                     if (all_chunks or ((chunk == 1) if front else (chunk > 1))) and (
-                        not reduced or lid in reserve.LAYERS
+                        not reduced or lid in reserve.LAYERS or (all_chunks and chunk == 1)
                     ):
                         torch.save(cpu(query), self.output_view / f"q-{chunk}-{lid}.pt")
                     trace["q"] += 1
@@ -172,6 +174,8 @@ def main():
     assert rpc(engine, "arm_pv_input_capture", args.reserve, args.front, args.all_chunks)
     report["all_chunks"] = args.all_chunks
     report["first_only"] = args.front
+    if args.all_chunks:
+        report["first_layers"] = list(range(48))
     report["saved_layers"] = list(reserve.LAYERS) if args.reserve else list(range(48))
     for name, prompt in prompts.items():
         if name:

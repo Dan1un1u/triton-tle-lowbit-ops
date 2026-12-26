@@ -154,7 +154,9 @@ def token_rescue(variant):
     return 827 <= variant < 9000
 
 
-def shift_limits(variant):
+def shift_limits(variant, n=32768):
+    if n == 8192 and 1002 <= variant <= 1009:
+        return ((64, 381.0), (16, 254.0), (4, 190.5), (1, 127.5))[(variant - 1002) % 4]
     # Set a local FP16 boundary when 32 tokens of a single KV head
     # contain unusually many clipped elements or an extreme departure.
     if 778 <= variant < 9000:
@@ -685,7 +687,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             bool(index & 2),
             v_guard(variant),
             full_fp,
-            *shift_limits(variant),
+            *shift_limits(variant, n),
             token_rescue(variant),
             lead,
             pair_k(variant),

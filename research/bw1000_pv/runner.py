@@ -73,6 +73,7 @@ def launch():
         choices=(
             "micro",
             "resident",
+            "front-error",
             "clocks",
             "pmc",
             "bounds",
@@ -172,6 +173,10 @@ def launch():
         assert a.capture_to
         number = 3 if "--combined" in a.args else 2 if "--heldout" in a.args else 1
         # A first-only capture keeps QKV from one chunk: 3.75 GiB per prompt.
+        # Six reserve prompts with a complete first chunk and eight sampled late layers:
+        # 6 * (3.75 + 3 * 0.625) GiB = 33.75 GiB, plus serialization overhead.
+        if "--reserve" in a.args and "--all-chunks" in a.args:
+            number = 2
         capture_space(a.capture_to, 1 if "--front" in a.args else number + int("--all-chunks" in a.args))
         a.capture_to.mkdir(mode=0o700, parents=True)
         extra += ["-v", str(a.capture_to.resolve()) + ":/captured"]
@@ -198,6 +203,7 @@ def launch():
         "survey": ["survey", "custom", "/work/survey.py"],
         "micro": ["micro", "custom", "/work/micro.py"],
         "resident": ["resident", "custom", "/work/resident.py"],
+        "front-error": ["front-error", "custom", "/work/front_error.py"],
         "expgrid": ["expgrid", "custom", "/work/exp_grid.py"],
         "centergrid": ["centergrid", "custom", "/work/center_grid.py"],
         "bounds": ["bounds", "custom", "/work/bounds.py"],

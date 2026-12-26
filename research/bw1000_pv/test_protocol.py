@@ -129,8 +129,11 @@ class Protocol(unittest.TestCase):
         exec(compile(tree, "<feature selectors>", "exec"), env)
         current = tuple(env[n](928) for n in names)
         self.assertEqual(current, ((4, 2, 128), True, 2, 128, True, True, 3, True, 2, 1, (64, 381.0), 127))
-        for variant in (930, 932, 933, 934, 935, *range(950, 996)):
+        for variant in (930, 932, 933, 934, 935, *range(950, 996), *range(1002, 1010)):
             self.assertEqual(current, tuple(env[n](variant) for n in names))
+        self.assertEqual(env["shift_limits"](1003, 8192), (16, 254.0))
+        self.assertEqual(env["shift_limits"](1009, 8192), (1, 127.5))
+        self.assertEqual(env["shift_limits"](1009, 16384), (64, 381.0))
         self.assertFalse(env["aligned_v"](929))
         self.assertEqual(env["exp_mode"](931), 0)
 
@@ -157,6 +160,10 @@ class Protocol(unittest.TestCase):
             cmds, _ = plan(cli().parse_args(steps + ["--cases", tmp]))
             self.assertEqual(sum("--reserve" in c for c in cmds), 1)
             self.assertEqual(sum("--no-timing" in c for c in cmds), 6)
+            self.assertFalse(any("--all-first-layers" in c for c in cmds))
+            more, _ = plan(cli().parse_args(steps + ["--cases", tmp, "--variant", "934", "--family", "66"]))
+            self.assertEqual(sum("--all-first-layers" in c for c in more), 6)
+            self.assertEqual(sum("--all-chunks" in c for c in more), 2)
             self.assertTrue(all("--natural" not in c for c in cmds))
 
     def test_causal_guard(self):

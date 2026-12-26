@@ -13,7 +13,11 @@ from risk import first_layers
 
 def check(captures, output, prefix, variant, all_chunks=False):
     keys = numerics.ALL if all_chunks else numerics.CHUNKS
-    unused = []
+    unused, protected = [], []
+
+    def selected(n):
+        return range(48) if n == 8192 else reserve.LAYERS
+
     assert __debug__
     all_rows, receipts, identity = [], {}, set()
     for name in reserve.NAMES:
@@ -30,8 +34,10 @@ def check(captures, output, prefix, variant, all_chunks=False):
         assert not audit.get("pv") and audit["graph_replays"] == 127 and audit["frozen_output_steps"] == 128
         assert [k for k in audit["scheduled_items"] if k > 1] == [8192] * 4
         assert bool(meta.get("all_chunks")) == all_chunks
+        if all_chunks:
+            assert meta["first_layers"] == list(range(48))
         for stem, start in (("q", 1 if all_chunks else 2), ("kv", 1)):
-            expected = {f"{stem}-{c}-{l}.pt" for c in range(start, 5) for l in reserve.LAYERS}
+            expected = {f"{stem}-{c}-{l}.pt" for c in range(start, 5) for l in selected(8192 * c)}
             assert {x.name for x in inp.glob(stem + "-*.pt")} == expected
         folder = output / (prefix + name)
         m = origin(folder)
@@ -50,7 +56,7 @@ def check(captures, output, prefix, variant, all_chunks=False):
             assert t["cache"] == {"q": [0, 0], "k": [0, 0], "v": [0, 0]}
             record = t["accuracy"][str(variant)]
             point = t["keys"], t["layer"]
-            assert point not in seen and point[0] in keys and point[1] in reserve.LAYERS
+            assert point not in seen and point[0] in keys and point[1] in selected(point[0])
             seen.add(point)
             assert record["elements"] == numerics.N and record["full_matches_ready"]
             assert record["missing_waves"] == 8192 and record["rescued_waves"] in range(8193)
@@ -58,10 +64,13 @@ def check(captures, output, prefix, variant, all_chunks=False):
                 math.isfinite(record[k]) and 0 <= record[k] < 0.01 for k in ("same_l2", "missing_l2")
             )
             deployed = point[0] != 8192 or point[1] in first_layers(variant)
+            if not deployed:
+                assert 0 <= t["frozen124_l2"] < 0.01
+                protected.append(t["frozen124_l2"])
             (rows if deployed else unused).append(
                 dict(request=name, keys=point[0], layer=point[1], **record)
             )
-        assert len(seen) == len(keys) * len(reserve.LAYERS)
+        assert seen == {(k, l) for k in keys for l in selected(k)}
         all_rows.extend(rows)
         receipts[name] = dict(
             capture=sha(inp / "inputs.json"),
@@ -81,7 +90,15 @@ def check(captures, output, prefix, variant, all_chunks=False):
         score=False,
         by_request=receipts,
         all=numerics.dist(all_rows),
-        **(dict(excluded_first_alternatives=numerics.dist(unused)) if unused else {}),
+        **(
+            dict(
+                excluded_first_alternatives=numerics.dist(unused),
+                frozen124_count=len(protected),
+                frozen124_max_l2=max(protected),
+            )
+            if unused
+            else {}
+        ),
     )
 
 

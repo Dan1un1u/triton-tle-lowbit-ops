@@ -1,0 +1,2413 @@
+{
+  "cu": 80,
+  "assembly": "8a26e54d7d0c508d5486be9688d9ab27f1c0bca9aea9b36f210ff3f5fe7559d1",
+  "measurements": [
+    {
+      "slots": 8,
+      "kernel": {
+        "codeLenInByte": 460,
+        "NumSgprs": 15,
+        "NumVgprs": 12,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 10,
+        "label": "_Z9residencyILi8EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 12,
+          "local": 0,
+          "api_cta": 8,
+          "peaks": [
+            704,
+            702,
+            703,
+            697
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 12,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 12,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 12,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 12,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 60,
+      "kernel": {
+        "codeLenInByte": 876,
+        "NumSgprs": 15,
+        "NumVgprs": 64,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 4,
+        "label": "_Z9residencyILi60EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 64,
+          "local": 0,
+          "api_cta": 8,
+          "peaks": [
+            661,
+            668,
+            666,
+            671
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 64,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 64,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 64,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 64,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 78,
+      "kernel": {
+        "codeLenInByte": 1020,
+        "NumSgprs": 15,
+        "NumVgprs": 82,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 3,
+        "label": "_Z9residencyILi78EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 82,
+          "local": 0,
+          "api_cta": 8,
+          "peaks": [
+            704,
+            703,
+            703,
+            703
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 82,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 82,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 82,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 82,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 90,
+      "kernel": {
+        "codeLenInByte": 1116,
+        "NumSgprs": 15,
+        "NumVgprs": 94,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 2,
+        "label": "_Z9residencyILi90EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 94,
+          "local": 0,
+          "api_cta": 8,
+          "peaks": [
+            640,
+            640,
+            640,
+            640
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 94,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 94,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 94,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 94,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 100,
+      "kernel": {
+        "codeLenInByte": 1196,
+        "NumSgprs": 15,
+        "NumVgprs": 104,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 2,
+        "label": "_Z9residencyILi100EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 104,
+          "local": 0,
+          "api_cta": 7,
+          "peaks": [
+            560,
+            560,
+            560,
+            560
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 104,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 104,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 104,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 104,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 112,
+      "kernel": {
+        "codeLenInByte": 1292,
+        "NumSgprs": 15,
+        "NumVgprs": 116,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 2,
+        "label": "_Z9residencyILi112EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 116,
+          "local": 0,
+          "api_cta": 6,
+          "peaks": [
+            480,
+            480,
+            480,
+            480
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 116,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 116,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 116,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 116,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 118,
+      "kernel": {
+        "codeLenInByte": 1340,
+        "NumSgprs": 15,
+        "NumVgprs": 122,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 2,
+        "label": "_Z9residencyILi118EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 122,
+          "local": 0,
+          "api_cta": 6,
+          "peaks": [
+            480,
+            480,
+            480,
+            480
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 122,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 122,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 122,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 122,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 124,
+      "kernel": {
+        "codeLenInByte": 1388,
+        "NumSgprs": 15,
+        "NumVgprs": 128,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 2,
+        "label": "_Z9residencyILi124EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 128,
+          "local": 0,
+          "api_cta": 6,
+          "peaks": [
+            480,
+            480,
+            480,
+            480
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 128,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 128,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 128,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 128,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 128,
+      "kernel": {
+        "codeLenInByte": 1420,
+        "NumSgprs": 15,
+        "NumVgprs": 132,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi128EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 132,
+          "local": 0,
+          "api_cta": 5,
+          "peaks": [
+            400,
+            400,
+            400,
+            400
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 132,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 132,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 132,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 132,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 136,
+      "kernel": {
+        "codeLenInByte": 1484,
+        "NumSgprs": 15,
+        "NumVgprs": 140,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi136EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 140,
+          "local": 0,
+          "api_cta": 5,
+          "peaks": [
+            400,
+            400,
+            400,
+            400
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 140,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 140,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 140,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 140,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 144,
+      "kernel": {
+        "codeLenInByte": 1548,
+        "NumSgprs": 15,
+        "NumVgprs": 148,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi144EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 148,
+          "local": 0,
+          "api_cta": 5,
+          "peaks": [
+            400,
+            400,
+            400,
+            400
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 148,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 148,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 148,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 148,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 150,
+      "kernel": {
+        "codeLenInByte": 1596,
+        "NumSgprs": 15,
+        "NumVgprs": 154,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi150EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 154,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 154,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 154,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 154,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 154,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 158,
+      "kernel": {
+        "codeLenInByte": 1660,
+        "NumSgprs": 15,
+        "NumVgprs": 162,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi158EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 162,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 162,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 162,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 162,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 162,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 164,
+      "kernel": {
+        "codeLenInByte": 1708,
+        "NumSgprs": 15,
+        "NumVgprs": 168,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi164EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 168,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 168,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 168,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 168,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 168,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 174,
+      "kernel": {
+        "codeLenInByte": 1788,
+        "NumSgprs": 15,
+        "NumVgprs": 178,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi174EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 178,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 178,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 178,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 178,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 178,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 180,
+      "kernel": {
+        "codeLenInByte": 1836,
+        "NumSgprs": 15,
+        "NumVgprs": 184,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi180EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 184,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 184,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 184,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 184,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 184,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 184,
+      "kernel": {
+        "codeLenInByte": 1868,
+        "NumSgprs": 15,
+        "NumVgprs": 188,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi184EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 188,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 188,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 188,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 188,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 188,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 188,
+      "kernel": {
+        "codeLenInByte": 1900,
+        "NumSgprs": 15,
+        "NumVgprs": 192,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi188EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 192,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 192,
+          "local": 0,
+          "api_cta": 4,
+          "peaks": [
+            320,
+            320,
+            320,
+            320
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 192,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 192,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 192,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 190,
+      "kernel": {
+        "codeLenInByte": 1916,
+        "NumSgprs": 15,
+        "NumVgprs": 194,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi190EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 194,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 194,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 194,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 194,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 194,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 192,
+      "kernel": {
+        "codeLenInByte": 1932,
+        "NumSgprs": 15,
+        "NumVgprs": 196,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi192EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 196,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 196,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 196,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 196,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 196,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 194,
+      "kernel": {
+        "codeLenInByte": 1948,
+        "NumSgprs": 15,
+        "NumVgprs": 198,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi194EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 198,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 198,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 198,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 198,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 198,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 198,
+      "kernel": {
+        "codeLenInByte": 1980,
+        "NumSgprs": 15,
+        "NumVgprs": 202,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi198EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 202,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 202,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 202,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 202,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 202,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 202,
+      "kernel": {
+        "codeLenInByte": 2012,
+        "NumSgprs": 15,
+        "NumVgprs": 206,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi202EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 206,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 206,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 206,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 206,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 206,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 206,
+      "kernel": {
+        "codeLenInByte": 2044,
+        "NumSgprs": 15,
+        "NumVgprs": 210,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi206EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 210,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 210,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 210,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 210,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 210,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 214,
+      "kernel": {
+        "codeLenInByte": 2108,
+        "NumSgprs": 15,
+        "NumVgprs": 218,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi214EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 218,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 218,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 218,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 218,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 218,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 220,
+      "kernel": {
+        "codeLenInByte": 2156,
+        "NumSgprs": 15,
+        "NumVgprs": 224,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi220EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 224,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 224,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 224,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 224,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 224,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 230,
+      "kernel": {
+        "codeLenInByte": 2236,
+        "NumSgprs": 15,
+        "NumVgprs": 234,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi230EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 234,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 234,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 234,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 234,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 234,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 238,
+      "kernel": {
+        "codeLenInByte": 2300,
+        "NumSgprs": 15,
+        "NumVgprs": 242,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi238EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 242,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 242,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 242,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 242,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 242,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    },
+    {
+      "slots": 246,
+      "kernel": {
+        "codeLenInByte": 2364,
+        "NumSgprs": 15,
+        "NumVgprs": 250,
+        "ScratchSize": 0,
+        "LDSByteSize": 0,
+        "Occupancy": 1,
+        "label": "_Z9residencyILi246EEvPj",
+        "mmac": {},
+        "lds_read": 0,
+        "lds_write": 0,
+        "barriers": 2,
+        "waitcnt": 8,
+        "global_load": 0,
+        "v_perm": 0,
+        "bpermute": 0,
+        "exponential": 0
+      },
+      "sweep": [
+        {
+          "bytes": 0,
+          "registers": 250,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 16384,
+          "registers": 250,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21504,
+          "registers": 250,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            240,
+            240,
+            240,
+            240
+          ]
+        },
+        {
+          "bytes": 21760,
+          "registers": 250,
+          "local": 0,
+          "api_cta": 3,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        },
+        {
+          "bytes": 32768,
+          "registers": 250,
+          "local": 0,
+          "api_cta": 2,
+          "peaks": [
+            160,
+            160,
+            160,
+            160
+          ]
+        }
+      ]
+    }
+  ]
+}
