@@ -14,7 +14,7 @@ REQUESTS = 24
 
 
 def example(tok, i):
-    if not 0 <= i < 280:
+    if not 0 <= i < 376:
         raise ValueError(i)
     rng = random.Random(81934062 + i)
     values = rng.sample(range(100000, 1000000), 3000)

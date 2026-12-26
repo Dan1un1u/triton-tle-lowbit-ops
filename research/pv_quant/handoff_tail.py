@@ -1,15 +1,16 @@
 """Use the model's actual dynamic KV writer and full_block127 dispatch on captured data."""
+
 import json
 import sys
 from statistics import median
 from types import SimpleNamespace
 
 import torch
+from qwen3_int8.t150_prefill_attention import TransposedValuePages, write_prefill_kv
 
+import pv_runtime as rt
 from head import Replay, once
 from pv_policy import CONTEXTS, PLANS, resolve
-import pv_runtime as rt
-from qwen3_int8.t150_prefill_attention import TransposedValuePages, write_prefill_kv
 from verify_online import reference
 
 
@@ -34,7 +35,7 @@ def replay(rank, layer, repeats):
     for j, ctx in enumerate(CONTEXTS):
         d = Replay(ctx, rank, layer).d if ctx != n else o.d
         key, val = [d[x].cuda().bfloat16() for x in ("raw_k", "projected")]
-        chunk = slots[j*8192:(j+1)*8192]
+        chunk = slots[j * 8192 : (j + 1) * 8192]
         assert write_prefill_kv(key, val, chunk, k, v)
     for src, cap in zip((kc, vc, ks, vs), o.raw):
         assert torch.equal(src[phys], cap)
@@ -42,17 +43,29 @@ def replay(rank, layer, repeats):
 
     def run(query, resources=None):
         rt.CALLS[n] = layer
-        result = rt.dispatch(query, k, v, table, context=n, scale=o.d["scale"], out=y,
-                             source_layer=f"model.layers.{layer}.self_attn",
-                             query_load="grouped", block_queries=512, keys_per_split=n,
-                             dequantize_value=True, stage_kv=True, tile_fallback=True,
-                             resources=resources)
+        result = rt.dispatch(
+            query,
+            k,
+            v,
+            table,
+            context=n,
+            scale=o.d["scale"],
+            out=y,
+            source_layer=f"model.layers.{layer}.self_attn",
+            query_load="grouped",
+            block_queries=512,
+            keys_per_split=n,
+            dequantize_value=True,
+            stage_kv=True,
+            tile_fallback=True,
+            resources=resources,
+        )
         assert result is y
 
     res = {}
     run(q, res)
     assert res["tile_domain_check"]["rerun_tiles"] == 0
-    dynamic = (o.raw[1].float() * o.raw[3].transpose(1, 2)[:, :, None, :])
+    dynamic = o.raw[1].float() * o.raw[3].transpose(1, 2)[:, :, None, :]
     dynamic = dynamic.permute(0, 3, 1, 2).reshape(n, 2, 128)
     prefix = dynamic[256:8192]
     step = prefix.abs().amax(0).clamp_min(1e-5) * (1.0 / 127.0)
@@ -60,7 +73,9 @@ def replay(rank, layer, repeats):
     meta = rt.BLOCK_META[layer]
     torch.testing.assert_close(meta[0], step)
     torch.testing.assert_close(meta[1], center, rtol=1e-5, atol=1e-4)
-    ref, _ = reference(o, PLANS[tier], static_v=(dynamic / step, step, center), recode=True)
+    ref, _ = reference(
+        o, PLANS[tier], static_v=(dynamic / step, step, center), recode=True
+    )
     expected = y.clone()
     l2 = float((y.float() - ref).norm() / ref.norm())
     assert l2 < 0.01, l2
@@ -78,8 +93,15 @@ def replay(rank, layer, repeats):
     assert torch.equal(y, expected)
     ms = [once(graph) for _ in range(repeats)]
     key_name = f"full_block127_{n}_{y.dtype}_{tier}"
-    return dict(rank=rank, layer=layer, l2=l2, kernel=key_name,
-                compiled=rt.OBJECTS[key_name], median_ms=median(ms), samples_ms=ms)
+    return {
+        "rank": rank,
+        "layer": layer,
+        "l2": l2,
+        "kernel": key_name,
+        "compiled": rt.OBJECTS[key_name],
+        "median_ms": median(ms),
+        "samples_ms": ms,
+    }
 
 
 if __name__ == "__main__":
@@ -88,4 +110,8 @@ if __name__ == "__main__":
     torch.backends.cuda.matmul.allow_tf32 = False
     with torch.cuda.stream(torch.cuda.Stream()):
         for pair in sys.argv[2:]:
-            print("TAIL", json.dumps(replay(*map(int, pair.split(",")), int(sys.argv[1]))), flush=True)
+            print(
+                "TAIL",
+                json.dumps(replay(*map(int, pair.split(",")), int(sys.argv[1]))),
+                flush=True,
+            )
