@@ -4,7 +4,7 @@
 
 单张 BW1000，Qwen3-30B-A3B-Instruct-2507，TP=1，并发 1，输入 32,768，输出 128，8,192 分块。vLLM 保持 `FULL_DECODE_ONLY`，每次请求重放原 Decode 图 127 次。独立算子使用设备图计时。整模的浮点参照为官方 AITER BF16，尾块的正式单算子参照为同卡厂商 FP16。
 
-[1017 四组自然生成、复测与单算子](TABLES.md) · [928 保留首块的对照](TABLES-928.md) · [真实层级验证方法](TRAJECTORY.md) · [离线检查](review.py)
+[1091 硬件指数](TABLES-1091.md) · [1017 原调度](TABLES.md) · [928 保留首块的对照](TABLES-928.md) · [真实层级验证方法](TRAJECTORY.md) · [离线检查](review.py)
 
 ## 从哪里看起
 
