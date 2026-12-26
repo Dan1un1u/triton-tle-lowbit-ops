@@ -15,7 +15,10 @@ def trace_events(pid):
     for index, phase in enumerate(phases):
         start = index * 1000
         yield dict(ph="X", ts=start, dur=900, name="P800_TIMELINE_PORTABLE_" + phase)
-        yield dict(ph="X", ts=start + 10, dur=550, name="attention", pid=pid, cat="cluster")
+        # A launch named exactly like the P2 marker must remain a kernel.
+        duplicate = "P800_TIMELINE_PORTABLE_P2"
+        yield dict(ph="X", ts=start + 3, dur=3, name=duplicate, pid=100, cat="TaskSystemKernel")
+        yield dict(ph="X", ts=start + 10, dur=550, name=duplicate if index==1 else "attention", pid=pid, cat="cluster")
         yield dict(ph="X", ts=start + 15, dur=5, name="other", pid="XPU1 HW(0000:2e:00.0)", cat="cluster")
         if phase.startswith("P"):
             for layer in range(48):
@@ -45,6 +48,8 @@ class P800ProfileTrackTest(unittest.TestCase):
                 self.assertEqual(scopes["hardware_track"], pid)
                 self.assertEqual(phases["traced_kernel_counts"], {"cluster": 131})
                 self.assertEqual(phases["phases"]["D"]["launched"], 127)
+                self.assertEqual(phases["phases"]["P2"]["kernels"][0]["kernel"], "__unresolved_range_alias__")
+                self.assertEqual(phases["phases"]["P2"]["busy_ms"], 0.55)
                 for scope in SCOPES:
                     self.assertEqual(scopes["summary"][scope]["n"], 192)
                     self.assertGreater(scopes["summary"][scope]["recorded_device_overlap_ms"], 0)

@@ -1,0 +1,456 @@
+{
+  "24": {
+    "board": "16dbaad9188e",
+    "binary": "d7022af7b6166cb1ec7d3f99f42dd3ef1e5423756f3beead6dcc2bfd1b925d68",
+    "policy": 24,
+    "graph_replays": 127,
+    "request_sha": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+    "tracks": {
+      "cluster": 438497,
+      "sdnn": 222846,
+      "async_dma": 2192
+    },
+    "phases": {
+      "P1": {
+        "marked_ms": 492.349173828125,
+        "busy_ms": 453.24421875,
+        "summed_kernel_ms": 453.24421875,
+        "launched": 3496,
+        "main": {
+          "n": 48,
+          "ms": 117.51090624999996
+        },
+        "read_pages": {
+          "n": 48,
+          "ms": 4.5100644531250005
+        },
+        "calibration": {
+          "n": 0,
+          "ms": 0
+        },
+        "repair": {
+          "n": 12,
+          "ms": 2.574759765625
+        },
+        "decode_attention": {
+          "n": 0,
+          "ms": 0
+        },
+        "ambiguous": {
+          "n": 0,
+          "ms": 0
+        }
+      },
+      "P2": {
+        "marked_ms": 670.1756103515625,
+        "busy_ms": 631.866259765625,
+        "summed_kernel_ms": 631.8662597656252,
+        "launched": 3531,
+        "main": {
+          "n": 48,
+          "ms": 295.7037421875
+        },
+        "read_pages": {
+          "n": 48,
+          "ms": 7.4340732421875
+        },
+        "calibration": {
+          "n": 0,
+          "ms": 0
+        },
+        "repair": {
+          "n": 10,
+          "ms": 1.134771484375
+        },
+        "decode_attention": {
+          "n": 0,
+          "ms": 0
+        },
+        "ambiguous": {
+          "n": 0,
+          "ms": 0
+        }
+      },
+      "P3": {
+        "marked_ms": 851.00647265625,
+        "busy_ms": 805.626638671875,
+        "summed_kernel_ms": 805.6266386718752,
+        "launched": 3120,
+        "main": {
+          "n": 96,
+          "ms": 471.2996806640624
+        },
+        "read_pages": {
+          "n": 48,
+          "ms": 10.536225585937501
+        },
+        "calibration": {
+          "n": 48,
+          "ms": 19.42232910156249
+        },
+        "repair": {
+          "n": 8,
+          "ms": 0.9276318359375001
+        },
+        "decode_attention": {
+          "n": 0,
+          "ms": 0
+        },
+        "ambiguous": {
+          "n": 0,
+          "ms": 0
+        }
+      },
+      "P4": {
+        "marked_ms": 1033.048650390625,
+        "busy_ms": 985.048255859375,
+        "summed_kernel_ms": 985.048255859375,
+        "launched": 3118,
+        "main": {
+          "n": 96,
+          "ms": 646.8857070312501
+        },
+        "read_pages": {
+          "n": 48,
+          "ms": 13.924553710937502
+        },
+        "calibration": {
+          "n": 48,
+          "ms": 19.427333984374986
+        },
+        "repair": {
+          "n": 8,
+          "ms": 1.181806640625
+        },
+        "decode_attention": {
+          "n": 0,
+          "ms": 0
+        },
+        "ambiguous": {
+          "n": 0,
+          "ms": 0
+        }
+      },
+      "D": {
+        "marked_ms": 1377.4011787109373,
+        "busy_ms": 1289.366693359375,
+        "summed_kernel_ms": 1289.36669335941,
+        "launched": 108097,
+        "main": {
+          "n": 0,
+          "ms": 0
+        },
+        "read_pages": {
+          "n": 0,
+          "ms": 0
+        },
+        "calibration": {
+          "n": 0,
+          "ms": 0
+        },
+        "repair": {
+          "n": 0,
+          "ms": 0
+        },
+        "decode_attention": {
+          "n": 24384,
+          "ms": 451.27095898438296
+        },
+        "ambiguous": {
+          "n": 0,
+          "ms": 0
+        }
+      }
+    },
+    "scope": {
+      "BOUNDED_ROUTES_SUBMIT": {
+        "n": 192,
+        "host_scope_ms": 19.3020205078125,
+        "recorded_device_overlap_ms": 14.3493486328125,
+        "device_uncovered_ms": 4.952671875,
+        "median_scope_us": 99.91015625
+      },
+      "COMPACT_COMPUTE_SUBMIT": {
+        "n": 192,
+        "host_scope_ms": 102.55590625,
+        "recorded_device_overlap_ms": 96.974072265625,
+        "device_uncovered_ms": 5.581833984375,
+        "median_scope_us": 529.86669921875
+      },
+      "RANGE_FLAGS_READ": {
+        "n": 192,
+        "host_scope_ms": 1600.1700712890624,
+        "recorded_device_overlap_ms": 1591.6079755859375,
+        "device_uncovered_ms": 8.562095703125,
+        "median_scope_us": 8527.27880859375
+      },
+      "REPAIR_PLAN": {
+        "n": 192,
+        "host_scope_ms": 10.3002646484375,
+        "recorded_device_overlap_ms": 0.0,
+        "device_uncovered_ms": 10.3002646484375,
+        "median_scope_us": 51.8701171875
+      },
+      "REPAIR_SUBMIT": {
+        "n": 13,
+        "host_scope_ms": 8.514912109375,
+        "recorded_device_overlap_ms": 4.3350859375,
+        "device_uncovered_ms": 4.179826171875,
+        "median_scope_us": 531.6611328125
+      },
+      "ROUTE_GATHER_SUBMIT": {
+        "n": 192,
+        "host_scope_ms": 7.8791875,
+        "recorded_device_overlap_ms": 5.4855546875,
+        "device_uncovered_ms": 2.3936328125,
+        "median_scope_us": 40.490234375
+      },
+      "SCALE_CHECK_READ": {
+        "n": 192,
+        "host_scope_ms": 635.7260341796875,
+        "recorded_device_overlap_ms": 628.5255166015625,
+        "device_uncovered_ms": 7.200517578125,
+        "median_scope_us": 3371.7138671875
+      },
+      "SCALE_CHECK_SUBMIT": {
+        "n": 192,
+        "host_scope_ms": 21.182453125,
+        "recorded_device_overlap_ms": 21.1009755859375,
+        "device_uncovered_ms": 0.0814775390625,
+        "median_scope_us": 109.83984375
+      }
+    },
+    "report_sha": {
+      "split-decode-route-scope-profile.json": "e75a91813ea79899e1965f276545b1c2ce551b783cc2d7a0eebcfdaccb3e123d",
+      "profile-phases.json": "4791f00dafa769d008eb71c7971277c8f13ebe607163442bf7ec2ef68d9297f6",
+      "scope-phases.json": "54765ca8bca65e53bf2016fb1122da821d80098f62d139ca5f9aa3c10ac79cf2"
+    }
+  },
+  "26": {
+    "board": "16dbaad9188e",
+    "binary": "d7022af7b6166cb1ec7d3f99f42dd3ef1e5423756f3beead6dcc2bfd1b925d68",
+    "policy": 26,
+    "graph_replays": 127,
+    "request_sha": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+    "tracks": {
+      "cluster": 438567,
+      "sdnn": 222851,
+      "async_dma": 2192
+    },
+    "phases": {
+      "P1": {
+        "marked_ms": 505.55473046875,
+        "busy_ms": 453.315251953125,
+        "summed_kernel_ms": 453.3152519531249,
+        "launched": 3496,
+        "main": {
+          "n": 48,
+          "ms": 117.51591210937498
+        },
+        "read_pages": {
+          "n": 48,
+          "ms": 4.537083007812501
+        },
+        "calibration": {
+          "n": 0,
+          "ms": 0
+        },
+        "repair": {
+          "n": 12,
+          "ms": 2.6247958984375
+        },
+        "decode_attention": {
+          "n": 0,
+          "ms": 0
+        },
+        "ambiguous": {
+          "n": 48,
+          "ms": 14.903212890624996
+        }
+      },
+      "P2": {
+        "marked_ms": 684.3889580078124,
+        "busy_ms": 631.778203125,
+        "summed_kernel_ms": 631.778203125,
+        "launched": 3531,
+        "main": {
+          "n": 48,
+          "ms": 295.70974414062493
+        },
+        "read_pages": {
+          "n": 48,
+          "ms": 7.434072265625
+        },
+        "calibration": {
+          "n": 0,
+          "ms": 0
+        },
+        "repair": {
+          "n": 10,
+          "ms": 1.1177607421875
+        },
+        "decode_attention": {
+          "n": 0,
+          "ms": 0
+        },
+        "ambiguous": {
+          "n": 48,
+          "ms": 11.020544921874995
+        }
+      },
+      "P3": {
+        "marked_ms": 846.7366318359375,
+        "busy_ms": 801.403712890625,
+        "summed_kernel_ms": 801.4037128906248,
+        "launched": 3146,
+        "main": {
+          "n": 96,
+          "ms": 466.8996630859374
+        },
+        "read_pages": {
+          "n": 48,
+          "ms": 10.54123046875
+        },
+        "calibration": {
+          "n": 48,
+          "ms": 19.42933593749999
+        },
+        "repair": {
+          "n": 12,
+          "ms": 0.960650390625
+        },
+        "decode_attention": {
+          "n": 0,
+          "ms": 0
+        },
+        "ambiguous": {
+          "n": 0,
+          "ms": 0
+        }
+      },
+      "P4": {
+        "marked_ms": 1023.9656259765625,
+        "busy_ms": 977.5580947265624,
+        "summed_kernel_ms": 977.5580947265622,
+        "launched": 3107,
+        "main": {
+          "n": 96,
+          "ms": 639.122345703125
+        },
+        "read_pages": {
+          "n": 48,
+          "ms": 13.916547851562502
+        },
+        "calibration": {
+          "n": 48,
+          "ms": 19.428334960937487
+        },
+        "repair": {
+          "n": 6,
+          "ms": 1.3349150390625
+        },
+        "decode_attention": {
+          "n": 0,
+          "ms": 0
+        },
+        "ambiguous": {
+          "n": 0,
+          "ms": 0
+        }
+      },
+      "D": {
+        "marked_ms": 1377.2254384765627,
+        "busy_ms": 1289.8231064453125,
+        "summed_kernel_ms": 1289.8231064453455,
+        "launched": 108097,
+        "main": {
+          "n": 0,
+          "ms": 0
+        },
+        "read_pages": {
+          "n": 0,
+          "ms": 0
+        },
+        "calibration": {
+          "n": 0,
+          "ms": 0
+        },
+        "repair": {
+          "n": 0,
+          "ms": 0
+        },
+        "decode_attention": {
+          "n": 24384,
+          "ms": 451.00339941407003
+        },
+        "ambiguous": {
+          "n": 0,
+          "ms": 0
+        }
+      }
+    },
+    "scope": {
+      "BOUNDED_ROUTES_SUBMIT": {
+        "n": 192,
+        "host_scope_ms": 20.1853427734375,
+        "recorded_device_overlap_ms": 9.9958330078125,
+        "device_uncovered_ms": 10.189509765625,
+        "median_scope_us": 104.21484375
+      },
+      "COMPACT_COMPUTE_SUBMIT": {
+        "n": 192,
+        "host_scope_ms": 108.4544794921875,
+        "recorded_device_overlap_ms": 102.405763671875,
+        "device_uncovered_ms": 6.0487158203125,
+        "median_scope_us": 559.01708984375
+      },
+      "RANGE_FLAGS_READ": {
+        "n": 192,
+        "host_scope_ms": 1583.0067197265626,
+        "recorded_device_overlap_ms": 1573.7518564453126,
+        "device_uncovered_ms": 9.25486328125,
+        "median_scope_us": 8328.71337890625
+      },
+      "REPAIR_PLAN": {
+        "n": 192,
+        "host_scope_ms": 11.534470703125,
+        "recorded_device_overlap_ms": 0.0,
+        "device_uncovered_ms": 11.534470703125,
+        "median_scope_us": 56.53466796875
+      },
+      "REPAIR_SUBMIT": {
+        "n": 15,
+        "host_scope_ms": 9.8645888671875,
+        "recorded_device_overlap_ms": 4.3248623046875,
+        "device_uncovered_ms": 5.5397265625,
+        "median_scope_us": 531.6123046875
+      },
+      "ROUTE_GATHER_SUBMIT": {
+        "n": 192,
+        "host_scope_ms": 8.066423828125,
+        "recorded_device_overlap_ms": 4.342783203125,
+        "device_uncovered_ms": 3.723640625,
+        "median_scope_us": 40.8203125
+      },
+      "SCALE_CHECK_READ": {
+        "n": 192,
+        "host_scope_ms": 619.8614755859375,
+        "recorded_device_overlap_ms": 612.1449775390626,
+        "device_uncovered_ms": 7.716498046875,
+        "median_scope_us": 3314.50390625
+      },
+      "SCALE_CHECK_SUBMIT": {
+        "n": 192,
+        "host_scope_ms": 22.131765625,
+        "recorded_device_overlap_ms": 22.0472421875,
+        "device_uncovered_ms": 0.0845234375,
+        "median_scope_us": 114.3095703125
+      }
+    },
+    "report_sha": {
+      "split-decode-route-scope-profile.json": "3c71c11bb440e6a518aa7ea43659c5781f498d469014a3b178d11ba1ea767171",
+      "profile-phases.json": "04c9dae94708a0daa34d080bad165b4ae14230479dcd3f06c8279b9a8b0fe287",
+      "scope-phases.json": "00e6885072f4ac37c0babab37e4db6821a2df3de21edf945e8d8dc660ba094f7"
+    }
+  }
+}

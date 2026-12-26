@@ -74,8 +74,34 @@ class P800ReplayComparisonTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "graph replay count"):
             self.compare(wrong_replays)
 
+    def test_historical_fixture_cannot_prove_physical_layouts(self):
+        self.custom.pop("layout_proof", None)
+        with self.assertRaises(KeyError):
+            SUMMARY.summarize(self.custom, 9)
+
+    @staticmethod
+    def mock_layouts():
+        # Synthetic unit-test inputs only. Keep the immutable original
+        # handoff JSON unchanged and require fresh layouts in real runs.
+        rows = {"stock": [], "candidate": []}
+        for i in range(4):
+            key = sha256(f"test-order-{i}".encode()).hexdigest()
+            common = dict(slot=i, pages=257, page_order_sha256=key)
+            rows["stock"].append(dict(**common, logits=dict(
+                rows=128, full_logits_sha256=sha256(f"test-logits-{i}".encode()).hexdigest())))
+            rows["candidate"].append(dict(**common, routes=dict(calls=192, checks=192),
+                logits=dict(rows=128, max_relative_l2=0, different_logit_rows=0, different_argmax_rows=[])))
+        return rows
+
+    def test_rejects_mismatched_physical_layout(self):
+        self.custom["layout_proof"] = self.mock_layouts()
+        self.custom["layout_proof"]["candidate"][2]["page_order_sha256"] = "f" * 64
+        with self.assertRaises(AssertionError):
+            SUMMARY.summarize(self.custom, 9)
+
     def test_without_bf16_file_writes_only_custom_comparison(self):
         self.custom["samples"] = self.custom["samples"][:2]
+        self.custom["layout_proof"] = self.mock_layouts()
         (self.root / "results").mkdir()
         (self.root / "results" / f"{SUMMARY.TAG}.json").write_text(json.dumps(self.custom), encoding="utf-8")
         (self.root / f"{SUMMARY.TAG}.status").write_text("0\n", encoding="utf-8")

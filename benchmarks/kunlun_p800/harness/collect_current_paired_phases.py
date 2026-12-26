@@ -52,6 +52,13 @@ def read_prefix(name, arm):
     return match.group(1) if match else None
 
 
+def is_user_range(event):
+    # XProfiler sometimes labels a TaskSystemKernel and its actual SDNN
+    # launch with the text of an earlier user range. Only the CPU marker
+    # identifies a phase. Anonymous synthetic fixtures omit the category.
+    return event.get("cat") in (None, 0, "0") and not str(event.get("pid","")).startswith("XPU")
+
+
 def is_xpu0_device_event(event):
     # The launcher exposes one card to XProfiler as logical XPU0.
     pid = event.get("pid")
@@ -77,12 +84,14 @@ def collect(path, arm):
             continue
         name=e.get("name","")
         phase=read_prefix(name,arm)
-        if phase:
+        if phase and is_user_range(e):
             assert phase not in markers,phase
             markers[phase]=(e["ts"],e["ts"]+e["dur"])
         cat=e.get("cat")
         if is_xpu0_device_event(e):
             tracks.add(e["pid"])
+            if phase or name.startswith("P800_SCOPE_"):
+                name="__unresolved_range_alias__"
             durations.append((e["ts"],e["dur"],name,cat))
             selected[cat]+=1
     expected={f"P{i}" for i in range(1,5)}|{f"D{i:03d}" for i in range(1,128)}

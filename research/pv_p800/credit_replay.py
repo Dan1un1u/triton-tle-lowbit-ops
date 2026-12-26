@@ -11,7 +11,7 @@ from pv_features import recent_layer
 LABELS=("p_dmao","k_ready","k_scale","qk","pv_slot","ew","v","score_reuse")
 
 
-def trial(index,file,delays):
+def trial(index,file,delays,*,matrices=False):
     frame=torch.load(file,map_location="cpu",weights_only=True)
     q,k,v,qs,ks=(frame[t].cuda() for t in ("q","k","v","qs","ks"))
     y=torch.empty((8192,32,128),device=q.device,dtype=torch.bfloat16)
@@ -19,7 +19,8 @@ def trial(index,file,delays):
     ctx=k.size(1)
     layer=index%48
     ref=SdnnKernel(STEM,Path("long_variant")/(STEM+".xpubin"))
-    probe=SdnnKernel("p800_credit_probe","p800_credit_probe.xpubin")
+    symbol="p800_mac_stress" if matrices else "p800_credit_probe"
+    probe=SdnnKernel(symbol,symbol+".xpubin")
     old=full._native_kernel
     state={}
     def load(name,device):
@@ -50,6 +51,11 @@ def trial(index,file,delays):
         assert 0<cycles<4096
         for slot,label in enumerate(LABELS):
             cases[f"{label}_{cycles}"]=(slot<<16)|cycles
+    if matrices:
+        cases={"native":-1,"control":0}
+        for c in (1,2,3):
+            for label,selector in zip(("qk","s8","fp","pv","combined"),(1,16,4,20,21)):
+                cases[f"{label}_{c}"]=c*selector
     magic=0x7fc13579
     for name,value in cases.items():
         for t in state["tmp"]: t.view(torch.int32).fill_(magic)
@@ -77,6 +83,7 @@ if __name__=="__main__":
     p.add_argument("--input",type=Path,default=Path("/input"))
     p.add_argument("--indices",nargs="+",type=int,default=[144,191])
     p.add_argument("--cycles",nargs="+",type=int,default=[256,768,1536])
+    p.add_argument("--matrices",action="store_true")
     p.add_argument("--out",type=Path,default=Path("out-credit.json"))
     args=p.parse_args()
     setup()
@@ -85,5 +92,5 @@ if __name__=="__main__":
     data={"board":hashlib.sha256(os.environ["P800_EXPECTED_UUID"].encode()).hexdigest()[:12],"rows":{}}
     with torch.cuda.stream(torch.cuda.Stream()):
         for i in args.indices:
-            data["rows"][i]=trial(i,args.input/f"tail-layer-{i}.pt",args.cycles)
+            data["rows"][i]=trial(i,args.input/f"tail-layer-{i}.pt",args.cycles,matrices=args.matrices)
             args.out.write_text(json.dumps(data,allow_nan=False))
