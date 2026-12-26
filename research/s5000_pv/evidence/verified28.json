@@ -1,0 +1,170 @@
+{
+  "post_int8_l2": 0.0002042092143719214,
+  "mask28": {
+    "gpu": "5",
+    "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-epi-g1x0",
+    "pytorch_l2": 5.3535685838596244e-05,
+    "pair_wins": 12,
+    "paired_range_ms": [
+      44.07250043004751,
+      72.42194749414921
+    ],
+    "active_scan_peak": 0.009421843093349768,
+    "active_at_least_one_percent": 0,
+    "scan_global": {
+      "16384": 0.0035378727511891587,
+      "24576": 0.003460736308263726,
+      "32768": 0.003379074570702695
+    },
+    "saved_ms": {
+      "prefill_s": 61.6475,
+      "decode_s": 0.4174,
+      "wall_s": 63.7456
+    },
+    "modes": {
+      "frozen": {
+        "prefill_s": {
+          "n": 12,
+          "median": 2.394863616209477,
+          "mean": 2.3950499773491174
+        },
+        "decode_s": {
+          "n": 12,
+          "median": 1.266792903188616,
+          "mean": 1.266937855553503
+        },
+        "wall_s": {
+          "n": 12,
+          "median": 3.6652440819889307,
+          "mean": 3.66565894925346
+        }
+      },
+      "matched": {
+        "prefill_s": {
+          "n": 12,
+          "median": 2.0234676403924823,
+          "mean": 2.0229026766028255
+        },
+        "decode_s": {
+          "n": 12,
+          "median": 1.2677573529072106,
+          "mean": 1.2679208717308939
+        },
+        "wall_s": {
+          "n": 12,
+          "median": 3.296979868784547,
+          "mean": 3.2946052755384394
+        }
+      },
+      "candidate": {
+        "prefill_s": {
+          "n": 12,
+          "median": 1.9618201153352857,
+          "mean": 1.9626496113681544
+        },
+        "decode_s": {
+          "n": 12,
+          "median": 1.267339930869639,
+          "mean": 1.2672167971419792
+        },
+        "wall_s": {
+          "n": 12,
+          "median": 3.23323429049924,
+          "mean": 3.2336508833492794
+        }
+      }
+    }
+  },
+  "imask28": {
+    "gpu": "5",
+    "variant": "u8-anchor-pack4-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-narrow-epi-g1x0",
+    "pytorch_l2": 3.162480442709889e-05,
+    "pair_wins": 12,
+    "paired_range_ms": [
+      22.539278492331505,
+      45.946383848786354
+    ],
+    "active_scan_peak": 0.061346780261041504,
+    "active_at_least_one_percent": 112,
+    "scan_global": {
+      "16384": 0.014622934524405539,
+      "24576": 0.021355189044460238,
+      "32768": 0.02484743672764979
+    },
+    "saved_ms": {
+      "prefill_s": 28.5479,
+      "decode_s": 1.4003,
+      "wall_s": 30.5721
+    },
+    "modes": {
+      "frozen": {
+        "prefill_s": {
+          "n": 12,
+          "median": 2.386630044784397,
+          "mean": 2.388256568616877
+        },
+        "decode_s": {
+          "n": 12,
+          "median": 1.2652203431352973,
+          "mean": 1.2652166193195928
+        },
+        "wall_s": {
+          "n": 12,
+          "median": 3.655624297913164,
+          "mean": 3.6569853105271855
+        }
+      },
+      "matched": {
+        "prefill_s": {
+          "n": 12,
+          "median": 2.022199979517609,
+          "mean": 2.022368534700945
+        },
+        "decode_s": {
+          "n": 12,
+          "median": 1.2668192256242037,
+          "mean": 1.2668110913752268
+        },
+        "wall_s": {
+          "n": 12,
+          "median": 3.293146260548383,
+          "mean": 3.292839135431374
+        }
+      },
+      "candidate": {
+        "prefill_s": {
+          "n": 12,
+          "median": 1.9936520345509052,
+          "mean": 1.9915504372523476
+        },
+        "decode_s": {
+          "n": 12,
+          "median": 1.2654188917949796,
+          "mean": 1.265418331604451
+        },
+        "wall_s": {
+          "n": 12,
+          "median": 3.2625741893425584,
+          "mean": 3.2607439909285554
+        }
+      }
+    }
+  },
+  "post_hoc_common8": {
+    "n": 9216,
+    "global_l2": 0.0028850301194072404,
+    "median": 0.002710742921130408,
+    "p95": 0.0051598114739076235,
+    "peak": {
+      "index": 132,
+      "domain": "lookup",
+      "context": 24576,
+      "layer": 34,
+      "fp8": true,
+      "err": 10.98607349395752,
+      "norm": 136722.296875,
+      "l2": 0.00896399441217286
+    },
+    "at_least_one_percent": 0
+  }
+}

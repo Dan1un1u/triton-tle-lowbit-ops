@@ -161,3 +161,24 @@ python3 -B "$p/report_tables.py" "$e/stage26.json" "$PV_SCRATCH/TABLES.md" \
 3. [replay.sh](replay.sh) 顶部的 e、g、et、gt 是两套历史和尾核。维护匹配的显式同步对照，保留 INT8 动态物理 KV 和 Decode 入口。更换二进制后，重新执行 test、seal、study。注意封存路径不会自动采用其它实验代码。
 4. `bash "$r" orders` 需要先执行 `study`，可复测另外 5 种历史核任务顺序。`bash "$r" clocks` 构建独立的时钟探针，`bash "$r" tail-cost` 构建删减计算的因果尾核，只用于分析。插桩和删减计算的内核均不能挂入整模。优先根据完整请求差分来选方案，探针会改变寄存器和流水行为。核心计算较快而整模没有收益时，先排查命中、额外重排和上下文长度。
 5. 分别记录与同合同 PyTorch 的误差、与冻结 FP16 PV 的算法偏差、下游任务分差，缺一项时要明确标注。默认候选和回退路径均需在同卡图模式下测量。更新个人分支即可，不要更新冻结分支。
+
+## 6. 单独复现 FP8、INT8 的增量
+
+这是第 28 轮研究对照，沿用第 26 版的浮点控制组。**不改变第 26 版交接默认值。** 先按第 1 至 3 节在个人目录完成第 26 版的两套库封存和 `study`，确认保存了第 26、47 层真实投影。保持原来的 `PV_SCRATCH`、`PV_RUN`、`GPU`、`PV_REV=26`。按顺序执行以下命令，每条成功退出后继续。每次成对复测应使用同一张空闲卡，容器退出后等待显存与利用率均归零。
+
+~~~bash
+bash "$r" formats-build
+bash "$r" formats-ir
+bash "$r" formats-op
+bash "$r" formats-seal
+bash "$r" formats-post
+bash "$r" formats-fp8
+bash "$r" formats-int8
+~~~
+
+- `formats-op` 在 BF16 QKV 上比较同调度浮点、FP8、INT8 三个定标方案和 FP8 归约变体。以 `tight28.json` 中的整次重放为准。分段各自独立重放，不能直接相加。
+- `formats-seal` 使用生产写页器的量化结果，比较有无显式同步的两版 INT8 narrow，检查重编码、全部输出和二进制。只有 narrow 参加整模实验。另两种 INT8 定标只参加单测。
+- `formats-post` 读取同一原始投影，重新归一化、做 RoPE 后从 BF16 重量化，再用 CPU PyTorch 检查第 47 层全部元素。两种输入边界分别与各自参考对齐，禁止交叉核对输出哈希。
+- 两条整模命令各自轮换冻结、同调度 FP16 与候选。每条使用 6 次预热、1 次不计时扫描和 36 次正式请求。每种实现重复同一输入 12 次，按真实模型输出进行 128 步生成，不是 12 个独立任务。两种候选均保护第 0、4、14、22、23、24、25、45 层以及首块。检查 `$PV_SCRATCH/formats-fp8.json` 与 `$PV_SCRATCH/formats-int8.json` 里的 `modes` 和 `layers`。相对各自 `matched` 比较，勿混用两轮的背景波动。
+
+仓库内的归档可用 `python3 -B research/s5000_pv/verify_formats.py` 离线复核，见[实验结论](FORMATS.md)。实际输入只留在服务器的个人实验目录。
