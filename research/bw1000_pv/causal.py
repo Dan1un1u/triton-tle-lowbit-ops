@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 import torch
@@ -31,7 +32,12 @@ def probe(api, f, variant):
         graph.replay()
         before = out.clone()
         graph.replay()
-        assert torch.isfinite(out).all() and torch.equal(out, before)
+        # Keep the old implementation as a negative control only. A
+        # matching NaN is still a failure; record its count and location.
+        if strict:
+            assert torch.isfinite(out).all() and torch.equal(out, before)
+        else:
+            assert torch.equal(before.view(torch.int16), out.view(torch.int16))
         return before
 
     def actual_v():
@@ -57,7 +63,9 @@ def probe(api, f, variant):
                 earliest=int(ids[0]) if len(ids) else None,
                 prior_elements_changed=int(torch.count_nonzero(y[:i] != before[:i])),
                 later_changes_if_isolated=after,
-                affected_l2=e,
+                nonfinite=int((~torch.isfinite(y)).sum()),
+                nonfinite_in_prefix=int((~torch.isfinite(y[:i])).sum()),
+                affected_l2=e if math.isfinite(e) else None,
                 repaired_waves=int(torch.count_nonzero(flags)),
                 repaired_tokens_per_kv_head=sum(int(x).bit_count() for x in flags.flatten())
                 if strict
@@ -66,6 +74,7 @@ def probe(api, f, variant):
         )
         print(variant, evidence[-1], flush=True)
         if strict:
+            assert not evidence[-1]["nonfinite"]
             assert not len(ids) and after == 0 and e < 0.01, evidence[-1]
             expected = (1 if one else 8192 - i) * (1 if case == "value" else 4)
             assert evidence[-1]["repaired_tokens_per_kv_head"] == expected

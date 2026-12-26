@@ -15,6 +15,7 @@ STEPS = (
     "build",
     "tail",
     "stress",
+    "causal",
     "counters",
     "capture",
     "heldout",
@@ -28,9 +29,9 @@ STEPS = (
     "pack",
 )
 PRESETS = {
-    "smoke": ("verify", "build", "tail", "stress"),
+    "smoke": ("verify", "build", "tail", "stress", "causal"),
     "complete": STEPS,
-    "develop": ("build", "tail", "stress", "replay", "fixed"),
+    "develop": ("build", "tail", "stress", "causal", "replay", "fixed"),
 }
 
 
@@ -103,6 +104,10 @@ def plan(args):
             launch(step, *binary, *verify, *types, "--rounds", 21, "--extras")
         elif step == "stress":
             launch(step, *binary, "stress", "--variant", args.variant)
+        elif step == "causal":
+            if args.variant < 827:
+                raise ValueError("Legacy experimental kernels cannot certify strict causality")
+            launch(step, *binary, "causal", *ids)
         elif step == "counters":
             launch(step, *binary, "pmc", *ids)
             file("events", root / step / "counters.json", new("events.json"))
@@ -205,8 +210,8 @@ def cli():
     p.add_argument(
         "--cases", type=Path, help="Private folder produced by cases.py and extracted on the same host"
     )
-    p.add_argument("--family", type=int, default=45)
-    p.add_argument("--variant", type=int, default=672)
+    p.add_argument("--family", type=int, default=57)
+    p.add_argument("--variant", type=int, default=827)
     p.add_argument("--rounds", type=int, default=10)
     p.add_argument(
         "--plan",

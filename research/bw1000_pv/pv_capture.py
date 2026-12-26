@@ -5,6 +5,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
+import reserve
 from bw1000_official_aiter_graph import publish, sample_request
 from pv_common import (
     BASE,
@@ -29,7 +30,7 @@ def build_audit():
         from bw1000_decode_load_worker import Audit as BaseAudit
 
     class Audit(BaseAudit):
-        def arm_pv_input_capture(self):
+        def arm_pv_input_capture(self, reduced=False):
             from vllm_hcu.v1.attention.backends.flash_attn import FlashAttentionImpl
 
             self.output_view = Path("/captured")
@@ -49,7 +50,8 @@ def build_audit():
                     assert index == trace["q"]
                     layer = index % 48
                     chunk = 1 + index // 48
-                    torch.save((cpu(k), cpu(v)), self.output_view / f"kv-{chunk}-{layer}.pt")
+                    if not reduced or layer in reserve.LAYERS:
+                        torch.save((cpu(k), cpu(v)), self.output_view / f"kv-{chunk}-{layer}.pt")
                     trace["kv"] += 1
                 return write(k, v, *rest, **kwargs)
 
@@ -66,7 +68,7 @@ def build_audit():
                         trace,
                     )
                     assert query.shape == (8192, 32, 128)
-                    if chunk > 1:
+                    if chunk > 1 and (not reduced or lid in reserve.LAYERS):
                         torch.save(cpu(query), self.output_view / f"q-{chunk}-{lid}.pt")
                     trace["q"] += 1
                 return old(owner, layer, query, key, value, kv_cache, attn_metadata, *args, **kwargs)
@@ -76,7 +78,7 @@ def build_audit():
             return True
 
         def next_probe(self, name):
-            assert name in ("base", "squad96", "lookup277")
+            assert name in ("base", "squad96", "lookup277", *reserve.NAMES)
             self._bw_trace.clear()
             self.output_view = Path("/captured") / name
             self.output_view.mkdir(mode=0o700)
@@ -92,7 +94,7 @@ if __name__ == "pv_capture":
     Audit = build_audit()
 
 
-def extras():
+def extras(reserved=False):
     import sys
 
     from transformers import AutoTokenizer
@@ -111,6 +113,12 @@ def extras():
     assert data["lookup_seed"] == 277
     lookup, _, _ = stage_lookup.example(tok, 277)
     rows = {"squad96": data["squad"], "lookup277": lookup}
+    if reserved:
+        rows = json.loads((CASES / "reserve.json").read_bytes())
+        reserve.check(rows)
+        for seed in reserve.SEEDS:
+            rows["lookup" + str(seed)] = stage_lookup.example(tok, seed)[0]
+        assert len({token_hash(v) for v in rows.values()}) == len(reserve.NAMES)
     for prompt in rows.values():
         assert len(prompt) == 32768 and token_hash(prompt) not in proof["inputs"]
     return rows
@@ -121,6 +129,9 @@ def main():
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--heldout", action="store_true")
+    parser.add_argument(
+        "--reserve", action="store_true", help="Six unscored prompts, eight sensitive layers"
+    )
     parser.add_argument("--combined", action="store_true", help="Save all three trajectories in one engine")
     parser.add_argument("--variant", type=int)
     parser.add_argument("--tail", type=int, default=256)
@@ -134,6 +145,9 @@ def main():
     if args.combined:
         assert not args.heldout
         prompts = {"base": inputs()[0], **extras()}
+    if args.reserve:
+        assert not args.heldout and not args.combined
+        prompts = extras(True)
     assert (args.variant is not None) == Path("/work/proof.json").is_file()
     engine = LLM(**options)
     report = install(engine, True, False)
@@ -143,7 +157,8 @@ def main():
         assert args.variant in proof["args"]["variants"]
         report.update(rpc(engine, "arm_pv", args.variant, [16384, 24576, 32768], args.tail))
         assert rpc(engine, "select_pv", True)
-    assert rpc(engine, "arm_pv_input_capture")
+    assert rpc(engine, "arm_pv_input_capture", args.reserve)
+    report["saved_layers"] = list(reserve.LAYERS) if args.reserve else list(range(48))
     for name, prompt in prompts.items():
         if name:
             assert rpc(engine, "next_probe", name)

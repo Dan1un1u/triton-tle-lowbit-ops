@@ -102,12 +102,16 @@ def launch():
     out = a.out.resolve()
     if out == ROOT or ROOT in out.parents:
         raise ValueError("Select an output directory outside the repository")
-    need_extra = "--heldout" in a.args or "--combined" in a.args
+    need_extra = any(m in a.args for m in ("--heldout", "--combined", "--reserve"))
     need_natural = a.action == "stage" or "--natural" in a.args
     if need_extra or need_natural:
         if a.inputs is None:
             raise ValueError("Use --inputs with the pinned cases")
         check_cases(a.inputs, need_extra, need_natural)
+        if "--reserve" in a.args:
+            import reserve
+
+            reserve.check(json.loads((a.inputs / "reserve.json").read_bytes()))
     if out.exists():
         raise FileExistsError(out)
     script = REPLAY.read_text()

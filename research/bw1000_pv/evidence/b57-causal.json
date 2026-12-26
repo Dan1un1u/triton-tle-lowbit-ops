@@ -1,0 +1,347 @@
+{
+  "binary": "24d46282bbb83f031f51bd466d74501525f79cd2ed321a70b939652fa10a0850",
+  "stage": "075f804308a16a834303fa7477136a9b36210d1670a61ac191e425d4ce89a2ef",
+  "complete": true,
+  "tests": [
+    {
+      "dtype": "torch.float16",
+      "variant": 826,
+      "token_mask": false,
+      "checks": [
+        {
+          "case": "query",
+          "position": 8191,
+          "prior_tokens_changed": 3,
+          "earliest": 8188,
+          "prior_elements_changed": 7192,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 1.2490624088841922e-05,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": null
+        },
+        {
+          "case": "query",
+          "position": 4099,
+          "prior_tokens_changed": 3,
+          "earliest": 4096,
+          "prior_elements_changed": 7136,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 2.4983246159269568e-05,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": null
+        },
+        {
+          "case": "key",
+          "position": 8191,
+          "prior_tokens_changed": 3,
+          "earliest": 8188,
+          "prior_elements_changed": 7192,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": null
+        },
+        {
+          "case": "key",
+          "position": 4099,
+          "prior_tokens_changed": 3,
+          "earliest": 4096,
+          "prior_elements_changed": 7136,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 4096,
+          "repaired_tokens_per_kv_head": null
+        },
+        {
+          "case": "value",
+          "position": 8191,
+          "prior_tokens_changed": 127,
+          "earliest": 8064,
+          "prior_elements_changed": 123576,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 114688,
+          "nonfinite_in_prefix": 114688,
+          "affected_l2": 0.0,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": null
+        },
+        {
+          "case": "value",
+          "position": 4099,
+          "prior_tokens_changed": 3,
+          "earliest": 4096,
+          "prior_elements_changed": 1896,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 2.7445595653584317e-05,
+          "repaired_waves": 1024,
+          "repaired_tokens_per_kv_head": null
+        }
+      ]
+    },
+    {
+      "dtype": "torch.float16",
+      "variant": 827,
+      "token_mask": true,
+      "checks": [
+        {
+          "case": "query",
+          "position": 8191,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 1.2490624088841922e-05,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": 4
+        },
+        {
+          "case": "query",
+          "position": 4099,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 2.4983246159269568e-05,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": 4
+        },
+        {
+          "case": "key",
+          "position": 8191,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": 4
+        },
+        {
+          "case": "key",
+          "position": 4099,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 4096,
+          "repaired_tokens_per_kv_head": 16372
+        },
+        {
+          "case": "value",
+          "position": 8191,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 1,
+          "repaired_tokens_per_kv_head": 1
+        },
+        {
+          "case": "value",
+          "position": 4099,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 2.7445595653584317e-05,
+          "repaired_waves": 1024,
+          "repaired_tokens_per_kv_head": 4093
+        }
+      ]
+    },
+    {
+      "dtype": "torch.bfloat16",
+      "variant": 826,
+      "token_mask": false,
+      "checks": [
+        {
+          "case": "query",
+          "position": 8191,
+          "prior_tokens_changed": 3,
+          "earliest": 8188,
+          "prior_elements_changed": 2472,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": null
+        },
+        {
+          "case": "query",
+          "position": 4099,
+          "prior_tokens_changed": 3,
+          "earliest": 4096,
+          "prior_elements_changed": 2632,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": null
+        },
+        {
+          "case": "key",
+          "position": 8191,
+          "prior_tokens_changed": 3,
+          "earliest": 8188,
+          "prior_elements_changed": 2472,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": null
+        },
+        {
+          "case": "key",
+          "position": 4099,
+          "prior_tokens_changed": 3,
+          "earliest": 4096,
+          "prior_elements_changed": 2632,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 4096,
+          "repaired_tokens_per_kv_head": null
+        },
+        {
+          "case": "value",
+          "position": 8191,
+          "prior_tokens_changed": 127,
+          "earliest": 8064,
+          "prior_elements_changed": 118224,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 114688,
+          "nonfinite_in_prefix": 114688,
+          "affected_l2": 0.0,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": null
+        },
+        {
+          "case": "value",
+          "position": 4099,
+          "prior_tokens_changed": 3,
+          "earliest": 4096,
+          "prior_elements_changed": 832,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 8.289971087461444e-05,
+          "repaired_waves": 1024,
+          "repaired_tokens_per_kv_head": null
+        }
+      ]
+    },
+    {
+      "dtype": "torch.bfloat16",
+      "variant": 827,
+      "token_mask": true,
+      "checks": [
+        {
+          "case": "query",
+          "position": 8191,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": 4
+        },
+        {
+          "case": "query",
+          "position": 4099,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": 4
+        },
+        {
+          "case": "key",
+          "position": 8191,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": 4
+        },
+        {
+          "case": "key",
+          "position": 4099,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 4096,
+          "repaired_tokens_per_kv_head": 16372
+        },
+        {
+          "case": "value",
+          "position": 8191,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 1,
+          "repaired_tokens_per_kv_head": 1
+        },
+        {
+          "case": "value",
+          "position": 4099,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 8.289971087461444e-05,
+          "repaired_waves": 1024,
+          "repaired_tokens_per_kv_head": 4093
+        }
+      ]
+    }
+  ]
+}

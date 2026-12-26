@@ -6,6 +6,7 @@ import torch
 from fixtures import encode
 from operator_base import distance
 from pv_stage import (
+    aligned_v,
     centered_fit,
     edge_width,
     exp_mode,
@@ -62,6 +63,7 @@ def reference(
     fp=False,
     shift=(0, 0.0),
     checkpoints=None,
+    align=False,
 ):
     q0, k0, v0 = raw
     q, qs = encode(q0)
@@ -80,6 +82,8 @@ def reference(
         )
     step = peak.clamp_min_(1e-5) * (1.0 / 127.0)
     center = history.mean(0) / step
+    if align:
+        center = center.round()
     offset = (vf / step - center).transpose(0, 1).contiguous()
     quant = offset.round().clamp_(-127.0, 127.0)
     truth = vf.transpose(0, 1).contiguous()
@@ -174,6 +178,7 @@ def check(f, c):
         fp_control(c.variant),
         shift_limits(c.variant),
         boundaries,
+        aligned_v(c.variant),
     )
     if boundaries:
         observed = c.prepared[-1][1028:1032].tolist()

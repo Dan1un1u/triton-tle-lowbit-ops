@@ -73,7 +73,7 @@ def policy(variant):
         227: (4, 2, 128),
         228: (4, 2, 128),
         **dict.fromkeys(range(229, 242), (4, 2, 64)),
-        **dict.fromkeys(range(242, 838), (4, 2, 128)),
+        **dict.fromkeys(range(242, 888), (4, 2, 128)),
         **dict.fromkeys(range(479, 494), (8, 1, 128)),
         595: (4, 2, 128),
         596: (4, 2, 64),
@@ -150,12 +150,66 @@ def policy(variant):
         835: (4, 2, 128),
         836: (4, 2, 128),
         837: (4, 2, 128),
+        838: (4, 2, 128),
+        839: (4, 2, 128),
+        840: (4, 2, 128),
+        841: (4, 2, 128),
+        842: (4, 2, 128),
+        843: (4, 2, 128),
+        844: (4, 2, 128),
+        845: (4, 2, 128),
+        846: (4, 2, 128),
+        847: (4, 2, 128),
+        848: (4, 2, 128),
+        849: (4, 2, 128),
+        850: (4, 2, 128),
+        851: (4, 2, 128),
+        852: (4, 2, 128),
+        853: (4, 2, 128),
+        854: (4, 2, 128),
+        855: (4, 2, 128),
+        856: (4, 2, 128),
+        857: (4, 2, 128),
+        858: (4, 2, 128),
+        859: (4, 2, 128),
+        860: (4, 2, 128),
+        861: (4, 2, 128),
+        862: (4, 2, 128),
+        863: (4, 2, 128),
+        864: (4, 2, 128),
+        865: (4, 2, 128),
+        866: (4, 2, 128),
+        867: (4, 2, 128),
+        868: (4, 2, 128),
+        869: (4, 2, 128),
+        870: (4, 2, 128),
+        871: (4, 2, 128),
+        872: (4, 2, 128),
+        873: (4, 2, 128),
+        874: (4, 2, 128),
+        875: (4, 2, 128),
+        876: (4, 2, 128),
+        877: (4, 2, 128),
+        878: (4, 2, 128),
+        879: (4, 2, 128),
+        880: (4, 2, 128),
+        881: (4, 2, 128),
+        882: (4, 2, 128),
+        883: (4, 2, 128),
+        884: (4, 2, 128),
+        885: (4, 2, 128),
+        886: (4, 2, 128),
+        887: (4, 2, 128),
         **dict.fromkeys(range(9000, 9012), (4, 2, 128)),
     }[variant]
 
 
 def pair_k(variant):
     return 676 <= variant <= 683 or 662 <= variant <= 669 or 646 <= variant <= 655
+
+
+def aligned_v(variant):
+    return variant in (871, 873)
 
 
 def token_rescue(variant):
@@ -171,12 +225,12 @@ def shift_limits(variant):
 
 
 def v_guard(variant):
-    return 644 <= variant <= 837 or variant in {609, 610, 628, 629, 630, 631}
+    return 644 <= variant <= 887 or variant in {609, 610, 628, 629, 630, 631}
 
 
 def centered_fit(variant):
     """0 original, 1 centered, 2 union, 3 centered plus a 12.5% margin."""
-    if 644 <= variant <= 837 or variant in (624, 626, 628, 629, 630, 631):
+    if 644 <= variant <= 887 or variant in (624, 626, 628, 629, 630, 631):
         return 2
     if variant == 627:
         return 3
@@ -184,7 +238,7 @@ def centered_fit(variant):
 
 
 def refit(variant):
-    return 644 <= variant <= 837 or variant in (625, 626, 629, 631)
+    return 644 <= variant <= 887 or variant in (625, 626, 629, 631)
 
 
 def p_levels(variant):
@@ -198,7 +252,7 @@ def fp_control(variant):
 def exp_mode(variant):
     if variant in (831, 833, 835, 837):
         return 0
-    if 733 <= variant <= 837:
+    if 733 <= variant <= 887:
         return 2
     if variant in (654, 655) or variant in (610, 630, 631, 632, 633, 634, 638, 639, 640):
         return 0
@@ -210,7 +264,7 @@ def exp_mode(variant):
 
 
 def k_correction(variant):
-    if 304 <= variant <= 309 or 324 <= variant <= 837 or 9000 <= variant < 9012:
+    if 304 <= variant <= 309 or 324 <= variant <= 887 or 9000 <= variant < 9012:
         return 1
     return 2 if 310 <= variant <= 315 else 0
 
@@ -225,6 +279,14 @@ def edge_width(variant):
     if 826 <= variant <= 829:
         return 128
     if 830 <= variant <= 837:
+        return 128
+    if 838 <= variant <= 853:
+        return 128
+    if 854 <= variant <= 869:
+        return 128
+    if 870 <= variant <= 873:
+        return 128
+    if 874 <= variant <= 887:
         return 128
     if variant in (231, 232, 238, 241, 780, 781):
         return 64
@@ -311,7 +373,15 @@ def _stats_words(
 
 
 @triton.jit
-def _combine(Part, Meta, CENTER: tl.constexpr, GUARD: tl.constexpr, S: tl.constexpr, B: tl.constexpr):
+def _combine(
+    Part,
+    Meta,
+    CENTER: tl.constexpr,
+    GUARD: tl.constexpr,
+    S: tl.constexpr,
+    B: tl.constexpr,
+    ALIGN: tl.constexpr,
+):
     d = tl.program_id(0) * 16 + tl.arange(0, 16)
     tile = tl.arange(0, B)
     loc = tile[:, None] * 512 + d[None, :]
@@ -342,11 +412,14 @@ def _combine(Part, Meta, CENTER: tl.constexpr, GUARD: tl.constexpr, S: tl.conste
             if GUARD == 2:
                 tl.store(Meta + 1028 + tl.arange(0, 4), 65536.0)
     tl.store(Meta + d, step)
-    tl.store(Meta + 512 + d, tl.div_rn(mean, step))
+    center = tl.div_rn(mean, step)
+    if ALIGN:
+        center = _near_even(center).to(tl.float32)
+    tl.store(Meta + 512 + d, center)
 
 
 def stats_spec(variant):
-    if 715 <= variant <= 837:
+    if 715 <= variant <= 887:
         return 3
     return variant - 702 if 702 <= variant <= 714 else 0
 
@@ -400,6 +473,7 @@ def fit(v, table, variant, n):
         2 if shift_limits(variant)[0] else int(v_guard(variant)),
         s,
         triton.next_power_of_2(s),
+        aligned_v(variant),
         num_warps=(2 if s == 124 else 4),
         enable_fp_fusion=False,
     )
@@ -701,7 +775,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
         edge,
         ((246 <= variant <= 258 and variant % 2 == 0) or (261 <= variant <= 271 and variant % 2 == 1)),
         k_fma,
-        372 <= variant <= 379 or 396 <= variant <= 837,
+        372 <= variant <= 379 or 396 <= variant <= 887,
         n,
         tail,
         k.codes.shape[0],

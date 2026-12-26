@@ -100,6 +100,25 @@ class Protocol(unittest.TestCase):
             self.assertEqual(sum("--verified" in c for c in device), 3)
             self.assertTrue(all("--limit" not in c for c in device))
 
+    def test_causal_guard(self):
+        raw = json.loads((EVIDENCE / "b57-causal.json").read_bytes())
+        self.assertTrue(raw["complete"])
+        groups = raw["tests"]
+        assert len(groups) == 4
+        for g in groups:
+            checks = g["checks"]
+            self.assertEqual(len(checks), 6)
+            if g["token_mask"]:
+                self.assertTrue(all(x["prior_tokens_changed"] == x["nonfinite"] == 0 for x in checks))
+            else:
+                self.assertGreater(max(x["nonfinite_in_prefix"] for x in checks), 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            tasks = ["smoke", "--out", tmp, "--gpu", "/dev/dri/renderD131"]
+            launches, _ = plan(cli().parse_args(tasks))
+            self.assertEqual(sum("causal" in c for c in launches), 1)
+            with self.assertRaises(ValueError):
+                plan(cli().parse_args(tasks + ["--variant", "783"]))
+
     def test_hardware_counters(self):
         data = json.loads((EVIDENCE / "b45-counters.json").read_bytes())
         result = summarize(data)
