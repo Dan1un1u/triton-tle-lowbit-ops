@@ -81,6 +81,9 @@ BOUND_REV="be83ce7059694d0aa792e2786679d34fcbf025c5"
 for variant,base in (("bound","targeted"),("bound0","targeted0")):
     PLANS[variant]=(BOUND_REV,PLANS[base][1]+" --bind-rows")
 
+SAT_REV="3a79895eb95d7df828e2b359183f05d8bc2c03b7"
+PLANS["sat192"]=(SAT_REV,PLANS["bound"][1]+" --p-target 192")
+
 
 def write(path,item):
     path.write_bytes((json.dumps(item,indent=2,allow_nan=False)+"\n").encode())
@@ -210,7 +213,7 @@ def run(root,name,action,revision,flags,official_repeats):
     if action=="spot":
         # Independent untimed sample. Keep raw evaluation tensors on the
         # private host and never include them in the calibration datasets.
-        assert name in ("safe","fusion","fusion0","targeted","targeted0","bound","bound0") and flags
+        assert name in ("safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192") and flags
         assert not proof.exists() and not list((trial/"results").glob("*.json"))
         from prepare_cases import check as check_dataset
         check_dataset(Path(env["PV_CASES"]))
@@ -264,7 +267,7 @@ def run(root,name,action,revision,flags,official_repeats):
             score_pairs(root,action,formal,cmd)
             return
         if action=="crossover":
-            assert name in ("guarded", "joined", "safe", "fusion","targeted","bound")
+            assert name in ("guarded", "joined", "safe", "fusion","targeted","bound","sat192")
             cmd("bash",HERE/"natural.sh",trial,arm,"crossover","0,1,2,3,4,5","16",PV_CROSSOVER="1")
             score_pairs(root,action,formal,cmd)
             return
@@ -309,8 +312,8 @@ def main():
         assert flags and not git(REPO,"status","--porcelain")
         rev=git(REPO,"rev-parse","HEAD")
     assert git(REPO,"rev-parse",rev+"^{commit}")==rev
-    if a.action=="spot" and a.name not in {"safe","fusion","fusion0","targeted","targeted0","bound","bound0"}:
-        raise SystemExit("Use spot with safe, fusion, targeted, bound or their floating controls")
+    if a.action=="spot" and a.name not in {"safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192"}:
+        raise SystemExit("Use spot with safe, fusion, targeted, bound, sat192 or their floating controls")
     if a.action=="describe":
         print(json.dumps(dict(case=a.name,revision=rev,flags=flags),indent=2))
         return
