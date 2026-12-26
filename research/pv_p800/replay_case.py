@@ -71,6 +71,11 @@ for variant,base in (("fusion","safe"),("fusion0","joined0")):
     PLANS[variant]=(MERGE_REV,PLANS[base][1]+" --merge-repairs")
 
 
+ROW_REV="fe7390b4b1fb2f9c86cb8e0a1fe757c570b76c22"
+for variant,base in (("targeted","fusion"),("targeted0","fusion0")):
+    PLANS[variant]=(ROW_REV,PLANS[base][1]+" --targeted 8")
+
+
 def write(path,item):
     path.write_bytes((json.dumps(item,indent=2,allow_nan=False)+"\n").encode())
 
@@ -220,7 +225,7 @@ def run(root,name,action,revision,flags,official_repeats):
             cmd(sys.executable,"-B",HERE/"factorial_score.py",trial/"results/factorial.json",root/"factorial.json")
             return
         if action=="crossover":
-            assert name in ("guarded", "joined", "safe", "fusion")
+            assert name in ("guarded", "joined", "safe", "fusion","targeted")
             cmd("bash",HERE/"natural.sh",trial,arm,"crossover","0,1,2,3,4,5","16",PV_CROSSOVER="1")
             cmd(sys.executable,"-B",HERE/"crossover_score.py",trial/"results/crossover.json",root/"crossover.json")
             return
@@ -265,8 +270,8 @@ def main():
         assert flags and not git(REPO,"status","--porcelain")
         rev=git(REPO,"rev-parse","HEAD")
     assert git(REPO,"rev-parse",rev+"^{commit}")==rev
-    if a.action=="spot" and a.name not in {"safe","fusion","fusion0"}:
-        raise SystemExit("Use spot with safe, fusion or fusion0")
+    if a.action=="spot" and a.name not in {"safe","fusion","fusion0","targeted","targeted0"}:
+        raise SystemExit("Use spot with safe, fusion, targeted or their floating controls")
     if a.action=="describe":
         print(json.dumps(dict(case=a.name,revision=rev,flags=flags),indent=2))
         return
