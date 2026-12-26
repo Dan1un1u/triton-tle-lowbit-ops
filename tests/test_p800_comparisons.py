@@ -9,6 +9,7 @@ LAB=Path(__file__).resolve().parents[1]/"research"/"pv_p800"
 with patch.object(sys,"path",[str(LAB),*sys.path]):
     import repeat_baselines as runs
     import guard_summary as gs
+    from layout_report import compute as layout_audit
     import group_sensitivity as risks
     from dev_pair import check as compare_clipping
 
@@ -86,3 +87,20 @@ class ControlRuns(unittest.TestCase):
         unsafe[0,10]=True
         with self.assertRaises(AssertionError):
             risks.pool_exposure(counts,unsafe)
+
+    def test_page_groups_use_observed_order_and_unscored_suffix(self):
+        labels="abdccdba"
+        runs=[]
+        for j,k in enumerate(labels):
+            runs.append(dict(pages=k*64,logits=k*64,first="a"*64,tokens=k*64,
+                             prefix=[128 if k==t else 12 for t in labels[:j]],
+                             length=10,correct=False,counts={}))
+        r=layout_audit([dict(runs=runs)])["strata"]
+        self.assertEqual(r["same"]["pairs"],4)
+        self.assertNotIn("4",r["same"]["lags"])
+        self.assertEqual(r["same"]["matches"]["logits"],4)
+        self.assertEqual(r["different"]["matches"]["graded"],24)
+        self.assertEqual(r["different"]["matches"]["all_tokens"],0)
+        runs[-1]["prefix"][0]=12
+        with self.assertRaises(AssertionError):
+            layout_audit([dict(runs=runs)])

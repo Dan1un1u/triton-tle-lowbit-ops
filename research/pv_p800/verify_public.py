@@ -224,6 +224,11 @@ def check_panels(folder, ledger):
                 assert phase["main"]["n"]==expected
                 assert 0<=phase["main"]["ms"]<=phase["summed_kernel_ms"]+.01
                 assert 0<phase["busy_ms"]<=phase["marked_ms"]+.05
+    path=folder/"guard_joint.json"
+    if path.is_file():
+        from guard_joint import compute as check_timing
+        linked=read(path)
+        match(check_timing(linked["records"]),linked["summary"])
     path=folder/"guard_schedule.json"
     if path.is_file():
         from guard_summary import summarize as guard_score
@@ -251,6 +256,15 @@ def check_panels(folder, ledger):
             assert [r["meta"] for r in series["rows"]]==expected_inputs(ledger,n//6)
             match(repeat_summary(series["rows"]),series["summary"])
         print("Verified independent no-switch repetitions for",n,"requests")
+    path=folder/"layout_audit.json"
+    if path.is_file():
+        from layout_report import compute as layout_stats
+        from write_repeat import expected_inputs
+        page=read(path)
+        assert page["binary"]==sym["stream"]
+        assert len(page["records"]) in (24,96)
+        assert [x["meta"] for x in page["records"]]==expected_inputs(ledger,len(page["records"])//6)
+        match(layout_stats(page["records"]),page["summary"])
     path=folder/"drain_cross.json"
     if path.is_file():
         from drain_score import compute, ARMS as cross_arms

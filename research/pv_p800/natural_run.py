@@ -72,18 +72,32 @@ def run(engine, args, rpc, report, warmup, ask):
         path.touch(exist_ok=False)
     stream=cases(args.tokenizer)
     repeat=pathlib.Path(__file__).with_name("repeat_same_inputs").is_file()
+    layout=pathlib.Path(__file__).with_name("repeat_layout_audit").is_file()
+    if layout:
+        assert not repeat and args.arm=="portable"
+        report["untimed_layout_audit"]=True
+        repeat=True
     if repeat:
         from itertools import chain
         assert not shadow and not plan.get("switch") and not plan.get("capture")
         assert not plan.get("drift") and plan["limit"] in (4,16)
-        report["repeat_without_switch"]=4
+        copies=8 if layout else 4
+        report["repeat_without_switch"]=copies
         previous=[]
-        stream=chain.from_iterable((case,)*4 for case in stream)
+        stream=chain.from_iterable((case,)*copies for case in stream)
     if plan.get("switch"):
         from crossover import pairs
         stream=pairs(stream,engine,rpc,report,ask,warmup,plan.get("factorial",False))
     for tok, shard, idx, item, digest in stream:
+        if layout:
+            # Record each unique run. Never pass a preferred physical page
+            # or assume a particular period of the allocator here.
+            assert rpc(engine,"begin_route_layout_audit","record",0)==[0]
         row = ask(item[1], idx)
+        if layout:
+            (observation,) = rpc(engine,"finish_route_layout_audit")
+            assert observation["pages"]==257 and observation["logits"]["rows"]==128
+            assert rpc(engine,"set_p800_logit_audit","disabled")==[0]
         ids = row.pop("natural_token_ids")
         audit = row["audit"]
         assert audit["natural_sampling"] and len(ids) == 128
@@ -101,7 +115,10 @@ def run(engine, args, rpc, report, warmup, ask):
         if repeat:
             # Compare the sequences inside the worker process. Retain only
             # equality and prefix lengths, never a generated token list.
-            pos=len(report["samples"])%4
+            if layout:
+                result["page_order"]=observation["page_order_sha256"]
+                result["full_logits"]=observation["logits"]["full_logits_sha256"]
+            pos=len(report["samples"])%copies
             if not pos:
                 previous.clear()
             else:

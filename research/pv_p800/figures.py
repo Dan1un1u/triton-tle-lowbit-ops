@@ -698,6 +698,78 @@ def head_groups():
     f.save("head_groups")
 
 
+def clipping_link():
+    import math
+    audit=evidence("p192_shadow")
+    labs=evidence("p192_dev")["ledger"]["observations"]
+    a,b=[audit["witnesses"][key] for key in ("bound","sat192")]
+    assert a["identical_output_digests"]==b["identical_output_digests"]==384
+    colors=(ORANGE, "#99b5ca",TEAL)
+    rows=[]
+    for x,y,r in zip(a["per_request"],b["per_request"],labs):
+        delta=100*(math.sqrt(y["sse"]/y["power"])-math.sqrt(x["sse"]/x["power"]))
+        marks=r["measurements"]
+        rows.append((delta,y["max_l2"]*100,marks["sat192"]["correct"]-marks["bound"]["correct"]))
+    assert min(r[0] for r in rows)>-.03 and max(r[0] for r in rows)<.01
+    assert .4<min(r[1] for r in rows) and max(r[1] for r in rows)<1.2
+    smaller=sum(i<0 for i,j,k in rows)
+    f=Figure(1042)
+    f.header("P800    /    10    /    量化误差与任务表现",
+             f"{smaller} / 384 题的合并偏差下降，但检索仍净少答对 8 题",
+             "同一张开发卡   /   同一保护与整数区间   /   将 P 的峰值目标从 127 提到 192，仍饱和到有符号 INT8   /   每题 96 个长段输出")
+    f.rect(38,185,941,706,"white",19)
+    f.rect(998,185,684,706,"white",19)
+    f.tag(72,232,"A   每个点代表一个请求")
+    f.legend(72,289,colors[1],"得分不变")
+    f.legend(262,289,colors[2],"新增命中")
+    f.legend(447,289,colors[0],"新增失分")
+    f.text(74,350,"P192 的最坏层偏差（%）",20,MUTED)
+    def sx(v):
+        return 150+(v+.03)*19400
+    def sy(v):
+        return 773-(v-.4)*486
+    for i in range(5):
+        val=i*.2+.4
+        y=sy(val)
+        f.line(150,y,926,y,ORANGE if i==3 else LINE,2 if i==3 else 1)
+        f.text(129,y,"%.1f"%val,19,ORANGE if i==3 else MUTED,i==3,"rm")
+        u=(i-3)*.01
+        x=sx(u)
+        f.line(x,384,x,773,INK if i==3 else LINE,2 if i==3 else 1)
+        f.text(x,801,f"{u:.2f}" if u else "0",19,MUTED,False,"mm")
+    f.text(165,sy(1)-23,"1% 门槛",19,ORANGE,True)
+    for delta,peak,hit in sorted(rows,key=lambda r:abs(r[2])):
+        if hit:
+            f.point(sx(delta),sy(peak),"white",10)
+        f.point(sx(delta),sy(peak),colors[1+hit],8 if hit else 4)
+    f.text(535,851,"每题合并偏差变化（P192 − P127，百分点）",21,MUTED,False,"mm")
+    f.tag(1032,232,"B   严格命中数与单层超限次数")
+    for x,lab in ((1285,"P127"),(1417,"P192"),(1570,"增 / 失")):
+        f.text(x,305,lab,21,MUTED,True,"mm")
+    f.line(1032,339,1645,339)
+    for m,(task,name) in enumerate((("hotpot","Hotpot"),("squad","SQuAD"),("lookup","检索"),("all","总计"))):
+        h=381+66*m
+        pts=[y for y in labs if task=="all" or y["meta"]["domain"]==task]
+        f.text(1030,h,name,23,INK,True)
+        for x,key in zip((1285,1417),("bound","sat192")):
+            n=sum(z["measurements"][key]["correct"] for z in pts)
+            f.text(x,h,str(n),25,INK,m==3,"mm")
+        col=audit["summary"][task]["cases"]
+        win,loss=[sum(d[flag] for d in col.values()) for flag in ("won","lost")]
+        f.text(1570,h,f"+{win} / −{loss}",22,ORANGE if loss>win else INK,True,"mm")
+        f.line(1032,h+34,1645,h+34)
+    f.text(1030,657,"PV 算法误差",21,MUTED,True)
+    for i,(metric,label) in enumerate((("pooled_l2","能量合并"),("max_l2","最坏整层"),("over_budget","≥ 1% 次数"))):
+        h=710+i*59
+        f.text(1030,h,label,22,INK,True)
+        for j,z in enumerate((a,b)):
+            v=z["all"][metric]
+            f.text(1285+j*132,h,str(v) if i==2 else f"{v:.3%}",22,ORANGE if j and i else INK,True,"mm")
+    f.text(48,935,"每条路径都在自己的实际中间输入上额外计算浮点 PV。比较两条路径的误差大小，后续层的输入可能因前面层的量化而不同。",22,INK,True,limit=1620)
+    f.text(48,988,"7 个超限请求都出现在 32K 段第 45 层。检索的 96 题均未超限。相关性不能确定是哪层改变了生成答案。",21,MUTED)
+    f.save("clipping_link")
+
+
 if __name__=="__main__":
     mechanism()
     pressure()
@@ -708,3 +780,4 @@ if __name__=="__main__":
     saturation()
     overview()
     head_groups()
+    clipping_link()

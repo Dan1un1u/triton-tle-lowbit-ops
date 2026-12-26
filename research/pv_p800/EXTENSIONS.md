@@ -235,3 +235,13 @@ unset PV_STATES
 ```
 
 `window_pressure.py --score` 检查真实输入快照哈希与仓库中已存的 96 层是否相同。不同采集的张量不能混到同一份报告里。重新 capture 时先在同一批状态上跑写回基准，用 `--provenance "$RUNS/本次写回汇总.json"` 指定同一批输入的来源记录。额外区间只用于分析可达到的速度范围。不要把它们写入模型配置。回传调度的四种方式都要等归一化完成，四种计时都包括选出要修复的行，不包括后续重算。
+
+## 自然生成时记录物理页序
+
+```bash
+H=research/pv_p800
+bash "$H/layout_study.sh" "$RUNS/layouts" 16
+python3 -B "$H/layout_report.py" "$RUNS/layouts/run/results/layouts.json" "$RUNS/layouts-summary.json"
+```
+
+每个分片前 16 题，同一道题连续生成八次。使用原有的 `begin_route_layout_audit` 和 `finish_route_layout_audit` 观察真实分配器。不指定物理页，不改变路由，不强制生成轨迹。比较时以实际 257 页次序摘要分组，逐题计算每组 128 个位置的输出是否相同、首个 EOS 前的评分序列是否相同、正确与否是否相同、所有 logits 是否相同。一次请求产生的多对比较存在相关性，不能当成独立重复数。复制 logits 需要额外费用，严禁使用此目录的时间作为速度结果。

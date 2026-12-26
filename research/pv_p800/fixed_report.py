@@ -21,44 +21,50 @@ def good_ms(item):
         assert math.isclose(item["relative"][k],clocks[k]/clocks["custom"],rel_tol=1.e-6)
 
 
+def check_record(name,d,ref):
+    """Validate one nine-run measurement in a same-card comparison."""
+    m=d["formal"]
+    for k in ("board","version","request","mode"):
+        assert m[k]==ref[k],(name,k)
+    assert m["n"]==len(m["seconds"])==9
+    for col,k in enumerate(METRICS):
+        assert all(math.isfinite(a[col]) and a[col]>0 for a in m["seconds"])
+        assert math.isclose(median(a[col] for a in m["seconds"]),m["medians"][k],rel_tol=1.e-7)
+    if name in ("bf16","w8a8"):
+        assert "k640" not in m
+    else:
+        assert m["audited_rows"]==18 and m["internal_route"]=="candidate"
+        assert m["launches_per_request"]==LONG and m["early_per_request"]==EARLY
+        assert len(m["k640"])==len(m["early_sha"])==64
+        if name in ("frozen","aa","correct"):
+            assert m["k640"]==FROZEN
+        else:
+            assert m["k640"]==d["binary"] and m["board"]==d["board"]
+            assert len(m["layout_proof"]["candidate"])==4
+            for id in ("144","191"):
+                r=d["tail"][id]
+                assert r["independently_checked_guard"] and r["verified_full_writes"]
+                assert r["pytorch"]["checked_values"]==33554432 and r["pytorch"]["l2"]<.01
+            for phase,contexts in (("four-0",("8192","16384","24576","32768")),("tail-47",("32768",))):
+                g=d[phase]
+                assert g["after_aggregate_audit"] and g["short_sha"]==m["early_sha"]
+                assert g["history"]=={key:m["k640"] for key in contexts if key in LONG}
+                assert set(g["by_context"])==set(contexts)
+                for block in (g["aggregate"],*g["by_context"].values()):
+                    good_ms(block)
+                    good_ms(block["host"])
+                for c in contexts:
+                    q=g["by_context"][c]["pytorch"]
+                    assert q["checked_values"]==33554432 and q["l2"]<.01
+    return m
+
+
 def summarize(records):
     assert list(records)[:3]==["bf16","w8a8","frozen"]
     ref=records["bf16"]["formal"]
     result={}
     for name,d in records.items():
-        m=d["formal"]
-        for k in ("board","version","request","mode"):
-            assert m[k]==ref[k],(name,k)
-        assert m["n"]==len(m["seconds"])==9
-        for col,k in enumerate(METRICS):
-            assert all(math.isfinite(a[col]) and a[col]>0 for a in m["seconds"])
-            assert math.isclose(median(a[col] for a in m["seconds"]),m["medians"][k],rel_tol=1.e-7)
-        if name in ("bf16","w8a8"):
-            assert "k640" not in m
-        else:
-            assert m["audited_rows"]==18 and m["internal_route"]=="candidate"
-            assert m["launches_per_request"]==LONG and m["early_per_request"]==EARLY
-            assert len(m["k640"])==len(m["early_sha"])==64
-            if name in ("frozen","aa","correct"):
-                assert m["k640"]==FROZEN
-            else:
-                assert m["k640"]==d["binary"] and m["board"]==d["board"]
-                assert len(m["layout_proof"]["candidate"])==4
-                for id in ("144","191"):
-                    r=d["tail"][id]
-                    assert r["independently_checked_guard"] and r["verified_full_writes"]
-                    assert r["pytorch"]["checked_values"]==33554432 and r["pytorch"]["l2"]<.01
-                for phase,contexts in (("four-0",("8192","16384","24576","32768")),("tail-47",("32768",))):
-                    g=d[phase]
-                    assert g["after_aggregate_audit"] and g["short_sha"]==m["early_sha"]
-                    assert g["history"]=={key:m["k640"] for key in contexts if key in LONG}
-                    assert set(g["by_context"])==set(contexts)
-                    for block in (g["aggregate"],*g["by_context"].values()):
-                        good_ms(block)
-                        good_ms(block["host"])
-                    for c in contexts:
-                        q=g["by_context"][c]["pytorch"]
-                        assert q["checked_values"]==33554432 and q["l2"]<.01
+        m=check_record(name,d,ref)
         times=m["medians"]
         rec=dict(seconds=times)
         for base in ("bf16","w8a8","frozen"):
