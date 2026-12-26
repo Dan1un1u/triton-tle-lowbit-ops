@@ -1,12 +1,14 @@
 """Explicit stages for one BW1000 PV experiment. No scheduler, remote login or board selection."""
 
 import argparse
+import json
 import os
 import shlex
 import subprocess
 import sys
 from pathlib import Path
 
+import reserve
 from runner import HERE, REPLAY, ROOT, capture_space, check_cases
 
 STEPS = (
@@ -17,6 +19,7 @@ STEPS = (
     "stress",
     "causal",
     "counters",
+    "equivalence",
     "capture",
     "heldout",
     "replay",
@@ -31,6 +34,7 @@ STEPS = (
 PRESETS = {
     "smoke": ("verify", "build", "tail", "stress", "causal"),
     "complete": STEPS,
+    "expanded": STEPS + ("reserve", "challenge"),
     "develop": ("build", "tail", "stress", "causal", "replay", "fixed"),
 }
 
@@ -49,7 +53,7 @@ def plan(args):
         phases.extend(PRESETS.get(x, (x,)))
     if len(phases) != len(set(phases)):
         raise ValueError("A stage appears twice")
-    if not cases and {"controls", "heldout", "natural", "recapture"} & set(phases):
+    if not cases and {"controls", "heldout", "natural", "recapture", "reserve"} & set(phases):
         raise ValueError("Use --cases with the six pinned shards, including heldout.json for heldout")
     if set(phases) - {"pack", "verify"} and not device:
         raise ValueError("Select an idle /dev/dri/renderD* via --gpu")
@@ -111,6 +115,28 @@ def plan(args):
         elif step == "counters":
             launch(step, *binary, "pmc", *ids)
             file("events", root / step / "counters.json", new("events.json"))
+        elif step == "equivalence":
+            comparison = [930] if (args.family, args.variant) == (65, 928) else []
+            launch(step, *binary, "equivalence", *ids, *comparison, "--inputs", 10, "--burst", 4)
+        elif step == "reserve":
+            outputs.append(source / "reserve")
+            launch(step, "--inputs", cases, "--capture-to", source / "reserve", "capture", "--reserve")
+        elif step == "challenge":
+            for probe in reserve.NAMES:
+                launch(
+                    "challenge-" + probe,
+                    *binary,
+                    "--inputs",
+                    source / "reserve" / probe,
+                    *verify,
+                    *keys,
+                    "--layers",
+                    *reserve.LAYERS,
+                    "--dtypes",
+                    "bf16",
+                    "--no-timing",
+                )
+            file("challenge", source / "reserve", new("challenge.json"), "--variant", args.variant)
         elif step == "capture":
             outputs.append(source / "base")
             launch(step, "--capture-to", source / "base", "capture")
@@ -201,7 +227,7 @@ def plan(args):
 
 def cli():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("phases", nargs="+", choices=STEPS + tuple(PRESETS))
+    p.add_argument("phases", nargs="+", choices=STEPS + ("reserve", "challenge") + tuple(PRESETS))
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--gpu", help="Use the same idle render node for all arms of one comparison")
     p.add_argument(
@@ -210,8 +236,8 @@ def cli():
     p.add_argument(
         "--cases", type=Path, help="Private folder produced by cases.py and extracted on the same host"
     )
-    p.add_argument("--family", type=int, default=57)
-    p.add_argument("--variant", type=int, default=827)
+    p.add_argument("--family", type=int, default=65)
+    p.add_argument("--variant", type=int, default=928)
     p.add_argument("--rounds", type=int, default=10)
     p.add_argument(
         "--plan",
@@ -236,9 +262,16 @@ def main():
     # Fail before any expensive model initialization when a combined
     # evaluation would be missing the two non-scoring prompts or space.
     phases = {s for x in args.phases for s in PRESETS.get(x, (x,))}
-    n = sum(weight for tag, weight in (("capture", 1), ("heldout", 2), ("recapture", 3)) if tag in phases)
+    n = sum(
+        weight
+        for tag, weight in (("capture", 1), ("heldout", 2), ("recapture", 3), ("reserve", 1))
+        if tag in phases
+    )
     if n:
         capture_space((args.captures or args.out / "captures") / "placeholder", n)
+    if "reserve" in phases:
+        check_cases(args.cases, True, False)
+        reserve.check(json.loads((args.cases / "reserve.json").read_bytes()))
     if phases & {"heldout", "recapture", "controls", "natural"}:
         check_cases(
             args.cases, bool(phases & {"heldout", "recapture"}), bool(phases & {"controls", "natural"})

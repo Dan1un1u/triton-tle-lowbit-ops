@@ -11,6 +11,10 @@ import triton.language as tl
 
 from backends.hygon_bw1000.prefill_qkv import key_fragment_offset, value_fragment_offset
 
+# 928 and 929 share identical code in pv_wave.hip. Rounding the metadata
+# is the only difference. The remaining two are instruction/accuracy controls.
+TRANSFER = {928: "aligned", 929: "continuous", 930: "compiler_mma", 931: "hardware_exp"}
+
 
 def policy(variant):
     # W, X, P group. The grid geometry is a contract with pv_wave.hip.
@@ -73,7 +77,7 @@ def policy(variant):
         227: (4, 2, 128),
         228: (4, 2, 128),
         **dict.fromkeys(range(229, 242), (4, 2, 64)),
-        **dict.fromkeys(range(242, 888), (4, 2, 128)),
+        **dict.fromkeys(range(242, 928), (4, 2, 128)),
         **dict.fromkeys(range(479, 494), (8, 1, 128)),
         595: (4, 2, 128),
         596: (4, 2, 64),
@@ -100,8 +104,6 @@ def policy(variant):
         641: (4, 2, 64),
         642: (4, 2, 64),
         643: (4, 2, 64),
-        788: (4, 2, 128),
-        789: (4, 2, 128),
         790: (8, 1, 128),
         791: (8, 1, 128),
         792: (4, 1, 128),
@@ -124,82 +126,7 @@ def policy(variant):
         809: (8, 1, 128),
         810: (8, 1, 128),
         811: (8, 1, 128),
-        812: (4, 2, 128),
-        813: (4, 2, 128),
-        814: (4, 2, 128),
-        815: (4, 2, 128),
-        816: (4, 2, 128),
-        817: (4, 2, 128),
-        818: (4, 2, 128),
-        819: (4, 2, 128),
-        820: (4, 2, 128),
-        821: (4, 2, 128),
-        822: (4, 2, 128),
-        823: (4, 2, 128),
-        824: (4, 2, 128),
-        825: (4, 2, 128),
-        826: (4, 2, 128),
-        827: (4, 2, 128),
-        828: (4, 2, 128),
-        829: (4, 2, 128),
-        830: (4, 2, 128),
-        831: (4, 2, 128),
-        832: (4, 2, 128),
-        833: (4, 2, 128),
-        834: (4, 2, 128),
-        835: (4, 2, 128),
-        836: (4, 2, 128),
-        837: (4, 2, 128),
-        838: (4, 2, 128),
-        839: (4, 2, 128),
-        840: (4, 2, 128),
-        841: (4, 2, 128),
-        842: (4, 2, 128),
-        843: (4, 2, 128),
-        844: (4, 2, 128),
-        845: (4, 2, 128),
-        846: (4, 2, 128),
-        847: (4, 2, 128),
-        848: (4, 2, 128),
-        849: (4, 2, 128),
-        850: (4, 2, 128),
-        851: (4, 2, 128),
-        852: (4, 2, 128),
-        853: (4, 2, 128),
-        854: (4, 2, 128),
-        855: (4, 2, 128),
-        856: (4, 2, 128),
-        857: (4, 2, 128),
-        858: (4, 2, 128),
-        859: (4, 2, 128),
-        860: (4, 2, 128),
-        861: (4, 2, 128),
-        862: (4, 2, 128),
-        863: (4, 2, 128),
-        864: (4, 2, 128),
-        865: (4, 2, 128),
-        866: (4, 2, 128),
-        867: (4, 2, 128),
-        868: (4, 2, 128),
-        869: (4, 2, 128),
-        870: (4, 2, 128),
-        871: (4, 2, 128),
-        872: (4, 2, 128),
-        873: (4, 2, 128),
-        874: (4, 2, 128),
-        875: (4, 2, 128),
-        876: (4, 2, 128),
-        877: (4, 2, 128),
-        878: (4, 2, 128),
-        879: (4, 2, 128),
-        880: (4, 2, 128),
-        881: (4, 2, 128),
-        882: (4, 2, 128),
-        883: (4, 2, 128),
-        884: (4, 2, 128),
-        885: (4, 2, 128),
-        886: (4, 2, 128),
-        887: (4, 2, 128),
+        **dict.fromkeys(TRANSFER, (4, 2, 128)),
         **dict.fromkeys(range(9000, 9012), (4, 2, 128)),
     }[variant]
 
@@ -209,7 +136,7 @@ def pair_k(variant):
 
 
 def aligned_v(variant):
-    return variant in (871, 873)
+    return variant in (871, 873, 928, 930, 931)
 
 
 def token_rescue(variant):
@@ -225,12 +152,12 @@ def shift_limits(variant):
 
 
 def v_guard(variant):
-    return 644 <= variant <= 887 or variant in {609, 610, 628, 629, 630, 631}
+    return 644 <= variant <= 927 or variant in TRANSFER or variant in {609, 610, 628, 629, 630, 631}
 
 
 def centered_fit(variant):
     """0 original, 1 centered, 2 union, 3 centered plus a 12.5% margin."""
-    if 644 <= variant <= 887 or variant in (624, 626, 628, 629, 630, 631):
+    if 644 <= variant <= 927 or variant in TRANSFER or variant in (624, 626, 628, 629, 630, 631):
         return 2
     if variant == 627:
         return 3
@@ -238,7 +165,7 @@ def centered_fit(variant):
 
 
 def refit(variant):
-    return 644 <= variant <= 887 or variant in (625, 626, 629, 631)
+    return 644 <= variant <= 927 or variant in TRANSFER or variant in (625, 626, 629, 631)
 
 
 def p_levels(variant):
@@ -250,9 +177,9 @@ def fp_control(variant):
 
 
 def exp_mode(variant):
-    if variant in (831, 833, 835, 837):
+    if variant in (831, 833, 835, 837, 931):
         return 0
-    if 733 <= variant <= 887:
+    if 733 <= variant <= 927 or variant in TRANSFER:
         return 2
     if variant in (654, 655) or variant in (610, 630, 631, 632, 633, 634, 638, 639, 640):
         return 0
@@ -264,7 +191,7 @@ def exp_mode(variant):
 
 
 def k_correction(variant):
-    if 304 <= variant <= 309 or 324 <= variant <= 887 or 9000 <= variant < 9012:
+    if 304 <= variant <= 309 or 324 <= variant <= 927 or variant in TRANSFER or 9000 <= variant < 9012:
         return 1
     return 2 if 310 <= variant <= 315 else 0
 
@@ -274,19 +201,7 @@ def edge_width(variant):
         return 128
     if 800 <= variant <= 811:
         return 32
-    if 812 <= variant <= 825:
-        return 128
-    if 826 <= variant <= 829:
-        return 128
-    if 830 <= variant <= 837:
-        return 128
-    if 838 <= variant <= 853:
-        return 128
-    if 854 <= variant <= 869:
-        return 128
-    if 870 <= variant <= 873:
-        return 128
-    if 874 <= variant <= 887:
+    if 812 <= variant <= 927 or variant in TRANSFER:
         return 128
     if variant in (231, 232, 238, 241, 780, 781):
         return 64
@@ -419,7 +334,7 @@ def _combine(
 
 
 def stats_spec(variant):
-    if 715 <= variant <= 887:
+    if 715 <= variant <= 927 or variant in TRANSFER:
         return 3
     return variant - 702 if 702 <= variant <= 714 else 0
 
@@ -775,7 +690,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
         edge,
         ((246 <= variant <= 258 and variant % 2 == 0) or (261 <= variant <= 271 and variant % 2 == 1)),
         k_fma,
-        372 <= variant <= 379 or 396 <= variant <= 887,
+        372 <= variant <= 379 or 396 <= variant <= 927 or variant in TRANSFER,
         n,
         tail,
         k.codes.shape[0],

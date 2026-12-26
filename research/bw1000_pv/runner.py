@@ -76,6 +76,7 @@ def launch():
             "centergrid",
             "stress",
             "causal",
+            "equivalence",
             "windows",
             "ablate",
             "copy",
@@ -190,6 +191,7 @@ def launch():
         "centergrid": ["centergrid", "custom", "/work/center_grid.py"],
         "bounds": ["bounds", "custom", "/work/bounds.py"],
         "stress": ["stress", "custom", "/work/stress.py"],
+        "equivalence": ["equivalence", "custom", "/work/equivalence.py"],
         "causal": ["causal", "custom", "/work/causal.py"],
         "windows": ["windows", "custom", "/work/windows.py"],
         "ablate": ["ablate", "custom", "/work/ablate.py"],
@@ -221,6 +223,7 @@ def launch():
         "ablate",
         "stress",
         "causal",
+        "equivalence",
         "windows",
         "model",
         "stage",
@@ -228,7 +231,8 @@ def launch():
     ):
         tested = (
             a.compiled
-            if a.action in ("op", "clocks", "pmc", "copy", "ablate", "stress", "causal", "windows")
+            if a.action
+            in ("op", "clocks", "pmc", "copy", "ablate", "stress", "causal", "equivalence", "windows")
             else a.verified
         )
         if tested is None:
@@ -236,7 +240,17 @@ def launch():
         run = json.loads((tested / "run.json").read_text())
         assert run["source"]["pv_wave.hip"] == sha(HERE / "pv_wave.hip")
         lib = tested.resolve() / "pv_wave.so"
-        if a.action in ("op", "clocks", "pmc", "copy", "ablate", "stress", "causal", "windows"):
+        if a.action in (
+            "op",
+            "clocks",
+            "pmc",
+            "copy",
+            "ablate",
+            "stress",
+            "causal",
+            "equivalence",
+            "windows",
+        ):
             assert sha(lib) == run["binary"]
         else:
             proof = json.loads((tested / "op.json").read_text())

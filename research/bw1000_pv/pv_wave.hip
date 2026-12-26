@@ -464,6 +464,36 @@ __device__ __forceinline__ void consume(
         for(int i=0;i<copies;++i) staged[i]=src[threadIdx.x+Threads*i];
         __builtin_amdgcn_sched_barrier(0);
     }
+    // With independent 16 KiB buffers two barriers suffice. At the K
+    // barrier every wave is past V[t-1]; at the V barrier every wave is
+    // past K[t]. No wave can overwrite a buffer that is still being read.
+    constexpr bool separate=directed && bool(Path&16384);
+    constexpr bool overlap=separate && bool(Path&32768);
+    constexpr bool early_release=directed && !separate && (Path&32768);
+    constexpr int pass_v=early_release?(((Path>>17)-1)&3):0;
+    constexpr int pass_k=early_release?(((Path-131072)>>19)&3):0;
+    static_assert(pass_k<=2);
+    static_assert(!early_release || (prefetch_v && early_v && split && T==128 && X==2 && !fp && ((Path>>23)&3)==1 && ((Path>>26)&3)==1 && !(Tune&896)));
+    constexpr int store_phase=overlap?(((Path>>17)-1)&3):0;
+    static_assert(!separate || (X==2 && T==128 && Threads==256 && split && !Edge && !fp_inner && prefetch_v && early_v));
+    Word* v_slab=scratch;
+    if constexpr(separate) v_slab+=T*16;
+    auto to_v=[&]() {
+        // All waves have consumed K. The same LDS bytes now hold V.
+        if constexpr(split) {
+            if constexpr(!overlap) __syncthreads();
+            auto dst=reinterpret_cast<Vec*>(v_slab);
+            auto src=reinterpret_cast<const Vec*>(v);
+            if constexpr(Path&6) {
+                static_assert(Threads==256&&T==128&&!Edge);
+                stripe<!(Path&4)>(reinterpret_cast<const uint32_t*>(src),reinterpret_cast<uint32_t*>(dst));
+            } else {
+                #pragma unroll
+                for(int i=0;i<copies;++i)
+                    dst[threadIdx.x+Threads*i]=prefetch_v?staged[i]:src[threadIdx.x+Threads*i];
+            }
+        }
+    };
     constexpr bool readk=(Flags&524288)!=0;
     constexpr bool readv=(Flags&1048576)!=0;
     constexpr int bias=0x4b400000;
@@ -496,6 +526,7 @@ __device__ __forceinline__ void consume(
     constexpr int reduce=(Tune>>16)&3;
     constexpr int parallel=1<<((Tune>>1)&3);
     static_assert(Tiles%parallel==0);
+    static_assert(!store_phase || ((store_phase*2)%parallel==0 && store_phase*2<Tiles));
     // Pull selected K fragments for group g+1 into the VALU work of g.
     // The final group must not speculatively read into the next LDS slab.
     constexpr int look=directed?((Path>>11)&7):0;
@@ -533,6 +564,9 @@ __device__ __forceinline__ void consume(
             if constexpr(issue==3) asm volatile("s_waitcnt lgkmcnt(0)":::"memory");
             else __builtin_amdgcn_sched_barrier(0);
         }
+        // Every wave has loaded the final K fragment. Its registers can
+        // feed the QK instructions while the slab receives the new V.
+        if constexpr(pass_v==1) if(base+parallel==Tiles) to_v();
         #pragma unroll
         for(int j=0;j<parallel;++j) {
             #pragma unroll
@@ -569,6 +603,8 @@ __device__ __forceinline__ void consume(
                     else du_mma_sync(dot[x],q[x][d],b,dot[x]);
                 }
         }
+        if constexpr(store_phase) if(base+parallel==store_phase*2) to_v();
+        if constexpr(pass_v==2) if(base+parallel==Tiles) to_v();
         auto lookahead=[&]() {
             if(look && base+parallel<Tiles) {
                 if constexpr(look==4||look==6) __builtin_amdgcn_sched_barrier(0);
@@ -588,6 +624,7 @@ __device__ __forceinline__ void consume(
         #pragma unroll
         for(int j=0;j<parallel;++j) {
         if constexpr(look==5||look==6) if(j==parallel/2) lookahead();
+        if constexpr(pass_v==3) if(j==parallel/2&&base+parallel==Tiles) to_v();
         auto& dot=pending[j];
         int t=base+j;
         F4 scales;
@@ -711,23 +748,7 @@ __device__ __forceinline__ void consume(
     if constexpr(Measure) stamp[2]=ticks<Measure>();
     if constexpr(k_phase==1) issue_k();
     if constexpr(ks_phase==1) issue_s();
-    auto to_v=[&]() {
-        // All waves have consumed K. The same LDS bytes now hold V.
-        if constexpr(split) {
-            __syncthreads();
-            auto dst=reinterpret_cast<Vec*>(scratch);
-            auto src=reinterpret_cast<const Vec*>(v);
-            if constexpr(Path&6) {
-                static_assert(Threads==256&&T==128&&!Edge);
-                stripe<!(Path&4)>(reinterpret_cast<const uint32_t*>(src),reinterpret_cast<uint32_t*>(dst));
-            } else {
-                #pragma unroll
-                for(int i=0;i<copies;++i)
-                    dst[threadIdx.x+Threads*i]=prefetch_v?staged[i]:src[threadIdx.x+Threads*i];
-            }
-        }
-    };
-    if constexpr(split&&early_v) to_v();
+    if constexpr(split && early_v && !store_phase && !pass_v) to_v();
     if constexpr(k_phase==2) issue_k();
     if constexpr(ks_phase==2) issue_s();
     if constexpr(Measure) stamp[3]=ticks<Measure>();
@@ -797,7 +818,7 @@ __device__ __forceinline__ void consume(
         if constexpr(Path&4)
             asm volatile("s_waitcnt vmcnt(0)\n\ts_mov_b32 m0, -1":::"memory","m0");
         __syncthreads();
-        v=scratch;
+        v=v_slab;
     }
     if constexpr(k_phase==4) issue_k();
     if constexpr(ks_phase==4) issue_s();
@@ -808,6 +829,17 @@ __device__ __forceinline__ void consume(
     constexpr int vb=(Path>>26)&3;
     constexpr int ncol=(1<<vb)>>1;
     Duo column[ncol?ncol:1][Frags];
+    auto publish_k=[&]() {
+        // Last V operands are now in registers. Both CTA barriers are
+        // required, even with only a single resident CTA.
+        if constexpr(pass_k) {
+            __syncthreads();
+            auto dst=reinterpret_cast<Vec*>(scratch);
+            #pragma unroll
+            for(int i=0;i<copies;++i)
+                dst[threadIdx.x+Threads*i]=next_k[i];
+        }
+    };
     #pragma unroll
     for(int group_col=0;group_col<4;++group_col) {
         if constexpr(k_phase==5) if(group_col==1) issue_k();
@@ -827,6 +859,7 @@ __device__ __forceinline__ void consume(
                 __builtin_amdgcn_sched_barrier(0);
             }
         }
+        if constexpr(pass_k==1) if(group_col==3) publish_k();
         C dot[X][2];
         CI init[2];
         if constexpr(wide) {
@@ -864,6 +897,7 @@ __device__ __forceinline__ void consume(
             else if constexpr(Path&(1<<30)) r=read_pair_volatile<Path>(v,(u*8+group_col*2)*64+lane*2);
             else r=readv?vreg[u*4+group_col]:pair_at(v, (u*8+group_col*2)*64+lane*2);
             B lo=fragment<B>(r.a), hi=fragment<B>(r.b);
+            if constexpr(pass_k==2) if(group_col==3 && u==Frags/2) publish_k();
             #pragma unroll
             for(int x=0;x<X;++x) {
                 if constexpr(init_p&&!fp&&!raw) {
@@ -1010,6 +1044,15 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     }
     constexpr bool directk=(Options&65536)!=0, directv=(Options&131072)!=0;
     constexpr bool split=(Options&4194304)!=0;
+    constexpr bool prime_k=(Options&(1<<29)) && (Path&49152)==32768 && (((Path-131072)>>19)&3);
+    static_assert(!prime_k || (Mode==7 && !(Options&268435456) && !share && !directk));
+    if constexpr(prime_k) {
+        auto init=reinterpret_cast<Vec*>(storage);
+        #pragma unroll
+        for(int j=0;j<copies;++j) init[tid+j*threads]=rk[j];
+    }
+    constexpr bool two_barriers=(Options&(1<<29))&&((Path&49152)==49152);
+    static_assert(!two_barriers || !(Options&268435456));
     uint32_t durations[9]={};
     uint32_t topbits[masked?X:1]={};
     uint32_t start_loop=ticks<Measure>();
@@ -1041,7 +1084,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             #pragma unroll
             for(int j=0;j<copies;++j) {
                 int i=tid+j*threads;
-                if constexpr(!directk) kd[i]=(dual||next)?rk[j]:ka[i];
+                if constexpr(!directk&&!prime_k) kd[i]=(dual||next)?rk[j]:ka[i];
                 if constexpr(!directv&&!split) vd[i]=(dual||next)?rv[j]:va[i];
             }
         }
@@ -1070,7 +1113,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
         if constexpr(Measure) stamp[1]=ticks<Measure>();
         consume<X,T,false,Options&~7,threads,Measure,Tune,Path>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off*(fp_inner?2:1):slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?(reverse?-T*8:T*8):0),n,correction,seed,topbits);
         if constexpr(Measure) stamp[6]=ticks<Measure>();
-        if constexpr(!dual&&!(directk&&split)&&(!directk||!directv)) __syncthreads();
+        if constexpr(!dual&&!two_barriers&&!prime_k&&!(directk&&split)&&(!directk||!directv)) __syncthreads();
         if constexpr(Measure) {
             stamp[7]=ticks<Measure>();
             #pragma unroll
@@ -1173,6 +1216,46 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
 }
 } // namespace
 
+
+// Named recipe for the independent BW1000 release. Keep the sweep table
+// below for reproducing old experiments. A release build emits only these
+// specializations.  Those with a different exponent are separate contracts.
+namespace bwpv {
+namespace transfer {
+constexpr int Options =
+        7 | 8                         // prefetch increasing K, allow extended FP16 tail
+        | (1<<6) | (1<<7) | (1<<8)    // packed fields, early scales, vectorized FMAs
+        | (1<<9) | (1<<10)            // biased QK and PV sums
+        | (1<<11) | (1<<12) | (2<<14) // explicit C for first MMAC, dependency spacing
+        | (1<<18)                     // cache KS
+        | (1<<22) | (1<<23) | (1<<24) // prefetch V into registers, reuse the K slab
+        | (1<<25) | (1<<27)           // 128-token FP16 edge
+        | (1<<29);                    // guarded direct conversion, inner P only
+constexpr int Tune =
+        (1<<1) | (1<<4) | (2<<5)       // two K fragments, paired MMAC with gap
+        | (1<<14) | (2<<16)            // exact KS correction, FP32 pair reduction
+        | (2<<21)                      // deferred alternating PV compensation
+        | (5<<27);                     // prefetch next scale during PV
+constexpr int Path =
+        (1<<10) | (6<<11)              // explicit LDS reads, K lookahead
+        | (1<<17) | (1<<21)            // conversion selector, token recovery mask
+        | (1<<23) | (1<<25)            // hold two K operands, V safety limit
+        | (1<<26) | (1<<30);           // read one pair of V columns as 128 bits
+static_assert(Options==734306255 && Tune==675430482 && Path==1185035264);
+template<bool NativeMma=false,bool HardwareExp=false>
+inline void launch(Args a,hipStream_t stream) {
+    constexpr int opt=NativeMma?Options&~((1<<11)|(1<<12)):Options;
+    constexpr int tune=NativeMma?Tune&~(1<<4):Tune;
+    constexpr int path=HardwareExp?Path|(1<<16):Path;
+    constexpr int waves=4, fragments=2, positions=128;
+    constexpr int rows=waves*fragments*16;
+    constexpr int bytes=positions*128;
+    block127<waves,fragments,positions,opt,0,tune,path>
+        <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
+}
+} // namespace transfer
+} // namespace bwpv
+
 extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* k,const float* ks,const bwpv::Word* v,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
@@ -1189,6 +1272,13 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
     #ifndef PV_FAMILY
     #define PV_FAMILY 0
     #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 65
+        case 928: // Integral center
+        case 929: // Same HIP path, nonintegral center selected during pack
+            bwpv::transfer::launch<>(a,stream); break;
+        case 930: bwpv::transfer::launch<true>(a,stream); break;
+        case 931: bwpv::transfer::launch<false,true>(a,stream); break;
+    #endif
     #if PV_FAMILY == 0 || PV_FAMILY == 2
         TILE(130,4,2,32,0);
         TILE(131,4,2,64,0);
@@ -1197,7 +1287,9 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         TILE(134,8,1,128,0);
         TILE(135,4,1,128,0);
     #endif
+    #if PV_FAMILY < 63
         TILE(136,4,2,64,1);
+    #endif
     #if PV_FAMILY == 0 || PV_FAMILY == 2
         TILE(137,4,2,64,2);
         TILE(138,4,2,64,3);
@@ -2194,6 +2286,54 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         BW_GEOM(885,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160-2048-4096,675430466,1185022976,16384);
         BW_GEOM(886,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160-4096,675430482,1185035264,16384);
         BW_GEOM(887,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160-4096,675430484,1185022976,16384);
+    #undef BW_GEOM
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 63
+    #define BW_GEOM(ID,W,X,T,M,TUNE,PATH,LDS) case ID: bwpv::block127<W,X,T,M,0,TUNE,PATH><<<dim3(65536/(W*X*16),4),64*W,LDS,stream>>>(a);break
+        BW_GEOM(888,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185022976,16384);
+        BW_GEOM(889,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185039360,32768);
+        BW_GEOM(890,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185072128,32768);
+        BW_GEOM(891,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185203200,32768);
+        BW_GEOM(892,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185334272,32768);
+        BW_GEOM(893,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185465344,32768);
+        BW_GEOM(894,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430484,1185022976,16384);
+        BW_GEOM(895,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430484,1185039360,32768);
+        BW_GEOM(896,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430484,1185072128,32768);
+        BW_GEOM(897,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430484,1185334272,32768);
+        BW_GEOM(898,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185035264,16384);
+        BW_GEOM(899,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185084416,32768);
+        BW_GEOM(900,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185215488,32768);
+        BW_GEOM(901,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185346560,32768);
+        BW_GEOM(902,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185477632,32768);
+        BW_GEOM(903,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185344512,32768);
+    #undef BW_GEOM
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 64
+    #define BW_GEOM(ID,W,X,T,M,TUNE,PATH,LDS) case ID: bwpv::block127<W,X,T,M,0,TUNE,PATH><<<dim3(65536/(W*X*16),4),64*W,LDS,stream>>>(a);break
+        BW_GEOM(904,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185022976,16384);
+        BW_GEOM(905,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185186816,16384);
+        BW_GEOM(906,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185317888,16384);
+        BW_GEOM(907,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185448960,16384);
+        BW_GEOM(908,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185580032,16384);
+        BW_GEOM(909,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185711104,16384);
+        BW_GEOM(910,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185842176,16384);
+        BW_GEOM(911,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185973248,16384);
+        BW_GEOM(912,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1186104320,16384);
+        BW_GEOM(913,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1186235392,16384);
+        BW_GEOM(914,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1186366464,16384);
+        BW_GEOM(915,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1186497536,16384);
+        BW_GEOM(916,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185035264,16384);
+        BW_GEOM(917,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185199104,16384);
+        BW_GEOM(918,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185330176,16384);
+        BW_GEOM(919,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185461248,16384);
+        BW_GEOM(920,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185592320,16384);
+        BW_GEOM(921,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185723392,16384);
+        BW_GEOM(922,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185854464,16384);
+        BW_GEOM(923,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185985536,16384);
+        BW_GEOM(924,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1186116608,16384);
+        BW_GEOM(925,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1186247680,16384);
+        BW_GEOM(926,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1186378752,16384);
+        BW_GEOM(927,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1186509824,16384);
     #undef BW_GEOM
     #endif
         default: return hipErrorInvalidValue;

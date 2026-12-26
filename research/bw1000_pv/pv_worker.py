@@ -48,7 +48,13 @@ class Observer:
             if case["accuracy"][str(variant)]["same_l2"] < 0.01
         }
         assert ("fp16", 32768) in valid and ("bf16", 32768) in valid
-        assert all(s in SIZES[1:] for s in sizes)
+        assert len(set(sizes)) == len(sizes) and all(s in SIZES[1:] for s in sizes)
+        assert proof["args"]["tail"] == tail
+        if variant >= 928:
+            assert all(("bf16", s) in valid for s in sizes), (
+                "Model requires op replay for each requested chunk"
+            )
+            assert all(t["tail"] == width(tail, t["layer"], t["keys"]) for t in proof["tests"])
         assert 128 <= tail <= 2048 and tail % 128 == 0 or tail in (-2, -1, 0)
         self.variant = variant
         self.sizes = sizes

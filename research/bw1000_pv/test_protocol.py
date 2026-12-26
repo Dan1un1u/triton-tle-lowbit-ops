@@ -100,6 +100,49 @@ class Protocol(unittest.TestCase):
             self.assertEqual(sum("--verified" in c for c in device), 3)
             self.assertTrue(all("--limit" not in c for c in device))
 
+    def test_candidate_does_not_change_physical_cache_contract(self):
+        import ast
+
+        # Run only the pure geometry/feature selectors on the CPU.
+        tree = ast.parse((EVIDENCE.parent / "pv_stage.py").read_text(encoding="utf-8"))
+        names = (
+            "policy",
+            "refit",
+            "exp_mode",
+            "edge_width",
+            "token_rescue",
+            "aligned_v",
+            "stats_spec",
+            "v_guard",
+            "centered_fit",
+            "k_correction",
+            "shift_limits",
+            "p_levels",
+        )
+        tree.body = [
+            n
+            for n in tree.body
+            if (isinstance(n, ast.FunctionDef) and n.name in names)
+            or (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "TRANSFER")
+        ]
+        env = {}
+        exec(compile(tree, "<feature selectors>", "exec"), env)
+        current = tuple(env[n](928) for n in names)
+        self.assertEqual(current, ((4, 2, 128), True, 2, 128, True, True, 3, True, 2, 1, (64, 381.0), 127))
+        self.assertEqual(current, tuple(env[n](930) for n in names))
+        self.assertFalse(env["aligned_v"](929))
+        self.assertEqual(env["exp_mode"](931), 0)
+
+    def test_additional_probes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            steps = ["reserve", "challenge", "--out", tmp, "--gpu", "/dev/dri/renderD130"]
+            with self.assertRaises(ValueError):
+                plan(cli().parse_args(steps))
+            cmds, _ = plan(cli().parse_args(steps + ["--cases", tmp]))
+            self.assertEqual(sum("--reserve" in c for c in cmds), 1)
+            self.assertEqual(sum("--no-timing" in c for c in cmds), 6)
+            self.assertTrue(all("--natural" not in c for c in cmds))
+
     def test_causal_guard(self):
         raw = json.loads((EVIDENCE / "b57-causal.json").read_bytes())
         self.assertTrue(raw["complete"])
