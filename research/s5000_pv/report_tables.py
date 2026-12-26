@@ -129,7 +129,7 @@ def render(doc,trace=None,guarded_trace=None,repeat=None):
         changes=repeat["changes"]["all"]
         lines.append(f'第二次冻结版平均 Prefill {re["prefill_s"]["mean"]:.5f} s，Decode {re["decode_s"]["mean"]:.5f} s，'
                      f'整请求 {re["wall_s"]["mean"]:.5f} s。完整生成发生变化的有 {changes["changed_token_sequences"]} 条，'
-                     f'判分发生变化的有 {changes["changed_exact_scores"]} 条。')
+                     f'EM 判定发生变化的有 {changes["changed_exact_scores"]} 条。')
         cols=[("复跑减首次","repeat_vs_frozen"),("新调度 FP16 PV 减复跑","matched_vs_repeat"),
               ("7 层减复跑","pv_vs_repeat"),("22 层减复跑","guarded_vs_repeat")]
         lines.append("差值和 95% 区间单位为百分点。")

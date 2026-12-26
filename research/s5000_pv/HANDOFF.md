@@ -139,6 +139,21 @@ python3 -B research/s5000_pv/stability.py "$PV_SCRATCH/stability.json" \
   --guarded "$reports/$PV_RUN-eval-pv/guarded.jsonl"
 ~~~
 
+本次[冻结复跑记录](evidence/stability26.json)中，第二批比首次多用 1.47 ms，5 条完整输出改变，EM 判定逐题相同。首次均值 3.62690 s、复跑 3.62837 s。报告应同时保留原始对照和重复性检查。
+
+### 复算本分支的评测附表
+
+在含完整证据的本分支，执行下列离线检查。换成个人新实验时，使用上面生成的 `stage.json`、两套 `*-trace.json` 和 `stability.json` 作为输入即可，不改已有证据。只跑过主实验时可省略 `--repeat`。
+
+~~~bash
+p=research/s5000_pv
+e="$p/evidence"
+python3 -B "$p/verify_stage.py" --version 26 --check-stats
+python3 -B "$p/report_tables.py" "$e/stage26.json" "$PV_SCRATCH/TABLES.md" \
+  --trace "$e/mdl26-trace.json" --guarded-trace "$e/mdlguard26-trace.json" \
+  --repeat "$e/stability26.json"
+~~~
+
 ## 5. 继续开发
 
 1. 新建自己的实验目录与个人分支。先记录提交号、镜像、配置和设备。每次只改变一个因素，保留当前脚本里的三路对照和部署检查。
