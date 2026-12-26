@@ -582,6 +582,61 @@ def saturation():
     f.save("saturation")
 
 
+def overview(arm="drain"):
+    stage=evidence("stage")
+    times=evidence("stage_fixed")
+    if arm not in stage["arms"]:
+        arm="safe"
+    rows=(("bf16","官方 BF16"),("w8a8","原生 W8A8"),("frozen","冻结自研 †"),(arm,"混合 PV · "+arm))
+    f=Figure(1224)
+    ratio=stage["paired"][arm+"_vs_bf16"]["wall_s"]
+    f.header("P800    /    08    /    单卡  ·  Qwen3-30B-A3B-Instruct-2507",
+             "整请求相对 BF16 的实测加速，固定轨迹 %.3f×，自然生成 %.3f×"%(
+                times["summary"][arm]["vs_bf16"]["wall_s"],ratio["mean_ratio"]),
+             "输入 32,768   /   输出 128   /   8,192 分块   /   并发 1   /   vLLM FULL_DECODE_ONLY   /   每次请求 127 次 Decode 图重放")
+    f.legend(48,210,TEAL,"Prefill")
+    f.legend(200,210,BLUE,"Decode")
+    f.text(393,210,"块内占比按阶段时间除以整请求时间。总计含框架开销。",21,MUTED)
+    f.text(1661,210,"同一物理设备，关闭 XProfiler",20,MUTED,anchor="rm")
+    for j in range(2):
+        y0=253+j*413
+        f.rect(40,y0,1640,387,"white",19)
+        f.tag(74,y0+48,("A   固定轨迹，九轮中位数","B   384 条自然生成，算术平均")[j])
+        axis=8 if not j else 14
+        for x,t in ((1156,"Prefill / s"),(1293,"Decode / s"),(1416,"总计 / s"),
+                    (1526,"加速比"),(1622,"答对" if j else "轨迹")):
+            f.text(x,y0+48,t,19,MUTED,True,"mm")
+        for ix,(tag,lab) in enumerate(rows):
+            m=stage["arms"][tag] if j else times["summary"][tag]
+            duration=m["means"] if j else [m["seconds"][k] for k in stage["columns"]]
+            speed=stage["arms"]["bf16"]["means"][2]/duration[2] if j else m["vs_bf16"]["wall_s"]
+            y=y0+111+ix*62
+            color=TEAL if tag==arm else ORANGE if tag=="frozen" else INK
+            f.text(76,y,lab,23,color,True,limit=220)
+            x=306
+            for v,c in zip(duration[:2],(TEAL,BLUE)):
+                w=v*765/axis
+                assert w>=70
+                f.rect(x,y-19,w,38,c)
+                f.text(x+w/2,y,f"{100*v/duration[2]:.0f}%",18,"white",True,"mm")
+                x+=w
+            for z,a in zip((1156,1293,1416),duration):
+                f.text(z,y,f"{a:.3f}",22,INK if z<1416 else color,z==1416,"mm")
+            f.text(1526,y,f"{speed:.3f}×",21,color,True,"mm")
+            f.text(1622,y,str(m["exact"]) if j else "固定",20,color,False,"mm")
+        f.line(306,y0+332,1071,y0+332)
+        for step in range(0,axis+1,2):
+            x=306+step*765/axis
+            f.line(x,y0+332,x,y0+338)
+            f.text(x,y0+355,"%d s"%step,16,MUTED,anchor="mm")
+        if j:
+            lo,hi=ratio["ci95"]
+            f.text(1641,y0+352,"自然生成加速比 95%% 区间   %.3f–%.3f×"%(lo,hi),19,MUTED,anchor="rm")
+    f.text(47,1116,"† 冻结路径加载专家权重时出现尺度共用问题。自然生成分两次完成，0 / 384。该行仅用于诊断。",20,ORANGE,limit=1620)
+    f.text(47,1164,"自然生成保留首次编译的长尾。两图横轴量程不同。整模收益同时包括尺度修正、向量计算、写回和保护改进，整数 PV 的净收益另作配对测量。",20,MUTED,limit=1620)
+    f.save("overview")
+
+
 if __name__=="__main__":
     mechanism()
     pressure()
@@ -590,3 +645,4 @@ if __name__=="__main__":
     break_even()
     drain()
     saturation()
+    overview()

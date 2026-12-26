@@ -47,12 +47,12 @@ def ci(x):
     return np.percentile(x,[2.5,97.5]).tolist()
 
 
-def summarize(data):
+def summarize(data, *, primary=("bf16", "w8a8")):
     rows=data["observations"]
     assert len(rows)==384 and len({x["meta"]["input_hash"] for x in rows})==384
     assert all((s["meta"]["shard"],s["meta"]["index"])==divmod(i,64) for i,s in enumerate(rows))
     tags=list(data["sources"])
-    assert tags[:2]==["bf16","w8a8"]
+    assert len(primary)==2 and tags[:2]==list(primary)
     assert all(set(x["measurements"])==set(tags) for x in rows)
     domains=np.array([x["meta"]["domain"] for x in rows])
     shards=np.array([x["meta"]["shard"] for x in rows])

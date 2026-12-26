@@ -1,0 +1,4571 @@
+{
+  "untimed": true,
+  "source": "a5129cda4a9ec6c7e57b66878da3403f6f6858f8e753646945dbbf71baa3ea34",
+  "raw": "57f9aeb7b88b433189a044773d6f438a9aa8383b60a4c30eedfc3d2a8f90b345",
+  "board": "16dbaad9188e",
+  "requests": 384,
+  "binary": "d7022af7b6166cb1ec7d3f99f42dd3ef1e5423756f3beead6dcc2bfd1b925d68",
+  "policy": 29,
+  "all": {
+    "rows": 36864,
+    "worst_at": [
+      327,
+      189
+    ],
+    "max_l2": 0.00909326006970958,
+    "pooled_l2": 0.002636042413043973,
+    "mean_l2": 0.0022275981948262414,
+    "p95_l2": 0.0047014265744034335,
+    "p99_l2": 0.0059689033893037214,
+    "over_budget": 0,
+    "requests_above": 0,
+    "mixed_repairs": 258799,
+    "float_repairs": 258800,
+    "different_plans": 1,
+    "fixed_zero": 10368
+  },
+  "nonzero_budgets": {
+    "rows": 26496,
+    "worst_at": [
+      327,
+      189
+    ],
+    "max_l2": 0.00909326006970958,
+    "pooled_l2": 0.0029409013267345085,
+    "mean_l2": 0.0030992670536712924,
+    "p95_l2": 0.005004347288314514,
+    "p99_l2": 0.006243193381990155,
+    "over_budget": 0,
+    "requests_above": 0,
+    "mixed_repairs": 94474,
+    "float_repairs": 94475,
+    "different_plans": 1,
+    "fixed_zero": 0
+  },
+  "by_task": {
+    "hotpot": {
+      "rows": 18432,
+      "worst_at": [
+        327,
+        189
+      ],
+      "max_l2": 0.00909326006970958,
+      "pooled_l2": 0.0024111452603167174,
+      "mean_l2": 0.002123899370445245,
+      "p95_l2": 0.004421324351145932,
+      "p99_l2": 0.005903173155228117,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 96007,
+      "float_repairs": 96008,
+      "different_plans": 1,
+      "fixed_zero": 5184
+    },
+    "lookup": {
+      "rows": 9216,
+      "worst_at": [
+        35,
+        160
+      ],
+      "max_l2": 0.006963672003651943,
+      "pooled_l2": 0.0027233441351925494,
+      "mean_l2": 0.002384996246120239,
+      "p95_l2": 0.005087003003887773,
+      "p99_l2": 0.005939790703314481,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 71406,
+      "float_repairs": 71406,
+      "different_plans": 0,
+      "fixed_zero": 2592
+    },
+    "squad": {
+      "rows": 9216,
+      "worst_at": [
+        273,
+        189
+      ],
+      "max_l2": 0.008502534127325904,
+      "pooled_l2": 0.0029239022275708818,
+      "mean_l2": 0.002277597792294236,
+      "p95_l2": 0.004983511612368398,
+      "p99_l2": 0.006111061930742506,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 91386,
+      "float_repairs": 91386,
+      "different_plans": 0,
+      "fixed_zero": 2592
+    }
+  },
+  "by_context": {
+    "24576": {
+      "rows": 18432,
+      "worst_at": [
+        29,
+        117
+      ],
+      "max_l2": 0.007486022241396848,
+      "pooled_l2": 0.0022498976198450224,
+      "mean_l2": 0.001750591182905792,
+      "p95_l2": 0.0042322788530678385,
+      "p99_l2": 0.005166490059102414,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 115240,
+      "float_repairs": 115240,
+      "different_plans": 0,
+      "fixed_zero": 7296
+    },
+    "32768": {
+      "rows": 18432,
+      "worst_at": [
+        327,
+        189
+      ],
+      "max_l2": 0.00909326006970958,
+      "pooled_l2": 0.002970476740533195,
+      "mean_l2": 0.0027046052067466906,
+      "p95_l2": 0.005191900505788632,
+      "p99_l2": 0.0063976386674448275,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 143559,
+      "float_repairs": 143560,
+      "different_plans": 1,
+      "fixed_zero": 3072
+    }
+  },
+  "by_slot": {
+    "96": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        96
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 995,
+      "float_repairs": 995,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "97": {
+      "rows": 384,
+      "worst_at": [
+        223,
+        97
+      ],
+      "max_l2": 0.004780815361448928,
+      "pooled_l2": 0.003574348516153831,
+      "mean_l2": 0.0035469097469892066,
+      "p95_l2": 0.004752875455723879,
+      "p99_l2": 0.004769955405853098,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 103,
+      "float_repairs": 103,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "98": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        98
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 6848,
+      "float_repairs": 6848,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "99": {
+      "rows": 384,
+      "worst_at": [
+        176,
+        99
+      ],
+      "max_l2": 0.0038610770405556444,
+      "pooled_l2": 0.0033008792508604817,
+      "mean_l2": 0.0032310737829834004,
+      "p95_l2": 0.0036885789942324603,
+      "p99_l2": 0.0037790967424758157,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "100": {
+      "rows": 384,
+      "worst_at": [
+        164,
+        100
+      ],
+      "max_l2": 0.0035253484925147197,
+      "pooled_l2": 0.0028644982992176004,
+      "mean_l2": 0.0027459392474913423,
+      "p95_l2": 0.0033370827296402643,
+      "p99_l2": 0.0034278248716048607,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 20,
+      "float_repairs": 20,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "101": {
+      "rows": 384,
+      "worst_at": [
+        71,
+        101
+      ],
+      "max_l2": 0.004169797364672826,
+      "pooled_l2": 0.003599815185726342,
+      "mean_l2": 0.0036059236020887474,
+      "p95_l2": 0.003952213713723288,
+      "p99_l2": 0.004031107310813403,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "102": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        102
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 24,
+      "float_repairs": 24,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "103": {
+      "rows": 384,
+      "worst_at": [
+        268,
+        103
+      ],
+      "max_l2": 0.0037202083018452042,
+      "pooled_l2": 0.002764562472721928,
+      "mean_l2": 0.0028221852433706423,
+      "p95_l2": 0.003596088020965569,
+      "p99_l2": 0.003679242544134719,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "104": {
+      "rows": 384,
+      "worst_at": [
+        369,
+        104
+      ],
+      "max_l2": 0.005018622928578916,
+      "pooled_l2": 0.004180680268813366,
+      "mean_l2": 0.00402399479468464,
+      "p95_l2": 0.0047682259503519404,
+      "p99_l2": 0.004907475212040739,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "105": {
+      "rows": 384,
+      "worst_at": [
+        47,
+        105
+      ],
+      "max_l2": 0.003444495956842428,
+      "pooled_l2": 0.0023664333668057306,
+      "mean_l2": 0.00241840169708551,
+      "p95_l2": 0.0034122573614781466,
+      "p99_l2": 0.0034302651644952573,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "106": {
+      "rows": 384,
+      "worst_at": [
+        299,
+        106
+      ],
+      "max_l2": 0.004854189233689774,
+      "pooled_l2": 0.003168090954754327,
+      "mean_l2": 0.003132324308588576,
+      "p95_l2": 0.003782413888089651,
+      "p99_l2": 0.0044013639405302155,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 78,
+      "float_repairs": 78,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "107": {
+      "rows": 384,
+      "worst_at": [
+        332,
+        107
+      ],
+      "max_l2": 0.0033108125467792376,
+      "pooled_l2": 0.002662748825513844,
+      "mean_l2": 0.0026853960250110796,
+      "p95_l2": 0.003264606665523105,
+      "p99_l2": 0.0032941105180482565,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "108": {
+      "rows": 384,
+      "worst_at": [
+        173,
+        108
+      ],
+      "max_l2": 0.003824341723964116,
+      "pooled_l2": 0.0031918807582947584,
+      "mean_l2": 0.0031872398714237436,
+      "p95_l2": 0.0036748921256735357,
+      "p99_l2": 0.003756509632613238,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 3050,
+      "float_repairs": 3050,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "109": {
+      "rows": 384,
+      "worst_at": [
+        147,
+        109
+      ],
+      "max_l2": 0.004896182997528564,
+      "pooled_l2": 0.003930481000805932,
+      "mean_l2": 0.003963001089741132,
+      "p95_l2": 0.0047044993533636075,
+      "p99_l2": 0.00480952461675018,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 405,
+      "float_repairs": 405,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "110": {
+      "rows": 384,
+      "worst_at": [
+        377,
+        110
+      ],
+      "max_l2": 0.00364252869500639,
+      "pooled_l2": 0.0027916906091562336,
+      "mean_l2": 0.002827542159713644,
+      "p95_l2": 0.003474685099716231,
+      "p99_l2": 0.003581869817564363,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 1653,
+      "float_repairs": 1653,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "111": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        111
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 161,
+      "float_repairs": 161,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "112": {
+      "rows": 384,
+      "worst_at": [
+        12,
+        112
+      ],
+      "max_l2": 0.006058187913066672,
+      "pooled_l2": 0.0022999329483575997,
+      "mean_l2": 0.0024111079408130312,
+      "p95_l2": 0.005762067676329274,
+      "p99_l2": 0.005903988520080415,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "113": {
+      "rows": 384,
+      "worst_at": [
+        268,
+        113
+      ],
+      "max_l2": 0.005707247342177959,
+      "pooled_l2": 0.0034751378648398682,
+      "mean_l2": 0.003487338401031344,
+      "p95_l2": 0.0055201685041355655,
+      "p99_l2": 0.0056575644312903415,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 17,
+      "float_repairs": 17,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "114": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        114
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 1686,
+      "float_repairs": 1686,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "115": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        115
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 18,
+      "float_repairs": 18,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "116": {
+      "rows": 384,
+      "worst_at": [
+        370,
+        116
+      ],
+      "max_l2": 0.003306739315510958,
+      "pooled_l2": 0.0018319963342974797,
+      "mean_l2": 0.0018881507695086522,
+      "p95_l2": 0.003128838266192384,
+      "p99_l2": 0.0032825342325451005,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 282,
+      "float_repairs": 282,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "117": {
+      "rows": 384,
+      "worst_at": [
+        29,
+        117
+      ],
+      "max_l2": 0.007486022241396848,
+      "pooled_l2": 0.004221834606467113,
+      "mean_l2": 0.004076245485026135,
+      "p95_l2": 0.005068229487316044,
+      "p99_l2": 0.0055456243962515375,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 6,
+      "float_repairs": 6,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "118": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        118
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 1564,
+      "float_repairs": 1564,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "119": {
+      "rows": 384,
+      "worst_at": [
+        223,
+        119
+      ],
+      "max_l2": 0.0049235787711064734,
+      "pooled_l2": 0.0027823922545819413,
+      "mean_l2": 0.002775878472766521,
+      "p95_l2": 0.0044987677203668615,
+      "p99_l2": 0.0047327462313033666,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 109,
+      "float_repairs": 109,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "120": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        120
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 2967,
+      "float_repairs": 2967,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "121": {
+      "rows": 384,
+      "worst_at": [
+        289,
+        121
+      ],
+      "max_l2": 0.005034292035916323,
+      "pooled_l2": 0.0030389863838206467,
+      "mean_l2": 0.0029949004803067852,
+      "p95_l2": 0.0040401223995627554,
+      "p99_l2": 0.004509738234809316,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 100,
+      "float_repairs": 100,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "122": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        122
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 17580,
+      "float_repairs": 17580,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "123": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        123
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 6577,
+      "float_repairs": 6577,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "124": {
+      "rows": 384,
+      "worst_at": [
+        229,
+        124
+      ],
+      "max_l2": 0.003929195573707149,
+      "pooled_l2": 0.001699624759197855,
+      "mean_l2": 0.0017231373822896503,
+      "p95_l2": 0.0037189289252713593,
+      "p99_l2": 0.0038844781078193518,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 3,
+      "float_repairs": 3,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "125": {
+      "rows": 384,
+      "worst_at": [
+        370,
+        125
+      ],
+      "max_l2": 0.005420962569469117,
+      "pooled_l2": 0.0029911387384921203,
+      "mean_l2": 0.002901367675886733,
+      "p95_l2": 0.005223077981873474,
+      "p99_l2": 0.005316815861599741,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 113,
+      "float_repairs": 113,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "126": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        126
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 10968,
+      "float_repairs": 10968,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "127": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        127
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 415,
+      "float_repairs": 415,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "128": {
+      "rows": 384,
+      "worst_at": [
+        193,
+        128
+      ],
+      "max_l2": 0.0027154721480015724,
+      "pooled_l2": 0.002234985794535834,
+      "mean_l2": 0.002237750718328248,
+      "p95_l2": 0.0025432188056588533,
+      "p99_l2": 0.002618687032665046,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 168,
+      "float_repairs": 168,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "129": {
+      "rows": 384,
+      "worst_at": [
+        110,
+        129
+      ],
+      "max_l2": 0.0021726037776583908,
+      "pooled_l2": 0.0015026903772331832,
+      "mean_l2": 0.001486756918888493,
+      "p95_l2": 0.002028381403863985,
+      "p99_l2": 0.0021134569962848585,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 1255,
+      "float_repairs": 1255,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "130": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        130
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 8170,
+      "float_repairs": 8170,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "131": {
+      "rows": 384,
+      "worst_at": [
+        39,
+        131
+      ],
+      "max_l2": 0.004456280007796793,
+      "pooled_l2": 0.00271164590842561,
+      "mean_l2": 0.002683539465839189,
+      "p95_l2": 0.0038384165388847475,
+      "p99_l2": 0.004201628647268024,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 46,
+      "float_repairs": 46,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "132": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        132
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 604,
+      "float_repairs": 604,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "133": {
+      "rows": 384,
+      "worst_at": [
+        249,
+        133
+      ],
+      "max_l2": 0.003941612043422153,
+      "pooled_l2": 0.0026940642807069823,
+      "mean_l2": 0.002672424209981952,
+      "p95_l2": 0.003315949284298443,
+      "p99_l2": 0.0035294098590006218,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 246,
+      "float_repairs": 246,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "134": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        134
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 9017,
+      "float_repairs": 9017,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "135": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        135
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 2470,
+      "float_repairs": 2470,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "136": {
+      "rows": 384,
+      "worst_at": [
+        27,
+        136
+      ],
+      "max_l2": 0.004905206408666197,
+      "pooled_l2": 0.002223401570038825,
+      "mean_l2": 0.0022853630403585944,
+      "p95_l2": 0.004591530428412183,
+      "p99_l2": 0.004739685328699301,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "137": {
+      "rows": 384,
+      "worst_at": [
+        32,
+        137
+      ],
+      "max_l2": 0.004712775888094721,
+      "pooled_l2": 0.002710248827779901,
+      "mean_l2": 0.002672392990374387,
+      "p95_l2": 0.0035357670589598457,
+      "p99_l2": 0.003984903207153347,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 289,
+      "float_repairs": 289,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "138": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        138
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 34035,
+      "float_repairs": 34035,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "139": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        139
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 1,
+      "float_repairs": 1,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "140": {
+      "rows": 384,
+      "worst_at": [
+        318,
+        140
+      ],
+      "max_l2": 0.004987843979691318,
+      "pooled_l2": 0.0030482772272277508,
+      "mean_l2": 0.003168442665622058,
+      "p95_l2": 0.00431290427866085,
+      "p99_l2": 0.004606399117846467,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "141": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        141
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "142": {
+      "rows": 384,
+      "worst_at": [
+        331,
+        142
+      ],
+      "max_l2": 0.006562359116041569,
+      "pooled_l2": 0.004093767014562105,
+      "mean_l2": 0.004207697366137279,
+      "p95_l2": 0.00558498951786862,
+      "p99_l2": 0.006071851022013583,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "143": {
+      "rows": 384,
+      "worst_at": [
+        318,
+        143
+      ],
+      "max_l2": 0.003932998135032997,
+      "pooled_l2": 0.002231442219153282,
+      "mean_l2": 0.002165951227147304,
+      "p95_l2": 0.0025940614617551137,
+      "p99_l2": 0.0027695715527349964,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 3197,
+      "float_repairs": 3197,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "144": {
+      "rows": 384,
+      "worst_at": [
+        49,
+        144
+      ],
+      "max_l2": 0.004055927398028121,
+      "pooled_l2": 0.0034554189309921675,
+      "mean_l2": 0.0034269194120512144,
+      "p95_l2": 0.003940423970473856,
+      "p99_l2": 0.003954438288024181,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 8320,
+      "float_repairs": 8320,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "145": {
+      "rows": 384,
+      "worst_at": [
+        94,
+        145
+      ],
+      "max_l2": 0.008555417765872453,
+      "pooled_l2": 0.005888155625710034,
+      "mean_l2": 0.005740842942253283,
+      "p95_l2": 0.007231340873414493,
+      "p99_l2": 0.007771600605193047,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 59,
+      "float_repairs": 59,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "146": {
+      "rows": 384,
+      "worst_at": [
+        119,
+        146
+      ],
+      "max_l2": 0.0030064341965156897,
+      "pooled_l2": 0.0025997534388227253,
+      "mean_l2": 0.0025918219745516887,
+      "p95_l2": 0.0029551090240171026,
+      "p99_l2": 0.002983135335370454,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 8369,
+      "float_repairs": 8369,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "147": {
+      "rows": 384,
+      "worst_at": [
+        214,
+        147
+      ],
+      "max_l2": 0.004309590291243655,
+      "pooled_l2": 0.00368711717333881,
+      "mean_l2": 0.003568550016469971,
+      "p95_l2": 0.0041838924973492345,
+      "p99_l2": 0.0042458424224567,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "148": {
+      "rows": 384,
+      "worst_at": [
+        49,
+        148
+      ],
+      "max_l2": 0.0035810049347852757,
+      "pooled_l2": 0.0029624468670892703,
+      "mean_l2": 0.00282891294235524,
+      "p95_l2": 0.0034251212469643857,
+      "p99_l2": 0.0035041452973101498,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 14,
+      "float_repairs": 14,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "149": {
+      "rows": 384,
+      "worst_at": [
+        84,
+        149
+      ],
+      "max_l2": 0.004116254220257434,
+      "pooled_l2": 0.0031960235143116437,
+      "mean_l2": 0.0031997635984838202,
+      "p95_l2": 0.0034825931046650266,
+      "p99_l2": 0.0035481936174815844,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "150": {
+      "rows": 384,
+      "worst_at": [
+        87,
+        150
+      ],
+      "max_l2": 0.00469168942840844,
+      "pooled_l2": 0.003234837000653904,
+      "mean_l2": 0.0032293612117755073,
+      "p95_l2": 0.0036267262771793834,
+      "p99_l2": 0.003835966466267742,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 46,
+      "float_repairs": 46,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "151": {
+      "rows": 384,
+      "worst_at": [
+        139,
+        151
+      ],
+      "max_l2": 0.0032327579002586516,
+      "pooled_l2": 0.00239646494753452,
+      "mean_l2": 0.002428674096775998,
+      "p95_l2": 0.0030496819886029684,
+      "p99_l2": 0.0031895309073914904,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "152": {
+      "rows": 384,
+      "worst_at": [
+        61,
+        152
+      ],
+      "max_l2": 0.005768879542489997,
+      "pooled_l2": 0.004639505000295014,
+      "mean_l2": 0.00453838824068553,
+      "p95_l2": 0.005202832706893003,
+      "p99_l2": 0.005421678370922765,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "153": {
+      "rows": 384,
+      "worst_at": [
+        207,
+        153
+      ],
+      "max_l2": 0.004978701704920463,
+      "pooled_l2": 0.0038180006599884426,
+      "mean_l2": 0.003783715067872934,
+      "p95_l2": 0.004330424965077475,
+      "p99_l2": 0.004598605973183546,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "154": {
+      "rows": 384,
+      "worst_at": [
+        312,
+        154
+      ],
+      "max_l2": 0.0037575704556591987,
+      "pooled_l2": 0.0024707062135665785,
+      "mean_l2": 0.002434510802980338,
+      "p95_l2": 0.002956629403854194,
+      "p99_l2": 0.003482732247608244,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 116,
+      "float_repairs": 116,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "155": {
+      "rows": 384,
+      "worst_at": [
+        93,
+        155
+      ],
+      "max_l2": 0.00442892670354925,
+      "pooled_l2": 0.0035874541115338103,
+      "mean_l2": 0.003607784295848983,
+      "p95_l2": 0.0043149961255827774,
+      "p99_l2": 0.004383649248209172,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 3,
+      "float_repairs": 3,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "156": {
+      "rows": 384,
+      "worst_at": [
+        223,
+        156
+      ],
+      "max_l2": 0.0038968809359813937,
+      "pooled_l2": 0.003301861615739813,
+      "mean_l2": 0.0032991416603667446,
+      "p95_l2": 0.003813898694512403,
+      "p99_l2": 0.0038668751576881287,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 3750,
+      "float_repairs": 3750,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "157": {
+      "rows": 384,
+      "worst_at": [
+        76,
+        157
+      ],
+      "max_l2": 0.0065131573139849495,
+      "pooled_l2": 0.004627211386025208,
+      "mean_l2": 0.004686200228032679,
+      "p95_l2": 0.006332397701409122,
+      "p99_l2": 0.006476746991052291,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 475,
+      "float_repairs": 475,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "158": {
+      "rows": 384,
+      "worst_at": [
+        35,
+        158
+      ],
+      "max_l2": 0.00453865378525753,
+      "pooled_l2": 0.0026973993864619476,
+      "mean_l2": 0.002734485930577227,
+      "p95_l2": 0.00362395538523743,
+      "p99_l2": 0.003847657366512809,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 2188,
+      "float_repairs": 2188,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "159": {
+      "rows": 384,
+      "worst_at": [
+        197,
+        159
+      ],
+      "max_l2": 0.005679206981327186,
+      "pooled_l2": 0.0024454475840127664,
+      "mean_l2": 0.0023605604904424274,
+      "p95_l2": 0.003281227011628508,
+      "p99_l2": 0.003902701460953515,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 273,
+      "float_repairs": 273,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "160": {
+      "rows": 384,
+      "worst_at": [
+        35,
+        160
+      ],
+      "max_l2": 0.006963672003651943,
+      "pooled_l2": 0.0027704387252475127,
+      "mean_l2": 0.002912635851182128,
+      "p95_l2": 0.006707490932023,
+      "p99_l2": 0.006852498179764413,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "161": {
+      "rows": 384,
+      "worst_at": [
+        368,
+        161
+      ],
+      "max_l2": 0.004242445586247712,
+      "pooled_l2": 0.0029446149857098856,
+      "mean_l2": 0.0029828058346948257,
+      "p95_l2": 0.0041507545914408,
+      "p99_l2": 0.004215330600186839,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 21,
+      "float_repairs": 21,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "162": {
+      "rows": 384,
+      "worst_at": [
+        366,
+        162
+      ],
+      "max_l2": 0.00518154263707746,
+      "pooled_l2": 0.003760968039756186,
+      "mean_l2": 0.0036838230997924414,
+      "p95_l2": 0.004357559966734462,
+      "p99_l2": 0.004689602416079618,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 2654,
+      "float_repairs": 2654,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "163": {
+      "rows": 384,
+      "worst_at": [
+        229,
+        163
+      ],
+      "max_l2": 0.004776891734808708,
+      "pooled_l2": 0.0032666280062053623,
+      "mean_l2": 0.0032955562663082943,
+      "p95_l2": 0.00412019085761717,
+      "p99_l2": 0.004370819548840914,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 10,
+      "float_repairs": 10,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "164": {
+      "rows": 384,
+      "worst_at": [
+        342,
+        164
+      ],
+      "max_l2": 0.006978797687567174,
+      "pooled_l2": 0.005385335471272196,
+      "mean_l2": 0.005269259045651075,
+      "p95_l2": 0.006282662054282496,
+      "p99_l2": 0.006560005966487186,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 291,
+      "float_repairs": 291,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "165": {
+      "rows": 384,
+      "worst_at": [
+        155,
+        165
+      ],
+      "max_l2": 0.005459210121600648,
+      "pooled_l2": 0.0036045412742024105,
+      "mean_l2": 0.003555186530183643,
+      "p95_l2": 0.004188347563611464,
+      "p99_l2": 0.004651906170195219,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 2,
+      "float_repairs": 2,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "166": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        166
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 2156,
+      "float_repairs": 2156,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "167": {
+      "rows": 384,
+      "worst_at": [
+        381,
+        167
+      ],
+      "max_l2": 0.004880560875281406,
+      "pooled_l2": 0.002482601278814141,
+      "mean_l2": 0.002471700801800907,
+      "p95_l2": 0.004360693952857698,
+      "p99_l2": 0.004748848881708286,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 107,
+      "float_repairs": 107,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "168": {
+      "rows": 384,
+      "worst_at": [
+        40,
+        168
+      ],
+      "max_l2": 0.0027813243475090063,
+      "pooled_l2": 0.0016452997585384066,
+      "mean_l2": 0.0016125849923638179,
+      "p95_l2": 0.00218213398043014,
+      "p99_l2": 0.0024014187276316427,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 5145,
+      "float_repairs": 5145,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "169": {
+      "rows": 384,
+      "worst_at": [
+        368,
+        169
+      ],
+      "max_l2": 0.005940484615410769,
+      "pooled_l2": 0.0035478887700116477,
+      "mean_l2": 0.0035558386514197866,
+      "p95_l2": 0.005025902357917668,
+      "p99_l2": 0.005589483870079381,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 154,
+      "float_repairs": 154,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "170": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        170
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 19988,
+      "float_repairs": 19988,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "171": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        171
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 7415,
+      "float_repairs": 7415,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "172": {
+      "rows": 384,
+      "worst_at": [
+        98,
+        172
+      ],
+      "max_l2": 0.005947757904453024,
+      "pooled_l2": 0.00263562340995721,
+      "mean_l2": 0.002674135737592872,
+      "p95_l2": 0.0057066641204407105,
+      "p99_l2": 0.005883731887512901,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 2,
+      "float_repairs": 2,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "173": {
+      "rows": 384,
+      "worst_at": [
+        27,
+        173
+      ],
+      "max_l2": 0.00456292867235887,
+      "pooled_l2": 0.0028703914289906454,
+      "mean_l2": 0.002834702472698279,
+      "p95_l2": 0.004414653543851144,
+      "p99_l2": 0.00450357946772894,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 193,
+      "float_repairs": 193,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "174": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        174
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 13878,
+      "float_repairs": 13878,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "175": {
+      "rows": 384,
+      "worst_at": [
+        349,
+        175
+      ],
+      "max_l2": 0.005400588953600534,
+      "pooled_l2": 0.0030296181270957857,
+      "mean_l2": 0.002994012527947803,
+      "p95_l2": 0.003882802126581784,
+      "p99_l2": 0.0045763116810248194,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 553,
+      "float_repairs": 553,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "176": {
+      "rows": 384,
+      "worst_at": [
+        98,
+        176
+      ],
+      "max_l2": 0.005589565580938282,
+      "pooled_l2": 0.003245147126872983,
+      "mean_l2": 0.0032606094516491307,
+      "p95_l2": 0.005155573910309564,
+      "p99_l2": 0.005415158385598961,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 444,
+      "float_repairs": 444,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "177": {
+      "rows": 384,
+      "worst_at": [
+        61,
+        177
+      ],
+      "max_l2": 0.0047001252905961325,
+      "pooled_l2": 0.003215267372829081,
+      "mean_l2": 0.003196418147527961,
+      "p95_l2": 0.003786301509377282,
+      "p99_l2": 0.0042843883440067294,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 1349,
+      "float_repairs": 1349,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "178": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        178
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 12505,
+      "float_repairs": 12505,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "179": {
+      "rows": 384,
+      "worst_at": [
+        147,
+        179
+      ],
+      "max_l2": 0.004030376282729582,
+      "pooled_l2": 0.002772517408947314,
+      "mean_l2": 0.0027601951384728127,
+      "p95_l2": 0.003797563941251283,
+      "p99_l2": 0.003961470377753261,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 73,
+      "float_repairs": 73,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "180": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        180
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 1280,
+      "float_repairs": 1280,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "181": {
+      "rows": 384,
+      "worst_at": [
+        260,
+        181
+      ],
+      "max_l2": 0.003880522847020408,
+      "pooled_l2": 0.002681777739630205,
+      "mean_l2": 0.0026645771944368807,
+      "p95_l2": 0.0033001777696695872,
+      "p99_l2": 0.003575582621233061,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 353,
+      "float_repairs": 353,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "182": {
+      "rows": 384,
+      "worst_at": [
+        349,
+        182
+      ],
+      "max_l2": 0.004075419590544042,
+      "pooled_l2": 0.002265944432714373,
+      "mean_l2": 0.0021783988213426096,
+      "p95_l2": 0.0032747520006904856,
+      "p99_l2": 0.003969885652125982,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 7949,
+      "float_repairs": 7949,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "183": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        183
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 3002,
+      "float_repairs": 3002,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "184": {
+      "rows": 384,
+      "worst_at": [
+        355,
+        184
+      ],
+      "max_l2": 0.006770565234418225,
+      "pooled_l2": 0.0030223146620439773,
+      "mean_l2": 0.002982851412872152,
+      "p95_l2": 0.005378042759022905,
+      "p99_l2": 0.005820135900944894,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "185": {
+      "rows": 384,
+      "worst_at": [
+        308,
+        185
+      ],
+      "max_l2": 0.004617150174005565,
+      "pooled_l2": 0.0032298526282506825,
+      "mean_l2": 0.003172159785761933,
+      "p95_l2": 0.004068624446640045,
+      "p99_l2": 0.0043057617496084395,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 288,
+      "float_repairs": 288,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "186": {
+      "rows": 384,
+      "worst_at": [
+        104,
+        186
+      ],
+      "max_l2": 0.00572103566082079,
+      "pooled_l2": 0.0035105581981866828,
+      "mean_l2": 0.0029637290417475334,
+      "p95_l2": 0.00510548769494332,
+      "p99_l2": 0.005432143212836012,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 34791,
+      "float_repairs": 34791,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "187": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        187
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 1,
+      "float_repairs": 1,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "188": {
+      "rows": 384,
+      "worst_at": [
+        125,
+        188
+      ],
+      "max_l2": 0.00550095936160583,
+      "pooled_l2": 0.0038427220056952635,
+      "mean_l2": 0.0039813116136919015,
+      "p95_l2": 0.00516273644204928,
+      "p99_l2": 0.0053460260479843095,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "189": {
+      "rows": 384,
+      "worst_at": [
+        327,
+        189
+      ],
+      "max_l2": 0.00909326006970958,
+      "pooled_l2": 0.0037593285925315704,
+      "mean_l2": 0.0035862939844032316,
+      "p95_l2": 0.005859697164331418,
+      "p99_l2": 0.007569438532536306,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "190": {
+      "rows": 384,
+      "worst_at": [
+        257,
+        190
+      ],
+      "max_l2": 0.006170294606628043,
+      "pooled_l2": 0.0036375163174769934,
+      "mean_l2": 0.003812573476045405,
+      "p95_l2": 0.005434018594404336,
+      "p99_l2": 0.005777719906322019,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "191": {
+      "rows": 384,
+      "worst_at": [
+        155,
+        191
+      ],
+      "max_l2": 0.0037509045567239597,
+      "pooled_l2": 0.0029765366292207104,
+      "mean_l2": 0.0029600571327301362,
+      "p95_l2": 0.0033654082870694614,
+      "p99_l2": 0.0035513445461138474,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 5342,
+      "float_repairs": 5343,
+      "different_plans": 1,
+      "fixed_zero": 0
+    }
+  },
+  "ordered_inputs": "98186181ea60000d4f959e9df1ee2473b3bbe964deb0da34ebcb8b8b8923b7ed",
+  "per_request": [
+    {
+      "sse": 120.25758184310305,
+      "power": 19604585.80949112,
+      "max_l2": 0.006652525827909517,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 152.63321117373448,
+      "power": 19263138.900689922,
+      "max_l2": 0.00635390627388481,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 164.51523862276628,
+      "power": 19473005.135347955,
+      "max_l2": 0.006318363644768547,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 167.09951480896004,
+      "power": 19340392.968740772,
+      "max_l2": 0.005820100866699213,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 122.28120715594353,
+      "power": 19674864.87641785,
+      "max_l2": 0.007312851166318071,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 158.40793749597702,
+      "power": 19074627.63481003,
+      "max_l2": 0.006370356695228382,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 101.69400116514916,
+      "power": 19769647.592856526,
+      "max_l2": 0.005672402480977615,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 108.2220136442348,
+      "power": 19586862.060154255,
+      "max_l2": 0.006967097949412363,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 211.6512013750491,
+      "power": 30453134.294928446,
+      "max_l2": 0.005859792819803531,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 219.13886103266518,
+      "power": 30076616.880572215,
+      "max_l2": 0.00589007315382432,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 155.43893024270423,
+      "power": 19432530.029276278,
+      "max_l2": 0.006325690783074937,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 109.89855253276095,
+      "power": 19796813.81495416,
+      "max_l2": 0.006972825334697007,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 245.7355140458463,
+      "power": 30248760.01386653,
+      "max_l2": 0.006664994250752929,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 235.83196788573716,
+      "power": 30535316.926703054,
+      "max_l2": 0.0060409879903134825,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 113.91604737010054,
+      "power": 19770405.175946116,
+      "max_l2": 0.006166915640351643,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 155.8433374774105,
+      "power": 18707708.665063486,
+      "max_l2": 0.005408841901426668,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 126.13524615957041,
+      "power": 19717978.2131926,
+      "max_l2": 0.006360103596915196,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 113.54914025624883,
+      "power": 19712640.25539197,
+      "max_l2": 0.006506660306178334,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 156.24404146849628,
+      "power": 19090327.489555005,
+      "max_l2": 0.006258438119473308,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 238.85889492579744,
+      "power": 30297273.042112406,
+      "max_l2": 0.006826823241191696,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 146.46408077707932,
+      "power": 18932506.126981318,
+      "max_l2": 0.005582497387570226,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 149.7515192569633,
+      "power": 18704917.22936465,
+      "max_l2": 0.006554575692525542,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 103.4321708785416,
+      "power": 19752303.031663563,
+      "max_l2": 0.006873163354088376,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 117.97807995086289,
+      "power": 19521342.8067621,
+      "max_l2": 0.006604569211439851,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 161.9430288507674,
+      "power": 19328816.109385937,
+      "max_l2": 0.00593604983482764,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 106.71283145301234,
+      "power": 19708134.041251868,
+      "max_l2": 0.005686969117383634,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 109.43443287102123,
+      "power": 19604767.84646898,
+      "max_l2": 0.0070985657562212005,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 261.572179515932,
+      "power": 30270718.825158205,
+      "max_l2": 0.006763850963684901,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 141.66375548612433,
+      "power": 19777768.44992659,
+      "max_l2": 0.007334530925900036,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 111.43098825182389,
+      "power": 19592617.24903137,
+      "max_l2": 0.007486022241396848,
+      "slot": 117,
+      "above": 0
+    },
+    {
+      "sse": 115.5213432391753,
+      "power": 19466821.586843584,
+      "max_l2": 0.006986475268605966,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 106.40505804227084,
+      "power": 19701294.769663848,
+      "max_l2": 0.00605567819840091,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 160.84173238129722,
+      "power": 18633675.938003957,
+      "max_l2": 0.007577655545270435,
+      "slot": 189,
+      "above": 0
+    },
+    {
+      "sse": 110.20413215758022,
+      "power": 19605309.56150402,
+      "max_l2": 0.0068142257501587625,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 202.60683975310235,
+      "power": 30023525.782889165,
+      "max_l2": 0.005908420331721389,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 250.34748844511634,
+      "power": 30329617.32022754,
+      "max_l2": 0.006963672003651943,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 112.7306607609931,
+      "power": 19536098.946344107,
+      "max_l2": 0.006979703691159749,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 215.35256368042707,
+      "power": 30449142.137047693,
+      "max_l2": 0.005990725739290712,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 109.07463493118038,
+      "power": 19623131.407297336,
+      "max_l2": 0.005978236148730457,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 238.26041747820526,
+      "power": 30374663.829365253,
+      "max_l2": 0.0067078264723305905,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 103.05506237170343,
+      "power": 19713439.763033792,
+      "max_l2": 0.005956125251904891,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 112.44312623812418,
+      "power": 19771420.212460734,
+      "max_l2": 0.0062836382115225055,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 121.76669201416037,
+      "power": 19780770.366615284,
+      "max_l2": 0.006498783198669458,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 111.82637457033664,
+      "power": 19482814.566880427,
+      "max_l2": 0.006747226124473608,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 168.50041994235633,
+      "power": 19313575.191219065,
+      "max_l2": 0.006954160072590564,
+      "slot": 189,
+      "above": 0
+    },
+    {
+      "sse": 172.66767850072677,
+      "power": 19324636.914864417,
+      "max_l2": 0.005994045010581945,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 153.69645986461114,
+      "power": 19115691.046284866,
+      "max_l2": 0.006175977585612389,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 219.06169114610861,
+      "power": 30096519.277124193,
+      "max_l2": 0.005795910686880658,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 122.45153828456924,
+      "power": 19826702.364672907,
+      "max_l2": 0.007893867183274825,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 125.12284161277894,
+      "power": 20133002.54066682,
+      "max_l2": 0.006554531266021184,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 114.9067858616641,
+      "power": 19617268.194086403,
+      "max_l2": 0.005579820877540519,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 236.18222278458194,
+      "power": 30294287.024817154,
+      "max_l2": 0.0066530524251472885,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 128.07393059631718,
+      "power": 19831904.789034136,
+      "max_l2": 0.00684292918949889,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 117.09244034873063,
+      "power": 19689208.371308282,
+      "max_l2": 0.006178946499100507,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 225.25530463797065,
+      "power": 30061016.753382266,
+      "max_l2": 0.005808666280868085,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 216.07825330381957,
+      "power": 29843787.255324088,
+      "max_l2": 0.0060082432189406485,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 162.4027884507784,
+      "power": 19309059.121122517,
+      "max_l2": 0.006261413334338131,
+      "slot": 189,
+      "above": 0
+    },
+    {
+      "sse": 112.42202358450972,
+      "power": 19504418.4229528,
+      "max_l2": 0.00627276089303066,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 213.50931302066056,
+      "power": 30338033.7595631,
+      "max_l2": 0.005971263780532196,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 118.48625027561451,
+      "power": 19720764.65896959,
+      "max_l2": 0.006880975216450943,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 104.49037493175706,
+      "power": 19325589.54910522,
+      "max_l2": 0.005634118277235792,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 174.0380790305759,
+      "power": 18959199.504747767,
+      "max_l2": 0.006333265795948232,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 110.66703013774143,
+      "power": 19578490.740536384,
+      "max_l2": 0.0062353804255215846,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 226.80651255967803,
+      "power": 30591410.546561,
+      "max_l2": 0.005880732599168279,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 168.61511860796242,
+      "power": 19197255.479046997,
+      "max_l2": 0.006056038751576045,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 205.85414394250645,
+      "power": 30069597.696914952,
+      "max_l2": 0.005738956691326017,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 162.6785966397202,
+      "power": 19096829.760033987,
+      "max_l2": 0.0062520329267629115,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 117.70067128577661,
+      "power": 19719844.078297418,
+      "max_l2": 0.005823978260275187,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 107.57436255109008,
+      "power": 19959654.558494933,
+      "max_l2": 0.007012606268330578,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 105.79146124485872,
+      "power": 19629655.543747015,
+      "max_l2": 0.007269977790687153,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 112.84379435076964,
+      "power": 19624395.968643345,
+      "max_l2": 0.005824079660703389,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 118.5845454243153,
+      "power": 19781619.950374324,
+      "max_l2": 0.006668176684308707,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 111.36216811797368,
+      "power": 19505576.51439804,
+      "max_l2": 0.005928153354786005,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 244.18690062812382,
+      "power": 30512640.144309253,
+      "max_l2": 0.005674509771831319,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 156.28026682672134,
+      "power": 19222103.88160956,
+      "max_l2": 0.00608790847425088,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 172.12704997507828,
+      "power": 18843395.966846753,
+      "max_l2": 0.006115083575038283,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 247.36754634037615,
+      "power": 30332703.94585111,
+      "max_l2": 0.006823905708040498,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 108.97376998617135,
+      "power": 19775070.555141293,
+      "max_l2": 0.00648125209518684,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 130.14686535598784,
+      "power": 19728879.988764904,
+      "max_l2": 0.006336025208531563,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 206.74018395473277,
+      "power": 29969736.03815306,
+      "max_l2": 0.005797194205754794,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 110.25738351072287,
+      "power": 19570549.813833356,
+      "max_l2": 0.00663328273632319,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 108.61088391810168,
+      "power": 19593608.320858732,
+      "max_l2": 0.006600369904109684,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 152.39020177223512,
+      "power": 19054347.645084746,
+      "max_l2": 0.005830017631798429,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 112.23663566315763,
+      "power": 19668867.35015197,
+      "max_l2": 0.006021151230170423,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 118.91738484178634,
+      "power": 19624126.591107063,
+      "max_l2": 0.006614815713067909,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 115.59026549417888,
+      "power": 19757506.706884563,
+      "max_l2": 0.006088889804736648,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 195.9075408803142,
+      "power": 30069057.64866185,
+      "max_l2": 0.006049226120058141,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 140.41799635196855,
+      "power": 19747283.38103672,
+      "max_l2": 0.00590418400720174,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 231.0294989071339,
+      "power": 30095577.005306702,
+      "max_l2": 0.0057694010119527794,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 155.64407283115284,
+      "power": 19686077.00425566,
+      "max_l2": 0.006454814337050679,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 115.3183768973,
+      "power": 19703274.313091196,
+      "max_l2": 0.006223847823692674,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 107.6483335814276,
+      "power": 19493885.544457726,
+      "max_l2": 0.007040753191285781,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 115.24336791419191,
+      "power": 19579301.804104738,
+      "max_l2": 0.006242114428462285,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 233.52447829645266,
+      "power": 30246768.761178665,
+      "max_l2": 0.0066238130813870855,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 120.4293994170748,
+      "power": 19781032.97316179,
+      "max_l2": 0.008555417765872453,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 216.5560474681013,
+      "power": 30625831.899953004,
+      "max_l2": 0.005919659414644238,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 122.27042290787513,
+      "power": 19613259.89935626,
+      "max_l2": 0.006325711402408991,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 160.6333413797345,
+      "power": 19222145.54078366,
+      "max_l2": 0.006592512602936792,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 253.7963385003332,
+      "power": 30329687.447593562,
+      "max_l2": 0.006887038638495333,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 116.31636102588634,
+      "power": 19603774.566403776,
+      "max_l2": 0.006937907210307261,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 124.64958956999853,
+      "power": 19860752.21825933,
+      "max_l2": 0.00638059553252631,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 104.08837970152719,
+      "power": 19645195.561484907,
+      "max_l2": 0.0060552761258023495,
+      "slot": 117,
+      "above": 0
+    },
+    {
+      "sse": 116.97637580765242,
+      "power": 19627122.871373534,
+      "max_l2": 0.006198647095389543,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 114.81404817999183,
+      "power": 19551219.86770835,
+      "max_l2": 0.005619994499083952,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 239.11663322207713,
+      "power": 30469409.81196438,
+      "max_l2": 0.006102512418649915,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 117.91769470960236,
+      "power": 19727284.460686617,
+      "max_l2": 0.006087751249369857,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 118.0662566007357,
+      "power": 19819549.22854492,
+      "max_l2": 0.005788774179481554,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 174.76680459037038,
+      "power": 18792814.430864617,
+      "max_l2": 0.006197143858134052,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 160.67876611087706,
+      "power": 19390529.13508156,
+      "max_l2": 0.008116738108390961,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 194.2972751012699,
+      "power": 19285485.108571507,
+      "max_l2": 0.006843562344728116,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 240.6616418692997,
+      "power": 30332387.278711915,
+      "max_l2": 0.0067916630400751046,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 179.52249712614503,
+      "power": 19327347.0718745,
+      "max_l2": 0.006273326343511963,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 167.23377033080516,
+      "power": 19131782.16568917,
+      "max_l2": 0.007503977770976544,
+      "slot": 189,
+      "above": 0
+    },
+    {
+      "sse": 143.1420987418037,
+      "power": 18868230.881862443,
+      "max_l2": 0.005508074309048673,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 112.48862321671446,
+      "power": 19486409.75488951,
+      "max_l2": 0.006259567454981346,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 242.5493203980446,
+      "power": 30228999.65565328,
+      "max_l2": 0.006779812216817594,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 111.11993556586067,
+      "power": 19899401.23667475,
+      "max_l2": 0.006007217657597936,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 114.80486106807227,
+      "power": 19569095.0677633,
+      "max_l2": 0.007258399616522016,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 108.03662931501641,
+      "power": 19642974.17435794,
+      "max_l2": 0.007751834588864734,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 208.60610003821438,
+      "power": 30004051.630184367,
+      "max_l2": 0.005845466332497357,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 151.24372815532067,
+      "power": 18840583.270149685,
+      "max_l2": 0.0063817483935485675,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 113.88661374671159,
+      "power": 19831091.083881684,
+      "max_l2": 0.006841568128130125,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 230.652280191019,
+      "power": 30351605.03878571,
+      "max_l2": 0.0057913532401945534,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 210.671762079652,
+      "power": 30586052.633709833,
+      "max_l2": 0.005972440767170482,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 115.6849940999123,
+      "power": 19793735.017793927,
+      "max_l2": 0.006101502980349208,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 158.2387903165329,
+      "power": 18604880.660791006,
+      "max_l2": 0.0064152169872938305,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 146.44887784033773,
+      "power": 19124337.822374467,
+      "max_l2": 0.006112466115218978,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 234.88271769902312,
+      "power": 30447546.184402466,
+      "max_l2": 0.005865132243372672,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 111.01255594845796,
+      "power": 19659035.56418801,
+      "max_l2": 0.006904541461945828,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 159.28979320885142,
+      "power": 18873453.54575555,
+      "max_l2": 0.006586518480535209,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 216.5390459889286,
+      "power": 30170260.43027111,
+      "max_l2": 0.005790455050870403,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 149.37147915638602,
+      "power": 19070388.71750854,
+      "max_l2": 0.00723254035801891,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 228.65063353167346,
+      "power": 30261809.341962144,
+      "max_l2": 0.006851081600126689,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 211.2845158692111,
+      "power": 30462819.693901733,
+      "max_l2": 0.005985281841368429,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 172.43194927013906,
+      "power": 18794049.76874443,
+      "max_l2": 0.006352887885869639,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 151.3094533690606,
+      "power": 19308040.86821777,
+      "max_l2": 0.006377865160626382,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 103.03965848953612,
+      "power": 19571235.294579543,
+      "max_l2": 0.006011694120999272,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 115.54928332565044,
+      "power": 19666738.533565782,
+      "max_l2": 0.0063825065941789235,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 105.1001716171637,
+      "power": 19480638.274537258,
+      "max_l2": 0.006282260089863179,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 241.64356459152125,
+      "power": 30415586.945554942,
+      "max_l2": 0.006795568118599293,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 117.67929169190339,
+      "power": 19725237.831218038,
+      "max_l2": 0.006104827355711761,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 227.6383518801213,
+      "power": 30177860.150729045,
+      "max_l2": 0.00588509641953288,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 213.2459140982543,
+      "power": 30436079.49725029,
+      "max_l2": 0.006067765351607285,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 115.26736419924202,
+      "power": 19739975.929360792,
+      "max_l2": 0.006486743384614733,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 104.27959771138565,
+      "power": 19449598.95030135,
+      "max_l2": 0.005857942907956895,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 108.85855005530946,
+      "power": 19705476.553956985,
+      "max_l2": 0.005706889852510362,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 110.39267286524992,
+      "power": 19629334.65108542,
+      "max_l2": 0.005823590705029519,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 247.9543249045145,
+      "power": 30263247.402154297,
+      "max_l2": 0.006705589536946657,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 156.29335331582584,
+      "power": 18812490.451363605,
+      "max_l2": 0.006088144639535188,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 112.57522695739756,
+      "power": 19576811.281453356,
+      "max_l2": 0.006797469957326664,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 166.8882189919632,
+      "power": 19380081.349429905,
+      "max_l2": 0.005876141356985082,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 114.7108686747725,
+      "power": 19971464.17414488,
+      "max_l2": 0.006439830078242571,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 213.9581169957684,
+      "power": 30019605.12888617,
+      "max_l2": 0.005947852636000011,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 229.77828052064618,
+      "power": 30295619.24756697,
+      "max_l2": 0.006908086370676004,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 110.67892110033914,
+      "power": 19880609.36624936,
+      "max_l2": 0.006705516130574389,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 183.28012266797458,
+      "power": 19416518.37541028,
+      "max_l2": 0.006491634368164594,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 114.27116704326417,
+      "power": 19676660.861453738,
+      "max_l2": 0.00604989647268747,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 126.45683267297542,
+      "power": 19867099.90284646,
+      "max_l2": 0.005888159604191669,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 104.64933905572029,
+      "power": 19718935.427969262,
+      "max_l2": 0.0067568299882124275,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 156.15160988555405,
+      "power": 19201132.321979158,
+      "max_l2": 0.0063793450247933104,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 124.83935940600433,
+      "power": 19796732.86710901,
+      "max_l2": 0.0065767984502191805,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 216.51922149196227,
+      "power": 30079705.077287413,
+      "max_l2": 0.005799090367733261,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 161.1846360107455,
+      "power": 18881626.185739554,
+      "max_l2": 0.006383208436422502,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 238.1135050361497,
+      "power": 30472904.378247827,
+      "max_l2": 0.006777923854347221,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 107.56603343266129,
+      "power": 19642756.151417054,
+      "max_l2": 0.005894884811128607,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 110.57059168816713,
+      "power": 19761649.307278596,
+      "max_l2": 0.0070176366148589995,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 222.854364265981,
+      "power": 30061521.67427998,
+      "max_l2": 0.005831514169197642,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 110.28134938426905,
+      "power": 19491455.35527951,
+      "max_l2": 0.00586641756820904,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 168.27601655620245,
+      "power": 18639763.003912315,
+      "max_l2": 0.007702746582426499,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 165.1237167523577,
+      "power": 19193514.42965556,
+      "max_l2": 0.007372008101407169,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 152.69271080883362,
+      "power": 18863351.061994012,
+      "max_l2": 0.006250369711398383,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 215.27392426537025,
+      "power": 30316083.954335142,
+      "max_l2": 0.005863429217138576,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 106.94557183962698,
+      "power": 19711931.19906333,
+      "max_l2": 0.006307208967521833,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 121.37878062982749,
+      "power": 19927617.88368114,
+      "max_l2": 0.0058257500323799765,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 158.1459395654,
+      "power": 19163216.341412753,
+      "max_l2": 0.006077176581428646,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 168.27481699721938,
+      "power": 18710902.730027653,
+      "max_l2": 0.006129751404506985,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 124.7681403886543,
+      "power": 19775990.49202738,
+      "max_l2": 0.007221734735257045,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 120.50692009378228,
+      "power": 19759171.984398376,
+      "max_l2": 0.0060116939890602775,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 174.60049172475084,
+      "power": 19596358.416592658,
+      "max_l2": 0.006255432301001504,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 107.62345219580517,
+      "power": 19609926.826043893,
+      "max_l2": 0.006729725497650135,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 116.74966764385518,
+      "power": 19874345.725446764,
+      "max_l2": 0.006334467896872506,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 104.03644996783612,
+      "power": 19686846.17900373,
+      "max_l2": 0.0056114809146112525,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 119.77847295747414,
+      "power": 19757063.83037734,
+      "max_l2": 0.00598218448032757,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 207.1741186991571,
+      "power": 30370380.736248296,
+      "max_l2": 0.0061110877574178536,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 118.33857972045139,
+      "power": 19984236.3304963,
+      "max_l2": 0.005756032951918292,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 214.96224114180833,
+      "power": 30470393.598356992,
+      "max_l2": 0.005750120556361469,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 115.84610070498297,
+      "power": 19509615.790865093,
+      "max_l2": 0.007868105273148915,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 115.71537240287167,
+      "power": 19761777.880666547,
+      "max_l2": 0.006248515331617043,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 219.4610633358635,
+      "power": 30062605.972642746,
+      "max_l2": 0.005939408780406664,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 181.30113319393683,
+      "power": 18933883.589248672,
+      "max_l2": 0.006531403886183734,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 125.24790256590339,
+      "power": 19854650.410019837,
+      "max_l2": 0.0072446140407339075,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 116.24687258316179,
+      "power": 19563497.34364707,
+      "max_l2": 0.006857595363955217,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 115.14131044236822,
+      "power": 19770013.145833895,
+      "max_l2": 0.00697199229401753,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 117.87386471786732,
+      "power": 19845537.932616692,
+      "max_l2": 0.0062864146517748205,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 173.44481162485727,
+      "power": 19228528.558451578,
+      "max_l2": 0.006046273855930385,
+      "slot": 142,
+      "above": 0
+    },
+    {
+      "sse": 209.70501672684992,
+      "power": 30016091.49476525,
+      "max_l2": 0.005854958315443926,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 117.23977223845294,
+      "power": 19684395.5521872,
+      "max_l2": 0.0069210272235660595,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 165.66754719111586,
+      "power": 18686453.039012548,
+      "max_l2": 0.006069737438741445,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 114.78411440652958,
+      "power": 19701848.193279106,
+      "max_l2": 0.006774041714329425,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 116.78286554529261,
+      "power": 19663279.498352043,
+      "max_l2": 0.006124329259503638,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 224.6416984746016,
+      "power": 30194112.629749782,
+      "max_l2": 0.005826593487056622,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 115.39594924533776,
+      "power": 19679445.602469686,
+      "max_l2": 0.006551692686440532,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 156.684058285229,
+      "power": 18987383.781863075,
+      "max_l2": 0.006955154276346754,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 183.14620435590518,
+      "power": 19169465.11713866,
+      "max_l2": 0.007467919186882297,
+      "slot": 189,
+      "above": 0
+    },
+    {
+      "sse": 158.65620748543392,
+      "power": 19316186.791535005,
+      "max_l2": 0.006771734918555062,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 113.64244004651802,
+      "power": 19530815.118298568,
+      "max_l2": 0.0063536706366848815,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 103.86959896851948,
+      "power": 19489541.32012371,
+      "max_l2": 0.00666185015952768,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 109.53090392571131,
+      "power": 19589986.67831684,
+      "max_l2": 0.00693315193525208,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 108.93118619103043,
+      "power": 19792390.302894305,
+      "max_l2": 0.005460037516382186,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 151.80723547217053,
+      "power": 20188738.2735143,
+      "max_l2": 0.006214880319357054,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 117.26568152321182,
+      "power": 19643201.50629739,
+      "max_l2": 0.007751154717524224,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 200.66711656828102,
+      "power": 30019643.942501158,
+      "max_l2": 0.0060196096899852196,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 163.69540934781017,
+      "power": 18932405.761731915,
+      "max_l2": 0.006753039185357146,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 106.9733654698769,
+      "power": 19920229.127836958,
+      "max_l2": 0.007131642995084315,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 118.16906324762877,
+      "power": 19456600.176869266,
+      "max_l2": 0.0062526787138138164,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 236.32485370378288,
+      "power": 30324244.633365586,
+      "max_l2": 0.006654191063396946,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 228.27389881943986,
+      "power": 30598514.854297943,
+      "max_l2": 0.005853681623843956,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 112.06200651861232,
+      "power": 19685123.358675275,
+      "max_l2": 0.006488780861338436,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 246.12266763059074,
+      "power": 30281303.43749015,
+      "max_l2": 0.006711390301945127,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 114.49972764564518,
+      "power": 19699994.018508498,
+      "max_l2": 0.006757744643426371,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 215.9390698775657,
+      "power": 30481599.138460517,
+      "max_l2": 0.005904092632967943,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 168.96351416578003,
+      "power": 19662187.145091306,
+      "max_l2": 0.005960178310853873,
+      "slot": 189,
+      "above": 0
+    },
+    {
+      "sse": 225.8547371815452,
+      "power": 30454952.550670266,
+      "max_l2": 0.006568044102931011,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 242.68610922578776,
+      "power": 30340019.748537507,
+      "max_l2": 0.006859414421525062,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 153.86839837371608,
+      "power": 18673069.53889962,
+      "max_l2": 0.006539847001319627,
+      "slot": 189,
+      "above": 0
+    },
+    {
+      "sse": 151.79153303605713,
+      "power": 19034633.248717535,
+      "max_l2": 0.005830110355923879,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 111.35658820834438,
+      "power": 19519567.328931965,
+      "max_l2": 0.005809525518901185,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 114.10931474034206,
+      "power": 19909149.35258293,
+      "max_l2": 0.006857327011424195,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 106.28497445480835,
+      "power": 19570974.787310973,
+      "max_l2": 0.007356719666579487,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 231.29718384989764,
+      "power": 30266933.380326632,
+      "max_l2": 0.006837613964931183,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 208.53311812634743,
+      "power": 30461366.59630563,
+      "max_l2": 0.005828956012860533,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 112.29460644903443,
+      "power": 19560946.294401392,
+      "max_l2": 0.007318514941279145,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 114.29500241067974,
+      "power": 19812938.736838203,
+      "max_l2": 0.006769099007868074,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 148.9359308418771,
+      "power": 19183559.863894522,
+      "max_l2": 0.00690235934311036,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 111.42008383594282,
+      "power": 19785127.38308579,
+      "max_l2": 0.0062799105282318555,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 165.74249461850874,
+      "power": 19078741.926459283,
+      "max_l2": 0.00630499944640138,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 110.2928126739013,
+      "power": 19729326.138277635,
+      "max_l2": 0.005570236270981065,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 108.46310153374567,
+      "power": 19415061.622754216,
+      "max_l2": 0.005910520246784366,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 220.7991396601892,
+      "power": 30586746.944816485,
+      "max_l2": 0.006145140619597933,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 204.20911479535334,
+      "power": 29939458.824959077,
+      "max_l2": 0.0059327844255546835,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 119.71182777056055,
+      "power": 19993656.625133436,
+      "max_l2": 0.007481805223409546,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 156.12981669646803,
+      "power": 19091568.613982417,
+      "max_l2": 0.006866542338855335,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 109.65454024417262,
+      "power": 19825788.900409255,
+      "max_l2": 0.0063472018870815985,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 127.10333632704769,
+      "power": 19578898.312465794,
+      "max_l2": 0.005847273956771365,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 108.41031330255521,
+      "power": 19678141.856651843,
+      "max_l2": 0.006487088029512627,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 157.20101101794597,
+      "power": 18680335.71093803,
+      "max_l2": 0.005958722277585144,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 211.35040757748405,
+      "power": 29865374.300307408,
+      "max_l2": 0.005747515024522612,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 138.75084645753887,
+      "power": 19075485.889239162,
+      "max_l2": 0.006324460995267834,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 223.18469767281147,
+      "power": 30421630.40397802,
+      "max_l2": 0.005660551455790619,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 147.4493696583737,
+      "power": 19409738.49021987,
+      "max_l2": 0.006531306073224124,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 252.89482310849417,
+      "power": 30215277.167024862,
+      "max_l2": 0.006743387939011153,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 117.00307424461977,
+      "power": 19529980.691014145,
+      "max_l2": 0.006026262573559932,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 114.12644247262118,
+      "power": 19612807.62492138,
+      "max_l2": 0.00604113041800461,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 110.18223884254411,
+      "power": 19596801.05381735,
+      "max_l2": 0.006311323967492745,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 114.95095648737828,
+      "power": 19714347.379606895,
+      "max_l2": 0.005726799983421399,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 152.5395230279757,
+      "power": 18802362.169571243,
+      "max_l2": 0.005808848140739928,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 120.83999213971427,
+      "power": 19707822.54246793,
+      "max_l2": 0.006785166695828386,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 186.16804760461872,
+      "power": 19143782.531178,
+      "max_l2": 0.006541536541308962,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 147.4428396295396,
+      "power": 18672150.547242627,
+      "max_l2": 0.006675078050711831,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 202.57663680248257,
+      "power": 30107956.031293646,
+      "max_l2": 0.0058888030313545845,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 127.56055309792256,
+      "power": 19503337.610784955,
+      "max_l2": 0.006543382485785129,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 125.00847586364735,
+      "power": 19773528.8557887,
+      "max_l2": 0.005938926825761188,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 115.95101809092401,
+      "power": 19800281.155555096,
+      "max_l2": 0.00599846458984519,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 209.67061848618312,
+      "power": 30425053.376168184,
+      "max_l2": 0.005842332371844809,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 217.95733380999724,
+      "power": 30424564.179190647,
+      "max_l2": 0.005862199946598663,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 112.9749435566854,
+      "power": 19671452.269197218,
+      "max_l2": 0.006408445359537982,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 114.28667119333619,
+      "power": 19685279.838249933,
+      "max_l2": 0.005794438665312308,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 112.94349545105753,
+      "power": 19705584.189448595,
+      "max_l2": 0.005395787297246464,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 243.30343784614803,
+      "power": 30342776.718766622,
+      "max_l2": 0.006793402441828748,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 111.70420406256719,
+      "power": 19776409.62129581,
+      "max_l2": 0.0072900361572139335,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 177.50010849300304,
+      "power": 19039566.154539738,
+      "max_l2": 0.007080612053894457,
+      "slot": 189,
+      "above": 0
+    },
+    {
+      "sse": 118.4116342686133,
+      "power": 19747366.946261644,
+      "max_l2": 0.0057635852196809305,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 115.01011202563028,
+      "power": 19637453.39782819,
+      "max_l2": 0.005960325516083834,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 184.11223954273103,
+      "power": 19083054.074271947,
+      "max_l2": 0.008502534127325904,
+      "slot": 189,
+      "above": 0
+    },
+    {
+      "sse": 231.50927484157137,
+      "power": 30514814.19787639,
+      "max_l2": 0.006013600026285673,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 166.02080550926865,
+      "power": 18873203.4912258,
+      "max_l2": 0.0060679994076240735,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 113.42639898641212,
+      "power": 20028173.773787275,
+      "max_l2": 0.006039428237989278,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 115.11280626882674,
+      "power": 19703441.446240142,
+      "max_l2": 0.005871944830449411,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 249.43801634745793,
+      "power": 30319425.84513041,
+      "max_l2": 0.006603543136387689,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 113.20422833112366,
+      "power": 19463217.532090195,
+      "max_l2": 0.005945507623837494,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 111.85719870751221,
+      "power": 19649589.669334758,
+      "max_l2": 0.00535638371359682,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 105.61857953478545,
+      "power": 19777179.693539593,
+      "max_l2": 0.006011102099026042,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 156.80859263271455,
+      "power": 19035207.53628486,
+      "max_l2": 0.007175257259568604,
+      "slot": 189,
+      "above": 0
+    },
+    {
+      "sse": 104.38281095473576,
+      "power": 19706042.053499088,
+      "max_l2": 0.005911380741048751,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 202.30613727347065,
+      "power": 30096916.766343668,
+      "max_l2": 0.005803861030886214,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 179.67498269274105,
+      "power": 19248876.79327234,
+      "max_l2": 0.006866455029749218,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 107.2428020356822,
+      "power": 19922684.98920282,
+      "max_l2": 0.00651552779273985,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 227.86767582047509,
+      "power": 30524442.362100124,
+      "max_l2": 0.0058703114669109635,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 113.06553966451484,
+      "power": 19506185.514173716,
+      "max_l2": 0.005878126341370903,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 110.34143232101933,
+      "power": 20014873.245168567,
+      "max_l2": 0.005561502632124402,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 151.5062448739344,
+      "power": 18879611.40382236,
+      "max_l2": 0.006146071615306358,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 102.05109790164964,
+      "power": 19613669.01131045,
+      "max_l2": 0.006778211559351385,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 113.40268754783183,
+      "power": 19523347.354623195,
+      "max_l2": 0.006279989249356921,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 172.94326697732276,
+      "power": 19252229.25162067,
+      "max_l2": 0.006075396125629636,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 254.62152219983997,
+      "power": 30412660.246020306,
+      "max_l2": 0.006557046404069531,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 108.52851647988584,
+      "power": 19727886.729835585,
+      "max_l2": 0.007210649942669517,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 207.2246617886159,
+      "power": 30572755.061536867,
+      "max_l2": 0.005987911871969204,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 114.00373282441159,
+      "power": 19531334.608799838,
+      "max_l2": 0.005420211266659958,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 113.64273296649637,
+      "power": 19513861.86781074,
+      "max_l2": 0.005738183759927026,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 155.05448679018664,
+      "power": 19077590.714716934,
+      "max_l2": 0.00633488232503702,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 156.68376547742363,
+      "power": 18933037.360216632,
+      "max_l2": 0.006602418869109503,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 117.5044197854488,
+      "power": 19678097.083963692,
+      "max_l2": 0.005638870011297785,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 213.09727985733713,
+      "power": 29999370.13555422,
+      "max_l2": 0.005964078605406597,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 116.66277049199711,
+      "power": 19945419.22372996,
+      "max_l2": 0.007224543793989464,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 213.4693456456301,
+      "power": 30399640.785998177,
+      "max_l2": 0.00593490779846094,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 163.66802909774873,
+      "power": 18843522.13618456,
+      "max_l2": 0.00650114670692401,
+      "slot": 142,
+      "above": 0
+    },
+    {
+      "sse": 117.37205930573734,
+      "power": 19958180.604770865,
+      "max_l2": 0.006472874867794936,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 237.44391261808968,
+      "power": 30454544.224732406,
+      "max_l2": 0.006705395438456794,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 173.09036160502313,
+      "power": 19312530.548152648,
+      "max_l2": 0.006659347894058898,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 110.01533602774208,
+      "power": 19609512.76196064,
+      "max_l2": 0.006079580731649425,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 203.00480988270286,
+      "power": 30118650.564944178,
+      "max_l2": 0.005803153893068923,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 238.94374391247388,
+      "power": 30262654.12421059,
+      "max_l2": 0.006625439276287991,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 133.72592399287026,
+      "power": 19585294.653233007,
+      "max_l2": 0.007559689567728024,
+      "slot": 189,
+      "above": 0
+    },
+    {
+      "sse": 151.45379317847718,
+      "power": 19463687.504723176,
+      "max_l2": 0.006920906419282757,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 108.49383058027267,
+      "power": 19500719.555408318,
+      "max_l2": 0.00580001660636277,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 209.01756661323444,
+      "power": 30094176.11365676,
+      "max_l2": 0.005759321797926013,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 106.469809903293,
+      "power": 19953484.861127302,
+      "max_l2": 0.007285810440757578,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 140.48943443410377,
+      "power": 19105951.57855688,
+      "max_l2": 0.005909261229474622,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 190.95125196097672,
+      "power": 19234553.48998468,
+      "max_l2": 0.006352332271038543,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 121.26706566877942,
+      "power": 19659676.806941684,
+      "max_l2": 0.006094825333186796,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 117.89279574871208,
+      "power": 19762619.100041557,
+      "max_l2": 0.00690613582063902,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 198.52879759393952,
+      "power": 30452241.901800245,
+      "max_l2": 0.005928076647731665,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 121.52287222708826,
+      "power": 19212729.525590975,
+      "max_l2": 0.006340465952894817,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 111.93772484479797,
+      "power": 19685341.439280167,
+      "max_l2": 0.0065453474311763975,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 229.37182526367442,
+      "power": 30481920.671123907,
+      "max_l2": 0.005938772070902546,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 185.85612239863994,
+      "power": 19139574.713099305,
+      "max_l2": 0.006429333923182608,
+      "slot": 189,
+      "above": 0
+    },
+    {
+      "sse": 112.17760437117288,
+      "power": 19601462.75413113,
+      "max_l2": 0.005840601103865037,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 152.62282215880597,
+      "power": 19900797.682243556,
+      "max_l2": 0.00909326006970958,
+      "slot": 189,
+      "above": 0
+    },
+    {
+      "sse": 206.98227483415346,
+      "power": 30361288.880462553,
+      "max_l2": 0.005972301165225066,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 207.02776181500445,
+      "power": 30117886.488371033,
+      "max_l2": 0.005917140831720292,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 116.64174463213075,
+      "power": 19733994.973865997,
+      "max_l2": 0.006003883357291815,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 161.76262346431506,
+      "power": 19170120.388169825,
+      "max_l2": 0.006562359116041569,
+      "slot": 142,
+      "above": 0
+    },
+    {
+      "sse": 213.0206457620328,
+      "power": 30190502.084305875,
+      "max_l2": 0.005898812888418567,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 209.91297735684245,
+      "power": 30464719.87092849,
+      "max_l2": 0.005821656564759475,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 118.23024670008316,
+      "power": 19906492.56115391,
+      "max_l2": 0.006428710604491806,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 112.7705959780505,
+      "power": 19559157.45030765,
+      "max_l2": 0.0068725781632283135,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 213.43887617438838,
+      "power": 30092335.88175723,
+      "max_l2": 0.0058585337275694,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 108.70341403909028,
+      "power": 19512518.293996707,
+      "max_l2": 0.0063008189264385965,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 107.62667313791087,
+      "power": 19765188.89214965,
+      "max_l2": 0.006028956268555197,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 116.6903614264055,
+      "power": 19830618.94657634,
+      "max_l2": 0.006286416099900283,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 167.84141783193718,
+      "power": 19273142.173674285,
+      "max_l2": 0.005923137565968772,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 107.97230392558015,
+      "power": 19448650.872632366,
+      "max_l2": 0.006104442040366684,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 111.14806795730051,
+      "power": 19543988.734221336,
+      "max_l2": 0.006978797687567174,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 110.48414829557034,
+      "power": 19622952.275392987,
+      "max_l2": 0.006557032362207789,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 115.35247732692605,
+      "power": 19528866.19245467,
+      "max_l2": 0.006824494029109672,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 154.85670606834933,
+      "power": 18939842.08149898,
+      "max_l2": 0.006428471388828329,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 146.62113281367573,
+      "power": 18922705.882919043,
+      "max_l2": 0.005751745104903252,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 117.26166127139845,
+      "power": 19718876.244368028,
+      "max_l2": 0.005749177780846442,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 199.81191049006253,
+      "power": 30009030.427959703,
+      "max_l2": 0.005822886449391705,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 175.72853737986296,
+      "power": 18991694.123326864,
+      "max_l2": 0.0075110674511987725,
+      "slot": 189,
+      "above": 0
+    },
+    {
+      "sse": 216.05843324356817,
+      "power": 30440466.934820075,
+      "max_l2": 0.005811803505690405,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 173.679750064917,
+      "power": 19368761.318340924,
+      "max_l2": 0.006424921482071966,
+      "slot": 164,
+      "above": 0
+    },
+    {
+      "sse": 107.65593198208424,
+      "power": 19655791.322431114,
+      "max_l2": 0.005871705270413413,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 163.84552880556907,
+      "power": 18875207.214175373,
+      "max_l2": 0.006361391471419669,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 164.9513525572418,
+      "power": 18931481.434514076,
+      "max_l2": 0.005897269138603265,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 213.74265556251754,
+      "power": 19498073.69119725,
+      "max_l2": 0.007237919570241056,
+      "slot": 189,
+      "above": 0
+    },
+    {
+      "sse": 104.23911802888121,
+      "power": 19860340.6714868,
+      "max_l2": 0.006667149356139571,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 118.1103872318397,
+      "power": 19780744.09629188,
+      "max_l2": 0.006842965601888775,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 107.79470521687003,
+      "power": 19743440.34138751,
+      "max_l2": 0.007043551459525093,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 209.74273318270016,
+      "power": 30073939.417466633,
+      "max_l2": 0.005761292584789579,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 124.08421722214273,
+      "power": 19824335.559288077,
+      "max_l2": 0.005785807942937913,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 112.40501278336983,
+      "power": 19724095.740153313,
+      "max_l2": 0.0067659205300164066,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 115.97965503684655,
+      "power": 19724014.08448897,
+      "max_l2": 0.006789576318846917,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 157.14106122981454,
+      "power": 19004184.367708072,
+      "max_l2": 0.005905461194840565,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 106.79248593155081,
+      "power": 19413246.334879972,
+      "max_l2": 0.0069217194115916356,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 110.07100527949312,
+      "power": 19812427.139433257,
+      "max_l2": 0.006285601583230134,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 115.57421891099794,
+      "power": 19608527.52790527,
+      "max_l2": 0.006914312795184551,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 114.94765700544913,
+      "power": 19591021.820579648,
+      "max_l2": 0.006483263080189323,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 244.46564725860478,
+      "power": 30281000.313133284,
+      "max_l2": 0.006831283730290513,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 157.34188564442732,
+      "power": 18880893.552615747,
+      "max_l2": 0.006530821627903663,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 250.05856496273543,
+      "power": 30160306.059547078,
+      "max_l2": 0.0065905411204652325,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 158.0377598583888,
+      "power": 18996449.99144002,
+      "max_l2": 0.006535105243188905,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 176.2765206552938,
+      "power": 19022327.27893454,
+      "max_l2": 0.008340610414528557,
+      "slot": 189,
+      "above": 0
+    },
+    {
+      "sse": 210.7382158440711,
+      "power": 30043988.07676196,
+      "max_l2": 0.005923840817176321,
+      "slot": 157,
+      "above": 0
+    },
+    {
+      "sse": 117.37517129161701,
+      "power": 20067692.506033476,
+      "max_l2": 0.007129952738160536,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 165.6033707887483,
+      "power": 18830630.52430569,
+      "max_l2": 0.005983679381397094,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 109.25335695265919,
+      "power": 19617845.66566158,
+      "max_l2": 0.006347328209741754,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 243.62853146357455,
+      "power": 30310098.990579296,
+      "max_l2": 0.006615304958237498,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 112.98466417359496,
+      "power": 19736139.15874705,
+      "max_l2": 0.006198096457599037,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 150.2017626435764,
+      "power": 19018827.906767778,
+      "max_l2": 0.006725119836533212,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 102.05405187409342,
+      "power": 19755553.7900536,
+      "max_l2": 0.006507778323618011,
+      "slot": 145,
+      "above": 0
+    },
+    {
+      "sse": 254.70020640617355,
+      "power": 30410085.830709666,
+      "max_l2": 0.006713886853045116,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 245.14355344319742,
+      "power": 30267667.30904285,
+      "max_l2": 0.006739835624846876,
+      "slot": 160,
+      "above": 0
+    },
+    {
+      "sse": 133.0414569407367,
+      "power": 19601041.299913082,
+      "max_l2": 0.007567755529928111,
+      "slot": 189,
+      "above": 0
+    }
+  ],
+  "different_repairs": [
+    {
+      "request": 22,
+      "slot": 191,
+      "mixed": 20,
+      "floating": 21,
+      "l2": 0.0026539336158990755
+    }
+  ],
+  "timed_source": "50993eabe6a6b8020f04a7aaecd14650639725911870fd70272a0aca7b823039",
+  "identical_output_digests": 384
+}

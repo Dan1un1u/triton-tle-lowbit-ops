@@ -60,6 +60,7 @@ def check_policy(tag,record,src):
     assert bool(policy.get("merge"))==("--merge-repairs" in config)
     assert bool(policy.get("targeted"))==("--targeted 8" in config)
     assert bool(policy.get("bind_rows"))==("--bind-rows" in config)
+    assert bool(policy.get("guard_overlap"))==("--guard-overlap" in config)
     if tag.endswith("0"):
         assert not any(any(v) for v in policy["per_layer"]) and policy["policy"]==24
     else:
@@ -88,6 +89,17 @@ def check_witness(folder,tag,rec,src,*,complete):
     assert s["binary"]==src["k640"] and s["timed_source"]==src["source"]
     assert s["requests"]==REQUESTS and s["policy"]==policy and s["untimed"]
     assert s["all"]["rows"]==96*REQUESTS and s["nonzero_budgets"]["rows"]>0
+    q=s["per_request"]
+    assert len(q)==REQUESTS and s["ordered_inputs"]==ORDERED_INPUTS
+    assert all(v["power"]>0 and v["sse"]>=0 and 96<=v["slot"]<192 for v in q)
+    match((sum(v["sse"] for v in q)/sum(v["power"] for v in q))**.5,s["all"]["pooled_l2"])
+    match(max(v["max_l2"] for v in q),s["all"]["max_l2"])
+    assert sum(v["above"] for v in q)==s["all"]["over_budget"]
+    assert sum(v["max_l2"]>=.01 for v in q)==s["all"]["requests_above"]
+    assert s["all"]["different_plans"]==len(s["different_repairs"])
+    assert s["all"]["mixed_repairs"]-s["all"]["float_repairs"]==sum(
+        t["mixed"]-t["floating"] for t in s["different_repairs"])
+    assert s["all"]["max_l2"]<.01 and not s["all"]["over_budget"],tag
     print(tag,"PV max/pooled L2",s["all"]["max_l2"],s["all"]["pooled_l2"],
           "above budget",s["all"]["over_budget"],"same output",s["identical_output_digests"])
     if not complete:
@@ -162,6 +174,54 @@ def check_panels(folder, ledger):
         match(combine(subset,cpu),t["per_context"][ctx])
     match(combine(rows,cpu),t["all"])
     print("Verified 96 layers in two writeback trials, 288 layers in the clipping sweep")
+    path=folder/"p192_dev.json"
+    if path.exists():
+        from dev_pair import check as check_p192
+        audit=read(path)
+        match(check_p192(audit["ledger"],ledger), audit["summary"])
+    path=folder/"p192_shadow.json"
+    if path.is_file():
+        from quant_link import compute as match_scores
+        trial=read(path)
+        match(match_scores(read(folder/"p192_dev.json")["ledger"],trial["witnesses"]),trial["summary"])
+    path=folder/"window_pressure.json"
+    if path.is_file():
+        from window_pressure import combine as window_score, ARMS as variants, sizes
+        data=read(path)
+        assert data["binary"]==sym["stream"]
+        block=data["records"]
+        assert [(r["index"],r["input"]) for r in block]==[(r["index"],r["input"]) for r in d["base"]["records"]]
+        for row in block:
+            policy=sizes(8192*(1+row["index"]//48),row["intervals"])
+            match(policy,row["panels"])
+            assert all(0<=row["sse"][v] and row["repairs"][v]>=0 for v in variants)
+            assert row["sse"]["zero"]==0 and row["power"]>0
+            for v in variants:
+                clock=row["samples"][v]
+                assert len(clock)==9 and 0<min(clock)<=max(clock)<100.
+                match(median(clock),row["ms"][v])
+        for k,subset in (("all",block),("24576",block[:48]),("32768",block[48:])):
+            match(window_score(subset),data["summary"][k])
+        print("Verified isolated exposure on",len(block),"real layer states")
+    path=folder/"drain_timelines.json"
+    if path.is_file():
+        trials=read(path)
+        assert set(trials)=={"24","29"}
+        base=trials["24"]
+        for name,trial in trials.items():
+            assert trial["binary"]==sym["stream"] and trial["policy"]==int(name)
+            assert trial["graph_replays"]==127 and not trial["natural"]
+            assert all(trial[k]==base[k] for k in ("request_sha","board","merge","targeted"))
+            for label,expected in zip(("P1","P2","P3","P4","D"),(48,48,96,96,0)):
+                phase=trial["phases"][label]
+                assert phase["main"]["n"]==expected
+                assert 0<=phase["main"]["ms"]<=phase["summed_kernel_ms"]+.01
+                assert 0<phase["busy_ms"]<=phase["marked_ms"]+.05
+    path=folder/"guard_schedule.json"
+    if path.is_file():
+        from guard_summary import summarize as guard_score
+        clocks=read(path)
+        match(guard_score(clocks["records"]),clocks["summary"])
     path=folder/"write_repeat.json"
     if path.is_file():
         from write_repeat import compute, expected_inputs
@@ -172,6 +232,18 @@ def check_panels(folder, ledger):
         assert [r["meta"] for r in aa["records"]]==expected_inputs(ledger,len(aa["records"])//6)
         match(compute(aa["records"]),aa["summary"])
         print("Verified writeback repeats for",len(aa["records"]),"requests")
+    path=folder/"repeat_native.json"
+    if path.is_file():
+        from write_repeat import repeat_summary, expected_inputs
+        pair=read(path)
+        assert pair["w8a8"]["board"]==pair["drain"]["board"]
+        assert pair["w8a8"]["binary"] is None and pair["drain"]["binary"]==sym["stream"]
+        n=len(pair["w8a8"]["rows"])
+        for tag in ("w8a8","drain"):
+            series=pair[tag]
+            assert [r["meta"] for r in series["rows"]]==expected_inputs(ledger,n//6)
+            match(repeat_summary(series["rows"]),series["summary"])
+        print("Verified independent no-switch repetitions for",n,"requests")
     path=folder/"drain_cross.json"
     if path.is_file():
         from drain_score import compute, ARMS as cross_arms
@@ -202,6 +274,15 @@ def verify(folder,full):
         check_policy(tag,rec,src)
         if tag not in ("bf16","w8a8","frozen") and not tag.endswith("0"):
             check_witness(folder,tag,rec,src,complete=full)
+    repetitions=folder/"controls_repeat.json"
+    if repetitions.is_file():
+        from repeat_baselines import compute, compare_natural
+        comparison=read(repetitions)
+        arm=comparison["summary"]["arm"]
+        match(compute(official,comparison["fixed"],arm),comparison["summary"])
+        if "natural" in comparison:
+            match(compare_natural(ledger,comparison["natural"],arm),comparison["comparison"])
+        print("Verified repeated baselines for",arm)
     if full:
         check_panels(folder,ledger)
     replay=summarize_stage(ledger)

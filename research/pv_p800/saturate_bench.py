@@ -13,7 +13,7 @@ from pv_repair import grouped
 from pv_targeted import choose
 
 
-def measure_layer(idx,directory,kernels,*,windows=None):
+def measure_layer(idx,directory,kernels,*,windows=None,safe_capture=False):
     path=directory/f"tail-layer-{idx}.pt"
     src=torch.load(path,weights_only=True,map_location="cpu")
     ctx=8192*(1+idx//48)
@@ -77,15 +77,32 @@ def measure_layer(idx,directory,kernels,*,windows=None):
         assert all(not (x==0x7fc15221).any() for x in vals[:3])
         assert not (vals[-1].view(torch.int16)==0x7f85).any()
         plan=_select_repairs_vectorized(flags.cpu())
+        alt=None
         if plan:
-            fix=choose(compute,q,k,v,qs,ks,plan,out,inverse=args[3]) if cfg.TARGETED else None
-            (fix or grouped(q,k,v,qs,ks,plan,out,REPAIR_COPY_BLOCK,bucketed=True))()
+            # The SF29 source tensor was finalized with bucketed, non-fused
+            # reduction. Changing its repair rounding is a second treatment.
+            # Compare the production repair separately on the exact same
+            # K640 result. Timed graphs below include neither repair.
+            if safe_capture and tag=="127":
+                alt=out.clone()
+                fix=choose(compute,q,k,v,qs,ks,plan,alt,inverse=args[3]) if cfg.TARGETED else None
+                (fix or grouped(q,k,v,qs,ks,plan,alt,REPAIR_COPY_BLOCK,bucketed=True))()
+            if safe_capture:
+                grouped(q,k,v,qs,ks,plan,out,REPAIR_COPY_BLOCK,bucketed=True,reduce_cols=0)()
+            else:
+                fix=choose(compute,q,k,v,qs,ks,plan,out,inverse=args[3]) if cfg.TARGETED else None
+                (fix or grouped(q,k,v,qs,ks,plan,out,REPAIR_COPY_BLOCK,bucketed=True))()
         data=out.cpu()
         assert torch.isfinite(data).all()
         info=dict(marks=[sha256(x.contiguous().view(torch.uint8).numpy().tobytes()).hexdigest()
                           for x in (*vals,data)],tiles=sum(len(t) for _,t in plan),
                   invalid=[int((~torch.isfinite(t.view(torch.float32))).sum()) for t in vals[:3]],
                   zeros=int((vals[1].view(torch.float32)<=0).sum()))
+        if safe_capture and tag=="127":
+            z=data if alt is None else alt.cpu()
+            assert torch.isfinite(z).all()
+            info["alternate_repair"]=dict(changed=int((data!=z).sum()),
+                sse=float((z.float()-data.float()).square().sum(dtype=torch.double)) if alt is not None else 0.)
         return data,info
     def audit():
         ref,ref_info=copy("zero")

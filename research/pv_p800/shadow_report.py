@@ -54,10 +54,27 @@ def evaluate(path,timed=None,partial=False):
         by_task={task:group([t for t in panels if t[2]==task]) for task in sorted({t[2] for t in panels})},
         by_context={8192*(3+i):group([t for t in panels if t[1]//48==i]) for i in range(2)},
         by_slot={i+96:group([t for t in panels if t[1]==i]) for i in range(96)})
+    # Publish sufficient statistics to verify the pooled and worst errors
+    # without releasing any positions of queries, token IDs or tensor values.
+    report["ordered_inputs"]=sha256("".join(s["input_hash"] for s in rows).encode()).hexdigest()
+    report["per_request"]=[]
+    report["different_repairs"]=[]
+    for i in range(len(rows)):
+        sample=panels[96*i:96*(i+1)]
+        assert all(z[0]==i for z in sample)
+        worst=max(sample,key=lambda z:z[3]/z[4])
+        report["per_request"].append(dict(sse=sum(z[3] for z in sample),power=sum(z[4] for z in sample),
+            max_l2=math.sqrt(worst[3]/worst[4]),slot=worst[1]+96,
+            above=sum(z[3]>=.0001*z[4] for z in sample)))
+        report["different_repairs"].extend([dict(request=i,slot=z[1]+96,mixed=z[5],floating=z[6],
+            l2=math.sqrt(z[3]/z[4])) for z in sample if z[7]])
     if timed:
+        assert not partial
         perf,clean=natural(timed)
         assert perf["k640"]==digest and perf["pv_dispatch"]==route
+        assert [s["input_hash"] for s in rows]==[v["input_hash"] for v in clean]
         out={x["input_hash"]:x["output_token_sha256"] for x in clean}
+        assert len(out)==len(rec)
         report["timed_source"]=perf["source"]
         report["identical_output_digests"]=sum(out[r["input_hash"]]==r["token_hash"] for r in rec)
     return report

@@ -71,6 +71,14 @@ def run(engine, args, rpc, report, warmup, ask):
         path=pathlib.Path(args.output).with_suffix(".shadow.jsonl")
         path.touch(exist_ok=False)
     stream=cases(args.tokenizer)
+    repeat=pathlib.Path(__file__).with_name("repeat_same_inputs").is_file()
+    if repeat:
+        from itertools import chain
+        assert not shadow and not plan.get("switch") and not plan.get("capture")
+        assert not plan.get("drift") and plan["limit"] in (4,16)
+        report["repeat_without_switch"]=4
+        previous=[]
+        stream=chain.from_iterable((case,)*4 for case in stream)
     if plan.get("switch"):
         from crossover import pairs
         stream=pairs(stream,engine,rpc,report,ask,warmup,plan.get("factorial",False))
@@ -90,6 +98,20 @@ def run(engine, args, rpc, report, warmup, ask):
                       max_count=max(ids.count(t) for t in set(ids)))
         result.update(shard=shard, index=idx, domain=item[0], input_hash=digest,
                       graph_replays=audit["graph_replays"], score=grade(tok, item, ids))
+        if repeat:
+            # Compare the sequences inside the worker process. Retain only
+            # equality and prefix lengths, never a generated token list.
+            pos=len(report["samples"])%4
+            if not pos:
+                previous.clear()
+            else:
+                assert report["samples"][-1]["input_hash"]==digest
+            used=result["score"]["response_tokens"]
+            assert 0<=used<=len(ids)==128 and len(previous)==pos
+            result["common_prefix"]=[next((t for t,(x,y) in enumerate(zip(v,ids)) if x!=y),128)
+                                     for v,_ in previous]
+            result["same_graded_ids"]=[v[:u]==ids[:used] for v,u in previous]
+            previous.append((list(ids),used))
         if args.arm == "portable":
             assert row["projection_arm"]=="candidate"
             assert row["long_mixed_launches"]=={24576:96,32768:96}

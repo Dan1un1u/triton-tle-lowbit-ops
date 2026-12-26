@@ -87,6 +87,7 @@ bash "$lab/stage_offline.sh" "$RUNS/eval-384" \
 | bound / bound0 | 在 targeted 的五个受测程序上复用单组编译产物，按实际组数发射 |
 | drain / drain0 | 复用最后一块 V 已经释放的 SRAM，配对任务逐份写回。重算策略沿用 bound |
 | sat192 / refit192 | 在 bound 上提高倍率后截峰，分别使用原表 29 和单独拟合的表 32 |
+| early-flags / early-flags0 | 在归一化前异步回传保护标志，事件完成后才由主机读取。沿用 drain 的二进制，单独评估调度 |
 | drain192 / drain-refit | 研究开关，将逐份写回与两套截峰策略组合。只存在开关不代表已经验收 |
 
 [实测明细](SCORECARD.md)和证据中的 `safe0` 是 `joined0` 的统计别名，命令行请使用 `joined0`。手册中的 `drain` 与 `drain0` 是分批写回的二进制与其纯浮点 PV 对照。名称以 0 结尾的配置使用相同长核、相同重算策略，关闭整数 PV 区间。记得在各自目录先完成 prepare 和 fixed。以下以 `bound` 为例，`targeted` 和 `fusion` 的操作相同。第一次 factorial 仍有固定请求及两条合成预热。`factorialwarm` 启动新的引擎并保留上次的磁盘缓存。

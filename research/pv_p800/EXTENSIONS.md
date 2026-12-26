@@ -199,3 +199,39 @@ python3 -B "$H/write_repeat.py" "$RUNS/writes-repeat/bound/run/results/drain-cro
 ```
 
 这是对自然生成稳定性的诊断。它不能取代逐元素检查，也不会参与正式 384 道题的速度或得分统计。
+
+## 对照引擎不切换时的输出波动
+
+在同一物理设备上重新启动两次引擎，先原生 W8A8 后分批写回候选。每个进程内每道题连续执行四次，不替换运行时函数，不切换整数预算，不对候选切换二进制。下面的例子使用每分片前 16 条，与前一节相同。把 16 换成 4 可先做小试验。
+
+```bash
+H=research/pv_p800
+bash "$H/repeat_study.sh" "$RUNS/no-switch" 16
+python3 -B "$H/write_repeat.py" "$RUNS/no-switch" "$RUNS/no-switch.json" --regular
+```
+
+每题有六种配对，分别检查首个位置、完整输出、截至 EOS 的评分序列、是否得分和保护次数。配对数只用于描述同题变化，不代表独立样本数。
+
+## 输入固定时的整数覆盖率和保护信息回传
+
+先用主手册的 `safe` 做完 prepare、fixed 和 capture，保留 192 个层次的真实状态。每组另用一个新目录。工作副本中的 `saturate_bench.py` 和 `guard_order.py` 只负责分析，不重编已经 pin 到 `drain` 的模型和二进制。计时阶段关闭 XProfiler。
+
+```bash
+H=research/pv_p800
+export PV_STATES="$RUNS/safe/run/live-tensors"
+python3 -B "$H/replay_case.py" drain "$RUNS/pressure" prepare
+D="$RUNS/pressure/run"
+cp "$H/saturate_bench.py" "$H/window_pressure.py" "$D/"
+bash "$H/lab.sh" run "$D" window_pressure.py --indices 98 191 144 96 --out pilot.json
+bash "$H/lab.sh" run "$D" window_pressure.py --out full.json
+python3 -B "$H/window_pressure.py" --score "$D/full.json" --out "$RUNS/windows.json"
+python3 -B "$H/replay_case.py" drain "$RUNS/flags" prepare
+D="$RUNS/flags/run"
+cp "$H/guard_order.py" "$D/"
+bash "$H/lab.sh" run "$D" guard_order.py --loops 32 --out guard-32.json
+bash "$H/lab.sh" run "$D" guard_order.py --matrix --loops 20 --out with-mac.json
+python3 -B "$H/guard_summary.py" "$D" "$RUNS/flags.json"
+unset PV_STATES
+```
+
+`window_pressure.py --score` 检查真实输入快照哈希与仓库中已存的 96 层是否相同。不同采集的张量不能混到同一份报告里。重新 capture 时先在同一批状态上跑写回基准，用 `--provenance "$RUNS/本次写回汇总.json"` 指定同一批输入的来源记录。额外区间只用于分析可达到的速度范围。不要把它们写入模型配置。回传调度的四种方式都要等归一化完成，四种计时都包括选出要修复的行，不包括后续重算。

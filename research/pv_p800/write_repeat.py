@@ -105,14 +105,86 @@ def compute(records):
             same_binary_median_abs_ms=np.median(variation,axis=0).tolist())
 
 
+def baseline_repeats(path, label, ledger, binary):
+    raw=read(path)
+    board=verify_options(raw)
+    assert raw["repeat_without_switch"]==4 and raw["completed"] and raw["natural"]
+    assert raw["arm"]==("portable" if label=="drain" else label)
+    samples=raw["samples"]
+    n=len(samples)//4
+    assert n in (24,96) and len(samples)==4*n
+    rows=[]
+    for j,meta in enumerate(expected_inputs(ledger,n//6)):
+        group=samples[j*4:j*4+4]
+        for k,item in enumerate(group):
+            assert all(item[key]==value for key,value in meta.items())
+            assert item["graph_replays"]==127
+            if label=="drain":
+                assert item["qk_calls"]==192
+                cfg=dispatch_sample(item)
+                assert cfg["policy"]==29 and cfg["merge"] and cfg["bind_rows"] and cfg["targeted"]==8
+                validate_history(item,binary)
+            assert len(item["common_prefix"])==len(item["same_graded_ids"])==k
+            for other,prefix,eq in zip(group[:k],item["common_prefix"],item["same_graded_ids"]):
+                assert (prefix==128)==(item["output_token_sha256"]==other["output_token_sha256"])
+                assert (prefix>0)==(item["first_token_hash"]==other["first_token_hash"])
+                length=item["score"]["response_tokens"]
+                assert eq==(length==other["score"]["response_tokens"] and prefix>=length)
+                assert not eq or item["score"]["correct"]==other["score"]["correct"]
+        rows.append(dict(meta=meta,count=[s["score"]["response_tokens"] for s in group],
+                         common=[v for s in group for v in s["common_prefix"]],
+                         correct=[s["score"]["correct"] for s in group],
+                         repair_counts=[s.get("prefill_repair_copy",{}).get("windows",{}) for s in group]))
+    return dict(board=board,source=sha256(path.read_bytes()).hexdigest(),
+                binary=binary if label=="drain" else None,rows=rows,summary=repeat_summary(rows))
+
+
+def repeat_summary(rows):
+    n=len(rows)
+    assert n in (24,96) and len({q["meta"]["input_hash"] for q in rows})==n
+    primaries,complete,scored,answers,repairs=0,0,0,0,0
+    for row in rows:
+        pairs=[(a,b) for b in range(4) for a in range(b)]
+        assert len(row["common"])==len(pairs)
+        assert all(0<=k<=128 for k in row["count"]) and len(row["count"])==4
+        for common,(a,b) in zip(row["common"],pairs):
+            assert 0<=common<=128
+            primaries+=int(common>0)
+            complete+=int(common==128)
+            scored+=int(row["count"][a]==row["count"][b] and common>=row["count"][a])
+            answers+=int(row["correct"][a]==row["correct"][b])
+            repairs+=int(row["repair_counts"][a]==row["repair_counts"][b])
+    return dict(inputs=n,pairs=6*n,first_equal=primaries,tokens128_equal=complete,
+        graded_tokens_equal=scored,correctness_equal=answers,
+        unanimous=sum(len(set(row["correct"]))==1 for row in rows),
+        exact_by_occurrence=[sum(int(row["correct"][j]) for row in rows) for j in range(4)],
+        equal_repairs=repairs if any(any(q["repair_counts"]) for q in rows) else None)
+
+
+def regular_runs(folder,evd=EVD):
+    ledger=read(evd/"stage_ledger.json")
+    binary=read(evd/"drain.json")["base"]["symbols"]["stream"]
+    paired={n:baseline_repeats(folder/n/"run/results/repeats.json",n,ledger,binary)
+            for n in ("w8a8","drain")}
+    a,b=paired.values()
+    assert a["board"]==b["board"]
+    assert [r["meta"] for r in a["rows"]]==[r["meta"] for r in b["rows"]]
+    return paired
+
+
 if __name__=="__main__":
     a=ArgumentParser(description=__doc__)
     a.add_argument("raw",type=Path)
     a.add_argument("out",type=Path)
+    a.add_argument("--regular",action="store_true",help="Compare four consecutive unmodified runs per request")
     args=a.parse_args()
     if not __debug__:
         raise RuntimeError("Use Python without -O")
-    result=analyze(args.raw)
+    result=regular_runs(args.raw) if args.regular else analyze(args.raw)
     args.out.write_bytes((json.dumps(result,separators=(",",":"),allow_nan=False)+"\n").encode())
+    if args.regular:
+        for tag,data in result.items():
+            print(tag,data["summary"])
+        raise SystemExit(0)
     for name,entry in result["summary"]["mismatch"].items():
         print(name,entry["aa"],entry["bb"],entry["ab"],entry["excess"])
