@@ -120,6 +120,21 @@ def unique_record(root,case,revision,flags):
                 options=flags,modified=actual)
 
 
+def trace_hooks(root, trial):
+    """Use the current NVTX adapter in the disposable trace directory only."""
+    hooks=trial/"apply_scope_profile.py"
+    source=REPO/BENCH/"harness"/hooks.name
+    worker=trial/"compact_live.py"
+    before=digest(hooks)
+    if "def _overlap_readback(" in worker.read_text():
+        if before!=digest(source):
+            shutil.copyfile(source,hooks)
+        assert 'scope("FLAG_EARLY_ISSUE"' in hooks.read_text()
+    write(root/"profile-instrumentation.json",dict(
+        original=before,adapter=digest(hooks),worker_before=digest(worker),
+        driver=git(REPO,"rev-parse","HEAD")))
+
+
 def score_pairs(root,action,formal,cmd):
     """Use NumPy in the pinned offline image, with no XPU attached.
 
@@ -196,6 +211,7 @@ def run(root,name,action,revision,flags,official_repeats):
                 cmd("bash",bench/"tail.sh","timing",trial)
             if action=="profile":
                 assert not basic
+                trace_hooks(root,trial)
                 try:
                     replay("profile",trial)
                 except subprocess.CalledProcessError:

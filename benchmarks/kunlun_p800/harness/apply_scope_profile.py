@@ -31,14 +31,30 @@ edit("shared/backends/kunlun_p800/prefill_scale_guard.py", [
     ('    mask = int(mask_device.item())',
      '    with torch.cuda.nvtx.range("P800_SCOPE_SCALE_CHECK_READ"):\n        mask = int(mask_device.item())'),
 ])
-edit("compact_live.py", [
-    ('    compute()\n    flags = guard.cpu()',
-     '    with torch.cuda.nvtx.range("P800_SCOPE_COMPACT_COMPUTE_SUBMIT"):\n'
-     '        compute()\n    with torch.cuda.nvtx.range("P800_SCOPE_RANGE_FLAGS_READ"):\n'
-     '        flags = guard.cpu()'),
-    ('        plan = _select_repairs_vectorized(flags)',
-     '        with torch.cuda.nvtx.range("P800_SCOPE_REPAIR_PLAN"):\n            plan = _select_repairs_vectorized(flags)'),
-])
+def scope(label, source):
+    """Nest a scope without altering which arm runs or moving a wait."""
+    indent = source[:len(source) - len(source.lstrip(" "))]
+    return source, (indent + f'with torch.cuda.nvtx.range("P800_SCOPE_{label}"):\n'
+                    + "\n".join("    " + line for line in source.splitlines()))
+
+
+# Older pinned plans have only a blocking read. In a build with an early
+# copy the issue range sits INSIDE compute submission, and the read range
+# measures just the final event wait. Never add issue time to its parent.
+has_overlap = "def _overlap_readback(" in Path("compact_live.py").read_text()
+pad = "        " if has_overlap else "    "
+changes = [scope("REPAIR_PLAN", "        plan = _select_repairs_vectorized(flags)")]
+# Match the blocking pair together to avoid identifying nested "compute()".
+blocking = [scope("COMPACT_COMPUTE_SUBMIT", pad + "compute()"),
+            scope("RANGE_FLAGS_READ", pad + "flags = guard.cpu()")]
+changes.append(tuple("\n".join(parts) for parts in zip(*blocking)))
+if has_overlap:
+    changes.extend([
+        scope("COMPACT_COMPUTE_SUBMIT", "    compute(before_normalize=issue)"),
+        scope("FLAG_EARLY_ISSUE", "        host.copy_(guard, non_blocking=True)\n        ready.record()"),
+        scope("RANGE_FLAGS_READ", "    ready.synchronize()"),
+    ])
+edit("compact_live.py", changes)
 # Instrument both the grouped and the per-window implementation, without
 # changing their predicates or counting host metadata as device time.
 path = Path("compact_live.py")

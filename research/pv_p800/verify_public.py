@@ -154,7 +154,7 @@ def check_panels(folder, ledger):
             (r["index"],r["input"],r["repairs"]) for r in b["records"]]
         match(summarize(e["records"],order),e["summary"])
     for tag,src in ledger["sources"].items():
-        if tag in ("drain","drain0"):
+        if tag in ("drain","drain0","early-flags","early-flags0"):
             assert src["k640"]==sym["stream"]
         elif tag in ("safe","safe0","fusion","fusion0","targeted","targeted0","bound","bound0"):
             assert src["k640"]==sym["ordinary"]
@@ -243,6 +243,14 @@ def check_panels(folder, ledger):
         from window_model import aggregate as predict_ceiling
         windows=read(folder/"window_pressure.json")
         match(dict(predict_ceiling(windows["records"]),source=windows["source"]),read(path))
+    path=folder/"guard_profile.json"
+    if path.is_file():
+        from guard_profile import verify as verify_guard
+        from crossover_score import stamp
+        traces=read(path)
+        verify_guard(traces)
+        assert traces["drain"]["binary"]==sym["stream"]
+        assert traces["drain"]["table"]==stamp(ledger["sources"]["safe"]["pv_dispatch"]["per_layer"])
     path=folder/"guard_joint.json"
     if path.is_file():
         from guard_joint import compute as check_timing
