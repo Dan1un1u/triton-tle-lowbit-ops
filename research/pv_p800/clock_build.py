@@ -54,6 +54,7 @@ namespace single {''',1)
         src=re.sub(r"#if PV_MAC_LEAD\n.*?\n#endif","",src,flags=re.S)
     functions=["issue_score","stream_codes","stage_p","stage_v"]
     burst="inline void pv_burst(" in pipeline
+    local="constexpr int dual_value_base" in pipeline
     if burst:
         assert "#define PV_PAIRED_SHUFFLE 0" in (path/"p800_pv_config.hpp").read_text()
         functions.append("pv_burst")
@@ -86,8 +87,8 @@ namespace single {''',1)
         (0,r"wait\(ew_to_dma\);"),(1,r"wait\(code_space\);",3),
         (2,r"encode_p\([^;]+;"),(3,r"wait\(cast_start\);")])
     src=block(src,"inline void stage_v(","inline void stage_p(",[
-        (0,r"wait\(v_space\);",4),(1,r"load_pv_tile\([^;]+;"),
-        (2,r"pack_pv_tile\([^;]+;"),(3,r"lock\(load_engine\);.*?__builtin_xpu_xfence\(\);"),
+        (0,r"wait\(v_space\);",5 if local else 4),(1,r"load_pv_tile\([^;]+;",2 if local else 1),
+        (2,r"pack_pv_tile\([^;]+;",2 if local else 1),(3,r"lock\(load_engine\);.*?__builtin_xpu_xfence\(\);"),
         (4,r"pack_byte\([^;]+;"),(5,r"wait\(code_retired\);")])
     src=block(src,"inline void stage_p(","inline void pv_step(",[
         (0,r"wait\(code_ready\);"),(1,r"wait\(p_space\);"),
@@ -95,7 +96,7 @@ namespace single {''',1)
     if burst:
         src=block(src,"inline void pv_burst(","inline void paired_shuffle(",[
             (0,r"wait\(p_ready\);",1 if "n=2*PV_BURST_PARTS" in pipeline else 2),(1,r"wait\(v_ready\);"),
-            (2,r"lock\(matrix_engine\);.*?__builtin_xpu_xfence\(\);")])
+            (2,r"lock\(matrix_engine\);.*?__builtin_xpu_xfence\(\);",2 if local else 1)])
     src=block(src,"if (role == 1) {","} else if (role == 2)",[
         (0,r"wait\(k_space\);"),(1,r"wait\(factor_load_space\);"),
         (2,r"dma_rect\(load_engine,k_input,[^;]+;"),
@@ -103,14 +104,16 @@ namespace single {''',1)
     src=block(src,"} else if (role == 2)","} else if (role == 3)",[
         (0,r"wait\(k_loaded\);"),(1,r"wait\(k_operand_space\);"),
         (2,r"pack_int8\([^;]+;\s*__builtin_xpu_xfence\(\);"),
-        (3,r"expand_compact_k_scale\([^;]+;")])
+        (3,r"expand_compact_k_scale\([^;]+;")]+([(4,r"wait\(scale_reusable\);")] if local else []))
     src=block(src,"} else if (role == 4)","} else if (role == 5)",[
         (0,r"wait\(p_ready\);"),(1,r"wait\(v_ready\);"),(2,r"pv_step\([^;]+;")])
     src=block(src,"} else if (role == 5)","} else if (role == 6)",[
         (0,r"wait\(qk_done\);"),(1,r"wait\(compact_scale_ready\);"),
         (2,r"prob_compact\([^;]+;"),(3,r"compact_mask\([^;]+;")])
     src=block(src,"} else if (role == 7)","publish_clocks(ticks,counters",[
-        (4,r"wait\(exp_done\);")])
+        (4,r"wait\(exp_done\);")]+([
+          (0,r"wait\(code_ready\);"),(1,r"wait\(p_space\);"),
+          (2,r"shuffle_compact\([^;]+;"),(3,r"pack_byte\([^;]+;")] if local else []))
     if drain:
         # XWAIT can enqueue an event dependency without retiring it. Force
         # the local completion point and quantify the perturbation explicitly.

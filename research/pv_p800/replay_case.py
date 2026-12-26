@@ -1,0 +1,192 @@
+"""Pin one experiment. Use a new path for each build or physical board.
+
+The per-run checkout is disposable but is NEVER cleaned automatically. Nothing
+checks out a branch, edits a user worktree or moves a remote ref. Requires a
+non-shallow clone of the research branch and the private handoff assets.
+"""
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+from evidence import FROZEN, STEM, SHORT, fixed, natural, ident
+from check_proof import check
+
+HERE=Path(__file__).resolve().parent
+REPO=HERE.parents[1]
+LAB=HERE.relative_to(REPO)
+NATIVE=Path("src/lowbit_ops/backends/kunlun_p800/native")
+BENCH=Path("benchmarks/kunlun_p800")
+FROZEN_REV="7e43e38349001910135d9ce33f51a4cf93b82fda"
+CORRECT_REV="6f64521b0919aac81f75de75ad15133308ab0321"
+TRIAL_REV="37efb7a7e3779a02b6e635fff7bdf1b2a53ffb53"
+STABLE_REV="07208f12fb325fae2540e8216237c8fcae407b4e"
+DYNAMIC_REV="ba630841d0eb75f7e645e57a076f5f48d69d9b97"
+PLANS={
+    "bf16":(FROZEN_REV,None),
+    "w8a8":(FROZEN_REV,None),
+    "frozen":(FROZEN_REV,None),
+    "aa":(FROZEN_REV,None),
+    "correct":(CORRECT_REV,None),
+    "half":(CORRECT_REV,"fp --ew 1 --vs 2 --ps 3 --guard --bucket-repairs --early --evs 2 --eps 3 --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4"),
+    "initial":(TRIAL_REV,"pipeline --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 3 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 1 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2"),
+    "floating":(STABLE_REV,"fp --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 2"),
+    "disabled":(STABLE_REV,"pipeline --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 8 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 4 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3"),
+    "mixed":(STABLE_REV,"pipeline --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 8 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 9 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3"),
+    "dual":(DYNAMIC_REV,"pipeline --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 0 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 0 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3 --local 1"),
+}
+
+
+def write(path,item):
+    path.write_bytes((json.dumps(item,indent=2,allow_nan=False)+"\n").encode())
+
+
+def digest(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def git(path,*cmd):
+    return subprocess.check_output(["git","-C",str(path),*cmd]).decode().strip()
+
+
+def unique_record(root,case,revision,flags):
+    wd=root/"source"
+    rev=git(wd,"rev-parse","HEAD")
+    assert rev==revision
+    modified=git(wd,"diff","--name-only",revision).splitlines()
+    actual={p:digest(wd/p) for p in modified}
+    assert not set(actual)-{str(NATIVE/f) for f in ("p800_pv_config.hpp",STEM+".xpu",SHORT+".xpu")}
+    return dict(case=case,commit=rev,board=ident(os.environ["P800_UUID"]),
+                options=flags,modified=actual)
+
+
+def run(root,name,action,revision,flags):
+    wd=root/"source"
+    trial=root/"run"
+    bench=wd/BENCH
+    official=name in {"bf16","w8a8"}
+    arm=name if official else "portable"
+    basic=name in {"frozen","aa","bf16","w8a8"}
+    env=os.environ.copy()
+    for k in ("PV_CAPTURE","PV_DOMAINS","PV_DRIFT","P800_MOE_SCALE_AUDIT","PV_TOOLROOT"):
+        env.pop(k,None)
+    env.setdefault("P800_TIMEOUT_SECONDS","14400")
+    def cmd(*args,**extra):
+        print("+",*args,flush=True)
+        subprocess.run([str(e) for e in args],cwd=wd,env={**env,**extra},check=True)
+    def replay(*args):
+        cmd("bash",bench/"replay.sh",*args)
+    if action in ("prepare","all","profile"):
+        # Never reuse a candidate build or a data directory.
+        root.mkdir(parents=True,exist_ok=False)
+        subprocess.run(["git","clone","--quiet","--no-hardlinks","--no-checkout",str(REPO),str(wd)],check=True)
+        cmd("git","switch","--detach",revision)
+        if name=="correct":
+            for symbol in (STEM,SHORT):
+                path=NATIVE/(symbol+".xpu")
+                (wd/path).write_bytes(subprocess.check_output(["git","show",f"{FROZEN_REV}:{path}"],cwd=wd))
+        if flags:
+            cmd(sys.executable,"-B",LAB/"select_plan.py",*flags.split())
+        write(root/"case.json",unique_record(root,name,revision,flags))
+        if basic:
+            replay("prepare",trial)
+            if name=="aa":
+                cmd("bash",bench/"build_native.sh",trial,STEM)
+        else:
+            cmd("bash",LAB/"lab.sh","prepare",trial,STEM,SHORT)
+        if action=="prepare":
+            return
+    assert json.loads((root/"case.json").read_text())==unique_record(root,name,revision,flags)
+    assert json.loads((trial/"replay-source.json").read_text())["commit"]==revision
+    proof=root/"fixed.json"
+    if action in ("all","fixed","profile"):
+        assert not proof.exists() and not list((trial/"results").glob("*.json"))
+        if official:
+            replay(name,trial,"5")
+        else:
+            if name!="frozen":
+                cmd("bash",bench/"tail.sh","timing",trial)
+            if action=="profile":
+                assert not basic
+                replay("profile",trial)
+                return
+            replay("custom",trial,"9")
+        result={"formal":fixed(trial)} if official or name=="frozen" else check(trial)
+        formal=result["formal"]
+        if name in ("aa","frozen","correct"):
+            assert formal["k640"]==FROZEN
+        assert formal["board"]==ident(env["P800_UUID"])
+        write(proof,result)
+        print("FIXED",formal["medians"],flush=True)
+    data=json.loads(proof.read_bytes())
+    formal=data["formal"]
+    assert formal["board"]==ident(env["P800_UUID"])
+    if not official:
+        binary=trial/"long_variant"/(STEM+".xpubin")
+        assert digest(binary)==formal["k640"]
+        if "early_sha" in formal:
+            assert digest(trial/(SHORT+".xpubin"))==formal["early_sha"]
+    if action in ("boundary","all") and not basic and name!="correct":
+        if not env.get("PV_PAGES_DIR"):
+            raise SystemExit("PV_PAGES_DIR must contain the five unmodified page snapshots")
+        # Use the corrected graph lifetime harness even for the first ablation.
+        runner=trial/"review_boundary.py"
+        shutil.copyfile(HERE/"boundary.py",runner)
+        for extra in ([],["--tail","--layer","47"]):
+            cmd("bash",LAB/"lab.sh","run",trial,runner.name,"--verify",*extra)
+        write(root/"boundary.json",check(trial,True))
+    if action in ("natural","all","capture"):
+        if not env.get("PV_CASES"):
+            raise SystemExit("PV_CASES must point to the separate T150 dataset and reference directory")
+        if action=="capture":
+            assert not basic
+            cmd("bash",HERE/"natural.sh",trial,arm,"warmcheck","0","1",
+                PV_CAPTURE=",".join(map(str,range(192))))
+            return
+        cmd("bash",HERE/"natural.sh",trial,arm,"natural")
+        graded,_=natural(trial/"results/natural.json")
+        assert formal["board"]==graded["board"] and formal["version"]==graded["version"]
+        if not official:
+            assert formal["k640"]==graded["k640"]
+            assert formal.get("pv_dispatch")==graded.get("pv_dispatch")
+        write(root/"natural.json",graded)
+        print("NATURAL",graded["quality"],graded["means"])
+    if action=="waves":
+        assert not basic and name!="correct"
+        cmd("bash",LAB/"inspect_pipeline.sh",trial,PV_TOOLROOT=str(HERE))
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("name",choices=PLANS)
+    p.add_argument("root",type=Path)
+    p.add_argument("action",choices=("describe","prepare","fixed","boundary","natural","capture","waves","profile","all"))
+    p.add_argument("--current",action="store_true",help="Substitute this checkout's committed research HEAD for a candidate. No uncommitted files.")
+    a=p.parse_args()
+    rev,flags=PLANS[a.name]
+    if a.current:
+        assert flags and not git(REPO,"status","--porcelain")
+        rev=git(REPO,"rev-parse","HEAD")
+    assert git(REPO,"rev-parse",rev+"^{commit}")==rev
+    if a.action=="describe":
+        print(json.dumps(dict(case=a.name,revision=rev,flags=flags),indent=2))
+        return
+    if not __debug__ or os.getenv("PYTHONOPTIMIZE"):
+        raise SystemExit("Assertions required")
+    if a.action in {"waves","profile","boundary","capture"} and flags is None:
+        raise SystemExit("Use a candidate configuration for this action")
+    for var in ("P800_DEVICE","P800_UUID","P800_MODEL_DIR","P800_TAIL_FIXTURES","P800_FLAGTREE_DIR"):
+        if not os.environ.get(var):
+            raise SystemExit("Missing "+var)
+    root=a.root.resolve()
+    if REPO==root or REPO in root.parents:
+        raise SystemExit("Place the private checkout outside the source repository")
+    run(root,a.name,a.action,rev,flags)
+
+
+if __name__=="__main__":
+    main()

@@ -15,7 +15,7 @@ from pv_features import recent_layer
 STAGES = {
     "dmao_p": ("ew_wait","code_slot_wait","encode_p","first_v_wait"),
     "dmai_k": ("k_slot_wait","scale_slot_wait","load_k_issue","load_scale_and_drain"),
-    "pack_k": ("k_load_wait","k_slot_wait","pack_k","scale_broadcast"),
+    "pack_k": ("k_load_wait","k_slot_wait","pack_k","scale_broadcast","expanded_scale_wait"),
     "qk": ("k_ready_wait","score_slot_wait","qk"),
     "pv": ("p_ready_wait","v_ready_wait","pv"),
     "ew": ("qk_ready_wait","scale_wait","scale_lut","mask"),
