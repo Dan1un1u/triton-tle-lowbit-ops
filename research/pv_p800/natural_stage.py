@@ -53,12 +53,16 @@ def generate(work, arm, ref, shards, limit):
     drift=os.getenv("PV_DRIFT", "") or ("adaptive" if trace_layers and not domains else "")
     drain=os.getenv("PV_CROSSOVER","0")=="3"
     factorial=drain or os.getenv("PV_CROSSOVER","0")=="2"
-    guard_cross=os.getenv("PV_CROSSOVER","0")=="4"
+    joint=os.getenv("PV_CROSSOVER","0")=="5"
+    guard_cross=joint or os.getenv("PV_CROSSOVER","0")=="4"
     switch=factorial or guard_cross or os.getenv("PV_CROSSOVER","0")=="1"
     shadow=os.getenv("PV_SHADOW","0")=="1"
     if switch:
         assert portable and not drift and not domains and not trace_layers and not shadow
-        if guard_cross:
+        if joint:
+            shutil.copy2(Path(__file__).with_name("crossover.py"),root/"pv_budget_probe.py")
+            shutil.copy2(Path(__file__).with_name("joint_cross.py"),root/"crossover.py")
+        elif guard_cross:
             shutil.copy2(Path(__file__).with_name("guard_cross.py"),root/"crossover.py")
         else:
             shutil.copy2(Path(__file__).with_name("crossover.py"),root)

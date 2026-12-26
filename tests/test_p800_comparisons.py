@@ -31,6 +31,21 @@ class ScheduleAndRecoveryControls(unittest.TestCase):
             self.assertEqual(prefix.load_model(n,orders["greedy3"]),prefix.load_model(n,orders["permuted"]))
             self.assertLess(prefix.load_model(n,orders["greedy3"]),prefix.load_model(n,orders["descending"]))
 
+    def test_integer_model_makespan_is_attained_despite_lane_lengths(self):
+        for n in prefix.PREFIX:
+            tables=dict(prefix.bounded_orders(n))
+            self.assertEqual(len(set(tuple(t) for t in tables.values())),len(tables))
+            self.assertEqual(tables["descending"],dict(prefix.descriptors(n))["descending"])
+            for k,order in tables.items():
+                self.assertEqual(sorted(order),list(range(512)))
+                if k=="descending":
+                    continue
+                offset=int(k[6:]) if k.startswith("offset") else 3
+                costs=sorted(prefix.cost(n,t,offset) for t in range(512))
+                bound=max((sum(costs)+191)//192,(sum(costs[:384])+127)//128)
+                self.assertEqual(prefix.load_model(n,order,offset),bound)
+                self.assertEqual(prefix.ceil_bound(n,offset),bound)
+
     def test_ratio_changes_allowed_only_where_requested(self):
         values=np.arange(3*4*5*2).reshape(3,4,5,2)
         data=([(1,0),(1,3),(3,4)],np.zeros((3,4)),np.ones((3,4)),values)

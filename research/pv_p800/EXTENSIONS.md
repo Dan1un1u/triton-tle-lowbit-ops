@@ -360,3 +360,26 @@ cp "$H/prefix_balance.py" "$D/"
 PV_STATES="$RUNS/safe/run/live-tensors" bash "$H/lab.sh" run "$D" prefix_balance.py --out balance.json
 python3 -B "$H/prefix_balance.py" --score "$D/balance.json" --out "$RUNS/short-summary.json"
 ```
+
+```bash
+PV_STATES="$RUNS/safe/run/live-tensors" bash "$H/lab.sh" run "$D" prefix_balance.py --balance --out minload.json
+python3 -B "$H/prefix_balance.py" --balance --score "$D/minload.json" --out "$RUNS/optima-summary.json"
+```
+
+第二轮针对同一个短段二进制和同一批输入。每个逻辑任务覆盖 64 行新查询及一组头。将可见键数除以 384 向上取整，加上整数常数作为任务代价。512 个任务分到 192 条逻辑执行序列，128 条各三个任务，64 条各两个。最大代价至少是全部任务代价均值的上取整，也至少是最短 384 个任务总代价除以 128 的上取整。脚本构造达到两者最大值的指派，改变同行任务的先后顺序和临近执行序列的头分布。这个下界只对可加的代价模型成立，片上争用和执行队列可能使实机结果不同。
+
+## 提前回传与整数 PV 的交互
+
+每次保持同一个 `early-flags` 二进制。整模仅在请求之间改变两项配置，即区间表 24 或 29、归一化之后阻塞回传或归一化之前异步回传。四个配置都使用分批写回，回到 24 号表只关闭整数 PV，保留 INT8 QK 和其他改动。各重复都核对实际读取的表、保护标志回传计数、长段二进制与调用数和图重放。
+
+```bash
+H=research/pv_p800
+# 先用同一分片四题确认入口与表项
+bash "$H/joint_study.sh" "$RUNS/joint-test" 4
+python3 -B "$H/drain_score.py" --joint "$RUNS/joint-test/run/results/joint-cross.json" "$RUNS/joint-pilot.json"
+# 再用每个分片全部 64 题
+bash "$H/joint_study.sh" "$RUNS/joint" 64
+python3 -B "$H/drain_score.py" --joint "$RUNS/joint/run/results/joint-cross.json" "$RUNS/joint.json"
+```
+
+按相邻四题轮换先后顺序。每组中每个配置在每个位置出现一次，所有相邻有序对在四个题内各出现一次。统计按分片、按四题为组重采样。比较提前回传时的整数 PV 收益用 `pv_after_early`，比较启用整数 PV 时的提前回传收益用 `early_after_pv`。交互量是联合节省减去两个单开节省，正值说明有额外收益。正式成绩仍按未插入切换和审计回调的各自独立目录。

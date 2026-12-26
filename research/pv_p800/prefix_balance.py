@@ -6,6 +6,7 @@ time as a result for Attention. All paths reuse the actual production binary.
 """
 from argparse import ArgumentParser
 from hashlib import sha256
+from functools import lru_cache
 import json
 import os
 import random
@@ -62,13 +63,87 @@ def descriptors(ctx):
     yield "matched",[group[j] for j in range(3) for group in both if j<len(group)]
 
 
-def load_model(ctx,order):
+def row(lane):
+    return (lane//8)*32+lane%8
+
+def spans(ctx):
+    return [((ctx-8192)//64+pos+6)//6 for pos in range(128)]
+
+def ceil_bound(ctx,setup):
+    vals=spans(ctx)
+    # 32 three-slot groups must absorb the 96 shortest tasks at minimum.
+    return max((sum(vals)+setup*128+47)//48,(sum(vals[:96])+setup*96+31)//32)
+
+@lru_cache(None)
+def ideal(ctx,setup):
+    work=[m+setup for m in spans(ctx)]
+    goal=ceil_bound(ctx,setup)
+    lanes=[[i,i+32,i+64] for i in range(32)]+[[96+i,127-i] for i in range(16)]
+    for i in range(16):
+        lanes[i][1],lanes[31-i][1]=lanes[31-i][1],lanes[i][1]
+    rnd=random.Random(3)
+    total=[sum(work[i] for i in lane) for lane in lanes]
+    for t in range(50000):
+        if max(total)<=goal:break
+        i=total.index(max(total)) if t%5 else rnd.randrange(48)
+        j=rnd.randrange(48)
+        if i==j:continue
+        u=rnd.randrange(len(lanes[i]))
+        v=rnd.randrange(len(lanes[j]))
+        diff=work[lanes[i][u]]-work[lanes[j][v]]
+        new=(total[i]-diff,total[j]+diff)
+        if max(new)<=max(total[i],total[j]) or (t%1280<16 and max(new)<=goal+1):
+            lanes[i][u], lanes[j][v]=lanes[j][v],lanes[i][u]
+            total[i],total[j]=new
+    assert max(total)==goal, (ctx,setup,max(total),goal)
+    return tuple(tuple(g) for g in lanes)
+
+
+def bounded_orders(ctx):
+    """Produce different assignments with the same minimum max task count.
+
+    A logical lane runs three or two disjoint descriptors. Solve for one of
+    the four heads, then replicate the assignment across heads. The lower
+    bound holds even if their four copies were scheduled independently.
+    This certifies the integer work model, not a timing bound on hardware.
+    """
+    assert ctx in PREFIX
+    yield next(descriptors(ctx))
+    def expand(groups):
+        jobs=[]
+        for step in range(3):
+            pos=[row(group[step]) for group in groups if len(group)>step]
+            jobs.extend(p+8*h for p in pos for h in range(4))
+        assert sorted(jobs)==list(range(TASKS))
+        return jobs
+
+    def sort(groups):
+        lanes=[sorted(g,reverse=True) for g in groups]
+        return sorted(lanes[:32],reverse=True)+sorted(lanes[32:],reverse=True)
+    lanes=sort(ideal(ctx,3))
+    yield "minmax",expand(lanes)
+    yield "reverse",expand([g[::-1] for g in lanes])
+    yield "natural",expand(ideal(ctx,3))
+    stagger=[g[i%len(g):]+g[:i%len(g)] for i,g in enumerate(lanes)]
+    yield "staggered",expand(stagger)
+    # Keep the same per-lane load for all heads, including two-task lanes.
+    same_head=[]
+    for step in range(3):
+        for group in (lanes[:32],lanes[32:]):
+            for h in range(4):
+                same_head.extend(row(g[step])+8*h for g in group if len(g)>step)
+    yield "head",same_head
+    if ctx==8192:
+        for setup in (0,6,9):
+            yield "offset"+str(setup),expand(sort(ideal(ctx,setup)))
+
+def load_model(ctx,order,setup=3):
     assert sorted(order)==list(range(TASKS))
-    work=[sum(cost(ctx,t,3) for t in order[c::LANES]) for c in range(LANES)]
+    work=[sum(cost(ctx,t,setup) for t in order[c::LANES]) for c in range(LANES)]
     return max(work)
 
 
-def test(idx,path,partial):
+def test(idx,path,partial,plans=descriptors):
     import torch
     from boundary import full
     from block_times import replay
@@ -106,7 +181,7 @@ def test(idx,path,partial):
     assert sha256(kernel.blob).hexdigest()==sha256(Path(KERNEL+".xpubin").read_bytes()).hexdigest()
     tables={}
     spans={}
-    for name,order in descriptors(ctx):
+    for name,order in plans(ctx):
         spans[name]=load_model(ctx,order)
         tables[name]=torch.tensor(order,device=q.device,dtype=torch.int32)
     assert torch.equal(values[11],tables["descending"])
@@ -147,13 +222,13 @@ def test(idx,path,partial):
                 identical=True,slowest_cost=spans,clocks=clocks,widths=sweep)
 
 
-def summarize(rows):
+def summarize(rows,plans=descriptors):
     report={}
     for ctx in PREFIX:
         group=[x for x in rows if 8192*(1+x["index"]//48)==ctx]
         if not group:
             continue
-        model={name:load_model(ctx,order) for name,order in descriptors(ctx)}
+        model={name:load_model(ctx,order) for name,order in plans(ctx)}
         for row in group:
             assert row["identical"] and row["permutation"] and row["slowest_cost"]==model
             assert set(row["clocks"])==set(model)
@@ -170,10 +245,13 @@ if __name__=="__main__":
     a.add_argument("--out",required=True,type=Path)
     a.add_argument("--slots",type=int,nargs="+",default=[0,2,4,10,14,18,30,47,48,50,52,58,62,66,78,95])
     a.add_argument("--score",type=Path)
+    a.add_argument("--balance",action="store_true")
     opt=a.parse_args()
+    plans=bounded_orders if opt.balance else descriptors
     if opt.score:
         data=json.loads(opt.score.read_bytes())
-        data["summary"]=summarize(data["rows"])
+        assert data.get("balance",False)==opt.balance
+        data["summary"]=summarize(data["rows"],plans)
         print(data["summary"])
         opt.out.write_bytes((json.dumps(data,indent=2,allow_nan=False)+"\n").encode())
     else:
@@ -182,10 +260,10 @@ if __name__=="__main__":
         assert not opt.out.exists()
         torch.set_num_threads(5)
         worker=configure()
-        data=dict(binary=sha256(Path(KERNEL+".xpubin").read_bytes()).hexdigest(),
+        data=dict(balance=opt.balance,binary=sha256(Path(KERNEL+".xpubin").read_bytes()).hexdigest(),
             board=sha256(os.environ["P800_EXPECTED_UUID"].encode()).hexdigest()[:12],rows=[])
         with torch.cuda.stream(torch.cuda.Stream()):
             for idx in opt.slots:
                 src=Path("/states")/f"tail-layer-{idx}.pt"
-                data["rows"].append(test(idx,src,idx%48==0))
+                data["rows"].append(test(idx,src,idx%48==0 and not opt.balance,plans))
                 opt.out.write_text(json.dumps(data,allow_nan=False))

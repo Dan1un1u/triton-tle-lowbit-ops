@@ -1,6 +1,6 @@
 # P800 生产 Attention 的混合 PV 研究
 
-本目录随 `research/pv-quant-p800` 提供。基于 `handoff/p800-kernels` 的 `7e43e38349001910135d9ce33f51a4cf93b82fda`，只研究 Qwen3-30B-A3B-Instruct-2507、单板 TP=1、并发 1、32,768 输入、128 输出、8,192 chunk。先看[阶段报告](REPORT.md)、[所有同卡配置](SCORECARD.md)、[量化和存储位置](DATAFLOW.md)及[原环境说明](../../docs/p800-owner-quickstart.md)。所有命令从研究仓库根目录执行。
+本目录随 `research/pv-quant-p800` 提供。基于 `handoff/p800-kernels` 的 `7e43e38349001910135d9ce33f51a4cf93b82fda`，只研究 Qwen3-30B-A3B-Instruct-2507、单板 TP=1、并发 1、32,768 输入、128 输出、8,192 chunk。先看[研究报告](REPORT.md)、[所有同卡配置](SCORECARD.md)、[量化和存储位置](DATAFLOW.md)及[原环境说明](../../docs/p800-owner-quickstart.md)。所有命令从研究仓库根目录执行。
 
 ## 1. 复现所需材料
 
@@ -17,24 +17,29 @@ lab=research/pv_p800
 mkdir -p "$RUNS"
 export P800_TIMEOUT_SECONDS=14400
 case_run() { python3 -B "$lab/replay_case.py" "$1" "$RUNS/$1" "$2" --official-repeats 9; }
-case_run safe describe
+candidate=drain
+control=${candidate}0
+case_run "$candidate" describe
+case_run "$control" describe
 ```
 
 ## 2. 先复跑，再比较
+
+下文沿用上面的 shell 环境。`candidate` 与 `control` 使用同一长核二进制，`control` 仅将混合 PV 的整数区间清零，保留正常的 INT8 QK。对照和候选都要在新目录各自启动。
 
 ```bash
 for cfg in bf16 w8a8 frozen aa; do
     case_run "$cfg" prepare
     case_run "$cfg" fixed
 done
-for cfg in joined0 safe; do
+for cfg in "$control" "$candidate"; do
     case_run "$cfg" prepare
     case_run "$cfg" fixed
     case_run "$cfg" boundary
 done
 python3 -B "$lab/fixed_report.py" "$RUNS/fixed-comparison.json" \
     "bf16=$RUNS/bf16" "w8a8=$RUNS/w8a8" "frozen=$RUNS/frozen" \
-    "joined0=$RUNS/joined0" "safe=$RUNS/safe"
+    "$control=$RUNS/$control" "$candidate=$RUNS/$candidate"
 ```
 
 - `aa` 在冻结提交重编原 K640。先核对它与 frozen 的 SHA、输出、峰值、分母和保护标志。相同 SHA 的跨轮波动可大于 PV 的净增益。
@@ -50,18 +55,17 @@ python3 -B "$lab/fixed_report.py" "$RUNS/fixed-comparison.json" \
 # 仅首次运行；目标必须是新目录
 # python3 -B "$lab/prepare_cases.py" "$PV_CASES" --inputs "$T150_INPUTS" --repo "$T150_REPO"
 python3 -B "$lab/prepare_cases.py" "$PV_CASES" --check
-for cfg in bf16 w8a8 joined0 safe; do case_run "$cfg" natural; done
-case_run safe shadow
-case_run safe crossover
-case_run safe capture
-case_run safe stack
+for cfg in bf16 w8a8 "$control" "$candidate"; do case_run "$cfg" natural; done
+case_run "$candidate" shadow
+case_run "$candidate" capture
+case_run "$candidate" stack
 
 # 同一镜像内离线评分。末尾还可追加 frozen 或其他标签，目标目录须为新目录。
 bash "$lab/stage_offline.sh" "$RUNS/eval-384" \
     "bf16=$RUNS/bf16/run/results/natural.json" \
     "w8a8=$RUNS/w8a8/run/results/natural.json" \
-    "safe0=$RUNS/joined0/run/results/natural.json" \
-    "safe=$RUNS/safe/run/results/natural.json"
+    "$control=$RUNS/$control/run/results/natural.json" \
+    "$candidate=$RUNS/$candidate/run/results/natural.json"
 ```
 
 | 运行项 | 实际问题 | 工件 |
@@ -71,7 +75,7 @@ bash "$lab/stage_offline.sh" "$RUNS/eval-384" \
 | crossover | 同一进程切换同一个二进制的面板预算和零预算，平衡顺序，隔离 PV 的小幅收益。独立于九对正式复跑 | `crossover.json` |
 | capture、stack | 固定请求导出四块全部 192 层次。在 CPU 用同精度、同舍入的 PyTorch 参考逐元素核对。每层 33,554,432 个元素，分开报最大层与最大头偏差 | `run/live-tensors/`、`stack.json` |
 
-如需历史诊断，另跑 `case_run frozen natural`。冻结自研在自然生成中存在权重尺度别名缺陷，可能出现大量回退及内存压力。务必保留其失败记录。必要时以 [join_interrupted.py](join_interrupted.py) 校验重叠样本后拼接，分开披露重启。修复前仅作历史比较。用 `joined0` 对 `safe` 更能判断 PV 本身的价值。
+如需历史诊断，另跑 `case_run frozen natural`。冻结自研在自然生成中存在权重尺度别名缺陷，可能出现大量回退及内存压力。务必保留其失败记录。必要时以 [join_interrupted.py](join_interrupted.py) 校验重叠样本后拼接，分开披露重启。修复前仅作历史比较。如需隔离小幅收益，按[交错实验步骤](EXTENSIONS.md)在同一引擎内切换写回和整数 PV 或提前回传和整数 PV。`case_run drain crossover` 也可在 `drain` 已完成 fixed 时单测它的 PV 增量。
 
 ## 4. 运行可选的保护与编译实验
 
@@ -122,10 +126,10 @@ python3 -B "$lab/audit_captures.py" "$RUNS/qa-bound" --spot --workers 4 --thread
 
 ```bash
 for action in prepare fixed boundary natural shadow; do
-    python3 -B "$lab/replay_case.py" safe "$RUNS/my-experiment" "$action" --current
+    python3 -B "$lab/replay_case.py" "$candidate" "$RUNS/my-experiment" "$action" --current
 done
-python3 -B "$lab/replay_case.py" safe "$RUNS/my-experiment" waves --current
-python3 -B "$lab/replay_case.py" safe "$RUNS/my-profile" profile --current
+python3 -B "$lab/replay_case.py" "$candidate" "$RUNS/my-experiment" waves --current
+python3 -B "$lab/replay_case.py" "$candidate" "$RUNS/my-profile" profile --current
 ```
 
 静态预算、排序、近似补偿、缓冲回收及编译阶段的独立诊断见[补充实验复现](EXTENSIONS.md)。

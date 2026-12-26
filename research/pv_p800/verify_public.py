@@ -208,13 +208,22 @@ def check_panels(folder, ledger):
                 match(curves[name],value)
             baseline=next(z for z in curves["curves"] if z["ratio"]==1.)
             assert baseline["panels"]==env["fit"]["base" if target==127 else "alt"]["after_minimum"]
-    path=folder/"prefix_schedule.json"
-    if path.is_file():
-        from prefix_balance import summarize as validate_schedule
+    for name in ("prefix_schedule","prefix_optima"):
+        path=folder/(name+".json")
+        if not path.is_file():
+            continue
+        from prefix_balance import summarize as validate_schedule, bounded_orders, descriptors
+        alternate=name=="prefix_optima"
         data=read(path)
         assert [row["index"] for row in data["rows"]]==[0,2,4,10,14,18,30,47,48,50,52,58,62,66,78,95]
         assert len({row["source"] for row in data["rows"]})==16
-        match(validate_schedule(data["rows"]),data["summary"])
+        assert data.get("balance",False)==alternate
+        if alternate:
+            ref=read(folder/"prefix_schedule.json")
+            for key in ("board","binary"):
+                assert data[key]==ref[key]
+            assert [r["source"] for r in data["rows"]]==[r["source"] for r in ref["rows"]]
+        match(validate_schedule(data["rows"],bounded_orders if alternate else descriptors),data["summary"])
     path=folder/"window_pressure.json"
     if path.is_file():
         from window_pressure import combine as window_score, ARMS as variants, sizes
@@ -338,20 +347,26 @@ def check_panels(folder, ledger):
             item=proof["results"][key]
             assert item["source"]==group["audit"] and item["input_hash"]==group["input_hash"]
         match(omission_summary(data),data["summary"])
-    path=folder/"drain_cross.json"
-    if path.is_file():
-        from drain_score import compute, ARMS as cross_arms
+    for experiment in ("drain_cross","joint_cross"):
+        joint=experiment=="joint_cross"
+        path=folder/(experiment+".json")
+        if not path.is_file():
+            continue
+        from drain_score import compute, ARMS, JOINT
+        cross_arms=JOINT if joint else ARMS
         from crossover_score import stamp
         c=read(path)
-        assert c["binaries"]==[sym["ordinary"],sym["stream"]]
+        assert c["binaries"]==[sym["stream" if joint else "ordinary"],sym["stream"]]
         assert c["arm_order"]==cross_arms and len(c["records"])==REQUESTS
         assert c["suite"]==ORDERED_INPUTS
         for item,row in zip(c["records"],ledger["observations"]):
             assert item["input"]==row["meta"]["input_hash"] and item["domain"]==row["meta"]["domain"]
+            if joint:
+                assert [r["async_copies"] for r in item["arms"]]==[[0]*4,[0]*4,[48]*4,[48]*4]
         for policy,arm in (("24","safe0"),("29","safe")):
             assert c["tables"][policy]==stamp(ledger["sources"][arm]["pv_dispatch"]["per_layer"])
-        match(compute(c["records"]),c["summary"])
-        print("Verified joint writeback and PV crossover on 384 matched requests")
+        match(compute(c["records"],joint),c["summary"])
+        print("Verified",experiment,"on 384 matched requests")
 
 
 def verify(folder,full):

@@ -14,13 +14,17 @@ EVIDENCE=Path(__file__).resolve().parent/"evidence"
 ARMS=["old_fp","old_int","stream_fp","stream_int"]
 
 
-def analyze(path, provenance=EVIDENCE/"drain.json"):
+JOINT=["late_fp","late_int","early_fp","early_int"]
+
+
+def analyze(path, provenance=EVIDENCE/"drain.json",joint=False):
     d=read(path)
     board=verify_options(d)
-    assert not d.get("repeat_writebacks") and d["drain_experiment"] and d["natural"] and not d.get("untimed_pv_shadow")
+    assert not d.get("repeat_writebacks") and d["natural"] and not d.get("untimed_pv_shadow")
+    assert d["guard_budget" if joint else "drain_experiment"] and not (d.get("guard_budget") and d.get("drain_experiment"))
     labels=read(provenance)["base"]["symbols"]
-    waves=[labels[k] for k in ("ordinary","stream")]
-    assert waves==d["binaries"] and len(set(waves))==2
+    waves=[labels["stream" if joint else "ordinary"],labels["stream"]]
+    assert waves==d["binaries"] and len(set(waves))==(1 if joint else 2)
     tables=d["table_hashes"]
     assert set(tables)=={"24","29"} and len(set(tables.values()))==2
     items=d["samples"]
@@ -39,26 +43,31 @@ def analyze(path, provenance=EVIDENCE/"drain.json"):
             drain=j//2
             policy=(24,29)[j%2]
             assert (r["shard"],r["index"])==divmod(i,per)
-            assert r["experiment_index"]==i and r["experiment_policy"]==policy and r["experiment_drain"]==drain
+            assert r["experiment_index"]==i and r["experiment_policy"]==policy and r["experiment_early" if joint else "experiment_drain"]==drain
             cfg=dispatch_sample(r)
             assert cfg["policy"]==policy and stamp(cfg["per_layer"])==tables[str(policy)]
             assert cfg["targeted"]==8 and cfg["merge"]==1 and cfg["bind_rows"]
             assert r["graph_replays"]==127 and r["qk_calls"]==192
             validate_history(r,waves[drain])
+            if joint:
+                assert r["async_copies"]==[48*drain]*4 and int(cfg.get("guard_overlap",0))==drain
             rec["arms"][j]=dict(seconds=[r[t] for t in METRICS],
                  digest=r["output_token_sha256"],correct=r["score"]["correct"],
                  repairs=[r["prefill_repair_copy"]["windows"].get(str(ctx*8192),0) for ctx in range(1,5)],
                  targeted=sum(r.get("repair_targeted",{}).values()))
+            if joint:
+                rec["arms"][j].update(async_copies=r["async_copies"])
         ledger.append(rec)
     assert len(set(ids))==n
     suite=sha256("".join(ids).encode()).hexdigest()
     if n==384:
         assert suite==ORDERED_INPUTS
     return dict(board=board,source=sha256(path.read_bytes()).hexdigest(),binaries=waves,
-                tables=tables,arm_order=ARMS,suite=suite,records=ledger,summary=compute(ledger))
+                tables=tables,arm_order=JOINT if joint else ARMS,suite=suite,records=ledger,summary=compute(ledger,joint))
 
 
-def compute(records):
+def compute(records,joint=False):
+    names=JOINT if joint else ARMS
     x=np.array([[item["seconds"] for item in row["arms"]] for row in records])*1000.
     n=len(records)
     assert n in (4,96,384) and x.shape==(n,4,3) and np.isfinite(x).all() and x.min()>0
@@ -70,13 +79,15 @@ def compute(records):
         comp=lambda a,b:(int(a["digest"]==b["digest"]),int(a["correct"]==b["correct"]),
                           int(a["repairs"]==b["repairs"] and a["targeted"]==b["targeted"]))
         counts=np.array([comp(r["arms"][left],r["arms"][right]) for r in records]).sum(0)
-        out["matches"][f"{ARMS[left]}-{ARMS[right]}"]=dict(zip(
+        out["matches"][f"{names[left]}-{names[right]}"]=dict(zip(
                          ("identical_tokens","equal_correctness","equal_repair_counts"),counts.tolist()))
     if n==4:
         return out
     effects=dict(pv=x[:,0]-x[:,1],pv_after_stream=x[:,2]-x[:,3],
                  stream=x[:,0]-x[:,2],stream_after_pv=x[:,1]-x[:,3],both=x[:,0]-x[:,3])
     effects["interaction"]=effects["both"]-effects["pv"]-effects["stream"]
+    if joint:
+        effects={k.replace("stream","early"):v for k,v in effects.items()}
     rng=np.random.default_rng(261226)
     width=n//24
     # Preserve all four sequence positions together. Do not draw individual arms.
@@ -99,10 +110,11 @@ if __name__=="__main__":
     p=ArgumentParser(description=__doc__)
     p.add_argument("path", type=Path)
     p.add_argument("out", type=Path)
+    p.add_argument("--joint",action="store_true",help="Cross PV with early guard scheduling on the stream binary")
     args=p.parse_args()
     if not __debug__:
         raise RuntimeError("Assertions required")
-    trial=analyze(args.path)
+    trial=analyze(args.path,joint=args.joint)
     print("Requests",trial["summary"]["samples"],"hits",trial["summary"]["hits"])
     for k,z in trial["summary"]["effects"].items():
         print(k,*(round(r["mean_ms"],3) for r in z.values()))

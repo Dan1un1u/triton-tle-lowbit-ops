@@ -824,6 +824,88 @@ def windows():
     f.save("windows")
 
 
+def readback():
+    exp=evidence("guard_toggle")
+    stats=exp["summary"]
+    records=exp["records"]
+    assert stats["n"]==len(records)==96 and stats["runs"]==768
+    keys=("prefill_s","decode_s","wall_s")
+    data=[[sum((1-2*trial["early"])*trial["seconds"][j]*250.
+           for trial in row["arms"]) for row in records] for j in range(3)]
+    metrics=[stats["saved_ms"][k] for k in keys]
+    assert all(abs(m["mean"]-sum(x)/len(x))<1.e-6 for x,m in zip(data,metrics))
+    assert all(stats["equal"][k]==384 for k in ("first","tokens","repairs","correct"))
+    f=Figure(1152)
+    f.header("P800    /    12    /    保护标志与主机调度",
+       "提前回传每层 2 KiB 风险标志，整请求平均省 %.2f ms"%metrics[2]["mean"],
+       "32K 输入  ·  128 输出  ·  8K 分块    /    同一引擎   同一长核   同一批题    /    每题两种顺序各四次    /    本图不使用 XProfiler 计时")
+    f.rect(40,190,1640,366,"white",19)
+    f.tag(74,239,"A    主机需要等到哪一步")
+    f.text(1638,238,"依赖关系示意，宽度不表示时长",21,MUTED,anchor="rm")
+    for j in range(2):
+        y=304+133*j
+        f.text(75,y,("常规","提前")[j],24,INK,True)
+        f.text(199,y,"设备流",20,MUTED)
+        f.text(199,y+50,"CPU",20,MUTED)
+        for x,w,c,label in [(296,242,INK,"标志就绪"),
+                            (546+200*(1-j),188,BLUE,"复制 2 KiB"),
+                            (546+196*j,192,TEAL,"归一化")]:
+            f.rect(x,y-21,w,42,c,6)
+            f.text(x+w/2,y,label,21,"white",True,"mm")
+        mark=734+200*(1-j)
+        f.line(mark,y+23,mark,y+43,BLUE,3)
+        f.rect(296,y+30,mark-299,39,PALE,5)
+        f.text((mark+296)/2,y+50,"等候风险标志",20,MUTED,anchor="mm")
+        f.rect(mark,y+30,288,39,"#e2f4ee",5)
+        f.text(mark+144,y+50,"计算保护与重算计划",19,TEAL,True,"mm")
+        f.text(1268,y+12,("主机等两步完成","先等回传事件")[j],23,INK,True)
+        f.text(1268,y+50,("归一化在复制之前","归一化已提交，可与主机并行")[j],19,MUTED,limit=355)
+    f.rect(40,582,984,448,"white",19)
+    f.tag(74,630,"B    每道题的平均净省时间")
+    f.text(988,631,"单位 ms，正值表示更快",19,MUTED,anchor="rm")
+    l,r,t,b=113,983,708,950
+    xpos=lambda d:l+(d+20)*(r-l)/220
+    ypos=lambda q:b-q*(b-t)
+    for val in [0,.25,.5,.75,1]:
+        y=ypos(val)
+        f.text(l-13,y,f"{int(val*100)}%",17,MUTED,anchor="rm")
+        f.line(l,y,r,y,LINE)
+    for v in [-20,0,40,80,120,160,200]:
+        x=xpos(v)
+        f.line(x,t,x,b,MUTED if v==0 else LINE,2 if v==0 else 1)
+        f.text(x,b+24,str(v),17,MUTED,anchor="mm")
+    colors=(TEAL,BLUE,ORANGE)
+    labels=("Prefill","Decode","整请求")
+    for j,(values,c,lab) in enumerate(zip(data,colors,labels)):
+        f.legend(110+j*205,675,c,lab)
+        x0,y0=l,b
+        for i,value in enumerate(sorted(values)):
+            assert -20<=value<=200
+            x,y=xpos(value),ypos((i+1)/96)
+            f.line(x0,y0,x,y0,c,3)
+            f.line(x,y0,x,y,c,3)
+            x0,y0=x,y
+        f.line(x0,y0,r,y0,c,3)
+    f.text(114,1006,"纵轴为累计题目比例。每条曲线含 96 个同题配对均值。",18,MUTED)
+    f.rect(1044,582,636,448,"white",19)
+    f.tag(1074,630,"C    全部题目的平均净省")
+    for x,lab in [(1075,"阶段"),(1250,"均值"),(1390,"95% 区间"),(1555,"变快题数")]:
+        f.text(x,686,lab,19,MUTED,True)
+    for j,(v,c,lab,m) in enumerate(zip(data,colors,labels,metrics)):
+        y=739+62*j
+        f.line(1075,y-30,1644,y-30)
+        f.text(1075,y,lab,22,c,True)
+        f.text(1250,y,"%.2f"%m["mean"],22,c,True)
+        f.text(1390,y,"%.2f ~ %.2f"%tuple(m["ci95"]),18,INK)
+        f.text(1560,y,"%d / 96"%sum(k>0 for k in v),20,INK)
+    f.line(1075,895,1644,895)
+    f.text(1075,936,"首 token、128 步输出与修复计数",21,INK)
+    f.text(1075,986,"间隔四次访问的 %d 对均相同"%stats["equal"]["tokens"],24,TEAL,True)
+    f.text(48,1070,"任务及分片内按题配对重采样 20,000 次。Decode 区间含零。整请求的净收益主要来自 Prefill。",21,MUTED,limit=1620)
+    f.text(48,1113,"本实验只改动风险标志回传的调度，整数 PV 的区间与精度保持一致。独立启动的九对复跑另列。",21,MUTED,limit=1620)
+    f.save("readback")
+
+
 if __name__=="__main__":
     mechanism()
     pressure()
@@ -836,3 +918,4 @@ if __name__=="__main__":
     head_groups()
     clipping_link()
     windows()
+    readback()

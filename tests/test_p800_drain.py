@@ -127,6 +127,12 @@ class DrainStudy(unittest.TestCase):
         self.assertEqual(x["matches"]["old_int-stream_int"]["identical_tokens"],96)
         self.assertAlmostEqual(x["effects"]["interaction"]["prefill_s"]["mean_ms"],1.)
         self.assertAlmostEqual(x["effects"]["stream_after_pv"]["wall_s"]["median_ms"],21.)
+        y=compute(records,joint=True)
+        self.assertNotIn("stream_after_pv",y["effects"])
+        self.assertEqual(y["matches"]["late_int-early_int"]["identical_tokens"],96)
+        self.assertAlmostEqual(y["effects"]["early_after_pv"]["wall_s"]["median_ms"],21.)
+        self.assertAlmostEqual(y["effects"]["pv_after_early"]["wall_s"]["median_ms"],11.)
+        self.assertAlmostEqual(y["effects"]["interaction"]["prefill_s"]["mean_ms"],1.)
 
 
 if __name__=="__main__":
