@@ -421,6 +421,29 @@ class Protocol(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 summarize(d)
 
+    def test_layer_balance_and_partial_dispatch(self):
+        from layer_study import ORDER, PROTECTED, check_sample
+
+        self.assertEqual(len(set(ORDER)), 6)
+        for slot in range(3):
+            for name in PROTECTED:
+                self.assertEqual(sum(o[slot] == name for o in ORDER), 2)
+        good = json.loads((EVIDENCE / "b74g-first-pair.json").read_bytes())["samples"][1]
+        assert good["pv"]["calls"] == 192 and good["round"] == 0
+        good.update(arm="full", token_query=0, fragment=0, forced=128)
+        check_sample(good, 0, "full")
+        good.update(arm="keep0", token_query=3, fragment=1)
+        with self.assertRaises(AssertionError):
+            check_sample(good, 0, "keep0")
+        good["pv"].update(
+            calls=188,
+            fit_calls=188,
+            fit_layers=47,
+            checked_heads=752,
+            by_keys={str(8192 * k): 47 for k in range(1, 5)},
+        )
+        check_sample(good, 0, "keep0")
+
     def test_rescue_evidence_matches_flagged_tensor(self):
         from audit_bundle import checked_repairs
 

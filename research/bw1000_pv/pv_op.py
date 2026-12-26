@@ -109,6 +109,9 @@ def run():
         default=256,
         help="-1 BW, -2 BW wide, 0 T150, positive multiple of 128 for fixed",
     )
+    p.add_argument(
+        "--check-frozen", action="store_true", help="Also match the frozen FP16-PV arm to its own reference"
+    )
     p.add_argument("--all-first-layers", action="store_true")
     p.add_argument("--layers", type=int, nargs="+", default=[47])
     p.add_argument("--keys", type=int, nargs="+", default=[32768])
@@ -118,6 +121,8 @@ def run():
     p.add_argument("--verify", action="store_true")
     p.add_argument("--no-timing", action="store_true")
     a = p.parse_args()
+    if a.check_frozen and not a.verify:
+        p.error("--check-frozen requires --verify")
     if 8192 in a.keys:
         from pv_stage import FRONT
 
@@ -165,6 +170,10 @@ def run():
 
                         if any(layer not in first_layers(v) for v in a.variants):
                             test["frozen124_l2"] = check_124(f)
+                    if a.check_frozen:
+                        from pv_ref import check_frozen
+
+                        test["frozen_reference"] = dict(variant=f.control_var, same_l2=check_frozen(f))
                     test["accuracy"] = {}
                     for var in a.variants:
                         c = Candidate(f, native, tail, var)

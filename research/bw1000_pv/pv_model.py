@@ -232,6 +232,11 @@ def main():
     p.add_argument(
         "--schedule-pair", type=int, help="Reference variant for all-four-chunks AB/BA in one engine"
     )
+    p.add_argument(
+        "--layer-probe",
+        action="store_true",
+        help="Fixed counterbalanced study of retaining frozen layers 0 and 45",
+    )
     p.add_argument("--first-pair", action="store_true", help="Add AB/BA with only the first chunk switched")
     p.add_argument("--profile", action="store_true", help="After the paired fixed run, trace both arms")
     p.add_argument("--solo", action="store_true", help="Test the candidate without interleaved controls")
@@ -251,6 +256,11 @@ def main():
     report.update(rpc(engine, "arm_pv", args.variant, sorted(set(args.keys)), args.tail))
     print("proof", report["binary"], report["policy"], flush=True)
     assert not (args.profile and (args.natural or args.solo))
+    if args.layer_probe:
+        from layer_study import measure as probe
+
+        probe(engine, report, proof, args)
+        return
     if args.schedule_pair is not None:
         schedule_pair(engine, report, proof, args)
         return

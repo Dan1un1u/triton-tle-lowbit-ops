@@ -190,10 +190,17 @@ def reference(
 @torch.no_grad()
 def check_124(f):
     """Check the actually dispatched FP16-PV control of a protected first layer."""
+    assert f.keys == 8192 and f.control_var == 124
+    return check_frozen(f)
+
+
+@torch.no_grad()
+def check_frozen(f):
+    """Both production 123 and 124 consume two 16-position fragments per step."""
     from quant_attention.reference import attention_reference
     from quant_attention.tensors import quantize_rows
 
-    assert f.keys == 8192 and f.control_var == 124
+    assert f.control_var == (123 if f.keys == 32768 else 124)
     actual = f.frozen(True).clone()
     assert torch.equal(actual, f.frozen(False)) and torch.isfinite(actual).all()
     qkv = [quantize_rows(x.transpose(0, 1).unsqueeze(0).contiguous(), bits=8) for x in f.raw]
@@ -201,7 +208,7 @@ def check_124(f):
         attention_reference(
             *qkv,
             causal=True,
-            query_start=0,
+            query_start=f.keys - 8192,
             pv_int8=False,
             fp16_pv_operands=True,
             dequantize_value=True,

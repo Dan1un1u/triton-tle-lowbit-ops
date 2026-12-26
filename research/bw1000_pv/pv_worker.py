@@ -229,6 +229,19 @@ class Audit(NaturalAudit, BaseAudit):
         self._pv = Observer(variant, sizes, tail)
         return self._pv.info()
 
+    def test_protected_layers(self, layers):
+        """Controlled fixed trajectories only. Keep all cache and Decode hooks intact."""
+        op = self._pv
+        assert op.variant == 1017 and op.tail == 256 and tuple(op.sizes) == SIZES
+        assert tuple(layers) in ((), (0,), (0, 45))
+        op.select(False)
+        expected = plan(SIZES, op.tail, op.variant)
+        assert len(expected) == 192 and len(op.buffer) == 192
+        op.mixed = {scope: w for scope, w in expected.items() if scope[1] not in layers}
+        op.counts = Counter(n for n, l in op.mixed)
+        op.select(True)
+        return op.info()
+
     def select_first(self, first):
         op = self._pv
         assert (
