@@ -189,7 +189,8 @@ def guard_trials():
             arms=len(v),
             worst_implementation=max(t["worst_implementation"] for t in v.values()),
             old_24k=v["1099"]["late_l2"],
-            guard_24k=v["1111"]["late_l2"],
+            guard_variant=1119 if n == 82 else 1111,
+            guard_24k=v["1119" if n == 82 else "1111"]["late_l2"],
         )
     return result
 
