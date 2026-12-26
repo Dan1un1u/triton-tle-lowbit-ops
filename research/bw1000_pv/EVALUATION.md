@@ -198,3 +198,25 @@ python3 -B "$p/tail_span.py" --collect "$out/span-base" "$out/span-squad96" \
 1091 的[第一组 384 题](evidence/natural-1091-summary.json)与 1017 共用同一张卡的三组对照。均值为 Prefill 2.5931 s，Decode 1.1545 s，整请求 3.7517 s，相对官方 AITER BF16 分别为 1.651、1.592、1.632×。相对冻结版，384 题的 Prefill 都更快，整请求平均节省 335.88 ms。23,081 个 KV 头实例扩大保护，紧急重算为零。
 
 严格命中 200/384，原生 W8A8 为 196/384，冻结为 202/384。对原生 W8A8 的命中率差为 +1.04 个百分点，95% 配对区间 −1.30 至 +3.39。HotpotQA、SQuAD、检索各命中 90、59、51 题。核对 [1017 与 1091](evidence/natural-1017-vs-1091.json)，前者仅有 110 题与后者的完整 128 个输出一致。相对 1091，1017 有 12 题由错变对、9 题由对变错，平均 Prefill 再省 287.91 ms。这两组是分别加载的自然推理，指数差异的直接归因应结合第 79 组同一编译的单算子对照。硬件指数对照保留整数 PV 和临时 K 尺度变换。
+
+## 同一引擎内的三路自然生成
+
+[triad.py](triad.py) 检查 1099 相对 1017 的小幅调度收益，减少分开加载模型时的时段干扰。这是额外的配对实验，不能增加独立试题数，也不替代官方 BF16 和原生 W8A8 的四组比较。
+
+- 每道题在同一进程、同一块卡上依次执行冻结 124/123、1017、1099。六种顺序各 64 题，按任务固定数量。顺序由题号和固定字符串散列预先分配，不读取题目内容或输出。每臂预热两次。所有配置均关闭前缀复用，使用相同 KV 分配、权重和 Decode 图。
+- 计时外选择路径。计时内包含正常模型调用的全部工作。保留输入和输出哈希、派发统计、保护和重放次数。两套候选使用 80 族同一编译产物，1017 设备函数与 74 族的一致性由[汇编核对](evidence/scope74-isa.json)另证。独立 74 族与 80 族的数值复核见[逐位核对](TRAJECTORY.md)。
+- 三个对照先取同一道题的时差，再分别统计均值、中位数、两个执行方向、胜出次数，以及按分片和任务分层的 20,000 次配对重采样区间。区间描述题目变化，同一引擎不能估计不同批次的系统波动。
+
+复跑时从手册对应的 `pin99` 固定工作树执行单算子，再从新工具工作树执行配对。需要这块卡已有 80 族的 `build`，以及同卡的实际 `base` 与 `front/base` 激活。
+
+~~~bash
+python3 -B "$pin99/$p/runner.py" --gpu "$gpu" --out "$out99/both" \
+    --compiled "$out99/build" --inputs "$cap/base" --first-inputs "$cap/front/base" \
+    op --keys 8192 16384 24576 32768 --variants 1017 1099 \
+    --dtypes fp16 bf16 --verify --extras --rounds 15
+python3 -B "$p/runner.py" --gpu "$gpu" --out "$out99/triad" \
+    --probe-source "$pin99" --verified "$out99/both" --inputs "$cases" triad
+python3 -B "$p/triad.py" --inspect "$out99/triad/triad.json" --summary "$out99/triad-summary.json"
+~~~
+
+最后一步使用 NumPy，允许单独在本机检查。只在无其它测量任务运行的卡上执行。确认两种候选都实际接管 192 次，且关闭候选时恢复前 144 次 124 与后 48 次 123。若任一条件不符，拒绝汇总。

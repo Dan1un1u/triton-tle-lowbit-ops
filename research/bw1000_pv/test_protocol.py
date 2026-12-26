@@ -756,6 +756,27 @@ class Protocol(unittest.TestCase):
                         pos.append(h * 8192 + x)
             self.assertEqual(sorted(pos), list(range(32768)))
 
+    def test_balanced_three_way_comparison(self):
+        from collections import Counter
+
+        import triad
+
+        cases = [
+            (s, i, "hotpot" if i < 32 else "lookup" if i < 48 else "squad")
+            for s in range(6)
+            for i in range(64)
+        ]
+        orders = triad.assigned(cases)
+        self.assertEqual(orders, triad.assigned(cases[::-1]))
+        self.assertEqual(Counter(orders.values()), dict.fromkeys(triad.ORDERS, 64))
+        for d, n in triad.DOMAINS.items():
+            sub = Counter(orders[s, i] for s, i, t in cases if t == d)
+            self.assertEqual(sub, dict.fromkeys(triad.ORDERS, n // 6))
+        with self.assertRaises(AssertionError):
+            triad.assigned(cases[:-1])
+        with self.assertRaises(AssertionError):
+            triad.assigned(cases[:-1] + cases[-2:-1])
+
     def test_grid_requires_every_layer_and_the_same_prompt(self):
         import grid_check as gc
 

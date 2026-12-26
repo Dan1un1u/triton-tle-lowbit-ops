@@ -136,6 +136,7 @@ def launch():
             "sensitive",
             "dual",
             "grid",
+            "triad",
         ),
     )
     p.add_argument("args", nargs=argparse.REMAINDER)
@@ -148,17 +149,24 @@ def launch():
         raise ValueError("Select an output directory outside the repository")
     need_extra = any(m in a.args for m in ("--heldout", "--combined", "--reserve"))
     dual = a.action == "dual"
+    triad = a.action == "triad"
     grid = a.action == "grid"
-    probe = a.action == "sensitive" or dual or grid
+    overlays = {
+        "sensitive": ("sensitive.py", "repair_math.py"),
+        "grid": ("grid.py", "sensitive.py", "repair_math.py"),
+        "dual": ("dual.py",),
+        "triad": ("triad.py",),
+    }
+    probe = a.action in overlays
     if bool(a.peer_verified) != dual or dual and not a.verified:
         p.error("Only dual uses both --verified and --peer-verified")
     source = HERE
     if bool(a.probe_source) != probe:
-        p.error("Supply --probe-source only for sensitive, dual or grid")
+        p.error("Supply --probe-source only for sensitive, dual, grid or triad")
     if probe:
         from reproduce import REL, pinned, recipe
 
-        record = recipe("b80h" if dual or grid else "b74g")
+        record = recipe("b74g" if a.action == "sensitive" else "b80h")
 
         checkout = a.probe_source.resolve(strict=True)
         pinned(checkout, record)
@@ -243,20 +251,26 @@ def launch():
         base += "\ncp " + shlex.quote(str(source)) + '/*.{hip,py,sh} "$out"/\n'
         if dual:
             peer_copy, peer_mark = stage_peer(a.peer_verified, a.verified, record, source)
-            base += peer_copy + 'cp "$repo"/research/bw1000_pv/dual.py "$out"/\n'
-        elif grid:
+            base += peer_copy
+        elif grid or triad:
             import receipt
 
             if not a.verified:
-                p.error("grid requires a verified 1099 replay")
+                p.error("grid and triad require a verified 1099 replay")
             info = receipt.origin(a.verified)
             assert info["scaffold"] == record["source"]
             test = receipt.op_check(a.verified, record["variant"], 256)
             assert test["binary"] == record["binary"]
             assert all(("bf16", n, 47, 256) in test["cases"] for n in (8192, 16384, 24576, 32768))
-            base += 'cp "$repo"/research/bw1000_pv/{repair_math,sensitive,grid}.py "$out"/\n'
-        else:
-            base += 'cp "$repo"/research/bw1000_pv/{repair_math,sensitive}.py "$out"/\n'
+            if triad:
+                assert receipt.op_check(a.verified, 1017, 256) == test
+                assert all(
+                    (d, n, 47, 256) in test["cases"]
+                    for d in ("fp16", "bf16")
+                    for n in (8192, 16384, 24576, 32768)
+                )
+        for filename in overlays[a.action]:
+            base += 'cp "$repo"/research/bw1000_pv/' + filename + ' "$out"/\n'
     else:
         base += '\ncp "$repo"/research/bw1000_pv/*.{hip,py,sh} "$out"/\n'
     base += (
@@ -267,20 +281,11 @@ def launch():
                     "args": sys.argv[1:],
                     **(
                         dict(
-                            probe={
-                                n: sha(HERE / n)
-                                for n in (
-                                    ("dual.py", "runner.py")
-                                    if dual
-                                    else ("grid.py", "sensitive.py", "repair_math.py", "runner.py")
-                                    if grid
-                                    else ("sensitive.py", "repair_math.py", "runner.py")
-                                )
-                            },
+                            probe={n: sha(HERE / n) for n in (*overlays[a.action], "runner.py")},
                             **({"peer": peer_mark} if dual else {}),
                             **(
                                 {"tested": dict(pci=info["pci"], image=info["image"], proof=test)}
-                                if grid
+                                if grid or triad
                                 else {}
                             ),
                             pinned=record["source"],
@@ -327,6 +332,7 @@ def launch():
         "sensitive": ["sensitive", "custom", "/work/sensitive.py"],
         "dual": ["dual", "custom", "/work/dual.py"],
         "grid": ["grid", "custom", "/work/grid.py"],
+        "triad": ["triad", "custom", "/work/triad.py"],
         "frozen": ["frozen", "custom", "/work/pv_frozen.py"],
         "bf16": ["bf16", "official", "/work/pv_official.py", "--arm", "bf16"],
         "native": ["native", "official", "/work/pv_official.py", "--arm", "native"],
@@ -356,6 +362,7 @@ def launch():
         "sensitive",
         "dual",
         "grid",
+        "triad",
         "capturepv",
     ):
         tested = (
