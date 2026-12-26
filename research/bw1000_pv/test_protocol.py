@@ -289,7 +289,7 @@ class Protocol(unittest.TestCase):
             )
         self.assertFalse(env["aligned_v"](929))
         self.assertEqual(env["exp_mode"](931), 0)
-        for v in range(1091, 1094):
+        for v in range(1091, 1111):
             self.assertEqual(FRONT[v], 2048)
             for n in (8192, 16384, 24576, 32768):
                 for feature in ("range_factor", "shift_limits", "isolated"):

@@ -1383,6 +1383,16 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
+#if PV_FAMILY == 0 || PV_FAMILY == 80
+// Keep the prefix cut and softmax arithmetic identical across all schedules.
+// V columns and fragments change order only while staged in LDS.
+template<int Pickup>
+inline void route(Args a,hipStream_t stream) {
+    if(a.n==8192) launch<false,false,2048,true,5,Pickup>(a,stream);
+    else launch<false,false,0,true,5,Pickup>(a,stream);
+    return;
+}
+#endif
 // Same 32-row wave. An 8-wave CTA covers 32 tokens (vs 16) and
 // moves half as many K and V vectors per thread. If residency is already
 // one CTA, using two disjoint LDS slabs may have no occupancy cost.
@@ -1445,11 +1455,36 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1093)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1110)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
     bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale,cycles};
+    #if PV_FAMILY == 0 || PV_FAMILY == 80
+    if(variant>=1094 && variant<=1110) {
+        using namespace bwpv::transfer;
+        switch(variant) {
+            case 1094: route<228>(a,stream); break;
+            case 1095: route<100>(a,stream); break;
+            case 1096: route<225>(a,stream); break;
+            case 1097: route<226>(a,stream); break;
+            case 1098: route<227>(a,stream); break;
+            case 1099: route<161>(a,stream); break;
+            case 1100: route<162>(a,stream); break;
+            case 1101: route<163>(a,stream); break;
+            case 1102: route<164>(a,stream); break;
+            case 1103: route<193>(a,stream); break;
+            case 1104: route<194>(a,stream); break;
+            case 1105: route<195>(a,stream); break;
+            case 1106: route<196>(a,stream); break;
+            case 1107: route<417>(a,stream); break;
+            case 1108: route<929>(a,stream); break;
+            case 1109: route<129>(a,stream); break;
+            case 1110: route<132>(a,stream); break;
+        }
+        return hipGetLastError();
+    }
+    #endif
     #if PV_FAMILY == 0 || PV_FAMILY == 79
     // Orthogonal diagnostics. Keep 1017's protections, staging, operand order
     // and grid. +16 KiB is reserved but never touched, using the same kernel
@@ -1566,7 +1601,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1042: bwpv::transfer::launch<false,false,0,true,5,7140>(a,stream); break;
         case 1043: bwpv::transfer::launch<false,false,0,true,5,8164>(a,stream); break;
     #endif
-    #if PV_FAMILY == 0 || PV_FAMILY == 74 || PV_FAMILY == 76 || PV_FAMILY == 77 || PV_FAMILY == 79
+    #if PV_FAMILY == 0 || PV_FAMILY == 74 || PV_FAMILY == 76 || PV_FAMILY == 77 || PV_FAMILY == 79 || PV_FAMILY == 80
         case 1010: case 1011: case 1012: case 1013:
         case 1014: case 1015: case 1016: case 1017:
             if(n!=8192) bwpv::transfer::launch<false,false,0,true,5,100>(a,stream);
