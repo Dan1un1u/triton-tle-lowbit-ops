@@ -1,0 +1,447 @@
+{
+  "binary": "c0eade300cf11330ff82f772f1a7dcdbe9447de059f26d789c117038fea1de24",
+  "stage": "7a1d5ed65841ee09cdb03790ed05b54ef6198d1216f2d856679ca1bb9c3a84d2",
+  "complete": true,
+  "tests": [
+    {
+      "dtype": "torch.float16",
+      "variant": 932,
+      "token_mask": true,
+      "checks": [
+        {
+          "case": "front_value",
+          "position": 15,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 33492992
+        },
+        {
+          "case": "front_value",
+          "position": 255,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32509952
+        },
+        {
+          "case": "front_value",
+          "position": 256,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32505856
+        },
+        {
+          "case": "front_value",
+          "position": 263,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32477184
+        },
+        {
+          "case": "front_value",
+          "position": 511,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 31461376
+        },
+        {
+          "case": "front_value",
+          "position": 512,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 31457280
+        },
+        {
+          "case": "front_value",
+          "position": 529,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 31387648
+        },
+        {
+          "case": "front_value",
+          "position": 8191,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 4096
+        }
+      ]
+    },
+    {
+      "dtype": "torch.float16",
+      "variant": 933,
+      "token_mask": true,
+      "checks": [
+        {
+          "case": "front_value",
+          "position": 15,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 33492992
+        },
+        {
+          "case": "front_value",
+          "position": 255,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32509952
+        },
+        {
+          "case": "front_value",
+          "position": 256,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32505856
+        },
+        {
+          "case": "front_value",
+          "position": 519,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 31428608
+        },
+        {
+          "case": "front_value",
+          "position": 1023,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 29364224
+        },
+        {
+          "case": "front_value",
+          "position": 1024,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 29359928
+        },
+        {
+          "case": "front_value",
+          "position": 1041,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 29290488
+        },
+        {
+          "case": "front_value",
+          "position": 8191,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 4096
+        }
+      ]
+    },
+    {
+      "dtype": "torch.float16",
+      "variant": 934,
+      "token_mask": true,
+      "checks": [
+        {
+          "case": "front_value",
+          "position": 15,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 33492992
+        },
+        {
+          "case": "front_value",
+          "position": 255,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32509952
+        },
+        {
+          "case": "front_value",
+          "position": 256,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32505856
+        },
+        {
+          "case": "front_value",
+          "position": 1031,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 29331456
+        },
+        {
+          "case": "front_value",
+          "position": 2047,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 25169920
+        },
+        {
+          "case": "front_value",
+          "position": 2048,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 25165824
+        },
+        {
+          "case": "front_value",
+          "position": 2065,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 25096192
+        },
+        {
+          "case": "front_value",
+          "position": 8191,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 4096
+        }
+      ]
+    },
+    {
+      "dtype": "torch.float16",
+      "variant": 935,
+      "token_mask": true,
+      "checks": [
+        {
+          "case": "front_value",
+          "position": 15,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 33492992
+        },
+        {
+          "case": "front_value",
+          "position": 255,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32509952
+        },
+        {
+          "case": "front_value",
+          "position": 256,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32505856
+        },
+        {
+          "case": "front_value",
+          "position": 2055,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 25137152
+        },
+        {
+          "case": "front_value",
+          "position": 4095,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 16781312
+        },
+        {
+          "case": "front_value",
+          "position": 4096,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 16777216
+        },
+        {
+          "case": "front_value",
+          "position": 4113,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 16707584
+        },
+        {
+          "case": "front_value",
+          "position": 8191,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 4096
+        }
+      ]
+    },
+    {
+      "dtype": "torch.bfloat16",
+      "variant": 932,
+      "token_mask": true,
+      "checks": [
+        {
+          "case": "front_value",
+          "position": 15,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 33255696
+        },
+        {
+          "case": "front_value",
+          "position": 255,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32276696
+        },
+        {
+          "case": "front_value",
+          "position": 256,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32172192
+        },
+        {
+          "case": "front_value",
+          "position": 263,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32146568
+        },
+        {
+          "case": "front_value",
+          "position": 511,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 31125256
+        },
+        {
+          "case": "front_value",
+          "position": 512,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 31177096
+        },
+        {
+          "case": "front_value",
+          "position": 529,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 31110464
+        },
+        {
+          "case": "front_value",
+          "position": 8191,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 3984
+        }
+      ]
+    },
+    {
+      "dtype": "torch.bfloat16",
+      "variant": 933,
+      "token_mask": true,
+      "checks": [
+        {
+          "case": "front_value",
+          "position": 15,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 33262568
+        },
+        {
+          "case": "front_value",
+          "position": 255,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32283952
+        },
+        {
+          "case": "front_value",
+          "position": 256,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32179928
+        },
+        {
+          "case": "front_value",
+          "position": 519,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 31095520
+        },
+        {
+          "case": "front_value",
+          "position": 1023,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 29029408
+        },
+        {
+          "case": "front_value",
+          "position": 1024,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 29091056
+        },
+        {
+          "case": "front_value",
+          "position": 1041,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 29021336
+        },
+        {
+          "case": "front_value",
+          "position": 8191,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 3992
+        }
+      ]
+    },
+    {
+      "dtype": "torch.bfloat16",
+      "variant": 934,
+      "token_mask": true,
+      "checks": [
+        {
+          "case": "front_value",
+          "position": 15,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 33265656
+        },
+        {
+          "case": "front_value",
+          "position": 255,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32286480
+        },
+        {
+          "case": "front_value",
+          "position": 256,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32204824
+        },
+        {
+          "case": "front_value",
+          "position": 1031,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 29032168
+        },
+        {
+          "case": "front_value",
+          "position": 2047,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 24869392
+        },
+        {
+          "case": "front_value",
+          "position": 2048,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 24921672
+        },
+        {
+          "case": "front_value",
+          "position": 2065,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 24850704
+        },
+        {
+          "case": "front_value",
+          "position": 8191,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 3992
+        }
+      ]
+    },
+    {
+      "dtype": "torch.bfloat16",
+      "variant": 935,
+      "token_mask": true,
+      "checks": [
+        {
+          "case": "front_value",
+          "position": 15,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 33254160
+        },
+        {
+          "case": "front_value",
+          "position": 255,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32275936
+        },
+        {
+          "case": "front_value",
+          "position": 256,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32211136
+        },
+        {
+          "case": "front_value",
+          "position": 2055,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 24840296
+        },
+        {
+          "case": "front_value",
+          "position": 4095,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 16498480
+        },
+        {
+          "case": "front_value",
+          "position": 4096,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 16550776
+        },
+        {
+          "case": "front_value",
+          "position": 4113,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 16477632
+        },
+        {
+          "case": "front_value",
+          "position": 8191,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 3984
+        }
+      ]
+    }
+  ]
+}

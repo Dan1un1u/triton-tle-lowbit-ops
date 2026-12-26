@@ -77,6 +77,11 @@ def record(compiled, op, run):
     proof = op_check(op, d["variant"], read(run / "proof.json")["args"]["tail"])
     assert proof["binary"] == d["binary"] and proof["stage"] == d["stage"]
     assert d["coverage"]["32768"]
+    if d["variant"] >= 928:
+        assert all(
+            not ids or any(dt == "bf16" and n == int(key) for dt, n, _, _ in proof["cases"])
+            for key, ids in d["coverage"].items()
+        )
     for key, layers in d["coverage"].items():
         assert int(key) in (8192, 16384, 24576, 32768)
         assert all(str(l) in set(map(str, range(48))) for l in layers)

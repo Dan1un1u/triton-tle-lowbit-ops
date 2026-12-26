@@ -8,9 +8,12 @@ from pathlib import Path
 import numerics
 import reserve
 from receipt import origin, read, sha
+from risk import first_layers
 
 
-def check(captures, output, prefix, variant):
+def check(captures, output, prefix, variant, all_chunks=False):
+    keys = numerics.ALL if all_chunks else numerics.CHUNKS
+    unused = []
     assert __debug__
     all_rows, receipts, identity = [], {}, set()
     for name in reserve.NAMES:
@@ -26,7 +29,8 @@ def check(captures, output, prefix, variant):
         audit = meta["diagnostic_only"]["audit"]
         assert not audit.get("pv") and audit["graph_replays"] == 127 and audit["frozen_output_steps"] == 128
         assert [k for k in audit["scheduled_items"] if k > 1] == [8192] * 4
-        for stem, start in (("q", 2), ("kv", 1)):
+        assert bool(meta.get("all_chunks")) == all_chunks
+        for stem, start in (("q", 1 if all_chunks else 2), ("kv", 1)):
             expected = {f"{stem}-{c}-{l}.pt" for c in range(start, 5) for l in reserve.LAYERS}
             assert {x.name for x in inp.glob(stem + "-*.pt")} == expected
         folder = output / (prefix + name)
@@ -46,15 +50,18 @@ def check(captures, output, prefix, variant):
             assert t["cache"] == {"q": [0, 0], "k": [0, 0], "v": [0, 0]}
             record = t["accuracy"][str(variant)]
             point = t["keys"], t["layer"]
-            assert point not in seen and point[0] in numerics.CHUNKS and point[1] in reserve.LAYERS
+            assert point not in seen and point[0] in keys and point[1] in reserve.LAYERS
             seen.add(point)
             assert record["elements"] == numerics.N and record["full_matches_ready"]
             assert record["missing_waves"] == 8192 and record["rescued_waves"] in range(8193)
             assert all(
                 math.isfinite(record[k]) and 0 <= record[k] < 0.01 for k in ("same_l2", "missing_l2")
             )
-            rows.append(dict(request=name, keys=point[0], layer=point[1], **record))
-        assert len(rows) == 24
+            deployed = point[0] != 8192 or point[1] in first_layers(variant)
+            (rows if deployed else unused).append(
+                dict(request=name, keys=point[0], layer=point[1], **record)
+            )
+        assert len(seen) == len(keys) * len(reserve.LAYERS)
         all_rows.extend(rows)
         receipts[name] = dict(
             capture=sha(inp / "inputs.json"),
@@ -74,6 +81,7 @@ def check(captures, output, prefix, variant):
         score=False,
         by_request=receipts,
         all=numerics.dist(all_rows),
+        **(dict(excluded_first_alternatives=numerics.dist(unused)) if unused else {}),
     )
 
 
@@ -83,8 +91,9 @@ if __name__ == "__main__":
     parser.add_argument("out", type=Path)
     parser.add_argument("--prefix", default="challenge-")
     parser.add_argument("--variant", required=True, type=int)
+    parser.add_argument("--all-chunks", action="store_true")
     a = parser.parse_args()
-    result = check(a.captures, a.out.parent, a.prefix, a.variant)
+    result = check(a.captures, a.out.parent, a.prefix, a.variant, a.all_chunks)
     with a.out.open("x") as f:
         json.dump(result, f, indent=2, allow_nan=False)
         f.write("\n")

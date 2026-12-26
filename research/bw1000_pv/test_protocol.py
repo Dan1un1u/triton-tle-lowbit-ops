@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from events import summarize
 from numerics import combine
-from risk import report, target, width
+from risk import FRONT, first_layers, report, target, width
 from runner import REPLAY, ROOT, SHELL_HASH, capture_space, check_cases, sha
 from stage import verify
 from workflow import cli, plan
@@ -123,15 +123,31 @@ class Protocol(unittest.TestCase):
             n
             for n in tree.body
             if (isinstance(n, ast.FunctionDef) and n.name in names)
-            or (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "TRANSFER")
+            or (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in ("FRONT", "TRANSFER"))
         ]
-        env = {}
+        env = dict(FRONT=FRONT)
         exec(compile(tree, "<feature selectors>", "exec"), env)
         current = tuple(env[n](928) for n in names)
         self.assertEqual(current, ((4, 2, 128), True, 2, 128, True, True, 3, True, 2, 1, (64, 381.0), 127))
-        self.assertEqual(current, tuple(env[n](930) for n in names))
+        for variant in (930, 932, 933, 934, 935, *range(950, 996)):
+            self.assertEqual(current, tuple(env[n](variant) for n in names))
         self.assertFalse(env["aligned_v"](929))
         self.assertEqual(env["exp_mode"](931), 0)
+
+    def test_first_requires_visible_history(self):
+        self.assertEqual(first_layers(934), set(range(48)))
+        with self.assertRaises(ValueError):
+            first_layers(928)
+        with tempfile.TemporaryDirectory() as tmp:
+            args = ["complete", "--out", tmp, "--gpu", "/dev/dri/renderD131", "--cases", tmp]
+            jobs, _ = plan(cli().parse_args(args + ["--variant", "934", "--family", "66"]))
+            matches = lambda s: [row for row in jobs if s in row]
+            self.assertEqual(len(matches("--first-inputs")), 4)
+            self.assertEqual(len(matches("--first-pair")), 1)
+            self.assertEqual(len(matches("--front")), 2)
+            self.assertEqual(len(matches("--keys")), 9)
+            self.assertTrue(all(t[t.index("--keys") + 1] == "8192" for t in matches("--keys")))
+            self.assertEqual(len([row for row in matches("capturepv") if "--all-chunks" in row]), 1)
 
     def test_additional_probes(self):
         with tempfile.TemporaryDirectory() as tmp:

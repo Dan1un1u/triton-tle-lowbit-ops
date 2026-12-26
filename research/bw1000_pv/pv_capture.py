@@ -30,7 +30,7 @@ def build_audit():
         from bw1000_decode_load_worker import Audit as BaseAudit
 
     class Audit(BaseAudit):
-        def arm_pv_input_capture(self, reduced=False):
+        def arm_pv_input_capture(self, reduced=False, front=False, all_chunks=False):
             from vllm_hcu.v1.attention.backends.flash_attn import FlashAttentionImpl
 
             self.output_view = Path("/captured")
@@ -50,7 +50,7 @@ def build_audit():
                     assert index == trace["q"]
                     layer = index % 48
                     chunk = 1 + index // 48
-                    if not reduced or layer in reserve.LAYERS:
+                    if (not reduced or layer in reserve.LAYERS) and (not front or chunk == 1):
                         torch.save((cpu(k), cpu(v)), self.output_view / f"kv-{chunk}-{layer}.pt")
                     trace["kv"] += 1
                 return write(k, v, *rest, **kwargs)
@@ -68,7 +68,9 @@ def build_audit():
                         trace,
                     )
                     assert query.shape == (8192, 32, 128)
-                    if chunk > 1 and (not reduced or lid in reserve.LAYERS):
+                    if (all_chunks or ((chunk == 1) if front else (chunk > 1))) and (
+                        not reduced or lid in reserve.LAYERS
+                    ):
                         torch.save(cpu(query), self.output_view / f"q-{chunk}-{lid}.pt")
                     trace["q"] += 1
                 return old(owner, layer, query, key, value, kv_cache, attn_metadata, *args, **kwargs)
@@ -133,6 +135,14 @@ def main():
         "--reserve", action="store_true", help="Six unscored prompts, eight sensitive layers"
     )
     parser.add_argument("--combined", action="store_true", help="Save all three trajectories in one engine")
+    parser.add_argument(
+        "--front", action="store_true", help="Save only the first 8192-token QKV of each layer"
+    )
+    parser.add_argument(
+        "--all-chunks",
+        action="store_true",
+        help="Include the first-chunk Q and run the selected first-chunk recipe",
+    )
     parser.add_argument("--variant", type=int)
     parser.add_argument("--tail", type=int, default=256)
     args = parser.parse_args()
@@ -148,6 +158,7 @@ def main():
     if args.reserve:
         assert not args.heldout and not args.combined
         prompts = extras(True)
+    assert not (args.front and args.all_chunks)
     assert (args.variant is not None) == Path("/work/proof.json").is_file()
     engine = LLM(**options)
     report = install(engine, True, False)
@@ -155,9 +166,12 @@ def main():
         proof = json.loads(Path("/work/proof.json").read_bytes())
         assert args.tail == proof["args"]["tail"] and proof["verified"]
         assert args.variant in proof["args"]["variants"]
-        report.update(rpc(engine, "arm_pv", args.variant, [16384, 24576, 32768], args.tail))
+        keys = ([8192] if args.all_chunks else []) + [16384, 24576, 32768]
+        report.update(rpc(engine, "arm_pv", args.variant, keys, args.tail))
         assert rpc(engine, "select_pv", True)
-    assert rpc(engine, "arm_pv_input_capture", args.reserve)
+    assert rpc(engine, "arm_pv_input_capture", args.reserve, args.front, args.all_chunks)
+    report["all_chunks"] = args.all_chunks
+    report["first_only"] = args.front
     report["saved_layers"] = list(reserve.LAYERS) if args.reserve else list(range(48))
     for name, prompt in prompts.items():
         if name:

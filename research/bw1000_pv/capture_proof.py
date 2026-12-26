@@ -7,6 +7,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from receipt import origin, read, sha
+from risk import first_layers
 
 PROBES = {
     "base": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
@@ -28,7 +29,7 @@ def q_digest(p):
     return h.hexdigest()
 
 
-def inspect(folder, name, live):
+def inspect(folder, name, live, all_chunks=False):
     meta = read(folder / "inputs.json")
     assert meta["complete"] and meta["counts"] == {"kv": 192, "q": 192}
     assert meta["chunk"] == 8192 and meta["graph_mode"] == "FULL_DECODE_ONLY"
@@ -44,10 +45,14 @@ def inspect(folder, name, live):
     if live:
         row = a["pv"]
         assert row["variant"] == meta["variant"]
-        assert row["calls"] == 144 and row["by_keys"] == {str(i * 8192): 48 for i in range(2, 5)}
+        expected = {str(i * 8192): 48 for i in range(2, 5)}
+        if all_chunks:
+            expected["8192"] = len(first_layers(row["variant"]))
+        assert bool(meta.get("all_chunks")) == all_chunks
+        assert row["calls"] == sum(expected.values()) and row["by_keys"] == expected
     else:
         assert not a.get("pv") and "variant" not in meta
-    for stem, count in (("kv", 192), ("q", 144)):
+    for stem, count in (("kv", 192), ("q", 192 if all_chunks else 144)):
         assert len(list(folder.glob(stem + "-*.pt"))) == count
     return dict(
         digest=sha(folder / "inputs.json"),
@@ -64,14 +69,14 @@ def inspect(folder, name, live):
     )
 
 
-def audit(base, heldout, live, capture, checks):
+def audit(base, heldout, live, capture, checks, front=None):
     desc = origin(capture)
     csrc = read(capture / "run.json")["args"]
     assert Path(csrc[csrc.index("--capture-to") + 1]).resolve() == live.resolve()
     result = {"live_capture_board": desc["pci"], "source": desc["source"]["pv_capture.py"], "probes": {}}
     for name, out in checks.items():
         previous = inspect(base if name == "base" else heldout / name, name, False)
-        current = inspect(live / name, name, True)
+        current = inspect(live / name, name, True, front is not None)
         assert int(desc["pci"][5:7], 16) == current["bus"]
         assert (
             current["binary"] == sha(capture / "pv_wave.so")
@@ -84,10 +89,18 @@ def audit(base, heldout, live, capture, checks):
         op = read(out / "op.json")
         assert op["verified"] and op["binary"] == current["binary"] and op["stage"] == current["stage"]
         assert op["args"]["variants"] == [current["variant"]]
+        lengths = range(1 if front else 2, 5)
         assert {(t["keys"], t["layer"], t["dtype"]) for t in op["tests"]} == {
-            (s, l, "bf16") for s in [16384, 24576, 32768] for l in range(48)
+            (s, l, "bf16") for s in (8192 * i for i in lengths) for l in range(48)
         }
         early = current["q_16k_l0"] == previous["q_16k_l0"]
+        if front:
+            fm = read(front / name / "inputs.json")
+            assert fm["complete"] and fm["first_only"] and fm["input_hash"] == PROBES[name]
+            assert fm["diagnostic_only"]["audit"]["graph_replays"] == 127
+            for key, where in ((previous, front), (current, live)):
+                key["q_8k_l0"] = q_digest(where / name / "q-1-0.pt")
+            assert previous["q_8k_l0"] == current["q_8k_l0"]
         late = current["q_32k_l47"] == previous["q_32k_l47"]
         if not previous["input_hash"]:
             assert early
@@ -105,10 +118,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for field in ("output", "source_base", "heldout", "live", "capture", *PROBES):
         parser.add_argument(field, type=Path)
+    parser.add_argument("--first-folder", type=Path)
     a = parser.parse_args()
     if not __debug__:
         raise RuntimeError("Enable assertions")
-    payload = audit(a.source_base, a.heldout, a.live, a.capture, {n: getattr(a, n) for n in PROBES})
+    payload = audit(
+        a.source_base, a.heldout, a.live, a.capture, {n: getattr(a, n) for n in PROBES}, a.first_folder
+    )
     with a.output.open("x") as f:
         json.dump(payload, f, indent=2, allow_nan=False)
         f.write("\n")

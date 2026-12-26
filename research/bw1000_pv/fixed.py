@@ -5,6 +5,8 @@ import json
 import statistics
 from pathlib import Path
 
+from risk import first_layers
+
 TIMES = ("prefill_s", "decode_s", "wall_s")
 
 
@@ -18,7 +20,9 @@ def audit(data):
     arms = ("frozen", "pv")
     cov = data["coverage"]
     expected = {n: len(v) for n, v in cov.items() if v}
-    assert "8192" not in expected and "32768" in expected
+    assert "32768" in expected
+    if "8192" in expected:
+        assert set(map(int, data["coverage"]["8192"])) == first_layers(data["variant"])
     assert len(data["warmup"]) == 4 and data["samples"]
     trajectory = set()
     samples = []

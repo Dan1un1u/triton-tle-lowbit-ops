@@ -7,17 +7,30 @@ import torch
 
 
 def request(layer, keys, dtype, device="cuda"):
-    assert keys in (16384, 24576, 32768) and 0 <= layer < 48
+    assert keys in (8192, 16384, 24576, 32768) and 0 <= layer < 48
     if Path("/cases/inputs.json").exists():
         root = Path("/cases")
+        split = keys == 8192 and Path("/first/inputs.json").is_file()
+        if split:
+            root = Path("/first")
         meta = json.loads((root / "inputs.json").read_bytes())
         assert meta["complete"] and meta["counts"] == {"q": 192, "kv": 192}
+        if not meta.get("all_chunks"):
+            assert bool(meta.get("first_only", False)) == (keys == 8192)
         q = torch.load(root / f"q-{keys // 8192}-{layer}.pt", weights_only=True, map_location="cpu")
         chunks = [
             torch.load(root / f"kv-{i}-{layer}.pt", weights_only=True, map_location="cpu")
             for i in range(1, keys // 8192 + 1)
         ]
         k, v = (torch.cat(x) for x in zip(*chunks, strict=True))
+        if split:
+            other = json.loads(Path("/cases/inputs.json").read_bytes())
+            if other.get("input_hash"):
+                assert other["input_hash"] == meta["input_hash"]
+            prev = torch.load(Path("/cases") / f"kv-1-{layer}.pt", weights_only=True, map_location="cpu")
+            assert torch.equal(prev[0], k) and torch.equal(prev[1], v), (
+                "First and later replays have different live KV"
+            )
     else:
         assert (layer, keys) == (47, 32768), "Earlier chunks need their own Q, use --inputs"
         q, k, v = torch.load(

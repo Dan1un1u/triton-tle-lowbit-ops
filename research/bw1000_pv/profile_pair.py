@@ -76,8 +76,9 @@ def summarize(root, name, pair, extract):
             k = s["name"]
             if "bwpv::block127<" in k:
                 tag = "pv_main"
-                out.setdefault("kernel", k)
-                assert out["kernel"] == k
+                key = "first_kernel" if n == 8192 else "kernel"
+                out.setdefault(key, k)
+                assert out[key] == k
             elif "attention_wave<" in k:
                 tag = "old_main"
             elif k in ("_stats", "_stats_words", "_combine"):

@@ -6,6 +6,8 @@ import json
 import math
 from pathlib import Path
 
+from risk import first_layers
+
 ARMS = ("bf16", "native", "frozen", "pv")
 COUNTS = {"hotpot": 32, "squad": 16, "lookup": 16}
 TIMES = ("prefill_s", "decode_s", "wall_s")
@@ -29,7 +31,8 @@ def verify(run):
         assert run["capture"]["packed_k_decode"] == 48
     if arm == "pv":
         assert set(run["coverage"]) == {"8192", "16384", "24576", "32768"}
-        assert not run["coverage"]["8192"]
+        if run["coverage"]["8192"]:
+            assert set(map(int, run["coverage"]["8192"])) == first_layers(run["variant"])
         for layer_map in run["coverage"].values():
             assert all(
                 str(int(l)) == l and 0 <= int(l) < 48 and 128 <= w <= 2048 and not w % 128
@@ -66,7 +69,7 @@ def verify(run):
                 assert pv["fit_layers"] == len(set().union(*(set(t) for t in coverage.values())))
                 assert a["feature_dispatch"].get("wave_fragment_schedule", 0) == 48 - len(coverage["32768"])
                 assert a["feature_dispatch"].get("wave_token_query", 0) == 144 - sum(
-                    len(coverage[k]) for k in ("16384", "24576")
+                    len(coverage[k]) for k in ("8192", "16384", "24576")
                 )
 
 

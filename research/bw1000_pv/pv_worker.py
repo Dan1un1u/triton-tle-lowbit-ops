@@ -9,8 +9,8 @@ import torch
 from bw1000_attention_wave_worker import pipeline
 from bw1000_decode_load_worker import Audit as BaseAudit
 from pv_common import NaturalAudit
-from pv_stage import Native, fit, pack, policy, refit
-from risk import width
+from pv_stage import FRONT, Native, fit, pack, policy, refit
+from risk import first_layers, width
 
 from backends.hygon_bw1000.prefill_qkv import MatrixKeyPages, MatrixValuePages
 from quant_attention.prefill_layout import complete_geometry
@@ -27,8 +27,13 @@ OLD = (
 )
 
 
-def plan(sizes, tail):
-    return {(n, l): w for n, l in EXPECTED if n in sizes and (w := width(tail, l, n))}
+def plan(sizes, tail, variant):
+    front = first_layers(variant) if 8192 in sizes else set()
+    return {
+        (n, l): w
+        for n, l in EXPECTED
+        if n in sizes and (n != 8192 or l in front) and (w := width(tail, l, n))
+    }
 
 
 class Observer:
@@ -48,7 +53,8 @@ class Observer:
             if case["accuracy"][str(variant)]["same_l2"] < 0.01
         }
         assert ("fp16", 32768) in valid and ("bf16", 32768) in valid
-        assert len(set(sizes)) == len(sizes) and all(s in SIZES[1:] for s in sizes)
+        assert len(set(sizes)) == len(sizes) and all(s in SIZES for s in sizes)
+        assert 8192 not in sizes or (variant in FRONT and tail == 256)
         assert proof["args"]["tail"] == tail
         if variant >= 928:
             assert all(("bf16", s) in valid for s in sizes), (
@@ -59,7 +65,7 @@ class Observer:
         self.variant = variant
         self.sizes = sizes
         self.tail = tail
-        self.mixed = plan(sizes, tail)
+        self.mixed = plan(sizes, tail, variant)
         self.counts = Counter(n for n, l in self.mixed)
         self.rows = policy(variant)[1] * 16
         self.init_counts = pipeline._FEATURE_COUNTS.copy()
@@ -92,7 +98,7 @@ class Observer:
         # token-query would normally shadow the fragment recipe.
         for name in OLD + ("wave_fragment_schedule", "wave_token_query"):
             if name == "wave_token_query":
-                replaced = self.counts[16384] + self.counts[24576]
+                replaced = self.counts[8192] + self.counts[16384] + self.counts[24576]
             elif name == "wave_fragment_schedule":
                 replaced = self.counts[32768]
             else:
@@ -210,6 +216,18 @@ class Audit(NaturalAudit, BaseAudit):
     def arm_pv(self, variant, sizes, tail):
         self._pv = Observer(variant, sizes, tail)
         return self._pv.info()
+
+    def select_first(self, first):
+        op = self._pv
+        assert (
+            op.variant in FRONT and op.tail == 256 and len(op.buffer) == 144 + len(first_layers(op.variant))
+        )
+        op.select(False)
+        op.sizes = SIZES if first else SIZES[1:]
+        op.mixed = plan(op.sizes, op.tail, op.variant)
+        op.counts = Counter(n for n, l in op.mixed)
+        op.select(True)
+        return op.info()
 
     def select_pv(self, enabled):
         self._pv.select(enabled)

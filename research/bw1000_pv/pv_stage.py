@@ -8,12 +8,23 @@ from pathlib import Path
 import torch
 import triton
 import triton.language as tl
+from risk import FRONT
 
 from backends.hygon_bw1000.prefill_qkv import key_fragment_offset, value_fragment_offset
 
 # 928 and 929 share identical code in pv_wave.hip. Rounding the metadata
 # is the only difference. The remaining two are instruction/accuracy controls.
-TRANSFER = {928: "aligned", 929: "continuous", 930: "compiler_mma", 931: "hardware_exp"}
+
+TRANSFER = {
+    **dict.fromkeys(FRONT, "first_chunk"),
+    928: "aligned",
+    929: "continuous",
+    930: "compiler_mma",
+    931: "hardware_exp",
+    **dict.fromkeys(range(950, 957), "early_publish"),
+    **dict.fromkeys(range(957, 972), "pickup_v"),
+    **dict.fromkeys(range(972, 996), "pressure"),
+}
 
 
 def policy(variant):
@@ -136,7 +147,7 @@ def pair_k(variant):
 
 
 def aligned_v(variant):
-    return variant in (871, 873, 928, 930, 931)
+    return variant in (871, 873) or (variant in TRANSFER and variant != 929)
 
 
 def token_rescue(variant):
@@ -341,8 +352,9 @@ def stats_spec(variant):
 
 def fit(v, table, variant, n):
     center = centered_fit(variant)
-    s = (n - 8192) // 64 - 4 if refit(variant) else 124
-    assert s in (124, 252, 380) and table.shape[0] == 1 and table.shape[1] >= s + 4
+    end = FRONT[variant] if n == 8192 else n - 8192
+    s = end // 64 - 4 if refit(variant) else 124
+    assert s in (4, 12, 28, 60, 124, 252, 380) and table.shape[0] == 1 and table.shape[1] >= s + 4
     tmp = torch.empty((3 if center else 2, s, 4, 128), device=table.device, dtype=torch.float32)
     meta = torch.empty(
         1032 if shift_limits(variant)[0] else 1028 if v_guard(variant) else (2, 4, 128),
@@ -501,6 +513,7 @@ def _pack_dwords(
     CLIP_N: tl.constexpr,
     CLIP_MAG: tl.constexpr,
     MASKED: tl.constexpr,
+    LEAD: tl.constexpr,
     PAIR_K: tl.constexpr,
     N: tl.constexpr,
     TAIL: tl.constexpr,
@@ -549,19 +562,29 @@ def _pack_dwords(
     v = tl.load(VWords + page * VW_STRIDE + head * 2048 + block % 2 * 1024 + addr)
     step = tl.load(Meta + head * 128 + col)
     center = tl.load(Meta + 512 + head * 128 + col)
-    FIRST: tl.constexpr = N - 8192 + 128 - TAIL
-    EXTENT: tl.constexpr = 256 + N - FIRST
+    FIRST: tl.constexpr = 256 if LEAD else N - 8192 + 128 - TAIL
+    EXTENT: tl.constexpr = 256 + N - FIRST + LEAD
     row16 = (start if FULL_FP else tl.where(start < 256, start, 256 + start - FIRST)) // 16 + strip
     ELEM: tl.constexpr = N if FULL_FP else EXTENT
     out16 = (((head * (ELEM // 16) + row16) * 4 + group // 2) * 64 + lane) * 4 + group % 2 * 2
     word = tl.full((1024,), 0, tl.int32)
     h = tl.full((1024,), 0, tl.int32)
+    raw_low = tl.full((1024,), 0, tl.int32)
     risky = tl.full((1024,), 65536, tl.int32)
     count = tl.full((1024,), 0, tl.int32)
     high = tl.full((1024,), 0.0, tl.float32)
     for j in tl.static_range(4):
         vs = tl.load(VS + page * VS_STRIDE + ((pos % 64) + j) * 4 + head, ok & ((pos + j) < capacity), 0.0)
         value = ((v >> (8 * j)) & 255).to(tl.int8).to(tl.float32)
+        if LEAD:
+            # Early rows must never use statistics fitted on their own
+            # future. Store an uncentered FP16 view beside the regular one.
+            bits = (value * vs).to(tl.float16).to(tl.uint16, bitcast=True).to(tl.int32)
+            if j % 2 == 0:
+                raw_low = bits
+            else:
+                if start < LEAD:
+                    tl.store(EdgeWords + out16 + N * 64 + j // 2, raw_low | (bits << 16))
         y = tl.div_rn(value * vs, step) - center
         if GUARD:
             # One bound per head, relative to the historical V scale. Avoid
@@ -592,7 +615,7 @@ def _pack_dwords(
         if first < 65536:
             tl.atomic_min(Meta + 1024 + head, first.to(tl.float32), sem="relaxed")
     if CLIP_N:
-        if (start >= N - 8192) & (start < N - TAIL):
+        if (start >= N - 8192 + LEAD) & (start < N - TAIL):
             if (tl.sum(count, 0) >= CLIP_N) | (tl.max(high, 0) > CLIP_MAG):
                 tl.atomic_min(Meta + 1028 + head, start.to(tl.float32), sem="relaxed")
 
@@ -625,7 +648,9 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     assert q.codes.shape == (8192, 32, 128) and q.bits == k.bits == v.bits == 8
     assert q.codes.is_contiguous() and q.scales.is_contiguous()
     assert table.shape[0] == 1 and table.shape[1] >= n // 64 and table.stride(-1) == 1
-    assert n in (16384, 24576, 32768) and 128 <= tail <= 2048 and tail % 128 == 0
+    assert n in (8192, 16384, 24576, 32768) and 128 <= tail <= 2048 and tail % 128 == 0
+    lead = FRONT[variant] if n == 8192 else 0
+    assert not lead or tail == 256
     assert k.codes.shape[1:] == v.codes.shape[1:] == (64, 4, 128)
     assert k.codes.shape[0] == v.codes.shape[0] and meta.numel() == (
         1032 if shift_limits(variant)[0] else 1028 if v_guard(variant) else 1024
@@ -637,7 +662,8 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     wide = p_levels(variant) == 255
     vo = torch.empty((4, n, 132), device=device, dtype=torch.int8) if wide else torch.empty_like(ko)
     full_fp = fp_control(variant)
-    edge = torch.empty((4, n if full_fp else 8320 + tail, 128), dtype=torch.float16, device=device)
+    edge_rows = n + lead if lead else n if full_fp else 8320 + tail
+    edge = torch.empty((4, edge_rows, 128), dtype=torch.float16, device=device)
     if full_fp:
         vo = edge.view(torch.int8)
     if variant >= 466:
@@ -661,6 +687,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             full_fp,
             *shift_limits(variant),
             token_rescue(variant),
+            lead,
             pair_k(variant),
             n,
             tail,

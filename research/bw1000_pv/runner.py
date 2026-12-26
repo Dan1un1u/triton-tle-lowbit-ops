@@ -63,12 +63,16 @@ def launch():
     p.add_argument("--out", type=Path, required=True, help="New directory for this run")
     p.add_argument("--compiled", type=Path, help="Directory from compile action")
     p.add_argument("--inputs", type=Path, help="Read-only local inputs")
+    p.add_argument(
+        "--first-inputs", type=Path, help="Matching frozen first-chunk capture for 4-chunk replay"
+    )
     p.add_argument("--capture-to", type=Path, help="New private directory for device-local captures")
     p.add_argument("--verified", type=Path, help="Single-op verification directory")
     p.add_argument(
         "action",
         choices=(
             "micro",
+            "resident",
             "clocks",
             "pmc",
             "bounds",
@@ -76,6 +80,7 @@ def launch():
             "centergrid",
             "stress",
             "causal",
+            "occupancy",
             "equivalence",
             "windows",
             "ablate",
@@ -160,9 +165,14 @@ def launch():
     extra = []
     if a.inputs:
         extra += ["-v", str(a.inputs.resolve(strict=True)) + ":/cases:ro"]
+    if a.first_inputs:
+        assert a.action == "op" and a.inputs
+        extra += ["-v", str(a.first_inputs.resolve(strict=True)) + ":/first:ro"]
     if a.action in ("capture", "capturepv"):
         assert a.capture_to
-        capture_space(a.capture_to, 3 if "--combined" in a.args else 2 if "--heldout" in a.args else 1)
+        number = 3 if "--combined" in a.args else 2 if "--heldout" in a.args else 1
+        # A first-only capture keeps QKV from one chunk: 3.75 GiB per prompt.
+        capture_space(a.capture_to, 1 if "--front" in a.args else number + int("--all-chunks" in a.args))
         a.capture_to.mkdir(mode=0o700, parents=True)
         extra += ["-v", str(a.capture_to.resolve()) + ":/captured"]
     base = base.replace("--shm-size=8g", shlex.join(extra) + " --shm-size=8g")
@@ -187,10 +197,12 @@ def launch():
         "split": ["split", "custom", "/work/split_error.py"],
         "survey": ["survey", "custom", "/work/survey.py"],
         "micro": ["micro", "custom", "/work/micro.py"],
+        "resident": ["resident", "custom", "/work/resident.py"],
         "expgrid": ["expgrid", "custom", "/work/exp_grid.py"],
         "centergrid": ["centergrid", "custom", "/work/center_grid.py"],
         "bounds": ["bounds", "custom", "/work/bounds.py"],
         "stress": ["stress", "custom", "/work/stress.py"],
+        "occupancy": ["occupancy", "custom", "/work/occupancy.py"],
         "equivalence": ["equivalence", "custom", "/work/equivalence.py"],
         "causal": ["causal", "custom", "/work/causal.py"],
         "windows": ["windows", "custom", "/work/windows.py"],
@@ -207,8 +219,8 @@ def launch():
         "bf16": ["bf16", "official", "/work/pv_official.py", "--arm", "bf16"],
         "native": ["native", "official", "/work/pv_official.py", "--arm", "native"],
     }
-    if a.action == "micro":
-        source = "micro.hip"
+    if a.action in ("micro", "resident"):
+        source = a.action + ".hip"
         base += (
             'docker run --rm --pull=never --network none --name "flagos-$label-build" '
             '-v "$out:/work" -w /work --entrypoint bash "$image" build.sh '
@@ -223,6 +235,7 @@ def launch():
         "ablate",
         "stress",
         "causal",
+        "occupancy",
         "equivalence",
         "windows",
         "model",
@@ -232,7 +245,18 @@ def launch():
         tested = (
             a.compiled
             if a.action
-            in ("op", "clocks", "pmc", "copy", "ablate", "stress", "causal", "equivalence", "windows")
+            in (
+                "op",
+                "clocks",
+                "pmc",
+                "copy",
+                "ablate",
+                "stress",
+                "causal",
+                "occupancy",
+                "equivalence",
+                "windows",
+            )
             else a.verified
         )
         if tested is None:
@@ -248,6 +272,7 @@ def launch():
             "ablate",
             "stress",
             "causal",
+            "occupancy",
             "equivalence",
             "windows",
         ):
@@ -261,7 +286,9 @@ def launch():
         base += "cp " + shlex.quote(str(lib)) + ' "$out/pv_wave.so"\n'
     if a.action in commands:
         base += (
-            "docker_case " + shlex.join(commands[a.action] + ([] if a.action == "micro" else a.args)) + "\n"
+            "docker_case "
+            + shlex.join(commands[a.action] + ([] if a.action in ("micro", "resident") else a.args))
+            + "\n"
         )
     run = subprocess.run(["bash", "-c", base, str(REPLAY), "operators", str(out), str(a.gpu)])
     if run.returncode:

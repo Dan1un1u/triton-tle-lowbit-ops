@@ -117,6 +117,11 @@ def run():
     p.add_argument("--verify", action="store_true")
     p.add_argument("--no-timing", action="store_true")
     a = p.parse_args()
+    if 8192 in a.keys:
+        from pv_stage import FRONT
+
+        if a.tail != 256 or any(v not in FRONT for v in a.variants):
+            raise ValueError("First-chunk replay requires a causal leading prefix and a 256-token tail")
     if any(v >= 9000 or v in (243, 244, 397, 398, 559, 560, 685, 686, 786, 787) for v in a.variants):
         raise ValueError("Diagnostics are never inference candidates")
     if a.verify and set(a.variants) & {859, 867}:

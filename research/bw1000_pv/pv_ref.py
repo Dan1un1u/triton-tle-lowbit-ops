@@ -6,6 +6,7 @@ import torch
 from fixtures import encode
 from operator_base import distance
 from pv_stage import (
+    FRONT,
     aligned_v,
     centered_fit,
     edge_width,
@@ -64,6 +65,7 @@ def reference(
     shift=(0, 0.0),
     checkpoints=None,
     align=False,
+    lead=0,
 ):
     q0, k0, v0 = raw
     q, qs = encode(q0)
@@ -73,7 +75,9 @@ def reference(
         ks = ((ks.view(torch.int32) + 2) & -4).view(torch.float32)
     v, vs = encode(v0)
     vf = v.float() * vs[..., None]
-    history = vf[256 : (len(vf) - 8192 if update else 8192)]
+    assert bool(lead) == (len(vf) == 8192)
+    end = lead or (len(vf) - 8192 if update else 8192)
+    history = vf[256:end]
     peak = history.abs().amax(0)
     if center_bound:
         spread = (history - history.mean(0)).abs().amax(0)
@@ -95,11 +99,11 @@ def reference(
     cuts = []
     if shift[0]:
         assert update and width in (64, 128)
-        recent = offset[:, n - 8192 : n - tail].abs().reshape(4, -1, 32 * 128)
+        recent = offset[:, n - 8192 + lead : n - tail].abs().reshape(4, -1, 32 * 128)
         danger = ((recent > 127.5).sum(-1) >= shift[0]) | (recent.amax(-1) > shift[1])
         for h, mask in enumerate(danger):
             ids = mask.nonzero()
-            first = n - 8192 + 32 * int(ids[0, 0]) if ids.numel() else 65536
+            first = n - 8192 + lead + 32 * int(ids[0, 0]) if ids.numel() else 65536
             if checkpoints is not None:
                 checkpoints.append(first)
             if first < 65536:
@@ -112,37 +116,43 @@ def reference(
         weights = torch.exp2(logit - 16.0)
         if mode:
             before = torch.bmm(weights, truth[:, :stop]) / weights.sum(-1, keepdim=True)
-            weights[:, :, 256 : stop - tail] = fast_weight(logit[:, :, 256 : stop - tail], mode)
+            if start >= lead:
+                weights[:, :, 256 : stop - tail] = fast_weight(logit[:, :, 256 : stop - tail], mode)
         for h, cut in cuts:
             if cut < stop - tail:
                 weights[h, :, cut : stop - tail] = torch.exp2(logit[h, :, cut : stop - tail] - 16.0)
         mass = weights.sum(-1, keepdim=True)
         max_log2 = torch.maximum(max_log2, torch.amax(mass))
-        left = 256
-        right = stop - tail
-        inner = weights[:, :, left:right].contiguous().view(4, 1024, -1, width)
-        peak = inner.amax(-1, keepdim=True).clamp_min_(1e-28)
-        codes = (inner * (float(levels) / peak)).round_().view(4, 1024, -1)
-        mid = (
-            edge_sum(weights[:, :, left:right].contiguous(), offset[:, left:right], width)
-            if fp
-            else mm_parts(codes, quant[:, left:right], peak * (1.0 / levels), width)
-        )
-        for h, cut in cuts:
-            if cut < right:
-                span = slice(h, h + 1)
-                mid[span] = mm_parts(
-                    codes[span, :, : cut - left],
-                    quant[span, left:cut],
-                    peak[span, :, : ((cut - left) // width)] * (1.0 / levels),
-                    width,
-                )
-                mid[span] += edge_sum(
-                    weights[span, :, cut:right].contiguous(), offset[span, cut:right], edge
-                )
-        mid += edge_sum(weights[:, :, :left], offset[:, :left], edge)
-        mid += edge_sum(weights[:, :, right:], offset[:, right:stop], edge)
-        y = (mid / mass + center[:, None, :]) * step[:, None, :]
+        if start < lead:
+            # No shared statistic is used for these rows, even for the V
+            # elements in the same matrix tile as a still-unseen position.
+            y = edge_sum(weights.contiguous(), truth[:, :stop], edge) / mass
+        else:
+            left = 256
+            right = stop - tail
+            inner = weights[:, :, left:right].contiguous().view(4, 1024, -1, width)
+            peak = inner.amax(-1, keepdim=True).clamp_min_(1e-28)
+            codes = (inner * (float(levels) / peak)).round_().view(4, 1024, -1)
+            mid = (
+                edge_sum(weights[:, :, left:right].contiguous(), offset[:, left:right], width)
+                if fp
+                else mm_parts(codes, quant[:, left:right], peak * (1.0 / levels), width)
+            )
+            for h, cut in cuts:
+                if cut < right:
+                    span = slice(h, h + 1)
+                    mid[span] = mm_parts(
+                        codes[span, :, : cut - left],
+                        quant[span, left:cut],
+                        peak[span, :, : ((cut - left) // width)] * (1.0 / levels),
+                        width,
+                    )
+                    mid[span] += edge_sum(
+                        weights[span, :, cut:right].contiguous(), offset[span, cut:right], edge
+                    )
+            mid += edge_sum(weights[:, :, :left], offset[:, :left], edge)
+            mid += edge_sum(weights[:, :, right:], offset[:, right:stop], edge)
+            y = (mid / mass + center[:, None, :]) * step[:, None, :]
         old = torch.bmm(weights, truth[:, :stop]) / mass
         pairs = [(mixed, old), (target, y)]
         if mode:
@@ -179,6 +189,7 @@ def check(f, c):
         shift_limits(c.variant),
         boundaries,
         aligned_v(c.variant),
+        FRONT[c.variant] if f.keys == 8192 else 0,
     )
     if boundaries:
         observed = c.prepared[-1][1028:1032].tolist()

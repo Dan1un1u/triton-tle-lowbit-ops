@@ -4,6 +4,17 @@ import json
 import math
 import sys
 
+# Lead tokens use raw FP16 PV. A non-empty exclusion skips only the first
+# chunk of that layer, retaining production 124 and all its cache writes.
+FRONT = {932: 512, 933: 1024, 934: 2048, 935: 4096}
+FRONT_EXCLUSIONS = {}
+
+
+def first_layers(variant):
+    if variant not in FRONT:
+        raise ValueError("Not a first-chunk policy")
+    return set(range(48)).difference(FRONT_EXCLUSIONS.get(variant, ()))
+
 
 def target(layer, keys):
     if layer == 45 or (keys == 16384 and layer >= 42):
@@ -53,6 +64,8 @@ if __name__ == "__main__":
 
 def width(tail, layer, keys):
     """A skipped layer remains on the unchanged 124/123 implementation."""
+    if keys == 8192 and tail == 256 and 0 <= layer < 48:
+        return tail
     if keys not in (16384, 24576, 32768) or not 0 <= layer < 48:
         raise ValueError((keys, layer))
     if tail == 0:

@@ -59,7 +59,19 @@ def run(f, native, plain, taps):
                 sum=float(x[:, i].sum()),
             )
         print(num, report[num]["us_ratio"], {k: round(v["median"], 1) for k, v in data.items()}, flush=True)
-    return dict(binary=native.digest, stage=native.source, variant=plain, clocks=report, performance=info)
+    notes = []
+    if plain in (950, 969):
+        notes.append("V handoff overlaps QK and exponent. K handoff overlaps PV. Compare interior_total.")
+    if plain == 969:
+        notes.append("First V reads moved into P packing. v_visible does not isolate a barrier.")
+    return dict(
+        binary=native.digest,
+        stage=native.source,
+        variant=plain,
+        clocks=report,
+        performance=info,
+        overlap=notes,
+    )
 
 
 if __name__ == "__main__":

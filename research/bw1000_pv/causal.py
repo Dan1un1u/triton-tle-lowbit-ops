@@ -117,17 +117,52 @@ def probe(api, f, variant):
     return evidence
 
 
+def front_probe(api, f, variant):
+    from bench_five import capture
+    from pv_stage import FRONT
+
+    lead = FRONT[variant]
+    f.q.zero_()
+    c = Candidate(f, api, 256, variant)
+    graph, out = capture(c)
+    old = f.v.clone()
+    initial = out.clone()
+    assert torch.isfinite(initial).all()
+    tests = []
+    # An injection inside the fitting interval changes its distribution.
+    # No earlier output may change, even by one bit. Use a uniform query so
+    # the last visible token is guaranteed to be observable.
+    for i in (15, 255, 256, lead // 2 + 7, lead - 1, lead, lead + 17, 8191):
+        f.v[i].fill_(32)
+        graph.replay()
+        future = out.clone()
+        assert torch.isfinite(future).all()
+        prev = int(torch.count_nonzero(future[:i].view(torch.int16) != initial[:i].view(torch.int16)))
+        later = int(torch.count_nonzero(future[i:] != initial[i:]))
+        assert prev == 0 and later > 0, (variant, i, prev, later)
+        tests.append(
+            dict(
+                case="front_value", position=i, prior_elements_changed=prev, visible_elements_changed=later
+            )
+        )
+        f.v.copy_(old)
+        graph.replay()
+        assert torch.equal(out, initial)
+    return tests
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--variants", type=int, nargs="+", required=True)
+    p.add_argument("--front", action="store_true")
     args = p.parse_args()
     torch.set_num_threads(4)
     api = Native()
     report = dict(binary=api.digest, stage=api.source, complete=False, tests=[])
     for dt in (torch.float16, torch.bfloat16):
-        fixture = Fixture(47, 32768, dt, vendor=False)
+        fixture = Fixture(47, 8192 if args.front else 32768, dt, vendor=False)
         for v in args.variants:
-            stage = probe(api, fixture, v)
+            stage = front_probe(api, fixture, v) if args.front else probe(api, fixture, v)
             report["tests"].append(dict(dtype=str(dt), variant=v, token_mask=token_rescue(v), checks=stage))
             Path("causal.json").write_text(json.dumps(report, indent=2) + "\n")
     report["complete"] = True

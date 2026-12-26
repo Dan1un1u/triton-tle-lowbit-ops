@@ -402,7 +402,7 @@ __device__ __forceinline__ void start_two(CI* dst,const QA& a,const QA& b,const 
 // Modes with 0x10 and 0x20 are diagnostic bounds ONLY, never model arms.
 // 0x10 removes blockwise restoration but leaves the original P127 procedure.
 // 0x20 removes data-dependent scaling, only used with 0x10.
-template<int X,int T,bool Edge,int Flags=0,int Threads=0,int Measure=0,int Tune=0,int Path=0>
+template<int X,int T,bool Edge,int Flags=0,int Threads=0,int Measure=0,int Tune=0,int Path=0,int Pickup=0>
 __device__ __forceinline__ void consume(
     const QA (&q)[X][4], const float* qs, const Word* k, const float* ks, const Word* v,
     int row, int lane, int offset, int history, float (&mass)[X], float (&acc)[X][8][4],
@@ -473,7 +473,7 @@ __device__ __forceinline__ void consume(
     constexpr int pass_v=early_release?(((Path>>17)-1)&3):0;
     constexpr int pass_k=early_release?(((Path-131072)>>19)&3):0;
     static_assert(pass_k<=2);
-    static_assert(!early_release || (prefetch_v && early_v && split && T==128 && X==2 && !fp && ((Path>>23)&3)==1 && ((Path>>26)&3)==1 && !(Tune&896)));
+    static_assert(!early_release || (prefetch_v && early_v && split && T==128 && X==2 && !fp && ((Path>>23)&3)==1 && ((Path>>26)&3)==1 && k_phase<7));
     constexpr int store_phase=overlap?(((Path>>17)-1)&3):0;
     static_assert(!separate || (X==2 && T==128 && Threads==256 && split && !Edge && !fp_inner && prefetch_v && early_v));
     Word* v_slab=scratch;
@@ -756,6 +756,22 @@ __device__ __forceinline__ void consume(
     using B = typename std::conditional<fp,VB,KB>::type;
     using C = typename std::conditional<fp,CF,CI>::type;
     constexpr int Frags=fp?Tiles:Tiles/2;
+    // A single slab remains live.  After V is visible, try issuing
+    // part of the first 16-byte column operands before packing P.
+    // Later pairs can be requested while consuming the previous pair.
+    // Do not read past the last group: the slab will be reused for K.
+    constexpr int take0=Pickup&7, take1=(Pickup>>3)&7;
+    static_assert(!Pickup||(early_release && pass_k==1 && pass_v==2 && Frags==4 &&
+                  Threads==256 && (Path&(1<<30)) && !fp));
+    static_assert(take0<=Frags && take1<=Frags);
+    Duo prefetched_v[Pickup?Frags:1];
+    if constexpr(take0) {
+        __syncthreads();
+        #pragma unroll
+        for(int u=0;u<take0;++u)
+            prefetched_v[u]=read_pair_volatile<Path>(v_slab,(u*8)*64+lane*2);
+        __builtin_amdgcn_sched_barrier(0);
+    }
     A left[X][Frags];
     float step[X];
     #pragma unroll
@@ -817,7 +833,7 @@ __device__ __forceinline__ void consume(
         if constexpr(!early_v) to_v();
         if constexpr(Path&4)
             asm volatile("s_waitcnt vmcnt(0)\n\ts_mov_b32 m0, -1":::"memory","m0");
-        __syncthreads();
+        if constexpr(!take0) __syncthreads();
         v=v_slab;
     }
     if constexpr(k_phase==4) issue_k();
@@ -852,7 +868,11 @@ __device__ __forceinline__ void consume(
                     #pragma unroll
                     for(int u=0;u<Frags;++u) {
                         int at=(u*8+(group_col+c)*2)*64+lane*2;
-                        if constexpr(Path&(1<<30)) column[c][u]=read_pair_volatile<Path>(v,at);
+                        if constexpr(Pickup) {
+                            if(u<(group_col?take1:take0)) column[c][u]=prefetched_v[u];
+                            else column[c][u]=read_pair_volatile<Path>(v,at);
+                        }
+                        else if constexpr(Path&(1<<30)) column[c][u]=read_pair_volatile<Path>(v,at);
                         else column[c][u]=pair_at(v,at);
                     }
                 }
@@ -897,6 +917,10 @@ __device__ __forceinline__ void consume(
             else if constexpr(Path&(1<<30)) r=read_pair_volatile<Path>(v,(u*8+group_col*2)*64+lane*2);
             else r=readv?vreg[u*4+group_col]:pair_at(v, (u*8+group_col*2)*64+lane*2);
             B lo=fragment<B>(r.a), hi=fragment<B>(r.b);
+            if constexpr(take1) if(group_col<3 && u<take1) {
+                prefetched_v[u]=read_pair_volatile<Path>(v, (u*8+(group_col+1)*2)*64+lane*2);
+                if constexpr(Pickup&64) __builtin_amdgcn_sched_barrier(0);
+            }
             if constexpr(pass_k==2) if(group_col==3 && u==Frags/2) publish_k();
             #pragma unroll
             for(int x=0;x<X;++x) {
@@ -948,7 +972,7 @@ __device__ __forceinline__ void consume(
     return;
 }
 
-template<int W,int X,int T,int Options,int Measure=0,int Tune=0,int Path=0>
+template<int W,int X,int T,int Options,int Measure=0,int Tune=0,int Path=0,int Lead=0,int Pickup=0>
 __global__ __launch_bounds__(W*64) void block127(Args a) {
     constexpr int Mode=Options&7;
     constexpr int threads=W*64, R=W*X*16, words=T*16;
@@ -963,10 +987,14 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     constexpr bool masked=bool(Options&(1<<29))&&bool(Path&(1<<21));
     static_assert(!masked || (X==2 && T==128 && (Path&(1<<25))));
     constexpr unsigned all_tokens=masked?15u:1u;
+    static_assert(!Lead || (Lead>=512 && Lead%128==0 && Lead<8192 && masked && !Measure));
+    // The first Lead queries use raw FP16 V (no metadata from a future
+    // position). Later queries can safely consume [256, Lead) statistics.
+    const bool warm=Lead && first<Lead*8;
     bool unsafe=false;
     int first_unsafe=65536;
     if constexpr(Path&(1<<25)) {
-        first_unsafe=int(a.meta[1024+head]);
+        first_unsafe=warm?65536:int(a.meta[1024+head]);
         // Do not change an earlier query's summation order when a bad
         // element belongs to a future token within this very same CTA.
         if constexpr(masked) unsafe=first_unsafe<=a.n-8192+first/8;
@@ -976,6 +1004,15 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
         if(lane==0) a.flags[flag]=all_tokens;
         return;
     }
+    #if PV_FAMILY==67
+    if(a.cycles && tid==0) {
+        // No spinning or rendezvous. The peak counts CTAs whose leader
+        // entered but has not finished. Treat as an empirical lower bound.
+        auto count=atomicAdd(a.cycles,1u)+1;
+        atomicMax(a.cycles+1,count);
+        atomicAdd(a.cycles+2,1u);
+    }
+    #endif
     const int n=a.n, history=n-8192;
     const Word* k=a.k+head*n*16;
     const float* ks=a.ks+head*n;
@@ -992,8 +1029,9 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
         int cut=int(a.meta[1028+head])&~127;
         stop=stop<cut?stop:cut;
     }
-    const int edge0=history+128-a.tail;
-    const Word* edge=a.edge+head*(fp_inner?n:(256+n-edge0))*32;
+    const int edge0=Lead?256:history+128-a.tail;
+    if(warm) stop=0;
+    const Word* edge=a.edge+head*(fp_inner?n:(256+n-edge0+Lead))*32+(warm?n*32:0);
     QA q[X][4];
     float qs[X],mass[X]={},correction[X]={};
     float acc[X][8][4]={};
@@ -1111,7 +1149,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             if constexpr(schedule) __builtin_amdgcn_sched_barrier(0);
         }
         if constexpr(Measure) stamp[1]=ticks<Measure>();
-        consume<X,T,false,Options&~7,threads,Measure,Tune,Path>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off*(fp_inner?2:1):slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?(reverse?-T*8:T*8):0),n,correction,seed,topbits);
+        consume<X,T,false,Options&~7,threads,Measure,Tune,Path,Pickup>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off*(fp_inner?2:1):slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?(reverse?-T*8:T*8):0),n,correction,seed,topbits);
         if constexpr(Measure) stamp[6]=ticks<Measure>();
         if constexpr(!dual&&!two_barriers&&!prime_k&&!(directk&&split)&&(!directk||!directv)) __syncthreads();
         if constexpr(Measure) {
@@ -1143,8 +1181,9 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     constexpr int EdgeSize=(Options&134217728)?128:((Options&67108864)?64:32);
     constexpr int EdgeMath=agile?40896-512-4096:0;
     constexpr bool edge_lds=(Options&268435456)!=0;
-    for(int t=0;t<256+limit-stop;t+=EdgeSize) {
-        const int start=t<256?t:stop+t-256;
+    const int protected_prefix=warm?0:256;
+    for(int t=0;t<protected_prefix+limit-stop;t+=EdgeSize) {
+        const int start=t<protected_prefix?t:stop+t-protected_prefix;
         const int pos=fp_inner?start:(t<256?t:256+start-edge0);
         auto ek=k+start*16;
         auto ev=edge+pos*32;
@@ -1198,7 +1237,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             for(int j=0;j<4;++j) {
                 int col=c*16+group+j*4;
                 int ch=head*128+col;
-                float y=__builtin_fmaf(acc[x][c][j],inv,a.meta[512+ch])*a.meta[ch];
+                float y=warm?acc[x][c][j]*inv:__builtin_fmaf(acc[x][c][j],inv,a.meta[512+ch])*a.meta[ch];
                 if(a.bf) {
                     uint32_t bits=__float_as_uint(y);
                     a.out[dst+col]=(bits+0x7fffu+((bits>>16)&1u))>>16;
@@ -1207,6 +1246,9 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             }
         }
     }
+    #if PV_FAMILY==67
+    if(a.cycles && tid==0) atomicSub(a.cycles,1u);
+    #endif
     if constexpr(masked) {
         if(lane==0) a.flags[flag]=mask;
     } else {
@@ -1242,28 +1284,77 @@ constexpr int Path =
         | (1<<23) | (1<<25)            // hold two K operands, V safety limit
         | (1<<26) | (1<<30);           // read one pair of V columns as 128 bits
 static_assert(Options==734306255 && Tune==675430482 && Path==1185035264);
-template<bool NativeMma=false,bool HardwareExp=false>
+// Early handoff publishes V when the last QK MMAC has consumed K,
+// and publishes the next K when the last V LDS reader has retired.
+// Both transitions still use a barrier before and after overwriting.
+constexpr int Handoff=Path+(1<<15)+(2<<17)+(1<<19);
+static_assert(Handoff==1185854464);
+template<bool NativeMma=false,bool HardwareExp=false,int Lead=0,
+         bool Publish=false, int ScalePhase=5, int Pickup=0, int Measure=0>
 inline void launch(Args a,hipStream_t stream) {
     constexpr int opt=NativeMma?Options&~((1<<11)|(1<<12)):Options;
-    constexpr int tune=NativeMma?Tune&~(1<<4):Tune;
-    constexpr int path=HardwareExp?Path|(1<<16):Path;
+    static_assert(ScalePhase>0 && ScalePhase<=7);
+    constexpr int tuned=(Tune&~(7<<27))|(ScalePhase<<27);
+    constexpr int tune=NativeMma?tuned&~(1<<4):tuned;
+    constexpr int memory=Publish?Handoff:Path;
+    constexpr int path=HardwareExp?memory|(1<<16):memory;
     constexpr int waves=4, fragments=2, positions=128;
     constexpr int rows=waves*fragments*16;
     constexpr int bytes=positions*128;
-    block127<waves,fragments,positions,opt,0,tune,path>
+    block127<waves,fragments,positions,opt,Measure,tune,path,Lead,Pickup>
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
+    return;
+}
+// Isolate live K and K-scale ranges from the math and dynamic LDS
+// budget. Always pair the K producer with the last V consumer barrier.
+template<int Source,int KPhase,int KLook>
+inline void pressure(Args a,hipStream_t stream) {
+    static_assert(Source>=0 && Source<=2 && KPhase<7 && KLook<=4);
+    constexpr int opt=Source==0?Options:Source==1?Options&~(1<<18):Options&~((1<<18)|(1<<7));
+    constexpr int tune=(Source==0?Tune:Tune&~(7<<27))|(KPhase<<7);
+    constexpr int look=(KLook==0?6:KLook==1?1:KLook==2?0:KLook==3?2:3);
+    constexpr int path=(Handoff&~(7<<11))|(look<<11);
+    block127<4,2,128,opt,0,tune,path><<<dim3(512,4),256,16384,stream>>>(a);
 }
 } // namespace transfer
 } // namespace bwpv
+
+#if PV_FAMILY==67
+// Sweep the hardware allocation alone. This specialization does not read
+// or write the padding. The dynamic shared allocation passed at launch is
+// the only independent variable. All launches execute the same symbol.
+namespace bwpv {
+using namespace transfer;
+constexpr int allocations[]={16384,16640,18432,20480,21504,21760,22528,24576,28672,32768,33024,36864,40960,49152};
+}
+extern "C" int bw_capacity(int index,int* info) {
+    using namespace bwpv::transfer;
+    if(index<0||index>=int(sizeof(bwpv::allocations)/sizeof(int))) return hipErrorInvalidValue;
+    int bytes=bwpv::allocations[index];
+    int active=0;
+    int rc=hipOccupancyMaxActiveBlocksPerMultiprocessor(&active,bwpv::block127<4,2,128,Options,0,Tune,Path>,256,bytes);
+    info[0]=bytes;info[1]=active;
+    return rc;
+}
+#endif
 
 extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* k,const float* ks,const bwpv::Word* v,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
-    if(n<16384||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
+    if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
+    if(n==8192 && (variant<932 || variant>935 || tail!=256)) return hipErrorInvalidValue;
+    if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
     bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale,cycles};
+    #if PV_FAMILY==67
+    if(variant>=936 && variant<950 && n==32768) {
+        bwpv::block127<4,2,128,bwpv::transfer::Options,0,bwpv::transfer::Tune,bwpv::transfer::Path>
+            <<<dim3(512,4),256,bwpv::allocations[variant-936],stream>>>(a);
+        return hipGetLastError();
+    }
+    #endif
     #define TILE(ID,W,X,T,M) case ID: bwpv::block127<W,X,T,M><<<dim3(65536/(W*X*16),4),W*64,T*((M&7)>=2&&(M&7)<6?260:256-((M&65536)?128:0)-((M&131072)?128:0)-((M&4194304)?128:0))*((M&7)==3||(M&7)==5?2:1),stream>>>(a);break
     #if PV_FAMILY == 0 || PV_FAMILY == 9
     constexpr int p=40902+262144,e=33554432;
@@ -1272,7 +1363,88 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
     #ifndef PV_FAMILY
     #define PV_FAMILY 0
     #endif
-    #if PV_FAMILY == 0 || PV_FAMILY == 65
+    #if PV_FAMILY == 0 || PV_FAMILY == 66
+        case 932:
+        case 933:
+        case 934:
+        case 935:
+            if(n!=8192) bwpv::transfer::launch<>(a,stream);
+            else if(variant==932) bwpv::transfer::launch<false,false,512>(a,stream);
+            else if(variant==933) bwpv::transfer::launch<false,false,1024>(a,stream);
+            else if(variant==934) bwpv::transfer::launch<false,false,2048>(a,stream);
+            else bwpv::transfer::launch<false,false,4096>(a,stream);
+            break;
+    #endif
+    #if PV_FAMILY == 72
+        case 928: bwpv::transfer::launch<>(a,stream); break;
+        case 950: bwpv::transfer::launch<false,false,0,true>(a,stream); break;
+        case 965: bwpv::transfer::launch<false,false,0,true,5,36>(a,stream); break;
+        case 968: bwpv::transfer::launch<false,false,0,true,5,33>(a,stream); break;
+        case 969: bwpv::transfer::launch<false,false,0,true,5,100>(a,stream); break;
+        case 996: bwpv::transfer::launch<false,false,0,false,5,0,1>(a,stream); break;
+        case 997: bwpv::transfer::launch<false,false,0,false,5,0,2>(a,stream); break;
+        case 998: bwpv::transfer::launch<false,false,0,true,5,0,1>(a,stream); break;
+        case 999: bwpv::transfer::launch<false,false,0,true,5,0,2>(a,stream); break;
+        case 1000: bwpv::transfer::launch<false,false,0,true,5,100,1>(a,stream); break;
+        case 1001: bwpv::transfer::launch<false,false,0,true,5,100,2>(a,stream); break;
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 71
+        case 972: bwpv::transfer::pressure<0,0,0>(a,stream); break;
+        case 973: bwpv::transfer::pressure<0,1,0>(a,stream); break;
+        case 974: bwpv::transfer::pressure<0,3,0>(a,stream); break;
+        case 975: bwpv::transfer::pressure<0,4,0>(a,stream); break;
+        case 976: bwpv::transfer::pressure<0,5,0>(a,stream); break;
+        case 977: bwpv::transfer::pressure<0,6,0>(a,stream); break;
+        case 978: bwpv::transfer::pressure<1,0,0>(a,stream); break;
+        case 979: bwpv::transfer::pressure<1,3,0>(a,stream); break;
+        case 980: bwpv::transfer::pressure<1,4,0>(a,stream); break;
+        case 981: bwpv::transfer::pressure<1,5,0>(a,stream); break;
+        case 982: bwpv::transfer::pressure<2,0,0>(a,stream); break;
+        case 983: bwpv::transfer::pressure<2,3,0>(a,stream); break;
+        case 984: bwpv::transfer::pressure<2,4,0>(a,stream); break;
+        case 985: bwpv::transfer::pressure<2,5,0>(a,stream); break;
+        case 986: bwpv::transfer::pressure<2,6,0>(a,stream); break;
+        case 987: bwpv::transfer::pressure<2,5,1>(a,stream); break;
+        case 988: bwpv::transfer::pressure<2,5,2>(a,stream); break;
+        case 989: bwpv::transfer::pressure<2,5,3>(a,stream); break;
+        case 990: bwpv::transfer::pressure<2,5,4>(a,stream); break;
+        case 991: bwpv::transfer::pressure<0,5,4>(a,stream); break;
+        case 992: bwpv::transfer::pressure<0,5,2>(a,stream); break;
+        case 993: bwpv::transfer::pressure<2,4,2>(a,stream); break;
+        case 994: bwpv::transfer::pressure<2,6,2>(a,stream); break;
+        case 995: bwpv::transfer::pressure<2,0,2>(a,stream); break;
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 69
+        case 957: bwpv::transfer::launch<false,false,0,true,5,1>(a,stream); break;
+        case 958: bwpv::transfer::launch<false,false,0,true,5,2>(a,stream); break;
+        case 959: bwpv::transfer::launch<false,false,0,true,5,4>(a,stream); break;
+        case 960: bwpv::transfer::launch<false,false,0,true,5,8>(a,stream); break;
+        case 961: bwpv::transfer::launch<false,false,0,true,5,16>(a,stream); break;
+        case 962: bwpv::transfer::launch<false,false,0,true,5,32>(a,stream); break;
+        case 963: bwpv::transfer::launch<false,false,0,true,5,9>(a,stream); break;
+        case 964: bwpv::transfer::launch<false,false,0,true,5,18>(a,stream); break;
+        case 965: bwpv::transfer::launch<false,false,0,true,5,36>(a,stream); break;
+        case 966: bwpv::transfer::launch<false,false,0,true,5,12>(a,stream); break;
+        case 967: bwpv::transfer::launch<false,false,0,true,5,20>(a,stream); break;
+        case 968: bwpv::transfer::launch<false,false,0,true,5,33>(a,stream); break;
+        case 969: bwpv::transfer::launch<false,false,0,true,5,100>(a,stream); break;
+        case 970: bwpv::transfer::launch<false,false,0,true,5,96>(a,stream); break;
+        case 971: bwpv::transfer::launch<false,false,0,true,5,73>(a,stream); break;
+    #endif
+    #if PV_FAMILY == 69
+        case 950: bwpv::transfer::launch<false,false,0,true>(a,stream); break;
+    #elif PV_FAMILY == 0 || PV_FAMILY == 68
+        case 950: bwpv::transfer::launch<false,false,0,true>(a,stream); break;
+        case 951: bwpv::transfer::launch<false,false,0,true,1>(a,stream); break;
+        case 952: bwpv::transfer::launch<false,false,0,true,2>(a,stream); break;
+        case 953: bwpv::transfer::launch<false,false,0,true,3>(a,stream); break;
+        case 954: bwpv::transfer::launch<false,false,0,true,4>(a,stream); break;
+        case 955: bwpv::transfer::launch<false,false,0,true,6>(a,stream); break;
+        case 956: bwpv::transfer::launch<false,false,0,true,7>(a,stream); break;
+    #endif
+    #if PV_FAMILY == 68
+        case 928: bwpv::transfer::launch<>(a,stream); break;
+    #elif PV_FAMILY == 0 || PV_FAMILY == 65
         case 928: // Integral center
         case 929: // Same HIP path, nonintegral center selected during pack
             bwpv::transfer::launch<>(a,stream); break;
