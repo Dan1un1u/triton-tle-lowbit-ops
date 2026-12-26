@@ -54,11 +54,19 @@ def recent_layer(name,ctx):
     return not RECENT_MASK or bool((RECENT_MASK>>layer_number(name))&1)
 
 
+def budget_matrix(index):
+    if index>=16:
+        from pv_windows import WINDOWS
+        return WINDOWS[index]
+    from pv_caps import BY_PLAN
+    assert index>0
+    return BY_PLAN[index-1]
+
+
 def layer_budget(name):
     if not POLICY:
         return ()
-    from pv_caps import BY_PLAN
-    return BY_PLAN[POLICY-1][layer_number(name)]
+    return budget_matrix(POLICY)[layer_number(name)]
 
 GROUPED = bool(int(_settings.get("PV_GROUPED","0")))
 
@@ -73,8 +81,24 @@ def pairing(name,ctx):
     return plan
 
 
-def decoded_budgets(name):
+def intervals(name,ctx):
+    """(first panel, count), one per KV group, always inside the history."""
+    assert POLICY>=16 and ctx in (24576,32768) and FIRST==1 and not SUFFIX and not GROUPED
+    records=[]
+    for word in layer_budget(name):
+        assert 0<=word<2**24 and int(word)==word
+        piece=(int(word)>>(12 if ctx==32768 else 0))%4096
+        start=FIRST+piece//64
+        n=piece%64
+        assert start+n<=(ctx-8192)//640
+        records.append((start,min(COUNT,n) if COUNT else n))
+    return tuple(records)
+
+
+def decoded_budgets(name,ctx=None):
     """Panel count in model head order, not a packed word."""
+    if POLICY>=16:
+        return tuple(n for first,n in intervals(name,ctx) for _ in range(8))
     caps=layer_budget(name)
     spec=pairing(name,32768)
     if spec:

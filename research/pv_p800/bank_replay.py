@@ -15,7 +15,7 @@ from pathlib import Path
 import torch
 from probe_history import setup, full, cal, SYMBOL, NATIVE, STEM, SdnnKernel, _mixed_launch, measure
 from compact_live import _select_repairs_vectorized
-from pv_features import direct_heads, recent_layer, COUNT, POLICY
+from pv_features import direct_heads, recent_layer, COUNT, POLICY, budget_matrix
 from pv_caps import BY_PLAN
 from pv_repair import grouped
 
@@ -60,12 +60,18 @@ def run(path,layer,kernel,plans,clock,tuned=False,clamp=False):
             args=ready(prepare=True)
             mac(args)
             caps=hook.pop("control")
-            assert len(caps)==12 and list(caps[8:].cpu().tolist())==list(BY_PLAN[POLICY-1][layer%48])
+            assert len(caps)==12 and list(caps[8:].cpu().tolist())==list(budget_matrix(POLICY)[layer%48])
             if direct_heads(layer%48,direct):
                 assert torch.equal(args[3].cpu().flatten(),torch.arange(32*8192,dtype=torch.int32))
             variants={"fp":[0]*4}
             for idx in plans:
-                if idx in (-100, -101, -102):
+                if POLICY>=16:
+                    assert not (clamp or COUNT or idx in (11,12,14))
+                    row=budget_matrix(idx)[layer%48] if idx>0 else (-idx,)*4
+                    if idx<16:
+                        row=[(m<<12)+m for m in row]
+                    variants[str(idx)]=list(row)
+                elif idx in (-100, -101, -102):
                     rule, ceiling={-100:(1,3),-101:(8,2),-102:(9,4)}[idx]
                     variants[f"{rule}c{ceiling}"]=[min(x,ceiling) for x in BY_PLAN[rule-1][layer%48]]
                 else:
@@ -76,7 +82,13 @@ def run(path,layer,kernel,plans,clock,tuned=False,clamp=False):
             if clock:
                 calls[order+"_preparation"]=lambda fn=ready: fn(prepare=True)
             for tag,budget in variants.items():
-                assert min(budget)>=0 and max(budget)<=COUNT
+                if POLICY>=16:
+                    assert all(0<=word<2**24 for word in budget)
+                    descriptors=[(word>>(12*(layer//48-2)))&4095 for word in budget]
+                    spans=[[1+(x>>6),x&63] for x in descriptors]
+                    assert all(sum(span)<=(k.size(1)-8192)//640 for span in spans)
+                else:
+                    assert min(budget)>=0 and max(budget)<=COUNT
                 choice=torch.tensor(budget,device=device,dtype=torch.float32)
                 caps[8:].copy_(choice)
                 out.fill_(float("nan"))
@@ -101,6 +113,9 @@ def run(path,layer,kernel,plans,clock,tuned=False,clamp=False):
                 if tuned:
                     observation["per_head"]=group_delta(measured,base)
                     observation["direct"]=direct
+                    if POLICY>=16:
+                        observation["windows_at"]=spans
+                        observation["caps"]=[n for start,n in spans]
                 label=order+"_"+tag
                 result[label]=observation
                 if clock:

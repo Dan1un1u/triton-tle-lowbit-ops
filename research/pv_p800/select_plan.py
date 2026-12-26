@@ -67,12 +67,15 @@ def main():
     p.add_argument("--adaptive",action="store_true",help="Limit the integer span using the V gain of each KV head")
     p.add_argument("--fused-gain",action="store_true",help="Read original V once via a pair of reductions")
     p.add_argument("--head",action="store_true",help="Compute a scalar V gain from the first 8K prefix, per KV head")
-    p.add_argument("--policy",type=int,choices=range(16),default=0,
-                   help="Per-layer and KV head cap table. 0 off, 1/2/3 for 0.5/0.7/0.9 percent calibration limits, 4 all caps zero, 5/6/7 joint 24K and 32K, 8/9/10 multi-prompt calibration, 11/12 static pairs, 13/14/15 prune one-panel transitions from 9/12/8")
+    p.add_argument("--policy",type=int,choices=range(24),default=0,
+                   help="Per-layer and KV head cap table. 0 off, 1/2/3 for 0.5/0.7/0.9 percent calibration limits, 4 all caps zero, 5/6/7 joint 24K and 32K, 8/9/10 multi-prompt calibration, 11/12 static pairs, 13/14/15 prune one-panel transitions from 9/12/8. 16-23 separate interval starts and limits")
     p.add_argument("--count",type=int,default=0,help="Use at most this many K640 integer panels after --first. 0: no cap")
     args = p.parse_args()
     if args.dual_cost and args.local!=2:
         p.error("Do not remove a live FP16 V plane")
+    if args.policy>=16 and (args.count or args.local or args.grouped or not args.early_release or
+                             args.control_load or args.inline_p or args.burst!=3):
+        p.error("window plans require paired PV, early release, no independent cap or local admission")
     if args.policy in (11,12,14) and (not args.grouped or args.count or not args.guard):
         p.error("head-pair tables need --grouped --guard and no extra cap")
     if args.grouped and (not args.policy or not args.head_rows or args.control_load or args.local or

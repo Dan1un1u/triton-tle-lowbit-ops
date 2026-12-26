@@ -22,9 +22,9 @@ constexpr Event ew_to_dma=query_reuse;
 constexpr bool pipeline=PV_MODE==3;
 constexpr bool quantized=PV_MODE>=1 && PV_MODE<=3;
 
-__device__ inline bool interior(int tile,int history) {
-    return quantized && tile>=PV_FIRST && tile<history-PV_SUFFIX &&
-           (PV_COUNT==0 || tile-PV_FIRST<PV_COUNT);
+__device__ inline bool interior(int tile,int history,int first) {
+    return quantized && tile>=first && tile<history-PV_SUFFIX &&
+           (PV_COUNT==0 || tile-first<PV_COUNT);
 }
 
 __device__ inline int code_slot(int src,int half) {
@@ -59,15 +59,15 @@ __device__ inline void encode_p(int src,int half,int live,float gain=PV_GAIN) {
     __builtin_xpu_xfence();
 }
 
-__device__ inline void stream_codes(int tiles,int history,int history_end,int tail_live,
+__device__ inline void stream_codes(int tiles,int history,int first,int history_end,int tail_live,
                                     _shared_ptr_ volatile float* gains) {
     if (!pipeline) return;
     signal(code_space);
     signal(code_space);
     for (int step=0;step<query_parts*tiles;++step) {
         int tile=step/query_parts;
-        if (!interior(tile,history)) continue;
-        if (!PV_INLINE_P && step==PV_FIRST*query_parts) wait(cast_start);
+        if (!interior(tile,history,first)) continue;
+        if (!PV_INLINE_P && step==first*query_parts) wait(cast_start);
         const int src=score_address(step);
         const int live=key_length(tile,history_end,tail_live);
         for(int half=0;half<2;++half) {

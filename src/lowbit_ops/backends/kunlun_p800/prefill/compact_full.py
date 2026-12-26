@@ -200,8 +200,8 @@ def _certified_v_steps(device):
 
 @lru_cache(maxsize=16)
 def _budgets(device,policy):
-    from pv_caps import BY_PLAN
-    return torch.tensor(BY_PLAN[policy-1],device=device,dtype=torch.float32)
+    from pv_features import budget_matrix
+    return torch.tensor(budget_matrix(policy),device=device,dtype=torch.float32)
 
 
 def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gain=False,prepared_pv=None,*,on_k_reuse=None,refine_peak=None,layer=None,prefix=None,allow_pairing=True):

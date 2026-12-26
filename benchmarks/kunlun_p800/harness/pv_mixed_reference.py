@@ -32,7 +32,8 @@ def mixed_reference(state):
     v_gains=[]
     caps=cfg.layer_budget(state.get("layer"))
     pair_map=cfg.pairing(state.get("layer"),ctx)
-    limits=cfg.decoded_budgets(state.get("layer")) if caps else ()
+    limits=cfg.decoded_budgets(state.get("layer"),ctx) if caps else ()
+    windows=cfg.intervals(state.get("layer"),ctx) if cfg.POLICY>=16 else None
     if caps:
         assert tuple(factors[8:].tolist())==caps
     if pair_map:
@@ -82,14 +83,15 @@ def mixed_reference(state):
                            causal,math.log(g),visible)
             p[:,boundary:]*=g
             head=slice(8*h,8*(h+1))
-            lo=640*cfg.FIRST
+            offset=windows[h][0] if windows else cfg.FIRST
+            lo=640*offset
             stop=(boundary+639)//640-cfg.SUFFIX
             if cfg.COUNT:
-                stop=min(stop,cfg.FIRST+cfg.COUNT)
+                stop=min(stop,offset+cfg.COUNT)
             if caps:
-                stop=min(stop,cfg.FIRST+max(limits[sl]))
+                stop=min(stop,offset+max(limits[sl]))
             if cfg.ADAPTIVE:
-                stop=min(stop,cfg.FIRST+(3 if vg>=127 else (2 if vg<12 else 4)))
+                stop=min(stop,offset+(3 if vg>=127 else (2 if vg<12 else 4)))
             hi=min(stop*640,boundary)
             assert hi>=lo
             valid_pairs+=int((limit+1).sum())

@@ -30,19 +30,21 @@ def coverage(frame,idx):
     all_pairs=32*8192*(2*ctx-8192+1)//2
     exposure=surviving=0
     if cfg.MODE==3 and ctx>=24576:
-        caps=cfg.decoded_budgets(idx%48)
+        caps=cfg.decoded_budgets(idx%48,ctx)
+        spans=cfg.intervals(idx%48,ctx) if cfg.POLICY>=16 else None
         for head in range(32):
+            offset=spans[head//8][0] if spans else cfg.FIRST
             for group in range(64):
                 n=ctx-8192+(group//4)*512
                 end=(n+639)//640-cfg.SUFFIX
                 if caps:
-                    end=min(end,cfg.FIRST+caps[head])
+                    end=min(end,offset+caps[head])
                 if cfg.COUNT:
-                    end=min(end,cfg.FIRST+cfg.COUNT)
+                    end=min(end,offset+cfg.COUNT)
                 if cfg.ADAPTIVE:
                     v=frame["factors"][4+head//8]
-                    end=min(end,cfg.FIRST+(3 if v>=127 else 2 if v<12 else 4))
-                count=128*max(0,min(n,end*640)-640*cfg.FIRST)
+                    end=min(end,offset+(3 if v>=127 else 2 if v<12 else 4))
+                count=128*max(0,min(n,end*640)-640*offset)
                 exposure+=count
                 if (head,group) not in repaired:
                     surviving+=count
