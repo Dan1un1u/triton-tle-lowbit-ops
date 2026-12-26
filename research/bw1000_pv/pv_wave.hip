@@ -498,7 +498,7 @@ __device__ __forceinline__ void consume(
     static_assert(pass_k<=2);
     static_assert(!early_release || (prefetch_v && early_v && split && T==128 && X==2 && !fp && ((Path>>23)&3)==1 && ((Path>>26)&3)==1 && k_phase<7));
     constexpr int store_phase=overlap?(((Path>>17)-1)&3):0;
-    static_assert(!separate || (X==2 && T==128 && Threads==256 && split && !Edge && !fp_inner && prefetch_v && early_v));
+    static_assert(!separate || (X==2 && T==128 && (Threads==256 || Threads==512) && split && !Edge && !fp_inner && prefetch_v && early_v));
     Word* v_slab=scratch;
     if constexpr(separate) v_slab+=T*16;
     auto to_v=[&]() {
@@ -795,7 +795,7 @@ __device__ __forceinline__ void consume(
     // Do not read past the last group: the slab will be reused for K.
     constexpr int take0=Pickup&7, take1=(Pickup>>3)&7;
     static_assert(!Pickup||(early_release && pass_k==1 && pass_v==2 && Frags==4 &&
-                  Threads==256 && (Path&(1<<30)) && !fp));
+                  (Threads==256 || Threads==512) && (Path&(1<<30)) && !fp));
     static_assert(take0<=Frags && take1<=Frags);
     Duo prefetched_v[Pickup?Frags:1];
     if constexpr(take0) {
@@ -1383,6 +1383,19 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
+// Same 32-row wave. An 8-wave CTA covers 32 tokens (vs 16) and
+// moves half as many K and V vectors per thread. If residency is already
+// one CTA, using two disjoint LDS slabs may have no occupancy cost.
+template<int Waves,int Traversal,int Pickup=0,int KPhase=5>
+inline void reuse(Args a,hipStream_t stream) {
+    static_assert(Waves==4 || Waves==8);
+    constexpr int n=64*Waves;
+    constexpr int allocate=Traversal&(1<<14)?32768:16384;
+    constexpr int schedule=(Tune&~(7<<27))|(KPhase<<27);
+    block127<Waves,2,128,Options,0,schedule,Traversal,0,Pickup>
+        <<<dim3(65536/(Waves*32),4),n,allocate,stream>>>(a);
+    return;
+}
 // One symbol per regime. Width controls how many CTAs process the same KV head consecutively.
 template<int Lead>
 inline void stripe(Args a,hipStream_t stream,int id) {
@@ -1437,6 +1450,32 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
     bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale,cycles};
+    #if PV_FAMILY == 0 || PV_FAMILY == 78
+    if(variant>=1073 && variant<=1090) {
+        using namespace bwpv::transfer;
+        switch(variant) {
+            case 1073: reuse<4,Handoff,100,5>(a,stream);break;
+            case 1074: reuse<8,Path,0,5>(a,stream);break;
+            case 1075: reuse<8,Handoff,0,5>(a,stream);break;
+            case 1076: reuse<8,Handoff,100,5>(a,stream);break;
+            case 1077: reuse<8,Path|(1<<14),0,5>(a,stream);break;
+            case 1078: reuse<8,Path|(3<<14)|(0<<17),0,5>(a,stream);break;
+            case 1079: reuse<8,Path|(3<<14)|(1<<17),0,5>(a,stream);break;
+            case 1080: reuse<8,Path|(3<<14)|(2<<17),0,5>(a,stream);break;
+            case 1081: reuse<8,Path|(3<<14)|(3<<17),0,5>(a,stream);break;
+            case 1082: reuse<4,Path,0,5>(a,stream);break;
+            case 1083: reuse<4,Handoff,0,5>(a,stream);break;
+            case 1084: reuse<4,Path|(3<<14)|(2<<17),0,5>(a,stream);break;
+            case 1085: reuse<8,Handoff,100,1>(a,stream);break;
+            case 1086: reuse<8,Handoff,100,2>(a,stream);break;
+            case 1087: reuse<8,Handoff,100,3>(a,stream);break;
+            case 1088: reuse<8,Handoff,100,4>(a,stream);break;
+            case 1089: reuse<8,Handoff,100,6>(a,stream);break;
+            case 1090: reuse<8,Handoff,100,7>(a,stream);break;
+        }
+        return hipGetLastError();
+    }
+    #endif
     #if PV_FAMILY == 0 || PV_FAMILY == 77
     if(variant>=1063 && variant<=1072) {
         if(n!=8192) bwpv::transfer::launch<false,false,0,true,5,100>(a,stream);

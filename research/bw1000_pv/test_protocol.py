@@ -194,6 +194,9 @@ class Protocol(unittest.TestCase):
             self.assertEqual(env["range_factor"](v, 8192), (1.25, 1.5, 2.0, 1.25)[(v - 1010) % 4])
             for n in (16384, 24576, 32768):
                 self.assertEqual(env["range_factor"](v, n), 1.0)
+        for v in range(1073, 1091):
+            w = 4 if v in (1073, 1082, 1083, 1084) else 8
+            self.assertEqual(((w, 2, 128), *current[1:]), tuple(env[n](v) for n in names))
         for v in range(1063, 1073):
             self.assertEqual(env["isolated"](v, 8192), v not in (1069, 1070))
             self.assertFalse(env["isolated"](v, 16384))
@@ -233,6 +236,19 @@ class Protocol(unittest.TestCase):
             self.assertEqual(len(matches("--keys")), 9)
             self.assertTrue(all(t[t.index("--keys") + 1] == "8192" for t in matches("--keys")))
             self.assertEqual(len([row for row in matches("capturepv") if "--all-chunks" in row]), 1)
+
+    def test_pinned_confirmation_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "producer"
+            src = base / "research/bw1000_pv/runner.py"
+            src.parent.mkdir(parents=True)
+            src.touch()
+            args = ["--out", tmp, "--gpu", "/dev/dri/renderD131", "--cases", tmp, "--op-source", str(base)]
+            commands, _ = plan(cli().parse_args(["confirmation-capture", "confirmation", *args]))
+            self.assertEqual(sum(str(src.resolve()) in c for c in commands), 6)
+            self.assertNotIn(str(src.resolve()), commands[0])
+            with self.assertRaises(ValueError):
+                plan(cli().parse_args(["tail", *args]))
 
     def test_independent_confirmation(self):
         import reserve

@@ -32,7 +32,7 @@ def resolve(root, name):
     for board, code in (("live", "live"), ("replay", "numeric")):
         for key, case in (("base", "base"), ("squad", "squad96"), ("lookup", "lookup277")):
             special[board + "-" + key] = code + "-check-" + case + "/op"
-    if name.startswith("challenge-"):
+    if name.startswith(("challenge-", "confirmation-")):
         return root / name / "op.json"
     return root / (special.get(name, name) + ".json")
 
@@ -96,6 +96,8 @@ def inspect(root, level):
     bundle.checks(path, identity)
     groups = bundle.tensors(path, identity, r)
     groups["challenge"] = bundle.out_of_sample(path, identity)
+    if path("confirmation").is_file():
+        groups["confirmation"] = bundle.out_of_sample(path, identity, True)
     for key, g in groups.items():
         summary[key] = dict(
             count=g["count"],

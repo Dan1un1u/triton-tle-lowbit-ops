@@ -19,6 +19,7 @@ TRANSFER = {
     **dict.fromkeys(FRONT, "first_chunk"),
     928: "aligned",
     **dict.fromkeys(range(1018, 1044), "split_quarter"),
+    **dict.fromkeys(range(1073, 1091), "reuse"),
     929: "continuous",
     930: "compiler_mma",
     931: "hardware_exp",
@@ -139,6 +140,7 @@ def policy(variant):
         810: (8, 1, 128),
         811: (8, 1, 128),
         **dict.fromkeys(TRANSFER, (4, 2, 128)),
+        **dict.fromkeys((*range(1074, 1082), *range(1085, 1091)), (8, 2, 128)),
         **dict.fromkeys(range(9000, 9012), (4, 2, 128)),
     }[variant]
 

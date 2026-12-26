@@ -279,18 +279,23 @@ def tensors(f, identity, receipt):
     return groups
 
 
-def out_of_sample(f, identity):
-    c = read(f("challenge"))
+def out_of_sample(f, identity, confirm=False):
+    part = "confirmation" if confirm else "challenge"
+    c = read(f(part))
     assert (c["variant"], c["binary"], c["stage"]) == identity and not c["score"]
     import reserve
 
     rows = []
     v = identity[0]
-    assert set(c["by_request"]) == set(reserve.NAMES)
+    assert set(c["by_request"]) == set(reserve.CONFIRM_NAMES if confirm else reserve.NAMES)
+    questions = reserve.CONFIRM if confirm else reserve.QUESTIONS
+    assert len({x["input_hash"] for x in c["by_request"].values()}) == 6
+    for index, digest in questions.items():
+        assert c["by_request"]["squad" + str(index)]["input_hash"] == digest
     protected, unused = [], []
     for k, record in c["by_request"].items():
         initial = len(rows)
-        filename = f("challenge-" + k)
+        filename = f(part + "-" + k)
         assert record["op"] == sha(filename)
         op = read(filename)
         assert op["verified"] and op["binary"] == identity[1] and op["stage"] == identity[2]
@@ -314,7 +319,7 @@ def out_of_sample(f, identity):
     if unused:
         cross(numerics.dist(unused), c["excluded_first_alternatives"])
         assert c["frozen124_count"] == len(protected) and max(protected) == c["frozen124_max_l2"]
-    cross(numerics.dist(rows), c["all"], "challenge")
+    cross(numerics.dist(rows), c["all"], part)
     return c["all"]
 
 
@@ -382,7 +387,21 @@ def audit(root, level, release="b65"):
         return summary
     summary.update(tensors(f, identity, receipt))
     summary["challenge"] = out_of_sample(f, identity)
-    for k in ("replay", "live", "challenge"):
+    groups = ["replay", "live", "challenge"]
+    if record.get("confirmation"):
+        summary["confirmation"] = out_of_sample(f, identity, True)
+        groups.append("confirmation")
+        assert (
+            len(
+                {
+                    x["input_hash"]
+                    for arm in ("challenge", "confirmation")
+                    for x in read(f(arm))["by_request"].values()
+                }
+            )
+            == 12
+        )
+    for k in groups:
         assert summary[k]["metrics"]["same_l2"]["maximum"] < 0.01
     if level == "tensors":
         return summary
@@ -403,6 +422,8 @@ def audit(root, level, release="b65"):
         read_op(root / f"{label}-replay.json", lengths(identity[0]), identity)
         read_op(root / f"{label}-tail.json", (32768,), identity)
     assert samples[0] == samples[1] and len({x["device"] for x in runs.values()}) == 2
+    for extra in groups[2:]:
+        assert samples[0].isdisjoint(t["input_hash"] for t in read(f(extra))["by_request"].values())
     summary["panels"] = runs
     return summary
 

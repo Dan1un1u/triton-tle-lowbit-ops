@@ -107,7 +107,16 @@ def plan(args):
     def file(name, *xs):
         cmd(*py, HERE / (name + ".py"), *xs)
 
+    if args.op_source and "confirmation" not in phases:
+        raise ValueError("--op-source is only for replaying an independently compiled confirmation")
+
     def launch(label, *xs):
+        if args.op_source and label.startswith("confirmation-") and label != "confirmation-capture":
+            runner = (args.op_source / "research/bw1000_pv/runner.py").resolve(strict=True)
+            if runner.parent.name != "bw1000_pv":
+                raise ValueError("Use the exact clean production worktree")
+            cmd(*py, runner, "--gpu", device, "--out", new(label), *xs)
+            return
         file("runner", "--gpu", device, "--out", new(label), *xs)
 
     for step in phases:
@@ -318,6 +327,9 @@ def cli():
     )
     p.add_argument(
         "--cases", type=Path, help="Private folder produced by cases.py and extracted on the same host"
+    )
+    p.add_argument(
+        "--op-source", type=Path, help="Use a pinned production checkout for confirmation op replays"
     )
     p.add_argument("--family", type=int, default=65)
     p.add_argument("--variant", type=int, default=928)
