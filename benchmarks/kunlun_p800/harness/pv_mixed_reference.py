@@ -10,7 +10,11 @@ import pv_features as cfg
 from pv_rounding import fast_weights, wide_weights
 
 
-def mixed_reference(state):
+def mixed_reference(state, *, integer_dots=False, observer=None):
+    # Optional CPU diagnostics preserve the kernel contract. With them off
+    # the normal capture audit takes the original exact-code reference.
+    if observer is not None:
+        assert integer_dots and cfg.DYNAMIC and not cfg.LOCAL
     if cfg.MODE != 3 or cfg.FIRST < 1:
         raise ValueError("Only pipeline with protected first tile is supported")
     lookup=fast_weights if cfg.HALF_LUT else wide_weights
@@ -77,7 +81,9 @@ def mixed_reference(state):
         vc=(vv*vg).round().clamp(-128.,127.)
         g=float(factors[h])
         sl=slice(8*h,8*h+8)
-        kt=k[h].float().T.contiguous()
+        kt=k[h].float().T.contiguous() if not integer_dots else k[h].T
+        if integer_dots:
+            assert q.dtype==k.dtype==torch.int8
         for first in range(0,n,64):
             last=first+64
             slot=(first//512*4+h)*8+(first%512)//64
@@ -93,7 +99,12 @@ def mixed_reference(state):
             positions=torch.arange(first,last).repeat(8)
             a=q[sl,first:last].reshape(512,128).float()
             ascale=qs[sl,first:last].reshape(-1,1)
-            raw=a@kt
+            if integer_dots:
+                raw_int=torch._int_mm(q[sl,first:last].reshape(512,128).contiguous(),kt)
+                assert raw_int.dtype==torch.int32
+                raw=raw_int.float()
+            else:
+                raw=a@kt
             # FP32 GEMM on these integer codes has exact INT32 dot products.
             limit=positions[:,None]+ctx-n
             visible=cols<=limit
@@ -121,6 +132,9 @@ def mixed_reference(state):
             f_num=numerator+p[:,lo:hi]@vv[lo:hi]
             f_mass=mass+p[:,lo:hi].sum(1,keepdim=True)
             f=f_num/f_mass.clamp_min(1.e-20)
+            if observer is not None:
+                assert not pair_map
+                observer.begin(h,first)
             for start in range(lo,hi,640):
                 end=min(hi,start+640)
                 pv=p[:,start:end].index_select(0,order).view(8,64,-1)
@@ -131,7 +145,14 @@ def mixed_reference(state):
                     gain=torch.full((8,1,1),cfg.P_GAIN)
                 pc=(pv*gain).round().clamp(0.,127.)
                 coeff=(gain*vg).reciprocal()
-                part=(pc@vc[start:end])*coeff
+                if integer_dots:
+                    dots=torch._int_mm(pc.reshape(512,-1).to(torch.int8),vc[start:end].to(torch.int8))
+                    assert dots.dtype==torch.int32
+                    part=dots.view(8,64,128).float()*coeff
+                else:
+                    part=(pc@vc[start:end])*coeff
+                if observer is not None:
+                    observer.panel(pv,pc,gain,vv[start:end],vc[start:end],vg,undo)
                 dm=(pc.sum(-1,keepdim=True)*vg)*coeff
                 if pair_map:
                     use=torch.tensor(limits[sl])[:,None,None]>=(start//640+1-cfg.FIRST)
@@ -174,6 +195,8 @@ def mixed_reference(state):
                     r=(dot*weight[:,:,None]).sum(1)/(prob.sum(2)*weight).sum(1)[:,None]
                     prediction[selected]=r
                     f[selected]=r
+            if observer is not None:
+                observer.finish(f,prediction,mass,f_mass,pairs)
             surviving+=int(pairs.sum())
             pred=prediction.bfloat16().float().view(8,64,128)
             target=out[first:last,sl].transpose(0,1)
