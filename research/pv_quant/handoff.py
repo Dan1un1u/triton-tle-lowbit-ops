@@ -16,6 +16,7 @@ from pathlib import Path
 
 import stage_audit as audit
 import stage_eval
+import r4_overlay
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -45,17 +46,27 @@ def export(folder):
     # A main-only or squash clone may not have the separate handoff history.
     # Never use HEAD as a substitute for the pinned tree.
     root = Path(os.getenv("FLAGOS_T150_ROOT", "/data1/flagos-qwen3-tiangai150"))
-    bundle = Path(os.getenv("T150_HANDOFF_BUNDLE",
-                            root / "baselines/t150-block127-v1/handoff.bundle"))
+    bundle = Path(
+        os.getenv(
+            "T150_HANDOFF_BUNDLE", root / "baselines/t150-block127-v1/handoff.bundle"
+        )
+    )
     with tempfile.TemporaryDirectory() as temp:
         repo = REPO
-        if subprocess.run(["git", "cat-file", "-e", PIN + "^{commit}"],
-                          cwd=repo, stderr=subprocess.DEVNULL).returncode:
+        if subprocess.run(
+            ["git", "cat-file", "-e", PIN + "^{commit}"],
+            cwd=repo,
+            stderr=subprocess.DEVNULL,
+        ).returncode:
             if not bundle.is_file():
-                raise SystemExit("Missing pinned history. Fetch the handoff tag or set T150_HANDOFF_BUNDLE.")
+                raise SystemExit(
+                    "Missing pinned history. Fetch the handoff tag or set T150_HANDOFF_BUNDLE."
+                )
             repo = Path(temp) / "snapshot.git"
-            subprocess.run(["git", "clone", "--quiet", "--bare", str(bundle.resolve()), str(repo)],
-                           check=True)
+            subprocess.run(
+                ["git", "clone", "--quiet", "--bare", str(bundle.resolve()), str(repo)],
+                check=True,
+            )
         data = subprocess.check_output(["git", "archive", PIN], cwd=repo)
     folder.mkdir()
     subprocess.run(["tar", "xf", "-"], cwd=folder, input=data, check=True)
@@ -104,16 +115,21 @@ def build(job, arm, env, args):
         tree = job / "bf16-prefill"
     dst = tree / "qwen3_int8"
     custom = arm in ("block", "candidate")
+    r4 = arm == "candidate" and getattr(args, "mode", None) == "compare-r4"
     meta = {}
     if custom:
         changed = []
         for name in EDITABLE:
             file = name + ".py"
-            if arm == "candidate" and digest(HERE / file) != digest(src / file):
+            if (
+                arm == "candidate"
+                and not r4
+                and digest(HERE / file) != digest(src / file)
+            ):
                 shutil.copyfile(HERE / file, src / file)
                 changed.append(file)
             shutil.copyfile(src / file, dst / file)
-        if arm == "candidate" and not changed:
+        if arm == "candidate" and not r4 and not changed:
             raise SystemExit("No candidate change in " + ", ".join(EDITABLE))
         for name in ("screen", "signed_elf", "verify_online"):
             shutil.copyfile(src / (name + ".py"), dst / (name + ".py"))
@@ -148,7 +164,7 @@ def build(job, arm, env, args):
         }
         hits = Counter(f"{tier}_{n}" for (n, i), tier in plan.items())
         fits = len({i for (n, i), tier in plan.items() if tier not in ("fast", "bfp")})
-        if arm == "block":
+        if arm == "block" or r4:
             assert hits == audit.HITS and fits == 47
         if not fits or hits["fast_8192"] != 48:
             raise ValueError("Preserve first-chunk causality and mixed PV coverage")
@@ -160,6 +176,10 @@ def build(job, arm, env, args):
         shutil.copyfile(HERE / "stage_eval.py", dst / "stage_eval.py")
         stage_eval.prepare(args.assets, args.shard, dst, args.samples)
         stage_eval.install(dst, custom)
+        if r4:
+            env["T150_DOWN_DIR"] = str(args.weights / args.rotation)
+            meta["r4"] = r4_overlay.attach(dst, args.rotation)
+            meta["rotation"] = args.rotation
     meta["driver"] = digest(dst / "bench_vllm_graph_32k.py")
     save(job / "sources.json", meta)
     return tree, meta
@@ -316,7 +336,9 @@ def model(tree, env, args, job, arm, meta, tails):
         meta.get("fits"),
     )
     if custom:
-        samples = json.loads(data.read_bytes())["samples"]
+        requests = json.loads(data.read_bytes())
+        r4_overlay.audit_down(requests, meta.get("rotation"))
+        samples = requests["samples"]
         by_rank = audit_kernels(samples, tails)
         save(job / "kernels.json", by_rank)
     return rows
@@ -329,12 +351,18 @@ def revision():
         sha = marker.read_text().strip()
         if len(sha) == 40 and all(c in "0123456789abcdef" for c in sha):
             return sha
-    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
+    return subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=REPO, text=True
+    ).strip()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("reproduce", "develop"))
+    parser.add_argument("mode", choices=("reproduce", "develop", "compare-r4"))
+    parser.add_argument("--rotation", choices=r4_overlay.ROTATIONS)
+    parser.add_argument(
+        "--weights", type=Path, help="Parent of per-rotation Down shard folders"
+    )
     parser.add_argument(
         "--board", type=int, help="Physical board. Default: first idle pair"
     )
@@ -353,6 +381,21 @@ def main():
     args = parser.parse_args()
     if not __debug__ or not 1 <= args.samples <= 64 or args.rounds < 1:
         parser.error("Enable assertions, specify 1..64 samples and positive rounds")
+    if args.mode == "compare-r4":
+        if not args.weights or not args.rotation or args.only == "tail":
+            parser.error(
+                "compare-r4 needs --weights DIR --rotation NAME and an end-to-end run"
+            )
+        args.weights = args.weights.resolve()
+        if "," in str(args.weights):
+            parser.error("Weight path cannot contain a comma")
+        for idx in range(48):
+            for rank in (0, 1):
+                shard = args.weights / args.rotation / f"{idx}-{rank}.pt"
+                if not shard.is_file():
+                    parser.error(f"Missing R4 shard: {shard}")
+    elif args.rotation or args.weights:
+        parser.error("R4 options are only used by compare-r4")
     args.assets = args.assets.resolve()
     if args.only != "model":
         if digest(args.assets / "fixtures.sha256") != FIXTURES:
@@ -385,7 +428,7 @@ def main():
         if args.mode == "reproduce"
         else ["block", "candidate"]
     )
-    if args.candidate_first and args.mode == "develop":
+    if args.candidate_first and args.mode != "reproduce":
         arms.reverse()
     if args.only == "tail":
         arms = [a for a in arms if a not in ("native", "bf16")]
@@ -394,6 +437,7 @@ def main():
     print("RUN_DIR", work, "DIES", devices, flush=True)
     manifest = {
         "mode": args.mode,
+        "rotation": args.rotation,
         "head": revision(),
         "snapshot": PIN,
         "devices": devices,
@@ -451,7 +495,7 @@ def main():
         )
         for a in rows
     }
-    if args.mode == "develop":
+    if args.mode != "reproduce":
         proof = {}
         if tails:
             proof["tail_changes"] = [
@@ -477,7 +521,12 @@ def main():
                 k for k in set(old) | set(new) if old.get(k) != new.get(k)
             )
         save(work / "comparison.json", proof)
-        if not any(proof.values()):
+        if args.mode == "compare-r4":
+            assert not any(proof.values()), "R4 must preserve the pinned PV kernels"
+            assert jobs["block"][5]["source"] == jobs["candidate"][5]["source"]
+            proof.update(rotation=args.rotation, down_calls_per_rank=192)
+            save(work / "comparison.json", proof)
+        elif not any(proof.values()):
             print(
                 "No compiled PV main-kernel change. Check stage-only edits before attributing speed."
             )
@@ -485,7 +534,7 @@ def main():
         ratios = {}
         for base, alt in (
             [("block", "candidate")]
-            if args.mode == "develop"
+            if args.mode != "reproduce"
             else [("bf16", "block"), ("native", "block")]
         ):
             ratios[alt + "_vs_" + base] = {
