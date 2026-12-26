@@ -18,6 +18,47 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_pinned_release_steps(self):
+        from argparse import Namespace
+
+        import reproduce as r
+
+        with tempfile.TemporaryDirectory() as path:
+            base = Path(path)
+            source = base / "production"
+            source.mkdir()
+            args = Namespace(
+                source=source,
+                out=base / "out",
+                gpu="/dev/dri/renderD777",
+                captures=None,
+                cases=base / "cases",
+                steps=list(r.STAGES),
+                plan=True,
+            )
+            items = dict(r.commands(args))
+            for key, cmd in items.items():
+                self.assertEqual(cmd[cmd.index("--family") + 1], "74")
+                self.assertEqual(cmd[cmd.index("--variant") + 1], "1017")
+                self.assertEqual(cmd[cmd.index("--gpu") + 1], args.gpu)
+                self.assertEqual(Path(cmd[2]).parent, r.HERE if key in r.AUX else source.resolve() / r.REL)
+                self.assertEqual("--op-source" in cmd, key == "confirmation")
+                self.assertIn("--plan", cmd)
+            self.assertFalse(args.out.exists())
+            args.out = source / "inside"
+            with self.assertRaises(ValueError):
+                list(r.commands(args))
+            args.out = base / "new"
+            args.steps = ["fixed", "fixed"]
+            with self.assertRaises(ValueError):
+                list(r.commands(args))
+            bad = args.out / "build"
+            bad.mkdir(parents=True)
+            (bad / "run.json").write_text(json.dumps(dict(binary=r.RECORD["binary"])))
+            (bad / "pv_wave.so").write_bytes(b"other build")
+            with self.assertRaises(ValueError):
+                r.confirm_build(args.out)
+
     def test_guard_events_are_paired_by_identity(self):
         from guard_cost import analyze
 

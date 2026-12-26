@@ -1,76 +1,72 @@
 # BW1000 Prefill PV 量化交接草稿
 
-接手时先完成一次不改代码的回放，再用个人分支改一个变量。保留 [原 BW1000 手册](../../docs/bw1000-owner-quickstart.md)用来恢复冻结路径。下文只替换 Attention 的 Prefill。Decode、RoPE、QK Norm、MoE、物理页格式和权重均沿用原配方。
+**推荐从 1017 复跑。** 先验证冻结版，再用固定提交编译。验证与开发使用不同目录。当前变更只接管 Attention 的 Prefill，Decode、RoPE、QK Norm、MoE、物理页格式和模型权重沿用项目配方。环境要求、硬件检查和官方基线见[原手册](../../docs/bw1000-owner-quickstart.md)。
 
-## 先选实验和工作目录
-
-从仓库根目录执行。需要 Git 完整历史，不能只拷贝单个 Python 文件。个人分支名、空闲卡和输出根目录由操作者指定。GitHub 不通时可以从可访问仓库的机器制作本分支的 Git bundle，在目标机上获取同一提交。服务器使用组内已确认指纹的 SSH 直连，禁止把凭据放到命令、文件包、容器或提交中。
-
-| 用途 | 固定代码 | 编译参数 `family` | 参数 `variant` | 首块 |
+| 角色 | 固定实现提交 | family | variant | 8K 首块 |
 |---|---|---:|---:|---|
-| 保护完整首块的候选 | `5e232212d9f13d67c1dc7bea77685195b9d61527` | 65 | 928 | 124 |
-| 首块也使用混合 PV 的实验 | `f1bc51a7a312fd177e627fd9dbab3a889afe6c4c` | 74 | 1014 | 前 2048 个查询保护 |
+| 比较对象 | `b899412` | 原实现 | 124、123 | token-query 124 |
+| 三块备选 | `5e232212d9f13d67c1dc7bea77685195b9d61527` | 65 | 928 | 完整保留 124 |
+| 四块接管 | `f1bc51a7a312fd177e627fd9dbab3a889afe6c4c` | 74 | **1017** | 2048 个查询用 FP16 PV，其后混合并按头保护 |
 
-编译族只减少生成的 HIP 实例数。变体还会选择主核外的定标、暂存和保护策略。不要只根据 `.so` 是否存在判断命中。
+1014 和 1017 使用同一个动态库，首块策略不同。1014 在额外输入上发现 PV 偏差 1.085%，仅保留作诊断。实际命中必须同时核对变体、定标代码、主核和覆盖，不能只比库文件。
+
+## 1　建两个工作树
+
+以下命令在 Linux Bash 下执行，要求 Python 3.10 以上、Git 完整历史以及原环境的本地镜像、模型、设备权限。通过组织已确认指纹的 SSH 直连，凭据只允许从自己的本机读取。网络受限时可用内部 Git bundle 传入同一段历史。先在已有仓库中执行以下命令，工作树名称需尚未使用。
 
 ~~~bash
+set -euo pipefail
+umask 077
 git fetch origin research/pv-quant-bw1000
-git worktree add -b work/bw1000-pv-your-id ../bw1000-pv-your-id 5e232212d9f13d67c1dc7bea77685195b9d61527
-cd ../bw1000-pv-your-id
-git rev-parse HEAD
+git worktree add --detach ../bw-pv-tools FETCH_HEAD
+git worktree add --detach ../bw-pv-pin f1bc51a7a312fd177e627fd9dbab3a889afe6c4c
+cd ../bw-pv-tools
 p=research/bw1000_pv
+pin=$(cd ../bw-pv-pin && pwd -P)
 python3 -B "$p/test_protocol.py"
-bash backends/hygon_bw1000/tools/replay.sh verify
 for f in /sys/class/drm/renderD*/device; do
-    printf '%s %s  busy= %s  vram_bytes= %s\n' "$f" "$(basename "$(readlink -f "$f")")" \
+    printf '%s  %s  busy=%s  vram_bytes=%s\n' "$f" "$(basename "$(readlink -f "$f")")" \
       "$(cat "$f/gpu_busy_percent")" "$(cat "$f/mem_info_vram_used")"
 done
 ~~~
 
-使用实际空闲的 BW1000，对照站点监控、占用进程和显存确认。在项目根目录的 Bash 中运行。下面的 `gpu` 是 `/dev/dri/renderD...` 完整路径，`parent` 指向个人有写权限、空间足够且在工作树之外的文件夹。不要清理其他使用者的任务。一次 A/B 内固定同一物理卡，另一次可以重新选。单个工作流按步骤启动个人临时容器，复用现有镜像和只读模型目录，退出后删除容器。
+用站点监控、进程与显存核对实际空闲的卡。一次 A/B 固定同一张，跨实验不锁死板号。脚本每步在独立容器中运行，挂载只读权重和评测包，结束后释放容器。自己选一处有权限、在仓库之外的私有目录。全流程保留全部中间张量时建议预留 175 GiB 及日志空间，内存盘与宿主 RAM 共享预算。只跑 A/A 与尾块不需要全量激活。
 
 ~~~bash
-read -r -p 'Idle render device > ' gpu
-read -r -p 'Existing private directory outside repository > ' parent
+read -r -p 'Idle /dev/dri/renderD... > ' gpu
+read -r -p 'Private parent folder outside Git > ' parent
 test -c "$gpu" && test -d "$parent" || exit 2
-umask 077
-run=$(mktemp -d "$parent/bwpv.XXXXXXXX")
+run=$(mktemp -d "$(realpath "$parent")/bwpv.XXXXXXXX")
 out="$run/results"
 cap="$run/captures"
-family=65
-variant=928
 run_bw1000() {
-    python3 -B "$p/workflow.py" --out "$out" --gpu "$gpu" --captures "$cap" \
-      --family "$family" --variant "$variant" "$@"
+    python3 -B "$p/reproduce.py" --source "$pin" --out "$out" --gpu "$gpu" \
+      --captures "$cap" "$@"
 }
-run_bw1000 verify aa --plan
+run_bw1000 verify aa build tail --plan
 run_bw1000 verify aa
+run_bw1000 build tail stress causal counters equivalence
 ~~~
 
-选择第二行时把 Git 提交、`family`、`variant` 三者一起换掉。脚本对每次运行使用新目录。阶段可拆开调用，但不要在同一目录重复提交已完成的阶段。模型和编译器的路径及版本以 `backends/hygon_bw1000/baselines/qwen3-30b-20261209/runtime-lock.json` 为准。切换机器先部署同一资源目录，不要通过编辑锁文件跳过核验。
+[复跑入口](reproduce.py)读取[固定配置](evidence/b74g-release.json)，核对源码和编译库。库 SHA-256 以 `f0064ec9db51` 开头。编译器或镜像不同会导致摘要改变，此时先按原手册核验环境。在自己的开发分支上验证不同实现请用第 5 节。脚本拒绝覆盖已有输出。保持同一 Bash 会话，断线后恢复上面几个变量，按已经完成的阶段接续。
 
-## A/A 后再走候选
+- `aa` 先运行冻结单算子、配对和跟踪，再以 `BW1000_ATTENTION_BUILD=1` 重编，向后两项传入 `BW1000_ATTENTION_FROM`。看 `aa.json`。冻结前三块为 124，尾块为 fragment-pairs 123。单层实验入口或只见 JIT 日志均不足以证明命中。
+- `tail/op.json` 为既有第 47 层夹具，8K 新查询、32K 总 KV。FP16 组的厂商、冻结、1017 完整边界约为 **27.00、17.69、11.69 ms**。用 `vendor_full / pv1017_full` 算加速，数值单位为微秒。另有输入就绪边界和 BF16 接口组。禁止用候选就绪时间去除厂商完整时间。
+- `stress`、`causal`、`equivalence` 分别检查压力条件、未来扰动和重放一致性。后者在此编译族仅作为自身重复性检查。`events.json` 是硬件计数，不作墙钟分割。
 
-1. `aa` 先回放原始单算子、整模和 trace，再以 `BW1000_ATTENTION_BUILD=1` 重编，给后两项传入 `BW1000_ATTENTION_FROM`。检查 `aa.json`。冻结单算子和整模必须都是 token-query 124 覆盖前三块、fragment-pairs 123 覆盖尾块。看到独立实验入口、只跑一层或只有 JIT 日志都不足以说明整模命中。
-2. 下一段把单算子、异常保护、地址检查、主核计数、实际模型回放和整模连起来。尾块是 8192 个新查询和 32768 个总 KV。FP16 用于厂商对照，BF16 是模型实际传给 Attention 的输入。单算子的 `ready` 及 `full` 都要看。完整边界包括量化和页写入，不能拿 `ready` 去除厂商 `full`。
-3. 先在不带性能分析器的请求上测固定轨迹配对。另取一次带跟踪的请求解释差距。用 `fixed-receipt.json` 核对同一个编译产物、相同 `pv_stage.py`、变体、各分块实际调用数和卡号。正式吞吐和得分依赖后面的自然生成。
+## 2　准备同一组输入
+
+取得团队的私有评测包，变量 `cases` 指向已解包的目录。应包含 `source.json`、三个天垓评测脚本、`shard0.json` 至 `shard5.json`、`heldout.json`、`reserve.json` 和 `confirmation.json`。不提交题面、答案、激活、权重、原始日志或访问凭据。验收面板六片共 384 条，附加数值输入不参与评分。
 
 ~~~bash
-run_bw1000 build tail stress causal counters equivalence
-run_bw1000 capture
-if [ "$family" = 74 ]; then
-    run_bw1000 front front-causal --cases "$cases"
-fi
-run_bw1000 replay fixed
+read -r -p 'Extracted internal cases directory > ' cases
+cases=$(realpath "$cases")
 ~~~
 
-若涉及首块，先按下节设置 `cases`。也可选 `run_bw1000 develop` 代替部分步骤，它需要已有的 `base` 捕获，四块实验还需要 `front`。原始算子基线使用冻结的真实第 47 层夹具。`replay` 使用本次重新捕获的投影后、完成 Q/K Norm 和 RoPE 的三份张量。首块分开捕获时，回放会逐层比对它与主捕获的首块 K/V。捕获含有额外同步和复制，严禁拿其时延报数。
+<details>
+<summary>需要重新建立私有包时展开</summary>
 
-## 384 条自然生成和额外数值输入
-
-取得团队的私有评测包后把 `cases` 设成解包目录，里面有 `source.json`、三个天垓评分/输入脚本、`shard0.json` 至 `shard5.json`、`heldout.json` 及附加的 `reserve.json`。不把题面、答案、激活、权重或原始运行日志提交到 Git。
-
-若需要重建，在可读天垓内部资料并有该分支历史的机器上，从本仓库根目录执行。变量 `src` 指向 `fresh1/inputs/` 的父级的父级。需要该目录中的 `manifest.json`、`block00.json`、`block01.json`、`block08.json`、`block09.json`、`block10.json`。取出的五个输入块包含额外诊断样本。实际评分只用锁定的 384 条。其余查找任务按原脚本的种子生成。
+在能访问天垓原始资料和分支历史的机器上执行。将 `src` 设为包含 `fresh1/inputs` 的目录。需要其下的 manifest 和第 00、01、08、09、10 块。在项目根目录运行，`run` 是前文的私有目录。lookup 的输入按原脚本的种子生成。生成后内部传输整个目录到目标机，再设置 `cases`。
 
 ~~~bash
 git fetch origin research/t150-orbit-transfer
@@ -80,20 +76,76 @@ mkdir -m 700 "$cases"
 python3 -B "$p/cases.py" --heldout "$src" "$run/stage.tar.gz"
 tar -xzf "$run/stage.tar.gz" -C "$cases"
 python3 -B "$p/reserve.py" "$src" "$cases/reserve.json"
+python3 -B "$p/reserve.py" --confirmation "$src" "$cases/confirmation.json"
 ~~~
+</details>
 
-同一目录内接着执行。完整捕获请为 928 预留 85 GiB 以上，带首块的 74 族预留 133 GiB 以上，另外留出运行日志和其他使用者的内存空间。激活可在内存盘或个人磁盘，两者都需私有权限。内存盘与宿主机 RAM 共享预算。不要将大量激活留在共享目录。
+## 3　整模配对和全量数值
 
 ~~~bash
-run_bw1000 heldout numeric recapture live --cases "$cases"
+run_bw1000 capture
+run_bw1000 front front-causal --cases "$cases"
+run_bw1000 replay fixed
+python3 -B "$p/inspect_run.py" "$out" --level pair
+
+run_bw1000 heldout numeric --cases "$cases"
+run_bw1000 recapture live --cases "$cases"
 run_bw1000 reserve challenge --cases "$cases"
+run_bw1000 confirmation-capture confirmation --cases "$cases"
+python3 -B "$p/inspect_run.py" "$out" --level tensors
+~~~
+
+- `replay` 重新捕获后依次回放第 47 层的 8K、16K、24K、32K。输入为投影后且 Q/K 已经做完 Norm、RoPE 的真实张量，模型实际接口为 BF16。独立捕获的首块要与其余三块的 K/V 对齐。捕获用额外的同步和复制，时延不参与对比。
+- `fixed` 先隔离是否接管首块，再比较完整冻结与新版本。每项 10 对交替请求，使用固定生成轨迹。看 `fixed/first-pair.json`、`fixed.json`、`profile.json` 和 `fixed-receipt.json`。新路径在四个块各 48 层。冻结、候选均为单卡、并发 1、32768 入、128 出、8192 分块、`FULL_DECODE_ONLY`，每请求重放 127 次。Prefill 在该官方模式下按块派发。单算子的图回放是另一项独立测试。
+- `numeric` 和 `live` 分别用冻结版与候选自身的激活。每组 3 个请求 × 48 层 × 4 块。每个张量均对拍全部 33,554,432 个元素。第一批 6 个附加输入用于发现风险，第二批 6 个用于独立复核。两批均为每题首块 48 层、后三块各 8 个指定层。`confirmation-capture` 使用新工具生成额外输入，`confirmation` 经 `--op-source` 回到固定实现对拍。
+- 查 `same_l2` 时使用小数比值，0.0001 表示 0.01%。`pv_only_l2` 只隔离 PV。`actual_l2` 是最终输出相对相同物理 QKV 的 FP32 公式。`frozen_l2` 单列。出现 `rescued_waves` 时要另查实际重算行，见下节。按最坏张量验收，不用多层均值掩盖超标。
+
+## 4　自然生成和离线核验
+
+~~~bash
 run_bw1000 controls natural pack --cases "$cases"
+python3 -B "$p/inspect_run.py" "$out" --level natural
+python3 -B "$p/guard_cost.py" "$out/pairs.json" "$out/guards.json" \
+    --collect "$out/pv/requests.json" > "$out/guard-summary.json"
 python3 -B "$p/stage.py" summarize "$out/summary.json" "$out/pairs.json"
 ~~~
 
-`stage.py summarize` 需要 NumPy，可以只把脱敏的 `pairs.json` 取回本机进行。原始输出散布在 `$out` 下，不要直接加入版本控制。以上分阶段任务也可以在全新目录中一次运行 `run_bw1000 expanded --cases "$cases" --plan` 预览，再去掉 `--plan`。若阶段失败，保留失败日志及已生成的指标，修复后重新使用干净目录。不要把两个不同版本或两张卡的结果拼成同卡配对。
+`controls` 各自载入官方 AITER BF16、原生 W8A8、冻结浮点 PV。最后一个模型由 `natural` 载入，使用与 `replay` 同一份已验证的库。第二张卡的独立重复实验换新目录，先跑 `natural`，再跑 `controls pack`。同一卡的四份记录必须都有 384 个不同输入，配对按输入摘要一一对应。用贪心自然生成，忽略提前 EOS、固定长度 128，无既定输出序列。
 
-## 继续开发时应改哪里
+`stage.py summarize` 需要 NumPy，允许在本机仅用脱敏 `pairs.json` 做。输出按题配对重采样。注意保存正确的 `natural-receipt.json` 与 `fixed-receipt.json`，检查镜像、PCI、主核、图配置和实际分块。如果只需复核仓库内记录，从本分支文档工作树运行下列命令。离线审阅需要可读取对应 Git 对象和 NumPy，不需要加速卡。
+
+~~~bash
+python3 -B "$p/audit_bundle.py" --release b74g --level all
+python3 -B "$p/audit_bundle.py" --release b65 --level all
+~~~
+
+<details>
+<summary>核对真实重算行</summary>
+
+主对拍会将芯片真实结果同整块默认公式比较。若某个波前走了紧急重算，再用 [rescue_proof.py](rescue_proof.py) 针对该波前独立算稳定的在线 Softmax 和 FP16 PV，以重算后的参考替换这些行，核对局部和完整输出。下面的示例适用于首块基准请求的第 2 层。若测试收到其它输入，按相应标记选择有效层，分析脚本要求确有触发。辅助程序使用单独临时工作树，已验证库和固定核心代码不改。
+
+~~~bash
+git worktree add --detach "$run/proof" f1bc51a7a312fd177e627fd9dbab3a889afe6c4c
+for tool in runner.py rescue_proof.py; do
+    git show "b7505df:$p/$tool" > "$run/proof/$p/$tool"
+done
+python3 -B "$run/proof/$p/runner.py" --gpu "$gpu" --out "$out/rescue-base" \
+    --compiled "$out/build" --inputs "$cap/front/base" rescue --variant 1017 --layers 2
+~~~
+</details>
+
+## 5　从当前成果继续开发
+
+另起个人工作树，给新候选单独的输出目录。以下模板回放现有 1017，面对新代码应替换 `family` 和 `variant`。同一次更改只改变一个因素，先用 `--plan` 核对命令。可只复用同一组**冻结输入**，前提是来源一致，卡的选择按本次对照重新核实。不要复用不同版本的 library、op.json 或候选激活。
+
+~~~bash
+git worktree add -b work/bw1000-pv-your-id "$run/dev" HEAD
+devout="$run/results-dev"
+python3 -B "$run/dev/$p/workflow.py" develop front-causal --out "$devout" \
+    --gpu "$gpu" --family 74 --variant 1017 --captures "$cap" --plan
+~~~
+
+去掉 `--plan` 执行。先看同卡速度、命中和逐项正确性，再补齐与第 3、4 节相同的阶段。`workflow.py` 按所在工作树执行，显式传 `--family` 和 `--variant`，不要用旧默认值。需要回放 928 时用表中的 65 族固定检出和它自己的 `workflow.py`，跳过 `front`、`front-causal` 和第二批附加输入。其余单算子和整模步骤相同。
 
 | 要验证的问题 | 第一处修改 | 一起检查 |
 |---|---|---|
@@ -106,15 +158,3 @@ python3 -B "$p/stage.py" summarize "$out/summary.json" "$out/pairs.json"
 给新实验加一个未用的变体号，必要时增加一个编译族。相同内核配置也要确认 `policy`、`TRANSFER`、`shift_limits`、`FRONT` 等 Python 选择器返回的值。调整算法时独立更新数值合同和参考。更换 HIP 调度时保持输入与参考不动，同输入核对每个输出元素。保留单卡同轮 A/B，记录真实回退次数，训练用例与阶段验收输入分开。
 
 工作流在 `--compiled` 下只接受已编译库，在 `--verified` 下使用已对拍的库和证据。勿在两步中间换文件。编译失败先看 `build/pv_wave.log`，对拍看 `tail/op.json` 和 `replay/op.json`，整模看 `fixed/paired.json` 及 `fixed-receipt.json`，展开性能归因看 `profile.json`。区分固定输出轨迹的耗时和自然生成得分。二者都需要核实 4×8192 的输入分块与 127 次图重放。
-
-## 从工作流输出复核
-
-在研究分支**最新文档所在的单独工作树**执行下面的命令，给出上述 `out` 的绝对路径。这样即使候选提交比检查脚本更早也能验证。脚本读取原工作流目录及其编译产物，不改分支、不连设备、不追加数据。
-
-~~~bash
-python3 -B research/bw1000_pv/inspect_run.py "$out" --level pair
-python3 -B research/bw1000_pv/inspect_run.py "$out" --level tensors
-python3 -B research/bw1000_pv/inspect_run.py "$out" --level natural
-~~~
-
-第一步须已完成 `replay fixed` 及 `tail`，第二步增加图重放、数值对拍、因果、计数和额外六条输入的核对，第三步再检查四臂 384 条自然生成。只离线阅读提交数据则使用 [audit_bundle.py](audit_bundle.py)，不需要原服务器的私有实验目录。输出包含比例，示例 `same_l2 = 0.0001` 对应 0.01%。画图和正式置信区间均用 `stage.py summarize` 的配对结果。
