@@ -29,7 +29,7 @@ def trace(op):
         return [dict(name=x["name"],us=x["dur"]) for x in events if x.get("cat")=="kernel"]
 
 
-def run(directory,repeats):
+def run(directory,repeats,check_reuse=False):
     info=verify(directory)
     data=read(32768,47)
     q,k,v,pt,lens,off,ctx,scale=data
@@ -75,6 +75,26 @@ def run(directory,repeats):
     ops={"fp16_paged":arm(torch.half),"fp16_paged_no_meta":arm(torch.half,aot=False),
          "bf16_paged":arm(torch.bfloat16),"fp16_gather":arm(torch.half,gather=True),
          "bf16_gather":arm(torch.bfloat16,gather=True),"pv":candidate}
+    if check_reuse:
+        prior=read(16384,47)
+        oldv,oldtable=prior[2],prior[3]
+        first=pt[0,:128].long()
+        assert torch.equal(oldtable[0,:128],pt[0,:128])
+        for attr in ("codes","scales"):
+            assert torch.equal(getattr(oldv,attr).index_select(0,first),
+                               getattr(v,attr).index_select(0,first))
+        before=Workspace(prior,directory/"candidate.so",paths(directory)[1]/"candidate.so",
+                         info["variant"],info["block"],info["cols"])
+        before.calibrate()
+        cached=before.meta.clone()
+        reference=candidate().clone()
+        assert torch.equal(cached,ws.meta)
+        def reuse():
+            ws.q=quantize_prefill_qkv(q0,k0,v0,slots,k,v,rows=32,warps=8,head_major_v=True)
+            assert ws.q is not None
+            return ws.run(out,cached)
+        assert torch.equal(reuse(),reference)
+        ops["pv_reuse"]=reuse
     ref=ops["fp16_paged"]().clone()
     diffs={}
     for name,op in ops.items():
@@ -92,7 +112,7 @@ def run(directory,repeats):
     print(med,flush=True)
     # A separate traced iteration after timing, no graphs in the profiler.
     records={key:trace(fn) for key,fn in ops.items()}
-    return dict(gpu=os.environ["PV_GPU"],context=ctx,layer=47,**result,
+    return dict(gpu=os.environ["PV_GPU"],context=ctx,layer=47,meta_reuse_checked=check_reuse,**result,
                 speed={k:x/med["pv"] for k,x in med.items()},proof=info,
                 l2_vs_fp16_including_qkv=diffs,diagnostic_traces=records)
 
@@ -102,6 +122,7 @@ if __name__=="__main__":
     p.add_argument("directory",type=Path)
     p.add_argument("out",type=Path)
     p.add_argument("--repeats",type=int,default=41)
+    p.add_argument("--reuse",action="store_true",help="Also benchmark real reuse, with the full calibration arm retained")
     a=p.parse_args()
-    report=run(a.directory,a.repeats)
+    report=run(a.directory,a.repeats,a.reuse)
     a.out.write_text(json.dumps(report,indent=2,allow_nan=False))

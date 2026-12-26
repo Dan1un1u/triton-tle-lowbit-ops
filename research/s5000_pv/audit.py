@@ -40,7 +40,10 @@ def read(path):
                         assert sorted(pv["fp_used"].get(ctx,[])+pv["used"].get(ctx,[]))==list(range(48))
                 else:
                     assert not matched and "fp_hashes" not in pv
-        assert math.isclose(s["tpot_ms"],s["decode_s"]*1000/127)
+        if header.get("layer_audit"):
+            assert s["mode"]=="compare" and not ({"wall_s","tpot_ms","prefill_s","decode_s","correct"}&s.keys())
+        else:
+            assert math.isclose(s["tpot_ms"],s["decode_s"]*1000/127)
     return header,rows[header["warmup"]:]
 
 

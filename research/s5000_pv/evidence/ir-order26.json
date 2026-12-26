@@ -1,0 +1,138 @@
+{
+  "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-epi-g1x0": {
+    "sha256": "8364b8244566fcd0eb803da4c023b375291e49eafeb7ba84a998039db84cbe34",
+    "pv": "e4m3",
+    "wait_after_exponents": false,
+    "ir_lines": [
+      1143,
+      1144,
+      1149,
+      1150,
+      1151,
+      1253,
+      1266,
+      1289,
+      1302,
+      1317,
+      1583,
+      1588,
+      1595,
+      1600
+    ],
+    "sequence": [
+      "QK",
+      "commit",
+      "PV",
+      "commit",
+      "wait0",
+      "exp",
+      "exp",
+      "exp",
+      "exp",
+      "vote",
+      "pack",
+      "pack",
+      "pack",
+      "pack"
+    ]
+  },
+  "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-epi-g1x0": {
+    "sha256": "936736ff3b7222b5524890e776a6de6eb9a36e4e093ced5a01ff1afcd5144bb0",
+    "pv": "e4m3",
+    "wait_after_exponents": true,
+    "ir_lines": [
+      1101,
+      1102,
+      1107,
+      1108,
+      1109,
+      1203,
+      1216,
+      1239,
+      1252,
+      1267,
+      1268,
+      1534,
+      1539,
+      1546,
+      1551
+    ],
+    "sequence": [
+      "QK",
+      "commit",
+      "PV",
+      "commit",
+      "wait1",
+      "exp",
+      "exp",
+      "exp",
+      "exp",
+      "wait0",
+      "vote",
+      "pack",
+      "pack",
+      "pack",
+      "pack"
+    ]
+  },
+  "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp": {
+    "sha256": "76517bc528fa4b7d7841f6d9e8340e65df135d78caf57fb6c4386bf5bf9df33c",
+    "pv": "fmma",
+    "wait_after_exponents": true,
+    "ir_lines": [
+      1070,
+      1071,
+      1076,
+      1077,
+      1078,
+      1172,
+      1185,
+      1208,
+      1221,
+      1236,
+      1237
+    ],
+    "sequence": [
+      "QK",
+      "commit",
+      "PV",
+      "commit",
+      "wait1",
+      "exp",
+      "exp",
+      "exp",
+      "exp",
+      "wait0",
+      "vote"
+    ]
+  },
+  "fp-vendor-wide-floatpv-join-burstks-two-fold-binary": {
+    "sha256": "e3eca31f17c99293fa9e81d0f7046bfdcf31cee1756a29cd39e3ac102fcd36dc",
+    "pv": "fmma",
+    "wait_after_exponents": false,
+    "ir_lines": [
+      1109,
+      1110,
+      1115,
+      1116,
+      1117,
+      1219,
+      1232,
+      1255,
+      1268,
+      1283
+    ],
+    "sequence": [
+      "QK",
+      "commit",
+      "PV",
+      "commit",
+      "wait0",
+      "exp",
+      "exp",
+      "exp",
+      "exp",
+      "vote"
+    ]
+  }
+}

@@ -1,5 +1,6 @@
 """Audited natural generation, without any token substitution or profiling."""
 import argparse
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -100,6 +101,8 @@ def main():
     p.add_argument("--paired",action="store_true",help="ABBA on repeated natural-generation prompts")
     p.add_argument("--three-way",action="store_true",help="Rotate frozen, matched FP16 and mixed-precision arms")
     p.add_argument("--matched-only",action="store_true",help="Isolate the FP16 schedule on the full set without enabling FP8 PV")
+    p.add_argument("--layer-audit",action="store_true",help="Untimed comparisons on 48 fixed prompts. No task scores")
+    p.add_argument("--paired-protect",type=int,nargs="+",help="Also evaluate stricter protection on each prompt in ABBA order")
     p.add_argument("--scan",action="store_true",help="untimed full-layer numerical check, retaining frozen hidden states")
     p.add_argument("--protect",type=int,nargs="*",default=[])
     p.add_argument("--dev-scan",type=int,default=0,help="Extra held-out calibration requests, after timed pairs")
@@ -115,6 +118,14 @@ def main():
     if args.three_way:
         assert args.paired and Path("/guard-proof.json").is_file()
         assert (args.count-int(args.scan))%6==0
+    if args.layer_audit:
+        assert args.paired_protect and args.first==0 and args.count==384
+    if args.paired_protect:
+        assert TESTED and Path("/guard-proof.json").is_file()
+        assert not (args.trajectory_only or args.matched_only or args.paired or args.scan)
+        assert set(args.protect)<set(args.paired_protect)
+        assert args.paired_protect==sorted(set(args.paired_protect)) and all(0<=x<48 for x in args.paired_protect)
+        assert len(args.paired_protect)<48
     if args.protect:
         assert TESTED and args.protect==sorted(set(args.protect))
     assert all(0<=x<48 for x in args.protect)
@@ -130,6 +141,10 @@ def main():
         rows = [["trajectory", ids]] * args.count
     else:
         tok, rows = cases(Path("/tasks"), args.first, args.count)
+        if args.layer_audit:
+            from .layer_audit import select_indices
+            subset=select_indices([item[0] for item in rows])
+            rows=[rows[i] for i in subset]
     probes=[]
     if args.dev_scan:
         from transformers import AutoTokenizer
@@ -160,14 +175,29 @@ def main():
                 first=args.first, count=args.count, warmup=args.warmup, forced_tokens=0, profiler=False,
                 paired=args.paired, scan=args.scan, protected=args.protect, three_way=args.three_way,
                 dispatch=dispatch, vllm=__version__, torch=torch.__version__, triton=triton.__version__)
+    if args.layer_audit:
+        head.update(layer_audit=True,count=len(rows),indices=subset)
     if args.matched_only:
         head["matched_only"] = True
     print("FLAGOS_S5000_DISPATCH", json.dumps(head), flush=True)
-    with args.output.with_suffix(".jsonl").open("x") as stream:
-        def write(item):
-            print(json.dumps(item, allow_nan=False, separators=(",",":")), file=stream, flush=True)
-        write(head)
-        for idx in range(-args.warmup,len(rows)):
+    with ExitStack() as stack:
+        masks=[args.protect]
+        outputs=[args.output.with_suffix(".jsonl")]
+        if args.paired_protect:
+            masks.append(args.paired_protect)
+            outputs.append(args.output.parent/"guarded.jsonl")
+        streams=[stack.enter_context(path.open("x")) for path in outputs]
+        def write(item,slot=0):
+            print(json.dumps(item,allow_nan=False,separators=(",",":")),file=streams[slot],flush=True)
+        for slot,mask in enumerate(masks):
+            hdr=dict(head,protected=mask)
+            if len(masks)==2:
+                hdr.update(guard_pair=True,guard_slot=slot)
+            write(hdr,slot)
+        # Reset at each request and keep a full 32K prompt even on the second arm.
+        order=((i,j) for i in range(-args.warmup,len(rows))
+               for j in (range(len(masks)) if i%2==0 else reversed(range(len(masks)))))
+        for idx,slot in order:
             item = rows[idx] if idx>=0 else ["warmup", ids]
             mode="candidate" if TESTED else "frozen"
             if args.matched_only:
@@ -177,9 +207,9 @@ def main():
             if args.three_way:
                 seq=("frozen","matched","candidate","candidate","matched","frozen")
                 mode=seq[(idx-int(args.scan))%6] if idx>=0 else ("frozen","matched","candidate")[idx%3]
-            if args.scan and idx==0:
+            if args.layer_audit or (args.scan and idx==0):
                 mode="compare"
-            engine.collective_rpc("begin_natural_s5000", timeout=60,args=(mode,args.protect))
+            engine.collective_rpc("begin_natural_s5000", timeout=60,args=(mode,masks[slot]))
             t = time.monotonic()
             response, = engine.generate([{"prompt_token_ids":item[1]}], sampler, use_tqdm=False)
             wall = time.monotonic()-t
@@ -199,12 +229,22 @@ def main():
             assert m and not m.is_corrupted and m.scheduled_ts > 0
             pf, de = m.first_token_ts-m.scheduled_ts, m.last_token_ts-m.first_token_ts
             assert min(pf, de, wall)>0
-            score = grade(tok, item, gen) if tok and idx>=0 else {}
+            score = grade(tok, item, gen) if tok and idx>=0 and not args.layer_audit else {}
             sample = dict(mode=mode,index=args.first+idx if idx>=0 else idx, domain=item[0], prefill_s=pf, decode_s=de,
                           wall_s=wall, tpot_ms=1000*de/127, input_hash=token_hash(item[1]),
                           output_hash=token_hash(gen), worker=audit, **score)
-            write(sample)
-            print("sample", idx, mode, pf, de, wall, flush=True)
+            if args.layer_audit:
+                sample["index"]=subset[idx] if idx>=0 else idx
+                # Deliberately withhold times from instrumented comparisons.
+                for k in ("wall_s","tpot_ms","prefill_s","decode_s"):
+                    del sample[k]
+            if len(masks)==2:
+                sample["pair_position"]=slot^(idx%2)
+            write(sample,slot)
+            if args.layer_audit:
+                print("layer_audit",idx,slot,flush=True)
+            else:
+                print("sample", idx, "guarded" if slot else mode, pf, de, wall, flush=True)
         if probes:
             with (args.output.parent/"scan.jsonl").open("x") as log:
                 for seq in probes:
@@ -237,7 +277,8 @@ def main():
             check(audit,args.arm)
             assert response.finished and not response.num_cached_tokens and len(response.outputs[0].token_ids)==128
             (args.output.parent/"trace-audit.json").write_text(json.dumps(audit,indent=2,allow_nan=False))
-        write(dict(completed=True, count=len(rows)))
+        for slot in range(len(masks)):
+            write(dict(completed=True,count=len(rows)),slot)
         print("FLAGOS_S5000_RESULT", len(rows), flush=True)
 
 

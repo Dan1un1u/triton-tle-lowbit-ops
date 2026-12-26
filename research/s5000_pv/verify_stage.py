@@ -48,33 +48,61 @@ def linked(timed,study,op,post,test_pv,test_fp,cpu_e,cpu_g,postrefs,reference_bu
         decode_graph_replays=sum(r["worker"]["graph_replays"] for r in rows))
 
 
-def verify(e):
+def verify(e,version=17):
+    assert version in (17,26)
+    tag=str(version)
+    meta=e/f"fresh{tag}-meta"
     def first(folder):
         ref,=folder.glob("*.32heads.json")
         return doc(ref)
     def sha(p):
         return hashlib.sha256(p.read_bytes()).hexdigest()
-    selected=doc(e/"mdl17-summary.json")["header"]["dispatch"]["pv"]
-    for entry,key,clean in [(selected,"v17","pv"),(selected["guard"],"float17","fp")]:
+    study=doc(e/f"mdl{tag}-summary.json")
+    selected=study["header"]["dispatch"]["pv"]
+    for entry,key,clean in [(selected,"v"+tag,"pv"),(selected["guard"],"float"+tag,"fp")]:
         assert sha(e/(key+".json"))==entry["trial_sha256"]
         assert sha(next((e/(key+"raw")).glob("*.32heads.json")))==entry["cpu_sha256"]
-        other=doc(e/("fresh17-meta/"+clean+".json"))
+        other=doc(meta/(clean+".json"))
         for field in ("variant","output_sha256","original","builds","pytorch_l2","elements"):
             assert other[field]==entry[field],(field,clean)
-    stamp=doc(e/"raw17-output.json")
-    assert len(stamp["refs"])==3 and sha(e/"raw17.json")==stamp["timing_sha256"]
+    stamp=doc(e/f"raw{tag}-output.json")
+    assert len(stamp["refs"])==3 and sha(e/f"raw{tag}.json")==stamp["timing_sha256"]
     for path,record in stamp["refs"].items():
-        ref=e/"raw17raw"/path
+        ref=e/f"raw{tag}raw"/path
         assert record["ref_sha256"]==sha(ref)
         obj=doc(ref)
         entry=selected["guard"] if obj["name"].startswith("fp-") else selected
         assert obj["output_sha256"]==record["output_sha256"]
         assert record["hashes"]==[v["candidate.so"] for v in entry["builds"]]
-    return linked(e/"nat17.jsonl.gz",doc(e/"mdl17-summary.json"),doc(e/"ab17.json"),
-                 doc(e/"raw17.json"),doc(e/"v17.json"),doc(e/"float17.json"),
-                 first(e/"v17raw"),first(e/"float17raw"),
-                 [first(e/"raw17raw")]+[doc(x) for x in (e/"raw17raw/writer").glob("*.32heads.json")],
-                 doc(e/"fresh17-meta/builds.json"))
+    root=e/f"raw{tag}raw"
+    timed=e/f"nat{tag}.jsonl.gz"
+    info=linked(timed,study,doc(e/f"ab{tag}.json"),
+                 doc(e/f"raw{tag}.json"),doc(e/f"v{tag}.json"),doc(e/f"float{tag}.json"),
+                 first(e/f"v{tag}raw"),first(e/f"float{tag}raw"),
+                 [first(root)]+[doc(x) for x in (root/"writer").glob("*.32heads.json")],
+                 doc(meta/"builds.json"))
+    if version==26:
+        # Ensure the new schedule was also measured as a true all-FP16
+        # control, with the same projection implementation and model.
+        h,requests=read(timed)
+        hc,checks=read(e/"natmatched26.jsonl.gz")
+        assert len(checks)==len(requests)==384 and hc["matched_only"]
+        assert hc["dispatch"]["pv"]==h["dispatch"]["pv"]
+        assert all(hc[k]==h[k] for k in ("options","gpu","vllm","torch","triton"))
+        assert all(r["mode"]=="matched" and r["input_hash"]==p["input_hash"]
+                   for r,p in zip(checks,requests))
+        info["matched_requests"]=len(checks)
+        info["matched_fp_calls"]=sum(sum(map(len,r["worker"]["pv"]["fp_used"].values())) for r in checks)
+        assert info["matched_fp_calls"]==192*384
+        for name in (selected["variant"],selected["guard"]["variant"]):
+            ir=doc(e/"ir26"/(name+".json"))
+            assert ir["sha256"] in info["hashes"]
+            assert any("smma.m32n64k128" in k for k in ir["ir_calls"])
+            product="e4m3" if name==selected["variant"] else "fmma"
+            assert any(product+".m32n128k64" in k for k in ir["ir_calls"])
+        info["unchanged_vs17"]=sum(
+            a["output_hash"]==b["output_hash"] for a,b in zip(requests,read(e/"nat17.jsonl.gz")[1]))
+    return info
 
 
 def repeat(controls,study):
@@ -99,11 +127,12 @@ if __name__=="__main__":
     assert __debug__
     p=argparse.ArgumentParser()
     p.add_argument("--evidence",type=Path,default=Path(__file__).with_name("evidence"))
+    p.add_argument("--version",choices=(17,26),type=int,default=17)
     p.add_argument("--control",type=Path)
     p.add_argument("--study",type=Path)
     p.add_argument("--out",type=Path)
     a=p.parse_args()
-    obj=repeat(a.control,a.study) if a.control else verify(a.evidence)
+    obj=repeat(a.control,a.study) if a.control else verify(a.evidence,a.version)
     print(json.dumps(obj,indent=2))
     if a.out:
         a.out.write_bytes((json.dumps(obj,indent=2,allow_nan=False)+"\n").encode())

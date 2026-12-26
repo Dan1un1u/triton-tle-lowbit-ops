@@ -24,6 +24,12 @@ esac
 et=epi14-g1x0
 gt=fp14-g0x0
 protect=(0 4 14 22 23 24 25)
+conservative() {
+    local mask
+    mask=$(python3 -B "$p/protection.py")
+    read -ra guarded <<<"$mask"
+    [[ "${#guarded[@]}" -eq 22 ]]
+}
 unset S5000_ATTENTION_FROM S5000_GUARD_FROM PV_FIXTURES
 
 board() {
@@ -87,12 +93,22 @@ op)
     ;;
 study)
     candidate
-    model w8a8 study --paired --three-way --trajectory-only --scan --dev-scan 12 \
+    model w8a8 study --paired --three-way --trajectory-only --scan --dev-scan "${PV_DEV_SCAN:-24}" \
         --record-projection 0 23 26 47 --after-trace --warmup 6 --count 37 --protect "${protect[@]}"
     d="$root/reports/$stem-study"
     python3 -B "$p/audit.py" "$d/requests.jsonl" "$w/study.json"
     python3 -B "$p/inspect_scan.py" "$d/requests.jsonl" "$d/scan.jsonl" "$w/study-scan.json"
     python3 -B "$p/pv_profile.py" "$d" "$w/study-trace.json"
+    ;;
+study-guarded)
+    candidate
+    conservative
+    model w8a8 study-guarded --paired --three-way --trajectory-only --scan --dev-scan "${PV_DEV_SCAN:-24}" \
+        --after-trace --warmup 6 --count 37 --protect "${guarded[@]}"
+    d="$root/reports/$stem-study-guarded"
+    python3 -B "$p/audit.py" "$d/requests.jsonl" "$w/guarded.json"
+    python3 -B "$p/inspect_scan.py" "$d/requests.jsonl" "$d/scan.jsonl" "$w/guarded-scan.json"
+    python3 -B "$p/pv_profile.py" "$d" "$w/guarded-trace.json"
     ;;
 projected)
     projected
@@ -112,7 +128,7 @@ ranges)
     ;;
 routes)
     projected
-    single vendor_routes.py "/work/kernels/$e" /work/routes.json --repeats 41
+    single vendor_routes.py "/work/kernels/$e" /work/routes.json --reuse --repeats 57
     ;;
 clocks)
     bash "$p/build.sh" "$w/probes" "$e-jointclock" "$e-serial-clock"
@@ -135,6 +151,18 @@ eval-matched)
     candidate
     model w8a8 eval-matched --warmup 3 --count 384 --matched-only --protect "${protect[@]}"
     ;;
+eval-layers)
+    candidate
+    conservative
+    model w8a8 eval-layers --warmup 1 --count 384 --layer-audit --protect "${protect[@]}" --paired-protect "${guarded[@]}"
+    d="$root/reports/$stem-eval-layers"
+    python3 -B "$p/layer_audit.py" "$d/requests.jsonl" "$d/guarded.jsonl" "$w/layers.json"
+    ;;
+eval-pair)
+    candidate
+    conservative
+    model w8a8 eval-pv --warmup 3 --count 384 --protect "${protect[@]}" --paired-protect "${guarded[@]}"
+    ;;
 eval-pv)
     candidate
     model w8a8 eval-pv --warmup 3 --count 384 --protect "${protect[@]}"
@@ -143,6 +171,9 @@ stats)
     tag
     d="$root/reports/$stem-eval"
     extra=()
+    if test -f "$d-pv/guarded.jsonl"; then
+        extra+=(--guarded "$d-pv/guarded.jsonl")
+    fi
     if test -f "$d-matched/requests.jsonl"; then
         extra+=(--matched "$d-matched/requests.jsonl")
     fi
@@ -150,6 +181,6 @@ stats)
         --pv "$d-pv/requests.jsonl" --out "$w/stage.json"
     ;;
 *)
-    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | projected | reference-post | ranges | routes | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | eval-pv | stats'
+    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | study-guarded | projected | reference-post | ranges | routes | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | eval-layers | eval-pair | eval-pv | stats'
     exit 2
 esac
