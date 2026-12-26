@@ -198,6 +198,9 @@ def mixed_reference(state, *, integer_dots=False, observer=None):
                     prediction[selected]=r
                     f[selected]=r
             if observer is not None:
+                if hasattr(observer,"probabilities"):
+                    observer.probabilities(raw,ascale,ks[h][None,:],center[idx,None],causal,
+                                           g,visible,vv,selected if expected else None)
                 observer.finish(f,prediction,mass,f_mass,pairs)
             surviving+=int(pairs.sum())
             pred=prediction.bfloat16().float().view(8,64,128)

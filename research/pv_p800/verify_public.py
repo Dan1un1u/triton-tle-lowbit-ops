@@ -340,6 +340,10 @@ def check_panels(folder, ledger):
         assert len(page["records"]) in (24,96)
         assert [x["meta"] for x in page["records"]]==expected_inputs(ledger,len(page["records"])//6)
         match(layout_stats(page["records"]),page["summary"])
+    path=folder/"cycles.json"
+    if path.is_file():
+        from cycle_score import verify as check_cycles
+        check_cycles(read(path),read(folder/"row_freedom.json"))
     path=folder/"omission.json"
     if path.is_file():
         from omission_score import evaluate as omission_summary
@@ -352,6 +356,21 @@ def check_panels(folder, ledger):
             item=proof["results"][key]
             assert item["source"]==group["audit"] and item["input_hash"]==group["input_hash"]
         match(omission_summary(data),data["summary"])
+    path=folder/"softmax.json"
+    if path.is_file():
+        from softmax_score import evaluate as score_softmax
+        data=read(path)
+        original=read(folder/"omission.json")
+        assert all(data[k]==original[k] for k in ("board","binary","source","config"))
+        assert set(data["domains"])==set(original["domains"])
+        for key,group in data["domains"].items():
+            paired=original["domains"][key]
+            assert paired["audit"]==group["audit"] and paired["input_hash"]==group["input_hash"]
+            assert len(group["records"])==len(paired["records"])
+            for row,base in zip(group["records"],paired["records"]):
+                assert all(row[k]==base[k] for k in ("index","source","pairs","checked"))
+                assert all(abs(row[k]-base[k])<1.e-7 for k in ("l2","algorithm_l2"))
+        match(score_softmax(data),data["summary"])
     for experiment in ("drain_cross","joint_cross"):
         joint=experiment=="joint_cross"
         path=folder/(experiment+".json")

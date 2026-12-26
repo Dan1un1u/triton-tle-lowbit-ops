@@ -13,6 +13,9 @@ with patch.object(sys,"path",[str(LAB),*sys.path]):
     import guard_intervals as events
     import refit_compare
     import omission_score as omit
+    import softmax_score as soft
+    import scale_cycles as cycles
+    import cycle_score as cycle_readback
     import prefix_balance as prefix
     import recovery_fit as recovery
     import numpy as np
@@ -20,6 +23,68 @@ with patch.object(sys,"path",[str(LAB),*sys.path]):
     from layout_report import compute as layout_audit
     import group_sensitivity as risks
     from dev_pair import check as compare_clipping
+
+
+class CycleCertificate(unittest.TestCase):
+    def test_rectangles_alone_can_miss_a_constraint(self):
+        # Three rows, three panels, intrarow peak ratios of 512. No 2x2
+        # rectangle in the positive support has all four entries.
+        peak=np.array([[512.,0.,1.],[1.,512.,0.],[0.,1.,512.]])
+        answer=cycles.fit(peak,peak>0)
+        self.assertEqual(answer["rectangle"],0.)
+        self.assertEqual(answer["length"],3)
+        self.assertEqual(answer["upper"],9.)
+        proof=cycles.certificate(peak,peak>0,answer)
+        cert=dict(category="long",mean=9.,rectangle=0.,edges=proof)
+        cycle_readback.check_proof(cert)
+        with self.assertRaises(AssertionError):
+            cycle_readback.check_proof(dict(cert,edges=proof[:-1]))
+        required=peak>0
+        required[0,2]=False
+        self.assertLess(cycles.fit(peak,required)["upper"],cycles.CAP)
+
+    def test_compare_to_every_simple_cycle_on_small_graphs(self):
+        from itertools import permutations
+        rng=np.random.default_rng(736)
+        for count in range(1,6):
+            for _ in range(26):
+                peak=2.**rng.uniform(-20.,15.,(count,12))
+                peak[rng.random(peak.shape)<rng.uniform()]=0.
+                required=(peak>0)&(rng.random(peak.shape)>rng.uniform())
+                ans=cycles.fit(peak,required)
+                graph=ans["edge"]
+                direct=max(sum(graph[i,j] for i,j in zip(c,c[1:]+c[:1]))/k
+                           for k in range(1,count+1) for c in permutations(range(count),k))
+                self.assertAlmostEqual(direct,ans["lower"])
+                scaled=peak*np.exp2(ans["exponents"])
+                self.assertLessEqual(scaled.max(),1.+1.e-10)
+                self.assertTrue((scaled[required]>=2.**(-direct)-1.e-10).all())
+
+    def test_boundary_and_nonfinite(self):
+        self.assertEqual(cycles.fit(np.zeros((3,6)),np.zeros((3,6),bool))["upper"],0.)
+        for v in (-1.,0.,np.nan,np.inf):
+            with self.assertRaises(AssertionError):
+                cycles.fit(np.array([[v]]),np.ones((1,1),bool))
+        p=np.array([[1.,254.],[254.,1.]])
+        self.assertAlmostEqual(cycles.fit(p,p>0)["lower"],cycles.CAP)
+
+
+class SoftmaxControls(unittest.TestCase):
+    def test_keep_correlated_changes_and_one_reference(self):
+        # Scaling and PV offsets have opposite signs. Energies alone
+        # would incorrectly report a 1.25% error instead of 0.25%.
+        d=np.array([0.,.010,0.,-.0075,0.,.001])
+        row=dict(gram=np.outer(d,d).tolist(),energy=[1.,1.01**2,.0025**2],
+                 checked=32*8192*128,repaired=1,invalid_wide=0,algorithm_l2=.0075/1.01,
+                 source="test",l2=0.)
+        score=soft.aggregate([row])
+        self.assertAlmostEqual(score["partial"]["pv"]["pooled"],.0025)
+        self.assertAlmostEqual(score["pieces"]["pv"]["pooled"],.0075)
+        self.assertAlmostEqual(score["pv_same_contract"]["pooled"],.0075/1.01)
+        self.assertEqual(score["improved_with_pv"],1)
+        self.assertIsNone(soft.aggregate([dict(row,invalid_wide=1)])["wide"])
+        with self.assertRaises(AssertionError):
+            soft.aggregate([dict(row,gram=np.diag(d*d).tolist())])
 
 
 class GuardIntervals(unittest.TestCase):

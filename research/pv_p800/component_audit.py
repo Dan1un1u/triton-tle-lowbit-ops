@@ -23,6 +23,7 @@ HARNESS=HERE.parents[1]/"benchmarks/kunlun_p800/harness"
 def main():
     ap=ArgumentParser()
     ap.add_argument("root",type=Path)
+    ap.add_argument("--softmax",action="store_true",help="Hold Q/K/V fixed and measure error vs stable FP32 Softmax")
     ap.add_argument("--omit",action="store_true",help="Negative controls on the exact mixed PV windows")
     ap.add_argument("--cast",action="store_true",help="Check FP32 and BF16 P exposure on a 127 capture")
     ap.add_argument("--threads",type=int,default=4)
@@ -32,8 +33,10 @@ def main():
     assert 0<args.workers<=96 and args.parallel>0 and args.threads>0 and __debug__
     root=args.root.resolve(strict=True)
     trial=root/"run"
-    assert not (args.cast and args.omit)
+    assert sum((args.cast,args.omit,args.softmax))<=1
     tag="pv-omit" if args.omit else ("pv-cast2" if args.cast else "pv-components")
+    if args.softmax:
+        tag="pv-softmax"
     dest=trial/tag
     dest.mkdir(exist_ok=True)
     assert dest.resolve().parent==trial
@@ -44,6 +47,8 @@ def main():
     scripts=[HARNESS/"pv_mixed_reference.py",HERE/"pv_components.py"]
     if args.omit:
         scripts.append(HERE/"pv_omission.py")
+    if args.softmax:
+        scripts.append(HERE/"pv_softmax.py")
     for script in scripts:
         p=dest/script.name
         if not p.exists():
@@ -62,6 +67,8 @@ def main():
             cmd.append("--cast")
         if args.omit:
             cmd.append("--omit")
+        if args.softmax:
+            cmd.append("--softmax")
         print("Starting",name,flush=True)
         with logfile.open("a") as out:
             subprocess.run(cmd,stdout=out,stderr=subprocess.STDOUT,check=True,

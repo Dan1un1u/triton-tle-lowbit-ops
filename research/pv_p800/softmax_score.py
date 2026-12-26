@@ -1,0 +1,79 @@
+"""Evaluate a nested precision comparison, given the same integer QK and V."""
+from argparse import ArgumentParser
+import json
+from pathlib import Path
+
+import numpy as np
+
+from omission_score import analyze
+from qa_summary import TASKS
+
+AXES=["store","scale16","ew16","pv","output","ew32_control"]
+
+
+def aggregate(rows):
+    assert rows
+    m=np.asarray([r["gram"] for r in rows],dtype=float)
+    den=np.asarray([r["energy"] for r in rows],dtype=float)
+    assert m.shape==(len(rows),len(AXES),len(AXES)) and den.shape==(len(rows),3)
+    assert np.isfinite(den).all() and (den[:,:2]>0.).all()
+    assert np.isfinite(m).all() and np.allclose(m,m.swapaxes(1,2))
+    assert (np.linalg.eigvalsh(m)[:,0]>=-1.e-10*den[:,0]).all()
+    assert np.allclose(m[:,:5,:5].sum((1,2)),den[:,2],atol=1.e-14,rtol=1.e-8)
+    assert np.allclose(m[:,3,3],den[:,1]*np.square([r["algorithm_l2"] for r in rows]),
+                       atol=1.e-13,rtol=1.e-5)
+    assert all(0<=r["l2"]<.01 and r["checked"]==8192*32*128 for r in rows)
+    assert all(0<=r["repaired"]<=8192*32 and 0<=r["invalid_wide"]<=8192*32-r["repaired"] for r in rows)
+
+    def distribution(loss,norm=den[:,0]):
+        assert np.all(loss>=-1.e-10*norm)
+        loss=np.maximum(0.,loss)
+        rel=np.sqrt(loss/norm)
+        j=int(np.argmax(rel))
+        return dict(pooled=float(np.sqrt(loss.sum()/norm.sum())),maximum=float(rel[j]),
+                    failures=int((rel>=.01).sum()),worst=rows[j]["source"])
+
+    bad=sum(r["invalid_wide"] for r in rows)
+    partial={name:distribution(m[:,:i+1,:i+1].sum((1,2))) for i,name in enumerate(AXES[:5])}
+    pieces={name:distribution(m[:,i,i]) for i,name in enumerate(AXES[:5])}
+    # One reference energy for the above comparisons. Reconstruct the
+    # established PV-vs-EW metric with its own denominator separately.
+    pv_same_contract=distribution(m[:,3,3],den[:,1])
+    dot=m[:,:3,3].sum(1)
+    exposed=m[:,3,3]>0.
+    before=m[:,:3,:3].sum((1,2))
+    after=m[:,:4,:4].sum((1,2))
+    assert np.allclose(after,before+2*dot+m[:,3,3])
+    return dict(layers=len(rows),active=int(exposed.sum()),repaired=sum(r["repaired"] for r in rows),
+                invalid_wide=bad,partial=partial,pieces=pieces,pv_same_contract=pv_same_contract,
+                wide=None if bad else distribution(m[:,5,5]),
+                improved_with_pv=int(np.count_nonzero(exposed & (after<before))),
+                sum_error_energy_ratio=float((after.sum()-before.sum())/den[:,0].sum()),
+                cross_energy_ratio=float(2*dot.sum()/den[:,0].sum()))
+
+
+def evaluate(report):
+    assert set(report["domains"])==TASKS and report["basis"]==AXES
+    fields={}
+    combined=[]
+    for name,domain in report["domains"].items():
+        rows=domain["records"]
+        assert [r["index"] for r in rows]==list(range(96,192))
+        fields[name]=aggregate(rows)
+        combined.extend(rows)
+    assert len({r["source"] for r in combined})==len(combined)
+    return {**fields,"all":aggregate(combined)}
+
+
+if __name__=="__main__":
+    if not __debug__:
+        raise SystemExit("Assertions are required")
+    parser=ArgumentParser(description=__doc__)
+    parser.add_argument("root",type=Path)
+    parser.add_argument("out",type=Path)
+    args=parser.parse_args()
+    result=analyze(args.root,methods=AXES,subdir="pv-softmax",script="pv_softmax.py",evaluate_rows=evaluate)
+    args.out.write_bytes((json.dumps(result,separators=(",",":"),allow_nan=False)+"\n").encode())
+    group=result["summary"]["all"]
+    print({k:(v["pooled"],v["maximum"],v["failures"]) for k,v in group["partial"].items()})
+    print("wide",group["wide"],"repairs",group["repaired"])

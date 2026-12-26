@@ -967,6 +967,67 @@ def omission():
     f.save("omission")
 
 
+def cycles():
+    import math
+    report=evidence("cycles")["domains"]
+    data=[report[k]["summary"] for k in ("base","repeat","tables")]
+    labels=("热身输入","重复文本","交替表格")
+    colors=(BLUE,GOLD,TEAL)
+    f=Figure(1136)
+    f.header("P800    /    14    /    查询行与键面板的联合尺度",
+             "即使允许免费调整行倍率，也不能保住所有正权重段",
+             "每组 64 行 × 24 个历史面板，每面板 640 个键。只问该行在一个面板中能否至少保留一个非零码，禁止正码超过 127。")
+    f.rect(32,188,824,778,"white",16)
+    f.rect(876,188,812,778,"white",16)
+    f.tag(62,233,"A    必然丢失至少一段的行组占比")
+    f.text(62,279,"只要求保住占整行概率达到阈值的正段，阈值越高约束越少。",20,MUTED,limit=760)
+    f.tag(902,233,"B    用解出的倍率做 PV，输出误差还剩多少")
+    f.text(902,279,"96 个长段层次的合并相对 L2，给倍率恢复和先验信息零成本。",20,MUTED,limit=760)
+    for i,label in enumerate(labels):
+        f.legend(84+247*i,336,colors[i],label)
+    for j in (0,5,10,15,20,25):
+        y=836-j*17.
+        f.line(142,y,797,y)
+        f.text(126,y,f"{j}%",18,MUTED,anchor="rm")
+    for k,lab in enumerate(("全部","0.00001%","0.001%","0.01%","0.1%","1%")):
+        f.text(158+k*124,873,lab,17,MUTED,anchor="mm")
+    for i,d in enumerate(data):
+        prev=None
+        for k,g in enumerate(d["conditions"]):
+            x=158+124*k
+            pct=100*g["impossible"]/d["banks"]
+            y=836-pct*17.
+            if prev:
+                f.line(*prev,x,y,colors[i],4)
+            f.point(x,y,colors[i],6)
+            if k in (0,3) and (i!=1 or k==0):
+                tx=x+9 if k==0 else x+(42 if i==2 else -6)
+                f.text(tx,y-24,f"{pct:.2f}%",20,colors[i],True,"mm")
+            prev=x,y
+    f.text(445,928,"行段概率阈值",20,MUTED,anchor="mm")
+    f.legend(909,337,GRAY,"逐面板")
+    f.legend(1092,337,BLUE,"要求全部正段")
+    f.legend(1350,337,TEAL,"要求概率 ≥ 0.01%")
+    x=1096
+    for k in (0,2,4,6,8):
+        x0=x+55*k
+        f.line(x0,395,x0,863)
+        f.text(x0,900,f"{k}%",18,MUTED,anchor="mm")
+    f.line(x+55,395,x+55,870,ORANGE,2)
+    f.text(x+55,928,"1% 参考线",18,ORANGE,anchor="mm")
+    for j,d in enumerate(data):
+        y=408+j*160
+        f.text(908,y+56,labels[j],23,INK,True)
+        f.text(908,y+93,f'{d["banks"]:,} 组',18,MUTED)
+        for i,(k,c) in enumerate(zip(("normal","minimax","focus"),(GRAY,BLUE,TEAL))):
+            pct=d["numerical"][k]["energy_l2"]*100.
+            f.rect(x,y+42*i,55*pct,28,c,4)
+            f.text(x+55*pct+9,y+42*i+14,f"{pct:.3f}%",19,c,True)
+    f.text(50,1017,"不同目标需要分开看。A 核验给定行与面板共享规则时的可表示性。B 恢复原 V 码、舍入和同码分母，评估输出。",22,MUTED,limit=1610)
+    f.text(50,1065,f"最小所需跨度由最大环均值给出，无截峰的 P127 可用跨度小于 {math.log2(254):.5f} 位。B 中的数值不构成 L2 的理论下界。",22,MUTED,limit=1610)
+    f.save("cycles")
+
+
 if __name__=="__main__":
     mechanism()
     pressure()
@@ -981,3 +1042,4 @@ if __name__=="__main__":
     windows()
     readback()
     omission()
+    cycles()

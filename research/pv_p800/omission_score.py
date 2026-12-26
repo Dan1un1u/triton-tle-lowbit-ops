@@ -88,14 +88,14 @@ def evaluate(report):
     return {**groups,"all":aggregate(combined)}
 
 
-def analyze(root):
+def analyze(root, *, methods=METHODS, subdir='pv-omit', script='pv_omission.py', evaluate_rows=evaluate):
     meta=read(root/"untimed.json")
     raw=root/"run/results/spot.json"
     items=validate(raw,meta["binary"],meta["board"])
-    path=root/"run/pv-omit"
+    path=root/"run"/subdir
     ref=digest(path/"pv_mixed_reference.py")
-    summary=dict(board=meta["board"],binary=meta["binary"],basis=METHODS,
-                 source=digest(raw),reference=ref,observer=digest(path/"pv_omission.py"),domains={})
+    summary=dict(board=meta["board"],binary=meta["binary"],basis=methods,
+                 source=digest(raw),reference=ref,observer=digest(path/script),domains={})
     configs=set()
     for t in sorted(TASKS):
         proof=root/f"qa-{t}.json"
@@ -105,7 +105,7 @@ def analyze(root):
         files=sorted(path.glob(t+"-*-of-*.json"))
         for file in files:
             arm=read(file)
-            assert arm["input"]=="qa-audit-"+t and arm["basis"]==METHODS and arm["reference"]==ref
+            assert arm["input"]=="qa-audit-"+t and arm["basis"]==methods and arm["reference"]==ref
             configs.add(arm["config"])
             for key,row in arm["rows"].items():
                 base=original["rows"][key]
@@ -121,7 +121,7 @@ def analyze(root):
                                     measurements={f.name:digest(f) for f in files})
     assert len(configs)==1
     summary["config"]=next(iter(configs))
-    summary["summary"]=evaluate(summary)
+    summary["summary"]=evaluate_rows(summary)
     return summary
 
 
