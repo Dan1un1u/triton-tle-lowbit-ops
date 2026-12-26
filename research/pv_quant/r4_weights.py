@@ -82,11 +82,15 @@ def main():
                 w = torch.stack(part)
                 assert w.shape == (8, 2048, 768) and w.dtype == torch.bfloat16
                 sha.update(w.view(torch.uint8).numpy().tobytes())
-                codes, scale = quantize_pair(w, args.rotation)
+                # Match the study: plain RTN was built on CPU. Rotated scales
+                # and rounding were computed on BI-V150, where division by
+                # seven can move half-way cases by one floating-point ULP.
+                shard_input = w if args.rotation == "plain" else w.cuda()
+                codes, scale = quantize_pair(shard_input, args.rotation)
                 assert torch.isfinite(scale).all()
                 for rank, q in enumerate(codes):
-                    packed[rank].append(pack(q))
-                scales.append(scale)
+                    packed[rank].append(pack(q).cpu())
+                scales.append(scale.cpu())
             for rank in range(2):
                 torch.save(
                     dict(
