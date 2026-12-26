@@ -1,0 +1,31 @@
+{
+  "binary": "20769efeb477ba7f66f115b69aa59b0c453eccab5f995462927a435e3d61fe60",
+  "stage": "18aa7c45941c0433bb355181211a112789599788bdfbe292331d8652d3b6ad15",
+  "variant": 1099,
+  "tests": [
+    {
+      "layer": 2,
+      "keys": 8192,
+      "graph_replays": 3,
+      "rescued_waves": 1,
+      "tokens": 1,
+      "rows": [
+        {
+          "token": 0,
+          "kv_head": 2,
+          "log2_mass_min": -63.946617126464844,
+          "log2_mass_max": 31.58717155456543,
+          "unsafe_v": false,
+          "old_l2": 0.0,
+          "effective_l2": 0.0,
+          "ideal_l2": 0.0005933485835423091
+        }
+      ],
+      "before_l2": 0.00028210279028557586,
+      "masked_l2": 0.0,
+      "effective_l2": 0.00028210279028557586,
+      "elements": 33554432
+    }
+  ],
+  "verified": true
+}

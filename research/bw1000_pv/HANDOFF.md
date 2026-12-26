@@ -145,7 +145,11 @@ run_bw1000 controls natural pack --cases "$cases"
 python3 -B "$p/inspect_run.py" "$out" --level natural
 python3 -B "$p/guard_cost.py" "$out/pairs.json" "$out/guards.json" \
     --collect "$out/pv/requests.json" > "$out/guard-summary.json"
-python3 -B "$p/stage.py" summarize "$out/summary.json" "$out/pairs.json"
+if python3 -c 'import numpy' >/dev/null 2>&1; then
+    python3 -B "$p/stage.py" summarize "$out/summary.json" "$out/pairs.json"
+else
+    python3 -B "$p/offline.py" summarize "$out/pairs.json" "$out/summary.json"
+fi
 ~~~
 
 `controls` 各自载入官方 AITER BF16、原生 W8A8、冻结浮点 PV。最后一个模型由 `natural` 载入，使用与 `replay` 同一份已验证的库。第二张卡的独立重复实验换新目录，先跑 `natural`，再跑 `controls pack`。同一卡的四份记录必须都有 384 个不同输入，配对按输入摘要一一对应。用贪心自然生成，忽略提前 EOS、固定长度 128，无既定输出序列。
@@ -157,6 +161,13 @@ python3 -B "$p/audit_bundle.py" --release "$release" --level all
 python3 -B "$p/review.py" --subset original schedule "$release"
 # 复核全部已收录的版本、逐题与逐层记录
 python3 -B "$p/review.py"
+~~~
+
+实测主机 Python 缺少 NumPy。可直接运行下列备用命令，不在共享系统安装依赖。它使用现有镜像做 CPU 校验，按工具工作树的 Git HEAD 新建临时快照，执行后自动清理。只有已提交版本进入快照。原有 Git 配置、工作区、权重、加速卡和网络均不挂载。`summarize` 只用标准输入传递脱敏的四组配对结果。
+
+~~~bash
+python3 -B "$p/offline.py" review --subset original schedule "$release"
+python3 -B "$p/offline.py" review
 ~~~
 
 独立复测只跑了四组自然请求、`build tail replay` 且已有 `pack` 时，可用 `python3 -B "$p/inspect_run.py" "$out" --level panel` 单独复核这一组。若对照臂来自这张卡的同一批实验，附加 `--controls "$other/bf16" "$other/native" "$other/frozen"`，顺序固定。检查器会从各自运行目录重读模型调度、物理设备、容器镜像、源文件和输入摘要，并逐项核对配对文件。它不替代固定轨迹与全层检查。
