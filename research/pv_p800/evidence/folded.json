@@ -1,0 +1,268 @@
+{
+  "board": "16dbaad9188e",
+  "binaries": {
+    "pinned": "d7022af7b6166cb1ec7d3f99f42dd3ef1e5423756f3beead6dcc2bfd1b925d68",
+    "stationary": "3b2d46b98953062dfb12a0a1b28558374e8b4efa1ac38131c6673914c587e6e6"
+  },
+  "source": {
+    "memo": "df0852da16c96e48588f0bc289867600297c96dc840d207fc418449a2ec66b03",
+    "bilingual": "3ffec75f3f57221a43f54cc90b22b1a229780146346fe100dd30d5600c99057c",
+    "citations": "bb884b2f42400e793e499be9afe0140c0b83f570e20fbec11b719325184d2bb6"
+  },
+  "table": "a2cf0c9d9412bc332bffd49e032f70e9e2c39d9aed3a69310ae1db83ba91b18a",
+  "contexts": [
+    32768
+  ],
+  "diagnostic": true,
+  "data": {
+    "memo": {
+      "arms": {
+        "original_pinned_pv": {
+          "core_ms": 639.9373083114624,
+          "repaired_ms": 756.205400466919,
+          "windows": 640,
+          "vs_fp": {
+            "worst": 0.00404516987882086,
+            "energy": 0.0030820152069528095
+          },
+          "vs_dynamic": {
+            "worst": 0.00404516987882086,
+            "energy": 0.0030820152069528095
+          }
+        },
+        "original_pinned_fp": {
+          "core_ms": 647.5836334228516,
+          "repaired_ms": 763.8494520187378,
+          "windows": 640,
+          "vs_fp": {
+            "worst": 0.0,
+            "energy": 0.0
+          },
+          "vs_dynamic": {
+            "worst": 0.0,
+            "energy": 0.0
+          }
+        },
+        "folded_pinned_pv": {
+          "core_ms": 639.9522666931152,
+          "repaired_ms": 758.6589298248291,
+          "windows": 658,
+          "vs_fp": {
+            "worst": 0.0040403187410959565,
+            "energy": 0.003117690577593309
+          },
+          "vs_dynamic": {
+            "worst": 0.159217612968991,
+            "energy": 0.045562614592654385
+          }
+        },
+        "folded_pinned_fp": {
+          "core_ms": 647.6017999649048,
+          "repaired_ms": 766.3303031921387,
+          "windows": 658,
+          "vs_fp": {
+            "worst": 0.0,
+            "energy": 0.0
+          },
+          "vs_dynamic": {
+            "worst": 0.1591338658620613,
+            "energy": 0.04545200100071365
+          }
+        },
+        "folded_stationary_pv": {
+          "core_ms": 638.3442335128784,
+          "repaired_ms": 757.0574645996094,
+          "windows": 658,
+          "vs_fp": {
+            "worst": 0.0040403187410959565,
+            "energy": 0.003117690577593309
+          },
+          "vs_dynamic": {
+            "worst": 0.159217612968991,
+            "energy": 0.045562614592654385
+          }
+        },
+        "folded_stationary_fp": {
+          "core_ms": 647.529182434082,
+          "repaired_ms": 766.2414026260376,
+          "windows": 658,
+          "vs_fp": {
+            "worst": 0.0,
+            "energy": 0.0
+          },
+          "vs_dynamic": {
+            "worst": 0.1591338658620613,
+            "energy": 0.04545200100071365
+          }
+        }
+      },
+      "prompt": "bdf76241814c6279714471837d45689623ce71e6fa957627452817caf3b0e759"
+    },
+    "bilingual": {
+      "arms": {
+        "original_pinned_pv": {
+          "core_ms": 639.9256963729858,
+          "repaired_ms": 793.8800401687622,
+          "windows": 886,
+          "vs_fp": {
+            "worst": 0.008382753776248716,
+            "energy": 0.004628549548951682
+          },
+          "vs_dynamic": {
+            "worst": 0.008382753776248716,
+            "energy": 0.004628549548951682
+          }
+        },
+        "original_pinned_fp": {
+          "core_ms": 647.5819301605225,
+          "repaired_ms": 801.5245370864868,
+          "windows": 886,
+          "vs_fp": {
+            "worst": 0.0,
+            "energy": 0.0
+          },
+          "vs_dynamic": {
+            "worst": 0.0,
+            "energy": 0.0
+          }
+        },
+        "folded_pinned_pv": {
+          "core_ms": 639.9524221420288,
+          "repaired_ms": 794.8011865615845,
+          "windows": 892,
+          "vs_fp": {
+            "worst": 0.008326196111906143,
+            "energy": 0.004646200456849116
+          },
+          "vs_dynamic": {
+            "worst": 0.15966312465624163,
+            "energy": 0.04551535949983187
+          }
+        },
+        "folded_pinned_fp": {
+          "core_ms": 647.6085586547852,
+          "repaired_ms": 802.4616794586182,
+          "windows": 892,
+          "vs_fp": {
+            "worst": 0.0,
+            "energy": 0.0
+          },
+          "vs_dynamic": {
+            "worst": 0.15956007652915435,
+            "energy": 0.04535446338537039
+          }
+        },
+        "folded_stationary_pv": {
+          "core_ms": 638.3376770019531,
+          "repaired_ms": 793.2129878997803,
+          "windows": 892,
+          "vs_fp": {
+            "worst": 0.008326196111906143,
+            "energy": 0.004646200456849116
+          },
+          "vs_dynamic": {
+            "worst": 0.15966312465624163,
+            "energy": 0.04551535949983187
+          }
+        },
+        "folded_stationary_fp": {
+          "core_ms": 647.5099754333496,
+          "repaired_ms": 802.3574905395508,
+          "windows": 892,
+          "vs_fp": {
+            "worst": 0.0,
+            "energy": 0.0
+          },
+          "vs_dynamic": {
+            "worst": 0.15956007652915435,
+            "energy": 0.04535446338537039
+          }
+        }
+      },
+      "prompt": "495db39386bf691d4f8d481f6230c300bedf9a8cf48660a1a03c37e7929d0222"
+    },
+    "citations": {
+      "arms": {
+        "original_pinned_pv": {
+          "core_ms": 640.0963621139526,
+          "repaired_ms": 888.7268667221069,
+          "windows": 1500,
+          "vs_fp": {
+            "worst": 0.0054396874735138006,
+            "energy": 0.0038464520713433798
+          },
+          "vs_dynamic": {
+            "worst": 0.0054396874735138006,
+            "energy": 0.0038464520713433798
+          }
+        },
+        "original_pinned_fp": {
+          "core_ms": 647.7539587020874,
+          "repaired_ms": 896.3965883255005,
+          "windows": 1500,
+          "vs_fp": {
+            "worst": 0.0,
+            "energy": 0.0
+          },
+          "vs_dynamic": {
+            "worst": 0.0,
+            "energy": 0.0
+          }
+        },
+        "folded_pinned_pv": {
+          "core_ms": 640.118257522583,
+          "repaired_ms": 891.2301177978516,
+          "windows": 1516,
+          "vs_fp": {
+            "worst": 0.005465946629670685,
+            "energy": 0.0038731763877984772
+          },
+          "vs_dynamic": {
+            "worst": 0.16118844653073033,
+            "energy": 0.043320678779291494
+          }
+        },
+        "folded_pinned_fp": {
+          "core_ms": 647.7846841812134,
+          "repaired_ms": 898.8876581192017,
+          "windows": 1516,
+          "vs_fp": {
+            "worst": 0.0,
+            "energy": 0.0
+          },
+          "vs_dynamic": {
+            "worst": 0.16106499678728098,
+            "energy": 0.043185352273026605
+          }
+        },
+        "folded_stationary_pv": {
+          "core_ms": 638.5008678436279,
+          "repaired_ms": 889.6292591094971,
+          "windows": 1516,
+          "vs_fp": {
+            "worst": 0.005465946629670685,
+            "energy": 0.0038731763877984772
+          },
+          "vs_dynamic": {
+            "worst": 0.16118844653073033,
+            "energy": 0.043320678779291494
+          }
+        },
+        "folded_stationary_fp": {
+          "core_ms": 647.6830472946167,
+          "repaired_ms": 898.7763185501099,
+          "windows": 1516,
+          "vs_fp": {
+            "worst": 0.0,
+            "energy": 0.0
+          },
+          "vs_dynamic": {
+            "worst": 0.16106499678728098,
+            "energy": 0.043185352273026605
+          }
+        }
+      },
+      "prompt": "98763f6e04a26d1c9128f1ac9fab14e52f4bd217a6e2d3a0e0162880d98bad32"
+    }
+  }
+}

@@ -1,67 +1,94 @@
-"""Validate each isolated PV reference; summarize lost mass and output error."""
+"""Report risk density, blocking, bitset selection, packing and wall time separately."""
 from argparse import ArgumentParser
-from hashlib import sha256
 import json
+from hashlib import sha256
+from math import sqrt
 from pathlib import Path
-import numpy as np
-
-from geometry_summary import COUNTS, DOMAINS, read
+from statistics import median
 
 
-def collect(root,domain):
-    location=root/"rowgauge"/(domain+".json")
-    source=read(location)
-    check=root/"keyprior"/(domain+".json")
-    control=read(check)
-    ids=list(map(str,range(96,192)))
-    assert source["banks"]==control["banks"]==12 and tuple(source["counts"])==COUNTS
-    assert sorted(source["rows"],key=int)==sorted(control["rows"],key=int)==ids
-    rows=[source["rows"][k] for k in ids]
-    for i,s in zip(ids,rows):
-        f=control["rows"][i]
-        assert s["rows"]==f["rows"]
-        assert np.isclose(s["energy"],f["energy"],rtol=2.e-5)
-        assert np.allclose(s["error"]["normal"],f["loss"]["normal"],atol=4.e-9,rtol=5.e-4)
-    rowcount=sum(s["rows"] for s in rows)
-    bankcount=sum(s["banks"] for s in rows)
-    energy=np.array([r["energy"] for r in rows])
-    totals=np.array([r["certificate"] for r in rows]).sum(axis=0)
-    assert np.isfinite(totals).all() and (energy>0).all() and (totals>=0).all()
-    report=dict(source=sha256(location.read_bytes()).hexdigest(),
-                independent_control=sha256(check.read_bytes()).hexdigest(),
-                banks=bankcount,rows=rowcount,by_panels={})
-    for j,n in enumerate(COUNTS):
-        cells,guarantee,mass,min_lost,affected=totals[j]
-        assert guarantee<=cells and min_lost<=mass<=rowcount+1.e-6
-        entry=dict(positive_pairs=int(cells),unavoidable_disappearances=int(guarantee),
-                   affected_banks=int(affected),banks_fraction=affected/bankcount,
-                   minimum_fraction=guarantee/cells,minimum_absent_mass=min_lost/rowcount,
-                   relative_to_coded_mass=min_lost/mass,methods={})
-        for key in rows[0]["error"]:
-            error=np.array([r["error"][key][j] for r in rows])
-            vanished=sum(r["vanished"][key][j] for r in rows)
-            missing=sum(r["lost_mass"][key][j] for r in rows)
-            if key!="panel_per_row":
-                assert vanished>=guarantee and missing>=min_lost-1.e-12
-            assert not (error<0).any() and np.isfinite(error).all()
-            rel=np.sqrt(error/energy)
-            z=entry["methods"][key]=dict(
-                energy_l2=float(np.sqrt(error.sum()/energy.sum())),worst=float(rel.max()),
-                over1=int((rel>=.01).sum()),vanished=vanished,absent_mass=missing/rowcount)
-            assert z["absent_mass"]>=0
-        report["by_panels"][n]=entry
-    return report
+def collect(folder):
+    reports={}
+    hashes=set()
+    board=set()
+    def read(name):
+        raw=(folder/name).read_bytes()
+        x=json.loads(raw)
+        reports[name]=sha256(raw).hexdigest()
+        assert x["policy"]==29
+        hashes.add(x["binary"])
+        board.add(x["board"])
+        return x["rows"]
+    old=read("massCap/stages1.json")
+    new=read("massCap/stageng.json")
+    assert old.keys()==new.keys()
+    effects={}
+    for k,r in old.items():
+        a=new[k]
+        for field in ("n","lanes","rows"):
+            assert a[field]==r[field]
+        effects[k]=dict(rows=r["rows"],tiles=r["n"],lanes=r["lanes"])
+        for lab,c in (("generic",r),("raw",a)):
+            assert c["other_unchanged"]
+            effects[k][lab]={key:b["ms"] for key,b in c["times"].items()}
+    outcome={}
+    for name in ("memo","bilingual","citations"):
+        risk=read("massCap/shift-"+name+".json")
+        micro=read("massCap/sparse-"+name+".json")
+        host=read("targetA/wall-"+name+".json")
+        assert risk.keys()==micro.keys()==host.keys()==set(map(str,range(144,192)))
+        zero=[r["0"] for r in risk.values()]
+        hist={shift:sum(r[shift]["n"] for r in risk.values()) for shift in risk["144"]}
+        stats={field:sum(r[field] for r in zero) for field in ("high","low","invalid","nonfinite","unique","n","small","half")}
+        stats["materialized"]=stats["n"]*128
+        stats["amplification"]=stats["materialized"]/stats["unique"]
+        assert stats["high"]==stats["unique"]
+        assert not stats["low"] and not stats["invalid"] and not stats["nonfinite"]
+        rows={}
+        ticks={}
+        for idx,r in host.items():
+            s=micro[idx]
+            ref=risk[idx]["0"]
+            assert s["n"]==r["n"]==ref["n"] and bool(r["eligible"])==(r["n"]>=8)
+            if not r["eligible"]:
+                continue
+            assert s["rows"]==r["rows"]==ref["unique"]
+            assert bool(r["converted"])==(s["lanes"]<=min(32,s["n"]//2))
+            assert r["repeat_exact"] and r["same_ids"]
+            assert all(len(t)==9 and min(t)>0 for t in r["wall_ms"].values())
+            times={a:median(vals) for a,vals in r["wall_ms"].items()}
+            m=rows[idx]=dict(windows=r["n"],rows=r["rows"],select=r["converted"],host_ms=times,
+                             lanes=s["lanes"],saved_ms=times["full"]-times["targeted"])
+            for key in ("protected_l2","delta"):
+                e,n=r[key]
+                m[key]=sqrt(e/n)
+            if r["converted"]:
+                assert r["converted"]==r["rows"] and s["other_unchanged"]
+                m["graph_ms"]={k:t["ms"] for k,t in s["times"].items()}
+        all_items=list(rows.values())
+        converted=[v for v in all_items if v["select"]]
+        totals=dict(eligible=len(all_items),applied=len(converted),
+                    windows=sum(v["windows"] for v in converted),rows=sum(v["select"] for v in converted),
+                    wins=sum(v["saved_ms"]>0 for v in all_items))
+        for lab,scope in (("full",all_items),("targeted",all_items)):
+            totals[lab+"_host_ms"]=sum(v["host_ms"][lab] for v in scope)
+        for lab in ("dense","compact"):
+            totals[lab+"_graph_ms"]=sum(v["graph_ms"][lab] for v in converted)
+        for key in ("protected_l2","delta"):
+            totals[key]=max(v[key] for v in converted)
+        totals["saved_ms"]=sum(v["saved_ms"] for v in all_items)
+        outcome[name]=dict(signal=stats,origins=hist,replay=totals,rows=rows)
+    assert len(hashes)==len(board)==1
+    return dict(board=board.pop(),binary=hashes.pop(),inputs=reports,components=effects,domains=outcome,
+                boundary="Repair only. Graph is the device replay on selected layers. Wall includes row membership, metadata, sync and any rejected plans on all eligible layers; initial tile flag readback is common.")
 
 
 if __name__=="__main__":
     p=ArgumentParser(description=__doc__)
     p.add_argument("root",type=Path)
     p.add_argument("out",type=Path)
-    args=p.parse_args()
-    table={name:collect(args.root,name) for name in DOMAINS}
-    args.out.write_bytes((json.dumps(table,allow_nan=False,indent=2)+"\n").encode())
-    for key,rec in table.items():
-        last=rec["by_panels"][24]
-        print(key,rec["banks"],last["affected_banks"],last["unavoidable_disappearances"],
-              f'{last["relative_to_coded_mass"]:.6%}')
-        print({m:round(s["energy_l2"]*100,4) for m,s in last["methods"].items()})
+    opt=p.parse_args()
+    report=collect(opt.root)
+    opt.out.write_bytes((json.dumps(report,allow_nan=False,indent=2)+"\n").encode())
+    for c,r in report["domains"].items():
+        print(c,r["replay"])

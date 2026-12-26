@@ -164,5 +164,146 @@ def mechanism():
     f.save("mechanism")
 
 
+def pressure():
+    data=evidence("pressure")
+    arms=data["rows"]["147"]
+    ew=evidence("ew_budget")["by_context"]
+    ref=evidence("cache")["rows"]["147"]
+    f=Figure(1114)
+    f.header("P800    /    02    /    K640    +    XProfiler",
+             "相同的低比特矩阵乘，为什么有时更快、有时更慢",
+             "8,192 个新查询   ·   总 KV 24K 和 32K   ·   同卡对照   ·   计时与追踪分开运行   ·   正值表示节省")
+    for x in (36,870):
+        f.rect(x,186,812,422,"white",20)
+        f.rect(x,630,812,410,"white",20)
+    f.tag(67,230,"A   改变指数路径，PV 收益反转")
+    f.text(68,275,"同一请求的两段各 48 层，含归一化与保护重算，单位 ms",20,MUTED,limit=736)
+    zero=418
+    f.line(zero,309,zero,459,INK,2)
+    for j,(label,key) in enumerate((("原 FP32 插值","ew32"),("半精度查表","ew16"))):
+        y=344+j*84
+        d=sum(v["timing"]["repaired"]["pv_saved_ms"][key] for v in ew.values())
+        c=TEAL if d>=0 else ORANGE
+        f.text(69,y,label,22,INK,True)
+        end=zero+21*d
+        f.rect(min(zero,end),y-17,abs(end-zero),34,c,4)
+        f.text(end+(12 if d>0 else -12),y,f"{d:+.2f}",24,c,True,"lm" if d>0 else "rm")
+    f.line(67,484,815,484)
+    f.text(68,525,"只切换浮点 PV 和保护性混合 PV，保留 INT8 QK。",21)
+    f.text(68,565,"这是设备端分层重放之和，整模请求另计。",20,MUTED)
+    f.tag(901,230,"B   真实少读 11.35%，主核只快 0.023%")
+    f.text(902,275,"32K 第 147 号输入   ·   只计消费者   ·   对数值逐位核对",20,MUTED,limit=742)
+    f.text(925,321,"V 布局",19,MUTED)
+    f.text(1410,321,"HBM 读量",19,MUTED,anchor="rm")
+    f.text(1646,321,"主核时延",19,MUTED,anchor="rm")
+    from statistics import median
+    for j,(name,key,c) in enumerate([("核内编码","pinned",BLUE),("预先打包","packed",TEAL)]):
+        a=ref["arms"][key]
+        y=370+j*72
+        val=median(a["Rd"])/1e9
+        f.rect(901,y-28,748,57,PALE,6)
+        f.text(925,y,name,22,INK,True)
+        f.rect(1063,y-10,val*56,20,c,3)
+        f.text(1410,y,f"{val:.3f} GB",22,c,True,"rm")
+        f.text(1629,y,f'{a["ms"]:.5f} ms',22,INK,True,"rm")
+    f.text(902,525,"外存计数由同板已知拷贝校准，另用读写探针复核。",20)
+    f.text(902,565,"预打包成本未计入，属于偏向预打包方案的对照。",20,MUTED)
+    f.tag(67,674,"C   增加 V 读取量，寻找流水开始变慢的位置")
+    f.text(68,715,"同一输入改变面板重复读取次数，保留原来的锁和同步",19,MUTED)
+    left=153
+    right=797
+    def sx(x):
+        return left+(x-2)/14*(right-left)
+    def sy(y):
+        return 938-(y-12.6)*143
+    for num in (12.6,13,13.4,13.8):
+        y=sy(num)
+        f.line(left,y,right,y,LINE,2)
+        f.text(135,y,f"{num:.1f}",17,MUTED,anchor="rm")
+    f.text(111,746,"ms",17,MUTED,anchor="rm")
+    last=None
+    for j,k in enumerate(("pinned","V2","V3","V5")):
+        r=arms[k]
+        x=sx(r["read_MB"]/1e3)
+        y=sy(r["ms"])
+        if last:
+            f.line(*last,x,y,BLUE,4)
+        last=x,y
+        f.point(x,y,ORANGE if j==3 else BLUE,7)
+        f.text(x,y-23,f'{r["ms"]:.3f}',19,INK,True,"mm")
+        f.text(x,960,f'{r["read_MB"]/1e3:.2f}',18,MUTED,anchor="mm")
+    f.text(471,1002,"每次发射的 HBM 读取量（GB）",19,MUTED,anchor="mm")
+    f.tag(901,674,"D   相同加压，单任务时延增幅更大")
+    f.text(902,715,"SDNN 0 独立重放，每种任务的时延中位数（µs）",19,MUTED)
+    for j,(s,labels) in enumerate((("paired","成对任务"),("single","单任务"))):
+        y=792+114*j
+        f.text(904,y+17,labels,22,INK,True)
+        for i,(key,c) in enumerate((("pinned",BLUE),("V5",ORANGE))):
+            x=1078
+            value=data["waves"][key][s]["wall_us"]
+            f.rect(x,y+36*i-11,.713*value,23,c,3)
+            f.text(x+.713*value+12,y+36*i,f"{value:.1f}",20,c,True)
+    f.legend(1068,994,BLUE,"原始读量")
+    f.legend(1300,994,ORANGE,"每个 V 面板读 5 次")
+    f.text(46,1077,"B–D 中的 GB 为十进制。引擎区间允许重叠，压力实验同时增加了 DMA 及同步负担。局部波次时延不能直接推算硬件峰值。",19,MUTED,limit=1620)
+    f.save("overlap")
+
+
+def recovery():
+    v=evidence("targeted")
+    f=Figure(1050)
+    f.header("P800    /    03    /    32K    ·    8K 尾块    ·    48 层",
+             "只重算越界行，减少保护机制放大的计算量",
+             "三组独立合成请求的实际模型激活   ·   保留每行风险判据   ·   针对性重算属于新合同   ·   不等同于单次请求加速比")
+    domains=[v["domains"][x] for x in ("memo","bilingual","citations")]
+    count=sum(d["signal"]["unique"] for d in domains)
+    naive=sum(d["signal"]["materialized"] for d in domains)
+    for j,(lab,metric,desc) in enumerate((
+        ("实际越界行",f"{count:,}","相同分母和峰值规则"),
+        ("按 128 行重算",f"{naive:,}","同组正常行一起计算"),
+        ("原保护路径计算行数",f"{naive/count:.2f}×","相对实际越界行数"))):
+        x=36+j*553
+        f.rect(x,187,534,160,"white",16)
+        f.text(x+30,219,lab,21,MUTED,True)
+        f.text(x+30,275,metric,44,[TEAL,ORANGE,INK][j],True)
+        f.text(x+30,320,desc,19,MUTED)
+    for x in (36,870):
+        f.rect(x,371,812,581,"white",19)
+    f.tag(68,415,"A   包含筛选和重排成本后的保护时延")
+    f.text(68,458,"达到 8 个保护块的层次逐层配对，各取九轮中位数再求和",19,MUTED)
+    f.legend(70,505,BLUE,"整块重算")
+    f.legend(270,505,TEAL,"按风险行重算")
+    f.text(813,505,"ms",20,MUTED,anchor="rm")
+    for i,(d,n) in enumerate(zip(domains,("备忘录","双语","引文"))):
+        r=d["replay"]
+        y=573+111*i
+        f.text(72,y+14,n,23,INK,True)
+        for j,(k,c) in enumerate((("full",BLUE),("targeted",TEAL))):
+            t=r[k+"_host_ms"]
+            f.rect(186,y-14+36*j,t*2.14,26,c,3)
+            f.text(199+t*2.14,y+36*j,f"{t:.2f}",21,c,True)
+    f.line(69,869,815,869)
+    f.text(69,909,"44 次满足条件，43 次采用紧排，保留 1 次整块重算。",19,MUTED)
+    f.tag(902,415,"B   同一组 624 行，成本还会花在哪里")
+    f.text(902,458,"第 171 号输入   ·   按 KV 头打包为 8 组   ·   设备图重放（ms）",19,MUTED)
+    sample=v["components"]["171"]
+    f.legend(903,505,ORANGE,"通用索引读写")
+    f.legend(1196,505,TEAL,"TLE 原生读写")
+    for j,(lab,op) in enumerate((("收集与掩码","pack"),("QK、Softmax、PV","qkpv"),("写回","write"))):
+        y=573+j*111
+        f.text(902,y+16,lab,19,INK,True)
+        for i,(key,c) in enumerate((("generic",ORANGE),("raw",TEAL))):
+            a=sample[key][op]
+            f.rect(1112,y-14+i*36,max(2.,a*79.),26,c,2)
+            f.text(1124+a*79.,y+i*36,f"{a:.3f}",20,c,True)
+    f.line(901,869,1651,869)
+    f.text(902,909,"相同紧排任务从 8.19 降到 1.51 ms。两版都含部分和归并。",19,MUTED)
+    f.text(45,989,"A 包含主机整理、设备调度和同步，排除两边共同的初始保护标志读取。B 只看设备，通用读写对照已准备掩码，原生版含掩码生成。",19,MUTED,limit=1632)
+    f.text(45,1022,"两处均为保护段局部测量。与整块保护输出相比，改动后的逐层最大全量 L2 为 0.132%，单独的同实现核验另见技术报告。",19,MUTED,limit=1632)
+    f.save("recovery")
+
+
 if __name__=="__main__":
     mechanism()
+    pressure()
+    recovery()
