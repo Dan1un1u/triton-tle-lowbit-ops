@@ -35,6 +35,7 @@ def launch():
             "bounds",
             "expgrid",
             "stress",
+            "windows",
             "ablate",
             "copy",
             "compile",
@@ -45,6 +46,7 @@ def launch():
             "op",
             "model",
             "capture",
+            "capturepv",
             "bf16",
             "native",
             "frozen",
@@ -106,7 +108,7 @@ def launch():
     extra = []
     if a.inputs:
         extra += ["-v", str(a.inputs.resolve(strict=True)) + ":/cases:ro"]
-    if a.action == "capture":
+    if a.action in ("capture", "capturepv"):
         assert a.capture_to
         a.capture_to.mkdir(mode=0o700)
         extra += ["-v", str(a.capture_to.resolve()) + ":/captured"]
@@ -135,12 +137,14 @@ def launch():
         "expgrid": ["expgrid", "custom", "/work/exp_grid.py"],
         "bounds": ["bounds", "custom", "/work/bounds.py"],
         "stress": ["stress", "custom", "/work/stress.py"],
+        "windows": ["windows", "custom", "/work/windows.py"],
         "ablate": ["ablate", "custom", "/work/ablate.py"],
         "copy": ["copy", "custom", "/work/copy_check.py"],
         "pmc": ["pmc", "custom", "/work/pmc.py"],
         "clocks": ["clocks", "custom", "/work/clocks.py"],
         "op": ["op", "custom", "/work/pv_op.py"],
         "capture": ["capture", "custom", "/work/pv_capture.py"],
+        "capturepv": ["capturepv", "custom", "/work/pv_capture.py"],
         "model": ["model", "custom", "/work/pv_model.py"],
         "stage": ["stage", "custom", "/work/pv_model.py", "--natural"],
         "frozen": ["frozen", "custom", "/work/pv_frozen.py"],
@@ -155,16 +159,29 @@ def launch():
             + shlex.join([source, *a.args])
             + "\n"
         )
-    elif a.action in ("op", "clocks", "pmc", "copy", "ablate", "stress", "model", "stage"):
+    elif a.action in (
+        "op",
+        "clocks",
+        "pmc",
+        "copy",
+        "ablate",
+        "stress",
+        "windows",
+        "model",
+        "stage",
+        "capturepv",
+    ):
         tested = (
-            a.compiled if a.action in ("op", "clocks", "pmc", "copy", "ablate", "stress") else a.verified
+            a.compiled
+            if a.action in ("op", "clocks", "pmc", "copy", "ablate", "stress", "windows")
+            else a.verified
         )
         if tested is None:
             raise ValueError("Need --compiled for op or --verified for model and stage")
         run = json.loads((tested / "run.json").read_text())
         assert run["source"]["pv_wave.hip"] == sha(HERE / "pv_wave.hip")
         lib = tested.resolve() / "pv_wave.so"
-        if a.action in ("op", "clocks", "pmc", "copy", "ablate", "stress"):
+        if a.action in ("op", "clocks", "pmc", "copy", "ablate", "stress", "windows"):
             assert sha(lib) == run["binary"]
         else:
             proof = json.loads((tested / "op.json").read_text())

@@ -80,7 +80,7 @@ def summarize(root, name, pair, extract):
                 assert out["kernel"] == k
             elif "attention_wave<" in k:
                 tag = "old_main"
-            elif k in ("_stats", "_combine"):
+            elif k in ("_stats", "_stats_words", "_combine"):
                 tag = "fit"
             elif k in ("_pack_kv", "_pack_q", "_pack_dwords", "_seeds"):
                 tag = "stage"

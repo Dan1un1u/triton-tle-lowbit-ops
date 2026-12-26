@@ -10,7 +10,7 @@ from bw1000_attention_wave_worker import pipeline
 from bw1000_decode_load_worker import Audit as BaseAudit
 from pv_common import NaturalAudit
 from pv_stage import Native, fit, pack, policy, refit
-from risk import target
+from risk import width
 
 from backends.hygon_bw1000.prefill_qkv import MatrixKeyPages, MatrixValuePages
 from quant_attention.prefill_layout import complete_geometry
@@ -28,7 +28,7 @@ OLD = (
 
 
 def plan(sizes, tail):
-    return {(n, l): tail or target(l, n) for n, l in EXPECTED if n in sizes and (tail or target(l, n))}
+    return {(n, l): w for n, l in EXPECTED if n in sizes and (w := width(tail, l, n))}
 
 
 class Observer:
@@ -49,7 +49,7 @@ class Observer:
         }
         assert ("fp16", 32768) in valid and ("bf16", 32768) in valid
         assert all(s in SIZES[1:] for s in sizes)
-        assert 128 <= tail <= 2048 and tail % 128 == 0 or tail == 0
+        assert 128 <= tail <= 2048 and tail % 128 == 0 or tail in (-2, -1, 0)
         self.variant = variant
         self.sizes = sizes
         self.tail = tail

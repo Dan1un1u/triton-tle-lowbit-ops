@@ -82,7 +82,12 @@ def main():
     add_evaluation(p)
     p.add_argument("--variant", type=int, required=True)
     p.add_argument("--keys", type=int, nargs="+", choices=(16384, 24576, 32768), default=[32768])
-    p.add_argument("--tail", type=int, default=256, help="0 for T150 per-layer windows")
+    p.add_argument(
+        "--tail",
+        type=int,
+        default=256,
+        help="-1 BW, -2 BW wide, 0 T150, positive multiple of 128 for fixed",
+    )
     p.add_argument("--profile", action="store_true", help="After the paired fixed run, trace both arms")
     p.add_argument("--solo", action="store_true", help="Test the candidate without interleaved controls")
     args = p.parse_args()

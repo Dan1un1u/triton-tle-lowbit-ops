@@ -1,0 +1,143 @@
+{
+  "binary": "b8d41e77b0c8ae4aa1cd7adab0d6b33983a6af44097de934d7a7e7e6cc6c311d",
+  "stage": "8f936c146120bc7c2f044422548f75a599b5408c245152fac600be3c7501216f",
+  "variant": 733,
+  "tests": {
+    "torch.float16": [
+      {
+        "test": "original",
+        "flags": 0,
+        "elements": 33554432,
+        "l2": 0.0
+      },
+      {
+        "test": "uniform_underflow",
+        "flags": 8192,
+        "elements": 33554432,
+        "l2": 4.220467360070232e-05
+      },
+      {
+        "test": "uniform_overflow",
+        "flags": 8192,
+        "elements": 33554432,
+        "l2": 4.220467360070232e-05
+      },
+      {
+        "test": "missing_interior_page",
+        "flags": 8192,
+        "elements": 33554432,
+        "l2": 4.169850489696578e-05
+      },
+      {
+        "test": "interior_peak",
+        "flags": 8192,
+        "elements": 33554432,
+        "l2": 1.2435701110255509e-05
+      },
+      {
+        "test": "one_wave_per_head",
+        "flags": 4,
+        "elements": 33554432,
+        "l2": 2.759748795733731e-07
+      },
+      {
+        "test": "no_readable_pages",
+        "flags": 8192,
+        "elements": 33554432,
+        "l2": 0.0
+      },
+      {
+        "test": "visible_step_in_history",
+        "flags": 0,
+        "elements": 33554432,
+        "l2": 0.0049987631950500835
+      },
+      {
+        "test": "unseen_step_at_0",
+        "flags": 2048,
+        "elements": 33554432,
+        "l2": 0.0
+      },
+      {
+        "test": "unseen_step_at_4096",
+        "flags": 1024,
+        "elements": 33554432,
+        "l2": 0.0
+      },
+      {
+        "test": "restored",
+        "flags": 0,
+        "elements": 33554432,
+        "l2": 0.0
+      }
+    ],
+    "torch.bfloat16": [
+      {
+        "test": "original",
+        "flags": 0,
+        "elements": 33554432,
+        "l2": 0.0
+      },
+      {
+        "test": "uniform_underflow",
+        "flags": 8192,
+        "elements": 33554432,
+        "l2": 0.00016430410682124861
+      },
+      {
+        "test": "uniform_overflow",
+        "flags": 8192,
+        "elements": 33554432,
+        "l2": 0.00016430410682124861
+      },
+      {
+        "test": "missing_interior_page",
+        "flags": 8192,
+        "elements": 33554432,
+        "l2": 0.00010264343978005857
+      },
+      {
+        "test": "interior_peak",
+        "flags": 8192,
+        "elements": 33554432,
+        "l2": 0.0
+      },
+      {
+        "test": "one_wave_per_head",
+        "flags": 4,
+        "elements": 33554432,
+        "l2": 0.0
+      },
+      {
+        "test": "no_readable_pages",
+        "flags": 8192,
+        "elements": 33554432,
+        "l2": 0.0
+      },
+      {
+        "test": "visible_step_in_history",
+        "flags": 0,
+        "elements": 33554432,
+        "l2": 0.005230381416491602
+      },
+      {
+        "test": "unseen_step_at_0",
+        "flags": 2048,
+        "elements": 33554432,
+        "l2": 0.0
+      },
+      {
+        "test": "unseen_step_at_4096",
+        "flags": 1024,
+        "elements": 33554432,
+        "l2": 0.0
+      },
+      {
+        "test": "restored",
+        "flags": 0,
+        "elements": 33554432,
+        "l2": 0.0
+      }
+    ]
+  }
+}

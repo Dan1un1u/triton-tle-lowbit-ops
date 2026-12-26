@@ -22,7 +22,11 @@ from pv_common import (
 def build_audit():
     import torch
     from bw1000_attention_wave_worker import pipeline
-    from bw1000_decode_load_worker import Audit as BaseAudit
+
+    if Path("/work/proof.json").is_file():
+        from pv_worker import Audit as BaseAudit
+    else:
+        from bw1000_decode_load_worker import Audit as BaseAudit
 
     class Audit(BaseAudit):
         def arm_pv_input_capture(self):
@@ -72,7 +76,7 @@ def build_audit():
             return True
 
         def next_probe(self, name):
-            assert name in ("squad96", "lookup277")
+            assert name in ("base", "squad96", "lookup277")
             self._bw_trace.clear()
             self.output_view = Path("/captured") / name
             self.output_view.mkdir(mode=0o700)
@@ -117,6 +121,9 @@ def main():
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--heldout", action="store_true")
+    parser.add_argument("--combined", action="store_true", help="Save all three trajectories in one engine")
+    parser.add_argument("--variant", type=int)
+    parser.add_argument("--tail", type=int, default=256)
     args = parser.parse_args()
     options = dict(
         json.loads((BASE / "w8a8.json").read_bytes())["options"],
@@ -124,14 +131,29 @@ def main():
         worker_extension_cls="pv_capture.Audit",
     )
     prompts = extras() if args.heldout else {"": inputs()[0]}
+    if args.combined:
+        assert not args.heldout
+        prompts = {"base": inputs()[0], **extras()}
+    assert (args.variant is not None) == Path("/work/proof.json").is_file()
     engine = LLM(**options)
     report = install(engine, True, False)
+    if args.variant is not None:
+        proof = json.loads(Path("/work/proof.json").read_bytes())
+        assert args.tail == proof["args"]["tail"] and proof["verified"]
+        assert args.variant in proof["args"]["variants"]
+        report.update(rpc(engine, "arm_pv", args.variant, [16384, 24576, 32768], args.tail))
+        assert rpc(engine, "select_pv", True)
     assert rpc(engine, "arm_pv_input_capture")
     for name, prompt in prompts.items():
         if name:
             assert rpc(engine, "next_probe", name)
         report["input_hash"] = token_hash(prompt)
         report["diagnostic_only"] = sample_request(engine, prompt, sampler(), 0)
+        audit = report["diagnostic_only"]["audit"]
+        assert audit["graph_replays"] == 127 and audit["frozen_output_steps"] == 128
+        if args.variant is not None:
+            assert audit["pv"]["variant"] == args.variant
+            assert audit["pv"]["calls"] == sum(len(l) for l in report["coverage"].values())
         report["counts"] = rpc(engine, "capture_hits")
         assert report["counts"] == {"kv": 192, "q": 192}
         report["complete"] = True

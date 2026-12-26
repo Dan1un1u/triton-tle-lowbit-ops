@@ -241,6 +241,29 @@ __device__ __forceinline__ F2 bit_exp(F2 z,F2 scale) {
     return F2{__int_as_float(int(bits.x)),__int_as_float(int(bits.y))};
 }
 
+// Map a scaled, centered logit straight to a float bit pattern. In mode 1
+// v_cvt_u32_f32 clamps negatives to zero. Track the largest unsigned word
+// across all lanes before a large positive input can masquerade as a negative
+// number. Mode 2 clips at zero then uses the saturating signed conversion.
+// Mode 3 diagnoses signed underflow by using the unsigned maximum as well.
+template<int Mode>
+__device__ __forceinline__ F2 direct_exp(F2 z,F2 scale) {
+    constexpr float b=(126.9424673f-16.f)*8388608.f;
+    F2 y=__builtin_elementwise_fma(z,scale*8388608.f,F2{b,b});
+    if constexpr(Mode==2) {
+        // The tested gfx936 assembler does not expose v_pk_max_f32.
+        y.x=fmaxf(0.f,y.x);
+        y.y=fmaxf(0.f,y.y);
+    }
+    uint32_t u[2];
+    #pragma unroll
+    for(int i=0;i<2;++i) {
+        if constexpr(Mode==1) asm("v_cvt_u32_f32 %0, %1":"=v"(u[i]):"v"(y[i]));
+        else asm("v_cvt_i32_f32 %0, %1":"=v"(u[i]):"v"(y[i]));
+    }
+    return F2{__uint_as_float(u[0]),__uint_as_float(u[1])};
+}
+
 // Research alternative: cancel the first Fourier harmonic of the linear
 // mantissa approximation, or recover a centered quadratic with packed FMAs.
 // Only used inside the guarded region. Edges keep real FP32 exp2.
@@ -384,7 +407,8 @@ __device__ __forceinline__ void consume(
     const QA (&q)[X][4], const float* qs, const Word* k, const float* ks, const Word* v,
     int row, int lane, int offset, int history, float (&mass)[X], float (&acc)[X][8][4],
     F4* cached=nullptr,Word* scratch=nullptr,uint32_t* stamp=nullptr,
-    Vec* next_k=nullptr,const Vec* src_k=nullptr,int n=0, float* correction=nullptr,const int* seed=nullptr) {
+    Vec* next_k=nullptr,const Vec* src_k=nullptr,int n=0, float* correction=nullptr,const int* seed=nullptr, uint32_t* topbits=nullptr) {
+    constexpr int directed=(Flags>>29)&3;
     constexpr bool wide=(Path & (1<<22))!=0;
     constexpr bool fp_inner=(Path & (1<<28))!=0;
     constexpr bool fp=Edge||fp_inner;
@@ -569,7 +593,11 @@ __device__ __forceinline__ void consume(
                         z=__builtin_elementwise_fma(biasdot,gain,correction);
                     } else z=ints*F2{scales[j],scales[j+1]};
                     F2 arg=__builtin_elementwise_fma(z,mul,neg);
-                    if constexpr((Path>>19)&7) {
+                    if constexpr(directed) {
+                        F2 ex=direct_exp<directed>(z,mul);
+                        p[j]=ex.x;
+                        p[j+1]=ex.y;
+                    } else if constexpr((Path>>19)&7) {
                         F2 ex=improved_exp<(Path>>19)&7>(z,mul);
                         p[j]=ex.x;
                         p[j+1]=ex.y;
@@ -622,7 +650,12 @@ __device__ __forceinline__ void consume(
                 subtotal[x]+=a+b;
             } else subtotal[x]+=(p[0]+p[1])+(p[2]+p[3]);
             if constexpr(!fixed) {
-                if constexpr(packed) {
+                if constexpr(directed==1||directed==3) {
+                    static_assert(streams==1 && !Edge);
+                    float m;
+                    asm("v_max3_u32 %0, %1, %2, %3":"=v"(m):"v"(p[0]),"v"(p[1]),"v"(p[2]));
+                    asm("v_max3_u32 %0, %1, %2, %3":"=v"(peak[x]):"v"(peak[x]),"v"(m),"v"(p[3]));
+                } else if constexpr(packed) {
                     float t;
                     asm("v_max3_f32 %0, %1, %2, %3":"=v"(t):"v"(p[0]),"v"(p[1]),"v"(p[2]));
                     if constexpr(streams>1) {
@@ -677,6 +710,9 @@ __device__ __forceinline__ void consume(
     float step[X];
     #pragma unroll
     for(int x=0;x<X;++x) {
+        if constexpr(directed==1||directed==3) {
+            asm("v_max_u32 %0, %1, %2":"=v"(*topbits):"v"(*topbits),"v"(peak[x]));
+        }
         if constexpr(Path&32) mass[x]+=weights[x][0][0];
         else if constexpr(reduce) {
             F4 v=vertical[x];
@@ -793,6 +829,7 @@ __device__ __forceinline__ void consume(
             if constexpr(Path&512) if(u>0) continue;
             Duo r;
             if constexpr(ncol) r=column[group_col%ncol][u];
+            else if constexpr(Path&(1<<30)) r=read_pair_volatile<Path>(v,(u*8+group_col*2)*64+lane*2);
             else r=readv?vreg[u*4+group_col]:pair_at(v, (u*8+group_col*2)*64+lane*2);
             B lo=fragment<B>(r.a), hi=fragment<B>(r.b);
             #pragma unroll
@@ -890,11 +927,13 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     }
     extern __shared__ Word storage[] __attribute__((aligned(16)));
     constexpr bool dual=Mode==3||Mode==5;
-    constexpr bool reverse=Mode>=4;
+    // Mode seven primes K in increasing page order. K(t+1) is prefetched
+    // into registers while the single LDS slab still holds V(t).
+    constexpr bool reverse=Mode>=4&&Mode<7;
     constexpr bool alias_scale=(Tune&33554432)!=0;
     constexpr bool share=(Mode>=2&&Mode<6)||alias_scale;
     static_assert(!alias_scale||(Options&4194304));
-    constexpr bool next=Mode==6;
+    constexpr bool next=Mode==6||Mode==7;
     constexpr bool cache_scale=(Options&262144)!=0;
     constexpr bool schedule=(Options&2097152)!=0;
     constexpr int copies=words/2/threads;
@@ -922,6 +961,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     constexpr bool directk=(Options&65536)!=0, directv=(Options&131072)!=0;
     constexpr bool split=(Options&4194304)!=0;
     uint32_t durations[9]={};
+    uint32_t topbits=0;
     uint32_t start_loop=ticks<Measure>();
     for(int it=0;it<stop-256;it+=T) {
         uint32_t stamp[8];
@@ -975,7 +1015,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             if constexpr(schedule) __builtin_amdgcn_sched_barrier(0);
         }
         if constexpr(Measure) stamp[1]=ticks<Measure>();
-        consume<X,T,false,Options&~7,threads,Measure,Tune,Path>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off*(fp_inner?2:1):slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?-T*8:0),n,correction,seed);
+        consume<X,T,false,Options&~7,threads,Measure,Tune,Path>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off*(fp_inner?2:1):slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?(reverse?-T*8:T*8):0),n,correction,seed,&topbits);
         if constexpr(Measure) stamp[6]=ticks<Measure>();
         if constexpr(!dual&&(!directk||!directv)) __syncthreads();
         if constexpr(Measure) {
@@ -1039,7 +1079,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             a.cycles[idx+9]=(stop-256)/T;
         }
     }
-    bool bad=false;
+    bool bad=topbits>=0x7f800000u;
     #pragma unroll
     for(int x=0;x<X;++x) {
         int r=row+16*x;
@@ -1072,6 +1112,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<16384||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
+    if((variant==685||variant==686)&&!cycles) return hipErrorInvalidValue;
     bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale,cycles};
     #define TILE(ID,W,X,T,M) case ID: bwpv::block127<W,X,T,M><<<dim3(65536/(W*X*16),4),W*64,T*((M&7)>=2&&(M&7)<6?260:256-((M&65536)?128:0)-((M&131072)?128:0)-((M&4194304)?128:0))*((M&7)==3||(M&7)==5?2:1),stream>>>(a);break
     #if PV_FAMILY == 0 || PV_FAMILY == 9
@@ -1814,6 +1855,119 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         TEST_PATH(681,40897+4194304+8388608+16777216+262144,675430481,1719796736,16384,0);
         TEST_PATH(682,40897+4194304+8388608+16777216+262144,675430485,646054912,16384,0);
         TEST_PATH(683,40897+4194304+8388608+16777216+262144,675430485,1719796736,16384,0);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 46
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS,OBS) case ID: bwpv::block127<4,2,128,M,OBS,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(684,40897+4194304+8388608+16777216+262144,675430482,1182925824,16384,0);
+        TEST_PATH(685,40897+4194304+8388608+16777216+262144,675430482,1182925824,16384,1);
+        TEST_PATH(686,40897+4194304+8388608+16777216+262144,675430482,1182925824,16384,2);
+        TEST_PATH(687,40897+4194304+8388608+16777216+262144,675430480,1115816960,16384,0);
+        TEST_PATH(688,40897+4194304+8388608+16777216+262144,675430480,1182925824,16384,0);
+        TEST_PATH(689,40897+4194304+8388608+16777216+262144,675430480,1250034688,16384,0);
+        TEST_PATH(690,40897+4194304+8388608+16777216+262144,675430480,1317143552,16384,0);
+        TEST_PATH(691,40897+4194304+8388608+16777216+262144,675430482,1115816960,16384,0);
+        TEST_PATH(692,40897+4194304+8388608+16777216+262144,675430482,1250034688,16384,0);
+        TEST_PATH(693,40897+4194304+8388608+16777216+262144,675430482,1317143552,16384,0);
+        TEST_PATH(694,40897+4194304+8388608+16777216+262144,675430484,1115816960,16384,0);
+        TEST_PATH(695,40897+4194304+8388608+16777216+262144,675430484,1182925824,16384,0);
+        TEST_PATH(696,40897+4194304+8388608+16777216+262144,675430484,1250034688,16384,0);
+        TEST_PATH(697,40897+4194304+8388608+16777216+262144,675430484,1317143552,16384,0);
+        TEST_PATH(698,40897+4194304+8388608+16777216+262144,675692626,1182925824,16384,0);
+        TEST_PATH(699,40897+4194304+8388608+16777216+262144,675954770,1182925824,16384,0);
+        TEST_PATH(700,40897+4194304+8388608+16777216+262144,675692628,1182925824,16384,0);
+        TEST_PATH(701,40897+4194304+8388608+16777216+262144,675954772,1182925824,16384,0);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 47
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS,OBS) case ID: bwpv::block127<4,2,128,M,OBS,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(702,40897+4194304+8388608+16777216+262144,675430482,1182925824,16384,0);
+        TEST_PATH(703,40897+4194304+8388608+16777216+262144,675430482,1182925824,16384,0);
+        TEST_PATH(704,40897+4194304+8388608+16777216+262144,675430482,1182925824,16384,0);
+        TEST_PATH(705,40897+4194304+8388608+16777216+262144,675430482,1182925824,16384,0);
+        TEST_PATH(706,40897+4194304+8388608+16777216+262144,675430482,1182925824,16384,0);
+        TEST_PATH(707,40897+4194304+8388608+16777216+262144,675430482,1182925824,16384,0);
+        TEST_PATH(708,40897+4194304+8388608+16777216+262144,675430482,1182925824,16384,0);
+        TEST_PATH(709,40897+4194304+8388608+16777216+262144,675430482,1182925824,16384,0);
+        TEST_PATH(710,40897+4194304+8388608+16777216+262144,675430482,1182925824,16384,0);
+        TEST_PATH(711,40897+4194304+8388608+16777216+262144,675430482,1182925824,16384,0);
+        TEST_PATH(712,40897+4194304+8388608+16777216+262144,675430482,1182925824,16384,0);
+        TEST_PATH(713,40897+4194304+8388608+16777216+262144,675430482,1182925824,16384,0);
+        TEST_PATH(714,40897+4194304+8388608+16777216+262144,675430482,1182925824,16384,0);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 48
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS,OBS) case ID: bwpv::block127<4,2,128,M,OBS,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(715,40897+4194304+8388608+16777216+262144,675430482,1182925824,16384,0);
+        TEST_PATH(716,40897+4194304+8388608+16777216+262144+6,675430482,1182925824,16384,0);
+        TEST_PATH(717,40897+4194304+8388608+16777216+262144+6,675430610,1182925824,16384,0);
+        TEST_PATH(718,40897+4194304+8388608+16777216+262144+6,675430738,1182925824,16384,0);
+        TEST_PATH(719,40897+4194304+8388608+16777216+262144+6,675430866,1182925824,16384,0);
+        TEST_PATH(720,40897+4194304+8388608+16777216+262144+6,675430994,1182925824,16384,0);
+        TEST_PATH(721,40897+4194304+8388608+16777216+262144+6,675431122,1182925824,16384,0);
+        TEST_PATH(722,40897+4194304+8388608+16777216+262144+6,675431250,1182925824,16384,0);
+        TEST_PATH(723,40897+4194304+8388608+16777216+262144+5,1749172306,1182925824,16384,0);
+        TEST_PATH(724,40897+4194304+8388608+16777216+262144+5,1749172434,1182925824,16384,0);
+        TEST_PATH(725,40897+4194304+8388608+16777216+262144+5,1749172562,1182925824,16384,0);
+        TEST_PATH(726,40897+4194304+8388608+16777216+262144+5,1749172690,1182925824,16384,0);
+        TEST_PATH(727,40897+4194304+8388608+16777216+262144+5,1749172818,1182925824,16384,0);
+        TEST_PATH(728,40897+4194304+8388608+16777216+262144+5,1749172946,1182925824,16384,0);
+        TEST_PATH(729,40897+4194304+8388608+16777216+262144+5,1749173074,1182925824,16384,0);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 49
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS,OBS) case ID: bwpv::block127<4,2,128,M,OBS,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(730,40897+4194304+8388608+16777216+262144+0,675430482,1182925824,16384,0);
+        TEST_PATH(731,40897+4194304+8388608+16777216+262144+0,675430484,1182925824,16384,0);
+        TEST_PATH(732,40897+4194304+8388608+16777216+262144+0,675430480,1182925824,16384,0);
+        TEST_PATH(733,40897+4194304+8388608+16777216+262144+536870912,675430482,1182925824,16384,0);
+        TEST_PATH(734,40897+4194304+8388608+16777216+262144+536870912,675430484,1182925824,16384,0);
+        TEST_PATH(735,40897+4194304+8388608+16777216+262144+536870912,675430480,1182925824,16384,0);
+        TEST_PATH(736,40897+4194304+8388608+16777216+262144+1073741824,675430482,1182925824,16384,0);
+        TEST_PATH(737,40897+4194304+8388608+16777216+262144+1073741824,675430484,1182925824,16384,0);
+        TEST_PATH(738,40897+4194304+8388608+16777216+262144+1073741824,675430480,1182925824,16384,0);
+        TEST_PATH(739,40897+4194304+8388608+16777216+262144+1610612736,675430482,1182925824,16384,0);
+        TEST_PATH(740,40897+4194304+8388608+16777216+262144+1610612736,675430484,1182925824,16384,0);
+        TEST_PATH(741,40897+4194304+8388608+16777216+262144+1610612736,675430480,1182925824,16384,0);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 50
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS,OBS) case ID: bwpv::block127<4,2,128,M,OBS,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(742,40897+4194304+8388608+16777216+262144+536870912,675430482,1182925824,16384,0);
+        TEST_PATH(743,40897+4194304+8388608+16777216+262144+536870912+6,675430482,1182925824,16384,0);
+        TEST_PATH(744,40897+4194304+8388608+16777216+262144+536870912+6,675430610,1182925824,16384,0);
+        TEST_PATH(745,40897+4194304+8388608+16777216+262144+536870912+6,675430738,1182925824,16384,0);
+        TEST_PATH(746,40897+4194304+8388608+16777216+262144+536870912+6,675430866,1182925824,16384,0);
+        TEST_PATH(747,40897+4194304+8388608+16777216+262144+536870912+6,675430994,1182925824,16384,0);
+        TEST_PATH(748,40897+4194304+8388608+16777216+262144+536870912+6,675431122,1182925824,16384,0);
+        TEST_PATH(749,40897+4194304+8388608+16777216+262144+536870912+6,675431250,1182925824,16384,0);
+        TEST_PATH(750,40897+4194304+8388608+16777216+262144+536870912+5,1749172306,1182925824,16384,0);
+        TEST_PATH(751,40897+4194304+8388608+16777216+262144+536870912+5,1749172434,1182925824,16384,0);
+        TEST_PATH(752,40897+4194304+8388608+16777216+262144+536870912+5,1749172562,1182925824,16384,0);
+        TEST_PATH(753,40897+4194304+8388608+16777216+262144+536870912+5,1749172690,1182925824,16384,0);
+        TEST_PATH(754,40897+4194304+8388608+16777216+262144+536870912+5,1749172818,1182925824,16384,0);
+        TEST_PATH(755,40897+4194304+8388608+16777216+262144+536870912+5,1749172946,1182925824,16384,0);
+        TEST_PATH(756,40897+4194304+8388608+16777216+262144+536870912+5,1749173074,1182925824,16384,0);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 51
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS,OBS) case ID: bwpv::block127<4,2,128,M,OBS,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(757,40897+4194304+8388608+16777216+262144+536870912+6,675430482,1182925824,16384,0);
+        TEST_PATH(758,40897+4194304+8388608+16777216+262144+536870912+6,4341842,1182925824,16384,0);
+        TEST_PATH(759,40897+4194304+8388608+16777216+262144+536870912+6,138559570,1182925824,16384,0);
+        TEST_PATH(760,40897+4194304+8388608+16777216+262144+536870912+6,272777298,1182925824,16384,0);
+        TEST_PATH(761,40897+4194304+8388608+16777216+262144+536870912+6,406995026,1182925824,16384,0);
+        TEST_PATH(762,40897+4194304+8388608+16777216+262144+536870912+6,541212754,1182925824,16384,0);
+        TEST_PATH(763,40897+4194304+8388608+16777216+262144+536870912+6,809648210,1182925824,16384,0);
+        TEST_PATH(764,40897+4194304+8388608+16777216+262144+536870912+6,943865938,1182925824,16384,0);
+        TEST_PATH(765,40897+4194304+8388608+16777216+262144+536870912+6,675430994,1182925824,16384,0);
+        TEST_PATH(766,40897+4194304+8388608+16777216+262144+536870912+6,4342354,1182925824,16384,0);
+        TEST_PATH(767,40897+4194304+8388608+16777216+262144+536870912+6,138560082,1182925824,16384,0);
+        TEST_PATH(768,40897+4194304+8388608+16777216+262144+536870912+6,272777810,1182925824,16384,0);
+        TEST_PATH(769,40897+4194304+8388608+16777216+262144+536870912+6,406995538,1182925824,16384,0);
+        TEST_PATH(770,40897+4194304+8388608+16777216+262144+536870912+6,541213266,1182925824,16384,0);
+        TEST_PATH(771,40897+4194304+8388608+16777216+262144+536870912+6,809648722,1182925824,16384,0);
+        TEST_PATH(772,40897+4194304+8388608+16777216+262144+536870912+6,943866450,1182925824,16384,0);
     #undef TEST_PATH
     #endif
         default: return hipErrorInvalidValue;

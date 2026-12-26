@@ -73,7 +73,7 @@ def policy(variant):
         227: (4, 2, 128),
         228: (4, 2, 128),
         **dict.fromkeys(range(229, 242), (4, 2, 64)),
-        **dict.fromkeys(range(242, 684), (4, 2, 128)),
+        **dict.fromkeys(range(242, 773), (4, 2, 128)),
         **dict.fromkeys(range(479, 494), (8, 1, 128)),
         595: (4, 2, 128),
         596: (4, 2, 64),
@@ -109,12 +109,12 @@ def pair_k(variant):
 
 
 def v_guard(variant):
-    return 644 <= variant <= 683 or variant in {609, 610, 628, 629, 630, 631}
+    return 644 <= variant <= 772 or variant in {609, 610, 628, 629, 630, 631}
 
 
 def centered_fit(variant):
     """0 original, 1 centered, 2 union, 3 centered plus a 12.5% margin."""
-    if 644 <= variant <= 683 or variant in (624, 626, 628, 629, 630, 631):
+    if 644 <= variant <= 772 or variant in (624, 626, 628, 629, 630, 631):
         return 2
     if variant == 627:
         return 3
@@ -122,7 +122,7 @@ def centered_fit(variant):
 
 
 def refit(variant):
-    return 644 <= variant <= 683 or variant in (625, 626, 629, 631)
+    return 644 <= variant <= 772 or variant in (625, 626, 629, 631)
 
 
 def p_levels(variant):
@@ -134,6 +134,8 @@ def fp_control(variant):
 
 
 def exp_mode(variant):
+    if 733 <= variant <= 772:
+        return 2
     if variant in (654, 655) or variant in (610, 630, 631, 632, 633, 634, 638, 639, 640):
         return 0
     if 582 <= variant < 9000:
@@ -144,7 +146,7 @@ def exp_mode(variant):
 
 
 def k_correction(variant):
-    if 304 <= variant <= 309 or 324 <= variant <= 683 or 9000 <= variant < 9012:
+    if 304 <= variant <= 309 or 324 <= variant <= 772 or 9000 <= variant < 9012:
         return 1
     return 2 if 310 <= variant <= 315 else 0
 
@@ -191,6 +193,50 @@ def _stats(
 
 
 @triton.jit
+def _stats_words(
+    VW,
+    VS,
+    Table,
+    Part,
+    PAGES: tl.constexpr,
+    STRIDE: tl.constexpr,
+    VS_STRIDE: tl.constexpr,
+    S: tl.constexpr,
+    C: tl.constexpr,
+):
+    # Four INT8 neighbours per read in exactly the frozen PV fragment order.
+    # Only the reduction tree changes. The 4 entries never share a VS.
+    tile = tl.program_id(0)
+    head = tl.program_id(1)
+    d = tl.program_id(2) * C + tl.arange(0, C)
+    q = tl.arange(0, 16)
+    p = tl.load(Table + 4 + tile)
+    ok = (p >= 0) & (p < PAGES)
+    p = tl.where(ok, p, 0).to(tl.int64)
+    off = (
+        head * 2048
+        + (q[:, None] // 4) * 512
+        + (d[None, :] // 16) * 64
+        + (q[:, None] % 4) * 16
+        + d[None, :] % 16
+    )
+    w = tl.load(VW + p * STRIDE + off)
+    hi = tl.full((16, C), -float("inf"), tl.float32)
+    lo = tl.full((16, C), float("inf"), tl.float32)
+    acc = tl.full((16, C), 0.0, tl.float32)
+    for j in tl.static_range(4):
+        vs = tl.load(VS + p * VS_STRIDE + (q * 4 + j) * 4 + head)
+        z = ((w >> (8 * j)) & 255).to(tl.int8).to(tl.float32) * tl.where(ok, vs, 0.0)[:, None]
+        hi = tl.maximum(hi, z)
+        lo = tl.minimum(lo, z)
+        acc += z
+    pos = (tile * 4 + head) * 128 + d
+    tl.store(Part + pos, tl.max(hi, 0))
+    tl.store(Part + S * 512 + pos, tl.sum(acc, 0))
+    tl.store(Part + 2 * S * 512 + pos, tl.min(lo, 0))
+
+
+@triton.jit
 def _combine(Part, Meta, CENTER: tl.constexpr, GUARD: tl.constexpr, S: tl.constexpr, B: tl.constexpr):
     d = tl.program_id(0) * 16 + tl.arange(0, 16)
     tile = tl.arange(0, B)
@@ -223,25 +269,50 @@ def _combine(Part, Meta, CENTER: tl.constexpr, GUARD: tl.constexpr, S: tl.conste
     tl.store(Meta + 512 + d, tl.div_rn(mean, step))
 
 
+def stats_spec(variant):
+    if 715 <= variant <= 772:
+        return 3
+    return variant - 702 if 702 <= variant <= 714 else 0
+
+
 def fit(v, table, variant, n):
     center = centered_fit(variant)
     s = (n - 8192) // 64 - 4 if refit(variant) else 124
     assert s in (124, 252, 380) and table.shape[0] == 1 and table.shape[1] >= s + 4
     tmp = torch.empty((3 if center else 2, s, 4, 128), device=table.device, dtype=torch.float32)
     meta = torch.empty(1028 if v_guard(variant) else (2, 4, 128), device=table.device, dtype=torch.float32)
-    _stats[(s, 4)](
-        v.codes,
-        v.scales,
-        table,
-        tmp,
-        v.codes.shape[0],
-        v.codes.stride(0),
-        v.scales.stride(0),
-        center,
-        s,
-        num_warps=4,
-        enable_fp_fusion=False,
-    )
+    spec = stats_spec(variant)
+    if spec:
+        assert center == 2
+        w = v.codes.view(torch.int32)
+        c = 16 << ((spec - 1) % 4)
+        _stats_words[(s, 4, 128 // c)](
+            w,
+            v.scales,
+            table,
+            tmp,
+            v.codes.shape[0],
+            w.stride(0),
+            v.scales.stride(0),
+            s,
+            c,
+            num_warps=1 << ((spec - 1) // 4),
+            enable_fp_fusion=False,
+        )
+    else:
+        _stats[(s, 4)](
+            v.codes,
+            v.scales,
+            table,
+            tmp,
+            v.codes.shape[0],
+            v.codes.stride(0),
+            v.scales.stride(0),
+            center,
+            s,
+            num_warps=4,
+            enable_fp_fusion=False,
+        )
     _combine[(32,)](
         tmp,
         meta,
@@ -531,7 +602,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
         edge,
         ((246 <= variant <= 258 and variant % 2 == 0) or (261 <= variant <= 271 and variant % 2 == 1)),
         k_fma,
-        372 <= variant <= 379 or 396 <= variant <= 683,
+        372 <= variant <= 379 or 396 <= variant <= 772,
         n,
         tail,
         k.codes.shape[0],

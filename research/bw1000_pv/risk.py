@@ -49,3 +49,22 @@ def report(data):
 
 if __name__ == "__main__":
     print(json.dumps(report(json.load(open(sys.argv[1]))), indent=2))
+
+
+def width(tail, layer, keys):
+    """A skipped layer remains on the unchanged 124/123 implementation."""
+    if keys not in (16384, 24576, 32768) or not 0 <= layer < 48:
+        raise ValueError((keys, layer))
+    if tail == 0:
+        return target(layer, keys)
+    if tail in (-1, -2):
+        # From independent activation replays. Never use per-question scores
+        # or test-set prompt hashes to choose a fallback.
+        if layer in (0, 45):
+            return 0
+        if tail == -2 and layer in (4, 14, 15, 22, 34, 42, 44, 46):
+            return 1024
+        return 256
+    if 128 <= tail <= 2048 and not tail % 128:
+        return tail
+    raise ValueError("Use -2 (wide BW), -1 (BW), 0 (T150), or a multiple of 128 to 2048")

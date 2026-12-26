@@ -1,12 +1,17 @@
 """Offline protocol tests. Run with Python 3.10+ from this directory."""
 
+import copy
 import json
+import tempfile
 import unittest
 from pathlib import Path
 
-from risk import report, target
+from events import summarize
+from numerics import combine
+from risk import report, target, width
 from runner import REPLAY, SHELL_HASH, sha
 from stage import verify
+from workflow import cli, plan
 
 EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
@@ -26,6 +31,55 @@ class Protocol(unittest.TestCase):
             self.assertGreater(w["128-0"]["l2"], 0.02)
             self.assertLess(w["128-256"]["max"], 0.01)
             self.assertLess(w["128-T150"]["l2"], w["128-256"]["l2"])
+
+    def test_policy(self):
+        self.assertEqual([width(-1, l, 32768) for l in (0, 1, 34, 45, 47)], [0, 256, 256, 0, 256])
+        self.assertEqual(width(-2, 34, 16384), 1024)
+        self.assertEqual(width(0, 45, 16384), 0)
+        for invalid in (-3, 64, 129, 2176):
+            with self.assertRaises(ValueError):
+                width(invalid, 47, 24576)
+
+    def test_deployment_plan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parser = cli()
+            common = ["--out", tmp, "--gpu", "/dev/dri/renderD133"]
+            with self.assertRaises(ValueError):
+                plan(parser.parse_args(["complete", *common]))
+            calls, paths = plan(parser.parse_args(["complete", *common, "--cases", tmp]))
+            self.assertEqual(len(paths), len(set(paths)))
+            device = [c for c in calls if "--gpu" in c]
+            self.assertTrue(all(c[c.index("--gpu") + 1] == common[-1] for c in device))
+            self.assertEqual(sum("--natural" in c for c in device), 3)
+            self.assertEqual(sum("stage" in c for c in device), 1)
+            self.assertEqual(sum("--no-timing" in c and "--layers" in c for c in device), 6)
+            self.assertEqual(sum("--verified" in c for c in device), 3)
+            self.assertTrue(all("--limit" not in c for c in device))
+
+    def test_hardware_counters(self):
+        data = json.loads((EVIDENCE / "b45-counters.json").read_bytes())
+        result = summarize(data)
+        self.assertEqual(result["metrics"][672]["SQ_LDS_BANK_CONFLICT"]["median"], 0)
+        for tamper in ["verified", "KernelName"]:
+            d = copy.deepcopy(data)
+            lds = d["passes"]["lds"]
+            if tamper == "verified":
+                lds["verified"] = False
+            else:
+                lds["rows"][-2][tamper] = "wrong"
+            with self.assertRaises(AssertionError):
+                summarize(d)
+
+    def test_full_replay(self):
+        paths = {
+            name: EVIDENCE / ("b41-replay-" + suffix + ".json")
+            for name, suffix in (("base", "base"), ("squad96", "squad"), ("lookup277", "lookup"))
+        }
+        result = combine(paths)
+        self.assertEqual(result["all"]["elements"], 432 * 33554432)
+        self.assertLess(result["all"]["metrics"]["pv_only_l2"]["maximum"], 0.01)
+        with self.assertRaises(AssertionError):
+            combine(dict(paths, lookup277=paths["base"]))
 
     def test_matrix_layout(self):
         for which in ("K", "V"):

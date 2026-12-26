@@ -8,7 +8,7 @@ import torch
 from bench_five import paired
 from operator_base import Fixture, distance
 from pv_stage import Native, fit, pack, policy
-from risk import target
+from risk import width
 
 
 class Candidate:
@@ -103,7 +103,12 @@ def screen(f, native, variants, tail, rounds, extras=False):
 def run():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--variants", nargs="+", type=int, default=[130, 131, 132, 133, 134, 135])
-    p.add_argument("--tail", type=int, default=256, help="Use 0 for the layer policy")
+    p.add_argument(
+        "--tail",
+        type=int,
+        default=256,
+        help="-1 BW, -2 BW wide, 0 T150, positive multiple of 128 for fixed",
+    )
     p.add_argument("--layers", type=int, nargs="+", default=[47])
     p.add_argument("--keys", type=int, nargs="+", default=[32768])
     p.add_argument("--dtypes", choices=["bf16", "fp16"], nargs="+", default=["fp16"])
@@ -130,7 +135,7 @@ def run():
     path = Path("op.json")
     for n in a.keys:
         for layer in a.layers:
-            tail = a.tail or target(layer, n)
+            tail = width(a.tail, layer, n)
             if not tail:
                 continue
             for t in a.dtypes:
