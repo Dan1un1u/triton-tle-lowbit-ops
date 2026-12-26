@@ -182,3 +182,32 @@ bash "$r" formats-int8
 - 两条整模命令各自轮换冻结、同调度 FP16 与候选。每条使用 6 次预热、1 次不计时扫描和 36 次正式请求。每种实现重复同一输入 12 次，按真实模型输出进行 128 步生成，不是 12 个独立任务。两种候选均保护第 0、4、14、22、23、24、25、45 层以及首块。检查 `$PV_SCRATCH/formats-fp8.json` 与 `$PV_SCRATCH/formats-int8.json` 里的 `modes` 和 `layers`。相对各自 `matched` 比较，勿混用两轮的背景波动。
 
 仓库内的归档可用 `python3 -B research/s5000_pv/verify_formats.py` 离线复核，见[实验结论](FORMATS.md)。实际输入只留在服务器的个人实验目录。
+
+## 7. 复现 FP8 V 中心与尺度对照
+
+沿用第 26 版构建，设置 `PV_REV=26`。复现时只需一张卡顺序执行各项。先完成原来的 build、封存与 study，后者保存第 0、23、26、47 层的投影。使用第 4 节的同一套 `PV_INPUTS` 做多请求评测。请用个人 `PV_RUN` 和 `PV_SCRATCH` 路径，全程保持 8192 分块。
+
+~~~bash
+bash "$r" center-op
+bash "$r" center-range
+bash "$r" eval-center
+bash "$r" eval-sensitive
+bash "$r" eval-range
+bash "$r" eval-eight
+bash "$r" eval-v-pair
+~~~
+
+1. `center-op` 比较同调度 FP16、原 FP8 标定、单阶段均值与零中心、固定尺度。读取 `$PV_SCRATCH/op29.json`。完整图计时包括从真实 RoPE 后 QKV 开始的本块量化和写页。`.cal` 是独立标定，`.reuse` 模拟复用已有标定表，对照浮点组不执行这两项。
+2. `center-range` 用模型已写好的物理码扫尺度。查看 `clip29.json`、`hr29.json` 和 `hr29.tensors/*.32heads.json`。最后一个文件是第 23 层 32K、16 倍 V 尺度的全量 CPU PyTorch 对拍。此阶段的时延不含当块 QKV 写入，不与第一步绝对值混算。
+3. 三项逐层诊断只把冻结输出交给下一层，不采集整模时间或任务得分。`eval-center` 和 `eval-sensitive` 分别扫描原 7 层保护配置之外的 41 层和这 7 层。`eval-range` 只检查 8 个敏感层。不同进程分开加载，跨进程按提示配对，单次诊断内各方案共享完全相同的 QKV。
+4. `eval-eight` 在 384 条完整请求上保护 0、4、14、22、23、24、25、45 层。`eval-v-pair` 先核验第 23 层对拍与候选库，再用前 64 条输入轮换两个配置。第一组对第 23 层改用 16 倍尺度 FP8，第二组对该层继续用 FP16。模型结果位于 `$FLAGOS_S5000_ROOT/reports/$PV_RUN-<命令名>/`。第二组用 `guarded.jsonl`，其它用 `requests.jsonl`。保护名单按零起始层号。
+
+离线复核归档只需要 Python 和 NumPy。每条命令会重算一份 JSON，`--out` 可指定新的输出位置。
+
+~~~bash
+for action in check layers sensitive range natural pair; do
+    python3 -B research/s5000_pv/center_analysis.py "$action"
+done
+~~~
+
+用自己的新数据时通过 `--folder` 指向个人证据目录。按顺序将三个逐层诊断的请求记录用 gzip 压缩成 `center29.jsonl.gz`、`sensitive29.jsonl.gz`、`range29.jsonl.gz`，另外三份整模记录为 `nat8r29.jsonl.gz`、`centerpair29.jsonl.gz`、`centerpair29-guarded.jsonl.gz`。`check` 和 `pair` 还依赖 `hr29.json` 与 `hr29.tensors` 下的对拍 JSON。`natural` 需要同卡同版本的 `natbf`、`natw`、`natmatched26`、`nat26`、`natguard26` 五个基线压缩文件与 `common26.json`，不可用其它卡的数据替代。
