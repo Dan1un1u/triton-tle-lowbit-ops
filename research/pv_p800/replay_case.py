@@ -31,6 +31,7 @@ WINDOW_REV="3c058c9870262dac7b8e711fd44e09513d2b9f6c"
 RELEASE_REV="fdf0156125c01020673c79632ea0e03858d87d9f"
 PACKED_REV="0c7a52402bebd929fd59949808a3f01154368b81"
 ROBUST_REV="2f61fd476a1b6316383d7f66104e7b00c3bd9e34"
+INGRESS_REV="d23877ea6dadfcbfe58d10d26b2896ec7184d766"
 PLANS={
     "guarded":(ROBUST_REV,"pipeline --ew 1 --vs 2 --ps 6 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 0 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 26 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3 --return-scores --short-scatter"),
     "guarded5":(ROBUST_REV,"pipeline --ew 1 --vs 2 --ps 6 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 0 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 25 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3 --return-scores --short-scatter"),
@@ -59,6 +60,10 @@ PLANS={
     "window5":(WINDOW_REV,"pipeline --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 0 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 18 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3"),
     "dual":(DYNAMIC_REV,"pipeline --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 0 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 0 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3 --local 1"),
 }
+
+
+for case,policy in (("joined",26), ("joined0",24), ("safe",29), ("safe-min",30), ("safe-layer",31)):
+    PLANS[case]=(INGRESS_REV, PLANS["guarded"][1].replace("--policy 26",f"--policy {policy}")+" --ingress 3")
 
 
 def write(path,item):
@@ -185,11 +190,16 @@ def run(root,name,action,revision,flags,official_repeats):
         stack=json.loads((root/"stack.json").read_bytes())
         assert stack["k640"]==formal["k640"] and stack["early"]==formal["early_sha"]
         return
-    if action in ("natural","all","capture","shadow"):
+    if action in ("natural","all","capture","shadow","crossover"):
         if not env.get("PV_CASES"):
             raise SystemExit("PV_CASES must point to the separate T150 dataset and reference directory")
         from prepare_cases import check as check_dataset
         check_dataset(Path(env["PV_CASES"]))
+        if action=="crossover":
+            assert name in ("guarded", "joined", "safe")
+            cmd("bash",HERE/"natural.sh",trial,arm,"crossover","0,1,2,3,4,5","16",PV_CROSSOVER="1")
+            cmd(sys.executable,"-B",HERE/"crossover_score.py",trial/"results/crossover.json",root/"crossover.json")
+            return
         if action=="shadow":
             assert name in ("amortized","mixed","window","window5","paired") or "--policy " in (flags or "")
             cmd("bash",HERE/"natural.sh",trial,arm,"shadow",PV_SHADOW="1")
@@ -203,7 +213,7 @@ def run(root,name,action,revision,flags,official_repeats):
         if action=="capture":
             assert not basic
             cmd("bash",HERE/"natural.sh",trial,arm,"warmcheck","0","1",
-                PV_CAPTURE=",".join(map(str,range(192))))
+                PV_DRIFT="calib",PV_CAPTURE=",".join(map(str,range(192))))
             return
         cmd("bash",HERE/"natural.sh",trial,arm,"natural")
         graded,_=natural(trial/"results/natural.json")
@@ -222,7 +232,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("name",choices=PLANS)
     p.add_argument("root",type=Path)
-    p.add_argument("action",choices=("describe","prepare","fixed","boundary","natural","capture","stack","shadow","waves","profile","all"))
+    p.add_argument("action",choices=("describe","prepare","fixed","boundary","natural","capture","stack","shadow","crossover","waves","profile","all"))
     p.add_argument("--current",action="store_true",help="Substitute this checkout's committed research HEAD for a candidate. No uncommitted files.")
     p.add_argument("--official-repeats",type=int,choices=(5,9),default=5)
     a=p.parse_args()

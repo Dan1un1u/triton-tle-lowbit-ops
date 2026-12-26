@@ -1,0 +1,83 @@
+"""Single-binary diagnostic. Every measured request runs a production candidate.
+
+The 24 (zero) and 26/29 (guarded) tables have identical shapes and timing
+boundaries. Nothing changes in Decode. The switch and audit are outside the
+request, no profiler and no second replay in the measured request.
+"""
+import hashlib
+import json
+
+
+def stamp(matrix):
+    return hashlib.sha256(json.dumps(matrix,separators=(",",":")).encode()).hexdigest()
+
+
+def start(engine,rpc):
+    # Installed as worker extension, on the same engine as the warmup.
+    signatures=rpc(engine,"start_pv_switch")
+    assert len(signatures)==1
+    tags=signatures[0]
+    assert set(tags) in ({24,26},{24,29}) and len(set(tags.values()))==2
+    return tags
+
+
+def pairs(cases,engine,rpc,report,ask,warmup):
+    import pv_features as cfg
+    active=cfg.POLICY
+    assert active in (26,29)
+    report["switchback"]=True
+    report["table_hashes"]=start(engine,rpc)
+    def set_policy(policy):
+        assert rpc(engine,"set_pv_switch",policy)==[report["table_hashes"][policy]]
+        cfg.POLICY=policy
+    for policy in (24,active):
+        set_policy(policy)
+        ask(warmup,0)
+        check=rpc(engine,"audit_pv_switch")
+        assert len(check)==1 and tuple(check[0])==(policy,96),check
+    for pos,case in enumerate(cases):
+        # Balance odd/even and earlier/later trials within adjacent pairs.
+        order=(24,active) if pos%4 in (0,3) else (active,24)
+        for policy in order:
+            set_policy(policy)
+            yield case
+            check=rpc(engine,"audit_pv_switch")
+            assert len(check)==1 and tuple(check[0])==(policy,96),check
+            rec=report["samples"][-1]
+            assert all(value["policy"]==policy for value in rec["pv_dispatch"].values())
+            rec["experiment_policy"]=policy
+            rec["experiment_index"]=pos
+
+
+# This module also runs inside the model worker.
+from portable_timeline_worker import PortableTimelineWorker
+
+
+class LayerProbe(PortableTimelineWorker):
+    def start_pv_switch(self):
+        import compact_full as full
+        import pv_features as cfg
+        assert cfg.MODE==3 and cfg.POLICY==full.POLICY and cfg.POLICY in (26,29) and not hasattr(self,"_switched")
+        self._switched=False
+        original=full._budgets
+        def tagged(device,policy):
+            assert self._switched and policy==self._selected
+            self._seen+=1
+            return original(device,policy)
+        full._budgets=tagged
+        self._original=cfg.POLICY
+        return {key:stamp(cfg.budget_matrix(key)) for key in (24,self._original)}
+
+    def set_pv_switch(self,policy):
+        import compact_full as full
+        import pv_features as cfg
+        assert not self._switched and policy in (24,self._original)
+        self._switched=True
+        self._seen=0
+        self._selected=cfg.POLICY=full.POLICY=policy
+        return stamp(cfg.budget_matrix(policy))
+
+    def audit_pv_switch(self):
+        assert self._switched and self._seen==96
+        self._switched=False
+        return self._selected,self._seen

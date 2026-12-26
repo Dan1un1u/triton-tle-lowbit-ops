@@ -67,7 +67,11 @@ def run(engine, args, rpc, report, warmup, ask):
         assert rpc(engine,"enable_pv_counterfactual")==[0]
         path=pathlib.Path(args.output).with_suffix(".shadow.jsonl")
         path.touch(exist_ok=False)
-    for tok, shard, idx, item, digest in cases(args.tokenizer):
+    stream=cases(args.tokenizer)
+    if plan.get("switch"):
+        from crossover import pairs
+        stream=pairs(stream,engine,rpc,report,ask,warmup)
+    for tok, shard, idx, item, digest in stream:
         row = ask(item[1], idx)
         ids = row.pop("natural_token_ids")
         audit = row["audit"]
