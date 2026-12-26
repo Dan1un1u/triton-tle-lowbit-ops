@@ -83,6 +83,8 @@ for variant,base in (("bound","targeted"),("bound0","targeted0")):
 
 SAT_REV="3a79895eb95d7df828e2b359183f05d8bc2c03b7"
 PLANS["sat192"]=(SAT_REV,PLANS["bound"][1]+" --p-target 192")
+REFIT_REV="39841a11e9b99c172e43aabed6a3bcf62a9aa6f9"
+PLANS["refit192"]=(REFIT_REV, PLANS["sat192"][1].replace("--policy 29", "--policy 32"))
 
 
 def write(path,item):
@@ -213,7 +215,7 @@ def run(root,name,action,revision,flags,official_repeats):
     if action=="spot":
         # Independent untimed sample. Keep raw evaluation tensors on the
         # private host and never include them in the calibration datasets.
-        assert name in ("safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192") and flags
+        assert name in ("safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192","refit192") and flags
         assert not proof.exists() and not list((trial/"results").glob("*.json"))
         from prepare_cases import check as check_dataset
         check_dataset(Path(env["PV_CASES"]))
@@ -312,8 +314,8 @@ def main():
         assert flags and not git(REPO,"status","--porcelain")
         rev=git(REPO,"rev-parse","HEAD")
     assert git(REPO,"rev-parse",rev+"^{commit}")==rev
-    if a.action=="spot" and a.name not in {"safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192"}:
-        raise SystemExit("Use spot with safe, fusion, targeted, bound, sat192 or their floating controls")
+    if a.action=="spot" and a.name not in {"safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192","refit192"}:
+        raise SystemExit("Use spot with safe, fusion, targeted, bound, sat192, refit192 or their floating controls")
     if a.action=="describe":
         print(json.dumps(dict(case=a.name,revision=rev,flags=flags),indent=2))
         return

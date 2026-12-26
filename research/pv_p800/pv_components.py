@@ -116,11 +116,78 @@ class Contributions:
                 "algorithm_l2":ref["algorithm_l2"],"checked":ref["checked_values"]}
 
 
+class CastControl:
+    """Conditional on the same accepted/repaired rows, compute all 4 P gains.
+
+    Quantization error is relative to the same floating P and floating PV.
+    Project the BF16 perturbation on the FP32 error; using just the sum of
+    their energies would double-count cancellation or reinforcement.
+    """
+    levels=(127,160,192,254)
+
+    def __init__(self):
+        self.blocks=0
+        self.rows=0
+        self.before=0.
+        self.after=0.
+        self.scores={n:torch.zeros(4,dtype=torch.double)for n in self.levels}
+
+    def begin(self,head,first):
+        assert self.blocks==head*128+first//64
+        self.blocks+=1
+
+    def seed(self,num,mass):
+        self.terms={n:(num.clone(),mass.clone()) for n in self.levels}
+
+    def panel(self,u,code,scale,v,vc,vg,inverse):
+        assert u.shape==(8,64,640)
+        peak=u.amax((1,2),keepdim=True).clamp_min(1.e-7)
+        for level,(a,b) in self.terms.items():
+            gain=level/peak
+            pc=(u*gain).round().clamp(0.,127.)
+            if level==127:
+                assert torch.equal(scale,gain) and torch.equal(pc,code)
+            inv=(gain*vg).reciprocal()
+            raw=torch._int_mm(pc.reshape(512,-1).to(torch.int8),vc.to(torch.int8))
+            assert raw.dtype==torch.int32
+            n=raw.view(8,64,128).float()*inv
+            d=(pc.sum(-1,keepdim=True)*vg)*inv
+            a+=n.reshape(512,128).index_select(0,inverse)
+            b+=d.reshape(512,1).index_select(0,inverse)
+
+    def finish(self,y,yq,dq,d,pairs):
+        bf=y.bfloat16().float()
+        self.before+=energy(y)
+        self.after+=energy(bf)
+        sel=pairs==0
+        self.rows+=y.shape[0]
+        for k,(a,b) in self.terms.items():
+            z=a/b.clamp_min(1.e-20)
+            z[sel]=y[sel]
+            if k==127:
+                assert torch.equal(z,yq)
+            exact=(z-y).double()
+            cast=(z.bfloat16().float()-bf).double()
+            rounding=cast-exact
+            self.scores[k]+=torch.stack([exact.square().sum(),cast.square().sum(),
+                                         rounding.square().sum(),(2.*rounding*exact).sum()])
+
+    def conclude(self,ref,ctx):
+        assert self.blocks==512 and self.rows==8192*32 and ref["checked_values"]==33554432
+        assert ref["l2"]<.01 and ref["max_head_l2"]<.01
+        for e,b,r,c in self.scores.values():
+            assert math.isclose(float(e+r+c),float(b),abs_tol=1.e-15,rel_tol=1.e-8)
+        assert math.isclose(math.sqrt(self.scores[127][0].item()/self.before),ref["algorithm_l2"],abs_tol=1.e-8)
+        return dict(scores={str(k):x.tolist() for k,x in self.scores.items()},before=self.before,
+                    after=self.after,checked=ref["checked_values"],algorithm_l2=ref["algorithm_l2"])
+
+
 def main():
     p=ArgumentParser()
     p.add_argument("--run",type=Path,default=Path("/states"))
     p.add_argument("--input",required=True,help="Subdirectory of the trial containing the capture")
     p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--cast",action="store_true")
     p.add_argument("--reference",type=Path)
     p.add_argument("--threads",type=int,default=4)
     p.add_argument("--rank",type=int,default=0)
@@ -133,6 +200,8 @@ def main():
     sys.path.insert(0,str(args.run.resolve()))
     import pv_features as cfg
     assert cfg.POLICY==29 and cfg.MODE==3 and cfg.FIRST>=1 and cfg.DYNAMIC
+    if args.cast:
+        assert getattr(cfg,"P_TARGET",127.)==127.
     src=args.reference or args.run/"pv_mixed_reference.py"
     spec=importlib.util.spec_from_file_location("observer",src)
     module=importlib.util.module_from_spec(spec)
@@ -142,6 +211,8 @@ def main():
         return sha256(p.read_bytes()).hexdigest()
     record=dict(basis=BASIS,config=digest(args.run/"p800_pv_config.hpp"),input=args.input,
                 reference=digest(src),rank=args.rank,workers=args.workers,rows={})
+    if args.cast:
+        record.update(basis=("before","after","rounding","interaction"),levels=list(CastControl.levels))
     if args.output.exists():
         old=json.loads(args.output.read_bytes())
         assert {**old,"basis":tuple(old["basis"]),"rows":{}}==record
@@ -153,7 +224,7 @@ def main():
             continue
         state=torch.load(path,map_location="cpu",weights_only=True)
         assert state["layer"]==idx%48 and state["k"].shape[1]==8192*(1+idx//48)
-        cb=Contributions()
+        cb=CastControl() if args.cast else Contributions()
         ref=module.mixed_reference(state,integer_dots=True,observer=cb)
         row=cb.conclude(ref,state["k"].shape[1])
         row.update(source=digest(path))
@@ -161,7 +232,7 @@ def main():
         partial=args.output.with_suffix(".tmp")
         partial.write_text(json.dumps(record,allow_nan=False))
         partial.replace(args.output)
-        print("COMPONENTS",idx,row["l2"],row["algorithm_l2"],row["max_mass_error"],flush=True)
+        print("COMPONENTS",idx,row.get("l2","cast"),row.get("algorithm_l2","cast"),row.get("max_mass_error","cast"),flush=True)
 
 
 if __name__=="__main__":

@@ -23,6 +23,7 @@ HARNESS=HERE.parents[1]/"benchmarks/kunlun_p800/harness"
 def main():
     ap=ArgumentParser()
     ap.add_argument("root",type=Path)
+    ap.add_argument("--cast",action="store_true",help="Check FP32 and BF16 P exposure on a 127 capture")
     ap.add_argument("--threads",type=int,default=4)
     ap.add_argument("--workers",type=int,default=4,help="Number of processes per domain")
     ap.add_argument("--parallel",type=int,default=4,help="Maximum concurrent processes in total")
@@ -30,7 +31,7 @@ def main():
     assert 0<args.workers<=96 and args.parallel>0 and args.threads>0 and __debug__
     root=args.root.resolve(strict=True)
     trial=root/"run"
-    tag="pv-components"
+    tag="pv-cast2" if args.cast else "pv-components"
     dest=trial/tag
     dest.mkdir(exist_ok=True)
     assert dest.resolve().parent==trial
@@ -52,6 +53,8 @@ def main():
              "--input","qa-audit-"+t,"--run","/probe","--reference",tag+"/pv_mixed_reference.py",
              "--output",tag+"/"+name+".json","--workers",str(args.workers),
              "--rank",str(rank),"--threads",str(args.threads)]
+        if args.cast:
+            cmd.append("--cast")
         print("Starting",name,flush=True)
         with logfile.open("a") as out:
             subprocess.run(cmd,stdout=out,stderr=subprocess.STDOUT,check=True,

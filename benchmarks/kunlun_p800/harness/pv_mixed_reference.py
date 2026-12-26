@@ -135,6 +135,8 @@ def mixed_reference(state, *, integer_dots=False, observer=None):
             if observer is not None:
                 assert not pair_map
                 observer.begin(h,first)
+                if hasattr(observer,"seed"):
+                    observer.seed(numerator,mass)
             for start in range(lo,hi,640):
                 end=min(hi,start+640)
                 pv=p[:,start:end].index_select(0,order).view(8,64,-1)

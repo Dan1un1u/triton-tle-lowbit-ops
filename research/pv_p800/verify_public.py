@@ -63,7 +63,11 @@ def check_policy(tag,record,src):
     if tag.endswith("0"):
         assert not any(any(v) for v in policy["per_layer"]) and policy["policy"]==24
     else:
-        assert any(any(v) for v in policy["per_layer"]) and policy["policy"]==29
+        expected=32 if recipe["case"]=="refit192" else 29
+        assert any(any(v) for v in policy["per_layer"]) and policy["policy"]==expected
+        if "--p-target 192" in config:
+            # Saturation changes the compiled multiplier, independent of the control words.
+            assert form["k640"]=="c08e4aacf5bc98909feb4dedb83b992ead2f22e5290ce32bed73e9bbdf1e4d43"
     for ctx in ("four-0","tail-47"):
         for q in record[ctx]["by_context"].values():
             assert 0<=q["pytorch"]["l2"]<.01 and q["pytorch"]["checked_values"]==VALUES
