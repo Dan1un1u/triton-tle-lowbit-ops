@@ -47,7 +47,8 @@ def by_position(rows):
 def archived():
     x = grid_check.load_many([ROOT / f"grid-1099-{i}.json" for i in range(6)])
     s = grid_check.analyze(x, history=read(ROOT / "sensitive-1017.json"))
-    assert s == read(ROOT / "grid-1099-summary.json")
+    # PCI bus IDs are integers while accumulating; JSON object keys are strings.
+    assert json.loads(json.dumps(s, allow_nan=False)) == read(ROOT / "grid-1099-summary.json")
     return x
 
 

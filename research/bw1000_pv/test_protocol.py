@@ -565,6 +565,23 @@ class Protocol(unittest.TestCase):
         with self.assertRaises(ValueError):
             locate.rank(items, "unknown")
 
+    def test_archived_bus_ids_survive_json_serialization(self):
+        from unittest.mock import patch
+
+        import locate
+
+        expected = {"boards": {133: 64, 245: 320}, "prompts": 384}
+        raw = json.loads(json.dumps(expected))
+        with (
+            patch.object(locate, "read", return_value=raw),
+            patch.object(locate.grid_check, "load_many", return_value={"parts": []}),
+            patch.object(locate.grid_check, "analyze", return_value=expected),
+        ):
+            self.assertEqual(locate.archived(), {"parts": []})
+            raw["boards"]["133"] = 63
+            with self.assertRaises(AssertionError):
+                locate.archived()
+
     def test_owner_default_matches_measured_dispatch(self):
         import reproduce as r
 
