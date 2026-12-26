@@ -31,7 +31,7 @@ class Candidate:
             f.length,
             f.keys,
             self.tail,
-            fit(f.val, f.table, self.variant),
+            fit(f.val, f.table, self.variant, f.keys),
             self.variant,
         )
 
@@ -93,7 +93,7 @@ def screen(f, native, variants, tail, rounds, extras=False):
                 eq = [torch.equal(a, b) for a, b in zip(objects[465].prepared, c.prepared, strict=True)]
                 report[var]["staged_equal"] = eq
                 assert all(eq), (var, eq)
-    methods["fit"] = lambda: fit(f.val, f.table, c.variant)
+    methods["fit"] = lambda: fit(f.val, f.table, c.variant, f.keys)
     methods["fit_pack"] = lambda: c.prepare(f.q8)[2:]
     timing, _ = paired(methods, burst=2, rounds=rounds)
     print("timings", f.layer, f.keys, tail, f.dtype, timing["median_us"], flush=True)

@@ -367,6 +367,9 @@ __device__ __forceinline__ void consume(
     F4* cached=nullptr,Word* scratch=nullptr,uint32_t* stamp=nullptr,
     Vec* next_k=nullptr,const Vec* src_k=nullptr,int n=0, float* correction=nullptr,const int* seed=nullptr) {
     constexpr bool wide=(Path & (1<<22))!=0;
+    constexpr bool fp_inner=(Path & (1<<28))!=0;
+    constexpr bool fp=Edge||fp_inner;
+    static_assert(!fp_inner || ((Flags&4194304)&&!(Tune&896)&&!(Flags&1048576)));
     static_assert(!wide || (!Edge && T==128 && (Flags&512) && (Flags&256) && !(Tune&4096)));
     constexpr int Tiles=T/16;
     constexpr bool raw=(Flags&16)!=0;
@@ -376,8 +379,8 @@ __device__ __forceinline__ void consume(
     constexpr bool fast=(Flags&256)!=0;
     // Reinterpreting 0x4b400000+dot avoids scalar conversion instructions.
     // With |dot|<=128*127*127 this exactly recovers signed integer sums.
-    constexpr bool shift=(Flags&512)!=0;
-    constexpr int defer=(Tune>>21)&3;
+    constexpr bool shift=!fp_inner&&(Flags&512)!=0;
+    constexpr int defer=fp_inner?0:((Tune>>21)&3);
     static_assert(!defer||(shift&&!Edge));
     constexpr bool shifted_q=(Flags&1024)!=0;
     constexpr bool init_q=(Flags&2048)!=0;
@@ -387,7 +390,7 @@ __device__ __forceinline__ void consume(
     constexpr bool split=(Flags&4194304)!=0;
     constexpr bool prefetch_v=(Flags&8388608)!=0;
     constexpr bool early_v=(Flags&16777216)!=0;
-    constexpr int copies=split?T*8/Threads:1;
+    constexpr int copies=split?T*(fp_inner?16:8)/Threads:1;
     // Load the next group's K only after K for this group has been consumed.
     constexpr int k_phase=(Tune>>7)&7;
     auto issue_k=[&]() {
@@ -453,6 +456,20 @@ __device__ __forceinline__ void consume(
     #pragma unroll
     for(int base=0;base<Tiles;base+=parallel) {
         CI pending[parallel][X];
+        constexpr int issue=(Path>>23)&3;
+        Word window[parallel][4];
+        if constexpr(issue) {
+            // Keep just this live group. Moving all 8 K fragments forward
+            // increases the live register set across the entire exponential.
+            #pragma unroll
+            for(int j=0;j<parallel;++j) {
+                #pragma unroll
+                for(int d=0;d<(issue==2?2:4);++d)
+                    window[j][d]=k[((base+j)*4+d)*64+lane];
+            }
+            if constexpr(issue==3) asm volatile("s_waitcnt lgkmcnt(0)":::"memory");
+            else __builtin_amdgcn_sched_barrier(0);
+        }
         #pragma unroll
         for(int j=0;j<parallel;++j) {
             #pragma unroll
@@ -473,7 +490,8 @@ __device__ __forceinline__ void consume(
                 if constexpr(Tune&1) {
                     auto pair=pair_at(k,(t*4+(d&~1))*64+2*lane);
                     live=d&1?pair.b:pair.a;
-                } else live=readk?kreg[t*4+d]:k[(t*4+d)*64+lane];
+                } else if(issue && (issue!=2||d<2)) live=window[j][d];
+                else live=readk?kreg[t*4+d]:k[(t*4+d)*64+lane];
                 KB b=fragment<KB>(live);
                 if constexpr(X==2&&(Tune&16)) {
                     if(d==0) {
@@ -619,10 +637,10 @@ __device__ __forceinline__ void consume(
     if constexpr(k_phase==2) issue_k();
     if constexpr(ks_phase==2) issue_s();
     if constexpr(Measure) stamp[3]=ticks<Measure>();
-    using A = typename std::conditional<Edge,PA,QA>::type;
-    using B = typename std::conditional<Edge,VB,KB>::type;
-    using C = typename std::conditional<Edge,CF,CI>::type;
-    constexpr int Frags=Edge?Tiles:Tiles/2;
+    using A = typename std::conditional<fp,PA,QA>::type;
+    using B = typename std::conditional<fp,VB,KB>::type;
+    using C = typename std::conditional<fp,CF,CI>::type;
+    constexpr int Frags=fp?Tiles:Tiles/2;
     A left[X][Frags];
     float step[X];
     #pragma unroll
@@ -647,7 +665,7 @@ __device__ __forceinline__ void consume(
             float far=__shfl_xor(local,32,64);
             asm("v_max3_f32 %0, %1, %2, %3":"=v"(a):"v"(local),"v"(far),"v"(1.e-28f));
         } else a=fmaxf(maximum(peak[x]),1e-28f);
-        const float levels=Edge?1024.f:(wide?255.f:127.f);
+        const float levels=fp?1024.f:(wide?255.f:127.f);
         step[x]=a*(1.0f/levels);
         if constexpr(defer) {
             // A signed, per-128-position orientation is applied to staged V.
@@ -659,7 +677,7 @@ __device__ __forceinline__ void consume(
         const float inv=(Path&64)?8192.f:__builtin_amdgcn_rcpf(a)*levels;
         #pragma unroll
         for(int u=0;u<Frags;++u) {
-            if constexpr(Edge) {
+            if constexpr(fp) {
                 const float* p=weights[x][u];
                 left[x][u]=fragment<PA>({half2bits(p[0]*inv,p[1]*inv),half2bits(p[2]*inv,p[3]*inv)});
             } else {
@@ -685,11 +703,28 @@ __device__ __forceinline__ void consume(
     if constexpr(ks_phase==4) issue_s();
     if constexpr(Measure) stamp[5]=ticks<Measure>();
     // Accumulate T positions in INT32 and restore the P step only once.
+    // QK batches the reads of 2 or 4 fragments. PV has a different order:
+    // two output columns at a time, all K slices for a column are reused.
+    constexpr int vb=(Path>>26)&3;
+    constexpr int ncol=(1<<vb)>>1;
+    Duo column[ncol?ncol:1][Frags];
     #pragma unroll
     for(int group_col=0;group_col<4;++group_col) {
         if constexpr(k_phase==5) if(group_col==1) issue_k();
         if constexpr(k_phase==6) if(group_col==2) issue_k();
         if constexpr(ks_phase>=5) if(group_col==ks_phase-4) issue_s();
+        if constexpr(ncol!=0) {
+            if(group_col%ncol==0) {
+                #pragma unroll
+                for(int c=0;c<ncol;++c) {
+                    #pragma unroll
+                    for(int u=0;u<Frags;++u) {
+                        column[c][u]=pair_at(v,(u*8+(group_col+c)*2)*64+lane*2);
+                    }
+                }
+                __builtin_amdgcn_sched_barrier(0);
+            }
+        }
         C dot[X][2];
         CI init[2];
         if constexpr(wide) {
@@ -722,11 +757,13 @@ __device__ __forceinline__ void consume(
         #pragma unroll
         for(int u=0;u<Frags;++u) {
             if constexpr(Path&512) if(u>0) continue;
-            Duo r=readv?vreg[u*4+group_col]:pair_at(v, (u*8+group_col*2)*64+lane*2);
+            Duo r;
+            if constexpr(ncol) r=column[group_col%ncol][u];
+            else r=readv?vreg[u*4+group_col]:pair_at(v, (u*8+group_col*2)*64+lane*2);
             B lo=fragment<B>(r.a), hi=fragment<B>(r.b);
             #pragma unroll
             for(int x=0;x<X;++x) {
-                if constexpr(init_p&&!Edge&&!raw) {
+                if constexpr(init_p&&!fp&&!raw) {
                     if(u==0) {
                         start_mma(dot[x][0],left[x][u],lo,dot[x][0]);
                         start_mma(dot[x][1],left[x][u],hi,dot[x][1]);
@@ -783,19 +820,25 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     const int head=blockIdx.y, first=(gridDim.x-1-blockIdx.x)*R;
     const int row=first+wave*(X*16)+lane%16;
     const int flag=head*4096+first/16+wave*X;
-    if(!a.geom[0]) {
+    // A pathological transition in V can overflow the protected FP16
+    // operand even with a finite Softmax denominator. Use the physical
+    // cache in this case. Only one head and its affected CTAs are replayed.
+    bool unsafe=false;
+    if constexpr(Path&(1<<25)) unsafe=a.meta[1024+head]<a.n-8192+(first+R)/8;
+    if(!a.geom[0]||unsafe) {
         if(lane==0) a.flags[flag]=1;
         return;
     }
     const int n=a.n, history=n-8192;
     const Word* k=a.k+head*n*16;
     const float* ks=a.ks+head*n;
-    const Word* v=a.v+head*n*16;
+    constexpr bool fp_inner=(Path&(1<<28))!=0;
+    const Word* v=fp_inner?a.edge+head*n*32:a.v+head*n*16;
     const int* seed=nullptr;
     if constexpr(Path&(1<<22)) seed=reinterpret_cast<const int*>(a.v+4*n*16)+head*n;
     const int stop=history+(first/(8*128)+1)*128-a.tail;
     const int edge0=history+128-a.tail;
-    const Word* edge=a.edge+head*(256+n-edge0)*32;
+    const Word* edge=a.edge+head*(fp_inner?n:(256+n-edge0))*32;
     QA q[X][4];
     float qs[X],mass[X]={},correction[X]={};
     float acc[X][8][4]={};
@@ -855,7 +898,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
         auto kd=reinterpret_cast<Vec*>(slot);
         auto vd=reinterpret_cast<Vec*>(slot+(directk?0:words));
         auto ka=reinterpret_cast<const Vec*>(k+off);
-        auto va=reinterpret_cast<const Vec*>(v+off);
+        auto va=reinterpret_cast<const Vec*>(v+off*(fp_inner?2:1));
         if constexpr(cache_scale&&!ks_phase) {
             #pragma unroll
             for(int j=0;j<T/16;++j) __builtin_memcpy(&cached[j],__builtin_assume_aligned(ks+start+j*16+group*4,16),16);
@@ -898,7 +941,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             if constexpr(schedule) __builtin_amdgcn_sched_barrier(0);
         }
         if constexpr(Measure) stamp[1]=ticks<Measure>();
-        consume<X,T,false,Options&~7,threads,Measure,Tune,Path>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off:slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?-T*8:0),n,correction,seed);
+        consume<X,T,false,Options&~7,threads,Measure,Tune,Path>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off*(fp_inner?2:1):slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?-T*8:0),n,correction,seed);
         if constexpr(Measure) stamp[6]=ticks<Measure>();
         if constexpr(!dual&&(!directk||!directv)) __syncthreads();
         if constexpr(Measure) {
@@ -907,7 +950,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             for(int t=0;t<7;++t) durations[t]+=stamp[t+1]-stamp[t];
         }
     }
-    if constexpr((Tune>>21)&3) {
+    if constexpr(!fp_inner&&((Tune>>21)&3)) {
         #pragma unroll
         for(int x=0;x<X;++x) {
             #pragma unroll
@@ -932,7 +975,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     constexpr bool edge_lds=(Options&268435456)!=0;
     for(int t=0;t<256+limit-stop;t+=EdgeSize) {
         const int start=t<256?t:stop+t-256;
-        const int pos=t<256?t:256+start-edge0;
+        const int pos=fp_inner?start:(t<256?t:256+start-edge0);
         auto ek=k+start*16;
         auto ev=edge+pos*32;
         if constexpr(edge_lds) {
@@ -1600,6 +1643,92 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         TEST_PATH(580,40897+4194304+8388608+16777216+262144,675430484,4325376,16384,0);
         TEST_PATH(581,40897+4194304+8388608+16777216+262144,675430484,4194304,16384,0);
     #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 37
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS,OBS) case ID: bwpv::block127<4,2,128,M,OBS,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(582,40897+4194304+8388608+16777216+262144,675430484,131072,16384,0);
+        TEST_PATH(583,40897+4194304+8388608+16777216+262144,675430484,8519680,16384,0);
+        TEST_PATH(584,40897+4194304+8388608+16777216+262144,675430482,8519680,16384,0);
+        TEST_PATH(585,40897+4194304+8388608+16777216+262144,675430480,8519680,16384,0);
+        TEST_PATH(586,40897+4194304+8388608+16777216+262144,675430484,16908288,16384,0);
+        TEST_PATH(587,40897+4194304+8388608+16777216+262144,675430482,16908288,16384,0);
+        TEST_PATH(588,40897+4194304+8388608+16777216+262144,675430480,16908288,16384,0);
+        TEST_PATH(589,40897+4194304+8388608+16777216+262144,675430484,25296896,16384,0);
+        TEST_PATH(590,40897+4194304+8388608+16777216+262144,675430482,25296896,16384,0);
+        TEST_PATH(591,40897+4194304+8388608+16777216+262144,675430480,25296896,16384,0);
+        TEST_PATH(592,40897+4194304+8388608+16777216+262144,675954772,131072,16384,0);
+        TEST_PATH(593,40897+4194304+8388608+16777216+262144,675954772,8519680,16384,0);
+        TEST_PATH(594,40897+4194304+8388608+16777216+262144,675954772,16908288,16384,0);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 38
+    #define TEST_GROUP(ID,W,X,K,M,TUNE,PATH,LDS) case ID: bwpv::block127<W,X,K,M,0,TUNE,PATH><<<dim3(4096/(W*X),4),W*64,LDS,stream>>>(a);break
+        TEST_GROUP(595,4,2,128,29663169,675430484,131072,16384);
+        TEST_GROUP(596,4,2,64,303041,675430484,131072,16384);
+        TEST_GROUP(597,4,2,64,29663169,675430484,131072,8192);
+        TEST_GROUP(598,4,2,64,303041,675430482,131072,16384);
+        TEST_GROUP(599,4,2,64,29663169,675430482,131072,8192);
+        TEST_GROUP(600,4,1,64,303041,675430484,131072,16384);
+        TEST_GROUP(601,4,1,64,29663169,675430484,131072,8192);
+        TEST_GROUP(602,4,1,64,303041,675430482,131072,16384);
+        TEST_GROUP(603,4,1,64,29663169,675430482,131072,8192);
+        TEST_GROUP(604,8,1,64,303041,675430484,131072,16384);
+        TEST_GROUP(605,8,1,64,29663169,675430484,131072,8192);
+        TEST_GROUP(606,8,1,64,303041,675430482,131072,16384);
+        TEST_GROUP(607,8,1,64,29663169,675430482,131072,8192);
+    #undef TEST_GROUP
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 39
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS,OBS) case ID: bwpv::block127<4,2,128,M,OBS,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(608,40897+4194304+8388608+16777216+262144,675430484,131072,16384,0);
+        TEST_PATH(609,40897+4194304+8388608+16777216+262144,675430484,33685504,16384,0);
+        TEST_PATH(610,40897+4194304+8388608+16777216+262144,675430484,33554432,16384,0);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 40
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS,OBS) case ID: bwpv::block127<4,2,128,M,OBS,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(611,40897+4194304+8388608+16777216+262144,675430482,8519680,16384,0);
+        TEST_PATH(612,40897+4194304+8388608+16777216+262144,675430482,75628544,16384,0);
+        TEST_PATH(613,40897+4194304+8388608+16777216+262144,675430482,142737408,16384,0);
+        TEST_PATH(614,40897+4194304+8388608+16777216+262144,675430482,209846272,16384,0);
+        TEST_PATH(615,40897+4194304+8388608+16777216+262144,675430484,8519680,16384,0);
+        TEST_PATH(616,40897+4194304+8388608+16777216+262144,675430484,75628544,16384,0);
+        TEST_PATH(617,40897+4194304+8388608+16777216+262144,675430484,142737408,16384,0);
+        TEST_PATH(618,40897+4194304+8388608+16777216+262144,675430484,209846272,16384,0);
+        TEST_PATH(619,40897+4194304+8388608+16777216+262144,675430484,131072,16384,0);
+        TEST_PATH(620,40897+4194304+8388608+16777216+262144,675430484,67239936,16384,0);
+        TEST_PATH(621,40897+4194304+8388608+16777216+262144,675430484,134348800,16384,0);
+        TEST_PATH(622,40897+4194304+8388608+16777216+262144,675430484,201457664,16384,0);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 41
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS,OBS) case ID: bwpv::block127<4,2,128,M,OBS,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(623,40897+4194304+8388608+16777216+262144,675430484,131072,16384,0);
+        TEST_PATH(624,40897+4194304+8388608+16777216+262144,675430484,131072,16384,0);
+        TEST_PATH(625,40897+4194304+8388608+16777216+262144,675430484,131072,16384,0);
+        TEST_PATH(626,40897+4194304+8388608+16777216+262144,675430484,131072,16384,0);
+        TEST_PATH(627,40897+4194304+8388608+16777216+262144,675430484,131072,16384,0);
+        TEST_PATH(628,40897+4194304+8388608+16777216+262144,675430482,42074112,16384,0);
+        TEST_PATH(629,40897+4194304+8388608+16777216+262144,675430482,42074112,16384,0);
+        TEST_PATH(630,40897+4194304+8388608+16777216+262144,675430482,41943040,16384,0);
+        TEST_PATH(631,40897+4194304+8388608+16777216+262144,675430482,41943040,16384,0);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 42
+    #define TEST_GROUP(ID,W,X,K,M,TUNE,PATH,LDS) case ID: bwpv::block127<W,X,K,M,0,TUNE,PATH><<<dim3(4096/(W*X),4),W*64,LDS,stream>>>(a);break
+        TEST_GROUP(632,4,2,128,29663169,675430484,0,16384);
+        TEST_GROUP(633,4,2,128,29663169,675430484,0,32768);
+        TEST_GROUP(634,4,2,128,29663169,675430484,268435456,32768);
+        TEST_GROUP(635,4,2,128,29663169,675430484,131072,16384);
+        TEST_GROUP(636,4,2,128,29663169,675430484,131072,32768);
+        TEST_GROUP(637,4,2,128,29663169,675430484,268566528,32768);
+        TEST_GROUP(638,4,2,64,29663169,675430484,0,8192);
+        TEST_GROUP(639,4,2,64,29663169,675430484,0,16384);
+        TEST_GROUP(640,4,2,64,29663169,675430484,268435456,16384);
+        TEST_GROUP(641,4,2,64,29663169,675430484,131072,8192);
+        TEST_GROUP(642,4,2,64,29663169,675430484,131072,16384);
+        TEST_GROUP(643,4,2,64,29663169,675430484,268566528,16384);
+    #undef TEST_GROUP
     #endif
         default: return hipErrorInvalidValue;
     }

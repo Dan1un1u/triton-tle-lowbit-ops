@@ -5,7 +5,16 @@ import math
 import torch
 from fixtures import encode
 from operator_base import distance
-from pv_stage import centered_fit, edge_width, exp_mode, k_correction, p_levels, policy
+from pv_stage import (
+    centered_fit,
+    edge_width,
+    exp_mode,
+    fp_control,
+    k_correction,
+    p_levels,
+    policy,
+    refit,
+)
 from survey import score_block
 
 
@@ -35,7 +44,9 @@ def fast_weight(logits, mode):
     return (mapped * 2147483520.0).to(torch.int32).view(torch.float32)
 
 
-def reference(raw, width, tail, edge, correct_scale, mode, levels=127, center_bound=False):
+def reference(
+    raw, width, tail, edge, correct_scale, mode, levels=127, center_bound=0, update=False, fp=False
+):
     q0, k0, v0 = raw
     q, qs = encode(q0)
     k, ks = encode(k0)
@@ -44,10 +55,13 @@ def reference(raw, width, tail, edge, correct_scale, mode, levels=127, center_bo
         ks = ((ks.view(torch.int32) + 2) & -4).view(torch.float32)
     v, vs = encode(v0)
     vf = v.float() * vs[..., None]
-    history = vf[256:8192]
+    history = vf[256 : (len(vf) - 8192 if update else 8192)]
     peak = history.abs().amax(0)
     if center_bound:
-        peak = torch.maximum(peak * (1.0 / 32.0), (history - history.mean(0)).abs().amax(0))
+        spread = (history - history.mean(0)).abs().amax(0)
+        peak = torch.maximum(
+            peak if center_bound == 2 else peak / 32, spread * 1.125 if center_bound == 3 else spread
+        )
     step = peak.clamp_min_(1e-5) * (1.0 / 127.0)
     center = history.mean(0) / step
     offset = (vf / step - center).transpose(0, 1).contiguous()
@@ -74,7 +88,11 @@ def reference(raw, width, tail, edge, correct_scale, mode, levels=127, center_bo
         inner = weights[:, :, left:right].contiguous().view(4, 1024, -1, width)
         peak = inner.amax(-1, keepdim=True).clamp_min_(1e-28)
         codes = (inner * (float(levels) / peak)).round_().view(4, 1024, -1)
-        mid = mm_parts(codes, quant[:, left:right], peak * (1.0 / levels), width)
+        mid = (
+            edge_sum(weights[:, :, left:right].contiguous(), offset[:, left:right], width)
+            if fp
+            else mm_parts(codes, quant[:, left:right], peak * (1.0 / levels), width)
+        )
         mid += edge_sum(weights[:, :, :left], offset[:, :left], edge)
         mid += edge_sum(weights[:, :, right:], offset[:, right:stop], edge)
         y = (mid / mass + center[:, None, :]) * step[:, None, :]
@@ -108,6 +126,8 @@ def check(f, c):
         exp_mode(c.variant),
         p_levels(c.variant),
         centered_fit(c.variant),
+        refit(c.variant),
+        fp_control(c.variant),
     )
     # Remove one page on the device to force the stable FP16 path. Both
     # paths consume the original dynamic cache, with the same missing page.

@@ -1,0 +1,231 @@
+{
+  "args": {
+    "variants": [
+      577,
+      578,
+      580
+    ],
+    "tail": 256,
+    "layers": [
+      0
+    ],
+    "keys": [
+      16384,
+      24576,
+      32768
+    ],
+    "dtypes": [
+      "bf16"
+    ],
+    "rounds": 5,
+    "extras": false,
+    "verify": true,
+    "no_timing": true
+  },
+  "binary": "83a4942ea6c604bdefae681dcb129a85ba72aa7bae66e781f86c268b2926635c",
+  "stage": "f12a9ee21bd8181d4134342d6658d3c106e74c728ad8f9ae0e24f60a3244dd49",
+  "verified": true,
+  "tests": [
+    {
+      "layer": 0,
+      "keys": 16384,
+      "tail": 256,
+      "dtype": "bf16",
+      "cache": {
+        "q": [
+          0,
+          0
+        ],
+        "k": [
+          0,
+          0
+        ],
+        "v": [
+          0,
+          0
+        ]
+      },
+      "accuracy": {
+        "577": {
+          "elements": 33554432,
+          "same_l2": 9.495799637348341e-05,
+          "algorithm_l2": 0.019549104438163042,
+          "scale_l2": 3.9606000380958395e-07,
+          "exponent_l2": 0.0002978231879136485,
+          "pv_only_l2": 0.019543982099411657,
+          "frozen_l2": 0.01964181933907979,
+          "missing_l2": 0.00014187830826132948,
+          "actual_l2": 0.019618047265883853,
+          "max_mass_log2": 32.71752080182962,
+          "missing_waves": 8192,
+          "rescued_waves": 0,
+          "full_matches_ready": true
+        },
+        "578": {
+          "elements": 33554432,
+          "same_l2": 0.00010167143871746867,
+          "algorithm_l2": 0.0030925373227133706,
+          "scale_l2": 3.9606000380958395e-07,
+          "exponent_l2": 0.0002978231879136485,
+          "pv_only_l2": 0.0030778419079397347,
+          "frozen_l2": 0.003530381880099188,
+          "missing_l2": 0.00014187830826132948,
+          "actual_l2": 0.003516585116586845,
+          "max_mass_log2": 32.71752080182962,
+          "missing_waves": 8192,
+          "rescued_waves": 0,
+          "full_matches_ready": true
+        },
+        "580": {
+          "elements": 33554432,
+          "same_l2": 7.135745269755308e-05,
+          "algorithm_l2": 0.0027319818680616717,
+          "scale_l2": 3.9606000380958395e-07,
+          "exponent_l2": 0.0002978231879136485,
+          "pv_only_l2": 0.0027152709858687786,
+          "frozen_l2": 0.0031432890648206563,
+          "missing_l2": 0.00014187830826132948,
+          "actual_l2": 0.0032016879055664347,
+          "max_mass_log2": 32.71752080182962,
+          "missing_waves": 8192,
+          "rescued_waves": 0,
+          "full_matches_ready": true
+        }
+      }
+    },
+    {
+      "layer": 0,
+      "keys": 24576,
+      "tail": 256,
+      "dtype": "bf16",
+      "cache": {
+        "q": [
+          0,
+          0
+        ],
+        "k": [
+          0,
+          0
+        ],
+        "v": [
+          0,
+          0
+        ]
+      },
+      "accuracy": {
+        "577": {
+          "elements": 33554432,
+          "same_l2": 0.00010034790245012188,
+          "algorithm_l2": 0.020085534322081426,
+          "scale_l2": 3.981837818728472e-07,
+          "exponent_l2": 0.00026700912773503416,
+          "pv_only_l2": 0.02008014497524856,
+          "frozen_l2": 0.020184082419488974,
+          "missing_l2": 0.00013221022646642245,
+          "actual_l2": 0.020155876196325088,
+          "max_mass_log2": 32.93776056426037,
+          "missing_waves": 8192,
+          "rescued_waves": 0,
+          "full_matches_ready": true
+        },
+        "578": {
+          "elements": 33554432,
+          "same_l2": 9.478623190220654e-05,
+          "algorithm_l2": 0.0031197116884816556,
+          "scale_l2": 3.981837818728472e-07,
+          "exponent_l2": 0.00026700912773503416,
+          "pv_only_l2": 0.0031077971966699874,
+          "frozen_l2": 0.0035353850195159867,
+          "missing_l2": 0.00013221022646642245,
+          "actual_l2": 0.0035328293817516784,
+          "max_mass_log2": 32.93776056426037,
+          "missing_waves": 8192,
+          "rescued_waves": 0,
+          "full_matches_ready": true
+        },
+        "580": {
+          "elements": 33554432,
+          "same_l2": 6.778434166781696e-05,
+          "algorithm_l2": 0.00282383834944516,
+          "scale_l2": 3.981837818728472e-07,
+          "exponent_l2": 0.00026700912773503416,
+          "pv_only_l2": 0.0028107903355922034,
+          "frozen_l2": 0.0032096071348038887,
+          "missing_l2": 0.00013221022646642245,
+          "actual_l2": 0.003276071212340829,
+          "max_mass_log2": 32.93776056426037,
+          "missing_waves": 8192,
+          "rescued_waves": 0,
+          "full_matches_ready": true
+        }
+      }
+    },
+    {
+      "layer": 0,
+      "keys": 32768,
+      "tail": 256,
+      "dtype": "bf16",
+      "cache": {
+        "q": [
+          0,
+          0
+        ],
+        "k": [
+          0,
+          0
+        ],
+        "v": [
+          0,
+          0
+        ]
+      },
+      "accuracy": {
+        "577": {
+          "elements": 33554432,
+          "same_l2": 9.74837905610954e-05,
+          "algorithm_l2": 0.020745919374024122,
+          "scale_l2": 3.942247727946289e-07,
+          "exponent_l2": 0.00025269099101997124,
+          "pv_only_l2": 0.020739460056179403,
+          "frozen_l2": 0.020837811455484915,
+          "missing_l2": 0.0002699756867761844,
+          "actual_l2": 0.020813374550369648,
+          "max_mass_log2": 33.02395700963275,
+          "missing_waves": 8192,
+          "rescued_waves": 0,
+          "full_matches_ready": true
+        },
+        "578": {
+          "elements": 33554432,
+          "same_l2": 9.635648918303033e-05,
+          "algorithm_l2": 0.0031490808902893443,
+          "scale_l2": 3.942247727946289e-07,
+          "exponent_l2": 0.00025269099101997124,
+          "pv_only_l2": 0.0031381624258509824,
+          "frozen_l2": 0.003561663705907657,
+          "missing_l2": 0.0002699756867761844,
+          "actual_l2": 0.003558441683440515,
+          "max_mass_log2": 33.02395700963275,
+          "missing_waves": 8192,
+          "rescued_waves": 0,
+          "full_matches_ready": true
+        },
+        "580": {
+          "elements": 33554432,
+          "same_l2": 7.724953292526265e-05,
+          "algorithm_l2": 0.002849594769635941,
+          "scale_l2": 3.942247727946289e-07,
+          "exponent_l2": 0.00025269099101997124,
+          "pv_only_l2": 0.0028373397211440775,
+          "frozen_l2": 0.0032415176328067542,
+          "missing_l2": 0.0002699756867761844,
+          "actual_l2": 0.0032987308619202653,
+          "max_mass_log2": 33.02395700963275,
+          "missing_waves": 8192,
+          "rescued_waves": 0,
+          "full_matches_ready": true
+        }
+      }
+    }
+  ]
+}

@@ -9,7 +9,7 @@ import torch
 from bw1000_attention_wave_worker import pipeline
 from bw1000_decode_load_worker import Audit as BaseAudit
 from pv_common import NaturalAudit
-from pv_stage import Native, fit, pack, policy
+from pv_stage import Native, fit, pack, policy, refit
 from risk import target
 
 from backends.hygon_bw1000.prefill_qkv import MatrixKeyPages, MatrixValuePages
@@ -117,6 +117,7 @@ class Observer:
         self.index = 0
         self.hits = []
         self.meta = {}
+        self.fit_calls = 0
         if self.active:
             self.buffer.zero_()
 
@@ -138,8 +139,9 @@ class Observer:
         out = kw["out"]
         assert out.dtype == torch.bfloat16
         tail = self.mixed[pos]
-        if layer not in self.meta:
-            self.meta[layer] = fit(v, table, self.variant)
+        if layer not in self.meta or refit(self.variant):
+            self.meta[layer] = fit(v, table, self.variant, n)
+            self.fit_calls += 1
         ops = pack(q, k, v, table, lengths, n, tail, self.meta[layer], self.variant)
         geometry = complete_geometry(table, lengths, offsets, n, 8192, 64, k.codes.shape[0])
         pipeline._record_feature("matrix_value_pages")
@@ -160,6 +162,7 @@ class Observer:
             calls=len(self.hits),
             by_keys=dict(self.counts),
             fit_layers=len(self.meta),
+            fit_calls=self.fit_calls,
             variant=self.variant,
             rescue_waves=int(self.buffer.sum()),
             waves_per_launch=4 * 65536 // self.rows,

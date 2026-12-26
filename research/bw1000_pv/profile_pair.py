@@ -106,7 +106,9 @@ def summarize(root, name, pair, extract):
         )
     if name == "pv":
         assert {str(k): v for k, v in a["pv"]["by_keys"].items()} == pair["hits"]
-        assert sum(v["calls"].get("fit", 0) for v in out["chunk"]) == 2 * a["pv"]["fit_layers"]
+        assert sum(v["calls"].get("fit", 0) for v in out["chunk"]) == 2 * a["pv"].get(
+            "fit_calls", a["pv"]["fit_layers"]
+        )
         out["observed"] = a["pv"]
     else:
         assert a["pv"] is None

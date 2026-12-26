@@ -8,7 +8,7 @@ import torch
 from fixtures import encode
 from operator_base import Fixture, distance
 from pv_op import Candidate
-from pv_stage import Native, policy
+from pv_stage import Native, policy, v_guard
 
 
 def cumulative(v, missing=False):
@@ -94,6 +94,27 @@ def test(api, variant, dtype):
     f.table.fill_(-1)
     compare("no_readable_pages", torch.zeros_like(x), all_flags)
     f.table.copy_(keep)
+    if variant in (608, 609, 610) or v_guard(variant):
+        original = f.v.clone()
+        f.q.zero_()
+        f.k.zero_()
+        f.v.zero_()
+        f.v[8192:, 1, :].fill_(1.0)
+        f.extend(f.keys)
+        expected = cumulative(f.v)
+        if v_guard(variant):
+            compare("constant_then_step_one_head", expected, all_flags // 4)
+        else:
+            graph.replay()
+            z = out.clone()
+            reports.append(
+                dict(
+                    test="unprotected_constant_then_step_one_head",
+                    nonfinite=int((~torch.isfinite(z)).sum()),
+                    flags=int(c.flags.sum()),
+                )
+            )
+        f.v.copy_(original)
     f.k.copy_(k)
     f.q.copy_(q)
     f.extend(f.keys)
