@@ -90,7 +90,10 @@ DRAIN_REV="aa4902d5442a62eea18a3304df37d546f94dc2e3"
 for variant,base in (("drain","bound"),("drain0","bound0"),
                      ("drain192","sat192"),("drain-refit","refit192")):
     PLANS[variant]=(REFIT_REV if base=="refit192" else DRAIN_REV, PLANS[base][1]+" --drain stream")
-SPOT={"safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192","refit192",
+GUARD_REV="8f3201824c3872539875dc684b1a91433d863241"
+for variant,base in (("early-flags","drain"),("early-flags0","drain0")):
+    PLANS[variant]=(GUARD_REV,PLANS[base][1]+" --guard-overlap")
+SPOT={"early-flags","early-flags0","safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192","refit192",
       "drain","drain0","drain192","drain-refit"}
 
 
