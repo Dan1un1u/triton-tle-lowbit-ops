@@ -75,7 +75,7 @@ def main():
     p.add_argument("--audit",action="store_true")
     p.add_argument("--stress",type=int,default=0)
     p.add_argument("--split",action="store_true")
-    p.add_argument("--tail-id",default="epi",choices=("epi","epi1","epi5","epi51","epi2"))
+    p.add_argument("--tail-id",default="epi",choices=("epi","epi0","epi1","epi5","epi51","epi2","epi6","epi7","epi8","epi9","epi10","epi11","epi12","epi13","epi14","epi15","epi16","epi17","epi18","epi19","epi20","epi21","epi22","epi23"))
     p.add_argument("--save",type=Path)
     a=p.parse_args()
     data = read(a.context,a.layer)
@@ -94,7 +94,9 @@ def main():
         direct = any(x in name.split("-") for x in ("direct","compact"))
         hist = a.directory/name
         tail = a.directory/(("clean-" if direct else a.tail_id+"-" if "epi" in name.split("-") else "tail-")+guard)
-        if a.tail_id!="epi":
+        if a.tail_id in ("epi0","epi6","epi7","epi8","epi9","epi10","epi11","epi12","epi13","epi14","epi15","epi16","epi17","epi18","epi19","epi20","epi21","epi22","epi23"):
+            assert set(name.split("-")) & {"join","joint","joinv","waitq","separate"}
+        elif a.tail_id!="epi":
             assert ("h320" if a.tail_id=="epi2" else "h160") in name.split("-")
         original_tail = direct and guard=="g0x0"
         builds = [check_build(hist), {"candidate.so":digest(TAIL)} if original_tail else check_build(tail)]

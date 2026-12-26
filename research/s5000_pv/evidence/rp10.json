@@ -1,0 +1,33 @@
+{
+  "gpu": "7",
+  "layer": 23,
+  "context": 24576,
+  "tail": "cf75c4325786ff54214f362eb59493769f486a1b1656ab8f85335d00df382c22",
+  "with_stage": true,
+  "repeats": 1800,
+  "variants": [
+    {
+      "name": "e4-burst-eanchor-vendor-wide-join-epi-g1x0",
+      "history_sha256": "18624923b6ea86c6f2294196bd60770a9beb870fe7c7df8d528323cd0e9b28b2",
+      "expected": "96742f72b8df658629dae015edace76c58fd8e59603df2d0dc7a51fd91d553dc",
+      "total": 1800,
+      "differences": [
+        {
+          "iteration": 704,
+          "graph": false,
+          "elements": 590,
+          "l2": 2.9729405218853555e-05,
+          "state_diff": 0,
+          "changed_inputs": []
+        }
+      ]
+    },
+    {
+      "name": "e4-burst-eanchor-wide-join-epi-g1x0",
+      "history_sha256": "2d411a0dd6a585771f95022ab179037b256ee83ce9ba54c7f1af7c44da54b0eb",
+      "expected": "96742f72b8df658629dae015edace76c58fd8e59603df2d0dc7a51fd91d553dc",
+      "total": 1800,
+      "differences": []
+    }
+  ]
+}

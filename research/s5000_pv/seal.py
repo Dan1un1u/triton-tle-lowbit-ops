@@ -12,12 +12,18 @@ from history_build import digest, manifest
 ORIGINAL = [BACKEND/("w8a8-prefill-"+name+".so") for name in ("history-cached-anchor","tail-shared-boundary")]
 
 
-def paths(hist):
+def paths(hist, tail_id=None):
     name = hist.name
     flags = name.split("-")
     assert "epi" in flags and not set(flags)&{"implicit","fixed","bare","clock","jointclock","nocorr","nopack"}
     guard, = [f for f in flags if f.startswith("g") and "x" in f]
-    return [hist,hist.parent/("epi-"+guard)]
+    if set(flags)&{"early","eagerks"}:
+        raise ValueError("Early K release is not eligible for deployment")
+    closed=bool(set(flags)&{"join","joint","joinv","waitq","separate"})
+    if tail_id is None:
+        tail_id=read(hist/"attention.json").get("tail_id","epi")
+    assert tail_id in (("epi11","epi14","epi15","epi16","epi19","epi20","epi21","epi22","epi23") if closed else ("epi",))
+    return [hist,hist.parent/(tail_id+"-"+guard)]
 
 
 def read(path):
@@ -51,10 +57,12 @@ def seal(hist, trial, cpu):
         assert record["details"][sibling]["output_sha256"]==item["output_sha256"]
     assert record["details"]["frozen"]==[digest(x) for x in ORIGINAL]
     assert record["runtime"]==digest(HERE/"runtime.py")
-    assert [manifest(x) for x in paths(hist)] == item["builds"]
-    for p in paths(hist):
+    tail_id=record.get("tail_id","epi")
+    dirs=paths(hist,tail_id)
+    assert [manifest(x) for x in dirs] == item["builds"]
+    for p in dirs:
         assert manifest(p)==read(p/"build.json")
-    report = dict(variant=name,builds=item["builds"],original=record["details"]["frozen"],
+    report = dict(variant=name,tail_id=tail_id,builds=item["builds"],original=record["details"]["frozen"],
                   runtime=record["runtime"],gpu=record["gpu"],block=record["block"],cols=record["cols"],
                   graph_ms=dict(control=record["median_ms"]["frozen"],candidate=record["median_ms"][name]),
                   pytorch_l2=ref["pytorch_l2"],algo_l2=item["algo_l2"],elements=ref["elements"],

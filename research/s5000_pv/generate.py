@@ -94,6 +94,35 @@ def generate(work, name):
         elif flag in ("direct","compact"):
             from boundary import direct
             s = direct(s, flag=="compact")
+        elif flag in ("joint","join","separate","joinv","waitq"):
+            from tce import schedule
+            s=schedule(s,flag)
+        elif flag == "floatpv":
+            assert kind=="fp" and "wide" in flags
+            s = replace(s,"ptr[i * Lanes] = acc_pv(i);","ptr[i * Lanes] = acc_pv(i) * (1.f/256.f);")
+            s = replace(s," = sum(i);"," = sum(i) * (1.f/256.f);")
+        elif flag == "fence":
+            s = replace(s,"      __syncwarp();\n      if constexpr (PublishesProbability)",
+                        "      __threadfence_block();\n      __syncwarp();\n      if constexpr (PublishesProbability)")
+        elif flag == "kfence":
+            s = "#define FLAGOS_K_SCALE_BLOCK_FENCE 1\n" + s
+        elif flag == "kfence2":
+            s = "#define FLAGOS_K_CONSUMER_BLOCK_FENCE 1\n" + s
+        elif flag == "defer":
+            # Keep K until after P is published. Move rebase between arrive and
+            # wait so the producers can begin a new page in the meantime.
+            assert "publish" in flags and "vendor" not in flags
+            s = replace(s, """      rebase_numerator(correction);
+      convert_and_sts(scores);
+#if defined(FLAGOS_KEEP_K_UNTIL_P_WRITTEN)
+      pipeline_k.consumer_release(smem_pipe_k_read);
+      ++smem_pipe_k_read;
+#endif""", """      convert_and_sts(scores);
+#if defined(FLAGOS_KEEP_K_UNTIL_P_WRITTEN)
+      pipeline_k.consumer_release(smem_pipe_k_read);
+      ++smem_pipe_k_read;
+#endif
+      rebase_numerator(correction);""")
         elif flag == "publish":
             s = replace(s, "    auto convert_and_sts", "    uint32_t phase = 0;\n    auto convert_and_sts")
             s = replace(s, "mutlass::arch::AsyncBarrier(probability_barrier).sync();",
@@ -299,7 +328,7 @@ def generate(work, name):
             s = replace(s, "      if (page_valid) {", "      if (true) {")
         elif flag.startswith("s") and flag[1:].isdigit():
             squads = int(flag[1:])
-            assert squads in (1, 3, 5)
+            assert squads in (1, 2, 3, 5)
             mu = "#undef FLAGOS_SQUADS\n#define FLAGOS_SQUADS %s\n" % squads + mu
         elif flag.startswith("v") and flag[1:].isdigit():
             mu = "#undef FLAGOS_VALUE_STAGES\n#define FLAGOS_VALUE_STAGES %d\n" % int(flag[1:]) + mu

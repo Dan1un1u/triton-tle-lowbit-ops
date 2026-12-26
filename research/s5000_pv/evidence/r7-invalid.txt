@@ -1,0 +1,10 @@
+e4-burst-eanchor-wide-epi-g1x0 77 2 differed 0 max 0
+e4-burst-eanchor-wide-early-epi-g1x0 74 2 differed 1 max 245
+e4-burst-eanchor-vendor-wide-early-epi-g1x0 74 2 differed 0 max 0
+e4-burst-eanchor-vendor-wide-early-identity-dense-epi-g1x0 73 2 differed 3 max 6956
+e4-burst-eanchor-vendor-wide-early-vec-epi-g1x0 77 2 differed 48 max 5974
+e4-burst-eanchor-vendor-wide-early-ks4-epi-g1x0 77 2 differed 0 max 0
+e4-burst-eanchor-vendor-wide-early-identity-dense-vec-epi-g1x0 81 1 differed 48 max 3826
+e4-burst-eanchor-vendor-wide-early-identity-dense-ks4-epi-g1x0 77 2 differed 3 max 2974
+e4-burst-eanchor-vendor-wide-early-dense-kfast-epi-g1x0 73 2 differed 1 max 2739
+e4-burst-eanchor-vendor-wide-early-kv4-epi-g1x0 81 1 differed 0 max 0

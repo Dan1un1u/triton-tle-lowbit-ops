@@ -43,9 +43,12 @@ def interval(x):
 def analyze(files):
     arms = {name:validate(path, name) for name,path in files.items()}
     first = next(iter(arms.values()))
-    for key in ("gpu", "torch", "vllm", "triton"):
+    # The locked BF16 arm uses system Triton. The two portable arms share
+    # the handoff overlay, and must match each other including Triton.
+    for key in ("gpu", "torch", "vllm"):
         assert all(h[key] == first[0][key] for h, _ in arms.values())
     if "pv" in arms:
+        assert arms["pv"][0]["triton"] == arms["frozen"][0]["triton"]
         assert arms["pv"][0]["options"] == arms["frozen"][0]["options"]
     domain = np.array([r["domain"] for r in first[1]])
     for h, rows in arms.values():
@@ -60,6 +63,7 @@ def analyze(files):
     indices["all"] = np.hstack(list(indices.values()))
     out = {"requests":384, "gpu":first[0]["gpu"], "bootstrap_draws":DRAWS,
            "bootstrap_seed":SEED, "timing":{}, "quality":{}, "paired":{}}
+    out["versions"] = {k:{key:h[key] for key in ("vllm","torch","triton")} for k,(h,_) in arms.items()}
     def series(a,k):
         return np.asarray([r.get(k,np.nan) for r in arms[a][1]],dtype=float)
     for a in arms:

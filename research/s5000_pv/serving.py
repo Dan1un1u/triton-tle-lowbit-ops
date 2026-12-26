@@ -38,6 +38,7 @@ class Binding:
         self.used = {}
         self.pointers = {}
         self.scan_data = {}
+        self.page_checks = {}
 
     def __call__(self, q,k,v,table,seq,offsets,out,ctx,scale):
         args = q,k,v,table,seq,offsets,ctx,scale
@@ -49,6 +50,15 @@ class Binding:
         assert out.is_contiguous() and out.dtype==torch.bfloat16
         assert q.codes.is_contiguous() and q.scales.is_contiguous()
         assert v.page_transposed and k.page_head_major
+        # Only diagnostic passes synchronize to verify vLLM's physical page
+        # table. All timed calls keep the same asynchronous schedule.
+        if self.scan and ctx not in self.page_checks:
+            ids = table[0, :ctx//64].tolist()
+            assert len(set(ids))==len(ids) and min(ids)>=0 and max(ids)<k.codes.shape[0]
+            if self.page_checks:
+                old=self.page_checks[ctx-8192]
+                assert old==ids[:len(old)]
+            self.page_checks[ctx]=ids
         ws = Workspace(args,self.history,self.tail,self.name,self.cfg["block"],self.cfg["cols"])
         assert ws.parts is self.libs
         if ctx==16384:
@@ -76,13 +86,15 @@ class Binding:
         if self.scan:
             for ctx,pairs in self.scan_data.items():
                 z = torch.stack(pairs)
+                assert torch.isfinite(z).all() and (z[:,1]>0).all()
                 scan[ctx] = z.cpu().tolist()
         if self.active:
             indices = [i for i in range(48) if i not in self.protect]
             assert self.used == {ctx:indices for ctx in (16384,24576,32768)}
             assert len(self.centers)==len(indices) and len(set(self.pointers.values()))==len(indices)
         result = dict(active=self.active,variant=self.name,used=self.used,hashes=self.hashes,
-                      protected=sorted(self.protect),calibrations=len(self.centers),scan=scan)
+                      protected=sorted(self.protect),calibrations=len(self.centers),scan=scan,
+                      unique_pages={k:len(v) for k,v in self.page_checks.items()})
         self.centers.clear()
         self.active=False
         return result

@@ -92,14 +92,67 @@ def patch_tail(folder, guard, restore):
 #undef device_kernel
 #define device_kernel causal_q96_pv_guard
 """ + u.read_text())
+    raw_fp = restore.startswith("fp")
+    if raw_fp:
+        assert guard=="g0x0"
+        restore="epi"+restore[2:]
     s = ranges(h.read_text(), guard, True)
-    if restore.startswith("epi") and restore!="epi":
+    double = restore in ("epi20","epi21","epi22","epi23")
+    if double:
+        restore={"epi20":"epi11","epi21":"epi14","epi22":"epi15","epi23":"epi18"}[restore]
+    if restore in ("epi14","epi15","epi16","epi17","epi18","epi19"):
+        squads, keys, values = {
+            "epi14":(3,2,2),"epi15":(1,2,2),"epi16":(5,2,2),
+            "epi17":(3,2,1),"epi18":(3,1,1),"epi19":(1,3,2)}[restore]
+        code=u.read_text().replace("#define FLAGOS_SQUADS 3",f"#define FLAGOS_SQUADS {squads}")
+        code=code.replace("#define FLAGOS_KEY_STAGES 3",f"#define FLAGOS_KEY_STAGES {keys}")
+        u.write_text(f"#undef FLAGOS_VALUE_STAGES\n#define FLAGOS_VALUE_STAGES {values}\n"+code)
+        restore="epi11"
+    full_sync=restore in ("epi10","epi11","epi12","epi13")
+    if full_sync:
+        # In the vendor-derived causal source the command-line macro alone
+        # only enables publication for WritesHistory. The tail reads history.
+        s = replace(s, "static constexpr bool PublishesProbability = WritesHistory;",
+                    "static constexpr bool PublishesProbability = true;")
+        restore={"epi10":"epi0","epi11":"epi6","epi12":"epi9","epi13":"epi7"}[restore]
+    if restore in ("epi0","epi6","epi7","epi8","epi9"):
+        from tce import schedule
+        s = schedule(s,"join")
+        if restore=="epi6":
+            s="#define FLAGOS_K_SCALE_BLOCK_FENCE 1\n#define FLAGOS_K_CONSUMER_BLOCK_FENCE 1\n"+s
+        elif restore=="epi9":
+            s=replace(s,"      const float* source = storage.smem_k_scale.data()",
+                      "      const volatile float* source = storage.smem_k_scale.data()")
+        elif restore in ("epi7","epi8"):
+            # Read the scale directly from the contiguous pack. The consumer
+            # must map the virtual prefix to the same page as the producer.
+            assert guard=="g1x0"
+            i=s.index("    auto read_k_scale =")
+            j=s.index("      Tensor col_scales =",i)
+            s=s[:i]+"""    auto read_k_scale = [&](int logical) {
+      const float* source = params.k_scale + logical*params.scale_page_stride + kv_head*64;
+"""+s[j:]
+            s=s.replace("read_k_scale(smem_pipe_k_read.index())","read_k_scale(0)",1)
+            s=replace(s,"read_k_scale(smem_pipe_k_read.index())","read_k_scale(tile)")
+            s=replace(s,"      bool all_valid = page_valid;", "      bool all_valid = true;")
+            if restore=="epi8":
+                s=replace(s,"      __syncwarp();\n      if constexpr (PublishesProbability)",
+                          "      __threadfence_block();\n      __syncwarp();\n      if constexpr (PublishesProbability)")
+    elif restore.startswith("epi") and restore!="epi":
         shape, stages = {"epi1":(1,2), "epi5":(5,2), "epi51":(5,1), "epi2":(2,2)}[restore]
         span = 160 if shape!=2 else 320
         s = replace(s, "constexpr int shared_query_block = 480;",f"constexpr int shared_query_block = {span};")
         source = u.read_text().replace("#define FLAGOS_SQUADS 3",f"#define FLAGOS_SQUADS {shape}")
         u.write_text(source.replace("#define FLAGOS_KEY_STAGES 3",f"#define FLAGOS_KEY_STAGES {stages}"))
-    if restore.startswith("epi"):
+    if double:
+        # Ensure all four warps retire the previous use before reusing P.
+        # This barrier is distinct from the post-store publication barrier.
+        s = replace(s,"      pipeline_v.consumer_release(smem_pipe_v_read);", """
+      asm volatile("" ::: "memory");
+      mutlass::arch::AsyncBarrier(probability_barrier).sync();
+      asm volatile("" ::: "memory");
+      pipeline_v.consumer_release(smem_pipe_v_read);""")
+    if restore.startswith("epi") and not raw_fp:
         s = replace(s, "      return make_tuple(acc_pv, lse);", """
       auto coord = thr_mma_pv.partition_C(make_identity_tensor(take<0,2>(TileShapePDV{})));
       const float* bias = params.k_scale+params.page_count*params.scale_page_stride+kv_head*128;
