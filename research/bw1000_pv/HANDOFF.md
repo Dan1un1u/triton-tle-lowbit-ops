@@ -84,7 +84,7 @@ run_bw1000 verify aa
 run_bw1000 build tail stress causal counters equivalence
 ~~~
 
-上述命令显式传入版本。单独调用 `reproduce.py` 时不要省略 `--release`，否则历史兼容默认值为 1017。运行通过后，按需保存 `pin99=$pin`、`out99=$out` 或 `pin17=$pin`、`out17=$out`，供[敏感层、逐位和全层对拍](TRAJECTORY.md)使用。
+上述命令显式传入版本。本研究分支的 `reproduce.py` 与 `workflow.py` 默认均为 1099。旧固定工作树中的历史默认值不同，所以命令始终显式传入版本。运行通过后，按需保存 `pin99=$pin`、`out99=$out` 或 `pin17=$pin`、`out17=$out`，供[敏感层、逐位和全层对拍](TRAJECTORY.md)使用。
 
 [复跑入口](reproduce.py)读取[1099 的配置](evidence/b80h-release.json)或[1017 的配置](evidence/b74g-release.json)，核对源码和编译库。对应库 SHA-256 分别以 `20769efeb477`、`f0064ec9db51` 开头。编译器或镜像不同会导致摘要改变，此时先按原手册核验环境。在自己的开发分支上验证不同实现请用第 5 节。脚本拒绝覆盖已有输出。保持同一 Bash 会话，断线后恢复上面几个变量，按已经完成的阶段接续。
 
@@ -153,8 +153,10 @@ python3 -B "$p/stage.py" summarize "$out/summary.json" "$out/pairs.json"
 `stage.py summarize` 需要 NumPy，允许在本机仅用脱敏 `pairs.json` 做。输出按题配对重采样。注意保存正确的 `natural-receipt.json` 与 `fixed-receipt.json`，检查镜像、PCI、主核、图配置和实际分块。如果只需复核仓库内记录，从本分支文档工作树运行下列命令。离线审阅需要可读取对应 Git 对象和 NumPy，不需要加速卡。
 
 ~~~bash
-python3 -B "$p/audit_bundle.py" --release b74g --level all
-python3 -B "$p/audit_bundle.py" --release b65 --level all
+python3 -B "$p/audit_bundle.py" --release "$release" --level all
+python3 -B "$p/review.py" --subset original schedule "$release"
+# 复核全部已收录的版本、逐题与逐层记录
+python3 -B "$p/review.py"
 ~~~
 
 独立复测只跑了四组自然请求、`build tail replay` 且已有 `pack` 时，可用 `python3 -B "$p/inspect_run.py" "$out" --level panel` 单独复核这一组。若对照臂来自这张卡的同一批实验，附加 `--controls "$other/bf16" "$other/native" "$other/frozen"`，顺序固定。检查器会从各自运行目录重读模型调度、物理设备、容器镜像、源文件和输入摘要，并逐项核对配对文件。它不替代固定轨迹与全层检查。
@@ -194,7 +196,7 @@ python3 -B "$run/dev/$p/workflow.py" develop front-causal --out "$devout" \
     --gpu "$gpu" --family "$family" --variant "$variant" --captures "$cap" --plan
 ~~~
 
-去掉 `--plan` 执行。先看同卡速度、命中和逐项正确性，再补齐与第 3、4 节相同的阶段。`workflow.py` 按所在工作树执行，显式传 `--family` 和 `--variant`，不要用旧默认值。需要回放 928 时用表中的 65 族固定检出和它自己的 `workflow.py`，跳过 `front`、`front-causal` 和第二批附加输入。其余单算子和整模步骤相同。
+去掉 `--plan` 执行。先看同卡速度、命中和逐项正确性，再补齐与第 3、4 节相同的阶段。`workflow.py` 按所在工作树执行。旧工具的默认值不同，每次都显式传 `--family` 和 `--variant`。需要回放 928 时用表中的 65 族固定检出和它自己的 `workflow.py`，跳过 `front`、`front-causal` 和第二批附加输入。其余单算子和整模步骤相同。
 
 | 要验证的问题 | 第一处修改 | 一起检查 |
 |---|---|---|

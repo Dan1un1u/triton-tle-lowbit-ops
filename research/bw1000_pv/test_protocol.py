@@ -181,8 +181,8 @@ class Protocol(unittest.TestCase):
             )
             items = dict(r.commands(args))
             for key, cmd in items.items():
-                self.assertEqual(cmd[cmd.index("--family") + 1], "74")
-                self.assertEqual(cmd[cmd.index("--variant") + 1], "1017")
+                self.assertEqual(cmd[cmd.index("--family") + 1], "80")
+                self.assertEqual(cmd[cmd.index("--variant") + 1], "1099")
                 self.assertEqual(cmd[cmd.index("--gpu") + 1], args.gpu)
                 self.assertEqual(Path(cmd[2]).parent, r.HERE if key in r.AUX else source.resolve() / r.REL)
                 self.assertEqual("--op-source" in cmd, key == "confirmation")
@@ -214,7 +214,7 @@ class Protocol(unittest.TestCase):
                 )
                 r.confirm_build(args.out, original)
             (bad / "run.json").write_text(
-                json.dumps(dict(binary=original["binary"], args=["-DPV_FAMILY=74"]))
+                json.dumps(dict(binary=original["binary"], args=["-DPV_FAMILY=80"]))
             )
             (bad / "pv_wave.so").write_bytes(b"other build")
             with self.assertRaises(ValueError):
@@ -531,6 +531,28 @@ class Protocol(unittest.TestCase):
             self.assertEqual(set(mapped), expected)
             self.assertEqual(FRONT[1044 + i], 2048)
 
+    def test_owner_default_matches_measured_dispatch(self):
+        import reproduce as r
+
+        with tempfile.TemporaryDirectory() as tmp:
+            args = cli().parse_args(["develop", "--out", tmp, "--gpu", "/dev/dri/renderD130"])
+            cfg = r.recipe(r.DEFAULT)
+            self.assertEqual((args.family, args.variant), (cfg["family"], cfg["variant"]))
+            jobs, _ = plan(args)
+            build = next(c for c in jobs if "compile" in c)
+            self.assertIn("-DPV_FAMILY=80", build)
+            replay = next(c for c in jobs if "--first-inputs" in c)
+            self.assertEqual(replay[replay.index("--variants") + 1], "1099")
+            model = next(c for c in jobs if "model" in c)
+            self.assertEqual(model[model.index("--variant") + 1], "1099")
+            self.assertEqual(
+                model[model.index("--keys") + 1 : model.index("--keys") + 5],
+                ["8192", "16384", "24576", "32768"],
+            )
+            self.assertIn("--first-pair", model)
+            self.assertIn("--verified", model)
+            self.assertIn(str(Path(tmp).resolve() / "replay"), model)
+
     def test_first_requires_visible_history(self):
         self.assertEqual(first_layers(934), set(range(48)))
         with self.assertRaises(ValueError):
@@ -594,7 +616,7 @@ class Protocol(unittest.TestCase):
             steps = ["reserve", "challenge", "--out", tmp, "--gpu", "/dev/dri/renderD130"]
             with self.assertRaises(ValueError):
                 plan(cli().parse_args(steps))
-            cmds, _ = plan(cli().parse_args(steps + ["--cases", tmp]))
+            cmds, _ = plan(cli().parse_args(steps + ["--cases", tmp, "--variant", "928", "--family", "65"]))
             self.assertEqual(sum("--reserve" in c for c in cmds), 1)
             self.assertEqual(sum("--no-timing" in c for c in cmds), 6)
             self.assertFalse(any("--all-first-layers" in c for c in cmds))

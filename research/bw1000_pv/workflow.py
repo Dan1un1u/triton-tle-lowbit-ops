@@ -331,8 +331,8 @@ def cli():
     p.add_argument(
         "--op-source", type=Path, help="Use a pinned production checkout for confirmation op replays"
     )
-    p.add_argument("--family", type=int, default=65)
-    p.add_argument("--variant", type=int, default=928)
+    p.add_argument("--family", type=int, default=80)
+    p.add_argument("--variant", type=int, default=1099)
     p.add_argument("--rounds", type=int, default=10)
     p.add_argument(
         "--plan",
