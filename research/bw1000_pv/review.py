@@ -198,6 +198,18 @@ def guard_trials():
     return result
 
 
+def fixed_activations():
+    import guard_cross
+
+    runs = [get(f"b82-cross-{v}") for v in guard_cross.ARMS]
+    scripts("guard_cross", runs[0]["probe"], "6225dd0d456d4e76ff59c6528858b3402ade5c54")
+    summary = guard_cross.analyze(runs, get("b82-thresholds"), sha(E / "b82-screen.json"))
+    cross(summary, get("b82-cross-summary"))
+    return dict(
+        sites_per_trajectory=len(summary) // 2, changed=sum(bool(m["changed"]) for m in summary.values())
+    )
+
+
 def audit_grid():
     data = grid_check.load_many([E / f"grid-1099-{i}.json" for i in range(6)])
     scripts("grid", data["parts"][0]["probe"])
@@ -228,6 +240,7 @@ CHECKS = {
     "triad": audit_triad,
     "grid": audit_grid,
     "guards": guard_trials,
+    "fixed_inputs": fixed_activations,
 }
 
 
