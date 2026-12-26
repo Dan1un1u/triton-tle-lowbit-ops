@@ -1,7 +1,9 @@
 """Check native fragment coordinates, then compare register and streamed graph loops."""
+
 import ctypes as c
 import json
 from pathlib import Path
+
 import torch
 from bench_five import paired
 
@@ -24,8 +26,17 @@ def case(probe, dtype, n, mode, blocks, depth, check_coords=False):
     out = torch.empty((blocks * 256, n, 4), device="cuda")
 
     def call():
-        status = probe(ap.data_ptr(), bp.data_ptr(), out.data_ptr(), int(size == 1), n,
-                       blocks, depth, mode, torch.cuda.current_stream().cuda_stream)
+        status = probe(
+            ap.data_ptr(),
+            bp.data_ptr(),
+            out.data_ptr(),
+            int(size == 1),
+            n,
+            blocks,
+            depth,
+            mode,
+            torch.cuda.current_stream().cuda_stream,
+        )
         if status:
             raise RuntimeError(status)
         return out
@@ -52,16 +63,28 @@ def main():
         for n in (1, 2, 4, 8):
             for d in (torch.int8, torch.float16):
                 case(probe, d, n, mode, 2, 128, True)
-            for k in ((128, 8192) if mode == 0 else (4096,)):
-                fns = {str(d).split(".")[-1]: case(probe, d, n, mode, blocks, k)
-                       for d in (torch.int8, torch.float16)}
+            for k in (128, 8192) if mode == 0 else (4096,):
+                fns = {
+                    str(d).split(".")[-1]: case(probe, d, n, mode, blocks, k)
+                    for d in (torch.int8, torch.float16)
+                }
                 stats, _ = paired(fns, rounds=11, burst=12 if k == 128 else 4)
-                rate = {t: 2 * blocks * 4 * 16 * (n * 16) * k / (us * 1e6)
-                        for t, us in stats["median_us"].items()}
-                item = {"mode": ("resident", "stream", "stream_offset_one_element")[mode],
-                        "N": n * 16, "K": k, "blocks": blocks, "throughput_T": rate,
-                        "ratio": rate["int8"] / rate["float16"], **stats}
-                print(item["mode"], n * 16, k, *(round(x, 2) for x in rate.values()), round(item["ratio"], 3))
+                rate = {
+                    t: 2 * blocks * 4 * 16 * (n * 16) * k / (us * 1e6)
+                    for t, us in stats["median_us"].items()
+                }
+                item = {
+                    "mode": ("resident", "stream", "stream_offset_one_element")[mode],
+                    "N": n * 16,
+                    "K": k,
+                    "blocks": blocks,
+                    "throughput_T": rate,
+                    "ratio": rate["int8"] / rate["float16"],
+                    **stats,
+                }
+                print(
+                    item["mode"], n * 16, k, *(round(x, 2) for x in rate.values()), round(item["ratio"], 3)
+                )
                 report["measurements"].append(item)
     Path("micro.json").write_text(json.dumps(report, indent=2) + "\n")
 

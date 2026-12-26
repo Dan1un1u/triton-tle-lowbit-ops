@@ -1,4 +1,5 @@
 """Original Hygon BF16/AITER and native W8A8 controls. No candidate code."""
+
 import argparse
 import json
 from pathlib import Path
@@ -13,13 +14,16 @@ class Audit(NaturalAudit, AuditWorker):
 
 def main():
     from vllm import LLM
+
     p = argparse.ArgumentParser()
     p.add_argument("--arm", required=True, choices=("bf16", "native"))
     add_evaluation(p)
     args = p.parse_args()
     bf16 = args.arm == "bf16"
     ctl = "bf16.json" if bf16 else "w8a8.json"
-    options = dict(json.loads((BASE / ctl).read_bytes())["options"], worker_extension_cls="pv_official.Audit")
+    options = dict(
+        json.loads((BASE / ctl).read_bytes())["options"], worker_extension_cls="pv_official.Audit"
+    )
     engine = LLM(**options)
     report = install(engine, False, args.natural)
     report.update(arm=args.arm, options=options)
@@ -42,8 +46,13 @@ def main():
             report["aiter_prefill"] = delta
     else:
         assert options["quantization"] == "slimquant_marlin"
-        assert all(any(t in {"torch.int8", "torch.uint8", "torch.int32"} and "weight" in n
-                       and "scale" not in n for n, t in x["parameters"].items()) for x in probes)
+        assert all(
+            any(
+                t in {"torch.int8", "torch.uint8", "torch.int32"} and "weight" in n and "scale" not in n
+                for n, t in x["parameters"].items()
+            )
+            for x in probes
+        )
         assert d["quant_methods"]["CompressedTensorsW8A8Int8MarlinMoEMethod"] == 48
         check = None
     measure(engine, report, args, warmup=1, after_first=check)

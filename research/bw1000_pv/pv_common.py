@@ -1,14 +1,19 @@
 """One-request graph audits shared by fixed-trajectory and natural evaluation."""
+
 import hashlib
 import json
 import os
-from pathlib import Path
 import statistics
 import sys
 import time
+from pathlib import Path
 
 from bw1000_official_aiter_graph import (
-    load_workload, metric_time, publish, sample_request, token_hash,
+    load_workload,
+    metric_time,
+    publish,
+    sample_request,
+    token_hash,
 )
 
 BASE = Path("/frozen/baseline")
@@ -23,6 +28,7 @@ def sha(data):
 def read_inputs(shards, limit):
     """Run the exact T150 case generator and scoring code against pinned files."""
     from transformers import AutoTokenizer
+
     meta = json.loads((CASES / "source.json").read_bytes())
     assert sha(json.dumps(meta, sort_keys=True).encode()) == CASE_HASH
     for f, want in meta["files"].items():
@@ -31,6 +37,7 @@ def read_inputs(shards, limit):
     import stage_eval
     import stage_lookup
     import stage_qa
+
     for m in (stage_eval, stage_lookup, stage_qa):
         assert Path(m.__file__).resolve().parent == CASES
     root = Path("/models/Qwen3-30B-A3B-Instruct-2507")
@@ -53,14 +60,18 @@ def read_inputs(shards, limit):
         assert seen == set(meta["inputs"])
     if limit:
         assert 1 <= limit <= len(examples)
-        first = [next(i for i, x in enumerate(examples) if x[2][0] == domain)
-                 for domain in ("hotpot", "squad", "lookup")]
-        examples = [examples[i] for i in first + [i for i in range(len(examples)) if i not in first]][:limit]
+        first = [
+            next(i for i, x in enumerate(examples) if x[2][0] == domain)
+            for domain in ("hotpot", "squad", "lookup")
+        ]
+        examples = [examples[i] for i in first + [i for i in range(len(examples)) if i not in first]][
+            :limit
+        ]
     return examples, lambda item, ids: stage_eval.grade(tok, item, ids)
 
 
 def rpc(engine, name, *args):
-    one, = engine.collective_rpc(name, timeout=120, args=args)
+    (one,) = engine.collective_rpc(name, timeout=120, args=args)
     return one
 
 
@@ -70,6 +81,7 @@ def inputs():
 
 class NaturalAudit:
     """Keep counters but remove the fixed sampler after disabling any profiling wrappers."""
+
     def save_real_sampler(self):
         self._clean_sampler = self.model_runner._sample
         return True
@@ -90,11 +102,23 @@ def install(engine, custom, natural):
     dispatch = rpc(engine, "install_native_audit", inputs()[1])
     assert dispatch["visible_devices"] == 1
     assert dispatch["pci_bus_id"] == int(os.environ["BW1000_EXPECTED_PCI_BUS"])
-    report = dict(complete=False, natural=natural, dispatch=dispatch, graph_mode="FULL_DECODE_ONLY",
-                  pages=520, chunk=8192, input_tokens=32768, output_tokens=128, samples=[], warmup=[])
+    report = dict(
+        complete=False,
+        natural=natural,
+        dispatch=dispatch,
+        graph_mode="FULL_DECODE_ONLY",
+        pages=520,
+        chunk=8192,
+        input_tokens=32768,
+        output_tokens=128,
+        samples=[],
+        warmup=[],
+    )
     if custom:
         capture = report["capture"] = rpc(engine, "portable_capture")
-        assert all(capture[k] == 48 for k in ("matrix_key_decode", "matrix_value_decode", "packed_k_decode"))
+        assert all(
+            capture[k] == 48 for k in ("matrix_key_decode", "matrix_value_decode", "packed_k_decode")
+        )
         recipe = json.loads(Path("prefill-r18-qkv-closed-recipe.json").read_text())
         assert rpc(engine, "configure_prefill_recipe", recipe) == recipe
         assert rpc(engine, "set_profiling_wrappers", False)["enabled"] is False
@@ -106,25 +130,32 @@ def install(engine, custom, natural):
 def natural_request(engine, sampler, prompt):
     assert rpc(engine, "begin_native_request") == 0
     begin = time.perf_counter()
-    req, = engine.generate([{"prompt_token_ids": prompt}], sampler, use_tqdm=False)
+    (req,) = engine.generate([{"prompt_token_ids": prompt}], sampler, use_tqdm=False)
     elapsed = time.perf_counter() - begin
     audit = rpc(engine, "finish_native_request")
     ids = list(req.outputs[0].token_ids)
     assert len(ids) == 128 and audit["frozen_output_steps"] == 0
-    assert audit["graph_replays"] == 127 and [n for n in audit["scheduled_items"] if n > 1] == [8192]*4
+    assert audit["graph_replays"] == 127 and [n for n in audit["scheduled_items"] if n > 1] == [8192] * 4
     m = req.metrics
     assert m is not None and not getattr(m, "is_corrupted", False)
     begin = metric_time(m, "scheduled_ts", "first_scheduled_time")
     first = metric_time(m, "first_token_ts", "first_token_time")
     end = metric_time(m, "last_token_ts", "last_token_time")
     assert end > first > begin and elapsed > 0
-    return dict(input_hash=token_hash(prompt), output_hash=token_hash(ids),
-                prefill_s=first - begin, decode_s=end - first, wall_s=elapsed,
-                tpot_ms=(end - first)*1000/127, audit=audit), ids
+    return dict(
+        input_hash=token_hash(prompt),
+        output_hash=token_hash(ids),
+        prefill_s=first - begin,
+        decode_s=end - first,
+        wall_s=elapsed,
+        tpot_ms=(end - first) * 1000 / 127,
+        audit=audit,
+    ), ids
 
 
 def sampler():
     from vllm import SamplingParams
+
     return SamplingParams(temperature=0.0, max_tokens=128, min_tokens=128, ignore_eos=True)
 
 
@@ -149,12 +180,15 @@ def measure(engine, report, args, warmup=2, after_first=None):
             row = sample_request(engine, fixed, params, i)
         if i == -warmup and after_first:
             after_first()
-        print(report["arm"], i, *(round(row[k], 6) for k in ("prefill_s", "decode_s", "wall_s")), flush=True)
+        print(
+            report["arm"], i, *(round(row[k], 6) for k in ("prefill_s", "decode_s", "wall_s")), flush=True
+        )
         report["warmup" if i < 0 else "samples"].append(row)
         if i < 4 or i % 4 == 3:
             publish(output, report)
-    report["median"] = {k: statistics.median(x[k] for x in report["samples"])
-                        for k in ("prefill_s", "decode_s", "wall_s")}
+    report["median"] = {
+        k: statistics.median(x[k] for x in report["samples"]) for k in ("prefill_s", "decode_s", "wall_s")
+    }
     report["complete"] = True
     publish(output, report)
     print(report["median"], flush=True)
