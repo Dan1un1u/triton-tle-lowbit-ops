@@ -51,13 +51,19 @@ def generate(work, arm, ref, shards, limit):
         assert trace_layers and portable and not os.getenv("PV_DRIFT")
         shutil.copy2(Path(__file__).with_name("domain_capture.py"),root)
     drift=os.getenv("PV_DRIFT", "") or ("adaptive" if trace_layers and not domains else "")
-    factorial=os.getenv("PV_CROSSOVER","0")=="2"
+    drain=os.getenv("PV_CROSSOVER","0")=="3"
+    factorial=drain or os.getenv("PV_CROSSOVER","0")=="2"
     switch=factorial or os.getenv("PV_CROSSOVER","0")=="1"
     shadow=os.getenv("PV_SHADOW","0")=="1"
     if switch:
         assert portable and not drift and not domains and not trace_layers and not shadow
         shutil.copy2(Path(__file__).with_name("crossover.py"),root)
         shutil.copy2(Path(__file__).with_name("domain_capture.py"),root)
+    if drain:
+        assert (work/"drain_variant/p800_history_640_depth3.xpubin").is_file()
+        shutil.copy2(Path(__file__).with_name("drain_cross.py"),root)
+        loop=root/"natural_run.py"
+        loop.write_text(modify(loop.read_text(),"from crossover import pairs","from drain_cross import pairs"))
     if shadow:
         assert portable and not drift and not domains and not trace_layers
         shutil.copy2(Path(__file__).with_name("shadow_p800.py"),root)
@@ -129,6 +135,12 @@ def generate(work, arm, ref, shards, limit):
     if switch:
         source=modify(source,"    engine = LLM(**options)",
             '    options["worker_extension_cls"]="crossover.LayerProbe"\n    engine = LLM(**options)')
+    if drain:
+        # Only the diagnostic driver changes which of two independently
+        # compiled files is expected on this request. Both SHAs are pinned.
+        source=modify(source, 'BinaryPath(__file__).parent / "long_variant" /',
+                      '__import__("drain_cross").current_root() /')
+        source=modify(source,'crossover.LayerProbe','drain_cross.DrainProbe')
     compile(source, "natural_model.py", "exec")
     (root / "natural_model.py").write_text(source)
 

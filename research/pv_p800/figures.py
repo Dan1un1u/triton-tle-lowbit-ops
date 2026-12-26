@@ -383,8 +383,149 @@ def granularity():
     f.text(45,1195,"C 的上限按样本和候选位置计算，未约束切换次数的代价，未扣事后保护重算。它不等于芯片的速度上限，也不保证新请求满足误差阈值。",19,MUTED,limit=1632)
     f.save("granularity")
 
+def break_even():
+    c=evidence("columns")
+    d=evidence("prior")
+    f=Figure(1210)
+    f.header("P800    /    05    /    K640    ·    共享 V 的代价",
+             "扩大整数 PV 的覆盖范围，收益能否抵消补算和重排的代价？",
+             "同一块 V 会被多个 64 行查询组读取。少量大概率需要浮点保护时，选列、重排与交接也要占用时延预算。")
+    for left in (42,875):
+        f.rect(left,193,803,548,"white",18)
+    f.tag(72,240,"A   补偿 2.5% 的元素，需要多少列？")
+    f.text(72,287,"每个 64 × 640 的 P 面板最多补 1,024 个元素",21,MUTED)
+    f.legend(72,332,BLUE,"单个查询组")
+    f.legend(320,332,ORANGE,"16 组共用 V 后的键并集")
+    for i,(name,label) in enumerate([("base","基础"),("repeat","重复"),("tables","表格")]):
+        field=c["domains"][name]["exception_union"]["1024"]
+        yy=407+i*101
+        f.text(74,yy+3,label,22,INK,True)
+        for a,col,slot in ((-17,BLUE,"1"),(20,ORANGE,"16")):
+            width=field[slot]["mean"]
+            f.rect(159,yy+a-12,567,24,PALE,2)
+            f.rect(159,yy+a-12,567*width/640,24,col,2)
+            f.text(747,yy+a,f"{width:.0f}",21,col,True)
+    f.text(72,692,"各条满刻度为 640 个键。表格输入的并集占约 84%。",20,MUTED,limit=733)
+
+    f.tag(905,240,"B   将整列交给浮点 PV 的成本")
+    f.text(905,287,"提前准备好矩阵输入，固定每组发射两次，单位为周期",21,MUTED,limit=734)
+    s=c["timing"]["split"]["summary"]["191"]["2"]
+    f.legend(905,332,TEAL,"每个键只乘一次")
+    f.legend(1203,332,ORANGE,"全浮点参考")
+    def x(col):
+        return 1004+col
+    def y(cost):
+        return 632-(cost-300)*.49
+    for k in (400,600,800):
+        f.line(x(0),y(k),x(576),y(k))
+        f.text(977,y(k),str(k),18,MUTED,anchor="rm")
+    for k in (0,128,256,384,512):
+        f.text(x(k),663,str(k),18,MUTED,anchor="mm")
+    f.line(x(0),y(s["fp"]),x(576),y(s["fp"]),ORANGE,2)
+    f.text(1593,y(s["fp"]),f"{s['fp']:.0f}",20,ORANGE,True)
+    points=[(0,s["integer"]),*zip(s["columns"],s["grouped"])]
+    for (a,v),(b,w) in zip(points,points[1:]):
+        f.line(x(a),y(v),x(b),y(w),TEAL,3)
+    for n,v in points:
+        f.point(x(n),y(v),TEAL,6)
+        if n in (0,128,384):
+            f.text(x(n)+(49 if not n else 0),y(v)+(34 if n==128 else (-13 if not n else -27)),f"{v:.0f}",21,TEAL,True,anchor="mm")
+    f.text(904,704,"横轴为每 640 键的浮点列数。保护 384 列时已慢于全浮点。",20,MUTED,limit=739)
+
+    f.rect(42,768,1636,330,"white",18)
+    f.tag(72,818,"C   改成整块量化，排序还能花多少时间？")
+    f.text(72,862,"用上一块查询预测顺序，比较当前 32K 尾块与已部署整数窗口。",21,MUTED)
+    for x0 in (1004,1258):
+        f.line(x0,903,x0,1051)
+    for pos,label in ((77,"每查询头抽样数"),(398,"主核净省，共 48 层"),(782,"胜出层数"),(1050,"每层可用预算"),(1296,"实测排序及展开增量")):
+        f.text(pos,921,label,20,MUTED,True)
+    cost=[v["joined"]["sort1"]-v["joined"]["stock"] for v in d["page_checks"].values()]
+    for i,(mode,rate) in enumerate((("previous_mean",16),("previous_dense",128))):
+        rec=d["estimates"][mode]
+        budget=rec["max_extra_us_mean"]
+        yy=971+i*64
+        f.text(77,yy,f"{rate} 个位置",23,INK,True)
+        f.text(398,yy,f"{48*budget/1000:.3f} ms",25,TEAL,True)
+        f.text(782,yy,f"{rec['main_wins']} / 48",23,INK,True)
+        f.text(1050,yy,f"{budget:.1f} µs",25,TEAL,True)
+        f.text(1296,yy,f"{min(cost):.1f}–{max(cost):.1f} µs",25,ORANGE,True)
+    f.text(48,1140,"A 为三组非计分输入的仿真。B 为第 191 份输入的片上矩阵微基准，未算选列成本。C 的主核时间来自 48 层九轮图重放中位数之和。",19,MUTED,limit=1622)
+    f.text(48,1177,"C 的额外成本在另两份真实页快照上独立测量，输入分数已就绪。两种排序使用相同的键数和排序逻辑，不能相加推算整模时延。",19,MUTED,limit=1622)
+    f.save("break_even")
+
+
+def drain():
+    d=evidence("drain")
+    f=Figure(1160)
+    f.header("P800    /    06    /    Qwen3-30B-A3B-Instruct-2507",
+             "最后一个 V 分块搬入 L1D 后，原暂存区可以交给输出写回",
+             "K640 生产核  ·  8,192 新查询  ·  配对任务  ·  数值合同不变  ·  对照组只换暂存地址，实验组再调整输出时机")
+    f.rect(34,185,1652,434,"white",16)
+    f.tag(66,227,"A   8 份输出各自何时完成")
+    f.text(1652,227,"第 191 份输入，224 个配对任务的中位数，单位为计数周期",20,MUTED,anchor="rm")
+    x=lambda n:305+int(1315*n/30000)
+    for z in range(0,30001,5000):
+        f.line(x(z),275,x(z),508,LINE)
+        f.text(x(z),535,f"{z:,}",19,MUTED,anchor="mm")
+    for mode,y,label in (("ordinary",315,"全部算完再写"),("stream",447,"逐份写回")):
+        c=d["probe"][mode]["layers"]["191"]["cycles"]
+        f.text(65,y-27,label,24,INK,True)
+        f.text(65,y+21,f'{c["first_to_exit"]["median"]:,.0f} 周期',22,MUTED)
+        for key,dy,color in (("issued",-22,BLUE),("store_finish",23,TEAL)):
+            arr=[x(p["median"])for p in c[key]]
+            f.line(arr[0],y+dy,arr[-1],y+dy,color,4)
+            for i,xx in enumerate(arr):
+                f.point(xx,y+dy,color,15)
+                f.text(xx,y+dy,str(i+1),17,"white",True,anchor="mm")
+    f.legend(68,580,BLUE,"PV 角色发出完成通知")
+    f.legend(436,580,TEAL,"写回角色完成转置和写出")
+    f.text(1650,580,"每行数字为输出编号。左侧总时长按写回角色从首份就绪到收尾计。",18,MUTED,anchor="rm")
+    for left in (34,874):
+        f.rect(left,640,812,408,"white",16)
+    f.tag(66,690,"B   写回工作量基本不变，等待缩短")
+    for i,(mode,label) in enumerate((("ordinary","原调度"),("alias","只换地址"),("stream","逐份写回"))):
+        y=768+69*i
+        q=d["probe"][mode]["layers"]["191"]["cycles"]
+        f.text(65,y,label,21,INK,True)
+        last=196
+        for key,color in (("store_cycles",TEAL),("wait_and_join",GOLD)):
+            n=q[key]["mean"]
+            w=n/30000*580
+            f.rect(last,y-20,w,40,color,3)
+            f.text(last+w/2 if w>90 else last+w+38,y,f"{n:,.0f}",19,
+                   "white" if w>90 else INK,True,anchor="mm")
+            last+=w
+    f.legend(69,971,TEAL,"转置和写出")
+    f.legend(285,971,GOLD,"等待及收尾")
+    f.text(69,1016,"写回角色内互斥区间的均值，单位为计数周期。",20,MUTED)
+    f.tag(906,690,"C   每次长段调用都更快")
+    rec=d["base"]["records"]
+    x=lambda j:1005+j*6.5
+    y=lambda delta:951-delta*1.12
+    for delta in (0,50,100,150):
+        f.line(990,y(delta),1647,y(delta),LINE)
+        f.text(978,y(delta),f"{delta}",18,MUTED,anchor="rm")
+    for i,r in enumerate(rec):
+        for key,color in (("stream",TEAL),("alias",GRAY)):
+            m=r["ms"]
+            f.point(x(i),y((m["ordinary"]-m[key])*1000),color,3)
+    f.line(x(47.5),748,x(47.5),955,LINE,2)
+    f.text(905,734,"相对原调度每层净省（µs）",19,MUTED)
+    for j,label in ((24,"24K 段   48 层"),(72,"32K 段   48 层")):
+        f.text(x(j),892,label,20,INK,True,anchor="mm")
+    f.legend(906,1002,GRAY,"只换地址")
+    f.legend(1088,1002,TEAL,"逐份写回")
+    gain=d["base"]["summary"]["all"]["stream"]["saved_ms"]
+    f.text(1652,1002,f"合计省 {gain:.2f} ms",24,TEAL,True,anchor="rm")
+    f.text(48,1093,"A 和 B 为独立插桩。PV 角色以第一次发送为零点，写回角色以第一次收到通知为零点，两条轨迹不能用于推算跨角色通信耗时。",19,MUTED,limit=1622)
+    f.text(48,1131,"C 关闭 XProfiler，逐层取九轮图重放中位数。计时只包括 K640。分子、分母、峰值、风险位和修复前输出在计时前后均逐位一致。",19,MUTED,limit=1622)
+    f.save("drain")
+
+
 if __name__=="__main__":
     mechanism()
     pressure()
     recovery()
     granularity()
+    break_even()
+    drain()

@@ -154,3 +154,36 @@ done
 cp "$H/evidence/selector.json" "$E/"
 python3 -B "$H/compiler_summary.py" "$D" "$E"
 ```
+
+## 从首次捕获复核写回和概率编码
+
+下面的命令从干净的研究分支根目录执行，沿用[主复跑说明](README.md)的环境。每个命令创建自己的新目录。只想复核 96 层时，先完成 `safe` 的 `prepare`、`fixed`、`capture` 及 `audit_captures.py`。复核倍率时另开一个 `bound` 的 `prepare`、`spot` 和 `audit_captures.py --spot`，保留原始实机张量。不要仅靠文件名相同替换输入。核验包括捕获来源的 K640、每份输入摘要和原始输出。
+
+```bash
+H=research/pv_p800
+export P800_TIMEOUT_SECONDS=18000
+bash "$H/panel_study.sh" drain "$RUNS/writes" "$RUNS/safe"
+bash "$H/panel_study.sh" saturation "$RUNS/clipping" "$RUNS/qa-bound"
+```
+
+- `writes` 对相同的 96 份实机数据测原实现、仅改临时地址、每份就绪即写回。接着加入双缓冲和切分版本，逐项排查按位等价性。先做无插桩九轮图计时，另行构建局部计数器版本，最后对 144、191 抽取 XProfiler。末尾的 `drain.json` 同时核对三份证据。这里的写回指 K640 未归一化分子的写出，仍需后续归并和保护。
+- `clipping` 固定同一张 29 号策略表及真实修复计划。对三条请求各自的后两个分块做五臂轮换。先测 144、191，统计时按原始编号分块。结果中 `zero` 关闭整数区间，只保留浮点 PV。127、160、192、254 只改变曝光倍率，物理码值始终限制到 0 至 127。`saturation.json` 中耗时是图计时的主核项目，误差取保护、归并及 BF16 写回完成的输出。以下另用 CPU 拆分 BF16 写出的影响，按主机资源自选并行度。
+
+```bash
+python3 -B "$H/component_audit.py" "$RUNS/qa-bound" --cast --workers 4 --threads 4 --parallel 4
+python3 -B "$H/saturation_summary.py" "$RUNS/clipping/127" "$RUNS/qa-bound" \
+  "$RUNS/clipping/with-cast.json" --cast "$RUNS/qa-bound/run/pv-cast2"
+```
+
+## 在一次引擎生命周期内交叉计时
+
+`bound` 和 `drain` 同时保有两个候选二进制。使用同一模型、输入和专家路由，每题轮换四次，交叉切换写回方式与整数面板预算。所有四次均自然生成，逐请求验证控制字、二进制、192 次长段与 127 次 Decode 图重放。每四题组成一个顺序均衡组。分层自举时保持组的完整性。每题生成轨迹可能不同，分析时保留输出摘要、修复计数和答题结果。四题预检仅检查路径和数据格式，不参与统计。
+
+```bash
+bash "$H/drain_study.sh" "$RUNS/four-pilot" 0 4
+python3 -B "$H/drain_score.py" "$RUNS/four-pilot/bound/run/results/drain-cross.json" "$RUNS/four.json"
+bash "$H/drain_study.sh" "$RUNS/four-full"
+python3 -B "$H/drain_score.py" "$RUNS/four-full/bound/run/results/drain-cross.json" "$RUNS/interaction.json"
+```
+
+交叉计时用于拆开两种优化。固定轨迹的九对中位数、独立启动的 384 题计时、同一实际输入的 PV 输出误差仍按主入口分别执行。重新编译的 K640 摘要与[归档摘要](evidence/drain.json)不同时，`drain_score.py` 默认拒绝计入本轮成绩。
