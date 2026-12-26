@@ -60,3 +60,39 @@ python3 -B "$p/dual_check.py" "$out99/dual-full.json" \
 ~~~
 
 `--peer-only` 只减少与已归档测速记录交叉比对的组数，两份库的逐位检查始终执行。只有 `dual_check.py` 导出的白名单字段适合留档。不要提交原始运行目录。
+
+## 对 1099 逐题、逐层、逐块使用 PyTorch 检查
+
+这一步用于检验敏感层以外是否还藏有误差。完整用例集为 384 条自然请求，每条包含 4 个分块、每块 48 层。共计 73,728 次独立的 PyTorch 参考计算，每次比较 33,554,432 个 BF16 输出元素。它和前面的双库比较回答不同问题。
+
+- 每次取写页前的原始 BF16 输入。单个请求的 Q 和 Attention 输出临时放在主机内存，合计 24 GiB，历史 K、V 暂留设备。完成同一请求后逐一释放，不将张量保存成文件。每个进程启动和每次请求前都要求主机至少还有 48 GiB 可用。请按实际余量安排，避免争用共享机器。
+- 只在请求完成后执行 PyTorch 计算。先保存模型的浮点矩阵精度设置，参考期间使用 `highest`，对拍后还原。不把任何插入检查时的用时写入性能表。单独保留预热，只按敏感层检查，排除在正式覆盖量以外。
+- 每个索引恰好用一次。按每条请求的哈希关联独立测速。对比同合同误差、仅 PV 算法偏差、全公式偏差和最终偏差。按层、长度、任务和是否有扩窗分别报告。末尾再对比 1017 重叠测点。保护不等于回退。
+- 绑定 1099 的干净代码、`replay` 库与单算子验证所用设备。可在另一张空闲卡按手册另做该卡的 `build tail replay`，再开始独立分片。每次推理只用一张卡。原卡已经开始新任务时不得抢占。
+
+~~~bash
+check_bw1000_grid() {
+    part=$1
+    begin=$2
+    end=$3
+    python3 -B "$p/runner.py" --gpu "$gpu" --probe-source "$pin99" \
+        --verified "$out99/replay" --inputs "$cases" \
+        --out "$out99/grid-$part-$begin-$end" \
+        grid --shard "$part" --start "$begin" --end "$end"
+}
+check_bw1000_grid 0 0 1
+python3 -B "$p/grid_check.py" "$out99/grid-pilot.json" --partial \
+    --from-raw "$out99/grid-0-0-1/grid.json"
+check_bw1000_grid 0 1 64
+for i in 1 2 3 4 5; do
+    check_bw1000_grid "$i" 0 64
+done
+for i in 0 1 2 3 4 5; do
+    python3 -B "$p/grid_check.py" "$out99/shard-$i.json" --partial \
+        --from-raw "$out99"/grid-"$i"-*/grid.json
+done
+python3 -B "$p/grid_check.py" "$out99"/shard-{0..5}.json \
+    --summary "$out99/grid-summary.json"
+~~~
+
+若有完整的 1017 敏感层记录，在最后一条命令追加 `--history "$out17/stage-distances.json"`。每次只追加半开区间内完整的请求。因环境中断时，可用 `--recover` 单独导出最后一次完整写入的前缀，再起新目录从未完成的索引继续。终验必须覆盖所有分片且无重复，禁止重复挑选样本。若只在 1017 题录存在的旧工作树进行试跑，`--partial --peer-only` 允许先核对题集身份，不能用于终验。

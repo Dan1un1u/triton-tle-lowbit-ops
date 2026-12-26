@@ -756,6 +756,64 @@ class Protocol(unittest.TestCase):
                         pos.append(h * 8192 + x)
             self.assertEqual(sorted(pos), list(range(32768)))
 
+    def test_grid_requires_every_layer_and_the_same_prompt(self):
+        import grid_check as gc
+
+        case = gc.read(gc.ROOT / "natural-1017-pairs.json")["rows"][0]["meta"]
+        pin = gc.read(gc.ROOT / "b80h-release.json")
+        r = dict(
+            shard=case["shard"],
+            index=case["index"],
+            domain=case["domain"],
+            calls=192,
+            graphs=127,
+            forced=0,
+            waves=0,
+            input_hash=case["input_hash"],
+            output_hash="different",
+            heads=[0] * 4,
+            tiles=0,
+            cuts=[],
+            measurements=[
+                [n, l, 0, 0, 0, 0.00001, 0.002, 0.003, 0.004]
+                for n in (8192, 16384, 24576, 32768)
+                for l in range(48)
+            ],
+        )
+        part = dict(
+            binary=pin["binary"],
+            source=pin["source"],
+            stage="stage",
+            board=1,
+            image=gc.read(gc.ROOT / "b74g-receipt.json")["image"],
+            case_set=case["cases"],
+            probe=dict.fromkeys(["runner.py", "grid.py", "repair_math.py", "sensitive.py"], "test"),
+            limit=0,
+            shards=[case["shard"]],
+            start=case["index"],
+            end=case["index"] + 1,
+            finished=True,
+            requests=[r],
+        )
+        data = dict(parts=[part], fields=list(gc.ITEMS))
+
+        def check():
+            return gc.analyze(data, partial=True, peer_only=True)
+
+        z = check()
+        self.assertEqual(z["elements"], 192 * 33554432)
+        self.assertEqual(z["output_matches"], 0)
+        self.assertEqual(z["metrics"]["all"]["same_l2"]["exceed"], 0)
+        r["measurements"][-1][5] = 0.01
+        self.assertEqual(check()["metrics"]["all"]["same_l2"]["exceed"], 1)
+        r["input_hash"] = "unknown"
+        with self.assertRaises(AssertionError):
+            check()
+        r["input_hash"] = case["input_hash"]
+        r["measurements"].pop()
+        with self.assertRaises(AssertionError):
+            check()
+
     def test_dual_rejects_missing_and_mismatching_tensors(self):
         import dual_check as dc
 

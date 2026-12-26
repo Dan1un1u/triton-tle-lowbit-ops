@@ -23,12 +23,13 @@ def read(p):
     return json.loads(p.read_bytes())
 
 
-def pack(files):
+def pack(files, grid=False, recover=False):
     parts = []
     for source in files:
         doc = read(source)
-        assert doc["arm"] == "1017_live_check" and doc["complete"] and doc["natural"]
-        assert doc["variant"] == 1017 and doc["sampling"] == [0, 0, 128, True]
+        assert doc["arm"] == ("1099_live_grid" if grid else "1017_live_check")
+        assert doc["natural"] and (doc["complete"] or grid and recover)
+        assert doc["variant"] == (1099 if grid else 1017) and doc["sampling"] == [0, 0, 128, True]
         assert doc["graph_mode"] == "FULL_DECODE_ONLY" and doc["pages"] == 520
         assert (doc["input_tokens"], doc["chunk"], doc["output_tokens"]) == (32768, 8192, 128)
         assert len(doc["warmup"]) == 1 and doc["dispatch"]["visible_devices"] == 1
@@ -43,6 +44,20 @@ def pack(files):
             board=doc["dispatch"]["pci_bus_id"],
             requests=[],
         )
+        if grid:
+            test = doc["tested"]
+            assert int(test["pci"][5:7], 16) == part["board"]
+            assert len(doc["shards"]) == 1 and 0 <= doc["start"] < doc["end"] <= 64
+            assert part["binary"] == test["proof"]["binary"] and part["stage"] == test["proof"]["stage"]
+            assert 0 < len(doc["samples"]) <= doc["end"] - doc["start"]
+            assert not doc["complete"] or len(doc["samples"]) == doc["end"] - doc["start"]
+            part.update(
+                image=test["image"],
+                op=test["proof"]["sha256"],
+                start=doc["start"],
+                end=doc["end"],
+                finished=doc["complete"],
+            )
         for v in doc["samples"]:
             checked = v["checked"]
             assert all(row["elements"] == 33554432 for row in checked)
@@ -57,7 +72,7 @@ def pack(files):
     return dict(fields=list(ITEMS), parts=parts)
 
 
-def validate(row):
+def validate(row, grid=False):
     assert row["calls"] == 192 and row["graphs"] == 127 and row["forced"] == 0
     runs = {}
     for z in row["measurements"]:
@@ -66,9 +81,11 @@ def validate(row):
         assert m["keys"] in SIZES and m["layer"] in range(48) and key not in runs
         assert 0 <= m["waves"] <= m["repairs"] <= m["waves"] * 4
         assert m["shifts"] in range(5)
-        assert key in MANDATORY or m["shifts"] or m["waves"]
+        assert grid or key in MANDATORY or m["shifts"] or m["waves"]
         assert all(math.isfinite(m[k]) and m[k] >= 0 for k in METRICS)
         runs[key] = m
+    if grid:
+        assert list(runs) == [(n, l) for n in SIZES for l in range(48)]
     assert MANDATORY <= runs.keys()
     assert row["waves"] == sum(m["waves"] for m in runs.values())
     assert row["heads"] == [sum(m["shifts"] for m in runs.values() if m["keys"] == n) for n in SIZES]
@@ -88,11 +105,11 @@ def eligible(n, cut=65536):
     )
 
 
-def coverage(data):
+def coverage(data, grid=False):
     per_head = 48 * 4 * 8
     work = Counter()
     for row in data:
-        runs = validate(row)
+        runs = validate(row, grid=grid)
         cuts = {(n, l): a for n, l, a in row["cuts"]}
         assert len(cuts) == len(row["cuts"])
         assert {pos: r["shifts"] for pos, r in runs.items() if r["shifts"]} == {

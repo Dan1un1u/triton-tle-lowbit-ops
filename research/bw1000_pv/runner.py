@@ -135,6 +135,7 @@ def launch():
             "stage",
             "sensitive",
             "dual",
+            "grid",
         ),
     )
     p.add_argument("args", nargs=argparse.REMAINDER)
@@ -147,16 +148,17 @@ def launch():
         raise ValueError("Select an output directory outside the repository")
     need_extra = any(m in a.args for m in ("--heldout", "--combined", "--reserve"))
     dual = a.action == "dual"
-    probe = a.action == "sensitive" or dual
+    grid = a.action == "grid"
+    probe = a.action == "sensitive" or dual or grid
     if bool(a.peer_verified) != dual or dual and not a.verified:
         p.error("Only dual uses both --verified and --peer-verified")
     source = HERE
     if bool(a.probe_source) != probe:
-        p.error("Supply --probe-source only for sensitive or dual")
+        p.error("Supply --probe-source only for sensitive, dual or grid")
     if probe:
         from reproduce import REL, pinned, recipe
 
-        record = recipe("b80h" if dual else "b74g")
+        record = recipe("b80h" if dual or grid else "b74g")
 
         checkout = a.probe_source.resolve(strict=True)
         pinned(checkout, record)
@@ -242,6 +244,17 @@ def launch():
         if dual:
             peer_copy, peer_mark = stage_peer(a.peer_verified, a.verified, record, source)
             base += peer_copy + 'cp "$repo"/research/bw1000_pv/dual.py "$out"/\n'
+        elif grid:
+            import receipt
+
+            if not a.verified:
+                p.error("grid requires a verified 1099 replay")
+            info = receipt.origin(a.verified)
+            assert info["scaffold"] == record["source"]
+            test = receipt.op_check(a.verified, record["variant"], 256)
+            assert test["binary"] == record["binary"]
+            assert all(("bf16", n, 47, 256) in test["cases"] for n in (8192, 16384, 24576, 32768))
+            base += 'cp "$repo"/research/bw1000_pv/{repair_math,sensitive,grid}.py "$out"/\n'
         else:
             base += 'cp "$repo"/research/bw1000_pv/{repair_math,sensitive}.py "$out"/\n'
     else:
@@ -259,10 +272,17 @@ def launch():
                                 for n in (
                                     ("dual.py", "runner.py")
                                     if dual
+                                    else ("grid.py", "sensitive.py", "repair_math.py", "runner.py")
+                                    if grid
                                     else ("sensitive.py", "repair_math.py", "runner.py")
                                 )
                             },
                             **({"peer": peer_mark} if dual else {}),
+                            **(
+                                {"tested": dict(pci=info["pci"], image=info["image"], proof=test)}
+                                if grid
+                                else {}
+                            ),
                             pinned=record["source"],
                         )
                         if probe
@@ -306,6 +326,7 @@ def launch():
         "stage": ["stage", "custom", "/work/pv_model.py", "--natural"],
         "sensitive": ["sensitive", "custom", "/work/sensitive.py"],
         "dual": ["dual", "custom", "/work/dual.py"],
+        "grid": ["grid", "custom", "/work/grid.py"],
         "frozen": ["frozen", "custom", "/work/pv_frozen.py"],
         "bf16": ["bf16", "official", "/work/pv_official.py", "--arm", "bf16"],
         "native": ["native", "official", "/work/pv_official.py", "--arm", "native"],
@@ -334,6 +355,7 @@ def launch():
         "stage",
         "sensitive",
         "dual",
+        "grid",
         "capturepv",
     ):
         tested = (

@@ -15,7 +15,7 @@ DEFAULT = {(n, l) for n in SIZES for l in (0, 45)} | {(8192, 21)}
 VAR = 1017
 
 
-def compare(raw, output, flags, marks):
+def compare(raw, output, flags, marks, variant=VAR):
     import torch
     from fixtures import encode
     from operator_base import distance
@@ -41,20 +41,20 @@ def compare(raw, output, flags, marks):
     expected = []
     ref, _, physical, mixed, new, _ = reference(
         raw,
-        policy(VAR)[2],
+        policy(variant)[2],
         256,
-        edge_width(VAR),
-        k_correction(VAR),
-        exp_mode(VAR),
-        p_levels(VAR),
-        centered_fit(VAR),
-        refit(VAR),
-        fp_control(VAR),
-        shift_limits(VAR, n),
+        edge_width(variant),
+        k_correction(variant),
+        exp_mode(variant),
+        p_levels(variant),
+        centered_fit(variant),
+        refit(variant),
+        fp_control(variant),
+        shift_limits(variant, n),
         expected,
-        aligned_v(VAR),
-        FRONT[VAR] if n == 8192 else 0,
-        range_factor(VAR, n),
+        aligned_v(variant),
+        FRONT[variant] if n == 8192 else 0,
+        range_factor(variant, n),
     )
     assert expected == marks, (n, expected, marks)
     assert output.shape == ref.shape == (8192, 32, 128) and output.dtype == ref.dtype == torch.bfloat16
@@ -94,9 +94,11 @@ def extension():
     from pv_worker import Audit as Parent
 
     class Probe(Parent):
-        def install_sensitive(self):
+        def install_sensitive(self, grid=False):
             op = self._pv
-            assert op.variant == VAR and not op.active and len(op.mixed) == 192
+            assert op.variant == (1099 if grid else VAR) and not op.active and len(op.mixed) == 192
+            self._every_output = False
+            self._allow_grid = grid
             forward = op.forward
             write = pipeline.shared.write_paged_kv
             attend = op.attend
@@ -131,7 +133,17 @@ def extension():
                 n, lid = pos
                 marks = op.meta[lid][1028:1032].tolist()
                 flags = op.buffer[len(op.hits) - 1]
-                if pos in DEFAULT or min(marks) < n or bool(flags.any()):
+                if self._every_output:
+                    # Keep only one request. BF16 Q and output require 24 GiB
+                    # together. Stage them in volatile system RAM, not VRAM.
+                    assert q.dtype == out.dtype == torch.bfloat16 and out.numel() == q.numel()
+                    self._checks[pos] = (
+                        q.cpu(),
+                        out.reshape(8192, 32, 128).contiguous().cpu(),
+                        flags.clone(),
+                        marks,
+                    )
+                elif pos in DEFAULT or min(marks) < n or bool(flags.any()):
                     self._checks[pos] = (
                         q,
                         out.reshape(8192, 32, 128).contiguous().clone(),
@@ -146,16 +158,34 @@ def extension():
             op.attend = observe
             return True
 
+        def watch_every_output(self):
+            assert self._allow_grid and not self._checks and not self._history and self._pending is None
+            self._every_output = True
+            return True
+
         @torch.inference_mode()
         def compare_live(self):
             assert self._pending is None and len(self._history) == 192
             assert DEFAULT <= self._checks.keys()
+            if self._every_output:
+                assert list(self._checks) == EXPECTED and self._allow_grid
+            if self._allow_grid:
+                # Do not change precision flags while vLLM executes.
+                precision = torch.get_float32_matmul_precision()
+                torch.set_float32_matmul_precision("highest")
+                assert torch.get_float32_matmul_precision() == "highest"
             rows = []
             for (n, lid), (q, out, flags, marks) in self._checks.items():
                 pairs = [self._history[(b, lid)] for b in SIZES if b <= n]
+                if self._every_output:
+                    assert q.device.type == out.device.type == "cpu"
+                    q = q.to(flags.device)
+                    out = out.to(flags.device)
                 raw = (q, *(torch.cat(t, dim=0) for t in zip(*pairs, strict=True)))
                 assert len(raw[1]) == len(raw[2]) == n
-                rows.append(dict(keys=n, layer=lid, **compare(raw, out, flags, marks)))
+                rows.append(dict(keys=n, layer=lid, **compare(raw, out, flags, marks, self._pv.variant)))
+            if self._allow_grid:
+                torch.set_float32_matmul_precision(precision)
             self._checks.clear()
             self._history.clear()
             return rows
