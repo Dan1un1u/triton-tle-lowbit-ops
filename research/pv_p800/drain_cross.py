@@ -17,6 +17,9 @@ BINS = (ROOT / "long_variant", ROOT / "drain_variant")
 EXPECTED = ("d7022af7b6166cb1ec7d3f99f42dd3ef1e5423756f3beead6dcc2bfd1b925d68",
             "0aafa313f2fc7967a8ab4fd2955444754f886aad0511792ddd7fe36fd6397d72")
 selected = 0
+REPEAT = (ROOT / "repeat_writebacks").is_file()
+# All six ways of choosing two slots out of four. Adjacent rows are complements.
+ORDERS = ((0,1,2,3),(2,3,0,1),(0,2,1,3),(2,0,3,1),(0,2,3,1),(2,0,1,3))
 
 
 def current_root():
@@ -35,11 +38,11 @@ def pairs(cases,engine,rpc,report,ask,warmup,factorial=False):
     policies={i:stamp(cfg.budget_matrix(i)) for i in (24,29)}
     (digests,)=rpc(engine,"start_drain_cross")
     assert tuple(digests)==EXPECTED
-    report.update(drain_experiment=True,table_hashes=policies,binaries=EXPECTED)
+    report.update(drain_experiment=True,repeat_writebacks=REPEAT,table_hashes=policies,binaries=EXPECTED)
     def arm(index):
         global selected
         selected=index//2
-        policy=(24,29)[index%2]
+        policy=29 if REPEAT else (24,29)[index%2]
         receipt=rpc(engine,"select_drain_cross",policy,selected)
         assert len(receipt)==1 and tuple(receipt[0])==(policies[policy],EXPECTED[selected])
         cfg.POLICY=policy
@@ -60,8 +63,8 @@ def pairs(cases,engine,rpc,report,ask,warmup,factorial=False):
             ask(ids,0)
             verify(policy)
     for j,case in enumerate(chain((first,),stream)):
-        for offset in (0,1,3,2):
-            idx=(j+offset)%4
+        order = ORDERS[j%6] if REPEAT else tuple((j+off)%4 for off in (0,1,3,2))
+        for idx in order:
             policy=arm(idx)
             yield case
             verify(policy)

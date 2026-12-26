@@ -13,12 +13,55 @@ with patch.object(sys,"path",[str(ROOT/"research/pv_p800"),*sys.path]):
     from drain_split import split_variant
     from drain_clock import generate
     from drain_score import compute
+    import write_repeat as repeated
+    from window_pressure import sizes, controls
     from fit_saturated import longest
 
 
 class DrainStudy(unittest.TestCase):
     def setUp(self):
         self.src=(NATIVE/"p800_history_640_depth3.xpu").read_text()
+
+    def test_identical_panel_count_and_no_causal_or_partial_replacement(self):
+        for ctx in (24576,32768):
+            cap=(ctx-8192)//640-1
+            shift=12 if ctx==32768 else 0
+            for count in range(4*cap+1):
+                spans=[(1,min(cap,max(0,count-k*cap))) for k in range(4)]
+                panels=sizes(ctx,spans)
+                self.assertEqual(sum(panels["balanced"]),count)
+                self.assertEqual(sum(panels["concentrated"]),count)
+                self.assertEqual(panels["all"],(cap,)*4)
+                for tag,words in controls(ctx,spans).items():
+                    for n,w in zip(panels[tag],words):
+                        self.assertTrue(0<=n<=cap)
+                        self.assertEqual(n,(w>>shift)&63)
+                        self.assertEqual(w,n<<shift)
+            with self.assertRaises(AssertionError):
+                sizes(ctx,[(2,cap)]*4)
+
+    def test_repetition_has_no_unbalanced_slot_or_timing_bias(self):
+        from collections import Counter
+        arms_by_position=list(zip(*repeated.ORDERS))
+        self.assertEqual([sum(v) for v in arms_by_position],[3]*4)
+        self.assertEqual(len(set(repeated.ORDERS)),6)
+        rows=[]
+        for j in range(96):
+            arms=[]
+            for i,binary in enumerate(repeated.ORDERS[j%6]):
+                arms.append(dict(binary=binary,seconds=[3.-.01*binary,1.4,4.4-.01*binary],
+                                 tokens=str(binary)*64,first="a"*64,
+                                 repairs=[0]*4,correct=True))
+            self.assertEqual(Counter(a["binary"] for a in arms),{0:2,1:2})
+            rows.append(dict(meta=dict(input_hash=f"{j:064x}",domain="test",shard=j//16),arms=arms))
+        q=repeated.compute(rows)
+        self.assertEqual(q["mismatch"]["tokens"]["excess"]["mean"],1)
+        self.assertEqual(q["mismatch"]["first"]["excess"]["mean"],0)
+        self.assertEqual(q["same_binary_median_abs_ms"],[0.,0.,0.])
+        self.assertAlmostEqual(q["ordinary_minus_stream_ms"]["prefill_s"]["mean"],10.)
+        rows[0]["arms"][0]["binary"]=1
+        with self.assertRaises(AssertionError):
+            repeated.compute(rows)
 
     def test_controls_change_only_pair_epilogue(self):
         solo,paired=self.src.split(emit.SPLIT)

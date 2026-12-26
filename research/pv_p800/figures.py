@@ -522,6 +522,66 @@ def drain():
     f.save("drain")
 
 
+def saturation():
+    data=evidence("saturation")
+    levels=data["all"]["levels"]
+    f=Figure(1152)
+    f.header("P800    /    07    /    K640    ·    三条真实请求的后两个分块",
+             "把一部分 INT8 码值让给小概率，误差能降多少？",
+             "固定同一输入、混合区间和修复规则   ·   乘数为 g / 面板峰值   ·   所有码都截在 0 到 127   ·   两种路径均输出 BF16")
+    f.rect(42,195,790,768,"white",18)
+    f.rect(856,195,822,768,"white",18)
+    f.tag(76,243,"A   单层误差，低于斜线表示改善")
+    f.text(78,290,"纵轴为 g = 192 的相对 L2（%）",21,MUTED)
+    f.text(785,918,"横轴为 g = 127 的相对 L2（%）",21,MUTED,anchor="rm")
+    x0,y0,scale=177,858,536/.007
+    for i in range(8):
+        x=x0+scale*i/1000
+        y=y0-scale*i/1000
+        f.line(x0,y,x0+536,y)
+        f.line(x,y0,x,y0-536)
+        f.text(x,y0+25,f"{i/10:.1f}",19,MUTED,anchor="mm")
+        f.text(x0-15,y,f"{i/10:.1f}",19,MUTED,anchor="rm")
+    f.line(x0,y0,x0+536,y0-536,GRAY,2)
+    from math import sqrt
+    for d,rows in data["records"].items():
+        for r in rows:
+            x,y=[sqrt(r["arms"][a]["error"]/r["power"])*scale for a in ("127","192")]
+            if x==y:
+                continue
+            f.point(x0+x,y0-y,TEAL if y<x else ORANGE,5)
+    entry=levels["192"]
+    for j,(label,z,c) in enumerate((("减少",entry["better"],TEAL),("增加",entry["worse"],ORANGE),
+                    ("不变",data["all"]["layers"]-entry["better"]-entry["worse"],GRAY))):
+        f.point(x0+33,373+40*j,c,6)
+        f.text(x0+53,373+40*j,f"{label}   {z}",22,c,True)
+    f.tag(891,243,"B   合并误差与最差层的选择不同")
+    f.text(893,290,"同一浮点 PV 参照，各倍率独立计算",21,MUTED)
+    for x,label in zip((920,1110,1253,1405,1571),("g","转换前","设备输出","最坏层","主核总 ms")):
+        f.text(x,357,label,21,MUTED,True,"mm")
+    f.line(894,386,1641,386)
+    for i,(key,entry) in enumerate(levels.items()):
+        y=431+i*82
+        row=(key,'%.3f%%'%(entry["cpu_f32"]*100),'%.3f%%'%(entry["l2"]*100),
+             '%.3f%%'%(entry["peak"]*100),'%.2f'%data["all"]["k640_ms"][key])
+        if i==2:
+            f.rect(884,y-34,764,68,"#e2f5ef",9)
+        for j,(x,val) in enumerate(zip((920,1110,1253,1405,1571),row)):
+            c=TEAL if (i==2 and j<3) or (i==1 and j==3) else ORANGE if j==3 and i==3 else INK
+            f.text(x,y,val,24,c,c!=INK,"mm",140)
+    f.line(895,730,1640,730)
+    v=levels["192"]
+    frac=100*(v["rounding_energy"]+v["interaction"])/v["cpu_bf16"]**2
+    f.text(895,779,"在 BF16 写回前后做成对比较",25,INK,True)
+    f.text(895,823,f"倍率 192 时，两路舍入差及其交叉项约占输出差平方和的 {frac:.1f}%。",21,MUTED,limit=745)
+    f.text(895,862,"这部分误差随 P 和 V 的量化偏差共同变化，不能将两种相对 L2 相加。",20,MUTED,limit=747)
+    f.text(895,914,"转换前用 CPU 同构复算，设备输出由 P800 回放取得。",20,MUTED)
+    f.text(48,1014,"每点对应一层的完整 8K 查询。每条请求各 48 层 × 2 块，含关闭整数区间的层。相对误差以同输入、同 QK 与浮点 PV 输出为基准。",20,MUTED,limit=1620)
+    f.text(48,1057,"主核列累加 288 组各自九次图重放的中位数，不含外部归并和重算。数值检查包含归并、重算与最终写回。",20,MUTED,limit=1620)
+    f.text(48,1100,"该对照研究数值机制。算法精度预算需在完整的 384 题上逐层检验，不能由这三条请求直接决定部署倍率。",20,MUTED,limit=1620)
+    f.save("saturation")
+
+
 if __name__=="__main__":
     mechanism()
     pressure()
@@ -529,3 +589,4 @@ if __name__=="__main__":
     granularity()
     break_even()
     drain()
+    saturation()

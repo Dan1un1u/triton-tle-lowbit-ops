@@ -1,6 +1,6 @@
 # P800 生产 Attention 的混合 PV 研究
 
-本目录随 `research/pv-quant-p800` 提供。基于 `handoff/p800-kernels` 的 `7e43e38349001910135d9ce33f51a4cf93b82fda`，只研究 Qwen3-30B-A3B-Instruct-2507、单板 TP=1、并发 1、32,768 输入、128 输出、8,192 chunk。先看[阶段报告](REPORT.md)、[量化和存储位置](DATAFLOW.md)及[原环境说明](../../docs/p800-owner-quickstart.md)。所有命令从研究仓库根目录执行。
+本目录随 `research/pv-quant-p800` 提供。基于 `handoff/p800-kernels` 的 `7e43e38349001910135d9ce33f51a4cf93b82fda`，只研究 Qwen3-30B-A3B-Instruct-2507、单板 TP=1、并发 1、32,768 输入、128 输出、8,192 chunk。先看[阶段报告](REPORT.md)、[所有同卡配置](SCORECARD.md)、[量化和存储位置](DATAFLOW.md)及[原环境说明](../../docs/p800-owner-quickstart.md)。所有命令从研究仓库根目录执行。
 
 ## 1. 复现所需材料
 
@@ -89,7 +89,7 @@ bash "$lab/stage_offline.sh" "$RUNS/eval-384" \
 | sat192 / refit192 | 在 bound 上提高倍率后截峰，分别使用原表 29 和单独拟合的表 32 |
 | drain192 / drain-refit | 研究开关，将逐份写回与两套截峰策略组合。只存在开关不代表已经验收 |
 
-名称以 0 结尾的配置使用相同长核、相同重算策略，关闭整数 PV 区间。记得在各自目录先完成 prepare 和 fixed。以下以 `bound` 为例，`targeted` 和 `fusion` 的操作相同。第一次 factorial 仍有固定请求及两条合成预热。`factorialwarm` 启动新的引擎并保留上次的磁盘缓存。
+[实测明细](SCORECARD.md)和证据中的 `safe0` 是 `joined0` 的统计别名，命令行请使用 `joined0`。手册中的 `drain` 与 `drain0` 是分批写回的二进制与其纯浮点 PV 对照。名称以 0 结尾的配置使用相同长核、相同重算策略，关闭整数 PV 区间。记得在各自目录先完成 prepare 和 fixed。以下以 `bound` 为例，`targeted` 和 `fusion` 的操作相同。第一次 factorial 仍有固定请求及两条合成预热。`factorialwarm` 启动新的引擎并保留上次的磁盘缓存。
 
 ```bash
 for cfg in bound0 bound; do
@@ -111,7 +111,7 @@ python3 -B "$lab/audit_captures.py" "$RUNS/qa-bound" --spot --workers 4 --thread
 
 - 每个 `factorial` 实验在同一引擎做 96 题 × 四种组合，分别开关整数区间和本次改进的保护路径。按题平衡顺序。它测交互和长尾，不替代固定九对与正式 384 题。原始文件完整而统计中断时，可用 `factorial-score`、`factorialwarm-score` 或 `crossover-score` 单独计算。
 - `spot` 只在新的 prepare 目录中执行。跟踪 Hotpot、SQuAD、结构化检索各一题，每题 192 份完整输入和输出，约 73 GiB。本项与 `shadow`、`capture` 均禁止用于性能计时。
-- 仅核查公开证据时，在有 NumPy 的机器运行 `python3 -B research/pv_p800/verify_public.py`。它会重算固定请求、逐题统计和关联校验。复算不需要服务器或模型。
+- 仅核查公开证据时，在有 NumPy 的机器运行 `python3 -B research/pv_p800/verify_public.py`。它会重算固定请求、逐题统计和关联校验。复算不需要服务器或模型。加 `--full` 还会检查逐层证据、归档与重编的同输入写回实验和概率编码实验。运行 `python3 -B research/pv_p800/scorecard.py --check` 检查公开表格与底层记录是否一致。
 
 ## 5. 开发下一版
 

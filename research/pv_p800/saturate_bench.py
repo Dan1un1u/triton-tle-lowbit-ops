@@ -13,7 +13,7 @@ from pv_repair import grouped
 from pv_targeted import choose
 
 
-def measure_layer(idx,directory,kernels):
+def measure_layer(idx,directory,kernels,*,windows=None):
     path=directory/f"tail-layer-{idx}.pt"
     src=torch.load(path,weights_only=True,map_location="cpu")
     ctx=8192*(1+idx//48)
@@ -39,6 +39,17 @@ def measure_layer(idx,directory,kernels):
                 disabled=args[-1].clone()
                 disabled[8:].zero_()
                 state["fp"]=disabled
+                if windows is not None:
+                    assert cfg.POLICY==29 and not cfg.COUNT and tuple(args[-1].shape)==(12,)
+                    assert tuple(args[-1][8:].cpu().tolist())==tuple(cfg.layer_budget(layer))
+                    state["tables"]={}
+                    for name, table in windows.items():
+                        assert name not in ("zero","127") and len(table)==4
+                        control=disabled.clone()
+                        control[8:].copy_(torch.tensor(table,dtype=control.dtype,device=control.device))
+                        state["tables"][name]=control
+            elif windows is not None and label in windows:
+                args=(*args[:-1],state["tables"][label])
             kernels["127" if label=="zero" else label](*args,clusters=clusters,cores=cores)
         return _mixed_launch(call,device,ctx,224)
     full._native_kernel=patch
@@ -88,7 +99,7 @@ def measure_layer(idx,directory,kernels):
                 assert torch.equal(data,src["output"]),(idx,info["tiles"],int((data!=src["output"]).sum()))
                 info["vs_capture"]=int((data!=src["output"]).sum())
             delta=(data.float()-s).square().sum(dtype=torch.double).item()
-            if not sum(n for _,n in cfg.intervals(layer,ctx)):
+            if (not windows or tag=='127') and not sum(n for _,n in cfg.intervals(layer,ctx)):
                 assert delta==0.
             row[tag]=dict(error=delta,**info)
         return dict(arms=row,power=power,zero=ref_info)

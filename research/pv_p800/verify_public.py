@@ -108,6 +108,86 @@ def check_witness(folder,tag,rec,src,*,complete):
         print(tag,name,"PyTorch max layer L2",check_impl(q["blocks"],.01),"same output",q["same_output"])
 
 
+def check_panels(folder, ledger):
+    from statistics import median
+    from drain_report import summarize, PRIMARY, EXTRA
+    from saturation_summary import TARGETS, ARMS, combine, TASKS
+    d=read(folder/"drain.json")
+    safe=read(folder/"full_layers.json")["safe"]
+    assert d["matched_stack"]==safe["source"]
+    sym=d["base"]["symbols"]
+    assert len(set(sym.values()))==3 and sym["ordinary"]==safe["k640"]
+    for key,order in (("base",PRIMARY),("extra",EXTRA)):
+        b=d[key]
+        assert set(b["symbols"])==set(order)
+        for tag in ("ordinary","stream"):
+            assert b["symbols"][tag]==sym[tag]
+        assert b["board"]==d["base"]["board"]
+        assert [(v["input"],v["repairs"]) for v in b["records"]]==[
+            (v["input"],v["repairs"]) for v in d["base"]["records"]]
+        match(summarize(b["records"],order),b["summary"])
+    copy=read(folder/"drain_replica.json")
+    assert copy["matched_stack"]==d["matched_stack"]
+    for key,order in (("base",PRIMARY),("extra",EXTRA)):
+        e,b=copy[key],d[key]
+        assert e["source"]!=b["source"] and e["symbols"]==b["symbols"] and e["board"]==b["board"]
+        assert [(r["index"],r["input"],r["repairs"]) for r in e["records"]]==[
+            (r["index"],r["input"],r["repairs"]) for r in b["records"]]
+        match(summarize(e["records"],order),e["summary"])
+    for tag,src in ledger["sources"].items():
+        if tag in ("drain","drain0"):
+            assert src["k640"]==sym["stream"]
+        elif tag in ("safe","safe0","fusion","fusion0","targeted","targeted0","bound","bound0"):
+            assert src["k640"]==sym["ordinary"]
+    t=read(folder/"saturation.json")
+    assert set(t["symbols"])==set(TARGETS) and t["symbols"]["127"]==sym["ordinary"]
+    assert set(t["records"])==set(TASKS)
+    cpu="cpu_reference" in t
+    rows=[]
+    for task in sorted(TASKS):
+        block=t["records"][task]
+        assert [r["index"] for r in block]==list(range(96,192))
+        for r in block:
+            assert set(r["arms"])==set(TARGETS) and r["power"]>0
+            j=r["index"]%len(ARMS)
+            assert tuple(r["timing"])==ARMS[j:]+ARMS[:j]
+            for trial in r["timing"].values():
+                x=trial["samples_ms"]
+                assert len(x)==9 and 0<min(x)<=max(x)<100 and median(x)==trial["ms"]
+        match(combine(block,cpu),t["domains"][task])
+        rows.extend(block)
+    assert len({r["source"] for r in rows})==len(rows)==288
+    for ctx,subset in (("24576",[r for r in rows if r["index"]<144]),
+                       ("32768",[r for r in rows if r["index"]>=144])):
+        match(combine(subset,cpu),t["per_context"][ctx])
+    match(combine(rows,cpu),t["all"])
+    print("Verified 96 layers in two writeback trials, 288 layers in the clipping sweep")
+    path=folder/"write_repeat.json"
+    if path.is_file():
+        from write_repeat import compute, expected_inputs
+        from crossover_score import stamp
+        aa=read(path)
+        assert aa["binaries"]==[sym["ordinary"],sym["stream"]]
+        assert aa["table"]==stamp(ledger["sources"]["safe"]["pv_dispatch"]["per_layer"])
+        assert [r["meta"] for r in aa["records"]]==expected_inputs(ledger,len(aa["records"])//6)
+        match(compute(aa["records"]),aa["summary"])
+        print("Verified writeback repeats for",len(aa["records"]),"requests")
+    path=folder/"drain_cross.json"
+    if path.is_file():
+        from drain_score import compute, ARMS as cross_arms
+        from crossover_score import stamp
+        c=read(path)
+        assert c["binaries"]==[sym["ordinary"],sym["stream"]]
+        assert c["arm_order"]==cross_arms and len(c["records"])==REQUESTS
+        assert c["suite"]==ORDERED_INPUTS
+        for item,row in zip(c["records"],ledger["observations"]):
+            assert item["input"]==row["meta"]["input_hash"] and item["domain"]==row["meta"]["domain"]
+        for policy,arm in (("24","safe0"),("29","safe")):
+            assert c["tables"][policy]==stamp(ledger["sources"][arm]["pv_dispatch"]["per_layer"])
+        match(compute(c["records"]),c["summary"])
+        print("Verified joint writeback and PV crossover on 384 matched requests")
+
+
 def verify(folder,full):
     official=read(folder/"stage_fixed.json")
     audit=summarize_fixed(official["evidence"])
@@ -122,6 +202,8 @@ def verify(folder,full):
         check_policy(tag,rec,src)
         if tag not in ("bf16","w8a8","frozen") and not tag.endswith("0"):
             check_witness(folder,tag,rec,src,complete=full)
+    if full:
+        check_panels(folder,ledger)
     replay=summarize_stage(ledger)
     match(read(folder/"stage.json"),replay)
     print("Verified",len(ledger["sources"]),"settings and 384 matched requests each")

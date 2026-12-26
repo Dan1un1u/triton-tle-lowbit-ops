@@ -187,3 +187,15 @@ python3 -B "$H/drain_score.py" "$RUNS/four-full/bound/run/results/drain-cross.js
 ```
 
 交叉计时用于拆开两种优化。固定轨迹的九对中位数、独立启动的 384 题计时、同一实际输入的 PV 输出误差仍按主入口分别执行。重新编译的 K640 摘要与[归档摘要](evidence/drain.json)不同时，`drain_score.py` 默认拒绝计入本轮成绩。
+
+## 不改变 P 量化策略，重复自然生成
+
+四题预检中，改变写回次序后并非每次都能生成完全相同的 128 个 token。为判断这一现象是否超出引擎自身的重复波动，固定策略 29，各用同一个二进制生成两次。取每个分片前 16 题，轮换 AABB、BBAA、ABAB、BABA、ABBA、BAAB 六种顺序。每个二进制在四个位置的出现频率相同。每题分别计算同一二进制内的两个不同率和跨二进制的四个不同率，最后取按题配对的差。不要把四次运行的结果视作四道独立试题。
+
+```bash
+H=research/pv_p800
+bash "$H/drain_study.sh" "$RUNS/writes-repeat" 0,1,2,3,4,5 16 repeat
+python3 -B "$H/write_repeat.py" "$RUNS/writes-repeat/bound/run/results/drain-cross.json" "$RUNS/repeat.json"
+```
+
+这是对自然生成稳定性的诊断。它不能取代逐元素检查，也不会参与正式 384 道题的速度或得分统计。

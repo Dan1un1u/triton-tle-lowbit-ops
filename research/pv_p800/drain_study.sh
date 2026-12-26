@@ -19,5 +19,10 @@ c="$trial/drain/run"
 stem=p800_history_640_depth3
 mkdir "$d/drain_variant"
 cp "$c/long_variant/$stem.xpubin" "$d/drain_variant/"
+case ${4:-cross} in
+    cross) ;;
+    repeat) touch "$d/repeat_writebacks" ;;
+    *) exit 2 ;;
+esac
 export PV_CROSSOVER=3
 bash "$here/natural.sh" "$d" portable drain-cross "$shards" "$count"

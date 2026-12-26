@@ -17,7 +17,7 @@ ARMS=["old_fp","old_int","stream_fp","stream_int"]
 def analyze(path, provenance=EVIDENCE/"drain.json"):
     d=read(path)
     board=verify_options(d)
-    assert d["drain_experiment"] and d["natural"] and not d.get("untimed_pv_shadow")
+    assert not d.get("repeat_writebacks") and d["drain_experiment"] and d["natural"] and not d.get("untimed_pv_shadow")
     labels=read(provenance)["base"]["symbols"]
     waves=[labels[k] for k in ("ordinary","stream")]
     assert waves==d["binaries"] and len(set(waves))==2

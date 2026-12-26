@@ -82,7 +82,7 @@ def report(path, spot, cast):
     meta = read(spot / "untimed.json")
     raw = spot / "run/results/spot.json"
     runs = validate(raw, meta["binary"], meta["board"])
-    result = dict(spot_source=digest(raw), domains={}, raw={})
+    result = dict(spot_source=digest(raw), domains={}, raw={}, records={})
     if cast:
         result.update(cpu_reference=digest(cast / "pv_mixed_reference.py"),
                       cpu_observer=digest(cast / "pv_components.py"))
@@ -134,6 +134,17 @@ def report(path, spot, cast):
         # The harness warms up real slots 144 and 191 first. Use slot number,
         # not JSON insertion order, to distinguish 24K from 32K.
         segment = [data["rows"][str(i)] for i in range(96, 192)]
+        # Keep aggregate energies, medians and anonymized digests only.
+        # The nine samples are sufficient to recheck timing statistics.
+        records = []
+        for index, r in enumerate(segment, start=96):
+            item = dict(index=index, source=r["source"], power=r["power"],
+                        timing=r["timing"], zero={"tiles":r["zero"]["tiles"]},
+                        arms={t: {"error":r["arms"][t]["error"]} for t in TARGETS})
+            if cast:
+                item["cpu"]={k:r["cpu"][k] for k in ("before","after","scores")}
+            records.append(item)
+        result["records"][name] = records
         result["raw"][name] = info
         result["domains"][name] = combine(segment, bool(cast))
         combined.extend(segment)

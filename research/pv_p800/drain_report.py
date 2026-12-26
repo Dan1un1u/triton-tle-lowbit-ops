@@ -39,7 +39,16 @@ def series(path, order, state):
             assert len(t["samples_ms"])==9 and 0<median(t["samples_ms"])==t["ms"]<100.
             row["ms"][tag]=t["ms"]
         rows.append(row)
-    out=dict(source=digest(path),board=raw["board"],symbols=raw["symbols"],records=rows,summary={})
+    return dict(source=digest(path),board=raw["board"],symbols=raw["symbols"],
+                records=rows,summary=summarize(rows,order))
+
+
+def summarize(rows, order):
+    assert [r["index"] for r in rows]==list(range(96,192))
+    assert len({r["input"] for r in rows})==96
+    assert all(set(r["ms"])==set(order) and all(0<x<100 for x in r["ms"].values())
+               for r in rows)
+    out={}
     for ctx,samples in (("24576",rows[:48]),("32768",rows[48:]),("all",rows)):
         combined={}
         for tag in order:
@@ -47,7 +56,7 @@ def series(path, order, state):
             combined[tag]=dict(total_ms=sum(r["ms"][tag] for r in samples),saved_ms=sum(saved)/1000,
                                median_us=median(saved),min_us=min(saved),max_us=max(saved),
                                faster=sum(z>0 for z in saved))
-        out["summary"][ctx]=combined
+        out[ctx]=combined
     return out
 
 
