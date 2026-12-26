@@ -72,3 +72,43 @@ extern "C" __device__ void merge_vector_guard(
         mfence_lm();
     }
 }
+
+// Contiguous 512-row tasks in grouped K640 each contain one complete
+// (window, Q head) in token order. No second pass or inverse gather.
+extern "C" __device__ void prefill_head_guard(
+    _global_ptr_ const float* masses, _global_ptr_ const long long* forward,
+    _global_ptr_ const float* peaks, _global_ptr_ int* flags, float lower, int block) {
+    __local__ __attribute__((aligned(64))) float m[512];
+    __local__ __attribute__((aligned(64))) float peak[8];
+    __local__ __attribute__((aligned(64))) long long first[8];
+    for (int h=core_id();h<8;h+=core_num()) {
+        const int task=block*8+h;
+        GM2LM_ASYNC(masses+task*512,m,sizeof(m));
+        GM2LM_ASYNC(peaks+task,peak,sizeof(float));
+        GM2LM_ASYNC(forward+task*512,first,sizeof(long long));
+        mfence_lm_gm();
+        const int address=static_cast<int>(first[0]);
+        const int pos=address/4096*8+(address%512)/64;
+        const bool outside=!(peak[0]>=0.f && peak[0]<64000.f);
+        const float limit=outside ? 64000.f : 1.e20f;
+        int combined=0;
+        for(int c=0;c<4;++c) {
+            int danger=0;
+            for(int t=0;t<128;t+=16) {
+                const auto v=vload_lm_float32x16_mz(m+128*c+t,-1);
+                danger|=(~svle_float32x16(lower,v)|svle_float32x16(limit,v))&0xffff;
+            }
+            if(!danger) continue;
+            for(int j=0;j<128;++j) {
+                const float val=m[c*128+j];
+                const bool high=outside && val>=64000.f;
+                const bool invalid=!(val>0.f && val<1.e20f);
+                combined|=static_cast<int>(!(val>=lower))|(static_cast<int>(high)<<1)|
+                          (static_cast<int>(invalid)<<2);
+            }
+            combined|=1<<(4+c);
+        }
+        LM2GM(&combined,flags+pos,sizeof(int));
+        mfence_lm();
+    }
+}

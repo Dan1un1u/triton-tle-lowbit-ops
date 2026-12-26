@@ -167,7 +167,23 @@ def _immutable_indices(device, stream, ctx, nq, count, visible, columns):
     return selector,positions
 
 
-def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=False,compact_plan=False,relative_positions=False,refine_peak=True,layer=None):
+@lru_cache(maxsize=64)
+def _head_layout(device, stream, permutation, token_major):
+    # One row address per query. All pages, values and activations remain
+    # request-local. Reuse only a static permutation on the same stream.
+    assert sorted(permutation)==list(range(32))
+    assert all(i//8==h//8 for i,h in enumerate(permutation))
+    order=torch.arange(262144).view(16,4,8,8,64).transpose(2,3).reshape(16,32,8,64)
+    forward=order[:,list(permutation)].reshape(-1)
+    inverse=torch.empty(262144,dtype=torch.int32)
+    inverse[forward]=torch.arange(262144,dtype=torch.int32)
+    forward=forward.to(device)
+    idx=layout_indices(device)[0].index_select(0,forward)
+    gather=token_major_indices(device).index_select(0,forward) if token_major else idx
+    return forward,inverse.to(device),idx,gather
+
+
+def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=False,compact_plan=False,relative_positions=False,refine_peak=True,layer=None,pair_plan=None):
     device=q.device
     vector_buckets = USE_VECTOR_BUCKETS and compact_plan
     program,lut=calibration_resources(device)
@@ -197,10 +213,14 @@ def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=F
     stream = torch.cuda.current_stream(device).cuda_stream
     selector, positions = _immutable_indices(
         device, stream, k.size(1), q.size(1), sample_count, use_visible_prefix,
-        (64 if relative_positions else 512) if with_positions else 0)
+        (64 if relative_positions or pair_plan else 512) if with_positions else 0)
     use_token_major = not q.is_contiguous() and q.transpose(0,1).is_contiguous()
     gather_index = token_major_indices(device) if use_token_major else native_index
     context = k.size(1)
+    if pair_plan:
+        assert context in (24576,32768) and compact_plan and sample_count==192
+        assert not refine_peak and with_positions and direct_heads(layer,HEAD_ROWS)
+        direct,back,native_index,gather_index=_head_layout(device,stream,pair_plan[0],use_token_major)
     use_pipeline = (
         os.environ.get("FLAGOS_P800_PREFILL_CALIBRATION_PIPELINE") == "1"
         and compact_plan and not peak_only and sample_count == 192
@@ -239,7 +259,7 @@ def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=F
     # The unpacked calibration region already contains eight 64-query
     # heads in sequence. Only use this special case for historical K640.
     intact_heads=compact_plan and context in (24576,32768) and not direct_query and direct_heads(layer, HEAD_ROWS)
-    if intact_heads:
+    if intact_heads and not pair_plan:
         direct,back=_identity_plan(device,stream)
 
     def compute(prepare=False):

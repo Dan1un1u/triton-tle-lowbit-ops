@@ -638,7 +638,7 @@ def main():
             assert norm_calls == 380, (mode, norm_calls)
             row["scheduled_norm_calls"] = norm_calls
             dispatch = row["audit"]["portable_prefill_dispatch"]
-            from pv_features import RECENT, RECENT_MASK, PAGE_GAIN, POLICY, COUNT, direct_heads, layer_budget
+            from pv_features import RECENT, RECENT_MASK, PAGE_GAIN, POLICY, COUNT, direct_heads, layer_budget, pairing, decoded_budgets
             row["pv_dispatch"] = {}
             for c in (24576,32768):
                 observed=dispatch.get(f"prefill_prefix_gain_{c}",0)
@@ -649,6 +649,9 @@ def main():
                         assert dispatch.get(f"prefill_pv_budget_{c}_{l}",0)==1, (c,l)
                         limits.append([min(m,COUNT) if COUNT else m for m in layer_budget(l)])
                 row["pv_dispatch"][c]=dict(page_gain=observed, per_layer=limits, direct_heads=[j for j in range(48) if direct_heads(j)],policy=POLICY)
+                if POLICY in (11,12):
+                    row["pv_dispatch"][c]["head_panels"]=[decoded_budgets(l) for l in range(48)]
+                    row["pv_dispatch"][c]["transposed_layers"]=[l for l in range(48) if pairing(l,int(c))]
             expected = (RECENT_MASK.bit_count() if RECENT_MASK else 48) if RECENT else 0
             row["refined_layers"] = {}
             for ctx in (16384, 24576, 32768):

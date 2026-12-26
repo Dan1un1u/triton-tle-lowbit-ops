@@ -7,9 +7,11 @@ constexpr int p_bytes=packed_bank*keys;
 // exactly one expanded K coefficient slot for P; the two compact K scale
 // arrays are unchanged. EW retires each expanded slot before DS refills it.
 constexpr Event scale_reusable=static_cast<Event>(7);
-constexpr int code_base=PV_LOCAL ? k_scale_base+k_scale_bytes : v_sram+keys*pv_width;
+static_assert(!PV_DUAL_COST || PV_LOCAL==2, "the omitted plane must be unused");
+constexpr bool borrowed=PV_LOCAL && PV_DUAL_COST<4;
+constexpr int code_base=borrowed ? k_scale_base+k_scale_bytes : v_sram+keys*pv_width;
 constexpr int dual_value_base=pv_v_l1d+2*pv_bytes;
-static_assert(!PV_LOCAL || code_base+2*p_bytes==v_sram,"P must stay in the retired scale slot");
+static_assert(!borrowed || code_base+2*p_bytes==v_sram,"P must stay in the retired scale slot");
 static_assert(!PV_LOCAL || dual_value_base+pv_bytes<=768*1024,"dual V exceeds L1D");
 static_assert(code_base+2*p_bytes<=pv_numerator, "PV overlaps numerator");
 constexpr Event code_retired=static_cast<Event>(8);  // free between start and q_loaded
@@ -99,10 +101,10 @@ __device__ inline void stage_v(_global_ptr_ const uint16_t* v,int live,bool use_
         if (!previous_int || PV_INLINE_P || PV_EARLY_RELEASE) wait(v_space);
         pack_pv_tile(live,v_slot);
     } else {
-        if (PV_LOCAL) {
-            load_pv_tile(v,live);
+        if (PV_LOCAL && PV_DUAL_COST<3) {
+            if (PV_DUAL_COST<2) load_pv_tile(v,live);
             wait(v_space);
-            pack_pv_tile(live,v_slot);
+            if (PV_DUAL_COST==0) pack_pv_tile(live,v_slot);
             if (PV_LOCAL==3) {
                 signal(v_ready);
                 return;
@@ -118,7 +120,7 @@ __device__ inline void stage_v(_global_ptr_ const uint16_t* v,int live,bool use_
         __builtin_xpu3_dma_run(0);
         unlock(load_engine);
         __builtin_xpu_xfence();
-        if (!PV_LOCAL) wait(v_space);
+        if (!PV_LOCAL || PV_DUAL_COST>=3) wait(v_space);
         const int target=PV_LOCAL ? dual_value_base+v_slot*(pv_bytes/2) : pv_v_l1d+v_slot*pv_bytes;
         pack_byte(v_sram,target,pv_width,live,1);
     }

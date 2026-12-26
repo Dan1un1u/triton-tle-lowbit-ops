@@ -10,7 +10,7 @@ import triton.language as tl
 
 from cohort_plan_position64 import calibration_resources, compact_sample_count, prepare_cohort
 from launch_sdnn import SdnnKernel
-from pv_features import LONG_VECTOR, ADAPT_V, FUSED_GAIN, POLICY, layer_number
+from pv_features import pairing, LONG_VECTOR, ADAPT_V, FUSED_GAIN, POLICY, layer_number
 
 
 USE_DENSE_DENOMINATOR = False
@@ -52,6 +52,30 @@ def compact_guard(Mass, Inverse, Upper, Flags, STRIDE:tl.constexpr, COL:tl.const
         correction=tl.sum((bad & (row//128==chunk)).to(tl.int32),0)>0
         bits|=correction.to(tl.int32)<<(4+chunk)
     tl.store(Flags+window*32+h,bits)
+
+
+@triton.jit
+def head_guard(Mass, Upper, Forward, Flags, MIN_MASS:tl.constexpr):
+    # Grouped physical row order [window, reordered head, 512 queries].
+    # Judge the same four 128-token regions as compact_guard.
+    pid=tl.program_id(0)
+    row=tl.arange(0,512)
+    p=pid*512
+    address=tl.load(Forward+p).to(tl.int32)
+    dest=address//4096*8+(address%512)//64
+    mass=tl.load(Mass+p+row)
+    peak=tl.load(Upper+pid)
+    invalid=~((mass>0.)&(mass<1.e20))
+    low=~(mass>=MIN_MASS)
+    high=(~((peak>=0.)&(peak<64000.)) & (mass>=64000.))
+    bad=low|high|invalid
+    bits=(tl.sum(low.to(tl.int32),0)>0).to(tl.int32)
+    bits|=(tl.sum(high.to(tl.int32),0)>0).to(tl.int32)<<1
+    bits|=(tl.sum(invalid.to(tl.int32),0)>0).to(tl.int32)<<2
+    for chunk in tl.static_range(4):
+        correction=tl.sum((bad & (row//128==chunk)).to(tl.int32),0)>0
+        bits|=correction.to(tl.int32)<<(4+chunk)
+    tl.store(Flags+dest,bits)
 
 
 @triton.jit
@@ -180,7 +204,7 @@ def _budgets(device,policy):
     return torch.tensor(BY_PLAN[policy-1],device=device,dtype=torch.float32)
 
 
-def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gain=False,prepared_pv=None,*,on_k_reuse=None,refine_peak=None,layer=None,prefix=None):
+def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gain=False,prepared_pv=None,*,on_k_reuse=None,refine_peak=None,layer=None,prefix=None,allow_pairing=True):
     assert q.shape==(32,8192,128) and k.size(1) in (8192,16384,24576,32768)
     ctx=k.size(1)
     tile=key_tile(ctx)
@@ -196,8 +220,11 @@ def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gai
     if refine_peak is None:
         from pv_features import RECENT_MASK
         refine_peak = not RECENT_MASK and k.size(1)>8192
+    pair_plan=pairing(layer,ctx) if allow_pairing else None
+    if pair_plan:
+        assert symbol=="p800_compact_writeback_overlap" and LONG_VECTOR
     prepare,_,_=prepare_cohort(q,k,v,qs,ks,subgroup=True,with_positions=True,sample_only=True,
-                              compact_plan=split_mass,relative_positions=relative_positions,refine_peak=refine_peak,layer=layer)
+                              compact_plan=split_mass,relative_positions=relative_positions,refine_peak=refine_peak,layer=layer,pair_plan=pair_plan)
     _,lut=calibration_resources(q.device)
     use_exp_preset = (LONG_EXP_PRESET and ctx in (24576, 32768)
                       and symbol == "p800_compact_writeback_overlap")
@@ -331,7 +358,10 @@ def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gai
 
     def ranges(args, *, frozen=False):
         _,_,_,inverse,_=args
-        if (long_guard and not frozen) or use_packed_guard:
+        if pair_plan and not frozen:
+            from vector_guard_raw import run_head_guard
+            run_head_guard(mass_buffer,make.forward,upper,guard,low)
+        elif (long_guard and not frozen) or use_packed_guard:
             if long_guard or USE_VECTOR_GUARD:
                 from vector_guard_raw import run_vector_guard as range_check
             else:

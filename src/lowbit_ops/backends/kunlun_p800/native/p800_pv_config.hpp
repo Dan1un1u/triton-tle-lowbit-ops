@@ -41,3 +41,6 @@
 #define PV_LOCAL 0
 #define PV_LOCAL_MAX 0.00006103515625f
 #define PV_LOCAL_MIN 0.0f
+
+#define PV_GROUPED 0
+#define PV_DUAL_COST 0

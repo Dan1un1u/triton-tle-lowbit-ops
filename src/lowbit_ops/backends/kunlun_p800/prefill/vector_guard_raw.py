@@ -30,3 +30,19 @@ def _merge_kernel():
 def run_vector_guard(mass,forward,peak,parts,flags,minimum):
     _kernel()[(64,)](mass,forward,peak,parts,minimum,enable_fp_fusion=False)
     _merge_kernel()[(64,)](parts,flags,enable_fp_fusion=False)
+
+
+@cache
+def _head_kernel():
+    import vector_guard_payload
+
+    @triton.jit
+    def check(Mass,Forward,Peak,Flags,Minimum:tl.constexpr):
+        tle.raw.call(vector_guard_payload.prefill_head_guard,
+                     (Mass,Forward,Peak,Flags,tl.full((),Minimum,tl.float32),tl.program_id(0)))
+    return check
+
+
+def run_head_guard(mass,forward,peak,flags,minimum):
+    assert minimum > 0 and forward.element_size()==8
+    _head_kernel()[(64,)](mass,forward,peak,flags,minimum,enable_fp_fusion=False)

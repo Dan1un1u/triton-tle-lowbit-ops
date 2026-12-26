@@ -224,7 +224,7 @@ static_assert(packed_q_scale+query_parts*rows*sizeof(uint16_t)<=compact_scale_ba
 
 __device__ inline void expand_compact_k_scale(int slot,int live) {
     const int src=compact_scale_base+slot*compact_scale_bytes;
-    const int dst=k_scale_base+(PV_LOCAL ? 0 : slot)*k_scale_bytes;
+    const int dst=k_scale_base+(PV_LOCAL && PV_DUAL_COST<4 ? 0 : slot)*k_scale_bytes;
     lock(shuffle_engine);
     __builtin_xpu_ds_cfg(3,0,0);
     __builtin_xpu_ds_cfg(0,0,1);
@@ -329,14 +329,15 @@ __device__ inline void compact_mask(int base,int band,int stripe,int part) {
     auto* const negative=reinterpret_cast<void*>(half_negative);
     const float one=fp16_pair(0x3c00u);
     constexpr int stripe_keys=64;
+    const bool grouped=PV_GROUPED && band<0;
     mixed_shape(rows,1);
-    __builtin_xpu_ewcoeff_cfg_scalar(one,0.f,fp16_pair(exact_small_half(-band*stripe_keys)),0);
+    __builtin_xpu_ewcoeff_cfg_scalar(one,0.f,fp16_pair(exact_small_half(grouped ? 0 : -band*stripe_keys)),0);
     auto* const positions=reinterpret_cast<void*>(half_positions+part*rows*sizeof(uint16_t));
     __builtin_xpu_dsmadd(reinterpret_cast<void*>(half_cutoff),positions,positions,0);
     mixed_shape(packed_bank,stripe_keys);
     for(int g=0;g<rows/packed_bank;++g) {
         auto* const cutoff=reinterpret_cast<void*>(half_cutoff+g*bank_bytes);
-        auto* const p=reinterpret_cast<void*>(base+(g*keys+stripe)*bank_bytes);
+        auto* const p=reinterpret_cast<void*>(base+(g*keys+stripe+(grouped?g*stripe_keys:0))*bank_bytes);
         __builtin_xpu_ewcoeff_cfg_vector(negative,nullptr,cutoff,5);
         __builtin_xpu_dsmadd(delta,idx,idx,0);
         __builtin_xpu_ewcoeff_cfg_scalar(one,one,0.f,0);
@@ -344,6 +345,19 @@ __device__ inline void compact_mask(int base,int band,int stripe,int part) {
         __builtin_xpu_dscmpnsel(delta,delta,ones,6);
         __builtin_xpu_ewcoeff_cfg_scalar(0.f,0.f,one,0);
         __builtin_xpu_dsmul(p,p,delta,0);
+    }
+    if (grouped) {
+        // QK is cropped per pair of 64-token bands. MAC for PV needs
+        // the full depth of the V panel as packed by DS. Clear both
+        // suffixes, including any stale values in the retired QK slot.
+        for (int g=0;g<2;++g) {
+            const int start=stripe+(g+1)*64;
+            if (start<512) {
+                mixed_shape(packed_bank,512-start);
+                __builtin_xpu_ewcoeff_cfg_scalar(0.f,0.f,0.f,0);
+                __builtin_xpu_ssaux(reinterpret_cast<void*>(base+(g*keys+start)*bank_bytes),0);
+            }
+        }
     }
     reset_ew_streams();
     __builtin_xpu_xfence();
@@ -554,7 +568,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
     const int history_end=(visible/causal_keys)*causal_keys;
     const int history_tiles=(history_end+keys-1)/keys;
     const int stripe=visible%causal_keys;
-    const int tail_live=stripe+64;
+    const int ordinary_tail=stripe+64;
     // Every producer and consumer selects exactly the same contiguous span.
     // Read once per role; no predicate depends on scores not yet produced.
     const bool read_controls=PV_CONTROL_LOAD<2 || role==0 || role>=4;
@@ -565,13 +579,21 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
     }
     const float vh=(PV_HEAD && read_controls) ?
         ((PV_CONTROL_LOAD&1) ? ctrl[4+head] : read_value_factor(value_factor+4,head)) : V_GAIN;
+    bool grouped=false;
     int end_int=history_tiles;
     if ((PV_POLICY || PV_ADAPTIVE) && read_controls) {
-        const int cap=PV_POLICY ? static_cast<int>((PV_CONTROL_LOAD&1) ? ctrl[8+head] : read_value_factor(value_factor+8,head))
+        int cap=PV_POLICY ? static_cast<int>((PV_CONTROL_LOAD&1) ? ctrl[8+head] : read_value_factor(value_factor+8,head))
                                : (vh>=127.f ? 3 : (vh<12.f ? 2 : 4));
+        if (PV_GROUPED && (cap & (1<<20))) {
+            // Float carries an exactly representable 21-bit nonnegative
+            // integer: four five-bit caps and a transposed-layout bit.
+            grouped=true;
+            cap=(cap>>(5*((task%8)/2)))&31;
+        }
         const int stop=PV_FIRST+cap+PV_SUFFIX;
         if (stop<end_int) end_int=stop;
     }
+    const int tail_live=grouped ? 512 : ordinary_tail;
     int tiles=history_tiles+1;
     if (tile_limit > 0 && tile_limit < tiles) tiles = tile_limit;
     const auto start_role = static_cast<Event>(23 + role);
@@ -650,7 +672,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             __builtin_xpu_xfence();
             signal(k_space);
             signal(k_packed);
-            if (PV_LOCAL && tile>0) wait(scale_reusable);
+            if (PV_LOCAL && PV_DUAL_COST<4 && tile>0) wait(scale_reusable);
             expand_compact_k_scale(slot,key_length(tile,history_end,tail_live));
             if (tile>=history_tiles) init_compact_mask(mask_columns,query_position+block*rows);
             __builtin_xpu_xfence();
@@ -660,7 +682,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
 #if !PV_MAC_LEAD
         wait(q_packed);
         for (int step=0;step<query_parts*tiles;++step) {
-            issue_score(step,key_length(step/query_parts,history_end,tail_live));
+            issue_score(step,key_length(step/query_parts,history_end,grouped?(step%4+1)*128:tail_live));
         }
 #endif
     } else if (role == 4) {
@@ -676,7 +698,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
 #if PV_MAC_LEAD
             if (step+PV_MAC_LEAD<query_parts*tiles) {
                 const int ahead=step+PV_MAC_LEAD;
-                issue_score(ahead,key_length(ahead/query_parts,history_end,tail_live));
+                issue_score(ahead,key_length(ahead/query_parts,history_end,grouped?(ahead%4+1)*128:tail_live));
             }
             if (step<0) continue;
 #endif
@@ -729,11 +751,11 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             wait(qk_done);
             const int part=step%query_parts;
             if (part==0) wait(compact_scale_ready);
-            const int ks=k_scale_base+(PV_LOCAL ? 0 : (step/query_parts)%slots)*k_scale_bytes;
+            const int ks=k_scale_base+(PV_LOCAL && PV_DUAL_COST<4 ? 0 : (step/query_parts)%slots)*k_scale_bytes;
             const int tile=step/query_parts;
             const int dst=score_address(step);
             const bool causal_tile=tile>=history_tiles;
-            const int live=key_length(tile,history_end,tail_live);
+            const int live=key_length(tile,history_end,grouped?(part%4+1)*128:tail_live);
             if(live!=keys || causal_tile) {
                 mixed_shape(packed_bank,live);
                 pv_start_exp();
@@ -746,10 +768,10 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
                                       causal_tile?tail_upper:history_upper,gains,step,seen,PV_DYNAMIC && to_dma,vh,causal_tile ? 0 : (PV_HALF_SIGNAL & (to_dma ? 1 : 2)));
             if(causal_tile) {
                 stop_lut_exp();
-                compact_mask(dst,task%8,stripe,part);
+                compact_mask(dst,grouped?-1:task%8,grouped?(part%4)*128:stripe,part);
             }
             if (part==query_parts-1) {
-                if (PV_LOCAL && tile+1<tiles) signal(scale_reusable);
+                if (PV_LOCAL && PV_DUAL_COST<4 && tile+1<tiles) signal(scale_reusable);
                 signal(factor_load_space);
             }
             signal(to_dma ? ew_to_dma : exp_done);
@@ -783,6 +805,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
     } else if (role == 7) {
         for (int step=0; step<query_parts*tiles; ++step) {
             const bool integer=interior(step/query_parts,end_int);
+            // The P shuffle must use the same physical pitch as the V plane.
             const int live=key_length(step/query_parts,history_end,tail_live);
 #if PV_PAIRED_SHUFFLE
             if (PV_PAIRED_SHUFFLE&(integer ? 1 : 2)) {
@@ -847,7 +870,7 @@ static_assert(packed_q_scale+query_parts*rows*sizeof(uint16_t)<=compact_scale_ba
 
 __device__ inline void expand_compact_k_scale(int slot,int live) {
     const int src=compact_scale_base+slot*compact_scale_bytes;
-    const int dst=k_scale_base+(PV_LOCAL ? 0 : slot)*k_scale_bytes;
+    const int dst=k_scale_base+(PV_LOCAL && PV_DUAL_COST<4 ? 0 : slot)*k_scale_bytes;
     lock(shuffle_engine);
     __builtin_xpu_ds_cfg(3,0,0);
     __builtin_xpu_ds_cfg(0,0,1);
@@ -950,14 +973,15 @@ __device__ inline void compact_mask(int base,int band,int stripe,int part) {
     auto* const negative=reinterpret_cast<void*>(half_negative);
     const float one=fp16_pair(0x3c00u);
     constexpr int stripe_keys=64;
+    const bool grouped=PV_GROUPED && band<0;
     mixed_shape(rows,1);
-    __builtin_xpu_ewcoeff_cfg_scalar(one,0.f,fp16_pair(exact_small_half(-band*stripe_keys)),0);
+    __builtin_xpu_ewcoeff_cfg_scalar(one,0.f,fp16_pair(exact_small_half(grouped ? 0 : -band*stripe_keys)),0);
     auto* const positions=reinterpret_cast<void*>(half_positions+part*rows*sizeof(uint16_t));
     __builtin_xpu_dsmadd(reinterpret_cast<void*>(half_cutoff),positions,positions,0);
     mixed_shape(packed_bank,stripe_keys);
     for(int g=0;g<rows/packed_bank;++g) {
         auto* const cutoff=reinterpret_cast<void*>(half_cutoff+g*bank_bytes);
-        auto* const p=reinterpret_cast<void*>(base+(g*keys+stripe)*bank_bytes);
+        auto* const p=reinterpret_cast<void*>(base+(g*keys+stripe+(grouped?g*stripe_keys:0))*bank_bytes);
         __builtin_xpu_ewcoeff_cfg_vector(negative,nullptr,cutoff,5);
         __builtin_xpu_dsmadd(delta,idx,idx,0);
         __builtin_xpu_ewcoeff_cfg_scalar(one,one,0.f,0);
@@ -965,6 +989,19 @@ __device__ inline void compact_mask(int base,int band,int stripe,int part) {
         __builtin_xpu_dscmpnsel(delta,delta,ones,6);
         __builtin_xpu_ewcoeff_cfg_scalar(0.f,0.f,one,0);
         __builtin_xpu_dsmul(p,p,delta,0);
+    }
+    if (grouped) {
+        // QK is cropped per pair of 64-token bands. MAC for PV needs
+        // the full depth of the V panel as packed by DS. Clear both
+        // suffixes, including any stale values in the retired QK slot.
+        for (int g=0;g<2;++g) {
+            const int start=stripe+(g+1)*64;
+            if (start<512) {
+                mixed_shape(packed_bank,512-start);
+                __builtin_xpu_ewcoeff_cfg_scalar(0.f,0.f,0.f,0);
+                __builtin_xpu_ssaux(reinterpret_cast<void*>(base+(g*keys+start)*bank_bytes),0);
+            }
+        }
     }
     reset_ew_streams();
     __builtin_xpu_xfence();
@@ -1150,7 +1187,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
     const int history_tiles=(history_end+keys-1)/keys;
     const int stripe=visible%causal_keys;
     // The first stripe starts at a multiple of 128. The pair shares the last K384 tile.
-    const int tail_live=stripe+128;
+    const int ordinary_tail=stripe+128;
     constexpr int parts_per_stripe=query_parts/2;
     // Every producer and consumer selects exactly the same contiguous span.
     // Read once per role; no predicate depends on scores not yet produced.
@@ -1162,13 +1199,21 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
     }
     const float vh=(PV_HEAD && read_controls) ?
         ((PV_CONTROL_LOAD&1) ? ctrl[4+head] : read_value_factor(value_factor+4,head)) : V_GAIN;
+    bool grouped=false;
     int end_int=history_tiles;
     if ((PV_POLICY || PV_ADAPTIVE) && read_controls) {
-        const int cap=PV_POLICY ? static_cast<int>((PV_CONTROL_LOAD&1) ? ctrl[8+head] : read_value_factor(value_factor+8,head))
+        int cap=PV_POLICY ? static_cast<int>((PV_CONTROL_LOAD&1) ? ctrl[8+head] : read_value_factor(value_factor+8,head))
                                : (vh>=127.f ? 3 : (vh<12.f ? 2 : 4));
+        if (PV_GROUPED && (cap & (1<<20))) {
+            // Float carries an exactly representable 21-bit nonnegative
+            // integer: four five-bit caps and a transposed-layout bit.
+            grouped=true;
+            cap=(cap>>(5*((first_task%8)/2)))&31;
+        }
         const int stop=PV_FIRST+cap+PV_SUFFIX;
         if (stop<end_int) end_int=stop;
     }
+    const int tail_live=grouped ? 512 : ordinary_tail;
     int tiles=history_tiles+1;
     if (tile_limit > 0 && tile_limit < tiles) tiles = tile_limit;
     const auto start_role = static_cast<Event>(23 + role);
@@ -1246,7 +1291,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             __builtin_xpu_xfence();
             signal(k_space);
             signal(k_packed);
-            if (PV_LOCAL && tile>0) wait(scale_reusable);
+            if (PV_LOCAL && PV_DUAL_COST<4 && tile>0) wait(scale_reusable);
             expand_compact_k_scale(slot,key_length(tile,history_end,tail_live));
             if (tile>=history_tiles) init_compact_mask(mask_columns,query_position+block*rows);
             __builtin_xpu_xfence();
@@ -1257,7 +1302,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         wait(q_packed);
         for (int step=0;step<query_parts*tiles;++step) {
             const bool first_stripe=step%query_parts<parts_per_stripe;
-            issue_score(step,key_length(step/query_parts,history_end,tail_live-(first_stripe?64:0)));
+            issue_score(step,key_length(step/query_parts,history_end,grouped?(step%4+1)*128:tail_live-(first_stripe?64:0)));
         }
 #endif
     } else if (role == 4) {
@@ -1274,7 +1319,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             if (step+PV_MAC_LEAD<query_parts*tiles) {
                 const int ahead=step+PV_MAC_LEAD;
                 const bool first_stripe=ahead%query_parts<parts_per_stripe;
-                issue_score(ahead,key_length(ahead/query_parts,history_end,tail_live-(first_stripe?64:0)));
+                issue_score(ahead,key_length(ahead/query_parts,history_end,grouped?(ahead%4+1)*128:tail_live-(first_stripe?64:0)));
             }
             if (step<0) continue;
 #endif
@@ -1327,13 +1372,13 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             wait(qk_done);
             const int part=step%query_parts;
             if (part==0) wait(compact_scale_ready);
-            const int ks=k_scale_base+(PV_LOCAL ? 0 : (step/query_parts)%slots)*k_scale_bytes;
+            const int ks=k_scale_base+(PV_LOCAL && PV_DUAL_COST<4 ? 0 : (step/query_parts)%slots)*k_scale_bytes;
             const int tile=step/query_parts;
             const int dst=score_address(step);
             const bool causal_tile=tile>=history_tiles;
             const bool first_stripe=part<parts_per_stripe;
             const int inactive_suffix=first_stripe?64:0;
-            const int live=key_length(tile,history_end,tail_live-inactive_suffix);
+            const int live=key_length(tile,history_end,grouped?(part%4+1)*128:tail_live-inactive_suffix);
             if(live!=keys || causal_tile) {
                 mixed_shape(packed_bank,live);
                 pv_start_exp();
@@ -1346,8 +1391,9 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
                                       causal_tile?tail_upper:history_upper,gains,step,seen,PV_DYNAMIC && to_dma,vh,causal_tile ? 0 : (PV_HALF_SIGNAL & (to_dma ? 1 : 2)));
             if(causal_tile) {
                 stop_lut_exp();
-                compact_mask(dst,first_task%8+(first_stripe?0:1),stripe+(first_stripe?0:64),part);
-                if(first_stripe) {
+                compact_mask(dst,grouped?-1:first_task%8+(first_stripe?0:1),
+                             grouped?(part%4)*128:stripe+(first_stripe?0:64),part);
+                if(!grouped && first_stripe) {
                     // PV uses the shared packed V extent. The extra 64 keys contribute zeros.
                     mixed_shape(packed_bank,64);
                     __builtin_xpu_ewcoeff_cfg_scalar(0.f,0.f,0.f,0);
@@ -1359,7 +1405,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
                 }
             }
             if (part==query_parts-1) {
-                if (PV_LOCAL && tile+1<tiles) signal(scale_reusable);
+                if (PV_LOCAL && PV_DUAL_COST<4 && tile+1<tiles) signal(scale_reusable);
                 signal(factor_load_space);
             }
             signal(to_dma ? ew_to_dma : exp_done);
@@ -1395,6 +1441,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
     } else if (role == 7) {
         for (int step=0; step<query_parts*tiles; ++step) {
             const bool integer=interior(step/query_parts,end_int);
+            // The P shuffle must use the same physical pitch as the V plane.
             const int live=key_length(step/query_parts,history_end,tail_live);
 #if PV_PAIRED_SHUFFLE
             if (PV_PAIRED_SHUFFLE&(integer ? 1 : 2)) {

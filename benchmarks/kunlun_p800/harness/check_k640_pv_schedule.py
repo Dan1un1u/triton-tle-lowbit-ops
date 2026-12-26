@@ -64,17 +64,28 @@ def replay(ident, candidate, exact):
 
     full._native_kernel = loader
     try:
+        from pv_features import pairing
         run = full.build_compact(q, k, v, qs, ks, output, guard, SYMBOL, layer=int(ident)%48)
+        # The unmodified K640 control accepts only 64-token stripes. Do
+        # not give it a candidate's head-major Q positions or output map.
+        control = (full.build_compact(q,k,v,qs,ks,output,guard,SYMBOL,layer=int(ident)%48,
+                                      allow_pairing=False)
+                   if pairing(int(ident)%48,context) else run)
     finally:
         full._native_kernel = raw_load
 
     prepare, matrices, ranges, _, normalize = run.stages
     arguments = prepare(prepare=True)
+    ordinary=control.stages[0](prepare=True) if control is not run else arguments
     center, inverse = (tensor.cpu() for tensor in arguments[2:4])
+
+    def route(name):
+        return (control.stages,ordinary) if name=="control" else (run.stages,arguments)
 
     def launch(name, finish, repair=None):
         nonlocal selected
         selected = name
+        (_,matrices,ranges,_,normalize),arguments=route(name)
         matrices(arguments)
         if finish:
             ranges(arguments, frozen=(name=="control"))
@@ -84,6 +95,7 @@ def replay(ident, candidate, exact):
 
     def audit(name):
         nonlocal checking
+        (_,_,ranges,_,normalize),arguments=route(name)
         checking = True
         output.fill_(float("nan"))
         guard.fill_(-1)
@@ -121,8 +133,8 @@ def replay(ident, candidate, exact):
         }, plan, repair
 
     stock, stock_plan, stock_repair = audit("control")
-    factors = retained["factors"].cpu()
     outcome, candidate_plan, candidate_repair = audit(candidate)
+    factors = retained["factors"].cpu()
     checks = {name: bool(torch.equal(a, outcome[name])) for name, a in stock.items()}
     baseline, candidate_output = stock["output"].float(), outcome["output"].float()
     finite = bool(torch.isfinite(baseline).all() and torch.isfinite(candidate_output).all())

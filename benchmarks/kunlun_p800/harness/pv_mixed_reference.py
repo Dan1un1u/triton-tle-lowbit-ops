@@ -30,8 +30,17 @@ def mixed_reference(state):
     valid_pairs=quantized=surviving=skipped=0
     v_gains=[]
     caps=cfg.layer_budget(state.get("layer"))
+    pair_map=cfg.pairing(state.get("layer"),ctx)
+    limits=cfg.decoded_budgets(state.get("layer")) if caps else ()
     if caps:
         assert tuple(factors[8:].tolist())==caps
+    if pair_map:
+        assert cfg.DYNAMIC and not cfg.LOCAL
+        ordinal=torch.tensor(pair_map[0]).argsort()
+        # Independent mapping from logical head/time to transposed storage.
+        space=torch.arange(262144).view(16,32,512)[:,ordinal]
+        predicted=space.view(16,4,8,8,64).transpose(2,3).reshape(-1,512)
+        assert torch.equal(inverse,predicted)
     for h in range(4):
         vv=v[h].half().float()
         if cfg.ADAPT_V:
@@ -51,9 +60,14 @@ def mixed_reference(state):
             last=first+64
             slot=(first//512*4+h)*8+(first%512)//64
             idx=inverse[slot]
-            assert int(idx.min())==slot*512 and int(idx.max())==slot*512+511
-            order=(idx-slot*512).argsort()
-            undo=idx-slot*512
+            if pair_map:
+                # A bank retains the same 64 ordered rows even when other
+                # banks sharing its V plane are from different time bands.
+                order=undo=torch.arange(512)
+            else:
+                assert int(idx.min())==slot*512 and int(idx.max())==slot*512+511
+                order=(idx-slot*512).argsort()
+                undo=idx-slot*512
             positions=torch.arange(first,last).repeat(8)
             a=q[sl,first:last].reshape(512,128).float()
             ascale=qs[sl,first:last].reshape(-1,1)
@@ -72,7 +86,7 @@ def mixed_reference(state):
             if cfg.COUNT:
                 stop=min(stop,cfg.FIRST+cfg.COUNT)
             if caps:
-                stop=min(stop,cfg.FIRST+caps[h])
+                stop=min(stop,cfg.FIRST+max(limits[sl]))
             if cfg.ADAPTIVE:
                 stop=min(stop,cfg.FIRST+(3 if vg>=127 else (2 if vg<12 else 4)))
             hi=min(stop*640,boundary)
@@ -96,7 +110,12 @@ def mixed_reference(state):
                 coeff=(gain*vg).reciprocal()
                 part=(pc@vc[start:end])*coeff
                 dm=(pc.sum(-1,keepdim=True)*vg)*coeff
-                if cfg.LOCAL in (1,3):
+                if pair_map:
+                    use=torch.tensor(limits[sl])[:,None,None]>=(start//640+1-cfg.FIRST)
+                    part=torch.where(use,part,pv@vv[start:end])
+                    dm=torch.where(use,dm,pv.sum(-1,keepdim=True))
+                    exposure+=use.flatten().long()*(end-start)
+                elif cfg.LOCAL in (1,3):
                     peak=pv.amax((1,2),keepdim=True)
                     omitted=peak<=cfg.LOCAL_MIN
                     admit=(peak<=cfg.LOCAL_MAX)&(~omitted)&(cfg.LOCAL==1)
@@ -144,4 +163,4 @@ def mixed_reference(state):
                 checked_values=out.numel(), max_head_l2=float(per.max()),head_l2=per.tolist(),
                 algorithm_l2=math.sqrt(float(approx.sum()/base_norm.sum())),
                 algorithm_head_l2=alg.tolist(),fraction_skipped=skipped/valid_pairs,admission=cfg.LOCAL,
-                fraction_after_repairs=surviving/valid_pairs,fraction_before_repairs=quantized/valid_pairs,v_gains=v_gains,budgets=caps)
+                fraction_after_repairs=surviving/valid_pairs,fraction_before_repairs=quantized/valid_pairs,v_gains=v_gains,budgets=caps,per_q_head=limits,head_layout=bool(pair_map))

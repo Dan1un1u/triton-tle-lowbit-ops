@@ -1,0 +1,83 @@
+// A single, drain-separated, per-cluster experiment. The production
+// consumer uses mm_acc(12) and never emits the unscaled partials to GM.
+// The temporary is a float32 rendering of an int8 x int8 dot at scale one.
+// Its exact integer value is independently checked for each single tile.
+#include "pv_tile.xpu"
+
+namespace partial {
+constexpr int rows32=tile::stride*2;
+constexpr int step=tile::size*tile::stride;
+constexpr int bytes=step*4;
+
+__device__ inline void combine(int out,int input,float coef,bool add) {
+    lock(vector_engine);
+    ew_shape(32,rows32,rows32);
+    __builtin_xpu_ewcoeff_cfg_scalar(coef,add?1.f:0.f,0.f,0);
+    __builtin_xpu_dsmadd(reinterpret_cast<void*>(out),reinterpret_cast<void*>(input),
+                         reinterpret_cast<void*>(add?out:input),0);
+    reset_ew_streams();
+    unlock(vector_engine);
+    __builtin_xpu_xfence();
+}
+}
+
+// Modes 0 fused multiply, 1 explicit EW in UniSRAM, 2 GM bounce+EW,
+// 3 same-scale group delayed restore, 4 single unscaled numeric oracle.
+// This is a lower bound on execution time with P / V already in L1.
+extern "C" __global__ void partial_path(
+        _global_ptr_ const int8_t* p_codes, _global_ptr_ const int8_t* v_codes,
+        _global_ptr_ const float* scales, _global_ptr_ float* gm,
+        _global_ptr_ float* result, _global_ptr_ unsigned long long* stats,
+        int mode, int count, int repeat) {
+    using namespace tile;
+    if(core_id()!=0) return;
+    const int rank=cluster_id();
+    __builtin_xpu_uni_sram_cfg(1,1);
+    __builtin_xpu_xsignal_mode_cfg(1);
+    __builtin_xpu_csr_set_sync_group(-1);
+    float scale[4];
+    GM2LM(scales+rank*4,scale,sizeof(scale));
+    mfence_lm();
+    for (int t=0;t<count;++t) {
+        dma_rect(load_engine,pi,reinterpret_cast<uint64_t>(p_codes+(rank*4+t)*nelem),size,keys,4);
+        dma_rect(load_engine,v,reinterpret_cast<uint64_t>(v_codes+(rank*4+t)*keys*stride),stride,keys,4);
+        __builtin_xpu_xfence();
+        pack(v,t*keys*stride,stride,0,1);
+        pack(pi,t*nelem,size,0,2);
+    }
+    auto base=reinterpret_cast<uint64_t>(gm+rank*4*partial::step);
+    T clk[6]={0,0,0,0,0,0};
+    const auto a=get_clock64();
+    for (int r=0;r<repeat;++r) {
+        for (int t=0;t<count;++t) {
+            const T start=get_clock64();
+            const bool fused=mode==0;
+            const bool delayed=mode==3;
+            mac<12>(fused||mode==4?c:dot,t*keys*stride,t*nelem,129,keys,stride,
+                    fused?scale[t]:1.f,(fused||delayed)&&t!=0);
+            const T after=get_clock64();
+            clk[0]+=after-start;
+            if (mode==2) {
+                const auto addr=base+t*partial::bytes;
+                dma_rect(store_engine,addr,dot,128,partial::rows32,0);
+                __builtin_xpu_xfence();
+                dma_rect(load_engine,outside,addr,128,partial::rows32,0);
+                __builtin_xpu_xfence();
+            }
+            const T restored=get_clock64();
+            clk[1]+=restored-after;
+            if (mode==1 || mode==2)
+                partial::combine(c,mode==2?outside:dot,scale[t],t!=0);
+            else if (delayed && t==count-1)
+                partial::combine(c,dot,scale[0],false);
+            clk[2]+=get_clock64()-restored;
+        }
+    }
+    clk[3]=get_clock64()-a;
+    clk[4]=count;
+    clk[5]=repeat;
+    dma_rect(store_engine,reinterpret_cast<uint64_t>(result+rank*partial::step),c,128,partial::rows32,0);
+    __builtin_xpu_xfence();
+    LM2GM(clk,stats+rank*6,sizeof(clk));
+    mfence_lm();
+}

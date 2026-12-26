@@ -30,13 +30,13 @@ def coverage(frame,idx):
     all_pairs=32*8192*(2*ctx-8192+1)//2
     exposure=surviving=0
     if cfg.MODE==3 and ctx>=24576:
-        caps=cfg.layer_budget(idx%48)
+        caps=cfg.decoded_budgets(idx%48)
         for head in range(32):
             for group in range(64):
                 n=ctx-8192+(group//4)*512
                 end=(n+639)//640-cfg.SUFFIX
                 if caps:
-                    end=min(end,cfg.FIRST+caps[head//8])
+                    end=min(end,cfg.FIRST+caps[head])
                 if cfg.COUNT:
                     end=min(end,cfg.FIRST+cfg.COUNT)
                 if cfg.ADAPTIVE:

@@ -59,3 +59,30 @@ def layer_budget(name):
         return ()
     from pv_caps import BY_PLAN
     return BY_PLAN[POLICY-1][layer_number(name)]
+
+GROUPED = bool(int(_settings.get("PV_GROUPED","0")))
+
+
+def pairing(name,ctx):
+    if not GROUPED or POLICY not in (11,12) or ctx not in (24576,32768):
+        return None
+    from pv_caps import HEAD_PAIRS
+    plan=HEAD_PAIRS[POLICY].get(layer_number(name))
+    if plan:
+        assert direct_heads(name) and not recent_layer(name,ctx)
+    return plan
+
+
+def decoded_budgets(name):
+    """Panel count in model head order, not a packed word."""
+    caps=layer_budget(name)
+    spec=pairing(name,32768)
+    if spec:
+        order,limits=spec
+        row=[0]*32
+        for j,q in enumerate(order):
+            n=(caps[q//8]>>(5*(j//2%4)))&31
+            assert n==limits[j//2]
+            row[q]=n
+        return tuple(row)
+    return tuple(min(n,COUNT) if COUNT else n for n in caps for _ in range(8))
