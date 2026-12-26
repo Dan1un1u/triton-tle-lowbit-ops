@@ -194,6 +194,7 @@ def audit_grid():
 CHECKS = {
     "original": original,
     "onboarding": onboarding,
+    "owner1099": lambda: onboarding("own99", "b80h"),
     "schedule": schedule,
     **{k: lambda name=k: tables(name) for k in TABLES},
     "sensitive": audit_sensitive,

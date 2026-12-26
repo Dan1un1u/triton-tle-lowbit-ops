@@ -223,6 +223,22 @@ python3 -B "$run/dev/$p/workflow.py" develop front-causal --out "$devout" \
 
 ## 6　成员视角的独立复跑样例
 
+### 1099 从独立工作树重建
+
+从固定提交 `4894f09` 在一张空闲卡上重新做封存与重编 A/A、完整单算子、真实形状回放、同卡固定轨迹和跟踪。使用第 1 节到第 3 节的流程，运行至 `inspect_run.py --level pair`。重编 80 族动态库的 SHA-256 与主测一致。固定轨迹用于判断接手时是否走对路径。自然生成成绩另见[四组对照](TABLES-1099.md)。
+
+| 复跑项目 | 同卡独立实测 | 判断依据 |
+|---|---:|---|
+| AITER BF16 与冻结版，封存库、重编库 | 1.516×、1.517× | 123 的设备函数一致，官方实际命中 AITER |
+| FP16 尾块就绪，厂商、冻结、1099 | 26.883、17.299、11.198 ms | 相对厂商 2.401× |
+| FP16 尾块完整，厂商、冻结、1099 | 26.999、17.697、11.548 ms | 相对厂商 2.338×，同合同 L2 0.00495% |
+| 只接管首块，后三块保持 1099 | Prefill 净省 29.53 ms | 同一引擎 10 对时差的中位数 |
+| 123/124 → 四块 1099 | Prefill 省 655.19 ms，Decode 多 1.06 ms，整请求省 653.97 ms | 同一引擎 10 对时差的中位数，重放 127 次 |
+
+用 `python3 -B "$p/review.py" --subset owner1099` 复核[冻结 A/A](evidence/own99-aa.json)、[尾块](evidence/own99-tail.json)、[四块](evidence/own99-replay.json)、[源码与编译库](evidence/own99-receipt.json)、[首块增量](evidence/own99-first-pair.json)、[整模](evidence/own99-model.json)、[跟踪](evidence/own99-trace.json)和[复跑摘要](evidence/own99-check.json)。注意整模时差是逐对相减再取中位数，不能直接用两组独立中位数之差替换。
+
+### 1017 原始对照
+
 这组复跑专门核对驱动能否从干净的固定检出重建 1017。使用另一块空闲 BW1000，源码固定在 `f1bc51a`，由独立工具工作树驱动。结果对照使用固定 token，只核验计时与图重放。
 
 | 检查 | 独立实测 | 用什么判断 |
@@ -232,4 +248,4 @@ python3 -B "$run/dev/$p/workflow.py" develop front-causal --out "$devout" \
 | 只把首块从 124 改为 1017 | Prefill 净省 27.52 ms | 后三块均为同一候选，10 对时差中位数 |
 | 从四块冻结改为四块 1017 | Prefill 省 639.32 ms，Decode 增 1.11 ms，整请求省 638.15 ms | 同一进程、同一张卡，10 对时差分开统计，图重放 127 次 |
 
-复核使用 `python3 -B "$p/review.py" --subset original onboarding`。可逐项查[冻结 A/A](evidence/onboard-aa.json)、[尾块](evidence/onboard-tail.json)、[模型实际分块](evidence/onboard-replay.json)、[摘要](evidence/onboard-check.json)、[源码和库回执](evidence/onboard-receipt.json)、[整模配对](evidence/onboard-model.json)和[设备跟踪](evidence/onboard-trace.json)。这个样例用于判断自己的脚本和派发是否走对，1099 应使用自己的记录。
+复核使用 `python3 -B "$p/review.py" --subset original onboarding`。可逐项查[冻结 A/A](evidence/onboard-aa.json)、[尾块](evidence/onboard-tail.json)、[模型实际分块](evidence/onboard-replay.json)、[摘要](evidence/onboard-check.json)、[源码和库回执](evidence/onboard-receipt.json)、[整模配对](evidence/onboard-model.json)和[设备跟踪](evidence/onboard-trace.json)。1017 和 1099 记录互相独立。
