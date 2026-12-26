@@ -65,28 +65,30 @@ def original(name="handoff"):
     return dict(aa_wall_ratios=arm)
 
 
-def onboarding():
-    x = get("onboard-check")
-    r = get("onboard-receipt")
-    p = get("b74g-release")
-    a = get("onboard-aa")
-    z = original("onboard-aa")
-    assert r["pci"] == a["aa"]["device"] != get("b74g-receipt")["pci"]
+def onboarding(prefix="onboard", tag="b74g"):
+    x = get(prefix + "-check")
+    r = get(prefix + "-receipt")
+    p = get(tag + "-release")
+    a = get(prefix + "-aa")
+    z = original(prefix + "-aa")
+    assert r["pci"] == a["aa"]["device"] != get(tag + "-receipt")["pci"]
     assert r["image"] == a["aa"]["image"]
     assert x["source"] == p["source"] and x["binary"] == p["binary"] == r["proof"]["binary"]
     assert (
-        x["compiler"] == ["-DPV_FAMILY=74"] and x["replays"] == 127 and x["hits"] == audit_bundle.hits(1017)
+        x["compiler"] == ["-DPV_FAMILY=" + str(p["family"])]
+        and x["replays"] == 127
+        and x["hits"] == audit_bundle.hits(p["variant"])
     )
-    assert x["graph"] == audit_bundle.G and r["proof"]["sha256"] == sha(E / "onboard-replay.json")
+    assert x["graph"] == audit_bundle.G and r["proof"]["sha256"] == sha(E / (prefix + "-replay.json"))
     audit_bundle.check_source(r, p["source"])
     identity = (p["variant"], p["binary"], r["proof"]["stage"])
-    cross(audit_bundle.read_op(E / "onboard-tail.json", (32768,), identity)[32768, "fp16"], x["tail"])
-    rep = audit_bundle.read_op(E / "onboard-replay.json", triad.KEYS, identity)
+    cross(audit_bundle.read_op(E / (prefix + "-tail.json"), (32768,), identity)[32768, "fp16"], x["tail"])
+    rep = audit_bundle.read_op(E / (prefix + "-replay.json"), triad.KEYS, identity)
     cross({str(n): rep[n, "bf16"] for n in triad.KEYS}, x["production"])
-    fixed = get("onboard-model")
-    cross(audit_bundle.check_pair(fixed, get("onboard-trace"), r), x["fixed"])
+    fixed = get(prefix + "-model")
+    cross(audit_bundle.check_pair(fixed, get(prefix + "-trace"), r), x["fixed"])
     cross({k: statistics.median(v) for k, v in fixed["paired_saving_ms"].items()}, x["paired_saving_ms"])
-    cross(audit_bundle.first_pairs(get("onboard-first-pair"), r), x["first_increment_ms"])
+    cross(audit_bundle.first_pairs(get(prefix + "-first-pair"), r), x["first_increment_ms"])
     return dict(**z, paired_ms=x["paired_saving_ms"], first_ms=x["first_increment_ms"])
 
 

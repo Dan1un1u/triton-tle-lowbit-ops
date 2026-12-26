@@ -531,6 +531,40 @@ class Protocol(unittest.TestCase):
             self.assertEqual(set(mapped), expected)
             self.assertEqual(FRONT[1044 + i], 2048)
 
+    def test_find_a_tensor_including_zero_indices(self):
+        import locate
+
+        d = dict(
+            fields=list(locate.ITEMS),
+            parts=[
+                dict(
+                    requests=[
+                        dict(
+                            shard=0,
+                            index=i,
+                            domain=t,
+                            measurements=[
+                                [8192, 0, 0, 0, 0, 0.001, pv, pv, 0.004],
+                                [32768, 23, 0, 0, 1, 0.002, 0.001, 0.002, 0.003],
+                            ],
+                        )
+                        for i, (t, pv) in enumerate([("squad", 0.009), ("lookup", 0.01), ("hotpot", 0.01)])
+                    ]
+                )
+            ],
+        )
+        items = list(locate.select(d, layer=0))
+        sel = locate.by_position(items)[0, 8192]["pv_only_l2"]
+        self.assertEqual(sel["exceed"], 2)
+        v = locate.rank(items, "pv_only_l2")[0]
+        self.assertEqual(sel["where"], [v["shard"], v["index"], v["layer"], v["keys"]])
+        self.assertEqual(v["index"], 2)
+        z = list(locate.select(d, keys=32768, task="squad"))
+        self.assertEqual(len(z), 1)
+        self.assertEqual((z[0]["index"], z[0]["shifts"]), (0, 1))
+        with self.assertRaises(ValueError):
+            locate.rank(items, "unknown")
+
     def test_owner_default_matches_measured_dispatch(self):
         import reproduce as r
 
