@@ -1,0 +1,19 @@
+{
+  "build": {
+    "w8a8.mu": "9648868a993385f5d847837cd1745d15919c81ee36dc2dbfee0406b322e4f516",
+    "fmha_collective_softmax.hpp": "39382cb59c7419ad782aee32ee9c47723279e93901a3ed9efb5603782f5a9b24",
+    "mate_sqmma_wait.hpp": "51f439371f389ee186ad080d2c17ca5ef2a90dd7813fa8ca710be34fe5e329ac",
+    "mixed_mainloop.hpp": "2205ec98b2999acc8a1485bf35bffde3a836e87b526e3d647489a6b92bd2ee40",
+    "candidate.so": "e38c7fdd9edd1140635b7cc97897479173b3933a4877860b89de15e81d49d892"
+  },
+  "control": "02b32080683a29a24393c8ad4347183244cf60f93577c41f3280a5115e7bee6c",
+  "tail": "5dc3a30557e4ca4d234eae459f212dde4651d74cc5c52587c27835e981b8224c",
+  "gpu": "5",
+  "elements": 33554432,
+  "pytorch_l2": 0.00020202398269165202,
+  "matches_control": true,
+  "graph_ms": {
+    "control": 14.422599792480469,
+    "candidate": 14.462360382080078
+  }
+}
