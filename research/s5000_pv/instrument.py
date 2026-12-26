@@ -26,7 +26,21 @@ def inject(s, joint=False):
         "#if defined(FLAGOS_KEEP_K_UNTIL_P_WRITTEN)",
         "    };",
     )
-    if "#if defined(FLAGOS_EXPLICIT_PV_WAIT)" not in advance:
+    late="step_uniform<false, true>(" in advance
+    if late:
+        # The second (PV) group is drained inside step_uniform, after exp.
+        # Do not insert any clock or bookkeeping between the two GEMMs
+        # and this wait. The serialized control drains both groups early.
+        assert advance.count("mate::warpsquad_wait<1>();")==1
+        if joint:
+            markers=list(markers)
+            markers[4]="      mate::warpsquad_wait<1>();"
+            markers[6]="      auto correction = softmax.template step_uniform<false, true>("
+            markers[7]="      pipeline_v.consumer_release(smem_pipe_v_read);"
+        else:
+            advance=advance.replace("mate::warpsquad_wait<1>();","mate::warpsquad_wait<0>();")
+            advance=advance.replace("step_uniform<false, true>(","step_uniform<false>(")
+    if "#if defined(FLAGOS_EXPLICIT_PV_WAIT)" not in advance and not (late and joint):
         # The joined schedule retires both MMA submissions before Softmax.
         wait="      mate::warpsquad_wait<0>();"
         assert advance.count(wait)==1 and advance.count("mate::warpsquad_commit_batch();")==2
@@ -46,6 +60,12 @@ def inject(s, joint=False):
     for i, marker in enumerate(markers):
         if advance.count(marker) != 1:
             raise RuntimeError(marker)
+        if joint and late and 2<=i<=6:
+            continue
+        if joint and late and i==7:
+            advance=advance.replace(marker,
+                "      unsigned int t7 = clock64();\n      times[6] += t7 - t1;\n"+marker)
+            continue
         # An inline asm between commit and wait resets mcc's TCE tracking.
         stamp = "      unsigned int t%d = clock64();\n" % i
         # Measuring between the two MMA launches is only valid in the

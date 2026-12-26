@@ -13,6 +13,14 @@ stem=${PV_RUN:-}
 b="$w/kernels"
 e=e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-epi-g1x0
 g=fp-vendor-wide-floatpv-join-burstks-two-fold-binary
+case "${PV_REV:-17}" in
+    17) ;;
+    26)
+        e=e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-epi-g1x0
+        g=fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp
+        ;;
+    *) echo 'PV_REV must be 17 or 26' >&2; exit 2 ;;
+esac
 et=epi14-g1x0
 gt=fp14-g0x0
 protect=(0 4 14 22 23 24 25)
