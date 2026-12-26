@@ -1,0 +1,188 @@
+"""Regenerate and cross-check the BW1000 research results with no accelerator.
+
+Run with a complete Git history, Python >= 3.10 and NumPy. Never executes any
+stored shell command. --subset only inspects named sections, not the release.
+"""
+
+import argparse
+import hashlib
+import json
+import subprocess
+from pathlib import Path
+
+import dual_check
+import grid_check
+import result_tables
+import same_card
+import schedule_audit
+import sensitive_check
+import triad
+from audit_bundle import cross, read, sha
+
+HERE = Path(__file__).resolve().parent
+E = HERE / "evidence"
+TABLES = {"b65": "TABLES-928.md", "b74g": "TABLES.md", "b79h": "TABLES-1091.md", "b80h": "TABLES-1099.md"}
+SCRIPTS = {
+    "sensitive": "3b7d7760db2c90e4f3d63c7fd54168d84677c00d",
+    "dual": "ac8b82d85b7b4dd68dd6f30770bea8773c04060f",
+    "grid": "66812c7e176cfd227e96d06fddad2362d43e275f",
+    "triad": "ebb3629fe1d4916235a511d9524b852e7324eb09",
+}
+
+
+def get(name):
+    return read(E / (name + ".json"))
+
+
+def scripts(section, data):
+    pin = SCRIPTS[section]
+    assert "runner.py" in data and section + ".py" in data
+    for name, h in data.items():
+        assert name.endswith(".py") and Path(name).name == name
+        blob = subprocess.check_output(["git", "show", pin + ":research/bw1000_pv/" + name], cwd=HERE)
+        assert hashlib.sha256(blob).hexdigest() == h, (name, pin)
+
+
+def original():
+    z = get("handoff")
+    k = z["kernel"]
+    assert k["same_code"] and k["frozen"]["variant123"] == k["rebuilt"]["variant123"]
+    arm = []
+    for role, line in [("frozen", "a"), ("rebuilt", "aa")]:
+        x = z[line]
+        assert x["device"] == z["a"]["device"] and x["image"] == get("b74g-receipt")["image"]
+        assert x["binary"] == k[role]["so"]
+        assert x["aiter_prefill"] == 192 and x["aiter_graph"] == 48 and x["graph_replays"] == 127
+        assert [x[m] for m in ("token_query", "fragment123", "packed_k_decode")] == [144, 48, 48]
+        op = x["operator"]
+        assert (
+            op["elements"] == 8192 * 32 * 128 and op["full_matches_ready"] and op["graph_replay_verified"]
+        )
+        assert 0 <= op["pytorch_l2"] < 0.01
+        arm.append(x["speedups"]["wall_s"])
+    return dict(aa_wall_ratios=arm)
+
+
+def schedule():
+    code = get("scope74-isa")
+    for k, tag in [("protect", "b74g"), ("pickup", "b80h")]:
+        assert code[k]["so"] == get(tag + "-release")["binary"]
+    # Including two new default template arguments changed mangling.
+    a = code["protect"]["functions"]
+    b = code["pickup"]["functions"]
+    assert len(a) == 3 and all(x in b.values() for x in a.values())
+    proof = get("b80s-op")
+    assert proof["binary"] == code["pickup"]["so"] and proof["verified"]
+    out = {}
+    for v in (1096, 1099, 1107):
+        x = get("b80s-vs" + str(v))
+        assert x["ids"] == [1017, v] and x["rounds"] == 20
+        assert x["proof"] == sha(E / "b80s-op.json")
+        assert x["binary"] == proof["binary"] and x["stage"] == proof["stage"]
+        for w in x["ids"]:
+            assert {
+                (t["dtype"], t["keys"])
+                for t in proof["tests"]
+                if t["accuracy"][str(w)]["same_l2"] < 0.01 and t["tail"] == 256 and t["layer"] == 47
+            } == {(d, n) for d in ("fp16", "bf16") for n in triad.KEYS}
+        c = schedule_audit.analyze(x)
+        cross(c, x["summary"])
+        out[v] = c["wall_s"]["saved_ms"]
+    return dict(paired_ms=out)
+
+
+def tables(tag):
+    s = result_tables.generate(E, tag)
+    assert s == (HERE / TABLES[tag]).read_text(encoding="utf8")
+    ops = get(tag + "-tail")
+    v = get(tag + "-receipt")["variant"]
+    t = next(x for x in ops["tests"] if x["dtype"] == "fp16")
+    times = t["time"]["median_us"]
+    full = times["vendor_full"] / times["pv" + str(v) + "_full"]
+    runs = [get("natural-" + str(v) + s + "-summary") for s in ("", "b")]
+    speeds = [x["paired"]["pv_vs_bf16"]["speed"]["wall_s"]["ratio"] for x in runs]
+    if tag == "b80h":
+        for suffix in ("", "b"):
+            name = "natural-1099" + suffix
+            cross(
+                same_card.compare(get(name + "-pairs"), get("natural-1017" + suffix + "-pairs")),
+                get(name + "-vs-1017"),
+            )
+        assert full >= 1.2 and min(speeds) >= 1.5
+    return dict(
+        variant=v,
+        tail_vs_fp16=full,
+        wall_vs_bf16=speeds,
+        hits=[r["quality"]["pv"]["all"]["hits"] for r in runs],
+    )
+
+
+def audit_sensitive():
+    payload = get("sensitive-1017")
+    answer = sensitive_check.analyze(payload, get("natural-1017-pairs"), get("natural-1017-guards"))
+    scripts("sensitive", payload["parts"][0]["probe"])
+    cross(answer, get("sensitive-1017-summary"))
+    t = answer["metrics"]["all"]
+    assert t["same_l2"]["exceed"] == 0
+    return dict(tensors=t["count"], max_l2=t["same_l2"]["maximum"])
+
+
+def audit_dual():
+    data = get("dual-1099")
+    scripts("dual", data["probe"])
+    answer = dual_check.analyze(data)
+    cross(answer, get("dual-1099-summary"))
+    assert answer["launch_pairs"] == 384 * 192
+    return dict(elements=answer["elements"], bit_mismatches=answer["different_bf16"])
+
+
+def audit_triad():
+    data = get("triad")
+    scripts("triad", data["probe"])
+    assert data["op"] == sha(E / "b80s-op.json")
+    answer = triad.analyze(data)
+    cross(answer, get("triad-summary"))
+    return dict(paired_natural=answer["pairs"]["1099_vs_1017"]["wall_s"])
+
+
+def audit_grid():
+    data = grid_check.load_many([E / f"grid-1099-{i}.json" for i in range(6)])
+    scripts("grid", data["parts"][0]["probe"])
+    s = grid_check.analyze(data, history=get("sensitive-1017"))
+    cross(s, get("grid-1099-summary"))
+    assert s["tensors"] == 384 * 192 and s["elements"] == 384 * 192 * 8192 * 32 * 128
+    assert s["forced_tokens"] == 0 and s["decode_graphs"] == 384 * 127
+    t = s["metrics"]["all"]
+    assert t["same_l2"]["exceed"] == 0
+    return dict(
+        tensors=s["tensors"],
+        maxima={k: t[k]["maximum"] for k in grid_check.METRICS},
+        pv_ge_one_pct=t["pv_only_l2"]["exceed"],
+    )
+
+
+CHECKS = {
+    "original": original,
+    "schedule": schedule,
+    **{k: lambda name=k: tables(name) for k in TABLES},
+    "sensitive": audit_sensitive,
+    "dual": audit_dual,
+    "triad": audit_triad,
+    "grid": audit_grid,
+}
+
+
+def main():
+    if not __debug__:
+        raise RuntimeError("Enable assertions")
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--subset", nargs="+", choices=list(CHECKS))
+    a = p.parse_args()
+    for name in a.subset or CHECKS:
+        line = CHECKS[name]()
+        print(name, json.dumps(line, allow_nan=False), flush=True)
+    print("Selected checks only" if a.subset else "All archived BW1000 comparisons verified offline")
+
+
+if __name__ == "__main__":
+    main()
