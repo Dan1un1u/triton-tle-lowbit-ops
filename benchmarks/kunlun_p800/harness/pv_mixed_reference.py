@@ -7,12 +7,13 @@ column encodes ones with the same integer V gain as the 128 value columns.
 import math
 import torch
 import pv_features as cfg
-from pv_rounding import fast_weights
+from pv_rounding import fast_weights, wide_weights
 
 
 def mixed_reference(state):
-    if cfg.MODE != 3 or not cfg.HALF_LUT or cfg.FIRST < 1:
-        raise ValueError("Only pipeline with EW_FP16 and protected first tile is supported")
+    if cfg.MODE != 3 or cfg.FIRST < 1:
+        raise ValueError("Only pipeline with protected first tile is supported")
+    lookup=fast_weights if cfg.HALF_LUT else wide_weights
     q,k,v,qs,ks=(state[key].cpu() for key in ("q","k","v","qs","ks"))
     out=state["output"].cpu().float()
     n,ctx=8192,k.shape[1]
@@ -77,7 +78,7 @@ def mixed_reference(state):
             visible=cols<=limit
             boundary=(ctx-n+first)//512*512
             causal=cols>=boundary
-            p=fast_weights(raw,ascale,ks[h][None,:],center[idx,None],
+            p=lookup(raw,ascale,ks[h][None,:],center[idx,None],
                            causal,math.log(g),visible)
             p[:,boundary:]*=g
             head=slice(8*h,8*(h+1))
@@ -159,7 +160,7 @@ def mixed_reference(state):
         print("P800_MIXED_REFERENCE_HEADS",8*(h+1), flush=True)
     per=(loss/norm).sqrt()
     alg=(approx/base_norm).sqrt()
-    return dict(contract="ew16_interp_mixed_int8pv",l2=math.sqrt(float(loss.sum()/norm.sum())),
+    return dict(contract=("ew16" if cfg.HALF_LUT else "ew32")+"_interp_mixed_int8pv",l2=math.sqrt(float(loss.sum()/norm.sum())),
                 checked_values=out.numel(), max_head_l2=float(per.max()),head_l2=per.tolist(),
                 algorithm_l2=math.sqrt(float(approx.sum()/base_norm.sum())),
                 algorithm_head_l2=alg.tolist(),fraction_skipped=skipped/valid_pairs,admission=cfg.LOCAL,

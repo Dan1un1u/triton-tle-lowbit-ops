@@ -6,7 +6,7 @@ import torch
 
 def compare_compact(state):
     from pv_features import HALF_LUT, MODE, SHORT_LUT
-    from pv_rounding import fast_weights
+    from pv_rounding import fast_weights, wide_weights
     if MODE and state["k"].shape[1] in (24576,32768):
         # Captures prior to the key_tile field used K512 causal tiles.
         state.setdefault("key_tile",512)
@@ -49,16 +49,9 @@ def compare_compact(state):
             selected_rows=torch.tensor([(head,i//128) in expected_windows.get(lo,set()) for i in range(512)])
             boundary=(prefix+(query_pos//64)*64)//key_tile*key_tile
             causal=(columns[None,:]>=boundary[:,None])
-            if use_half:
-                p=fast_weights(raw, qs[head,lo:hi,None], ks[kv,None,:],
-                               anchors_compact[lo:hi,head,None], causal, math.log(gain), live)
-            else:
-                scores=(raw/160000.).half().float()
-                scores.mul_(ks[kv,None,:].half().float())
-                scores.mul_((qs[head,lo:hi,None]*160000.).half().float())
-                scores.sub_(anchors_compact[lo:hi,head,None])
-                scores.sub_(causal*math.log(gain)).masked_fill_(~live,-torch.inf)
-                p=scores.exp().half().float()
+            lookup=fast_weights if use_half else wide_weights
+            p=lookup(raw, qs[head,lo:hi,None], ks[kv,None,:],
+                     anchors_compact[lo:hi,head,None], causal, math.log(gain), live)
             p.mul_(torch.where(causal,gain,1.))
             ref=(p@vv)*p.sum(1,keepdim=True).clamp_min(1.e-20).reciprocal()
             if bool(selected_rows.any()):
@@ -79,7 +72,7 @@ def compare_compact(state):
         if (head+1)%8==0:
             print("SAME_COMPACT_REFERENCE_HEADS",head+1,flush=True)
     headwise=[math.sqrt(e/s) for e,s in zip(loss,amplitudes)]
-    return dict(contract="ew16_interp_fp16pv" if use_half else "ew16_32_fp16pv", l2=math.sqrt(sum(loss)/sum(amplitudes)),max_head_l2=max(headwise),
+    return dict(contract="ew16_interp_fp16pv" if use_half else "ew32_interp_fp16pv", l2=math.sqrt(sum(loss)/sum(amplitudes)),max_head_l2=max(headwise),
                 head_l2=headwise,checked_values=out.numel())
 
 

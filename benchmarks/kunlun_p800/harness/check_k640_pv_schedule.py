@@ -120,10 +120,16 @@ def replay(ident, candidate, exact):
         plan = _select_repairs_vectorized(flags)
         repair = None
         if plan:
-            repair = build_repair(
-                q.contiguous(), k, v, qs, ks, REPAIR_ROWS, REPAIR_KEYS, WINDOW,
-                plan, output, selected_tiles=True, packed_metadata=True, copy_block=8192,
-            )
+            from pv_features import GROUP_REPAIRS
+            sparse=len(plan)>=3 and sum(len(t) for _,t in plan)<=2*len(plan)
+            if name!="control" and (GROUP_REPAIRS==2 or (GROUP_REPAIRS and sparse)):
+                from pv_repair import grouped
+                repair=grouped(q,k,v,qs,ks,plan,output,bucketed=GROUP_REPAIRS==2)
+            else:
+                repair=build_repair(
+                    q.contiguous(),k,v,qs,ks,REPAIR_ROWS,REPAIR_KEYS,WINDOW,
+                    plan,output,selected_tiles=True,packed_metadata=True,copy_block=8192,
+                )
             repair()
         return {
             "output": output.cpu(),

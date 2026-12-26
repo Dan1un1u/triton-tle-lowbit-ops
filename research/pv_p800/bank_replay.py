@@ -65,7 +65,11 @@ def run(path,layer,kernel,plans,clock,tuned=False,clamp=False):
                 assert torch.equal(args[3].cpu().flatten(),torch.arange(32*8192,dtype=torch.int32))
             variants={"fp":[0]*4}
             for idx in plans:
-                variants[str(idx)]=list(BY_PLAN[idx-1][layer%48]) if idx>0 else [-idx]*4
+                if idx in (-100, -101, -102):
+                    rule, ceiling={-100:(1,3),-101:(8,2),-102:(9,4)}[idx]
+                    variants[f"{rule}c{ceiling}"]=[min(x,ceiling) for x in BY_PLAN[rule-1][layer%48]]
+                else:
+                    variants[str(idx)]=list(BY_PLAN[idx-1][layer%48]) if idx>0 else [-idx]*4
             if clamp:
                 assert COUNT>0
                 variants={k:[min(x,COUNT) for x in budget] for k,budget in variants.items()}

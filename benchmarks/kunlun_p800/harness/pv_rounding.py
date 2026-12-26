@@ -1,5 +1,7 @@
 """CPU PyTorch reference for P800's banked fast-exponent path."""
 import functools
+import hashlib
+from pathlib import Path
 import torch
 
 
@@ -28,3 +30,30 @@ def fast_weights(raw, qs, ks, anchors, causal, gain, live):
     x.sub_(lo)
     weights = exp_table()[x.view(torch.int16).int()]
     return weights.masked_fill_(~live,0.).float()
+
+
+@functools.lru_cache(maxsize=1)
+def wide_table():
+    # The SDK stores all even samples first. Never manufacture this table
+    # from an ideal exponential: rounding and interpolation matter for P.
+    root = Path(__file__).resolve().parent
+    table = root / "exp-table.dat"
+    if not table.is_file():
+        table = root.parents[2] / "baselines/kunlun_p800/qwen3-30b-20261211/workload/exp-table.dat"
+    raw = bytearray(table.read_bytes())
+    if hashlib.sha256(raw).hexdigest() != "6f0036b3cd7e670792e797aee79295552140cbac0aef89e331052f7ff5ecdf23":
+        raise ValueError("Use the unmodified P800 type-2 production exponent table")
+    return torch.frombuffer(raw, dtype=torch.float32).view(2,512).T.contiguous().flatten()
+
+
+def wide_weights(raw, qs, ks, anchors, causal, gain, live):
+    """Type-2 EW. Half matrix store, FP32 interpolation, half P store."""
+    grid = wide_table()
+    x = (raw/160000.).half().float()
+    x.mul_((qs*160000.).half().float()).mul_(ks.half().float())
+    x.sub_(torch.where(causal, anchors+gain-72., anchors-72.)).mul_(8.).clamp_(0.,1023.)
+    i = x.long()
+    r = x-i
+    # Separate products match all device probes; torch.lerp differs at half-way ties.
+    weights = ((1.-r)*grid[i]+r*grid[(i+1).clamp_max_(1023)]).half().float()
+    return weights.masked_fill_(~live,0.)
