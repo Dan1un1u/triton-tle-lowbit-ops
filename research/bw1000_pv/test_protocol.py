@@ -33,6 +33,32 @@ class Protocol(unittest.TestCase):
             self.assertTrue(bodies["protect"].issubset(bodies[tag]))
         self.assertEqual(len({v["so"] for v in scope.values()}), 4)
 
+    def test_in_engine_sampling(self):
+        from sensitive_check import MANDATORY, validate
+
+        sample = dict(
+            calls=192,
+            graphs=127,
+            forced=0,
+            waves=0,
+            heads=[0] * 4,
+            measurements=[[n, l, 0, 0, 0, 0.0, 0.0, 0.0, 0.0] for n, l in sorted(MANDATORY)],
+        )
+        self.assertEqual(len(validate(sample)), 9)
+        with self.assertRaises(AssertionError):
+            validate(dict(sample, measurements=sample["measurements"][1:]))
+        with self.assertRaises(AssertionError):
+            validate(dict(sample, heads=[0, 0, 1, 0]))
+        extra = [24576, 29, 1, 2, 1, 0.0001, 0.0002, 0.0003, 0.0004]
+        extra_sample = dict(
+            sample, waves=1, heads=[0, 0, 1, 0], measurements=[*sample["measurements"], extra]
+        )
+        self.assertEqual(len(validate(extra_sample)), 10)
+        with self.assertRaises(AssertionError):
+            validate(dict(extra_sample, forced=128))
+        with self.assertRaises(AssertionError):
+            validate(dict(extra_sample, measurements=[*extra_sample["measurements"], extra]))
+
     def test_tables_keep_comparators_separate(self):
         from result_tables import deltas, perf, score
 
