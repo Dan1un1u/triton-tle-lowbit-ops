@@ -235,12 +235,11 @@ def verify(e,version=26):
         assert replay["builds"]==selected["builds"]
         assert replay["guard"]["builds"]==selected["guard"]["builds"]
         info["rebuilt_median_speed"]=rep["median_speed"]
-        if (meta/"study-guarded.jsonl.gz").is_file():
-            guarded=repeat(meta/"control.jsonl.gz",meta/"study-guarded.jsonl.gz",safe["protected"])
-            assert guarded==doc(meta/"replication-guarded.json")
-            gh=read(meta/"study-guarded.jsonl.gz")[0]["dispatch"]["pv"]
-            assert gh==replay
-            info["rebuilt_guarded_median_speed"]=guarded["median_speed"]
+        guarded=repeat(meta/"control.jsonl.gz",meta/"study-guarded.jsonl.gz",safe["protected"])
+        assert guarded==doc(meta/"replication-guarded.json")
+        gh=read(meta/"study-guarded.jsonl.gz")[0]["dispatch"]["pv"]
+        assert gh==replay
+        info["rebuilt_guarded_median_speed"]=guarded["median_speed"]
     return info
 
 
@@ -266,12 +265,14 @@ def check_summary(e):
     summary=analyze(src)
     same(doc(e/"stage26.json"),summary)
     table=e.parent/"TABLES.md"
-    assert table.read_text(encoding="utf-8")==render(summary,doc(e/"mdl26-trace.json"),doc(e/"mdlguard26-trace.json"))
+    repeated=None
     if (e/"stability26.json").is_file():
         from stability import retest
         src.pop("bf16")
         src["repeat"]=e/"natwrepeat26.jsonl.gz"
-        same(doc(e/"stability26.json"),retest(src))
+        repeated=retest(src)
+        same(doc(e/"stability26.json"),repeated)
+    assert table.read_text(encoding="utf-8")==render(summary,doc(e/"mdl26-trace.json"),doc(e/"mdlguard26-trace.json"),repeated)
     return summary
 
 

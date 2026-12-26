@@ -23,6 +23,8 @@ python3 -B "$p/error_map.py" "$e/common26.jsonl.gz" "$w/layer-map.svg"
 python3 -B "$p/verify_stage.py" --version 26 --check-stats --out "$w/verified26.json"
 python3 -B "$p/verify_stage.py" --control "$e/fresh26-meta/control.jsonl.gz" \
   --study "$e/fresh26-meta/study.jsonl.gz" --expect-protected 7
+python3 -B "$p/verify_stage.py" --control "$e/fresh26-meta/control.jsonl.gz" \
+  --study "$e/fresh26-meta/study-guarded.jsonl.gz" --expect-protected 22
 python3 -B "$p/offline.py" "$w/S5000-PV.html" --primary guarded
 python3 -B "$p/plot.py" "$e/stage26.json" "$e/routes26reuse.json" "$w/summary.svg" --primary guarded
 printf '%s\n' "$w"

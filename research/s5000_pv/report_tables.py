@@ -28,7 +28,7 @@ def point(delta):
     return f'{delta["delta"]*100:+.2f} [{lo*100:+.2f}, {hi*100:+.2f}]'
 
 
-def render(doc,trace=None,guarded_trace=None):
+def render(doc,trace=None,guarded_trace=None,repeat=None):
     timing=doc["timing"]
     quality=doc["quality"]
     pairs=doc["paired"]
@@ -100,6 +100,18 @@ def render(doc,trace=None,guarded_trace=None):
             row.append(point(v[key] if key not in (None,"em") else v))
         rows.append(row)
     lines.append(table(["指标"]+[NAMES[k] for k in arms[2:]],rows))
+    if "matched" in arms:
+        lines.extend(["### 相对新调度 FP16 PV 的配对差值",
+            "同调度下，衡量启用混合 PV 后的净变化。单位为百分点，括号内为 95% 配对区间。"])
+        rows=[]
+        contrast=[k for k in ("pv","guarded") if k in arms]
+        for group,key,label in SCORES:
+            row=[label]
+            for arm in contrast:
+                v=pairs[arm+"_vs_matched"]["quality"][group]
+                row.append(point(v[key] if key not in (None,"em") else v))
+            rows.append(row)
+        lines.append(table(["指标"]+[NAMES[k] for k in contrast],rows))
     lines.append("### 每对实现的直接比较")
     lines.append("新增和失去按同一条请求的精确命中计算。输出相同按完整 128 个生成 token 的摘要计算，与评分相同是两个概念。")
     rows=[]
@@ -110,6 +122,25 @@ def render(doc,trace=None,guarded_trace=None):
                      point(q["macro_em"])])
     lines.append(table(["变化","完整生成相同","新增命中","失去命中","等权 EM 差与区间"],rows))
     lines.append(f'六个连续的 64 条子集内按任务分层，对相同请求做 {doc["bootstrap_draws"]:,} 次配对重采样。报告百分位区间，随机种子 {doc["bootstrap_seed"]}。时间区间不覆盖卡间、进程间或日期间漂移。得分区间跨零不能证明等效。')
+    if repeat:
+        lines+=["## 同卡冻结 W8A8 重复性",
+                "重启引擎后按相同顺序再次评测，使用与第一次相同的输入、运行参数、派发和实际图重放数。主表一律保留第一批作为对照。"]
+        re=repeat["second_baseline"]
+        changes=repeat["changes"]["all"]
+        lines.append(f'第二次冻结版平均 Prefill {re["prefill_s"]["mean"]:.5f} s，Decode {re["decode_s"]["mean"]:.5f} s，'
+                     f'整请求 {re["wall_s"]["mean"]:.5f} s。完整生成发生变化的有 {changes["changed_token_sequences"]} 条，'
+                     f'判分发生变化的有 {changes["changed_exact_scores"]} 条。')
+        cols=[("复跑减首次","repeat_vs_frozen"),("新调度 FP16 PV 减复跑","matched_vs_repeat"),
+              ("7 层减复跑","pv_vs_repeat"),("22 层减复跑","guarded_vs_repeat")]
+        lines.append("差值和 95% 区间单位为百分点。")
+        rows=[]
+        for group,key,label in SCORES:
+            row=[label]
+            for _,arm in cols:
+                score=repeat["paired"][arm]["quality"][group]
+                row.append(point(score[key] if key not in (None,"em") else score))
+            rows.append(row)
+        lines.append(table(["指标"]+[v[0] for v in cols],rows))
     for trace in (trace,guarded_trace):
         if not trace:
             continue
@@ -132,8 +163,10 @@ if __name__=="__main__":
     p.add_argument("out",type=Path)
     p.add_argument("--trace",type=Path)
     p.add_argument("--guarded-trace",type=Path)
+    p.add_argument("--repeat",type=Path)
     a=p.parse_args()
     doc=json.loads(a.summary.read_bytes())
     trace=json.loads(a.trace.read_bytes()) if a.trace else None
     guarded=json.loads(a.guarded_trace.read_bytes()) if a.guarded_trace else None
-    a.out.write_bytes(render(doc,trace,guarded).encode())
+    repeat=json.loads(a.repeat.read_bytes()) if a.repeat else None
+    a.out.write_bytes(render(doc,trace,guarded,repeat).encode())

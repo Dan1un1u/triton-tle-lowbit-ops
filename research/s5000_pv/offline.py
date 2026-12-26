@@ -119,7 +119,14 @@ def report(stage,common,suite,routes,post,traces,primary,ticks,repeat=None):
             d=pairs[arm+"_vs_frozen"]["quality"][dom]
             cells.append(point(d if key in (None,"em") else d[key]))
             rows.append(("selected" if not key else "",cells))
-        return table(["得分（命中数）","BF16","冻结","新调度 FP16 PV","混合","混合 − 冻结及 95% 区间"],rows)
+        primary_scores=table(["得分（命中数）","BF16","冻结","新调度 FP16 PV","混合","混合 − 冻结及 95% 区间"],rows)
+        contrast=[]
+        for dom,key,label in SCORES:
+            d=pairs[arm+"_vs_matched"]["quality"][dom]
+            contrast.append(("",[label,point(d if key in (None,"em") else d[key])]))
+        return (primary_scores+'<details><summary>保留相同调度，单看混合 PV 开关的得分变化</summary>'+
+                table(["指标","混合 − 新调度 FP16 PV，百分点和 95% 区间"],contrast)+
+                '<p class="minor">每项独立计算区间，未对多指标比较作校正。各组重新生成，配对单位为同一输入。</p></details>')
     worst=validate(suite)
     contract=(f'独立 PyTorch 参考复算 22 组输出，每组包含全部 32 个查询头。按实际的同精度、同舍入和保护策略，'
               f'最大相对 L2 为 <strong>{worst:.5%}</strong>。下表另测改变算法带来的偏差。')

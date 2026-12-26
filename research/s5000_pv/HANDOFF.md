@@ -23,7 +23,7 @@ git rev-parse HEAD
 | 保护 7 层 | study 中 candidate | eval-pv/requests.jsonl | 123 / 69 | 3.22350 s |
 | 保护 22 层 | study-guarded 中 candidate | eval-pv/guarded.jsonl | 78 / 114 | 3.25419 s |
 
-正式结果文件位于 `$FLAGOS_S5000_ROOT/reports/$PV_RUN-` 加上表中路径。表中秒数来自同卡的 384 条不同提示，不能拿开发入口的单一提示做逐数匹配。另见[逐请求统计和下游分数](TABLES.md)。每次正式运行都要验证对应的派发次数，不用完全一样的计时作为核验条件。
+正式结果文件位于 `$FLAGOS_S5000_ROOT/reports/$PV_RUN-` 加上表中路径。表中秒数来自同卡的 384 条不同提示，不能拿开发入口的单一提示做逐数匹配。另见[逐请求统计和下游分数](TABLES.md)。每次正式运行都要验证对应的派发次数。7 层方案在 384 条上使用 47,232 次混合路径，22 层方案使用 29,952 次，两者都重放 48,768 步 Decode 图。正常计时有波动。若速度或精度明显偏离，先核对每条记录的 `worker.pv.used`、`worker.pv.fp_used`、两对二进制摘要和 `graph_replays`。
 
 ## 1. 新成员上手
 
@@ -96,6 +96,8 @@ python3 -B research/s5000_pv/verify_stage.py \
 `capture-suite` 在第 0、23、26、47 层分别回放 8K、16K、24K 和 32K，总计 16 个浮点输出和 6 个混合输出。覆盖两套保护策略实际会选用的入口和同调度全浮点 PV 对照。每次都对照 6 次清空输出及状态后的图重放，并在后两块验证复用的标定表。`reference-suite` 只占用 CPU，按实机物理页和 Q 码对每个输出的全部元素独立验证，逐个要求相对 L2 低于 1%。最后用 `python3 -B research/s5000_pv/contract_suite.py verify "$PV_SCRATCH/contract-suite/reference-suite.json"` 复核覆盖和最大的单次偏差。
 
 `ranges` 在服务器 CPU 处理 16 个投影快照，检查暂存 V 的表示范围、指数重定标之前的上界。这个检查覆盖当前样本，不构成对任意输入的数值保证。 `routes` 额外核对厂商 FP16 和 BF16 分页、连续化后的 Attention 和实际派发。主比较使用 `pv`，它计入一次完整前缀标定。`pv_reuse` 模拟整模中第三、四块重用第二块标定结果，只有先验证两次标定所用前缀、尺度和输出完全一致才会给出这个附加读数。`control` 采集 24 条同提示的官方 BF16 自然生成，只用于观察跨进程复现性。它和 `study` 都只含一条不同的提示，不能用于推断下游精度。
+
+独立编译验收时可参照[7 层复跑记录](evidence/fresh26-meta/replication.json)和[22 层复跑记录](evidence/fresh26-meta/replication-guarded.json)。在另一张单卡上，BF16 中位数为 5.35173 s，7 层和 22 层候选分别为 3.22873 s 和 3.25244 s。推荐方案的混合增量应按同进程的 matched 和 candidate 相减，本次独立复跑为 35.65 ms。不要将 384 条正式均值与单提示中位数直接相减。
 
 ## 4. 自然生成与 384 条下游评测
 
