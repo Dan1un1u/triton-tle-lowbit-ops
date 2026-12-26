@@ -27,6 +27,7 @@ TRIAL_REV="37efb7a7e3779a02b6e635fff7bdf1b2a53ffb53"
 STABLE_REV="07208f12fb325fae2540e8216237c8fcae407b4e"
 DYNAMIC_REV="ba630841d0eb75f7e645e57a076f5f48d69d9b97"
 AMORT_REV="59aceacec0da3912d7f572adcf5923bfb35e6a02"
+WINDOW_REV="3c058c9870262dac7b8e711fd44e09513d2b9f6c"
 PLANS={
     "bf16":(FROZEN_REV,None),
     "w8a8":(FROZEN_REV,None),
@@ -40,6 +41,8 @@ PLANS={
     "mixed":(STABLE_REV,"pipeline --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 8 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 9 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3"),
     "amortized":(AMORT_REV,"pipeline --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 8 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 13 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3"),
     "paired":(AMORT_REV,"pipeline --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 0 --grouped --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 14 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3"),
+    "window":(WINDOW_REV,"pipeline --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 0 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 16 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3"),
+    "window5":(WINDOW_REV,"pipeline --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 0 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 18 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3"),
     "dual":(DYNAMIC_REV,"pipeline --ew 1 --vs 2 --ps 4 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 0 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 0 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3 --local 1"),
 }
 
@@ -67,7 +70,7 @@ def unique_record(root,case,revision,flags):
                 options=flags,modified=actual)
 
 
-def run(root,name,action,revision,flags):
+def run(root,name,action,revision,flags,official_repeats):
     wd=root/"source"
     trial=root/"run"
     bench=wd/BENCH
@@ -109,7 +112,7 @@ def run(root,name,action,revision,flags):
     if action in ("all","fixed","profile"):
         assert not proof.exists() and not list((trial/"results").glob("*.json"))
         if official:
-            replay(name,trial,"5")
+            replay(name,trial,str(official_repeats))
         else:
             if name!="frozen":
                 cmd("bash",bench/"tail.sh","timing",trial)
@@ -142,9 +145,31 @@ def run(root,name,action,revision,flags):
         for extra in ([],["--tail","--layer","47"]):
             cmd("bash",LAB/"lab.sh","run",trial,runner.name,"--verify",*extra)
         write(root/"boundary.json",check(trial,True))
-    if action in ("natural","all","capture"):
+    if action=="stack":
+        assert flags and (trial/"live-tensors/tail-layer-191.pt").is_file()
+        shutil.copyfile(HERE/"verify_stack.py",trial/"verify_all.py")
+        cmd("bash",HERE/"lab.sh","cpu",trial,"verify_all.py","--first","0","--last","192","--workers","1",
+            P800_TIMEOUT_SECONDS="28800")
+        cmd(sys.executable,"-B",HERE/"verify_stack.py","--merge",trial/"stack-0-of-1.json",
+            "--out",root/"stack.json")
+        stack=json.loads((root/"stack.json").read_bytes())
+        assert stack["k640"]==formal["k640"] and stack["early"]==formal["early_sha"]
+        return
+    if action in ("natural","all","capture","shadow"):
         if not env.get("PV_CASES"):
             raise SystemExit("PV_CASES must point to the separate T150 dataset and reference directory")
+        from prepare_cases import check as check_dataset
+        check_dataset(Path(env["PV_CASES"]))
+        if action=="shadow":
+            assert name in ("amortized","mixed","window","window5","paired") or "--policy " in (flags or "")
+            cmd("bash",HERE/"natural.sh",trial,arm,"shadow",PV_SHADOW="1")
+            extra=[]
+            if (trial/"results/natural.json").exists():
+                extra.extend(["--timed",trial/"results/natural.json"])
+            cmd(sys.executable,"-B",HERE/"shadow_report.py",trial/"results/shadow.json",root/"shadow.json",*extra)
+            summary=json.loads((root/"shadow.json").read_bytes())
+            assert summary["binary"]==formal["k640"]
+            return
         if action=="capture":
             assert not basic
             cmd("bash",HERE/"natural.sh",trial,arm,"warmcheck","0","1",
@@ -167,8 +192,9 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("name",choices=PLANS)
     p.add_argument("root",type=Path)
-    p.add_argument("action",choices=("describe","prepare","fixed","boundary","natural","capture","waves","profile","all"))
+    p.add_argument("action",choices=("describe","prepare","fixed","boundary","natural","capture","stack","shadow","waves","profile","all"))
     p.add_argument("--current",action="store_true",help="Substitute this checkout's committed research HEAD for a candidate. No uncommitted files.")
+    p.add_argument("--official-repeats",type=int,choices=(5,9),default=5)
     a=p.parse_args()
     rev,flags=PLANS[a.name]
     if a.current:
@@ -180,7 +206,7 @@ def main():
         return
     if not __debug__ or os.getenv("PYTHONOPTIMIZE"):
         raise SystemExit("Assertions required")
-    if a.action in {"waves","profile","boundary","capture"} and flags is None:
+    if a.action in {"waves","profile","boundary","capture","stack","shadow"} and flags is None:
         raise SystemExit("Use a candidate configuration for this action")
     for var in ("P800_DEVICE","P800_UUID","P800_MODEL_DIR","P800_TAIL_FIXTURES","P800_FLAGTREE_DIR"):
         if not os.environ.get(var):
@@ -188,7 +214,7 @@ def main():
     root=a.root.resolve()
     if REPO==root or REPO in root.parents:
         raise SystemExit("Place the private checkout outside the source repository")
-    run(root,a.name,a.action,rev,flags)
+    run(root,a.name,a.action,rev,flags,a.official_repeats)
 
 
 if __name__=="__main__":

@@ -1,7 +1,6 @@
 """Encode two historical windows in each existing, exactly representable f32 control word."""
 import argparse
 import json
-import math
 from pathlib import Path
 
 PLAN=("3-50-split-offset", "3-65-split-offset", "5-50-split-offset", "5-65-split-offset",

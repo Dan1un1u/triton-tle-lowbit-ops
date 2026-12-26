@@ -124,7 +124,7 @@ class LayerProbe(PortableTimelineWorker):
             # Spot-check the device reduction against full CPU FP64 sums.
             audit=self._launches<=192 and seq in (0,3,43,47,48,53,95)
             err,norm=energy(out,ref,audit)
-            zero=not any(cfg.decoded_budgets(layer,ctx))
+            zero=not any(cfg.decoded_budgets(layer,ctx) if cfg.POLICY>=16 else cfg.decoded_budgets(layer))
             if zero:
                 assert err==0. and actual_plan==plan
             def tiles(t):
