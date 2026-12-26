@@ -27,7 +27,8 @@ __device__ __attribute__((always_inline)) inline void feed(int addr,int columns,
 }
 
 extern "C" __device__ void pv_compare_inner(_global_ptr_ const int8_t* a,_global_ptr_ const int8_t* b,
-                                            _global_ptr_ float* c,int j,int is_qk) {
+                                            _global_ptr_ float* c,int j,int variant) {
+    const int is_qk=variant&1;
     using namespace compare;
     if (core_id()) return;
     constexpr int x=16*1024,y=144*1024,z=320*1024;
@@ -54,6 +55,29 @@ extern "C" __device__ void pv_compare_inner(_global_ptr_ const int8_t* a,_global
     __builtin_xpu_mm_cfg(0,0.f,0,1);
     __builtin_xpu_unlock(1);
     __builtin_xpu_xfence();
-    rect(5,reinterpret_cast<uint64_t>(c+j*64*n),z,128,2*n,0);
+    if(!(variant&2)) {
+        rect(5,reinterpret_cast<uint64_t>(c+j*64*n),z,128,2*n,0);
+        __builtin_xpu_xfence();
+        return;
+    }
+    // Exactly the row-major writeback used after the production matrix.
+    constexpr int tmp=640*1024;
+    __builtin_xpu2_lock(0,3);
+    __builtin_xpu_rs_cfg(0,n,64,1);
+    __builtin_xpu_rs_cfg(0,n,0,3);
+    __builtin_xpu2_rs_col(reinterpret_cast<void*>(tmp),reinterpret_cast<const void*>(z),64,2);
+    __builtin_xpu_unlock(3);
+    __builtin_xpu_xfence();
+    __builtin_xpu2_lock(0,5);
+    __builtin_xpu_dma_cfg(0,0,1065353216,0);
+    __builtin_xpu_dma_cfg(0,1,0,1);
+    __builtin_xpu_dma_cfg(n*4,128,64,4);
+    for(int col=0;col<n;col+=32) {
+        const auto out=reinterpret_cast<uint64_t>(c+j*64*n+col);
+        __builtin_xpu_dma_cfg(out>>32,0,0,2);
+        __builtin_xpu_dma_cfg(out,tmp+col*64*4,128,3);
+        __builtin_xpu3_dma_run(0);
+    }
+    __builtin_xpu_unlock(5);
     __builtin_xpu_xfence();
 }

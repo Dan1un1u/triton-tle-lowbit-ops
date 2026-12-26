@@ -28,7 +28,8 @@ def setup():
     cal.PREFIX_SAMPLE_KEYS = 64
     cal.HISTORY_SAMPLE_KEYS = 192
     cal.PEAK_ONLY_SAMPLE_BY_CONTEXT = {16384: 64}
-    cal.PEAK_MASS_MULTIPLIER = 4.
+    from pv_features import PEAK_MASS
+    cal.PEAK_MASS_MULTIPLIER = PEAK_MASS
     full.USE_DENSE_DENOMINATOR = True
     full.USE_CONTIGUOUS_GUARD = True
     full.LONG_EXP_PRESET = True

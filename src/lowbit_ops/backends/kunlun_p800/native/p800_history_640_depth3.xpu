@@ -343,7 +343,7 @@ __device__ inline void compact_mask(int base,int band,int stripe,int part) {
 
 __device__ __attribute__((always_inline)) inline void prob_compact(
         int dst,int ks,int part,const int* lower,const int* upper,
-        _shared_ptr_ volatile float* gains,int step,uint32_t& seen,bool dynamic) {
+        _shared_ptr_ volatile float* gains,int step,uint32_t& seen,bool dynamic,float vg) {
     for (int i=0;i<rows/packed_bank;++i) {
         const int offset=part*rows+i*packed_bank;
         const int group=part*(rows/packed_bank)+i;
@@ -375,7 +375,10 @@ __device__ __attribute__((always_inline)) inline void prob_compact(
             if(u>seen) seen=u;
             float a;
             __builtin_memcpy(&a,&u,sizeof(a));
-            gains[2*step+i]=127.f/(a>1.e-7f?a:1.e-7f);
+            const float mult=127.f/(a>1.e-7f?a:1.e-7f);
+            gains[2*step+i]=mult;
+            if(PV_PREP==2)
+                gains[2*query_parts*53+((2*step+i)&31)]=1.f/(mult*vg);
         }
     }
     if (dynamic) mfence_sm();
@@ -514,7 +517,10 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
     // Use the gap after Q scales and before the pair of packed K scales.
     constexpr int gain_bytes=2048;
     static_assert(query_parts*rows*sizeof(uint16_t)<=gain_bytes, "overlaps Q");
-    static_assert(gain_bytes+2*query_parts*53*sizeof(float)<=compact_scale_base, "overlaps K");
+    // At most two halves per live score slot, plus the P ring and DMA
+    // handoff. No inverse can be overwritten until its consumer has retired.
+    static_assert(2*score_slots+prob_slots+4<32,"reciprocal credits exceed ring");
+    static_assert(gain_bytes+(2*query_parts*53+32)*sizeof(float)<=compact_scale_base, "overlaps K");
     auto* gains=reinterpret_cast<_shared_ptr_ volatile float*>(gain_bytes);
     uint32_t seen=0;
     const int window = task / 32;
@@ -681,7 +687,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
                 seen=__builtin_xpu3_ld_sd_rdout(vector_engine,0,0);
             }
             if(!PV_NO_EW || causal_tile) prob_compact(dst,ks,part,causal_tile?tail_lower:history_lower,
-                                      causal_tile?tail_upper:history_upper,gains,step,seen,PV_DYNAMIC && to_dma);
+                                      causal_tile?tail_upper:history_upper,gains,step,seen,PV_DYNAMIC && to_dma,vh);
             if(causal_tile) {
                 stop_lut_exp();
                 compact_mask(dst,task%8,stripe,part);
@@ -712,7 +718,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             stage_v(source,live,interior(tile,end_int),tile%PV_V_SLOTS,tile>0 && interior(tile-1,end_int),vg);
             // Do not let DMAO overwrite the second half of the last FP16
             // staging panel until DS has moved it completely to L1D.
-            if (pipeline && tile+1==PV_FIRST && interior(tile+1,end_int))
+            if (pipeline && !PV_INLINE_P && tile+1==PV_FIRST && interior(tile+1,end_int))
                 signal(cast_start);
         }
     } else if (role == 7) {
@@ -723,6 +729,8 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             for (int half=0;half<2;++half) {
                 stage_p(step,live,half,p_l1w+((2*step+half)%prob_slots)*half_prob_bytes,integer);
             }
+            if (PV_EARLY_RELEASE && integer && step%query_parts==query_parts-1 &&
+                !interior(step/query_parts+1,end_int)) signal(code_retired);
             signal(score_space);
         }
     }
@@ -772,7 +780,6 @@ __device__ inline void expand_compact_k_scale(int slot,int live) {
                                  reinterpret_cast<const void*>(src),live,4);
     unlock(shuffle_engine);
 }
-
 __device__ inline float fp16_pair(uint32_t half_bits) {
     const uint32_t packed=half_bits | (half_bits<<16);
     float result;
@@ -880,7 +887,7 @@ __device__ inline void compact_mask(int base,int band,int stripe,int part) {
 
 __device__ __attribute__((always_inline)) inline void prob_compact(
         int dst,int ks,int part,const int* lower,const int* upper,
-        _shared_ptr_ volatile float* gains,int step,uint32_t& seen,bool dynamic) {
+        _shared_ptr_ volatile float* gains,int step,uint32_t& seen,bool dynamic,float vg) {
     for (int i=0;i<rows/packed_bank;++i) {
         const int offset=part*rows+i*packed_bank;
         const int group=part*(rows/packed_bank)+i;
@@ -912,7 +919,10 @@ __device__ __attribute__((always_inline)) inline void prob_compact(
             if(u>seen) seen=u;
             float a;
             __builtin_memcpy(&a,&u,sizeof(a));
-            gains[2*step+i]=127.f/(a>1.e-7f?a:1.e-7f);
+            const float mult=127.f/(a>1.e-7f?a:1.e-7f);
+            gains[2*step+i]=mult;
+            if(PV_PREP==2)
+                gains[2*query_parts*53+((2*step+i)&31)]=1.f/(mult*vg);
         }
     }
     if (dynamic) mfence_sm();
@@ -1024,7 +1034,10 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
     // Use the gap after Q scales and before the pair of packed K scales.
     constexpr int gain_bytes=2048;
     static_assert(query_parts*rows*sizeof(uint16_t)<=gain_bytes, "overlaps Q");
-    static_assert(gain_bytes+2*query_parts*53*sizeof(float)<=compact_scale_base, "overlaps K");
+    // At most two halves per live score slot, plus the P ring and DMA
+    // handoff. No inverse can be overwritten until its consumer has retired.
+    static_assert(2*score_slots+prob_slots+4<32,"reciprocal credits exceed ring");
+    static_assert(gain_bytes+(2*query_parts*53+32)*sizeof(float)<=compact_scale_base, "overlaps K");
     auto* gains=reinterpret_cast<_shared_ptr_ volatile float*>(gain_bytes);
     uint32_t seen=0;
     const int first_task = 2 * task;
@@ -1196,7 +1209,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
                 seen=__builtin_xpu3_ld_sd_rdout(vector_engine,0,0);
             }
             if(!PV_NO_EW || causal_tile) prob_compact(dst,ks,part,causal_tile?tail_lower:history_lower,
-                                      causal_tile?tail_upper:history_upper,gains,step,seen,PV_DYNAMIC && to_dma);
+                                      causal_tile?tail_upper:history_upper,gains,step,seen,PV_DYNAMIC && to_dma,vh);
             if(causal_tile) {
                 stop_lut_exp();
                 compact_mask(dst,first_task%8+(first_stripe?0:1),stripe+(first_stripe?0:64),part);
@@ -1239,7 +1252,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             stage_v(source,live,interior(tile,end_int),tile%PV_V_SLOTS,tile>0 && interior(tile-1,end_int),vg);
             // Do not let DMAO overwrite the second half of the last FP16
             // staging panel until DS has moved it completely to L1D.
-            if (pipeline && tile+1==PV_FIRST && interior(tile+1,end_int))
+            if (pipeline && !PV_INLINE_P && tile+1==PV_FIRST && interior(tile+1,end_int))
                 signal(cast_start);
         }
     } else if (role == 7) {
@@ -1250,6 +1263,8 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             for (int half=0;half<2;++half) {
                 stage_p(step,live,half,p_l1w+((2*step+half)%prob_slots)*half_prob_bytes,integer);
             }
+            if (PV_EARLY_RELEASE && integer && step%query_parts==query_parts-1 &&
+                !interior(step/query_parts+1,end_int)) signal(code_retired);
             signal(score_space);
         }
     }

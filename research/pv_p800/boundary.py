@@ -88,7 +88,7 @@ def vendor(frame, tensors, table, ids, slots, dtype):
     return op,result,check
 
 
-def candidate(frame, tensors, ids, slots):
+def candidate(frame, tensors, ids, slots, layer):
     ctx=int(frame["context"])
     short=ctx in SHORT
     shape=frame["raw_cache_shape"][0]
@@ -141,7 +141,8 @@ def candidate(frame, tensors, ids, slots):
             ks,vs,v=expand_paged_kv(*caches,ids,*pv,k)
         known["certificate"]=scale_guard_device(qs,ks,vs)
         name="p800_compact_writeback_bank_anchor" if short else SYMBOL
-        work=full.build_compact(q,k,v,qs,ks,out,guard,name,certified_v_gain=True,prepared_pv=pv,on_k_reuse=record_reuse)
+        from pv_features import recent_layer
+        work=full.build_compact(q,k,v,qs,ks,out,guard,name,certified_v_gain=True,prepared_pv=pv,on_k_reuse=record_reuse,refine_peak=recent_layer(layer,ctx))
         work()
         known["keep"]=(q,k,v,qs,ks)
         known["launch"]=work
@@ -202,7 +203,7 @@ def prepare(ctx,layer):
     for dtype,name in ((torch.bfloat16,"bf16"),(torch.float16,"fp16")):
         calls[name],dest,checks[name]=vendor(frame,values,table,ids,slots,dtype)
         held.append(dest)
-    calls["custom"],dest,audit,repairs,verify=candidate(frame,values,ids,slots)
+    calls["custom"],dest,audit,repairs,verify=candidate(frame,values,ids,slots,layer)
     held.append(dest)
     graphs={}
     for name,fn in calls.items():

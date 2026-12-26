@@ -5,6 +5,7 @@
 constexpr int p_bytes=packed_bank*keys;
 constexpr int code_base=v_sram+keys*pv_width;
 static_assert(code_base+2*p_bytes<=pv_numerator, "PV overlaps numerator");
+constexpr Event code_retired=static_cast<Event>(8);  // free between start and q_loaded
 constexpr Event code_ready=mass_input;
 constexpr Event code_space=mass_space;
 constexpr Event cast_start=q_loaded;
@@ -17,7 +18,11 @@ __device__ inline bool interior(int tile,int history) {
            (PV_COUNT==0 || tile-PV_FIRST<PV_COUNT);
 }
 
-__device__ inline int code_slot(int half) { return code_base+half*p_bytes; }
+__device__ inline int code_slot(int src,int half) {
+    // Diagnostic only. A DMA may not guarantee the read-before-write
+    // ordering required by compression in place. Validate every code.
+    return PV_INLINE_P ? src+half*keys*bank_bytes : code_base+half*p_bytes;
+}
 
 __device__ inline void pack_byte(int input,int dest,int cols,int live,int bank_id) {
     lock(shuffle_engine);
@@ -38,7 +43,7 @@ __device__ inline void encode_p(int src,int half,int live,float gain=PV_GAIN) {
     __builtin_xpu_dma_cfg(4,1,bits(gain),0);
     __builtin_xpu_dma_cfg(1,1,0,1);
     __builtin_xpu_dma_cfg(0,0,0,2);
-    __builtin_xpu_dma_cfg(code_slot(half),src+half*keys*bank_bytes,bank_bytes,3);
+    __builtin_xpu_dma_cfg(code_slot(src,half),src+half*keys*bank_bytes,bank_bytes,3);
     __builtin_xpu_dma_cfg(packed_bank,bank_bytes,live,4);
     __builtin_xpu3_dma_run(0);
     unlock(store_engine);
@@ -53,7 +58,7 @@ __device__ inline void stream_codes(int tiles,int history,int history_end,int ta
     for (int step=0;step<query_parts*tiles;++step) {
         int tile=step/query_parts;
         if (!interior(tile,history)) continue;
-        if (step==PV_FIRST*query_parts) wait(cast_start);
+        if (!PV_INLINE_P && step==PV_FIRST*query_parts) wait(cast_start);
         wait(ew_to_dma);
         // XWAIT orders SDNN issue, not scalar shared-memory loads (see sm_link).
         if (PV_DYNAMIC) __builtin_xpu_xfence();
@@ -73,14 +78,16 @@ __device__ inline void stream_codes(int tiles,int history,int history_end,int ta
 
 __device__ inline void stage_v(_global_ptr_ const uint16_t* v,int live,bool use_int,int v_slot,bool previous_int,float v_gain) {
     if(!use_int) {
-        // A full FP16 panel can reuse the INT8 scratch only after the last
-        // int8 MAC has consumed the last code for the preceding panel.
-        if (previous_int) {
+        // Once DS has drained the last P code into L1W, the staging region
+        // is free. V operands in L1D are protected separately by v_space.
+        if (previous_int && PV_EARLY_RELEASE) {
+            wait(code_retired);
+        } else if (previous_int && !PV_INLINE_P) {
             wait(v_space);
             if (PV_V_SLOTS==2) { wait(v_space); signal(v_space); }
         }
         load_pv_tile(v,live);
-        if (!previous_int) wait(v_space);
+        if (!previous_int || PV_INLINE_P || PV_EARLY_RELEASE) wait(v_space);
         pack_pv_tile(live,v_slot);
     } else {
         const uint64_t src=reinterpret_cast<uint64_t>(v);
@@ -107,7 +114,7 @@ __device__ inline void stage_p(int step,int live,int half,int operand,bool use_i
         if (PV_MODE==2) encode_p(src,half,live);
         // Mode 1 is an optimistic bound: no P conversion, arbitrary bytes
         // from the live source in place of the codes. Never score its output.
-        const int input=PV_MODE==1 ? src+half*keys*bank_bytes:code_slot(half);
+        const int input=PV_MODE==1 ? src+half*keys*bank_bytes:code_slot(src,half);
         pack_byte(input,operand,packed_bank,live,2);
         if (pipeline) signal(code_space);
     } else if(PV_MODE!=12 || step<query_parts) {
@@ -123,11 +130,21 @@ __device__ inline void pv_step(int dst,bool accumulate,int live,int operand,bool
         multiply_pv_with_mass(dst,accumulate,live,operand,v_slot);
         return;
     }
+#if PV_PREP == 0
     lock(matrix_engine);
     __builtin_xpu_mm_cfg_int(64,live,129,0);
     __builtin_xpu_mm_cfg_int(live/64,1,pv_width,2);
     if (PV_DYNAMIC) __builtin_xpu_xfence();
     const float scale=PV_DYNAMIC ? 1.f/(gains[index]*v_gain) : 1.f/(PV_GAIN*v_gain);
+#else
+    if (PV_DYNAMIC) __builtin_xpu_xfence();
+    const float scale=PV_DYNAMIC ?
+        (PV_PREP==2 ? gains[2*query_parts*53+(index&31)] : 1.f/(gains[index]*v_gain))
+        : 1.f/(PV_GAIN*v_gain);
+    lock(matrix_engine);
+    __builtin_xpu_mm_cfg_int(64,live,129,0);
+    __builtin_xpu_mm_cfg_int(live/64,1,pv_width,2);
+#endif
     __builtin_xpu_mm_cfg(0,scale,0,1);
     auto* const c=reinterpret_cast<void*>(dst);
     auto* const v=reinterpret_cast<void*>(pv_v_l1d+v_slot*pv_bytes);

@@ -1,0 +1,452 @@
+{
+  "native": "bebd4623227b65318c9c156e88289f40867f5473b52839105eda6a9445701c78",
+  "pv": {
+    "inputs": [
+      [
+        192,
+        640,
+        64
+      ],
+      [
+        192,
+        640,
+        128
+      ]
+    ],
+    "report": {
+      "native": {
+        "finite": 1572864,
+        "n": 1572864,
+        "zeros": 24,
+        "maximum_difference": 0.0,
+        "matching_panels": 192,
+        "different": 0,
+        "roundtrip_mismatch": 0,
+        "relative_l2": 0.0
+      },
+      "native_linear": {
+        "finite": 1572864,
+        "n": 1572864,
+        "zeros": 24,
+        "maximum_difference": 0.0,
+        "matching_panels": 192,
+        "different": 0,
+        "roundtrip_mismatch": 0,
+        "relative_l2": 0.0
+      },
+      "dot": {
+        "sdnn": true,
+        "cores": 64,
+        "assembly": {
+          "elf": [
+            5976,
+            "d2658178c2e2e4a16f2fd99d3328a39520f42e135fa49a6036a1856fc28cc0bb"
+          ],
+          "xpubin": [
+            4556,
+            "6c8cc7076dada66f38e42fc8fd54eb65cd0f00d229f71e4ba56861fbcf330146"
+          ],
+          "s": [
+            32791,
+            "bde578bd2b4c4c01958c741971de90598daf80a4f8bf50e15ba5159c1acb26d6"
+          ]
+        },
+        "instructions": {
+          "xsignal_mode_cfg": 2,
+          "xsignal": 286,
+          "storeli.w": 286,
+          "store.d": 4,
+          "xwait": 25,
+          "dma_cfg": 13,
+          "dma_run": 2,
+          "mm_cfg": 8,
+          "mm_acc": 1,
+          "mm": 1,
+          "ds_cfg": 8,
+          "shuffle_coa": 2,
+          "xfence": 1
+        },
+        "finite": 192,
+        "n": 1572864,
+        "zeros": 0,
+        "maximum_difference": 331553.0,
+        "matching_panels": 0,
+        "different": 1572864,
+        "roundtrip_mismatch": 1572864,
+        "relative_l2": null
+      },
+      "linear": {
+        "sdnn": true,
+        "cores": 64,
+        "assembly": {
+          "elf": [
+            4492,
+            "07f950a153eff94d00313b48422e946aef521917a2e923c048ee1678b81c866c"
+          ],
+          "xpubin": [
+            3136,
+            "89534973eada67871240de0cb4c12055944f4112067ec54db7f4549ebaa77dd5"
+          ],
+          "s": [
+            22522,
+            "d56cf6e46731f5ee932a955e7e7fde074aa5fb29871b20e900d8d41df04d3b48"
+          ]
+        },
+        "instructions": {
+          "xsignal_mode_cfg": 2,
+          "xsignal": 285,
+          "storeli.w": 4,
+          "store.d": 4,
+          "xwait": 21,
+          "dma_cfg": 18,
+          "dma_run": 4,
+          "ds_cfg": 8,
+          "shuffle_coa": 2,
+          "mm_cfg": 8,
+          "mm_acc": 1,
+          "mm": 1
+        },
+        "finite": 1572864,
+        "n": 1572864,
+        "zeros": 8,
+        "maximum_difference": 0.0625,
+        "matching_panels": 0,
+        "different": 740648,
+        "roundtrip_mismatch": 0,
+        "relative_l2": 5.596183783040942e-08
+      },
+      "permute": {
+        "failure": "OutOfResources"
+      },
+      "banks": {
+        "sdnn": true,
+        "cores": 64,
+        "assembly": {
+          "elf": [
+            4884,
+            "b43fca140a28f14edfe0d6c2c6713c4f337d6d2051db344014fa4e37c241c9a2"
+          ],
+          "xpubin": [
+            3540,
+            "b640a1aa627ae803abb9dd28aeb6a1df7835dec12a7de3facab1ecc0a2d30a46"
+          ],
+          "s": [
+            22642,
+            "db3b882b76c225835f9a353009d7ecdc495248effe197cfab99278484a69935e"
+          ]
+        },
+        "instructions": {
+          "xsignal_mode_cfg": 2,
+          "xsignal": 414,
+          "storeli.w": 4,
+          "store.d": 6,
+          "xwait": 21,
+          "dma_cfg": 18,
+          "dma_run": 4,
+          "ds_cfg": 8,
+          "shuffle_coa": 2,
+          "mm_cfg": 4,
+          "mm_acc": 1,
+          "mm": 1
+        },
+        "finite": 1572864,
+        "n": 1572864,
+        "zeros": 8,
+        "maximum_difference": 0.0625,
+        "matching_panels": 0,
+        "different": 740648,
+        "roundtrip_mismatch": 0,
+        "relative_l2": 5.596183783040942e-08
+      },
+      "raw": {
+        "failure": "RuntimeError"
+      }
+    },
+    "timing": {
+      "native": {
+        "ms": 0.07901400327682495,
+        "samples_ms": [
+          0.08130499720573425,
+          0.07886599749326706,
+          0.07902099937200546,
+          0.07901400327682495,
+          0.0789790004491806,
+          0.07893399894237518,
+          0.07929400354623795,
+          0.07908400148153305,
+          0.07880000025033951
+        ]
+      },
+      "native_linear": {
+        "ms": 0.08336599916219711,
+        "samples_ms": [
+          0.08461300283670425,
+          0.08299099653959274,
+          0.08360599726438522,
+          0.08336599916219711,
+          0.08327700197696686,
+          0.08361200243234634,
+          0.08325300365686417,
+          0.08295000344514847,
+          0.08337800204753876
+        ]
+      },
+      "linear": {
+        "ms": 0.03422199934720993,
+        "samples_ms": [
+          0.03608199954032898,
+          0.034109000116586685,
+          0.03454500064253807,
+          0.03432700037956238,
+          0.0346050001680851,
+          0.03422199934720993,
+          0.03412900120019913,
+          0.03407600149512291,
+          0.03357800096273422
+        ]
+      },
+      "banks": {
+        "ms": 0.05290000140666962,
+        "samples_ms": [
+          0.05287100002169609,
+          0.05297600105404854,
+          0.05261800065636635,
+          0.05362499877810478,
+          0.053203001618385315,
+          0.05283400043845177,
+          0.05290000140666962,
+          0.053008999675512314,
+          0.052643999457359314
+        ]
+      }
+    }
+  },
+  "qk": {
+    "inputs": [
+      [
+        192,
+        64,
+        128
+      ],
+      [
+        192,
+        640,
+        128
+      ]
+    ],
+    "report": {
+      "native": {
+        "finite": 7864320,
+        "n": 7864320,
+        "zeros": 848,
+        "maximum_difference": 0.0,
+        "matching_panels": 192,
+        "different": 0,
+        "roundtrip_mismatch": 0,
+        "relative_l2": 0.0
+      },
+      "native_linear": {
+        "finite": 7864320,
+        "n": 7864320,
+        "zeros": 848,
+        "maximum_difference": 0.0,
+        "matching_panels": 192,
+        "different": 0,
+        "roundtrip_mismatch": 0,
+        "relative_l2": 0.0
+      },
+      "dot": {
+        "sdnn": true,
+        "cores": 64,
+        "assembly": {
+          "elf": [
+            4324,
+            "a17252c643e99d54900f7e7467d4b6740c182ebaa96929e35fa61ea269c24a33"
+          ],
+          "xpubin": [
+            2920,
+            "8d4ddfb8628c986dac0ad68c3a66bb4fe5033cab9679960438d22621d317b68b"
+          ],
+          "s": [
+            24063,
+            "4852456f7c197d93448946dd52fa476bb8056af0b466fbe961d5b0014378911f"
+          ]
+        },
+        "instructions": {
+          "xsignal_mode_cfg": 2,
+          "xsignal": 162,
+          "storeli.w": 13,
+          "store.d": 4,
+          "xwait": 25,
+          "dma_cfg": 13,
+          "dma_run": 3,
+          "ds_cfg": 8,
+          "shuffle_batch": 2,
+          "mm_cfg": 4,
+          "mm": 1,
+          "xfence": 1
+        },
+        "finite": 960,
+        "n": 7864320,
+        "zeros": 0,
+        "maximum_difference": 43045.0,
+        "matching_panels": 0,
+        "different": 7864320,
+        "roundtrip_mismatch": 7864320,
+        "relative_l2": null
+      },
+      "linear": {
+        "sdnn": true,
+        "cores": 64,
+        "assembly": {
+          "elf": [
+            3716,
+            "c0e4175f7376f976925b0ae39bcd329e7a9d3c3f8958b8ae96372ed39a01d549"
+          ],
+          "xpubin": [
+            2436,
+            "e396e996e886b4dd49cd01f400b565cdfcc1f35947f8b782066510efe6b3bdba"
+          ],
+          "s": [
+            16947,
+            "7242ea2d4b0187bf74b6050dadc50025e41b89de95e74e1c41207b7fa7664f56"
+          ]
+        },
+        "instructions": {
+          "xsignal_mode_cfg": 2,
+          "xsignal": 159,
+          "storeli.w": 3,
+          "store.d": 6,
+          "xwait": 21,
+          "dma_cfg": 18,
+          "dma_run": 4,
+          "ds_cfg": 8,
+          "shuffle_batch": 2,
+          "mm_cfg": 4,
+          "mm": 1
+        },
+        "finite": 7864320,
+        "n": 7864320,
+        "zeros": 848,
+        "maximum_difference": 0.0078125,
+        "matching_panels": 0,
+        "different": 3363448,
+        "roundtrip_mismatch": 0,
+        "relative_l2": 4.899129635305144e-08
+      },
+      "permute": {
+        "failure": "OutOfResources"
+      },
+      "banks": {
+        "sdnn": true,
+        "cores": 64,
+        "assembly": {
+          "elf": [
+            3736,
+            "d061b70a67b29ce9c6d003ebe2be6f122ab915b770cae3857af22c34d55b5229"
+          ],
+          "xpubin": [
+            2436,
+            "a34189cee0f68c2ec1abd68ba630cd16f6ed6d7c5508278ee9d300d709eb4b5d"
+          ],
+          "s": [
+            16978,
+            "27f448e87b4ae2ed835142df9333e3b613fb853d4a6a34e991c616e66cd67c07"
+          ]
+        },
+        "instructions": {
+          "xsignal_mode_cfg": 2,
+          "xsignal": 160,
+          "storeli.w": 2,
+          "store.d": 7,
+          "xwait": 21,
+          "dma_cfg": 18,
+          "dma_run": 4,
+          "ds_cfg": 8,
+          "shuffle_batch": 2,
+          "mm_cfg": 4,
+          "mm": 1
+        },
+        "finite": 7864320,
+        "n": 7864320,
+        "zeros": 848,
+        "maximum_difference": 0.0078125,
+        "matching_panels": 0,
+        "different": 3363448,
+        "roundtrip_mismatch": 0,
+        "relative_l2": 4.899129635305144e-08
+      },
+      "raw": {
+        "failure": "RuntimeError"
+      }
+    },
+    "timing": {
+      "native": {
+        "ms": 0.08408500254154205,
+        "samples_ms": [
+          0.0864029973745346,
+          0.08410099893808365,
+          0.08383599668741226,
+          0.08458700031042099,
+          0.08480200171470642,
+          0.08378300070762634,
+          0.08405199646949768,
+          0.08394499868154526,
+          0.08408500254154205
+        ]
+      },
+      "native_linear": {
+        "ms": 0.10041599720716476,
+        "samples_ms": [
+          0.10215099900960922,
+          0.10041599720716476,
+          0.09975499659776688,
+          0.10089399665594101,
+          0.10065700113773346,
+          0.09982500225305557,
+          0.10010000318288803,
+          0.10040000081062317,
+          0.100443996489048
+        ]
+      },
+      "linear": {
+        "ms": 0.055858999490737915,
+        "samples_ms": [
+          0.05779799818992615,
+          0.056021999567747116,
+          0.05546199902892113,
+          0.05622899904847145,
+          0.055858999490737915,
+          0.05608399957418442,
+          0.05570799857378006,
+          0.05544000118970871,
+          0.055365998297929764
+        ]
+      },
+      "banks": {
+        "ms": 0.0834600031375885,
+        "samples_ms": [
+          0.08387800306081772,
+          0.0837159976363182,
+          0.08333499729633331,
+          0.08308800309896469,
+          0.08370000123977661,
+          0.0834600031375885,
+          0.08350499719381332,
+          0.08344999700784683,
+          0.08314699679613113
+        ]
+      }
+    }
+  },
+  "board": "16dbaad9188e",
+  "dimensions": {
+    "panel_count": 192,
+    "panel_shape": [
+      64,
+      640,
+      128
+    ],
+    "launch": "raw: compile only; banks: 2 x 32-row programs; linear: 64-row"
+  }
+}

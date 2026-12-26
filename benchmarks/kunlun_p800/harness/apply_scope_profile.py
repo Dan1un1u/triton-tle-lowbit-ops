@@ -38,14 +38,17 @@ edit("compact_live.py", [
      '        flags = guard.cpu()'),
     ('        plan = _select_repairs_vectorized(flags)',
      '        with torch.cuda.nvtx.range("P800_SCOPE_REPAIR_PLAN"):\n            plan = _select_repairs_vectorized(flags)'),
-    ('''        build_repair(repair_query, k, v, qs, ks, REPAIR_ROWS, REPAIR_KEYS, WINDOW,
-                     plan, out, selected_tiles=True, packed_metadata=use_packed_metadata,
-                     copy_block=REPAIR_COPY_BLOCK)()''',
-     '''        with torch.cuda.nvtx.range("P800_SCOPE_REPAIR_SUBMIT"):
-            build_repair(repair_query, k, v, qs, ks, REPAIR_ROWS, REPAIR_KEYS, WINDOW,
-                         plan, out, selected_tiles=True, packed_metadata=use_packed_metadata,
-                         copy_block=REPAIR_COPY_BLOCK)()'''),
 ])
+# Instrument both the grouped and the per-window implementation, without
+# changing their predicates or counting host metadata as device time.
+path = Path("compact_live.py")
+code = path.read_text()
+begin = code.index("        if GROUP_REPAIRS and")
+end = code.index("        REPAIR_COPY_CALLS[", begin)
+body = code[begin:end]
+wrapped = '        with torch.cuda.nvtx.range("P800_SCOPE_REPAIR_SUBMIT"):\n'
+wrapped += "".join("    " + row for row in body.splitlines(keepends=True))
+edit(path, [(body, wrapped)])
 edit("shared/backends/kunlun_p800/packed_moe.py", [
     ('            tokens, restore, prefix, device_sizes = bounded_routes_from_sorted(sorted_ids, order)',
      '''            with torch.cuda.nvtx.range("P800_SCOPE_BOUNDED_ROUTES_SUBMIT"):
@@ -60,4 +63,3 @@ edit("shared/backends/kunlun_p800/packed_moe.py", [
     PREFILL_NATIVE_ROUTE_CALLS += 1
     PREFILL_MIXED_EXPERT_M_CALLS += 1'''),
 ])
-

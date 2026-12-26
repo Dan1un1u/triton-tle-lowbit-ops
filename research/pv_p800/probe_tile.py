@@ -14,7 +14,7 @@ D = 128
 K = 640
 C = 160
 ARMS = ("fp_ready", "i8_ready", "i8_shuffle", "i8_cast_pack", "i8_restore",
-        "fp_shuffle", "qk_half", "qk_unit")
+        "fp_shuffle", "qk_half", "qk_unit", "fp_no_mass", "s8_no_mass")
 
 
 def panels(layer):
@@ -89,11 +89,11 @@ def main():
             call(mode, 1)
             out, c, r, s, _ = [a.cpu() for a in outputs]
             row = {}
-            if mode >= 6:
+            if mode in (6,7):
                 x = s if mode == 6 else r.transpose(1, 2).reshape(raw.shape)
                 row["dot"] = err(x, (raw/160000).half() if mode == 6 else raw)
             else:
-                fp = mode in (0, 5)
+                fp = mode in (0, 5, 8)
                 if not fp:
                     row["code"] = err(c, code)
                     row["code_span"] = [int(c.min()), int(c.max())]
@@ -102,7 +102,11 @@ def main():
                 if mode == 4:
                     ref /= 127.
                 row["dot"] = err(actual[:, :, :D], ref[:, :, :D])
-                row["mass"] = err(actual[:, :, D], ref[:, :, D])
+                if mode<8:
+                    row["mass"] = err(actual[:, :, D], ref[:, :, D])
+                else:
+                    # Physical bank stride stays 160, even with 128 logical columns.
+                    assert row["dot"]["l2"]<1.e-4
             print("CHECK", ARMS[mode], row)
             call(mode, args.repeats)
             stats = outputs[-1].cpu()
@@ -123,7 +127,7 @@ def main():
                 for _ in range(12):
                     call(mode, args.repeats)
                 torch.cuda.synchronize()
-        Path("tile_results.json").write_text(json.dumps(results, indent=2)+"\n")
+        Path("tile_results.json").write_text(json.dumps(results, indent=2, allow_nan=False)+"\n")
 
 
 if __name__ == "__main__":

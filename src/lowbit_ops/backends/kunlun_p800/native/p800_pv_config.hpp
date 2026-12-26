@@ -20,3 +20,10 @@
 #define PV_HEAD 0
 #define PV_ADAPTIVE 0
 #define PV_FUSED_GAIN 0
+#define PV_PEAK_MASS 4.0f
+#define PV_RECENT 0
+#define PV_RECENT_BIAS 8.0f
+#define PV_RECENT_MASK 0
+#define PV_PREP 0
+#define PV_INLINE_P 0
+#define PV_EARLY_RELEASE 0

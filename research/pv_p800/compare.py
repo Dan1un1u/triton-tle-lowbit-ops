@@ -109,7 +109,7 @@ def emitted(blob):
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--arm",nargs="+",choices=("native","raw","dot","linear","unscaled","permute","banks"),default=["native","dot","linear","unscaled"])
+    parser.add_argument("--arm",nargs="+",choices=("native","raw","dot","linear","unscaled","permute","banks","native_linear"),default=["native","native_linear","dot","linear","banks","unscaled"])
     parser.add_argument("--kind",nargs="+",default=["pv","qk"])
     parser.add_argument("--compile-only",action="store_true")
     args=parser.parse_args()
@@ -145,13 +145,13 @@ def main():
                 # Bigcore launch cannot execute CDNN intrinsics.
                 kwargs.update(is_sdnn=True,core_num=8)
             def invoke(output=out,arm=name,opts=kwargs,kernel=impl,shape=grid):
-                if arm=="native":
-                    return op(a,b,output,qk,clusters=n,cores=8)
+                if arm.startswith("native"):
+                    return op(a,b,output,qk|(2 if arm=="native_linear" else 0),clusters=n,cores=8)
                 return kernel[shape](a,b,output,qk,**opts)
             print("COMPARE", kind,name,flush=True)
             try:
                 report=rec["report"][name]={}
-                if name!="native":
+                if not name.startswith("native"):
                     comp=impl.warmup(a,b,out,qk,grid=grid,**kwargs)
                     md=comp.metadata
                     report["sdnn"]=bool(md.is_sdnn)
@@ -178,7 +178,7 @@ def main():
                     continue
                 invoke()
                 actual=out.cpu()
-                if name!="linear":
+                if name not in {"native_linear","linear"}:
                     actual=actual.transpose(2,3)
                 actual=actual.reshape_as(ref)
                 report.update(finite=int(torch.isfinite(actual).sum()),n=actual.numel(),

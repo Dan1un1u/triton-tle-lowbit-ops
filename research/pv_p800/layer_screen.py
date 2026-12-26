@@ -21,6 +21,12 @@ def row_sse(x):
 
 def assess(source, banks, coverage):
     state=torch.load(source,map_location="cpu",weights_only=True)
+    if "q" not in state:
+        frame=torch.load(Path("/input")/source.name.replace("state-","tail-layer-"),map_location="cpu",weights_only=True)
+        frame.update(state)
+        frame["output"]=frame["out"]
+        frame.setdefault("repair_plan",())
+        state=frame
     q,k,v,qs,ks=(state[n] for n in ("q","k","v","qs","ks"))
     assert q.dtype==k.dtype==torch.int8
     ctx=k.size(1)
@@ -123,7 +129,7 @@ def main():
     args=p.parse_args()
     torch.set_num_threads(4)
     result={}
-    for src in sorted(args.root.glob("tail-layer-*.pt")):
+    for src in sorted(list(args.root.glob("tail-layer-*.pt"))+list(args.root.glob("state-*.pt"))):
         index=int(src.stem.split("-")[-1])
         if index<96: continue
         rows=assess(src,args.banks,args.panels)

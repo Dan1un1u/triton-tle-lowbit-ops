@@ -1,0 +1,53 @@
+// Incremental passes for row-wise scaling. All data are in UniSRAM during
+// timing. These are serialized service costs on EW, NOT wall-clock savings.
+#include "anchored_p800_compact_causal_key512_p800_history_640_depth3.hpp"
+extern "C" __global__ void pv_rows(
+        _global_ptr_ const uint16_t* src, _global_ptr_ const uint16_t* steps,
+        _global_ptr_ uint16_t* maximum,_global_ptr_ uint16_t* denom,
+        _global_ptr_ uint16_t* output, _global_ptr_ unsigned long long* cycles,
+        int iters) {
+    if(core_id()) return;
+    const int bank_id=cluster_id();
+    constexpr int m=64, depth=640;
+    constexpr int input=0, coeff=128*1024, high=132*1024, total=136*1024, encoded=144*1024;
+    __builtin_xpu_uni_sram_cfg(1,1);
+    __builtin_xpu_xsignal_mode_cfg(1);
+    __builtin_xpu_csr_set_sync_group(-1);
+    dma_rect(load_engine,input,reinterpret_cast<uint64_t>(src+bank_id*m*depth),m*2,depth,1);
+    dma_rect(load_engine,coeff,reinterpret_cast<uint64_t>(steps+bank_id*m),m*2,1,1);
+    __builtin_xpu_xfence();
+    lock(vector_engine);
+    unsigned long long record[4]={};
+    for(int pass=0;pass<4;++pass) {
+        const auto start=get_clock64();
+        for(int it=0;it<iters;++it) {
+            if(pass<2) {
+                ew_shape(m,1,0);
+                __builtin_xpu_ew_cfg(1,0,0,1);
+                __builtin_xpu_ewcoeff_cfg_scalar(0.f,0.f,0.f,0);
+                void* dst=reinterpret_cast<void*>(pass?total:high);
+                __builtin_xpu_ssaux(dst,0);
+                __builtin_xpu_ew_cfg(depth,0,0,3);
+                if(pass==0) __builtin_xpu_ssreduce(dst,reinterpret_cast<void*>(input),4);
+                else __builtin_xpu_ssreduce(dst,reinterpret_cast<void*>(input),0);
+            } else if(pass==2) {
+                ew_shape(m,depth,depth);
+                __builtin_xpu_ew_cfg(1,0,0,1);
+                __builtin_xpu_ewcoeff_cfg_scalar(0.f,0.f,0.f,0);
+                __builtin_xpu_ewcoeff_cfg_vector(reinterpret_cast<void*>(coeff),nullptr,nullptr,1);
+                __builtin_xpu_dsmadd(reinterpret_cast<void*>(encoded),reinterpret_cast<void*>(input),
+                                     reinterpret_cast<void*>(input),0);
+            }
+            __builtin_xpu_xfence();
+        }
+        record[pass]=get_clock64()-start;
+    }
+    reset_ew_streams();
+    unlock(vector_engine);
+    dma_rect(store_engine,reinterpret_cast<uint64_t>(maximum+bank_id*m),high,m*2,1,1);
+    dma_rect(store_engine,reinterpret_cast<uint64_t>(denom+bank_id*m),total,m*2,1,1);
+    dma_rect(store_engine,reinterpret_cast<uint64_t>(output+bank_id*m*depth),encoded,m*2,depth,1);
+    __builtin_xpu_xfence();
+    LM2GM(record,cycles+bank_id*4,sizeof(record));
+    mfence_lm_gm();
+}

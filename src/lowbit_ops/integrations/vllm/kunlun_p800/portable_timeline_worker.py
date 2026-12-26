@@ -60,6 +60,55 @@ class PortableTimelineWorker(VocabGapMixin, TimelineMixin, ProfileAuditWorker):
     def read_p800_attention_metadata(self):
         return dict(self._decode_attention_metadata.counters)
 
+    def begin_route_layout_audit(self, mode, slot):
+        """Only for untimed checks. Observe the actual page order, never change it."""
+        assert mode in ("record", "compare_fast") and 0 <= slot < 4
+        if mode == "record" and slot == 0:
+            self._p800_layout_refs = {}
+        if mode == "compare_fast":
+            self._p800_logit_reference = self._p800_layout_refs[slot][1]
+        self._p800_audit_slot = slot
+        [[group]] = self.model_runner.attn_groups
+        builder = group.get_metadata_builder(0)
+        old = builder.build
+        pages = []
+        self._p800_page_trace = builder, old, pages
+
+        def watch(*args, **kwargs):
+            meta = old(*args, **kwargs)
+            if meta.num_prefill_tokens == 8192 or len(pages) == 4:
+                # The single active sequence needs one more page for its 127
+                # decode steps. All of those steps fit in the same page.
+                count = (int(meta.max_kv_len) + 127) // 128
+                pages.append(meta.block_tables[0, :count].cpu().tolist())
+            return meta
+
+        builder.build = watch
+        return self.set_p800_logit_audit(mode)
+
+    def finish_route_layout_audit(self):
+        import hashlib
+        import json
+
+        builder, old, pages = self._p800_page_trace
+        builder.build = old
+        self._p800_page_trace = None
+        slot = self._p800_audit_slot
+        assert [len(p) for p in pages] == [64, 128, 192, 256, 257]
+        order = pages[-1]
+        assert len(set(order)) == 257 and all(p == order[:len(p)] for p in pages)
+        key = hashlib.sha256(json.dumps(order, separators=(",", ":")).encode()).hexdigest()
+        record = self._p800_logit_mode == "record"
+        report = self.finish_p800_logit_audit()
+        if record:
+            self._p800_layout_refs[slot] = (key, self._p800_logit_reference)
+        else:
+            assert self._p800_layout_refs[slot][0] == key, (slot, key, "allocator period changed")
+            if slot == 3:
+                self._p800_layout_refs.clear()
+                self._p800_logit_reference = None
+        return dict(slot=slot, pages=len(order), page_order_sha256=key, logits=report)
+
     def set_p800_logit_audit(self, mode):
         assert mode in ("record", "compare_stock", "compare_fast", "disabled")
         self._p800_logit_mode = mode

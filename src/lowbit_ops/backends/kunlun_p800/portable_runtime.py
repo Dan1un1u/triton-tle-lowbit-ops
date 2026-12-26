@@ -384,7 +384,7 @@ def _prefill_page_ids(metadata, keys, capacity):
     return page_ids, False
 
 
-def _native_prefill(encoded, k_pages, v_pages, metadata, scale, target):
+def _native_prefill(encoded, k_pages, v_pages, metadata, scale, target, *, layer_name=None):
     global _PREFILL_COMPACT_CAPTURE_INDEX
 
     from band import build as build_banded
@@ -524,8 +524,12 @@ def _native_prefill(encoded, k_pages, v_pages, metadata, scale, target):
                     if index in _PREFILL_COMPACT_CAPTURE:
                         capture = index
                 active_pv = prepared_pv if certified_v_gain else None
+                from pv_features import recent_layer
+                refine_peak = recent_layer(layer_name,keys)
+                if refine_peak:
+                    _count(f"prefill_refined_peak_{keys}",n)
                 flags, plan = run_tail(q,k,values,qsteps,ksteps,target,capture_index=capture,
-                                       certified_v_gain=certified_v_gain,prepared_pv=active_pv)
+                                       certified_v_gain=certified_v_gain,prepared_pv=active_pv,refine_peak=refine_peak)
                 if active_pv is not None:
                     _count(f"prefill_direct_paged_v_{keys}",n)
                 if certified_v_gain:
@@ -795,7 +799,8 @@ def _attention(self, layer, query, key, value, kv_cache, attn_metadata, k_scale=
             keys_per_split=512, num_stages=1, output_dtype=output.dtype, out=target,
         )
     else:
-        _native_prefill(encoded, k_pages, v_pages, metadata, self.scale, target)
+        _native_prefill(encoded, k_pages, v_pages, metadata, self.scale, target,
+                        layer_name=getattr(layer,"layer_name",None))
         _count("prefill_native_int8_qk", n)
     if scale_head_major:
         _count("prefill_direct_scale_write", n)

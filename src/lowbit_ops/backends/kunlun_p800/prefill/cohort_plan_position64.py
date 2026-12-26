@@ -5,7 +5,9 @@ import os
 from pathlib import Path
 
 import torch
+from weakref import ref
 from launch_sdnn import SdnnKernel
+from pv_features import RECENT, RECENT_BIAS
 
 USE_VISIBLE_PREFIX = False
 USE_VECTOR_BUCKETS = False
@@ -159,7 +161,7 @@ def _immutable_indices(device, stream, ctx, nq, count, visible, columns):
     return selector,positions
 
 
-def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=False,compact_plan=False,relative_positions=False):
+def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=False,compact_plan=False,relative_positions=False,refine_peak=True):
     device=q.device
     vector_buckets = USE_VECTOR_BUCKETS and compact_plan
     program,lut=calibration_resources(device)
@@ -220,6 +222,9 @@ def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=F
 
     def calibrate():
         program(source_q,source_s,sample_k,sample_ks,lut,maxima,masses,*extra,clusters=clusters,cores=8)
+        if RECENT and compact_plan and refine_peak:
+            from pv_recent import refine
+            refine(source_q,k,source_s,ks,maxima,RECENT,RECENT_BIAS,token_major=direct_query)
         if use_pipeline:
             PIPELINED_CALIBRATION_CALLS[context] = PIPELINED_CALIBRATION_CALLS.get(context, 0) + 1
         if direct_query:
@@ -256,7 +261,8 @@ def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=F
                 indices,inverse,centers,flags=make_compact_plan(maxima,masses,offsets,ranks)
         else:
             indices,inverse,centers,flags=make_region_plan(maxima,masses,offsets,ranks,bank_bits,use_headroom=with_positions)
-        compute.forward = indices
+        # Avoid retaining Q, KV and the inverse map until cyclic GC.
+        owner().forward = indices
         query_indices = gather_index.index_select(0,indices) if direct_query else indices
         result = (
             source_q.index_select(0,query_indices),source_s.index_select(0,indices),
@@ -264,5 +270,6 @@ def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=F
         )
         return (*result, positions.index_select(0,indices)) if with_positions else result
 
+    owner = ref(compute)
     compute.calibrate = calibrate
     return compute, maxima, masses

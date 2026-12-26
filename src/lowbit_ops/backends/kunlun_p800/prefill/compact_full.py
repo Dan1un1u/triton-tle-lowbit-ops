@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 
 import torch
+from weakref import ref
 import triton
 import triton.language as tl
 
@@ -173,7 +174,7 @@ def _certified_v_steps(device):
     return torch.full((4,),16.,device=device,dtype=torch.float16)
 
 
-def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gain=False,prepared_pv=None,*,on_k_reuse=None):
+def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gain=False,prepared_pv=None,*,on_k_reuse=None,refine_peak=None):
     assert q.shape==(32,8192,128) and k.size(1) in (8192,16384,24576,32768)
     ctx=k.size(1)
     tile=key_tile(ctx)
@@ -186,8 +187,11 @@ def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gai
     stages=512
     relative_positions = symbol in ("p800_compact_writeback_relative_mask","p800_compact_writeback_bank_anchor")
     split_mass = relative_positions or symbol in ("p800_compact_split_mass", "p800_compact_writeback_overlap")
+    if refine_peak is None:
+        from pv_features import RECENT_MASK
+        refine_peak = not RECENT_MASK and k.size(1)>8192
     prepare,_,_=prepare_cohort(q,k,v,qs,ks,subgroup=True,with_positions=True,sample_only=True,
-                              compact_plan=split_mass,relative_positions=relative_positions)
+                              compact_plan=split_mass,relative_positions=relative_positions,refine_peak=refine_peak)
     _,lut=calibration_resources(q.device)
     use_exp_preset = (LONG_EXP_PRESET and ctx in (24576, 32768)
                       and symbol == "p800_compact_writeback_overlap")
@@ -376,12 +380,16 @@ def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gai
 
     def run(prepare=False):
         args=ready(prepare)
-        run.shift_reference=(args[2],args[3])
-        run.compact_factor=gain_table
+        # The executor owns its stages, which in turn own the scratch
+        # tensors. Do not keep it alive through its own closure.
+        runner = owner()
+        runner.shift_reference=(args[2],args[3])
+        runner.compact_factor=gain_table
         matrices(args)
         ranges(args)
         contiguous_torch(args)
 
+    owner = ref(run)
     run.stages=(ready,matrices,ranges,reorder,contiguous_torch)
     run.fast_tasks=flags
     run.upper=upper

@@ -77,7 +77,7 @@ BANK_ANCHOR_CONTEXTS = ()
 STRIDED_REPAIR_CONTEXTS = ()
 
 
-def run_tail(q, k, v, qs, ks, out, capture_index=None, certified_v_gain=False, prepared_pv=None):
+def run_tail(q, k, v, qs, ks, out, capture_index=None, certified_v_gain=False, prepared_pv=None, *, refine_peak=None):
     guard = torch.empty((q.size(1) // WINDOW, q.size(0)), device=q.device, dtype=torch.int32)
     context = k.size(1)
     if USE_SPLIT_WRITEBACK and context in OVERLAP_WRITEBACK_CONTEXTS:
@@ -90,7 +90,7 @@ def run_tail(q, k, v, qs, ks, out, capture_index=None, certified_v_gain=False, p
     else:
         symbol = SPLIT_SYMBOL if USE_SPLIT_WRITEBACK else SYMBOL
     compute = build_compact(q, k, v, qs, ks, out, guard, symbol, certified_v_gain=certified_v_gain,
-                            prepared_pv=prepared_pv)
+                            prepared_pv=prepared_pv, refine_peak=refine_peak)
     compute()
     flags = guard.cpu()
     if os.environ.get("FLAGOS_P800_PREFILL_REPAIR_FAST_PLAN") == "1":

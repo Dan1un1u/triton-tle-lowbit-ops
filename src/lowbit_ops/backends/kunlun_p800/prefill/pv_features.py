@@ -16,3 +16,24 @@ P_GAIN = float(_settings.get("PV_GAIN", "1024").rstrip("f"))
 V_GAIN = float(_settings.get("V_GAIN", "32").rstrip("f"))
 ADAPTIVE = int(_settings.get("PV_ADAPTIVE","0")) == 1
 FUSED_GAIN = int(_settings.get("PV_FUSED_GAIN","0")) == 1
+PEAK_MASS = float(_settings.get("PV_PEAK_MASS", "4.").rstrip("f"))
+RECENT = int(_settings.get("PV_RECENT","0"))
+RECENT_BIAS = float(_settings.get("PV_RECENT_BIAS","8.").rstrip("f"))
+RECENT_MASK = int(_settings.get("PV_RECENT_MASK","0"))
+
+
+def recent_layer(name,ctx):
+    if not RECENT or ctx == 8192:
+        return False
+    if not RECENT_MASK:
+        return True
+    # In a stand-alone replay, the caller supplies an explicit model layer.
+    if isinstance(name,int):
+        idx=name
+    else:
+        match=re.search(r"(?:^|\.)layers\.(\d+)(?:\.|$)",name or "")
+        if not match:
+            raise ValueError(f"Missing model layer for peak calibration: {name!r}")
+        idx=int(match[1])
+    assert 0<=idx<48
+    return bool((RECENT_MASK>>idx)&1)

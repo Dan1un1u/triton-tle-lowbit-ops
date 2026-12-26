@@ -338,7 +338,8 @@ def main():
     norm_modes = dict.fromkeys(norm_schedules, (True, True))
     report["prefill_norm_residual_pipeline"] = norm_schedules
     policies = dict.fromkeys(norm_modes, (64, 192, False, 0))
-    masses=dict.fromkeys(policies, 4.)
+    from pv_features import PEAK_MASS
+    masses=dict.fromkeys(policies, PEAK_MASS)
     arms = {name:dict(short_keys=cfg[0],history_keys=cfg[1],compensate=cfg[2],
                       vector_buckets=True, contiguous_guard=True, grouped_range=True,
                       overlap_writeback=active,peak_mass=masses[name],
@@ -405,7 +406,7 @@ def main():
         assert all(windows[context] >= calls for context, calls in repair_calls.items())
         row["prefill_repair_copy"] = {"block": block, "calls": repair_calls, "windows": windows}
         (meta_calls,) = rpc(engine, "read_p800_prefill_repair_meta")
-        assert bool(meta_calls) == pack_meta[name], (name, meta_calls)
+        assert meta_calls == (sum(repair_calls.values()) if pack_meta[name] else 0), (name, meta_calls)
         row["prefill_repair_meta_calls"] = meta_calls
         (plan_calls,) = rpc(engine, "read_p800_prefill_fast_repair_plan")
         assert plan_calls == (192 if fast_plan[name] else 0), (name, plan_calls)
@@ -634,6 +635,13 @@ def main():
             assert norm_calls == 380, (mode, norm_calls)
             row["scheduled_norm_calls"] = norm_calls
             dispatch = row["audit"]["portable_prefill_dispatch"]
+            from pv_features import RECENT, RECENT_MASK
+            expected = (RECENT_MASK.bit_count() if RECENT_MASK else 48) if RECENT else 0
+            row["refined_layers"] = {}
+            for ctx in (16384, 24576, 32768):
+                actual = dispatch.get(f"prefill_refined_peak_{ctx}",0)
+                assert actual == expected, (ctx, actual, expected)
+                row["refined_layers"][ctx] = actual
             fused_audit = {}
             for ctx in (24576, 32768):
                 calls = dispatch.get(f"prefill_fused_kv_pages_{ctx}", 0)
@@ -709,20 +717,33 @@ def main():
         report["bounded_route_cases"] = route_cases
         print("P800_QSCALE_BOTH_WARMUPS_DONE", route_cases, flush=True)
 
-        assert rpc(engine, "set_p800_logit_audit", "record") == [0]
-        projection_sample("stock", 0)
-        (fingerprint,) = rpc(engine, "finish_p800_logit_audit")
-        assert fingerprint["rows"] == 128
-        report["decode_logits"] = fingerprint
-
-        assert rpc(engine, "set_p800_logit_audit", "compare_fast") == [0]
-        verification = projection_sample("candidate", 0, verify_routes=True)
+        # With 260 physical pages this allocator cycles through four orders.
+        # The physical reduction changes floating-point summation order. Compare
+        # every order before timing, with no remap and no outcome-based retries.
+        refs, checks = [], []
+        for slot in range(4):
+            assert rpc(engine, "begin_route_layout_audit", "record", slot) == [0]
+            projection_sample("stock", 0)
+            (ref,) = rpc(engine, "finish_route_layout_audit")
+            assert ref["logits"]["rows"] == 128
+            refs.append(ref)
+        assert len({r["page_order_sha256"] for r in refs}) == 4, refs
+        for slot in range(4):
+            assert rpc(engine, "begin_route_layout_audit", "compare_fast", slot) == [0]
+            verification = projection_sample("candidate", 0, verify_routes=True)
+            (check,) = rpc(engine, "finish_route_layout_audit")
+            assert check["page_order_sha256"] == refs[slot]["page_order_sha256"], check
+            delta = check["logits"]
+            assert delta["rows"] == 128 and delta["different_logit_rows"] == 0, delta
+            assert delta["different_argmax_rows"] == [] and delta["max_relative_l2"] == 0, delta
+            check["routes"] = verification["bounded_routes"]
+            checks.append(check)
+            print("P800_PREFILL_PROJECTION_CHECK", slot, check, flush=True)
+        report["decode_logits"] = refs[0]["logits"]
         report["sram_norm_logit_audit_calls"] = verification["sram_norm_calls"]
         report["bounded_route_model_audit"] = verification["bounded_routes"]
-        (delta,) = rpc(engine, "finish_p800_logit_audit")
-        assert delta["rows"] == 128 and delta["different_logit_rows"] == 0, delta
-        report["projection_logits"] = delta
-        print("P800_PREFILL_PROJECTION_CHECK", report["sram_norm_logit_audit_calls"], delta, flush=True)
+        report["projection_logits"] = checks[0]["logits"]
+        report["layout_proof"] = dict(stock=refs, candidate=checks)
         assert rpc(engine, "set_p800_logit_audit", "disabled") == [0]
 
         for index in range(args.repeats):

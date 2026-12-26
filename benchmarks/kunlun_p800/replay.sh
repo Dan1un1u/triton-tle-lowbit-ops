@@ -39,7 +39,9 @@ case "$mode" in
         repeats=1
         tag=split-decode-route-scope-profile
         arm=portable
-        if [[ -e "$run" ]]; then
+        # A K640 experiment must be prepared, built and tail-checked before
+        # tracing. Keep instrumented and timed directories disjoint.
+        if [[ -e "$run" && ( ! -f "$run/k640-build.json" || -n "$(find "$run/results" -type f -print -quit)" || -f "$run/profile-only" ) ]]; then
             printf '%s\n' 'Use a new run directory for profiler instrumentation.' >&2
             exit 2
         fi
@@ -57,7 +59,12 @@ cd "$run"
 if [[ "$mode" == custom || "$mode" == profile ]]; then
     python3 "$here/check_attention.py" before-model
 fi
-if [[ "$mode" == profile ]]; then python3 apply_scope_profile.py; fi
+if [[ "$mode" == profile ]]; then
+    touch profile-only
+    python3 apply_scope_profile.py
+else
+    test ! -e profile-only
+fi
 test ! -e "results/$tag.json"
 rc=0
 bash "$here/run_arm.sh" "$PWD" "$arm" "$tag" "$repeats" "$mode" 2>&1 | tee "$tag.log" || rc=$?

@@ -56,8 +56,11 @@ def generate(work, arm, ref, shards, limit):
         source = (work / "model_timeline.py").read_text()
         pos = source.index('        report["warmup"] = [projection_sample("stock", 0')
         # Repair metadata is generated only when there are flagged rows.
-        source = modify(source[:pos], "assert bool(meta_calls) == pack_meta[name],",
-                        "assert meta_calls == (sum(repair_calls.values()) if pack_meta[name] else 0),")
+        source=source[:pos]
+        expected="assert meta_calls == (sum(repair_calls.values()) if pack_meta[name] else 0),"
+        if expected not in source:  # Unmodified frozen replay only.
+            source=modify(source, "assert bool(meta_calls) == pack_meta[name],",expected)
+        assert source.count(expected)==1
         source += '''
         from natural_run import run
         # Preserve the staged stock -> projection -> paired-gate warm-up.

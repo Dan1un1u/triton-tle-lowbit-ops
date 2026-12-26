@@ -66,6 +66,18 @@ def fixed(path):
         summary=read(path/"device-route-verified-summary.json")
         if (path/"k640-build.json").exists():
             sha=read(path/"k640-build.json")["binary"]
+        if "layout_proof" in x or "layout_proof" in summary:
+            layouts = x["layout_proof"]
+            assert layouts == summary["layout_proof"]
+            controls, checks = layouts["stock"], layouts["candidate"]
+            assert len(controls)==len(checks)==len({r["page_order_sha256"] for r in controls})==4
+            for i,(a,b) in enumerate(zip(controls,checks)):
+                assert a["pages"]==b["pages"]==257 and a["slot"]==b["slot"]==i
+                assert a["page_order_sha256"]==b["page_order_sha256"] and len(b["page_order_sha256"])==64
+                assert a["logits"]["rows"]==128 and len(a["logits"]["full_logits_sha256"])==64
+                assert b["routes"]==dict(calls=192,checks=192)
+                assert b["logits"]==dict(rows=128,max_relative_l2=0,different_logit_rows=0,different_argmax_rows=[])
+            result["layout_proof"]=layouts
         assert len(samples)==18 and Counter(i["projection_arm"] for i in samples)=={"stock":9,"candidate":9}
         for row in samples:
             validate_history(row,sha)
@@ -150,7 +162,7 @@ def delta(base,trial,seed=800,rounds=5000):
                 paired_ci95=[percentile(z,.025),percentile(z,.975)],
                 wins=sum(t.count(1) for t in signs.values()),losses=sum(t.count(-1) for t in signs.values()),
                 speed_ratio_of_sums=speed,
-                exact_sequences=sum(a["output_sha256"]==b["output_sha256"] for a,b in zip(base,trial)))
+                exact_sequences=sum(a["output_token_sha256"]==b["output_token_sha256"] for a,b in zip(base,trial)))
 
 
 def assemble(kind,specs):
