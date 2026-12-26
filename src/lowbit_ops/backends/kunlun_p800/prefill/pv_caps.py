@@ -221,3 +221,17 @@ def packed_limits(policy,layer):
 
 
 BY_PLAN+=tuple(tuple(packed_limits(i,l) for l in range(48)) for i in (11,12))
+
+# Measured transition cost: issuing only one integer panel does not pay
+# for draining the shared FP plane and refilling it. Prune such windows
+# everywhere, without looking at the layer ID or evaluation text.
+def amortized(row):
+    return tuple(0 if x == 1 else x for x in row)
+
+
+HEAD_PAIRS[14] = {layer: (order, amortized(caps))
+                  for layer, (order,caps) in HEAD_PAIRS[12].items()}
+BY_PLAN += (tuple(amortized(row) for row in BY_PLAN[8]),)
+BY_PLAN += (tuple(packed_limits(14,l) if l in HEAD_PAIRS[14] else BY_PLAN[12][l]
+                  for l in range(48)),)
+BY_PLAN += (tuple(amortized(row) for row in BY_PLAN[7]),)

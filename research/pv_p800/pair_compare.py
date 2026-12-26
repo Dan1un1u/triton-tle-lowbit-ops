@@ -61,7 +61,8 @@ def compare(folder,i,kernel,time_all):
         assert torch.equal(idx.sort().values,torch.arange(262144))
         layout[tag]=x[2].cpu().flatten()[idx]
         policy=layer_budget(layer)
-        budgets=([0]*4,[min(8,f) for f in BY_PLAN[8][layer]]) if tag=="flat" else ([1<<20]*4,policy)
+        baseline=BY_PLAN[12 if POLICY==14 else 8]
+        budgets=([0]*4,[min(8,f) for f in baseline[layer]]) if tag=="flat" else ([1<<20]*4,policy)
         for mode,budget in zip(("fp","int"),budgets):
             label=tag+"_"+mode
             code=torch.tensor(budget,dtype=control.dtype,device=q.device)

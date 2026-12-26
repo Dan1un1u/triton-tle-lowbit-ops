@@ -64,7 +64,7 @@ GROUPED = bool(int(_settings.get("PV_GROUPED","0")))
 
 
 def pairing(name,ctx):
-    if not GROUPED or POLICY not in (11,12) or ctx not in (24576,32768):
+    if not GROUPED or POLICY not in (11,12,14) or ctx not in (24576,32768):
         return None
     from pv_caps import HEAD_PAIRS
     plan=HEAD_PAIRS[POLICY].get(layer_number(name))

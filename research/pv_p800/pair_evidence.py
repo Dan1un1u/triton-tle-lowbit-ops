@@ -16,7 +16,7 @@ def time_ms(row):
 def pairing(path,scheduled=True):
     report=read(path)
     rows=report["rows"]
-    assert report["policy"] in (11,12)
+    assert report["policy"] in (11,12,14)
     expect=(42 if report["policy"]==11 else 20) if scheduled else 96
     assert len(rows)==expect
     assert {int(j)-48 for j in rows if int(j)>=144}=={int(j) for j in rows if int(j)<144}
