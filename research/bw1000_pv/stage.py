@@ -1,7 +1,9 @@
 """Check four-arm Qwen3-30B natural runs and calculate paired 32K results."""
 
 import argparse
+import hashlib
 import json
+import math
 from pathlib import Path
 
 ARMS = ("bf16", "native", "frozen", "pv")
@@ -11,7 +13,10 @@ N = 20000
 
 
 def verify(run):
-    assert run["complete"] and run["natural"]
+    assert __debug__ and run["complete"] and run["natural"]
+    assert (run["input_tokens"], run["output_tokens"]) == (32768, 128)
+    assert run["case_set"] == "5e4aae417ac07b5e6039e8bf8ace708cf924fc9ec99dc4cb2608a4e0eec36714"
+    assert run["arm"] in ARMS and len(set(run["shards"])) == len(run["shards"])
     assert run["sampling"] == dict(temperature=0.0, min_tokens=0, max_tokens=128, ignore_eos=True)
     assert run["graph_mode"] == "FULL_DECODE_ONLY" and (run["pages"], run["chunk"]) == (520, 8192)
     assert run["dispatch"]["visible_devices"] == 1
@@ -22,13 +27,26 @@ def verify(run):
         assert run["dispatch"]["quant_methods"]["CompressedTensorsW8A8Int8MarlinMoEMethod"] == 48
     if arm in ("pv", "frozen"):
         assert run["capture"]["packed_k_decode"] == 48
+    if arm == "pv":
+        assert set(run["coverage"]) == {"8192", "16384", "24576", "32768"}
+        assert not run["coverage"]["8192"]
+        for layer_map in run["coverage"].values():
+            assert all(
+                str(int(l)) == l and 0 <= int(l) < 48 and 128 <= w <= 2048 and not w % 128
+                for l, w in layer_map.items()
+            )
     assert len(run["samples"]) == len(run["shards"]) * 64
     assert run["warmup"]
     for x in run["warmup"] + run["samples"]:
         a = x["audit"]
         assert a["graph_replays"] == 127 and a["frozen_output_steps"] == 0
-        assert [v for v in a["scheduled_items"] if v > 1] == [8192] * 4
+        assert [v for v in a["scheduled_items"] if v] == [8192] * 4 + [1] * 127
         if arm in ("pv", "frozen"):
+            assert (
+                a["feature_dispatch"]["matrix_key_pages"]
+                == a["feature_dispatch"]["matrix_value_pages"]
+                == 192
+            )
             assert a["attention_kv_lengths"] == {str(k * 8192): 48 for k in range(1, 5)}
             if arm == "frozen":
                 assert a["feature_dispatch"]["wave_fragment_schedule"] == 48
@@ -65,9 +83,36 @@ def pair(paths):
                 solution=run.get("solution"),
                 graph=run.get("aiter_graph"),
                 policy=run.get("policy"),
+                trace_digest=hashlib.sha256(file.read_bytes()).hexdigest(),
+                cases=run["case_set"],
+                graph_mode=run["graph_mode"],
+                sampling=run["sampling"],
+                lengths=(run["input_tokens"], run["chunk"], run["output_tokens"]),
+                control=run["dispatch"]["quant_methods"],
+                capture={
+                    k: run.get("capture", {}).get(k)
+                    for k in ("packed_k_decode", "matrix_key_decode", "matrix_value_decode")
+                },
+                aiter_prefill=run.get("aiter_prefill"),
+                graphs=sum(x["audit"]["graph_replays"] for x in run["samples"]),
+                forced_tokens=sum(x["audit"]["frozen_output_steps"] for x in run["samples"]),
+                stage=run.get("stage"),
+                coverage=run.get("coverage"),
+                dispatches=sum((x["audit"].get("pv") or {}).get("calls", 0) for x in run["samples"]),
+                rescued_waves=sum(
+                    (x["audit"].get("pv") or {}).get("rescue_waves", 0) for x in run["samples"]
+                ),
+                max_rescued_waves=max(
+                    (x["audit"].get("pv") or {}).get("rescue_waves", 0) for x in run["samples"]
+                ),
+                n_warmup=len(run["warmup"]),
             )
         )
-        for x in run["samples"]:
+        for pos, x in enumerate(run["samples"]):
+            assert (x["shard"], x["index"]) == (run["shards"][pos // 64], pos % 64)
+            assert len(x["input_hash"]) == len(x["output_hash"]) == 64
+            assert 0 <= x["score"]["response_tokens"] <= 128
+            assert all(math.isfinite(x[k]) and x[k] > 0 for k in TIMES)
             slot = (x["shard"], x["index"])
             meta = dict(
                 domain=x["domain"],
@@ -81,6 +126,7 @@ def pair(paths):
             assert entry["meta"] == meta and arm not in entry["values"]
             entry["values"][arm] = dict(
                 output_hash=x["output_hash"],
+                rescued_waves=(x["audit"].get("pv") or {}).get("rescue_waves", 0),
                 **{k: x[k] for k in TIMES},
                 **{k: v for k, v in x["score"].items() if k != "answer_sha"},
             )
@@ -88,7 +134,7 @@ def pair(paths):
     assert len(rows) == len(ordered) == len({r["meta"]["input_hash"] for r in ordered})
     assert len({x["meta"]["cases"] for x in ordered}) == 1
     assert all(set(x["values"]) == set(ARMS) for x in ordered)
-    assert len({(x["binary"], x["policy"]) for x in receipt if x["arm"] == "pv"}) == 1
+    assert len({(x["binary"], x["stage"], x["policy"]) for x in receipt if x["arm"] == "pv"}) == 1
     return dict(receipts=receipt, rows=ordered)
 
 
@@ -154,6 +200,9 @@ def analyze(data):
                 ci=interval(x[idx].sum(1) / y[idx].sum(1)),
                 wins=int((x > y).sum()),
             )
+        pair["identical_full_128"] = sum(
+            r["values"][a]["output_hash"] == r["values"][b]["output_hash"] for r in rows
+        )
         diff = vec(a, "correct") - vec(b, "correct")
         for d, idx in boot.items():
             delta = diff if d == "all" else diff[dom == d]
@@ -162,6 +211,11 @@ def analyze(data):
                 ci=interval(diff[idx].mean(1)),
                 won=int((delta > 0).sum()),
                 lost=int((delta < 0).sum()),
+            )
+            wins, losses = int((delta > 0).sum()), int((delta < 0).sum())
+            m = wins + losses
+            pair["quality"][d]["mcnemar_exact_p"] = min(
+                1.0, 2 * sum(math.comb(m, i) for i in range(min(wins, losses) + 1)) / (2**m)
             )
             if d != "all":
                 k = "fields" if d == "lookup" else "token_f1"
@@ -180,6 +234,10 @@ if __name__ == "__main__":
     parser.add_argument("out", type=Path)
     parser.add_argument("inputs", type=Path, nargs="+")
     a = parser.parse_args()
+    if not __debug__:
+        raise RuntimeError("Enable Python assertions")
+    if a.out.exists():
+        raise FileExistsError(a.out)
     if a.action == "pair":
         payload = pair(a.inputs)
         a.out.write_text(json.dumps(payload, separators=(",", ":")) + "\n")

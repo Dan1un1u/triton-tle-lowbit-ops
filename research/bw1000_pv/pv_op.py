@@ -24,7 +24,15 @@ class Candidate:
     def prepare(self, query):
         f = self.f
         return pack(
-            query, f.key, f.val, f.table, f.length, f.keys, self.tail, fit(f.val, f.table), self.variant
+            query,
+            f.key,
+            f.val,
+            f.table,
+            f.length,
+            f.keys,
+            self.tail,
+            fit(f.val, f.table, self.variant),
+            self.variant,
         )
 
     def main(self):
@@ -85,7 +93,7 @@ def screen(f, native, variants, tail, rounds, extras=False):
                 eq = [torch.equal(a, b) for a, b in zip(objects[465].prepared, c.prepared, strict=True)]
                 report[var]["staged_equal"] = eq
                 assert all(eq), (var, eq)
-    methods["fit"] = lambda: fit(f.val, f.table)
+    methods["fit"] = lambda: fit(f.val, f.table, c.variant)
     methods["fit_pack"] = lambda: c.prepare(f.q8)[2:]
     timing, _ = paired(methods, burst=2, rounds=rounds)
     print("timings", f.layer, f.keys, tail, f.dtype, timing["median_us"], flush=True)
@@ -106,6 +114,8 @@ def run():
     a = p.parse_args()
     if any(v >= 9000 for v in a.variants):
         raise ValueError("Diagnostics are never inference candidates")
+    if a.verify and set(a.variants) & set(range(559, 569)):
+        raise ValueError("Clock probes and unverified exponent variants")
     if a.verify and set(a.variants) & (set(range(494, 558)) - {543, 547, 551, 555}):
         raise ValueError(
             "Numerical probes only. Use the guarded production implementation for verification."

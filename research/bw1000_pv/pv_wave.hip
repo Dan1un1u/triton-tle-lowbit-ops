@@ -222,6 +222,41 @@ __device__ __forceinline__ F2 bit_exp(F2 z,F2 scale) {
     return F2{__int_as_float(int(bits.x)),__int_as_float(int(bits.y))};
 }
 
+// Research alternative: cancel the first Fourier harmonic of the linear
+// mantissa approximation, or recover a centered quadratic with packed FMAs.
+// Only used inside the guarded region. Edges keep real FP32 exp2.
+template<int Approach>
+__device__ __forceinline__ F2 improved_exp(F2 z,F2 scale) {
+    F2 s=scale*0x1p-8f;
+    constexpr float magic=2147483520.f;
+    if constexpr(Approach<=2) {
+        constexpr float b=(126.9424673f-16.f)/256.f;
+        constexpr float a=Approach==1?0.5f:-0.5f;
+        constexpr float factor=Approach==1?0.35355339059f:0.70710678119f;
+        F2 c={b,b}, d={b+a/256.f,b+a/256.f},u,w;
+        asm("v_pk_fma_f32 %0, %1, %2, %3 clamp":"=v"(u):"v"(z),"v"(s),"v"(c));
+        asm("v_pk_fma_f32 %0, %1, %2, %3 clamp":"=v"(w):"v"(z),"v"(s),"v"(d));
+        F2 x=u*magic,y=w*magic;
+        F2 e={__int_as_float(int(x.x)),__int_as_float(int(x.y))};
+        F2 f={__int_as_float(int(y.x)),__int_as_float(int(y.y))};
+        return __builtin_elementwise_fma(f,F2{factor,factor},e*0.5f);
+    } else {
+        constexpr float b=(126.5f-16.f)/256.f;
+        F2 c={b,b},u;
+        asm("v_pk_fma_f32 %0, %1, %2, %3 clamp":"=v"(u):"v"(z),"v"(s),"v"(c));
+        F2 d=(u+49152.f)-49152.f;
+        F2 r=u-d;
+        F2 y;
+        constexpr float curve=Approach==3?0.33976813f:0.34314575f;
+        constexpr float off=(0.5f-curve*0.25f)/256.f;
+        F2 bias={off,off};
+        F2 intercept=__builtin_elementwise_fma(r,r*(curve*256.f),bias+c);
+        asm("v_pk_fma_f32 %0, %1, %2, %3 clamp":"=v"(y):"v"(z),"v"(s),"v"(intercept));
+        F2 bits=y*magic;
+        return F2{__int_as_float(int(bits.x)),__int_as_float(int(bits.y))};
+    }
+}
+
 __device__ __forceinline__ uint32_t low_four(const float *x, float inv) {
     // The FP32 ulp at 1.5*2^23 equals one. One FMA does round-to-even
     // and a byte permute concatenates the low bytes without integer converts.
@@ -234,8 +269,10 @@ __device__ __forceinline__ uint32_t low_four(const float *x, float inv) {
     return __builtin_amdgcn_perm(b,a,0x05040100);
 }
 
+template<int Shift=0>
 __device__ __forceinline__ uint32_t pack_fused(const float *p,float scale) {
-    F2 s={scale,scale}, bias={12582912.f,12582912.f};
+    constexpr float zero=12582912.f-Shift;
+    F2 s={scale,scale}, bias={zero,zero};
     F2 v0 = {p[0],p[1]},v1 = {p[2],p[3]};
     F2 a=__builtin_elementwise_fma(v0,s,bias);
     F2 b=__builtin_elementwise_fma(v1,s,bias);
@@ -328,7 +365,9 @@ __device__ __forceinline__ void consume(
     const QA (&q)[X][4], const float* qs, const Word* k, const float* ks, const Word* v,
     int row, int lane, int offset, int history, float (&mass)[X], float (&acc)[X][8][4],
     F4* cached=nullptr,Word* scratch=nullptr,uint32_t* stamp=nullptr,
-    Vec* next_k=nullptr,const Vec* src_k=nullptr,int n=0, float* correction=nullptr) {
+    Vec* next_k=nullptr,const Vec* src_k=nullptr,int n=0, float* correction=nullptr,const int* seed=nullptr) {
+    constexpr bool wide=(Path & (1<<22))!=0;
+    static_assert(!wide || (!Edge && T==128 && (Flags&512) && (Flags&256) && !(Tune&4096)));
     constexpr int Tiles=T/16;
     constexpr bool raw=(Flags&16)!=0;
     constexpr bool fixed=(Flags&32)!=0 || (Path&16)!=0;
@@ -480,7 +519,11 @@ __device__ __forceinline__ void consume(
                         z=__builtin_elementwise_fma(biasdot,gain,correction);
                     } else z=ints*F2{scales[j],scales[j+1]};
                     F2 arg=__builtin_elementwise_fma(z,mul,neg);
-                    if constexpr((Path>>17)&3) {
+                    if constexpr((Path>>19)&7) {
+                        F2 ex=improved_exp<(Path>>19)&7>(z,mul);
+                        p[j]=ex.x;
+                        p[j+1]=ex.y;
+                    } else if constexpr((Path>>17)&3) {
                         F2 ex=bit_exp<(Path>>17)&3>(z,mul);
                         p[j]=ex.x;
                         p[j+1]=ex.y;
@@ -604,7 +647,7 @@ __device__ __forceinline__ void consume(
             float far=__shfl_xor(local,32,64);
             asm("v_max3_f32 %0, %1, %2, %3":"=v"(a):"v"(local),"v"(far),"v"(1.e-28f));
         } else a=fmaxf(maximum(peak[x]),1e-28f);
-        const float levels=Edge?1024.f:127.f;
+        const float levels=Edge?1024.f:(wide?255.f:127.f);
         step[x]=a*(1.0f/levels);
         if constexpr(defer) {
             // A signed, per-128-position orientation is applied to staged V.
@@ -623,7 +666,7 @@ __device__ __forceinline__ void consume(
                 if constexpr(Tune&4096)
                     left[x][u]=fragment<QA>({pack_scalar(weights[x][u*2],inv),pack_scalar(weights[x][u*2+1],inv)});
                 else if constexpr(fast)
-                    left[x][u]=fragment<QA>({pack_fused(weights[x][u*2],inv),pack_fused(weights[x][u*2+1],inv)});
+                    left[x][u]=fragment<QA>({pack_fused<wide?128:0>(weights[x][u*2],inv),pack_fused<wide?128:0>(weights[x][u*2+1],inv)});
                 else left[x][u]=fragment<QA>({low_four(weights[x][u*2],inv),low_four(weights[x][u*2+1],inv)});
             }
         }
@@ -648,6 +691,18 @@ __device__ __forceinline__ void consume(
         if constexpr(k_phase==6) if(group_col==2) issue_k();
         if constexpr(ks_phase>=5) if(group_col==ks_phase-4) issue_s();
         C dot[X][2];
+        CI init[2];
+        if constexpr(wide) {
+            // S_8 = round(255 * P / max(P)) - 128.  Seed the first signed
+            // MMAC with 128 * sum(V). No extra multiply in the query loop.
+            // After ANY partial K the coefficients of V are either unsigned
+            // probabilities or 128.  128*255*127=4145280 < 2^22.
+            #pragma unroll
+            for(int j=0;j<2;++j) {
+                const int* ptr=seed+offset+group_col*32+j*16+group*4;
+                __builtin_memcpy(init[j].x,__builtin_assume_aligned(ptr,16),16);
+            }
+        }
         #pragma unroll
         for(int x=0;x<X;++x) {
             if constexpr(raw) {
@@ -656,6 +711,9 @@ __device__ __forceinline__ void consume(
                     dot[x][0].x[j]=__float_as_int(acc[x][group_col*2][j]);
                     dot[x][1].x[j]=__float_as_int(acc[x][group_col*2+1][j]);
                 }
+            } else if constexpr(wide) {
+                dot[x][0]=init[0];
+                dot[x][1]=init[1];
             } else {
                 du_fill_fragment(dot[x][0],shift?bias:0);
                 du_fill_fragment(dot[x][1],shift?bias:0);
@@ -733,6 +791,8 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     const Word* k=a.k+head*n*16;
     const float* ks=a.ks+head*n;
     const Word* v=a.v+head*n*16;
+    const int* seed=nullptr;
+    if constexpr(Path&(1<<22)) seed=reinterpret_cast<const int*>(a.v+4*n*16)+head*n;
     const int stop=history+(first/(8*128)+1)*128-a.tail;
     const int edge0=history+128-a.tail;
     const Word* edge=a.edge+head*(256+n-edge0)*32;
@@ -838,7 +898,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             if constexpr(schedule) __builtin_amdgcn_sched_barrier(0);
         }
         if constexpr(Measure) stamp[1]=ticks<Measure>();
-        consume<X,T,false,Options&~7,threads,Measure,Tune,Path>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off:slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?-T*8:0),n,correction);
+        consume<X,T,false,Options&~7,threads,Measure,Tune,Path>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off:slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?-T*8:0),n,correction,seed);
         if constexpr(Measure) stamp[6]=ticks<Measure>();
         if constexpr(!dual&&(!directk||!directv)) __syncthreads();
         if constexpr(Measure) {
@@ -1503,6 +1563,42 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         TEST_PATH(555,40897+4194304+8388608+16777216+262144,675430482,131072,16384);
         TEST_PATH(556,40897+4194304+8388608+16777216+262144,675430482,262144,16384);
         TEST_PATH(557,40897+4194304+8388608+16777216+262144,675430482,393216,16384);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 34
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS,OBS) case ID: bwpv::block127<4,2,128,M,OBS,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(558,40897+4194304+8388608+16777216+262144,675430484,131072,16384,0);
+        TEST_PATH(559,40897+4194304+8388608+16777216+262144,675430484,131072,16384,1);
+        TEST_PATH(560,40897+4194304+8388608+16777216+262144,675430484,131072,16384,2);
+        TEST_PATH(561,40897+4194304+8388608+16777216+262144,675430484,524288,16384,0);
+        TEST_PATH(562,40897+4194304+8388608+16777216+262144,675430484,1048576,16384,0);
+        TEST_PATH(563,40897+4194304+8388608+16777216+262144,675430484,1572864,16384,0);
+        TEST_PATH(564,40897+4194304+8388608+16777216+262144,675430484,2097152,16384,0);
+        TEST_PATH(565,40897+4194304+8388608+16777216+262144,4341844,524288,16384,0);
+        TEST_PATH(566,40897+4194304+8388608+16777216+262144,4341844,1048576,16384,0);
+        TEST_PATH(567,40897+4194304+8388608+16777216+262144,4341844,1572864,16384,0);
+        TEST_PATH(568,40897+4194304+8388608+16777216+262144,4341844,2097152,16384,0);
+        TEST_PATH(569,40897+4194304+8388608+16777216+262144,675430484,0,16384,0);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 35
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS,OBS) case ID: bwpv::block127<4,2,128,M,OBS,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(570,40897+4194304+8388608+16777216+262144,675430484,131072,16384,0);
+        TEST_PATH(571,40897+4194304+8388608+16777216+262144,675430484,4325376,16384,0);
+        TEST_PATH(572,40897+4194304+8388608+16777216+262144,4341844,4325376,16384,0);
+        TEST_PATH(573,40897+4194304+8388608+16777216+262144,809648212,4325376,16384,0);
+        TEST_PATH(574,40897+4194304+8388608+16777216+262144,675430482,4325376,16384,0);
+        TEST_PATH(575,40897+4194304+8388608+16777216+262144,675430484,4194304,16384,0);
+        TEST_PATH(576,40897+4194304+8388608+16777216+262144,675430484,0,16384,0);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 36
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS,OBS) case ID: bwpv::block127<4,2,128,M,OBS,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(577,40897+4194304+8388608+16777216+262144,675430484,131072,16384,0);
+        TEST_PATH(578,40897+4194304+8388608+16777216+262144,675430484,131072,16384,0);
+        TEST_PATH(579,40897+4194304+8388608+16777216+262144,675430484,0,16384,0);
+        TEST_PATH(580,40897+4194304+8388608+16777216+262144,675430484,4325376,16384,0);
+        TEST_PATH(581,40897+4194304+8388608+16777216+262144,675430484,4194304,16384,0);
     #undef TEST_PATH
     #endif
         default: return hipErrorInvalidValue;

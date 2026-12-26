@@ -139,7 +139,7 @@ class Observer:
         assert out.dtype == torch.bfloat16
         tail = self.mixed[pos]
         if layer not in self.meta:
-            self.meta[layer] = fit(v, table)
+            self.meta[layer] = fit(v, table, self.variant)
         ops = pack(q, k, v, table, lengths, n, tail, self.meta[layer], self.variant)
         geometry = complete_geometry(table, lengths, offsets, n, 8192, 64, k.codes.shape[0])
         pipeline._record_feature("matrix_value_pages")
@@ -184,6 +184,19 @@ class Audit(NaturalAudit, BaseAudit):
     def select_pv(self, enabled):
         self._pv.select(enabled)
         return self._pv.active
+
+    def restore_trace_annotations(self):
+        # The original wrapper would shadow the class-level dispatcher by
+        # installing a cached bound FlashAttentionImpl.forward on each layer.
+        # Keep its outer Attention module scope and the phase annotations.
+        assert not self._pv.active and not self._scopes_enabled
+        scopes = self._scope_entries
+        self._scope_entries = [
+            entry
+            for entry in scopes
+            if not (isinstance(entry[0], self._pv.forward_type) and entry[1] == "forward")
+        ]
+        return self.set_profiling_wrappers(True)
 
     def begin_native_request(self):
         self._pv.reset()

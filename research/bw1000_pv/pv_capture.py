@@ -105,7 +105,7 @@ def extras():
     assert Path(stage_lookup.__file__).resolve().parent == CASES
     tok = AutoTokenizer.from_pretrained(str(root), local_files_only=True)
     assert data["lookup_seed"] == 277
-    lookup, _ = stage_lookup.example(tok, 277)
+    lookup, _, _ = stage_lookup.example(tok, 277)
     rows = {"squad96": data["squad"], "lookup277": lookup}
     for prompt in rows.values():
         assert len(prompt) == 32768 and token_hash(prompt) not in proof["inputs"]
@@ -123,11 +123,11 @@ def main():
         worker_cls="bw1000_decode_load_worker.Worker",
         worker_extension_cls="pv_capture.Audit",
     )
+    prompts = extras() if args.heldout else {"": inputs()[0]}
     engine = LLM(**options)
     report = install(engine, True, False)
     assert rpc(engine, "arm_pv_input_capture")
-    fixed, _ = inputs()
-    for name, prompt in (extras() if args.heldout else {"": fixed}).items():
+    for name, prompt in prompts.items():
         if name:
             assert rpc(engine, "next_probe", name)
         report["input_hash"] = token_hash(prompt)

@@ -38,6 +38,7 @@ def launch():
             "copy",
             "compile",
             "survey",
+            "split",
             "sharing",
             "breakdown",
             "op",
@@ -127,6 +128,7 @@ def launch():
     commands = {
         "breakdown": ["breakdown", "custom", "/work/operator_base.py"],
         "sharing": ["sharing", "custom", "/work/sharing.py"],
+        "split": ["split", "custom", "/work/split_error.py"],
         "survey": ["survey", "custom", "/work/survey.py"],
         "micro": ["micro", "custom", "/work/micro.py"],
         "expgrid": ["expgrid", "custom", "/work/exp_grid.py"],

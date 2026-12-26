@@ -5,12 +5,12 @@ import math
 import torch
 from fixtures import encode
 from operator_base import distance
-from pv_stage import edge_width, exp_mode, k_correction, policy
+from pv_stage import centered_fit, edge_width, exp_mode, k_correction, p_levels, policy
 from survey import score_block
 
 
 def mm_parts(codes, values, step, chunk):
-    # Maximum |partial| is 128*127*127, exactly representable in FP32.
+    # Maximum |partial| is 128*255*127, exactly representable in FP32.
     # Do NOT split rounding across individual products in a group.
     h, r, n = codes.shape
     groups = n // chunk
@@ -35,7 +35,7 @@ def fast_weight(logits, mode):
     return (mapped * 2147483520.0).to(torch.int32).view(torch.float32)
 
 
-def reference(raw, width, tail, edge, correct_scale, mode):
+def reference(raw, width, tail, edge, correct_scale, mode, levels=127, center_bound=False):
     q0, k0, v0 = raw
     q, qs = encode(q0)
     k, ks = encode(k0)
@@ -45,7 +45,10 @@ def reference(raw, width, tail, edge, correct_scale, mode):
     v, vs = encode(v0)
     vf = v.float() * vs[..., None]
     history = vf[256:8192]
-    step = history.abs().amax(0).clamp_min_(1e-5) * (1.0 / 127.0)
+    peak = history.abs().amax(0)
+    if center_bound:
+        peak = torch.maximum(peak * (1.0 / 32.0), (history - history.mean(0)).abs().amax(0))
+    step = peak.clamp_min_(1e-5) * (1.0 / 127.0)
     center = history.mean(0) / step
     offset = (vf / step - center).transpose(0, 1).contiguous()
     quant = offset.round().clamp_(-127.0, 127.0)
@@ -70,8 +73,8 @@ def reference(raw, width, tail, edge, correct_scale, mode):
         right = stop - tail
         inner = weights[:, :, left:right].contiguous().view(4, 1024, -1, width)
         peak = inner.amax(-1, keepdim=True).clamp_min_(1e-28)
-        codes = (inner * (127.0 / peak)).round_().view(4, 1024, -1)
-        mid = mm_parts(codes, quant[:, left:right], peak * (1.0 / 127.0), width)
+        codes = (inner * (float(levels) / peak)).round_().view(4, 1024, -1)
+        mid = mm_parts(codes, quant[:, left:right], peak * (1.0 / levels), width)
         mid += edge_sum(weights[:, :, :left], offset[:, :left], edge)
         mid += edge_sum(weights[:, :, right:], offset[:, right:stop], edge)
         y = (mid / mass + center[:, None, :]) * step[:, None, :]
@@ -97,7 +100,14 @@ def check(f, c):
     assert torch.equal(ready, result) and torch.isfinite(result).all()
     old = f.frozen(True).clone()
     ref, control, physical, mixed, new, peak = reference(
-        f.raw, width, c.tail, edge_width(c.variant), k_correction(c.variant), exp_mode(c.variant)
+        f.raw,
+        width,
+        c.tail,
+        edge_width(c.variant),
+        k_correction(c.variant),
+        exp_mode(c.variant),
+        p_levels(c.variant),
+        centered_fit(c.variant),
     )
     # Remove one page on the device to force the stable FP16 path. Both
     # paths consume the original dynamic cache, with the same missing page.

@@ -58,6 +58,9 @@ class Protocol(unittest.TestCase):
         }
         run = dict(
             complete=True,
+            case_set="5e4aae417ac07b5e6039e8bf8ace708cf924fc9ec99dc4cb2608a4e0eec36714",
+            input_tokens=32768,
+            output_tokens=128,
             natural=True,
             sampling=dict(temperature=0.0, min_tokens=0, max_tokens=128, ignore_eos=True),
             graph_mode="FULL_DECODE_ONLY",

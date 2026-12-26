@@ -55,6 +55,26 @@ def pair(engine, report, rounds):
     print(report["median"], flush=True)
 
 
+def profile_pair(engine, report):
+    assert not report["natural"]
+    # Trace separate requests only. Never include them in pair() or measure().
+    assert rpc(engine, "select_pv", False) is False
+    assert rpc(engine, "restore_trace_annotations")["enabled"]
+    prompt, _ = inputs()
+    for name, enabled in (("frozen", False), ("pv", True)):
+        assert rpc(engine, "select_pv", enabled) == enabled
+        assert rpc(engine, "start_native_profile", f"/work/{name}.trace.json") == 0
+        try:
+            row = sample_request(engine, prompt, sampler(), -3)
+            assert (row["audit"]["pv"] is not None) == enabled
+        finally:
+            assert engine.collective_rpc("stop_native_profile", timeout=360) == [0]
+        out = {k: report[k] for k in ("complete", "graph_mode", "binary", "stage", "policy", "coverage")}
+        out.update(portable_capture=report["capture"], profiled=row, median=report["median"][name])
+        publish(Path(f"{name}.json"), out)
+        print("profile", name, row["audit"]["pv"], flush=True)
+
+
 def main():
     from vllm import LLM
 
@@ -63,6 +83,7 @@ def main():
     p.add_argument("--variant", type=int, required=True)
     p.add_argument("--keys", type=int, nargs="+", choices=(16384, 24576, 32768), default=[32768])
     p.add_argument("--tail", type=int, default=256, help="0 for T150 per-layer windows")
+    p.add_argument("--profile", action="store_true", help="After the paired fixed run, trace both arms")
     p.add_argument("--solo", action="store_true", help="Test the candidate without interleaved controls")
     args = p.parse_args()
     proof = json.loads(Path("/work/proof.json").read_bytes())
@@ -79,11 +100,14 @@ def main():
     report.update(arm="pv", options=options)
     report.update(rpc(engine, "arm_pv", args.variant, sorted(set(args.keys)), args.tail))
     print("proof", report["binary"], report["policy"], flush=True)
+    assert not (args.profile and (args.natural or args.solo))
     if args.natural or args.solo:
         assert rpc(engine, "select_pv", True)
         measure(engine, report, args)
     else:
         pair(engine, report, args.rounds)
+        if args.profile:
+            profile_pair(engine, report)
 
 
 if __name__ == "__main__":
