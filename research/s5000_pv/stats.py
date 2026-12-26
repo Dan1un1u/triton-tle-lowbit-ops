@@ -51,6 +51,11 @@ def analyze(files):
     # the handoff overlay, and must match each other including Triton.
     for key in ("gpu", "torch", "vllm"):
         assert all(h[key] == first[0][key] for h, _ in arms.values())
+    if "repeat" in arms:
+        h,rr=arms["repeat"]
+        h0,r0=arms["frozen"]
+        assert all(h[k]==h0[k] for k in ("options","arm","dispatch","triton","gpu"))
+        assert all(a["worker"]==b["worker"] for a,b in zip(rr,r0))
     for arm in ("pv","matched","guarded"):
         if arm in arms:
             assert arms[arm][0]["triton"] == arms["frozen"][0]["triton"]
@@ -98,7 +103,8 @@ def analyze(files):
         quality["macro_em"] = sum(quality[d]["em"] for d in STRATA)/3
     for base,cand in [("bf16","frozen"),("bf16","pv"),("frozen","pv"),
                       ("bf16","matched"),("frozen","matched"),("matched","pv"),
-                      ("bf16","guarded"),("frozen","guarded"),("matched","guarded"),("pv","guarded")]:
+                      ("bf16","guarded"),("frozen","guarded"),("matched","guarded"),("pv","guarded"),
+                      ("frozen","repeat"),("repeat","pv"),("repeat","guarded"),("repeat","matched")]:
         if not {base,cand} <= arms.keys():
             continue
         pair = out["paired"][cand+"_vs_"+base] = {"speed":{},"quality":{}}

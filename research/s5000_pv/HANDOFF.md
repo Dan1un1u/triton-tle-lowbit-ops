@@ -101,6 +101,21 @@ bash "$r" stats
 
 `stats` 在宿主机用 Python 3 和 NumPy，写入 `$PV_SCRATCH/stage.json`。它检查逐请求输入、派发与图重放。整请求为 generate 墙钟，Prefill 从调度至首 token，Decode 从首 token 至末 token，TPOT 为 Decode 除以 127。前两段之和比整请求少量的差值来自边界外的引擎调用。主结果用基线总时间除以候选总时间，另给中位、P95 及 6 个子集。三项分数分别为双跳问答和单段问答的精确匹配率与 token F1、8 字段检索的整条精确匹配率与逐字段命中率。置信区间用相同请求索引按任务和子集分层配对重抽 20,000 次。
 
+### 补充检查冻结版重复性
+
+两次独立运行即使输入相同，模型中间状态也可能略有不同。另起相同配置的冻结进程，用新的运行名称保留第一次结果。重复批次只用于检验结论的敏感度，不替换原始基线。执行前保留同一张卡和相同的 `PV_INPUTS`。
+
+~~~bash
+reports="$FLAGOS_S5000_ROOT/reports"
+PV_RUN="$PV_RUN-aa" bash "$r" eval-w
+python3 -B research/s5000_pv/stability.py "$PV_SCRATCH/stability.json" \
+  --frozen "$reports/$PV_RUN-eval-w/requests.jsonl" \
+  --repeat "$reports/$PV_RUN-aa-eval-w/requests.jsonl" \
+  --matched "$reports/$PV_RUN-eval-matched/requests.jsonl" \
+  --pv "$reports/$PV_RUN-eval-pv/requests.jsonl" \
+  --guarded "$reports/$PV_RUN-eval-pv/guarded.jsonl"
+~~~
+
 ## 5. 继续开发
 
 1. 新建自己的实验目录与个人分支。先记录提交号、镜像、配置和设备。每次只改变一个因素，保留当前脚本里的三路对照和部署检查。

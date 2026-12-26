@@ -1,0 +1,12 @@
+# Keep per-request activations and compiler outputs under PV_SCRATCH only.
+__pycache__/
+*.pyc
+*.so
+*.o
+*.pt
+*.pth
+*.safetensors
+*.log
+*.ll
+*.trace
+.env

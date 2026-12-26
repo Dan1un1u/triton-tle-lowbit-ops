@@ -172,6 +172,14 @@ def verify(e,version=17):
         info["replay_difference"]=shared["repeated"]
         info["same_input_l2"]={k:shared[k]["all"]["global_l2"] for k in ("pv","guarded","matched")}
         info["study"]=study_checks(e,"mdl26",selected)
+        info["study_guarded"]=study_checks(e,"mdlguard26",selected)
+        from contract_suite import validate
+        suite=doc(e/"suite26"/"reference-suite.json")
+        assert suite["proof"]["pv"]=={k:v for k,v in selected.items() if k!="guard"}
+        assert suite["proof"]["fp16"]==selected["guard"]
+        info["suite_max_l2"]=validate(suite)
+        info["suite_outputs"]=len(suite["cases"])*33554432
+        info["suite_graphs"]=sum(row["replays"] for row in suite["cases"])
         inspection=doc(e/"ir-order26.json")
         for item in (selected,selected["guard"]):
             rec=inspection[item["variant"]]

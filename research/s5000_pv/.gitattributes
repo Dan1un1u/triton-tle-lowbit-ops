@@ -1,0 +1,7 @@
+# Timing stamps, fixtures and deployment seals refer to the original LF bytes.
+*.json text eol=lf
+*.txt text eol=lf
+*.md text eol=lf
+*.svg text eol=lf
+*.html.in text eol=lf
+*.jsonl.gz binary
