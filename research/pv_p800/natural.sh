@@ -16,6 +16,7 @@ python3 "$here/natural_stage.py" "$trial" "$arm" "$PV_CASES/ref" "$shards" "$cou
 # XProfiler is off. Never mount any model, fixture or test input writable.
 export PV_BENCH="$bench" P800_TIMEOUT_SECONDS=${P800_TIMEOUT_SECONDS:-5400}
 sed -e 's#^here=.*#here=$PV_BENCH#' \
+    -e 's#--pull=never --network none#--pull=never --network none -e "P800_MOE_SCALE_AUDIT=${P800_MOE_SCALE_AUDIT:-0}"#' \
     -e 's#^tracing=1#tracing=0#' \
     -e 's@-v "$P800_MODEL_DIR:/models:ro"@-v "$PV_CASES:/cases:ro" -v "$P800_MODEL_DIR:/models:ro"@' \
     -e 's#/probe/official/model_timeline_official.py#/probe/natural_official/natural_model.py#' \

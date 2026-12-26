@@ -882,12 +882,32 @@ def _install():
         load_dense(self, layer)
 
     def publish_moe_scales(self, layer):
-        layer._flagos_gate_scale = layer.w13_weight_scale.detach().contiguous()
-        layer._flagos_down_scale = layer.w2_weight_scale.detach().contiguous()
+        # vLLM's quantization.utils.replace_parameter may update the old
+        # tensor in-place. The Kunlun plugin converts step sizes to maxima
+        # on load. Both Gate and Up use w13, so borrowing this storage can
+        # amplify a whole expert by roughly 127**3. Keep the manifest's
+        # original W8A8 step units for both Prefill and captured Decode.
+        gate = layer.w13_weight_scale.detach().contiguous()
+        down = layer.w2_weight_scale.detach().contiguous()
+        layer._flagos_gate_scale = gate.clone()
+        layer._flagos_down_scale = down.clone()
         layer._flagos_expert_bounds = torch.arange(
             layer.w13_weight.shape[0] + 1, device=layer.w13_weight.device, dtype=torch.int32
         )
         load_moe(self, layer)
+        if os.environ.get("P800_MOE_SCALE_AUDIT") == "1":
+            # Load-only proof. Do not instrument the timed inference loop.
+            for label,old,steps,vendor in (
+                ("gate_up",gate,layer._flagos_gate_scale,layer.w13_weight_scale),
+                ("down",down,layer._flagos_down_scale,layer.w2_weight_scale),
+            ):
+                alias=old.data_ptr()==vendor.data_ptr()
+                independent=steps.data_ptr()!=vendor.data_ptr()
+                match=torch.equal(steps*127.,vendor)
+                old_changed=not torch.equal(steps,old)
+                print("P800_MOE_SCALE_AUDIT",label,alias,independent,match,old_changed,flush=True)
+                if not (independent and match):
+                    raise RuntimeError("Unexpected P800 expert weight scale units")
 
     if os.environ.get("FLAGOS_P800_REUSE_PAGE_COUNTS") == "1":
         from vllm.model_executor.models.qwen3_moe import Qwen3MoeModel

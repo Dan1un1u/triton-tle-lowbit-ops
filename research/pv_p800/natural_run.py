@@ -49,7 +49,13 @@ def run(engine, args, rpc, report, warmup, ask):
             assert rpc(engine,"set_p800_compact_contexts",(8192,16384,24576,32768),plan["capture"]) == [0]
             report["captured"] = plan["capture"]
         print("PV_NATURAL_WARMUP", args.arm, i,flush=True)
+        probe = plan.get("drift") and i==(-1 if args.arm=="portable" else 1)
+        if probe:
+            assert rpc(engine,"observe_pv_layers",plan["drift"],True)==[0]
         row = ask(warmup, i)
+        if probe:
+            report["probe"]=rpc(engine,"observe_pv_layers",plan["drift"],False)[0]
+            print("TRACE_CAPTURED",report["probe"],flush=True)
         assert len(row.pop("natural_token_ids")) == 128
         report["warmup"].append({"wall_s": row["wall_s"]})
     for tok, shard, idx, item, digest in cases(args.tokenizer):

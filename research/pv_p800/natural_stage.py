@@ -39,10 +39,19 @@ def generate(work, arm, ref, shards, limit):
     expected = [p["values"]["bf16"]["input_hash"] for p in pairs]
     assert len(expected) == len(set(expected)) == 384
     trace_layers = [int(n) for n in os.getenv("PV_CAPTURE", "").split(",") if n]
+    drift=os.getenv("PV_DRIFT", "") or ("adaptive" if trace_layers else "")
+    if drift:
+        assert drift.replace("_","").isalnum()
+        module="portable_timeline_worker" if portable else "timeline_worker"
+        cls="PortableTimelineWorker" if portable else "OfficialTimelineWorker"
+        instrument = ("from "+module+" import "+cls+" as Parent\n"+
+                      Path(__file__).with_name("drift.py").read_text()+
+                      "\nclass LayerProbe(Parent):\n    observe_pv_layers=trace_layers\n")
+        (root/"layer_probe.py").write_text(instrument)
     if trace_layers:
         assert portable and all(0 <= t < 192 for t in trace_layers)
         assert not (work/"live-tensors").exists()
-    (root / "stage_plan.json").write_text(json.dumps(dict(shards=shards,limit=limit,inputs=expected,capture=trace_layers)))
+    (root / "stage_plan.json").write_text(json.dumps(dict(shards=shards,limit=limit,inputs=expected,capture=trace_layers,drift=drift)))
     if portable:
         source = (work / "model_timeline.py").read_text()
         pos = source.index('        report["warmup"] = [projection_sample("stock", 0')
@@ -87,6 +96,9 @@ def generate(work, arm, ref, shards, limit):
     # The performance-only replay enforces a minimum of 128, which masks
     # EOS logits in this vLLM build. T150 generates 128 with ignore_eos only.
     source = modify(source, "min_tokens=OUTPUT_TOKENS, ignore_eos=True", "ignore_eos=True")
+    if drift:
+        source = modify(source,"    engine = LLM(**options)",
+            '    options["worker_extension_cls"]="layer_probe.LayerProbe"\n    engine = LLM(**options)')
     compile(source, "natural_model.py", "exec")
     (root / "natural_model.py").write_text(source)
 

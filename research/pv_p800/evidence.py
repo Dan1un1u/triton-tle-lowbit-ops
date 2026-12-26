@@ -114,7 +114,7 @@ def quality(data):
 def natural(src):
     x=read(src)
     board=verify_options(x)
-    assert x["natural"] and not x.get("captured")
+    assert x["natural"] and not x.get("captured") and not x.get("probe")
     s=x["samples"]
     assert len(s)==384 and len(set(r["input_hash"] for r in s))==384
     assert all(r["graph_replays"]==127 for r in s)
