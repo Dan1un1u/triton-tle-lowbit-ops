@@ -49,6 +49,9 @@ def pack(files):
             row = {k: v[k] for k in SAMPLES}
             row["heads"] = [v["shifts"].get(str(n), 0) for n in SIZES]
             row["measurements"] = [[r[k] for k in ITEMS] for r in checked]
+            if "tiles" in v:
+                row["tiles"] = v["tiles"]
+                row["cuts"] = [[m["keys"], m["layer"], m["cuts"]] for m in checked if m["cuts"]]
             part["requests"].append(row)
         parts.append(part)
     return dict(fields=list(ITEMS), parts=parts)
@@ -70,6 +73,54 @@ def validate(row):
     assert row["waves"] == sum(m["waves"] for m in runs.values())
     assert row["heads"] == [sum(m["shifts"] for m in runs.values() if m["keys"] == n) for n in SIZES]
     return runs
+
+
+def eligible(n, cut=65536):
+    """Query/key interactions using int8 PV per Q head, before emergency repair.
+
+    The causal diagonal itself is a triangle of valid interactions. Inner groups
+    are always entirely visible. Count neither padded slots nor diagonal zeros.
+    """
+    assert n in SIZES and cut % 128 == 0
+    return sum(
+        max(0, min(n - 8192 + q + 128 - 256, cut) - 256) * 128
+        for q in range(2048 if n == 8192 else 0, 8192, 128)
+    )
+
+
+def coverage(data):
+    per_head = 48 * 4 * 8
+    work = Counter()
+    for row in data:
+        runs = validate(row)
+        cuts = {(n, l): a for n, l, a in row["cuts"]}
+        assert len(cuts) == len(row["cuts"])
+        assert {pos: r["shifts"] for pos, r in runs.items() if r["shifts"]} == {
+            p: len(a) for p, a in cuts.items()
+        }
+        tiles = 0
+        for (n, _), starts in cuts.items():
+            for j in starts:
+                assert n - 8192 + (2048 if n == 8192 else 0) <= 128 * j < n - 256
+                tiles += (n - 256) // 128 - j
+                work[n] += 8 * (eligible(n) - eligible(n, 128 * j))
+        assert tiles == row["tiles"]
+    result = {}
+    for n in SIZES:
+        scale = len(data) * per_head
+        pairs = (n - 8192) * 8192 + 8192 * 8193 // 2
+        m = eligible(n)
+        assert m <= pairs
+        total = scale * pairs
+        planned = m * scale - work[n]
+        assert 0 <= planned <= total
+        result[str(n)] = dict(
+            visible=total, integer=planned, integer_share=planned / total, unexpanded_share=m / pairs
+        )
+    total = sum(m["visible"] for m in result.values())
+    integer = sum(m["integer"] for m in result.values())
+    result["total"] = dict(visible=total, integer=integer, integer_share=integer / total)
+    return result
 
 
 def stats(data):
@@ -102,6 +153,7 @@ def analyze(payload, panel, guards, partial=False):
     boards = Counter()
     counts = Counter()
     groups = defaultdict(list)
+    accounting = []
     for part in payload["parts"]:
         assert (
             part["binary"] == proof["binary"]
@@ -119,7 +171,13 @@ def analyze(payload, panel, guards, partial=False):
             seen_hashes.add(row["input_hash"])
             assert all(row[k] == scored[key]["meta"][k] for k in ("input_hash", "domain"))
             outputs += int(row["output_hash"] == scored[key]["values"]["pv"]["output_hash"])
-            guards_same += int(row["heads"] == events[key][2:6] and row["waves"] == events[key][7])
+            if "tiles" in row:
+                accounting.append(row)
+            guards_same += int(
+                row["heads"] == events[key][2:6]
+                and row["waves"] == events[key][7]
+                and row.get("tiles", events[key][6]) == events[key][6]
+            )
             boards[part["board"]] += 1
             counts[row["domain"]] += 1
             waves += row["waves"]
@@ -147,6 +205,7 @@ def analyze(payload, panel, guards, partial=False):
         repaired=nrepaired,
         repair_waves=waves,
         domains=dict(counts),
+        visible_pv=coverage(accounting) if len(accounting) == len(seen) else None,
         metrics={k: stats(v) for k, v in groups.items()},
     )
 

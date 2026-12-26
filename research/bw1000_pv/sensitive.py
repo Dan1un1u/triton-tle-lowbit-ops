@@ -96,6 +96,7 @@ def compare(raw, output, flags, marks):
         shifts=sum(m < n for m in marks),
     )
     assert all(math.isfinite(v) and v >= 0 for v in row.values())
+    row["cuts"] = [int(z) // 128 for z in marks if z < n]
     return row
 
 
@@ -215,7 +216,9 @@ def main():
         audit = rec["audit"]
         obs = audit["pv"]
         assert obs["calls"] == obs["fit_calls"] == 192 and obs["checked_heads"] == 768
-        rows = rpc(engine, "compare_live")
+        (rows,) = engine.collective_rpc("compare_live", timeout=480, args=())
+        tiles = sum((r["keys"] - 256) // 128 - cut for r in rows for cut in r["cuts"])
+        assert tiles == obs["shifted_tiles"]
         assert sum(r["shifts"] for r in rows) == sum(obs["shifted_heads"].values())
         assert sum(r["waves"] for r in rows) == obs["rescue_waves"]
         sample = dict(
@@ -229,6 +232,7 @@ def main():
             forced=audit["frozen_output_steps"],
             shifts=obs["shifted_heads"],
             waves=obs["rescue_waves"],
+            tiles=tiles,
             checked=rows,
         )
         report["samples" if i >= 0 else "warmup"].append(sample)

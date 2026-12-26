@@ -59,6 +59,37 @@ class Protocol(unittest.TestCase):
         with self.assertRaises(AssertionError):
             validate(dict(extra_sample, measurements=[*extra_sample["measurements"], extra]))
 
+    def test_integer_share_uses_visible_positions(self):
+        from sensitive_check import MANDATORY, coverage, eligible
+
+        sample = dict(
+            calls=192,
+            graphs=127,
+            forced=0,
+            waves=0,
+            heads=[1, 0, 0, 0],
+            tiles=12,
+            cuts=[[8192, 0, [50]]],
+            measurements=[
+                [n, l, 0, 0, int(n == 8192 and l == 0), 0.0, 0.0, 0.0, 0.0] for n, l in sorted(MANDATORY)
+            ],
+        )
+        got = coverage([sample])
+        self.assertEqual(got["total"]["visible"], 48 * 32 * 32768 * 32769 // 2)
+        self.assertEqual(eligible(8192) - eligible(8192, 50 * 128), sum(range(1, 13)) * 128 * 128)
+        for n in (8192, 16384, 24576, 32768):
+            # Independent token-by-token lower triangular count.
+            expected = sum(
+                max(0, (n - 8192) + (i // 128 + 1) * 128 - 512)
+                for i in range(8192)
+                if n > 8192 or i >= 2048
+            )
+            self.assertEqual(eligible(n), expected)
+        with self.assertRaises(AssertionError):
+            coverage([dict(sample, tiles=11)])
+        with self.assertRaises(AssertionError):
+            coverage([dict(sample, cuts=[])])
+
     def test_tables_keep_comparators_separate(self):
         from result_tables import deltas, perf, score
 
