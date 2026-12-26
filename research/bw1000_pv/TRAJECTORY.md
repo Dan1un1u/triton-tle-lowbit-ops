@@ -72,9 +72,7 @@ python3 -B "$p/dual_check.py" "$out99/dual-full.json" \
 
 ~~~bash
 check_bw1000_grid() {
-    part=$1
-    begin=$2
-    end=$3
+    local part=$1 begin=$2 end=$3
     python3 -B "$p/runner.py" --gpu "$gpu" --probe-source "$pin99" \
         --verified "$out99/replay" --inputs "$cases" \
         --out "$out99/grid-$part-$begin-$end" \
@@ -83,9 +81,12 @@ check_bw1000_grid() {
 check_bw1000_grid 0 0 1
 python3 -B "$p/grid_check.py" "$out99/grid-pilot.json" --partial \
     --from-raw "$out99/grid-0-0-1/grid.json"
-check_bw1000_grid 0 1 64
-for i in 1 2 3 4 5; do
-    check_bw1000_grid "$i" 0 64
+for i in 0 1 2 3 4 5; do
+    begin=$(( i == 0 ? 1 : 0 ))
+    for end in 22 43 64; do
+        check_bw1000_grid "$i" "$begin" "$end"
+        begin=$end
+    done
 done
 for i in 0 1 2 3 4 5; do
     python3 -B "$p/grid_check.py" "$out99/shard-$i.json" --partial \
@@ -94,6 +95,8 @@ done
 python3 -B "$p/grid_check.py" "$out99"/shard-{0..5}.json \
     --summary "$out99/grid-summary.json"
 ~~~
+
+实测逐层对照约每题 4 分钟。旧版工具单次容器限时 160 分钟，直接做完一整片约需要 4 小时。新版本仅为 `grid` 调整了限时。以上示例仍将每片分成三个短区间，减小意外中断代价。不要把每题对拍的用时看作推理时延。
 
 若有完整的 1017 敏感层记录，在最后一条命令追加 `--history "$out17/stage-distances.json"`。每次只追加半开区间内完整的请求。因环境中断时，可用 `--recover` 单独导出最后一次完整写入的前缀，再起新目录从未完成的索引继续。终验必须覆盖所有分片且无重复，禁止重复挑选样本。若只在 1017 题录存在的旧工作树进行试跑，`--partial --peer-only` 允许先核对题集身份，不能用于终验。
 
@@ -153,3 +156,21 @@ python3 -B "$p/locate.py" --cells > "$run/1099-by-layer.json"
 2. 分别在 HotpotQA、SQuAD、八字段检索内部升序排列。相同数值按分片、题号排序。每组最高四分之一合计 96 题，其余共 288 题。这样两边的任务构成相同。
 3. 按输入和全部 128 个输出位置的摘要，连接无探针的 1099 测速记录。分别与原生 W8A8、冻结 W8A8 对照。按严格得分列出由对转错与由错转对的数量，检索还分开算八个字段的得失。全轨迹一致额外统计。
 4. 在仓库根目录运行 `python3 -B research/bw1000_pv/outcomes.py` 可以重建。此分组描述误差与得分变动是否同时出现。输入难度、参考模型差异、生成的后续依赖等均会影响结果，不能从分组直接判断 PV 量化造成了某道题的得失。
+
+## 把 PV 偏差分解到 V 裁剪、舍入、P127 和浮点保护
+
+在各个总 KV 长度的 18,432 个真实输出中找 PV 相对 L2 的中位秩、99% 秩和最高三项，共 20 份。按相对 L2 升序排列，第 q 分位取秩 ceil(q·18432)，最小的秩为 1。只用偏差选位置，不看下游答题结果。对于每一份，先用验证过的 1099 和整条请求生成激活，得到最终输出 token 后再做额外的 PyTorch 对比。检查每个被选中的 8,192 × 32 × 128 张量的绝对位置、输出摘要、扩窗地点与四项距离。带探针的运行不参与测速。
+
+把相同 QK、相同指数权重和相同物理 V 的未编码 FP32 结果记作基准。内区先裁剪中心化的 V，再舍入 V，再把 P 编码误差乘已舍入的 V。与 P 舍入相乘的 V 误差计入 P 项。浮点保护内单独计算 FP16 分子与操作数舍入。保持 FP32 分母不变，得到四个输出差向量，向量之和为总偏差。分别列出每个向量的范数与基准范数之比，不能将四个比例直接相加。另算每项和总差向量的内积除以总差的平方范数，四个投影系数之和为 1，方向相反的项可以为负。这个分解依赖选定的先后次序。
+
+在收齐六片的干净工具工作树执行。选择同一张卡上验证过的 1099 回放目录。下面第一行只使用脱敏证据。最后一条命令将重建四项偏差和关联关系，拒绝缺少位置、重复位置或与完整网格不符的结果。只保存脱敏的摘要，原始运行目录留在内部。
+
+~~~bash
+read -r -a positions < <(python3 -B "$p/terms_check.py" --cases)
+test "${#positions[@]}" -eq 20
+python3 -B "$p/runner.py" --gpu "$gpu" --probe-source "$pin99" \
+    --verified "$out99/replay" --inputs "$cases" --out "$out99/terms" \
+    terms --cases "${positions[@]}"
+python3 -B "$p/terms_check.py" --raw "$out99/terms/terms.json" \
+    --save "$out99/terms-checked.json" > "$out99/terms-summary.json"
+~~~

@@ -136,6 +136,7 @@ def launch():
             "sensitive",
             "dual",
             "grid",
+            "terms",
             "triad",
         ),
     )
@@ -150,10 +151,11 @@ def launch():
     need_extra = any(m in a.args for m in ("--heldout", "--combined", "--reserve"))
     dual = a.action == "dual"
     triad = a.action == "triad"
-    grid = a.action == "grid"
+    grid = a.action in ("grid", "terms")
     overlays = {
         "sensitive": ("sensitive.py", "repair_math.py"),
         "grid": ("grid.py", "sensitive.py", "repair_math.py"),
+        "terms": ("terms.py", "front_error.py", "sensitive.py", "repair_math.py", "grid.py"),
         "dual": ("dual.py",),
         "triad": ("triad.py",),
     }
@@ -162,7 +164,7 @@ def launch():
         p.error("Only dual uses both --verified and --peer-verified")
     source = HERE
     if bool(a.probe_source) != probe:
-        p.error("Supply --probe-source only for sensitive, dual, grid or triad")
+        p.error("Supply --probe-source only for sensitive, dual, grid, terms or triad")
     if probe:
         from reproduce import REL, pinned, recipe
 
@@ -228,7 +230,11 @@ def launch():
     # Reuse the handoff preamble verbatim for device, shared lock, idle check,
     # paired render/card, compiler and mounts. Do not touch the handoff script.
     base = script[: script.index('case "$action" in\n    pair)')]
-    base = base.replace("timeout --kill-after=20s 25m", "timeout --kill-after=20s 160m")
+    # 1099's full PyTorch replay costs ~4 min per prompt on this machine.
+    # Accept a whole 64-prompt shard, while retaining the ordinary deadline
+    # for all other jobs. Small index ranges still recover faster on interruption.
+    limit = "390m" if a.action == "grid" else "160m"
+    base = base.replace("timeout --kill-after=20s 25m", f"timeout --kill-after=20s {limit}")
     extra = []
     if a.inputs:
         extra += ["-v", str(a.inputs.resolve(strict=True)) + ":/cases:ro"]
@@ -256,7 +262,7 @@ def launch():
             import receipt
 
             if not a.verified:
-                p.error("grid and triad require a verified 1099 replay")
+                p.error("grid, terms and triad require a verified 1099 replay")
             info = receipt.origin(a.verified)
             assert info["scaffold"] == record["source"]
             test = receipt.op_check(a.verified, record["variant"], 256)
@@ -332,6 +338,7 @@ def launch():
         "sensitive": ["sensitive", "custom", "/work/sensitive.py"],
         "dual": ["dual", "custom", "/work/dual.py"],
         "grid": ["grid", "custom", "/work/grid.py"],
+        "terms": ["terms", "custom", "/work/terms.py"],
         "triad": ["triad", "custom", "/work/triad.py"],
         "frozen": ["frozen", "custom", "/work/pv_frozen.py"],
         "bf16": ["bf16", "official", "/work/pv_official.py", "--arm", "bf16"],
@@ -362,6 +369,7 @@ def launch():
         "sensitive",
         "dual",
         "grid",
+        "terms",
         "triad",
         "capturepv",
     ):

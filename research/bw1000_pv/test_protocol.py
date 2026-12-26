@@ -18,6 +18,29 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_pv_terms_selection(self):
+        from terms_check import plan
+
+        # Every layer occurs once per prompt and total KV. Equal errors must
+        # give stable, disjoint selections even if shards arrive out of order.
+        data = {
+            k: [
+                dict(shard=i // 64, index=i % 64, layer=l, pv_only_l2=0.05)
+                for i in range(383, -1, -1)
+                for l in range(48)
+            ]
+            for k in (8192, 16384, 24576, 32768)
+        }
+        with patch("terms_check.select", side_effect=lambda x, keys: iter(x[keys])):
+            a = plan(data)
+            self.assertEqual(len(a), 20)
+            self.assertEqual(a[5, 63, 32768, 47][0], "max")
+            self.assertEqual(a[2, 63, 8192, 47][0], "median")
+            self.assertEqual(a[5, 60, 8192, 7][0], "p99")
+            data[16384].pop()
+            with self.assertRaises(AssertionError):
+                plan(data)
+
     def test_high_error_requests_ranked_within_task(self):
         from outcomes import split
 
