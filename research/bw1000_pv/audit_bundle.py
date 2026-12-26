@@ -405,13 +405,18 @@ def audit(root, level, release="b65"):
         assert summary[k]["metrics"]["same_l2"]["maximum"] < 0.01
     if level == "tensors":
         return summary
+    from guard_cost import analyze as guard_analysis
+    from replication import compare as repeat_compare
+
     samples = []
+    measurements = []
     runs = {}
     assert len(record["panels"]) == 2
     for label in record["panels"]:
         assert re.fullmatch(r"natural-[0-9]+[a-z]?", label)
         x = panel(root, label, identity, receipt)
         samples.append({r["meta"]["input_hash"] for r in x["rows"]})
+        measurements.append(x)
         one = read(root / f"{label}-summary.json")
         runs[label] = dict(
             device=x["receipts"][0]["board"],
@@ -419,11 +424,15 @@ def audit(root, level, release="b65"):
             ratio=one["paired"]["pv_vs_bf16"]["speed"]["wall_s"],
             delta_native=one["paired"]["pv_vs_native"]["quality"]["all"],
         )
+        guards = root / f"{label}-guards.json"
+        if guards.exists():
+            runs[label]["guard_summary"] = guard_analysis(x, read(guards))
         read_op(root / f"{label}-replay.json", lengths(identity[0]), identity)
         read_op(root / f"{label}-tail.json", (32768,), identity)
     assert samples[0] == samples[1] and len({x["device"] for x in runs.values()}) == 2
     for extra in groups[2:]:
         assert samples[0].isdisjoint(t["input_hash"] for t in read(f(extra))["by_request"].values())
+    summary["replication"] = repeat_compare(*measurements)
     summary["panels"] = runs
     return summary
 

@@ -79,6 +79,29 @@ class Protocol(unittest.TestCase):
         with self.assertRaises(AssertionError):
             analyze(pairs, dict(events, events=events["events"][::-1]))
 
+    def test_repetition_does_not_double_sample_size(self):
+        from replication import compare
+
+        a = json.loads((EVIDENCE / "natural-783-pairs.json").read_bytes())
+        b = copy.deepcopy(a)
+        with self.assertRaises(AssertionError):
+            compare(a, b)
+        for row in b["rows"]:
+            row["meta"]["board"] += 1
+        for arm in b["receipts"]:
+            arm["board"] += 1
+        report = compare(a, b)
+        self.assertEqual(report["distinct_prompts"], 384)
+        self.assertEqual(report["arms"]["pv"]["matching_128_tokens"], 384)
+        b["rows"][1]["values"]["pv"]["correct"] = not b["rows"][1]["values"]["pv"]["correct"]
+        with self.assertRaises(AssertionError):
+            compare(a, b)
+        b["rows"][1]["values"]["pv"]["output_hash"] = "0" * 64
+        self.assertEqual(compare(a, b)["arms"]["pv"]["matching_128_tokens"], 383)
+        b["rows"][0]["meta"]["domain"] = "changed"
+        with self.assertRaises(AssertionError):
+            compare(a, b)
+
     def test_inspector_uses_paired_means(self):
         from inspect_run import means
 
