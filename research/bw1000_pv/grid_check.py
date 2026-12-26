@@ -60,17 +60,26 @@ def overlap(history, grid_rows):
     )
 
 
-def analyze(payload, partial=False, peer_only=False, history=None):
+def analyze(payload, partial=False, peer_only=False, history=None, variant=1099):
     assert payload["fields"] == list(ITEMS) and payload["parts"]
-    pin = read(ROOT / "b80h-release.json")
-    p = read(ROOT / ("natural-1017-pairs.json" if peer_only else "natural-1099-pairs.json"))
-    g = read(ROOT / ("natural-1017-guards.json" if peer_only else "natural-1099-guards.json"))
+    tag = "b80h" if variant == 1099 else "b81h"
+    if variant != 1099 and peer_only:
+        pin = read(ROOT / "b81-design.json")
+        assert variant in pin["arms"]
+    else:
+        pin = read(ROOT / f"{tag}-release.json")
+        assert variant == pin["variant"]
+    assert history is None or variant == 1099
+    panel_name = "natural-1017" if peer_only else f"natural-{variant}"
+    p = read(ROOT / f"{panel_name}-pairs.json")
+    g = read(ROOT / f"{panel_name}-guards.json")
     proof = next(m for m in p["receipts"] if m["arm"] == "pv")
     assert g["sha256"] == proof["trace_digest"] and g["binary"] == proof["binary"]
     assert partial or not peer_only
     baseline = read(ROOT / "b74g-receipt.json")
     if not peer_only:
-        receipt = read(ROOT / "b80h-receipt.json")
+        receipt = read(ROOT / f"{tag}-receipt.json")
+        assert proof["policy"].startswith(f"P127-{variant}-") and g["variant"] == variant
         assert proof["binary"] == pin["binary"] == receipt["proof"]["binary"]
         assert proof["stage"] == receipt["proof"]["stage"]
     panel = {(m["meta"]["shard"], m["meta"]["index"]): m for m in p["rows"]}
@@ -84,6 +93,7 @@ def analyze(payload, partial=False, peer_only=False, history=None):
     forced = graphs = out_matches = guard_matches = waves = 0
     by_layer = defaultdict(list)
     for part in payload["parts"]:
+        assert part.get("variant", 1099) == variant
         assert part["binary"] == pin["binary"] and part["source"] == pin["source"]
         assert part["stage"] == payload["parts"][0]["stage"]
         assert part["probe"] == payload["parts"][0]["probe"]
@@ -121,6 +131,8 @@ def analyze(payload, partial=False, peer_only=False, history=None):
         assert grid.keys() == panel.keys() and len(seen) == 384
         assert domains == dict(hotpot=192, squad=96, lookup=96)
         assert all(len(by_layer[l]) == 384 * 4 for l in range(48))
+    if not peer_only:
+        assert out_matches == guard_matches == len(grid), "Score run and live observations disagree"
     totals = {k: stats(rows) for k, rows in groups.items()}
     for k in METRICS:
         totals["all"][k]["prompts_exceeding"] = len(
@@ -156,6 +168,7 @@ def main():
         action="store_true",
         help="Use 1017 input identities before the 1099 panel is available",
     )
+    p.add_argument("--variant", type=int, choices=(1099, *range(1111, 1117)), default=1099)
     p.add_argument("--history", type=Path, help="Optional 1017 sensitive measurement file")
     p.add_argument("--summary", type=Path)
     args = p.parse_args()
@@ -163,10 +176,16 @@ def main():
         raise RuntimeError("Enable assertions")
     if args.from_raw:
         assert len(args.records) == 1
-        data = pack(args.from_raw, grid=True, recover=args.recover)
+        data = pack(args.from_raw, grid=True, recover=args.recover, variant=args.variant)
     else:
         data = load_many(args.records)
-    report = analyze(data, args.partial, args.peer_only, read(args.history) if args.history else None)
+    report = analyze(
+        data,
+        args.partial,
+        args.peer_only,
+        read(args.history) if args.history else None,
+        variant=args.variant,
+    )
     if args.from_raw:
         with args.records[0].open("x", encoding="utf8") as f:
             json.dump(data, f, allow_nan=False, separators=(",", ":"))

@@ -977,6 +977,18 @@ class Protocol(unittest.TestCase):
         self.assertEqual(z["elements"], 192 * 33554432)
         self.assertEqual(z["output_matches"], 0)
         self.assertEqual(z["metrics"]["all"]["same_l2"]["exceed"], 0)
+        # An identically shaped live grid from another source cannot stand
+        # in for a modified clamp threshold, even in a partial audit.
+        design = gc.read(gc.ROOT / "b81-design.json")
+        newer = copy.deepcopy(data)
+        x = newer["parts"][0]
+        x.update(source=design["source"], binary=design["binary"], variant=1111)
+        self.assertEqual(gc.analyze(newer, True, True, variant=1111)["tensors"], 192)
+        for alt in [1099, 1112]:
+            with self.assertRaises(AssertionError):
+                gc.analyze(newer, True, True, variant=alt)
+        with self.assertRaises(AssertionError):
+            gc.analyze(data, True, True, variant=1111)
         r["measurements"][-1][5] = 0.01
         self.assertEqual(check()["metrics"]["all"]["same_l2"]["exceed"], 1)
         r["input_hash"] = "unknown"

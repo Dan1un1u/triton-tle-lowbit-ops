@@ -97,6 +97,13 @@ def launch():
     )
     p.add_argument("--capture-to", type=Path, help="New private directory for device-local captures")
     p.add_argument("--verified", type=Path, help="Single-op verification directory")
+    p.add_argument(
+        "--grid-variant",
+        type=int,
+        choices=(1099, *range(1111, 1117)),
+        default=1099,
+        help="Explicit variant for a full, untimed live PyTorch grid only",
+    )
     p.add_argument("--probe-source", type=Path, help="Pinned clean checkout for diagnostic instrumentation")
     p.add_argument(
         "--peer-verified", type=Path, help="Verified 1017 op directory for the untimed dual check"
@@ -164,14 +171,18 @@ def launch():
     probe = a.action in overlays
     if bool(a.peer_verified) != dual or dual and not a.verified:
         p.error("Only dual uses both --verified and --peer-verified")
+    if a.grid_variant != 1099 and a.action != "grid":
+        p.error("Only a live grid accepts --grid-variant")
     source = HERE
     if bool(a.probe_source) != probe:
         p.error("Supply --probe-source only for sensitive, dual, grid, terms, thresholds or triad")
     if probe:
         from reproduce import REL, pinned, recipe
 
-        if a.action == "thresholds":
+        if a.action == "thresholds" or a.grid_variant != 1099:
             record = json.loads((HERE / "evidence/b81-design.json").read_bytes())
+            assert a.grid_variant in record["arms"]
+            record["variant"] = a.grid_variant
         else:
             record = recipe("b74g" if a.action == "sensitive" else "b80h")
 
@@ -267,7 +278,7 @@ def launch():
             import receipt
 
             if not a.verified:
-                p.error("grid, terms and triad require a verified 1099 replay")
+                p.error("This probe requires a verified replay at the selected pin")
             info = receipt.origin(a.verified)
             assert info["scaffold"] == record["source"]
             test = receipt.op_check(a.verified, record["variant"], 256)
@@ -301,6 +312,7 @@ def launch():
                                 if grid or triad
                                 else {}
                             ),
+                            **({"grid_variant": a.grid_variant} if a.action == "grid" else {}),
                             pinned=record["source"],
                         )
                         if probe

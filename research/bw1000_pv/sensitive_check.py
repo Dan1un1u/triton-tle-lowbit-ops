@@ -23,13 +23,14 @@ def read(p):
     return json.loads(p.read_bytes())
 
 
-def pack(files, grid=False, recover=False):
+def pack(files, grid=False, recover=False, variant=1099):
+    assert variant == 1099 or (grid and variant in range(1111, 1117))
     parts = []
     for source in files:
         doc = read(source)
-        assert doc["arm"] == ("1099_live_grid" if grid else "1017_live_check")
+        assert doc["arm"] == (f"{variant}_live_grid" if grid else "1017_live_check")
         assert doc["natural"] and (doc["complete"] or grid and recover)
-        assert doc["variant"] == (1099 if grid else 1017) and doc["sampling"] == [0, 0, 128, True]
+        assert doc["variant"] == (variant if grid else 1017) and doc["sampling"] == [0, 0, 128, True]
         assert doc["graph_mode"] == "FULL_DECODE_ONLY" and doc["pages"] == 520
         assert (doc["input_tokens"], doc["chunk"], doc["output_tokens"]) == (32768, 8192, 128)
         assert len(doc["warmup"]) == 1 and doc["dispatch"]["visible_devices"] == 1
@@ -52,6 +53,7 @@ def pack(files, grid=False, recover=False):
             assert 0 < len(doc["samples"]) <= doc["end"] - doc["start"]
             assert not doc["complete"] or len(doc["samples"]) == doc["end"] - doc["start"]
             part.update(
+                **({"variant": variant} if variant != 1099 else {}),
                 image=test["image"],
                 op=test["proof"]["sha256"],
                 start=doc["start"],

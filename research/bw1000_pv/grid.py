@@ -1,4 +1,4 @@
-"""Untimed 1099 production checks against PyTorch at every layer and chunk.
+"""Untimed production checks for the verified 1099 and late-guard recipes against PyTorch at every layer and chunk.
 
 Run independent ranges by index, never by the outcome or estimated difficulty
 of a prompt. Emit only scalar distances, protection counts and hashes.
@@ -44,6 +44,8 @@ def main():
     assert __debug__ and 0 <= a.start < a.end <= 64
     budget()
     run = json.loads(Path("run.json").read_bytes())
+    variant = run.get("grid_variant", VAR)
+    assert variant in (VAR, *range(1111, 1117))
     options = dict(
         json.loads((BASE / "w8a8.json").read_bytes())["options"],
         worker_cls="bw1000_decode_load_worker.Worker",
@@ -51,17 +53,17 @@ def main():
     )
     engine = LLM(**options)
     report = install(engine, True, True)
-    report.update(rpc(engine, "arm_pv", VAR, list(KEYS), 256))
+    report.update(rpc(engine, "arm_pv", variant, list(KEYS), 256))
     assert report["binary"] == run["tested"]["proof"]["binary"]
     assert report["stage"] == run["tested"]["proof"]["stage"]
     assert report["dispatch"]["pci_bus_id"] == int(run["tested"]["pci"][5:7], 16)
-    assert rpc(engine, "install_sensitive", True)
+    assert rpc(engine, "install_sensitive", True, variant)
     assert rpc(engine, "select_pv", True)
     cases, _ = read_inputs([a.shard], 0)
     cases = cases[a.start : a.end]
     params = sampler(True)
     report.update(
-        arm="1099_live_grid",
+        arm=f"{variant}_live_grid",
         case_set=CASE_HASH,
         shards=[a.shard],
         start=a.start,
@@ -85,7 +87,7 @@ def main():
         audit = rec["audit"]
         obs = audit["pv"]
         assert obs["calls"] == obs["fit_calls"] == 192 and obs["checked_heads"] == 768
-        assert obs["variant"] == VAR and {int(n): v for n, v in obs["by_keys"].items()} == {
+        assert obs["variant"] == variant and {int(n): v for n, v in obs["by_keys"].items()} == {
             n: 48 for n in KEYS
         }
         print("checking", shard, index, flush=True)
