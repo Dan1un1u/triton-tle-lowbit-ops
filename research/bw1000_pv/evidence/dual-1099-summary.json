@@ -1,0 +1,30 @@
+{
+  "prompts": 384,
+  "domains": {
+    "hotpot": 192,
+    "squad": 96,
+    "lookup": 96
+  },
+  "board": 245,
+  "launch_pairs": 73728,
+  "elements": 2473901162496,
+  "metadata": 76087296,
+  "flags": 1207959552,
+  "decode_replays": 48768,
+  "different_bf16": 0,
+  "different_metadata": 0,
+  "different_flags": 0,
+  "nonfinite": 0,
+  "rescue_waves": 0,
+  "warmup_waves": 1,
+  "versus_timed": {
+    "1017": {
+      "output_matches": 384,
+      "guard_matches": 384
+    },
+    "1099": {
+      "output_matches": 384,
+      "guard_matches": 384
+    }
+  }
+}
