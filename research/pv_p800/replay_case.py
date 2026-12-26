@@ -77,6 +77,11 @@ for variant,base in (("targeted","fusion"),("targeted0","fusion0")):
     PLANS[variant]=(ROW_REV,PLANS[base][1]+" --targeted 8")
 
 
+BOUND_REV="be83ce7059694d0aa792e2786679d34fcbf025c5"
+for variant,base in (("bound","targeted"),("bound0","targeted0")):
+    PLANS[variant]=(BOUND_REV,PLANS[base][1]+" --bind-rows")
+
+
 def write(path,item):
     path.write_bytes((json.dumps(item,indent=2,allow_nan=False)+"\n").encode())
 
@@ -106,7 +111,8 @@ def score_pairs(root,action,formal,cmd):
     Performance runs and statistical summaries are separate. The raw record
     remains reusable when a host without NumPy performed an earlier run.
     """
-    assert action in ("crossover","factorial")
+    assert action in ("crossover","factorial","factorialwarm")
+    tool="factorial" if action=="factorialwarm" else action
     trial=root/"run"
     result=trial/"results"/(action+".json")
     dest=root/(action+".json")
@@ -116,7 +122,7 @@ def score_pairs(root,action,formal,cmd):
         code=Path(temp)
         for module in ("evidence","crossover_score","factorial_score"):
             shutil.copyfile(HERE/(module+".py"),code/(module+".py"))
-        cmd("bash",HERE/"lab.sh","cpu",trial,code.name+"/"+action+"_score.py",
+        cmd("bash",HERE/"lab.sh","cpu",trial,code.name+"/"+tool+"_score.py",
             "results/"+result.name,code.name+"/report.json")
         data=(code/"report.json").read_bytes()
         report=json.loads(data)
@@ -204,7 +210,7 @@ def run(root,name,action,revision,flags,official_repeats):
     if action=="spot":
         # Independent untimed sample. Keep raw evaluation tensors on the
         # private host and never include them in the calibration datasets.
-        assert name in ("safe","fusion","fusion0","targeted","targeted0") and flags
+        assert name in ("safe","fusion","fusion0","targeted","targeted0","bound","bound0") and flags
         assert not proof.exists() and not list((trial/"results").glob("*.json"))
         from prepare_cases import check as check_dataset
         check_dataset(Path(env["PV_CASES"]))
@@ -223,7 +229,7 @@ def run(root,name,action,revision,flags,official_repeats):
         assert digest(binary)==formal["k640"]
         if "early_sha" in formal:
             assert digest(trial/(SHORT+".xpubin"))==formal["early_sha"]
-    if action in ("factorial-score","crossover-score"):
+    if action in ("factorial-score","factorialwarm-score","crossover-score"):
         score_pairs(root,action.split("-")[0],formal,cmd)
         return
     if action in ("boundary","all") and not basic and name!="correct":
@@ -245,18 +251,20 @@ def run(root,name,action,revision,flags,official_repeats):
         stack=json.loads((root/"stack.json").read_bytes())
         assert stack["k640"]==formal["k640"] and stack["early"]==formal["early_sha"]
         return
-    if action in ("natural","all","capture","shadow","crossover","factorial"):
+    if action in ("natural","all","capture","shadow","crossover","factorial","factorialwarm"):
         if not env.get("PV_CASES"):
             raise SystemExit("PV_CASES must point to the separate T150 dataset and reference directory")
         from prepare_cases import check as check_dataset
         check_dataset(Path(env["PV_CASES"]))
-        if action=="factorial":
+        if action in ("factorial","factorialwarm"):
+            if action=="factorialwarm":
+                assert (root/"factorial.json").is_file()
             assert "--merge-repairs" in flags and "--policy 29 " in flags
-            cmd("bash",HERE/"natural.sh",trial,arm,"factorial","0,1,2,3,4,5","16",PV_CROSSOVER="2")
+            cmd("bash",HERE/"natural.sh",trial,arm,action,"0,1,2,3,4,5","16",PV_CROSSOVER="2")
             score_pairs(root,action,formal,cmd)
             return
         if action=="crossover":
-            assert name in ("guarded", "joined", "safe", "fusion","targeted")
+            assert name in ("guarded", "joined", "safe", "fusion","targeted","bound")
             cmd("bash",HERE/"natural.sh",trial,arm,"crossover","0,1,2,3,4,5","16",PV_CROSSOVER="1")
             score_pairs(root,action,formal,cmd)
             return
@@ -292,7 +300,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("name",choices=PLANS)
     p.add_argument("root",type=Path)
-    p.add_argument("action",choices=("describe","prepare","fixed","boundary","natural","capture","stack","shadow","crossover","factorial","crossover-score","factorial-score","waves","profile","spot","all"))
+    p.add_argument("action",choices=("describe","prepare","fixed","boundary","natural","capture","stack","shadow","crossover","factorial","crossover-score","factorial-score","factorialwarm","factorialwarm-score","waves","profile","spot","all"))
     p.add_argument("--current",action="store_true",help="Substitute this checkout's committed research HEAD for a candidate. No uncommitted files.")
     p.add_argument("--official-repeats",type=int,choices=(5,9),default=9)
     a=p.parse_args()
@@ -301,14 +309,14 @@ def main():
         assert flags and not git(REPO,"status","--porcelain")
         rev=git(REPO,"rev-parse","HEAD")
     assert git(REPO,"rev-parse",rev+"^{commit}")==rev
-    if a.action=="spot" and a.name not in {"safe","fusion","fusion0","targeted","targeted0"}:
-        raise SystemExit("Use spot with safe, fusion, targeted or their floating controls")
+    if a.action=="spot" and a.name not in {"safe","fusion","fusion0","targeted","targeted0","bound","bound0"}:
+        raise SystemExit("Use spot with safe, fusion, targeted, bound or their floating controls")
     if a.action=="describe":
         print(json.dumps(dict(case=a.name,revision=rev,flags=flags),indent=2))
         return
     if not __debug__ or os.getenv("PYTHONOPTIMIZE"):
         raise SystemExit("Assertions required")
-    if a.action in {"waves","profile","boundary","capture","stack","shadow","factorial","crossover","crossover-score","factorial-score"} and flags is None:
+    if a.action in {"waves","profile","boundary","capture","stack","shadow","factorial","crossover","crossover-score","factorial-score","factorialwarm","factorialwarm-score"} and flags is None:
         raise SystemExit("Use a candidate configuration for this action")
     for var in ("P800_DEVICE","P800_UUID","P800_MODEL_DIR","P800_TAIL_FIXTURES","P800_FLAGTREE_DIR"):
         if not os.environ.get(var):

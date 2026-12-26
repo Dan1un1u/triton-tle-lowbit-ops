@@ -77,14 +77,15 @@ class IsolatedProfile(unittest.TestCase):
                     replay_case.score_pairs(root,tag,expected,fake)
 
     def test_matching_policy_switch_preserves_auxiliary_settings(self):
-        for tag in ("fusion","targeted"):
+        for tag in ("fusion","targeted","bound"):
             a,actual=replay_case.PLANS[tag]
             b,control=replay_case.PLANS[tag+"0"]
             self.assertEqual(a,b)
             self.assertEqual(actual.count("--policy 29"),1)
             self.assertEqual(actual.replace("--policy 29","--policy 24"),control)
             self.assertIn("--merge-repairs",actual)
-            self.assertEqual("--targeted 8" in actual,tag=="targeted")
+            self.assertEqual("--targeted 8" in actual,tag in ("targeted","bound"))
+            self.assertEqual("--bind-rows" in actual,tag=="bound")
 
 
 if __name__=="__main__":

@@ -57,7 +57,7 @@ def run(root):
         raise RuntimeError("Assertions required")
     meta=read(root/"case.json")
     name=meta["case"]
-    assert name in ("targeted","targeted0","fusion","fusion0")
+    assert name in ("targeted","targeted0","fusion","fusion0","bound","bound0")
     revision,flags=PLANS[name]
     assert meta==unique_record(root,name,revision,flags)
     cases=Path(os.environ["PV_CASES"]).resolve()
