@@ -48,7 +48,7 @@ def project(outside,d_out,fp_sum,fp_mass,code_sum,code_mass):
         fp_mass[none].sum(),ss(left).sum()))
 
 
-def evaluate(frame,idx,banks,iters=0):
+def evaluate(frame,idx,banks,iters=0,span=False):
     q,k,v,qs,ks=(frame[x].cpu() for x in ("q","k","v","qs","ks"))
     ctx=k.size(1)
     assert q.dtype==k.dtype==torch.int8 and ctx==(idx//48+1)*8192 and ctx>=24576
@@ -62,7 +62,7 @@ def evaluate(frame,idx,banks,iters=0):
             repaired[h,w//128+t]=True
     col=torch.arange(ctx)[None,:]
     rows=0
-    data=torch.zeros((len(COUNTS),12 if iters else 10),dtype=torch.float64)
+    data=torch.zeros((len(COUNTS),14 if span else 12 if iters else 10),dtype=torch.float64)
     for h in range(4):
         vv=v[h].half().float()
         vg=max(1,min(127,math.floor(112./max(1.e-5,float(vv[256:8192].abs().amax())))))
@@ -70,6 +70,8 @@ def evaluate(frame,idx,banks,iters=0):
         gain=float(frame["factors"][h])
         weight=k[h].float().T.contiguous()
         sampled=set()
+        if span:
+            means=vv[640:(max(COUNTS)+1)*640].view(-1,640,128).double().mean(1)
         for b in range(banks):
             w=(b*5+h*3+idx)%16
             loc=((w*4+h)*64+(b*19+idx*3+h)%64)
@@ -107,7 +109,10 @@ def evaluate(frame,idx,banks,iters=0):
                 outside=initial_n+exact[n:].sum(0)
                 s_out=initial_d+sums[n:].sum(0)
                 data[j,:10]+=project(outside,s_out,exact[:n].sum(0),sums[:n].sum(0),sn[n-1],sd[n-1])
-                if iters:
+                if span:
+                    from span_bound import unrestricted
+                    data[j,10:]+=unrestricted(outside,s_out,exact[:n],sums[:n],qt[:n],qd[:n],means[:n])
+                elif iters:
                     from centroid_hull import row_bounds
                     data[j,10:]+=row_bounds(outside,s_out,exact[:n],sums[:n],qt[:n],qd[:n],iters)
     assert rows>0
@@ -122,11 +127,16 @@ if __name__=="__main__":
     cli.add_argument("--threads",type=int,default=4)
     cli.add_argument("--layers",nargs="+",type=int,default=list(range(96,192)))
     cli.add_argument("--certificate",type=int,default=0)
+    cli.add_argument("--span",action="store_true")
     a=cli.parse_args()
+    assert not (a.span and a.certificate)
     torch.set_num_threads(a.threads)
     out=dict(iterations=a.certificate,banks=a.banks,counts=COUNTS,items={})
+    if a.span:
+        from span_bound import RADIUS
+        out.update(radius=RADIUS)
     for i in a.layers:
         frame=torch.load(a.input/f"tail-layer-{i}.pt",map_location="cpu",weights_only=True)
-        out["items"][i]=evaluate(frame,i,a.banks,a.certificate)
+        out["items"][i]=evaluate(frame,i,a.banks,a.certificate,a.span)
         a.out.write_text(json.dumps(out,allow_nan=False))
         print("PV_DIRECTION",i,flush=True)
