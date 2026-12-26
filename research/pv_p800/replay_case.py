@@ -28,7 +28,14 @@ STABLE_REV="07208f12fb325fae2540e8216237c8fcae407b4e"
 DYNAMIC_REV="ba630841d0eb75f7e645e57a076f5f48d69d9b97"
 AMORT_REV="59aceacec0da3912d7f572adcf5923bfb35e6a02"
 WINDOW_REV="3c058c9870262dac7b8e711fd44e09513d2b9f6c"
+RELEASE_REV="fdf0156125c01020673c79632ea0e03858d87d9f"
+PACKED_REV="0c7a52402bebd929fd59949808a3f01154368b81"
 PLANS={
+    "release":(RELEASE_REV,"pipeline --ew 1 --vs 2 --ps 6 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 8 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 13 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3 --return-scores --short-scatter"),
+    "release0":(RELEASE_REV,"pipeline --ew 1 --vs 2 --ps 6 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 8 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 4 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3 --return-scores --short-scatter"),
+    "window3-fast":(PACKED_REV,"pipeline --ew 1 --vs 2 --ps 6 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 0 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 16 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3 --return-scores --short-scatter"),
+    "window5-fast":(PACKED_REV,"pipeline --ew 1 --vs 2 --ps 6 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 0 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 18 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3 --return-scores --short-scatter"),
+    "window0-fast":(PACKED_REV,"pipeline --ew 1 --vs 2 --ps 6 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 0 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 24 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3 --return-scores --short-scatter"),
     "bf16":(FROZEN_REV,None),
     "w8a8":(FROZEN_REV,None),
     "frozen":(FROZEN_REV,None),
