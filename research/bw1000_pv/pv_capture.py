@@ -1,11 +1,22 @@
 """Record the actual projection outputs entering the unmodified 48-layer handoff."""
 
+import argparse
 import json
 from collections import Counter
 from pathlib import Path
 
 from bw1000_official_aiter_graph import publish, sample_request
-from pv_common import BASE, inputs, install, rpc, sampler
+from pv_common import (
+    BASE,
+    CASE_HASH,
+    CASES,
+    inputs,
+    install,
+    rpc,
+    sampler,
+    sha,
+    token_hash,
+)
 
 
 def build_audit():
@@ -17,8 +28,8 @@ def build_audit():
         def arm_pv_input_capture(self):
             from vllm_hcu.v1.attention.backends.flash_attn import FlashAttentionImpl
 
-            target = Path("/captured")
-            assert target.is_dir()
+            self.output_view = Path("/captured")
+            assert self.output_view.is_dir()
             trace = self._bw_trace = Counter()
             old = FlashAttentionImpl.forward
             write = pipeline.shared.write_paged_kv
@@ -34,7 +45,7 @@ def build_audit():
                     assert index == trace["q"]
                     layer = index % 48
                     chunk = 1 + index // 48
-                    torch.save((cpu(k), cpu(v)), target / f"kv-{chunk}-{layer}.pt")
+                    torch.save((cpu(k), cpu(v)), self.output_view / f"kv-{chunk}-{layer}.pt")
                     trace["kv"] += 1
                 return write(k, v, *rest, **kwargs)
 
@@ -52,12 +63,19 @@ def build_audit():
                     )
                     assert query.shape == (8192, 32, 128)
                     if chunk > 1:
-                        torch.save(cpu(query), target / f"q-{chunk}-{lid}.pt")
+                        torch.save(cpu(query), self.output_view / f"q-{chunk}-{lid}.pt")
                     trace["q"] += 1
                 return old(owner, layer, query, key, value, kv_cache, attn_metadata, *args, **kwargs)
 
             FlashAttentionImpl.forward = capture_q
             pipeline.shared.write_paged_kv = capture_kv
+            return True
+
+        def next_probe(self, name):
+            assert name in ("squad96", "lookup277")
+            self._bw_trace.clear()
+            self.output_view = Path("/captured") / name
+            self.output_view.mkdir(mode=0o700)
             return True
 
         def capture_hits(self):
@@ -70,9 +88,36 @@ if __name__ == "pv_capture":
     Audit = build_audit()
 
 
+def extras():
+    import sys
+
+    from transformers import AutoTokenizer
+
+    root = Path("/models/Qwen3-30B-A3B-Instruct-2507")
+    data = json.loads((CASES / "heldout.json").read_bytes())
+    proof = json.loads((CASES / "source.json").read_bytes())
+    assert sha(json.dumps(proof, sort_keys=True).encode()) == CASE_HASH
+    assert sha((CASES / "stage_lookup.py").read_bytes()) == proof["files"]["stage_lookup.py"]
+    assert token_hash(data["squad"]) == "37e927c9bbd311cca765d5980a543a4851ff834bfb0a03b65df6ceda93e444d6"
+    sys.path.insert(0, str(CASES))
+    import stage_lookup
+
+    assert Path(stage_lookup.__file__).resolve().parent == CASES
+    tok = AutoTokenizer.from_pretrained(str(root), local_files_only=True)
+    assert data["lookup_seed"] == 277
+    lookup, _ = stage_lookup.example(tok, 277)
+    rows = {"squad96": data["squad"], "lookup277": lookup}
+    for prompt in rows.values():
+        assert len(prompt) == 32768 and token_hash(prompt) not in proof["inputs"]
+    return rows
+
+
 def main():
     from vllm import LLM
 
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--heldout", action="store_true")
+    args = parser.parse_args()
     options = dict(
         json.loads((BASE / "w8a8.json").read_bytes())["options"],
         worker_cls="bw1000_decode_load_worker.Worker",
@@ -82,12 +127,16 @@ def main():
     report = install(engine, True, False)
     assert rpc(engine, "arm_pv_input_capture")
     fixed, _ = inputs()
-    report["diagnostic_only"] = sample_request(engine, fixed, sampler(), 0)
-    report["counts"] = rpc(engine, "capture_hits")
-    assert report["counts"] == {"kv": 192, "q": 192}
-    report["complete"] = True
-    publish(Path("/captured/inputs.json"), report)
-    print(report["counts"], flush=True)
+    for name, prompt in (extras() if args.heldout else {"": fixed}).items():
+        if name:
+            assert rpc(engine, "next_probe", name)
+        report["input_hash"] = token_hash(prompt)
+        report["diagnostic_only"] = sample_request(engine, prompt, sampler(), 0)
+        report["counts"] = rpc(engine, "capture_hits")
+        assert report["counts"] == {"kv": 192, "q": 192}
+        report["complete"] = True
+        publish(Path("/captured") / name / "inputs.json", report)
+        print(name, report["input_hash"], report["counts"], flush=True)
 
 
 if __name__ == "__main__":

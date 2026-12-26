@@ -5,7 +5,7 @@ import math
 import torch
 from fixtures import encode
 from operator_base import distance
-from pv_stage import edge_width, k_correction, policy
+from pv_stage import edge_width, exp_mode, k_correction, policy
 from survey import score_block
 
 
@@ -27,7 +27,15 @@ def edge_sum(weights, v, chunk):
     return torch.bmm((narrow * (peak * (1.0 / 1024))).view_as(weights), v.half().float())
 
 
-def reference(raw, width, tail, edge, correct_scale):
+def fast_weight(logits, mode):
+    # FP32 float code construction. The control and every protected
+    # region retain exp2. No integers from the HIP implementation are used.
+    assert mode == 1
+    mapped = (logits / 256.0 + (126.9424673 - 16.0) / 256.0).clamp_(0.0, 1.0)
+    return (mapped * 2147483520.0).to(torch.int32).view(torch.float32)
+
+
+def reference(raw, width, tail, edge, correct_scale, mode):
     q0, k0, v0 = raw
     q, qs = encode(q0)
     k, ks = encode(k0)
@@ -44,6 +52,7 @@ def reference(raw, width, tail, edge, correct_scale):
     truth = vf.transpose(0, 1).contiguous()
     base = torch.empty_like(q0, dtype=torch.float32)
     target = torch.empty_like(base)
+    mixed = torch.empty_like(base) if mode else base
     physical = torch.empty_like(base) if correct_scale else base
     n = k.size(0)
     max_log2 = torch.full((), -torch.inf, device=q.device)
@@ -52,6 +61,9 @@ def reference(raw, width, tail, edge, correct_scale):
         idx = torch.arange(start, start + 128, device=q.device)
         logit = score_block(q, qs, k, ks, idx)[:, :, :stop]
         weights = torch.exp2(logit - 16.0)
+        if mode:
+            before = torch.bmm(weights, truth[:, :stop]) / weights.sum(-1, keepdim=True)
+            weights[:, :, 256 : stop - tail] = fast_weight(logit[:, :, 256 : stop - tail], mode)
         mass = weights.sum(-1, keepdim=True)
         max_log2 = torch.maximum(max_log2, torch.amax(mass))
         left = 256
@@ -64,14 +76,16 @@ def reference(raw, width, tail, edge, correct_scale):
         mid += edge_sum(weights[:, :, right:], offset[:, right:stop], edge)
         y = (mid / mass + center[:, None, :]) * step[:, None, :]
         old = torch.bmm(weights, truth[:, :stop]) / mass
-        pairs = [(base, old), (target, y)]
+        pairs = [(mixed, old), (target, y)]
+        if mode:
+            pairs.append((base, before))
         if correct_scale:
             original = score_block(q, qs, k, ks_exact, idx)[:, :, :stop]
             original = torch.exp2(original - 16.0)
             pairs.append((physical, torch.bmm(original, truth[:, :stop]) / original.sum(-1, keepdim=True)))
         for out, x in pairs:
             out[start : start + 128].copy_(x.view(4, 128, 8, 128).transpose(0, 1).reshape(128, 32, 128))
-    return target.to(q0.dtype), base, physical, target, math.log2(float(max_log2)) + 16.0
+    return target.to(q0.dtype), base, physical, mixed, target, math.log2(float(max_log2)) + 16.0
 
 
 @torch.no_grad()
@@ -82,8 +96,8 @@ def check(f, c):
     nflags = int(c.flags.sum())
     assert torch.equal(ready, result) and torch.isfinite(result).all()
     old = f.frozen(True).clone()
-    ref, control, physical, new, peak = reference(
-        f.raw, width, c.tail, edge_width(c.variant), k_correction(c.variant)
+    ref, control, physical, mixed, new, peak = reference(
+        f.raw, width, c.tail, edge_width(c.variant), k_correction(c.variant), exp_mode(c.variant)
     )
     # Remove one page on the device to force the stable FP16 path. Both
     # paths consume the original dynamic cache, with the same missing page.
@@ -102,7 +116,8 @@ def check(f, c):
         same_l2=distance(result, ref),
         algorithm_l2=distance(new, physical),
         scale_l2=distance(control, physical),
-        pv_only_l2=distance(new, control),
+        exponent_l2=distance(mixed, control),
+        pv_only_l2=distance(new, mixed),
         frozen_l2=distance(result, old),
         missing_l2=distance(missing, gap),
         actual_l2=distance(result, physical),

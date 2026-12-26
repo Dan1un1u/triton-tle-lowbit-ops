@@ -73,14 +73,20 @@ def policy(variant):
         227: (4, 2, 128),
         228: (4, 2, 128),
         **dict.fromkeys(range(229, 242), (4, 2, 64)),
-        **dict.fromkeys(range(242, 494), (4, 2, 128)),
+        **dict.fromkeys(range(242, 558), (4, 2, 128)),
         **dict.fromkeys(range(479, 494), (8, 1, 128)),
         **dict.fromkeys(range(9000, 9012), (4, 2, 128)),
     }[variant]
 
 
+def exp_mode(variant):
+    if variant in {543, 547, 551, 555}:
+        return 1
+    return 0
+
+
 def k_correction(variant):
-    if 304 <= variant <= 309 or 324 <= variant <= 493 or 9000 <= variant < 9012:
+    if 304 <= variant <= 309 or 324 <= variant <= 557 or 9000 <= variant < 9012:
         return 1
     return 2 if 310 <= variant <= 315 else 0
 
@@ -366,7 +372,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
         edge,
         ((246 <= variant <= 258 and variant % 2 == 0) or (261 <= variant <= 271 and variant % 2 == 1)),
         k_fma,
-        372 <= variant <= 379 or 396 <= variant <= 493,
+        372 <= variant <= 379 or 396 <= variant <= 557,
         n,
         tail,
         k.codes.shape[0],

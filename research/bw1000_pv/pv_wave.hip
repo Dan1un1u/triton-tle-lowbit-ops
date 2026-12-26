@@ -141,6 +141,87 @@ __device__ __forceinline__ Duo pair_at(const Word* src, int at) {
     return pair;
 }
 
+// Research probe. Non-saturating variants are for the calibration screen only.
+// Range reduction at the nearest integer. Polynomials minimize relative error
+// for 2^x on [-0.5,0.5]. Exponent injection avoids a float-to-int conversion.
+template<int Degree,int Guard>
+__device__ __forceinline__ F2 exp_pair(F2 z,F2 scale) {
+    constexpr float shift=12582912.f-16.f;
+    F2 basis{shift,shift};
+    if constexpr(Guard==4) scale=scale*0.5f;
+    if constexpr(Guard==5) scale=scale*0.25f;
+    if constexpr(Guard==6 || Guard==7) {
+        // Normalize to [0,1] with a single packed saturating FMA. Limit the
+        // rounded exponent to [-120,120]. A high mass forces the online rescue.
+        constexpr float width=Guard==6 ? 240.f : 224.f;
+        F2 subscale=scale*(1.0f/width);
+        constexpr float center=0.5f-16.f/width;
+        F2 c={center,center},mapped;
+        asm("v_pk_fma_f32 %0, %1, %2, %3 clamp":"=v"(mapped):"v"(z),"v"(subscale),"v"(c));
+        z=mapped;
+        scale=F2{width,width};
+        basis=F2{12582912.f-width/2,12582912.f-width/2};
+    }
+    F2 r=__builtin_elementwise_fma(z,scale,basis);
+    F2 x=__builtin_elementwise_fma(z,scale,basis-r);
+    F2 v;
+    if constexpr(Degree==1) v=__builtin_elementwise_fma(F2{0.68602000f,0.68602000f},x,F2{1.029030f,1.029030f});
+    if constexpr(Degree==2) {
+        v=__builtin_elementwise_fma(F2{0.238428936f,0.238428936f},x,F2{0.703448006f,0.703448006f});
+        v=__builtin_elementwise_fma(v,x,F2{1.00044314f,1.00044314f});
+    }
+    if constexpr(Degree==3) {
+        v=__builtin_elementwise_fma(F2{0.0551716691f,0.0551716691f},x,F2{0.242611122f,0.242611122f});
+        v=__builtin_elementwise_fma(v,x,F2{0.693260985f,0.693260985f});
+        v=__builtin_elementwise_fma(v,x,F2{0.999928074f,0.999928074f});
+    }
+    if constexpr(Degree==4) {
+        v=__builtin_elementwise_fma(F2{0.0095701019f,0.0095701019f},x,F2{0.05591786f,0.05591786f});
+        v=__builtin_elementwise_fma(v,x,F2{0.240247448f,0.240247448f});
+        v=__builtin_elementwise_fma(v,x,F2{0.693121815f,0.693121815f});
+        v=__builtin_elementwise_fma(v,x,F2{0.999999261f,0.999999261f});
+    }
+    #pragma unroll
+    for(int i=0;i<2;++i) {
+        float t=r[i];
+        if constexpr(Guard==1)
+            asm("v_med3_f32 %0, %1, %2, %3":"=v"(t):"v"(r[i]),"v"(12582912.f-120.f),"v"(12582912.f+110.f));
+        if constexpr(Guard==2 || Guard==3) {
+            int n=__float_as_int(t)-0x4b400000;
+            float e;
+            if constexpr(Guard==2)
+                asm("v_ldexp_f32 %0, %1, %2":"=v"(e):"v"(v[i]),"v"(n));
+            else
+                asm("v_ldexp_f32 %0, %1, %2":"=v"(e):"v"(v[i]),"v"(__float_as_int(t)));
+            v[i]=e;
+        } else v[i]=__uint_as_float(__float_as_uint(v[i])+(__float_as_uint(t)<<23));
+    }
+    if constexpr(Guard==4) v=(v*v)*65536.f;
+    if constexpr(Guard==5) v=((v*v)*(v*v))*0x1p48f;
+    return v;
+}
+
+// Positive FP32 bit patterns encode a continuous piecewise linear
+// approximation. Saturate the exponent before conversion. The endpoint at
+// 2^31 maps to NaN and must take the existing guard.
+template<int Degree>
+__device__ __forceinline__ F2 bit_exp(F2 z,F2 scale) {
+    constexpr float b=Degree==1 ? (126.9424673f-16.f)/256.f : 111.f/256.f;
+    F2 s=scale*0x1p-8f, c={b,b}, u;
+    asm("v_pk_fma_f32 %0, %1, %2, %3 clamp":"=v"(u):"v"(z),"v"(s),"v"(c));
+    F2 bits=u*2147483520.f;
+    if constexpr(Degree>1) {
+        F2 t=u*256.f;
+        F2 f={__builtin_amdgcn_fractf(t.x),__builtin_amdgcn_fractf(t.y)};
+        F2 shape=__builtin_elementwise_fma(f,f,-f);
+        F2 curvature;
+        if constexpr(Degree==2) curvature=F2{0.33976813f,0.33976813f}*8388608.f;
+        if constexpr(Degree==3) curvature=__builtin_elementwise_fma(f,F2{0.07822817f,0.07822817f}*8388608.f,F2{0.30449799f,0.30449799f}*8388608.f);
+        bits=__builtin_elementwise_fma(shape,curvature,bits);
+    }
+    return F2{__int_as_float(int(bits.x)),__int_as_float(int(bits.y))};
+}
+
 __device__ __forceinline__ uint32_t low_four(const float *x, float inv) {
     // The FP32 ulp at 1.5*2^23 equals one. One FMA does round-to-even
     // and a byte permute concatenates the low bytes without integer converts.
@@ -399,7 +480,15 @@ __device__ __forceinline__ void consume(
                         z=__builtin_elementwise_fma(biasdot,gain,correction);
                     } else z=ints*F2{scales[j],scales[j+1]};
                     F2 arg=__builtin_elementwise_fma(z,mul,neg);
-                    if constexpr(Path&128) {
+                    if constexpr((Path>>17)&3) {
+                        F2 ex=bit_exp<(Path>>17)&3>(z,mul);
+                        p[j]=ex.x;
+                        p[j+1]=ex.y;
+                    } else if constexpr((Path>>11)&7) {
+                        F2 ex=exp_pair<(Path>>11)&7,(Path>>14)&7>(z,mul);
+                        p[j]=ex.x;
+                        p[j+1]=ex.y;
+                    } else if constexpr(Path&128) {
                         p[j]=fabsf(arg.x);
                         p[j+1]=fabsf(arg.y);
                     } else {
@@ -1335,6 +1424,86 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         SCOPE(9010,264);
         SCOPE(9011,768);
     #undef SCOPE
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 30
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS) case ID: bwpv::block127<4,2,128,M,0,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(494,40897+4194304+8388608+16777216+262144,675430484,0,16384);
+        TEST_PATH(495,40897+4194304+8388608+16777216+262144,675430484,2048,16384);
+        TEST_PATH(496,40897+4194304+8388608+16777216+262144,675430484,4096,16384);
+        TEST_PATH(497,40897+4194304+8388608+16777216+262144,675430484,6144,16384);
+        TEST_PATH(498,40897+4194304+8388608+16777216+262144,675430484,8192,16384);
+        TEST_PATH(499,40897+4194304+8388608+16777216+262144,675430484,20480,16384);
+        TEST_PATH(500,40897+4194304+8388608+16777216+262144,675430484,22528,16384);
+        TEST_PATH(501,40897+4194304+8388608+16777216+262144,675430484,24576,16384);
+        TEST_PATH(502,40897+4194304+8388608+16777216+262144,4341844,0,16384);
+        TEST_PATH(503,40897+4194304+8388608+16777216+262144,4341844,2048,16384);
+        TEST_PATH(504,40897+4194304+8388608+16777216+262144,4341844,4096,16384);
+        TEST_PATH(505,40897+4194304+8388608+16777216+262144,4341844,6144,16384);
+        TEST_PATH(506,40897+4194304+8388608+16777216+262144,4341844,8192,16384);
+        TEST_PATH(507,40897+4194304+8388608+16777216+262144,4341844,20480,16384);
+        TEST_PATH(508,40897+4194304+8388608+16777216+262144,4341844,22528,16384);
+        TEST_PATH(509,40897+4194304+8388608+16777216+262144,4341844,24576,16384);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 31
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS) case ID: bwpv::block127<4,2,128,M,0,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(510,40897+4194304+8388608+16777216+262144,675430484,0,16384);
+        TEST_PATH(511,40897+4194304+8388608+16777216+262144,675430484,2048,16384);
+        TEST_PATH(512,40897+4194304+8388608+16777216+262144,675430484,4096,16384);
+        TEST_PATH(513,40897+4194304+8388608+16777216+262144,675430484,20480,16384);
+        TEST_PATH(514,40897+4194304+8388608+16777216+262144,675430484,34816,16384);
+        TEST_PATH(515,40897+4194304+8388608+16777216+262144,675430484,36864,16384);
+        TEST_PATH(516,40897+4194304+8388608+16777216+262144,675430484,53248,16384);
+        TEST_PATH(517,40897+4194304+8388608+16777216+262144,675430484,55296,16384);
+        TEST_PATH(518,40897+4194304+8388608+16777216+262144,4341844,0,16384);
+        TEST_PATH(519,40897+4194304+8388608+16777216+262144,4341844,2048,16384);
+        TEST_PATH(520,40897+4194304+8388608+16777216+262144,4341844,4096,16384);
+        TEST_PATH(521,40897+4194304+8388608+16777216+262144,4341844,20480,16384);
+        TEST_PATH(522,40897+4194304+8388608+16777216+262144,4341844,34816,16384);
+        TEST_PATH(523,40897+4194304+8388608+16777216+262144,4341844,36864,16384);
+        TEST_PATH(524,40897+4194304+8388608+16777216+262144,4341844,53248,16384);
+        TEST_PATH(525,40897+4194304+8388608+16777216+262144,4341844,55296,16384);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 32
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS) case ID: bwpv::block127<4,2,128,M,0,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(526,40897+4194304+8388608+16777216+262144,675430484,0,16384);
+        TEST_PATH(527,40897+4194304+8388608+16777216+262144,675430484,100352,16384);
+        TEST_PATH(528,40897+4194304+8388608+16777216+262144,675430484,102400,16384);
+        TEST_PATH(529,40897+4194304+8388608+16777216+262144,675430484,118784,16384);
+        TEST_PATH(530,40897+4194304+8388608+16777216+262144,4341844,0,16384);
+        TEST_PATH(531,40897+4194304+8388608+16777216+262144,4341844,100352,16384);
+        TEST_PATH(532,40897+4194304+8388608+16777216+262144,4341844,102400,16384);
+        TEST_PATH(533,40897+4194304+8388608+16777216+262144,4341844,118784,16384);
+        TEST_PATH(534,40897+4194304+8388608+16777216+262144,809648212,0,16384);
+        TEST_PATH(535,40897+4194304+8388608+16777216+262144,809648212,100352,16384);
+        TEST_PATH(536,40897+4194304+8388608+16777216+262144,809648212,102400,16384);
+        TEST_PATH(537,40897+4194304+8388608+16777216+262144,809648212,118784,16384);
+        TEST_PATH(538,40897+4194304+8388608+16777216+262144,675430482,0,16384);
+        TEST_PATH(539,40897+4194304+8388608+16777216+262144,675430482,100352,16384);
+        TEST_PATH(540,40897+4194304+8388608+16777216+262144,675430482,102400,16384);
+        TEST_PATH(541,40897+4194304+8388608+16777216+262144,675430482,118784,16384);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 33
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS) case ID: bwpv::block127<4,2,128,M,0,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(542,40897+4194304+8388608+16777216+262144,675430484,0,16384);
+        TEST_PATH(543,40897+4194304+8388608+16777216+262144,675430484,131072,16384);
+        TEST_PATH(544,40897+4194304+8388608+16777216+262144,675430484,262144,16384);
+        TEST_PATH(545,40897+4194304+8388608+16777216+262144,675430484,393216,16384);
+        TEST_PATH(546,40897+4194304+8388608+16777216+262144,4341844,0,16384);
+        TEST_PATH(547,40897+4194304+8388608+16777216+262144,4341844,131072,16384);
+        TEST_PATH(548,40897+4194304+8388608+16777216+262144,4341844,262144,16384);
+        TEST_PATH(549,40897+4194304+8388608+16777216+262144,4341844,393216,16384);
+        TEST_PATH(550,40897+4194304+8388608+16777216+262144,809648212,0,16384);
+        TEST_PATH(551,40897+4194304+8388608+16777216+262144,809648212,131072,16384);
+        TEST_PATH(552,40897+4194304+8388608+16777216+262144,809648212,262144,16384);
+        TEST_PATH(553,40897+4194304+8388608+16777216+262144,809648212,393216,16384);
+        TEST_PATH(554,40897+4194304+8388608+16777216+262144,675430482,0,16384);
+        TEST_PATH(555,40897+4194304+8388608+16777216+262144,675430482,131072,16384);
+        TEST_PATH(556,40897+4194304+8388608+16777216+262144,675430482,262144,16384);
+        TEST_PATH(557,40897+4194304+8388608+16777216+262144,675430482,393216,16384);
+    #undef TEST_PATH
     #endif
         default: return hipErrorInvalidValue;
     }

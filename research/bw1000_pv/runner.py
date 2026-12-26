@@ -31,6 +31,9 @@ def launch():
         choices=(
             "micro",
             "clocks",
+            "bounds",
+            "expgrid",
+            "stress",
             "ablate",
             "copy",
             "compile",
@@ -126,6 +129,9 @@ def launch():
         "sharing": ["sharing", "custom", "/work/sharing.py"],
         "survey": ["survey", "custom", "/work/survey.py"],
         "micro": ["micro", "custom", "/work/micro.py"],
+        "expgrid": ["expgrid", "custom", "/work/exp_grid.py"],
+        "bounds": ["bounds", "custom", "/work/bounds.py"],
+        "stress": ["stress", "custom", "/work/stress.py"],
         "ablate": ["ablate", "custom", "/work/ablate.py"],
         "copy": ["copy", "custom", "/work/copy_check.py"],
         "clocks": ["clocks", "custom", "/work/clocks.py"],
@@ -145,14 +151,14 @@ def launch():
             + shlex.join([source, *a.args])
             + "\n"
         )
-    elif a.action in ("op", "clocks", "copy", "ablate", "model", "stage"):
-        tested = a.compiled if a.action in ("op", "clocks", "copy", "ablate") else a.verified
+    elif a.action in ("op", "clocks", "copy", "ablate", "stress", "model", "stage"):
+        tested = a.compiled if a.action in ("op", "clocks", "copy", "ablate", "stress") else a.verified
         if tested is None:
             raise ValueError("Need --compiled for op or --verified for model and stage")
         run = json.loads((tested / "run.json").read_text())
         assert run["source"]["pv_wave.hip"] == sha(HERE / "pv_wave.hip")
         lib = tested.resolve() / "pv_wave.so"
-        if a.action in ("op", "clocks", "copy", "ablate"):
+        if a.action in ("op", "clocks", "copy", "ablate", "stress"):
             assert sha(lib) == run["binary"]
         else:
             proof = json.loads((tested / "op.json").read_text())

@@ -106,6 +106,10 @@ def run():
     a = p.parse_args()
     if any(v >= 9000 for v in a.variants):
         raise ValueError("Diagnostics are never inference candidates")
+    if a.verify and set(a.variants) & (set(range(494, 558)) - {543, 547, 551, 555}):
+        raise ValueError(
+            "Numerical probes only. Use the guarded production implementation for verification."
+        )
     if a.verify and set(a.variants) & {149, 150, 155, 156, 158, 159, 172, 173, 174, 184, 185, 186}:
         raise ValueError("Ablations are not eligible for verification")
     torch.set_num_threads(4)

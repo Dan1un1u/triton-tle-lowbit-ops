@@ -22,6 +22,9 @@ def fetch(file):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--heldout", action="store_true", help="Include two extra inputs reserved for numeric checks"
+    )
     parser.add_argument("inputs", type=Path, help="Parent of fresh1/inputs")
     parser.add_argument("destination", type=Path, help="New private tar.gz outside the worktree")
     args = parser.parse_args()
@@ -50,6 +53,16 @@ def main():
             },
         }
         (base / "source.json").write_text(json.dumps(meta))
+        if args.heldout:
+            # SQuAD indices 0..95 and the lookup seeds 280..375 are the stage set.
+            heldout = json.loads((args.inputs / "fresh1/inputs/block01.json").read_bytes())[32]
+            digest = "37e927c9bbd311cca765d5980a543a4851ff834bfb0a03b65df6ceda93e444d6"
+            assert (
+                heldout["domain"] == "squad"
+                and heldout["request_sha256"] == digest
+                and digest not in hashes
+            )
+            (base / "heldout.json").write_text(json.dumps(dict(squad=heldout["input"], lookup_seed=277)))
         with tarfile.open(args.destination, "x:gz") as out:
             for file in sorted(base.iterdir()):
                 if file.is_file():
