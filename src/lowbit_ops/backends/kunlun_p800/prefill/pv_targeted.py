@@ -52,7 +52,33 @@ def recompute(Q,K,V,QS,KS,Heads,Masks,Num,Peak,Mass,
     tl.store(tl.make_block_ptr(Num+base*128,(BQ,128),(128,1),(0,0),(BQ,128),(1,0)),mat)
 
 
-def build(q,k,v,qs,ks,meta,out):
+def lane_launch(kernel,unit,lanes,*args,bind=False,**opts):
+    """One program geometry per 128-row group, dynamic count at dispatch.
+
+    Restricted to the five XPU3 launches tested by grid_variants.py. These
+    compute indices via program_id and neither specialize on num_programs
+    nor use an interleaved single-wave grid. Keep type, pointer-alignment,
+    stride, context and every other constexpr in Triton's own cache key.
+    """
+    assert 1<=lanes<=32
+    if len(unit)==3:
+        assert unit[:2]==(1,1) and unit[2] in (96,128)
+        grid=(1,lanes,unit[2])
+    else:
+        assert unit in ((4,),(128,))
+        grid=(unit[0]*lanes,)
+    if not bind:
+        return kernel[grid](*args,**opts)
+    # Always use the public compiled launcher with the current device stream.
+    # Warmup compiles the template, it does not execute a dummy workload.
+    compiled=kernel.run(*args,grid=unit,warmup=True,**opts)
+    if hasattr(compiled,"result"):
+        compiled=compiled.result()
+    compiled[grid+(1,)*(3-len(grid))](*args)
+    return compiled
+
+
+def build(q,k,v,qs,ks,meta,out,*,bind=False):
     heads,loc,valid=(m.cuda() for m in meta)
     lanes=heads.numel()
     assert 0<lanes<=32 and out.is_contiguous()
@@ -70,21 +96,28 @@ def build(q,k,v,qs,ks,meta,out):
     temp_heads=torch.arange(lanes,device=q.device,dtype=torch.int32)
     temp_tiles=torch.zeros_like(heads)
     opts=dict(enable_fp_fusion=False,num_stages=1)
+    counts=[0]
+    def submit(kernel,unit,*args,**kw):
+        lane_launch(kernel,unit,lanes,*args,bind=bind,**kw)
+        if bind:
+            counts[0]+=1
     def prepare():
-        gather_native[(lanes*4,)](q,qs,loc,aq,steps,*q.stride()[:2],**opts)
-        make_mask[(lanes*128,)](loc,masks,**opts)
+        submit(gather_native,(4,),q,qs,loc,aq,steps,*q.stride()[:2],**opts)
+        submit(make_mask,(128,),loc,masks,**opts)
     def compute():
-        recompute[(1,lanes,split)](aq,k,v,steps,ks,heads,masks,nums,peaks,masses,nk,split,128,256,
+        submit(recompute,(1,1,split),aq,k,v,steps,ks,heads,masks,nums,peaks,masses,nk,split,128,256,
                                    exp_range="-72:48",isCloseMemoryAsync=True,**opts)
     def combine():
-        scatter(lanes,temp_heads,temp_tiles,nums,peaks,masses,staging,128,False,3)
+        scatter(lanes,temp_heads,temp_tiles,nums,peaks,masses,staging,128,False,3,submit=submit if bind else None)
     def restore():
-        write_native[(lanes*4,)](staging,loc,valid,out,**opts)
+        submit(write_native,(4,),staging,loc,valid,out,**opts)
     def run():
+        counts[0]=0
         prepare()
         compute()
         combine()
         restore()
+    run.bound_calls=counts
     run.stages=(prepare,compute,combine,restore)
     return run
 
@@ -94,7 +127,7 @@ def risk(Mass,Peak,Inverse,Packed,LOW:tl.constexpr):
 
 
 def choose(job,q,k,v,qs,ks,plan,out,*,inverse=None):
-    from pv_features import TARGETED, MERGE, POLICY
+    from pv_features import TARGETED, MERGE, POLICY, BIND_ROWS
     from pv_row_plan import make_plan
     job.target_rows=None
     windows=sum(len(tiles) for _,tiles in plan)
@@ -113,4 +146,4 @@ def choose(job,q,k,v,qs,ks,plan,out,*,inverse=None):
         return None
     meta=tuple(torch.from_numpy(part) for part in pieces)
     job.target_rows=torch.from_numpy(rows)
-    return build(q,k,v,qs,ks,meta,out)
+    return build(q,k,v,qs,ks,meta,out,bind=bool(BIND_ROWS))

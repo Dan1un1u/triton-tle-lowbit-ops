@@ -119,6 +119,9 @@ def run_tail(q, k, v, qs, ks, out, capture_index=None, certified_v_gain=False, p
                 fix()
                 from backends.kunlun_p800.portable_runtime import _count
                 _count(f"prefill_pv_targeted_{context}",8192)
+                if fix.bound_calls[0]:
+                    assert fix.bound_calls[0]==5
+                    _count(f"prefill_bound_repairs_{context}",8192)
             else:
                 grouped(repair_query, k, v, qs, ks, plan, out, REPAIR_COPY_BLOCK,
                         bucketed=GROUP_REPAIRS == 2)()

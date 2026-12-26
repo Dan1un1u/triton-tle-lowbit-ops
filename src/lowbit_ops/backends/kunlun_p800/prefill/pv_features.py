@@ -8,6 +8,7 @@ _settings = dict(re.findall(r"^#define (PV_\w+|V_GAIN) (\S+)$", _path.read_text(
 INGRESS = int(_settings.get('PV_INGRESS', '0'))
 MERGE = int(_settings.get('PV_MERGE', '0'))
 TARGETED = int(_settings.get('PV_TARGETED','0'))
+BIND_ROWS = int(_settings.get('PV_BIND_ROWS','0'))
 JOIN_SHORT = bool(INGRESS & 1)
 TOKEN_LONG = bool(INGRESS & 2)
 SHORT_SCATTER = int(_settings.get("PV_SHORT_SCATTER","0")) == 1

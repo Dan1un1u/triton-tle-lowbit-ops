@@ -657,6 +657,9 @@ def main():
                     selected={ctx:dispatch.get(f"prefill_pv_targeted_{ctx}",0) for ctx in (24576,32768)}
                     assert all(0<=n<=hits[ctx] for ctx,n in selected.items())
                     row["repair_targeted"]=selected
+                    if getattr(pv,"BIND_ROWS",0):
+                        assert all(dispatch.get(f"prefill_bound_repairs_{ctx}",0)==hits_here
+                                   for ctx,hits_here in selected.items())
             row["pv_dispatch"] = {}
             for c in (24576,32768):
                 observed=dispatch.get(f"prefill_prefix_gain_{c}",0)
@@ -671,6 +674,8 @@ def main():
                     row["pv_dispatch"][c]["merge"]=MERGE
                     if getattr(pv,"TARGETED",0):
                         row["pv_dispatch"][c]["targeted"]=pv.TARGETED
+                        if getattr(pv,"BIND_ROWS",0):
+                            row["pv_dispatch"][c]["bind_rows"]=1
                 if POLICY>=16:
                     from pv_features import intervals
                     row["pv_dispatch"][c]["layout"]="window12x2"

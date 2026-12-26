@@ -82,7 +82,7 @@ def merge_guarded(Num, Peak, Mass, Heads, Tiles, Out,
     tl.store(Out+((block*128+row)*32+head)*128+col,y)
 
 
-def scatter(rows,heads,tiles,nums,peaks,masses,out,cols,inline,pre=0):
+def scatter(rows,heads,tiles,nums,peaks,masses,out,cols,inline,pre=0,*,submit=None):
     split=nums.shape[1]
     assert rows<=nums.shape[0] and split in (32,64,96,128)
     assert nums.is_contiguous() and peaks.is_contiguous() and masses.is_contiguous()
@@ -101,8 +101,14 @@ def scatter(rows,heads,tiles,nums,peaks,masses,out,cols,inline,pre=0):
     if pre==3:
         per_core=1
         group=cols//4
-        merge_weighted[(rows*(128//group),)](nums,peaks,heads,tiles,out,group,split,per_core,
-            enable_fp_fusion=False,num_stages=1)
+        if submit is not None:
+            # Only used by the contiguous, compacted row path.
+            assert cols==128 and 1<=rows<=32 and split in (96,128)
+            submit(merge_weighted,(4,),nums,peaks,heads,tiles,out,group,split,per_core,
+                   enable_fp_fusion=False,num_stages=1)
+        else:
+            merge_weighted[(rows*(128//group),)](nums,peaks,heads,tiles,out,group,split,per_core,
+                enable_fp_fusion=False,num_stages=1)
         return
     merge_guarded[(rows*128,128//cols)](nums,peaks,masses,heads,tiles,out,split,
         128 if split==96 else split,cols,inline,pre!=0,enable_fp_fusion=False,num_stages=1)
