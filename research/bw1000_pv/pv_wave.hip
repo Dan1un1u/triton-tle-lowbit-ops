@@ -15,6 +15,7 @@ using PA = DUFragment<matrix_a,16,16,16,__half,row_major>;
 using VB = DUFragment<matrix_b,16,16,16,__half,col_major>;
 using CF = DUFragment<accumulator,16,16,16,float>;
 using Vec = uint32_t __attribute__((ext_vector_type(4)));
+using F2 = float __attribute__((ext_vector_type(2)));
 using F4 = float __attribute__((ext_vector_type(4)));
 struct alignas(8) Word { uint32_t lo,hi; };
 struct alignas(16) Duo { Word a,b; };
@@ -60,6 +61,16 @@ __device__ __forceinline__ uint32_t low_four(const float *x, float inv) {
     return __builtin_amdgcn_perm(b,a,0x05040100);
 }
 
+__device__ __forceinline__ uint32_t pack_fused(const float *p,float scale) {
+    F2 s={scale,scale}, bias={12582912.f,12582912.f};
+    F2 v0 = {p[0],p[1]},v1 = {p[2],p[3]};
+    F2 a=__builtin_elementwise_fma(v0,s,bias);
+    F2 b=__builtin_elementwise_fma(v1,s,bias);
+    uint32_t u=__builtin_amdgcn_perm(__float_as_uint(a.y),__float_as_uint(a.x),0x01000400);
+    uint32_t v=__builtin_amdgcn_perm(__float_as_uint(b.y),__float_as_uint(b.x),0x01000400);
+    return __builtin_amdgcn_perm(v,u,0x05040100);
+}
+
 __device__ __forceinline__ uint32_t half2bits(float x,float y) {
     auto t=__floats2half2_rn(x,y);
     uint32_t r;
@@ -83,6 +94,19 @@ __device__ __forceinline__ float peak4(const float* p) {
     return fmaxf(a,p[3]);
 }
 
+// Explicit separate C operand on the first MAC. The compiler otherwise
+// copies a 128-bit seed into each new accumulator before the instruction.
+__device__ __forceinline__ void start_mma(CI& d,const QA& a,const KB& b,const CI& init) {
+    using I2=uint32_t __attribute__((ext_vector_type(2)));
+    I2 x,y;
+    Vec z,out;
+    __builtin_memcpy(&x,a.x,8);
+    __builtin_memcpy(&y,b.x,8);
+    __builtin_memcpy(&z,init.x,16);
+    asm("v_mmac_i32_16x16x32_i8 %0, %1, %2, %3" : "=&v"(out):"v"(x),"v"(y),"v"(z));
+    __builtin_memcpy(d.x,&out,16);
+}
+
 // Modes with 0x10 and 0x20 are diagnostic bounds ONLY, never model arms.
 // 0x10 removes blockwise restoration but leaves the original P127 procedure.
 // 0x20 removes data-dependent scaling, only used with 0x10.
@@ -95,6 +119,16 @@ __device__ __forceinline__ void consume(
     constexpr bool fixed=(Flags&32)!=0;
     constexpr bool packed=(Flags&64)!=0;
     constexpr bool early=(Flags&128)!=0;
+    constexpr bool fast=(Flags&256)!=0;
+    // Reinterpreting 0x4b400000+dot avoids scalar conversion instructions.
+    // With |dot|<=128*127*127 this exactly recovers signed integer sums.
+    constexpr bool shift=(Flags&512)!=0;
+    constexpr bool shifted_q=(Flags&1024)!=0;
+    constexpr bool init_q=(Flags&2048)!=0;
+    constexpr bool init_p=(Flags&4096)!=0;
+    constexpr bool lane_sw=(Flags&8192)!=0;
+    constexpr int bias=0x4b400000;
+    static_assert(!raw||!shift);
     const int group=lane/16;
     float weights[X][Tiles][4];
     F4 prefetched[Tiles];
@@ -112,17 +146,33 @@ __device__ __forceinline__ void consume(
         else __builtin_memcpy(&scales,__builtin_assume_aligned(ks+t*16+group*4,16),16);
         CI dot[X];
         #pragma unroll
-        for(int x=0;x<X;++x) du_fill_fragment(dot[x],0);
+        for(int x=0;x<X;++x) du_fill_fragment(dot[x],shifted_q?bias:0);
         #pragma unroll
         for(int d=0;d<4;++d) {
             KB b=fragment<KB>(k[(t*4+d)*64+lane]);
             #pragma unroll
-            for(int x=0;x<X;++x)
-                du_mma_sync(dot[x],q[x][d],b,dot[x]);
+            for(int x=0;x<X;++x) {
+                if(init_q&&d==0) start_mma(dot[x],q[x][d],b,dot[x]);
+                else du_mma_sync(dot[x],q[x][d],b,dot[x]);
+            }
         }
         #pragma unroll
         for(int x=0;x<X;++x) {
             float* p=weights[x][t];
+            if constexpr(fast&&!Edge) {
+                F2 neg={-16.f,-16.f}, mul={qs[x],qs[x]};
+                #pragma unroll
+                for(int j=0;j<4;j+=2) {
+                    F2 ints;
+                    if constexpr(shifted_q)
+                        ints=F2{__int_as_float(dot[x].x[j]),__int_as_float(dot[x].x[j+1])}-12582912.f;
+                    else ints=F2{float(dot[x].x[j]),float(dot[x].x[j+1])};
+                    F2 z=ints*F2{scales[j],scales[j+1]};
+                    F2 arg=__builtin_elementwise_fma(z,mul,neg);
+                    p[j]=__builtin_amdgcn_exp2f(arg.x);
+                    p[j+1]=__builtin_amdgcn_exp2f(arg.y);
+                }
+            } else {
             #pragma unroll
             for(int j=0;j<4;++j) {
                 float z=static_cast<float>(dot[x].x[j])*scales[j];
@@ -131,6 +181,7 @@ __device__ __forceinline__ void consume(
                     if(offset+16*t+4*group+j>history+(row+16*x)/8) e=0.f;
                 }
                 p[j]=e;
+            }
             }
             subtotal[x]+=(p[0]+p[1])+(p[2]+p[3]);
             if constexpr(!fixed) {
@@ -151,7 +202,15 @@ __device__ __forceinline__ void consume(
     #pragma unroll
     for(int x=0;x<X;++x) {
         mass[x]+=subtotal[x];
-        const float a=fixed?0.015625f:fmaxf(maximum(peak[x]),1e-28f);
+        float a;
+        if constexpr(fixed) a=0.015625f;
+        else if constexpr(lane_sw) {
+            float local=peak[x];
+            float remote=__int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(local),0x401f));
+            asm("v_max_f32 %0, %1, %2":"=v"(local):"v"(local),"v"(remote));
+            float far=__shfl_xor(local,32,64);
+            asm("v_max3_f32 %0, %1, %2, %3":"=v"(a):"v"(local),"v"(far),"v"(1.e-28f));
+        } else a=fmaxf(maximum(peak[x]),1e-28f);
         const float levels=Edge?1024.f:127.f;
         step[x]=a*(1.0f/levels);
         const float inv=__builtin_amdgcn_rcpf(a)*levels;
@@ -161,7 +220,9 @@ __device__ __forceinline__ void consume(
                 const float* p=weights[x][u];
                 left[x][u]=fragment<PA>({half2bits(p[0]*inv,p[1]*inv),half2bits(p[2]*inv,p[3]*inv)});
             } else {
-                left[x][u]=fragment<QA>({low_four(weights[x][u*2],inv),low_four(weights[x][u*2+1],inv)});
+                if constexpr(fast)
+                    left[x][u]=fragment<QA>({pack_fused(weights[x][u*2],inv),pack_fused(weights[x][u*2+1],inv)});
+                else left[x][u]=fragment<QA>({low_four(weights[x][u*2],inv),low_four(weights[x][u*2+1],inv)});
             }
         }
     }
@@ -178,8 +239,8 @@ __device__ __forceinline__ void consume(
                     dot[x][1].x[j]=__float_as_int(acc[x][group_col*2+1][j]);
                 }
             } else {
-                du_fill_fragment(dot[x][0],0);
-                du_fill_fragment(dot[x][1],0);
+                du_fill_fragment(dot[x][0],shift?bias:0);
+                du_fill_fragment(dot[x][1],shift?bias:0);
             }
         }
         #pragma unroll
@@ -188,8 +249,18 @@ __device__ __forceinline__ void consume(
             B lo=fragment<B>(r.a), hi=fragment<B>(r.b);
             #pragma unroll
             for(int x=0;x<X;++x) {
-                du_mma_sync(dot[x][0],left[x][u],lo,dot[x][0]);
-                du_mma_sync(dot[x][1],left[x][u],hi,dot[x][1]);
+                if constexpr(init_p&&!Edge&&!raw) {
+                    if(u==0) {
+                        start_mma(dot[x][0],left[x][u],lo,dot[x][0]);
+                        start_mma(dot[x][1],left[x][u],hi,dot[x][1]);
+                    } else {
+                        du_mma_sync(dot[x][0],left[x][u],lo,dot[x][0]);
+                        du_mma_sync(dot[x][1],left[x][u],hi,dot[x][1]);
+                    }
+                } else {
+                    du_mma_sync(dot[x][0],left[x][u],lo,dot[x][0]);
+                    du_mma_sync(dot[x][1],left[x][u],hi,dot[x][1]);
+                }
             }
         }
         #pragma unroll
@@ -202,7 +273,10 @@ __device__ __forceinline__ void consume(
                     #pragma unroll
                     for(int j=0;j<4;j+=2) {
                         Pair v={acc[x][group_col*2+c][j],acc[x][group_col*2+c][j+1]};
-                        Pair p={float(dot[x][c].x[j]),float(dot[x][c].x[j+1])};
+                        Pair p;
+                        if constexpr(shift)
+                            p=Pair{__int_as_float(dot[x][c].x[j]),__int_as_float(dot[x][c].x[j+1])}-12582912.f;
+                        else p=Pair{float(dot[x][c].x[j]),float(dot[x][c].x[j+1])};
                         asm("v_pk_fma_f32 %0, %1, %2, %3":"=v"(v):"v"(p),"v"(s),"v"(v));
                         acc[x][group_col*2+c][j]=v.x;
                         acc[x][group_col*2+c][j+1]=v.y;
@@ -345,7 +419,10 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
                 int col=c*16+group+j*4;
                 int ch=head*128+col;
                 float y=__builtin_fmaf(acc[x][c][j],inv,a.meta[512+ch])*a.meta[ch];
-                if(a.bf) reinterpret_cast<__hip_bfloat16*>(a.out)[dst+col]=__hip_bfloat16(y);
+                if(a.bf) {
+                    uint32_t bits=__float_as_uint(y);
+                    a.out[dst+col]=(bits+0x7fffu+((bits>>16)&1u))>>16;
+                }
                 else reinterpret_cast<__half*>(a.out)[dst+col]=__half(y);
             }
         }
@@ -401,6 +478,38 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         TILE(157,8,1,128,193);
         TILE(158,8,1,128,17);
         TILE(159,8,1,128,49);
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 4
+        TILE(160,4,2,64,193);
+        TILE(161,4,2,64,193+256);
+        TILE(162,4,2,64,193+512);
+        TILE(163,4,2,64,193+256+512);
+        TILE(164,4,2,64,193+256+1024);
+        TILE(165,4,2,64,193+256+512+1024);
+        TILE(166,4,2,32,193+256+512+1024);
+        TILE(167,8,1,128,193+256+512+1024);
+        TILE(168,4,1,64,193+256+512+1024);
+        TILE(169,8,1,64,193+256+512+1024);
+        TILE(170,4,2,64,194+256+512+1024);
+        TILE(171,4,2,64,195+256+512+1024);
+        TILE(172,4,2,64,1+16+64+256+1024);
+        TILE(173,4,2,32,1+16+64+256+1024);
+        TILE(174,4,2,32,1+16+32+64+256+1024);
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 5
+        TILE(175,4,2,64,1985);
+        TILE(176,4,2,64,1985+2048);
+        TILE(177,4,2,64,1985+4096);
+        TILE(178,4,2,64,1985+6144);
+        TILE(179,4,2,64,1985+6144+8192);
+        TILE(180,4,2,32,1985+6144+8192);
+        TILE(181,8,1,128,1985+6144+8192);
+        TILE(182,4,2,64,1986+6144+8192);
+        TILE(183,4,2,64,1988+6144+8192);
+        TILE(184,4,2,64,1985+2048+8192-512+16);
+        TILE(185,4,2,32,1985+2048+8192-512+16);
+        TILE(186,4,2,32,1985+2048+8192-512+48);
+        TILE(187,4,2,128,1985+6144+8192);
     #endif
         default: return hipErrorInvalidValue;
     }

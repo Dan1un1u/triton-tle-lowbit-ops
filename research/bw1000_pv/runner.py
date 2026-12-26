@@ -32,6 +32,7 @@ def launch():
             "micro",
             "compile",
             "survey",
+            "sharing",
             "breakdown",
             "op",
             "model",
@@ -119,6 +120,7 @@ def launch():
     )
     commands = {
         "breakdown": ["breakdown", "custom", "/work/operator_base.py"],
+        "sharing": ["sharing", "custom", "/work/sharing.py"],
         "survey": ["survey", "custom", "/work/survey.py"],
         "micro": ["micro", "custom", "/work/micro.py"],
         "op": ["op", "custom", "/work/pv_op.py"],

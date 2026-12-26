@@ -95,7 +95,7 @@ def run():
     p.add_argument("--verify", action="store_true")
     p.add_argument("--no-timing", action="store_true")
     a = p.parse_args()
-    if a.verify and set(a.variants) & {149, 150, 155, 156, 158, 159}:
+    if a.verify and set(a.variants) & {149, 150, 155, 156, 158, 159, 172, 173, 174, 184, 185, 186}:
         raise ValueError("Ablations are not eligible for verification")
     torch.set_num_threads(4)
     torch.set_float32_matmul_precision("highest")
