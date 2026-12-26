@@ -18,6 +18,26 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_guard_events_are_paired_by_identity(self):
+        from guard_cost import analyze
+
+        pairs, events = (
+            json.loads((EVIDENCE / f"natural-783-{part}.json").read_bytes()) for part in ("pairs", "guards")
+        )
+        a = analyze(pairs, events)
+        self.assertEqual((a["affected"], a["repaired"]), (16, 0))
+        self.assertEqual(a["key_groups"]["maximum"], 231)
+        self.assertEqual(a["saved_prefill_wins"], 384)
+        for field in ("binary", "sha256", "variant"):
+            with self.assertRaises(AssertionError):
+                analyze(pairs, dict(events, **{field: 0}))
+        mutated = copy.deepcopy(events)
+        mutated["events"][5][-2] += 1
+        with self.assertRaises(AssertionError):
+            analyze(pairs, mutated)
+        with self.assertRaises(AssertionError):
+            analyze(pairs, dict(events, events=events["events"][::-1]))
+
     def test_inspector_uses_paired_means(self):
         from inspect_run import means
 
