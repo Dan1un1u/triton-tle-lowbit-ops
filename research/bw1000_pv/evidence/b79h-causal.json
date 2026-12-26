@@ -1,0 +1,177 @@
+{
+  "binary": "f37e2b8972d8ce5127755683a6a7b19fd3fdfc5d460b6b6a92ae4a65aeb603ba",
+  "stage": "40a071438a1616af5e56a830b6502a74c782539f09e9e37f36a51a27ea2a7164",
+  "complete": true,
+  "tests": [
+    {
+      "dtype": "torch.float16",
+      "variant": 1091,
+      "token_mask": true,
+      "checks": [
+        {
+          "case": "query",
+          "position": 8191,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 1.2490624088841922e-05,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": 4
+        },
+        {
+          "case": "query",
+          "position": 4099,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 2.4983246159269568e-05,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": 4
+        },
+        {
+          "case": "key",
+          "position": 8191,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": 4
+        },
+        {
+          "case": "key",
+          "position": 4099,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 4096,
+          "repaired_tokens_per_kv_head": 16372
+        },
+        {
+          "case": "value",
+          "position": 8191,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 1,
+          "repaired_tokens_per_kv_head": 1
+        },
+        {
+          "case": "value",
+          "position": 4099,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 2.7445595653584317e-05,
+          "repaired_waves": 1024,
+          "repaired_tokens_per_kv_head": 4093
+        }
+      ]
+    },
+    {
+      "dtype": "torch.bfloat16",
+      "variant": 1091,
+      "token_mask": true,
+      "checks": [
+        {
+          "case": "query",
+          "position": 8191,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": 4
+        },
+        {
+          "case": "query",
+          "position": 4099,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": 4
+        },
+        {
+          "case": "key",
+          "position": 8191,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 4,
+          "repaired_tokens_per_kv_head": 4
+        },
+        {
+          "case": "key",
+          "position": 4099,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 4096,
+          "repaired_tokens_per_kv_head": 16372
+        },
+        {
+          "case": "value",
+          "position": 8191,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 0.0,
+          "repaired_waves": 1,
+          "repaired_tokens_per_kv_head": 1
+        },
+        {
+          "case": "value",
+          "position": 4099,
+          "prior_tokens_changed": 0,
+          "earliest": null,
+          "prior_elements_changed": 0,
+          "later_changes_if_isolated": 0,
+          "nonfinite": 0,
+          "nonfinite_in_prefix": 0,
+          "affected_l2": 8.289971087461444e-05,
+          "repaired_waves": 1024,
+          "repaired_tokens_per_kv_head": 4093
+        }
+      ]
+    }
+  ]
+}

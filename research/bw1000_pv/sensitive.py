@@ -10,18 +10,6 @@ import json
 import math
 from pathlib import Path
 
-from bw1000_official_aiter_graph import publish
-from pv_common import (
-    BASE,
-    CASE_HASH,
-    inputs,
-    install,
-    natural_request,
-    read_inputs,
-    rpc,
-    sampler,
-)
-
 SIZES = (8192, 16384, 24576, 32768)
 DEFAULT = {(n, l) for n in SIZES for l in (0, 45)} | {(8192, 21)}
 VAR = 1017
@@ -120,19 +108,25 @@ def extension():
                 if meta is not None and meta.max_query_len == 8192:
                     assert self._pending is None and query.shape == (8192, 32, 128)
                     assert query.dtype == torch.bfloat16
+                    assert op.current == EXPECTED[len(op.hits)] and len(self._history) == len(op.hits) + 1
+                    assert op.current in self._history
                     self._pending = (op.current, query.contiguous().clone())
                 return forward(impl, layer, query, key, value, cache, meta, *args, **kwargs)
 
             def watch_kv(k, v, *rest, **kw):
                 if k.shape[0] == 8192:
                     assert k.shape == v.shape == (8192, 4, 128) and k.dtype == v.dtype == torch.bfloat16
-                    assert self._pending[0] == EXPECTED[len(self._history)]
-                    self._history[self._pending[0]] = (k.contiguous().clone(), v.contiguous().clone())
+                    # vLLM calls _observe_kv_update before FlashAttentionImpl.forward.
+                    # There is no Q (or op.current) at write time. Pair the write
+                    # with the next actual layer rather than an earlier query.
+                    assert self._pending is None and len(self._history) == len(op.hits)
+                    pos = EXPECTED[len(self._history)]
+                    self._history[pos] = (k.contiguous().clone(), v.contiguous().clone())
                 return write(k, v, *rest, **kw)
 
             def observe(*args, **kwargs):
                 pos, q = self._pending
-                assert op.current == pos and pos in self._history
+                assert op.current == pos == EXPECTED[len(op.hits)] and pos in self._history
                 out = attend(*args, **kwargs)
                 n, lid = pos
                 marks = op.meta[lid][1028:1032].tolist()
@@ -174,6 +168,17 @@ if __name__ == "sensitive":
 
 
 def main():
+    from bw1000_official_aiter_graph import publish
+    from pv_common import (
+        BASE,
+        CASE_HASH,
+        inputs,
+        install,
+        natural_request,
+        read_inputs,
+        rpc,
+        sampler,
+    )
     from vllm import LLM
 
     p = argparse.ArgumentParser(description=__doc__)

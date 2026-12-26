@@ -33,6 +33,66 @@ class Protocol(unittest.TestCase):
             self.assertTrue(bodies["protect"].issubset(bodies[tag]))
         self.assertEqual(len({v["so"] for v in scope.values()}), 4)
 
+    def test_kv_write_precedes_q_in_observer(self):
+        import runpy
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        src = runpy.run_path(str(EVIDENCE.parent / "sensitive.py"))
+        token = object()
+
+        def tensor(heads):
+            m = MagicMock(dtype=token, shape=(8192, heads, 128))
+            m.contiguous.return_value.clone.return_value = m
+            return m
+
+        q, k, v = tensor(32), tensor(4), tensor(4)
+        dummy = SimpleNamespace(bfloat16=token, inference_mode=lambda: lambda fn: fn)
+        calls = []
+        pipe = SimpleNamespace(shared=SimpleNamespace(write_paged_kv=lambda *xs: calls.append("kv")))
+        expected = [(8192, 0), (8192, 1)]
+        worker = SimpleNamespace(Audit=object, EXPECTED=expected, pipeline=pipe)
+        op = SimpleNamespace(
+            variant=1017,
+            active=False,
+            mixed=range(192),
+            current=None,
+            hits=[],
+            meta={0: MagicMock()},
+            buffer=[MagicMock()],
+        )
+        op.meta[0].__getitem__.return_value.tolist.return_value = [65536] * 4
+
+        def attend():
+            calls.append("output")
+            op.hits.append(op.current)
+            return q
+
+        op.attend = attend
+        op.forward = lambda *args: op.attend()
+        with patch.dict(sys.modules, torch=dummy, pv_worker=worker):
+            probe = src["extension"]()()
+            probe._pv = op
+            self.assertTrue(probe.install_sensitive())
+            meta = SimpleNamespace(max_query_len=8192)
+            op.current = (8192, 0)
+            with self.assertRaises(AssertionError):
+                op.forward(None, None, q, k, v, None, meta)
+            op.current = None
+            pipe.shared.write_paged_kv(k, v)
+            with self.assertRaises(AssertionError):
+                pipe.shared.write_paged_kv(k, v)
+            op.current = (8192, 1)
+            with self.assertRaises(AssertionError):
+                op.forward(None, None, q, k, v, None, meta)
+            op.current = (8192, 0)
+            self.assertIs(op.forward(None, None, q, k, v, None, meta), q)
+        self.assertEqual(calls, ["kv", "output"])
+        self.assertEqual(probe._history[(8192, 0)], (k, v))
+        self.assertIs(probe._checks[(8192, 0)][0], q)
+        self.assertIsNone(probe._pending)
+
     def test_in_engine_sampling(self):
         from sensitive_check import MANDATORY, validate
 
