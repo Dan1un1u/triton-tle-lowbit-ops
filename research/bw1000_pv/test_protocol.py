@@ -18,6 +18,32 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_production_body_reuse(self):
+        scope = json.loads((EVIDENCE / "scope74-isa.json").read_bytes())
+        release = json.loads((EVIDENCE / "b74g-release.json").read_bytes())
+        self.assertEqual(scope["protect"]["so"], release["binary"])
+        bodies = {
+            tag: {(op["bytes"], op["sha256"]) for op in bundle["functions"].values() if op["kind"] == 2}
+            for tag, bundle in scope.items()
+        }
+        # Includes the old front guard as well as the two active 1017 bodies.
+        self.assertEqual(len(bodies["protect"]), 3)
+        self.assertEqual(bodies["protect"], bodies["layers"])
+        for tag in ("pickup", "precise"):
+            self.assertTrue(bodies["protect"].issubset(bodies[tag]))
+        self.assertEqual(len({v["so"] for v in scope.values()}), 4)
+
+    def test_tables_keep_comparators_separate(self):
+        from result_tables import deltas, perf, score
+
+        panel = json.loads((EVIDENCE / "natural-928-summary.json").read_bytes())
+        for function, count in ((perf, 4), (score, 4), (deltas, 3)):
+            rows = function(panel).splitlines()
+            self.assertEqual(len(rows), count + 2)
+            self.assertEqual(len(set(row.count("|") for row in rows)), 1)
+        self.assertIn("1.761", perf(panel))
+        self.assertIn("201", score(panel).splitlines()[-1])
+
     def test_pinned_release_steps(self):
         from argparse import Namespace
 
