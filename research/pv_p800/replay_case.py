@@ -83,13 +83,13 @@ for variant,base in (("bound","targeted"),("bound0","targeted0")):
 
 SAT_REV="3a79895eb95d7df828e2b359183f05d8bc2c03b7"
 PLANS["sat192"]=(SAT_REV,PLANS["bound"][1]+" --p-target 192")
-REFIT_REV="39841a11e9b99c172e43aabed6a3bcf62a9aa6f9"
+REFIT_REV="ccc1e76e436351d79c6ce376268d1849fb2aaa87"
 PLANS["refit192"]=(REFIT_REV, PLANS["sat192"][1].replace("--policy 29", "--policy 32"))
 
 DRAIN_REV="aa4902d5442a62eea18a3304df37d546f94dc2e3"
 for variant,base in (("drain","bound"),("drain0","bound0"),
                      ("drain192","sat192"),("drain-refit","refit192")):
-    PLANS[variant]=(DRAIN_REV, PLANS[base][1]+" --drain stream")
+    PLANS[variant]=(REFIT_REV if base=="refit192" else DRAIN_REV, PLANS[base][1]+" --drain stream")
 SPOT={"safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192","refit192",
       "drain","drain0","drain192","drain-refit"}
 
