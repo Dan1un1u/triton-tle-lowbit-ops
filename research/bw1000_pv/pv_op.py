@@ -23,7 +23,9 @@ class Candidate:
 
     def prepare(self, query):
         f = self.f
-        return pack(query, f.key, f.val, f.table, f.length, f.keys, self.tail, fit(f.val, f.table))
+        return pack(
+            query, f.key, f.val, f.table, f.length, f.keys, self.tail, fit(f.val, f.table), self.variant
+        )
 
     def main(self):
         return self.native.launch(

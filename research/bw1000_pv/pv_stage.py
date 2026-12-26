@@ -73,7 +73,7 @@ def policy(variant):
         227: (4, 2, 128),
         228: (4, 2, 128),
         **dict.fromkeys(range(229, 242), (4, 2, 64)),
-        **dict.fromkeys(range(242, 245), (4, 2, 128)),
+        **dict.fromkeys(range(242, 259), (4, 2, 128)),
     }[variant]
 
 
@@ -158,6 +158,7 @@ def _pack(
     KSo,
     Vo,
     Edge,
+    PAIR_K: tl.constexpr,
     N: tl.constexpr,
     TAIL: tl.constexpr,
     PAGES: tl.constexpr,
@@ -179,7 +180,11 @@ def _pack(
     # by _rescue on the original physical pages. Never index an invalid slot.
     src = p * K_STRIDE + head * 8192 + (block % 2) * 4096
     kbyte = tl.load(K + src + idx)
-    tl.store(Ko + head * N * 128 + start * 128 + idx, kbyte)
+    if PAIR_K:
+        dest = idx // 1024 * 1024 + idx % 512 // 8 * 16 + idx // 512 % 2 * 8 + idx % 8
+    else:
+        dest = idx
+    tl.store(Ko + head * N * 128 + start * 128 + dest, kbyte)
     valid = ok & (t < tl.load(Lengths))
     row = t % 64 * 4 + head
     ks = tl.load(KS + p * KS_STRIDE + row, valid, -1.0)
@@ -207,7 +212,7 @@ def _pack(
         tl.store(Edge + pos16, y.to(tl.float16))
 
 
-def pack(q, k, v, table, lengths, n, tail, meta):
+def pack(q, k, v, table, lengths, n, tail, meta, variant):
     assert q.codes.shape == (8192, 32, 128) and q.bits == k.bits == v.bits == 8
     assert q.codes.is_contiguous() and q.scales.is_contiguous()
     assert table.shape[0] == 1 and table.shape[1] >= n // 64 and table.stride(-1) == 1
@@ -231,6 +236,7 @@ def pack(q, k, v, table, lengths, n, tail, meta):
         kso,
         vo,
         edge,
+        (246 <= variant <= 258 and variant % 2 == 0),
         n,
         tail,
         k.codes.shape[0],

@@ -140,7 +140,7 @@ class Observer:
         tail = self.mixed[pos]
         if layer not in self.meta:
             self.meta[layer] = fit(v, table)
-        ops = pack(q, k, v, table, lengths, n, tail, self.meta[layer])
+        ops = pack(q, k, v, table, lengths, n, tail, self.meta[layer], self.variant)
         geometry = complete_geometry(table, lengths, offsets, n, 8192, 64, k.codes.shape[0])
         pipeline._record_feature("matrix_value_pages")
         pipeline._record_feature("matrix_key_pages")

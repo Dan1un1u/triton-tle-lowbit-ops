@@ -126,7 +126,7 @@ __device__ __forceinline__ void start_mma(CI& d,const QA& a,const KB& b,const CI
 // Modes with 0x10 and 0x20 are diagnostic bounds ONLY, never model arms.
 // 0x10 removes blockwise restoration but leaves the original P127 procedure.
 // 0x20 removes data-dependent scaling, only used with 0x10.
-template<int X,int T,bool Edge,int Flags=0,int Threads=0,int Measure=0>
+template<int X,int T,bool Edge,int Flags=0,int Threads=0,int Measure=0,int Tune=0>
 __device__ __forceinline__ void consume(
     const QA (&q)[X][4], const float* qs, const Word* k, const float* ks, const Word* v,
     int row, int lane, int offset, int history, float (&mass)[X], float (&acc)[X][8][4],
@@ -182,24 +182,41 @@ __device__ __forceinline__ void consume(
     }
     float peak[X]={};
     float subtotal[X]={};
+    constexpr int parallel=1<<((Tune>>1)&3);
+    static_assert(Tiles%parallel==0);
     #pragma unroll
-    for(int t=0;t<Tiles;++t) {
+    for(int base=0;base<Tiles;base+=parallel) {
+        CI pending[parallel][X];
+        #pragma unroll
+        for(int j=0;j<parallel;++j) {
+            auto& dot=pending[j];
+            int t=base+j;
+            #pragma unroll
+            for(int x=0;x<X;++x) du_fill_fragment(dot[x],shifted_q?bias:0);
+            #pragma unroll
+            for(int d=0;d<4;++d) {
+                Word live;
+                if constexpr(Tune&1) {
+                    auto pair=pair_at(k,(t*4+(d&~1))*64+2*lane);
+                    live=d&1?pair.b:pair.a;
+                } else live=readk?kreg[t*4+d]:k[(t*4+d)*64+lane];
+                KB b=fragment<KB>(live);
+                #pragma unroll
+                for(int x=0;x<X;++x) {
+                    if(init_q&&d==0) start_mma<(Flags>>14)&3>(dot[x],q[x][d],b,dot[x]);
+                    else du_mma_sync(dot[x],q[x][d],b,dot[x]);
+                }
+            }
+        }
+        if constexpr(Tune&8) __builtin_amdgcn_sched_barrier(0);
+        #pragma unroll
+        for(int j=0;j<parallel;++j) {
+        auto& dot=pending[j];
+        int t=base+j;
         F4 scales;
         if constexpr(cache_scale) scales=cached[t];
         else if constexpr(early) scales=prefetched[t];
         else __builtin_memcpy(&scales,__builtin_assume_aligned(ks+t*16+group*4,16),16);
-        CI dot[X];
-        #pragma unroll
-        for(int x=0;x<X;++x) du_fill_fragment(dot[x],shifted_q?bias:0);
-        #pragma unroll
-        for(int d=0;d<4;++d) {
-            KB b=fragment<KB>(readk?kreg[t*4+d]:k[(t*4+d)*64+lane]);
-            #pragma unroll
-            for(int x=0;x<X;++x) {
-                if(init_q&&d==0) start_mma<(Flags>>14)&3>(dot[x],q[x][d],b,dot[x]);
-                else du_mma_sync(dot[x],q[x][d],b,dot[x]);
-            }
-        }
         #pragma unroll
         for(int x=0;x<X;++x) {
             float* p=weights[x][t];
@@ -242,6 +259,7 @@ __device__ __forceinline__ void consume(
                 } else peak[x]=fmaxf(peak[x],peak4(p));
             }
         }
+    }
     }
     if constexpr(Measure) stamp[2]=ticks<Measure>();
     auto to_v=[&]() {
@@ -366,7 +384,7 @@ __device__ __forceinline__ void consume(
     return;
 }
 
-template<int W,int X,int T,int Options,int Measure=0>
+template<int W,int X,int T,int Options,int Measure=0,int Tune=0>
 __global__ __launch_bounds__(W*64) void block127(Args a) {
     constexpr int Mode=Options&7;
     constexpr int threads=W*64, R=W*X*16, words=T*16;
@@ -473,7 +491,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             if constexpr(schedule) __builtin_amdgcn_sched_barrier(0);
         }
         if constexpr(Measure) stamp[1]=ticks<Measure>();
-        consume<X,T,false,Options&~7,threads,Measure>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off:slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp);
+        consume<X,T,false,Options&~7,threads,Measure,Tune>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off:slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp);
         if constexpr(Measure) stamp[6]=ticks<Measure>();
         if constexpr(!dual&&(!directk||!directv)) __syncthreads();
         if constexpr(Measure) {
@@ -516,7 +534,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             ek=storage;
             ev=storage+EdgeSize*16;
         }
-        consume<X,EdgeSize,true,EdgeMath>(q,qs,ek,ks+start,ev,row,lane,start,history,mass,acc);
+        consume<X,EdgeSize,true,EdgeMath,0,0,Tune&1>(q,qs,ek,ks+start,ev,row,lane,start,history,mass,acc);
         if constexpr(edge_lds) __syncthreads();
     }
     if constexpr(Measure) {
@@ -712,6 +730,24 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
             if(!cycles) return hipErrorInvalidValue;
             bwpv::block127<4,2,128,40897+4194304+8388608+16777216+262144,2><<<dim3(512,4),256,16384,stream>>>(a);
             break;
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 11
+    #define BANK(ID,TUNE) case ID: bwpv::block127<4,2,128,40897+4194304+8388608+16777216+262144,0,TUNE><<<dim3(512,4),256,16384,stream>>>(a);break
+        BANK(245,0);
+        BANK(246,1);
+        BANK(247,2);
+        BANK(248,3);
+        BANK(249,4);
+        BANK(250,5);
+        BANK(251,6);
+        BANK(252,7);
+        BANK(253,10);
+        BANK(254,11);
+        BANK(255,12);
+        BANK(256,13);
+        BANK(257,14);
+        BANK(258,15);
+    #undef BANK
     #endif
         default: return hipErrorInvalidValue;
     }
