@@ -80,9 +80,35 @@ def match_receipts(fixed, natural):
         bundle.cross(fixed[k], natural[k], "fixed vs natural/" + k)
 
 
-def inspect(root, level):
+def audit_panel(root, controls=None, fixed=None):
+    """Check four natural runs. Fixed-trajectory A/Bs may be on a different board."""
+    run = receipt.record(root / "build", root / "replay", root / "pv")
+    bundle.cross(run, receipt.read(root / "natural-receipt.json"), "natural proof")
+    if fixed is not None:
+        match_receipts(fixed, run)
+    identity = (run["variant"], run["proof"]["binary"], run["proof"]["stage"])
+    bundle.read_op(resolve(root, "tail"), (32768,), identity)
+    bundle.read_op(resolve(root, "replay"), bundle.lengths(identity[0]), identity)
+    if controls is None:
+        controls = [root / k for k in stage.ARMS[:-1]]
+    assert len(controls) == 3
+    paths = [p / "requests.json" for p in (*controls, root / "pv")]
+    for label, folder in zip(stage.ARMS, paths, strict=True):
+        assert receipt.read(folder)["arm"] == label, label
+        arm = receipt.origin(folder.parent)
+        assert arm["image"] == run["image"] and arm["pci"] == run["pci"]
+    pairs = stage.pair(paths)
+    bundle.cross(pairs, receipt.read(root / "pairs.json"), "scoring pairs")
+    return dict(variant=identity[0], binary=identity[1], pci=run["pci"], **means(pairs))
+
+
+def inspect(root, level, controls=None):
     if not __debug__:
         raise RuntimeError("Do not disable assertions")
+    if level == "panel":
+        return {"natural": audit_panel(root, controls)}
+    if controls:
+        raise ValueError("Only --level panel accepts --controls")
     path = lambda n: resolve(root, n)
     read = lambda n: receipt.read(path(n))
     r = read("receipt")
@@ -128,22 +154,14 @@ def inspect(root, level):
         )
     if level == "tensors":
         return summary
-    run = receipt.record(root / "build", root / "replay", root / "pv")
-    bundle.cross(run, receipt.read(root / "natural-receipt.json"), "natural proof")
-    match_receipts(r, run)
-    paths = [root / a / "requests.json" for a in stage.ARMS]
-    for folder in paths:
-        arm = receipt.origin(folder.parent)
-        assert arm["image"] == r["image"] and arm["pci"] == r["pci"]
-    pairs = stage.pair(paths)
-    bundle.cross(pairs, read("pairs"), "scoring pairs")
-    summary["natural"] = means(pairs)
+    summary["natural"] = audit_panel(root, fixed=r)
     return summary
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("out", type=Path)
-    p.add_argument("--level", choices=("pair", "tensors", "natural"), default="pair")
+    p.add_argument("--level", choices=("pair", "tensors", "natural", "panel"), default="pair")
+    p.add_argument("--controls", nargs=3, type=Path, metavar=("BF16", "NATIVE", "FROZEN"))
     args = p.parse_args()
-    print(json.dumps(inspect(args.out.resolve(), args.level), indent=2, allow_nan=False))
+    print(json.dumps(inspect(args.out.resolve(), args.level, args.controls), indent=2, allow_nan=False))

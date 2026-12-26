@@ -129,6 +129,8 @@ python3 -B "$p/audit_bundle.py" --release b74g --level all
 python3 -B "$p/audit_bundle.py" --release b65 --level all
 ~~~
 
+独立复测只跑了四组自然请求、`build tail replay` 且已有 `pack` 时，可用 `python3 -B "$p/inspect_run.py" "$out" --level panel` 单独复核这一组。若对照臂来自这张卡的同一批实验，附加 `--controls "$other/bf16" "$other/native" "$other/frozen"`，顺序固定。检查器会从各自运行目录重读模型调度、物理设备、容器镜像、源文件和输入摘要，并逐项核对配对文件。它不替代固定轨迹与全层检查。
+
 需要检查 384 条自然请求的中间输出时，另按[敏感层与保护事件核对](TRAJECTORY.md)运行。带采集的运行不能参与速度排名。
 
 <details>
