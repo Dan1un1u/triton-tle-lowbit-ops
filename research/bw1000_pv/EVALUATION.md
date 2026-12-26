@@ -173,3 +173,24 @@
 1091 固定于 [e7bba11](https://github.com/Dan1un1u/triton-tle-lowbit-ops/tree/e7bba11b9d47ae3fa2cced240a08dc4097fd3fcf/research/bw1000_pv)，编译族 79。使用 `v_exp_f32`，保留首块与后续保护、P127、V 中心化和恢复规则。单独构建的[FP16 完整尾块](evidence/b79h-tail.json)从冻结 17.693 ms 降至 14.358 ms，同卡厂商为 26.998 ms，相对厂商为 1.880×。独立的 [PyTorch 对拍](evidence/b79h-replay.json)覆盖四块的 FP16 与 BF16 接口。
 
 [10 对固定轨迹](evidence/b79h-model.json)的配对中位数为 Prefill 省 350.45 ms、Decode 多 0.77 ms、整请求省 350.27 ms。同场[跟踪](evidence/b79h-trace.json)中 192 次 Attention 的设备时长从 2,004.63 ms 降至 1,650.84 ms，单独[切换首块](evidence/b79h-first-pair.json)的 Prefill 配对中位数省 12.56 ms。证明即便不使用内区分段指数，整数 PV 加上布局与调度改动仍有净收益。固定轨迹没有用来评估自然生成质量。
+
+### 扩大厂商 FP16 对照覆盖
+
+正式口径仍单列交接版的第 47 层。为考察其它层的速度和误差，另对冻结轨迹、阅读 96、检索 277 各取全部 48 层的最后一个分块，合计 144 次单层对照。完整输出长度均为 33,554,432，QKV 转为相同的 FP16 接口。对每个输入实测厂商、冻结 123 和候选的就绪和完整边界。一次取 11 轮设备图计时的中位数。汇总使用层中位数之和的比，另列出加速最小的一次。层之间有依赖，不将 144 个张量当作独立精度试题。真实模型另按 BF16 接口计时。
+
+复用交接脚本生成的三组私有输入。对固定源码和已通过单算子校验的二进制，在原复跑 Bash 中运行。请为每个候选更换独立 `out` 目录。
+
+~~~bash
+v=1017
+for d in base squad96 lookup277; do
+    src="$cap/heldout/$d"
+    if [ "$d" = base ]; then src="$cap/base"; fi
+    python3 -B "$pin/$p/runner.py" --gpu "$gpu" --out "$out/span-$d" \
+        --compiled "$out/build" --inputs "$src" op --variants "$v" \
+        --layers $(seq 0 47) --keys 32768 --dtypes fp16 --rounds 11 --verify
+done
+python3 -B "$p/tail_span.py" --collect "$out/span-base" "$out/span-squad96" \
+    "$out/span-lookup277" > "$out/span-receipt.json"
+~~~
+
+该回执只包含输入清单、二进制与源码相关的摘要、镜像、板卡和独立对照文件的摘要。各层内部原始计时保留在三份 `op.json`。核对参考分支中已存的汇总时，从研究工作树运行 `python3 -B "$p/tail_span.py" --release b74g`。

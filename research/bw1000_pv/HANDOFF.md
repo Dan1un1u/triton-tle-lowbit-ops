@@ -58,6 +58,8 @@ run_bw1000 verify aa
 run_bw1000 build tail stress causal counters equivalence
 ~~~
 
+上面默认使用 `--release b74g`。硬件指数对照另建表中的 `e7bba11` 源码工作树，改用 `--release b79h`，并使用新输出、新采集目录。驱动会同时核对源码提交、编译族和动态库，再决定能否执行。实际命中和逐块派发仍由单算子与模型回执验证。
+
 [复跑入口](reproduce.py)读取[固定配置](evidence/b74g-release.json)，核对源码和编译库。库 SHA-256 以 `f0064ec9db51` 开头。编译器或镜像不同会导致摘要改变，此时先按原手册核验环境。在自己的开发分支上验证不同实现请用第 5 节。脚本拒绝覆盖已有输出。保持同一 Bash 会话，断线后恢复上面几个变量，按已经完成的阶段接续。
 
 - `aa` 先运行冻结单算子、配对和跟踪，再以 `BW1000_ATTENTION_BUILD=1` 重编，向后两项传入 `BW1000_ATTENTION_FROM`。看 `aa.json`。冻结前三块为 124，尾块为 fragment-pairs 123。单层实验入口或只见 JIT 日志均不足以证明命中。

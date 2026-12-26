@@ -15,18 +15,29 @@ from pathlib import Path
 from runner import HERE, ROOT, sha
 from workflow import STEPS
 
-RECORD = json.loads((HERE / "evidence/b74g-release.json").read_bytes())
+DEFAULT = "b74g"
+RELEASES = tuple(
+    k for k in ("b74g", "b79h", "b80h") if (HERE / "evidence" / (k + "-release.json")).is_file()
+)
+
+
+def recipe(name):
+    if name not in RELEASES:
+        raise ValueError("Unknown pinned release")
+    return json.loads((HERE / "evidence" / (name + "-release.json")).read_bytes())
+
+
 AUX = {"confirmation-capture", "confirmation"}
 STAGES = STEPS + ("reserve", "challenge", "front", "front-causal", *sorted(AUX))
 REL = Path("research/bw1000_pv")
 
 
-def pinned(source):
+def pinned(source, record):
     def git(*args):
         return subprocess.check_output(["git", "-C", str(source), *args], text=True).strip()
 
-    if source == ROOT or git("rev-parse", "HEAD") != RECORD["source"]:
-        raise ValueError("Select the separate checkout at " + RECORD["source"])
+    if source == ROOT or git("rev-parse", "HEAD") != record["source"]:
+        raise ValueError("Select the separate checkout at " + record["source"])
     paths = ["backends/hygon_bw1000", "portable", str(REL)]
     if git("status", "--porcelain", "--untracked-files=normal", "--", *paths):
         raise ValueError(
@@ -36,14 +47,17 @@ def pinned(source):
         raise ValueError("Give the repository root of the pinned worktree")
 
 
-def confirm_build(out):
+def confirm_build(out, record):
     b = out / "build"
     manifest = json.loads((b / "run.json").read_bytes())
-    if sha(b / "pv_wave.so") != RECORD["binary"] or manifest["binary"] != RECORD["binary"]:
+    if [x for x in manifest["args"] if x.startswith("-D")] != ["-DPV_FAMILY=" + str(record["family"])]:
+        raise ValueError("Wrong compile family")
+    if sha(b / "pv_wave.so") != record["binary"] or manifest["binary"] != record["binary"]:
         raise ValueError("Compiled library differs from the published build. Inspect flags and compiler.")
 
 
 def commands(args):
+    record = recipe(getattr(args, "release", DEFAULT))
     root = args.out.resolve()
     source = args.source.resolve(strict=True)
     captures = (args.captures or root / "captures").resolve()
@@ -60,9 +74,9 @@ def commands(args):
             str(script / "workflow.py"),
             phase,
             "--variant",
-            str(RECORD["variant"]),
+            str(record["variant"]),
             "--family",
-            str(RECORD["family"]),
+            str(record["family"]),
             "--out",
             str(root),
             "--gpu",
@@ -81,6 +95,12 @@ def commands(args):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument(
+        "--release",
+        choices=RELEASES,
+        default=DEFAULT,
+        help="Which measured family, binary and integration to reproduce",
+    )
     p.add_argument("steps", nargs="+", choices=STAGES)
     p.add_argument(
         "--source", type=Path, required=True, help="Pinned Git worktree, separate from this driver"
@@ -95,7 +115,8 @@ def main():
         raise RuntimeError("Do not disable assertions")
     os.umask(0o077)
     source = a.source.resolve(strict=True)
-    pinned(source)
+    record = recipe(a.release)
+    pinned(source, record)
     env = dict(os.environ)
     for key in ("BW1000_ATTENTION_BUILD", "BW1000_ATTENTION_FROM", "PYTHONOPTIMIZE", "PYTHONPATH"):
         env.pop(key, None)
@@ -118,12 +139,12 @@ def main():
     }
     for phase, call in commands(a):
         if phase in needs_build and not a.plan and not have_build:
-            confirm_build(a.out)
+            confirm_build(a.out, record)
             have_build = True
         print(shlex.join(call), flush=True)
         subprocess.run(call, env=env, check=True)
         if phase == "build" and not a.plan:
-            confirm_build(a.out)
+            confirm_build(a.out, record)
             have_build = True
 
 

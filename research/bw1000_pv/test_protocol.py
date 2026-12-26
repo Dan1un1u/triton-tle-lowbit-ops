@@ -188,6 +188,16 @@ class Protocol(unittest.TestCase):
                 self.assertEqual("--op-source" in cmd, key == "confirmation")
                 self.assertIn("--plan", cmd)
             self.assertFalse(args.out.exists())
+            for name in r.RELEASES:
+                args.release = name
+                cfg = r.recipe(name)
+                self.assertEqual(len(cfg["binary"]), 64)
+                self.assertEqual(len(cfg["source"]), 40)
+                for step, cmd in r.commands(args):
+                    self.assertEqual(cmd[cmd.index("--family") + 1], str(cfg["family"]))
+                    self.assertEqual(cmd[cmd.index("--variant") + 1], str(cfg["variant"]))
+            with self.assertRaises(ValueError):
+                r.recipe("../main")
             args.out = source / "inside"
             with self.assertRaises(ValueError):
                 list(r.commands(args))
@@ -197,10 +207,18 @@ class Protocol(unittest.TestCase):
                 list(r.commands(args))
             bad = args.out / "build"
             bad.mkdir(parents=True)
-            (bad / "run.json").write_text(json.dumps(dict(binary=r.RECORD["binary"])))
+            original = r.recipe(r.DEFAULT)
+            with self.assertRaisesRegex(ValueError, "family"):
+                (bad / "run.json").write_text(
+                    json.dumps(dict(binary=original["binary"], args=["-DPV_FAMILY=79"]))
+                )
+                r.confirm_build(args.out, original)
+            (bad / "run.json").write_text(
+                json.dumps(dict(binary=original["binary"], args=["-DPV_FAMILY=74"]))
+            )
             (bad / "pv_wave.so").write_bytes(b"other build")
             with self.assertRaises(ValueError):
-                r.confirm_build(args.out)
+                r.confirm_build(args.out, original)
 
     def test_guard_events_are_paired_by_identity(self):
         from guard_cost import analyze
@@ -259,6 +277,19 @@ class Protocol(unittest.TestCase):
         new["proof"]["binary"] = "0" * 64
         with self.assertRaises(AssertionError):
             match_receipts(stored, new)
+
+    def test_real_tail_contract(self):
+        import tail_span as span
+
+        doc = json.loads((EVIDENCE / "b74g-tail.json").read_bytes())
+        t = next(x for x in doc["tests"] if x["dtype"] == "fp16")
+        row = span.samples(t, 1017, doc["args"]["rounds"])
+        result = span.summary([dict(case="base", **row)])
+        self.assertAlmostEqual(result["full"]["vs_vendor"], 2.31, places=2)
+        self.assertGreater(result["ready"]["vs_vendor"], 2.36)
+        t["time"]["median_us"]["vendor_full"] *= 2
+        with self.assertRaises(AssertionError):
+            span.samples(t, 1017, doc["args"]["rounds"])
 
     def test_inspector_uses_paired_means(self):
         from inspect_run import means
