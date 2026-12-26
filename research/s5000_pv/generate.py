@@ -348,6 +348,10 @@ def generate(work, name):
             s = replace(s, " = sum(i);", " = sum(i) * (1.f / 127.f);")
             sm = replace(sm, "scaled_anchor(i) = local_max * query_scales(i);",
                          "scaled_anchor(i) = fmaf(local_max, query_scales(i), -6.988684686772166f);")
+        elif flag in ("narrow","tight","peak8"):
+            assert kind=="u8"
+            from pv28 import narrow
+            s,sm=narrow(s,sm,flags)
         elif flag == "nocorr":
             s = replace(s, "      rebase_numerator(correction);\n      convert_and_sts(scores);", "      convert_and_sts(scores);")
         elif flag == "serial":

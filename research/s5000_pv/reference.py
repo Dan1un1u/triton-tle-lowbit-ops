@@ -49,6 +49,8 @@ def reference(h, name, heads=32):
     div = 256. if (e4 or fp) else 127.
     epi="epi" in name.split("-")
     per_page="page" in name.split("-")
+    tight=bool({"tight","peak8"} & set(name.split("-")))
+    narrow="narrow" in name.split("-") or tight
     guard_power = next((v for key,v in {"sum":6, "wide":5, "relaxed":4}.items() if key in name.split("-")),None)
     bidir=next((int(f[1:]) for f in name.split("-") if f in ("d0","d2","d3","d4","d5")),None)
     for head in range(heads):
@@ -100,18 +102,27 @@ def reference(h, name, heads=32):
                     den=den*mul+p.sum(1,keepdim=True)
                     continue
                 if guard_power is not None:
-                    assert e4 or fp
+                    assert e4 or fp or narrow
                     if page==prefix:
-                        anchor=torch.addcmul(torch.full_like(qstep,-5.),s.amax(1,keepdim=True),qstep)
+                        anchor=torch.addcmul(torch.full_like(qstep,-6.9 if tight else -5.),s.amax(1,keepdim=True),qstep)
                     x=torch.exp2(torch.addcmul(-anchor,s,qstep))
                     parts=x.reshape(stop-base,8,8)
                     partial=parts[:,:,:4]+parts[:,:,4:]
                     partial=partial[:,:,:2]+partial[:,:,2:]
                     peak=(partial[:,:,0]+partial[:,:,1]).amax(1,keepdim=True)
-                    shift=torch.where(peak>448,torch.frexp(peak)[1]-1-guard_power,0)
+                    if tight:
+                        if "peak8" in name.split("-"):
+                            peak=x.amax(1,keepdim=True)
+                        shift=torch.where(peak>127,((peak.view(torch.int32)+0x20000)>>23)-127-6,0)
+                    else:
+                        shift=torch.where(peak>(127 if narrow else 448),torch.frexp(peak)[1]-1-guard_power,0)
                     mul=torch.exp2(-shift.float())
                     p=x*mul
-                    acc=acc*mul+(p.half().float() if fp else f8(p))@vc[sl]
+                    if narrow:
+                        before=torch.where(mul==1.,acc,(acc.float()*mul).round().int())
+                        acc=before+(p.round().clamp(0,127)@vc[sl]).int()
+                    else:
+                        acc=acc*mul+(p.half().float() if fp else f8(p))@vc[sl]
                     den=(den+x.sum(1,keepdim=True))*mul
                     anchor=anchor+shift
                     continue
@@ -135,7 +146,7 @@ def reference(h, name, heads=32):
                     acc=accum+(pc@vc[sl]).int()
                 den=den*mul+p.sum(1,keepdim=True)
                 anchor=high
-            if bidir is not None:
+            if bidir is not None or narrow:
                 anchor=anchor+math.log2(127.)
             else:
                 anchor=anchor+8 if guard_power is not None else anchor*qstep

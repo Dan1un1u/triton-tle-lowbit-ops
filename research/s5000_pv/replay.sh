@@ -65,7 +65,43 @@ projected() {
     export PV_FIXTURES="$root/reports/$stem-study/projected"
     test -s "$PV_FIXTURES/prefill-kv32768-layer47.pt"
 }
+# Format ablation on top of the existing, sealed R26 pair. Do not
+# change the default masks or the original evaluation commands.
+i28=u8-anchor-pack4-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-narrow-epi-g1x0
 case "${1:-help}" in
+formats-*)
+    [[ ${PV_REV:-26} == 26 ]] || exit 2
+    case "$1" in
+    formats-build)
+        bash "$p/build.sh" "$b" "$i28" "${i28/-vendor-/-}" "${i28/narrow/tight}" "${i28/narrow/peak8}" "${e/-epi-/-sum4-epi-}"
+        ;;
+    formats-ir)
+        bash "$p/isa.sh" "$w/ir28" "$b/$i28" "$b/$e" "$b/$g"
+        ;;
+    formats-op)
+        projected
+        single compare_pv.py /work/kernels /work/tight28.json "$g" "$e" "$i28" "${i28/narrow/tight}" "${i28/narrow/peak8}" "${e/-epi-/-sum4-epi-}" --all --split --stress 12 --repeats 37
+        ;;
+    formats-post)
+        projected
+        single compare_pv.py /work/kernels /work/post28.json "$g" "$e" "$i28" --save-name "$i28" --split --repeats 51 --stress 24
+        bash "$p/cpu.sh" reference.py /work/post28.tensors "$i28" --qkv --projected
+        ;;
+    formats-seal)
+        projected
+        single trial.py /work/kernels /work/i28-proof.json "${i28/-vendor-/-}" "$i28" --tail-id epi14 --stress 256 --audit --split --repeats 41 --save /work/i28-out
+        bash "$p/cpu.sh" reference.py /work/i28-out "$i28"
+        python3 -B "$p/seal.py" "$b/$i28" "$w/i28-proof.json" "$w/i28-out/$i28.32heads.json"
+        ;;
+    formats-fp8|formats-int8)
+        candidate
+        if [[ "$1" == formats-int8 ]]; then export S5000_ATTENTION_FROM="$b/$i28"; fi
+        model w8a8 "$1" --paired --three-way --trajectory-only --scan --warmup 6 --count 37 --protect "${protect[@]}" 45
+        python3 -B "$p/audit.py" "$root/reports/$stem-$1/requests.jsonl" "$w/$1.json"
+        ;;
+    *) exit 2 ;;
+    esac
+    ;;
 build)
     mkdir "$b"
     bash "$p/build.sh" "$b" "$e" "${e/-vendor-/-}" "$g" "${g/-vendor-/-}" "$et" "$gt"
@@ -209,6 +245,6 @@ stats)
         --pv "$d-pv/requests.jsonl" --out "$w/stage.json"
     ;;
 *)
-    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | study-guarded | projected | reference-post | capture-suite | reference-suite | ranges | routes | ir | orders | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | eval-common | eval-layers | eval-pair | eval-pv | stats'
+    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | study-guarded | projected | reference-post | capture-suite | reference-suite | ranges | routes | ir | orders | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | eval-common | eval-layers | eval-pair | eval-pv | stats | formats-{build,ir,op,post,seal,fp8,int8}'
     exit 2
 esac
