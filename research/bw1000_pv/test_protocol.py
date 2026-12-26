@@ -18,6 +18,33 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_inspector_uses_paired_means(self):
+        from inspect_run import means
+
+        pairs = json.loads((EVIDENCE / "natural-579-pairs.json").read_bytes())
+        expected = json.loads((EVIDENCE / "natural-579-summary.json").read_bytes())
+        observed = means(pairs)
+        self.assertEqual(observed["n"], 384)
+        for k, x in observed["ratio"].items():
+            self.assertAlmostEqual(x, expected["paired"]["pv_vs_bf16"]["speed"][k]["ratio"], places=10)
+        for arm, hits in observed["counts"].items():
+            self.assertEqual(hits, expected["quality"][arm]["all"]["hits"])
+        pairs["rows"][-1] = pairs["rows"][0]
+        with self.assertRaises(AssertionError):
+            means(pairs)
+
+    def test_activity_regression(self):
+        from audit_bundle import check_pair
+
+        data, trace, receipt = (
+            json.loads((EVIDENCE / ("b65-" + k + ".json")).read_bytes())
+            for k in ("model", "trace", "receipt")
+        )
+        check_pair(data, trace, receipt)
+        trace["pv"]["chunk"][-1]["calls"]["pv_main"] = 47
+        with self.assertRaises(AssertionError):
+            check_pair(data, trace, receipt)
+
     def test_capture_space(self):
         with tempfile.TemporaryDirectory() as loc:
             with patch("runner.shutil.disk_usage") as q:

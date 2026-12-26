@@ -1,0 +1,144 @@
+{
+  "binary": "f0064ec9db51e5dd869f97506f1b099b1bfab8e5add0eda0e797405f1d98f4e2",
+  "stage": "e5377d9aa63665af519dc36777c9227566c05b5cd2a068ea9b8c95dc73a48743",
+  "symbols": {
+    "123": "void (anonymous namespace)::attention_wave<__half, 4, 2, 3, 2, true, false, true, true, true, true, 0, true, true, true, true, 0, true, false, true, true, 1, true, true, true, true, false, true, true>(signed char const*, float const*, (anonymous namespace)::Packed const*, float const*, (anonymous namespace)::Packed const*, __half*, float*, int const*, int, int, float) [clone .kd]",
+    "1014": "void bwpv::block127<4, 2, 128, 734306255, 0, 675430482, 1185854464, 0, 100>(bwpv::Args) [clone .kd]"
+  },
+  "metrics": {
+    "123": {
+      "SQ_WAVES": {
+        "median": 8192.0,
+        "minimum": 8192.0,
+        "maximum": 8192.0
+      },
+      "SQ_INSTS_VMEM_RD": {
+        "median": 23950336.0,
+        "minimum": 23950336.0,
+        "maximum": 23950336.0
+      },
+      "SQ_INSTS_VMEM_WR": {
+        "median": 524288.0,
+        "minimum": 524288.0,
+        "maximum": 524288.0
+      },
+      "SQ_INSTS_LDS": {
+        "median": 126910900.0,
+        "minimum": 126910900.0,
+        "maximum": 126910900.0
+      },
+      "SQ_WAIT_INST_LDS": {
+        "median": 104041764.0,
+        "minimum": 103799225.0,
+        "maximum": 104150157.0
+      },
+      "SQ_LDS_BANK_CONFLICT": {
+        "median": 0.0,
+        "minimum": 0.0,
+        "maximum": 0.0
+      },
+      "GRBM_GUI_ACTIVE": {
+        "median": 25954392.0,
+        "minimum": 25952125.0,
+        "maximum": 25958153.0
+      },
+      "FetchSize": {
+        "median": 340025.625,
+        "minimum": 333414.1875,
+        "maximum": 350182.5
+      },
+      "WriteSize": {
+        "median": 65540.125,
+        "minimum": 65539.375,
+        "maximum": 65540.4375
+      },
+      "TCC_HIT_sum": {
+        "median": 182920782.0,
+        "minimum": 182872763.0,
+        "maximum": 182949633.0
+      },
+      "TCC_MISS_sum": {
+        "median": 3982610.0,
+        "minimum": 3953752.0,
+        "maximum": 4031687.0
+      },
+      "SQ_INSTS_VALU": {
+        "median": 1198035041.0,
+        "minimum": 1198035041.0,
+        "maximum": 1198035041.0
+      },
+      "SQ_INSTS_SALU": {
+        "median": 147521536.0,
+        "minimum": 147521536.0,
+        "maximum": 147521536.0
+      }
+    },
+    "1014": {
+      "SQ_WAVES": {
+        "median": 8192.0,
+        "minimum": 8192.0,
+        "maximum": 8192.0
+      },
+      "SQ_INSTS_VMEM_RD": {
+        "median": 32489472.0,
+        "minimum": 32489472.0,
+        "maximum": 32489472.0
+      },
+      "SQ_INSTS_VMEM_WR": {
+        "median": 532480.0,
+        "minimum": 532480.0,
+        "maximum": 532480.0
+      },
+      "SQ_INSTS_LDS": {
+        "median": 83288064.0,
+        "minimum": 83288064.0,
+        "maximum": 83288064.0
+      },
+      "SQ_WAIT_INST_LDS": {
+        "median": 147351499.0,
+        "minimum": 147326687.0,
+        "maximum": 147408482.0
+      },
+      "SQ_LDS_BANK_CONFLICT": {
+        "median": 0.0,
+        "minimum": 0.0,
+        "maximum": 0.0
+      },
+      "GRBM_GUI_ACTIVE": {
+        "median": 16967607.0,
+        "minimum": 16966679.0,
+        "maximum": 16971829.0
+      },
+      "FetchSize": {
+        "median": 239276.0625,
+        "minimum": 238917.75,
+        "maximum": 239724.8125
+      },
+      "WriteSize": {
+        "median": 65558.09375,
+        "minimum": 65557.15625,
+        "maximum": 65559.625
+      },
+      "TCC_HIT_sum": {
+        "median": 129673043.0,
+        "minimum": 129670409.0,
+        "maximum": 129684011.0
+      },
+      "TCC_MISS_sum": {
+        "median": 3284275.0,
+        "minimum": 3276345.0,
+        "maximum": 3285743.0
+      },
+      "SQ_INSTS_VALU": {
+        "median": 945950720.0,
+        "minimum": 945950720.0,
+        "maximum": 945950720.0
+      },
+      "SQ_INSTS_SALU": {
+        "median": 32960512.0,
+        "minimum": 32960512.0,
+        "maximum": 32960512.0
+      }
+    }
+  }
+}
