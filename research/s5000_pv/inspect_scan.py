@@ -1,4 +1,5 @@
 """Measure additional PV error on frozen layer inputs, disjoint from the 384 examples."""
+import gzip
 import json
 import sys
 from pathlib import Path
@@ -12,7 +13,10 @@ def aggregate(report,extra):
     guards=baseline.get("fp_layers",[]).copy()
     ids=set(Path(__file__).with_name("request_ids.txt").read_text().splitlines())
     seen=set()
-    for row in map(json.loads,extra.read_text().splitlines()):
+    raw=extra.read_bytes()
+    if extra.suffix==".gz":
+        raw=gzip.decompress(raw)
+    for row in map(json.loads,raw.splitlines()):
         sig=row["input_hash"]
         assert sig not in ids and sig not in seen
         seen.add(sig)

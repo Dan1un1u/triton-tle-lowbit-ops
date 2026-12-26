@@ -48,6 +48,30 @@ def linked(timed,study,op,post,test_pv,test_fp,cpu_e,cpu_g,postrefs,reference_bu
         decode_graph_replays=sum(r["worker"]["graph_replays"] for r in rows))
 
 
+def study_checks(e,name,selected):
+    from inspect_scan import aggregate
+    summary=doc(e/f"{name}-summary.json")
+    meta=summary["header"]["dispatch"]["pv"]
+    assert meta["builds"]==selected["builds"] and meta["guard"]["builds"]==selected["guard"]["builds"]
+    assert summary==json.loads(json.dumps(paired(e/f"{name}.jsonl.gz")))
+    assert all(t["wall_s"]["n"]==12 for t in summary["modes"].values())
+    scan=aggregate(e/f"{name}.jsonl.gz",e/f"{name}-scan.jsonl.gz")
+    assert json.loads(json.dumps(scan))==doc(e/f"{name}-scan.json")
+    trace=doc(e/f"{name}-trace.json")
+    assert trace["diagnostic_only"] and trace["protected"]==summary["header"]["protected"]
+    assert trace["hashes"]==[b["candidate.so"] for b in selected["builds"]]
+    assert trace["matched_fp_hashes"]==[b["candidate.so"] for b in selected["guard"]["builds"]]
+    for k,block in trace["per_chunk"].items():
+        n=0 if k=="8192" else 48-len(trace["protected"])
+        assert block["write"]["count"]==48
+        for key in ("pack","history","tail"):
+            assert block[key+"_pv"]["count"]==n and block[key+"_matched"]["count"]==48-n
+        for key in ("calibrate_pages","calibrate_reduce"):
+            assert block.get(key,{}).get("count",0)==(n if k=="16384" else 0)
+    return dict(layer_outputs=scan["samples"]*192,overall_l2=scan["all_overall"],
+                peak_l2=max(scan["active_layer_peaks"].values()))
+
+
 def verify(e,version=17):
     assert version in (17,26)
     tag=str(version)
@@ -100,6 +124,38 @@ def verify(e,version=17):
             assert any("smma.m32n64k128" in k for k in ir["ir_calls"])
             product="e4m3" if name==selected["variant"] else "fmma"
             assert any(product+".m32n128k64" in k for k in ir["ir_calls"])
+        from protection import select
+        from layer_audit import analyze,select_indices
+        safe=select(doc(e/"mdl17-scan.json"))
+        assert safe==doc(e/"protect26.json")
+        hs,guarded=read(e/"natguard26.jsonl.gz")
+        assert hs["protected"]==safe["protected"] and h["protected"]==safe["base"]
+        assert hs["dispatch"]["pv"]==h["dispatch"]["pv"]==selected
+        assert hs["options"]==h["options"] and hs["gpu"]==h["gpu"]
+        assert all(s["input_hash"]==p["input_hash"] and s["pair_position"]==1-p["pair_position"]
+                   for s,p in zip(guarded,requests))
+        assert len(guarded)==384
+        info["guarded_fp8_calls"]=sum(sum(map(len,r["worker"]["pv"]["used"].values())) for r in guarded)
+        assert info["guarded_fp8_calls"]==safe["fp8_calls"]*384
+        for name,arm in (("layers26",h),("layersguard26",hs)):
+            header,_=read(e/f"{name}.jsonl.gz")
+            assert header["dispatch"]["pv"]==selected and header["protected"]==arm["protected"]
+        layers=analyze(e/"layers26.jsonl.gz",e/"layersguard26.jsonl.gz")
+        assert layers["indices"]==select_indices([p["domain"] for p in requests])
+        assert layers==doc(e/"layers26.json")
+        info["heldout_points_per_arm"]=layers["pv"]["all"]["n"]
+        info["study"]=study_checks(e,"mdl26",selected)
+        inspection=doc(e/"ir-order26.json")
+        for item in (selected,selected["guard"]):
+            rec=inspection[item["variant"]]
+            assert rec["sha256"]==item["builds"][0]["candidate.so"]
+            assert rec["sequence"][:10]==["QK","commit","PV","commit","wait1"]+["exp"]*4+["wait0"]
+        for file in ("routes26.json","routes26reuse.json"):
+            route=doc(e/file)
+            assert route["proof"]["builds"]==selected["builds"]
+            assert route["context"]==32768 and route["layer"]==47
+            assert route["speed"]["fp16_paged"]>=1.2
+        assert route["meta_reuse_checked"] and route["median_ms"]["pv_reuse"]>0
         info["unchanged_vs17"]=sum(
             a["output_hash"]==b["output_hash"] for a,b in zip(requests,read(e/"nat17.jsonl.gz")[1]))
     return info

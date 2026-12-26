@@ -15,7 +15,7 @@ git rev-parse HEAD
 
 在自己的工作目录里从 `origin/research/pv-quant-s5000` 新建个人 worktree 和独立分支。请保留服务器上原来的镜像、只读数据和其他人的容器。只用直连 SSH 登录，凭据由本地客户端管理。若服务器不方便访问代码托管站，用本地 `git archive` 将个人提交传到服务器的空目录，记下提交号。不要把密码、私钥或桌面文件放进工作目录。下述命令均在 S5000 服务器上、自己的仓库根目录执行。
 
-先按原手册检查宿主机、锁定镜像、模型和 overlay，做 BF16、冻结 W8A8 和未改源码的历史段 A/A。研究版依赖相同的源码包、原始动态库、原始实机输入与编译头文件。每一组 A/B 选同一张空闲卡，各轮可以换卡。正式三组 384 条对照需使用同一张物理卡。若当时不空闲，等它空闲后再继续同组对照。脚本启动独立的临时容器，无需在公共环境安装 Python 依赖。
+先按原手册检查宿主机、锁定镜像、模型和 overlay，做 BF16、冻结 W8A8 和未改源码的历史段 A/A。研究版依赖相同的源码包、原始动态库、原始实机输入与编译头文件。每一组 A/B 选同一张空闲卡，各轮可以换卡。整模正式评测的各组 384 条对照需使用同一张物理卡。若当时不空闲，等它空闲后再继续同组对照。脚本启动独立的临时容器，无需在公共环境安装 Python 依赖。
 
 ~~~bash
 export FLAGOS_S5000_ROOT=/data/flagos-qwen3-s5000
@@ -74,7 +74,7 @@ python3 -B research/s5000_pv/verify_stage.py \
 
 ## 4. 自然生成与 384 条下游评测
 
-正式对照必须三组同卡、同输入、同顺序。每条输入 32,768 个 token，输出 128 个，贪心自然生成，EOS 后继续生成至满 128 个，评分按首个 EOS 前文本。TP=1，8,192 分块，64 token 物理页，并发 1，禁用前缀复用。沿用原配置 `FULL_DECODE_ONLY`，Prefill 为普通分块发射，Decode 的 127 步均须命中 MUSA Graph。不得使用增大分块、强制输出 token、打开 profiler 或缩短请求的结果替代。
+正式对照各组同卡、同输入、同顺序。每条输入 32,768 个 token，输出 128 个，贪心自然生成，EOS 后继续生成至满 128 个，评分按首个 EOS 前文本。TP=1，8,192 分块，64 token 物理页，并发 1，禁用前缀复用。沿用原配置 `FULL_DECODE_ONLY`，Prefill 为普通分块发射，Decode 的 127 步均须命中 MUSA Graph。不得使用增大分块、强制输出 token、打开 profiler 或缩短请求的结果替代。
 
 本次实测的输入包在同机 `$FLAGOS_S5000_ROOT/developers/pvq26/inputs`，仅限有权限的组员只读挂载。脚本不依赖这个目录名。若迁移服务器，复用天垓 5faa5c0 对应的 `fresh1/inputs`，保留 manifest.json 与 block00、01、08、09、10 共五个 JSON。在 `PV_INPUTS` 下保持同一层次。不要把原始语料或真实激活提交到 Git。每个任务的 prompt 和评分规则由 [cases.py](cases.py)、[qa.py](qa.py)、[lookup.py](lookup.py) 固定。启动时校验 tokenizer、样本文件和 [384 个输入摘要](request_ids.txt)。
 
@@ -83,15 +83,15 @@ export PV_INPUTS="$FLAGOS_S5000_ROOT/developers/pvq26/inputs"
 bash "$r" eval-bf
 bash "$r" eval-w
 bash "$r" eval-matched
-bash "$r" eval-layers
+bash "$r" eval-common
 bash "$r" eval-pair
 bash "$r" stats
 ~~~
 
 - `eval-matched` 让 192 次 Prefill Attention 均使用当前调度的浮点 PV，QK 和物理 KV 保持 INT8。与冻结版的差异衡量调度、Softmax 等共用改动。
-- `eval-layers` 用 48 条固定的任务提示，比较两套策略下的全部 48 层与 4 个块。每层向后传冻结输出，以控制上游差异。这里只记录数值偏差，排除在整模速度和任务评分之外。
+- `eval-common` 从六个分片各取 8 条固定任务提示。在同一前向内，按每层同一份 QKV 重放冻结、同调度浮点和混合路径，向下一层只传第一次冻结输出。每层还对相同输入重复运算检查稳定性。在宿主机用 [one_compare.py](one_compare.py) 合成两套保护策略在 48 层、4 块上的偏差，输出 `$PV_SCRATCH/common.json`。只记录数值偏差，排除在整模速度和任务评分之外。若需复查早期不同前向之间的波动，可额外执行 `eval-layers`。两次前向即使提示相同，也可能得到不同的中间激活。
 - `eval-pair` 从同一个 vLLM 进程跑两种保护范围，按请求交替 A→B 与 B→A。每条 32K 提示均重新处理，写出 `requests.jsonl` 和 `guarded.jsonl`。默认 7 层保护，保守 22 层保护，额外 15 层只由第 17 版开发集上单处 L2 超过 0.5% 的规则确定。加载的 4 个库保持相同。
-- 要只复跑默认一组，可以用 `eval-pv` 代替 `eval-pair`。两者写相同目录，不能在同一 `PV_RUN` 下重复调用。复跑早期版本时可以省去 `eval-matched` 和 `eval-layers`。要独立检查保守方案的三路速度和 trace，在第 3 节执行 `bash "$r" study-guarded`。
+- 要只复跑默认一组，可以用 `eval-pv` 代替 `eval-pair`。两者写相同目录，不能在同一 `PV_RUN` 下重复调用。复跑早期版本时可以省去 `eval-matched` 和 `eval-common`。要独立检查保守方案的三路速度和 trace，在第 3 节执行 `bash "$r" study-guarded`。
 
 每条模型命令应完成并退出后再执行下一条。脚本按 `PV_RUN` 保存独立的报告与编译缓存，每次开始前重新确认物理卡空闲。复跑失败时使用新的运行名称，先看 `worker.log` 和 `exit-status`。各个进程分别启动，速度区间仅反映本轮样本的离散性，硬件状态变化需用另一次同卡对照检查。没有可用的官方原生 W8A8 对照时，明确标注 `eval-w` 为冻结的自研 W8A8 + 浮点 PV。[该镜像原生入口报错](evidence/native-failure.txt)来自 compressed-tensors 的设备能力检查。
 

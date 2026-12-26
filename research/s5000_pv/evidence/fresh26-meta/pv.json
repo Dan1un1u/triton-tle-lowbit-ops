@@ -1,0 +1,38 @@
+{
+  "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-epi-g1x0",
+  "tail_id": "epi14",
+  "builds": [
+    {
+      "w8a8.mu": "730b5bea1f54a97316e297d84bcb6a05aa79c2116b3cc79e163dc61d216ac5c6",
+      "fmha_collective_softmax.hpp": "94265e2a6db8302139e57798b03a179e2fddd36ce9d2bfad5bb09f4975586fb1",
+      "mate_sqmma_wait.hpp": "51f439371f389ee186ad080d2c17ca5ef2a90dd7813fa8ca710be34fe5e329ac",
+      "mixed_mainloop.hpp": "503db2e42afe3510cfbb853dc271dbaa8f65fdb2279ce46587cf0224206bef5e",
+      "candidate.so": "936736ff3b7222b5524890e776a6de6eb9a36e4e093ced5a01ff1afcd5144bb0"
+    },
+    {
+      "w8a8.mu": "672c2decaa93997b2056c48f37e339eab388f7860891395ae8664851863dea4e",
+      "fmha_collective_softmax.hpp": "39382cb59c7419ad782aee32ee9c47723279e93901a3ed9efb5603782f5a9b24",
+      "mate_sqmma_wait.hpp": "51f439371f389ee186ad080d2c17ca5ef2a90dd7813fa8ca710be34fe5e329ac",
+      "mixed_mainloop.hpp": "af0a08fc4e58c8dfb2b991de70b44a89cd6fd6cbd76b0983f6de06bb3432dd4a",
+      "candidate.so": "26cb2781e5279b9ebc144f5402f642489f50fc21311d4252dcf9229f542ac291"
+    }
+  ],
+  "original": [
+    "02b32080683a29a24393c8ad4347183244cf60f93577c41f3280a5115e7bee6c",
+    "5dc3a30557e4ca4d234eae459f212dde4651d74cc5c52587c27835e981b8224c"
+  ],
+  "runtime": "45070f29162efa7091c8d0d0105abe57ad4cccfc1c1e89cff8427037e6017027",
+  "gpu": "7",
+  "block": 16,
+  "cols": 128,
+  "graph_ms": {
+    "control": 13.838640213012695,
+    "candidate": 9.456120491027832
+  },
+  "pytorch_l2": 5.3535685838596244e-05,
+  "algo_l2": 0.001481677255784385,
+  "elements": 33554432,
+  "output_sha256": "e2049e2a4b238b9ca293873cb618b767744dc9a6692ae61091eb24831abd802b",
+  "trial_sha256": "cb9b8d12b6759d02a4124cea97686715793d64d5c25c1da9423a8531199378ad",
+  "cpu_sha256": "0161efa4e9cf4272399887866d2cf04722bdff6452038f971bb87f3474a338a2"
+}

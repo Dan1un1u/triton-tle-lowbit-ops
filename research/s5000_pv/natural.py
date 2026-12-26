@@ -18,14 +18,18 @@ from .cases import cases, grade
 
 
 class NaturalWorker(frozen.GraphReplayWorker):
-    def setup_natural_s5000(self):
+    def setup_natural_s5000(self,common=False):
         info = self.install_replay_audit([0]*128)
         # Keep the handoff graph instrumentation and explicitly restore vLLM's sampler.
         self.model_runner._sample = self.fixed_decode.original
         self.binding = None
         if TESTED:
             from research.s5000_pv.serving import Binding
-            self.binding = Binding()
+            if common:
+                from .one_forward import SharedBinding
+                self.binding = SharedBinding()
+            else:
+                self.binding = Binding()
             info["pv"] = self.binding.cfg
         return info
 
@@ -101,6 +105,7 @@ def main():
     p.add_argument("--paired",action="store_true",help="ABBA on repeated natural-generation prompts")
     p.add_argument("--three-way",action="store_true",help="Rotate frozen, matched FP16 and mixed-precision arms")
     p.add_argument("--matched-only",action="store_true",help="Isolate the FP16 schedule on the full set without enabling FP8 PV")
+    p.add_argument("--common-layers",action="store_true",help="Replay FP16 and mixed layers on shared tensors before returning frozen outputs")
     p.add_argument("--layer-audit",action="store_true",help="Untimed comparisons on 48 fixed prompts. No task scores")
     p.add_argument("--paired-protect",type=int,nargs="+",help="Also evaluate stricter protection on each prompt in ABBA order")
     p.add_argument("--scan",action="store_true",help="untimed full-layer numerical check, retaining frozen hidden states")
@@ -118,8 +123,12 @@ def main():
     if args.three_way:
         assert args.paired and Path("/guard-proof.json").is_file()
         assert (args.count-int(args.scan))%6==0
+    if args.common_layers:
+        assert not (args.paired_protect or args.paired or args.trajectory_only or args.matched_only)
+        assert TESTED and args.protect and Path("/guard-proof.json").is_file()
+        args.layer_audit=True
     if args.layer_audit:
-        assert args.paired_protect and args.first==0 and args.count==384
+        assert (args.paired_protect or args.common_layers) and args.first==0 and args.count==384
     if args.paired_protect:
         assert TESTED and Path("/guard-proof.json").is_file()
         assert not (args.trajectory_only or args.matched_only or args.paired or args.scan)
@@ -164,7 +173,7 @@ def main():
     config = engine.llm_engine.vllm_config
     assert config.compilation_config.cudagraph_mode.name == "FULL_DECODE_ONLY"
     assert config.scheduler_config.async_scheduling and config.cache_config.num_gpu_blocks == 515
-    dispatch, = engine.collective_rpc("setup_natural_s5000", timeout=60)
+    dispatch, = engine.collective_rpc("setup_natural_s5000", timeout=60,args=(args.common_layers,))
     if args.arm == "bf16":
         assert dispatch["attention_impls"].get("FlashAttentionImpl") == 48
     else:
@@ -176,7 +185,7 @@ def main():
                 paired=args.paired, scan=args.scan, protected=args.protect, three_way=args.three_way,
                 dispatch=dispatch, vllm=__version__, torch=torch.__version__, triton=triton.__version__)
     if args.layer_audit:
-        head.update(layer_audit=True,count=len(rows),indices=subset)
+        head.update(layer_audit=True,count=len(rows),indices=subset,common_layers=args.common_layers)
     if args.matched_only:
         head["matched_only"] = True
     print("FLAGOS_S5000_DISPATCH", json.dumps(head), flush=True)

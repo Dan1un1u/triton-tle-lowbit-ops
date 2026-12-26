@@ -155,6 +155,11 @@ eval-matched)
     candidate
     model w8a8 eval-matched --warmup 3 --count 384 --matched-only --protect "${protect[@]}"
     ;;
+eval-common)
+    candidate
+    model w8a8 eval-common --warmup 1 --count 384 --common-layers --protect "${protect[@]}"
+    python3 -B "$p/one_compare.py" "$root/reports/$stem-eval-common/requests.jsonl" "$w/common.json"
+    ;;
 eval-layers)
     candidate
     conservative
@@ -185,6 +190,6 @@ stats)
         --pv "$d-pv/requests.jsonl" --out "$w/stage.json"
     ;;
 *)
-    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | study-guarded | projected | reference-post | ranges | routes | ir | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | eval-layers | eval-pair | eval-pv | stats'
+    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | study-guarded | projected | reference-post | ranges | routes | ir | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | eval-common | eval-layers | eval-pair | eval-pv | stats'
     exit 2
 esac

@@ -50,6 +50,14 @@ def summary(points):
                 peak=maximum,at_least_one_percent=sum(v>=.01 for v in vals))
 
 
+def exceedances(points):
+    outliers=[x for x in points if x["l2"]>=.01]
+    return dict(unique_inputs=len({x["index"] for x in outliers}),
+                layers=dict(sorted(Counter(str(x["layer"]) for x in outliers).items())),
+                contexts=dict(sorted(Counter(str(x["context"]) for x in outliers).items())),
+                domains=dict(sorted(Counter(x["domain"] for x in outliers).items())))
+
+
 def analyze(quick,guarded):
     from audit import read
     ids=Path(__file__).with_name("request_ids.txt").read_text().splitlines()
@@ -73,6 +81,9 @@ def analyze(quick,guarded):
         out[key]=dict(protected=arm["protected"],all=summary(points),
             fp8=summary([p for p in points if p["fp8"]]),
             fp16=summary([p for p in points if not p["fp8"]]),
+            exceedances=exceedances(points),
+            by_context={str(k):summary([p for p in points if p["context"]==k])
+                        for k in (8192,16384,24576,32768)},
             by_domain={d:summary([p for p in points if p["domain"]==d])
                        for d in ("hotpot","squad","lookup")})
     return out
