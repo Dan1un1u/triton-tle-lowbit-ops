@@ -115,6 +115,18 @@ def verify(e,version=17):
         assert all(hc[k]==h[k] for k in ("options","gpu","vllm","torch","triton"))
         assert all(r["mode"]=="matched" and r["input_hash"]==p["input_hash"]
                    for r,p in zip(checks,requests))
+        # Recheck counters from the formal records, not just the paired development trace.
+        hf,archive=read(e/"natw.jsonl.gz")
+        hb,bf=read(e/"natbf.jsonl.gz")
+        assert hb["arm"]=="bf16" and hb["dispatch"]["attention_impls"]=={"FlashAttentionImpl":48}
+        assert len(archive)==len(bf)==len(requests)
+        assert all(hb[k]==hf[k]==h[k] for k in ("gpu","torch","vllm"))
+        assert hf["options"]==h["options"] and hf["triton"]==h["triton"]
+        for old,ref,new in zip(archive,bf,requests):
+            assert old["input_hash"]==ref["input_hash"]==new["input_hash"]
+            worker=old["worker"]
+            assert worker["attention_sha256"]=={str(n*8192):selected["original"] for n in range(1,5)}
+            assert "pv" not in worker
         info["matched_requests"]=len(checks)
         info["matched_fp_calls"]=sum(sum(map(len,r["worker"]["pv"]["fp_used"].values())) for r in checks)
         assert info["matched_fp_calls"]==192*384
@@ -135,6 +147,13 @@ def verify(e,version=17):
         assert all(s["input_hash"]==p["input_hash"] and s["pair_position"]==1-p["pair_position"]
                    for s,p in zip(guarded,requests))
         assert len(guarded)==384
+        for arm in (requests,guarded,checks):
+            for frozen,live in zip(archive,arm):
+                worker=live["worker"]
+                assert not worker["attention_sha256"]  # No frozen path in these timed runs.
+                assert worker["portable_coverage"]==frozen["worker"]["portable_coverage"]
+        info["arm_requests"]={k:len(r) for k,r in
+            zip(("bf16","frozen","matched","pv","guarded"),(bf,archive,checks,requests,guarded))}
         info["guarded_fp8_calls"]=sum(sum(map(len,r["worker"]["pv"]["used"].values())) for r in guarded)
         assert info["guarded_fp8_calls"]==safe["fp8_calls"]*384
         for name,arm in (("layers26",h),("layersguard26",hs)):
@@ -144,6 +163,14 @@ def verify(e,version=17):
         assert layers["indices"]==select_indices([p["domain"] for p in requests])
         assert layers==doc(e/"layers26.json")
         info["heldout_points_per_arm"]=layers["pv"]["all"]["n"]
+        from one_compare import compare
+        common_path=e/"common26.jsonl.gz"
+        joint=read(common_path)[0]
+        assert joint["dispatch"]["pv"]==selected and joint["protected"]==h["protected"]
+        shared,_=compare(common_path)
+        assert shared==doc(e/"common26.json") and shared["indices"]==layers["indices"]
+        info["replay_difference"]=shared["repeated"]
+        info["same_input_l2"]={k:shared[k]["all"]["global_l2"] for k in ("pv","guarded","matched")}
         info["study"]=study_checks(e,"mdl26",selected)
         inspection=doc(e/"ir-order26.json")
         for item in (selected,selected["guard"]):

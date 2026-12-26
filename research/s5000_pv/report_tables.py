@@ -65,10 +65,12 @@ def render(doc,trace=None):
         if old=="bf16" and new!="frozen":
             continue
         q=entry["speed"]
+        interval=q["wall_s"].get("saved_ms_ci")
         rows.append([f'{NAMES[old]} → {NAMES[new]}',
                     *[f'{q[key]["saved_ms"]:+.3f}' for key in ("prefill_s","decode_s","wall_s")],
+                    f'[{interval[0]:+.3f}, {interval[1]:+.3f}]' if interval else '—',
                     f'{q["wall_s"]["ratio"]:.4f}×',str(q["wall_s"]["wins"])])
-    lines.append(table(["变化","Prefill","Decode","整请求","相对加速","更快条数"],rows))
+    lines.append(table(["变化","Prefill","Decode","整请求","整请求 95% 区间","相对加速","更快条数"],rows))
     lines+=["## 任务得分",
             "单位为百分比。HotpotQA 为 192 题，SQuAD 为 96 题，检索为 96 题、每题 8 个字段。EM 要求整个回答规范化后匹配。多字段逐项统计与整题全部正确分别给出。"]
     rows=[]

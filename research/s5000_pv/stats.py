@@ -107,8 +107,10 @@ def analyze(files):
         for key in TIMES[:3]:
             x,y = series(base,key),series(cand,key)
             sample = indices["all"]
-            ratio = x[sample].sum(axis=1)/y[sample].sum(axis=1)
+            paired_x,paired_y=x[sample].sum(axis=1),y[sample].sum(axis=1)
+            ratio = paired_x/paired_y
             pair["speed"][key] = dict(ratio=float(x.sum()/y.sum()),ci=interval(ratio),
+                  saved_ms_ci=interval((paired_x-paired_y)*(1e3/len(x))),
                   saved_ms=float((x-y).mean()*1e3),wins=int((x>y).sum()),
                   p50_ratio=float(np.median(x)/np.median(y)),
                   shard_ratios=[float(x[shard==j].sum()/y[shard==j].sum()) for j in range(6)])

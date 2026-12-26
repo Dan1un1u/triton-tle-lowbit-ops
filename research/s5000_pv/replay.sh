@@ -122,6 +122,14 @@ reference-post)
     bash "$p/cpu.sh" reference.py /work/post-out/writer "$g"
     bash "$p/cpu.sh" confirm_outputs.py /work/post-out /work/post.json /work/post-output.json
     ;;
+capture-suite)
+    projected
+    single contract_suite.py capture /work/contract-suite --pv "/work/kernels/$e" --fp "/work/kernels/$g"
+    ;;
+reference-suite)
+    projected
+    bash "$p/cpu.sh" contract_suite.py cpu /work/contract-suite
+    ;;
 ranges)
     projected
     bash "$p/cpu.sh" range_check.py /work/range-check.json
@@ -190,6 +198,6 @@ stats)
         --pv "$d-pv/requests.jsonl" --out "$w/stage.json"
     ;;
 *)
-    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | study-guarded | projected | reference-post | ranges | routes | ir | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | eval-common | eval-layers | eval-pair | eval-pv | stats'
+    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | study-guarded | projected | reference-post | capture-suite | reference-suite | ranges | routes | ir | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | eval-common | eval-layers | eval-pair | eval-pv | stats'
     exit 2
 esac
