@@ -4,6 +4,7 @@
 #include <hip/hip_runtime.h>
 #include <du_mma.h>
 #include <cstdint>
+#include <type_traits>
 
 namespace bwpv {
 using namespace du::dumma;
@@ -175,6 +176,7 @@ __device__ __forceinline__ void consume(
             }
         }
     }
+    return;
 }
 
 template<int W,int X,int T,int Mode>
@@ -212,21 +214,62 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
         }
     }
     extern __shared__ Word storage[] __attribute__((aligned(16)));
-    for(int start=256;start<stop;start+=T) {
-        Word* slot=storage;
+    constexpr bool dual=Mode==3||Mode==5;
+    constexpr bool reverse=Mode>=4;
+    constexpr bool share=Mode>=2;
+    constexpr int copies=words/2/threads;
+    constexpr int stride=words*2+(share?T/2:0);
+    Vec rk[copies],rv[copies];
+    float rs;
+    if constexpr(dual) {
+        int t0=reverse?stop-T:256;
+        #pragma unroll
+        for(int j=0;j<copies;++j) {
+            rk[j]=reinterpret_cast<const Vec*>(k+t0*16)[tid+j*threads];
+            rv[j]=reinterpret_cast<const Vec*>(v+t0*16)[tid+j*threads];
+        }
+        if(tid<T) rs=ks[t0+tid];
+    }
+    for(int it=0;it<stop-256;it+=T) {
+        int start=reverse?stop-T-it:256+it;
+        Word* slot=storage+(dual?((it/T)&1)*stride:0);
         const int off=start*16;
         auto kd=reinterpret_cast<Vec*>(slot);
         auto vd=reinterpret_cast<Vec*>(slot+words);
         auto ka=reinterpret_cast<const Vec*>(k+off);
         auto va=reinterpret_cast<const Vec*>(v+off);
-        #pragma unroll
-        for(int i=tid;i<words/2;i+=threads) {
-            kd[i]=ka[i];
-            vd[i]=va[i];
+        if constexpr(Mode==0) {
+            #pragma unroll
+            for(int i=tid;i<words/2;i+=threads) {
+                kd[i]=ka[i];
+                vd[i]=va[i];
+            }
+        } else {
+            #pragma unroll
+            for(int j=0;j<copies;++j) {
+                int i=tid+j*threads;
+                kd[i]=dual?rk[j]:ka[i];
+                vd[i]=dual?rv[j]:va[i];
+            }
+        }
+        auto sk=reinterpret_cast<float*>(slot+words*2);
+        if constexpr(share) {
+            if(tid<T) sk[tid]=dual?rs:ks[start+tid];
         }
         __syncthreads();
-        consume<X,T,false>(q,qs,slot,ks+start,slot+words,row,lane,start,history,mass,acc);
-        __syncthreads();
+        if constexpr(dual) {
+            // The extra load is from a valid prefix/guard on the last step.
+            const int step=reverse?-T:T;
+            #pragma unroll
+            for(int j=0;j<copies;++j) {
+                int i=tid+j*threads+step*8;
+                rk[j]=ka[i];
+                rv[j]=va[i];
+            }
+            if(tid<T) rs=ks[start+step+tid];
+        }
+        consume<X,T,false>(q,qs,slot,share?sk:ks+start,slot+words,row,lane,start,history,mass,acc);
+        if constexpr(!dual) __syncthreads();
     }
     const int limit=history+(first+R)/8;
     // Compact FP16 storage covers the protected prefix and the union of all
@@ -267,7 +310,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant) {
     if(n<16384||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
     bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale};
-    #define TILE(ID,W,X,T,M) case ID: bwpv::block127<W,X,T,M><<<dim3(65536/(W*X*16),4),W*64,T*256,stream>>>(a);break
+    #define TILE(ID,W,X,T,M) case ID: bwpv::block127<W,X,T,M><<<dim3(65536/(W*X*16),4),W*64,T*(M>=2?260:256)*(M==3||M==5?2:1),stream>>>(a);break
     switch(variant) {
         TILE(130,4,2,32,0);
         TILE(131,4,2,64,0);
@@ -275,6 +318,19 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         TILE(133,8,1,64,0);
         TILE(134,8,1,128,0);
         TILE(135,4,1,128,0);
+        TILE(136,4,2,64,1);
+        TILE(137,4,2,64,2);
+        TILE(138,4,2,64,3);
+        TILE(139,4,2,64,4);
+        TILE(140,4,2,64,5);
+        TILE(141,8,1,128,1);
+        TILE(142,8,1,128,2);
+        TILE(143,8,1,128,4);
+        TILE(144,8,1,64,2);
+        TILE(145,8,1,64,3);
+        TILE(146,4,2,32,2);
+        TILE(147,4,2,32,3);
+        TILE(148,4,2,128,2);
         default: return hipErrorInvalidValue;
     }
     #undef TILE
