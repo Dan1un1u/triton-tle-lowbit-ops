@@ -1097,6 +1097,61 @@ def timeline():
     f.save("timeline")
 
 
+def joint():
+    data=evidence("joint_cross")
+    assert data["arm_order"]==["late_fp","late_int","early_fp","early_int"]
+    x=data["summary"]
+    assert x["samples"]==384
+    effects=x["effects"]
+    basis=x["means_ms"]
+    f=Figure(1080)
+    f.header("P800    /    16    /    32K 自然生成   ·   同一引擎   ·   每题轮换四种设置",
+             "提前回传与混合 PV 联合节省 %.2f ms，整数 PV 在新调度下节省 %.2f ms"%(
+                 effects["both"]["wall_s"]["mean_ms"],effects["pv_after_early"]["wall_s"]["mean_ms"]),
+             "384 题 × 4 次   /   使用同一份分批写回 K640   /   固定 INT8 QK 和保护规则   /   整请求统计含 Decode 和框架开销")
+    f.rect(40,187,1640,237,"white",17)
+    for i,label in enumerate(["归一化后读 · 浮点 PV","归一化后读 · 混合 PV","提前回传 · 浮点 PV","提前回传 · 混合 PV"]):
+        a=82+i*406
+        if i:
+            f.line(a-26,216,a-26,397)
+        f.text(a,232,label,24,MUTED,True)
+        f.text(a,296,"%.2f ms"%basis[i][2],39,TEAL if i==3 else INK,True)
+        f.text(a,352,"Prefill %.2f    Decode %.2f"%(basis[i][0],basis[i][1]),20,INK)
+        f.text(a,390,"答对 %d / 384"%x["hits"][i],19,MUTED)
+    f.rect(40,448,1640,475,"white",18)
+    f.tag(79,494,"固定一个条件，改变另一个条件")
+    f.text(1634,494,"线段为配对 95% 区间，单位 ms。正数表示更快。",20,MUTED,anchor="rm")
+    def pos(v):
+        return 560+11*v
+    for t in range(-10,61,10):
+        u=pos(t)
+        f.text(u,550,str(t),18,MUTED,anchor="mm")
+        f.line(u,576,u,886,MUTED if not t else LINE,2 if not t else 1)
+    f.text(81,550,"整请求的平均节省",19,MUTED)
+    f.text(1435,550,"节省与区间",19,MUTED,anchor="mm")
+    f.text(1614,550,"更快题数",19,MUTED,anchor="mm")
+    for i,(role,title,col) in enumerate([("pv","原回传 · 启用混合 PV",BLUE),
+                 ("pv_after_early","提前回传 · 启用混合 PV",BLUE),
+                 ("early","浮点 PV · 提前回传",TEAL),
+                 ("early_after_pv","混合 PV · 提前回传",TEAL),
+                 ("both","两项同时开启",INK),("interaction","联合节省减去两项单独节省之和",GRAY)]):
+        y=598+i*53
+        m=effects[role]["wall_s"]
+        v=m["mean_ms"]
+        lo,hi=m["mean_ci95_ms"]
+        f.text(81,y,title,23,col,True)
+        f.line(pos(lo),y,pos(hi),y,col,4)
+        for b in (lo,hi):
+            f.line(pos(b),y-8,pos(b),y+8,col,2)
+        f.point(pos(v),y,col,8)
+        f.text(1277,y,"%.2f"%v,23,col,True)
+        f.text(1542,y,"[%.2f, %.2f]"%(lo,hi),21,MUTED,anchor="rm")
+        f.text(1614,y,str(m["wins"]) if i<5 else "—",22,INK,True,"mm")
+    f.text(49,966,"每题执行四次，按分片内的四题组重采样。最后一行的区间跨过零，没有充分证据说明两项改动相互增强或抵消。",20,MUTED)
+    f.text(49,1016,"此处保留运行时切换与计数检查，用于比较净增量。正式速度来自各配置独立进程的固定轨迹和自然生成。",20,MUTED)
+    f.save("joint")
+
+
 if __name__=="__main__":
     mechanism()
     pressure()
@@ -1113,3 +1168,4 @@ if __name__=="__main__":
     omission()
     cycles()
     timeline()
+    joint()
