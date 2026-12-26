@@ -33,6 +33,31 @@ class Protocol(unittest.TestCase):
         with self.assertRaises(AssertionError):
             means(pairs)
 
+    def test_private_last_quarter(self):
+        # The published dwords must agree with all four PV readers.
+        # Check every address for both writer orders, including the holes.
+        for private in (False, True):
+            s = 4 if private else 3
+            expected = {
+                (s if g == 3 else g) * 256 + 64 * u + l: u * 256 + 64 * g + l
+                for u in range(4)
+                for g in range(4)
+                for l in range(64)
+            }
+            self.assertEqual(sorted(expected.values()), list(range(1024)))
+            self.assertEqual(max(expected) * 16 + 16, (s + 1) * 4096)
+            for order in (False, True):
+                actual = {}
+                for t in range(256):
+                    for i in range(4):
+                        g, u = (t // 64, i) if order else (i, t // 64)
+                        col = s if g == 3 else g
+                        actual[col * 256 + u * 64 + t % 64] = u * 256 + g * 64 + t % 64
+                self.assertEqual(actual, expected)
+            if private:
+                self.assertFalse(set(range(768, 1024)) & set(expected))
+                self.assertFalse(set(range(1024, 1280)) & set(range(1024)))
+
     def test_activity_regression(self):
         from audit_bundle import check_pair
 
@@ -157,7 +182,7 @@ class Protocol(unittest.TestCase):
         exec(compile(tree, "<feature selectors>", "exec"), env)
         current = tuple(env[n](928) for n in names)
         self.assertEqual(current, ((4, 2, 128), True, 2, 128, True, True, 3, True, 2, 1, (64, 381.0), 127))
-        for variant in (930, 932, 933, 934, 935, *range(950, 996), *range(1002, 1018)):
+        for variant in (930, 932, 933, 934, 935, *range(950, 996), *range(1002, 1044)):
             self.assertEqual(current, tuple(env[n](variant) for n in names))
         self.assertEqual(env["shift_limits"](1003, 8192), (16, 254.0))
         self.assertEqual(env["shift_limits"](1009, 8192), (1, 127.5))

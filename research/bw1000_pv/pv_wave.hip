@@ -457,11 +457,34 @@ __device__ __forceinline__ void consume(
             }
         }
     };
+    // Extra 4 KiB: K columns 96..127 keep their own final quarter,
+    // and V output channels 96..127 occupy a fifth quarter. Three shared
+    // quarters still need both barriers. The fourth quarter can be read
+    // safely on either side of the turnover.
+    constexpr bool reorder_v=Pickup&128;
+    constexpr bool private_last=Pickup&256;
+    constexpr bool v_turn=Pickup&512;
+    constexpr bool k_turn=Pickup&1024;
+    constexpr bool v_before=Pickup&2048;
+    constexpr bool transpose_store=Pickup&4096;
+    static_assert(!reorder_v || (Threads==256 && T==128 && copies==4 && !fp));
+    static_assert(!private_last || reorder_v);
+    static_assert(!(v_turn||k_turn) || private_last);
+    static_assert(!v_before || v_turn);
+    static_assert(!transpose_store || reorder_v);
+    auto v_index=[&](int u,int col) {
+        if constexpr(reorder_v) return (((private_last && col==3)?4:col)*4+u)*128 + lane*2;
+        else return (u*4+col)*128+lane*2;
+    };
     Vec staged[copies];
     if constexpr(split&&prefetch_v&&!(Path&6)) {
         auto src=reinterpret_cast<const Vec*>(v);
         #pragma unroll
-        for(int i=0;i<copies;++i) staged[i]=src[threadIdx.x+Threads*i];
+        for(int i=0;i<copies;++i) {
+            if constexpr(reorder_v&&!transpose_store)
+                staged[i]=src[(threadIdx.x/64)*256+i*64+lane];
+            else staged[i]=src[threadIdx.x+Threads*i];
+        }
         __builtin_amdgcn_sched_barrier(0);
     }
     // With independent 16 KiB buffers two barriers suffice. At the K
@@ -489,8 +512,16 @@ __device__ __forceinline__ void consume(
                 stripe<!(Path&4)>(reinterpret_cast<const uint32_t*>(src),reinterpret_cast<uint32_t*>(dst));
             } else {
                 #pragma unroll
-                for(int i=0;i<copies;++i)
-                    dst[threadIdx.x+Threads*i]=prefetch_v?staged[i]:src[threadIdx.x+Threads*i];
+                for(int i=0;i<copies;++i) {
+                    if constexpr(transpose_store) {
+                        int col=threadIdx.x/64;
+                        int slab=(private_last&&col==3)?4:col;
+                        dst[slab*256+i*64+lane]=staged[i];
+                    } else {
+                        int slab=(private_last&&i==3)?4:i;
+                        dst[threadIdx.x+Threads*slab]=prefetch_v?staged[i]:src[threadIdx.x+Threads*i];
+                    }
+                }
             }
         }
     };
@@ -526,6 +557,8 @@ __device__ __forceinline__ void consume(
     constexpr int reduce=(Tune>>16)&3;
     constexpr int parallel=1<<((Tune>>1)&3);
     static_assert(Tiles%parallel==0);
+    static_assert(!private_last || (parallel==2 && Tiles==8 && ((Path>>23)&3)==1));
+    constexpr int handoff_tiles=v_turn?6:Tiles;
     static_assert(!store_phase || ((store_phase*2)%parallel==0 && store_phase*2<Tiles));
     // Pull selected K fragments for group g+1 into the VALU work of g.
     // The final group must not speculatively read into the next LDS slab.
@@ -566,7 +599,7 @@ __device__ __forceinline__ void consume(
         }
         // Every wave has loaded the final K fragment. Its registers can
         // feed the QK instructions while the slab receives the new V.
-        if constexpr(pass_v==1) if(base+parallel==Tiles) to_v();
+        if constexpr(pass_v==1||v_before) if(base+parallel==handoff_tiles) to_v();
         #pragma unroll
         for(int j=0;j<parallel;++j) {
             #pragma unroll
@@ -604,7 +637,7 @@ __device__ __forceinline__ void consume(
                 }
         }
         if constexpr(store_phase) if(base+parallel==store_phase*2) to_v();
-        if constexpr(pass_v==2) if(base+parallel==Tiles) to_v();
+        if constexpr(pass_v==2&&!v_before) if(base+parallel==handoff_tiles) to_v();
         auto lookahead=[&]() {
             if(look && base+parallel<Tiles) {
                 if constexpr(look==4||look==6) __builtin_amdgcn_sched_barrier(0);
@@ -769,7 +802,7 @@ __device__ __forceinline__ void consume(
         __syncthreads();
         #pragma unroll
         for(int u=0;u<take0;++u)
-            prefetched_v[u]=read_pair_volatile<Path>(v_slab,(u*8)*64+lane*2);
+            prefetched_v[u]=read_pair_volatile<Path>(v_slab,v_index(u,0));
         __builtin_amdgcn_sched_barrier(0);
     }
     A left[X][Frags];
@@ -867,7 +900,7 @@ __device__ __forceinline__ void consume(
                 for(int c=0;c<ncol;++c) {
                     #pragma unroll
                     for(int u=0;u<Frags;++u) {
-                        int at=(u*8+(group_col+c)*2)*64+lane*2;
+                        int at=v_index(u,group_col+c);
                         if constexpr(Pickup) {
                             if(u<(group_col?take1:take0)) column[c][u]=prefetched_v[u];
                             else column[c][u]=read_pair_volatile<Path>(v,at);
@@ -879,7 +912,7 @@ __device__ __forceinline__ void consume(
                 __builtin_amdgcn_sched_barrier(0);
             }
         }
-        if constexpr(pass_k==1) if(group_col==3) publish_k();
+        if constexpr(pass_k==1) if(group_col==(k_turn?2:3)) publish_k();
         C dot[X][2];
         CI init[2];
         if constexpr(wide) {
@@ -918,7 +951,7 @@ __device__ __forceinline__ void consume(
             else r=readv?vreg[u*4+group_col]:pair_at(v, (u*8+group_col*2)*64+lane*2);
             B lo=fragment<B>(r.a), hi=fragment<B>(r.b);
             if constexpr(take1) if(group_col<3 && u<take1) {
-                prefetched_v[u]=read_pair_volatile<Path>(v, (u*8+(group_col+1)*2)*64+lane*2);
+                prefetched_v[u]=read_pair_volatile<Path>(v,v_index(u,group_col+1));
                 if constexpr(Pickup&64) __builtin_amdgcn_sched_barrier(0);
             }
             if constexpr(pass_k==2) if(group_col==3 && u==Frags/2) publish_k();
@@ -1300,7 +1333,7 @@ inline void launch(Args a,hipStream_t stream) {
     constexpr int path=HardwareExp?memory|(1<<16):memory;
     constexpr int waves=4, fragments=2, positions=128;
     constexpr int rows=waves*fragments*16;
-    constexpr int bytes=positions*128;
+    constexpr int bytes=positions*128+((Pickup&256)?4096:0);
     block127<waves,fragments,positions,opt,Measure,tune,path,Lead,Pickup>
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
@@ -1374,6 +1407,34 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
             else if(variant==934) bwpv::transfer::launch<false,false,2048>(a,stream);
             else bwpv::transfer::launch<false,false,4096>(a,stream);
             break;
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 75
+        case 1018: bwpv::transfer::launch<false,false,0,true,5,100>(a,stream); break;
+        case 1019: bwpv::transfer::launch<false,false,0,true,5,228>(a,stream); break;
+        case 1020: bwpv::transfer::launch<false,false,0,true,5,484>(a,stream); break;
+        case 1021: bwpv::transfer::launch<false,false,0,true,5,996>(a,stream); break;
+        case 1022: bwpv::transfer::launch<false,false,0,true,5,1508>(a,stream); break;
+        case 1023: bwpv::transfer::launch<false,false,0,true,5,2020>(a,stream); break;
+        case 1024: bwpv::transfer::launch<false,false,0,true,5,3044>(a,stream); break;
+        case 1025: bwpv::transfer::launch<false,false,0,true,5,4068>(a,stream); break;
+        case 1026: bwpv::transfer::launch<false,false,0,true,5,420>(a,stream); break;
+        case 1027: bwpv::transfer::launch<false,false,0,true,5,932>(a,stream); break;
+        case 1028: bwpv::transfer::launch<false,false,0,true,5,1444>(a,stream); break;
+        case 1029: bwpv::transfer::launch<false,false,0,true,5,1956>(a,stream); break;
+        case 1030: bwpv::transfer::launch<false,false,0,true,5,2980>(a,stream); break;
+        case 1031: bwpv::transfer::launch<false,false,0,true,5,4004>(a,stream); break;
+        case 1032: bwpv::transfer::launch<false,false,0,true,5,417>(a,stream); break;
+        case 1033: bwpv::transfer::launch<false,false,0,true,5,929>(a,stream); break;
+        case 1034: bwpv::transfer::launch<false,false,0,true,5,1441>(a,stream); break;
+        case 1035: bwpv::transfer::launch<false,false,0,true,5,1953>(a,stream); break;
+        case 1036: bwpv::transfer::launch<false,false,0,true,5,2977>(a,stream); break;
+        case 1037: bwpv::transfer::launch<false,false,0,true,5,4001>(a,stream); break;
+        case 1038: bwpv::transfer::launch<false,false,0,true,5,4580>(a,stream); break;
+        case 1039: bwpv::transfer::launch<false,false,0,true,5,5092>(a,stream); break;
+        case 1040: bwpv::transfer::launch<false,false,0,true,5,5604>(a,stream); break;
+        case 1041: bwpv::transfer::launch<false,false,0,true,5,6116>(a,stream); break;
+        case 1042: bwpv::transfer::launch<false,false,0,true,5,7140>(a,stream); break;
+        case 1043: bwpv::transfer::launch<false,false,0,true,5,8164>(a,stream); break;
     #endif
     #if PV_FAMILY == 0 || PV_FAMILY == 74
         case 1010: case 1011: case 1012: case 1013:

@@ -18,6 +18,7 @@ from backends.hygon_bw1000.prefill_qkv import key_fragment_offset, value_fragmen
 TRANSFER = {
     **dict.fromkeys(FRONT, "first_chunk"),
     928: "aligned",
+    **dict.fromkeys(range(1018, 1044), "split_quarter"),
     929: "continuous",
     930: "compiler_mma",
     931: "hardware_exp",
