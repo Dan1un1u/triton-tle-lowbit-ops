@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -16,6 +17,44 @@ SHELL_HASH = "2c6d94cef8be461177563a1f0d0c50910ad842a4f7c85f0a6c8ba88f5b9a0c79"
 
 def sha(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def check_cases(where, need_heldout, need_stage):
+    # Pinned T150 archive. The scoring scripts are executable, so do not
+    # trust a mutable manifest next to the scripts without verifying it.
+    meta = json.loads((where / "source.json").read_bytes())
+    payload = json.dumps(meta, sort_keys=True, separators=(",", ":")).encode()
+    if (
+        hashlib.sha256(payload).hexdigest()
+        != "a8dc54f0486fc1310fc3d98ece7e7b8035a7ec6c0c2c88db956e9aa3b2b5fbd4"
+    ):
+        raise ValueError("Wrong T150 manifest. See cases.py and HANDOFF.md")
+    for name, digest in meta["files"].items():
+        if need_stage or name == "stage_lookup.py":
+            if (where / name).is_symlink() or sha(where / name) != digest:
+                raise ValueError(f"Changed T150 file {name}")
+    if need_heldout:
+        extra = where / "heldout.json"
+        if (
+            not extra.is_file()
+            or sha(extra) != "22e9ea02b22fb3e9dd9d3611cef258e2c52a42c3d4e5734fdb5128c156e2c374"
+        ):
+            raise ValueError("Diagnostic inputs missing or changed. Prepare with cases.py --heldout")
+
+
+def capture_space(destination, count):
+    # Q for chunks 2..4 and KV for chunks 1..4, all BF16. 12 GiB
+    # per 32K request, plus file headers and filesystem allocation.
+    per_case = 48 * 8192 * 128 * (3 * 32 + 4 * 8) * 2
+    required = count * (per_case + 16 * 1024**2)
+    path = destination.resolve()
+    if path == ROOT or ROOT in path.parents:
+        raise ValueError("Use a private directory outside the worktree for activations")
+    parent = next(p for p in path.parents if p.is_dir())
+    available = shutil.disk_usage(parent).free
+    if required > available:
+        raise OSError(f"{path} requires {required} bytes but the filesystem has {available} bytes free")
+    return required
 
 
 def launch():
@@ -34,7 +73,9 @@ def launch():
             "pmc",
             "bounds",
             "expgrid",
+            "centergrid",
             "stress",
+            "causal",
             "windows",
             "ablate",
             "copy",
@@ -59,13 +100,19 @@ def launch():
         raise RuntimeError("Assertions must be enabled")
     assert sha(REPLAY) == SHELL_HASH, "Re-audit launcher changes against b899412"
     out = a.out.resolve()
+    if out == ROOT or ROOT in out.parents:
+        raise ValueError("Select an output directory outside the repository")
+    need_extra = "--heldout" in a.args or "--combined" in a.args
+    need_natural = a.action == "stage" or "--natural" in a.args
+    if need_extra or need_natural:
+        if a.inputs is None:
+            raise ValueError("Use --inputs with the pinned cases")
+        check_cases(a.inputs, need_extra, need_natural)
     if out.exists():
         raise FileExistsError(out)
     script = REPLAY.read_text()
     if a.action == "compile":
         # No devices, card lock or model mounts while preparing the binary.
-        import shutil
-
         out.mkdir(mode=0o700, parents=True)
         image = next(line.split("=", 1)[1] for line in script.splitlines() if line.startswith("image="))
         for name in ("build.sh", "pv_wave.hip"):
@@ -110,7 +157,8 @@ def launch():
         extra += ["-v", str(a.inputs.resolve(strict=True)) + ":/cases:ro"]
     if a.action in ("capture", "capturepv"):
         assert a.capture_to
-        a.capture_to.mkdir(mode=0o700)
+        capture_space(a.capture_to, 3 if "--combined" in a.args else 2 if "--heldout" in a.args else 1)
+        a.capture_to.mkdir(mode=0o700, parents=True)
         extra += ["-v", str(a.capture_to.resolve()) + ":/captured"]
     base = base.replace("--shm-size=8g", shlex.join(extra) + " --shm-size=8g")
     base += '\ncp "$repo"/research/bw1000_pv/*.{hip,py,sh} "$out"/\n'
@@ -135,8 +183,10 @@ def launch():
         "survey": ["survey", "custom", "/work/survey.py"],
         "micro": ["micro", "custom", "/work/micro.py"],
         "expgrid": ["expgrid", "custom", "/work/exp_grid.py"],
+        "centergrid": ["centergrid", "custom", "/work/center_grid.py"],
         "bounds": ["bounds", "custom", "/work/bounds.py"],
         "stress": ["stress", "custom", "/work/stress.py"],
+        "causal": ["causal", "custom", "/work/causal.py"],
         "windows": ["windows", "custom", "/work/windows.py"],
         "ablate": ["ablate", "custom", "/work/ablate.py"],
         "copy": ["copy", "custom", "/work/copy_check.py"],
@@ -166,6 +216,7 @@ def launch():
         "copy",
         "ablate",
         "stress",
+        "causal",
         "windows",
         "model",
         "stage",
@@ -173,7 +224,7 @@ def launch():
     ):
         tested = (
             a.compiled
-            if a.action in ("op", "clocks", "pmc", "copy", "ablate", "stress", "windows")
+            if a.action in ("op", "clocks", "pmc", "copy", "ablate", "stress", "causal", "windows")
             else a.verified
         )
         if tested is None:
@@ -181,7 +232,7 @@ def launch():
         run = json.loads((tested / "run.json").read_text())
         assert run["source"]["pv_wave.hip"] == sha(HERE / "pv_wave.hip")
         lib = tested.resolve() / "pv_wave.so"
-        if a.action in ("op", "clocks", "pmc", "copy", "ablate", "stress", "windows"):
+        if a.action in ("op", "clocks", "pmc", "copy", "ablate", "stress", "causal", "windows"):
             assert sha(lib) == run["binary"]
         else:
             proof = json.loads((tested / "op.json").read_text())

@@ -1,0 +1,84 @@
+{
+  "compile_flags": [
+    "-DPV_FAMILY=53"
+  ],
+  "proof": {
+    "sha256": "e26349e2fbe0eed352072e765b41bd88607569ec695d69fc1c89a550154a216c",
+    "cases": [
+      [
+        "fp16",
+        16384,
+        47,
+        256
+      ],
+      [
+        "bf16",
+        16384,
+        47,
+        256
+      ],
+      [
+        "fp16",
+        24576,
+        47,
+        256
+      ],
+      [
+        "bf16",
+        24576,
+        47,
+        256
+      ],
+      [
+        "fp16",
+        32768,
+        47,
+        256
+      ],
+      [
+        "bf16",
+        32768,
+        47,
+        256
+      ]
+    ],
+    "binary": "076a13bffa7ed06666bbd4ee32098a08179b21092a996412fd5cb875d5bf4468",
+    "stage": "8073b94c372b0fd164367a573a9dbe84fa51c54d3b3de3c5fb7ca3d1637cfbd0"
+  },
+  "pair": "fixed",
+  "policy": "P127-783-16384-24576-32768-tail256",
+  "n": 10,
+  "chunk": 8192,
+  "variant": 783,
+  "graph": "FULL_DECODE_ONLY",
+  "graph_replays": 127,
+  "hits": {
+    "8192": 0,
+    "16384": 48,
+    "24576": 48,
+    "32768": 48
+  },
+  "model_evidence": "ebcd029df7c5097fef992d331428b8b9c23bb157f5c32e740ab2baba4560193c",
+  "pci": "0000:d5:00.0",
+  "image": "sha256:7a9c7c53e77174512f31f38c9bce835fb5f94606d940e12733d0dafe0e68b9a3",
+  "scaffold": "976846deb98988091ed23d49bcc6bdea5273bdbb",
+  "kernel_source": {
+    "build.sh": "eb3d5aa14435ecb2cae7aeb72b11027fc08bfd759b8052ef12d594b5fb1b035f",
+    "pv_wave.hip": "a1e77d69510952099fe59955bb8d03fd8e0887c621bf3c8a273b04dd78d0a54b"
+  },
+  "op_source": {
+    "pv_op.py": "7b58734da3427bf516bc57ea9a359bda92ad66eac9a49b37b3e520ec806d4dad",
+    "pv_ref.py": "06769e8cd65535a39264aee93df90081d5c2aab68f6b3b5a6fead0e5b0550e0c",
+    "operator_base.py": "ccf882c91a1616758b407e06074d5f86157078cc2b170f37fc9045b63ce4c963",
+    "fixtures.py": "da7a56c41c41f1e67d1ac6ff882c50ef742aa621f9b49f3eb72859984dc984f3",
+    "pv_stage.py": "8073b94c372b0fd164367a573a9dbe84fa51c54d3b3de3c5fb7ca3d1637cfbd0",
+    "risk.py": "ce24db632dab3d9a9fcf25496568bd92b73bef621d8dd9ce0044781e876bf7c5"
+  },
+  "integration_source": {
+    "pv_model.py": "f3b0d8d01789dfd569f2cb52e11a82ef7a3653785c4e486603412197eff15ac1",
+    "pv_worker.py": "0c4a5f94a09d1ca37485228d1c527dc7443b207ddd50f9792e2f67813be2c8cb",
+    "pv_common.py": "91a5703a40c4059e3e2a727d799c742389c8009c98c86a8049c85f91967e136b",
+    "pv_stage.py": "8073b94c372b0fd164367a573a9dbe84fa51c54d3b3de3c5fb7ca3d1637cfbd0",
+    "risk.py": "ce24db632dab3d9a9fcf25496568bd92b73bef621d8dd9ce0044781e876bf7c5"
+  }
+}

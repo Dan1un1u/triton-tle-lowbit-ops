@@ -73,7 +73,7 @@ def policy(variant):
         227: (4, 2, 128),
         228: (4, 2, 128),
         **dict.fromkeys(range(229, 242), (4, 2, 64)),
-        **dict.fromkeys(range(242, 788), (4, 2, 128)),
+        **dict.fromkeys(range(242, 838), (4, 2, 128)),
         **dict.fromkeys(range(479, 494), (8, 1, 128)),
         595: (4, 2, 128),
         596: (4, 2, 64),
@@ -100,12 +100,66 @@ def policy(variant):
         641: (4, 2, 64),
         642: (4, 2, 64),
         643: (4, 2, 64),
+        788: (4, 2, 128),
+        789: (4, 2, 128),
+        790: (8, 1, 128),
+        791: (8, 1, 128),
+        792: (4, 1, 128),
+        793: (4, 1, 128),
+        794: (4, 2, 64),
+        795: (4, 2, 64),
+        796: (8, 1, 64),
+        797: (8, 1, 64),
+        798: (4, 1, 64),
+        799: (4, 1, 64),
+        800: (8, 1, 64),
+        801: (8, 1, 64),
+        802: (8, 1, 64),
+        803: (8, 1, 64),
+        804: (8, 1, 64),
+        805: (8, 1, 64),
+        806: (8, 1, 128),
+        807: (8, 1, 128),
+        808: (8, 1, 128),
+        809: (8, 1, 128),
+        810: (8, 1, 128),
+        811: (8, 1, 128),
+        812: (4, 2, 128),
+        813: (4, 2, 128),
+        814: (4, 2, 128),
+        815: (4, 2, 128),
+        816: (4, 2, 128),
+        817: (4, 2, 128),
+        818: (4, 2, 128),
+        819: (4, 2, 128),
+        820: (4, 2, 128),
+        821: (4, 2, 128),
+        822: (4, 2, 128),
+        823: (4, 2, 128),
+        824: (4, 2, 128),
+        825: (4, 2, 128),
+        826: (4, 2, 128),
+        827: (4, 2, 128),
+        828: (4, 2, 128),
+        829: (4, 2, 128),
+        830: (4, 2, 128),
+        831: (4, 2, 128),
+        832: (4, 2, 128),
+        833: (4, 2, 128),
+        834: (4, 2, 128),
+        835: (4, 2, 128),
+        836: (4, 2, 128),
+        837: (4, 2, 128),
         **dict.fromkeys(range(9000, 9012), (4, 2, 128)),
     }[variant]
 
 
 def pair_k(variant):
     return 676 <= variant <= 683 or 662 <= variant <= 669 or 646 <= variant <= 655
+
+
+def token_rescue(variant):
+    return 827 <= variant < 9000
 
 
 def shift_limits(variant):
@@ -117,12 +171,12 @@ def shift_limits(variant):
 
 
 def v_guard(variant):
-    return 644 <= variant <= 787 or variant in {609, 610, 628, 629, 630, 631}
+    return 644 <= variant <= 837 or variant in {609, 610, 628, 629, 630, 631}
 
 
 def centered_fit(variant):
     """0 original, 1 centered, 2 union, 3 centered plus a 12.5% margin."""
-    if 644 <= variant <= 787 or variant in (624, 626, 628, 629, 630, 631):
+    if 644 <= variant <= 837 or variant in (624, 626, 628, 629, 630, 631):
         return 2
     if variant == 627:
         return 3
@@ -130,7 +184,7 @@ def centered_fit(variant):
 
 
 def refit(variant):
-    return 644 <= variant <= 787 or variant in (625, 626, 629, 631)
+    return 644 <= variant <= 837 or variant in (625, 626, 629, 631)
 
 
 def p_levels(variant):
@@ -142,7 +196,9 @@ def fp_control(variant):
 
 
 def exp_mode(variant):
-    if 733 <= variant <= 787:
+    if variant in (831, 833, 835, 837):
+        return 0
+    if 733 <= variant <= 837:
         return 2
     if variant in (654, 655) or variant in (610, 630, 631, 632, 633, 634, 638, 639, 640):
         return 0
@@ -154,12 +210,22 @@ def exp_mode(variant):
 
 
 def k_correction(variant):
-    if 304 <= variant <= 309 or 324 <= variant <= 787 or 9000 <= variant < 9012:
+    if 304 <= variant <= 309 or 324 <= variant <= 837 or 9000 <= variant < 9012:
         return 1
     return 2 if 310 <= variant <= 315 else 0
 
 
 def edge_width(variant):
+    if 788 <= variant <= 799:
+        return 128
+    if 800 <= variant <= 811:
+        return 32
+    if 812 <= variant <= 825:
+        return 128
+    if 826 <= variant <= 829:
+        return 128
+    if 830 <= variant <= 837:
+        return 128
     if variant in (231, 232, 238, 241, 780, 781):
         return 64
     if variant in (233, 234, 239, 782, 783):
@@ -280,7 +346,7 @@ def _combine(Part, Meta, CENTER: tl.constexpr, GUARD: tl.constexpr, S: tl.conste
 
 
 def stats_spec(variant):
-    if 715 <= variant <= 787:
+    if 715 <= variant <= 837:
         return 3
     return variant - 702 if 702 <= variant <= 714 else 0
 
@@ -445,6 +511,7 @@ def _pack_dwords(
     FULL_FP: tl.constexpr,
     CLIP_N: tl.constexpr,
     CLIP_MAG: tl.constexpr,
+    MASKED: tl.constexpr,
     PAIR_K: tl.constexpr,
     N: tl.constexpr,
     TAIL: tl.constexpr,
@@ -520,7 +587,10 @@ def _pack_dwords(
         else:
             q = _near_even(z)
         word = word | ((q & 255) << (8 * j))
-        hbits = y.to(tl.float16).to(tl.uint16, bitcast=True).to(tl.int32)
+        # A future V cannot be allowed to create 0 * infinity on a
+        # still-valid prefix. Visible unsafe positions use _rescue.
+        safe_y = tl.where(tl.abs(y) <= 32768.0, y, 0.0) if MASKED else y
+        hbits = safe_y.to(tl.float16).to(tl.uint16, bitcast=True).to(tl.int32)
         if j % 2 == 0:
             h = hbits
         else:
@@ -601,6 +671,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             v_guard(variant),
             full_fp,
             *shift_limits(variant),
+            token_rescue(variant),
             pair_k(variant),
             n,
             tail,
@@ -630,7 +701,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
         edge,
         ((246 <= variant <= 258 and variant % 2 == 0) or (261 <= variant <= 271 and variant % 2 == 1)),
         k_fma,
-        372 <= variant <= 379 or 396 <= variant <= 787,
+        372 <= variant <= 379 or 396 <= variant <= 837,
         n,
         tail,
         k.codes.shape[0],
@@ -659,6 +730,7 @@ def _rescue(
     Out,
     N: tl.constexpr,
     ROWS: tl.constexpr,
+    MASKED: tl.constexpr,
     PAGES: tl.constexpr,
     K_STRIDE: tl.constexpr,
     V_STRIDE: tl.constexpr,
@@ -667,7 +739,8 @@ def _rescue(
 ):
     group = tl.program_id(0)
     h = tl.program_id(1)
-    if tl.load(Flags + h * 4096 + group * (ROWS // 16)) == 0:
+    retry = tl.load(Flags + h * 4096 + group * (ROWS // 16)).to(tl.int32)
+    if retry == 0:
         return
     row = group * ROWS + tl.arange(0, ROWS)
     i = row // 8 * 32 + h * 8 + row % 8
@@ -704,7 +777,13 @@ def _rescue(
                 w.to(tl.float16), (val.to(tl.float32) * vs[:, None]).to(tl.float16), out_dtype=tl.float32
             )
             peak = m
-    tl.store(Out + i[:, None] * 128 + d[None, :], y / tl.maximum(total[:, None], 1.0))
+    dst = Out + i[:, None] * 128 + d[None, :]
+    result = y / tl.maximum(total[:, None], 1.0)
+    if MASKED:
+        selected = ((retry >> (tl.arange(0, ROWS) // 8)) & 1) != 0
+        tl.store(dst, result, selected[:, None])
+    else:
+        tl.store(dst, result)
 
 
 LOG2_SCALE = 128**-0.5 * math.log2(math.e)
@@ -761,6 +840,7 @@ class Native:
             out,
             ops[2].shape[1],
             rows,
+            token_rescue(variant),
             k.codes.shape[0],
             k.codes.stride(0),
             v.codes.stride(0),

@@ -593,7 +593,12 @@ __device__ __forceinline__ void consume(
                         z=__builtin_elementwise_fma(biasdot,gain,correction);
                     } else z=ints*F2{scales[j],scales[j+1]};
                     F2 arg=__builtin_elementwise_fma(z,mul,neg);
-                    if constexpr(directed) {
+                    if constexpr(directed && (Path&(1<<16))) {
+                        // Control with the same P127 codes, storage,
+                        // affine scales and scheduling, but hardware exp2.
+                        p[j]=__builtin_amdgcn_exp2f(arg.x);
+                        p[j+1]=__builtin_amdgcn_exp2f(arg.y);
+                    } else if constexpr(directed) {
                         F2 ex=direct_exp<directed>(z,mul);
                         p[j]=ex.x;
                         p[j+1]=ex.y;
@@ -711,7 +716,10 @@ __device__ __forceinline__ void consume(
     #pragma unroll
     for(int x=0;x<X;++x) {
         if constexpr(directed==1||directed==3) {
-            asm("v_max_u32 %0, %1, %2":"=v"(*topbits):"v"(*topbits),"v"(peak[x]));
+            // Keep independent overflow bounds for each pair of adjacent
+            // tokens when a wave can be selectively repaired.
+            uint32_t& top=topbits[(Path&(1<<21))?x:0];
+            asm("v_max_u32 %0, %1, %2":"=v"(top):"v"(top),"v"(peak[x]));
         }
         if constexpr(Path&32) mass[x]+=weights[x][0][0];
         else if constexpr(reduce) {
@@ -894,10 +902,20 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     // A pathological transition in V can overflow the protected FP16
     // operand even with a finite Softmax denominator. Use the physical
     // cache in this case. Only one head and its affected CTAs are replayed.
+    constexpr bool masked=bool(Options&(1<<29))&&bool(Path&(1<<21));
+    static_assert(!masked || (X==2 && T==128 && (Path&(1<<25))));
+    constexpr unsigned all_tokens=masked?15u:1u;
     bool unsafe=false;
-    if constexpr(Path&(1<<25)) unsafe=a.meta[1024+head]<a.n-8192+(first+R)/8;
+    int first_unsafe=65536;
+    if constexpr(Path&(1<<25)) {
+        first_unsafe=int(a.meta[1024+head]);
+        // Do not change an earlier query's summation order when a bad
+        // element belongs to a future token within this very same CTA.
+        if constexpr(masked) unsafe=first_unsafe<=a.n-8192+first/8;
+        else unsafe=first_unsafe<a.n-8192+(first+R)/8;
+    }
     if(!a.geom[0]||unsafe) {
-        if(lane==0) a.flags[flag]=1;
+        if(lane==0) a.flags[flag]=all_tokens;
         return;
     }
     const int n=a.n, history=n-8192;
@@ -912,7 +930,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     // already present for the causal edge. Only include *complete*, visible
     // 128-token groups. No query can select its path based on a future token.
     if constexpr((Options&8)&&(Path&(1<<25))&&(Options&(1<<29))) {
-        static_assert(T==128);
+        static_assert(T==128 || T==64);
         int cut=int(a.meta[1028+head])&~127;
         stop=stop<cut?stop:cut;
     }
@@ -969,7 +987,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     constexpr bool directk=(Options&65536)!=0, directv=(Options&131072)!=0;
     constexpr bool split=(Options&4194304)!=0;
     uint32_t durations[9]={};
-    uint32_t topbits=0;
+    uint32_t topbits[masked?X:1]={};
     uint32_t start_loop=ticks<Measure>();
     for(int it=0;it<stop-256;it+=T) {
         uint32_t stamp[8];
@@ -1003,13 +1021,16 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
                 if constexpr(!directv&&!split) vd[i]=(dual||next)?rv[j]:va[i];
             }
         }
-        auto sk=reinterpret_cast<float*>(slot+words*(alias_scale?1:2));
+        float* sk=nullptr;
         if constexpr(share) {
+            sk=reinterpret_cast<float*>(slot+words*(alias_scale?1:2));
             if constexpr(Tune&67108864) {
                 if(tid<T/4) reinterpret_cast<F4*>(sk)[tid]=reinterpret_cast<const F4*>(ks+start)[tid];
             } else if(tid<T) sk[tid]=dual?rs:ks[start+tid];
         }
-        if constexpr(!directk||!directv) __syncthreads();
+        // With direct K and staged V the only shared bytes belong to V.
+        // to_v() already brackets its store with the two required barriers.
+        if constexpr(!(directk&&split)&&(!directk||!directv)) __syncthreads();
         if constexpr((dual||next)&&!(Tune&896)) {
             // The extra load is from a valid prefix/guard on the last step.
             const int step=reverse?-T:T;
@@ -1023,9 +1044,9 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             if constexpr(schedule) __builtin_amdgcn_sched_barrier(0);
         }
         if constexpr(Measure) stamp[1]=ticks<Measure>();
-        consume<X,T,false,Options&~7,threads,Measure,Tune,Path>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off*(fp_inner?2:1):slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?(reverse?-T*8:T*8):0),n,correction,seed,&topbits);
+        consume<X,T,false,Options&~7,threads,Measure,Tune,Path>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off*(fp_inner?2:1):slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?(reverse?-T*8:T*8):0),n,correction,seed,topbits);
         if constexpr(Measure) stamp[6]=ticks<Measure>();
-        if constexpr(!dual&&(!directk||!directv)) __syncthreads();
+        if constexpr(!dual&&!(directk&&split)&&(!directk||!directv)) __syncthreads();
         if constexpr(Measure) {
             stamp[7]=ticks<Measure>();
             #pragma unroll
@@ -1087,13 +1108,22 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             a.cycles[idx+9]=(stop-256)/T;
         }
     }
-    bool bad=topbits>=0x7f800000u;
+    bool bad=topbits[0]>=0x7f800000u;
+    uint32_t mask=0;
     #pragma unroll
     for(int x=0;x<X;++x) {
         int r=row+16*x;
         int dst=(r/8*32+head*8+r%8)*128;
         float den=sum_lanes(mass[x]);
-        bad|=!(den>0x1p-58f && den<0x1p80f);
+        bool invalid=!(den>0x1p-58f && den<0x1p80f);
+        if constexpr(masked) {
+            // Each 16-row fragment contains two tokens of eight Q heads.
+            // The remaining two lane bits select the four column groups.
+            bool fail=invalid || topbits[x]>=0x7f800000u || first_unsafe<=history+r/8;
+            unsigned long long bits=__ballot(fail);
+            mask|=uint32_t(bool(bits&0x00ff00ff00ff00ffULL))<<(2*x);
+            mask|=uint32_t(bool(bits&0xff00ff00ff00ff00ULL))<<(2*x+1);
+        } else bad|=invalid;
         float inv=__builtin_amdgcn_rcpf(den);
         #pragma unroll
         for(int c=0;c<8;++c) {
@@ -1110,8 +1140,12 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             }
         }
     }
-    bool retry=__any(bad);
-    if(lane==0) a.flags[flag]=retry;
+    if constexpr(masked) {
+        if(lane==0) a.flags[flag]=mask;
+    } else {
+        bool retry=__any(bad);
+        if(lane==0) a.flags[flag]=retry;
+    }
 }
 } // namespace
 
@@ -1120,7 +1154,8 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<16384||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if((variant==685||variant==686)&&!cycles) return hipErrorInvalidValue;
+    if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
+        return hipErrorInvalidValue;
     bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale,cycles};
     #define TILE(ID,W,X,T,M) case ID: bwpv::block127<W,X,T,M><<<dim3(65536/(W*X*16),4),W*64,T*((M&7)>=2&&(M&7)<6?260:256-((M&65536)?128:0)-((M&131072)?128:0)-((M&4194304)?128:0))*((M&7)==3||(M&7)==5?2:1),stream>>>(a);break
     #if PV_FAMILY == 0 || PV_FAMILY == 9
@@ -2000,6 +2035,76 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         TEST_PATH(786,40897+4194304+8388608+16777216+262144+536870912+6+8,675430482,1182925824,16384,1);
         TEST_PATH(787,40897+4194304+8388608+16777216+262144+536870912+6+8,675430482,1182925824,16384,2);
     #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 54
+    #define BW_GEOM(ID,W,X,T,M,TUNE,PATH,LDS) case ID: bwpv::block127<W,X,T,M,0,TUNE,PATH><<<dim3(65536/(W*X*16),4),64*W,LDS,stream>>>(a);break
+        BW_GEOM(788,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1182925824,16384);
+        BW_GEOM(789,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,4341842,1182925824,16384);
+        BW_GEOM(790,8,1,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1182925824,16384);
+        BW_GEOM(791,8,1,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,4341842,1182925824,16384);
+        BW_GEOM(792,4,1,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1182925824,16384);
+        BW_GEOM(793,4,1,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,4341842,1182925824,16384);
+        BW_GEOM(794,4,2,64,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1182925824,8192);
+        BW_GEOM(795,4,2,64,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,4341842,1182925824,8192);
+        BW_GEOM(796,8,1,64,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1182925824,8192);
+        BW_GEOM(797,8,1,64,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,4341842,1182925824,8192);
+        BW_GEOM(798,4,1,64,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1182925824,8192);
+        BW_GEOM(799,4,1,64,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,4341842,1182925824,8192);
+    #undef BW_GEOM
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 55
+    #define BW_GEOM(ID,W,X,T,M,TUNE,PATH,LDS) case ID: bwpv::block127<W,X,T,M,0,TUNE,PATH><<<dim3(65536/(W*X*16),4),64*W,LDS,stream>>>(a);break
+        BW_GEOM(800,8,1,64,40897+4194304+8388608+16777216+262144+536870912+6+8,675430482,1182925824,8192);
+        BW_GEOM(801,8,1,64,40897+4194304+8388608+16777216+262144+536870912+6+8,4341842,1182925824,8192);
+        BW_GEOM(802,8,1,64,40897+4194304+8388608+16777216+262144+536870912+8,4341842,1182925824,8192);
+        BW_GEOM(803,8,1,64,40897+4194304+8388608+16777216+262144+536870912+6+8,4341842,1115816960,8192);
+        BW_GEOM(804,8,1,64,40897+4194304+8388608+16777216+262144+536870912+8,4341840,1115816960,8192);
+        BW_GEOM(805,8,1,64,40897+4194304+8388608+16777216+262144+536870912+8,4341840,1107428352,8192);
+        BW_GEOM(806,8,1,128,40897+4194304+8388608+16777216+262144+536870912+6+8,675430482,1182925824,16384);
+        BW_GEOM(807,8,1,128,40897+4194304+8388608+16777216+262144+536870912+6+8,4341842,1182925824,16384);
+        BW_GEOM(808,8,1,128,40897+4194304+8388608+16777216+262144+536870912+8,4341842,1182925824,16384);
+        BW_GEOM(809,8,1,128,40897+4194304+8388608+16777216+262144+536870912+6+8,4341842,1115816960,16384);
+        BW_GEOM(810,8,1,128,40897+4194304+8388608+16777216+262144+536870912+8,4341840,1115816960,16384);
+        BW_GEOM(811,8,1,128,40897+4194304+8388608+16777216+262144+536870912+8,4341840,1107428352,16384);
+    #undef BW_GEOM
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 56
+    #define BW_GEOM(ID,W,X,T,M,TUNE,PATH,LDS) case ID: bwpv::block127<W,X,T,M,0,TUNE,PATH><<<dim3(65536/(W*X*16),4),64*W,LDS,stream>>>(a);break
+        BW_GEOM(812,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1182925824,16384);
+        BW_GEOM(813,4,2,128,40897+4194304+8388608+16777216+262144+536870912+8+167772160,675430482,1182925824,16384);
+        BW_GEOM(814,4,2,128,40897+4194304+8388608+16777216+262144+536870912+8+167772160+65536,675430482,1182925824,16384);
+        BW_GEOM(815,4,2,128,40897+4194304+8388608+16777216+262144+536870912+8+167772160+65536,675430482,1174537216,16384);
+        BW_GEOM(816,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160-4194304+131072,675430482,109184000,16384);
+        BW_GEOM(817,4,2,128,40897+4194304+8388608+16777216+262144+536870912+8+167772160-4194304+131072,675430482,109184000,16384);
+        BW_GEOM(818,4,2,128,40897+4194304+8388608+16777216+262144+536870912+8+167772160-4194304+196608,675430482,109184000,0);
+        BW_GEOM(819,4,2,128,40897+4194304+8388608+16777216+262144+536870912+8+167772160-4194304+196608,675430482,100795392,0);
+        BW_GEOM(820,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,109184000,16384);
+        BW_GEOM(821,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1719796736,16384);
+        BW_GEOM(822,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160-4194304+131072,675430482,100795392,16384);
+        BW_GEOM(823,4,2,128,40897+4194304+8388608+16777216+262144+536870912+8+167772160+65536-16777216,675430482,1182925824,16384);
+        BW_GEOM(824,4,2,128,40897+4194304+8388608+16777216+262144+536870912+8+167772160-4194304+196608+524288,675430482,109184000,0);
+        BW_GEOM(825,4,2,128,40897+4194304+8388608+16777216+262144+536870912+8+167772160+65536+524288,675430482,1182925824,16384);
+    #undef BW_GEOM
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 57
+    #define BW_GEOM(ID,W,X,T,M,TUNE,PATH,LDS) case ID: bwpv::block127<W,X,T,M,0,TUNE,PATH><<<dim3(65536/(W*X*16),4),64*W,LDS,stream>>>(a);break
+        BW_GEOM(826,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1182925824,16384);
+        BW_GEOM(827,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185022976,16384);
+        BW_GEOM(828,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430484,1185022976,16384);
+        BW_GEOM(829,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,4341842,1185022976,16384);
+    #undef BW_GEOM
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 58
+    #define BW_GEOM(ID,W,X,T,M,TUNE,PATH,LDS) case ID: bwpv::block127<W,X,T,M,0,TUNE,PATH><<<dim3(65536/(W*X*16),4),64*W,LDS,stream>>>(a);break
+        BW_GEOM(830,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185022976,16384);
+        BW_GEOM(831,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430482,1185088512,16384);
+        BW_GEOM(832,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430484,1185022976,16384);
+        BW_GEOM(833,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,675430484,1185088512,16384);
+        BW_GEOM(834,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,4341842,1185022976,16384);
+        BW_GEOM(835,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,4341842,1185088512,16384);
+        BW_GEOM(836,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,4341844,1185022976,16384);
+        BW_GEOM(837,4,2,128,40897+4194304+8388608+16777216+262144+536870912+6+8+167772160,4341844,1185088512,16384);
+    #undef BW_GEOM
     #endif
         default: return hipErrorInvalidValue;
     }

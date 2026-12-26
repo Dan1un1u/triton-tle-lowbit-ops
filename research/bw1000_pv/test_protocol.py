@@ -5,11 +5,12 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from events import summarize
 from numerics import combine
 from risk import report, target, width
-from runner import REPLAY, SHELL_HASH, sha
+from runner import REPLAY, ROOT, SHELL_HASH, capture_space, check_cases, sha
 from stage import verify
 from workflow import cli, plan
 
@@ -17,6 +18,49 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_capture_space(self):
+        with tempfile.TemporaryDirectory() as loc:
+            with patch("runner.shutil.disk_usage") as q:
+                q.return_value.free = 36 * (1 << 30)
+                with self.assertRaises(OSError):
+                    capture_space(Path(loc) / "all", 3)
+                q.return_value.free = 37 * (1 << 30)
+                self.assertGreater(capture_space(Path(loc) / "all", 3), 36 * (1 << 30))
+                with self.assertRaises(ValueError):
+                    capture_space(ROOT / "data", 1)
+            (Path(loc) / "source.json").write_text("{}")
+            with self.assertRaises(ValueError):
+                check_cases(Path(loc), True, True)
+
+    def test_live_custody(self):
+        from capture_proof import PROBES
+
+        paths = {
+            name: EVIDENCE / ("b45-live-" + label + ".json")
+            for name, label in (("base", "base"), ("squad96", "squad"), ("lookup277", "lookup"))
+        }
+        evidence = combine(paths)
+        receipt = json.loads((EVIDENCE / "b45-capture.json").read_bytes())
+        for name, item in receipt["probes"].items():
+            self.assertEqual(item["live"]["binary"], evidence["binary"])
+            self.assertEqual(item["op"], evidence["by_request"][name]["sha256"])
+            self.assertEqual(item["live"]["input_hash"], PROBES[name])
+            self.assertTrue(item["earliest_identical"])
+            self.assertFalse(item["final_identical"])
+        self.assertLess(evidence["all"]["metrics"]["pv_only_l2"]["maximum"], 0.01)
+
+    def test_783_identity(self):
+        documents = [
+            json.loads((EVIDENCE / f"b53-{x}.json").read_bytes())
+            for x in ["tail", "replay", "model", "trace", "events"]
+        ]
+        self.assertEqual(len({(a["binary"], a["stage"]) for a in documents}), 1)
+        proof = json.loads((EVIDENCE / "b53-receipt.json").read_bytes())["proof"]
+        self.assertEqual(proof["sha256"], sha(EVIDENCE / "b53-replay.json"))
+        self.assertEqual(proof["binary"], documents[0]["binary"])
+        self.assertEqual(documents[2]["hits"], {"16384": 48, "24576": 48, "32768": 48})
+        self.assertTrue(all(n > 0 for n in documents[2]["paired_saving_ms"]["prefill_s"]))
+
     def test_handoff_lock(self):
         self.assertEqual(sha(REPLAY), SHELL_HASH)
 

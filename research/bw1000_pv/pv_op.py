@@ -75,12 +75,12 @@ def screen(f, native, variants, tail, rounds, extras=False):
         same = torch.equal(ready, complete)
         report[var] = dict(
             wave=policy(var),
-            flags=int(c.flags.sum()),
+            flags=int(torch.count_nonzero(c.flags)),
             full_matches_ready=same,
             delta=distance(complete, old),
         )
         print("screen", var, report[var], flush=True)
-        if not same or not torch.isfinite(complete).all() or int(c.flags.sum()) > 4096:
+        if not same or not torch.isfinite(complete).all() or int(torch.count_nonzero(c.flags)) > 4096:
             report[var]["rejected"] = "nonfinite, ready/full mismatch or abnormal fallback rate"
             print("reject", var, flush=True)
             continue
@@ -117,7 +117,7 @@ def run():
     p.add_argument("--verify", action="store_true")
     p.add_argument("--no-timing", action="store_true")
     a = p.parse_args()
-    if any(v >= 9000 or v in (685, 686) for v in a.variants):
+    if any(v >= 9000 or v in (243, 244, 397, 398, 559, 560, 685, 686, 786, 787) for v in a.variants):
         raise ValueError("Diagnostics are never inference candidates")
     if a.verify and set(a.variants) & set(range(559, 569)):
         raise ValueError("Clock probes and unverified exponent variants")

@@ -40,7 +40,7 @@ def test(api, variant, dtype):
     def play(flags):
         graph.replay()
         y = out.clone()
-        count = int(c.flags.sum())
+        count = int(torch.count_nonzero(c.flags))
         assert flags == count, (flags, count)
         assert torch.isfinite(y).all()
         graph.replay()
@@ -121,7 +121,7 @@ def test(api, variant, dtype):
                 dict(
                     test="unprotected_constant_then_step_one_head",
                     nonfinite=int((~torch.isfinite(z)).sum()),
-                    flags=int(c.flags.sum()),
+                    flags=int(torch.count_nonzero(c.flags)),
                 )
             )
         if variant >= 773:

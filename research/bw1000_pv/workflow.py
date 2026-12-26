@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from runner import HERE, REPLAY, ROOT
+from runner import HERE, REPLAY, ROOT, capture_space, check_cases
 
 STEPS = (
     "verify",
@@ -161,6 +161,16 @@ def plan(args):
                 )
                 opts.extend(["--" + dataset, root / name / "op.json"])
             file("numerics", new(step + ".json"), *opts)
+            if step == "live":
+                file(
+                    "capture_proof",
+                    new("capture-proof.json"),
+                    source / "base",
+                    source / "heldout",
+                    source / "live",
+                    root / "recapture",
+                    *(root / ("live-check-" + k) for k in ("base", "squad96", "lookup277")),
+                )
         elif step == "fixed":
             launch(step, *proof, "model", *model, "--rounds", args.rounds, "--profile")
             file("fixed", root / step / "paired.json", new("fixed.json"))
@@ -218,6 +228,16 @@ def main():
     for path in outputs:
         if path.exists() or path.is_symlink():
             raise FileExistsError(path)
+    # Fail before any expensive model initialization when a combined
+    # evaluation would be missing the two non-scoring prompts or space.
+    phases = {s for x in args.phases for s in PRESETS.get(x, (x,))}
+    n = sum(weight for tag, weight in (("capture", 1), ("heldout", 2), ("recapture", 3)) if tag in phases)
+    if n:
+        capture_space((args.captures or args.out / "captures") / "placeholder", n)
+    if phases & {"heldout", "recapture", "controls", "natural"}:
+        check_cases(
+            args.cases, bool(phases & {"heldout", "recapture"}), bool(phases & {"controls", "natural"})
+        )
     env = dict(os.environ)
     for var in ("BW1000_ATTENTION_BUILD", "BW1000_ATTENTION_FROM", "PYTHONOPTIMIZE"):
         env.pop(var, None)

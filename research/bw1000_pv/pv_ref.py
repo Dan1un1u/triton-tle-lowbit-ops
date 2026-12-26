@@ -90,7 +90,7 @@ def reference(
     n = k.size(0)
     cuts = []
     if shift[0]:
-        assert update and width == 128 and mode
+        assert update and width in (64, 128)
         recent = offset[:, n - 8192 : n - tail].abs().reshape(4, -1, 32 * 128)
         danger = ((recent > 127.5).sum(-1) >= shift[0]) | (recent.amax(-1) > shift[1])
         for h, mask in enumerate(danger):
@@ -157,7 +157,7 @@ def check(f, c):
     _, x, width = policy(c.variant)
     ready = c(False).clone()
     result = c().clone()
-    nflags = int(c.flags.sum())
+    nflags = int(torch.count_nonzero(c.flags))
     assert torch.equal(ready, result) and torch.isfinite(result).all()
     old = f.frozen(True).clone()
     boundaries = []
@@ -184,7 +184,7 @@ def check(f, c):
     f.table[0, 3] = -1
     try:
         missing = c().clone()
-        all_flags = int(c.flags.sum())
+        all_flags = int(torch.count_nonzero(c.flags))
         assert all_flags == 4096 * 4 // x, all_flags
         gap = f.frozen(True).clone()
     finally:

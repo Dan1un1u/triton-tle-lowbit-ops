@@ -185,7 +185,7 @@ class Observer:
             fit_layers=len(self.meta),
             fit_calls=self.fit_calls,
             variant=self.variant,
-            rescue_waves=int(self.buffer.sum()),
+            rescue_waves=int(torch.count_nonzero(self.buffer)),
             waves_per_launch=4 * 65536 // self.rows,
         )
 
