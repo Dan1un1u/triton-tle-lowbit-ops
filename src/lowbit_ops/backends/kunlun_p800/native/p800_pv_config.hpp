@@ -36,3 +36,5 @@
 #define PV_SOLO_SLOTS 3
 #define PV_BURST 0
 #define PV_PAIRED_SHUFFLE 0
+#define PV_MAC_LEAD 0
+#define PV_BURST_PARTS 1

@@ -12,6 +12,10 @@ PLANS = {"fp": 0, "arbitrary": 1, "serial": 2, "pipeline": 3,
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("name", choices=PLANS)
+    p.add_argument("--burst-parts",type=int,choices=(1,2),default=1,
+                   help="One or two 128-row groups per MAC lock. Two needs --burst 3")
+    p.add_argument("--mac-lead",type=int,choices=range(4),default=0,
+                   help="Single issuer for QK and PV, fixed lead in 128-row steps. 0 keeps independent roles")
     p.add_argument("--burst",type=int,choices=range(4),default=0,
                    help="Batch 64+64 PV launches under one MAC lock. Bit 0 integer, bit 1 floating")
     p.add_argument("--paired-shuffle",type=int,choices=range(4),default=0,
@@ -56,14 +60,18 @@ def main():
     p.add_argument("--adaptive",action="store_true",help="Limit the integer span using the V gain of each KV head")
     p.add_argument("--fused-gain",action="store_true",help="Read original V once via a pair of reductions")
     p.add_argument("--head",action="store_true",help="Compute a scalar V gain from the first 8K prefix, per KV head")
-    p.add_argument("--policy",type=int,choices=range(8),default=0,
-                   help="Per-layer and KV head cap table. 0 off, 1/2/3 for 0.5/0.7/0.9 percent calibration limits, 4 all caps zero, 5/6/7 joint 24K and 32K")
+    p.add_argument("--policy",type=int,choices=range(11),default=0,
+                   help="Per-layer and KV head cap table. 0 off, 1/2/3 for 0.5/0.7/0.9 percent calibration limits, 4 all caps zero, 5/6/7 joint 24K and 32K, 8/9/10 multi-prompt calibration")
     p.add_argument("--count",type=int,default=0,help="Use at most this many K640 integer panels after --first. 0: no cap")
     args = p.parse_args()
     if args.recent_layers and not args.recent:
         p.error("--recent-layers requires a nonzero --recent")
     if args.half_signal and (args.no_ew or args.name not in ("fp","pipeline")):
         p.error("per-half notifications need a full EW producer")
+    if (args.burst_parts>1 or args.mac_lead) and (args.burst!=3 or args.vs!=2 or args.paired_shuffle):
+        p.error("mixed MAC experiments need both types batched, two V slots, unmodified DS")
+    if args.burst_parts>1 and args.mac_lead:
+        p.error("do not vary both MAC lead and number of parts")
     if (args.paired_shuffle or args.burst) and (args.ps<4 or args.name not in ("pipeline","fp") or args.inline_p):
         p.error("paired schedule requires pipeline or fp and at least four L1W slots")
     if args.control_load and not args.policy:
@@ -91,7 +99,7 @@ def main():
     path = SOURCE / "p800_pv_config.hpp"
     assert args.first >= 0 and args.suffix >= 0 and 0 < args.p_gain <= 1.e30 and 0 < args.v_gain <= 1.e30
     data = path.read_text()
-    for symbol, value in dict(PV_BURST=args.burst,PV_PAIRED_SHUFFLE=args.paired_shuffle,PV_HALF_SIGNAL=args.half_signal,PV_CONTROL_LOAD=args.control_load,PV_SOLO_SLOTS=args.solo_slots,PV_ORDER_MASK=order_mask,PV_PAGE_GAIN=int(args.page_gain),PV_HEAD_ROWS=int(args.head_rows),PV_POLICY=args.policy,PV_EARLY_RELEASE=int(args.early_release),PV_PREP=args.prepare_scale,PV_INLINE_P=int(args.inline_p),PV_RECENT_MASK=recent_mask,PV_RECENT=args.recent,PV_RECENT_BIAS=f"{args.recent_bias}f",PV_PEAK_MASS=f"{args.peak_mass}f",PV_ADAPTIVE=int(args.adaptive),PV_FUSED_GAIN=int(args.fused_gain),PV_MODE=PLANS[args.name], PV_COUNT=args.count, PV_HEAD=int(args.head), PV_DYNAMIC=int(args.dynamic), PV_SHORT=int(args.early),
+    for symbol, value in dict(PV_MAC_LEAD=args.mac_lead,PV_BURST_PARTS=args.burst_parts,PV_BURST=args.burst,PV_PAIRED_SHUFFLE=args.paired_shuffle,PV_HALF_SIGNAL=args.half_signal,PV_CONTROL_LOAD=args.control_load,PV_SOLO_SLOTS=args.solo_slots,PV_ORDER_MASK=order_mask,PV_PAGE_GAIN=int(args.page_gain),PV_HEAD_ROWS=int(args.head_rows),PV_POLICY=args.policy,PV_EARLY_RELEASE=int(args.early_release),PV_PREP=args.prepare_scale,PV_INLINE_P=int(args.inline_p),PV_RECENT_MASK=recent_mask,PV_RECENT=args.recent,PV_RECENT_BIAS=f"{args.recent_bias}f",PV_PEAK_MASS=f"{args.peak_mass}f",PV_ADAPTIVE=int(args.adaptive),PV_FUSED_GAIN=int(args.fused_gain),PV_MODE=PLANS[args.name], PV_COUNT=args.count, PV_HEAD=int(args.head), PV_DYNAMIC=int(args.dynamic), PV_SHORT=int(args.early),
                               PV_EARLY_V_SLOTS=args.evs, PV_EARLY_P_SLOTS=args.eps, PV_FIRST=args.first, PV_SUFFIX=args.suffix,
                               PV_GAIN=f"{args.p_gain}f", V_GAIN=f"{args.v_gain}f", PV_TYPE=args.ew, PV_V_SLOTS=args.vs, PV_P_SLOTS=args.ps, PV_GUARD=int(args.guard), PV_REPAIRS=(2 if args.bucket_repairs else int(args.group_repairs)), PV_EW_OP=args.op, PV_NO_EW=int(args.no_ew or args.name=="no_ew")).items():
         data, count = re.subn(rf"^#define {symbol} .*$", f"#define {symbol} {value}", data, flags=re.M)

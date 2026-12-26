@@ -166,13 +166,14 @@ static_assert(PV_P_SLOTS >= 4 && (pipeline || PV_MODE==0) && !PV_INLINE_P, "need
 
 __device__ inline void pv_burst(int dst,int step,int live,int v_slot,
         _shared_ptr_ volatile float* gains,bool integer,float v_gain) {
-    wait(p_ready);
-    wait(p_ready);
+    constexpr int n=2*PV_BURST_PARTS;
+    static_assert(n<=PV_P_SLOTS,"reserve enough P slots");
+    for(int h=0;h<n;++h) wait(p_ready);
     if (step%query_parts==0) wait(v_ready);
-    float coeff[2];
+    float coeff[n];
     if (integer && PV_DYNAMIC) {
         __builtin_xpu_xfence();
-        for(int h=0;h<2;++h) {
+        for(int h=0;h<n;++h) {
             const int index=2*step+h;
             coeff[h]=PV_PREP==2 ? gains[2*query_parts*53+(index&31)] : 1.f/(gains[index]*v_gain);
         }
@@ -181,7 +182,7 @@ __device__ inline void pv_burst(int dst,int step,int live,int v_slot,
     __builtin_xpu_mm_cfg_int(64,live,129,0);
     __builtin_xpu_mm_cfg_int(integer ? live/64 : live/32,1,pv_width,2);
     auto* const v=reinterpret_cast<void*>(pv_v_l1d+v_slot*pv_bytes);
-    for (int h=0;h<2;++h) {
+    for (int h=0;h<n;++h) {
         auto* const c=reinterpret_cast<void*>(dst+h*64*pv_width*sizeof(float));
         auto* const p=reinterpret_cast<void*>(p_l1w+((2*step+h)%prob_slots)*half_prob_bytes);
         if (integer) {
@@ -196,8 +197,7 @@ __device__ inline void pv_burst(int dst,int step,int live,int v_slot,
     if (integer) __builtin_xpu_mm_cfg(0,0.f,0,1);
     unlock(matrix_engine);
     __builtin_xpu_xfence();
-    signal(p_space);
-    signal(p_space);
+    for(int h=0;h<n;++h) signal(p_space);
 }
 
 __device__ inline void paired_shuffle(int step,int live,bool integer,bool two_signals) {

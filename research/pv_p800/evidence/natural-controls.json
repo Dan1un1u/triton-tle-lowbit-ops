@@ -1,0 +1,167 @@
+{
+  "bf16": {
+    "board": "8ae8bde5ae11",
+    "version": "0.20.0",
+    "source": "c76ca5fd367bb49ba72a62c8c8cfa72153b49919279c53c7d18edf6bb1c43cca",
+    "n": 384,
+    "mode": "FULL_DECODE_ONLY",
+    "quality": {
+      "domain": {
+        "hotpot": {
+          "exact": 90,
+          "count": 192,
+          "token_f1": 0.6121844105795078
+        },
+        "squad": {
+          "exact": 59,
+          "count": 96,
+          "token_f1": 0.7606789498921072
+        },
+        "lookup": {
+          "exact": 47,
+          "count": 96,
+          "fields": 0.8580729166666666
+        }
+      },
+      "equal_task": 0.5243055555555556,
+      "micro": 0.5104166666666666,
+      "no_eos": 1
+    },
+    "medians": {
+      "prefill_s": 4.537621260620654,
+      "decode_s": 2.5929970061406493,
+      "wall_s": 7.126160437706858
+    },
+    "means": {
+      "prefill_s": 4.535479850191526,
+      "decode_s": 2.5898307423655447,
+      "wall_s": 7.128700275915132
+    },
+    "p95": {
+      "prefill_s": 4.543846939643845,
+      "decode_s": 2.59716383186169,
+      "wall_s": 7.142538761487231
+    },
+    "distinct_outputs": 381
+  },
+  "w8a8": {
+    "board": "8ae8bde5ae11",
+    "version": "0.20.0",
+    "source": "4cb59c32f9731811768b7d47575edc69bfea40b92c73af8de21f44c4a469aab4",
+    "n": 384,
+    "mode": "FULL_DECODE_ONLY",
+    "quality": {
+      "domain": {
+        "hotpot": {
+          "exact": 92,
+          "count": 192,
+          "token_f1": 0.613292727924119
+        },
+        "squad": {
+          "exact": 56,
+          "count": 96,
+          "token_f1": 0.7260768226050532
+        },
+        "lookup": {
+          "exact": 47,
+          "count": 96,
+          "fields": 0.83984375
+        }
+      },
+      "equal_task": 0.5173611111111112,
+      "micro": 0.5078125,
+      "no_eos": 1
+    },
+    "medians": {
+      "prefill_s": 3.613441805820912,
+      "decode_s": 1.618626915384084,
+      "wall_s": 5.2356360224075615
+    },
+    "means": {
+      "prefill_s": 3.6131853939926564,
+      "decode_s": 1.6152170404505644,
+      "wall_s": 5.231784559286704
+    },
+    "p95": {
+      "prefill_s": 3.6178370110224933,
+      "decode_s": 1.6219747233204544,
+      "wall_s": 5.241606747917831
+    },
+    "distinct_outputs": 384
+  },
+  "frozen_restart": {
+    "board": "8ae8bde5ae11",
+    "version": "0.20.0",
+    "source": "53801f9fc89b63ad1f1b5d7478c3bc58e1fc0d0fb776978e72c4eb4f0a4c674f",
+    "n": 384,
+    "mode": "FULL_DECODE_ONLY",
+    "quality": {
+      "domain": {
+        "hotpot": {
+          "exact": 0,
+          "count": 192,
+          "token_f1": 0.0
+        },
+        "squad": {
+          "exact": 0,
+          "count": 96,
+          "token_f1": 0.0
+        },
+        "lookup": {
+          "exact": 0,
+          "count": 96,
+          "fields": 0.0
+        }
+      },
+      "equal_task": 0.0,
+      "micro": 0,
+      "no_eos": 384
+    },
+    "restart_record": {
+      "source_sha256": [
+        "8f5f08decead26c0210adb6a4472550519ec027a8eaed0f07628da5fc6120099",
+        "917a0abde1b44275b2ef5682320563a89281f7d0d8a1003a4014d06e1448f642"
+      ],
+      "reason": "OOM on request 299 of the unmodified frozen process. Restarted full shards 4 and 5, cold JIT included. Timing is diagnostic.",
+      "first_completed": false,
+      "observed_before_interrupt": 298,
+      "retained_first": 256,
+      "retained_restart": 128,
+      "overlap_discarded": 42,
+      "same_output": 42,
+      "same_score": 42,
+      "restart_warmup": [
+        {
+          "wall_s": 203.25750396680087
+        },
+        {
+          "wall_s": 6.5561802657321095
+        },
+        {
+          "wall_s": 6.227106874808669
+        },
+        {
+          "wall_s": 6.65776445530355
+        }
+      ],
+      "single_process": false
+    },
+    "k640": "9c173181dcf7bf0170a0f73b77e68204ceeb4c900d0cb25433ddefbd245aec55",
+    "medians": {
+      "prefill_s": 6.874874453060329,
+      "decode_s": 1.4265013448894024,
+      "wall_s": 8.291482467669994
+    },
+    "means": {
+      "prefill_s": 11.219382760347798,
+      "decode_s": 1.4251843470628955,
+      "wall_s": 12.648312282408975
+    },
+    "p95": {
+      "prefill_s": 32.163484977791086,
+      "decode_s": 1.4497784682083874,
+      "wall_s": 33.60705725876614
+    },
+    "distinct_outputs": 384
+  }
+}

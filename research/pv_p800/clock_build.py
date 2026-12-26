@@ -48,6 +48,10 @@ namespace single {''',1)
     for index in ['task','~task']:
         src=replace(src,'value_factor, '+index+');',
                     'value_factor, '+index+',counters+wave_index*96);',1)
+    if "#if PV_MAC_LEAD" in src:
+        config=(path/"p800_pv_config.hpp").read_text()
+        assert "#define PV_MAC_LEAD 0" in config, "Use XProfiler for single-issuer campaigns"
+        src=re.sub(r"#if PV_MAC_LEAD\n.*?\n#endif","",src,flags=re.S)
     functions=["issue_score","stream_codes","stage_p","stage_v"]
     burst="inline void pv_burst(" in pipeline
     if burst:
@@ -90,7 +94,7 @@ namespace single {''',1)
         (2,r"shuffle_compact\([^;]+;"),(3,r"pack_byte\([^;]+;")])
     if burst:
         src=block(src,"inline void pv_burst(","inline void paired_shuffle(",[
-            (0,r"wait\(p_ready\);",2),(1,r"wait\(v_ready\);"),
+            (0,r"wait\(p_ready\);",1 if "n=2*PV_BURST_PARTS" in pipeline else 2),(1,r"wait\(v_ready\);"),
             (2,r"lock\(matrix_engine\);.*?__builtin_xpu_xfence\(\);")])
     src=block(src,"if (role == 1) {","} else if (role == 2)",[
         (0,r"wait\(k_space\);"),(1,r"wait\(factor_load_space\);"),

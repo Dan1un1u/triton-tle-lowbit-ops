@@ -650,13 +650,29 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             signal(compact_scale_ready);
         }
     } else if (role == 3) {
+#if !PV_MAC_LEAD
         wait(q_packed);
         for (int step=0;step<query_parts*tiles;++step) {
             issue_score(step,key_length(step/query_parts,history_end,tail_live));
         }
+#endif
     } else if (role == 4) {
         const float vg=vh;
-        for (int step=0;step<query_parts*tiles;++step) {
+#if PV_MAC_LEAD
+        // One issuer for both operations; no cross-role arbitration.
+        // At most score_slots QK steps are outstanding before a PV.
+        static_assert(PV_MAC_LEAD<=score_slots && PV_BURST_PARTS==1 && PV_BURST==3,"bad lead");
+        wait(q_packed);
+#endif
+        static_assert(query_parts%PV_BURST_PARTS==0,"burst must not cross a V tile");
+        for (int step=-PV_MAC_LEAD;step<query_parts*tiles;step+=PV_BURST_PARTS) {
+#if PV_MAC_LEAD
+            if (step+PV_MAC_LEAD<query_parts*tiles) {
+                const int ahead=step+PV_MAC_LEAD;
+                issue_score(ahead,key_length(ahead/query_parts,history_end,tail_live));
+            }
+            if (step<0) continue;
+#endif
             const int part = step % query_parts;
             const int live=key_length(step/query_parts,history_end,tail_live);
 #if PV_BURST
@@ -672,8 +688,10 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
                           step>=query_parts,live,p_l1w+((2*step+half)%prob_slots)*half_prob_bytes,interior(step/query_parts,end_int),(step/query_parts)%PV_V_SLOTS,gains,2*step+half,vg);
                 signal(p_space);
             }
-            if (part == query_parts-1) signal(v_space);
-            if (step/query_parts+1==tiles) signal(mass_finished);
+            if (part+PV_BURST_PARTS==query_parts) signal(v_space);
+            if (step/query_parts+1==tiles) {
+                for(int p=0;p<PV_BURST_PARTS;++p) signal(mass_finished);
+            }
         }
 
     } else if (role == 5) {
@@ -1206,14 +1224,31 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             signal(compact_scale_ready);
         }
     } else if (role == 3) {
+#if !PV_MAC_LEAD
         wait(q_packed);
         for (int step=0;step<query_parts*tiles;++step) {
             const bool first_stripe=step%query_parts<parts_per_stripe;
             issue_score(step,key_length(step/query_parts,history_end,tail_live-(first_stripe?64:0)));
         }
+#endif
     } else if (role == 4) {
         const float vg=vh;
-        for (int step=0;step<query_parts*tiles;++step) {
+#if PV_MAC_LEAD
+        // One issuer for both operations; no cross-role arbitration.
+        // At most score_slots QK steps are outstanding before a PV.
+        static_assert(PV_MAC_LEAD<=score_slots && PV_BURST_PARTS==1 && PV_BURST==3,"bad lead");
+        wait(q_packed);
+#endif
+        static_assert(query_parts%PV_BURST_PARTS==0,"burst must not cross a V tile");
+        for (int step=-PV_MAC_LEAD;step<query_parts*tiles;step+=PV_BURST_PARTS) {
+#if PV_MAC_LEAD
+            if (step+PV_MAC_LEAD<query_parts*tiles) {
+                const int ahead=step+PV_MAC_LEAD;
+                const bool first_stripe=ahead%query_parts<parts_per_stripe;
+                issue_score(ahead,key_length(ahead/query_parts,history_end,tail_live-(first_stripe?64:0)));
+            }
+            if (step<0) continue;
+#endif
             const int part = step % query_parts;
             const int live=key_length(step/query_parts,history_end,tail_live);
 #if PV_BURST
@@ -1229,8 +1264,10 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
                           step>=query_parts,live,p_l1w+((2*step+half)%prob_slots)*half_prob_bytes,interior(step/query_parts,end_int),(step/query_parts)%PV_V_SLOTS,gains,2*step+half,vg);
                 signal(p_space);
             }
-            if (part == query_parts-1) signal(v_space);
-            if (step/query_parts+1==tiles) signal(mass_finished);
+            if (part+PV_BURST_PARTS==query_parts) signal(v_space);
+            if (step/query_parts+1==tiles) {
+                for(int p=0;p<PV_BURST_PARTS;++p) signal(mass_finished);
+            }
         }
 
     } else if (role == 5) {
