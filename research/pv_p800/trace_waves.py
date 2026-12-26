@@ -20,7 +20,14 @@ from pv_features import recent_layer
 
 setup()
 layer = int(sys.argv[1])
-frame = torch.load(Path("/input") / f"tail-layer-{layer}.pt", map_location="cpu", weights_only=True)
+matched = sys.argv[2:] == ["--replay"]
+assert matched or not sys.argv[2:]
+source = Path("/states" if matched else "/input") / f"tail-layer-{layer}.pt"
+frame = torch.load(source, map_location="cpu", weights_only=True)
+if matched:
+    import pv_features as cfg
+    calibration.HEAD_ROWS = cfg.direct_heads(layer % 48)
+    assert frame["layer"] == layer % 48
 q, k, v, qs, ks = (frame[key].cuda() for key in ("q", "k", "v", "qs", "ks"))
 context = k.shape[1]
 order = _task_order(q.device, context, 224).cpu()
@@ -29,6 +36,8 @@ stem = "p800_history_640_depth3"
 launch = SdnnKernel(stem, Path("long_variant") / (stem + ".xpubin"))
 results = {"context": context, "layer": layer, "waves": {}, "uuid": os.environ["P800_EXPECTED_UUID"],
            "sha256": hashlib.sha256(launch.blob).hexdigest()}
+if matched:
+    results["replay_sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
 for name, items in (("paired", order[order < 0]), ("single", order[order >= 0])):
     offset = (items.numel() - 12) // 2
     jobs = items[offset:offset + 12].contiguous()

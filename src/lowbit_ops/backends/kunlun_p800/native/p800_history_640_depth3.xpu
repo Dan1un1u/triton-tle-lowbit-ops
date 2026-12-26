@@ -900,7 +900,17 @@ constexpr int pv_numerator_bytes=rows*pv_width*sizeof(float);
 constexpr int k_operand_slots=2;
 constexpr int pv_v_l1d=k_operand_slots*keys*width;
 constexpr int pv_numerator=v_sram+640*pv_width*sizeof(uint16_t);
+#if PV_DRAIN
+// Role 6 staged the last V panel in L1D and fenced DS before v_ready.
+// The first final mass_finished proves the scratch lifetime has ended.
+// MAC reads V from L1D, and each completed part owns distinct numerator rows.
+static_assert(slots==2 && PV_MODE==3 && !PV_LOCAL && !PV_INLINE_P && PV_BURST==3 &&
+              PV_BURST_PARTS==1 && !PV_MAC_LEAD && query_parts==8, "unexpected drain pipeline");
+static_assert(v_sram+pv_numerator_bytes<=pv_numerator, "scratch aliases a numerator");
+constexpr int output_scratch=v_sram;
+#else
 constexpr int output_scratch=score_buffer;
+#endif
 static_assert(output_scratch+pv_numerator_bytes<=1605632,"PV writeback scratch exceeds UniSRAM");
 constexpr Event k_operand_space=factor_acc_space;
 static_assert(pv_v_l1d+PV_V_SLOTS*pv_bytes<=768*1024, "V layout exceeds L1D");
@@ -1336,6 +1346,16 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             signal(static_cast<Event>(23+worker));
         }
         stream_codes(tiles,end_int,first_int,history_end,tail_live,gains);
+#if PV_DRAIN == 2
+        for (int part=0; part<query_parts; ++part) {
+            wait(mass_finished);
+            store_split_rows(numerator+(block+part)*rows*width,denominator+(block+part)*rows,
+                             pv_numerator+part*pv_numerator_bytes);
+        }
+        for (int worker=1; worker<=active_cores; ++worker) {
+            wait(static_cast<Event>(30+worker));
+        }
+#else
         for (int part=0; part<query_parts; ++part) wait(mass_finished);
         for (int worker=1; worker<=active_cores; ++worker) {
             wait(static_cast<Event>(30+worker));
@@ -1344,6 +1364,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             store_split_rows(numerator+(block+part)*rows*width,denominator+(block+part)*rows,
                              pv_numerator+part*pv_numerator_bytes);
         }
+#endif
         for (int slot=0;slot<k_operand_slots;++slot) wait(k_operand_space);
         for (int i=0; i<score_slots; ++i) wait(score_space);
         for (int i=0; i<prob_slots; ++i) wait(p_space);

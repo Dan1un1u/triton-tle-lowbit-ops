@@ -50,6 +50,22 @@ class PeakTests(unittest.TestCase):
                 self.apply(opts)
             self.assertEqual(self.header.read_bytes(),initial)
 
+    def test_pair_output_lifetime(self):
+        with patch.object(sys,"path",[str(LAB),*sys.path]):
+            from drain_sources import variant, SPLIT, WAIT, DRAIN, SCRATCH, ALIAS
+        code=(SRC/"native/p800_history_640_depth3.xpu").read_text()
+        for i,mode in enumerate(("ordinary","alias","stream")):
+            self.apply(self.base+["--drain",mode])
+            self.assertIn(f"#define PV_DRAIN {i}\n",self.header.read_text())
+            solo,pair=variant(code,mode).split(SPLIT)
+            self.assertEqual(solo,code.split(SPLIT)[0])
+            self.assertIn(SCRATCH if i==0 else ALIAS,pair)
+            self.assertIn(DRAIN if i==2 else WAIT,pair)
+        with self.assertRaises(SystemExit):
+            self.apply(["fp","--drain","stream"])
+        with self.assertRaises(SystemExit):
+            self.apply(self.base+["--drain","alias","--mac-lead","2"])
+
     def test_refit_budget_is_tied_to_the_encoding(self):
         flags=self.base[:]
         flags[flags.index("--policy")+1]="32"

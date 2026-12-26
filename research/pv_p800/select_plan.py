@@ -21,6 +21,8 @@ def main():
     p.add_argument("--gate-min",type=float,default=0.)
     p.add_argument("--burst-parts",type=int,choices=(1,2),default=1,
                    help="One or two 128-row groups per MAC lock. Two needs --burst 3")
+    p.add_argument("--drain",choices=("ordinary","alias","stream"),default="ordinary",
+                   help="Paired K640 only. Reuse final V storage and optionally emit each result on receipt.")
     p.add_argument("--mac-lead",type=int,choices=range(4),default=0,
                    help="Single issuer for QK and PV, fixed lead in 128-row steps. 0 keeps independent roles")
     p.add_argument("--burst",type=int,choices=range(4),default=0,
@@ -140,10 +142,14 @@ def main():
         p.error("Peak saturation is an experiment for dynamic P with policy 29 or 32")
     if args.policy==32 and args.p_target!=192:
         p.error("Policy 32 was calibrated only with --p-target 192")
+    if args.drain!="ordinary" and not (
+            args.name=="pipeline" and not args.local and not args.inline_p and args.burst==3 and
+            args.burst_parts==1 and not args.mac_lead and args.policy in (24,29,32)):
+        p.error("Streaming drain requires a production per-head pipeline, burst 3, one PV part and independent QK")
     path = SOURCE / "p800_pv_config.hpp"
     assert args.first >= 0 and args.suffix >= 0 and 0 < args.p_gain <= 1.e30 and 0 < args.v_gain <= 1.e30
     data = path.read_text()
-    for symbol, value in dict(PV_P_TARGET=f"{args.p_target}.f",PV_BIND_ROWS=int(args.bind_rows),PV_TARGETED=args.targeted,PV_MERGE=int(args.merge_repairs),PV_INGRESS=args.ingress,PV_SHORT_SCATTER=int(args.short_scatter),PV_RETURN_SCORES=int(args.return_scores),PV_DUAL_COST=args.dual_cost,PV_GROUPED=int(args.grouped),PV_LOCAL=args.local,PV_LOCAL_MAX=f"{args.gate_max}f",PV_LOCAL_MIN=f"{args.gate_min}f",PV_MAC_LEAD=args.mac_lead,PV_BURST_PARTS=args.burst_parts,PV_BURST=args.burst,PV_PAIRED_SHUFFLE=args.paired_shuffle,PV_HALF_SIGNAL=args.half_signal,PV_CONTROL_LOAD=args.control_load,PV_SOLO_SLOTS=args.solo_slots,PV_ORDER_MASK=order_mask,PV_PAGE_GAIN=int(args.page_gain),PV_HEAD_ROWS=int(args.head_rows),PV_POLICY=args.policy,PV_EARLY_RELEASE=int(args.early_release),PV_PREP=args.prepare_scale,PV_INLINE_P=int(args.inline_p),PV_RECENT_MASK=recent_mask,PV_RECENT=args.recent,PV_RECENT_BIAS=f"{args.recent_bias}f",PV_PEAK_MASS=f"{args.peak_mass}f",PV_ADAPTIVE=int(args.adaptive),PV_FUSED_GAIN=int(args.fused_gain),PV_MODE=PLANS[args.name], PV_COUNT=args.count, PV_HEAD=int(args.head), PV_DYNAMIC=int(args.dynamic), PV_SHORT=int(args.early),
+    for symbol, value in dict(PV_DRAIN=("ordinary","alias","stream").index(args.drain),PV_P_TARGET=f"{args.p_target}.f",PV_BIND_ROWS=int(args.bind_rows),PV_TARGETED=args.targeted,PV_MERGE=int(args.merge_repairs),PV_INGRESS=args.ingress,PV_SHORT_SCATTER=int(args.short_scatter),PV_RETURN_SCORES=int(args.return_scores),PV_DUAL_COST=args.dual_cost,PV_GROUPED=int(args.grouped),PV_LOCAL=args.local,PV_LOCAL_MAX=f"{args.gate_max}f",PV_LOCAL_MIN=f"{args.gate_min}f",PV_MAC_LEAD=args.mac_lead,PV_BURST_PARTS=args.burst_parts,PV_BURST=args.burst,PV_PAIRED_SHUFFLE=args.paired_shuffle,PV_HALF_SIGNAL=args.half_signal,PV_CONTROL_LOAD=args.control_load,PV_SOLO_SLOTS=args.solo_slots,PV_ORDER_MASK=order_mask,PV_PAGE_GAIN=int(args.page_gain),PV_HEAD_ROWS=int(args.head_rows),PV_POLICY=args.policy,PV_EARLY_RELEASE=int(args.early_release),PV_PREP=args.prepare_scale,PV_INLINE_P=int(args.inline_p),PV_RECENT_MASK=recent_mask,PV_RECENT=args.recent,PV_RECENT_BIAS=f"{args.recent_bias}f",PV_PEAK_MASS=f"{args.peak_mass}f",PV_ADAPTIVE=int(args.adaptive),PV_FUSED_GAIN=int(args.fused_gain),PV_MODE=PLANS[args.name], PV_COUNT=args.count, PV_HEAD=int(args.head), PV_DYNAMIC=int(args.dynamic), PV_SHORT=int(args.early),
                               PV_EARLY_V_SLOTS=args.evs, PV_EARLY_P_SLOTS=args.eps, PV_FIRST=args.first, PV_SUFFIX=args.suffix,
                               PV_GAIN=f"{args.p_gain}f", V_GAIN=f"{args.v_gain}f", PV_TYPE=args.ew, PV_V_SLOTS=args.vs, PV_P_SLOTS=args.ps, PV_GUARD=int(args.guard), PV_REPAIRS=(2 if args.bucket_repairs else int(args.group_repairs)), PV_EW_OP=args.op, PV_NO_EW=int(args.no_ew or args.name=="no_ew")).items():
         data, count = re.subn(rf"^#define {symbol} .*$", f"#define {symbol} {value}", data, flags=re.M)

@@ -69,7 +69,19 @@ for name in names:
             mac_ew = span_union(spans["mac"] + spans["ew"])
             mac_ds = span_union(spans["mac"] + spans["ds"])
             mac_all = span_union(spans["mac"] + spans["ds"] + spans["ew"])
+            # End relative to the last sampled MAC on this unit. Do not use
+            # the full launch end to infer waiting on an individual unit.
+            last = max(stop for _, stop in spans["mac"])
+            retire = spans["rs"] + spans["dmao"]
+            first = min(start for start, _ in spans["mac"])
             rounds.append(dict(
+                mac_span_us=last-first,
+                dmao_after_mac=span_union(intervals_for_wave(spans["dmao"],last,hi)),
+                rs_after_mac=span_union(intervals_for_wave(spans["rs"],last,hi)),
+                retire_after_mac=span_union(intervals_for_wave(retire,last,hi)),
+                retire_overlap_mac=active["mac"]+span_union(retire)-span_union(retire+spans["mac"]),
+                last_retire_lag_us=max(stop for _, stop in retire)-last,
+                dmao_overlap_mac=active["mac"]+active["dmao"]-span_union(spans["dmao"]+spans["mac"]),
                 index=index, wall_us=launch["dur"], **active,
                 mac_ew_overlap=active["mac"] + active["ew"] - mac_ew,
                 mac_ds_overlap=active["mac"] + active["ds"] - mac_ds,
