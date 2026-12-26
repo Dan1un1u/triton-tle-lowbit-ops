@@ -13,6 +13,8 @@ FRONT = {
     935: 4096,
     **dict.fromkeys(range(1002, 1006), 1024),
     **dict.fromkeys(range(1006, 1010), 2048),
+    **dict.fromkeys(range(1010, 1014), 1024),
+    **dict.fromkeys(range(1014, 1018), 2048),
 }
 FRONT_EXCLUSIONS = {}
 

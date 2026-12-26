@@ -123,17 +123,25 @@ class Protocol(unittest.TestCase):
             n
             for n in tree.body
             if (isinstance(n, ast.FunctionDef) and n.name in names)
+            or (isinstance(n, ast.FunctionDef) and n.name == "range_factor")
             or (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in ("FRONT", "TRANSFER"))
         ]
         env = dict(FRONT=FRONT)
         exec(compile(tree, "<feature selectors>", "exec"), env)
         current = tuple(env[n](928) for n in names)
         self.assertEqual(current, ((4, 2, 128), True, 2, 128, True, True, 3, True, 2, 1, (64, 381.0), 127))
-        for variant in (930, 932, 933, 934, 935, *range(950, 996), *range(1002, 1010)):
+        for variant in (930, 932, 933, 934, 935, *range(950, 996), *range(1002, 1018)):
             self.assertEqual(current, tuple(env[n](variant) for n in names))
         self.assertEqual(env["shift_limits"](1003, 8192), (16, 254.0))
         self.assertEqual(env["shift_limits"](1009, 8192), (1, 127.5))
         self.assertEqual(env["shift_limits"](1009, 16384), (64, 381.0))
+        self.assertEqual(env["shift_limits"](1017, 16384), (64, 381.0))
+        self.assertEqual(env["shift_limits"](1015, 8192), (16, 254.0))
+        self.assertEqual(env["shift_limits"](1017, 8192), (4, 190.5))
+        for v in range(1010, 1018):
+            self.assertEqual(env["range_factor"](v, 8192), (1.25, 1.5, 2.0, 1.25)[(v - 1010) % 4])
+            for n in (16384, 24576, 32768):
+                self.assertEqual(env["range_factor"](v, n), 1.0)
         self.assertFalse(env["aligned_v"](929))
         self.assertEqual(env["exp_mode"](931), 0)
 

@@ -154,7 +154,16 @@ def token_rescue(variant):
     return 827 <= variant < 9000
 
 
+def range_factor(variant, n):
+    # On the first chunk only, reserve headroom for previously unseen V.
+    if n == 8192 and 1010 <= variant <= 1017:
+        return (1.25, 1.5, 2.0, 1.25)[(variant - 1010) % 4]
+    return 1.0
+
+
 def shift_limits(variant, n=32768):
+    if n == 8192 and 1010 <= variant <= 1017:
+        return (4, 190.5) if variant in (1013, 1017) else (16, 254.0)
     if n == 8192 and 1002 <= variant <= 1009:
         return ((64, 381.0), (16, 254.0), (4, 190.5), (1, 127.5))[(variant - 1002) % 4]
     # Set a local FP16 boundary when 32 tokens of a single KV head
@@ -309,6 +318,7 @@ def _combine(
     S: tl.constexpr,
     B: tl.constexpr,
     ALIGN: tl.constexpr,
+    HEADROOM: tl.constexpr,
 ):
     d = tl.program_id(0) * 16 + tl.arange(0, 16)
     tile = tl.arange(0, B)
@@ -333,6 +343,8 @@ def _combine(
             bound = tl.maximum(bound, original * (1.0 / 32.0))
     else:
         bound = tl.max(peak, axis=0)
+    if HEADROOM != 1.0:
+        bound *= HEADROOM
     step = tl.maximum(bound, 1.0e-5) * (1.0 / 127.0)
     if GUARD:
         if tl.program_id(0) == 0:
@@ -403,6 +415,7 @@ def fit(v, table, variant, n):
         s,
         triton.next_power_of_2(s),
         aligned_v(variant),
+        range_factor(variant, n),
         num_warps=(2 if s == 124 else 4),
         enable_fp_fusion=False,
     )

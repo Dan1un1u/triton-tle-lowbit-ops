@@ -15,6 +15,7 @@ from pv_stage import (
     k_correction,
     p_levels,
     policy,
+    range_factor,
     refit,
     shift_limits,
 )
@@ -66,6 +67,7 @@ def reference(
     checkpoints=None,
     align=False,
     lead=0,
+    headroom=1.0,
 ):
     q0, k0, v0 = raw
     q, qs = encode(q0)
@@ -84,7 +86,7 @@ def reference(
         peak = torch.maximum(
             peak if center_bound == 2 else peak / 32, spread * 1.125 if center_bound == 3 else spread
         )
-    step = peak.clamp_min_(1e-5) * (1.0 / 127.0)
+    step = (peak * headroom).clamp_min_(1e-5) * (1.0 / 127.0)
     center = history.mean(0) / step
     if align:
         center = center.round()
@@ -220,6 +222,7 @@ def check(f, c):
         boundaries,
         aligned_v(c.variant),
         FRONT[c.variant] if f.keys == 8192 else 0,
+        range_factor(c.variant, f.keys),
     )
     if boundaries:
         observed = c.prepared[-1][1028:1032].tolist()

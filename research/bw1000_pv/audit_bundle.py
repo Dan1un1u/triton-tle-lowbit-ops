@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import statistics
 import subprocess
 from collections import Counter
@@ -14,12 +15,25 @@ import numerics
 import stage
 from capture_proof import PROBES
 from receipt import read, sha
+from risk import FRONT, first_layers
 
 HERE = Path(__file__).resolve().parent
 G = "FULL_DECODE_ONLY"
 KEYS = (16384, 24576, 32768)
 LAYERS = {str(k): 48 for k in KEYS}
 MODES = {"fp16", "bf16"}
+
+
+def hits(v):
+    return {"8192": len(first_layers(v)) if v in FRONT else 0, **LAYERS}
+
+
+def dispatched(v):
+    return {k: n for k, n in hits(v).items() if n}
+
+
+def lengths(v):
+    return tuple(map(int, dispatched(v)))
 
 
 def cross(a, b, path=""):
@@ -98,7 +112,7 @@ def panel(root, label, identity, targets, summary=True):
     receipt = read(f("receipt"))
     assert receipt["n"] == 384 and receipt["pair"] == "natural" and receipt["variant"] == v
     assert receipt["proof"]["sha256"] == sha(f("replay")) and receipt["proof"]["binary"] == binary
-    assert receipt["proof"]["stage"] == source and receipt["hits"] == {"8192": 0, **LAYERS}
+    assert receipt["proof"]["stage"] == source and receipt["hits"] == hits(receipt["variant"])
     for attr in ("image", "scaffold", "compile_flags", "kernel_source", "integration_source", "op_source"):
         assert receipt[attr] == targets[attr], attr
     bus = int(receipt["pci"][5:7], 16)
@@ -122,11 +136,13 @@ def panel(root, label, identity, targets, summary=True):
         )
     pv = controls["pv"]
     assert pv["binary"] == binary and pv["stage"] == source and pv["policy"] == receipt["policy"]
-    assert pv["dispatches"] == 384 * 144 and pv["trace_digest"] == receipt["model_evidence"]
-    assert pv["checked_heads"] == 384 * 144 * 4 if v >= 928 else pv["checked_heads"] in (0, 384 * 144 * 4)
+    total = 384 * sum(hits(v).values())
+    assert pv["dispatches"] == total and pv["trace_digest"] == receipt["model_evidence"]
+    assert pv["checked_heads"] == total * 4 if v >= 928 else pv["checked_heads"] in (0, total * 4)
     assert {k: len(t) for k, t in pv["coverage"].items()} == receipt["hits"]
     for key, layers in pv["coverage"].items():
-        assert not layers if key == "8192" else layers == {str(i): 256 for i in range(48)}
+        expected = first_layers(v) if key == "8192" and v in FRONT else range(hits(v)[key])
+        assert layers == {str(i): 256 for i in expected}
     cases = x["rows"]
     assert len(cases) == len({r["meta"]["input_hash"] for r in cases}) == 384
     assert {(r["meta"]["shard"], r["meta"]["index"]) for r in cases} == {
@@ -151,9 +167,9 @@ def check_pair(data, trace, receipt):
     assert data["graph"] == receipt["graph"] == G
     assert data["replays"] == receipt["graph_replays"] == 127 and data["captured_packed_k"] == 48
     assert data["chunk"] == receipt["chunk"] == 8192
-    assert data["hits"] == LAYERS and receipt["hits"] == {"8192": 0, **LAYERS}
+    assert data["hits"] == dispatched(receipt["variant"]) and receipt["hits"] == hits(receipt["variant"])
     assert trace["frozen"]["graph_layout"] == trace["pv"]["graph_layout"]
-    assert trace["pv"]["observed"]["by_keys"] == LAYERS
+    assert trace["pv"]["observed"]["by_keys"] == data["hits"]
     assert trace["pv"]["observed"]["variant"] == receipt["variant"]
     assert data["policy"] == receipt["policy"] == trace["policy"]
     for arm in ("pv", "frozen"):
@@ -161,8 +177,10 @@ def check_pair(data, trace, receipt):
         assert one["replays"] == 127 and len(one["chunk"]) == 4
         for i, row in enumerate(one["chunk"], 1):
             assert row["kv"] == 8192 * i
-            expected = "pv_main" if arm == "pv" and i > 1 else "old_main"
-            assert row["calls"][expected] == 48
+            expected = receipt["hits"][str(row["kv"])] if arm == "pv" else 0
+            assert row["calls"].get("pv_main", 0) == expected
+            assert row["calls"].get("old_main", 0) == 48 - expected
+            assert row["calls"].get("check_and_rescue", 0) == expected
     a, b = ([x for x in data["samples"] if x["arm"] == arm] for arm in ("frozen", "pv"))
     assert len(a) == len(b) == data["rounds"] == len(data["samples"]) // 2
     assert all(x["round"] == y["round"] == i for i, (x, y) in enumerate(zip(a, b, strict=True)))
@@ -204,6 +222,13 @@ def checks(f, identity):
         assert check["variant"] == v and check["token_mask"] and check["checks"]
         for r in check["checks"]:
             assert r["prior_tokens_changed"] == r["prior_elements_changed"] == r["nonfinite"] == 0
+    if v in FRONT:
+        ftest = evidence("front-causal")
+        assert ftest["complete"] and len(ftest["tests"]) == 2
+        for x in ftest["tests"]:
+            assert x["variant"] == v and len(x["checks"]) == 8
+            for r in x["checks"]:
+                assert r["prior_elements_changed"] == 0 and r["visible_elements_changed"] > 0
     eq = evidence("equiv")
     assert eq["complete"] and len(eq["tests"]) >= 2
     for t in eq["tests"]:
@@ -229,23 +254,28 @@ def tensors(f, identity, receipt):
             k: f(cohort + "-" + n)
             for k, n in (("base", "base"), ("squad96", "squad"), ("lookup277", "lookup"))
         }
-        summary = numerics.combine(files)
+        v = identity[0]
+        summary = numerics.combine(files, v in FRONT)
         cross(summary, read(f(label)), label)
         assert (summary["variant"], summary["binary"], summary["stage"]) == identity
-        assert summary["all"]["count"] == 432
+        assert summary["all"]["count"] == 3 * sum(hits(v).values())
+        if v in FRONT:
+            assert summary.get("frozen124_count", 0) == 3 * (48 - len(first_layers(v)))
         groups[cohort] = summary["all"]
         if cohort == "live":
             for k, path in files.items():
                 probe = proof["probes"][k]
                 assert probe["earliest_identical"] and probe["op"] == sha(path)
                 live = probe["live"]
-                assert live["hits"]["by_keys"] == LAYERS and live["graph_replays"] == 127
+                assert live["hits"]["by_keys"] == dispatched(v) and live["graph_replays"] == 127
                 assert (live["variant"], live["binary"], live["stage"]) == identity
                 assert live["input_hash"] == PROBES[k]
                 assert (k == "base" and probe["frozen"]["input_hash"] is None) or live[
                     "input_hash"
                 ] == probe["frozen"]["input_hash"]
                 assert live["q_16k_l0"] == probe["frozen"]["q_16k_l0"]
+                if v in FRONT:
+                    assert live["q_8k_l0"] == probe["frozen"]["q_8k_l0"]
     return groups
 
 
@@ -255,33 +285,84 @@ def out_of_sample(f, identity):
     import reserve
 
     rows = []
+    v = identity[0]
+    assert set(c["by_request"]) == set(reserve.NAMES)
+    protected, unused = [], []
     for k, record in c["by_request"].items():
+        initial = len(rows)
         filename = f("challenge-" + k)
         assert record["op"] == sha(filename)
         op = read(filename)
         assert op["verified"] and op["binary"] == identity[1] and op["stage"] == identity[2]
-        assert len(op["tests"]) == 24
+        assert len(op["tests"]) == (72 if v in FRONT else 24)
         assert {(t["keys"], t["layer"]) for t in op["tests"]} == {
-            (n, i) for n in KEYS for i in reserve.LAYERS
+            (n, i) for n in lengths(v) for i in (range(48) if n == 8192 else reserve.LAYERS)
         }
         for t in op["tests"]:
             assert t["dtype"] == "bf16" and t["tail"] == 256
             x = t["accuracy"][str(identity[0])]
             assert x["elements"] == numerics.N and x["full_matches_ready"]
-            rows.append(dict(request=k, keys=t["keys"], layer=t["layer"], **x))
-        cross(numerics.dist(rows[-24:]), {n: record[n] for n in numerics.dist(rows[-24:])}, k)
-    assert len(rows) == 144
+            assert x["same_l2"] < 0.01 and x["missing_l2"] < 0.01
+            use = t["keys"] != 8192 or t["layer"] in first_layers(v)
+            (rows if use else unused).append(dict(request=k, keys=t["keys"], layer=t["layer"], **x))
+            if not use:
+                assert 0 <= t["frozen124_l2"] < 0.01
+                protected.append(t["frozen124_l2"])
+        actual = numerics.dist(rows[initial:])
+        cross(actual, {n: record[n] for n in actual}, k)
+    assert len(rows) == 6 * (24 + hits(v)["8192"])
+    if unused:
+        cross(numerics.dist(unused), c["excluded_first_alternatives"])
+        assert c["frozen124_count"] == len(protected) and max(protected) == c["frozen124_max_l2"]
     cross(numerics.dist(rows), c["all"], "challenge")
     return c["all"]
 
 
-def audit(root, level):
-    f = lambda k: root / f"b65-{k}.json"
+def first_pairs(d, receipt):
+    v = receipt["variant"]
+    assert d["binary"] == receipt["proof"]["binary"] and d["stage"] == receipt["proof"]["stage"]
+    assert d["complete"] and d["graph"] == G and d["variant"] == v
+    assert d["board"] == int(receipt["pci"][5:7], 16) and d["rounds"] >= 10
+    assert d["chunk"] == 8192 and d["input_tokens"] == 32768 and d["output_tokens"] == 128
+    assert len(d["samples"]) == 2 * d["rounds"] and len(d["forced_trajectory"]) == 64
+    labels = ("tail_three", "all_four")
+    result = {}
+    for i, x in enumerate(d["samples"]):
+        assert x["round"] == i // 2 and x["arm"] == labels[(i // 2 + i) % 2]
+        assert x["graph_replays"] == 127 and x["pv"]["variant"] == v
+        assert x["pv"]["by_keys"] == (LAYERS if x["arm"] == labels[0] else dispatched(v))
+        assert x["pv"]["calls"] == sum(x["pv"]["by_keys"].values())
+    for k in stage.TIMES:
+        a, b = ([x[k] for x in d["samples"] if x["arm"] == l] for l in labels)
+        assert all(math.isfinite(t) and t > 0 for t in a + b)
+        for lab, t in zip(labels, (a, b), strict=True):
+            assert statistics.median(t) == d["median"][lab][k]
+        result[k] = statistics.median((x - y) * 1000 for x, y in zip(a, b, strict=True))
+    return result
+
+
+def audit(root, level, release="b65"):
+    assert re.fullmatch(r"b[0-9]+[a-z]?", release)
+    f = lambda k: root / f"{release}-{k}.json"
+    record = (
+        read(f("release"))
+        if release != "b65"
+        else dict(
+            variant=928,
+            family=65,
+            source="5e232212d9f13d67c1dc7bea77685195b9d61527",
+            panels=["natural-928", "natural-928b"],
+        )
+    )
     receipt = read(f("receipt"))
-    assert receipt["variant"] == 928 and receipt["compile_flags"] == ["-DPV_FAMILY=65"]
-    check_source(receipt, "5e232212d9f13d67c1dc7bea77685195b9d61527")
+    assert receipt["variant"] == record["variant"] and receipt["compile_flags"] == [
+        "-DPV_FAMILY=" + str(record["family"])
+    ]
+    check_source(receipt, record["source"])
     assert receipt["proof"]["sha256"] == sha(f("replay"))
-    identity = (928, receipt["proof"]["binary"], receipt["proof"]["stage"])
+    identity = (record["variant"], receipt["proof"]["binary"], receipt["proof"]["stage"])
+    if release != "b65":
+        assert record["binary"] == identity[1]
     assert identity[2] == receipt["op_source"]["pv_stage.py"]
     for item in ("model", "trace"):
         data = read(f(item))
@@ -290,9 +371,13 @@ def audit(root, level):
     summary = {"source": receipt["scaffold"], "variant": identity[0], "binary": identity[1]}
     summary["tail"] = read_op(f("tail"), (32768,), identity)[32768, "fp16"]
     summary["real"] = {
-        str(k): x for (k, t), x in read_op(f("replay"), KEYS, identity).items() if t == "bf16"
+        str(k): x
+        for (k, t), x in read_op(f("replay"), lengths(identity[0]), identity).items()
+        if t == "bf16"
     }
     summary["paired"] = check_pair(read(f("model")), read(f("trace")), receipt)
+    if identity[0] in FRONT:
+        summary["extra_first_saving_ms"] = first_pairs(read(f("first-pair")), receipt)
     if level == "pair":
         return summary
     summary.update(tensors(f, identity, receipt))
@@ -303,7 +388,9 @@ def audit(root, level):
         return summary
     samples = []
     runs = {}
-    for label in ("natural-928", "natural-928b"):
+    assert len(record["panels"]) == 2
+    for label in record["panels"]:
+        assert re.fullmatch(r"natural-[0-9]+[a-z]?", label)
         x = panel(root, label, identity, receipt)
         samples.append({r["meta"]["input_hash"] for r in x["rows"]})
         one = read(root / f"{label}-summary.json")
@@ -313,7 +400,7 @@ def audit(root, level):
             ratio=one["paired"]["pv_vs_bf16"]["speed"]["wall_s"],
             delta_native=one["paired"]["pv_vs_native"]["quality"]["all"],
         )
-        read_op(root / f"{label}-replay.json", KEYS, identity)
+        read_op(root / f"{label}-replay.json", lengths(identity[0]), identity)
         read_op(root / f"{label}-tail.json", (32768,), identity)
     assert samples[0] == samples[1] and len({x["device"] for x in runs.values()}) == 2
     summary["panels"] = runs
@@ -324,7 +411,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root", type=Path, default=HERE / "evidence")
     p.add_argument("--level", choices=("pair", "tensors", "all"), default="all")
+    p.add_argument("--release", default="b65", help="Evidence prefix, e.g. b65")
     a = p.parse_args()
     if not __debug__:
         raise RuntimeError("Enable assertions")
-    print(json.dumps(audit(a.root, a.level), indent=2, allow_nan=False))
+    print(json.dumps(audit(a.root, a.level, a.release), indent=2, allow_nan=False))
