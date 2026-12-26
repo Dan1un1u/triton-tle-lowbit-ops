@@ -1383,7 +1383,7 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
-#if PV_FAMILY == 0 || PV_FAMILY == 80
+#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81
 // Keep the prefix cut and softmax arithmetic identical across all schedules.
 // V columns and fragments change order only while staged in LDS.
 template<int Pickup>
@@ -1455,11 +1455,19 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1110)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1116)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
     bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale,cycles};
+    #if PV_FAMILY == 0 || PV_FAMILY == 81
+    // Same command stream as 1099. Only the late-chunk threshold in
+    // pv_stage.py changes which suffix of a KV head uses the FP16 path.
+    if ((PV_FAMILY==81 && variant==1099) || (variant>=1111 && variant<=1116)) {
+        bwpv::transfer::route<161>(a,stream);
+        return hipGetLastError();
+    }
+    #endif
     #if PV_FAMILY == 0 || PV_FAMILY == 80
     if(variant>=1094 && variant<=1110) {
         using namespace bwpv::transfer;
