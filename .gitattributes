@@ -1,2 +1,6 @@
 *.sh text eol=lf
 *.py text eol=lf
+src/lowbit_ops/backends/kunlun_p800/native/*.xpu text eol=lf
+src/lowbit_ops/backends/kunlun_p800/native/*.hpp text eol=lf
+research/pv_p800/*.xpu text eol=lf
+research/pv_p800/**/*.json text eol=lf

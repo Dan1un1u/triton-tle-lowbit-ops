@@ -1,0 +1,82 @@
+"""Use exact T150 inputs, score at first EOS, generate all 128 tokens."""
+import hashlib
+import json
+import pathlib
+import tempfile
+
+from p800_portable_progress import token_hash, publish
+
+
+def cases(model):
+    from transformers import AutoTokenizer
+    from stage_eval import TOKENIZER, prepare
+    from stage_lookup import example
+
+    assert hashlib.sha256((model / "tokenizer.json").read_bytes()).hexdigest() == TOKENIZER
+    tok = AutoTokenizer.from_pretrained(str(model), local_files_only=True)
+    plan = json.loads(pathlib.Path(__file__).with_name("stage_plan.json").read_text())
+    assert len(set(plan["shards"])) == len(plan["shards"])
+    assert 1 <= plan["limit"] <= 64
+    for shard in plan["shards"]:
+        with tempfile.TemporaryDirectory() as tmp:
+            prepare(pathlib.Path("/cases"), shard, pathlib.Path(tmp))
+            rows = json.loads((pathlib.Path(tmp) / "stage_inputs.json").read_text())
+        for index, item in enumerate(rows[:plan["limit"]]):
+            if item[0] == "lookup":
+                item[1:] = example(tok, item[1])
+            assert len(item[1]) == 32768
+            digest = token_hash(item[1])
+            assert plan["inputs"][64 * shard + index] == digest, (shard, index, digest)
+            yield tok, shard, index, item, digest
+
+
+def run(engine, args, rpc, report, warmup, ask):
+    from stage_eval import grade
+
+    engine._p800_natural_sampling = True
+    assert rpc(engine, "set_p800_natural_sampling", True) == [0]
+    for k in ("input_sha256", "output_sha256"):
+        report.pop(k, None)
+    report["natural"] = True
+    report["method"] = "greedy; ignore EOS to 128; grade only before EOS"
+    report["samples"] = []
+    report["warmup"] = []
+    plan = json.loads(pathlib.Path(__file__).with_name("stage_plan.json").read_text())
+    for i in (range(-4,0) if args.arm=="portable" else range(2)):
+        # Capture calibration on the independent fixed warm-up, never on
+        # a scored request. A captured run is not performance evidence.
+        if i == -1 and plan.get("capture"):
+            assert rpc(engine,"set_p800_compact_contexts",(8192,16384,24576,32768),plan["capture"]) == [0]
+            report["captured"] = plan["capture"]
+        print("PV_NATURAL_WARMUP", args.arm, i,flush=True)
+        row = ask(warmup, i)
+        assert len(row.pop("natural_token_ids")) == 128
+        report["warmup"].append({"wall_s": row["wall_s"]})
+    for tok, shard, idx, item, digest in cases(args.tokenizer):
+        row = ask(item[1], idx)
+        ids = row.pop("natural_token_ids")
+        audit = row["audit"]
+        assert audit["natural_sampling"] and len(ids) == 128
+        assert audit["graph_replays"] == 127
+        assert audit["scheduled_items"] in ([8192]*4 + [1]*127, [8192]*4 + [1]*127 + [0])
+        assert token_hash(ids) == row["output_token_sha256"]
+        result = {k: row[k] for k in (
+            "prefill_s", "decode_s", "wall_s", "output_token_sha256", "tpot_ms",
+            "long_history_binaries", "long_history_sha256", "long_mixed_launches",
+            "prefill_repair_copy", "bounded_routes") if k in row}
+        result.update(unique_tokens=len(set(ids)), first_token_hash=token_hash(ids[:1]),
+                      max_count=max(ids.count(t) for t in set(ids)))
+        result.update(shard=shard, index=idx, domain=item[0], input_hash=digest,
+                      graph_replays=audit["graph_replays"], score=grade(tok, item, ids))
+        if args.arm == "portable":
+            assert row["projection_arm"]=="candidate"
+            assert row["long_mixed_launches"]=={24576:96,32768:96}
+            dispatch = audit["portable_prefill_dispatch"]
+            result["qk_calls"] = dispatch["prefill_native_int8_qk"]
+            result["guard"] = {k:v for k,v in dispatch.items() if "fallback" in k}
+        report["samples"].append(result)
+        print("PV_NATURAL", args.arm, shard, idx, item[0], result["score"]["correct"],
+              round(result["wall_s"], 4), flush=True)
+        publish(args.output, report)
+    report["completed"] = True
+    publish(args.output, report)

@@ -1,0 +1,126 @@
+"""Independent Torch replay of the physical 64-row P panels.
+
+The scheduling tile is 640 keys, while the causal tail starts on a 512-token
+boundary. The SDNN matrix result is rescaled on accumulation. The last
+column encodes ones with the same integer V gain as the 128 value columns.
+"""
+import math
+import torch
+import pv_features as cfg
+from pv_rounding import fast_weights
+
+
+def mixed_reference(state):
+    if cfg.MODE != 3 or not cfg.HALF_LUT or cfg.FIRST < 1:
+        raise ValueError("Only pipeline with EW_FP16 and protected first tile is supported")
+    q,k,v,qs,ks=(state[key].cpu() for key in ("q","k","v","qs","ks"))
+    out=state["output"].cpu().float()
+    n,ctx=8192,k.shape[1]
+    assert state["key_tile"]==512 and ctx in (24576,32768)
+    center=state["center"].cpu().reshape(-1)
+    inverse=state["inverse"].cpu().long().reshape(-1,512)
+    factors=state["factors"].cpu()
+    assert inverse.size(0)==512
+    expected={w:set(tiles) for w,tiles in state["repair_plan"]}
+    cols=torch.arange(ctx)[None,:]
+    loss=torch.zeros(32,dtype=torch.float64)
+    norm=torch.zeros_like(loss)
+    approx=torch.zeros_like(loss)
+    base_norm=torch.zeros_like(loss)
+    valid_pairs=quantized=0
+    v_gains=[]
+    for h in range(4):
+        vv=v[h].half().float()
+        if cfg.ADAPT_V:
+            # Derive from original V, not from the on-device gain table.
+            peak=float(vv[256:8192].abs().amax())
+            vg=max(1,min(127,math.floor(112./max(peak,1.e-5))))
+            assert vg==float(factors[4+h]),(h,vg,factors)
+        else:
+            vg=cfg.V_GAIN
+        assert vg==round(vg) and vg<=127
+        v_gains.append(vg)
+        vc=(vv*vg).round().clamp(-128.,127.)
+        g=float(factors[h])
+        sl=slice(8*h,8*h+8)
+        kt=k[h].float().T.contiguous()
+        for first in range(0,n,64):
+            last=first+64
+            slot=(first//512*4+h)*8+(first%512)//64
+            idx=inverse[slot]
+            assert int(idx.min())==slot*512 and int(idx.max())==slot*512+511
+            order=(idx-slot*512).argsort()
+            undo=idx-slot*512
+            positions=torch.arange(first,last).repeat(8)
+            a=q[sl,first:last].reshape(512,128).float()
+            ascale=qs[sl,first:last].reshape(-1,1)
+            raw=a@kt
+            # FP32 GEMM on these integer codes has exact INT32 dot products.
+            limit=positions[:,None]+ctx-n
+            visible=cols<=limit
+            boundary=(ctx-n+first)//512*512
+            causal=cols>=boundary
+            p=fast_weights(raw,ascale,ks[h][None,:],center[idx,None],
+                           causal,math.log(g),visible)
+            p[:,boundary:]*=g
+            head=slice(8*h,8*(h+1))
+            lo=640*cfg.FIRST
+            stop=(boundary+639)//640-cfg.SUFFIX
+            if cfg.COUNT:
+                stop=min(stop,cfg.FIRST+cfg.COUNT)
+            if cfg.ADAPTIVE:
+                stop=min(stop,cfg.FIRST+(3 if vg>=127 else (2 if vg<12 else 4)))
+            hi=min(stop*640,boundary)
+            assert hi>lo
+            valid_pairs+=int((limit+1).sum())
+            quantized+=(hi-lo)*512
+            numerator=p[:,:lo]@vv[:lo]+p[:,hi:]@vv[hi:]
+            mass=p[:,:lo].sum(1,keepdim=True)+p[:,hi:].sum(1,keepdim=True)
+            f_num=numerator+p[:,lo:hi]@vv[lo:hi]
+            f_mass=mass+p[:,lo:hi].sum(1,keepdim=True)
+            f=f_num/f_mass.clamp_min(1.e-20)
+            for start in range(lo,hi,640):
+                end=min(hi,start+640)
+                pv=p[:,start:end].index_select(0,order).view(8,64,-1)
+                if cfg.DYNAMIC:
+                    # Hardware EW reports the peak of each bank. Avoid zero gain.
+                    gain=127./pv.amax((1,2),keepdim=True).clamp_min(1.e-7)
+                else:
+                    gain=torch.full((8,1,1),cfg.P_GAIN)
+                pc=(pv*gain).round().clamp(0.,127.)
+                coeff=(gain*vg).reciprocal()
+                part=(pc@vc[start:end])*coeff
+                dm=(pc.sum(-1,keepdim=True)*vg)*coeff
+                numerator+=part.reshape(512,128).index_select(0,undo)
+                mass+=dm.reshape(512,1).index_select(0,undo)
+            prediction=numerator/mass.clamp_min(1.e-20)
+            if expected:
+                window=first//512*512
+                tile=first%512//128
+                selected=torch.tensor([(i,tile) in expected.get(window,set()) for i in range(8*h,8*h+8)]).repeat_interleave(64)
+                if selected.any():
+                    s=raw[selected]*ascale[selected]*ks[h,None,:]
+                    live=visible[selected]
+                    s=s.masked_fill(~live,-1.e30).reshape(-1,ctx//256,256)
+                    maxlog=s.amax(-1)
+                    prob=(s-maxlog[:,:,None]).exp().masked_fill_(~live.view_as(s),0.)
+                    weight=(maxlog-maxlog.amax(1,keepdim=True)).exp()
+                    dot=torch.einsum("rsk,skd->rsd",prob.bfloat16().float(),vv.view(-1,256,128))
+                    r=(dot*weight[:,:,None]).sum(1)/(prob.sum(2)*weight).sum(1)[:,None]
+                    prediction[selected]=r
+                    f[selected]=r
+            pred=prediction.bfloat16().float().view(8,64,128)
+            target=out[first:last,sl].transpose(0,1)
+            def ss(x):
+                return x.square().sum((1,2),dtype=torch.float64)
+            loss[head]+=ss(pred-target)
+            norm[head]+=ss(pred)
+            approx[head]+=ss((prediction-f).view_as(pred))
+            base_norm[head]+=ss(f.view_as(pred))
+        print("P800_MIXED_REFERENCE_HEADS",8*(h+1), flush=True)
+    per=(loss/norm).sqrt()
+    alg=(approx/base_norm).sqrt()
+    return dict(contract="ew16_interp_mixed_int8pv",l2=math.sqrt(float(loss.sum()/norm.sum())),
+                checked_values=out.numel(), max_head_l2=float(per.max()),head_l2=per.tolist(),
+                algorithm_l2=math.sqrt(float(approx.sum()/base_norm.sum())),
+                algorithm_head_l2=alg.tolist(),fraction_before_repairs=quantized/valid_pairs,v_gains=v_gains)

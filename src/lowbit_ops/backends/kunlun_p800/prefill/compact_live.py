@@ -7,6 +7,7 @@ import numpy as np
 import torch
 
 from compact_full import build_compact
+from pv_features import GROUP_REPAIRS
 from compact_sparse_repair import build as build_repair
 
 
@@ -102,9 +103,17 @@ def run_tail(q, k, v, qs, ks, out, capture_index=None, certified_v_gain=False, p
         global REPAIR_PACK_META_CALLS
         use_packed_metadata = os.environ.get("FLAGOS_P800_PREFILL_REPAIR_PACK_META") == "1"
         repair_query = q if context in STRIDED_REPAIR_CONTEXTS else q.contiguous()
-        build_repair(repair_query, k, v, qs, ks, REPAIR_ROWS, REPAIR_KEYS, WINDOW,
-                     plan, out, selected_tiles=True, packed_metadata=use_packed_metadata,
-                     copy_block=REPAIR_COPY_BLOCK)()
+        # Narrow, sparse repairs incur repeated dispatch for each affected
+        # window. Dense or isolated windows keep the original small workspace.
+        sparse = len(plan) >= 3 and sum(len(t) for _,t in plan) <= 2*len(plan)
+        if GROUP_REPAIRS and use_packed_metadata and (GROUP_REPAIRS == 2 or sparse):
+            from pv_repair import grouped
+            grouped(repair_query, k, v, qs, ks, plan, out, REPAIR_COPY_BLOCK,
+                    bucketed=GROUP_REPAIRS == 2)()
+        else:
+            build_repair(repair_query, k, v, qs, ks, REPAIR_ROWS, REPAIR_KEYS, WINDOW,
+                         plan, out, selected_tiles=True, packed_metadata=use_packed_metadata,
+                         copy_block=REPAIR_COPY_BLOCK)()
         REPAIR_COPY_CALLS[context] = REPAIR_COPY_CALLS.get(context, 0) + 1
         REPAIR_COPY_WINDOWS[context] = REPAIR_COPY_WINDOWS.get(context, 0) + len(plan)
         REPAIR_PACK_META_CALLS += int(use_packed_metadata)

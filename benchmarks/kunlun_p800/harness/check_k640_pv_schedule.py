@@ -77,7 +77,7 @@ def replay(ident, candidate, exact):
         selected = name
         matrices(arguments)
         if finish:
-            ranges(arguments)
+            ranges(arguments, frozen=(name=="control"))
             normalize(arguments)
             if repair is not None:
                 repair()
@@ -96,11 +96,15 @@ def replay(ident, candidate, exact):
             missing = int((values == sentinel).sum())
             if missing:
                 raise RuntimeError(f"{name}: {missing}/{values.numel()} unwritten {key} values")
-        ranges(arguments)
+        ranges(arguments, frozen=(name=="control"))
         normalize(arguments)
         flags = guard.cpu()
         if bool((flags < 0).any()):
             raise RuntimeError(f"{name} did not write the full tail guard")
+        if name != "control":
+            ranges(arguments, frozen=True)
+            if not torch.equal(flags, guard.cpu()):
+                raise RuntimeError("guard flags differ from frozen rules on candidate data")
         plan = _select_repairs_vectorized(flags)
         repair = None
         if plan:
@@ -125,7 +129,7 @@ def replay(ident, candidate, exact):
     norm = float(baseline.norm())
     result = dict(
         context=context, output_elements=output.numel(), comparison="exact" if exact else "contract",
-        bitwise=checks,
+        bitwise=checks, independently_checked_guard=True,
         fallback_tiles=sum(len(tiles) for _, tiles in stock_plan),
         candidate_fallback_tiles=sum(len(tiles) for _, tiles in candidate_plan),
         l2_vs_stock=float((baseline - candidate_output).norm()) / norm if finite and norm else None,

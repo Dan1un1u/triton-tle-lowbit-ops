@@ -1,0 +1,271 @@
+"""Frozen QKV snapshots through page append, packing, guards, PV and BF16 output.
+
+The operator benchmark replays device graphs. The guard action (if any) is
+selected on the same input before capture and checked after each graph series.
+End-to-end timing additionally captures the runtime's host decisions.
+"""
+import argparse
+import hashlib
+import json
+import os
+import statistics
+from pathlib import Path
+from threading import get_ident
+from types import SimpleNamespace
+
+import torch
+import vllm_xpu._C  # noqa
+
+from backends.kunlun_p800.raw_prefill import try_prefill_query_pack
+from backends.kunlun_p800.query_scale_native import prepare_query_scale_native
+from backends.kunlun_p800.prefill_scale_guard import scale_guard_device
+from quant_attention import cache
+from quant_attention.tensors import quantize_rows
+from q_pack_vector import pack_prefill_query_vector
+from expand_paged_kv import expand_paged_kv
+from expand_paged_pv import expand_paged_pv, resident_paged_pv
+from late_mixed_stripes import configure_long_stripes
+from compact_live import _select_repairs_vectorized
+from compact_sparse_repair import build as build_repair
+from pv_features import GROUP_REPAIRS
+from probe_history import setup, full, SYMBOL, STEM
+
+CONTEXTS = (8192, 16384, 24576, 32768)
+SHORT = CONTEXTS[:2]
+
+
+def configure():
+    setup()
+    os.environ["FLAGOS_P800_PREFILL_CALIBRATION_PIPELINE"]="1"
+    full.PACKED_GUARD_CONTEXTS=SHORT
+    full.USE_VECTOR_GUARD=True
+    full.RESIDENT_WORKSPACE_CONTEXTS=CONTEXTS
+    full.SHORT_P_SHIFT=8
+    full.PAIRED_V_CONTEXTS=SHORT
+    full.PV_NORMALIZE_CONTEXTS=CONTEXTS
+    full.PERSISTENT_EVENT_CONTEXTS=SHORT
+    full.EARLY_KV_CONTEXTS=SHORT
+    full.DIRECT_NORMALIZE_MODE="direct"
+    worker = SimpleNamespace(rank=0)
+    configure_long_stripes(worker, "k512_sram_down_wide_history")
+    return worker
+
+
+def vendor(frame, tensors, table, ids, slots, dtype):
+    use_te = dtype==torch.bfloat16
+    qkv=[x.to(dtype) for x in tensors]
+    shape=frame["raw_cache_shape"][0]
+    assert tuple(shape)==tuple(frame["raw_cache_shape"][1])
+    pages=torch.empty((2,*shape),device="cuda",dtype=dtype)
+    for buf,name in zip(pages,("k","v")):
+        raw=frame["raw_"+name] if use_te else frame["logical_"+name].reshape(-1,128,4,128).transpose(1,2)
+        buf.index_copy_(0, ids, raw.contiguous().to(device="cuda",dtype=dtype))
+    qh,kh=(frame[n].int().contiguous() for n in ("actual_query_start","kv_start"))
+    qd,kd=qh.cuda(),kh.cuda()
+    ctx=int(frame["context"])
+    history=(*pages.unbind(),table,kd,kh) if ctx>8192 else (None,)*5
+    te=tuple(torch.empty_like(x) for x in qkv) if use_te else qkv
+    y,result=(torch.empty_like(te[0]) for _ in range(2))
+
+    def op():
+        torch.ops._C_cache_ops.split_reshape_and_cache(
+            qkv[1],qkv[2],pages,4,128,slots,"auto",1.,1.,use_te)
+        if use_te:
+            for value,buf in zip(qkv,te):
+                torch.ops._C.init_te(value,buf)
+        torch.ops._C.flash_attention_context_vllm(
+            *te,y if use_te else result,qd,qh,8192,ctx,frame["scale"],None,*history,
+            True,None,None,None,None,use_te,None)
+        if use_te:
+            torch.ops._C.deinit_te(y,result)
+
+    op()
+    ref=frame["out"].float()
+    check=float((result.cpu().float()-ref).norm()/ref.norm())
+    # Cross-precision sanity detail only, not the PyTorch implementation gate.
+    print("VENDOR",ctx,dtype,check)
+    assert check < (.001 if dtype==torch.bfloat16 else .08)
+    return op,result,check
+
+
+def candidate(frame, tensors, ids, slots):
+    ctx=int(frame["context"])
+    short=ctx in SHORT
+    shape=frame["raw_cache_shape"][0]
+    assert tuple(shape[1:])==(4,128,128)
+    host_ids=ids.cpu()
+    caches=[]
+    for name in ("k","v"):
+        host=torch.zeros((shape[0],128,4,128),dtype=torch.bfloat16)
+        view=cache.view_reserved_kv_page(host,8,scale_head_major=True)
+        encoded=quantize_rows(frame["logical_"+name].bfloat16())
+        view.codes.index_copy_(0,host_ids,encoded.codes.reshape(-1,128,4,128))
+        view.scales.index_copy_(0,host_ids,encoded.scales.reshape(-1,128,4))
+        raw=host.view(torch.uint8).cuda().view(torch.bfloat16)
+        caches.append(cache.view_reserved_kv_page(raw,8,scale_head_major=True))
+    out=torch.empty_like(tensors[0])
+    guard=torch.empty((16,32),device="cuda",dtype=torch.int32)
+    actual_check=cache._complete_kunlun_page_slots
+    assert actual_check(slots,shape[0]*128)
+    pack=pack_prefill_query_vector if short else try_prefill_query_pack
+    known={}
+
+    def record_reuse(key,count):
+        assert key == f"prefill_k_redundant_copy_elided_{ctx}" and count==8192
+        known["shared_k"]=True
+
+    def op():
+        # Check the exact physical map once, like vLLM's per-forward reuse.
+        def certified(s,capacity):
+            if s is slots and capacity==shape[0]*128:
+                return True
+            return actual_check(s,capacity)
+        cache._complete_kunlun_page_slots=certified
+        try:
+            enc=pack(tensors[0])
+            assert enc is not None
+            cache.quantize_qkv_to_paged(*tensors,slots,*caches,encoded_query=enc)
+        finally:
+            cache._complete_kunlun_page_slots=actual_check
+        q=enc.codes.transpose(0,1)
+        if not short:
+            q=q.contiguous()
+        qs=prepare_query_scale_native(enc.scales,frame["scale"],groups=32)
+        pv=resident_paged_pv(q.device,ctx)
+        if short:
+            k=caches[0].codes.index_select(0,ids).view(ctx,4,128).transpose(0,1).contiguous()
+            ks,vs,v=expand_paged_pv(*caches,ids,*pv)
+        else:
+            stream=torch.cuda.current_stream(q.device).cuda_stream
+            k=full._resident_workspace(q.device,ctx,ctx-8192,ctx,stream,get_ident())[0]
+            ks,vs,v=expand_paged_kv(*caches,ids,*pv,k)
+        known["certificate"]=scale_guard_device(qs,ks,vs)
+        name="p800_compact_writeback_bank_anchor" if short else SYMBOL
+        work=full.build_compact(q,k,v,qs,ks,out,guard,name,certified_v_gain=True,prepared_pv=pv,on_k_reuse=record_reuse)
+        work()
+        known["keep"]=(q,k,v,qs,ks)
+        known["launch"]=work
+        if "correct" in known:
+            known["correct"]()
+
+    op()
+    assert short or known["shared_k"]
+    known["decision"]=guard.cpu()
+    assert int(known["certificate"].item())==31
+    plan=_select_repairs_vectorized(known["decision"])
+    if plan:
+        q,k,v,qs,ks=known["keep"]
+        sparse=len(plan)>=3 and sum(len(t) for _,t in plan)<=2*len(plan)
+        if GROUP_REPAIRS and (GROUP_REPAIRS==2 or sparse):
+            from pv_repair import grouped
+            known["correct"]=grouped(q,k,v,qs,ks,plan,out,bucketed=GROUP_REPAIRS==2)
+        else:
+            known["correct"]=build_repair(q,k,v,qs,ks,128,256,512,plan,out,selected_tiles=True,
+                                          packed_metadata=True,copy_block=8192)
+        known["correct"]()
+    reference=out.cpu()
+    assert torch.isfinite(reference).all()
+    def audit():
+        assert int(known["certificate"].item())==31
+        assert torch.equal(guard.cpu(),known["decision"])
+        assert torch.equal(out.cpu(),reference)
+    def verify():
+        from validate_live import compare_compact
+        q,k,v,qs,ks=known["keep"]
+        launch=known["launch"]
+        center,inverse=launch.shift_reference
+        if center.numel()==q.numel()//(64*128):
+            center=center.repeat_interleave(64)
+        assert center.numel()==32*8192 and inverse.numel()==32*8192
+        ref=compare_compact(dict(q=q.cpu(), k=k.cpu(), v=v.cpu(), qs=qs.cpu(),
+            ks=ks.cpu(), output=out.cpu(), center=center.cpu(), inverse=inverse.cpu(),
+            factors=launch.compact_factor.cpu(), repair_plan=plan, key_tile=full.key_tile(ctx)))
+        print("PYTORCH_FULL", ctx, ref["l2"],ref["max_head_l2"],ref["checked_values"])
+        if not (ref["checked_values"]==32*8192*128 and ref["l2"]<.01):
+            raise AssertionError(ref)
+        return ref
+    return op,out,audit,sum(len(group) for _,group in plan),verify
+
+
+def prepare(ctx,layer):
+    frame=torch.load(f"/pages/c{ctx}-l{layer}.pt",map_location="cpu",weights_only=True)
+    assert frame["enable_te"] and int(frame["context"])==ctx
+    values=tuple(frame[x].cuda() for x in ("q","k","v"))
+    assert values[0].dtype==torch.bfloat16 and values[0].shape==(8192,32,128)
+    table=frame["table"].int().cuda()
+    ids=table[0,:ctx//128].long().contiguous()
+    assert ids.unique().numel()==ids.numel()
+    slots=(ids[-64:,None]*128+torch.arange(128,device="cuda")).flatten()
+    calls={}
+    checks={}
+    held=[]
+    for dtype,name in ((torch.bfloat16,"bf16"),(torch.float16,"fp16")):
+        calls[name],dest,checks[name]=vendor(frame,values,table,ids,slots,dtype)
+        held.append(dest)
+    calls["custom"],dest,audit,repairs,verify=candidate(frame,values,ids,slots)
+    held.append(dest)
+    graphs={}
+    for name,fn in calls.items():
+        fn()
+        torch.cuda.synchronize()
+        g=torch.cuda.CUDAGraph()
+        with torch.cuda.graph(g,stream=torch.cuda.current_stream()):
+            fn()
+        g.replay()
+        torch.cuda.synchronize()
+        graphs[name]=g
+    audit()
+    return graphs,audit,held,calls,verify,dict(repairs=repairs,vendor_bf16_cross_l2=checks)
+
+
+def timing(groups):
+    rows={name:[] for name in groups}
+    tags=list(groups)
+    for i in range(9):
+        shift=i%len(tags)
+        for name in tags[shift:]+tags[:shift]:
+            start,end=torch.cuda.Event(enable_timing=True),torch.cuda.Event(enable_timing=True)
+            start.record()
+            for graph in groups[name]:
+                graph.replay()
+            end.record()
+            end.synchronize()
+            rows[name].append(start.elapsed_time(end))
+    ms={k:statistics.median(v) for k,v in rows.items()}
+    return dict(ms=ms,relative={k:v/ms["custom"] for k,v in ms.items()},samples=rows)
+
+
+def main():
+    cli=argparse.ArgumentParser()
+    cli.add_argument("--tail", action="store_true")
+    cli.add_argument("--layer",type=int,default=0)
+    cli.add_argument("--verify", action="store_true",help="Full PyTorch replay per block, outside timing")
+    args=cli.parse_args()
+    torch.set_num_threads(6)
+    worker=configure()
+    blocks={}
+    result=dict(uuid=os.environ["P800_EXPECTED_UUID"],layer=args.layer,by_context={})
+    with torch.cuda.stream(torch.cuda.Stream()):
+        for ctx in ((32768,) if args.tail else CONTEXTS):
+            print("BEGIN_BOUNDARY",ctx)
+            blocks[ctx]=prepare(ctx,args.layer)
+            metrics=timing({k:[g] for k,g in blocks[ctx][0].items()})
+            result["by_context"][ctx]={**metrics,**blocks[ctx][-1]}
+            print("BOUNDARY",ctx,metrics["ms"],metrics["relative"])
+        result["aggregate"]=timing({k:[v[0][k] for v in blocks.values()] for k in blocks[32768][0]})
+        for v in blocks.values():
+            v[1]()
+    if args.verify:
+        for ctx, block in blocks.items():
+            result["by_context"][ctx]["pytorch"]=block[-2]()
+    loaded=configure_long_stripes(worker,"read_history_sha256")
+    digest=hashlib.sha256((Path("long_variant")/(STEM+".xpubin")).read_bytes()).hexdigest()
+    assert loaded=={ctx:digest for ctx in blocks if ctx not in SHORT}
+    result["history"]=loaded
+    result["short_sha"]=hashlib.sha256(Path("p800_critical_early_kv.xpubin").read_bytes()).hexdigest()
+    print("AGGREGATE",result["aggregate"]["ms"],result["aggregate"]["relative"])
+    Path(f"boundary-{'tail' if args.tail else 'four'}-{args.layer}.json").write_text(json.dumps(result,indent=2))
+
+
+if __name__=="__main__":
+    main()

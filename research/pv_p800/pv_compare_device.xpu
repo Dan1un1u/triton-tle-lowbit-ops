@@ -1,0 +1,59 @@
+// Same device function for native XCC and a FlagTree TLE raw call.
+#include "xpu/kernel/xtdk.h"
+#include <stdint.h>
+namespace compare {
+__device__ __attribute__((always_inline)) inline void rect(int engine,uint64_t dst,uint64_t src,
+                                                         int n,int lines,int kind) {
+    __builtin_xpu2_lock(0,engine);
+    __builtin_xpu_dma_cfg(kind,kind,engine==5?1065353216:0,0);
+    __builtin_xpu_dma_cfg(engine==4,engine==5,0,1);
+    __builtin_xpu_dma_cfg(dst>>32,src>>32,0,2);
+    __builtin_xpu_dma_cfg(dst,src,n,3);
+    __builtin_xpu_dma_cfg(n,n,lines,4);
+    __builtin_xpu3_dma_run(0);
+    __builtin_xpu_unlock(engine);
+}
+template <int side,bool trans>
+__device__ __attribute__((always_inline)) inline void feed(int addr,int columns,int count) {
+    __builtin_xpu2_lock(0,0);
+    __builtin_xpu_ds_cfg(0,0,0);
+    __builtin_xpu_ds_cfg(columns,0,1);
+    __builtin_xpu_ds_cfg(trans?columns:count,0,14);
+    __builtin_xpu_ds_cfg(trans?count:columns,0,13);
+    if(trans) __builtin_xpu2_shuffle_batch(reinterpret_cast<void*>(0),reinterpret_cast<void*>(addr),columns,side);
+    else __builtin_xpu2_shuffle_coa(reinterpret_cast<void*>(0),reinterpret_cast<void*>(addr),count,side);
+    __builtin_xpu_unlock(0);
+}
+}
+
+extern "C" __device__ void pv_compare_inner(_global_ptr_ const int8_t* a,_global_ptr_ const int8_t* b,
+                                            _global_ptr_ float* c,int j,int is_qk) {
+    using namespace compare;
+    if (core_id()) return;
+    constexpr int x=16*1024,y=144*1024,z=320*1024;
+    const int n=is_qk?640:128, depth=is_qk?128:640;
+    __builtin_xpu_uni_sram_cfg(1,1);
+    __builtin_xpu_xsignal_mode_cfg(1);
+    __builtin_xpu_csr_set_sync_group(-1);
+    rect(4,x,reinterpret_cast<uint64_t>(a+j*64*depth),is_qk?128:64,is_qk?64:640,4);
+    rect(4,y,reinterpret_cast<uint64_t>(b+j*640*128),128,640,4);
+    __builtin_xpu_xfence();
+    if(is_qk) {
+        feed<1,true>(y,128,640);
+        feed<2,true>(x,128,64);
+    } else {
+        feed<1,false>(y,128,640);
+        feed<2,false>(x,64,640);
+    }
+    __builtin_xpu_xfence();
+    __builtin_xpu2_lock(0,1);
+    __builtin_xpu_mm_cfg_int(64,depth,n,0);
+    __builtin_xpu_mm_cfg_int(depth/64,1,n,2);
+    __builtin_xpu_mm_cfg(0,1.f,0,1);
+    __builtin_xpu_mm(reinterpret_cast<void*>(z),reinterpret_cast<void*>(0),reinterpret_cast<void*>(0),12);
+    __builtin_xpu_mm_cfg(0,0.f,0,1);
+    __builtin_xpu_unlock(1);
+    __builtin_xpu_xfence();
+    rect(5,reinterpret_cast<uint64_t>(c+j*64*n),z,128,2*n,0);
+    __builtin_xpu_xfence();
+}

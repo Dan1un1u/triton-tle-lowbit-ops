@@ -1,3 +1,4 @@
+#include "p800_pv_config.hpp"
 #include "xpu/kernel/xtdk.h"
 #include <stdint.h>
 
@@ -207,14 +208,14 @@ constexpr int pv_numerator=v_sram+640*pv_width*sizeof(uint16_t);
 constexpr int output_scratch=pv_numerator+query_parts*pv_numerator_bytes;
 static_assert(output_scratch+pv_numerator_bytes<=1605632,"PV writeback scratch exceeds UniSRAM");
 constexpr Event k_operand_space=factor_acc_space;
-static_assert(pv_v_l1d+pv_bytes<=768*1024, "V layout exceeds L1D");
+static_assert(pv_v_l1d+PV_V_SLOTS*pv_bytes<=768*1024, "V layout exceeds L1D");
 static_assert(pv_numerator+query_parts*pv_numerator_bytes<=1605632, "Output exceeds UniSRAM");
 constexpr int packed_bank=64;
 constexpr int packed_pitch=rows*keys*sizeof(uint16_t);
 constexpr int tile_mass_half=pv_numerator+query_parts*pv_numerator_bytes;
 constexpr int tile_mass_float=tile_mass_half+row_bytes;
 constexpr int packed_q_scale=q_input;
-constexpr int output_dtype=2;
+constexpr int output_dtype=PV_TYPE;
 constexpr Event compact_scale_ready=q_factor_loaded;
 constexpr int compact_scale_bytes=keys*sizeof(uint16_t);
 constexpr int compact_scale_base=k_input-slots*compact_scale_bytes;
@@ -258,7 +259,7 @@ __device__ inline void qk_compact(int dst,int k_slot,int part,int live) {
 
 constexpr int score_slots=3;
 constexpr int causal_keys=512;
-constexpr int prob_slots=3;
+constexpr int prob_slots=PV_P_SLOTS==2?3:PV_P_SLOTS;
 constexpr int half_prob_bytes=64*keys*sizeof(uint16_t);
 static_assert(p_l1w+prob_slots*half_prob_bytes<=1280*1024,"P buffers exceed L1W");
 constexpr int mask_half=k_input;
@@ -338,16 +339,46 @@ __device__ inline void compact_mask(int base,int band,int stripe,int part) {
     __builtin_xpu_xfence();
 }
 
-__device__ inline void prob_compact(int dst,int ks,int part,const int* lower,const int* upper) {
+#include "p800_pv_lut.hpp"
+
+__device__ __attribute__((always_inline)) inline void prob_compact(
+        int dst,int ks,int part,const int* lower,const int* upper,
+        _shared_ptr_ volatile float* gains,int step,uint32_t& seen,bool dynamic) {
     for (int i=0;i<rows/packed_bank;++i) {
         const int offset=part*rows+i*packed_bank;
         const int group=part*(rows/packed_bank)+i;
-        __builtin_xpu_ew_cfg(lower[group],7,upper[group],14);
+        if (dynamic) __builtin_xpu_ew_cfg(0,0,0,17);
+        __builtin_xpu_ew_cfg(lower[group],PV_TYPE==1?5:7,upper[group],14);
         auto* const x=reinterpret_cast<void*>(dst+i*keys*bank_bytes);
         auto* const q=reinterpret_cast<void*>(packed_q_scale+offset*sizeof(uint16_t));
+#if PV_EW_OP == 1
+        // QK output assumed pre-scaled. Test the cost of the LUT in isolation.
+        __builtin_xpu_sslut(x,x,0);
+#elif PV_EW_OP == 2
+        // What would pre-folded, channel-wise K cost in a fused affine LUT?
+        __builtin_xpu_ewcoeff_cfg_vector(q,nullptr,nullptr,1);
+        __builtin_xpu_dsmadd(x,x,x,0);
+#elif PV_EW_OP == 3
+        __builtin_xpu_ewcoeff_cfg_vector(q,nullptr,q,5);
+        __builtin_xpu_dsmadd(x,x,x,0);
+#elif PV_EW_OP == 4
+        __builtin_xpu_ewcoeff_cfg_vector(nullptr,nullptr,q,4);
+        __builtin_xpu_dsmul(x,x,reinterpret_cast<void*>(ks),8);
+#else
+        if (PV_EW_OP == 5) stop_lut_exp();
         __builtin_xpu_ewcoeff_cfg_vector(nullptr,nullptr,q,4);
         __builtin_xpu_dsmul(x,x,reinterpret_cast<void*>(ks),0);
+#endif
+        if (dynamic) {
+            __builtin_xpu_xfence();
+            const uint32_t u=__builtin_xpu3_ld_sd_rdout(vector_engine,0,0);
+            if(u>seen) seen=u;
+            float a;
+            __builtin_memcpy(&a,&u,sizeof(a));
+            gains[2*step+i]=127.f/(a>1.e-7f?a:1.e-7f);
+        }
     }
+    if (dynamic) mfence_sm();
     __builtin_xpu_xfence();
 }
 
@@ -357,24 +388,24 @@ __device__ inline void load_pv_tile(_global_ptr_ const uint16_t* v,int live) {
     __builtin_xpu_xfence();
 }
 
-__device__ inline void pack_pv_tile(int live) {
+__device__ inline void pack_pv_tile(int live,int v_slot) {
     lock(shuffle_engine);
     __builtin_xpu_ds_cfg(3,0,0);
     __builtin_xpu_ds_cfg(pv_width,0,1);
     __builtin_xpu_ds_cfg(live,0,14);
     __builtin_xpu_ds_cfg(pv_width,0,13);
-    __builtin_xpu2_shuffle_coa(reinterpret_cast<void*>(pv_v_l1d),
+    __builtin_xpu2_shuffle_coa(reinterpret_cast<void*>(pv_v_l1d+v_slot*pv_bytes),
                               reinterpret_cast<void*>(v_sram),live,1);
     unlock(shuffle_engine);
     __builtin_xpu_xfence();
 }
 
-__device__ inline void multiply_pv_with_mass(int dst,bool accumulate,int live,int operand) {
+__device__ inline void multiply_pv_with_mass(int dst,bool accumulate,int live,int operand,int v_slot) {
     lock(matrix_engine);
     __builtin_xpu_mm_cfg_int(64,live,129,0);
     __builtin_xpu_mm_cfg_int(live/32,1,pv_width,2);
     auto* const c=reinterpret_cast<void*>(dst);
-    auto* const v=reinterpret_cast<void*>(pv_v_l1d);
+    auto* const v=reinterpret_cast<void*>(pv_v_l1d+v_slot*pv_bytes);
     auto* const p=reinterpret_cast<void*>(operand);
     if(accumulate) __builtin_xpu_mm_acc(c,v,p,5);
     else __builtin_xpu_mm(c,v,p,5);
@@ -474,9 +505,18 @@ __device__ __attribute__((always_inline)) inline int key_length(int tile,int his
     return remaining>0 ? (remaining<keys ? remaining : keys) : tail_live;
 }
 
+#include "p800_pv_pipeline.hpp"
+
 __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ const int8_t* q, _global_ptr_ const int8_t* k, _global_ptr_ const uint16_t* v, _global_ptr_ const uint16_t* query_steps, _global_ptr_ const uint16_t* key_steps, _global_ptr_ const float* lut, _global_ptr_ float* numerator, _global_ptr_ float* denominator, _global_ptr_ const float* peak, _global_ptr_ float* upper, _global_ptr_ const int* fast_tasks, int tile_limit, int cache_stride, _global_ptr_ const uint16_t* mask_columns, _global_ptr_ const uint16_t* query_position, int context, _global_ptr_ const uint16_t* causal_value, _global_ptr_ const float* value_factor, int task) {
     constexpr int active_cores = 7;
     const int role = core_id();
+    // The scalar shared address space aliases the SDNN UniSRAM window.
+    // Use the gap after Q scales and before the pair of packed K scales.
+    constexpr int gain_bytes=2048;
+    static_assert(query_parts*rows*sizeof(uint16_t)<=gain_bytes, "overlaps Q");
+    static_assert(gain_bytes+2*query_parts*53*sizeof(float)<=compact_scale_base, "overlaps K");
+    auto* gains=reinterpret_cast<_shared_ptr_ volatile float*>(gain_bytes);
+    uint32_t seen=0;
     const int window = task / 32;
     const int block = task * query_parts;
     const int head = task / 8 % 4;
@@ -486,6 +526,15 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
     const int history_tiles=(history_end+keys-1)/keys;
     const int stripe=visible%causal_keys;
     const int tail_live=stripe+64;
+    // Every producer and consumer selects exactly the same contiguous span.
+    // Read once per role; no predicate depends on scores not yet produced.
+    const float vh=PV_HEAD ? read_value_factor(value_factor+4,head) : V_GAIN;
+    int end_int=history_tiles;
+    if (PV_ADAPTIVE) {
+        const int cap=vh>=127.f ? 3 : (vh<12.f ? 2 : 4);
+        const int stop=PV_FIRST+cap+PV_SUFFIX;
+        if (stop<end_int) end_int=stop;
+    }
     int tiles=history_tiles+1;
     if (tile_limit > 0 && tile_limit < tiles) tiles = tile_limit;
     const auto start_role = static_cast<Event>(23 + role);
@@ -497,7 +546,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         lock(vector_engine);
         __builtin_xpu_ew_cfg(1,0,0,16);
         unlock(vector_engine);
-        load_exp_table(lut);
+        pv_load_exp(lut);
         for (int part=0; part<query_parts; ++part) {
             dma_rect(load_engine,q_input,reinterpret_cast<uint64_t>(q+(block+part)*rows*width),width,rows,4);
             __builtin_xpu_xfence();
@@ -514,11 +563,13 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         for (int i=0; i<prob_slots; ++i) signal(p_space);
         for (int i=0; i<slots; ++i) {
             signal(factor_load_space);
-            if(i==0) { signal(v_space); signal(k_space); }
+            if(i<PV_V_SLOTS) signal(v_space);
+            if(i==0) signal(k_space);
         }
         for (int worker=1; worker<=active_cores; ++worker) {
             signal(static_cast<Event>(23+worker));
         }
+        stream_codes(tiles,end_int,history_end,tail_live,gains);
         for (int part=0; part<query_parts; ++part) {
             wait(mass_finished);
             store_split_rows(numerator+(block+part)*rows*width,denominator+(block+part)*rows,
@@ -532,7 +583,8 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         for (int i=0; i<prob_slots; ++i) wait(p_space);
         for (int i=0; i<slots; ++i) {
             wait(factor_load_space);
-            if(i==0) { wait(v_space); wait(k_space); }
+            if(i<PV_V_SLOTS) wait(v_space);
+            if(i==0) wait(k_space);
         }
         return;
     }
@@ -572,14 +624,15 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             issue_score(step,key_length(step/query_parts,history_end,tail_live));
         }
     } else if (role == 4) {
+        const float vg=vh;
         for (int step=0;step<query_parts*tiles;++step) {
             const int part = step % query_parts;
             const int live=key_length(step/query_parts,history_end,tail_live);
             for (int half=0;half<2;++half) {
                 wait(p_ready);
                 if (part == 0 && half == 0) wait(v_ready);
-                multiply_pv_with_mass(pv_numerator+part*pv_numerator_bytes+half*64*pv_width*sizeof(float),
-                          step>=query_parts,live,p_l1w+((2*step+half)%prob_slots)*half_prob_bytes);
+                pv_step(pv_numerator+part*pv_numerator_bytes+half*64*pv_width*sizeof(float),
+                          step>=query_parts,live,p_l1w+((2*step+half)%prob_slots)*half_prob_bytes,interior(step/query_parts,end_int),(step/query_parts)%PV_V_SLOTS,gains,2*step+half,vg);
                 signal(p_space);
             }
             if (part == query_parts-1) signal(v_space);
@@ -599,16 +652,17 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             const float anchor=anchors[group*packed_bank];
             const float tail_anchor=anchor+rebase;
             // Preserve the same FP32 addition and bit encoding used by EW.
-            history_lower[group]=bits(-72.f+anchor);
-            history_upper[group]=bits(55.875f+anchor);
-            tail_lower[group]=bits(-72.f+tail_anchor);
-            tail_upper[group]=bits(55.875f+tail_anchor);
+            history_lower[group]=range_bits((PV_TYPE==1 ? -20.8125f:-72.f)+anchor);
+            history_upper[group]=range_bits((PV_TYPE==1 ? 11.15625f:55.875f)+anchor);
+            tail_lower[group]=range_bits((PV_TYPE==1 ? -20.8125f:-72.f)+tail_anchor);
+            tail_upper[group]=range_bits((PV_TYPE==1 ? 11.15625f:55.875f)+tail_anchor);
         }
         lock(vector_engine);
         __builtin_xpu_ew_cfg(1,0,0,0);
         __builtin_xpu_ew_cfg(0,0,0,17);
+        if (PV_EW_OP == 6) __builtin_xpu_ew_cfg(0,0,0,0);
         mixed_shape(packed_bank,keys);
-        start_lut_exp();
+        pv_start_exp();
         for (int step=0; step<query_parts*tiles; ++step) {
             wait(qk_done);
             const int part=step%query_parts;
@@ -620,19 +674,24 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             const int live=key_length(tile,history_end,tail_live);
             if(live!=keys || causal_tile) {
                 mixed_shape(packed_bank,live);
-                start_lut_exp();
+                pv_start_exp();
             }
-            prob_compact(dst,ks,part,causal_tile?tail_lower:history_lower,
-                                      causal_tile?tail_upper:history_upper);
+            const bool to_dma=pipeline && interior(tile,end_int);
+            if(PV_DYNAMIC && to_dma && tile==PV_FIRST && part==0) {
+                seen=__builtin_xpu3_ld_sd_rdout(vector_engine,0,0);
+            }
+            if(!PV_NO_EW || causal_tile) prob_compact(dst,ks,part,causal_tile?tail_lower:history_lower,
+                                      causal_tile?tail_upper:history_upper,gains,step,seen,PV_DYNAMIC && to_dma);
             if(causal_tile) {
                 stop_lut_exp();
                 compact_mask(dst,task%8,stripe,part);
             }
             if (part==query_parts-1) signal(factor_load_space);
-            signal(exp_done);
+            signal(to_dma ? ew_to_dma : exp_done);
         }
         __builtin_xpu_xfence();
-        const uint32_t maximum=__builtin_xpu3_ld_sd_rdout(vector_engine,0,0);
+        const uint32_t end_peak=__builtin_xpu3_ld_sd_rdout(vector_engine,0,0);
+        const uint32_t maximum=(seen>end_peak ? seen : end_peak);
         float peak_p;
         __builtin_memcpy(&peak_p,&maximum,sizeof(peak_p));
         LM2GM(&peak_p,upper+task,sizeof(peak_p));
@@ -642,6 +701,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         reset_ew_streams();
         unlock(vector_engine);
     } else if (role == 6) {
+        const float vg=vh;
         const int tail_start=((context-8192)/causal_keys)*causal_keys;
         const int causal_stride=cache_stride-tail_start;
         for (int tile=0; tile<tiles; ++tile) {
@@ -649,20 +709,19 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             const int live=key_length(tile,history_end,tail_live);
             const auto* source=tile>=history_tiles ? causal_value+(head*causal_stride+pos-tail_start)*pv_width
                                                   : v+(head*cache_stride+pos)*pv_width;
-            load_pv_tile(source,live);
-            wait(v_space);
-            pack_pv_tile(live);
-            signal(v_ready);
+            stage_v(source,live,interior(tile,end_int),tile%PV_V_SLOTS,tile>0 && interior(tile-1,end_int),vg);
+            // Do not let DMAO overwrite the second half of the last FP16
+            // staging panel until DS has moved it completely to L1D.
+            if (pipeline && tile+1==PV_FIRST && interior(tile+1,end_int))
+                signal(cast_start);
         }
     } else if (role == 7) {
         for (int step=0; step<query_parts*tiles; ++step) {
-            wait(exp_done);
+            const bool integer=interior(step/query_parts,end_int);
+            if (!pipeline || !integer) wait(exp_done);
             const int live=key_length(step/query_parts,history_end,tail_live);
             for (int half=0;half<2;++half) {
-                wait(p_space);
-                shuffle_compact(score_buffer+(step%score_slots)*packed_pitch,live,
-                            p_l1w+((2*step+half)%prob_slots)*half_prob_bytes,half);
-                signal(p_ready);
+                stage_p(step,live,half,p_l1w+((2*step+half)%prob_slots)*half_prob_bytes,integer);
             }
             signal(score_space);
         }
@@ -687,14 +746,14 @@ constexpr int pv_numerator=v_sram+640*pv_width*sizeof(uint16_t);
 constexpr int output_scratch=score_buffer;
 static_assert(output_scratch+pv_numerator_bytes<=1605632,"PV writeback scratch exceeds UniSRAM");
 constexpr Event k_operand_space=factor_acc_space;
-static_assert(pv_v_l1d+pv_bytes<=768*1024, "V layout exceeds L1D");
+static_assert(pv_v_l1d+PV_V_SLOTS*pv_bytes<=768*1024, "V layout exceeds L1D");
 static_assert(pv_numerator+query_parts*pv_numerator_bytes<=1605632, "Output exceeds UniSRAM");
 constexpr int packed_bank=64;
 constexpr int packed_pitch=rows*keys*sizeof(uint16_t);
 constexpr int tile_mass_half=pv_numerator+query_parts*pv_numerator_bytes;
 constexpr int tile_mass_float=tile_mass_half+row_bytes;
 constexpr int packed_q_scale=q_input;
-constexpr int output_dtype=2;
+constexpr int output_dtype=PV_TYPE;
 constexpr Event compact_scale_ready=q_factor_loaded;
 constexpr int compact_scale_bytes=keys*sizeof(uint16_t);
 constexpr int compact_scale_base=k_input-slots*compact_scale_bytes;
@@ -738,7 +797,7 @@ __device__ inline void qk_compact(int dst,int k_slot,int part,int live) {
 
 constexpr int score_slots=3;
 constexpr int causal_keys=512;
-constexpr int prob_slots=2;
+constexpr int prob_slots=PV_P_SLOTS;
 constexpr int half_prob_bytes=64*keys*sizeof(uint16_t);
 static_assert(p_l1w+prob_slots*half_prob_bytes<=1280*1024,"P buffers exceed L1W");
 constexpr int mask_half=k_input;
@@ -751,7 +810,6 @@ constexpr int half_negative=half_ones+half_panel;
 constexpr int half_positions=half_negative+bank_bytes;
 constexpr int half_cutoff=half_positions+query_parts*rows*sizeof(uint16_t);
 static_assert(half_cutoff+rows*sizeof(uint16_t)<=score_buffer, "Mask overlaps scores");
-
 __device__ inline uint32_t exact_small_half(int value) {
     if(value==0) return 0;
     const uint32_t sign=value<0 ? 0x8000u : 0;
@@ -818,16 +876,46 @@ __device__ inline void compact_mask(int base,int band,int stripe,int part) {
     __builtin_xpu_xfence();
 }
 
-__device__ inline void prob_compact(int dst,int ks,int part,const int* lower,const int* upper) {
+#include "p800_pv_lut.hpp"
+
+__device__ __attribute__((always_inline)) inline void prob_compact(
+        int dst,int ks,int part,const int* lower,const int* upper,
+        _shared_ptr_ volatile float* gains,int step,uint32_t& seen,bool dynamic) {
     for (int i=0;i<rows/packed_bank;++i) {
         const int offset=part*rows+i*packed_bank;
         const int group=part*(rows/packed_bank)+i;
-        __builtin_xpu_ew_cfg(lower[group],7,upper[group],14);
+        if (dynamic) __builtin_xpu_ew_cfg(0,0,0,17);
+        __builtin_xpu_ew_cfg(lower[group],PV_TYPE==1?5:7,upper[group],14);
         auto* const x=reinterpret_cast<void*>(dst+i*keys*bank_bytes);
         auto* const q=reinterpret_cast<void*>(packed_q_scale+offset*sizeof(uint16_t));
+#if PV_EW_OP == 1
+        // QK output assumed pre-scaled. Test the cost of the LUT in isolation.
+        __builtin_xpu_sslut(x,x,0);
+#elif PV_EW_OP == 2
+        // What would pre-folded, channel-wise K cost in a fused affine LUT?
+        __builtin_xpu_ewcoeff_cfg_vector(q,nullptr,nullptr,1);
+        __builtin_xpu_dsmadd(x,x,x,0);
+#elif PV_EW_OP == 3
+        __builtin_xpu_ewcoeff_cfg_vector(q,nullptr,q,5);
+        __builtin_xpu_dsmadd(x,x,x,0);
+#elif PV_EW_OP == 4
+        __builtin_xpu_ewcoeff_cfg_vector(nullptr,nullptr,q,4);
+        __builtin_xpu_dsmul(x,x,reinterpret_cast<void*>(ks),8);
+#else
+        if (PV_EW_OP == 5) stop_lut_exp();
         __builtin_xpu_ewcoeff_cfg_vector(nullptr,nullptr,q,4);
         __builtin_xpu_dsmul(x,x,reinterpret_cast<void*>(ks),0);
+#endif
+        if (dynamic) {
+            __builtin_xpu_xfence();
+            const uint32_t u=__builtin_xpu3_ld_sd_rdout(vector_engine,0,0);
+            if(u>seen) seen=u;
+            float a;
+            __builtin_memcpy(&a,&u,sizeof(a));
+            gains[2*step+i]=127.f/(a>1.e-7f?a:1.e-7f);
+        }
     }
+    if (dynamic) mfence_sm();
     __builtin_xpu_xfence();
 }
 
@@ -837,24 +925,24 @@ __device__ inline void load_pv_tile(_global_ptr_ const uint16_t* v,int live) {
     __builtin_xpu_xfence();
 }
 
-__device__ inline void pack_pv_tile(int live) {
+__device__ inline void pack_pv_tile(int live,int v_slot) {
     lock(shuffle_engine);
     __builtin_xpu_ds_cfg(3,0,0);
     __builtin_xpu_ds_cfg(pv_width,0,1);
     __builtin_xpu_ds_cfg(live,0,14);
     __builtin_xpu_ds_cfg(pv_width,0,13);
-    __builtin_xpu2_shuffle_coa(reinterpret_cast<void*>(pv_v_l1d),
+    __builtin_xpu2_shuffle_coa(reinterpret_cast<void*>(pv_v_l1d+v_slot*pv_bytes),
                               reinterpret_cast<void*>(v_sram),live,1);
     unlock(shuffle_engine);
     __builtin_xpu_xfence();
 }
 
-__device__ inline void multiply_pv_with_mass(int dst,bool accumulate,int live,int operand) {
+__device__ inline void multiply_pv_with_mass(int dst,bool accumulate,int live,int operand,int v_slot) {
     lock(matrix_engine);
     __builtin_xpu_mm_cfg_int(64,live,129,0);
     __builtin_xpu_mm_cfg_int(live/32,1,pv_width,2);
     auto* const c=reinterpret_cast<void*>(dst);
-    auto* const v=reinterpret_cast<void*>(pv_v_l1d);
+    auto* const v=reinterpret_cast<void*>(pv_v_l1d+v_slot*pv_bytes);
     auto* const p=reinterpret_cast<void*>(operand);
     if(accumulate) __builtin_xpu_mm_acc(c,v,p,5);
     else __builtin_xpu_mm(c,v,p,5);
@@ -927,9 +1015,18 @@ __device__ __attribute__((always_inline)) inline int key_length(int tile,int his
     return remaining>0 ? (remaining<keys ? remaining : keys) : tail_live;
 }
 
+#include "p800_pv_pipeline.hpp"
+
 __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ const int8_t* q, _global_ptr_ const int8_t* k, _global_ptr_ const uint16_t* v, _global_ptr_ const uint16_t* query_steps, _global_ptr_ const uint16_t* key_steps, _global_ptr_ const float* lut, _global_ptr_ float* numerator, _global_ptr_ float* denominator, _global_ptr_ const float* peak, _global_ptr_ float* upper, _global_ptr_ const int* fast_tasks, int tile_limit, int cache_stride, _global_ptr_ const uint16_t* mask_columns, _global_ptr_ const uint16_t* query_position, int context, _global_ptr_ const uint16_t* causal_value, _global_ptr_ const float* value_factor, int task) {
     constexpr int active_cores = 7;
     const int role = core_id();
+    // The scalar shared address space aliases the SDNN UniSRAM window.
+    // Use the gap after Q scales and before the pair of packed K scales.
+    constexpr int gain_bytes=2048;
+    static_assert(query_parts*rows*sizeof(uint16_t)<=gain_bytes, "overlaps Q");
+    static_assert(gain_bytes+2*query_parts*53*sizeof(float)<=compact_scale_base, "overlaps K");
+    auto* gains=reinterpret_cast<_shared_ptr_ volatile float*>(gain_bytes);
+    uint32_t seen=0;
     const int first_task = 2 * task;
     const int window = first_task / 32;
     const int block = task * query_parts;
@@ -942,6 +1039,15 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
     // The first stripe starts at a multiple of 128. The pair shares the last K384 tile.
     const int tail_live=stripe+128;
     constexpr int parts_per_stripe=query_parts/2;
+    // Every producer and consumer selects exactly the same contiguous span.
+    // Read once per role; no predicate depends on scores not yet produced.
+    const float vh=PV_HEAD ? read_value_factor(value_factor+4,head) : V_GAIN;
+    int end_int=history_tiles;
+    if (PV_ADAPTIVE) {
+        const int cap=vh>=127.f ? 3 : (vh<12.f ? 2 : 4);
+        const int stop=PV_FIRST+cap+PV_SUFFIX;
+        if (stop<end_int) end_int=stop;
+    }
     int tiles=history_tiles+1;
     if (tile_limit > 0 && tile_limit < tiles) tiles = tile_limit;
     const auto start_role = static_cast<Event>(23 + role);
@@ -953,7 +1059,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         lock(vector_engine);
         __builtin_xpu_ew_cfg(1,0,0,16);
         unlock(vector_engine);
-        load_exp_table(lut);
+        pv_load_exp(lut);
         for (int part=0; part<query_parts; ++part) {
             dma_rect(load_engine,q_input,reinterpret_cast<uint64_t>(q+(block+part)*rows*width),width,rows,4);
             __builtin_xpu_xfence();
@@ -969,11 +1075,13 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         for (int i=0; i<prob_slots; ++i) signal(p_space);
         for (int i=0; i<slots; ++i) {
             signal(factor_load_space);
-            if(i==0) { signal(v_space); signal(k_space); }
+            if(i<PV_V_SLOTS) signal(v_space);
+            if(i==0) signal(k_space);
         }
         for (int worker=1; worker<=active_cores; ++worker) {
             signal(static_cast<Event>(23+worker));
         }
+        stream_codes(tiles,end_int,history_end,tail_live,gains);
         for (int part=0; part<query_parts; ++part) wait(mass_finished);
         for (int worker=1; worker<=active_cores; ++worker) {
             wait(static_cast<Event>(30+worker));
@@ -987,7 +1095,8 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         for (int i=0; i<prob_slots; ++i) wait(p_space);
         for (int i=0; i<slots; ++i) {
             wait(factor_load_space);
-            if(i==0) { wait(v_space); wait(k_space); }
+            if(i<PV_V_SLOTS) wait(v_space);
+            if(i==0) wait(k_space);
         }
         return;
     }
@@ -1028,14 +1137,15 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             issue_score(step,key_length(step/query_parts,history_end,tail_live-(first_stripe?64:0)));
         }
     } else if (role == 4) {
+        const float vg=vh;
         for (int step=0;step<query_parts*tiles;++step) {
             const int part = step % query_parts;
             const int live=key_length(step/query_parts,history_end,tail_live);
             for (int half=0;half<2;++half) {
                 wait(p_ready);
                 if (part == 0 && half == 0) wait(v_ready);
-                multiply_pv_with_mass(pv_numerator+part*pv_numerator_bytes+half*64*pv_width*sizeof(float),
-                          step>=query_parts,live,p_l1w+half*half_prob_bytes);
+                pv_step(pv_numerator+part*pv_numerator_bytes+half*64*pv_width*sizeof(float),
+                          step>=query_parts,live,p_l1w+((2*step+half)%prob_slots)*half_prob_bytes,interior(step/query_parts,end_int),(step/query_parts)%PV_V_SLOTS,gains,2*step+half,vg);
                 signal(p_space);
             }
             if (part == query_parts-1) signal(v_space);
@@ -1055,16 +1165,17 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             const float anchor=anchors[group*packed_bank];
             const float tail_anchor=anchor+rebase;
             // Preserve the same FP32 addition and bit encoding used by EW.
-            history_lower[group]=bits(-72.f+anchor);
-            history_upper[group]=bits(55.875f+anchor);
-            tail_lower[group]=bits(-72.f+tail_anchor);
-            tail_upper[group]=bits(55.875f+tail_anchor);
+            history_lower[group]=range_bits((PV_TYPE==1 ? -20.8125f:-72.f)+anchor);
+            history_upper[group]=range_bits((PV_TYPE==1 ? 11.15625f:55.875f)+anchor);
+            tail_lower[group]=range_bits((PV_TYPE==1 ? -20.8125f:-72.f)+tail_anchor);
+            tail_upper[group]=range_bits((PV_TYPE==1 ? 11.15625f:55.875f)+tail_anchor);
         }
         lock(vector_engine);
         __builtin_xpu_ew_cfg(1,0,0,0);
         __builtin_xpu_ew_cfg(0,0,0,17);
+        if (PV_EW_OP == 6) __builtin_xpu_ew_cfg(0,0,0,0);
         mixed_shape(packed_bank,keys);
-        start_lut_exp();
+        pv_start_exp();
         for (int step=0; step<query_parts*tiles; ++step) {
             wait(qk_done);
             const int part=step%query_parts;
@@ -1078,10 +1189,14 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             const int live=key_length(tile,history_end,tail_live-inactive_suffix);
             if(live!=keys || causal_tile) {
                 mixed_shape(packed_bank,live);
-                start_lut_exp();
+                pv_start_exp();
             }
-            prob_compact(dst,ks,part,causal_tile?tail_lower:history_lower,
-                                      causal_tile?tail_upper:history_upper);
+            const bool to_dma=pipeline && interior(tile,end_int);
+            if(PV_DYNAMIC && to_dma && tile==PV_FIRST && part==0) {
+                seen=__builtin_xpu3_ld_sd_rdout(vector_engine,0,0);
+            }
+            if(!PV_NO_EW || causal_tile) prob_compact(dst,ks,part,causal_tile?tail_lower:history_lower,
+                                      causal_tile?tail_upper:history_upper,gains,step,seen,PV_DYNAMIC && to_dma);
             if(causal_tile) {
                 stop_lut_exp();
                 compact_mask(dst,first_task%8+(first_stripe?0:1),stripe+(first_stripe?0:64),part);
@@ -1097,10 +1212,11 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
                 }
             }
             if (part==query_parts-1) signal(factor_load_space);
-            signal(exp_done);
+            signal(to_dma ? ew_to_dma : exp_done);
         }
         __builtin_xpu_xfence();
-        const uint32_t maximum=__builtin_xpu3_ld_sd_rdout(vector_engine,0,0);
+        const uint32_t end_peak=__builtin_xpu3_ld_sd_rdout(vector_engine,0,0);
+        const uint32_t maximum=(seen>end_peak ? seen : end_peak);
         float peak_p;
         __builtin_memcpy(&peak_p,&maximum,sizeof(peak_p));
         // Preserve the guard for each stripe with a common conservative upper bound.
@@ -1112,6 +1228,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         reset_ew_streams();
         unlock(vector_engine);
     } else if (role == 6) {
+        const float vg=vh;
         const int tail_start=((context-8192)/causal_keys)*causal_keys;
         const int causal_stride=cache_stride-tail_start;
         for (int tile=0; tile<tiles; ++tile) {
@@ -1119,20 +1236,19 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             const int live=key_length(tile,history_end,tail_live);
             const auto* source=tile>=history_tiles ? causal_value+(head*causal_stride+pos-tail_start)*pv_width
                                                   : v+(head*cache_stride+pos)*pv_width;
-            load_pv_tile(source,live);
-            wait(v_space);
-            pack_pv_tile(live);
-            signal(v_ready);
+            stage_v(source,live,interior(tile,end_int),tile%PV_V_SLOTS,tile>0 && interior(tile-1,end_int),vg);
+            // Do not let DMAO overwrite the second half of the last FP16
+            // staging panel until DS has moved it completely to L1D.
+            if (pipeline && tile+1==PV_FIRST && interior(tile+1,end_int))
+                signal(cast_start);
         }
     } else if (role == 7) {
         for (int step=0; step<query_parts*tiles; ++step) {
-            wait(exp_done);
+            const bool integer=interior(step/query_parts,end_int);
+            if (!pipeline || !integer) wait(exp_done);
             const int live=key_length(step/query_parts,history_end,tail_live);
             for (int half=0;half<2;++half) {
-                wait(p_space);
-                shuffle_compact(score_buffer+(step%score_slots)*packed_pitch,live,
-                            p_l1w+half*half_prob_bytes,half);
-                signal(p_ready);
+                stage_p(step,live,half,p_l1w+((2*step+half)%prob_slots)*half_prob_bytes,integer);
             }
             signal(score_space);
         }

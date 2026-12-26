@@ -80,6 +80,13 @@ def make_compact_plan(maxima,masses,region_offsets,ranks):
 def calibration_resources(device):
     root=Path(__file__).resolve().parent
     lut=torch.frombuffer(bytearray((root/"exp-table.dat").read_bytes()),dtype=torch.float32).to(device)
+    if (root / "p800_pv_lut.hpp").is_file():
+        # Second table only for EW_FP16. The interleaved table has 512 even
+        # slots followed by 512 odd slots. Clamp overflow to trigger the guard.
+        t = torch.arange(1024, dtype=torch.float64) / 32.0 - 20.8125
+        alt = t.exp().clamp_max(65504.).half().view(512, 2).T.contiguous()
+        assert lut.numel() == 1024
+        lut = torch.cat((lut, alt.view(torch.float32).flatten().to(device)))
     return SdnnKernel("cohort_calibrate",root/"cohort_calibrate.xpubin"),lut
 
 
@@ -140,6 +147,18 @@ def token_major_indices(device):
     return (physical % 8192)*32 + physical // 8192
 
 
+@lru_cache(maxsize=32)
+def _immutable_indices(device, stream, ctx, nq, count, visible, columns):
+    # No page IDs or token values here. Reuse only shape-based indices and
+    # positions on the same device/stream. The compact plan needs no bank_bits.
+    selected = prefix_sample_indices(count)
+    known = selected if visible else sample_indices(ctx,nq).index_select(0,selected)
+    offsets = torch.arange(4,dtype=torch.int64)[:,None]*ctx
+    selector = (offsets+known[None,:]).flatten().to(device)
+    positions = (layout_indices(device)[0] % columns).float()+1. if columns else None
+    return selector,positions
+
+
 def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=False,compact_plan=False,relative_positions=False):
     device=q.device
     vector_buckets = USE_VECTOR_BUCKETS and compact_plan
@@ -164,15 +183,13 @@ def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=F
     native_index,offsets,ranks=layout_indices(device)
     shape=(_REGIONS,_REGION)
     bank_bits = None
-    if subgroup:
+    if subgroup and not compact_plan:
         bank_bits=torch.tensor([1 << i for i in range(_ROWS//_GROUP)],device=device,dtype=torch.int32)
     assert q.shape==(32,8192,128) and k.shape[:1]==(4,)
-    selected = prefix_sample_indices(sample_count)
-    if use_visible_prefix:
-        known = selected
-    else:
-        known = sample_indices(k.size(1),q.size(1)).index_select(0,selected)
-    selector=(torch.arange(4,dtype=torch.int64)[:,None]*k.size(1)+known[None,:]).flatten().to(device)
+    stream = torch.cuda.current_stream(device).cuda_stream
+    selector, positions = _immutable_indices(
+        device, stream, k.size(1), q.size(1), sample_count, use_visible_prefix,
+        (64 if relative_positions else 512) if with_positions else 0)
     use_token_major = not q.is_contiguous() and q.transpose(0,1).is_contiguous()
     gather_index = token_major_indices(device) if use_token_major else native_index
     context = k.size(1)
@@ -192,7 +209,6 @@ def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=F
         return value.transpose(0,1).flatten(0,1) if use_token_major else value.flatten(0,1)
 
     source_q=query_rows(q) if direct_query else query_rows(q).index_select(0,gather_index)
-    positions = (native_index % (64 if relative_positions else 512)).float() + 1. if with_positions else None
     source_s=qs.flatten().index_select(0,native_index)*160000.
     dense_ks=ks[...,None].expand(-1,-1,32).contiguous() if not sample_only else None
     sample_k=k.flatten(0,1).index_select(0,selector)
@@ -250,4 +266,3 @@ def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=F
 
     compute.calibrate = calibrate
     return compute, maxima, masses
-

@@ -1,0 +1,47 @@
+// Test EW-producer -> DMA and MAC consumers via the scalar cluster scratch.
+// No addresses in L1D/L1W/UniSRAM participate in the synchronization.
+#include "xpu/kernel/xtdk.h"
+#include <stdint.h>
+extern "C" __global__ void sm_link(_global_ptr_ int* out, _global_ptr_ unsigned long long* times, int count) {
+    __shared__ volatile unsigned table[64];
+    int role=core_id();
+    unsigned wraps=0;
+    __builtin_xpu_xsignal_mode_cfg(1);
+    __builtin_xpu_csr_set_sync_group(-1);
+    if (role==0) __builtin_xpu_uni_sram_cfg(1,1);
+    sync_cluster();
+    const auto start=get_clock64();
+    if (role==5) {
+        for (int i=0; i<count; ++i) {
+            if (i>=8) __builtin_xpu_xwait(13,0);
+            __builtin_xpu_xfence();
+            table[i&7]=i+31;
+            mfence_sm();
+            __builtin_xpu_xsignal(9,0);
+        }
+        for (int i=0; i<8; ++i) __builtin_xpu_xwait(13,0);
+            __builtin_xpu_xfence();
+    } else if(role==0) {
+        for (int i=0; i<count; ++i) {
+            __builtin_xpu_xwait(9,0);
+            __builtin_xpu_xfence();
+            unsigned x=table[i&7];
+            if(x!=i+31) wraps++;
+            table[16+(i&7)]=x*2;
+            mfence_sm();
+            __builtin_xpu_xsignal(10,0);
+        }
+    } else if(role==4) {
+        for (int i=0; i<count; ++i) {
+            __builtin_xpu_xwait(10,0);
+            __builtin_xpu_xfence();
+            unsigned x=table[16+(i&7)];
+            if(x!=2*(i+31)) wraps++;
+            __builtin_xpu_xsignal(13,0);
+        }
+    }
+    unsigned long long ticks=get_clock64()-start;
+    LM2GM(&ticks,times+cluster_id()*8+role,sizeof(ticks));
+    LM2GM(&wraps,out+cluster_id()*8+role,sizeof(wraps));
+    mfence_lm();
+}

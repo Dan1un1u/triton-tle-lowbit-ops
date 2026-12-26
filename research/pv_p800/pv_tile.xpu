@@ -1,0 +1,121 @@
+// K640 per-half consumer. One active control core per SDNN, no interaction
+// between clusters. Actual loads, layout, mm & mm_acc; no end-to-end claim.
+#include "xpu/kernel/xtdk.h"
+#include <stdint.h>
+#include "anchored_p800_compact_causal_key512_p800_history_640_depth3.hpp"
+
+namespace tile {
+using T = unsigned long long;
+constexpr int size = 64, stride = 160;
+constexpr int nelem = keys * size;
+constexpr int p = 0, pi = 96*1024, v = 256*1024, c = 640*1024;
+constexpr int q = 800*1024, k = 832*1024, dot = 960*1024;
+constexpr int outside = 1152*1024;
+constexpr int l1q=256*1024, l1k=320*1024;
+
+__device__ inline void pack(int addr, int slot, int m, int kind, int side) {
+    lock(shuffle_engine);
+    __builtin_xpu_ds_cfg(kind,0,0);
+    __builtin_xpu_ds_cfg(m,0,1);
+    __builtin_xpu_ds_cfg(keys,0,14);
+    __builtin_xpu_ds_cfg(m,0,13);
+    if(side==1) __builtin_xpu2_shuffle_coa(reinterpret_cast<void*>(slot),reinterpret_cast<void*>(addr),keys,1);
+    else __builtin_xpu2_shuffle_coa(reinterpret_cast<void*>(slot),reinterpret_cast<void*>(addr),keys,2);
+    unlock(shuffle_engine);
+    __builtin_xpu_xfence();
+}
+
+__device__ inline void encode(int src,int dst,float gain) {
+    int coeff;
+    __builtin_memcpy(&coeff,&gain,sizeof(coeff));
+    lock(store_engine);
+    __builtin_xpu_dma_cfg(4,1,coeff,0);
+    __builtin_xpu_dma_cfg(1,1,0,1);
+    __builtin_xpu_dma_cfg(0,0,0,2);
+    __builtin_xpu_dma_cfg(dst,src,128,3);
+    __builtin_xpu_dma_cfg(64,128,keys,4);
+    __builtin_xpu3_dma_run(0);
+    unlock(store_engine);
+    __builtin_xpu_xfence();
+}
+
+template<int instr>
+__device__ inline void mac(int out,int data,int weight,int m,int depth,int width,
+                           float scale,bool acc) {
+    lock(matrix_engine);
+    __builtin_xpu_mm_cfg_int(64,depth,m,0);
+    __builtin_xpu_mm_cfg_int(depth/(instr==5 ? 32:64),1,width,2);
+    if (instr!=5) __builtin_xpu_mm_cfg(0,scale,0,1);
+    auto* a=reinterpret_cast<void*>(data);
+    auto* b=reinterpret_cast<void*>(weight);
+    auto* x=reinterpret_cast<void*>(out);
+    if(acc) __builtin_xpu_mm_acc(x,a,b,instr);
+    else __builtin_xpu_mm(x,a,b,instr);
+    if (instr!=5) __builtin_xpu_mm_cfg(0,0.f,0,1);
+    unlock(matrix_engine);
+    __builtin_xpu_xfence();
+}
+}
+
+// mode 0/1 prepared FP16/INT8; 2 repack INT8; 3 SRAM casting + pack;
+// 4 also per-tile dequant multiply and mm_acc; 5 repack FP16;
+// 6 and 7 QK with and without fused scale/narrowing.
+extern "C" __global__ void pv_tile(
+    _global_ptr_ const int8_t* query, _global_ptr_ const int8_t* key,
+    _global_ptr_ const uint16_t* prob, _global_ptr_ const int8_t* code,
+    _global_ptr_ const uint16_t* val, _global_ptr_ const int8_t* vint,
+    _global_ptr_ float* out, _global_ptr_ int8_t* encoded, _global_ptr_ float* raw,
+    _global_ptr_ uint16_t* logits, _global_ptr_ unsigned long long* stat,
+    int mode, int repeat, float scale) {
+    using namespace tile;
+    if (core_id()!=0) return;
+    const int rank=cluster_id();
+    __builtin_xpu_uni_sram_cfg(1,1);
+    __builtin_xpu_xsignal_mode_cfg(1);
+    __builtin_xpu_csr_set_sync_group(-1);
+    const bool fp=mode==0||mode==5;
+    const bool scores=mode>=6;
+    if(scores){
+        dma_rect(load_engine,q,reinterpret_cast<uint64_t>(query+rank*size*width),width,size,4);
+        dma_rect(load_engine,k,reinterpret_cast<uint64_t>(key+rank*keys*width),width,keys,4);
+        __builtin_xpu_xfence();
+        pack_int8(l1q,q,size,2);
+        pack_int8(l1k,k,keys,1);
+        __builtin_xpu_xfence();
+    }else{
+        dma_rect(load_engine,p,reinterpret_cast<uint64_t>(prob+rank*nelem),size*2,keys,1);
+        dma_rect(load_engine,pi,reinterpret_cast<uint64_t>(code+rank*nelem),size,keys,4);
+        if (fp) dma_rect(load_engine,v,reinterpret_cast<uint64_t>(val+rank*keys*stride),stride*2,keys,1);
+        else dma_rect(load_engine,v,reinterpret_cast<uint64_t>(vint+rank*keys*stride),stride,keys,4);
+        __builtin_xpu_xfence();
+        pack(v,0,stride,fp?3:0,1);
+        pack(fp?p:pi,0,size,fp?3:0,2);
+    }
+    T clk[6]={0,0,0,0,0,0};
+    const auto began=get_clock64();
+    for(int i=0;i<repeat;++i){
+        T last=get_clock64();
+        if(mode==3||mode==4) encode(p,pi,scale);
+        auto next=get_clock64();
+        clk[0]+=next-last;
+        if(mode>=2 && mode<=5) pack(fp?p:pi,0,size,fp?3:0,2);
+        last=get_clock64();
+        clk[1]+=last-next;
+        if(mode==6) mac<44>(dot,l1k,l1q,keys,width,keys,1.f/160000.f,false);
+        else if(mode==7) mac<12>(dot,l1k,l1q,keys,width,keys,1.f,false);
+        else if(fp) mac<5>(c,0,0,129,keys,stride,0.f,i!=0);
+        else mac<12>(c,0,0,129,keys,stride,mode==4 ? 1.f/scale:1.f,i!=0);
+        clk[2]+=get_clock64()-last;
+    }
+    clk[3]=get_clock64()-began;
+    clk[4]=repeat;
+    if(mode==6) dma_rect(store_engine,reinterpret_cast<uint64_t>(logits+rank*nelem),dot,128,keys,1);
+    else if(mode==7) dma_rect(store_engine,reinterpret_cast<uint64_t>(raw+rank*nelem),dot,128,keys*2,0);
+    else{
+        dma_rect(store_engine,reinterpret_cast<uint64_t>(encoded+rank*nelem),pi,64,keys,4);
+        dma_rect(store_engine,reinterpret_cast<uint64_t>(out+rank*size*stride),c,128,stride*2,0);
+    }
+    __builtin_xpu_xfence();
+    LM2GM(clk,stat+rank*6,sizeof(clk));
+    mfence_lm();
+}

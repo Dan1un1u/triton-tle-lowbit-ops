@@ -1,3 +1,4 @@
+#include "p800_pv_config.hpp"
 #include "group_p800_compact_causal_key384.hpp"
 
 namespace {
@@ -196,6 +197,7 @@ __device__ inline void inspect_risky_tile(int source,int part) {
     __builtin_xpu_xfence();
 }
 
+#include "p800_pv_lut.hpp"
 constexpr int pv_width=160;
 constexpr int pv_bytes=keys*pv_width*sizeof(uint16_t);
 constexpr int pv_numerator_bytes=rows*pv_width*sizeof(float);
@@ -204,14 +206,14 @@ constexpr int pv_numerator=v_sram+pv_bytes;
 constexpr int output_scratch=pv_numerator+query_parts*pv_numerator_bytes;
 static_assert(output_scratch+pv_numerator_bytes<=1605632,"PV writeback scratch exceeds UniSRAM");
 constexpr Event k_operand_space=factor_acc_space;
-static_assert(pv_v_l1d+pv_bytes<=262144, "V layout exceeds L1D");
+static_assert(pv_v_l1d+PV_EARLY_V_SLOTS*pv_bytes<=768*1024, "V layout exceeds L1D");
 static_assert(pv_numerator+query_parts*pv_numerator_bytes<=1605632, "Output exceeds UniSRAM");
 constexpr int packed_bank=64;
 constexpr int packed_pitch=rows*keys*sizeof(uint16_t);
 constexpr int tile_mass_half=pv_numerator+query_parts*pv_numerator_bytes;
 constexpr int tile_mass_float=tile_mass_half+row_bytes;
 constexpr int packed_q_scale=negative_anchor;
-constexpr int output_dtype=2;
+constexpr int output_dtype=PV_SHORT ? 1 : 2;
 
 __device__ inline float fp16_pair(uint32_t half_bits) {
     const uint32_t packed=half_bits | (half_bits<<16);
@@ -236,8 +238,8 @@ __device__ inline void qk_compact(int dst,int k_slot,int part,int live) {
 
 
 constexpr int score_slots=3;
-constexpr int prob_slots=2;
-static_assert(p_l1w+prob_slots*prob_bytes<=262144,"P buffers exceed L1W");
+constexpr int prob_slots=PV_EARLY_P_SLOTS;
+static_assert(p_l1w+prob_slots*prob_bytes<=1280*1024,"P buffers exceed L1W");
 constexpr int mask_half=score_buffer+score_slots*packed_pitch;
 constexpr int half_panel=64*bank_bytes;
 constexpr int half_key=mask_half;
@@ -306,11 +308,15 @@ __device__ inline void compact_mask(int base,int stripe,int part) {
     __builtin_xpu_xfence();
 }
 
-__device__ inline void prob_compact(int dst,int ks,int part,const float* anchor,float rebase,int live) {
+__device__ __attribute__((always_inline)) inline void prob_compact(int dst,int ks,int part,const float* anchor,float rebase,int live) {
     for (int i=0;i<rows/packed_bank;++i) {
         const int offset=part*rows+i*packed_bank;
         const float bias=anchor[offset/packed_bank]+rebase;
+#if PV_SHORT
+        __builtin_xpu_ew_cfg(range_bits(-20.8125f+bias),5,range_bits(11.15625f+bias),14);
+#else
         __builtin_xpu_ew_cfg(bits(-72.f+bias),7,bits(55.875f+bias),14);
+#endif
         auto* const x=reinterpret_cast<void*>(dst+i*keys*bank_bytes);
         auto* const q=reinterpret_cast<void*>(packed_q_scale+offset*sizeof(uint16_t));
         __builtin_xpu_ewcoeff_cfg_vector(nullptr,nullptr,q,4);
@@ -330,6 +336,10 @@ __device__ inline void init_persistent_exp_table(_global_ptr_ const float* table
     lock(vector_engine);
     __builtin_xpu_ew_cfg(1,0,0,16);
     unlock(vector_engine);
+    if (PV_SHORT) {
+        pv_load_exp(table,persistent_table_input,persistent_table_pack);
+        return;
+    }
     dma_rect(load_engine,persistent_table_input,reinterpret_cast<uint64_t>(table),4096,1,0);
     __builtin_xpu_xfence();
     lock(shuffle_engine);
@@ -355,25 +365,25 @@ __device__ inline void load_pv_tile(_global_ptr_ const uint16_t* v,int live) {
     __builtin_xpu_xfence();
 }
 
-__device__ inline void pack_pv_tile(int live) {
+__device__ inline void pack_pv_tile(int live,int v_slot) {
     lock(shuffle_engine);
     __builtin_xpu_ds_cfg(3,0,0);
     __builtin_xpu_ds_cfg(pv_width,0,1);
     __builtin_xpu_ds_cfg(live,0,14);
     __builtin_xpu_ds_cfg(pv_width,0,13);
-    __builtin_xpu2_shuffle_coa(reinterpret_cast<void*>(pv_v_l1d),
+    __builtin_xpu2_shuffle_coa(reinterpret_cast<void*>(pv_v_l1d+v_slot*pv_bytes),
                               reinterpret_cast<void*>(v_sram),live,1);
     unlock(shuffle_engine);
     __builtin_xpu_xfence();
 }
 
-__device__ inline void multiply_pv_with_mass(int dst,bool accumulate,int live,int operand) {
+__device__ inline void multiply_pv_with_mass(int dst,bool accumulate,int live,int operand,int v_slot) {
     lock(matrix_engine);
     __builtin_xpu_mm_cfg_int(64,live,129,0);
     __builtin_xpu_mm_cfg_int(live/32,1,pv_width,2);
     for (int col=0;col<rows;col+=64) {
         auto* const c=reinterpret_cast<void*>(dst+col*pv_width*sizeof(float));
-        auto* const v=reinterpret_cast<void*>(pv_v_l1d);
+        auto* const v=reinterpret_cast<void*>(pv_v_l1d+v_slot*pv_bytes);
         auto* const p=reinterpret_cast<void*>(operand+col*live*sizeof(uint16_t));
         if(accumulate) __builtin_xpu_mm_acc(c,v,p,5);
         else __builtin_xpu_mm(c,v,p,5);
@@ -531,7 +541,7 @@ __device__ __attribute__((always_inline)) inline void run_banked_task(_global_pt
             bank_signal<Base>(17);
             bank_signal<Base>(16);
             bank_signal<Base>(7);
-            if(slot==0) bank_signal<Base>(13);
+            if(slot<PV_EARLY_V_SLOTS) bank_signal<Base>(13);
         }
         for (int worker=0;worker<3;++worker) bank_signal<Base>(prefetch_role);
         for (int part=0; part<query_parts; ++part) {
@@ -565,7 +575,7 @@ __device__ __attribute__((always_inline)) inline void run_banked_task(_global_pt
         for (int i=0; i<slots; ++i) {
             bank_wait<Base>(16);
             bank_wait<Base>(7);
-            if(i==0) bank_wait<Base>(13);
+            if(i<PV_EARLY_V_SLOTS) bank_wait<Base>(13);
         }
         return;
     }
@@ -606,7 +616,8 @@ __device__ __attribute__((always_inline)) inline void run_banked_task(_global_pt
             bank_wait<Base>(12);
             if (part == 0) bank_wait<Base>(14);
             multiply_pv_with_mass(pv_numerator+part*pv_numerator_bytes,step>=query_parts,
-                     step/query_parts<history_tiles?keys:tail_live,p_l1w+(step%prob_slots)*prob_bytes);
+                     step/query_parts<history_tiles?keys:tail_live,p_l1w+(step%prob_slots)*prob_bytes,
+                     (step/query_parts)%PV_EARLY_V_SLOTS);
             bank_signal<Base>(11);
             if (part == query_parts-1) bank_signal<Base>(13);
             if (step/query_parts+1==tiles) bank_signal<Base>(15);
@@ -623,7 +634,7 @@ __device__ __attribute__((always_inline)) inline void run_banked_task(_global_pt
         __builtin_xpu_ew_cfg(1,0,0,0);
         __builtin_xpu_ew_cfg(0,0,0,17);
         mixed_shape(packed_bank,keys);
-        start_lut_exp();
+        if (PV_SHORT) pv_start_exp(); else start_lut_exp();
         for (int step=0; step<query_parts*tiles; ++step) {
             bank_wait<Base>(9);
             const int part=step%query_parts;
@@ -633,7 +644,7 @@ __device__ __attribute__((always_inline)) inline void run_banked_task(_global_pt
             const bool causal_tile=tile>=history_tiles;
             if(causal_tile) {
                 mixed_shape(packed_bank,tail_live);
-                start_lut_exp();
+                if (PV_SHORT) pv_start_exp(); else start_lut_exp();
             }
             prob_compact(dst,ks,part,anchors,causal_tile?rebase:0.f,causal_tile?tail_live:keys);
             if(causal_tile) {
@@ -664,7 +675,7 @@ __device__ __attribute__((always_inline)) inline void run_banked_task(_global_pt
                 load_pv_tile(v+(head*cache_stride+pos)*pv_width,keys);
             }
             bank_wait<Base>(13);
-            pack_pv_tile(tile<history_tiles?keys:tail_live);
+            pack_pv_tile(tile<history_tiles?keys:tail_live,tile%PV_EARLY_V_SLOTS);
             bank_signal<Base>(14);
         }
     } else if (role == 7) {

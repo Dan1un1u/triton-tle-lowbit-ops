@@ -1,0 +1,179 @@
+"""Audit matched runs and export small, de-identified evidence.
+
+All comparisons use separate prepared directories. 内部 stock/candidate 是路由
+开关。任何不同 UUID 的数据不会合并成同卡 A/B。
+"""
+import argparse
+from collections import Counter
+from hashlib import sha256
+import json
+import math
+from pathlib import Path
+from random import Random
+from statistics import median, mean
+
+STEM="p800_history_640_depth3"
+SHORT="p800_critical_early_kv"
+FROZEN="9c173181dcf7bf0170a0f73b77e68204ceeb4c900d0cb25433ddefbd245aec55"
+METRICS=("prefill_s","decode_s","wall_s")
+LONG={"24576":96,"32768":96}
+EARLY={"8192":48,"16384":48}
+DOMAINS={"hotpot":192,"squad":96,"lookup":96}
+
+
+def read(path):
+    return json.loads(path.read_bytes())
+
+
+def ident(value):
+    return sha256(value.encode()).hexdigest()[:12]
+
+
+def verify_options(x):
+    assert x["completed"]
+    assert (x["input_tokens"],x["output_tokens"])==(32768,128)
+    assert x["effective_graph_mode"]=="FULL_DECODE_ONLY"
+    cfg=x["options"]
+    for name,want in dict(max_num_seqs=1,tensor_parallel_size=1,max_num_batched_tokens=8192,
+                          enable_chunked_prefill=True,enable_prefix_caching=False,enforce_eager=False).items():
+        assert cfg[name]==want,(name,cfg[name])
+    return ident(x["device_uuid"])
+
+
+def validate_history(record,sha):
+    assert record["long_mixed_launches"]==LONG
+    assert record["long_history_binaries"]==dict.fromkeys(LONG,STEM)
+    assert record["long_history_sha256"]==dict.fromkeys(LONG,sha)
+
+
+def percentile(values,q):
+    series=sorted(values)
+    x=q*(len(series)-1)
+    i=int(x)
+    return series[i]+(x-i)*(series[min(len(series)-1,i+1)]-series[i])
+
+
+def fixed(path):
+    (src,)=path.glob("results/*.json") if not (path/"device-route-verified-summary.json").exists() else [path/"results/split-decode-query-scales-fused.json"]
+    x=read(src)
+    board=verify_options(x)
+    custom=x["arm"]=="portable"
+    samples=x["samples"]
+    result=dict(board=board,version=x["vllm"],source=sha256(src.read_bytes()).hexdigest(),
+                request=x["input_sha256"],mode=x["effective_graph_mode"])
+    sha=FROZEN
+    if custom:
+        summary=read(path/"device-route-verified-summary.json")
+        if (path/"k640-build.json").exists():
+            sha=read(path/"k640-build.json")["binary"]
+        assert len(samples)==18 and Counter(i["projection_arm"] for i in samples)=={"stock":9,"candidate":9}
+        for row in samples:
+            validate_history(row,sha)
+            assert row["early_kv_launches"]==EARLY and row["persistent_event_launches"]==EARLY
+            assert row["audit"]["portable_prefill_dispatch"]["prefill_native_int8_qk"]==192
+        result.update(k640=sha,audited_rows=len(samples),launches_per_request=LONG,
+                      early_per_request=EARLY,internal_route="candidate")
+        for key,filename in (("early_sha",SHORT+".xpubin"),("loaded_sha","long_variant/"+STEM+".xpubin")):
+            if (path/filename).is_file():
+                result[key]=sha256((path/filename).read_bytes()).hexdigest()
+        if "loaded_sha" in result:
+            assert result.pop("loaded_sha")==sha
+        values=[r for r in samples if r["projection_arm"]=="candidate"]
+        truth=summary["medians_s"]["candidate"]
+    else:
+        assert len(samples)>=5
+        values=samples
+        truth=x["median"]
+    for r in samples:
+        assert r["output_token_sha256"]==x["output_sha256"]
+        a=r["audit"]
+        assert a["graph_replays"]==127 and a["frozen_output_steps"]==128 and not a.get("natural_sampling")
+        assert a["scheduled_items"] in ([8192]*4+[1]*127,[8192]*4+[1]*127+[0])
+    med={k:median(r[k] for r in values) for k in METRICS}
+    assert all(abs(med[k]-truth[k])<1.e-8 for k in METRICS)
+    result.update(n=len(values),medians=med,seconds=[[r[k] for k in METRICS] for r in values])
+    if custom:
+        result["repairs_median"]={ctx:median(s["prefill_repair_copy"]["windows"].get(ctx,0)
+                                            for s in values) for ctx in (*EARLY,*LONG)}
+    return result
+
+
+def quality(data):
+    assert Counter(a["domain"] for a in data)==DOMAINS
+    result={}
+    for domain,count in DOMAINS.items():
+        rows=[a for a in data if a["domain"]==domain]
+        metric="fields" if domain=="lookup" else "token_f1"
+        result[domain]=dict(exact=sum(int(a["score"]["correct"]) for a in rows),count=count,
+                            **{metric:mean(a["score"][metric] for a in rows)})
+    return dict(domain=result,equal_task=mean(t["exact"]/t["count"] for t in result.values()),
+                micro=mean(int(a["score"]["correct"]) for a in data),
+                no_eos=sum(a["score"]["response_tokens"]==128 for a in data))
+
+
+def natural(src):
+    x=read(src)
+    board=verify_options(x)
+    assert x["natural"] and not x.get("captured")
+    s=x["samples"]
+    assert len(s)==384 and len(set(r["input_hash"] for r in s))==384
+    assert all(r["graph_replays"]==127 for r in s)
+    assert all((r["shard"],r["index"])==divmod(i,64) for i,r in enumerate(s))
+    result=dict(board=board,version=x["vllm"],source=sha256(src.read_bytes()).hexdigest(),n=len(s),
+                mode=x["effective_graph_mode"],quality=quality(s))
+    if x["arm"]=="portable":
+        sha=s[0]["long_history_sha256"]["32768"]
+        for row in s:
+            validate_history(row,sha)
+            assert row["qk_calls"]==192
+        result["k640"]=sha
+    result["medians"]={k:median(r[k] for r in s) for k in METRICS}
+    result["means"]={k:mean(r[k] for r in s) for k in METRICS}
+    result["p95"]={k:percentile((r[k] for r in s),.95) for k in METRICS}
+    return result,s
+
+
+def delta(base,trial,seed=800,rounds=5000):
+    # Resample matched item deltas within each domain. Distinct requests are
+    # the observational units. This does not account for temporal drift.
+    rng=Random(seed)
+    assert [r["input_hash"] for r in base]==[r["input_hash"] for r in trial]
+    signs={k:[] for k in DOMAINS}
+    for u,v in zip(base,trial):
+        assert u["domain"]==v["domain"]
+        signs[u["domain"]].append(int(v["score"]["correct"])-int(u["score"]["correct"]))
+    speed={k:sum(r[k] for r in base)/sum(r[k] for r in trial) for k in METRICS}
+    def boot():
+        return sum(sum(rng.choices(vals,k=len(vals)))/len(vals) for vals in signs.values())/3.
+    z=[boot() for _ in range(rounds)]
+    return dict(equal_task_change=mean(mean(s) for s in signs.values()),
+                paired_ci95=[percentile(z,.025),percentile(z,.975)],
+                wins=sum(t.count(1) for t in signs.values()),losses=sum(t.count(-1) for t in signs.values()),
+                speed_ratio_of_sums=speed,
+                exact_sequences=sum(a["output_sha256"]==b["output_sha256"] for a,b in zip(base,trial)))
+
+
+def assemble(kind,specs):
+    paths={k:Path(v) for k,v in (p.split("=",1) for p in specs)}
+    if kind=="fixed":
+        rows={k:fixed(root) for k,root in paths.items()}
+        assert len({v["request"] for v in rows.values()})==1
+        extra={}
+    else:
+        trials={k:natural(src) for k,src in paths.items()}
+        rows={k:a[0] for k,a in trials.items()}
+        extra={f"{k}_vs_{b}":delta(d[1],a[1]) for b,d in trials.items()
+               for k,a in trials.items() if b in ("w8a8","bf16","frozen") and k!=b}
+    assert len({row["board"] for row in rows.values()})==1
+    return dict(kind=kind,columns=METRICS,runs=rows,paired=extra)
+
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("kind",choices=("fixed","natural"))
+    p.add_argument("output",type=Path)
+    p.add_argument("specs",nargs="+")
+    args=p.parse_args()
+    report=assemble(args.kind,args.specs)
+    print({k:v["medians"] for k,v in report["runs"].items()})
+    args.output.write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")

@@ -5,6 +5,13 @@ import math
 import torch
 
 def compare_compact(state):
+    from pv_features import HALF_LUT, MODE, SHORT_LUT
+    from pv_rounding import fast_weights
+    if MODE and state["k"].shape[1] in (24576,32768):
+        from pv_mixed_reference import mixed_reference
+        return mixed_reference(state)
+    if MODE not in (0,3):
+        raise ValueError("select a supported numerical contract before running acceptance")
     q, k, v = (state[name] for name in ("q", "k", "v"))
     qs, ks = state["qs"], state["ks"]
     output, repair_plan = state["output"], state["repair_plan"]
@@ -13,6 +20,7 @@ def compare_compact(state):
     keys = k.size(1)
     prefix = keys-n
     key_tile = state.get("key_tile", 384)
+    use_half = HALF_LUT if keys>16384 else SHORT_LUT
     # Physical before-sort order is [512-token window, KV head, 64-token
     # segment, Q head in KV head, token in segment].
     center,inverse=shift_ref
@@ -37,14 +45,18 @@ def compare_compact(state):
             raw=q[head,lo:hi].float()@kk
             live=columns[None,:] <= (prefix+query_pos[:,None])
             selected_rows=torch.tensor([(head,i//128) in expected_windows.get(lo,set()) for i in range(512)])
-            scores=(raw/160000.).half().float()
-            scores.mul_(ks[kv,None,:].half().float())
-            scores.mul_((qs[head,lo:hi,None]*160000.).half().float())
-            scores.sub_(anchors_compact[lo:hi,head,None])
             boundary=(prefix+(query_pos//64)*64)//key_tile*key_tile
             causal=(columns[None,:]>=boundary[:,None])
-            scores.sub_(causal*math.log(gain)).masked_fill_(~live,-torch.inf)
-            p=scores.exp().half().float()
+            if use_half:
+                p=fast_weights(raw, qs[head,lo:hi,None], ks[kv,None,:],
+                               anchors_compact[lo:hi,head,None], causal, math.log(gain), live)
+            else:
+                scores=(raw/160000.).half().float()
+                scores.mul_(ks[kv,None,:].half().float())
+                scores.mul_((qs[head,lo:hi,None]*160000.).half().float())
+                scores.sub_(anchors_compact[lo:hi,head,None])
+                scores.sub_(causal*math.log(gain)).masked_fill_(~live,-torch.inf)
+                p=scores.exp().half().float()
             p.mul_(torch.where(causal,gain,1.))
             ref=(p@vv)*p.sum(1,keepdim=True).clamp_min(1.e-20).reciprocal()
             if bool(selected_rows.any()):
@@ -65,7 +77,7 @@ def compare_compact(state):
         if (head+1)%8==0:
             print("SAME_COMPACT_REFERENCE_HEADS",head+1,flush=True)
     headwise=[math.sqrt(e/s) for e,s in zip(loss,amplitudes)]
-    return dict(l2=math.sqrt(sum(loss)/sum(amplitudes)),max_head_l2=max(headwise),
+    return dict(contract="ew16_interp_fp16pv" if use_half else "ew16_32_fp16pv", l2=math.sqrt(sum(loss)/sum(amplitudes)),max_head_l2=max(headwise),
                 head_l2=headwise,checked_values=out.numel())
 
 

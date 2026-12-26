@@ -1,0 +1,102 @@
+"""Prepare a natural, single-board P800 evaluation from a *copy* of the replay driver.
+
+The graph, workers, model, policy setters and per-request binary/dispatch checks
+are the handoff's. Only the experiment loop, input source and sampler audit change.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+
+
+def modify(source, old, new):
+    if source.count(old) != 1:
+        raise ValueError(f"driver drift: {old!r}")
+    return source.replace(old, new)
+
+
+def generate(work, arm, ref, shards, limit):
+    portable = arm == "portable"
+    root = work if portable else work / "natural_official"
+    if not portable:
+        # The official replay wrapper always overwrites tokens. The existing
+        # project audit class additionally supports disabling this operation.
+        root.mkdir(exist_ok=True)
+        for name in ("p800_official_benchmark.py", "p800_portable_progress.py"):
+            shutil.copy2(work / name, root)
+        src = (work / "official/timeline_worker.py").read_text()
+        src = modify(src, "class OfficialTimelineWorker(TimelineMixin, AuditWorker):\n    pass",
+                     """class OfficialTimelineWorker(TimelineMixin, AuditWorker):
+    def set_p800_natural_sampling(self, enabled):
+        self._p800_natural_sampling = bool(enabled)
+        return self.rank""")
+        (root / "timeline_worker.py").write_text(src)
+    for name in ("stage_eval.py", "stage_qa.py", "recall.py"):
+        shutil.copy2(ref / name, root / ("stage_lookup.py" if name == "recall.py" else name))
+    shutil.copy2(Path(__file__).with_name("natural_run.py"), root)
+    pairs = json.loads((ref / "stage_pairs.json").read_text())
+    expected = [p["values"]["bf16"]["input_hash"] for p in pairs]
+    assert len(expected) == len(set(expected)) == 384
+    trace_layers = [int(n) for n in os.getenv("PV_CAPTURE", "").split(",") if n]
+    if trace_layers:
+        assert portable and all(0 <= t < 192 for t in trace_layers)
+        assert not (work/"live-tensors").exists()
+    (root / "stage_plan.json").write_text(json.dumps(dict(shards=shards,limit=limit,inputs=expected,capture=trace_layers)))
+    if portable:
+        source = (work / "model_timeline.py").read_text()
+        pos = source.index('        report["warmup"] = [projection_sample("stock", 0')
+        # Repair metadata is generated only when there are flagged rows.
+        source = modify(source[:pos], "assert bool(meta_calls) == pack_meta[name],",
+                        "assert meta_calls == (sum(repair_calls.values()) if pack_meta[name] else 0),")
+        source += '''
+        from natural_run import run
+        # Preserve the staged stock -> projection -> paired-gate warm-up.
+        # Cold candidate dispatch may allocate first-use workspace during
+        # the fused first layer. No scored row uses a stock route.
+        def ask(p, index):
+            nonlocal prompt
+            prompt = p
+            if index == -4:
+                return projection_sample("stock", 0, trace=True, projection_mode="stock",
+                                         paired_gate_mode="stock")
+            if index == -3:
+                return projection_sample("stock", 1, trace=True, paired_gate_mode="stock")
+            if index == -2:
+                return projection_sample("stock", 2)
+            return projection_sample("candidate", max(0,index))
+        run(engine, args, rpc, report, prompt, ask)
+'''
+    else:
+        source = (work / "official/model_timeline_official.py").read_text()
+        pos = source.index("    for group,rounds in ")
+        source = source[:pos] + '''
+    from natural_run import run
+    def ask(p, index):
+        assert rpc(engine, "prepare_timeline", False) == [0]
+        row = sample_request(engine, p, sampler, index)
+        (events,) = rpc(engine, "read_timeline")
+        assert len(events) == 131
+        return row
+    run(engine, args, rpc, report, prompt, ask)
+'''
+    source += '\nif __name__ == "__main__":\n    main()\n'
+    # Empty token queue. A forced-token regression fails on the first token.
+    source = modify(source, 'rpc(engine, "install_native_audit", fixed)',
+                    'rpc(engine, "install_native_audit", [])')
+    # The performance-only replay enforces a minimum of 128, which masks
+    # EOS logits in this vLLM build. T150 generates 128 with ignore_eos only.
+    source = modify(source, "min_tokens=OUTPUT_TOKENS, ignore_eos=True", "ignore_eos=True")
+    compile(source, "natural_model.py", "exec")
+    (root / "natural_model.py").write_text(source)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("work", type=Path)
+    p.add_argument("arm", choices=("bf16", "w8a8", "portable"))
+    p.add_argument("reference", type=Path)
+    p.add_argument("shards")
+    p.add_argument("limit", type=int)
+    a = p.parse_args()
+    generate(a.work, a.arm, a.reference, [int(x) for x in a.shards.split(",")], a.limit)
