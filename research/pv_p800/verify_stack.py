@@ -57,11 +57,17 @@ def evaluate(args):
     import pv_features as cfg
 
     torch.set_num_threads(args.threads)
-    output=Path(f"stack-{args.rank}-of-{args.workers}.json")
+    series=args.series
+    if series and (not series.replace("_","").isalnum() or len(series)>40):
+        raise ValueError("Use a short alphanumeric series name")
+    prefix=series+"-" if series else ""
+    output=Path(f"{prefix}stack-{args.rank}-of-{args.workers}.json")
     res=dict(rank=args.rank,workers=args.workers,first=args.first,last=args.last,
         k640=digest(Path("long_variant/p800_history_640_depth3.xpubin")),
         early=digest(Path("p800_critical_early_kv.xpubin")),
         plan=digest(Path("p800_pv_config.hpp")), rows={})
+    if series:
+        res["series"]=series
     if output.exists():
         record=json.loads(output.read_bytes())
         assert {**record,"rows":{}}==res
@@ -132,6 +138,7 @@ def merge(files,output):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--input",type=Path,default=Path("live-tensors"))
+    p.add_argument("--series",default="",help="separate non-scoring input family for resume and merge")
     p.add_argument("--workers",type=int,default=4)
     p.add_argument("--rank",type=int,default=0)
     p.add_argument("--threads",type=int,default=6)

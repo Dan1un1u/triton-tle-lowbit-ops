@@ -58,6 +58,9 @@ def run(engine, args, rpc, report, warmup, ask):
             print("TRACE_CAPTURED",report["probe"],flush=True)
         assert len(row.pop("natural_token_ids")) == 128
         report["warmup"].append({"wall_s": row["wall_s"]})
+    if plan.get("qa_check"):
+        from qa_check import capture
+        return capture(engine,args,rpc,report,ask,cases(args.tokenizer))
     if plan.get("domains"):
         import domain_capture
         return domain_capture.run(engine,args,rpc,report,ask,plan["domains"],plan["capture"])

@@ -150,6 +150,7 @@ def natural(src):
     x=read(src)
     board=verify_options(x)
     assert not x.get("switchback"), "Diagnostic crossover, not an independent benchmark"
+    assert not x.get("untimed_qa_check"), "QA tensor capture cannot be timed"
     assert not x.get("untimed_pv_shadow"), "Extra full-layer launches, not a timing arm"
     assert x["natural"] and not x.get("captured") and not x.get("probe")
     s=x["samples"]

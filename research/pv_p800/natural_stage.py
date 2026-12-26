@@ -39,7 +39,14 @@ def generate(work, arm, ref, shards, limit):
     expected = [p["values"]["bf16"]["input_hash"] for p in pairs]
     assert len(expected) == len(set(expected)) == 384
     trace_layers = [int(n) for n in os.getenv("PV_CAPTURE", "").split(",") if n]
+    qa_check=os.getenv("PV_QA_CHECK","0")=="1"
     domains=[k for k in os.getenv("PV_DOMAINS","").split(",") if k]
+    if qa_check:
+        assert portable and not domains and not trace_layers and not os.getenv("PV_DRIFT")
+        assert shards==[0] and limit==64
+        assert not os.getenv("PV_SHADOW") and not os.getenv("PV_CROSSOVER")
+        assert not (work/"live-tensors").exists()
+        shutil.copy2(Path(__file__).with_name("qa_check.py"),root)
     if domains:
         assert trace_layers and portable and not os.getenv("PV_DRIFT")
         shutil.copy2(Path(__file__).with_name("domain_capture.py"),root)
@@ -65,7 +72,7 @@ def generate(work, arm, ref, shards, limit):
     if trace_layers:
         assert portable and all(0 <= t < 192 for t in trace_layers)
         assert not (work/"live-tensors").exists()
-    (root / "stage_plan.json").write_text(json.dumps(dict(shards=shards,limit=limit,inputs=expected,capture=trace_layers,drift=drift,domains=domains,shadow=shadow,switch=switch,factorial=factorial)))
+    (root / "stage_plan.json").write_text(json.dumps(dict(shards=shards,limit=limit,inputs=expected,capture=trace_layers,drift=drift,domains=domains,shadow=shadow,switch=switch,factorial=factorial,qa_check=qa_check)))
     if portable:
         source = (work / "model_timeline.py").read_text()
         pos = source.index('        report["warmup"] = [projection_sample("stock", 0')

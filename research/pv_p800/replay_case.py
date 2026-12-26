@@ -102,7 +102,7 @@ def run(root,name,action,revision,flags,official_repeats):
     arm=name if official else "portable"
     basic=name in {"frozen","aa","bf16","w8a8"}
     env=os.environ.copy()
-    for k in ("PV_CROSSOVER","PV_SHADOW","PV_CAPTURE","PV_DOMAINS","PV_DRIFT","P800_MOE_SCALE_AUDIT","PV_TOOLROOT"):
+    for k in ("PV_QA_CHECK","PV_CROSSOVER","PV_SHADOW","PV_CAPTURE","PV_DOMAINS","PV_DRIFT","P800_MOE_SCALE_AUDIT","PV_TOOLROOT"):
         env.pop(k,None)
     env.setdefault("P800_TIMEOUT_SECONDS","14400")
     def cmd(*args,**extra):
@@ -168,6 +168,20 @@ def run(root,name,action,revision,flags,official_repeats):
         assert formal["board"]==ident(env["P800_UUID"])
         write(proof,result)
         print("FIXED",formal["medians"],flush=True)
+    if action=="spot":
+        # Independent untimed sample. Keep raw evaluation tensors on the
+        # private host and never include them in the calibration datasets.
+        assert name in ("safe","fusion","fusion0") and flags
+        assert not proof.exists() and not list((trial/"results").glob("*.json"))
+        from prepare_cases import check as check_dataset
+        check_dataset(Path(env["PV_CASES"]))
+        cmd("bash",bench/"tail.sh","timing",trial)
+        tail=check(trial,require_model=False)
+        cmd("bash",HERE/"natural.sh",trial,"portable","spot","0","64",PV_QA_CHECK="1")
+        from qa_summary import validate
+        validate(trial/"results"/"spot.json",tail["binary"],tail["board"])
+        write(root/"untimed.json",tail)
+        return
     data=json.loads(proof.read_bytes())
     formal=data["formal"]
     assert formal["board"]==ident(env["P800_UUID"])
@@ -242,7 +256,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("name",choices=PLANS)
     p.add_argument("root",type=Path)
-    p.add_argument("action",choices=("describe","prepare","fixed","boundary","natural","capture","stack","shadow","crossover","factorial","waves","profile","all"))
+    p.add_argument("action",choices=("describe","prepare","fixed","boundary","natural","capture","stack","shadow","crossover","factorial","waves","profile","spot","all"))
     p.add_argument("--current",action="store_true",help="Substitute this checkout's committed research HEAD for a candidate. No uncommitted files.")
     p.add_argument("--official-repeats",type=int,choices=(5,9),default=5)
     a=p.parse_args()
@@ -251,6 +265,8 @@ def main():
         assert flags and not git(REPO,"status","--porcelain")
         rev=git(REPO,"rev-parse","HEAD")
     assert git(REPO,"rev-parse",rev+"^{commit}")==rev
+    if a.action=="spot" and a.name not in {"safe","fusion","fusion0"}:
+        raise SystemExit("Use spot with safe, fusion or fusion0")
     if a.action=="describe":
         print(json.dumps(dict(case=a.name,revision=rev,flags=flags),indent=2))
         return
