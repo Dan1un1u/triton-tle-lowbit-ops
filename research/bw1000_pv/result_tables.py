@@ -151,6 +151,17 @@ def generate(root, release="b74g", level="all"):
             f"[自然生成摘要](evidence/{label}-summary.json) · [逐题记录](evidence/{label}-pairs.json) · [派发回执](evidence/{label}-receipt.json)"
         )
     if level == "all":
+        arms = v["replication"]["arms"]
+        parts.append("## 两张卡上的生成一致性")
+        parts.append(
+            table(
+                ["相同配置跨卡", "128 个输出 token 全同 /384", "由对变错", "由错变对"],
+                [
+                    [name, arms[k]["matching_128_tokens"], arms[k]["hit_to_miss"], arms[k]["miss_to_hit"]]
+                    for k, name in ARMS.items()
+                ],
+            )
+        )
         parts.append(
             "两组使用同一批题，按组分别报告。pp 表示百分点。按任务和分片在组内配对重抽样 20,000 次。区间只描述题目差异，不能证明模型质量统计等效。"
         )
@@ -161,6 +172,53 @@ def generate(root, release="b74g", level="all"):
             "就绪边界已经准备好输入。完整边界计入定标、KV 写页、重排、恢复和回退。正式对照为 FP16 尾块。整模使用 BF16 接口。",
         ]
     )
+    if level == "all" and (root / (release + "-span-receipt.json")).is_file():
+        import tail_span as span
+
+        path = lambda k: root / (release + "-" + k + ".json")
+        measured = span.analyze(
+            {k: path("span-" + k) for k in span.CASES},
+            read(path("span-receipt")),
+            read(path("capture")),
+            read(path("receipt")),
+        )
+        assert measured == read(path("span-summary"))
+        parts.append("### 额外核对 48 层，32K 尾块 FP16 完整边界")
+        parts.append(
+            "每层每个请求各取 11 轮图计时的中位数，算术平均以 ms 计。层之间相关，以下 144 个输入不计作新的下游评测题。"
+        )
+
+        def line(label, g):
+            m = g["full"]
+            return [
+                label,
+                *[f"{m[k + '_ms']:.3f}" for k in ("vendor", "frozen", "candidate")],
+                f"{m['vs_vendor']:.3f}×",
+                f"{m['slowest_vs_vendor']:.3f}×",
+                f"{m['n_faster']}/{g['n']}",
+                f"{g['same_l2']['maximum']:.4%}",
+                f"{g['pv_only_l2']['maximum']:.4%}",
+            ]
+
+        parts.append(
+            table(
+                [
+                    "输入",
+                    "厂商",
+                    "冻结",
+                    "候选",
+                    "对厂商",
+                    "最小加速",
+                    "快于冻结",
+                    "最大同合同 L2",
+                    "最大 PV 偏差",
+                ],
+                [*[line(k, measured["groups"][k]) for k in span.CASES], line("合计", measured["combined"])],
+            )
+        )
+        parts.append(
+            f"[就绪与完整边界](evidence/{release}-span-summary.json) · [来源](evidence/{release}-span-receipt.json)"
+        )
     if level != "pair":
         parts.extend(
             [
