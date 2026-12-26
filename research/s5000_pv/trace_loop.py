@@ -11,7 +11,7 @@ from runtime import Workspace
 from trial import check_build, diff
 
 
-def report_ticks(raw, joint):
+def report_ticks(raw, joint, closed=False):
     active=raw.cpu().view(-1,16)
     active=active[active[:,11]>0]
     totals=active.double().sum(0)
@@ -21,6 +21,16 @@ def report_ticks(raw, joint):
         times["qk_vwait_pv_joinqk"]=times.pop("join_qk")
         for k in ("qk_issue","wait_value","pv_issue"):
             del times[k]
+    if closed:
+        times["softmax_and_rebase"]=times.pop("softmax")
+        times["release_v"]=times.pop("join_pv_release")
+        times["between_release_and_pack"]=times.pop("rebase")
+        if joint:
+            times["qk_vwait_pv_drain_both"]=times.pop("qk_vwait_pv_joinqk")
+        else:
+            times["qk_including_drain"]=times.pop("qk_issue")
+            times["pv_including_drain"]=times.pop("pv_issue")
+            times["after_pv"]=times.pop("join_qk")
     return dict(ticks_per_page=times,warps=len(active))
 
 
@@ -53,7 +63,7 @@ def main():
         entry=stats[name]=parts(history)[2]
         entry["sha256"]=[hb["candidate.so"],tb["candidate.so"]]
         if suffix:
-            entry.update(report_ticks(ticks,suffix=="-jointclock"))
+            entry.update(report_ticks(ticks,suffix=="-jointclock","join" in name.split("-")))
             entry["l2_vs_plain"]=diff(out,reference)
             assert entry["l2_vs_plain"]<1.e-4
         else:

@@ -1,0 +1,38 @@
+{
+  "gpu": "7",
+  "hashes": [
+    "8ee304ed99fc7275a3e9efd65a9b4b3e5b0295ab191f84d19a92f68be428ecb7",
+    "c335d78d3e9b48996470dd1df2f1eeefb8cfe6ab3e9d6883cce28c9c027aa727"
+  ],
+  "history": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-epi-g1x0",
+  "rows": [
+    {
+      "layer": 23,
+      "ctx": 16384,
+      "errors": [],
+      "reference": "2cb7f46da2b9a7385647d2f671c1bee289f4cc347246ba30a581461dec47f01c",
+      "checked": 1344
+    },
+    {
+      "layer": 23,
+      "ctx": 24576,
+      "errors": [],
+      "reference": "e0fd2ad40c85e6c57d7431da860085fef628e6ad1ecfeba59dc3b125f3e1b9f4",
+      "checked": 1344
+    },
+    {
+      "layer": 0,
+      "ctx": 32768,
+      "errors": [],
+      "reference": "7ecc136d0541b729f3c4ea342f9b429b5ecdc6d9b1cf35fd95aa3d5ce83b35d0",
+      "checked": 1344
+    },
+    {
+      "layer": 47,
+      "ctx": 32768,
+      "errors": [],
+      "reference": "27ccaba089e9b67a839bd5ed533c8418b952ec2f08dd29f2ed8e566ea297b859",
+      "checked": 1344
+    }
+  ]
+}

@@ -15,7 +15,7 @@ from vllm_musa.v1.attention.backends.fa_utils import (
 )
 
 
-def one(directory, case, layer, ctx, repeats, save=None):
+def one(directory, case, layer, ctx, repeats, save=None, projected=False, guard=None):
     q,k,v,pt,lengths,offsets,ctx,scale = data = read(ctx,layer)
     dev = q.codes.device
     slot = torch.arange(ctx-8192,ctx,device=dev,dtype=torch.long)
@@ -27,6 +27,9 @@ def one(directory, case, layer, ctx, repeats, save=None):
     fk,fv = [(x.codes.float()*x.scales[...,None]).half().contiguous() for x in (k,v)]
     k0,v0 = [(x.codes.float()*x.scales[...,None]).contiguous().flatten(0,1).index_select(0,slot).bfloat16()
              for x in (k,v)]
+    if projected:
+        from projected import prepare
+        q0,k0,v0,fk,fv,fused=prepare(data)(layer)
     fq = q0.half()
     k16,v16=k0.half(),v0.half()
     ones=torch.ones(1,device=dev)
@@ -63,6 +66,16 @@ def one(directory, case, layer, ctx, repeats, save=None):
         return ws.run(low)
 
     ops = dict(mate_fp16=vendor, frozen=original, candidate=quantized)
+    if guard:
+        import fp_seal
+        from float_path import FloatWorkspace
+        proof=fp_seal.verify(guard)
+        control=FloatWorkspace(data,*(p/"candidate.so" for p in fp_seal.paths(guard,proof)))
+        flot=torch.empty_like(base)
+        def matched():
+            control.q=encode()
+            return control.run(flot)
+        ops["matched"]=matched
     for op in ops.values():
         expected=op().clone()
         g,z=capture_graph(torch.musa,op)
@@ -73,10 +86,51 @@ def one(directory, case, layer, ctx, repeats, save=None):
     assert torch.equal(fv.flatten(0,1).index_select(0,slot),v16)
     times=time_graphs(ops,repeats,5)
     med=times["median_ms"]
+    # Separate outputs, never read a buffer after a different arm has overwritten it.
+    original()
+    quantized()
+    if guard:
+        matched()
+    extra={}
+    if projected:
+        a,b,c=[torch.empty_like(base) for _ in range(3)]
+        def production():
+            ws.q=fused()
+            return ws.run(a)
+        def archive():
+            assert native.prefill_paged_attention(fused(),k,v,pt,lengths,offsets,b,ctx,scale)
+            return b
+        def matched_raw():
+            control.q=fused()
+            return control.run(c)
+        prod=dict(frozen=archive,candidate=production)
+        if guard:
+            prod["matched"]=matched_raw
+        for op in prod.values():
+            expected=op().clone()
+            g,z=capture_graph(torch.musa,op)
+            z.fill_(float("nan"))
+            g.replay()
+            assert torch.equal(z,expected) and torch.isfinite(z).all()
+        extra["from_projection"]=dict(writer_bit_exact=True,**time_graphs(prod,repeats,5),
+                                      algo_l2=diff(a,b))
+        if guard:
+            extra["from_projection"]["matched_l2"]=diff(c,b)
+            extra["from_projection"]["vs_matched_l2"]=diff(a,c)
+        print("from raw projection",extra["from_projection"]["median_ms"])
+    if guard:
+        extra.update(matched_l2=diff(flot,base),vs_matched_l2=diff(low,flot))
     if save is not None:
         save.mkdir(exist_ok=True,parents=True)
         torch.save(low.cpu(),save/(case["variant"]+".pt"))
-    record=dict(context=ctx,layer=layer,**times,algo_l2=diff(low,base),
+        if projected:
+            torch.save({key:x.cpu().clone() for key,x in zip(("q","k","v"),(q0,k0,v0))},save/"post.pt")
+            raw=save/"writer"
+            raw.mkdir(exist_ok=True)
+            torch.save(a.cpu(),raw/(case["variant"]+".pt"))
+            if guard:
+                torch.save(c.cpu(),raw/(proof["variant"]+".pt"))
+    record=dict(context=ctx,layer=layer,**times,**extra,algo_l2=diff(low,base),
                 speedup_vendor=med["mate_fp16"]/med["candidate"],
                 speedup_frozen=med["frozen"]/med["candidate"])
     print(ctx,layer,med,"speedup",record["speedup_vendor"],"algo",record["algo_l2"])
@@ -90,15 +144,26 @@ if __name__=="__main__":
     p.add_argument("--repeats",type=int,default=31)
     p.add_argument("--save",type=Path)
     p.add_argument("--all",action="store_true")
+    p.add_argument("--projected",action="store_true")
+    p.add_argument("--guard",type=Path)
+    p.add_argument("--layer",type=int,default=47)
     a=p.parse_args()
     report=verify(a.directory)
     results=dict(gpu=os.environ["PV_GPU"],proof=report,measurements=[],
                  inputs="reconstructed post-RoPE 8192 QKV/dequantized history",
                  includes="QKV coding, KV stores, calibration, staging, history/FP16 guard, output")
-    tasks = [(47,32768)]
-    if a.all:
+    if a.guard:
+        import fp_seal
+        results["guard"]=fp_seal.verify(a.guard)
+    if a.projected:
+        results["inputs"]="actual post-RoPE from unrounded model projection, official QK norm and RoPE"
+        results["from_projection"]="separate arms from raw model QKV, fused writer checked against vLLM"
+    tasks = [(a.layer,32768)]
+    if a.all and a.projected:
+        tasks.extend([(26,16384),(26,24576),(26,32768)])
+    elif a.all:
         tasks.extend([(23,16384),(23,24576),(23,32768),(0,32768)])
     for layer,ctx in tasks:
         results["measurements"].append(one(a.directory,report,layer,ctx,a.repeats,
-                                           a.save if (layer,ctx)==(47,32768) else None))
+                                           a.save if (layer,ctx)==(a.layer,32768) else None,a.projected,a.guard))
         a.out.write_text(json.dumps(results,indent=2,allow_nan=False))

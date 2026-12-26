@@ -26,6 +26,23 @@ def inject(s, joint=False):
         "#if defined(FLAGOS_KEEP_K_UNTIL_P_WRITTEN)",
         "    };",
     )
+    if "#if defined(FLAGOS_EXPLICIT_PV_WAIT)" not in advance:
+        # The joined schedule retires both MMA submissions before Softmax.
+        wait="      mate::warpsquad_wait<0>();"
+        assert advance.count(wait)==1 and advance.count("mate::warpsquad_commit_batch();")==2
+        markers=list(markers)
+        markers[4]=wait
+        markers[7]="      pipeline_v.consumer_release(smem_pipe_v_read);"
+        if not joint:
+            # Diagnostic: serialize QK; enclose the PV issue and its wait in
+            # one region. Never insert a clock between commit and wait.
+            advance=advance.replace(markers[2],wait+"\n"+markers[2])
+            markers[4]="      // diagnostic pv retired"
+            pos=advance.index(wait,advance.index(markers[3]))+len(wait)
+            advance=advance[:pos]+"\n"+markers[4]+advance[pos:]
+        else:
+            advance=advance.replace(wait,"      // paired drain\n"+wait)
+            markers[4]="      // paired drain"
     for i, marker in enumerate(markers):
         if advance.count(marker) != 1:
             raise RuntimeError(marker)

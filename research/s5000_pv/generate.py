@@ -97,8 +97,12 @@ def generate(work, name):
         elif flag in ("joint","join","separate","joinv","waitq"):
             from tce import schedule
             s=schedule(s,flag)
+        elif flag in ("d0","d2","d3","d4","d5"):
+            assert kind=="u8" and "anchor" in flags and "pack4" in flags and "join" in flags
+            from integer import bidirectional
+            s,sm=bidirectional(s,sm,flag)
         elif flag in ("fold","movev","reuse","pairks","burstks","steady","binary","guard"):
-            assert "wide" in flags and set(flags)&{"join","joint","joinv","waitq","separate"}
+            assert ("wide" in flags or flag=="burstks" and kind=="u8") and set(flags)&{"join","joint","joinv","waitq","separate"}
             from schedule15 import schedule
             s,sm=schedule(s,sm,flag)
         elif flag == "floatpv":
