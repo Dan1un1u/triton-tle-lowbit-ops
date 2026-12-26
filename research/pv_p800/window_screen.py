@@ -18,7 +18,7 @@ def choices(n):
             if start+length<=n]
 
 
-def sample(frame,idx,banks):
+def sample(frame,idx,banks,*,observe=None):
     q,k,v,qs,ks=(frame[x].cpu() for x in ("q","k","v","qs","ks"))
     q=q.reshape(-1,128).float()
     qs=qs.flatten()
@@ -77,6 +77,8 @@ def sample(frame,idx,banks):
             count+=len(y)
             dn=(pc@code)/(scale*vg)-(p@values)
             dm=pc.sum(2,keepdim=True)/scale-p.sum(2,keepdim=True)
+            if observe is not None:
+                observe(h,d,y,dn,dm)
             prefix=torch.cat((dn-dm*y,dm),dim=2).cumsum(0)
             z=torch.cat((torch.zeros_like(prefix[:1]),prefix),dim=0)
             diff=z.index_select(0,stop)-z.index_select(0,first)

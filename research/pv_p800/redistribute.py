@@ -33,11 +33,13 @@ def priors(q,qs,k,ks,h):
                 norm=positive(norm),first_peak=positive(sample.amax(dim=0)))
 
 
-def sampled_banks(frame,idx,banks,*,key_priors=True):
+def sampled_banks(frame,idx,banks,*,key_priors=True,integer_dots=False,whole_history=False):
     q,k,v,qs,ks=(frame[x].cpu() for x in ("q","k","v","qs","ks"))
     assert k.dtype==q.dtype==torch.int8
     ctx=k.shape[1]
     assert ctx==(idx//48+1)*8192
+    assert not (key_priors and whole_history)
+    upper=(ctx-8192)//640*640 if whole_history else LIMIT
     anchors=frame["center"].reshape(-1,64)
     assert torch.equal(anchors,anchors[:,:1].expand_as(anchors))
     layout=torch.arange(32*8192).view(4,8,16,8,64).permute(2,0,3,1,4).flatten()
@@ -51,8 +53,8 @@ def sampled_banks(frame,idx,banks,*,key_priors=True):
         vv=v[h].half().float()
         vg=max(1,min(127,math.floor(112./max(1.e-5,float(vv[256:8192].abs().amax())))))
         gain=float(frame["factors"][h])
-        operand=k[h].float().T.contiguous()
-        targets=vv[640:LIMIT].reshape(-1,640,128)
+        operand=k[h].T if integer_dots else k[h].float().T.contiguous()
+        targets=vv[640:upper].reshape(-1,640,128)
         def move(raw):
             mass=(raw*vg).round().clamp(1.,vg)
             return mass,(targets*mass[:,:,None]).round().clamp(-128,127)
@@ -68,18 +70,25 @@ def sampled_banks(frame,idx,banks,*,key_priors=True):
             if not keep.any():
                 continue
             tail=ctx-8192+w*512
-            dot=q.reshape(-1,128)[pos].float()@operand
+            rows_q=q.reshape(-1,128)[pos]
+            if integer_dots:
+                raw=torch._int_mm(rows_q.contiguous(),operand)
+                assert raw.dtype==torch.int32
+                dot=raw.float()
+            else:
+                dot=rows_q.float()@operand
             p=fast_weights(dot,qs.flatten()[pos,None],ks[h][None,:],anchors[loc,0],
                            col>=tail,math.log(gain),col<=ctx-8192+pos[:,None]%8192)
             p[:,tail:]*=gain
             assert torch.isfinite(p[keep]).all() and (p[keep].sum(1)>0).all()
-            x=p[:,640:LIMIT].reshape(64,-1,640).transpose(0,1).contiguous()
+            x=p[:,640:upper].reshape(64,-1,640).transpose(0,1).contiguous()
             rows_p=x[:,keep]
             d=p[keep].sum(1,keepdim=True)
             y=(p[keep]@vv)/d
             real=rows_p@targets
             rmass=rows_p.sum(2,keepdim=True)
-            yield p,x,keep,d,y,vg,real,rmass,stored,move
+            item=p,x,keep,d,y,vg,real,rmass,stored,move
+            yield (h,item) if whole_history else item
 
 
 def evaluate(frame,idx,banks):

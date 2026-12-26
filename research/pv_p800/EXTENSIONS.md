@@ -1,0 +1,156 @@
+# P800 补充实验复现
+
+用于[实验记录](EXPERIMENTS.md)的第 59 节起。整模验收、固定轨迹和模型准确率请走[主复跑入口](README.md)。这些脚本测的是机制、独立子过程或附带约束的可行范围。离线筛查不计入板上速度。只有运行生产入口、核对摘要与请求轨迹后才能报告整模收益。
+
+## 准备私有工作区
+
+先完成主入口的镜像、运行环境和设备检查。在 Linux 主机同一 Bash 中操作。下文的 `$RUNS`、`$PV_CASES`、`$PV_PAGES_DIR` 使用主复跑说明中的**绝对路径**。`$RUNS` 在仓库外。创建新的本地克隆用于生成变体，执行位置从本研究分支的干净仓库根目录开始。禁止直接在交接分支生成变体。CPU 模式没有挂载设备。实机模式只使用指定的空闲 P800。
+
+```bash
+set -euo pipefail
+R=$(mktemp -d "$RUNS/pv-extra-XXXXXXXX")
+git clone --no-hardlinks --quiet . "$R/src"
+cd "$R/src"
+H=research/pv_p800
+L="$H/lab.sh"
+W=src/lowbit_ops/backends/kunlun_p800/native
+stem=p800_history_640_depth3
+D="$R/priorA"
+E="$R/evidence"
+export P800_TIMEOUT_SECONDS=18000
+mkdir "$E"
+python3 -B "$H/select_plan.py" pipeline --ew 1 --vs 2 --ps 6 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 0 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 29 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3 --return-scores --short-scatter --ingress 3 --merge-repairs --targeted 8 --bind-rows
+bash "$L" prepare "$D" "$stem"
+sha256sum "$D/long_variant/$stem.xpubin"
+```
+
+这份无改动对照的摘要应为 `d7022af7b6166cb1ec7d3f99f42dd3ef1e5423756f3beead6dcc2bfd1b925d68`。若不同，先核对源码、配置和镜像，单独记录版本。下文不提供模型、私有张量、编译器安装包或裸二进制。不要把捕获目录加入 Git。
+
+## 输入和离线筛查
+
+- `BASE` 指非计分基础请求的 live-tensors，含 tail-layer-96.pt 至 tail-layer-191.pt。`CAL` 下分别是 calibrate-memo、calibrate-program、calibrate-stream、calibrate-repeat、calibrate-tables 和 calibrate-logbook。原筛查在若干早期配置上采集，输入摘要保存在各项证据中。在新候选上重新生成这些文件只能作为另一次实验。
+- `FLOW` 为另一组真实请求的 96 份长段数据，来自合并保护版本的 capture。用于换排和调度。不要把它和用于拟合的 BASE 混用。校准请求、固定轨迹和正式评测请求分开。
+- 每组都由主入口的 `capture` 或下列非计分扩展产生。新采集在**另一个**已 prepare、完成 fixed 且还没有 live-tensors 的专用目录运行。扩展脚本会在容器工作区生成独立子目录。检查实际路径后设置 BASE、CAL、FLOW。采集与筛查需预留数百 GB，按需选择实验。
+
+```bash
+PV_CAPTURE=$(seq -s, 96 191) PV_DOMAINS=memo,program,stream,repeat,tables,logbook \
+  bash "$H/natural.sh" "$PRIVATE_RUN" portable calibration 0 1
+```
+
+下列命令写入新的结果目录。使用主机 Python 的 NumPy 运行汇总，严核对项需要与留档原始输入一致的参照。对新输入不要跳过摘要检查，把本次生成的原始文件及其对应汇总放在同一实验目录。旧版归档核对脚本 `page_summary.py` 还会读取仓库 evidence/row_freedom.json，`visit_summary.py` 还会核对原始七组标定的数量。这些属于归档检查，移植到新数据时另建证据。
+
+```bash
+G="$R/rowgauge"
+bash "$L" prepare "$G"
+for tag in base repeat tables; do
+    state="$CAL/calibrate-$tag"
+    if [[ $tag == base ]]; then state="$BASE"; fi
+    for spec in row_freedom: page_exposure:page- page_floor:floor- shared_selection:shared- exception_screen:exc- column_screen:cols- temporal_screen:prev-; do
+        PV_STATES="$state" bash "$L" cpu "$G" "${spec%:*}.py" \
+            --input /states --out "${spec#*:}$tag.json"
+    done
+    PV_STATES="$state" bash "$L" cpu "$D" gain_screen.py --out "gain-$tag.json"
+done
+python3 -B "$H/page_summary.py" "$G" "$E/pages.json"
+python3 -B "$H/selection_summary.py" "$G" "$E/selection.json"
+python3 -B "$H/temporal_summary.py" "$G" "$E"
+python3 -B "$H/gain_summary.py" "$R" "$E/gains.json"
+```
+
+## 单区间与双区间
+
+最优数量求解使用完整七组标定。若已经有与输入匹配的 window_screen 输出，可将 `$R/windows` 指向它，并跳过窗口生成步骤。保持原采样参数。先检查解的可行性，再用主核验证实际时延。
+
+```bash
+T="$R/windows"
+bash "$L" prepare "$T"
+for tag in base memo program stream repeat tables logbook; do
+    state="$CAL/calibrate-$tag"
+    if [[ $tag == base ]]; then state="$BASE"; fi
+    PV_STATES="$state" bash "$L" cpu "$T" window_screen.py --banks 32 --input /states --out "$tag.json"
+    PV_STATES="$state" PV_TABLES="$T" bash "$L" cpu "$G" support_bounds.py --input /states --name "$tag" --root /tables
+done
+python3 -B "$H/interval_oracle.py" "$T" "$E/oracle.json"
+python3 -B "$H/support_oracle.py" "$G" "$G/support.json" --controls "$T"
+cp "$W/$stem.xpu" "$R/plain.xpu"
+sed -i '1i#define PV_VISIT_PAIR 1' "$W/$stem.xpu"
+V="$R/visitD1"
+bash "$L" prepare "$V" "$stem"
+cp "$R/plain.xpu" "$W/$stem.xpu"
+mkdir "$V/arms"
+cp "$D/long_variant/$stem.xpubin" "$V/arms/pinned.xpubin"
+cp "$V/long_variant/$stem.xpubin" "$V/arms/visit.xpubin"
+cp "$G/support.json" "$V/"
+for tag in actual linked relaxed; do
+    opts=()
+    if [[ $tag != relaxed ]]; then opts+=(--selection support.json); fi
+    if [[ $tag == linked ]]; then opts+=(--compare-control); fi
+    PV_STATES="$FLOW" bash "$L" run "$V" visit_bench.py --input /states --out "$tag.json" "${opts[@]}"
+done
+python3 -B "$H/visit_summary.py" "$G" "$V" "$E"
+```
+
+## 例外键与缓冲回收
+
+先跑独立的预打包矩阵测试，再在生产源码上修改发射回收。运行 retire_sources 前确认当前目录为上文新建的实验克隆。变更只发生在这个克隆。
+
+```bash
+for spec in excmac1:pv_exceptions:check_exceptions queue1:pv_exception_queue:check_exception_queue splitP1:pv_split_columns:check_columns; do
+    IFS=: read -r folder kernel check <<< "$spec"
+    bash "$L" prepare "$R/$folder" "$kernel"
+    PV_STATES="$BASE" bash "$L" run "$R/$folder" "$check.py"
+done
+python3 -B "$H/exception_summary.py" "$G" "$R/excmac1/exception-clocks.json" "$E"
+mkdir "$R/unmodified"
+cp "$W/$stem.xpu" "$W/p800_pv_pipeline.hpp" "$R/unmodified/"
+for mode in ordinary pv qk both; do
+    cp "$R/unmodified/"* "$W/"
+    python3 -B "$H/retire_sources.py" "$mode"
+    bash "$L" prepare "$R/ret-$mode" "$stem"
+    mkdir -p "$R/ret-ordinary/arms"
+    cp "$R/ret-$mode/long_variant/$stem.xpubin" "$R/ret-ordinary/arms/$mode.xpubin"
+done
+cp "$R/unmodified/"* "$W/"
+cmp "$R/ret-ordinary/arms/ordinary.xpubin" "$D/long_variant/$stem.xpubin"
+PV_STATES="$FLOW" bash "$L" run "$R/ret-ordinary" retire_bench.py --out all.json
+python3 -B "$H/column_summary.py" "$R" "$E"
+```
+
+## 跨块预测和写页代价
+
+K640 预排序使用前一分块捕获的实际 Q 和 K。物理页快照用于估计排列的额外成本，只共用层号和排列，轨迹不相同。排名脚本不生成预测分数，先由 CPU 准备它们。
+
+```bash
+python3 -B "$H/permutation_sources.py" "$D"
+cp "$E/temporal.json" "$D/"
+PV_STATES="$BASE" bash "$L" run "$D" rank_bench.py
+PV_STATES="$BASE" bash "$L" run "$D" permutation_bench.py --precomputed-only
+PV_STATES="$BASE" bash "$L" run "$D" permutation_bench.py
+PV_STATES="$BASE" bash "$L" run "$D" prior_bench.py --out prior.json
+python3 -B "$H/temporal_cost.py" "$R" "$E"
+```
+
+## 编译阶段定位
+
+只使用 CPU 模式。输入为自有的 Triton 最小程序。重新审查原版四个目标 ELF。其余程序做离线编译，预计会保留若干失败日志。不要发射独立 indices 测试。若厂商编译器更新，不应要求新版本仍发生旧版错误。归档核对仅适用于相同编译器和源码。
+
+```bash
+for layout in on off ron roff; do
+    opts=()
+    if [[ $layout == r* ]]; then opts+=(--row); fi
+    if [[ $layout == *on ]]; then opts+=(--sdnn); fi
+    bash "$L" cpu "$D" compiler_stages.py "st3-$layout" "${opts[@]}"
+done
+for example in indices halfplanes regroup; do
+    for route in on off; do
+        opts=()
+        if [[ $route == on ]]; then opts+=(--sdnn); fi
+        name="op4-$example-$route"
+        if ! bash "$L" cpu "$D" compiler_stages.py "$name" --program "$example" "${opts[@]}" > "$D/$name.log" 2>&1; then
+            printf '保留编译失败日志 %s\n' "$D/$name.log"
+        fi
+    done
+done
+cp "$H/evidence/selector.json" "$E/"
+python3 -B "$H/compiler_summary.py" "$D" "$E"
+```

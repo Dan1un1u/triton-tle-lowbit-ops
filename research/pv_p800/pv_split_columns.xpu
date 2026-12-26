@@ -1,0 +1,4 @@
+// Keep the total width equal to K640. Hard columns are seen by the
+// floating branch, all remaining columns by the integer branch.
+#define PV_COMPACT_COLUMNS
+#include "pv_exception_queue.xpu"

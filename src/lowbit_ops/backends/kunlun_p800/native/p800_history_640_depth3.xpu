@@ -582,6 +582,13 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
     bool grouped=false;
     int end_int=history_tiles;
     int first_int=PV_FIRST;
+#if PV_VISIT_PAIR
+    // Both load roles need this word. A negative descriptor is private to
+    // the two-span experiment. Nonnegative words retain the ordinary ABI.
+    static_assert(PV_FIRST==1 && PV_SUFFIX==0 && PV_CONTROL_LOAD<2 &&
+                  PV_COUNT==0 && !PV_GROUPED && PV_POLICY>=16,"paired history visit ABI");
+    int continuation=0,skip=0;
+#endif
     if ((PV_POLICY || PV_ADAPTIVE) && read_controls) {
         int cap=PV_POLICY ? static_cast<int>((PV_CONTROL_LOAD&1) ? ctrl[8+head] : read_value_factor(value_factor+8,head))
                                : (vh>=127.f ? 3 : (vh<12.f ? 2 : 4));
@@ -591,6 +598,21 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             grouped=true;
             cap=(cap>>(5*((task%8)/2)))&31;
         }
+#if PV_VISIT_PAIR
+        if (cap<0) {
+            const int word=-cap;
+            first_int+=((word>>6)&63);
+            const int left=(word>>12)&63;
+            skip=(word>>18)&63;
+            cap=word&63;
+            continuation=cap-left;
+            if (left<=0 || continuation<=0 || skip<=0 || first_int+cap+skip>(context-8192)/keys) {
+                // Invalid probes must never index beyond immutable history.
+                first_int=1;
+                continuation=skip=cap=0;
+            }
+        } else
+#endif
         if (PV_POLICY>=16) {
             // Context-specific 12-bit descriptors. One transition into S8
             // and one back. All issue roles derive these from the same word.
@@ -602,6 +624,16 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         if (stop<end_int) end_int=stop;
     }
     const int tail_live=grouped ? 512 : ordinary_tail;
+#if PV_VISIT_PAIR
+    // Rotate [gap,second interval] on the two producer streams. The
+    // consumers keep exactly one uninterrupted INT8 episode. Only full
+    // history panels can move. All partial/causal panels remain in place.
+    auto visit=[&](int tile) {
+        if (tile>=end_int-continuation && tile<end_int+skip)
+            return key_position(tile+(tile<end_int ? skip : -continuation),history_end);
+        return key_position(tile,history_end);
+    };
+#endif
     int tiles=history_tiles+1;
     if (tile_limit > 0 && tile_limit < tiles) tiles = tile_limit;
     const auto start_role = static_cast<Event>(23 + role);
@@ -661,7 +693,11 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         for (int tile=0; tile<tiles; ++tile) {
             wait(k_space);
             const int slot = tile % slots;
+#if PV_VISIT_PAIR
+            const int key = head*cache_stride+visit(tile);
+#else
             const int key = head*cache_stride+key_position(tile,history_end);
+#endif
             const int live=key_length(tile,history_end,tail_live);
             dma_rect(load_engine,k_input,reinterpret_cast<uint64_t>(k+key*width),
                      width,live,4);
@@ -800,7 +836,11 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         const int tail_start=((context-8192)/causal_keys)*causal_keys;
         const int causal_stride=cache_stride-tail_start;
         for (int tile=0; tile<tiles; ++tile) {
+#if PV_VISIT_PAIR
+            const int pos=visit(tile);
+#else
             const int pos=key_position(tile,history_end);
+#endif
             const int live=key_length(tile,history_end,tail_live);
             const auto* source=tile>=history_tiles ? causal_value+(head*causal_stride+pos-tail_start)*pv_width
                                                   : v+(head*cache_stride+pos)*pv_width;
@@ -1211,6 +1251,13 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
     bool grouped=false;
     int end_int=history_tiles;
     int first_int=PV_FIRST;
+#if PV_VISIT_PAIR
+    // Both load roles need this word. A negative descriptor is private to
+    // the two-span experiment. Nonnegative words retain the ordinary ABI.
+    static_assert(PV_FIRST==1 && PV_SUFFIX==0 && PV_CONTROL_LOAD<2 &&
+                  PV_COUNT==0 && !PV_GROUPED && PV_POLICY>=16,"paired history visit ABI");
+    int continuation=0,skip=0;
+#endif
     if ((PV_POLICY || PV_ADAPTIVE) && read_controls) {
         int cap=PV_POLICY ? static_cast<int>((PV_CONTROL_LOAD&1) ? ctrl[8+head] : read_value_factor(value_factor+8,head))
                                : (vh>=127.f ? 3 : (vh<12.f ? 2 : 4));
@@ -1220,6 +1267,21 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             grouped=true;
             cap=(cap>>(5*((first_task%8)/2)))&31;
         }
+#if PV_VISIT_PAIR
+        if (cap<0) {
+            const int word=-cap;
+            first_int+=((word>>6)&63);
+            const int left=(word>>12)&63;
+            skip=(word>>18)&63;
+            cap=word&63;
+            continuation=cap-left;
+            if (left<=0 || continuation<=0 || skip<=0 || first_int+cap+skip>(context-8192)/keys) {
+                // Invalid probes must never index beyond immutable history.
+                first_int=1;
+                continuation=skip=cap=0;
+            }
+        } else
+#endif
         if (PV_POLICY>=16) {
             // Context-specific 12-bit descriptors. One transition into S8
             // and one back. All issue roles derive these from the same word.
@@ -1231,6 +1293,16 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         if (stop<end_int) end_int=stop;
     }
     const int tail_live=grouped ? 512 : ordinary_tail;
+#if PV_VISIT_PAIR
+    // Rotate [gap,second interval] on the two producer streams. The
+    // consumers keep exactly one uninterrupted INT8 episode. Only full
+    // history panels can move. All partial/causal panels remain in place.
+    auto visit=[&](int tile) {
+        if (tile>=end_int-continuation && tile<end_int+skip)
+            return key_position(tile+(tile<end_int ? skip : -continuation),history_end);
+        return key_position(tile,history_end);
+    };
+#endif
     int tiles=history_tiles+1;
     if (tile_limit > 0 && tile_limit < tiles) tiles = tile_limit;
     const auto start_role = static_cast<Event>(23 + role);
@@ -1289,7 +1361,11 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         for (int tile=0; tile<tiles; ++tile) {
             wait(k_space);
             const int slot = tile % slots;
+#if PV_VISIT_PAIR
+            const int key = head*cache_stride+visit(tile);
+#else
             const int key = head*cache_stride+key_position(tile,history_end);
+#endif
             const int live=key_length(tile,history_end,tail_live);
             dma_rect(load_engine,k_input,reinterpret_cast<uint64_t>(k+key*width),
                      width,live,4);
@@ -1445,7 +1521,11 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         const int tail_start=((context-8192)/causal_keys)*causal_keys;
         const int causal_stride=cache_stride-tail_start;
         for (int tile=0; tile<tiles; ++tile) {
+#if PV_VISIT_PAIR
+            const int pos=visit(tile);
+#else
             const int pos=key_position(tile,history_end);
+#endif
             const int live=key_length(tile,history_end,tail_live);
             const auto* source=tile>=history_tiles ? causal_value+(head*causal_stride+pos-tail_start)*pv_width
                                                   : v+(head*cache_stride+pos)*pv_width;

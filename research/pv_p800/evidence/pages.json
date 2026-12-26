@@ -1,0 +1,1105 @@
+{
+  "cpu_screen_only": true,
+  "region": [
+    640,
+    16000
+  ],
+  "banks_per_kv_group": 12,
+  "counts": [
+    4,
+    8,
+    16,
+    24
+  ],
+  "results": {
+    "base": {
+      "sha": {
+        "control": "220583b07da1c2c633f4c3445cdaef0b118cf5aeeb49cfff134b6d3abb760e1e",
+        "page": "6bb9cc33fd5e65f37eef82d84faabe88029693b2acc68d41b1104365b100cf58",
+        "floor": "e2b582b916f863c35dc9e1203dccbe32b26abe31bbe616a35ca43eabeb990802"
+      },
+      "all": {
+        "rows": 294862,
+        "energy": 372326.4462633064,
+        "selected_mass": 59490.78129615587,
+        "positive_values": 2748510264,
+        "erasure": {
+          "1": {
+            "min_mass_fraction": 0.02991501334025636,
+            "min_fraction_of_all_weights": 0.006035594671733815,
+            "erased_with_bank_sort": 0.11645688284141793,
+            "min_nonzero_fraction_lost": 0.1181397014422792,
+            "min_rows_over_1pct_mass": 34326,
+            "min_fully_missing_rows": 30
+          },
+          "128": {
+            "min_mass_fraction": 0.24786057398362019,
+            "min_fraction_of_all_weights": 0.05000786537023831,
+            "erased_with_bank_sort": 0.26262779907686096,
+            "min_nonzero_fraction_lost": 0.594900669070232,
+            "min_rows_over_1pct_mass": 162876,
+            "min_fully_missing_rows": 2655
+          },
+          "640": {
+            "min_mass_fraction": 0.3690364021896482,
+            "min_fraction_of_all_weights": 0.07445606382980709,
+            "erased_with_bank_sort": 0.36906356942961005,
+            "min_nonzero_fraction_lost": 0.7436205331922312,
+            "min_rows_over_1pct_mass": 206919,
+            "min_fully_missing_rows": 7314
+          }
+        },
+        "errors": {
+          "original": {
+            "pooled": [
+              0.007695509446899924,
+              0.013705179908735621,
+              0.02733218163326577,
+              0.04634090370086401
+            ],
+            "reaching_one_percent": [
+              50,
+              81,
+              92,
+              93
+            ]
+          },
+          "k_norm_page": {
+            "pooled": [
+              0.007339791746399528,
+              0.01367397308236877,
+              0.028234173024058763,
+              0.04618030540297645
+            ],
+            "reaching_one_percent": [
+              44,
+              82,
+              92,
+              93
+            ]
+          },
+          "q0_page": {
+            "pooled": [
+              0.00679407348914637,
+              0.013171779502646617,
+              0.02764367719517304,
+              0.046243231430406394
+            ],
+            "reaching_one_percent": [
+              39,
+              76,
+              91,
+              93
+            ]
+          },
+          "q0_token": {
+            "pooled": [
+              0.004966465775053607,
+              0.009602327220070917,
+              0.021085735724241175,
+              0.04126879438181568
+            ],
+            "reaching_one_percent": [
+              29,
+              63,
+              88,
+              93
+            ]
+          },
+          "bank_page": {
+            "pooled": [
+              0.00239923005650506,
+              0.0056458547326682955,
+              0.014990086364780072,
+              0.03291621492930572
+            ],
+            "reaching_one_percent": [
+              1,
+              21,
+              80,
+              93
+            ]
+          },
+          "bank_token": {
+            "pooled": [
+              0.00010677401238642963,
+              0.000317084449199585,
+              0.0012546994416451805,
+              0.021933859342934185
+            ],
+            "reaching_one_percent": [
+              0,
+              0,
+              1,
+              85
+            ]
+          }
+        }
+      },
+      "chunks": {
+        "24576": {
+          "rows": 147434,
+          "energy": 184668.41027268048,
+          "selected_mass": 36641.393626826175,
+          "positive_values": 1445774433,
+          "erasure": {
+            "1": {
+              "min_mass_fraction": 0.029448482568106612,
+              "min_fraction_of_all_weights": 0.007318755792359451,
+              "erased_with_bank_sort": 0.11352401824016588,
+              "min_nonzero_fraction_lost": 0.11693410337129678,
+              "min_rows_over_1pct_mass": 19412,
+              "min_fully_missing_rows": 9
+            },
+            "128": {
+              "min_mass_fraction": 0.24688210311313277,
+              "min_fraction_of_all_weights": 0.061356975457404574,
+              "erased_with_bank_sort": 0.26153769857205933,
+              "min_nonzero_fraction_lost": 0.5951481374688274,
+              "min_rows_over_1pct_mass": 88715,
+              "min_fully_missing_rows": 1275
+            },
+            "640": {
+              "min_mass_fraction": 0.36862042107366577,
+              "min_fraction_of_all_weights": 0.09161228717559448,
+              "erased_with_bank_sort": 0.36864759365025235,
+              "min_nonzero_fraction_lost": 0.7451803133386853,
+              "min_rows_over_1pct_mass": 110789,
+              "min_fully_missing_rows": 3623
+            }
+          },
+          "errors": {
+            "original": {
+              "pooled": [
+                0.0090899510122517,
+                0.016189252594581136,
+                0.03293460517297925,
+                0.05659869524185864
+              ],
+              "reaching_one_percent": [
+                31,
+                42,
+                46,
+                47
+              ]
+            },
+            "k_norm_page": {
+              "pooled": [
+                0.008826341135838191,
+                0.016404688073434773,
+                0.034071349200310665,
+                0.056447691141622514
+              ],
+              "reaching_one_percent": [
+                30,
+                45,
+                46,
+                47
+              ]
+            },
+            "q0_page": {
+              "pooled": [
+                0.007899283447602122,
+                0.015515753895975192,
+                0.03323992247170524,
+                0.05651547648206944
+              ],
+              "reaching_one_percent": [
+                25,
+                41,
+                46,
+                47
+              ]
+            },
+            "q0_token": {
+              "pooled": [
+                0.005596083123760604,
+                0.010955338697629238,
+                0.02489029771327083,
+                0.05025559301232938
+              ],
+              "reaching_one_percent": [
+                18,
+                34,
+                46,
+                47
+              ]
+            },
+            "bank_page": {
+              "pooled": [
+                0.0027831990680741376,
+                0.00665184337501281,
+                0.01787371765188542,
+                0.039969451024244596
+              ],
+              "reaching_one_percent": [
+                1,
+                14,
+                42,
+                47
+              ]
+            },
+            "bank_token": {
+              "pooled": [
+                0.00013458478634151213,
+                0.0003892280481077071,
+                0.0014994957865841142,
+                0.026024981070945485
+              ],
+              "reaching_one_percent": [
+                0,
+                0,
+                1,
+                44
+              ]
+            }
+          }
+        },
+        "32768": {
+          "rows": 147428,
+          "energy": 187658.0359906259,
+          "selected_mass": 22849.387669329695,
+          "positive_values": 1302735831,
+          "erasure": {
+            "1": {
+              "min_mass_fraction": 0.030663144445945083,
+              "min_fraction_of_all_weights": 0.004752381329232255,
+              "erased_with_bank_sort": 0.12116003934888565,
+              "min_nonzero_fraction_lost": 0.11947767252284934,
+              "min_rows_over_1pct_mass": 14914,
+              "min_fully_missing_rows": 21
+            },
+            "128": {
+              "min_mass_fraction": 0.24942965482012922,
+              "min_fraction_of_all_weights": 0.03865829339889453,
+              "erased_with_bank_sort": 0.26437588975952075,
+              "min_nonzero_fraction_lost": 0.5946260289819264,
+              "min_rows_over_1pct_mass": 74161,
+              "min_fully_missing_rows": 1380
+            },
+            "640": {
+              "min_mass_fraction": 0.3697034716110532,
+              "min_fraction_of_all_weights": 0.057299142262921425,
+              "erased_with_bank_sort": 0.36973063029317665,
+              "min_nonzero_fraction_lost": 0.7418894913315699,
+              "min_rows_over_1pct_mass": 96130,
+              "min_fully_missing_rows": 3691
+            }
+          },
+          "errors": {
+            "original": {
+              "pooled": [
+                0.00601559756241121,
+                0.010712379113432273,
+                0.02036632302584328,
+                0.03329217224234054
+              ],
+              "reaching_one_percent": [
+                19,
+                39,
+                46,
+                46
+              ]
+            },
+            "k_norm_page": {
+              "pooled": [
+                0.005497603444770976,
+                0.01030290354593721,
+                0.02095886979569,
+                0.03310115508012601
+              ],
+              "reaching_one_percent": [
+                14,
+                37,
+                46,
+                46
+              ]
+            },
+            "q0_page": {
+              "pooled": [
+                0.0054935326985836325,
+                0.010359739071793758,
+                0.020709452377514294,
+                0.03316157789812743
+              ],
+              "reaching_one_percent": [
+                14,
+                35,
+                45,
+                46
+              ]
+            },
+            "q0_token": {
+              "pooled": [
+                0.004256919875337866,
+                0.008051897525584193,
+                0.01650685474534181,
+                0.029894912219666517
+              ],
+              "reaching_one_percent": [
+                11,
+                29,
+                42,
+                46
+              ]
+            },
+            "bank_page": {
+              "pooled": [
+                0.0019488750937318737,
+                0.004438628384189598,
+                0.01146496198488869,
+                0.02403304653158271
+              ],
+              "reaching_one_percent": [
+                0,
+                7,
+                38,
+                46
+              ]
+            },
+            "bank_token": {
+              "pooled": [
+                6.924775233023611e-05,
+                0.00022449591005518153,
+                0.0009543557393443752,
+                0.01697099078775447
+              ],
+              "reaching_one_percent": [
+                0,
+                0,
+                0,
+                41
+              ]
+            }
+          }
+        }
+      }
+    },
+    "repeat": {
+      "sha": {
+        "control": "cc840b5cc4bd938560ae1357c83b4f0b93c2c15f15cb36be662d5231095a8e45",
+        "page": "ffa86704437df5a63473ce85b5378e82a3e85661bd30bd34ff1b40281227aa33",
+        "floor": "3e08fe6bfae019211cd43cf4f65e5b9d36be4fb4f3bab57163cdd0d76e063e73"
+      },
+      "all": {
+        "rows": 294784,
+        "energy": 312169.70245870703,
+        "selected_mass": 33417.353940856905,
+        "positive_values": 2015272468,
+        "erasure": {
+          "1": {
+            "min_mass_fraction": 0.01845020259013056,
+            "min_fraction_of_all_weights": 0.002091555003782118,
+            "erased_with_bank_sort": 0.06169445490239839,
+            "min_nonzero_fraction_lost": 0.08519982569423958,
+            "min_rows_over_1pct_mass": 11796,
+            "min_fully_missing_rows": 128
+          },
+          "128": {
+            "min_mass_fraction": 0.1742729616873834,
+            "min_fraction_of_all_weights": 0.019755961120782286,
+            "erased_with_bank_sort": 0.18691220764290978,
+            "min_nonzero_fraction_lost": 0.4201036695748676,
+            "min_rows_over_1pct_mass": 83898,
+            "min_fully_missing_rows": 4483
+          },
+          "640": {
+            "min_mass_fraction": 0.25480442513454366,
+            "min_fraction_of_all_weights": 0.02888518257577623,
+            "erased_with_bank_sort": 0.2548652635578297,
+            "min_nonzero_fraction_lost": 0.5825843972180937,
+            "min_rows_over_1pct_mass": 126476,
+            "min_fully_missing_rows": 6224
+          }
+        },
+        "errors": {
+          "original": {
+            "pooled": [
+              0.007682276869651765,
+              0.013029632706040496,
+              0.024323685914118997,
+              0.038869060646521354
+            ],
+            "reaching_one_percent": [
+              30,
+              57,
+              83,
+              91
+            ]
+          },
+          "k_norm_page": {
+            "pooled": [
+              0.006720054572719494,
+              0.01226238935257396,
+              0.023250376834680227,
+              0.03913058297355316
+            ],
+            "reaching_one_percent": [
+              19,
+              63,
+              88,
+              91
+            ]
+          },
+          "q0_page": {
+            "pooled": [
+              0.004330834956752768,
+              0.008761957107533011,
+              0.019786892893807858,
+              0.03706070639447971
+            ],
+            "reaching_one_percent": [
+              6,
+              42,
+              84,
+              91
+            ]
+          },
+          "q0_token": {
+            "pooled": [
+              0.004524657999501872,
+              0.008774623852184363,
+              0.01936966175445431,
+              0.0354742764500656
+            ],
+            "reaching_one_percent": [
+              11,
+              42,
+              80,
+              90
+            ]
+          },
+          "bank_page": {
+            "pooled": [
+              0.001956291436712803,
+              0.004548322522111172,
+              0.012340194268755454,
+              0.02982931131905764
+            ],
+            "reaching_one_percent": [
+              1,
+              11,
+              59,
+              88
+            ]
+          },
+          "bank_token": {
+            "pooled": [
+              0.00038586476032989565,
+              0.0007703630156918423,
+              0.0025843391880618957,
+              0.01748919918252393
+            ],
+            "reaching_one_percent": [
+              1,
+              1,
+              6,
+              68
+            ]
+          }
+        }
+      },
+      "chunks": {
+        "24576": {
+          "rows": 147328,
+          "energy": 154528.40284949797,
+          "selected_mass": 20852.089875526985,
+          "positive_values": 1080665218,
+          "erasure": {
+            "1": {
+              "min_mass_fraction": 0.01905346694808358,
+              "min_fraction_of_all_weights": 0.002696735211513233,
+              "erased_with_bank_sort": 0.061535035784101924,
+              "min_nonzero_fraction_lost": 0.08524101587213294,
+              "min_rows_over_1pct_mass": 7457,
+              "min_fully_missing_rows": 66
+            },
+            "128": {
+              "min_mass_fraction": 0.17880066692274799,
+              "min_fraction_of_all_weights": 0.025306578359017333,
+              "erased_with_bank_sort": 0.1910921241285885,
+              "min_nonzero_fraction_lost": 0.42606737714029025,
+              "min_rows_over_1pct_mass": 49392,
+              "min_fully_missing_rows": 2144
+            },
+            "640": {
+              "min_mass_fraction": 0.25973358849363937,
+              "min_fraction_of_all_weights": 0.03676143116693711,
+              "erased_with_bank_sort": 0.25977947473895546,
+              "min_nonzero_fraction_lost": 0.5902352424930178,
+              "min_rows_over_1pct_mass": 72324,
+              "min_fully_missing_rows": 3030
+            }
+          },
+          "errors": {
+            "original": {
+              "pooled": [
+                0.008208566652096773,
+                0.014111393638155927,
+                0.02844310681891811,
+                0.0480674747713362
+              ],
+              "reaching_one_percent": [
+                17,
+                35,
+                43,
+                47
+              ]
+            },
+            "k_norm_page": {
+              "pooled": [
+                0.007469658443273921,
+                0.014090252176758467,
+                0.027968466066829702,
+                0.048666252007862495
+              ],
+              "reaching_one_percent": [
+                14,
+                41,
+                46,
+                47
+              ]
+            },
+            "q0_page": {
+              "pooled": [
+                0.005310480898329269,
+                0.010596561885624137,
+                0.02398182214765155,
+                0.04591973408914849
+              ],
+              "reaching_one_percent": [
+                6,
+                31,
+                45,
+                47
+              ]
+            },
+            "q0_token": {
+              "pooled": [
+                0.005434179813482696,
+                0.010623740877927987,
+                0.024028879529990287,
+                0.044511605267894105
+              ],
+              "reaching_one_percent": [
+                9,
+                28,
+                44,
+                46
+              ]
+            },
+            "bank_page": {
+              "pooled": [
+                0.00230993957109548,
+                0.005437553280675217,
+                0.015080463281109187,
+                0.037088938468652854
+              ],
+              "reaching_one_percent": [
+                1,
+                8,
+                35,
+                45
+              ]
+            },
+            "bank_token": {
+              "pooled": [
+                0.0004840313940864008,
+                0.0009468442267775706,
+                0.0031604677479256456,
+                0.021311077217980468
+              ],
+              "reaching_one_percent": [
+                1,
+                1,
+                3,
+                40
+              ]
+            }
+          }
+        },
+        "32768": {
+          "rows": 147456,
+          "energy": 157641.29960920906,
+          "selected_mass": 12565.264065329919,
+          "positive_values": 934607250,
+          "erasure": {
+            "1": {
+              "min_mass_fraction": 0.017449083748112177,
+              "min_fraction_of_all_weights": 0.001486900126092436,
+              "erased_with_bank_sort": 0.061959011362597835,
+              "min_nonzero_fraction_lost": 0.08515219842345541,
+              "min_rows_over_1pct_mass": 4339,
+              "min_fully_missing_rows": 62
+            },
+            "128": {
+              "min_mass_fraction": 0.16675922254057013,
+              "min_fraction_of_all_weights": 0.014210162126677658,
+              "erased_with_bank_sort": 0.17997562487167607,
+              "min_nonzero_fraction_lost": 0.4132079694438493,
+              "min_rows_over_1pct_mass": 34506,
+              "min_fully_missing_rows": 2339
+            },
+            "640": {
+              "min_mass_fraction": 0.24662446514002054,
+              "min_fraction_of_all_weights": 0.021015771005961855,
+              "erased_with_bank_sort": 0.24671011674329565,
+              "min_nonzero_fraction_lost": 0.5737378979245025,
+              "min_rows_over_1pct_mass": 54152,
+              "min_fully_missing_rows": 3194
+            }
+          },
+          "errors": {
+            "original": {
+              "pooled": [
+                0.007128768110088812,
+                0.01187396277014141,
+                0.019456756726061366,
+                0.02696139153375834
+              ],
+              "reaching_one_percent": [
+                13,
+                22,
+                40,
+                44
+              ]
+            },
+            "k_norm_page": {
+              "pooled": [
+                0.005893429286826463,
+                0.010156198025231059,
+                0.017426900010560152,
+                0.02665582372044351
+              ],
+              "reaching_one_percent": [
+                5,
+                22,
+                42,
+                44
+              ]
+            },
+            "q0_page": {
+              "pooled": [
+                0.0030818119075302405,
+                0.006477497188589535,
+                0.014544417983528141,
+                0.02555163903131702
+              ],
+              "reaching_one_percent": [
+                0,
+                11,
+                39,
+                44
+              ]
+            },
+            "q0_token": {
+              "pooled": [
+                0.0034049392246807333,
+                0.006467804005134824,
+                0.013303134600199612,
+                0.023448660003351576
+              ],
+              "reaching_one_percent": [
+                2,
+                14,
+                36,
+                44
+              ]
+            },
+            "bank_page": {
+              "pooled": [
+                0.0015323590600257388,
+                0.003461623266905002,
+                0.008867027892103505,
+                0.020336648007193266
+              ],
+              "reaching_one_percent": [
+                0,
+                3,
+                24,
+                43
+              ]
+            },
+            "bank_token": {
+              "pooled": [
+                0.00025530981536846394,
+                0.000544415922909998,
+                0.0018532183648009,
+                0.01266926997807916
+              ],
+              "reaching_one_percent": [
+                0,
+                0,
+                3,
+                28
+              ]
+            }
+          }
+        }
+      }
+    },
+    "tables": {
+      "sha": {
+        "control": "248836e8d0ca66c722a0da3f66604d8cb5a24745f59b56a2ebdb7b58daa9006a",
+        "page": "c41cb8677d5e5f690a3d3023532b5bda82d13d06c6d1deaa0ad0ac8ca6c862e1",
+        "floor": "04102ffb06134421d5c275030705d8c8e3f01f60c90cf4d41af459cce8a1ebd5"
+      },
+      "all": {
+        "rows": 292520,
+        "energy": 372508.67757464724,
+        "selected_mass": 42955.86678324391,
+        "positive_values": 2081330460,
+        "erasure": {
+          "1": {
+            "min_mass_fraction": 0.06096277013059058,
+            "min_fraction_of_all_weights": 0.008952237906697559,
+            "erased_with_bank_sort": 0.20711472866115643,
+            "min_nonzero_fraction_lost": 0.15055990724317753,
+            "min_rows_over_1pct_mass": 46606,
+            "min_fully_missing_rows": 38
+          },
+          "128": {
+            "min_mass_fraction": 0.35916639501835107,
+            "min_fraction_of_all_weights": 0.05274273149673953,
+            "erased_with_bank_sort": 0.38166041399800715,
+            "min_nonzero_fraction_lost": 0.7178337499562659,
+            "min_rows_over_1pct_mass": 164053,
+            "min_fully_missing_rows": 5987
+          },
+          "640": {
+            "min_mass_fraction": 0.47601238823230113,
+            "min_fraction_of_all_weights": 0.06990128789853858,
+            "erased_with_bank_sort": 0.47602692268039803,
+            "min_nonzero_fraction_lost": 0.8411831319664634,
+            "min_rows_over_1pct_mass": 197090,
+            "min_fully_missing_rows": 17077
+          }
+        },
+        "errors": {
+          "original": {
+            "pooled": [
+              0.013479867895849462,
+              0.029016401597021724,
+              0.04891383771964139,
+              0.07568367611870506
+            ],
+            "reaching_one_percent": [
+              72,
+              91,
+              94,
+              96
+            ]
+          },
+          "k_norm_page": {
+            "pooled": [
+              0.018923192084318714,
+              0.029776855735586437,
+              0.04864008265491758,
+              0.07565297598936117
+            ],
+            "reaching_one_percent": [
+              67,
+              91,
+              95,
+              96
+            ]
+          },
+          "q0_page": {
+            "pooled": [
+              0.015033838931188079,
+              0.025113358901994617,
+              0.045107833101128536,
+              0.07543018388551978
+            ],
+            "reaching_one_percent": [
+              56,
+              80,
+              94,
+              96
+            ]
+          },
+          "q0_token": {
+            "pooled": [
+              0.014255617591526333,
+              0.026622810298420185,
+              0.044956091099670366,
+              0.0731576438429867
+            ],
+            "reaching_one_percent": [
+              43,
+              73,
+              93,
+              96
+            ]
+          },
+          "bank_page": {
+            "pooled": [
+              0.00240265303854859,
+              0.0060597017987158155,
+              0.019271257526169212,
+              0.06525385313572775
+            ],
+            "reaching_one_percent": [
+              2,
+              21,
+              81,
+              95
+            ]
+          },
+          "bank_token": {
+            "pooled": [
+              3.0605539515618056e-05,
+              0.00018301004562145816,
+              0.0018125325690478437,
+              0.05060343669974928
+            ],
+            "reaching_one_percent": [
+              0,
+              0,
+              2,
+              93
+            ]
+          }
+        }
+      },
+      "chunks": {
+        "24576": {
+          "rows": 146459,
+          "energy": 188352.0089024099,
+          "selected_mass": 25984.035604332803,
+          "positive_values": 1103692269,
+          "erasure": {
+            "1": {
+              "min_mass_fraction": 0.06274579792444426,
+              "min_fraction_of_all_weights": 0.011132050930916033,
+              "erased_with_bank_sort": 0.20500331119502127,
+              "min_nonzero_fraction_lost": 0.15071118342679993,
+              "min_rows_over_1pct_mass": 27047,
+              "min_fully_missing_rows": 14
+            },
+            "128": {
+              "min_mass_fraction": 0.3622080486164831,
+              "min_fraction_of_all_weights": 0.06426117091763978,
+              "erased_with_bank_sort": 0.38416293269817153,
+              "min_nonzero_fraction_lost": 0.7206076379610846,
+              "min_rows_over_1pct_mass": 88416,
+              "min_fully_missing_rows": 3307
+            },
+            "640": {
+              "min_mass_fraction": 0.4774391377072233,
+              "min_fraction_of_all_weights": 0.08470490412392849,
+              "erased_with_bank_sort": 0.47745030571099867,
+              "min_nonzero_fraction_lost": 0.843131454425364,
+              "min_rows_over_1pct_mass": 105225,
+              "min_fully_missing_rows": 8980
+            }
+          },
+          "errors": {
+            "original": {
+              "pooled": [
+                0.015599453078056902,
+                0.032185428575112446,
+                0.056039333936692984,
+                0.09156999778554542
+              ],
+              "reaching_one_percent": [
+                37,
+                45,
+                47,
+                48
+              ]
+            },
+            "k_norm_page": {
+              "pooled": [
+                0.021844267821360296,
+                0.03437996240714224,
+                0.05823357421833365,
+                0.09179793808597483
+              ],
+              "reaching_one_percent": [
+                41,
+                46,
+                48,
+                48
+              ]
+            },
+            "q0_page": {
+              "pooled": [
+                0.018608290129425702,
+                0.03114416637529143,
+                0.05404954337385145,
+                0.09172514699210794
+              ],
+              "reaching_one_percent": [
+                35,
+                42,
+                47,
+                48
+              ]
+            },
+            "q0_token": {
+              "pooled": [
+                0.017959934571639805,
+                0.03343782697502044,
+                0.0552071787775198,
+                0.08907932484331946
+              ],
+              "reaching_one_percent": [
+                28,
+                40,
+                47,
+                48
+              ]
+            },
+            "bank_page": {
+              "pooled": [
+                0.00280028697489471,
+                0.007177809279204232,
+                0.022997870716754347,
+                0.0786681269923029
+              ],
+              "reaching_one_percent": [
+                2,
+                17,
+                42,
+                48
+              ]
+            },
+            "bank_token": {
+              "pooled": [
+                3.149079167819588e-05,
+                0.00020463324908332142,
+                0.0021689264672025603,
+                0.05948164675209553
+              ],
+              "reaching_one_percent": [
+                0,
+                0,
+                1,
+                47
+              ]
+            }
+          }
+        },
+        "32768": {
+          "rows": 146061,
+          "energy": 184156.6686722373,
+          "selected_mass": 16971.831178911103,
+          "positive_values": 977638191,
+          "erasure": {
+            "1": {
+              "min_mass_fraction": 0.058232937551500476,
+              "min_fraction_of_all_weights": 0.006766485134129843,
+              "erased_with_bank_sort": 0.210347328964407,
+              "min_nonzero_fraction_lost": 0.15038912590925982,
+              "min_rows_over_1pct_mass": 19559,
+              "min_fully_missing_rows": 24
+            },
+            "128": {
+              "min_mass_fraction": 0.35450959431389234,
+              "min_fraction_of_all_weights": 0.041192905607928494,
+              "erased_with_bank_sort": 0.37782903397070766,
+              "min_nonzero_fraction_lost": 0.7147022041817922,
+              "min_rows_over_1pct_mass": 75637,
+              "min_fully_missing_rows": 2680
+            },
+            "640": {
+              "min_mass_fraction": 0.47382802116171047,
+              "min_fraction_of_all_weights": 0.05505733346337535,
+              "erased_with_bank_sort": 0.47384770966821066,
+              "min_nonzero_fraction_lost": 0.8389835979719823,
+              "min_rows_over_1pct_mass": 91865,
+              "min_fully_missing_rows": 8097
+            }
+          },
+          "errors": {
+            "original": {
+              "pooled": [
+                0.010893419399856953,
+                0.025368934926726764,
+                0.04034455600200687,
+                0.05486749530424676
+              ],
+              "reaching_one_percent": [
+                35,
+                46,
+                47,
+                48
+              ]
+            },
+            "k_norm_page": {
+              "pooled": [
+                0.015371709259048476,
+                0.02417876448084811,
+                0.03629336819515268,
+                0.05439021009451091
+              ],
+              "reaching_one_percent": [
+                26,
+                45,
+                47,
+                48
+              ]
+            },
+            "q0_page": {
+              "pooled": [
+                0.01015010622731501,
+                0.016842602788616372,
+                0.03358394385792449,
+                0.053887577780817944
+              ],
+              "reaching_one_percent": [
+                21,
+                38,
+                47,
+                48
+              ]
+            },
+            "q0_token": {
+              "pooled": [
+                0.00900929325879085,
+                0.017033351005540737,
+                0.031158885725095307,
+                0.0520587109270082
+              ],
+              "reaching_one_percent": [
+                15,
+                33,
+                46,
+                48
+              ]
+            },
+            "bank_page": {
+              "pooled": [
+                0.0019122616258383446,
+                0.004645625862987,
+                0.01450076340989019,
+                0.04778571532603731
+              ],
+              "reaching_one_percent": [
+                0,
+                4,
+                39,
+                47
+              ]
+            },
+            "bank_token": {
+              "pooled": [
+                2.9672812896362907e-05,
+                0.00015785953097917132,
+                0.0013542453938553808,
+                0.0395105524006937
+              ],
+              "reaching_one_percent": [
+                0,
+                0,
+                1,
+                46
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

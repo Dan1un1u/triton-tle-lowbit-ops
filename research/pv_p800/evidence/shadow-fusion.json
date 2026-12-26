@@ -1,0 +1,1871 @@
+{
+  "untimed": true,
+  "source": "1069912cd725f7ae25ef503392674cbbe85a3895a5b2b87eba393ba80f646487",
+  "raw": "f8c718126e0d2049f6ea40fadaff5034a9c9950404db281e68c6072ccea83d58",
+  "board": "fb87b9507d13",
+  "requests": 384,
+  "binary": "d7022af7b6166cb1ec7d3f99f42dd3ef1e5423756f3beead6dcc2bfd1b925d68",
+  "policy": 29,
+  "all": {
+    "rows": 36864,
+    "worst_at": [
+      327,
+      189
+    ],
+    "max_l2": 0.009628556957131497,
+    "pooled_l2": 0.002626104387629774,
+    "mean_l2": 0.002227073327204504,
+    "p95_l2": 0.004697585968641633,
+    "p99_l2": 0.0059690597683375295,
+    "over_budget": 0,
+    "requests_above": 0,
+    "mixed_repairs": 259033,
+    "float_repairs": 259033,
+    "different_plans": 0,
+    "fixed_zero": 10368
+  },
+  "nonzero_budgets": {
+    "rows": 26496,
+    "worst_at": [
+      327,
+      189
+    ],
+    "max_l2": 0.009628556957131497,
+    "pooled_l2": 0.0029297993046304423,
+    "mean_l2": 0.003098536803067136,
+    "p95_l2": 0.005001200816583182,
+    "p99_l2": 0.006244715069778609,
+    "over_budget": 0,
+    "requests_above": 0,
+    "mixed_repairs": 94520,
+    "float_repairs": 94520,
+    "different_plans": 0,
+    "fixed_zero": 0
+  },
+  "by_task": {
+    "hotpot": {
+      "rows": 18432,
+      "worst_at": [
+        327,
+        189
+      ],
+      "max_l2": 0.009628556957131497,
+      "pooled_l2": 0.0023937645219707835,
+      "mean_l2": 0.0021230959296067776,
+      "p95_l2": 0.004423376618068776,
+      "p99_l2": 0.005908661924282668,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 96063,
+      "float_repairs": 96063,
+      "different_plans": 0,
+      "fixed_zero": 5184
+    },
+    "lookup": {
+      "rows": 9216,
+      "worst_at": [
+        153,
+        160
+      ],
+      "max_l2": 0.006944563563908463,
+      "pooled_l2": 0.0027217083755604297,
+      "mean_l2": 0.0023847582800245225,
+      "p95_l2": 0.005064010263168572,
+      "p99_l2": 0.005957470448306239,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 71585,
+      "float_repairs": 71585,
+      "different_plans": 0,
+      "fixed_zero": 2592
+    },
+    "squad": {
+      "rows": 9216,
+      "worst_at": [
+        372,
+        189
+      ],
+      "max_l2": 0.008403038705167641,
+      "pooled_l2": 0.002914155333135613,
+      "mean_l2": 0.0022773431695799384,
+      "p95_l2": 0.0049820506863770455,
+      "p99_l2": 0.006110141089527955,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 91385,
+      "float_repairs": 91385,
+      "different_plans": 0,
+      "fixed_zero": 2592
+    }
+  },
+  "by_context": {
+    "24576": {
+      "rows": 18432,
+      "worst_at": [
+        29,
+        117
+      ],
+      "max_l2": 0.0075331336564162105,
+      "pooled_l2": 0.00224862646080007,
+      "mean_l2": 0.0017506810839685576,
+      "p95_l2": 0.004232064504221637,
+      "p99_l2": 0.005174936563412473,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 115386,
+      "float_repairs": 115386,
+      "different_plans": 0,
+      "fixed_zero": 7296
+    },
+    "32768": {
+      "rows": 18432,
+      "worst_at": [
+        327,
+        189
+      ],
+      "max_l2": 0.009628556957131497,
+      "pooled_l2": 0.0029538440370528597,
+      "mean_l2": 0.00270346557044045,
+      "p95_l2": 0.005197352744180285,
+      "p99_l2": 0.006391553973566768,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 143647,
+      "float_repairs": 143647,
+      "different_plans": 0,
+      "fixed_zero": 3072
+    }
+  },
+  "by_slot": {
+    "96": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        96
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 995,
+      "float_repairs": 995,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "97": {
+      "rows": 384,
+      "worst_at": [
+        223,
+        97
+      ],
+      "max_l2": 0.004780815361448928,
+      "pooled_l2": 0.003574349410933773,
+      "mean_l2": 0.003546910484934914,
+      "p95_l2": 0.004752875455723879,
+      "p99_l2": 0.004769955405853098,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 103,
+      "float_repairs": 103,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "98": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        98
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 6850,
+      "float_repairs": 6850,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "99": {
+      "rows": 384,
+      "worst_at": [
+        176,
+        99
+      ],
+      "max_l2": 0.003867693790451965,
+      "pooled_l2": 0.0033007479202619423,
+      "mean_l2": 0.0032309126112242082,
+      "p95_l2": 0.0036851806016404555,
+      "p99_l2": 0.003778659073503996,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "100": {
+      "rows": 384,
+      "worst_at": [
+        164,
+        100
+      ],
+      "max_l2": 0.0035207872173890708,
+      "pooled_l2": 0.002863905841764768,
+      "mean_l2": 0.002745301887361042,
+      "p95_l2": 0.0033383183086161234,
+      "p99_l2": 0.0034330707881616777,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 22,
+      "float_repairs": 22,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "101": {
+      "rows": 384,
+      "worst_at": [
+        71,
+        101
+      ],
+      "max_l2": 0.0041919974474042224,
+      "pooled_l2": 0.0035991397612031625,
+      "mean_l2": 0.003605219343425187,
+      "p95_l2": 0.003951132551540773,
+      "p99_l2": 0.00402464367395278,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "102": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        102
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 26,
+      "float_repairs": 26,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "103": {
+      "rows": 384,
+      "worst_at": [
+        268,
+        103
+      ],
+      "max_l2": 0.003723988794106204,
+      "pooled_l2": 0.0027641530370282,
+      "mean_l2": 0.002821652902425555,
+      "p95_l2": 0.0035957570441936143,
+      "p99_l2": 0.0036789989839864762,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "104": {
+      "rows": 384,
+      "worst_at": [
+        369,
+        104
+      ],
+      "max_l2": 0.005018852401426127,
+      "pooled_l2": 0.004181201568583034,
+      "mean_l2": 0.004024245756273069,
+      "p95_l2": 0.004783702966072992,
+      "p99_l2": 0.004901272329257624,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "105": {
+      "rows": 384,
+      "worst_at": [
+        47,
+        105
+      ],
+      "max_l2": 0.0034529446795790136,
+      "pooled_l2": 0.0023669753712125606,
+      "mean_l2": 0.0024189402153380877,
+      "p95_l2": 0.0034160207137423084,
+      "p99_l2": 0.003429635291963007,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "106": {
+      "rows": 384,
+      "worst_at": [
+        299,
+        106
+      ],
+      "max_l2": 0.004804654429074185,
+      "pooled_l2": 0.003171610100126258,
+      "mean_l2": 0.003135231990052336,
+      "p95_l2": 0.0037840359910677286,
+      "p99_l2": 0.004510499568365165,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 82,
+      "float_repairs": 82,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "107": {
+      "rows": 384,
+      "worst_at": [
+        332,
+        107
+      ],
+      "max_l2": 0.003315177109103586,
+      "pooled_l2": 0.002662672788360067,
+      "mean_l2": 0.0026853267380579043,
+      "p95_l2": 0.0032594498645226607,
+      "p99_l2": 0.003290966468231986,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "108": {
+      "rows": 384,
+      "worst_at": [
+        381,
+        108
+      ],
+      "max_l2": 0.0037719143342881374,
+      "pooled_l2": 0.0031922572090319385,
+      "mean_l2": 0.0031875903966709163,
+      "p95_l2": 0.003674869039847758,
+      "p99_l2": 0.003750659339116911,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 2999,
+      "float_repairs": 2999,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "109": {
+      "rows": 384,
+      "worst_at": [
+        147,
+        109
+      ],
+      "max_l2": 0.004896388515798783,
+      "pooled_l2": 0.003932159280815314,
+      "mean_l2": 0.0039647564591820846,
+      "p95_l2": 0.004708916743599047,
+      "p99_l2": 0.004810332608424761,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 412,
+      "float_repairs": 412,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "110": {
+      "rows": 384,
+      "worst_at": [
+        377,
+        110
+      ],
+      "max_l2": 0.003649951226849986,
+      "pooled_l2": 0.002791503259250342,
+      "mean_l2": 0.002827319417373838,
+      "p95_l2": 0.0034787958589505077,
+      "p99_l2": 0.003582242758995812,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 1642,
+      "float_repairs": 1642,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "111": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        111
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 172,
+      "float_repairs": 172,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "112": {
+      "rows": 384,
+      "worst_at": [
+        12,
+        112
+      ],
+      "max_l2": 0.006066970539865079,
+      "pooled_l2": 0.0023009336850420823,
+      "mean_l2": 0.002411847510806594,
+      "p95_l2": 0.0057493397570539,
+      "p99_l2": 0.005957913362816958,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "113": {
+      "rows": 384,
+      "worst_at": [
+        268,
+        113
+      ],
+      "max_l2": 0.005742719002395173,
+      "pooled_l2": 0.0034743597544737025,
+      "mean_l2": 0.0034865671498570186,
+      "p95_l2": 0.005507147162703298,
+      "p99_l2": 0.00567097738859552,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 16,
+      "float_repairs": 16,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "114": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        114
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 1685,
+      "float_repairs": 1685,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "115": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        115
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 11,
+      "float_repairs": 11,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "116": {
+      "rows": 384,
+      "worst_at": [
+        93,
+        116
+      ],
+      "max_l2": 0.0033143903973496926,
+      "pooled_l2": 0.001832590608769492,
+      "mean_l2": 0.0018888549155722703,
+      "p95_l2": 0.003163052489309156,
+      "p99_l2": 0.003258870869859466,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 296,
+      "float_repairs": 296,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "117": {
+      "rows": 384,
+      "worst_at": [
+        29,
+        117
+      ],
+      "max_l2": 0.0075331336564162105,
+      "pooled_l2": 0.0042228916361733895,
+      "mean_l2": 0.004076660453843764,
+      "p95_l2": 0.0050832585371549804,
+      "p99_l2": 0.005586389180736518,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 5,
+      "float_repairs": 5,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "118": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        118
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 1571,
+      "float_repairs": 1571,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "119": {
+      "rows": 384,
+      "worst_at": [
+        223,
+        119
+      ],
+      "max_l2": 0.004934221307347077,
+      "pooled_l2": 0.0027825529069842384,
+      "mean_l2": 0.0027760169730527253,
+      "p95_l2": 0.004508500420052491,
+      "p99_l2": 0.0047316837812265665,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 117,
+      "float_repairs": 117,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "120": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        120
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 2873,
+      "float_repairs": 2873,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "121": {
+      "rows": 384,
+      "worst_at": [
+        289,
+        121
+      ],
+      "max_l2": 0.0050695696259005505,
+      "pooled_l2": 0.0030366449272671947,
+      "mean_l2": 0.002992975310298963,
+      "p95_l2": 0.004009690371092273,
+      "p99_l2": 0.004452803964582916,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 89,
+      "float_repairs": 89,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "122": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        122
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 17712,
+      "float_repairs": 17712,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "123": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        123
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 6577,
+      "float_repairs": 6577,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "124": {
+      "rows": 384,
+      "worst_at": [
+        278,
+        124
+      ],
+      "max_l2": 0.003990609871191072,
+      "pooled_l2": 0.0017022544972035924,
+      "mean_l2": 0.0017255583177587556,
+      "p95_l2": 0.0037433246657667136,
+      "p99_l2": 0.003895085010581208,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 3,
+      "float_repairs": 3,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "125": {
+      "rows": 384,
+      "worst_at": [
+        370,
+        125
+      ],
+      "max_l2": 0.005424486544744056,
+      "pooled_l2": 0.002989880014319882,
+      "mean_l2": 0.0029005141949097566,
+      "p95_l2": 0.005219236529370872,
+      "p99_l2": 0.005345180015252662,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 112,
+      "float_repairs": 112,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "126": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        126
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 10958,
+      "float_repairs": 10958,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "127": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        127
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 441,
+      "float_repairs": 441,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "128": {
+      "rows": 384,
+      "worst_at": [
+        193,
+        128
+      ],
+      "max_l2": 0.002710005815967061,
+      "pooled_l2": 0.002234644277544032,
+      "mean_l2": 0.002237246638090755,
+      "p95_l2": 0.0025498725887217214,
+      "p99_l2": 0.002625876390018132,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 167,
+      "float_repairs": 167,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "129": {
+      "rows": 384,
+      "worst_at": [
+        382,
+        129
+      ],
+      "max_l2": 0.0021242395237036998,
+      "pooled_l2": 0.001502189929633583,
+      "mean_l2": 0.0014865877309379939,
+      "p95_l2": 0.0020237986877119822,
+      "p99_l2": 0.002083244062464728,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 1268,
+      "float_repairs": 1268,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "130": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        130
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 8250,
+      "float_repairs": 8250,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "131": {
+      "rows": 384,
+      "worst_at": [
+        39,
+        131
+      ],
+      "max_l2": 0.00453844669697559,
+      "pooled_l2": 0.0027142136094418295,
+      "mean_l2": 0.0026857377082875554,
+      "p95_l2": 0.0038626685222171377,
+      "p99_l2": 0.004222238462739457,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 52,
+      "float_repairs": 52,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "132": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        132
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 597,
+      "float_repairs": 597,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "133": {
+      "rows": 384,
+      "worst_at": [
+        249,
+        133
+      ],
+      "max_l2": 0.00396270650031555,
+      "pooled_l2": 0.0026932865211198526,
+      "mean_l2": 0.002670882010135293,
+      "p95_l2": 0.003330710533587596,
+      "p99_l2": 0.003565531775498971,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 246,
+      "float_repairs": 246,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "134": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        134
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 8967,
+      "float_repairs": 8967,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "135": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        135
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 2483,
+      "float_repairs": 2483,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "136": {
+      "rows": 384,
+      "worst_at": [
+        27,
+        136
+      ],
+      "max_l2": 0.004914608723416847,
+      "pooled_l2": 0.002225321775152149,
+      "mean_l2": 0.0022873776549089814,
+      "p95_l2": 0.00455567422458412,
+      "p99_l2": 0.00471669363516467,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "137": {
+      "rows": 384,
+      "worst_at": [
+        32,
+        137
+      ],
+      "max_l2": 0.004600874997238362,
+      "pooled_l2": 0.0027108535504094255,
+      "mean_l2": 0.002673086091124276,
+      "p95_l2": 0.003534678410094499,
+      "p99_l2": 0.003955235366039338,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 293,
+      "float_repairs": 293,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "138": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        138
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 34130,
+      "float_repairs": 34130,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "139": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        139
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 1,
+      "float_repairs": 1,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "140": {
+      "rows": 384,
+      "worst_at": [
+        318,
+        140
+      ],
+      "max_l2": 0.004981917501526345,
+      "pooled_l2": 0.0030485216438598463,
+      "mean_l2": 0.0031687998129149163,
+      "p95_l2": 0.004308563374224451,
+      "p99_l2": 0.0046231617295257686,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "141": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        141
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "142": {
+      "rows": 384,
+      "worst_at": [
+        331,
+        142
+      ],
+      "max_l2": 0.006560802835616437,
+      "pooled_l2": 0.004093732013296666,
+      "mean_l2": 0.004207376378358472,
+      "p95_l2": 0.0056011065045045005,
+      "p99_l2": 0.006066913001222826,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "143": {
+      "rows": 384,
+      "worst_at": [
+        318,
+        143
+      ],
+      "max_l2": 0.003454337899746462,
+      "pooled_l2": 0.0022281292559505617,
+      "mean_l2": 0.002163194977313536,
+      "p95_l2": 0.0026001102959590803,
+      "p99_l2": 0.00278242367977509,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 3163,
+      "float_repairs": 3163,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "144": {
+      "rows": 384,
+      "worst_at": [
+        49,
+        144
+      ],
+      "max_l2": 0.00405593328435494,
+      "pooled_l2": 0.0034554174479651807,
+      "mean_l2": 0.0034269174376018573,
+      "p95_l2": 0.003940423970473856,
+      "p99_l2": 0.003954438288024181,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 8320,
+      "float_repairs": 8320,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "145": {
+      "rows": 384,
+      "worst_at": [
+        94,
+        145
+      ],
+      "max_l2": 0.008525744124192526,
+      "pooled_l2": 0.0058886532195687475,
+      "mean_l2": 0.005741389221754659,
+      "p95_l2": 0.0072356582068648385,
+      "p99_l2": 0.007769400135855845,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 59,
+      "float_repairs": 59,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "146": {
+      "rows": 384,
+      "worst_at": [
+        119,
+        146
+      ],
+      "max_l2": 0.003006452619403517,
+      "pooled_l2": 0.0025998210917696518,
+      "mean_l2": 0.0025919068454310717,
+      "p95_l2": 0.0029551226551785934,
+      "p99_l2": 0.002983150585762473,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 8344,
+      "float_repairs": 8344,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "147": {
+      "rows": 384,
+      "worst_at": [
+        214,
+        147
+      ],
+      "max_l2": 0.0043147260840604475,
+      "pooled_l2": 0.0036868544077743,
+      "mean_l2": 0.0035683231270286888,
+      "p95_l2": 0.004181210693392894,
+      "p99_l2": 0.004252347133151941,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "148": {
+      "rows": 384,
+      "worst_at": [
+        49,
+        148
+      ],
+      "max_l2": 0.003563414404457908,
+      "pooled_l2": 0.002962718835926953,
+      "mean_l2": 0.0028291364555602925,
+      "p95_l2": 0.003427185204739642,
+      "p99_l2": 0.0035061112116727172,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 10,
+      "float_repairs": 10,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "149": {
+      "rows": 384,
+      "worst_at": [
+        84,
+        149
+      ],
+      "max_l2": 0.004055192687107013,
+      "pooled_l2": 0.0031957047653279978,
+      "mean_l2": 0.0031995086998082866,
+      "p95_l2": 0.0034838473737816658,
+      "p99_l2": 0.0035579014249101956,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "150": {
+      "rows": 384,
+      "worst_at": [
+        87,
+        150
+      ],
+      "max_l2": 0.004509533093501811,
+      "pooled_l2": 0.003233009295270559,
+      "mean_l2": 0.003227784010592269,
+      "p95_l2": 0.003613421749603892,
+      "p99_l2": 0.003837013499863422,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 47,
+      "float_repairs": 47,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "151": {
+      "rows": 384,
+      "worst_at": [
+        139,
+        151
+      ],
+      "max_l2": 0.003233559104801774,
+      "pooled_l2": 0.00239657304343535,
+      "mean_l2": 0.0024286442750847807,
+      "p95_l2": 0.0030475813943087147,
+      "p99_l2": 0.0031774575081761195,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "152": {
+      "rows": 384,
+      "worst_at": [
+        61,
+        152
+      ],
+      "max_l2": 0.005721262398993819,
+      "pooled_l2": 0.004638986802199859,
+      "mean_l2": 0.004538253928333221,
+      "p95_l2": 0.005202315481962946,
+      "p99_l2": 0.005438113590321136,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "153": {
+      "rows": 384,
+      "worst_at": [
+        207,
+        153
+      ],
+      "max_l2": 0.004954813842940265,
+      "pooled_l2": 0.003818682588654882,
+      "mean_l2": 0.0037843352479203585,
+      "p95_l2": 0.004333399929604265,
+      "p99_l2": 0.004606790126405596,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "154": {
+      "rows": 384,
+      "worst_at": [
+        312,
+        154
+      ],
+      "max_l2": 0.00410891356548674,
+      "pooled_l2": 0.002474249934468678,
+      "mean_l2": 0.0024366066955208592,
+      "p95_l2": 0.0029260297943469477,
+      "p99_l2": 0.0035044595202993484,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 109,
+      "float_repairs": 109,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "155": {
+      "rows": 384,
+      "worst_at": [
+        93,
+        155
+      ],
+      "max_l2": 0.004441217083376336,
+      "pooled_l2": 0.003587986149756152,
+      "mean_l2": 0.0036083099572276826,
+      "p95_l2": 0.004307747037601303,
+      "p99_l2": 0.004376132464337675,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 3,
+      "float_repairs": 3,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "156": {
+      "rows": 384,
+      "worst_at": [
+        223,
+        156
+      ],
+      "max_l2": 0.0038974285474555185,
+      "pooled_l2": 0.003302342030531883,
+      "mean_l2": 0.003299655975747978,
+      "p95_l2": 0.003810321064303283,
+      "p99_l2": 0.003868772184802405,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 3738,
+      "float_repairs": 3738,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "157": {
+      "rows": 384,
+      "worst_at": [
+        381,
+        157
+      ],
+      "max_l2": 0.006511541961815341,
+      "pooled_l2": 0.004626366418863322,
+      "mean_l2": 0.004685256584634507,
+      "p95_l2": 0.006301926454278677,
+      "p99_l2": 0.006477062321658916,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 483,
+      "float_repairs": 483,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "158": {
+      "rows": 384,
+      "worst_at": [
+        35,
+        158
+      ],
+      "max_l2": 0.004500289389419876,
+      "pooled_l2": 0.0026985218682247752,
+      "mean_l2": 0.0027351959951451617,
+      "p95_l2": 0.0036175360384340005,
+      "p99_l2": 0.003865241935307143,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 2214,
+      "float_repairs": 2214,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "159": {
+      "rows": 384,
+      "worst_at": [
+        327,
+        159
+      ],
+      "max_l2": 0.005838783289788394,
+      "pooled_l2": 0.0024519493669719326,
+      "mean_l2": 0.0023633958725409964,
+      "p95_l2": 0.003313004400987664,
+      "p99_l2": 0.004108863895747391,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 275,
+      "float_repairs": 275,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "160": {
+      "rows": 384,
+      "worst_at": [
+        153,
+        160
+      ],
+      "max_l2": 0.006944563563908463,
+      "pooled_l2": 0.002769672851460687,
+      "mean_l2": 0.0029113387723588833,
+      "p95_l2": 0.006698119834354845,
+      "p99_l2": 0.006850997699995011,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "161": {
+      "rows": 384,
+      "worst_at": [
+        368,
+        161
+      ],
+      "max_l2": 0.004258454976238179,
+      "pooled_l2": 0.0029439623359870056,
+      "mean_l2": 0.0029820857061032984,
+      "p95_l2": 0.004142131324283474,
+      "p99_l2": 0.0042099453600926194,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 18,
+      "float_repairs": 18,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "162": {
+      "rows": 384,
+      "worst_at": [
+        366,
+        162
+      ],
+      "max_l2": 0.005260421789284558,
+      "pooled_l2": 0.0037595234524266915,
+      "mean_l2": 0.003682146612188754,
+      "p95_l2": 0.004363997462964567,
+      "p99_l2": 0.004701789364461931,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 2667,
+      "float_repairs": 2667,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "163": {
+      "rows": 384,
+      "worst_at": [
+        132,
+        163
+      ],
+      "max_l2": 0.004754518519391025,
+      "pooled_l2": 0.0032670273411245653,
+      "mean_l2": 0.003295815374074341,
+      "p95_l2": 0.00415626652328904,
+      "p99_l2": 0.004373846715152828,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 7,
+      "float_repairs": 7,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "164": {
+      "rows": 384,
+      "worst_at": [
+        313,
+        164
+      ],
+      "max_l2": 0.006922446765399621,
+      "pooled_l2": 0.005389477617349223,
+      "mean_l2": 0.005273547431914066,
+      "p95_l2": 0.006272260652887443,
+      "p99_l2": 0.006569056120954873,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 297,
+      "float_repairs": 297,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "165": {
+      "rows": 384,
+      "worst_at": [
+        155,
+        165
+      ],
+      "max_l2": 0.0056086778792556165,
+      "pooled_l2": 0.0036069541658606172,
+      "mean_l2": 0.0035577240900953053,
+      "p95_l2": 0.004165017916917851,
+      "p99_l2": 0.004601678636737023,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 2,
+      "float_repairs": 2,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "166": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        166
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 2192,
+      "float_repairs": 2192,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "167": {
+      "rows": 384,
+      "worst_at": [
+        76,
+        167
+      ],
+      "max_l2": 0.004866040957184811,
+      "pooled_l2": 0.0024820401197936156,
+      "mean_l2": 0.0024713407136860476,
+      "p95_l2": 0.004361954112095488,
+      "p99_l2": 0.004764249169719377,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 110,
+      "float_repairs": 110,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "168": {
+      "rows": 384,
+      "worst_at": [
+        40,
+        168
+      ],
+      "max_l2": 0.002864961126765461,
+      "pooled_l2": 0.0016444364236627013,
+      "mean_l2": 0.0016113358127022288,
+      "p95_l2": 0.002180733934084488,
+      "p99_l2": 0.002433156931343798,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 5153,
+      "float_repairs": 5153,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "169": {
+      "rows": 384,
+      "worst_at": [
+        368,
+        169
+      ],
+      "max_l2": 0.005887665815062341,
+      "pooled_l2": 0.0035457278893484233,
+      "mean_l2": 0.0035535991242407893,
+      "p95_l2": 0.00503880481241788,
+      "p99_l2": 0.005546785944094795,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 145,
+      "float_repairs": 145,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "170": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        170
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 19997,
+      "float_repairs": 19997,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "171": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        171
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 7463,
+      "float_repairs": 7463,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "172": {
+      "rows": 384,
+      "worst_at": [
+        98,
+        172
+      ],
+      "max_l2": 0.006077970232171997,
+      "pooled_l2": 0.0026337680623213207,
+      "mean_l2": 0.0026723489040148267,
+      "p95_l2": 0.005692304663706526,
+      "p99_l2": 0.0058466815786384786,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 4,
+      "float_repairs": 4,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "173": {
+      "rows": 384,
+      "worst_at": [
+        27,
+        173
+      ],
+      "max_l2": 0.0045544028721315865,
+      "pooled_l2": 0.0028691700374271936,
+      "mean_l2": 0.0028336951715725598,
+      "p95_l2": 0.004401048666166042,
+      "p99_l2": 0.004496549098069598,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 206,
+      "float_repairs": 206,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "174": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        174
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 13852,
+      "float_repairs": 13852,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "175": {
+      "rows": 384,
+      "worst_at": [
+        349,
+        175
+      ],
+      "max_l2": 0.005438422645256625,
+      "pooled_l2": 0.0030236693414295657,
+      "mean_l2": 0.0029907533854673382,
+      "p95_l2": 0.003913460817144778,
+      "p99_l2": 0.004399486836962293,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 571,
+      "float_repairs": 571,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "176": {
+      "rows": 384,
+      "worst_at": [
+        150,
+        176
+      ],
+      "max_l2": 0.005517814381800371,
+      "pooled_l2": 0.0032441745928660655,
+      "mean_l2": 0.003259329490217932,
+      "p95_l2": 0.0051296575793188,
+      "p99_l2": 0.005420586648493991,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 441,
+      "float_repairs": 441,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "177": {
+      "rows": 384,
+      "worst_at": [
+        61,
+        177
+      ],
+      "max_l2": 0.004747671543538551,
+      "pooled_l2": 0.0032163892362330228,
+      "mean_l2": 0.003197273497253255,
+      "p95_l2": 0.0038078506393382137,
+      "p99_l2": 0.0042798388711771124,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 1322,
+      "float_repairs": 1322,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "178": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        178
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 12511,
+      "float_repairs": 12511,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "179": {
+      "rows": 384,
+      "worst_at": [
+        223,
+        179
+      ],
+      "max_l2": 0.004099184821643107,
+      "pooled_l2": 0.0027728050841006125,
+      "mean_l2": 0.00276011611874665,
+      "p95_l2": 0.0037771375544771745,
+      "p99_l2": 0.00393568806898929,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 81,
+      "float_repairs": 81,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "180": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        180
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 1309,
+      "float_repairs": 1309,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "181": {
+      "rows": 384,
+      "worst_at": [
+        260,
+        181
+      ],
+      "max_l2": 0.003898020918179893,
+      "pooled_l2": 0.0026801001338541313,
+      "mean_l2": 0.002663150827595278,
+      "p95_l2": 0.0032970287324470384,
+      "p99_l2": 0.0035053882513817656,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 352,
+      "float_repairs": 352,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "182": {
+      "rows": 384,
+      "worst_at": [
+        64,
+        182
+      ],
+      "max_l2": 0.004114615068016184,
+      "pooled_l2": 0.0022621863930306903,
+      "mean_l2": 0.0021759368549004554,
+      "p95_l2": 0.0032589700221655094,
+      "p99_l2": 0.003936276482021445,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 7990,
+      "float_repairs": 7990,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "183": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        183
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 2888,
+      "float_repairs": 2888,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "184": {
+      "rows": 384,
+      "worst_at": [
+        355,
+        184
+      ],
+      "max_l2": 0.006678950325931004,
+      "pooled_l2": 0.003020945929741542,
+      "mean_l2": 0.002981975911968849,
+      "p95_l2": 0.005359335122358892,
+      "p99_l2": 0.00563608648950254,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "185": {
+      "rows": 384,
+      "worst_at": [
+        308,
+        185
+      ],
+      "max_l2": 0.004615913491943132,
+      "pooled_l2": 0.003227960418063356,
+      "mean_l2": 0.0031706331755429083,
+      "p95_l2": 0.004064866365039335,
+      "p99_l2": 0.004277518028907539,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 318,
+      "float_repairs": 318,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "186": {
+      "rows": 384,
+      "worst_at": [
+        88,
+        186
+      ],
+      "max_l2": 0.005604931967068606,
+      "pooled_l2": 0.0035057317801102813,
+      "mean_l2": 0.0029623947608804014,
+      "p95_l2": 0.005054224834960474,
+      "p99_l2": 0.005439584326952951,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 34790,
+      "float_repairs": 34790,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "187": {
+      "rows": 384,
+      "worst_at": [
+        0,
+        187
+      ],
+      "max_l2": 0.0,
+      "pooled_l2": 0.0,
+      "mean_l2": 0.0,
+      "p95_l2": 0.0,
+      "p99_l2": 0.0,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 2,
+      "float_repairs": 2,
+      "different_plans": 0,
+      "fixed_zero": 384
+    },
+    "188": {
+      "rows": 384,
+      "worst_at": [
+        125,
+        188
+      ],
+      "max_l2": 0.0055138292601421895,
+      "pooled_l2": 0.0038419827822134727,
+      "mean_l2": 0.003980952555766421,
+      "p95_l2": 0.0051593668372154015,
+      "p99_l2": 0.005326198948388362,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "189": {
+      "rows": 384,
+      "worst_at": [
+        327,
+        189
+      ],
+      "max_l2": 0.009628556957131497,
+      "pooled_l2": 0.0037621281372605562,
+      "mean_l2": 0.0035866439225048243,
+      "p95_l2": 0.005898913034415885,
+      "p99_l2": 0.00773646184566362,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "190": {
+      "rows": 384,
+      "worst_at": [
+        257,
+        190
+      ],
+      "max_l2": 0.006144973918153325,
+      "pooled_l2": 0.003637584410484371,
+      "mean_l2": 0.003812655446429456,
+      "p95_l2": 0.005457206913518205,
+      "p99_l2": 0.005766833251100977,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 0,
+      "float_repairs": 0,
+      "different_plans": 0,
+      "fixed_zero": 0
+    },
+    "191": {
+      "rows": 384,
+      "worst_at": [
+        325,
+        191
+      ],
+      "max_l2": 0.0037314233501979316,
+      "pooled_l2": 0.002939925589533033,
+      "mean_l2": 0.002914933390984072,
+      "p95_l2": 0.0033488635736664174,
+      "p99_l2": 0.0035406321063861665,
+      "over_budget": 0,
+      "requests_above": 0,
+      "mixed_repairs": 5357,
+      "float_repairs": 5357,
+      "different_plans": 0,
+      "fixed_zero": 0
+    }
+  },
+  "timed_source": "4c290e95b35deeb0b81df4fbfef28402be15dfbd9ecaaddf9912e0799e36ca95",
+  "identical_output_digests": 384
+}

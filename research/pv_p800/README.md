@@ -124,4 +124,6 @@ python3 -B "$lab/replay_case.py" safe "$RUNS/my-experiment" waves --current
 python3 -B "$lab/replay_case.py" safe "$RUNS/my-profile" profile --current
 ```
 
+静态预算、排序、近似补偿、缓冲回收及编译阶段的独立诊断见[补充实验复现](EXTENSIONS.md)。
+
 更多对照见 [逐轮研究记录](EXPERIMENTS.md) 和 [机器可核对的汇总](evidence/)。输入、模型、运行目录及设备凭据均留在私有环境。

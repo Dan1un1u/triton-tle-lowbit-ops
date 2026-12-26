@@ -1,0 +1,106 @@
+// Keep every matrix output disjoint. Timing is amortized service for an
+// optimistic group with P and V already in operand storage and replayed
+// identically within each group. It excludes all live-set costs.
+#define PV_EXCEPTION_QUEUE
+#include "pv_exceptions.xpu"
+
+namespace corrections {
+__device__ __attribute__((always_inline)) inline void integer(int h,int count,int bank,int live,float recovery) {
+    auto* qv=reinterpret_cast<void*>(0);
+    __builtin_xpu_mm_cfg_int(height,live,129,0);
+    __builtin_xpu_mm_cfg_int(live/64,1,stride,2);
+    __builtin_xpu_mm_cfg(0,recovery,0,1);
+    for (int i=0;i<count;++i) {
+        __builtin_xpu_mm(reinterpret_cast<void*>(C+(h+i+bank)*out_bytes),qv,qv,12);
+    }
+    __builtin_xpu_mm_cfg(0,0.f,0,1);
+}
+__device__ __attribute__((always_inline)) inline void floating(int h,int count,int bank,int n,bool sum) {
+    auto* alt=reinterpret_cast<void*>(side);
+    __builtin_xpu_mm_cfg_int(height,n,129,0);
+    __builtin_xpu_mm_cfg_int(n/32,1,stride,2);
+    for (int i=0;i<count;++i) {
+        auto* out=reinterpret_cast<void*>(C+(h+i+bank)*out_bytes);
+        if(sum) __builtin_xpu_mm_acc(out,alt,alt,5);
+        else __builtin_xpu_mm(out,alt,alt,5);
+    }
+}
+}
+
+#ifdef PV_COMPACT_COLUMNS
+extern "C" __global__ void pv_split_columns(
+#else
+extern "C" __global__ void pv_exception_queue(
+#endif
+        _global_ptr_ const uint16_t* small,
+        _global_ptr_ const uint16_t* expanded,
+        _global_ptr_ const signed char* codes,
+        _global_ptr_ const signed char* packed,
+        _global_ptr_ float* result,
+        _global_ptr_ unsigned long long* clocks,
+#ifdef PV_COMPACT_COLUMNS
+        _global_ptr_ const float* factors,
+#endif
+        int cols,int arm,int total,int batch) {
+    using namespace corrections;
+    const int idx=cluster_id();
+    if(core_id() || batch<=0 || batch>8 || total<2*batch || total%(2*batch) ||
+        cols<0 || cols>keys || cols%32 || arm<0 || arm>3 || (arm>=2 && !cols)) return;
+#ifdef PV_COMPACT_COLUMNS
+    const int live=arm==0 ? keys : keys-cols;
+    if (live<=0 || live%64) return;
+    float recovery;
+    GM2LM(factors+idx,&recovery,sizeof(float));
+    mfence_lm();
+#else
+    constexpr int live=keys;
+    constexpr float recovery=1.f/127.f;
+#endif
+    __builtin_xpu_uni_sram_cfg(1,1);
+    __builtin_xpu_xsignal_mode_cfg(1);
+    __builtin_xpu_csr_set_sync_group(-1);
+    if (arm!=0) {
+        dma_rect(load_engine,P,reinterpret_cast<uint64_t>(codes+idx*keys*height),height,live,4);
+        dma_rect(load_engine,V,reinterpret_cast<uint64_t>(packed+idx*keys*stride),stride,live,4);
+        __builtin_xpu_xfence();
+        pack(P,height,0,2,live,0);
+        pack(V,stride,0,1,live,0);
+    }
+    const int n=arm==0 ? keys : cols;
+    if (arm!=1) {
+        dma_rect(load_engine,P,reinterpret_cast<uint64_t>(small+idx*keys*height),height*2,n,1);
+        dma_rect(load_engine,V,reinterpret_cast<uint64_t>(expanded+idx*keys*stride),stride*2,n,1);
+        __builtin_xpu_xfence();
+        pack(P,height,3,2,n,side);
+        pack(V,stride,3,1,n,side);
+    }
+    const int repeats=total/batch;
+    const auto start=get_clock64();
+    for(int t=0;t<repeats;++t) {
+        const int bank=(t&1)*batch;
+        lock(matrix_engine);
+        if (arm==0) {
+            floating(0,batch,bank,keys,false);
+        } else if (arm==1) {
+            integer(0,batch,bank,live,recovery);
+        } else if (arm==2) {
+            for(int i=0;i<batch;++i) {
+                integer(i,1,bank,live,recovery);
+                floating(i,1,bank,n,true);
+            }
+        } else {
+            integer(0,batch,bank,live,recovery);
+            floating(0,batch,bank,n,true);
+        }
+        unlock(matrix_engine);
+        __builtin_xpu_xfence();
+    }
+    const unsigned long long cycles=get_clock64()-start;
+    for (int a=0;a<2*batch;++a) {
+        dma_rect(store_engine,reinterpret_cast<uint64_t>(result+(16*idx+a)*height*stride),
+                 C+a*out_bytes,128,stride*2,0);
+    }
+    __builtin_xpu_xfence();
+    LM2GM(&cycles,clocks+idx,sizeof(cycles));
+    mfence_lm();
+}
