@@ -86,6 +86,13 @@ PLANS["sat192"]=(SAT_REV,PLANS["bound"][1]+" --p-target 192")
 REFIT_REV="39841a11e9b99c172e43aabed6a3bcf62a9aa6f9"
 PLANS["refit192"]=(REFIT_REV, PLANS["sat192"][1].replace("--policy 29", "--policy 32"))
 
+DRAIN_REV="aa4902d5442a62eea18a3304df37d546f94dc2e3"
+for variant,base in (("drain","bound"),("drain0","bound0"),
+                     ("drain192","sat192"),("drain-refit","refit192")):
+    PLANS[variant]=(DRAIN_REV, PLANS[base][1]+" --drain stream")
+SPOT={"safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192","refit192",
+      "drain","drain0","drain192","drain-refit"}
+
 
 def write(path,item):
     path.write_bytes((json.dumps(item,indent=2,allow_nan=False)+"\n").encode())
@@ -215,7 +222,7 @@ def run(root,name,action,revision,flags,official_repeats):
     if action=="spot":
         # Independent untimed sample. Keep raw evaluation tensors on the
         # private host and never include them in the calibration datasets.
-        assert name in ("safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192","refit192") and flags
+        assert name in SPOT and flags
         assert not proof.exists() and not list((trial/"results").glob("*.json"))
         from prepare_cases import check as check_dataset
         check_dataset(Path(env["PV_CASES"]))
@@ -269,7 +276,7 @@ def run(root,name,action,revision,flags,official_repeats):
             score_pairs(root,action,formal,cmd)
             return
         if action=="crossover":
-            assert name in ("guarded", "joined", "safe", "fusion","targeted","bound","sat192")
+            assert name in ("guarded", "joined", "safe", "fusion","targeted","bound","sat192","drain","drain192")
             cmd("bash",HERE/"natural.sh",trial,arm,"crossover","0,1,2,3,4,5","16",PV_CROSSOVER="1")
             score_pairs(root,action,formal,cmd)
             return
@@ -314,8 +321,8 @@ def main():
         assert flags and not git(REPO,"status","--porcelain")
         rev=git(REPO,"rev-parse","HEAD")
     assert git(REPO,"rev-parse",rev+"^{commit}")==rev
-    if a.action=="spot" and a.name not in {"safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192","refit192"}:
-        raise SystemExit("Use spot with safe, fusion, targeted, bound, sat192, refit192 or their floating controls")
+    if a.action=="spot" and a.name not in SPOT:
+        raise SystemExit(f"Use spot with one of {sorted(SPOT)}")
     if a.action=="describe":
         print(json.dumps(dict(case=a.name,revision=rev,flags=flags),indent=2))
         return

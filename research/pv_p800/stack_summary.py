@@ -66,7 +66,7 @@ def check(source,verified):
     assert (d["first"],d["last"])==(0,192) and set(map(int,d["rows"]))==set(range(192))
     assert d["k640"]==ref["binary"] and d["early"]==ref["formal"]["early_sha"]
     route=ref["formal"]["pv_dispatch"]
-    assert route["policy"] in (9,13,15,16,18,20,21,25,26,27,28,29,30,31)
+    assert route["policy"] in (9,13,15,16,18,20,21,25,26,27,28,29,30,31,32)
     measured={}
     for s,r in d["rows"].items():
         idx=int(s)
