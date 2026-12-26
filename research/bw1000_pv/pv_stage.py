@@ -72,7 +72,16 @@ def policy(variant):
         226: (4, 1, 128),
         227: (4, 2, 128),
         228: (4, 2, 128),
+        **dict.fromkeys(range(229, 242), (4, 2, 64)),
     }[variant]
+
+
+def edge_width(variant):
+    if variant in (231, 232, 238, 241):
+        return 64
+    if variant in (233, 234, 239):
+        return 128
+    return 32
 
 
 @triton.jit

@@ -5,7 +5,7 @@ import math
 import torch
 from fixtures import encode
 from operator_base import distance
-from pv_stage import policy
+from pv_stage import edge_width, policy
 from survey import score_block
 
 
@@ -20,14 +20,14 @@ def mm_parts(codes, values, step, chunk):
     return (dot * step.transpose(1, 2)).sum(1)
 
 
-def edge_sum(weights, v):
-    w = weights.view(4, 1024, -1, 32)
+def edge_sum(weights, v, chunk):
+    w = weights.view(4, 1024, -1, chunk)
     peak = w.amax(-1, keepdim=True).clamp_min_(1e-28)
     narrow = (w * (1024 / peak)).half().float()
     return torch.bmm((narrow * (peak * (1.0 / 1024))).view_as(weights), v.half().float())
 
 
-def reference(raw, width, tail):
+def reference(raw, width, tail, edge):
     q0, k0, v0 = raw
     q, qs = encode(q0)
     k, ks = encode(k0)
@@ -56,8 +56,8 @@ def reference(raw, width, tail):
         peak = inner.amax(-1, keepdim=True).clamp_min_(1e-28)
         codes = (inner * (127.0 / peak)).round_().view(4, 1024, -1)
         mid = mm_parts(codes, quant[:, left:right], peak * (1.0 / 127.0), width)
-        mid += edge_sum(weights[:, :, :left], offset[:, :left])
-        mid += edge_sum(weights[:, :, right:], offset[:, right:stop])
+        mid += edge_sum(weights[:, :, :left], offset[:, :left], edge)
+        mid += edge_sum(weights[:, :, right:], offset[:, right:stop], edge)
         y = (mid / mass + center[:, None, :]) * step[:, None, :]
         old = torch.bmm(weights, truth[:, :stop]) / mass
         for out, x in ((base, old), (target, y)):
@@ -73,7 +73,7 @@ def check(f, c):
     nflags = int(c.flags.sum())
     assert torch.equal(ready, result) and torch.isfinite(result).all()
     old = f.frozen(True).clone()
-    ref, control, new, peak = reference(f.raw, width, c.tail)
+    ref, control, new, peak = reference(f.raw, width, c.tail, edge_width(c.variant))
     # Remove one page on the device to force the stable FP16 path. Both
     # paths consume the original dynamic cache, with the same missing page.
     saved = f.table[0, 3].clone()

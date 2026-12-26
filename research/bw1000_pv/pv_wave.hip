@@ -193,7 +193,7 @@ __device__ __forceinline__ void consume(
         #pragma unroll
         for(int x=0;x<X;++x) {
             float* p=weights[x][t];
-            if constexpr(fast&&!Edge) {
+            if constexpr(fast) {
                 F2 neg={-16.f,-16.f}, mul={qs[x],qs[x]};
                 #pragma unroll
                 for(int j=0;j<4;j+=2) {
@@ -205,6 +205,12 @@ __device__ __forceinline__ void consume(
                     F2 arg=__builtin_elementwise_fma(z,mul,neg);
                     p[j]=__builtin_amdgcn_exp2f(arg.x);
                     p[j+1]=__builtin_amdgcn_exp2f(arg.y);
+                    if constexpr(Edge) {
+                        int pos=offset+16*t+4*group+j;
+                        int end=history+(row+16*x)/8;
+                        if(pos>end) p[j]=0.f;
+                        if(pos+1>end) p[j+1]=0.f;
+                    }
                 }
             } else {
             #pragma unroll
@@ -462,10 +468,30 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     const int limit=history+(first+R)/8;
     // Compact FP16 storage covers the protected prefix and the union of all
     // moving causal suffixes, with no full-length FP16 V materialization.
-    for(int t=0;t<256+limit-stop;t+=32) {
+    constexpr bool agile=(Options&33554432)!=0;
+    constexpr int EdgeSize=(Options&134217728)?128:((Options&67108864)?64:32);
+    constexpr int EdgeMath=agile?40896-512-4096:0;
+    constexpr bool edge_lds=(Options&268435456)!=0;
+    for(int t=0;t<256+limit-stop;t+=EdgeSize) {
         const int start=t<256?t:stop+t-256;
         const int pos=t<256?t:256+start-edge0;
-        consume<X,32,true>(q,qs,k+start*16,ks+start,edge+pos*32,row,lane,start,history,mass,acc);
+        auto ek=k+start*16;
+        auto ev=edge+pos*32;
+        if constexpr(edge_lds) {
+            constexpr int rows=EdgeSize*8;
+            auto tmp=reinterpret_cast<Vec*>(storage);
+            auto ks0=reinterpret_cast<const Vec*>(ek);
+            auto vs0=reinterpret_cast<const Vec*>(ev);
+            #pragma unroll
+            for(int i=0;i<rows;i+=threads) tmp[i+tid]=ks0[i+tid];
+            #pragma unroll
+            for(int i=0;i<2*rows;i+=threads) tmp[rows+i+tid]=vs0[i+tid];
+            __syncthreads();
+            ek=storage;
+            ev=storage+EdgeSize*16;
+        }
+        consume<X,EdgeSize,true,EdgeMath>(q,qs,ek,ks+start,ev,row,lane,start,history,mass,acc);
+        if constexpr(edge_lds) __syncthreads();
     }
     bool bad=false;
     #pragma unroll
@@ -502,6 +528,9 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
     if(n<16384||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
     bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale};
     #define TILE(ID,W,X,T,M) case ID: bwpv::block127<W,X,T,M><<<dim3(65536/(W*X*16),4),W*64,T*((M&7)>=2&&(M&7)<6?260:256-((M&65536)?128:0)-((M&131072)?128:0)-((M&4194304)?128:0))*((M&7)==3||(M&7)==5?2:1),stream>>>(a);break
+    #if PV_FAMILY == 0 || PV_FAMILY == 9
+    constexpr int p=40902+262144,e=33554432;
+    #endif
     switch(variant) {
     #ifndef PV_FAMILY
     #define PV_FAMILY 0
@@ -620,6 +649,21 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         TILE(226,4,1,128,40897+4194304+8388608+16777216);
         TILE(227,4,2,128,6081+4194304+8388608+16777216);
         TILE(228,4,2,128,24513+4194304+8388608+16777216);
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 9
+        TILE(229,4,2,64,p);
+        TILE(230,4,2,64,p+e);
+        TILE(231,4,2,64,p+e*2);
+        TILE(232,4,2,64,p+e*3);
+        TILE(233,4,2,64,p+e*4);
+        TILE(234,4,2,64,p+e*5);
+        TILE(235,4,2,64,p+e*8);
+        TILE(236,4,2,64,p+e*9);
+        TILE(237,4,2,64,40897+e);
+        TILE(238,4,2,64,40897+e*3);
+        TILE(239,4,2,64,40897+e*5);
+        TILE(240,4,2,64,40897+e*9);
+        TILE(241,4,2,64,40897+262144+524288+e*3);
     #endif
         default: return hipErrorInvalidValue;
     }
