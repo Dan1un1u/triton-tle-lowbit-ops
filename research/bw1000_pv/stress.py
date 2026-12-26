@@ -8,7 +8,7 @@ import torch
 from fixtures import encode
 from operator_base import Fixture, distance
 from pv_op import Candidate
-from pv_stage import Native, policy, refit, v_guard
+from pv_stage import Native, policy, refit, shift_limits, v_guard
 
 
 def cumulative(v, missing=False):
@@ -124,6 +124,25 @@ def test(api, variant, dtype):
                     flags=int(c.flags.sum()),
                 )
             )
+        if variant >= 773:
+            # A moderate step is representable in FP16. It can nevertheless
+            # saturate an entire group of INT8 codes. The new kernel extends
+            # its FP16 window, without forcing any full-wave rescue.
+            for shift in (0, 4096):
+                f.v.zero_()
+                f.v[:, 1, :] = 1.0
+                f.v[f.keys - 8192 + shift :, 1, :] = 3.0
+                f.extend(f.keys)
+                expected = cumulative(f.v).to(dtype)
+                out_shift = play(0)
+                err = distance(out_shift, expected)
+                if shift_limits(variant)[0]:
+                    assert err < 0.01
+                    position = c.prepare(f.q8)[-1][1028:1032].tolist()
+                    assert position == [65536, f.keys - 8192 + shift, 65536, 65536]
+                reports.append(
+                    dict(test="moderate_step_at_" + str(shift), flags=0, elements=expected.numel(), l2=err)
+                )
         f.v.copy_(original)
     f.k.copy_(k)
     f.q.copy_(q)

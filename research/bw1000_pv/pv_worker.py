@@ -116,6 +116,7 @@ class Observer:
         self.current = None
         self.index = 0
         self.hits = []
+        self.shift_marks = []
         self.meta = {}
         self.fit_calls = 0
         if self.active:
@@ -143,6 +144,10 @@ class Observer:
             self.meta[layer] = fit(v, table, self.variant, n)
             self.fit_calls += 1
         ops = pack(q, k, v, table, lengths, n, tail, self.meta[layer], self.variant)
+        # Retain the four head cutoffs from each fit. Avoid synchronizing
+        # or adding copies to the timed forward pass.
+        if self.meta[layer].numel() == 1032:
+            self.shift_marks.append(self.meta[layer])
         geometry = complete_geometry(table, lengths, offsets, n, 8192, 64, k.codes.shape[0])
         pipeline._record_feature("matrix_value_pages")
         pipeline._record_feature("matrix_key_pages")
@@ -158,7 +163,23 @@ class Observer:
             assert self.index == 0
             return None
         assert self.index == 192 and self.hits == list(self.mixed)
+        shifts = {}
+        if self.shift_marks:
+            assert len(self.shift_marks) == len(self.hits)
+            # This RPC runs after the request timer has stopped. Record
+            # effective FP16 suffix extensions in units of 128-token tiles.
+            cutoffs = torch.stack([m[1028:1032] for m in self.shift_marks]).cpu().tolist()
+            tiles, counts = 0, Counter()
+            for pos, row in zip(self.hits, cutoffs):
+                n, layer = pos
+                for mark in row:
+                    if mark < n:
+                        assert n - 8192 <= mark < n - self.mixed[pos] and mark % 32 == 0
+                        counts[n] += 1
+                        tiles += (n - self.mixed[pos] - (int(mark) & ~127)) // 128
+            shifts = dict(shifted_heads=dict(counts), checked_heads=4 * len(self.hits), shifted_tiles=tiles)
         return dict(
+            **shifts,
             calls=len(self.hits),
             by_keys=dict(self.counts),
             fit_layers=len(self.meta),

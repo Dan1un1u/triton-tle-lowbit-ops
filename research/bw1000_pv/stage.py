@@ -58,6 +58,11 @@ def verify(run):
                 assert pv["by_keys"] == n_expected and pv["calls"] == sum(n_expected.values())
                 assert pv["variant"] == run["variant"] and len(run["binary"]) == len(run["stage"]) == 64
                 assert 0 <= pv["rescue_waves"] <= pv["calls"] * pv["waves_per_launch"]
+                if "shifted_heads" in pv:
+                    assert pv["checked_heads"] == 4 * pv["calls"]
+                    assert all(0 < v <= n_expected[k] * 4 for k, v in pv["shifted_heads"].items())
+                    nshift = sum(pv["shifted_heads"].values())
+                    assert nshift <= pv["shifted_tiles"] <= 64 * nshift
                 assert pv["fit_layers"] == len(set().union(*(set(t) for t in coverage.values())))
                 assert a["feature_dispatch"].get("wave_fragment_schedule", 0) == 48 - len(coverage["32768"])
                 assert a["feature_dispatch"].get("wave_token_query", 0) == 144 - sum(
@@ -104,6 +109,16 @@ def pair(paths):
                 ),
                 max_rescued_waves=max(
                     (x["audit"].get("pv") or {}).get("rescue_waves", 0) for x in run["samples"]
+                ),
+                shifted_heads=sum(
+                    sum((x["audit"].get("pv") or {}).get("shifted_heads", {}).values())
+                    for x in run["samples"]
+                ),
+                checked_heads=sum(
+                    (x["audit"].get("pv") or {}).get("checked_heads", 0) for x in run["samples"]
+                ),
+                shifted_tiles=sum(
+                    (x["audit"].get("pv") or {}).get("shifted_tiles", 0) for x in run["samples"]
                 ),
                 n_warmup=len(run["warmup"]),
             )

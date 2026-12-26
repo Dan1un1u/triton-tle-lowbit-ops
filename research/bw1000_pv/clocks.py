@@ -66,6 +66,10 @@ if __name__ == "__main__":
     torch.set_num_threads(4)
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", type=int, default=242)
-    base = parser.parse_args().base
-    data = run(Fixture(47, 32768, torch.float16, vendor=False), Native(), base, [base + 1, base + 2])
+    parser.add_argument("--taps", nargs="+", type=int)
+    args = parser.parse_args()
+    base = args.base
+    data = run(
+        Fixture(47, 32768, torch.float16, vendor=False), Native(), base, args.taps or [base + 1, base + 2]
+    )
     Path("clocks.json").write_text(json.dumps(data, indent=2) + "\n")

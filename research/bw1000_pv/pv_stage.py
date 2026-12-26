@@ -73,7 +73,7 @@ def policy(variant):
         227: (4, 2, 128),
         228: (4, 2, 128),
         **dict.fromkeys(range(229, 242), (4, 2, 64)),
-        **dict.fromkeys(range(242, 773), (4, 2, 128)),
+        **dict.fromkeys(range(242, 788), (4, 2, 128)),
         **dict.fromkeys(range(479, 494), (8, 1, 128)),
         595: (4, 2, 128),
         596: (4, 2, 64),
@@ -108,13 +108,21 @@ def pair_k(variant):
     return 676 <= variant <= 683 or 662 <= variant <= 669 or 646 <= variant <= 655
 
 
+def shift_limits(variant):
+    # Set a local FP16 boundary when 32 tokens of a single KV head
+    # contain unusually many clipped elements or an extreme departure.
+    if 778 <= variant < 9000:
+        return 64, 381.0
+    return {774: (64, 381.0), 775: (16, 254.0), 776: (4, 190.5), 777: (1, 127.5)}.get(variant, (0, 0.0))
+
+
 def v_guard(variant):
-    return 644 <= variant <= 772 or variant in {609, 610, 628, 629, 630, 631}
+    return 644 <= variant <= 787 or variant in {609, 610, 628, 629, 630, 631}
 
 
 def centered_fit(variant):
     """0 original, 1 centered, 2 union, 3 centered plus a 12.5% margin."""
-    if 644 <= variant <= 772 or variant in (624, 626, 628, 629, 630, 631):
+    if 644 <= variant <= 787 or variant in (624, 626, 628, 629, 630, 631):
         return 2
     if variant == 627:
         return 3
@@ -122,7 +130,7 @@ def centered_fit(variant):
 
 
 def refit(variant):
-    return 644 <= variant <= 772 or variant in (625, 626, 629, 631)
+    return 644 <= variant <= 787 or variant in (625, 626, 629, 631)
 
 
 def p_levels(variant):
@@ -134,7 +142,7 @@ def fp_control(variant):
 
 
 def exp_mode(variant):
-    if 733 <= variant <= 772:
+    if 733 <= variant <= 787:
         return 2
     if variant in (654, 655) or variant in (610, 630, 631, 632, 633, 634, 638, 639, 640):
         return 0
@@ -146,15 +154,15 @@ def exp_mode(variant):
 
 
 def k_correction(variant):
-    if 304 <= variant <= 309 or 324 <= variant <= 772 or 9000 <= variant < 9012:
+    if 304 <= variant <= 309 or 324 <= variant <= 787 or 9000 <= variant < 9012:
         return 1
     return 2 if 310 <= variant <= 315 else 0
 
 
 def edge_width(variant):
-    if variant in (231, 232, 238, 241):
+    if variant in (231, 232, 238, 241, 780, 781):
         return 64
-    if variant in (233, 234, 239):
+    if variant in (233, 234, 239, 782, 783):
         return 128
     return 32
 
@@ -265,12 +273,14 @@ def _combine(Part, Meta, CENTER: tl.constexpr, GUARD: tl.constexpr, S: tl.conste
     if GUARD:
         if tl.program_id(0) == 0:
             tl.store(Meta + 1024 + tl.arange(0, 4), 65536.0)
+            if GUARD == 2:
+                tl.store(Meta + 1028 + tl.arange(0, 4), 65536.0)
     tl.store(Meta + d, step)
     tl.store(Meta + 512 + d, tl.div_rn(mean, step))
 
 
 def stats_spec(variant):
-    if 715 <= variant <= 772:
+    if 715 <= variant <= 787:
         return 3
     return variant - 702 if 702 <= variant <= 714 else 0
 
@@ -280,7 +290,11 @@ def fit(v, table, variant, n):
     s = (n - 8192) // 64 - 4 if refit(variant) else 124
     assert s in (124, 252, 380) and table.shape[0] == 1 and table.shape[1] >= s + 4
     tmp = torch.empty((3 if center else 2, s, 4, 128), device=table.device, dtype=torch.float32)
-    meta = torch.empty(1028 if v_guard(variant) else (2, 4, 128), device=table.device, dtype=torch.float32)
+    meta = torch.empty(
+        1032 if shift_limits(variant)[0] else 1028 if v_guard(variant) else (2, 4, 128),
+        device=table.device,
+        dtype=torch.float32,
+    )
     spec = stats_spec(variant)
     if spec:
         assert center == 2
@@ -317,7 +331,7 @@ def fit(v, table, variant, n):
         tmp,
         meta,
         center,
-        v_guard(variant),
+        2 if shift_limits(variant)[0] else int(v_guard(variant)),
         s,
         triton.next_power_of_2(s),
         num_warps=(2 if s == 124 else 4),
@@ -429,6 +443,8 @@ def _pack_dwords(
     MAGIC: tl.constexpr,
     GUARD: tl.constexpr,
     FULL_FP: tl.constexpr,
+    CLIP_N: tl.constexpr,
+    CLIP_MAG: tl.constexpr,
     PAIR_K: tl.constexpr,
     N: tl.constexpr,
     TAIL: tl.constexpr,
@@ -485,6 +501,8 @@ def _pack_dwords(
     word = tl.full((1024,), 0, tl.int32)
     h = tl.full((1024,), 0, tl.int32)
     risky = tl.full((1024,), 65536, tl.int32)
+    count = tl.full((1024,), 0, tl.int32)
+    high = tl.full((1024,), 0.0, tl.float32)
     for j in tl.static_range(4):
         vs = tl.load(VS + page * VS_STRIDE + ((pos % 64) + j) * 4 + head, ok & ((pos + j) < capacity), 0.0)
         value = ((v >> (8 * j)) & 255).to(tl.int8).to(tl.float32)
@@ -493,6 +511,9 @@ def _pack_dwords(
             # One bound per head, relative to the historical V scale. Avoid
             # overflowing FP16 on a low-variance prefix followed by a step.
             risky = tl.where(tl.abs(y) <= 32768.0, risky, tl.minimum(risky, pos + j))
+        if CLIP_N:
+            count += (tl.abs(y) > 127.5).to(tl.int32)
+            high = tl.maximum(high, tl.abs(y))
         z = tl.maximum(-127.0, tl.minimum(127.0, tl.where((start & 128) != 0, -y, y)))
         if MAGIC:
             q = (z + 12582912.0).to(tl.int32, bitcast=True)
@@ -511,6 +532,10 @@ def _pack_dwords(
         first = tl.min(risky, axis=0)
         if first < 65536:
             tl.atomic_min(Meta + 1024 + head, first.to(tl.float32), sem="relaxed")
+    if CLIP_N:
+        if (start >= N - 8192) & (start < N - TAIL):
+            if (tl.sum(count, 0) >= CLIP_N) | (tl.max(high, 0) > CLIP_MAG):
+                tl.atomic_min(Meta + 1028 + head, start.to(tl.float32), sem="relaxed")
 
 
 @triton.jit
@@ -543,7 +568,9 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     assert table.shape[0] == 1 and table.shape[1] >= n // 64 and table.stride(-1) == 1
     assert n in (16384, 24576, 32768) and 128 <= tail <= 2048 and tail % 128 == 0
     assert k.codes.shape[1:] == v.codes.shape[1:] == (64, 4, 128)
-    assert k.codes.shape[0] == v.codes.shape[0] and meta.numel() == (1028 if v_guard(variant) else 1024)
+    assert k.codes.shape[0] == v.codes.shape[0] and meta.numel() == (
+        1032 if shift_limits(variant)[0] else 1028 if v_guard(variant) else 1024
+    )
     device = q.codes.device
     ko = torch.empty((4, n, 128), dtype=torch.int8, device=device)
     k_fma = k_correction(variant)
@@ -573,6 +600,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             bool(index & 2),
             v_guard(variant),
             full_fp,
+            *shift_limits(variant),
             pair_k(variant),
             n,
             tail,
@@ -602,7 +630,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
         edge,
         ((246 <= variant <= 258 and variant % 2 == 0) or (261 <= variant <= 271 and variant % 2 == 1)),
         k_fma,
-        372 <= variant <= 379 or 396 <= variant <= 772,
+        372 <= variant <= 379 or 396 <= variant <= 787,
         n,
         tail,
         k.codes.shape[0],
