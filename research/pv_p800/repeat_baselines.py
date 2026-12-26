@@ -82,7 +82,16 @@ def compare_natural(original, closing, arm):
         pack["observations"].append(dict(meta=now["meta"], measurements={
             **now["measurements"],arm:prev["measurements"][arm],
             **{k+"_initial":prev["measurements"][k] for k in OFFICIAL}}))
-    return summarize(pack)
+    result=summarize(pack)
+    result["agreement"]={}
+    for label in OFFICIAL:
+        matches={}
+        for item in ("digest","correct","metric"):
+            equal=sum(row["measurements"][label][item] == row["measurements"][label+"_initial"][item]
+                      for row in pack["observations"])
+            matches[item]=equal
+        result["agreement"][label]=matches
+    return result
 
 
 def main():

@@ -411,3 +411,30 @@ python3 -B "$H/drain_score.py" --joint "$RUNS/joint/run/results/joint-cross.json
 ```
 
 按相邻四题轮换先后顺序。每组中每个配置在每个位置出现一次，所有相邻有序对在四个题内各出现一次。统计按分片、按四题为组重采样。比较提前回传时的整数 PV 收益用 `pv_after_early`，比较启用整数 PV 时的提前回传收益用 `early_after_pv`。交互量是联合节省减去两个单开节省，正值说明有额外收益。正式成绩仍按未插入切换和审计回调的各自独立目录。
+
+## 如何确认换一轮官方基线不会改变结论
+
+沿用 [README](README.md) 第 2、3 节的 shell 环境和同一块物理卡。中间轮与收尾轮可在不同时段分开执行。每次 prepare 使用空目录。冻结自研只再测固定请求。以下汇总命令需要 Python 和 NumPy，有原始 JSON 即可离线运行。
+
+```bash
+for phase in interim closing; do
+    for cfg in bf16 w8a8 frozen; do
+        if [[ $phase == interim && $cfg == frozen ]]; then continue; fi
+        for step in prepare fixed; do
+            python3 -B "$lab/replay_case.py" "$cfg" "$RUNS/$phase-$cfg" "$step"
+        done
+        if [[ $phase == closing && $cfg != frozen ]]; then
+            python3 -B "$lab/replay_case.py" "$cfg" "$RUNS/$phase-$cfg" natural
+        fi
+    done
+done
+mkdir "$RUNS/repeats"
+cp "$RUNS/fixed-comparison.json" "$RUNS/repeats/stage_fixed.json"
+cp "$RUNS/eval-384/ledger.json" "$RUNS/repeats/stage_ledger.json"
+python3 -B "$lab/repeat_baselines.py" "$RUNS/repeats/controls_repeat.json" \
+    "$RUNS/interim-bf16" "$RUNS/interim-w8a8" --tag "$candidate" \
+    --closing "$RUNS/closing-bf16" "$RUNS/closing-w8a8" "$RUNS/closing-frozen" \
+    --natural "$RUNS/closing-bf16/run/results/natural.json" "$RUNS/closing-w8a8/run/results/natural.json"
+```
+
+观察 `summary.measurements` 的三组比值，另读 `comparison.agreement` 查看自然生成的逐题一致性。统计时不得把复用同一份候选计时得到的比值当作相互独立的重复测量。
