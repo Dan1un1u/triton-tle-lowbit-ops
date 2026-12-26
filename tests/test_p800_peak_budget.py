@@ -50,6 +50,27 @@ class PeakTests(unittest.TestCase):
                 self.apply(opts)
             self.assertEqual(self.header.read_bytes(),initial)
 
+    def test_refit_budget_is_tied_to_the_encoding(self):
+        flags=self.base[:]
+        flags[flags.index("--policy")+1]="32"
+        for k in (127,160,254):
+            with self.assertRaises(SystemExit):
+                self.apply(flags+["--p-target",str(k)])
+        self.assertEqual(self.apply(flags+["--p-target","192"]),192.)
+        f=runpy.run_path(str(self.module))
+        self.assertEqual(f["POLICY"],32)
+        total=0
+        with patch.object(sys,"path",[str(SRC/"prefill"),*sys.path]):
+            for ctx in (24576,32768):
+                for i in range(48):
+                    plan=f["intervals"](i,ctx)
+                    self.assertEqual(len(plan),4)
+                    self.assertTrue(all(lo>=1 and lo+n<=(ctx-8192)//640 for lo,n in plan))
+                    n=sum(pair[1] for pair in plan)
+                    self.assertTrue(n==0 or n>2)
+                    total+=n
+        self.assertEqual(total,1220)
+
     def test_same_literal_in_both_paths(self):
         src=(SRC/"native/p800_history_640_depth3.xpu").read_text()
         self.assertEqual(src.count("PV_P_TARGET"),2)

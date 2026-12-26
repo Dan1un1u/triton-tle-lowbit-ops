@@ -78,8 +78,8 @@ def main():
     p.add_argument("--adaptive",action="store_true",help="Limit the integer span using the V gain of each KV head")
     p.add_argument("--fused-gain",action="store_true",help="Read original V once via a pair of reductions")
     p.add_argument("--head",action="store_true",help="Compute a scalar V gain from the first 8K prefix, per KV head")
-    p.add_argument("--policy",type=int,choices=range(32),default=0,
-                   help="Per-layer and KV head cap table. 0 off, 1/2/3 for 0.5/0.7/0.9 percent calibration limits, 4 all caps zero, 5/6/7 joint 24K and 32K, 8/9/10 multi-prompt calibration, 11/12 static pairs, 13/14/15 prune one-panel transitions from 9/12/8. 16-23 separate interval starts and limits, 24 clears both packed windows for an identical-binary control, 25-28 use the expanded calibration suite")
+    p.add_argument("--policy",type=int,choices=range(33),default=0,
+                   help="Per-layer and KV head cap table. 0 off, 1/2/3 for 0.5/0.7/0.9 percent calibration limits, 4 all caps zero, 5/6/7 joint 24K and 32K, 8/9/10 multi-prompt calibration, 11/12 static pairs, 13/14/15 prune one-panel transitions from 9/12/8. 16-23 separate interval starts and limits, 24 clears both packed windows for an identical-binary control, 25-28 use the expanded calibration suite, 29-31 prune intervals, 32 refits them at target 192")
     p.add_argument("--count",type=int,default=0,help="Use at most this many K640 integer panels after --first. 0: no cap")
     args = p.parse_args()
     if args.dual_cost and args.local!=2:
@@ -128,16 +128,18 @@ def main():
         p.error("per-head coverage requires dynamic P, prefix V and a protected first panel")
     if args.bind_rows and not args.targeted:
         p.error('--bind-rows requires --targeted')
-    if args.targeted and not (args.merge_repairs and args.guard and args.policy in (24,29)):
-        p.error("--targeted requires --merge-repairs --guard and --policy 24 or 29")
+    if args.targeted and not (args.merge_repairs and args.guard and args.policy in (24,29,32)):
+        p.error("--targeted requires --merge-repairs --guard and --policy 24, 29, or 32")
     if args.merge_repairs and not args.bucket_repairs:
         p.error("only enable merge on the verified bucketed fallback")
     if args.dynamic and args.name!="pipeline":
         p.error("--dynamic requires pipeline")
     if args.early and args.ew != 1:
         p.error("--early requires --ew 1")
-    if args.p_target!=127 and not (args.name=="pipeline" and args.dynamic and args.policy==29):
-        p.error("Peak saturation is an experiment for dynamic P with policy 29")
+    if args.p_target!=127 and not (args.name=="pipeline" and args.dynamic and args.policy in (29,32)):
+        p.error("Peak saturation is an experiment for dynamic P with policy 29 or 32")
+    if args.policy==32 and args.p_target!=192:
+        p.error("Policy 32 was calibrated only with --p-target 192")
     path = SOURCE / "p800_pv_config.hpp"
     assert args.first >= 0 and args.suffix >= 0 and 0 < args.p_gain <= 1.e30 and 0 < args.v_gain <= 1.e30
     data = path.read_text()
