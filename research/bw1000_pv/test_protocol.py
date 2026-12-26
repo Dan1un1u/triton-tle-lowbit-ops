@@ -582,6 +582,34 @@ class Protocol(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 locate.archived()
 
+    def test_offline_docker_mounts_only_snapshot(self):
+        from unittest.mock import patch
+
+        import offline
+
+        image = "sha256:" + "a" * 64
+        with (
+            patch.object(offline.os, "getuid", return_value=111, create=True),
+            patch.object(offline.os, "getgid", return_value=999, create=True),
+        ):
+            with self.assertRaises(ValueError):
+                offline.command(Path.cwd(), "image:latest", [], False)
+            with self.subTest(image="pinned"):
+                from pathlib import PurePosixPath
+
+                root = PurePosixPath("/tmp/private")
+                a = offline.command(root, image, ["original"], False)
+                self.assertEqual(a[-3:], ["review.py", "--subset", "original"])
+                self.assertEqual(a[a.index("--user") + 1], "111:999")
+                for cmd in (a, offline.command(root, image, [], True)):
+                    self.assertEqual(cmd.count("-v"), 1)
+                    self.assertIn("/tmp/private:/archive:ro", cmd)
+                    self.assertIn("--read-only", cmd)
+                    self.assertEqual(cmd[cmd.index("--network") + 1], "none")
+                    self.assertEqual(cmd[cmd.index("--pull") + 1], "never")
+                    self.assertNotIn("--device", cmd)
+                    self.assertNotIn("--privileged", cmd)
+
     def test_owner_default_matches_measured_dispatch(self):
         import reproduce as r
 
