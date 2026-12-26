@@ -97,6 +97,16 @@ def patch_tail(folder, guard, restore):
         assert guard=="g0x0"
         restore="epi"+restore[2:]
     s = ranges(h.read_text(), guard, True)
+    combined_producer = restore in ("epi24","epi25")
+    triple = restore in ("epi26","epi27")
+    if combined_producer:
+        restore="epi14" if restore=="epi24" else "epi21"
+        s=replace(s,"static_assert(LoadQK != LoadV);","static_assert(LoadQK || LoadV);")
+        s=replace(s,"load_paged_tiles<true,false>", "load_paged_tiles<true,true>")
+        s=replace(s,"} else if (warp_idx == 1) {","} else if (false) {")
+    if triple:
+        restore="epi11" if restore=="epi26" else "epi20"
+        u.write_text("#undef FLAGOS_VALUE_STAGES\n#define FLAGOS_VALUE_STAGES 3\n"+u.read_text())
     double = restore in ("epi20","epi21","epi22","epi23")
     if double:
         restore={"epi20":"epi11","epi21":"epi14","epi22":"epi15","epi23":"epi18"}[restore]

@@ -28,11 +28,14 @@ class NaturalWorker(frozen.GraphReplayWorker):
             info["pv"] = self.binding.cfg
         return info
 
-    def begin_natural_s5000(self, mode, protect):
+    def begin_natural_s5000(self, mode, protect, record=()):
         assert self.model_runner._sample is self.fixed_decode.original
         self.begin_fixed_request()
         if self.binding:
             self.binding.begin(mode,protect)
+            if record:
+                assert mode=="frozen"
+                self.binding.record=set(record)
         else:
             assert mode=="frozen"
 
@@ -65,7 +68,15 @@ def check(worker, arm):
                 for part in ("history-cached-anchor", "tail-shared-boundary")]
     hashes = {int(k):v for k,v in worker["attention_sha256"].items()}
     pv = worker.get("pv",{})
-    assert hashes[8192]==expected and all(h==expected for h in hashes.values())
+    assert all(h==expected for h in hashes.values())
+    if pv.get("active") and "fp_hashes" in pv:
+        fp={int(k):v for k,v in pv["fp_used"].items()}
+        low={int(k):v for k,v in pv["used"].items()}
+        for ctx in (8192,16384,24576,32768):
+            assert sorted(fp.get(ctx,[])+low.get(ctx,[]))==list(range(48))
+            assert not low.get(ctx) if ctx==8192 or pv["matched"] else fp.get(ctx,[])==pv["protected"]
+        return
+    assert hashes[8192]==expected
     for ctx in (16384,24576,32768):
         if pv.get("active"):
             assert len(pv["used"].get(ctx,pv["used"].get(str(ctx),[])))==48-len(pv["protected"])
@@ -87,15 +98,21 @@ def main():
     p.add_argument("--warmup", type=int, default=3)
     p.add_argument("--trajectory-only", action="store_true")
     p.add_argument("--paired",action="store_true",help="ABBA on repeated natural-generation prompts")
+    p.add_argument("--three-way",action="store_true",help="Rotate frozen, matched FP16 and mixed-precision arms")
     p.add_argument("--scan",action="store_true",help="untimed full-layer numerical check, retaining frozen hidden states")
     p.add_argument("--protect",type=int,nargs="*",default=[])
     p.add_argument("--dev-scan",type=int,default=0,help="Extra held-out calibration requests, after timed pairs")
+    p.add_argument("--record-projection",type=int,nargs="+",default=[],help="Separate untimed BF16 QKV fixture capture by layer")
     p.add_argument("--after-trace",action="store_true",help="One separate profiled request after the timed ones")
     args = p.parse_args()
-    if args.paired or args.scan or args.dev_scan or args.after_trace:
+    assert all(0<=x<48 for x in args.record_projection)
+    if args.paired or args.scan or args.dev_scan or args.after_trace or args.record_projection:
         assert args.trajectory_only and TESTED and 0<=args.dev_scan<=24
+    if args.three_way:
+        assert args.paired and Path("/guard-proof.json").is_file()
+        assert (args.count-int(args.scan))%6==0
     if args.protect:
-        assert TESTED
+        assert TESTED and args.protect==sorted(set(args.protect))
     assert all(0<=x<48 for x in args.protect)
     assert frozen.official_image and args.warmup > 0
     assert (args.arm == "portable") == (frozen.shared_runtime is not None)
@@ -137,7 +154,7 @@ def main():
     sampler = SamplingParams(temperature=0, max_tokens=128, ignore_eos=True)
     head = dict(options=options, arm=args.arm, gpu=os.environ["MTHREADS_VISIBLE_DEVICES"],
                 first=args.first, count=args.count, warmup=args.warmup, forced_tokens=0, profiler=False,
-                paired=args.paired, scan=args.scan, protected=args.protect,
+                paired=args.paired, scan=args.scan, protected=args.protect, three_way=args.three_way,
                 dispatch=dispatch, vllm=__version__, torch=torch.__version__, triton=triton.__version__)
     print("FLAGOS_S5000_DISPATCH", json.dumps(head), flush=True)
     with args.output.with_suffix(".jsonl").open("x") as stream:
@@ -149,6 +166,9 @@ def main():
             mode="candidate" if TESTED else "frozen"
             if args.paired and idx%4 in (0,3):
                 mode="frozen"
+            if args.three_way:
+                seq=("frozen","matched","candidate","candidate","matched","frozen")
+                mode=seq[(idx-int(args.scan))%6] if idx>=0 else ("frozen","matched","candidate")[idx%3]
             if args.scan and idx==0:
                 mode="compare"
             engine.collective_rpc("begin_natural_s5000", timeout=60,args=(mode,args.protect))
@@ -160,6 +180,9 @@ def main():
             if TESTED:
                 assert audit["pv"]["active"]==(mode!="frozen")
                 assert audit["pv"]["hashes"]==[b["candidate.so"] for b in dispatch["pv"]["builds"]]
+                if "guard" in dispatch["pv"]:
+                    assert audit["pv"]["matched"]==(mode=="matched")
+                    assert audit["pv"]["fp_hashes"]==[b["candidate.so"] for b in dispatch["pv"]["guard"]["builds"]]
             assert response.finished and not response.num_cached_tokens and response.prompt_token_ids == item[1]
             result, = response.outputs
             gen = list(result.token_ids)
@@ -186,6 +209,16 @@ def main():
                     row=dict(input_hash=token_hash(seq),pv=audit["pv"])
                     print(json.dumps(row,allow_nan=False),file=log,flush=True)
                     print("scan",row["input_hash"][:12],flush=True)
+        if args.record_projection:
+            engine.collective_rpc("begin_natural_s5000",timeout=60,args=("frozen",args.protect,args.record_projection))
+            response,=engine.generate([{"prompt_token_ids":ids}],sampler,use_tqdm=False)
+            audit,=engine.collective_rpc("end_natural_s5000",timeout=60)
+            check(audit,args.arm)
+            assert response.finished and not response.num_cached_tokens and len(response.outputs[0].token_ids)==128
+            d=dict(input_hash=token_hash(ids),output_hash=token_hash(list(response.outputs[0].token_ids)),worker=audit)
+            with (args.output.parent/"projection-audit.json").open("x") as f:
+                json.dump(d,f,indent=2,allow_nan=False)
+            print("captured",len(audit["pv"]["samples"]),flush=True)
         if args.after_trace:
             dest=str(args.output.parent/"pv-trace.json")
             engine.collective_rpc("begin_natural_s5000",timeout=60,args=("candidate",args.protect))

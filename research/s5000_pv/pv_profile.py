@@ -12,6 +12,7 @@ def summarize(trace, audit):
     pv=info["pv"]
     assert pv["active"] and not pv["scan"]
     ids=pv["used"]
+    guard="fp_hashes" in pv
     times=collections.defaultdict(list)
     with trace.open() as f:
         events=json.load(f)["traceEvents"]
@@ -36,7 +37,20 @@ def summarize(trace, audit):
     print("matched",{k:len(v) for k,v in times.items()})
     if len(times["history"])!=192 or len(times["pack_pv"])!=sum(map(len,ids.values())):
         print(counts.most_common(36))
-    result={"diagnostic_only":True, "variant":pv["variant"], "hashes":pv["hashes"],
+    if guard:
+        # Both new tail images use the causal_q96_pv_guard symbol. Their
+        # preceding stage kernels differ, so verify the per-layer sequence.
+        assert len(times["tail_frozen"])==0 and len(times["tail_pv"])==192
+        tails=times["tail_pv"]
+        stages=sorted(times["pack_frozen"]+times["pack_pv"],key=lambda e:e["ts"])
+        assert len(stages)==len(tails)==len(times["history"])
+        times["tail_pv"]=[]
+        for i,(s,h,t) in enumerate(zip(stages,times["history"],tails)):
+            assert s["ts"]<=h["ts"]<=t["ts"]
+            low=i%48 in ids.get(str((1+i//48)*8192),[])
+            assert (s["name"]=="_prepare")==low
+            times["tail_pv" if low else "tail_frozen"].append(t)
+    result={"diagnostic_only":True, "matched_fp_hashes":pv.get("fp_hashes"), "variant":pv["variant"], "hashes":pv["hashes"],
             "protected":pv["protected"],"kernel_sum_ms":by_phase,"per_chunk":{},
             "raw_us":{k:[round(e["dur"],4) for e in v] for k,v in times.items()}}
     for i in range(4):
@@ -56,7 +70,7 @@ def summarize(trace, audit):
         tail=sorted(tail_old+tail_new,key=lambda e:e["ts"])
         # Confirm that the per-layer policy matches kernel names in the trace.
         for j in range(48):
-            assert ("causal_q96_pv_guard" in tail[j]["name"])==(j in active)
+            assert ("causal_q96_pv_guard" in tail[j]["name"])==(guard or j in active)
             assert history[j]["ts"]<=tail[j]["ts"]
         groups=dict(write=span("write",a,48),pack_frozen=span("pack_frozen",z,48-n),
                     pack_pv=span("pack_pv",before,n),
@@ -74,6 +88,11 @@ def summarize(trace, audit):
     assert all(len(v)==sum(rec.get(k,{}).get("count",0) for rec in result["per_chunk"].values())
                for k,v in times.items() if k!="history")
     assert len(times["history"])==192
+    if guard:
+        for s in [result["raw_us"],*result["per_chunk"].values()]:
+            for k in ("history","pack","tail"):
+                if k+"_frozen" in s:
+                    s[k+"_matched"]=s.pop(k+"_frozen")
     return result
 
 

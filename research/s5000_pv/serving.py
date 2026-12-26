@@ -25,13 +25,32 @@ class Binding:
         self.hashes = [digest(lib._name) for lib,_ in self.libs]
         assert self.hashes == [m["candidate.so"] for m in cfg["builds"]]
         assert cfg["runtime"]==digest(Path(__file__).with_name("runtime.py"))
+        self.guard=Path("/guard-proof.json").is_file()
+        if self.guard:
+            from .float_path import FloatWorkspace
+            proof=json.loads(Path("/guard-proof.json").read_text())
+            self.fplib,_=entries("/guard-h.so","/guard-t.so")
+            self.fp_hashes=[digest(lib._name) for lib,_ in self.fplib]
+            assert self.fp_hashes==[m["candidate.so"] for m in proof["builds"]]
+            assert proof["path"]==digest(Path(__file__).with_name("float_path.py"))
+            self.cfg["guard"]=proof
+            self.fp_ws=FloatWorkspace
         assert native.history_candidate is None
         assert portable.prefill_paged_attention is native.prefill_paged_attention
         portable.prefill_paged_attention = self
         self.active = False
 
     def begin(self, mode, protect):
+        assert mode in ("frozen","candidate","compare","matched")
         self.active = mode != "frozen"
+        self.matched=mode=="matched"
+        if self.matched:
+            assert self.guard
+        self.fp_used={}
+        self.record=set()
+        self.samples=[]
+        self.fp_scan={}
+        self.fp_data={}
         self.scan = mode=="compare"
         self.protect = frozenset(protect)
         self.centers = {}
@@ -44,8 +63,27 @@ class Binding:
         args = q,k,v,table,seq,offsets,ctx,scale
         raw = q,k,v,table,seq,offsets,out,ctx,scale
         pos = native.history_calls.get(ctx,0)
-        if not self.active or ctx==8192 or pos in self.protect:
+        if not self.active:
+            if pos in self.record:
+                from .record import snapshot
+                self.samples.append(snapshot(pos,args))
             return native.prefill_paged_attention(*raw)
+        if self.matched or ctx==8192 or pos in self.protect:
+            if not self.guard:
+                return native.prefill_paged_attention(*raw)
+            ws=self.fp_ws(args,"/guard-h.so","/guard-t.so")
+            assert ws.parts is self.fplib and 0<=pos<48
+            ws.run(out)
+            self.fp_used.setdefault(ctx,[]).append(pos)
+            if self.scan:
+                ref=torch.empty_like(out)
+                assert native.prefill_paged_attention(q,k,v,table,seq,offsets,ref,ctx,scale)
+                self.fp_data.setdefault(ctx,[]).append(torch.stack((
+                    (out.float()-ref.float()).square().sum(),ref.float().square().sum())))
+                out.copy_(ref)
+            else:
+                native.history_calls[ctx]=pos+1
+            return True
         assert ctx in (16384,24576,32768) and pos<48
         assert out.is_contiguous() and out.dtype==torch.bfloat16
         assert q.codes.is_contiguous() and q.scales.is_contiguous()
@@ -88,13 +126,30 @@ class Binding:
                 z = torch.stack(pairs)
                 assert torch.isfinite(z).all() and (z[:,1]>0).all()
                 scan[ctx] = z.cpu().tolist()
-        if self.active:
+        if self.scan and self.guard:
+            for ctx,pairs in self.fp_data.items():
+                z=torch.stack(pairs)
+                assert torch.isfinite(z).all() and (z[:,1]>0).all()
+                self.fp_scan[ctx]=z.cpu().tolist()
+        if self.active and self.guard:
+            expected={ctx:([*range(48)] if ctx==8192 or self.matched else sorted(self.protect))
+                      for ctx in (8192,16384,24576,32768)}
+            assert self.fp_used=={k:v for k,v in expected.items() if v}
+        if self.matched:
+            assert not self.used and not self.centers
+        elif self.active:
             indices = [i for i in range(48) if i not in self.protect]
             assert self.used == {ctx:indices for ctx in (16384,24576,32768)}
             assert len(self.centers)==len(indices) and len(set(self.pointers.values()))==len(indices)
         result = dict(active=self.active,variant=self.name,used=self.used,hashes=self.hashes,
                       protected=sorted(self.protect),calibrations=len(self.centers),scan=scan,
                       unique_pages={k:len(v) for k,v in self.page_checks.items()})
+        if self.guard:
+            result.update(fp_used=self.fp_used,fp_hashes=self.fp_hashes,matched=self.matched,
+                          fp_scan=self.fp_scan)
+        if self.record:
+            assert len(self.samples)==4*len(self.record)
+            result["samples"]=self.samples
         self.centers.clear()
         self.active=False
         return result

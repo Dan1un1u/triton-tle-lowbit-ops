@@ -43,6 +43,16 @@ def main():
                    PV_PROOF=str(history/"attention.json"),PV_TAIL=str(tail/"candidate.so"))
         mounts += ' --mount "type=bind,src=$PV_PROOF,dst=/pv-proof.json,readonly"'
         mounts += ' --mount "type=bind,src=$PV_TAIL,dst=/pv-tail.so,readonly"'
+    if os.environ.get("S5000_GUARD_FROM"):
+        import fp_seal
+        assert os.environ.get("S5000_ATTENTION_FROM") and args.arm=="w8a8"
+        fp=Path(os.environ["S5000_GUARD_FROM"]).resolve(strict=True)
+        report=fp_seal.verify(fp)
+        _,fp_tail=fp_seal.paths(fp,report)
+        env.update(FP_HISTORY=str(fp/"candidate.so"),FP_TAIL=str(fp_tail/"candidate.so"),
+                   FP_PROOF=str(fp/"fp.json"))
+        for key,dest in (("FP_HISTORY","/guard-h.so"),("FP_TAIL","/guard-t.so"),("FP_PROOF","/guard-proof.json")):
+            mounts+=' --mount "type=bind,src=$'+key+',dst='+dest+',readonly"'
     script = (BACKEND/"run-32k.sh").read_text()
     script, n = re.subn("^source_dir=.*$", 'source_dir="$PWD"', script, flags=re.MULTILINE)
     assert n == 1 and script.count("runtime_mounts=()") == 1

@@ -17,8 +17,8 @@ def paths(hist, tail_id=None):
     flags = name.split("-")
     assert "epi" in flags and not set(flags)&{"implicit","fixed","bare","clock","jointclock","nocorr","nopack"}
     guard, = [f for f in flags if f.startswith("g") and "x" in f]
-    if set(flags)&{"early","eagerks"}:
-        raise ValueError("Early K release is not eligible for deployment")
+    if set(flags)&{"early","eagerks","hm","stream","nosync","p128"}:
+        raise ValueError("This scheduling or layout experiment is not eligible for deployment")
     closed=bool(set(flags)&{"join","joint","joinv","waitq","separate"})
     if tail_id is None:
         tail_id=read(hist/"attention.json").get("tail_id","epi")

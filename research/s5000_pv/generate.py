@@ -97,6 +97,10 @@ def generate(work, name):
         elif flag in ("joint","join","separate","joinv","waitq"):
             from tce import schedule
             s=schedule(s,flag)
+        elif flag in ("fold","movev","reuse","pairks","burstks","steady","binary","guard"):
+            assert "wide" in flags and set(flags)&{"join","joint","joinv","waitq","separate"}
+            from schedule15 import schedule
+            s,sm=schedule(s,sm,flag)
         elif flag == "floatpv":
             assert kind=="fp" and "wide" in flags
             s = replace(s,"ptr[i * Lanes] = acc_pv(i);","ptr[i * Lanes] = acc_pv(i) * (1.f/256.f);")

@@ -11,6 +11,9 @@ import torch
 
 def spec(name):
     flags = name.split("-")
+    if flags[0]=="fp":
+        assert 'floatpv' in flags and 'wide' in flags
+        return 0,0,0.,False
     guard, = [f for f in flags if f.startswith("g") and "x" in f]
     prefix, suffix = map(int,guard[1:].split("x"))
     assert flags[0] in ("u8","e4")
@@ -34,7 +37,8 @@ def encode(v, e4):
 def reference(h, name, heads=32):
     prefix,suffix,margin,e4 = spec(name)
     ctx = h["context"]
-    assert ctx in (16384,24576,32768)
+    fp = name.startswith('fp-')
+    assert ctx in (16384,24576,32768) or (fp and ctx==8192)
     assert torch.equal(h["table"][0,:ctx//64],h["page_ids"])
     q = h["q"][-8192:].float()
     qs = h["q_scale"][-8192:].float()
@@ -42,14 +46,17 @@ def reference(h, name, heads=32):
     k = h["k"].float().reshape(ctx,4,128)
     ks = h["k_scale"].reshape(ctx,4)*(h["softmax_scale"]*math.log2(math.e))
     v = h["v"].float().reshape(ctx,4,128)*h["v_scale"].reshape(ctx,4,1)
-    div = 256. if e4 else 127.
+    div = 256. if (e4 or fp) else 127.
     epi="epi" in name.split("-")
     per_page="page" in name.split("-")
     guard_power = next((v for key,v in {"sum":6, "wide":5, "relaxed":4}.items() if key in name.split("-")),None)
     for head in range(heads):
         kv = head//8
         if head%8==0:
-            c,d,vc=encode(v[:,kv],e4)
+            if fp:
+                c,d,vc=0.,1.,v[:,kv].half().float()
+            else:
+                c,d,vc=encode(v[:,kv],e4)
             vhalf=(((v[:,kv]-c)/d) if epi else v[:,kv]).half().float()
             kt=k[:,kv].contiguous().T
         group = 160 if "h160" in name.split("-") else 320 if "h320" in name.split("-") else 480
@@ -63,14 +70,14 @@ def reference(h, name, heads=32):
             # For the 128-term QK and 64-term integer PV products every integer
             # partial sum fits exactly in FP32. Rebased cumulative PV uses INT32.
             scores=(q[rows,head] @ kt[:,:active*64])*ks[:active*64,kv]
-            acc = torch.zeros((stop-base,128),dtype=torch.float32 if (e4 or per_page) else torch.int32)
+            acc = torch.zeros((stop-base,128),dtype=torch.float32 if (e4 or per_page or fp) else torch.int32)
             den = torch.zeros_like(qstep)
             anchor = torch.full_like(den,-torch.inf)
             for page in range(prefix,h_end):
                 sl=slice(64*page,64*page+64)
                 s=scores[:,sl]
                 if guard_power is not None:
-                    assert e4
+                    assert e4 or fp
                     if page==prefix:
                         anchor=torch.addcmul(torch.full_like(qstep,-5.),s.amax(1,keepdim=True),qstep)
                     x=torch.exp2(torch.addcmul(-anchor,s,qstep))
@@ -81,7 +88,7 @@ def reference(h, name, heads=32):
                     shift=torch.where(peak>448,torch.frexp(peak)[1]-1-guard_power,0)
                     mul=torch.exp2(-shift.float())
                     p=x*mul
-                    acc=acc*mul+f8(p)@vc[sl]
+                    acc=acc*mul+(p.half().float() if fp else f8(p))@vc[sl]
                     den=(den+x.sum(1,keepdim=True))*mul
                     anchor=anchor+shift
                     continue

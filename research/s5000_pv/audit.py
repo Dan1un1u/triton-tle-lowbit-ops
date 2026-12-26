@@ -28,9 +28,18 @@ def read(path):
                 pv=w["pv"]
                 assert pv["hashes"]==[m["candidate.so"] for m in header["dispatch"]["pv"]["builds"]]
                 assert pv["active"] and pv["protected"]==sorted(header["protected"])
-                expected=[i for i in range(48) if i not in set(pv["protected"])]
-                assert pv["used"]=={str(k*8192):expected for k in (2,3,4)}
+                matched=s["mode"]=="matched"
+                expected=[] if matched else [i for i in range(48) if i not in set(pv["protected"])]
+                assert pv["used"]==({str(k*8192):expected for k in (2,3,4)} if expected else {})
                 assert pv["calibrations"]==len(expected)
+                if "guard" in header["dispatch"]["pv"]:
+                    assert pv["matched"]==matched
+                    assert pv["fp_hashes"]==[m["candidate.so"] for m in header["dispatch"]["pv"]["guard"]["builds"]]
+                    for k in (1,2,3,4):
+                        ctx=str(k*8192)
+                        assert sorted(pv["fp_used"].get(ctx,[])+pv["used"].get(ctx,[]))==list(range(48))
+                else:
+                    assert not matched and "fp_hashes" not in pv
         assert math.isclose(s["tpot_ms"],s["decode_s"]*1000/127)
     return header,rows[header["warmup"]:]
 
@@ -42,6 +51,8 @@ def paired(path):
     measurements=[r for r in rows if r["mode"]!="compare"]
     result={"header":head,"layers":[],"samples":[{k:v for k,v in r.items() if k!="worker"} for r in measurements],
             "modes":{}}
+    if "guard" in head["dispatch"]["pv"]:
+        result["fp_layers"]=[]
     for r in rows:
         if r["mode"]!="compare":
             continue
@@ -50,7 +61,13 @@ def paired(path):
             result["layers"].append(dict(context=int(k),input_hash=r["input_hash"],squared_norms=pairs,
                  l2={i:math.sqrt(x/y) for i,(x,y) in zip(ids,pairs)},
                  overall=math.sqrt(sum(x for x,y in pairs)/sum(y for x,y in pairs))))
-    for mode in ("frozen","candidate"):
+        for k,pairs in r["worker"]["pv"].get("fp_scan",{}).items():
+            ids=r["worker"]["pv"]["fp_used"][k]
+            assert len(ids)==len(pairs)
+            result["fp_layers"].append(dict(context=int(k),input_hash=r["input_hash"],squared_norms=pairs,
+                 l2={i:math.sqrt(x/y) for i,(x,y) in zip(ids,pairs)},
+                 overall=math.sqrt(sum(x for x,y in pairs)/sum(y for x,y in pairs))))
+    for mode in (("frozen","matched","candidate") if head.get("three_way") else ("frozen","candidate")):
         subset=[r for r in measurements if r["mode"]==mode]
         result[mode+"_example"]=subset[0]["worker"]
         result["modes"][mode]={}
