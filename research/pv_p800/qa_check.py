@@ -33,7 +33,7 @@ def capture(engine,args,rpc,report,ask,stream):
         assert {s.name for s in src.glob("*.pt")}=={f"tail-layer-{i}.pt" for i in layers}
         src.rename(target)
         rec={k:row[k] for k in ("output_token_sha256","long_history_binaries","long_history_sha256",
-                              "long_mixed_launches","pv_dispatch","prefill_repair_copy","repair_merges")
+                              "long_mixed_launches","pv_dispatch","prefill_repair_copy","repair_merges","repair_targeted")
              if k in row}
         rec.update(shard=shard,index=index,domain=task,input_hash=digest,graph_replays=127,
                    qk_calls=audit["portable_prefill_dispatch"]["prefill_native_int8_qk"])

@@ -176,7 +176,7 @@ def run(root,name,action,revision,flags,official_repeats):
     if action=="spot":
         # Independent untimed sample. Keep raw evaluation tensors on the
         # private host and never include them in the calibration datasets.
-        assert name in ("safe","fusion","fusion0") and flags
+        assert name in ("safe","fusion","fusion0","targeted","targeted0") and flags
         assert not proof.exists() and not list((trial/"results").glob("*.json"))
         from prepare_cases import check as check_dataset
         check_dataset(Path(env["PV_CASES"]))
