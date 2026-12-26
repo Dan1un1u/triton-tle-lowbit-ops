@@ -1,0 +1,16 @@
+{
+  "source": "c3a431184c63838df21ec0be53329aac619ab65c",
+  "binary": "98639221c32bbb5aaca2c14d5431a7631064e9f80e8ddb0ec012fbc4ca2140c2",
+  "family": 81,
+  "variant": 1099,
+  "arms": [
+    1099,
+    1111,
+    1112,
+    1113,
+    1114,
+    1115,
+    1116
+  ],
+  "scope": "safety_screen"
+}

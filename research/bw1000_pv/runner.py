@@ -137,6 +137,7 @@ def launch():
             "dual",
             "grid",
             "terms",
+            "thresholds",
             "triad",
         ),
     )
@@ -151,12 +152,13 @@ def launch():
     need_extra = any(m in a.args for m in ("--heldout", "--combined", "--reserve"))
     dual = a.action == "dual"
     triad = a.action == "triad"
-    grid = a.action in ("grid", "terms")
+    grid = a.action in ("grid", "terms", "thresholds")
     overlays = {
         "sensitive": ("sensitive.py", "repair_math.py"),
         "grid": ("grid.py", "sensitive.py", "repair_math.py"),
         "terms": ("terms.py", "front_error.py", "sensitive.py", "repair_math.py", "grid.py"),
         "dual": ("dual.py",),
+        "thresholds": ("thresholds.py", "sensitive.py", "repair_math.py"),
         "triad": ("triad.py",),
     }
     probe = a.action in overlays
@@ -164,11 +166,14 @@ def launch():
         p.error("Only dual uses both --verified and --peer-verified")
     source = HERE
     if bool(a.probe_source) != probe:
-        p.error("Supply --probe-source only for sensitive, dual, grid, terms or triad")
+        p.error("Supply --probe-source only for sensitive, dual, grid, terms, thresholds or triad")
     if probe:
         from reproduce import REL, pinned, recipe
 
-        record = recipe("b74g" if a.action == "sensitive" else "b80h")
+        if a.action == "thresholds":
+            record = json.loads((HERE / "evidence/b81-design.json").read_bytes())
+        else:
+            record = recipe("b74g" if a.action == "sensitive" else "b80h")
 
         checkout = a.probe_source.resolve(strict=True)
         pinned(checkout, record)
@@ -268,6 +273,8 @@ def launch():
             test = receipt.op_check(a.verified, record["variant"], 256)
             assert test["binary"] == record["binary"]
             assert all(("bf16", n, 47, 256) in test["cases"] for n in (8192, 16384, 24576, 32768))
+            if a.action == "thresholds":
+                assert all(receipt.op_check(a.verified, v, 256) == test for v in record["arms"])
             if triad:
                 assert receipt.op_check(a.verified, 1017, 256) == test
                 assert all(
@@ -339,6 +346,7 @@ def launch():
         "dual": ["dual", "custom", "/work/dual.py"],
         "grid": ["grid", "custom", "/work/grid.py"],
         "terms": ["terms", "custom", "/work/terms.py"],
+        "thresholds": ["thresholds", "custom", "/work/thresholds.py"],
         "triad": ["triad", "custom", "/work/triad.py"],
         "frozen": ["frozen", "custom", "/work/pv_frozen.py"],
         "bf16": ["bf16", "official", "/work/pv_official.py", "--arm", "bf16"],
@@ -370,6 +378,7 @@ def launch():
         "dual",
         "grid",
         "terms",
+        "thresholds",
         "triad",
         "capturepv",
     ):

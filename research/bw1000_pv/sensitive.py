@@ -94,9 +94,10 @@ def extension():
     from pv_worker import Audit as Parent
 
     class Probe(Parent):
-        def install_sensitive(self, grid=False):
+        def install_sensitive(self, grid=False, version=1099, only=None):
             op = self._pv
-            assert op.variant == (1099 if grid else VAR) and not op.active and len(op.mixed) == 192
+            assert version in (1099, *range(1111, 1117))
+            assert op.variant == (version if grid else VAR) and not op.active and len(op.mixed) == 192
             self._every_output = False
             self._allow_grid = grid
             forward = op.forward
@@ -143,7 +144,9 @@ def extension():
                         flags.clone(),
                         marks,
                     )
-                elif pos in DEFAULT or min(marks) < n or bool(flags.any()):
+                elif (
+                    (pos in DEFAULT or min(marks) < n or bool(flags.any())) if only is None else pos in only
+                ):
                     self._checks[pos] = (
                         q,
                         out.reshape(8192, 32, 128).contiguous().clone(),
