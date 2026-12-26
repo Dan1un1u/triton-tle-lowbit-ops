@@ -13,7 +13,7 @@ from math import sqrt
 import torch
 from probe_history import setup,full,SYMBOL,NATIVE,STEM,_mixed_launch,SdnnKernel,measure
 from bank_replay import delta,grouped,_select_repairs_vectorized
-from pv_features import pairing,layer_budget,POLICY
+from pv_features import pairing,layer_budget,POLICY,recent_layer
 from pv_caps import BY_PLAN,HEAD_PAIRS
 
 
@@ -22,7 +22,8 @@ def compare(folder,i,kernel,time_all):
     raw=torch.load(folder/f"tail-layer-{i}.pt",map_location="cpu",weights_only=True)
     q,k,v,qs,ks=(raw[key].cuda() for key in ("q","k","v","qs","ks"))
     n=k.shape[1]
-    assert n==8192*(i//48+1) and pairing(layer,n)
+    assert n==8192*(i//48+1)
+    special=bool(pairing(layer,n))
     hook={}
     old=full._native_kernel
     def build(tag):
@@ -40,11 +41,11 @@ def compare(folder,i,kernel,time_all):
         flags=torch.empty((16,32),device=q.device,dtype=torch.int32)
         try:
             fn=full.build_compact(q,k,v,qs,ks,y,flags,SYMBOL,certified_v_gain=True,
-                                  layer=layer,allow_pairing=tag=="pairs",refine_peak=False)
+                                  layer=layer,allow_pairing=tag=="pairs",refine_peak=recent_layer(layer,n))
         finally:
             full._native_kernel=old
         return fn,y,flags
-    controls=[(tag,build(tag)) for tag in ("flat","pairs")]
+    controls=[(tag,build(tag)) for tag in (("flat","pairs") if special else ("flat",))]
     results={}
     calls={}
     reference={}
@@ -103,6 +104,8 @@ def compare(folder,i,kernel,time_all):
             results[label]=dict(repairs=sum(len(v) for _,v in plan),
               exact_vs_flat=torch.equal(y,reference["flat"]),
               local=delta(y,reference[tag]),flat=delta(y,reference["flat"]))
+    if not special:
+        return results
     results["same_centers"]=torch.equal(layout["flat"],layout["pairs"])
     # Timing alternates all graphs. The same metadata copy belongs to every arm.
     if time_all:
@@ -120,6 +123,7 @@ if __name__=="__main__":
     ap.add_argument("--out",type=Path,required=True)
     ap.add_argument("--sample",type=int,nargs="+")
     ap.add_argument("--clock",action="store_true")
+    ap.add_argument("--all",action="store_true",help="Check unchanged layers against zero budget too")
     a=ap.parse_args()
     setup()
     os.environ["FLAGOS_P800_PREFILL_CALIBRATION_PIPELINE"]="1"
@@ -127,6 +131,7 @@ if __name__=="__main__":
     op=SdnnKernel(STEM,Path("long_variant")/(STEM+".xpubin"))
     result=dict(sha=hashlib.sha256(op.blob).hexdigest(),policy=POLICY,rows={})
     with torch.cuda.stream(torch.cuda.Stream()):
-        for idx in (a.sample or [b+i for b in (96,144) for i in sorted(HEAD_PAIRS[POLICY])]):
+        layers=range(96,192) if a.all else [b+i for b in (96,144) for i in sorted(HEAD_PAIRS[POLICY])]
+        for idx in (a.sample or layers):
             result["rows"][idx]=compare(a.input,idx,op,a.clock)
             a.out.write_text(json.dumps(result,allow_nan=False)+"\n")

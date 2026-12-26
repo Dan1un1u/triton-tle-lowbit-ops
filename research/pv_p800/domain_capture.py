@@ -8,7 +8,7 @@ from pathlib import Path
 from random import Random
 from p800_portable_progress import publish, token_hash
 
-KINDS=("memo", "program", "stream", "repeat")
+KINDS=("memo", "program", "stream", "repeat", "logbook", "tables")
 
 
 def make(tokenizer,index):
@@ -21,6 +21,12 @@ def make(tokenizer,index):
     kind=KINDS[index]
     prefix=tokenizer.encode("Read the following records.\n",add_special_tokens=False)
     ending=tokenizer.encode("\nHow many records mention the Oak region? Please explain.",add_special_tokens=False)
+    if kind=="logbook":
+        prefix=tokenizer.encode("请阅读以下观察日志，比较不同站点。\n",add_special_tokens=False)
+        ending=tokenizer.encode("\n请给出两种值得进一步复核的天气变化。",add_special_tokens=False)
+    if kind=="tables":
+        prefix=tokenizer.encode("Join the daily and weekly reports below.\n",add_special_tokens=False)
+        ending=tokenizer.encode("\nWhich sources had the greatest spread?",add_special_tokens=False)
     while len(blocks)<2200:
         key=rng.choice(names)
         value=rng.randint(120,790156)
@@ -31,6 +37,16 @@ def make(tokenizer,index):
                    f"        return row['{column}'] * {value}\n    return None\n")
         elif kind=="stream":
             event=json.dumps({column:value, "id":len(blocks), "site":key, "data":rng.sample(names,5)})
+        elif kind=="logbook":
+            phase=len(blocks)//122
+            item=rng.choice(("阵雨转晴","清晨有雾","风向改变","午后短时降温","东侧有云"))
+            event=(f"【第{phase+1}期】{key} 站，{len(blocks)%31+1} 日，编号 {value}。"
+                   f"本次记录为{item}，相邻站 {rng.choice(names)} 读数变化 {value%19-8}。")
+        elif kind=="tables":
+            if len(blocks)%177<88:
+                event=f"{key},{value:08d},{value/790156:.8f},{rng.getrandbits(64):016x}"
+            else:
+                event="| Weekly summary | oak | unavailable | 0 | no updates |"
         elif kind=="repeat":
             event="The field team recorded a Stone region forecast. A new record was entered on a Friday."
         blocks.append(event)
