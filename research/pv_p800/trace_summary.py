@@ -42,9 +42,13 @@ def extract(base):
             main=timing(lambda k:k==stem),read_pages=timing(lambda k:k in ("read_pages","read_kv_pages")),
             calibration=timing(lambda k:k.startswith("cohort_calibrate_")),
             repair=timing(lambda k:k in ("grouped_recompute","copy_repaired","merge_weighted")),
+            repair_kernels={name:timing(lambda k:k==name) for name in
+                            ("grouped_recompute","copy_repaired","merge_weighted")},
+            packing=timing(lambda k:k=="pack_prefill_kv"),
             decode_attention=timing(lambda k:k in ("pv_one_launch","qk_reuse_query_staged","page_weights_shared","merge_encode_o")),
             ambiguous=timing(lambda k:not k.isprintable() or not k.isascii() or k=="__unresolved_range_alias__"))
     return dict(board=board,binary=binary,policy=flags["policy"],graph_replays=127,
+                merge=flags.get("merge",0),repair_merges=row.get("repair_merges"),
                 request_sha=m["input_sha256"],tracks=x["traced_kernel_counts"],phases=result,scope=y["summary"],
                 report_sha={p.name:sha256(p.read_bytes()).hexdigest() for p in (source,device,cpu)})
 
@@ -52,7 +56,9 @@ def extract(base):
 def compare(trials):
     results={str(t["policy"]):t for t in trials}
     assert len({(t["board"],t["binary"],t["request_sha"]) for t in trials})==1
-    assert set(results)=={"24","26"} and len(trials)==2
+    assert len(trials)==len(results)==2 and "24" in results
+    assert len({t["merge"] for t in trials})==1
+    assert set(results)==({"24","29"} if trials[0]["merge"] else {"24","26"})
     for policy,r in results.items():
         print(policy,"core ms",*(round(v["main"]["ms"],4) for k,v in r["phases"].items() if k!="D"))
     return results

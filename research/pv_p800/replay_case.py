@@ -258,7 +258,7 @@ def main():
     p.add_argument("root",type=Path)
     p.add_argument("action",choices=("describe","prepare","fixed","boundary","natural","capture","stack","shadow","crossover","factorial","waves","profile","spot","all"))
     p.add_argument("--current",action="store_true",help="Substitute this checkout's committed research HEAD for a candidate. No uncommitted files.")
-    p.add_argument("--official-repeats",type=int,choices=(5,9),default=5)
+    p.add_argument("--official-repeats",type=int,choices=(5,9),default=9)
     a=p.parse_args()
     rev,flags=PLANS[a.name]
     if a.current:

@@ -44,7 +44,10 @@ for record in sorted(records, key=lambda event: event.get("ts", 0)):
             counts[unit] += 1
 assert tracks, "No engine durations found"
 result = {}
-for name in ("paired", "single"):
+names = ("paired", "single")
+if len(sys.argv)>3:
+    names = tuple(f"{d}_{k}" for d in sys.argv[3:] for k in names)
+for name in names:
     (marker,) = [r for r in records if r.get("name") == "P800_K640_WAVE_" + name.upper()]
     launches = sorted([
         r for r in records if r.get("cat") == "sdnn" and r.get("name") == SYMBOL
@@ -73,6 +76,9 @@ for name in ("paired", "single"):
                 vector_or_shuffle_outside_mac=mac_all - active["mac"],
                 ew_uncovered_by_mac=mac_ew - active["mac"],
                 mac_uncovered_by_ew=mac_ew - active["ew"],
+                dmai_uncovered=span_union(spans["dmai"]+spans["mac"]+spans["ew"]) - mac_ew,
+                mac_dmai_overlap=active["mac"]+active["dmai"]-span_union(spans["mac"]+spans["dmai"]),
+                dmai_alone=combined-span_union([item for engine,v in spans.items() if engine!="dmai" for item in v]),
                 dmao_uncovered=span_union(spans["dmao"]+spans["mac"]+spans["ew"]) - mac_ew,
                 issued_uncovered=combined - mac_ew,
                 ema_only=mac_ew,

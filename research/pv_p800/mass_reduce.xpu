@@ -1,0 +1,40 @@
+// Is SSREDUCE a free way to remove the 129th PV output column?
+// Test 640 contiguous 64-lane FP16 rows, or two 32-lane FP32 banks.
+// Always read back the full result. No claim of fusion with EW/SDNN.
+#include "pv_tile.xpu"
+
+extern "C" __global__ void mass_reduce(_global_ptr_ const uint16_t* prob,
+                     _global_ptr_ const float* fprob, _global_ptr_ float* output,
+                     _global_ptr_ unsigned long long* stats,int stream,int repeat,int mode) {
+    using namespace tile;
+    if(core_id()!=0) return;
+    const int rank=cluster_id();
+    __builtin_xpu_uni_sram_cfg(1,1);
+    __builtin_xpu_xsignal_mode_cfg(1);
+    __builtin_xpu_csr_set_sync_group(-1);
+    dma_rect(load_engine,p,reinterpret_cast<uint64_t>(prob+rank*nelem),128,keys,1);
+    dma_rect(load_engine,v,reinterpret_cast<uint64_t>(fprob+rank*nelem),128,2*keys,0);
+    // Initialise 2 banks to the marker preloaded by the host.
+    dma_rect(load_engine,c,reinterpret_cast<uint64_t>(output+rank*64),128,2,0);
+    __builtin_xpu_xfence();
+    const T base=get_clock64();
+    for(int r=0;r<repeat;++r) {
+        lock(vector_engine);
+        ew_shape(64,1,0);
+        __builtin_xpu_ew_cfg(mode?0:1,0,0,1);
+        __builtin_xpu_ewcoeff_cfg_scalar(0.f,0.f,0.f,0);
+        __builtin_xpu_ssaux(reinterpret_cast<void*>(c),0);
+        __builtin_xpu_ew_cfg(stream,0,0,3);
+        __builtin_xpu_ssreduce(reinterpret_cast<void*>(c),
+                               reinterpret_cast<void*>(mode?v:p),0);
+        reset_ew_streams();
+        unlock(vector_engine);
+        __builtin_xpu_xfence();
+    }
+    const T elapsed=get_clock64()-base;
+    dma_rect(store_engine,reinterpret_cast<uint64_t>(output+rank*64),c,128,2,0);
+    __builtin_xpu_xfence();
+    T span[2]={elapsed,static_cast<T>(repeat)};
+    LM2GM(span,stats+2*rank,sizeof(span));
+    mfence_lm();
+}

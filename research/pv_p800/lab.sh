@@ -53,8 +53,14 @@ if [[ $action != cpu ]]; then
 fi
 if [[ $action == profile ]]; then
     trace=1
+    case ${PV_TRACE_METRICS:-engine} in
+        engine) metrics=(--sdnn-trace --sdma-trace --sampling-interval=5000) ;;
+        memory) metrics=(--bandwidth --cache-trace --sampling-interval=100000) ;;
+        traffic) metrics=(--bandwidth --sampling-interval=100000) ;;
+        *) echo "Unknown PV_TRACE_METRICS" >&2; exit 2 ;;
+    esac
     entry=(--entrypoint /usr/local/xprofiler/bin/xprofiler "$P800_IMAGE"
-        --xpu=0 --xputx --sdnn-trace --sdma-trace --resolution-interval=1000 --sampling-interval=5000 --socket-path=/tmp/
+        --xpu=0 --xputx "${metrics[@]}" --resolution-interval=1000 --socket-path=/tmp/
         --export-profile="/probe/traces/${PV_TRACE:-lab}.device.json" /bin/bash -c)
 fi
 name="p800-pv-$(date +%s)-$$"

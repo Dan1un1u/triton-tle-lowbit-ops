@@ -1,0 +1,360 @@
+{
+  "board": "16dbaad9188e",
+  "binaries": {
+    "pinned": "d7022af7b6166cb1ec7d3f99f42dd3ef1e5423756f3beead6dcc2bfd1b925d68",
+    "V2": "ee4fe7c421e167482e7dc9d0b78fec2aa35a5db5698694ae0953707ec0c66ffb",
+    "V3": "2851064eb540dd81c66e999a4485ce2a17b5aa8297baefc24a9e826d3841020f",
+    "V5": "10127604417fdcd06a70bb6b32fd8e1ecebdd6b2d8c2160a5d684394a3a30637"
+  },
+  "rows": {
+    "99": {
+      "pinned": {
+        "ms": 9.359991073608398,
+        "low_ms": 9.357922554016113,
+        "high_ms": 9.36431884765625,
+        "ratio": 1.0
+      },
+      "V2": {
+        "ms": 9.344724655151367,
+        "low_ms": 9.341285705566406,
+        "high_ms": 9.346720695495605,
+        "ratio": 0.9983689708315987
+      },
+      "V3": {
+        "ms": 9.387249946594238,
+        "low_ms": 9.38335132598877,
+        "high_ms": 9.394447326660156,
+        "ratio": 1.0029122755322597
+      },
+      "V5": {
+        "ms": 10.11137866973877,
+        "low_ms": 10.108837127685547,
+        "high_ms": 10.12113094329834,
+        "ratio": 1.080276529135695
+      }
+    },
+    "147": {
+      "pinned": {
+        "ms": 12.858986854553223,
+        "low_ms": 12.855132102966309,
+        "high_ms": 12.861303329467773,
+        "ratio": 1.0,
+        "read_MB": 3827.2538165839323,
+        "write_MB": 135.24911217110377,
+        "read_range_MB": [
+          3827.2308150464314,
+          3827.409991112642
+        ],
+        "read_GB_s": 297.6326097750652
+      },
+      "V2": {
+        "ms": 12.842244148254395,
+        "low_ms": 12.840078353881836,
+        "high_ms": 12.845344543457031,
+        "ratio": 0.9986979762489686,
+        "read_MB": 6511.022171085917,
+        "write_MB": 135.27485935881822,
+        "read_range_MB": [
+          6510.703793368738,
+          6511.045947956134
+        ],
+        "read_GB_s": 507.000341678673
+      },
+      "V3": {
+        "ms": 12.878575325012207,
+        "low_ms": 12.876047134399414,
+        "high_ms": 12.886674880981445,
+        "ratio": 1.0015233292234098,
+        "read_MB": 9195.12493964229,
+        "write_MB": 135.27255894918238,
+        "read_range_MB": [
+          9194.918286603133,
+          9195.356454505716
+        ],
+        "read_GB_s": 713.9861908315215
+      },
+      "V5": {
+        "ms": 13.76933479309082,
+        "low_ms": 13.751119613647461,
+        "high_ms": 13.78034496307373,
+        "ratio": 1.0707946861470858,
+        "read_MB": 14563.149816553614,
+        "write_MB": 135.26576263328457,
+        "read_range_MB": [
+          14562.971925031929,
+          14563.351295590073
+        ],
+        "read_GB_s": 1057.6509348774869
+      }
+    },
+    "166": {
+      "pinned": {
+        "ms": 13.493431091308594,
+        "low_ms": 13.49177074432373,
+        "high_ms": 13.498899459838867,
+        "ratio": 1.0,
+        "read_MB": 3828.048384213381,
+        "write_MB": 135.28047860193263,
+        "read_range_MB": [
+          3827.828942022571,
+          3828.1992081786266
+        ],
+        "read_GB_s": 283.69718260014
+      },
+      "V2": {
+        "ms": 13.473983764648438,
+        "low_ms": 13.471388816833496,
+        "high_ms": 13.479698181152344,
+        "ratio": 0.9985587559955241,
+        "read_MB": 6511.587731528785,
+        "write_MB": 135.2582114554921,
+        "read_range_MB": [
+          6511.275170086525,
+          6511.746280673884
+        ],
+        "read_GB_s": 483.2711576076836
+      },
+      "V3": {
+        "ms": 13.47083568572998,
+        "low_ms": 13.466282844543457,
+        "high_ms": 13.475619316101074,
+        "ratio": 0.9983254514418377,
+        "read_MB": 9195.787818415884,
+        "write_MB": 135.26159937802572,
+        "read_range_MB": [
+          9195.468650012832,
+          9196.165988871438
+        ],
+        "read_GB_s": 682.6441976541388
+      },
+      "V5": {
+        "ms": 14.260467529296875,
+        "low_ms": 14.245595932006836,
+        "high_ms": 14.268755912780762,
+        "ratio": 1.0568451739811637,
+        "read_MB": 14563.432024871272,
+        "write_MB": 135.27601596077096,
+        "read_range_MB": [
+          14563.00107549542,
+          14564.106797197363
+        ],
+        "read_GB_s": 1021.2450605109533
+      }
+    }
+  },
+  "marked_reps": 4,
+  "quiet_reps": 9,
+  "wave_index": 147,
+  "unit": 0,
+  "waves": {
+    "pinned": {
+      "paired": {
+        "wall_us": 610.42,
+        "mac": 552.8798828125,
+        "ew": 366.26318359375,
+        "ds": 458.83203125,
+        "dmai": 137.1142578125,
+        "dmao": 98.57275390625,
+        "rs": 3.0068359375,
+        "mac_ew_overlap": 352.75537109375,
+        "mac_ds_overlap": 442.3115234375,
+        "vector_or_shuffle_outside_mac": 18.51220703125,
+        "ew_uncovered_by_mac": 13.01123046875,
+        "mac_uncovered_by_ew": 200.1259765625,
+        "dmai_uncovered": 7.5048828125,
+        "mac_dmai_overlap": 124.09814453125,
+        "dmai_alone": 7.0029296875,
+        "dmao_uncovered": 7.0048828125,
+        "issued_uncovered": 22.013671875,
+        "ema_only": 566.388671875,
+        "no_engine": 21.51863281249996,
+        "mac_intervals": 15.0,
+        "ew_intervals": 196.0,
+        "ds_intervals": 112.0
+      },
+      "single": {
+        "wall_us": 358.246,
+        "mac": 319.220703125,
+        "ew": 209.6552734375,
+        "ds": 314.224609375,
+        "dmai": 158.1337890625,
+        "dmao": 63.0576171875,
+        "rs": 2.00390625,
+        "mac_ew_overlap": 188.63916015625,
+        "mac_ds_overlap": 291.70263671875,
+        "vector_or_shuffle_outside_mac": 26.021484375,
+        "ew_uncovered_by_mac": 20.513671875,
+        "mac_uncovered_by_ew": 129.5771484375,
+        "dmai_uncovered": 10.00537109375,
+        "mac_dmai_overlap": 140.61669921875,
+        "dmai_alone": 8.00341796875,
+        "dmao_uncovered": 2.00048828125,
+        "issued_uncovered": 15.51025390625,
+        "ema_only": 339.2353515625,
+        "no_engine": 3.001371093749981,
+        "mac_intervals": 23.0,
+        "ew_intervals": 125.5,
+        "ds_intervals": 31.0
+      }
+    },
+    "V2": {
+      "paired": {
+        "wall_us": 609.419,
+        "mac": 551.8857421875,
+        "ew": 365.2705078125,
+        "ds": 456.8330078125,
+        "dmai": 209.66748046875,
+        "dmao": 98.57275390625,
+        "rs": 4.00732421875,
+        "mac_ew_overlap": 352.26025390625,
+        "mac_ds_overlap": 440.8203125,
+        "vector_or_shuffle_outside_mac": 17.013671875,
+        "ew_uncovered_by_mac": 13.0068359375,
+        "mac_uncovered_by_ew": 200.6201171875,
+        "dmai_uncovered": 8.50634765625,
+        "mac_dmai_overlap": 193.65625,
+        "dmai_alone": 7.5029296875,
+        "dmao_uncovered": 7.00439453125,
+        "issued_uncovered": 22.01611328125,
+        "ema_only": 565.3955078125,
+        "no_engine": 21.009332031249983,
+        "mac_intervals": 16.0,
+        "ew_intervals": 195.0,
+        "ds_intervals": 112.5
+      },
+      "single": {
+        "wall_us": 355.744,
+        "mac": 318.72607421875,
+        "ew": 211.1552734375,
+        "ds": 311.21728515625,
+        "dmai": 210.14794921875,
+        "dmao": 64.05615234375,
+        "rs": 2.0029296875,
+        "mac_ew_overlap": 191.14013671875,
+        "mac_ds_overlap": 290.705078125,
+        "vector_or_shuffle_outside_mac": 23.5185546875,
+        "ew_uncovered_by_mac": 18.51513671875,
+        "mac_uncovered_by_ew": 127.078125,
+        "dmai_uncovered": 10.005859375,
+        "mac_dmai_overlap": 189.6376953125,
+        "dmai_alone": 8.00341796875,
+        "dmao_uncovered": 2.001953125,
+        "issued_uncovered": 14.50830078125,
+        "ema_only": 337.74072265625,
+        "no_engine": 2.997417968750028,
+        "mac_intervals": 22.0,
+        "ew_intervals": 122.5,
+        "ds_intervals": 33.5
+      }
+    },
+    "V3": {
+      "paired": {
+        "wall_us": 610.42,
+        "mac": 551.3828125,
+        "ew": 364.76513671875,
+        "ds": 457.32421875,
+        "dmai": 280.7109375,
+        "dmao": 98.57177734375,
+        "rs": 4.005859375,
+        "mac_ew_overlap": 350.755859375,
+        "mac_ds_overlap": 439.80908203125,
+        "vector_or_shuffle_outside_mac": 20.01513671875,
+        "ew_uncovered_by_mac": 13.51025390625,
+        "mac_uncovered_by_ew": 201.62841796875,
+        "dmai_uncovered": 9.50390625,
+        "mac_dmai_overlap": 266.20166015625,
+        "dmai_alone": 7.5009765625,
+        "dmao_uncovered": 7.00537109375,
+        "issued_uncovered": 23.0146484375,
+        "ema_only": 566.392578125,
+        "no_engine": 20.51423828124996,
+        "mac_intervals": 17.0,
+        "ew_intervals": 194.0,
+        "ds_intervals": 116.0
+      },
+      "single": {
+        "wall_us": 359.74649999999997,
+        "mac": 320.22119140625,
+        "ew": 210.1552734375,
+        "ds": 311.21533203125,
+        "dmai": 274.19384765625,
+        "dmao": 63.05712890625,
+        "rs": 2.00439453125,
+        "mac_ew_overlap": 189.64208984375,
+        "mac_ds_overlap": 287.6982421875,
+        "vector_or_shuffle_outside_mac": 27.02001953125,
+        "ew_uncovered_by_mac": 19.5146484375,
+        "mac_uncovered_by_ew": 130.087890625,
+        "dmai_uncovered": 9.005859375,
+        "mac_dmai_overlap": 252.1708984375,
+        "dmai_alone": 6.0009765625,
+        "dmao_uncovered": 4.00146484375,
+        "issued_uncovered": 16.0068359375,
+        "ema_only": 339.23974609375,
+        "no_engine": 3.998441406249981,
+        "mac_intervals": 23.0,
+        "ew_intervals": 118.5,
+        "ds_intervals": 35.5
+      }
+    },
+    "V5": {
+      "paired": {
+        "wall_us": 616.424,
+        "mac": 554.88427734375,
+        "ew": 362.26806640625,
+        "ds": 453.830078125,
+        "dmai": 407.2861328125,
+        "dmao": 100.5751953125,
+        "rs": 4.00634765625,
+        "mac_ew_overlap": 348.26171875,
+        "mac_ds_overlap": 439.8154296875,
+        "vector_or_shuffle_outside_mac": 19.51220703125,
+        "ew_uncovered_by_mac": 13.01171875,
+        "mac_uncovered_by_ew": 202.62646484375,
+        "dmai_uncovered": 12.5078125,
+        "mac_dmai_overlap": 386.2744140625,
+        "dmai_alone": 10.505859375,
+        "dmao_uncovered": 7.0068359375,
+        "issued_uncovered": 28.0166015625,
+        "ema_only": 567.39599609375,
+        "no_engine": 21.510914062499978,
+        "mac_intervals": 15.0,
+        "ew_intervals": 195.5,
+        "ds_intervals": 117.5
+      },
+      "single": {
+        "wall_us": 535.868,
+        "mac": 330.7421875,
+        "ew": 209.15478515625,
+        "ds": 326.7294921875,
+        "dmai": 466.8212890625,
+        "dmao": 64.54931640625,
+        "rs": 2.00390625,
+        "mac_ew_overlap": 134.599609375,
+        "mac_ds_overlap": 209.66162109375,
+        "vector_or_shuffle_outside_mac": 151.1044921875,
+        "ew_uncovered_by_mac": 75.05029296875,
+        "mac_uncovered_by_ew": 196.12890625,
+        "dmai_uncovered": 75.54296875,
+        "mac_dmai_overlap": 318.73095703125,
+        "dmai_alone": 42.021484375,
+        "dmao_uncovered": 6.0029296875,
+        "issued_uncovered": 123.58056640625,
+        "ema_only": 405.28759765625,
+        "no_engine": 7.003160156249976,
+        "mac_intervals": 80.5,
+        "ew_intervals": 95.5,
+        "ds_intervals": 145.5
+      }
+    }
+  },
+  "trace": "7ec147f21c13076be5e80b30988353cc26bba945e43f8e9144ff2f5c6861eebe",
+  "reports": {
+    "stressclock": "aa1d2a819f698df9de281dde42dddb483331b8ce39d4b4976598d30a4c7d6392",
+    "stressmarked": "a5dc32b90ab7429336c5ec0ec8f66543bfd06ca2edd8dda91b2868b4c2c25ae6",
+    "stress-cache": "6deabc9dceb7e59a1e952231242e0a69357ae8e0721dfa8d144d0164be339f98",
+    "sweep_wave": "ae7b2c126286c1bf74e1425bbc1ca004e5052b32430d93fc01dfe88bbec5e8c3",
+    "stresswaves": "a424d6e4b82ee1167fb0206c6f98a93793bb71a9a850105146ce39554283dccf"
+  },
+  "note": "Repeated DMA also repeats locks and barriers. These are operating points, not hardware limits."
+}

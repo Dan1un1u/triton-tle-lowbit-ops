@@ -1,0 +1,28 @@
+// Directed SDNN traffic. Each 12-way cluster stream owns distinct tiles.
+// Source/destination pitch matches the two physical V layouts.
+#include "xpu/kernel/xtdk.h"
+#include <stdint.h>
+#include "anchored_p800_compact_causal_key512_p800_history_640_depth3.hpp"
+
+extern "C" __global__ void hbm_control(
+            _global_ptr_ const int8_t* input, _global_ptr_ int8_t* output,
+            int tiles, int cols, int write_many) {
+    if (core_id()!=0) return;
+    __builtin_xpu_uni_sram_cfg(1,1);
+    __builtin_xpu_xsignal_mode_cfg(1);
+    __builtin_xpu_csr_set_sync_group(-1);
+    const int n=cluster_id();
+    const int tmp=256*1024;
+    const int bytes=640*cols;
+    const int dtype=cols==160?4:1;
+    const auto a=reinterpret_cast<uint64_t>(input+n*tiles*bytes);
+    const auto b=reinterpret_cast<uint64_t>(output+n*tiles*bytes);
+    for(int j=0;j<(write_many ? 1 : tiles);++j) {
+        dma_rect(load_engine,tmp,a+j*bytes,cols,640,dtype);
+        __builtin_xpu_xfence();
+    }
+    for(int j=0;j<(write_many ? tiles : 1);++j) {
+        dma_rect(store_engine,b+j*bytes,tmp,cols,640,dtype);
+        __builtin_xpu_xfence();
+    }
+}
