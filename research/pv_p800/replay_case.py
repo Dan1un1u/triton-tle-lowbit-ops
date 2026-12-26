@@ -190,13 +190,18 @@ def run(root,name,action,revision,flags,official_repeats):
         stack=json.loads((root/"stack.json").read_bytes())
         assert stack["k640"]==formal["k640"] and stack["early"]==formal["early_sha"]
         return
-    if action in ("natural","all","capture","shadow","crossover"):
+    if action in ("natural","all","capture","shadow","crossover","factorial"):
         if not env.get("PV_CASES"):
             raise SystemExit("PV_CASES must point to the separate T150 dataset and reference directory")
         from prepare_cases import check as check_dataset
         check_dataset(Path(env["PV_CASES"]))
+        if action=="factorial":
+            assert "--merge-repairs" in flags and "--policy 29 " in flags
+            cmd("bash",HERE/"natural.sh",trial,arm,"factorial","0,1,2,3,4,5","16",PV_CROSSOVER="2")
+            cmd(sys.executable,"-B",HERE/"factorial_score.py",trial/"results/factorial.json",root/"factorial.json")
+            return
         if action=="crossover":
-            assert name in ("guarded", "joined", "safe")
+            assert name in ("guarded", "joined", "safe", "fusion")
             cmd("bash",HERE/"natural.sh",trial,arm,"crossover","0,1,2,3,4,5","16",PV_CROSSOVER="1")
             cmd(sys.executable,"-B",HERE/"crossover_score.py",trial/"results/crossover.json",root/"crossover.json")
             return
@@ -232,7 +237,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("name",choices=PLANS)
     p.add_argument("root",type=Path)
-    p.add_argument("action",choices=("describe","prepare","fixed","boundary","natural","capture","stack","shadow","crossover","waves","profile","all"))
+    p.add_argument("action",choices=("describe","prepare","fixed","boundary","natural","capture","stack","shadow","crossover","factorial","waves","profile","all"))
     p.add_argument("--current",action="store_true",help="Substitute this checkout's committed research HEAD for a candidate. No uncommitted files.")
     p.add_argument("--official-repeats",type=int,choices=(5,9),default=5)
     a=p.parse_args()
@@ -246,7 +251,7 @@ def main():
         return
     if not __debug__ or os.getenv("PYTHONOPTIMIZE"):
         raise SystemExit("Assertions required")
-    if a.action in {"waves","profile","boundary","capture","stack","shadow"} and flags is None:
+    if a.action in {"waves","profile","boundary","capture","stack","shadow","factorial","crossover"} and flags is None:
         raise SystemExit("Use a candidate configuration for this action")
     for var in ("P800_DEVICE","P800_UUID","P800_MODEL_DIR","P800_TAIL_FIXTURES","P800_FLAGTREE_DIR"):
         if not os.environ.get(var):

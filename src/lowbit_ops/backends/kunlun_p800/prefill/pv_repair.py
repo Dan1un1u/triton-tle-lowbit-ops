@@ -32,9 +32,12 @@ def grouped_recompute(Q, K, V, QS, KS, Heads, Tiles, Masks, Num, Peak, Mass,
         ks = tl.load(KS+h*NK+first+kcol)
         raw = tl.dot(x,tl.trans(a),out_dtype=tl.int32)
         scaled = (raw.to(tl.float32)*qs[None,:])*ks[:,None]
-        # Four query groups of 128 per window. The stored masks cover two
-        # 256-key tiles. All earlier tiles use the all-visible first entry.
-        m = tl.where(seg==last, (block%4)*2+(block%4)//2+1, 0)
+        # One mask for each pair of partial tiles in a 512-row window.
+        # All earlier segments use the all-visible mask at offset zero.
+        if BK == 256:
+            m = tl.where(seg==last, (block%4)*2+(block%4)//2+1, 0)
+        else:
+            m = tl.where(seg==last, (block%4)+1, 0)
         live = tl.load(tl.make_block_ptr(Masks+m*BK*BQ,(BK,BQ),(BQ,1),(0,0),(BK,BQ),(1,0)))
         score = scaled + (live-1.)*10000.
         peak = tl.max(score,axis=0)
@@ -46,9 +49,18 @@ def grouped_recompute(Q, K, V, QS, KS, Heads, Tiles, Masks, Num, Peak, Mass,
         tl.store(tl.make_block_ptr(Num+b*128,(BQ,128),(128,1),(0,0),(BQ,128),(1,0)),mat)
 
 
-def grouped(q,k,v,qs,ks,plan,out,block=8192,*,bucketed=False):
+def grouped(q,k,v,qs,ks,plan,out,block=8192,*,bucketed=False, reduce_cols=None, inline=False, pre=0, probe=None, key_rows=256, thin=False):
+    if reduce_cols is None:
+        from pv_features import MERGE
+        reduce_cols=128 if MERGE else 0
+        if MERGE:
+            # Precompute stable FP32 weights. One native vector row per
+            # thread eliminates the full [splits,128,128] product buffer.
+            assert bucketed and key_rows==256 and not inline and not thin
+            pre=3
     nq,nk = q.size(1), k.size(1)
     assert nq==8192 and nk in (8192,16384,24576,32768)
+    assert key_rows in (256,512) and (not thin or not reduce_cols)
     assert q.stride(2)==1 and v.is_contiguous() and k.is_contiguous()
     pairs = [(h,first//128+t) for first,tiles in plan for h,t in tiles]
     assert pairs and len(set(pairs))==len(pairs)
@@ -58,13 +70,13 @@ def grouped(q,k,v,qs,ks,plan,out,block=8192,*,bucketed=False):
     extra = (-len(pairs)) % 8 if bucketed else 0
     indices = torch.tensor(tuple(zip(*(pairs+[(0,0)]*extra))),device=q.device,dtype=torch.int32)
     stream = torch.cuda.current_stream(q.device).cuda_stream
-    bank = _prefill_mask_bank(q.device,stream,128,256,512)
+    bank = _prefill_mask_bank(q.device,stream,128,key_rows,512)
     steps = (qs*160000.).contiguous()
     capacity = min(len(pairs),64)
     if bucketed:
         capacity = min(32,1 << (len(pairs).bit_length()-1))
-    split = nk//256
-    nums = torch.empty((capacity,split,128,128),device=q.device,dtype=torch.float32)
+    split = nk//key_rows
+    nums = torch.empty((capacity,split,128,128),device=q.device,dtype=torch.bfloat16 if thin else torch.float32)
     peaks = torch.empty((capacity,split,128),device=q.device,dtype=torch.float32)
     masses = torch.empty_like(peaks)
     opts = dict(exp_range="-72:48",isCloseMemoryAsync=True,num_stages=1,enable_fp_fusion=False)
@@ -78,7 +90,13 @@ def grouped(q,k,v,qs,ks,plan,out,block=8192,*,bucketed=False):
             ids, tiles = indices[0,start:start+size], indices[1,start:start+size]
             start += size
             grouped_recompute[(1,size,split)](q,k,v,steps,ks,ids,tiles,bank,nums,peaks,masses,
-                                              nq,nk,*q.stride()[:2],split,128,256,**opts)
+                                              nq,nk,*q.stride()[:2],split,128,key_rows,**opts)
+            if probe is not None:
+                probe(size,ids,tiles,nums,peaks,masses)
+            if reduce_cols:
+                from pv_reduction import scatter
+                scatter(size,ids,tiles,nums,peaks,masses,out,reduce_cols,inline,pre)
+                continue
             p=peaks[:size]
             w=(p-p.amax(1,keepdim=True)).exp()
             w=w/(w*masses[:size]).sum(1,keepdim=True).clamp_min(1.e-20)

@@ -1,0 +1,71 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+// Each XPU cluster handles a fixed span of query rows for one flagged tile.
+// The original layout is [tile,split,128,128]. Keep the 128 accumulators
+// in LM, eliminating the full-width FP32 weighted intermediate in GM.
+static __device__ inline uint32x16_t rounded_bf16(float32x16_t a) {
+    const auto b=__builtin_bit_cast(uint32x16_t,a);
+    return (b+0x7fffu+((b>>16)&1u))>>16;
+}
+
+template<int R> __device__ inline void sum_parts(
+        _global_ptr_ const float* num, _global_ptr_ const float* weights,
+        _global_ptr_ unsigned int* out, int tile, int head, int first, int n, int splits) {
+    constexpr int U=4;
+    constexpr int D=128;
+    __local__ __attribute__((aligned(64))) float data[2][U][R][D];
+    __local__ __attribute__((aligned(64))) float beta[2][U][R];
+    __local__ __attribute__((aligned(64))) float sum[R][D];
+    __local__ __attribute__((aligned(64))) unsigned int bf[R][D/2];
+    const int32x16_t offsets={0,8,16,24,32,40,48,56,64,72,80,88,96,104,112,120};
+    for (int row=first+core_id()*R;row<first+n;row+=R*core_num()) {
+        for(int s=0;s<U;++s) {
+            GM2LM_ASYNC(num+(s*D+row)*D,data[0][s],sizeof(data[0][s]));
+            GM2LM_ASYNC(weights+s*D+row,beta[0][s],sizeof(beta[0][s]));
+        }
+        const float32x16_t zero={};
+        for(int i=0;i<R;++i)
+            for(int c=0;c<D;c+=16) vstore_lm_float32x16_mz(sum[i]+c,zero,-1);
+        for(int part=0;part<splits;part+=U) {
+            const int slot=(part/U)%2;
+            mfence_lm_gm();
+            if(part+U<splits) {
+                for(int s=0;s<U;++s) {
+                    const int ix=(part+U+s)*D+row;
+                    GM2LM_ASYNC(num+ix*D,data[slot^1][s],sizeof(data[0][s]));
+                    GM2LM_ASYNC(weights+ix,beta[slot^1][s],sizeof(beta[0][s]));
+                }
+            }
+            for(int i=0;i<R;++i) {
+                for(int c=0;c<D;c+=16) {
+                    auto v=vload_lm_float32x16_mz(sum[i]+c,-1);
+                    #pragma unroll
+                    for(int s=0;s<U;++s)
+                        v+=vload_lm_float32x16_mz(data[slot][s][i]+c,-1)*beta[slot][s][i];
+                    vstore_lm_float32x16_mz(sum[i]+c,v,-1);
+                }
+            }
+        }
+        for(int i=0;i<R;++i) {
+            for(int c=0;c<D;c+=32) {
+                auto a=vgather_lm_float32x16_mz(sum[i]+c,offsets,-1);
+                auto b=vgather_lm_float32x16_mz(sum[i]+c,offsets+4,-1);
+                vstore_lm_uint32x16_mz(bf[i]+c/2,rounded_bf16(a)|(rounded_bf16(b)<<16),-1);
+            }
+        }
+        mfence_lm_gm();
+        for(int i=0;i<R;++i)
+            LM2GM_ASYNC(bf[i],out+((tile*D+row+i)*32+head)*(D/2),sizeof(bf[i]));
+        mfence_lm_gm();
+    }
+}
+
+extern "C" __device__ void pv_merge_partial(
+        _global_ptr_ const float* num, _global_ptr_ const float* weights,
+        _global_ptr_ unsigned int* out, int lane, int tile, int head, int block,
+        int group, int splits, int rows) {
+    const int first=block*group;
+    const int offset=lane*splits*128;
+    sum_parts<1>(num+offset*128,weights+offset,out,tile,head,first,group,splits);
+}

@@ -21,25 +21,52 @@ def start(engine,rpc):
     return tags
 
 
-def pairs(cases,engine,rpc,report,ask,warmup):
+def pairs(cases,engine,rpc,report,ask,warmup,factorial=False):
     import pv_features as cfg
     active=cfg.POLICY
     assert active in (26,29)
     report["switchback"]=True
     report["table_hashes"]=start(engine,rpc)
-    def set_policy(policy):
-        assert rpc(engine,"set_pv_switch",policy)==[report["table_hashes"][policy]]
+    default=int(getattr(cfg,"MERGE",0))
+    assert not factorial or (default==1 and active==29)
+    report["factorial"]=bool(factorial)
+    def set_policy(policy,merge=default):
+        assert rpc(engine,"set_pv_switch",policy,merge)==[report["table_hashes"][policy]]
+        cfg.MERGE=merge
         cfg.POLICY=policy
     for policy in (24,active):
         set_policy(policy)
         ask(warmup,0)
         check=rpc(engine,"audit_pv_switch")
         assert len(check)==1 and tuple(check[0])==(policy,96),check
-    for pos,case in enumerate(cases):
+    # The fixed warm-up does not exercise larger repair buckets. Expose
+    # them under both policies before the 96 paired, naturally decoded items.
+    # The two prompts are synthetic and disjoint from all scored tasks.
+    from itertools import chain
+    from domain_capture import make, KINDS
+    cases=iter(cases)
+    first=next(cases)
+    report["switch_preheat"]=[]
+    for kind,order in (("memo",(active,24)), ("citations",(24,active))):
+        ids=make(first[0],KINDS.index(kind))
+        for policy,merge in ([(a,b) for a in order for b in (0,1)] if factorial else [(a,default) for a in order]):
+            set_policy(policy,merge)
+            row=ask(ids,0)
+            check=rpc(engine,"audit_pv_switch")
+            assert len(check)==1 and tuple(check[0])==(policy,96),check
+            report["switch_preheat"].append([kind,policy,row["wall_s"]]+([merge] if factorial else []))
+    for pos,case in enumerate(chain([first],cases)):
         # Balance odd/even and earlier/later trials within adjacent pairs.
         order=(24,active) if pos%4 in (0,3) else (active,24)
-        for policy in order:
-            set_policy(policy)
+        if factorial:
+            # Williams design: each of the 4 arms occurs once per position,
+            # each arm precedes each other once per four consecutive inputs.
+            ids=[(pos+v)%4 for v in (0,1,3,2)]
+            sequence=[((24,active)[j%2],j//2) for j in ids]
+        else:
+            sequence=[(policy,default) for policy in order]
+        for policy,merge in sequence:
+            set_policy(policy,merge)
             yield case
             check=rpc(engine,"audit_pv_switch")
             assert len(check)==1 and tuple(check[0])==(policy,96),check
@@ -47,6 +74,8 @@ def pairs(cases,engine,rpc,report,ask,warmup):
             assert all(value["policy"]==policy for value in rec["pv_dispatch"].values())
             rec["experiment_policy"]=policy
             rec["experiment_index"]=pos
+            assert all(value.get("merge",0)==merge for value in rec["pv_dispatch"].values())
+            rec["experiment_merge"]=merge
 
 
 # This module also runs inside the model worker.
@@ -68,13 +97,17 @@ class LayerProbe(PortableTimelineWorker):
         self._original=cfg.POLICY
         return {key:stamp(cfg.budget_matrix(key)) for key in (24,self._original)}
 
-    def set_pv_switch(self,policy):
+    def set_pv_switch(self,policy,merge):
         import compact_full as full
         import pv_features as cfg
         assert not self._switched and policy in (24,self._original)
         self._switched=True
         self._seen=0
         self._selected=cfg.POLICY=full.POLICY=policy
+        if merge or hasattr(cfg,"MERGE"):
+            import compact_live
+            assert merge in (0,1)
+            cfg.MERGE=compact_live.MERGE=merge
         return stamp(cfg.budget_matrix(policy))
 
     def audit_pv_switch(self):

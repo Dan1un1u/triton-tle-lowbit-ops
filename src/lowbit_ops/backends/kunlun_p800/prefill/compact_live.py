@@ -7,7 +7,7 @@ import numpy as np
 import torch
 
 from compact_full import build_compact
-from pv_features import GROUP_REPAIRS
+from pv_features import GROUP_REPAIRS, MERGE
 from compact_sparse_repair import build as build_repair
 
 
@@ -111,6 +111,9 @@ def run_tail(q, k, v, qs, ks, out, capture_index=None, certified_v_gain=False, p
             from pv_repair import grouped
             grouped(repair_query, k, v, qs, ks, plan, out, REPAIR_COPY_BLOCK,
                     bucketed=GROUP_REPAIRS == 2)()
+            if MERGE:
+                from backends.kunlun_p800.portable_runtime import _count
+                _count(f"prefill_pv_merge_{context}",8192)
         else:
             build_repair(repair_query, k, v, qs, ks, REPAIR_ROWS, REPAIR_KEYS, WINDOW,
                          plan, out, selected_tiles=True, packed_metadata=use_packed_metadata,

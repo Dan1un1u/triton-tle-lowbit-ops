@@ -2,6 +2,7 @@
 import contextlib
 from copy import deepcopy
 import io
+import struct
 from pathlib import Path
 import sys
 import unittest
@@ -41,7 +42,7 @@ class PvPanelContract(unittest.TestCase):
             for shift in (0, 12):
                 prev = tuple((z >> shift) & 4095 for z in old)
                 now = tuple((z >> shift) & 4095 for z in new)
-                self.assertEqual(tuple(map(int, map(float, new))), new)
+                self.assertEqual(struct.unpack('<4f', struct.pack('<4f', *new)), new)
                 self.assertTrue(all(0 <= z < 1 << 24 for z in new))
                 marginal = sum(z & 63 for z in prev) <= 2
                 self.assertEqual(now, (0, 0, 0, 0) if marginal else prev)

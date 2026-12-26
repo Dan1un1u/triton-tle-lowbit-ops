@@ -643,6 +643,15 @@ def main():
             row["scheduled_norm_calls"] = norm_calls
             dispatch = row["audit"]["portable_prefill_dispatch"]
             from pv_features import RECENT, RECENT_MASK, PAGE_GAIN, POLICY, COUNT, direct_heads, layer_budget, pairing, decoded_budgets
+            from pv_features import MERGE
+            if MERGE:
+                hits={ctx:dispatch.get(f"prefill_pv_merge_{ctx}",0) for ctx in (8192,16384,24576,32768)}
+                # Only the packed repair route is eligible. The stock
+                # preheat intentionally does not always use this route.
+                for ctx,hits_here in hits.items():
+                    if hits_here or row.get("projection_arm")=="candidate":
+                        assert hits_here==dispatch.get(f"prefill_compact_fallback_{ctx}",0)
+                row["repair_merges"]=hits
             row["pv_dispatch"] = {}
             for c in (24576,32768):
                 observed=dispatch.get(f"prefill_prefix_gain_{c}",0)
@@ -653,6 +662,8 @@ def main():
                         assert dispatch.get(f"prefill_pv_budget_{c}_{l}",0)==1, (c,l)
                         limits.append(list(layer_budget(l)) if POLICY>=16 else [min(m,COUNT) if COUNT else m for m in layer_budget(l)])
                 row["pv_dispatch"][c]=dict(page_gain=observed, per_layer=limits, direct_heads=[j for j in range(48) if direct_heads(j)],policy=POLICY)
+                if MERGE:
+                    row["pv_dispatch"][c]["merge"]=MERGE
                 if POLICY>=16:
                     from pv_features import intervals
                     row["pv_dispatch"][c]["layout"]="window12x2"
