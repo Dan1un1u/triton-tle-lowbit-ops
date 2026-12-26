@@ -34,3 +34,5 @@
 #define PV_HALF_SIGNAL 0
 #define PV_CONTROL_LOAD 0
 #define PV_SOLO_SLOTS 3
+#define PV_BURST 0
+#define PV_PAIRED_SHUFFLE 0

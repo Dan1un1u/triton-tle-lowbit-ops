@@ -12,6 +12,10 @@ PLANS = {"fp": 0, "arbitrary": 1, "serial": 2, "pipeline": 3,
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("name", choices=PLANS)
+    p.add_argument("--burst",type=int,choices=range(4),default=0,
+                   help="Batch 64+64 PV launches under one MAC lock. Bit 0 integer, bit 1 floating")
+    p.add_argument("--paired-shuffle",type=int,choices=range(4),default=0,
+                   help="Batch two 64-row moves to L1W under one DS lock, same bits as --burst")
     p.add_argument("--half-signal",type=int,choices=(0,1,2,3),default=0,
                    help="Split producer notification at 64 rows. 1 INT8, 2 float, 3 both")
     p.add_argument("--control-load",type=int,choices=(0,1,2,3),default=0,
@@ -60,6 +64,8 @@ def main():
         p.error("--recent-layers requires a nonzero --recent")
     if args.half_signal and (args.no_ew or args.name not in ("fp","pipeline")):
         p.error("per-half notifications need a full EW producer")
+    if (args.paired_shuffle or args.burst) and (args.ps<4 or args.name not in ("pipeline","fp") or args.inline_p):
+        p.error("paired schedule requires pipeline or fp and at least four L1W slots")
     if args.control_load and not args.policy:
         p.error("--control-load requires a 12-entry policy table")
     if args.ordered_layers and not args.head_rows:
@@ -85,7 +91,7 @@ def main():
     path = SOURCE / "p800_pv_config.hpp"
     assert args.first >= 0 and args.suffix >= 0 and 0 < args.p_gain <= 1.e30 and 0 < args.v_gain <= 1.e30
     data = path.read_text()
-    for symbol, value in dict(PV_HALF_SIGNAL=args.half_signal,PV_CONTROL_LOAD=args.control_load,PV_SOLO_SLOTS=args.solo_slots,PV_ORDER_MASK=order_mask,PV_PAGE_GAIN=int(args.page_gain),PV_HEAD_ROWS=int(args.head_rows),PV_POLICY=args.policy,PV_EARLY_RELEASE=int(args.early_release),PV_PREP=args.prepare_scale,PV_INLINE_P=int(args.inline_p),PV_RECENT_MASK=recent_mask,PV_RECENT=args.recent,PV_RECENT_BIAS=f"{args.recent_bias}f",PV_PEAK_MASS=f"{args.peak_mass}f",PV_ADAPTIVE=int(args.adaptive),PV_FUSED_GAIN=int(args.fused_gain),PV_MODE=PLANS[args.name], PV_COUNT=args.count, PV_HEAD=int(args.head), PV_DYNAMIC=int(args.dynamic), PV_SHORT=int(args.early),
+    for symbol, value in dict(PV_BURST=args.burst,PV_PAIRED_SHUFFLE=args.paired_shuffle,PV_HALF_SIGNAL=args.half_signal,PV_CONTROL_LOAD=args.control_load,PV_SOLO_SLOTS=args.solo_slots,PV_ORDER_MASK=order_mask,PV_PAGE_GAIN=int(args.page_gain),PV_HEAD_ROWS=int(args.head_rows),PV_POLICY=args.policy,PV_EARLY_RELEASE=int(args.early_release),PV_PREP=args.prepare_scale,PV_INLINE_P=int(args.inline_p),PV_RECENT_MASK=recent_mask,PV_RECENT=args.recent,PV_RECENT_BIAS=f"{args.recent_bias}f",PV_PEAK_MASS=f"{args.peak_mass}f",PV_ADAPTIVE=int(args.adaptive),PV_FUSED_GAIN=int(args.fused_gain),PV_MODE=PLANS[args.name], PV_COUNT=args.count, PV_HEAD=int(args.head), PV_DYNAMIC=int(args.dynamic), PV_SHORT=int(args.early),
                               PV_EARLY_V_SLOTS=args.evs, PV_EARLY_P_SLOTS=args.eps, PV_FIRST=args.first, PV_SUFFIX=args.suffix,
                               PV_GAIN=f"{args.p_gain}f", V_GAIN=f"{args.v_gain}f", PV_TYPE=args.ew, PV_V_SLOTS=args.vs, PV_P_SLOTS=args.ps, PV_GUARD=int(args.guard), PV_REPAIRS=(2 if args.bucket_repairs else int(args.group_repairs)), PV_EW_OP=args.op, PV_NO_EW=int(args.no_ew or args.name=="no_ew")).items():
         data, count = re.subn(rf"^#define {symbol} .*$", f"#define {symbol} {value}", data, flags=re.M)

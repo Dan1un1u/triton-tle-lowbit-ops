@@ -157,3 +157,77 @@ __device__ inline void pv_step(int dst,bool accumulate,int live,int operand,bool
     unlock(matrix_engine);
     __builtin_xpu_xfence();
 }
+
+#if PV_BURST || PV_PAIRED_SHUFFLE
+// Two 64-row operations, one producer credit per half as before. Reserve
+// both halves before locking the engine: the producer also needs DS, and
+// the next K tile or QK might otherwise be blocked by this same consumer.
+static_assert(PV_P_SLOTS >= 4 && (pipeline || PV_MODE==0) && !PV_INLINE_P, "need two P pairs");
+
+__device__ inline void pv_burst(int dst,int step,int live,int v_slot,
+        _shared_ptr_ volatile float* gains,bool integer,float v_gain) {
+    wait(p_ready);
+    wait(p_ready);
+    if (step%query_parts==0) wait(v_ready);
+    float coeff[2];
+    if (integer && PV_DYNAMIC) {
+        __builtin_xpu_xfence();
+        for(int h=0;h<2;++h) {
+            const int index=2*step+h;
+            coeff[h]=PV_PREP==2 ? gains[2*query_parts*53+(index&31)] : 1.f/(gains[index]*v_gain);
+        }
+    }
+    lock(matrix_engine);
+    __builtin_xpu_mm_cfg_int(64,live,129,0);
+    __builtin_xpu_mm_cfg_int(integer ? live/64 : live/32,1,pv_width,2);
+    auto* const v=reinterpret_cast<void*>(pv_v_l1d+v_slot*pv_bytes);
+    for (int h=0;h<2;++h) {
+        auto* const c=reinterpret_cast<void*>(dst+h*64*pv_width*sizeof(float));
+        auto* const p=reinterpret_cast<void*>(p_l1w+((2*step+h)%prob_slots)*half_prob_bytes);
+        if (integer) {
+            __builtin_xpu_mm_cfg(0,PV_DYNAMIC ? coeff[h]:1.f/(PV_GAIN*v_gain),0,1);
+            // A protected initial FP panel is mandatory.
+            __builtin_xpu_mm_acc(c,v,p,12);
+        } else {
+            if (step>=query_parts) __builtin_xpu_mm_acc(c,v,p,5);
+            else __builtin_xpu_mm(c,v,p,5);
+        }
+    }
+    if (integer) __builtin_xpu_mm_cfg(0,0.f,0,1);
+    unlock(matrix_engine);
+    __builtin_xpu_xfence();
+    signal(p_space);
+    signal(p_space);
+}
+
+__device__ inline void paired_shuffle(int step,int live,bool integer,bool two_signals) {
+    if (integer) {
+        wait(code_ready);
+        wait(code_ready);
+    } else {
+        wait(exp_done);
+        if (two_signals) wait(exp_done);
+    }
+    wait(p_space);
+    wait(p_space);
+    lock(shuffle_engine);
+    __builtin_xpu_ds_cfg(integer ? 0 : 3,0,0);
+    __builtin_xpu_ds_cfg(packed_bank,0,1);
+    __builtin_xpu_ds_cfg(live,0,14);
+    __builtin_xpu_ds_cfg(packed_bank,0,13);
+    for (int h=0;h<2;++h) {
+        const int source=score_address(step);
+        int input=integer ? code_slot(source,h) : source+h*keys*bank_bytes;
+        int op=p_l1w+((2*step+h)%prob_slots)*half_prob_bytes;
+        __builtin_xpu2_shuffle_coa(reinterpret_cast<void*>(op),reinterpret_cast<void*>(input),live,2);
+    }
+    unlock(shuffle_engine);
+    __builtin_xpu_xfence();
+    if (integer) {
+        signal(code_space);
+        signal(code_space);
+    }
+    signal(p_ready);
+    signal(p_ready);
+}
+#endif

@@ -659,6 +659,12 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         for (int step=0;step<query_parts*tiles;++step) {
             const int part = step % query_parts;
             const int live=key_length(step/query_parts,history_end,tail_live);
+#if PV_BURST
+            const bool s8=interior(step/query_parts,end_int);
+            if (PV_BURST&(s8 ? 1 : 2)) {
+                pv_burst(pv_numerator+part*pv_numerator_bytes,step,live,(step/query_parts)%PV_V_SLOTS,gains,s8,vg);
+            } else
+#endif
             for (int half=0;half<2;++half) {
                 wait(p_ready);
                 if (part == 0 && half == 0) wait(v_ready);
@@ -750,6 +756,11 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         for (int step=0; step<query_parts*tiles; ++step) {
             const bool integer=interior(step/query_parts,end_int);
             const int live=key_length(step/query_parts,history_end,tail_live);
+#if PV_PAIRED_SHUFFLE
+            if (PV_PAIRED_SHUFFLE&(integer ? 1 : 2)) {
+                paired_shuffle(step,live,integer,(PV_HALF_SIGNAL&2) && step/query_parts<history_tiles);
+            } else
+#endif
             for (int half=0;half<2;++half) {
                 if ((!pipeline || !integer) && (!half ||
                     ((PV_HALF_SIGNAL&2) && step/query_parts<history_tiles))) wait(exp_done);
@@ -1205,6 +1216,12 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         for (int step=0;step<query_parts*tiles;++step) {
             const int part = step % query_parts;
             const int live=key_length(step/query_parts,history_end,tail_live);
+#if PV_BURST
+            const bool s8=interior(step/query_parts,end_int);
+            if (PV_BURST&(s8 ? 1 : 2)) {
+                pv_burst(pv_numerator+part*pv_numerator_bytes,step,live,(step/query_parts)%PV_V_SLOTS,gains,s8,vg);
+            } else
+#endif
             for (int half=0;half<2;++half) {
                 wait(p_ready);
                 if (part == 0 && half == 0) wait(v_ready);
@@ -1310,6 +1327,11 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
         for (int step=0; step<query_parts*tiles; ++step) {
             const bool integer=interior(step/query_parts,end_int);
             const int live=key_length(step/query_parts,history_end,tail_live);
+#if PV_PAIRED_SHUFFLE
+            if (PV_PAIRED_SHUFFLE&(integer ? 1 : 2)) {
+                paired_shuffle(step,live,integer,(PV_HALF_SIGNAL&2) && step/query_parts<history_tiles);
+            } else
+#endif
             for (int half=0;half<2;++half) {
                 if ((!pipeline || !integer) && (!half ||
                     ((PV_HALF_SIGNAL&2) && step/query_parts<history_tiles))) wait(exp_done);
