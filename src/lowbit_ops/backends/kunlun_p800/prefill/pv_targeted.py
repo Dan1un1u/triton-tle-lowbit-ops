@@ -127,13 +127,13 @@ def risk(Mass,Peak,Inverse,Packed,LOW:tl.constexpr):
 
 
 def choose(job,q,k,v,qs,ks,plan,out,*,inverse=None):
-    from pv_features import TARGETED, MERGE, POLICY, BIND_ROWS
+    from pv_features import TARGETED, MERGE, POLICY, BIND_ROWS, TARGET_POLICIES
     from pv_row_plan import make_plan
     job.target_rows=None
     windows=sum(len(tiles) for _,tiles in plan)
     if not TARGETED or k.size(1) not in (24576,32768) or windows<TARGETED:
         return None
-    if not (MERGE and POLICY in (24,29)):
+    if not (MERGE and POLICY in TARGET_POLICIES):
         raise ValueError("Selective repair requires regular order with grouped recovery")
     if inverse is None:
         inverse=job.shift_reference[1]

@@ -75,6 +75,9 @@ class PeakTests(unittest.TestCase):
         self.assertEqual(self.apply(flags+["--p-target","192"]),192.)
         f=runpy.run_path(str(self.module))
         self.assertEqual(f["POLICY"],32)
+        self.assertIn(f["POLICY"], f["TARGET_POLICIES"])
+        self.assertEqual(self.select.TARGET_POLICIES,f["TARGET_POLICIES"])
+        self.assertTrue(f["TARGETED"] and f["MERGE"])
         total=0
         with patch.object(sys,"path",[str(SRC/"prefill"),*sys.path]):
             for ctx in (24576,32768):

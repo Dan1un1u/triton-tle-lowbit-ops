@@ -1,10 +1,12 @@
 """Select a build on the research checkout BEFORE running prepare."""
 import argparse
 import re
+import runpy
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE.parents[1] / "src/lowbit_ops/backends/kunlun_p800/native"
+TARGET_POLICIES=runpy.run_path(str(SOURCE.parent/"prefill"/"pv_features.py"))["TARGET_POLICIES"]
 PLANS = {"fp": 0, "arbitrary": 1, "serial": 2, "pipeline": 3,
          "no_pv": 10, "no_ew": 11, "no_pack_or_pv": 12}
 
@@ -130,7 +132,7 @@ def main():
         p.error("per-head coverage requires dynamic P, prefix V and a protected first panel")
     if args.bind_rows and not args.targeted:
         p.error('--bind-rows requires --targeted')
-    if args.targeted and not (args.merge_repairs and args.guard and args.policy in (24,29,32)):
+    if args.targeted and not (args.merge_repairs and args.guard and args.policy in TARGET_POLICIES):
         p.error("--targeted requires --merge-repairs --guard and --policy 24, 29, or 32")
     if args.merge_repairs and not args.bucket_repairs:
         p.error("only enable merge on the verified bucketed fallback")
@@ -144,7 +146,7 @@ def main():
         p.error("Policy 32 was calibrated only with --p-target 192")
     if args.drain!="ordinary" and not (
             args.name=="pipeline" and not args.local and not args.inline_p and args.burst==3 and
-            args.burst_parts==1 and not args.mac_lead and args.policy in (24,29,32)):
+            args.burst_parts==1 and not args.mac_lead and args.policy in TARGET_POLICIES):
         p.error("Streaming drain requires a production per-head pipeline, burst 3, one PV part and independent QK")
     path = SOURCE / "p800_pv_config.hpp"
     assert args.first >= 0 and args.suffix >= 0 and 0 < args.p_gain <= 1.e30 and 0 < args.v_gain <= 1.e30
