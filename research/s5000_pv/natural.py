@@ -99,6 +99,7 @@ def main():
     p.add_argument("--trajectory-only", action="store_true")
     p.add_argument("--paired",action="store_true",help="ABBA on repeated natural-generation prompts")
     p.add_argument("--three-way",action="store_true",help="Rotate frozen, matched FP16 and mixed-precision arms")
+    p.add_argument("--matched-only",action="store_true",help="Isolate the FP16 schedule on the full set without enabling FP8 PV")
     p.add_argument("--scan",action="store_true",help="untimed full-layer numerical check, retaining frozen hidden states")
     p.add_argument("--protect",type=int,nargs="*",default=[])
     p.add_argument("--dev-scan",type=int,default=0,help="Extra held-out calibration requests, after timed pairs")
@@ -108,6 +109,9 @@ def main():
     assert all(0<=x<48 for x in args.record_projection)
     if args.paired or args.scan or args.dev_scan or args.after_trace or args.record_projection:
         assert args.trajectory_only and TESTED and 0<=args.dev_scan<=24
+    if args.matched_only:
+        assert TESTED and Path("/guard-proof.json").is_file()
+        assert not any((args.paired, args.scan, args.trajectory_only, args.after_trace, args.three_way))
     if args.three_way:
         assert args.paired and Path("/guard-proof.json").is_file()
         assert (args.count-int(args.scan))%6==0
@@ -156,6 +160,8 @@ def main():
                 first=args.first, count=args.count, warmup=args.warmup, forced_tokens=0, profiler=False,
                 paired=args.paired, scan=args.scan, protected=args.protect, three_way=args.three_way,
                 dispatch=dispatch, vllm=__version__, torch=torch.__version__, triton=triton.__version__)
+    if args.matched_only:
+        head["matched_only"] = True
     print("FLAGOS_S5000_DISPATCH", json.dumps(head), flush=True)
     with args.output.with_suffix(".jsonl").open("x") as stream:
         def write(item):
@@ -164,6 +170,8 @@ def main():
         for idx in range(-args.warmup,len(rows)):
             item = rows[idx] if idx>=0 else ["warmup", ids]
             mode="candidate" if TESTED else "frozen"
+            if args.matched_only:
+                mode="matched"
             if args.paired and idx%4 in (0,3):
                 mode="frozen"
             if args.three_way:

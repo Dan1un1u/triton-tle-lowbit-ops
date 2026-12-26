@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 import json
 import math
+import hashlib
 
 from audit import read, paired
 
@@ -51,6 +52,24 @@ def verify(e):
     def first(folder):
         ref,=folder.glob("*.32heads.json")
         return doc(ref)
+    def sha(p):
+        return hashlib.sha256(p.read_bytes()).hexdigest()
+    selected=doc(e/"mdl17-summary.json")["header"]["dispatch"]["pv"]
+    for entry,key,clean in [(selected,"v17","pv"),(selected["guard"],"float17","fp")]:
+        assert sha(e/(key+".json"))==entry["trial_sha256"]
+        assert sha(next((e/(key+"raw")).glob("*.32heads.json")))==entry["cpu_sha256"]
+        other=doc(e/("fresh17-meta/"+clean+".json"))
+        for field in ("variant","output_sha256","original","builds","pytorch_l2","elements"):
+            assert other[field]==entry[field],(field,clean)
+    stamp=doc(e/"raw17-output.json")
+    assert len(stamp["refs"])==3 and sha(e/"raw17.json")==stamp["timing_sha256"]
+    for path,record in stamp["refs"].items():
+        ref=e/"raw17raw"/path
+        assert record["ref_sha256"]==sha(ref)
+        obj=doc(ref)
+        entry=selected["guard"] if obj["name"].startswith("fp-") else selected
+        assert obj["output_sha256"]==record["output_sha256"]
+        assert record["hashes"]==[v["candidate.so"] for v in entry["builds"]]
     return linked(e/"nat17.jsonl.gz",doc(e/"mdl17-summary.json"),doc(e/"ab17.json"),
                  doc(e/"raw17.json"),doc(e/"v17.json"),doc(e/"float17.json"),
                  first(e/"v17raw"),first(e/"float17raw"),

@@ -1,4 +1,4 @@
-"""S5000 three-arm natural generation. Same prompts and bootstrap as T150 5faa5c0."""
+"""S5000 natural generation with an optional FP16 schedule control. Same prompts and bootstrap as T150 5faa5c0."""
 import argparse
 import json
 from pathlib import Path
@@ -17,7 +17,8 @@ def validate(filename, arm):
     assert head["first"] == 0 and head["count"] == len(rows) == 384
     assert not head.get("paired") and not head.get("scan")
     assert head["arm"] == ("bf16" if arm == "bf16" else "portable")
-    assert ("pv" in head["dispatch"]) == (arm == "pv")
+    assert ("pv" in head["dispatch"]) == (arm in ("pv","matched"))
+    assert head.get("matched_only",False)==(arm=="matched")
     assert head["options"]["enable_chunked_prefill"] and head["options"]["async_scheduling"]
     assert head["dispatch"]["graph_classes"] == ["MUSAGraph"]
     if arm == "bf16":
@@ -26,7 +27,7 @@ def validate(filename, arm):
     assert len(set(ids)) == len(rows)
     for i, row in enumerate(rows):
         assert row["index"] == i and row["input_hash"] == ids[i]
-        assert row.get("mode", "frozen") == ("candidate" if arm=="pv" else "frozen")
+        assert row.get("mode", "frozen") == {"pv":"candidate","matched":"matched"}.get(arm,"frozen")
         assert row["domain"] in STRATA and type(row["correct"]) is bool
         key = "fields" if row["domain"] == "lookup" else "token_f1"
         assert 0 <= row[key] <= 1 and 0 <= row["response_tokens"] <= 128
@@ -47,9 +48,15 @@ def analyze(files):
     # the handoff overlay, and must match each other including Triton.
     for key in ("gpu", "torch", "vllm"):
         assert all(h[key] == first[0][key] for h, _ in arms.values())
-    if "pv" in arms:
-        assert arms["pv"][0]["triton"] == arms["frozen"][0]["triton"]
-        assert arms["pv"][0]["options"] == arms["frozen"][0]["options"]
+    for arm in ("pv","matched"):
+        if arm in arms:
+            assert arms[arm][0]["triton"] == arms["frozen"][0]["triton"]
+            assert arms[arm][0]["options"] == arms["frozen"][0]["options"]
+    if {"pv","matched"}<=arms.keys():
+        guard = lambda k: arms[k][0]["dispatch"]["pv"]["guard"]
+        assert guard("pv")["builds"]==guard("matched")["builds"]
+        assert guard("pv")["path"]==guard("matched")["path"]
+        assert arms["pv"][0]["protected"]==arms["matched"][0]["protected"]
     domain = np.array([r["domain"] for r in first[1]])
     for h, rows in arms.values():
         assert all(r["domain"] == domain[i] for i,r in enumerate(rows))
@@ -82,7 +89,8 @@ def analyze(files):
                 key = "fields" if d == "lookup" else "token_f1"
                 q[key]=float(series(a,key)[s].mean())
         quality["macro_em"] = sum(quality[d]["em"] for d in STRATA)/3
-    for base,cand in [("bf16","frozen"),("bf16","pv"),("frozen","pv")]:
+    for base,cand in [("bf16","frozen"),("bf16","pv"),("frozen","pv"),
+                      ("bf16","matched"),("frozen","matched"),("matched","pv")]:
         if not {base,cand} <= arms.keys():
             continue
         pair = out["paired"][cand+"_vs_"+base] = {"speed":{},"quality":{}}
@@ -117,6 +125,7 @@ if __name__=="__main__":
     p.add_argument("--bf16",type=Path,required=True)
     p.add_argument("--frozen",type=Path)
     p.add_argument("--pv",type=Path)
+    p.add_argument("--matched",type=Path)
     p.add_argument("--out",type=Path,required=True)
     a = p.parse_args()
     report=analyze({k:v for k,v in vars(a).items() if k!="out" and v})

@@ -111,6 +111,13 @@ def generate(work, name):
         elif flag in ("intvote","maxvote","warpcheck","bypass","sum4"):
             from stage22 import vote
             sm=vote(sm,flag)
+        elif flag in ("postscale","postexp"):
+            from overlap import delay_wait
+            s,sm=delay_wait(s,sm,flag)
+        elif flag in ("readcache","readmem"):
+            assert "g1x0" in flags
+            from direct_ks import direct
+            s=direct(s,flag)
         elif flag == "floatpv":
             assert kind=="fp" and "wide" in flags
             s = replace(s,"ptr[i * Lanes] = acc_pv(i);","ptr[i * Lanes] = acc_pv(i) * (1.f/256.f);")
@@ -348,6 +355,8 @@ def generate(work, name):
             mu = "#undef FLAGOS_VALUE_STAGES\n#define FLAGOS_VALUE_STAGES %d\n" % int(flag[1:]) + mu
         else:
             raise ValueError(flag)
+    if set(flags) & {"readcache","readmem"}:
+        assert "fusion_tile_count = history_pages(Q, K, get<0>(blk_coord));\n        page_index = 1;" in s
     for f, body in ((H, s), (U, mu), (S, sm)):
         f.write_text(body)
     (work / "recipe.json").write_text(json.dumps(dict(variant=name, diagnostic=True)))

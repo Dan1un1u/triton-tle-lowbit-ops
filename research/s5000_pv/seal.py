@@ -17,7 +17,7 @@ def paths(hist, tail_id=None):
     flags = name.split("-")
     assert "epi" in flags and not set(flags)&{"implicit","fixed","bare","clock","jointclock","nocorr","nopack"}
     guard, = [f for f in flags if f.startswith("g") and "x" in f]
-    if set(flags)&{"early","eagerks","hm","stream","nosync","p128"}:
+    if set(flags)&{"early","eagerks","hm","stream","nosync","p128","readcache","readmem"}:
         raise ValueError("This scheduling or layout experiment is not eligible for deployment")
     closed=bool(set(flags)&{"join","joint","joinv","waitq","separate"})
     if tail_id is None:

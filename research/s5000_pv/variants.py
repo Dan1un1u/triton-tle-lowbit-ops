@@ -20,6 +20,8 @@ def main():
     p.add_argument("--context",type=int,default=32768)
     p.add_argument("--checks",type=int,default=32)
     p.add_argument("--repeats",type=int,default=21)
+    p.add_argument("--hm-tail",type=Path,help="Required for the aligned head-major layout")
+    p.add_argument("--parts",action="store_true",help="Also benchmark isolated staging and history")
     a=p.parse_args()
     data=read(a.context,a.layer)
     rows={}
@@ -30,7 +32,10 @@ def main():
         assert name not in rows
         recipe=check_build(folder)
         assert "clock" not in name and "e4" in name
-        m=Workspace(data,folder/"candidate.so",a.tail/"candidate.so",name)
+        suffix=a.hm_tail if "hm" in name.split("-") else a.tail
+        assert suffix is not None and (("hm" in name.split("-"))==(suffix.name=="epi28-g1x0"))
+        tb=check_build(suffix)
+        m=Workspace(data,folder/"candidate.so",suffix/"candidate.so",name)
         z=torch.empty_like(data[0].codes,dtype=torch.bfloat16)
         def step(w=m,y=z):
             return w.run(y)
@@ -54,11 +59,15 @@ def main():
                 counts.append(int((z!=ref).sum()))
                 errs.append(diff(z,ref) if torch.isfinite(z).all() else None)
         _,_,info=parts(folder/"candidate.so")
-        rows[name] = dict(sha=recipe["candidate.so"],mismatch=counts,rel_l2=errs,
+        rows[name] = dict(sha=recipe["candidate.so"],paired_tail=tb["candidate.so"],mismatch=counts,rel_l2=errs,
                           resources=info["resources"],occupancy=info["occupancy"])
         print(name,info["resources"][0],info["occupancy"],"differed",len(counts),"max",max(counts,default=0),flush=True)
         if not counts:
             ops[name] = step
+            if a.parts:
+                ops[name+".stage"]=m.stage
+                ops[name+".history"]=lambda w=m,t=z:w.launch(0,t)
+                ops[name+".tail"]=lambda w=m,t=z:w.launch(1,t)
     assert a.base.name in ops
     times=time_graphs(ops,a.repeats)
     print(times["median_ms"])

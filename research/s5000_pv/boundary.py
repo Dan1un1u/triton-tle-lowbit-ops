@@ -92,6 +92,13 @@ def patch_tail(folder, guard, restore):
 #undef device_kernel
 #define device_kernel causal_q96_pv_guard
 """ + u.read_text())
+    if restore == "epi28":
+        # History packs both INT8 K and E4M3 V head-major within each page.
+        # Causal K must use the same descriptor. Its FP16 V stays NHD.
+        code = replace(u.read_text(),"make_stride(KVH*D,_1{},make_stride(D,k_page_stride))",
+                       "make_stride(D,_1{},make_stride(PS*D,k_page_stride))")
+        u.write_text(code)
+        restore="epi14"
     raw_fp = restore.startswith("fp")
     if raw_fp:
         assert guard=="g0x0"

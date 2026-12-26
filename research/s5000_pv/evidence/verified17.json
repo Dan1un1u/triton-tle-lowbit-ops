@@ -1,0 +1,12 @@
+{
+  "hashes": [
+    "8364b8244566fcd0eb803da4c023b375291e49eafeb7ba84a998039db84cbe34",
+    "26cb2781e5279b9ebc144f5402f642489f50fc21311d4252dcf9229f542ac291",
+    "e3eca31f17c99293fa9e81d0f7046bfdcf31cee1756a29cd39e3ac102fcd36dc",
+    "d0d2d7887818b9a2a3430d9c8614754ab6599d5122054c16d7a6beeee77ba532"
+  ],
+  "requests": 384,
+  "layers": 47232,
+  "protected_calls": 26496,
+  "decode_graph_replays": 48768
+}

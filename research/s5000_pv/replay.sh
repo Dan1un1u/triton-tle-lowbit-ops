@@ -96,6 +96,11 @@ reference-post)
     bash "$p/cpu.sh" reference.py /work/post-out "$e" --qkv --projected
     bash "$p/cpu.sh" reference.py /work/post-out/writer "$e"
     bash "$p/cpu.sh" reference.py /work/post-out/writer "$g"
+    bash "$p/cpu.sh" confirm_outputs.py /work/post-out /work/post.json /work/post-output.json
+    ;;
+ranges)
+    projected
+    bash "$p/cpu.sh" range_check.py /work/range-check.json
     ;;
 routes)
     projected
@@ -118,6 +123,10 @@ eval-bf)
 eval-w)
     model w8a8 eval-w --warmup 3 --count 384
     ;;
+eval-matched)
+    candidate
+    model w8a8 eval-matched --warmup 3 --count 384 --matched-only --protect "${protect[@]}"
+    ;;
 eval-pv)
     candidate
     model w8a8 eval-pv --warmup 3 --count 384 --protect "${protect[@]}"
@@ -125,10 +134,14 @@ eval-pv)
 stats)
     tag
     d="$root/reports/$stem-eval"
-    python3 -B "$p/stats.py" --bf16 "$d-bf/requests.jsonl" --frozen "$d-w/requests.jsonl" \
+    extra=()
+    if test -f "$d-matched/requests.jsonl"; then
+        extra+=(--matched "$d-matched/requests.jsonl")
+    fi
+    python3 -B "$p/stats.py" "${extra[@]}" --bf16 "$d-bf/requests.jsonl" --frozen "$d-w/requests.jsonl" \
         --pv "$d-pv/requests.jsonl" --out "$w/stage.json"
     ;;
 *)
-    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | projected | reference-post | routes | clocks | tail-cost | control | eval-bf | eval-w | eval-pv | stats'
+    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | projected | reference-post | ranges | routes | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | eval-pv | stats'
     exit 2
 esac

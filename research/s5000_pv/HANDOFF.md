@@ -45,15 +45,20 @@ bash "$r" op
 bash "$r" study
 bash "$r" projected
 bash "$r" reference-post
+bash "$r" ranges
 bash "$r" routes
 bash "$r" control
+python3 -B research/s5000_pv/verify_stage.py \
+  --control "$FLAGOS_S5000_ROOT/reports/$PV_RUN-control/requests.jsonl" \
+  --study "$FLAGOS_S5000_ROOT/reports/$PV_RUN-study/requests.jsonl" \
+  --out "$PV_SCRATCH/replication.json"
 ~~~
 
 `study` 自动设置 `S5000_ATTENTION_FROM` 和 `S5000_GUARD_FROM`。使用同一个 32K 提示，输出为贪心自然生成。6 次预热，每种实现计时 12 次，冻结、同调度 FP16、混合 FP8 三条路径往返交替。另做 1 次同输入逐层比较、12 条独立开发样本、1 次原始投影采集、1 次独立 trace，全部排除在计时外。查看 `$PV_SCRATCH/study.json`、`study-scan.json`、`study-trace.json`。日志位于 `$FLAGOS_S5000_ROOT/reports/$PV_RUN-study`。相对偏差检查时把冻结版输出传到下一层，避免将前层误差传播混入本层误差。
 
 `projected` 先核对写回器的 QKV 码和尺度，再对两种计时边界做图重放。第一种从已完成 QK Norm 和 RoPE 的 QKV 到输出，包含双方写页与自研动态量化、标定、暂存和归并。第二种从未做 QK Norm 的真实 BF16 投影开始，使用原有融合写回器，只比较三种自研实现。两者都重新计算首块标定，因此尾块的独立测试比整模复用元数据的做法保守。第 26、47 层均为实际启用 FP8 的层。`reference-post` 对第一种边界重新编码输入，对第二种边界读取与整模逐位一致的写回结果，分别运行 PyTorch 全量参考。后者检查从物理量化缓存到最终输出的实现误差。
 
-`routes` 额外核对厂商 FP16 和 BF16 分页、连续化后的 Attention 和实际派发。`control` 采集 24 条同提示的官方 BF16 自然生成，只用于观察跨进程复现性。它和 `study` 都只含一条不同的提示，不能用于推断下游精度。
+`ranges` 在服务器 CPU 处理 16 个投影快照，检查暂存 V 的表示范围、指数重定标之前的上界。这个检查覆盖当前样本，不构成对任意输入的数值保证。`routes` 额外核对厂商 FP16 和 BF16 分页、连续化后的 Attention 和实际派发。`control` 采集 24 条同提示的官方 BF16 自然生成，只用于观察跨进程复现性。它和 `study` 都只含一条不同的提示，不能用于推断下游精度。
 
 ## 4. 自然生成与 384 条下游评测
 
