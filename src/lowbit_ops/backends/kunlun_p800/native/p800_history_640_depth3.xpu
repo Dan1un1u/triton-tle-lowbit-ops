@@ -399,7 +399,7 @@ __device__ __attribute__((always_inline)) inline void prob_compact(
             if(u>seen) seen=u;
             float a;
             __builtin_memcpy(&a,&u,sizeof(a));
-            const float mult=127.f/(a>1.e-7f?a:1.e-7f);
+            const float mult=PV_P_TARGET/(a>1.e-7f?a:1.e-7f);
             // Negative: FP16, zero: elide the bank, positive: byte multiplier.
             float decision=mult;
             if (PV_LOCAL==1 || PV_LOCAL==3) {
@@ -1092,7 +1092,7 @@ __device__ __attribute__((always_inline)) inline void prob_compact(
             if(u>seen) seen=u;
             float a;
             __builtin_memcpy(&a,&u,sizeof(a));
-            const float mult=127.f/(a>1.e-7f?a:1.e-7f);
+            const float mult=PV_P_TARGET/(a>1.e-7f?a:1.e-7f);
             // Negative: FP16, zero: elide the bank, positive: byte multiplier.
             float decision=mult;
             if (PV_LOCAL==1 || PV_LOCAL==3) {
@@ -1169,7 +1169,6 @@ __device__ inline void store_split_rows(_global_ptr_ float* output,
     unlock(store_engine);
     __builtin_xpu_xfence();
 }
-
 __device__ inline void shuffle_compact(int source,int live,int operand,int half) {
     lock(shuffle_engine);
     __builtin_xpu_ds_cfg(3,0,0);

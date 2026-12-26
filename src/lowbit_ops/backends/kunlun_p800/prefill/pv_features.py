@@ -20,6 +20,7 @@ SHORT_LUT = int(_settings.get("PV_SHORT", "0")) == 1
 ADAPT_V = int(_settings.get("PV_HEAD", "0")) == 1
 DYNAMIC = int(_settings.get("PV_DYNAMIC","0")) == 1
 FIRST, COUNT, SUFFIX = (int(_settings.get("PV_"+k,d)) for k,d in (("FIRST","1"),("COUNT","0"),("SUFFIX","0")))
+P_TARGET = float(_settings.get("PV_P_TARGET","127.").rstrip("f"))
 P_GAIN = float(_settings.get("PV_GAIN", "1024").rstrip("f"))
 V_GAIN = float(_settings.get("V_GAIN", "32").rstrip("f"))
 ADAPTIVE = int(_settings.get("PV_ADAPTIVE","0")) == 1

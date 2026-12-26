@@ -140,7 +140,7 @@ def mixed_reference(state, *, integer_dots=False, observer=None):
                 pv=p[:,start:end].index_select(0,order).view(8,64,-1)
                 if cfg.DYNAMIC:
                     # Hardware EW reports the peak of each bank. Avoid zero gain.
-                    gain=127./pv.amax((1,2),keepdim=True).clamp_min(1.e-7)
+                    gain=getattr(cfg,"P_TARGET",127.)/pv.amax((1,2),keepdim=True).clamp_min(1.e-7)
                 else:
                     gain=torch.full((8,1,1),cfg.P_GAIN)
                 pc=(pv*gain).round().clamp(0.,127.)

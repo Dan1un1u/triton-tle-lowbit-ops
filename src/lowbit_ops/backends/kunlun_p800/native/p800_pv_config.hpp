@@ -8,6 +8,7 @@
 #define PV_SHORT_SCATTER 0
 #define PV_MODE 0
 #define PV_GAIN 1024.f
+#define PV_P_TARGET 127.f
 #define V_GAIN 32.f
 #define PV_FIRST 1
 #define PV_SUFFIX 0
