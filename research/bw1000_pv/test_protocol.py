@@ -756,6 +756,44 @@ class Protocol(unittest.TestCase):
                         pos.append(h * 8192 + x)
             self.assertEqual(sorted(pos), list(range(32768)))
 
+    def test_dual_rejects_missing_and_mismatching_tensors(self):
+        import dual_check as dc
+
+        chunks = [
+            dict(keys=n, layers=48, elements=48 * dc.CELLS, totals=[0] * 5, details=[]) for n in dc.KEYS
+        ]
+        row = dict(
+            chunks=chunks,
+            graph_replays=127,
+            forced=0,
+            checked=192,
+            shifts={},
+            waves=0,
+            shard=0,
+            index=0,
+            input_hash="abc",
+            output_hash="def",
+            domain="lookup",
+            tiles=0,
+        )
+        self.assertEqual(dc.sample(row)["hits"], 192)
+        with self.assertRaises(AssertionError):
+            dc.sample(dict(row, chunks=chunks[1:]))
+        chunks[1].update(totals=[0, 0, 0, 0, 1], details=[[21, 0, 0, 0, 0, 1]])
+        with self.assertRaises(AssertionError):
+            dc.sample(row)
+        row["waves"] = 1
+        self.assertEqual(dc.sample(row)["guards"][-1], 1)
+        for index in range(4):
+            t = [0, 0, 0, 0, 1]
+            t[index] += 1
+            chunks[1].update(totals=t, details=[[21, *t]])
+            with self.assertRaises(AssertionError):
+                dc.sample(row)
+        chunks[1].update(totals=[0] * 5, details=[[21, 1, 0, 0, 0, 0]])
+        with self.assertRaises(AssertionError):
+            dc.sample(dict(row, waves=0))
+
     def test_audit_detects_shortcuts(self):
         row = {
             "audit": {

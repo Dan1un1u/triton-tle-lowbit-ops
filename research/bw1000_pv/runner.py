@@ -57,6 +57,35 @@ def capture_space(destination, count):
     return required
 
 
+def stage_peer(peer, tested, current, source):
+    """Accept only a verified production 1017 library. Never load the peer in timed jobs."""
+    import receipt
+    from reproduce import recipe
+
+    pin = recipe("b74g")
+    peer = peer.resolve(strict=True)
+    checks = receipt.op_check(peer, pin["variant"], 256)
+    live = receipt.op_check(tested, current["variant"], 256)
+    assert live["binary"] == current["binary"] != pin["binary"]
+    assert all(
+        ("bf16", n, 47, 256) in arm["cases"] for arm in (checks, live) for n in (8192, 16384, 24576, 32768)
+    )
+    saved = receipt.read(HERE / "evidence/b74g-receipt.json")
+    assert checks["binary"] == pin["binary"] == saved["proof"]["binary"]
+    assert checks["stage"] == saved["proof"]["stage"]
+    a, b = receipt.origin(peer), receipt.origin(tested)
+    assert a["scaffold"] == pin["source"] and b["scaffold"] == current["source"]
+    assert a["image"] == b["image"] == saved["image"] and a["pci"] == b["pci"]
+    for k, h in saved["op_source"].items():
+        assert a["source"][k] == h
+    assert b["source"]["pv_stage.py"] == sha(source / "pv_stage.py")
+    assert b["source"]["pv_wave.hip"] == sha(source / "pv_wave.hip")
+    text = ""
+    for src, name in (("pv_stage.py", "peer_stage.py"), ("pv_wave.so", "peer_1017.so")):
+        text += "cp " + shlex.quote(str(peer / src)) + ' "$out/' + name + '"\n'
+    return text, dict(source=pin["source"], proof=checks, primary=live, pci=a["pci"], image=a["image"])
+
+
 def launch():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--gpu", type=Path, required=True, help="An idle /dev/dri/renderD* node")
@@ -68,7 +97,10 @@ def launch():
     )
     p.add_argument("--capture-to", type=Path, help="New private directory for device-local captures")
     p.add_argument("--verified", type=Path, help="Single-op verification directory")
-    p.add_argument("--probe-source", type=Path, help="Clean 1017 checkout for the optional in-model check")
+    p.add_argument("--probe-source", type=Path, help="Pinned clean checkout for diagnostic instrumentation")
+    p.add_argument(
+        "--peer-verified", type=Path, help="Verified 1017 op directory for the untimed dual check"
+    )
     p.add_argument(
         "action",
         choices=(
@@ -102,6 +134,7 @@ def launch():
             "frozen",
             "stage",
             "sensitive",
+            "dual",
         ),
     )
     p.add_argument("args", nargs=argparse.REMAINDER)
@@ -113,14 +146,17 @@ def launch():
     if out == ROOT or ROOT in out.parents:
         raise ValueError("Select an output directory outside the repository")
     need_extra = any(m in a.args for m in ("--heldout", "--combined", "--reserve"))
-    probe = a.action == "sensitive"
+    dual = a.action == "dual"
+    probe = a.action == "sensitive" or dual
+    if bool(a.peer_verified) != dual or dual and not a.verified:
+        p.error("Only dual uses both --verified and --peer-verified")
     source = HERE
     if bool(a.probe_source) != probe:
-        p.error("Supply --probe-source only for the sensitive action")
+        p.error("Supply --probe-source only for sensitive or dual")
     if probe:
         from reproduce import REL, pinned, recipe
 
-        record = recipe("b74g")
+        record = recipe("b80h" if dual else "b74g")
 
         checkout = a.probe_source.resolve(strict=True)
         pinned(checkout, record)
@@ -203,7 +239,11 @@ def launch():
     base = base.replace("--shm-size=8g", shlex.join(extra) + " --shm-size=8g")
     if probe:
         base += "\ncp " + shlex.quote(str(source)) + '/*.{hip,py,sh} "$out"/\n'
-        base += 'cp "$repo"/research/bw1000_pv/{repair_math,sensitive}.py "$out"/\n'
+        if dual:
+            peer_copy, peer_mark = stage_peer(a.peer_verified, a.verified, record, source)
+            base += peer_copy + 'cp "$repo"/research/bw1000_pv/dual.py "$out"/\n'
+        else:
+            base += 'cp "$repo"/research/bw1000_pv/{repair_math,sensitive}.py "$out"/\n'
     else:
         base += '\ncp "$repo"/research/bw1000_pv/*.{hip,py,sh} "$out"/\n'
     base += (
@@ -215,8 +255,14 @@ def launch():
                     **(
                         dict(
                             probe={
-                                n: sha(HERE / n) for n in ("sensitive.py", "repair_math.py", "runner.py")
+                                n: sha(HERE / n)
+                                for n in (
+                                    ("dual.py", "runner.py")
+                                    if dual
+                                    else ("sensitive.py", "repair_math.py", "runner.py")
+                                )
                             },
+                            **({"peer": peer_mark} if dual else {}),
                             pinned=record["source"],
                         )
                         if probe
@@ -259,6 +305,7 @@ def launch():
         "model": ["model", "custom", "/work/pv_model.py"],
         "stage": ["stage", "custom", "/work/pv_model.py", "--natural"],
         "sensitive": ["sensitive", "custom", "/work/sensitive.py"],
+        "dual": ["dual", "custom", "/work/dual.py"],
         "frozen": ["frozen", "custom", "/work/pv_frozen.py"],
         "bf16": ["bf16", "official", "/work/pv_official.py", "--arm", "bf16"],
         "native": ["native", "official", "/work/pv_official.py", "--arm", "native"],
@@ -286,6 +333,7 @@ def launch():
         "model",
         "stage",
         "sensitive",
+        "dual",
         "capturepv",
     ):
         tested = (

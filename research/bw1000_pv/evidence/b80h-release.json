@@ -1,0 +1,13 @@
+{
+  "variant": 1099,
+  "family": 80,
+  "source": "4894f091bd9d3473f7a4d0f96338ab9456a26b23",
+  "binary": "20769efeb477ba7f66f115b69aa59b0c453eccab5f995462927a435e3d61fe60",
+  "panels": [
+    "natural-1099",
+    "natural-1099b"
+  ],
+  "confirmation": true,
+  "check_rescues": true,
+  "require_guards": true
+}
