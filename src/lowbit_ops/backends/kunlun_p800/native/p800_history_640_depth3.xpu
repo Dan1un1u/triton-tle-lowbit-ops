@@ -224,7 +224,7 @@ static_assert(packed_q_scale+query_parts*rows*sizeof(uint16_t)<=compact_scale_ba
 
 __device__ inline void expand_compact_k_scale(int slot,int live) {
     const int src=compact_scale_base+slot*compact_scale_bytes;
-    const int dst=k_scale_base+slot*k_scale_bytes;
+    const int dst=k_scale_base+(PV_LOCAL ? 0 : slot)*k_scale_bytes;
     lock(shuffle_engine);
     __builtin_xpu_ds_cfg(3,0,0);
     __builtin_xpu_ds_cfg(0,0,1);
@@ -386,7 +386,13 @@ __device__ __attribute__((always_inline)) inline void prob_compact(
             float a;
             __builtin_memcpy(&a,&u,sizeof(a));
             const float mult=127.f/(a>1.e-7f?a:1.e-7f);
-            gains[2*step+i]=mult;
+            // Negative: FP16, zero: elide the bank, positive: byte multiplier.
+            float decision=mult;
+            if (PV_LOCAL==1 || PV_LOCAL==3) {
+                decision=(PV_LOCAL==3 || !(a<=PV_LOCAL_MAX)) ? -1.f : mult;
+                if(a<=PV_LOCAL_MIN) decision=0.f;
+            }
+            gains[2*step+i]=decision;
             if(PV_PREP==2)
                 gains[2*query_parts*53+((2*step+i)&31)]=1.f/(mult*vg);
         }
@@ -644,6 +650,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             __builtin_xpu_xfence();
             signal(k_space);
             signal(k_packed);
+            if (PV_LOCAL && tile>0) wait(scale_reusable);
             expand_compact_k_scale(slot,key_length(tile,history_end,tail_live));
             if (tile>=history_tiles) init_compact_mask(mask_columns,query_position+block*rows);
             __builtin_xpu_xfence();
@@ -722,7 +729,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             wait(qk_done);
             const int part=step%query_parts;
             if (part==0) wait(compact_scale_ready);
-            const int ks=k_scale_base+((step/query_parts)%slots)*k_scale_bytes;
+            const int ks=k_scale_base+(PV_LOCAL ? 0 : (step/query_parts)%slots)*k_scale_bytes;
             const int tile=step/query_parts;
             const int dst=score_address(step);
             const bool causal_tile=tile>=history_tiles;
@@ -741,7 +748,10 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
                 stop_lut_exp();
                 compact_mask(dst,task%8,stripe,part);
             }
-            if (part==query_parts-1) signal(factor_load_space);
+            if (part==query_parts-1) {
+                if (PV_LOCAL && tile+1<tiles) signal(scale_reusable);
+                signal(factor_load_space);
+            }
             signal(to_dma ? ew_to_dma : exp_done);
         }
         __builtin_xpu_xfence();
@@ -782,7 +792,19 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             for (int half=0;half<2;++half) {
                 if ((!pipeline || !integer) && (!half ||
                     ((PV_HALF_SIGNAL&2) && step/query_parts<history_tiles))) wait(exp_done);
-                stage_p(step,live,half,p_l1w+((2*step+half)%prob_slots)*half_prob_bytes,integer);
+                const int op=p_l1w+((2*step+half)%prob_slots)*half_prob_bytes;
+                if (PV_LOCAL && integer) {
+                    wait(code_ready);
+                    __builtin_xpu_xfence();
+                    const float kind=gains[2*step+half];
+                    wait(p_space);
+                    if (kind>0.f) pack_byte(code_slot(score_address(step),half),op,packed_bank,live,2);
+                    if (kind<0.f) shuffle_compact(score_address(step),live,op,half);
+                    signal(code_space);
+                    signal(p_ready);
+                } else {
+                    stage_p(step,live,half,op,integer);
+                }
             }
             if (PV_EARLY_RELEASE && integer && step%query_parts==query_parts-1 &&
                 !interior(step/query_parts+1,end_int)) signal(code_retired);
@@ -825,7 +847,7 @@ static_assert(packed_q_scale+query_parts*rows*sizeof(uint16_t)<=compact_scale_ba
 
 __device__ inline void expand_compact_k_scale(int slot,int live) {
     const int src=compact_scale_base+slot*compact_scale_bytes;
-    const int dst=k_scale_base+slot*k_scale_bytes;
+    const int dst=k_scale_base+(PV_LOCAL ? 0 : slot)*k_scale_bytes;
     lock(shuffle_engine);
     __builtin_xpu_ds_cfg(3,0,0);
     __builtin_xpu_ds_cfg(0,0,1);
@@ -985,7 +1007,13 @@ __device__ __attribute__((always_inline)) inline void prob_compact(
             float a;
             __builtin_memcpy(&a,&u,sizeof(a));
             const float mult=127.f/(a>1.e-7f?a:1.e-7f);
-            gains[2*step+i]=mult;
+            // Negative: FP16, zero: elide the bank, positive: byte multiplier.
+            float decision=mult;
+            if (PV_LOCAL==1 || PV_LOCAL==3) {
+                decision=(PV_LOCAL==3 || !(a<=PV_LOCAL_MAX)) ? -1.f : mult;
+                if(a<=PV_LOCAL_MIN) decision=0.f;
+            }
+            gains[2*step+i]=decision;
             if(PV_PREP==2)
                 gains[2*query_parts*53+((2*step+i)&31)]=1.f/(mult*vg);
         }
@@ -1218,6 +1246,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             __builtin_xpu_xfence();
             signal(k_space);
             signal(k_packed);
+            if (PV_LOCAL && tile>0) wait(scale_reusable);
             expand_compact_k_scale(slot,key_length(tile,history_end,tail_live));
             if (tile>=history_tiles) init_compact_mask(mask_columns,query_position+block*rows);
             __builtin_xpu_xfence();
@@ -1298,7 +1327,7 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             wait(qk_done);
             const int part=step%query_parts;
             if (part==0) wait(compact_scale_ready);
-            const int ks=k_scale_base+((step/query_parts)%slots)*k_scale_bytes;
+            const int ks=k_scale_base+(PV_LOCAL ? 0 : (step/query_parts)%slots)*k_scale_bytes;
             const int tile=step/query_parts;
             const int dst=score_address(step);
             const bool causal_tile=tile>=history_tiles;
@@ -1329,7 +1358,10 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
                     __builtin_xpu_xfence();
                 }
             }
-            if (part==query_parts-1) signal(factor_load_space);
+            if (part==query_parts-1) {
+                if (PV_LOCAL && tile+1<tiles) signal(scale_reusable);
+                signal(factor_load_space);
+            }
             signal(to_dma ? ew_to_dma : exp_done);
         }
         __builtin_xpu_xfence();
@@ -1372,7 +1404,19 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             for (int half=0;half<2;++half) {
                 if ((!pipeline || !integer) && (!half ||
                     ((PV_HALF_SIGNAL&2) && step/query_parts<history_tiles))) wait(exp_done);
-                stage_p(step,live,half,p_l1w+((2*step+half)%prob_slots)*half_prob_bytes,integer);
+                const int op=p_l1w+((2*step+half)%prob_slots)*half_prob_bytes;
+                if (PV_LOCAL && integer) {
+                    wait(code_ready);
+                    __builtin_xpu_xfence();
+                    const float kind=gains[2*step+half];
+                    wait(p_space);
+                    if (kind>0.f) pack_byte(code_slot(score_address(step),half),op,packed_bank,live,2);
+                    if (kind<0.f) shuffle_compact(score_address(step),live,op,half);
+                    signal(code_space);
+                    signal(p_ready);
+                } else {
+                    stage_p(step,live,half,op,integer);
+                }
             }
             if (PV_EARLY_RELEASE && integer && step%query_parts==query_parts-1 &&
                 !interior(step/query_parts+1,end_int)) signal(code_retired);

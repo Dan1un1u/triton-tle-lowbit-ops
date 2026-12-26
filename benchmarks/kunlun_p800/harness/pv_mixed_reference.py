@@ -27,7 +27,7 @@ def mixed_reference(state):
     norm=torch.zeros_like(loss)
     approx=torch.zeros_like(loss)
     base_norm=torch.zeros_like(loss)
-    valid_pairs=quantized=0
+    valid_pairs=quantized=surviving=skipped=0
     v_gains=[]
     caps=cfg.layer_budget(state.get("layer"))
     if caps:
@@ -78,7 +78,7 @@ def mixed_reference(state):
             hi=min(stop*640,boundary)
             assert hi>=lo
             valid_pairs+=int((limit+1).sum())
-            quantized+=(hi-lo)*512
+            exposure=torch.zeros(8,dtype=torch.int64)
             numerator=p[:,:lo]@vv[:lo]+p[:,hi:]@vv[hi:]
             mass=p[:,:lo].sum(1,keepdim=True)+p[:,hi:].sum(1,keepdim=True)
             f_num=numerator+p[:,lo:hi]@vv[lo:hi]
@@ -96,13 +96,27 @@ def mixed_reference(state):
                 coeff=(gain*vg).reciprocal()
                 part=(pc@vc[start:end])*coeff
                 dm=(pc.sum(-1,keepdim=True)*vg)*coeff
+                if cfg.LOCAL in (1,3):
+                    peak=pv.amax((1,2),keepdim=True)
+                    omitted=peak<=cfg.LOCAL_MIN
+                    admit=(peak<=cfg.LOCAL_MAX)&(~omitted)&(cfg.LOCAL==1)
+                    skip_count=int(omitted.sum())
+                    skipped+=skip_count*64*(end-start)
+                    part=torch.where(omitted,0.,torch.where(admit,part,pv@vv[start:end]))
+                    dm=torch.where(omitted,0.,torch.where(admit,dm,pv.sum(-1,keepdim=True)))
+                    exposure+=admit.flatten().long()*(end-start)
+                else:
+                    exposure+=end-start
                 numerator+=part.reshape(512,128).index_select(0,undo)
                 mass+=dm.reshape(512,1).index_select(0,undo)
             prediction=numerator/mass.clamp_min(1.e-20)
+            pairs=exposure.repeat_interleave(64)[undo]
+            quantized+=int(pairs.sum())
             if expected:
                 window=first//512*512
                 tile=first%512//128
                 selected=torch.tensor([(i,tile) in expected.get(window,set()) for i in range(8*h,8*h+8)]).repeat_interleave(64)
+                pairs[selected]=0
                 if selected.any():
                     s=raw[selected]*ascale[selected]*ks[h,None,:]
                     live=visible[selected]
@@ -114,6 +128,7 @@ def mixed_reference(state):
                     r=(dot*weight[:,:,None]).sum(1)/(prob.sum(2)*weight).sum(1)[:,None]
                     prediction[selected]=r
                     f[selected]=r
+            surviving+=int(pairs.sum())
             pred=prediction.bfloat16().float().view(8,64,128)
             target=out[first:last,sl].transpose(0,1)
             def ss(x):
@@ -128,4 +143,5 @@ def mixed_reference(state):
     return dict(contract="ew16_interp_mixed_int8pv",l2=math.sqrt(float(loss.sum()/norm.sum())),
                 checked_values=out.numel(), max_head_l2=float(per.max()),head_l2=per.tolist(),
                 algorithm_l2=math.sqrt(float(approx.sum()/base_norm.sum())),
-                algorithm_head_l2=alg.tolist(),fraction_before_repairs=quantized/valid_pairs,v_gains=v_gains,budgets=caps)
+                algorithm_head_l2=alg.tolist(),fraction_skipped=skipped/valid_pairs,admission=cfg.LOCAL,
+                fraction_after_repairs=surviving/valid_pairs,fraction_before_repairs=quantized/valid_pairs,v_gains=v_gains,budgets=caps)

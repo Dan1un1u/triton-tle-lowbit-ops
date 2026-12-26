@@ -3,7 +3,14 @@
 // Two 64x640 byte P panels can coexist in the other half. Source is a
 // 64-lane FP16 bank. The producer and consumer hand off by explicit credits.
 constexpr int p_bytes=packed_bank*keys;
-constexpr int code_base=v_sram+keys*pv_width;
+// Dynamic admission keeps FP16 V alive alongside its INT8 twin. Steal
+// exactly one expanded K coefficient slot for P; the two compact K scale
+// arrays are unchanged. EW retires each expanded slot before DS refills it.
+constexpr Event scale_reusable=static_cast<Event>(7);
+constexpr int code_base=PV_LOCAL ? k_scale_base+k_scale_bytes : v_sram+keys*pv_width;
+constexpr int dual_value_base=pv_v_l1d+2*pv_bytes;
+static_assert(!PV_LOCAL || code_base+2*p_bytes==v_sram,"P must stay in the retired scale slot");
+static_assert(!PV_LOCAL || dual_value_base+pv_bytes<=768*1024,"dual V exceeds L1D");
 static_assert(code_base+2*p_bytes<=pv_numerator, "PV overlaps numerator");
 constexpr Event code_retired=static_cast<Event>(8);  // free between start and q_loaded
 constexpr Event code_ready=mass_input;
@@ -70,7 +77,7 @@ __device__ inline void stream_codes(int tiles,int history,int history_end,int ta
             wait(code_space);
             float gain=PV_GAIN;
             if (PV_DYNAMIC) gain=gains[2*step+half];
-            encode_p(src,half,live,gain);
+            if(!PV_LOCAL || gain>0.f) encode_p(src,half,live,gain);
             signal(code_ready);
         }
     }
@@ -92,6 +99,15 @@ __device__ inline void stage_v(_global_ptr_ const uint16_t* v,int live,bool use_
         if (!previous_int || PV_INLINE_P || PV_EARLY_RELEASE) wait(v_space);
         pack_pv_tile(live,v_slot);
     } else {
+        if (PV_LOCAL) {
+            load_pv_tile(v,live);
+            wait(v_space);
+            pack_pv_tile(live,v_slot);
+            if (PV_LOCAL==3) {
+                signal(v_ready);
+                return;
+            }
+        }
         const uint64_t src=reinterpret_cast<uint64_t>(v);
         lock(load_engine);
         __builtin_xpu_dma_cfg(4,1,bits(v_gain),0);
@@ -102,8 +118,9 @@ __device__ inline void stage_v(_global_ptr_ const uint16_t* v,int live,bool use_
         __builtin_xpu3_dma_run(0);
         unlock(load_engine);
         __builtin_xpu_xfence();
-        wait(v_space);
-        pack_byte(v_sram,pv_v_l1d+v_slot*pv_bytes,pv_width,live,1);
+        if (!PV_LOCAL) wait(v_space);
+        const int target=PV_LOCAL ? dual_value_base+v_slot*(pv_bytes/2) : pv_v_l1d+v_slot*pv_bytes;
+        pack_byte(v_sram,target,pv_width,live,1);
     }
     signal(v_ready);
 }
@@ -170,6 +187,37 @@ __device__ inline void pv_burst(int dst,int step,int live,int v_slot,
     static_assert(n<=PV_P_SLOTS,"reserve enough P slots");
     for(int h=0;h<n;++h) wait(p_ready);
     if (step%query_parts==0) wait(v_ready);
+#if PV_LOCAL
+    if (integer) {
+        __builtin_xpu_xfence();
+        float c[n];
+        for (int h=0;h<n;++h) {
+            const float a=gains[2*step+h];
+            c[h]=a>0.f ? 1.f/(a*v_gain) : a;
+        }
+        lock(matrix_engine);
+        __builtin_xpu_mm_cfg_int(64,live,129,0);
+        for(int h=0;h<n;++h) {
+            auto* const out=reinterpret_cast<void*>(dst+h*64*pv_width*sizeof(float));
+            auto* const op=reinterpret_cast<void*>(p_l1w+((2*step+h)%prob_slots)*half_prob_bytes);
+            if (c[h]>0.f) {
+                auto* const v=reinterpret_cast<void*>(dual_value_base+v_slot*(pv_bytes/2));
+                __builtin_xpu_mm_cfg_int(live/64,1,pv_width,2);
+                __builtin_xpu_mm_cfg(0,c[h],0,1);
+                __builtin_xpu_mm_acc(out,v,op,12);
+                __builtin_xpu_mm_cfg(0,0.f,0,1);
+            } else if (c[h]<0.f) {
+                auto* const v=reinterpret_cast<void*>(pv_v_l1d+v_slot*pv_bytes);
+                __builtin_xpu_mm_cfg_int(live/32,1,pv_width,2);
+                __builtin_xpu_mm_acc(out,v,op,5);
+            }
+        }
+        unlock(matrix_engine);
+        __builtin_xpu_xfence();
+        for (int h=0;h<n;++h) signal(p_space);
+        return;
+    }
+#endif
     float coeff[n];
     if (integer && PV_DYNAMIC) {
         __builtin_xpu_xfence();

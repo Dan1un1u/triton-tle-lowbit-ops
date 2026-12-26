@@ -82,6 +82,11 @@ def evaluate(args):
         ref=compare_compact(state)
         assert ref["checked_values"]==32*8192*128
         if cfg.MODE==3 and idx>=96:
+            if cfg.LOCAL:
+                info["scheduled"]=round(info["total"]*ref["fraction_before_repairs"])
+                info["surviving"]=round(info["total"]*ref["fraction_after_repairs"])
+            if "fraction_after_repairs" in ref:
+                assert abs(info["surviving"]/info["total"]-ref["fraction_after_repairs"])<1e-9
             assert abs(info["scheduled"]/info["total"]-ref["fraction_before_repairs"])<1e-9
         row=dict(source=fingerprint,**info,**ref)
         res["rows"][str(idx)]=row

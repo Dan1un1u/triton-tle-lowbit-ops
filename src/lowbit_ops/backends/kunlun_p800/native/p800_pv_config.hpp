@@ -38,3 +38,6 @@
 #define PV_PAIRED_SHUFFLE 0
 #define PV_MAC_LEAD 0
 #define PV_BURST_PARTS 1
+#define PV_LOCAL 0
+#define PV_LOCAL_MAX 0.00006103515625f
+#define PV_LOCAL_MIN 0.0f

@@ -26,6 +26,9 @@ PAGE_GAIN = int(_settings.get("PV_PAGE_GAIN","0")) == 1
 ORDER_MASK = int(_settings.get("PV_ORDER_MASK","0"))
 HEAD_ROWS = int(_settings.get('PV_HEAD_ROWS','0')) == 1
 POLICY = int(_settings.get('PV_POLICY','0'))
+LOCAL = int(_settings.get("PV_LOCAL","0"))
+LOCAL_MAX = float(_settings.get("PV_LOCAL_MAX","0.00006103515625").rstrip("f"))
+LOCAL_MIN = float(_settings.get("PV_LOCAL_MIN","0.0").rstrip("f"))
 
 
 def layer_number(name):
