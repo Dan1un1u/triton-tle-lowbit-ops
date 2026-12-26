@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# One step at a time. No shared source, caches, fixed GPU or mutable image tag.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/../.."
+export PYTHONDONTWRITEBYTECODE=1
+p=research/s5000_pv
+w=$(realpath "${PV_SCRATCH:?set PV_SCRATCH to an existing private scratch directory}")
+export PV_SCRATCH="$w"
+[[ "$w" != / && "$w" != "$PWD" && -w "$w" ]]
+root=${FLAGOS_S5000_ROOT:-/data/flagos-qwen3-s5000}
+stem=${PV_RUN:-}
+b="$w/kernels"
+e=e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-epi-g1x0
+g=fp-vendor-wide-floatpv-join-burstks-two-fold-binary
+et=epi14-g1x0
+gt=fp14-g0x0
+protect=(0 4 14 22 23 24 25)
+unset S5000_ATTENTION_FROM S5000_GUARD_FROM PV_FIXTURES
+
+board() {
+    [[ ${GPU:-} =~ ^[0-7]$ ]] || { echo 'Set GPU to an idle physical card' >&2; exit 2; }
+}
+single() {
+    board
+    bash "$p/run.sh" "$GPU" "$@"
+}
+candidate() {
+    export S5000_ATTENTION_FROM="$b/$e" S5000_GUARD_FROM="$b/$g"
+}
+tag() {
+    [[ "$stem" =~ ^[a-z0-9][a-z0-9-]{1,24}$ ]] || { echo 'Set a unique PV_RUN prefix' >&2; exit 2; }
+}
+model() {
+    local arm="$1" name="$2"
+    shift 2
+    tag
+    board
+    local inputs=${PV_INPUTS:-$w/empty}
+    if [[ "$name" == eval-* ]]; then
+        test -r "$inputs/fresh1/inputs/manifest.json" || { echo 'Set PV_INPUTS' >&2; exit 2; }
+    else
+        mkdir -p "$w/empty"
+        inputs="$w/empty"
+    fi
+    python3 -B "$p/launch.py" "$stem-$name" "$GPU" "$arm" "$inputs" "$@"
+    test "$(cat "$root/reports/$stem-$name/exit-status")" = 0
+}
+projected() {
+    tag
+    export PV_FIXTURES="$root/reports/$stem-study/projected"
+    test -s "$PV_FIXTURES/prefill-kv32768-layer47.pt"
+}
+case "${1:-help}" in
+build)
+    mkdir "$b"
+    bash "$p/build.sh" "$b" "$e" "${e/-vendor-/-}" "$g" "${g/-vendor-/-}" "$et" "$gt"
+    ;;
+test-pv)
+    single trial.py /work/kernels /work/pv.json "${e/-vendor-/-}" "$e" --stress 256 --repeats 29 \
+        --split --audit --tail-id epi14 --save /work/pv-out
+    ;;
+test-fp)
+    single float_check.py "/work/kernels/$g" "/work/kernels/$gt" /work/fp.json --stress 256 \
+        --repeats 23 --save /work/fp-out
+    ;;
+seal-pv)
+    bash "$p/cpu.sh" reference.py /work/pv-out "$e"
+    python3 -B "$p/seal.py" "$b/$e" "$w/pv.json" "$w/pv-out/$e.32heads.json"
+    ;;
+seal-fp)
+    bash "$p/cpu.sh" reference.py /work/fp-out "$g"
+    python3 -B "$p/fp_seal.py" "$b/$g" "$w/fp.json" "$w/fp-out/$g.32heads.json"
+    ;;
+op)
+    single vendor_ab.py "/work/kernels/$e" /work/op.json --guard "/work/kernels/$g" \
+        --repeats 41 --save /work/op-out
+    bash "$p/cpu.sh" reference.py /work/op-out "$e" --qkv
+    ;;
+study)
+    candidate
+    model w8a8 study --paired --three-way --trajectory-only --scan --dev-scan 12 \
+        --record-projection 0 23 26 47 --after-trace --warmup 6 --count 37 --protect "${protect[@]}"
+    d="$root/reports/$stem-study"
+    python3 -B "$p/audit.py" "$d/requests.jsonl" "$w/study.json"
+    python3 -B "$p/inspect_scan.py" "$d/requests.jsonl" "$d/scan.jsonl" "$w/study-scan.json"
+    python3 -B "$p/pv_profile.py" "$d" "$w/study-trace.json"
+    ;;
+projected)
+    projected
+    single vendor_ab.py "/work/kernels/$e" /work/post.json --guard "/work/kernels/$g" \
+        --projected --all --repeats 41 --save /work/post-out
+    ;;
+reference-post)
+    projected
+    bash "$p/cpu.sh" reference.py /work/post-out "$e" --qkv --projected
+    bash "$p/cpu.sh" reference.py /work/post-out/writer "$e"
+    bash "$p/cpu.sh" reference.py /work/post-out/writer "$g"
+    ;;
+eval-bf)
+    model bf16 eval-bf --warmup 3 --count 384
+    ;;
+eval-w)
+    model w8a8 eval-w --warmup 3 --count 384
+    ;;
+eval-pv)
+    candidate
+    model w8a8 eval-pv --warmup 3 --count 384 --protect "${protect[@]}"
+    ;;
+stats)
+    tag
+    d="$root/reports/$stem-eval"
+    python3 -B "$p/stats.py" --bf16 "$d-bf/requests.jsonl" --frozen "$d-w/requests.jsonl" \
+        --pv "$d-pv/requests.jsonl" --out "$w/stage.json"
+    ;;
+*)
+    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | projected | reference-post | eval-bf | eval-w | eval-pv | stats'
+    exit 2
+esac
