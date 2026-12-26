@@ -55,15 +55,23 @@ def analyze(path):
     boot=rnd.integers(0,24,(20000,24))
     means=diff.reshape(24,4,3).mean(1)[boot].mean(1)
     summary={}
+    preheat=t.get("switch_preheat",[])
+    if preheat:
+        assert [(k,int(a)) for k,a,s in preheat]==[("memo",active),("memo",24),("citations",24),("citations",active)]
     for i,key in enumerate(METRICS):
         d=diff[:,i]
+        # Record the complete distribution, even if a compiler warm-up
+        # escaped preheating. Retain every pair in both CIs.
+        mids=np.median(d.reshape(24,4)[boot].reshape(len(boot),-1),axis=1)
         summary[key]=dict(mean_ms=float(d.mean()),median_ms=float(np.median(d)),
+            median_ci95_ms=np.percentile(mids,[2.5,97.5]).tolist(),
+            first_ms=float(d[0]),range_ms=[float(d.min()),float(d.max())],
             ci95_ms=np.percentile(means[:,i],[2.5,97.5]).tolist(),
             wins=int((d>0).sum()),int_first_ms=float(d[y].mean()),int_second_ms=float(d[~y].mean()),
             by_shard_ms=d.reshape(6,16).mean(1).tolist())
     return dict(board=board,k640=binary,source_sha=sha256(path.read_bytes()).hexdigest(),tables=tags,
           same_generation=sum(r["tokens_equal"] for r in pairs),tasks=dict(Counter(r["domain"] for r in pairs)),
-          saved=summary,pairs=pairs)
+          preheat=preheat,saved=summary,pairs=pairs)
 
 
 if __name__=="__main__":

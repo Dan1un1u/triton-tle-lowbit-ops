@@ -30,6 +30,9 @@ def check(index,path,kernels):
             assert args[12]==0
             state["tmp"]=(args[6],args[7],args[9])
             state["control"]=args[-1]
+            state["history"]=args[2]
+            if state["which"]=="packed":
+                args=(*args[:2],state["prepacked"],*args[3:])
             kernels[state["which"]](*args,clusters=clusters,cores=cores)
         return _mixed_launch(actual,device,ctx,224)
     full._native_kernel=load
@@ -44,6 +47,9 @@ def check(index,path,kernels):
         state["which"]=which
         mac(x)
     launch("pinned")
+    if "packed" in kernels:
+        from pack_v_trial import pack
+        state["prepacked"],state["conversions"]=pack(state["history"],state["control"],ctx,layer)
     magic=0x7fc13579
     def record(which):
         for t in state["tmp"]:
@@ -70,7 +76,8 @@ def check(index,path,kernels):
     clocks=measure({name:lambda tag=name:launch(tag) for name in order[shift:]+order[:shift]})
     validate(reversed(order))
     print("RETIRE",index,control,repairs,{k:round(v["ms"],4) for k,v in clocks.items()},flush=True)
-    return dict(repairs=repairs,control=control,timing=clocks,exact_before_after=True)
+    return dict(repairs=repairs,control=control,timing=clocks,exact_before_after=True,
+                preconverted=state.get("conversions"))
 
 
 if __name__=="__main__":
