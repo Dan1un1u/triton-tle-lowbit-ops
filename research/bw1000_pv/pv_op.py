@@ -80,6 +80,11 @@ def screen(f, native, variants, tail, rounds, extras=False):
         methods[f"pv{var}_ready"] = lambda c=c: c(False)
         if extras:
             methods[f"pv{var}_main"] = c.main
+            methods[f"pv{var}_pack_fit"] = lambda c=c: c.prepare(f.q8)
+            if 465 <= var <= 477 and 465 in objects:
+                eq = [torch.equal(a, b) for a, b in zip(objects[465].prepared, c.prepared, strict=True)]
+                report[var]["staged_equal"] = eq
+                assert all(eq), (var, eq)
     methods["fit"] = lambda: fit(f.val, f.table)
     methods["fit_pack"] = lambda: c.prepare(f.q8)[2:]
     timing, _ = paired(methods, burst=2, rounds=rounds)
@@ -99,6 +104,8 @@ def run():
     p.add_argument("--verify", action="store_true")
     p.add_argument("--no-timing", action="store_true")
     a = p.parse_args()
+    if any(v >= 9000 for v in a.variants):
+        raise ValueError("Diagnostics are never inference candidates")
     if a.verify and set(a.variants) & {149, 150, 155, 156, 158, 159, 172, 173, 174, 184, 185, 186}:
         raise ValueError("Ablations are not eligible for verification")
     torch.set_num_threads(4)

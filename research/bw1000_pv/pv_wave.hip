@@ -20,6 +20,88 @@ using F4 = float __attribute__((ext_vector_type(4)));
 struct alignas(8) Word { uint32_t lo,hi; };
 struct alignas(16) Duo { Word a,b; };
 
+using GByte = const unsigned char __attribute__((address_space(1)));
+using LByte = unsigned char __attribute__((address_space(3)));
+extern "C" __device__ void global_to_lds(GByte*, LByte*, int, int, int)
+    __asm("llvm.amdgcn.global.load.lds");
+
+// 16 KiB slab, 4 waves. Every wave writes its own 4 KiB stripe.
+// Each instruction copies one dword per lane. The immediate advances BOTH
+// addresses and the invocation supplies only the wave base of the LDS stripe.
+template<bool Wait=true>
+__device__ __forceinline__ void stripe(const uint32_t* input, uint32_t* lds) {
+    int wave=(threadIdx.x/64)*1024;
+    int lane=threadIdx.x%64;
+    #ifdef TEST_DTK_INTRINSIC
+    auto base=(GByte*)(input+wave+lane);
+    auto dst=(LByte*)(lds+wave);
+    // LLVM requires immarg constants already before loop unrolling.
+    global_to_lds(base,dst,4,0,0);
+    global_to_lds(base,dst,4,256,0);
+    global_to_lds(base,dst,4,512,0);
+    global_to_lds(base,dst,4,768,0);
+    global_to_lds(base,dst,4,1024,0);
+    global_to_lds(base,dst,4,1280,0);
+    global_to_lds(base,dst,4,1536,0);
+    global_to_lds(base,dst,4,1792,0);
+    global_to_lds(base,dst,4,2048,0);
+    global_to_lds(base,dst,4,2304,0);
+    global_to_lds(base,dst,4,2560,0);
+    global_to_lds(base,dst,4,2816,0);
+    global_to_lds(base,dst,4,3072,0);
+    global_to_lds(base,dst,4,3328,0);
+    global_to_lds(base,dst,4,3584,0);
+    global_to_lds(base,dst,4,3840,0);
+    #else
+    auto addr=uint64_t(input+wave+lane);
+    auto offset=__builtin_amdgcn_readfirstlane(uint32_t(uintptr_t((LByte*)(lds+wave))));
+    asm volatile(
+        "s_mov_b32 m0, %0\n\t"
+        "s_nop 1\n\t"
+        "global_load_dword %1, off offset:0 lds\n\t"
+        "global_load_dword %1, off offset:256 lds\n\t"
+        "global_load_dword %1, off offset:512 lds\n\t"
+        "global_load_dword %1, off offset:768 lds\n\t"
+        "global_load_dword %1, off offset:1024 lds\n\t"
+        "global_load_dword %1, off offset:1280 lds\n\t"
+        "global_load_dword %1, off offset:1536 lds\n\t"
+        "global_load_dword %1, off offset:1792 lds\n\t"
+        "global_load_dword %1, off offset:2048 lds\n\t"
+        "global_load_dword %1, off offset:2304 lds\n\t"
+        "global_load_dword %1, off offset:2560 lds\n\t"
+        "global_load_dword %1, off offset:2816 lds\n\t"
+        "global_load_dword %1, off offset:3072 lds\n\t"
+        "global_load_dword %1, off offset:3328 lds\n\t"
+        "global_load_dword %1, off offset:3584 lds\n\t"
+        "global_load_dword %1, off offset:3840 lds\n\t"
+        : : "s"(offset),"v"(addr) : "memory","m0");
+    if constexpr(Wait)
+        asm volatile("s_waitcnt vmcnt(0)\n\ts_mov_b32 m0, -1":::"memory","m0");
+    #endif
+    return;
+}
+
+#if PV_FAMILY == 25
+template<int Which>
+__global__ void move_check(const Vec* src, Vec* dst) {
+    __shared__ Vec slab[1024];
+    int i=blockIdx.x*1024, t=threadIdx.x;
+    if constexpr(Which==0) {
+        #pragma unroll
+        for(int j=0;j<1024;j+=256) slab[t+j]=src[i+t+j];
+    } else stripe(reinterpret_cast<const uint32_t*>(src+i),reinterpret_cast<uint32_t*>(slab));
+    __syncthreads();
+    #pragma unroll
+    for(int j=0;j<1024;j+=256) dst[i+t+j]=slab[t+j];
+    return;
+}
+extern "C" int bw_copy(const Vec* src,Vec* dst,int count,int which,hipStream_t stream) {
+    if(which) move_check<1><<<count,256,0,stream>>>(src,dst);
+    else move_check<0><<<count,256,0,stream>>>(src,dst);
+    return hipGetLastError();
+}
+#endif
+
 struct Args {
     const int* geom;
     const int8_t* q;
@@ -160,21 +242,23 @@ __device__ __forceinline__ void start_two(CI* dst,const QA& a,const QA& b,const 
 // Modes with 0x10 and 0x20 are diagnostic bounds ONLY, never model arms.
 // 0x10 removes blockwise restoration but leaves the original P127 procedure.
 // 0x20 removes data-dependent scaling, only used with 0x10.
-template<int X,int T,bool Edge,int Flags=0,int Threads=0,int Measure=0,int Tune=0>
+template<int X,int T,bool Edge,int Flags=0,int Threads=0,int Measure=0,int Tune=0,int Path=0>
 __device__ __forceinline__ void consume(
     const QA (&q)[X][4], const float* qs, const Word* k, const float* ks, const Word* v,
     int row, int lane, int offset, int history, float (&mass)[X], float (&acc)[X][8][4],
-    const F4* cached=nullptr,Word* scratch=nullptr,uint32_t* stamp=nullptr,
-    Vec* next_k=nullptr,const Vec* src_k=nullptr,int n=0) {
+    F4* cached=nullptr,Word* scratch=nullptr,uint32_t* stamp=nullptr,
+    Vec* next_k=nullptr,const Vec* src_k=nullptr,int n=0, float* correction=nullptr) {
     constexpr int Tiles=T/16;
     constexpr bool raw=(Flags&16)!=0;
-    constexpr bool fixed=(Flags&32)!=0;
+    constexpr bool fixed=(Flags&32)!=0 || (Path&16)!=0;
     constexpr bool packed=(Flags&64)!=0;
     constexpr bool early=(Flags&128)!=0;
     constexpr bool fast=(Flags&256)!=0;
     // Reinterpreting 0x4b400000+dot avoids scalar conversion instructions.
     // With |dot|<=128*127*127 this exactly recovers signed integer sums.
     constexpr bool shift=(Flags&512)!=0;
+    constexpr int defer=(Tune>>21)&3;
+    static_assert(!defer||(shift&&!Edge));
     constexpr bool shifted_q=(Flags&1024)!=0;
     constexpr bool init_q=(Flags&2048)!=0;
     constexpr bool init_p=(Flags&4096)!=0;
@@ -194,8 +278,21 @@ __device__ __forceinline__ void consume(
             if constexpr(Tune&1024) __builtin_amdgcn_sched_barrier(0);
         }
     };
+    constexpr int ks_phase=(Tune>>27)&7;
+    // Shift the next KS vector loads into this tile's independent work.
+    // At the last iteration -128 is a valid protected prefix, and +128 a tail.
+    auto issue_s=[&]() {
+        if constexpr(ks_phase) {
+            __builtin_amdgcn_sched_barrier(0);
+            const float* nextks=ks+((Tune&1073741824)?-T:T);
+            #pragma unroll
+            for(int t=0;t<Tiles;++t) {
+                __builtin_memcpy(&cached[t],__builtin_assume_aligned(nextks+t*16+lane/16*4,16),16);
+            }
+        }
+    };
     Vec staged[copies];
-    if constexpr(split&&prefetch_v) {
+    if constexpr(split&&prefetch_v&&!(Path&6)) {
         auto src=reinterpret_cast<const Vec*>(v);
         #pragma unroll
         for(int i=0;i<copies;++i) staged[i]=src[threadIdx.x+Threads*i];
@@ -226,6 +323,8 @@ __device__ __forceinline__ void consume(
         __builtin_amdgcn_sched_barrier(0);
     }
     float peak[X]={};
+    constexpr int streams=1<<((Tune>>23)&3);
+    float maxima[X][streams]={};
     float subtotal[X]={};
     F4 vertical[X]={};
     constexpr int reduce=(Tune>>16)&3;
@@ -247,6 +346,7 @@ __device__ __forceinline__ void consume(
                 int d=pair/(parallel*hop)*hop + pair%hop;
                 auto& dot=pending[j];
                 int t=base+j;
+                if constexpr(Path&256) if(d>0) continue;
                 if constexpr(Tune&1048576)
                     if(pair==parallel*2) __builtin_amdgcn_sched_barrier(0);
                 Word live;
@@ -288,7 +388,8 @@ __device__ __forceinline__ void consume(
                         ints=F2{__int_as_float(dot[x].x[j]),__int_as_float(dot[x].x[j+1])}-12582912.f;
                     else ints=F2{float(dot[x].x[j]),float(dot[x].x[j+1])};
                     F2 z;
-                    if constexpr(Tune&49152) {
+                    if constexpr(Path&8) z=ints*0.03125f;
+                    else if constexpr(Tune&49152) {
                         F2 gain{scales[j],scales[j+1]};
                         F2 correction;
                         if constexpr(Tune&32768) {
@@ -298,8 +399,13 @@ __device__ __forceinline__ void consume(
                         z=__builtin_elementwise_fma(biasdot,gain,correction);
                     } else z=ints*F2{scales[j],scales[j+1]};
                     F2 arg=__builtin_elementwise_fma(z,mul,neg);
-                    p[j]=__builtin_amdgcn_exp2f(arg.x);
-                    p[j+1]=__builtin_amdgcn_exp2f(arg.y);
+                    if constexpr(Path&128) {
+                        p[j]=fabsf(arg.x);
+                        p[j+1]=fabsf(arg.y);
+                    } else {
+                        p[j]=__builtin_amdgcn_exp2f(arg.x);
+                        p[j+1]=__builtin_amdgcn_exp2f(arg.y);
+                    }
                     if constexpr(Edge) {
                         int pos=offset+16*t+4*group+j;
                         int end=history+(row+16*x)/8;
@@ -337,27 +443,49 @@ __device__ __forceinline__ void consume(
                 if constexpr(packed) {
                     float t;
                     asm("v_max3_f32 %0, %1, %2, %3":"=v"(t):"v"(p[0]),"v"(p[1]),"v"(p[2]));
-                    asm("v_max3_f32 %0, %1, %2, %3":"=v"(peak[x]):"v"(peak[x]),"v"(t),"v"(p[3]));
+                    if constexpr(streams>1) {
+                        float& a=maxima[x][(base+j)%streams];
+                        asm("v_max3_f32 %0, %1, %2, %3":"=v"(a):"v"(a),"v"(t),"v"(p[3]));
+                    } else asm("v_max3_f32 %0, %1, %2, %3":"=v"(peak[x]):"v"(peak[x]),"v"(t),"v"(p[3]));
                 } else peak[x]=fmaxf(peak[x],peak4(p));
             }
         }
     }
     }
+    if constexpr(streams>1) {
+        #pragma unroll
+        for(int x=0;x<X;++x) {
+            #pragma unroll
+            for(int d=1;d<streams;d*=2) {
+                #pragma unroll
+                for(int i=0;i<streams;i+=2*d)
+                    maxima[x][i]=fmaxf(maxima[x][i],maxima[x][i+d]);
+            }
+            peak[x]=maxima[x][0];
+        }
+    }
     if constexpr(Measure) stamp[2]=ticks<Measure>();
     if constexpr(k_phase==1) issue_k();
+    if constexpr(ks_phase==1) issue_s();
     auto to_v=[&]() {
         // All waves have consumed K. The same LDS bytes now hold V.
         if constexpr(split) {
             __syncthreads();
             auto dst=reinterpret_cast<Vec*>(scratch);
             auto src=reinterpret_cast<const Vec*>(v);
-            #pragma unroll
-            for(int i=0;i<copies;++i)
-                dst[threadIdx.x+Threads*i]=prefetch_v?staged[i]:src[threadIdx.x+Threads*i];
+            if constexpr(Path&6) {
+                static_assert(Threads==256&&T==128&&!Edge);
+                stripe<!(Path&4)>(reinterpret_cast<const uint32_t*>(src),reinterpret_cast<uint32_t*>(dst));
+            } else {
+                #pragma unroll
+                for(int i=0;i<copies;++i)
+                    dst[threadIdx.x+Threads*i]=prefetch_v?staged[i]:src[threadIdx.x+Threads*i];
+            }
         }
     };
     if constexpr(split&&early_v) to_v();
     if constexpr(k_phase==2) issue_k();
+    if constexpr(ks_phase==2) issue_s();
     if constexpr(Measure) stamp[3]=ticks<Measure>();
     using A = typename std::conditional<Edge,PA,QA>::type;
     using B = typename std::conditional<Edge,VB,KB>::type;
@@ -367,7 +495,8 @@ __device__ __forceinline__ void consume(
     float step[X];
     #pragma unroll
     for(int x=0;x<X;++x) {
-        if constexpr(reduce) {
+        if constexpr(Path&32) mass[x]+=weights[x][0][0];
+        else if constexpr(reduce) {
             F4 v=vertical[x];
             mass[x]+=(v.x+v.y)+(v.z+v.w);
         } else mass[x]+=subtotal[x];
@@ -388,7 +517,14 @@ __device__ __forceinline__ void consume(
         } else a=fmaxf(maximum(peak[x]),1e-28f);
         const float levels=Edge?1024.f:127.f;
         step[x]=a*(1.0f/levels);
-        const float inv=__builtin_amdgcn_rcpf(a)*levels;
+        if constexpr(defer) {
+            // A signed, per-128-position orientation is applied to staged V.
+            // Undo it on the P step. The corresponding accumulator offset is
+            // shared by all 128 output channels in the query.
+            if constexpr(defer==2) step[x]=offset&128 ? -step[x] : step[x];
+            correction[x]=__builtin_fmaf(step[x],12582912.f,correction[x]);
+        }
+        const float inv=(Path&64)?8192.f:__builtin_amdgcn_rcpf(a)*levels;
         #pragma unroll
         for(int u=0;u<Frags;++u) {
             if constexpr(Edge) {
@@ -404,19 +540,24 @@ __device__ __forceinline__ void consume(
         }
     }
     if constexpr(k_phase==3) issue_k();
+    if constexpr(ks_phase==3) issue_s();
     if constexpr(Measure) stamp[4]=ticks<Measure>();
     if constexpr(split) {
         if constexpr(!early_v) to_v();
+        if constexpr(Path&4)
+            asm volatile("s_waitcnt vmcnt(0)\n\ts_mov_b32 m0, -1":::"memory","m0");
         __syncthreads();
         v=scratch;
     }
     if constexpr(k_phase==4) issue_k();
+    if constexpr(ks_phase==4) issue_s();
     if constexpr(Measure) stamp[5]=ticks<Measure>();
     // Accumulate T positions in INT32 and restore the P step only once.
     #pragma unroll
     for(int group_col=0;group_col<4;++group_col) {
         if constexpr(k_phase==5) if(group_col==1) issue_k();
         if constexpr(k_phase==6) if(group_col==2) issue_k();
+        if constexpr(ks_phase>=5) if(group_col==ks_phase-4) issue_s();
         C dot[X][2];
         #pragma unroll
         for(int x=0;x<X;++x) {
@@ -433,6 +574,7 @@ __device__ __forceinline__ void consume(
         }
         #pragma unroll
         for(int u=0;u<Frags;++u) {
+            if constexpr(Path&512) if(u>0) continue;
             Duo r=readv?vreg[u*4+group_col]:pair_at(v, (u*8+group_col*2)*64+lane*2);
             B lo=fragment<B>(r.a), hi=fragment<B>(r.b);
             #pragma unroll
@@ -462,7 +604,9 @@ __device__ __forceinline__ void consume(
                     for(int j=0;j<4;j+=2) {
                         Pair v={acc[x][group_col*2+c][j],acc[x][group_col*2+c][j+1]};
                         Pair p;
-                        if constexpr(shift)
+                        if constexpr(defer)
+                            p=Pair{__int_as_float(dot[x][c].x[j]),__int_as_float(dot[x][c].x[j+1])};
+                        else if constexpr(shift)
                             p=Pair{__int_as_float(dot[x][c].x[j]),__int_as_float(dot[x][c].x[j+1])}-12582912.f;
                         else p=Pair{float(dot[x][c].x[j]),float(dot[x][c].x[j+1])};
                         asm("v_pk_fma_f32 %0, %1, %2, %3":"=v"(v):"v"(p),"v"(s),"v"(v));
@@ -483,7 +627,7 @@ __device__ __forceinline__ void consume(
     return;
 }
 
-template<int W,int X,int T,int Options,int Measure=0,int Tune=0>
+template<int W,int X,int T,int Options,int Measure=0,int Tune=0,int Path=0>
 __global__ __launch_bounds__(W*64) void block127(Args a) {
     constexpr int Mode=Options&7;
     constexpr int threads=W*64, R=W*X*16, words=T*16;
@@ -504,7 +648,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     const int edge0=history+128-a.tail;
     const Word* edge=a.edge+head*(256+n-edge0)*32;
     QA q[X][4];
-    float qs[X],mass[X]={};
+    float qs[X],mass[X]={},correction[X]={};
     float acc[X][8][4]={};
     #pragma unroll
     for(int x=0;x<X;++x) {
@@ -521,7 +665,9 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     extern __shared__ Word storage[] __attribute__((aligned(16)));
     constexpr bool dual=Mode==3||Mode==5;
     constexpr bool reverse=Mode>=4;
-    constexpr bool share=Mode>=2&&Mode<6;
+    constexpr bool alias_scale=(Tune&33554432)!=0;
+    constexpr bool share=(Mode>=2&&Mode<6)||alias_scale;
+    static_assert(!alias_scale||(Options&4194304));
     constexpr bool next=Mode==6;
     constexpr bool cache_scale=(Options&262144)!=0;
     constexpr bool schedule=(Options&2097152)!=0;
@@ -530,6 +676,14 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     Vec rk[copies],rv[copies];
     float rs;
     F4 cached[T/16];
+    constexpr int ks_phase=(Tune>>27)&7;
+    if constexpr(ks_phase) {
+        static_assert(cache_scale && !share && reverse==bool(Tune&1073741824));
+        int t0=reverse?stop-T:256;
+        #pragma unroll
+        for(int j=0;j<T/16;++j)
+            __builtin_memcpy(&cached[j],__builtin_assume_aligned(ks+t0+j*16+group*4,16),16);
+    }
     if constexpr(dual||next) {
         int t0=reverse?stop-T:256;
         #pragma unroll
@@ -553,12 +707,15 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
         auto vd=reinterpret_cast<Vec*>(slot+(directk?0:words));
         auto ka=reinterpret_cast<const Vec*>(k+off);
         auto va=reinterpret_cast<const Vec*>(v+off);
-        if constexpr(cache_scale) {
+        if constexpr(cache_scale&&!ks_phase) {
             #pragma unroll
             for(int j=0;j<T/16;++j) __builtin_memcpy(&cached[j],__builtin_assume_aligned(ks+start+j*16+group*4,16),16);
             if constexpr(schedule) __builtin_amdgcn_sched_barrier(0);
         }
-        if constexpr(Mode==0) {
+        if constexpr(Path&1) {
+            static_assert(split&&threads==256&&T==128&&!dual&&!next);
+            stripe(reinterpret_cast<const uint32_t*>(ka),reinterpret_cast<uint32_t*>(kd));
+        } else if constexpr(Mode==0) {
             #pragma unroll
             for(int i=tid;i<words/2;i+=threads) {
                 kd[i]=ka[i];
@@ -572,9 +729,11 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
                 if constexpr(!directv&&!split) vd[i]=(dual||next)?rv[j]:va[i];
             }
         }
-        auto sk=reinterpret_cast<float*>(slot+words*2);
+        auto sk=reinterpret_cast<float*>(slot+words*(alias_scale?1:2));
         if constexpr(share) {
-            if(tid<T) sk[tid]=dual?rs:ks[start+tid];
+            if constexpr(Tune&67108864) {
+                if(tid<T/4) reinterpret_cast<F4*>(sk)[tid]=reinterpret_cast<const F4*>(ks+start)[tid];
+            } else if(tid<T) sk[tid]=dual?rs:ks[start+tid];
         }
         if constexpr(!directk||!directv) __syncthreads();
         if constexpr((dual||next)&&!(Tune&896)) {
@@ -590,13 +749,20 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             if constexpr(schedule) __builtin_amdgcn_sched_barrier(0);
         }
         if constexpr(Measure) stamp[1]=ticks<Measure>();
-        consume<X,T,false,Options&~7,threads,Measure,Tune>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off:slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?-T*8:0),n);
+        consume<X,T,false,Options&~7,threads,Measure,Tune,Path>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off:slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?-T*8:0),n,correction);
         if constexpr(Measure) stamp[6]=ticks<Measure>();
         if constexpr(!dual&&(!directk||!directv)) __syncthreads();
         if constexpr(Measure) {
             stamp[7]=ticks<Measure>();
             #pragma unroll
             for(int t=0;t<7;++t) durations[t]+=stamp[t+1]-stamp[t];
+        }
+    }
+    if constexpr((Tune>>21)&3) {
+        #pragma unroll
+        for(int x=0;x<X;++x) {
+            #pragma unroll
+            for(int j=0;j<32;++j) acc[x][j/4][j%4]-=correction[x];
         }
     }
     if constexpr(Options&16) {
@@ -960,6 +1126,215 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         TRY_PV(346,40897+4194304+8388608+16777216+262144,24660);
         TRY_PV(347,40897+4194304+8388608+16777216+262144,24662);
     #undef TRY_PV
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 18
+    #define TRY_PV(ID,OPT,TUNE) case ID: bwpv::block127<4,2,128,OPT,0,TUNE><<<dim3(512,4),256,16384,stream>>>(a);break
+        TRY_PV(348,40897+4194304+8388608+16777216+262144,147538);
+        TRY_PV(349,40897+4194304+8388608+16777216+262144,147540);
+        TRY_PV(350,40897+4194304+8388608+16777216+262144,147542);
+        TRY_PV(351,40897+4194304+8388608+16777216+262144,147536);
+        TRY_PV(352,40897+4194304+8388608+16777216+262144,147506);
+        TRY_PV(353,40897+4194304+8388608+16777216+262144,147474);
+        TRY_PV(354,40897+4194304+8388608+16777216+262144,147458);
+        TRY_PV(355,40897+4194304+8388608+16777216+262144,147546);
+        TRY_PV(356,40897+4194304+8388608+16777216+262144+5,147666);
+        TRY_PV(357,40897+4194304+8388608+16777216+262144+5,147794);
+        TRY_PV(358,40897+4194304+8388608+16777216+262144+5,147922);
+        TRY_PV(359,40897+4194304+8388608+16777216+262144+5,148050);
+        TRY_PV(360,40897+4194304+8388608+16777216+262144+5,148178);
+        TRY_PV(361,40897+4194304+8388608+16777216+262144+5,148306);
+        TRY_PV(362,40897+4194304+8388608+16777216+262144+5,147538);
+        TRY_PV(363,40897+4194304+8388608+16777216+262144+5,149330);
+    #undef TRY_PV
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 19
+    #define TRY_PV(ID,OPT,TUNE) case ID: bwpv::block127<4,2,128,OPT,0,TUNE><<<dim3(512,4),256,16384,stream>>>(a);break
+        TRY_PV(364,40897+4194304+8388608+16777216+262144,147538);
+        TRY_PV(365,40897+4194304+8388608+16777216+262144,147540);
+        TRY_PV(366,40897+4194304+8388608+16777216+262144,2244690);
+        TRY_PV(367,40897+4194304+8388608+16777216+262144,2244692);
+        TRY_PV(368,40897+4194304+8388608+16777216+262144,2244694);
+        TRY_PV(369,40897+4194304+8388608+16777216+262144,2244688);
+        TRY_PV(370,40897+4194304+8388608+16777216+262144,2244698);
+        TRY_PV(371,40897+4194304+8388608+16777216+262144,2179154);
+        TRY_PV(372,40897+4194304+8388608+16777216+262144,4341842);
+        TRY_PV(373,40897+4194304+8388608+16777216+262144,4341844);
+        TRY_PV(374,40897+4194304+8388608+16777216+262144,4341842);
+        TRY_PV(375,40897+4194304+8388608+16777216+262144,4341844);
+        TRY_PV(376,40897+4194304+8388608+16777216+262144,4341846);
+        TRY_PV(377,40897+4194304+8388608+16777216+262144,4341840);
+        TRY_PV(378,40897+4194304+8388608+16777216+262144,4341850);
+        TRY_PV(379,40897+4194304+8388608+16777216+262144,4276306);
+    #undef TRY_PV
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 20
+    #define TRY_PV(ID,OPT,TUNE) case ID: bwpv::block127<4,2,128,OPT,0,TUNE><<<dim3(512,4),256,16384,stream>>>(a);break
+        TRY_PV(380,40897+4194304+8388608+16777216+262144,2244692);
+        TRY_PV(381,40897+4194304+8388608+16777216+262144,2244690);
+        TRY_PV(382,40897+4194304+8388608+16777216+262144,2244628);
+        TRY_PV(383,40897+4194304+8388608+16777216+262144+5,2244690);
+        TRY_PV(384,40897+4194304+8388608+16777216+262144,10633300);
+        TRY_PV(385,40897+4194304+8388608+16777216+262144,10633298);
+        TRY_PV(386,40897+4194304+8388608+16777216+262144,10633236);
+        TRY_PV(387,40897+4194304+8388608+16777216+262144+5,10633298);
+        TRY_PV(388,40897+4194304+8388608+16777216+262144,19021908);
+        TRY_PV(389,40897+4194304+8388608+16777216+262144,19021906);
+        TRY_PV(390,40897+4194304+8388608+16777216+262144,19021844);
+        TRY_PV(391,40897+4194304+8388608+16777216+262144+5,19021906);
+        TRY_PV(392,40897+4194304+8388608+16777216+262144,27410516);
+        TRY_PV(393,40897+4194304+8388608+16777216+262144,27410514);
+        TRY_PV(394,40897+4194304+8388608+16777216+262144,27410452);
+        TRY_PV(395,40897+4194304+8388608+16777216+262144+5,27410514);
+    #undef TRY_PV
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 21
+        case 396:
+            bwpv::block127<4,2,128,40897+4194304+8388608+16777216+262144,0,4341844><<<dim3(512,4),256,16384,stream>>>(a);
+            break;
+        case 397:
+            if(!cycles) return hipErrorInvalidValue;
+            bwpv::block127<4,2,128,40897+4194304+8388608+16777216+262144,1,4341844><<<dim3(512,4),256,16384,stream>>>(a);
+            break;
+        case 398:
+            if(!cycles) return hipErrorInvalidValue;
+            bwpv::block127<4,2,128,40897+4194304+8388608+16777216+262144,2,4341844><<<dim3(512,4),256,16384,stream>>>(a);
+            break;
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 22
+    #define TRY_PV(ID,OPT,TUNE) case ID: bwpv::block127<4,2,128,OPT,0,TUNE><<<dim3(512,4),256,16384,stream>>>(a);break
+        TRY_PV(399,40897+4194304+8388608+16777216+262144+0,4341844);
+        TRY_PV(400,40897+4194304+8388608+16777216+262144+0,4341842);
+        TRY_PV(401,40897+4194304+8388608+16777216+262144+0,4341812);
+        TRY_PV(402,40897+4194304+8388608+16777216+262144+0,4341780);
+        TRY_PV(403,40897+4194304+8388608+16777216+262144+0,4341778);
+        TRY_PV(404,40897+4194304+8388608+16777216+262144+0,4341846);
+        TRY_PV(405,40897+4194304+8388608+16777216+262144+0,4341764);
+        TRY_PV(406,40897+4194304+8388608+16777216+262144+0,4341762);
+        TRY_PV(407,40897+4194304+8388608+16777216+262144+5,4341844);
+        TRY_PV(408,40897+4194304+8388608+16777216+262144+5,4341842);
+        TRY_PV(409,40897+4194304+8388608+16777216+262144+5,4341812);
+        TRY_PV(410,40897+4194304+8388608+16777216+262144+5,4341780);
+        TRY_PV(411,40897+4194304+8388608+16777216+262144+5,4341778);
+        TRY_PV(412,40897+4194304+8388608+16777216+262144+5,4341846);
+        TRY_PV(413,40897+4194304+8388608+16777216+262144+5,4341764);
+        TRY_PV(414,40897+4194304+8388608+16777216+262144+5,4341762);
+    #undef TRY_PV
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 23
+    #define STAGE_S(ID,M,TUNE) case ID: bwpv::block127<4,2,128,M,0,TUNE><<<dim3(512,4),256,16384+((TUNE)&33554432?512:0),stream>>>(a);break
+        STAGE_S(415,40897+4194304+8388608+16777216+262144,4341844);
+        STAGE_S(416,40897+4194304+8388608+16777216+262144,4341842);
+        STAGE_S(417,40897+4194304+8388608+16777216+262144+5,4341844);
+        STAGE_S(418,40897+4194304+8388608+16777216+262144+5,4341842);
+        STAGE_S(419,40897+4194304+8388608+16777216+262144-262144,37896276);
+        STAGE_S(420,40897+4194304+8388608+16777216+262144-262144,37896274);
+        STAGE_S(421,40897+4194304+8388608+16777216+262144+5-262144,37896276);
+        STAGE_S(422,40897+4194304+8388608+16777216+262144+5-262144,37896274);
+        STAGE_S(423,40897+4194304+8388608+16777216+262144-262144,105005140);
+        STAGE_S(424,40897+4194304+8388608+16777216+262144-262144,105005138);
+        STAGE_S(425,40897+4194304+8388608+16777216+262144+5-262144,105005140);
+        STAGE_S(426,40897+4194304+8388608+16777216+262144+5-262144,105005138);
+        STAGE_S(427,40897+4194304+8388608+16777216+262144-262144,105005142);
+        STAGE_S(428,40897+4194304+8388608+16777216+262144-262144,105005140);
+        STAGE_S(429,40897+4194304+8388608+16777216+262144+5-262144,105005142);
+        STAGE_S(430,40897+4194304+8388608+16777216+262144+5-262144,105005140);
+    #undef STAGE_S
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 24
+    #define TRY_PV(ID,OPT,TUNE) case ID: bwpv::block127<4,2,128,OPT,0,TUNE><<<dim3(512,4),256,16384,stream>>>(a);break
+        TRY_PV(431,40897+4194304+8388608+16777216+262144+0,4341844);
+        TRY_PV(432,40897+4194304+8388608+16777216+262144+0,138559572);
+        TRY_PV(433,40897+4194304+8388608+16777216+262144+0,272777300);
+        TRY_PV(434,40897+4194304+8388608+16777216+262144+0,406995028);
+        TRY_PV(435,40897+4194304+8388608+16777216+262144+0,541212756);
+        TRY_PV(436,40897+4194304+8388608+16777216+262144+0,675430484);
+        TRY_PV(437,40897+4194304+8388608+16777216+262144+0,809648212);
+        TRY_PV(438,40897+4194304+8388608+16777216+262144+0,943865940);
+        TRY_PV(439,40897+4194304+8388608+16777216+262144+5,1078083668);
+        TRY_PV(440,40897+4194304+8388608+16777216+262144+5,1212301396);
+        TRY_PV(441,40897+4194304+8388608+16777216+262144+5,1346519124);
+        TRY_PV(442,40897+4194304+8388608+16777216+262144+5,1480736852);
+        TRY_PV(443,40897+4194304+8388608+16777216+262144+5,1614954580);
+        TRY_PV(444,40897+4194304+8388608+16777216+262144+5,1749172308);
+        TRY_PV(445,40897+4194304+8388608+16777216+262144+5,1883390036);
+        TRY_PV(446,40897+4194304+8388608+16777216+262144+5,2017607764);
+    #undef TRY_PV
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 26
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS) case ID: bwpv::block127<4,2,128,M,0,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(447,40897+4194304+8388608+16777216+262144,4341844,0,16384);
+        TEST_PATH(448,40897+4194304+8388608+16777216+262144,4341844,1,16384);
+        TEST_PATH(449,40897+4194304+8388608+16777216+262144,4341844,2,16384);
+        TEST_PATH(450,40897+4194304+8388608+16777216+262144,4341844,3,16384);
+        TEST_PATH(451,40897+4194304+8388608+16777216+262144,4341844,4,16384);
+        TEST_PATH(452,40897+4194304+8388608+16777216+262144,4341844,5,16384);
+        TEST_PATH(453,40897+4194304+8388608+16777216+262144,4341842,0,16384);
+        TEST_PATH(454,40897+4194304+8388608+16777216+262144,4341842,1,16384);
+        TEST_PATH(455,40897+4194304+8388608+16777216+262144,4341842,2,16384);
+        TEST_PATH(456,40897+4194304+8388608+16777216+262144,4341842,3,16384);
+        TEST_PATH(457,40897+4194304+8388608+16777216+262144,4341842,4,16384);
+        TEST_PATH(458,40897+4194304+8388608+16777216+262144,4341842,5,16384);
+        TEST_PATH(459,40897+4194304+8388608+16777216+262144,675430484,0,16384);
+        TEST_PATH(460,40897+4194304+8388608+16777216+262144,675430484,1,16384);
+        TEST_PATH(461,40897+4194304+8388608+16777216+262144,675430484,2,16384);
+        TEST_PATH(462,40897+4194304+8388608+16777216+262144,675430484,3,16384);
+        TEST_PATH(463,40897+4194304+8388608+16777216+262144,675430484,4,16384);
+        TEST_PATH(464,40897+4194304+8388608+16777216+262144,675430484,5,16384);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 27
+    #define TRY_PV(ID,OPT,TUNE) case ID: bwpv::block127<4,2,128,OPT,0,TUNE><<<dim3(512,4),256,16384,stream>>>(a);break
+        TRY_PV(465,40897+4194304+8388608+16777216+262144,675430484);
+        TRY_PV(466,40897+4194304+8388608+16777216+262144,675430484);
+        TRY_PV(467,40897+4194304+8388608+16777216+262144,675430484);
+        TRY_PV(468,40897+4194304+8388608+16777216+262144,675430484);
+        TRY_PV(469,40897+4194304+8388608+16777216+262144,675430484);
+        TRY_PV(470,40897+4194304+8388608+16777216+262144,675430484);
+        TRY_PV(471,40897+4194304+8388608+16777216+262144,675430484);
+        TRY_PV(472,40897+4194304+8388608+16777216+262144,675430484);
+        TRY_PV(473,40897+4194304+8388608+16777216+262144,675430484);
+        TRY_PV(474,40897+4194304+8388608+16777216+262144,675430484);
+        TRY_PV(475,40897+4194304+8388608+16777216+262144,675430484);
+        TRY_PV(476,40897+4194304+8388608+16777216+262144,675430484);
+        TRY_PV(477,40897+4194304+8388608+16777216+262144,675430484);
+    #undef TRY_PV
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 28
+    #define ONEROW(ID,W,X,M,TUNE) case ID: bwpv::block127<W,X,128,M,0,TUNE><<<dim3(512,4),64*W,16384,stream>>>(a);break
+        ONEROW(478,4,2,40897+4194304+8388608+16777216+262144,675430484);
+        ONEROW(479,8,1,40897+4194304+8388608+16777216+262144-0,4341840);
+        ONEROW(480,8,1,40897+4194304+8388608+16777216+262144-262144,4341840);
+        ONEROW(481,8,1,40897+4194304+8388608+16777216+262144-8650752,4341840);
+        ONEROW(482,8,1,40897+4194304+8388608+16777216+262144-0,4341842);
+        ONEROW(483,8,1,40897+4194304+8388608+16777216+262144-262144,4341842);
+        ONEROW(484,8,1,40897+4194304+8388608+16777216+262144-8650752,4341842);
+        ONEROW(485,8,1,40897+4194304+8388608+16777216+262144-0,4341844);
+        ONEROW(486,8,1,40897+4194304+8388608+16777216+262144-262144,4341844);
+        ONEROW(487,8,1,40897+4194304+8388608+16777216+262144-8650752,4341844);
+        ONEROW(488,8,1,40897+4194304+8388608+16777216+262144-0,4341846);
+        ONEROW(489,8,1,40897+4194304+8388608+16777216+262144-262144,4341846);
+        ONEROW(490,8,1,40897+4194304+8388608+16777216+262144-8650752,4341846);
+        ONEROW(491,8,1,40897+4194304+8388608+16777216+262144-0,4341850);
+        ONEROW(492,8,1,40897+4194304+8388608+16777216+262144-262144,4341850);
+        ONEROW(493,8,1,40897+4194304+8388608+16777216+262144-8650752,4341850);
+    #undef ONEROW
+    #endif
+    #if PV_FAMILY == 29
+    // NON-NUMERICAL bounds for scheduling. Not present in the production image.
+    #define SCOPE(ID,MASK) case ID: bwpv::block127<4,2,128,40897+4194304+8388608+16777216+262144,0,675430484,MASK><<<dim3(512,4),256,16384,stream>>>(a);break
+        SCOPE(9000,0);
+        SCOPE(9001,8);
+        SCOPE(9002,16);
+        SCOPE(9003,32);
+        SCOPE(9004,64);
+        SCOPE(9005,128);
+        SCOPE(9006,256);
+        SCOPE(9007,512);
+        SCOPE(9008,48);
+        SCOPE(9009,184);
+        SCOPE(9010,264);
+        SCOPE(9011,768);
+    #undef SCOPE
     #endif
         default: return hipErrorInvalidValue;
     }

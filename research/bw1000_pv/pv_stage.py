@@ -73,12 +73,14 @@ def policy(variant):
         227: (4, 2, 128),
         228: (4, 2, 128),
         **dict.fromkeys(range(229, 242), (4, 2, 64)),
-        **dict.fromkeys(range(242, 348), (4, 2, 128)),
+        **dict.fromkeys(range(242, 494), (4, 2, 128)),
+        **dict.fromkeys(range(479, 494), (8, 1, 128)),
+        **dict.fromkeys(range(9000, 9012), (4, 2, 128)),
     }[variant]
 
 
 def k_correction(variant):
-    if 304 <= variant <= 309 or 324 <= variant <= 347:
+    if 304 <= variant <= 309 or 324 <= variant <= 493 or 9000 <= variant < 9012:
         return 1
     return 2 if 310 <= variant <= 315 else 0
 
@@ -166,6 +168,7 @@ def _pack(
     Edge,
     PAIR_K: tl.constexpr,
     K_FMA: tl.constexpr,
+    ALTERNATE: tl.constexpr,
     N: tl.constexpr,
     TAIL: tl.constexpr,
     PAGES: tl.constexpr,
@@ -213,6 +216,8 @@ def _pack(
     lane = (t % 16 // 4)[:, None] * 16 + (d % 16)[None, :]
     base = ((head * (N // 32) + block) * 4 + (d // 32)[None, :]) * 64 + lane
     pos = (base * 2 + (d // 16 % 2)[None, :]) * 8 + ((t // 16 % 2) * 4 + t % 4)[:, None]
+    if ALTERNATE:
+        code = tl.where((start & 128) != 0, -code, code)
     tl.store(Vo + pos, code.to(tl.int8))
     # The moving suffix overlaps the INT8 region of later CTAs. Preserve its
     # FP16 view only for pages that can be read as a floating boundary.
@@ -223,6 +228,87 @@ def _pack(
         base16 = ((head * (EXTENT // 16) + row16[:, None]) * 4 + (d // 32)[None, :]) * 64 + lane
         pos16 = (base16 * 2 + (d // 16 % 2)[None, :]) * 4 + (t % 4)[:, None]
         tl.store(Edge + pos16, y.to(tl.float16))
+
+
+@triton.jit
+def _pack_dwords(
+    K,
+    VWords,
+    KS,
+    VS,
+    Table,
+    Lengths,
+    Meta,
+    Ko,
+    KSo,
+    VoWords,
+    EdgeWords,
+    FLIP: tl.constexpr,
+    MAGIC: tl.constexpr,
+    N: tl.constexpr,
+    TAIL: tl.constexpr,
+    PAGES: tl.constexpr,
+    K_STRIDE: tl.constexpr,
+    VW_STRIDE: tl.constexpr,
+    KS_STRIDE: tl.constexpr,
+    VS_STRIDE: tl.constexpr,
+):
+    # One invocation handles four adjacent positions in the physical V page.
+    block = tl.program_id(0)
+    head = tl.program_id(1)
+    start = block * 32
+    page = tl.load(Table + block // 2)
+    ok = (page >= 0) & (page < PAGES)
+    page = tl.where(ok, page, 0).to(tl.int64)
+    capacity = tl.load(Lengths)
+    ix = tl.arange(0, 4096)
+    k = tl.load(K + page * K_STRIDE + head * 8192 + block % 2 * 4096 + ix)
+    tl.store(Ko + (head * N + start) * 128 + ix, k)
+    t = start + tl.arange(0, 32)
+    ks = tl.load(KS + page * KS_STRIDE + (t % 64) * 4 + head, ok & (t < capacity), -1.0)
+    ks = ((ks.to(tl.int32, bitcast=True) + 2) & -4).to(tl.float32, bitcast=True)
+    tl.store(KSo + head * N + t, ks)
+    idx = tl.arange(0, 1024)
+    if FLIP:
+        strip = idx % 2
+        lane = (idx // 4) % 64
+        group = idx // 256 * 2 + idx // 2 % 2
+        addr = strip * 512 + group * 64 + lane
+        dest = idx
+    else:
+        strip = idx // 512
+        lane = idx % 64
+        group = idx // 64 % 8
+        addr = idx
+        dest = (group // 2 * 64 + lane) * 4 + (group % 2) * 2 + strip
+    col = group * 16 + lane % 16
+    pos = start + strip * 16 + lane // 16 * 4
+    v = tl.load(VWords + page * VW_STRIDE + head * 2048 + block % 2 * 1024 + addr)
+    step = tl.load(Meta + head * 128 + col)
+    center = tl.load(Meta + 512 + head * 128 + col)
+    FIRST: tl.constexpr = N - 8192 + 128 - TAIL
+    EXTENT: tl.constexpr = 256 + N - FIRST
+    row16 = tl.where(start < 256, start, 256 + start - FIRST) // 16 + strip
+    out16 = (((head * (EXTENT // 16) + row16) * 4 + group // 2) * 64 + lane) * 4 + group % 2 * 2
+    word = tl.full((1024,), 0, tl.int32)
+    h = tl.full((1024,), 0, tl.int32)
+    for j in tl.static_range(4):
+        vs = tl.load(VS + page * VS_STRIDE + ((pos % 64) + j) * 4 + head, ok & ((pos + j) < capacity), 0.0)
+        value = ((v >> (8 * j)) & 255).to(tl.int8).to(tl.float32)
+        y = tl.div_rn(value * vs, step) - center
+        z = tl.maximum(-127.0, tl.minimum(127.0, tl.where((start & 128) != 0, -y, y)))
+        if MAGIC:
+            q = (z + 12582912.0).to(tl.int32, bitcast=True)
+        else:
+            q = _near_even(z)
+        word = word | ((q & 255) << (8 * j))
+        hbits = y.to(tl.float16).to(tl.uint16, bitcast=True).to(tl.int32)
+        if j % 2 == 0:
+            h = hbits
+        else:
+            if (start < 256) | (start >= FIRST):
+                tl.store(EdgeWords + out16 + j // 2, h | (hbits << 16))
+    tl.store(VoWords + (head * N + start) * 32 + dest, word)
 
 
 def pack(q, k, v, table, lengths, n, tail, meta, variant):
@@ -238,6 +324,34 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     kso = torch.empty((8 if k_fma == 2 else 4, n), dtype=torch.float32, device=device)
     vo = torch.empty_like(ko)
     edge = torch.empty((4, 8320 + tail, 128), dtype=torch.float16, device=device)
+    if variant >= 466:
+        index = variant - 466 if variant <= 477 else 3
+        vw = v.codes.view(torch.int32)
+        _pack_dwords[(n // 32, 4)](
+            k.codes,
+            vw,
+            k.scales,
+            v.scales,
+            table,
+            lengths,
+            meta,
+            ko,
+            kso,
+            vo.view(torch.int32),
+            edge.view(torch.int32),
+            bool(index & 1),
+            bool(index & 2),
+            n,
+            tail,
+            k.codes.shape[0],
+            k.codes.stride(0),
+            vw.stride(0),
+            k.scales.stride(0),
+            v.scales.stride(0),
+            num_warps=2 << (index // 4),
+            enable_fp_fusion=False,
+        )
+        return q.codes, q.scales, ko, kso, vo, edge, meta
     _pack[(n // 32, 4)](
         k.codes,
         v.codes,
@@ -252,6 +366,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
         edge,
         ((246 <= variant <= 258 and variant % 2 == 0) or (261 <= variant <= 271 and variant % 2 == 1)),
         k_fma,
+        372 <= variant <= 379 or 396 <= variant <= 493,
         n,
         tail,
         k.codes.shape[0],

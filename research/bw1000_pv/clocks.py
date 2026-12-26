@@ -1,5 +1,6 @@
 """Clock64 diagnostics. Never used to publish a latency or speedup."""
 
+import argparse
 import json
 from pathlib import Path
 
@@ -63,5 +64,8 @@ def run(f, native, plain, taps):
 
 if __name__ == "__main__":
     torch.set_num_threads(4)
-    data = run(Fixture(47, 32768, torch.float16, vendor=False), Native(), 242, [243, 244])
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base", type=int, default=242)
+    base = parser.parse_args().base
+    data = run(Fixture(47, 32768, torch.float16, vendor=False), Native(), base, [base + 1, base + 2])
     Path("clocks.json").write_text(json.dumps(data, indent=2) + "\n")
