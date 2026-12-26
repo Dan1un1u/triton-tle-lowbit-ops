@@ -1,2 +1,12 @@
 *.sh text eol=lf
 *.py text eol=lf
+
+# Preserve exact bytes of archived mixed-EOL captures on fresh clones.
+backends/ascend_910c/experiments/rmsnorm_w4full_20261201.kiwnO0/bench_full_chain.py -text !eol
+backends/ascend_910c/experiments/rmsnorm_w4full_20261201.kiwnO0/split_front.py -text !eol
+backends/ascend_910c/experiments/rmsnorm_w4stages_20261201.Gwsr78/bench_full_chain.py -text !eol
+backends/ascend_910c/experiments/rmsnorm_w4stages_20261201.Gwsr78/bench_stages.py -text !eol
+backends/ascend_910c/experiments/rmsnorm_w4stages_20261201.Gwsr78/split_front.py -text !eol
+backends/ascend_910c/experiments/rmsnorm_w4stages_20261201.Gwsr78/stage_device.py -text !eol
+backends/ascend_910c/replay/tle-grouped-gemm-live-route-v2-input/bench_grouped_routes.py -text !eol
+backends/ascend_910c/replay/tle-grouped-gemm-live-route-v2-input/probe_tle_grouped_gemm.py -text !eol

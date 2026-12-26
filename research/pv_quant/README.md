@@ -1,6 +1,8 @@
 # 天垓 150 的 Prefill PV 量化实验
 
-最新结果及复跑步骤见 [敏感层扩窗实验](WINDOWS.md)。当前研究候选为 `full_select`。在同板 32K 对照中，整请求比冻结 W8A8 快约 406 ms，相对官方 BF16 达到 1.525×。误差改善指相同 Q/K/V 下的长块 Attention 输出，任务得分另列。冻结交接分支和默认派发未改。
+**当前版本为 `full_block127`。** 阅读[天垓负责人手册](../../docs/tiangai150-owner-quickstart.md)、[384 题同板对照](STAGE_32K.md)及[动态 KV 与中心化](BLOCK_V.md)。封存复跑与开发分别使用 `bash research/pv_quant/stage_run.sh reproduce` 和 `develop`。
+
+下文及 [full_select 实验](WINDOWS.md) 保留旧路线，旧版实验名称不代表当前开发基线。
 
 [第一阶段实验](ONLINE_PV.md) 介绍保护页、INT8 内页、预取和归一化。[replay_online.sh](replay_online.sh) 从冻结代码导出独立副本进行验证。
 

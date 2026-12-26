@@ -61,13 +61,5 @@
 
 - 天垓主机目录为 `/data1/flagos-qwen3-tiangai150/reports/teval26a`，同级 `teval26a-{分组}-{bf16,native,block}/requests.json` 为逐次结果。临时运行容器均已释放。
 - [逐题核验](stage_audit.py) 对照服务端运行日志和每题图计数。[统计](stage_summary.py) 从逐题记录生成 [汇总数据](stage_results.json)。题目抽样固定种子 261226。统计过程不导出权重、题目文本或模型回答。
-- 复跑使用新目录，在其中放置本目录的 Python、Shell 文件及昇腾的 fresh1/inputs 下 manifest.json 和 block00、01、08、09、10 的 JSON。stage_eval.py 会检查清单、tokenizer、每条输入。运行前检查板卡空闲。复用原机的两份镜像、权重和 vLLM overlay。以下默认分组与板号一一对应，复跑需确保选择空闲板。每个分组的三套配置始终在同一张板上。
-
-```bash
-# 在 reports 下新建的独立运行目录执行，分组 i 为 0 到 5
-bash stage_run.sh "$i" "$i" >"shard$i.log" 2>&1
-# 六组全部完成后
-python3 -B stage_audit.py . > paired.json
-# 有 NumPy 的环境
-python3 -B stage_summary.py paired.json > stage_results.json
-```
+- 用[负责人手册](../../docs/tiangai150-owner-quickstart.md)执行快速验证或重跑 384 题。原始脚本留在 `fe3b231`。本目录的新版入口分开选板与选题，保留相同任务和运行口径。
+- 离线重算直接在本目录执行 `python3 -B stage_summary.py stage_pairs.json`，使用有 NumPy 的环境。逐题文件仅含摘要、评分和计时。原始实验分组恰与板号相同，复跑以 shard 字段分组，board 记录实际物理板。

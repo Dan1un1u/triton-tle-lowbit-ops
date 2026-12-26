@@ -1,6 +1,8 @@
 # Triton-TLE 低比特算子
 
-**天垓 150 交接分支**　[负责人上手与 Attention 开发闭环](docs/tiangai150-owner-quickstart.md)。请从当前分支最新提交建个人分支。历史标签仅用于复现冻结结果。
+**天垓 150 · full_block127**　[从这里上手](docs/tiangai150-owner-quickstart.md) · [384 题同板评测](research/pv_quant/STAGE_32K.md) · [量化合同](research/pv_quant/BLOCK_V.md)
+
+当前开发基线为 Qwen3-30B-A3B-Instruct-2507 W8A8 混合 PV。32K 输入、128 输出下整请求均值 5.537 秒，相对 BF16 为 1.628×。请用 `research/pv_quant/stage_run.sh` 的 `reproduce` 与 `develop`。旧版 `replay-32k.sh pair` 和默认 `frozen` 均指向早期浮点 PV。
 
 ## 其他平台的历史资料（910C）
 
