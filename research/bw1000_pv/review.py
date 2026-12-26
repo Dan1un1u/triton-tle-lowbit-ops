@@ -242,7 +242,22 @@ def triad1119():
     return dict(paired_natural=answer["pairs"]["1119_vs_1099"]["wall_s"], matches=answer["matches"])
 
 
+def trajectory1099():
+    import locate
+    import outcomes
+    import terms_check
+
+    data = locate.archived()
+    payload = get("terms-1099")
+    scripts("terms", payload["probe"], "0501bcedcf94ff36d889313258cb1fc5884ab4d4")
+    cross(terms_check.analyze(payload, data), get("terms-1099-summary"))
+    groups = outcomes.analyze(data, get("natural-1099-pairs"))
+    cross(groups, get("outcomes-1099"))
+    return dict(peak_sites=sum(len(t["checked"]) for t in payload["samples"]), n=groups["total"])
+
+
 CHECKS = {
+    "trajectory1099": trajectory1099,
     "triad1119": triad1119,
     "owner1119": owner1119,
     "original": original,
