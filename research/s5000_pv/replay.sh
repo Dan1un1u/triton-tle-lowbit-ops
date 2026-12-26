@@ -222,6 +222,33 @@ center-range)
     single headroom.py "/work/kernels/$e" "/work/kernels/$g" /work/hr29.json
     bash "$p/cpu.sh" reference.py /work/hr29.tensors "$e" --layer 23 --v-factor 16
     ;;
+adaptive-op)
+    [[ ${PV_REV:-26} == 26 ]] || exit 2
+    projected
+    single adaptive_op.py "/work/kernels/$e" "/work/kernels/$g" /work/proofa30
+    bash "$p/cpu.sh" reference.py /work/proofa30 "$e" --layer 0 --zero-center
+    python3 -B "$p/adaptive_analysis.py" proof --folder "$w"
+    ;;
+eval-flex-*|flex-probe|safe-probe|eval-safe-*)
+    [[ ${PV_REV:-26} == 26 ]] || exit 2
+    candidate
+    mask=(45)
+    if [[ "$1" == *safe-* ]]; then mask=(4 14 45); fi
+    args=(--adaptive --protect "${mask[@]}")
+    case "$1" in
+        eval-flex-audit|eval-safe-audit) args+=(--layer-audit --warmup 1 --count 384) ;;
+        flex-probe|safe-probe) args+=(--trajectory-only --scan --dev-scan 12 --warmup 1 --count 1) ;;
+        eval-flex-full|eval-safe-full) args+=(--warmup 3 --count 384) ;;
+        eval-flex-pair) args+=(--warmup 3 --count 128 --paired-protect "${protect[@]}" 45) ;;
+        eval-safe-a|eval-safe-b)
+            first=0
+            if [[ "$1" == eval-safe-b ]]; then first=192; fi
+            args+=(--warmup 3 --first "$first" --count 192 --paired-protect "${protect[@]}" 45)
+            ;;
+        *) echo "Unknown step $1" >&2; exit 2 ;;
+    esac
+    model w8a8 "$1" "${args[@]}"
+    ;;
 eval-range)
     [[ ${PV_REV:-26} == 26 ]] || exit 2
     candidate
@@ -286,6 +313,6 @@ stats)
         --pv "$d-pv/requests.jsonl" --out "$w/stage.json"
     ;;
 *)
-    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | study-guarded | projected | reference-post | capture-suite | reference-suite | ranges | routes | ir | orders | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | center-op | center-range | eval-range | eval-sensitive | eval-center | eval-v-pair | eval-eight | eval-common | eval-layers | eval-pair | eval-pv | stats | formats-{build,ir,op,post,seal,fp8,int8}'
+    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | study-guarded | projected | reference-post | capture-suite | reference-suite | ranges | routes | ir | orders | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | center-op | center-range | adaptive-op | eval-{flex,safe}-{audit,full} | {flex,safe}-probe | eval-flex-pair | eval-safe-{a,b} | eval-range | eval-sensitive | eval-center | eval-v-pair | eval-eight | eval-common | eval-layers | eval-pair | eval-pv | stats | formats-{build,ir,op,post,seal,fp8,int8}'
     exit 2
 esac

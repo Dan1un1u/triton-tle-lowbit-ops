@@ -18,7 +18,7 @@ from .cases import cases, grade
 
 
 class NaturalWorker(frozen.GraphReplayWorker):
-    def setup_natural_s5000(self,common=False,center_study=False,range_study=False,range_pair=False):
+    def setup_natural_s5000(self,common=False,center_study=False,range_study=False,range_pair=False,adaptive=False):
         info = self.install_replay_audit([0]*128)
         # Keep the handoff graph instrumentation and explicitly restore vLLM's sampler.
         self.model_runner._sample = self.fixed_decode.original
@@ -34,6 +34,10 @@ class NaturalWorker(frozen.GraphReplayWorker):
                 self.binding = Binding()
                 if range_pair:
                     self.binding.range_layers=(23,)
+                if adaptive:
+                    from .v_policy import WIDE
+                    self.binding.range_layers=WIDE
+                    self.binding.adaptive=True
             info["pv"] = self.binding.cfg
         return info
 
@@ -109,6 +113,7 @@ def main():
     p.add_argument("--paired",action="store_true",help="ABBA on repeated natural-generation prompts")
     p.add_argument("--three-way",action="store_true",help="Rotate frozen, matched FP16 and mixed-precision arms")
     p.add_argument("--matched-only",action="store_true",help="Isolate the FP16 schedule on the full set without enabling FP8 PV")
+    p.add_argument("--adaptive",action="store_true",help="Layer-dependent FP8 V centering and headroom")
     p.add_argument("--range-pair",action="store_true",help="Layer 23 only, x16 V step versus FP16 protection")
     p.add_argument("--range-study",action="store_true",help="Replay FP8 V power-of-two range extensions")
     p.add_argument("--center-study",action="store_true",help="Untimed same-input FP8 V calibration ablations")
@@ -130,6 +135,14 @@ def main():
     if args.three_way:
         assert args.paired and Path("/guard-proof.json").is_file()
         assert (args.count-int(args.scan))%6==0
+    if args.adaptive:
+        from .v_policy import BASE
+        assert TESTED and Path("/guard-proof.json").is_file()
+        assert not (args.common_layers or args.center_study or args.range_study or args.range_pair or
+                    args.paired or args.matched_only or args.three_way)
+        assert 45 in args.protect and set(args.protect)<set(BASE)
+        assert not args.paired_protect or tuple(args.paired_protect)==BASE
+        assert not args.layer_audit or not args.paired_protect
     if args.range_study:
         assert args.common_layers and not args.center_study
         assert args.protect==[i for i in range(48) if i not in (0,4,14,22,23,24,25,45)]
@@ -142,7 +155,7 @@ def main():
         assert TESTED and args.protect and Path("/guard-proof.json").is_file()
         args.layer_audit=True
     if args.layer_audit:
-        assert (args.paired_protect or args.common_layers) and args.first==0 and args.count==384
+        assert (args.paired_protect or args.common_layers or args.adaptive) and args.first==0 and args.count==384
     if args.range_pair:
         assert args.paired_protect==[0,4,14,22,23,24,25,45]
         assert args.protect==[0,4,14,22,24,25,45] and not args.layer_audit
@@ -170,13 +183,22 @@ def main():
         if args.layer_audit:
             from .layer_audit import select_indices
             subset=select_indices([item[0] for item in rows])
+            if args.adaptive:
+                # Reserve a second, disjoint stratified group from each shard.
+                idx=set(subset)
+                remaining=[r[0] for i,r in enumerate(rows) if i not in idx]
+                assert len(remaining)==336
+                subset=sorted(i for s in range(6) for d,n in (("hotpot",4),("squad",2),("lookup",2))
+                              for i in [x for x in range(64*s,64*s+64) if x not in idx and rows[x][0]==d][:n])
+                assert len(set(subset))==48 and not idx.intersection(subset)
             rows=[rows[i] for i in subset]
     probes=[]
     if args.dev_scan:
         from transformers import AutoTokenizer
         from .lookup import example
         probe_tok=AutoTokenizer.from_pretrained("/models/float",local_files_only=True)
-        probes=[example(probe_tok, i)[0] for i in range(224,224+args.dev_scan)]
+        start=248 if args.adaptive else 224
+        probes=[example(probe_tok, i)[0] for i in range(start,start+args.dev_scan)]
     options = dict(model=str(args.model), tokenizer=str(args.tokenizer), tensor_parallel_size=1,
                    dtype="bfloat16", enforce_eager=False, max_model_len=32896,
                    max_num_batched_tokens=8192, max_num_seqs=1, block_size=64,
@@ -190,7 +212,7 @@ def main():
     config = engine.llm_engine.vllm_config
     assert config.compilation_config.cudagraph_mode.name == "FULL_DECODE_ONLY"
     assert config.scheduler_config.async_scheduling and config.cache_config.num_gpu_blocks == 515
-    dispatch, = engine.collective_rpc("setup_natural_s5000", timeout=60,args=(args.common_layers,args.center_study,args.range_study,args.range_pair))
+    dispatch, = engine.collective_rpc("setup_natural_s5000", timeout=60,args=(args.common_layers,args.center_study,args.range_study,args.range_pair,args.adaptive))
     if args.arm == "bf16":
         assert dispatch["attention_impls"].get("FlashAttentionImpl") == 48
     else:
@@ -209,6 +231,8 @@ def main():
             head["range_study"]=True
     if args.range_pair:
         head["range_pair"]=True
+    if args.adaptive:
+        head["adaptive"]=True
     if args.matched_only:
         head["matched_only"] = True
     print("FLAGOS_S5000_DISPATCH", json.dumps(head), flush=True)

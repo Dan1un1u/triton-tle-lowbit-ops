@@ -55,6 +55,7 @@ class Binding:
         self.protect = frozenset(protect)
         self.centers = {}
         self.range_calls={}
+        self.zero_calls={}
         self.used = {}
         self.pointers = {}
         self.scan_data = {}
@@ -103,8 +104,13 @@ class Binding:
             from .headroom import Scaled
             impl=Scaled
             self.range_calls.setdefault(ctx,[]).append(pos)
+        wide=impl is not Workspace
+        if getattr(self,"adaptive",False) and pos==0:
+            from .v_policy import ZeroCenter
+            impl=ZeroCenter
+            self.zero_calls.setdefault(ctx,[]).append(pos)
         ws = impl(args,self.history,self.tail,self.name,self.cfg["block"],self.cfg["cols"])
-        if impl is not Workspace:
+        if wide:
             ws.factor=16
         assert ws.parts is self.libs
         if ctx==16384:
@@ -159,6 +165,9 @@ class Binding:
             expected=sorted(set(self.range_layers)-self.protect)
             assert self.range_calls==({ctx:expected for ctx in (16384,24576,32768)} if expected else {})
             result['v_range16']=self.range_calls
+        if getattr(self,"adaptive",False):
+            assert self.zero_calls==({} if 0 in self.protect else {ctx:[0] for ctx in (16384,24576,32768)})
+            result["zero_center"]=self.zero_calls
         if self.record:
             assert len(self.samples)==4*len(self.record)
             result["samples"]=self.samples
