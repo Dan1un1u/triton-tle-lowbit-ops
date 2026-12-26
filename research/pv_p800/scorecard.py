@@ -114,7 +114,9 @@ def report(folder):
     table(out,["配置","槽位","冻结主核","候选主核","冻结含收尾","候选含收尾","冻结重算块","候选重算块","同合同 L2"],rows)
     out.extend(["## 输出误差与整数覆盖","",
         "两份生产快照取槽 144 与 191。另在固定输入的 4 × 48 层完整输出上用同尺度、同编码、同保护和同舍入"
-        "的 PyTorch 复算实现误差。整数占比使用该次捕获中两个长段的有效因果 QK 对数作分母。"
+        "的 PyTorch 复算实现误差。整数覆盖按保护和重算后仍保留整数 PV 的有效因果配对数计算。"
+        "长段仅含 24K、32K，整次 Prefill 另计 8K 和 16K。分母包含 48 层和 32 个查询头。"
+        "这些比例描述有效配对，不是运行时间占比，也不含 Decode。"
         "另一路影子实验在候选运行时对相同输入加算纯浮点 PV，逐题、逐层测量算法误差，共 384 × 96 份，"
         "不将这些复算计入速度。最大值按单层完整输出统计，分头偏差单列在证据中。"])
     stack=read(folder/"full_layers.json")
@@ -123,8 +125,11 @@ def report(folder):
         if name in CONTROL or name.endswith("0"):
             continue
         x=stack[name]
-        fraction=sum(g["surviving_pairs"] for g in x["requested_payload"].values()) / sum(
-                   g["visible_pairs"] for g in x["requested_payload"].values())
+        n_pairs=sum(g["surviving_pairs"] for g in x["requested_payload"].values())
+        visible=sum(g["visible_pairs"] for g in x["requested_payload"].values())
+        all_pairs=48 * 32 * (32768 * 32769 // 2)
+        assert 0 <= n_pairs <= visible == all_pairs - 48 * 32 * (16384 * 16385 // 2)
+        fraction=n_pairs / visible
         max_impl=max(g["max_impl"] for g in x["totals"].values())
         db=read(folder/f"shadow-{name}.json")
         y=db["all"]
@@ -132,9 +137,9 @@ def report(folder):
         assert all(t["verified_full_writes"] for t in slots.values())
         err=lambda v:f"{v:.5%}"
         rows.append([labels[name],err(slots["144"]["pytorch"]["l2"]),err(slots["191"]["pytorch"]["l2"]),
-                     err(max_impl),f"{fraction:.2%}",err(y["pooled_l2"]),err(y["max_l2"]),
+                     err(max_impl),f"{fraction:.2%}",f"{n_pairs/all_pairs:.2%}",err(y["pooled_l2"]),err(y["max_l2"]),
                      y["over_budget"],db["identical_output_digests"]])
-    table(out,["配置","144 实现","191 实现","192 份最差实现","整数覆盖","PV 合并","PV 最差","PV ≥1% 份数",
+    table(out,["配置","144 实现","191 实现","192 份最差实现","长段整数覆盖","整次 Prefill 覆盖","PV 合并","PV 最差","PV ≥1% 份数",
              "影子与计时输出相同 /384"],rows)
     out.extend(["尾缀 `0` 表示零整数区间的控制。未计时的影子和三题全层抽检在独立开发卡进行。"
        "按相同 K640 二进制、配置和题目输入配对，计时轨迹与精度捕获各自用独立的引擎。输出摘要相同的数量只反映两次完整生成的一致程度。"
