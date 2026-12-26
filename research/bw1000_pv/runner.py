@@ -84,6 +84,7 @@ def launch():
             "occupancy",
             "equivalence",
             "windows",
+            "rescue",
             "ablate",
             "copy",
             "compile",
@@ -167,7 +168,7 @@ def launch():
     if a.inputs:
         extra += ["-v", str(a.inputs.resolve(strict=True)) + ":/cases:ro"]
     if a.first_inputs:
-        assert a.action == "op" and a.inputs
+        assert a.action in ("op", "rescue") and a.inputs
         extra += ["-v", str(a.first_inputs.resolve(strict=True)) + ":/first:ro"]
     if a.action in ("capture", "capturepv"):
         assert a.capture_to
@@ -212,6 +213,7 @@ def launch():
         "equivalence": ["equivalence", "custom", "/work/equivalence.py"],
         "causal": ["causal", "custom", "/work/causal.py"],
         "windows": ["windows", "custom", "/work/windows.py"],
+        "rescue": ["rescue", "custom", "/work/rescue_proof.py"],
         "ablate": ["ablate", "custom", "/work/ablate.py"],
         "copy": ["copy", "custom", "/work/copy_check.py"],
         "pmc": ["pmc", "custom", "/work/pmc.py"],
@@ -244,6 +246,7 @@ def launch():
         "occupancy",
         "equivalence",
         "windows",
+        "rescue",
         "model",
         "stage",
         "capturepv",
@@ -262,6 +265,7 @@ def launch():
                 "occupancy",
                 "equivalence",
                 "windows",
+                "rescue",
             )
             else a.verified
         )
@@ -281,6 +285,7 @@ def launch():
             "occupancy",
             "equivalence",
             "windows",
+            "rescue",
         ):
             assert sha(lib) == run["binary"]
         else:

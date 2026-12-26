@@ -156,6 +156,8 @@ def token_rescue(variant):
 
 
 def range_factor(variant, n):
+    if n == 8192 and 1044 <= variant <= 1062:
+        return 1.25
     # On the first chunk only, reserve headroom for previously unseen V.
     if n == 8192 and 1010 <= variant <= 1017:
         return (1.25, 1.5, 2.0, 1.25)[(variant - 1010) % 4]
@@ -163,7 +165,7 @@ def range_factor(variant, n):
 
 
 def shift_limits(variant, n=32768):
-    if n == 8192 and 1010 <= variant <= 1017:
+    if n == 8192 and (1010 <= variant <= 1017 or 1044 <= variant <= 1062):
         return (4, 190.5) if variant in (1013, 1017) else (16, 254.0)
     if n == 8192 and 1002 <= variant <= 1009:
         return ((64, 381.0), (16, 254.0), (4, 190.5), (1, 127.5))[(variant - 1002) % 4]

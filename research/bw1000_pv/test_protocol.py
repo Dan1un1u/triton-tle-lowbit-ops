@@ -182,7 +182,7 @@ class Protocol(unittest.TestCase):
         exec(compile(tree, "<feature selectors>", "exec"), env)
         current = tuple(env[n](928) for n in names)
         self.assertEqual(current, ((4, 2, 128), True, 2, 128, True, True, 3, True, 2, 1, (64, 381.0), 127))
-        for variant in (930, 932, 933, 934, 935, *range(950, 996), *range(1002, 1044)):
+        for variant in (930, 932, 933, 934, 935, *range(950, 996), *range(1002, 1063)):
             self.assertEqual(current, tuple(env[n](variant) for n in names))
         self.assertEqual(env["shift_limits"](1003, 8192), (16, 254.0))
         self.assertEqual(env["shift_limits"](1009, 8192), (1, 127.5))
@@ -196,6 +196,22 @@ class Protocol(unittest.TestCase):
                 self.assertEqual(env["range_factor"](v, n), 1.0)
         self.assertFalse(env["aligned_v"](929))
         self.assertEqual(env["exp_mode"](931), 0)
+
+    def test_head_stripes(self):
+        expected = {(h, x) for x in range(512) for h in range(4)}
+        for i in range(19):
+            halves = 2 if i >= 10 else 1
+            width = 1 << (i % 10)
+            mapped = [
+                (y & 3, j if y & 4 else 511 - j)
+                for z in range(512 // (halves * width))
+                for y in range(halves * 4)
+                for x in range(width)
+                for j in [z * width + x]
+            ]
+            self.assertEqual(len(mapped), 2048)
+            self.assertEqual(set(mapped), expected)
+            self.assertEqual(FRONT[1044 + i], 2048)
 
     def test_first_requires_visible_history(self):
         self.assertEqual(first_layers(934), set(range(48)))

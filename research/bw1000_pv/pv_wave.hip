@@ -1005,13 +1005,20 @@ __device__ __forceinline__ void consume(
     return;
 }
 
-template<int W,int X,int T,int Options,int Measure=0,int Tune=0,int Path=0,int Lead=0,int Pickup=0>
+template<int W,int X,int T,int Options,int Measure=0,int Tune=0,int Path=0,int Lead=0,int Pickup=0,bool Stripe=false>
 __global__ __launch_bounds__(W*64) void block127(Args a) {
     constexpr int Mode=Options&7;
     constexpr int threads=W*64, R=W*X*16, words=T*16;
     static_assert((words/2)%threads==0);
     const int tid=threadIdx.x, wave=tid/64, lane=tid%64, group=lane/16;
-    const int head=blockIdx.y, first=(gridDim.x-1-blockIdx.x)*R;
+    // Optional head stripes change only launch geometry.  gridDim.y=8
+    // mirrors a second stripe from the shorter half, four KV heads at a time.
+    // All 19 layouts for the same Lead use one code object and one symbol.
+    constexpr int groups=65536/R;
+    static_assert(!Stripe || (W==4 && X==2 && !Measure));
+    const int head=Stripe?(blockIdx.y&3):blockIdx.y;
+    const int index=Stripe?blockIdx.z*gridDim.x+blockIdx.x:blockIdx.x;
+    const int first=Stripe?((blockIdx.y&4)?index:groups-1-index)*R:(gridDim.x-1-blockIdx.x)*R;
     const int row=first+wave*(X*16)+lane%16;
     const int flag=head*4096+first/16+wave*X;
     // A pathological transition in V can overflow the protected FP16
@@ -1338,6 +1345,17 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
+// One symbol per regime. Width controls how many CTAs process the same KV head consecutively.
+template<int Lead>
+inline void stripe(Args a,hipStream_t stream,int id) {
+    const unsigned halves=id>=10?2:1;
+    const unsigned width=id>=10?(1u<<(id-10)):(1u<<id);
+    constexpr int memory=Lead?Path:Handoff;
+    constexpr int slots=Lead?0:100;
+    block127<4,2,128,Options,0,Tune,memory,Lead,slots,true>
+        <<<dim3(width,4*halves,512/(width*halves)),256,16384,stream>>>(a);
+    return;
+}
 // Isolate live K and K-scale ranges from the math and dynamic LDS
 // budget. Always pair the K producer with the last V consumer barrier.
 template<int Source,int KPhase,int KLook>
@@ -1376,11 +1394,18 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1062)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
     bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale,cycles};
+    #if PV_FAMILY == 0 || PV_FAMILY == 76
+    if(variant>=1044 && variant<=1062) {
+        if(n==8192) bwpv::transfer::stripe<2048>(a,stream,variant-1044);
+        else bwpv::transfer::stripe<0>(a,stream,variant-1044);
+        return hipGetLastError();
+    }
+    #endif
     #if PV_FAMILY==67
     if(variant>=936 && variant<950 && n==32768) {
         bwpv::block127<4,2,128,bwpv::transfer::Options,0,bwpv::transfer::Tune,bwpv::transfer::Path>
@@ -1436,7 +1461,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1042: bwpv::transfer::launch<false,false,0,true,5,7140>(a,stream); break;
         case 1043: bwpv::transfer::launch<false,false,0,true,5,8164>(a,stream); break;
     #endif
-    #if PV_FAMILY == 0 || PV_FAMILY == 74
+    #if PV_FAMILY == 0 || PV_FAMILY == 74 || PV_FAMILY == 76
         case 1010: case 1011: case 1012: case 1013:
         case 1014: case 1015: case 1016: case 1017:
             if(n!=8192) bwpv::transfer::launch<false,false,0,true,5,100>(a,stream);

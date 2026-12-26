@@ -15,6 +15,7 @@ FRONT = {
     **dict.fromkeys(range(1006, 1010), 2048),
     **dict.fromkeys(range(1010, 1014), 1024),
     **dict.fromkeys(range(1014, 1018), 2048),
+    **dict.fromkeys(range(1044, 1063), 2048),
 }
 FRONT_EXCLUSIONS = {}
 

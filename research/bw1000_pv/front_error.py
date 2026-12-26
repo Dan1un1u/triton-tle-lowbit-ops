@@ -17,7 +17,7 @@ from survey import score_block
 
 
 @torch.no_grad()
-def decompose(layer, lead):
+def decompose(layer, lead, headroom=1.0, guard=64):
     raw = request(layer, 8192, torch.bfloat16)
     q, qs = encode(raw[0])
     k, ks = encode(raw[1])
@@ -27,7 +27,7 @@ def decompose(layer, lead):
     past = vf[:, 256:lead]
     mean = past.mean(1, keepdim=True)
     bound = torch.maximum(past.abs().amax(1, keepdim=True), (past - mean).abs().amax(1, keepdim=True))
-    step = bound.clamp_min(1.0e-5) * (1.0 / 127.0)
+    step = (bound * headroom).clamp_min(1.0e-5) * (1.0 / 127.0)
     center = (mean / step).round()
     a = vf / step - center
     clipped = a.clamp(-127, 127)
@@ -57,7 +57,7 @@ def decompose(layer, lead):
         w = torch.exp2(logits - 16.0)
         if start >= lead:
             w[:, :, 256 : stop - 256] = fast_weight(logits[:, :, 256 : stop - 256], 2)
-            for h, cut in enumerate(stats["64"]):
+            for h, cut in enumerate(stats[str(guard)]):
                 if cut is not None and cut // 128 * 128 < stop - 256:
                     span = slice(cut // 128 * 128, stop - 256)
                     w[h, :, span] = torch.exp2(logits[h, :, span] - 16.0)
@@ -72,7 +72,7 @@ def decompose(layer, lead):
             continue
         mid = slice(256, stop - 256)
         inside = w[:, :, mid].contiguous()
-        for h, cut in enumerate(stats["64"]):
+        for h, cut in enumerate(stats[str(guard)]):
             if cut is not None:
                 inside[h, :, cut // 128 * 128 - 256 :] = 0.0
         grouped = inside.view(4, 1024, -1, 128)
@@ -105,6 +105,8 @@ def decompose(layer, lead):
     return dict(
         layer=layer,
         lead=lead,
+        headroom=headroom,
+        guard=guard,
         elements=count,
         incremental_l2=result,
         per_kv_head=by_head,
@@ -122,13 +124,17 @@ if __name__ == "__main__":
     parser.add_argument(
         "--lead", type=int, nargs="+", choices=(512, 1024, 2048, 4096), default=[1024, 2048]
     )
+    parser.add_argument("--headroom", type=float, nargs="+", default=[1.0])
+    parser.add_argument("--guard", type=int, nargs="+", choices=[1, 4, 16, 64], default=[64])
     args = parser.parse_args()
     result = []
     for layer in args.layers:
         for lead in args.lead:
-            item = decompose(layer, lead)
-            print(layer, lead, item["incremental_l2"], flush=True)
-            result.append(item)
+            for room in args.headroom:
+                for guard in args.guard:
+                    item = decompose(layer, lead, room, guard)
+                    print(layer, lead, room, guard, item["incremental_l2"], flush=True)
+                    result.append(item)
     Path("front-error.json").write_text(
         json.dumps(dict(keys=8192, tests=result), indent=2, allow_nan=False) + "\n"
     )
