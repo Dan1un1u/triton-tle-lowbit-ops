@@ -89,9 +89,13 @@ def main():
     p.add_argument("--paired",action="store_true",help="ABBA on repeated natural-generation prompts")
     p.add_argument("--scan",action="store_true",help="untimed full-layer numerical check, retaining frozen hidden states")
     p.add_argument("--protect",type=int,nargs="*",default=[])
+    p.add_argument("--dev-scan",type=int,default=0,help="Extra held-out calibration requests, after timed pairs")
+    p.add_argument("--after-trace",action="store_true",help="One separate profiled request after the timed ones")
     args = p.parse_args()
-    assert not (args.paired or args.scan or args.protect) or (args.trajectory_only and TESTED) or (
-        TESTED and args.protect and not args.scan and not args.paired)
+    if args.paired or args.scan or args.dev_scan or args.after_trace:
+        assert args.trajectory_only and TESTED and 0<=args.dev_scan<=24
+    if args.protect:
+        assert TESTED
     assert all(0<=x<48 for x in args.protect)
     assert frozen.official_image and args.warmup > 0
     assert (args.arm == "portable") == (frozen.shared_runtime is not None)
@@ -105,6 +109,12 @@ def main():
         rows = [["trajectory", ids]] * args.count
     else:
         tok, rows = cases(Path("/tasks"), args.first, args.count)
+    probes=[]
+    if args.dev_scan:
+        from transformers import AutoTokenizer
+        from .lookup import example
+        probe_tok=AutoTokenizer.from_pretrained("/models/float",local_files_only=True)
+        probes=[example(probe_tok, i)[0] for i in range(224,224+args.dev_scan)]
     options = dict(model=str(args.model), tokenizer=str(args.tokenizer), tensor_parallel_size=1,
                    dtype="bfloat16", enforce_eager=False, max_model_len=32896,
                    max_num_batched_tokens=8192, max_num_seqs=1, block_size=64,
@@ -164,6 +174,28 @@ def main():
                           output_hash=token_hash(gen), worker=audit, **score)
             write(sample)
             print("sample", idx, mode, pf, de, wall, flush=True)
+        if probes:
+            with (args.output.parent/"scan.jsonl").open("x") as log:
+                for seq in probes:
+                    engine.collective_rpc("begin_natural_s5000",timeout=60,args=("compare",args.protect))
+                    response,=engine.generate([{"prompt_token_ids":seq}], sampler,use_tqdm=False)
+                    audit,=engine.collective_rpc("end_natural_s5000",timeout=60)
+                    check(audit,args.arm)
+                    assert response.finished and not response.num_cached_tokens
+                    assert len(response.outputs[0].token_ids)==128
+                    row=dict(input_hash=token_hash(seq),pv=audit["pv"])
+                    print(json.dumps(row,allow_nan=False),file=log,flush=True)
+                    print("scan",row["input_hash"][:12],flush=True)
+        if args.after_trace:
+            dest=str(args.output.parent/"pv-trace.json")
+            engine.collective_rpc("begin_natural_s5000",timeout=60,args=("candidate",args.protect))
+            engine.collective_rpc("start_request_trace",timeout=60)
+            response,=engine.generate([{"prompt_token_ids":ids}],sampler,use_tqdm=False)
+            audit,=engine.collective_rpc("end_natural_s5000",timeout=60)
+            engine.collective_rpc("export_request_trace",timeout=180,args=(dest,))
+            check(audit,args.arm)
+            assert response.finished and not response.num_cached_tokens and len(response.outputs[0].token_ids)==128
+            (args.output.parent/"trace-audit.json").write_text(json.dumps(audit,indent=2,allow_nan=False))
         write(dict(completed=True, count=len(rows)))
         print("FLAGOS_S5000_RESULT", len(rows), flush=True)
 

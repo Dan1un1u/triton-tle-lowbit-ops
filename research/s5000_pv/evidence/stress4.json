@@ -1,0 +1,50 @@
+{
+  "gpu": "7",
+  "variant": "e4-burst-eanchor-vendor-wide-epi-g1x0",
+  "sha256": [
+    "b4f9db14b5229aa0a986bb214d53b947bacbb81c62dc18918a36356c2b919bf5",
+    "053ae042a275b83265678dfcde20cf759e9007136c0c32e08b46d405e6b52437"
+  ],
+  "results": [
+    {
+      "layer": 23,
+      "context": 16384,
+      "count": 512,
+      "guards": 16,
+      "paired_equal": true,
+      "hash": "790d945c31a5caa3140d0b7b1ac8615fd164cefc798fa224d43cfbab2d307c54"
+    },
+    {
+      "layer": 23,
+      "context": 24576,
+      "count": 512,
+      "guards": 16,
+      "paired_equal": true,
+      "hash": "96742f72b8df658629dae015edace76c58fd8e59603df2d0dc7a51fd91d553dc"
+    },
+    {
+      "layer": 23,
+      "context": 32768,
+      "count": 512,
+      "guards": 16,
+      "paired_equal": true,
+      "hash": "515b77137a3d44af42c5ee4b4838ca7a91bbeeb3b6937bd71a2687f19e363f86"
+    },
+    {
+      "layer": 0,
+      "context": 32768,
+      "count": 512,
+      "guards": 16,
+      "paired_equal": true,
+      "hash": "a3cffd247fbc6e7be07888a723f0cefc472caca143ea3d62b7611855cdab49d6"
+    },
+    {
+      "layer": 47,
+      "context": 32768,
+      "count": 512,
+      "guards": 16,
+      "paired_equal": true,
+      "hash": "e2049e2a4b238b9ca293873cb618b767744dc9a6692ae61091eb24831abd802b"
+    }
+  ]
+}

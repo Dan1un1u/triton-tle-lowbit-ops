@@ -1,5 +1,6 @@
 """Aggregate paired natural runs and the untimed multi-layer scan."""
 import argparse
+import gzip
 import json
 import math
 import statistics as stat
@@ -7,7 +8,7 @@ from pathlib import Path
 
 
 def read(path):
-    with path.open() as f:
+    with (gzip.open(path, "rt") if path.suffix==".gz" else path.open()) as f:
         header,*rows,end=map(json.loads,f)
     assert end["completed"] and len(rows)==end["count"]+header["warmup"]
     assert header["forced_tokens"]==0 and not header["profiler"]
@@ -26,7 +27,7 @@ def read(path):
             if s["mode"]!="frozen":
                 pv=w["pv"]
                 assert pv["hashes"]==[m["candidate.so"] for m in header["dispatch"]["pv"]["builds"]]
-                assert pv["active"]
+                assert pv["active"] and pv["protected"]==sorted(header["protected"])
                 expected=[i for i in range(48) if i not in set(pv["protected"])]
                 assert pv["used"]=={str(k*8192):expected for k in (2,3,4)}
                 assert pv["calibrations"]==len(expected)

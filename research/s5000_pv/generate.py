@@ -85,7 +85,10 @@ def generate(work, name):
     elif kind != "fp":
         raise ValueError(kind)
     for flag in flags:
-        if flag in ("sum","wide","relaxed"):
+        if flag in ("h160","h320"):
+            s = replace(s, "constexpr int shared_query_block = 480;",
+                        "constexpr int shared_query_block = "+flag[1:]+";")
+        elif flag in ("sum","wide","relaxed"):
             from adaptive import guarded
             s, sm = guarded(s,sm, flag)
         elif flag in ("direct","compact"):
@@ -98,6 +101,10 @@ def generate(work, name):
             s = replace(s, "    mute::gemm(tiled_mma_pv,", """    mutlass::arch::AsyncBarrier(probability_barrier).wait(phase);
     asm volatile("" ::: "memory");
     mute::gemm(tiled_mma_pv,""", 2)
+        elif flag == "page":
+            assert kind=="u8" and "anchor" in flags
+            from page_int8 import page_int8
+            s,sm = page_int8(s,sm)
         elif flag == "pack4":
             assert kind=="u8" and "anchor" in flags
             s = substitute(s, "        mutlass::Array<int8_t, FragmentSize> frag;", "        UniversalCopy<FragmentType>::copy(", """

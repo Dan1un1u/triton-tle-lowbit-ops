@@ -93,7 +93,13 @@ def patch_tail(folder, guard, restore):
 #define device_kernel causal_q96_pv_guard
 """ + u.read_text())
     s = ranges(h.read_text(), guard, True)
-    if restore=="epi":
+    if restore.startswith("epi") and restore!="epi":
+        shape, stages = {"epi1":(1,2), "epi5":(5,2), "epi51":(5,1), "epi2":(2,2)}[restore]
+        span = 160 if shape!=2 else 320
+        s = replace(s, "constexpr int shared_query_block = 480;",f"constexpr int shared_query_block = {span};")
+        source = u.read_text().replace("#define FLAGOS_SQUADS 3",f"#define FLAGOS_SQUADS {shape}")
+        u.write_text(source.replace("#define FLAGOS_KEY_STAGES 3",f"#define FLAGOS_KEY_STAGES {stages}"))
+    if restore.startswith("epi"):
         s = replace(s, "      return make_tuple(acc_pv, lse);", """
       auto coord = thr_mma_pv.partition_C(make_identity_tensor(take<0,2>(TileShapePDV{})));
       const float* bias = params.k_scale+params.page_count*params.scale_page_stride+kv_head*128;

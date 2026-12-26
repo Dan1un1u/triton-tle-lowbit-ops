@@ -44,6 +44,7 @@ def reference(h, name, heads=32):
     v = h["v"].float().reshape(ctx,4,128)*h["v_scale"].reshape(ctx,4,1)
     div = 256. if e4 else 127.
     epi="epi" in name.split("-")
+    per_page="page" in name.split("-")
     guard_power = next((v for key,v in {"sum":6, "wide":5, "relaxed":4}.items() if key in name.split("-")),None)
     for head in range(heads):
         kv = head//8
@@ -51,8 +52,9 @@ def reference(h, name, heads=32):
             c,d,vc=encode(v[:,kv],e4)
             vhalf=(((v[:,kv]-c)/d) if epi else v[:,kv]).half().float()
             kt=k[:,kv].contiguous().T
-        for base in range(0,8192,480):
-            stop = min(base+480,8192)
+        group = 160 if "h160" in name.split("-") else 320 if "h320" in name.split("-") else 480
+        for base in range(0,8192,group):
+            stop = min(base+group,8192)
             rows = slice(base,stop)
             last = ctx-8192+base
             h_end = last//64 - suffix
@@ -61,7 +63,7 @@ def reference(h, name, heads=32):
             # For the 128-term QK and 64-term integer PV products every integer
             # partial sum fits exactly in FP32. Rebased cumulative PV uses INT32.
             scores=(q[rows,head] @ kt[:,:active*64])*ks[:active*64,kv]
-            acc = torch.zeros((stop-base,128),dtype=torch.float32 if e4 else torch.int32)
+            acc = torch.zeros((stop-base,128),dtype=torch.float32 if (e4 or per_page) else torch.int32)
             den = torch.zeros_like(qstep)
             anchor = torch.full_like(den,-torch.inf)
             for page in range(prefix,h_end):
@@ -86,6 +88,13 @@ def reference(h, name, heads=32):
                 peak=s.amax(1,keepdim=True)
                 high=torch.where(peak>anchor,peak+margin/qstep,anchor)
                 mul=torch.exp2((anchor-high)*qstep)
+                if per_page:
+                    p=torch.exp2(torch.addcmul(math.log2(127.) - peak*qstep,s,qstep))
+                    w=torch.exp2((peak-high)*qstep)
+                    acc=acc*mul+(p.round().clamp(0,127)@vc[sl])*w
+                    den=den*mul+w*p.sum(1,keepdim=True)
+                    anchor=high
+                    continue
                 if e4:
                     p=torch.exp2(torch.addcmul(8. - high*qstep,s,qstep))
                     acc=acc*mul+f8(p)@vc[sl]

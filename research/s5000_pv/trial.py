@@ -75,6 +75,7 @@ def main():
     p.add_argument("--audit",action="store_true")
     p.add_argument("--stress",type=int,default=0)
     p.add_argument("--split",action="store_true")
+    p.add_argument("--tail-id",default="epi",choices=("epi","epi1","epi5","epi51","epi2"))
     p.add_argument("--save",type=Path)
     a=p.parse_args()
     data = read(a.context,a.layer)
@@ -92,11 +93,15 @@ def main():
         guard, = [f for f in name.split("-") if f.startswith("g") and "x" in f]
         direct = any(x in name.split("-") for x in ("direct","compact"))
         hist = a.directory/name
-        tail = a.directory/(("clean-" if direct else "epi-" if "epi" in name.split("-") else "tail-")+guard)
+        tail = a.directory/(("clean-" if direct else a.tail_id+"-" if "epi" in name.split("-") else "tail-")+guard)
+        if a.tail_id!="epi":
+            assert ("h320" if a.tail_id=="epi2" else "h160") in name.split("-")
         original_tail = direct and guard=="g0x0"
         builds = [check_build(hist), {"candidate.so":digest(TAIL)} if original_tail else check_build(tail)]
         ws = Workspace(data,hist/"candidate.so",TAIL if original_tail else tail/"candidate.so",name,a.block,a.cols)
         out = torch.empty_like(control)
+        if "clock" in name:
+            raise ValueError("Use trace_loop.py to allocate the diagnostic clock buffer")
         ws.run(out)
         saved=out.cpu()
         ws.run(out)
@@ -147,7 +152,7 @@ def main():
     times = time_graphs(ops,a.repeats)
     print(times["median_ms"])
     a.output.write_text(json.dumps(dict(gpu=os.environ["PV_GPU"],layer=a.layer,context=ctx,
-                           block=a.block,cols=a.cols,runtime=digest(Path(__file__).with_name("runtime.py")),
+                           block=a.block,cols=a.cols,tail_id=a.tail_id,runtime=digest(Path(__file__).with_name("runtime.py")),
                            details=results, **times),indent=2,allow_nan=False))
 
 

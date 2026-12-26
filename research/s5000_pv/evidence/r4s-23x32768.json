@@ -1,0 +1,379 @@
+{
+  "gpu": "7",
+  "layer": 23,
+  "context": 32768,
+  "block": 16,
+  "cols": 128,
+  "runtime": "45070f29162efa7091c8d0d0105abe57ad4cccfc1c1e89cff8427037e6017027",
+  "details": {
+    "frozen": [
+      "02b32080683a29a24393c8ad4347183244cf60f93577c41f3280a5115e7bee6c",
+      "5dc3a30557e4ca4d234eae459f212dde4651d74cc5c52587c27835e981b8224c"
+    ],
+    "e4-burst-eanchor-wide-epi-g1x0": {
+      "builds": [
+        {
+          "w8a8.mu": "730b5bea1f54a97316e297d84bcb6a05aa79c2116b3cc79e163dc61d216ac5c6",
+          "fmha_collective_softmax.hpp": "ac5139799b4c5ae6766afc92f6e4d583f44b970ba1467c0bb7fba38518f9e70c",
+          "mate_sqmma_wait.hpp": "51f439371f389ee186ad080d2c17ca5ef2a90dd7813fa8ca710be34fe5e329ac",
+          "mixed_mainloop.hpp": "fd35f8b25c76863e05c34c6345c8ddbbf1c6b35f359e2f060dc23d270d0a6ece",
+          "candidate.so": "9afab9f6f2bc776e2ae0ceedc01f784dff20498a80ea9a214bd4c9ee24f92787"
+        },
+        {
+          "w8a8.mu": "88bccd7465cd1d9aa0589d0baf769110a5fe5612aeececb8e84bf4b93866ce5c",
+          "fmha_collective_softmax.hpp": "39382cb59c7419ad782aee32ee9c47723279e93901a3ed9efb5603782f5a9b24",
+          "mate_sqmma_wait.hpp": "51f439371f389ee186ad080d2c17ca5ef2a90dd7813fa8ca710be34fe5e329ac",
+          "mixed_mainloop.hpp": "e797d8571ca14504eea77f2dca264fc2d319d37f2854d0e3a9efa83bd161d5e4",
+          "candidate.so": "053ae042a275b83265678dfcde20cf759e9007136c0c32e08b46d405e6b52437"
+        }
+      ],
+      "algo_l2": 0.005210934739473169,
+      "stable": true,
+      "output_sha256": "515b77137a3d44af42c5ee4b4838ca7a91bbeeb3b6937bd71a2687f19e363f86",
+      "stress": 12,
+      "replay_verified": true,
+      "resources": [
+        [
+          77,
+          0,
+          256,
+          64256,
+          768,
+          2
+        ],
+        [
+          106,
+          0,
+          256,
+          82944,
+          512,
+          2
+        ]
+      ]
+    },
+    "e4-burst-eanchor-vendor-wide-epi-g1x0": {
+      "builds": [
+        {
+          "w8a8.mu": "730b5bea1f54a97316e297d84bcb6a05aa79c2116b3cc79e163dc61d216ac5c6",
+          "fmha_collective_softmax.hpp": "ac5139799b4c5ae6766afc92f6e4d583f44b970ba1467c0bb7fba38518f9e70c",
+          "mate_sqmma_wait.hpp": "51f439371f389ee186ad080d2c17ca5ef2a90dd7813fa8ca710be34fe5e329ac",
+          "mixed_mainloop.hpp": "b5b80e9d05354af4f6ff8d82423fbbc1ebb8307285c4f89152b1966c61a187c4",
+          "candidate.so": "b4f9db14b5229aa0a986bb214d53b947bacbb81c62dc18918a36356c2b919bf5"
+        },
+        {
+          "w8a8.mu": "88bccd7465cd1d9aa0589d0baf769110a5fe5612aeececb8e84bf4b93866ce5c",
+          "fmha_collective_softmax.hpp": "39382cb59c7419ad782aee32ee9c47723279e93901a3ed9efb5603782f5a9b24",
+          "mate_sqmma_wait.hpp": "51f439371f389ee186ad080d2c17ca5ef2a90dd7813fa8ca710be34fe5e329ac",
+          "mixed_mainloop.hpp": "e797d8571ca14504eea77f2dca264fc2d319d37f2854d0e3a9efa83bd161d5e4",
+          "candidate.so": "053ae042a275b83265678dfcde20cf759e9007136c0c32e08b46d405e6b52437"
+        }
+      ],
+      "algo_l2": 0.005210934739473169,
+      "stable": true,
+      "output_sha256": "515b77137a3d44af42c5ee4b4838ca7a91bbeeb3b6937bd71a2687f19e363f86",
+      "stress": 12,
+      "replay_verified": true,
+      "resources": [
+        [
+          77,
+          0,
+          256,
+          64256,
+          768,
+          2
+        ],
+        [
+          106,
+          0,
+          256,
+          82944,
+          512,
+          2
+        ]
+      ]
+    },
+    "e4-burst-eanchor-sum-epi-g1x0": {
+      "builds": [
+        {
+          "w8a8.mu": "730b5bea1f54a97316e297d84bcb6a05aa79c2116b3cc79e163dc61d216ac5c6",
+          "fmha_collective_softmax.hpp": "51120403e6ce239a370a80116d7c9c6a30dba64c866e97e72a10b34ec0bddc74",
+          "mate_sqmma_wait.hpp": "51f439371f389ee186ad080d2c17ca5ef2a90dd7813fa8ca710be34fe5e329ac",
+          "mixed_mainloop.hpp": "fd35f8b25c76863e05c34c6345c8ddbbf1c6b35f359e2f060dc23d270d0a6ece",
+          "candidate.so": "5e904cc8ed956ba526850f4e929a1126a0aa352acdd22cf516722dd29635cf18"
+        },
+        {
+          "w8a8.mu": "88bccd7465cd1d9aa0589d0baf769110a5fe5612aeececb8e84bf4b93866ce5c",
+          "fmha_collective_softmax.hpp": "39382cb59c7419ad782aee32ee9c47723279e93901a3ed9efb5603782f5a9b24",
+          "mate_sqmma_wait.hpp": "51f439371f389ee186ad080d2c17ca5ef2a90dd7813fa8ca710be34fe5e329ac",
+          "mixed_mainloop.hpp": "e797d8571ca14504eea77f2dca264fc2d319d37f2854d0e3a9efa83bd161d5e4",
+          "candidate.so": "053ae042a275b83265678dfcde20cf759e9007136c0c32e08b46d405e6b52437"
+        }
+      ],
+      "algo_l2": 0.005207331425755002,
+      "stable": true,
+      "output_sha256": "2a39bd4e115d7e6c3d2716cc7242f3fc28a7b0913f363d0c4d934e5c5ac4b01d",
+      "stress": 12,
+      "replay_verified": true,
+      "resources": [
+        [
+          77,
+          0,
+          256,
+          64256,
+          768,
+          2
+        ],
+        [
+          106,
+          0,
+          256,
+          82944,
+          512,
+          2
+        ]
+      ]
+    },
+    "e4-burst-eanchor-vendor-sum-epi-g1x0": {
+      "builds": [
+        {
+          "w8a8.mu": "730b5bea1f54a97316e297d84bcb6a05aa79c2116b3cc79e163dc61d216ac5c6",
+          "fmha_collective_softmax.hpp": "51120403e6ce239a370a80116d7c9c6a30dba64c866e97e72a10b34ec0bddc74",
+          "mate_sqmma_wait.hpp": "51f439371f389ee186ad080d2c17ca5ef2a90dd7813fa8ca710be34fe5e329ac",
+          "mixed_mainloop.hpp": "b5b80e9d05354af4f6ff8d82423fbbc1ebb8307285c4f89152b1966c61a187c4",
+          "candidate.so": "84f4c528c3b450a34dba414d92c3352b3c7e20d1bc851a2ef20a5912384b493e"
+        },
+        {
+          "w8a8.mu": "88bccd7465cd1d9aa0589d0baf769110a5fe5612aeececb8e84bf4b93866ce5c",
+          "fmha_collective_softmax.hpp": "39382cb59c7419ad782aee32ee9c47723279e93901a3ed9efb5603782f5a9b24",
+          "mate_sqmma_wait.hpp": "51f439371f389ee186ad080d2c17ca5ef2a90dd7813fa8ca710be34fe5e329ac",
+          "mixed_mainloop.hpp": "e797d8571ca14504eea77f2dca264fc2d319d37f2854d0e3a9efa83bd161d5e4",
+          "candidate.so": "053ae042a275b83265678dfcde20cf759e9007136c0c32e08b46d405e6b52437"
+        }
+      ],
+      "algo_l2": 0.005207331425755002,
+      "stable": true,
+      "output_sha256": "2a39bd4e115d7e6c3d2716cc7242f3fc28a7b0913f363d0c4d934e5c5ac4b01d",
+      "stress": 12,
+      "replay_verified": true,
+      "resources": [
+        [
+          77,
+          0,
+          256,
+          64256,
+          768,
+          2
+        ],
+        [
+          106,
+          0,
+          256,
+          82944,
+          512,
+          2
+        ]
+      ]
+    },
+    "e4-burst-eanchor-vendor-wide-identity-epi-g1x0": {
+      "builds": [
+        {
+          "w8a8.mu": "730b5bea1f54a97316e297d84bcb6a05aa79c2116b3cc79e163dc61d216ac5c6",
+          "fmha_collective_softmax.hpp": "ac5139799b4c5ae6766afc92f6e4d583f44b970ba1467c0bb7fba38518f9e70c",
+          "mate_sqmma_wait.hpp": "51f439371f389ee186ad080d2c17ca5ef2a90dd7813fa8ca710be34fe5e329ac",
+          "mixed_mainloop.hpp": "543ce535c3d6a2cdbf849de7c68cb51d5ef9c3d659cdc34ba5975b8d2897c183",
+          "candidate.so": "5e2ac9345911c3180fd5e375f3edcae81f7ebfe3ec09e576744cff5725a2dd3d"
+        },
+        {
+          "w8a8.mu": "88bccd7465cd1d9aa0589d0baf769110a5fe5612aeececb8e84bf4b93866ce5c",
+          "fmha_collective_softmax.hpp": "39382cb59c7419ad782aee32ee9c47723279e93901a3ed9efb5603782f5a9b24",
+          "mate_sqmma_wait.hpp": "51f439371f389ee186ad080d2c17ca5ef2a90dd7813fa8ca710be34fe5e329ac",
+          "mixed_mainloop.hpp": "e797d8571ca14504eea77f2dca264fc2d319d37f2854d0e3a9efa83bd161d5e4",
+          "candidate.so": "053ae042a275b83265678dfcde20cf759e9007136c0c32e08b46d405e6b52437"
+        }
+      ],
+      "algo_l2": 0.005210934739473169,
+      "stable": true,
+      "output_sha256": "515b77137a3d44af42c5ee4b4838ca7a91bbeeb3b6937bd71a2687f19e363f86",
+      "stress": 12,
+      "replay_verified": true,
+      "resources": [
+        [
+          77,
+          0,
+          256,
+          64256,
+          768,
+          2
+        ],
+        [
+          106,
+          0,
+          256,
+          82944,
+          512,
+          2
+        ]
+      ]
+    }
+  },
+  "median_ms": {
+    "frozen": 13.7816801071167,
+    "e4-burst-eanchor-wide-epi-g1x0": 13.226560592651367,
+    "e4-burst-eanchor-vendor-wide-epi-g1x0": 11.203359603881836,
+    "e4-burst-eanchor-sum-epi-g1x0": 13.279399871826172,
+    "e4-burst-eanchor-vendor-sum-epi-g1x0": 11.143559455871582,
+    "e4-burst-eanchor-vendor-wide-identity-epi-g1x0": 11.082639694213867
+  },
+  "raw_ms": {
+    "frozen": [
+      13.38308048248291,
+      13.615960121154785,
+      13.785799980163574,
+      13.882040023803711,
+      13.831399917602539,
+      13.730400085449219,
+      13.68239974975586,
+      13.682040214538574,
+      14.004480361938477,
+      13.634439468383789,
+      13.75100040435791,
+      13.75160026550293,
+      13.965760231018066,
+      13.920440673828125,
+      13.909479141235352,
+      13.7816801071167,
+      13.870280265808105,
+      13.890640258789062,
+      13.825960159301758,
+      13.610159873962402,
+      13.892759323120117,
+      13.556480407714844,
+      13.731760025024414
+    ],
+    "e4-burst-eanchor-wide-epi-g1x0": [
+      13.067239761352539,
+      12.917719841003418,
+      13.234560012817383,
+      13.006400108337402,
+      13.269880294799805,
+      13.0,
+      13.11471939086914,
+      12.860639572143555,
+      13.431879997253418,
+      13.252159118652344,
+      13.097319602966309,
+      13.12123966217041,
+      13.672200202941895,
+      13.300239562988281,
+      13.373479843139648,
+      13.226560592651367,
+      13.28335952758789,
+      13.500639915466309,
+      12.865960121154785,
+      13.270439147949219,
+      13.024439811706543,
+      13.24683952331543,
+      13.021160125732422
+    ],
+    "e4-burst-eanchor-vendor-wide-epi-g1x0": [
+      11.163080215454102,
+      11.281760215759277,
+      11.203359603881836,
+      11.337320327758789,
+      11.239799499511719,
+      11.238279342651367,
+      11.246040344238281,
+      11.27676010131836,
+      11.053520202636719,
+      11.355999946594238,
+      10.894959449768066,
+      10.886199951171875,
+      11.542759895324707,
+      11.058479309082031,
+      11.097960472106934,
+      11.385479927062988,
+      11.305560111999512,
+      11.325679779052734,
+      11.193880081176758,
+      11.137359619140625,
+      10.897560119628906,
+      11.17676067352295,
+      10.857800483703613
+    ],
+    "e4-burst-eanchor-sum-epi-g1x0": [
+      13.013039588928223,
+      13.279399871826172,
+      13.201040267944336,
+      13.031479835510254,
+      12.98859977722168,
+      13.471240043640137,
+      13.217040061950684,
+      13.296679496765137,
+      13.339200019836426,
+      13.291399955749512,
+      13.336080551147461,
+      13.156879425048828,
+      13.502440452575684,
+      13.280960083007812,
+      13.571240425109863,
+      13.324080467224121,
+      13.288439750671387,
+      13.420600891113281,
+      13.223360061645508,
+      13.23744010925293,
+      12.911920547485352,
+      12.983559608459473,
+      12.937640190124512
+    ],
+    "e4-burst-eanchor-vendor-sum-epi-g1x0": [
+      10.86736011505127,
+      11.347359657287598,
+      10.751319885253906,
+      11.561960220336914,
+      11.337400436401367,
+      11.000800132751465,
+      11.144960403442383,
+      11.072039604187012,
+      11.183320045471191,
+      10.838520050048828,
+      11.273600578308105,
+      10.990799903869629,
+      11.44379997253418,
+      11.083040237426758,
+      11.454959869384766,
+      10.925439834594727,
+      10.98904037475586,
+      11.143559455871582,
+      10.977960586547852,
+      11.508920669555664,
+      11.027199745178223,
+      11.384880065917969,
+      11.207480430603027
+    ],
+    "e4-burst-eanchor-vendor-wide-identity-epi-g1x0": [
+      10.818920135498047,
+      10.73423957824707,
+      11.230680465698242,
+      11.438199996948242,
+      11.289680480957031,
+      10.989280700683594,
+      11.381239891052246,
+      11.367560386657715,
+      11.56112003326416,
+      11.355119705200195,
+      10.92743968963623,
+      11.082639694213867,
+      10.884639739990234,
+      11.0600004196167,
+      11.01491928100586,
+      11.461799621582031,
+      11.348679542541504,
+      10.835999488830566,
+      10.772200584411621,
+      11.321840286254883,
+      10.99743938446045,
+      11.16051959991455,
+      10.891839981079102
+    ]
+  }
+}
