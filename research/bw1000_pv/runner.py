@@ -105,6 +105,13 @@ def launch():
         help="Explicit variant for a full, untimed live PyTorch grid only",
     )
     p.add_argument(
+        "--triad-variant",
+        type=int,
+        choices=(1099, *range(1117, 1125)),
+        default=1099,
+        help="Interleave the selected safety variant with 1099 and frozen",
+    )
+    p.add_argument(
         "--screen-family", choices=(81, 82), type=int, help="Guard sweep design for thresholds only"
     )
     p.add_argument("--probe-source", type=Path, help="Pinned clean checkout for diagnostic instrumentation")
@@ -176,6 +183,8 @@ def launch():
         p.error("Only dual uses both --verified and --peer-verified")
     if a.grid_variant != 1099 and a.action != "grid":
         p.error("Only a live grid accepts --grid-variant")
+    if a.triad_variant != 1099 and not triad:
+        p.error("Only triad accepts --triad-variant")
     if a.screen_family is not None and a.action != "thresholds":
         p.error("--screen-family only applies to thresholds")
     source = HERE
@@ -184,12 +193,13 @@ def launch():
     if probe:
         from reproduce import REL, pinned, recipe
 
-        if a.action == "thresholds" or a.grid_variant != 1099:
-            group = a.screen_family or (82 if a.grid_variant >= 1117 else 81)
+        selected = a.triad_variant if triad else a.grid_variant
+        if a.action == "thresholds" or selected != 1099:
+            group = a.screen_family or (82 if selected >= 1117 else 81)
             record = json.loads((HERE / f"evidence/b{group}-design.json").read_bytes())
             assert record["family"] == group
-            assert a.grid_variant in record["arms"]
-            record["variant"] = a.grid_variant
+            assert selected in record["arms"]
+            record["variant"] = selected
         else:
             record = recipe("b74g" if a.action == "sensitive" else "b80h")
 
@@ -294,7 +304,7 @@ def launch():
             if a.action == "thresholds":
                 assert all(receipt.op_check(a.verified, v, 256) == test for v in record["arms"])
             if triad:
-                assert receipt.op_check(a.verified, 1017, 256) == test
+                assert receipt.op_check(a.verified, 1017 if a.triad_variant == 1099 else 1099, 256) == test
                 assert all(
                     (d, n, 47, 256) in test["cases"]
                     for d in ("fp16", "bf16")
@@ -320,6 +330,7 @@ def launch():
                                 else {}
                             ),
                             **({"grid_variant": a.grid_variant} if a.action == "grid" else {}),
+                            **({"triad_variant": a.triad_variant} if triad else {}),
                             **({"screen_arms": record["arms"]} if a.action == "thresholds" else {}),
                             pinned=record["source"],
                         )

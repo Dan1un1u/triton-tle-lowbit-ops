@@ -1,4 +1,4 @@
-"""Interleave frozen, 1017 and 1099 in a single engine on natural inputs.
+"""Interleave frozen and two verified P127 variants on the same natural inputs.
 
 All permutations are equally represented within each task. The assignment
 uses only the task and anonymous index. No fixed tokens or numerical probes.
@@ -20,7 +20,15 @@ DOMAINS = {"hotpot": 192, "squad": 96, "lookup": 96}
 ROOT = Path(__file__).resolve().parent / "evidence"
 
 
-def assigned(entries):
+def strategies(v):
+    if v == 1099:
+        return ARMS
+    assert v in range(1117, 1125)
+    return ("frozen", "1099", str(v))
+
+
+def assigned(entries, panel=ARMS):
+    permutations = tuple(itertools.permutations(panel))
     pool = defaultdict(list)
     for shard, index, domain in entries:
         assert domain in DOMAINS and shard in range(6) and index in range(64)
@@ -30,7 +38,7 @@ def assigned(entries):
     orders = {}
     for entries in pool.values():
         for rank, (shard, _, index) in enumerate(sorted(entries)):
-            orders[shard, index] = ORDERS[rank % 6]
+            orders[shard, index] = permutations[rank % 6]
     assert len(orders) == 384
     return orders
 
@@ -51,6 +59,8 @@ def measure():
 
     launch = json.loads(Path("run.json").read_bytes())
     test = launch["tested"]
+    trial = launch.get("triad_variant", 1099)
+    panel = strategies(trial)
     options = dict(
         json.loads((BASE / "w8a8.json").read_bytes())["options"],
         worker_cls="bw1000_decode_load_worker.Worker",
@@ -61,11 +71,12 @@ def measure():
     board = audit["dispatch"]["pci_bus_id"]
     assert board == int(test["pci"][5:7], 16)
     cases, _ = read_inputs(list(range(6)), 0)
-    orders = assigned([(s, i, c[0]) for s, i, c in cases])
+    orders = assigned([(s, i, c[0]) for s, i, c in cases], panel)
     params = sampler(True)
     proof = test["proof"]
     assert proof["sha256"] == hashlib.sha256(Path("/work/proof.json").read_bytes()).hexdigest()
     payload = dict(
+        trial=trial,
         board=board,
         source=launch["pinned"],
         probe=launch["probe"],
@@ -89,7 +100,7 @@ def measure():
     for j in range(-2, len(cases)):
         if j < 0:
             s, i, x = -1, -1, ("warmup", inputs()[0])
-            order = ARMS if j == -2 else ARMS[::-1]
+            order = panel if j == -2 else panel[::-1]
         else:
             s, i, x = cases[j]
             order = orders[s, i]
@@ -137,7 +148,7 @@ def measure():
                 guards=guards,
             )
         payload["warmup" if j < 0 else "rows"].append(group)
-        print("group", j, order, *[round(group["values"][k]["wall_s"], 6) for k in ARMS], flush=True)
+        print("group", j, order, *[round(group["values"][k]["wall_s"], 6) for k in panel], flush=True)
         if j < 3 or j % 8 == 7:
             publish(path, payload)
     payload.update(complete=True)
@@ -146,21 +157,22 @@ def measure():
 
 
 def validate(payload):
+    panel = strategies(payload.get("trial", 1099))
     assert (
         payload["complete"] and payload["sampling"] == [0, 0, 128, True] and payload["capture"] == [48] * 3
     )
     assert payload["graph"] == "FULL_DECODE_ONLY" and payload["lengths"] == [32768, 128, 8192, 520]
-    assert payload["policies"] == {v: f"P127-{v}-8192-16384-24576-32768-tail256" for v in ARMS[1:]}
+    assert payload["policies"] == {v: f"P127-{v}-8192-16384-24576-32768-tail256" for v in panel[1:]}
     assert len(payload["rows"]) == 384 and len(payload["warmup"]) == 2
-    orders = assigned([(x["shard"], x["index"], x["domain"]) for x in payload["rows"]])
+    orders = assigned([(x["shard"], x["index"], x["domain"]) for x in payload["rows"]], panel)
     assert len({x["input_hash"] for x in payload["rows"]}) == 384
     for j, group in enumerate(payload["warmup"] + payload["rows"]):
         if j < 2:
-            expected = ARMS if j == 0 else ARMS[::-1]
+            expected = panel if j == 0 else panel[::-1]
             assert group["domain"] == "warmup"
         else:
             expected = orders[group["shard"], group["index"]]
-        assert tuple(group["order"]) == expected and set(group["values"]) == set(ARMS)
+        assert tuple(group["order"]) == expected and set(group["values"]) == set(panel)
         for arm, z in group["values"].items():
             assert z["graphs"] == 127 and not z["forced"] and len(z["output_hash"]) == 64
             assert all(math.isfinite(z[k]) and z[k] > 0 for k in TIMES)
@@ -176,17 +188,23 @@ def analyze(payload):
     import numpy as np
 
     validate(payload)
-    pin = json.loads((ROOT / "b80h-release.json").read_bytes())
+    trial = payload.get("trial", 1099)
+    panel = strategies(trial)
+    stem = "b80h" if trial == 1099 else "b82h"
+    proof = "b80s-op" if trial == 1099 else "b82-screen"
+    pin = json.loads((ROOT / f"{stem}-release.json").read_bytes())
+    assert pin["variant"] == trial
+    assert hashlib.sha256((ROOT / f"{proof}.json").read_bytes()).hexdigest() == payload["op"]
     assert payload["binary"] == pin["binary"] and payload["source"] == pin["source"]
     assert payload["image"] == json.loads((ROOT / "b74g-receipt.json").read_bytes())["image"]
-    assert payload["stage"] == json.loads((ROOT / "b80s-op.json").read_bytes())["stage"]
+    assert payload["stage"] == json.loads((ROOT / f"{proof}.json").read_bytes())["stage"]
     rows = payload["rows"]
     gated = {}
-    for v in ("1017", "1099"):
+    for v in panel[1:]:
         base = json.loads((ROOT / f"natural-{v}-pairs.json").read_bytes())
         by_key = {(x["meta"]["shard"], x["meta"]["index"]): x for x in base["rows"]}
         assert len(by_key) == 384
-        arms = (v, "frozen") if v == "1017" else (v,)
+        arms = (v, "frozen") if v == panel[1] else (v,)
         for arm in arms:
             matching = 0
             for g in rows:
@@ -217,14 +235,14 @@ def analyze(payload):
         requests=len(rows) * 3,
         matches=gated,
         orders=dict(Counter("-".join(g["order"]) for g in rows)),
-        guard_matches=sum(g["values"]["1017"]["guards"] == g["values"]["1099"]["guards"] for g in rows),
+        guard_matches=sum(g["values"][panel[1]]["guards"] == g["values"][panel[2]]["guards"] for g in rows),
         token_matches=sum(
-            g["values"]["1017"]["output_hash"] == g["values"]["1099"]["output_hash"] for g in rows
+            g["values"][panel[1]]["output_hash"] == g["values"][panel[2]]["output_hash"] for g in rows
         ),
-        means_ms={a: {k: float(times(a, k).mean()) for k in TIMES} for a in ARMS},
+        means_ms={a: {k: float(times(a, k).mean()) for k in TIMES} for a in panel},
         pairs={},
     )
-    for a, b in itertools.combinations(ARMS, 2):
+    for a, b in itertools.combinations(panel, 2):
         first = np.array([r["order"].index(a) < r["order"].index(b) for r in rows])
         assert first.sum() == 192
         result = report["pairs"][b + "_vs_" + a] = {}

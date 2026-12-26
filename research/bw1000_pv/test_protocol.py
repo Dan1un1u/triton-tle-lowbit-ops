@@ -932,6 +932,15 @@ class Protocol(unittest.TestCase):
         orders = triad.assigned(cases)
         self.assertEqual(orders, triad.assigned(cases[::-1]))
         self.assertEqual(Counter(orders.values()), dict.fromkeys(triad.ORDERS, 64))
+        self.assertEqual(triad.strategies(1099), triad.ARMS)
+        for v in (1117, 1118, 1122, 1124):
+            panel = triad.strategies(v)
+            self.assertEqual(panel, ("frozen", "1099", str(v)))
+            other = triad.assigned(cases, panel)
+            mapping = dict(zip(triad.ARMS, panel))
+            self.assertEqual(other, {key: tuple(mapping[k] for k in x) for key, x in orders.items()})
+        with self.assertRaises(AssertionError):
+            triad.strategies(1017)
         for d, n in triad.DOMAINS.items():
             sub = Counter(orders[s, i] for s, i, t in cases if t == d)
             self.assertEqual(sub, dict.fromkeys(triad.ORDERS, n // 6))
