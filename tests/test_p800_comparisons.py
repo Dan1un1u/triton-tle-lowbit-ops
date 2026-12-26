@@ -9,6 +9,9 @@ LAB=Path(__file__).resolve().parents[1]/"research"/"pv_p800"
 with patch.object(sys,"path",[str(LAB),*sys.path]):
     import repeat_baselines as runs
     import guard_summary as gs
+    import guard_toggle_score as guard_switch
+    import refit_compare
+    import window_model
     from layout_report import compute as layout_audit
     import group_sensitivity as risks
     from dev_pair import check as compare_clipping
@@ -104,3 +107,64 @@ class ControlRuns(unittest.TestCase):
         runs[-1]["prefix"][0]=12
         with self.assertRaises(AssertionError):
             layout_audit([dict(runs=runs)])
+
+    def test_readback_comparison_requires_balanced_order_and_real_copies(self):
+        data=[]
+        for j in range(24):
+            rows=[dict(early=b,async_copies=[48*b]*4,correct=True,first="f"*64,
+                       repairs=[1]*4,tokens="c"*64,seconds=[3-.005*b,1,4-.005*b])
+                  for b in guard_switch.assignment(j)]
+            data.append(dict(meta=dict(domain="d",shard=j//4,input_hash=str(j)),arms=rows))
+        r=guard_switch.compute(data)
+        self.assertEqual(r["equal"]["tokens"],96)
+        self.assertAlmostEqual(r["saved_ms"]["wall_s"]["mean"],5)
+        data[0]["arms"][4]["async_copies"][2]=47
+        with self.assertRaises(AssertionError):
+            guard_switch.compute(data)
+        data[0]["arms"][4]["async_copies"][2]=48
+        data[0]["arms"][4]["early"]=0
+        with self.assertRaises(AssertionError):
+            guard_switch.compute(data)
+
+    def test_refit_comparison_separates_code_and_interval(self):
+        t=refit_compare.TAGS
+        a=dict(board="a",version="1",source="one",k640="p127",
+               pv_dispatch=dict(policy=29,per_layer=[1],targeted=8))
+        b=dict(a,source="two",k640="p192")
+        c=dict(b,source="three",pv_dispatch=dict(b["pv_dispatch"],policy=32,per_layer=[2]))
+        sa=dict(zip(t,[a,b,c]))
+        measurement=dict(repairs=[],digest="x",correct=True)
+        d=dict(sources=sa,observations=[dict(meta="s",measurements=dict.fromkeys(t,measurement))])
+        prior=copy.deepcopy(d)
+        for src in prior["sources"].values():
+            src["board"]="b"
+        w=dict(policy=32,untimed=True,board="a",binary="p192",timed_source="three",
+               requests=384,per_request=[dict(max_l2=.005,above=0)]*384,
+               all=dict(rows=384*96,over_budget=0,max_l2=.005,requests_above=0))
+        with patch.object(refit_compare,"summarize",lambda data,primary:{}):
+            self.assertEqual(refit_compare.check(d,prior,w)["repeat"][t[0]]["digest"],1)
+            for change in (dict(board="b"),dict(k640="p127"),
+                           dict(pv_dispatch=dict(c["pv_dispatch"],targeted=4))):
+                broken=dict(d,sources=dict(sa,refit192=dict(c,**change)))
+                with self.subTest(change=change),self.assertRaises(AssertionError):
+                    refit_compare.check(broken,prior,w)
+
+    def test_panel_fit_does_not_use_the_policy_or_the_held_out_layer(self):
+        records=[]
+        for j in range(48):
+            cap=(j%6)*4
+            windows={"127":[0,cap,0,0],"all":[24]*4,
+                     "balanced":[cap//4]*4,"concentrated":[cap,0,0,0]}
+            times={t:13.-sum(v)*.01 for t,v in windows.items()}
+            records.append(dict(index=96+j,panels=windows,ms=dict(times,zero=13.)))
+        p=window_model.predict(records)[7]
+        self.assertAlmostEqual(p["joint_us"],40.)
+        for i,r in enumerate(records):
+            r["ms"]["127"]+=1.
+            if i%4==3:
+                r["ms"]["all"]-=5.
+                r["ms"]["balanced"]-=2.
+        t=window_model.predict(records)[7]
+        for k in ("joint_us","count_us","max_slope_us"):
+            self.assertEqual(p[k],t[k])
+        self.assertNotEqual(p["observed_us"],t["observed_us"])

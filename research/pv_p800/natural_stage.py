@@ -53,11 +53,15 @@ def generate(work, arm, ref, shards, limit):
     drift=os.getenv("PV_DRIFT", "") or ("adaptive" if trace_layers and not domains else "")
     drain=os.getenv("PV_CROSSOVER","0")=="3"
     factorial=drain or os.getenv("PV_CROSSOVER","0")=="2"
-    switch=factorial or os.getenv("PV_CROSSOVER","0")=="1"
+    guard_cross=os.getenv("PV_CROSSOVER","0")=="4"
+    switch=factorial or guard_cross or os.getenv("PV_CROSSOVER","0")=="1"
     shadow=os.getenv("PV_SHADOW","0")=="1"
     if switch:
         assert portable and not drift and not domains and not trace_layers and not shadow
-        shutil.copy2(Path(__file__).with_name("crossover.py"),root)
+        if guard_cross:
+            shutil.copy2(Path(__file__).with_name("guard_cross.py"),root/"crossover.py")
+        else:
+            shutil.copy2(Path(__file__).with_name("crossover.py"),root)
         shutil.copy2(Path(__file__).with_name("domain_capture.py"),root)
     if drain:
         assert (work/"drain_variant/p800_history_640_depth3.xpubin").is_file()
@@ -78,7 +82,7 @@ def generate(work, arm, ref, shards, limit):
     if trace_layers:
         assert portable and all(0 <= t < 192 for t in trace_layers)
         assert not (work/"live-tensors").exists()
-    (root / "stage_plan.json").write_text(json.dumps(dict(shards=shards,limit=limit,inputs=expected,capture=trace_layers,drift=drift,domains=domains,shadow=shadow,switch=switch,factorial=factorial,qa_check=qa_check)))
+    (root / "stage_plan.json").write_text(json.dumps(dict(shards=shards,limit=limit,inputs=expected,capture=trace_layers,drift=drift,domains=domains,shadow=shadow,switch=switch,factorial=factorial,qa_check=qa_check,guard_cross=guard_cross)))
     if portable:
         source = (work / "model_timeline.py").read_text()
         pos = source.index('        report["warmup"] = [projection_sample("stock", 0')

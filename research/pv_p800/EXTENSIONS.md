@@ -225,6 +225,7 @@ cp "$H/saturate_bench.py" "$H/window_pressure.py" "$D/"
 bash "$H/lab.sh" run "$D" window_pressure.py --indices 98 191 144 96 --out pilot.json
 bash "$H/lab.sh" run "$D" window_pressure.py --out full.json
 python3 -B "$H/window_pressure.py" --score "$D/full.json" --out "$RUNS/windows.json"
+python3 -B "$H/window_model.py" "$RUNS/windows.json" "$RUNS/window-predictions.json"
 python3 -B "$H/replay_case.py" drain "$RUNS/flags" prepare
 D="$RUNS/flags/run"
 cp "$H/guard_order.py" "$D/"
@@ -245,3 +246,50 @@ python3 -B "$H/layout_report.py" "$RUNS/layouts/run/results/layouts.json" "$RUNS
 ```
 
 每个分片前 16 题，同一道题连续生成八次。使用原有的 `begin_route_layout_audit` 和 `finish_route_layout_audit` 观察真实分配器。不指定物理页，不改变路由，不强制生成轨迹。比较时以实际 257 页次序摘要分组，逐题计算每组 128 个位置的输出是否相同、首个 EOS 前的评分序列是否相同、正确与否是否相同、所有 logits 是否相同。一次请求产生的多对比较存在相关性，不能当成独立重复数。复制 logits 需要额外费用，严禁使用此目录的时间作为速度结果。
+
+## 固定调度对照与同引擎交错开关
+
+在同一张已选好的板上顺序执行下面的命令。重编实验列出的版本是研究分支的一次审计快照。新的开发提交可以用相同方法复跑，保留新源码和命名配置的区别。
+
+```bash
+H=research/pv_p800
+for t in drain early-flags; do
+    for action in prepare fixed boundary; do
+        python3 -B "$H/replay_case.py" "$t" "$RUNS/check-$t" "$action"
+    done
+done
+for action in prepare fixed boundary; do
+    python3 -B "$H/replay_case.py" drain "$RUNS/from-head" "$action" --current
+done
+python3 -B "$H/guard_joint.py" "$RUNS/schedule.json" \
+    "$RUNS/check-drain" "$RUNS/check-early-flags" "$RUNS/from-head"
+bash "$H/guard_study.sh" "$RUNS/guard-pairs" 16
+python3 -B "$H/guard_toggle_score.py" \
+    "$RUNS/guard-pairs/run/results/guard-toggle.json" "$RUNS/readback-contrast.json"
+```
+
+前一个命令检查受测的长短核、配置、风险和同页序的输出观测。若开发者已经修改内核或数值合同，应改用 [README](README.md) 的常规验证。后三份目录之间的跨启动差值不适合测量几毫秒的变化。交错实验用到 96 题，每题八次，检查每轮的实际异步复制次数是 0 或 192。配对使用相差四次访问的记录，不预设这一定等价于真实页序。只有单独的页序实验记录了真实分配次序。区间按任务和分片分层、按题而非按单次访问重采样。
+
+## 在相同输入上分开检查截峰倍率和区间重拟合
+
+下列诊断在上述整数窗口压力试验的同一卡和同一批 capture 上运行。只在单测中更换四个区间字，保持配对任务和分批写回。这里的 P192 仍使用有符号 INT8 并截峰到 127，乘数 192 不表示码值上限。计时之外重新计算所有输出。
+
+```bash
+H=research/pv_p800
+export PV_STATES="$RUNS/safe/run/live-tensors"
+python3 -B "$H/replay_case.py" drain "$RUNS/cross127" prepare
+python3 -B "$H/replay_case.py" drain-refit "$RUNS/cross192" prepare
+D="$RUNS/cross127/run"
+cp "$H/packing_interaction.py" "$H/saturate_bench.py" "$D/"
+cp "$H/evidence/fit192.json" "$D/refit.json"
+cp "$RUNS/cross192/run/long_variant/p800_history_640_depth3.xpubin" "$D/stream192.xpubin"
+bash "$H/lab.sh" run "$D" packing_interaction.py --out split-all.json
+mkdir "$RUNS/split-summary"
+cp "$RUNS/windows.json" "$RUNS/split-summary/window_pressure.json"
+cp "$H/evidence/fit192.json" "$RUNS/split-summary/"
+python3 -B "$H/packing_interaction.py" --score "$D/split-all.json" \
+    --out "$RUNS/selection.json" --evidence "$RUNS/split-summary"
+unset PV_STATES
+```
+
+另在原写回版本上对比 `bound`、`sat192`、`refit192`，依次改变编译倍率和运行时区间。每个版本在独立目录做 prepare、fixed、boundary 和 natural。`refit192` 另做 shadow。切换目录时仍需同卡。复跑 [refit_compare.py](refit_compare.py) 的跨板一致性检查需要与之前的独立测量使用不同的板卡。一般复现实验用 [stage_results.py](stage_results.py)，输入时将本板的 bf16 和 w8a8 放在最前，再加上述三个配置。

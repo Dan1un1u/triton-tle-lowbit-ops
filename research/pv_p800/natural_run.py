@@ -134,6 +134,9 @@ def run(engine, args, rpc, report, warmup, ask):
             assert row["long_mixed_launches"]=={24576:96,32768:96}
             dispatch = audit["portable_prefill_dispatch"]
             result["qk_calls"] = dispatch["prefill_native_int8_qk"]
+            if plan.get("guard_cross"):
+                result["async_copies"]=[dispatch.get(f"prefill_early_flag_copy_{ctx}",0)
+                                        for ctx in (8192,16384,24576,32768)]
             result["guard"] = {k:v for k,v in dispatch.items() if "fallback" in k}
         if shadow:
             (values,)=rpc(engine,"read_pv_counterfactual")

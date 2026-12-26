@@ -770,6 +770,60 @@ def clipping_link():
     f.save("clipping_link")
 
 
+def windows():
+    from math import sqrt
+    data=evidence("window_pressure")
+    model=evidence("window_model")["summary"]["all"]
+    totals=data["summary"]["all"]
+    assert abs(totals["127"]["saved_ms"]-model["observed_ms"])<1.e-8
+    f=Figure(1134)
+    f.header("P800    /    11    /    历史面板的精度与时间",
+        "同样计算 1,100 个整数面板，超限次数从 0 到 20",
+        "K640 同一二进制   /   同一条 32K 请求，后两块各 48 层   /   柱长显示主核净省时间，误差按各路径重算和 BF16 写回后测量")
+    f.rect(40,190,1640,410,"white",18)
+    f.tag(75,237,"A   能覆盖多少整数计算，能省多少时间")
+    for x,t in [(142,"分配方案"),(342,"面板数"),(638,"主核缩短量 / ms"),(921,"节省 / ms"),(1061,"计算占比"),(1212,"合并 L2"),(1372,"最大层 L2"),(1545,"超限数 / 96")]:
+        f.text(x,292,t,19,MUTED,True,"mm")
+    labels=[("127","标定窗口",TEAL),("balanced","四头均分",BLUE),("concentrated","集中分配",BLUE),("all","放宽精度的长窗口",ORANGE)]
+    for i,(k,name,c) in enumerate(labels):
+        v=totals[k]
+        y=348+i*55
+        f.text(75,y,name,22,INK,True)
+        f.text(385,y,format(v["panels"],","),21,MUTED,False,"rm")
+        f.rect(419,y-14,438,28,PALE,3)
+        f.rect(419,y-14,v["saved_ms"]*438/120,28,c,3)
+        f.text(921,y,f'{v["saved_ms"]:.2f}',23,c,True,"mm")
+        for x,field in [(1061,"coverage"),(1212,"pooled_l2"),(1372,"max_l2")]:
+            pct=100*v[field]
+            txt=f"{pct:.2f}%" if field=="coverage" else f"{pct:.3f}%"
+            f.text(x,y,txt,22,ORANGE if field=="max_l2" and pct>=1 else INK,False,"mm")
+        f.text(1545,y,str(v["fail"]),23,ORANGE if v["fail"] else TEAL,True,"mm")
+    f.text(78,564,"计算占比按两块全部因果可见的查询与键配对计。首面板、尾块和因果区域仍有浮点计算。",19,MUTED)
+    f.rect(40,626,1640,346,"white",18)
+    f.tag(75,671,"B   三种等量安排在各层的 PV 误差")
+    x0=288
+    dx=13.9
+    for block,ctx in enumerate(("24K","32K")):
+        ox=x0+block*(48*dx+23)
+        f.text(ox+24*dx,715,"总 KV "+ctx,21,MUTED,True,"mm")
+        for idx in (0,8,16,24,32,40,47):
+            f.text(ox+(idx+.5)*dx,876,str(idx),17,MUTED,False,"mm")
+        for n,(tag,name,color) in enumerate(labels[:3]):
+            y=748+n*39
+            if not block:
+                f.text(76,y+15,name,21,INK,True)
+            for jj,r in enumerate(data["records"][48*block:48*(block+1)]):
+                q=sqrt(r["sse"][tag]/r["power"])
+                tone=ORANGE if q>=.01 else GOLD if q>=.005 else TEAL if q else PALE
+                f.rect(ox+jj*dx,y,dx-2,31,tone,1)
+    f.text(76,876,"层号",17,MUTED)
+    for x,c,t in [(290,PALE,"误差为 0"),(576,TEAL,"0–0.5%（不含两端）"),(992,GOLD,"0.5% 至低于 1%"),(1365,ORANGE,"达到或超过 1%")]:
+        f.legend(x,930,c,t)
+    f.text(55,1021,"计时边界为两次长核发射，不含上游准备、回退、归一化和调度。各层九次图重放取中位数，再将 96 层次相加。",21,INK,True,limit=1600)
+    f.text(55,1070,"以同输入的全浮点 PV 作数值参照。长窗口仅用于估算当前方案的提速空间，不能用于整模验收。",20,MUTED)
+    f.save("windows")
+
+
 if __name__=="__main__":
     mechanism()
     pressure()
@@ -781,3 +835,4 @@ if __name__=="__main__":
     overview()
     head_groups()
     clipping_link()
+    windows()

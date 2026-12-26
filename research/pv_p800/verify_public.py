@@ -191,6 +191,12 @@ def check_panels(folder, ledger):
         from quant_link import compute as match_scores
         trial=read(path)
         match(match_scores(read(folder/"p192_dev.json")["ledger"],trial["witnesses"]),trial["summary"])
+    path=folder/"refit_compare.json"
+    if path.is_file():
+        from refit_compare import check as compare_multiplier
+        trial=read(path)
+        match(compare_multiplier(trial["ledger"],read(folder/"p192_dev.json")["ledger"],trial["shadow"]),
+              trial["summary"])
     path=folder/"window_pressure.json"
     if path.is_file():
         from window_pressure import combine as window_score, ARMS as variants, sizes
@@ -224,6 +230,19 @@ def check_panels(folder, ledger):
                 assert phase["main"]["n"]==expected
                 assert 0<=phase["main"]["ms"]<=phase["summed_kernel_ms"]+.01
                 assert 0<phase["busy_ms"]<=phase["marked_ms"]+.05
+    path=folder/"packing_interaction.json"
+    if path.is_file():
+        from packing_interaction import audit as packing_contrasts
+        packed=read(path)
+        assert packed["binaries"][0]==sym["stream"]
+        assert packed["plans"][0]==ledger["sources"]["safe"]["pv_dispatch"]["per_layer"]
+        match(packing_contrasts(packed,read(folder/"window_pressure.json"),read(folder/"fit192.json")),
+              packed["summary"])
+    path=folder/"window_model.json"
+    if path.is_file():
+        from window_model import aggregate as predict_ceiling
+        windows=read(folder/"window_pressure.json")
+        match(dict(predict_ceiling(windows["records"]),source=windows["source"]),read(path))
     path=folder/"guard_joint.json"
     if path.is_file():
         from guard_joint import compute as check_timing
@@ -256,6 +275,22 @@ def check_panels(folder, ledger):
             assert [r["meta"] for r in series["rows"]]==expected_inputs(ledger,n//6)
             match(repeat_summary(series["rows"]),series["summary"])
         print("Verified independent no-switch repetitions for",n,"requests")
+    path=folder/"page_order.json"
+    if path.is_file():
+        from page_order_score import compute as permuted_pages
+        perm=read(path)
+        assert perm["trial"]["queries"]==128
+        match(permuted_pages(perm["trial"]),perm["summary"])
+    path=folder/"guard_toggle.json"
+    if path.is_file():
+        from guard_toggle_score import compute as guard_delta
+        from write_repeat import expected_inputs
+        from crossover_score import stamp
+        toggle=read(path)
+        assert toggle["binary"]==sym["stream"]
+        assert toggle["table"]==stamp(ledger["sources"]["safe"]["pv_dispatch"]["per_layer"])
+        assert [r["meta"] for r in toggle["records"]]==expected_inputs(ledger,len(toggle["records"])//6)
+        match(guard_delta(toggle["records"]),toggle["summary"])
     path=folder/"layout_audit.json"
     if path.is_file():
         from layout_report import compute as layout_stats
