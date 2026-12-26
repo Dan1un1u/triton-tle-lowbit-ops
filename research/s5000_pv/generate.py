@@ -85,7 +85,102 @@ def generate(work, name):
     elif kind != "fp":
         raise ValueError(kind)
     for flag in flags:
-        if flag == "vec":
+        if flag.startswith("g") and "x" in flag:
+            from boundary import ranges
+            s = ranges(s, flag, False)
+        elif flag in ("hm", "stream"):
+            for param in ("k","v"):
+                new = ("make_stride(D,_1{},make_stride(PS*D,"+param+"_page_stride))" if flag=="hm" else
+                       "make_stride(D,_1{},make_stride(context*D,PS*D))")
+                mu = replace(mu, "make_stride(KVH*D,_1{},make_stride(D,"+param+"_page_stride))", new)
+        elif flag == "identity":
+            s = replace(s, "int cur_page = gPT(page_index);\n        bool present = cur_page >= 0 && cur_page < PageCount;\n        cur_page = present ? cur_page : 0;",
+                        "int cur_page = page_index;\n        constexpr bool present = true;", 2)
+        elif flag in ("margin","m4","m1"):
+            # Keep two (four / one) bits of headroom. Only the rare update changes
+            # the base of the accumulated numerator and denominator.
+            assert "eanchor" in flags
+            margin = {"margin":2, "m4":4, "m1":1}[flag]
+            sm = replace(sm,"row_max(i) = max(previous, tile_max(i));",f"""
+        if (previous < tile_max(i)) {{
+          row_max(i) = tile_max(i) + {margin}.f / query_scales(i);
+        }}""")
+        elif flag == "kfast":
+            s = substitute(s,"          bool full_page = false;",'          asm volatile("" ::: "memory");',
+                           "          bool full_page = true;\n")
+        elif flag == "fixed":
+            # Diagnostic bound only. This anchor deliberately ignores overflows.
+            a = sm.index("#if defined(FLAGOS_HISTORY_SHIFTED_ANCHOR)", sm.index("  step_uniform("))
+            b = sm.index("    MUTLASS_PRAGMA_UNROLL\n    for (int i = 0; i < size<0>(acc_qk_mn); ++i) {\n#if !defined(FLAGOS_HISTORY_SHIFTED_ANCHOR)", a)
+            sm = sm[:a] + "    fill(scaled_anchor, 8.f);\n" + sm[b:]
+            s = replace(s, "ptr[(NumeratorValues + RowValues + i) * Lanes] = maximum(i) * row_scales(i);",
+                        "ptr[(NumeratorValues + RowValues + i) * Lanes] = 8.f;")
+        elif flag == "bare":
+            # Dense valid inputs only. Every section uses this same scale=1.
+            s = substitute(s, "      auto raw_mn = make_tensor(raw_qk.data()", "      return score;", """
+      MUTE_UNROLL
+      for (int i = 0; i < size(raw_qk); i++) score(i) = float(raw_qk(i)) * 0.005f;
+""")
+        elif flag == "dataks":
+            # Valid dense table precondition; use a single path on the consumers.
+            s = replace(s, "      if (page_valid) {", "      if (true) {")
+            s = "#define FLAGOS_ENFORCE_TWO_CTA 1\n" + s
+        elif flag == "p128":
+            mu = "#undef FLAGOS_KV_TILE\n#define FLAGOS_KV_TILE 128\n" + mu
+            s = s.replace("static_assert(size<1>(TileShape{}) == 64);",
+                          "static_assert(size<1>(TileShape{}) == 128);")
+            a = s.index("      while (fusion_tile_count")
+            b = s.index("        --fusion_tile_count", a)
+            load128 = s[a:b].replace("float2", "float4").replace("make_float4(-1.0f, -1.0f)",
+                                              "make_float4(-1.0f,-1.0f,-1.0f,-1.0f)")
+            s = s[:a] + load128 + s[b:]
+        elif flag == "vec128":
+            s = replace(s, "SmemLayoutK, StrideK, 64>", "SmemLayoutK, StrideK, 128>")
+            s = replace(s, "FragmentSize = 64 /", "FragmentSize = 128 /")
+            s = replace(s, "using FragmentType = mute::uint_bit_t<64>", "using FragmentType = mute::uint_bit_t<128>")
+            if "burst" in flags:
+                s = replace(s, "uint64_t frag;", "FragmentType frag;")
+                s = replace(s, "for (int j = 0; j < 2; ++j) {", "for (int j = 0; j < 4; ++j) {")
+        elif flag in ("ks4", "kv4", "eagerks"):
+            s = replace(s, "      auto rescale = [&](auto masked) {", """
+      using Scale4 = float __attribute__((ext_vector_type(4)));
+      static_assert(size<1>(coords_mn) == 8);
+      int start_column = get<1>(coords_mn(0,0));
+      auto const* pv_scales = reinterpret_cast<const volatile Scale4*>(scales + start_column);
+      Scale4 ks4[2] = {pv_scales[0], pv_scales[1]};
+      auto rescale = [&](auto masked) {""")
+            s = replace(s, "const float ks = scales[get<1>(coords_mn(0,j))];",
+                        "const float ks = ks4[j/4][j%4];")
+            if flag == "kv4":
+                s = replace(s, "      if (page_valid) {\n        rescale(mute::false_type{});", """
+      if (page_valid) {
+        MUTE_UNROLL
+        for (int i = 0; i < size<0>(coords_mn); ++i) {
+          MUTE_UNROLL
+          for (int j = 0; j < 8; j += 4) {
+            Scale4 values = {float(raw_mn(i,j)), float(raw_mn(i,j+1)),
+                             float(raw_mn(i,j+2)), float(raw_mn(i,j+3))};
+            auto y = __musa_mul_f_bst4_vv(values, ks4[j/4]);
+            MUTE_UNROLL
+            for (int c=0;c<4;c++) score_mn(i,j+c) = y[c];
+          }
+        }""")
+            if flag == "eagerks":
+                a = s.index("      using Scale4 =")
+                b = s.index("      auto rescale =",a)
+                load = s[a:b].replace("      Scale4 ks4[2] = {pv_scales[0], pv_scales[1]};",
+                    "      ks4[0] = pv_scales[0]; ks4[1] = pv_scales[1];")
+                s = s[:a] + s[b:]
+                s = replace(s, "    auto scale_scores =", """
+    using Scale4 = float __attribute__((ext_vector_type(4)));
+    Scale4 ks4[2];
+    auto load_scales = [&](const volatile float* scales) {
+""" + load + """
+    };
+    auto scale_scores =""")
+                needle = "      auto column_scales = read_k_scale(smem_pipe_k_read.index());"
+                s = replace(s, needle, needle + "\n      load_scales(column_scales);", 2)
+        elif flag == "vec":
             # mcc exposes a four-wide fused broadcast for (q_scale * score - max).
             a = sm.index("        float4 v4f32_src = make_float4(\n            fmaf(",
                          sm.index("  step_uniform("))
@@ -150,7 +245,7 @@ def generate(work, name):
             s = replace(s, "      if (page_valid) {", "      if (true) {")
         elif flag.startswith("s") and flag[1:].isdigit():
             squads = int(flag[1:])
-            assert squads in (1, 2, 3, 5)
+            assert squads in (1, 3, 5)
             mu = "#undef FLAGOS_SQUADS\n#define FLAGOS_SQUADS %s\n" % squads + mu
         elif flag.startswith("v") and flag[1:].isdigit():
             mu = "#undef FLAGOS_VALUE_STAGES\n#define FLAGOS_VALUE_STAGES %d\n" % int(flag[1:]) + mu

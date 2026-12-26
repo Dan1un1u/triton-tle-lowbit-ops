@@ -1,0 +1,97 @@
+"""Make the history and guarded tail agree on FP16 prefix and suffix pages."""
+import hashlib
+import sys
+from pathlib import Path
+
+from generate import replace
+
+
+def parse(guard):
+    first, last = map(int, guard[1:].split("x"))
+    assert guard.startswith("g") and min(first, last) >= 0 and first+last < 128
+    return first, last
+
+
+def ranges(s, guard, tail):
+    prefix, suffix = parse(guard)
+    # Only the 16, 24 and 32K launches use this variant. There is always
+    # a nonempty history. Both kernels still join on a 480-query boundary.
+    s = replace(s, "return (context - query_count + group_start) / size<1>(TileShape{});",
+                f"return (context - query_count + group_start) / size<1>(TileShape{{}}) - {prefix+suffix};")
+    if not tail:
+        return replace(s, "fusion_tile_count = history_pages(Q, K, get<0>(blk_coord));",
+                       f"fusion_tile_count = history_pages(Q, K, get<0>(blk_coord));\n        page_index = {prefix};")
+    # A virtual tile i in [H-X-Y,H-Y) maps to protected prefix page i-(H-X-Y).
+    # The first non-prefix page is H-Y. All virtual prefix positions precede
+    # every causal query and hence have the correct unmasked visibility.
+    s = replace(s, "      if constexpr (LoadQK) {\n        // Load Q",
+                "      const int first_virtual = page_index;\n      if constexpr (LoadQK) {\n        // Load Q")
+    return s.replace("int cur_page = gPT(page_index);",
+                     f"int cur_page = gPT(page_index < first_virtual+{prefix} ? page_index-first_virtual : page_index);", 1)
+
+
+RESTORE = """
+          // The partial denominator is distributed like the numerator.
+          // Restore V's affine coordinates once, before the first FP16 page.
+          auto coord = thr_mma_pv.partition_C(make_identity_tensor(take<0,2>(TileShapePDV{})));
+          auto index = make_tensor(coord.data(), layout_acc_mn(tiled_mma_pv, coord.layout()));
+          auto rows = make_tensor(acc_pv.data(), layout_acc_mn(tiled_mma_pv, acc_pv.layout()));
+          auto lanes = reduction_target_n(tiled_mma_pv);
+          constexpr int n = decltype(rank(lanes))::value;
+          const float* meta = params.k_scale + params.page_count * params.scale_page_stride;
+          const float* bias = meta + kv_head * 128;
+          const float* step = bias + 512;
+          MUTE_UNROLL
+          for (int r=0; r<RowValues; ++r) {
+            float mass = ptr[(NumeratorValues + r) * Lanes];
+            for_each(make_seq<n>{}, [&](auto t) {
+              MUTE_UNROLL
+              for (int j=1; j<shape<t>(lanes); j*=2)
+                mass += __shfl_xor_sync(uint32_t(-1), mass, stride<t>(lanes) * j);
+            });
+            MUTE_UNROLL
+            for (int j=0; j<size<1>(rows); ++j) {
+              int d = get<1>(index(r,j));
+              rows(r,j) = fmaf(rows(r,j), step[d], mass * bias[d]);
+            }
+          }
+"""
+
+
+def patch_tail(folder, guard):
+    h, u = folder/"mixed_mainloop.hpp", folder/"w8a8.mu"
+    if hashlib.sha256(h.read_bytes()).hexdigest() != "2f356afb5e6207f5a214337dc4fec2a11e26d9c5df63976af52375ee872a883d":
+        raise ValueError("wrong causal tail source")
+    u.write_text("""#undef FLAGOS_SQUADS
+#define FLAGOS_SQUADS 3
+#undef FLAGOS_KEY_STAGES
+#define FLAGOS_KEY_STAGES 3
+#undef FLAGOS_HISTORY_Q_FACTOR
+#define FLAGOS_HISTORY_Q_FACTOR 1
+#undef FLAGOS_HISTORY_CACHE_ANCHOR
+#undef FLAGOS_ATTENTION_PART
+#define FLAGOS_ATTENTION_PART 2
+#undef device_kernel
+#define device_kernel causal_q96_pv_guard
+""" + u.read_text())
+    s = ranges(h.read_text(), guard, True)
+    s = replace(s, "      if constexpr (decltype(statistics)::value) {", """
+      if constexpr (decltype(numerator)::value && !decltype(write)::value) {
+""" + RESTORE + """
+      }
+      if constexpr (decltype(statistics)::value) {""")
+    # The tail has already multiplied Q and K scales in scale_scores. Its
+    # interface predates the vendor softmax's cached query-scale parameter.
+    s = replace(s, "    auto softmax_state = softmax.init(acc_pv, tiled_mma_pv);", """
+    auto softmax_state = softmax.init(acc_pv, tiled_mma_pv);
+    auto identity_scale = make_fragment_like(get<1>(softmax_state));
+    fill(identity_scale, 1.f);
+    auto ignored = make_fragment_like(identity_scale);
+    clear(ignored);""")
+    s = replace(s, "tiled_mma_pv, tPcP, problem_size);",
+                "tiled_mma_pv, tPcP, problem_size, identity_scale, ignored);", 2)
+    h.write_text(s)
+
+
+if __name__=="__main__":
+    patch_tail(Path(sys.argv[1]),sys.argv[2])

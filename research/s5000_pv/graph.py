@@ -107,13 +107,13 @@ class Split:
             PACK_TILE=64, LOG2_SCALE=scale * math.log2(math.e), K_HEAD_MAJOR=True, num_warps=4)
         torch.arange(self.pages, device=q.codes.device, dtype=torch.int32, out=self.ids[0])
 
-    def call(self, fn, value=None, ks=None):
+    def call(self, fn, value=None, ks=None, span=64, key=None):
         q, k, v, table, lengths, offsets, ctx, scale = self.fixture
         value = self.value if value is None else value
         ks = self.ks if ks is None else ks
-        ctrl = [q.codes, self.key, value, q.scales, ks, self.ids, lengths, self.out, self.lse, self.state]
-        status = fn(*[x.data_ptr() for x in ctrl], 8192, ctx, self.pages, self.pages, 32768, 256,
-                    32768, scale, torch.musa.current_stream().musa_stream)
+        ctrl = [q.codes, self.key if key is None else key, value, q.scales, ks, self.ids, lengths, self.out, self.lse, self.state]
+        status = fn(*[x.data_ptr() for x in ctrl], 8192, ctx, ctx//span, ctx//span, span*512, span*4,
+                    span*512, scale, torch.musa.current_stream().musa_stream)
         if status:
             raise RuntimeError(f"MUSA status {status}")
 
@@ -141,12 +141,20 @@ def main():
     # Diagnostic only. For INT8 history the raw storage below stands in for an
     # equally sized INT8 input. Q/K, exponents, addresses and waits are real.
     meta = {"history": info}
+    ks128 = x.ks.view(-1, 2, 4, 64).transpose(1, 2).contiguous()
+    packed = {k:x.key.permute(*v).contiguous() for k,v in (("hm",(0,2,1,3)),("stream",(2,0,1,3)))}
     for variant in a.variants:
         folder = a.root / variant
         assert manifest(folder) == json.loads((folder / "build.json").read_text())
         (fn, _), ne, meta[variant] = parts(folder / "candidate.so")
         assert n == ne
-        ops[variant] = lambda fn=fn: x.call(fn)
+        layout = next((k for k in packed if k in variant.split("-")), None)
+        if layout:
+            ops[variant] = lambda fn=fn, k=packed[layout]: x.call(fn, key=k)
+        elif "p128" in variant.split("-"):
+            ops[variant] = lambda fn=fn: x.call(fn, ks=ks128, span=128)
+        else:
+            ops[variant] = lambda fn=fn: x.call(fn)
     times = time_graphs(ops, a.repeats)
     for variant in a.variants:
         if variant.endswith("clock"):
