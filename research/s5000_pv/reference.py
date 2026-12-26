@@ -25,17 +25,19 @@ def f8(x):
     return x.clamp(-448,448).to(torch.float8_e4m3fn).float()
 
 
-def encode(v, e4):
+def encode(v, e4, v_factor=1):
     fit = v[256:8192]
     center = fit.mean(0)
     step = fit.abs().amax(0).clamp(min=1.e-5) * (1./(254 if e4 else 127))
+    step=step*v_factor
     x = (v-center)/step
     codes = f8(x) if e4 else x.round().clamp(-127,127)
     return center,step,codes
 
 
-def reference(h, name, heads=32):
+def reference(h, name, heads=32, v_factor=1):
     prefix,suffix,margin,e4 = spec(name)
+    assert v_factor==1 or (e4 and "epi" in name.split("-") and v_factor in (2,4,8,16,32))
     ctx = h["context"]
     fp = name.startswith('fp-')
     assert ctx in (16384,24576,32768) or (fp and ctx==8192)
@@ -59,7 +61,7 @@ def reference(h, name, heads=32):
             if fp:
                 c,d,vc=0.,1.,v[:,kv].half().float()
             else:
-                c,d,vc=encode(v[:,kv],e4)
+                c,d,vc=encode(v[:,kv],e4,v_factor)
             vhalf=(((v[:,kv]-c)/d) if epi else v[:,kv]).half().float()
             kt=k[:,kv].contiguous().T
         group = 160 if "h160" in name.split("-") else 320 if "h320" in name.split("-") else 480
@@ -182,6 +184,7 @@ def main():
     p.add_argument("--threads",type=int,default=4)
     p.add_argument("--qkv",action="store_true",help="Re-encode the current BF16 block for the full boundary")
     p.add_argument("--projected",action="store_true",help="Load real common post-RoPE inputs from the replay")
+    p.add_argument("--v-factor",type=int,default=1,choices=(1,2,4,8,16,32))
     a=p.parse_args()
     assert not a.projected or a.qkv
     torch.set_num_threads(a.threads)
@@ -203,7 +206,7 @@ def main():
     assert tuple(actual.shape)==(8192,32,128) and actual.dtype==torch.bfloat16
     e,n,count=0.,0.,0
     log=[]
-    for head,rows,ref in reference(h,a.name,a.heads):
+    for head,rows,ref in reference(h,a.name,a.heads,a.v_factor):
         predicted=actual[rows,head].float()
         e+=float((predicted-ref.float()).square().double().sum())
         n+=float(ref.float().square().double().sum())
@@ -214,6 +217,8 @@ def main():
     result=dict(name=a.name,layer=a.layer,context=a.context,qkv_ready=a.qkv,projected=a.projected,pytorch_l2=math.sqrt(e/n),
                 elements=count,by_head_cumulative=log,
                 output_sha256=hashlib.sha256(actual.view(torch.uint8).numpy()).hexdigest())
+    if a.v_factor!=1:
+        result["v_factor"]=a.v_factor
     assert count==8192*128*a.heads
     fp=a.directory/(a.name+f".{a.heads}heads.json")
     fp.write_text(json.dumps(result,indent=2,allow_nan=False))

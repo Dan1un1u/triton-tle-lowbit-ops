@@ -54,6 +54,7 @@ class Binding:
         self.scan = mode=="compare"
         self.protect = frozenset(protect)
         self.centers = {}
+        self.range_calls={}
         self.used = {}
         self.pointers = {}
         self.scan_data = {}
@@ -97,7 +98,14 @@ class Binding:
                 old=self.page_checks[ctx-8192]
                 assert old==ids[:len(old)]
             self.page_checks[ctx]=ids
-        ws = Workspace(args,self.history,self.tail,self.name,self.cfg["block"],self.cfg["cols"])
+        impl=Workspace
+        if pos in getattr(self,"range_layers",()):
+            from .headroom import Scaled
+            impl=Scaled
+            self.range_calls.setdefault(ctx,[]).append(pos)
+        ws = impl(args,self.history,self.tail,self.name,self.cfg["block"],self.cfg["cols"])
+        if impl is not Workspace:
+            ws.factor=16
         assert ws.parts is self.libs
         if ctx==16384:
             assert pos not in self.pointers
@@ -147,6 +155,10 @@ class Binding:
         if self.guard:
             result.update(fp_used=self.fp_used,fp_hashes=self.fp_hashes,matched=self.matched,
                           fp_scan=self.fp_scan)
+        if getattr(self,"range_layers",()):
+            expected=sorted(set(self.range_layers)-self.protect)
+            assert self.range_calls==({ctx:expected for ctx in (16384,24576,32768)} if expected else {})
+            result['v_range16']=self.range_calls
         if self.record:
             assert len(self.samples)==4*len(self.record)
             result["samples"]=self.samples

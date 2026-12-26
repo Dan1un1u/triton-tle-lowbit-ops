@@ -22,6 +22,9 @@ class SharedBinding(Binding):
         assert mode=="compare"
         super().begin(mode,protect)
         self.observations={}
+        self.center_rows={}
+        self.methods=(["mean","x4","x8","x16","x32","x64"] if getattr(self,"range_study",False)
+                      else ["mean","zero","half","pow2","phase","fixed"])
 
     def __call__(self,q,k,v,table,seq,offsets,out,ctx,scale):
         pos=native.history_calls.get(ctx,0)
@@ -84,6 +87,28 @@ class SharedBinding(Binding):
             low_err=error(z,out)
             low_drift=error(z2,z)
             quant_delta=error(z,fy)
+            if getattr(self,"center_study",False):
+                # Keep the native library, P coding, QKV, page order and hidden
+                # trajectory identical. Change only the affine V coordinates.
+                assert low.e4 and low.epi
+                trials=[low_err,quant_delta]
+                for method in self.methods[1:]:
+                    params=self.centers[pos].clone()
+                    if method.startswith("x"):
+                        params[512:].mul_(int(method[1:]))
+                    if method=="zero":
+                        params[:512].zero_()
+                    if method=="half":
+                        params[:512].mul_(.5)
+                    if method=="pow2":
+                        params[512:].copy_(torch.exp2(torch.log2(params[512:]).ceil()))
+                    if method=="phase":
+                        params[512:].mul_(2.**.5)
+                    if method=="fixed":
+                        params[512:].fill_(1./16.)
+                    alt=replay(low,params)
+                    trials.extend([error(alt,out),error(alt,fy)])
+                self.center_rows.setdefault(ctx,[]).append(torch.stack(trials))
             self.used.setdefault(ctx,[]).append(pos)
             self.scan_data.setdefault(ctx,[]).append(torch.stack((low_err,norm)))
         self.observations.setdefault(ctx,[]).append(torch.stack(
@@ -102,5 +127,14 @@ class SharedBinding(Binding):
             assert (values[:,[0,7]]>0).all()
             r["observations"][ctx]=values.cpu().tolist()
         assert len(r["observations"])==4
+        if getattr(self,"center_study",False):
+            r["v_methods"]=self.methods
+            r["v_err2"]={}
+            assert set(self.center_rows)=={16384,24576,32768}
+            for ctx,rows in self.center_rows.items():
+                z=torch.stack(rows)
+                assert z.shape==(len(self.used[ctx]),12) and torch.isfinite(z).all()
+                r["v_err2"][ctx]=z.cpu().tolist()
+            self.center_rows.clear()
         self.observations.clear()
         return r

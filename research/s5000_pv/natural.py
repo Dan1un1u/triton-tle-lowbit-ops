@@ -18,7 +18,7 @@ from .cases import cases, grade
 
 
 class NaturalWorker(frozen.GraphReplayWorker):
-    def setup_natural_s5000(self,common=False):
+    def setup_natural_s5000(self,common=False,center_study=False,range_study=False,range_pair=False):
         info = self.install_replay_audit([0]*128)
         # Keep the handoff graph instrumentation and explicitly restore vLLM's sampler.
         self.model_runner._sample = self.fixed_decode.original
@@ -28,8 +28,12 @@ class NaturalWorker(frozen.GraphReplayWorker):
             if common:
                 from .one_forward import SharedBinding
                 self.binding = SharedBinding()
+                self.binding.center_study=center_study
+                self.binding.range_study=range_study
             else:
                 self.binding = Binding()
+                if range_pair:
+                    self.binding.range_layers=(23,)
             info["pv"] = self.binding.cfg
         return info
 
@@ -105,6 +109,9 @@ def main():
     p.add_argument("--paired",action="store_true",help="ABBA on repeated natural-generation prompts")
     p.add_argument("--three-way",action="store_true",help="Rotate frozen, matched FP16 and mixed-precision arms")
     p.add_argument("--matched-only",action="store_true",help="Isolate the FP16 schedule on the full set without enabling FP8 PV")
+    p.add_argument("--range-pair",action="store_true",help="Layer 23 only, x16 V step versus FP16 protection")
+    p.add_argument("--range-study",action="store_true",help="Replay FP8 V power-of-two range extensions")
+    p.add_argument("--center-study",action="store_true",help="Untimed same-input FP8 V calibration ablations")
     p.add_argument("--common-layers",action="store_true",help="Replay FP16 and mixed layers on shared tensors before returning frozen outputs")
     p.add_argument("--layer-audit",action="store_true",help="Untimed comparisons on 48 fixed prompts. No task scores")
     p.add_argument("--paired-protect",type=int,nargs="+",help="Also evaluate stricter protection on each prompt in ABBA order")
@@ -123,12 +130,22 @@ def main():
     if args.three_way:
         assert args.paired and Path("/guard-proof.json").is_file()
         assert (args.count-int(args.scan))%6==0
+    if args.range_study:
+        assert args.common_layers and not args.center_study
+        assert args.protect==[i for i in range(48) if i not in (0,4,14,22,23,24,25,45)]
+        args.center_study=True
+    elif args.center_study:
+        base=[0,4,14,22,23,24,25]
+        assert args.common_layers and args.protect in (base,[i for i in range(48) if i not in base])
     if args.common_layers:
         assert not (args.paired_protect or args.paired or args.trajectory_only or args.matched_only)
         assert TESTED and args.protect and Path("/guard-proof.json").is_file()
         args.layer_audit=True
     if args.layer_audit:
         assert (args.paired_protect or args.common_layers) and args.first==0 and args.count==384
+    if args.range_pair:
+        assert args.paired_protect==[0,4,14,22,23,24,25,45]
+        assert args.protect==[0,4,14,22,24,25,45] and not args.layer_audit
     if args.paired_protect:
         assert TESTED and Path("/guard-proof.json").is_file()
         assert not (args.trajectory_only or args.matched_only or args.paired or args.scan)
@@ -173,7 +190,7 @@ def main():
     config = engine.llm_engine.vllm_config
     assert config.compilation_config.cudagraph_mode.name == "FULL_DECODE_ONLY"
     assert config.scheduler_config.async_scheduling and config.cache_config.num_gpu_blocks == 515
-    dispatch, = engine.collective_rpc("setup_natural_s5000", timeout=60,args=(args.common_layers,))
+    dispatch, = engine.collective_rpc("setup_natural_s5000", timeout=60,args=(args.common_layers,args.center_study,args.range_study,args.range_pair))
     if args.arm == "bf16":
         assert dispatch["attention_impls"].get("FlashAttentionImpl") == 48
     else:
@@ -186,6 +203,12 @@ def main():
                 dispatch=dispatch, vllm=__version__, torch=torch.__version__, triton=triton.__version__)
     if args.layer_audit:
         head.update(layer_audit=True,count=len(rows),indices=subset,common_layers=args.common_layers)
+    if args.center_study:
+        head["center_study"]=True
+        if args.range_study:
+            head["range_study"]=True
+    if args.range_pair:
+        head["range_pair"]=True
     if args.matched_only:
         head["matched_only"] = True
     print("FLAGOS_S5000_DISPATCH", json.dumps(head), flush=True)

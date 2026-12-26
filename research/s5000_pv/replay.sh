@@ -210,6 +210,47 @@ eval-matched)
     candidate
     model w8a8 eval-matched --warmup 3 --count 384 --matched-only --protect "${protect[@]}"
     ;;
+center-op)
+    [[ ${PV_REV:-26} == 26 ]] || exit 2
+    projected
+    single center_op.py "/work/kernels/$e" "/work/kernels/$g" /work/op29.json
+    ;;
+center-range)
+    [[ ${PV_REV:-26} == 26 ]] || exit 2
+    projected
+    bash "$p/cpu.sh" center_clip.py /work/clip29.json
+    single headroom.py "/work/kernels/$e" "/work/kernels/$g" /work/hr29.json
+    bash "$p/cpu.sh" reference.py /work/hr29.tensors "$e" --layer 23 --v-factor 16
+    ;;
+eval-range)
+    [[ ${PV_REV:-26} == 26 ]] || exit 2
+    candidate
+    skip=(1 2 3 5 6 7 8 9 10 11 12 13 15 16 17 18 19 20 21 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 46 47)
+    model w8a8 eval-range --warmup 1 --count 384 --common-layers --range-study --protect "${skip[@]}"
+    ;;
+eval-sensitive)
+    [[ ${PV_REV:-26} == 26 ]] || exit 2
+    candidate
+    skip=(1 2 3 5 6 7 8 9 10 11 12 13 15 16 17 18 19 20 21 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47)
+    model w8a8 eval-sensitive --warmup 1 --count 384 --common-layers --center-study --protect "${skip[@]}"
+    ;;
+eval-center)
+    [[ ${PV_REV:-26} == 26 ]] || exit 2
+    candidate
+    model w8a8 eval-center --warmup 1 --count 384 --common-layers --center-study --protect "${protect[@]}"
+    ;;
+eval-v-pair)
+    [[ ${PV_REV:-26} == 26 ]] || exit 2
+    candidate
+    python3 -B "$p/center_analysis.py" check --folder "$w"
+    model w8a8 eval-v-pair --warmup 3 --count 64 --range-pair \
+        --protect 0 4 14 22 24 25 45 --paired-protect "${protect[@]}" 45
+    ;;
+eval-eight)
+    [[ ${PV_REV:-26} == 26 ]] || exit 2
+    candidate
+    model w8a8 eval-eight --warmup 3 --count 384 --protect "${protect[@]}" 45
+    ;;
 eval-common)
     candidate
     model w8a8 eval-common --warmup 1 --count 384 --common-layers --protect "${protect[@]}"
@@ -245,6 +286,6 @@ stats)
         --pv "$d-pv/requests.jsonl" --out "$w/stage.json"
     ;;
 *)
-    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | study-guarded | projected | reference-post | capture-suite | reference-suite | ranges | routes | ir | orders | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | eval-common | eval-layers | eval-pair | eval-pv | stats | formats-{build,ir,op,post,seal,fp8,int8}'
+    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | study-guarded | projected | reference-post | capture-suite | reference-suite | ranges | routes | ir | orders | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | center-op | center-range | eval-range | eval-sensitive | eval-center | eval-v-pair | eval-eight | eval-common | eval-layers | eval-pair | eval-pv | stats | formats-{build,ir,op,post,seal,fp8,int8}'
     exit 2
 esac
