@@ -56,6 +56,8 @@ def recent_layer(name,ctx):
 
 
 def budget_matrix(index):
+    if index==24:
+        return ((0,0,0,0),)*48
     if index>=16:
         from pv_windows import WINDOWS
         return WINDOWS[index]
