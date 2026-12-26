@@ -222,6 +222,18 @@ center-range)
     single headroom.py "/work/kernels/$e" "/work/kernels/$g" /work/hr29.json
     bash "$p/cpu.sh" reference.py /work/hr29.tensors "$e" --layer 23 --v-factor 16
     ;;
+capture-guards|sweep-guards)
+    [[ ${PV_REV:-26} == 26 ]] || exit 2
+    tag
+    if [[ "$1" == capture-guards ]]; then
+        candidate
+        model w8a8 capture-guards --trajectory-only --scan --warmup 1 --count 1 \
+            --record-projection 4 14 45 47 --adaptive --protect 4 14 45
+    else
+        export PV_FIXTURES="$root/reports/$stem-capture-guards/projected"
+        single sensitive_v.py "/work/kernels/$e" /work/sensitive30.json
+    fi
+    ;;
 adaptive-op)
     [[ ${PV_REV:-26} == 26 ]] || exit 2
     projected
@@ -313,6 +325,6 @@ stats)
         --pv "$d-pv/requests.jsonl" --out "$w/stage.json"
     ;;
 *)
-    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | study-guarded | projected | reference-post | capture-suite | reference-suite | ranges | routes | ir | orders | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | center-op | center-range | adaptive-op | eval-{flex,safe}-{audit,full} | {flex,safe}-probe | eval-flex-pair | eval-safe-{a,b} | eval-range | eval-sensitive | eval-center | eval-v-pair | eval-eight | eval-common | eval-layers | eval-pair | eval-pv | stats | formats-{build,ir,op,post,seal,fp8,int8}'
+    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | study-guarded | projected | reference-post | capture-suite | reference-suite | ranges | routes | ir | orders | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | center-op | center-range | capture-guards | sweep-guards | adaptive-op | eval-{flex,safe}-{audit,full} | {flex,safe}-probe | eval-flex-pair | eval-safe-{a,b} | eval-range | eval-sensitive | eval-center | eval-v-pair | eval-eight | eval-common | eval-layers | eval-pair | eval-pv | stats | formats-{build,ir,op,post,seal,fp8,int8}'
     exit 2
 esac

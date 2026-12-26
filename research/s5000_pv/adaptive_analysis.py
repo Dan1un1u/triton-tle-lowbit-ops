@@ -113,6 +113,53 @@ def scans(d,tag):
                 extra=points([(i,r['pv']) for i,r in enumerate(probes,248)],mask))
 
 
+def verify_scans(d):
+    output={}
+    probe_ids=None
+    for tag,probe,mask in [('audit30','extra30',[45]),('safeaudit30','safeprobe30',[4,14,45])]:
+        h,obs=read(d/(tag+'.jsonl.gz'))
+        hp,pr=read(d/(probe+'.jsonl.gz'))
+        assert h['protected']==hp['protected']==mask
+        assert h['dispatch']['pv']['builds']==hp['dispatch']['pv']['builds']
+        with gzip.open(d/(probe+'-scan.jsonl.gz'),'rt') as f:
+            more=[json.loads(line) for line in f]
+        ids=[r['input_hash'] for r in obs+pr+more]
+        assert len(set(ids))==61 and not (set(ids[48:]) & set(IDS))
+        if probe_ids is not None:
+            assert ids==probe_ids
+        probe_ids=ids
+        for key in (tag,probe):
+            result=scans(d,key)
+            if (d/(key+'-summary.json')).exists():
+                assert json.loads(json.dumps(result))==payload(d/(key+'-summary.json'))
+        data=[(r['index'],r['worker']['pv']) for r in obs]
+        data.append(('stress',pr[0]['worker']['pv']))
+        data.extend(('lookup-'+str(i),r['pv']) for i,r in enumerate(more,248))
+        s=points(data,mask)
+        assert s['full']['n']==61*48*4
+        output[tag]={k:s[k] for k in ('full','active','new','floating')}
+        output[tag]['released']={k:v for k,v in s['layers'].items() if k in BASE}
+    sweep=payload(d/'sensitive30.json')
+    assert sweep['proof']==payload(d/'proofa30/op.json')['proof']
+    witness=read(d/'extra30.jsonl.gz')[1][0]['worker']['pv']
+    results=sweep['cases']
+    assert [(r['layer'],str(r['context'])) for r in results]==[(i,k) for i in (4,14,45) for k in CONTEXTS]
+    bounds={}
+    for r in results:
+        l,c=r['layer'],str(r['context'])
+        opts={(a,f):e for a,f,e in r['results']}
+        assert len(opts)==25 and all(e>=0 and math.isfinite(e) for e in opts.values())
+        assert {a for a,_ in opts}=={0,.25,.5,.75,1}
+        assert {f for _,f in opts}=={1,16,16*2**.25,16*2**.5,16*2**.75}
+        if l!=45:
+            e,n=witness['scan'][c][witness['used'][c].index(l)]
+            assert math.isclose(e,opts[(1.,16.)],rel_tol=1.e-5)
+            assert math.isclose(n,r['norm'],rel_tol=1.e-5)
+        bounds.setdefault(l,{})[c]=math.sqrt(min(opts.values())/r['norm'])
+    output['best_of_25_per_chunk']=bounds
+    return output
+
+
 def score(rows,base,excluded=()):
     assert len(rows)==len(base) and len(rows)%64==0
     rng=np.random.default_rng(SEED)
@@ -141,6 +188,7 @@ def score(rows,base,excluded=()):
                          ratio_ci=interval(b[boot].sum(1)/a[boot].sum(1)),
                          order_ms=[float(delta[[j for j in keep if j%2==i]].mean()) for i in (0,1)])
     a,b=values('correct')
+    exact_a,exact_b=a,b
     result['em']=dict(hits=int(a[keep].sum()),baseline_hits=int(b[keep].sum()),won=int((a[keep]>b[keep]).sum()),lost=int((a[keep]<b[keep]).sum()),
                       macro=float(np.mean([a[v].mean() for v in buckets.values()])),
                       base_macro=float(np.mean([b[v].mean() for v in buckets.values()])),
@@ -148,6 +196,8 @@ def score(rows,base,excluded=()):
     for k,ids in buckets.items():
         a,b=values('fields' if k=='lookup' else 'token_f1')
         result[k]=dict(candidate=float(a[ids].mean()),base=float(b[ids].mean()),
+                       correct=int(exact_a[ids].sum()),baseline_correct=int(exact_b[ids].sum()),
+                       n=len(ids),em_delta_ci=interval((exact_a-exact_b)[draws[k]].mean(1)),
                        delta=float((a-b)[ids].mean()),ci=interval((a-b)[draws[k]].mean(1)))
     return result
 
@@ -210,7 +260,7 @@ def full(d,tag):
     result=dict(gpu=h['gpu'],mask=h['protected'])
     for k,name in [('bf16','natbf'),('frozen','natw'),('pv','nat8r29'),('matched','natmatched26')]:
         head,base=validate(d/(name+'.jsonl.gz'),k)
-        assert head['gpu']==h['gpu']
+        assert all(head[key]==h[key] for key in ('gpu','torch','vllm'))
         if k!='bf16':
             assert head['options']==h['options'] and head['triton']==h['triton']
         if k=='pv':
@@ -225,12 +275,15 @@ def full(d,tag):
 if __name__=='__main__':
     assert __debug__
     p=argparse.ArgumentParser()
-    p.add_argument('action',choices=['proof','scan','pair','full','combine'])
+    p.add_argument('action',choices=['proof','scan','pair','full','combine','coverage'])
     p.add_argument('tag',nargs='?')
     p.add_argument('--folder',type=Path,default=HERE/'evidence')
     p.add_argument('--out',type=Path)
     a=p.parse_args()
-    report=check_op(a.folder) if a.action=='proof' else {'scan':scans,'pair':paired,'full':full,'combine':combine}[a.action](a.folder,a.tag)
+    if a.action in ('proof','coverage'):
+        report={'proof':check_op,'coverage':verify_scans}[a.action](a.folder)
+    else:
+        report={'scan':scans,'pair':paired,'full':full,'combine':combine}[a.action](a.folder,a.tag)
     text=json.dumps(report,indent=2,allow_nan=False)+'\n'
     if a.out:
         a.out.write_bytes(text.encode())

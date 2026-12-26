@@ -211,3 +211,55 @@ done
 ~~~
 
 用自己的新数据时通过 `--folder` 指向个人证据目录。按顺序将三个逐层诊断的请求记录用 gzip 压缩成 `center29.jsonl.gz`、`sensitive29.jsonl.gz`、`range29.jsonl.gz`，另外三份整模记录为 `nat8r29.jsonl.gz`、`centerpair29.jsonl.gz`、`centerpair29-guarded.jsonl.gz`。`check` 和 `pair` 还依赖 `hr29.json` 与 `hr29.tensors` 下的对拍 JSON。`natural` 需要同卡同版本的 `natbf`、`natw`、`natmatched26`、`nat26`、`natguard26` 五个基线压缩文件与 `common26.json`，不可用其它卡的数据替代。
+
+## 8. 复现以 8 层保护为起点的分层 FP8 实验
+
+沿用第 26 版构建与封存步骤。先完成 `study` 和 `center-range`，保留同一 `PV_RUN`、`PV_SCRATCH` 和 `PV_REV=26`。整模任务的 `PV_INPUTS` 需按上文准备。每步使用空闲单卡。运行前确认该任务名称未使用，改名重跑时保留所需的原投影输入。每个配对任务内部的两种配置总在同卡同进程运行。
+
+~~~bash
+r=research/s5000_pv/replay.sh
+bash "$r" adaptive-op
+bash "$r" flex-probe
+bash "$r" safe-probe
+bash "$r" capture-guards
+bash "$r" sweep-guards
+bash "$r" eval-flex-audit
+bash "$r" eval-safe-audit
+bash "$r" eval-safe-a
+bash "$r" eval-safe-b
+bash "$r" eval-flex-pair
+~~~
+
+- `adaptive-op` 对第 0 层做零中心、均值中心和 FP16 的同输入图对照，32K 另做全量 PyTorch 对拍。第 23 层扩大 V 范围的对拍由 `center-range` 提供。两者都从已有物理码开始，不能拿这组时延作为含写页的单算子成绩。
+- `flex` 仅保护第 45 层，`safe` 保护第 4、14、45 层，层号从 0 开始。两版都保留首块和页内既有浮点路径。单层版在压力输入上有超限点，仅供对照。
+- `probe` 使用原始压力输入及 12 条额外检索输入。两个 `audit` 取相同的 48 条输入，避开上一轮逐层标定子集。二者都只传递冻结输出，不报告吞吐。
+- `capture-guards` 用同一压力输入另跑冻结轨迹并保存第 4、14、45、47 层的投影。`sweep-guards` 在前三层复算 25 组中心与步长组合，记录在 `sensitive30.json`。不保留到仓库的投影文件可达数 GB，请预留空间。
+- `eval-safe-a` 与 `eval-safe-b` 各跑 192 对自然生成，合计覆盖全部 384 个提示。每条都与 8 层版对测，奇偶交替改变先后顺序。可在同一张空闲卡顺序跑两段。`eval-flex-pair` 取前 128 对。
+- 另用 `eval-safe-full` 和 `eval-flex-full` 各跑 384 条连续自然生成。需对照绝对加速比时，与 `eval-bf`、`eval-w`、`eval-matched`、`eval-eight` 在同一物理卡运行。不得把跨卡配对的均值直接除以另一张卡的 BF16 时间。
+
+### 离线分析
+
+用本分支已附记录可直接运行以下命令。每个命令默认读取 `research/s5000_pv/evidence`。复核个人实测时用 `--folder` 指向独立证据目录。
+
+~~~bash
+a=research/s5000_pv/adaptive_analysis.py
+python3 -B "$a" proof
+for i in audit30 safeaudit30 extra30 safeprobe30; do python3 -B "$a" scan "$i"; done
+python3 -B "$a" coverage
+python3 -B "$a" pair pair30r
+python3 -B "$a" combine safe30a,safe30b
+python3 -B "$a" full nat30
+python3 -B "$a" full natsafe30
+~~~
+
+对个人数据，将 `requests.jsonl` gzip 压缩为下表文件名加 `.jsonl.gz`。对应的 `guarded.jsonl`、`scan.jsonl` 分别在文件名后新增 `-guarded`、`-scan` 再加同样后缀。保留原始数据。
+
+| 复跑步骤 | 文件名 |
+|---|---|
+| eval-flex-audit、eval-safe-audit | audit30、safeaudit30 |
+| flex-probe、safe-probe | extra30、safeprobe30 |
+| eval-flex-pair、eval-safe-a、eval-safe-b | pair30r、safe30a、safe30b |
+| eval-flex-full、eval-safe-full | nat30、natsafe30 |
+| eval-bf、eval-w、eval-matched、eval-eight | natbf、natw、natmatched26、nat8r29 |
+
+还需将本人的 `proofa30`、`hr29.tensors` 下的 JSON 以及 `hr29.json`、`sensitive30.json` 放入该目录。将 `eval-common` 得到的 `common.json` 命名为 `common26.json`，用于去掉选层和诊断样本的次级分析。核验若发现目录含 `kernels`，还会检查编译产物。不要拿其他人或另一版二进制的证明文件来补齐。

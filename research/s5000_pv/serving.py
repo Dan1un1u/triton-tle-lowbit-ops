@@ -161,11 +161,11 @@ class Binding:
         if self.guard:
             result.update(fp_used=self.fp_used,fp_hashes=self.fp_hashes,matched=self.matched,
                           fp_scan=self.fp_scan)
-        if getattr(self,"range_layers",()):
+        if self.active and not self.matched and getattr(self,"range_layers",()):
             expected=sorted(set(self.range_layers)-self.protect)
             assert self.range_calls==({ctx:expected for ctx in (16384,24576,32768)} if expected else {})
             result['v_range16']=self.range_calls
-        if getattr(self,"adaptive",False):
+        if self.active and not self.matched and getattr(self,"adaptive",False):
             assert self.zero_calls==({} if 0 in self.protect else {ctx:[0] for ctx in (16384,24576,32768)})
             result["zero_center"]=self.zero_calls
         if self.record:
