@@ -118,10 +118,12 @@ def launch():
     if bool(a.probe_source) != probe:
         p.error("Supply --probe-source only for the sensitive action")
     if probe:
-        from reproduce import RECORD, REL, pinned
+        from reproduce import REL, pinned, recipe
+
+        record = recipe("b74g")
 
         checkout = a.probe_source.resolve(strict=True)
-        pinned(checkout)
+        pinned(checkout, record)
         source = checkout / REL
         if out.is_relative_to(checkout):
             raise ValueError("Keep probe results outside both repositories")
@@ -215,7 +217,7 @@ def launch():
                             probe={
                                 n: sha(HERE / n) for n in ("sensitive.py", "repair_math.py", "runner.py")
                             },
-                            pinned=RECORD["source"],
+                            pinned=record["source"],
                         )
                         if probe
                         else {}
@@ -329,7 +331,7 @@ def launch():
             assert proof["stage"] == sha(source / "pv_stage.py")
             assert run["source"]["risk.py"] == sha(source / "risk.py")
             if probe:
-                assert proof["binary"] == RECORD["binary"]
+                assert proof["binary"] == record["binary"]
                 assert all(
                     run["source"][n] == sha(source / n)
                     for n in ("pv_common.py", "pv_worker.py", "pv_ref.py")

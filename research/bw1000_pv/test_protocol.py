@@ -278,6 +278,32 @@ class Protocol(unittest.TestCase):
         with self.assertRaises(AssertionError):
             match_receipts(stored, new)
 
+    def test_sensitive_probe_uses_fixed_release(self):
+        from unittest.mock import patch
+
+        import runner
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cmd = [
+                "runner.py",
+                "--gpu",
+                "/dev/dri/renderD777",
+                "--out",
+                str(Path(tmp) / "out"),
+                "--probe-source",
+                str(runner.ROOT),
+                "sensitive",
+                "--shards",
+                "0",
+            ]
+            with (
+                patch.object(runner.sys, "argv", cmd),
+                patch.object(runner, "SHELL_HASH", runner.sha(runner.REPLAY)),
+            ):
+                with self.assertRaisesRegex(ValueError, "separate checkout at f1bc51a"):
+                    runner.launch()
+            self.assertFalse((Path(tmp) / "out").exists())
+
     def test_real_tail_contract(self):
         import tail_span as span
 
