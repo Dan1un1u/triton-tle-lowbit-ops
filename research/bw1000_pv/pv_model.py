@@ -144,6 +144,78 @@ def front_pair(engine, report, rounds):
     rpc(engine, "select_pv", False)
 
 
+def schedule_pair(engine, report, proof, args):
+    """Fixed trajectory. Change only the HIP/Python variant between requests."""
+    import hashlib
+
+    from schedule_audit import analyze
+
+    pair_ids = [args.schedule_pair, args.variant]
+    keys = [8192, 16384, 24576, 32768]
+    assert not any((args.natural, args.profile, args.solo, args.first_pair))
+    assert args.keys == keys and args.tail == 256 and args.rounds >= 6 and args.rounds % 2 == 0
+    assert pair_ids[0] != pair_ids[1]
+    assert set(pair_ids) <= set(proof["args"]["variants"])
+    assert all(t["tail"] == 256 and t["layer"] == 47 for t in proof["tests"])
+    assert all(len(first_layers(v)) == 48 for v in pair_ids)
+    for v in pair_ids:
+        checked = {
+            (t["keys"], t["dtype"]) for t in proof["tests"] if t["accuracy"][str(v)]["same_l2"] < 0.01
+        }
+        assert checked == {(n, dt) for n in keys for dt in ("fp16", "bf16")}
+    prompt, _ = inputs()
+    params = sampler()
+    path = Path("schedule-pair.json")
+    result = dict(
+        ids=pair_ids,
+        binary=report["binary"],
+        stage=report["stage"],
+        proof=hashlib.sha256(Path("/work/proof.json").read_bytes()).hexdigest(),
+        board=report["dispatch"]["pci_bus_id"],
+        graph_mode=report["graph_mode"],
+        chunk=report["chunk"],
+        n_in=len(prompt),
+        n_out=128,
+        rounds=args.rounds,
+        policies={},
+        samples=[],
+        complete=False,
+    )
+    assert len(prompt) == 32768
+    assert not rpc(engine, "select_pv", False)
+    traces = set()
+    for i in range(-2, args.rounds):
+        for v in pair_ids if i % 2 == 0 else reversed(pair_ids):
+            # Recreate the observer outside timing. Both paths reuse this
+            # engine, weight pointers and Decode graph; no policy mutation.
+            plan = rpc(engine, "arm_pv", v, keys, args.tail)
+            assert plan["binary"] == result["binary"] and plan["stage"] == result["stage"]
+            assert plan["coverage"] == report["coverage"] and plan["variant"] == v
+            assert result["policies"].setdefault(str(v), plan["policy"]) == plan["policy"]
+            assert rpc(engine, "select_pv", True)
+            y = sample_request(engine, prompt, params, i)
+            traces.add(y["output_token_sha256"])
+            hit = y["audit"]
+            assert hit["graph_replays"] == 127 and hit["frozen_output_steps"] == 128
+            assert [s for s in hit["scheduled_items"] if s > 1] == [8192] * 4
+            p = hit["pv"]
+            assert hit["attention_kv_lengths"] == p["by_keys"] == dict.fromkeys(keys, 48)
+            assert p["calls"] == 192 and p["variant"] == v
+            assert not any(
+                hit["feature_dispatch"].get(k, 0) for k in ("wave_token_query", "wave_fragment_schedule")
+            )
+            assert not rpc(engine, "select_pv", False)
+            if i >= 0:
+                row = {k: y[k] for k in ("prefill_s", "decode_s", "wall_s")}
+                result["samples"].append(dict(round=i, variant=v, graph_replays=127, pv=p, **row))
+                publish(path, result)
+    assert len(traces) == 1
+    result.update(forced_trajectory=traces.pop(), complete=True)
+    result["summary"] = analyze(json.loads(json.dumps(result)))
+    publish(path, result)
+    print("schedules", result["summary"], flush=True)
+
+
 def main():
     from vllm import LLM
 
@@ -156,6 +228,9 @@ def main():
         type=int,
         default=256,
         help="-1 BW, -2 BW wide, 0 T150, positive multiple of 128 for fixed",
+    )
+    p.add_argument(
+        "--schedule-pair", type=int, help="Reference variant for all-four-chunks AB/BA in one engine"
     )
     p.add_argument("--first-pair", action="store_true", help="Add AB/BA with only the first chunk switched")
     p.add_argument("--profile", action="store_true", help="After the paired fixed run, trace both arms")
@@ -176,6 +251,9 @@ def main():
     report.update(rpc(engine, "arm_pv", args.variant, sorted(set(args.keys)), args.tail))
     print("proof", report["binary"], report["policy"], flush=True)
     assert not (args.profile and (args.natural or args.solo))
+    if args.schedule_pair is not None:
+        schedule_pair(engine, report, proof, args)
+        return
     if args.first_pair:
         assert (
             not args.natural

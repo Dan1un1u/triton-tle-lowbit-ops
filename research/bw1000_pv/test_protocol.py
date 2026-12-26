@@ -421,6 +421,43 @@ class Protocol(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 summarize(d)
 
+    def test_schedule_switch_rejects_missing_or_reordered_arms(self):
+        from schedule_audit import TIMES, TRAJECTORY, analyze
+
+        s = dict(
+            ids=[1017, 1094],
+            complete=True,
+            graph_mode="FULL_DECODE_ONLY",
+            chunk=8192,
+            n_in=32768,
+            n_out=128,
+            forced_trajectory=TRAJECTORY,
+            proof="1" * 64,
+            binary="2" * 64,
+            stage="3" * 64,
+            rounds=8,
+            samples=[],
+        )
+        s["policies"] = {str(v): f"P127-{v}-8192-16384-24576-32768-tail256" for v in s["ids"]}
+        for i in range(s["rounds"]):
+            for v in s["ids"] if i % 2 == 0 else s["ids"][::-1]:
+                vals = dict(zip(TIMES, [2.3, 1.1, 3.4 if v == 1017 else 3.39]))
+                meta = dict(
+                    variant=v, calls=192, fit_layers=48, by_keys={str(8192 * j): 48 for j in range(1, 5)}
+                )
+                s["samples"].append(dict(round=i, variant=v, pv=meta, graph_replays=127, **vals))
+        r = analyze(s)
+        self.assertAlmostEqual(r["wall_s"]["saved_ms"], 10)
+        self.assertEqual(r["prefill_s"]["wins"], 0)
+        for field, value in (("round", 1), ("variant", 1094), ("graph_replays", 126)):
+            changed = copy.deepcopy(s)
+            changed["samples"][0][field] = value
+            with self.assertRaises(AssertionError):
+                analyze(changed)
+        s["samples"][0]["pv"]["by_keys"]["8192"] = 47
+        with self.assertRaises(AssertionError):
+            analyze(s)
+
     def test_same_symbol_needs_an_independent_device_label(self):
         striped = json.loads((EVIDENCE / "b76-counters.json").read_bytes())
         for allow in (False, True):
