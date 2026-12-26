@@ -7,7 +7,7 @@ import numpy as np
 import torch
 
 from compact_full import build_compact
-from pv_features import GROUP_REPAIRS, MERGE
+from pv_features import GROUP_REPAIRS, MERGE, GUARD_OVERLAP
 from compact_sparse_repair import build as build_repair
 
 
@@ -79,6 +79,23 @@ BANK_ANCHOR_CONTEXTS = ()
 STRIDED_REPAIR_CONTEXTS = ()
 
 
+def _overlap_readback(compute, guard):
+    # The copy and the following normalization use the same current stream.
+    # An event recorded BETWEEN those operations makes the pinned buffer
+    # visible before the CPU decides which rows to recompute. Never reuse the
+    # host storage across owners. No device-wide sync or auxiliary stream.
+    host = torch.empty_like(guard, device="cpu", pin_memory=True)
+    ready = torch.cuda.Event(enable_timing=False)
+
+    def issue():
+        host.copy_(guard, non_blocking=True)
+        ready.record()
+
+    compute(before_normalize=issue)
+    ready.synchronize()
+    return host
+
+
 def run_tail(q, k, v, qs, ks, out, capture_index=None, certified_v_gain=False, prepared_pv=None, *, refine_peak=None, layer=None, prefix=None):
     guard = torch.empty((q.size(1) // WINDOW, q.size(0)), device=q.device, dtype=torch.int32)
     context = k.size(1)
@@ -93,8 +110,13 @@ def run_tail(q, k, v, qs, ks, out, capture_index=None, certified_v_gain=False, p
         symbol = SPLIT_SYMBOL if USE_SPLIT_WRITEBACK else SYMBOL
     compute = build_compact(q, k, v, qs, ks, out, guard, symbol, certified_v_gain=certified_v_gain,
                             prepared_pv=prepared_pv, refine_peak=refine_peak, layer=layer, prefix=prefix)
-    compute()
-    flags = guard.cpu()
+    if GUARD_OVERLAP:
+        flags = _overlap_readback(compute, guard)
+        from backends.kunlun_p800.portable_runtime import _count
+        _count(f"prefill_early_flag_copy_{context}", 8192)
+    else:
+        compute()
+        flags = guard.cpu()
     if os.environ.get("FLAGOS_P800_PREFILL_REPAIR_FAST_PLAN") == "1":
         global REPAIR_FAST_PLAN_CALLS
         plan = _select_repairs_vectorized(flags)

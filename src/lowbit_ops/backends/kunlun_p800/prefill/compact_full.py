@@ -419,7 +419,7 @@ def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gai
         norm=(aug[:,:128]*safe.reciprocal()).bfloat16()
         torch.index_select(norm,0,inverse_flat,out=dst)
 
-    def run(prepare=False):
+    def run(prepare=False, *, before_normalize=None):
         args=ready(prepare)
         # The executor owns its stages, which in turn own the scratch
         # tensors. Do not keep it alive through its own closure.
@@ -428,6 +428,10 @@ def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gai
         runner.compact_factor=gain_table
         matrices(args)
         ranges(args)
+        # The risk bits and their host handoff depend on the unnormalized
+        # partials. They do not consume the final normalized BF16 output.
+        if before_normalize is not None:
+            before_normalize()
         contiguous_torch(args)
 
     owner = ref(run)

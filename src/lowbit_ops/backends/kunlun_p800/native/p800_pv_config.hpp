@@ -5,6 +5,7 @@
 #define PV_MERGE 0
 #define PV_TARGETED 0
 #define PV_BIND_ROWS 0
+#define PV_GUARD_OVERLAP 0
 #define PV_SHORT_SCATTER 0
 #define PV_MODE 0
 #define PV_GAIN 1024.f

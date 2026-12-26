@@ -660,6 +660,9 @@ def main():
                     if getattr(pv,"BIND_ROWS",0):
                         assert all(dispatch.get(f"prefill_bound_repairs_{ctx}",0)==hits_here
                                    for ctx,hits_here in selected.items())
+            if MERGE and getattr(pv,"GUARD_OVERLAP",0):
+                for ctx in (8192,16384,24576,32768):
+                    assert dispatch.get(f"prefill_early_flag_copy_{ctx}",0)==48
             row["pv_dispatch"] = {}
             for c in (24576,32768):
                 observed=dispatch.get(f"prefill_prefix_gain_{c}",0)
@@ -676,6 +679,8 @@ def main():
                         row["pv_dispatch"][c]["targeted"]=pv.TARGETED
                         if getattr(pv,"BIND_ROWS",0):
                             row["pv_dispatch"][c]["bind_rows"]=1
+                            if getattr(pv,"GUARD_OVERLAP",0):
+                                row["pv_dispatch"][c]["guard_overlap"]=1
                 if POLICY>=16:
                     from pv_features import intervals
                     row["pv_dispatch"][c]["layout"]="window12x2"
