@@ -32,6 +32,7 @@ RELEASE_REV="fdf0156125c01020673c79632ea0e03858d87d9f"
 PACKED_REV="0c7a52402bebd929fd59949808a3f01154368b81"
 ROBUST_REV="2f61fd476a1b6316383d7f66104e7b00c3bd9e34"
 INGRESS_REV="d23877ea6dadfcbfe58d10d26b2896ec7184d766"
+MERGE_REV="cd0f85bab90238913834b80cf12aadfae3889b6a"
 PLANS={
     "guarded":(ROBUST_REV,"pipeline --ew 1 --vs 2 --ps 6 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 0 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 26 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3 --return-scores --short-scatter"),
     "guarded5":(ROBUST_REV,"pipeline --ew 1 --vs 2 --ps 6 --guard --bucket-repairs --early --evs 2 --eps 3 --head --dynamic --count 0 --fused-gain --peak-mass 1 --recent 2 --recent-layers 2 18 --recent-bias 4 --early-release --prepare-scale 1 --policy 25 --page-gain --head-rows --ordered-layers 2 4 10 14 22 --half-signal 2 --burst 3 --return-scores --short-scatter"),
@@ -64,6 +65,10 @@ PLANS={
 
 for case,policy in (("joined",26), ("joined0",24), ("safe",29), ("safe-min",30), ("safe-layer",31)):
     PLANS[case]=(INGRESS_REV, PLANS["guarded"][1].replace("--policy 26",f"--policy {policy}")+" --ingress 3")
+
+
+for variant,base in (("fusion","safe"),("fusion0","joined0")):
+    PLANS[variant]=(MERGE_REV,PLANS[base][1]+" --merge-repairs")
 
 
 def write(path,item):
