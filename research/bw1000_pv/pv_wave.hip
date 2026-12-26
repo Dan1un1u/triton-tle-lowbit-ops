@@ -116,11 +116,11 @@ __device__ __forceinline__ void start_mma(CI& d,const QA& a,const KB& b,const CI
 // Modes with 0x10 and 0x20 are diagnostic bounds ONLY, never model arms.
 // 0x10 removes blockwise restoration but leaves the original P127 procedure.
 // 0x20 removes data-dependent scaling, only used with 0x10.
-template<int X,int T,bool Edge,int Flags=0>
+template<int X,int T,bool Edge,int Flags=0,int Threads=0>
 __device__ __forceinline__ void consume(
     const QA (&q)[X][4], const float* qs, const Word* k, const float* ks, const Word* v,
     int row, int lane, int offset, int history, float (&mass)[X], float (&acc)[X][8][4],
-    const F4* cached=nullptr) {
+    const F4* cached=nullptr,Word* scratch=nullptr) {
     constexpr int Tiles=T/16;
     constexpr bool raw=(Flags&16)!=0;
     constexpr bool fixed=(Flags&32)!=0;
@@ -135,6 +135,17 @@ __device__ __forceinline__ void consume(
     constexpr bool init_p=(Flags&4096)!=0;
     constexpr bool lane_sw=(Flags&8192)!=0;
     constexpr bool cache_scale=(Flags&262144)!=0;
+    constexpr bool split=(Flags&4194304)!=0;
+    constexpr bool prefetch_v=(Flags&8388608)!=0;
+    constexpr bool early_v=(Flags&16777216)!=0;
+    constexpr int copies=split?T*8/Threads:1;
+    Vec staged[copies];
+    if constexpr(split&&prefetch_v) {
+        auto src=reinterpret_cast<const Vec*>(v);
+        #pragma unroll
+        for(int i=0;i<copies;++i) staged[i]=src[threadIdx.x+Threads*i];
+        __builtin_amdgcn_sched_barrier(0);
+    }
     constexpr bool readk=(Flags&524288)!=0;
     constexpr bool readv=(Flags&1048576)!=0;
     constexpr int bias=0x4b400000;
@@ -216,6 +227,18 @@ __device__ __forceinline__ void consume(
             }
         }
     }
+    auto to_v=[&]() {
+        // All waves have consumed K. The same LDS bytes now hold V.
+        if constexpr(split) {
+            __syncthreads();
+            auto dst=reinterpret_cast<Vec*>(scratch);
+            auto src=reinterpret_cast<const Vec*>(v);
+            #pragma unroll
+            for(int i=0;i<copies;++i)
+                dst[threadIdx.x+Threads*i]=prefetch_v?staged[i]:src[threadIdx.x+Threads*i];
+        }
+    };
+    if constexpr(split&&early_v) to_v();
     using A = typename std::conditional<Edge,PA,QA>::type;
     using B = typename std::conditional<Edge,VB,KB>::type;
     using C = typename std::conditional<Edge,CF,CI>::type;
@@ -248,6 +271,11 @@ __device__ __forceinline__ void consume(
                 else left[x][u]=fragment<QA>({low_four(weights[x][u*2],inv),low_four(weights[x][u*2+1],inv)});
             }
         }
+    }
+    if constexpr(split) {
+        if constexpr(!early_v) to_v();
+        __syncthreads();
+        v=scratch;
     }
     // Accumulate T positions in INT32 and restore the P step only once.
     #pragma unroll
@@ -375,6 +403,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
         if constexpr(share) if(tid<T) rs=ks[t0+tid];
     }
     constexpr bool directk=(Options&65536)!=0, directv=(Options&131072)!=0;
+    constexpr bool split=(Options&4194304)!=0;
     for(int it=0;it<stop-256;it+=T) {
         int start=reverse?stop-T-it:256+it;
         Word* slot=storage+(dual?((it/T)&1)*stride:0);
@@ -399,7 +428,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             for(int j=0;j<copies;++j) {
                 int i=tid+j*threads;
                 if constexpr(!directk) kd[i]=(dual||next)?rk[j]:ka[i];
-                if constexpr(!directv) vd[i]=(dual||next)?rv[j]:va[i];
+                if constexpr(!directv&&!split) vd[i]=(dual||next)?rv[j]:va[i];
             }
         }
         auto sk=reinterpret_cast<float*>(slot+words*2);
@@ -419,7 +448,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             if constexpr(share) if(tid<T) rs=ks[start+step+tid];
             if constexpr(schedule) __builtin_amdgcn_sched_barrier(0);
         }
-        consume<X,T,false,Options&~7>(q,qs,directk?k+off:slot,share?sk:ks+start,directv?v+off:slot+(directk?0:words),row,lane,start,history,mass,acc,cached);
+        consume<X,T,false,Options&~7,threads>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off:slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot);
         if constexpr(!dual&&(!directk||!directv)) __syncthreads();
     }
     if constexpr(Options&16) {
@@ -472,7 +501,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant) {
     if(n<16384||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
     bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale};
-    #define TILE(ID,W,X,T,M) case ID: bwpv::block127<W,X,T,M><<<dim3(65536/(W*X*16),4),W*64,T*((M&7)>=2&&(M&7)<6?260:256-((M&65536)?128:0)-((M&131072)?128:0))*((M&7)==3||(M&7)==5?2:1),stream>>>(a);break
+    #define TILE(ID,W,X,T,M) case ID: bwpv::block127<W,X,T,M><<<dim3(65536/(W*X*16),4),W*64,T*((M&7)>=2&&(M&7)<6?260:256-((M&65536)?128:0)-((M&131072)?128:0)-((M&4194304)?128:0))*((M&7)==3||(M&7)==5?2:1),stream>>>(a);break
     switch(variant) {
     #ifndef PV_FAMILY
     #define PV_FAMILY 0
@@ -576,6 +605,21 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         TILE(213,4,2,32,40897+262144+524288+1048576);
         TILE(214,4,2,64,24513+262144+524288+1048576);
         TILE(215,4,2,64,6081+262144+524288+1048576);
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 8
+        TILE(216,4,2,64,40897);
+        TILE(217,4,2,128,40897);
+        TILE(218,4,2,128,40897+4194304);
+        TILE(219,4,2,128,40897+4194304+8388608);
+        TILE(220,4,2,128,40897+4194304+16777216);
+        TILE(221,4,2,128,40897+4194304+8388608+16777216);
+        TILE(222,4,2,128,40897+4194304+8388608+16777216+262144);
+        TILE(223,4,2,64,40897+4194304+8388608+16777216+262144);
+        TILE(224,4,2,64,40897+4194304+8388608+16777216);
+        TILE(225,8,1,128,40897+4194304+8388608+16777216);
+        TILE(226,4,1,128,40897+4194304+8388608+16777216);
+        TILE(227,4,2,128,6081+4194304+8388608+16777216);
+        TILE(228,4,2,128,24513+4194304+8388608+16777216);
     #endif
         default: return hipErrorInvalidValue;
     }
