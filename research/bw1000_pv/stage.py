@@ -12,6 +12,7 @@ N = 20000
 
 def verify(run):
     assert run["complete"] and run["natural"]
+    assert run["sampling"] == dict(temperature=0.0, min_tokens=0, max_tokens=128, ignore_eos=True)
     assert run["graph_mode"] == "FULL_DECODE_ONLY" and (run["pages"], run["chunk"]) == (520, 8192)
     assert run["dispatch"]["visible_devices"] == 1
     arm = run["arm"]

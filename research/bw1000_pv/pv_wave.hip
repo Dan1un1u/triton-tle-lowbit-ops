@@ -123,6 +123,27 @@ __device__ __forceinline__ void start_mma(CI& d,const QA& a,const KB& b,const CI
     return;
 }
 
+template<int Delay>
+__device__ __forceinline__ void start_two(CI* dst,const QA& a,const QA& b,const KB& k) {
+    using I2=uint32_t __attribute__((ext_vector_type(2)));
+    I2 x,y,z;
+    Vec zero,d0,d1;
+    __builtin_memcpy(&x,a.x,8);
+    __builtin_memcpy(&y,b.x,8);
+    __builtin_memcpy(&z,k.x,8);
+    __builtin_memcpy(&zero,dst[0].x,16);
+    #define TWO "v_mmac_i32_16x16x32_i8 %0, %2, %4, %5\n\tv_mmac_i32_16x16x32_i8 %1, %3, %4, %5"
+    #define TWO_REGS : "=&v"(d0),"=&v"(d1):"v"(x),"v"(y),"v"(z),"v"(zero)
+    if constexpr(Delay==1) asm("s_nop 0\n\t" TWO "\n\ts_nop 0" TWO_REGS);
+    else if constexpr(Delay==2) asm("s_nop 2\n\t" TWO "\n\ts_nop 2" TWO_REGS);
+    else asm("s_nop 1\n\t" TWO TWO_REGS);
+    #undef TWO_REGS
+    #undef TWO
+    __builtin_memcpy(dst[0].x,&d0,16);
+    __builtin_memcpy(dst[1].x,&d1,16);
+    return;
+}
+
 // Modes with 0x10 and 0x20 are diagnostic bounds ONLY, never model arms.
 // 0x10 removes blockwise restoration but leaves the original P127 procedure.
 // 0x20 removes data-dependent scaling, only used with 0x10.
@@ -201,6 +222,12 @@ __device__ __forceinline__ void consume(
                     live=d&1?pair.b:pair.a;
                 } else live=readk?kreg[t*4+d]:k[(t*4+d)*64+lane];
                 KB b=fragment<KB>(live);
+                if constexpr(X==2&&(Tune&16)) {
+                    if(d==0) {
+                        start_two<(Tune>>5)&3>(dot,q[0][d],q[1][d],b);
+                        continue;
+                    }
+                }
                 #pragma unroll
                 for(int x=0;x<X;++x) {
                     if(init_q&&d==0) start_mma<(Flags>>14)&3>(dot[x],q[x][d],b,dot[x]);
@@ -748,6 +775,23 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         BANK(257,14);
         BANK(258,15);
     #undef BANK
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 12
+    #define DUALQ(ID,TUNE) case ID: bwpv::block127<4,2,128,40897+4194304+8388608+16777216+262144,0,TUNE><<<dim3(512,4),256,16384,stream>>>(a);break
+        DUALQ(259,0);
+        DUALQ(260,16);
+        DUALQ(261,17);
+        DUALQ(262,48);
+        DUALQ(263,49);
+        DUALQ(264,80);
+        DUALQ(265,81);
+        DUALQ(266,82);
+        DUALQ(267,83);
+        DUALQ(268,84);
+        DUALQ(269,85);
+        DUALQ(270,86);
+        DUALQ(271,87);
+    #undef DUALQ
     #endif
         default: return hipErrorInvalidValue;
     }

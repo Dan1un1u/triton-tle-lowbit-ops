@@ -153,17 +153,27 @@ def natural_request(engine, sampler, prompt):
     ), ids
 
 
-def sampler():
+def sampler(natural=False):
     from vllm import SamplingParams
 
-    return SamplingParams(temperature=0.0, max_tokens=128, min_tokens=128, ignore_eos=True)
+    # During natural generation, EOS must be a legal greedy token. The
+    # request continues for all 127 decode graph replays independent of EOS.
+    return SamplingParams(
+        temperature=0.0, max_tokens=128, min_tokens=0 if natural else 128, ignore_eos=True
+    )
 
 
 def measure(engine, report, args, warmup=2, after_first=None):
     fixed, _ = inputs()
     natural = report["natural"]
-    params = sampler()
+    params = sampler(natural)
     if natural:
+        report["sampling"] = dict(
+            temperature=params.temperature,
+            min_tokens=params.min_tokens,
+            max_tokens=params.max_tokens,
+            ignore_eos=params.ignore_eos,
+        )
         cases, grade = read_inputs(args.shards, args.limit)
         report.update(case_set=CASE_HASH, shards=args.shards)
     else:
@@ -186,6 +196,10 @@ def measure(engine, report, args, warmup=2, after_first=None):
         report["warmup" if i < 0 else "samples"].append(row)
         if i < 4 or i % 4 == 3:
             publish(output, report)
+        if natural and i == 15 and all(r["score"]["response_tokens"] == 128 for r in report["samples"]):
+            raise RuntimeError(
+                "No legal <|im_end|> in first 16. Recheck greedy sampling before continuing."
+            )
     report["median"] = {
         k: statistics.median(x[k] for x in report["samples"]) for k in ("prefill_s", "decode_s", "wall_s")
     }

@@ -73,7 +73,7 @@ def policy(variant):
         227: (4, 2, 128),
         228: (4, 2, 128),
         **dict.fromkeys(range(229, 242), (4, 2, 64)),
-        **dict.fromkeys(range(242, 259), (4, 2, 128)),
+        **dict.fromkeys(range(242, 272), (4, 2, 128)),
     }[variant]
 
 
@@ -236,7 +236,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
         kso,
         vo,
         edge,
-        (246 <= variant <= 258 and variant % 2 == 0),
+        ((246 <= variant <= 258 and variant % 2 == 0) or (261 <= variant <= 271 and variant % 2 == 1)),
         n,
         tail,
         k.codes.shape[0],
