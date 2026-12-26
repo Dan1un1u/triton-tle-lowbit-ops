@@ -839,7 +839,8 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             }
             if (PV_EARLY_RELEASE && integer && step%query_parts==query_parts-1 &&
                 !interior(step/query_parts+1,end_int,first_int)) signal(code_retired);
-            signal(score_space);
+            if (!PV_RETURN_SCORES || !integer || step==first_int*query_parts)
+                signal(score_space);
         }
     }
     __builtin_xpu_xfence();
@@ -1483,7 +1484,8 @@ __device__ __attribute__((always_inline)) inline void run_stripe(_global_ptr_ co
             }
             if (PV_EARLY_RELEASE && integer && step%query_parts==query_parts-1 &&
                 !interior(step/query_parts+1,end_int,first_int)) signal(code_retired);
-            signal(score_space);
+            if (!PV_RETURN_SCORES || !integer || step==first_int*query_parts)
+                signal(score_space);
         }
     }
     __builtin_xpu_xfence();

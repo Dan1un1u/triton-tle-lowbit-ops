@@ -82,6 +82,11 @@ __device__ inline void stream_codes(int tiles,int history,int first,int history_
             if(!PV_LOCAL || gain>0.f) encode_p(src,half,live,gain);
             signal(code_ready);
         }
+        // Conversion has now fenced both half reads. From the second step
+        // on, obtaining both code_space credits also proves retirement of
+        // both shuffles of the preceding step, including the last FP16 P.
+        // Return the first credit on role 7 to preserve FIFO order.
+        if(PV_RETURN_SCORES && step>first*query_parts) signal(score_space);
     }
     wait(code_space);
     wait(code_space);

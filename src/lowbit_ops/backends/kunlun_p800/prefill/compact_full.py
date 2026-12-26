@@ -10,7 +10,7 @@ import triton.language as tl
 
 from cohort_plan_position64 import calibration_resources, compact_sample_count, prepare_cohort
 from launch_sdnn import SdnnKernel
-from pv_features import pairing, LONG_VECTOR, ADAPT_V, FUSED_GAIN, POLICY, layer_number
+from pv_features import pairing, SHORT_SCATTER, LONG_VECTOR, ADAPT_V, FUSED_GAIN, POLICY, layer_number
 
 
 USE_DENSE_DENOMINATOR = False
@@ -390,7 +390,7 @@ def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gai
 
     def contiguous_torch(args):
         if native_normalize:
-            if ctx in (24576, 32768) and DIRECT_NORMALIZE_MODE in ("direct", "verify"):
+            if (SHORT_SCATTER or ctx in (24576, 32768)) and DIRECT_NORMALIZE_MODE in ("direct", "verify"):
                 from normalize_direct_write import normalize_scatter
 
                 forward = make.forward

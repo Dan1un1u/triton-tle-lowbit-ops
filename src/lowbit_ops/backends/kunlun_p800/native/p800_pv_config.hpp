@@ -1,5 +1,7 @@
 // Diagnostic modes are explicitly selected before prepare. Never use an
 // operator deletion as a model candidate. Keep this file in the build hash.
+#define PV_RETURN_SCORES 0
+#define PV_SHORT_SCATTER 0
 #define PV_MODE 0
 #define PV_GAIN 1024.f
 #define V_GAIN 32.f

@@ -4,6 +4,7 @@ import re
 
 _path = Path(__file__).with_name("p800_pv_config.hpp")
 _settings = dict(re.findall(r"^#define (PV_\w+|V_GAIN) (\S+)$", _path.read_text(), re.M)) if _path.exists() else {}
+SHORT_SCATTER = int(_settings.get("PV_SHORT_SCATTER","0")) == 1
 LONG_VECTOR = int(_settings.get("PV_GUARD", "0")) == 1
 GROUP_REPAIRS = int(_settings.get("PV_REPAIRS", "0"))
 HALF_LUT = int(_settings.get("PV_TYPE", "2")) == 1

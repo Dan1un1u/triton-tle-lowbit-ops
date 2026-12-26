@@ -96,7 +96,7 @@ def probe(layer, kernels):
         ranges(operands)
         normalize(operands)
         bits, data = guard.cpu(), output.cpu()
-        records = {"out": data, "mass": keep["mass"].cpu(), "peak": keep["peak"].cpu()}
+        records = {"num": keep["num"].cpu(), "out": data, "mass": keep["mass"].cpu(), "peak": keep["peak"].cpu()}
         if name == "frozen":
             stock = records
             torch.save(dict(center=operands[2].cpu(), inverse=operands[3].cpu(),

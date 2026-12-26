@@ -672,8 +672,12 @@ def main():
                 fused_audit[ctx] = dict(fused=calls, skipped_copy=skipped, verified=checked)
             row["fused_kv_page_calls"] = fused_audit
             (output_calls,) = rpc(engine, "read_p800_prefill_direct_output")
-            assert output_calls["calls"] == ({24576:48,32768:48} if fused else {}), output_calls
-            assert output_calls["checked"] == ({24576:48,32768:48} if verify_keys else {}), output_calls
+            from pv_features import SHORT_SCATTER
+            wanted = {24576:48,32768:48}
+            if SHORT_SCATTER:
+                wanted.update({8192:48,16384:48})
+            assert output_calls["calls"] == (wanted if fused else {}), output_calls
+            assert output_calls["checked"] == (wanted if verify_keys else {}), output_calls
             row["direct_output_calls"] = output_calls
             row["swiglu_row_pairs"] = paired_calls
             row["mixed_sram_down"] = down

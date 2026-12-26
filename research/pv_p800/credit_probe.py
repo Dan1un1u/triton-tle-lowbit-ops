@@ -46,7 +46,13 @@ namespace single {''',1)
     code=edit(code,"if (part+PV_BURST_PARTS==query_parts) signal(v_space);",
               "extra_cost(gap); if (part+PV_BURST_PARTS==query_parts) signal(v_space);")
     code=edit(code,"signal(to_dma ? ew_to_dma : exp_done);","extra_cost(gap); signal(to_dma ? ew_to_dma : exp_done);")
-    code=edit(code,"            signal(score_space);","            extra_cost(gap); signal(score_space);")
+    if "PV_RETURN_SCORES" in cfg:
+        # The retired-score event can now be issued by the DMAO role.
+        # Perturb the role actually timed here (DS), not both unconditionally.
+        code=edit(code,"                signal(score_space);",
+                       "                { extra_cost(gap); signal(score_space); }")
+    else:
+        code=edit(code,"            signal(score_space);","            extra_cost(gap); signal(score_space);")
     code=edit(code,'#include "p800_pv_pipeline.hpp"',h)
     code=edit(code,'__global__ void p800_history_640_depth3(','__global__ void p800_credit_probe(',1)
     return code

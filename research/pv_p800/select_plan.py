@@ -35,6 +35,10 @@ def main():
                    help="Use extra QK buffers after single-stripe numerator only")
     p.add_argument("--prepare-scale",type=int,choices=(0,1,2),default=0,
                    help="0: original matrix lock, 1: before lock, 2: EW writes inverse to a shared ring")
+    p.add_argument("--short-scatter",action="store_true",
+                   help="Extend audited normalization + direct BF16 scatter to the first two chunks")
+    p.add_argument("--return-scores",action="store_true",
+                   help="Recycle the score buffer after DMAO, without waiting for a DS copy from disjoint bytes")
     p.add_argument("--early-release",action="store_true",help="Release P SRAM after DS, retaining separate V slot credits")
     p.add_argument("--inline-p",action="store_true",help="diagnostic: compress P into the retired input buffer")
     p.add_argument("--no-ew", action="store_true")
@@ -81,6 +85,8 @@ def main():
     if args.grouped and (not args.policy or not args.head_rows or args.control_load or args.local or
                          args.mac_lead or args.burst_parts!=1 or args.burst!=3):
         p.error("grouped admission requires per-head policy, paired PV and a single V representation")
+    if args.return_scores and (args.name!="pipeline" or args.local or args.inline_p or args.paired_shuffle):
+        p.error("DMAO score return requires unconditional, out-of-place P coding and ordinary DS")
     if args.local and (not args.dynamic or not args.head or args.burst!=3 or args.burst_parts!=1 or
                        args.mac_lead or args.vs!=2 or not args.early_release or args.prepare_scale!=1 or
                        args.paired_shuffle or args.inline_p or not 0<=args.gate_min<args.gate_max<=65504):
@@ -120,7 +126,7 @@ def main():
     path = SOURCE / "p800_pv_config.hpp"
     assert args.first >= 0 and args.suffix >= 0 and 0 < args.p_gain <= 1.e30 and 0 < args.v_gain <= 1.e30
     data = path.read_text()
-    for symbol, value in dict(PV_DUAL_COST=args.dual_cost,PV_GROUPED=int(args.grouped),PV_LOCAL=args.local,PV_LOCAL_MAX=f"{args.gate_max}f",PV_LOCAL_MIN=f"{args.gate_min}f",PV_MAC_LEAD=args.mac_lead,PV_BURST_PARTS=args.burst_parts,PV_BURST=args.burst,PV_PAIRED_SHUFFLE=args.paired_shuffle,PV_HALF_SIGNAL=args.half_signal,PV_CONTROL_LOAD=args.control_load,PV_SOLO_SLOTS=args.solo_slots,PV_ORDER_MASK=order_mask,PV_PAGE_GAIN=int(args.page_gain),PV_HEAD_ROWS=int(args.head_rows),PV_POLICY=args.policy,PV_EARLY_RELEASE=int(args.early_release),PV_PREP=args.prepare_scale,PV_INLINE_P=int(args.inline_p),PV_RECENT_MASK=recent_mask,PV_RECENT=args.recent,PV_RECENT_BIAS=f"{args.recent_bias}f",PV_PEAK_MASS=f"{args.peak_mass}f",PV_ADAPTIVE=int(args.adaptive),PV_FUSED_GAIN=int(args.fused_gain),PV_MODE=PLANS[args.name], PV_COUNT=args.count, PV_HEAD=int(args.head), PV_DYNAMIC=int(args.dynamic), PV_SHORT=int(args.early),
+    for symbol, value in dict(PV_SHORT_SCATTER=int(args.short_scatter),PV_RETURN_SCORES=int(args.return_scores),PV_DUAL_COST=args.dual_cost,PV_GROUPED=int(args.grouped),PV_LOCAL=args.local,PV_LOCAL_MAX=f"{args.gate_max}f",PV_LOCAL_MIN=f"{args.gate_min}f",PV_MAC_LEAD=args.mac_lead,PV_BURST_PARTS=args.burst_parts,PV_BURST=args.burst,PV_PAIRED_SHUFFLE=args.paired_shuffle,PV_HALF_SIGNAL=args.half_signal,PV_CONTROL_LOAD=args.control_load,PV_SOLO_SLOTS=args.solo_slots,PV_ORDER_MASK=order_mask,PV_PAGE_GAIN=int(args.page_gain),PV_HEAD_ROWS=int(args.head_rows),PV_POLICY=args.policy,PV_EARLY_RELEASE=int(args.early_release),PV_PREP=args.prepare_scale,PV_INLINE_P=int(args.inline_p),PV_RECENT_MASK=recent_mask,PV_RECENT=args.recent,PV_RECENT_BIAS=f"{args.recent_bias}f",PV_PEAK_MASS=f"{args.peak_mass}f",PV_ADAPTIVE=int(args.adaptive),PV_FUSED_GAIN=int(args.fused_gain),PV_MODE=PLANS[args.name], PV_COUNT=args.count, PV_HEAD=int(args.head), PV_DYNAMIC=int(args.dynamic), PV_SHORT=int(args.early),
                               PV_EARLY_V_SLOTS=args.evs, PV_EARLY_P_SLOTS=args.eps, PV_FIRST=args.first, PV_SUFFIX=args.suffix,
                               PV_GAIN=f"{args.p_gain}f", V_GAIN=f"{args.v_gain}f", PV_TYPE=args.ew, PV_V_SLOTS=args.vs, PV_P_SLOTS=args.ps, PV_GUARD=int(args.guard), PV_REPAIRS=(2 if args.bucket_repairs else int(args.group_repairs)), PV_EW_OP=args.op, PV_NO_EW=int(args.no_ew or args.name=="no_ew")).items():
         data, count = re.subn(rf"^#define {symbol} .*$", f"#define {symbol} {value}", data, flags=re.M)
