@@ -1,0 +1,109 @@
+{
+  "candidate": "P127-1099-8192-16384-24576-32768-tail256",
+  "comparison": "P127-1017-8192-16384-24576-32768-tail256",
+  "n": 384,
+  "board": 133,
+  "inputs": "5e4aae417ac07b5e6039e8bf8ace708cf924fc9ec99dc4cb2608a4e0eec36714",
+  "candidate_digest": "0801df8c98b9b9fe7bb629ec70dcbfb5b212af4102b0cfe06aeee9f67e23ef30",
+  "comparison_digest": "c60fb3b81ac57ce638ca7941765c119d275a3399107a8b3a4a574782adc7b580",
+  "speed": {
+    "prefill_s": {
+      "ratio": 1.0060601578731942,
+      "saved_ms": 13.885748068181178,
+      "ci": [
+        1.0056882812738785,
+        1.0065543686807958
+      ],
+      "wins": 384
+    },
+    "decode_s": {
+      "ratio": 0.9937849713033291,
+      "saved_ms": -7.152167042174066,
+      "ci": [
+        0.9899566196953691,
+        0.9990541543190913
+      ],
+      "wins": 92
+    },
+    "wall_s": {
+      "ratio": 1.001960438153468,
+      "saved_ms": 6.756256295678516,
+      "ci": [
+        1.0006230258465796,
+        1.0037491291296121
+      ],
+      "wins": 184
+    }
+  },
+  "quality": {
+    "hotpot": {
+      "delta": 0.0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "won": 0,
+      "lost": 0,
+      "mcnemar_exact_p": 1.0,
+      "token_f1": {
+        "delta": 0.0,
+        "ci": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "squad": {
+      "delta": 0.0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "won": 0,
+      "lost": 0,
+      "mcnemar_exact_p": 1.0,
+      "token_f1": {
+        "delta": 0.0,
+        "ci": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "lookup": {
+      "delta": 0.0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "won": 0,
+      "lost": 0,
+      "mcnemar_exact_p": 1.0,
+      "fields": {
+        "delta": 0.0,
+        "ci": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "all": {
+      "delta": 0.0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "won": 0,
+      "lost": 0,
+      "mcnemar_exact_p": 1.0
+    },
+    "macro_em": {
+      "delta": 0.0,
+      "ci": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "identical_full_128": 384
+}
