@@ -1,5 +1,14 @@
 # S5000 混合精度 PV 交接草稿
 
+适用分支为 `research/pv-quant-s5000`。先看[研究结果](RESULTS.md)与[逐步数据流](METHOD.md)。冻结手册中的旧 bundle 只有原版，请单独获取本分支。下面是本机示例，改为自己的目录名和分支名再执行。
+
+~~~bash
+git fetch origin refs/heads/research/pv-quant-s5000:refs/remotes/origin/research/pv-quant-s5000
+git worktree add -b work/s5000-pv-your-id ../s5000-pv-your-id origin/research/pv-quant-s5000
+cd ../s5000-pv-your-id
+git rev-parse HEAD
+~~~
+
 从 [冻结交接手册](../../docs/s5000-owner-quickstart.md) 的 ddcac941 延伸。当前分支研究范围为 Qwen3-30B-A3B-Instruct-2507 的单请求长 Prefill。运行脚本不会替换冻结库。进入研究版需要同时设置两条候选路径，撤销后重新启动原手册的运行命令即可回到冻结状态。
 
 ## 1. 新成员上手
@@ -10,6 +19,7 @@
 
 ~~~bash
 export FLAGOS_S5000_ROOT=/data/flagos-qwen3-s5000
+export PV_REV=26 PV_DEV_SCAN=24
 mthreads-gmi
 read -rp '选择一张计算和显存均空闲的卡 ' GPU
 export GPU
@@ -21,12 +31,13 @@ r=research/s5000_pv/replay.sh
 printf '%s\n' "$PV_SCRATCH" "$PV_RUN" "$GPU"
 ~~~
 
-记下本次的 `PV_SCRATCH` 与 `PV_RUN`，重连后沿用。每套候选用全新目录与名称，不要覆盖旧证据。启动前用 `mthreads-gmi` 看空闲情况，刚退出容器时利用率指标可能滞后数秒。脚本检查失败会退出，无需操作别人的进程。原始测试样本和激活张量仅在服务器保存。
+记下本次的 `PV_SCRATCH`、`PV_REV` 与 `PV_RUN`，重连后沿用。如果要复现早先的 1.627× 结果，另建目录并设 `PV_REV=17 PV_DEV_SCAN=12`。每套候选用全新目录与名称，不要覆盖旧证据。启动前用 `mthreads-gmi` 看空闲情况，刚退出容器时利用率指标可能滞后数秒。脚本检查失败会退出，无需操作别人的进程。原始测试样本和激活张量仅在服务器保存。
 
 ## 2. 先单测再整模
 
 ~~~bash
 bash "$r" build
+bash "$r" ir
 bash "$r" test-pv
 bash "$r" test-fp
 bash "$r" seal-pv
@@ -35,6 +46,7 @@ bash "$r" op
 ~~~
 
 - `build` 使用原交接的 history.sh 提取和编译。历史段分别构建 FP8 和 FP16 的快速核及显式同步参考核。另构建 2 个因果尾核，共 6 个。原生核由 mcc 针对 mp_31 编译，Triton 仅用于标定、暂存等步骤。
+- `ir` 验证重新生成的 MP31 LLVM IR。第 26 版稳态迭代要看到 `QK commit PV commit wait1 exp exp exp exp wait0 vote`。FP8 另有四组打包。机器指令的最终调度仍需通过真机测量。
 - `test-pv` 在 8K 新 query、32K 总 KV 的第 47 层实机数据上比较冻结、显式同步和部署版，检测逐位稳定性和 V 暂存。 `test-fp` 覆盖 6 组形状和层，包含首块、敏感层。两步各要求 256 次压力重放。正式单算子需要再做包含写页的对比。
 - `seal-pv` 和 `seal-fp` 在同一服务器 CPU 上用 PyTorch 对全部 32 个头、33,554,432 个 BF16 输出做独立对拍。检查合格后才生成 `attention.json`、`fp.json`，绑定两套历史核、两套尾核、Python 实现及对拍结果。源码或二进制变化需重新验证。不要手改清单。
 - `op` 用旧交接中已量化的动态码和尺度重建共同的投影后输入，比较 FP16 MATE、冻结和候选，并做同合同 CPU 参考。只做快速回归时到这里即可。接下来的 `projected` 使用原始投影，作为更严格的单算子结果。
@@ -54,11 +66,11 @@ python3 -B research/s5000_pv/verify_stage.py \
   --out "$PV_SCRATCH/replication.json"
 ~~~
 
-`study` 自动设置 `S5000_ATTENTION_FROM` 和 `S5000_GUARD_FROM`。使用同一个 32K 提示，输出为贪心自然生成。6 次预热，每种实现计时 12 次，冻结、同调度 FP16、混合 FP8 三条路径往返交替。另做 1 次同输入逐层比较、12 条独立开发样本、1 次原始投影采集、1 次独立 trace，全部排除在计时外。查看 `$PV_SCRATCH/study.json`、`study-scan.json`、`study-trace.json`。日志位于 `$FLAGOS_S5000_ROOT/reports/$PV_RUN-study`。相对偏差检查时把冻结版输出传到下一层，避免将前层误差传播混入本层误差。
+`study` 自动设置 `S5000_ATTENTION_FROM` 和 `S5000_GUARD_FROM`。使用同一个 32K 提示，输出为贪心自然生成。6 次预热，每种实现计时 12 次，冻结、同调度 FP16、混合 FP8 三条路径往返交替。另做 1 次同输入逐层比较、24 条独立开发样本、1 次原始投影采集、1 次独立 trace，全部排除在计时外。查看 `$PV_SCRATCH/study.json`、`study-scan.json`、`study-trace.json`。日志位于 `$FLAGOS_S5000_ROOT/reports/$PV_RUN-study`。相对偏差检查时把冻结版输出传到下一层，避免将前层误差传播混入本层误差。
 
 `projected` 先核对写回器的 QKV 码和尺度，再对两种计时边界做图重放。第一种从已完成 QK Norm 和 RoPE 的 QKV 到输出，包含双方写页与自研动态量化、标定、暂存和归并。第二种从未做 QK Norm 的真实 BF16 投影开始，使用原有融合写回器，只比较三种自研实现。两者都重新计算首块标定，因此尾块的独立测试比整模复用元数据的做法保守。第 26、47 层均为实际启用 FP8 的层。`reference-post` 对第一种边界重新编码输入，对第二种边界读取与整模逐位一致的写回结果，分别运行 PyTorch 全量参考。后者检查从物理量化缓存到最终输出的实现误差。
 
-`ranges` 在服务器 CPU 处理 16 个投影快照，检查暂存 V 的表示范围、指数重定标之前的上界。这个检查覆盖当前样本，不构成对任意输入的数值保证。`routes` 额外核对厂商 FP16 和 BF16 分页、连续化后的 Attention 和实际派发。`control` 采集 24 条同提示的官方 BF16 自然生成，只用于观察跨进程复现性。它和 `study` 都只含一条不同的提示，不能用于推断下游精度。
+`ranges` 在服务器 CPU 处理 16 个投影快照，检查暂存 V 的表示范围、指数重定标之前的上界。这个检查覆盖当前样本，不构成对任意输入的数值保证。 `routes` 额外核对厂商 FP16 和 BF16 分页、连续化后的 Attention 和实际派发。主比较使用 `pv`，它计入一次完整前缀标定。`pv_reuse` 模拟整模中第三、四块重用第二块标定结果，只有先验证两次标定所用前缀、尺度和输出完全一致才会给出这个附加读数。`control` 采集 24 条同提示的官方 BF16 自然生成，只用于观察跨进程复现性。它和 `study` 都只含一条不同的提示，不能用于推断下游精度。
 
 ## 4. 自然生成与 384 条下游评测
 
@@ -70,11 +82,18 @@ python3 -B research/s5000_pv/verify_stage.py \
 export PV_INPUTS="$FLAGOS_S5000_ROOT/developers/pvq26/inputs"
 bash "$r" eval-bf
 bash "$r" eval-w
-bash "$r" eval-pv
+bash "$r" eval-matched
+bash "$r" eval-layers
+bash "$r" eval-pair
 bash "$r" stats
 ~~~
 
-每条模型命令应完成并退出后再执行下一条。脚本按 `PV_RUN` 保存独立的报告与编译缓存，每次开始前重新确认物理卡空闲。复跑失败时使用新的运行名称，先看 `worker.log` 和 `exit-status`。三个进程分别启动，速度区间仅反映本轮样本的离散性，硬件状态变化需用另一次同卡对照检查。没有可用的官方原生 W8A8 对照时，明确标注 `eval-w` 为冻结的自研 W8A8 + 浮点 PV。[该镜像原生入口报错](evidence/native-failure.txt)来自 compressed-tensors 的设备能力检查。
+- `eval-matched` 让 192 次 Prefill Attention 均使用当前调度的浮点 PV，QK 和物理 KV 保持 INT8。与冻结版的差异衡量调度、Softmax 等共用改动。
+- `eval-layers` 用 48 条固定的任务提示，比较两套策略下的全部 48 层与 4 个块。每层向后传冻结输出，以控制上游差异。这里只记录数值偏差，排除在整模速度和任务评分之外。
+- `eval-pair` 从同一个 vLLM 进程跑两种保护范围，按请求交替 A→B 与 B→A。每条 32K 提示均重新处理，写出 `requests.jsonl` 和 `guarded.jsonl`。默认 7 层保护，保守 22 层保护，额外 15 层只由第 17 版开发集上单处 L2 超过 0.5% 的规则确定。加载的 4 个库保持相同。
+- 要只复跑默认一组，可以用 `eval-pv` 代替 `eval-pair`。两者写相同目录，不能在同一 `PV_RUN` 下重复调用。复跑早期版本时可以省去 `eval-matched` 和 `eval-layers`。要独立检查保守方案的三路速度和 trace，在第 3 节执行 `bash "$r" study-guarded`。
+
+每条模型命令应完成并退出后再执行下一条。脚本按 `PV_RUN` 保存独立的报告与编译缓存，每次开始前重新确认物理卡空闲。复跑失败时使用新的运行名称，先看 `worker.log` 和 `exit-status`。各个进程分别启动，速度区间仅反映本轮样本的离散性，硬件状态变化需用另一次同卡对照检查。没有可用的官方原生 W8A8 对照时，明确标注 `eval-w` 为冻结的自研 W8A8 + 浮点 PV。[该镜像原生入口报错](evidence/native-failure.txt)来自 compressed-tensors 的设备能力检查。
 
 `stats` 在宿主机用 Python 3 和 NumPy，写入 `$PV_SCRATCH/stage.json`。它检查逐请求输入、派发与图重放。整请求为 generate 墙钟，Prefill 从调度至首 token，Decode 从首 token 至末 token，TPOT 为 Decode 除以 127。前两段之和比整请求少量的差值来自边界外的引擎调用。主结果用基线总时间除以候选总时间，另给中位、P95 及 6 个子集。三项分数分别为双跳问答和单段问答的精确匹配率与 token F1、8 字段检索的整条精确匹配率与逐字段命中率。置信区间用相同请求索引按任务和子集分层配对重抽 20,000 次。
 

@@ -130,6 +130,10 @@ routes)
     projected
     single vendor_routes.py "/work/kernels/$e" /work/routes.json --reuse --repeats 57
     ;;
+ir)
+    bash "$p/isa.sh" "$w/ir" "$b/$e" "$b/$g"
+    python3 -B "$p/pipeline_ir.py" "$w/ir" "$w/ir-order.json"
+    ;;
 clocks)
     bash "$p/build.sh" "$w/probes" "$e-jointclock" "$e-serial-clock"
     single trace_loop.py "/work/kernels/$e" "/work/kernels/$et" /work/probes /work/ticks.json --repeats 19
@@ -181,6 +185,6 @@ stats)
         --pv "$d-pv/requests.jsonl" --out "$w/stage.json"
     ;;
 *)
-    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | study-guarded | projected | reference-post | ranges | routes | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | eval-layers | eval-pair | eval-pv | stats'
+    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | study-guarded | projected | reference-post | ranges | routes | ir | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | eval-layers | eval-pair | eval-pv | stats'
     exit 2
 esac

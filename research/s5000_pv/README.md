@@ -1,26 +1,26 @@
-# S5000 PV 研究分支
+# S5000 长 Prefill 的混合精度 PV
 
-从 handoff/s5000-kernels 的 ddcac941 开发。先按 [负责人手册](../../docs/s5000-owner-quickstart.md) 在独立目录完成冻结复跑及不改源码的 A/A。实验仅在本分支使用。参见 [逐轮记录](LOG.md)。
+该目录是独立研究分支 `research/pv-quant-s5000` 的入口。基于冻结交接 `ddcac941`，直接替换 S5000 的历史核与因果尾核。权重、物理 KV 页、Decode、请求长度和图配置沿用原版。**QK 为 INT8，混合历史 PV 为 FP8 E4M3，保护 PV 为 FP16。**
 
-## 历史段性能诊断
+| 希望完成的工作 | 入口 |
+|---|---|
+| 了解各组速度、精度和限制 | [研究结果](RESULTS.md)与[逐轮假设和证据](LOG.md) |
+| 从新目录复建、验证、进入 vLLM | [芯片负责人交接草稿](HANDOFF.md)与[逐步运行脚本](replay.sh) |
+| 核实从投影到恢复的输入、精度和页布局 | [数据流与数值合同](METHOD.md) |
+| 开发新候选 | [暂存与标定](runtime.py)、[历史核生成](generate.py)、[等待顺序](overlap.py)、[因果尾核](boundary.py)、[实际派发](serving.py) |
+| 检查数值与二进制 | [全量 PyTorch](reference.py)、[层内偏差](layer_audit.py)、[封存检查](seal.py)、[浮点保护检查](fp_seal.py) |
 
-从仓库根目录执行，先选择空闲物理卡并设置 GPU。PV_SCRATCH 必须是个人可写目录，避免指向其他成员的文件。复跑时使用全新目录，构建命令复用 handoff 的脚本。计时脚本只用该 GPU 运行单次独立容器，不安装依赖。
+只想核验已提交的记录时，不需要登录服务器。在仓库根目录用带 NumPy 的 Python 3 运行。所有输出可写到个人临时目录，仓库内的原始证据保持不变。
 
 ~~~bash
-export PV_SCRATCH="$(mktemp -d)"
-test -n "$GPU"
 p=research/s5000_pv
-h=backends/mthreads_s5000/tools/history.sh
-bash "$h" prepare "$PV_SCRATCH/base/aa"
-bash "$h" build "$PV_SCRATCH/base/aa"
-bash "$h" tail "$PV_SCRATCH/base/aa" "$GPU"
-modes="cast e4 e5 fp-serial magic magic-anchor magic-anchor-dense magic-nocorr magic-serial nopack-nocorr rne u8 u8-anchor"
-bash "$p/build.sh" "$PV_SCRATCH/base" $modes
-bash "$p/run.sh" "$GPU" graph.py /work/base /work/upper47.json aa $modes
-clocks="fp-jointclock fp-serial-clock magic-serial-clock magic-jointclock"
-bash "$p/build.sh" "$PV_SCRATCH/base" $clocks
-bash "$p/run.sh" "$GPU" graph.py /work/base /work/clocks47.json aa fp-serial magic magic-serial $clocks --repeats 9
-bash "$p/isa.sh" "$PV_SCRATCH/ir" "$PV_SCRATCH"/base/{aa,magic,e4,u8-anchor}
+e="$p/evidence"
+w=$(mktemp -d)
+python3 -B "$p/verify_stage.py" --version 17
+python3 -B "$p/stats.py" --bf16 "$e/natbf.jsonl.gz" --frozen "$e/natw.jsonl.gz" \
+  --pv "$e/nat17.jsonl.gz" --out "$w/stage17.json"
+python3 -B "$p/verify_stage.py" --control "$e/fresh17-meta/control.jsonl.gz" \
+  --study "$e/fresh17-meta/study.jsonl.gz"
 ~~~
 
-graph.py 仅用于速度定位。带 clock 的变体要用扩展的状态缓冲区，禁止直接交给普通 tail 或 vLLM。所有诊断版都不生成用于整模放行的 attention.json。出现 exit 75 说明卡未空闲，核对 mthreads-gmi 后换卡或等待。
+不要把诊断库作为候选。带时钟的主核使用额外状态缓冲区，必须通过 `bash research/s5000_pv/replay.sh clocks` 运行。删减计算的探针没有有效输出。正式验收按同卡、完整写页边界、无插桩、无前缀复用的结果进行。
