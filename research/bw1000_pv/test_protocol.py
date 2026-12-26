@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from events import summarize
 from numerics import combine
-from risk import FRONT, first_layers, report, target, width
+from risk import CLIP_BUDGET, FRONT, first_layers, report, target, width
 from runner import REPLAY, ROOT, SHELL_HASH, capture_space, check_cases, sha
 from stage import verify
 from workflow import cli, plan
@@ -528,7 +528,7 @@ class Protocol(unittest.TestCase):
             or (isinstance(n, ast.FunctionDef) and n.name in ("range_factor", "isolated"))
             or (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in ("FRONT", "TRANSFER"))
         ]
-        env = dict(FRONT=FRONT)
+        env = dict(FRONT=FRONT, CLIP_BUDGET=CLIP_BUDGET)
         exec(compile(tree, "<feature selectors>", "exec"), env)
         current = tuple(env[n](928) for n in names)
         self.assertEqual(current, ((4, 2, 128), True, 2, 128, True, True, 3, True, 2, 1, (64, 381.0), 127))
@@ -553,6 +553,17 @@ class Protocol(unittest.TestCase):
             self.assertEqual(
                 env["shift_limits"](v, 8192), (4, 190.5) if v in (1063, 1067, 1070) else (1, 127.5)
             )
+        for v in range(1111, 1125):
+            self.assertEqual(FRONT[v], 2048)
+            for n in (8192, 16384, 24576, 32768):
+                self.assertEqual(env["range_factor"](v, n), env["range_factor"](1099, n))
+                if v in CLIP_BUDGET:
+                    self.assertEqual(env["shift_limits"](v, n), (-1, CLIP_BUDGET[v][int(n > 8192)]))
+            for feature in set(names) - {"shift_limits"}:
+                self.assertEqual(env[feature](v), env[feature](1099))
+        self.assertEqual(env["shift_limits"](1111, 32768), (4, 190.5))
+        self.assertEqual(env["shift_limits"](1122, 8192), (4, 174.625))
+        self.assertEqual(env["shift_limits"](1122, 32768), (8, 174.625))
         self.assertFalse(env["aligned_v"](929))
         self.assertEqual(env["exp_mode"](931), 0)
         for v in range(1091, 1111):

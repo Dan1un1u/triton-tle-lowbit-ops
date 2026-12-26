@@ -8,7 +8,7 @@ from pathlib import Path
 import torch
 import triton
 import triton.language as tl
-from risk import FRONT
+from risk import CLIP_BUDGET, FRONT
 
 from backends.hygon_bw1000.prefill_qkv import key_fragment_offset, value_fragment_offset
 
@@ -166,7 +166,7 @@ def isolated(variant, n):
 def range_factor(variant, n):
     if n == 8192 and 1063 <= variant <= 1072:
         return (1.25, 1.25, 1.5, 2.0, 1.5, 1.375, 1.375, 1.5, 1.375, 1.5)[variant - 1063]
-    if n == 8192 and (1044 <= variant <= 1062 or 1091 <= variant <= 1116):
+    if n == 8192 and (1044 <= variant <= 1062 or 1091 <= variant <= 1124):
         return 1.25
     # On the first chunk only, reserve headroom for previously unseen V.
     if n == 8192 and 1010 <= variant <= 1017:
@@ -175,6 +175,11 @@ def range_factor(variant, n):
 
 
 def shift_limits(variant, n=32768):
+    if variant in CLIP_BUDGET:
+        # A negative mode selects a single integer reduction in _pack_dwords.
+        return -1, CLIP_BUDGET[variant][int(n > 8192)]
+    if variant == 1122:
+        return (4 if n == 8192 else 8), 174.625
     # One rule across all layers, domains and heads. Keep the calibrated
     # first chunk unchanged. Counts refer to one 32 x 128 check region.
     if n > 8192 and 1111 <= variant <= 1116:
@@ -188,7 +193,7 @@ def shift_limits(variant, n=32768):
         }[variant]
     if n == 8192 and 1063 <= variant <= 1072:
         return (4, 190.5) if variant in (1063, 1067, 1070) else (1, 127.5)
-    if n == 8192 and 1091 <= variant <= 1116:
+    if n == 8192 and 1091 <= variant <= 1124:
         return (4, 190.5)
     if n == 8192 and (1010 <= variant <= 1017 or 1044 <= variant <= 1062):
         return (4, 190.5) if variant in (1013, 1017) else (16, 254.0)
@@ -645,7 +650,13 @@ def _pack_dwords(
             # One bound per head, relative to the historical V scale. Avoid
             # overflowing FP16 on a low-variance prefix followed by a step.
             risky = tl.where(tl.abs(y) <= 32768.0, risky, tl.minimum(risky, pos + j))
-        if CLIP_N:
+        if CLIP_N == -1:
+            # Code steps lost to saturation. Cap each witness at 128, so
+            # even a whole 4096-element region fits in a signed int32.
+            # The half-up tie rule only affects the alarm, not stored V.
+            lost = tl.maximum(0.0, tl.minimum(tl.abs(y) + 0.5, 255.0) - 127.0).to(tl.int32)
+            count += lost * lost
+        elif CLIP_N > 0:
             count += (tl.abs(y) > 127.5).to(tl.int32)
             high = tl.maximum(high, tl.abs(y))
         z = tl.maximum(-127.0, tl.minimum(127.0, tl.where((start & 128) != 0, -y, y)))
@@ -669,9 +680,13 @@ def _pack_dwords(
         first = tl.min(risky, axis=0)
         if first < 65536:
             tl.atomic_min(Meta + 1024 + head, first.to(tl.float32), sem="relaxed")
-    if CLIP_N:
+    if CLIP_N != 0:
         if (start >= N - 8192 + LEAD) & (start < N - TAIL):
-            if (tl.sum(count, 0) >= CLIP_N) | (tl.max(high, 0) > CLIP_MAG):
+            if CLIP_N == -1:
+                protect = tl.sum(count, 0) >= CLIP_MAG
+            else:
+                protect = (tl.sum(count, 0) >= CLIP_N) | (tl.max(high, 0) > CLIP_MAG)
+            if protect:
                 tl.atomic_min(Meta + 1028 + head, start.to(tl.float32), sem="relaxed")
                 if ISOLATED:
                     band = start // 128

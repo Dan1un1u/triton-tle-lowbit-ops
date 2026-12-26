@@ -17,9 +17,22 @@ FRONT = {
     **dict.fromkeys(range(1014, 1018), 2048),
     **dict.fromkeys(range(1044, 1071), 2048),
     **dict.fromkeys(range(1071, 1073), 1024),
-    **dict.fromkeys(range(1091, 1117), 2048),
+    **dict.fromkeys(range(1091, 1125), 2048),
 }
 FRONT_EXCLUSIONS = {}
+
+# Risk is checked over 32 positions x 128 channels. Tuples give the
+# maximum tolerable order of the discarded code energy, first/later.
+# Equality triggers protection. 1122 keeps a count + peak control.
+CLIP_BUDGET = {
+    1117: (1024, 1024),
+    1118: (2048, 2048),
+    1119: (4096, 4096),
+    1120: (1024, 2048),
+    1121: (512, 1024),
+    1123: (512, 512),
+    1124: (256, 256),
+}
 
 
 def first_layers(variant):

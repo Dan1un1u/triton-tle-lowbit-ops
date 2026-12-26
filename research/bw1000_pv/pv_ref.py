@@ -104,7 +104,11 @@ def reference(
     if shift[0]:
         assert update and width in (64, 128)
         recent = offset[:, n - 8192 + lead : n - tail].abs().reshape(4, -1, 32 * 128)
-        danger = ((recent > 127.5).sum(-1) >= shift[0]) | (recent.amax(-1) > shift[1])
+        if shift[0] == -1:
+            lost = (torch.floor(recent + 0.5) - 127).clamp(0, 128).to(torch.int32)
+            danger = lost.square().sum(-1) >= shift[1]
+        else:
+            danger = ((recent > 127.5).sum(-1) >= shift[0]) | (recent.amax(-1) > shift[1])
         for h, mask in enumerate(danger):
             ids = mask.nonzero()
             first = n - 8192 + lead + 32 * int(ids[0, 0]) if ids.numel() else 65536
