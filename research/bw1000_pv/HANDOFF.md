@@ -1,17 +1,32 @@
 # BW1000 Prefill PV 量化交接草稿
 
-**推荐从 1017 复跑。** 先验证冻结版，再用固定提交编译。验证与开发使用不同目录。当前变更只接管 Attention 的 Prefill，Decode、RoPE、QK Norm、MoE、物理页格式和模型权重沿用项目配方。环境要求、硬件检查和官方基线见[原手册](../../docs/bw1000-owner-quickstart.md)。
+**1017 和 1099 均可按固定提交复跑。** 先验证冻结版，再用固定提交编译。验证与开发使用不同目录。当前变更只接管 Attention 的 Prefill，Decode、RoPE、QK Norm、MoE、物理页格式和模型权重沿用项目配方。环境要求、硬件检查和官方基线见[原手册](../../docs/bw1000-owner-quickstart.md)。
 
 | 角色 | 固定实现提交 | family | variant | 8K 首块 |
 |---|---|---:|---:|---|
 | 比较对象 | `b899412` | 原实现 | 124、123 | token-query 124 |
 | 硬件指数对照 | `e7bba11b9d47ae3fa2cced240a08dc4097fd3fcf` | 79 | 1091 | 沿用 1017 的保护，所有区域使用硬件指数 |
 | 三块备选 | `5e232212d9f13d67c1dc7bea77685195b9d61527` | 65 | 928 | 完整保留 124 |
-| 四块接管 | `f1bc51a7a312fd177e627fd9dbab3a889afe6c4c` | 74 | **1017** | 2048 个查询用 FP16 PV，其后混合并按头保护 |
+| 四块，V 列布局 | `4894f091bd9d3473f7a4d0f96338ab9456a26b23` | 80 | **1099** | 保护与 1017 相同，提前加载首片 |
+| 四块，原调度 | `f1bc51a7a312fd177e627fd9dbab3a889afe6c4c` | 74 | **1017** | 2048 个查询用 FP16 PV，其后混合并按头保护 |
 
 1014 和 1017 使用同一个动态库，首块策略不同。1014 在额外输入上发现 PV 偏差 1.085%，仅保留作诊断。实际命中必须同时核对变体、定标代码、主核和覆盖，不能只比库文件。
 
-### 先用这四步定位生产核
+### 1099 如何接续
+
+**1099 只调整 V 何时进入矩阵操作数寄存器。** 它与 1017 使用同样的 P127 编码、指数、中心、保护和分母，单独评测和归档。首次复跑建议直接用 1099 的固定配置。对比 1017 时请另建源码和输出目录。两个固定提交都是本研究分支的祖先。
+
+| 需要追踪的动作 | 1099 实际入口 | 验证方法 |
+|---|---|---|
+| 选择哪些层与分块 | [切换](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/4894f091bd9d3473f7a4d0f96338ab9456a26b23/research/bw1000_pv/pv_worker.py#L86) 和 [启动](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/4894f091bd9d3473f7a4d0f96338ab9456a26b23/research/bw1000_pv/pv_worker.py#L137) | `P127-1099-8192-16384-24576-32768-tail256`，每块 48 次。关掉后恢复 144 次 124 与 48 次 123 |
+| 生成动态步长、中心和临时布局 | [定标](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/4894f091bd9d3473f7a4d0f96338ab9456a26b23/research/bw1000_pv/pv_stage.py#L387)、[合并](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/4894f091bd9d3473f7a4d0f96338ab9456a26b23/research/bw1000_pv/pv_stage.py#L330)、[重排](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/4894f091bd9d3473f7a4d0f96338ab9456a26b23/research/bw1000_pv/pv_stage.py#L539)、[阈值](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/4894f091bd9d3473f7a4d0f96338ab9456a26b23/research/bw1000_pv/pv_stage.py#L177) | 历史可见性、四个 KV 头的保护起点、FP16 区与 INT8 区，重点查首块因果检查 |
+| 从变体找到矩阵主核 | [case 1099](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/4894f091bd9d3473f7a4d0f96338ab9456a26b23/research/bw1000_pv/pv_wave.hip#L1472) → [route&lt;161&gt;](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/4894f091bd9d3473f7a4d0f96338ab9456a26b23/research/bw1000_pv/pv_wave.hip#L1390) → [launch](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/4894f091bd9d3473f7a4d0f96338ab9456a26b23/research/bw1000_pv/pv_wave.hip#L1371) → [block127](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/4894f091bd9d3473f7a4d0f96338ab9456a26b23/research/bw1000_pv/pv_wave.hip#L1009) | 编译族 80。首块 `Lead=2048`，后三块为 0。4 个 wave，256 个线程，16 KiB 动态 LDS |
+| 读 V 和计算 PV | [consume](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/4894f091bd9d3473f7a4d0f96338ab9456a26b23/research/bw1000_pv/pv_wave.hip#L406) 和 [提前读片段](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/4894f091bd9d3473f7a4d0f96338ab9456a26b23/research/bw1000_pv/pv_wave.hip#L796) | [布局示意和字节偏移](TRANSFER.md)，[反汇编](evidence/b80-inner.json)，[重新采样的事件](evidence/b80s-events.json) |
+| 处理异常，核对数值 | [执行与检查](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/4894f091bd9d3473f7a4d0f96338ab9456a26b23/research/bw1000_pv/pv_stage.py#L897)、[重算](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/4894f091bd9d3473f7a4d0f96338ab9456a26b23/research/bw1000_pv/pv_stage.py#L790)、[PyTorch](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/4894f091bd9d3473f7a4d0f96338ab9456a26b23/research/bw1000_pv/pv_ref.py#L56) | 区分 FP16 保护和重算。**保护窗口已计时**。复核每个输出的 L2，重算行按实际回退另行构造参考 |
+
+<details>
+<summary>1017 原始固定版本的代码索引</summary>
+
 
 以下链接固定在实测提交。后续代码行号可能移动，优先按函数名和编译族定位。
 
@@ -20,7 +35,13 @@
 3. 在 [1017 的 C++ 入口](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/f1bc51a7a312fd177e627fd9dbab3a889afe6c4c/research/bw1000_pv/pv_wave.hip#L1380) 看实际实例。首块用 `launch<false,false,2048>`，后三块用 `launch<false,false,0,true,5,100>`。再看 [模板常量](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/f1bc51a7a312fd177e627fd9dbab3a889afe6c4c/research/bw1000_pv/pv_wave.hip#L1266)、[block127](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/f1bc51a7a312fd177e627fd9dbab3a889afe6c4c/research/bw1000_pv/pv_wave.hip#L976)、[consume](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/f1bc51a7a312fd177e627fd9dbab3a889afe6c4c/research/bw1000_pv/pv_wave.hip#L406) 和 [K 到 V 的交接](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/f1bc51a7a312fd177e627fd9dbab3a889afe6c4c/research/bw1000_pv/pv_wave.hip#L481)。编译时模板族用 74，运行时变体用 1017。首块与主路径每线程分别用 246、245 个向量寄存器，均无 Scratch 溢写。动态 LDS 均为 16 KiB。详见[设备指令](evidence/b74g-isa.json)。
 4. 最后看 [主核与修复](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/f1bc51a7a312fd177e627fd9dbab3a889afe6c4c/research/bw1000_pv/pv_stage.py#L857) 和 [独立参考](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/f1bc51a7a312fd177e627fd9dbab3a889afe6c4c/research/bw1000_pv/pv_ref.py#L55)。普通的局部浮点保护在主核完成。页表异常、分母失稳等情况另进 [重算](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/f1bc51a7a312fd177e627fd9dbab3a889afe6c4c/research/bw1000_pv/pv_stage.py#L750)。测量时这两类开销都要计入。只比较首块用 [front_pair](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/f1bc51a7a312fd177e627fd9dbab3a889afe6c4c/research/bw1000_pv/pv_model.py#L79)，测整请求用 [pair](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/f1bc51a7a312fd177e627fd9dbab3a889afe6c4c/research/bw1000_pv/pv_model.py#L13)，剖析调用另用 [profile_pair](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/f1bc51a7a312fd177e627fd9dbab3a889afe6c4c/research/bw1000_pv/pv_model.py#L59)。
 
+</details>
+
 ## 1　建两个工作树
+
+### 在 1099 和 1017 之间切换
+
+下面默认选 `b80h`。将 `release` 改成 `b74g` 可复跑 1017，`b79h` 可复跑 1091。固定提交号从所选版本的清单读取，不随开发分支最新代码变动。每次测试创建一个全新的输出目录，多个版本并存时工作树路径也要各自独立。
 
 以下命令在 Linux Bash 下执行，要求 Python 3.10 以上、Git 完整历史以及原环境的本地镜像、模型、设备权限。通过组织已确认指纹的 SSH 直连，凭据只允许从自己的本机读取。网络受限时可用内部 Git bundle 传入同一段历史。先在已有仓库中执行以下命令，工作树名称需尚未使用。
 
@@ -29,10 +50,15 @@ set -euo pipefail
 umask 077
 git fetch origin research/pv-quant-bw1000
 git worktree add --detach ../bw-pv-tools FETCH_HEAD
-git worktree add --detach ../bw-pv-pin f1bc51a7a312fd177e627fd9dbab3a889afe6c4c
 cd ../bw-pv-tools
 p=research/bw1000_pv
-pin=$(cd ../bw-pv-pin && pwd -P)
+release=b80h
+manifest="$p/evidence/$release-release.json"
+read -r rev family variant < <(python3 -c 'import json,sys
+m=json.load(open(sys.argv[1]))
+print(m["source"],m["family"],m["variant"])' "$manifest")
+git worktree add --detach "../bw-pv-$release" "$rev"
+pin=$(cd "../bw-pv-$release" && pwd -P)
 python3 -B "$p/test_protocol.py"
 for f in /sys/class/drm/renderD*/device; do
     printf '%s  %s  busy=%s  vram_bytes=%s\n' "$f" "$(basename "$(readlink -f "$f")")" \
@@ -50,7 +76,7 @@ run=$(mktemp -d "$(realpath "$parent")/bwpv.XXXXXXXX")
 out="$run/results"
 cap="$run/captures"
 run_bw1000() {
-    python3 -B "$p/reproduce.py" --source "$pin" --out "$out" --gpu "$gpu" \
+    python3 -B "$p/reproduce.py" --release "$release" --source "$pin" --out "$out" --gpu "$gpu" \
       --captures "$cap" "$@"
 }
 run_bw1000 verify aa build tail --plan
@@ -58,12 +84,12 @@ run_bw1000 verify aa
 run_bw1000 build tail stress causal counters equivalence
 ~~~
 
-上面默认使用 `--release b74g`。硬件指数对照另建表中的 `e7bba11` 源码工作树，改用 `--release b79h`，并使用新输出、新采集目录。驱动会同时核对源码提交、编译族和动态库，再决定能否执行。实际命中和逐块派发仍由单算子与模型回执验证。
+上述命令显式传入版本。单独调用 `reproduce.py` 时不要省略 `--release`，否则历史兼容默认值为 1017。运行通过后，按需保存 `pin99=$pin`、`out99=$out` 或 `pin17=$pin`、`out17=$out`，供[敏感层、逐位和全层对拍](TRAJECTORY.md)使用。
 
-[复跑入口](reproduce.py)读取[固定配置](evidence/b74g-release.json)，核对源码和编译库。库 SHA-256 以 `f0064ec9db51` 开头。编译器或镜像不同会导致摘要改变，此时先按原手册核验环境。在自己的开发分支上验证不同实现请用第 5 节。脚本拒绝覆盖已有输出。保持同一 Bash 会话，断线后恢复上面几个变量，按已经完成的阶段接续。
+[复跑入口](reproduce.py)读取[1099 的配置](evidence/b80h-release.json)或[1017 的配置](evidence/b74g-release.json)，核对源码和编译库。对应库 SHA-256 分别以 `20769efeb477`、`f0064ec9db51` 开头。编译器或镜像不同会导致摘要改变，此时先按原手册核验环境。在自己的开发分支上验证不同实现请用第 5 节。脚本拒绝覆盖已有输出。保持同一 Bash 会话，断线后恢复上面几个变量，按已经完成的阶段接续。
 
 - `aa` 先运行冻结单算子、配对和跟踪，再以 `BW1000_ATTENTION_BUILD=1` 重编，向后两项传入 `BW1000_ATTENTION_FROM`。看 `aa.json`。冻结前三块为 124，尾块为 fragment-pairs 123。单层实验入口或只见 JIT 日志均不足以证明命中。
-- `tail/op.json` 为既有第 47 层夹具，8K 新查询、32K 总 KV。FP16 组的厂商、冻结、1017 完整边界约为 **27.00、17.69、11.69 ms**。用 `vendor_full / pv1017_full` 算加速，数值单位为微秒。另有输入就绪边界和 BF16 接口组。禁止用候选就绪时间去除厂商完整时间。
+- `tail/op.json` 为既有第 47 层夹具，8K 新查询、32K 总 KV。FP16 组实测完整边界约为厂商 **27.00 ms**，冻结 **17.69 ms**，1017 **11.69 ms**、1099 **11.55 ms**。时间参考[同库四候选对照](evidence/b80s-op.json)。以 1099 为例，用 `vendor_full / pv1099_full` 算加速，原始值单位为微秒。另有输入就绪边界和 BF16 接口组。禁止用候选就绪时间去除厂商完整时间。
 - `stress`、`causal`、`equivalence` 分别检查压力条件、未来扰动和重放一致性。后者在此编译族仅作为自身重复性检查。`events.json` 是硬件计数，不作墙钟分割。
 
 ## 2　准备同一组输入
@@ -138,27 +164,34 @@ python3 -B "$p/audit_bundle.py" --release b65 --level all
 <details>
 <summary>核对真实重算行</summary>
 
-主对拍会将芯片真实结果同整块默认公式比较。若某个波前走了紧急重算，再用 [rescue_proof.py](rescue_proof.py) 针对该波前独立算稳定的在线 Softmax 和 FP16 PV，以重算后的参考替换这些行，核对局部和完整输出。下面的示例适用于首块基准请求的第 2 层。若测试收到其它输入，按相应标记选择有效层，分析脚本要求确有触发。辅助程序使用单独临时工作树，已验证库和固定核心代码不改。
+主对拍会将芯片真实结果同整块默认公式比较。若某个波前走了紧急重算，再用 [rescue_proof.py](rescue_proof.py) 针对该波前独立算稳定的在线 Softmax 和 FP16 PV，以重算后的参考替换这些行，核对局部和完整输出。下面的示例适用于首块基准请求的第 2 层。若测试收到其它输入，按相应标记选择有效层，分析脚本要求确有触发。1099、1091 可以直接使用固定工作树的指令。1017 的旧源码还没有这个检查脚本，单独补入临时工具树。两种做法都不改已验证的库。
 
 ~~~bash
-git worktree add --detach "$run/proof" f1bc51a7a312fd177e627fd9dbab3a889afe6c4c
-for tool in runner.py rescue_proof.py; do
-    git show "b7505df:$p/$tool" > "$run/proof/$p/$tool"
+proof=$pin
+if [[ $release == b74g ]]; then
+    proof="$run/proof"
+    git worktree add --detach "$proof" "$rev"
+    for tool in runner.py rescue_proof.py; do
+        git show "b7505df:$p/$tool" > "$proof/$p/$tool"
+    done
+fi
+for trajectory in front live; do
+    python3 -B "$proof/$p/runner.py" --gpu "$gpu" --out "$out/rescue-$trajectory" \
+        --compiled "$out/build" --inputs "$cap/$trajectory/base" \
+        rescue --variant "$variant" --layers 2
 done
-python3 -B "$run/proof/$p/runner.py" --gpu "$gpu" --out "$out/rescue-base" \
-    --compiled "$out/build" --inputs "$cap/front/base" rescue --variant 1017 --layers 2
 ~~~
 </details>
 
 ## 5　从当前成果继续开发
 
-另起个人工作树，给新候选单独的输出目录。以下模板回放现有 1017，面对新代码应替换 `family` 和 `variant`。同一次更改只改变一个因素，先用 `--plan` 核对命令。可只复用同一组**冻结输入**，前提是来源一致，卡的选择按本次对照重新核实。不要复用不同版本的 library、op.json 或候选激活。
+另起个人工作树，给新候选单独的输出目录。以下模板回放当前选中的 1099、1017 或 1091，面对新代码应替换 `family` 和 `variant`。同一次更改只改变一个因素，先用 `--plan` 核对命令。可只复用同一组**冻结输入**，前提是来源一致，卡的选择按本次对照重新核实。不要复用不同版本的 library、op.json 或候选激活。
 
 ~~~bash
 git worktree add -b work/bw1000-pv-your-id "$run/dev" HEAD
 devout="$run/results-dev"
 python3 -B "$run/dev/$p/workflow.py" develop front-causal --out "$devout" \
-    --gpu "$gpu" --family 74 --variant 1017 --captures "$cap" --plan
+    --gpu "$gpu" --family "$family" --variant "$variant" --captures "$cap" --plan
 ~~~
 
 去掉 `--plan` 执行。先看同卡速度、命中和逐项正确性，再补齐与第 3、4 节相同的阶段。`workflow.py` 按所在工作树执行，显式传 `--family` 和 `--variant`，不要用旧默认值。需要回放 928 时用表中的 65 族固定检出和它自己的 `workflow.py`，跳过 `front`、`front-causal` 和第二批附加输入。其余单算子和整模步骤相同。
