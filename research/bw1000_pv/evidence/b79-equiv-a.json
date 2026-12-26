@@ -1,0 +1,68 @@
+{
+  "binary": "f37e2b8972d8ce5127755683a6a7b19fd3fdfc5d460b6b6a92ae4a65aeb603ba",
+  "stage": "40a071438a1616af5e56a830b6502a74c782539f09e9e37f36a51a27ea2a7164",
+  "args": {
+    "variants": [
+      1017,
+      1092
+    ],
+    "tail": 256,
+    "inputs": 6,
+    "burst": 3,
+    "keys": [
+      32768
+    ],
+    "layer": 47
+  },
+  "complete": true,
+  "tests": [
+    {
+      "dtype": "torch.float16",
+      "keys": 32768,
+      "layer": 47,
+      "elements": 33554432,
+      "input_changes": 5,
+      "reference": 1017,
+      "results": {
+        "1017": {
+          "replays": 18,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "1092": {
+          "replays": 18,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        }
+      }
+    },
+    {
+      "dtype": "torch.bfloat16",
+      "keys": 32768,
+      "layer": 47,
+      "elements": 33554432,
+      "input_changes": 5,
+      "reference": 1017,
+      "results": {
+        "1017": {
+          "replays": 18,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "1092": {
+          "replays": 18,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        }
+      }
+    }
+  ]
+}

@@ -421,6 +421,20 @@ class Protocol(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 summarize(d)
 
+    def test_same_symbol_needs_an_independent_device_label(self):
+        striped = json.loads((EVIDENCE / "b76-counters.json").read_bytes())
+        for allow in (False, True):
+            with self.assertRaisesRegex(AssertionError, "compiler aliases"):
+                summarize(striped, split_by_lds=allow)
+        # Exercise the strict cross-pass check independently of the profiler.
+        data = json.loads((EVIDENCE / "b75-counters.json").read_bytes())
+        good = summarize(data, split_by_lds=True)
+        self.assertEqual(good["lds_bytes"][1019], 16384)
+        self.assertEqual(good["lds_bytes"][1020], 20480)
+        data["passes"]["lds"]["rows"][2]["lds"] = "20480"
+        with self.assertRaises(AssertionError):
+            summarize(data, split_by_lds=True)
+
     def test_full_replay(self):
         paths = {
             name: EVIDENCE / ("b41-replay-" + suffix + ".json")
