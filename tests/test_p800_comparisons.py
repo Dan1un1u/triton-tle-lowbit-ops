@@ -107,6 +107,7 @@ class SoftmaxControls(unittest.TestCase):
         # would incorrectly report a 1.25% error instead of 0.25%.
         d=np.array([0.,.010,0.,-.0075,0.,.001])
         row=dict(gram=np.outer(d,d).tolist(),energy=[1.,1.01**2,.0025**2],
+                 fp32_sub_energy=.0025**2 * (1+2.e-8),
                  checked=32*8192*128,repaired=1,invalid_wide=0,algorithm_l2=.0075/1.01,
                  source="test",l2=0.)
         score=soft.aggregate([row])
@@ -114,6 +115,10 @@ class SoftmaxControls(unittest.TestCase):
         self.assertAlmostEqual(score["pieces"]["pv"]["pooled"],.0075)
         self.assertAlmostEqual(score["pv_same_contract"]["pooled"],.0075/1.01)
         self.assertEqual(score["improved_with_pv"],1)
+        self.assertEqual(score["fp32_sub_check"]["failures"],1)
+        self.assertEqual(score["fp64_check"]["failures"],0)
+        with self.assertRaises(AssertionError):
+            soft.aggregate([dict(row,energy=[1.,1.01**2,row["fp32_sub_energy"]])])
         self.assertIsNone(soft.aggregate([dict(row,invalid_wide=1)])["wide"])
         with self.assertRaises(AssertionError):
             soft.aggregate([dict(row,gram=np.diag(d*d).tolist())])

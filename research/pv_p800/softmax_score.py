@@ -19,7 +19,17 @@ def aggregate(rows):
     assert np.isfinite(den).all() and (den[:,:2]>0.).all()
     assert np.isfinite(m).all() and np.allclose(m,m.swapaxes(1,2))
     assert (np.linalg.eigvalsh(m)[:,0]>=-1.e-10*den[:,0]).all()
-    assert np.allclose(m[:,:5,:5].sum((1,2)),den[:,2],atol=1.e-14,rtol=1.e-8)
+    energy=m[:,:5,:5].sum((1,2))
+    def closure(direct):
+        assert np.isfinite(direct).all() and (direct>=0).all()
+        diff=np.abs(energy-direct)
+        denom=np.maximum(np.abs(energy),direct)
+        err=np.divide(diff,denom,out=np.zeros_like(diff),where=denom>0.)
+        return dict(failures=int((diff>np.maximum(1.e-14,denom*1.e-9)).sum()),
+                    max_relative=float(err.max()),worst=rows[int(err.argmax())]["source"])
+    closed=closure(den[:,2])
+    old=closure(np.array([r["fp32_sub_energy"] for r in rows]))
+    assert not closed["failures"]
     assert np.allclose(m[:,3,3],den[:,1]*np.square([r["algorithm_l2"] for r in rows]),
                        atol=1.e-13,rtol=1.e-5)
     assert all(0<=r["l2"]<.01 and r["checked"]==8192*32*128 for r in rows)
@@ -45,6 +55,7 @@ def aggregate(rows):
     after=m[:,:4,:4].sum((1,2))
     assert np.allclose(after,before+2*dot+m[:,3,3])
     return dict(layers=len(rows),active=int(exposed.sum()),repaired=sum(r["repaired"] for r in rows),
+                fp64_check=closed,fp32_sub_check=old,
                 invalid_wide=bad,partial=partial,pieces=pieces,pv_same_contract=pv_same_contract,
                 wide=None if bad else distribution(m[:,5,5]),
                 improved_with_pv=int(np.count_nonzero(exposed & (after<before))),
@@ -72,7 +83,7 @@ if __name__=="__main__":
     parser.add_argument("root",type=Path)
     parser.add_argument("out",type=Path)
     args=parser.parse_args()
-    result=analyze(args.root,methods=AXES,subdir="pv-softmax",script="pv_softmax.py",evaluate_rows=evaluate)
+    result=analyze(args.root,methods=AXES,subdir="pv-softmax64",script="pv_softmax.py",evaluate_rows=evaluate)
     args.out.write_bytes((json.dumps(result,separators=(",",":"),allow_nan=False)+"\n").encode())
     group=result["summary"]["all"]
     print({k:(v["pooled"],v["maximum"],v["failures"]) for k,v in group["partial"].items()})

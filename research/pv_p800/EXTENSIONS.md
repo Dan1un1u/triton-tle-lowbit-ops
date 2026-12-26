@@ -345,11 +345,13 @@ python3 -B "$H/omission_score.py" "$Q" "$RUNS/omission.json"
 沿用上节同一份三题实机数据和已核验的 288 份长段结果。此项只用 CPU。用共享的 INT32 点积和持久化 Q/K 步长算稳定 FP32 Softmax，不做同精度验收。逐级加入半精度暂存与尺度、半精度乘法、生产 EW16 与实际修复行、混合 PV、BF16 写回。每级都在上一层结果上考察，不将相对误差逐项相加。保存完整的误差 Gram 矩阵。旁路的宽表控制使用同锚点和相同的修复行，仅当不存在其他无效行时汇报。这个旁路与冻结模型自身运行时的锚点、保护和激活分布可能不同。
 
 ```bash
-python3 -B "$H/component_audit.py" "$Q" --softmax --workers 4 --threads 4 --parallel 4
+python3 -B "$H/component_audit.py" "$Q" --softmax --workers 6 --threads 4 --parallel 18
 python3 -B "$H/softmax_score.py" "$Q" "$RUNS/softmax.json"
 ```
 
-按机器实际可用核数调整并发。运行时间可能超过单个普通基准。中断后用同一目录、相同命令恢复，已有分片逐行核对输入摘要。
+按机器实际可用核数调整并发。本轮使用每项任务 6 份、每进程 4 线程，共 18 个进程。运行时间可能超过单个普通基准。中断后用同一目录、相同命令恢复，已有分片逐行核对输入摘要。结果在 `pv-softmax64`，不要混入原先使用不同减法精度的旧目录。
+
+核对 `summary.all.fp64_check` 与 `summary.all.fp32_sub_check`。前者要求各级差值的内积总和与直接对整份输出作 FP64 减法后求平方和一致。后者记录先做 FP32 减法的差别，专门复现[第 113 节的失败](EXPERIMENTS.md#trial-113)。
 
 ## 矩阵恢复系数的离线筛选
 

@@ -19,6 +19,7 @@ def normalized(score,visible,v):
 class SoftmaxAudit:
     def __init__(self):
         self.energy=torch.zeros(3,dtype=torch.float64)
+        self.fp32_energy=torch.zeros((),dtype=torch.float64)
         self.gram=torch.zeros((len(AXES),len(AXES)),dtype=torch.float64)
         self.rows=self.pairs=self.repaired=self.blocks=0
         self.degenerate=0
@@ -59,9 +60,13 @@ class SoftmaxAudit:
         self.repaired+=int(self.fix.sum())
         assert (pairs[self.fix]==0).all() and torch.equal(y[self.fix],yq[self.fix])
         self.wide[self.fix]=y[self.fix]
-        for i,t in enumerate((self.base,y,yq.bfloat16().float()-self.base)):
-            self.energy[i]+=t.double().square().sum()
-        steps=[x.double() for x in (self.base,self.store,self.scale,y,yq,yq.bfloat16().float())]
+        output=yq.bfloat16().float()
+        steps=[x.double() for x in (self.base,self.store,self.scale,y,yq,output)]
+        # Subtract in FP64 just as for the five telescoping differences.
+        # Retain the FP32 subtraction result as a negative control.
+        for i,t in enumerate((steps[0],steps[3],steps[5]-steps[0])):
+            self.energy[i]+=t.square().sum()
+        self.fp32_energy+=(output-self.base).double().square().sum()
         terms=[b-a for a,b in zip(steps,steps[1:])]
         terms.append(self.wide.double()-steps[0])
         block=torch.stack(terms).reshape(len(AXES),-1)
@@ -70,10 +75,13 @@ class SoftmaxAudit:
 
     def conclude(self,ref,ctx):
         assert self.blocks==512 and self.rows==32*8192 and ref["checked_values"]==self.rows*128
-        assert math.isclose(self.gram[:5,:5].sum().item(),self.energy[2].item(),rel_tol=1.e-9,abs_tol=1.e-14)
+        via_gram=self.gram[:5,:5].sum().item()
+        direct=self.energy[2].item()
+        assert math.isclose(via_gram,direct,rel_tol=1.e-9,abs_tol=1.e-14), (via_gram,direct)
         assert math.isclose(math.sqrt(self.gram[3,3]/self.energy[1]),ref["algorithm_l2"],abs_tol=1.e-8)
         assert ref["l2"]<.01
         assert math.isclose(self.pairs/(32*8192*(2*ctx-8192+1)//2),ref["fraction_after_repairs"],abs_tol=1.e-12)
-        return dict(gram=self.gram.tolist(),energy=self.energy.tolist(),checked=ref["checked_values"],
+        return dict(gram=self.gram.tolist(),energy=self.energy.tolist(),fp32_sub_energy=self.fp32_energy.item(),
+                    checked=ref["checked_values"],
                     l2=ref["l2"],algorithm_l2=ref["algorithm_l2"],pairs=self.pairs,
                     repaired=self.repaired,invalid_wide=self.degenerate)

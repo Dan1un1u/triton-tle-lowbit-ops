@@ -36,7 +36,7 @@ def main():
     assert sum((args.cast,args.omit,args.softmax))<=1
     tag="pv-omit" if args.omit else ("pv-cast2" if args.cast else "pv-components")
     if args.softmax:
-        tag="pv-softmax"
+        tag="pv-softmax64"
     dest=trial/tag
     dest.mkdir(exist_ok=True)
     assert dest.resolve().parent==trial
