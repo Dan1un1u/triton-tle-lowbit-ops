@@ -68,6 +68,7 @@ def launch():
     )
     p.add_argument("--capture-to", type=Path, help="New private directory for device-local captures")
     p.add_argument("--verified", type=Path, help="Single-op verification directory")
+    p.add_argument("--probe-source", type=Path, help="Clean 1017 checkout for the optional in-model check")
     p.add_argument(
         "action",
         choices=(
@@ -100,6 +101,7 @@ def launch():
             "native",
             "frozen",
             "stage",
+            "sensitive",
         ),
     )
     p.add_argument("args", nargs=argparse.REMAINDER)
@@ -111,7 +113,20 @@ def launch():
     if out == ROOT or ROOT in out.parents:
         raise ValueError("Select an output directory outside the repository")
     need_extra = any(m in a.args for m in ("--heldout", "--combined", "--reserve"))
-    need_natural = a.action == "stage" or "--natural" in a.args
+    probe = a.action == "sensitive"
+    source = HERE
+    if bool(a.probe_source) != probe:
+        p.error("Supply --probe-source only for the sensitive action")
+    if probe:
+        from reproduce import RECORD, REL, pinned
+
+        checkout = a.probe_source.resolve(strict=True)
+        pinned(checkout)
+        source = checkout / REL
+        if out.is_relative_to(checkout):
+            raise ValueError("Keep probe results outside both repositories")
+        assert sha(REPLAY) == sha(checkout / REPLAY.relative_to(ROOT))
+    need_natural = probe or a.action == "stage" or "--natural" in a.args
     if need_extra or need_natural:
         if a.inputs is None:
             raise ValueError("Use --inputs with the pinned cases")
@@ -184,15 +199,31 @@ def launch():
         a.capture_to.mkdir(mode=0o700, parents=True)
         extra += ["-v", str(a.capture_to.resolve()) + ":/captured"]
     base = base.replace("--shm-size=8g", shlex.join(extra) + " --shm-size=8g")
-    base += '\ncp "$repo"/research/bw1000_pv/*.{hip,py,sh} "$out"/\n'
+    if probe:
+        base += "\ncp " + shlex.quote(str(source)) + '/*.{hip,py,sh} "$out"/\n'
+        base += 'cp "$repo"/research/bw1000_pv/{repair_math,sensitive}.py "$out"/\n'
+    else:
+        base += '\ncp "$repo"/research/bw1000_pv/*.{hip,py,sh} "$out"/\n'
     base += (
         "printf '%s\\n' "
         + shlex.quote(
             json.dumps(
                 {
                     "args": sys.argv[1:],
+                    **(
+                        dict(
+                            probe={
+                                n: sha(HERE / n) for n in ("sensitive.py", "repair_math.py", "runner.py")
+                            },
+                            pinned=RECORD["source"],
+                        )
+                        if probe
+                        else {}
+                    ),
                     "source": {
-                        p.name: sha(p) for p in sorted(HERE.iterdir()) if p.suffix in (".py", ".hip", ".sh")
+                        p.name: sha(p)
+                        for p in sorted(source.iterdir())
+                        if p.suffix in (".py", ".hip", ".sh")
                     },
                 }
             )
@@ -225,6 +256,7 @@ def launch():
         "capturepv": ["capturepv", "custom", "/work/pv_capture.py"],
         "model": ["model", "custom", "/work/pv_model.py"],
         "stage": ["stage", "custom", "/work/pv_model.py", "--natural"],
+        "sensitive": ["sensitive", "custom", "/work/sensitive.py"],
         "frozen": ["frozen", "custom", "/work/pv_frozen.py"],
         "bf16": ["bf16", "official", "/work/pv_official.py", "--arm", "bf16"],
         "native": ["native", "official", "/work/pv_official.py", "--arm", "native"],
@@ -251,6 +283,7 @@ def launch():
         "rescue",
         "model",
         "stage",
+        "sensitive",
         "capturepv",
     ):
         tested = (
@@ -274,7 +307,7 @@ def launch():
         if tested is None:
             raise ValueError("Need --compiled for op or --verified for model and stage")
         run = json.loads((tested / "run.json").read_text())
-        assert run["source"]["pv_wave.hip"] == sha(HERE / "pv_wave.hip")
+        assert run["source"]["pv_wave.hip"] == sha(source / "pv_wave.hip")
         lib = tested.resolve() / "pv_wave.so"
         if a.action in (
             "op",
@@ -293,8 +326,14 @@ def launch():
         else:
             proof = json.loads((tested / "op.json").read_text())
             assert proof["binary"] == sha(lib) and proof["verified"]
-            assert proof["stage"] == sha(HERE / "pv_stage.py")
-            assert run["source"]["risk.py"] == sha(HERE / "risk.py")
+            assert proof["stage"] == sha(source / "pv_stage.py")
+            assert run["source"]["risk.py"] == sha(source / "risk.py")
+            if probe:
+                assert proof["binary"] == RECORD["binary"]
+                assert all(
+                    run["source"][n] == sha(source / n)
+                    for n in ("pv_common.py", "pv_worker.py", "pv_ref.py")
+                )
             base += "cp " + shlex.quote(str(tested.resolve() / "op.json")) + ' "$out/proof.json"\n'
         base += "cp " + shlex.quote(str(lib)) + ' "$out/pv_wave.so"\n'
     if a.action in commands:
