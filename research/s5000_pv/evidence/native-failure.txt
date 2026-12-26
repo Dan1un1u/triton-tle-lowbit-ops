@@ -1,0 +1,1 @@
+  Value error, The quantization method compressed-tensors is not supported for the current GPU. Minimum capability: 70. Current capability: 31.

@@ -85,7 +85,10 @@ def generate(work, name):
     elif kind != "fp":
         raise ValueError(kind)
     for flag in flags:
-        if flag in ("direct","compact"):
+        if flag in ("sum","wide","relaxed"):
+            from adaptive import guarded
+            s, sm = guarded(s,sm, flag)
+        elif flag in ("direct","compact"):
             from boundary import direct
             s = direct(s, flag=="compact")
         elif flag == "publish":

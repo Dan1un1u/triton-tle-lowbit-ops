@@ -1,0 +1,71 @@
+"""Aggregate paired natural runs and the untimed multi-layer scan."""
+import argparse
+import json
+import math
+import statistics as stat
+from pathlib import Path
+
+
+def read(path):
+    with path.open() as f:
+        header,*rows,end=map(json.loads,f)
+    assert end["completed"] and len(rows)==end["count"]+header["warmup"]
+    assert header["forced_tokens"]==0 and not header["profiler"]
+    opts=header["options"]
+    expected=dict(max_num_batched_tokens=8192,max_num_seqs=1,enable_prefix_caching=False,
+                  tensor_parallel_size=1,enforce_eager=False,max_model_len=32896,block_size=64)
+    assert expected.items()<=opts.items()
+    assert opts["compilation_config"]["cudagraph_mode"]=="FULL_DECODE_ONLY"
+    for s in rows:
+        w=s["worker"]
+        assert w["graph_replays"]==127 and not w["replaced"] and w["rank"]==0
+        if header["arm"]=="portable":
+            assert w["attention_calls"]=={str(n*8192):48 for n in range(1,5)}
+            for k in ("qkv","attention_softmax","kv_write","o_proj","gate_up","swiglu","down"):
+                assert w["portable_coverage"]["prefill"][k]==192
+            if s["mode"]!="frozen":
+                pv=w["pv"]
+                assert pv["hashes"]==[m["candidate.so"] for m in header["dispatch"]["pv"]["builds"]]
+                assert pv["active"]
+                expected=[i for i in range(48) if i not in set(pv["protected"])]
+                assert pv["used"]=={str(k*8192):expected for k in (2,3,4)}
+                assert pv["calibrations"]==len(expected)
+        assert math.isclose(s["tpot_ms"],s["decode_s"]*1000/127)
+    return header,rows[header["warmup"]:]
+
+
+def paired(path):
+    head,rows=read(path)
+    assert head["paired"] and all(r["domain"]=="trajectory" for r in rows)
+    assert len({r["input_hash"] for r in rows})==1
+    measurements=[r for r in rows if r["mode"]!="compare"]
+    result={"header":head,"layers":[],"samples":[{k:v for k,v in r.items() if k!="worker"} for r in measurements],
+            "modes":{}}
+    for r in rows:
+        if r["mode"]!="compare":
+            continue
+        for k,pairs in r["worker"]["pv"]["scan"].items():
+            ids=r["worker"]["pv"]["used"][k]
+            result["layers"].append(dict(context=int(k),input_hash=r["input_hash"],squared_norms=pairs,
+                 l2={i:math.sqrt(x/y) for i,(x,y) in zip(ids,pairs)},
+                 overall=math.sqrt(sum(x for x,y in pairs)/sum(y for x,y in pairs))))
+    for mode in ("frozen","candidate"):
+        subset=[r for r in measurements if r["mode"]==mode]
+        result[mode+"_example"]=subset[0]["worker"]
+        result["modes"][mode]={}
+        for key in ("prefill_s","decode_s","wall_s"):
+            values=[row[key] for row in subset]
+            result["modes"][mode][key]=dict(n=len(values),median=stat.median(values),mean=stat.mean(values))
+    return result
+
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("input",type=Path)
+    p.add_argument("output",type=Path)
+    a=p.parse_args()
+    data=paired(a.input)
+    print(data["modes"])
+    for line in data["layers"]:
+        print(line["context"],line["overall"],[(k,round(v,5)) for k,v in line["l2"].items() if v>.01])
+    a.output.write_text(json.dumps(data,indent=2,allow_nan=False))

@@ -44,6 +44,7 @@ def reference(h, name, heads=32):
     v = h["v"].float().reshape(ctx,4,128)*h["v_scale"].reshape(ctx,4,1)
     div = 256. if e4 else 127.
     epi="epi" in name.split("-")
+    guard_power = next((v for key,v in {"sum":6, "wide":5, "relaxed":4}.items() if key in name.split("-")),None)
     for head in range(heads):
         kv = head//8
         if head%8==0:
@@ -66,6 +67,22 @@ def reference(h, name, heads=32):
             for page in range(prefix,h_end):
                 sl=slice(64*page,64*page+64)
                 s=scores[:,sl]
+                if guard_power is not None:
+                    assert e4
+                    if page==prefix:
+                        anchor=torch.addcmul(torch.full_like(qstep,-5.),s.amax(1,keepdim=True),qstep)
+                    x=torch.exp2(torch.addcmul(-anchor,s,qstep))
+                    parts=x.reshape(stop-base,8,8)
+                    partial=parts[:,:,:4]+parts[:,:,4:]
+                    partial=partial[:,:,:2]+partial[:,:,2:]
+                    peak=(partial[:,:,0]+partial[:,:,1]).amax(1,keepdim=True)
+                    shift=torch.where(peak>448,torch.frexp(peak)[1]-1-guard_power,0)
+                    mul=torch.exp2(-shift.float())
+                    p=x*mul
+                    acc=acc*mul+f8(p)@vc[sl]
+                    den=(den+x.sum(1,keepdim=True))*mul
+                    anchor=anchor+shift
+                    continue
                 peak=s.amax(1,keepdim=True)
                 high=torch.where(peak>anchor,peak+margin/qstep,anchor)
                 mul=torch.exp2((anchor-high)*qstep)
@@ -79,7 +96,7 @@ def reference(h, name, heads=32):
                     acc=accum+(pc@vc[sl]).int()
                 den=den*mul+p.sum(1,keepdim=True)
                 anchor=high
-            anchor=anchor*qstep
+            anchor=anchor+8 if guard_power is not None else anchor*qstep
             den=den/div
             num=acc.float()/div
             if not epi:
@@ -110,12 +127,21 @@ def main():
     p.add_argument("--context",type=int,default=32768)
     p.add_argument("--heads",type=int,default=32)
     p.add_argument("--threads",type=int,default=4)
+    p.add_argument("--qkv",action="store_true",help="Re-encode the current BF16 block for the full boundary")
     a=p.parse_args()
     torch.set_num_threads(a.threads)
     t0=time.monotonic()
     actual=torch.load(a.directory/(a.name+".pt"),weights_only=True,map_location="cpu")
     f=Path(f"/fixtures/prefill-kv{a.context}-layer{a.layer}.pt")
     h=torch.load(f,weights_only=True,map_location="cpu")
+    if a.qkv:
+        for k in ("q","k","v"):
+            s=k+"_scale"
+            idx=slice(-8192,None) if k=="q" else slice(-128,None)
+            bf=(h[k][idx].float()*h[s][idx][...,None]).bfloat16().float()
+            mx=bf.abs().amax(-1)
+            h[s][idx]=torch.where(mx>0,mx*(1./127.),1.)
+            h[k][idx]=(bf/h[s][idx][...,None]).round().clamp(-127,127).to(torch.int8)
     assert tuple(actual.shape)==(8192,32,128) and actual.dtype==torch.bfloat16
     e,n,count=0.,0.,0
     log=[]
@@ -127,7 +153,7 @@ def main():
         if rows.stop==8192:
             log.append(dict(head=head,err2=e,norm2=n))
             print(head,math.sqrt(e/n),round(time.monotonic()-t0,2),flush=True)
-    result=dict(name=a.name,layer=a.layer,context=a.context,pytorch_l2=math.sqrt(e/n),
+    result=dict(name=a.name,layer=a.layer,context=a.context,qkv_ready=a.qkv,pytorch_l2=math.sqrt(e/n),
                 elements=count,by_head_cumulative=log,
                 output_sha256=hashlib.sha256(actual.view(torch.uint8).numpy()).hexdigest())
     assert count==8192*128*a.heads
