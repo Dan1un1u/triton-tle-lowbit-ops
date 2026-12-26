@@ -1,6 +1,8 @@
 # Triton-TLE 低比特算子
 
-**昆仑芯 P800 交接分支**　[负责人上手与 Attention 开发闭环](docs/p800-owner-quickstart.md)。请从当前分支最新提交建个人分支。历史标签仅用于复现冻结结果。
+**昆仑芯 P800 · Attention 混合 PV 研究分支**　[结果与限制](research/pv_p800/REPORT.md) · [复跑与开发](research/pv_p800/README.md) · [数据流](research/pv_p800/DATAFLOW.md) · [实验记录](research/pv_p800/EXPERIMENTS.md)
+
+本分支从 `handoff/p800-kernels` 独立开展。冻结版存在影响自然生成的专家权重步长别名问题，只做历史对照。性能与质量复现请使用上面的研究入口。原来的[交接手册](docs/p800-owner-quickstart.md)保留供查找环境、物理板和原始资料。
 
 当前开发以 Qwen3-30B-A3B-Instruct-2507 的 W8A8 和 32K 推理为模型用例。 [当前量化合同](docs/qwen3-w8a8-contract.md) · [项目协作手册](docs/project-workflow.md)
 

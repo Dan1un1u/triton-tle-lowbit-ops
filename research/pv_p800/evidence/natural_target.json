@@ -1,0 +1,876 @@
+{
+  "29": {
+    "board": "bbd29cac383e",
+    "binary": "d7022af7b6166cb1ec7d3f99f42dd3ef1e5423756f3beead6dcc2bfd1b925d68",
+    "policy": 29,
+    "graph_replays": 127,
+    "natural": true,
+    "clock_warnings": 0,
+    "request_s": 19.063574041239917,
+    "targeted": 8,
+    "repair_targeted": {
+      "24576": 8,
+      "32768": 10
+    },
+    "merge": 1,
+    "repair_merges": {
+      "8192": 4,
+      "16384": 11,
+      "24576": 15,
+      "32768": 24
+    },
+    "request_sha": "10634b532487041553cc78cda1711a0efe19c943fd87f3e26deb7d4513b09a8f",
+    "tracks": {
+      "cluster": 431865,
+      "sdnn": 222909,
+      "async_dma": 2182
+    },
+    "phases": {
+      "P1": {
+        "marked_ms": 2133.1709033203124,
+        "busy_ms": 453.72066015625,
+        "summed_kernel_ms": 453.7206601562498,
+        "launched": 3383,
+        "event_ms": 2133.060791015625,
+        "main": {
+          "n": 48,
+          "ms": 117.5209179687499
+        },
+        "read_pages": {
+          "n": 48,
+          "ms": 4.765243164062501
+        },
+        "calibration": {
+          "n": 0,
+          "ms": 0
+        },
+        "repair": {
+          "n": 22,
+          "ms": 3.5704355468749998
+        },
+        "repair_kernels": {
+          "grouped_recompute": {
+            "n": 11,
+            "ms": 3.1971923828124997
+          },
+          "copy_repaired": {
+            "n": 0,
+            "ms": 0
+          },
+          "merge_weighted": {
+            "n": 11,
+            "ms": 0.37324316406249997
+          },
+          "risk": {
+            "n": 0,
+            "ms": 0
+          },
+          "gather_native": {
+            "n": 0,
+            "ms": 0
+          },
+          "make_mask": {
+            "n": 0,
+            "ms": 0
+          },
+          "recompute": {
+            "n": 0,
+            "ms": 0
+          },
+          "write_native": {
+            "n": 0,
+            "ms": 0
+          }
+        },
+        "packing": {
+          "n": 96,
+          "ms": 5.740847656250001
+        },
+        "decode_attention": {
+          "n": 0,
+          "ms": 0
+        },
+        "ambiguous": {
+          "n": 0,
+          "ms": 0
+        }
+      },
+      "P2": {
+        "marked_ms": 2315.9348720703124,
+        "busy_ms": 639.76171875,
+        "summed_kernel_ms": 639.7617187499998,
+        "launched": 3555,
+        "event_ms": 2315.841796875,
+        "main": {
+          "n": 48,
+          "ms": 295.70974316406244
+        },
+        "read_pages": {
+          "n": 48,
+          "ms": 7.95544140625
+        },
+        "calibration": {
+          "n": 0,
+          "ms": 0
+        },
+        "repair": {
+          "n": 46,
+          "ms": 9.579548828124999
+        },
+        "repair_kernels": {
+          "grouped_recompute": {
+            "n": 23,
+            "ms": 8.762010742187499
+          },
+          "copy_repaired": {
+            "n": 0,
+            "ms": 0
+          },
+          "merge_weighted": {
+            "n": 23,
+            "ms": 0.8175380859375002
+          },
+          "risk": {
+            "n": 0,
+            "ms": 0
+          },
+          "gather_native": {
+            "n": 0,
+            "ms": 0
+          },
+          "make_mask": {
+            "n": 0,
+            "ms": 0
+          },
+          "recompute": {
+            "n": 0,
+            "ms": 0
+          },
+          "write_native": {
+            "n": 0,
+            "ms": 0
+          }
+        },
+        "packing": {
+          "n": 96,
+          "ms": 5.710830078125002
+        },
+        "decode_attention": {
+          "n": 0,
+          "ms": 0
+        },
+        "ambiguous": {
+          "n": 0,
+          "ms": 0
+        }
+      },
+      "P3": {
+        "marked_ms": 9956.601651367188,
+        "busy_ms": 805.094068359375,
+        "summed_kernel_ms": 805.0940683593747,
+        "launched": 3276,
+        "event_ms": 9956.3232421875,
+        "main": {
+          "n": 96,
+          "ms": 467.19886523437486
+        },
+        "read_pages": {
+          "n": 48,
+          "ms": 10.443156250000003
+        },
+        "calibration": {
+          "n": 48,
+          "ms": 19.42433105468749
+        },
+        "repair": {
+          "n": 68,
+          "ms": 5.783900390625
+        },
+        "repair_kernels": {
+          "grouped_recompute": {
+            "n": 10,
+            "ms": 2.5907753906249997
+          },
+          "copy_repaired": {
+            "n": 0,
+            "ms": 0
+          },
+          "merge_weighted": {
+            "n": 18,
+            "ms": 0.46529199218749995
+          },
+          "risk": {
+            "n": 8,
+            "ms": 0.6244208984375
+          },
+          "gather_native": {
+            "n": 8,
+            "ms": 0.0240078125
+          },
+          "make_mask": {
+            "n": 8,
+            "ms": 0.3192099609375
+          },
+          "recompute": {
+            "n": 8,
+            "ms": 1.7421923828125
+          },
+          "write_native": {
+            "n": 8,
+            "ms": 0.018001953124999998
+          }
+        },
+        "packing": {
+          "n": 96,
+          "ms": 5.7308515625
+        },
+        "decode_attention": {
+          "n": 0,
+          "ms": 0
+        },
+        "ambiguous": {
+          "n": 0,
+          "ms": 0
+        }
+      },
+      "P4": {
+        "marked_ms": 3177.2385126953127,
+        "busy_ms": 987.1322861328125,
+        "summed_kernel_ms": 987.132286132813,
+        "launched": 3418,
+        "event_ms": 3177.1220703125,
+        "main": {
+          "n": 96,
+          "ms": 639.2894560546875
+        },
+        "read_pages": {
+          "n": 48,
+          "ms": 13.963577148437501
+        },
+        "calibration": {
+          "n": 48,
+          "ms": 19.429335937499992
+        },
+        "repair": {
+          "n": 100,
+          "ms": 13.174956054687499
+        },
+        "repair_kernels": {
+          "grouped_recompute": {
+            "n": 20,
+            "ms": 7.0148115234374995
+          },
+          "copy_repaired": {
+            "n": 0,
+            "ms": 0
+          },
+          "merge_weighted": {
+            "n": 30,
+            "ms": 1.0606894531250002
+          },
+          "risk": {
+            "n": 10,
+            "ms": 0.8065439453125001
+          },
+          "gather_native": {
+            "n": 10,
+            "ms": 0.0380146484375
+          },
+          "make_mask": {
+            "n": 10,
+            "ms": 0.499330078125
+          },
+          "recompute": {
+            "n": 10,
+            "ms": 3.7315625
+          },
+          "write_native": {
+            "n": 10,
+            "ms": 0.024003906250000005
+          }
+        },
+        "packing": {
+          "n": 96,
+          "ms": 5.679812499999998
+        },
+        "decode_attention": {
+          "n": 0,
+          "ms": 0
+        },
+        "ambiguous": {
+          "n": 0,
+          "ms": 0
+        }
+      },
+      "D": {
+        "marked_ms": 1387.504142578125,
+        "busy_ms": 1288.95737109375,
+        "summed_kernel_ms": 1288.9573710937877,
+        "launched": 108097,
+        "event_ms": 1382.5830717086792,
+        "main": {
+          "n": 0,
+          "ms": 0
+        },
+        "read_pages": {
+          "n": 0,
+          "ms": 0
+        },
+        "calibration": {
+          "n": 0,
+          "ms": 0
+        },
+        "repair": {
+          "n": 0,
+          "ms": 0
+        },
+        "repair_kernels": {
+          "grouped_recompute": {
+            "n": 0,
+            "ms": 0
+          },
+          "copy_repaired": {
+            "n": 0,
+            "ms": 0
+          },
+          "merge_weighted": {
+            "n": 0,
+            "ms": 0
+          },
+          "risk": {
+            "n": 0,
+            "ms": 0
+          },
+          "gather_native": {
+            "n": 0,
+            "ms": 0
+          },
+          "make_mask": {
+            "n": 0,
+            "ms": 0
+          },
+          "recompute": {
+            "n": 0,
+            "ms": 0
+          },
+          "write_native": {
+            "n": 0,
+            "ms": 0
+          }
+        },
+        "packing": {
+          "n": 0,
+          "ms": 0
+        },
+        "decode_attention": {
+          "n": 24384,
+          "ms": 450.7875185546959
+        },
+        "ambiguous": {
+          "n": 0,
+          "ms": 0
+        }
+      }
+    },
+    "scope": {
+      "BOUNDED_ROUTES_SUBMIT": {
+        "n": 192,
+        "host_scope_ms": 21.2724599609375,
+        "recorded_device_overlap_ms": 5.747841796875,
+        "device_uncovered_ms": 15.5246181640625,
+        "median_scope_us": 109.90087890625
+      },
+      "COMPACT_COMPUTE_SUBMIT": {
+        "n": 192,
+        "host_scope_ms": 111.30862109375,
+        "recorded_device_overlap_ms": 105.20246484375,
+        "device_uncovered_ms": 6.10615625,
+        "median_scope_us": 576.8671875
+      },
+      "RANGE_FLAGS_READ": {
+        "n": 192,
+        "host_scope_ms": 1583.7670810546874,
+        "recorded_device_overlap_ms": 1573.4786982421874,
+        "device_uncovered_ms": 10.2883828125,
+        "median_scope_us": 8298.53759765625
+      },
+      "REPAIR_PLAN": {
+        "n": 192,
+        "host_scope_ms": 13.8352255859375,
+        "recorded_device_overlap_ms": 0.0,
+        "device_uncovered_ms": 13.8352255859375,
+        "median_scope_us": 68.701171875
+      },
+      "REPAIR_SUBMIT": {
+        "n": 54,
+        "host_scope_ms": 14503.714114257813,
+        "recorded_device_overlap_ms": 28.1464267578125,
+        "device_uncovered_ms": 14475.5676875,
+        "median_scope_us": 1087.943359375
+      },
+      "ROUTE_GATHER_SUBMIT": {
+        "n": 192,
+        "host_scope_ms": 8.4836142578125,
+        "recorded_device_overlap_ms": 4.3702802734375,
+        "device_uncovered_ms": 4.113333984375,
+        "median_scope_us": 43.1005859375
+      },
+      "SCALE_CHECK_READ": {
+        "n": 192,
+        "host_scope_ms": 602.7242109375,
+        "recorded_device_overlap_ms": 594.4417392578125,
+        "device_uncovered_ms": 8.2824716796875,
+        "median_scope_us": 3198.6689453125
+      },
+      "SCALE_CHECK_SUBMIT": {
+        "n": 192,
+        "host_scope_ms": 23.1080322265625,
+        "recorded_device_overlap_ms": 23.0284658203125,
+        "device_uncovered_ms": 0.07956640625,
+        "median_scope_us": 120.2958984375
+      }
+    },
+    "report_sha": {
+      "natural-profile.json": "5b9d33122e5975a42fc0928a74489897713dac9b0ee6396c6daa7e28ebce681f",
+      "profile-phases.json": "82ef0ae6815c5800fd6514d7f7da9f8c23c414a34385ed49e79059b31f91b44b",
+      "scope-phases.json": "2c2a04cef5937c41c18b8478c554ddb70a1001f50eab9606001ff66dade8d76c"
+    }
+  },
+  "24": {
+    "board": "bbd29cac383e",
+    "binary": "d7022af7b6166cb1ec7d3f99f42dd3ef1e5423756f3beead6dcc2bfd1b925d68",
+    "policy": 24,
+    "graph_replays": 127,
+    "natural": true,
+    "clock_warnings": 0,
+    "request_s": 20.39305665437132,
+    "targeted": 8,
+    "repair_targeted": {
+      "24576": 8,
+      "32768": 10
+    },
+    "merge": 1,
+    "repair_merges": {
+      "8192": 4,
+      "16384": 11,
+      "24576": 17,
+      "32768": 24
+    },
+    "request_sha": "10634b532487041553cc78cda1711a0efe19c943fd87f3e26deb7d4513b09a8f",
+    "tracks": {
+      "cluster": 431877,
+      "sdnn": 222910,
+      "async_dma": 2182
+    },
+    "phases": {
+      "P1": {
+        "marked_ms": 2199.6885947265623,
+        "busy_ms": 453.7687099609375,
+        "summed_kernel_ms": 453.7687099609374,
+        "launched": 3383,
+        "event_ms": 2199.562744140625,
+        "main": {
+          "n": 48,
+          "ms": 117.51190722656247
+        },
+        "read_pages": {
+          "n": 48,
+          "ms": 4.754234375
+        },
+        "calibration": {
+          "n": 0,
+          "ms": 0
+        },
+        "repair": {
+          "n": 22,
+          "ms": 3.5604306640625
+        },
+        "repair_kernels": {
+          "grouped_recompute": {
+            "n": 11,
+            "ms": 3.1921894531249997
+          },
+          "copy_repaired": {
+            "n": 0,
+            "ms": 0
+          },
+          "merge_weighted": {
+            "n": 11,
+            "ms": 0.3682412109375
+          },
+          "risk": {
+            "n": 0,
+            "ms": 0
+          },
+          "gather_native": {
+            "n": 0,
+            "ms": 0
+          },
+          "make_mask": {
+            "n": 0,
+            "ms": 0
+          },
+          "recompute": {
+            "n": 0,
+            "ms": 0
+          },
+          "write_native": {
+            "n": 0,
+            "ms": 0
+          }
+        },
+        "packing": {
+          "n": 96,
+          "ms": 5.725843749999999
+        },
+        "decode_attention": {
+          "n": 0,
+          "ms": 0
+        },
+        "ambiguous": {
+          "n": 0,
+          "ms": 0
+        }
+      },
+      "P2": {
+        "marked_ms": 2352.474662109375,
+        "busy_ms": 639.53857421875,
+        "summed_kernel_ms": 639.5385742187499,
+        "launched": 3555,
+        "event_ms": 2352.379638671875,
+        "main": {
+          "n": 48,
+          "ms": 295.7067392578125
+        },
+        "read_pages": {
+          "n": 48,
+          "ms": 7.9014042968750005
+        },
+        "calibration": {
+          "n": 0,
+          "ms": 0
+        },
+        "repair": {
+          "n": 46,
+          "ms": 9.581546875
+        },
+        "repair_kernels": {
+          "grouped_recompute": {
+            "n": 23,
+            "ms": 8.761008789062501
+          },
+          "copy_repaired": {
+            "n": 0,
+            "ms": 0
+          },
+          "merge_weighted": {
+            "n": 23,
+            "ms": 0.8205380859375001
+          },
+          "risk": {
+            "n": 0,
+            "ms": 0
+          },
+          "gather_native": {
+            "n": 0,
+            "ms": 0
+          },
+          "make_mask": {
+            "n": 0,
+            "ms": 0
+          },
+          "recompute": {
+            "n": 0,
+            "ms": 0
+          },
+          "write_native": {
+            "n": 0,
+            "ms": 0
+          }
+        },
+        "packing": {
+          "n": 96,
+          "ms": 5.695821289062501
+        },
+        "decode_attention": {
+          "n": 0,
+          "ms": 0
+        },
+        "ambiguous": {
+          "n": 0,
+          "ms": 0
+        }
+      },
+      "P3": {
+        "marked_ms": 11385.777711914063,
+        "busy_ms": 810.05943359375,
+        "summed_kernel_ms": 810.0594335937494,
+        "launched": 3298,
+        "event_ms": 11385.4638671875,
+        "main": {
+          "n": 96,
+          "ms": 471.38474316406223
+        },
+        "read_pages": {
+          "n": 48,
+          "ms": 10.458168945312499
+        },
+        "calibration": {
+          "n": 48,
+          "ms": 19.422328124999993
+        },
+        "repair": {
+          "n": 72,
+          "ms": 6.22119921875
+        },
+        "repair_kernels": {
+          "grouped_recompute": {
+            "n": 12,
+            "ms": 2.9470205078125
+          },
+          "copy_repaired": {
+            "n": 0,
+            "ms": 0
+          },
+          "merge_weighted": {
+            "n": 20,
+            "ms": 0.5153251953124999
+          },
+          "risk": {
+            "n": 8,
+            "ms": 0.6524404296874999
+          },
+          "gather_native": {
+            "n": 8,
+            "ms": 0.024006835937500005
+          },
+          "make_mask": {
+            "n": 8,
+            "ms": 0.3222109375
+          },
+          "recompute": {
+            "n": 8,
+            "ms": 1.7411923828125
+          },
+          "write_native": {
+            "n": 8,
+            "ms": 0.0190029296875
+          }
+        },
+        "packing": {
+          "n": 96,
+          "ms": 5.743849609374999
+        },
+        "decode_attention": {
+          "n": 0,
+          "ms": 0
+        },
+        "ambiguous": {
+          "n": 0,
+          "ms": 0
+        }
+      },
+      "P4": {
+        "marked_ms": 2991.7236474609376,
+        "busy_ms": 994.10313671875,
+        "summed_kernel_ms": 994.1031367187502,
+        "launched": 3409,
+        "event_ms": 2991.6142578125,
+        "main": {
+          "n": 96,
+          "ms": 646.9407441406252
+        },
+        "read_pages": {
+          "n": 48,
+          "ms": 13.930557617187505
+        },
+        "calibration": {
+          "n": 48,
+          "ms": 19.433338867187494
+        },
+        "repair": {
+          "n": 98,
+          "ms": 12.604568359375
+        },
+        "repair_kernels": {
+          "grouped_recompute": {
+            "n": 19,
+            "ms": 6.3753730468750005
+          },
+          "copy_repaired": {
+            "n": 0,
+            "ms": 0
+          },
+          "merge_weighted": {
+            "n": 29,
+            "ms": 1.017662109375
+          },
+          "risk": {
+            "n": 10,
+            "ms": 0.7525068359375
+          },
+          "gather_native": {
+            "n": 10,
+            "ms": 0.0380146484375
+          },
+          "make_mask": {
+            "n": 10,
+            "ms": 0.5213466796874999
+          },
+          "recompute": {
+            "n": 10,
+            "ms": 3.8756611328124997
+          },
+          "write_native": {
+            "n": 10,
+            "ms": 0.024003906250000005
+          }
+        },
+        "packing": {
+          "n": 96,
+          "ms": 5.7288457031250015
+        },
+        "decode_attention": {
+          "n": 0,
+          "ms": 0
+        },
+        "ambiguous": {
+          "n": 0,
+          "ms": 0
+        }
+      },
+      "D": {
+        "marked_ms": 1378.5045625000002,
+        "busy_ms": 1289.18578515625,
+        "summed_kernel_ms": 1289.1857851562897,
+        "launched": 108097,
+        "event_ms": 1373.5811672210693,
+        "main": {
+          "n": 0,
+          "ms": 0
+        },
+        "read_pages": {
+          "n": 0,
+          "ms": 0
+        },
+        "calibration": {
+          "n": 0,
+          "ms": 0
+        },
+        "repair": {
+          "n": 0,
+          "ms": 0
+        },
+        "repair_kernels": {
+          "grouped_recompute": {
+            "n": 0,
+            "ms": 0
+          },
+          "copy_repaired": {
+            "n": 0,
+            "ms": 0
+          },
+          "merge_weighted": {
+            "n": 0,
+            "ms": 0
+          },
+          "risk": {
+            "n": 0,
+            "ms": 0
+          },
+          "gather_native": {
+            "n": 0,
+            "ms": 0
+          },
+          "make_mask": {
+            "n": 0,
+            "ms": 0
+          },
+          "recompute": {
+            "n": 0,
+            "ms": 0
+          },
+          "write_native": {
+            "n": 0,
+            "ms": 0
+          }
+        },
+        "packing": {
+          "n": 0,
+          "ms": 0
+        },
+        "decode_attention": {
+          "n": 24384,
+          "ms": 451.0256787109457
+        },
+        "ambiguous": {
+          "n": 0,
+          "ms": 0
+        }
+      }
+    },
+    "scope": {
+      "BOUNDED_ROUTES_SUBMIT": {
+        "n": 192,
+        "host_scope_ms": 20.5568916015625,
+        "recorded_device_overlap_ms": 8.809275390625,
+        "device_uncovered_ms": 11.7476162109375,
+        "median_scope_us": 106.9296875
+      },
+      "COMPACT_COMPUTE_SUBMIT": {
+        "n": 192,
+        "host_scope_ms": 108.1073544921875,
+        "recorded_device_overlap_ms": 102.0954462890625,
+        "device_uncovered_ms": 6.011908203125,
+        "median_scope_us": 556.287109375
+      },
+      "RANGE_FLAGS_READ": {
+        "n": 192,
+        "host_scope_ms": 1597.6926708984374,
+        "recorded_device_overlap_ms": 1588.307591796875,
+        "device_uncovered_ms": 9.3850791015625,
+        "median_scope_us": 8540.62841796875
+      },
+      "REPAIR_PLAN": {
+        "n": 192,
+        "host_scope_ms": 12.621,
+        "recorded_device_overlap_ms": 0.0,
+        "device_uncovered_ms": 12.621,
+        "median_scope_us": 63.2900390625
+      },
+      "REPAIR_SUBMIT": {
+        "n": 56,
+        "host_scope_ms": 15855.861493164062,
+        "recorded_device_overlap_ms": 28.158712890625,
+        "device_uncovered_ms": 15827.702780273437,
+        "median_scope_us": 904.63720703125
+      },
+      "ROUTE_GATHER_SUBMIT": {
+        "n": 192,
+        "host_scope_ms": 8.42615234375,
+        "recorded_device_overlap_ms": 4.75980078125,
+        "device_uncovered_ms": 3.6663515625,
+        "median_scope_us": 42.0
+      },
+      "SCALE_CHECK_READ": {
+        "n": 192,
+        "host_scope_ms": 613.1644580078125,
+        "recorded_device_overlap_ms": 605.3091806640625,
+        "device_uncovered_ms": 7.85527734375,
+        "median_scope_us": 3250.888671875
+      },
+      "SCALE_CHECK_SUBMIT": {
+        "n": 192,
+        "host_scope_ms": 22.412953125,
+        "recorded_device_overlap_ms": 22.3186162109375,
+        "device_uncovered_ms": 0.0943369140625,
+        "median_scope_us": 114.650390625
+      }
+    },
+    "report_sha": {
+      "natural-profile.json": "8da8c7ef6f43266c717b0891f306e28dcee90b2ed6ca35209eb056531f7bf76c",
+      "profile-phases.json": "ee69dc0a5beb25a6d74f472512a8f10d89f5860fd9c83a9cd07f541577e8703b",
+      "scope-phases.json": "acc32ccbff14222f090ff63671bd6f803ec1a2e6e453114fad5d11780f214f6a"
+    }
+  }
+}

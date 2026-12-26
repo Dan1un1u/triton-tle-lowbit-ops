@@ -1,0 +1,133 @@
+"""Recalculate the public timing tables, policy linkage and precision checks.
+
+Only de-identified measurement summaries are used. This cannot reproduce the
+actual device math, the independently stored ground truths or the task scores
+from generated text. For those checks use the private inputs and replay_case.
+"""
+from argparse import ArgumentParser
+from hashlib import sha256
+import json
+from math import isclose
+from pathlib import Path
+
+from evidence import read, EARLY, LONG, FROZEN
+from fixed_report import summarize as summarize_fixed
+from prepare_cases import ORDERED_INPUTS
+from replay_case import PLANS
+from stage_results import summarize as summarize_stage
+
+ROOT=Path(__file__).resolve().parent/"evidence"
+REQUESTS=384
+VALUES=8192*32*128
+
+
+def match(x,y,key=""):
+    if isinstance(x,dict):
+        assert isinstance(y,dict) and set(x)==set(y),key
+        for tag,u in x.items():
+            match(u,y[tag],key+"/"+tag)
+    elif isinstance(x,(list,tuple)):
+        assert len(x)==len(y),key
+        for i,(u,v) in enumerate(zip(x,y)):
+            match(u,v,key+f"/{i}")
+    elif isinstance(x,float):
+        assert isclose(x,y,rel_tol=1.e-8,abs_tol=1.e-10),(key,x,y)
+    else:
+        assert x==y,(key,x,y)
+
+
+def check_policy(tag,record,src):
+    recipe=record["recipe"]
+    commit,config=PLANS[recipe["case"]]
+    assert recipe["commit"]==commit and recipe["options"]==config
+    form=record["formal"]
+    assert recipe["board"]==form["board"]==src["board"]
+    assert form["mode"]==src["mode"]=="FULL_DECODE_ONLY"
+    assert form["version"]==src["version"] and src["n"]==REQUESTS
+    if tag in ("bf16","w8a8"):
+        assert tag==recipe["case"] and "k640" not in src
+        return
+    assert form["k640"]==src["k640"] and form["launches_per_request"]==LONG
+    assert form["early_per_request"]==EARLY
+    if tag=="frozen":
+        assert recipe["case"]=="frozen" and form["k640"]==FROZEN
+        return
+    policy=form["pv_dispatch"]
+    assert policy==src["pv_dispatch"] and policy["layout"]=="window12x2"
+    assert policy["policy"]==int(config.split("--policy ")[1].split()[0])
+    assert len(policy["per_layer"])==48
+    assert all(len(v)==4 for v in policy["per_layer"])
+    assert bool(policy.get("merge"))==("--merge-repairs" in config)
+    assert bool(policy.get("targeted"))==("--targeted 8" in config)
+    assert bool(policy.get("bind_rows"))==("--bind-rows" in config)
+    if tag.endswith("0"):
+        assert not any(any(v) for v in policy["per_layer"]) and policy["policy"]==24
+    else:
+        assert any(any(v) for v in policy["per_layer"]) and policy["policy"]==29
+    for ctx in ("four-0","tail-47"):
+        for q in record[ctx]["by_context"].values():
+            assert 0<=q["pytorch"]["l2"]<.01 and q["pytorch"]["checked_values"]==VALUES
+    assert form["k640"]==record["binary"]
+
+
+def check_impl(blocks,limit):
+    assert set(blocks)=={"8192","16384","24576","32768"}
+    for v in blocks.values():
+        assert 0<=v["max_impl"]<=v["worst_head"]<limit
+        assert v["layers"]==48 and v["checked"]==48*VALUES
+    return max(v["max_impl"] for v in blocks.values())
+
+
+def check_witness(folder,tag,rec,src,*,complete):
+    policy=src["pv_dispatch"]["policy"]
+    s=read(folder/f"shadow-{tag}.json")
+    assert s["binary"]==src["k640"] and s["timed_source"]==src["source"]
+    assert s["requests"]==REQUESTS and s["policy"]==policy and s["untimed"]
+    assert s["all"]["rows"]==96*REQUESTS and s["nonzero_budgets"]["rows"]>0
+    print(tag,"PV max/pooled L2",s["all"]["max_l2"],s["all"]["pooled_l2"],
+          "above budget",s["all"]["over_budget"],"same output",s["identical_output_digests"])
+    if not complete:
+        return
+    d=read(folder/"full_layers.json")[tag]
+    assert d["k640"]==rec["binary"] and d["early"]==rec["formal"]["early_sha"]
+    assert d["policy"]==policy and d["values_checked"]==192*VALUES
+    assert d["plan"]==next(v for k,v in rec["recipe"]["modified"].items() if k.endswith("/p800_pv_config.hpp"))
+    worst=check_impl(d["totals"],.01)
+    print(tag,"PyTorch max layer L2",worst,"headwise PV max",d["maximum_head_pv"])
+    if tag=="safe":
+        return
+    spots=read(folder/f"qa_{tag}.json")
+    assert spots["binary"]==src["k640"] and spots["timed_source"]==src["source"]
+    assert spots["untimed"] and set(spots["results"])=={"squad","lookup","hotpot"}
+    for name,q in spots["results"].items():
+        assert q["plan"]==d["plan"] and q["early"]==d["early"]
+        print(tag,name,"PyTorch max layer L2",check_impl(q["blocks"],.01),"same output",q["same_output"])
+
+
+def verify(folder,full):
+    official=read(folder/"stage_fixed.json")
+    audit=summarize_fixed(official["evidence"])
+    match(official,audit)
+    ledger=read(folder/"stage_ledger.json")
+    inputs="".join(row["meta"]["input_hash"] for row in ledger["observations"])
+    assert sha256(inputs.encode()).hexdigest()==ORDERED_INPUTS
+    assert all(m["graph_replays"]==127 for r in ledger["observations"] for m in r["measurements"].values())
+    assert list(ledger["sources"])==list(official["evidence"])
+    for tag,src in ledger["sources"].items():
+        rec=official["evidence"][tag]
+        check_policy(tag,rec,src)
+        if tag not in ("bf16","w8a8","frozen") and not tag.endswith("0"):
+            check_witness(folder,tag,rec,src,complete=full)
+    replay=summarize_stage(ledger)
+    match(read(folder/"stage.json"),replay)
+    print("Verified",len(ledger["sources"]),"settings and 384 matched requests each")
+
+
+if __name__=="__main__":
+    p=ArgumentParser(description=__doc__)
+    p.add_argument("--evidence",type=Path,default=ROOT)
+    p.add_argument("--full",action="store_true",help="Include all-layer CPU audits and QA spot captures")
+    args=p.parse_args()
+    if not __debug__:
+        raise SystemExit("Remove -O before verifying the evidence")
+    verify(args.evidence,args.full)

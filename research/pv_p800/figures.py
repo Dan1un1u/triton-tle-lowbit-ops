@@ -303,7 +303,88 @@ def recovery():
     f.save("recovery")
 
 
+def granularity():
+    import math
+    f=Figure(1238)
+    f.header("P800    /    04    /    K640    ·    P127",
+             "P 的共享尺度越细，误差越小，整数矩阵的发射次数越多",
+             "A 是真实操作数上的数值模拟，B 是单独测得的矩阵服务时间。C 限定每层每 KV 头的一段连续整数区间。")
+    r=evidence("frontier")
+    widths=(64,32,16,8,4,2,1)
+    for x in (36,874):
+        f.rect(x,185,810,550,"#ffffff",20)
+    f.tag(62,226,"A   同一面板内共享尺度的行数")
+    f.text(62,266,"24 个连续整数面板，能量汇总的相对 L2，越低越好",20,MUTED)
+    f.legend(72,308,BLUE,"预热")
+    f.legend(217,308,TEAL,"重复文本")
+    f.legend(406,308,ORANGE,"表格")
+    xp=[151+102*i for i in range(7)]
+    ya=lambda z:628-z*33.8
+    for a in (0,2,4,6,8):
+        f.line(121,ya(a),802,ya(a))
+        f.text(107,ya(a),str(a)+"%",17,MUTED,anchor="rm")
+    for i in range(112,799,14):
+        f.line(i,ya(1),i+8,ya(1),GOLD,2)
+    f.text(106,ya(1),"1%",17,GOLD,True,"rm")
+    for h,c in (("tables",ORANGE),("base",BLUE),("repeat",TEAL)):
+        series=[100*r["numerical"][h]["levels"][f"w{w}_b127_p0"]["pooled"][-1] for w in widths]
+        for i in range(1,7):
+            f.line(xp[i-1],ya(series[i-1]),xp[i],ya(series[i]),c,3)
+        for x,v in zip(xp,series):
+            f.point(x,ya(v),c,6)
+        f.text(161,ya(series[0])+(-22 if h!="repeat" else 22),f"{series[0]:.2f}%",18,c,True)
+    for x,w in zip(xp,widths):
+        f.text(x,656,str(w),19,MUTED,anchor="mm")
+    f.text(68,700,"逐行定标后，三组汇总误差在 0.56% 至 0.87%，仍有单层超限。",19,INK,limit=746)
+
+    f.tag(901,226,"B   完成 64 行等量矩阵发射的周期数")
+    f.text(901,266,"191 号 32K 尾块，预编码同一组输入，九次中位数，对数轴",20,MUTED)
+    f.legend(902,308,BLUE,"每个分组切换 INT8 恢复倍率")
+    f.legend(1280,308,GOLD,"FP16 处理完整 64 行")
+    times=r["service"]["results"]["191"]
+    fp=times["64_0"]["cycles"]
+    xb=[1013+99*i for i in range(7)]
+    yb=lambda n:628-((math.log2(n)-8)*45.)
+    for n in (256,512,1024,2048,4096,8192,16384):
+        f.line(977,yb(n),1643,yb(n))
+        f.text(962,yb(n),f"{n:,}",16,MUTED,anchor="rm")
+    for x,w in zip(xb,widths):
+        v=times[str(w)+"_2"]["cycles"]
+        f.rect(x-24,yb(v),48,yb(256)-yb(v),BLUE,3)
+        f.text(x,yb(v)-15,f"{v:,.0f}",18,INK,True,"mm")
+        f.text(x,656,str(w),19,MUTED,anchor="mm")
+    f.line(977,yb(fp),1643,yb(fp),GOLD,2)
+    f.rect(1234,yb(fp)-15,186,29,"#fff5d9",5)
+    f.text(1327,yb(fp),f"FP16   {fp:.1f} 周期",17,"#806015",True,"mm")
+    f.text(902,700,"32 行时已只剩约 7 周期余量。继续细分，发射成本超过浮点。",19,INK,limit=749)
+
+    f.rect(36,756,1648,356,"#ffffff",20)
+    f.tag(62,802,"C   既定行组、编码和误差约束下的覆盖上限")
+    f.text(62,844,"七类独立校准输入共用一张策略表。抽样层 L2 ≤ 0.40%，每个 KV 头组 ≤ 0.60%。分母为因果可见的查询键对。",21,MUTED)
+    z=evidence("oracle")
+    f.legend(241,891,TEAL,"现用混合 PV")
+    f.legend(492,891,BLUE,"精确枚举上限")
+    for j,t in enumerate(("24576","32768")):
+        y=954+j*88
+        f.text(69,y,("24K","32K")[j],24,INK,True)
+        for i,(ctrl,col) in enumerate(((z["production"]["exposure"],TEAL),(z["constrained"],BLUE))):
+            v=ctrl[t]["coverage"]
+            yy=y+i*32-16
+            f.rect(221,yy-11,10055*v,22,col,2)
+            f.text(233+10055*v,yy,f"{100*v:.2f}%",19,col,True)
+    f.line(1198,882,1198,1078)
+    n=sum(u["panels"] for u in z["production"]["exposure"].values())
+    m=sum(u["panels"] for u in z["constrained"].values())
+    f.text(1246,919,f"{n:,} / {m:,}",41,TEAL,True)
+    f.text(1247,970,f"达到所测最高数量的 {100*n/m:.2f}%",21,INK,True)
+    f.text(1247,1012,"继续扩大覆盖需要改变区间集合、",20,MUTED)
+    f.text(1247,1044,"量化方法或对输入的适配方式。",20,MUTED)
+    f.text(45,1158,"A 固定 QK 和 V 量化，改变同一 640 键面板上 P 的共享范围。B 重复发射前 h 行，免去采集、定标和补齐，不代表完整 Attention 的时延。",19,MUTED,limit=1632)
+    f.text(45,1195,"C 的上限按样本和候选位置计算，未约束切换次数的代价，未扣事后保护重算。它不等于芯片的速度上限，也不保证新请求满足误差阈值。",19,MUTED,limit=1632)
+    f.save("granularity")
+
 if __name__=="__main__":
     mechanism()
     pressure()
     recovery()
+    granularity()

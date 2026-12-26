@@ -1,6 +1,6 @@
 # P800 生产 Attention 的混合 PV 研究
 
-本目录随 `research/pv-quant-p800` 提供。基于 `handoff/p800-kernels` 的 `7e43e38349001910135d9ce33f51a4cf93b82fda`，只研究 Qwen3-30B-A3B-Instruct-2507、单板 TP=1、并发 1、32,768 输入、128 输出、8,192 chunk。先看[原交接手册](../../docs/p800-owner-quickstart.md)和[实验记录](EXPERIMENTS.md)。所有命令从研究仓库根目录执行。
+本目录随 `research/pv-quant-p800` 提供。基于 `handoff/p800-kernels` 的 `7e43e38349001910135d9ce33f51a4cf93b82fda`，只研究 Qwen3-30B-A3B-Instruct-2507、单板 TP=1、并发 1、32,768 输入、128 输出、8,192 chunk。先看[阶段报告](REPORT.md)、[量化和存储位置](DATAFLOW.md)及[原环境说明](../../docs/p800-owner-quickstart.md)。所有命令从研究仓库根目录执行。
 
 ## 1. 复现所需材料
 
@@ -50,11 +50,18 @@ python3 -B "$lab/fixed_report.py" "$RUNS/fixed-comparison.json" \
 # 仅首次运行；目标必须是新目录
 # python3 -B "$lab/prepare_cases.py" "$PV_CASES" --inputs "$T150_INPUTS" --repo "$T150_REPO"
 python3 -B "$lab/prepare_cases.py" "$PV_CASES" --check
-for cfg in bf16 w8a8 frozen joined0 safe; do case_run "$cfg" natural; done
+for cfg in bf16 w8a8 joined0 safe; do case_run "$cfg" natural; done
 case_run safe shadow
 case_run safe crossover
 case_run safe capture
 case_run safe stack
+
+# 同一镜像内离线评分。末尾还可追加 frozen 或其他标签，目标目录须为新目录。
+bash "$lab/stage_offline.sh" "$RUNS/eval-384" \
+    "bf16=$RUNS/bf16/run/results/natural.json" \
+    "w8a8=$RUNS/w8a8/run/results/natural.json" \
+    "safe0=$RUNS/joined0/run/results/natural.json" \
+    "safe=$RUNS/safe/run/results/natural.json"
 ```
 
 | 运行项 | 实际问题 | 工件 |
@@ -64,9 +71,9 @@ case_run safe stack
 | crossover | 同一进程切换同一个二进制的面板预算和零预算，平衡顺序，隔离 PV 的小幅收益。独立于九对正式复跑 | `crossover.json` |
 | capture、stack | 固定请求导出四块全部 192 层次。在 CPU 用同精度、同舍入的 PyTorch 参考逐元素核对。每层 33,554,432 个元素，分开报最大层与最大头偏差 | `run/live-tensors/`、`stack.json` |
 
-冻结自研在自然生成中存在权重尺度别名缺陷，可能出现大量回退及内存压力。务必保留其失败记录。必要时以 [join_interrupted.py](join_interrupted.py) 校验重叠样本后拼接，分开披露重启。修复前仅作历史比较。用 `joined0` 对 `safe` 更能判断 PV 本身的价值。
+如需历史诊断，另跑 `case_run frozen natural`。冻结自研在自然生成中存在权重尺度别名缺陷，可能出现大量回退及内存压力。务必保留其失败记录。必要时以 [join_interrupted.py](join_interrupted.py) 校验重叠样本后拼接，分开披露重启。修复前仅作历史比较。用 `joined0` 对 `safe` 更能判断 PV 本身的价值。
 
-## 4. 开发下一版
+## 4. 运行可选的保护与编译实验
 
 | 方案 | 用途 |
 |---|---|
@@ -75,6 +82,35 @@ case_run safe stack
 | release / release0 | 提前归还分数槽的修订与对应零预算。具体队列次序看实验记录 |
 | guarded / guarded0 | 使用跨输入标定的整数区间及其零预算对照 |
 | joined / joined0 / safe | 加入 Q 布局与短段 K/V 联读。safe 进一步保护极小预算的层 |
+| fusion / fusion0 | 合并保护重算的归并发射 |
+| targeted / targeted0 | 在长段候选窗口多时，压缩真正触发保护的行 |
+| bound / bound0 | 在 targeted 的五个受测程序上复用单组编译产物，按实际组数发射 |
+
+标记 0 的配置使用相同长核、相同重算策略，关闭整数 PV 区间。记得在各自目录先完成 prepare 和 fixed。以下以 `bound` 为例，`targeted` 和 `fusion` 的操作相同。第一次 factorial 仍有固定请求及两条合成预热。`factorialwarm` 启动新的引擎并保留上次的磁盘缓存。
+
+```bash
+for cfg in bound0 bound; do
+    for mode in prepare fixed boundary natural; do case_run "$cfg" "$mode"; done
+done
+for mode in shadow capture; do case_run bound "$mode"; done
+# 全新的目录，避免 384 题、spot、shadow 已把稀疏重算形状编译过。
+for mode in prepare fixed boundary factorial factorialwarm; do
+    python3 -B "$lab/replay_case.py" bound "$RUNS/ab-bound" "$mode"
+done
+# 以下为 CPU 验证。按空闲 CPU 数和内存调整并行度，4 个进程各用 4 线程。
+python3 -B "$lab/audit_captures.py" "$RUNS/bound" --workers 4 --threads 4
+for mode in prepare spot; do
+    python3 -B "$lab/replay_case.py" bound "$RUNS/qa-bound" "$mode"
+done
+python3 -B "$lab/audit_captures.py" "$RUNS/qa-bound" --spot --workers 4 --threads 4 \
+    --timed "$RUNS/bound/run/results/natural.json"
+```
+
+- 每个 `factorial` 实验在同一引擎做 96 题 × 四种组合，分别开关整数区间和本次改进的保护路径。按题平衡顺序。它测交互和长尾，不替代固定九对与正式 384 题。原始文件完整而统计中断时，可用 `factorial-score`、`factorialwarm-score` 或 `crossover-score` 单独计算。
+- `spot` 只在新的 prepare 目录中执行。跟踪 Hotpot、SQuAD、结构化检索各一题，每题 192 份完整输入和输出，约 73 GiB。本项与 `shadow`、`capture` 均禁止用于性能计时。
+- 仅核查公开证据时，在有 NumPy 的机器运行 `python3 -B research/pv_p800/verify_public.py`。它会重算固定请求、逐题统计和关联校验。复算不需要服务器或模型。
+
+## 5. 开发下一版
 
 1. 从研究分支另开个人分支。改 [K640](../../src/lowbit_ops/backends/kunlun_p800/native/p800_history_640_depth3.xpu) 或 [Python 派发](../../src/lowbit_ops/backends/kunlun_p800/prefill/pv_features.py)。新增编译选项时同步 [select_plan.py](select_plan.py) 和 [replay_case.py](replay_case.py)。不要改已验证配置的定义。提交到个人分支后在干净仓库上使用下列命令。省略 `--current` 会复跑记录中的历史提交。
 2. 用独立目录做 XProfiler。不要在正式计时目录启用追踪。保留所有二进制和计数口径。计数器可能并行，局部耗时不能相加当作整核墙钟。
