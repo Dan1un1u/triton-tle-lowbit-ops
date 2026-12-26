@@ -266,6 +266,16 @@ class Protocol(unittest.TestCase):
             )
         self.assertFalse(env["aligned_v"](929))
         self.assertEqual(env["exp_mode"](931), 0)
+        for v in range(1091, 1094):
+            self.assertEqual(FRONT[v], 2048)
+            for n in (8192, 16384, 24576, 32768):
+                for feature in ("range_factor", "shift_limits", "isolated"):
+                    self.assertEqual(env[feature](v, n), env[feature](1017, n))
+            for feature in names:
+                if feature == "exp_mode" and v in (1091, 1093):
+                    self.assertEqual(env[feature](v), 0)
+                else:
+                    self.assertEqual(env[feature](v), env[feature](1017))
 
     def test_head_stripes(self):
         expected = {(h, x) for x in range(512) for h in range(4)}

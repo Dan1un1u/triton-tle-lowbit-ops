@@ -1368,7 +1368,7 @@ static_assert(Options==734306255 && Tune==675430482 && Path==1185035264);
 constexpr int Handoff=Path+(1<<15)+(2<<17)+(1<<19);
 static_assert(Handoff==1185854464);
 template<bool NativeMma=false,bool HardwareExp=false,int Lead=0,
-         bool Publish=false, int ScalePhase=5, int Pickup=0, int Measure=0, bool Sparse=false>
+         bool Publish=false, int ScalePhase=5, int Pickup=0, int Measure=0, bool Sparse=false, int ExtraBytes=0>
 inline void launch(Args a,hipStream_t stream) {
     constexpr int opt=NativeMma?Options&~((1<<11)|(1<<12)):Options;
     static_assert(ScalePhase>0 && ScalePhase<=7);
@@ -1378,7 +1378,7 @@ inline void launch(Args a,hipStream_t stream) {
     constexpr int path=HardwareExp?memory|(1<<16):memory;
     constexpr int waves=4, fragments=2, positions=128;
     constexpr int rows=waves*fragments*16;
-    constexpr int bytes=positions*128+((Pickup&256)?4096:0);
+    constexpr int bytes=positions*128+((Pickup&256)?4096:0)+ExtraBytes;
     block127<waves,fragments,positions,opt,Measure,tune,path,Lead,Pickup,false,Sparse>
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
@@ -1445,11 +1445,30 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1093)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
     bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale,cycles};
+    #if PV_FAMILY == 0 || PV_FAMILY == 79
+    // Orthogonal diagnostics. Keep 1017's protections, staging, operand order
+    // and grid. +16 KiB is reserved but never touched, using the same kernel
+    // symbol as the corresponding 16 KiB launch. Hardware exp2 is evaluated
+    // with the same QK scaling as the FP32 linear approximation.
+    if(variant>=1091 && variant<=1093) {
+        using namespace bwpv::transfer;
+        if(n==8192) {
+            if(variant==1091) launch<false,true,2048>(a,stream);
+            if(variant==1092) launch<false,false,2048,false,5,0,0,false,16384>(a,stream);
+            if(variant==1093) launch<false,true,2048,false,5,0,0,false,16384>(a,stream);
+        } else {
+            if(variant==1091) launch<false,true,0,true,5,100>(a,stream);
+            if(variant==1092) launch<false,false,0,true,5,100,0,false,16384>(a,stream);
+            if(variant==1093) launch<false,true,0,true,5,100,0,false,16384>(a,stream);
+        }
+        return hipGetLastError();
+    }
+    #endif
     #if PV_FAMILY == 0 || PV_FAMILY == 78
     if(variant>=1073 && variant<=1090) {
         using namespace bwpv::transfer;
@@ -1547,7 +1566,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1042: bwpv::transfer::launch<false,false,0,true,5,7140>(a,stream); break;
         case 1043: bwpv::transfer::launch<false,false,0,true,5,8164>(a,stream); break;
     #endif
-    #if PV_FAMILY == 0 || PV_FAMILY == 74 || PV_FAMILY == 76 || PV_FAMILY == 77
+    #if PV_FAMILY == 0 || PV_FAMILY == 74 || PV_FAMILY == 76 || PV_FAMILY == 77 || PV_FAMILY == 79
         case 1010: case 1011: case 1012: case 1013:
         case 1014: case 1015: case 1016: case 1017:
             if(n!=8192) bwpv::transfer::launch<false,false,0,true,5,100>(a,stream);

@@ -166,7 +166,7 @@ def isolated(variant, n):
 def range_factor(variant, n):
     if n == 8192 and 1063 <= variant <= 1072:
         return (1.25, 1.25, 1.5, 2.0, 1.5, 1.375, 1.375, 1.5, 1.375, 1.5)[variant - 1063]
-    if n == 8192 and 1044 <= variant <= 1062:
+    if n == 8192 and (1044 <= variant <= 1062 or 1091 <= variant <= 1093):
         return 1.25
     # On the first chunk only, reserve headroom for previously unseen V.
     if n == 8192 and 1010 <= variant <= 1017:
@@ -177,6 +177,8 @@ def range_factor(variant, n):
 def shift_limits(variant, n=32768):
     if n == 8192 and 1063 <= variant <= 1072:
         return (4, 190.5) if variant in (1063, 1067, 1070) else (1, 127.5)
+    if n == 8192 and 1091 <= variant <= 1093:
+        return (4, 190.5)
     if n == 8192 and (1010 <= variant <= 1017 or 1044 <= variant <= 1062):
         return (4, 190.5) if variant in (1013, 1017) else (16, 254.0)
     if n == 8192 and 1002 <= variant <= 1009:
@@ -214,7 +216,7 @@ def fp_control(variant):
 
 
 def exp_mode(variant):
-    if variant in (831, 833, 835, 837, 931):
+    if variant in (831, 833, 835, 837, 931, 1091, 1093):
         return 0
     if 733 <= variant <= 927 or variant in TRANSFER:
         return 2
