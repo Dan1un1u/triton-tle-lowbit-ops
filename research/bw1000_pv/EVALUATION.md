@@ -296,3 +296,13 @@ python3 -B research/bw1000_pv/review.py --subset original schedule b65
 两版在这些尾块的同合同最大相对 L2 均为 0.0354%，PV 单项最大偏差 0.8107%。没有紧急重算。以上来自三次请求的关联层，不据此增加评测样本量。[输入与二进制核对](evidence/b80h-span-receipt.json)由 [tail_span.py](tail_span.py) 重建。
 
 1099 另做 2,016 份 BF16 完整输出对拍。分别为[冻结激活 576 份](evidence/b80h-numerics.json)、[候选实际轨迹 576 份](evidence/b80h-live-numerics.json)、[附加 432 份](evidence/b80h-challenge.json)、[独立复核 432 份](evidence/b80h-confirmation.json)。最大同合同偏差为 0.08754%，仅 PV 为 0.82489%，算法合计为 0.82633%，实际输出相对物理量化后的浮点公式为 0.84341%。首个请求第 2 层的真实分母保护在[冻结输入](evidence/b80h-rescue.json)和[候选输入](evidence/b80h-live-rescue.json)均单独逐行验证，重算行相对同实现参考的误差均为零。
+
+### 1099 换卡复测
+
+在另一张空闲卡上[独立编译和复测](evidence/natural-1099b-summary.json)，1099 的 Prefill、Decode、整请求分别为 2.29342、1.13197、3.42957 s。对同卡 BF16 为 1.785×，对冻结 W8A8 净省 639.89 ms。主测和复测各有 384/384 条比同卡冻结版更快。四种配置各自跨卡核对，384 条的 128 个输出 token 哈希均一致。两张卡分开测试，样本量仍为 384。
+
+[四组比较](TABLES-1099.md) · [复测配对](evidence/natural-1099b-pairs.json) · [同卡 1017 比较](evidence/natural-1099b-vs-1017.json) · [保护事件](evidence/natural-1099b-guards.json)
+
+相对同卡 1017，1099 在复测卡上 Prefill 平均再省 15.47 ms，381/384 条更快。整请求平均省 18.32 ms，255/384 条更快。两种布局分别在两张卡上比对，各自的 384 次自然生成完全一致。1099 只调整 Prefill，Decode 的微小波动不能归因于这项改动。两个版本的差距远小于从冻结浮点 PV 迁移到混合 PV 的收益。
+
+复测与 1091 同样使用 `workflow.py natural` 的首次回执。后续批处理尝试重复生成时拒绝覆盖。保留已完成的配对数据，在原设备结果目录使用 `inspect_run.py --level panel` 重读实机证据。对两张卡所有配置的逐题结果、四条计时边界与源码，使用 `review.py --subset b80h` 复算通过。
