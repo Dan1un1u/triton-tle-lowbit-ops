@@ -223,6 +223,33 @@ def tail(tree, env, args, job):
     return rows
 
 
+def audit_kernels(samples, tails):
+    # The floating protection path may produce distinct binaries per process.
+    # Require stability per rank and cross-rank identity for every mixed PV kernel.
+    compiled = {}
+    for sample in samples:
+        assert sorted(w["rank"] for w in sample["workers"]) == [0, 1]
+        for worker in sample["workers"]:
+            rank = str(worker["rank"])
+            objects = worker["pv_trial"]["kernels"]
+            expected = {
+                f"full_block127_{ctx}_torch.bfloat16_{tier}"
+                for key in worker["pv_trial"]["physical"]
+                for tier, ctx in [key.rsplit("_", 1)]
+            }
+            assert objects and set(objects) == expected
+            assert objects == compiled.setdefault(rank, objects)
+            for row in tails:
+                assert (
+                    objects[row["kernel"]]["sections"] == row["compiled"]["sections"]
+                ), row["kernel"]
+    assert set(compiled["0"]) == set(compiled["1"])
+    for key, obj in compiled["0"].items():
+        if not key.endswith("_fast"):
+            assert obj["sections"] == compiled["1"][key]["sections"], key
+    return compiled
+
+
 def model(tree, env, args, job, arm, meta, tails):
     custom = arm in ("block", "candidate")
     env.update(
@@ -280,19 +307,8 @@ def model(tree, env, args, job, arm, meta, tails):
     )
     if custom:
         samples = json.loads(data.read_bytes())["samples"]
-        kernels = samples[0]["workers"][0]["pv_trial"]["kernels"]
-        assert kernels
-        for sample in samples:
-            for w in sample["workers"]:
-                got = w["pv_trial"]["kernels"]
-                assert {k: x["sections"] for k, x in kernels.items()} == {
-                    k: x["sections"] for k, x in got.items()
-                }
-                for r in tails:
-                    assert got[r["kernel"]]["sections"] == r["compiled"]["sections"], r[
-                        "kernel"
-                    ]
-        save(job / "kernels.json", kernels)
+        by_rank = audit_kernels(samples, tails)
+        save(job / "kernels.json", by_rank)
     return rows
 
 
@@ -432,7 +448,11 @@ def main():
             }
 
             def signatures(arm):
-                return {k: v["sections"] for k, v in kernels[arm].items()}
+                return {
+                    k: v["sections"]
+                    for k, v in kernels[arm]["0"].items()
+                    if not k.endswith("_fast")
+                }
 
             old, new = signatures("block"), signatures("candidate")
             proof["model_changes"] = sorted(
