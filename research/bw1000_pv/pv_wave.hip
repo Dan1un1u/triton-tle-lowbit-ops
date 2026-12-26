@@ -119,7 +119,8 @@ __device__ __forceinline__ void start_mma(CI& d,const QA& a,const KB& b,const CI
 template<int X,int T,bool Edge,int Flags=0>
 __device__ __forceinline__ void consume(
     const QA (&q)[X][4], const float* qs, const Word* k, const float* ks, const Word* v,
-    int row, int lane, int offset, int history, float (&mass)[X], float (&acc)[X][8][4]) {
+    int row, int lane, int offset, int history, float (&mass)[X], float (&acc)[X][8][4],
+    const F4* cached=nullptr) {
     constexpr int Tiles=T/16;
     constexpr bool raw=(Flags&16)!=0;
     constexpr bool fixed=(Flags&32)!=0;
@@ -133,29 +134,45 @@ __device__ __forceinline__ void consume(
     constexpr bool init_q=(Flags&2048)!=0;
     constexpr bool init_p=(Flags&4096)!=0;
     constexpr bool lane_sw=(Flags&8192)!=0;
+    constexpr bool cache_scale=(Flags&262144)!=0;
+    constexpr bool readk=(Flags&524288)!=0;
+    constexpr bool readv=(Flags&1048576)!=0;
     constexpr int bias=0x4b400000;
     static_assert(!raw||!shift);
     const int group=lane/16;
     float weights[X][Tiles][4];
     F4 prefetched[Tiles];
-    if constexpr(early) {
+    if constexpr(early&&!cache_scale) {
         #pragma unroll
         for(int t=0;t<Tiles;++t)
             __builtin_memcpy(&prefetched[t],__builtin_assume_aligned(ks+t*16+group*4,16),16);
+    }
+    Word kreg[Tiles*4];
+    Duo vreg[Tiles*2];
+    if constexpr(readk) {
+        #pragma unroll
+        for(int j=0;j<Tiles*4;++j) kreg[j]=k[j*64+lane];
+        __builtin_amdgcn_sched_barrier(0);
+    }
+    if constexpr(readv) {
+        #pragma unroll
+        for(int j=0;j<Tiles*2;++j) vreg[j]=pair_at(v,j*128+lane*2);
+        __builtin_amdgcn_sched_barrier(0);
     }
     float peak[X]={};
     float subtotal[X]={};
     #pragma unroll
     for(int t=0;t<Tiles;++t) {
         F4 scales;
-        if constexpr(early) scales=prefetched[t];
+        if constexpr(cache_scale) scales=cached[t];
+        else if constexpr(early) scales=prefetched[t];
         else __builtin_memcpy(&scales,__builtin_assume_aligned(ks+t*16+group*4,16),16);
         CI dot[X];
         #pragma unroll
         for(int x=0;x<X;++x) du_fill_fragment(dot[x],shifted_q?bias:0);
         #pragma unroll
         for(int d=0;d<4;++d) {
-            KB b=fragment<KB>(k[(t*4+d)*64+lane]);
+            KB b=fragment<KB>(readk?kreg[t*4+d]:k[(t*4+d)*64+lane]);
             #pragma unroll
             for(int x=0;x<X;++x) {
                 if(init_q&&d==0) start_mma<(Flags>>14)&3>(dot[x],q[x][d],b,dot[x]);
@@ -251,7 +268,7 @@ __device__ __forceinline__ void consume(
         }
         #pragma unroll
         for(int u=0;u<Frags;++u) {
-            Duo r=pair_at(v, (u*8+group_col*2)*64+lane*2);
+            Duo r=readv?vreg[u*4+group_col]:pair_at(v, (u*8+group_col*2)*64+lane*2);
             B lo=fragment<B>(r.a), hi=fragment<B>(r.b);
             #pragma unroll
             for(int x=0;x<X;++x) {
@@ -339,19 +356,23 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     extern __shared__ Word storage[] __attribute__((aligned(16)));
     constexpr bool dual=Mode==3||Mode==5;
     constexpr bool reverse=Mode>=4;
-    constexpr bool share=Mode>=2;
+    constexpr bool share=Mode>=2&&Mode<6;
+    constexpr bool next=Mode==6;
+    constexpr bool cache_scale=(Options&262144)!=0;
+    constexpr bool schedule=(Options&2097152)!=0;
     constexpr int copies=words/2/threads;
     constexpr int stride=words*2+(share?T/2:0);
     Vec rk[copies],rv[copies];
     float rs;
-    if constexpr(dual) {
+    F4 cached[T/16];
+    if constexpr(dual||next) {
         int t0=reverse?stop-T:256;
         #pragma unroll
         for(int j=0;j<copies;++j) {
             rk[j]=reinterpret_cast<const Vec*>(k+t0*16)[tid+j*threads];
             rv[j]=reinterpret_cast<const Vec*>(v+t0*16)[tid+j*threads];
         }
-        if(tid<T) rs=ks[t0+tid];
+        if constexpr(share) if(tid<T) rs=ks[t0+tid];
     }
     constexpr bool directk=(Options&65536)!=0, directv=(Options&131072)!=0;
     for(int it=0;it<stop-256;it+=T) {
@@ -362,6 +383,11 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
         auto vd=reinterpret_cast<Vec*>(slot+(directk?0:words));
         auto ka=reinterpret_cast<const Vec*>(k+off);
         auto va=reinterpret_cast<const Vec*>(v+off);
+        if constexpr(cache_scale) {
+            #pragma unroll
+            for(int j=0;j<T/16;++j) __builtin_memcpy(&cached[j],__builtin_assume_aligned(ks+start+j*16+group*4,16),16);
+            if constexpr(schedule) __builtin_amdgcn_sched_barrier(0);
+        }
         if constexpr(Mode==0) {
             #pragma unroll
             for(int i=tid;i<words/2;i+=threads) {
@@ -372,8 +398,8 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             #pragma unroll
             for(int j=0;j<copies;++j) {
                 int i=tid+j*threads;
-                if constexpr(!directk) kd[i]=dual?rk[j]:ka[i];
-                if constexpr(!directv) vd[i]=dual?rv[j]:va[i];
+                if constexpr(!directk) kd[i]=(dual||next)?rk[j]:ka[i];
+                if constexpr(!directv) vd[i]=(dual||next)?rv[j]:va[i];
             }
         }
         auto sk=reinterpret_cast<float*>(slot+words*2);
@@ -381,7 +407,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             if(tid<T) sk[tid]=dual?rs:ks[start+tid];
         }
         if constexpr(!directk||!directv) __syncthreads();
-        if constexpr(dual) {
+        if constexpr(dual||next) {
             // The extra load is from a valid prefix/guard on the last step.
             const int step=reverse?-T:T;
             #pragma unroll
@@ -390,9 +416,10 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
                 rk[j]=ka[i];
                 rv[j]=va[i];
             }
-            if(tid<T) rs=ks[start+step+tid];
+            if constexpr(share) if(tid<T) rs=ks[start+step+tid];
+            if constexpr(schedule) __builtin_amdgcn_sched_barrier(0);
         }
-        consume<X,T,false,Options&~7>(q,qs,directk?k+off:slot,share?sk:ks+start,directv?v+off:slot+(directk?0:words),row,lane,start,history,mass,acc);
+        consume<X,T,false,Options&~7>(q,qs,directk?k+off:slot,share?sk:ks+start,directv?v+off:slot+(directk?0:words),row,lane,start,history,mass,acc,cached);
         if constexpr(!dual&&(!directk||!directv)) __syncthreads();
     }
     if constexpr(Options&16) {
@@ -445,7 +472,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant) {
     if(n<16384||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
     bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale};
-    #define TILE(ID,W,X,T,M) case ID: bwpv::block127<W,X,T,M><<<dim3(65536/(W*X*16),4),W*64,T*((M&7)>=2?260:256-((M&65536)?128:0)-((M&131072)?128:0))*((M&7)==3||(M&7)==5?2:1),stream>>>(a);break
+    #define TILE(ID,W,X,T,M) case ID: bwpv::block127<W,X,T,M><<<dim3(65536/(W*X*16),4),W*64,T*((M&7)>=2&&(M&7)<6?260:256-((M&65536)?128:0)-((M&131072)?128:0))*((M&7)==3||(M&7)==5?2:1),stream>>>(a);break
     switch(variant) {
     #ifndef PV_FAMILY
     #define PV_FAMILY 0
@@ -532,6 +559,23 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         TILE(198,4,2,64,6081+2048+16384);
         TILE(199,4,2,64,6081+2048+32768);
         TILE(200,4,2,64,6081+2048+16384+8192);
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 7
+        TILE(201,4,2,64,40897);
+        TILE(202,4,2,64,40897+262144);
+        TILE(203,4,2,64,40897+262144+2097152);
+        TILE(204,4,2,64,40897+524288);
+        TILE(205,4,2,64,40897+1048576);
+        TILE(206,4,2,64,40897+262144+524288);
+        TILE(207,4,2,64,40897+262144+1048576);
+        TILE(208,4,2,64,40897+262144+524288+1048576);
+        TILE(209,4,2,64,40902);
+        TILE(210,4,2,64,40902+262144);
+        TILE(211,4,2,64,40902+262144+2097152);
+        TILE(212,4,2,32,40902+262144+2097152);
+        TILE(213,4,2,32,40897+262144+524288+1048576);
+        TILE(214,4,2,64,24513+262144+524288+1048576);
+        TILE(215,4,2,64,6081+262144+524288+1048576);
     #endif
         default: return hipErrorInvalidValue;
     }
