@@ -30,7 +30,7 @@ def group_delta(a,b):
     return [delta(a[:,h*8:(h+1)*8],b[:,h*8:(h+1)*8]) for h in range(4)]
 
 
-def run(path,layer,kernel,plans,clock,tuned=False):
+def run(path,layer,kernel,plans,clock,tuned=False,clamp=False):
     s=torch.load(path,map_location="cpu",weights_only=True)
     q,k,v,qs,ks=(s[key].cuda() for key in ("q","k","v","qs","ks"))
     assert k.size(1) in (24576,32768) and q.shape==(32,8192,128)
@@ -66,6 +66,9 @@ def run(path,layer,kernel,plans,clock,tuned=False):
             variants={"fp":[0]*4}
             for idx in plans:
                 variants[str(idx)]=list(BY_PLAN[idx-1][layer%48]) if idx>0 else [-idx]*4
+            if clamp:
+                assert COUNT>0
+                variants={k:[min(x,COUNT) for x in budget] for k,budget in variants.items()}
             if clock:
                 calls[order+"_preparation"]=lambda fn=ready: fn(prepare=True)
             for tag,budget in variants.items():
@@ -129,6 +132,8 @@ if __name__=="__main__":
     cli.add_argument("--plans",type=int,nargs="+",default=[1,2,3,-2,-4,-8])
     cli.add_argument("--tuned-order",action="store_true",
                      help="Use the selected row layout and return four KV-head error contributions")
+    cli.add_argument("--clock-all",action="store_true")
+    cli.add_argument("--clamp",action="store_true",help="Truncate every requested budget at COUNT, including the default plan.")
     args=cli.parse_args()
     setup()
     os.environ["FLAGOS_P800_PREFILL_CALIBRATION_PIPELINE"]="1"
@@ -137,5 +142,5 @@ if __name__=="__main__":
     records=dict(binary=hashlib.sha256(kernel.blob).hexdigest(),rows={})
     with torch.cuda.stream(torch.cuda.Stream()):
         for layer in args.layers:
-            records["rows"][layer]=run(args.input/f"tail-layer-{layer}.pt",layer,kernel,args.plans,layer in args.clock,args.tuned_order)
+            records["rows"][layer]=run(args.input/f"tail-layer-{layer}.pt",layer,kernel,args.plans,args.clock_all or layer in args.clock,args.tuned_order,args.clamp)
             args.out.write_text(json.dumps(records,allow_nan=False))

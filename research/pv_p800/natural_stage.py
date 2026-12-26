@@ -39,7 +39,11 @@ def generate(work, arm, ref, shards, limit):
     expected = [p["values"]["bf16"]["input_hash"] for p in pairs]
     assert len(expected) == len(set(expected)) == 384
     trace_layers = [int(n) for n in os.getenv("PV_CAPTURE", "").split(",") if n]
-    drift=os.getenv("PV_DRIFT", "") or ("adaptive" if trace_layers else "")
+    domains=[k for k in os.getenv("PV_DOMAINS","").split(",") if k]
+    if domains:
+        assert trace_layers and portable and not os.getenv("PV_DRIFT")
+        shutil.copy2(Path(__file__).with_name("domain_capture.py"),root)
+    drift=os.getenv("PV_DRIFT", "") or ("adaptive" if trace_layers and not domains else "")
     if drift:
         assert drift.replace("_","").isalnum()
         module="portable_timeline_worker" if portable else "timeline_worker"
@@ -51,7 +55,7 @@ def generate(work, arm, ref, shards, limit):
     if trace_layers:
         assert portable and all(0 <= t < 192 for t in trace_layers)
         assert not (work/"live-tensors").exists()
-    (root / "stage_plan.json").write_text(json.dumps(dict(shards=shards,limit=limit,inputs=expected,capture=trace_layers,drift=drift)))
+    (root / "stage_plan.json").write_text(json.dumps(dict(shards=shards,limit=limit,inputs=expected,capture=trace_layers,drift=drift,domains=domains)))
     if portable:
         source = (work / "model_timeline.py").read_text()
         pos = source.index('        report["warmup"] = [projection_sample("stock", 0')

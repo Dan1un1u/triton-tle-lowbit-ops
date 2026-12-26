@@ -45,7 +45,7 @@ def run(engine, args, rpc, report, warmup, ask):
     for i in (range(-4,0) if args.arm=="portable" else range(2)):
         # Capture calibration on the independent fixed warm-up, never on
         # a scored request. A captured run is not performance evidence.
-        if i == -1 and plan.get("capture"):
+        if i == -1 and plan.get("capture") and not plan.get("domains"):
             assert rpc(engine,"set_p800_compact_contexts",(8192,16384,24576,32768),plan["capture"]) == [0]
             report["captured"] = plan["capture"]
         print("PV_NATURAL_WARMUP", args.arm, i,flush=True)
@@ -58,6 +58,9 @@ def run(engine, args, rpc, report, warmup, ask):
             print("TRACE_CAPTURED",report["probe"],flush=True)
         assert len(row.pop("natural_token_ids")) == 128
         report["warmup"].append({"wall_s": row["wall_s"]})
+    if plan.get("domains"):
+        import domain_capture
+        return domain_capture.run(engine,args,rpc,report,ask,plan["domains"],plan["capture"])
     for tok, shard, idx, item, digest in cases(args.tokenizer):
         row = ask(item[1], idx)
         ids = row.pop("natural_token_ids")
