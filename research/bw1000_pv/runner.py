@@ -154,6 +154,7 @@ def launch():
             "dual",
             "grid",
             "terms",
+            "guard-cross",
             "thresholds",
             "triad",
         ),
@@ -169,11 +170,12 @@ def launch():
     need_extra = any(m in a.args for m in ("--heldout", "--combined", "--reserve"))
     dual = a.action == "dual"
     triad = a.action == "triad"
-    grid = a.action in ("grid", "terms", "thresholds")
+    grid = a.action in ("grid", "terms", "thresholds", "guard-cross")
     overlays = {
         "sensitive": ("sensitive.py", "repair_math.py"),
         "grid": ("grid.py", "sensitive.py", "repair_math.py"),
         "terms": ("terms.py", "front_error.py", "sensitive.py", "repair_math.py", "grid.py"),
+        "guard-cross": ("guard_cross.py", "front_error.py", "sensitive.py", "repair_math.py", "grid.py"),
         "dual": ("dual.py",),
         "thresholds": ("thresholds.py", "sensitive.py", "repair_math.py"),
         "triad": ("triad.py",),
@@ -189,12 +191,17 @@ def launch():
         p.error("--screen-family only applies to thresholds")
     source = HERE
     if bool(a.probe_source) != probe:
-        p.error("Supply --probe-source only for sensitive, dual, grid, terms, thresholds or triad")
+        p.error(
+            "Supply --probe-source only for sensitive, dual, grid, terms, guard-cross, thresholds or triad"
+        )
     if probe:
         from reproduce import REL, pinned, recipe
 
         selected = a.triad_variant if triad else a.grid_variant
-        if a.action == "thresholds" or selected != 1099:
+        if a.action == "guard-cross":
+            record = recipe("b82h")
+            assert record["variant"] == 1119
+        elif a.action == "thresholds" or selected != 1099:
             group = a.screen_family or (82 if selected >= 1117 else 81)
             record = json.loads((HERE / f"evidence/b{group}-design.json").read_bytes())
             assert record["family"] == group
@@ -303,8 +310,11 @@ def launch():
             assert all(("bf16", n, 47, 256) in test["cases"] for n in (8192, 16384, 24576, 32768))
             if a.action == "thresholds":
                 assert all(receipt.op_check(a.verified, v, 256) == test for v in record["arms"])
-            if triad:
-                assert receipt.op_check(a.verified, 1017 if a.triad_variant == 1099 else 1099, 256) == test
+            if triad or a.action == "guard-cross":
+                assert (
+                    receipt.op_check(a.verified, 1017 if triad and a.triad_variant == 1099 else 1099, 256)
+                    == test
+                )
                 assert all(
                     (d, n, 47, 256) in test["cases"]
                     for d in ("fp16", "bf16")
@@ -377,6 +387,7 @@ def launch():
         "dual": ["dual", "custom", "/work/dual.py"],
         "grid": ["grid", "custom", "/work/grid.py"],
         "terms": ["terms", "custom", "/work/terms.py"],
+        "guard-cross": ["guard-cross", "custom", "/work/guard_cross.py"],
         "thresholds": ["thresholds", "custom", "/work/thresholds.py"],
         "triad": ["triad", "custom", "/work/triad.py"],
         "frozen": ["frozen", "custom", "/work/pv_frozen.py"],
@@ -409,6 +420,7 @@ def launch():
         "dual",
         "grid",
         "terms",
+        "guard-cross",
         "thresholds",
         "triad",
         "capturepv",

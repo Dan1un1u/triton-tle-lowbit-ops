@@ -1,0 +1,53 @@
+{
+  "binary": "6db0926c6fd8a0fdce346facded507da23b9d8aae67df01079363e1a671aed7a",
+  "stage": "e6cc2b38065e3677c19ef491dd6f056fa528b1cfd4a764e6b7303163f5d8374e",
+  "args": {
+    "variants": [
+      1119
+    ],
+    "tail": 256,
+    "inputs": 10,
+    "burst": 4,
+    "keys": [
+      32768
+    ],
+    "layer": 47
+  },
+  "complete": true,
+  "tests": [
+    {
+      "dtype": "torch.float16",
+      "keys": 32768,
+      "layer": 47,
+      "elements": 33554432,
+      "input_changes": 9,
+      "reference": 1119,
+      "results": {
+        "1119": {
+          "replays": 40,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        }
+      }
+    },
+    {
+      "dtype": "torch.bfloat16",
+      "keys": 32768,
+      "layer": 47,
+      "elements": 33554432,
+      "input_changes": 9,
+      "reference": 1119,
+      "results": {
+        "1119": {
+          "replays": 40,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        }
+      }
+    }
+  ]
+}

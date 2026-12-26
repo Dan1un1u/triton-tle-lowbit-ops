@@ -1,0 +1,117 @@
+{
+  "binary": "6db0926c6fd8a0fdce346facded507da23b9d8aae67df01079363e1a671aed7a",
+  "stage": "e6cc2b38065e3677c19ef491dd6f056fa528b1cfd4a764e6b7303163f5d8374e",
+  "complete": true,
+  "tests": [
+    {
+      "dtype": "torch.float16",
+      "variant": 1119,
+      "token_mask": true,
+      "checks": [
+        {
+          "case": "front_value",
+          "position": 15,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 33492992
+        },
+        {
+          "case": "front_value",
+          "position": 255,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32509952
+        },
+        {
+          "case": "front_value",
+          "position": 256,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32497536
+        },
+        {
+          "case": "front_value",
+          "position": 1031,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 29323136
+        },
+        {
+          "case": "front_value",
+          "position": 2047,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 25162160
+        },
+        {
+          "case": "front_value",
+          "position": 2048,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 25165824
+        },
+        {
+          "case": "front_value",
+          "position": 2065,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 25096192
+        },
+        {
+          "case": "front_value",
+          "position": 8191,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 4096
+        }
+      ]
+    },
+    {
+      "dtype": "torch.bfloat16",
+      "variant": 1119,
+      "token_mask": true,
+      "checks": [
+        {
+          "case": "front_value",
+          "position": 15,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 33258488
+        },
+        {
+          "case": "front_value",
+          "position": 255,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32279264
+        },
+        {
+          "case": "front_value",
+          "position": 256,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32172944
+        },
+        {
+          "case": "front_value",
+          "position": 1031,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 29000168
+        },
+        {
+          "case": "front_value",
+          "position": 2047,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 24838904
+        },
+        {
+          "case": "front_value",
+          "position": 2048,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 24911424
+        },
+        {
+          "case": "front_value",
+          "position": 2065,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 24840272
+        },
+        {
+          "case": "front_value",
+          "position": 8191,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 3992
+        }
+      ]
+    }
+  ]
+}

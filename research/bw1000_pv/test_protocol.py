@@ -1057,6 +1057,19 @@ class Protocol(unittest.TestCase):
         with self.assertRaises(AssertionError):
             dc.sample(dict(row, waves=0))
 
+    def test_counterfactual_controls(self):
+        from guard_cross import ARMS, SITES
+        from guard_review import CHECKS
+
+        self.assertEqual(ARMS, (1099, 1119))
+        keys = {(*r, *pos) for r, slots in SITES.items() for pos in slots}
+        self.assertEqual(keys, CHECKS | {(2, 24, 8192, 25)})
+        tag = json.loads((EVIDENCE / "b82h-release.json").read_bytes())
+        screen = json.loads((EVIDENCE / "b82-screen.json").read_bytes())
+        self.assertEqual(tag["binary"], screen["binary"])
+        self.assertTrue(screen["verified"] and set(ARMS) <= set(screen["args"]["variants"]))
+        self.assertTrue(all(t["accuracy"][str(v)]["same_l2"] < 0.01 for t in screen["tests"] for v in ARMS))
+
     def test_guard_compare_threshold(self):
         import grid_compare as g
 

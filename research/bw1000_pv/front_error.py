@@ -17,7 +17,7 @@ from survey import score_block
 
 
 @torch.no_grad()
-def decompose(layer, lead, headroom=1.0, guard=64, *, raw=None):
+def decompose(layer, lead, headroom=1.0, guard=64, *, raw=None, loss_budget=None):
     live = raw is not None
     if not live:
         raw = request(layer, 8192, torch.bfloat16)
@@ -48,6 +48,15 @@ def decompose(layer, lead, headroom=1.0, guard=64, *, raw=None):
         invalid = (n >= limit) | (high > ratio)
         stats[str(limit)] = [
             int(ids[0] * 32 + lead + prior) if len(ids := h.nonzero().flatten()) else None for h in invalid
+        ]
+    lost = ((active + 0.5).floor().clamp(127, 255) - 127).to(torch.int32)
+    energy = (lost * lost).sum(-1)
+    if loss_budget is not None:
+        assert live and loss_budget == 4096
+        guard = "loss4096"
+        stats[guard] = [
+            int(ids[0] * 32 + lead + prior) if len(ids := h.nonzero().flatten()) else None
+            for h in (energy >= loss_budget)
         ]
     total = {}
     alignment = {}
@@ -129,6 +138,7 @@ def decompose(layer, lead, headroom=1.0, guard=64, *, raw=None):
         incremental_l2=result,
         per_kv_head=by_head,
         earliest=stats,
+        max_lost_energy=energy.amax(-1).tolist(),
         max_count=n.amax(-1).tolist(),
         max_code=high.amax(-1).tolist(),
     )
