@@ -151,6 +151,8 @@ def launch():
         else:
             proof = json.loads((tested / "op.json").read_text())
             assert proof["binary"] == sha(lib) and proof["verified"]
+            assert proof["stage"] == sha(HERE / "pv_stage.py")
+            assert run["source"]["risk.py"] == sha(HERE / "risk.py")
             base += "cp " + shlex.quote(str(tested.resolve() / "op.json")) + ' "$out/proof.json"\n'
         base += "cp " + shlex.quote(str(lib)) + ' "$out/pv_wave.so"\n'
     if a.action in commands:

@@ -9,147 +9,179 @@ import torch
 from bw1000_attention_wave_worker import pipeline
 from bw1000_decode_load_worker import Audit as BaseAudit
 from pv_common import NaturalAudit
-from pv_stage import Native,fit,pack,policy
+from pv_stage import Native, fit, pack, policy
 from risk import target
 
-from backends.hygon_bw1000.prefill_qkv import MatrixKeyPages,MatrixValuePages
+from backends.hygon_bw1000.prefill_qkv import MatrixKeyPages, MatrixValuePages
 from quant_attention.prefill_layout import complete_geometry
 
-SIZES=(8192,16384,24576,32768)
-EXPECTED=[(n,l) for n in SIZES for l in range(48)]
-OLD=('wave_prefill','wave_scale_fold','wave_resident','wave_steady','wave_softmax','wave_cached_center')
+SIZES = (8192, 16384, 24576, 32768)
+EXPECTED = [(n, l) for n in SIZES for l in range(48)]
+OLD = (
+    "wave_prefill",
+    "wave_scale_fold",
+    "wave_resident",
+    "wave_steady",
+    "wave_softmax",
+    "wave_cached_center",
+)
 
 
-def plan(sizes,tail):
-    return {(n,l):tail or target(l,n) for n,l in EXPECTED if n in sizes and (tail or target(l,n))}
+def plan(sizes, tail):
+    return {(n, l): tail or target(l, n) for n, l in EXPECTED if n in sizes and (tail or target(l, n))}
 
 
 class Observer:
-    def __init__(self,variant,sizes,tail):
+    def __init__(self, variant, sizes, tail):
         import bw1000_attention_wave_worker as wave
         from vllm_hcu.v1.attention.backends.flash_attn import FlashAttentionImpl
-        self.api=Native()
-        proof=json.loads(Path('/work/proof.json').read_text())
-        assert proof['binary']==self.api.digest and self.api.source==proof['stage'] and proof['verified']
-        assert variant in proof['args']['variants']
-        valid={(case['dtype'],case['keys']) for case in proof['tests']
-               if case['accuracy'][str(variant)]['same_l2']<.01}
-        assert ('fp16',32768) in valid and ('bf16',32768) in valid
-        assert all(s in SIZES[1:] for s in sizes)
-        assert 128<=tail<=2048 and tail%128==0 or tail==0
-        self.variant=variant
-        self.sizes=sizes
-        self.tail=tail
-        self.mixed=plan(sizes,tail)
-        self.counts=Counter(n for n,l in self.mixed)
-        self.rows=policy(variant)[1]*16
-        self.init_counts=pipeline._FEATURE_COUNTS.copy()
-        assert self.init_counts["wave_token_query"]==144
-        assert self.init_counts["wave_fragment_schedule"]==48
-        self.frozen=pipeline._low_bit_paged_attention
-        assert self.frozen is wave._native_prefill
-        self.forward=FlashAttentionImpl.forward
-        self.forward_type=FlashAttentionImpl
-        self.active=False
-        self.current=None
-        self.index=0
-        self.select(False)
-        assert wave._fragment_cases[32768]==123
-        assert all(wave._query_cases[x]==124 for x in SIZES[:3])
-        self.buffer=torch.empty((len(self.mixed),4,4096),device="cuda",dtype=torch.uint8)
 
-    def select(self,enable):
-        if self.active==enable:
+        self.api = Native()
+        proof = json.loads(Path("/work/proof.json").read_text())
+        assert (
+            proof["binary"] == self.api.digest and self.api.source == proof["stage"] and proof["verified"]
+        )
+        assert variant in proof["args"]["variants"]
+        valid = {
+            (case["dtype"], case["keys"])
+            for case in proof["tests"]
+            if case["accuracy"][str(variant)]["same_l2"] < 0.01
+        }
+        assert ("fp16", 32768) in valid and ("bf16", 32768) in valid
+        assert all(s in SIZES[1:] for s in sizes)
+        assert 128 <= tail <= 2048 and tail % 128 == 0 or tail == 0
+        self.variant = variant
+        self.sizes = sizes
+        self.tail = tail
+        self.mixed = plan(sizes, tail)
+        self.counts = Counter(n for n, l in self.mixed)
+        self.rows = policy(variant)[1] * 16
+        self.init_counts = pipeline._FEATURE_COUNTS.copy()
+        assert self.init_counts["wave_token_query"] == 144
+        assert self.init_counts["wave_fragment_schedule"] == 48
+        self.frozen = pipeline._low_bit_paged_attention
+        assert self.frozen is wave._native_prefill
+        self.forward = FlashAttentionImpl.forward
+        self.forward_type = FlashAttentionImpl
+        self.active = False
+        self.current = None
+        self.index = 0
+        self.select(False)
+        assert wave._fragment_cases[32768] == 123
+        assert all(wave._query_cases[x] == 124 for x in SIZES[:3])
+        self.buffer = torch.empty((len(self.mixed), 4, 4096), device="cuda", dtype=torch.uint8)
+
+    def select(self, enable):
+        if self.active == enable:
             return
-        counts=pipeline._FEATURE_COUNTS
+        counts = pipeline._FEATURE_COUNTS
         counts.clear()
         counts.update(self.init_counts)
-        self.active=enable
+        self.active = enable
         if not enable:
-            pipeline._low_bit_paged_attention=self.frozen
-            self.forward_type.forward=self.forward
+            pipeline._low_bit_paged_attention = self.frozen
+            self.forward_type.forward = self.forward
             return
         # Subtract bypassed frozen launches, including in layers where
         # token-query would normally shadow the fragment recipe.
-        for name in OLD+("wave_fragment_schedule","wave_token_query"):
-            if name=="wave_token_query":
-                replaced=self.counts[16384]+self.counts[24576]
-            elif name=="wave_fragment_schedule":
-                replaced=self.counts[32768]
+        for name in OLD + ("wave_fragment_schedule", "wave_token_query"):
+            if name == "wave_token_query":
+                replaced = self.counts[16384] + self.counts[24576]
+            elif name == "wave_fragment_schedule":
+                replaced = self.counts[32768]
             else:
-                replaced=len(self.mixed)
-            counts[name]-=replaced
-            assert counts[name]>=0
-            if counts[name]==0:
+                replaced = len(self.mixed)
+            counts[name] -= replaced
+            assert counts[name] >= 0
+            if counts[name] == 0:
                 del counts[name]
 
-        def mark(impl,layer,q,k,v,cache,meta,*args,**kw):
-            if meta is not None and meta.max_query_len==8192:
-                names=layer.layer_name.split(".")
-                lid=int(names[names.index("layers")+1])
-                self.current=(meta.max_seq_len,lid)
-                assert self.current==EXPECTED[self.index]
+        def mark(impl, layer, query, key, value, kv_cache, attn_metadata, *args, **kw):
+            q, k, v, cache, meta = query, key, value, kv_cache, attn_metadata
+            if meta is not None and meta.max_query_len == 8192:
+                names = layer.layer_name.split(".")
+                lid = int(names[names.index("layers") + 1])
+                self.current = (meta.max_seq_len, lid)
+                assert self.current == EXPECTED[self.index]
                 try:
-                    return self.forward(impl,layer,q,k,v,cache,meta,*args,**kw)
+                    return self.forward(impl, layer, q, k, v, cache, meta, *args, **kw)
                 finally:
                     assert self.current is None
-            return self.forward(impl,layer,q,k,v,cache,meta,*args,**kw)
-        self.forward_type.forward=mark
-        pipeline._low_bit_paged_attention=self.attend
+            return self.forward(impl, layer, q, k, v, cache, meta, *args, **kw)
+
+        self.forward_type.forward = mark
+        pipeline._low_bit_paged_attention = self.attend
 
     def reset(self):
-        self.current=None
-        self.index=0
-        self.hits=[]
-        self.meta={}
+        self.current = None
+        self.index = 0
+        self.hits = []
+        self.meta = {}
         if self.active:
             self.buffer.zero_()
 
-    def attend(self,q,k,v,table,lengths,offsets,**kw):
-        pos=self.current
-        self.current=None
-        n,layer=pos
-        assert pos==EXPECTED[self.index] and n==kw["max_seq_len"]
-        self.index+=1
+    def attend(self, q, k, v, table, lengths, offsets, **kw):
+        pos = self.current
+        self.current = None
+        n, layer = pos
+        assert pos == EXPECTED[self.index] and n == kw["max_seq_len"]
+        self.index += 1
         if pos not in self.mixed:
-            return self.frozen(q,k,v,table,lengths,offsets,**kw)
-        assert isinstance(k,MatrixKeyPages) and isinstance(v,MatrixValuePages)
-        assert kw['max_query_len']==8192 and kw.get('causal',True) and math.isclose(kw['softmax_scale'],128**-.5)
-        assert table.shape[0]==1 and lengths.numel()==1 and offsets.numel()==2
-        out=kw['out']
-        assert out.dtype==torch.bfloat16
-        tail=self.mixed[pos]
+            return self.frozen(q, k, v, table, lengths, offsets, **kw)
+        assert isinstance(k, MatrixKeyPages) and isinstance(v, MatrixValuePages)
+        assert (
+            kw["max_query_len"] == 8192
+            and kw.get("causal", True)
+            and math.isclose(kw["softmax_scale"], 128**-0.5)
+        )
+        assert table.shape[0] == 1 and lengths.numel() == 1 and offsets.numel() == 2
+        out = kw["out"]
+        assert out.dtype == torch.bfloat16
+        tail = self.mixed[pos]
         if layer not in self.meta:
-            self.meta[layer]=fit(v,table)
-        ops=pack(q,k,v,table,lengths,n,tail,self.meta[layer])
-        geometry=complete_geometry(table,lengths,offsets,n,8192,64,k.codes.shape[0])
+            self.meta[layer] = fit(v, table)
+        ops = pack(q, k, v, table, lengths, n, tail, self.meta[layer])
+        geometry = complete_geometry(table, lengths, offsets, n, 8192, 64, k.codes.shape[0])
         pipeline._record_feature("matrix_value_pages")
         pipeline._record_feature("matrix_key_pages")
-        flags=self.buffer[len(self.hits)]
-        result=self.api.complete(geometry,ops,out,flags,tail,self.variant,k,v,table,lengths,offsets)
+        flags = self.buffer[len(self.hits)]
+        result = self.api.complete(
+            geometry, ops, out, flags, tail, self.variant, k, v, table, lengths, offsets
+        )
         self.hits.append(pos)
         return result
 
     def finish(self):
         if not self.active:
-            assert self.index==0
+            assert self.index == 0
             return None
-        assert self.index==192 and self.hits==list(self.mixed)
-        return dict(calls=len(self.hits),by_keys=dict(self.counts),fit_layers=len(self.meta),
-                    variant=self.variant,rescue_waves=int(self.buffer.sum()),waves_per_launch=4*65536//self.rows)
+        assert self.index == 192 and self.hits == list(self.mixed)
+        return dict(
+            calls=len(self.hits),
+            by_keys=dict(self.counts),
+            fit_layers=len(self.meta),
+            variant=self.variant,
+            rescue_waves=int(self.buffer.sum()),
+            waves_per_launch=4 * 65536 // self.rows,
+        )
 
     def info(self):
-        coverage={str(n):{str(l):t for (k,l),t in self.mixed.items() if k==n} for n in SIZES}
-        return dict(variant=self.variant,binary=self.api.digest,stage=self.api.source,coverage=coverage,
-                    policy=f'P127-{self.variant}-'+('-'.join(map(str,self.sizes)))+f'-tail{self.tail}')
+        coverage = {str(n): {str(l): t for (k, l), t in self.mixed.items() if k == n} for n in SIZES}
+        return dict(
+            variant=self.variant,
+            binary=self.api.digest,
+            stage=self.api.source,
+            coverage=coverage,
+            policy=f"P127-{self.variant}-" + ("-".join(map(str, self.sizes))) + f"-tail{self.tail}",
+        )
 
 
-class Audit(NaturalAudit,BaseAudit):
-    def arm_pv(self,variant,sizes,tail):
-        self._pv=Observer(variant,sizes,tail)
+class Audit(NaturalAudit, BaseAudit):
+    def arm_pv(self, variant, sizes, tail):
+        self._pv = Observer(variant, sizes, tail)
         return self._pv.info()
 
-    def select_pv(self,enabled):
+    def select_pv(self, enabled):
         self._pv.select(enabled)
         return self._pv.active
 
@@ -158,6 +190,6 @@ class Audit(NaturalAudit,BaseAudit):
         return super().begin_native_request()
 
     def finish_native_request(self):
-        result=super().finish_native_request()
-        result["pv"]=self._pv.finish()
+        result = super().finish_native_request()
+        result["pv"] = self._pv.finish()
         return result

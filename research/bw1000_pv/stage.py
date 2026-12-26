@@ -32,6 +32,18 @@ def verify(run):
             if arm == "frozen":
                 assert a["feature_dispatch"]["wave_fragment_schedule"] == 48
                 assert a["feature_dispatch"]["wave_token_query"] == 144
+            else:
+                coverage = run["coverage"]
+                n_expected = {k: len(t) for k, t in coverage.items() if t}
+                pv = a["pv"]
+                assert pv["by_keys"] == n_expected and pv["calls"] == sum(n_expected.values())
+                assert pv["variant"] == run["variant"] and len(run["binary"]) == len(run["stage"]) == 64
+                assert 0 <= pv["rescue_waves"] <= pv["calls"] * pv["waves_per_launch"]
+                assert pv["fit_layers"] == len(set().union(*(set(t) for t in coverage.values())))
+                assert a["feature_dispatch"].get("wave_fragment_schedule", 0) == 48 - len(coverage["32768"])
+                assert a["feature_dispatch"].get("wave_token_query", 0) == 144 - sum(
+                    len(coverage[k]) for k in ("16384", "24576")
+                )
 
 
 def pair(paths):

@@ -70,8 +70,10 @@ def screen(f, native, variants, tail, rounds, extras=False):
             delta=distance(complete, old),
         )
         print("screen", var, report[var], flush=True)
-        if not same or not torch.isfinite(complete).all():
-            raise RuntimeError("non-finite or non-deterministic candidate")
+        if not same or not torch.isfinite(complete).all() or int(c.flags.sum()) > 4096:
+            report[var]["rejected"] = "nonfinite, ready/full mismatch or abnormal fallback rate"
+            print("reject", var, flush=True)
+            continue
         methods[f"pv{var}_full"] = c
         methods[f"pv{var}_ready"] = lambda c=c: c(False)
         if extras:
@@ -117,6 +119,8 @@ def run():
                 report["tests"].append(test)
                 path.write_text(json.dumps(report, indent=2) + "\n")
                 if a.verify:
+                    if "time" in test:
+                        assert all("rejected" not in m for m in test["time"]["variants"].values())
                     from pv_ref import check
 
                     test["accuracy"] = {}

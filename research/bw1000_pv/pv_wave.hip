@@ -96,6 +96,7 @@ __device__ __forceinline__ float peak4(const float* p) {
 
 // Explicit separate C operand on the first MAC. The compiler otherwise
 // copies a 128-bit seed into each new accumulator before the instruction.
+template<int Delay=0>
 __device__ __forceinline__ void start_mma(CI& d,const QA& a,const KB& b,const CI& init) {
     using I2=uint32_t __attribute__((ext_vector_type(2)));
     I2 x,y;
@@ -103,8 +104,13 @@ __device__ __forceinline__ void start_mma(CI& d,const QA& a,const KB& b,const CI
     __builtin_memcpy(&x,a.x,8);
     __builtin_memcpy(&y,b.x,8);
     __builtin_memcpy(&z,init.x,16);
-    asm("v_mmac_i32_16x16x32_i8 %0, %1, %2, %3" : "=&v"(out):"v"(x),"v"(y),"v"(z));
+    if constexpr(Delay==1)
+        asm("s_nop 0\n\tv_mmac_i32_16x16x32_i8 %0, %1, %2, %3" : "=&v"(out):"v"(x),"v"(y),"v"(z));
+    else if constexpr(Delay==2)
+        asm("s_nop 2\n\tv_mmac_i32_16x16x32_i8 %0, %1, %2, %3\n\ts_nop 2" : "=&v"(out):"v"(x),"v"(y),"v"(z));
+    else asm("v_mmac_i32_16x16x32_i8 %0, %1, %2, %3" : "=&v"(out):"v"(x),"v"(y),"v"(z));
     __builtin_memcpy(d.x,&out,16);
+    return;
 }
 
 // Modes with 0x10 and 0x20 are diagnostic bounds ONLY, never model arms.
@@ -152,7 +158,7 @@ __device__ __forceinline__ void consume(
             KB b=fragment<KB>(k[(t*4+d)*64+lane]);
             #pragma unroll
             for(int x=0;x<X;++x) {
-                if(init_q&&d==0) start_mma(dot[x],q[x][d],b,dot[x]);
+                if(init_q&&d==0) start_mma<(Flags>>14)&3>(dot[x],q[x][d],b,dot[x]);
                 else du_mma_sync(dot[x],q[x][d],b,dot[x]);
             }
         }
@@ -347,12 +353,13 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
         }
         if(tid<T) rs=ks[t0+tid];
     }
+    constexpr bool directk=(Options&65536)!=0, directv=(Options&131072)!=0;
     for(int it=0;it<stop-256;it+=T) {
         int start=reverse?stop-T-it:256+it;
         Word* slot=storage+(dual?((it/T)&1)*stride:0);
         const int off=start*16;
         auto kd=reinterpret_cast<Vec*>(slot);
-        auto vd=reinterpret_cast<Vec*>(slot+words);
+        auto vd=reinterpret_cast<Vec*>(slot+(directk?0:words));
         auto ka=reinterpret_cast<const Vec*>(k+off);
         auto va=reinterpret_cast<const Vec*>(v+off);
         if constexpr(Mode==0) {
@@ -365,15 +372,15 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             #pragma unroll
             for(int j=0;j<copies;++j) {
                 int i=tid+j*threads;
-                kd[i]=dual?rk[j]:ka[i];
-                vd[i]=dual?rv[j]:va[i];
+                if constexpr(!directk) kd[i]=dual?rk[j]:ka[i];
+                if constexpr(!directv) vd[i]=dual?rv[j]:va[i];
             }
         }
         auto sk=reinterpret_cast<float*>(slot+words*2);
         if constexpr(share) {
             if(tid<T) sk[tid]=dual?rs:ks[start+tid];
         }
-        __syncthreads();
+        if constexpr(!directk||!directv) __syncthreads();
         if constexpr(dual) {
             // The extra load is from a valid prefix/guard on the last step.
             const int step=reverse?-T:T;
@@ -385,8 +392,8 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             }
             if(tid<T) rs=ks[start+step+tid];
         }
-        consume<X,T,false,Options&~7>(q,qs,slot,share?sk:ks+start,slot+words,row,lane,start,history,mass,acc);
-        if constexpr(!dual) __syncthreads();
+        consume<X,T,false,Options&~7>(q,qs,directk?k+off:slot,share?sk:ks+start,directv?v+off:slot+(directk?0:words),row,lane,start,history,mass,acc);
+        if constexpr(!dual&&(!directk||!directv)) __syncthreads();
     }
     if constexpr(Options&16) {
         #pragma unroll
@@ -438,7 +445,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant) {
     if(n<16384||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
     bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale};
-    #define TILE(ID,W,X,T,M) case ID: bwpv::block127<W,X,T,M><<<dim3(65536/(W*X*16),4),W*64,T*((M&7)>=2?260:256)*((M&7)==3||(M&7)==5?2:1),stream>>>(a);break
+    #define TILE(ID,W,X,T,M) case ID: bwpv::block127<W,X,T,M><<<dim3(65536/(W*X*16),4),W*64,T*((M&7)>=2?260:256-((M&65536)?128:0)-((M&131072)?128:0))*((M&7)==3||(M&7)==5?2:1),stream>>>(a);break
     switch(variant) {
     #ifndef PV_FAMILY
     #define PV_FAMILY 0
@@ -510,6 +517,21 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         TILE(185,4,2,32,1985+2048+8192-512+16);
         TILE(186,4,2,32,1985+2048+8192-512+48);
         TILE(187,4,2,128,1985+6144+8192);
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 6
+        TILE(188,4,2,64,6081);
+        TILE(189,4,2,64,6081+8192);
+        TILE(190,4,2,64,6081+65536);
+        TILE(191,4,2,64,6081+131072);
+        TILE(192,4,2,64,6081+196608);
+        TILE(193,4,2,128,6081);
+        TILE(194,4,2,128,6081+65536);
+        TILE(195,4,2,128,6081+131072);
+        TILE(196,8,1,128,6081);
+        TILE(197,4,2,32,6081+8192);
+        TILE(198,4,2,64,6081+2048+16384);
+        TILE(199,4,2,64,6081+2048+32768);
+        TILE(200,4,2,64,6081+2048+16384+8192);
     #endif
         default: return hipErrorInvalidValue;
     }
