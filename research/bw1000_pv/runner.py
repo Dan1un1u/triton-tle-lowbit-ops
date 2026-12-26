@@ -51,6 +51,45 @@ def launch():
     if out.exists():
         raise FileExistsError(out)
     script = REPLAY.read_text()
+    if a.action == "compile":
+        # No devices, card lock or model mounts while preparing the binary.
+        import shutil
+
+        out.mkdir(mode=0o700, parents=True)
+        image = next(line.split("=", 1)[1] for line in script.splitlines() if line.startswith("image="))
+        for name in ("build.sh", "pv_wave.hip"):
+            shutil.copyfile(HERE / name, out / name)
+        report = {
+            "args": sys.argv[1:],
+            "image": image,
+            "source": {name: sha(out / name) for name in ("build.sh", "pv_wave.hip")},
+        }
+        (out / "run.json").write_text(json.dumps(report, indent=2) + "\n")
+        subprocess.run(
+            [
+                "docker",
+                "run",
+                "--rm",
+                "--network",
+                "none",
+                "--pull",
+                "never",
+                "-v",
+                str(out) + ":/work",
+                "-w",
+                "/work",
+                "--entrypoint",
+                "bash",
+                image,
+                "build.sh",
+                "pv_wave.hip",
+                *a.args,
+            ],
+            check=True,
+        )
+        report["binary"] = sha(out / "pv_wave.so")
+        (out / "run.json").write_text(json.dumps(report, indent=2) + "\n")
+        return
     # Reuse the handoff preamble verbatim for device, shared lock, idle check,
     # paired render/card, compiler and mounts. Do not touch the handoff script.
     base = script[: script.index('case "$action" in\n    pair)')]
@@ -90,8 +129,8 @@ def launch():
         "bf16": ["bf16", "official", "/work/pv_official.py", "--arm", "bf16"],
         "native": ["native", "official", "/work/pv_official.py", "--arm", "native"],
     }
-    if a.action in ("compile", "micro"):
-        source = "micro.hip" if a.action == "micro" else "pv_wave.hip"
+    if a.action == "micro":
+        source = "micro.hip"
         base += (
             'docker run --rm --pull=never --network none --name "flagos-$label-build" '
             '-v "$out:/work" -w /work --entrypoint bash "$image" build.sh '
@@ -105,7 +144,9 @@ def launch():
         run = json.loads((tested / "run.json").read_text())
         assert run["source"]["pv_wave.hip"] == sha(HERE / "pv_wave.hip")
         lib = tested.resolve() / "pv_wave.so"
-        if a.action != "op":
+        if a.action == "op":
+            assert sha(lib) == run["binary"]
+        else:
             proof = json.loads((tested / "op.json").read_text())
             assert proof["binary"] == sha(lib) and proof["verified"]
             base += "cp " + shlex.quote(str(tested.resolve() / "op.json")) + ' "$out/proof.json"\n'

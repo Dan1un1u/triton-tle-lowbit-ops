@@ -1,0 +1,282 @@
+// BW1000 Prefill research. Q and K are signed; P is positive signed INT8.
+// A register fragment contains two logical 4-key strips, separated by 16.
+// V is permuted once, while staging pages. No P exchange across lanes.
+#include <hip/hip_runtime.h>
+#include <du_mma.h>
+#include <cstdint>
+
+namespace bwpv {
+using namespace du::dumma;
+using QA = DUFragment<matrix_a,16,16,32,signed char,row_major>;
+using KB = DUFragment<matrix_b,16,16,32,signed char,col_major>;
+using CI = DUFragment<accumulator,16,16,32,int>;
+using PA = DUFragment<matrix_a,16,16,16,__half,row_major>;
+using VB = DUFragment<matrix_b,16,16,16,__half,col_major>;
+using CF = DUFragment<accumulator,16,16,16,float>;
+using Vec = uint32_t __attribute__((ext_vector_type(4)));
+using F4 = float __attribute__((ext_vector_type(4)));
+struct alignas(8) Word { uint32_t lo,hi; };
+struct alignas(16) Duo { Word a,b; };
+
+struct Args {
+    const int* geom;
+    const int8_t* q;
+    const float* qs;
+    const Word* k;
+    const float* ks;
+    const Word* v;
+    const Word* edge;
+    const float* meta;
+    uint16_t* out;
+    uint8_t* flags;
+    int n, tail, bf;
+    float scale;
+};
+
+template<class T>
+__device__ __forceinline__ T fragment(Word w) {
+    T f;
+    static_assert(sizeof(f.x)==sizeof(Word));
+    __builtin_memcpy(f.x,&w,8);
+    return f;
+}
+
+__device__ __forceinline__ Duo pair_at(const Word* src, int at) {
+    Duo pair;
+    __builtin_memcpy(&pair,__builtin_assume_aligned(src+at,16),16);
+    return pair;
+}
+
+__device__ __forceinline__ uint32_t low_four(const float *x, float inv) {
+    // The FP32 ulp at 1.5*2^23 equals one. One FMA does round-to-even
+    // and a byte permute concatenates the low bytes without integer converts.
+    uint32_t u[4];
+    #pragma unroll
+    for (int i=0;i<4;++i)
+        u[i]=__float_as_uint(__builtin_fmaf(x[i],inv,12582912.f));
+    uint32_t a=__builtin_amdgcn_perm(u[1],u[0],0x01000400);
+    uint32_t b=__builtin_amdgcn_perm(u[3],u[2],0x01000400);
+    return __builtin_amdgcn_perm(b,a,0x05040100);
+}
+
+__device__ __forceinline__ uint32_t half2bits(float x,float y) {
+    auto t=__floats2half2_rn(x,y);
+    uint32_t r;
+    __builtin_memcpy(&r,&t,4);
+    return r;
+}
+
+__device__ __forceinline__ float maximum(float x) {
+    x=fmaxf(x,__shfl_xor(x,16,64));
+    return fmaxf(x,__shfl_xor(x,32,64));
+}
+
+__device__ __forceinline__ float sum_lanes(float x) {
+    x+=__shfl_xor(x,16,64);
+    return x+__shfl_xor(x,32,64);
+}
+
+__device__ __forceinline__ float peak4(const float* p) {
+    float a;
+    asm("v_max3_f32 %0, %1, %2, %3" : "=v"(a) : "v"(p[0]),"v"(p[1]),"v"(p[2]));
+    return fmaxf(a,p[3]);
+}
+
+template<int X,int T,bool Edge>
+__device__ __forceinline__ void consume(
+    const QA (&q)[X][4], const float* qs, const Word* k, const float* ks, const Word* v,
+    int row, int lane, int offset, int history, float (&mass)[X], float (&acc)[X][8][4]) {
+    constexpr int Tiles=T/16;
+    const int group=lane/16;
+    float weights[X][Tiles][4];
+    float peak[X]={};
+    float subtotal[X]={};
+    #pragma unroll
+    for(int t=0;t<Tiles;++t) {
+        F4 scales;
+        __builtin_memcpy(&scales,__builtin_assume_aligned(ks+t*16+group*4,16),16);
+        CI dot[X];
+        #pragma unroll
+        for(int x=0;x<X;++x) du_fill_fragment(dot[x],0);
+        #pragma unroll
+        for(int d=0;d<4;++d) {
+            KB b=fragment<KB>(k[(t*4+d)*64+lane]);
+            #pragma unroll
+            for(int x=0;x<X;++x)
+                du_mma_sync(dot[x],q[x][d],b,dot[x]);
+        }
+        #pragma unroll
+        for(int x=0;x<X;++x) {
+            float* p=weights[x][t];
+            #pragma unroll
+            for(int j=0;j<4;++j) {
+                float z=static_cast<float>(dot[x].x[j])*scales[j];
+                float e=__builtin_amdgcn_exp2f(__builtin_fmaf(z,qs[x],-16.f));
+                if constexpr(Edge) {
+                    if(offset+16*t+4*group+j>history+(row+16*x)/8) e=0.f;
+                }
+                p[j]=e;
+            }
+            subtotal[x]+=(p[0]+p[1])+(p[2]+p[3]);
+            peak[x]=fmaxf(peak[x],peak4(p));
+        }
+    }
+    using A = typename std::conditional<Edge,PA,QA>::type;
+    using B = typename std::conditional<Edge,VB,KB>::type;
+    using C = typename std::conditional<Edge,CF,CI>::type;
+    constexpr int Frags=Edge?Tiles:Tiles/2;
+    A left[X][Frags];
+    float step[X];
+    #pragma unroll
+    for(int x=0;x<X;++x) {
+        mass[x]+=subtotal[x];
+        const float a=fmaxf(maximum(peak[x]),1e-28f);
+        const float levels=Edge?1024.f:127.f;
+        step[x]=a*(1.0f/levels);
+        const float inv=__builtin_amdgcn_rcpf(a)*levels;
+        #pragma unroll
+        for(int u=0;u<Frags;++u) {
+            if constexpr(Edge) {
+                const float* p=weights[x][u];
+                left[x][u]=fragment<PA>({half2bits(p[0]*inv,p[1]*inv),half2bits(p[2]*inv,p[3]*inv)});
+            } else {
+                left[x][u]=fragment<QA>({low_four(weights[x][u*2],inv),low_four(weights[x][u*2+1],inv)});
+            }
+        }
+    }
+    // Accumulate T positions in INT32 and restore the P step only once.
+    #pragma unroll
+    for(int group_col=0;group_col<4;++group_col) {
+        C dot[X][2];
+        #pragma unroll
+        for(int x=0;x<X;++x) {
+            du_fill_fragment(dot[x][0],0);
+            du_fill_fragment(dot[x][1],0);
+        }
+        #pragma unroll
+        for(int u=0;u<Frags;++u) {
+            Duo r=pair_at(v, (u*8+group_col*2)*64+lane*2);
+            B lo=fragment<B>(r.a), hi=fragment<B>(r.b);
+            #pragma unroll
+            for(int x=0;x<X;++x) {
+                du_mma_sync(dot[x][0],left[x][u],lo,dot[x][0]);
+                du_mma_sync(dot[x][1],left[x][u],hi,dot[x][1]);
+            }
+        }
+        #pragma unroll
+        for(int x=0;x<X;++x) {
+            #pragma unroll
+            for(int c=0;c<2;++c) {
+                #pragma unroll
+                for(int j=0;j<4;++j) {
+                    float& value=acc[x][group_col*2+c][j];
+                    value=__builtin_fmaf(static_cast<float>(dot[x][c].x[j]),step[x],value);
+                }
+            }
+        }
+    }
+}
+
+template<int W,int X,int T,int Mode>
+__global__ __launch_bounds__(W*64) void block127(Args a) {
+    constexpr int threads=W*64, R=W*X*16, words=T*16;
+    static_assert((words/2)%threads==0);
+    const int tid=threadIdx.x, wave=tid/64, lane=tid%64, group=lane/16;
+    const int head=blockIdx.y, first=(gridDim.x-1-blockIdx.x)*R;
+    const int row=first+wave*(X*16)+lane%16;
+    const int flag=head*4096+first/16+wave*X;
+    if(!a.geom[0]) {
+        if(lane==0) a.flags[flag]=1;
+        return;
+    }
+    const int n=a.n, history=n-8192;
+    const Word* k=a.k+head*n*16;
+    const float* ks=a.ks+head*n;
+    const Word* v=a.v+head*n*16;
+    const int stop=history+(first/(8*128)+1)*128-a.tail;
+    const int edge0=history+128-a.tail;
+    const Word* edge=a.edge+head*(256+n-edge0)*32;
+    QA q[X][4];
+    float qs[X],mass[X]={};
+    float acc[X][8][4]={};
+    #pragma unroll
+    for(int x=0;x<X;++x) {
+        int r=row+16*x;
+        const int i=r/8*32+head*8+r%8;
+        qs[x]=a.qs[i]*a.scale;
+        #pragma unroll
+        for(int d=0;d<4;++d) {
+            Word word;
+            __builtin_memcpy(&word,__builtin_assume_aligned(a.q+128*i+32*d+group*8,8),8);
+            q[x][d]=fragment<QA>(word);
+        }
+    }
+    extern __shared__ Word storage[] __attribute__((aligned(16)));
+    for(int start=256;start<stop;start+=T) {
+        Word* slot=storage;
+        const int off=start*16;
+        auto kd=reinterpret_cast<Vec*>(slot);
+        auto vd=reinterpret_cast<Vec*>(slot+words);
+        auto ka=reinterpret_cast<const Vec*>(k+off);
+        auto va=reinterpret_cast<const Vec*>(v+off);
+        #pragma unroll
+        for(int i=tid;i<words/2;i+=threads) {
+            kd[i]=ka[i];
+            vd[i]=va[i];
+        }
+        __syncthreads();
+        consume<X,T,false>(q,qs,slot,ks+start,slot+words,row,lane,start,history,mass,acc);
+        __syncthreads();
+    }
+    const int limit=history+(first+R)/8;
+    // Compact FP16 storage covers the protected prefix and the union of all
+    // moving causal suffixes, with no full-length FP16 V materialization.
+    for(int t=0;t<256+limit-stop;t+=32) {
+        const int start=t<256?t:stop+t-256;
+        const int pos=t<256?t:256+start-edge0;
+        consume<X,32,true>(q,qs,k+start*16,ks+start,edge+pos*32,row,lane,start,history,mass,acc);
+    }
+    bool bad=false;
+    #pragma unroll
+    for(int x=0;x<X;++x) {
+        int r=row+16*x;
+        int dst=(r/8*32+head*8+r%8)*128;
+        float den=sum_lanes(mass[x]);
+        bad|=!(den>0x1p-58f && den<0x1p80f);
+        float inv=__builtin_amdgcn_rcpf(den);
+        #pragma unroll
+        for(int c=0;c<8;++c) {
+            #pragma unroll
+            for(int j=0;j<4;++j) {
+                int col=c*16+group+j*4;
+                int ch=head*128+col;
+                float y=__builtin_fmaf(acc[x][c][j],inv,a.meta[512+ch])*a.meta[ch];
+                if(a.bf) reinterpret_cast<__hip_bfloat16*>(a.out)[dst+col]=__hip_bfloat16(y);
+                else reinterpret_cast<__half*>(a.out)[dst+col]=__half(y);
+            }
+        }
+    }
+    bool retry=__any(bad);
+    if(lane==0) a.flags[flag]=retry;
+}
+} // namespace
+
+extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
+                     const bwpv::Word* k,const float* ks,const bwpv::Word* v,
+                     const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
+                     int n,int tail,int bf,float scale,hipStream_t stream,int variant) {
+    if(n<16384||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
+    bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale};
+    #define TILE(ID,W,X,T,M) case ID: bwpv::block127<W,X,T,M><<<dim3(65536/(W*X*16),4),W*64,T*256,stream>>>(a);break
+    switch(variant) {
+        TILE(130,4,2,32,0);
+        TILE(131,4,2,64,0);
+        TILE(132,4,1,64,0);
+        TILE(133,8,1,64,0);
+        TILE(134,8,1,128,0);
+        TILE(135,4,1,128,0);
+        default: return hipErrorInvalidValue;
+    }
+    #undef TILE
+    return hipGetLastError();
+}

@@ -1,0 +1,139 @@
+"""Paired graph replay on the frozen FP16 case or captured model BF16 inputs."""
+
+import argparse
+import json
+from pathlib import Path
+
+import torch
+from bench_five import paired
+from operator_base import Fixture, distance
+from pv_stage import Native, fit, pack, policy
+from risk import target
+
+
+class Candidate:
+    def __init__(self, f, native, tail, variant):
+        self.f = f
+        self.native = native
+        self.variant = variant
+        self.tail = tail
+        self.out = torch.empty_like(f.q)
+        self.flags = native.flags(f.q.device)
+        self.prepared = self.prepare(f.q8)
+
+    def prepare(self, query):
+        f = self.f
+        return pack(query, f.key, f.val, f.table, f.length, f.keys, self.tail, fit(f.val, f.table))
+
+    def main(self):
+        return self.native.launch(
+            self.f.geometry, self.prepared, self.out, self.flags, self.tail, self.variant
+        )
+
+    def __call__(self, full=True):
+        f = self.f
+        if full:
+            f.extend()
+            ops, geo = self.prepare(f.encode()), f.check()
+        else:
+            ops, geo = self.prepared, f.geometry
+        return self.native.complete(
+            geo,
+            ops,
+            self.out,
+            self.flags,
+            self.tail,
+            self.variant,
+            f.key,
+            f.val,
+            f.table,
+            f.length,
+            f.offsets,
+        )
+
+
+def screen(f, native, variants, tail, rounds, extras=False):
+    methods = f.controls()
+    old = f.frozen(False).clone()
+    report = {}
+    objects = {}
+    for var in variants:
+        c = Candidate(f, native, tail, var)
+        objects[var] = c
+        ready = c(False).clone()
+        complete = c().clone()
+        same = torch.equal(ready, complete)
+        report[var] = dict(
+            wave=policy(var),
+            flags=int(c.flags.sum()),
+            full_matches_ready=same,
+            delta=distance(complete, old),
+        )
+        print("screen", var, report[var], flush=True)
+        if not same or not torch.isfinite(complete).all():
+            raise RuntimeError("non-finite or non-deterministic candidate")
+        methods[f"pv{var}_full"] = c
+        methods[f"pv{var}_ready"] = lambda c=c: c(False)
+        if extras:
+            methods[f"pv{var}_main"] = c.main
+    methods["fit"] = lambda: fit(f.val, f.table)
+    methods["fit_pack"] = lambda: c.prepare(f.q8)[2:]
+    timing, _ = paired(methods, burst=2, rounds=rounds)
+    print("timings", f.layer, f.keys, tail, f.dtype, timing["median_us"], flush=True)
+    return dict(variants=report, **timing)
+
+
+def run():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--variants", nargs="+", type=int, default=[130, 131, 132, 133, 134, 135])
+    p.add_argument("--tail", type=int, default=256, help="Use 0 for the layer policy")
+    p.add_argument("--layers", type=int, nargs="+", default=[47])
+    p.add_argument("--keys", type=int, nargs="+", default=[32768])
+    p.add_argument("--dtypes", choices=["bf16", "fp16"], nargs="+", default=["fp16"])
+    p.add_argument("--rounds", type=int, default=5)
+    p.add_argument("--extras", action="store_true")
+    p.add_argument("--verify", action="store_true")
+    p.add_argument("--no-timing", action="store_true")
+    a = p.parse_args()
+    torch.set_num_threads(4)
+    torch.set_float32_matmul_precision("highest")
+    assert torch.cuda.device_count() == 1
+    native = Native()
+    report = dict(args=vars(a), binary=native.digest, stage=native.source, verified=False, tests=[])
+    path = Path("op.json")
+    for n in a.keys:
+        for layer in a.layers:
+            tail = a.tail or target(layer, n)
+            if not tail:
+                continue
+            for t in a.dtypes:
+                dt = torch.float16 if t == "fp16" else torch.bfloat16
+                f = Fixture(layer, n, dt, vendor=not a.no_timing)
+                test = dict(layer=layer, keys=n, tail=tail, dtype=t, cache=f.cache_check)
+                if not a.no_timing:
+                    test["time"] = screen(f, native, a.variants, tail, a.rounds, a.extras)
+                report["tests"].append(test)
+                path.write_text(json.dumps(report, indent=2) + "\n")
+                if a.verify:
+                    from pv_ref import check
+
+                    test["accuracy"] = {}
+                    for var in a.variants:
+                        c = Candidate(f, native, tail, var)
+                        stats = check(f, c)
+                        print(layer, n, t, var, stats, flush=True)
+                        test["accuracy"][var] = stats
+                        path.write_text(json.dumps(report, indent=2) + "\n")
+                        del c
+                del f
+    assert report["tests"]
+    report["verified"] = a.verify and all(
+        item["same_l2"] < 0.01 and item["missing_l2"] < 0.01 and item["elements"] == 33554432
+        for case in report["tests"]
+        for item in case["accuracy"].values()
+    )
+    path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+
+
+if __name__ == "__main__":
+    run()

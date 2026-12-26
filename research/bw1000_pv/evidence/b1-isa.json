@@ -1,0 +1,131 @@
+{
+  "assembly_sha256": "83a9180aa56a80725ecbb556556e7d0a6483ffa6913e96ee1e5b92c19ead2ced",
+  "kernels": [
+    {
+      "codeLenInByte": 20912,
+      "NumSgprs": 44,
+      "NumVgprs": 165,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 1,
+      "label": "_ZN4bwpv8block127ILi4ELi2ELi32ELi0EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 48,
+        "v_mmac_f32_16x16x16_f16": 32
+      },
+      "lds_read": 8,
+      "lds_write": 2,
+      "barriers": 2,
+      "waitcnt": 180,
+      "global_load": 160,
+      "v_perm": 12,
+      "bpermute": 12,
+      "exponential": 32
+    },
+    {
+      "codeLenInByte": 22544,
+      "NumSgprs": 48,
+      "NumVgprs": 165,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 1,
+      "label": "_ZN4bwpv8block127ILi4ELi2ELi64ELi0EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 80,
+        "v_mmac_f32_16x16x16_f16": 32
+      },
+      "lds_read": 17,
+      "lds_write": 2,
+      "barriers": 2,
+      "waitcnt": 189,
+      "global_load": 162,
+      "v_perm": 24,
+      "bpermute": 12,
+      "exponential": 48
+    },
+    {
+      "codeLenInByte": 11796,
+      "NumSgprs": 48,
+      "NumVgprs": 123,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 2,
+      "label": "_ZN4bwpv8block127ILi4ELi1ELi64ELi0EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 40,
+        "v_mmac_f32_16x16x16_f16": 16
+      },
+      "lds_read": 17,
+      "lds_write": 2,
+      "barriers": 2,
+      "waitcnt": 117,
+      "global_load": 93,
+      "v_perm": 12,
+      "bpermute": 6,
+      "exponential": 24
+    },
+    {
+      "codeLenInByte": 11796,
+      "NumSgprs": 44,
+      "NumVgprs": 125,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 2,
+      "label": "_ZN4bwpv8block127ILi8ELi1ELi64ELi0EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 40,
+        "v_mmac_f32_16x16x16_f16": 16
+      },
+      "lds_read": 17,
+      "lds_write": 2,
+      "barriers": 2,
+      "waitcnt": 117,
+      "global_load": 93,
+      "v_perm": 12,
+      "bpermute": 6,
+      "exponential": 24
+    },
+    {
+      "codeLenInByte": 13304,
+      "NumSgprs": 44,
+      "NumVgprs": 125,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 2,
+      "label": "_ZN4bwpv8block127ILi8ELi1ELi128ELi0EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 72,
+        "v_mmac_f32_16x16x16_f16": 16
+      },
+      "lds_read": 33,
+      "lds_write": 2,
+      "barriers": 2,
+      "waitcnt": 133,
+      "global_load": 97,
+      "v_perm": 24,
+      "bpermute": 6,
+      "exponential": 40
+    },
+    {
+      "codeLenInByte": 13332,
+      "NumSgprs": 44,
+      "NumVgprs": 123,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 2,
+      "label": "_ZN4bwpv8block127ILi4ELi1ELi128ELi0EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 72,
+        "v_mmac_f32_16x16x16_f16": 16
+      },
+      "lds_read": 33,
+      "lds_write": 2,
+      "barriers": 2,
+      "waitcnt": 134,
+      "global_load": 97,
+      "v_perm": 24,
+      "bpermute": 6,
+      "exponential": 40
+    }
+  ]
+}

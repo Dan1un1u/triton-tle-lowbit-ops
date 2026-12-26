@@ -1,0 +1,308 @@
+"""Preserve the frozen decoded pages. Prepare a request-local P127 view."""
+
+import ctypes as ct
+import hashlib
+import math
+from pathlib import Path
+
+import torch
+import triton
+import triton.language as tl
+
+from backends.hygon_bw1000.prefill_qkv import key_fragment_offset, value_fragment_offset
+
+
+def policy(variant):
+    # W, X, P group. The grid geometry is a contract with pv_wave.hip.
+    return {
+        130: (4, 2, 32),
+        131: (4, 2, 64),
+        132: (4, 1, 64),
+        133: (8, 1, 64),
+        134: (8, 1, 128),
+        135: (4, 1, 128),
+    }[variant]
+
+
+@triton.jit
+def _stats(V, VS, Table, Part, PAGES: tl.constexpr, STRIDE: tl.constexpr, VS_STRIDE: tl.constexpr):
+    # The 124 complete KV pages [256,8192) precede every candidate query.
+    tile = tl.program_id(0)
+    head = tl.program_id(1)
+    p = tl.load(Table + 4 + tile)
+    ok = (p >= 0) & (p < PAGES)
+    p = tl.where(ok, p, 0).to(tl.int64)
+    d = tl.arange(0, 128)
+    t = tl.arange(0, 64)
+    addr = value_fragment_offset(t[:, None], head, d[None, :])
+    code = tl.load(V + p * STRIDE + addr).to(tl.float32)
+    scale = tl.load(VS + p * VS_STRIDE + t * 4 + head)
+    z = code * tl.where(ok, scale, 0.0)[:, None]
+    pos = (tile * 4 + head) * 128 + d
+    tl.store(Part + pos, tl.max(tl.abs(z), axis=0))
+    tl.store(Part + 124 * 512 + pos, tl.sum(z, axis=0))
+
+
+@triton.jit
+def _combine(Part, Meta):
+    d = tl.program_id(0) * 16 + tl.arange(0, 16)
+    tile = tl.arange(0, 128)
+    loc = tile[:, None] * 512 + d[None, :]
+    peak = tl.load(Part + loc, tile[:, None] < 124, 0.0)
+    total = tl.load(Part + 124 * 512 + loc, tile[:, None] < 124, 0.0)
+    step = tl.maximum(tl.max(peak, axis=0), 1.0e-5) * (1.0 / 127.0)
+    mean = tl.sum(total, axis=0) * (1.0 / 7936.0)
+    tl.store(Meta + d, step)
+    tl.store(Meta + 512 + d, tl.div_rn(mean, step))
+
+
+def fit(v, table):
+    assert table.shape[0] == 1 and table.shape[1] >= 128
+    tmp = torch.empty((2, 124, 4, 128), device=table.device, dtype=torch.float32)
+    meta = torch.empty((2, 4, 128), device=table.device, dtype=torch.float32)
+    _stats[(124, 4)](
+        v.codes,
+        v.scales,
+        table,
+        tmp,
+        v.codes.shape[0],
+        v.codes.stride(0),
+        v.scales.stride(0),
+        num_warps=4,
+        enable_fp_fusion=False,
+    )
+    _combine[(32,)](tmp, meta, num_warps=2, enable_fp_fusion=False)
+    return meta
+
+
+@triton.jit
+def _near_even(x):
+    xi = tl.floor(x)
+    d = x - xi
+    a = xi.to(tl.int32)
+    up = (d > 0.5) | ((d == 0.5) & ((a & 1) != 0))
+    return a + up.to(tl.int32)
+
+
+@triton.jit
+def _pack(
+    K,
+    V,
+    KS,
+    VS,
+    Table,
+    Lengths,
+    Meta,
+    Ko,
+    KSo,
+    Vo,
+    Edge,
+    N: tl.constexpr,
+    TAIL: tl.constexpr,
+    PAGES: tl.constexpr,
+    K_STRIDE: tl.constexpr,
+    V_STRIDE: tl.constexpr,
+    KS_STRIDE: tl.constexpr,
+    VS_STRIDE: tl.constexpr,
+):
+    block = tl.program_id(0)
+    head = tl.program_id(1)
+    start = block * 32
+    p = tl.load(Table + start // 64)
+    ok = (p >= 0) & (p < PAGES)
+    p = tl.where(ok, p, 0).to(tl.int64)
+    t = start + tl.arange(0, 32)
+    d = tl.arange(0, 128)
+    idx = tl.arange(0, 4096)
+    # K pages already have the permuted layout. An invalid page is handled
+    # by _rescue on the original physical pages. Never index an invalid slot.
+    src = p * K_STRIDE + head * 8192 + (block % 2) * 4096
+    kbyte = tl.load(K + src + idx)
+    tl.store(Ko + head * N * 128 + start * 128 + idx, kbyte)
+    valid = ok & (t < tl.load(Lengths))
+    row = t % 64 * 4 + head
+    ks = tl.load(KS + p * KS_STRIDE + row, valid, -1.0)
+    tl.store(KSo + head * N + t, ks)
+    addr = value_fragment_offset((t % 64)[:, None], head, d[None, :])
+    value = tl.load(V + p * V_STRIDE + addr)
+    vs = tl.load(VS + p * VS_STRIDE + row, valid, 0.0)
+    s = tl.load(Meta + head * 128 + d)
+    c = tl.load(Meta + 512 + head * 128 + d)
+    y = tl.div_rn(value.to(tl.float32) * vs[:, None], s[None, :]) - c[None, :]
+    code = _near_even(tl.maximum(-127.0, tl.minimum(127.0, y)))
+    # 8 columns of sixteen channels, paired dwords for the MMAC B operands.
+    lane = (t % 16 // 4)[:, None] * 16 + (d % 16)[None, :]
+    base = ((head * (N // 32) + block) * 4 + (d // 32)[None, :]) * 64 + lane
+    pos = (base * 2 + (d // 16 % 2)[None, :]) * 8 + ((t // 16 % 2) * 4 + t % 4)[:, None]
+    tl.store(Vo + pos, code.to(tl.int8))
+    # The moving suffix overlaps the INT8 region of later CTAs. Preserve its
+    # FP16 view only for pages that can be read as a floating boundary.
+    FIRST: tl.constexpr = N - 8192 + 128 - TAIL
+    EXTENT: tl.constexpr = 256 + N - FIRST
+    if (start < 256) | (start >= FIRST):
+        row16 = tl.where(t < 256, t, 256 + t - FIRST) // 16
+        base16 = ((head * (EXTENT // 16) + row16[:, None]) * 4 + (d // 32)[None, :]) * 64 + lane
+        pos16 = (base16 * 2 + (d // 16 % 2)[None, :]) * 4 + (t % 4)[:, None]
+        tl.store(Edge + pos16, y.to(tl.float16))
+
+
+def pack(q, k, v, table, lengths, n, tail, meta):
+    assert q.codes.shape == (8192, 32, 128) and q.bits == k.bits == v.bits == 8
+    assert q.codes.is_contiguous() and q.scales.is_contiguous()
+    assert table.shape[0] == 1 and table.shape[1] >= n // 64 and table.stride(-1) == 1
+    assert n in (16384, 24576, 32768) and 128 <= tail <= 2048 and tail % 128 == 0
+    assert k.codes.shape[1:] == v.codes.shape[1:] == (64, 4, 128)
+    assert k.codes.shape[0] == v.codes.shape[0] and meta.shape == (2, 4, 128)
+    device = q.codes.device
+    ko = torch.empty((4, n, 128), dtype=torch.int8, device=device)
+    kso = torch.empty((4, n), dtype=torch.float32, device=device)
+    vo = torch.empty_like(ko)
+    edge = torch.empty((4, 8320 + tail, 128), dtype=torch.float16, device=device)
+    _pack[(n // 32, 4)](
+        k.codes,
+        v.codes,
+        k.scales,
+        v.scales,
+        table,
+        lengths,
+        meta,
+        ko,
+        kso,
+        vo,
+        edge,
+        n,
+        tail,
+        k.codes.shape[0],
+        k.codes.stride(0),
+        v.codes.stride(0),
+        k.scales.stride(0),
+        v.scales.stride(0),
+        num_warps=4,
+        enable_fp_fusion=False,
+    )
+    return q.codes, q.scales, ko, kso, vo, edge, meta
+
+
+@triton.jit
+def _rescue(
+    Flags,
+    Q,
+    QS,
+    K,
+    KS,
+    V,
+    VS,
+    Table,
+    Lengths,
+    Offsets,
+    Out,
+    N: tl.constexpr,
+    ROWS: tl.constexpr,
+    PAGES: tl.constexpr,
+    K_STRIDE: tl.constexpr,
+    V_STRIDE: tl.constexpr,
+    KS_STRIDE: tl.constexpr,
+    VS_STRIDE: tl.constexpr,
+):
+    group = tl.program_id(0)
+    h = tl.program_id(1)
+    if tl.load(Flags + h * 4096 + group * (ROWS // 16)) == 0:
+        return
+    row = group * ROWS + tl.arange(0, ROWS)
+    i = row // 8 * 32 + h * 8 + row % 8
+    d = tl.arange(0, 128)
+    query = tl.load(Q + i[:, None] * 128 + d[None, :])
+    scale = tl.load(QS + i) * 0.12751743082459868
+    peak = tl.full((ROWS,), -float("inf"), tl.float32)
+    total = tl.full((ROWS,), 0.0, tl.float32)
+    y = tl.full((ROWS, 128), 0.0, tl.float32)
+    length = tl.minimum(tl.load(Lengths), N)
+    query_span = tl.load(Offsets + 1) - tl.load(Offsets)
+    top = length - query_span + row // 8
+    for j in range(0, N // 64):
+        page = tl.load(Table + j)
+        if (page >= 0) & (page < PAGES):
+            p = page.to(tl.int64)
+            t = tl.arange(0, 64)
+            kaddr = key_fragment_offset(t[:, None], h, d[None, :])
+            vaddr = value_fragment_offset(t[:, None], h, d[None, :])
+            key = tl.load(K + p * K_STRIDE + kaddr)
+            val = tl.load(V + p * V_STRIDE + vaddr)
+            ks = tl.load(KS + p * KS_STRIDE + t * 4 + h)
+            vs = tl.load(VS + p * VS_STRIDE + t * 4 + h)
+            raw = tl.dot(query, tl.trans(key), out_dtype=tl.int32)
+            score = raw.to(tl.float32) * ks[None, :] * scale[:, None]
+            visible = (j * 64 + t[None, :] <= top[:, None]) & (j * 64 + t[None, :] < length)
+            score = tl.where(visible, score, -float("inf"))
+            m = tl.maximum(peak, tl.max(score, axis=1))
+            shift = tl.where(m > -float("inf"), m, 0.0)
+            g = tl.exp2(peak - shift)
+            w = tl.exp2(score - shift[:, None])
+            total = total * g + tl.sum(w, axis=1)
+            y = y * g[:, None] + tl.dot(
+                w.to(tl.float16), (val.to(tl.float32) * vs[:, None]).to(tl.float16), out_dtype=tl.float32
+            )
+            peak = m
+    tl.store(Out + i[:, None] * 128 + d[None, :], y / tl.maximum(total[:, None], 1.0))
+
+
+LOG2_SCALE = 128**-0.5 * math.log2(math.e)
+
+
+class Native:
+    def __init__(self, path="/work/pv_wave.so"):
+        p = Path(path).resolve(strict=True)
+        self.digest = hashlib.sha256(p.read_bytes()).hexdigest()
+        self.source = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+        self.lib = ct.CDLL(str(p))
+        self.entry = self.lib.bw_pv
+        self.entry.argtypes = [ct.c_void_p] * 10 + [ct.c_int] * 3 + [ct.c_float, ct.c_void_p, ct.c_int]
+        self.entry.restype = ct.c_int
+
+    @staticmethod
+    def flags(device):
+        return torch.zeros((4, 4096), dtype=torch.uint8, device=device)
+
+    def launch(self, geo, ops, out, flags, tail, variant):
+        n = ops[2].shape[1]
+        assert out.is_contiguous() and out.shape == (8192, 32, 128)
+        assert out.dtype in (torch.bfloat16, torch.float16)
+        err = self.entry(
+            *(x.data_ptr() for x in (geo, *ops, out, flags)),
+            n,
+            tail,
+            int(out.dtype == torch.bfloat16),
+            LOG2_SCALE,
+            torch.cuda.current_stream(out.device).cuda_stream,
+            variant,
+        )
+        if err:
+            raise RuntimeError(f"bw_pv HIP status {err}")
+        return out
+
+    def complete(self, geo, ops, out, flags, tail, variant, k, v, table, lengths, offsets):
+        rows = policy(variant)[1] * 16
+        self.launch(geo, ops, out, flags, tail, variant)
+        _rescue[(65536 // rows, 4)](
+            flags,
+            ops[0],
+            ops[1],
+            k.codes,
+            k.scales,
+            v.codes,
+            v.scales,
+            table,
+            lengths,
+            offsets,
+            out,
+            ops[2].shape[1],
+            rows,
+            k.codes.shape[0],
+            k.codes.stride(0),
+            v.codes.stride(0),
+            k.scales.stride(0),
+            v.scales.stride(0),
+            num_warps=4,
+            enable_fp_fusion=False,
+        )
+        return out
