@@ -124,7 +124,12 @@ def replay(ident, candidate, exact):
             sparse=len(plan)>=3 and sum(len(t) for _,t in plan)<=2*len(plan)
             if name!="control" and (GROUP_REPAIRS==2 or (GROUP_REPAIRS and sparse)):
                 from pv_repair import grouped
-                repair=grouped(q,k,v,qs,ks,plan,output,bucketed=GROUP_REPAIRS==2)
+                from pv_features import TARGETED
+                if TARGETED:
+                    from pv_targeted import choose
+                    repair=choose(run,q,k,v,qs,ks,plan,output,inverse=arguments[3])
+                if repair is None:
+                    repair=grouped(q,k,v,qs,ks,plan,output,bucketed=GROUP_REPAIRS==2)
             else:
                 repair=build_repair(
                     q.contiguous(),k,v,qs,ks,REPAIR_ROWS,REPAIR_KEYS,WINDOW,
@@ -159,10 +164,12 @@ def replay(ident, candidate, exact):
     if exact:
         result["passed"] = all(checks.values())
     else:
+        from pv_features import target_audit
         reference = compare_compact(
             dict(
                 **{key: frame[key] for key in OPERANDS}, output=outcome["output"],
-                center=center, inverse=inverse, factors=factors, layer=int(ident)%48, repair_plan=candidate_plan, key_tile=KEY_TILE,
+                center=center, inverse=inverse, factors=factors, layer=int(ident)%48, repair_plan=candidate_plan,
+                key_tile=KEY_TILE, **target_audit(run),
             )
         )
         result["pytorch"] = reference

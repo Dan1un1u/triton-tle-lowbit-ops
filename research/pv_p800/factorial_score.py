@@ -15,6 +15,8 @@ def audit(path):
     board=verify_options(t)
     assert t["factorial"] and t["natural"] and t["switchback"] and not t.get("untimed_pv_shadow")
     rows=t["samples"]
+    targeted=t.get("targeted_threshold",0)
+    field="experiment_targeted" if targeted else "experiment_merge"
     assert len(rows)==384
     binary=rows[0]["long_history_sha256"]["32768"]
     assert set(t["table_hashes"])=={"24","29"}
@@ -33,15 +35,16 @@ def audit(path):
             idx=(i+ordinal)%4
             merge=idx//2
             policy=29 if idx%2 else 24
-            assert row["experiment_policy"]==policy and row["experiment_merge"]==merge
+            assert row["experiment_policy"]==policy and row[field]==merge
             dispatch=dispatch_sample(row)
-            assert dispatch["policy"]==policy and dispatch.get("merge",0)==merge
+            assert dispatch["policy"]==policy and dispatch.get("merge",0)==(1 if targeted else merge)
+            assert dispatch.get("targeted",0)==targeted*merge
             assert stamp(dispatch["per_layer"])==t["table_hashes"][str(policy)]
             validate_history(row,binary)
             assert row["qk_calls"]==192 and row["graph_replays"]==127
             calls={int(k):v for k,v in row["prefill_repair_copy"]["calls"].items()}
             hits=row.get("repair_merges",{})
-            if merge:
+            if merge or targeted:
                 assert set(hits)=={"8192","16384","24576","32768"}
                 assert all(q==calls.get(int(k),0) for k,q in hits.items())
             else:
@@ -50,10 +53,11 @@ def audit(path):
             times[i,idx]=sec
             rec["arms"][idx]=dict(times=sec,correct=bool(row["score"]["correct"]),
                       calls=sum(calls.values()),merges=sum(hits.values()),
+                      targeted=sum(row.get("repair_targeted",{}).values()),
                       windows=sum(row["prefill_repair_copy"]["windows"].values()))
         tags={r["experiment_policy"]:{} for r in four}
         for row in four:
-            tags[row["experiment_policy"]][row["experiment_merge"]]=row["output_token_sha256"]
+            tags[row["experiment_policy"]][row[field]]=row["output_token_sha256"]
         rec["equal_tokens"]=[tags[p][0]==tags[p][1] for p in (24,29)]
         records.append(rec)
     assert len(set(r["input"] for r in records))==96 and np.isfinite(times).all() and (times>0.).all()
@@ -62,6 +66,12 @@ def audit(path):
           distribution=dict(Counter(r["task"] for r in records)),preheat=warm,records=records,
           equal_tokens=np.asarray([r["equal_tokens"] for r in records]).sum(0).tolist(),
           means=times.mean(0).tolist(),correct=[sum(r["arms"][j]["correct"] for r in records) for j in range(4)])
+    if targeted:
+        out["arms"]=["fp_full","int_full","fp_rows","int_rows"]
+        out["targeted_threshold"]=targeted
+        for j in range(4):
+            values=[r["arms"][j]["targeted"] for r in records]
+            assert (sum(values)>0)==(j>=2)
     return out,times
 
 
@@ -96,6 +106,8 @@ if __name__=="__main__":
     a=p.parse_args()
     report,times=audit(a.input)
     report["saved_ms"]=summarize(times)
+    if "targeted_threshold" in report:
+        report["saved_ms"]={k.replace("merge","row_selection"):v for k,v in report["saved_ms"].items()}
     a.output.write_bytes((json.dumps(report,allow_nan=False,separators=(",",":"))+"\n").encode())
     for k,r in report["saved_ms"].items():
         print(k,[(round(a["median"],3),a["wins"]) for a in r.values()])

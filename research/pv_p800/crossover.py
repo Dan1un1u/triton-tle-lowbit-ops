@@ -30,9 +30,16 @@ def pairs(cases,engine,rpc,report,ask,warmup,factorial=False):
     default=int(getattr(cfg,"MERGE",0))
     assert not factorial or (default==1 and active==29)
     report["factorial"]=bool(factorial)
+    targeted=int(getattr(cfg,"TARGETED",0))
+    if targeted:
+        report["targeted_threshold"]=targeted
     def set_policy(policy,merge=default):
         assert rpc(engine,"set_pv_switch",policy,merge)==[report["table_hashes"][policy]]
-        cfg.MERGE=merge
+        if targeted:
+            cfg.MERGE=1
+            cfg.TARGETED=targeted*merge
+        else:
+            cfg.MERGE=merge
         cfg.POLICY=policy
     for policy in (24,active):
         set_policy(policy)
@@ -74,8 +81,13 @@ def pairs(cases,engine,rpc,report,ask,warmup,factorial=False):
             assert all(value["policy"]==policy for value in rec["pv_dispatch"].values())
             rec["experiment_policy"]=policy
             rec["experiment_index"]=pos
-            assert all(value.get("merge",0)==merge for value in rec["pv_dispatch"].values())
-            rec["experiment_merge"]=merge
+            if targeted:
+                assert all(value["merge"]==1 and value.get("targeted",0)==targeted*merge
+                           for value in rec["pv_dispatch"].values())
+                rec["experiment_targeted"]=merge
+            else:
+                assert all(value.get("merge",0)==merge for value in rec["pv_dispatch"].values())
+                rec["experiment_merge"]=merge
 
 
 # This module also runs inside the model worker.
@@ -95,6 +107,7 @@ class LayerProbe(PortableTimelineWorker):
             return original(device,policy)
         full._budgets=tagged
         self._original=cfg.POLICY
+        self._targeted=int(getattr(cfg,"TARGETED",0))
         return {key:stamp(cfg.budget_matrix(key)) for key in (24,self._original)}
 
     def set_pv_switch(self,policy,merge):
@@ -107,7 +120,11 @@ class LayerProbe(PortableTimelineWorker):
         if merge or hasattr(cfg,"MERGE"):
             import compact_live
             assert merge in (0,1)
-            cfg.MERGE=compact_live.MERGE=merge
+            if self._targeted:
+                cfg.TARGETED=self._targeted*merge
+                cfg.MERGE=compact_live.MERGE=1
+            else:
+                cfg.MERGE=compact_live.MERGE=merge
         return stamp(cfg.budget_matrix(policy))
 
     def audit_pv_switch(self):

@@ -652,6 +652,11 @@ def main():
                     if hits_here or row.get("projection_arm")=="candidate":
                         assert hits_here==dispatch.get(f"prefill_compact_fallback_{ctx}",0)
                 row["repair_merges"]=hits
+                import pv_features as pv
+                if getattr(pv,"TARGETED",0):
+                    selected={ctx:dispatch.get(f"prefill_pv_targeted_{ctx}",0) for ctx in (24576,32768)}
+                    assert all(0<=n<=hits[ctx] for ctx,n in selected.items())
+                    row["repair_targeted"]=selected
             row["pv_dispatch"] = {}
             for c in (24576,32768):
                 observed=dispatch.get(f"prefill_prefix_gain_{c}",0)
@@ -664,6 +669,8 @@ def main():
                 row["pv_dispatch"][c]=dict(page_gain=observed, per_layer=limits, direct_heads=[j for j in range(48) if direct_heads(j)],policy=POLICY)
                 if MERGE:
                     row["pv_dispatch"][c]["merge"]=MERGE
+                    if getattr(pv,"TARGETED",0):
+                        row["pv_dispatch"][c]["targeted"]=pv.TARGETED
                 if POLICY>=16:
                     from pv_features import intervals
                     row["pv_dispatch"][c]["layout"]="window12x2"

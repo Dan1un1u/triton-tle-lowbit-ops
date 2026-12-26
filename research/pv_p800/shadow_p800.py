@@ -120,7 +120,11 @@ class LayerProbe(PortableTimelineWorker):
                 forward,n,2048,enable_fp_fusion=False)
             if plan:
                 src=q if ctx in live.STRIDED_REPAIR_CONTEXTS else q.contiguous()
-                grouped(src,k,v,qs,ks,plan,ref,live.REPAIR_COPY_BLOCK,bucketed=True)()
+                fix=None
+                if getattr(cfg,"TARGETED",0):
+                    from pv_targeted import choose
+                    fix=choose(op,src,k,v,qs,ks,plan,ref)
+                (fix or grouped(src,k,v,qs,ks,plan,ref,live.REPAIR_COPY_BLOCK,bucketed=True))()
             # Spot-check the device reduction against full CPU FP64 sums.
             audit=self._launches<=192 and seq in (0,3,43,47,48,53,95)
             err,norm=energy(out,ref,audit)

@@ -62,13 +62,14 @@ def _capture(call, q, k, v, qs, ks, out, compute, plan):
     evidence = Path(__file__).with_name("live-tensors")
     evidence.mkdir(exist_ok=True)
     from compact_full import key_tile
+    from pv_features import target_audit
     center, inverse = compute.shift_reference
     if compute.history_symbol == "p800_compact_writeback_bank_anchor":
         center = center[:,None].expand(-1,64).contiguous()
     torch.save(
         dict(q=q.cpu(), k=k.cpu(), v=v.cpu(), qs=qs.cpu(), ks=ks.cpu(),
              output=out.cpu(), center=center.cpu(), inverse=inverse.cpu(),
-             factors=compute.compact_factor.cpu(), layer=call%48, key_tile=key_tile(k.size(1)), repair_plan=plan),
+             factors=compute.compact_factor.cpu(), layer=call%48, key_tile=key_tile(k.size(1)), repair_plan=plan, **target_audit(compute)),
         evidence / f"tail-layer-{call}.pt",
     )
 
@@ -109,8 +110,18 @@ def run_tail(q, k, v, qs, ks, out, capture_index=None, certified_v_gain=False, p
         sparse = len(plan) >= 3 and sum(len(t) for _,t in plan) <= 2*len(plan)
         if GROUP_REPAIRS and use_packed_metadata and (GROUP_REPAIRS == 2 or sparse):
             from pv_repair import grouped
-            grouped(repair_query, k, v, qs, ks, plan, out, REPAIR_COPY_BLOCK,
-                    bucketed=GROUP_REPAIRS == 2)()
+            from pv_features import TARGETED
+            fix=None
+            if TARGETED and context in (24576,32768):
+                from pv_targeted import choose
+                fix=choose(compute,repair_query,k,v,qs,ks,plan,out)
+            if fix is not None:
+                fix()
+                from backends.kunlun_p800.portable_runtime import _count
+                _count(f"prefill_pv_targeted_{context}",8192)
+            else:
+                grouped(repair_query, k, v, qs, ks, plan, out, REPAIR_COPY_BLOCK,
+                        bucketed=GROUP_REPAIRS == 2)()
             if MERGE:
                 from backends.kunlun_p800.portable_runtime import _count
                 _count(f"prefill_pv_merge_{context}",8192)

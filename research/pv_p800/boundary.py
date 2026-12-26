@@ -215,7 +215,12 @@ def candidate(frame, tensors, ids, slots, layer, *, fused_short=False, token_lay
         sparse=len(plan)>=3 and sum(len(t) for _,t in plan)<=2*len(plan)
         if GROUP_REPAIRS and (GROUP_REPAIRS==2 or sparse):
             from pv_repair import grouped
-            known["correct"]=grouped(q,k,v,qs,ks,plan,out,bucketed=GROUP_REPAIRS==2)
+            from pv_features import TARGETED
+            fix=None
+            if TARGETED and not short:
+                from pv_targeted import choose
+                fix=choose(known["launch"],q,k,v,qs,ks,plan,out)
+            known["correct"]=fix or grouped(q,k,v,qs,ks,plan,out,bucketed=GROUP_REPAIRS==2)
         else:
             known["correct"]=build_repair(q,k,v,qs,ks,128,256,512,plan,out,selected_tiles=True,
                                           packed_metadata=True,copy_block=8192)
@@ -236,9 +241,11 @@ def candidate(frame, tensors, ids, slots, layer, *, fused_short=False, token_lay
         if center.numel()==q.numel()//(64*128):
             center=center.repeat_interleave(64)
         assert center.numel()==32*8192 and inverse.numel()==32*8192
+        import pv_features as cfg
+        extra=cfg.target_audit(launch) if hasattr(cfg,'target_audit') else {}
         ref=compare_compact(dict(q=q.cpu(), k=k.cpu(), v=v.cpu(), qs=qs.cpu(),
             ks=ks.cpu(), output=out.cpu(), center=center.cpu(), inverse=inverse.cpu(),
-            factors=launch.compact_factor.cpu(), layer=layer, repair_plan=plan, key_tile=full.key_tile(ctx)))
+            factors=launch.compact_factor.cpu(), layer=layer, repair_plan=plan, key_tile=full.key_tile(ctx), **extra))
         print("PYTORCH_FULL", ctx, ref["l2"],ref["max_head_l2"],ref["checked_values"])
         if not (ref["checked_values"]==32*8192*128 and ref["l2"]<.01):
             raise AssertionError(ref)

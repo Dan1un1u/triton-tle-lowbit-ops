@@ -27,6 +27,11 @@ def coverage(frame,idx):
             key=(head,win//128+part)
             assert key not in repaired
             repaired.add(key)
+    targeted=frame.get('target_rows')
+    if targeted is not None:
+        from collections import Counter
+        counts=Counter((rid%32,rid//32//128) for rid in targeted.tolist())
+        assert len(counts)==len(repaired) and set(counts)==repaired and max(counts.values())<=128
     all_pairs=32*8192*(2*ctx-8192+1)//2
     exposure=surviving=0
     if cfg.MODE==3 and ctx>=24576:
@@ -48,7 +53,12 @@ def coverage(frame,idx):
                 exposure+=count
                 if (head,group) not in repaired:
                     surviving+=count
-    return dict(total=all_pairs,scheduled=exposure,surviving=surviving,repairs=len(repaired))
+                elif targeted is not None:
+                    surviving+=(count//128)*(128-counts[(head,group)])
+    report=dict(total=all_pairs,scheduled=exposure,surviving=surviving,repairs=len(repaired))
+    if targeted is not None:
+        report["actual_repairs"]=len(targeted)
+    return report
 
 
 def evaluate(args):

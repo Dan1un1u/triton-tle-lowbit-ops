@@ -35,6 +35,7 @@ def main():
                    help="Use extra QK buffers after single-stripe numerator only")
     p.add_argument("--prepare-scale",type=int,choices=(0,1,2),default=0,
                    help="0: original matrix lock, 1: before lock, 2: EW writes inverse to a shared ring")
+    p.add_argument("--targeted",type=int,default=0,choices=(0,4,8,16,32),help="Minimum dense tiles for per-row fallback on K640")
     p.add_argument("--merge-repairs", action="store_true", help="fuse FP32 split reduction and final BF16 scatter on P800")
     p.add_argument("--ingress", type=int, choices=range(4), default=0,
                    help="bit 0: joint short K/V expansion, bit 1: long vector Q and token layout")
@@ -122,6 +123,8 @@ def main():
         p.error('--page-gain requires --head and --fused-gain')
     if args.policy and (not args.dynamic or args.adaptive or not args.head or args.first!=1 or args.suffix):
         p.error("per-head coverage requires dynamic P, prefix V and a protected first panel")
+    if args.targeted and not (args.merge_repairs and args.guard and args.policy in (24,29)):
+        p.error("--targeted requires --merge-repairs --guard and --policy 24 or 29")
     if args.merge_repairs and not args.bucket_repairs:
         p.error("only enable merge on the verified bucketed fallback")
     if args.dynamic and args.name!="pipeline":
@@ -131,7 +134,7 @@ def main():
     path = SOURCE / "p800_pv_config.hpp"
     assert args.first >= 0 and args.suffix >= 0 and 0 < args.p_gain <= 1.e30 and 0 < args.v_gain <= 1.e30
     data = path.read_text()
-    for symbol, value in dict(PV_MERGE=int(args.merge_repairs),PV_INGRESS=args.ingress,PV_SHORT_SCATTER=int(args.short_scatter),PV_RETURN_SCORES=int(args.return_scores),PV_DUAL_COST=args.dual_cost,PV_GROUPED=int(args.grouped),PV_LOCAL=args.local,PV_LOCAL_MAX=f"{args.gate_max}f",PV_LOCAL_MIN=f"{args.gate_min}f",PV_MAC_LEAD=args.mac_lead,PV_BURST_PARTS=args.burst_parts,PV_BURST=args.burst,PV_PAIRED_SHUFFLE=args.paired_shuffle,PV_HALF_SIGNAL=args.half_signal,PV_CONTROL_LOAD=args.control_load,PV_SOLO_SLOTS=args.solo_slots,PV_ORDER_MASK=order_mask,PV_PAGE_GAIN=int(args.page_gain),PV_HEAD_ROWS=int(args.head_rows),PV_POLICY=args.policy,PV_EARLY_RELEASE=int(args.early_release),PV_PREP=args.prepare_scale,PV_INLINE_P=int(args.inline_p),PV_RECENT_MASK=recent_mask,PV_RECENT=args.recent,PV_RECENT_BIAS=f"{args.recent_bias}f",PV_PEAK_MASS=f"{args.peak_mass}f",PV_ADAPTIVE=int(args.adaptive),PV_FUSED_GAIN=int(args.fused_gain),PV_MODE=PLANS[args.name], PV_COUNT=args.count, PV_HEAD=int(args.head), PV_DYNAMIC=int(args.dynamic), PV_SHORT=int(args.early),
+    for symbol, value in dict(PV_TARGETED=args.targeted,PV_MERGE=int(args.merge_repairs),PV_INGRESS=args.ingress,PV_SHORT_SCATTER=int(args.short_scatter),PV_RETURN_SCORES=int(args.return_scores),PV_DUAL_COST=args.dual_cost,PV_GROUPED=int(args.grouped),PV_LOCAL=args.local,PV_LOCAL_MAX=f"{args.gate_max}f",PV_LOCAL_MIN=f"{args.gate_min}f",PV_MAC_LEAD=args.mac_lead,PV_BURST_PARTS=args.burst_parts,PV_BURST=args.burst,PV_PAIRED_SHUFFLE=args.paired_shuffle,PV_HALF_SIGNAL=args.half_signal,PV_CONTROL_LOAD=args.control_load,PV_SOLO_SLOTS=args.solo_slots,PV_ORDER_MASK=order_mask,PV_PAGE_GAIN=int(args.page_gain),PV_HEAD_ROWS=int(args.head_rows),PV_POLICY=args.policy,PV_EARLY_RELEASE=int(args.early_release),PV_PREP=args.prepare_scale,PV_INLINE_P=int(args.inline_p),PV_RECENT_MASK=recent_mask,PV_RECENT=args.recent,PV_RECENT_BIAS=f"{args.recent_bias}f",PV_PEAK_MASS=f"{args.peak_mass}f",PV_ADAPTIVE=int(args.adaptive),PV_FUSED_GAIN=int(args.fused_gain),PV_MODE=PLANS[args.name], PV_COUNT=args.count, PV_HEAD=int(args.head), PV_DYNAMIC=int(args.dynamic), PV_SHORT=int(args.early),
                               PV_EARLY_V_SLOTS=args.evs, PV_EARLY_P_SLOTS=args.eps, PV_FIRST=args.first, PV_SUFFIX=args.suffix,
                               PV_GAIN=f"{args.p_gain}f", V_GAIN=f"{args.v_gain}f", PV_TYPE=args.ew, PV_V_SLOTS=args.vs, PV_P_SLOTS=args.ps, PV_GUARD=int(args.guard), PV_REPAIRS=(2 if args.bucket_repairs else int(args.group_repairs)), PV_EW_OP=args.op, PV_NO_EW=int(args.no_ew or args.name=="no_ew")).items():
         data, count = re.subn(rf"^#define {symbol} .*$", f"#define {symbol} {value}", data, flags=re.M)

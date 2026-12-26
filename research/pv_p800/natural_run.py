@@ -85,7 +85,7 @@ def run(engine, args, rpc, report, warmup, ask):
         result = {k: row[k] for k in (
             "prefill_s", "decode_s", "wall_s", "output_token_sha256", "tpot_ms",
             "long_history_binaries", "long_history_sha256", "long_mixed_launches",
-            "prefill_repair_copy", "bounded_routes", "pv_dispatch", "repair_merges") if k in row}
+            "prefill_repair_copy", "bounded_routes", "pv_dispatch", "repair_merges", "repair_targeted") if k in row}
         result.update(unique_tokens=len(set(ids)), first_token_hash=token_hash(ids[:1]),
                       max_count=max(ids.count(t) for t in set(ids)))
         result.update(shard=shard, index=idx, domain=item[0], input_hash=digest,

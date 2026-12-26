@@ -69,6 +69,10 @@ def dispatch_sample(row):
         calls={int(ctx):hits for ctx,hits in row["prefill_repair_copy"]["calls"].items()}
         assert set(merges)=={8192,16384,24576,32768}
         assert {c:n for c,n in merges.items() if n}==calls
+        if check["32768"].get("targeted",0):
+            selected={int(ctx):hits for ctx,hits in row["repair_targeted"].items()}
+            assert set(selected)=={24576,32768}
+            assert all(0<=hits<=merges[c] for c,hits in selected.items())
     return check["32768"]
 
 
@@ -172,6 +176,10 @@ def natural(src):
             result["pv_dispatch"]=chosen
             if chosen.get("merge"):
                 result["merges"]=dict((ctx,sum(x["repair_merges"][ctx] for x in s)) for ctx in s[0]["repair_merges"])
+                if chosen.get("targeted"):
+                    result["repair_targeted"]={c:sum(x["repair_targeted"][c] for x in s) for c in LONG}
+                    if len(s)>=384:
+                        assert all(result["repair_targeted"].values())
         result["k640"]=sha
     result["medians"]={k:median(r[k] for r in s) for k in METRICS}
     result["means"]={k:mean(r[k] for r in s) for k in METRICS}

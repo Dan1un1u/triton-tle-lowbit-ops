@@ -23,6 +23,26 @@ def mixed_reference(state):
     factors=state["factors"].cpu()
     assert inverse.size(0)==512
     expected={w:set(tiles) for w,tiles in state["repair_plan"]}
+    targeted=state.get("target_rows")
+    if targeted is not None:
+        ids=targeted.long()
+        assert cfg.TARGETED and ids.ndim==1 and ids.numel()==ids.unique().numel()
+        assert int(ids.min())>=0 and int(ids.max())<8192*32
+        targeted=torch.zeros((8192*32,),dtype=torch.bool)
+        targeted[ids]=True
+        targeted=targeted.view(8192,32)
+        # Independently recompute the compaction membership from the same
+        # raw floating decisions. Do not accept a claimed subset of a flag.
+        actual_mass=state["guard_mass"].float().reshape(512,512)
+        actual_peak=state["guard_peak"].float().reshape(-1,1)
+        minimum=.05*2.**(-state["guard_shift"])
+        too_small=~(actual_mass>=minimum)
+        outside=~((actual_peak>=0)&(actual_peak<64000))
+        dangerous=too_small|~(actual_mass<1.e20)|(outside&(actual_mass>=64000))
+        selected=targeted.reshape(16,8,64,4,8).permute(0,3,1,4,2).reshape(-1)
+        assert torch.equal(dangerous.flatten()[inverse.flatten()],selected)
+        observed={(int(t)//4*512,int(h),int(t)%4) for t,h in torch.nonzero(targeted.view(64,128,32).any(1))}
+        assert observed=={(w,i,t) for w,pairs in expected.items() for i,t in pairs}
     cols=torch.arange(ctx)[None,:]
     loss=torch.zeros(32,dtype=torch.float64)
     norm=torch.zeros_like(loss)
@@ -138,6 +158,10 @@ def mixed_reference(state):
                 window=first//512*512
                 tile=first%512//128
                 selected=torch.tensor([(i,tile) in expected.get(window,set()) for i in range(8*h,8*h+8)]).repeat_interleave(64)
+                if targeted is not None:
+                    chosen=targeted[first:last,8*h:8*h+8].T.reshape(-1)
+                    assert (selected|~chosen).all()
+                    selected=chosen
                 pairs[selected]=0
                 if selected.any():
                     s=raw[selected]*ascale[selected]*ks[h,None,:]

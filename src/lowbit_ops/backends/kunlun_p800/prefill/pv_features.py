@@ -7,6 +7,7 @@ _path = Path(__file__).with_name("p800_pv_config.hpp")
 _settings = dict(re.findall(r"^#define (PV_\w+|V_GAIN) (\S+)$", _path.read_text(), re.M)) if _path.exists() else {}
 INGRESS = int(_settings.get('PV_INGRESS', '0'))
 MERGE = int(_settings.get('PV_MERGE', '0'))
+TARGETED = int(_settings.get('PV_TARGETED','0'))
 JOIN_SHORT = bool(INGRESS & 1)
 TOKEN_LONG = bool(INGRESS & 2)
 SHORT_SCATTER = int(_settings.get("PV_SHORT_SCATTER","0")) == 1
@@ -138,3 +139,11 @@ def decoded_budgets(name,ctx=None):
             row[q]=n
         return tuple(row)
     return tuple(min(n,COUNT) if COUNT else n for n in caps for _ in range(8))
+
+def target_audit(job):
+    """Only requested by untimed PyTorch checks, never a timed device-to-host copy."""
+    ids=getattr(job,"target_rows",None)
+    if ids is None:
+        return {}
+    return dict(target_rows=ids, guard_mass=job.mass_buffer.cpu(),
+                guard_peak=job.upper.cpu(), guard_shift=job.p_shift)
