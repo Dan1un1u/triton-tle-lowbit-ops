@@ -1070,6 +1070,22 @@ class Protocol(unittest.TestCase):
         self.assertTrue(screen["verified"] and set(ARMS) <= set(screen["args"]["variants"]))
         self.assertTrue(all(t["accuracy"][str(v)]["same_l2"] < 0.01 for t in screen["tests"] for v in ARMS))
 
+    def test_same_board_replay_required(self):
+        from grid_proof import match
+
+        identity = dict(board=19, image="one", source="two", binary="three", stage="four", variant=1099)
+        callers = {"proof": identity}
+        trial = dict(identity, op="proof", requests=[1] * 384)
+        del trial["variant"]  # first 1099 packs predate the variant field
+        self.assertEqual(match([trial], callers), {"proof": 384})
+        for key in [*identity, "op", "requests"]:
+            bad = dict(trial)
+            bad[key] = [] if key == "requests" else "unrelated"
+            with self.assertRaises(AssertionError):
+                match([bad], callers)
+        with self.assertRaises(AssertionError):
+            match([trial], {**callers, "other": identity})
+
     def test_fixed_input_extremes(self):
         from cross_sites import select, split
         from guard_cross import SITES, selected_sites

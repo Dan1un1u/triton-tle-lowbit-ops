@@ -14,6 +14,7 @@ from pathlib import Path
 import audit_bundle
 import dual_check
 import grid_check
+import grid_proof
 import result_tables
 import same_card
 import schedule_audit
@@ -198,6 +199,9 @@ def guard_trials():
 def audit_grid():
     data = grid_check.load_many([E / f"grid-1099-{i}.json" for i in range(6)])
     scripts("grid", data["parts"][0]["probe"])
+    grid_proof.match(
+        data["parts"], grid_proof.identities("b80h", ["natural-1099", "b80h", "natural-1099b"])
+    )
     s = grid_check.analyze(data, history=get("sensitive-1017"))
     cross(s, get("grid-1099-summary"))
     assert s["tensors"] == 384 * 192 and s["elements"] == 384 * 192 * 8192 * 32 * 128
