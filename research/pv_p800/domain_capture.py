@@ -8,7 +8,7 @@ from pathlib import Path
 from random import Random
 from p800_portable_progress import publish, token_hash
 
-KINDS=("memo", "program", "stream", "repeat", "logbook", "tables")
+KINDS=("memo", "program", "stream", "repeat", "logbook", "tables", "columns", "bilingual", "dialogue")
 
 
 def make(tokenizer,index):
@@ -47,6 +47,26 @@ def make(tokenizer,index):
                 event=f"{key},{value:08d},{value/790156:.8f},{rng.getrandbits(64):016x}"
             else:
                 event="| Weekly summary | oak | unavailable | 0 | no updates |"
+        elif kind=="columns":
+            # Alternating missing-data and hex/digit runs of a different period.
+            if len(blocks)%83<27:
+                event=("Missing | -- | 0.000 | 0.000 | 0.000 | note unavailable | ")*2
+            else:
+                event="{} {:010d} {:016x} {:.13f} {:07d}".format(
+                    rng.choice(names),value,rng.getrandbits(64),rng.random(),rng.randrange(9999999))
+        elif kind=="bilingual":
+            if len(blocks)%241<102:
+                event=(f"书页 {len(blocks)+1}，站点 {key} 今日新增订单 {value%516} 件，"
+                       f"已处理 {value%147} 件。其余状态待核对。")
+            else:
+                event=(f"Revision {value%47}, {key} assigned to {rng.choice(names)}. "
+                       f"The receipt covers items missing from ticket {value}.")
+        elif kind=="dialogue":
+            if not len(blocks)%2:
+                event=f"Analyst: Is the {column} for site {key} different from yesterday's report?"
+            else:
+                event=(f"Operator: The prior entry was {value}. "
+                       f"The team should still verify the {rng.choice(columns)}.")
         elif kind=="repeat":
             event="The field team recorded a Stone region forecast. A new record was entered on a Friday."
         blocks.append(event)
