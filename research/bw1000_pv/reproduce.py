@@ -17,7 +17,7 @@ from workflow import STEPS
 
 DEFAULT = "b80h"
 RELEASES = tuple(
-    k for k in ("b74g", "b79h", "b80h") if (HERE / "evidence" / (k + "-release.json")).is_file()
+    k for k in ("b74g", "b79h", "b80h", "b82h") if (HERE / "evidence" / (k + "-release.json")).is_file()
 )
 
 
