@@ -3,11 +3,26 @@ import argparse
 from pathlib import Path
 import json
 import math
+import statistics
 import hashlib
 
 from audit import read, paired
 
 DEFAULT_PROTECT=[0,4,14,22,23,24,25]
+
+
+def check_graph_samples(record,expected=None):
+    raw=record["raw_ms"]
+    assert raw.keys()==record["median_ms"].keys()
+    assert len({len(x) for x in raw.values()})==1
+    for arm,values in raw.items():
+        assert expected is None or len(values)==expected
+        assert values and all(0<v and math.isfinite(v) for v in values)
+        assert record["median_ms"][arm]==statistics.median(values),arm
+    if "speed" in record:
+        assert record["speed"].keys()==raw.keys()
+        for arm,v in record["speed"].items():
+            assert math.isclose(v,record["median_ms"][arm]/record["median_ms"]["pv"])
 
 
 def doc(p):
@@ -72,7 +87,7 @@ def study_checks(e,name,selected):
                 peak_l2=max(scan["active_layer_peaks"].values()))
 
 
-def verify(e,version=17):
+def verify(e,version=26):
     assert version in (17,26)
     tag=str(version)
     meta=e/f"fresh{tag}-meta"
@@ -106,6 +121,8 @@ def verify(e,version=17):
                  [first(root)]+[doc(x) for x in (root/"writer").glob("*.32heads.json")],
                  doc(meta/"builds.json"))
     if version==26:
+        assert sha(Path(__file__).with_name("runtime.py"))==selected["runtime"]
+        assert sha(Path(__file__).with_name("float_path.py"))==selected["guard"]["path"]
         # Ensure the new schedule was also measured as a true all-FP16
         # control, with the same projection implementation and model.
         h,requests=read(timed)
@@ -189,11 +206,27 @@ def verify(e,version=17):
             route=doc(e/file)
             assert route["proof"]["builds"]==selected["builds"]
             assert route["context"]==32768 and route["layer"]==47
+            check_graph_samples(route,57 if file=="routes26reuse.json" else None)
             assert route["speed"]["fp16_paged"]>=1.2
         assert route["meta_reuse_checked"] and route["median_ms"]["pv_reuse"]>0
+        order=doc(e/"sequence27-47.json")
+        check_graph_samples(order,47)
+        assert order["context"]==32768 and order["layer"]==47
+        name=selected["variant"]
+        policies=("longfirst","headsfirst","mirrorq","stripe4","stripe13")
+        variants=[name]+[name.replace("-epi-",f"-{policy}-epi-") for policy in policies]
+        assert set(order["details"])==set(variants+["frozen"])
+        assert order["details"][name]["builds"]==selected["builds"]
+        assert len({order["details"][n]["output_sha256"] for n in variants})==1
+        for n in variants:
+            row=order["details"][n]
+            assert row["stress"]==64 and row["replay_verified"] and row["stable"]
+            assert row["builds"][1]==selected["builds"][1]
+            assert len(order["raw_ms"][n])==47
+        info["order_trials"]=len(variants)
         info["unchanged_vs17"]=sum(
             a["output_hash"]==b["output_hash"] for a,b in zip(requests,read(e/"nat17.jsonl.gz")[1]))
-        rep=repeat(meta/"control.jsonl.gz",meta/"study.jsonl.gz")
+        rep=repeat(meta/"control.jsonl.gz",meta/"study.jsonl.gz",safe["base"])
         measured=doc(meta/"replication.json")
         assert rep["gpu"]==measured["gpu"] and rep["trajectory"]==measured["trajectory"]
         for k,v in rep["median_speed"].items():
@@ -202,6 +235,12 @@ def verify(e,version=17):
         assert replay["builds"]==selected["builds"]
         assert replay["guard"]["builds"]==selected["guard"]["builds"]
         info["rebuilt_median_speed"]=rep["median_speed"]
+        if (meta/"study-guarded.jsonl.gz").is_file():
+            guarded=repeat(meta/"control.jsonl.gz",meta/"study-guarded.jsonl.gz",safe["protected"])
+            assert guarded==doc(meta/"replication-guarded.json")
+            gh=read(meta/"study-guarded.jsonl.gz")[0]["dispatch"]["pv"]
+            assert gh==replay
+            info["rebuilt_guarded_median_speed"]=guarded["median_speed"]
     return info
 
 
@@ -227,7 +266,7 @@ def check_summary(e):
     summary=analyze(src)
     same(doc(e/"stage26.json"),summary)
     table=e.parent/"TABLES.md"
-    assert table.read_text(encoding="utf-8")==render(summary,doc(e/"mdl26-trace.json"))
+    assert table.read_text(encoding="utf-8")==render(summary,doc(e/"mdl26-trace.json"),doc(e/"mdlguard26-trace.json"))
     if (e/"stability26.json").is_file():
         from stability import retest
         src.pop("bf16")
@@ -236,10 +275,13 @@ def check_summary(e):
     return summary
 
 
-def repeat(controls,study):
+def repeat(controls,study,expected=None):
     head,rows=read(controls)
     triple=paired(study)
     hs=triple["header"]
+    if expected is not None:
+        assert hs["protected"]==expected, "unexpected FP16 protection policy"
+    assert hs.get("three_way") and all(t["wall_s"]["n"]==12 for t in triple["modes"].values())
     assert len(rows)==24 and head["arm"]=="bf16" and hs["arm"]=="portable"
     assert all(head[k]==hs[k] for k in ("gpu","vllm","torch"))
     allrows=rows+triple["samples"]
@@ -249,22 +291,31 @@ def repeat(controls,study):
     times=dict(triple["modes"])
     times["bf16"]={k:dict(median=statistics.median(r[k] for r in rows),
         mean=statistics.mean(r[k] for r in rows),n=len(rows)) for k in ("prefill_s","decode_s","wall_s")}
-    return dict(gpu=head["gpu"],modes=times,trajectory=rows[0]["input_hash"],
+    return dict(gpu=head["gpu"],modes=times,trajectory=rows[0]["input_hash"],protected=hs["protected"],
                 median_speed={k:times["bf16"][k]["median"]/times["candidate"][k]["median"]
                               for k in times["bf16"]})
 
 
 if __name__=="__main__":
-    assert __debug__
+    if not __debug__:
+        raise RuntimeError("Evidence verification requires assertions. Do not use -O.")
     p=argparse.ArgumentParser()
     p.add_argument("--evidence",type=Path,default=Path(__file__).with_name("evidence"))
-    p.add_argument("--version",choices=(17,26),type=int,default=17)
+    p.add_argument("--version",choices=(17,26),type=int,default=26)
     p.add_argument("--check-stats",action="store_true",help="also recompute the bootstrap and official tables for version 26")
     p.add_argument("--control",type=Path)
     p.add_argument("--study",type=Path)
+    p.add_argument("--expect-protected",type=int,choices=(7,22))
     p.add_argument("--out",type=Path)
     a=p.parse_args()
-    obj=repeat(a.control,a.study) if a.control else verify(a.evidence,a.version)
+    if bool(a.study)!=bool(a.control) or (a.expect_protected and not a.study):
+        p.error("pass --study and --control together when checking an engine replication")
+    expected=None
+    if a.expect_protected:
+        from protection import select
+        key="base" if a.expect_protected==7 else "protected"
+        expected=select(doc(a.evidence/"mdl17-scan.json"))[key]
+    obj=repeat(a.control,a.study,expected) if a.control else verify(a.evidence,a.version)
     if a.check_stats:
         assert a.version==26 and not a.control
         check_summary(a.evidence)

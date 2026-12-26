@@ -120,6 +120,13 @@ def analyze(files):
                   saved_ms=float((x-y).mean()*1e3),wins=int((x>y).sum()),
                   p50_ratio=float(np.median(x)/np.median(y)),
                   shard_ratios=[float(x[shard==j].sum()/y[shard==j].sum()) for j in range(6)])
+        if base=="bf16":
+            # Per-request thresholds complement the global ratio of total times.
+            direct=series(base,"wall_s")/series(cand,"wall_s")
+            pair["wall_by_request"]=dict(
+                minimum=float(np.min(direct)), p05=float(np.percentile(direct,5)),
+                p50=float(np.median(direct)),p95=float(np.percentile(direct,95)),
+                above_150=int((direct>=1.50).sum()),above_160=int((direct>=1.60).sum()))
         diff = series(cand,"correct") - series(base,"correct")
         for d,sub in indices.items():
             s = domain == d if d!="all" else np.ones(384,bool)

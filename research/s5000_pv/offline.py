@@ -53,7 +53,7 @@ def probes(ticks):
         probe_table+'</details>')
 
 
-def report(stage,common,suite,routes,post,traces,primary,ticks):
+def report(stage,common,suite,routes,post,traces,primary,ticks,repeat=None):
     assert stage["requests"]==384 and stage["bootstrap_draws"]==20000
     times,pairs,scores=stage["timing"],stage["paired"],stage["quality"]
     def mean(arm,k="wall_s"):
@@ -80,6 +80,23 @@ def report(stage,common,suite,routes,post,traces,primary,ticks):
                 f'先只改调度和 Softmax 等共用逻辑，节省 {sched*1000:.1f} ms。再启用混合 PV，'
                 f'额外节省 <strong>{pv*1000:.1f} ms</strong>，已计入标定、重排和保护开销。'
                 f'Decode 较冻结版变化 {(mean(arm,"decode_s")-mean("frozen","decode_s"))*1000:+.2f} ms。</aside>')
+    def stability(arm):
+        v=pairs[arm+"_vs_bf16"]["wall_by_request"]
+        return (f'<p class="minor">逐条用相同输入配对，最低 {v["minimum"]:.3f}×，'
+                f'第 5 百分位 {v["p05"]:.3f}×。{v["above_150"]}/384 达到 1.5×，'
+                f'{v["above_160"]}/384 达到 1.6×。</p>')
+    def rerun(arm):
+        changed=repeat["changes"]["all"]
+        vs=repeat["paired"][arm+"_vs_repeat"]["quality"]
+        aa=repeat["paired"]["repeat_vs_frozen"]["quality"]
+        return ('<details><summary>冻结 W8A8 再跑一次，得分有多稳定</summary>'
+                f'<p>第二批在同卡重启引擎，输入和配置不变。384 条中有 {changed["changed_token_sequences"]} 条'
+                f'完整生成序列改变，{changed["changed_exact_scores"]} 条的 EM 判定改变。'
+                '首次运行仍为主对照。下表以百分点给出差值和配对 95% 区间。</p>'+
+                table(["比较","等权 EM","HotpotQA F1","SQuAD F1","字段命中率"],[
+                    ("",[name,point(q["macro_em"]),point(q["hotpot"]["token_f1"]),
+                         point(q["squad"]["token_f1"]),point(q["lookup"]["fields"])])
+                    for name,q in [("复跑减首次",aa),("所选方案减复跑",vs)]])+'</details>')
     def time_rows(arm):
         rows=[("selected" if arm==k else "",[name,*[f"{mean(k,item):.5f}" for item in SPAN],
                   f'{times[k]["wall_s"]["p95"]:.5f}',f'{mean(k,"tpot_ms"):.3f}']) for k,name in NAMES.items()]
@@ -129,7 +146,7 @@ def report(stage,common,suite,routes,post,traces,primary,ticks):
     med=routes["median_ms"]
     ops=table(["路径","耗时 ms","相对该路径的混合版加速比"],
         [("selected" if key=="pv" else "",[name,f"{med[key]:.3f}",f'{med[key]/med["pv"]:.3f}×' if not key.startswith("pv") else "—"])
-         for key,name in [("fp16_paged","厂商分页 FP16"),("bf16_paged","厂商分页 BF16"),
+         for key,name in [("fp16_paged","厂商分页 FP16"),("fp16_paged_no_meta","厂商分页 FP16，不传调度信息"),("bf16_paged","厂商分页 BF16"),
             ("fp16_gather","收集后连续 FP16"),("bf16_gather","收集后连续 BF16"),
             ("pv","混合历史段，含标定"),("pv_reuse","混合历史段，复用已有标定")]])
     def projections(arm):
@@ -159,6 +176,7 @@ def report(stage,common,suite,routes,post,traces,primary,ticks):
         guarded_selected="checked" if primary=="guarded" else "",
         headlines=sides(top),bars="".join(bars),attribution=sides(attribution),
         latency=sides(time_rows),paired=sides(deltas),quality=sides(grading),
+        stability=sides(stability),rerun=sides(rerun) if repeat else "",
         contract=contract,agreement=sides(compare),layer_detail=sides(layers),
         operators=ops,projections=sides(projections),trace=sides(per_chunk)+probes(ticks))
 
@@ -175,4 +193,5 @@ if __name__=="__main__":
         return json.loads((root/(file+".json")).read_bytes())
     opts.out.write_bytes(report(check_summary(root),data("common26"),data("suite26/reference-suite"),
         data("routes26reuse"),data("raw26"),dict(pv=data("mdl26-trace"),
-        guarded=data("mdlguard26-trace")),opts.primary,data("ticks26")).encode())
+        guarded=data("mdlguard26-trace")),opts.primary,data("ticks26"),
+        data("stability26") if (root/"stability26.json").is_file() else None).encode())

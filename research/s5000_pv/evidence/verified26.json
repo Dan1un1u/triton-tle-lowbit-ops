@@ -1,0 +1,68 @@
+{
+  "hashes": [
+    "936736ff3b7222b5524890e776a6de6eb9a36e4e093ced5a01ff1afcd5144bb0",
+    "26cb2781e5279b9ebc144f5402f642489f50fc21311d4252dcf9229f542ac291",
+    "76517bc528fa4b7d7841f6d9e8340e65df135d78caf57fb6c4386bf5bf9df33c",
+    "d0d2d7887818b9a2a3430d9c8614754ab6599d5122054c16d7a6beeee77ba532"
+  ],
+  "requests": 384,
+  "layers": 47232,
+  "protected_calls": 26496,
+  "decode_graph_replays": 48768,
+  "matched_requests": 384,
+  "matched_fp_calls": 73728,
+  "arm_requests": {
+    "bf16": 384,
+    "frozen": 384,
+    "matched": 384,
+    "pv": 384,
+    "guarded": 384
+  },
+  "guarded_fp8_calls": 29952,
+  "heldout_points_per_arm": 9216,
+  "replay_difference": {
+    "frozen": {
+      "n": 9216,
+      "different": 0,
+      "max_l2": 0.0,
+      "first": null
+    },
+    "fp16": {
+      "n": 9216,
+      "different": 0,
+      "max_l2": 0.0,
+      "first": null
+    },
+    "fp8": {
+      "n": 5904,
+      "different": 0,
+      "max_l2": 0.0,
+      "first": null
+    }
+  },
+  "same_input_l2": {
+    "pv": 0.003094950070980507,
+    "guarded": 0.00235820038988558,
+    "matched": 0.0004683789693176862
+  },
+  "study": {
+    "layer_outputs": 4800,
+    "overall_l2": 0.0030001852344214283,
+    "peak_l2": 0.009421843093349768
+  },
+  "study_guarded": {
+    "layer_outputs": 4800,
+    "overall_l2": 0.002315151272710763,
+    "peak_l2": 0.00491737530856648
+  },
+  "suite_max_l2": 0.00036791193981225044,
+  "suite_outputs": 738197504,
+  "suite_graphs": 132,
+  "order_trials": 6,
+  "unchanged_vs17": 383,
+  "rebuilt_median_speed": {
+    "prefill_s": 1.6475845128059006,
+    "decode_s": 1.6747208526411013,
+    "wall_s": 1.6575334900436305
+  }
+}

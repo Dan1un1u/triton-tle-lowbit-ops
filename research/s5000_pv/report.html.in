@@ -81,6 +81,7 @@ $headlines
 $bars
 </div>
 $attribution
+$stability
 <details><summary>查看各阶段时延和净节省的配对区间</summary>$latency $paired</details>
 <p class="minor">沿用官方 vLLM-MUSA 0.28.0 的 FULL_DECODE_ONLY。Prefill 分四块发射，随后每次 Decode 重放 127 步图。关闭前缀复用和 profiler，不固定生成轨迹。整请求含引擎调用开销。</p>
 </section>
@@ -88,6 +89,7 @@ $attribution
 <h2>下游任务表现</h2>
 <p class="minor">官方镜像未通过原生 W8A8 检查。下表以冻结自研 W8A8 为主要精度对照。得分为百分比，差值和区间为百分点。</p>
 $quality
+$rerun
 <p class="minor">HotpotQA 192 题，SQuAD 96 题，检索 96 题、每题 8 个字段。用相同题目在六个分片内部按任务分层，配对重采样 20,000 次。区间反映本轮样本波动，不能证明两种实现等效。</p>
 </section>
 <section>

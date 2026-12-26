@@ -1,4 +1,4 @@
-"""Recreate the benchmark appendix from paired natural generation and one untimed trace."""
+"""Recreate the benchmark appendix from paired natural generation and untimed traces."""
 import argparse
 import json
 from pathlib import Path
@@ -28,7 +28,7 @@ def point(delta):
     return f'{delta["delta"]*100:+.2f} [{lo*100:+.2f}, {hi*100:+.2f}]'
 
 
-def render(doc,trace=None):
+def render(doc,trace=None,guarded_trace=None):
     timing=doc["timing"]
     quality=doc["quality"]
     pairs=doc["paired"]
@@ -57,6 +57,14 @@ def render(doc,trace=None):
              f'{v["wins"]}/384']
         rows.append(row)
     lines.append(table(["实现","Prefill","Decode","整请求","整请求 95% 区间","6 个子集范围","更快的请求"],rows))
+    lines.append("### 逐条请求的稳定性")
+    lines.append("将同一条输入的 BF16 整请求时间除以对应候选时间。观察六个分片和逐条加速比时，各组都保留原始计时，未删除慢请求。")
+    rows=[]
+    for arm in arms[1:]:
+        v=pairs[arm+"_vs_bf16"]["wall_by_request"]
+        rows.append([NAMES[arm],*[f"{v[k]:.4f}×" for k in ("minimum","p05","p50","p95")],
+                    f'{v["above_150"]}/384',f'{v["above_160"]}/384'])
+    lines.append(table(["实现","最小值","P5","P50","P95","≥1.5×","≥1.6×"],rows))
     lines.append("### 改动带来的净节省")
     lines.append("单位为毫秒。正数表示右侧实现平均用时更短。与冻结版相比，匹配调度的浮点控制组也有在线指数范围和流水变化。混合版相对该控制组的差值包括标定、重排、两种 PV、保护与恢复的净影响。")
     rows=[]
@@ -102,8 +110,10 @@ def render(doc,trace=None):
                      point(q["macro_em"])])
     lines.append(table(["变化","完整生成相同","新增命中","失去命中","等权 EM 差与区间"],rows))
     lines.append(f'六个连续的 64 条子集内按任务分层，对相同请求做 {doc["bootstrap_draws"]:,} 次配对重采样。报告百分位区间，随机种子 {doc["bootstrap_seed"]}。时间区间不覆盖卡间、进程间或日期间漂移。得分区间跨零不能证明等效。')
-    if trace:
-        lines+=["## 额外一次 Prefill 设备跟踪",
+    for trace in (trace,guarded_trace):
+        if not trace:
+            continue
+        lines+=[f'## 额外一次 Prefill 设备跟踪，保护 {len(trace["protected"])} 层',
                 "按每块 48 层相加，单位毫秒。历史段按 PV 类型区分，尾段包括因果可见页和部分和恢复。写页来自投影之后的融合算子。设备核累计时间会受并行与采样影响，不能当作墙钟占比。"]
         rows=[]
         for ctx,entries in trace["per_chunk"].items():
@@ -121,7 +131,9 @@ if __name__=="__main__":
     p.add_argument("summary",type=Path)
     p.add_argument("out",type=Path)
     p.add_argument("--trace",type=Path)
+    p.add_argument("--guarded-trace",type=Path)
     a=p.parse_args()
     doc=json.loads(a.summary.read_bytes())
     trace=json.loads(a.trace.read_bytes()) if a.trace else None
-    a.out.write_bytes(render(doc,trace).encode())
+    guarded=json.loads(a.guarded_trace.read_bytes()) if a.guarded_trace else None
+    a.out.write_bytes(render(doc,trace,guarded).encode())

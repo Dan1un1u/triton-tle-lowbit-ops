@@ -13,7 +13,7 @@ stem=${PV_RUN:-}
 b="$w/kernels"
 e=e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-epi-g1x0
 g=fp-vendor-wide-floatpv-join-burstks-two-fold-binary
-case "${PV_REV:-17}" in
+case "${PV_REV:-26}" in
     17) ;;
     26)
         e=e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-epi-g1x0
@@ -142,6 +142,17 @@ ir)
     bash "$p/isa.sh" "$w/ir" "$b/$e" "$b/$g"
     python3 -B "$p/pipeline_ir.py" "$w/ir" "$w/ir-order.json"
     ;;
+orders)
+    projected
+    [[ "${PV_REV:-26}" == 26 ]]
+    variants=()
+    for policy in longfirst headsfirst mirrorq stripe4 stripe13; do
+        variants+=("${e/-epi-/-$policy-epi-}")
+    done
+    bash "$p/build.sh" "$b" "${variants[@]}"
+    single trial.py /work/kernels /work/sequence27-47.json "$e" "${variants[@]}" \
+        --tail-id epi14 --split --stress 64 --repeats 47 --audit
+    ;;
 clocks)
     bash "$p/build.sh" "$w/probes" "$e-jointclock" "$e-serial-clock"
     single trace_loop.py "/work/kernels/$e" "/work/kernels/$et" /work/probes /work/ticks.json --repeats 19
@@ -198,6 +209,6 @@ stats)
         --pv "$d-pv/requests.jsonl" --out "$w/stage.json"
     ;;
 *)
-    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | study-guarded | projected | reference-post | capture-suite | reference-suite | ranges | routes | ir | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | eval-common | eval-layers | eval-pair | eval-pv | stats'
+    echo 'build | test-pv | test-fp | seal-pv | seal-fp | op | study | study-guarded | projected | reference-post | capture-suite | reference-suite | ranges | routes | ir | orders | clocks | tail-cost | control | eval-bf | eval-w | eval-matched | eval-common | eval-layers | eval-pair | eval-pv | stats'
     exit 2
 esac

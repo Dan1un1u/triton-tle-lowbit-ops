@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 998" width="1440" height="998" role="img" aria-labelledby="title desc">
+<title id="title">摩尔线程 S5000 长序列推理实测</title>
+<desc id="desc">上图展示各套方案的每请求平均时间。下方分别展示厂商和自研算子的完整边界时延、混合方案与冻结版的下游任务分数。</desc>
+<style>text{font-family:"Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}</style>
+<rect x="0" y="0" width="1440.00" height="998" rx="0" fill="#F3F7FA"/>
+<rect x="0" y="0" width="1440.00" height="122" rx="0" fill="#132A40"/>
+<text x="42" y="51" text-anchor="start" font-size="34" fill="white" font-weight="700">摩尔线程 S5000   /   32K 长序列推理</text>
+<text x="44" y="91" text-anchor="start" font-size="19" fill="#D6E2F0" font-weight="400">Qwen3-30B-A3B-Instruct-2507    ·    单卡    ·    并发 1    ·    8K 分块    ·    128 输出    ·    384 条自然生成</text>
+<text x="1397" y="61" text-anchor="end" font-size="48" fill="#90E9D7" font-weight="700">1.644×</text>
+<text x="1397" y="94" text-anchor="end" font-size="18" fill="#E0EBF6" font-weight="400">22 层保护 · 整请求相对 BF16</text>
+<rect x="28" y="140" width="1384.00" height="432" rx="12" fill="white"/>
+<text x="52" y="180" text-anchor="start" font-size="24" fill="#132A40" font-weight="700">每条请求平均耗时</text>
+<text x="287" y="180" text-anchor="start" font-size="17" fill="#506579" font-weight="400">单位为秒，色块内标整请求占比</text>
+<rect x="830" y="162" width="16.00" height="16" rx="3" fill="#255490"/>
+<text x="854" y="177" text-anchor="start" font-size="17" fill="#132A40" font-weight="400">Prefill</text>
+<rect x="958" y="162" width="16.00" height="16" rx="3" fill="#036958"/>
+<text x="982" y="177" text-anchor="start" font-size="17" fill="#132A40" font-weight="400">Decode</text>
+<text x="1165" y="179" text-anchor="end" font-size="17" fill="#506579" font-weight="400">整请求</text>
+<text x="1380" y="179" text-anchor="end" font-size="17" fill="#506579" font-weight="400">相对 BF16</text>
+<text x="52" y="232" text-anchor="start" font-size="18" fill="#132A40" font-weight="500">官方 BF16</text>
+<rect x="267" y="203" width="476.43" height="44" rx="0" fill="#255490"/>
+<text x="505.21419647678727" y="232" text-anchor="middle" font-size="18" fill="white" font-weight="600">60.4%</text>
+<rect x="743.4283929535745" y="203" width="311.97" height="44" rx="0" fill="#036958"/>
+<text x="899.4115244645126" y="232" text-anchor="middle" font-size="18" fill="white" font-weight="600">39.5%</text>
+<text x="1165" y="233" text-anchor="end" font-size="22" fill="#132A40" font-weight="600">5.350</text>
+<text x="1380" y="233" text-anchor="end" font-size="22" fill="#132A40" font-weight="700">1.000×</text>
+<text x="52" y="295" text-anchor="start" font-size="18" fill="#132A40" font-weight="500">冻结 W8A8</text>
+<rect x="267" y="266" width="347.66" height="44" rx="0" fill="#255490"/>
+<text x="440.83097789531956" y="295" text-anchor="middle" font-size="18" fill="white" font-weight="600">65.0%</text>
+<rect x="614.6619557906391" y="266" width="186.56" height="44" rx="0" fill="#036958"/>
+<text x="707.9437721680697" y="295" text-anchor="middle" font-size="18" fill="white" font-weight="600">34.9%</text>
+<text x="1165" y="296" text-anchor="end" font-size="22" fill="#132A40" font-weight="600">3.627</text>
+<text x="1380" y="296" text-anchor="end" font-size="22" fill="#132A40" font-weight="700">1.475×</text>
+<text x="52" y="358" text-anchor="start" font-size="18" fill="#132A40" font-weight="500">新调度 FP16 PV</text>
+<rect x="267" y="329" width="298.01" height="44" rx="0" fill="#255490"/>
+<text x="416.00351753179615" y="358" text-anchor="middle" font-size="18" fill="white" font-weight="600">61.4%</text>
+<rect x="565.0070350635923" y="329" width="186.61" height="44" rx="0" fill="#036958"/>
+<text x="658.3095409420201" y="358" text-anchor="middle" font-size="18" fill="white" font-weight="600">38.5%</text>
+<text x="1165" y="359" text-anchor="end" font-size="22" fill="#132A40" font-weight="600">3.290</text>
+<text x="1380" y="359" text-anchor="end" font-size="22" fill="#132A40" font-weight="700">1.626×</text>
+<text x="52" y="421" text-anchor="start" font-size="18" fill="#132A40" font-weight="500">FP8 PV · 保护 7 层</text>
+<rect x="267" y="392" width="288.39" height="44" rx="0" fill="#255490"/>
+<text x="411.19713759652444" y="421" text-anchor="middle" font-size="18" fill="white" font-weight="600">60.7%</text>
+<rect x="555.3942751930489" y="392" width="186.40" height="44" rx="0" fill="#036958"/>
+<text x="648.5951973268232" y="421" text-anchor="middle" font-size="18" fill="white" font-weight="600">39.2%</text>
+<text x="1165" y="422" text-anchor="end" font-size="22" fill="#132A40" font-weight="600">3.224</text>
+<text x="1380" y="422" text-anchor="end" font-size="22" fill="#132A40" font-weight="700">1.660×</text>
+<text x="52" y="484" text-anchor="start" font-size="18" fill="#036958" font-weight="700">FP8 PV · 保护 22 层</text>
+<rect x="267" y="455" width="292.88" height="44" rx="0" fill="#255490"/>
+<text x="413.4396571798086" y="484" text-anchor="middle" font-size="18" fill="white" font-weight="600">61.0%</text>
+<rect x="559.8793143596172" y="455" width="186.44" height="44" rx="0" fill="#036958"/>
+<text x="653.099148344741" y="484" text-anchor="middle" font-size="18" fill="white" font-weight="600">38.9%</text>
+<text x="1165" y="485" text-anchor="end" font-size="22" fill="#132A40" font-weight="600">3.254</text>
+<text x="1380" y="485" text-anchor="end" font-size="22" fill="#036958" font-weight="700">1.644×</text>
+<g transform="translate(0,126)">
+<text x="52" y="424" text-anchor="start" font-size="17" fill="#506579" font-weight="400">22 层保护方案距 1.5× 时间上限的余量为 312.7 ms。整请求含引擎调用开销，两个阶段的占比之和可能略低于 100%。</text>
+<rect x="28" y="463" width="621.00" height="332" rx="12" fill="white"/>
+<rect x="667" y="463" width="745.00" height="332" rx="12" fill="white"/>
+<text x="51" y="505" text-anchor="start" font-size="23" fill="#132A40" font-weight="700">Attention 尾块</text>
+<text x="622" y="505" text-anchor="end" font-size="17" fill="#506579" font-weight="400">8K 新查询 / 32K 总 KV</text>
+<text x="51" y="556" text-anchor="start" font-size="17" fill="#132A40" font-weight="400">厂商分页 FP16</text>
+<rect x="209" y="536" width="262.00" height="27" rx="3" fill="#92A7C1"/>
+<text x="622" y="557" text-anchor="end" font-size="18" fill="#132A40" font-weight="600">45.901 ms</text>
+<text x="51" y="604" text-anchor="start" font-size="17" fill="#132A40" font-weight="400">厂商分页 BF16</text>
+<rect x="209" y="584" width="79.90" height="27" rx="3" fill="#92A7C1"/>
+<text x="622" y="605" text-anchor="end" font-size="18" fill="#132A40" font-weight="600">13.998 ms</text>
+<text x="51" y="652" text-anchor="start" font-size="17" fill="#132A40" font-weight="400">收集后连续 FP16</text>
+<rect x="209" y="632" width="64.84" height="27" rx="3" fill="#92A7C1"/>
+<text x="622" y="653" text-anchor="end" font-size="18" fill="#132A40" font-weight="600">11.360 ms</text>
+<text x="51" y="700" text-anchor="start" font-size="17" fill="#132A40" font-weight="600">混合 FP8 PV</text>
+<rect x="209" y="680" width="55.84" height="27" rx="3" fill="#036958"/>
+<text x="622" y="701" text-anchor="end" font-size="18" fill="#132A40" font-weight="600">9.783 ms</text>
+<text x="51" y="750" text-anchor="start" font-size="16" fill="#506579" font-weight="400">同一组真实 QKV，含当前块写页和各自准备开销。</text>
+<text x="51" y="775" text-anchor="start" font-size="16" fill="#506579" font-weight="400">连续 FP16 包含 K/V 页收集，计时中关闭 profiler。</text>
+<text x="692" y="505" text-anchor="start" font-size="23" fill="#132A40" font-weight="700">下游任务 · 22 层保护</text>
+<text x="1384" y="505" text-anchor="end" font-size="17" fill="#506579" font-weight="400">得分 %，差值与 95% 区间为百分点</text>
+<text x="946" y="544" text-anchor="end" font-size="16" fill="#506579" font-weight="500">BF16</text>
+<text x="1040" y="544" text-anchor="end" font-size="16" fill="#506579" font-weight="500">冻结版</text>
+<text x="1139" y="544" text-anchor="end" font-size="16" fill="#506579" font-weight="500">混合版</text>
+<text x="1385" y="544" text-anchor="end" font-size="16" fill="#506579" font-weight="500">混合版 − 冻结版</text>
+<rect x="691" y="554" width="691.00" height="1" rx="0" fill="#E3EBF2"/>
+<text x="692" y="580" text-anchor="start" font-size="17" fill="#132A40" font-weight="400">HotpotQA F1</text>
+<text x="946" y="580" text-anchor="end" font-size="17" fill="#132A40" font-weight="400">62.52</text>
+<text x="1040" y="580" text-anchor="end" font-size="17" fill="#132A40" font-weight="400">62.62</text>
+<text x="1139" y="580" text-anchor="end" font-size="17" fill="#036958" font-weight="600">61.14</text>
+<text x="1385" y="580" text-anchor="end" font-size="16" fill="#132A40" font-weight="400">-1.48  [-4.05, +1.02]</text>
+<rect x="691" y="596" width="691.00" height="1" rx="0" fill="#E3EBF2"/>
+<text x="692" y="622" text-anchor="start" font-size="17" fill="#132A40" font-weight="400">SQuAD F1</text>
+<text x="946" y="622" text-anchor="end" font-size="17" fill="#132A40" font-weight="400">75.30</text>
+<text x="1040" y="622" text-anchor="end" font-size="17" fill="#132A40" font-weight="400">76.17</text>
+<text x="1139" y="622" text-anchor="end" font-size="17" fill="#036958" font-weight="600">75.50</text>
+<text x="1385" y="622" text-anchor="end" font-size="16" fill="#132A40" font-weight="400">-0.67  [-5.17, +3.71]</text>
+<rect x="691" y="638" width="691.00" height="1" rx="0" fill="#E3EBF2"/>
+<text x="692" y="664" text-anchor="start" font-size="17" fill="#132A40" font-weight="400">字段命中率</text>
+<text x="946" y="664" text-anchor="end" font-size="17" fill="#132A40" font-weight="400">85.03</text>
+<text x="1040" y="664" text-anchor="end" font-size="17" fill="#132A40" font-weight="400">85.16</text>
+<text x="1139" y="664" text-anchor="end" font-size="17" fill="#036958" font-weight="600">87.11</text>
+<text x="1385" y="664" text-anchor="end" font-size="16" fill="#132A40" font-weight="400">+1.95  [-1.43, +5.60]</text>
+<rect x="691" y="680" width="691.00" height="1" rx="0" fill="#E3EBF2"/>
+<text x="692" y="706" text-anchor="start" font-size="17" fill="#132A40" font-weight="400">整体 EM</text>
+<text x="946" y="706" text-anchor="end" font-size="17" fill="#132A40" font-weight="400">51.82</text>
+<text x="1040" y="706" text-anchor="end" font-size="17" fill="#132A40" font-weight="400">51.82</text>
+<text x="1139" y="706" text-anchor="end" font-size="17" fill="#036958" font-weight="600">51.82</text>
+<text x="1385" y="706" text-anchor="end" font-size="16" fill="#132A40" font-weight="400">+0.00  [-2.60, +2.60]</text>
+<rect x="691" y="722" width="691.00" height="1" rx="0" fill="#E3EBF2"/>
+<text x="692" y="748" text-anchor="start" font-size="17" fill="#132A40" font-weight="400">宏平均 EM</text>
+<text x="946" y="748" text-anchor="end" font-size="17" fill="#132A40" font-weight="400">53.30</text>
+<text x="1040" y="748" text-anchor="end" font-size="17" fill="#132A40" font-weight="400">53.12</text>
+<text x="1139" y="748" text-anchor="end" font-size="17" fill="#036958" font-weight="600">53.12</text>
+<text x="1385" y="748" text-anchor="end" font-size="16" fill="#132A40" font-weight="400">+0.00  [-3.30, +3.30]</text>
+<text x="38" y="827" text-anchor="start" font-size="17" fill="#506579" font-weight="400">整模各组在同一张 S5000 上测试。自研模型均为 W8A8。混合版在历史段使用 E4M3，敏感层、首页和因果尾段保留 FP16 PV。</text>
+<text x="38" y="853" text-anchor="start" font-size="16" fill="#506579" font-weight="400">vLLM-MUSA 0.28.0    ·    关闭前缀复用    ·    Decode 图重放 127 次    ·    按任务与分片配对重采样 20,000 次</text>
+</g>
+</svg>

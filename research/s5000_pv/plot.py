@@ -23,7 +23,7 @@ def draw(summary, routes, primary="pv"):
     compare=summary["paired"][primary+"_vs_frozen"]["quality"]
     parts=[f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 {872+extra}" width="1440" height="{872+extra}" role="img" aria-labelledby="title desc">',
            '<title id="title">摩尔线程 S5000 长序列推理实测</title>',
-           '<desc id="desc">上图展示三种方案的每请求平均时间。下方分别展示厂商和自研算子的完整边界时延、混合方案与冻结版的下游任务分数。</desc>',
+           '<desc id="desc">上图展示各套方案的每请求平均时间。下方分别展示厂商和自研算子的完整边界时延、混合方案与冻结版的下游任务分数。</desc>',
            '<style>text{font-family:"Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}</style>']
     def label(x,y,s,size=18,color=INK,weight=400,anchor="start"):
         parts.append(f'<text x="{x}" y="{y}" text-anchor="{anchor}" font-size="{size}" fill="{color}" font-weight="{weight}">{escape(str(s))}</text>')
