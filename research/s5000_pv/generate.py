@@ -85,7 +85,51 @@ def generate(work, name):
     elif kind != "fp":
         raise ValueError(kind)
     for flag in flags:
-        if flag.startswith("g") and "x" in flag:
+        if flag in ("direct","compact"):
+            from boundary import direct
+            s = direct(s, flag=="compact")
+        elif flag == "publish":
+            s = replace(s, "    auto convert_and_sts", "    uint32_t phase = 0;\n    auto convert_and_sts")
+            s = replace(s, "mutlass::arch::AsyncBarrier(probability_barrier).sync();",
+                        "phase = mutlass::arch::AsyncBarrier(probability_barrier).arrive<true>();")
+            s = replace(s, "    mute::gemm(tiled_mma_pv,", """    mutlass::arch::AsyncBarrier(probability_barrier).wait(phase);
+    asm volatile("" ::: "memory");
+    mute::gemm(tiled_mma_pv,""", 2)
+        elif flag == "pack4":
+            assert kind=="u8" and "anchor" in flags
+            s = substitute(s, "        mutlass::Array<int8_t, FragmentSize> frag;", "        UniversalCopy<FragmentType>::copy(", """
+        using F4 = float __attribute__((ext_vector_type(4)));
+        using I4 = int __attribute__((ext_vector_type(4)));
+        uint64_t frag;
+        MUTE_UNROLL
+        for (int j=0; j<2; ++j) {
+          F4 v = {src[4*j],src[4*j+1],src[4*j+2],src[4*j+3]};
+          F4 x = v + 12582912.f;
+          auto bits = __musa_i2c_v4(reinterpret_cast<I4&>(x));
+          reinterpret_cast<uint32_t*>(&frag)[j] = reinterpret_cast<uint32_t&>(bits);
+        }
+""")
+        elif flag == "spaced":
+            # Skip logit-refinement on a warp unless an old anchor is exceeded.
+            sm = replace(sm, "      changed |= !(tile_max(i) <= row_max(i)) || row_max(i) == infinity;",
+                         "      changed |= (tile_max(i) > row_max(i));")
+        elif flag == "flat":
+            a = sm.index("    // A row whose local maxima",sm.index("  step_uniform("))
+            b = sm.index("      MUTLASS_PRAGMA_UNROLL",a)
+            sm = sm[:a]+"    {\n"+sm[b:]
+        elif flag == "unroll":
+            s = replace(s,"    for (; tile < unmasked; ++tile) {","#pragma unroll 2\n    for (; tile < unmasked; ++tile) {")
+        elif flag == "vendor":
+            # Same P publication as the image's MP31 paged warp-specialized FMHA.
+            # Stress-test against the explicit 4-warp barrier before any promotion.
+            s = "#undef FLAGOS_PROBABILITY_BARRIER\n" + s
+        elif flag == "epi":
+            # The paired tail restores the centered, normalized accumulators.
+            pass
+        elif flag == "implicit":
+            # Diagnostic only; never use implicit publication in real launches.
+            s = "#undef FLAGOS_PROBABILITY_BARRIER\n" + s
+        elif flag.startswith("g") and "x" in flag:
             from boundary import ranges
             s = ranges(s, flag, False)
         elif flag in ("hm", "stream"):

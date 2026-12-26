@@ -1,0 +1,140 @@
+"""Independent CPU reference from physical dynamic KV and Q, never kernel staging."""
+import argparse
+import json
+import math
+import hashlib
+from pathlib import Path
+import time
+
+import torch
+
+
+def spec(name):
+    flags = name.split("-")
+    guard, = [f for f in flags if f.startswith("g") and "x" in f]
+    prefix, suffix = map(int,guard[1:].split("x"))
+    assert flags[0] in ("u8","e4")
+    margin = next((x for k,x in dict(m1=1.,margin=2.,m4=4.).items() if k in flags),0.)
+    return prefix,suffix,margin,flags[0]=="e4"
+
+
+def f8(x):
+    return x.clamp(-448,448).to(torch.float8_e4m3fn).float()
+
+
+def encode(v, e4):
+    fit = v[256:8192]
+    center = fit.mean(0)
+    step = fit.abs().amax(0).clamp(min=1.e-5) * (1./(254 if e4 else 127))
+    x = (v-center)/step
+    codes = f8(x) if e4 else x.round().clamp(-127,127)
+    return center,step,codes
+
+
+def reference(h, name, heads=32):
+    prefix,suffix,margin,e4 = spec(name)
+    ctx = h["context"]
+    assert ctx in (16384,24576,32768)
+    assert torch.equal(h["table"][0,:ctx//64],h["page_ids"])
+    q = h["q"][-8192:].float()
+    qs = h["q_scale"][-8192:].float()
+    assert torch.isfinite(qs).all() and qs.min()>0
+    k = h["k"].float().reshape(ctx,4,128)
+    ks = h["k_scale"].reshape(ctx,4)*(h["softmax_scale"]*math.log2(math.e))
+    v = h["v"].float().reshape(ctx,4,128)*h["v_scale"].reshape(ctx,4,1)
+    div = 256. if e4 else 127.
+    epi="epi" in name.split("-")
+    for head in range(heads):
+        kv = head//8
+        if head%8==0:
+            c,d,vc=encode(v[:,kv],e4)
+            vhalf=(((v[:,kv]-c)/d) if epi else v[:,kv]).half().float()
+            kt=k[:,kv].contiguous().T
+        for base in range(0,8192,480):
+            stop = min(base+480,8192)
+            rows = slice(base,stop)
+            last = ctx-8192+base
+            h_end = last//64 - suffix
+            active = (ctx-8192+stop+63)//64
+            qstep = qs[rows,head,None]
+            # For the 128-term QK and 64-term integer PV products every integer
+            # partial sum fits exactly in FP32. Rebased cumulative PV uses INT32.
+            scores=(q[rows,head] @ kt[:,:active*64])*ks[:active*64,kv]
+            acc = torch.zeros((stop-base,128),dtype=torch.float32 if e4 else torch.int32)
+            den = torch.zeros_like(qstep)
+            anchor = torch.full_like(den,-torch.inf)
+            for page in range(prefix,h_end):
+                sl=slice(64*page,64*page+64)
+                s=scores[:,sl]
+                peak=s.amax(1,keepdim=True)
+                high=torch.where(peak>anchor,peak+margin/qstep,anchor)
+                mul=torch.exp2((anchor-high)*qstep)
+                if e4:
+                    p=torch.exp2(torch.addcmul(8. - high*qstep,s,qstep))
+                    acc=acc*mul+f8(p)@vc[sl]
+                else:
+                    p=torch.exp2(torch.addcmul(math.log2(127.) - high*qstep,s,qstep))
+                    pc=p.round().clamp(0,127)
+                    accum=torch.where(mul==1.,acc,(acc.float()*mul).round().int())
+                    acc=accum+(pc@vc[sl]).int()
+                den=den*mul+p.sum(1,keepdim=True)
+                anchor=high
+            anchor=anchor*qstep
+            den=den/div
+            num=acc.float()/div
+            if not epi:
+                num=num*d+den*c
+            rowids=torch.arange(last,last+stop-base)[:,None]
+            for page in list(range(prefix))+list(range(h_end,active)):
+                sl=slice(64*page,64*page+64)
+                s=scores[:,sl]*qstep
+                s.masked_fill_(torch.arange(sl.start,sl.stop)[None,:]>rowids,-torch.inf)
+                high=torch.maximum(anchor,s.amax(1,keepdim=True))
+                mul=torch.exp2(anchor-high)
+                p=torch.exp2(s-high)
+                num=num*mul+p.half().float()@vhalf[sl]
+                den=den*mul+p.sum(1,keepdim=True)
+                anchor=high
+            y=num/den
+            if epi:
+                y=y*d+c
+            yield head,rows,y.bfloat16()
+
+
+@torch.no_grad()
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("directory",type=Path)
+    p.add_argument("name")
+    p.add_argument("--layer",type=int,default=47)
+    p.add_argument("--context",type=int,default=32768)
+    p.add_argument("--heads",type=int,default=32)
+    p.add_argument("--threads",type=int,default=4)
+    a=p.parse_args()
+    torch.set_num_threads(a.threads)
+    t0=time.monotonic()
+    actual=torch.load(a.directory/(a.name+".pt"),weights_only=True,map_location="cpu")
+    f=Path(f"/fixtures/prefill-kv{a.context}-layer{a.layer}.pt")
+    h=torch.load(f,weights_only=True,map_location="cpu")
+    assert tuple(actual.shape)==(8192,32,128) and actual.dtype==torch.bfloat16
+    e,n,count=0.,0.,0
+    log=[]
+    for head,rows,ref in reference(h,a.name,a.heads):
+        predicted=actual[rows,head].float()
+        e+=float((predicted-ref.float()).square().double().sum())
+        n+=float(ref.float().square().double().sum())
+        count+=ref.numel()
+        if rows.stop==8192:
+            log.append(dict(head=head,err2=e,norm2=n))
+            print(head,math.sqrt(e/n),round(time.monotonic()-t0,2),flush=True)
+    result=dict(name=a.name,layer=a.layer,context=a.context,pytorch_l2=math.sqrt(e/n),
+                elements=count,by_head_cumulative=log,
+                output_sha256=hashlib.sha256(actual.view(torch.uint8).numpy()).hexdigest())
+    assert count==8192*128*a.heads
+    fp=a.directory/(a.name+f".{a.heads}heads.json")
+    fp.write_text(json.dumps(result,indent=2,allow_nan=False))
+    assert result["pytorch_l2"]<.01
+
+
+if __name__=="__main__":
+    main()

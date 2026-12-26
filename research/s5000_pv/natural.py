@@ -1,0 +1,172 @@
+"""Audited natural generation, without any token substitution or profiling."""
+import argparse
+import json
+import os
+from pathlib import Path
+import time
+
+# Only the research binding can pass transformed V into the new library.
+# In particular vLLM's startup/probe runs must never use it with the old ABI.
+TESTED = Path("/pv-proof.json").is_file()
+if TESTED:
+    assert os.environ.pop("FLAGOS_S5000_HISTORY_LIBRARY", "/tested-history.so")=="/tested-history.so"
+
+from backends.mthreads_s5000 import bench_32k as frozen
+from qwen3_int8.bench_vllm_graph_32k import token_hash
+from .cases import cases, grade
+
+
+class NaturalWorker(frozen.GraphReplayWorker):
+    def setup_natural_s5000(self):
+        info = self.install_replay_audit([0]*128)
+        # Keep the handoff graph instrumentation and explicitly restore vLLM's sampler.
+        self.model_runner._sample = self.fixed_decode.original
+        self.binding = None
+        if TESTED:
+            from research.s5000_pv.serving import Binding
+            self.binding = Binding()
+            info["pv"] = self.binding.cfg
+        return info
+
+    def begin_natural_s5000(self, mode, protect):
+        assert self.model_runner._sample is self.fixed_decode.original
+        self.begin_fixed_request()
+        if self.binding:
+            self.binding.begin(mode,protect)
+        else:
+            assert mode=="frozen"
+
+    def end_natural_s5000(self):
+        report = self.finish_fixed_request()
+        assert self.model_runner._sample is self.fixed_decode.original
+        if self.binding:
+            pv = self.binding.finish()
+            report["pv"] = pv
+        return report
+
+
+def check(worker, arm):
+    assert worker["graph_replays"] == 127 and worker["replaced"] == 0 and worker["rank"] == 0
+    if arm != "portable":
+        assert "portable_coverage" not in worker
+        return
+    pre = worker["portable_coverage"]["prefill"]
+    dec = worker["portable_coverage"]["decode_capture"]
+    for key in ("qkv", "native_head_major_key_write", "attention_softmax", "kv_write",
+                "o_proj", "gate_up", "swiglu", "down"):
+        assert pre[key] == 192, (key, pre)
+    assert pre["rmsnorm_int8"] == 384
+    for key in ("decode_head_major_key", "fused_decode_down", "fused_decode_gate_swiglu"):
+        assert dec[key] >= 48
+    assert {int(k):v for k,v in worker["attention_calls"].items()} == {i*8192:48 for i in range(1,5)}
+    root = Path(frozen.__file__).parent
+    import hashlib
+    expected = [hashlib.sha256((root / f"w8a8-prefill-{part}.so").read_bytes()).hexdigest()
+                for part in ("history-cached-anchor", "tail-shared-boundary")]
+    hashes = {int(k):v for k,v in worker["attention_sha256"].items()}
+    pv = worker.get("pv",{})
+    assert hashes[8192]==expected and all(h==expected for h in hashes.values())
+    for ctx in (16384,24576,32768):
+        if pv.get("active"):
+            assert len(pv["used"].get(ctx,pv["used"].get(str(ctx),[])))==48-len(pv["protected"])
+        if not pv.get("active") or pv["protected"] or pv["scan"]:
+            assert hashes[ctx]==expected
+
+
+def main():
+    from vllm import LLM, SamplingParams, __version__
+    import torch
+    import triton
+    assert __debug__
+    p = argparse.ArgumentParser()
+    p.add_argument("--arm", choices=("bf16","portable","w8a8","vendor-w8a8"), required=True)
+    for key in ("model", "tokenizer", "trajectory", "output"):
+        p.add_argument("--"+key, type=Path, required=True)
+    p.add_argument("--first", type=int, default=0)
+    p.add_argument("--count", type=int, default=384)
+    p.add_argument("--warmup", type=int, default=3)
+    p.add_argument("--trajectory-only", action="store_true")
+    p.add_argument("--paired",action="store_true",help="ABBA on repeated natural-generation prompts")
+    p.add_argument("--scan",action="store_true",help="untimed full-layer numerical check, retaining frozen hidden states")
+    p.add_argument("--protect",type=int,nargs="*",default=[])
+    args = p.parse_args()
+    assert not (args.paired or args.scan or args.protect) or (args.trajectory_only and TESTED) or (
+        TESTED and args.protect and not args.scan and not args.paired)
+    assert all(0<=x<48 for x in args.protect)
+    assert frozen.official_image and args.warmup > 0
+    assert (args.arm == "portable") == (frozen.shared_runtime is not None)
+    assert (args.arm == "vendor-w8a8") == frozen.vendor_int8
+    model_type = frozen.validate_model(args.model, "float" if args.arm=="bf16" else "int8")
+    if args.arm != "bf16":
+        assert model_type=="compressed-tensors"
+    ids, _ = frozen.workload(args.trajectory)
+    if args.trajectory_only:
+        tok = None
+        rows = [["trajectory", ids]] * args.count
+    else:
+        tok, rows = cases(Path("/tasks"), args.first, args.count)
+    options = dict(model=str(args.model), tokenizer=str(args.tokenizer), tensor_parallel_size=1,
+                   dtype="bfloat16", enforce_eager=False, max_model_len=32896,
+                   max_num_batched_tokens=8192, max_num_seqs=1, block_size=64,
+                   enable_chunked_prefill=True, enable_prefix_caching=False,
+                   gpu_memory_utilization=.95, num_gpu_blocks_override=515, disable_log_stats=False,
+                   async_scheduling=True,
+                   compilation_config=dict(mode=0, cudagraph_mode="FULL_DECODE_ONLY", cudagraph_capture_sizes=[1]),
+                   attention_config=dict(backend="TRITON_ATTN" if args.arm=="portable" else "FLASH_ATTN"),
+                   worker_extension_cls="research.s5000_pv.natural.NaturalWorker")
+    engine = LLM(**options)
+    config = engine.llm_engine.vllm_config
+    assert config.compilation_config.cudagraph_mode.name == "FULL_DECODE_ONLY"
+    assert config.scheduler_config.async_scheduling and config.cache_config.num_gpu_blocks == 515
+    dispatch, = engine.collective_rpc("setup_natural_s5000", timeout=60)
+    if args.arm == "bf16":
+        assert dispatch["attention_impls"].get("FlashAttentionImpl") == 48
+    else:
+        for field in ("quant_methods", "linear_schemes"):
+            assert any("W8A8Int8" in name for name in dispatch[field]), dispatch
+    sampler = SamplingParams(temperature=0, max_tokens=128, ignore_eos=True)
+    head = dict(options=options, arm=args.arm, gpu=os.environ["MTHREADS_VISIBLE_DEVICES"],
+                first=args.first, count=args.count, warmup=args.warmup, forced_tokens=0, profiler=False,
+                paired=args.paired, scan=args.scan, protected=args.protect,
+                dispatch=dispatch, vllm=__version__, torch=torch.__version__, triton=triton.__version__)
+    print("FLAGOS_S5000_DISPATCH", json.dumps(head), flush=True)
+    with args.output.with_suffix(".jsonl").open("x") as stream:
+        def write(item):
+            print(json.dumps(item, allow_nan=False, separators=(",",":")), file=stream, flush=True)
+        write(head)
+        for idx in range(-args.warmup,len(rows)):
+            item = rows[idx] if idx>=0 else ["warmup", ids]
+            mode="candidate" if TESTED else "frozen"
+            if args.paired and idx%4 in (0,3):
+                mode="frozen"
+            if args.scan and idx==0:
+                mode="compare"
+            engine.collective_rpc("begin_natural_s5000", timeout=60,args=(mode,args.protect))
+            t = time.monotonic()
+            response, = engine.generate([{"prompt_token_ids":item[1]}], sampler, use_tqdm=False)
+            wall = time.monotonic()-t
+            audit, = engine.collective_rpc("end_natural_s5000", timeout=60)
+            check(audit, args.arm)
+            if TESTED:
+                assert audit["pv"]["active"]==(mode!="frozen")
+                assert audit["pv"]["hashes"]==[b["candidate.so"] for b in dispatch["pv"]["builds"]]
+            assert response.finished and not response.num_cached_tokens and response.prompt_token_ids == item[1]
+            result, = response.outputs
+            gen = list(result.token_ids)
+            assert len(gen)==128 and len(item[1])==32768
+            m = response.metrics
+            assert m and not m.is_corrupted and m.scheduled_ts > 0
+            pf, de = m.first_token_ts-m.scheduled_ts, m.last_token_ts-m.first_token_ts
+            assert min(pf, de, wall)>0
+            score = grade(tok, item, gen) if tok and idx>=0 else {}
+            sample = dict(mode=mode,index=args.first+idx if idx>=0 else idx, domain=item[0], prefill_s=pf, decode_s=de,
+                          wall_s=wall, tpot_ms=1000*de/127, input_hash=token_hash(item[1]),
+                          output_hash=token_hash(gen), worker=audit, **score)
+            write(sample)
+            print("sample", idx, mode, pf, de, wall, flush=True)
+        write(dict(completed=True, count=len(rows)))
+        print("FLAGOS_S5000_RESULT", len(rows), flush=True)
+
+
+if __name__ == "__main__":
+    main()

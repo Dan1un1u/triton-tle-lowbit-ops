@@ -1,0 +1,57 @@
+"""Use the locked runtime and mount an evaluation set in a disposable container."""
+import argparse
+from pathlib import Path
+import os
+import re
+import subprocess
+import sys
+import importlib.util
+
+REPO = Path(__file__).resolve().parents[2]
+BACKEND = REPO / "backends/mthreads_s5000"
+spec = importlib.util.spec_from_file_location("handoff", BACKEND/"tools/replay-8k.py")
+handoff = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(handoff)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("name")
+    p.add_argument("gpu", choices="01234567")
+    p.add_argument("arm", choices=("bf16","w8a8","native","adapter"))
+    p.add_argument("inputs", type=Path)
+    args, extra = p.parse_known_args()
+    assert __debug__ and re.fullmatch(r"[a-z0-9][a-z0-9-]{1,39}",args.name)
+    lock = handoff.LOCK
+    root = Path(os.environ.get("FLAGOS_S5000_ROOT",lock["server"]["root"]))
+    overlay = root / lock["server"]["frozen_runtime"] / "overlay"
+    handoff.verify_runtime(root,overlay)
+    cfg = lock["runs"]["w8a8" if args.arm=="w8a8" else "bf16"]
+    arm = {"native":"w8a8","adapter":"vendor-w8a8"}.get(args.arm,cfg["arm"])
+    env = {k:v for k,v in os.environ.items() if not k.startswith("FLAGOS_")}
+    env.update(FLAGOS_S5000_ROOT=str(root), FLAGOS_S5000_IMAGE=lock["image"]["id"],
+               FLAGOS_S5000_OFFICIAL_IMAGE="1", FLAGOS_S5000_OVERLAY=str(overlay),
+               PV_TASKS=str(args.inputs.resolve(strict=True)), **cfg.get("env",{}))
+    mounts = '--mount "type=bind,src=$PV_TASKS,dst=/tasks,readonly"'
+    if os.environ.get("S5000_ATTENTION_FROM"):
+        import seal
+        assert args.arm=="w8a8"
+        history = Path(os.environ["S5000_ATTENTION_FROM"]).resolve(strict=True)
+        seal.verify(history)
+        _,tail = seal.paths(history)
+        env.update(FLAGOS_S5000_TESTED_LIBRARY=str(history/"candidate.so"),
+                   PV_PROOF=str(history/"attention.json"),PV_TAIL=str(tail/"candidate.so"))
+        mounts += ' --mount "type=bind,src=$PV_PROOF,dst=/pv-proof.json,readonly"'
+        mounts += ' --mount "type=bind,src=$PV_TAIL,dst=/pv-tail.so,readonly"'
+    script = (BACKEND/"run-32k.sh").read_text()
+    script, n = re.subn("^source_dir=.*$", 'source_dir="$PWD"', script, flags=re.MULTILINE)
+    assert n == 1 and script.count("runtime_mounts=()") == 1
+    script = script.replace("runtime_mounts=()", "runtime_mounts=("+mounts+")")
+    assert script.count("-m backends.mthreads_s5000.bench_32k")==1
+    script = script.replace("-m backends.mthreads_s5000.bench_32k", "-m research.s5000_pv.natural")
+    command = ["bash", "-c", script, "run-32k.sh", arm, args.name, args.gpu, *extra]
+    return subprocess.run(command, cwd=REPO, env=env).returncode
+
+
+if __name__=="__main__":
+    sys.exit(main())

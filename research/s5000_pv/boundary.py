@@ -58,7 +58,25 @@ RESTORE = """
 """
 
 
-def patch_tail(folder, guard):
+def direct(s, compact):
+    # Restore the affine coordinates during the final history spill. Nothing
+    # changes in the unprotected causal kernel when no guard is requested.
+    a = s.index("      MUTLASS_PRAGMA_UNROLL",s.index("      auto& maximum = get<1>(softmax_state);"))
+    b = s.index("      MUTLASS_PRAGMA_UNROLL",a+10)
+    end = s.index("      for (int i = 0; i < RowValues;",b)
+    import re
+    num, = re.findall(r"ptr\[i \* Lanes\] = (.*?);",s[a:b])
+    den, = re.findall(r"ptr\[\(NumeratorValues \+ i\) \* Lanes\] = (.*?);",s[end:])
+    body = RESTORE.replace("ptr[(NumeratorValues + r) * Lanes]",den.replace("sum(i)","sum(r)"))
+    body = body.replace("          auto rows =", """          auto slots = make_counting_tensor(layout_acc_mn(tiled_mma_pv, acc_pv.layout()));
+          auto rows =""").replace("rows(r,j) = fmaf(rows(r,j), step[d], mass * bias[d]);",
+                                 "int i = slots(r,j); ptr[i*Lanes] = fmaf("+num+", step[d], mass*bias[d]);")
+    if compact:
+        body = body.replace("const float*","const volatile float*")
+    return s[:a]+body+s[b:]
+
+
+def patch_tail(folder, guard, restore):
     h, u = folder/"mixed_mainloop.hpp", folder/"w8a8.mu"
     if hashlib.sha256(h.read_bytes()).hexdigest() != "2f356afb5e6207f5a214337dc4fec2a11e26d9c5df63976af52375ee872a883d":
         raise ValueError("wrong causal tail source")
@@ -75,7 +93,19 @@ def patch_tail(folder, guard):
 #define device_kernel causal_q96_pv_guard
 """ + u.read_text())
     s = ranges(h.read_text(), guard, True)
-    s = replace(s, "      if constexpr (decltype(statistics)::value) {", """
+    if restore=="epi":
+        s = replace(s, "      return make_tuple(acc_pv, lse);", """
+      auto coord = thr_mma_pv.partition_C(make_identity_tensor(take<0,2>(TileShapePDV{})));
+      const float* bias = params.k_scale+params.page_count*params.scale_page_stride+kv_head*128;
+      const float* step = bias+512;
+      MUTE_UNROLL
+      for (int i=0; i<NumeratorValues; ++i) {
+        int d = get<1>(coord(i));
+        acc_pv(i) = fmaf(acc_pv(i),step[d],bias[d]);
+      }
+      return make_tuple(acc_pv, lse);""")
+    if restore=="tail":
+        s = replace(s, "      if constexpr (decltype(statistics)::value) {", """
       if constexpr (decltype(numerator)::value && !decltype(write)::value) {
 """ + RESTORE + """
       }
@@ -94,4 +124,4 @@ def patch_tail(folder, guard):
 
 
 if __name__=="__main__":
-    patch_tail(Path(sys.argv[1]),sys.argv[2])
+    patch_tail(Path(sys.argv[1]),sys.argv[2],sys.argv[3])
