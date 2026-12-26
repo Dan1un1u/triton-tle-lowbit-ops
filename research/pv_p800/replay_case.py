@@ -92,7 +92,7 @@ def run(root,name,action,revision,flags,official_repeats):
     arm=name if official else "portable"
     basic=name in {"frozen","aa","bf16","w8a8"}
     env=os.environ.copy()
-    for k in ("PV_SHADOW","PV_CAPTURE","PV_DOMAINS","PV_DRIFT","P800_MOE_SCALE_AUDIT","PV_TOOLROOT"):
+    for k in ("PV_CROSSOVER","PV_SHADOW","PV_CAPTURE","PV_DOMAINS","PV_DRIFT","P800_MOE_SCALE_AUDIT","PV_TOOLROOT"):
         env.pop(k,None)
     env.setdefault("P800_TIMEOUT_SECONDS","14400")
     def cmd(*args,**extra):
@@ -132,7 +132,23 @@ def run(root,name,action,revision,flags,official_repeats):
                 cmd("bash",bench/"tail.sh","timing",trial)
             if action=="profile":
                 assert not basic
-                replay("profile",trial)
+                try:
+                    replay("profile",trial)
+                except subprocess.CalledProcessError:
+                    # Old collectors can mistake a device name duplicated
+                    # from a CPU marker for an extra range. Reanalyse only a
+                    # completed, successful capture. Never mask a failed run.
+                    label="split-decode-route-scope-profile"
+                    status=trial/(label+".status")
+                    if not status.is_file() or status.read_text().strip()!="0":
+                        raise
+                    raw=trial/"traces"/(label+".device.json")
+                    if not raw.is_file() or not json.loads((trial/"results"/(label+".json")).read_bytes()).get("completed"):
+                        raise
+                    tools=REPO/BENCH/"harness"
+                    cmd("python3","-B",tools/"collect_current_paired_phases.py","portable",raw,trial/"profile-phases.json")
+                    scopes=subprocess.check_output(["python3","-B",tools/"summarize_current_host_scopes.py",raw],cwd=trial,env=env)
+                    write(trial/"host-scopes.json",json.loads(scopes))
                 return
             replay("custom",trial,"9")
         result={"formal":fixed(trial)} if official or name=="frozen" else check(trial)

@@ -434,7 +434,12 @@ def _native_prefill(encoded, k_pages, v_pages, metadata, scale, target, *, layer
                     assert torch.equal(k, gathered_k.contiguous())
                     _count(f"prefill_resident_k_checked_{keys}", n)
             _count(f"prefill_k_direct_resident_{keys}", n)
-    if k is None:
+    from pv_features import JOIN_SHORT
+    short_join = (JOIN_SHORT and prepare_pv_pages and keys in (8192, 16384)
+                  and k_pages.codes.stride()[1:] == v_pages.codes.stride()[1:] == (512, 128, 1))
+    if short_join:
+        k = torch.empty((4, keys, 128), dtype=torch.int8, device=q.device)
+    elif k is None:
         k = k_pages.codes.index_select(0, page_ids).reshape(keys, 4, 128).transpose(0, 1).contiguous()
     checkpoint("k_codes", q.device)
     prepared_pv = None
@@ -443,7 +448,7 @@ def _native_prefill(encoded, k_pages, v_pages, metadata, scale, target, *, layer
             from expand_paged_pv import expand_paged_pv, resident_paged_pv
 
             prepared_pv = resident_paged_pv(q.device,keys)
-            if fused_kv_pages:
+            if fused_kv_pages or short_join:
                 from expand_paged_kv import expand_paged_kv
 
                 ksteps, vsteps, values = expand_paged_kv(k_pages, v_pages, page_ids, *prepared_pv, k)

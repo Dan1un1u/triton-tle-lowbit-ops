@@ -31,11 +31,14 @@ def expand_paged_kv(kpages,vpages,page_ids,history,causal,keys):
     padded=history.size(1)
     start=padded-causal.size(1)
     tile=key_tile(ctx)
-    assert ctx in (24576,32768) and padded==ctx and start==ctx-8192 and ctx%tile==0
+    # K is dense for exact-repair consumers. Only the V planes expose
+    # 384-row rounding on the two short chunks.
+    assert ctx in (8192,16384,24576,32768)
+    assert padded==(ctx+tile-1)//tile*tile and start==(ctx-8192)//tile*tile
     assert kpages.page_scale_head_major and vpages.page_scale_head_major
     assert kpages.codes.shape[1:]==vpages.codes.shape[1:]==(128,4,128)
     assert kpages.codes.stride()[1:]==vpages.codes.stride()[1:]==(512,128,1)
-    assert keys.shape==(4,padded,128) and keys.is_contiguous() and keys.dtype==torch.int8
+    assert keys.shape==(4,ctx,128) and keys.is_contiguous() and keys.dtype==torch.int8
     ks=torch.empty((4,ctx),device=page_ids.device,dtype=torch.float32)
     vs=torch.empty_like(ks)
     v=torch.empty((4,ctx,128),device=page_ids.device,dtype=torch.bfloat16)

@@ -30,6 +30,9 @@ from late_mixed_stripes import configure_long_stripes
 from compact_live import _select_repairs_vectorized
 from compact_sparse_repair import build as build_repair
 from pv_features import GROUP_REPAIRS
+import pv_features as _policy
+JOIN_SHORT = getattr(_policy, 'JOIN_SHORT', False)
+TOKEN_LONG = getattr(_policy, 'TOKEN_LONG', False)
 from probe_history import setup, full, SYMBOL, STEM
 
 CONTEXTS = (8192, 16384, 24576, 32768)
@@ -127,7 +130,7 @@ class Segments:
             self.repair.replay()
 
 
-def candidate(frame, tensors, ids, slots, layer):
+def candidate(frame, tensors, ids, slots, layer, *, fused_short=False, token_layout=False, vector=False):
     ctx=int(frame["context"])
     short=ctx in SHORT
     shape=frame["raw_cache_shape"][0]
@@ -146,7 +149,7 @@ def candidate(frame, tensors, ids, slots, layer):
     guard=torch.empty((16,32),device="cuda",dtype=torch.int32)
     actual_check=cache._complete_kunlun_page_slots
     assert actual_check(slots,shape[0]*128)
-    pack=pack_prefill_query_vector if short else try_prefill_query_pack
+    pack=pack_prefill_query_vector if short or vector else try_prefill_query_pack
     # Graph replay uses raw addresses. None of the cached projection
     # inputs, slot indices or physical KV views can be freed after capture.
     # Retain them until the final four-context replay and bytewise audit.
@@ -170,11 +173,14 @@ def candidate(frame, tensors, ids, slots, layer):
         finally:
             cache._complete_kunlun_page_slots=actual_check
         q=enc.codes.transpose(0,1)
-        if not short:
+        if not short and not token_layout:
             q=q.contiguous()
         qs=prepare_query_scale_native(enc.scales,frame["scale"],groups=32)
         pv=resident_paged_pv(q.device,ctx)
-        if short:
+        if short and fused_short:
+            k=torch.empty((4,ctx,128),dtype=torch.int8,device=q.device)
+            ks,vs,v=expand_paged_kv(*caches,ids,*pv,k)
+        elif short:
             k=caches[0].codes.index_select(0,ids).view(ctx,4,128).transpose(0,1).contiguous()
             ks,vs,v=expand_paged_pv(*caches,ids,*pv)
         else:
@@ -255,7 +261,9 @@ def prepare(ctx,layer):
     for dtype,name in ((torch.bfloat16,"bf16"),(torch.float16,"fp16")):
         calls[name],dest,checks[name]=vendor(frame,values,table,ids,slots,dtype)
         held.append(dest)
-    custom,dest,audit,repairs,verify=candidate(frame,values,ids,slots,layer)
+    custom,dest,audit,repairs,verify=candidate(frame,values,ids,slots,layer,
+                                                    fused_short=JOIN_SHORT, token_layout=TOKEN_LONG,
+                                                    vector=TOKEN_LONG)
     held.append(dest)
     graphs={}
     for name,fn in calls.items():

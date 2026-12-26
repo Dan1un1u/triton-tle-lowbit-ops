@@ -8,7 +8,8 @@ from pathlib import Path
 from random import Random
 from p800_portable_progress import publish, token_hash
 
-KINDS=("memo", "program", "stream", "repeat", "logbook", "tables", "columns", "bilingual", "dialogue")
+KINDS=("memo", "program", "stream", "repeat", "logbook", "tables", "columns", "bilingual", "dialogue",
+       "citations", "catalog", "nested")
 
 
 def make(tokenizer,index):
@@ -67,6 +68,21 @@ def make(tokenizer,index):
             else:
                 event=(f"Operator: The prior entry was {value}. "
                        f"The team should still verify the {rng.choice(columns)}.")
+        elif kind=="citations":
+            parts=rng.sample(names,3)
+            event=(f"[{len(blocks)+1}] {parts[0]} R., {parts[1]} P., {parts[2]} C. "
+                   f"{key} station {column} simulated. No. {value}, "
+                   f"pp. {value%33}-{value%33+14} ({1950+value%75}).")
+        elif kind=="catalog":
+            if len(blocks)%29==0:
+                event=f"### {key} collection #{value}. Notes and revisions follow."
+            elif len(blocks)%29==1:
+                event="| ID | Original | Delivery information | Rate | Available |"
+            else:
+                event=f"| {value} | {key} | {rng.choice(names)} / {column} | {value%229:03d} | {'Y' if value%3 else 'N'} |"
+        elif kind=="nested":
+            event=(f'<reading id="{len(blocks)}"><site>{key}</site>'
+                   f'<{column} code="{value}">{value%47-23}</{column}></reading>')
         elif kind=="repeat":
             event="The field team recorded a Stone region forecast. A new record was entered on a Friday."
         blocks.append(event)

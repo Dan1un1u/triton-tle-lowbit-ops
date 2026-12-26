@@ -1,9 +1,13 @@
 """Opt-in K640 experiment parameters. The default preserves handoff dispatch."""
+from functools import lru_cache
 from pathlib import Path
 import re
 
 _path = Path(__file__).with_name("p800_pv_config.hpp")
 _settings = dict(re.findall(r"^#define (PV_\w+|V_GAIN) (\S+)$", _path.read_text(), re.M)) if _path.exists() else {}
+INGRESS = int(_settings.get('PV_INGRESS', '0'))
+JOIN_SHORT = bool(INGRESS & 1)
+TOKEN_LONG = bool(INGRESS & 2)
 SHORT_SCATTER = int(_settings.get("PV_SHORT_SCATTER","0")) == 1
 LONG_VECTOR = int(_settings.get("PV_GUARD", "0")) == 1
 GROUP_REPAIRS = int(_settings.get("PV_REPAIRS", "0"))
@@ -55,7 +59,24 @@ def recent_layer(name,ctx):
     return not RECENT_MASK or bool((RECENT_MASK>>layer_number(name))&1)
 
 
+@lru_cache(maxsize=32)
 def budget_matrix(index):
+    if index in (29, 30, 31):
+        # No request or layer IDs. A single two-panel window yields only
+        # ~25 us on this board and has little margin against input shifts.
+        from pv_robust import ADDITIONAL
+        def filter_words(row):
+            out=[0]*4
+            for shift in (0,12):
+                group=[(v>>shift)&4095 for v in row]
+                threshold={29:2,30:0,31:4}[index]
+                if sum(v&63 for v in group)<=threshold:
+                    continue
+                for h,word in enumerate(group):
+                    if index!=30 or (word&63)>2:
+                        out[h]|=word<<shift
+            return tuple(out)
+        return tuple(filter_words(row) for row in ADDITIONAL[26])
     if index>=25:
         from pv_robust import ADDITIONAL
         return ADDITIONAL[index]

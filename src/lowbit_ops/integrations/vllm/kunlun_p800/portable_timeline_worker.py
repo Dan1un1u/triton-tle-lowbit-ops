@@ -532,7 +532,9 @@ class PortableTimelineWorker(VocabGapMixin, TimelineMixin, ProfileAuditWorker):
         import compact_live
         from backends.kunlun_p800 import portable_runtime
         portable_runtime._PREFILL_TOKEN_Q_CONTEXTS = tuple(contexts)
-        compact_live.BANK_ANCHOR_CONTEXTS = tuple(contexts)
+        # The long kernel reads token-major queries directly. The bank-anchor
+        # writeback is the 8K and 16K variant only.
+        compact_live.BANK_ANCHOR_CONTEXTS = tuple(x for x in contexts if x in (8192, 16384))
         return 0
 
     def set_p800_v_gain_contexts(self, contexts):

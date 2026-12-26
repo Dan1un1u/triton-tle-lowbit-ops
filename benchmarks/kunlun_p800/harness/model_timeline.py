@@ -338,7 +338,8 @@ def main():
     norm_modes = dict.fromkeys(norm_schedules, (True, True))
     report["prefill_norm_residual_pipeline"] = norm_schedules
     policies = dict.fromkeys(norm_modes, (64, 192, False, 0))
-    from pv_features import PEAK_MASS
+    from pv_features import PEAK_MASS, JOIN_SHORT, TOKEN_LONG
+    token_major = active if TOKEN_LONG else (8192, 16384)
     masses=dict.fromkeys(policies, PEAK_MASS)
     arms = {name:dict(short_keys=cfg[0],history_keys=cfg[1],compensate=cfg[2],
                       vector_buckets=True, contiguous_guard=True, grouped_range=True,
@@ -348,11 +349,11 @@ def main():
                       relative_mask_contexts=(8192,16384),
                       resident_workspace_contexts=active if long_workspace[name] else (8192,16384),
                       certified_v_gain_contexts=active if long_paged_v[name] else (8192,16384),
-                      query_layout_contexts=(8192,16384),
-                      strided_repair_contexts=(8192,16384),
+                      query_layout_contexts=token_major,
+                      strided_repair_contexts=token_major,
                       direct_query_contexts=(), paired_v_contexts=(8192,16384),
                       paged_contexts=active if long_paged_v[name] else (8192,16384), normalize_contexts=active if long_io[name] else (8192,16384),
-                      vector_q_contexts=(8192,16384),
+                      vector_q_contexts=token_major,
                       event_contexts=(8192,16384), early_contexts=(8192,16384),
                       history_extra=cfg[3],warmup=[],samples=[])
             for name,cfg in policies.items()}
@@ -537,7 +538,10 @@ def main():
             assert stats.get(f"prefill_resident_workspace_{context}",0)==(48 if context in arms[name]["resident_workspace_contexts"] else 0),stats
             expected_layout=48 if context in arms[name]["query_layout_contexts"] else 0
             assert stats.get(f"prefill_token_major_q_{context}",0)==expected_layout,stats
-            assert stats.get(f"prefill_bank_anchor_{context}",0)==expected_layout,stats
+            expected_bank = expected_layout if context in (8192, 16384) else 0
+            assert stats.get(f"prefill_bank_anchor_{context}", 0) == expected_bank, stats
+            if context in (8192, 16384):
+                assert stats.get(f"prefill_fused_kv_pages_{context}", 0) == 48 * JOIN_SHORT, stats
             expected_repair=stats.get(f"prefill_compact_fallback_{context}",0) if context in arms[name]["strided_repair_contexts"] else 0
             assert stats.get(f"prefill_strided_repair_{context}",0)==expected_repair,stats
             assert stats.get(f"prefill_grouped_range_{context}",0)==48,stats
