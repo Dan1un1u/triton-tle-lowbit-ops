@@ -59,6 +59,18 @@ def positions(rows):
         seen.add(meta["source"])
 
 
+def check_dispatch(label, dispatch):
+    assert label in FORWARD[3:]
+    assert dispatch["policy"] == (24 if label.endswith("0") else 29)
+    # Pinned drain predates guard_overlap. No new recipe may omit it.
+    if label == "drain":
+        assert dispatch.get("guard_overlap", 0) == 0
+    else:
+        assert dispatch["guard_overlap"] == 1
+    assert len(dispatch["per_layer"]) == 48 and all(len(t)==4 for t in dispatch["per_layer"])
+    assert bool(any(any(t) for t in dispatch["per_layer"])) == (not label.endswith("0"))
+
+
 def compare(rows, baseline=None):
     assert len(rows) == len(ORDER)
     ref = rows[0]["fixed"]["formal"]
@@ -81,10 +93,7 @@ def compare(rows, baseline=None):
             for k in ("board", "request", "mode", "version", "k640", "pv_dispatch", "early_sha"):
                 assert m.get(k) == orig["formal"].get(k)
         if label in FORWARD[3:]:
-            dispatch = m["pv_dispatch"]
-            assert dispatch["policy"] == (24 if label.endswith("0") else 29)
-            assert bool(dispatch["guard_overlap"]) == (label != "drain")
-            assert bool(any(any(t) for t in dispatch["per_layer"])) == (not label.endswith("0"))
+            check_dispatch(label, m["pv_dispatch"])
         groups[label].append(m)
     assert all(len(v)==2 for v in groups.values())
     candidates = [m for arm in FORWARD[3:] for m in groups[arm]]
@@ -98,7 +107,8 @@ def compare(rows, baseline=None):
             assert x["page_order_sha256"] == y["page_order_sha256"]
             assert len(x["logits"]["full_logits_sha256"]) == 64
             assert x["logits"]["rows"] == y["logits"]["rows"] == 128
-            assert y["logits"]["different_logit_rows"] == [] and y["logits"]["max_relative_l2"] == 0
+            assert y["logits"] == dict(rows=128, max_relative_l2=0,
+                                       different_logit_rows=0, different_argmax_rows=[])
             assert y["routes"]["checks"] == y["routes"]["calls"] == 192
     out = {}
     for arm, pair in groups.items():

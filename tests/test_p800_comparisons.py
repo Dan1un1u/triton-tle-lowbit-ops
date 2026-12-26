@@ -211,6 +211,18 @@ class ControlRuns(unittest.TestCase):
         self.new=dict(self.old,source="run2",seconds=[[3.,1.,4.]]*9,
                       medians=dict(zip(runs.METRICS,[3.,1.,4.])))
 
+    def test_only_pinned_drain_predates_early_readback(self):
+        d = dict(policy=29, per_layer=[[1]*4 for _ in range(48)])
+        sweep.check_dispatch("drain", d)
+        sweep.check_dispatch("early-flags", dict(d, guard_overlap=1))
+        with self.assertRaises((AssertionError, KeyError)):
+            sweep.check_dispatch("early-flags", d)
+        for tag, data in [("drain", dict(d, guard_overlap=1)),
+                          ("early-flags", dict(d, guard_overlap=0)),
+                          ("early-flags0", dict(d, guard_overlap=1, policy=24))]:
+            with self.assertRaises(AssertionError):
+                sweep.check_dispatch(tag, data)
+
     def test_reversed_order_requires_distinct_nonoverlapping_processes(self):
         self.assertEqual(sweep.ORDER, sweep.ORDER[::-1])
         rows = [dict(source=f"{i:064x}", index=i, label=k, started_s=i*10, finished_s=i*10+8)
