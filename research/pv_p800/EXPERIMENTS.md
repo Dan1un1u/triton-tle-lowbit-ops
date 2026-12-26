@@ -700,7 +700,7 @@ $$
 
 以第 171 份输入为例，139 个窗口中 624 行可排成 8 组。设备图重放时原窗口重算为 24.97 ms。通用索引收集和散写版为 8.19 ms，其中散写约 5.33 ms。用原生行 DMA 和掩码准备后为 1.51 ms，其中矩阵与归一化子核约 1.23 ms，散写约 0.021 ms。分项是单独计时的活动，不相加推导墙钟。
 
-[定位](repair_signal.py) · [设备重放](sparse_probe.py) · [主机计时](repair_wall.py) · [逐层结果](evidence/targeted.json) · [策略](../../src/lowbit_ops/backends/kunlun_p800/prefill/pv_targeted.py)
+[定位](repair_signal.py) · [设备重放](sparse_probe.py) · [主机计时](repair_wall.py) · [统计](targeted_summary.py) · [逐层结果](evidence/targeted.json) · [策略](../../src/lowbit_ops/backends/kunlun_p800/prefill/pv_targeted.py)
 
 ![按行保护的收益与计时边界](figures/recovery.png)
 
