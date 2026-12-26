@@ -73,6 +73,7 @@ def policy(variant):
         227: (4, 2, 128),
         228: (4, 2, 128),
         **dict.fromkeys(range(229, 242), (4, 2, 64)),
+        **dict.fromkeys(range(242, 245), (4, 2, 128)),
     }[variant]
 
 
@@ -316,14 +317,16 @@ class Native:
         self.source = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
         self.lib = ct.CDLL(str(p))
         self.entry = self.lib.bw_pv
-        self.entry.argtypes = [ct.c_void_p] * 10 + [ct.c_int] * 3 + [ct.c_float, ct.c_void_p, ct.c_int]
+        self.entry.argtypes = (
+            [ct.c_void_p] * 10 + [ct.c_int] * 3 + [ct.c_float, ct.c_void_p, ct.c_int, ct.c_void_p]
+        )
         self.entry.restype = ct.c_int
 
     @staticmethod
     def flags(device):
         return torch.zeros((4, 4096), dtype=torch.uint8, device=device)
 
-    def launch(self, geo, ops, out, flags, tail, variant):
+    def launch(self, geo, ops, out, flags, tail, variant, cycles=None):
         n = ops[2].shape[1]
         assert out.is_contiguous() and out.shape == (8192, 32, 128)
         assert out.dtype in (torch.bfloat16, torch.float16)
@@ -335,6 +338,7 @@ class Native:
             LOG2_SCALE,
             torch.cuda.current_stream(out.device).cuda_stream,
             variant,
+            cycles.data_ptr() if cycles is not None else None,
         )
         if err:
             raise RuntimeError(f"bw_pv HIP status {err}")

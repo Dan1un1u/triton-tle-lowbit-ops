@@ -30,6 +30,7 @@ def launch():
         "action",
         choices=(
             "micro",
+            "clocks",
             "compile",
             "survey",
             "sharing",
@@ -123,6 +124,7 @@ def launch():
         "sharing": ["sharing", "custom", "/work/sharing.py"],
         "survey": ["survey", "custom", "/work/survey.py"],
         "micro": ["micro", "custom", "/work/micro.py"],
+        "clocks": ["clocks", "custom", "/work/clocks.py"],
         "op": ["op", "custom", "/work/pv_op.py"],
         "capture": ["capture", "custom", "/work/pv_capture.py"],
         "model": ["model", "custom", "/work/pv_model.py"],
@@ -139,14 +141,14 @@ def launch():
             + shlex.join([source, *a.args])
             + "\n"
         )
-    elif a.action in ("op", "model", "stage"):
-        tested = a.compiled if a.action == "op" else a.verified
+    elif a.action in ("op", "clocks", "model", "stage"):
+        tested = a.compiled if a.action in ("op", "clocks") else a.verified
         if tested is None:
             raise ValueError("Need --compiled for op or --verified for model and stage")
         run = json.loads((tested / "run.json").read_text())
         assert run["source"]["pv_wave.hip"] == sha(HERE / "pv_wave.hip")
         lib = tested.resolve() / "pv_wave.so"
-        if a.action == "op":
+        if a.action in ("op", "clocks"):
             assert sha(lib) == run["binary"]
         else:
             proof = json.loads((tested / "op.json").read_text())

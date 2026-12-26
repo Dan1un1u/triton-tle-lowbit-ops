@@ -33,7 +33,17 @@ struct Args {
     uint8_t* flags;
     int n, tail, bf;
     float scale;
+    uint32_t* cycles;
 };
+template<int Mode>
+__device__ __forceinline__ uint32_t ticks() {
+    if constexpr(Mode==0) return 0;
+    __builtin_amdgcn_sched_barrier(0);
+    if constexpr(Mode==2) asm volatile("s_waitcnt vmcnt(0) lgkmcnt(0)"::: "memory");
+    uint32_t t=uint32_t(clock64());
+    __builtin_amdgcn_sched_barrier(0);
+    return t;
+}
 
 template<class T>
 __device__ __forceinline__ T fragment(Word w) {
@@ -116,11 +126,11 @@ __device__ __forceinline__ void start_mma(CI& d,const QA& a,const KB& b,const CI
 // Modes with 0x10 and 0x20 are diagnostic bounds ONLY, never model arms.
 // 0x10 removes blockwise restoration but leaves the original P127 procedure.
 // 0x20 removes data-dependent scaling, only used with 0x10.
-template<int X,int T,bool Edge,int Flags=0,int Threads=0>
+template<int X,int T,bool Edge,int Flags=0,int Threads=0,int Measure=0>
 __device__ __forceinline__ void consume(
     const QA (&q)[X][4], const float* qs, const Word* k, const float* ks, const Word* v,
     int row, int lane, int offset, int history, float (&mass)[X], float (&acc)[X][8][4],
-    const F4* cached=nullptr,Word* scratch=nullptr) {
+    const F4* cached=nullptr,Word* scratch=nullptr,uint32_t* stamp=nullptr) {
     constexpr int Tiles=T/16;
     constexpr bool raw=(Flags&16)!=0;
     constexpr bool fixed=(Flags&32)!=0;
@@ -233,6 +243,7 @@ __device__ __forceinline__ void consume(
             }
         }
     }
+    if constexpr(Measure) stamp[2]=ticks<Measure>();
     auto to_v=[&]() {
         // All waves have consumed K. The same LDS bytes now hold V.
         if constexpr(split) {
@@ -245,6 +256,7 @@ __device__ __forceinline__ void consume(
         }
     };
     if constexpr(split&&early_v) to_v();
+    if constexpr(Measure) stamp[3]=ticks<Measure>();
     using A = typename std::conditional<Edge,PA,QA>::type;
     using B = typename std::conditional<Edge,VB,KB>::type;
     using C = typename std::conditional<Edge,CF,CI>::type;
@@ -278,11 +290,13 @@ __device__ __forceinline__ void consume(
             }
         }
     }
+    if constexpr(Measure) stamp[4]=ticks<Measure>();
     if constexpr(split) {
         if constexpr(!early_v) to_v();
         __syncthreads();
         v=scratch;
     }
+    if constexpr(Measure) stamp[5]=ticks<Measure>();
     // Accumulate T positions in INT32 and restore the P step only once.
     #pragma unroll
     for(int group_col=0;group_col<4;++group_col) {
@@ -352,7 +366,7 @@ __device__ __forceinline__ void consume(
     return;
 }
 
-template<int W,int X,int T,int Options>
+template<int W,int X,int T,int Options,int Measure=0>
 __global__ __launch_bounds__(W*64) void block127(Args a) {
     constexpr int Mode=Options&7;
     constexpr int threads=W*64, R=W*X*16, words=T*16;
@@ -410,7 +424,11 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     }
     constexpr bool directk=(Options&65536)!=0, directv=(Options&131072)!=0;
     constexpr bool split=(Options&4194304)!=0;
+    uint32_t durations[9]={};
+    uint32_t start_loop=ticks<Measure>();
     for(int it=0;it<stop-256;it+=T) {
+        uint32_t stamp[8];
+        if constexpr(Measure) stamp[0]=ticks<Measure>();
         int start=reverse?stop-T-it:256+it;
         Word* slot=storage+(dual?((it/T)&1)*stride:0);
         const int off=start*16;
@@ -454,8 +472,15 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             if constexpr(share) if(tid<T) rs=ks[start+step+tid];
             if constexpr(schedule) __builtin_amdgcn_sched_barrier(0);
         }
-        consume<X,T,false,Options&~7,threads>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off:slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot);
+        if constexpr(Measure) stamp[1]=ticks<Measure>();
+        consume<X,T,false,Options&~7,threads,Measure>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off:slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp);
+        if constexpr(Measure) stamp[6]=ticks<Measure>();
         if constexpr(!dual&&(!directk||!directv)) __syncthreads();
+        if constexpr(Measure) {
+            stamp[7]=ticks<Measure>();
+            #pragma unroll
+            for(int t=0;t<7;++t) durations[t]+=stamp[t+1]-stamp[t];
+        }
     }
     if constexpr(Options&16) {
         #pragma unroll
@@ -465,6 +490,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
                 acc[x][j/4][j%4]=float(__float_as_int(acc[x][j/4][j%4]))*0x1p-15f;
         }
     }
+    uint32_t start_edge=ticks<Measure>();
     const int limit=history+(first+R)/8;
     // Compact FP16 storage covers the protected prefix and the union of all
     // moving causal suffixes, with no full-length FP16 V materialization.
@@ -492,6 +518,17 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
         }
         consume<X,EdgeSize,true,EdgeMath>(q,qs,ek,ks+start,ev,row,lane,start,history,mass,acc);
         if constexpr(edge_lds) __syncthreads();
+    }
+    if constexpr(Measure) {
+        uint32_t end_edge=ticks<Measure>();
+        durations[7]=start_edge-start_loop;
+        durations[8]=end_edge-start_edge;
+        if(lane==0) {
+            int idx=((head*gridDim.x+blockIdx.x)*W+wave)*10;
+            #pragma unroll
+            for(int j=0;j<9;++j) a.cycles[idx+j]=durations[j];
+            a.cycles[idx+9]=(stop-256)/T;
+        }
     }
     bool bad=false;
     #pragma unroll
@@ -524,9 +561,9 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
 extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* k,const float* ks,const bwpv::Word* v,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
-                     int n,int tail,int bf,float scale,hipStream_t stream,int variant) {
+                     int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<16384||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale};
+    bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale,cycles};
     #define TILE(ID,W,X,T,M) case ID: bwpv::block127<W,X,T,M><<<dim3(65536/(W*X*16),4),W*64,T*((M&7)>=2&&(M&7)<6?260:256-((M&65536)?128:0)-((M&131072)?128:0)-((M&4194304)?128:0))*((M&7)==3||(M&7)==5?2:1),stream>>>(a);break
     #if PV_FAMILY == 0 || PV_FAMILY == 9
     constexpr int p=40902+262144,e=33554432;
@@ -664,6 +701,17 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         TILE(239,4,2,64,40897+e*5);
         TILE(240,4,2,64,40897+e*9);
         TILE(241,4,2,64,40897+262144+524288+e*3);
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 10
+        TILE(242,4,2,128,40897+4194304+8388608+16777216+262144);
+        case 243:
+            if(!cycles) return hipErrorInvalidValue;
+            bwpv::block127<4,2,128,40897+4194304+8388608+16777216+262144,1><<<dim3(512,4),256,16384,stream>>>(a);
+            break;
+        case 244:
+            if(!cycles) return hipErrorInvalidValue;
+            bwpv::block127<4,2,128,40897+4194304+8388608+16777216+262144,2><<<dim3(512,4),256,16384,stream>>>(a);
+            break;
     #endif
         default: return hipErrorInvalidValue;
     }
