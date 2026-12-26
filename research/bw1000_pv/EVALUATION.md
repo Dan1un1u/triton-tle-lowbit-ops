@@ -223,7 +223,7 @@ python3 -B "$p/triad.py" --inspect "$out99/triad/triad.json" --summary "$out99/t
 
 ### 三路轮换复核，384 题共 1,152 次自然生成
 
-[原始时延和命中证据](evidence/triad.json) · [配对差值](evidence/triad-summary.json) · [工具版本](https://github.com/Dan1un1u/triton-tle-lowbit-ops/tree/ebb3629/research/bw1000_pv)
+[原始时延和命中证据](evidence/triad.json) · [配对差值](evidence/triad-summary.json) · [工具版本](https://github.com/Dan1un1u/triton-tle-lowbit-ops/tree/ebb3629fe1d4916235a511d9524b852e7324eb09/research/bw1000_pv)
 
 六种顺序各 64 题，冻结版、1017、1099 的平均整请求分别为 4,050.82、3,419.83、3,404.13 ms。各版本每道题均与其独立运行时的 128 个输出 token 哈希一致。两版候选之间的保护记录和 token 哈希均相同。每次请求重放原 Decode 图 127 次。本组没有加载 BF16，整模相对 BF16 的加速比采用四组主测。
 

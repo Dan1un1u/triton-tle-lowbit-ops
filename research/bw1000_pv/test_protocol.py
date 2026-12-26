@@ -18,6 +18,34 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_high_error_requests_ranked_within_task(self):
+        from outcomes import split
+
+        # Equal peaks stay deterministic independent of iteration order or grade.
+        rows = [dict(shard=i // 4, index=i % 4, maximum=0.003 if i != 2 else 0.007) for i in range(8)]
+        low, high = split(rows[::-1])
+        self.assertEqual(high, [rows[7], rows[2]])
+        self.assertEqual(len(low), 6)
+        with self.assertRaises(AssertionError):
+            split(rows[1:])
+
+    def test_strict_flips_keep_field_scores_separate(self):
+        from outcomes import describe
+
+        a = dict(output_hash="a", correct=True, fields=1.0)
+        b = dict(output_hash="b", correct=False, fields=0.75)
+        c = dict(output_hash="c", correct=False)
+        out = describe(
+            [
+                dict(maximum=0.009, values=dict(frozen=a, pv=b, native=b)),
+                dict(maximum=0.003, values=dict(frozen=c, pv=c, native=c)),
+            ]
+        )
+        self.assertEqual(out["vs"]["frozen"]["lost"], 1)
+        self.assertEqual(out["vs"]["frozen"]["field_delta"], -2)
+        self.assertEqual(out["vs"]["native"]["same_128"], 2)
+        self.assertEqual(out["vs"]["native"]["field_count"], 8)
+
     def test_production_body_reuse(self):
         scope = json.loads((EVIDENCE / "scope74-isa.json").read_bytes())
         release = json.loads((EVIDENCE / "b74g-release.json").read_bytes())
