@@ -430,6 +430,11 @@ def verify(folder,full):
                 assert replayed["k640"] == ledger["sources"][arm]["k640"]
                 assert replayed["pv_dispatch"] == ledger["sources"][arm]["pv_dispatch"]
             print("Verified independent clean research replay for", arm)
+        if (folder / "serial.json").is_file():
+            from serial_sweep import compare as ordered_comparison
+            series = read(folder / "serial.json")
+            match(ordered_comparison(series["records"], official), series["comparison"])
+            print("Verified forward and reverse fixed runs in separate processes")
         check_panels(folder,ledger)
     replay=summarize_stage(ledger)
     match(read(folder/"stage.json"),replay)

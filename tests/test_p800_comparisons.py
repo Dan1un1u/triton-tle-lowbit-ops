@@ -13,6 +13,7 @@ with patch.object(sys,"path",[str(LAB),*sys.path]):
     import guard_intervals as events
     import phase_attribution as phases
     import member_rebuild as rebuilt
+    import serial_sweep as sweep
     import refit_compare
     import omission_score as omit
     import softmax_score as soft
@@ -204,6 +205,18 @@ class ControlRuns(unittest.TestCase):
                       request="q",source="run1")
         self.new=dict(self.old,source="run2",seconds=[[3.,1.,4.]]*9,
                       medians=dict(zip(runs.METRICS,[3.,1.,4.])))
+
+    def test_reversed_order_requires_distinct_nonoverlapping_processes(self):
+        self.assertEqual(sweep.ORDER, sweep.ORDER[::-1])
+        rows = [dict(source=f"{i:064x}", index=i, label=k, started_s=i*10, finished_s=i*10+8)
+                for i, k in enumerate(sweep.ORDER)]
+        sweep.positions(rows)
+        for bad in (dict(source=rows[0]["source"]), dict(index=1), dict(label="w8a8"),
+                    dict(started_s=107), dict(finished_s=110)):
+            with self.assertRaises(AssertionError):
+                sweep.positions(rows[:-1] + [dict(rows[-1], **bad)])
+        with self.assertRaises(AssertionError):
+            sweep.positions(rows[:6])
 
     def test_median_same_board_fixed_trajectory_and_new_run(self):
         runs.check_fresh(self.old,self.new,"w8a8",fixed=True)

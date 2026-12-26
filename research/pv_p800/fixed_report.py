@@ -21,7 +21,7 @@ def good_ms(item):
         assert math.isclose(item["relative"][k],clocks[k]/clocks["custom"],rel_tol=1.e-6)
 
 
-def check_record(name,d,ref):
+def check_trajectory(name,d,ref):
     """Validate one nine-run measurement in a same-card comparison."""
     m=d["formal"]
     for k in ("board","version","request","mode"):
@@ -50,18 +50,25 @@ def check_record(name,d,ref):
                     samples=phase["samples_ms"]
                     assert len(samples)==9 and all(math.isfinite(v) and v>0 for v in samples)
                     assert math.isclose(phase["ms"],median(samples),rel_tol=1.e-6)
-                assert r["pytorch"]["checked_values"]==33554432 and r["pytorch"]["l2"]<.01
-            for phase,contexts in (("four-0",("8192","16384","24576","32768")),("tail-47",("32768",))):
-                g=d[phase]
-                assert g["after_aggregate_audit"] and g["short_sha"]==m["early_sha"]
-                assert g["history"]=={key:m["k640"] for key in contexts if key in LONG}
-                assert set(g["by_context"])==set(contexts)
-                for block in (g["aggregate"],*g["by_context"].values()):
-                    good_ms(block)
-                    good_ms(block["host"])
-                for c in contexts:
-                    q=g["by_context"][c]["pytorch"]
-                    assert q["checked_values"]==33554432 and q["l2"]<.01
+                assert r["pytorch"]["checked_values"]==33554432 and 0<=r["pytorch"]["l2"]<.01
+    return m
+
+
+def check_record(name,d,ref):
+    """In addition to fixed-route diagnostics, check full physical page replays."""
+    m=check_trajectory(name,d,ref)
+    if name not in ("bf16","w8a8","frozen","aa","correct"):
+        for phase,contexts in (("four-0",("8192","16384","24576","32768")),("tail-47",("32768",))):
+            g=d[phase]
+            assert g["after_aggregate_audit"] and g["short_sha"]==m["early_sha"]
+            assert g["history"]=={key:m["k640"] for key in contexts if key in LONG}
+            assert set(g["by_context"])==set(contexts)
+            for block in (g["aggregate"],*g["by_context"].values()):
+                good_ms(block)
+                good_ms(block["host"])
+            for c in contexts:
+                q=g["by_context"][c]["pytorch"]
+                assert q["checked_values"]==33554432 and q["l2"]<.01
     return m
 
 

@@ -438,3 +438,14 @@ python3 -B "$lab/repeat_baselines.py" "$RUNS/repeats/controls_repeat.json" \
 ```
 
 观察 `summary.measurements` 的三组比值，另读 `comparison.agreement` 查看自然生成的逐题一致性。统计时不得把复用同一份候选计时得到的比值当作相互独立的重复测量。
+
+## 顺序对换的独立进程对照
+
+此试验独立于首轮所有同卡对照。先结束同一研究的并发任务，确认目标设备空闲。固定 `P800_DEVICE` 和 `P800_UUID`，其余环境与主手册相同。在一张卡上串行执行 12 次独立 prepare、固定轨迹和必要的尾块检测。每个目录只测一种方案，顺序见[第 110 节](EXPERIMENTS.md#trial-110)。只需要计时和预备的两份真实尾块，五份分页对照仍用主手册中的 boundary 单测。
+
+```bash
+python3 -B "$lab/serial_sweep.py" run "$RUNS/serial"
+python3 -B "$lab/serial_sweep.py" score "$RUNS/serial" --output "$RUNS/serial.json"
+```
+
+评分只读取每个编号目录的 `case.json`、`fixed.json` 和 `position.json`。本实验不含自然生成或下游评分。
