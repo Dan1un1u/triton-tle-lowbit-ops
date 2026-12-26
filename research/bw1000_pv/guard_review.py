@@ -21,6 +21,63 @@ def call(rec):
     assert 0 <= rec["tiles"] <= 64 * sum(rec["heads"]) and rec["waves"] >= 0
 
 
+def paired_guards():
+    """Same exported kernel with different runtime cutoffs, collected in separate counter runs."""
+    import math
+
+    import events
+    from audit_bundle import cross
+    from sensitive_check import eligible
+
+    data = get("b82-ab")
+    proof = get("b82h-receipt")["proof"]
+    arms = (1099, 1119, 1122)
+    assert data["args"]["variants"] == list(arms) and data["args"]["rounds"] == 21
+    assert data["verified"] and data["args"]["verify"]
+    assert [t["dtype"] for t in data["tests"]] == ["fp16", "bf16"]
+    report = {}
+    for t in data["tests"]:
+        times = t["time"]
+        assert (
+            times["graph_replay_verified"] and t["keys"] == 32768 and (t["layer"], t["tail"]) == (47, 256)
+        )
+        assert all(pair == [0, 0] for pair in t["cache"].values())
+        for k, samples in times["samples_us"].items():
+            assert len(samples) == 21 and all(math.isfinite(x) and x > 0 for x in samples)
+            assert statistics.median(samples) == times["median_us"][k]
+        rows = {}
+        for v in arms:
+            m = t["accuracy"][str(v)]
+            assert m["elements"] == 33554432 and m["full_matches_ready"] and m["same_l2"] < 0.01
+            assert m["rescued_waves"] == 0 and m["missing_l2"] < 0.01
+            cuts = m["shift_position"]
+            assert len(cuts) == 4 and all(c == 65536 or (24576 <= c < 32512 and c % 32 == 0) for c in cuts)
+            numerator = sum(eligible(32768, c // 128 * 128) for c in cuts)
+            den = 4 * (24576 * 8192 + 8192 * 8193 // 2)
+            values = {}
+            for metric in ("main", "pack_fit", "ready", "full"):
+                vec = times["samples_us"][f"pv{v}_{metric}"]
+                values[metric] = [z / 1e3 for z in (min(vec), statistics.median(vec), max(vec))]
+            rows[str(v)] = dict(cuts=cuts, share=numerator / den, times_ms=values)
+        report[t["dtype"]] = rows
+
+    a, b = get("b82-control-events"), get("b82h-events")
+    for obj, raw, v in ((a, "b82-control-counts", "1099"), (b, "b82h-counters", "1119")):
+        cross(events.summarize(get(raw)), obj)
+        assert set(obj["metrics"]) == {"123", v}
+        assert obj["metrics"][v]["SQ_WAVES"]["median"] == 8192
+        for k in ("binary", "stage"):
+            assert obj[k] == data[k] == proof[k]
+    assert a["symbols"]["1099"] == b["symbols"]["1119"]
+    assert a["symbols"]["123"] == b["symbols"]["123"]
+    report["delta"] = {
+        k: b["metrics"]["1119"][k]["median"] / m["median"] - 1
+        for k, m in a["metrics"]["1099"].items()
+        if m["median"] > 0
+    }
+    return report
+
+
 def pilot():
     terms = get("terms-pilot")
     owner = get("own99-receipt")

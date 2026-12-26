@@ -131,6 +131,57 @@ def tail(verified):
     return table(["第 47 层，毫秒", "厂商", "冻结", "候选", "对厂商", "对冻结"], rows)
 
 
+def all_positions(g, variant):
+    """Keep the 384 natural trajectories distinct from the smaller replay suites."""
+    assert g["prompts"] == g["output_matches"] == g["protection_matches"] == 384
+    assert not g["peer_only"] and not g["forced_tokens"] and g["decode_graphs"] == 384 * 127
+    assert g["tensors"] == 384 * 192 and g["elements"] == g["tensors"] * 8192 * 32 * 128
+    data = g["metrics"]
+    top = data["all"]
+    assert top["count"] == 73728 and not top["same_l2"]["exceed"]
+    body = []
+    for count in (8192, 16384, 24576, 32768, None):
+        tag = f"kv{count}" if count else "all"
+        row = data[tag]
+        assert row["count"] == (18432 if count else 73728)
+        use = g["visible_pv"][str(count) if count else "total"]
+        body.append(
+            [
+                f"{count // 1024}K" if count else "全部",
+                f"{row['count']:,}",
+                f"{use['integer_share']:.2%}",
+                f"{row['same_l2']['maximum']:.4%}",
+                f"{row['pv_only_l2']['p99']:.4%}",
+                f"{row['pv_only_l2']['maximum']:.4%}",
+                f"{row['algorithm_l2']['maximum']:.4%}",
+                f"{row['actual_l2']['maximum']:.4%}",
+                row["pv_only_l2"]["exceed"],
+            ]
+        )
+    a = top["pv_only_l2"]
+    shard, idx, layer, keys = a["where"]
+    return [
+        "## 正式 384 题的实际生成轨迹，覆盖四个分块和全部 48 层",
+        "另开不计时的逐层验证，逐题复核了生成哈希、保护计数与 127 次图重放。以下张量数与前述额外回放分开。整数占比按主核中因果可见的查询与键配对数加权，不计掩码外的填充，也不代表设备时间。",
+        table(
+            [
+                "总 KV",
+                "张量数",
+                "INT8 PV 占比",
+                "最大同实现",
+                "PV 的 P99",
+                "最大 PV",
+                "最大算法合计",
+                "最大实际对公式",
+                "PV ≥ 1% 的份数",
+            ],
+            body,
+        ),
+        f"同合同实现偏差达到 1% 的张量为 0 份。仅 PV 偏差达到 1% 的有 {a['exceed']} 份，涉及 {a['prompts_exceeding']} 条请求。最大 PV 偏差位于分片 {shard}、题号 {idx}、第 {layer} 层、总 KV {keys // 1024}K。索引从 0 起。共记录 {g['repair_waves']} 个紧急重算 wave。",
+        f"[逐层摘要](evidence/grid-{variant}-summary.json) · [复查同一位置](TRAJECTORY.md)",
+    ]
+
+
 def generate(root, release="b74g", level="all"):
     v = audit(root, level, release)
     parts = [
@@ -227,6 +278,9 @@ def generate(root, release="b74g", level="all"):
                 "表中各列独立取实测最大值。每个张量覆盖 33,554,432 个元素。仅 PV 固定 QK 和指数，算法合计再含临时 K 尺度和指数变化。最终对公式使用相同物理 QKV 和浮点公式。已观测最大值不构成未知输入的理论上界。",
             ]
         )
+    complete = root / f"grid-{v['variant']}-summary.json"
+    if level == "all" and complete.is_file():
+        parts.extend(all_positions(read(complete), v["variant"]))
     return "\n\n".join(parts) + "\n"
 
 

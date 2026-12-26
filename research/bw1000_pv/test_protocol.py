@@ -212,6 +212,41 @@ class Protocol(unittest.TestCase):
         self.assertIn("1.761", perf(panel))
         self.assertIn("201", score(panel).splitlines()[-1])
 
+    def test_full_grid_report_rejects_bad_gates(self):
+        from result_tables import all_positions
+
+        m = dict(maximum=0.01, p99=0.004, exceed=1, prompts_exceeding=1, where=[0, 2, 44, 24576])
+        block = dict(
+            count=18432, same_l2=dict(m, exceed=0, maximum=0.001), pv_only_l2=m, algorithm_l2=m, actual_l2=m
+        )
+        chunks = (8192, 16384, 24576, 32768)
+        summary = dict(
+            prompts=384,
+            output_matches=384,
+            protection_matches=384,
+            peer_only=False,
+            forced_tokens=0,
+            decode_graphs=384 * 127,
+            tensors=73728,
+            elements=73728 * 8192 * 32 * 128,
+            repair_waves=0,
+            metrics={"all": dict(block, count=73728), **{f"kv{k}": block for k in chunks}},
+            visible_pv={str(k): dict(integer_share=0.84) for k in (*chunks, "total")},
+        )
+        parts = all_positions(summary, 1119)
+        self.assertIn("84.00%", parts[2])
+        self.assertIn("24K", parts[3])
+        self.assertIn("1.0000%", parts[2])
+        for k, bad in [
+            ("prompts", 383),
+            ("output_matches", 382),
+            ("protection_matches", 10),
+            ("forced_tokens", 1),
+            ("peer_only", True),
+        ]:
+            with self.assertRaises(AssertionError):
+                all_positions({**summary, k: bad}, 1119)
+
     def test_pinned_release_steps(self):
         from argparse import Namespace
 

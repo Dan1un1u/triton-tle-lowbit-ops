@@ -179,6 +179,8 @@ def audit_triad():
 def guard_trials():
     import guard_review
 
+    same = guard_review.paired_guards()
+    cross(same, get("b82-ab-summary"))
     early = get("terms-pilot")
     scripts("terms", early["probe"], "0501bcedcf94ff36d889313258cb1fc5884ab4d4")
     pins = {81: "9bedada26caeb83934c44db41d8038174a850c5c", 82: "cdfb2c77232902f7a74a42a84384e2714c5cb145"}
