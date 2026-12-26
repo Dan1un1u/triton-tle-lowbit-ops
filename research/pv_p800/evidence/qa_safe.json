@@ -1,0 +1,174 @@
+{
+  "untimed": true,
+  "board": "fb87b9507d13",
+  "binary": "d7022af7b6166cb1ec7d3f99f42dd3ef1e5423756f3beead6dcc2bfd1b925d68",
+  "timed_source": "076083d971667784b9bedfe0f84b846c6be5d72c08b6d194c6e2f613c0f93e4b",
+  "source": "56b086a6ef3ea8814134fffa897ac555c7537cbbbc8c4e08ddc966c1bac858eb",
+  "results": {
+    "hotpot": {
+      "index": 0,
+      "input_hash": "10634b532487041553cc78cda1711a0efe19c943fd87f3e26deb7d4513b09a8f",
+      "same_output": true,
+      "source": "bc33136549c70f650fc009d8ec6361d6a16178f67daaf4c0b34de14519d6d059",
+      "blocks": {
+        "8192": {
+          "after": 0.0,
+          "before": 0.0,
+          "checked": 1610612736,
+          "layers": 48,
+          "max_impl": 0.0001733228394476491,
+          "max_pv": 0.0,
+          "over1": [],
+          "repaired_tiles": 103,
+          "worst_head": 0.0004743813382594766
+        },
+        "16384": {
+          "after": 0.0,
+          "before": 0.0,
+          "checked": 1610612736,
+          "layers": 48,
+          "max_impl": 0.00024221306011965347,
+          "max_pv": 0.0,
+          "over1": [],
+          "repaired_tiles": 114,
+          "worst_head": 0.0009847980887393024
+        },
+        "24576": {
+          "after": 0.06428752349796148,
+          "before": 0.06428879503267336,
+          "checked": 1610612736,
+          "layers": 48,
+          "max_impl": 0.00046998062881906956,
+          "max_pv": 0.004194759407268461,
+          "over1": [],
+          "repaired_tiles": 214,
+          "worst_head": 0.0012185204510133092
+        },
+        "32768": {
+          "after": 0.08194144723457436,
+          "before": 0.0819600662655855,
+          "checked": 1610612736,
+          "layers": 48,
+          "max_impl": 0.0004243623730817211,
+          "max_pv": 0.006449298671298446,
+          "over1": [],
+          "repaired_tiles": 277,
+          "worst_head": 0.0011950183086066547
+        }
+      },
+      "plan": "43ab82c2d6558dd8ab4511da890af388d8e1718a3cf2560b49e3b13b93d229dc",
+      "early": "b1bea47956bd56832f83ad7ac1459b622bd6271e63f8bdf2a774d8a9c6d36595",
+      "max_head_pv": 0.034887874325546894
+    },
+    "squad": {
+      "index": 1,
+      "input_hash": "552a3413c82b9e79c9bb1290ae7b9ca6293e5b5e12d37c5e080dece14fb80f0d",
+      "same_output": true,
+      "source": "6a34d6444e39dfef6541761954be48092a654a8c221d111b976412d47d00a17a",
+      "blocks": {
+        "8192": {
+          "after": 0.0,
+          "before": 0.0,
+          "checked": 1610612736,
+          "layers": 48,
+          "max_impl": 0.0001528608240900031,
+          "max_pv": 0.0,
+          "over1": [],
+          "repaired_tiles": 89,
+          "worst_head": 0.00042459363238218445
+        },
+        "16384": {
+          "after": 0.0,
+          "before": 0.0,
+          "checked": 1610612736,
+          "layers": 48,
+          "max_impl": 0.0002817706761021258,
+          "max_pv": 0.0,
+          "over1": [],
+          "repaired_tiles": 97,
+          "worst_head": 0.0007817908343837457
+        },
+        "24576": {
+          "after": 0.06428879503267336,
+          "before": 0.06428879503267336,
+          "checked": 1610612736,
+          "layers": 48,
+          "max_impl": 0.0004716032666415312,
+          "max_pv": 0.0043716234249553424,
+          "over1": [],
+          "repaired_tiles": 431,
+          "worst_head": 0.0011841633574920306
+        },
+        "32768": {
+          "after": 0.0819518920568489,
+          "before": 0.0819600662655855,
+          "checked": 1610612736,
+          "layers": 48,
+          "max_impl": 0.0005152704677085084,
+          "max_pv": 0.006162692037427189,
+          "over1": [],
+          "repaired_tiles": 514,
+          "worst_head": 0.0012523499340751606
+        }
+      },
+      "plan": "43ab82c2d6558dd8ab4511da890af388d8e1718a3cf2560b49e3b13b93d229dc",
+      "early": "b1bea47956bd56832f83ad7ac1459b622bd6271e63f8bdf2a774d8a9c6d36595",
+      "max_head_pv": 0.02964787547457543
+    },
+    "lookup": {
+      "index": 8,
+      "input_hash": "31bcc1a6680f403c37ca3b6624832ac061b7502afb3be52abef8e1ec5104bef0",
+      "same_output": false,
+      "source": "cbbb32829e348b63e6981d6109bf9a4f5b02c7de98ec2d7db9fb9e73ab7149f4",
+      "blocks": {
+        "8192": {
+          "after": 0.0,
+          "before": 0.0,
+          "checked": 1610612736,
+          "layers": 48,
+          "max_impl": 0.00034476908118123966,
+          "max_pv": 0.0,
+          "over1": [],
+          "repaired_tiles": 67,
+          "worst_head": 0.0010409483353562492
+        },
+        "16384": {
+          "after": 0.0,
+          "before": 0.0,
+          "checked": 1610612736,
+          "layers": 48,
+          "max_impl": 0.000349328751998821,
+          "max_pv": 0.0,
+          "over1": [],
+          "repaired_tiles": 95,
+          "worst_head": 0.000792040679667331
+        },
+        "24576": {
+          "after": 0.06428879503267336,
+          "before": 0.06428879503267336,
+          "checked": 1610612736,
+          "layers": 48,
+          "max_impl": 0.0005690187038397339,
+          "max_pv": 0.005259776621295237,
+          "over1": [],
+          "repaired_tiles": 315,
+          "worst_head": 0.0013355949725649676
+        },
+        "32768": {
+          "after": 0.08195915802017031,
+          "before": 0.0819600662655855,
+          "checked": 1610612736,
+          "layers": 48,
+          "max_impl": 0.0005581049924963111,
+          "max_pv": 0.005679710764032222,
+          "over1": [],
+          "repaired_tiles": 374,
+          "worst_head": 0.001323349907667798
+        }
+      },
+      "plan": "43ab82c2d6558dd8ab4511da890af388d8e1718a3cf2560b49e3b13b93d229dc",
+      "early": "b1bea47956bd56832f83ad7ac1459b622bd6271e63f8bdf2a774d8a9c6d36595",
+      "max_head_pv": 0.04431231055294483
+    }
+  }
+}

@@ -83,7 +83,7 @@ def check_impl(blocks,limit):
     return max(v["max_impl"] for v in blocks.values())
 
 
-def check_witness(folder,tag,rec,src,*,complete):
+def check_witness(folder,tag,rec,src,obs,*,complete):
     policy=src["pv_dispatch"]["policy"]
     s=read(folder/f"shadow-{tag}.json")
     assert s["binary"]==src["k640"] and s["timed_source"]==src["source"]
@@ -110,12 +110,19 @@ def check_witness(folder,tag,rec,src,*,complete):
     assert d["plan"]==next(v for k,v in rec["recipe"]["modified"].items() if k.endswith("/p800_pv_config.hpp"))
     worst=check_impl(d["totals"],.01)
     print(tag,"PyTorch max layer L2",worst,"headwise PV max",d["maximum_head_pv"])
-    if tag=="safe":
-        return
     spots=read(folder/f"qa_{tag}.json")
     assert spots["binary"]==src["k640"] and spots["timed_source"]==src["source"]
     assert spots["untimed"] and set(spots["results"])=={"squad","lookup","hotpot"}
+    witness=folder/f"head_risk_{tag}.json"
+    if witness.is_file():
+        from group_sensitivity import decoded, compute as check_heads
+        pack=read(witness)
+        assert decoded(src["pv_dispatch"])==pack["records"]["counts"]
+        match(check_heads(pack["records"],d,spots),pack["summary"])
     for name,q in spots["results"].items():
+        meta=next(r["meta"] for r in obs if r["meta"]["domain"]==name)
+        assert meta["shard"]==0 and q["input_hash"]==meta["input_hash"] and q["index"]==meta["index"]
+        assert q["plan"]==d["plan"] and q["early"]==d["early"]
         assert q["plan"]==d["plan"] and q["early"]==d["early"]
         print(tag,name,"PyTorch max layer L2",check_impl(q["blocks"],.01),"same output",q["same_output"])
 
@@ -273,7 +280,7 @@ def verify(folder,full):
         rec=official["evidence"][tag]
         check_policy(tag,rec,src)
         if tag not in ("bf16","w8a8","frozen") and not tag.endswith("0"):
-            check_witness(folder,tag,rec,src,complete=full)
+            check_witness(folder,tag,rec,src,ledger["observations"],complete=full)
     repetitions=folder/"controls_repeat.json"
     if repetitions.is_file():
         from repeat_baselines import compute, compare_natural

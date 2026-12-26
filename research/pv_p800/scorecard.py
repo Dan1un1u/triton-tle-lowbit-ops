@@ -29,7 +29,7 @@ def report(folder):
          "[结论与解释](REPORT.md) · [复跑入口](README.md) · [逐轮记录](EXPERIMENTS.md)","",
          "Qwen3-30B-A3B-Instruct-2507，单张 P800，TP 和并发均为 1。32,768 输入，128 输出，"
          "每块 8,192，物理页长 128。关闭前缀缓存和 XProfiler。vLLM 采用 `FULL_DECODE_ONLY`，"
-         "四块 Prefill 在整图外执行，Decode 每请求重放 127 次。所有下表使用同一正式板，设备指纹为 "
+         "四块 Prefill 在整图外执行，Decode 每请求重放 127 次。各配置的正式计时使用同一张板，设备指纹为 "
          f"`{fixed['board']}`。时间单位为秒，倍数以实测 BF16 的对应阶段为分子。",
          "",
          "## 固定轨迹","",
@@ -120,11 +120,49 @@ def report(folder):
                      y["over_budget"],db["identical_output_digests"]])
     table(out,["配置","144 实现","191 实现","192 份最差实现","整数覆盖","PV 合并","PV 最差","PV ≥1% 份数",
              "影子与计时输出相同 /384"],rows)
-    out.extend(["尾缀 `0` 表示零整数区间的控制。影子运行与计时运行为分离的引擎，输出摘要的相同数量反映了可重复程度。"
+    out.extend(["尾缀 `0` 表示零整数区间的控制。未计时的影子和三题全层抽检在独立开发卡进行。"
+       "按相同 K640 二进制、配置和题目输入配对，计时轨迹与精度捕获各自用独立的引擎。输出摘要相同的数量只反映两次完整生成的一致程度。"
        "影子实验中一对算法的比较始终固定同一层的实际操作数，不跨引擎直接比较两份不同生成轨迹的张量。","",
        "[固定轨迹数据](evidence/stage_fixed.json) · [自然生成数据](evidence/stage.json) · "
        "[逐题摘要](evidence/stage_ledger.json) · [全层复核](evidence/full_layers.json) · [生成脚本](scorecard.py)"])
-    return "\n".join(out)+"\n"
+    out.extend(["","## 验收边界与复核设备","",
+        "尾块按 8K 新查询、32K 总 KV 计时，取第 0 层和第 47 层较小的加速比。"
+        "设备图用事件计时，主机边界包含提交和等待。四块合计按第 0 层完整图。"
+        "首个 8K 属于无历史输入，单独列示。每项单算子目标均以同卡 FP16 计。"])
+    eligible=[k for k in arms if k not in CONTROL and not k.endswith("0")]
+    rows=[]
+    for name in eligible:
+        pack=evidence[name]
+        a=pack["four-0"]
+        b=pack["tail-47"]["by_context"]["32768"]
+        tail=[a["by_context"]["32768"],b]
+        minimum=min(v["relative"]["fp16"] for v in tail)
+        host_minimum=min(v["host"]["relative"]["fp16"] for v in tail)
+        ratio=a["aggregate"]["relative"]["fp16"]
+        first=a["by_context"]["8192"]["relative"]["fp16"]
+        natural=stage["paired"][name+"_vs_bf16"]["wall_s"]
+        fixed_speed=fixed["summary"][name]["vs_bf16"]["wall_s"]
+        rows.append([labels[name],*ratios([first,minimum,host_minimum,ratio]),
+             "是" if min(minimum,host_minimum,ratio)>=1.2 else "否",
+             "是" if min(natural["mean_ratio"],fixed_speed)>=1.5 else "否",
+             f'{natural["ci95"][0]:.3f}×'])
+    table(out,["配置","首块","尾块图","尾块主机","四块图","尾块和四块 ≥1.2×","固定与自然均 ≥1.5×","自然区间下界"],rows)
+    out.extend(["区间下界仅描述抽样不确定性。若考核包括首块独立 ≥1.2×，请另看首块一列。","",
+        "三题全层抽检从首分片各取一条，每条 192 次调用，逐元素对照 PyTorch。"
+        "实现误差比较 BF16 写回结果。单头 PV 偏差则固定复算的保护集合，取最终 BF16 舍入前的浮点结果，与影子实验的完整 BF16 输出不同。下表最后一列是三条生成的 128 位置摘要与正式轮相同的题数。"])
+    rows=[]
+    for name in eligible:
+        audit=read(folder/f"qa_{name}.json")
+        shadow=read(folder/f"shadow-{name}.json")
+        checks=list(audit["results"].values())
+        assert len(checks)==3
+        layers=[x for case in checks for x in case["blocks"].values()]
+        assert sum(x["layers"] for x in layers)==3*192
+        rows.append([labels[name],"`"+shadow["board"]+"`","`"+audit["board"]+"`",
+            f'{max(x["max_impl"] for x in layers):.5%}', f'{max(x["worst_head"] for x in layers):.5%}',
+            f'{max(case["max_head_pv"] for case in checks):.3%}',str(sum(case["same_output"] for case in checks))+"/3"])
+    table(out,["配置","影子板","三题抽检板","实现整层最大","实现单头最大","PV 算法单头最大","输出一致"],rows)
+    return "\n".join(out).rstrip()+"\n"
 
 
 if __name__=="__main__":

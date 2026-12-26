@@ -9,6 +9,7 @@ LAB=Path(__file__).resolve().parents[1]/"research"/"pv_p800"
 with patch.object(sys,"path",[str(LAB),*sys.path]):
     import repeat_baselines as runs
     import guard_summary as gs
+    import group_sensitivity as risks
     from dev_pair import check as compare_clipping
 
 
@@ -70,3 +71,18 @@ class ControlRuns(unittest.TestCase):
         data["0"]["samples_us"]["early_event"][0][3]-=6
         with self.assertRaises(AssertionError):
             gs.summarize(pair)
+
+    def test_shared_v_budget_and_free_permutations(self):
+        import numpy as np
+        counts=np.repeat([[2, 0, 1, 4]],8,axis=1)
+        unsafe=np.zeros_like(counts,dtype=bool)
+        unsafe[0,[0,6,28]]=True
+        r=risks.pool_exposure(counts,unsafe)
+        self.assertEqual(r["1"]["ideal"],8)
+        self.assertEqual(r["2"]["ideal"],12)
+        self.assertEqual(r["2"]["adjacent"],16)
+        self.assertEqual(r["8"]["ideal"],48)
+        self.assertEqual(r["32"]["ideal"],56)
+        unsafe[0,10]=True
+        with self.assertRaises(AssertionError):
+            risks.pool_exposure(counts,unsafe)

@@ -637,6 +637,67 @@ def overview(arm="drain"):
     f.save("overview")
 
 
+def head_groups():
+    import numpy as np
+    d=evidence("head_risk_targeted")
+    q=d["records"]
+    t=d["summary"]
+    fail=np.array([q["inputs"][task]["alg"] for task in ("hotpot","squad","lookup")])>=.01
+    base=np.array(q["counts"])>0
+    hits=fail.sum(0)
+    f=Figure(1200)
+    f.header("P800    /    09    /    共享尺度与风险的粒度",
+       "若把误差门槛从整层改成单头，哪些整数计算要退回浮点？",
+       "指令与数值合同均固定   /   targeted 的三条 32K 实机输入   /   P127   /   对照同层同输入的浮点 PV   /   仅离线分析")
+    f.rect(38,186,810,880,"white",19)
+    f.rect(867,186,815,880,"white",19)
+    f.tag(73,236,"A   同一层、同一查询头在几条输入上超限")
+    f.tag(903,236,"B   必须关闭的整数计算量占原计划的比例")
+    f.text(73,280,"每格一层中的一个查询头。超限指相对 L2 ≥ 1%。",21,MUTED)
+    f.text(903,280,"整组只能保留或关闭原区间。已知所有超限位置。",21,MUTED)
+    inactive="#eef2f5"
+    dots=["#bad9db","#e4ad44","#e07841","#992c42"]
+    for i,(c,msg) in enumerate(zip([inactive]+dots,["未启用","未超限","1 条","2 条","3 条"])):
+        f.legend((71,230,389,522,655)[i],328,c,msg)
+    for m in range(2):
+        y=398+329*m
+        f.text(73,y-30,("24K 历史段","32K 历史段")[m],21,INK,True)
+        f.text(806,y-30,"Transformer 层号  →",19,MUTED,anchor="rm")
+        x0=137
+        for i in range(48):
+            for h in range(32):
+                pos=48*m+i
+                f.rect(x0+14*i,y+h*8,13,7,dots[hits[pos,h]] if base[pos,h] else inactive)
+            if i%8==0 or i==47:
+                f.text(x0+i*14+6,y+273,str(i),17,MUTED,anchor="mm")
+        for h in (0,8,16,24,31):
+            f.text(119,y+8*h+4,"Q"+str(h),16,MUTED,anchor="rm")
+    f.legend(903,328,TEAL,"当前头序，连续成组")
+    f.legend(1272,328,BLUE,"允许组内任意调序")
+    x0=1081
+    for i in range(5):
+        x=x0+131*i
+        f.line(x,400,x,846)
+        f.text(x,374,f"{20*i}%",18,MUTED,anchor="mm")
+    for i,k in enumerate(("1","2","4","8","32")):
+        y=425+i*92
+        data=t["oracle"][k]
+        f.text(902,y+9,{"1":"1 个查询头","2":"2 头","4":"4 头","8":"8 头 · 共享 V","32":"全层 32 头"}[k],21,INK,True)
+        for offset,label,c in ((-14,"adjacent",TEAL),(14,"ideal",BLUE)):
+            v=data[label+"_fraction"]
+            w=v*655
+            f.rect(x0,y+offset,w,20,c,3)
+            f.text(x0+w+9,y+offset+10,f"{v:.1%}",19,c,True)
+    f.rect(900,878,744,153,"#f0f6f6",13)
+    f.text(924,914,"用一条固定轨迹提前选保护组",23,INK,True)
+    pred=t["predict"]["0.01"]["8"]
+    f.text(924,958,"按 8 头共享 V 保护，需关掉 %.1f%% 的计划整数计算，"%(100*pred["dropped"]/t["head_panels"]),21,INK)
+    f.text(924,996,"仍会漏掉 %d / %d 个在三题中超限的层头位置。"%(pred["missed"],t["unique_groups_over"]),21,INK)
+    f.text(48,1111,"A 中共 %d 个层头位置至少一次超限，只有 %d 个位置三次都超限。每个整层输出的 PV 偏差都低于 1%%。"%(t["unique_groups_over"],t["all_three"]),22,INK,True)
+    f.text(48,1157,"B 按查询头 × 640 键面板数加权，调序限于同一个 KV 头内。真实调序可能改变尺度和误差。比例只描述固定输入下的保护成本，不等于时延损失。",20,MUTED,limit=1632)
+    f.save("head_groups")
+
+
 if __name__=="__main__":
     mechanism()
     pressure()
@@ -646,3 +707,4 @@ if __name__=="__main__":
     drain()
     saturation()
     overview()
+    head_groups()
