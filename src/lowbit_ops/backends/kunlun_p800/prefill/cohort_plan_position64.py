@@ -16,6 +16,7 @@ PREFIX_SAMPLE_LANES = 3
 HISTORY_SAMPLE_KEYS = 192
 PEAK_ONLY_SAMPLE_BY_CONTEXT = {}
 DIRECT_QUERY_CONTEXTS = ()
+DIAGNOSTIC_SHORT_HEADS = ()
 DIRECT_QUERY_LAUNCHES = {}
 PEAK_MASS_MULTIPLIER=1.
 PIPELINED_CALIBRATION_CALLS = {}
@@ -259,6 +260,9 @@ def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=F
     # The unpacked calibration region already contains eight 64-query
     # heads in sequence. Only use this special case for historical K640.
     intact_heads=compact_plan and context in (24576,32768) and not direct_query and direct_heads(layer, HEAD_ROWS)
+    if context in DIAGNOSTIC_SHORT_HEADS:
+        assert context in (8192,16384) and not pair_plan and not direct_query and compact_plan and with_positions
+        intact_heads=True
     if intact_heads and not pair_plan:
         direct,back=_identity_plan(device,stream)
 

@@ -1,0 +1,91 @@
+# P800 生产 Attention 的混合 PV 研究
+
+本目录随 `research/pv-quant-p800` 提供。基于 `handoff/p800-kernels` 的 `7e43e38349001910135d9ce33f51a4cf93b82fda`，只研究 Qwen3-30B-A3B-Instruct-2507、单板 TP=1、并发 1、32,768 输入、128 输出、8,192 chunk。先看[原交接手册](../../docs/p800-owner-quickstart.md)和[实验记录](EXPERIMENTS.md)。所有命令从研究仓库根目录执行。
+
+## 1. 复现所需材料
+
+- 使用研究分支的完整 Git 历史。每个命名方案会定位到实际构建时的提交，单独在工作目录创建副本，给副本写入配置，保留实际调用符号。换配置或换物理卡都新建试验目录。不要在已有目录里重新 prepare。
+- 按交接手册在宿主机确认空闲卡，用 PCI 地址关联设备节点与 UUID。导出 `P800_DEVICE`、`P800_UUID`、`P800_MODEL_DIR`、`P800_TAIL_FIXTURES`、`P800_FLAGTREE_DIR`。每个命令使用单独的离线容器，检查设备 UUID。选卡只需在同一组比较中保持一致。
+- 从原始交接材料取得两份真实尾块输入（144、191）和基线二进制。做完整边界时还需导出 `PV_PAGES_DIR` 指向官方 BF16 未改写的五份物理页快照目录（四个上下文层 0 和尾块层 47）。做自然生成时设置 `PV_CASES` 指向独立的天垓同题数据目录。它们不包含在 Git 内。
+- 准备仓库外、有足够剩余空间的 `RUNS`。全层捕获另需预留数十 GB。勿用 Python `-O`。保留实验目录中的日志和 JSON，公开时只提交去标识汇总。
+
+```bash
+set -euo pipefail
+umask 077
+lab=research/pv_p800
+: "${RUNS:?choose a private directory outside Git}"
+mkdir -p "$RUNS"
+export P800_TIMEOUT_SECONDS=14400
+case_run() { python3 -B "$lab/replay_case.py" "$1" "$RUNS/$1" "$2" --official-repeats 9; }
+case_run safe describe
+```
+
+## 2. 先复跑，再比较
+
+```bash
+for cfg in bf16 w8a8 frozen aa; do
+    case_run "$cfg" prepare
+    case_run "$cfg" fixed
+done
+for cfg in joined0 safe; do
+    case_run "$cfg" prepare
+    case_run "$cfg" fixed
+    case_run "$cfg" boundary
+done
+python3 -B "$lab/fixed_report.py" "$RUNS/fixed-comparison.json" \
+    "bf16=$RUNS/bf16" "w8a8=$RUNS/w8a8" "frozen=$RUNS/frozen" \
+    "joined0=$RUNS/joined0" "safe=$RUNS/safe"
+```
+
+- `aa` 在冻结提交重编原 K640。先核对它与 frozen 的 SHA、输出、峰值、分母和保护标志。相同 SHA 的跨轮波动可大于 PV 的净增益。
+- `fixed` 先对研究版跑原 `tail.sh timing`，再跑无 XProfiler 的九对整模。官方两臂分别做九轮。自研内部 stock/candidate 切换专家路由，比较 Attention 时只取**不同目录** `run/device-route-verified-summary.json` 的 `medians_s.candidate`。固定输出只用于计时，不能用输出哈希证明模型质量。
+- 检查 `fixed.json`、`boundary.json`、`case.json`。每请求 192 层次 QK，24K/32K 每段 48 层 × 两次长核，各 96 次。核对单测与整模的 `long_history_sha256`、`long_history_binaries`、短核摘要和面板政策。图模式沿用 `FULL_DECODE_ONLY`，Decode 有 127 次图重放。这里没有宣称四次 Prefill 已被整图捕获。
+- `boundary` 用相同物理页、相同候选二进制和厂商 FP16 做设备图与主机边界对照。四块累计、逐块与尾块分别报告。厂商 BF16 的结果单列。表中加速比统一为对照时间 ÷ 候选时间。
+
+## 3. 独立检查自然生成、PV 算法误差和实现误差
+
+若已有私有数据目录，仅执行检查。首次创建需在 `T150_REPO` 可读指定天垓研究提交，`T150_INPUTS` 指向未改写的 `fresh1/inputs`。复制后逐项验证输入和评分脚本。
+
+```bash
+# 仅首次运行；目标必须是新目录
+# python3 -B "$lab/prepare_cases.py" "$PV_CASES" --inputs "$T150_INPUTS" --repo "$T150_REPO"
+python3 -B "$lab/prepare_cases.py" "$PV_CASES" --check
+for cfg in bf16 w8a8 frozen joined0 safe; do case_run "$cfg" natural; done
+case_run safe shadow
+case_run safe crossover
+case_run safe capture
+case_run safe stack
+```
+
+| 运行项 | 实际问题 | 工件 |
+|---|---|---|
+| natural | 384 条逐题自然生成。192 Hotpot、96 SQuAD、96 结构化检索。统一输出 128 个 token，评分截到首个 EOS。三任务等权并另报总命中数 | `natural.json`、`run/results/natural.json` |
+| shadow | 同一请求每个长段层使用其实际输入，额外执行禁用整数 PV 的路径。比较完整输出和回退决定，输出不回灌。含额外计算，不能计时 | `shadow.json` |
+| crossover | 同一进程切换同一个二进制的面板预算和零预算，平衡顺序，隔离 PV 的小幅收益。独立于九对正式复跑 | `crossover.json` |
+| capture、stack | 固定请求导出四块全部 192 层次。在 CPU 用同精度、同舍入的 PyTorch 参考逐元素核对。每层 33,554,432 个元素，分开报最大层与最大头偏差 | `run/live-tensors/`、`stack.json` |
+
+冻结自研在自然生成中存在权重尺度别名缺陷，可能出现大量回退及内存压力。务必保留其失败记录。必要时以 [join_interrupted.py](join_interrupted.py) 校验重叠样本后拼接，分开披露重启。修复前仅作历史比较。用 `joined0` 对 `safe` 更能判断 PV 本身的价值。
+
+## 4. 开发下一版
+
+| 方案 | 用途 |
+|---|---|
+| frozen / aa / correct | 冻结加载、同源码重编、修复模型加载后仍用冻结核 |
+| floating / mixed / disabled | 优化的 FP16 PV、第一轮混合、同二进制零预算 |
+| release / release0 | 提前归还分数槽的修订与对应零预算。具体队列次序看实验记录 |
+| guarded / guarded0 | 使用跨输入标定的整数区间及其零预算对照 |
+| joined / joined0 / safe | 加入 Q 布局与短段 K/V 联读。safe 进一步保护极小预算的层 |
+
+1. 从研究分支另开个人分支。改 [K640](../../src/lowbit_ops/backends/kunlun_p800/native/p800_history_640_depth3.xpu) 或 [Python 派发](../../src/lowbit_ops/backends/kunlun_p800/prefill/pv_features.py)。新增编译选项时同步 [select_plan.py](select_plan.py) 和 [replay_case.py](replay_case.py)。不要改已验证配置的定义。提交到个人分支后在干净仓库上使用下列命令。省略 `--current` 会复跑记录中的历史提交。
+2. 用独立目录做 XProfiler。不要在正式计时目录启用追踪。保留所有二进制和计数口径。计数器可能并行，局部耗时不能相加当作整核墙钟。
+3. 做真实快照上的压力对照，跑完整正确性与整模，再做自然生成。不要用单独的 P/V 预量化或预排页成绩代替实测。
+
+```bash
+for action in prepare fixed boundary natural shadow; do
+    python3 -B "$lab/replay_case.py" safe "$RUNS/my-experiment" "$action" --current
+done
+python3 -B "$lab/replay_case.py" safe "$RUNS/my-experiment" waves --current
+python3 -B "$lab/replay_case.py" safe "$RUNS/my-profile" profile --current
+```
+
+更多对照见 [逐轮研究记录](EXPERIMENTS.md) 和 [机器可核对的汇总](evidence/)。输入、模型、运行目录及设备凭据均留在私有环境。
