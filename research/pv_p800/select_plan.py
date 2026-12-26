@@ -52,8 +52,8 @@ def main():
     p.add_argument("--adaptive",action="store_true",help="Limit the integer span using the V gain of each KV head")
     p.add_argument("--fused-gain",action="store_true",help="Read original V once via a pair of reductions")
     p.add_argument("--head",action="store_true",help="Compute a scalar V gain from the first 8K prefix, per KV head")
-    p.add_argument("--policy",type=int,choices=range(5),default=0,
-                   help="Per-layer and KV head cap table. 0 off, 1/2/3 for 0.5/0.7/0.9 percent calibration limits, 4 all caps zero")
+    p.add_argument("--policy",type=int,choices=range(8),default=0,
+                   help="Per-layer and KV head cap table. 0 off, 1/2/3 for 0.5/0.7/0.9 percent calibration limits, 4 all caps zero, 5/6/7 joint 24K and 32K")
     p.add_argument("--count",type=int,default=0,help="Use at most this many K640 integer panels after --first. 0: no cap")
     args = p.parse_args()
     if args.recent_layers and not args.recent:
