@@ -141,6 +141,25 @@ __device__ __forceinline__ Duo pair_at(const Word* src, int at) {
     return pair;
 }
 
+// Control the width of one LDS transaction in experiments where K and V
+// always come from the same shared array. Do not use these on the edge path.
+template<int Path>
+__device__ __forceinline__ Duo read_pair_volatile(const Word* src, int at) {
+    using LocalVector=Vec __attribute__((address_space(3)));
+    Vec val;
+    if constexpr(Path&1024) val=*(const volatile LocalVector*)(src+at);
+    else val=*reinterpret_cast<const volatile Vec*>(src+at);
+    return Duo{{val.x,val.y},{val.z,val.w}};
+}
+template<int Path>
+__device__ __forceinline__ Word read_word_volatile(const Word* src, int at) {
+    using LocalWord=uint64_t __attribute__((address_space(3)));
+    uint64_t val;
+    if constexpr(Path&1024) val=*(const volatile LocalWord*)(src+at);
+    else val=*reinterpret_cast<const volatile uint64_t*>(src+at);
+    return Word{uint32_t(val),uint32_t(val>>32)};
+}
+
 // Research probe. Non-saturating variants are for the calibration screen only.
 // Range reduction at the nearest integer. Polynomials minimize relative error
 // for 2^x on [-0.5,0.5]. Exponent injection avoids a float-to-int conversion.
@@ -464,8 +483,20 @@ __device__ __forceinline__ void consume(
             #pragma unroll
             for(int j=0;j<parallel;++j) {
                 #pragma unroll
-                for(int d=0;d<(issue==2?2:4);++d)
-                    window[j][d]=k[((base+j)*4+d)*64+lane];
+                for(int d=0;d<(issue==2?2:4);++d) {
+                    if constexpr((Tune&1)&&(Path&(1<<29))) {
+                        if((d&1)==0) {
+                            auto p=read_pair_volatile<Path>(k,((base+j)*4+d)*64+2*lane);
+                            window[j][d]=p.a;
+                            window[j][d+1]=p.b;
+                        }
+                    } else if constexpr(Tune&1) {
+                        auto p=pair_at(k,((base+j)*4+(d&~1))*64+2*lane);
+                        window[j][d]=d&1?p.b:p.a;
+                    } else if constexpr(Path&(1<<29)) {
+                        window[j][d]=read_word_volatile<Path>(k,((base+j)*4+d)*64+lane);
+                    } else window[j][d]=k[((base+j)*4+d)*64+lane];
+                }
             }
             if constexpr(issue==3) asm volatile("s_waitcnt lgkmcnt(0)":::"memory");
             else __builtin_amdgcn_sched_barrier(0);
@@ -487,10 +518,11 @@ __device__ __forceinline__ void consume(
                 if constexpr(Tune&1048576)
                     if(pair==parallel*2) __builtin_amdgcn_sched_barrier(0);
                 Word live;
-                if constexpr(Tune&1) {
+                if(issue && (issue!=2||d<2)) live=window[j][d];
+                else if constexpr(Tune&1) {
                     auto pair=pair_at(k,(t*4+(d&~1))*64+2*lane);
                     live=d&1?pair.b:pair.a;
-                } else if(issue && (issue!=2||d<2)) live=window[j][d];
+                }
                 else live=readk?kreg[t*4+d]:k[(t*4+d)*64+lane];
                 KB b=fragment<KB>(live);
                 if constexpr(X==2&&(Tune&16)) {
@@ -719,7 +751,9 @@ __device__ __forceinline__ void consume(
                 for(int c=0;c<ncol;++c) {
                     #pragma unroll
                     for(int u=0;u<Frags;++u) {
-                        column[c][u]=pair_at(v,(u*8+(group_col+c)*2)*64+lane*2);
+                        int at=(u*8+(group_col+c)*2)*64+lane*2;
+                        if constexpr(Path&(1<<30)) column[c][u]=read_pair_volatile<Path>(v,at);
+                        else column[c][u]=pair_at(v,at);
                     }
                 }
                 __builtin_amdgcn_sched_barrier(0);
@@ -1729,6 +1763,58 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         TEST_GROUP(642,4,2,64,29663169,675430484,131072,16384);
         TEST_GROUP(643,4,2,64,29663169,675430484,268566528,16384);
     #undef TEST_GROUP
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 43
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS,OBS) case ID: bwpv::block127<4,2,128,M,OBS,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(644,40897+4194304+8388608+16777216+262144,675430482,42074112,16384,0);
+        TEST_PATH(645,40897+4194304+8388608+16777216+262144,675430482,109182976,16384,0);
+        TEST_PATH(646,40897+4194304+8388608+16777216+262144,675430483,42074112,16384,0);
+        TEST_PATH(647,40897+4194304+8388608+16777216+262144,675430483,109182976,16384,0);
+        TEST_PATH(648,40897+4194304+8388608+16777216+262144,675430485,42074112,16384,0);
+        TEST_PATH(649,40897+4194304+8388608+16777216+262144,675430485,109182976,16384,0);
+        TEST_PATH(650,40897+4194304+8388608+16777216+262144,675430481,109182976,16384,0);
+        TEST_PATH(651,40897+4194304+8388608+16777216+262144,675430485,100794368,16384,0);
+        TEST_PATH(652,40897+4194304+8388608+16777216+262144,675430483,100794368,16384,0);
+        TEST_PATH(653,40897+4194304+8388608+16777216+262144,675430483,176291840,16384,0);
+        TEST_PATH(654,40897+4194304+8388608+16777216+262144,675430483,109051904,16384,0);
+        TEST_PATH(655,40897+4194304+8388608+16777216+262144,675430485,109051904,16384,0);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 44
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS,OBS) case ID: bwpv::block127<4,2,128,M,OBS,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(656,40897+4194304+8388608+16777216+262144,675430482,109182976,16384,0);
+        TEST_PATH(657,40897+4194304+8388608+16777216+262144,675430482,646053888,16384,0);
+        TEST_PATH(658,40897+4194304+8388608+16777216+262144,675430482,1182924800,16384,0);
+        TEST_PATH(659,40897+4194304+8388608+16777216+262144,675430482,1719795712,16384,0);
+        TEST_PATH(660,40897+4194304+8388608+16777216+262144,675430480,646053888,16384,0);
+        TEST_PATH(661,40897+4194304+8388608+16777216+262144,675430480,1719795712,16384,0);
+        TEST_PATH(662,40897+4194304+8388608+16777216+262144,675430483,109182976,16384,0);
+        TEST_PATH(663,40897+4194304+8388608+16777216+262144,675430483,646053888,16384,0);
+        TEST_PATH(664,40897+4194304+8388608+16777216+262144,675430483,1182924800,16384,0);
+        TEST_PATH(665,40897+4194304+8388608+16777216+262144,675430483,1719795712,16384,0);
+        TEST_PATH(666,40897+4194304+8388608+16777216+262144,675430481,646053888,16384,0);
+        TEST_PATH(667,40897+4194304+8388608+16777216+262144,675430481,1719795712,16384,0);
+        TEST_PATH(668,40897+4194304+8388608+16777216+262144,675430485,646053888,16384,0);
+        TEST_PATH(669,40897+4194304+8388608+16777216+262144,675430485,1719795712,16384,0);
+    #undef TEST_PATH
+    #endif
+    #if PV_FAMILY == 0 || PV_FAMILY == 45
+    #define TEST_PATH(ID,M,TUNE,PATH,LDS,OBS) case ID: bwpv::block127<4,2,128,M,OBS,TUNE,PATH><<<dim3(512,4),256,LDS,stream>>>(a);break
+        TEST_PATH(670,40897+4194304+8388608+16777216+262144,675430482,109184000,16384,0);
+        TEST_PATH(671,40897+4194304+8388608+16777216+262144,675430482,646054912,16384,0);
+        TEST_PATH(672,40897+4194304+8388608+16777216+262144,675430482,1182925824,16384,0);
+        TEST_PATH(673,40897+4194304+8388608+16777216+262144,675430482,1719796736,16384,0);
+        TEST_PATH(674,40897+4194304+8388608+16777216+262144,675430480,646054912,16384,0);
+        TEST_PATH(675,40897+4194304+8388608+16777216+262144,675430480,1719796736,16384,0);
+        TEST_PATH(676,40897+4194304+8388608+16777216+262144,675430483,109184000,16384,0);
+        TEST_PATH(677,40897+4194304+8388608+16777216+262144,675430483,646054912,16384,0);
+        TEST_PATH(678,40897+4194304+8388608+16777216+262144,675430483,1182925824,16384,0);
+        TEST_PATH(679,40897+4194304+8388608+16777216+262144,675430483,1719796736,16384,0);
+        TEST_PATH(680,40897+4194304+8388608+16777216+262144,675430481,646054912,16384,0);
+        TEST_PATH(681,40897+4194304+8388608+16777216+262144,675430481,1719796736,16384,0);
+        TEST_PATH(682,40897+4194304+8388608+16777216+262144,675430485,646054912,16384,0);
+        TEST_PATH(683,40897+4194304+8388608+16777216+262144,675430485,1719796736,16384,0);
+    #undef TEST_PATH
     #endif
         default: return hipErrorInvalidValue;
     }

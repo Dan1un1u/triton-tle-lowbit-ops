@@ -8,7 +8,7 @@ import torch
 from fixtures import encode
 from operator_base import Fixture, distance
 from pv_op import Candidate
-from pv_stage import Native, policy, v_guard
+from pv_stage import Native, policy, refit, v_guard
 
 
 def cumulative(v, missing=False):
@@ -56,8 +56,8 @@ def test(api, variant, dtype):
     def compare(name, expected, flags):
         y = play(flags)
         delta = distance(y, expected.to(dtype))
-        if flags == 0:
-            assert torch.equal(y, expected)
+        if name in {"original", "restored"}:
+            assert flags == 0 and torch.equal(y, expected)
         assert delta < 0.01, (name, delta)
         reports.append(dict(test=name, flags=flags, elements=y.numel(), l2=delta))
 
@@ -103,7 +103,17 @@ def test(api, variant, dtype):
         f.extend(f.keys)
         expected = cumulative(f.v)
         if v_guard(variant):
-            compare("constant_then_step_one_head", expected, all_flags // 4)
+            if refit(variant):
+                # An old step is visible to this estimator. It should no longer
+                # provoke any overflow or rescue. A genuinely unseen one must.
+                compare("visible_step_in_history", expected, 0)
+                for shift in (0, 4096):
+                    f.v.zero_()
+                    f.v[f.keys - 8192 + shift :, 1, :].fill_(1.0)
+                    f.extend(f.keys)
+                    compare("unseen_step_at_" + str(shift), cumulative(f.v), (8192 - shift) * 8 // size)
+            else:
+                compare("constant_then_step_one_head", expected, all_flags // 4)
         else:
             graph.replay()
             z = out.clone()

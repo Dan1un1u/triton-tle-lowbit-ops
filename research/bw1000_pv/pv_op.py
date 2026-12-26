@@ -112,7 +112,7 @@ def run():
     p.add_argument("--verify", action="store_true")
     p.add_argument("--no-timing", action="store_true")
     a = p.parse_args()
-    if any(v >= 9000 for v in a.variants):
+    if any(v >= 9000 or v in (685, 686) for v in a.variants):
         raise ValueError("Diagnostics are never inference candidates")
     if a.verify and set(a.variants) & set(range(559, 569)):
         raise ValueError("Clock probes and unverified exponent variants")

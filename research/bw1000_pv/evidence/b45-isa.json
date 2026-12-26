@@ -1,0 +1,320 @@
+{
+  "assembly_sha256": "30395fdbc3d4325288ddebe9918524f470fd8ab31abed709292e6d0d0402658f",
+  "kernels": [
+    {
+      "codeLenInByte": 16688,
+      "NumSgprs": 44,
+      "NumVgprs": 165,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 1,
+      "label": "_ZN4bwpv8block127ILi4ELi2ELi64ELi1ELi0ELi0ELi0EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 80,
+        "v_mmac_f32_16x16x16_f16": 32
+      },
+      "lds_read": 17,
+      "lds_write": 4,
+      "barriers": 2,
+      "waitcnt": 227,
+      "global_load": 226,
+      "v_perm": 24,
+      "bpermute": 12,
+      "exponential": 48
+    },
+    {
+      "codeLenInByte": 18652,
+      "NumSgprs": 50,
+      "NumVgprs": 222,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 1,
+      "label": "_ZN4bwpv8block127ILi4ELi2ELi128ELi29663169ELi0ELi675430482ELi109184000EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 144,
+        "v_mmac_f32_16x16x16_f16": 32
+      },
+      "lds_read": 41,
+      "lds_write": 8,
+      "barriers": 4,
+      "waitcnt": 245,
+      "global_load": 242,
+      "v_perm": 48,
+      "bpermute": 12,
+      "exponential": 16
+    },
+    {
+      "codeLenInByte": 18820,
+      "NumSgprs": 50,
+      "NumVgprs": 222,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 1,
+      "label": "_ZN4bwpv8block127ILi4ELi2ELi128ELi29663169ELi0ELi675430482ELi646054912EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 144,
+        "v_mmac_f32_16x16x16_f16": 32
+      },
+      "lds_read": 56,
+      "lds_write": 8,
+      "barriers": 4,
+      "waitcnt": 259,
+      "global_load": 242,
+      "v_perm": 48,
+      "bpermute": 12,
+      "exponential": 16
+    },
+    {
+      "codeLenInByte": 18596,
+      "NumSgprs": 50,
+      "NumVgprs": 222,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 1,
+      "label": "_ZN4bwpv8block127ILi4ELi2ELi128ELi29663169ELi0ELi675430482ELi1182925824EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 144,
+        "v_mmac_f32_16x16x16_f16": 32
+      },
+      "lds_read": 34,
+      "lds_write": 8,
+      "barriers": 4,
+      "waitcnt": 247,
+      "global_load": 242,
+      "v_perm": 48,
+      "bpermute": 12,
+      "exponential": 16
+    },
+    {
+      "codeLenInByte": 18764,
+      "NumSgprs": 50,
+      "NumVgprs": 222,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 1,
+      "label": "_ZN4bwpv8block127ILi4ELi2ELi128ELi29663169ELi0ELi675430482ELi1719796736EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 144,
+        "v_mmac_f32_16x16x16_f16": 32
+      },
+      "lds_read": 48,
+      "lds_write": 8,
+      "barriers": 4,
+      "waitcnt": 261,
+      "global_load": 242,
+      "v_perm": 48,
+      "bpermute": 12,
+      "exponential": 16
+    },
+    {
+      "codeLenInByte": 18848,
+      "NumSgprs": 50,
+      "NumVgprs": 218,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 1,
+      "label": "_ZN4bwpv8block127ILi4ELi2ELi128ELi29663169ELi0ELi675430480ELi646054912EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 144,
+        "v_mmac_f32_16x16x16_f16": 32
+      },
+      "lds_read": 56,
+      "lds_write": 8,
+      "barriers": 4,
+      "waitcnt": 259,
+      "global_load": 242,
+      "v_perm": 48,
+      "bpermute": 12,
+      "exponential": 16
+    },
+    {
+      "codeLenInByte": 18792,
+      "NumSgprs": 50,
+      "NumVgprs": 218,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 1,
+      "label": "_ZN4bwpv8block127ILi4ELi2ELi128ELi29663169ELi0ELi675430480ELi1719796736EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 144,
+        "v_mmac_f32_16x16x16_f16": 32
+      },
+      "lds_read": 48,
+      "lds_write": 8,
+      "barriers": 4,
+      "waitcnt": 261,
+      "global_load": 242,
+      "v_perm": 48,
+      "bpermute": 12,
+      "exponential": 16
+    },
+    {
+      "codeLenInByte": 18724,
+      "NumSgprs": 50,
+      "NumVgprs": 223,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 1,
+      "label": "_ZN4bwpv8block127ILi4ELi2ELi128ELi29663169ELi0ELi675430483ELi109184000EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 144,
+        "v_mmac_f32_16x16x16_f16": 32
+      },
+      "lds_read": 44,
+      "lds_write": 8,
+      "barriers": 4,
+      "waitcnt": 233,
+      "global_load": 242,
+      "v_perm": 48,
+      "bpermute": 12,
+      "exponential": 16
+    },
+    {
+      "codeLenInByte": 18656,
+      "NumSgprs": 50,
+      "NumVgprs": 219,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 1,
+      "label": "_ZN4bwpv8block127ILi4ELi2ELi128ELi29663169ELi0ELi675430483ELi646054912EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 144,
+        "v_mmac_f32_16x16x16_f16": 32
+      },
+      "lds_read": 40,
+      "lds_write": 8,
+      "barriers": 4,
+      "waitcnt": 239,
+      "global_load": 242,
+      "v_perm": 48,
+      "bpermute": 12,
+      "exponential": 16
+    },
+    {
+      "codeLenInByte": 18668,
+      "NumSgprs": 50,
+      "NumVgprs": 223,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 1,
+      "label": "_ZN4bwpv8block127ILi4ELi2ELi128ELi29663169ELi0ELi675430483ELi1182925824EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 144,
+        "v_mmac_f32_16x16x16_f16": 32
+      },
+      "lds_read": 36,
+      "lds_write": 8,
+      "barriers": 4,
+      "waitcnt": 236,
+      "global_load": 242,
+      "v_perm": 48,
+      "bpermute": 12,
+      "exponential": 16
+    },
+    {
+      "codeLenInByte": 18600,
+      "NumSgprs": 50,
+      "NumVgprs": 219,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 1,
+      "label": "_ZN4bwpv8block127ILi4ELi2ELi128ELi29663169ELi0ELi675430483ELi1719796736EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 144,
+        "v_mmac_f32_16x16x16_f16": 32
+      },
+      "lds_read": 32,
+      "lds_write": 8,
+      "barriers": 4,
+      "waitcnt": 241,
+      "global_load": 242,
+      "v_perm": 48,
+      "bpermute": 12,
+      "exponential": 16
+    },
+    {
+      "codeLenInByte": 18684,
+      "NumSgprs": 50,
+      "NumVgprs": 215,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 1,
+      "label": "_ZN4bwpv8block127ILi4ELi2ELi128ELi29663169ELi0ELi675430481ELi646054912EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 144,
+        "v_mmac_f32_16x16x16_f16": 32
+      },
+      "lds_read": 40,
+      "lds_write": 8,
+      "barriers": 4,
+      "waitcnt": 239,
+      "global_load": 242,
+      "v_perm": 48,
+      "bpermute": 12,
+      "exponential": 16
+    },
+    {
+      "codeLenInByte": 18628,
+      "NumSgprs": 50,
+      "NumVgprs": 215,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 1,
+      "label": "_ZN4bwpv8block127ILi4ELi2ELi128ELi29663169ELi0ELi675430481ELi1719796736EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 144,
+        "v_mmac_f32_16x16x16_f16": 32
+      },
+      "lds_read": 32,
+      "lds_write": 8,
+      "barriers": 4,
+      "waitcnt": 241,
+      "global_load": 242,
+      "v_perm": 48,
+      "bpermute": 12,
+      "exponential": 16
+    },
+    {
+      "codeLenInByte": 18656,
+      "NumSgprs": 50,
+      "NumVgprs": 227,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 1,
+      "label": "_ZN4bwpv8block127ILi4ELi2ELi128ELi29663169ELi0ELi675430485ELi646054912EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 144,
+        "v_mmac_f32_16x16x16_f16": 32
+      },
+      "lds_read": 40,
+      "lds_write": 8,
+      "barriers": 4,
+      "waitcnt": 239,
+      "global_load": 242,
+      "v_perm": 48,
+      "bpermute": 12,
+      "exponential": 16
+    },
+    {
+      "codeLenInByte": 18600,
+      "NumSgprs": 50,
+      "NumVgprs": 227,
+      "ScratchSize": 0,
+      "LDSByteSize": 0,
+      "Occupancy": 1,
+      "label": "_ZN4bwpv8block127ILi4ELi2ELi128ELi29663169ELi0ELi675430485ELi1719796736EEEvNS_4ArgsE",
+      "mmac": {
+        "v_mmac_i32_16x16x32_i8": 144,
+        "v_mmac_f32_16x16x16_f16": 32
+      },
+      "lds_read": 32,
+      "lds_write": 8,
+      "barriers": 4,
+      "waitcnt": 241,
+      "global_load": 242,
+      "v_perm": 48,
+      "bpermute": 12,
+      "exponential": 16
+    }
+  ]
+}

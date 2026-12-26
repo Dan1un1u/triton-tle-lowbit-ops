@@ -73,7 +73,7 @@ def policy(variant):
         227: (4, 2, 128),
         228: (4, 2, 128),
         **dict.fromkeys(range(229, 242), (4, 2, 64)),
-        **dict.fromkeys(range(242, 644), (4, 2, 128)),
+        **dict.fromkeys(range(242, 684), (4, 2, 128)),
         **dict.fromkeys(range(479, 494), (8, 1, 128)),
         595: (4, 2, 128),
         596: (4, 2, 64),
@@ -104,13 +104,17 @@ def policy(variant):
     }[variant]
 
 
+def pair_k(variant):
+    return 676 <= variant <= 683 or 662 <= variant <= 669 or 646 <= variant <= 655
+
+
 def v_guard(variant):
-    return variant in {609, 610, 628, 629, 630, 631}
+    return 644 <= variant <= 683 or variant in {609, 610, 628, 629, 630, 631}
 
 
 def centered_fit(variant):
     """0 original, 1 centered, 2 union, 3 centered plus a 12.5% margin."""
-    if variant in (624, 626, 628, 629, 630, 631):
+    if 644 <= variant <= 683 or variant in (624, 626, 628, 629, 630, 631):
         return 2
     if variant == 627:
         return 3
@@ -118,7 +122,7 @@ def centered_fit(variant):
 
 
 def refit(variant):
-    return variant in (625, 626, 629, 631)
+    return 644 <= variant <= 683 or variant in (625, 626, 629, 631)
 
 
 def p_levels(variant):
@@ -130,7 +134,7 @@ def fp_control(variant):
 
 
 def exp_mode(variant):
-    if variant in (610, 630, 631, 632, 633, 634, 638, 639, 640):
+    if variant in (654, 655) or variant in (610, 630, 631, 632, 633, 634, 638, 639, 640):
         return 0
     if 582 <= variant < 9000:
         return 1
@@ -140,7 +144,7 @@ def exp_mode(variant):
 
 
 def k_correction(variant):
-    if 304 <= variant <= 309 or 324 <= variant <= 643 or 9000 <= variant < 9012:
+    if 304 <= variant <= 309 or 324 <= variant <= 683 or 9000 <= variant < 9012:
         return 1
     return 2 if 310 <= variant <= 315 else 0
 
@@ -354,6 +358,7 @@ def _pack_dwords(
     MAGIC: tl.constexpr,
     GUARD: tl.constexpr,
     FULL_FP: tl.constexpr,
+    PAIR_K: tl.constexpr,
     N: tl.constexpr,
     TAIL: tl.constexpr,
     PAGES: tl.constexpr,
@@ -372,7 +377,13 @@ def _pack_dwords(
     capacity = tl.load(Lengths)
     ix = tl.arange(0, 4096)
     k = tl.load(K + page * K_STRIDE + head * 8192 + block % 2 * 4096 + ix)
-    tl.store(Ko + (head * N + start) * 128 + ix, k)
+    # Interleave depth fragments in the transient buffer only. Two K operands
+    # of the same lane now form one 16-byte read, not two separated by 512B.
+    if PAIR_K:
+        dst = ix // 1024 * 1024 + (ix % 512 // 8) * 16 + (ix % 1024 // 512) * 8 + ix % 8
+    else:
+        dst = ix
+    tl.store(Ko + (head * N + start) * 128 + dst, k)
     t = start + tl.arange(0, 32)
     ks = tl.load(KS + page * KS_STRIDE + (t % 64) * 4 + head, ok & (t < capacity), -1.0)
     ks = ((ks.to(tl.int32, bitcast=True) + 2) & -4).to(tl.float32, bitcast=True)
@@ -491,6 +502,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             bool(index & 2),
             v_guard(variant),
             full_fp,
+            pair_k(variant),
             n,
             tail,
             k.codes.shape[0],
@@ -519,7 +531,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
         edge,
         ((246 <= variant <= 258 and variant % 2 == 0) or (261 <= variant <= 271 and variant % 2 == 1)),
         k_fma,
-        372 <= variant <= 379 or 396 <= variant <= 643,
+        372 <= variant <= 379 or 396 <= variant <= 683,
         n,
         tail,
         k.codes.shape[0],
