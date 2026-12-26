@@ -24,7 +24,7 @@ def read(p):
 
 
 def pack(files, grid=False, recover=False, variant=1099):
-    assert variant == 1099 or (grid and variant in range(1111, 1117))
+    assert variant == 1099 or (grid and variant in range(1111, 1125))
     parts = []
     for source in files:
         doc = read(source)

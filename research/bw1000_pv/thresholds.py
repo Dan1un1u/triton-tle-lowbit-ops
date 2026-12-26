@@ -12,7 +12,7 @@ from collections import defaultdict
 from pathlib import Path
 
 KEYS = (8192, 16384, 24576, 32768)
-ARMS = (1099, 1111, 1112, 1113, 1114, 1115, 1116)
+ARMS = (1099, *range(1111, 1125))
 
 
 def extension():
@@ -74,9 +74,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--heldout", action="store_true")
     parser.add_argument("--cases", nargs="+", required=True, metavar="SHARD:INDEX:TOTAL_KV:LAYER")
-    parser.add_argument("--arms", nargs="+", type=int, choices=ARMS, default=ARMS)
+    parser.add_argument("--arms", nargs="+", type=int, choices=ARMS)
     a = parser.parse_args()
-    assert __debug__ and a.arms[0] == 1099 and len(set(a.arms)) == len(a.arms)
+    assert __debug__
     selected = defaultdict(set)
     for case in a.cases:
         s, i, n, l = map(int, case.split(":"))
@@ -84,6 +84,8 @@ def main():
         selected[s, i].add((n, l))
     assert sum(map(len, selected.values())) == len(a.cases)
     run = json.loads(Path("run.json").read_bytes())
+    a.arms = a.arms or run["screen_arms"]
+    assert a.arms[0] == 1099 and len(set(a.arms)) == len(a.arms) and set(a.arms) <= set(run["screen_arms"])
     test = run["tested"]
     proof = test["proof"]
     assert proof["sha256"] == hashlib.sha256(Path("proof.json").read_bytes()).hexdigest()

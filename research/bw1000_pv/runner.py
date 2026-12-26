@@ -100,9 +100,12 @@ def launch():
     p.add_argument(
         "--grid-variant",
         type=int,
-        choices=(1099, *range(1111, 1117)),
+        choices=(1099, *range(1111, 1125)),
         default=1099,
         help="Explicit variant for a full, untimed live PyTorch grid only",
+    )
+    p.add_argument(
+        "--screen-family", choices=(81, 82), type=int, help="Guard sweep design for thresholds only"
     )
     p.add_argument("--probe-source", type=Path, help="Pinned clean checkout for diagnostic instrumentation")
     p.add_argument(
@@ -173,6 +176,8 @@ def launch():
         p.error("Only dual uses both --verified and --peer-verified")
     if a.grid_variant != 1099 and a.action != "grid":
         p.error("Only a live grid accepts --grid-variant")
+    if a.screen_family is not None and a.action != "thresholds":
+        p.error("--screen-family only applies to thresholds")
     source = HERE
     if bool(a.probe_source) != probe:
         p.error("Supply --probe-source only for sensitive, dual, grid, terms, thresholds or triad")
@@ -180,7 +185,9 @@ def launch():
         from reproduce import REL, pinned, recipe
 
         if a.action == "thresholds" or a.grid_variant != 1099:
-            record = json.loads((HERE / "evidence/b81-design.json").read_bytes())
+            group = a.screen_family or (82 if a.grid_variant >= 1117 else 81)
+            record = json.loads((HERE / f"evidence/b{group}-design.json").read_bytes())
+            assert record["family"] == group
             assert a.grid_variant in record["arms"]
             record["variant"] = a.grid_variant
         else:
@@ -313,6 +320,7 @@ def launch():
                                 else {}
                             ),
                             **({"grid_variant": a.grid_variant} if a.action == "grid" else {}),
+                            **({"screen_arms": record["arms"]} if a.action == "thresholds" else {}),
                             pinned=record["source"],
                         )
                         if probe

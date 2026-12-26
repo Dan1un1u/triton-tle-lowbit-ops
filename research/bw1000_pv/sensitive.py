@@ -96,7 +96,7 @@ def extension():
     class Probe(Parent):
         def install_sensitive(self, grid=False, version=1099, only=None):
             op = self._pv
-            assert version in (1099, *range(1111, 1117))
+            assert version in (1099, *range(1111, 1125))
             assert op.variant == (version if grid else VAR) and not op.active and len(op.mixed) == 192
             self._every_output = False
             self._allow_grid = grid

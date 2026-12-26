@@ -62,9 +62,10 @@ def overlap(history, grid_rows):
 
 def analyze(payload, partial=False, peer_only=False, history=None, variant=1099):
     assert payload["fields"] == list(ITEMS) and payload["parts"]
-    tag = "b80h" if variant == 1099 else "b81h"
+    family = 80 if variant == 1099 else (82 if variant >= 1117 else 81)
+    tag = f"b{family}h"
     if variant != 1099 and peer_only:
-        pin = read(ROOT / "b81-design.json")
+        pin = read(ROOT / f"b{family}-design.json")
         assert variant in pin["arms"]
     else:
         pin = read(ROOT / f"{tag}-release.json")
@@ -168,7 +169,7 @@ def main():
         action="store_true",
         help="Use 1017 input identities before the 1099 panel is available",
     )
-    p.add_argument("--variant", type=int, choices=(1099, *range(1111, 1117)), default=1099)
+    p.add_argument("--variant", type=int, choices=(1099, *range(1111, 1125)), default=1099)
     p.add_argument("--history", type=Path, help="Optional 1017 sensitive measurement file")
     p.add_argument("--summary", type=Path)
     args = p.parse_args()

@@ -45,7 +45,7 @@ def main():
     budget()
     run = json.loads(Path("run.json").read_bytes())
     variant = run.get("grid_variant", VAR)
-    assert variant in (VAR, *range(1111, 1117))
+    assert variant in (VAR, *range(1111, 1125))
     options = dict(
         json.loads((BASE / "w8a8.json").read_bytes())["options"],
         worker_cls="bw1000_decode_load_worker.Worker",
