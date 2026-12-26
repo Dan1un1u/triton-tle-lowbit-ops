@@ -48,6 +48,34 @@ class IsolatedProfile(unittest.TestCase):
         self.assertIn("--network none",script)
         self.assertIn("xprofiler",script)
 
+    def test_bootstrap_uses_device_free_container_and_checks_provenance(self):
+        for tag in ("factorial","crossover"):
+            with TemporaryDirectory() as tmp:
+                root=Path(tmp)
+                trial=root/"run"
+                (trial/"results").mkdir(parents=True)
+                src=trial/"results"/(tag+".json")
+                src.write_text("real output placeholder")
+                expected={"board":"abc","k640":"123"}
+                board="other"
+                def fake(shell,lab,action,folder,runner,source,out):
+                    self.assertEqual((shell,action,folder),("bash","cpu",trial))
+                    self.assertEqual(lab,LAB/"lab.sh")
+                    self.assertEqual(folder/source,src)
+                    self.assertEqual((folder/runner).read_bytes(),(LAB/(tag+"_score.py")).read_bytes())
+                    payload={"board":board}
+                    payload["source" if tag=="factorial" else "source_sha"]=replay_case.digest(src)
+                    payload["binary" if tag=="factorial" else "k640"]=expected["k640"]
+                    (folder/out).write_text(json.dumps(payload))
+                with self.assertRaises(AssertionError):
+                    replay_case.score_pairs(root,tag,expected,fake)
+                board="abc"
+                replay_case.score_pairs(root,tag,expected,fake)
+                self.assertFalse(list(trial.glob("cpu-score-*")))
+                self.assertEqual(json.loads((root/(tag+".json")).read_bytes())["board"],board)
+                with self.assertRaises(SystemExit):
+                    replay_case.score_pairs(root,tag,expected,fake)
+
     def test_matching_policy_switch_preserves_auxiliary_settings(self):
         for tag in ("fusion","targeted"):
             a,actual=replay_case.PLANS[tag]

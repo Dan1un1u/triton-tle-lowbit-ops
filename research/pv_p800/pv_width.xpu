@@ -1,0 +1,77 @@
+// Optimistic width screen for row-dependent matrix gains. P and V are
+// prepared once. For N<64 all fragments replay the SAME prepared N rows,
+// never charge a gather, cast, additional slot or dependent accumulator.
+// It is a service-cost control, not a correct 64-row attention kernel.
+#include "xpu/kernel/xtdk.h"
+#include <stdint.h>
+#include "anchored_p800_compact_causal_key512_p800_history_640_depth3.hpp"
+
+namespace width_screen {
+constexpr int P=0,V=128*1024,C=384*1024;
+constexpr int rows=64, stride=160, bytes=rows*stride*4;
+
+__device__ inline void stage(int src,int w,int precision,int side) {
+    lock(shuffle_engine);
+    __builtin_xpu_ds_cfg(precision,0,0);
+    __builtin_xpu_ds_cfg(w,0,1);
+    __builtin_xpu_ds_cfg(keys,0,14);
+    __builtin_xpu_ds_cfg(w,0,13);
+    if(side==2) __builtin_xpu2_shuffle_coa(reinterpret_cast<void*>(0),reinterpret_cast<void*>(src),keys,2);
+    else __builtin_xpu2_shuffle_coa(reinterpret_cast<void*>(0),reinterpret_cast<void*>(src),keys,1);
+    unlock(shuffle_engine);
+    __builtin_xpu_xfence();
+}
+}
+
+extern "C" __global__ void pv_width(_global_ptr_ const uint16_t* prob,
+        _global_ptr_ const signed char* codes,_global_ptr_ const uint16_t* values,
+        _global_ptr_ const signed char* val8,_global_ptr_ float* result,
+        _global_ptr_ unsigned long long* clocks,int height,int arm,int count) {
+    using namespace width_screen;
+    const int bank_idx=cluster_id();
+    if(core_id() || height<=0 || height>64 || (64%height) || count<2) return;
+    const int chunks=64/height;
+    const int is_fp=arm==0;
+    __builtin_xpu_uni_sram_cfg(1,1);
+    __builtin_xpu_xsignal_mode_cfg(1);
+    __builtin_xpu_csr_set_sync_group(-1);
+    if(is_fp) {
+        dma_rect(load_engine,P,reinterpret_cast<uint64_t>(prob+bank_idx*keys*64),128,keys,1);
+        dma_rect(load_engine,V,reinterpret_cast<uint64_t>(values+bank_idx*keys*stride),stride*2,keys,1);
+    } else {
+        dma_rect(load_engine,P,reinterpret_cast<uint64_t>(codes+bank_idx*keys*64),64,keys,4);
+        dma_rect(load_engine,V,reinterpret_cast<uint64_t>(val8+bank_idx*keys*stride),stride,keys,4);
+    }
+    __builtin_xpu_xfence();
+    stage(P,64,is_fp?3:0,2);
+    stage(V,stride,is_fp?3:0,1);
+    auto* zero=reinterpret_cast<void*>(0);
+    const auto begin=get_clock64();
+    for(int turn=0;turn<count;++turn) {
+        lock(matrix_engine);
+        __builtin_xpu_mm_cfg_int(height,keys,129,0);
+        __builtin_xpu_mm_cfg_int(is_fp ? keys/32 : keys/64,1,stride,2);
+        if (arm==1) __builtin_xpu_mm_cfg(0,0.5f,0,1);
+        for(int frag=0;frag<chunks;++frag) {
+            const int bank=(turn*chunks+frag)&1;
+            auto* out=reinterpret_cast<void*>(C+bank*bytes);
+            if (is_fp) {
+                __builtin_xpu_mm(out,zero,zero,5);
+            } else {
+                if(arm==2) __builtin_xpu_mm_cfg(0,bank ? 0.25f : 0.5f,0,1);
+                __builtin_xpu_mm(out,zero,zero,12);
+            }
+        }
+        if (!is_fp) __builtin_xpu_mm_cfg(0,0.f,0,1);
+        unlock(matrix_engine);
+        __builtin_xpu_xfence();
+    }
+    const unsigned long long clocks_out=get_clock64()-begin;
+    for(int h=0;h<2;++h) {
+        dma_rect(store_engine,reinterpret_cast<uint64_t>(result+(bank_idx*2+h)*64*stride),
+                 C+h*bytes,128,stride*2,0);
+    }
+    __builtin_xpu_xfence();
+    LM2GM(&clocks_out,clocks+bank_idx,sizeof(clocks_out));
+    mfence_lm();
+}

@@ -12,6 +12,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 from evidence import FROZEN, STEM, SHORT, fixed, natural, ident
 from check_proof import check
@@ -97,6 +98,33 @@ def unique_record(root,case,revision,flags):
     assert not set(actual)-{str(NATIVE/f) for f in ("p800_pv_config.hpp",STEM+".xpu",SHORT+".xpu")}
     return dict(case=case,commit=rev,board=ident(os.environ["P800_UUID"]),
                 options=flags,modified=actual)
+
+
+def score_pairs(root,action,formal,cmd):
+    """Use NumPy in the pinned offline image, with no XPU attached.
+
+    Performance runs and statistical summaries are separate. The raw record
+    remains reusable when a host without NumPy performed an earlier run.
+    """
+    assert action in ("crossover","factorial")
+    trial=root/"run"
+    result=trial/"results"/(action+".json")
+    dest=root/(action+".json")
+    if not result.is_file() or dest.exists():
+        raise SystemExit(f"Expected raw record {result} and unused summary path {dest}")
+    with TemporaryDirectory(prefix="cpu-score-",dir=trial) as temp:
+        code=Path(temp)
+        for module in ("evidence","crossover_score","factorial_score"):
+            shutil.copyfile(HERE/(module+".py"),code/(module+".py"))
+        cmd("bash",HERE/"lab.sh","cpu",trial,code.name+"/"+action+"_score.py",
+            "results/"+result.name,code.name+"/report.json")
+        data=(code/"report.json").read_bytes()
+        report=json.loads(data)
+        assert report["board"]==formal["board"]
+        assert report.get("binary",report.get("k640"))==formal["k640"]
+        assert report.get("source",report.get("source_sha"))==digest(result)
+        with dest.open("xb") as out:
+            out.write(data)
 
 
 def run(root,name,action,revision,flags,official_repeats):
@@ -195,6 +223,9 @@ def run(root,name,action,revision,flags,official_repeats):
         assert digest(binary)==formal["k640"]
         if "early_sha" in formal:
             assert digest(trial/(SHORT+".xpubin"))==formal["early_sha"]
+    if action in ("factorial-score","crossover-score"):
+        score_pairs(root,action.split("-")[0],formal,cmd)
+        return
     if action in ("boundary","all") and not basic and name!="correct":
         if not env.get("PV_PAGES_DIR"):
             raise SystemExit("PV_PAGES_DIR must contain the five unmodified page snapshots")
@@ -222,12 +253,12 @@ def run(root,name,action,revision,flags,official_repeats):
         if action=="factorial":
             assert "--merge-repairs" in flags and "--policy 29 " in flags
             cmd("bash",HERE/"natural.sh",trial,arm,"factorial","0,1,2,3,4,5","16",PV_CROSSOVER="2")
-            cmd(sys.executable,"-B",HERE/"factorial_score.py",trial/"results/factorial.json",root/"factorial.json")
+            score_pairs(root,action,formal,cmd)
             return
         if action=="crossover":
             assert name in ("guarded", "joined", "safe", "fusion","targeted")
             cmd("bash",HERE/"natural.sh",trial,arm,"crossover","0,1,2,3,4,5","16",PV_CROSSOVER="1")
-            cmd(sys.executable,"-B",HERE/"crossover_score.py",trial/"results/crossover.json",root/"crossover.json")
+            score_pairs(root,action,formal,cmd)
             return
         if action=="shadow":
             assert name in ("amortized","mixed","window","window5","paired") or "--policy " in (flags or "")
@@ -261,7 +292,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("name",choices=PLANS)
     p.add_argument("root",type=Path)
-    p.add_argument("action",choices=("describe","prepare","fixed","boundary","natural","capture","stack","shadow","crossover","factorial","waves","profile","spot","all"))
+    p.add_argument("action",choices=("describe","prepare","fixed","boundary","natural","capture","stack","shadow","crossover","factorial","crossover-score","factorial-score","waves","profile","spot","all"))
     p.add_argument("--current",action="store_true",help="Substitute this checkout's committed research HEAD for a candidate. No uncommitted files.")
     p.add_argument("--official-repeats",type=int,choices=(5,9),default=9)
     a=p.parse_args()
@@ -277,7 +308,7 @@ def main():
         return
     if not __debug__ or os.getenv("PYTHONOPTIMIZE"):
         raise SystemExit("Assertions required")
-    if a.action in {"waves","profile","boundary","capture","stack","shadow","factorial","crossover"} and flags is None:
+    if a.action in {"waves","profile","boundary","capture","stack","shadow","factorial","crossover","crossover-score","factorial-score"} and flags is None:
         raise SystemExit("Use a candidate configuration for this action")
     for var in ("P800_DEVICE","P800_UUID","P800_MODEL_DIR","P800_TAIL_FIXTURES","P800_FLAGTREE_DIR"):
         if not os.environ.get(var):
