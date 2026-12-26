@@ -15,22 +15,11 @@ import cohort_plan_position64 as calibration
 import compact_full as full
 from check_mixed_stripes_k512 import _task_order, SYMBOL, NATIVE
 
-torch.set_num_threads(6)
+from probe_history import setup
+from pv_features import recent_layer
+
+setup()
 layer = int(sys.argv[1])
-calibration.USE_VISIBLE_PREFIX = True
-calibration.USE_VECTOR_BUCKETS = True
-calibration.PREFIX_SAMPLE_KEYS = 64
-calibration.HISTORY_SAMPLE_KEYS = 192
-calibration.PEAK_ONLY_SAMPLE_BY_CONTEXT = {16384: 64}
-calibration.PEAK_MASS_MULTIPLIER = 4.
-full.USE_DENSE_DENOMINATOR = True
-full.USE_CONTIGUOUS_GUARD = True
-full.SHORT_LONG_FIRST = True
-full.LONG_EXP_PRESET = True
-full.LONG_TAIL_COST_ORDER = True
-full.PV_NORMALIZE_CONTEXTS = (24576, 32768)
-full.LONG_KEY_TILE_CONTEXTS = frozenset((24576, 32768))
-full.COMPACT_PREFILL_K_SCALE = True
 frame = torch.load(Path("/input") / f"tail-layer-{layer}.pt", map_location="cpu", weights_only=True)
 q, k, v, qs, ks = (frame[key].cuda() for key in ("q", "k", "v", "qs", "ks"))
 context = k.shape[1]
@@ -56,7 +45,7 @@ for name, items in (("paired", order[order < 0]), ("single", order[order >= 0]))
         return wave
     full._native_kernel = wrapped
     try:
-        runner = full.build_compact(q, k, v, qs, ks, out, guard, SYMBOL,layer=layer%48)
+        runner = full.build_compact(q, k, v, qs, ks, out, guard, SYMBOL,certified_v_gain=True,layer=layer%48,refine_peak=recent_layer(layer%48,context))
     finally:
         full._native_kernel = raw_loader
     ready, matrix, *_ = runner.stages

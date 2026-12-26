@@ -10,6 +10,7 @@ from pathlib import Path
 import torch
 from probe_history import setup, full, SYMBOL, NATIVE, STEM, SdnnKernel, _mixed_launch, measure
 from check_mixed_stripes_k512 import _task_order
+from pv_features import recent_layer
 
 STAGES = {
     "dmao_p": ("ew_wait","code_slot_wait","encode_p","first_v_wait"),
@@ -68,7 +69,7 @@ def run(layer,inputs):
     dump={}
     full._native_kernel=loader
     try:
-        execute=full.build_compact(q,k,v,qs,ks,out,guard,SYMBOL,layer=layer%48)
+        execute=full.build_compact(q,k,v,qs,ks,out,guard,SYMBOL,certified_v_gain=True,layer=layer%48,refine_peak=recent_layer(layer%48,ctx))
     finally:
         full._native_kernel=old
     ready,matrix,*_=execute.stages

@@ -48,7 +48,12 @@ namespace single {''',1)
     for index in ['task','~task']:
         src=replace(src,'value_factor, '+index+');',
                     'value_factor, '+index+',counters+wave_index*96);',1)
-    for func in ["issue_score","stream_codes","stage_p","stage_v"]:
+    functions=["issue_score","stream_codes","stage_p","stage_v"]
+    burst="inline void pv_burst(" in pipeline
+    if burst:
+        assert "#define PV_PAIRED_SHUFFLE 0" in (path/"p800_pv_config.hpp").read_text()
+        functions.append("pv_burst")
+    for func in functions:
         src=replace(src,"inline void "+func+"(","inline void "+func+"(ClockCount* ticks,")
         src,n=re.subn(r"(\n +)"+func+r"\(",r"\g<1>"+func+"(ticks,",src)
         assert n==2,func
@@ -83,6 +88,10 @@ namespace single {''',1)
     src=block(src,"inline void stage_p(","inline void pv_step(",[
         (0,r"wait\(code_ready\);"),(1,r"wait\(p_space\);"),
         (2,r"shuffle_compact\([^;]+;"),(3,r"pack_byte\([^;]+;")])
+    if burst:
+        src=block(src,"inline void pv_burst(","inline void paired_shuffle(",[
+            (0,r"wait\(p_ready\);",2),(1,r"wait\(v_ready\);"),
+            (2,r"lock\(matrix_engine\);.*?__builtin_xpu_xfence\(\);")])
     src=block(src,"if (role == 1) {","} else if (role == 2)",[
         (0,r"wait\(k_space\);"),(1,r"wait\(factor_load_space\);"),
         (2,r"dma_rect\(load_engine,k_input,[^;]+;"),
