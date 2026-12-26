@@ -10,6 +10,7 @@ with patch.object(sys,"path",[str(LAB),*sys.path]):
     import repeat_baselines as runs
     import guard_summary as gs
     import guard_toggle_score as guard_switch
+    import guard_intervals as events
     import refit_compare
     import omission_score as omit
     import prefix_balance as prefix
@@ -19,6 +20,27 @@ with patch.object(sys,"path",[str(LAB),*sys.path]):
     from layout_report import compute as layout_audit
     import group_sensitivity as risks
     from dev_pair import check as compare_clipping
+
+
+class GuardIntervals(unittest.TestCase):
+    def test_intersect_same_normalization_only(self):
+        timeline=[dict(block=i//48+1,layer=i%48,normal=[0.,250.],
+                       COMPACT_COMPUTE_SUBMIT=[-9000.,-8050.],
+                       RANGE_FLAGS_READ=[-8000.,8.],REPAIR_PLAN=[32.,87.])
+                  for i in range(192)]
+        x=events.statistics(timeline)
+        self.assertAlmostEqual(x["all"]["RANGE_FLAGS_READ"]["overlap_ms"],192*8.e-3)
+        self.assertEqual(x["P3"]["plan_fully_during_norm"],48)
+        self.assertEqual(x["P4"]["norm_remaining_at_plan_end_us"],163.)
+        for row in timeline:
+            row["RANGE_FLAGS_READ"][1]=290.
+            row["REPAIR_PLAN"]=[320.,390.]
+        stats=events.statistics(timeline)["all"]
+        self.assertEqual(stats["RANGE_FLAGS_READ"]["overlap_ms"],48.)
+        self.assertEqual(stats["REPAIR_PLAN"]["overlap_ms"],0.)
+        timeline[51]["REPAIR_PLAN"][0]=288.
+        with self.assertRaises(AssertionError):
+            events.statistics(timeline)
 
 
 class ScheduleAndRecoveryControls(unittest.TestCase):
@@ -57,6 +79,12 @@ class ScheduleAndRecoveryControls(unittest.TestCase):
 
 
 class OmissionControls(unittest.TestCase):
+    def test_best_blend_allows_signed_weight_but_cannot_rotate(self):
+        # (1,2) + x*((1,3)-(1,2)) has minimum (1,0) at x=-2.
+        g=np.array([[[5.,7.],[7.,10.]],[[1.,1.],[1.,1.]]])
+        q=omit.best_blend(g,np.ones(2),0,1)
+        self.assertEqual(q,dict(pooled=1.,maximum=1.,failures=2,common=-2.))
+
     def test_pool_by_output_energy_and_count_violations_per_layer(self):
         n=len(omit.METHODS)
         g=[[0.]*n for _ in range(n)]

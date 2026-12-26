@@ -276,6 +276,11 @@ def check_panels(folder, ledger):
         from crossover_score import stamp
         traces=read(path)
         verify_guard(traces)
+        detail=folder/"guard_intervals.json"
+        if detail.is_file():
+            from guard_intervals import audit as check_alignment
+            measured=read(detail)
+            match(check_alignment(measured["arms"],traces),measured["summary"])
         assert traces["drain"]["binary"]==sym["stream"]
         assert traces["drain"]["table"]==stamp(ledger["sources"]["safe"]["pv_dispatch"]["per_layer"])
     path=folder/"guard_joint.json"

@@ -308,6 +308,13 @@ python3 -B "$H/guard_profile.py" "$RUNS/flag-pair.json" "$RUNS/trace-drain" "$RU
 
 `FLAG_EARLY_ISSUE` 位于 `COMPACT_COMPUTE_SUBMIT` 内，前者不能再加到后者上。同步版的 `RANGE_FLAGS_READ` 包含复制和等待。提前版在同一条流上，主机等待的是标志复制结束时记录的事件。范围未被记录设备活动覆盖的部分仍可能包含调度和采样遗漏。必须配合前述无追踪、按题交错的比较。
 
+还可以从上述两份原始追踪里抽取每层的 `normalize_scatter`，以该设备事件的起点为零，与同层的标志回传等待、CPU 重算决策分别求交。程序需读两份完整设备 JSON，不需要设备权限。输入所用方案与上面的 `guard_profile.py` 保持一致。仅保留相对时间与摘要，拒绝时钟警告、测量缺失或阶段关联不明的结果。
+
+```bash
+python3 -B "$H/guard_intervals.py" "$RUNS/trace-drain" "$RUNS/trace-early-flags" \
+    "$RUNS/flag-pair.json" "$RUNS/guard-intervals.json"
+```
+
 ## 关闭整数区间与直接丢掉计算的区别
 
 零配额关闭整数编码后，所有面板仍做浮点 PV。删掉面板则既不累加分子，也不累加分母。先在新的 `drain` 目录做未计时的 `spot`，用其 3 条实机输入的逐层记录作交叉校验。采集完成后，误差对照只运行 CPU，重算 288 份 24K 和 32K 长段。保留所有物理行、保护和真实输入。下列最后一条命令需要 NumPy。

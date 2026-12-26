@@ -12,6 +12,27 @@ from qa_summary import TASKS, validate
 METHODS=["integer","omit","centroid","mass_only","mass_with_centroid"]
 
 
+def best_blend(gram,energy,left,right):
+    """Oracle lower bound within the affine line spanned by two outputs.
+
+    Grant each complete layer-instance, including each prompt, its *own*
+    scalar. Neither per-row variation nor more general reconstructions are
+    covered by this bound. Input is an error Gram matrix, not output data.
+    """
+    a=gram[:,left,left]
+    dot=a-gram[:,left,right]
+    span=a+gram[:,right,right]-2*gram[:,left,right]
+    coeff=np.divide(dot,span,out=np.zeros_like(a),where=span>0.)
+    best=a-2*dot*coeff+span*(coeff**2)
+    scale=1.e-10*energy
+    assert np.all(best>=-scale) and np.all(best<=np.minimum(a,gram[:,right,right])+scale)
+    loss=np.maximum(0.,best)
+    return dict(pooled=float(np.sqrt(loss.sum()/energy.sum())),
+                maximum=float(np.sqrt(np.max(loss/energy))),
+                failures=int((loss>=.0001*energy).sum()),
+                common=float(dot.sum()/span.sum()) if span.sum()>0. else 0.)
+
+
 def aggregate(rows):
     assert rows
     norm=np.array([r["reference"] for r in rows],dtype=float)
@@ -37,7 +58,16 @@ def aggregate(rows):
             active+=1
         else:
             assert np.max(np.abs(g[i]))==0.
-    return dict(layers=len(rows),active=active,methods=public,
+    small={}
+    mass=np.array([r["lost"]/(32*8192) for r in rows])
+    populated=np.array([r["pairs"]>0 for r in rows])
+    for threshold in (.001,.003,.005,.01):
+        selected=populated & (mass<=threshold)
+        small[str(threshold)]=dict(layers=int(selected.sum()),
+            failures=int((selected & (g[:,1,1]>=.0001*norm)).sum()))
+    return dict(layers=len(rows),active=active,methods=public,small_mass=small,
+                oracle_drop_center=best_blend(g,norm,1,2),
+                oracle_integer_center=best_blend(g,norm,0,4),
                 invalid_if_omitted=sum(r["invalid"] for r in rows),
                 removed_mass=sum(r["lost"] for r in rows)/(len(rows)*32*8192))
 

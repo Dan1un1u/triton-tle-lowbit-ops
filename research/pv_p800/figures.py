@@ -838,28 +838,35 @@ def readback():
     f=Figure(1152)
     f.header("P800    /    12    /    保护标志与主机调度",
        "提前回传每层 2 KiB 风险标志，整请求平均省 %.2f ms"%metrics[2]["mean"],
-       "32K 输入  ·  128 输出  ·  8K 分块    /    同一引擎   同一长核   同一批题    /    每题两种顺序各四次    /    本图不使用 XProfiler 计时")
+       "32K 输入  ·  128 输出  ·  8K 分块    /    同一引擎   同一长核   同一批题    /    每题每种调度各四次    /    时间轴为各端点相对值的中位数，截去此前等待")
     f.rect(40,190,1640,366,"white",19)
-    f.tag(74,239,"A    主机需要等到哪一步")
-    f.text(1638,238,"依赖关系示意，宽度不表示时长",21,MUTED,anchor="rm")
-    for j in range(2):
-        y=304+133*j
-        f.text(75,y,("常规","提前")[j],24,INK,True)
-        f.text(199,y,"设备流",20,MUTED)
-        f.text(199,y+50,"CPU",20,MUTED)
-        for x,w,c,label in [(296,242,INK,"标志就绪"),
-                            (546+200*(1-j),188,BLUE,"复制 2 KiB"),
-                            (546+196*j,192,TEAL,"归一化")]:
-            f.rect(x,y-21,w,42,c,6)
-            f.text(x+w/2,y,label,21,"white",True,"mm")
-        mark=734+200*(1-j)
-        f.line(mark,y+23,mark,y+43,BLUE,3)
-        f.rect(296,y+30,mark-299,39,PALE,5)
-        f.text((mark+296)/2,y+50,"等候风险标志",20,MUTED,anchor="mm")
-        f.rect(mark,y+30,288,39,"#e2f4ee",5)
-        f.text(mark+144,y+50,"计算保护与重算计划",19,TEAL,True,"mm")
-        f.text(1268,y+12,("主机等两步完成","先等回传事件")[j],23,INK,True)
-        f.text(1268,y+50,("归一化在复制之前","归一化已提交，可与主机并行")[j],19,MUTED,limit=355)
+    from statistics import median
+    track=evidence("guard_intervals")
+    f.text(1638,238,"A 用 XProfiler，两版各 192 次  /  B、C 关闭 XProfiler",21,MUTED,anchor="rm")
+    f.text(74,238,"A    每层归一化开始后，主机何时决策",29,INK,True)
+    loc=lambda us:360+us*2.35
+    for v in range(0,401,100):
+        xx=loc(v)
+        f.line(xx,298,xx,535,LINE)
+        f.text(xx,282,f"{v} µs",17,MUTED,anchor="mm")
+    for j,arm in enumerate(("drain","early-flags")):
+        y=331+j*125
+        items=track["arms"][arm]["rows"]
+        r=track["summary"][arm]["all"]
+        cutoff=median(z["RANGE_FLAGS_READ"][1] for z in items)
+        start,stop=[median(z["REPAIR_PLAN"][k] for z in items) for k in (0,1)]
+        f.text(76,y+24,("常规","提前")[j],24,INK,True)
+        f.text(190,y,"P800",20,MUTED)
+        f.text(190,y+48,"CPU",20,MUTED)
+        f.rect(loc(0),y-20,loc(r["median_us"])-loc(0),40,TEAL,5)
+        f.text(loc(r["median_us"]/2),y,"输出归一化    %.1f µs"%r["median_us"],20,"white",True,"mm")
+        f.rect(258,y+28,loc(cutoff)-258,40,BLUE,5)
+        f.text((loc(cutoff)+258)/2,y+48,"等标志",18,"white",True,"mm")
+        f.rect(loc(start),y+28,loc(stop)-loc(start),40,ORANGE,5)
+        f.text(loc((start+stop)/2),y+48,"重算决策",18,"white",True,"mm")
+        f.line(loc(r["median_us"]),y+21,loc(r["median_us"]),y+74,TEAL,2)
+        f.text(1358,y,"%d / 192 次决策"%(r["plan_fully_during_norm"]),23,INK,True)
+        f.text(1358,y+42,"完全位于归一化内",20,MUTED)
     f.rect(40,582,984,448,"white",19)
     f.tag(74,630,"B    每道题的平均净省时间")
     f.text(988,631,"单位 ms，正值表示更快",19,MUTED,anchor="rm")
@@ -906,6 +913,60 @@ def readback():
     f.save("readback")
 
 
+def omission():
+    data=evidence("omission")
+    rows=[r for sample in data["domains"].values() for r in sample["records"] if r["pairs"]]
+    summary=data["summary"]["all"]
+    counts=summary["methods"]
+    small=summary["small_mass"]["0.01"]
+    assert len(rows)==summary["active"]==207
+    assert small["layers"]==191 and small["failures"]==62
+    f=Figure(1152)
+    f.header("P800    /    13    /    整数面板的反事实检验",
+             "所选区域平均占注意力权重的 %.3f%%，直接删除有 %d 份整层输出超限"%(
+                  100*summary["removed_mass"],counts["omit"]["failures"]),
+             "三条任务输入   /   24K 和 32K 各 48 层   /   288 份完整输出   /   同一批 QK 分数和保护计划   /   PyTorch 离线复算，无时延结论")
+    for j,(label,c) in enumerate((("A    删除所选面板，再归一化",ORANGE),("B    保留这些面板，采用 P127",TEAL))):
+        x=40+828*j
+        f.rect(x,189,812,538,"white",19)
+        f.tag(x+32,231,label)
+        f.text(x+34,276,"每个点是一份用到整数区间的层输出，纵轴是相对浮点 PV 的 L2。",18,MUTED,limit=735)
+        lo=x+95
+        l,r,t,b=lo,x+770,316,635
+        for v in range(6):
+            y=b-(b-t)*v/5
+            f.line(l,y,r,y,ORANGE if v==1 else LINE,2 if v==1 else 1)
+            f.text(l-10,y,"%d%%"%v,17,MUTED,anchor="rm")
+        for v in (0,.5,1,1.5,2):
+            xx=l+(r-l)*v/2
+            f.line(xx,t,xx,b,MUTED if v==1 else LINE)
+            f.text(xx,b+21,"%g%%"%v,17,MUTED,anchor="mm")
+        f.text((l+r)/2,b+58,"所选区间的权重占比，按行取均值",20,MUTED,anchor="mm")
+        for row in rows:
+            xr=100*row["lost"]/(32*8192)
+            yr=100*(row["gram"][1-j][1-j]/row["reference"])**.5
+            assert 0<=xr<=2 and 0<=yr<=5
+            f.point(round(l+(r-l)*xr/2),round(b-(b-t)*yr/5),c,4)
+        f.text(r-10,t+20,("62 份权重 ≤1% 且误差 ≥1%","最坏层 %.3f%%"%(counts["integer"]["maximum"]*100))[j],
+             21,c,True,"rm",limit=410)
+    f.rect(40,748,1640,283,"white",19)
+    f.tag(72,788,"C    同一份输入，改变待压缩区间的计算方式")
+    labels=("P127 同码归一化","删掉区间","按面板均值估计","只恢复原分母","恢复分母并补偿均值")
+    for j,(method,label) in enumerate(zip(data["basis"],labels)):
+        v=counts[method]
+        c=TEAL if j==0 else ORANGE if j in (1,2) else BLUE
+        x=205+j*323
+        if j:
+            f.line(x-160,831,x-160,1004)
+        f.text(x,851,label,21,INK,True,"mm")
+        f.text(x,904,"%d / 288 超限"%v["failures"],27,c,True,"mm")
+        f.text(x,950,"合并  %.3f%%"%(100*v["pooled"]),20,MUTED,anchor="mm")
+        f.text(x,983,"最坏  %.3f%%"%(100*v["maximum"]),20,MUTED,anchor="mm")
+    f.text(49,1070,"207 份包含整数区间。其余 81 份在五种方法下完全相同。两幅图坐标范围相同，1% 水平线为整层误差目标。",21,MUTED,limit=1620)
+    f.text(49,1113,"横轴取该区间的浮点权重之和除以整行权重之和，再按所有查询行求均值。均值与分母方案假定可以免费获得相应统计量。",21,MUTED,limit=1620)
+    f.save("omission")
+
+
 if __name__=="__main__":
     mechanism()
     pressure()
@@ -919,3 +980,4 @@ if __name__=="__main__":
     clipping_link()
     windows()
     readback()
+    omission()

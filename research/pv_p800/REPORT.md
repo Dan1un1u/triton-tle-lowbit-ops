@@ -14,9 +14,11 @@
 
 每次要读的标志只有 2 KiB。原流程让主机先等整个输出的归一化，再等标志回传。把回传放到归一化之前，记录事件，提交归一化，主机只等这个事件就可以决定哪些位置需要重算。同一份 K640 的 96 题交错对照共 768 次生成，平均整请求省 45.91 ms，95% 区间为 42.81–49.66 ms。每道题四次开、四次关，96 题的平均时延都缩短。收益来自提前满足决策所需的依赖，不能按 2 KiB 的传输带宽折算。
 
+XProfiler 记录到，192 次设备归一化依旧共用约 47.1 ms。等标志的主机范围与归一化的重叠从 47.09 ms 缩短到 1.68 ms。主机生成修复计划从每次都在归一化结束后开始，变成 192 次都在归一化期间开始并结束。可见标志回传的时机决定了主机何时能开始后续工作。
+
 ![提前回传的执行顺序与逐题对照](figures/readback.png)
 
-[回传实现](../../src/lowbit_ops/backends/kunlun_p800/prefill/compact_live.py) · [同一引擎 768 次结果](evidence/guard_toggle.json)
+[回传实现](../../src/lowbit_ops/backends/kunlun_p800/prefill/compact_live.py) · [同一引擎 768 次结果](evidence/guard_toggle.json) · [XProfiler 分块统计](evidence/guard_profile.json) · [逐层时间轴](evidence/guard_intervals.json)
 
 ### 分批写回的整模对照
 
@@ -158,6 +160,16 @@ K640 按 QK → EW → P 编码 → PV 建立依赖，多个面板并行推进�
 ![尺度粒度造成的精度和矩阵发射代价](figures/granularity.png)
 
 [跨架构标定](evidence/abc.json) · [从写页前重新计算静态 KV](evidence/inlet.json) · [定标与舍入](evidence/frontier.json) · [可选区间上界](evidence/oracle.json)
+
+### 低权重区域仍值得计算
+
+在三条完整自然请求的 288 份长段输出上，整数区间占 7.46% 的有效点对，按行平均只占 0.364% 的归一化注意力权重。若把这些区域删去再归一化，就有 78 份整层输出相对原浮点 PV 偏差达到或超过 1%。这些区域保留整数 PV 时没有一份超限。只补回真实分母仍有 4 份超限。
+
+对每一行，设删去的概率为 $\alpha$，这部分 V 的概率加权均值为 $v_s$。删去再归一化引入的误差向量恰为 $\alpha(y-v_s)/(1-\alpha)$。因此删减决策需要同时估计概率和 V 的方向。只看概率占比无法给出相对误差上界。
+
+![直接删除面板与采用整数 PV 的偏差](figures/omission.png)
+
+[离线消融和假设](pv_omission.py) · [每层误差](evidence/omission.json) · [五种方案的统计](omission_score.py)
 
 ### 为什么需要同时报告单头和整层误差
 
