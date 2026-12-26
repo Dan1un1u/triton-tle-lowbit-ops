@@ -1,0 +1,128 @@
+"""Audit guard comparisons and distinguish the timed and instrumented requests."""
+
+import argparse
+import hashlib
+import json
+import statistics
+from pathlib import Path
+
+E = Path(__file__).resolve().parent / "evidence"
+KEYS = (8192, 16384, 24576, 32768)
+CHECKS = {(0, 20, 32768, 0), (2, 24, 16384, 25), (2, 24, 24576, 25), (2, 24, 32768, 25), (3, 57, 8192, 33)}
+
+
+def get(name):
+    return json.loads((E / f"{name}.json").read_bytes())
+
+
+def call(rec):
+    assert rec["calls"] == 192 and rec["graphs"] == 127 and rec["forced"] == 0
+    assert len(rec["heads"]) == 4 and all(0 <= x <= 192 for x in rec["heads"])
+    assert 0 <= rec["tiles"] <= 64 * sum(rec["heads"]) and rec["waves"] >= 0
+
+
+def verify(family):
+    assert family in (81, 82)
+    tag = f"b{family}"
+    design = get(tag + "-design")
+    screen = get(tag + "-screen")
+    run = get(tag + "-thresholds")
+    arms = design["arms"]
+    assert run["complete"] and run["arms"] == screen["args"]["variants"] == arms
+    assert run["binary"] == screen["binary"] == design["binary"] and run["source"] == design["source"]
+    assert run["op"] == hashlib.sha256((E / f"{tag}-screen.json").read_bytes()).hexdigest()
+    assert run["stage"] == screen["stage"] and run["graph"] == "FULL_DECODE_ONLY"
+    assert run["capture"] == [48] * 3 and run["sampling"] == [0, 0, 128, True]
+    assert run["image"] == get("b80h-receipt")["image"]
+    original = get("natural-1099-pairs")
+    assert run["case_set"] == original["receipts"][0]["cases"]
+    # This diagnostic follows the independent owner replay. The two speed
+    # panels ran separately. Use their scores only to verify the trajectory.
+    assert run["board"] == int(get("own99-receipt")["pci"][5:7], 16)
+    panel = {(p["meta"]["shard"], p["meta"]["index"]): p for p in original["rows"]}
+    paths = {p["meta"]["input_hash"] for p in original["rows"]}
+    assert len(paths) == len(panel) == 384
+    assert len(screen["tests"]) == 8 and screen["verified"] and screen["args"]["verify"]
+    tests = {(t["dtype"], t["keys"]): t for t in screen["tests"]}
+    assert set(tests) == {(k, n) for n in KEYS for k in ["fp16", "bf16"]}
+    for t in tests.values():
+        assert t["layer"] == 47 and t["time"]["graph_replay_verified"]
+        for v in arms:
+            q = t["accuracy"][str(v)]
+            assert q["elements"] == 33554432 and q["same_l2"] < 0.01 and q["full_matches_ready"]
+
+    slots = {}
+    assert len(run["timed"]) == 6
+    for i, item in enumerate(run["timed"]):
+        prompt = item["prompt"]
+        assert prompt in ("base", "squad96", "lookup277")
+        slots.setdefault(prompt, [])
+        rows = item["results"]
+        assert [r["variant"] for r in rows] == (arms[::-1] if i % 2 else arms)
+        for r in rows:
+            call(r)
+            assert r["input_hash"] == rows[0]["input_hash"] and r["input_hash"] not in paths
+            assert all(0 < r[k] < r["wall_s"] for k in ("prefill_s", "decode_s"))
+            assert "checked" not in r
+        slots[prompt].append({r["variant"]: r for r in rows})
+    assert len(slots) == 3 and len({x[0][1099]["input_hash"] for x in slots.values()}) == 3
+    for x in slots.values():
+        assert len(x) == 2
+        for v in arms:
+            assert all(
+                x[0][v][k] == x[1][v][k] for k in ("heads", "tiles", "waves", "input_hash", "output_hash")
+            )
+
+    audited = {v: {} for v in arms}
+    for item in run["diagnostics"]:
+        key = (item["shard"], item["index"])
+        evidence = panel[key]
+        assert [r["variant"] for r in item["results"]] == arms
+        for r in item["results"]:
+            call(r)
+            v = r["variant"]
+            assert (
+                "prefill_s" not in r
+                and "wall_s" not in r
+                and r["input_hash"] == evidence["meta"]["input_hash"]
+            )
+            if v == 1099:
+                assert r["output_hash"] == evidence["values"]["pv"]["output_hash"]
+            for m in r["checked"]:
+                pos = key + (m["keys"], m["layer"])
+                assert pos not in audited[v] and m["elements"] == 33554432 and m["same_l2"] < 0.01
+                audited[v][pos] = m
+    assert all(set(a) == CHECKS for a in audited.values())
+
+    result = {}
+    for v in arms:
+        m = audited[v]
+        full = tests["fp16", 32768]["time"]["median_us"]
+        p = m[2, 24, 24576, 25]
+        result[str(v)] = dict(
+            full_ms=full[f"pv{v}_full"] / 1.0e3,
+            speedup=full["vendor_full"] / full[f"pv{v}_full"],
+            prefill_extra_ms=1000
+            * statistics.mean(
+                x[v]["prefill_s"] - x[1099]["prefill_s"] for seq in slots.values() for x in seq
+            ),
+            elapsed_extra_ms=1000
+            * statistics.mean(x[v]["wall_s"] - x[1099]["wall_s"] for seq in slots.values() for x in seq),
+            late_heads=sum(sum(seq[0][v]["heads"][1:]) for seq in slots.values()),
+            early_heads=sum(seq[0][v]["heads"][0] for seq in slots.values()),
+            tail_l2=m[0, 20, 32768, 0]["pv_only_l2"],
+            early_l2=m[3, 57, 8192, 33]["pv_only_l2"],
+            late_l2=p["pv_only_l2"],
+            late_cuts=p["cuts"],
+            worst_observed_pv=max(q["pv_only_l2"] for q in m.values()),
+            worst_implementation=max(q["same_l2"] for q in m.values()),
+        )
+    return result
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("family", type=int, choices=(81, 82))
+    if not __debug__:
+        raise RuntimeError("Enable assertions")
+    print(json.dumps(verify(p.parse_args().family), indent=2, allow_nan=False))
