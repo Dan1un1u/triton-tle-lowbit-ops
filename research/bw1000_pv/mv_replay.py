@@ -86,7 +86,11 @@ def main():
                    help="Prepack each selected Gate layout outside graph, verify inverse")
     p.add_argument("--modes",type=int,nargs="+",default=[1,2,4,5])
     p.add_argument("--fused",type=int,nargs="*",default=[11,12,14])
+    p.add_argument("--rank-gate",action="store_true")
     args=p.parse_args()
+    if args.rank_gate:
+        from rank_gate_replay import run
+        return run(read,reference,CASES,args)
     torch.set_num_threads(4)
     feed=json.loads((CASES/"inputs.json").read_bytes())
     kernel,sha=load()

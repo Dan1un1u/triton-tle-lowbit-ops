@@ -165,14 +165,13 @@ __global__ __launch_bounds__(Waves*64) void wave_mv(Work a) {
 // Compare ordinary 64-lane columns with interleaved adjacent columns.
 // In the latter, the lane bit for the column is not a reduction dimension.
 template<int PN,int PK,int Columns>
-__global__ __launch_bounds__(128) void panel_wave_mv(Work a) {
+__device__ __forceinline__ void panel_columns(Work a, int expert) {
     constexpr int vectors=PK/16, lanes=64/Columns, outputs=Columns==1?2:1;
     constexpr int stride=Columns*outputs;
     static_assert(Columns*vectors<=64 && PN%stride==0);
     static_assert(1536%PN==0 && 2048%PK==0 && (vectors&(vectors-1))==0);
     const int lane=threadIdx.x%64;
     const int task=blockIdx.y;
-    const int expert=a.wide?int(((const int64_t*)a.ids)[task]):((const int*)a.ids)[task];
     const int sub=(lane/vectors)%Columns;
     const int l=lane/(Columns*vectors)*vectors+lane%vectors;
     const int first=(int(blockIdx.x)*2+threadIdx.x/64)*stride+sub;
@@ -208,6 +207,13 @@ __global__ __launch_bounds__(128) void panel_wave_mv(Work a) {
             a.y[task*1536+col]=cast_out(z,a.dtype);
         }
     }
+}
+
+template<int PN,int PK,int Columns>
+__global__ __launch_bounds__(128) void panel_wave_mv(Work a) {
+    const int task=blockIdx.y;
+    const int expert=a.wide?int(((const int64_t*)a.ids)[task]):((const int*)a.ids)[task];
+    panel_columns<PN,PK,Columns>(a,expert);
 }
 
 template<int N,int K>
@@ -296,3 +302,87 @@ extern "C" int verify_round(const uint16_t* x,const float* s,int8_t* out,int n,i
     round_test<<<n/256,256,0,stream>>>(x,s,out,width);
     return hipGetLastError();
 }
+
+#ifdef BW_ROUTE_DIAG
+namespace {
+// Decode only. Values are finite BF16 logits. Collapse signed zero and
+// break ties by smaller expert id, matching route_device._rank8.
+__device__ __forceinline__ unsigned router_key(unsigned bits, int id) {
+    if(!(bits&0x7fff)) bits=0;
+    unsigned rank=bits^((bits&0x8000)?0xffff:0x8000);
+    return (rank<<7)|(127-id);
+}
+
+template<int Lanes>
+__device__ __forceinline__ unsigned best_key(unsigned k) {
+    #pragma unroll
+    for (int b=Lanes/2;b;b>>=1)
+        k=max(k,__shfl_xor(k,b,Lanes));
+    return k;
+}
+
+template<int Lanes,bool Fixed>
+__global__ __launch_bounds__(128) void rank_wave_mv(Work a, const uint16_t* logits, int* ids, float* prob) {
+    const int route=blockIdx.y,l=threadIdx.x%Lanes;
+    constexpr int count=128/Lanes;
+    unsigned k[count];
+    #pragma unroll
+    for (int j=0;j<count;++j) {
+        int at=l+j*Lanes;
+        k[j]=router_key(logits[at],at);
+    }
+    int selected=-1;
+    unsigned out=0;
+    const bool emit=blockIdx.x==0 && route==7 && threadIdx.x<64;
+    // Only the producer of rank 7 needs all 8 ordered keys. Other
+    // waves may stop after their own rank. No grid-wide dependencies.
+    #pragma unroll
+    for (int n=0;n<8;++n) {
+        unsigned best=0;
+        #pragma unroll
+        for (int j=0;j<count;++j) best=max(best,k[j]);
+        best=best_key<Lanes>(best);
+        if (l==n) out=best;
+        if (n==route) {
+            selected=127-(best&127);
+            if constexpr(!Fixed) break;
+        }
+        #pragma unroll
+        for (int j=0;j<count;++j) if(k[j]==best) k[j]=0;
+    }
+    if (emit) {
+        unsigned rank=l<8 ? out>>7:0x8000;
+        unsigned raw=rank^((rank&0x8000)?0x8000:0xffff);
+        float v=__builtin_bit_cast(float,raw<<16);
+        float peak=__shfl(v,0,8);
+        float x=__expf(v-peak);
+        float mass=x;
+        #pragma unroll
+        for (int b=4;b>0;b>>=1) mass+=__shfl_xor(mass,b,8);
+        if (threadIdx.x<8) {
+            ids[l]=127-(out&127);
+            prob[l]=x/mass;
+        }
+    }
+    // Neither ranks nor probabilities are read back until the next kernel.
+    panel_columns<16,64,2>(a,selected);
+}
+}
+
+extern "C" int decode_rank_gate(const void* x,const void* w,const float* xs,const float* ws,
+                                const uint16_t* logits,int* ids,float* prob,uint16_t* y,
+                                int rows,int fp16,int mode,hipStream_t stream) {
+    if ((rows!=1 && rows!=8)||!ids||!logits||!prob) return hipErrorInvalidValue;
+    Work a{x,(const U4*)w,xs,ws,nullptr,y,rows==1?0:1,fp16,false};
+    switch(mode) {
+#define RANK_TEST(ID, W, F) case ID: rank_wave_mv<W,F><<<dim3(384,8),128,0,stream>>>(a,logits,ids,prob);break
+        RANK_TEST(1,64,false);
+        RANK_TEST(2,32,false);
+        RANK_TEST(3,16,false);
+        RANK_TEST(4,64,true);
+#undef RANK_TEST
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+}
+#endif
