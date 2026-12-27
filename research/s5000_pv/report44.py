@@ -12,7 +12,7 @@ ARM = {
     "bf16": "官方 BF16", "frozen": "冻结 W8A8",
     "previous": "R30 三层保护", "matched": "FP16 双缓冲",
     "double": "FP8 双缓冲", "candidate": "R44 FP8 三缓冲",
-    "r44": "R44 固定步长例外", "budget": "R51 前缀标定",
+    "r44": "R44 分层步长", "budget": "R51 前缀标定",
 }
 TIME = ("prefill","decode","wall")
 SCORE = {"hotpot_EM":"HotpotQA EM", "hotpot_token_F1":"HotpotQA F1",

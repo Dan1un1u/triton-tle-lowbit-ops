@@ -151,5 +151,20 @@ class RejectFaultyEvidence(unittest.TestCase):
             audit(DATA / "replica44-op.json", [self.base,self.frozen], DATA / "ir44d.json")
 
 
+class ProtectionBudget(unittest.TestCase):
+    def test_exact_fixed_budget(self):
+        from risk81 import exact_control
+        def sample(frozen, candidate):
+            return {"scores":{"frozen":frozen,"candidate":candidate}}
+        groups=[[sample(1,0),sample(1,1)], [sample(1,0),sample(0,1)]]
+        # Four equally probable draws. Hit counts are 2,1,1,0.
+        # Net changes are 2,0,1,-1.
+        r=exact_control(groups,1)
+        self.assertEqual(r["hits"],{"mean":1.,"central95":[0,2]})
+        self.assertEqual(r["net"],{"mean":.5,"central95":[-1,2]})
+        self.assertEqual(exact_control(groups,2)["net"],{"mean":1.,"central95":[1,1]})
+        self.assertEqual(exact_control(groups,0)["net"],{"mean":0.,"central95":[0,0]})
+
+
 if __name__=="__main__":
     unittest.main()

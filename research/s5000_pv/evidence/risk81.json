@@ -1,0 +1,105 @@
+{
+  "gpu": "4",
+  "group_size": 32,
+  "take_per_group": 8,
+  "all": {
+    "n": 192,
+    "lost": 23,
+    "gained": 12,
+    "net_if_frozen": 11,
+    "net_if_matched": 5,
+    "field_net_if_frozen": 4,
+    "same_frozen_tokens": 187
+  },
+  "any_above": {
+    "n": 0,
+    "lost": 0,
+    "gained": 0,
+    "net_if_frozen": 0,
+    "net_if_matched": 0,
+    "field_net_if_frozen": 0,
+    "same_frozen_tokens": 0
+  },
+  "random": {
+    "hits": {
+      "mean": 5.75,
+      "central95": [
+        2,
+        10
+      ]
+    },
+    "net": {
+      "mean": 2.75,
+      "central95": [
+        -2,
+        8
+      ]
+    }
+  },
+  "maximum": {
+    "top": {
+      "n": 48,
+      "lost": 6,
+      "gained": 5,
+      "net_if_frozen": 1,
+      "net_if_matched": -4,
+      "field_net_if_frozen": -3,
+      "same_frozen_tokens": 48
+    },
+    "primary": {
+      "n": 24,
+      "lost": 3,
+      "gained": 4,
+      "net_if_frozen": -1,
+      "net_if_matched": -2,
+      "field_net_if_frozen": -3,
+      "same_frozen_tokens": 24
+    },
+    "extra": {
+      "n": 24,
+      "lost": 3,
+      "gained": 1,
+      "net_if_frozen": 2,
+      "net_if_matched": -2,
+      "field_net_if_frozen": 0,
+      "same_frozen_tokens": 24
+    },
+    "range_percent": [
+      0.835056865557862,
+      0.923496250957361
+    ]
+  },
+  "pooled": {
+    "top": {
+      "n": 48,
+      "lost": 5,
+      "gained": 2,
+      "net_if_frozen": 3,
+      "net_if_matched": 4,
+      "field_net_if_frozen": 2,
+      "same_frozen_tokens": 48
+    },
+    "primary": {
+      "n": 24,
+      "lost": 2,
+      "gained": 2,
+      "net_if_frozen": 0,
+      "net_if_matched": 2,
+      "field_net_if_frozen": 0,
+      "same_frozen_tokens": 24
+    },
+    "extra": {
+      "n": 24,
+      "lost": 3,
+      "gained": 0,
+      "net_if_frozen": 3,
+      "net_if_matched": 2,
+      "field_net_if_frozen": 2,
+      "same_frozen_tokens": 24
+    },
+    "range_percent": [
+      0.3314887836179867,
+      0.36007648542226744
+    ]
+  }
+}

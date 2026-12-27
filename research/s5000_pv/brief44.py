@@ -14,11 +14,13 @@ PAIRS=(
     ("起点 R30","stage44","previous","candidate","三路同进程轮换中的两臂。两者都是 FP8，差值包含写页、预取和 Softmax 等实现改进。"),
     ("相同写页器","stage44","matched","candidate","FP16 双缓冲对 R44，包含精度变化和增加一级预取的净效果。"),
     ("单独换 FP8","cross44","matched","double","两臂均为双缓冲，统一写页器、QK、预取和物理页。包括编码、保护及还原开销。"),
+    ("换卡复核 FP8","same78","matched","double","保持相同双缓冲和量化合同，在另一张卡上完整重做格式对照。"),
     ("加深缓冲","cross44","double","candidate","两臂均为 FP8。只调整历史核的缓冲级数，尾核相同。"),
     ("另一张卡","cross44","bf16","candidate","同一套主批题目在另一张物理卡上验证。使用该卡自己的官方基线。"),
     ("留出集","extra44","bf16","candidate","锁定的 832 条补充任务。题型占比与主批不同，按该卡上的实际均值计算。"),
     ("独立启动","solo77","bf16","candidate","三套引擎只运行本配置，使用个人目录重新编译的库。复查不切换候选时的收益。"),
     ("R30 复验","origin70","previous","candidate","同卡同进程，补充 832 条任务。每种顺序各 416 对，未开启逐步事件。"),
+    ("可选 R51","hold64","r44","budget","只改 V 的幅值标定。对照 R44 使用同一套矩阵核、同样三层保护和同一写页器。"),
 )
 LABELS={"prefill":"Prefill","decode":"Decode","wall":"整请求"}
 
@@ -154,6 +156,22 @@ def by_domain():
     return rows
 
 
+def alternatives():
+    z=load("held79")
+    labels={"hotpot":"HotpotQA","squad":"SQuAD","lookup":"检索"}
+    rows=[]
+    def row(key,n,s,i=None):
+        scores=[s["arms"][arm]["mean"] for arm in ("frozen","r44","budget")]
+        values=[format(k if i is None else k[i],".2f") for k in scores]
+        return [key,n,*values,ci(s["delta"]["budget vs frozen"],i),ci(s["delta"]["budget vs r44"],i)]
+    for k in labels:
+        s=z["domains"][k]
+        for i,label in enumerate(("全对","字段命中") if k=="lookup" else ("EM","F1")):
+            rows.append(row(labels[k]+" "+label,s["n"],s,i))
+    rows.append(row("三任务宏 EM",z["n"],z["macro"]))
+    return table(["指标","题数","冻结 %","R44 %","R51 %","R51 减冻结，百分点","R51 减 R44，百分点"],rows,6)
+
+
 def options(controls,name,legend,items):
     select=[]
     body=[]
@@ -191,6 +209,7 @@ def document(rev):
     template=Template((ROOT/"brief44.html.in").read_text(encoding="utf8"))
     return template.substitute(toggles="\n ".join(choices),tiles=tiles(load("stage44-summary")),
               series=timing,stability=task_speeds(),scores=scores,checks=checks(),story=story,ops=speed_ops(),
+              alternatives=alternatives(),
               rev=rev[:10] if len(rev)==40 else "分支链接",refs=refs)
 
 
@@ -200,5 +219,5 @@ if __name__=="__main__":
     p.add_argument("--rev",default="research/pv-quant-s5000")
     a=p.parse_args()
     text=document(a.rev)
-    assert text.count("<article ")==len(PAIRS)+4 and text.count("<table>")==len(PAIRS)+7 and "<script" not in text
+    assert text.count("<article ")==len(PAIRS)+4 and text.count("<table>")==len(PAIRS)+8 and "<script" not in text
     a.output.write_bytes(text.encode())
