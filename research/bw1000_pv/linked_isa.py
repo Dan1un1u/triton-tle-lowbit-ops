@@ -77,7 +77,7 @@ def parse(metadata, disassembly, pages=False):
     data = {}
     for part in parts[1:]:
         name = re.search(r"^    \.name:\s+(\S+)", part, re.M).group(1)
-        if ("9page_pair" if pages else "8block127") not in name:
+        if ("page_pair" if pages else "block127") not in name:
             continue
         if pages:
             fields = (*FIELDS, "group_segment_fixed_size")
