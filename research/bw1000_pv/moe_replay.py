@@ -88,14 +88,26 @@ def one(path, args):
     print(path.name, {k: (list(t.shape), str(t.dtype)) for k, t in d.items() if isinstance(t, torch.Tensor)}, flush=True)
     assert torch.equal(d["inverse"][d["order"]], torch.arange(65536, device="cuda", dtype=torch.int32))
     ref = oracle(d)
+    from moe_stream import STREAMS, gate
+    from down_stream import DOWN, direct
     from moe_next import binary_id, mix_kernel
     code = None
+    kernels = {}
+    for v in args.variants:
+        if v in STREAMS:
+            c, s, k = gate(d["x"], d["w"], d["xs"], d["ws"], d["counts"], d["order"], v)
+            kernels[v] = binary_id(k)
+            assert torch.equal(c, d["mid"]) and torch.equal(s, d["scale"])
+        if v in DOWN:
+            y, k = direct(d["mid"], d["dw"], d["scale"], d["dws"], d["counts"], v)
+            kernels[v] = binary_id(k)
+            assert torch.equal(y, d["down"])
     if "mix256" in args.variants:
         out = torch.empty_like(d["out"])
         code = binary_id(mix_kernel(d["down"], d["weights"], d["inverse"], out, d["factor"], 256))
         assert torch.equal(out, d["out"])
     payload = {k: d[k] for k in ("x", "w", "xs", "ws", "counts", "order", "dw", "dws", "weights", "factor")}
-    record = dict(mix256=code, index=d["call"], routes=65536, cols=768, outputs=8192 * 2048,
+    record = dict(kernels=kernels, mix256=code, index=d["call"], routes=65536, cols=768, outputs=8192 * 2048,
                   gate_padding=int(((d["counts"] + 63) // 64).sum() * 64) - 65536,
                   down_padding=int(((d["counts"] + 127) // 128).sum() * 128) - 65536)
     for mix in (False, True):

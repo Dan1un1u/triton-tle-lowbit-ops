@@ -73,11 +73,11 @@ def gate(x, w, xs, ws, counts, order, name):
     hidden = torch.empty((65536, 768), device=x.device, dtype=torch.bfloat16)
     codes = torch.empty_like(hidden, dtype=torch.int8)
     scale = torch.empty(65536, device=x.device, dtype=torch.float32)
-    _paired_stream[(tiles * 6 * part,)](
+    kernel = _paired_stream[(tiles * 6 * part,)](
         x, w, xs, ws, ends, tile_ends, owner, order, hidden,
         tiles, group, bm, 64, part, prefetch, num_warps=4, num_stages=1, enable_fp_fusion=False,
     )
     _encode_product[(4096,)](
         hidden, codes, scale, 65536, 16, num_warps=4, num_stages=1, enable_fp_fusion=False,
     )
-    return codes, scale
+    return codes, scale, kernel
