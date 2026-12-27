@@ -138,6 +138,8 @@ def main():
     parser.add_argument("--rounds", type=int, default=19)
     parser.add_argument("--burst", type=int, default=6)
     parser.add_argument("--arms", choices=list(PLANS), nargs="+", default=list(PLANS))
+    parser.add_argument("--traffic",action="store_true",
+                        help="Replay the same page reader with different V offsets and cache working sets")
     opts = parser.parse_args()
     assert opts.arms[0] == "baseline" and Path("/cases/inputs.json").exists()
     torch.set_num_threads(4)
@@ -150,6 +152,10 @@ def main():
                   frozen=hashlib.sha256(Path(CONTROL).read_bytes()).hexdigest(),
                   layers=[0,1,23,47], lengths=[32769,32831,32833,32895],
                   real_prefix=True, replayed_suffix=True, tests={})
+    if opts.traffic:
+        from page_traffic import run
+        assert opts.arms == ["baseline","serial"]
+        return run(cases,lib,report,opts)
     # Allocate once, like a graph replay. The full interval includes both kernels.
     work = {m: [storage(KEYS,"cuda") for _ in cases] for m in {PLANS[t][0] for t in opts.arms}}
     outputs = {k: [torch.empty_like(ref[0]) for _,ref in cases] for k in opts.arms}
