@@ -422,6 +422,8 @@ __device__ __forceinline__ void consume(
     constexpr bool fast=(Flags&256)!=0;
     // Reinterpreting 0x4b400000+dot avoids scalar conversion instructions.
     // With |dot|<=128*127*127 this exactly recovers signed integer sums.
+    constexpr int cost_probe=(Pickup>>17)&7;
+    static_assert(!cost_probe || (PV_FAMILY==87 && !Edge && !fp_inner));
     constexpr bool shift=!fp_inner&&(Flags&512)!=0;
     constexpr int defer=fp_inner?0:((Tune>>21)&3);
     static_assert(!defer||(shift&&!Edge));
@@ -698,7 +700,10 @@ __device__ __forceinline__ void consume(
                         z=__builtin_elementwise_fma(biasdot,gain,correction);
                     } else z=ints*F2{scales[j],scales[j+1]};
                     F2 arg=__builtin_elementwise_fma(z,mul,neg);
-                    if constexpr(directed && (Path&(1<<16))) {
+                    if constexpr(cost_probe==3) {
+                        p[j]=fabsf(arg.x);
+                        p[j+1]=fabsf(arg.y);
+                    } else if constexpr(directed && (Path&(1<<16))) {
                         // Control with the same P127 codes, storage,
                         // affine scales and scheduling, but hardware exp2.
                         p[j]=__builtin_amdgcn_exp2f(arg.x);
@@ -906,7 +911,17 @@ __device__ __forceinline__ void consume(
                 const float* p=weights[x][u];
                 left[x][u]=fragment<PA>({half2bits(p[0]*inv,p[1]*inv),half2bits(p[2]*inv,p[3]*inv)});
             } else {
-                if constexpr(Tune&4096)
+                if constexpr(cost_probe==1 || cost_probe==2) {
+                    auto surrogate=[](const float* m) {
+                        unsigned a=__float_as_uint(m[0]), b=__float_as_uint(m[1]);
+                        unsigned c=__float_as_uint(m[2]), d=__float_as_uint(m[3]);
+                        if constexpr(cost_probe==2) return a;
+                        auto x=__builtin_amdgcn_perm(b,a,0x01000400);
+                        auto y=__builtin_amdgcn_perm(d,c,0x01000400);
+                        return __builtin_amdgcn_perm(y,x,0x05040100);
+                    };
+                    left[x][u]=fragment<QA>({surrogate(weights[x][u*2]),surrogate(weights[x][u*2+1])});
+                } else if constexpr(Tune&4096)
                     left[x][u]=fragment<QA>({pack_scalar(weights[x][u*2],inv),pack_scalar(weights[x][u*2+1],inv)});
                 else if constexpr(fast)
                     left[x][u]=fragment<QA>({pack_fused<wide?128:0>(weights[x][u*2],inv),pack_fused<wide?128:0>(weights[x][u*2+1],inv)});
@@ -1574,6 +1589,34 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1133: reduction<4>(a,stream); break;
         default: return hipErrorInvalidValue;
     }
+    return hipGetLastError();
+    #endif
+    #if PV_FAMILY == 87
+    // Diagnostic perturbations require the 1119 fixture. No production
+    // selector accepts the 91xx entry points. Reuse all 1119 operands.
+    using namespace bwpv::transfer;
+    if (n!=32768 || tail!=256) return hipErrorInvalidValue;
+    #define DIAG(ID,OPTS,TUN,PATHBITS,TAP,MODE) case ID: \
+        bwpv::block127<4,2,128,OPTS,TAP,TUN,Handoff|(PATHBITS),0,161|((MODE)<<17)> \
+        <<<dim3(512,4),256,16384,stream>>>(a);break
+    if ((variant==9111 || variant==9112) && !cycles) return hipErrorInvalidValue;
+    switch(variant) {
+        DIAG(1119,Options,Tune,0,0,0);
+        DIAG(9101,Options,Tune,16,0,0);
+        DIAG(9102,Options,Tune,32,0,0);
+        DIAG(9103,Options,Tune,64,0,0);
+        DIAG(9104,Options,Tune,0,0,1);
+        DIAG(9105,Options,Tune,0,0,2);
+        DIAG(9106,(Options|16)&~512,Tune&~(3<<21),0,0,0);
+        DIAG(9107,Options,Tune,512,0,0);
+        DIAG(9108,Options,Tune,0,0,3);
+        DIAG(9109,Options,Tune,16,0,2);
+        DIAG(9110,Options,Tune,256,0,0);
+        DIAG(9111,Options,Tune,0,1,0);
+        DIAG(9112,Options,Tune,0,2,0);
+        default:return hipErrorInvalidValue;
+    }
+    #undef DIAG
     return hipGetLastError();
     #endif
     #if PV_FAMILY == 86

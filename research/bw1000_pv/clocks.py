@@ -60,6 +60,9 @@ def run(f, native, plain, taps):
             )
         print(num, report[num]["us_ratio"], {k: round(v["median"], 1) for k, v in data.items()}, flush=True)
     notes = []
+    if plain == 1119:
+        notes.append("QK interval includes publishing V. PV includes publishing K. P includes V barrier.")
+        assert all(row["drift"] == 0 for row in report.values())
     if plain in (950, 969):
         notes.append("V handoff overlaps QK and exponent. K handoff overlaps PV. Compare interior_total.")
     if plain == 969:
