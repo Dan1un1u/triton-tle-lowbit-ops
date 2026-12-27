@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 import torch
-from bench_five import paired
+from bench_five import capture, paired
 from operator_base import Fixture
 from pv_op import Candidate
 from pv_stage import Native
@@ -49,7 +49,7 @@ def main():
     f = Fixture(47, 32768, torch.float16, vendor=False)
     native = Native()
     base = Candidate(f, native, 256, args.base)
-    methods, nonfinite = {}, {}
+    methods, nonfinite, rejected = {}, {}, []
     cases = FOLLOWUP if args.base == 1119 else dict(enumerate(LABELS, start=9000))
     for i, name in cases.items():
 
@@ -66,11 +66,25 @@ def main():
             nonfinite[name] = bad
             if i == 1119:
                 assert bad == 0 and not int(base.flags.sum())
+            try:
+                graph, raw = capture(tap)
+                bits = raw.clone()
+                for _ in range(4):
+                    graph.replay()
+                    if not torch.equal(bits, raw):
+                        raise RuntimeError("Graph outputs differ from the pre-capture check")
+            except RuntimeError as exc:
+                if i == 1119 or str(exc) != "Graph outputs differ from the pre-capture check":
+                    raise
+                print("Rejected unstable perturbation", name, flush=True)
+                rejected.append(name)
+                continue
         methods[name] = tap
     timing, _ = paired(methods, burst=2, rounds=11)
     print(timing["median_us"], flush=True)
     result = dict(base=args.base, cases=cases, binary=native.digest, not_for_inference=True, scope="main kernel only", timing=timing)
     result["nonfinite"] = nonfinite
+    result["rejected"] = rejected
     Path("ablate.json").write_text(json.dumps(result, indent=2) + "\n")
 
 
