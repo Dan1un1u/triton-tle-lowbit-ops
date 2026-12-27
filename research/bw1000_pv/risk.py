@@ -9,6 +9,13 @@ import sys
 # All follow-up paths inherit the exact lead/shifted-window policy of 1119.
 # This table is intentionally explicit: unregistered variants must fail closed.
 NEXT = {
+    1168: "scale-shared-late-k",
+    1169: "compact-late-k",
+    1170: "compact-serial-k",
+    1171: "compact-single-k-window",
+    1172: "compact-short-edge",
+    1173: "compact-early-scale",
+    1174: "scale-shared-serial-k",
     1163: "dpp-key-scale",
     1164: "wave-key-scale",
     1165: "packed-weight-midpoint",

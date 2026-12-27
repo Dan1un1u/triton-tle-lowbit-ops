@@ -176,7 +176,7 @@ def reference(
             peak = inner.amax(-1, keepdim=True).clamp_min_(1e-28)
             step_p, gain = p_grid(peak, levels, variant)
             encoded = inner
-            if variant in (1165,1166,1167):
+            if variant in (1165,1166,1167,1169,1170,1171,1172,1173):
                 # The mass and group maximum are still based on the original
                 # FP32 values. Only the encoder receives midpoint-rounded P.
                 frac, exp = torch.frexp(inner)

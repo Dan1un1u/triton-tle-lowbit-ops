@@ -1622,7 +1622,7 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
-#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113
+#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114
 // Keep the prefix cut and softmax arithmetic identical across all schedules.
 // V columns and fragments change order only while staged in LDS.
 template<int Pickup>
@@ -1712,6 +1712,22 @@ inline void stripe(Args a,hipStream_t stream,int id) {
         <<<dim3(width,4*halves,512/(width*halves)),256,16384,stream>>>(a);
     return;
 }
+// After A113, the phase boundary, not the loop-carried KS bank,
+// dominates VGPR liveness. Separate late next-K fetch, current K
+// window, and one vs two simultaneously resident edge fragments.
+template<int Mask>
+inline void short_live(Args a,hipStream_t stream) {
+    constexpr int pick=161|(3<<13)|(1<<27)|((Mask&1)?1<<29:0)|
+                       ((Mask&8)?1<<23:1<<24);
+    constexpr int schedule=(Tune&~((7<<27)|((Mask&2)?6:0)))|
+                       ((Mask&16?3:5)<<27)|(4<<7);
+    constexpr int path=(Mask&4)?(Handoff&~(7<<11)):Handoff;
+    if(a.n==8192)
+        block127<4,2,128,Options,0,schedule,path,2048,pick><<<dim3(512,4),256,16384,stream>>>(a);
+    else
+        block127<4,2,128,Options,0,schedule,path,0,pick><<<dim3(512,4),256,16384,stream>>>(a);
+    return;
+}
 // Isolate live K and K-scale ranges from the math and dynamic LDS
 // budget. Always pair the K producer with the last V consumer barrier.
 template<int Source,int KPhase,int KLook>
@@ -1750,7 +1766,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1167)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1174)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -1894,6 +1910,22 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1165: route<common|(1<<29)>(a,stream); break;
         case 1166: route<common|(1<<29)|(1<<27)>(a,stream); break;
         case 1167: route<common|(1<<29)|(2<<27)>(a,stream); break;
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+    #endif
+    #if PV_FAMILY == 114
+    using namespace bwpv::transfer;
+    switch(variant) {
+        case 1119: route<161>(a,stream); break;
+        case 1153: route<161|(3<<13)|(1<<24)>(a,stream); break;
+        case 1168: short_live<0>(a,stream); break;
+        case 1169: short_live<1>(a,stream); break;
+        case 1170: short_live<3>(a,stream); break;
+        case 1171: short_live<7>(a,stream); break;
+        case 1172: short_live<15>(a,stream); break;
+        case 1173: short_live<23>(a,stream); break;
+        case 1174: short_live<6>(a,stream); break;
         default: return hipErrorInvalidValue;
     }
     return hipGetLastError();
