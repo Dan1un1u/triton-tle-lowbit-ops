@@ -8,7 +8,7 @@ import torch
 from bench_five import paired
 from moe_next import binary_id
 from norm_rope_probe import reference_head
-from qkv_device import LAYOUTS, produce
+from qkv_device import BATCH, LAYOUTS, produce
 from quant_attention.cache import view_reserved_kv_page, quantize_token_heads
 from backends.hygon_bw1000.qk_norm_rope import normalize_and_rotate_qk
 from backends.hygon_bw1000.prefill_qkv import (
@@ -82,9 +82,21 @@ def make(n, pages, slot_type, seed):
     return x, qw, kw, positions, table, 1e-6, 1e-6, slots
 
 
-def study(data, pages, rounds):
+def isa(kernel):
+    import re
+    from collections import Counter
+    name = next((s for s in ("amdgcn", "asm", "s") if s in kernel.asm), None)
+    if name is None:
+        return {}
+    # Static sites only. Each Q, K or V workgroup runs just its own path.
+    raw = kernel.asm[name]
+    ops = re.findall(r'^\s*((?:v|s|ds|buffer|flat|global|scratch)_[a-z0-9_]+)\b', raw, re.M)
+    return dict(Counter(ops))
+
+
+def study(data, pages, rounds, batch=False):
     n = len(data[0])
-    methods = ["control", *LAYOUTS]
+    methods = ["control", "round", *BATCH] if batch else ["control", *LAYOUTS]
     memories = {name: empty_cache(pages) for name in methods}
     refs = reference(data)
     audit = {}
@@ -96,6 +108,8 @@ def study(data, pages, rounds):
         a = check(data, views, q, refs)
         if kernel is not None:
             code = binary_id(kernel)
+            if batch:
+                code["isa"] = isa(kernel)
             match = all(torch.equal(x.view(torch.uint8), y.view(torch.uint8))
                         for x, y in zip(raw, memories["control"][1], strict=True))
             exact = torch.equal(q.codes, handles["control"].codes) and torch.equal(q.scales, handles["control"].scales)
@@ -117,14 +131,15 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--pages", type=int, required=True, help="Actual physical cache page count")
     p.add_argument("--rounds", type=int, default=20)
+    p.add_argument("--batch", action="store_true", help="Q plane grouping study, 8K Prefill only")
     args = p.parse_args()
     assert torch.cuda.device_count() == 1 and args.pages * 64 >= 32896
     torch.set_num_threads(4)
     result = dict(synthetic=True, complete=False, tests=[])
     path = Path("producer.json")
-    for n in (1, 8192):
+    for n in ((8192,) if args.batch else (1, 8192)):
         for dtype in (torch.int64, torch.int32):
-            record = study(make(n, args.pages, dtype, n + 117), args.pages, args.rounds)
+            record = study(make(n, args.pages, dtype, n + 117), args.pages, args.rounds, args.batch)
             print(n, dtype, record["times"]["median_us"],
                   {k: (v["query_exact"], v["all_page_bytes_exact"]) for k, v in record["check"].items()},
                   flush=True)

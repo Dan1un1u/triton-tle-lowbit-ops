@@ -44,26 +44,22 @@ def _write_fragment(Codes, Scales, slot, head, col, x, y, s,
 
 
 @triton.jit
-def _produce(QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
+def _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
              QE: tl.constexpr, KE: tl.constexpr, ROW: tl.constexpr, PAGES: tl.constexpr,
              KC: tl.constexpr, KT: tl.constexpr, VC: tl.constexpr, VT: tl.constexpr,
-             H: tl.constexpr, MAGIC: tl.constexpr):
-    # One CTA covers H physical heads. Align boundaries so that Q, K, V
-    # branches are uniform and the entire token can run concurrently.
-    pid = tl.program_id(0)
-    token = pid // (40 // H)
-    group = pid % (40 // H) * H
+             H: tl.constexpr, MAGIC: tl.constexpr, KIND: tl.constexpr):
     head = group + tl.arange(0, H)
     col = tl.arange(0, 64)
     start = QKV + token * ROW + head[:, None] * 128 + col[None, :]
     lo = tl.load(start).to(tl.float32)
     hi = tl.load(start + 64).to(tl.float32)
-    if group < 36:
-        eps = tl.where(group < 32, QE, KE)
+    is_query = (group < 32) if KIND < 0 else (KIND == 0)
+    if ((group < 36) if KIND < 0 else (KIND < 2)):
+        eps = tl.where(is_query, QE, KE)
         mean = (tl.sum(lo * lo, 1) + tl.sum(hi * hi, 1)) * (1.0 / 128.0)
         inv = tl.rsqrt(mean + eps)
-        wl = tl.where(group < 32, tl.load(QW + col), tl.load(KW + col)).to(tl.float32)
-        wr = tl.where(group < 32, tl.load(QW + col + 64), tl.load(KW + col + 64)).to(tl.float32)
+        wl = tl.where(is_query, tl.load(QW + col), tl.load(KW + col)).to(tl.float32)
+        wr = tl.where(is_query, tl.load(QW + col + 64), tl.load(KW + col + 64)).to(tl.float32)
         left = (lo * inv[:, None]).to(tl.bfloat16).to(tl.float32)
         right = (hi * inv[:, None]).to(tl.bfloat16).to(tl.float32)
         left = (left * wl[None, :]).to(tl.bfloat16).to(tl.float32)
@@ -81,7 +77,7 @@ def _produce(QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
     scale = tl.where(peak > 0, peak * (1.0 / 127.0), 1.0)
     q0 = _encode(lo, scale[:, None], MAGIC)
     q1 = _encode(hi, scale[:, None], MAGIC)
-    if group < 32:
+    if is_query:
         row = token * 32 + head
         q = Q + row[:, None] * 128 + col[None, :]
         tl.store(q, q0)
@@ -89,18 +85,61 @@ def _produce(QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
         tl.store(QS + row, scale)
     else:
         slot = tl.load(Slots + token)
-        if group < 36:
+        if ((group < 36) if KIND < 0 else (KIND == 1)):
             _write_fragment(K, KS, slot, head - 32, col, q0, q1, scale, PAGES, KC, KT, True)
         else:
             _write_fragment(V, VS, slot, head - 36, col, q0, q1, scale, PAGES, VC, VT, False)
 
 
+@triton.jit
+def _produce(QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
+             QE: tl.constexpr, KE: tl.constexpr, ROW: tl.constexpr, PAGES: tl.constexpr,
+             KC: tl.constexpr, KT: tl.constexpr, VC: tl.constexpr, VT: tl.constexpr,
+             H: tl.constexpr, MAGIC: tl.constexpr, ROWS: tl.constexpr, ORDER: tl.constexpr):
+    pid = tl.program_id(0)
+    if ORDER == 0:
+        token = pid // (40 // H)
+        group = pid % (40 // H) * H
+        _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
+                   QE, KE, ROW, PAGES, KC, KT, VC, VT, H, MAGIC, -1)
+    elif ORDER == 1:
+        # Control for just changing the order of the same four-head tasks.
+        token = tl.where(pid < ROWS*8, pid // 8, pid % ROWS)
+        group = tl.where(pid < ROWS*8, pid % 8 * 4, 32 + (pid // ROWS - 8) * 4)
+        _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
+                   QE, KE, ROW, PAGES, KC, KT, VC, VT, H, MAGIC, -1)
+    else:
+        # More Q heads share the rotary position, angles and weights. K and V
+        # retain a full token each and use their original physical addresses.
+        cut: tl.constexpr = ROWS * (32 // H)
+        if pid < cut:
+            token = pid // (32 // H)
+            group = pid % (32 // H) * H
+            _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
+                       QE, KE, ROW, PAGES, KC, KT, VC, VT, H, MAGIC, 0)
+        elif pid < cut + ROWS:
+            _head_tile(pid-cut, 32, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
+                       QE, KE, ROW, PAGES, KC, KT, VC, VT, 4, MAGIC, 1)
+        else:
+            _head_tile(pid-cut-ROWS, 36, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
+                       QE, KE, ROW, PAGES, KC, KT, VC, VT, 4, MAGIC, 2)
+
+
+BATCH = {"planes": (4, 2, 1), "roles": (4, 2, 2),
+         "q8": (8, 2, 2), "q16": (16, 2, 2), "q32": (32, 2, 2),
+         "q8_w4": (8, 4, 2), "q16_w4": (16, 4, 2), "q32_w4": (32, 4, 2)}
 LAYOUTS = {"joint": (4, 2, False), "round": (4, 2, True), "wave": (1, 1, True)}
 
 
 def produce(qkv, qw, kw, pos, rotary, qe, ke, slots, k, v, method):
-    h, warps, magic = LAYOUTS[method]
     rows = qkv.shape[0]
+    if method in BATCH:
+        assert rows == 8192
+        h, warps, order = BATCH[method]
+        magic, tasks = True, 32 // h + 2
+    else:
+        h, warps, magic = LAYOUTS[method]
+        order, tasks = 0, 40 // h
     assert rows in (1, 8192) and qkv.shape == (rows, 5120) and qkv.stride(1) == 1
     assert qkv.dtype == qw.dtype == kw.dtype == rotary.dtype == torch.bfloat16
     assert qw.shape == kw.shape == (128,) and qw.is_contiguous() and kw.is_contiguous()
@@ -111,10 +150,10 @@ def produce(qkv, qw, kw, pos, rotary, qe, ke, slots, k, v, method):
     assert k.bits == v.bits == 8 and k.width == v.width == 128
     q = torch.empty((rows, 32, 128), dtype=torch.int8, device=qkv.device)
     qs = torch.empty((rows, 32), dtype=torch.float32, device=qkv.device)
-    code = _produce[(rows * (40 // h),)](
+    code = _produce[(rows * tasks,)](
         qkv, qw, kw, pos, rotary, slots, q, qs, k.codes, k.scales, v.codes, v.scales,
         qe, ke, qkv.stride(0), k.codes.shape[0], k.codes.stride(0), k.scales.stride(0),
-        v.codes.stride(0), v.scales.stride(0), h, magic,
+        v.codes.stride(0), v.scales.stride(0), h, magic, rows, order,
         num_warps=warps, num_stages=1, enable_fp_fusion=False,
     )
     return QuantizedRows(q, qs, 128, 8), code
