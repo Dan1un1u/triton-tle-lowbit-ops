@@ -17,8 +17,14 @@ LOCAL_KV.update(WIDE_LOCAL)
 # P127 mass is an independent contract. Codes from protected groups
 # must never contribute to this denominator.
 CODE_MASS = frozenset((1210, 1211, 1212))
-BOUNDED = frozenset((1209, 1211, 1212, 1216, 1217))
+# Only the new suffix uses the extra gain. Earlier values retain all
+# 127 levels of the fitted interval and the same center.
+RECENT_GAIN = {1218:1.5, 1219:1.5, 1220:1.25}
+BOUNDED = frozenset((1209, 1211, 1212, 1216, 1217, 1219, 1220))
 NEXT = {
+    1218: "unfitted-gain-1p5",
+    1219: "shift8-unfitted-gain-1p5",
+    1220: "shift8-unfitted-gain-1p25",
     1210: "mass-dot4",
     1211: "mass-dot4-causal-bound",
     1212: "mass-dot4-split-causal-bound",

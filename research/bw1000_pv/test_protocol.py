@@ -82,6 +82,19 @@ class Protocol(unittest.TestCase):
         with self.assertRaises(ValueError):
             n.design(a)
 
+    def test_suffix_gain_rebinds_only_publicly_verified_prefill_variants(self):
+        from risk import RECENT_GAIN, BOUNDED, CLIP_BUDGET
+        import prefill_rules as pf
+        self.assertEqual(RECENT_GAIN,{1218:1.5,1219:1.5,1220:1.25})
+        self.assertEqual(RECENT_GAIN.keys() & BOUNDED, {1219,1220})
+        for v in RECENT_GAIN:
+            self.assertEqual(CLIP_BUDGET[v],(4096,4096))
+            cfg, flat = pf.plan([f"{v}/all/2-11", "1213/all/1", "1205/all/0"])
+            self.assertEqual(flat.count(v),40)
+            self.assertEqual(pf.validated(cfg)[32768,1],1213)
+            with self.assertRaises(ValueError):
+                pf.plan([f"{v}/all/2-11", "1210/all/1"])
+
     def test_wide_local_signed_mmac_seed_is_exact(self):
         import struct
         import risk

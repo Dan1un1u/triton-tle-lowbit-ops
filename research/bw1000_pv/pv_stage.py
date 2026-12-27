@@ -8,7 +8,7 @@ from pathlib import Path
 import torch
 import triton
 import triton.language as tl
-from risk import BOUNDED, CLIP_BUDGET, FRONT, LOCAL_KV, NEXT, WIDE_LOCAL
+from risk import BOUNDED, CLIP_BUDGET, FRONT, LOCAL_KV, NEXT, WIDE_LOCAL, RECENT_GAIN
 
 from backends.hygon_bw1000.prefill_qkv import key_fragment_offset, value_fragment_offset
 
@@ -582,6 +582,7 @@ def _pack_dwords(
     LEAD: tl.constexpr,
     PAIR_K: tl.constexpr,
     K_GUARD: tl.constexpr,
+    RECENT: tl.constexpr,
     N: tl.constexpr,
     TAIL: tl.constexpr,
     PAGES: tl.constexpr,
@@ -664,16 +665,22 @@ def _pack_dwords(
             # One bound per head, relative to the historical V scale. Avoid
             # overflowing FP16 on a low-variance prefix followed by a step.
             risky = tl.where(tl.abs(y) <= 32768.0, risky, tl.minimum(risky, pos + j))
+        if RECENT != 1.0:
+            # Only the INT8 transient and its clipping guard use this gain.
+            # The raw FP16 edge and the emergency overflow guard keep y.
+            code_y = tl.where(start >= N - 8192 + LEAD, tl.div_rn(y, RECENT), y)
+        else:
+            code_y = y
         if CLIP_N == -1:
             # Code steps lost to saturation. Cap each witness at 128, so
             # even a whole 4096-element region fits in a signed int32.
             # The half-up tie rule only affects the alarm, not stored V.
-            lost = tl.maximum(0.0, tl.minimum(tl.abs(y) + 0.5, 255.0) - 127.0).to(tl.int32)
+            lost = tl.maximum(0.0, tl.minimum(tl.abs(code_y) + 0.5, 255.0) - 127.0).to(tl.int32)
             count += lost * lost
         elif CLIP_N > 0:
             count += (tl.abs(y) > 127.5).to(tl.int32)
             high = tl.maximum(high, tl.abs(y))
-        z = tl.maximum(-127.0, tl.minimum(127.0, tl.where((start & 128) != 0, -y, y)))
+        z = tl.maximum(-127.0, tl.minimum(127.0, tl.where((start & 128) != 0, -code_y, code_y)))
         if MAGIC:
             q = (z + 12582912.0).to(tl.int32, bitcast=True)
         else:
@@ -872,6 +879,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             lead,
             pair_k(variant),
             bounded,
+            RECENT_GAIN.get(variant,1.0),
             n,
             tail,
             k.codes.shape[0],

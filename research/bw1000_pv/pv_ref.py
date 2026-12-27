@@ -24,7 +24,7 @@ from pv_stage import (
 from survey import score_block
 
 
-from risk import BOUNDED, CODE_MASS, WIDE_LOCAL
+from risk import BOUNDED, CODE_MASS, WIDE_LOCAL, RECENT_GAIN
 
 
 def pv_mass(weights, codes, spacing, left, right, cuts):
@@ -192,6 +192,9 @@ def reference(
         if variant == 1183:
             local_steps.fill_(1.)
         quant = (block / local_steps).round().clamp_(-127.,127.).view_as(offset)
+    if variant in RECENT_GAIN:
+        assert recent_gain == 1.
+        recent_gain = RECENT_GAIN[variant]
     if recent_gain != 1.:
         # The statistics are fitted using [256,end). Expand the representable
         # range only for tokens outside that completed history. No future
