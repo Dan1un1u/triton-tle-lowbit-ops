@@ -131,6 +131,9 @@ run_pv_study audit-extra
 ~~~bash
 run_pv_study op-trace
 run_pv_study trace
+run_pv_study trace-triple
+run_pv_study slope-build
+run_pv_study slope
 run_pv_study staging
 run_pv_study clocks-build
 run_pv_study clocks
@@ -139,8 +142,28 @@ run_pv_study counters
 run_pv_study counters-suffix
 ~~~
 
-`trace` 在双缓冲两臂无插桩计时结束后，另开一次追踪。硬件计数由已有的 Moore Perf Compute 1.3.0 采集。换主机时请指向现有工具目录，勿改驱动。局部时钟探针有自己的 ABI 和扩大过的写回空间，仅通过 `clocks` 启动。串行探针会排空流水，禁止用它的比例拆分生产核墙钟。若固定样本需要排查同一提示在不同运行中的波动，可运行 `run_pv_study fixed-scan 212 16`，它额外执行 30 轮三路诊断，单独留存输出摘要和参考范数。
+`trace-triple` 对照 FP8 三缓冲和 FP16 双缓冲。`slope-build` 在独立子目录生成改变矩阵次数的诊断核，`slope` 用它们验证边际成本。删算和重复矩阵均不接入整模。`trace` 在双缓冲两臂无插桩计时结束后，另开一次追踪。硬件计数由已有的 Moore Perf Compute 1.3.0 采集。换主机时请指向现有工具目录，勿改驱动。局部时钟探针有自己的 ABI 和扩大过的写回空间，仅通过 `clocks` 启动。串行探针会排空流水，禁止用它的比例拆分生产核墙钟。若固定样本需要排查同一提示在不同运行中的波动，可运行 `run_pv_study fixed-scan 212 16`，它额外执行 30 轮三路诊断，单独留存输出摘要和参考范数。
 
 开发时只改一项。在个人分支对 [generate.py](generate.py) 添加独立变体名，保留当前组合。主核的关键代码在 [skew37.py](skew37.py)、[stage22.py](stage22.py)、[coef32.py](coef32.py)、[pack32.py](pack32.py)。若只改尾部则检查 [causal32.py](causal32.py) 和 [boundary.py](boundary.py) 的成对生成。物理缓存约定在 [runtime.py](runtime.py)，逐层策略在 [v_policy.py](v_policy.py)。更改算法时先修订 [reference.py](reference.py)。在新的 scratch 中重编、做逐位或同合同检查，确认和整模加载的是同一份库，再评估整请求。不得把诊断性删算、错位读写、非有限输出或偶发逐位不一致的内核接到 vLLM。
 
 若需要退回冻结配置，重新启动 `frozen` 入口即可，使用新的运行前缀并重新核实没有研究版调用。交接脚本不替换任何公共库。
+
+## 六、可选研究和可靠性检查
+
+下面的诊断需要先完成上面的 `capture-all`、`op-double` 和 `seal`。不要将诊断结果和 384 条的正式评测相加。
+
+~~~bash
+run_pv_study stress
+run_pv_study stress-request
+run_pv_study budget-screen
+run_pv_study budget-capture
+run_pv_study budget-cpu
+run_pv_study op-budget
+run_pv_study budget-reference
+run_pv_study budget-run
+run_pv_study summarize-budget
+~~~
+
+* `stress` 在所有工作区两端加保护值，逐次对照显式同步版本。`stress-request` 对编号 324 的原输入循环三种调度，各重复 18 次。曾有一次多路切换时发生 [设备故障](evidence/fault52.json)。遇到相似情况保留 worker 日志、最后一条完整样本、进程和驱动事件。整组作废，只处理自己的容器，勿复位共享设备。更换运行前缀后从头重跑。
+* R51 只更换前缀范围标定，候选和对照必须加载相同历史和尾核、相同写页器。CPU 先独立验证 15 组共 503,316,480 个值。启动前还会检查 135 个层块、实际动态库和标定代码摘要。`budget-summary.json` 中 r44 为默认，budget 为实验方案。与 832 条固定验证集隔离。
+* [技术说明](TECHNICAL_R44.md)中给出了真实时间、非计时诊断和纯数值模拟的区别。每轮的非默认配置、舍弃理由见 [研究记录](LOG.md)。

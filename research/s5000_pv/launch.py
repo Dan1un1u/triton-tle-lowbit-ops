@@ -93,6 +93,9 @@ def main():
     assert script.count("-m backends.mthreads_s5000.bench_32k")==1
     script = script.replace("-m backends.mthreads_s5000.bench_32k", "-m research.s5000_pv.natural")
     command = ["bash", "-c", script, "run-32k.sh", arm, args.name, args.gpu, *extra]
+    if "--step-audit" in extra:
+        from monitor55 import observe
+        return observe(args.name,args.gpu,command,REPO,env)
     return subprocess.run(command, cwd=REPO, env=env).returncode
 
 

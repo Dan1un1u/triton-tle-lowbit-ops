@@ -13,7 +13,7 @@ export PV_SCRATCH="$w"
 b="$w/kernels"
 prefix=${PV_RUN:?use your own unique PV_RUN}
 [[ "$prefix" =~ ^[a-z0-9][a-z0-9-]{1,22}$ ]] || exit 2
-unset S5000_ATTENTION_FROM S5000_GUARD_FROM S5000_WRITER_FROM S5000_PREVIOUS_FROM S5000_PREVIOUS_GUARD
+unset S5000_PREFIX_CHECK S5000_ATTENTION_FROM S5000_GUARD_FROM S5000_WRITER_FROM S5000_PREVIOUS_FROM S5000_PREVIOUS_GUARD
 # Production libraries, explicit-sync siblings are obtained by dropping "vendor".
 old=e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-epi-g1x0
 oldg=fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp
@@ -186,6 +186,29 @@ case "${1:-help}" in
         ;;
     clocks) single clock_pairs47.py "/work/kernels/$h" "/work/kernels/$g" /work/ticks.json /work/diagnostics ;;
     staging) single stage49.py "/work/kernels/$h" /work/staging.json ;;
+    stress|budget-capture|budget-cpu|budget-screen)
+        export PV_FIXTURES=${PV_ALL_FIXTURES:-$report-capture-all/projected}
+        case "$1" in
+            stress) single stress52.py "/work/kernels/$h" "/work/kernels/$double" "/work/kernels/$g" /work/stress.json ;;
+            budget-capture) single check_prefix51.py "/work/kernels/$h" /work/budget ;;
+            budget-cpu) cpu prefix_cpu51.py /work/budget ;;
+            budget-screen) cpu envelope51.py /work/exponents.json ;;
+        esac
+        ;;
+    op-budget) measure op-budget "$h" --same-writer --prefix-budget ;;
+    budget-reference) cpu reference.py /work/op-budget-out/writer "$h" --prefix-budget ;;
+    slope-build)
+        variants=()
+        for probe in diagtwoq diagtwov diagthreev diagnopv; do
+            variants+=("${double/-epi-/-$probe-epi-}" "${h/-epi-/-$probe-epi-}" "$g-$probe")
+        done
+        for variant in "${variants[@]}"; do test ! -e "$b/$variant"; done
+        bash "$p/build.sh" "$b" "${variants[@]}"
+        ;;
+    slope)
+        single slope42.py "/work/kernels/$double" "/work/kernels/$g" /work/slope.json \
+            --triple "/work/kernels/$h" --reps 75 --case 47x32768 --case 26x24576 --case 26x16384 --case 26x32768
+        ;;
     fixed-scan)
         new
         test -r "$w/op.json"
@@ -197,20 +220,38 @@ case "${1:-help}" in
         if [[ "$1" == counters ]]; then phase=history; else phase=suffix; fi
         bash "$p/profile31.sh" "$GPU" "pm44-$phase" "$h" "$g" "$phase"
         ;;
-    smoke|formal|same-buffer)
+    smoke|formal|same-buffer|stress-request|budget-run)
         new
         n=384; warm=6; opts=(); data=op
         export S5000_PREVIOUS_FROM="$b/$old" S5000_PREVIOUS_GUARD="$b/$oldg"
         if [[ "$1" == smoke ]]; then n=6; warm=3; opts=(--trajectory-only); fi
-        if [[ "$1" == same-buffer ]]; then
+        if [[ "$1" == same-buffer || "$1" == stress-request ]]; then
             data=op-double
             export S5000_PREVIOUS_FROM="$b/$double" S5000_PREVIOUS_GUARD="$b/$g"
             opts=(--same-writer)
+        fi
+        if [[ "$1" == stress-request ]]; then n=18; opts+=(--repeat-input --first 324); fi
+        if [[ "$1" == budget-run ]]; then
+            export S5000_PREVIOUS_FROM="$b/$h" S5000_PREVIOUS_GUARD="$b/$g" S5000_PREFIX_CHECK="$w/budget"
+            data=op-budget
+            opts=(--same-writer --prefix-budget)
         fi
         test -r "$w/$data.json"
         launch "$1" w8a8 --warmup "$warm" --count "$n" --crossover triple "${common[@]}" "${opts[@]}"
         pack "$1"; pack "$1" previous "$1-previous"; pack "$1" matched "$1-matched"
         verify "$data" "$1" "$w/$1.jsonl.gz" "$w/$1-previous.jsonl.gz" "$w/$1-matched.jsonl.gz"
+        ;;
+    summarize-budget)
+        python3 -B "$p/stage35.py" "$w/budget-summary.json" "r44=$w/budget-run-previous.jsonl.gz" \
+            "matched=$w/budget-run-matched.jsonl.gz" "budget=$w/budget-run.jsonl.gz"
+        ;;
+    steps)
+        new
+        test -r "$w/op.json"
+        launch steps w8a8 --warmup 4 --count 64 --frozen-pair --step-audit "${common[@]}"
+        pack steps; pack steps frozen steps-frozen
+        verify op steps "$w/steps.jsonl.gz" "$w/steps-frozen.jsonl.gz"
+        python3 -B "$p/steps55.py" "$w/steps.jsonl.gz" "$w/steps-frozen.jsonl.gz" "$w/$prefix-steps-monitor" "$w/steps.json"
         ;;
     frozen-pair)
         new
@@ -220,15 +261,21 @@ case "${1:-help}" in
         verify op paired "$w/paired.jsonl.gz" "$w/paired-frozen.jsonl.gz"
         python3 -B "$p/stage35.py" "$w/paired-summary.json" "frozen=$w/paired-frozen.jsonl.gz" "candidate=$w/paired.jsonl.gz"
         ;;
-    trace)
-        test -r "$w/op-trace.json"
+    trace|trace-triple)
         new
-        export S5000_ATTENTION_FROM="$b/$double"
-        launch trace w8a8 --warmup 4 --count 18 --matched-pair --trajectory-only --after-trace "${common[@]}"
-        pack trace; pack trace matched trace-matched
-        verify op-trace trace "$w/trace.jsonl.gz" "$w/trace-matched.jsonl.gz"
-        python3 -B "$p/pv_profile.py" "$report-trace" "$w/trace-fp8.json"
-        python3 -B "$p/pv_profile.py" "$report-trace/matched" "$w/trace-fp16.json"
+        data=op
+        if [[ "$1" == trace ]]; then
+            export S5000_ATTENTION_FROM="$b/$double"
+            data=op-trace
+        fi
+        test -r "$w/$data.json"
+        launch "$1" w8a8 --warmup 4 --count 18 --matched-pair --trajectory-only --after-trace "${common[@]}"
+        pack "$1"; pack "$1" matched "$1-matched"
+        verify "$data" "$1" "$w/$1.jsonl.gz" "$w/$1-matched.jsonl.gz"
+        python3 -B "$p/stage35.py" "$w/$1-summary.json" "matched=$w/$1-matched.jsonl.gz" \
+            "candidate=$w/$1.jsonl.gz" --section trajectory
+        python3 -B "$p/pv_profile.py" "$report-$1" "$w/$1-fp8.json"
+        python3 -B "$p/pv_profile.py" "$report-$1/matched" "$w/$1-fp16.json"
         ;;
     bf16|frozen|extra-bf16|extra-frozen|extra-pv)
         n=384; arm=w8a8; opts=()

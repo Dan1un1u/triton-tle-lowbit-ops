@@ -18,11 +18,14 @@ from .cases import cases, grade
 
 
 class NaturalWorker(frozen.GraphReplayWorker):
-    def setup_natural_s5000(self,common=False,center_study=False,range_study=False,range_pair=False,adaptive=False,same_writer=False,watch=None,prefix_budget=False):
+    def setup_natural_s5000(self,common=False,center_study=False,range_study=False,range_pair=False,adaptive=False,same_writer=False,watch=None,prefix_budget=False,step_audit=False):
         self.same_writer=same_writer
         info = self.install_replay_audit([0]*128)
         # Keep the handoff graph instrumentation and explicitly restore vLLM's sampler.
         self.model_runner._sample = self.fixed_decode.original
+        if step_audit:
+            from .decode_clock55 import GraphSteps
+            self.step_audit=GraphSteps(self)
         self.binding = None
         self.ingress = None
         self.previous = None
@@ -76,6 +79,8 @@ class NaturalWorker(frozen.GraphReplayWorker):
             self.binding.watching=True
         assert self.model_runner._sample is self.fixed_decode.original
         self.begin_fixed_request()
+        if hasattr(self,"step_audit"):
+            self.step_audit.begin()
         if self.ingress:
             self.ingress.begin("candidate" if mode=="previous" and self.same_writer else mode)
         if self.previous:
@@ -94,6 +99,8 @@ class NaturalWorker(frozen.GraphReplayWorker):
 
     def end_natural_s5000(self):
         report = self.finish_fixed_request()
+        if hasattr(self,"step_audit"):
+            report["step_times"]=self.step_audit.end()
         assert self.model_runner._sample is self.fixed_decode.original
         if self.binding:
             pv = self.binding.finish()
@@ -154,6 +161,8 @@ def main():
     p.add_argument("--watch-layer", type=int, default=16)
     p.add_argument("--count", type=int, default=384)
     p.add_argument("--warmup", type=int, default=3)
+    p.add_argument("--step-audit",action="store_true",
+                   help="Diagnostic only. Record MUSA events around each graph replay")
     p.add_argument("--repeat-input",action="store_true",
                    help="Diagnostic only. Repeat --first for all crossover trials")
     p.add_argument("--prefix-budget",action="store_true",
@@ -185,6 +194,8 @@ def main():
     p.add_argument("--after-trace",action="store_true",help="One separate profiled request after the timed ones")
     args = p.parse_args()
     assert all(0<=x<48 for x in args.record_projection)
+    if args.step_audit:
+        assert args.frozen_pair and 0<args.count<=96 and not args.extended44
     if args.prefix_budget or args.repeat_input:
         assert args.same_writer and args.crossover=="triple" and args.count%6==0
         assert not any((args.trajectory_only,args.extended44,args.unseen32,args.repeat_probe))
@@ -325,7 +336,7 @@ def main():
     config = engine.llm_engine.vllm_config
     assert config.compilation_config.cudagraph_mode.name == "FULL_DECODE_ONLY"
     assert config.scheduler_config.async_scheduling and config.cache_config.num_gpu_blocks == 515
-    dispatch, = engine.collective_rpc("setup_natural_s5000", timeout=60,args=(args.common_layers,args.center_study,args.range_study,args.range_pair,args.adaptive,args.same_writer,args.watch_layer if args.repeat_probe else None,args.prefix_budget))
+    dispatch, = engine.collective_rpc("setup_natural_s5000", timeout=60,args=(args.common_layers,args.center_study,args.range_study,args.range_pair,args.adaptive,args.same_writer,args.watch_layer if args.repeat_probe else None,args.prefix_budget,args.step_audit))
     if args.arm == "bf16":
         assert dispatch["attention_impls"].get("FlashAttentionImpl") == 48
     else:
@@ -346,6 +357,8 @@ def main():
         head["center_study"]=True
         if args.range_study:
             head["range_study"]=True
+    if args.step_audit:
+        head["step_audit"]=True
     if args.repeat_input:
         head["repeat_input"]=args.first
     if args.prefix_budget:

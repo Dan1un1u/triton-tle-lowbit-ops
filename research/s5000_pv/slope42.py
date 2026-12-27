@@ -25,8 +25,11 @@ def run(layer,context,paths,reps):
     ops={}
     lib={}
     out=torch.empty_like(data[0].codes,dtype=torch.bfloat16)
-    for p in paths:
-        group="fp16" if p.name.startswith("fp-") else "fp8"
+    assert len(paths) in (2,3)
+    for number,p in enumerate(paths):
+        group=("fp16" if p.name.startswith("fp-") else "triple" if number==2 else "fp8")
+        if group=="triple":
+            assert p.name.replace("-k3-v3-","-")==paths[0].name
         ctl=verified(data,p)
         ctl.run(out)
         torch.musa.synchronize()
@@ -60,11 +63,13 @@ if __name__=="__main__":
     p.add_argument("fp8",type=Path)
     p.add_argument("fp16",type=Path)
     p.add_argument("dest",type=Path)
+    p.add_argument("--triple",type=Path,help="Include FP8 triple-buffer sibling in the same replay")
     p.add_argument("--case",action="append",required=True)
     p.add_argument("--reps",type=int,default=71)
     a=p.parse_args()
     obj=dict(card=os.environ["PV_GPU"],diagnostic=True,labels=FLAGS,cases=[])
     for case in a.case:
         layer,context=map(int,case.split("x"))
-        obj["cases"].append(run(layer,context,(a.fp8,a.fp16),a.reps))
+        paths=(a.fp8,a.fp16,a.triple) if a.triple else (a.fp8,a.fp16)
+        obj["cases"].append(run(layer,context,paths,a.reps))
     a.dest.write_bytes((json.dumps(obj,allow_nan=False)+"\n").encode())

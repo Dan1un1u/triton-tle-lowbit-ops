@@ -128,6 +128,10 @@ def audit(opfile,logs,ir=None,scan=False):
         out.update(n=len(rows),summary=aggregate_scan(rows))
     else:
         assert all(len(g)==len(groups[0]) for g in groups)
+        if hdr[0].get("step_audit"):
+            assert all(h["step_audit"] for h in hdr)
+            assert all(len(x["worker"]["step_times"]["replay_ms"])==127 for g in groups for x in g)
+            out.update(diagnostic_only=True,step_audit=True)
         if "repeat_input" in hdr[0]:
             prompt=hdr[0]["repeat_input"]
             assert all(h["repeat_input"]==h["first"]==prompt for h in hdr)
