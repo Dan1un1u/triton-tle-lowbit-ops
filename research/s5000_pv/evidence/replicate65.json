@@ -1,0 +1,632 @@
+{
+  "bf16-post44": {
+    "earlier_file": "bf31.jsonl.gz",
+    "compared_file": "bfpost44.jsonl.gz",
+    "boards": [
+      "5",
+      "5"
+    ],
+    "depth_control": false,
+    "scores": {
+      "all": {
+        "n": 384,
+        "identical_tokens": 381,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0
+      },
+      "hotpot": {
+        "n": 192,
+        "identical_tokens": 190,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "squad": {
+        "n": 96,
+        "identical_tokens": 95,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "lookup": {
+        "n": 96,
+        "identical_tokens": 96,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "fields",
+        "delta_pp": 0.0
+      }
+    }
+  },
+  "bf16-cross44": {
+    "earlier_file": "bf31.jsonl.gz",
+    "compared_file": "bf2r44.jsonl.gz",
+    "boards": [
+      "5",
+      "2"
+    ],
+    "depth_control": false,
+    "scores": {
+      "all": {
+        "n": 384,
+        "identical_tokens": 382,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0
+      },
+      "hotpot": {
+        "n": 192,
+        "identical_tokens": 190,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "squad": {
+        "n": 96,
+        "identical_tokens": 96,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "lookup": {
+        "n": 96,
+        "identical_tokens": 96,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "fields",
+        "delta_pp": 0.0
+      }
+    }
+  },
+  "frozen-post44": {
+    "earlier_file": "fr31.jsonl.gz",
+    "compared_file": "frpost44.jsonl.gz",
+    "boards": [
+      "5",
+      "5"
+    ],
+    "depth_control": false,
+    "scores": {
+      "all": {
+        "n": 384,
+        "identical_tokens": 381,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0
+      },
+      "hotpot": {
+        "n": 192,
+        "identical_tokens": 191,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "squad": {
+        "n": 96,
+        "identical_tokens": 96,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "lookup": {
+        "n": 96,
+        "identical_tokens": 94,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "fields",
+        "delta_pp": 0.0
+      }
+    }
+  },
+  "frozen-adj44": {
+    "earlier_file": "fr31.jsonl.gz",
+    "compared_file": "adj44-frozen.jsonl.gz",
+    "boards": [
+      "5",
+      "5"
+    ],
+    "depth_control": false,
+    "scores": {
+      "all": {
+        "n": 384,
+        "identical_tokens": 381,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0
+      },
+      "hotpot": {
+        "n": 192,
+        "identical_tokens": 191,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "squad": {
+        "n": 96,
+        "identical_tokens": 96,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "lookup": {
+        "n": 96,
+        "identical_tokens": 94,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "fields",
+        "delta_pp": 0.0
+      }
+    }
+  },
+  "frozen-paired3": {
+    "earlier_file": "fr31.jsonl.gz",
+    "compared_file": "replica44-paired-frozen.jsonl.gz",
+    "boards": [
+      "5",
+      "3"
+    ],
+    "depth_control": false,
+    "scores": {
+      "all": {
+        "n": 384,
+        "identical_tokens": 381,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0
+      },
+      "hotpot": {
+        "n": 192,
+        "identical_tokens": 191,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "squad": {
+        "n": 96,
+        "identical_tokens": 96,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "lookup": {
+        "n": 96,
+        "identical_tokens": 94,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "fields",
+        "delta_pp": 0.0
+      }
+    }
+  },
+  "frozen-cross44": {
+    "earlier_file": "fr31.jsonl.gz",
+    "compared_file": "fr2r44.jsonl.gz",
+    "boards": [
+      "5",
+      "2"
+    ],
+    "depth_control": false,
+    "scores": {
+      "all": {
+        "n": 384,
+        "identical_tokens": 330,
+        "gain_em": 0,
+        "loss_em": 2,
+        "secondary_changed": 6
+      },
+      "hotpot": {
+        "n": 192,
+        "identical_tokens": 168,
+        "gain_em": 0,
+        "loss_em": 1,
+        "secondary_changed": 2,
+        "secondary": "token_f1",
+        "delta_pp": -0.6597222222222222
+      },
+      "squad": {
+        "n": 96,
+        "identical_tokens": 84,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 1,
+        "secondary": "token_f1",
+        "delta_pp": -0.0077570921985815645
+      },
+      "lookup": {
+        "n": 96,
+        "identical_tokens": 78,
+        "gain_em": 0,
+        "loss_em": 1,
+        "secondary_changed": 3,
+        "secondary": "fields",
+        "delta_pp": 0.390625
+      }
+    }
+  },
+  "matched-model51": {
+    "earlier_file": "stage44-matched.jsonl.gz",
+    "compared_file": "model51-matched.jsonl.gz",
+    "boards": [
+      "5",
+      "7"
+    ],
+    "depth_control": false,
+    "scores": {
+      "all": {
+        "n": 384,
+        "identical_tokens": 381,
+        "gain_em": 0,
+        "loss_em": 1,
+        "secondary_changed": 1
+      },
+      "hotpot": {
+        "n": 192,
+        "identical_tokens": 190,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "squad": {
+        "n": 96,
+        "identical_tokens": 96,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "lookup": {
+        "n": 96,
+        "identical_tokens": 95,
+        "gain_em": 0,
+        "loss_em": 1,
+        "secondary_changed": 1,
+        "secondary": "fields",
+        "delta_pp": -0.13020833333333334
+      }
+    }
+  },
+  "matched-cross44": {
+    "earlier_file": "stage44-matched.jsonl.gz",
+    "compared_file": "same52-matched.jsonl.gz",
+    "boards": [
+      "5",
+      "2"
+    ],
+    "depth_control": false,
+    "scores": {
+      "all": {
+        "n": 384,
+        "identical_tokens": 365,
+        "gain_em": 1,
+        "loss_em": 0,
+        "secondary_changed": 5
+      },
+      "hotpot": {
+        "n": 192,
+        "identical_tokens": 185,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 2,
+        "secondary": "token_f1",
+        "delta_pp": 0.2151965311986863
+      },
+      "squad": {
+        "n": 96,
+        "identical_tokens": 94,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 1,
+        "secondary": "token_f1",
+        "delta_pp": 0.027233115468409605
+      },
+      "lookup": {
+        "n": 96,
+        "identical_tokens": 86,
+        "gain_em": 1,
+        "loss_em": 0,
+        "secondary_changed": 2,
+        "secondary": "fields",
+        "delta_pp": 0.9114583333333334
+      }
+    }
+  },
+  "candidate-adj44": {
+    "earlier_file": "stage44.jsonl.gz",
+    "compared_file": "adj44.jsonl.gz",
+    "boards": [
+      "5",
+      "5"
+    ],
+    "depth_control": false,
+    "scores": {
+      "all": {
+        "n": 384,
+        "identical_tokens": 383,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0
+      },
+      "hotpot": {
+        "n": 192,
+        "identical_tokens": 192,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "squad": {
+        "n": 96,
+        "identical_tokens": 95,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "lookup": {
+        "n": 96,
+        "identical_tokens": 96,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "fields",
+        "delta_pp": 0.0
+      }
+    }
+  },
+  "candidate-paired3": {
+    "earlier_file": "stage44.jsonl.gz",
+    "compared_file": "replica44-paired.jsonl.gz",
+    "boards": [
+      "5",
+      "3"
+    ],
+    "depth_control": false,
+    "scores": {
+      "all": {
+        "n": 384,
+        "identical_tokens": 383,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0
+      },
+      "hotpot": {
+        "n": 192,
+        "identical_tokens": 192,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "squad": {
+        "n": 96,
+        "identical_tokens": 95,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "lookup": {
+        "n": 96,
+        "identical_tokens": 96,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "fields",
+        "delta_pp": 0.0
+      }
+    }
+  },
+  "candidate-model51": {
+    "earlier_file": "stage44.jsonl.gz",
+    "compared_file": "model51-previous.jsonl.gz",
+    "boards": [
+      "5",
+      "7"
+    ],
+    "depth_control": false,
+    "scores": {
+      "all": {
+        "n": 384,
+        "identical_tokens": 374,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 1
+      },
+      "hotpot": {
+        "n": 192,
+        "identical_tokens": 188,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 1,
+        "secondary": "token_f1",
+        "delta_pp": 0.18601190476190474
+      },
+      "squad": {
+        "n": 96,
+        "identical_tokens": 91,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "lookup": {
+        "n": 96,
+        "identical_tokens": 95,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "fields",
+        "delta_pp": 0.0
+      }
+    }
+  },
+  "candidate-cross44": {
+    "earlier_file": "stage44.jsonl.gz",
+    "compared_file": "same52.jsonl.gz",
+    "boards": [
+      "5",
+      "2"
+    ],
+    "depth_control": false,
+    "scores": {
+      "all": {
+        "n": 384,
+        "identical_tokens": 369,
+        "gain_em": 0,
+        "loss_em": 1,
+        "secondary_changed": 5
+      },
+      "hotpot": {
+        "n": 192,
+        "identical_tokens": 188,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 1,
+        "secondary": "token_f1",
+        "delta_pp": 0.008308408109006309
+      },
+      "squad": {
+        "n": 96,
+        "identical_tokens": 89,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 3,
+        "secondary": "token_f1",
+        "delta_pp": -0.260207774649698
+      },
+      "lookup": {
+        "n": 96,
+        "identical_tokens": 92,
+        "gain_em": 0,
+        "loss_em": 1,
+        "secondary_changed": 1,
+        "secondary": "fields",
+        "delta_pp": -0.13020833333333334
+      }
+    }
+  },
+  "candidate-extra": {
+    "earlier_file": "xcand44.jsonl.gz",
+    "compared_file": "hold64-previous.jsonl.gz",
+    "boards": [
+      "6",
+      "6"
+    ],
+    "depth_control": false,
+    "scores": {
+      "all": {
+        "n": 832,
+        "identical_tokens": 832,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0
+      },
+      "hotpot": {
+        "n": 320,
+        "identical_tokens": 320,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "squad": {
+        "n": 416,
+        "identical_tokens": 416,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "token_f1",
+        "delta_pp": 0.0
+      },
+      "lookup": {
+        "n": 96,
+        "identical_tokens": 96,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 0,
+        "secondary": "fields",
+        "delta_pp": 0.0
+      }
+    }
+  },
+  "depth": {
+    "earlier_file": "same52-previous.jsonl.gz",
+    "compared_file": "same52.jsonl.gz",
+    "boards": [
+      "2",
+      "2"
+    ],
+    "depth_control": true,
+    "scores": {
+      "all": {
+        "n": 384,
+        "identical_tokens": 348,
+        "gain_em": 1,
+        "loss_em": 2,
+        "secondary_changed": 11
+      },
+      "hotpot": {
+        "n": 192,
+        "identical_tokens": 180,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 3,
+        "secondary": "token_f1",
+        "delta_pp": 0.2513639636645619
+      },
+      "squad": {
+        "n": 96,
+        "identical_tokens": 82,
+        "gain_em": 0,
+        "loss_em": 0,
+        "secondary_changed": 4,
+        "secondary": "token_f1",
+        "delta_pp": -0.0732419626838861
+      },
+      "lookup": {
+        "n": 96,
+        "identical_tokens": 86,
+        "gain_em": 1,
+        "loss_em": 2,
+        "secondary_changed": 4,
+        "secondary": "fields",
+        "delta_pp": 0.13020833333333334
+      }
+    }
+  }
+}

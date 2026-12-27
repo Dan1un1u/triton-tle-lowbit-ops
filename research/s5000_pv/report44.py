@@ -267,7 +267,7 @@ def operator_layers():
                      ci(g["vs_gather"]["r44"],p=3),number(g["vs_fastest"]["r44"],3),
                      f'{g["r44_fast_count"]}/{g["calls"]}'])
     return table(["总 KV","收页 FP16","分页 FP16","匹配浮点","R44","R44 重标","R51",
-                  "R44 / 收页 ×","R44 / 逐层快者 ×","对快者 ≥1.2×"],rows)
+                  "收页时延 ÷ R44","逐层快者时延 ÷ R44","对快者 ≥1.2×"],rows)
 
 
 def transition():
@@ -335,7 +335,7 @@ def per_task():
         for k,z in run["tasks"].items():
             tasks.append([run["board"],titles[k],z["n"],ci(z["speed"],2,4),number(z["min"],4),
                           z["over170"],z["over175"],number(z["max_prefill_ms"],2)])
-    columns=["卡","任务","题量","BF16 对 R44，倍","逐题最小","≥1.70","≥1.75","最长 Prefill，ms"]
+    columns=["卡","任务","题量","BF16 时延 ÷ R44","逐题最小","≥1.70","≥1.75","最长 Prefill，ms"]
     order=[]
     for k,r in obj["order"].items():
         size=r["cycle_size"]
@@ -350,6 +350,22 @@ def per_task():
             "周期越长，允许相邻请求之间有越长的时间相关性，但可供重抽的组数也更少。"
             "这是稳定性检查，正式的按任务分层区间见第 1 和 18 节。",
             table(labels,order)]
+
+
+def supplement():
+    evidence=load("held79")
+    rows=[]
+    labels={"hotpot":"HotpotQA","squad":"SQuAD","lookup":"检索"}
+    for domain,g in evidence["domains"].items():
+        for i,k in enumerate(("EM","字段命中" if domain=="lookup" else "F1")):
+            rows.append([labels[domain]+" "+k,g["n"],
+                         *[number(g["arms"][name]["mean"][i],2) for name in ("frozen","r44","budget")],
+                         *[ci(g["delta"][label],i) for label in ("r44 vs frozen","budget vs frozen","budget vs r44")]])
+    m=evidence["macro"]
+    rows.append(["三任务宏平均 EM",evidence["n"],
+                 *[number(m["arms"][name]["mean"],2) for name in ("frozen","r44","budget")],
+                 *[ci(m["delta"][label]) for label in ("r44 vs frozen","budget vs frozen","budget vs r44")]])
+    return table(["指标","题数","冻结","R44","R51","R44 减冻结","R51 减冻结","R51 减 R44"],rows)
 
 
 def report():
@@ -486,6 +502,24 @@ def report():
             "逐题最小和阈值达标次数直接使用该题的两次实测时延相除。"
             "最长 Prefill 取该组 R44 的最大值。描述已测样本，不能保证任意负载下的下限。"
             "[计算](stability75.py) · [数值](evidence/stability75.json)",*per_task()]
+    parts+=section("22. 交接流程整模复跑 · 每个配置单独启动","solo77",
+        "沿用第 7 节独立重编的库和同卡单测。3 号卡三个相互独立的临时容器依次运行官方 BF16、"
+        "R44 和冻结 W8A8。每进程四次预热后自然生成主批 384 题，不在一次前向内增加其他 Attention，"
+        "也不在请求间切换计算路径。每一组题只算一次。"
+        "[单测](evidence/replica44-op.json) · [派发](evidence/proof-solo77.json) · "
+        "[服务器直接统计](evidence/solo77host.json)",[("candidate","bf16"),("candidate","frozen")])
+    parts+=section("23. 在另一张板卡上复核格式收益 · 384 条","same78",
+        "保留第 2 节相同的题目和全部六种执行顺序。重新做同卡单测，用相同双缓冲的 FP16 与 FP8 对照，"
+        "再以增加一级缓冲的 FP8 为对照。该组不与别处的 BF16 计时相除，也不增加独立题目数。"
+        "[单测](evidence/op78.json) · [核验](evidence/proof-same78.json)",
+        [("double","matched"),("candidate","double"),("candidate","matched")],base=None)
+    parts+=["## 24. 两套标定与冻结 W8A8 的补充分数",
+            "只统计第 13 节和第 14 节的 1,600 条不同输入。每题均在同一张物理卡上比较三臂，"
+            "6 号卡的冻结对照独立启动，7 号卡的三臂在同一进程轮换。"
+            "分数为百分制，差值为百分点。按原批次、任务和检索模板分层，配对重抽样 20,000 次。"
+            "宏平均对三种任务等权。此汇总在已见第 13 节结果后追加，仅作描述，不作为预先设定的等效性检验。"
+            "不同于第 19 节，本表不纳入主批，检索新题使用 7 号卡的整组三臂结果。"
+            "[逐题汇总程序](held79.py) · [统计与输入来源](evidence/held79.json)",supplement()]
     return "\n\n".join(parts)+"\n"
 
 

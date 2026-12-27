@@ -30,6 +30,7 @@ from transition65 import analyze as decode_transition
 from domains72 import study as domain_scores
 from witness_summary73 import inspect as check_witness
 from stability75 import breakdown as task_stability
+from held79 import analyze as held_scores
 from layerstat66 import analyze as layer_timing,inspect as check_layers
 
 
@@ -194,6 +195,13 @@ def validate_table(key,resample):
     assert len({m["gpu"] for m in meta.values()})==1
     assert all(m["vllm"]=="0.28.0" and m["torch"]=="2.11.0.post2+musa5.2.0" for m in meta.values())
     assert all(m["triton"]==("3.2.0" if m["arm"]=="bf16" else "3.6.0") for m in meta.values())
+    if key=="solo77":
+        assert set(meta)=={"bf16","frozen","candidate"} and z["n"]==384
+        assert all(v["crossover"] is None and v["warmup"]==4 for v in meta.values())
+        host=load("solo77host")
+        for k in host["metadata"]:
+            host["metadata"][k]["file"]="solo77-"+host["metadata"][k]["file"]
+        same(z,host,"server and local")
     if resample:
         same(analyze(files,z["section"],z["reps"],z["seed"]),z,key)
     else:
@@ -225,8 +233,10 @@ PROOFS={
     "proof-depth65":("op61","ir44"),
     "proof-origin70":("primary44","ir44"),
     "proof-boots74":("op56","ir44"),
+    "proof-solo77":("replica44-op","replica44-ir"),
+    "proof-same78":("op78","ir44"),
 }
-TABLES=("trace50","trace44d","stage44","paired3","interim832","adj44","same52","cross44","post44","extra44","model51","hold64","origin70")
+TABLES=("trace50","trace44d","stage44","paired3","interim832","adj44","same52","cross44","post44","extra44","model51","hold64","origin70","solo77","same78")
 CHECKS={"stable-stage44":"stage44","stable-card2":"same52","stable-post44":"stage44"}
 
 
@@ -379,6 +389,8 @@ def verify(available=False,resample=False):
             assert (z["index"],z["layer"])==(212,16)
     if ready("stability75"):
         same(as_json(task_stability(DATA)),load("stability75"),"task stability")
+    if ready("held79"):
+        same(as_json(held_scores(DATA)),load("held79"),"supplementary scores")
     if ready("domains72"):
         same(as_json(domain_scores(DATA)),load("domains72"),"domain summary")
     if missing:

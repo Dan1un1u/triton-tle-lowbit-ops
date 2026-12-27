@@ -436,16 +436,24 @@ case "${1:-help}" in
         python3 -B "$p/pv_profile.py" "$report-$1" "$w/$1-fp8.json"
         python3 -B "$p/pv_profile.py" "$report-$1/matched" "$w/$1-fp16.json"
         ;;
-    bf16|frozen|extra-bf16|extra-frozen|extra-pv)
+    bf16|frozen|extra-bf16|extra-frozen|extra-pv|standalone)
         n=384; arm=w8a8; opts=()
         if [[ "$1" == extra-* ]]; then n=832; opts=(--extended44); fi
         if [[ "$1" == *bf16 ]]; then arm=bf16; fi
-        if [[ "$1" == extra-pv ]]; then new; opts+=("${common[@]}"); fi
+        if [[ "$1" == extra-pv || "$1" == standalone ]]; then
+            test -s "$w/op.json" && test -s "$w/ir.json" || exit 2
+            new; opts+=("${common[@]}")
+        fi
         warm=4
         if [[ "$1" == extra-* ]]; then warm=6; fi
         launch "$1" "$arm" --warmup "$warm" --count "$n" "${opts[@]}"
         pack "$1"
-        if [[ "$1" == extra-pv ]]; then verify op extra-pv "$w/extra-pv.jsonl.gz"; fi
+        if [[ "$1" == extra-pv || "$1" == standalone ]]; then verify op "$1" "$w/$1.jsonl.gz"; fi
+        ;;
+    summarize-standalone)
+        verify op standalone "$w/standalone.jsonl.gz"
+        python3 -B "$p/stage35.py" "$w/standalone-summary.json" "bf16=$w/bf16.jsonl.gz" \
+            "frozen=$w/frozen.jsonl.gz" "candidate=$w/standalone.jsonl.gz"
         ;;
     audit-extra)
         new

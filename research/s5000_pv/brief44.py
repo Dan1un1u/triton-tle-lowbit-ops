@@ -12,10 +12,12 @@ PAIRS=(
     ("官方 BF16","stage44","bf16","candidate","主批。官方整模独立启动，研究版使用原三层保护。"),
     ("冻结 W8A8","stage44","frozen","candidate","基线采用冻结自研 W8A8 和浮点 PV。两路完整引擎各自运行。"),
     ("起点 R30","stage44","previous","candidate","三路同进程轮换中的两臂。两者都是 FP8，差值包含写页、预取和 Softmax 等实现改进。"),
+    ("相同写页器","stage44","matched","candidate","FP16 双缓冲对 R44，包含精度变化和增加一级预取的净效果。"),
     ("单独换 FP8","cross44","matched","double","两臂均为双缓冲，统一写页器、QK、预取和物理页。包括编码、保护及还原开销。"),
     ("加深缓冲","cross44","double","candidate","两臂均为 FP8。只调整历史核的缓冲级数，尾核相同。"),
     ("另一张卡","cross44","bf16","candidate","同一套主批题目在另一张物理卡上验证。使用该卡自己的官方基线。"),
     ("留出集","extra44","bf16","candidate","锁定的 832 条补充任务。题型占比与主批不同，按该卡上的实际均值计算。"),
+    ("独立启动","solo77","bf16","candidate","三套引擎只运行本配置，使用个人目录重新编译的库。复查不切换候选时的收益。"),
     ("R30 复验","origin70","previous","candidate","同卡同进程，补充 832 条任务。每种顺序各 416 对，未开启逐步事件。"),
 )
 LABELS={"prefill":"Prefill","decode":"Decode","wall":"整请求"}
@@ -198,5 +200,5 @@ if __name__=="__main__":
     p.add_argument("--rev",default="research/pv-quant-s5000")
     a=p.parse_args()
     text=document(a.rev)
-    assert text.count("<article ")==12 and text.count("<table>")==15 and "<script" not in text
+    assert text.count("<article ")==len(PAIRS)+4 and text.count("<table>")==len(PAIRS)+7 and "<script" not in text
     a.output.write_bytes(text.encode())

@@ -103,7 +103,9 @@ CPU 单进程组耗时较长。若宿主机有余量，可替代最后一条命�
 
 ~~~bash
 run_pv_study bf16
+run_pv_study standalone
 run_pv_study frozen
+run_pv_study summarize-standalone
 run_pv_study formal
 run_pv_study summarize
 run_pv_study op-double
@@ -114,6 +116,7 @@ run_pv_study audit-first
 run_pv_study audit-rest
 ~~~
 
+* 前四条能独立完成最简复跑。在同一张空闲卡分别启动官方 BF16、R44 和冻结自研 W8A8，每个进程只运行一个配置。检查 `verified-standalone.json` 和 `standalone-summary.json`。每项 4 条预热、384 条正式请求。无需同时加载三种候选。再执行 `formal` 时复用已经跑好的 `bf16` 与 `frozen` 结果，切勿换卡。
 * `formal` 在同一进程加载 candidate、previous 和 matched 三组库，按 384 个锁定输入的六种排列各 64 组运行。先测官方与独立冻结基线，确保同一物理卡和同版本环境。查看 `formal-summary.json` 与 `verified-formal.json`。
 * `same-buffer` 将 previous 槽换成 FP8 双缓冲并统一写页器。查看 `buffer-summary.json`。`frozen-pair` 将真正的冻结 W8A8 与候选逐请求交替，检查 Decode 是否出现系统性漂移。
 * 两份 audit 都在每层把冻结版的输出送回模型，并用同一上游输入衡量混合路径差异。合并后共 73,728 个层块，详见 `verified-audit.json`。这些额外重算只用于算法偏差评估，不加入正式计时。
@@ -128,6 +131,24 @@ run_pv_study extra-bf16
 run_pv_study summarize-extra
 run_pv_study audit-extra
 ~~~
+
+### 如何判断任务是否还在运行
+
+可在另一个直连终端设置相同的 `FLAGOS_S5000_ROOT`、`PV_RUN`。下面只读自己的报告，只打印请求序号和配置，不打印提示、答案或环境变量。将 `name` 换成对应的步骤名，例如 `formal` 或 `same-buffer`。加载权重、编译和捕获图期间还没有样本。
+
+~~~bash
+name=standalone
+dir="$FLAGOS_S5000_ROOT/reports/$PV_RUN-$name"
+if test -f "$dir/exit-status"; then
+    printf 'exit code '
+    cat "$dir/exit-status"
+fi
+if test -f "$dir/worker.log"; then
+    awk '$1=="sample" {n+=1; i=$2; a=$3} END {print "rows",n+0,"last",i,a}' "$dir/worker.log"
+fi
+~~~
+
+起始的负编号为预热。若工作进程仍在却连续多次没有进度，先核对本次容器内的 EngineCore 和物理卡，再查看对应时间的设备错误。退出码 0 只表示进程正常退出，还要看放行检查与逐请求记录是否齐全。若有 XID、非有限输出或摘要不合，不把中断前的记录并入有效样本。只处理本次运行的容器。恢复后使用独立运行前缀，按同一组输入完整复测。
 
 ## 五、定位瓶颈并开发下一版
 
@@ -172,7 +193,7 @@ run_pv_study summarize-budget
 * `stress` 在所有工作区两端加保护值，逐次对照显式同步版本。`stress-request` 对编号 324 的原输入循环三种调度，各重复 18 次。一张卡在两场不同的多路运行时出现过 [第一次](evidence/fault52.json)和[第二次](evidence/fault76.json)设备故障，均为 XID 1000005，固件自动恢复。未能定位到具体指令。此卡暂停用于后续复查。遇到相似情况保留 worker 日志、最后一条完整样本、进程和驱动事件。整组作废，只处理自己的容器，勿复位共享设备。更换运行前缀后从头重跑。
 * R51 只更换前缀范围标定，候选和对照必须加载相同历史和尾核、相同写页器。CPU 先独立验证 15 组共 503,316,480 个值。启动前还会检查 135 个层块、实际动态库和标定代码摘要。`budget-summary.json` 中 r44 为默认，budget 为实验方案。与 832 条固定验证集隔离。
 * `run_pv_study suite-budget`、`run_pv_study suite-budget-cpu` 依次重算 R51 的 192 个层块。若机器空闲核足够，也可用 `budget-stripe 0` 至 `budget-stripe 3` 四组与 `budget-merge` 代替 CPU 步骤。完成 `op-budget`、`budget-capture`、`budget-cpu` 和 `budget-reference` 后，再运行 `run_pv_study budget-extra` 或 `run_pv_study budget-lookup`。前者需已有同卡 `extra-bf16` 和 `extra-frozen`，交替比较 R51、R44，仍使用相同的 832 条任务。后者是 768 道检索题上的 R51、R44、冻结三路对照，不计时。这两步只检查同一版校准能否迁移，没有在验证集上再拟合。
-* 完成 `capture-all` 后，使用同一套投影输入依次运行 `run_pv_study boundary-all`、`run_pv_study rounding`、`run_pv_study routes-all`，待上一容器释放设备后再运行下一条。第一步复原 Norm 和 RoPE 后的 BF16 输入，独立记录旧写页器与整模融合写页的差异。第二步在 CPU 用 FP32 除法和最近偶数舍入核对所有码值、尺度。第三步对 48 层各 4 个上下文长度从 QKV 就绪开始计时，使用本分支的补偿除法。独立对照的 48 个层块来自同一提示，不能当作 48 道独立题。
+* 完成 `capture-all` 后，使用同一套投影输入依次运行 `run_pv_study boundary-all`、`run_pv_study rounding`、`run_pv_study routes-all`，待上一容器释放设备后再运行下一条。第一步复原 Norm 和 RoPE 后的 BF16 输入，独立记录旧写页器与整模融合写页的差异。第二步在 CPU 用 FP32 除法和最近偶数舍入核对所有码值、尺度。第三步对 48 层各 4 个上下文长度从 QKV 就绪开始计时，使用本分支的补偿除法。各长度独立对照的 48 个层块来自同一提示，不能当作 48 道独立题。
 * 运行 `run_pv_study routes-all-check` 前，确保 `suite-all`、`suite-budget` 的 CPU 对拍均完成。它把定时输出逐个链接到上述整模写页和两份 PyTorch 参考，再计算配对区间。若使用自采集的投影，上述所有命令必须指向同一套文件。不要用另一条提示的摘要核验。
 * 若复查舍入差异，分别运行 `run_pv_study division` 和 `run_pv_study division-image`。前者在 W8A8 环境中另编译一个只做浮点除法的 MUSA 核。后者只在新容器进程里移除覆盖包路径，使用原镜像。复查旧入口时先运行 `run_pv_study routes-all-old` 和 `run_pv_study boundary-cpu`，再运行 `run_pv_study routes-all-old-check`。也可以在有足够空闲 CPU 时依次提交 `boundary-stripe 0` 至 `boundary-stripe 3`，最后 `boundary-merge` 代替单次 `boundary-cpu`。不要把未经补偿的独立写页当作整模写页。
 * `run_pv_study start-extra` 使用与 `extra-pv` 相同的 832 条输入。原三层保护版 R30 与 R44 同一个进程中按 AB、BA 交替，自然生成完整的 128 个 token。先做同卡 `op`。计时关闭 profiler 和分步采集。结果按提示配对，复查对起点版本的 Decode、Prefill 和全请求时差。
