@@ -1,0 +1,210 @@
+{
+  "board": "7",
+  "calls": 18432,
+  "rows": [
+    {
+      "layer": 23,
+      "context": 16384,
+      "per_arm": 1024,
+      "arms": {
+        "triple": {
+          "hashes": [
+            "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+            "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840",
+            "0c471a194c745b97ecbdd20d8d2a1fcbc0ecb01d410612be327f2243a8c05039"
+          ],
+          "guard_count": 16,
+          "reference_sha256": "0e33be15fcb64a3503bfb9dda3348bf257cc3a861731229db755206598ed124e"
+        },
+        "double": {
+          "hashes": [
+            "7f99702cc5479131c6c63751f7754350ad8196bb183c83aef71108543d2369c0",
+            "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840",
+            "201fa41d5890d789f4e9fcdb84292e2c2839edb773957520fb20ad4e279c3bca"
+          ],
+          "guard_count": 16,
+          "reference_sha256": "0e33be15fcb64a3503bfb9dda3348bf257cc3a861731229db755206598ed124e"
+        },
+        "matched": {
+          "hashes": [
+            "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+            "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710",
+            "0b8c34d575877d9d74286e2c9c28b076f609fa99b56916c1fc9e23163da8ff8b"
+          ],
+          "guard_count": 14,
+          "reference_sha256": "9d847fa3bb6820b1550cff5da4f6439ac672eb9da01deb067d4bc8c3d9b89e24"
+        }
+      }
+    },
+    {
+      "layer": 23,
+      "context": 24576,
+      "per_arm": 1024,
+      "arms": {
+        "triple": {
+          "hashes": [
+            "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+            "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840",
+            "0c471a194c745b97ecbdd20d8d2a1fcbc0ecb01d410612be327f2243a8c05039"
+          ],
+          "guard_count": 16,
+          "reference_sha256": "c573540bc35981ea6e8bc8478cd5d471a30d7b406811c5de462fcf0ff1a0b6f6"
+        },
+        "double": {
+          "hashes": [
+            "7f99702cc5479131c6c63751f7754350ad8196bb183c83aef71108543d2369c0",
+            "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840",
+            "201fa41d5890d789f4e9fcdb84292e2c2839edb773957520fb20ad4e279c3bca"
+          ],
+          "guard_count": 16,
+          "reference_sha256": "c573540bc35981ea6e8bc8478cd5d471a30d7b406811c5de462fcf0ff1a0b6f6"
+        },
+        "matched": {
+          "hashes": [
+            "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+            "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710",
+            "0b8c34d575877d9d74286e2c9c28b076f609fa99b56916c1fc9e23163da8ff8b"
+          ],
+          "guard_count": 14,
+          "reference_sha256": "8569fd037e819952018a5c3e8b34c18b6b55eecb42ef178b0a207d6a349ccb22"
+        }
+      }
+    },
+    {
+      "layer": 23,
+      "context": 32768,
+      "per_arm": 1024,
+      "arms": {
+        "triple": {
+          "hashes": [
+            "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+            "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840",
+            "0c471a194c745b97ecbdd20d8d2a1fcbc0ecb01d410612be327f2243a8c05039"
+          ],
+          "guard_count": 16,
+          "reference_sha256": "d0d9d8257a2bf2bba2430fa2cfd6949025088031b4b964c074078b965b9bceb3"
+        },
+        "double": {
+          "hashes": [
+            "7f99702cc5479131c6c63751f7754350ad8196bb183c83aef71108543d2369c0",
+            "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840",
+            "201fa41d5890d789f4e9fcdb84292e2c2839edb773957520fb20ad4e279c3bca"
+          ],
+          "guard_count": 16,
+          "reference_sha256": "d0d9d8257a2bf2bba2430fa2cfd6949025088031b4b964c074078b965b9bceb3"
+        },
+        "matched": {
+          "hashes": [
+            "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+            "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710",
+            "0b8c34d575877d9d74286e2c9c28b076f609fa99b56916c1fc9e23163da8ff8b"
+          ],
+          "guard_count": 14,
+          "reference_sha256": "c770a1381efab881d992c852fe98c87cf3f9e51bc8a30f7db62cccf9be70718b"
+        }
+      }
+    },
+    {
+      "layer": 0,
+      "context": 32768,
+      "per_arm": 1024,
+      "arms": {
+        "triple": {
+          "hashes": [
+            "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+            "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840",
+            "0c471a194c745b97ecbdd20d8d2a1fcbc0ecb01d410612be327f2243a8c05039"
+          ],
+          "guard_count": 16,
+          "reference_sha256": "c28deeb732ca32702af8b2cf7dd124ee91f8c0aea1940b224fc58e8136f67ea3"
+        },
+        "double": {
+          "hashes": [
+            "7f99702cc5479131c6c63751f7754350ad8196bb183c83aef71108543d2369c0",
+            "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840",
+            "201fa41d5890d789f4e9fcdb84292e2c2839edb773957520fb20ad4e279c3bca"
+          ],
+          "guard_count": 16,
+          "reference_sha256": "c28deeb732ca32702af8b2cf7dd124ee91f8c0aea1940b224fc58e8136f67ea3"
+        },
+        "matched": {
+          "hashes": [
+            "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+            "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710",
+            "0b8c34d575877d9d74286e2c9c28b076f609fa99b56916c1fc9e23163da8ff8b"
+          ],
+          "guard_count": 14,
+          "reference_sha256": "c72274674959a72d2afb3e9bac847ecd832cb711555886b9277ae84ddf536e21"
+        }
+      }
+    },
+    {
+      "layer": 47,
+      "context": 32768,
+      "per_arm": 1024,
+      "arms": {
+        "triple": {
+          "hashes": [
+            "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+            "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840",
+            "0c471a194c745b97ecbdd20d8d2a1fcbc0ecb01d410612be327f2243a8c05039"
+          ],
+          "guard_count": 16,
+          "reference_sha256": "6aaff8fd926fa9098d2c1e2ec2c411e1ece61c1d966a077cc66859aa1723dc68"
+        },
+        "double": {
+          "hashes": [
+            "7f99702cc5479131c6c63751f7754350ad8196bb183c83aef71108543d2369c0",
+            "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840",
+            "201fa41d5890d789f4e9fcdb84292e2c2839edb773957520fb20ad4e279c3bca"
+          ],
+          "guard_count": 16,
+          "reference_sha256": "6aaff8fd926fa9098d2c1e2ec2c411e1ece61c1d966a077cc66859aa1723dc68"
+        },
+        "matched": {
+          "hashes": [
+            "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+            "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710",
+            "0b8c34d575877d9d74286e2c9c28b076f609fa99b56916c1fc9e23163da8ff8b"
+          ],
+          "guard_count": 14,
+          "reference_sha256": "a62d3c52a81e3cb184a6cd8307612d7eb9fa99e107693683a8d552744f535e55"
+        }
+      }
+    },
+    {
+      "layer": 26,
+      "context": 24576,
+      "per_arm": 1024,
+      "arms": {
+        "triple": {
+          "hashes": [
+            "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+            "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840",
+            "0c471a194c745b97ecbdd20d8d2a1fcbc0ecb01d410612be327f2243a8c05039"
+          ],
+          "guard_count": 16,
+          "reference_sha256": "a87df69d4824fae92c2a9d0190d1643c5d46f48ef7288088c941e04ccb2e92b2"
+        },
+        "double": {
+          "hashes": [
+            "7f99702cc5479131c6c63751f7754350ad8196bb183c83aef71108543d2369c0",
+            "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840",
+            "201fa41d5890d789f4e9fcdb84292e2c2839edb773957520fb20ad4e279c3bca"
+          ],
+          "guard_count": 16,
+          "reference_sha256": "a87df69d4824fae92c2a9d0190d1643c5d46f48ef7288088c941e04ccb2e92b2"
+        },
+        "matched": {
+          "hashes": [
+            "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+            "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710",
+            "0b8c34d575877d9d74286e2c9c28b076f609fa99b56916c1fc9e23163da8ff8b"
+          ],
+          "guard_count": 14,
+          "reference_sha256": "5081e87ccc3e60613e48db61c29fa3201edce977b633c1b1f8437473c1bbc368"
+        }
+      }
+    }
+  ]
+}

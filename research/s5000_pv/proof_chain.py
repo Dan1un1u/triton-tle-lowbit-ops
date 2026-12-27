@@ -33,6 +33,9 @@ def identities(h,rows,op):
     a=h["dispatch"]
     assert h["adaptive"] and h["protected"]==[4,14,45] and h["arm"]=="portable"
     assert h["options"]["dtype"]=="bfloat16" and h["options"]["enable_chunked_prefill"]
+    assert h.get("budget51",False)==("budget_calibrator" in op)
+    if h.get("budget51"):
+        assert a["budget"]["calibrator"]==op["budget_calibrator"]
     p=a["pv"]
     assert p==dict(op["proof"],guard=op["guard"])
     for k in ("proof","guard"):
@@ -53,7 +56,16 @@ def identities(h,rows,op):
             assert not pv["calibrations"] and not r["worker"]["ingress"]["calls"]
         elif r["mode"]=="matched":
             assert pv["matched"] and not pv["used"] and pv["calibrations"]==0
+        elif h.get("budget51") and r["mode"]=="candidate":
+            assert h["same_writer"] and a["previous"]==p
+            assert pv["budget_limit"]==224 and "v_range16" not in pv
+            assert pv["zero_center"]=={str(k):[0] for k in CHUNKS[1:]}
+            sig=a["budget"]
+            assert sig["calibrator"]==sha(HERE/"prefix51.py")
+            assert sig["pytorch_contexts"]==15 and 0<=sig["maximum"]<.01
+            assert sig["fp8"]==pv["hashes"] and sig["contexts"]==135
         else:
+            assert "budget_limit" not in pv
             check_calls(pv,h["protected"])
     return dict(fp8=[b["candidate.so"] for b in p["builds"]],
                 fp16=[b["candidate.so"] for b in p["guard"]["builds"]],writer=w["writer"],
@@ -86,6 +98,10 @@ def audit(opfile,logs,ir=None,scan=False):
         groups.append(r)
     out=dict(hardware_card=hdr[0]["gpu"],op_card=op["gpu"],identity=verified,
              operation_sha256=sha(opfile),logs={path.name:sha(path) for path in logs})
+    if hdr[0].get("budget51"):
+        assert not scan and len(hdr)==3
+        assert all(h["budget51"] and h["dispatch"]["budget"]==hdr[0]["dispatch"]["budget"] for h in hdr)
+        out["budget"]=hdr[0]["dispatch"]["budget"]
     if ir:
         compiled=load(ir)
         for code,typ in (("fp8","e4m3"),("fp16","fmma")):
@@ -112,6 +128,12 @@ def audit(opfile,logs,ir=None,scan=False):
         out.update(n=len(rows),summary=aggregate_scan(rows))
     else:
         assert all(len(g)==len(groups[0]) for g in groups)
+        if "repeat_input" in hdr[0]:
+            prompt=hdr[0]["repeat_input"]
+            assert all(h["repeat_input"]==h["first"]==prompt for h in hdr)
+            key=(HERE/"request_ids.txt").read_text().splitlines()[prompt]
+            assert all(x["input_hash"]==key and x["repeated_index"]==prompt for g in groups for x in g)
+            out.update(diagnostic_only=True,repeated_input=prompt)
         out.update(n=len(groups[0]),modes=[r[0]["mode"] for r in groups])
         assert len(set(out["modes"]))==len(groups)
         for x in zip(*groups,strict=True):

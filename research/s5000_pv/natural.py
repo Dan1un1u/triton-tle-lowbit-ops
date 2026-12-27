@@ -18,7 +18,7 @@ from .cases import cases, grade
 
 
 class NaturalWorker(frozen.GraphReplayWorker):
-    def setup_natural_s5000(self,common=False,center_study=False,range_study=False,range_pair=False,adaptive=False,same_writer=False,watch=None):
+    def setup_natural_s5000(self,common=False,center_study=False,range_study=False,range_pair=False,adaptive=False,same_writer=False,watch=None,prefix_budget=False):
         self.same_writer=same_writer
         info = self.install_replay_audit([0]*128)
         # Keep the handoff graph instrumentation and explicitly restore vLLM's sampler.
@@ -47,6 +47,15 @@ class NaturalWorker(frozen.GraphReplayWorker):
                     from .v_policy import WIDE
                     self.binding.range_layers=WIDE
                     self.binding.adaptive=True
+            if prefix_budget:
+                from .prefix51 import Budget
+                from .serving import digest
+                self.binding.budget_impl=Budget
+                self.binding.range_layers=()
+                proof=json.loads(Path("/budget-proof.json").read_bytes())
+                assert proof["calibrator"]==digest(Path(__file__).with_name("prefix51.py"))
+                assert proof["fp8"]==self.binding.hashes
+                info["budget"]=proof
             info["pv"] = self.binding.cfg
             if Path("/ingress-proof.json").is_file():
                 from .ingress_seal import PrefillWriter
@@ -145,6 +154,10 @@ def main():
     p.add_argument("--watch-layer", type=int, default=16)
     p.add_argument("--count", type=int, default=384)
     p.add_argument("--warmup", type=int, default=3)
+    p.add_argument("--repeat-input",action="store_true",
+                   help="Diagnostic only. Repeat --first for all crossover trials")
+    p.add_argument("--prefix-budget",action="store_true",
+                   help="Test causal exponent allocation against the same R44 binaries")
     p.add_argument("--same-writer",action="store_true",help="Use the new fused writer on both sides of an isolated kernel comparison")
     p.add_argument("--crossover",choices=("pair","triple"),
                    help="Compare against the saved three-layer arm, optionally include matched FP16")
@@ -172,6 +185,13 @@ def main():
     p.add_argument("--after-trace",action="store_true",help="One separate profiled request after the timed ones")
     args = p.parse_args()
     assert all(0<=x<48 for x in args.record_projection)
+    if args.prefix_budget or args.repeat_input:
+        assert args.same_writer and args.crossover=="triple" and args.count%6==0
+        assert not any((args.trajectory_only,args.extended44,args.unseen32,args.repeat_probe))
+    if args.repeat_input:
+        assert 0<=args.first<384 and not args.prefix_budget
+    if args.prefix_budget:
+        assert Path("/budget-proof.json").is_file() and args.first==0
     if args.project_first_task:
         assert args.record_projection and not args.trajectory_only and args.count==1 and TESTED
         assert not (args.scan or args.after_trace or args.paired or args.layer_audit)
@@ -262,7 +282,10 @@ def main():
         tok = None
         rows = [["trajectory", ids]] * args.count
     else:
-        tok, rows = cases(Path("/tasks"), args.first, args.count,args.unseen32,args.extended44)
+        tok, rows = cases(Path("/tasks"), args.first, 1 if args.repeat_input else args.count,args.unseen32,args.extended44)
+        if args.repeat_input:
+            assert len(rows)==1 and token_hash(rows[0][1])==Path(__file__).with_name("request_ids.txt").read_text().splitlines()[args.first]
+            rows=rows*args.count
         if args.layer_audit and args.extended44:
             subset=list(range(832))
             assert len(rows)==len(subset)
@@ -302,7 +325,7 @@ def main():
     config = engine.llm_engine.vllm_config
     assert config.compilation_config.cudagraph_mode.name == "FULL_DECODE_ONLY"
     assert config.scheduler_config.async_scheduling and config.cache_config.num_gpu_blocks == 515
-    dispatch, = engine.collective_rpc("setup_natural_s5000", timeout=60,args=(args.common_layers,args.center_study,args.range_study,args.range_pair,args.adaptive,args.same_writer,args.watch_layer if args.repeat_probe else None))
+    dispatch, = engine.collective_rpc("setup_natural_s5000", timeout=60,args=(args.common_layers,args.center_study,args.range_study,args.range_pair,args.adaptive,args.same_writer,args.watch_layer if args.repeat_probe else None,args.prefix_budget))
     if args.arm == "bf16":
         assert dispatch["attention_impls"].get("FlashAttentionImpl") == 48
     else:
@@ -323,6 +346,12 @@ def main():
         head["center_study"]=True
         if args.range_study:
             head["range_study"]=True
+    if args.repeat_input:
+        head["repeat_input"]=args.first
+    if args.prefix_budget:
+        head["budget51"]=True
+        assert dispatch["previous"]["builds"]==dispatch["pv"]["builds"]
+        assert dispatch["previous"]["guard"]["builds"]==dispatch["pv"]["guard"]["builds"]
     if args.same_writer:
         head["same_writer"]=True
     if args.range_pair:
@@ -418,6 +447,8 @@ def main():
             sample = dict(mode=mode,index=args.first+idx if idx>=0 else idx, domain=item[0], prefill_s=pf, decode_s=de,
                           wall_s=wall, tpot_ms=1000*de/127, input_hash=token_hash(item[1]),
                           output_hash=token_hash(gen), worker=audit, **score)
+            if args.repeat_input and idx>=0:
+                sample.update(index=idx,repeated_index=args.first)
             if args.layer_audit:
                 sample["index"]=subset[idx] if idx>=0 else idx
                 # Deliberately withhold times from instrumented comparisons.

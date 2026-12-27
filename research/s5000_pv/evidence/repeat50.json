@@ -1,0 +1,377 @@
+{
+  "compare": {
+    "board": "4",
+    "compared": 73728,
+    "different_norm": 2033,
+    "requests": [
+      {
+        "index": 33,
+        "domain": "hotpot",
+        "at": [
+          8192,
+          13
+        ],
+        "norms": [
+          17542.7890625,
+          17543.99609375
+        ],
+        "changed": 140,
+        "different_text": false
+      },
+      {
+        "index": 39,
+        "domain": "lookup",
+        "at": [
+          8192,
+          7
+        ],
+        "norms": [
+          3176.437255859375,
+          3176.431884765625
+        ],
+        "changed": 161,
+        "different_text": true
+      },
+      {
+        "index": 44,
+        "domain": "squad",
+        "at": [
+          24576,
+          4
+        ],
+        "norms": [
+          4255.5322265625,
+          4252.89013671875
+        ],
+        "changed": 88,
+        "different_text": false
+      },
+      {
+        "index": 70,
+        "domain": "hotpot",
+        "at": [
+          8192,
+          7
+        ],
+        "norms": [
+          5711.4921875,
+          5711.47900390625
+        ],
+        "changed": 160,
+        "different_text": true
+      },
+      {
+        "index": 89,
+        "domain": "squad",
+        "at": [
+          16384,
+          3
+        ],
+        "norms": [
+          6799.78759765625,
+          6799.76904296875
+        ],
+        "changed": 132,
+        "different_text": true
+      },
+      {
+        "index": 121,
+        "domain": "hotpot",
+        "at": [
+          8192,
+          7
+        ],
+        "norms": [
+          5702.72265625,
+          5702.7216796875
+        ],
+        "changed": 160,
+        "different_text": false
+      },
+      {
+        "index": 171,
+        "domain": "lookup",
+        "at": [
+          8192,
+          34
+        ],
+        "norms": [
+          138636.75,
+          138636.4375
+        ],
+        "changed": 56,
+        "different_text": true
+      },
+      {
+        "index": 185,
+        "domain": "lookup",
+        "at": [
+          8192,
+          3
+        ],
+        "norms": [
+          4876.98583984375,
+          4876.99365234375
+        ],
+        "changed": 176,
+        "different_text": true
+      },
+      {
+        "index": 200,
+        "domain": "lookup",
+        "at": [
+          8192,
+          24
+        ],
+        "norms": [
+          65950.890625,
+          65957.921875
+        ],
+        "changed": 96,
+        "different_text": true
+      },
+      {
+        "index": 203,
+        "domain": "squad",
+        "at": [
+          8192,
+          37
+        ],
+        "norms": [
+          205494.1875,
+          205490.078125
+        ],
+        "changed": 41,
+        "different_text": true
+      },
+      {
+        "index": 212,
+        "domain": "squad",
+        "at": [
+          8192,
+          5
+        ],
+        "norms": [
+          4744.66552734375,
+          4740.4833984375
+        ],
+        "changed": 172,
+        "different_text": true
+      },
+      {
+        "index": 255,
+        "domain": "squad",
+        "at": [
+          8192,
+          15
+        ],
+        "norms": [
+          16608.94140625,
+          16609.548828125
+        ],
+        "changed": 128,
+        "different_text": false
+      },
+      {
+        "index": 277,
+        "domain": "hotpot",
+        "at": [
+          8192,
+          7
+        ],
+        "norms": [
+          5759.56640625,
+          5759.52880859375
+        ],
+        "changed": 159,
+        "different_text": true
+      },
+      {
+        "index": 294,
+        "domain": "lookup",
+        "at": [
+          8192,
+          7
+        ],
+        "norms": [
+          3145.388671875,
+          3145.390625
+        ],
+        "changed": 161,
+        "different_text": true
+      },
+      {
+        "index": 363,
+        "domain": "squad",
+        "at": [
+          8192,
+          7
+        ],
+        "norms": [
+          6313.7392578125,
+          6313.75
+        ],
+        "changed": 159,
+        "different_text": false
+      },
+      {
+        "index": 371,
+        "domain": "squad",
+        "at": [
+          32768,
+          4
+        ],
+        "norms": [
+          4201.97021484375,
+          4211.189453125
+        ],
+        "changed": 44,
+        "different_text": true
+      }
+    ],
+    "different_answers": 11,
+    "changed_error_with_same_norm": 9,
+    "largest_l2_difference_if_same_norm": 7.901456743502656e-07,
+    "fixed_replay": [
+      {
+        "context": 16384,
+        "scans": [
+          {
+            "norm2": 20085.201171875,
+            "l2": 0.0029913138634402457
+          },
+          {
+            "norm2": 24806.482421875,
+            "l2": 0.018556090003710772
+          }
+        ],
+        "replay_norm2": 20085.201171875,
+        "replay_l2": 0.0029913138634402457,
+        "r37_r44_bit_equal": true,
+        "clipped_v": 0
+      },
+      {
+        "context": 24576,
+        "scans": [
+          {
+            "norm2": 20132.98828125,
+            "l2": 0.002849902641618744
+          },
+          {
+            "norm2": 23529.955078125,
+            "l2": 0.016504158618087
+          }
+        ],
+        "replay_norm2": 20132.990234375,
+        "replay_l2": 0.0028499025033825415,
+        "r37_r44_bit_equal": true,
+        "clipped_v": 0
+      },
+      {
+        "context": 32768,
+        "scans": [
+          {
+            "norm2": 18682.85546875,
+            "l2": 0.0026733223439047017
+          },
+          {
+            "norm2": 19522.6796875,
+            "l2": 0.009449084551059389
+          }
+        ],
+        "replay_norm2": 18682.85546875,
+        "replay_l2": 0.0026733223439047017,
+        "r37_r44_bit_equal": true,
+        "clipped_v": 0
+      }
+    ]
+  },
+  "fixed": {
+    "trials": 30,
+    "index": 212,
+    "layer": 16,
+    "board": "7",
+    "stats": {
+      "compare": {
+        "distinct_output_digests": 2,
+        "distinct_observed_norm_vectors": 2,
+        "first_changed_first_chunk_layer": null,
+        "selected_layer_max_norm2": [
+          20091.953125,
+          20137.44921875,
+          18682.85546875
+        ],
+        "selected_layer_min_norm2": [
+          20085.201171875,
+          20132.98828125,
+          18682.2890625
+        ],
+        "all": {
+          "n": 5760,
+          "global_l2": 0.003206505742820184,
+          "median": 0.0032487019514026378,
+          "p95": 0.006134643057336004,
+          "peak": {
+            "index": 0,
+            "domain": "diagnostic",
+            "context": 16384,
+            "layer": 44,
+            "fp8": true,
+            "err": 13.24648666381836,
+            "norm": 281409.5,
+            "l2": 0.006860898209263512
+          },
+          "at_least_one_percent": 0
+        },
+        "layer": {
+          "n": 120,
+          "global_l2": 0.0024624446454875556,
+          "median": 0.002762942857369416,
+          "p95": 0.0029913138634402457,
+          "peak": {
+            "index": 0,
+            "domain": "diagnostic",
+            "context": 16384,
+            "layer": 16,
+            "fp8": true,
+            "err": 0.17972154915332794,
+            "norm": 20085.201171875,
+            "l2": 0.0029913138634402457
+          },
+          "at_least_one_percent": 0
+        },
+        "excursions": 0
+      },
+      "candidate": {
+        "distinct_output_digests": 1,
+        "distinct_observed_norm_vectors": 1,
+        "first_changed_first_chunk_layer": null,
+        "selected_layer_max_norm2": [
+          20066.3359375,
+          20151.916015625,
+          18670.341796875
+        ],
+        "selected_layer_min_norm2": [
+          20066.3359375,
+          20151.916015625,
+          18670.341796875
+        ]
+      },
+      "frozen": {
+        "distinct_output_digests": 2,
+        "distinct_observed_norm_vectors": 2,
+        "first_changed_first_chunk_layer": null,
+        "selected_layer_max_norm2": [
+          20085.201171875,
+          20132.98828125,
+          18682.85546875
+        ],
+        "selected_layer_min_norm2": [
+          20085.201171875,
+          20132.98828125,
+          18682.326171875
+        ]
+      }
+    }
+  }
+}

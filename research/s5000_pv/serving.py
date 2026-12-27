@@ -112,7 +112,12 @@ class Binding:
             from .v_policy import ZeroCenter
             impl=ZeroCenter
             self.zero_calls.setdefault(ctx,[]).append(pos)
+        if hasattr(self,"budget_impl"):
+            assert not wide and self.adaptive
+            impl=self.budget_impl
         ws = impl(args,self.history,self.tail,self.name,self.cfg["block"],self.cfg["cols"])
+        if hasattr(self,"budget_impl"):
+            ws.zero=(pos==0)
         if wide:
             ws.factor=16
         assert ws.parts is self.libs
@@ -171,6 +176,9 @@ class Binding:
         if self.active and not self.matched and getattr(self,"adaptive",False):
             assert self.zero_calls==({} if 0 in self.protect else {ctx:[0] for ctx in (16384,24576,32768)})
             result["zero_center"]=self.zero_calls
+        if self.active and not self.matched and hasattr(self,"budget_impl"):
+            assert not self.range_calls
+            result["budget_limit"]=224
         if self.record:
             assert len(self.samples)==4*len(self.record)
             result["samples"]=self.samples

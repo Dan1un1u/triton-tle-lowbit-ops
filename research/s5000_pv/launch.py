@@ -37,7 +37,7 @@ def main():
         import seal
         assert args.arm=="w8a8"
         history = Path(os.environ["S5000_ATTENTION_FROM"]).resolve(strict=True)
-        seal.verify(history)
+        history_proof=seal.verify(history)
         _,tail = seal.paths(history)
         env.update(FLAGOS_S5000_TESTED_LIBRARY=str(history/"candidate.so"),
                    PV_PROOF=str(history/"attention.json"),PV_TAIL=str(tail/"candidate.so"))
@@ -74,6 +74,18 @@ def main():
                                      (gt/"candidate.so","guard-t.so"))):
             env["PV_OLD_"+str(i)]=str(src)
             mounts+=' --mount "type=bind,src=$PV_OLD_'+str(i)+',dst=/previous-'+dst+',readonly"'
+    if "--prefix-budget" in extra:
+        from prefix_cpu51 import evidence
+        import json
+        assert "--same-writer" in extra and os.path.samefile(prev,history)
+        assert os.path.samefile(guard,fp)
+        folder=Path(os.environ["S5000_PREFIX_CHECK"]).resolve(strict=True)
+        proof=evidence(folder,history_proof)
+        dest=folder/(args.name+"-budget.json")
+        with dest.open("x") as f:
+            json.dump(proof,f,allow_nan=False)
+        env["BUDGET_FILE"]=str(dest)
+        mounts+=' --mount "type=bind,src=$BUDGET_FILE,dst=/budget-proof.json,readonly"'
     script = (BACKEND/"run-32k.sh").read_text()
     script, n = re.subn("^source_dir=.*$", 'source_dir="$PWD"', script, flags=re.MULTILINE)
     assert n == 1 and script.count("runtime_mounts=()") == 1

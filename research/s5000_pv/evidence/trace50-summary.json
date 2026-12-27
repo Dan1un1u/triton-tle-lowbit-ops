@@ -1,0 +1,171 @@
+{
+  "n": 18,
+  "groups": {
+    "trajectory": 18
+  },
+  "seed": 261227,
+  "reps": 20000,
+  "section": "trajectory",
+  "metadata": {
+    "matched": {
+      "file": "trace50-matched.jsonl.gz",
+      "sha256": "12c8b180be0082ce28b414f2717a7019d5af125f62357d32a737145d4bc7766d",
+      "mode": "matched",
+      "arm": "portable",
+      "gpu": "7",
+      "count": 18,
+      "warmup": 4,
+      "crossover": null,
+      "vllm": "0.28.0",
+      "torch": "2.11.0.post2+musa5.2.0",
+      "triton": "3.6.0",
+      "fp8_hashes": [
+        "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+        "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+      ],
+      "fp16_hashes": [
+        "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+        "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+      ],
+      "writer": "4d7edd2b8195300ccd6e11682497669a20158f97a318fd3346278c59e722e813",
+      "active_fp8": 0,
+      "active_fp16": 192,
+      "cpu_error": 5.520197597361674e-05,
+      "guard_error": 0.00020190857074202506,
+      "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-epi-g1x0",
+      "guard": "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin-bypass"
+    },
+    "candidate": {
+      "file": "trace50.jsonl.gz",
+      "sha256": "bf114c15dcb1529c707ef407bf1b496538d7e4fdd544232b0835bafeba433266",
+      "mode": "candidate",
+      "arm": "portable",
+      "gpu": "7",
+      "count": 18,
+      "warmup": 4,
+      "crossover": null,
+      "vllm": "0.28.0",
+      "torch": "2.11.0.post2+musa5.2.0",
+      "triton": "3.6.0",
+      "fp8_hashes": [
+        "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+        "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+      ],
+      "fp16_hashes": [
+        "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+        "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+      ],
+      "writer": "4d7edd2b8195300ccd6e11682497669a20158f97a318fd3346278c59e722e813",
+      "active_fp8": 135,
+      "active_fp16": 57,
+      "cpu_error": 5.520197597361674e-05,
+      "guard_error": 0.00020190857074202506,
+      "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-epi-g1x0",
+      "guard": "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin-bypass"
+    }
+  },
+  "arms": {
+    "matched": {
+      "ms": {
+        "prefill": {
+          "mean": 2002.0762290805578,
+          "lo": 1999.389245477505,
+          "hi": 2004.7585982699982
+        },
+        "decode": {
+          "mean": 1277.43532984621,
+          "lo": 1274.0933316151818,
+          "hi": 1282.8509257381988
+        },
+        "wall": {
+          "mean": 3283.5963273731372,
+          "lo": 3278.9778557696586,
+          "hi": 3289.6739785520667
+        }
+      },
+      "p50_ms": [
+        2003.0799065716565,
+        1274.5845005847514,
+        3281.685766298324
+      ],
+      "p95_ms": [
+        2010.947994189337,
+        1289.909195061773,
+        3298.592762229964
+      ]
+    },
+    "candidate": {
+      "ms": {
+        "prefill": {
+          "mean": 1769.1890458679861,
+          "lo": 1766.7401904460146,
+          "hi": 1771.6167225916354
+        },
+        "decode": {
+          "mean": 1274.5528743705815,
+          "lo": 1273.349745288336,
+          "hi": 1276.4222955266532
+        },
+        "wall": {
+          "mean": 3047.8621405135427,
+          "lo": 3045.074808998551,
+          "hi": 3051.144951807025
+        }
+      },
+      "p50_ms": [
+        1768.2845066301525,
+        1274.045409169048,
+        3046.551639214158
+      ],
+      "p95_ms": [
+        1776.92967383191,
+        1278.1119364779443,
+        3058.2768868189305
+      ]
+    }
+  },
+  "comparisons": {
+    "candidate vs matched": {
+      "speedup": {
+        "mean": [
+          1.1316349904813674,
+          1.0022615424856751,
+          1.0773441107214499
+        ],
+        "lo": [
+          1.1292246477425183,
+          0.9997294615497004,
+          1.0756366084717635
+        ],
+        "hi": [
+          1.1339212592994412,
+          1.0064412171819894,
+          1.0794578316802437
+        ]
+      },
+      "saved_ms": {
+        "mean": [
+          232.8871832125717,
+          2.882455475628376,
+          235.7341868595945
+        ],
+        "lo": [
+          228.87031369997797,
+          -0.3452956676482188,
+          230.65860913419712
+        ],
+        "hi": [
+          236.704336966957,
+          8.20524785408952,
+          242.1051668999199
+        ]
+      },
+      "wins": [
+        18,
+        10,
+        18
+      ],
+      "same_tokens": 18
+    }
+  }
+}

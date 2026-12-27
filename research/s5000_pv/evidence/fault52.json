@@ -1,0 +1,41 @@
+{
+  "board": 2,
+  "driver": "3.3.5-server",
+  "group": "same44",
+  "relevant_rows": [
+    {
+      "role": "candidate",
+      "count": 325,
+      "last": 324,
+      "file_digest": "550f517688341bca546c2b1884772d1aef2e38549a079f2d4db2f09a640e54d4"
+    },
+    {
+      "role": "previous",
+      "count": 324,
+      "last": 323,
+      "file_digest": "b45cf937aec28a2ff59dff546aaf43ab0feffe129ae85832e2a50cb0390866bb"
+    },
+    {
+      "role": "matched",
+      "count": 324,
+      "last": 323,
+      "file_digest": "bd715567e60ebdce3b29892acfa796266fe582d0c0da33009cce2414c8c79ec6"
+    }
+  ],
+  "used_in_metrics": false,
+  "process": "EngineCore",
+  "next_expected": "double-buffer FP8 control, index 324",
+  "exact_instruction": null,
+  "xid": "1000005-gpu_mp_exception",
+  "exception_time_utc": "2026-12-27T14:27:09+00:00",
+  "fault_submissions": 4,
+  "fault_registers": {
+    "0x0": 34,
+    "0x10": 28,
+    "0x3": 1,
+    "0x8": 1
+  },
+  "successful_auto_recovery": true,
+  "clock_resolution_seconds": 1,
+  "process_exit_after_stop": 137
+}
