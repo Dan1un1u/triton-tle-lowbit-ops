@@ -12,9 +12,13 @@
 - [x] 提取两个 rank 的真实 Decode 行，单独验证 Down 和 TopK。
 - [x] 首次 384 题联合候选 1.67582×，超过 1.65×、1.67×。
 - [x] 在固定的 384 题与板卡组合上达到 1.70436×。按板分开时仍有多个分片不足 1.70×。
-- [ ] 检查最坏的实际 Decode 专家路由并完成独立复测和留出验证。
+- [x] 定位实际 Decode 最坏路由的 BF16 舍入边界，完成两 rank 共 97,536 条真实路由的 PyTorch 验证。
+- [x] 在保留 BF16 通信时完成第二轮 384 题，联合候选 1.70787×，保持整数码逐位一致的对照为 1.70448×。
+- [x] 量化 Down 部分和并实测成本，保留 BF16 投影，更改归并后的通信表示作为独立研究。
+- [ ] 核实通信量化的自然生成速度、分任务质量及相对原生的误差。
+- [ ] 按锁定配置完成独立留出和多臂复测。
 
-当前研究候选 `--variant dual_plan --decode down --topk both --split-router` 在 384 对同板自然请求中平均净省 Prefill 110.44 ms、Decode 184.11 ms、整请求 294.76 ms。保留封存 `full_block127` 作为独立对照。见 [实验](EXPERIMENTS.md)。所有性能结论按 [结果](RESULTS.md) 标注的计时边界解释。[研究问题](CHALLENGES.md) 记录可迁移结论与限制。
+保留原 TP 的候选 `--variant dual_plan --decode down --topk both --split-router --window --act exact` 在 384 对同板自然请求中平均净省 Prefill 110.71 ms、Decode 194.53 ms、整请求 305.57 ms。去掉 `--act exact` 可复现封存的激活舍入。保留封存 `full_block127` 作为独立对照。见 [实验](EXPERIMENTS.md)。所有性能结论按 [结果](RESULTS.md) 标注的计时边界解释。[研究问题](CHALLENGES.md) 记录可迁移结论与限制。
 
 ## 新成员复跑
 

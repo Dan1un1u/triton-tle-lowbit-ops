@@ -156,8 +156,20 @@ def _dot_twins(X,W,XS,WS,expert,first,group,BM:tl.constexpr,BK:tl.constexpr,PREC
     scale=tl.load(XS+first+tl.arange(0,BM)).to(tl.float32)
     gate=(ag.to(tl.float32)*scale[:,None]*sg[None,:]).to(tl.bfloat16).to(tl.float32)
     up=(au.to(tl.float32)*scale[:,None]*su[None,:]).to(tl.bfloat16).to(tl.float32)
-    if PRECISE:
+    if PRECISE==1:
         return (gate*(1./(1.+libdevice.exp(-gate)))*up).to(tl.bfloat16)
+    elif PRECISE==2:
+        # Generated from BF16 operand enumeration in boundary_test.py on
+        # this backend. Only the normal-product interval [-13, 1e6] is
+        # covered. This is an arithmetic boundary, not a model threshold.
+        z=gate*tl.sigmoid(gate)
+        z=tl.where(gate==0.78515625,0.5392377376556396,z)
+        return (z*up).to(tl.bfloat16)
+    elif PRECISE==3:
+        z=gate*tl.sigmoid(gate)
+        adjust=(gate==0.78515625).to(tl.int32)
+        y=(z.to(tl.int32,bitcast=True)+adjust).to(tl.float32,bitcast=True)
+        return (y*up).to(tl.bfloat16)
     else:
         return (gate*tl.sigmoid(gate)*up).to(tl.bfloat16)
 

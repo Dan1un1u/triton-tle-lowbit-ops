@@ -106,6 +106,7 @@ def pre(args,outputs,weights,seq):
     finally:
         torch.backends.cuda.matmul.allow_tf32=tf32
     stats.pop("expert_l2")
+    local_target.append(result)
     prefill.append(dict(chunk=seq//48,layer=seq%48,rows=65536,experts=int((sizes!=0).sum()),
                    diff_bytes=diff,routing=route,**stats))
     if seq%8==7 or seq==0:
@@ -113,11 +114,23 @@ def pre(args,outputs,weights,seq):
         print("MLP AUDIT",rank,len(prefill),max(stats['relative_l2'].values()),flush=True)
 
 
-def tp(actual,f,g,group):
+def tp(actual,f,g,group,mode):
     """Both control and references start from the same incoming tokens."""
-    assert len(local_target)==2 and checking
-    baseline,reference=local_target
+    import tp_modes
+    assert len(local_target)==3 and checking
+    baseline,reference,local=local_target
+    clipped=[]
     def endpoint(value):
+        if mode in tp_modes.FLOAT:
+            import tp_reference
+            data=tp_reference.float_reference(value,f,g)
+            return group.all_reduce(data).bfloat16()
+        if mode in tp_modes.BITPLANE:
+            import tp_reference
+            n,qgroup,width=tp_modes.BITPLANE[mode]
+            term,excess=tp_reference.reference(value,n,qgroup,width)
+            clipped.append(excess)
+            return (group.all_reduce(term)*(1./((1<<(n-1))-1))).bfloat16()
         v=value.float().reshape(-1,g)
         if f==9:
             q,_=ref.quant(v)
@@ -138,7 +151,8 @@ def tp(actual,f,g,group):
     agree=group.all_reduce(actual.float())
     status=dict(tp_nonidentical=int((actual.float()*2!=agree).sum()),
                 frozen=error(group.all_reduce(baseline)),
-                torch_local=error(endpoint(baseline)),torch_chain=error(endpoint(reference)))
+                uncompressed_candidate=error(group.all_reduce(local)),
+                torch_local=error(endpoint(local)),torch_chain=error(endpoint(reference)),clipped=clipped)
     prefill[-1]["tp"]=status
     local_target.clear()
 

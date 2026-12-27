@@ -5,11 +5,10 @@ return value. Never redirect an arbitrary same-size collective on another tensor
 """
 from functools import wraps
 
-import torch
 import tp_codec as tc
 
 
-CONFIGS={"q8g8":(9,8),"q8g4":(9,4),"exp512":(12,512)}
+import tp_modes
 pending=None
 checked=False
 calls=0
@@ -41,8 +40,8 @@ def begin():
     ready=0
 
 
-def done():
-    assert pending is None and calls==ready==192,(calls,ready)
+def done(expected=192):
+    assert pending is None and calls==ready==expected,(calls,ready)
 
 
 def fused(down,weights,mode,panel=False):
@@ -54,11 +53,20 @@ def fused(down,weights,mode,panel=False):
     if not checked:
         tc.check_bytes(group.rank_in_group,down.device,group.all_reduce)
         checked=True
-    bits,g=CONFIGS[mode]
-    result=tc.compressed_sum(down,weights,bits,g,group.all_reduce)
+    if mode in tp_modes.FLOAT:
+        import tp_float as fp
+        bits,g=tp_modes.FLOAT[mode]
+        result=fp.run(down,weights,bits,g,group.all_reduce)
+    elif mode in tp_modes.BITPLANE:
+        import tp_precision as mp
+        bits,g,s=tp_modes.BITPLANE[mode]
+        result=mp.run(down,weights,bits,g,s,group.all_reduce)
+    else:
+        bits,g=tp_modes.BASIC[mode]
+        result=tc.compressed_sum(down,weights,bits,g,group.all_reduce)
     if panel:
         import mlp_panel
-        mlp_panel.tp(result,bits,g,group)
+        mlp_panel.tp(result,bits,g,group,mode)
     pending=(group,result)
     ready+=1
     return result

@@ -1,5 +1,6 @@
 """Frozen-model MLP driver. Exports pinned sources into an isolated job."""
 import argparse
+from collections import Counter
 import copy
 import hashlib
 import json
@@ -15,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 BASE = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent / "pv_quant"))
 import handoff as hf
+import tp_modes
 from handoff import save, digest, choose
 
 BASELINE = "5faa5c074ade4ec0cee248952ef0b1055c0e46f0"
@@ -91,9 +93,15 @@ def overlay(tree, args, job):
     extras=[]
     tp_codec=getattr(args,"tp_codec","none")
     if tp_codec!="none":
-        extras.extend(["tp_codec.py","tp_path.py"])
+        extras.extend(["tp_codec.py","tp_path.py","tp_modes.py"])
+        if tp_codec in tp_modes.BITPLANE or tp_codec in tp_modes.FLOAT:
+            extras.append("tp_precision.py")
+            if tp_codec in tp_modes.FLOAT:
+                extras.append("tp_float.py")
+            if getattr(args,"panel",False):
+                extras.append("tp_reference.py")
         original_reduce='            return ixf.moe_output_reduce_sum('
-        change(runtime,original_reduce,'            if rows==8192 and _audit.enabled():\n                return _audit.tp_sum(down,topk_weights)\n'+original_reduce)
+        change(runtime,original_reduce,'            if rows==8192 and _audit.enabled() and _audit.active_codec()!="none":\n                return _audit.tp_sum(down,topk_weights)\n'+original_reduce)
     act=getattr(args,"act","frozen")
     window=getattr(args,"window",False)
     if window:
@@ -148,7 +156,7 @@ def overlay(tree, args, job):
                '            )\n            if rows==1:\n                _pa.ready(down,result)\n            return result\n\n    src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index')
     hashes = {k: digest(tree/k) for k in paths}
     meta = dict(sources=hashes, worktree=srcs, variant=variant, decode=args.decode, topk=args.topk, split_router=args.split_router,
-                profile=args.profile, panel=panel, act=act, window=window, tp_codec=tp_codec,capture=args.capture, paired=args.paired, paired_reference=getattr(args,"paired_reference",None), input_digest=digest(m / "stage_inputs.json"),
+                profile=args.profile, panel=panel, gate_silu=getattr(args,"gate_silu","frozen"),act=act, window=window, tp_codec=tp_codec,capture=args.capture, paired=args.paired,pair_tp=getattr(args,"pair_tp",False), paired_reference=getattr(args,"paired_reference",None), input_digest=digest(m / "stage_inputs.json"),
                 driver=digest(bench))
     meta["source_id"] = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
     save(m/"mlp_config.json", meta)
@@ -194,8 +202,14 @@ def check(job, runinfo, samples,save_file=True):
         for obj in d["jit"]:
             k = obj["name"]
             counts[k] = counts.get(k, 0) + obj["first_warmup"]
+        codec=runinfo.get("tp_codec","none")
+        assert codec in tp_modes.OPTIONS
         for sym in ("_compress","_allreduce_decode"):
-            assert counts.get(sym,0)==(192 if runinfo.get("tp_codec","none")!="none" else 0), (sym,counts)
+            assert counts.get(sym,0)==(192 if codec in tp_modes.BASIC else 0), (sym,counts)
+        for sym in ("_merge_encode","_sum_decode"):
+            assert counts.get(sym,0)==(192 if codec in tp_modes.BITPLANE else 0), (sym,counts)
+        for sym in ("_shrink","_combine"):
+            assert counts.get(sym,0)==(192 if codec in tp_modes.FLOAT else 0), (sym,counts)
         dual=runinfo["variant"].startswith("dual")
         if dual:
             assert counts.get("_twin_gate")==counts.get("_finish_packed")==192,counts
@@ -236,6 +250,15 @@ def check(job, runinfo, samples,save_file=True):
             for sym in ("_twin_gate","_finish_packed","_fanout","_down_store"):
                 assert refs.get(sym,0)==192, (sym,refs)
             assert refs.get("_bins",0)==0 and refs.get("_expert_ends")==384,refs
+        if runinfo.get("pair_tp"):
+            assert runinfo["paired"] and codec!="none"
+            refs=Counter()
+            for o in d["jit"]:
+                refs[o["name"]]+=o["reference_warmup"]
+            for k in ("_compress","_allreduce_decode","_merge_encode","_sum_decode","_shrink","_combine"):
+                assert not refs[k],refs
+            for k in ("_bins","_carry","_prefix","_rewrite","_twin_gate","_finish_packed","_fanout","_down_store"):
+                assert refs[k]==192,refs
         print("DECODE",rank,runinfo["decode"],original,capture,"TOPK",tc)
         compiled[str(rank)] = d
         print("DISPATCH", rank, counts)
@@ -245,8 +268,10 @@ def check(job, runinfo, samples,save_file=True):
         if runinfo.get("paired_reference") and not dev:
             name=runinfo["paired_reference"]
             dev=True
-        assert [w["mlp"] for w in s["workers"]] == [dict(calls=192, variant=name,
-                                                         source=runinfo["source_id"],custom=192 if dev else 0)] * 2
+        record=dict(calls=192,variant=name,source=runinfo["source_id"],custom=192 if dev or runinfo.get("pair_tp") else 0)
+        if runinfo.get("pair_tp"):
+            record["transport"]=runinfo["tp_codec"] if dev else "none"
+        assert [w["mlp"] for w in s["workers"]]==[record]*2
     assert len(report["samples"]) == samples
     if save_file:
         save(job/"dispatch.json", compiled)
@@ -273,7 +298,8 @@ def main():
     parser.add_argument("--decode",default="frozen",choices=["frozen","down","both"])
     parser.add_argument("--split-router",action="store_true")
     parser.add_argument("--window",action="store_true")
-    parser.add_argument("--tp-codec",choices=["none","q8g8","q8g4","exp512"],default="none")
+    parser.add_argument("--gate-silu",choices=("frozen","boundary","accurate"),default="frozen")
+    parser.add_argument("--tp-codec",choices=tp_modes.OPTIONS,default="none")
     parser.add_argument("--act",default="frozen",choices=["frozen","exact","table"])
     parser.add_argument("--topk",default="frozen",choices=["frozen","decode","prefill","both"])
     parser.add_argument("--board", type=int)
@@ -284,21 +310,28 @@ def main():
     parser.add_argument("--capture", action="store_true")
     parser.add_argument("--profile", action="store_true")
     parser.add_argument("--paired", action="store_true")
+    parser.add_argument("--pair-tp",action="store_true",help="alternate original TP and a codec with the very same graph")
     parser.add_argument("--paired-reference",choices=["dual_flow"])
     args = parser.parse_args()
+    if args.pair_tp:
+        if args.tp_codec=="none" or args.paired_reference:
+            parser.error("provide only one transport candidate")
+        args.paired=True
     if args.paired_reference and (not args.paired or args.variant not in ("dual_plan","dual_count","dual_atomic")):
         parser.error("pair dual_flow only against another planned prefill backend")
-    if (args.topk!="frozen" or args.decode!="frozen") and ((args.paired and not args.paired_reference) or args.variant=="probe"):
+    if (args.topk!="frozen" or args.decode!="frozen") and ((args.paired and not args.paired_reference and not args.pair_tp) or args.variant=="probe"):
         parser.error("Decode variants require separate engines, use --variant frozen to isolate Decode")
     if args.paired and (args.variant in ("frozen","probe") or args.capture or args.profile or args.samples==32):
         parser.error("paired mode requires an isolated Prefill candidate and no diagnostic options, use 24 or 64 instead of 32")
     if args.split_router and args.topk not in ("decode","both"):
         parser.error("the split router includes the ordered top-eight kernel")
-    if args.tp_codec!="none" and (args.paired or args.variant!="dual_plan" or args.capture):
+    if args.tp_codec!="none" and ((args.paired and not args.pair_tp) or args.variant!="dual_plan" or args.capture):
         parser.error("isolate the experimental TP projection behind dual_plan")
+    if args.gate_silu!="frozen" and (not args.variant.startswith("dual") or (args.paired and not args.pair_tp)):
+        parser.error("use a distinct fused projection candidate")
     if args.window and not args.split_router:
         parser.error("the bounded key needs the split router")
-    if args.act!="frozen" and (args.decode=="frozen" or args.paired):
+    if args.act!="frozen" and (args.decode=="frozen" or (args.paired and not args.pair_tp)):
         parser.error("compare small activation variants in independent graphs")
     if args.panel and (args.paired or args.profile or args.capture or args.samples!=1 or not args.variant.startswith("dual") or not args.split_router or args.topk!="both" or args.decode!="down"):
         parser.error("audit the full split-router candidate separately on one sample")
@@ -311,7 +344,7 @@ def main():
     print("RUN_DIR", work, "DIES", devices, flush=True)
     manifest = dict(variant=args.variant, decode=args.decode, topk=args.topk, split_router=args.split_router, base=BASELINE, snapshot=hf.PIN, devices=devices,
                     head=os.getenv("T150_DEVELOPMENT_SHA") or subprocess.check_output(["git","rev-parse","HEAD"],cwd=BASE,text=True).strip(),
-                    shard=args.shard,samples=args.samples,profile=args.profile,capture=args.capture,panel=args.panel,act=args.act,window=args.window,tp_codec=args.tp_codec)
+                    shard=args.shard,samples=args.samples,profile=args.profile,capture=args.capture,panel=args.panel,gate_silu=args.gate_silu,act=args.act,window=args.window,tp_codec=args.tp_codec)
     save(work / "manifest.json", manifest)
     job = work / f"{work.name}-{args.shard}-block-dev"
     job.mkdir()
@@ -328,8 +361,9 @@ def main():
                 for r in json.loads((HERE.parent / "pv_quant/stage_pairs.json").read_bytes()) if r["board"] == args.shard}
     assert all(approved[r["input_hash"]] == r["domain"] for r in rows)
     if args.paired:
-        base_name=args.paired_reference or "frozen"
-        results={base_name:[], args.variant:[]}
+        base_name="none" if args.pair_tp else args.paired_reference or "frozen"
+        trial=args.tp_codec if args.pair_tp else args.variant
+        results={base_name:[],trial:[]}
         for i in range(0,len(rows),2):
             pair=rows[i:i+2]
             if i//2%2:
@@ -337,7 +371,7 @@ def main():
             a,b=pair
             assert a["input_hash"]==b["input_hash"]
             results[base_name].append(a)
-            results[args.variant].append(b)
+            results[trial].append(b)
         save(work/"rows.json",results)
         print("MATCH",sum(a["output_hash"]==b["output_hash"] for a,b in zip(*results.values())),args.samples)
         for k,v in results.items():
@@ -352,6 +386,8 @@ def main():
         label+="_window"
     if args.act!="frozen":
         label+="_"+args.act
+    if args.gate_silu!="frozen":
+        label+="_"+args.gate_silu
     if args.tp_codec!="none":
         label+="_"+args.tp_codec
     save(work / "rows.json", {label: rows})

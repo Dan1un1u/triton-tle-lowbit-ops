@@ -31,9 +31,9 @@ def project_down(layer, hidden, scale, routes, counts, dtype, variant,plan=None)
                                   short_m=short)
 
 
-def activation(layer, xs, scales, counts, dtype, variant,plan=None):
+def activation(layer, xs, scales, counts, dtype, variant,plan=None,gate_mode=0):
     if variant.startswith("dual"):
-        return mk.twin_launch(xs,scales,counts,(layer.w13_weight,layer.w13_weight_scale),3,256,128,8,2,plan=plan)
+        return mk.twin_launch(xs,scales,counts,(layer.w13_weight,layer.w13_weight_scale),3,256,128,8,2,plan=plan,precise=gate_mode)
     offsets = expert_row_tiles(counts, block_m=tm.PREFILL_GATE_BLOCK_SHAPE[0])
     gate = tm.blocked_expert_gemm(xs, layer.w13_weight, scales, layer.w13_weight_scale, offsets,
                     output_dtype=dtype, block_shape=tm.PREFILL_GATE_BLOCK_SHAPE,
@@ -42,7 +42,7 @@ def activation(layer, xs, scales, counts, dtype, variant,plan=None):
     return swiglu_int8(gate)
 
 
-def products(layer, codes, scales, ids, route_indices, dtype, variant, *,debug=False):
+def products(layer, codes, scales, ids, route_indices, dtype, variant, *,debug=False,gate_mode=0):
     if (codes.shape != (8192,2048) or ids.shape != (8192,8) or ids.dtype!=torch.int32
             or layer.w13_weight.shape!=(128,768,2048) or layer.w2_weight.shape!=(128,2048,384)
             or dtype!=torch.bfloat16 or not all(x.is_contiguous() and x.dtype==torch.int8
@@ -64,7 +64,7 @@ def products(layer, codes, scales, ids, route_indices, dtype, variant, *,debug=F
         xs,s=fanout.expand(codes,scales,inverse,1,512,1)
     else:
         xs, s = tm.expand_expert_input(codes, scales, routes, 8)
-    hidden, scale = activation(layer, xs, s, counts, dtype, variant,plan=gp)
+    hidden, scale = activation(layer, xs, s, counts, dtype, variant,plan=gp,gate_mode=gate_mode)
     out=project_down(layer, hidden, scale, routes, counts, dtype, variant,plan=dp)
     if debug:
         return inverse,routes,counts,xs,s,hidden,scale,out

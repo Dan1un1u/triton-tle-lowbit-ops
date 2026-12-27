@@ -5,7 +5,7 @@ import micro as m
 
 
 def main():
-    args=m.arguments().parse_args()
+    m.arguments().parse_args()
     dev=torch.device("cuda")
     x=rr.domain(dev)
     fast=rr.unary(x,0)

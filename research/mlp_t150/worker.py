@@ -40,7 +40,7 @@ def tapped(self, *args, **kw):
     obj = original(self, *args, **kw)
     if obj is not None and hasattr(self, "fn"):
         module = self.fn.__module__
-        if module.endswith(("t150_moe", "mlp_kernels", "swiglu", "int8_gemm", "mlp_candidate", "decode_kernels", "decode_routing", "router_split","down_store","fanout","order","rounding","top8","tp_codec")):
+        if module.endswith(("t150_moe", "mlp_kernels", "swiglu", "int8_gemm", "mlp_candidate", "decode_kernels", "decode_routing", "router_split","down_store","fanout","order","rounding","top8","tp_codec","tp_precision","tp_float")):
             name = self.fn.__name__
             if "dense" in name or name.startswith("_scaled"):
                 return obj
@@ -49,7 +49,7 @@ def tapped(self, *args, **kw):
                 captures[str(key)] += 1
             if N == 0:
                 launches[str(key)] += 1
-            elif N==1 and CONFIG.get("paired_reference"):
+            elif N==1 and (CONFIG.get("paired_reference") or CONFIG.get("pair_tp")):
                 reference_launches[str(key)]+=1
             if key not in objects:
                 objects[key] = dict(name=name, module=module, **fingerprint(obj))
@@ -60,6 +60,10 @@ def install():
     JITFunction.run = tapped
     if CONFIG.get("tp_codec","none")!="none":
         import tp_path
+        if CONFIG.get("panel") and "qwen3_int8/tp_reference.py" in CONFIG["sources"]:
+            # Include the delayed full-sample reference in the first warmup audit.
+            import tp_reference
+            assert callable(tp_reference.reference)
         tp_path.install()
     if CONFIG["decode"]!="frozen":
         import decode_kernels
@@ -93,7 +97,7 @@ def enabled():
     if N < 0 or CONFIG["variant"] in ("frozen","probe"):
         return False
     # C/A, A/C, C/A ... . Both arms are warmed before the first sample.
-    return bool(CONFIG.get("paired_reference")) or not CONFIG["paired"] or (N + N // 2) % 2 == 0
+    return bool(CONFIG.get("paired_reference") or CONFIG.get("pair_tp")) or not CONFIG["paired"] or (N + N // 2) % 2 == 0
 
 
 def active_variant():
@@ -106,20 +110,27 @@ def active_variant():
 def products(*args):
     global custom
     from mlp_candidate import products as compute
+    mode={"frozen":0,"accurate":1,"boundary":2}[CONFIG.get("gate_silu","frozen")]
     if CONFIG.get("panel") and N==2:
         import mlp_panel
-        outputs=compute(*args,active_variant(),debug=True)
+        outputs=compute(*args,active_variant(),debug=True,gate_mode=mode)
         mlp_panel.pre(args,outputs,panel_weights,calls-1)
         out=outputs[-1]
     else:
-        out = compute(*args, active_variant())
+        out = compute(*args, active_variant(),gate_mode=mode)
     custom += 1
     return out
 
 
+def active_codec():
+    if CONFIG.get("pair_tp") and (N+N//2)%2:
+        return "none"
+    return CONFIG.get("tp_codec","none")
+
+
 def tp_sum(down,weights):
     import tp_path
-    return tp_path.fused(down,weights,CONFIG["tp_codec"],CONFIG.get("panel") and N==2)
+    return tp_path.fused(down,weights,active_codec(),CONFIG.get("panel") and N==2)
 
 
 def begin(rank):
@@ -137,7 +148,7 @@ def begin(rank):
         import mlp_panel
         mlp_panel.begin(rank,N)
     calls = 0
-    if N == (2 if CONFIG.get("paired_reference") else 1):
+    if N == (2 if CONFIG.get("paired_reference") or CONFIG.get("pair_tp") else 1):
         JITFunction.run = original
 
 
@@ -173,11 +184,11 @@ def finish():
     assert calls == 192, (RANK, calls)
     if CONFIG.get("tp_codec","none")!="none":
         import tp_path
-        tp_path.done()
+        tp_path.done(192 if active_codec()!="none" else 0)
     if CONFIG.get("panel"):
         import mlp_panel
         mlp_panel.finish()
-    if N == 0 or (N==1 and CONFIG.get("paired_reference")):
+    if N == 0 or (N==1 and (CONFIG.get("paired_reference") or CONFIG.get("pair_tp"))):
         files = {}
         expected = CONFIG["sources"]
         for module in list(sys.modules.values()):
@@ -209,4 +220,7 @@ def finish():
         (OUT / f"load-r{RANK}.json").write_text(json.dumps(counts))
         loads.clear()
     assert custom == (192 if enabled() else 0), (N, custom)
-    return dict(calls=calls, variant=active_variant(), source=CONFIG["source_id"],custom=custom)
+    rec=dict(calls=calls, variant=active_variant(), source=CONFIG["source_id"],custom=custom)
+    if CONFIG.get("pair_tp"):
+        rec["transport"]=active_codec()
+    return rec

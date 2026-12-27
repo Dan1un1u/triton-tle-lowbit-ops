@@ -80,8 +80,8 @@ def prefill(data):
             j+=1
         assert names[j] in ("_expert_block_gemm","_down_store")
         end_tp=j+2
-        if names[j+1]=="_compress":
-            assert "AllReduce" in names[j+2] and names[j+3]=="_allreduce_decode",names[j:j+5]
+        if names[j+1] in ("_compress","_merge_encode","_shrink"):
+            assert "AllReduce" in names[j+2] and names[j+3] in ("_allreduce_decode","_sum_decode","_combine"),names[j:j+5]
             labels+=["down","reduce_pack","tp_moe","tp_restore"]
             end_tp+=1
         else:
