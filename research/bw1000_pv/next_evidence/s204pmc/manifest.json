@@ -1,0 +1,10 @@
+{
+  "source": "4ab5789af52e778a76e4c624cdb3472f7d359535",
+  "board": "0000:55:00.0",
+  "files": {
+    "events.json": "c54fdbda7acf86c1e1327459ed5da9e39525541fa86b548e7c2a5ffb36b1926b"
+  },
+  "notes": {
+    "operator": "s204"
+  }
+}
