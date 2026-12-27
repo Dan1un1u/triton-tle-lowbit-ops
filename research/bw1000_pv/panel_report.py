@@ -1,0 +1,129 @@
+"""Export a checked, shareable snapshot of a next_run panel qualification.
+
+Consumes the private tree, never copies prompts, traces, activations or
+libraries. Run on the host after "prepare fixed". Use an empty destination.
+Any missing or inconsistent proof is fatal. No evaluation split is opened.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import tempfile
+
+import next_check
+from prefill_rules import validated
+
+SAFE_OPTIONS = ("tensor_parallel_size","enable_prefix_caching","max_num_batched_tokens",
+                "max_num_seqs","max_model_len","dtype","enforce_eager","worker_cls")
+
+
+def read(path):
+    return json.loads(path.read_bytes())
+
+
+def compact(source):
+    x=read(source)
+    x["options"]={k:x["options"][k] for k in SAFE_OPTIONS}
+    x["source_report_sha256"]=next_check.sha(source)
+    return x
+
+
+def identity(folder):
+    board=(folder/"device.txt").read_text().split()[0]
+    source=(folder/"commit.txt").read_text().strip()
+    if not re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]",board):
+        raise ValueError("Invalid device stamp")
+    if not re.fullmatch(r"[0-9a-f]{40}",source):
+        raise ValueError("Invalid Git stamp")
+    return board,source
+
+
+def publish(path,base,files,**notes):
+    board,source=identity(base)
+    path.mkdir()
+    digests={}
+    for key,item in files.items():
+        raw=(item.read_bytes() if isinstance(item,Path) else
+             (json.dumps(item,allow_nan=False,separators=(",",":"))+"\n").encode())
+        body=str(json.loads(raw)).lower()
+        if any(token in body for token in ("@","/root","/home/","/dev/","/cases/","/mnt/",
+                "/work/","/tmp/","/models/","/data/","/app/","ssh ","password","access_token",
+                "prompt_token_ids","output_token_ids","github_pat_","ghp_")):
+            raise ValueError(f"Unexpected private field in {key}")
+        name=key+".json"
+        (path/name).write_bytes(raw)
+        digests[name]=hashlib.sha256(raw).hexdigest()
+    stamp=dict(board=board,source=source,files=digests,notes=notes)
+    (path/"manifest.json").write_text(json.dumps(stamp,indent=2)+"\n")
+
+
+def export(root,dest,tag):
+    if not __debug__:
+        raise RuntimeError("Do not disable correctness checks")
+    if not re.fullmatch("[a-z][a-z0-9_-]{0,48}",tag):
+        raise ValueError("Use a short, portable, lowercase label")
+    if dest.exists() or dest.is_symlink():
+        raise FileExistsError(dest)
+    fixed=root/"fixed"
+    shadow=root/"mvshadow"
+    expected=identity(fixed)
+    for stage in ("pages","op","route","moe","dot","mvshadow"):
+        if identity(root/stage)!=expected:
+            raise ValueError("All stages must share the physical device and source revision")
+    op=root/"op"/"op.json"
+    solo=compact(fixed/"requests.json")
+    evidence=read(op)
+    assert solo["binary"]==evidence["binary"] and solo["stage"]==evidence["stage"]
+    for log in (fixed,shadow):
+        assert next_check.sha(log/"proof.json")==next_check.sha(op)
+        assert next_check.sha(log/"moe-proof.json")==next_check.sha(root/"moe"/"moe.json")
+        assert next_check.sha(log/"route-proof.json")==next_check.sha(root/"route"/"route-audit.json")
+        assert next_check.sha(log/"page-op.json")==next_check.sha(root/"pages"/"page.json")
+        assert next_check.sha(log/"mv-op.json")==next_check.sha(root/"dot"/"mv.json")
+    assert next_check.sha(fixed/"page-checked.json")==next_check.sha(shadow/"page-audit.json")
+    assert next_check.sha(fixed/"mv-checked.json")==next_check.sha(shadow/"mv-audit.json")
+    assert solo["refinement"]["format"]==2
+    validated(solo["refinement"],evidence)
+    for sample in solo["samples"]+solo["warmup"]:
+        a=sample["audit"]
+        assert a["pv"]["refinement"]==solo["refinement"]
+        assert a["pv"]["effective"]==solo["refinement"]["counts"]
+        assert not a["decode_mv"]["shadow"] and not a["decode_pages"]["shadow"]
+    for key in ("mv","page"):
+        proof=read(shadow/(key+"-audit.json"))
+        assert proof["dataflow"]==solo["dataflow"] and proof["verified"]
+    prof=read(fixed/"profiled.json")
+    assert prof["median"]==solo["median"] and prof["binary"]==solo["binary"]
+    from graph_spans import analyze, get_trace
+    spans=analyze(get_trace(fixed/"solo.trace.json"))
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        out=Path(tmp)
+        names=dict(mv=tag+"mv",pages=tag+"pages",attention=tag,expert=tag)
+        publish(out/names["mv"],root/"dot",dict(
+            mv=root/"dot"/"mv.json",isa=root/"mvbuild.json"))
+        publish(out/names["pages"],root/"pages",dict(
+            pages=root/"pages"/"page.json",isa=root/"pbuild.json"))
+        common=dict(both=op,linked=root/"build.json",moe=root/"moe"/"moe.json",
+                    routing=root/"route"/"route-audit.json",pageproof=shadow/"page-audit.json",
+                    mvproof=shadow/"mv-audit.json")
+        publish(out/tag,fixed,common,**names)
+        publish(out/(tag+"fixed"),fixed,dict(**common,spans=spans,solo=solo,
+                                             joint=fixed/"joint.json"),**names)
+        for folder in sorted(out.iterdir()):
+            next_check.check(folder)
+        dest.mkdir()
+        for folder in sorted(out.iterdir()):
+            shutil.move(str(folder),dest/folder.name)
+    print("verified",expected,solo["dataflow"],solo["median"])
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root",type=Path)
+    parser.add_argument("dest",type=Path)
+    parser.add_argument("--tag",default="panel")
+    a=parser.parse_args()
+    export(a.root,a.dest,a.tag)

@@ -28,8 +28,8 @@ PANELS = {
 from panel_contract import LAYOUTS, MV_MODE
 PANELS.update(dict.fromkeys(LAYOUTS,(0,True)))
 
-# C184. Compare two views of the same right input. These are replay-
-# only names. Keep them out of the resident layout contract.
+# C184. Compare two views of the same right input. Only pack_kn and
+# pack4_kn extend the p16n resident contract. Other names are replay-only.
 GATE_FORM = {
     #              packed,  N, K, direct, waves, stages
     "flat_nk":    (False,1536,64,False,4,1),

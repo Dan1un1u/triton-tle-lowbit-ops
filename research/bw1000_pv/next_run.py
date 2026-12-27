@@ -39,6 +39,7 @@ POLICIES["conservative"] = (
     "1216/all/46-47",
 )
 POLICIES["selective"] = tuple(t.replace("1219/","1222/") for t in POLICIES["suffix"])
+POLICIES["carry"] = tuple(t.replace("1222/","1229/") for t in POLICIES["selective"])
 PREP = ("capture", "compile", "op", "experts", "moe", "route", "pages", "mv")
 STAGES = PREP + ("fixed", "live", "bf16", "native", "frozen", "v1119", "candidate", "score")
 
@@ -56,6 +57,8 @@ def parser():
     policies.add_argument("--policy",choices=POLICIES,help="Panel-only named Prefill policy")
     policies.add_argument("--sites",nargs="+",metavar="VARIANT/KEYS/LAYERS",
                           help="Explicit policy to validate and benchmark on the panel arm")
+    ap.add_argument("--gate",choices=("p16n","pack_kn","pack4_kn"),
+                    help="Prefill lowering on the identical 16x64 resident panel (panel arm only)")
     ap.add_argument("--page", choices=("broadcast_tail","serial"), default="broadcast_tail",
                     help="Two parallel waves or the D147 one-wave implementation")
     ap.add_argument("--steps", nargs="+", choices=STAGES+("prepare",), required=True)
@@ -83,7 +86,7 @@ def design(a):
     if "live" in steps and a.arm=="float":
         raise ValueError("Full integer-only PV error audit does not apply to the FP16 control")
     panel = a.arm=="panel"
-    if not panel and (a.policy or a.sites):
+    if not panel and (a.policy or a.sites or a.gate):
         raise ValueError("Custom numerical policies require the panel plan")
     exp = a.arm=="joint" or panel
     sites = a.sites or POLICIES[a.policy or ("conservative" if panel else "joint")]
@@ -98,7 +101,9 @@ def design(a):
     if exp:
         ops.extend(["1175", "1176", "1184", "1202", "1203", "1209"])
         ops.extend(sorted(set(map(str,layer_variants)).difference(ops)))
-    family=174 if panel and max(layer_variants)>=1221 else 162 if panel else 143
+    top=max(layer_variants,default=0)
+    family=183 if top>=1226 else 174 if top>=1221 else 162 if panel else 143
+    gate=a.gate or "p16n"
     calls, outputs = [], []
     py = [sys.executable, "-B"]
 
@@ -123,7 +128,7 @@ def design(a):
     arm = ["--variant",variant,*KEYS, "--dataflow",variant+"/256/square","--producer","both"]
     model = [*arm, "--decode-route","key"]
     if panel:
-        model[model.index("--dataflow")+1]="1153/256/p16n"
+        model[model.index("--dataflow")+1]="1153/256/"+gate
     active = [*model]
     if exp:
         active += ["--prefill-map", *sites]
@@ -159,6 +164,7 @@ def design(a):
         elif step=="moe":
             run("moe","--inputs",moe,"moe","--variants","control","square","mix256","square_mix",
                 *(["p16n","p16n_mix"] if panel else []),
+                *([gate,gate+"_mix"] if panel and gate!="p16n" else []),
                 "--rounds","13","--burst","2")
         elif step=="route":
             run("route",*verified,"model",*arm,"--decode-route","trace","--rounds","1","--solo",

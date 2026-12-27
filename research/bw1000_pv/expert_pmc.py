@@ -172,10 +172,13 @@ def collect(rows,group,ops):
         assert rec["symbol"] in row["KernelName"],(row["KernelName"],rec["symbol"])
         assert int(row["grd"])==rec["grid"]*rec["threads"] and int(row["wgr"])==rec["threads"]
         assert int(row["wave_size"])==64
-        units=int(row["vgpr"])
-        need=rec["code"]["vgprs"]
-        assert units in {need, (need+3)//4*4, (need+7)//8*8},(units,need)
-        assert rec.setdefault("reported_vgpr",units)==units
+        # Some DTK exports distinguish arch_vgpr from accum_vgpr,
+        # others only give SGPR and LDS fields. Keep the JIT count plus
+        # every available resource field without substituting one for another.
+        resources={k:int(v) for k,v in row.items() if
+                   k in ("sgpr","vgpr","arch_vgpr","accum_vgpr","scr","lds")}
+        assert {"sgpr","lds","scr"}.issubset(resources)
+        assert rec.setdefault("reported",resources)==resources
         vals={k:float(row[k]) for k in group.split()}
         by_name[rec["name"]].append(vals)
     return dict(by_name)

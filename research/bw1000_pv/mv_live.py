@@ -170,7 +170,8 @@ class Evidence:
     def select_experts(self, names):
         panels=self._projections.panels
         if panels is not None:
-            assert names==[panels.arm]
+            from panel_contract import storage
+            assert len(names)==1 and storage(names[0])==panels.arm
             panels.armed=True
         return super().select_experts(names)
 

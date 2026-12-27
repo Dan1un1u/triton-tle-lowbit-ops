@@ -116,7 +116,8 @@ class ExpertHooks:
         assert x.shape == (8192, 2048) and kw["route_order"].shape == (65536,)
         if self.panel:
             import gate_panel
-            assert w._panel_arm==self.panel
+            from panel_contract import storage
+            assert w._panel_arm==storage(self.panel)
             ptr=w.data_ptr()
             self.panel_hits[ptr]=self.panel_hits.get(ptr,0)+1
             codes,scales,kernel,transform = gate_panel.apply(

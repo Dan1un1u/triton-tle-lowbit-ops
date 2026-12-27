@@ -145,6 +145,31 @@ class Protocol(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate(mode,"1153/256/pweight")
 
+    def test_gate_lowering_keeps_storage_and_distinct_proofs(self):
+        from panel_contract import validate,verify_live
+        import next_run as n
+        root=str(ROOT.parent/"private-fixtures")
+        for name in ("pack_kn","pack4_kn"):
+            arm="1153/256/"+name
+            self.assertEqual(validate(53,arm),name)
+            view=dict(arm="p16n",panel=[16,64],inverse_exact=48,captures=48,
+                      resident_bytes=48*128*1536*2048)
+            verify_live(view,{name:192},name)
+            with self.assertRaises(ValueError):
+                verify_live(view,{"p16n":192},name)
+            for mode in (5,52,54,None):
+                with self.assertRaises(ValueError):
+                    validate(mode,arm)
+            args=n.parser().parse_args(["--root",root,"--cases",root+"/cases","--gpu","free",
+                "--arm","panel","--gate",name,"--policy","carry","--page","serial",
+                "--steps","prepare","fixed","candidate"])
+            cmds,_=n.design(args)
+            self.assertTrue(any("-DPV_FAMILY=183" in cmd for cmd in cmds))
+            self.assertTrue(any("moe" in cmd and name+"_mix" in cmd for cmd in cmds))
+            for cmd in cmds[-3:]:
+                self.assertIn(arm,cmd)
+                self.assertEqual(cmd[cmd.index("--mv-gate")+1],"53")
+
     def test_wide_local_signed_mmac_seed_is_exact(self):
         import struct
         import risk

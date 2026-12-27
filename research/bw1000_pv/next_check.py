@@ -317,7 +317,18 @@ def check(directory):
         if "decode_mv" in audit:
             mv = audit["decode_mv"]
             assert nodes("wave_mv<") == 48*len(mv["modes"]) and not mv["shadow"]
-            assert nodes("wave_mv<1536, 2048,") == mv["captured"].get("gate",0)
+            from panel_contract import validate, LAYOUTS
+            mode=mv["modes"].get("gate")
+            panel=validate(mode,run["dataflow"])
+            if panel:
+                n,k=LAYOUTS[panel]
+                width=1 << ((mode-40)//10)
+                symbol=f"panel_wave_mv<{n}, {k}, {width}>"
+                assert nodes(symbol)==nodes("panel_wave_mv<")==mv["captured"]["gate"]==48
+                assert not nodes("wave_mv<1536, 2048,")
+            else:
+                assert not nodes("panel_wave_mv<")
+                assert nodes("wave_mv<1536, 2048,") == mv["captured"].get("gate",0)
             assert nodes("wave_mv<2048, 4096,") == mv["captured"].get("o",0)
         if "decode_pages" in audit:
             assert nodes("page_pair") == audit["decode_pages"]["captured"]
@@ -405,6 +416,10 @@ def check(directory):
         assert 0 <= q["l2"] <= q["worst_l2"] < .01
         assert len(q["max_layer_l2"]) == 48 and max(q["max_layer_l2"]) == q["worst_l2"]
         assert q["shadow"] and q["replays"]==127 and q["captured"]==48
+        if "mvproof" in records and records["mvproof"]["modes"].get("gate",0)>=40:
+            assert q["dataflow"]==records["mvproof"]["dataflow"]
+            if "solo" in records:
+                assert run["dataflow"]==q["dataflow"]
         assert q["bus"] == bus == page["bus"] and q["library"] == page["binary"]
         assert q["merge"] == page["tests"][q["choice"]]["merge_code"]
         assert q["attention"] == records["both"]["binary"] and q["route"]==records["routing"]["binary"]
