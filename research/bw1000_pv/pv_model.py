@@ -224,7 +224,7 @@ def main():
     p.add_argument("--mv-gate",type=int,help="Packed DOT4 Gate/Up mode for Decode only")
     p.add_argument("--mv-o",type=int,help="Joint O encoder and DOT4 mode for Decode only")
     p.add_argument("--mv-shadow",action="store_true")
-    p.add_argument("--refine-v",type=int,choices=(1175,1181,1182,1184,1185))
+    p.add_argument("--refine-v",type=int,choices=(1175,1181,1182,1184))
     p.add_argument("--refine-layers",type=int,nargs="+")
     p.add_argument("--snapshot-layers",help="Untimed physical Q/K/V and output snapshot, all or CSV")
     p.add_argument("--snapshot-case",type=int,default=-1,choices=range(-1,64))

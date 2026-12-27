@@ -268,7 +268,7 @@ class Audit(NaturalAudit, BaseAudit):
         assert op.variant==1153 and tuple(op.sizes)==SIZES and len(op.mixed)==192
         assert not op.active and not op.refinement and op.tail==256
         v,layers = plan["variant"],plan["layers"]
-        assert v in (1175,1181,1182,1184,1185)
+        assert v in (1175,1181,1182,1184)
         assert layers and sorted(set(layers))==layers and 0<=min(layers)<=max(layers)<48
         proof = json.loads(Path("/work/proof.json").read_bytes())
         assert proof["verified"] and proof["binary"] == op.api.digest

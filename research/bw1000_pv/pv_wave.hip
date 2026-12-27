@@ -1708,7 +1708,7 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
-#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125 || PV_FAMILY == 127 || PV_FAMILY == 129 || PV_FAMILY == 130
+#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125 || PV_FAMILY == 127 || PV_FAMILY == 129 || PV_FAMILY == 130 || PV_FAMILY == 131
 // Keep the prefix cut and softmax arithmetic identical across all schedules.
 // V columns and fragments change order only while staged in LDS.
 template<int Pickup>
@@ -1718,7 +1718,7 @@ inline void route(Args a,hipStream_t stream) {
     return;
 }
 #endif
-#if PV_FAMILY == 127
+#if PV_FAMILY == 127 || PV_FAMILY == 131
 template<int Variant>
 inline void group_scale(Args a,hipStream_t stream) {
     constexpr int pickup=161|(3<<13)|(1<<24)|(1<<30)|(Variant<<17);
@@ -1751,7 +1751,7 @@ inline void aligned(Args a,hipStream_t stream) {
     return;
 }
 #endif
-#if PV_FAMILY == 86 || PV_FAMILY == 125 || PV_FAMILY == 129 || PV_FAMILY == 130
+#if PV_FAMILY == 86 || PV_FAMILY == 125 || PV_FAMILY == 129 || PV_FAMILY == 130 || PV_FAMILY == 131
 // A spill-aware control. Defer prefetch of the next K until the first
 // V column has been consumed. The second half of V is never read as K.
 template<bool FP, bool Halves, int Phase, bool Hardware=false, bool ShareEdge=false, int ExtraWork=0>
@@ -2065,6 +2065,20 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1181: case 1182: case 1183: group_scale<1>(a,stream); break;
         case 1184: group_scale<2>(a,stream); break;
         case 1185: group_scale<3>(a,stream); break;
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+    #endif
+    #if PV_FAMILY == 131
+    // Same artifact for the frozen schedule, its integer successor, the
+    // two-panel float comparison and the local value correction.
+    using namespace bwpv::transfer;
+    switch(variant) {
+        case 1119: route<161>(a,stream); break;
+        case 1153: route<161|(3<<13)|(1<<24)>(a,stream); break;
+        case 1175: panel<true, true, 5,false,true>(a,stream); break;
+        case 1181: case 1182: group_scale<1>(a,stream); break;
+        case 1184: group_scale<2>(a,stream); break;
         default: return hipErrorInvalidValue;
     }
     return hipGetLastError();
