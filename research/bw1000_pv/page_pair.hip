@@ -76,7 +76,15 @@ __device__ __forceinline__ void do_pair(Args a) {
     constexpr bool packed = Mode>=2;
     constexpr bool dual = Mode==3;
     const int w=threadIdx.x/64, lane=threadIdx.x%64, h=lane%16, g=lane/16;
-    const int split=blockIdx.x, kv=blockIdx.y, qi=kv*8+h, logical=2*split+w;
+    // Adjacent workgroups can visit the same physical page pair across
+    // heads instead of different pages at a fixed 32 KiB plane stride.
+    // The output index is always the original logical split and KV head.
+    const int linear=blockIdx.y*a.splits+blockIdx.x;
+    constexpr bool contiguous = Mode==9 || Mode==13;
+    constexpr bool replicate = Mode==10 || Mode==13 || Mode==14;
+    const int split=contiguous?linear/4:int(blockIdx.x);
+    const int kv=contiguous?linear%4:Mode==8?(int(blockIdx.y)^(split&3)):int(blockIdx.y);
+    const int qi=kv*8+(replicate?h%8:h), logical=2*split+w;
     const int id=logical<(a.keys+63)/64 ? a.table[logical] : -1;
     const bool mapped=unsigned(id)<unsigned(a.pages);
     const int p=mapped?id:0;
@@ -84,20 +92,21 @@ __device__ __forceinline__ void do_pair(Args a) {
     const auto k=a.k+p*a.k_stride+kv*8192;
     const auto v=reinterpret_cast<const uint32_t*>(a.v+p*a.v_stride+kv*8192);
     const auto ks=a.ks+p*a.ks_stride+kv, vs=a.vs+p*a.vs_stride+kv;
-    constexpr bool compact = Mode==5 || Mode==7;
-    constexpr bool early = Mode==6 || Mode==7;
+    constexpr bool compact = Mode==5 || Mode>=7;
+    constexpr int fetch = Mode==6||Mode==7 ? 8 :
+                          (Mode==11||Mode==14) ? 1 : Mode==12 ? 2 : 0;
     Scales<compact> kstep(ks,h,g), vstep(vs,h,g);
-    uint32_t vb[32];
-    if constexpr(early) {
+    uint32_t vb[fetch ? 4*fetch:1];
+    if constexpr(fetch) {
         #pragma unroll
-        for(int j=0;j<32;++j) vb[j]=v[j*64+lane];
+        for(int j=0;j<4*fetch;++j) vb[j]=v[(fetch==8?j:(j%4)*8+j/4)*64+lane];
         __builtin_amdgcn_sched_barrier(0);
     }
-    const float qs=h<8?a.qs[qi]*a.scale:0.f;
+    const float qs=replicate||h<8?a.qs[qi]*a.scale:0.f;
     QA q[4];
     #pragma unroll
     for(int j=0; j<4; ++j) {
-        if(h<8) q[j]=load_fragment<QA>(a.q+qi*128+j*32+g*8);
+        if(replicate||h<8) q[j]=load_fragment<QA>(a.q+qi*128+j*32+g*8);
         else __builtin_memset(q[j].x,0,8);
     }
     float score[4][4], high=-INFINITY;
@@ -142,7 +151,7 @@ __device__ __forceinline__ void do_pair(Args a) {
         du_fill_fragment(dot,0.f);
         #pragma unroll
         for(int t=0;t<4;++t) {
-            VB b=expand(early?vb[t*8+c]:v[(t*8+c)*64+lane]);
+            VB b=expand(c<fetch?vb[fetch==8?t*8+c:c*4+t]:v[(t*8+c)*64+lane]);
             du_mma_sync(dot,y[t],b,dot);
         }
         __builtin_memcpy(result+c,dot.x,16);
@@ -218,6 +227,7 @@ extern "C" int run_pair(
 #undef MODE
 #define BOUNDED(N) case N: page_pair128<N><<<grid,128,0,stream>>>(a); break;
         BOUNDED(4) BOUNDED(5) BOUNDED(6) BOUNDED(7)
+        BOUNDED(8) BOUNDED(9) BOUNDED(10) BOUNDED(11) BOUNDED(12) BOUNDED(13) BOUNDED(14)
 #undef BOUNDED
         default: return hipErrorInvalidValue;
     }
