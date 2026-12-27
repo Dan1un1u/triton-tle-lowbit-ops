@@ -78,6 +78,7 @@ class Observer:
         self.active = False
         self.current = None
         self.index = 0
+        self.live = None
         self.select(False)
         assert wave._fragment_cases[32768] == 123
         assert all(wave._query_cases[x] == 124 for x in SIZES[:3])
@@ -167,6 +168,8 @@ class Observer:
         result = self.api.complete(
             geometry, ops, out, flags, tail, self.variant, k, v, table, lengths, offsets
         )
+        if self.live is not None:
+            self.live.save(n,layer,self.variant,q,k,v,table,lengths,result,self.meta[layer],flags)
         self.hits.append(pos)
         return result
 
@@ -251,6 +254,15 @@ class Audit(NaturalAudit, BaseAudit):
     def arm_pv(self, variant, sizes, tail):
         self._pv = Observer(variant, sizes, tail)
         return self._pv.info()
+
+    def set_live_capture(self, layers):
+        from live_reference import Capture
+        if layers:
+            assert self._pv.live is None and self._pv.active
+            self._pv.live = Capture(layers)
+            return True
+        saved, self._pv.live = self._pv.live, None
+        return saved.result()
 
     def test_protected_layers(self, layers):
         """Controlled fixed trajectories only. Keep all cache and Decode hooks intact."""

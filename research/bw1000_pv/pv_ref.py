@@ -101,14 +101,24 @@ def reference(
     groups_out=None,
     variant=None,
     decomposition=None,
+    encoded=None,
 ):
     q0, k0, v0 = raw
-    q, qs = encode(q0)
-    k, ks = encode(k0)
+    if encoded is None:
+        q, qs = encode(q0)
+        k, ks = encode(k0)
+        v, vs = encode(v0)
+    else:
+        # A separate live audit starts at the physical INT8 Q/K/V boundary.
+        # The op check above this boundary still encodes raw Q/K/V itself.
+        assert k0 is v0 is None
+        (q, qs), (k, ks), (v, vs) = encoded
+        for x,scale in encoded:
+            assert x.dtype == torch.int8 and scale.dtype == torch.float32
+            assert x.shape[-1] == 128 and scale.shape == x.shape[:2]
     ks_exact = ks
     if correct_scale:
         ks = ((ks.view(torch.int32) + 2) & -4).view(torch.float32)
-    v, vs = encode(v0)
     vf = v.float() * vs[..., None]
     assert bool(lead) == (len(vf) == 8192)
     end = lead or (len(vf) - 8192 if update else 8192)

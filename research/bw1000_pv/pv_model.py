@@ -224,6 +224,8 @@ def main():
     p.add_argument("--mv-gate",type=int,help="Packed DOT4 Gate/Up mode for Decode only")
     p.add_argument("--mv-o",type=int,help="Joint O encoder and DOT4 mode for Decode only")
     p.add_argument("--mv-shadow",action="store_true")
+    p.add_argument("--snapshot-layers",help="Untimed physical Q/K/V and output snapshot, all or CSV")
+    p.add_argument("--snapshot-case",type=int,default=-1,choices=range(-1,64))
     p.add_argument("--capture-mv", action="store_true", help="Untimed real Decode projection inputs on route trace")
     p.add_argument("--variant", type=int, required=True)
     p.add_argument("--decode-pages", help="Validated two-page Decode plan")
@@ -253,6 +255,9 @@ def main():
     p.add_argument("--profile", action="store_true", help="After the paired fixed run, trace both arms")
     p.add_argument("--solo", action="store_true", help="Test the candidate without interleaved controls")
     args = p.parse_args()
+    if args.snapshot_layers:
+        assert args.dataflow and args.solo and args.producer=="both" and args.decode_route=="key"
+        assert not any((args.natural,args.page_shadow,args.mv_shadow,args.timeline))
     if args.timeline:
         assert args.dataflow and args.solo and not args.natural and args.decode_route != "trace"
     proof = json.loads(Path("/work/proof.json").read_bytes())
@@ -364,6 +369,10 @@ def main():
             check=report["mv_proof"]=json.loads(Path("mv-checked.json").read_bytes())
             assert check["variant"]==args.variant and check["dataflow"]==args.dataflow
             assert check["route"]==report["route"]["binary"] and check["attention"]==report["binary"]
+        if args.snapshot_layers:
+            from live_reference import run as live_snapshot
+            live_snapshot(engine,report,args)
+            return
         measure(engine, report, args)
         for item in report["warmup"] + report["samples"]:
             hit_proof(item["audit"], args.dataflow, report["expert_proof"])

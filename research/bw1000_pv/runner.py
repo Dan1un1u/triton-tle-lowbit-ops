@@ -163,6 +163,7 @@ def launch():
             "model",
             "capture",
             "capturepv",
+            "livecheck",
             "bf16",
             "native",
             "frozen",
@@ -315,6 +316,13 @@ def launch():
     if a.first_inputs:
         assert a.action in ("op", "rescue", "delta", "design", "fit") and a.inputs
         extra += ["-v", str(a.first_inputs.resolve(strict=True)) + ":/first:ro"]
+    if "--snapshot-layers" in a.args:
+        assert a.action=="model" and a.capture_to and "--solo" in a.args
+        assert not a.panel and not a.capture_to.exists()
+        # 192 Q rows, new physical K/V, scales and BF16 results per trajectory.
+        capture_space(a.capture_to, 2)
+        a.capture_to.mkdir(mode=0o700, parents=True)
+        extra += ["-v", str(a.capture_to.resolve()) + ":/captured"]
     if a.action in ("capture", "capturepv"):
         assert a.capture_to
         number = 3 if "--combined" in a.args else 2 if "--heldout" in a.args else 1
@@ -422,6 +430,7 @@ def launch():
         "op": ["op", "custom", "/work/pv_op.py"],
         "capture": ["capture", "custom", "/work/pv_capture.py"],
         "capturepv": ["capturepv", "custom", "/work/pv_capture.py"],
+        "livecheck": ["livecheck", "custom", "/work/live_reference.py"],
         "model": ["model", "custom", "/work/pv_model.py"],
         "stage": ["stage", "custom", "/work/pv_model.py", "--natural"],
         "pressure": ["pressure", "custom", "/work/pressure.py"],
