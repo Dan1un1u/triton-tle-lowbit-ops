@@ -32,6 +32,7 @@ PLANS = {"baseline": (-1,0), "rebuilt": (0,0), "bank": (1,0), "bank_tail": (1,-1
          "contig_wide": (25,15),
          "serial_adjacent": (27,12), "serial_duo": (28,12),
          "serial_four": (29,12), "serial_rotate": (30,12),
+         "serial_stride": (38,12), "serial_poly": (39,12), "serial_transpose": (40,12),
          "p127": (31,12), "p127x254": (32,12), "p127x128": (33,12),
          "late254": (34,12), "single256": (35,12), "late256": (36,12), "bias256": (37,12)}
 
@@ -140,6 +141,8 @@ def main():
     parser.add_argument("--arms", choices=list(PLANS), nargs="+", default=list(PLANS))
     parser.add_argument("--traffic",action="store_true",
                         help="Replay the same page reader with different V offsets and cache working sets")
+    parser.add_argument("--order",action="store_true",
+                        help="Pair issue-order variants under equal logical rows and different mappings")
     opts = parser.parse_args()
     assert opts.arms[0] == "baseline" and Path("/cases/inputs.json").exists()
     torch.set_num_threads(4)
@@ -152,6 +155,10 @@ def main():
                   frozen=hashlib.sha256(Path(CONTROL).read_bytes()).hexdigest(),
                   layers=[0,1,23,47], lengths=[32769,32831,32833,32895],
                   real_prefix=True, replayed_suffix=True, tests={})
+    if opts.order:
+        from page_traffic import compare_order
+        assert not opts.traffic and opts.arms==["baseline","serial"]
+        return compare_order(cases,lib,report,opts)
     if opts.traffic:
         from page_traffic import run
         assert opts.arms == ["baseline","serial"]

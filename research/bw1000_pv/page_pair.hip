@@ -378,10 +378,22 @@ __global__ __launch_bounds__(Mode==29 ? 256 : (Mode==28 ? 128 : 64)) void page_p
     constexpr int slots=Mode==29 ? 4 : (Mode==28 ? 2 : 1);
     constexpr bool adjacent=Mode>=27 && Mode<=29;
     const int linear=int(blockIdx.x)*slots+threadIdx.x/64;
-    const int split=adjacent ? linear/4 : int(blockIdx.x);
+    int split=adjacent ? linear/4 : int(blockIdx.x);
+    // D227. Reorder issuance only. Preserve the physical pages, the
+    // logical reduction slots, and the partial or missing final pair.
+    // For 256 full pairs both multiplication by an odd integer and the
+    // quadratic b+2*b*b are permutations (their differences divide by
+    // an odd factor modulo 256). No assumption about the page table.
+    if constexpr(Mode>=38 && Mode<=40) {
+        if(a.splits==257 && split<256) {
+            if constexpr(Mode==38) split=(split*73)&255;
+            if constexpr(Mode==39) split=(split+2*split*split)&255;
+            if constexpr(Mode==40) split=((split&15)<<4)|(split>>4);
+        }
+    }
     const int kv=adjacent ? linear%4 : Mode==30 ? int(blockIdx.y)^(split&3) : int(blockIdx.y);
     const int h=threadIdx.x%16, g=threadIdx.x%64/16;
-    constexpr int plan=Mode>=31 ? Mode : Mode==21 ? 14 : Mode==22 ? 20 : 5;
+    constexpr int plan=Mode>=31 && Mode<=37 ? Mode : Mode==21 ? 14 : Mode==22 ? 20 : 5;
     auto left=visit<plan>(a,kv,split,0);
     if constexpr(Mode==24) __builtin_amdgcn_sched_barrier(0);
     auto right=visit<plan>(a,kv,split,1);
@@ -441,6 +453,7 @@ extern "C" int run_pair(
 #define SERIAL(N) case N: page_pair_serial<N><<<grid,64,0,stream>>>(a); break;
         SERIAL(21) SERIAL(22) SERIAL(23) SERIAL(24) SERIAL(25) SERIAL(26) SERIAL(30)
         SERIAL(31) SERIAL(32) SERIAL(33) SERIAL(34) SERIAL(35) SERIAL(36) SERIAL(37)
+        SERIAL(38) SERIAL(39) SERIAL(40)
 #undef SERIAL
         case 27: page_pair_serial<27><<<splits*4,64,0,stream>>>(a); break;
         case 28: page_pair_serial<28><<<splits*2,128,0,stream>>>(a); break;

@@ -92,3 +92,56 @@ def run(cases,lib,report,opts):
         report["working_set"][period]=measure(lib,dict(dense=dense,alias=same),opts)
     report["complete"]=True
     Path("traffic.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
+
+
+def compare_order(cases,lib,report,opts):
+    """Counterbalance two physical page mappings without changing their bytes."""
+    from page_replay import delta
+    kinds={"plain":23,"stride":38,"quadratic":39,"transpose":40}
+    transforms=(lambda b:b,lambda b:b*73,lambda b:b+2*b*b,lambda b:(b%16)*16+b//16)
+    for transform in transforms:
+        assert {transform(b)%256 for b in range(256)}==set(range(256))
+    assert all(x[0][-1]==32896 for x in cases)
+    rows=[c[0] for c in cases]
+    def relink(d,step=0):
+        seq=place(d,65536,rotate=True)
+        if step:
+            for page in seq[1:3]:
+                for a in (page.codes,page.scales):
+                    a.copy_(torch.roll(a,step,0))
+            seq[3].copy_((seq[3]+step)%514)
+        return seq
+    # Three independent allocations. Include a possible vLLM wraparound.
+    data=dict(random=rows,sequential=[relink(v) for v in rows],
+              wrapped=[relink(v,73) for v in rows])
+    work={k:[storage(32896,"cuda") for _ in rows] for k in kinds}
+    outs={k:[torch.empty_like(x[1][0]) for x in cases] for k in kinds}
+    report.update(merge=12,prepared_outside_graph=True,modes=kinds,orders={})
+    def invoke(label,kind,whole=True,identify=False):
+        for row,b,y in zip(data[label],work[kind],outs[kind],strict=True):
+            issue(lib,kinds[kind],*row,b)
+            if whole:
+                tag=merge(12,b,y)
+        if identify:
+            return binary_id(tag)
+        return tuple(outs[kind]) if whole else tuple(x for buf in work[kind] for x in buf)
+    code=invoke("random","plain",identify=True)
+    base=[t.clone() for t in invoke("random","plain")]
+    original=[t.clone() for t in invoke("random","plain",False)]
+    errors=[delta(t,z[1][0]) for t,z in zip(base,cases,strict=True)]
+    assert max(errors)<.01
+    for label in data:
+        rec=report["orders"][label]=dict(same_l2=errors,merge_code=code)
+        for kind in kinds:
+            assert invoke(label,kind,identify=True)==code
+            assert all(torch.equal(x,y) for x,y in zip(invoke(label,kind),base,strict=True))
+            assert all(torch.equal(x,y) for x,y in zip(invoke(label,kind,False),original,strict=True))
+        rec.update(exact_partials=True,exact_output=True)
+        for whole in (False,True):
+            times,_=paired({k:lambda k=k:invoke(label,k,whole) for k in kinds},
+                           rounds=opts.rounds,burst=opts.burst)
+            part="full" if whole else "partial"
+            rec[part]=times
+            print(label,part,{k:round(v/len(rows),3) for k,v in times["median_us"].items()},flush=True)
+    report["complete"]=True
+    Path("order.json").write_text(json.dumps(report,allow_nan=False,indent=2)+"\n")
