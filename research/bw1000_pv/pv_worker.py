@@ -47,6 +47,8 @@ class Observer:
             proof["binary"] == self.api.digest and self.api.source == proof["stage"] and proof["verified"]
         )
         assert variant in proof["args"]["variants"]
+        from risk import CODE_MASS
+        assert variant not in CODE_MASS, "Code-normalization pilot is operator-only"
         assert variant != 1208 and not 1186 <= variant <= 1200, "Artificial work may not enter model comparisons"
         valid = {
             (case["dtype"], case["keys"])

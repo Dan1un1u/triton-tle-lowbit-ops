@@ -8,7 +8,7 @@ from pathlib import Path
 import torch
 import triton
 import triton.language as tl
-from risk import CLIP_BUDGET, FRONT, LOCAL_KV, NEXT
+from risk import BOUNDED, CLIP_BUDGET, FRONT, LOCAL_KV, NEXT
 
 from backends.hygon_bw1000.prefill_qkv import key_fragment_offset, value_fragment_offset
 
@@ -232,7 +232,7 @@ def fp_control(variant):
 
 
 def exp_mode(variant):
-    if variant == 1209:
+    if variant in BOUNDED:
         return 6
     if variant in (1206,1207,1208):
         return variant-1203
@@ -819,7 +819,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     device = q.codes.device
     ko = torch.empty((4, n, 128), dtype=torch.int8, device=device)
     k_fma = k_correction(variant)
-    bounded = variant == 1209
+    bounded = variant in BOUNDED
     assert not bounded or (k_fma == 1 and tail == 256)
     scale_shape = (4, n+n//32+64) if bounded else (8 if k_fma == 2 else 4, n)
     kso = torch.empty(scale_shape, dtype=torch.float32, device=device)
@@ -1010,7 +1010,7 @@ class Native:
 
     def launch(self, geo, ops, out, flags, tail, variant, cycles=None):
         n = ops[2].shape[1]
-        if variant == 1209:
+        if variant in BOUNDED:
             assert ops[3].numel()==4*n+n//8+256 and tail==256
         assert out.is_contiguous() and out.shape == (8192, 32, 128)
         assert out.dtype in (torch.bfloat16, torch.float16)

@@ -24,6 +24,20 @@ from pv_stage import (
 from survey import score_block
 
 
+from risk import BOUNDED, CODE_MASS
+
+
+def pv_mass(weights, codes, spacing, left, right, cuts):
+    """Restore only integer interiors. Prefix and extended suffix stay exact."""
+    restored = weights.clone()
+    middle = restored[:, :, left:right]
+    middle.copy_((codes.reshape(*spacing.shape[:-1], -1)*spacing).reshape_as(codes))
+    for h, cut in cuts:
+        if cut < right:
+            restored[h, :, cut:right] = weights[h, :, cut:right]
+    return restored.sum(-1, keepdim=True)
+
+
 def mm_parts(codes, values, step, chunk, local_steps=None):
     # Maximum |partial| is 128*255*127, exactly representable in FP32.
     # Do NOT split rounding across individual products in a group.
@@ -197,7 +211,7 @@ def reference(
             elif first < 65536:
                 cuts.append((h, first // 128 * 128))
     if mode == 6:
-        assert variant == 1209 and correct_scale and width == 128 and tail == 256
+        assert variant in BOUNDED and correct_scale and width == 128 and tail == 256
         qmul = qs * (128**-.5*math.log2(math.e))
         q2 = (q.float().square().sum(-1)*qmul*qmul).view(8192,4,8)
         k2 = k.float().square().sum(-1)*ks*ks
@@ -274,7 +288,11 @@ def reference(
                               cuts, groups_out is not None)
             mid += edge_sum(weights[:, :, :left], offset[:, :left], edge)
             mid += edge_sum(weights[:, :, right:], offset[:, right:stop], edge)
-            y = (mid / mass + center[:, None, :]) * step[:, None, :]
+            divisor = mass
+            if variant in CODE_MASS:
+                assert groups_out is None and not fp
+                divisor = pv_mass(weights, codes, step_p, left, right, cuts)
+            y = (mid / divisor + center[:, None, :]) * step[:, None, :]
         old = torch.bmm(weights, truth[:, :stop]) / mass
         if mode == 6 and start>=lead:
             # An unsafe query repeats its group of eight heads only. Avoid

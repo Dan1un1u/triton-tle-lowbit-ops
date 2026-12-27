@@ -932,10 +932,14 @@ class Protocol(unittest.TestCase):
             or (isinstance(n, ast.FunctionDef) and n.name in ("range_factor", "isolated", "fp_control"))
             or (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in ("FRONT", "TRANSFER"))
         ]
-        from risk import NEXT
+        from risk import BOUNDED, CODE_MASS, NEXT
 
-        env = dict(FRONT=FRONT, CLIP_BUDGET=CLIP_BUDGET, NEXT=NEXT)
+        env = dict(FRONT=FRONT, CLIP_BUDGET=CLIP_BUDGET, NEXT=NEXT, BOUNDED=BOUNDED)
         exec(compile(tree, "<feature selectors>", "exec"), env)
+        for variant in CODE_MASS:
+            control = 1209 if variant in BOUNDED else 1153
+            for feature in names:
+                self.assertEqual(env[feature](variant), env[feature](control))
         for variant in (1126, 1127, 1128, 1129, 1134, 1135, 1136, 1137, 1138, 1139, 1140, 1141, 1142, 1175, 1176, 1177, 1178, 1179, 1180):
             self.assertEqual(env["fp_control"](variant), variant in (1126, 1128, 1135, 1136, 1137, 1139, 1140, 1175, 1178))
             for feature in names:

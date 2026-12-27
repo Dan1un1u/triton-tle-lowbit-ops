@@ -284,7 +284,7 @@ __device__ __forceinline__ F2 pair_exponent(F2 z,F2 mul) {
         return F2{__uint_as_float(__float_as_uint(v.x)<<9),__uint_as_float(__float_as_uint(v.y)<<9)};
     uint64_t p;
     __builtin_memcpy(&p,&v,sizeof(p));
-#if PV_FAMILY == 138 || PV_FAMILY == 142 || PV_FAMILY == 143
+#if PV_FAMILY == 138 || PV_FAMILY == 142 || PV_FAMILY == 143 || PV_FAMILY == 153
     // The generic expression is emitted as alignbit + a 32-bit shift.
     // Retain the low lane's constant cross-word bits for an exact A/B.
     if constexpr(direct) asm("v_lshlrev_b64 %0, 8, %1":"=v"(p):"v"(p));
@@ -524,8 +524,11 @@ __device__ __forceinline__ void consume(
     // Family 129 issues counterfactual work without changing the answer.
     // Use bits 17..19 only here, never for the old bypass diagnostics.
     constexpr int work=((PV_FAMILY==129 || PV_FAMILY==130) && !local_v)?((Pickup>>17)&7):0;
-    constexpr int exponent_probe=(!local_v && (PV_FAMILY==135 || PV_FAMILY==138 || PV_FAMILY==142 || PV_FAMILY==143))?((Pickup>>17)&7):0;
-    constexpr int cost_probe=(local_v||work||exponent_probe) ? 0 : ((Pickup>>17)&7);
+    constexpr int mass_probe=(PV_FAMILY==153 && !local_v && ((Pickup>>17)&7)>=5) ? ((Pickup>>17)&7)-4 : 0;
+    constexpr int exponent_probe=mass_probe?(mass_probe==1?0:4):
+        (!local_v && (PV_FAMILY==135 || PV_FAMILY==138 || PV_FAMILY==142 || PV_FAMILY==143 || PV_FAMILY==153))?((Pickup>>17)&7):0;
+    static_assert(!mass_probe || (!Edge && T==128 && !fp_inner && X==2));
+    constexpr int cost_probe=(local_v||work||exponent_probe||mass_probe) ? 0 : ((Pickup>>17)&7);
     constexpr int echo=work&3;
     static_assert(!work || (!Edge && !fp_inner && T==128 && (Pickup&128)));
     static_assert(!cost_probe || (PV_FAMILY==87 && !Edge && !fp_inner));
@@ -877,7 +880,10 @@ __device__ __forceinline__ void consume(
             }
             }
             if constexpr(compress) condensed[x][t]=p_high(p);
-            if constexpr(reduce==1) {
+            if constexpr(mass_probe) {
+                // The FP32 denominator now uses restored P codes. Do not
+                // drop the original lane peak or the unsigned replay guard.
+            } else if constexpr(reduce==1) {
                 vertical[x]+=F4{p[0],p[1],p[2],p[3]};
             } else if constexpr(reduce==2) {
                 vertical[x].xy+=F2{p[0],p[1]}+F2{p[2],p[3]};
@@ -1040,7 +1046,8 @@ __device__ __forceinline__ void consume(
             uint32_t& top=topbits[(Path&(1<<21))?x:0];
             asm("v_max_u32 %0, %1, %2":"=v"(top):"v"(top),"v"(peak[x]));
         }
-        if constexpr(Path&32) mass[x]+=weights[x][0][0];
+        if constexpr(mass_probe) {}
+        else if constexpr(Path&32) mass[x]+=weights[x][0][0];
         else if constexpr(reduce) {
             F4 v=vertical[x];
             mass[x]+=(v.x+v.y)+(v.z+v.w);
@@ -1109,6 +1116,24 @@ __device__ __forceinline__ void consume(
                     left[x][u]=fragment<QA>({pack_fused<wide?128:0>(weights[x][u*2],inv),pack_fused<wide?128:0>(weights[x][u*2+1],inv)});
                 else left[x][u]=fragment<QA>({low_four(weights[x][u*2],inv),low_four(weights[x][u*2+1],inv)});
             }
+        }
+        if constexpr(mass_probe) {
+            // Accumulate packed bytes in INT32. Max 32*127 per lane.
+            // V is alternately negated, the denominator is always positive.
+            static_assert(!wide && Frags==4 && defer==2);
+            int m0=0, m1=0;
+            #pragma unroll
+            for (int u=0;u<Frags;++u) {
+                Word z;
+                __builtin_memcpy(&z,left[x][u].x,8);
+                constexpr int ones=0x01010101;
+                asm("v_dot4_i32_i8 %0, %1, %2, %0":"+v"(m0):"v"(z.lo),"v"(ones));
+                if constexpr(mass_probe==3)
+                    asm("v_dot4_i32_i8 %0, %1, %2, %0":"+v"(m1):"v"(z.hi),"v"(ones));
+                else
+                    asm("v_dot4_i32_i8 %0, %1, %2, %0":"+v"(m0):"v"(z.hi),"v"(ones));
+            }
+            mass[x]=__builtin_fmaf(float(m0+m1),spacing,mass[x]);
         }
     }
     if constexpr(k_phase==3) issue_k();
@@ -1405,7 +1430,9 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     // Below 0.25, a wrapped result could masquerade as a valid weight.
     // Cauchy bounds |log2(score weight)| before subtracting the offset.
     // 236 keeps x above 0.2557, leaving >2 whole log2 units of slack.
-    constexpr bool bound_guard=((PV_FAMILY==142 || PV_FAMILY==143) && !(Pickup&(1<<30)) && ((Pickup>>17)&7)==4);
+    constexpr bool bound_guard=!(Pickup&(1<<30)) &&
+        (((PV_FAMILY==142 || PV_FAMILY==143 || PV_FAMILY==153) && ((Pickup>>17)&7)==4) ||
+         (PV_FAMILY==153 && ((Pickup>>17)&7)>=6));
     static_assert(!bound_guard || (T==128 && masked && X==2 && W==4));
     unsigned bound_bits[X]={};
     const float k2=bound_guard?a.ks[4*n+n/8+head*64+first/1024]:0.f;
@@ -1773,7 +1800,7 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
-#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125 || PV_FAMILY == 127 || PV_FAMILY == 129 || PV_FAMILY == 130 || PV_FAMILY == 131 || PV_FAMILY == 134 || PV_FAMILY == 143 || PV_FAMILY == 135 || PV_FAMILY == 138 || PV_FAMILY == 142
+#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125 || PV_FAMILY == 127 || PV_FAMILY == 129 || PV_FAMILY == 130 || PV_FAMILY == 131 || PV_FAMILY == 134 || PV_FAMILY == 143 || PV_FAMILY == 135 || PV_FAMILY == 138 || PV_FAMILY == 142 || PV_FAMILY == 153
 // Keep the prefix cut and softmax arithmetic identical across all schedules.
 // V columns and fragments change order only while staged in LDS.
 template<int Pickup>
@@ -1961,7 +1988,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1209)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1212)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -2154,6 +2181,20 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1181: case 1182: case 1183: group_scale<1>(a,stream); break;
         case 1184: group_scale<2>(a,stream); break;
         case 1185: group_scale<3>(a,stream); break;
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+    #endif
+    #if PV_FAMILY == 153
+    using namespace bwpv::transfer;
+    constexpr int a153=161|(3<<13)|(1<<24);
+    switch(variant) {
+        case 1119: route<161>(a,stream); break;
+        case 1153: route<a153>(a,stream); break;
+        case 1209: route<a153|(4<<17)>(a,stream); break;
+        case 1210: route<a153|(5<<17)>(a,stream); break;
+        case 1211: route<a153|(6<<17)>(a,stream); break;
+        case 1212: route<a153|(7<<17)>(a,stream); break;
         default: return hipErrorInvalidValue;
     }
     return hipGetLastError();
