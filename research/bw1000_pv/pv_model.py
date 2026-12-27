@@ -238,6 +238,7 @@ def main():
     p.add_argument("--timeline", action="store_true", help="Trace one extra fixed request after solo timings")
     p.add_argument("--producer", choices=("prefill", "decode", "both"), help="Merge Norm/RoPE, Q and KV stores")
     p.add_argument("--dataflow", help="Audited fixed solo or natural profile, e.g. 1153/256/square")
+    p.add_argument("--site-arms",nargs="+",help="Fixed crossover of 1119, 1153, matched panels and per-site rules")
     p.add_argument("--system-arms", nargs="+", help="Balanced fixed study, e.g. 1119/0 1153/0 1153/256")
     p.add_argument("--capture-experts", action="store_true", help="One untimed local MoE replay fixture")
     p.add_argument("--keys", type=int, nargs="+", choices=(8192, 16384, 24576, 32768), default=[32768])
@@ -392,6 +393,10 @@ def main():
             check=report["mv_proof"]=json.loads(Path("mv-checked.json").read_bytes())
             assert check["variant"]==args.variant and check["dataflow"]==args.dataflow
             assert check["route"]==report["route"]["binary"] and check["attention"]==report["binary"]
+        if args.site_arms:
+            import site_study
+            site_study.run(engine,report,proof,args)
+            return
         if args.snapshot_layers:
             from live_reference import run as live_snapshot
             live_snapshot(engine,report,args)
