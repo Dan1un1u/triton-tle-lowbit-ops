@@ -3,6 +3,7 @@ import torch
 import triton
 import triton.language as tl
 from portable.swiglu import _swiglu_codes
+from triton.language.extra.corex import libdevice
 from qwen3_int8 import t150_moe as tm
 from qwen3_int8.int8_gemm import expert_row_tiles
 
@@ -133,7 +134,7 @@ from portable.swiglu import _swiglu_store_pair
 
 
 @triton.jit
-def _dot_twins(X,W,XS,WS,expert,first,group,BM:tl.constexpr,BK:tl.constexpr):
+def _dot_twins(X,W,XS,WS,expert,first,group,BM:tl.constexpr,BK:tl.constexpr,PRECISE:tl.constexpr=False):
     base=W+expert.to(tl.int64)*(768*2048)
     a=tl.make_block_ptr(X,(65536,2048),(2048,1),(first,0),(BM,BK),(1,0))
     g=tl.make_block_ptr(base,(2048,768),(1,2048),(0,group*128),(BK,128),(0,1))
@@ -155,18 +156,21 @@ def _dot_twins(X,W,XS,WS,expert,first,group,BM:tl.constexpr,BK:tl.constexpr):
     scale=tl.load(XS+first+tl.arange(0,BM)).to(tl.float32)
     gate=(ag.to(tl.float32)*scale[:,None]*sg[None,:]).to(tl.bfloat16).to(tl.float32)
     up=(au.to(tl.float32)*scale[:,None]*su[None,:]).to(tl.bfloat16).to(tl.float32)
-    return (gate*tl.sigmoid(gate)*up).to(tl.bfloat16)
+    if PRECISE:
+        return (gate*(1./(1.+libdevice.exp(-gate)))*up).to(tl.bfloat16)
+    else:
+        return (gate*tl.sigmoid(gate)*up).to(tl.bfloat16)
 
 
 @triton.jit
 def _twins_tile(X,W,XS,WS,Y,YS,expert,low,high,column,
-                BM:tl.constexpr,BK:tl.constexpr,JOINT:tl.constexpr):
+                BM:tl.constexpr,BK:tl.constexpr,JOINT:tl.constexpr,PRECISE:tl.constexpr=False):
     first=tl.minimum(low,65536-BM)
     row=first+tl.arange(0,BM)
     mask=(row>=low)&(row<high)
     dest=Y+row[:,None]*384+tl.arange(0,128)[None,:]
     if not JOINT:
-        z=_dot_twins(X,W,XS,WS,expert,first,column,BM,BK)
+        z=_dot_twins(X,W,XS,WS,expert,first,column,BM,BK,PRECISE)
         tl.store(dest+column*128,z,mask[:,None])
     else:
         a=_dot_twins(X,W,XS,WS,expert,first,0,BM,BK)
@@ -182,7 +186,7 @@ def _twins_tile(X,W,XS,WS,Y,YS,expert,low,high,column,
 
 @triton.jit
 def _twin_gate(X,W,XS,WS,Ends,Tiles,Lookup,Y,YS,BM:tl.constexpr,SHORT:tl.constexpr,
-               BK:tl.constexpr,JOINT:tl.constexpr):
+               BK:tl.constexpr,JOINT:tl.constexpr,PRECISE:tl.constexpr=False):
     pid=tl.program_id(0)
     if JOINT:
         tile=pid
@@ -197,9 +201,9 @@ def _twin_gate(X,W,XS,WS,Ends,Tiles,Lookup,Y,YS,BM:tl.constexpr,SHORT:tl.constex
         start=tl.load(Tiles+expert-1,expert>0,0)
         low=left+(tile-start)*BM
         if SHORT and high-low<=SHORT:
-            _twins_tile(X,W,XS,WS,Y,YS,expert,low,high,column,SHORT,BK,JOINT)
+            _twins_tile(X,W,XS,WS,Y,YS,expert,low,high,column,SHORT,BK,JOINT,PRECISE)
         else:
-            _twins_tile(X,W,XS,WS,Y,YS,expert,low,high,column,BM,BK,JOINT)
+            _twins_tile(X,W,XS,WS,Y,YS,expert,low,high,column,BM,BK,JOINT,PRECISE)
 
 
 @triton.jit
@@ -230,7 +234,8 @@ def _finish_packed(G,Y,YS,BM:tl.constexpr):
     tl.store(YS+r[:,None]+n[None,:],s[:,None],n[None,:]==0)
 
 
-def twin_launch(x,scale,counts,weights,mode,bm,short,warps,stages,res=None,plan=None):
+def twin_launch(x,scale,counts,weights,mode,bm,short,warps,stages,res=None,plan=None,precise=False):
+    assert not precise or mode==3
     cap=triton.cdiv(65536,bm)+127
     if plan is None:
         ends,tiles=expert_row_tiles(counts,block_m=bm)
@@ -247,7 +252,7 @@ def twin_launch(x,scale,counts,weights,mode,bm,short,warps,stages,res=None,plan=
                                  num_warps=warps,num_stages=stages,enable_fp_fusion=False)
     else:
         g=_twin_gate[(cap*(1 if mode==4 else 3),)](
-            x,weights[0],scale,weights[1],ends,tiles,lut,partial,s,bm,short,64,mode==4,
+            x,weights[0],scale,weights[1],ends,tiles,lut,partial,s,bm,short,64,mode==4,precise,
             num_warps=warps,num_stages=stages,enable_fp_fusion=False)
     if mode!=4:
         _finish_packed[(65536//2,)](partial,q,s,2,num_warps=2,enable_fp_fusion=False)

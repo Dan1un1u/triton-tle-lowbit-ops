@@ -1,0 +1,194 @@
+[
+ {
+  "chunk": 3,
+  "mode": [
+   9,
+   4
+  ],
+  "sum_diff": 15734,
+  "exchange0": 0,
+  "exchange1": 15734,
+  "error0": 0.00034119834587365943,
+  "error1": 0.00031988853773672906
+ },
+ {
+  "chunk": 3,
+  "mode": [
+   9,
+   8
+  ],
+  "sum_diff": 7975,
+  "exchange0": 0,
+  "exchange1": 7975,
+  "error0": 0.0003333594159585195,
+  "error1": 0.0003096729781220976
+ },
+ {
+  "chunk": 3,
+  "mode": [
+   9,
+   16
+  ],
+  "sum_diff": 4923,
+  "exchange0": 0,
+  "exchange1": 4923,
+  "error0": 0.00032389632878807294,
+  "error1": 0.0003000807441282182
+ },
+ {
+  "chunk": 3,
+  "mode": [
+   12,
+   512
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ },
+ {
+  "chunk": 0,
+  "mode": [
+   9,
+   4
+  ],
+  "sum_diff": 13105,
+  "exchange0": 0,
+  "exchange1": 13105,
+  "error0": 0.0002551753880366716,
+  "error1": 0.0002583249292381454
+ },
+ {
+  "chunk": 0,
+  "mode": [
+   9,
+   8
+  ],
+  "sum_diff": 6153,
+  "exchange0": 0,
+  "exchange1": 6153,
+  "error0": 0.00023692025166412539,
+  "error1": 0.00023920772627618482
+ },
+ {
+  "chunk": 0,
+  "mode": [
+   9,
+   16
+  ],
+  "sum_diff": 3723,
+  "exchange0": 0,
+  "exchange1": 3723,
+  "error0": 0.00022074328509619752,
+  "error1": 0.00022385957702554708
+ },
+ {
+  "chunk": 0,
+  "mode": [
+   12,
+   512
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ },
+ {
+  "chunk": 1,
+  "mode": [
+   9,
+   4
+  ],
+  "sum_diff": 11059,
+  "exchange0": 0,
+  "exchange1": 11059,
+  "error0": 0.00014637376448961884,
+  "error1": 0.00014814430342461848
+ },
+ {
+  "chunk": 1,
+  "mode": [
+   9,
+   8
+  ],
+  "sum_diff": 3787,
+  "exchange0": 0,
+  "exchange1": 3787,
+  "error0": 9.831697115055225e-05,
+  "error1": 9.793894250996876e-05
+ },
+ {
+  "chunk": 1,
+  "mode": [
+   9,
+   16
+  ],
+  "sum_diff": 2129,
+  "exchange0": 0,
+  "exchange1": 2129,
+  "error0": 6.533692630215144e-05,
+  "error1": 6.645027664908347e-05
+ },
+ {
+  "chunk": 1,
+  "mode": [
+   12,
+   512
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ },
+ {
+  "chunk": 2,
+  "mode": [
+   9,
+   4
+  ],
+  "sum_diff": 11388,
+  "exchange0": 0,
+  "exchange1": 11388,
+  "error0": 0.00014883141615147546,
+  "error1": 0.0001457816652537138
+ },
+ {
+  "chunk": 2,
+  "mode": [
+   9,
+   8
+  ],
+  "sum_diff": 3672,
+  "exchange0": 0,
+  "exchange1": 3672,
+  "error0": 9.933592673851951e-05,
+  "error1": 9.43451202757264e-05
+ },
+ {
+  "chunk": 2,
+  "mode": [
+   9,
+   16
+  ],
+  "sum_diff": 2082,
+  "exchange0": 0,
+  "exchange1": 2082,
+  "error0": 6.968970474964643e-05,
+  "error1": 6.338624504465871e-05
+ },
+ {
+  "chunk": 2,
+  "mode": [
+   12,
+   512
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ }
+]

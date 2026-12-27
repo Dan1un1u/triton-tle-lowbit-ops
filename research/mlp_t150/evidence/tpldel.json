@@ -1,0 +1,210 @@
+[
+ {
+  "early_mismatch": 13105,
+  "chunk": 0,
+  "mode": [
+   9,
+   4
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ },
+ {
+  "early_mismatch": 6153,
+  "chunk": 0,
+  "mode": [
+   9,
+   8
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ },
+ {
+  "early_mismatch": 3723,
+  "chunk": 0,
+  "mode": [
+   9,
+   16
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ },
+ {
+  "early_mismatch": 0,
+  "chunk": 0,
+  "mode": [
+   12,
+   512
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ },
+ {
+  "early_mismatch": 11059,
+  "chunk": 1,
+  "mode": [
+   9,
+   4
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ },
+ {
+  "early_mismatch": 3787,
+  "chunk": 1,
+  "mode": [
+   9,
+   8
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ },
+ {
+  "early_mismatch": 2129,
+  "chunk": 1,
+  "mode": [
+   9,
+   16
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ },
+ {
+  "early_mismatch": 0,
+  "chunk": 1,
+  "mode": [
+   12,
+   512
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ },
+ {
+  "early_mismatch": 11388,
+  "chunk": 2,
+  "mode": [
+   9,
+   4
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ },
+ {
+  "early_mismatch": 3672,
+  "chunk": 2,
+  "mode": [
+   9,
+   8
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ },
+ {
+  "early_mismatch": 2082,
+  "chunk": 2,
+  "mode": [
+   9,
+   16
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ },
+ {
+  "early_mismatch": 0,
+  "chunk": 2,
+  "mode": [
+   12,
+   512
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ },
+ {
+  "early_mismatch": 15734,
+  "chunk": 3,
+  "mode": [
+   9,
+   4
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ },
+ {
+  "early_mismatch": 7975,
+  "chunk": 3,
+  "mode": [
+   9,
+   8
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ },
+ {
+  "early_mismatch": 4923,
+  "chunk": 3,
+  "mode": [
+   9,
+   16
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ },
+ {
+  "early_mismatch": 0,
+  "chunk": 3,
+  "mode": [
+   12,
+   512
+  ],
+  "sum_diff": 0,
+  "exchange0": 0,
+  "exchange1": 0,
+  "error0": 0.0,
+  "error1": 0.0
+ }
+]

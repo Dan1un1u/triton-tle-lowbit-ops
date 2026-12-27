@@ -112,7 +112,11 @@ def require_empty():
         raise RuntimeError("routing tuple was not consumed by the intended router")
 
 
-def install():
+def install(window=False):
+    selected=combined
+    if window:
+        import top8
+        selected=top8.combined
     from vllm.model_executor.models.qwen3_moe import Qwen3MoeSparseMoeBlock
     from vllm_fl.ops.fused_moe import router
     original=router.fused_topk
@@ -129,7 +133,7 @@ def install():
             require_empty()
             if gate.bias is not None or not gate.return_bias:
                 raise ValueError("unexpected routing ABI")
-            logits,w,ids=combined(x,gate.weight)
+            logits,w,ids=selected(x,gate.weight)
             pending=logits,w,ids
             return logits,None
         gate.forward=project

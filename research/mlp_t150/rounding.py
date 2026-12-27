@@ -65,3 +65,20 @@ def domain(device):
 def make_table(device):
     x=domain(device).float()
     return x*torch.reciprocal(1.+torch.exp(-x))
+
+def install(mode):
+    from qwen3_int8 import t150_moe as tm
+    original=tm.swiglu_int8
+    if mode not in ("exact","table"):
+        raise ValueError(mode)
+    table=None
+    def routed(x):
+        nonlocal table
+        if x.shape!=(8,768):
+            return original(x)
+        if mode=="table" and table is None:
+            if torch.cuda.is_current_stream_capturing():
+                raise ValueError("initialize coefficient table before capture")
+            table=make_table(x.device)
+        return apply(x,4 if mode=="table" else 1,4,table)
+    tm.swiglu_int8=routed

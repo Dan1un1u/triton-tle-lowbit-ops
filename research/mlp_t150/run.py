@@ -89,6 +89,17 @@ def overlay(tree, args, job):
                '            down = _audit.products(layer, codes, scales, ids, ixf.moe_compute_token_index, x.dtype)\n'
                '        else:\n    '+call)
     extras=[]
+    tp_codec=getattr(args,"tp_codec","none")
+    if tp_codec!="none":
+        extras.extend(["tp_codec.py","tp_path.py"])
+        original_reduce='            return ixf.moe_output_reduce_sum('
+        change(runtime,original_reduce,'            if rows==8192 and _audit.enabled():\n                return _audit.tp_sum(down,topk_weights)\n'+original_reduce)
+    act=getattr(args,"act","frozen")
+    window=getattr(args,"window",False)
+    if window:
+        extras.append("top8.py")
+    if act!="frozen" or getattr(args,"panel",False):
+        extras.append("rounding.py")
     if variant in ("dual_fan","dual_flow","dual_plan","dual_count","dual_atomic"):
         extras.append("fanout.py")
     if variant in ("dual_span","dual_flow","dual_plan","dual_count","dual_atomic"):
@@ -137,7 +148,7 @@ def overlay(tree, args, job):
                '            )\n            if rows==1:\n                _pa.ready(down,result)\n            return result\n\n    src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index')
     hashes = {k: digest(tree/k) for k in paths}
     meta = dict(sources=hashes, worktree=srcs, variant=variant, decode=args.decode, topk=args.topk, split_router=args.split_router,
-                profile=args.profile, panel=panel, capture=args.capture, paired=args.paired, paired_reference=getattr(args,"paired_reference",None), input_digest=digest(m / "stage_inputs.json"),
+                profile=args.profile, panel=panel, act=act, window=window, tp_codec=tp_codec,capture=args.capture, paired=args.paired, paired_reference=getattr(args,"paired_reference",None), input_digest=digest(m / "stage_inputs.json"),
                 driver=digest(bench))
     meta["source_id"] = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
     save(m/"mlp_config.json", meta)
@@ -183,6 +194,8 @@ def check(job, runinfo, samples,save_file=True):
         for obj in d["jit"]:
             k = obj["name"]
             counts[k] = counts.get(k, 0) + obj["first_warmup"]
+        for sym in ("_compress","_allreduce_decode"):
+            assert counts.get(sym,0)==(192 if runinfo.get("tp_codec","none")!="none" else 0), (sym,counts)
         dual=runinfo["variant"].startswith("dual")
         if dual:
             assert counts.get("_twin_gate")==counts.get("_finish_packed")==192,counts
@@ -204,11 +217,15 @@ def check(job, runinfo, samples,save_file=True):
         capture = sum(o["graph_capture"] for o in d["jit"] if o["name"]=="_routed_contracted")
         original = sum(o["graph_capture"] for o in d["jit"] if o["name"]=="_route_gemv_dot4")
         assert capture == {"frozen":0,"down":48,"both":96}[runinfo["decode"]] and original+capture==96,(original,capture)
+        sw=sum(o["graph_capture"] for o in d["jit"] if o["name"]=="_decode_act")
+        assert sw==(48 if runinfo.get("act","frozen")!="frozen" else 0)
         tc=sum(o["graph_capture"] for o in d["jit"] if o["name"]=="_top_matched")
         split=runinfo.get("split_router",False)
-        for sym in ("_splits","_router_select"):
+        window=runinfo.get("window",False)
+        for sym in ("_splits","_router_select","_router_window"):
             n=sum(o["graph_capture"] for o in d["jit"] if o["name"]==sym)
-            assert n==(48 if split else 0),(sym,n,split)
+            active=split and (sym=="_splits" or window==(sym=="_router_window"))
+            assert n==(48 if active else 0),(sym,n,split,window)
         assert tc==(48 if runinfo["topk"] in ("decode","both") and not split else 0),tc
         assert counts.get("_top_matched",0)==(192 if runinfo["topk"] in ("prefill","both") else 0),counts
         if runinfo.get("paired_reference"):
@@ -255,6 +272,9 @@ def main():
     parser.add_argument("--variant", default="probe", choices=["frozen","probe","wide","square","dual","dual_wide","dual_fan","dual_span","dual_flow","dual_plan","dual_count","dual_atomic"])
     parser.add_argument("--decode",default="frozen",choices=["frozen","down","both"])
     parser.add_argument("--split-router",action="store_true")
+    parser.add_argument("--window",action="store_true")
+    parser.add_argument("--tp-codec",choices=["none","q8g8","q8g4","exp512"],default="none")
+    parser.add_argument("--act",default="frozen",choices=["frozen","exact","table"])
     parser.add_argument("--topk",default="frozen",choices=["frozen","decode","prefill","both"])
     parser.add_argument("--board", type=int)
     parser.add_argument("--shard", type=int, default=0, choices=range(6))
@@ -274,6 +294,12 @@ def main():
         parser.error("paired mode requires an isolated Prefill candidate and no diagnostic options, use 24 or 64 instead of 32")
     if args.split_router and args.topk not in ("decode","both"):
         parser.error("the split router includes the ordered top-eight kernel")
+    if args.tp_codec!="none" and (args.paired or args.variant!="dual_plan" or args.capture):
+        parser.error("isolate the experimental TP projection behind dual_plan")
+    if args.window and not args.split_router:
+        parser.error("the bounded key needs the split router")
+    if args.act!="frozen" and (args.decode=="frozen" or args.paired):
+        parser.error("compare small activation variants in independent graphs")
     if args.panel and (args.paired or args.profile or args.capture or args.samples!=1 or not args.variant.startswith("dual") or not args.split_router or args.topk!="both" or args.decode!="down"):
         parser.error("audit the full split-router candidate separately on one sample")
     args.only = "model"
@@ -285,7 +311,7 @@ def main():
     print("RUN_DIR", work, "DIES", devices, flush=True)
     manifest = dict(variant=args.variant, decode=args.decode, topk=args.topk, split_router=args.split_router, base=BASELINE, snapshot=hf.PIN, devices=devices,
                     head=os.getenv("T150_DEVELOPMENT_SHA") or subprocess.check_output(["git","rev-parse","HEAD"],cwd=BASE,text=True).strip(),
-                    shard=args.shard,samples=args.samples,profile=args.profile,capture=args.capture)
+                    shard=args.shard,samples=args.samples,profile=args.profile,capture=args.capture,panel=args.panel,act=args.act,window=args.window,tp_codec=args.tp_codec)
     save(work / "manifest.json", manifest)
     job = work / f"{work.name}-{args.shard}-block-dev"
     job.mkdir()
@@ -322,6 +348,12 @@ def main():
         label+="_r_"+args.topk
     if args.split_router:
         label+="_split"
+    if args.window:
+        label+="_window"
+    if args.act!="frozen":
+        label+="_"+args.act
+    if args.tp_codec!="none":
+        label+="_"+args.tp_codec
     save(work / "rows.json", {label: rows})
     print("DIAGNOSTIC ONLY" if args.capture or args.profile or args.panel else "MEDIANS", args.variant,
           [statistics.median(x[k] for x in rows) for k in hf.audit.TIMES])

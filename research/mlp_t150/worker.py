@@ -40,7 +40,7 @@ def tapped(self, *args, **kw):
     obj = original(self, *args, **kw)
     if obj is not None and hasattr(self, "fn"):
         module = self.fn.__module__
-        if module.endswith(("t150_moe", "mlp_kernels", "swiglu", "int8_gemm", "mlp_candidate", "decode_kernels", "decode_routing", "router_split","down_store","fanout","order")):
+        if module.endswith(("t150_moe", "mlp_kernels", "swiglu", "int8_gemm", "mlp_candidate", "decode_kernels", "decode_routing", "router_split","down_store","fanout","order","rounding","top8","tp_codec")):
             name = self.fn.__name__
             if "dense" in name or name.startswith("_scaled"):
                 return obj
@@ -58,6 +58,9 @@ def tapped(self, *args, **kw):
 
 def install():
     JITFunction.run = tapped
+    if CONFIG.get("tp_codec","none")!="none":
+        import tp_path
+        tp_path.install()
     if CONFIG["decode"]!="frozen":
         import decode_kernels
         decode_kernels.install(CONFIG["decode"])
@@ -66,10 +69,13 @@ def install():
         decode_routing.install(CONFIG["topk"])
     if CONFIG["split_router"]:
         import router_split
-        router_split.install()
+        router_split.install(window=CONFIG.get("window",False))
     if CONFIG.get("panel"):
         import mlp_panel
         mlp_panel.install()
+    if CONFIG.get("act","frozen")!="frozen":
+        import rounding
+        rounding.install(CONFIG["act"])
     if CONFIG["capture"]:
         from vllm.model_executor.models.qwen3_moe import Qwen3MoeSparseMoeBlock
         original_init = Qwen3MoeSparseMoeBlock.__init__
@@ -111,12 +117,20 @@ def products(*args):
     return out
 
 
+def tp_sum(down,weights):
+    import tp_path
+    return tp_path.fused(down,weights,CONFIG["tp_codec"],CONFIG.get("panel") and N==2)
+
+
 def begin(rank):
     global N, RANK, calls, custom
     if CONFIG["split_router"]:
         import router_split
         router_split.require_empty()
     custom = 0
+    if CONFIG.get("tp_codec","none")!="none":
+        import tp_path
+        tp_path.begin()
     RANK = rank
     N += 1
     if CONFIG.get("panel"):
@@ -157,6 +171,9 @@ def entered(layer, codes, scales, ids, weights, x):
 
 def finish():
     assert calls == 192, (RANK, calls)
+    if CONFIG.get("tp_codec","none")!="none":
+        import tp_path
+        tp_path.done()
     if CONFIG.get("panel"):
         import mlp_panel
         mlp_panel.finish()

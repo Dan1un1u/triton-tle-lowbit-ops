@@ -78,14 +78,21 @@ def prefill(data):
         while names[j] in ("_expert_ends","_fill_tile_experts"):
             labels.append("tiles")
             j+=1
-        assert names[j] in ("_expert_block_gemm","_down_store") and "moe_output_reduce_sum" in names[j+1] and "AllReduce" in names[j+2]
-        labels+=["down","reduce","tp_moe"]
-        right.append(j+3)
+        assert names[j] in ("_expert_block_gemm","_down_store")
+        end_tp=j+2
+        if names[j+1]=="_compress":
+            assert "AllReduce" in names[j+2] and names[j+3]=="_allreduce_decode",names[j:j+5]
+            labels+=["down","reduce_pack","tp_moe","tp_restore"]
+            end_tp+=1
+        else:
+            assert "moe_output_reduce_sum" in names[j+1] and "AllReduce" in names[j+2]
+            labels+=["down","reduce","tp_moe"]
+        right.append(end_tp+1)
         for offset,label in enumerate(labels):
             groups[pr[start+offset][0]]=label
         x,end=pr[start][0],pr[j+1][0]+pr[j+1][1]
         spans.append((end-x)/1000)
-        with_comm.append((pr[j+2][0]+pr[j+2][1]-x)/1000)
+        with_comm.append((pr[end_tp][0]+pr[end_tp][1]-x)/1000)
     assert len(index)==192
     def classify(a,b,k):
         if a in groups:

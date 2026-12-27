@@ -3,6 +3,7 @@ import json
 from torch.nn.functional import linear
 from pathlib import Path
 import micro as m
+import top8
 from router_bench import run
 from router_split import combined,partials
 
@@ -10,6 +11,7 @@ from router_split import combined,partials
 def main():
     p=m.arguments()
     p.add_argument("--rows",type=int,default=8192)
+    p.add_argument("--window",action="store_true")
     a=p.parse_args()
     layers=torch.load(f"/fixtures/decode-r{a.rank}.pt",weights_only=True,map_location="cpu")
     report={}
@@ -22,13 +24,16 @@ def main():
             logits=linear(xx,w)
             return logits,*run(logits,mode)
         wref,kref=run(ref,"torch")
-        y,pred,ids=[torch.cat(t)for t in zip(*(combined(xx,w)for xx in x.split(1)))]
+        fn=top8.combined if a.window else combined
+        y,pred,ids=[torch.cat(t)for t in zip(*(fn(xx,w)for xx in x.split(1)))]
         result=dict(rows=len(y),logits=int((ref!=y).sum()),ids=int((kref!=ids).sum()),weights=int((pred!=wref).sum()))
         print("CHECK",ch,result)
         sample=x[:1]
         ops=dict(frozen=lambda:old(sample,"torch"),matched=lambda:old(sample,"matched2"),
                  joint=lambda:combined(sample,w),split=lambda:partials(sample,w),
                  projection=lambda:linear(sample,w))
+        if a.window:
+            ops["window"]=lambda:top8.combined(sample,w)
         timings=m.paired(ops,a.repeats,inner=12)
         us={k:round(t["ms"]*1000,4)for k,t in timings.items()}
         print("RESULT",ch,us)

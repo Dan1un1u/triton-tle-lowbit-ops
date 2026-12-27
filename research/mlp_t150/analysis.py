@@ -42,7 +42,7 @@ def assemble(studies,held=False):
                 if "mlp" in run:
                     # Pin the arithmetic files. Different wrapper-only instrumentation is reported.
                     for path,h in run["mlp"]["sources"].items():
-                        if path.endswith(("kernels.py","routing.py","mlp_candidate.py","t150_moe.py","swiglu.py","router_split.py","fanout.py","down_store.py","order.py")):
+                        if path.endswith(("kernels.py","routing.py","mlp_candidate.py","t150_moe.py","swiglu.py","router_split.py","fanout.py","down_store.py","order.py","rounding.py","top8.py","tp_codec.py","tp_path.py")):
                             assert source.setdefault((name,path),h)==h
                 assert len(data)==ncase
                 assert Counter(x["domain"]for x in data)==domains
@@ -103,7 +103,7 @@ def analyze(dims,cols,seed=261228,rounds=20000):
         if name in refs:
             refs=refs[:refs.index(name)]
         else:
-            for arm in ("dual_wide","dual_wide_d_down_r_both","dual_wide_d_down_r_both_split","dual_flow_d_down_r_both_split"):
+            for arm in ("dual_wide","dual_wide_d_down_r_both","dual_wide_d_down_r_both_split","dual_flow_d_down_r_both_split","dual_plan_d_down_r_both_split","dual_plan_d_down_r_both_split_window_exact"):
                 if arm==name:
                     break
                 if arm in cols:
@@ -130,7 +130,7 @@ def analyze(dims,cols,seed=261228,rounds=20000):
                     ci=bounds(np.mean([q[index[d]].mean(1)for d in types],axis=0)))
     b=report["arms"]["bf16"]["speed"]["wall_s"]["mean"]
     report["goals"]={str(k):dict(budget_s=b/k,remaining_ms={name:1000*(v["speed"]["wall_s"]["mean"]-b/k)
-                for name,v in report["arms"].items()}) for k in (1.65,1.67,1.70)}
+                for name,v in report["arms"].items()}) for k in (1.65,1.67,1.70,1.71,1.72,1.75)}
     return report
 
 

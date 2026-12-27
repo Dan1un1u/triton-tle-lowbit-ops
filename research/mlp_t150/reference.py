@@ -51,7 +51,7 @@ def compare(a,b):
     return l2(stats(a,b).tolist())
 
 
-def verify(c, *, variant=None, quantizer=quant, dnproject=project, fail=True):
+def verify(c, *, variant=None, quantizer=quant, dnproject=project, fail=True, sink=None):
     torch.backends.cuda.matmul.allow_tf32=False
     row=0
     metrics={}
@@ -88,6 +88,8 @@ def verify(c, *, variant=None, quantizer=quant, dnproject=project, fail=True):
     assert row==65536
     ref=(restore.view(8192,8,2048).float()*c.weights.float().reshape(8192,8,1)).sum(1).bfloat16()
     record("reduce",total,ref)
+    if sink is not None:
+        sink(ref)
     report=dict(relative_l2={}, mismatch={}, max_abs={}, worst_expert={}, expert_l2={}, pass_all=True)
     for name, parts in metrics.items():
         numbers=torch.stack(parts).cpu().double()

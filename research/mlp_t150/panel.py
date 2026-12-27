@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import torch
 import torch.nn.functional as F
 import mlp_reference as ref
+import rounding
 
 
 out=Path("/reports")
@@ -17,6 +18,7 @@ snapshots=[]
 pending=[]
 rank=-1
 checking=False
+local_target=[]
 
 
 def begin(r,n):
@@ -87,18 +89,20 @@ def pre(args,outputs,weights,seq):
     old=tm.blocked_expert_gemm(oq,layer.w2_weight,os,layer.w2_weight_scale,
           expert_row_tiles(sizes,block_m=128),output_dtype=dtype,block_shape=tm.PREFILL_DOWN_BLOCK_SHAPE,
           num_stages=1,output_routes=ix,read_full_tiles=True)
+    local_target.clear()
     def reduce(v):
         return ixf.moe_output_reduce_sum(input=v.view(8192,8,2048),topk_weight=weights,scaling_factor=1.)
     result=reduce(y)
+    local_target.append(reduce(old))
     sq,ss=q[pos],s[pos]
     diff=dict(x=bits(x[pos],ec),sx=bits(xs.flatten()[pos],es.flatten()),
-              q=bits(sq,oq),s=bits(ss,os),down=bits(y,old),merged=bits(result,reduce(old)))
+              q=bits(sq,oq),s=bits(ss,os),down=bits(y,old),merged=bits(result,local_target[0]))
     c=SimpleNamespace(codes=codes,scales=scales,weights=weights,
         routes=ix,sizes=sizes.cpu(),g=g,w13_weight=layer.w13_weight,w13_weight_scale=layer.w13_weight_scale,
         w2_weight=layer.w2_weight,w2_weight_scale=layer.w2_weight_scale)
     tf32=torch.backends.cuda.matmul.allow_tf32
     try:
-        stats=ref.verify(c,variant=(sq,ss,y,result),fail=False)
+        stats=ref.verify(c,variant=(sq,ss,y,result),fail=False,sink=local_target.append)
     finally:
         torch.backends.cuda.matmul.allow_tf32=tf32
     stats.pop("expert_l2")
@@ -107,6 +111,36 @@ def pre(args,outputs,weights,seq):
     if seq%8==7 or seq==0:
         save_rows()
         print("MLP AUDIT",rank,len(prefill),max(stats['relative_l2'].values()),flush=True)
+
+
+def tp(actual,f,g,group):
+    """Both control and references start from the same incoming tokens."""
+    assert len(local_target)==2 and checking
+    baseline,reference=local_target
+    def endpoint(value):
+        v=value.float().reshape(-1,g)
+        if f==9:
+            q,_=ref.quant(v)
+            p=q.float()*v.abs().amax(1,keepdim=True)
+        else:
+            e=v.abs().view(torch.int32)>>23
+            p=torch.where((e>0)&(e.amax(1,keepdim=True)-e<15),v,0.)
+        z=group.all_reduce(p.view_as(value))
+        if f==9:
+            z=z*(1./127.)
+        return z.bfloat16()
+    def error(t):
+        diff=(actual.float()-t.float()).norm(dim=1)
+        n=t.float().norm(dim=1)
+        per=diff/n.clamp_min(1e-30)
+        return dict(l2=ref.compare(actual,t),worst=float(per.max()),row=int(per.argmax()),
+                    changed=int((actual!=t).sum()))
+    agree=group.all_reduce(actual.float())
+    status=dict(tp_nonidentical=int((actual.float()*2!=agree).sum()),
+                frozen=error(group.all_reduce(baseline)),
+                torch_local=error(endpoint(baseline)),torch_chain=error(endpoint(reference)))
+    prefill[-1]["tp"]=status
+    local_target.clear()
 
 
 def remember(layer,x,s,ids,p):
@@ -186,10 +220,38 @@ def verify_decode(j,d,ixf):
         err=(a.float()-t.float()).reshape(len(t),-1).norm(dim=1)
         norm=t.float().reshape(len(t),-1).norm(dim=1)
         per=err/norm.clamp_min(1e-30)
+        group_error=(a.float()-t.float()).reshape(127,-1).norm(dim=1)
+        grouping_norm=t.float().reshape(127,-1).norm(dim=1)
         checks[name]=dict(diff_bytes=bits(a,b),l2=ref.compare(a,t),worst=float(per.max()),
+                          worst_token=float((group_error/grouping_norm.clamp_min(1e-30)).max()),
                           worst_row=int(per.argmax()))
     hidden=ref.compare(d.q.float()*d.s.reshape(-1,1),q.float()*s[:,None])
-    return dict(layer=j,n=127,logits_bytes=bits(d.logits,logits),
+    prior_q,prior_s=old[1:3]
+    trial_q,trial_s=rounding.apply(gate,1)
+    exact_out=projected(d.q,w2,d.s,sw2,ids,False)
+    oldlocal=(d.y.float().view(127,8,2048)*d.p.float()[:,:,None]).sum(1).bfloat16()
+    act=ref.activate(gate)
+    gate_v,up_v=gate.float().chunk(2,dim=1)
+    peaks=act.abs().argmax(dim=1)
+    adj=(prior_s.flatten()!=s.flatten()).nonzero().flatten().tolist()
+    differences=[]
+    for row in adj:
+        i=int(peaks[row])
+        z=gate_v[row,i]
+        u=up_v[row,i]
+        arr=gate_v.contiguous().view(-1)
+        coeffs=[float(rounding.unary(arr,m)[row*384+i])for m in (0,1,2,3)]
+        diff=prior_q[row].float()-q[row].float()
+        differences.append(dict(step=row//8+1,choice=row%8,expert=int(ids[row]),channel=i,
+         gate=float(z),up=float(u),fp32_silu=coeffs,
+         saved=[float((v*u).bfloat16())for v in coeffs],torch_act=float(act[row,i]),
+         scale_old=float(prior_s[row]),scale_reference=float(s[row]),scale_trial=float(trial_s[row]),
+         mismatch_codes=int((diff!=0).sum()),reference_codes=int((trial_q[row]!=q[row]).sum())))
+    err=(d.q.float()*d.s.reshape(-1,1)-q.float()*s[:,None]).norm(dim=1)
+    wp=err/(q.float()*s[:,None]).norm(dim=1).clamp_min(1e-30)
+    return dict(layer=j,n=127,logits_bytes=bits(d.logits,logits),worst_restored=float(wp.max()),
+                conditional_down_l2=ref.compare(d.y,exact_out),conditional_merged_l2=ref.compare(d.o,oldlocal),
+                changed_peaks=differences,trial_codes=int((trial_q!=q).sum()),old_codes=int((prior_q!=q).sum()),
                 routing=compare_routes(logits,d.p,d.ids,ixf),checks=checks,restored_l2=hidden)
 
 
