@@ -42,6 +42,7 @@ export PV_INPUTS="$FLAGOS_S5000_ROOT/developers/pv31-20261227-58cbe8b/extra_inpu
 unset PV_FIXTURES PV_GUARD_FIXTURES PV_QA_FIXTURES PV_ALL_FIXTURES
 p=research/s5000_pv
 test -s "$PV_INPUTS/fresh1/inputs/manifest.json"
+python3 -B "$p/check_inputs44.py" "$PV_INPUTS" --out "$PV_SCRATCH/input-check.json"
 test -s backends/tiangai150/baselines/qwen3-30b-20261204/trajectory.json
 python3 -c 'import numpy; assert __debug__'
 mthreads-gmi -cf
@@ -169,4 +170,22 @@ run_pv_study summarize-budget
 * `run_pv_study steps` 单独诊断冻结与 R44 的 64 对 Decode 图内和图间时长。需要宿主机 mthreads-gmi 支持采样。该模式额外记录设备事件和时钟，不支持正式计时。
 * `run_pv_study joint-first` 后接 `run_pv_study joint-rest`，在阶段 384 条的每个激活层同时执行冻结、匹配浮点、R44 和 R51，并将冻结输出送入后续层。先使用 `budget-capture` 和 `budget-cpu` 生成本地的标定验证。若出现单层块超限，会将至多六组量化后 QKV 保存在该次任务的独立目录，勿提交张量。
 * `run_pv_study retrieve-old` 和 `run_pv_study retrieve-new` 各自同卡，分别使用原有 192 条检索题和 768 条新种子。每题在一个引擎里轮转三个配置。需要在所选卡上先做 `op`。两项只保存评分，不进入主时延表。原题与新增题不可合并冒充独立验证。
+* `run_pv_study twin-check` 要求已运行同卡的 `op-double`。逐层附跑另外一套缓冲实现，交换主路径各覆盖 384 条。检查 `verified-twin-check.json` 的 `changes`，每行依次是主路径序号、输入编号、总 KV 长度、层号和 BF16 位模式不同的元素数。这个操作每次执行两个 Attention，不能与常规指标比较速度。
+* `run_pv_study phase-screen` 只使用 CPU，依赖 `capture-all` 的 45 个活跃层 × 3 个长度的原始输入。按首段计算四组 V 步长，抽取 128 个常规位置和最后 32 个位置估计误差。只用于验证标定假设。
 * [技术说明](TECHNICAL_R44.md)中给出了真实时间、非计时诊断和纯数值模拟的区别。每轮的非默认配置、舍弃理由见 [研究记录](LOG.md)。
+
+## 七、无卡复核研究记录
+
+从仓库根目录使用 Python 3.10 或更高版本、NumPy，不需要模型、设备、SSH 凭据或已编译动态库。保留 Python 断言，不加 `-O`。以下命令从分支内去掉文本和张量的逐请求结果复算，不能代替在目标设备重跑。
+
+~~~bash
+p=research/s5000_pv
+python3 -B "$p/test_review44.py"
+python3 -B "$p/review44.py" --resample
+python3 -B "$p/report44.py" --check
+python3 -B "$p/overview44.py" --check
+~~~
+
+第一步故意改动一份临时副本，验证错误派发、错卡和样本错配会被拒绝。第二步重新核对单测与整模的动态库签名、调度、实测输入和保护层，重算配对统计。后两步分别检查提交的表、图与底层数据是否相符。开发时可以用 `--available` 查看已有结果，正式验收若清单缺失则不能通过。
+
+切换到本人新构建的二进制后，先针对本次构建生成放行资料。研究记录里保存的摘要用于回查当时的加载路径，不能拿来给新制品放行。各历史板卡编号只标识当次同卡对照。不要为追求完全相同的时延去占用他人的卡。

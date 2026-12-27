@@ -158,7 +158,24 @@ def audit(opfile,logs,ir=None,scan=False):
             c=Counter(tuple(a["pair_position"] for a in x) for x in zip(*groups,strict=True))
             assert set(c)==set(itertools.permutations(range(3))) and set(c.values())=={out["n"]//6}
             out["orders"]={str(k):v for k,v in c.items()}
-        if hdr[0].get("crossover"):
+        if hdr[0].get("twin61"):
+            assert len(hdr)==2 and out["modes"]==["candidate","previous"]
+            assert all(h["twin61"] and h["same_writer"] and h["crossover"]=="pair" and
+                       h["crossover_slot"]==j and h["warmup"]==4 for j,h in enumerate(hdr))
+            ids=(HERE/"request_ids.txt").read_text().splitlines()
+            assert len(ids)==out["n"]==384
+            changed=[]
+            captures=[]
+            for j,g in enumerate(groups):
+                for i,x in enumerate(g):
+                    assert x["index"]==i and x["input_hash"]==ids[i] and x["pair_position"]==(i+j)%2
+                    t=x["worker"]["twin61"]
+                    for q,v in t["changes"].items():
+                        changed.extend([j,i,int(q),k,n] for k,n in enumerate(v) if n)
+                    captures.extend([j,i,*c] for c in t["captures"])
+            out.update(diagnostic_only=True,twin61=True,layer_blocks=2*384*192,fp8_blocks=2*384*135,
+                       changes=changed,captures=captures,orders={"AB":192,"BA":192})
+        elif hdr[0].get("crossover"):
             assert hdr[0]["crossover"]=="triple"
             assert {h["crossover_slot"] for h in hdr}=={0,1,2} and len(hdr)==3
             assert set(out["modes"])=={"candidate","previous","matched"}

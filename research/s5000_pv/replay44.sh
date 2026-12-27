@@ -227,6 +227,14 @@ case "${1:-help}" in
         if [[ "$1" == counters ]]; then phase=history; else phase=suffix; fi
         bash "$p/profile31.sh" "$GPU" "pm44-$phase" "$h" "$g" "$phase"
         ;;
+    twin-check)
+        new
+        test -r "$w/op-double.json"
+        export S5000_PREVIOUS_FROM="$b/$double" S5000_PREVIOUS_GUARD="$b/$g"
+        launch "$1" w8a8 --warmup 4 --count 384 --crossover pair "${common[@]}" --same-writer --twin61
+        pack "$1"; pack "$1" previous "$1-previous"
+        verify op-double "$1" "$w/$1.jsonl.gz" "$w/$1-previous.jsonl.gz"
+        ;;
     smoke|formal|same-buffer|stress-request|budget-run)
         new
         n=384; warm=6; opts=(); data=op

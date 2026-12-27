@@ -45,7 +45,22 @@ def read(path):
                         assert sorted(pv["fp_used"].get(ctx,[])+pv["used"].get(ctx,[]))==list(range(48))
                 else:
                     assert not matched and "fp_hashes" not in pv
-        if header.get("retrieval57"):
+        if header.get("twin61"):
+            assert not ({"wall_s","tpot_ms","prefill_s","decode_s"}&s.keys())
+            assert s["mode"]==("candidate","previous")[header["crossover_slot"]]
+            twin=w["twin61"]
+            names=("pv","previous")
+            path=header["dispatch"][names[1-header["crossover_slot"]]]
+            other=twin["other"]
+            assert other["hashes"]==[b["candidate.so"] for b in path["builds"]]
+            assert other["variant"]==path["variant"]
+            assert other["hashes"][0]!=pv["hashes"][0] and other["hashes"][1]==pv["hashes"][1]
+            assert {k:v for k,v in other.items() if k not in ("variant","hashes")}=={
+                k:v for k,v in pv.items() if k not in ("variant","hashes")}
+            changes=twin["changes"]
+            assert set(changes)=={str(k*8192) for k in range(1,5)}
+            assert all(len(xs)==48 and all(0<=x<=33554432 for x in xs) for xs in changes.values())
+        elif header.get("retrieval57"):
             assert not ({"wall_s","tpot_ms","prefill_s","decode_s"}&s.keys())
             assert s["mode"]==("candidate","frozen","matched")[header["retrieval_slot"]]
         elif header.get("layer_audit"):

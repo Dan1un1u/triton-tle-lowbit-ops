@@ -152,6 +152,9 @@ def verify_proof(name,op,ir,scan=False):
     paths=[DATA/k for k in obj["logs"]]
     result=audit(DATA/(op+".json"),paths,DATA/(ir+".json"),scan)
     same(as_json(result),obj,name)
+    if name=="proof-twin61":
+        assert obj["hardware_card"]==obj["op_card"] and obj["diagnostic_only"]
+        assert obj["fp8_blocks"]==103680 and obj["layer_blocks"]==147456
     if scan:
         assert obj["summary"]["all"]["n"]==obj["n"]*192
         assert obj["summary"]["fp8"]["n"]==obj["n"]*135
@@ -196,6 +199,7 @@ PROOFS={
     "chain-extra44":("op57","ir44",True),
     "proof-extra44":("vab44","ir44"),
     "proof-model51":("pbound51","ir44"),
+    "proof-twin61":("op61","ir44"),
 }
 TABLES=("trace50","trace44d","stage44","paired3","interim832","adj44","same52","cross44","post44","extra44","model51")
 CHECKS={"stable-stage44":"stage44","stable-card2":"same52","stable-post44":"stage44"}

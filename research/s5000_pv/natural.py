@@ -81,6 +81,12 @@ class NaturalWorker(frozen.GraphReplayWorker):
                 self.current=self.binding
         return info
 
+    def install_twin61_s5000(self):
+        from .twin61 import Twin
+        assert self.previous and self.same_writer and self.ingress
+        self.twin61=Twin()
+        return True
+
     def begin_natural_s5000(self, mode, protect, record=(), watching=False):
         if watching:
             assert hasattr(self.binding, "watching")
@@ -99,6 +105,10 @@ class NaturalWorker(frozen.GraphReplayWorker):
                 mode="candidate"
         if self.binding:
             self.binding.begin(mode,protect)
+            if hasattr(self,"twin61"):
+                assert mode=="candidate"
+                other=self.previous if self.binding is self.current else self.current
+                self.twin61.begin(self.binding,other,protect)
             if record:
                 assert mode=="frozen"
                 self.binding.record=set(record)
@@ -113,6 +123,8 @@ class NaturalWorker(frozen.GraphReplayWorker):
         if self.binding:
             pv = self.binding.finish()
             report["pv"] = pv
+            if hasattr(self,"twin61"):
+                report["twin61"]=self.twin61.finish()
         if self.ingress:
             report["ingress"]=self.ingress.end()
         return report
@@ -203,7 +215,13 @@ def main():
     p.add_argument("--project-first-task",action="store_true",help="Use the selected task for an untimed frozen replay")
     p.add_argument("--record-projection",type=int,nargs="+",default=[],help="Separate untimed BF16 QKV fixture capture by layer")
     p.add_argument("--after-trace",action="store_true",help="One separate profiled request after the timed ones")
+    p.add_argument("--twin61",action="store_true",help="Untimed per-layer bit comparison of FP8 buffering schedules")
     args = p.parse_args()
+    if args.twin61:
+        assert __debug__ and TESTED and args.same_writer and args.crossover=="pair"
+        assert args.first==0 and args.count==384 and args.warmup==4
+        assert not any((args.retrieval57,args.extended44,args.unseen32,args.prefix_budget,
+                        args.repeat_input,args.trajectory_only,args.step_audit,args.frozen_pair))
     assert all(0<=x<48 for x in args.record_projection)
     if args.step_audit:
         assert args.frozen_pair and 0<args.count<=96 and not args.extended44
@@ -373,6 +391,10 @@ def main():
                 first=args.first, count=args.count, warmup=args.warmup, forced_tokens=0, profiler=False,
                 paired=args.paired, scan=args.scan, protected=args.protect, three_way=args.three_way,
                 dispatch=dispatch, vllm=__version__, torch=torch.__version__, triton=triton.__version__)
+    if args.twin61:
+        enabled,=engine.collective_rpc("install_twin61_s5000",timeout=60)
+        assert enabled
+        head["twin61"]=True
     if args.retrieval57:
         head["retrieval57"]=args.retrieval57
     if args.extended44:
@@ -497,10 +519,10 @@ def main():
             sample = dict(mode=mode,index=args.first+idx if idx>=0 else idx, domain=item[0], prefill_s=pf, decode_s=de,
                           wall_s=wall, tpot_ms=1000*de/127, input_hash=token_hash(item[1]),
                           output_hash=token_hash(gen), worker=audit, **score)
-            if args.retrieval57:
+            if args.twin61 or args.retrieval57:
                 for key in ("wall_s","tpot_ms","prefill_s","decode_s"):
                     del sample[key]
-                if idx>=0:
+                if args.retrieval57 and idx>=0:
                     sample["retrieval"]=details(tok,item,gen)
             if args.repeat_input and idx>=0:
                 sample.update(index=idx,repeated_index=args.first)
@@ -512,7 +534,9 @@ def main():
             if len(masks)>1:
                 sample["pair_position"]=position
             write(sample,slot)
-            if args.layer_audit:
+            if args.twin61:
+                print("twin61",idx,slot,sum(map(sum,audit["twin61"]["changes"].values())),flush=True)
+            elif args.layer_audit:
                 print("layer_audit",idx,slot,flush=True)
             else:
                 print("sample", idx, "guarded" if slot and args.paired_protect else mode, pf, de, wall, flush=True)
