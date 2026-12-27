@@ -44,6 +44,16 @@ def _write_fragment(Codes, Scales, slot, head, col, x, y, s,
 
 
 @triton.jit
+def _square_sum(x, H: tl.constexpr, WIDTH: tl.constexpr):
+    # Width-two production reduces a pair per lane followed by the wave
+    # tree. In a wider load keep that tree by delaying the extra local sums.
+    v = tl.reshape(x*x, (H, 64//WIDTH, WIDTH//2, 2))
+    pairs = tl.sum(v, 3)
+    high = tl.sum(pairs, 1)
+    return tl.sum(high, 1)
+
+
+@triton.jit
 def _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
              QE: tl.constexpr, KE: tl.constexpr, ROW: tl.constexpr, PAGES: tl.constexpr,
              KC: tl.constexpr, KT: tl.constexpr, VC: tl.constexpr, VT: tl.constexpr,
@@ -57,10 +67,14 @@ def _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS,
     start = QKV + token * ROW + head[:, None] * 128 + col[None, :]
     lo = tl.load(start).to(tl.float32)
     hi = tl.load(start + 64).to(tl.float32)
-    is_query = (group < 32) if KIND < 0 else (KIND == 0 or KIND == 3)
+    is_query = (group < 32) if KIND < 0 else (KIND == 0 or KIND >= 3)
     if ((group < 36) if KIND < 0 else (KIND != 2)):
         eps = tl.where(is_query, QE, KE)
-        mean = (tl.sum(lo * lo, 1) + tl.sum(hi * hi, 1)) * (1.0 / 128.0)
+        if KIND == 4 or KIND == 5:
+            width: tl.constexpr = 4 if KIND == 4 else 8
+            mean = (_square_sum(lo,H,width) + _square_sum(hi,H,width)) * (1.0 / 128.0)
+        else:
+            mean = (tl.sum(lo * lo, 1) + tl.sum(hi * hi, 1)) * (1.0 / 128.0)
         inv = tl.rsqrt(mean + eps)
         wl = tl.where(is_query, tl.load(QW + col), tl.load(KW + col)).to(tl.float32)
         wr = tl.where(is_query, tl.load(QW + col + 64), tl.load(KW + col + 64)).to(tl.float32)
@@ -125,6 +139,9 @@ def _produce(QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
                 for u in tl.static_range(H//4):
                     _head_tile(token, group+4*u, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
                                QE, KE, ROW, PAGES, KC, KT, VC, VT, 4, MAGIC, 0)
+            elif ORDER == 5 or ORDER == 6:
+                _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
+                           QE, KE, ROW, PAGES, KC, KT, VC, VT, H, MAGIC, ORDER-1)
             elif ORDER == 4:
                 # Blind the column offsets to the width analysis, then
                 # restore *only* the adjacent two-element guarantee.
@@ -146,14 +163,17 @@ BATCH = {"planes": (4, 2, 1), "roles": (4, 2, 2),
          "q8_w4": (8, 4, 2), "q16_w4": (16, 4, 2), "q32_w4": (32, 4, 2)}
 RETAIN = {"q8_tiles": (8, 2, 3), "q16_tiles": (16, 2, 3), "q32_tiles": (32, 2, 3),
           "q8_vec2": (8, 2, 4), "q16_vec2": (16, 2, 4), "q32_vec2": (32, 2, 4)}
+TREES = {"q8_pairs": (8, 2, 5), "q16_pairs": (16, 2, 5), "q32_pairs": (32, 2, 5),
+         "q16_quads": (16, 2, 6), "q32_quads": (32, 2, 6)}
 LAYOUTS = {"joint": (4, 2, False), "round": (4, 2, True), "wave": (1, 1, True)}
 
 
 def produce(qkv, qw, kw, pos, rotary, qe, ke, slots, k, v, method):
     rows = qkv.shape[0]
-    if method in BATCH or method in RETAIN:
+    varied = BATCH.get(method) or RETAIN.get(method) or TREES.get(method)
+    if varied:
         assert rows == 8192
-        h, warps, order = (BATCH if method in BATCH else RETAIN)[method]
+        h, warps, order = varied
         magic, tasks = True, 32 // h + 2
     else:
         h, warps, magic = LAYOUTS[method]

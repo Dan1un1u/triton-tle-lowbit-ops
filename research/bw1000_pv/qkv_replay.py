@@ -8,7 +8,7 @@ import torch
 from bench_five import paired
 from moe_next import binary_id
 from norm_rope_probe import reference_head
-from qkv_device import BATCH, LAYOUTS, RETAIN, produce
+from qkv_device import BATCH, LAYOUTS, RETAIN, TREES, produce
 from quant_attention.cache import view_reserved_kv_page, quantize_token_heads
 from backends.hygon_bw1000.qk_norm_rope import normalize_and_rotate_qk
 from backends.hygon_bw1000.prefill_qkv import (
@@ -97,6 +97,8 @@ def isa(kernel):
 def study(data, pages, rounds, batch=False):
     n = len(data[0])
     methods = ["control", "round", *BATCH] if batch else ["control", *LAYOUTS]
+    if batch == "trees":
+        methods = ["control", "round", "q16_vec2", "q32", *TREES]
     if batch == "retain":
         methods = ["control", "round", "roles", "q32", *RETAIN]
     memories = {name: empty_cache(pages) for name in methods}
@@ -135,7 +137,10 @@ def main():
     p.add_argument("--rounds", type=int, default=20)
     p.add_argument("--batch", action="store_true", help="Q plane grouping study, 8K Prefill only")
     p.add_argument("--retain", action="store_true", help="Preserve the original reduction order")
+    p.add_argument("--trees", action="store_true", help="Retain two-element local sums in wider loads")
     args = p.parse_args()
+    if args.trees:
+        args.batch = "trees"
     if args.retain:
         args.batch = "retain"
     assert torch.cuda.device_count() == 1 and args.pages * 64 >= 32896
