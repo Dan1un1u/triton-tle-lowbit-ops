@@ -12,6 +12,15 @@ from length_driver import CONTEXTS,C,METRICS,STEM,schedule
 FORCED="cf938f7a6e21ea9b54173c7f8e14f031d94f983f5c931e7dd4364ec466bc045e"
 
 
+IO_MODES={"prefix-live-io":7,"prefix-live-local":6}
+
+
+def move_counts(tag,blocks):
+    assert tag in IO_MODES and 1<=blocks<=4
+    count=48*min(2,blocks)
+    return [count if IO_MODES[tag]&1 else 0,count,48*blocks]
+
+
 def inputs():
     rng=Random(20261129)
     ids=[rng.randrange(1024,16384) for _ in range(4*C)]
@@ -50,9 +59,9 @@ def valid_run(doc,tag,original):
                 assert all(math.isfinite(t) and t>0 for t in a["events_ms"]+[a[k] for k in METRICS])
                 assert a["wall_s"]>=a["prefill_s"]+a["decode_s"]
                 if custom:
-                    if tag=="prefix-live-io":
-                        assert v["prefix_io"]==[96,96,192] and len(v["prefix_io_sha256"])==9
-                        assert a["input_moves"]==[48*min(m,2)]*2+[48*m]
+                    if tag in IO_MODES:
+                        assert v["prefix_io"]==move_counts(tag,4) and len(v["prefix_io_sha256"])==9
+                        assert a["input_moves"]==move_counts(tag,m)
                     else:
                         assert "input_moves" not in a
                     assert a["policy"]==v["pv_dispatch"]["policy"]

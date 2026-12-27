@@ -103,5 +103,5 @@ if __name__=="__main__":
     arg.add_argument("--arm")
     opt=arg.parse_args()
     qa=evidence("prefix_qa")
-    arm=opt.arm or ("prefix-live-io" if "prefix-live-io" in qa["measure"] else "prefix-live-wide")
+    arm=opt.arm or (next((key for key in ("prefix-live-local","prefix-live-io") if key in qa["measure"]),"prefix-live-wide"))
     make(qa,evidence("prefix_ci"),arm).save("lengths")

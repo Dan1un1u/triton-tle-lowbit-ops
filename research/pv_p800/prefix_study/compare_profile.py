@@ -204,7 +204,9 @@ def analyze(path,custom,moves=False):
                 ns.update(counts)
                 sums.update(busy)
             if moves and stage=="P":
-                assert custom and doc["metadata"]["rows"][-1]["input_moves"]==[48*min(2,chunks)]*2+[48*chunks]
+                from score_lengths import move_counts
+                kind="prefix-live-io" if moves is True else moves
+                assert custom and doc["metadata"]["rows"][-1]["input_moves"]==move_counts(kind,chunks)
                 x,samples=input_aliases(x,int(k[1:]))
                 report.setdefault("moves_us",{})[k]=samples
             layer_times=[]
@@ -252,7 +254,7 @@ if __name__=="__main__":
     report={}
     for s in args.files:
         name,source=s.split("=",1)
-        report[name]=analyze(Path(source),name!="w8a8",name=="prefix-live-io")
+        report[name]=analyze(Path(source),name!="w8a8",name if name in ("prefix-live-io","prefix-live-local") else False)
         for k,x in report[name]["ms"].items():
             print(name,k,round(x["wall"],2),round(x["uncovered"],2),{f:round(t,2) for f,t in x["events"].items()})
     args.output.write_bytes((json.dumps(report,indent=2,allow_nan=False)+"\n").encode())

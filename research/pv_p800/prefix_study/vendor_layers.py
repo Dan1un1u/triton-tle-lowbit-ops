@@ -87,7 +87,7 @@ def validate(profiles,track=None,fresh=None):
                     assert len(old)==48 and max(abs(a*1000-b) for a,b in zip(rows(t),old))<.001
 
 
-def table(profiles,track=None,fresh=None):
+def table(profiles,track=None,fresh=None,arm=None):
     validate(profiles,track,fresh)
     lines=["# P800 整模首块的 48 层对照","",
            "取同一张物理卡上 8K 独立输入和 32K 输入的各一条 XProfiler 轨迹，单位为毫秒。整模输入和输出轨迹相同。自研、原生 W8A8、原始 BF16 使用各自的权重和逐层中间张量。对应层输入数值可能不同。两套官方整模逐层均命中 BF16 的融合 Attention。","",
@@ -96,7 +96,13 @@ def table(profiles,track=None,fresh=None):
            "|---|---|---:|---:|---:|---:|---:|---:|"]
     cols=["| 输入 | KV | 配置 | 整理 V | 写 KV | 辅助 | 融合核 |","|---|---|---|---:|---:|---:|---:|"]
     for span,(_,candidate) in PROFILE.items():
-        trial=(read(candidate) if fresh is None else fresh[span])["prefix-live-io"]
+        if arm is None:
+            local=Path(__file__).resolve().parents[1]/"evidence"
+            available=all((local/(k+".json")).exists() for k in ("prefix_profile_local","prefix_profile_local_full"))
+            arm="prefix-live-local" if available else "prefix-live-io"
+        if arm=="prefix-live-local":
+            candidate=candidate.replace("_io","_local")
+        trial=(read(candidate) if fresh is None else fresh[span])[arm]
         cases=profiles[str(span)]
         assert trial["board"]==cases["bf16"]["board"] and trial["ctx"]==span
         for name,measure in trial["by_block"].items():
@@ -111,7 +117,7 @@ def table(profiles,track=None,fresh=None):
             fp,int8=(rows(cases[k]["blocks"][name]) for k in ("bf16","w8a8"))
             wins=lambda base:sum(u<v for u,v in zip(owned,base))
             lines.append(prefix+f" {sum(fp):.2f} | {sum(int8):.2f} | {sum(owned):.2f} | {wins(fp)}/48 | {wins(int8)}/48 | {repairs:.2f} |")
-    lines+=["","## 厂商两条路径的事件归属","",*cols,"",
+    lines+=["",f"自研配置为 `{arm}`。","","## 厂商两条路径的事件归属","",*cols,"",
             "辅助项仅含融合核前的张量计算或异步主机到设备事件。单次轨迹能检查调用边界和热点，正式速度由[无追踪复测](RESULTS.md)给出。[逐层计时与实际符号](../evidence/prefix_vendor_layers.json) · [自研内部阶段](PROFILE.md)"]
     return "\n".join(lines)+"\n"
 
@@ -122,6 +128,7 @@ if __name__=="__main__":
     cli.add_argument("--report",type=Path)
     cli.add_argument("--fixed",type=Path)
     cli.add_argument("--candidate",type=Path,nargs=2)
+    cli.add_argument("--tag",choices=("prefix-live-io","prefix-live-local"))
     cli.add_argument("--bf16",nargs=2,type=Path,required=True)
     cli.add_argument("--w8a8",nargs=2,type=Path,required=True)
     args=cli.parse_args()
@@ -132,11 +139,12 @@ if __name__=="__main__":
     if args.candidate is not None:
         from compare_profile import analyze
         fresh={n:{} for n in PROFILE}
-        for paths,arm in ((args.w8a8,"w8a8"),(args.candidate,"prefix-live-io")):
+        assert args.tag in ("prefix-live-io","prefix-live-local")
+        for paths,arm in ((args.w8a8,"w8a8"),(args.candidate,args.tag)):
             for path in paths:
-                item=analyze(path,arm!="w8a8",arm!="w8a8")
+                item=analyze(path,arm!="w8a8",arm if arm!="w8a8" else False)
                 assert item["board"]==ref[arm]["board"]
-                if arm=="prefix-live-io":
+                if arm==args.tag:
                     assert all(item[k]==ref[arm][k] for k in ("k640","short","live_decode"))
                 fresh[item["ctx"]][arm]=item
     docs={str(n):{} for n in PROFILE}
@@ -144,7 +152,7 @@ if __name__=="__main__":
         for path in getattr(args,name):
             entry=collect(path,name,ref[name])
             docs[str(entry["n"])][name]=entry
-    report=table(docs,ref,fresh)
+    report=table(docs,ref,fresh,args.tag)
     args.out.write_bytes((json.dumps(docs,separators=(",",":"),allow_nan=False)+"\n").encode())
     dest=args.report or args.out.with_suffix(".md")
     if fresh is not None:

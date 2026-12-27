@@ -45,7 +45,7 @@ assert cfg["board"]==v["board"] and v["n"]==9
 if cfg["case"] in {"bf16","w8a8"}:
     print(cfg["case"])
 else:
-    assert cfg["case"] in {"early-flags","early-flags0","prefix-stream","prefix-count","prefix-live","prefix-live2","prefix-live-pair","prefix-live-wide","prefix-live-io"}
+    assert cfg["case"] in {"early-flags","early-flags0","prefix-stream","prefix-count","prefix-live","prefix-live2","prefix-live-pair","prefix-live-wide","prefix-live-io","prefix-live-local"}
     for k,name in [("early_sha","p800_critical_early_kv"),("k640","long_variant/p800_history_640_depth3")]:
         assert hashlib.sha256((p/"run"/(name+".xpubin")).read_bytes()).hexdigest()==v[k]
     if cfg["case"].startswith("prefix-live"):
@@ -54,8 +54,9 @@ else:
         assert v["live_decode"]["pairs"]==96
         for name,value in v["prefill_inputs_sha256"].items():
             assert Path(name).name==name and hashlib.sha256((p/"run"/name).read_bytes()).hexdigest()==value
-    if cfg["case"]=="prefix-live-io":
-        assert v["prefix_io"]==[96,96,192] and len(v["prefix_io_sha256"])==9
+    if cfg["case"] in ("prefix-live-io","prefix-live-local"):
+        expected=96 if cfg["case"]=="prefix-live-io" else 0
+        assert v["prefix_io"]==[expected,96,192] and len(v["prefix_io_sha256"])==9
         for name,value in v["prefix_io_sha256"].items():
             file=(p/"run"/name).resolve()
             assert (p/"run").resolve() in file.parents and hashlib.sha256(file.read_bytes()).hexdigest()==value

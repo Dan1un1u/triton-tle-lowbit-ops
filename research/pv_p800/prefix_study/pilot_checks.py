@@ -38,7 +38,7 @@ def metrics(sample,final=None):
         assert len(index)==len(r)==4*384
         ix=[index[v[4]] for v in m]
         assert all(tuple(r[i][1:])==tuple(v[1:]) for i,v in zip(ix,m))
-        later="prefix-live-io" if "prefix-live-io" in final["measure"] else chosen
+        later=next((key for key in ("prefix-live-local","prefix-live-io") if key in final["measure"]),chosen)
         data["candidate"]=later
         rows={}
         for k,name in ((base,base),(chosen,later)):

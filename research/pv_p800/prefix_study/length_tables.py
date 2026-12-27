@@ -18,7 +18,8 @@ LABELS={
     "prefix-live2":"活动页调度 B",
     "prefix-live-pair":"活动页＋每次两页 QK",
     "prefix-live-wide":"两页 QK＋扩大并行度",
-    "prefix-live-io":"局部重排＋半行缓存",
+    "prefix-live-io":"重排＋半行缓存＋尺度换序",
+    "prefix-live-local":"局部重排＋半行缓存",
 }
 
 
@@ -50,7 +51,7 @@ def comparison(rows,fixed):
 
 def decomposition(rows,fixed):
     """Use phase deltas at fixed query and output lengths, in milliseconds."""
-    custom=next((a for a in ("prefix-live-io","prefix-live-wide","prefix-live") if a in rows),None)
+    custom=next((a for a in ("prefix-live-local","prefix-live-io","prefix-live-wide","prefix-live") if a in rows),None)
     if custom not in rows:
         return []
     info=[f"对比{LABELS[custom]}和原生 W8A8，正数表示自研更快。该表使用各自的"+("九轮中位数。分项与整请求的中位数不具可加性，末列只列算术差额。" if fixed else
@@ -238,8 +239,9 @@ def render():
     out+=decomposition(rows,True)
     if "prefix-live-wide" in rows and (BASE/"evidence/prefix_fixed_events.json").is_file():
         names=["prefix-live","prefix-live-pair","prefix-live-wide"]
-        if "prefix-live-io" in rows and "prefix-live-io" in read("prefix_fixed_events"):
-            names.append("prefix-live-io")
+        for tag in ("prefix-live-io","prefix-live-local"):
+            if tag in rows and tag in read("prefix_fixed_events"):
+                names.append(tag)
         out+=single_proofs(names)
     if (BASE/"evidence/prefix_reverse.json").is_file():
         out+=series_check(base,read("prefix_reverse")["report"])

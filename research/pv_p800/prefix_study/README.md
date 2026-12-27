@@ -81,7 +81,7 @@ bash "$S/lengths.sh" "$OUT/bf16" length_prof 1 profile
 bash "$S/lengths.sh" "$OUT/bf16" length_prof_full 1 profile32
 python3 -B "$S/vendor_layers.py" "$OUT/attention.json" \
     --fixed "$OUT/fixed_lengths.json" \
-    --candidate "$OUT/prefix-live-io/run/results/"{length_prof,length_prof_full}.raw.json \
+    --tag prefix-live-io --candidate "$OUT/prefix-live-io/run/results/"{length_prof,length_prof_full}.raw.json \
     --bf16 "$OUT/bf16/run/results/"{length_prof,length_prof_full}.raw.json \
     --w8a8 "$OUT/w8a8/run/results/"{length_prof,length_prof_full}.raw.json
 ```

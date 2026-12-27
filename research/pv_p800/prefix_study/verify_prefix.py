@@ -181,7 +181,7 @@ def check_trace(path,control,ctx):
             assert sum(dur["quantize_vector"])<=1000*x["ms"]["pack"]+.01
             assert sum(dur["order_peaks_vector"])<=1000*x["ms"]["prepare"]+.01
             assert sum(dur["merge"]+dur["check"])<=1000*x["ms"]["flags"]+.01
-        if name=="prefix-live-io":
+        if name in ("prefix-live-io","prefix-live-local"):
             assert set(row["moves_us"])==set(blocks)
             for k,block in blocks.items():
                 d=row["moves_us"][k]
@@ -387,7 +387,16 @@ def check_expansion(original,ref):
     if optional("prefix_transfer"):
         expanded=read("prefix_transfer")
         combined=expanded["raw"]
-        assert set(combined)==set(data["raw"])|{"prefix-live-io"}
+        added={"prefix-live-io"}
+        if "prefix-live-local" in combined:
+            added.add("prefix-live-local")
+            local=read("prefix_live_local")
+            check_boundary(local,ref)
+            assert local["formal"]["prefix_io"]==[0,96,192]
+            for key,part in local["four-0"]["by_context"].items():
+                assert part.get("short_io",{})==({"prefill_local_regroup":2} if key in SHORT else {})
+            original["prefix-live-local"]=local
+        assert set(combined)==set(data["raw"])|added
         assert all(v==combined[k] for k,v in data["raw"].items())
         io=read("prefix_live_io")
         check_boundary(io,ref)
@@ -395,6 +404,17 @@ def check_expansion(original,ref):
             issued=row.get("short_io",{})
             assert issued==({"prefill_local_regroup":2,"prefill_scale_layout":2} if k in SHORT else {})
         original["prefix-live-io"]=io
+        if "prefix-live-local" in combined:
+            for field in ("k640","early_sha","sampler_sha","pv_dispatch","layout_proof"):
+                assert local["formal"][field]==io["formal"][field]
+            a,b=(x["formal"]["prefix_io_sha256"] for x in (local,io))
+            assert set(a)==set(b) and {k for k in a if a[k]!=b[k]}=={"p800_pv_config.hpp"}
+            if optional("prefix_numeric_local"):
+                check_decode(read("prefix_numeric_local"),combined["prefix-live-local"])
+            for suffix,span in (("",8192),("_full",32768)):
+                label="prefix_profile_local"+suffix
+                if optional(label):
+                    check_trace(label,combined,span)
         assert compare(combined,original)==expanded["report"]
         src=Path(__file__).resolve().parents[3]/"src/lowbit_ops/backends/kunlun_p800"
         from hashlib import sha256

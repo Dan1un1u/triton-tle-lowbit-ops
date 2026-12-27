@@ -42,6 +42,13 @@ class PrefixDriver(unittest.TestCase):
         with self.assertRaises(AssertionError):
             verify(raw,full=True)
 
+    def test_io_only_emits_the_selected_layouts(self):
+        self.assertEqual(score.move_counts("prefix-live-io",1),[48,48,48])
+        self.assertEqual(score.move_counts("prefix-live-local",1),[0,48,48])
+        self.assertEqual(score.move_counts("prefix-live-local",4),[0,96,192])
+        with self.assertRaises(AssertionError):
+            score.move_counts("prefix-live-wide",1)
+
     def test_length_qa_timing_is_outside_each_worker(self):
         import timed_qa
         doc=dict(arm="bf16",done=True,mode="FULL_DECODE_ONLY",elapsed_s=500.,preheat_s=50.,

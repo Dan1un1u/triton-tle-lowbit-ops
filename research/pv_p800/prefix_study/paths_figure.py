@@ -112,7 +112,10 @@ if __name__=="__main__":
     curve=evidence("prefix_curve")
     p=evidence("prefix_profile_live")
     q=evidence("prefix_profile_full")
-    if "prefix-live-io" in curve["raw"]:
+    if "prefix-live-local" in curve["raw"]:
+        p.update(evidence("prefix_profile_local"))
+        q.update(evidence("prefix_profile_local_full"))
+    elif "prefix-live-io" in curve["raw"]:
         p.update(evidence("prefix_profile_io"))
         q.update(evidence("prefix_profile_io_full"))
     make(p,q,curve).save("prefix_paths")

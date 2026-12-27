@@ -130,12 +130,15 @@ def fixed(path):
                     for name in ("cohort_vector.xpu","cohort_buckets.py","prefill_vector_guard.xpu",
                                  "vector_guard_raw.py","quantize_query_vector_raw.xpu","q_pack_vector.py")}
                 header=path/"p800_pv_config.hpp"
-                if header.exists() and "#define PV_PREFIX_IO 7" in header.read_text().splitlines():
+                modes=[b for b in (7,6) if header.exists() and f"#define PV_PREFIX_IO {b}" in header.read_text().splitlines()]
+                if modes:
+                    assert len(modes)==1
+                    expected=[96 if modes[0]&1 else 0,96,192]
                     counters=("prefill_scale_layout","prefill_local_regroup","prefill_o_half_row")
                     for row in samples:
                         dispatch=row["audit"]["portable_prefill_dispatch"]
-                        assert [dispatch.get(k,0) for k in counters]==[96,96,192],dispatch
-                    result["prefix_io"]=[96,96,192]
+                        assert [dispatch.get(k,0) for k in counters]==expected,dispatch
+                    result["prefix_io"]=expected
                     files=["p800_pv_config.hpp","cohort_plan_position64.py","pv_features.py",
                            "regroup_local.py","regroup_payload.py","prefix_regroup.xpu"]
                     files+=["shared/backends/kunlun_p800/"+name for name in

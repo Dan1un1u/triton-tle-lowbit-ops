@@ -10,6 +10,7 @@ from statistics import mean,median
 from length_driver import C,CONTEXTS,METRICS,STEM
 
 BASE=Path(__file__).resolve().parents[1]/"evidence"
+from score_lengths import IO_MODES,move_counts
 DOMAINS=("hotpot","squad","lookup")
 FPS=("bf16","w8a8")
 
@@ -63,8 +64,8 @@ def canonical(doc,tag,control,known):
         assert len(h)==64 and h not in inputs and (h==current)==(length==32768)
         assert all(c in "0123456789abcdef" for c in h+x["output_hash"]) and len(x["output_hash"])==64
         inputs.add(h)
-        if tag=="prefix-live-io":
-            assert x["input_moves"]==[48*min(blocks,2)]*2+[48*blocks]
+        if tag in IO_MODES:
+            assert x["input_moves"]==move_counts(tag,blocks)
         else:
             assert "input_moves" not in x
         assert x["route"]==("candidate" if custom else "official")

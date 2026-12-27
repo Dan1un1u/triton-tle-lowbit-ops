@@ -70,7 +70,7 @@ def earliest(times):
 
 
 def analyze(values,formal,baseline):
-    custom="prefix-live-io" if "prefix-live-io" in values else "prefix-live-wide"
+    custom=next((key for key in ("prefix-live-local","prefix-live-io") if key in values),"prefix-live-wide")
     assert set(values)=={"bf16","w8a8",custom}
     tracked={}
     for arm,v in values.items():
