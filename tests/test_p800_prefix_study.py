@@ -154,6 +154,34 @@ class PrefixDriver(unittest.TestCase):
             list(pids(2,8))
         self.assertEqual({i*183%1040 for i in range(1040)},set(range(1040)))
 
+    def test_all_physical_group_masks_preserve_slot_order(self):
+        from decode_stride import pack_visits
+        for mask in range(256):
+            v=[2*int((mask>>(i%8))&1) for i in range(260)]
+            words=pack_visits(v)
+            self.assertEqual(len(words),99)
+            self.assertEqual(words[65],0)
+            for size,codes in [(4,words[:65]),(8,words[66:])]:
+                live=[part*size+((word>>(4+3*i))&(size-1))
+                      for part,word in enumerate(codes) for i in range(word&15)]
+                self.assertEqual(live,[i for i,q in enumerate(v) if q])
+                self.assertLess(max(codes),1<<28)
+
+    def test_paired_ci_keeps_all_lengths_together(self):
+        try:
+            from panel_precision import draws,DOMAINS,CONTEXTS
+        except ModuleNotFoundError as exc:
+            if exc.name=="numpy":
+                self.skipTest("Requires numpy for public QA analysis")
+            raise
+        groups={key:[[key+"a"],[key+"b",key+"c"]] for key in DOMAINS}
+        meta=[(j,d,d+suffix,n) for d in DOMAINS for j,suffix in enumerate("abc") for n in CONTEXTS]
+        x=[[int((r[0]+r[3]//8192)%2==1),0,0,0,1,2,4] for r in meta]
+        y=[[1-r[0],0,0,0,2,4,8] for r in x]
+        t=draws(meta,x,y,groups,128)
+        self.assertEqual(t["across_delta95"],[0.,0.])
+        self.assertEqual(t["across_speed95"],[[2.,2.]]*3)
+
     def test_tle_skip_checks_count_before_score(self):
         from build_sparse_bridge import generate,extend
         path=ROOT/"src/lowbit_ops/backends/kunlun_p800/decode_pair_fp16_bridge_variants.xpu"

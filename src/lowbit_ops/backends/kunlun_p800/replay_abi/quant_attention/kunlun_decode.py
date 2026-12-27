@@ -209,14 +209,14 @@ def _shared_groups(counts, index):
     reads the current device counts every step. Do not reuse across requests.
     """
     global _ACTIVE_PLANS_CAPTURED
-    from .decode_active import active_groups,plan
+    from .decode_active import encode_groups,plan
     shared=_page_counts_scope.get()
     if shared is None or counts.shape!=(260,128) or not counts.is_contiguous():
         raise RuntimeError("Active Decode needs one shared physical page-count buffer")
     key=("active",counts.data_ptr())
     if key not in shared:
-        flags=torch.empty(99,device=counts.device,dtype=torch.float32)
-        active_groups[(33,)](counts,flags,enable_fp_fusion=False)
+        flags=torch.empty(99,device=counts.device,dtype=torch.int32)
+        encode_groups[(5,)](counts,flags,enable_fp_fusion=False)
         shared[key]=flags
         if torch.cuda.is_current_stream_capturing():
             _ACTIVE_PLANS_CAPTURED+=1
@@ -340,7 +340,7 @@ def physical_decode(q, k, v, page_ids, lengths, scale, out):
             if not unified or not local_merge:
                 raise RuntimeError("Counted bridge requires the original local PV reduction")
             from .decode_active import pv_live
-            pv_live[(132,)](p16,v.codes,weights,product,live[0],v.codes.stride(0),live[1][2],
+            pv_live[(132,)](p16,v.codes,weights,product,live[0],v.codes.stride(0),live[1][2],True,
                            enable_fp_fusion=False,num_stages=1)
             if torch.cuda.is_current_stream_capturing():
                 _ACTIVE_CAPTURE_CALLS+=1

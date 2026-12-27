@@ -7,19 +7,25 @@ in the existing counts and bridge. All decisions happen on the device.
 """
 import triton
 import triton.language as tl
+from triton.experimental import tle
+if __package__:
+    from . import active_word_payload
+else:
+    import active_word_payload
 
 
-# QK width/step, PV step and bridge tile. A negative tile means the
-# sequential bridge. The static plan never encodes a prompt length.
+# QK kernel, QK work permutation, PV work permutation and bridge tile.
+# All short and long requests use the same graph. The plan is not selected
+# using a CPU-visible prompt length. A negative tile requests sequential work.
 SCHEDULES={
-    1:(4,97,49,88),
-    2:(8,49,49,88),
+    1:("dense",1,49,64),
+    2:("dense",1,49,88),
 }
 
 def plan(index):
     import math
-    width,qs,vs,tile=SCHEDULES[index]
-    if not (width in (4,8) and math.gcd(qs,4*((260+width-1)//width))==1
+    kind,qs,vs,tile=SCHEDULES[index]
+    if not (kind in ("dense","static1") and math.gcd(qs,260)==1
              and math.gcd(vs,132)==1 and abs(tile) in (16,32,64,88)):
         raise ValueError("every page/head slot must be visited once")
     return SCHEDULES[index]
@@ -39,6 +45,11 @@ def active_groups(counts,flags):
     tl.store(flags+part*2,first)
     tl.store(flags+part*2+1,last)
     tl.store(flags+66+part,first+last)
+
+
+@triton.jit
+def encode_groups(counts,words):
+    tle.raw.call(active_word_payload.encode_live_offsets,(counts,words,tl.program_id(0)))
 
 
 @triton.jit
@@ -140,3 +151,26 @@ def qk_pages(q,k,scores,flags,STRIDE:tl.constexpr,PAGES:tl.constexpr,STEP:tl.con
         dest=tl.make_block_ptr(scores+(pg*32+head*8)*128,shape=(8,128),strides=(128,1),
                                offsets=(0,0),block_shape=(8,128),order=(1,0))
         tl.store(dest,logits)
+
+
+@triton.jit
+def qk_static(q,k,scores,flags,STRIDE:tl.constexpr,STEP:tl.constexpr):
+    # Keep the original four page bodies statically unrolled. No second
+    # branch may write a score tile. An inactive tile is never consumed.
+    u=(tl.program_id(0)*STEP)%260
+    head,part=u%4,u//4
+    has=tl.load(flags+part)
+    if has>0:
+        rows=tl.arange(0,8)
+        dim=tl.arange(0,128)
+        query=tl.load(q+(head*8+rows[:,None])*128+dim[None,:])
+        for i in tl.static_range(4):
+            pg=part*4+i
+            block=tl.make_block_ptr(k+pg*STRIDE+head*128,shape=(128,128),strides=(512,1),
+                                    offsets=(0,0),block_shape=(128,128),order=(1,0))
+            key=tl.load(block)
+            acc=tl.dot(query,tl.trans(key),out_dtype=tl.int32)
+            logits=acc.to(tl.float32).to(tl.float16)
+            dest=tl.make_block_ptr(scores+(pg*32+head*8)*128,shape=(8,128),strides=(128,1),
+                                   offsets=(0,0),block_shape=(8,128),order=(1,0))
+            tl.store(dest,logits)

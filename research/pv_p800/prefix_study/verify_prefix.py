@@ -116,10 +116,20 @@ def check_expansion(original,ref):
         return
     data=read("prefix_retest")
     original=dict(original)
-    for name in data["raw"]:
+    for name in sorted(data["raw"],key=lambda x:x!="prefix-stream"):
         if name not in original:
             proof=read(name.replace("-","_"))
-            check_boundary(proof,ref)
+            if name=="prefix-count":
+                f=proof["formal"]
+                assert f["decode_native_counts"]==2
+                # Identical Prefill artifacts. Keep the actual 144/191 checks
+                # of the counter experiment, without copying device timings.
+                for key in ("board","layout_proof","k640","early_sha","sampler_sha"):
+                    assert f[key]==original["prefix-stream"]["formal"][key]
+                assert all(s["verified_full_writes"] and s["pytorch"]["l2"]<.01
+                           for s in proof["tail"].values())
+            else:
+                check_boundary(proof,ref)
             original[name]=proof
             if name.startswith("prefix-live"):
                 live=proof["formal"]["live_decode"]

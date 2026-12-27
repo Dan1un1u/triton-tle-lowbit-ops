@@ -2,9 +2,9 @@
 import triton
 import triton.language as tl
 try:
-    from quant_attention.decode_active import active_groups,active_words,pv_live,qk_pages
+    from quant_attention.decode_active import active_groups,active_words,encode_groups,pv_live,qk_pages,qk_static
 except ModuleNotFoundError:  # standalone lab staged before this revision
-    from decode_active import active_groups,active_words,pv_live,qk_pages
+    from decode_active import active_groups,active_words,encode_groups,pv_live,qk_pages,qk_static
 from quant_attention.decode_qk_reuse import qk_reuse_query_staged
 from quant_attention.decode_pv_handoff import pv_one_launch
 

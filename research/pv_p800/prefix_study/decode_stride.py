@@ -16,6 +16,21 @@ def pids(step, group):
         yield (u//4,u%4)
 
 
+def pack_visits(visits):
+    """Offline oracle for the fixed 260-page layout. Count each page once.
+
+    Repeated tokens are already handled by the per-token visit count in P.
+    Only physical indices are encoded here. The arithmetic never consumes
+    an unchecked page ID from the allocator.
+    """
+    assert len(visits)==260
+    def codes(g):
+        for p in range(0,260,g):
+            active=[i for i,v in enumerate(visits[p:p+g]) if v>0]
+            yield len(active)+sum(x<<(4+3*i) for i,x in enumerate(active))
+    return [*codes(4),0,*codes(8)]
+
+
 def spread(step,group):
     tasks=list(pids(step,group))
     partitions=[]

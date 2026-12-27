@@ -81,14 +81,15 @@ def reuse_query_qk(q, k, scores, *, page_major=False, live=None):
         and q.is_contiguous() and scores.is_contiguous()
         and k.stride()[1:] == (512,128,1)
     )
-    if live is not None:
-        if not staged:
-            raise RuntimeError("Active physical groups require staged page-major QK")
-        from .decode_active import qk_pages
-        flags,(pages,step,_,_)=live
-        grid=4*((260+pages-1)//pages)
-        qk_pages[(grid,)](q,k,scores,flags,k.stride(0),pages,step,
-                          enable_fp_fusion=False,num_stages=2)
+    if live is not None and not staged:
+        raise RuntimeError("Active physical groups require staged page-major QK")
+    if live is not None and live[1][0]!="dense":
+        from .decode_active import qk_static
+        flags,(kind,step,_,_)=live
+        if kind!="static1":
+            raise RuntimeError("Only explicitly verified QK variants may be used")
+        qk_static[(260,)](q,k,scores,flags,k.stride(0),step,
+                          enable_fp_fusion=False,num_stages=1)
     elif staged:
         qk_reuse_query_staged[(4,65)](
             q,k,scores,k.stride(0),4,True,True,True,enable_fp_fusion=False,num_stages=2,

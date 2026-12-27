@@ -4,7 +4,7 @@
 
 ## 独立长度的补充实验
 
-[短块复跑和计时边界](prefix_study/README.md) · [实测记录](EXPERIMENTS.md#trial-119) · [二进制及数值证据](evidence/prefix_stream.json)
+[独立请求测量表](prefix_study/RESULTS.md) · [短块复跑和计时边界](prefix_study/README.md) · [实测记录](EXPERIMENTS.md#trial-119) · [二进制及数值证据](evidence/prefix_stream.json)
 
 在下文 `early-flags` 基础上只改变前两个短块的采样和数据搬运，保留 K640 和 Decode。首块不再依赖后面三个块来摊销。在单卡 8K 新查询下，计入本块 QKV 定标、写页、暂存、归一化和回退。下表取第 0 层实机输入，四块独立测量各九次，最后一行是一次连续测四块的中位数。
 

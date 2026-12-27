@@ -16,7 +16,7 @@ import vllm_xpu._C  # noqa
 from backends.kunlun_p800.native_decode_counts import native_page_counts
 from backends.kunlun_p800.raw_decode import _pair_vector_bridge_kernel,_normalize_shared_page_weights_kernel
 from portable.int8_dot import use_kunlun_native_int8
-from decode_live import qk_reuse_query_staged,pv_one_launch,active_groups,active_words,pv_live,pv_branch,qk_live,qk_pages
+from decode_live import qk_reuse_query_staged,pv_one_launch,active_groups,active_words,encode_groups,pv_live,qk_static,pv_branch,qk_live,qk_pages
 from boundary import capture
 
 
@@ -62,6 +62,9 @@ def run(args):
     out=zeros(32,33,128)
     kw=dict(enable_fp_fusion=False)
     def gen():
+        if args.native_words:
+            encode_groups[(5,)](counts,flags,**kw)
+            return
         plan=active_words if args.words else active_groups
         plan[(33,)](counts,flags,**kw)
     def qk():
@@ -152,13 +155,42 @@ def run(args):
             spread_pv(sv)
         for options in ((4,97,88,49),(8,49,88,49),(4,69,16,37),(8,37,16,37),(4,77,-88,47),(8,47,-88,47)):
             fns["joint_"+"_".join(map(str,options))]=lambda opts=options:joint(*opts)
+        if args.plans:
+            fns={k:fn for k,fn in fns.items() if k in
+                 ("gen","base","qk","merge","pv","bridge","mapped_64","mapped_88","pv_37","pv_49")}
+            def scheduled(mode,step,tile,sv):
+                if mode=="static1":
+                    qk_static[(260,)](q,k,scores,flags,k.stride(0),step,num_stages=1,**kw)
+                elif mode=="static2":
+                    qk_static[(260,)](q,k,scores,flags,k.stride(0),step,num_stages=2,**kw)
+                elif mode=="loop1":
+                    qk_pages[(260,)](q,k,scores,flags,k.stride(0),4,step,args.words,num_stages=1,**kw)
+                elif mode=="loop8":
+                    qk_pages[(132,)](q,k,scores,flags,k.stride(0),8,step,args.words,num_stages=1,**kw)
+                elif mode=="dense":
+                    qk()
+                else:
+                    raise ValueError(mode)
+                if tile>0:
+                    spread_bridge(tile)
+                    merge()
+                    spread_pv(sv)
+            for mode,steps in (("dense",(1,)),("static1",(69,97)),("static2",(69,97)),
+                               ("loop1",(69,97)),("loop8",(37,49))):
+                for step in steps:
+                    if mode!="dense":
+                        fns[f"qk_{mode}_{step}"]=lambda m=mode,s=step:scheduled(m,s,0,0)
+                    for tile in (64,88):
+                        sv=49 if args.words else 37
+                        name=f"joint_{mode}_{step}_{tile}_{sv}"
+                        fns[name]=lambda m=mode,s=step,t=tile,v=sv:scheduled(m,s,t,v)
     copies={k:24 if k not in ("base","live") else 12 for k in fns}
     graphs={}
     for key,fn in fns.items():
         print("PX_CAPTURE",key,flush=True)
         graphs[key]=capture(lambda:repeat(fn,copies[key]))
     doc=dict(board=sha256(os.environ["P800_EXPECTED_UUID"].encode()).hexdigest()[:12],
-             packed=bool(args.words),note="synthetic live occupancy with deduplication and arbitrary physical ids",cases={})
+             packed=bool(args.words),native_words=args.native_words,note="synthetic live occupancy with deduplication and arbitrary physical ids",cases={})
     for kind,num in [("contiguous",8193),("rotated",16385),("contiguous",24699),
                      ("contiguous",32895),("random",8319),("duplicates",32769),("one",1),("tail",128)]:
         key=kind+"_"+str(num)
@@ -187,13 +219,8 @@ def run(args):
         a8=torch.cat([a4,torch.zeros(1)]).reshape(-1,2).sum(1)
         want_flags=torch.cat([a4,torch.zeros(1),a8])
         if args.words:
-            def encode(g):
-                a=[]
-                for p in range(0,260,g):
-                    active=[i for i in range(g) if p+i<260 and int(cpu[p+i,0])>0]
-                    a.append(len(active)+sum(x<<(4+3*i) for i,x in enumerate(active)))
-                return a
-            want_flags=torch.tensor(encode(4)+[0]+encode(8),dtype=torch.int32)
+            from decode_stride import pack_visits
+            want_flags=torch.tensor(pack_visits(cpu[:,0].tolist()),dtype=torch.int32)
         got_flags=flags.cpu()
         if not torch.equal(got_flags,want_flags):
             bad=torch.where(got_flags!=want_flags)[0]
@@ -307,7 +334,11 @@ if __name__=="__main__":
     p.add_argument("--bridges",action="store_true")
     p.add_argument("--strides",action="store_true")
     p.add_argument("--words",action="store_true")
+    p.add_argument("--plans",action="store_true")
+    p.add_argument("--native-words",action="store_true")
     args=p.parse_args()
+    assert not args.native_words or args.words
+    assert not args.plans or args.strides
     assert (not args.words) or args.strides
     assert not args.output.exists()
     with torch.cuda.stream(torch.cuda.Stream()):
