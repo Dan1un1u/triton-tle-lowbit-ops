@@ -222,6 +222,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     add_evaluation(p)
     p.add_argument("--variant", type=int, required=True)
+    p.add_argument("--capture-experts", action="store_true", help="One untimed local MoE replay fixture")
     p.add_argument("--keys", type=int, nargs="+", choices=(8192, 16384, 24576, 32768), default=[32768])
     p.add_argument(
         "--tail",
@@ -256,6 +257,18 @@ def main():
     report.update(rpc(engine, "arm_pv", args.variant, sorted(set(args.keys)), args.tail))
     print("proof", report["binary"], report["policy"], flush=True)
     assert not (args.profile and (args.natural or args.solo))
+    if args.capture_experts:
+        assert not any((args.natural, args.profile, args.layer_probe, args.schedule_pair))
+        assert args.variant == 1119 and args.keys == [8192, 16384, 24576, 32768]
+        assert all((t["accuracy"]["1119"]["same_l2"] < .01) for t in proof["tests"])
+        assert rpc(engine, "select_pv", True)
+        assert rpc(engine, "capture_experts", True)
+        y = sample_request(engine, inputs()[0], sampler(), 0)
+        assert y["audit"]["graph_replays"] == 127 and y["audit"]["pv"]["calls"] == 192
+        records = rpc(engine, "capture_experts", False)
+        publish(Path("moe-input/index.json"), dict(records=records, binary=report["binary"],
+                                                  policy=report["policy"], graph_replays=127))
+        return
     if args.layer_probe:
         from layer_study import measure as probe
 

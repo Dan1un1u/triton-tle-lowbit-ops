@@ -104,8 +104,13 @@ def parse(metadata, disassembly):
             if not any(i.startswith(MM_I) for a, i in body):
                 continue
             stats = summarize(body)
-            if len(stats["barriers"]) >= 2:
+            # In these one-slab schedules the interior has two transitions
+            # with two barriers each. The protected loop can also share K,
+            # but issues only one transition and uses FP16 PV.
+            if len(stats["barriers"]) >= 4:
                 loops.append(stats)
+            elif any(i.startswith(MM_F) for a, i in body):
+                info.setdefault("edge_loops", []).append(stats)
         assert len(loops) == 1, (name, len(loops))
         info["inner"] = loops[0]
         info["wave_mmac"] = {key: sum(op.startswith(key) for _, op in lines) for key in (MM_I, MM_F)}

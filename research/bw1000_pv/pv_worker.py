@@ -225,6 +225,15 @@ class Observer:
 
 
 class Audit(NaturalAudit, BaseAudit):
+    def capture_experts(self, begin):
+        from moe_live import Capture
+
+        if begin:
+            self._expert_capture = Capture()
+            self._expert_capture.install()
+            return True
+        return self._expert_capture.finish()
+
     def arm_pv(self, variant, sizes, tail):
         self._pv = Observer(variant, sizes, tail)
         return self._pv.info()
