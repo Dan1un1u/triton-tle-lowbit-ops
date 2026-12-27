@@ -1,0 +1,53 @@
+{
+  "bus": 85,
+  "library": "96777bc66161dab5c08dba1cde65c5155b6e88c5e23ccc7f02eb68defbc52cf9",
+  "modes": {
+    "gate": 53,
+    "o": 12
+  },
+  "shadow": true,
+  "captured": {
+    "o": 48,
+    "gate": 48
+  },
+  "storage": {
+    "arm": "p16n",
+    "panel": [
+      16,
+      64
+    ],
+    "resident_bytes": 19327352832,
+    "inverse_exact": 48,
+    "captures": 48
+  },
+  "steps": 6096,
+  "verified": true,
+  "tests": {
+    "o": {
+      "changed": 0,
+      "bad_rows": 0,
+      "elements": 12484608,
+      "max_l2": 0.0,
+      "l2": 0.0
+    },
+    "gate": {
+      "changed": 0,
+      "bad_rows": 0,
+      "elements": 74907648,
+      "max_l2": 0.0,
+      "l2": 0.0
+    }
+  },
+  "page_library": "330994a392cb06c6ed99725daee4694cb922177d2fc2741058d8ef7f0714133b",
+  "page_choice": "serial",
+  "attention": "a02b03f164467d2d376c254741a9e14cd8fc2b6ca2a55c85a4fa149a3e75217f",
+  "variant": 1153,
+  "dataflow": "1153/256/pack4_kn",
+  "replays": 127,
+  "route": {
+    "sha256": "76956f499fe1e135f09564261fc8905ded63ca0555958fbd540482b2e5b184b2",
+    "size": 8200,
+    "vgprs": 17,
+    "spills": 0
+  }
+}
