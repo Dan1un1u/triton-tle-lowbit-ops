@@ -1356,6 +1356,12 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     constexpr int EdgeSize=(Options&134217728)?128:((Options&67108864)?64:32);
     constexpr int EdgeMath=agile?40896-512-4096:0;
     constexpr bool edge_lds=(Options&268435456)!=0;
+    // Keep edge FP16 arithmetic intact. Only change how many query
+    // fragments must be live together, or share K across the four waves.
+    constexpr bool edge_split=(Pickup&(1<<23))!=0;
+    constexpr bool edge_share=(Pickup&(1<<24))!=0;
+    static_assert(!edge_share || (!edge_lds && EdgeSize==128 && T==128 && threads==256));
+    static_assert(!edge_split || X==2);
     const int protected_prefix=warm?0:256;
     const int ordinary=protected_prefix+limit-stop;
     const int extra=Sparse?128*__builtin_popcountll(repaired):0;
@@ -1384,7 +1390,31 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             ek=storage;
             ev=storage+EdgeSize*16;
         }
-        consume<X,EdgeSize,true,EdgeMath,0,0,Tune&1>(q,qs,ek,ks+start,ev,row,lane,start,history,mass,acc);
+        if constexpr(edge_share) {
+            __syncthreads(); // main V or previous K may still be in flight
+            auto tmp=reinterpret_cast<Vec*>(storage);
+            auto src=reinterpret_cast<const Vec*>(ek);
+            #pragma unroll
+            for(int i=0;i<EdgeSize*8;i+=threads) tmp[i+tid]=src[i+tid];
+            __syncthreads();
+            ek=storage;
+        }
+        if constexpr(edge_split) {
+            #pragma unroll
+            for(int x=0;x<X;++x) {
+                QA part[1][4];
+                float den[1]={mass[x]}, out[1][8][4];
+                __builtin_memcpy(part,q[x],sizeof(part));
+                __builtin_memcpy(out,acc[x],sizeof(out));
+                consume<1,EdgeSize,true,EdgeMath,0,0,Tune&1>(
+                    part,qs+x,ek,ks+start,ev,row+16*x,lane,start,history,den,out);
+                mass[x]=den[0];
+                __builtin_memcpy(acc[x],out,sizeof(out));
+                __builtin_amdgcn_sched_barrier(0);
+            }
+        } else {
+            consume<X,EdgeSize,true,EdgeMath,0,0,Tune&1>(q,qs,ek,ks+start,ev,row,lane,start,history,mass,acc);
+        }
         if constexpr(edge_lds) __syncthreads();
     }
     if constexpr(Measure) {
@@ -1489,7 +1519,7 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
-#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82
+#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90
 // Keep the prefix cut and softmax arithmetic identical across all schedules.
 // V columns and fragments change order only while staged in LDS.
 template<int Pickup>
@@ -1617,7 +1647,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1148)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1153)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -1702,6 +1732,20 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1146: rounded<4,0>(a,stream); break;
         case 1147: rounded<2,3>(a,stream); break;
         case 1148: rounded<5,0>(a,stream); break;
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+    #endif
+    #if PV_FAMILY == 90
+    using namespace bwpv::transfer;
+    switch(variant) {
+        case 1119: route<161>(a,stream); break;
+        case 1132: route<161|(3<<13)>(a,stream); break;
+        case 1149: route<161|(1<<23)>(a,stream); break;
+        case 1150: route<161|(2<<23)>(a,stream); break;
+        case 1151: route<161|(3<<23)>(a,stream); break;
+        case 1152: route<161|(3<<13)|(1<<23)>(a,stream); break;
+        case 1153: route<161|(3<<13)|(2<<23)>(a,stream); break;
         default: return hipErrorInvalidValue;
     }
     return hipGetLastError();

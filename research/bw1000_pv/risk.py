@@ -9,6 +9,11 @@ import sys
 # All follow-up paths inherit the exact lead/shifted-window policy of 1119.
 # This table is intentionally explicit: unregistered variants must fail closed.
 NEXT = {
+    1149: "serial-edge",
+    1150: "shared-edge-k",
+    1151: "shared-serial-edge",
+    1152: "serial-edge-early-peak",
+    1153: "shared-edge-k-early-peak",
     1143: "dyadic-rcp",
     1144: "dyadic-direct",
     1145: "one-mantissa-bit",
