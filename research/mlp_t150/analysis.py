@@ -13,13 +13,10 @@ def load(path):
 def assemble(studies,held=False):
     n=2 if held else 6
     ncase=32 if held else 64
-    seen={}
     dims={}
     cols={}
     physical={}
-    keysets=[]
     domains={"squad":16,"lookup":16} if held else {"hotpot":32,"squad":16,"lookup":16}
-    expected={}
     frozen=load(Path(__file__).parent.parent/"pv_quant/stage_pairs.json")
     fixed={r["values"]["block"]["input_hash"]for r in frozen}
     source={}
@@ -27,7 +24,6 @@ def assemble(studies,held=False):
         assert len(study)==n
         assert {int(x["manifest"]["shard"]) for x in study}==set(range(n))
         current=set(study[0]["rows"])
-        keysets.append(current)
         for rec in study:
             meta=rec["manifest"]
             assert bool(meta.get("heldout"))==held

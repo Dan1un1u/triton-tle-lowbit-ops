@@ -8,10 +8,12 @@
 - [x] 增加独立 MLP 工作树入口。原样导出对照，改名探针只进入候选。
 - [x] 两 rank 真实 Prefill 和 Decode 诊断，采集首条自然样本的 192 组负载和各 4 组可回放输入。
 - [x] 同合同 PyTorch 分块全量对拍，测量原版子图、厂商 FP16 和硬件计数。
-- [ ] 384 题全量复现与新增留出集。
+- [x] 384 题原始三臂和仅 Prefill 开启的双累加、宽列 Down 对照。
+- [x] 提取两个 rank 的真实 Decode 行，单独验证 Down 和 TopK。
+- [ ] 384 题联合候选与新增留出集。
 - [ ] 候选在同场整模达到 1.65×、1.67×、1.70×。
 
-当前研究候选 `dual_wide` 在 12 对真实请求中平均净省 Prefill 49.45 ms、整请求 51.60 ms。保留封存 `full_block127`，待完整评测。见 [实验](EXPERIMENTS.md)。所有性能结论按 [结果](RESULTS.md) 标注的计时边界解释。[研究问题](CHALLENGES.md) 记录可迁移结论与限制。
+当前研究候选 `dual_wide` 在 384 对同板自然请求中平均净省 Prefill 49.76 ms、整请求 45.21 ms。每个 rank 仅切换 192 次 Prefill 专家计算。真实部署的后续候选再开启 `--decode down --topk both`，保留封存 `full_block127` 作为独立对照。见 [实验](EXPERIMENTS.md)。所有性能结论按 [结果](RESULTS.md) 标注的计时边界解释。[研究问题](CHALLENGES.md) 记录可迁移结论与限制。
 
 ## 新成员复跑
 
@@ -46,3 +48,34 @@ python3 -Bu research/mlp_t150/micro_run.py --board "$BOARD" --replay "$REPLAY" -
 ```
 
 `--paired` 每题跑两次，两次分别执行封存专家投影与候选。只在 8192 行 Prefill 切换，在预热中编译并核对两 rank 的真实派发。单独测试双累加用 `dual`，单独测试宽列 Down 用 `wide`。没有改动模型文件、Attention 与 Decode。用带 NumPy 的 Python 执行 `paired_stats.py RUN_DIR/rows.json`。见两组 [压力 0](evidence/stress0.json) 和 [压力 1](evidence/stress1.json)。
+
+## 同板三臂及增量的复跑方式
+
+每个分片选一块当时空闲的物理板，完整对比期间固定。六个分片分别使用编号 0 到 5 的样本集，分片编号不限制板号。各跑次的两个 rank 必须完成 127 次图重放。下例中 `SHARD` 为分片号，`BOARD` 为这批对比的物理板号。
+
+```bash
+bash research/pv_quant/stage_run.sh reproduce --board "$BOARD" --shard "$SHARD" --samples 64 --only model
+python3 -Bu research/mlp_t150/run.py --board "$BOARD" --shard "$SHARD" --samples 64 --variant dual_wide
+python3 -Bu research/mlp_t150/run.py --board "$BOARD" --shard "$SHARD" --samples 64 --variant dual_wide --decode down --topk both
+```
+
+图是在启动时捕获的。Decode 变体必须独立启动，不能在同一张捕获的图中更换 Python 函数。候选每次预热校验编译产物、实际派发和被覆盖源码，失败时禁止把不完整数据并入结果。带 `--profile` 的独立运行会生成算子轨迹及图事件，带 `--capture` 会保存自然请求的真实数据用于单算子回放。这两类诊断都不能充当速度对照。
+
+将相同配置的六个 RUN_DIR 按分片顺序传给 `study.py`，从原始记录重新验证，生成一份可分享的汇总。最后把各臂汇总送入统计程序。示例中的 `DIR0` 到 `DIR5` 是同一套配置的六个运行目录。
+
+```bash
+python3 -B research/mlp_t150/study.py "$DIR0" "$DIR1" "$DIR2" "$DIR3" "$DIR4" "$DIR5" --output baseline384.json
+python3 -B research/mlp_t150/analysis.py baseline384.json prefill384.json joint384.json --output report.json
+```
+
+真实微基准沿用上文的 `REPLAY`，最新版本需要目录中同时包含 `decode-r*.pt`。在同一板顺序运行，各个程序均对照实际输入。每条命令单独生成输出目录。
+
+```bash
+for PROGRAM in decode_verify router_verify split_joint; do
+  for RANK in 0 1; do
+    python3 -Bu research/mlp_t150/micro_run.py --board "$BOARD" --rank "$RANK" --replay "$REPLAY" --program "$PROGRAM"
+  done
+done
+```
+
+`split_joint` 默认取最后一块，完整检查额外传入 `-- --chunks 0,1,2,3 --rows 8192`。

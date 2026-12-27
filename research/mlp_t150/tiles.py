@@ -1,8 +1,4 @@
 """One-variable projection tests. Timed outputs must match the locked projection bitwise."""
-import itertools
-import json
-import math
-from pathlib import Path
 
 import torch
 from micro import load,prepare,setup,arguments,dump,graph,paired,tm,expert_row_tiles,describe

@@ -88,6 +88,11 @@ def overlay(tree, args, job):
                '        if rows == 8192 and _audit.enabled():\n'
                '            down = _audit.products(layer, codes, scales, ids, ixf.moe_compute_token_index, x.dtype)\n'
                '        else:\n    '+call)
+    if args.split_router:
+        name="router_split.py"
+        shutil.copyfile(HERE/name,m/name)
+        paths.append("qwen3_int8/"+name)
+        srcs["research/mlp_t150/"+name]=digest(HERE/name)
     if args.topk!="frozen":
         name="decode_routing.py"
         shutil.copyfile(HERE/name,m/name)
@@ -105,7 +110,7 @@ def overlay(tree, args, job):
     if args.profile:
         instrument(m, bench, runtime)
     hashes = {k: digest(tree/k) for k in paths}
-    meta = dict(sources=hashes, worktree=srcs, variant=variant, decode=args.decode, topk=args.topk,
+    meta = dict(sources=hashes, worktree=srcs, variant=variant, decode=args.decode, topk=args.topk, split_router=args.split_router,
                 profile=args.profile, capture=args.capture, paired=args.paired, input_digest=digest(m / "stage_inputs.json"),
                 driver=digest(bench))
     meta["source_id"] = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
@@ -162,7 +167,11 @@ def check(job, runinfo, samples,save_file=True):
         original = sum(o["graph_capture"] for o in d["jit"] if o["name"]=="_route_gemv_dot4")
         assert capture == {"frozen":0,"down":48,"both":96}[runinfo["decode"]] and original+capture==96,(original,capture)
         tc=sum(o["graph_capture"] for o in d["jit"] if o["name"]=="_top_matched")
-        assert tc==(48 if runinfo["topk"] in ("decode","both") else 0),tc
+        split=runinfo.get("split_router",False)
+        for sym in ("_splits","_router_select"):
+            n=sum(o["graph_capture"] for o in d["jit"] if o["name"]==sym)
+            assert n==(48 if split else 0),(sym,n,split)
+        assert tc==(48 if runinfo["topk"] in ("decode","both") and not split else 0),tc
         assert counts.get("_top_matched",0)==(192 if runinfo["topk"] in ("prefill","both") else 0),counts
         print("DECODE",rank,runinfo["decode"],original,capture,"TOPK",tc)
         compiled[str(rank)] = d
@@ -195,6 +204,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--variant", default="probe", choices=["frozen","probe","wide","square","dual","dual_wide"])
     parser.add_argument("--decode",default="frozen",choices=["frozen","down","both"])
+    parser.add_argument("--split-router",action="store_true")
     parser.add_argument("--topk",default="frozen",choices=["frozen","decode","prefill","both"])
     parser.add_argument("--board", type=int)
     parser.add_argument("--shard", type=int, default=0, choices=range(6))
@@ -208,6 +218,8 @@ def main():
         parser.error("Decode variants require separate engines, use --variant frozen to isolate Decode")
     if args.paired and (args.variant in ("frozen","probe") or args.capture or args.profile or args.samples==32):
         parser.error("paired mode requires an isolated Prefill candidate and no diagnostic options, use 24 or 64 instead of 32")
+    if args.split_router and args.topk not in ("decode","both"):
+        parser.error("the split router includes the ordered top-eight kernel")
     args.only = "model"
     if not __debug__:
         raise RuntimeError("assertions required")
@@ -215,7 +227,7 @@ def main():
     work = root / "reports" / ("mlp-" + secrets.token_hex(6))
     work.mkdir(mode=0o700)
     print("RUN_DIR", work, "DIES", devices, flush=True)
-    manifest = dict(variant=args.variant, decode=args.decode, topk=args.topk, base=BASELINE, snapshot=hf.PIN, devices=devices,
+    manifest = dict(variant=args.variant, decode=args.decode, topk=args.topk, split_router=args.split_router, base=BASELINE, snapshot=hf.PIN, devices=devices,
                     head=os.getenv("T150_DEVELOPMENT_SHA") or subprocess.check_output(["git","rev-parse","HEAD"],cwd=BASE,text=True).strip(),
                     shard=args.shard,samples=args.samples,profile=args.profile,capture=args.capture)
     save(work / "manifest.json", manifest)
@@ -251,6 +263,8 @@ def main():
     label = args.variant + ("" if args.decode=="frozen" else "_d_"+args.decode)
     if args.topk!="frozen":
         label+="_r_"+args.topk
+    if args.split_router:
+        label+="_split"
     save(work / "rows.json", {label: rows})
     print("DIAGNOSTIC ONLY" if args.capture or args.profile else "MEDIANS", args.variant,
           [statistics.median(x[k] for x in rows) for k in hf.audit.TIMES])

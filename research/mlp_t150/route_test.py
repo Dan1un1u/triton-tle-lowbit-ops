@@ -11,7 +11,7 @@ def main():
     out=[]
     for chunk in options.chunks.split(","):
         c=setup(prepare(load(options.rank,int(chunk))))
-        ops={"expand":lambda:expand(c),"reduce":lambda:reduce(c,c.y)}
+        ops={"expand":lambda c=c:expand(c),"reduce":lambda c=c:reduce(c,c.y)}
         checks={}
         for bm,warps,word,r,w in [(1,1,4,"",""),(2,2,4,"",""),(4,2,4,"",""),(8,4,4,"",""),(16,4,4,"",""),
               (32,8,4,"",""),(16,8,4,"",""),(16,4,4,"",".cg"),(16,4,4,".cg",".cg"),(16,4,2,"",".cg"),

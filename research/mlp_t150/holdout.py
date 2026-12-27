@@ -54,6 +54,7 @@ def main():
     p.add_argument("--assets",type=Path)
     p.add_argument("--variant",default="dual_wide")
     p.add_argument("--decode",default="down")
+    p.add_argument("--split-router",action="store_true")
     p.add_argument("--topk",default="both")
     p.add_argument("--tag",required=True,help="candidate label used in the statistics")
     p.add_argument("--arms",choices=("all","controls","candidate"),default="all")
@@ -74,7 +75,7 @@ def main():
     work=root/"reports"/("mlphold-"+secrets.token_hex(6))
     work.mkdir(mode=0o700)
     print("RUN_DIR",work,"DIES",devices,flush=True)
-    manifest=dict(variant=args.variant,decode=args.decode,topk=args.topk,label=args.tag,
+    manifest=dict(variant=args.variant,decode=args.decode,topk=args.topk,split_router=args.split_router,label=args.tag,
                   heldout=True,base=BASELINE,snapshot=hf.PIN,devices=devices,shard=args.shard,samples=32,
                   head=os.getenv("T150_DEVELOPMENT_SHA") or subprocess.check_output(
                        ["git","rev-parse","HEAD"],cwd=BASE,text=True).strip(),order=order)

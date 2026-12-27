@@ -1,6 +1,5 @@
 """Parse a diagnostic export on the host. Never report instrumented timings as speed."""
 import argparse
-from bisect import bisect_right
 from collections import Counter
 import json
 from pathlib import Path
@@ -114,6 +113,9 @@ def diagnostic(folder):
     report=read(folder/"requests.json")
     assert report["completed"] and report["effective_graph"]=="FULL_DECODE_ONLY"
     out={}
+    segments=[w["segments"]for w in report["samples"][0]["workers"]]
+    trusted=set.intersection(*[{s["step"]for s in seg if s.get("valid",True)} for seg in segments])
+    assert len(trusted)>=6, ("insufficient paired diagnostic samples",trusted)
     for rank in range(2):
         rows=read(folder/f"kernel-rank{rank}.json")["traceEvents"]
         result=prefill([r for r in rows if r.get("ph")=="X"])
@@ -121,7 +123,9 @@ def diagnostic(folder):
         requests=report["samples"]+[report["profiled_request"]]
         workers=[next(w for w in item["workers"] if w["rank"]==rank) for item in requests]
         assert all(w["graph_replays"]==127 for w in workers)
-        samples=workers[0]["segments"]
+        samples=[s for s in workers[0]["segments"] if s["step"] in trusted]
+        result["graph_timings"]=workers[0]["segments"]
+        result["excluded"]=[s["step"]for s in workers[0]["segments"] if s["step"] not in trusted]
         assert all(x["calls"][k]==48 for x in samples for k in ("router","gate","swiglu","down","reduce","moe"))
         result["graph"]=dict(steps=[x["step"] for x in samples], events=samples[0]["event_nodes"],
             nodes=samples[0]["unmodified_nodes"],calls=samples[0]["calls"],

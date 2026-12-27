@@ -39,7 +39,7 @@ def tapped(self, *args, **kw):
     obj = original(self, *args, **kw)
     if obj is not None and hasattr(self, "fn"):
         module = self.fn.__module__
-        if module.endswith(("t150_moe", "mlp_kernels", "swiglu", "int8_gemm", "mlp_candidate", "decode_kernels", "decode_routing")):
+        if module.endswith(("t150_moe", "mlp_kernels", "swiglu", "int8_gemm", "mlp_candidate", "decode_kernels", "decode_routing", "router_split")):
             name = self.fn.__name__
             if "dense" in name or name.startswith("_scaled"):
                 return obj
@@ -61,6 +61,9 @@ def install():
     if CONFIG["topk"]!="frozen":
         import decode_routing
         decode_routing.install(CONFIG["topk"])
+    if CONFIG["split_router"]:
+        import router_split
+        router_split.install()
     if CONFIG["capture"]:
         from vllm.model_executor.models.qwen3_moe import Qwen3MoeSparseMoeBlock
         original_init = Qwen3MoeSparseMoeBlock.__init__
@@ -91,6 +94,9 @@ def products(*args):
 
 def begin(rank):
     global N, RANK, calls, custom
+    if CONFIG["split_router"]:
+        import router_split
+        router_split.require_empty()
     custom = 0
     RANK = rank
     N += 1

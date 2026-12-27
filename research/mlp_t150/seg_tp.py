@@ -85,10 +85,10 @@ def worker(rank,args):
                 for p in [1,2,4,8]:
                     for overlap in ([False,True] if p>1 else [False]):
                         name=("pipe" if overlap else "seq")+str(p)
-                        fns[name]=lambda p=p,ov=overlap:pipeline(c,c.q,c.s,c.routes,c.counts,c.weights,
+                        fns[name]=lambda p=p,ov=overlap,c=c:pipeline(c,c.q,c.s,c.routes,c.counts,c.weights,
                                                      ixf,allreduce,p,aux if ov else None)
                 for p in (2,4,8):
-                    fns[f"async{p}"]=lambda p=p:async_reduce(c,p)
+                    fns[f"async{p}"]=lambda p=p,c=c:async_reduce(c,p)
                 for k,fn in fns.items():
                     assert torch.equal(fn(),outcome), (rank,c.layer,k)
                 result=measure(fns,args.repeats)

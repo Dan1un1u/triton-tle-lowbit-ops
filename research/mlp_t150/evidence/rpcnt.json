@@ -1,0 +1,923 @@
+[
+ {
+  "kernel": "void Gemm_tcu_mr_kernel::gemm_tcu_h<32u, 64u, 32u, 16u, 32u, 2u,",
+  "Duration": [
+   10673.0,
+   "Ns"
+  ],
+  "Elapsed Cycles": [
+   946880.0,
+   "Cycles"
+  ],
+  "SPP Active Cycles": [
+   522046.0,
+   "Cycles"
+  ],
+  "Scheduler(NS) Issue Cycles": [
+   44032.0,
+   "Cycles"
+  ],
+  "ALU Active Cycles": [
+   41690.0,
+   "Cycles"
+  ],
+  "ALU Calculate Cycles": [
+   23680.0,
+   "Cycles"
+  ],
+  "-ALU Calculate Cycles(Upper limit)": [
+   23680.0,
+   "Cycles"
+  ],
+  "-ALU Calculate Cycles(Lower limit)": [
+   23680.0,
+   "Cycles"
+  ],
+  "LSU Active Cycles": [
+   33893.0,
+   "Cycles"
+  ],
+  "L1 Vector Cache Active Cycles": [
+   27480.0,
+   "Cycles"
+  ],
+  "Flop HP Efficiency": [
+   0.0,
+   "%"
+  ],
+  "Flop SP Efficiency": [
+   0.0981,
+   "%"
+  ],
+  "TCU Efficiency": [
+   3.1388,
+   "%"
+  ],
+  "L1 Read Efficiency": [
+   4.7082,
+   "%"
+  ],
+  "L2 Read Efficiency": [
+   9.4409,
+   "%"
+  ],
+  "Dram Read Efficiency": [
+   12.153,
+   "%"
+  ],
+  "Executed IPC Active": [
+   0.0843,
+   "Inst/Cycle"
+  ],
+  "Executed IPC Elapsed": [
+   0.0465,
+   "Inst/Cycle"
+  ],
+  "SPP Activity Busy": [
+   55.13,
+   "%"
+  ],
+  "Scheduler(NS) Issue Busy": [
+   8.43,
+   "%"
+  ],
+  "Control Flow Unit Utilization": [
+   1.81,
+   "%"
+  ],
+  "ALU Utilization": [
+   7.99,
+   "%"
+  ],
+  "LSU Utilization": [
+   6.49,
+   "%"
+  ],
+  "LSU--Global Memory Utilization": [
+   1.37,
+   "%"
+  ],
+  "LSU--Shared Memory Utilization": [
+   5.12,
+   "%"
+  ],
+  "Global Memory Load Throughput": [
+   0.0,
+   "B/s"
+  ],
+  "Global Memory Store Throughput": [
+   731.99,
+   "MB/s"
+  ],
+  "Shared Memory Load Throughput": [
+   137.25,
+   "GB/s"
+  ],
+  "Shared Memory Store Throughput": [
+   0.0,
+   "B/s"
+  ],
+  "Shared Load Bank Conflict": [
+   0.0,
+   "Conflicts"
+  ],
+  "Shared Store Bank Conflict": [
+   0.0,
+   "Conflicts"
+  ],
+  "L1VK Unit Utilization": [
+   5.26,
+   "%"
+  ],
+  "L1 Vector Cache Load Hit Rate": [
+   0.0,
+   "%"
+  ],
+  "L2 Cache Load Hit Rate": [
+   83.18,
+   "%"
+  ],
+  "L2 Cache to Memory Access": [
+   60661.0,
+   "Requests"
+  ],
+  "Memory Access Throughput": [
+   338.77,
+   "GB/s"
+  ],
+  "Maximum Warps Per Scheduler(NS)": [
+   8.0,
+   "Warps"
+  ],
+  "Active Warps Per Scheduler(NS)": [
+   0.664484,
+   "Warps"
+  ],
+  "Eligible Warps Per Scheduler(NS)": [
+   0.084345,
+   "Warps"
+  ],
+  "Issued(Selected) Warps Per Scheduler(NS)": [
+   0.084345,
+   "Warps"
+  ],
+  "Stalled Warps Per Scheduler(NS)": [
+   0.55716,
+   "Warps"
+  ],
+  "No Eligible": [
+   91.57,
+   "%"
+  ],
+  "One or More Eligible": [
+   8.43,
+   "%"
+  ],
+  "Avg. Active Threads Per Warp": [
+   60.12,
+   "Threads"
+  ],
+  "Warp Execution Efficiency": [
+   93.95,
+   "%"
+  ],
+  "Executed Instructions Per Warp": [
+   344.0,
+   "Instructions"
+  ],
+  "Warp Stalled by Memory Dependency": [
+   65.72,
+   "%"
+  ],
+  "Warp Stalled by Memory Throttle": [
+   1.35,
+   "%"
+  ],
+  "Warp Stalled by Pipeline Busy": [
+   0.51,
+   "%"
+  ],
+  "Warp Stalled by Execution Dependency": [
+   1.4,
+   "%"
+  ],
+  "Warp Stalled by Synchronization": [
+   1.22,
+   "%"
+  ],
+  "Warp Stalled by Insturction Fetch": [
+   4.1,
+   "%"
+  ],
+  "Warp Stalled by Other Reasons": [
+   1.6,
+   "%"
+  ],
+  "Executed IPC": [
+   0.0843,
+   "Inst/Cycle"
+  ],
+  "Executed Instructions": [
+   44032.0,
+   "Instructions"
+  ],
+  "Single-Lane Memory Instructions": [
+   256.0,
+   "Instructions"
+  ],
+  "Single-Lane ALU Instructions": [
+   23680.0,
+   "Instructions"
+  ],
+  "Single-Lane Control Flow Instructions": [
+   2944.0,
+   "Instructions"
+  ],
+  "Multi-Lane Memory Instructions": [
+   8192.0,
+   "Instructions"
+  ],
+  "Multi-Lane ALU Instructions": [
+   8960.0,
+   "Instructions"
+  ],
+  "Launched Warps": [
+   128.0,
+   "Warps"
+  ],
+  "Threads": [
+   8192.0,
+   "Threads"
+  ],
+  "Scalar Register": [
+   99.0,
+   "Registers/Warp"
+  ],
+  "Vector Register": [
+   30.0,
+   "Registers/Thread"
+  ],
+  "Dynamic Shared Memory": [
+   0.0,
+   "Bytes/Block"
+  ],
+  "Static Shared Memory": [
+   12288.0,
+   "Bytes/Block"
+  ],
+  "Local Memory": [
+   0.0,
+   "Bytes/Thread"
+  ],
+  "Achieved Active Warps Per CU": [
+   10.63,
+   "Warps"
+  ],
+  "Achieved Occupancy": [
+   8.31,
+   "%"
+  ],
+  "Block Limit CU": [
+   128.0,
+   "Blocks"
+  ],
+  "Block Limit VRF Per CU": [
+   32.0,
+   "Blocks"
+  ],
+  "Block Limit SRF Per CU": [
+   20.0,
+   "Blocks"
+  ],
+  "Block Limit Shared Mem Per CU": [
+   10.0,
+   "Blocks"
+  ],
+  "Block Limit Warps Per CU": [
+   32.0,
+   "Blocks"
+  ],
+  "Theoretical Active Warps Per CU": [
+   40.0,
+   "Warps"
+  ],
+  "Theoretical Occupancy": [
+   31.25,
+   "%"
+  ]
+ },
+ {
+  "kernel": "void merge_fp32_splits<(ixblasLtEpilogue_t)1, __ix_bfloat16>(__ix_bfloat16*, float const*, unsigned int, int, float, int, int, void const*)",
+  "Duration": [
+   7265.0,
+   "Ns"
+  ],
+  "Elapsed Cycles": [
+   832832.0,
+   "Cycles"
+  ],
+  "SPP Active Cycles": [
+   21033.0,
+   "Cycles"
+  ],
+  "Scheduler(NS) Issue Cycles": [
+   344.0,
+   "Cycles"
+  ],
+  "ALU Active Cycles": [
+   526.0,
+   "Cycles"
+  ],
+  "ALU Calculate Cycles": [
+   156.0,
+   "Cycles"
+  ],
+  "-ALU Calculate Cycles(Upper limit)": [
+   162.0,
+   "Cycles"
+  ],
+  "-ALU Calculate Cycles(Lower limit)": [
+   156.0,
+   "Cycles"
+  ],
+  "LSU Active Cycles": [
+   3293.0,
+   "Cycles"
+  ],
+  "L1 Vector Cache Active Cycles": [
+   13423.0,
+   "Cycles"
+  ],
+  "Flop HP Efficiency": [
+   0.0,
+   "%"
+  ],
+  "Flop SP Efficiency": [
+   0.081,
+   "%"
+  ],
+  "TCU Efficiency": [
+   0.0,
+   "%"
+  ],
+  "L1 Read Efficiency": [
+   0.6098,
+   "%"
+  ],
+  "L2 Read Efficiency": [
+   4.154,
+   "%"
+  ],
+  "Dram Read Efficiency": [
+   6.3659,
+   "%"
+  ],
+  "Executed IPC Active": [
+   0.0164,
+   "Inst/Cycle"
+  ],
+  "Executed IPC Elapsed": [
+   0.0004,
+   "Inst/Cycle"
+  ],
+  "SPP Activity Busy": [
+   2.53,
+   "%"
+  ],
+  "Scheduler(NS) Issue Busy": [
+   1.64,
+   "%"
+  ],
+  "Control Flow Unit Utilization": [
+   0.86,
+   "%"
+  ],
+  "ALU Utilization": [
+   2.5,
+   "%"
+  ],
+  "LSU Utilization": [
+   15.66,
+   "%"
+  ],
+  "LSU--Global Memory Utilization": [
+   15.66,
+   "%"
+  ],
+  "LSU--Shared Memory Utilization": [
+   0.0,
+   "%"
+  ],
+  "Global Memory Load Throughput": [
+   1.05,
+   "GB/s"
+  ],
+  "Global Memory Store Throughput": [
+   67.21,
+   "MB/s"
+  ],
+  "Shared Memory Load Throughput": [
+   0.0,
+   "B/s"
+  ],
+  "Shared Memory Store Throughput": [
+   0.0,
+   "B/s"
+  ],
+  "Shared Load Bank Conflict": [
+   0.0,
+   "Conflicts"
+  ],
+  "Shared Store Bank Conflict": [
+   0.0,
+   "Conflicts"
+  ],
+  "L1VK Unit Utilization": [
+   63.82,
+   "%"
+  ],
+  "L1 Vector Cache Load Hit Rate": [
+   0.0,
+   "%"
+  ],
+  "L2 Cache Load Hit Rate": [
+   79.36,
+   "%"
+  ],
+  "L2 Cache to Memory Access": [
+   174.0,
+   "Requests"
+  ],
+  "Memory Access Throughput": [
+   1.43,
+   "GB/s"
+  ],
+  "Maximum Warps Per Scheduler(NS)": [
+   8.0,
+   "Warps"
+  ],
+  "Active Warps Per Scheduler(NS)": [
+   0.246708,
+   "Warps"
+  ],
+  "Eligible Warps Per Scheduler(NS)": [
+   0.016355,
+   "Warps"
+  ],
+  "Issued(Selected) Warps Per Scheduler(NS)": [
+   0.016355,
+   "Warps"
+  ],
+  "Stalled Warps Per Scheduler(NS)": [
+   0.228213,
+   "Warps"
+  ],
+  "No Eligible": [
+   98.36,
+   "%"
+  ],
+  "One or More Eligible": [
+   1.64,
+   "%"
+  ],
+  "Avg. Active Threads Per Warp": [
+   64.0,
+   "Threads"
+  ],
+  "Warp Execution Efficiency": [
+   100.0,
+   "%"
+  ],
+  "Executed Instructions Per Warp": [
+   172.0,
+   "Instructions"
+  ],
+  "Warp Stalled by Memory Dependency": [
+   83.41,
+   "%"
+  ],
+  "Warp Stalled by Memory Throttle": [
+   0.0,
+   "%"
+  ],
+  "Warp Stalled by Pipeline Busy": [
+   0.46,
+   "%"
+  ],
+  "Warp Stalled by Execution Dependency": [
+   0.77,
+   "%"
+  ],
+  "Warp Stalled by Synchronization": [
+   0.0,
+   "%"
+  ],
+  "Warp Stalled by Insturction Fetch": [
+   10.43,
+   "%"
+  ],
+  "Warp Stalled by Other Reasons": [
+   1.02,
+   "%"
+  ],
+  "Executed IPC": [
+   0.0164,
+   "Inst/Cycle"
+  ],
+  "Executed Instructions": [
+   344.0,
+   "Instructions"
+  ],
+  "Single-Lane Memory Instructions": [
+   2.0,
+   "Instructions"
+  ],
+  "Single-Lane ALU Instructions": [
+   132.0,
+   "Instructions"
+  ],
+  "Single-Lane Control Flow Instructions": [
+   44.0,
+   "Instructions"
+  ],
+  "Multi-Lane Memory Instructions": [
+   34.0,
+   "Instructions"
+  ],
+  "Multi-Lane ALU Instructions": [
+   132.0,
+   "Instructions"
+  ],
+  "Launched Warps": [
+   2.0,
+   "Warps"
+  ],
+  "Threads": [
+   128.0,
+   "Threads"
+  ],
+  "Scalar Register": [
+   33.0,
+   "Registers/Warp"
+  ],
+  "Vector Register": [
+   9.0,
+   "Registers/Thread"
+  ],
+  "Dynamic Shared Memory": [
+   0.0,
+   "Bytes/Block"
+  ],
+  "Static Shared Memory": [
+   0.0,
+   "Bytes/Block"
+  ],
+  "Local Memory": [
+   0.0,
+   "Bytes/Thread"
+  ],
+  "Achieved Active Warps Per CU": [
+   3.95,
+   "Warps"
+  ],
+  "Achieved Occupancy": [
+   3.08,
+   "%"
+  ],
+  "Block Limit CU": [
+   128.0,
+   "Blocks"
+  ],
+  "Block Limit VRF Per CU": [
+   128.0,
+   "Blocks"
+  ],
+  "Block Limit SRF Per CU": [
+   128.0,
+   "Blocks"
+  ],
+  "Block Limit Shared Mem Per CU": [
+   128.0,
+   "Blocks"
+  ],
+  "Block Limit Warps Per CU": [
+   128.0,
+   "Blocks"
+  ],
+  "Theoretical Active Warps Per CU": [
+   128.0,
+   "Warps"
+  ],
+  "Theoretical Occupancy": [
+   100.0,
+   "%"
+  ]
+ },
+ {
+  "kernel": "_router_mv",
+  "Duration": [
+   7819.0,
+   "Ns"
+  ],
+  "Elapsed Cycles": [
+   648512.0,
+   "Cycles"
+  ],
+  "SPP Active Cycles": [
+   253723.0,
+   "Cycles"
+  ],
+  "Scheduler(NS) Issue Cycles": [
+   22144.0,
+   "Cycles"
+  ],
+  "ALU Active Cycles": [
+   28187.0,
+   "Cycles"
+  ],
+  "ALU Calculate Cycles": [
+   18048.0,
+   "Cycles"
+  ],
+  "-ALU Calculate Cycles(Upper limit)": [
+   18048.0,
+   "Cycles"
+  ],
+  "-ALU Calculate Cycles(Lower limit)": [
+   18048.0,
+   "Cycles"
+  ],
+  "LSU Active Cycles": [
+   64570.0,
+   "Cycles"
+  ],
+  "L1 Vector Cache Active Cycles": [
+   36526.0,
+   "Cycles"
+  ],
+  "Flop HP Efficiency": [
+   0.0,
+   "%"
+  ],
+  "Flop SP Efficiency": [
+   2.5479,
+   "%"
+  ],
+  "TCU Efficiency": [
+   0.0,
+   "%"
+  ],
+  "L1 Read Efficiency": [
+   6.4581,
+   "%"
+  ],
+  "L2 Read Efficiency": [
+   14.556,
+   "%"
+  ],
+  "Dram Read Efficiency": [
+   25.005,
+   "%"
+  ],
+  "Executed IPC Active": [
+   0.0873,
+   "Inst/Cycle"
+  ],
+  "Executed IPC Elapsed": [
+   0.0341,
+   "Inst/Cycle"
+  ],
+  "SPP Activity Busy": [
+   39.12,
+   "%"
+  ],
+  "Scheduler(NS) Issue Busy": [
+   8.73,
+   "%"
+  ],
+  "Control Flow Unit Utilization": [
+   0.0,
+   "%"
+  ],
+  "ALU Utilization": [
+   11.11,
+   "%"
+  ],
+  "LSU Utilization": [
+   25.45,
+   "%"
+  ],
+  "LSU--Global Memory Utilization": [
+   22.74,
+   "%"
+  ],
+  "LSU--Shared Memory Utilization": [
+   2.71,
+   "%"
+  ],
+  "Global Memory Load Throughput": [
+   124.9,
+   "GB/s"
+  ],
+  "Global Memory Store Throughput": [
+   999.17,
+   "MB/s"
+  ],
+  "Shared Memory Load Throughput": [
+   0.0,
+   "B/s"
+  ],
+  "Shared Memory Store Throughput": [
+   0.0,
+   "B/s"
+  ],
+  "Shared Load Bank Conflict": [
+   0.0,
+   "Conflicts"
+  ],
+  "Shared Store Bank Conflict": [
+   2304.0,
+   "Conflicts"
+  ],
+  "L1VK Unit Utilization": [
+   14.4,
+   "%"
+  ],
+  "L1 Vector Cache Load Hit Rate": [
+   43.75,
+   "%"
+  ],
+  "L2 Cache Load Hit Rate": [
+   77.57,
+   "%"
+  ],
+  "L2 Cache to Memory Access": [
+   8260.0,
+   "Requests"
+  ],
+  "Memory Access Throughput": [
+   62.97,
+   "GB/s"
+  ],
+  "Maximum Warps Per Scheduler(NS)": [
+   8.0,
+   "Warps"
+  ],
+  "Active Warps Per Scheduler(NS)": [
+   0.804082,
+   "Warps"
+  ],
+  "Eligible Warps Per Scheduler(NS)": [
+   0.087276,
+   "Warps"
+  ],
+  "Issued(Selected) Warps Per Scheduler(NS)": [
+   0.087276,
+   "Warps"
+  ],
+  "Stalled Warps Per Scheduler(NS)": [
+   0.706176,
+   "Warps"
+  ],
+  "No Eligible": [
+   91.27,
+   "%"
+  ],
+  "One or More Eligible": [
+   8.73,
+   "%"
+  ],
+  "Avg. Active Threads Per Warp": [
+   61.45,
+   "Threads"
+  ],
+  "Warp Execution Efficiency": [
+   96.02,
+   "%"
+  ],
+  "Executed Instructions Per Warp": [
+   173.0,
+   "Instructions"
+  ],
+  "Warp Stalled by Memory Dependency": [
+   88.04,
+   "%"
+  ],
+  "Warp Stalled by Memory Throttle": [
+   0.01,
+   "%"
+  ],
+  "Warp Stalled by Pipeline Busy": [
+   0.0,
+   "%"
+  ],
+  "Warp Stalled by Execution Dependency": [
+   0.44,
+   "%"
+  ],
+  "Warp Stalled by Synchronization": [
+   0.0,
+   "%"
+  ],
+  "Warp Stalled by Insturction Fetch": [
+   0.36,
+   "%"
+  ],
+  "Warp Stalled by Other Reasons": [
+   2.26,
+   "%"
+  ],
+  "Executed IPC": [
+   0.0873,
+   "Inst/Cycle"
+  ],
+  "Executed Instructions": [
+   22144.0,
+   "Instructions"
+  ],
+  "Single-Lane Memory Instructions": [
+   128.0,
+   "Instructions"
+  ],
+  "Single-Lane ALU Instructions": [
+   1920.0,
+   "Instructions"
+  ],
+  "Single-Lane Control Flow Instructions": [
+   128.0,
+   "Instructions"
+  ],
+  "Multi-Lane Memory Instructions": [
+   1920.0,
+   "Instructions"
+  ],
+  "Multi-Lane ALU Instructions": [
+   18048.0,
+   "Instructions"
+  ],
+  "Launched Warps": [
+   128.0,
+   "Warps"
+  ],
+  "Threads": [
+   8192.0,
+   "Threads"
+  ],
+  "Scalar Register": [
+   32.0,
+   "Registers/Warp"
+  ],
+  "Vector Register": [
+   64.0,
+   "Registers/Thread"
+  ],
+  "Dynamic Shared Memory": [
+   0.0,
+   "Bytes/Block"
+  ],
+  "Static Shared Memory": [
+   0.0,
+   "Bytes/Block"
+  ],
+  "Local Memory": [
+   0.0,
+   "Bytes/Thread"
+  ],
+  "Achieved Active Warps Per CU": [
+   12.87,
+   "Warps"
+  ],
+  "Achieved Occupancy": [
+   10.05,
+   "%"
+  ],
+  "Block Limit CU": [
+   128.0,
+   "Blocks"
+  ],
+  "Block Limit VRF Per CU": [
+   64.0,
+   "Blocks"
+  ],
+  "Block Limit SRF Per CU": [
+   128.0,
+   "Blocks"
+  ],
+  "Block Limit Shared Mem Per CU": [
+   128.0,
+   "Blocks"
+  ],
+  "Block Limit Warps Per CU": [
+   128.0,
+   "Blocks"
+  ],
+  "Theoretical Active Warps Per CU": [
+   64.0,
+   "Warps"
+  ],
+  "Theoretical Occupancy": [
+   50.0,
+   "%"
+  ]
+ }
+]

@@ -1,8 +1,6 @@
 """Replay real routed inputs on a single die. Measure all intervals on device graphs."""
 import argparse
-from collections import OrderedDict
 import json
-import math
 from pathlib import Path
 from statistics import median
 from types import SimpleNamespace

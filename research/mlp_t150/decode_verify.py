@@ -2,7 +2,6 @@
 import json
 import argparse
 from pathlib import Path
-from functools import partial
 import torch
 from decode_test import data,route,original,apply,merge
 import decode_kernels as dk

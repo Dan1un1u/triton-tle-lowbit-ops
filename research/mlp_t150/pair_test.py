@@ -1,6 +1,6 @@
 """Layout-only, two-stage fusion and single-CTA quantization on the same tensors."""
 import torch
-from micro import arguments,setup,prepare,load,graph,paired,describe,dump,swiglu_int8,gate,reduce,down
+from micro import arguments,setup,prepare,load,graph,paired,describe,dump,swiglu_int8,gate
 import mlp_kernels as mk
 from reference import compare
 

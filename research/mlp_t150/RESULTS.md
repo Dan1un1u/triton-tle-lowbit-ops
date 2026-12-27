@@ -79,3 +79,9 @@ Decode 每步为带 772 个附加事件节点的诊断图，原图 1,782 节点�
 相同单板和 10 题，分别启动 [双累加与宽列 Down 控制](evidence/dref0.json) 和 [仅换 Decode Down](evidence/deng0.json)。Decode 平均 1882.17 → 1820.24 ms，净省 61.93 ms，95% 区间 [44.42,78.96]，10 对全部更快，输出摘要全部相同。完整请求 5452.77 → 5375.93 ms，其中 15.25 ms 来自未修改的 Prefill 的跨进程变化，不能计为 Decode 的贡献。
 
 [同板接入 TopK](evidence/reng1.json) 对 [仅换 Decode Down](evidence/deng0.json) 的 10 对请求，平均 Prefill 3547.01 → 3544.31 ms，差值区间 [−4.05,10.41] ms。Decode 1820.24 → 1726.41 ms，净省 93.83 ms，区间 [79.71,107.96] ms。整请求 5375.93 → 5279.60 ms，10 对都更快且生成摘要相同。两个 rank 各捕获 48 次新 TopK、48 次新 Down 和 48 次原专家 Gate。新 TopK 同时作用于每个 rank 的 192 次 Prefill 路由。见 [实际派发](evidence/dispatch_reng1.json)。
+
+## 384 题固定 Decode 后的 Prefill 增量
+
+[完整 Prefill 对照](evidence/prefill384.json) 使用与三臂复跑相同的物理板及输入。双累加与宽列 Down 在每道题上都缩短了 Prefill，384 条输出摘要逐条与封存版一致。平均 Prefill 3.68140 → 3.63164 秒，净省 49.76 ms，95% 区间 [49.02,50.51] ms。未更改的 Decode 1.86001 → 1.86448 秒。整请求 5.54835 → 5.50313 秒，净省 45.21 ms，对厂商 BF16 的加速比为 1.6271×。[统计结果](evidence/prefill_report.json) 可重新生成。不同分片的审计模块有两个版本，分别在增加 TopK 选项之前和之后运行，TopK 始终沿用原始配置。所有分片的实际投影、激活和量化 kernel 源摘要逐一相同。
+
+[合并路由投影尾部](evidence/speng0.json) 相对 [已有 TopK](evidence/reng1.json) 的同板 10 对自然请求，Prefill 3544.31 → 3542.31 ms，Decode 1726.41 → 1688.44 ms，节省 37.97 ms，配对区间 [21.85,53.25] ms。整请求 5279.60 → 5239.33 ms，9 对更快，全部输出摘要一致。见 [派发](evidence/dispatch_speng0.json)。

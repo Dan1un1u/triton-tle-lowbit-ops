@@ -46,9 +46,9 @@ def main():
                 torch.cuda.cudart().cudaProfilerStop()
                 assert torch.equal(out,c.out)
             else:
-                fns=dict(frozen=lambda:chain(c))
+                fns=dict(frozen=lambda c=c:chain(c))
                 for v in variants:
-                    fns[v]=lambda v=v:invoke(c,v)
+                    fns[v]=lambda v=v,c=c:invoke(c,v)
                 b=row["timings"]=paired(fns,args.repeats,args.inner)
                 print("RESULT",args.rank,c.layer,scenario,{k:round(v["ms"],5) for k,v in b.items()},
                       "exact",all(all(x["bitwise"]) for x in row["checks"].values()))

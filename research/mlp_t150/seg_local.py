@@ -12,10 +12,10 @@ def main():
     rows=[]
     for i in args.chunks.split(","):
         c=setup(prepare(load(args.rank,int(i))))
-        base=lambda:reduce(c,project_down(c,c.q,c.s,c.routes,c.counts,torch.bfloat16,"dual_wide"))
+        base=lambda c=c:reduce(c,project_down(c,c.q,c.s,c.routes,c.counts,torch.bfloat16,"dual_wide"))
         fns={"wide":base}
         for n in (1,2,4,8):
-            fns[str(n)]=lambda n=n:pipeline(c,c.q,c.s,c.routes,c.counts,c.weights,ixf,lambda x:x,n)
+            fns[str(n)]=lambda n=n,c=c:pipeline(c,c.q,c.s,c.routes,c.counts,c.weights,ixf,lambda x:x,n)
         matches={k:torch.equal(f(),c.out) for k,f in fns.items()}
         print("CHECK",c.layer,matches)
         if not all(matches.values()):

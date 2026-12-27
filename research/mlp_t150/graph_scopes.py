@@ -119,17 +119,19 @@ class GraphScopes:
         origin = self.events[0]
         stamps = [float(origin.elapsed_time(event)) for event in self.events]
         isolated = defaultdict(float)
-        if (not stamps or any(not math.isfinite(value) for value in stamps)
-                or not 0.8 * outer < stamps[-1] < 1.005 * outer):
-            raise RuntimeError(f"invalid graph timestamps for step {step}: {outer}, {stamps[-1:]}")
+        # The outer interval also contains host descheduling. Never abort one TP rank
+        # while its peer is about to enter another collective. Reject flagged samples
+        # during offline parsing on both ranks together, keeping all raw timings.
+        valid=(bool(stamps) and all(math.isfinite(value) for value in stamps)
+               and 0.8 * outer < stamps[-1] < 1.005 * outer)
         for category, left, right in zip(self.categories, stamps, stamps[1:]):
             if right < left:
-                raise RuntimeError(f"graph timestamps out of order in {category}: {left}, {right}")
+                valid=False
             isolated[category] += right - left
         if (self.calls["attention_kv"] != 48 or self.calls["projection"] != 96
                 or self.calls["moe"] != 48 or not self.calls["tp"]):
             raise RuntimeError(f"incomplete Transformer scope coverage: {dict(self.calls)}")
-        return {"step": step, "outer_ms": outer, "graph_ms": stamps[-1],
+        return {"step": step,"valid":valid, "outer_ms": outer, "graph_ms": stamps[-1],
                 "exclusive_ms": dict(isolated), "calls": dict(self.calls),
                 "event_nodes": self.unique_marks, "unmodified_nodes": self.original_nodes}
 

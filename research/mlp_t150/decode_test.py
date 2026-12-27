@@ -1,6 +1,5 @@
 """Compare contracted INT8 expert GEMVs on genuine final-step or routed Prefill rows."""
 import argparse
-from dataclasses import dataclass
 from pathlib import Path
 import json
 import torch

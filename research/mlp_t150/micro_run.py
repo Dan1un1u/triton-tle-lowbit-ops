@@ -6,7 +6,6 @@ from pathlib import Path
 import secrets
 import shutil
 import subprocess
-import sys
 
 from run import BASE, HERE, hf, save, digest, site, SOURCES
 
