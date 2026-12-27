@@ -117,6 +117,40 @@ def check(directory):
                 assert set(r[k]) == set("qkv") and all(0 <= n < .01 for n in r[k].values())
             if "1" in q["producer"]:
                 assert r["row_binary"] == q["producer"]["1"]
+    if "spans" in records:
+        z = records["spans"]
+        run = records["solo"]
+        assert len(z["per_graph"]) == 127 and len(z["layout"]) == 64
+        assert z["nodes"] == sum(t["count"] for t in z["kernels"])
+        assert all(t["inside_us"] > t["empty_inside_us"] >= 0 for t in z["per_graph"])
+        assert z["summary"]["all_spans_ms"] <= z["summary"]["annotated_phase_ms"] + 1.
+        assert abs(z["summary"]["inside_ms"] - z["summary"]["device_union_ms"]
+                   - z["summary"]["empty_inside_ms"]) < .001
+        assert abs(sum(x["ms"] for x in z["kernels"])-z["summary"]["device_union_ms"])<1.
+        def nodes(label):
+            return sum(t["count"] for t in z["kernels"] if label in t["symbol"])
+        audit = run["samples"][0]["audit"]
+        if "producer" in audit:
+            assert nodes("_produce") == audit["producer"]["captured"]
+        if "decode_route" in audit:
+            assert nodes("_rank8") == audit["decode_route"]["captured"]
+        if "decode_pages" in audit:
+            assert nodes("page_pair") == audit["decode_pages"]["captured"]
+            assert not nodes("decode_page_wave")
+    if "pages" in records:
+        z = records["pages"]
+        assert z["bus"]==bus and z["complete"] and z["real_prefix"] and z["replayed_suffix"]
+        assert z["lengths"] == [32769,32831,32833,32895] and z["layers"] == [0,1,23,47]
+        for tag, obj in z["tests"].items():
+            assert len(obj["same_l2"])==4
+            assert all(0<=u<.01 for u in obj["same_l2"]+obj["change_l2"])
+            assert z["full"]["median_us"][tag] > 0
+        for cut in ("partial","merge","full"):
+            assert z[cut]["graph_replay_verified"]
+        for info in records["isa"]["kernels"].values():
+            assert info["wavefront_size"] == 64
+            assert info["wave_mmac"]["v_mmac_i32_16x16x32_i8"] == 16
+            assert info["wave_mmac"]["v_mmac_f32_16x16x16_f16"] == 32
     if "routing" in records:
         q = records["routing"]
         assert q["verified"] and q["rows"] == 48 * 127 and q["bus"] == bus

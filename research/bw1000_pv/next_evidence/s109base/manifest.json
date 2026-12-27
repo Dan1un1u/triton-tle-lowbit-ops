@@ -1,0 +1,12 @@
+{
+  "source": "ac31309a806d8e9995e76b2a2f80ff1fa519cee3",
+  "board": "0000:77:00.0",
+  "files": {
+    "both.json": "5ab85e34ffb6e31b1a189d2e66ab6ac2b5d860fca1f34e00d2afc46ee46fbbec",
+    "spans.json": "01aa3736be6081f7cab8e30be5fe3cd9f4368a1284a9521578616028809eb359",
+    "solo.json": "f545f50107454143edda2d4e5e795450203d1cb08f69683474de866742529c39"
+  },
+  "notes": {
+    "expert": "c98"
+  }
+}

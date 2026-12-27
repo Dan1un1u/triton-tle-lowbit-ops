@@ -1,0 +1,13 @@
+{
+  "source": "ac31309a806d8e9995e76b2a2f80ff1fa519cee3",
+  "board": "0000:36:00.0",
+  "files": {
+    "both.json": "1dfb7a49bba8b9cb210e60faf2bfbe80353d640d88bd9f365b6367a0da57a276",
+    "spans.json": "da805c42a77947f29e7b2329a3e08aa63530cec7be86db088cf6b6bf5d709454",
+    "joint.json": "e96ff4677d4a434a5171f8cf161fad01622a3697768fff9d6189ff761d28948f",
+    "solo.json": "9185aafaf576d2ace39d60cc43cd84b4ab031c1779195e978cc229c09c025c8e"
+  },
+  "notes": {
+    "expert": "t107v"
+  }
+}
