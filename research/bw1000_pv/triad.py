@@ -23,6 +23,8 @@ ROOT = Path(__file__).resolve().parent / "evidence"
 def strategies(v):
     if v == 1099:
         return ARMS
+    if v == 1125:
+        return ("frozen", "1119", "1125")
     assert v in range(1117, 1125)
     return ("frozen", "1099", str(v))
 
@@ -108,7 +110,7 @@ def measure():
         for arm in order:
             # Construct a verified observer, including for the off arm.
             # The original methods are restored *before* entering timing.
-            v = 1099 if arm == "frozen" else int(arm)
+            v = (1125 if trial == 1125 else 1099) if arm == "frozen" else int(arm)
             plan = rpc(engine, "arm_pv", v, list(KEYS), 256)
             assert (
                 plan["variant"] == v
@@ -192,6 +194,8 @@ def analyze(payload, op_record=None):
     panel = strategies(trial)
     stem = "b80h" if trial == 1099 else "b82h"
     proof = "b80s-op" if trial == 1099 else "b82-screen"
+    if trial == 1125:
+        stem, proof = "b83", "b83-both"
     pin = json.loads((ROOT / f"{stem}-release.json").read_bytes())
     assert pin["variant"] == trial
     source = op_record or ROOT / f"{proof}.json"

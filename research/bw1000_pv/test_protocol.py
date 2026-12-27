@@ -1155,6 +1155,12 @@ class Protocol(unittest.TestCase):
         self.assertEqual(orders, triad.assigned(cases[::-1]))
         self.assertEqual(Counter(orders.values()), dict.fromkeys(triad.ORDERS, 64))
         self.assertEqual(triad.strategies(1099), triad.ARMS)
+        from itertools import permutations
+
+        hardware = triad.strategies(1125)
+        self.assertEqual(hardware, ("frozen", "1119", "1125"))
+        other = triad.assigned(cases, hardware)
+        self.assertEqual(Counter(other.values()), dict.fromkeys(permutations(hardware), 64))
         for v in (1117, 1118, 1122, 1124):
             panel = triad.strategies(v)
             self.assertEqual(panel, ("frozen", "1099", str(v)))

@@ -350,6 +350,17 @@ def exponent_control():
         assert summary["count"] == 576 and summary["normal_rescues"] == 1
         assert summary["metrics"]["same_l2"]["maximum"] < 0.01
         assert summary["metrics"]["exponent_l2"]["maximum"] == 0
+    import guard_cost
+
+    target = get("b83-receipt")
+    label = "natural-1125"
+    assert get(label + "-receipt")["proof"] == target["proof"]
+    panel = audit_bundle.panel(E, label, identity, target)
+    guard = guard_cost.analyze(panel, get(label + "-guards"))
+    assert guard["variant"] == 1125 and guard["board"] == paired["board"]
+    for which, keys in (("replay", triad.KEYS), ("tail", (32768,))):
+        audit_bundle.read_op(E / f"{label}-{which}.json", keys, identity)
+    qa = get("natural-1125-summary")
     evidence = audit_bundle.audit(E, "pair", "b83")
     assert evidence["binary"] == identity[1]
     assert get("b83-receipt")["pci"] == get("b83-aa")["aa"]["device"]
@@ -357,6 +368,9 @@ def exponent_control():
     return dict(
         aa=aa,
         exp_insns=exp_counts,
+        n=qa["n"],
+        hits=qa["quality"]["pv"]["all"]["hits"],
+        saved=guard["saved_prefill_wins"],
         paired_ms=timing["wall_s"]["saved_ms"],
         full_us=[tail[k + "_full"] for k in ("vendor", "frozen", "pv1119", "pv1125")],
     )
@@ -368,7 +382,7 @@ def matched_scores():
 
     current = get("natural-1119-pairs")
     answer = {}
-    for v in (1099,):
+    for v in (1099, 1125):
         s = score_contrast.analyze(current, get(f"natural-{v}-pairs"))
         cross(s, get(f"scores-1119-vs-{v}"))
         answer[v] = {"same_128": s["identical_full_128"], **s["quality"]["all"]}

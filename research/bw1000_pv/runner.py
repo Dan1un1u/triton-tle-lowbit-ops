@@ -107,9 +107,9 @@ def launch():
     p.add_argument(
         "--triad-variant",
         type=int,
-        choices=(1099, *range(1117, 1125)),
+        choices=(1099, *range(1117, 1126)),
         default=1099,
-        help="Interleave the selected safety variant with 1099 and frozen",
+        help="Interleave a verified pair with frozen (1125 compares against 1119)",
     )
     p.add_argument(
         "--screen-family", choices=(81, 82), type=int, help="Guard sweep design for thresholds only"
@@ -202,6 +202,9 @@ def launch():
         if a.action == "guard-cross":
             record = recipe("b82h")
             assert record["variant"] == 1119
+        elif triad and selected == 1125:
+            record = json.loads((HERE / "evidence/b83-release.json").read_bytes())
+            assert record["variant"] == selected and record["family"] == 83
         elif a.action == "thresholds" or selected != 1099:
             group = a.screen_family or (82 if selected >= 1117 else 81)
             record = json.loads((HERE / f"evidence/b{group}-design.json").read_bytes())
@@ -318,10 +321,8 @@ def launch():
             if a.action == "thresholds":
                 assert all(receipt.op_check(a.verified, v, 256) == test for v in record["arms"])
             if triad or a.action == "guard-cross":
-                assert (
-                    receipt.op_check(a.verified, 1017 if triad and a.triad_variant == 1099 else 1099, 256)
-                    == test
-                )
+                companion = {1099: 1017, 1125: 1119}.get(a.triad_variant, 1099) if triad else 1099
+                assert receipt.op_check(a.verified, companion, 256) == test
                 assert all(
                     (d, n, 47, 256) in test["cases"]
                     for d in ("fp16", "bf16")
