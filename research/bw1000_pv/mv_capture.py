@@ -59,11 +59,19 @@ class Projections:
                 ("block_n","word_tile","num_warps","paired_gate_columns") if key in kw})
         return out
 
-    def export(self):
+    def export(self,logits=None):
         assert set(self.counts.values())=={48},self.counts
         assert len(self.warps)==1 and len(self.records)==3*len(LAYERS)
         folder=Path("/work/gemv-input")
         folder.mkdir(mode=0o700)
+        if logits is not None:
+            assert logits.shape==(127*48,128) and logits.dtype==torch.bfloat16
+            final=logits[-48:][list(LAYERS)].detach().contiguous()
+            selected=torch.argsort(final.float(),dim=-1,descending=True,stable=True)[:,:8]
+            for idx,layer in enumerate(LAYERS):
+                observed=self.records["gate",layer][0]["ids"].reshape(8)
+                assert torch.equal(selected[idx],observed.long())
+            torch.save(final.cpu(),folder/"selected-logits.pt")
         items=[]
         for (tag,layer),(state,config) in sorted(self.records.items()):
             if tag=="o":

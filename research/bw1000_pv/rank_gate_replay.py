@@ -68,7 +68,7 @@ def run(read,reference,cases,args):
         case["logits"]=logits
         assert torch.equal(torch.argsort(logits.float(),descending=True,stable=True)[:,:8],ids)
         expected.append((ids,logits.float().gather(1,ids).softmax(1)))
-    modes=(0,1,2,3,4)
+    modes=(0,1,2,3,4,5,6,7)
     outs={m:[(torch.empty_like(c),torch.empty((1,8),dtype=torch.int32,device=c.device),
                torch.empty((1,8),dtype=torch.float32,device=c.device),torch.empty((1,8),dtype=torch.int32,device=c.device))
               for c in controls] for m in modes}
@@ -92,7 +92,8 @@ def run(read,reference,cases,args):
             assert torch.equal(i.long(),ids) and torch.equal(y,ref)
             errors.append(float((prob-w).norm()/prob.norm()))
         assert max(errors)<1e-5
-        checks[m]=dict(worst_weight=max(errors),changed=0,ids_equal=True)
+        checks[m]=dict(worst_weight=max(errors),changed=0,ids_equal=True,
+                       weights_changed=sum(int((a[2]!=b[2]).sum()) for a,b in zip(outs[m],outs[0],strict=True)))
     record=dict(library=sha,board=int(os.environ["BW1000_EXPECTED_PCI_BUS"]),complete=True,
                 actual_logits=real,layers=feed["layers"],tests=checks,timing=timing)
     Path("rank-gate.json").write_text(json.dumps(record,allow_nan=False)+"\n")

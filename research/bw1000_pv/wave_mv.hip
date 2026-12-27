@@ -321,15 +321,24 @@ __device__ __forceinline__ unsigned best_key(unsigned k) {
     return k;
 }
 
-template<int Lanes,bool Fixed>
+template<int Lanes,bool Fixed,bool Pair=false,int Width=2>
 __global__ __launch_bounds__(128) void rank_wave_mv(Work a, const uint16_t* logits, int* ids, float* prob) {
     const int route=blockIdx.y,l=threadIdx.x%Lanes;
     constexpr int count=128/Lanes;
     unsigned k[count];
-    #pragma unroll
-    for (int j=0;j<count;++j) {
-        int at=l+j*Lanes;
-        k[j]=router_key(logits[at],at);
+    if constexpr(Pair) {
+        static_assert(Lanes==64);
+        auto word=reinterpret_cast<const uint32_t*>(logits)[l];
+        auto a=router_key(word&65535,l*2);
+        auto b=router_key(word>>16,l*2+1);
+        k[0]=max(a,b);
+        k[1]=min(a,b);
+    } else {
+        #pragma unroll
+        for (int j=0;j<count;++j) {
+            int at=l+j*Lanes;
+            k[j]=router_key(logits[at],at);
+        }
     }
     int selected=-1;
     unsigned out=0;
@@ -338,17 +347,23 @@ __global__ __launch_bounds__(128) void rank_wave_mv(Work a, const uint16_t* logi
     // waves may stop after their own rank. No grid-wide dependencies.
     #pragma unroll
     for (int n=0;n<8;++n) {
-        unsigned best=0;
-        #pragma unroll
-        for (int j=0;j<count;++j) best=max(best,k[j]);
+        unsigned best=k[0];
+        if constexpr(!Pair) {
+            #pragma unroll
+            for (int j=1;j<count;++j) best=max(best,k[j]);
+        }
         best=best_key<Lanes>(best);
         if (l==n) out=best;
         if (n==route) {
             selected=127-(best&127);
             if constexpr(!Fixed) break;
         }
-        #pragma unroll
-        for (int j=0;j<count;++j) if(k[j]==best) k[j]=0;
+        if constexpr(Pair) {
+            if (k[0]==best) { k[0]=k[1]; k[1]=0; }
+        } else {
+            #pragma unroll
+            for (int j=0;j<count;++j) if(k[j]==best) k[j]=0;
+        }
     }
     if (emit) {
         unsigned rank=l<8 ? out>>7:0x8000;
@@ -365,7 +380,7 @@ __global__ __launch_bounds__(128) void rank_wave_mv(Work a, const uint16_t* logi
         }
     }
     // Neither ranks nor probabilities are read back until the next kernel.
-    panel_columns<16,64,2>(a,selected);
+    panel_columns<16,64,Width>(a,selected);
 }
 }
 
@@ -380,6 +395,9 @@ extern "C" int decode_rank_gate(const void* x,const void* w,const float* xs,cons
         RANK_TEST(2,32,false);
         RANK_TEST(3,16,false);
         RANK_TEST(4,64,true);
+        case 5: rank_wave_mv<64,false,true><<<dim3(384,8),128,0,stream>>>(a,logits,ids,prob);break;
+        case 6: rank_wave_mv<64,false,true,4><<<dim3(192,8),128,0,stream>>>(a,logits,ids,prob);break;
+        case 7: rank_wave_mv<64,false,true,8><<<dim3(96,8),128,0,stream>>>(a,logits,ids,prob);break;
 #undef RANK_TEST
         default: return hipErrorInvalidValue;
     }

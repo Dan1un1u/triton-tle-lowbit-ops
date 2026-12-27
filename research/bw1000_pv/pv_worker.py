@@ -360,7 +360,10 @@ class Audit(NaturalAudit, BaseAudit):
         return self.set_profiling_wrappers(True)
 
     def capture_projection_inputs(self):
-        return self._mv_capture.export()
+        # Save just the 8 final-step logit rows with the existing local
+        # GEMV fixture. No values or expert ids go into the JSON receipt.
+        assert self._wave_route.trace
+        return self._mv_capture.export(self._wave_route.buffers[0])
 
     def verify_route(self):
         return self._wave_route.verify()
