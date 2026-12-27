@@ -2,7 +2,7 @@
 
 [阶段报告](REPORT.md) · [芯片负责人接手](HANDOFF.md) · [复跑数据表](TABLES-1119.md) · [关键路径和数据布局](TRANSFER.md) · [逐层误差与复查](TRAJECTORY.md)
 
-建议从 **family 82 / variant 1119** 继续开发。实机验证的源码固定在 [5127edd](https://github.com/Dan1un1u/triton-tle-lowbit-ops/tree/5127edd18feab2a8a46bd7b46d2c82518c8741df/research/bw1000_pv)，后续审计、回归和个人开发工具都在本研究分支。直接运行[原交接入口](../../docs/bw1000-owner-quickstart.md)仍得到冻结的 124 / 123。使用[交接手册](HANDOFF.md)第 1 节的独立工具与源码树复跑新方案。
+建议从 **family 82 / variant 1119** 继续开发。实机验证的源码固定在 [5127edd](https://github.com/Dan1un1u/triton-tle-lowbit-ops/tree/5127edd18feab2a8a46bd7b46d2c82518c8741df/research/bw1000_pv)，本次发布已包含后续审计、回归和个人开发工具。直接运行[历史对照入口](../../docs/bw1000-fp16-pv-reference.md)仍得到冻结的 124 / 123。使用[交接手册](HANDOFF.md)第 1 节的独立工具与源码树复跑新方案。
 
 单张 BW1000，Qwen3-30B-A3B-Instruct-2507，TP=1，并发 1，输入 32,768，输出 128，分块 8,192。vLLM 保持 `FULL_DECODE_ONLY`，每次请求重放原 Decode 图 127 次。独立算子用设备图计时。整模速度对照为官方 AITER BF16，精度对照为原生 W8A8，正式 Attention 单算子对照为同卡厂商 FP16。
 

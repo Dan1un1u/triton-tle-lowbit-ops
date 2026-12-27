@@ -1,6 +1,6 @@
 # BW1000 的 Prefill PV 迁移实验
 
-固定起点 `handoff/bw1000-kernels@b899412`。本目录所有改动均为研究入口，交接版源码和派发不变。Qwen3-30B-A3B-Instruct-2507 单卡 TP1，每次一个请求，四次 8192 token 预填充，128 个输出，单次请求重放 127 次 Decode 图。图配置为 vLLM `FULL_DECODE_ONLY`，单算子另用设备图回放。Prefill 调度至首 token，Decode 首至末 token，整请求单独测 generate 墙钟。正式样本不挂 profiler。
+固定起点 `handoff/bw1000-kernels@b899412`。本页记录优化前的起点，当前复跑请使用 [1119 交接手册](HANDOFF.md)。Qwen3-30B-A3B-Instruct-2507 单卡 TP1，每次一个请求，四次 8192 token 预填充，128 个输出，单次请求重放 127 次 Decode 图。图配置为 vLLM `FULL_DECODE_ONLY`，单算子另用设备图回放。Prefill 调度至首 token，Decode 首至末 token，整请求单独测 generate 墙钟。正式样本不挂 profiler。
 
 ## 对照与输入
 

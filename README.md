@@ -1,6 +1,15 @@
-# Triton-TLE 低比特算子
+# 海光 BW1000 · Qwen3-30B-A3B · 混合 PV 交接
 
-**海光 BW1000 交接分支**　[负责人上手与 Attention 开发闭环](docs/bw1000-owner-quickstart.md)。请从当前分支最新提交建个人分支。历史标签仅用于复现冻结结果。
+**从 [BW1000 负责人上手手册](docs/bw1000-owner-quickstart.md) 开始。** 正式发布标签 `bw1000-pv1119-20261227`。请在个人分支开发，保留公共冻结点。
+
+| 用途 | 入口 |
+|---|---|
+| 复跑正式 1119 | [按步骤执行](research/bw1000_pv/HANDOFF.md) · `reproduce.py`，`b82h`，固定实测源码 `5127edd` |
+| 修改并验证新候选 | [开发流程](research/bw1000_pv/HANDOFF.md#develop-1119) · 个人工作树里的 `workflow.py` |
+| 查看实测与精度 | [报告](research/bw1000_pv/REPORT.md) · [数据表](research/bw1000_pv/TABLES-1119.md) · [误差分析](research/bw1000_pv/TRAJECTORY.md) |
+| 复跑其余四个单算子或历史对照 | [旧版工具](docs/bw1000-fp16-pv-reference.md) · `replay.sh pair` 仍跑 124/123 浮点 PV |
+
+32K 输入、128 输出、8K 分块，单卡图模式。1119 尾块对厂商 FP16 **2.275×**，384 题整请求对官方 AITER BF16 **1.776×**。只替换 Prefill Attention，Decode 沿用原图。
 
 ## 其他平台的历史资料（910C）
 

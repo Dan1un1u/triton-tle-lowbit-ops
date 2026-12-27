@@ -1,6 +1,6 @@
-# BW1000 Prefill PV 量化交接草稿
+# BW1000 Prefill PV 量化正式交接
 
-**推荐复跑 1119，结果和时延见[四组对照](TABLES-1119.md)。** 先验证冻结版，再用固定提交编译。验证与开发使用不同目录。当前变更只接管 Attention 的 Prefill，Decode、RoPE、QK Norm、MoE、物理页格式和模型权重沿用项目配方。环境要求、硬件检查和官方基线见[原手册](../../docs/bw1000-owner-quickstart.md)。
+**正式交接版本为 1119，结果和时延见[四组对照](TABLES-1119.md)。** 先验证冻结版，再用固定提交编译。验证与开发使用不同目录。当前变更只接管 Attention 的 Prefill，Decode、RoPE、QK Norm、MoE、物理页格式和模型权重沿用项目配方。环境要求、硬件检查和官方基线见[旧版环境与对照](../../docs/bw1000-fp16-pv-reference.md)。
 
 | 角色 | 固定实现提交 | family | variant | 8K 首块 |
 |---|---|---:|---:|---|
@@ -37,7 +37,7 @@
 <summary>1099 的旧布局对照与入口</summary>
 
 
-**1099 只调整 V 何时进入矩阵操作数寄存器。** 它与 1017 使用同样的 P127 编码、指数、中心、保护和分母，单独评测和归档。用它复核预取调度的增量时指定 `b80h`。对比 1017 时请另建源码和输出目录。两个固定提交都是本研究分支的祖先。
+**1099 只调整 V 何时进入矩阵操作数寄存器。** 它与 1017 使用同样的 P127 编码、指数、中心、保护和分母，单独评测和归档。用它复核预取调度的增量时指定 `b80h`。对比 1017 时请另建源码和输出目录。两个固定提交都是本交接分支的祖先。
 
 | 需要追踪的动作 | 1099 实际入口 | 验证方法 |
 |---|---|---|
@@ -68,13 +68,12 @@
 
 下面默认选 `b82h` 复跑 1119。若要复跑 1099 的验证路径，把 `release` 改为 `b80h`。将 `release` 改成 `b74g` 可复跑 1017，`b79h` 可复跑 1091。固定提交号从所选版本的清单读取，不随开发分支最新代码变动。每次测试创建一个全新的输出目录，多个版本并存时工作树路径也要各自独立。
 
-以下命令在 Linux Bash 下执行，要求 Python 3.10 以上、Git 完整历史以及原环境的本地镜像、模型、设备权限。通过组织已确认指纹的 SSH 直连，凭据只允许从自己的本机读取。网络受限时可用内部 Git bundle 传入同一段历史。先在已有仓库中执行以下命令，工作树名称需尚未使用。
+以下命令在 Linux Bash 下执行，要求 Python 3.10 以上、Git 完整历史以及原环境的本地镜像、模型、设备权限。通过组织已确认指纹的 SSH 直连，凭据只允许从自己的本机读取。网络受限时可用内部 Git bundle 传入同一段历史。先按[负责人上手手册](../../docs/bw1000-owner-quickstart.md)从正式分支或离线包完整克隆。在仓库根目录执行以下命令，工作树名称需尚未使用。固定复跑不依赖研究分支。
 
 ~~~bash
 set -euo pipefail
 umask 077
-git fetch origin research/pv-quant-bw1000
-git worktree add --detach ../bw-pv-tools FETCH_HEAD
+git worktree add --detach ../bw-pv-tools 'refs/tags/bw1000-pv1119-20261227^{commit}'
 cd ../bw-pv-tools
 p=research/bw1000_pv
 release=b82h
@@ -111,7 +110,7 @@ run_bw1000 verify aa
 run_bw1000 build tail stress causal counters equivalence
 ~~~
 
-上述命令显式传入版本。本研究分支的 `reproduce.py` 与 `workflow.py` 默认均为 1119。旧固定工作树中的历史默认值不同，所以命令始终显式传入版本。运行通过后，1119 继续沿用 `pin` 和 `out`，历史版按需保存 `pin99=$pin`、`out99=$out` 或 `pin17=$pin`、`out17=$out`，供[敏感层、逐位和全层对拍](TRAJECTORY.md)使用。
+上述命令显式传入版本。本交接分支的 `reproduce.py` 与 `workflow.py` 默认均为 1119。旧固定工作树中的历史默认值不同，所以命令始终显式传入版本。运行通过后，1119 继续沿用 `pin` 和 `out`，历史版按需保存 `pin99=$pin`、`out99=$out` 或 `pin17=$pin`、`out17=$out`，供[敏感层、逐位和全层对拍](TRAJECTORY.md)使用。
 
 [复跑入口](reproduce.py)读取[1119 的配置](evidence/b82h-release.json)、[1099 的配置](evidence/b80h-release.json)或[1017 的配置](evidence/b74g-release.json)，核对源码和编译库。对应库 SHA-256 分别以 `6db0926c6fd8`、`20769efeb477`、`f0064ec9db51` 开头。编译器或镜像不同会导致摘要改变，此时先按原手册核验环境。在自己的开发分支上验证不同实现请用第 5 节。脚本拒绝覆盖已有输出。保持同一 Bash 会话，断线后恢复上面几个变量，按已经完成的阶段接续。
 
@@ -229,12 +228,16 @@ done
 
 复跑时用 `grep -F 'larger than launch bounds' <日志路径>` 检查本地原始日志。仍应核对 AITER、四块的实际派发、输出摘要和 Decode 图重放。如有进程异常或核验失败，应先诊断。原始日志保留在现场，不随 Git 交接。
 
+<a id="develop-1119"></a>
+
 ## 5　从当前成果继续开发
 
-另起个人工作树，给新候选单独的输出目录。以下模板回放当前选中的 1119、1099、1017 或 1091，面对新代码应替换 `family` 和 `variant`。同一次更改只改变一个因素，先用 `--plan` 核对命令。可只复用同一组**冻结输入**，前提是来源一致，卡的选择按本次对照重新核实。不要复用不同版本的 library、op.json 或候选激活。
+以下命令从第 1 节的工具树执行，给新成员从本次发布点建立个人工作树。若已有个人分支合入了新交接，跳过创建工作树，把下文的 `$run/dev` 换成该分支的工作树路径。正式版的 `reproduce.py` 不会采用个人源码。给新候选单独的输出目录。以下模板回放当前选中的 1119、1099、1017 或 1091，面对新代码应替换 `family` 和 `variant`。同一次更改只改变一个因素，先用 `--plan` 核对命令。可只复用同一组**冻结输入**，前提是来源一致，卡的选择按本次对照重新核实。不要复用不同版本的 library、op.json 或候选激活。
 
 ~~~bash
-git worktree add -b work/bw1000-pv-your-id "$run/dev" HEAD
+read -r -p 'New personal Git branch (e.g. work/bw1000-pv-alice) > ' branch
+git check-ref-format --branch "$branch"
+git worktree add -b "$branch" "$run/dev" HEAD
 devout="$run/results-dev"
 python3 -B "$run/dev/$p/workflow.py" develop front-causal --out "$devout" \
     --gpu "$gpu" --family "$family" --variant "$variant" --captures "$cap" --plan
