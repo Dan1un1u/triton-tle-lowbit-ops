@@ -69,8 +69,8 @@ def parser():
                     help="Opt-in joint Decode TopK and Gate. Requires real final-step logits and shadow checks.")
     ap.add_argument("--matched-controls", action="store_true",
                     help="Compile and verify D189 in addition to the selected integer path")
-    ap.add_argument("--page", choices=("broadcast_tail","serial"), default="broadcast_tail",
-                    help="Two parallel waves or the D147 one-wave implementation")
+    ap.add_argument("--page", choices=("broadcast_tail","serial","flip8"), default="broadcast_tail",
+                    help="Parallel waves, serial pair, or D229 with alternating first page every eight pairs")
     from qkv_study import MODES
     ap.add_argument("--qkv-layout", choices=MODES, default="round",
                     help="Fused Prefill QKV producer. Decode always keeps the original path.")
@@ -136,7 +136,7 @@ def design(a):
     if 1246 in layer_variants:
         ops.extend(str(v) for v in (1229,1238,1245,1247,1248) if str(v) not in ops)
     if a.matched_controls:
-        if not panel or len({1229,1246}&layer_variants)!=1 or a.page!="serial" or a.gate not in ("pack4_kn","pack_kn"):
+        if not panel or len({1229,1246}&layer_variants)!=1 or a.page not in ("serial","flip8") or a.gate not in ("pack4_kn","pack_kn"):
             raise ValueError("Use --arm panel --gate pack4_kn --page serial --policy carry or issue for PV controls")
         if "pv-cross" in steps and 1229 not in layer_variants:
             raise ValueError("The original 12-arm study requires --policy carry")
@@ -222,7 +222,7 @@ def design(a):
         elif step=="pages":
             run("pages","--compiled",root/"pbuild","--inputs",captures/"base","pages",
                 "--rounds","27","--burst","7","--arms","baseline","pack2","broadcast","broadcast_tail",
-                *(["serial"] if a.page=="serial" else []))
+                *(["serial","flip8"] if a.page=="flip8" else ["serial"] if a.page=="serial" else []))
             if not panel:
                 run("shadow", *paging, "model", *model, "--rounds","1","--solo","--page-shadow")
         elif step=="mv":

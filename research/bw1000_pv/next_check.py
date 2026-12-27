@@ -196,6 +196,15 @@ def check(directory):
         assert [r["case"] for r in c["tests"]]==["ties-even","both-sides","random"]
         for r in c["tests"]:
             assert r["count"]>0 and r["changed"][:3]==[0,0,0] and r["maximum"][:3]==[0,0,0]
+    if "footprint" in records:
+        t=records["footprint"]
+        assert t["binary"]==json.loads((directory.parent/m["notes"]["library"]/"pages.json").read_bytes())["binary"]
+        assert t["bus"]==bus and t["complete"] and t["diagnostic"] and t["mode"]==23 and t["merge"]==12
+        assert t["physical"]["exact_partials"] and t["physical"]["exact_output"] and t["prepared_outside_graph"]
+        for name in ("full","partial"):
+            a=t["physical"][name]
+            assert a["graph_replay_verified"] and set(a["samples_us"])==set(t["specs"])
+            assert all(min(v)>0 and len(v)>=19 for v in a["samples_us"].values())
     if "traffic" in records or "order_study" in records:
         item=records.get("traffic",records.get("order_study"))
         assert item["bus"]==bus and item["complete"] and item["prepared_outside_graph"] and item["merge"]==12
@@ -205,7 +214,8 @@ def check(directory):
             assert set(item["working_set"])=={"1","16","64","256"}
             groups=[item["placement"],*item["working_set"].values()]
         else:
-            assert item["modes"]==dict(plain=23,stride=38,quadratic=39,transpose=40)
+            assert item["modes"] in (dict(plain=23,stride=38,quadratic=39,transpose=40),
+                                     dict(plain=23,flip1=41,flip2=42,flip8=43,flip_xor=44))
             assert set(item["orders"])=={"random","sequential","wrapped"}
             groups=list(item["orders"].values())
             assert all(len(g["same_l2"])==4 and max(g["same_l2"])<.01 for g in groups)
