@@ -1925,5 +1925,102 @@
     "a4fa61f5c6a4bd854eced77884ed82ed476ef12e32fd5c4906041a940c63d285"
    ]
   }
+ },
+ "no_compression": {
+  "rank_manifests": 28,
+  "drivers": [
+   "09f9ffc81885e968829fe09cd0c97d61f4aead593c9f1f493365771049a5b304"
+  ],
+  "tracked": {
+   "qwen3_int8/t150_moe.py": "54269be83b8fb118567eb6a8f7e3d558e33cf44257cb14d713db7dbe0a3adc3e",
+   "portable/swiglu.py": "35288fe2f558f19a553ace683d97e095d8533ac17d6ec8dea3da1812c7fdda1f",
+   "qwen3_int8/int8_gemm.py": "9999fa9000cd6391f33f9f2b8828f34250aca3aa34d34e4869d3f276fa1562f2",
+   "qwen3_int8/vllm_t150_portable.py": "3475d67bc3939f192deed6a614a23d89c2a15b28e5ba7d1521b9a47e1c77f8eb",
+   "qwen3_int8/vllm_t150_ixformer.py": "a4f4335664eec530efb1a7e73ac93d9ef1bb44a2dc20cb764334f09671dac223",
+   "research/mlp_t150/candidate.py": "d7e338e7df768efd46a2e2c225fafd880694bc787eb227b92737d0fd8ad247c8",
+   "research/mlp_t150/mlp_kernels.py": "99fbc33361dcedc2ae7015632eddb4869271020b214b59a112432831f07056b7",
+   "research/mlp_t150/peer_combine.py": "77dd0ac7b32b10d743b5338a7063f497533bc7be429a9c271e9c6119e292dee0",
+   "research/mlp_t150/decode_packet.py": "682e9cb7a32ae333c8fbd565fb2a619688ea5081c6f7d20015e15f72f5ac2900",
+   "research/mlp_t150/tp_codec.py": "87f8817b48bc21aa47ee12599af4764d720643f3f867168714c1145d25c53ce7",
+   "research/mlp_t150/tp_path.py": "0326bfdf65323a8261590f86e8b8bbbdfff4d373d3437cc4e136f4acde285ccb",
+   "research/mlp_t150/tp_modes.py": "74623e75b1e82ba5d029efcbb66ab6fe8ae172d74f7e11a4eb8c8d2ade3c41b9",
+   "research/mlp_t150/top8.py": "4165c89d828569bf04c5a6c4bfa385212b1703b6fa678ec7ab96afafcd2871de",
+   "research/mlp_t150/rounding.py": "86f1c7d19604cd9a669228c2b085e07e2f33d80292e74ff8203a1aaed3da47fc",
+   "research/mlp_t150/fanout.py": "60b913334063509328281fa290ff16e3f01c7936149766a977413ab43782bb7b",
+   "research/mlp_t150/down_store.py": "68ec9145a9fe4c854a80f05a8550bb3ccf5adb0fc5f9ced1b2dced40591462ef",
+   "research/mlp_t150/order.py": "69fed025586be03bf97db5019c5d457ec024e104d9b19b9261492cfc4094105f",
+   "research/mlp_t150/router_split.py": "ef05b5c9e2c8d571b22fb765602286161dddcf6749d65f073ddc8a2ee8c5df19",
+   "research/mlp_t150/decode_routing.py": "9d75a1d5e736f06a5919024a9fdf9da3616358e611b5ea81eedbc393024ed8f4",
+   "research/mlp_t150/decode_kernels.py": "9eac4a94f03f80dd5954e5e7b09e8733d4737466b437f7f0928cec3b87127a5e"
+  },
+  "source": "d4d6fcae6578cb414e17faf0c879d66688e5d7817d5340246e899ee865563e92",
+  "binary_hashes": {
+   "_bins": [
+    "01f18de350ac106ef60148e9bcc9cf741e64df6a0163980cfbf9131c1cf110c6"
+   ],
+   "_carry": [
+    "1ec2de441b3236ec9ff9e3f4a2200919a3bb12f615ff71401e3808a57d918e8f"
+   ],
+   "_decode_act": [
+    "27591fcd3f36d0b8af9290eb8f33003afc5e25109145e2c35bb4e5f97526a6ce"
+   ],
+   "_down_store": [
+    "3aa6a1502efd274379bcc6c1b9cf38df46de03b10f103804c6943a04997d1e63"
+   ],
+   "_fanout": [
+    "22b63e26f0505255d93abd432a9d2b0169691ebdd351773d2addcf416b9e6b95"
+   ],
+   "_finish_packed": [
+    "050b0f0147cd52ee3ce4f1c1dfedc12639b2e4b049fc16d8ce29117754390aa3"
+   ],
+   "_prefix": [
+    "2cd83501cd0246e898bda089c7e2eb18c0a3e00e6d1d42b61dd616ea35835a59"
+   ],
+   "_receive": [
+    "0be3b79ad1a4d7301cbdde35ca2b8cfbfe43f1d00e2cdb47d4a2e25661b6c90a"
+   ],
+   "_rewrite": [
+    "4f875899ff06ff3ea45d414d1b81fc86eb9b8af106169a4c6ee06de8c8b36f9f"
+   ],
+   "_route_gemv_dot4": [
+    "3541bffac4f9b3645bda371ffed2ba55476b2f3872b5376d33bd96b6a786a378"
+   ],
+   "_routed_contracted": [
+    "dd2acba3648018f18c92f347ba7496b1eb1ae7f9bd1e8a27ce25ff3c27aebf68"
+   ],
+   "_router_window": [
+    "deb5c5e0fada5f97e80db831630968088bf50492ec4c1339e8b039243db5921b"
+   ],
+   "_splits": [
+    "7f931287ad6a5af3338111567cc070d9850c22659dfb17c6da05f130b27379c1"
+   ],
+   "_top_matched": [
+    "b88a2031b002c9fbec9a717a017bed9d711c9acbfda642bb6af0a0472e27e905"
+   ],
+   "_transmit": [
+    "6b5d1dfc4d044ef3422fdfd38fd499be960a38303f1689e9150fae363df0b96f"
+   ],
+   "_twin_gate": [
+    "a4fa61f5c6a4bd854eced77884ed82ed476ef12e32fd5c4906041a940c63d285"
+   ]
+  },
+  "same_arithmetic": {
+   "_bins": true,
+   "_carry": true,
+   "_decode_act": true,
+   "_down_store": true,
+   "_fanout": true,
+   "_finish_packed": true,
+   "_prefix": true,
+   "_receive": true,
+   "_rewrite": true,
+   "_route_gemv_dot4": true,
+   "_routed_contracted": true,
+   "_router_window": true,
+   "_splits": true,
+   "_top_matched": true,
+   "_transmit": true,
+   "_twin_gate": true
+  }
  }
 }
