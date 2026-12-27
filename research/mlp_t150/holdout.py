@@ -1,6 +1,8 @@
 """Run frozen controls plus a locked candidate on separate examples or a full repeat."""
 
 import argparse
+import copy
+import qa_extra
 import tp_modes
 from sensor import telemetry
 from collections import Counter
@@ -87,6 +89,11 @@ def main():
         action="store_true",
         help="fresh 288 retrieval-only cohort, not the 64 mixed holdout",
     )
+    p.add_argument(
+        "--qa-dir",
+        type=Path,
+        help="Directory with pinned 704 unused HotpotQA / SQuAD assets",
+    )
     p.add_argument("--act", default="frozen", choices=("exact", "table", "frozen"))
     p.add_argument("--window", action="store_true")
     p.add_argument(
@@ -109,10 +116,12 @@ def main():
     assert args.tag.isidentifier() and args.tag not in ("bf16", "native", "block")
     args.paired = args.profile = args.capture = False
     args.only = "model"
-    if args.replicate and args.retrieval:
+    if sum((args.replicate, args.retrieval, bool(args.qa_dir))) > 1:
         p.error("select exactly one test cohort")
     args.samples = 64 if args.replicate else (48 if args.retrieval else 32)
-    assert args.replicate or args.retrieval or args.shard in (0, 1)
+    if args.qa_dir:
+        args.samples = sum(qa_extra.counts(args.shard).values())
+    assert args.replicate or args.retrieval or args.qa_dir or args.shard in (0, 1)
     if args.window and (not args.split_router or args.topk not in ("both", "decode")):
         p.error("window requires the split decode router")
     if args.tp_codec != "none" and args.variant not in ("dual_plan", "dual_square"):
@@ -127,7 +136,7 @@ def main():
     diagnostic = args.arms in ("separate", "separate_native")
     if diagnostic:
         order = ["native"] if args.arms == "separate_native" else ["bf16", "native"]
-    if args.replicate or args.retrieval:
+    if args.replicate or args.retrieval or args.qa_dir:
         # Balanced opposite pairs ensure both directions of each comparison.
         # Use a deterministic order to avoid choosing arms based on current speed.
         if args.shard % 2:
@@ -150,6 +159,7 @@ def main():
         sensors=args.sensors,
         heldout=not args.replicate,
         retrieval=args.retrieval,
+        qa704=bool(args.qa_dir),
         base=BASELINE,
         snapshot=hf.PIN,
         devices=devices,
@@ -178,11 +188,21 @@ def main():
         job = work / f"{work.name}-{args.shard}-{name}"
         job.mkdir()
         opts = env.copy()
-        tree, meta = hf.build(job, "block" if custom else arm, opts, args)
+        build_options = copy.copy(args)
+        if args.qa_dir:
+            # The frozen exporter can install <=64 input placeholders. Replace them before dispatch.
+            build_options.samples = 64
+        tree, meta = hf.build(job, "block" if custom else arm, opts, build_options)
         inputs = (
-            digest(tree / "qwen3_int8/stage_inputs.json")
-            if args.replicate
-            else create(args.assets, args.shard, tree / "qwen3_int8", args.retrieval)
+            qa_extra.install(args.qa_dir, args.shard, tree / "qwen3_int8")
+            if args.qa_dir
+            else (
+                digest(tree / "qwen3_int8/stage_inputs.json")
+                if args.replicate
+                else create(
+                    args.assets, args.shard, tree / "qwen3_int8", args.retrieval
+                )
+            )
         )
         assert manifest.setdefault("input_sha256", inputs) == inputs
         if diagnostic:
@@ -216,6 +236,9 @@ def main():
         expected = dict(lookup=48) if args.retrieval else dict(squad=16, lookup=16)
         if args.replicate:
             expected.update(hotpot=32)
+        if args.qa_dir:
+            expected = qa_extra.counts(args.shard)
+            qa_extra.check(data, args.shard, inputs)
         assert Counter(r["domain"] for r in data) == expected
         rows[args.tag if custom else arm] = data
         assert all(

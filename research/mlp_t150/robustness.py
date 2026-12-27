@@ -41,28 +41,35 @@ DECODE = {
 }
 
 
-def verify_tracked(sources):
+def verify_tracked(sources, lock=LOCK):
     # Compare the pre-overlay source set with Git objects, not mutable checkout bytes.
     compare = {}
     root = Path(__file__).resolve().parents[2]
     for rel, expected in sources.items():
         assert rel.endswith(".py") and not rel.startswith("/") and ".." not in rel
-        content = subprocess.check_output(["git", "show", LOCK + ":" + rel], cwd=root)
+        content = subprocess.check_output(["git", "show", lock + ":" + rel], cwd=root)
         assert sha256(content).hexdigest() == expected, rel
         compare[rel] = expected
     return compare
 
 
-def check_compiled(rows, candidate=CAND, git=False):
+def check_compiled(
+    rows, candidate=CAND, git=False, lock=LOCK, codec=None, prefill=None
+):
     names = defaultdict(set)
     source = set()
     records = 0
     tracked = {}
     drivers = set()
-    assert candidate in (CAND, "safe")
+    if codec is None:
+        assert candidate in (CAND, "safe") and lock == LOCK
+        codec = "e2g32" if candidate == CAND else "none"
+        prefill = PREFILL if candidate == CAND else PREFILL - {"_shrink", "_combine"}
+    assert len(lock) == 40 and all(c in "0123456789abcdef" for c in lock)
+    assert prefill
     for r in rows:
         arm = r["arms"][candidate]
-        assert r["manifest"]["head"] == LOCK
+        assert r["manifest"]["head"] == lock
         m = arm["mlp"]
         assert all(m[k] for k in ("window", "split_router", "decode_packet"))
         assert not any(m[k] for k in ("panel", "capture", "profile", "paired"))
@@ -70,7 +77,7 @@ def check_compiled(rows, candidate=CAND, git=False):
             "dual_square",
             "boundary",
             "exact",
-            "e2g32" if candidate == CAND else "none",
+            codec,
         ]
         assert (
             m["source_id"]
@@ -87,7 +94,7 @@ def check_compiled(rows, candidate=CAND, git=False):
             for phase, keys, count in (
                 (
                     "first_warmup",
-                    PREFILL if candidate == CAND else PREFILL - {"_shrink", "_combine"},
+                    prefill,
                     192,
                 ),
                 ("graph_capture", DECODE, 48),
@@ -104,7 +111,7 @@ def check_compiled(rows, candidate=CAND, git=False):
     return dict(
         rank_manifests=records,
         drivers=sorted(drivers),
-        tracked=verify_tracked(tracked) if git else len(tracked),
+        tracked=verify_tracked(tracked, lock) if git else len(tracked),
         source=next(iter(source)),
         binary_hashes={n: sorted(s) for n, s in sorted(names.items())},
     )
@@ -140,16 +147,17 @@ def vector(cols, key):
     return np.array([x[key] for x in cols], dtype=float)
 
 
-def cluster(dims, cols):
+def cluster(dims, cols, candidate=CAND, refs=("bf16", "native", "block")):
     # Additional sensitivity analysis by resampling WHOLE shard/board pairs.
     # Repeats of the same question are never pooled as fresh observations.
     shards = np.array([d[1] for d in dims])
     order = sorted(set(shards))
     assert len(order) == 6
+    sizes = np.array([(shards == i).sum() for i in order])
     rng = np.random.default_rng(180326)
     indices = rng.integers(0, len(order), size=(30000, len(order)))
     out = {}
-    for name in ("bf16", "native", "block"):
+    for name in refs:
         by = {}
         for k in ("prefill_s", "decode_s", "wall_s"):
 
@@ -158,7 +166,20 @@ def cluster(dims, cols):
                 return np.array([v[shards == i].mean() for i in order])
 
             a = means(name)
-            b = means(CAND)
+            b = means(candidate)
+            if sizes.min() != sizes.max():
+                # Resample complete boards, retaining their actual request counts.
+                def weighted(x, idx):
+                    return (x[idx] * sizes[idx]).sum(1) / sizes[idx].sum(1)
+
+                wa, wb = weighted(a, indices), weighted(b, indices)
+                by[k] = dict(
+                    ratio=np.average(a, weights=sizes) / np.average(b, weights=sizes),
+                    common_shard_ratio=(a / b).tolist(),
+                    ci=bounds(wa / wb),
+                    saved_ms_ci=bounds((wa - wb) * 1000),
+                )
+                continue
             by[k] = dict(
                 ratio=a.mean() / b.mean(),
                 common_shard_ratio=(a / b).tolist(),

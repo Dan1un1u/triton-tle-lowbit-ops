@@ -1,6 +1,7 @@
 """Analyze verified shards. Prompt-paired resampling by physical board & domain."""
 
 import argparse
+import qa_extra
 from collections import Counter
 from pathlib import Path
 import json
@@ -13,8 +14,10 @@ def load(path):
 
 def assemble(studies, held=False):
     retrieval = bool(studies[0][0]["manifest"].get("retrieval"))
-    assert held or not retrieval
-    n = 2 if held and not retrieval else 6
+    qa = bool(studies[0][0]["manifest"].get("qa704"))
+    assert not (qa and retrieval)
+    assert held or not (retrieval or qa)
+    n = 2 if held and not (retrieval or qa) else 6
     ncase = (48 if retrieval else 32) if held else 64
     dims = {}
     cols = {}
@@ -40,6 +43,10 @@ def assemble(studies, held=False):
             board = a // 2
             j = meta["shard"]
             assert physical.setdefault(j, board) == board
+            assert bool(meta.get("qa704")) == qa
+            if qa:
+                domains = qa_extra.counts(j)
+                ncase = sum(domains.values())
             assert meta["samples"] == ncase and set(rec["rows"]) == current
             for name, data in rec["rows"].items():
                 run = rec["arms"][name]
@@ -84,6 +91,8 @@ def assemble(studies, held=False):
                             )
                         ):
                             assert source.setdefault((name, path), h) == h
+                if qa:
+                    qa_extra.check(data, j, meta["input_sha256"])
                 assert len(data) == ncase
                 assert Counter(x["domain"] for x in data) == domains
                 label = name
@@ -109,7 +118,9 @@ def assemble(studies, held=False):
                     assert (
                         row["wall_s"] >= row["prefill_s"] + row["decode_s"] - 0.000001
                     )
-    assert len(dims) == n * ncase and all(set(d) == set(dims) for d in cols.values())
+    assert len(dims) == (704 if qa else n * ncase) and all(
+        set(d) == set(dims) for d in cols.values()
+    )
     assert {"bf16", "native", "block"} <= set(cols)
     ids = sorted(dims)
     return [dims[i] for i in ids], {
@@ -207,6 +218,10 @@ def analyze(dims, cols, seed=261228, rounds=20000):
             refs.extend(n for n in ("native_sep", "bf16_sep") if n in cols)
         if name.startswith("seq"):
             refs.extend(n for n in ("ep2", "safe") if n in cols)
+        if name.startswith("seq"):
+            refs.extend(
+                n for n in ("seq48", "seq48late", "seq48bf") if n in cols and n != name
+            )
         if name == "ep2" and "safe" in cols:
             refs.append("safe")
         for base in refs:
@@ -268,7 +283,7 @@ def analyze(dims, cols, seed=261228, rounds=20000):
                 for name, v in report["arms"].items()
             },
         )
-        for k in (1.65, 1.67, 1.70, 1.71, 1.72, 1.75)
+        for k in (1.65, 1.67, 1.70, 1.71, 1.72, 1.75, 1.80)
     }
     return report
 

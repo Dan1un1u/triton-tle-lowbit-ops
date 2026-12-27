@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+import qa_extra
 import json
 from pathlib import Path
 from run import HERE, check, hf, save, digest
@@ -96,7 +97,11 @@ def verify(root):
             values.update(mlp=info, dispatch=load(job / "dispatch.json"))
         if held:
             assert values["counts"] == (
-                {"lookup": 48} if meta.get("retrieval") else {"squad": 16, "lookup": 16}
+                qa_extra.counts(shard)
+                if meta.get("qa704")
+                else {"lookup": 48}
+                if meta.get("retrieval")
+                else {"squad": 16, "lookup": 16}
             )
             input_path = (
                 job
@@ -104,6 +109,8 @@ def verify(root):
                 / "qwen3_int8/stage_inputs.json"
             )
             assert digest(input_path) == meta["input_sha256"]
+            if meta.get("qa704"):
+                qa_extra.check(data, shard, meta["input_sha256"])
             if meta.get("retrieval"):
                 stored = load(input_path)
                 assert sorted(
