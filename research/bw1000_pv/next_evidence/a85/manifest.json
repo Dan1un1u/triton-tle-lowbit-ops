@@ -1,0 +1,12 @@
+{
+  "source": "1484038b2f622fb397cc3a43e42ce2631dedfca5",
+  "board": "0000:36:00.0",
+  "files": {
+    "events.json": "83cab095a39d8f5de95ec21b029f6ea4c4fed00fd75630dc770983962fc89a75",
+    "both.json": "b5ddc27e6dc6cf91efdd05ba175c48e5c852dde969fbd0ea04f2e2284c299b56",
+    "linked.json": "266bc011946ac52173b7b105299dd3dc6d4ed70f70cb3de32f9b349018d0860a",
+    "switch.json": "adc98b314bc9c064950cd34150a3672fae1414dca0d825afd855371e01b6ee04",
+    "equiv.json": "c18a1e37508e6cec2bdfe74c2581729aa59137002cbd44afdcfbfbab6b888d7d"
+  },
+  "notes": {}
+}
