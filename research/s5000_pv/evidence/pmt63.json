@@ -1,0 +1,253 @@
+{
+  "pci": "0000:5c:00.0",
+  "case": [
+    47,
+    8192,
+    32768
+  ],
+  "passes": 4,
+  "identities": {
+    "fp8": {
+      "resources": [
+        78,
+        0,
+        256,
+        64768,
+        768
+      ],
+      "occupancy": 2,
+      "hashes": [
+        "7f99702cc5479131c6c63751f7754350ad8196bb183c83aef71108543d2369c0",
+        "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+      ],
+      "digest": "6aaff8fd926fa9098d2c1e2ec2c411e1ece61c1d966a077cc66859aa1723dc68"
+    },
+    "fp16": {
+      "resources": [
+        78,
+        0,
+        256,
+        91392,
+        768
+      ],
+      "occupancy": 2,
+      "hashes": [
+        "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+        "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+      ],
+      "digest": "a62d3c52a81e3cb184a6cd8307612d7eb9fa99e107693683a8d552744f535e55"
+    }
+  },
+  "raw": {
+    "_prepare": [
+      {
+        "ddr__read_bytes.sum": 26883072.0,
+        "ddr__write_bytes.sum": 56544320.0,
+        "gpu__time_duration.max": 134202.857143,
+        "launch__grid_size": 8192.0,
+        "launch__registers_per_thread": 45.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 0.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 40.453255
+      },
+      {
+        "ddr__read_bytes.sum": 30515456.0,
+        "ddr__write_bytes.sum": 38673824.0,
+        "gpu__time_duration.max": 126598.285714,
+        "launch__grid_size": 8192.0,
+        "launch__registers_per_thread": 45.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 0.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 42.887848
+      },
+      {
+        "ddr__read_bytes.sum": 30503680.0,
+        "ddr__write_bytes.sum": 23151840.0,
+        "gpu__time_duration.max": 133063.428571,
+        "launch__grid_size": 8192.0,
+        "launch__registers_per_thread": 45.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 0.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 40.854518
+      },
+      {
+        "ddr__read_bytes.sum": 30486016.0,
+        "ddr__write_bytes.sum": 23207456.0,
+        "gpu__time_duration.max": 124553.714286,
+        "launch__grid_size": 8192.0,
+        "launch__registers_per_thread": 45.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 0.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 43.598847
+      },
+      {
+        "ddr__read_bytes.sum": 30521472.0,
+        "ddr__write_bytes.sum": 23175168.0,
+        "gpu__time_duration.max": 127224.571429,
+        "launch__grid_size": 8192.0,
+        "launch__registers_per_thread": 45.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 0.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 42.681818
+      }
+    ],
+    "causal_q96_pv_guard": [
+      {
+        "ddr__read_bytes.sum": 198656000.0,
+        "ddr__write_bytes.sum": 107889536.0,
+        "gpu__time_duration.max": 632221.714286,
+        "launch__grid_size": 2752.0,
+        "launch__registers_per_thread": 112.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 2201284.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 31.749854
+      },
+      {
+        "ddr__read_bytes.sum": 198640256.0,
+        "ddr__write_bytes.sum": 108098624.0,
+        "gpu__time_duration.max": 629164.571429,
+        "launch__grid_size": 2752.0,
+        "launch__registers_per_thread": 112.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 2196113.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 31.955319
+      },
+      {
+        "ddr__read_bytes.sum": 198647680.0,
+        "ddr__write_bytes.sum": 107969344.0,
+        "gpu__time_duration.max": 606790.285714,
+        "launch__grid_size": 2752.0,
+        "launch__registers_per_thread": 112.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 2184597.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 33.14401
+      },
+      {
+        "ddr__read_bytes.sum": 198591104.0,
+        "ddr__write_bytes.sum": 107787392.0,
+        "gpu__time_duration.max": 633068.571429,
+        "launch__grid_size": 2752.0,
+        "launch__registers_per_thread": 112.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 2194507.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 31.646855
+      },
+      {
+        "ddr__read_bytes.sum": 198635264.0,
+        "ddr__write_bytes.sum": 108643360.0,
+        "gpu__time_duration.max": 637097.142857,
+        "launch__grid_size": 2752.0,
+        "launch__registers_per_thread": 112.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 2199572.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 31.43735
+      }
+    ],
+    "_musa_prefill_pack_paged_kv": [
+      {
+        "ddr__read_bytes.sum": 34657792.0,
+        "ddr__write_bytes.sum": 22297504.0,
+        "gpu__time_duration.max": 126405.142857,
+        "launch__grid_size": 8192.0,
+        "launch__registers_per_thread": 28.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 0.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 35.393994
+      },
+      {
+        "ddr__read_bytes.sum": 34719488.0,
+        "ddr__write_bytes.sum": 47392928.0,
+        "gpu__time_duration.max": 134526.285714,
+        "launch__grid_size": 8192.0,
+        "launch__registers_per_thread": 28.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 0.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 33.405563
+      },
+      {
+        "ddr__read_bytes.sum": 34633984.0,
+        "ddr__write_bytes.sum": 30933824.0,
+        "gpu__time_duration.max": 139970.285714,
+        "launch__grid_size": 8192.0,
+        "launch__registers_per_thread": 28.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 0.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 31.9817
+      },
+      {
+        "ddr__read_bytes.sum": 34632960.0,
+        "ddr__write_bytes.sum": 30916448.0,
+        "gpu__time_duration.max": 129388.571429,
+        "launch__grid_size": 8192.0,
+        "launch__registers_per_thread": 28.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 0.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 34.610454
+      },
+      {
+        "ddr__read_bytes.sum": 34633088.0,
+        "ddr__write_bytes.sum": 31064576.0,
+        "gpu__time_duration.max": 134558.285714,
+        "launch__grid_size": 8192.0,
+        "launch__registers_per_thread": 28.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 0.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 33.264935
+      }
+    ],
+    "causal_q96_pv_guard_fp16": [
+      {
+        "ddr__read_bytes.sum": 199563904.0,
+        "ddr__write_bytes.sum": 102552736.0,
+        "gpu__time_duration.max": 500335.428571,
+        "launch__grid_size": 2752.0,
+        "launch__registers_per_thread": 114.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 1804274.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 32.130628
+      },
+      {
+        "ddr__read_bytes.sum": 199640960.0,
+        "ddr__write_bytes.sum": 102025184.0,
+        "gpu__time_duration.max": 502328.0,
+        "launch__grid_size": 2752.0,
+        "launch__registers_per_thread": 114.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 1804251.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 31.94153
+      },
+      {
+        "ddr__read_bytes.sum": 199591936.0,
+        "ddr__write_bytes.sum": 102347712.0,
+        "gpu__time_duration.max": 500247.428571,
+        "launch__grid_size": 2752.0,
+        "launch__registers_per_thread": 114.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 1799483.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 31.965517
+      },
+      {
+        "ddr__read_bytes.sum": 199610624.0,
+        "ddr__write_bytes.sum": 102508544.0,
+        "gpu__time_duration.max": 500746.857143,
+        "launch__grid_size": 2752.0,
+        "launch__registers_per_thread": 114.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 1806861.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 32.053658
+      },
+      {
+        "ddr__read_bytes.sum": 199603584.0,
+        "ddr__write_bytes.sum": 102542528.0,
+        "gpu__time_duration.max": 509000.571429,
+        "launch__grid_size": 2752.0,
+        "launch__registers_per_thread": 114.0,
+        "launch__stack_size": 0.0,
+        "mp__data_bank_conflicts_shared_mem.sum": 1798417.0,
+        "mp__throughput.avg.pct_of_peak_sustained_elapsed": 31.488489
+      }
+    ]
+  },
+  "diagnostic": true,
+  "version": "1.3.0-85bf41325"
+}

@@ -1,0 +1,226 @@
+{
+  "double": {
+    "board": "0000:5c:00.0",
+    "tool": "1.3.0-85bf41325",
+    "medians": {
+      "_page_stats": {
+        "ms": 0.035177714286,
+        "read_MB": 4.217728,
+        "write_MB": 8.504959999999999,
+        "conflicts_M": 0.0,
+        "registers": 23.0,
+        "stack": 0.0,
+        "mp_pct": 18.197901,
+        "smem": 128.0,
+        "ddr_pct": 23.710619,
+        "llc_pct": -4.13363
+      },
+      "_affine": {
+        "ms": 0.018718285714,
+        "read_MB": 0.525952,
+        "write_MB": 0.165344,
+        "conflicts_M": 0.0,
+        "registers": 16.0,
+        "stack": 0.0,
+        "mp_pct": 0.892465,
+        "smem": 0.0,
+        "ddr_pct": 2.447589,
+        "llc_pct": 6.287694
+      },
+      "_prepare_pass8": {
+        "ms": 0.127994857143,
+        "read_MB": 30.51392,
+        "write_MB": 23.264416,
+        "conflicts_M": 0.0,
+        "registers": 45.0,
+        "stack": 0.0,
+        "mp_pct": 42.445902,
+        "smem": 4096.0,
+        "ddr_pct": 27.838927,
+        "llc_pct": 47.064213
+      },
+      "history_q160_cached_anchor": {
+        "ms": 7.0394051428569995,
+        "read_MB": 71.755776,
+        "write_MB": 147.13670399999998,
+        "conflicts_M": 2.432883,
+        "registers": 78.0,
+        "stack": 0.0,
+        "mp_pct": 38.800584,
+        "smem": 64768.0,
+        "ddr_pct": 2.029959,
+        "llc_pct": 94.233167
+      },
+      "history_q160_cached_anchor_fp16": {
+        "ms": 8.614472,
+        "read_MB": 84.921536,
+        "write_MB": 155.753792,
+        "conflicts_M": 1.916853,
+        "registers": 78.0,
+        "stack": 0.0,
+        "mp_pct": 32.42894,
+        "smem": 91392.0,
+        "ddr_pct": 1.818912,
+        "llc_pct": 91.957752
+      },
+      "_prepare_pass4": {
+        "ms": 0.127224571429,
+        "read_MB": 30.50368,
+        "write_MB": 23.207456,
+        "conflicts_M": 0.0,
+        "registers": 45.0,
+        "stack": 0.0,
+        "mp_pct": 42.681818
+      },
+      "causal_q96_pv_guard": {
+        "ms": 0.6322217142859999,
+        "read_MB": 198.640256,
+        "write_MB": 107.96934399999999,
+        "conflicts_M": 2.196113,
+        "registers": 112.0,
+        "stack": 0.0,
+        "mp_pct": 31.749854
+      },
+      "_musa_prefill_pack_paged_kv": {
+        "ms": 0.134526285714,
+        "read_MB": 34.633984,
+        "write_MB": 30.933823999999998,
+        "conflicts_M": 0.0,
+        "registers": 28.0,
+        "stack": 0.0,
+        "mp_pct": 33.405563
+      },
+      "causal_q96_pv_guard_fp16": {
+        "ms": 0.5007468571429999,
+        "read_MB": 199.60358399999998,
+        "write_MB": 102.508544,
+        "conflicts_M": 1.8042509999999998,
+        "registers": 114.0,
+        "stack": 0.0,
+        "mp_pct": 31.965517
+      }
+    },
+    "ratios": {
+      "history_q160_cached_anchor": {
+        "time_ratio": 0.8171603718552919,
+        "external_bytes_ratio": 0.9094928085025814
+      },
+      "causal_q96_pv_guard": {
+        "time_ratio": 1.2625575283549992,
+        "external_bytes_ratio": 1.0148867641619472
+      }
+    }
+  },
+  "triple": {
+    "board": "0000:5c:00.0",
+    "tool": "1.3.0-85bf41325",
+    "medians": {
+      "_page_stats": {
+        "ms": 0.035204,
+        "read_MB": 4.217728,
+        "write_MB": 8.5136,
+        "conflicts_M": 0.0,
+        "registers": 23.0,
+        "stack": 0.0,
+        "mp_pct": 18.3392,
+        "smem": 128.0,
+        "ddr_pct": 23.566934,
+        "llc_pct": -4.132589
+      },
+      "_affine": {
+        "ms": 0.018955428571,
+        "read_MB": 0.525952,
+        "write_MB": 0.16992,
+        "conflicts_M": 0.0,
+        "registers": 16.0,
+        "stack": 0.0,
+        "mp_pct": 0.880548,
+        "smem": 0.0,
+        "ddr_pct": 2.403408,
+        "llc_pct": 5.757542
+      },
+      "_prepare_pass8": {
+        "ms": 0.12660285714299999,
+        "read_MB": 30.511232,
+        "write_MB": 23.244896,
+        "conflicts_M": 0.0,
+        "registers": 45.0,
+        "stack": 0.0,
+        "mp_pct": 42.882232,
+        "smem": 4096.0,
+        "ddr_pct": 27.650437,
+        "llc_pct": 47.091
+      },
+      "history_q160_cached_anchor": {
+        "ms": 6.508201142857,
+        "read_MB": 71.745088,
+        "write_MB": 147.205824,
+        "conflicts_M": 2.2309,
+        "registers": 78.0,
+        "stack": 0.0,
+        "mp_pct": 43.267651,
+        "smem": 81664.0,
+        "ddr_pct": 2.219172,
+        "llc_pct": 95.588531
+      },
+      "history_q160_cached_anchor_fp16": {
+        "ms": 8.778505714285998,
+        "read_MB": 84.933984,
+        "write_MB": 155.77740799999998,
+        "conflicts_M": 1.9208729999999998,
+        "registers": 78.0,
+        "stack": 0.0,
+        "mp_pct": 31.834249,
+        "smem": 91392.0,
+        "ddr_pct": 1.782763,
+        "llc_pct": 91.816166
+      },
+      "_prepare_pass4": {
+        "ms": 0.126362857143,
+        "read_MB": 30.504064,
+        "write_MB": 23.254559999999998,
+        "conflicts_M": 0.0,
+        "registers": 45.0,
+        "stack": 0.0,
+        "mp_pct": 43.102099
+      },
+      "causal_q96_pv_guard": {
+        "ms": 0.636272571429,
+        "read_MB": 198.644352,
+        "write_MB": 107.775104,
+        "conflicts_M": 2.1960409999999997,
+        "registers": 112.0,
+        "stack": 0.0,
+        "mp_pct": 31.565451
+      },
+      "_musa_prefill_pack_paged_kv": {
+        "ms": 0.128536571429,
+        "read_MB": 34.636672,
+        "write_MB": 30.940704,
+        "conflicts_M": 0.0,
+        "registers": 28.0,
+        "stack": 0.0,
+        "mp_pct": 34.85704
+      },
+      "causal_q96_pv_guard_fp16": {
+        "ms": 0.5049274285709999,
+        "read_MB": 199.61471999999998,
+        "write_MB": 102.45641599999999,
+        "conflicts_M": 1.800449,
+        "registers": 114.0,
+        "stack": 0.0,
+        "mp_pct": 31.774312
+      }
+    },
+    "ratios": {
+      "history_q160_cached_anchor": {
+        "time_ratio": 0.7413791543435073,
+        "external_bytes_ratio": 0.9095992930820658
+      },
+      "causal_q96_pv_guard": {
+        "time_ratio": 1.2601267735241106,
+        "external_bytes_ratio": 1.0143950198538665
+      }
+    }
+  }
+}
