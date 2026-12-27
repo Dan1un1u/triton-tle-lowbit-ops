@@ -123,6 +123,9 @@ def check(directory):
         full=records["real"]["tests"]
         assert len(full)==8 and all(t["layer"] in (0,1) for t in full)
         assert all(max(t["accuracy"]["1184"]["head_pv_l2"])<.01 for t in full)
+    if directory.name == "a194":
+        from pressure_bound import study
+        study(records["both"], records["linked"])
     if directory.name == "a130":
         from pressure_audit import analyze as perturbation
         check_pressure = perturbation(records["tail"], records["linked"])
