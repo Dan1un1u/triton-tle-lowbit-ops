@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <type_traits>
 
-#define BW_MASS_LANES (PV_FAMILY==183 || PV_FAMILY==189 || PV_FAMILY==191 || PV_FAMILY==194 || PV_FAMILY==195 || PV_FAMILY==206)
+#define BW_MASS_LANES (PV_FAMILY==183 || PV_FAMILY==189 || PV_FAMILY==191 || PV_FAMILY==194 || PV_FAMILY==195 || PV_FAMILY==206 || PV_FAMILY==208)
 #define BW_RANGE_MASK (PV_FAMILY==174 || BW_MASS_LANES)
 #define BW_SUFFIX_GAIN (PV_FAMILY==162 || BW_RANGE_MASK)
 #define BW_LOCAL_WIDE (PV_FAMILY==158 || BW_SUFFIX_GAIN)
@@ -518,7 +518,7 @@ __device__ __forceinline__ unsigned from_high(PairP z,float scale) {
 // Modes with 0x10 and 0x20 are diagnostic bounds ONLY, never model arms.
 // 0x10 removes blockwise restoration but leaves the original P127 procedure.
 // 0x20 removes data-dependent scaling, only used with 0x10.
-template<int X,int T,bool Edge,int Flags=0,int Threads=0,int Measure=0,int Tune=0,int Path=0,int Pickup=0,bool Visible=false,int Load=0>
+template<int X,int T,bool Edge,int Flags=0,int Threads=0,int Measure=0,int Tune=0,int Path=0,int Pickup=0,bool Visible=false,int Intervention=0>
 __device__ __forceinline__ void consume(
     const QA (&q)[X][4], const float* qs, const Word* k, const float* ks, const Word* v,
     int row, int lane, int offset, int history, float (&mass)[X], float (&acc)[X][8][4],
@@ -731,8 +731,11 @@ __device__ __forceinline__ void consume(
     // A191: 5,6,7 retain the same four accumulator lanes as 4. The
     // distinction is the number of P fragments live before the first
     // PV. Do not change row peaks, column ownership or arithmetic.
-    constexpr int stream_p=(PV_FAMILY==191 || PV_FAMILY==195 || PV_FAMILY==206) && lanes_mode>4 ? lanes_mode-4 : 0;
+    constexpr int stream_p=(PV_FAMILY==191 || PV_FAMILY==195 || PV_FAMILY==206 || PV_FAMILY==208) && lanes_mode>4 ? lanes_mode-4 : 0;
     constexpr int carry=stream_p?4:lanes_mode;
+    constexpr int Load=Intervention&31;
+    constexpr int Retire=Intervention>>5;
+    static_assert(!Retire || (PV_FAMILY==208 && stream_p==3 && !Edge && !fp && masked_gain==2 && !Load));
     static_assert(!Load || (PV_FAMILY==206 && stream_p==3 && !Edge && !fp && masked_gain==2));
     static_assert(!carry || (!Edge && X==2 && T==128 &&
                    ((masked_gain==2 && !fp) || ((PV_FAMILY==189 || PV_FAMILY==194 || (PV_FAMILY==195 && !stream_p)) && exponent_probe==4))));
@@ -1248,6 +1251,25 @@ __device__ __forceinline__ void consume(
                 dst[threadIdx.x+Threads*i]=next_k[i];
         }
     };
+    // A208. The first three groups used to retire all their packed
+    // accumulators between the last MMAC and the next LDS wait. Keep
+    // them local and retire into disjoint output columns of the same
+    // query, while dispatching a later group. No new key-group summation.
+    CI older[X][2];
+    auto finish_older=[&](int prev,int x) {
+        #pragma unroll
+        for(int c=0;c<2;++c) {
+            #pragma unroll
+            for(int j=0;j<4;j+=2) {
+                auto& dst=acc[x][2*prev+c];
+                F2 v{dst[j],dst[j+1]}, gain{step[x],step[x]};
+                F2 partial{__int_as_float(older[x][c].x[j]),__int_as_float(older[x][c].x[j+1])};
+                asm("v_pk_fma_f32 %0, %1, %2, %3":"=v"(v):"v"(partial),"v"(gain),"v"(v));
+                dst[j]=v.x;
+                dst[j+1]=v.y;
+            }
+        }
+    };
     #pragma unroll
     for(int group_col=0;group_col<4;++group_col) {
         if constexpr(k_phase==5) if(group_col==1) issue_k();
@@ -1353,6 +1375,18 @@ __device__ __forceinline__ void consume(
                     }
                 }
             }
+            if constexpr(Retire) {
+                if(group_col>0) {
+                    #pragma unroll
+                    for(int x=0;x<X;++x) {
+                        int phase=Retire==3 ? 1+x : Retire==4 ? 0 : Retire==5 ? 1 : Retire;
+                        if(u==phase) {
+                            if constexpr(Retire!=5) __builtin_amdgcn_sched_barrier(0);
+                            finish_older(group_col-1,x);
+                        }
+                    }
+                }
+            }
             #pragma unroll
             for(int x=0;x<X;++x) {
                 if constexpr(work&4) {
@@ -1386,6 +1420,13 @@ __device__ __forceinline__ void consume(
         for(int x=0;x<X;++x) {
             #pragma unroll
             for(int c=0;c<2;++c) {
+                if constexpr(Retire) {
+                    static_assert(X==2 && packed && !raw && defer==2 && !local_v && Frags==4 && ncol==1);
+                    if(group_col<3) {
+                        older[x][c]=dot[x][c];
+                        continue;
+                    }
+                }
                 if constexpr(packed&&!raw) {
                     using Pair=float __attribute__((ext_vector_type(2)));
                     Pair s={step[x],step[x]};
@@ -1430,7 +1471,7 @@ __device__ __forceinline__ void consume(
 }
 
 template<int W,int X,int T,int Options,int Measure=0,int Tune=0,int Path=0,int Lead=0,int Pickup=0,bool Stripe=false,bool Sparse=false
-#if PV_FAMILY == 206
+#if PV_FAMILY == 206 || PV_FAMILY == 208
          ,int Intervention=0
 #endif
          >
@@ -1444,7 +1485,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
 #endif
     constexpr int Mode=Options&7;
     constexpr int threads=W*64, R=W*X*16, words=T*16;
-#if PV_FAMILY != 206
+#if PV_FAMILY != 206 && PV_FAMILY != 208
     constexpr int Intervention=0;
 #endif
     static_assert((words/2)%threads==0);
@@ -2086,6 +2127,19 @@ inline void stream_lookahead(Args a,hipStream_t stream) {
     else
         block127<4,2,128,Options,0,schedule,Handoff,0,pick><<<dim3(512,4),256,16384,stream>>>(a);
 }
+#if PV_FAMILY == 208
+template<int Stage>
+inline void retire_later(Args a,hipStream_t stream) {
+    constexpr int pick=161|(3<<13)|(1<<24)|(3<<17)|(7<<20);
+    constexpr int schedule=Tune|(4<<7);
+    if(a.n==8192)
+        block127<4,2,128,Options,0,schedule,Handoff,2048,pick,false,false,(Stage<<5)>
+            <<<dim3(512,4),256,16384,stream>>>(a);
+    else
+        block127<4,2,128,Options,0,schedule,Handoff,0,pick,false,false,(Stage<<5)>
+            <<<dim3(512,4),256,16384,stream>>>(a);
+}
+#endif
 #if PV_FAMILY == 206
 template<int Stress>
 inline void intervention(Args a,hipStream_t stream) {
@@ -2416,6 +2470,14 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         // Factor out selective V range and the late K/panel schedule.
         case 1234: panel<false,true,5,false,true,3,4>(a,stream); break;
         case 1235: route<161|(3<<13)|(1<<24)|(4<<17)|(4<<20)>(a,stream); break;
+        #endif
+        #if PV_FAMILY == 208
+        case 1246: stream_lookahead<7,4>(a,stream); break;
+        case 1260: retire_later<1>(a,stream); break;
+        case 1261: retire_later<2>(a,stream); break;
+        case 1262: retire_later<3>(a,stream); break;
+        case 1263: retire_later<4>(a,stream); break;
+        case 1264: retire_later<5>(a,stream); break;
         #endif
         #if PV_FAMILY == 206
         case 1246: stream_lookahead<7,4>(a,stream); break;
