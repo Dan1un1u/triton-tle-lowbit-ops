@@ -60,6 +60,15 @@ class Projections:
             assert proof["verified"] and proof["shadow"] and proof["bus"]==self.bus
             assert proof["library"]==self.sha and proof["steps"]==self.steps
             assert self.modes.items()<=proof["modes"].items()
+        from panel_contract import RANK_MODES
+        self.ranked=None
+        if self.modes.get("gate") in RANK_MODES:
+            from rank_live import Ranked
+            mode=self.modes["gate"]
+            assert tested["rank"]["actual_logits"] and tested["rank"]["modes"][str(mode)]["experts_exact"]
+            if not self.shadow:
+                assert proof["ranking"]["verified"] and proof["ranking"]["mode"]==mode
+            self.ranked=Ranked(mode,self.sha,self.shadow)
         self.install()
 
     def check(self,which,y,z):
@@ -86,7 +95,11 @@ class Projections:
                     self.panels.check(w,active)
                 assert kw["paired_gate_columns"]==128 and kw["output_dtype"]==torch.bfloat16
                 y=torch.empty((8,1536),dtype=kw["output_dtype"],device=x.device)
-                launch(self.library,self.modes["gate"],x,w,xs,ws,kw["expert_ids"],y)
+                if active and self.ranked is not None:
+                    self.ranked.consume(x,w,xs,ws,kw["expert_ids"],y)
+                else:
+                    mode=53 if self.ranked is not None else self.modes["gate"]
+                    launch(self.library,mode,x,w,xs,ws,kw["expert_ids"],y)
                 if not active:
                     return y
                 self.hits["gate"]+=1
@@ -148,6 +161,8 @@ class Projections:
                  elements=self.steps*(12288 if k=="gate" else 2048),max_l2=float(rel.max()),
                  l2=float((err2.double().sum()/norm2.double().sum().clamp_min(1e-30)).sqrt()))
             capture["verified"] &= (torch.isfinite(rel).all().item() and int(mismatch.sum())==0)
+        if self.ranked is not None:
+            capture["ranking"]=self.ranked.verify()
         return capture
 
 
@@ -155,6 +170,9 @@ class Provider:
     def load_model(self,*args,**kwargs):
         value=super().load_model(*args,**kwargs)
         self._projections=Projections(self.model_runner.model)
+        if self._projections.ranked is not None:
+            assert self._wave_route.mode=="key"
+            self._wave_route.ranked=self._projections.ranked
         return value
 
 
@@ -182,6 +200,8 @@ class Evidence:
 
     def begin_native_request(self):
         obj=self._projections
+        if obj.ranked is not None:
+            obj.ranked.begin()
         if obj.shadow:
             obj.seen.zero_()
             obj.index.zero_()

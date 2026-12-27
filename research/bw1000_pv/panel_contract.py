@@ -16,6 +16,24 @@ MV_MODE.update({k+delta:v for k,v in list(MV_MODE.items()) for delta in (10,20,3
                 if delta!=30 or LAYOUTS[v][1]<=128})
 
 
+# The joint entry ranks 128 BF16 logits and emits the same eight expert
+# products in one graph node. 53 is the non-captured warmup and control.
+RANK_MODES={81:1,85:5,86:6,87:7}
+MV_MODE.update(dict.fromkeys(RANK_MODES,"p16n"))
+
+
+def verify_rank(route, mv, control):
+    """Do not attribute an elided rank node to a Triton binary."""
+    assert route["captured"]==48
+    mode=mv.get("modes",{}).get("gate")
+    if mode in RANK_MODES:
+        assert route["mode"]=="panel-rank" and route["reference"]==control
+        assert route["binary"]==dict(sha256=mv["library"],mode=mode,symbol="rank_wave_mv")
+        assert not mv["shadow"] and mv["captured"]["gate"]==48
+    else:
+        assert route["mode"]=="key" and route["binary"]==control
+
+
 def validate(mode, dataflow):
     names=(dataflow or "").split("/")[2:]
     panels=[n for n in names if n in LAYOUTS]

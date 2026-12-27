@@ -596,6 +596,13 @@ def launch():
         assert (src/"device.txt").read_text()==(a.verified/"device.txt").read_text()
         modes={t:int(a.args[a.args.index("--mv-"+t)+1]) for t in ("gate","o") if "--mv-"+t in a.args}
         assert modes and op["source"]["replays"]==127
+        from panel_contract import RANK_MODES
+        ranked=modes.get("gate") in RANK_MODES
+        if ranked:
+            assert op["rank"]["actual_logits"]
+            observed=op["rank"]["modes"][str(modes["gate"])]
+            assert observed["experts_exact"] and observed["worst_l2"]<1e-5
+            assert all(meta["source"][k]==sha(HERE/k) for k in ("rank_gate_replay.py","route_device.py"))
         for name,mode in modes.items():
             t=op["tests"][name if name=="gate" else "o_full"]
             assert t["timing"]["graph_replay_verified"]
@@ -618,6 +625,12 @@ def launch():
             assert po["bus"]==op["bus"] and po["attention"]==proof["binary"]
             assert (folder/"device.txt").read_text()==(a.verified/"device.txt").read_text()
             assert all(mb["source"][k]==sha(HERE/k) for k in ("mv_live.py","mv_device.py"))
+            if ranked:
+                assert all(mb["source"][k]==sha(HERE/k) for k in ("rank_live.py","rank_gate_replay.py","route_live.py"))
+                check=po["ranking"]
+                assert check["binary"]==dict(mode=modes["gate"],sha256=sha(code),symbol="rank_wave_mv")
+                assert check["verified"] and check["expert_mismatch"]==0 and check["steps"]==6096
+                assert 0<=check["max_l2"]<1.e-5
             if modes.get("gate",0)>=40:
                 assert all(mb["source"][k]==sha(HERE/k) for k in
                            ("panel_storage.py","panel_contract.py","gate_panel.py","moe_live.py"))

@@ -101,6 +101,8 @@ def main():
         report["rounding"]=all_ratios()
         print("rounding",report["rounding"],flush=True)
     results=Path("mv.json")
+    from panel_contract import RANK_MODES
+    joint=set(args.panels).intersection(RANK_MODES)
     for tag in ("qkv","gate","o"):
         items=[it for it in feed["items"] if it["tag"]==tag]
         assert [it["layer"] for it in items]==feed["layers"]
@@ -120,6 +122,20 @@ def main():
                     packed=[weight(src["w"],spec) for src in cases]
                     assert all(torch.equal(original(t,spec),src["w"]) for src,t in zip(cases,packed,strict=True))
                     panels[name]=packed
+        ranking=tag=="gate" and bool(joint)
+        if ranking:
+            from rank_gate_replay import prepare,fused
+            from route_device import route
+            from route_replay import alloc
+            joint_call=prepare()
+            rows=torch.load(CASES/"selected-logits.pt",map_location="cuda:0",weights_only=True)
+            assert rows.shape==(8,128) and torch.isfinite(rows).all() and 53 in selected
+            logits=rows.split(1)
+            srcid=[x["ids"].view(1,8) for x in cases]
+            actual=[x.argsort(dim=1,descending=True,stable=True)[:,:8] for x in logits]
+            assert all(torch.equal(u,v) for u,v in zip(srcid,actual,strict=True))
+            ranked={m:[alloc(1) for _ in srcid] for m in joint|{53}}
+            report["rank"]={"actual_logits":True,"modes":{}}
         for full in ([False,True] if tag=="o" else [False]):
             cut=tag+("_full" if full else "")
             modes=[0,*args.modes,*selected]+(args.fused if full else [])
@@ -134,16 +150,26 @@ def main():
                         x,xs=u.codes,u.scales
                     else:
                         x,xs=src["x"],src["xs"]
+                    if ranking and m in joint:
+                        prob,targets,_=ranked[m][i]
+                        fused(joint_call,RANK_MODES[m],x,panels[MV_MODE[m]][i],xs,src["ws"],logits[i],targets,prob,y)
+                        continue
+                    if ranking and m==53:
+                        prob,targets,extra=ranked[m][i]
+                        route(prob,targets,extra,logits[i],True,"key")
+                        ids=targets.view(8)
                     if m==0:
                         packed_decode_gemv(x,src["w"],xs,src["ws"],expert_ids=ids,output_dtype=y.dtype,
                                            out=y,**src["cfg"])
                     else:
                         w = panels[MV_MODE[m]][i] if m>=40 else src["w"]
                         launch(kernel,m,x,w,xs,src["ws"],ids,y)
+                if ranking and m in ranked:
+                    return tuple(outputs[m])+tuple(t for row in ranked[m] for t in row[:2])
                 return tuple(outputs[m])
             check={}
             for m in modes:
-                ys=replay(m)
+                ys=replay(m)[:len(refs)]
                 exact=[int((y!=x).sum()) for y,x in zip(ys,refs,strict=True)]
                 l2=[float(torch.linalg.vector_norm(y.float()-x.float())/
                           torch.linalg.vector_norm(x.float()).clamp_min(1e-20))
@@ -151,6 +177,17 @@ def main():
                 check[str(m)]=dict(changed=exact,l2=l2)
                 print(cut,m,"changed",sum(exact),"worst",max(l2),flush=True)
             times,_=paired({str(m):lambda m=m:replay(m) for m in modes},rounds=args.rounds,burst=args.burst)
+            if ranking:
+                for m,buffers in ranked.items():
+                    errs=[]
+                    diff=0
+                    for i,(pr,selected_ids,_) in enumerate(buffers):
+                        assert torch.equal(selected_ids,actual[i])
+                        ref=logits[i].float().gather(1,actual[i]).softmax(1)
+                        errs.append(float((pr-ref).norm()/ref.norm()))
+                        diff+=int((pr!=ranked[53][i][0]).sum())
+                    assert max(errs)<1e-5
+                    report["rank"]["modes"][m]=dict(experts_exact=True,weights_changed=diff,worst_l2=max(errs))
             print(cut,"us/layer",{k:round(u/len(items),4) for k,u in times["median_us"].items()},flush=True)
             report["tests"][cut]=dict(timing=times,check=check)
             results.write_text(json.dumps(report,allow_nan=False)+"\n")

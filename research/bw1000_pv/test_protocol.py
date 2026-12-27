@@ -173,6 +173,27 @@ class Protocol(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pf.plan([f"{v}/all/2-11", "1210/all/1"])
 
+    def test_merged_router_cites_joint_binary_and_dedicated_control(self):
+        import next_run as n
+        from panel_contract import verify_rank
+        route=dict(captured=48,mode="panel-rank",reference="separate",
+                   binary=dict(sha256="gate",mode=87,symbol="rank_wave_mv"))
+        mv=dict(modes={"gate":87},library="gate",shadow=False,captured={"gate":48})
+        verify_rank(route,mv,"separate")
+        for bad in ({**route,"reference":"wrong"},{**route,"captured":47},{**route,"mode":"key"}):
+            with self.assertRaises(AssertionError):
+                verify_rank(bad,mv,"separate")
+        path=str(ROOT.parent/"scratch")
+        args=n.parser().parse_args(["--gpu","dynamic","--root",path,"--cases",path+"/inputs",
+            "--arm","panel","--page","serial","--policy","issue","--gate","pack4_kn","--rank-gate","87",
+            "--steps","prepare","fixed","rank-control","candidate"])
+        cmds,_=n.design(args)
+        self.assertTrue(any("-DBW_ROUTE_DIAG" in c for c in cmds))
+        self.assertEqual([c[c.index("--mv-gate")+1] for c in cmds if "--mv-gate" in c],
+                         ["87","87","53","53","87"])
+        self.assertIn("control-shadow",str(cmds[-2]))
+        self.assertNotIn("control-shadow",str(cmds[-1]))
+
     def test_pair_gate_layout_and_runtime_mode_cannot_diverge(self):
         from panel_contract import validate,verify_live,MV_MODE,LAYOUTS
         self.assertIsNone(validate(5,"1153/256/square"))

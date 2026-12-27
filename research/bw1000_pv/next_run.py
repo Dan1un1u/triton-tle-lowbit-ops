@@ -42,7 +42,7 @@ POLICIES["selective"] = tuple(t.replace("1219/","1222/") for t in POLICIES["suff
 POLICIES["carry"] = tuple(t.replace("1222/","1229/") for t in POLICIES["selective"])
 POLICIES["issue"] = tuple(t.replace("1229/","1246/") for t in POLICIES["carry"])
 PREP = ("capture", "compile", "op", "experts", "moe", "route", "pages", "mv")
-STAGES = PREP + ("fixed", "panel-cross", "pv-cross", "fp-panel", "live", "bf16", "native", "frozen", "v1119", "candidate", "score")
+STAGES = PREP + ("fixed", "rank-control", "panel-cross", "pv-cross", "fp-panel", "live", "bf16", "native", "frozen", "v1119", "candidate", "score")
 
 
 def parser():
@@ -60,6 +60,8 @@ def parser():
                           help="Explicit policy to validate and benchmark on the panel arm")
     ap.add_argument("--gate",choices=("p16n","pack_kn","pack4_kn"),
                     help="Prefill lowering on the identical 16x64 resident panel (panel arm only)")
+    ap.add_argument("--rank-gate",choices=(81,85,86,87),type=int,
+                    help="Opt-in joint Decode TopK and Gate. Requires real final-step logits and shadow checks.")
     ap.add_argument("--matched-controls", action="store_true",
                     help="Compile and verify D189 in addition to the selected integer path")
     ap.add_argument("--page", choices=("broadcast_tail","serial"), default="broadcast_tail",
@@ -89,6 +91,10 @@ def design(a):
     if "live" in steps and a.arm=="float":
         raise ValueError("Full integer-only PV error audit does not apply to the FP16 control")
     panel = a.arm=="panel"
+    rank=getattr(a,"rank_gate",None)
+    if rank and (not panel or a.matched_controls or "panel-cross" in steps):
+        raise ValueError("Joint Decode routing is a separate experiment on an audited Gate panel")
+    mv_mode=str(rank or (53 if panel else 5))
     if not panel and (a.policy or a.sites or a.gate):
         raise ValueError("Custom numerical policies require the panel plan")
     exp = a.arm=="joint" or panel
@@ -151,7 +157,7 @@ def design(a):
         projection += ["--page-proof",root/"shadow"]
     if with_gate:
         model += ["--decode-pages",a.page]
-        active += ["--decode-pages",a.page,"--mv-gate","53" if panel else "5"]
+        active += ["--decode-pages",a.page,"--mv-gate",mv_mode]
         traced = [*projection,"--mv-proof",root/"mvshadow"]
         if panel:
             traced += ["--page-proof",root/"mvshadow"]
@@ -168,7 +174,7 @@ def design(a):
             build("build", [], "compile", f"-DPV_FAMILY={family}")
             if with_gate:
                 build("pbuild", ["--pages"], "page-build")
-                build("mvbuild", ["--mv"], "mv-build")
+                build("mvbuild", ["--mv"], "mv-build",*(["-DBW_ROUTE_DIAG"] if rank else []))
         elif step=="op":
             run("op","--compiled",root/"build","--inputs",captures/"base","--first-inputs",captures/"front/base",
                 "op", *KEYS, "--variants", *ops, "--verify", "--dtypes","fp16","bf16","--rounds","21","--extras")
@@ -191,9 +197,9 @@ def design(a):
         elif step=="mv":
             run("dot","--compiled",root/"mvbuild","--inputs",root/"route/gemv-input","gemv",
                 "--rounds","31","--burst","6","--modes","1","2","5","6","7","--fused","11","12","21","22","24","31","32","34",
-                *(["--panels","53"] if panel else []))
+                *(["--panels","53","81","85","86","87"] if rank else ["--panels","53"] if panel else []))
             run("mvshadow",*projection,"model",*model,"--rounds","1","--solo","--mv-shadow","--mv-o","12",
-                "--mv-gate","53" if panel else "5",*(["--page-shadow"] if panel else []))
+                "--mv-gate",mv_mode,*(["--page-shadow"] if panel else []))
         elif step=="fixed":
             run("fixed",*traced,"model",*active,"--rounds","16","--solo","--timeline")
         elif step=="pv-cross":
@@ -202,6 +208,15 @@ def design(a):
             run(step,*cases_args,*traced,"stage","--variant","1232",*KEYS,
                 "--dataflow","1232/256/"+gate,"--producer","both","--decode-route","key",
                 "--decode-pages",a.page,"--mv-gate","53")
+        elif step=="rank-control":
+            if not rank:
+                raise ValueError("Use a ranked panel build for paired comparison")
+            run("control-shadow",*projection,"model",*model,"--rounds","1","--solo",
+                "--mv-shadow","--mv-gate","53","--page-shadow")
+            control=active.copy()
+            control[control.index("--mv-gate")+1]="53"
+            run("control-fixed",*projection,"--mv-proof",root/"control-shadow",
+                "--page-proof",root/"control-shadow","model",*control,"--rounds","16","--solo","--timeline")
         elif step=="panel-cross":
             if not panel or a.page!="serial" or gate not in ("pack4_kn","pack_kn"):
                 raise ValueError("Panel crossover requires --arm panel, direct --gate and --page serial")

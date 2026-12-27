@@ -19,6 +19,7 @@ class Routing:
         self.count = 0
         self.total = 48 * 127
         self.compiled = None
+        self.ranked = None
         # Bind the common routing protocol, above both AITER and vLLM
         # dispatch. Preserve all EPLB checks and indices conversion.
         self.trace_path = []
@@ -70,8 +71,13 @@ class Routing:
                 else:
                     from route_replay import alloc
                     w, ids, src = alloc(1)
-                    self.compiled = binary_id(route(w, ids, src, router_logits, True, self.mode))
-                    assert self.compiled == self.expected
+                    if self.ranked is None or self.ranked.shadow:
+                        self.compiled = binary_id(route(w, ids, src, router_logits, True, self.mode))
+                        assert self.compiled == self.expected
+                    else:
+                        self.compiled = self.ranked.symbol
+                    if self.ranked is not None:
+                        self.ranked.produce(router_logits,w,ids)
                 return w, ids
             cls._compute_routing = dispatch
 
@@ -82,6 +88,9 @@ class Routing:
             self.count_t.zero_()
 
     def finish(self):
+        if self.ranked is not None and not self.ranked.shadow:
+            assert self.ranked.count==self.count and self.ranked.pending is None
+            return dict(mode="panel-rank",captured=self.count,binary=self.compiled,reference=self.expected)
         return dict(mode=self.mode, captured=self.count, binary=self.compiled)
 
     def verify(self):

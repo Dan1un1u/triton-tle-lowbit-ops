@@ -233,6 +233,16 @@ def check(directory):
         assert q["route"] == json.loads((checked/"routing.json").read_bytes())["binary"]
         assert q["attention"] == json.loads((checked/"both.json").read_bytes())["binary"]
         assert q["modes"].keys() == q["tests"].keys() == q["captured"].keys()
+        from panel_contract import RANK_MODES
+        mode=q["modes"].get("gate")
+        if mode in RANK_MODES:
+            r=q["ranking"]
+            assert r["binary"]==dict(sha256=q["library"],mode=mode,symbol="rank_wave_mv")
+            assert r["mode"]==mode and r["steps"]==6096 and r["verified"]
+            assert r["expert_mismatch"]==0 and 0<=r["max_l2"]<1e-5
+            assert design["rank"]["actual_logits"]
+            a=design["rank"]["modes"][str(mode)]
+            assert a["experts_exact"] and 0<=a["worst_l2"]<1e-5
         for tag, result in q["tests"].items():
             op = design["tests"]["o_full" if tag=="o" else tag]
             assert str(q["modes"][tag]) in op["check"] and q["captured"][tag] == 48
@@ -257,7 +267,8 @@ def check(directory):
         assert cfg["variant"] in records["both"]["args"]["variants"]
         assert cfg["bus"]==bus and cfg["binary"]==binary and cfg["stage"]==stage
         assert cfg["producer"]["binary"] == records["joint"]["producer"]
-        assert cfg["decode_route"]["binary"] == records["routing"]["binary"]
+        from panel_contract import verify_rank
+        verify_rank(cfg["decode_route"],cfg.get("decode_mv",{}),records["routing"]["binary"])
         from system_study import parse
         from panel_contract import validate as layout, verify_live
         pv,cols,names=parse(cfg["dataflow"])
@@ -358,14 +369,21 @@ def check(directory):
         if "producer" in audit:
             assert nodes("_produce") == audit["producer"]["captured"]
         if "decode_route" in audit:
-            assert nodes("_rank8") == audit["decode_route"]["captured"]
+            integrated=audit["decode_route"]["mode"]=="panel-rank"
+            assert nodes("_rank8") == (0 if integrated else audit["decode_route"]["captured"])
+            assert nodes("rank_wave_mv<")== (48 if integrated else 0)
         if "decode_mv" in audit:
             mv = audit["decode_mv"]
             assert nodes("wave_mv<") == 48*len(mv["modes"]) and not mv["shadow"]
             from panel_contract import validate, LAYOUTS
             mode=mv["modes"].get("gate")
             panel=validate(mode,run["dataflow"])
-            if panel:
+            if panel and mode in (81,85,86,87):
+                assert not nodes("panel_wave_mv<") and nodes("rank_wave_mv<")==48
+                width={81:2,85:2,86:4,87:8}[mode]
+                packed="false" if mode==81 else "true"
+                assert nodes(f"rank_wave_mv<64, false, {packed}, {width}>")==48
+            elif panel:
                 n,k=LAYOUTS[panel]
                 width=1 << ((mode-40)//10)
                 symbol=f"panel_wave_mv<{n}, {k}, {width}>"
@@ -471,8 +489,8 @@ def check(directory):
                 assert item["captured"] == (0 if item["setting"] == "prefill" else 48)
                 assert item["calls"] == (0 if item["setting"] == "decode" else 192)
             if "route" in run:
-                assert a["decode_route"]["captured"] == 48 and a["decode_route"]["mode"] == "key"
-                assert a["decode_route"]["binary"] == records["routing"]["binary"]
+                from panel_contract import verify_rank
+                verify_rank(a["decode_route"],a.get("decode_mv",{}),records["routing"]["binary"])
             if "mv_proof" in run:
                 evidence = run["mv_proof"]
                 proj = a["decode_mv"]

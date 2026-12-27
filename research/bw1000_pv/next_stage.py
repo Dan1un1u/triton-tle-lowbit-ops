@@ -97,8 +97,8 @@ def extract(path):
             assert all(mv["captured"][k]==48 and v["tests"][k]["changed"]==0 for k in mv["modes"])
         if "route" in run:
             spec = a["decode_route"]
-            assert spec["captured"] == 48 and spec["mode"] == "key"
-            assert spec["binary"] == r["binary"]
+            from panel_contract import verify_rank
+            verify_rank(spec,a.get("decode_mv",{}),r["binary"])
     pick = ["case_set","shards","sampling","graph_mode","chunk","input_tokens","output_tokens",
             "arm","variant","binary","stage","policy","aiter_graph","aiter_prefill","dataflow","refinement"]
     args = {k: run[k] for k in pick if k in run}
