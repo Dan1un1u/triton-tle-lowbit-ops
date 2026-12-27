@@ -222,6 +222,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     add_evaluation(p)
     p.add_argument("--variant", type=int, required=True)
+    p.add_argument("--decode-pages", help="Validated two-page Decode plan")
+    p.add_argument("--page-shadow",action="store_true",help="Compare all 127x48 live Decode calls")
     p.add_argument("--decode-route", choices=("trace", "key"))
     p.add_argument("--timeline", action="store_true", help="Trace one extra fixed request after solo timings")
     p.add_argument("--producer", choices=("prefill", "decode", "both"), help="Merge Norm/RoPE, Q and KV stores")
@@ -267,6 +269,12 @@ def main():
         assert args.decode_route != "trace" or args.solo and not args.natural
         Path("route-plan").write_text("/".join(filter(None, [args.decode_route, args.producer])))
         options.update(worker_cls="route_live.Worker")
+    if args.page_shadow:
+        assert args.decode_pages and args.solo and not args.natural and not args.timeline
+    if args.decode_pages:
+        assert args.decode_route=="key" and args.producer=="both" and args.dataflow
+        Path("pages-plan.json").write_text(json.dumps(dict(arm=args.decode_pages,trace=args.page_shadow)))
+        options.update(worker_cls="page_live.Worker",worker_extension_cls="page_live.Audit")
     engine = LLM(**options)
     report = install(engine, True, args.natural)
     report.update(arm="pv", options=options)
@@ -309,6 +317,20 @@ def main():
             return
         if args.decode_route:
             report["route"] = json.loads(Path("route-proof.json").read_bytes())
+        if args.page_shadow:
+            result = rpc(engine,"page_audit")
+            result.update(attention=report["binary"],variant=args.variant,dataflow=args.dataflow,
+                          replays=row["audit"]["graph_replays"],route=report["route"]["binary"])
+            assert row["audit"]["decode_pages"]["shadow"]
+            print("pages checked",result,flush=True)
+            publish(Path("page-audit.json"),result)
+            assert result["verified"]
+            return
+        if args.decode_pages:
+            report["page_proof"] = json.loads(Path("page-checked.json").read_bytes())
+            assert report["page_proof"]["variant"] == args.variant
+            assert report["page_proof"]["dataflow"] == args.dataflow
+            assert report["page_proof"]["route"] == report["route"]["binary"]
         measure(engine, report, args)
         for item in report["warmup"] + report["samples"]:
             hit_proof(item["audit"], args.dataflow, report["expert_proof"])

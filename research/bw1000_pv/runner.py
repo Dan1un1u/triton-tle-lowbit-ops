@@ -93,6 +93,8 @@ def launch():
     p.add_argument("--compiled", type=Path, help="Directory from compile action")
     p.add_argument("--panel", type=Path, help="Include the separately sealed post-selection case set")
     p.add_argument("--route-proof", type=Path, help="Same-board real routed IDs, weights, and captured graph")
+    p.add_argument("--page-op", type=Path, help="Two-page Decode graph operator verification")
+    p.add_argument("--page-proof", type=Path, help="Every generated query compared to mode 5 on this card")
     p.add_argument("--moe-proof", type=Path, help="Same-board verification of complete MoE chain")
     p.add_argument("--inputs", type=Path, help="Read-only local inputs")
     p.add_argument(
@@ -517,6 +519,35 @@ def launch():
         assert sha(lib) == recorded["binary"]
         assert recorded["source"]["page_pair.hip"] == sha(HERE / "page_pair.hip")
         base += "cp " + shlex.quote(str(lib)) + ' "$out/page_pair.so"\n'
+    if a.page_op or a.page_proof:
+        assert a.action in ("model","stage") and a.verified and a.page_op and a.route_proof
+        folder = a.page_op.resolve(strict=True)
+        meta = json.loads((folder / "run.json").read_bytes())
+        page = json.loads((folder / "page.json").read_bytes())
+        assert "--decode-pages" in a.args
+        plan = a.args[a.args.index("--decode-pages")+1]
+        lib = folder / "page_pair.so"
+        assert page["complete"] and page["binary"] == sha(lib)
+        assert all(meta["source"][f] == sha(HERE / f) for f in ("page_pair.hip","page_device.py","page_replay.py"))
+        check = page["tests"][plan]
+        assert max(check["same_l2"] + check["change_l2"]) < .01
+        assert check["mode"] >= 0 and page["full"]["graph_replay_verified"]
+        assert (folder / "device.txt").read_text() == (a.verified / "device.txt").read_text()
+        base += "cp " + shlex.quote(str(lib)) + ' "$out/page_pair.so"\n'
+        base += "cp " + shlex.quote(str(folder/"page.json")) + ' "$out/page-op.json"\n'
+        if a.page_proof:
+            assert "--page-shadow" not in a.args
+            trace = a.page_proof.resolve(strict=True)
+            live = json.loads((trace / "run.json").read_bytes())
+            result = json.loads((trace / "page-audit.json").read_bytes())
+            assert result["verified"] and result["rows"] == 6096 and result["choice"] == plan
+            assert result["library"] == sha(lib) and result["bus"] == page["bus"]
+            assert result["attention"] == proof["binary"]
+            assert live["source"]["page_live.py"] == sha(HERE / "page_live.py")
+            assert (trace / "device.txt").read_text() == (a.verified / "device.txt").read_text()
+            base += "cp " + shlex.quote(str(trace / "page-audit.json")) + ' "$out/page-checked.json"\n'
+        else:
+            assert "--page-shadow" in a.args and a.action == "model"
     if a.route_proof:
         assert a.action in ("model", "stage") and a.verified
         trace = a.route_proof.resolve(strict=True)

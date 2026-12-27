@@ -18,6 +18,51 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_native_packet_map_and_lanes_are_bijective(self):
+        # The producer has 32 real lanes with four consecutive registers.
+        # For every F4 packet verify its destination and fully ordered inverse.
+        visited=set()
+        for c in range(8):
+            for lane in range(64):
+                h,g=lane%16,lane//16
+                if h >= 8:
+                    continue
+                for i in range(4):
+                    addr=4*(c*32+g*8+h)+i
+                    pair=((addr//4)%8,(addr//128)*16+(addr//32)%4+4*(addr%4))
+                    self.assertEqual(pair,(h,c*16+g+i*4))
+                    visited.add(pair)
+        self.assertEqual(len(visited),1024)
+
+    def test_next_stage_keeps_boards_and_shards_separate(self):
+        from next_stage import CHECKS, GRAPH, PRIMARY, SEAL, comparison, validate
+        import hashlib
+        try:
+            import numpy
+        except ImportError:
+            self.skipTest("numpy required for paired bootstrap")
+        mock=dict(config=dict(bus=0,case_set=PRIMARY,checks=CHECKS,graph_mode=GRAPH,n_warmup=1,
+                  input_tokens=32768,output_tokens=128,chunk=8192,shards=[0],arm="bf16",
+                  aiter_prefill=192,aiter_graph={"shape":48},
+                  sampling=dict(temperature=0.,min_tokens=0,max_tokens=128,ignore_eos=True)),rows=[])
+        for i in range(64):
+            h = hashlib.sha256(str(i).encode()).hexdigest()
+            mock["rows"].append(dict(shard=0,index=i,domain="hotpot" if i<32 else ("squad" if i<48 else "lookup"),
+                request=h,response=h,replay=127,forced=0,calls=0,protected=0,checked=0,rescue=0,fields=1.,
+                token_f1=1.,response_tokens=32,correct=1,prefill_s=1.,decode_s=1.,wall_s=2.))
+        other=copy.deepcopy(mock)
+        self.assertEqual(comparison({"bf16":mock,"replica":other},100)
+                         ["pairs"]["replica_vs_bf16"]["speed"]["wall_s"]["ratio_ci95"],[1.,1.])
+        other["config"]["bus"]=1
+        with self.assertRaises(AssertionError):
+            comparison({"bf16":mock,"replica":other},100)
+        other["config"]["case_set"]=SEAL
+        with self.assertRaises(AssertionError):
+            validate(other)
+        mock["rows"][-1]["forced"]=128
+        with self.assertRaises(AssertionError):
+            validate(mock)
+
     def test_midpoint_cannot_round_positive_127_to_128(self):
         # Every positive normal number is m*2^e with 1<=m<2.
         # Scale cancels. Check both endpoints for all high mantissas.
