@@ -1,0 +1,328 @@
+{
+  "policy": "P127-1119-8192-16384-24576-32768-tail256",
+  "binary": "7b70ae9982660175fbb3ed8c7876d739dfe7111b37eac63d57bf9d729f7ba98d",
+  "stage": "a0ca7c7e80047e8c9933f8578ec68035ff3f35d73e429c962bc8961994bd6acb",
+  "device": 245,
+  "frozen": {
+    "trace_sha256": "c8bc81f3944da680d10a36d59d7afa33d6c481979ff2aea8d3571795ca01f0cd",
+    "graph_nodes": 723,
+    "replays": 127,
+    "graph_layout": "a81dd1d4ee3422ef2009df8898b2edda550b59c0d0e0a193cc02864b1ac67cdd",
+    "phase": {
+      "prefill": {
+        "classified_ms": {
+          "attention": 1963.0540139999998,
+          "cache_quant": 63.79840800000001,
+          "projection": 70.59622199999997,
+          "moe": 513.9478480000001,
+          "swiglu": 25.943946,
+          "rmsnorm": 48.68213800000004,
+          "routing": 99.85764799999997,
+          "rope": 0,
+          "output": 2.2526080000000004,
+          "other": 84.41089399999997,
+          "qk_norm_rope": 51.45368800000002
+        },
+        "share_pct": {
+          "attention": 67.13596956690057,
+          "cache_quant": 2.1818900281694984,
+          "projection": 2.4143736127120925,
+          "moe": 17.576891331682965,
+          "swiglu": 0.8872766397049897,
+          "rmsnorm": 1.6649172727346344,
+          "routing": 3.4151072611037527,
+          "rope": 0.0,
+          "output": 0.07703864542473908,
+          "other": 2.8868320332926247,
+          "qk_norm_rope": 1.7597036082741218
+        },
+        "device_sum_ms": 2923.997413999989,
+        "device_union_ms": 2923.9960390625
+      },
+      "decode": {
+        "classified_ms": {
+          "attention": 295.39763999999997,
+          "cache_quant": 93.13525499999987,
+          "projection": 122.43876000000003,
+          "moe": 238.88313999999986,
+          "swiglu": 30.436123999999975,
+          "rmsnorm": 68.53994400000003,
+          "routing": 92.89541099999994,
+          "rope": 0,
+          "output": 70.51649799999996,
+          "other": 9.352817999999992,
+          "qk_norm_rope": 30.356762999999965
+        },
+        "share_pct": {
+          "attention": 28.080895409147875,
+          "cache_quant": 8.853562115659805,
+          "projection": 11.639192559513203,
+          "moe": 22.708551325423,
+          "swiglu": 2.893298723388091,
+          "rmsnorm": 6.5154989011180104,
+          "routing": 8.830762223695503,
+          "rope": 0.0,
+          "output": 6.703392772391087,
+          "other": 0.8890914092570117,
+          "qk_norm_rope": 2.885754560406404
+        },
+        "device_sum_ms": 1051.9523530000406,
+        "device_union_ms": 1051.9530634765624
+      }
+    },
+    "chunk": [
+      {
+        "kv": 8192,
+        "all_ms": 380.3952859999998,
+        "calls": {
+          "old_main": 48,
+          "encode_and_geometry": 144,
+          "stage": 48
+        },
+        "ms": {
+          "old_main": 136.37264,
+          "encode_and_geometry": 10.396005999999996,
+          "stage": 3.0932300000000006
+        },
+        "attention_scope_ms": 149.861876
+      },
+      {
+        "kv": 16384,
+        "all_ms": 612.0869500000002,
+        "calls": {
+          "old_main": 48,
+          "encode_and_geometry": 144,
+          "stage": 48
+        },
+        "ms": {
+          "old_main": 367.2695900000001,
+          "encode_and_geometry": 10.352967999999997,
+          "stage": 4.370668
+        },
+        "attention_scope_ms": 381.9932260000001
+      },
+      {
+        "kv": 24576,
+        "all_ms": 846.7494839999996,
+        "calls": {
+          "old_main": 48,
+          "encode_and_geometry": 144,
+          "stage": 48
+        },
+        "ms": {
+          "old_main": 600.9330859999999,
+          "encode_and_geometry": 10.635204000000002,
+          "stage": 5.520912000000001
+        },
+        "attention_scope_ms": 617.0892019999999
+      },
+      {
+        "kv": 32768,
+        "all_ms": 1084.4884499999996,
+        "calls": {
+          "old_main": 48,
+          "encode_and_geometry": 144,
+          "stage": 96
+        },
+        "ms": {
+          "old_main": 835.5936999999999,
+          "encode_and_geometry": 10.412008,
+          "stage": 8.94582
+        },
+        "attention_scope_ms": 854.9515279999999
+      }
+    ]
+  },
+  "pv": {
+    "trace_sha256": "86e78a56328040d80f5f109323f64d73f2ef8be00f523ed88a54c120afdc4ee8",
+    "graph_nodes": 723,
+    "replays": 127,
+    "graph_layout": "a81dd1d4ee3422ef2009df8898b2edda550b59c0d0e0a193cc02864b1ac67cdd",
+    "phase": {
+      "prefill": {
+        "classified_ms": {
+          "attention": 1309.2930220000005,
+          "cache_quant": 64.17360600000002,
+          "projection": 70.72455800000002,
+          "moe": 513.684334,
+          "swiglu": 25.929072000000026,
+          "rmsnorm": 48.43700800000002,
+          "routing": 99.80563999999995,
+          "rope": 0,
+          "output": 2.254048,
+          "other": 84.46001200000002,
+          "qk_norm_rope": 51.446654000000024
+        },
+        "share_pct": {
+          "attention": 57.67282330647673,
+          "cache_quant": 2.8267721415973868,
+          "projection": 3.115333900376248,
+          "moe": 22.62719294480985,
+          "swiglu": 1.1421452362685198,
+          "rmsnorm": 2.133593440841236,
+          "routing": 4.396321483419485,
+          "rope": 0.0,
+          "output": 0.09928817296355927,
+          "other": 3.720364552999889,
+          "qk_norm_rope": 2.2661648202471247
+        },
+        "device_sum_ms": 2270.207954000011,
+        "device_union_ms": 2270.207509765625
+      },
+      "decode": {
+        "classified_ms": {
+          "attention": 295.44931099999997,
+          "cache_quant": 93.1432319999999,
+          "projection": 122.44387900000004,
+          "moe": 236.57228299999997,
+          "swiglu": 30.428608999999966,
+          "rmsnorm": 68.57196000000003,
+          "routing": 92.93285299999997,
+          "rope": 0,
+          "output": 70.52034599999996,
+          "other": 9.477369999999997,
+          "qk_norm_rope": 30.36795999999997
+        },
+        "share_pct": {
+          "attention": 28.140500542598605,
+          "cache_quant": 8.871562982373598,
+          "projection": 11.66234584123765,
+          "moe": 22.532672137879143,
+          "swiglu": 2.8982172447002927,
+          "rmsnorm": 6.531236343235375,
+          "routing": 8.851525127678283,
+          "rope": 0.0,
+          "output": 6.716813209549981,
+          "other": 0.902685928509096,
+          "qk_norm_rope": 2.892440642237991
+        },
+        "device_sum_ms": 1049.9078030000223,
+        "device_union_ms": 1049.9074150390625
+      }
+    },
+    "chunk": [
+      {
+        "kv": 8192,
+        "all_ms": 349.57596600000005,
+        "calls": {
+          "pv_main": 48,
+          "encode_and_geometry": 144,
+          "stage": 48,
+          "check_and_rescue": 48,
+          "fit": 96
+        },
+        "ms": {
+          "pv_main": 103.35170999999998,
+          "encode_and_geometry": 10.564650000000004,
+          "stage": 2.7500320000000005,
+          "check_and_rescue": 2.3639499999999973,
+          "fit": 0.7069440000000001
+        },
+        "attention_scope_ms": 119.737286
+      },
+      {
+        "kv": 16384,
+        "all_ms": 492.223536,
+        "calls": {
+          "pv_main": 48,
+          "encode_and_geometry": 144,
+          "stage": 48,
+          "check_and_rescue": 48,
+          "fit": 96
+        },
+        "ms": {
+          "pv_main": 246.29592200000008,
+          "encode_and_geometry": 10.42097,
+          "stage": 3.11531,
+          "check_and_rescue": 1.455149999999999,
+          "fit": 1.0242219999999997
+        },
+        "attention_scope_ms": 262.3115740000001
+      },
+      {
+        "kv": 24576,
+        "all_ms": 640.2912600000003,
+        "calls": {
+          "pv_main": 48,
+          "encode_and_geometry": 144,
+          "stage": 48,
+          "check_and_rescue": 48,
+          "fit": 96
+        },
+        "ms": {
+          "pv_main": 392.926364,
+          "encode_and_geometry": 10.716328,
+          "stage": 4.0986639999999985,
+          "check_and_rescue": 1.4540299999999988,
+          "fit": 1.334624
+        },
+        "attention_scope_ms": 410.53000999999995
+      },
+      {
+        "kv": 32768,
+        "all_ms": 787.8421880000001,
+        "calls": {
+          "pv_main": 48,
+          "encode_and_geometry": 144,
+          "stage": 48,
+          "check_and_rescue": 48,
+          "fit": 96
+        },
+        "ms": {
+          "pv_main": 539.22689,
+          "encode_and_geometry": 10.692327999999998,
+          "stage": 5.12491,
+          "check_and_rescue": 1.4517919999999993,
+          "fit": 1.6616620000000002
+        },
+        "attention_scope_ms": 558.1575819999999
+      }
+    ],
+    "first_kernel": "void bwpv::block127<4, 2, 128, 734306255, 0, 675430482, 1185854464, 2048, 161, false, false>(bwpv::Args)",
+    "kernel": "void bwpv::block127<4, 2, 128, 734306255, 0, 675430482, 1185854464, 0, 161, false, false>(bwpv::Args)",
+    "observed": {
+      "shifted_heads": {
+        "8192": 25,
+        "16384": 12,
+        "24576": 6,
+        "32768": 4
+      },
+      "checked_heads": 768,
+      "shifted_tiles": 1200,
+      "calls": 192,
+      "by_keys": {
+        "8192": 48,
+        "16384": 48,
+        "24576": 48,
+        "32768": 48
+      },
+      "fit_layers": 48,
+      "fit_calls": 192,
+      "variant": 1119,
+      "rescue_waves": 1,
+      "waves_per_launch": 8192
+    }
+  },
+  "saved": [
+    {
+      "kv": 8192,
+      "attention_scope_ms": 30.124589999999998,
+      "all_ms": 30.819319999999777
+    },
+    {
+      "kv": 16384,
+      "attention_scope_ms": 119.68165199999999,
+      "all_ms": 119.8634140000002
+    },
+    {
+      "kv": 24576,
+      "attention_scope_ms": 206.55919199999994,
+      "all_ms": 206.4582239999993
+    },
+    {
+      "kv": 32768,
+      "attention_scope_ms": 296.793946,
+      "all_ms": 296.6462619999995
+    }
+  ]
+}
