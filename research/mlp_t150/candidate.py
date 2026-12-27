@@ -6,7 +6,7 @@ import torch
 import mlp_kernels as mk
 
 
-VARIANTS = ("wide", "square", "dual", "dual_wide")
+VARIANTS = ("wide", "square", "dual", "dual_wide", "dual_fan", "dual_span", "dual_flow")
 
 
 def project_down(layer, hidden, scale, routes, counts, dtype, variant):
@@ -15,7 +15,10 @@ def project_down(layer, hidden, scale, routes, counts, dtype, variant):
         return tm.blocked_expert_gemm(hidden,layer.w2_weight,scale,layer.w2_weight_scale,
                   offsets,output_dtype=dtype,block_shape=tm.PREFILL_DOWN_BLOCK_SHAPE,
                   num_stages=1,output_routes=routes,read_full_tiles=True)
-    if variant in ("wide","dual_wide"):
+    if variant in ("dual_span","dual_flow"):
+        import down_store
+        return down_store.launch(layer,hidden,scale,routes,counts)
+    if variant in ("wide","dual_wide","dual_fan"):
         shape, stages, short = (128,256,64), 1, 64
     elif variant == "square":
         shape, stages, short = (256,256,64), 2, 128
@@ -45,8 +48,12 @@ def products(layer, codes, scales, ids, route_indices, dtype, variant):
             or dtype!=torch.bfloat16 or not all(x.is_contiguous() and x.dtype==torch.int8
                     for x in (codes,layer.w13_weight,layer.w2_weight))):
         raise ValueError("unsupported MoE specialization")
-    _, routes, counts, _ = route_indices(ids, layer.global_num_experts)
+    inverse, routes, counts, _ = route_indices(ids, layer.global_num_experts)
     routes = routes.reshape(-1).contiguous()
-    xs, s = tm.expand_expert_input(codes, scales, routes, 8)
+    if variant in ("dual_fan","dual_flow"):
+        import fanout
+        xs,s=fanout.expand(codes,scales,inverse,1,512,1)
+    else:
+        xs, s = tm.expand_expert_input(codes, scales, routes, 8)
     hidden, scale = activation(layer, xs, s, counts, dtype, variant)
     return project_down(layer, hidden, scale, routes, counts, dtype, variant)

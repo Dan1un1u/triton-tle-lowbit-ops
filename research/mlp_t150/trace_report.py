@@ -51,7 +51,7 @@ def prefill(data):
         combined=names[anchor-1]=="_top_matched"
         start=anchor-(2 if combined else 5)
         assert "gemm_tcu_h" in names[start],names[start-1:anchor+1]
-        assert "expand_expert_input" in names[i+4] and "_rmsnorm" in names[start-1]
+        assert ("expand_expert_input" in names[i+4] or names[i+4]=="_fanout") and "_rmsnorm" in names[start-1]
         left.append(start)
         front=["topk_fused"] if combined else ["topk_cast","topk","topk_norm","topk_norm"]
         labels=["router"]+front+["route","expand","tiles","tiles"]
@@ -65,7 +65,7 @@ def prefill(data):
         while names[j] in ("_expert_ends","_fill_tile_experts"):
             labels.append("tiles")
             j+=1
-        assert names[j]=="_expert_block_gemm" and "moe_output_reduce_sum" in names[j+1] and "AllReduce" in names[j+2]
+        assert names[j] in ("_expert_block_gemm","_down_store") and "moe_output_reduce_sum" in names[j+1] and "AllReduce" in names[j+2]
         labels+=["down","reduce","tp_moe"]
         right.append(j+3)
         for offset,label in enumerate(labels):

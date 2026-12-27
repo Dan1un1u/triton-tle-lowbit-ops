@@ -67,3 +67,15 @@ Prefill 最快的双累加与宽列 Down 路径在真实诊断中，两个 rank 
 [硬件计数](evidence/rpcnt.json) 与 [投影消融](evidence/prouter0.json) 显示，单 token 的 BF16 路由线性层使用矩阵核分段求和。直接用行内 FP32 归约替换虽快，但 [整行对照](evidence/pverify0.json) 在真实数据中会改变接近并列位置的专家索引。拒绝该候选。改为在 K 维分 16 段，每段 128 列，使用矩阵乘，然后按原顺序合并 16 份 FP32 部分和，强制恢复 BF16 的舍入点，直接交给同一核内的 FP32 Softmax 和 TopK。
 
 [rank 0](evidence/spl1.json) 和 [rank 1](evidence/spl2.json) 对四组真实 Prefill 输入共 65,536 行分别以单 token 方式检查。路由 logits、权重和专家索引与原计算逐项相同。仅在 Decode、两 rank、固定模型、指定形状下启用 `--split-router`。在图捕获中核对两步各 48 次，保证缓存的部分和只消费一次。
+
+## M11 TP 归并的低成本上限
+
+只在单板内部的两个自有进程中做独立诊断。为双方各分配两块独占缓冲区，先用 23 组变化的来源、正负、脉冲和不同完成时间检查跨步读写，再与原先逐项 BF16 加权和与原生 AllReduce 对拍。所有变体位级通过。原生归并加 TP 约 2.05 ms。把八次乘加与发送合入一个核，直接写对端，最优 2.86 ms。先做归并再由对端读，2.92 ms。一半写、一半读的混合方式，2.78 ms。这些时间包含所有必需的顺序约束、同步和最后相加。保留原 TP。数据见 [推送 0](evidence/pab0r0.json)、[推送 1](evidence/pab0r1.json)、[拉取 0](evidence/pab1r0.json)、[拉取 1](evidence/pab1r1.json)、[双向 0](evidence/pab2r0.json)、[双向 1](evidence/pab2r1.json)。
+
+Decode 侧 [单核融合 Down 与 8 路归并](evidence/dred0.json) 在单列、16 个字、每程序一 warp 的情况下，从现有两核的 15.19 降到 14.74 µs。4、8 列时受数据重排和归约限制。先保留候选，潜在整模收益约 2.7 ms，需单独复核。
+
+## M12 改变激活分发的遍历方向
+
+源矩阵有 8,192 行，每一行恰好出现 8 次。利用排序已有的正向索引，将同一输入行及其尺度读一次，按 8 个目标行散写，保留原有 128 MiB 的排序结果及规则 GEMM，不再把 gather 放进矩阵内循环。单 rank 单请求减少 21 GiB 逻辑源读取。[硬件计数](evidence/fanc.json) 中第 47 层由 387.64 降至 270.84 µs。向量寄存器 40 → 15，驻留率 72.94% → 95.24%，均无 spill。内存限流比例升高到 79.48%，此处已接近写入受限。还有 [rank 0](evidence/fan1.json)、[rank 1](evidence/fan2.json) 的展开及下游测量。
+
+Down 将 CTA 列宽从 256 加倍为 512，warp 从 8 增至 16，保留 K64、128 行和短尾 64 行。提前提取路由目的地址和尺度。四层两侧 Down 至归并均改善 38–54 µs。实测 [尾层](evidence/dstore0.json)、[其余三组](evidence/dsfull0.json)、[另一 rank](evidence/dsfull1.json)。

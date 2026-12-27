@@ -2,7 +2,16 @@
 import torch
 import triton
 import triton.language as tl
-from grouped import split
+from qwen3_int8.int8_gemm import expert_row_tiles
+from qwen3_int8 import t150_moe as tm
+
+
+def split(counts,m):
+    ends,tiles=expert_row_tiles(counts,block_m=m)
+    cap=65536//m+127
+    ids=torch.empty((cap,),device=counts.device,dtype=torch.int32)
+    tm._fill_tile_experts[(129,)](tiles,ids,128,cap,num_warps=2)
+    return ends,tiles,ids
 
 
 @triton.jit
@@ -65,9 +74,13 @@ def _down_store(X,W,S,SW,R,O,Ends,Tiles,Owners, M:tl.constexpr,N:tl.constexpr,K:
 
 
 def apply(c,m=128,n=256,k=64,warps=8,stages=1,early=True,pack=False,stream="",unroll=1,weight_first=False,res=None):
-    md=split(c.counts,m)
-    y=torch.empty((65536,2048),device=c.q.device,dtype=torch.bfloat16)
-    op=_down_store[(md[-1].numel()*(2048//n),)](c.q,c.w2_weight,c.s,c.w2_weight_scale,c.routes,y,*md,m,n,k,
+    return launch(c,c.q,c.s,c.routes,c.counts,m,n,k,warps,stages,early,pack,stream,unroll,weight_first,res)
+
+
+def launch(c,q,s,routes,counts,m=128,n=512,k=64,warps=16,stages=1,early=True,pack=False,stream="",unroll=1,weight_first=False,res=None):
+    md=split(counts,m)
+    y=torch.empty((65536,2048),device=q.device,dtype=torch.bfloat16)
+    op=_down_store[(md[-1].numel()*(2048//n),)](q,c.w2_weight,s,c.w2_weight_scale,routes,y,*md,m,n,k,
           early,pack,stream,unroll,weight_first,num_warps=warps,num_stages=stages,enable_fp_fusion=False)
     if res is not None:
         res.update(regs=op.n_regs,spills=op.n_spills,shared=op.metadata.shared)

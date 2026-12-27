@@ -106,3 +106,74 @@ def exchange(pair,x,w,bn=1024,warps=4,reduction=True):
     pair.fence()
     _add[(pair.words//2048,)](local,own,local,2048,num_warps=4)
     return local
+
+
+@triton.jit
+def _put(X,W,Dst,BN:tl.constexpr,REDUCE:tl.constexpr):
+    p=tl.program_id(0)
+    t=p//(2048//BN)
+    cols=(p%(2048//BN))*BN+tl.arange(0,BN)
+    out=t*2048+cols
+    if REDUCE:
+        acc=tl.full((BN,),0.,tl.float32)
+        for j in tl.static_range(8):
+            h=tl.load(X+(t*8+j)*2048+cols).to(tl.float32)
+            w=tl.load(W+t*8+j).to(tl.float32)
+            acc+=w*h
+        value=acc.to(tl.bfloat16)
+    else:
+        value=tl.load(X+out)
+    tl.store(Dst+out,value)
+
+
+def pull(pair,x,w,bn=1024,warps=4,reduction=True):
+    own,peer=pair.buffers[pair.cursor]
+    pair.cursor^=1
+    local=torch.empty((8192,2048),device=x.device,dtype=x.dtype)
+    _put[(pair.words//1024,)](x,w,own,1024,reduction,num_warps=4,enable_fp_fusion=False)
+    pair.fence()
+    _add[(pair.words//bn,)](own,peer,local,bn,num_warps=warps)
+    return local
+
+
+@triton.jit
+def _duplex(X,W,Own,Peer,Out,BN:tl.constexpr,REDUCE:tl.constexpr):
+    p=tl.program_id(0)
+    t=p//(2048//BN)
+    cols=(p%(2048//BN))*BN+tl.arange(0,BN)
+    i=t*2048+cols
+    peer=tl.load(Peer+i).to(tl.float32)
+    local=tl.load(Own+i).to(tl.float32)
+    out=i+4096*2048
+    if REDUCE:
+        acc=tl.full((BN,),0.,tl.float32)
+        for j in tl.static_range(8):
+            h=tl.load(X+((t+4096)*8+j)*2048+cols).to(tl.float32)
+            w=tl.load(W+(t+4096)*8+j).to(tl.float32)
+            acc+=w*h
+        value=acc.to(tl.bfloat16)
+    else:
+        value=tl.load(X+out)
+    tl.store(Out+i,peer+local)
+    tl.store(Peer+out,value)
+    tl.store(Out+out,value)
+
+
+@triton.jit
+def _tail(Local,Peer,BN:tl.constexpr):
+    i=tl.program_id(0)*BN+tl.arange(0,BN)+4096*2048
+    a=tl.load(Local+i).to(tl.float32)
+    b=tl.load(Peer+i).to(tl.float32)
+    tl.store(Local+i,a+b)
+
+
+def duplex(pair,x,w,bn=1024,warps=4,reduction=True):
+    own,peer=pair.buffers[pair.cursor]
+    pair.cursor^=1
+    local=torch.empty((8192,2048),device=x.device,dtype=x.dtype)
+    _put[(pair.words//2048,)](x,w,own,1024,reduction,num_warps=4,enable_fp_fusion=False)
+    pair.fence()
+    _duplex[(pair.words//(2*bn),)](x,w,own,peer,local,bn,reduction,num_warps=warps,enable_fp_fusion=False)
+    pair.fence()
+    _tail[(pair.words//4096,)](local,own,2048,num_warps=4)
+    return local
