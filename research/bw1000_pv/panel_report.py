@@ -198,6 +198,36 @@ def export(root,dest,tag,include=()):
             common_split=dict(common,pageproof=scan/"page-audit.json",mvproof=scan/"mv-audit.json")
             publish(out/(tag+"control"),ctrl,dict(**common_split,spans=nodes,solo=split,
                     joint=ctrl/"joint.json",**detail),**names)
+        if "qkv-cross" in include:
+            sub=root/"qkv-cross"
+            assert identity(sub)==expected
+            crossed=read(sub/"qkv-cross.json")
+            assert crossed["complete"] and crossed["policy"]==solo["refinement"]
+            publish(out/(tag+"qkv"),sub,dict(both=op,linked=root/"build.json",
+                   joint=sub/"joint.json",qkv_control=sub/"qkv-baseline.json",
+                   qkv_cross=sub/"qkv-cross.json"))
+        if "flow" in include:
+            from flow_repeat import ARMS
+            winner=solo["samples"][0]["audit"]
+            assert winner["decode_pages"]["choice"]=="flip8" and "out_rows" in winner["producer"]
+            for label,(page,correct) in ARMS.items():
+                parent=root/("flow-"+label)
+                ctrl,scan=parent/"fixed",parent/"mvshadow"
+                other,nodes,detail=fixed_receipt(root,ctrl,scan,expected,include)
+                assert other["refinement"]==solo["refinement"] and other["dataflow"]==solo["dataflow"]
+                x=other["samples"][0]["audit"]
+                assert x["decode_pages"]["choice"]==page
+                for key in ("decode_route","decode_mv"):
+                    assert x[key]==winner[key]
+                assert x["producer"]["binary"]==winner["producer"]["binary"]
+                assert bool("out_rows" in x["producer"])==correct
+                if correct:
+                    assert x["producer"]["out_rows"]==winner["producer"]["out_rows"]
+                assert x["decode_pages"]["library"]==winner["decode_pages"]["library"]
+                assert nodes["nodes"]==spans["nodes"]
+                evidence_arm=dict(common,pageproof=scan/"page-audit.json",mvproof=scan/"mv-audit.json")
+                publish(out/(tag+label),ctrl,dict(**evidence_arm,spans=nodes,solo=other,
+                        joint=ctrl/"joint.json",**detail),**names)
         for action in ("panel-cross","pv-cross"):
             if action not in include:
                 continue
@@ -251,7 +281,7 @@ if __name__=="__main__":
     parser.add_argument("dest",type=Path)
     parser.add_argument("--tag",default="panel")
     parser.add_argument("--include",nargs="+",choices=("activity","live","panel-cross","pv-cross","rank-control",
-                        "natural","fp-panel","fp-sites","p127-sites","cohort"),
+                        "natural","fp-panel","fp-sites","p127-sites","cohort","flow","qkv-cross"),
                         default=[],help="Fail if any requested evidence is missing or from a different experiment")
     a=parser.parse_args()
     export(a.root,a.dest,a.tag,a.include)

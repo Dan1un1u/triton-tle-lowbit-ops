@@ -34,6 +34,25 @@ class Protocol(unittest.TestCase):
                 self.assertEqual("q32_vec2_rcp" in cmd,i<2)
                 self.assertEqual("87" in cmd,i<2)
 
+    def test_rows_and_page_interaction_uses_independent_capture_proofs(self):
+        from flow_repeat import derive,field,ARMS
+        r=Path("decode-factorial").resolve()
+        base=["model","--page-op",str(r/"pages"),"--mv-op",str(r/"dot"),"--verified",str(r/"op"),
+              "--decode-pages","flip8","--mv-gate","87","--o-rows","--solo"]
+        shadow=[*base,"--out",str(r/"mvshadow"),"--page-shadow","--mv-shadow"]
+        fixed=[*base,"--out",str(r/"fixed"),"--page-proof",str(r/"mvshadow"),
+               "--mv-proof",str(r/"mvshadow"),"--timeline"]
+        cmds=[["--out",str(r/"dot")],shadow,fixed]
+        jobs=derive(cmds,r,list(ARMS),("mvshadow","fixed"))
+        self.assertEqual(len(jobs),8)
+        for (label,(page,flag)),scan,time in zip(ARMS.items(),jobs[::2],jobs[1::2],strict=True):
+            self.assertEqual(field(time,"--page-proof"),field(scan,"--out"))
+            self.assertEqual(field(time,"--mv-proof"),str(r/("flow-"+label)/"mvshadow"))
+            self.assertEqual(field(time,"--decode-pages"),page)
+            self.assertEqual("--o-rows" in time,flag)
+        with self.assertRaises(ValueError):
+            derive(cmds,r,["plain","plain"],["fixed"])
+
     def test_rank_repeat_keeps_the_real_graph_proofs(self):
         import rank_repeat
         r = Path("tests-rank").resolve()

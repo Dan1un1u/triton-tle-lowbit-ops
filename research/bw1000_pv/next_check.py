@@ -453,6 +453,12 @@ def check(directory):
         audit = run["samples"][0]["audit"]
         if "producer" in audit:
             assert nodes("_produce") == audit["producer"]["captured"]
+            if "out_rows" in audit["producer"]:
+                from o_contract import validate as validate_rows
+                shadow=records["mvproof"]["out_rows"]
+                assert nodes("_o_rows")==48 and nodes("_encode_o_projection")==0
+                for row in run["samples"]+run["warmup"]:
+                    validate_rows(records["joint"]["out_rows"],shadow,row["audit"]["producer"]["out_rows"])
         if "decode_route" in audit:
             integrated=audit["decode_route"]["mode"]=="panel-rank"
             assert nodes("_rank8") == (0 if integrated else audit["decode_route"]["captured"])
@@ -480,6 +486,11 @@ def check(directory):
             assert nodes("wave_mv<2048, 4096,") == mv["captured"].get("o",0)
         if "decode_pages" in audit:
             assert nodes("page_pair") == audit["decode_pages"]["captured"]
+            if audit["decode_pages"]["choice"]=="flip8":
+                assert nodes("page_pair_serial<43>")==48
+                parity=records["pageproof"]["decode_prefix"]
+                assert parity["layers"]==48 and parity["per_layer"]==512 and parity["replay"]==127
+                assert all(128<=low<=high<=256 for low,high in parity["dominant_first_parity"].values())
             assert not nodes("decode_page_wave")
     if "pages" in records:
         z = records["pages"]
