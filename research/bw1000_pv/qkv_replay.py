@@ -8,7 +8,7 @@ import torch
 from bench_five import paired
 from moe_next import binary_id
 from norm_rope_probe import reference_head
-from qkv_device import BATCH, CORRECT, LAYOUTS, RETAIN, TREES, produce
+from qkv_device import BATCH, BY_LANE, CORRECT, LAYOUTS, RETAIN, TREES, produce
 from quant_attention.cache import view_reserved_kv_page, quantize_token_heads
 from backends.hygon_bw1000.qk_norm_rope import normalize_and_rotate_qk
 from backends.hygon_bw1000.prefill_qkv import (
@@ -99,6 +99,8 @@ def study(data, pages, rounds, batch=False):
     methods = ["control", "round", *BATCH] if batch else ["control", *LAYOUTS]
     if batch == "reciprocal":
         methods = ["control", "round", "q16_vec2", "q32", *CORRECT]
+    if batch == "lanes":
+        methods = ["control", "round", "q16_vec2", "q32", *BY_LANE]
     if batch == "trees":
         methods = ["control", "round", "q16_vec2", "q32", *TREES]
     if batch == "retain":
@@ -141,7 +143,10 @@ def main():
     p.add_argument("--retain", action="store_true", help="Preserve the original reduction order")
     p.add_argument("--trees", action="store_true", help="Retain two-element local sums in wider loads")
     p.add_argument("--reciprocal", action="store_true", help="Compare corrected reciprocal and division")
+    p.add_argument("--lanes", action="store_true", help="Pair-wise split of tile registers")
     args = p.parse_args()
+    if args.lanes:
+        args.batch = "lanes"
     if args.reciprocal:
         args.batch = "reciprocal"
     if args.trees:

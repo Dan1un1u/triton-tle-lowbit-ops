@@ -76,6 +76,23 @@ def _square_sum(x, H: tl.constexpr, WIDTH: tl.constexpr):
 
 
 @triton.jit
+def _pairs_by_lane(x, H: tl.constexpr, WIDTH: tl.constexpr):
+    # In the two-wide reduction the first pair is local, then the XOR
+    # sequence 16, 8, 4, 2, 1 on 32 lanes. Map the low offsets to registers.
+    a,b = tl.split(tl.reshape(x, (H, 32, 2)))
+    pairs = a*a + b*b
+    even,odd = tl.split(tl.reshape(pairs, (H, 16, 2)))
+    if WIDTH == 4:
+        return tl.sum(even,1) + tl.sum(odd,1)
+    else:
+        x0,x2 = tl.split(tl.reshape(even,(H,8,2)))
+        x1,x3 = tl.split(tl.reshape(odd,(H,8,2)))
+        r0 = tl.sum(x0,1) + tl.sum(x2,1)
+        r1 = tl.sum(x1,1) + tl.sum(x3,1)
+        return r0+r1
+
+
+@triton.jit
 def _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
              QE: tl.constexpr, KE: tl.constexpr, ROW: tl.constexpr, PAGES: tl.constexpr,
              KC: tl.constexpr, KT: tl.constexpr, VC: tl.constexpr, VT: tl.constexpr,
@@ -92,7 +109,10 @@ def _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS,
     is_query = (group < 32) if KIND < 0 else (KIND == 0 or KIND >= 3)
     if ((group < 36) if KIND < 0 else (KIND != 2)):
         eps = tl.where(is_query, QE, KE)
-        if KIND == 4 or KIND == 5:
+        if KIND == 6 or KIND == 7:
+            vector: tl.constexpr = 4 if KIND == 6 else 8
+            mean = (_pairs_by_lane(lo,H,vector) + _pairs_by_lane(hi,H,vector)) * (1.0 / 128.0)
+        elif KIND == 4 or KIND == 5:
             width: tl.constexpr = 4 if KIND == 4 else 8
             mean = (_square_sum(lo,H,width) + _square_sum(hi,H,width)) * (1.0 / 128.0)
         else:
@@ -164,7 +184,7 @@ def _produce(QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
                 for u in tl.static_range(H//4):
                     _head_tile(token, group+4*u, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
                                QE, KE, ROW, PAGES, KC, KT, VC, VT, 4, MAGIC, 0)
-            elif ORDER == 5 or ORDER == 6:
+            elif ORDER >= 5 and ORDER <= 8:
                 _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
                            QE, KE, ROW, PAGES, KC, KT, VC, VT, H, MAGIC, ORDER-1)
             elif ORDER == 4:
@@ -193,12 +213,14 @@ TREES = {"q8_pairs": (8, 2, 5), "q16_pairs": (16, 2, 5), "q32_pairs": (32, 2, 5)
 CORRECT = {"roles_rcp": BATCH["roles"], "q16_rcp": BATCH["q16"], "q32_rcp": BATCH["q32"],
            "q16_vec2_rcp": RETAIN["q16_vec2"], "q32_vec2_rcp": RETAIN["q32_vec2"],
            "q16_quads_rcp": TREES["q16_quads"], "q32_quads_rcp": TREES["q32_quads"]}
+BY_LANE = {"q8_split": (8, 2, 7), "q16_split": (16, 2, 7), "q32_split": (32, 2, 7),
+           "q8_zip": (8, 2, 8), "q16_zip": (16, 2, 8), "q32_zip": (32, 2, 8)}
 LAYOUTS = {"joint": (4, 2, False), "round": (4, 2, True), "wave": (1, 1, True)}
 
 
 def produce(qkv, qw, kw, pos, rotary, qe, ke, slots, k, v, method):
     rows = qkv.shape[0]
-    varied = BATCH.get(method) or RETAIN.get(method) or TREES.get(method) or CORRECT.get(method)
+    varied = BATCH.get(method) or RETAIN.get(method) or TREES.get(method) or CORRECT.get(method) or BY_LANE.get(method)
     if varied:
         assert rows == 8192
         h, warps, order = varied
