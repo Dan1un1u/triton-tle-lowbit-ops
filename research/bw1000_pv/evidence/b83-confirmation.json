@@ -1,0 +1,699 @@
+{
+  "variant": 1125,
+  "binary": "9ffe143308a4d1e1aa15d836b1a2af026c391128d0eaa095d47061d195d7eb86",
+  "stage": "a0ca7c7e80047e8c9933f8578ec68035ff3f35d73e429c962bc8961994bd6acb",
+  "pci": "0000:d5:00.0",
+  "image": "sha256:7a9c7c53e77174512f31f38c9bce835fb5f94606d940e12733d0dafe0e68b9a3",
+  "score": false,
+  "by_request": {
+    "squad98": {
+      "capture": "a01ca2ec3cf073278d68b201e6b030e6e1a94640f5a3a59fd0d4d4b3ac2469a7",
+      "input_hash": "beee92be554cf45d8fbb9d22a67562a254e06cc422faf2e2d5b22e11b90c1d3e",
+      "capture_bus": 213,
+      "op": "6df93467023be0bb3061fbcd1ef4a7b8836c1d1c6f11d4a07357aada1e932937",
+      "count": 72,
+      "elements": 2415919104,
+      "metrics": {
+        "same_l2": {
+          "maximum": 0.0007787910021409026,
+          "median": 0.000151274797977216,
+          "p95": 0.0005020795012338568,
+          "over_budget": 0,
+          "worst": [
+            "squad98",
+            32768,
+            45
+          ]
+        },
+        "pv_only_l2": {
+          "maximum": 0.007995214886044405,
+          "median": 0.001383182284639631,
+          "p95": 0.006630092694573169,
+          "over_budget": 0,
+          "worst": [
+            "squad98",
+            32768,
+            0
+          ]
+        },
+        "exponent_l2": {
+          "maximum": 0.0,
+          "median": 0.0,
+          "p95": 0.0,
+          "over_budget": 0,
+          "worst": [
+            "squad98",
+            8192,
+            0
+          ]
+        },
+        "scale_l2": {
+          "maximum": 1.1230126485689292e-06,
+          "median": 5.280532047033022e-07,
+          "p95": 1.085726006933441e-06,
+          "over_budget": 0,
+          "worst": [
+            "squad98",
+            8192,
+            45
+          ]
+        },
+        "algorithm_l2": {
+          "maximum": 0.007995206931943045,
+          "median": 0.0013831845448122177,
+          "p95": 0.00663007871321985,
+          "over_budget": 0,
+          "worst": [
+            "squad98",
+            32768,
+            0
+          ]
+        },
+        "actual_l2": {
+          "maximum": 0.0081722144443348,
+          "median": 0.002160537249194739,
+          "p95": 0.006845813426479849,
+          "over_budget": 0,
+          "worst": [
+            "squad98",
+            32768,
+            0
+          ]
+        },
+        "frozen_l2": {
+          "maximum": 0.0082257308326739,
+          "median": 0.0017977399622942508,
+          "p95": 0.006826025740700986,
+          "over_budget": 0,
+          "worst": [
+            "squad98",
+            32768,
+            0
+          ]
+        },
+        "missing_l2": {
+          "maximum": 0.0006928766247869506,
+          "median": 0.00013139743573109048,
+          "p95": 0.0004581639673651025,
+          "over_budget": 0,
+          "worst": [
+            "squad98",
+            32768,
+            45
+          ]
+        }
+      },
+      "normal_rescues": 0
+    },
+    "squad107": {
+      "capture": "079c64639e6b6c47c39e4199c8a02e7e4d6925041dd336ccc750c65f26f52cf5",
+      "input_hash": "0f9bcd1e3ad8588259965f57191615f7a0c7d6d3b000b864b7ac05a54a70b547",
+      "capture_bus": 213,
+      "op": "b7664185a3774082eeb2a2e6403febed1090579fdc13f1b38d6ed34978790602",
+      "count": 72,
+      "elements": 2415919104,
+      "metrics": {
+        "same_l2": {
+          "maximum": 0.0007290984711840323,
+          "median": 0.00015138167426227722,
+          "p95": 0.0004504392681879645,
+          "over_budget": 0,
+          "worst": [
+            "squad107",
+            32768,
+            45
+          ]
+        },
+        "pv_only_l2": {
+          "maximum": 0.008067560660975864,
+          "median": 0.0013083934712161118,
+          "p95": 0.006448924731656515,
+          "over_budget": 0,
+          "worst": [
+            "squad107",
+            32768,
+            0
+          ]
+        },
+        "exponent_l2": {
+          "maximum": 0.0,
+          "median": 0.0,
+          "p95": 0.0,
+          "over_budget": 0,
+          "worst": [
+            "squad107",
+            8192,
+            0
+          ]
+        },
+        "scale_l2": {
+          "maximum": 1.1325843285349903e-06,
+          "median": 5.206840226353705e-07,
+          "p95": 1.1235258008187381e-06,
+          "over_budget": 0,
+          "worst": [
+            "squad107",
+            16384,
+            45
+          ]
+        },
+        "algorithm_l2": {
+          "maximum": 0.00806755330211239,
+          "median": 0.0013083932901177158,
+          "p95": 0.006448918107692496,
+          "over_budget": 0,
+          "worst": [
+            "squad107",
+            32768,
+            0
+          ]
+        },
+        "actual_l2": {
+          "maximum": 0.008243925022718283,
+          "median": 0.0021136998389137784,
+          "p95": 0.006666178519216045,
+          "over_budget": 0,
+          "worst": [
+            "squad107",
+            32768,
+            0
+          ]
+        },
+        "frozen_l2": {
+          "maximum": 0.008292166116706952,
+          "median": 0.0017392085783526127,
+          "p95": 0.0067137549159426956,
+          "over_budget": 0,
+          "worst": [
+            "squad107",
+            32768,
+            0
+          ]
+        },
+        "missing_l2": {
+          "maximum": 0.0006816978389855011,
+          "median": 0.00012541150474802763,
+          "p95": 0.00046019987546660595,
+          "over_budget": 0,
+          "worst": [
+            "squad107",
+            32768,
+            45
+          ]
+        }
+      },
+      "normal_rescues": 0
+    },
+    "squad119": {
+      "capture": "e361b9701cd2f7485bf599cddb36d23530a81c0d168a23c69c5777893881f989",
+      "input_hash": "b58d716029a6c06425f3b0a991f5605591bd6a3c4a44d83db669f6c4fd2f868d",
+      "capture_bus": 213,
+      "op": "9a6cc089dbbf374a3938c63e4e0a878245c6a2f5a494709d7ee7791d65d54b2b",
+      "count": 72,
+      "elements": 2415919104,
+      "metrics": {
+        "same_l2": {
+          "maximum": 0.0007700107629892502,
+          "median": 0.00014298958393718734,
+          "p95": 0.0004778046317936572,
+          "over_budget": 0,
+          "worst": [
+            "squad119",
+            32768,
+            45
+          ]
+        },
+        "pv_only_l2": {
+          "maximum": 0.008151499236245202,
+          "median": 0.0013268988347910975,
+          "p95": 0.006085049026350323,
+          "over_budget": 0,
+          "worst": [
+            "squad119",
+            32768,
+            0
+          ]
+        },
+        "exponent_l2": {
+          "maximum": 0.0,
+          "median": 0.0,
+          "p95": 0.0,
+          "over_budget": 0,
+          "worst": [
+            "squad119",
+            8192,
+            0
+          ]
+        },
+        "scale_l2": {
+          "maximum": 1.1309179560323467e-06,
+          "median": 5.206790782674894e-07,
+          "p95": 1.1095317662437491e-06,
+          "over_budget": 0,
+          "worst": [
+            "squad119",
+            8192,
+            45
+          ]
+        },
+        "algorithm_l2": {
+          "maximum": 0.008151495561709004,
+          "median": 0.0013268948456044206,
+          "p95": 0.006085041201865649,
+          "over_budget": 0,
+          "worst": [
+            "squad119",
+            32768,
+            0
+          ]
+        },
+        "actual_l2": {
+          "maximum": 0.008323821510589876,
+          "median": 0.0021247746069239645,
+          "p95": 0.006316018934561759,
+          "over_budget": 0,
+          "worst": [
+            "squad119",
+            32768,
+            0
+          ]
+        },
+        "frozen_l2": {
+          "maximum": 0.008369211223325308,
+          "median": 0.0017533984817109634,
+          "p95": 0.006357278277623628,
+          "over_budget": 0,
+          "worst": [
+            "squad119",
+            32768,
+            0
+          ]
+        },
+        "missing_l2": {
+          "maximum": 0.0006858512580167233,
+          "median": 0.0001266312837413207,
+          "p95": 0.0004544329031115631,
+          "over_budget": 0,
+          "worst": [
+            "squad119",
+            32768,
+            45
+          ]
+        }
+      },
+      "normal_rescues": 0
+    },
+    "lookup254": {
+      "capture": "282de3bdc3f155648ab69e4fa87d64154d921afd8e20d5791ce5070e638610a6",
+      "input_hash": "edf4934b9f56b95b8bc73df26af2492e3c81fdebc36768ca913bafb7996dde72",
+      "capture_bus": 213,
+      "op": "87bf503e9639d19380c2319e10c8bc4538fd563f8406d529ff48e76521b94390",
+      "count": 72,
+      "elements": 2415919104,
+      "metrics": {
+        "same_l2": {
+          "maximum": 0.000610890956530045,
+          "median": 0.00021441939360127026,
+          "p95": 0.0005443703455349764,
+          "over_budget": 0,
+          "worst": [
+            "lookup254",
+            32768,
+            34
+          ]
+        },
+        "pv_only_l2": {
+          "maximum": 0.003661371012558345,
+          "median": 0.001774128235620352,
+          "p95": 0.003191095324198722,
+          "over_budget": 0,
+          "worst": [
+            "lookup254",
+            24576,
+            34
+          ]
+        },
+        "exponent_l2": {
+          "maximum": 0.0,
+          "median": 0.0,
+          "p95": 0.0,
+          "over_budget": 0,
+          "worst": [
+            "lookup254",
+            8192,
+            0
+          ]
+        },
+        "scale_l2": {
+          "maximum": 8.55534993256178e-07,
+          "median": 3.833609325936367e-07,
+          "p95": 8.253273594186891e-07,
+          "over_budget": 0,
+          "worst": [
+            "lookup254",
+            24576,
+            45
+          ]
+        },
+        "algorithm_l2": {
+          "maximum": 0.003661400654978011,
+          "median": 0.0017741214897739805,
+          "p95": 0.0031911161999732722,
+          "over_budget": 0,
+          "worst": [
+            "lookup254",
+            24576,
+            34
+          ]
+        },
+        "actual_l2": {
+          "maximum": 0.004026621561842489,
+          "median": 0.0024293849109168265,
+          "p95": 0.003598829510460786,
+          "over_budget": 0,
+          "worst": [
+            "lookup254",
+            24576,
+            34
+          ]
+        },
+        "frozen_l2": {
+          "maximum": 0.004166906456907789,
+          "median": 0.0023406238817998293,
+          "p95": 0.0036230016233534204,
+          "over_budget": 0,
+          "worst": [
+            "lookup254",
+            24576,
+            34
+          ]
+        },
+        "missing_l2": {
+          "maximum": 0.0005195395034746334,
+          "median": 0.00012714846129523405,
+          "p95": 0.00040573964658657347,
+          "over_budget": 0,
+          "worst": [
+            "lookup254",
+            32768,
+            45
+          ]
+        }
+      },
+      "normal_rescues": 0
+    },
+    "lookup262": {
+      "capture": "dac05e8fcabc57d5ecc0c8561eb9530e1bacc095574de366005e8eceaa2a397d",
+      "input_hash": "6c0c84f68972b4e3ecc4568691a48d74873f6cbed992904a45d2f8c8cb0837ba",
+      "capture_bus": 213,
+      "op": "f6d363664f57c6e34c637364f3b742f20d728584e0865a107c15acdb223e9e25",
+      "count": 72,
+      "elements": 2415919104,
+      "metrics": {
+        "same_l2": {
+          "maximum": 0.0006340269484349017,
+          "median": 0.00019938206989899437,
+          "p95": 0.0005221578022439396,
+          "over_budget": 0,
+          "worst": [
+            "lookup262",
+            32768,
+            34
+          ]
+        },
+        "pv_only_l2": {
+          "maximum": 0.00388556866046982,
+          "median": 0.0017201520896167849,
+          "p95": 0.0036826455003354614,
+          "over_budget": 0,
+          "worst": [
+            "lookup262",
+            24576,
+            34
+          ]
+        },
+        "exponent_l2": {
+          "maximum": 0.0,
+          "median": 0.0,
+          "p95": 0.0,
+          "over_budget": 0,
+          "worst": [
+            "lookup262",
+            8192,
+            0
+          ]
+        },
+        "scale_l2": {
+          "maximum": 8.332857410691223e-07,
+          "median": 3.9292505680914423e-07,
+          "p95": 8.012773457343644e-07,
+          "over_budget": 0,
+          "worst": [
+            "lookup262",
+            8192,
+            45
+          ]
+        },
+        "algorithm_l2": {
+          "maximum": 0.003885590960094692,
+          "median": 0.0017201369394640991,
+          "p95": 0.003682660912071546,
+          "over_budget": 0,
+          "worst": [
+            "lookup262",
+            24576,
+            34
+          ]
+        },
+        "actual_l2": {
+          "maximum": 0.004231392803642367,
+          "median": 0.002392394631958423,
+          "p95": 0.004044482937945283,
+          "over_budget": 0,
+          "worst": [
+            "lookup262",
+            24576,
+            34
+          ]
+        },
+        "frozen_l2": {
+          "maximum": 0.004380967451691496,
+          "median": 0.002265470572440507,
+          "p95": 0.004104418134588486,
+          "over_budget": 0,
+          "worst": [
+            "lookup262",
+            24576,
+            34
+          ]
+        },
+        "missing_l2": {
+          "maximum": 0.0004900982926056959,
+          "median": 0.0001226179413281252,
+          "p95": 0.0004035476529285014,
+          "over_budget": 0,
+          "worst": [
+            "lookup262",
+            32768,
+            45
+          ]
+        }
+      },
+      "normal_rescues": 0
+    },
+    "lookup271": {
+      "capture": "0423f701c81e68cfd543322aa7112a5117e847f356cf27a0fe0ef5d52d3183f1",
+      "input_hash": "ba1f074d997dff832d77198b0dc3aec99090e86fcdc84d6265579da577d26fd3",
+      "capture_bus": 213,
+      "op": "1d28cc5a94eaa721059929725439f4e783f83b212a6f05d9703564be529a4406",
+      "count": 72,
+      "elements": 2415919104,
+      "metrics": {
+        "same_l2": {
+          "maximum": 0.0006391916633323086,
+          "median": 0.00020841387211647773,
+          "p95": 0.0005249323088346864,
+          "over_budget": 0,
+          "worst": [
+            "lookup271",
+            32768,
+            34
+          ]
+        },
+        "pv_only_l2": {
+          "maximum": 0.0037960211753234633,
+          "median": 0.001852859825679383,
+          "p95": 0.003733983019789422,
+          "over_budget": 0,
+          "worst": [
+            "lookup271",
+            24576,
+            34
+          ]
+        },
+        "exponent_l2": {
+          "maximum": 0.0,
+          "median": 0.0,
+          "p95": 0.0,
+          "over_budget": 0,
+          "worst": [
+            "lookup271",
+            8192,
+            0
+          ]
+        },
+        "scale_l2": {
+          "maximum": 8.319047774566144e-07,
+          "median": 3.917018143131874e-07,
+          "p95": 8.063717904826299e-07,
+          "over_budget": 0,
+          "worst": [
+            "lookup271",
+            8192,
+            45
+          ]
+        },
+        "algorithm_l2": {
+          "maximum": 0.0037960435174332783,
+          "median": 0.0018528642535061784,
+          "p95": 0.0037340023718606752,
+          "over_budget": 0,
+          "worst": [
+            "lookup271",
+            24576,
+            34
+          ]
+        },
+        "actual_l2": {
+          "maximum": 0.004149394650728643,
+          "median": 0.0024873294178388477,
+          "p95": 0.004090523253509023,
+          "over_budget": 0,
+          "worst": [
+            "lookup271",
+            24576,
+            34
+          ]
+        },
+        "frozen_l2": {
+          "maximum": 0.00430230591895329,
+          "median": 0.0023913528740637895,
+          "p95": 0.004099047020091127,
+          "over_budget": 0,
+          "worst": [
+            "lookup271",
+            24576,
+            34
+          ]
+        },
+        "missing_l2": {
+          "maximum": 0.00048551709901909715,
+          "median": 0.00012091572772623771,
+          "p95": 0.0004065148091755263,
+          "over_budget": 0,
+          "worst": [
+            "lookup271",
+            32768,
+            45
+          ]
+        }
+      },
+      "normal_rescues": 0
+    }
+  },
+  "all": {
+    "count": 432,
+    "elements": 14495514624,
+    "metrics": {
+      "same_l2": {
+        "maximum": 0.0007787910021409026,
+        "median": 0.00016887511197338933,
+        "p95": 0.0005219776810944294,
+        "over_budget": 0,
+        "worst": [
+          "squad98",
+          32768,
+          45
+        ]
+      },
+      "pv_only_l2": {
+        "maximum": 0.008151499236245202,
+        "median": 0.0015531414994724413,
+        "p95": 0.003976149130523765,
+        "over_budget": 0,
+        "worst": [
+          "squad119",
+          32768,
+          0
+        ]
+      },
+      "exponent_l2": {
+        "maximum": 0.0,
+        "median": 0.0,
+        "p95": 0.0,
+        "over_budget": 0,
+        "worst": [
+          "squad98",
+          8192,
+          0
+        ]
+      },
+      "scale_l2": {
+        "maximum": 1.1325843285349903e-06,
+        "median": 4.38082722143207e-07,
+        "p95": 8.033014973956583e-07,
+        "over_budget": 0,
+        "worst": [
+          "squad107",
+          16384,
+          45
+        ]
+      },
+      "algorithm_l2": {
+        "maximum": 0.008151495561709004,
+        "median": 0.0015531535353636538,
+        "p95": 0.003976145248352931,
+        "over_budget": 0,
+        "worst": [
+          "squad119",
+          32768,
+          0
+        ]
+      },
+      "actual_l2": {
+        "maximum": 0.008323821510589876,
+        "median": 0.0022705229075383492,
+        "p95": 0.0043179807711605685,
+        "over_budget": 0,
+        "worst": [
+          "squad119",
+          32768,
+          0
+        ]
+      },
+      "frozen_l2": {
+        "maximum": 0.008369211223325308,
+        "median": 0.0020490624171293284,
+        "p95": 0.004380967451691496,
+        "over_budget": 0,
+        "worst": [
+          "squad119",
+          32768,
+          0
+        ]
+      },
+      "missing_l2": {
+        "maximum": 0.0006928766247869506,
+        "median": 0.00012555386754195487,
+        "p95": 0.0004191851339893339,
+        "over_budget": 0,
+        "worst": [
+          "squad98",
+          32768,
+          45
+        ]
+      }
+    },
+    "normal_rescues": 0
+  }
+}

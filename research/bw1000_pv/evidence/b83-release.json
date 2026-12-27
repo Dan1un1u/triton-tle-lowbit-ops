@@ -7,6 +7,6 @@
     "natural-1125"
   ],
   "confirmation": true,
-  "check_rescues": false,
+  "check_rescues": true,
   "require_guards": true
 }

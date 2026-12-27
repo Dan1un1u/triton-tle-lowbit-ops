@@ -361,7 +361,24 @@ def exponent_control():
     for which, keys in (("replay", triad.KEYS), ("tail", (32768,))):
         audit_bundle.read_op(E / f"{label}-{which}.json", keys, identity)
     qa = get("natural-1125-summary")
-    evidence = audit_bundle.audit(E, "pair", "b83")
+    extra_keys = set()
+    for extra in ("challenge", "confirmation"):
+        fresh = get("b83-" + extra)["by_request"]
+        orig = get("b82h-" + extra)["by_request"]
+        assert len(fresh) == 6 and fresh.keys() == orig.keys()
+        for label, row in fresh.items():
+            assert row["input_hash"] == orig[label]["input_hash"]
+            assert row["count"] == orig[label]["count"] == 72
+            extra_keys.add(row["input_hash"])
+    assert len(extra_keys) == 12
+    assert {r["meta"]["input_hash"] for r in panel["rows"]}.isdisjoint(extra_keys)
+    evidence = audit_bundle.audit(E, "tensors", "b83")
+    assert get("b83-release")["check_rescues"] and evidence["rescues"]
+    for group in ("replay", "live", "challenge", "confirmation"):
+        metrics = evidence[group]["metrics"]
+        assert metrics["exponent_l2"]["maximum"] == 0
+        for m in ("same_l2", "pv_only_l2", "algorithm_l2", "actual_l2"):
+            assert metrics[m]["maximum"] < 0.01
     assert evidence["binary"] == identity[1]
     assert get("b83-receipt")["pci"] == get("b83-aa")["aa"]["device"]
     assert paired["board"] == int(get("b83-receipt")["pci"][5:7], 16)

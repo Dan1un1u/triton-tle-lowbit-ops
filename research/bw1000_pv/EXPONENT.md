@@ -125,9 +125,30 @@ exp_control reserve challenge confirmation-capture confirmation
 python3 -B "$p/inspect_run.py" "$root" --level natural > "$root/checked.json"
 ~~~
 
+### 复核真实分母修复
+
+另选实际触发过分母保护的首块，不人为篡改分母。前述 `front` 和 `live` 的私有捕获分别来自冻结与候选轨迹，须保留到下列命令成功结束。每个目录只写一次。这里的第 2 层从 0 起算。
+
+~~~bash
+cd "$exp_pin"
+for trajectory in front live; do
+    python3 -B "$p/runner.py" --gpu "$gpu" --out "$root/rescue-$trajectory" \
+        --compiled "$root/build" --inputs "$buf/$trajectory/base" \
+        rescue --variant 1125 --layers 2
+done
+cd "$tools"
+~~~
+
+仅核对本分支归档时可在工具树运行以下命令。1125 的独立四组自然生成做了一次，`audit_bundle.py` 只核验到 `tensors` 层级，另用 `review.py` 核验这次自然生成。1119 的独立复测和张量扫描另见[主报告](REPORT.md)。
+
+~~~bash
+python3 -B "$p/audit_bundle.py" --release b83 --level tensors
+python3 -B "$p/review.py" --subset exponent_control
+~~~
+
 ## 逐张量误差
 
-每组 3 个请求 × 48 层 × 4 块，每份张量检查全部 33,554,432 个元素。每列分别取相对 L2 的最大值。第一组固定冻结版采集输入，后续层不会随着当前候选改变。第二组从各自真实运行时取数，会包含前面层改变造成的输入差异。按实际使用的精度和舍入对照 PyTorch。
+前两组各为 3 个请求 × 48 层 × 4 块。另两组固定冻结轨迹，每组 6 个输入，每个输入回放首块 48 层和其余 3 块各 8 个重点层，共 432 份。共计每版 2,016 份张量。12 个额外输入的哈希在两版中逐题一致，均不在 384 题下游面板内，不计入任务命中率。每份张量检查全部 33,554,432 个元素。每列分别取相对 L2 的最大值。第一组固定冻结版采集输入，后续层不会随着当前候选改变。第二组从各自真实运行时取数，会包含前面层改变造成的输入差异。按实际使用的精度和舍入对照 PyTorch。
 
 | 输入来源 | 版本 | 同实现 | 仅 PV | 仅指数 | 算法合计 | 最终输出对浮点公式 |
 |---|---|---:|---:|---:|---:|---:|
@@ -135,8 +156,14 @@ python3 -B "$p/inspect_run.py" "$root" --level natural > "$root/checked.json"
 | 冻结 | [1125](evidence/b83-numerics.json) | 0.07908% | 0.79896% | 0.00000% | 0.79896% | 0.81661% |
 | 各自的激活 | [1119](evidence/b82h-live-numerics.json) | 0.08752% | 0.79894% | 0.46256% | 0.79999% | 0.81760% |
 | 各自的激活 | [1125](evidence/b83-live-numerics.json) | 0.08741% | 0.79896% | 0.00000% | 0.79896% | 0.81661% |
+| A 组额外输入 | [1119](evidence/b82h-challenge.json) | 0.08010% | 0.81479% | 0.47265% | 0.81624% | 0.83346% |
+| A 组额外输入 | [1125](evidence/b83-challenge.json) | 0.07929% | 0.81484% | 0.00000% | 0.81484% | 0.83214% |
+| B 组额外输入 | [1119](evidence/b82h-confirmation.json) | 0.07869% | 0.81513% | 0.44682% | 0.81621% | 0.83346% |
+| B 组额外输入 | [1125](evidence/b83-confirmation.json) | 0.07788% | 0.81515% | 0.00000% | 0.81515% | 0.83238% |
 
 硬件指数相对于采用同一 exp2 的参考，指数近似这一项为零。消除它之后，PV 算法误差的最坏值仍接近 0.8%。各项最大值可来自不同的位置，误差方向也不同。不能从两种最大值之差解释单个张量的误差成因。
+
+[冻结轨迹](evidence/b83-rescue.json)和[1125 真实轨迹](evidence/b83-live-rescue.json)都在首个分块的第 2 层、第 0 个 token、第 2 个 KV 头检测到分母异常。两个轨迹分别出现最小 log2 分母 −63.923 和 −63.947。使用该位置的有效前缀独立计算稳定的参考值后，被重算部分的 BF16 输出相对 L2 都为零，整张量依次为 0.02809% 和 0.02805%。这证明重算确实被调用，且对应行结果正确。该位置只有一个可见键，未经修复的对照也给出相同输出。因此这个样本不能用来推断移除保护会造成多大误差。
 
 ## 硬件指数版的独立自然生成评测
 
