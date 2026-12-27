@@ -84,6 +84,35 @@ def test(c, args):
 
             def endpoint(value):
                 return transfer(value)
+        elif mode == tp_modes.STRIPED:
+            assert args.variant == "dual_square"
+            import stripe
+
+            special = candidate.products(
+                c,
+                c.codes,
+                c.scales,
+                c.ids,
+                m.ixf.moe_compute_token_index,
+                torch.bfloat16,
+                args.variant,
+                gate_mode=args.gate_mode,
+                striped=True,
+            )
+            assert torch.equal(stripe.restore(special, None, 256, 6), y)
+            layout = stripe.encode(special, c.weights, None, 256, 6)
+            assert torch.equal(layout, tp_float.send(y, c.weights, 2, 32))
+            actual = tp_float.receive(layout, transfer(layout), 2, 32)
+
+            def endpoint(value):
+                return allreduce(tp_reference.float_reference(value, 2, 32)).bfloat16()
+        elif mode == tp_modes.NINE:
+            import tp_nine
+
+            actual = tp_nine.run(y, c.weights, 32, transfer)
+
+            def endpoint(value):
+                return allreduce(tp_nine.reference(value, 32)).bfloat16()
         elif mode in tp_modes.FLOAT:
             bits, g = tp_modes.FLOAT[mode]
             actual = tp_float.run(y, c.weights, bits, g, transfer)
