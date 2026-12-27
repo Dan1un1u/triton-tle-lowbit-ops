@@ -599,6 +599,15 @@ class Protocol(unittest.TestCase):
         self.assertEqual(env["shift_limits"](1111, 32768), (4, 190.5))
         self.assertEqual(env["shift_limits"](1122, 8192), (4, 174.625))
         self.assertEqual(env["shift_limits"](1122, 32768), (8, 174.625))
+        # Family 83 pairs late and early chunks and preserves the PV contract.
+        self.assertEqual(FRONT[1125], FRONT[1119])
+        self.assertEqual(CLIP_BUDGET[1125], CLIP_BUDGET[1119])
+        self.assertEqual((env["exp_mode"](1119), env["exp_mode"](1125)), (2, 0))
+        for n in (8192, 16384, 24576, 32768):
+            for f in ("shift_limits", "range_factor", "isolated"):
+                self.assertEqual(env[f](1119, n), env[f](1125, n))
+        for f in set(names) - {"exp_mode"}:
+            self.assertEqual(env[f](1119), env[f](1125))
         self.assertFalse(env["aligned_v"](929))
         self.assertEqual(env["exp_mode"](931), 0)
         for v in range(1091, 1111):

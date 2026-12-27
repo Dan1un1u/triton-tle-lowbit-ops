@@ -17,7 +17,7 @@ FRONT = {
     **dict.fromkeys(range(1014, 1018), 2048),
     **dict.fromkeys(range(1044, 1071), 2048),
     **dict.fromkeys(range(1071, 1073), 1024),
-    **dict.fromkeys(range(1091, 1125), 2048),
+    **dict.fromkeys(range(1091, 1126), 2048),
 }
 FRONT_EXCLUSIONS = {}
 
@@ -32,6 +32,7 @@ CLIP_BUDGET = {
     1121: (512, 1024),
     1123: (512, 512),
     1124: (256, 256),
+    1125: (4096, 4096),  # hardware exp2 control for 1119
 }
 
 

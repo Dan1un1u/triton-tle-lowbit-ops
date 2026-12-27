@@ -1455,11 +1455,26 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1124)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1125)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
     bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale,cycles};
+    // Controlled ablation. Same register pickup, LDS allocation, early
+    // handoff and FP16 guard as family 82. Only change exp on inner keys.
+    #if PV_FAMILY == 0 || PV_FAMILY == 83
+    if (variant==1125 || (PV_FAMILY==83 && variant==1119)) {
+        using namespace bwpv::transfer;
+        if (n==8192) {
+            if (variant==1125) launch<false,true,2048,true,5,161>(a,stream);
+            else              launch<false,false,2048,true,5,161>(a,stream);
+        } else {
+            if (variant==1125) launch<false,true,0,true,5,161>(a,stream);
+            else              launch<false,false,0,true,5,161>(a,stream);
+        }
+        return hipGetLastError();
+    }
+    #endif
     #if PV_FAMILY == 0 || PV_FAMILY == 82
     if ((PV_FAMILY==82 && (variant==1099 || variant==1111)) || (variant>=1117 && variant<=1124)) {
         bwpv::transfer::route<161>(a,stream);
