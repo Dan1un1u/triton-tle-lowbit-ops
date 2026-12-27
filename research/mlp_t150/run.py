@@ -162,6 +162,14 @@ def overlay(tree, args, job):
     if tp_codec != "none" or decode_packet:
         extras.extend(["tp_codec.py", "tp_path.py", "tp_modes.py"])
         if tp_codec in tp_modes.SEQUENCE:
+            if tp_codec in tp_modes.ROUTE and (
+                not args.split_router
+                or args.topk != "both"
+                or getattr(args, "capture", False)
+            ):
+                raise ValueError(
+                    "local routing requires matched split router, without full-size fixture capture"
+                )
             if tp_codec in tp_modes.DEFERRED:
                 extras.append("seq_joint.py")
             if tp_codec in tp_modes.PUSH:

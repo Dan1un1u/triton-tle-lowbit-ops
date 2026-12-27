@@ -36,7 +36,12 @@ def install():
     def save(module, args, result):
         logits = result[0] if isinstance(result, tuple) else result
         if args[0].shape == (8192, 2048) and checking:
-            active.append(logits)
+            if logits.shape == (4096, 128):
+                full = F.linear(args[0], module.weight)
+                assert bits(full.narrow(0, rank * 4096, 4096), logits) == 0
+                active.append(full)
+            else:
+                active.append(logits)
         elif args[0].shape == (1, 2048) and torch.cuda.is_current_stream_capturing():
             pending.append(
                 dict(logits=logits.clone(), x=args[0].clone(), w=module.weight)

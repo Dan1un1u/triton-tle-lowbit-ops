@@ -124,7 +124,7 @@ def require_empty():
         raise RuntimeError("routing tuple was not consumed by the intended router")
 
 
-def install(window=False):
+def install(window=False, local_rank=None):
     selected = combined
     if window:
         import top8
@@ -143,6 +143,19 @@ def install(window=False):
 
         def project(x):
             global pending
+            if local_rank is not None and x.shape == (8192, 2048):
+                rank = local_rank()
+                if rank is not None:
+                    require_empty()
+                    assert rank in (0, 1) and gate.bias is None and gate.return_bias
+                    logits, bias = forward(x.narrow(0, rank * 4096, 4096))
+                    assert logits.shape == (4096, 128) and bias is None
+                    assert logits.dtype == torch.bfloat16
+                    from decode_routing import matched
+
+                    w, ids = matched(logits, 2)
+                    pending = logits, w, ids
+                    return logits, None
             if x.shape != (1, 2048):
                 return forward(x)
             require_empty()
@@ -156,7 +169,15 @@ def install(window=False):
 
     def routed(hidden_states, gating_output, topk, renormalize, indices_type=None):
         global pending
-        if gating_output.shape != (1, 128):
+        if pending is not None and pending[0].shape == (4096, 128):
+            if (
+                gating_output.shape != (4096, 128)
+                or hidden_states.shape != (8192, 2048)
+                or local_rank is None
+                or local_rank() not in (0, 1)
+            ):
+                raise RuntimeError("wrong sequence owner for local routing")
+        elif gating_output.shape != (1, 128):
             return original(
                 hidden_states, gating_output, topk, renormalize, indices_type
             )

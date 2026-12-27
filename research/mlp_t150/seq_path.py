@@ -128,7 +128,7 @@ def core(ec, es, routes, gp, dp, left, right, debug=False, late=False):
 def selected(codes, scales, ids, part, left, right, debug=False, late=False):
     assert part in (0, 1) and codes.shape == (8192, 2048)
     sl = slice(part * 4096, (part + 1) * 4096)
-    selected = ids.view(8192, 8)[sl]
+    selected = ids if ids.shape == (4096, 8) else ids.view(8192, 8)[sl]
     inv, routes, _, (gp, dp) = order.sort(selected, 256, 1, True, 1, True, False)
     ec, es = fanout.expand(codes[sl], scales[sl], inv, 1, 512, 1)
     return core(ec, es, routes, gp, dp, left, right, debug, late)
@@ -168,7 +168,12 @@ def combine(y, w, g, mode="seq48"):
     global ready
     assert y.shape == (32768, 2048) and y.dtype == torch.bfloat16
     rank = g.rank_in_group
-    h = w.view(8192, 8)[4096 * rank : 4096 * (rank + 1)]
+    h = (
+        w
+        if mode in tp_modes.ROUTE
+        else w.view(8192, 8)[4096 * rank : 4096 * (rank + 1)]
+    )
+    assert h.shape == (4096, 8)
     if mode in tp_modes.PUSH:
         global peer_slots
         import seq_push

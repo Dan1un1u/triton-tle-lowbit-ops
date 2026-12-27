@@ -112,7 +112,18 @@ def install():
     if CONFIG["split_router"]:
         import router_split
 
-        router_split.install(window=CONFIG.get("window", False))
+        if CONFIG.get("tp_codec", "").startswith("seq"):
+            import tp_modes
+
+            def route_rank():
+                return RANK if enabled() and active_codec() in tp_modes.ROUTE else None
+
+            router_split.install(
+                window=CONFIG.get("window", False),
+                local_rank=route_rank if CONFIG["tp_codec"] in tp_modes.ROUTE else None,
+            )
+        else:
+            router_split.install(window=CONFIG.get("window", False))
     if CONFIG.get("panel"):
         import mlp_panel
 
@@ -260,6 +271,11 @@ def entered(layer, codes, scales, ids, weights, x):
     global calls
     if N < 0 or codes.shape[0] != 8192:
         return
+    if CONFIG.get("tp_codec", "").startswith("seq"):
+        import tp_modes
+
+        n = 4096 if active_codec() in tp_modes.ROUTE else 8192
+        assert ids.shape == weights.shape == (n, 8)
     chunk, index = divmod(calls, 48)
     calls += 1
     if CONFIG.get("panel") and N == 2:
@@ -364,6 +380,10 @@ def finish():
     )
     if CONFIG.get("decode_packet"):
         rec["packet"] = tp_path.finish_packet()
+    if CONFIG["split_router"]:
+        import router_split
+
+        router_split.require_empty()
     if CONFIG.get("pair_tp"):
         rec["transport"] = active_codec()
     return rec

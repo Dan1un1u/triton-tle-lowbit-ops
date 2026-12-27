@@ -145,9 +145,19 @@ def pre(args, outputs, weights, seq, left, right, late=False):
     assert (
         len(audit.active) == 1 and len(audit.prefill) == seq and not audit.local_target
     )
-    routing = audit.compare_routes(audit.active.pop(), weights, ids, ixf)
-    old = frozen(args, weights)
+    logits = audit.active.pop()
+    assert logits.shape == (8192, 128)
     take = slice(rank * 4096, rank * 4096 + 4096)
+    if ids.shape == (4096, 8):
+        routing = audit.compare_routes(logits[take], weights, ids, ixf)
+        assert routing["frozen_ids"] == routing["frozen_weight_bytes"] == 0
+        weights, ids = ixf.moe_topk_softmax(logits.float(), 8, renormalize=False)
+        weights = weights / weights.sum(-1, keepdim=True)
+        args = layer, codes, scales, ids, route, dtype
+        routing.update(local_tokens=4096, full_projection_diff_bytes=0)
+    else:
+        routing = audit.compare_routes(logits, weights, ids, ixf)
+    old = frozen(args, weights)
     tf = torch.backends.cuda.matmul.allow_tf32
     try:
         torch.backends.cuda.matmul.allow_tf32 = False
