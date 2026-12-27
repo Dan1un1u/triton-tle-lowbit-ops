@@ -34,6 +34,7 @@ from held79 import analyze as held_scores
 from retrieval80 import study as template_analysis
 from risk81 import analyze as prompt_risk
 from isolate82 import analyze as bracket_check
+from single83 import archived as single_control
 from layerstat66 import analyze as layer_timing,inspect as check_layers
 
 
@@ -131,6 +132,13 @@ def base():
     assert fault["xid"]==prior["xid"] and fault["affected_kernel"] is None
     assert fault["current"]["fault_submissions"]==5 and fault["current"]["firmware_recovered"]
     assert [r["count"] for r in fault["raw"]]==[351,351,352] and not list(DATA.glob("rep64*.gz"))
+    third=load("fault83")
+    assert third["group"]=="rep76" and third["board"]==7 and third["xid"]==fault["xid"]
+    assert not third["trial_used"] and third["affected_kernel"] is None
+    assert third["current"]["firmware_recovered"] and third["exit_after_stop"]==137
+    assert third["current"]["registers"].get("0x204")==1
+    assert [(r["role"],r["count"]) for r in third["raw"]]==[("R51",745),("R44",746),("frozen",746)]
+    assert not list(DATA.glob("rep76*.gz"))
     rate=load("rate54")
     assert len(rate["cases"])==4 and rate["diagnostic"]
     for row in rate["cases"]:
@@ -371,15 +379,13 @@ def verify(available=False,resample=False):
         assert j["proof"]["n"]==384
         result=common_scan([DATA/file for file in j["proof"]["logs"]],DATA/"op56.json",DATA/"ir44.json")
         same(as_json(result),j,"joint scan")
-    for key in ("ret57","fresh57","query62","rep76"):
+    for key in ("ret57","fresh57","query62"):
         if ready(key):
             obj=load(key)
-            assert obj["proof"]["n"]==(768 if key in ("fresh57","rep76") else 192)
+            assert obj["proof"]["n"]==(768 if key=="fresh57" else 192)
             assert bool(obj["proof"].get("query62"))==(key=="query62")
-            assert bool(obj["proof"].get("budget_validation"))==(key=="rep76")
-            if key=="rep76":
-                assert all(k.startswith("rep76") for k in obj["proof"]["logs"])
-            op={"query62":"op56.json","rep76":"pbound51.json"}.get(key,"op57.json")
+            assert not obj["proof"].get("budget_validation")
+            op={"query62":"op56.json"}.get(key,"op57.json")
             result=retrieval_score([DATA/f for f in obj["proof"]["logs"]],DATA/op,DATA/"ir44.json")
             same(as_json(result),obj,key)
     for label,op in (("short73","op61"),("recheck73","op57")):
@@ -392,7 +398,9 @@ def verify(available=False,resample=False):
             assert (z["index"],z["layer"])==(212,16)
     if ready("stability75"):
         same(as_json(task_stability(DATA)),load("stability75"),"task stability")
-    for key in ("fresh57","ret57","rep76"):
+    if ready("single83"):
+        same(as_json(single_control(DATA)),load("single83"),"fresh R51 single process")
+    for key in ("fresh57","ret57","single83"):
         if ready("miss80-"+key):
             same(as_json(template_analysis(DATA,key)),load("miss80-"+key),"retrieval errors "+key)
     if ready("isolate82"):

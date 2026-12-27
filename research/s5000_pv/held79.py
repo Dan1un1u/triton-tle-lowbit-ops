@@ -1,7 +1,7 @@
 """Descriptive, paired R51 comparison on locked supplementary inputs.
 
-Count the 768 fresh prompts only once, from the experiment which has all
-three arms on the same board. No latency is combined across devices.
+Count the 768 fresh prompts only once, from the three complete arms on the same
+board. The R51 engine was launched separately. No latency is combined across devices.
 """
 import json
 from pathlib import Path
@@ -26,7 +26,7 @@ def paired(data):
     seen=set()
     source={}
     for sample,files in (("extended44",("xfrozen44","hold64-previous","hold64")),
-                         ("fresh",("rep76-frozen","rep76-previous","rep76"))):
+                         ("fresh",("fresh57-frozen","fresh57","single83"))):
         paths=[data/(f+".jsonl.gz") for f in files]
         if sample=="extended44":
             meta,arms=zip(*(validate(f,sample) for f in paths))
@@ -34,13 +34,14 @@ def paired(data):
             assert all(h["arm"]=="portable" for h in meta)
         else:
             meta,arms=zip(*(read(f) for f in paths))
-            for h,rows in zip(meta,arms,strict=True):
-                assert h["retrieval57"]=="fresh" and h["budget_validation"] and len(rows)==768
+            for i,(h,rows) in enumerate(zip(meta,arms,strict=True)):
+                assert h["retrieval57"]=="fresh" and len(rows)==768
+                assert h.get("retrieval_r51_only",False)==(i==2) and not h.get("budget_validation")
                 request(sample,rows)
         board,={m["gpu"] for m in meta}
         source[sample]=dict(board=board,files=[p.name for p in paths])
         for rows in zip(*arms,strict=True):
-            assert tuple(r["mode"] for r in rows)==("frozen","previous","candidate")
+            assert tuple(r["mode"] for r in rows)==("frozen","previous" if sample=="extended44" else "candidate","candidate")
             assert "budget_limit" in rows[-1]["worker"]["pv"]
             assert "budget_limit" not in rows[1]["worker"]["pv"]
             (sig,domain),={(r["input_hash"],r["domain"]) for r in rows}

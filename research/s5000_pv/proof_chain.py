@@ -62,7 +62,12 @@ def identities(h,rows,op):
         elif r["mode"]=="matched":
             assert pv["matched"] and not pv["used"] and pv["calibrations"]==0
         elif h.get("budget51") and r["mode"]=="candidate":
-            assert h["same_writer"] and a["previous"]==p
+            if h.get("retrieval_r51_only"):
+                assert "previous" not in a and not h.get("same_writer")
+                assert h.get("retrieval57")=="fresh" and h["retrieval_slot"]==0
+                assert pv["calibrations"]==45 and op["same_writer"]
+            else:
+                assert h["same_writer"] and a["previous"]==p
             assert pv["budget_limit"]==224 and "v_range16" not in pv
             assert pv["zero_center"]=={str(k):[0] for k in CHUNKS[1:]}
             sig=a["budget"]
@@ -106,7 +111,14 @@ def audit(opfile,logs,ir=None,scan=False):
              operation_sha256=sha(opfile),logs={path.name:sha(path) for path in logs})
     if hdr[0].get("budget51"):
         assert not scan
-        if hdr[0].get("budget_validation"):
+        if hdr[0].get("retrieval_r51_only"):
+            h,=hdr
+            assert not h.get("budget_validation") and not h.get("crossover")
+            assert not h.get("query62") and not h.get("same_writer") and not h.get("step_audit")
+            assert h["warmup"]==6 and h["first"]==0 and h["count"]==768
+            assert h["retrieval57"]=="fresh" and h["retrieval_slot"]==0
+            out["retrieval_r51_only"]=True
+        elif hdr[0].get("budget_validation"):
             assert all(h["budget_validation"] and h["same_writer"] and h["warmup"]==6 and h["first"]==0 for h in hdr)
             assert len(hdr)==(2 if hdr[0].get("extended44") else 3)
             out["budget_validation"]=True
@@ -141,7 +153,8 @@ def audit(opfile,logs,ir=None,scan=False):
     else:
         assert all(len(g)==len(groups[0]) for g in groups)
         if hdr[0].get("retrieval57"):
-            assert [h["retrieval_slot"] for h in hdr]==[0,1,2]
+            slots=[0] if out.get("retrieval_r51_only") else [0,1,2]
+            assert [h["retrieval_slot"] for h in hdr]==slots
             assert all(h["retrieval57"]==hdr[0]["retrieval57"] for h in hdr)
             out.update(diagnostic_only=True,retrieval57=hdr[0]["retrieval57"])
         if hdr[0].get("step_audit"):
@@ -164,7 +177,10 @@ def audit(opfile,logs,ir=None,scan=False):
             for i,(a,b) in enumerate(zip(*groups,strict=True)):
                 assert (a["pair_position"],b["pair_position"])==(i%2,1-i%2)
             out["orders"]={"AB":out["n"]//2,"BA":out["n"]//2}
-        if hdr[0].get("retrieval57"):
+        if out.get("retrieval_r51_only"):
+            assert out["modes"]==["candidate"] and out["n"]==768
+            assert all("pair_position" not in x for x in groups[0])
+        elif hdr[0].get("retrieval57"):
             if hdr[0].get("budget_validation"):
                 assert out["modes"]==["candidate","previous","frozen"] and out["n"]==768
                 assert hdr[0]["retrieval57"]=="fresh"

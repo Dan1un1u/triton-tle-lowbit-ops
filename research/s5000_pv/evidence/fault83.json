@@ -1,0 +1,51 @@
+{
+  "board": 7,
+  "driver": "3.3.5-server",
+  "group": "rep76",
+  "exit_after_stop": 137,
+  "xid": "1000005-gpu_mp_exception",
+  "trial_used": false,
+  "raw": [
+    {
+      "role": "R51",
+      "count": 745,
+      "last": 744,
+      "last_position": 0,
+      "sha256": "c2e54c3a7069cf12d2caedabbd38df8df7e637f36d79c3e7dec1ea02d8600b20"
+    },
+    {
+      "role": "R44",
+      "count": 746,
+      "last": 745,
+      "last_position": 0,
+      "sha256": "db100ccb8a5d7854d53dd0821d8eb2825c140257cf43285c900263237cb5b85b"
+    },
+    {
+      "role": "frozen",
+      "count": 746,
+      "last": 745,
+      "last_position": 1,
+      "sha256": "bfd2a8017acdb49e5880a4695d99d97a5c5e26d7c143e210a4c426bf14a3b1f5"
+    }
+  ],
+  "current": {
+    "time_utc": "2026-12-27T19:52:07+00:00",
+    "event": "0x5000",
+    "registers": {
+      "0x4": 38,
+      "0xc": 17,
+      "0x204": 1,
+      "0x0": 8
+    },
+    "status_204": [
+      {
+        "regbank": 0,
+        "mp": 6
+      }
+    ],
+    "fault_submissions": 4,
+    "firmware_recovered": true
+  },
+  "next_scheduled": "R51 after frozen on retrieval index 745",
+  "affected_kernel": null
+}

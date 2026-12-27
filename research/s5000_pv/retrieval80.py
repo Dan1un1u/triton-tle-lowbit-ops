@@ -15,7 +15,7 @@ from stage35 import stat
 DATA=Path(__file__).resolve().parent/"evidence"
 CATEGORIES=("exact","one_wrong","two_or_more_wrong","order_only","count_wrong")
 DESIGN={"fresh57":("","-matched","-frozen"),"ret57":("","-matched","-frozen"),
-        "rep76":("-previous","","-frozen")}
+        "single83":("fresh57","single83","fresh57-frozen")}
 
 
 def summary(r):
@@ -35,12 +35,15 @@ def summary(r):
 
 def study(data,run):
     name="recheck" if run=="ret57" else "fresh"
-    labels=("r44","budget" if run=="rep76" else "matched","frozen")
-    files=[data/(run+suffix+".jsonl.gz") for suffix in DESIGN[run]]
+    labels=("r44","budget" if run=="single83" else "matched","frozen")
+    files=[data/((s if run=="single83" else run+s)+".jsonl.gz") for s in DESIGN[run]]
     heads,groups=zip(*(read(p) for p in files))
     board,={h["gpu"] for h in heads}
     first=groups[0]
-    modes=("previous","candidate","frozen") if run=="rep76" else ("candidate","matched","frozen")
+    modes=("candidate","candidate","frozen") if run=="single83" else ("candidate","matched","frozen")
+    if run=="single83":
+        assert heads[1]["retrieval_r51_only"] and heads[1]["budget51"]
+        assert not heads[0].get("budget51") and not heads[2].get("budget51")
     for arm,mode in zip(groups,modes,strict=True):
         request(name,arm)
         assert all(r["mode"]==mode and r["input_hash"]==s["input_hash"] for r,s in zip(arm,first,strict=True))

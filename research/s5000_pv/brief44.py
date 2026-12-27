@@ -156,6 +156,14 @@ def by_domain():
     return rows
 
 
+def bracket():
+    z=load("isolate82")
+    names=(("before","首次 R30"),("candidate","R44"),("after","末次 R30"))
+    rows=[[name,*[ci(z["arms"][key],i,3) for i in range(3)]] for key,name in names]
+    rows.append(["R44 减前后两次 R30 均值",*[ci(z["diff_to_bracket"],i,3) for i in range(3)]])
+    return table(["单独启动","Prefill ms","Decode ms","整请求 ms"],rows,3)
+
+
 def alternatives():
     z=load("held79")
     labels={"hotpot":"HotpotQA","squad":"SQuAD","lookup":"检索"}
@@ -209,7 +217,7 @@ def document(rev):
     template=Template((ROOT/"brief44.html.in").read_text(encoding="utf8"))
     return template.substitute(toggles="\n ".join(choices),tiles=tiles(load("stage44-summary")),
               series=timing,stability=task_speeds(),scores=scores,checks=checks(),story=story,ops=speed_ops(),
-              alternatives=alternatives(),
+              alternatives=alternatives(),bracket=bracket(),
               rev=rev[:10] if len(rev)==40 else "分支链接",refs=refs)
 
 
@@ -219,5 +227,5 @@ if __name__=="__main__":
     p.add_argument("--rev",default="research/pv-quant-s5000")
     a=p.parse_args()
     text=document(a.rev)
-    assert text.count("<article ")==len(PAIRS)+4 and text.count("<table>")==len(PAIRS)+8 and "<script" not in text
+    assert text.count("<article ")==len(PAIRS)+4 and text.count("<table>")==len(PAIRS)+9 and "<script" not in text
     a.output.write_bytes(text.encode())

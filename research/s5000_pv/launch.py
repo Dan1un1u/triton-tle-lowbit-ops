@@ -80,6 +80,10 @@ def main():
         if "--joint-scan" in extra:
             assert "--layer-audit" in extra and "--prefix-budget" not in extra
             assert args.arm=="w8a8" and os.environ.get("S5000_WRITER_FROM")
+        elif "--retrieval-r51-only" in extra:
+            assert args.arm=="w8a8" and os.environ.get("S5000_WRITER_FROM")
+            assert not os.environ.get("S5000_PREVIOUS_FROM")
+            assert "--same-writer" not in extra and "--crossover" not in extra
         else:
             assert "--same-writer" in extra and os.path.samefile(prev,history)
             assert os.path.samefile(guard,fp)
