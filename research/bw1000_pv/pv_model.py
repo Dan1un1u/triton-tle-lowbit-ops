@@ -222,6 +222,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     add_evaluation(p)
     p.add_argument("--variant", type=int, required=True)
+    p.add_argument("--producer", choices=("prefill", "decode", "both"), help="Merge Norm/RoPE, Q and KV stores")
     p.add_argument("--dataflow", help="Audited fixed solo or natural profile, e.g. 1153/256/square")
     p.add_argument("--system-arms", nargs="+", help="Balanced fixed study, e.g. 1119/0 1153/0 1153/256")
     p.add_argument("--capture-experts", action="store_true", help="One untimed local MoE replay fixture")
@@ -253,6 +254,10 @@ def main():
         worker_cls="bw1000_decode_load_worker.Worker",
         worker_extension_cls="pv_worker.Audit",
     )
+    if args.producer:
+        assert args.dataflow and (args.solo or args.natural)
+        Path("producer-plan").write_text(args.producer)
+        options.update(worker_cls="qkv_live.Worker")
     engine = LLM(**options)
     report = install(engine, True, args.natural)
     report.update(arm="pv", options=options)
@@ -267,6 +272,21 @@ def main():
         report["expert_proof"] = provision()
         select(engine, args.dataflow, report["expert_proof"])
         assert rpc(engine, "select_pv", True)
+        if args.producer:
+            import hashlib
+            from pv_common import natural_request
+            assert rpc(engine, "verify_producer", True)
+            if args.natural:
+                row, _ = natural_request(engine, sampler(True), inputs()[0])
+            else:
+                row = sample_request(engine, inputs()[0], sampler(), -3)
+            assert row["audit"]["graph_replays"] == 127
+            hit_proof(row["audit"], args.dataflow, report["expert_proof"])
+            evidence = rpc(engine, "verify_producer", False)
+            publish(Path("joint.json"), evidence)
+            report["producer_check"] = dict(sha256=hashlib.sha256(Path("joint.json").read_bytes()).hexdigest(),
+                                            **row["audit"]["producer"])
+            print("producer proof", report["producer_check"], flush=True)
         measure(engine, report, args)
         for item in report["warmup"] + report["samples"]:
             hit_proof(item["audit"], args.dataflow, report["expert_proof"])

@@ -294,7 +294,17 @@ class Audit(NaturalAudit, BaseAudit):
         ]
         return self.set_profiling_wrappers(True)
 
+    def verify_producer(self, start):
+        item = self._joint_producer
+        if start:
+            assert not item.check and not item.values
+            item.check = True
+            return True
+        return item.check_result()
+
     def begin_native_request(self):
+        if hasattr(self, "_joint_producer"):
+            self._joint_producer.hits = 0
         self._pv.reset()
         if hasattr(self, "_next_experts"):
             self._next_experts.begin()
@@ -305,6 +315,8 @@ class Audit(NaturalAudit, BaseAudit):
     def finish_native_request(self):
         result = super().finish_native_request()
         result["pv"] = self._pv.finish()
+        if hasattr(self, "_joint_producer"):
+            result["producer"] = self._joint_producer.finish()
         if hasattr(self, "_next_experts"):
             result["expert_next"] = self._next_experts.finish()
         if hasattr(self, "_pv_mixer"):
