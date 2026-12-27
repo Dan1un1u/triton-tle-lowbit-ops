@@ -18,6 +18,41 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_separate_natural_trials_require_matching_controls_and_inputs(self):
+        from score_contrast import align
+
+        a, b = [json.loads((EVIDENCE / f"natural-{v}-pairs.json").read_bytes()) for v in (1119, 1099)]
+        rows, policies = align(a, b)
+        self.assertEqual(len(rows), 384)
+        self.assertNotEqual(policies[0], policies[1])
+        for row, x, y in zip(rows, a["rows"], b["rows"], strict=True):
+            self.assertEqual(row["values"]["pv"], x["values"]["pv"])
+            self.assertEqual(row["values"]["frozen"], y["values"]["pv"])
+        for broken in ("input", "control", "score", "sampling"):
+            trial = copy.deepcopy(b)
+            if broken == "input":
+                trial["rows"][33]["meta"]["input_hash"] = "0" * 64
+            elif broken == "control":
+                trial["rows"][282]["values"]["native"]["output_hash"] = "0" * 64
+            elif broken == "score":
+                q = trial["rows"][122]["values"]["bf16"]
+                q["correct"] = not q["correct"]
+            else:
+                trial["receipts"][-1]["sampling"]["temperature"] = 0.1
+            with self.subTest(broken=broken), self.assertRaises(AssertionError):
+                align(a, trial)
+
+    def test_output_contrast_never_exports_unmatched_timing(self):
+        from score_contrast import analyze
+
+        a, b = [json.loads((EVIDENCE / f"natural-{v}-pairs.json").read_bytes()) for v in (1119, 1099)]
+        values = dict(identical_full_128=109, quality=dict(all={"won": 10}), speed={"wall_s": 99})
+        with patch("score_contrast.stage.analyze", return_value={"paired": {"pv_vs_frozen": values}}):
+            out = analyze(a, b)
+        self.assertNotIn("speed", out)
+        self.assertEqual(out["identical_full_128"], 109)
+        self.assertEqual(out["quality"], values["quality"])
+
     def test_regression_positions_are_exactly_the_observed_1099_tail_risks(self):
         from pressure import POSITIONS, SITES
 

@@ -362,7 +362,21 @@ def exponent_control():
     )
 
 
+def matched_scores():
+    """Scores across separate models. Do not use this to compare timings."""
+    import score_contrast
+
+    current = get("natural-1119-pairs")
+    answer = {}
+    for v in (1099,):
+        s = score_contrast.analyze(current, get(f"natural-{v}-pairs"))
+        cross(s, get(f"scores-1119-vs-{v}"))
+        answer[v] = {"same_128": s["identical_full_128"], **s["quality"]["all"]}
+    return answer
+
+
 CHECKS = {
+    "matched_scores": matched_scores,
     "exponent_control": exponent_control,
     "recall1119": recall1119,
     "trajectory1099": trajectory1099,
