@@ -151,9 +151,13 @@ def measure(engine,args,rpc,report,prompt,ask,natural):
         assert ref["panel"]==panel and excluded<=set(ref["keys"])
         engine._p800_natural_sampling=True
         assert rpc(engine,"set_p800_natural_sampling",True)==[0]
+        # The first stock request checks all 192 down prefixes exactly once.
+        # Preserve the production auditor's transition for the next request.
+        report["warmup"]=[]
         for j in range(-4,0):
             sample=ask(prompt,j)
             assert sample["audit"]["natural_sampling"] and len(sample.pop("natural_token_ids"))==128
+            report["warmup"].append({"wall_s":sample["wall_s"]})
             doc["timings"].append(sample["wall_s"])
     else:
         assert args.repeats in (1,4,8,12,16,24,32)

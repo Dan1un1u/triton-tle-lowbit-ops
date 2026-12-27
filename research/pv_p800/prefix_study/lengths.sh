@@ -92,7 +92,12 @@ sed -e 's#^here=.*#here=$PV_BENCH#' \
     -e "s#/probe/official/model_timeline_official.py#/probe/$label/model_timeline_official.py#" \
     -e "s#/probe/model_timeline.py#/probe/$label/model_timeline.py#" \
     "$PV_BENCH/run_arm.sh" > "$trial/$label/run.sh"
-if [[ -n ${PV_CONSUMER_PLAN:-} ]]; then
+if [[ -n ${PV_SAME_PAGES:-} ]]; then
+    [[ $arm == portable && $size == 384 && $rounds == 1 && $lead_check == no && $curve_check == no && $width_check == no ]]
+    [[ -z ${PV_CONSUMER_PLAN:-} && -z ${PV_CONSUMER_COMPLEMENT:-} ]]
+    python3 -B "$src/../consumer_study/same_pages.py" "$trial" "$label" "$PV_SAME_PAGES"
+    bash "$trial/$label/run.sh" "$trial" "$arm" "$label" "$rounds" prefix
+elif [[ -n ${PV_CONSUMER_PLAN:-} ]]; then
     [[ $arm == portable && $lead_check == no && $curve_check == no && $width_check == no ]]
     if [[ $size == 384 ]]; then
         : "${PV_CONSUMER_COMPLEMENT:?need paired 96-case crossover before complement}"

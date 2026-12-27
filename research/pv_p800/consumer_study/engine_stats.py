@@ -150,6 +150,7 @@ def summary(d,natural,fixed=None):
 def document(data):
     out=["# 同一进程内只更换整数区域","",
          "单张 P800，Qwen3-30B-A3B-Instruct-2507。每条请求输入 32,768，四个 8,192 分块，生成 128 个 token，Decode 图重放 127 次。四组共用权重、排程、图和矩阵接口，均为 INT8 QK。每轮在同一进程内轮换四组。只更换 48 × 4 的区间表，浮点 PV 组也执行同样的表读取。","",
+         "共同历史与严格择快两组只用来测量绑定约束和选区收益。三类留出材料中的逐层偏差需另外对照[完整输出复核](HELD.md)。任一层达到 1% 的组合仅保留为对照，不进入默认路径。","",
          "每次请求前准备指向表的引用，完成后检查设备表内容摘要、两段各 96 次长历史发射和 96 次区间表读取。切换和收据校验均在请求计时外。未在评测请求上拟合区间。",""]
     for phase,x in data.items():
         nat=phase=="natural"
@@ -170,8 +171,8 @@ def document(data):
                 p,d,w=row["net_ms"]
                 a,b=row["ci_ms"]
                 out.append(f"| {LABELS[ref]} | {LABELS[tag]} | {p:+.2f} | {d:+.2f} | {w:+.2f} | [{a:+.2f}, {b:+.2f}] | {row['fraction']:+.3%} | {row['wins']}/{x['n']} |")
-        out+=[f"","两条 1% 内部判断线分别为 "+ "、".join(
-            f"{LABELS[k]}的 {v['mean_ms'][2]*.01:.2f} ms" for k,v in list(x["stats"].items())[:2])+"。"]
+        out+=["","两条 1% 内部判断线分别为"+"、".join(
+            f"{LABELS[k]} 的 {v['mean_ms'][2]*.01:.2f} ms" for k,v in list(x["stats"].items())[:2])+"。"]
         if nat:
             out+=["",f"同一批题，原生 W8A8 已有自然输出命中 {x['w8']['hits']}/{x['n']}，三任务等权 {x['w8']['macro']:.2%}。现行表本次与 384 题档案逐题输出摘要相同的有 {x['repeat']}/{x['n']} 条。96 题是 384 题的子集，只用来观察候选是否有明显问题，不能证明等效。"]
         out+=[""]

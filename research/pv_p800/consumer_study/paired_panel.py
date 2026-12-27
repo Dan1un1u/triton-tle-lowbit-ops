@@ -47,6 +47,26 @@ def paired(a,b,n=10000):
                 ci_fraction=np.quantile(t[:,0]/t[:,1],[.025,.975]).tolist())
 
 
+def devices(rows):
+    """Secondary checks. Never subset the headline estimate by outcome."""
+    assert len(rows)>0
+    obs=np.asarray([[[*v["events_ms"],*(1000*v[k] for k in COLUMNS)] for v in t] for t in rows])
+    assert obs.shape==(len(rows),2,8) and np.isfinite(obs).all()
+    a=obs[:,0]-obs[:,1]
+    matched=np.array([x["output_hash"]==y["output_hash"] for x,y in rows])
+    unchanged=np.array([x["repairs"]==y["repairs"] for x,y in rows])
+    assert all(x["repairs"][:2]==y["repairs"][:2] for x,y in rows)
+    groups={}
+    for key,mask in (("total",np.ones(len(a),bool)),("match",matched),("change",~matched),
+                     ("stable",unchanged),("unstable",~unchanged)):
+        if not mask.any():
+            continue
+        selected=a[mask]
+        groups[key]=dict(n=len(selected),mean_ms=selected.mean(0).tolist(),
+                         p_ms=np.quantile(selected[:,-1],[.05,.50,.95]).tolist())
+    return groups
+
+
 def combine(first,last,fixed=None):
     qa=read(E/"prefix_qa.json")
     plans=read_plans(C/"common_plans.json")
@@ -89,7 +109,7 @@ def combine(first,last,fixed=None):
                            mean=savings.mean(0).tolist(),median=np.median(savings,axis=0).tolist(),
                            hits=int((savings[:,2]>0).sum()),fraction=float(savings[:,2].sum()/x[:,2].sum()),
                            requirement=float(.01*x[:,2].mean())))
-    results.update(speed=phases,**paired(refs,candidates))
+    results.update(speed=phases,**paired(refs,candidates),devices=devices(rows))
     return results
 
 
@@ -108,6 +128,19 @@ def table(v):
     x=v["speed"][-1]
     t+=["",f"按两批各自四题一组进行 10,000 次配对重抽。整请求均值差的 95% 区间为 [{a:+.2f}, {b:+.2f}] ms，比例区间 [{l:+.3%}, {r:+.3%}]。"
         f"混合版本用时更短的有 {x['hits']}/384 题。每题差值的中位数 {x['median'][2]:+.2f} ms。所有请求均保留，未按延迟删除长尾。","",
+        "## 节省出现在哪个阶段","",
+        "对每题先用浮点 PV 的设备事件间隔减去混合 PV 的事件间隔，再取平均。头两块没有开启整数 PV。"
+        "输出相同按完整 128 个 token 的摘要判断，回退计数按四个块的层数向量比较。下面各小组交叉，未用于剔除任何请求。","",
+        "| 样本 | 条数 | 8K | 16K | 24K | 32K | Decode | 整请求墙钟 |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    for key,label in (("total","所有配对"),("match","输出相同"),("change","输出不同"),
+                      ("stable","回退计数相同"),("unstable","回退计数不同")):
+        if key in v["devices"]:
+            sub=v["devices"][key]
+            time=sub["mean_ms"]
+            t.append(f"| {label} | {sub['n']} | "+" | ".join(f"{m:+.3f}" for m in time[:5]+time[-1:])+" |")
+    t+=["","时间单位为毫秒。设备事件覆盖整个 Prefill 块的模型执行和相邻调度间隔，不能当作独立的 Attention 耗时。"
+        "阶段事件和整请求墙钟分别计量。按输出或回退分组是事后观察，不能当成干预实验。","",
         "## 任务表现","",
         "| 配置 | Hotpot | SQuAD | 检索 | 总命中 | 三项等权 |",
         "|---|---:|---:|---:|---:|---:|"]

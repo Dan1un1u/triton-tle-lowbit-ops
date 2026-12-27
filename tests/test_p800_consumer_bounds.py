@@ -281,6 +281,56 @@ class ConsumerSets(unittest.TestCase):
         with self.assertRaises(AssertionError):
             timeline.pack(rows)
 
+    def test_counterbalanced_equal_page_sequence(self):
+        from same_pages import steps,patch
+        from page_score import schedule
+        from copy import deepcopy
+        compile(patch((C/"common_engine.py").read_text(encoding="utf8")),"private_probe","exec")
+        keys=[f"{j+1:064x}" for j in range(4)]
+        mock=dict(done=True,rounds=1,forced=False,layout_audit=True,rows=[],aa=[],
+                  warmups=[{"pages":k} for k in keys],timings=[1]*4,order=[])
+        for n in range(96):
+            groups=[[] for i in range(4)]
+            mock["order"].append(list(steps(n)))
+            for i,name in steps(n):
+                groups[i].append(dict(name=name,index=4*n+i,pages=keys[i],input=f"x{4*n+i}"))
+            for g in groups:
+                mock["rows"].append(g[:2])
+                if n<4:
+                    mock["aa"].append(g[2:])
+        schedule(mock)
+        for field in ("pages","input","name","index"):
+            c=deepcopy(mock)
+            c["rows"][113][1][field]="mismatch"
+            with self.assertRaises(AssertionError):
+                schedule(c)
+        mock["aa"][0][1]["pages"]=keys[2]
+        with self.assertRaises(AssertionError):
+            schedule(mock)
+
+    def test_observer_restores_untouched_metadata_builder(self):
+        import same_pages
+        from types import SimpleNamespace
+        class Device:
+            def __getitem__(self,key):
+                self.pages=list(range(key[1].stop))
+                return self
+            def cpu(self):
+                return self
+            def tolist(self):
+                return self.pages
+        def orig(n):
+            return SimpleNamespace(num_prefill_tokens=8192 if n<257 else 0,
+                                   max_kv_len=128*n,block_tables=Device())
+        builder=SimpleNamespace(build=orig)
+        group=SimpleNamespace(get_metadata_builder=lambda slot:builder)
+        w=SimpleNamespace(model_runner=SimpleNamespace(attn_groups=[[group]]))
+        same_pages.begin(w)
+        for n in (64,128,192,256,257,257):
+            self.assertEqual(builder.build(n).max_kv_len,128*n)
+        self.assertEqual(len(same_pages.end(w)),64)
+        self.assertIs(builder.build,orig)
+
     def test_baseline_has_identical_schedule(self):
         from replay_case import PLANS
         a,b=(PLANS[k] for k in ("prefix-live-local","prefix-live-local0"))

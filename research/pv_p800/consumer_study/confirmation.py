@@ -105,6 +105,9 @@ def inspect(choices,packet,*,fixed=None):
 
 
 def cleared(summary):
+    """Admit to research crossover only. Require a separate held-out audit
+    for any production use. The controls are never installed as defaults.
+    """
     rules=read(E/"consumer_pick.json")["tables"]
     for k in ARMS[1:]:
         row=summary["choices"][k]
