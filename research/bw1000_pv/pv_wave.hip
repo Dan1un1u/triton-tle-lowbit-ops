@@ -721,7 +721,7 @@ __device__ __forceinline__ void consume(
     constexpr int stream_p=(PV_FAMILY==191 || PV_FAMILY==195) && lanes_mode>4 ? lanes_mode-4 : 0;
     constexpr int carry=stream_p?4:lanes_mode;
     static_assert(!carry || (!Edge && X==2 && T==128 &&
-                   ((masked_gain==2 && !fp) || ((PV_FAMILY==189 || PV_FAMILY==194) && exponent_probe==4))));
+                   ((masked_gain==2 && !fp) || ((PV_FAMILY==189 || PV_FAMILY==194 || (PV_FAMILY==195 && !stream_p)) && exponent_probe==4))));
     constexpr int reduce=carry ? ((carry&1)?2:1) : ((Tune>>16)&3);
     if constexpr(carry>=3) {
         #pragma unroll
