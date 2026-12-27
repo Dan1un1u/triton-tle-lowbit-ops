@@ -24,7 +24,12 @@ from vendor_ab import (quantize_prefill_qkv,flash_attn_varlen_func,diff,
                        reshape_and_cache_flash,get_scheduler_metadata)
 
 
-def op(layer,ctx,pv,fp,old,proof,n):
+def op(layer,ctx,pv,fp,old,proof,n,legacy):
+    if legacy:
+        encode=quantize_prefill_qkv
+    else:
+        from post_writer68 import quantize_post
+        encode=quantize_post
     src=read(ctx,layer)
     q,k,v,table,lens,off,_,scale=src
     dev=q.codes.device
@@ -68,6 +73,20 @@ def op(layer,ctx,pv,fp,old,proof,n):
                     softmax_scale=scale,causal=True,scheduler_metadata=sched,num_splits=0)
             return y
         return run
+    if not legacy:
+        # Same input codes and scales as the fused model writer. The test
+        # record comes from the actual vLLM path via prepare(), above.
+        touched=ids[-128:]
+        c0=[a.index_select(0,touched) for t in (k,v) for a in (t.codes,t.scales)]
+        for t in (k,v):
+            t.codes.index_fill_(0,touched,-128)
+            t.scales.index_fill_(0,touched,-1.)
+        encoded=encode(q0,k0,v0,slots,k,v,rows=32,warps=8,head_major_v=True)
+        assert encoded is not None
+        assert torch.equal(encoded.codes,q.codes) and torch.equal(encoded.scales,q.scales),(layer,ctx,"query")
+        c1=[a.index_select(0,touched) for t in (k,v) for a in (t.codes,t.scales)]
+        assert all(torch.equal(a,b) for a,b in zip(c0,c1)),(layer,ctx,"cache")
+        del c0,c1,encoded
     def research(name):
         y=torch.empty_like(q0)
         if name=="matched":
@@ -86,7 +105,7 @@ def op(layer,ctx,pv,fp,old,proof,n):
             else:
                 assert torch.equal(old[name],ws.meta), (layer,ctx,name)
         def run():
-            ws.q=quantize_prefill_qkv(q0,k0,v0,slots,k,v,rows=32,warps=8,head_major_v=True)
+            ws.q=encode(q0,k0,v0,slots,k,v,rows=32,warps=8,head_major_v=True)
             assert ws.q is not None
             if name=="matched" or ctx==16384 or name=="r44_cold":
                 return ws.run(y)
@@ -136,16 +155,19 @@ if __name__=="__main__":
     p.add_argument("fp",type=Path)
     p.add_argument("out",type=Path)
     p.add_argument("--repeats",type=int,default=60)
+    p.add_argument("--legacy",action="store_true",help="Audit the archived tl.div_rn code path")
     args=p.parse_args()
     assert __debug__ and args.repeats>=30 and args.repeats%60==0
     assert not args.out.exists()
     proof=dict(pv=seal.verify(args.pv),fp16=fp_seal.verify(args.fp))
     z=dict(board=os.environ["PV_GPU"],trials=args.repeats,warmup=6,
            proof=proof,calibrator=hashlib.sha256(Path("prefix51.py").read_bytes()).hexdigest(),cases=[])
+    if not args.legacy:
+        z["post_encoder"]=hashlib.sha256(Path("post_writer68.py").read_bytes()).hexdigest()
     for layer in range(48):
         previous={}
         for ctx in (8192,16384,24576,32768):
-            z["cases"].append(op(layer,ctx,args.pv,args.fp,previous,proof,args.repeats))
+            z["cases"].append(op(layer,ctx,args.pv,args.fp,previous,proof,args.repeats,args.legacy))
             torch.musa.synchronize()
             gc.collect()
         args.out.write_text(json.dumps(z,allow_nan=False))

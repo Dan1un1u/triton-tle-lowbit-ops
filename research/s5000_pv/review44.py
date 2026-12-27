@@ -249,15 +249,54 @@ def verify(available=False,resample=False):
         for row in full["cases"]:
             if row["kind"]=="pv":
                 assert row["output_sha256"]==expected[row["layer"],row["context"]]
-    if ready("layerstat66"):
-        trial=load("layers66")
+    if ready("round68"):
+        probe=load("round68")
+        post=load("post67")
+        assert probe["source"]==sha(HERE/"post_writer68.py")
+        assert probe["refined"]["codes_difference"]==probe["refined"]["div_difference"]==0
+        assert probe["legacy"]["codes_difference"]==32 and probe["legacy"]["div_difference"]==81198
+        assert len(probe["cases"])==len(post["cases"])==192
+        assert set(probe["cases"])=={case["key"] for case in post["cases"]}
+        for case in post["cases"]:
+            for t,h in zip("qkv",(32,4,4)):
+                d=probe["cases"][case["key"]][t]
+                audit=case["input_delta"][t]
+                assert d["n"]==audit["elements"]==h*8192*128
+                assert d["legacy"]==audit["changed"] and audit["peak"]<=1
+                assert d["native"]==d["native_scale"]==d["refined"]==d["refined_vs_native"]==0
+                assert case["input_delta"][t+"_scale"]["changed"]==0
+        if ready("div69") and ready("div69-image"):
+            base_probe=load("div69")
+            for item in (base_probe,load("div69-image")):
+                assert item["gpu"]==probe["gpu"] and item["n"]==probe["n"]==278656
+                assert item["source"]==sha(HERE/"round69.py")
+                assert all(item[k]==base_probe[k] for k in ("values","scales","reference"))
+                assert item["ir"]["ttir"]["precise_divf"]==1 and item["ir"]["llir"]["fdiv "]>0
+                assert item["triton"]==("3.2.0" if item["image"] else "3.6.0")
+                for arm in ("tl_div_rn","torch_musa"):
+                    assert item["results"][arm]==base_probe["results"]["mcc_plain"]
+            plain=base_probe["results"]["mcc_plain"]
+            assert plain["max_ulp"]==2 and plain["codes_difference"]==probe["legacy"]["codes_difference"]
+            assert plain["div_difference"]==probe["legacy"]["div_difference"]
+            assert base_probe["results"]["mcc_rn"]["digest"]==base_probe["reference"]
+    for stage in ("68","66"):
+        if not ready("layerstat"+stage):
+            continue
+        trial=load("layers"+stage)
         assert trial["board"]==load("op56")["gpu"]
+        files=["layers"+stage,"alltest44","alltest64","post67"]
+        if stage=="66":
+            files.append("cpu67")
+        summary=load("layerstat"+stage)
+        assert summary["matches_production"]==(stage=="68")
+        assert load("post67")["writer"]==load("proof-stage44")["identity"]["writer"]
         if resample:
-            result=layer_timing(*(DATA/(key+".json") for key in ("layers66","alltest44","alltest64")))
-            same(as_json(result),load("layerstat66"),"48-layer replay")
+            result=layer_timing(*(DATA/(key+".json") for key in files))
+            same(as_json(result),summary,"48-layer replay "+stage)
         else:
-            check_layers(trial,load("alltest44"),load("alltest64"))
-            assert sha(DATA/"layers66.json")==load("layerstat66")["raw"]
+            checked=[load(k) for k in files]
+            check_layers(*checked, *([] if stage=="66" else [None]))
+            assert sha(DATA/("layers"+stage+".json"))==summary["raw"]
     if ready("counters63"):
         same(pm_comparison(DATA),load("counters63"),"MPC FP8 schedules")
     if ready("moments60"):

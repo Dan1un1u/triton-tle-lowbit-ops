@@ -148,13 +148,37 @@ case "${1:-help}" in
     op-double) measure op-double "$double" --same-writer ;;
     op-trace) h="$double"; measure op-trace "$old" ;;
     routes) single vendor_routes.py "/work/kernels/$h" /work/routes.json --reuse --repeats 85 ;;
-    routes-all)
+    routes-all|routes-all-old|rounding|division|division-image)
         export PV_FIXTURES=${PV_ALL_FIXTURES:-$report-capture-all/projected}
-        single layers66.py "/work/kernels/$h" "/work/kernels/$g" /work/layers66.json
+        case "$1" in
+            routes-all) single layers66.py "/work/kernels/$h" "/work/kernels/$g" /work/layers68.json ;;
+            routes-all-old) single layers66.py "/work/kernels/$h" "/work/kernels/$g" /work/layers66.json --legacy ;;
+            rounding) single round68.py /work/round68.json --folder /work/post67 ;;
+            division) single round69.py /work/round69.json ;;
+            division-image) single round69.py /work/round69-image.json --image ;;
+        esac
         ;;
-    routes-all-check)
-        python3 -B "$p/layerstat66.py" "$w/layers66.json" "$w/suite-all/reference-suite.json" \
-            "$w/suite-budget/reference-suite.json" "$w/layerstat66.json"
+    boundary-all|boundary-cpu|boundary-stripe|boundary-merge)
+        export PV_FIXTURES=${PV_ALL_FIXTURES:-$report-capture-all/projected}
+        case "$1" in
+            boundary-all)
+                single post67.py /work/post67 "/work/kernels/$h" "/work/kernels/$g" "/work/writer/$writer"
+                ;;
+            boundary-cpu) cpu cpu67.py /work/post67 ;;
+            boundary-stripe) cpu cpu67.py /work/post67 --stripe "$2" ;;
+            boundary-merge) python3 -B "$p/cpu67.py" "$w/post67" --merge ;;
+        esac
+        ;;
+    routes-all-check|routes-all-old-check)
+        stage=68
+        opts=()
+        if [[ "$1" == routes-all-old-check ]]; then
+            stage=66
+            opts=(--cpu "$w/post67/post-reference.json")
+        fi
+        python3 -B "$p/layerstat66.py" "$w/layers$stage.json" "$w/suite-all/reference-suite.json" \
+            "$w/suite-budget/reference-suite.json" "$w/post67/capture.json" \
+            "$w/layerstat$stage.json" "${opts[@]}"
         ;;
     reference)
         cpu reference.py /work/op-out "$h" --qkv --projected
