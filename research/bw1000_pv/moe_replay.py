@@ -113,8 +113,23 @@ def one(path, args):
     panels = {}
     proof = {}
     packed = {}
+    import down_stream as ds
+    down_weight = {}
+    down_views = {}
     for v in args.variants:
         arm = v.removesuffix("_mix")
+        if arm in ds.DOWN_PANELS:
+            down_layout = ds.spec(arm)
+            if down_layout not in down_weight:
+                down_weight[down_layout] = ds.weight(d["dw"],down_layout)
+                assert torch.equal(ds.weight(down_weight[down_layout],down_layout,True),d["dw"])
+            down_views[v] = down_weight[down_layout]
+            if arm not in kernels:
+                y,k = direct(d["mid"],down_views[v],d["scale"],d["dws"],d["counts"],arm)
+                assert torch.equal(y,d["down"])
+                kernels[arm]=binary_id(k)
+                proof[arm]=compiled_instructions(k)
+            arm = "p16n"
         if arm in gate_panel.PANELS:
             layout, reorder = gate_panel.PANELS[arm]
             layout_id = gate_panel.LAYOUTS.get(arm,(1536,64))
@@ -165,7 +180,8 @@ def one(path, args):
         record["short_tiles"] = short
     for mix in (False, True):
         variants = args.variants if mix else [k for k in args.variants if MODES[k][1] == 0]
-        funcs = {name: functools.partial(chain, **{**payload, "w":panels.get(name,d["w"])},
+        funcs = {name: functools.partial(chain, **{**payload, "w":panels.get(name,d["w"]),
+                                                  "dw":down_views.get(name,d["dw"])},
                                          name=name, mix=mix) for name in variants}
         timing, outs = paired(funcs, burst=args.burst, rounds=args.rounds)
         checks = compare(d, ref, outs, mix)

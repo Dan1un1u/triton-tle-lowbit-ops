@@ -7,7 +7,7 @@ import triton.language as tl
 from backends.hygon_bw1000 import graph_routing as routing
 from backends.hygon_bw1000 import prefill_moe as expert
 from moe_stream import STREAMS, gate
-from down_stream import DOWN, direct
+from down_stream import DOWN, direct, DOWN_PANELS
 import gate_panel
 
 
@@ -42,6 +42,8 @@ MODES = {
     "control": (False, 0),
     **dict.fromkeys(STREAMS, (False, 0)),
     **dict.fromkeys(DOWN, (False, 0)),
+    **dict.fromkeys(DOWN_PANELS,(False,0)),
+    **{f"{t}_mix": (False, 256) for t in DOWN_PANELS},
     "square_mix": (False, 256),
     **dict.fromkeys(gate_panel.PANELS, (False, 0)),
     **{f"{t}_mix": (False, 256) for t in gate_panel.PANELS},
@@ -63,9 +65,11 @@ def chain(x, w, xs, ws, counts, order, dw, dws, weights, factor, name, *, mix=Tr
     if not scatter and mix:
         inverse = torch.empty((65536,), device=x.device, dtype=torch.int32)
         routing._invert_routes[(128,)](order, inverse, 65536, 512, num_warps=4)
-    if name.removesuffix("_mix") in gate_panel.PANELS:
+    arm = name.removesuffix("_mix")
+    gate_name = "p16n" if arm in DOWN_PANELS else arm
+    if gate_name in gate_panel.PANELS:
         mid, scale, _, _ = gate_panel.apply(
-            x,w,xs,ws,counts,order,name.removesuffix("_mix"))
+            x,w,xs,ws,counts,order,gate_name)
     elif name.removesuffix("_mix") in STREAMS:
         mid, scale, _ = gate(x, w, xs, ws, counts, order, name.removesuffix("_mix"))
     elif name in ("row32", "row64"):
@@ -76,8 +80,8 @@ def chain(x, w, xs, ws, counts, order, dw, dws, weights, factor, name, *, mix=Tr
             x, w, xs, ws, counts, tile_m=64, tile_n=128, tile_k=64, warps=4, stages=1,
             route_order=order, paired_weight=True, paired_dot=True,
         )
-    if name in DOWN:
-        down, _ = direct(mid, dw, scale, dws, counts, name)
+    if name in DOWN or arm in DOWN_PANELS:
+        down, _ = direct(mid, dw, scale, dws, counts, arm)
     else:
         down = expert.indexed_down(
             mid, dw, scale, dws, counts, tile_m=128, tile_n=128, tile_k=128, warps=8, stages=2,
