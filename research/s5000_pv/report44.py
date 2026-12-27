@@ -321,7 +321,24 @@ def witness_rows():
         notes.append(f"{title}与原记录对照，冻结输出的平方范数在 {event['different_norms']} / 192 个层块有差值，"
                      f"{msg}。第 212 题的 128 个输出 token 序列{tokens}。")
         if not event["short"]:
-            notes.append(f"4 号卡的 336 题中，{event['paired_sequences']} 题生成序列与原记录逐位一致。")
+            d=event["scan_comparison"]
+            seen=d["first_norm_difference"]["8192"]
+            count=d["n"]-d["equal_norms"]
+            notes.append(f"4 号卡的 {d['n']} 题中，{event['paired_sequences']} 题生成序列与原记录逐位一致。"
+                         f"{d['equal_norms']} 题的 192 个冻结输出平方范数全相同，其中 {d['equal_norms_and_errors']} 题的误差平方和也全部相同，"
+                         f"{d['equal_norms_and_tokens']} 题输出序列相同。其余 {count} 题中，{sum(seen.values())} 题在 8K 首次出现范数差异，"
+                         f"这部分有 {seen['different_tokens']} 题的输出序列不同。首个 8K 块的 PV 全部用浮点。")
+    runs=[load(k+"-cpu")["observed"] for k in ("short73","recheck73")]
+    inputs=0
+    pages=0
+    outputs=0
+    for ctx in ("16384","24576","32768"):
+        a,b=[r[ctx] for r in runs]
+        inputs+=int(all(a["inputs"][k]==b["inputs"][k] for k in ("q","k","v","q_scale","k_scale","v_scale")))
+        pages+=int(a["inputs"]["page_ids"]!=b["inputs"]["page_ids"])
+        outputs+=int(a["outputs"]==b["outputs"])
+    notes.append(f"两次新采集相互比较，{inputs}/3 个长块的逻辑 Q、K、V 码值和尺度摘要相同，"
+                 f"{pages}/3 个长块页号不同，{outputs}/3 个长块中冻结、匹配浮点、R44 的输出摘要各自跨次一致。")
     return [table(["复核","总 KV，K","初次 R44 对冻结","本次 R44 对冻结","本次匹配浮点对冻结",
                    "本次 R44 对匹配浮点","R44 对自身参考","匹配浮点对自身参考"],rows),
             " ".join(notes)]

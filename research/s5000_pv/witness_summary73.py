@@ -9,6 +9,31 @@ from proof_chain import audit,sha
 from layer_audit import records
 
 
+def compare_scans(before,after):
+    # These are comparisons of reductions, not proofs of equal hidden states.
+    first={str(n):{"same_tokens":0,"different_tokens":0} for n in (8192,16384,24576,32768)}
+    count=equal=when_norm_equal=when_norm_equal_and_tokens=0
+    for x,y in zip(before,after,strict=True):
+        assert (x["index"],x["domain"],x["input_hash"])==(y["index"],y["domain"],y["input_hash"])
+        def blocks(r):
+            z={(p["context"],p["layer"]):p for p in records([r])}
+            assert len(z)==192
+            return z
+        initial,current=blocks(x),blocks(y)
+        assert initial.keys()==current.keys()
+        delta=next((k for k in sorted(initial) if initial[k]["norm"]!=current[k]["norm"]),None)
+        tokens=x["output_hash"]==y["output_hash"]
+        count+=1
+        if delta is None:
+            equal+=1
+            when_norm_equal+=int(all(initial[k]["err"]==current[k]["err"] for k in initial))
+            when_norm_equal_and_tokens+=int(tokens)
+        else:
+            first[str(delta[0])]["same_tokens" if tokens else "different_tokens"]+=1
+    return dict(n=count,equal_norms=equal,equal_norms_and_errors=when_norm_equal,
+                equal_norms_and_tokens=when_norm_equal_and_tokens,first_norm_difference=first)
+
+
 def inspect(trace,cpu,op,ir,*,prior=None):
     evidence=audit(op,[trace],ir,True)
     h,rows=read(trace)
@@ -50,6 +75,7 @@ def inspect(trace,cpu,op,ir,*,prior=None):
         if not event["short"]:
             assert b["gpu"]==h["gpu"] and b["indices"]==h["indices"] and len(previous)==len(rows)
             assert all(x["input_hash"]==y["input_hash"] for x,y in zip(previous,rows,strict=True))
+            event["scan_comparison"]=compare_scans(previous,rows)
             event["paired_sequences"]=sum(x["output_hash"]==y["output_hash"] for x,y in zip(previous,rows,strict=True))
         old,=[x for x in previous if x["index"]==index]
         assert old["input_hash"]==observed["input_hash"]
