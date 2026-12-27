@@ -38,6 +38,7 @@ def run(args, path):
                 windows = [lead]+args.extra if lead and variant==1153 else [lead]
                 for w, gain in ((w,g) for w in windows for g in args.gains):
                     cuts=[]
+                    usage=[]
                     projection=None
                     if args.decompose:
                         from head_causes import Projection
@@ -47,10 +48,12 @@ def run(args, path):
                         s.exp_mode(variant),s.p_levels(variant),s.centered_fit(variant),s.refit(variant),
                         s.fp_control(variant),s.shift_limits(variant,n),cuts,s.aligned_v(variant),w,
                         s.range_factor(variant,n),None,variant=variant,encoded=qkv,projection=projection,
-                        recent_gain=gain)
+                        recent_gain=gain,gain_trigger=args.gain_trigger,gain_usage=usage)
                     a = dict(layer=layer,keys=n,variant=variant,lead=w,marks=cuts,gain=gain,
                              pv_only_l2=distance(y,mixed),head_pv_l2=per_head(y,mixed),
                              algorithm_l2=distance(y,physical),peak_log2=peak)
+                    if usage:
+                        a.update(gain_stats=usage)
                     print(layer,n,variant,w,gain,round(100*a["pv_only_l2"],5),round(max(a["head_pv_l2"])*100,5),flush=True)
                     if projection is not None:
                         a["causes"]=projection.finish(mixed,y)
@@ -70,6 +73,8 @@ if __name__=="__main__":
     p.add_argument("--variants",type=int,nargs="+",default=[1153,1184,1175])
     p.add_argument("--gains",type=float,nargs="+",default=[1.],
                    help="Numerical-only V gain for tokens following the calibration interval")
+    p.add_argument("--gain-trigger",type=int,default=0,
+                   help="Selective gain on complete 128-key groups. Threshold per 32 keys.")
     p.add_argument("--extra",type=int,nargs="+",default=[])
     torch.backends.cuda.matmul.allow_tf32=False
     run(p.parse_args(),Path("/cases"))

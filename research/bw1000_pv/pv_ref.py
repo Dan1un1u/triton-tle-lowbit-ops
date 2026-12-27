@@ -144,6 +144,8 @@ def reference(
     encoded=None,
     projection=None,
     recent_gain=1.,
+    gain_trigger=0,
+    gain_usage=None,
 ):
     q0, k0, v0 = raw
     if encoded is None:
@@ -195,6 +197,8 @@ def reference(
     if variant in RECENT_GAIN:
         assert recent_gain == 1.
         recent_gain = RECENT_GAIN[variant]
+    if gain_trigger:
+        assert 0 < gain_trigger < 1<<26 and recent_gain > 1.
     if recent_gain != 1.:
         # The statistics are fitted using [256,end). Expand the representable
         # range only for tokens outside that completed history. No future
@@ -202,8 +206,23 @@ def reference(
         assert update and local_steps is None and not fp and 1.<recent_gain<=2.
         assert width==128 and end%128==0 and shift[0]==-1
         local_steps = offset.new_ones((4, offset.size(1)//128, 1, 128))
-        local_steps[:, end//128:] = recent_gain
-        quant[:, end:] = (offset[:, end:] / recent_gain).round().clamp_(-127.,127.)
+        if gain_trigger:
+            # Each gain is visible only when the entire group precedes
+            # the causal FP edge. OR four producers' 32-key alarms. A
+            # single scale works for all channels of the integer MMAC.
+            current = offset[:,end:].view(4,-1,4,32*128)
+            excess = (torch.floor(current.abs()+.5)-127).clamp_(0,128).to(torch.int32)
+            flags = (excess.square().sum(-1) >= gain_trigger).any(-1)
+            if gain_usage is not None:
+                usable = flags[:,:-tail//128]
+                gain_usage.extend((int(usable.sum()),usable.numel()))
+            growth = torch.where(flags,recent_gain,1.)
+            local_steps[:, end//128:] = growth[...,None,None]
+            raw = current.view(4,-1,128,128) / growth[...,None,None]
+            quant[:,end:] = raw.round().clamp_(-127.,127.).view(4,-1,128)
+        else:
+            local_steps[:, end//128:] = recent_gain
+            quant[:, end:] = (offset[:, end:] / recent_gain).round().clamp_(-127.,127.)
     truth = vf.transpose(0, 1).contiguous()
     base = torch.empty_like(q0, dtype=torch.float32)
     target = torch.empty_like(base)
@@ -217,7 +236,11 @@ def reference(
         if shift[0] == -1:
             if recent_gain != 1.:
                 assert n-8192+lead==end
-                recent = recent/recent_gain
+                if gain_trigger:
+                    per_group = growth[:,:-tail//128]
+                    recent = (recent.view(4,-1,4,32*128)/per_group[...,None,None]).view_as(recent)
+                else:
+                    recent = recent/recent_gain
             lost = (torch.floor(recent + 0.5) - 127).clamp(0, 128).to(torch.int32)
             danger = lost.square().sum(-1) >= shift[1]
         else:
