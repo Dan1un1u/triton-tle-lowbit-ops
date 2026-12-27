@@ -6,7 +6,7 @@ from pathlib import Path
 from statistics import mean
 from analysis import load, assemble
 from robustness import board_info, check_compiled, cluster, PREFILL, DECODE
-from tp_modes import PLAIN, DEFERRED, PUSH
+from tp_modes import PLAIN, DEFERRED, PUSH, PIPE
 
 HERE = Path(__file__).resolve().parent
 S48 = "3a6747ed5759479ac3e738a49d7143ce67499ef7"
@@ -22,6 +22,9 @@ def symbols(codec):
     if codec in PUSH:
         keys -= {"_pair_reduce", "_inflate"}
         keys |= {"_send", "_inflate_one"}
+    if codec in PIPE:
+        keys -= {"_joint_down", "_send"}
+        keys |= {"_piece", "_weave", "_drain"}
     return keys
 
 
@@ -49,7 +52,13 @@ def arm_checks(rows, method):
                 assert mem["equal_weight_scale_layers"] == list(range(48))
             free.append(mem["free"])
             for k in arm["dispatch"][rank]["jit"]:
-                if k["name"] in ("_two_halves", "_pair_down", "_joint_down"):
+                if k["name"] in (
+                    "_two_halves",
+                    "_pair_down",
+                    "_joint_down",
+                    "_piece",
+                    "_weave",
+                ):
                     assert k["int8_mma"] and k["first_warmup"] == 192
             traces.append(arm["replays_by_rank"][rank])
     return dict(

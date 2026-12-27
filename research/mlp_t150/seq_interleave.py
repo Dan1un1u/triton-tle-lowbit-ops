@@ -132,8 +132,19 @@ def _weave(
             _reduce_send(T, W, H, P, Y, pid, offset - WIDTH, WIDTH, G, True)
 
 
-def run(pair, args, w, width=512, g=64, mode=1, cluster=1, info=None, retain=False):
-    assert width in (256, 512, 1024, 2048) and g in (8, 16, 32, 64, 128)
+def run(
+    pair,
+    args,
+    w,
+    width=512,
+    g=64,
+    mode=1,
+    cluster=1,
+    drain_g=None,
+    info=None,
+    retain=False,
+):
+    assert width in (256, 512, 1024, 2048) and g in (8, 16, 32, 64, 128, 256)
     assert cluster in (1, 2, 4, 8, 16, 32, 64, 128) and mode in (0, 1, 2, 3)
     x, a, b, s, d, r, ends, tiles, lookup = args
     assert lookup.numel() == 383 and x.shape == (65536, 384) and r.numel() == 32768
@@ -150,11 +161,14 @@ def run(pair, args, w, width=512, g=64, mode=1, cluster=1, info=None, retain=Fal
     a_count = 384 * (width // 256)
     t_count = 4096 * width // (32 * g)
     compute = dict(num_warps=8, num_stages=2, enable_fp_fusion=False)
-    tx = dict(num_warps=4, enable_fp_fusion=False)
+    drain_g = g if drain_g is None else drain_g
+    assert drain_g in (8, 16, 32, 64, 128, 256)
+    drain_count = 4096 * width // (32 * drain_g)
+    tx = dict(num_warps=4 if drain_g <= 128 else 8, enable_fp_fusion=False)
     if mode == 0:
         for pos in range(0, 2048, width):
             f = _piece[(a_count,)](*down_args, pos, width, **compute)
-            h1 = _drain[(t_count,)](t, *tx_args, pos, width, g, **tx)
+            h1 = _drain[(drain_count,)](t, *tx_args, pos, width, drain_g, **tx)
     else:
         f = _piece[(a_count,)](*down_args, 0, width, **compute)
         size = a_count + t_count if mode == 1 else max(a_count, t_count)
@@ -162,7 +176,7 @@ def run(pair, args, w, width=512, g=64, mode=1, cluster=1, info=None, retain=Fal
             v = _weave[(size,)](
                 *down_args, *tx_args, pos, width, g, mode, cluster, **compute
             )
-        h1 = _drain[(t_count,)](t, *tx_args, 2048 - width, width, g, **tx)
+        h1 = _drain[(drain_count,)](t, *tx_args, 2048 - width, width, drain_g, **tx)
     both = seq_shard.gather(h, pair.group)
     push._inflate_one[(8192,)](
         own, both.view(2, -1)[1 - rank], remote, 32, 1, num_warps=4

@@ -57,7 +57,53 @@ def buffers(layer, idx, rank, pg, stream=False):
     return (own, other) if rank == 0 else (other, own)
 
 
-def core(ec, es, routes, gp, dp, left, right, debug=False, late=False):
+class DownInputs:
+    """Typed boundary when Down and the weighted reduction share a kernel."""
+
+    def __init__(self, args, reference):
+        self.args = args
+        self.device = args[0].device
+        self.reference = reference
+
+    def run(self, pair, weights):
+        import seq_interleave
+
+        result = seq_interleave.run(
+            pair,
+            self.args,
+            weights,
+            width=1024,
+            g=128,
+            mode=1,
+            cluster=1,
+            drain_g=16,
+            retain=self.reference is not None,
+        )
+        if self.reference is None:
+            return result
+        import seq_panel
+
+        out, down = result
+        (args, w, seq), ec, es, v, left, right = self.reference
+        assert weights.data_ptr() == w.data_ptr()
+        q, _, _, s, _, ix = self.args[:6]
+        seq_panel.pre(args, (ec, es, v, q, s, down, ix), w, seq, left, right, True)
+        return out
+
+
+def core(
+    ec,
+    es,
+    routes,
+    gp,
+    dp,
+    left,
+    right,
+    debug=False,
+    late=False,
+    pipeline=False,
+    verify=None,
+):
     assert ec.shape == (32768, 2048) and ec.dtype == torch.int8
     assert (
         routes.numel() == 32768
@@ -82,6 +128,12 @@ def core(ec, es, routes, gp, dp, left, right, debug=False, late=False):
     q = torch.empty((65536, 384), device=ec.device, dtype=torch.int8)
     s = torch.empty((65536,), device=ec.device, dtype=torch.float32)
     mk._finish_packed[(65536 // 2,)](v, q, s, 2, num_warps=2, enable_fp_fusion=False)
+    if pipeline:
+        assert late and not debug
+        return DownInputs(
+            (q, left[2], right[2], s, left[3], routes, *dp),
+            (verify, ec, es, v, left, right) if verify is not None else None,
+        )
     y = torch.empty((32768, 2048), device=ec.device, dtype=torch.bfloat16)
     if late:
         import seq_joint
@@ -126,13 +178,24 @@ def core(ec, es, routes, gp, dp, left, right, debug=False, late=False):
     return y
 
 
-def selected(codes, scales, ids, part, left, right, debug=False, late=False):
+def selected(
+    codes,
+    scales,
+    ids,
+    part,
+    left,
+    right,
+    debug=False,
+    late=False,
+    pipeline=False,
+    verify=None,
+):
     assert part in (0, 1) and codes.shape == (8192, 2048)
     sl = slice(part * 4096, (part + 1) * 4096)
     selected = ids if ids.shape == (4096, 8) else ids.view(8192, 8)[sl]
     inv, routes, _, (gp, dp) = order.sort(selected, 256, 1, True, 1, True, False)
     ec, es = fanout.expand(codes[sl], scales[sl], inv, 1, 512, 1)
-    return core(ec, es, routes, gp, dp, left, right, debug, late)
+    return core(ec, es, routes, gp, dp, left, right, debug, late, pipeline, verify)
 
 
 def products(layer, codes, scales, ids, idx, stream=False, verify=None, mode="seq48"):
@@ -155,6 +218,18 @@ def products(layer, codes, scales, ids, idx, stream=False, verify=None, mode="se
             )
         verified_scale.add(idx)
     visits += 1
+    if mode in tp_modes.PIPE:
+        return selected(
+            codes,
+            scales,
+            ids,
+            rank,
+            left,
+            right,
+            late=late,
+            pipeline=True,
+            verify=verify,
+        )
     if verify is not None:
         import seq_panel
 
@@ -167,7 +242,10 @@ def products(layer, codes, scales, ids, idx, stream=False, verify=None, mode="se
 
 def combine(y, w, g, mode="seq48"):
     global ready
-    assert y.shape == (32768, 2048) and y.dtype == torch.bfloat16
+    if mode in tp_modes.PIPE:
+        assert isinstance(y, DownInputs)
+    else:
+        assert y.shape == (32768, 2048) and y.dtype == torch.bfloat16
     rank = g.rank_in_group
     h = (
         w
@@ -188,7 +266,11 @@ def combine(y, w, g, mode="seq48"):
             )
             peer_slots = Pair(g.device_group)
         assert peer_slots.group is g.device_group and peer_slots.rank == rank
-        out = seq_push.run(peer_slots, y, h, "high", 512, 4)
+        out = (
+            y.run(peer_slots, h)
+            if mode in tp_modes.PIPE
+            else seq_push.run(peer_slots, y, h, "high", 512, 4)
+        )
     else:
         out = seq_down.combine(
             y, h, pack=mode not in tp_modes.PLAIN, group=g.device_group

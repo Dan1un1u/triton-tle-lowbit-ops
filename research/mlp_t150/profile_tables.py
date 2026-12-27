@@ -15,6 +15,7 @@ PREFILL = {
     "gate_act": ("gate", "gate_activation"),
     "act_scale": ("swiglu_scale", "scale_pack"),
     "down": ("down",),
+    "mixed": ("down_reduce_send",),
     "merge": ("reduce", "reduce_pack"),
     "comm": ("tp_moe",),
     "restore": ("tp_restore",),

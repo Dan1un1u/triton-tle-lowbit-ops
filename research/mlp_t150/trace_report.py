@@ -96,9 +96,26 @@ def prefill(data):
             "_stripe_down",
             "_pair_down",
             "_joint_down",
+            "_piece",
         )
         end_tp = j + 2
-        if names[j] in ("_pair_down", "_joint_down"):
+        last_reduce = j + 1
+        if names[j] == "_piece":
+            assert (
+                names[j + 1 : j + 3] == ["_weave", "_drain"]
+                and "AllGather" in names[j + 3]
+                and names[j + 4] == "_inflate_one"
+            ), names[j : j + 5]
+            labels += [
+                "down",
+                "down_reduce_send",
+                "reduce_pack",
+                "tp_moe",
+                "tp_restore",
+            ]
+            last_reduce = j + 2
+            end_tp = j + 4
+        elif names[j] in ("_pair_down", "_joint_down"):
             assert (
                 names[j + 1] in ("_pair_reduce", "_send")
                 and "AllGather" in names[j + 2]
@@ -130,7 +147,7 @@ def prefill(data):
         right.append(end_tp + 1)
         for offset, label in enumerate(labels):
             groups[pr[start + offset][0]] = label
-        x, end = pr[start][0], pr[j + 1][0] + pr[j + 1][1]
+        x, end = pr[start][0], pr[last_reduce][0] + pr[last_reduce][1]
         spans.append((end - x) / 1000)
         with_comm.append((pr[end_tp][0] + pr[end_tp][1] - x) / 1000)
     assert len(index) == 192

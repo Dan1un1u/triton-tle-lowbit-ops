@@ -88,6 +88,8 @@ def assemble(studies, held=False):
                                 "seq_down.py",
                                 "seq_joint.py",
                                 "seq_shard.py",
+                                "seq_interleave.py",
+                                "seq_push.py",
                             )
                         ):
                             assert source.setdefault((name, path), h) == h

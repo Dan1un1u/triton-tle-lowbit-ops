@@ -174,6 +174,8 @@ def overlay(tree, args, job):
                 extras.append("seq_joint.py")
             if tp_codec in tp_modes.PUSH:
                 extras.append("seq_push.py")
+                if tp_codec in tp_modes.PIPE:
+                    extras.append("seq_interleave.py")
                 if not decode_packet:
                     extras.append("peer_combine.py")
             assert variant == "dual_square"
@@ -436,6 +438,10 @@ def check(job, runinfo, samples, save_file=True):
 
         def expected_sequence(label, name):
             hits = 4 * tp_modes.SEQUENCE.get(label, 0)
+            if name in ("_piece", "_weave", "_drain"):
+                return hits if label in tp_modes.PIPE else 0
+            if label in tp_modes.PIPE and name in ("_joint_down", "_send"):
+                return 0
             if name == "_joint_down" and label not in tp_modes.DEFERRED:
                 return 0
             if name == "_pair_down" and label in tp_modes.DEFERRED:
@@ -455,6 +461,9 @@ def check(job, runinfo, samples, save_file=True):
             "_pair_reduce",
             "_inflate",
             "_send",
+            "_piece",
+            "_weave",
+            "_drain",
             "_inflate_one",
         )
         for k in sequence_names:
