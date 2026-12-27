@@ -1224,7 +1224,7 @@ __device__ __forceinline__ void consume(
     float prev_inv[X];
     QA prev_p[X][4];
     if constexpr(Half) {
-        static_assert(Intervention==0 && Format && k_phase==4 && ks_phase==5 &&
+        static_assert(Intervention==0 && Format && k_phase==4 && (ks_phase==5 || !ks_phase) &&
                       X==2 && T==128 && masked_gain==2 && !fp && !wide &&
                       defer==2 && take0==1 && pass_k==1 && pass_v==2 && peak_plan==3);
         const unsigned slot=(unsigned(offset-history)>>7)&63u;
@@ -2445,9 +2445,17 @@ inline void retire_later(Args a,hipStream_t stream) {
 template<int Format>
 inline void paired_peak(Args a,hipStream_t stream) {
     constexpr int pick=161|(3<<13)|(1<<24)|(3<<17)|(7<<20);
+#if defined(BW_PAIR_STREAM_KS)
+    // 32 fewer loop-carried KS registers. The issued KS loads are
+    // unchanged in count. Only their lead distance changes.
+    constexpr int settings=Options&~((1<<18)|(1<<7));
+    constexpr int schedule=(Tune&~(7<<27))|(4<<7);
+#else
+    constexpr int settings=Options;
     constexpr int schedule=Tune|(4<<7);
+#endif
     constexpr int bytes=Format==3?65536:32768;
-    block127<4,2,128,Options,0,schedule,Handoff,0,pick,false,false,Format>
+    block127<4,2,128,settings,0,schedule,Handoff,0,pick,false,false,Format>
         <<<dim3(512,4),256,bytes,stream>>>(a);
 }
 #endif
