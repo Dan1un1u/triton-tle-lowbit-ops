@@ -1207,6 +1207,12 @@ __device__ __forceinline__ void consume(
 }
 
 template<int W,int X,int T,int Options,int Measure=0,int Tune=0,int Path=0,int Lead=0,int Pickup=0,bool Stripe=false,bool Sparse=false>
+// A115 is an isolated allocation probe for PV_FAMILY=114. Keep the 1119
+// and 1153 controls in the same binary unconstrained. Never infer resident
+// workgroups from this request; inspect the linked code object and spills.
+#if defined(BW_VGPR_CAP)
+__attribute__((amdgpu_num_vgpr((Pickup & (1<<27)) ? BW_VGPR_CAP : 0)))
+#endif
 __global__ __launch_bounds__(W*64) void block127(Args a) {
     constexpr int Mode=Options&7;
     constexpr int threads=W*64, R=W*X*16, words=T*16;
