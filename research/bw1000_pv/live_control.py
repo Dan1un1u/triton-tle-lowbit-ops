@@ -1,0 +1,64 @@
+"""Paired numerical controls on identical live INT8 activations. No speed claims."""
+import argparse
+import json
+from pathlib import Path
+
+import torch
+
+from live_reference import digest, unpack
+
+
+@torch.no_grad()
+def run(args, path):
+    from pv_ref import reference, per_head
+    from operator_base import distance
+    import pv_stage as s
+
+    src = path/"live.json"
+    data = json.loads(src.read_bytes())
+    assert data["diagnostic"] and set(args.layers)<=set(data["layers"])
+    assert set(args.keys)<=set(data["keys"])
+    records = {(t["layer"],t["keys"]):t for t in data["records"]}
+    items = []
+    for layer in args.layers:
+        seen = {k:[] for k in ("k","ks","v","vs")}
+        for n in data["keys"]:
+            row = records[layer,n]
+            f = path / f"live-{layer}-{n}.pt"
+            assert f.stat().st_size == row["bytes"]
+            z = {k:x.cuda() for k,x in torch.load(f,weights_only=True,map_location="cpu").items()}
+            for k in seen:
+                x=z[k]
+                seen[k].append(unpack(x,k=="k") if len(k)==1 else x)
+            if n not in args.keys:
+                continue
+            qkv = [(z["query"],z["scale"])] + [(torch.cat(seen[k]),torch.cat(seen[k+"s"])) for k in ("k","v")]
+            for variant in args.variants:
+                lead = s.FRONT[variant] if n==8192 else 0
+                for w in ([lead]+args.extra if lead and variant==1153 else [lead]):
+                    cuts=[]
+                    _,_,physical,mixed,y,peak=reference(
+                        (z["output"],None,None),128,256,s.edge_width(variant),s.k_correction(variant),
+                        s.exp_mode(variant),s.p_levels(variant),s.centered_fit(variant),s.refit(variant),
+                        s.fp_control(variant),s.shift_limits(variant,n),cuts,s.aligned_v(variant),w,
+                        s.range_factor(variant,n),None,variant=variant,encoded=qkv)
+                    a = dict(layer=layer,keys=n,variant=variant,lead=w,marks=cuts,
+                             pv_only_l2=distance(y,mixed),head_pv_l2=per_head(y,mixed),
+                             algorithm_l2=distance(y,physical),peak_log2=peak)
+                    print(layer,n,variant,w,round(100*a["pv_only_l2"],5),round(max(a["head_pv_l2"])*100,5),flush=True)
+                    items.append(a)
+                    del physical,mixed,y
+            if n==max(args.keys):
+                break
+    report=dict(complete=True,numerical_only=True,snapshot=digest(src),query_set=vars(args),tests=items)
+    Path("control.json").write_text(json.dumps(report,allow_nan=False)+"\n")
+
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("--layers",type=int,nargs="+",required=True)
+    p.add_argument("--keys",type=int,nargs="+",required=True)
+    p.add_argument("--variants",type=int,nargs="+",default=[1153,1184,1175])
+    p.add_argument("--extra",type=int,nargs="+",default=[])
+    torch.backends.cuda.matmul.allow_tf32=False
+    run(p.parse_args(),Path("/cases"))
