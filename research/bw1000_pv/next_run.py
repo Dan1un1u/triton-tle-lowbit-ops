@@ -207,9 +207,15 @@ def design(a):
         elif step=="pv-cross":
             run(step,*traced,"model",*active,"--rounds","24","--solo","--pv-cross")
         elif step=="fp-panel":
-            run(step,*cases_args,*traced,"stage","--variant","1232",*KEYS,
-                "--dataflow","1232/256/"+gate,"--producer","both","--decode-route","key",
-                "--decode-pages",a.page,"--mv-gate",mv_mode)
+            # A full FP16 panel changes the top-level variant. Never
+            # present a 1153 page or GEMV shadow as proof for 1232.
+            fp=["--variant","1232",*KEYS,"--dataflow","1232/256/"+gate,
+                "--producer","both","--decode-route","key","--decode-pages",a.page,
+                "--mv-gate",mv_mode]
+            run("fp-shadow",*projection,"model",*fp,"--rounds","1","--solo",
+                "--mv-shadow","--page-shadow")
+            run(step,*cases_args,*projection,"--mv-proof",root/"fp-shadow",
+                "--page-proof",root/"fp-shadow","stage",*fp)
         elif step in ("fp-sites","p127-sites"):
             # Preserve the effective map at all non-treatment sites. The
             # 1232/1233 pair shares the bounded exp, denominator and LDS

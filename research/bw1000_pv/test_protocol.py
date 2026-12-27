@@ -104,7 +104,12 @@ class Protocol(unittest.TestCase):
         proof=next(c for c in cmds if "--variants" in c and "op" in c)
         for v in LADDER:
             self.assertIn(str(v),proof)
-        self.assertIn("--pv-cross",cmds[-3])
+        self.assertIn("--pv-cross",cmds[-4])
+        self.assertIn("--mv-shadow",cmds[-3])
+        self.assertIn("--page-shadow",cmds[-3])
+        self.assertEqual(cmds[-3][cmds[-3].index("--variant")+1],"1232")
+        self.assertIn("fp-shadow",str(cmds[-2]))
+        self.assertNotIn("fp-shadow",str(cmds[-1]))
         self.assertIn("1232/256/pack4_kn",cmds[-2])
         self.assertNotIn("--prefill-map",cmds[-2])
         for c in cmds[-3:]:
