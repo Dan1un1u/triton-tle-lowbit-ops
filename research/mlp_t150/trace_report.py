@@ -78,7 +78,7 @@ def prefill(data):
         while names[j] in ("_expert_ends", "_fill_tile_experts"):
             labels.append("tiles")
             j += 1
-        if names[j] == "_twin_gate":
+        if names[j] in ("_twin_gate", "_two_halves"):
             assert names[j + 1] == "_finish_packed"
             labels += ["gate_activation", "scale_pack"]
         else:
@@ -90,9 +90,22 @@ def prefill(data):
         while names[j] in ("_expert_ends", "_fill_tile_experts"):
             labels.append("tiles")
             j += 1
-        assert names[j] in ("_expert_block_gemm", "_down_store", "_stripe_down")
+        assert names[j] in (
+            "_expert_block_gemm",
+            "_down_store",
+            "_stripe_down",
+            "_pair_down",
+        )
         end_tp = j + 2
-        if names[j + 1] in (
+        if names[j] == "_pair_down":
+            assert (
+                names[j + 1] == "_pair_reduce"
+                and "AllGather" in names[j + 2]
+                and names[j + 3] == "_inflate"
+            ), names[j : j + 5]
+            labels += ["down", "reduce_pack", "tp_moe", "tp_restore"]
+            end_tp += 1
+        elif names[j + 1] in (
             "_compress",
             "_merge_encode",
             "_shrink",

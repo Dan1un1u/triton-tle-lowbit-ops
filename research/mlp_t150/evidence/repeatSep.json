@@ -1,0 +1,410 @@
+{
+  "devices": "14,15",
+  "shard": 0,
+  "arms": {
+    "native": {
+      "samples": 18,
+      "shapes": [
+        32768,
+        128,
+        8192
+      ],
+      "manifest": "81b1d50f5860238dc7383290f8ee87dddefb7a1ff6448401299bb3984e32a78f",
+      "graph_per_rank": 2286,
+      "groups": [
+        {
+          "domain": "hotpot",
+          "input_hash": "10634b532487041553cc78cda1711a0efe19c943fd87f3e26deb7d4513b09a8f",
+          "outputs": [
+            "a1e789040020f0b37e4d96d97ffb780e23b1f9cf762c28fea57f320cf083ff26",
+            "a1e789040020f0b37e4d96d97ffb780e23b1f9cf762c28fea57f320cf083ff26",
+            "a1e789040020f0b37e4d96d97ffb780e23b1f9cf762c28fea57f320cf083ff26"
+          ],
+          "answers": [
+            "e661be2f11bc3f33ee829ff207a35b71f181caf61b0811eaf93d68b566f04944",
+            "e661be2f11bc3f33ee829ff207a35b71f181caf61b0811eaf93d68b566f04944",
+            "e661be2f11bc3f33ee829ff207a35b71f181caf61b0811eaf93d68b566f04944"
+          ],
+          "correct": [
+            false,
+            false,
+            false
+          ],
+          "fields": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "domain": "hotpot",
+          "input_hash": "ed31da76c0f797be57c3ec9e763ca127a4613ecffed108cebe7e9cd44b7106b8",
+          "outputs": [
+            "801f418ec6c7dff6167fa4fa9099c862af09c22f0e967422d358910c66198122",
+            "801f418ec6c7dff6167fa4fa9099c862af09c22f0e967422d358910c66198122",
+            "801f418ec6c7dff6167fa4fa9099c862af09c22f0e967422d358910c66198122"
+          ],
+          "answers": [
+            "db944067d6c7762bee2cd7cc3c55e9f35ccea4e885fa17930856aefe784a1b52",
+            "db944067d6c7762bee2cd7cc3c55e9f35ccea4e885fa17930856aefe784a1b52",
+            "db944067d6c7762bee2cd7cc3c55e9f35ccea4e885fa17930856aefe784a1b52"
+          ],
+          "correct": [
+            false,
+            false,
+            false
+          ],
+          "fields": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "31bcc1a6680f403c37ca3b6624832ac061b7502afb3be52abef8e1ec5104bef0",
+          "outputs": [
+            "43dfd8aa2d79c0ebcf1b73fba9462fe5c99249800fff7c9b2922d0ea00bf1995",
+            "43dfd8aa2d79c0ebcf1b73fba9462fe5c99249800fff7c9b2922d0ea00bf1995",
+            "43dfd8aa2d79c0ebcf1b73fba9462fe5c99249800fff7c9b2922d0ea00bf1995"
+          ],
+          "answers": [],
+          "correct": [
+            false,
+            false,
+            false
+          ],
+          "fields": [
+            0.875,
+            0.875,
+            0.875
+          ]
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "1274b5b51790eb4a7f8683da88198d92075886c4a903210753a566ed3ed1e3fc",
+          "outputs": [
+            "0e9029c7e14be75d4101a5b373d913109c53748f12eea9440e46df5ef6e4cd2e",
+            "0e9029c7e14be75d4101a5b373d913109c53748f12eea9440e46df5ef6e4cd2e",
+            "0e9029c7e14be75d4101a5b373d913109c53748f12eea9440e46df5ef6e4cd2e"
+          ],
+          "answers": [],
+          "correct": [
+            false,
+            false,
+            false
+          ],
+          "fields": [
+            0.75,
+            0.75,
+            0.75
+          ]
+        },
+        {
+          "domain": "squad",
+          "input_hash": "552a3413c82b9e79c9bb1290ae7b9ca6293e5b5e12d37c5e080dece14fb80f0d",
+          "outputs": [
+            "303263e3049ae5ed27e8244582496a5882bbc5358050743b08d02026dcc63126",
+            "303263e3049ae5ed27e8244582496a5882bbc5358050743b08d02026dcc63126",
+            "303263e3049ae5ed27e8244582496a5882bbc5358050743b08d02026dcc63126"
+          ],
+          "answers": [
+            "17f56077254af62869fef4696dc93411078c5cfc8d401772a54221594f1d73a7",
+            "17f56077254af62869fef4696dc93411078c5cfc8d401772a54221594f1d73a7",
+            "17f56077254af62869fef4696dc93411078c5cfc8d401772a54221594f1d73a7"
+          ],
+          "correct": [
+            true,
+            true,
+            true
+          ],
+          "fields": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "domain": "squad",
+          "input_hash": "744cf16938208bb61c5076a79589e46aedf5fd7fb24229e5a0bc456354d50f8f",
+          "outputs": [
+            "0f0b13022fdc7a109df9fb91977639563704f0fccfd267e9274d23c80c8f487f",
+            "0f0b13022fdc7a109df9fb91977639563704f0fccfd267e9274d23c80c8f487f",
+            "0f0b13022fdc7a109df9fb91977639563704f0fccfd267e9274d23c80c8f487f"
+          ],
+          "answers": [
+            "34d0018a3c2ed186887b2fd7e9196fd7a3f14fddfe17f20827a0d49ae9e8c609",
+            "34d0018a3c2ed186887b2fd7e9196fd7a3f14fddfe17f20827a0d49ae9e8c609",
+            "34d0018a3c2ed186887b2fd7e9196fd7a3f14fddfe17f20827a0d49ae9e8c609"
+          ],
+          "correct": [
+            true,
+            true,
+            true
+          ],
+          "fields": [
+            null,
+            null,
+            null
+          ]
+        }
+      ],
+      "adjacent": 6,
+      "triplet": 6
+    },
+    "bf16": {
+      "samples": 18,
+      "shapes": [
+        32768,
+        128,
+        8192
+      ],
+      "manifest": "40911695b2fc8323597be20f4da93b5fde90b06080bb2477edb8f5bd4e67ceb0",
+      "graph_per_rank": 2286,
+      "groups": [
+        {
+          "domain": "hotpot",
+          "input_hash": "10634b532487041553cc78cda1711a0efe19c943fd87f3e26deb7d4513b09a8f",
+          "outputs": [
+            "a1e789040020f0b37e4d96d97ffb780e23b1f9cf762c28fea57f320cf083ff26",
+            "a1e789040020f0b37e4d96d97ffb780e23b1f9cf762c28fea57f320cf083ff26",
+            "a1e789040020f0b37e4d96d97ffb780e23b1f9cf762c28fea57f320cf083ff26"
+          ],
+          "answers": [
+            "e661be2f11bc3f33ee829ff207a35b71f181caf61b0811eaf93d68b566f04944",
+            "e661be2f11bc3f33ee829ff207a35b71f181caf61b0811eaf93d68b566f04944",
+            "e661be2f11bc3f33ee829ff207a35b71f181caf61b0811eaf93d68b566f04944"
+          ],
+          "correct": [
+            false,
+            false,
+            false
+          ],
+          "fields": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "domain": "hotpot",
+          "input_hash": "ed31da76c0f797be57c3ec9e763ca127a4613ecffed108cebe7e9cd44b7106b8",
+          "outputs": [
+            "33d3fa3e233199795dd18cda25a6fbb75715b47b41aab34d38f758d0bd61144b",
+            "33d3fa3e233199795dd18cda25a6fbb75715b47b41aab34d38f758d0bd61144b",
+            "33d3fa3e233199795dd18cda25a6fbb75715b47b41aab34d38f758d0bd61144b"
+          ],
+          "answers": [
+            "db944067d6c7762bee2cd7cc3c55e9f35ccea4e885fa17930856aefe784a1b52",
+            "db944067d6c7762bee2cd7cc3c55e9f35ccea4e885fa17930856aefe784a1b52",
+            "db944067d6c7762bee2cd7cc3c55e9f35ccea4e885fa17930856aefe784a1b52"
+          ],
+          "correct": [
+            false,
+            false,
+            false
+          ],
+          "fields": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "31bcc1a6680f403c37ca3b6624832ac061b7502afb3be52abef8e1ec5104bef0",
+          "outputs": [
+            "f8318005c192d11cc882dce3e37052ed3c90c3cde6cfa66200195bf7ad9eb6aa",
+            "f8318005c192d11cc882dce3e37052ed3c90c3cde6cfa66200195bf7ad9eb6aa",
+            "f8318005c192d11cc882dce3e37052ed3c90c3cde6cfa66200195bf7ad9eb6aa"
+          ],
+          "answers": [],
+          "correct": [
+            false,
+            false,
+            false
+          ],
+          "fields": [
+            0.875,
+            0.875,
+            0.875
+          ]
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "1274b5b51790eb4a7f8683da88198d92075886c4a903210753a566ed3ed1e3fc",
+          "outputs": [
+            "0e9029c7e14be75d4101a5b373d913109c53748f12eea9440e46df5ef6e4cd2e",
+            "0e9029c7e14be75d4101a5b373d913109c53748f12eea9440e46df5ef6e4cd2e",
+            "0e9029c7e14be75d4101a5b373d913109c53748f12eea9440e46df5ef6e4cd2e"
+          ],
+          "answers": [],
+          "correct": [
+            false,
+            false,
+            false
+          ],
+          "fields": [
+            0.75,
+            0.75,
+            0.75
+          ]
+        },
+        {
+          "domain": "squad",
+          "input_hash": "552a3413c82b9e79c9bb1290ae7b9ca6293e5b5e12d37c5e080dece14fb80f0d",
+          "outputs": [
+            "c26546616b2760123e7004977b6abea6a2de154451b522bb92078366e8f88108",
+            "c26546616b2760123e7004977b6abea6a2de154451b522bb92078366e8f88108",
+            "c26546616b2760123e7004977b6abea6a2de154451b522bb92078366e8f88108"
+          ],
+          "answers": [
+            "17f56077254af62869fef4696dc93411078c5cfc8d401772a54221594f1d73a7",
+            "17f56077254af62869fef4696dc93411078c5cfc8d401772a54221594f1d73a7",
+            "17f56077254af62869fef4696dc93411078c5cfc8d401772a54221594f1d73a7"
+          ],
+          "correct": [
+            true,
+            true,
+            true
+          ],
+          "fields": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "domain": "squad",
+          "input_hash": "744cf16938208bb61c5076a79589e46aedf5fd7fb24229e5a0bc456354d50f8f",
+          "outputs": [
+            "fc1553f7cac3981416ceef5b8470cb6c6dc418d7a7bebe09fa4dd2e097762506",
+            "fc1553f7cac3981416ceef5b8470cb6c6dc418d7a7bebe09fa4dd2e097762506",
+            "fc1553f7cac3981416ceef5b8470cb6c6dc418d7a7bebe09fa4dd2e097762506"
+          ],
+          "answers": [
+            "34d0018a3c2ed186887b2fd7e9196fd7a3f14fddfe17f20827a0d49ae9e8c609",
+            "34d0018a3c2ed186887b2fd7e9196fd7a3f14fddfe17f20827a0d49ae9e8c609",
+            "34d0018a3c2ed186887b2fd7e9196fd7a3f14fddfe17f20827a0d49ae9e8c609"
+          ],
+          "correct": [
+            true,
+            true,
+            true
+          ],
+          "fields": [
+            null,
+            null,
+            null
+          ]
+        }
+      ],
+      "adjacent": 6,
+      "triplet": 6
+    }
+  },
+  "separate": {
+    "native": {
+      "rotary_diagnostic.py": "c2479568b463e186eec8b7efcf11a1019d5790f2cb299e4dc3f98b4b54df4ef3",
+      "bench_vllm_graph_32k.py": "b88fc96122a14c1fae936918f273340faa4eaf4c58570e58909c3c273af6791d"
+    },
+    "bf16": {
+      "rotary_diagnostic.py": "c2479568b463e186eec8b7efcf11a1019d5790f2cb299e4dc3f98b4b54df4ef3",
+      "bench_vllm_graph_32k.py": "07d6cea85347c958dc81f8543208859f979372b198de76e5bbc60113be1a660f"
+    }
+  },
+  "counts": {
+    "native": [
+      [
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192
+      ],
+      [
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192
+      ]
+    ],
+    "bf16": [
+      [
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192
+      ],
+      [
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192,
+        192
+      ]
+    ]
+  }
+}

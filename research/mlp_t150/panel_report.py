@@ -59,6 +59,16 @@ def analyze(rows):
         for k in dec[0]["checks"]
     }
     result["prefill"]["implementation_pass"] = all(x["pass_all"] for x in pre)
+    ns = sum(x.get("sequence", False) for x in pre)
+    if ns:
+        assert ns == len(pre), "use separate reports for mixed partitioning"
+        assert not result["prefill"].pop("candidate_minus_frozen_bytes")
+        result["sequence"] = {
+            "blocks_by_rank": ns // 2,
+            "logical_routes_total": sum(x["logical_routes"] for x in pre),
+            "width": 384,
+            "two_partitions": True,
+        }
     result["decode_pass"] = all(
         v["worst_item"] < 0.01 and v["max_layer_l2"] < 0.01
         for v in result["decode"].values()

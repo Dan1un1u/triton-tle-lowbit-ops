@@ -162,7 +162,7 @@ def overlay(tree, args, job):
     if tp_codec != "none" or decode_packet:
         extras.extend(["tp_codec.py", "tp_path.py", "tp_modes.py"])
         if tp_codec in tp_modes.SEQUENCE:
-            assert variant == "dual_square" and not args.profile
+            assert variant == "dual_square"
             if getattr(args, "panel", False):
                 extras.extend(["tp_reference.py", "seq_panel.py"])
             assert args.gate_silu == "boundary" and not getattr(
