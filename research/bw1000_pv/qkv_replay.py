@@ -8,7 +8,7 @@ import torch
 from bench_five import paired
 from moe_next import binary_id
 from norm_rope_probe import reference_head
-from qkv_device import BATCH, LAYOUTS, produce
+from qkv_device import BATCH, LAYOUTS, RETAIN, produce
 from quant_attention.cache import view_reserved_kv_page, quantize_token_heads
 from backends.hygon_bw1000.qk_norm_rope import normalize_and_rotate_qk
 from backends.hygon_bw1000.prefill_qkv import (
@@ -97,6 +97,8 @@ def isa(kernel):
 def study(data, pages, rounds, batch=False):
     n = len(data[0])
     methods = ["control", "round", *BATCH] if batch else ["control", *LAYOUTS]
+    if batch == "retain":
+        methods = ["control", "round", "roles", "q32", *RETAIN]
     memories = {name: empty_cache(pages) for name in methods}
     refs = reference(data)
     audit = {}
@@ -132,7 +134,10 @@ def main():
     p.add_argument("--pages", type=int, required=True, help="Actual physical cache page count")
     p.add_argument("--rounds", type=int, default=20)
     p.add_argument("--batch", action="store_true", help="Q plane grouping study, 8K Prefill only")
+    p.add_argument("--retain", action="store_true", help="Preserve the original reduction order")
     args = p.parse_args()
+    if args.retain:
+        args.batch = "retain"
     assert torch.cuda.device_count() == 1 and args.pages * 64 >= 32896
     torch.set_num_threads(4)
     result = dict(synthetic=True, complete=False, tests=[])

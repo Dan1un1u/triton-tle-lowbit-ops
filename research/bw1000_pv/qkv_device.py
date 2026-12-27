@@ -50,11 +50,15 @@ def _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS,
              H: tl.constexpr, MAGIC: tl.constexpr, KIND: tl.constexpr):
     head = group + tl.arange(0, H)
     col = tl.arange(0, 64)
+    if KIND == 3:
+        col = tl.inline_asm_elementwise("v_mov_b32 $0, $1", constraints="=v,v",
+                                        args=[col], dtype=tl.int32, is_pure=True, pack=1)
+        col = tl.max_contiguous(tl.multiple_of(col, 2), 2)
     start = QKV + token * ROW + head[:, None] * 128 + col[None, :]
     lo = tl.load(start).to(tl.float32)
     hi = tl.load(start + 64).to(tl.float32)
-    is_query = (group < 32) if KIND < 0 else (KIND == 0)
-    if ((group < 36) if KIND < 0 else (KIND < 2)):
+    is_query = (group < 32) if KIND < 0 else (KIND == 0 or KIND == 3)
+    if ((group < 36) if KIND < 0 else (KIND != 2)):
         eps = tl.where(is_query, QE, KE)
         mean = (tl.sum(lo * lo, 1) + tl.sum(hi * hi, 1)) * (1.0 / 128.0)
         inv = tl.rsqrt(mean + eps)
@@ -115,8 +119,20 @@ def _produce(QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
         if pid < cut:
             token = pid // (32 // H)
             group = pid % (32 // H) * H
-            _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
-                       QE, KE, ROW, PAGES, KC, KT, VC, VT, H, MAGIC, 0)
+            if ORDER == 3:
+                # Preserve the four-head reduction tree. The outer loop is
+                # unrolled, so each tile can reuse the same rotary load.
+                for u in tl.static_range(H//4):
+                    _head_tile(token, group+4*u, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
+                               QE, KE, ROW, PAGES, KC, KT, VC, VT, 4, MAGIC, 0)
+            elif ORDER == 4:
+                # Blind the column offsets to the width analysis, then
+                # restore *only* the adjacent two-element guarantee.
+                _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
+                           QE, KE, ROW, PAGES, KC, KT, VC, VT, H, MAGIC, 3)
+            else:
+                _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
+                           QE, KE, ROW, PAGES, KC, KT, VC, VT, H, MAGIC, 0)
         elif pid < cut + ROWS:
             _head_tile(pid-cut, 32, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
                        QE, KE, ROW, PAGES, KC, KT, VC, VT, 4, MAGIC, 1)
@@ -128,14 +144,16 @@ def _produce(QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
 BATCH = {"planes": (4, 2, 1), "roles": (4, 2, 2),
          "q8": (8, 2, 2), "q16": (16, 2, 2), "q32": (32, 2, 2),
          "q8_w4": (8, 4, 2), "q16_w4": (16, 4, 2), "q32_w4": (32, 4, 2)}
+RETAIN = {"q8_tiles": (8, 2, 3), "q16_tiles": (16, 2, 3), "q32_tiles": (32, 2, 3),
+          "q8_vec2": (8, 2, 4), "q16_vec2": (16, 2, 4), "q32_vec2": (32, 2, 4)}
 LAYOUTS = {"joint": (4, 2, False), "round": (4, 2, True), "wave": (1, 1, True)}
 
 
 def produce(qkv, qw, kw, pos, rotary, qe, ke, slots, k, v, method):
     rows = qkv.shape[0]
-    if method in BATCH:
+    if method in BATCH or method in RETAIN:
         assert rows == 8192
-        h, warps, order = BATCH[method]
+        h, warps, order = (BATCH if method in BATCH else RETAIN)[method]
         magic, tasks = True, 32 // h + 2
     else:
         h, warps, magic = LAYOUTS[method]
