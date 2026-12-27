@@ -15,6 +15,7 @@ OUT = Path("/reports")
 N = -1
 RANK = None
 calls = 0
+custom = 0
 objects = {}
 launches = Counter()
 loads = []
@@ -51,8 +52,24 @@ def install():
     JITFunction.run = tapped
 
 
+def enabled():
+    if N < 0 or CONFIG["variant"] in ("frozen","probe"):
+        return False
+    # C/A, A/C, C/A ... . Both arms are warmed before the first sample.
+    return not CONFIG["paired"] or (N + N // 2) % 2 == 0
+
+
+def products(*args):
+    global custom
+    from mlp_candidate import products as compute
+    out = compute(*args, CONFIG["variant"])
+    custom += 1
+    return out
+
+
 def begin(rank):
-    global N, RANK, calls
+    global N, RANK, calls, custom
+    custom = 0
     RANK = rank
     N += 1
     calls = 0
@@ -102,5 +119,5 @@ def finish():
         counts = [torch.bincount(x.flatten(), minlength=128).tolist() for x in ids]
         (OUT / f"load-r{RANK}.json").write_text(json.dumps(counts))
         loads.clear()
-    return dict(calls=calls, variant=CONFIG["variant"], source=CONFIG["source_id"])
-
+    assert custom == (192 if enabled() else 0), (N, custom)
+    return dict(calls=calls, variant=CONFIG["variant"], source=CONFIG["source_id"],custom=custom)

@@ -17,6 +17,7 @@ def main():
     p.add_argument("--rank", type=int, choices=[0,1], default=0)
     p.add_argument("--replay", required=True, type=Path, help="diagnostic output with input-r*-c*-l*.pt")
     p.add_argument("--program", default="micro")
+    p.add_argument("--tp", action="store_true",help="two-rank diagnostic in one physical board")
     p.add_argument("--counters", action="store_true", help="ixkn diagnostic. Use an individual launch only.")
     p.add_argument("--counter-kernels")
     p.add_argument("--counter-scope", default="detailed", choices=["default","detailed","full"])
@@ -24,7 +25,7 @@ def main():
     args = p.parse_args()
     args.assets = None
     root, runtime, pair, env = site(args)
-    die = pair.split(",")[args.rank]
+    die = pair if args.tp else pair.split(",")[args.rank]
     replay = args.replay.resolve(strict=True)
     assert replay.is_dir() and list(replay.glob(f"input-r{args.rank}-*.pt"))
     job = root / "reports" / ("mlpop-" + secrets.token_hex(6))
@@ -53,7 +54,7 @@ def main():
     hashes = {str(x.relative_to(tree)):digest(x) for x in list(folder.glob("*.py"))+[tree/f for f in SOURCES]}
     save(job/"manifest.json",dict(image=image, source=hashes, argv=prefix+payload,rank=args.rank,die=die,
          replay=replay.name, head=os.getenv("T150_DEVELOPMENT_SHA") or subprocess.check_output(["git","rev-parse","HEAD"],cwd=BASE,text=True).strip()))
-    hf.choose(int(die)//2)
+    hf.choose(int(die.split(",")[0])//2)
     cmd = ["docker","run","--rm","--pull=never","--network","none","--privileged","--shm-size","4g",
            "--name","flagos-t150-"+job.name,"--workdir","/work",
            "-v",f"{tree}:/work:ro","-v",f"{replay}:/fixtures:ro","-v",f"{out}:/reports",
@@ -76,4 +77,3 @@ def main():
 
 if __name__=="__main__":
     main()
-

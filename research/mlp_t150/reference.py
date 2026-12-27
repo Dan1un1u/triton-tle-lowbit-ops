@@ -104,4 +104,3 @@ def verify(c, *, variant=None, quantizer=quant, dnproject=project, fail=True):
     if fail and not report["pass_all"]:
         raise AssertionError((c.rank,c.layer,report["relative_l2"],report["worst_expert"]))
     return report
-

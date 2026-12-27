@@ -11,7 +11,7 @@
 - [ ] 384 题全量复现与新增留出集。
 - [ ] 候选在同场整模达到 1.65×、1.67×、1.70×。
 
-当前保留封存 `full_block127`，待审候选的局部结果见 [实验](EXPERIMENTS.md)。所有性能结论按 [结果](RESULTS.md) 标注的计时边界解释。[研究问题](CHALLENGES.md) 记录可迁移结论与限制。
+当前研究候选 `dual_wide` 在 12 对真实请求中平均净省 Prefill 49.45 ms、整请求 51.60 ms。保留封存 `full_block127`，待完整评测。见 [实验](EXPERIMENTS.md)。所有性能结论按 [结果](RESULTS.md) 标注的计时边界解释。[研究问题](CHALLENGES.md) 记录可迁移结论与限制。
 
 ## 新成员复跑
 
@@ -37,3 +37,12 @@ python3 -Bu research/mlp_t150/micro_run.py --board "$BOARD" --replay "$REPLAY" -
 ```
 
 硬件计数取最后一条的 RUN_DIR 下 `results/counters.txt`，通过 `trace_report.py --counters "$COUNTER_RUN/results" --output "$COUNTER_RUN/table.json"` 解析。计时时必须关闭硬件计数。
+
+## 候选复跑
+
+```bash
+python3 -Bu research/mlp_t150/run.py --board "$BOARD" --variant dual_wide --paired --samples 12
+python3 -Bu research/mlp_t150/micro_run.py --board "$BOARD" --replay "$REPLAY" --program pipeline -- --chunks 0,1,2,3 --verify --variants dual,dual_wide
+```
+
+`--paired` 每题跑两次，两次分别执行封存专家投影与候选。只在 8192 行 Prefill 切换，在预热中编译并核对两 rank 的真实派发。单独测试双累加用 `dual`，单独测试宽列 Down 用 `wide`。没有改动模型文件、Attention 与 Decode。用带 NumPy 的 Python 执行 `paired_stats.py RUN_DIR/rows.json`。见两组 [压力 0](evidence/stress0.json) 和 [压力 1](evidence/stress1.json)。

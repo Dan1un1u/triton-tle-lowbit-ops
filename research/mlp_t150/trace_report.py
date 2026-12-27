@@ -141,4 +141,3 @@ if __name__=="__main__":
     a=p.parse_args()
     output=counters(a.folder/"counters.txt") if a.counters else diagnostic(a.folder)
     a.output.write_text(json.dumps(output,indent=1))
-

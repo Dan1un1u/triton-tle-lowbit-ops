@@ -1,5 +1,6 @@
 """Frozen-model MLP driver. Exports pinned sources into an isolated job."""
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -76,11 +77,24 @@ def overlay(tree, args, job):
            '        if rows == 8192:\n'
            '            _audit.entered(layer, codes, scales, ids, topk_weights, x)\n'
            + call + '\n        if rows in (8192, 1) and down is None:\n            raise RuntimeError("unexpected MoE fallback")')
+    if variant not in ("frozen","probe"):
+        for path, module in (("candidate.py","mlp_candidate"),("mlp_kernels.py","mlp_kernels")):
+            shutil.copyfile(HERE / path, m/(module+".py"))
+            paths.append("qwen3_int8/"+module+".py")
+            srcs["research/mlp_t150/"+path] = digest(HERE/path)
+        change(runtime, call,
+               '        if rows == 8192 and _audit.enabled():\n'
+               '            down = _audit.products(layer, codes, scales, ids, ixf.moe_compute_token_index, x.dtype)\n'
+               '        else:\n    '+call)
+    if args.paired:
+        change(bench, "assert args.repeats==len(samples)", "assert args.repeats==len(samples)*2")
+        change(bench, 'item = samples[index] if stage=="samples" else None',
+               'item = samples[index//2] if stage=="samples" else None')
     if args.profile:
         instrument(m, bench, runtime)
     hashes = {k: digest(tree/k) for k in paths}
     meta = dict(sources=hashes, worktree=srcs, variant=variant,
-                profile=args.profile, capture=args.capture, input_digest=digest(m / "stage_inputs.json"),
+                profile=args.profile, capture=args.capture, paired=args.paired, input_digest=digest(m / "stage_inputs.json"),
                 driver=digest(bench))
     meta["source_id"] = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
     save(m/"mlp_config.json", meta)
@@ -125,14 +139,18 @@ def check(job, runinfo, samples):
         for obj in d["jit"]:
             k = obj["name"]
             counts[k] = counts.get(k, 0) + obj["first_warmup"]
-        assert counts.get("_expert_block_gemm") == 384, counts
+        dual=runinfo["variant"].startswith("dual")
+        if dual:
+            assert counts.get("_twin_gate")==counts.get("_finish_packed")==192,counts
+        assert counts.get("_expert_block_gemm") == (192 if dual else 384), counts
         name = ("_probe" if runinfo["variant"] == "probe" else "") + "_expand_expert_input"
-        assert counts.get(name) == 192 and counts.get("_swiglu_int8_width384_warp_rows") == 192, counts
+        assert counts.get(name) == 192 and counts.get("_swiglu_int8_width384_warp_rows",0) == (0 if dual else 192), counts
         compiled[str(rank)] = d
         print("DISPATCH", rank, counts)
-    for s in report["warmup"] + report["samples"]:
+    for i,s in enumerate(report["warmup"] + report["samples"]):
+        dev=runinfo["variant"] not in ("frozen","probe") and (not runinfo["paired"] or (i+i//2)%2==0)
         assert [w["mlp"] for w in s["workers"]] == [dict(calls=192, variant=runinfo["variant"],
-                                                         source=runinfo["source_id"])] * 2
+                                                         source=runinfo["source_id"],custom=192 if dev else 0)] * 2
     assert len(report["samples"]) == samples
     save(job/"dispatch.json", compiled)
 
@@ -152,14 +170,17 @@ def site(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--variant", default="probe", choices=["frozen","probe"])
+    parser.add_argument("--variant", default="probe", choices=["frozen","probe","wide","square","dual","dual_wide"])
     parser.add_argument("--board", type=int)
     parser.add_argument("--shard", type=int, default=0, choices=range(6))
     parser.add_argument("--samples", type=int, default=3, choices=range(1,65))
     parser.add_argument("--assets", type=Path)
     parser.add_argument("--capture", action="store_true")
     parser.add_argument("--profile", action="store_true")
+    parser.add_argument("--paired", action="store_true")
     args = parser.parse_args()
+    if args.paired and (args.variant in ("frozen","probe") or args.capture or args.profile or args.samples==32):
+        parser.error("paired mode requires an isolated Prefill candidate and no diagnostic options, use 24 or 64 instead of 32")
     args.only = "model"
     if not __debug__:
         raise RuntimeError("assertions required")
@@ -177,11 +198,29 @@ def main():
     info = overlay(tree, args, job)
     subprocess.run([sys.executable, tree/"backends/tiangai150/tools/verify-runtime.py",
                     env["FLAGOS_T150_BENCH_DATA"],runtime,root], check=True)
-    rows = hf.model(tree,env,args,job,"candidate",meta,[])
-    check(job, info, args.samples)
+    opts=copy.copy(args)
+    if args.paired:
+        opts.samples*=2
+    rows = hf.model(tree,env,opts,job,"candidate",meta,[])
+    check(job, info, opts.samples)
     approved = {r["values"]["block"]["input_hash"]: r["values"]["block"]["domain"]
                 for r in json.loads((HERE.parent / "pv_quant/stage_pairs.json").read_bytes()) if r["board"] == args.shard}
     assert all(approved[r["input_hash"]] == r["domain"] for r in rows)
+    if args.paired:
+        results={"frozen":[], args.variant:[]}
+        for i in range(0,len(rows),2):
+            pair=rows[i:i+2]
+            if i//2%2:
+                pair=pair[::-1]
+            a,b=pair
+            assert a["input_hash"]==b["input_hash"]
+            results["frozen"].append(a)
+            results[args.variant].append(b)
+        save(work/"rows.json",results)
+        print("MATCH",sum(a["output_hash"]==b["output_hash"] for a,b in zip(*results.values())),args.samples)
+        for k,v in results.items():
+            print("MEAN",k,[statistics.mean(x[j] for x in v) for j in hf.audit.TIMES])
+        return
     save(work / "rows.json", {args.variant: rows})
     print("DIAGNOSTIC ONLY" if args.capture or args.profile else "MEDIANS", args.variant,
           [statistics.median(x[k] for x in rows) for k in hf.audit.TIMES])
@@ -189,4 +228,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
