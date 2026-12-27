@@ -412,7 +412,7 @@ __device__ __forceinline__ void consume(
     constexpr bool wide=(Path & (1<<22))!=0;
     constexpr bool fp_inner=(Path & (1<<28))!=0;
     constexpr bool fp=Edge||fp_inner;
-    static_assert(!fp_inner || ((Flags&4194304)&&!(Tune&896)&&!(Flags&1048576)));
+    static_assert(!fp_inner || ((Flags&4194304)&&!(Flags&1048576)));
     static_assert(!wide || (!Edge && T==128 && (Flags&512) && (Flags&256) && !(Tune&4096)));
     constexpr int Tiles=T/16;
     constexpr bool raw=(Flags&16)!=0;
@@ -440,7 +440,7 @@ __device__ __forceinline__ void consume(
         if constexpr(k_phase) {
             __builtin_amdgcn_sched_barrier(0);
             #pragma unroll
-            for(int j=0;j<copies;++j) next_k[j]=src_k[threadIdx.x+Threads*j];
+            for(int j=0;j<T*8/Threads;++j) next_k[j]=src_k[threadIdx.x+Threads*j];
             if constexpr(Tune&1024) __builtin_amdgcn_sched_barrier(0);
         }
     };
@@ -472,7 +472,13 @@ __device__ __forceinline__ void consume(
     static_assert(!(v_turn||k_turn) || private_last);
     static_assert(!v_before || v_turn);
     static_assert(!transpose_store || reorder_v);
+    // A 128x128 FP16 V tile is 32 KiB. Reuse the same 16 KiB slab
+    // for its two panels of 64 channels without changing the P grouping.
+    constexpr bool half_slab=(Pickup&(1<<16))!=0;
+    static_assert(!half_slab || (reorder_v && fp_inner && !private_last && !transpose_store));
+    constexpr int published=half_slab?copies/2:copies;
     auto v_index=[&](int u,int col) {
+        if constexpr(half_slab) col=col&1;
         if constexpr(reorder_v) return (((private_last && col==3)?4:col)*(fp_inner?8:4)+u)*128 + lane*2;
         else return (u*4+col)*128+lane*2;
     };
@@ -480,7 +486,7 @@ __device__ __forceinline__ void consume(
     if constexpr(split&&prefetch_v&&!(Path&6)) {
         auto src=reinterpret_cast<const Vec*>(v);
         #pragma unroll
-        for(int i=0;i<copies;++i) {
+        for(int i=0;i<published;++i) {
             // Linear destinations d = 4*i+wave encode [column, fragment].
             // Reverse the permutation at load time. FP16 has twice as many
             // fragments as waves, so the high fragment bit belongs to i.
@@ -517,7 +523,7 @@ __device__ __forceinline__ void consume(
                 stripe<!(Path&4)>(reinterpret_cast<const uint32_t*>(src),reinterpret_cast<uint32_t*>(dst));
             } else {
                 #pragma unroll
-                for(int i=0;i<copies;++i) {
+                for(int i=0;i<published;++i) {
                     if constexpr(transpose_store) {
                         int col=threadIdx.x/64;
                         int slab=(private_last&&col==3)?4:col;
@@ -787,6 +793,17 @@ __device__ __forceinline__ void consume(
     if constexpr(k_phase==1) issue_k();
     if constexpr(ks_phase==1) issue_s();
     if constexpr(split && early_v && !store_phase && !pass_v) to_v();
+    if constexpr(half_slab) {
+        // The first panel has been published. Prefetch the next panel into
+        // the same registers; this part overlaps P scaling and packing.
+        __builtin_amdgcn_sched_barrier(0);
+        auto src=reinterpret_cast<const Vec*>(v);
+        #pragma unroll
+        for(int i=0;i<published;++i) {
+            int d=4*i+threadIdx.x/64;
+            staged[i]=src[((d%8)*4+d/8+2)*64+lane];
+        }
+    }
     if constexpr(k_phase==2) issue_k();
     if constexpr(ks_phase==2) issue_s();
     if constexpr(Measure) stamp[3]=ticks<Measure>();
@@ -948,6 +965,18 @@ __device__ __forceinline__ void consume(
                     }
                 }
                 __builtin_amdgcn_sched_barrier(0);
+            }
+        }
+        if constexpr(half_slab) {
+            static_assert(pass_k==1 && ncol==1 && take0==1);
+            if (group_col==1) {
+                // Last read of the first V panel is issued above.  Do
+                // not publish the next K until both panels are consumed.
+                __syncthreads();
+                auto dst=reinterpret_cast<Vec*>(v_slab);
+                #pragma unroll
+                for(int i=0;i<published;++i) dst[threadIdx.x+Threads*i]=staged[i];
+                __syncthreads();
             }
         }
         if constexpr(pass_k==1) if(group_col==(k_turn?2:3)) publish_k();
@@ -1431,6 +1460,22 @@ inline void route(Args a,hipStream_t stream) {
     return;
 }
 #endif
+#if PV_FAMILY == 86
+// A spill-aware control. Defer prefetch of the next K until the first
+// V column has been consumed. The second half of V is never read as K.
+template<bool FP, bool Halves, int Phase, bool Hardware=false>
+inline void panel(Args a,hipStream_t stream) {
+    constexpr int pickup=161|(Halves?(1<<16):0);
+    constexpr int path=Handoff|(FP?(1<<28):0)|(Hardware?(1<<16):0);
+    constexpr int tune=(Tune & ~(7<<27))|(7<<27)|(Phase<<7);
+    constexpr int bytes=(FP && !Halves)?32768:16384;
+    if (a.n==8192) block127<4,2,128,Options,0,tune,path,2048,pickup>
+        <<<dim3(512,4),256,bytes,stream>>>(a);
+    else block127<4,2,128,Options,0,tune,path,0,pickup>
+        <<<dim3(512,4),256,bytes,stream>>>(a);
+    return;
+}
+#endif
 #if PV_FAMILY == 85
 template<int Plan>
 inline void reduction(Args a,hipStream_t stream) {
@@ -1514,7 +1559,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1133)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1138)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -1527,6 +1572,22 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1131: reduction<2>(a,stream); break;
         case 1132: reduction<3>(a,stream); break;
         case 1133: reduction<4>(a,stream); break;
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+    #endif
+    #if PV_FAMILY == 86
+    using namespace bwpv::transfer;
+    switch(variant) {
+        case 1119:
+            if(n==8192) launch<false,false,2048,true,5,161>(a,stream);
+            else launch<false,false,0,true,5,161>(a,stream);
+            break;
+        case 1134: panel<false,false,5>(a,stream); break;
+        case 1135: panel<true, false,5>(a,stream); break;
+        case 1136: panel<true, true, 5>(a,stream); break;
+        case 1137: panel<true, true, 5,true>(a,stream); break;
+        case 1138: panel<false,false,5,true>(a,stream); break;
         default: return hipErrorInvalidValue;
     }
     return hipGetLastError();
