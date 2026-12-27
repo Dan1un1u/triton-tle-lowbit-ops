@@ -1,0 +1,11 @@
+{
+  "source": "7e65e8ca18f4fbca270dbf32cb5cde18d4e5d4e3",
+  "board": "0000:77:00.0",
+  "files": {
+    "expert_pmc.json": "794ba40e682315156b764479f8d4e4161ba876b3267bf05687f78967a7199e7d"
+  },
+  "notes": {
+    "gate": "c185",
+    "down": "c182"
+  }
+}

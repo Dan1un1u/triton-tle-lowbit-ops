@@ -1,0 +1,9 @@
+{
+  "source": "0f017f656c9205acb8b034c7cce0dff03da80214",
+  "board": "0000:77:00.0",
+  "files": {
+    "both.json": "cefd4d12fad2e7132813d48d5e232938d100023bd0ffd72a595e7150372326ef",
+    "linked.json": "9ae2621c85aefb62951e4c48781c236f1dc3402679fc8ad09bc7f59c2308acd6"
+  },
+  "notes": {}
+}
