@@ -18,6 +18,7 @@ LABELS={
     "prefix-live2":"活动页调度 B",
     "prefix-live-pair":"活动页＋每次两页 QK",
     "prefix-live-wide":"两页 QK＋扩大并行度",
+    "prefix-live-io":"局部重排＋半行缓存",
 }
 
 
@@ -49,7 +50,7 @@ def comparison(rows,fixed):
 
 def decomposition(rows,fixed):
     """Use phase deltas at fixed query and output lengths, in milliseconds."""
-    custom="prefix-live-wide" if "prefix-live-wide" in rows else "prefix-live"
+    custom=next((a for a in ("prefix-live-io","prefix-live-wide","prefix-live") if a in rows),None)
     if custom not in rows:
         return []
     info=[f"对比{LABELS[custom]}和原生 W8A8，正数表示自研更快。该表使用各自的"+("九轮中位数。分项与整请求的中位数不具可加性，末列只列算术差额。" if fixed else
@@ -225,17 +226,20 @@ def single_proofs(names):
 
 
 def render():
-    rows=read("prefix_retest")["report"]
+    base=read("prefix_retest")["report"]
+    rows=read("prefix_transfer")["report"] if (BASE/"evidence/prefix_transfer.json").exists() else base
     out=["# P800 在四种完整分块长度上的结果","",
          "Qwen3-30B-A3B-Instruct-2507，单张 P800，TP=1，并发 1，输出 128 个 token。8K 指 8,192 个 token 的分块。vLLM 采用 FULL_DECODE_ONLY，每条请求实际重放 127 次 Decode 图，关闭前缀缓存和 XProfiler。四个长度共用 260 个物理页的容量，每个长度都单独发起请求。",
          "","下列加速比均为对照时长除以本行时长，依次为 Prefill、Decode、整请求。整请求包含额外调度开销，各列独立统计。"]
     out+=section("固定轨迹的九轮中位数",["自研各配方取各自目录内的 candidate 路由。32K 主验收与短输入补充实验分开，短请求没有重复执行完整 32K。","",*comparison(rows,True),"",
          "[原始记录及计算结果](../evidence/prefix_retest.json) · [复跑入口](README.md)"])
+    if rows is not base:
+        out+=["","[增量实验的原始记录](../evidence/prefix_transfer.json)"]
     out+=decomposition(rows,True)
     if "prefix-live-wide" in rows and (BASE/"evidence/prefix_fixed_events.json").is_file():
         out+=single_proofs(("prefix-live","prefix-live-pair","prefix-live-wide"))
     if (BASE/"evidence/prefix_reverse.json").is_file():
-        out+=series_check(rows,read("prefix_reverse")["report"])
+        out+=series_check(base,read("prefix_reverse")["report"])
     if (BASE/"evidence/prefix_ci.json").is_file():
         out+=evaluation(read("prefix_qa"),read("prefix_ci"))
     return "\n".join(out)+"\n"

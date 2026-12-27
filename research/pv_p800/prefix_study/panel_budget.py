@@ -11,11 +11,13 @@ from length_driver import CONTEXTS
 from score_panel import DOMAINS
 
 
-def diagnostics(data,candidate="prefix-live-wide",repeats=10000,seed=19832):
+def diagnostics(data,candidate=None,repeats=10000,seed=19832):
     import numpy as np
     rng=np.random.default_rng(seed)
     meta=data["meta"]
     measured=data["measure"]
+    if candidate is None:
+        candidate="prefix-live-io" if "prefix-live-io" in measured else "prefix-live-wide"
     a=measured[candidate]["samples"]
     w=measured["w8a8"]["samples"]
     assert len(a)==len(w)==len(meta)==384*4 and repeats>=100

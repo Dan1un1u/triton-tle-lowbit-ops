@@ -70,7 +70,8 @@ def earliest(times):
 
 
 def analyze(values,formal,baseline):
-    assert set(values)=={"bf16","w8a8","prefix-live-wide"}
+    custom="prefix-live-io" if "prefix-live-io" in values else "prefix-live-wide"
+    assert set(values)=={"bf16","w8a8",custom}
     tracked={}
     for arm,v in values.items():
         valid_run(v,arm,formal[arm])
@@ -88,7 +89,6 @@ def analyze(values,formal,baseline):
     for n in CONTEXTS:
         med={a:list(map(median,zip(*g[n]))) for a,g in tracked.items()}
         bounds={a:[list(map(f,zip(*g[n]))) for f in (min,max)] for a,g in tracked.items()}
-        custom="prefix-live-wide"
         allrows={}
         for arm in ("w8a8","bf16"):
             deltas=[1000*(x-y) for x,y in zip(med[arm],med[custom])]

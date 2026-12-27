@@ -100,6 +100,8 @@ def make(qa,audit,arm):
 
 if __name__=="__main__":
     arg=argparse.ArgumentParser()
-    arg.add_argument("--arm",default="prefix-live-wide")
+    arg.add_argument("--arm")
     opt=arg.parse_args()
-    make(evidence("prefix_qa"),evidence("prefix_ci"),opt.arm).save("lengths")
+    qa=evidence("prefix_qa")
+    arm=opt.arm or ("prefix-live-io" if "prefix-live-io" in qa["measure"] else "prefix-live-wide")
+    make(qa,evidence("prefix_ci"),arm).save("lengths")

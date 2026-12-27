@@ -14,7 +14,9 @@ if [[ $size == curve ]]; then
     curve_check=yes
     size=0
 fi
-if [[ $size == width ]]; then
+if [[ $size == width || $size == moves ]]; then
+    options=()
+    if [[ $size == moves ]]; then options=(--moves); fi
     : "${PV_WIDE_CASE:?need paired prefix-live-wide directory}"
     [[ "$rounds" == 1 || "$rounds" == 4 || "$rounds" == 8 ]]
     width_check=yes
@@ -81,7 +83,7 @@ if [[ $curve_check == yes ]]; then
     bash "$trial/$label/run.sh" "$trial" "$arm" "$label" "$rounds" prefix
 elif [[ $width_check == yes ]]; then
     [[ $arm == portable ]]
-    python3 -B "$src/width_compare.py" "$trial" "$PV_WIDE_CASE" "$label"
+    python3 -B "$src/width_compare.py" "$trial" "$PV_WIDE_CASE" "$label" "${options[@]}"
     bash "$trial/$label/run.sh" "$trial" "$arm" "$label" "$rounds" prefix
 elif [[ $size == numeric ]]; then
     [[ $arm == portable ]]

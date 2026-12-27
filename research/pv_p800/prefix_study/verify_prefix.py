@@ -345,10 +345,34 @@ def check_expansion(original,ref):
         wide=read("prefix_live_wide")["formal"]
         switch=read("prefix_switch")
         assert switch["summary"]==verify(switch["trace"],pair,wide)
+    combined=data["raw"]
+    if optional("prefix_transfer"):
+        expanded=read("prefix_transfer")
+        combined=expanded["raw"]
+        assert set(combined)==set(data["raw"])|{"prefix-live-io"}
+        assert all(v==combined[k] for k,v in data["raw"].items())
+        io=read("prefix_live_io")
+        check_boundary(io,ref)
+        original["prefix-live-io"]=io
+        assert compare(combined,original)==expanded["report"]
+        src=Path(__file__).resolve().parents[3]/"src/lowbit_ops/backends/kunlun_p800"
+        from hashlib import sha256
+        for name,sha in io["formal"]["prefix_io_sha256"].items():
+            if name=="p800_pv_config.hpp":
+                # The selector writes this header in the isolated build.
+                continue
+            root=src if name.startswith("shared/") else src/("native" if name.endswith(".xpu") else "prefill")
+            assert sha256((root/Path(name).name).read_text().encode()).hexdigest()==sha
+        if optional("prefix_moves"):
+            from width_score import verify
+            moves=read("prefix_moves")
+            assert moves["summary"]==verify(moves["trace"],original["prefix-live-wide"]["formal"],io["formal"])
+        if optional("prefix_numeric_io"):
+            check_decode(read("prefix_numeric_io"),combined["prefix-live-io"])
     if optional("prefix_curve"):
         import token_curve
         doc=read("prefix_curve")
-        assert doc["summary"]==token_curve.analyze(doc["raw"],original,data["raw"])
+        assert doc["summary"]==token_curve.analyze(doc["raw"],original,combined)
         assert (Path(__file__).with_name("CURVE.md").read_text(encoding="utf8")==token_curve.report(doc))
     if optional("prefix_reverse"):
         other=read("prefix_reverse")
@@ -371,7 +395,7 @@ def check_expansion(original,ref):
         base=proofs["early-flags"]
         for k,run in proofs.items():
             assert verify_logits(base,run)>=4*128
-            fixed=data["raw"][k]
+            fixed=combined[k]
             assert run["board"]==fixed["board"] and run["short"]==fixed["short"]
             assert run["k640"]==fixed["k640"] and run.get("live_decode")==fixed.get("live_decode")
     if optional("prefix_qa"):

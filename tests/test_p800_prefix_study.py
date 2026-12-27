@@ -16,6 +16,42 @@ import json
 
 
 class PrefixDriver(unittest.TestCase):
+    def test_prefix_moves_audited_per_block(self):
+        import width_compare as wc
+        for ctx in (8192,32768):
+            b=ctx//8192
+            for mask in range(8):
+                calls=wc.io_calls(ctx,mask)
+                self.assertEqual(calls,dict(scale=48*min(b,2) if mask&1 else 0,
+                                            regroup=48*min(b,2) if mask&2 else 0,
+                                            encode=48*b if mask&4 else 0))
+        self.assertRaises(AssertionError,wc.io_calls,8192,8)
+
+    def test_prefix_io_preset_does_not_modify_base(self):
+        import shutil
+        import subprocess
+        import runpy
+        repo=ROOT/"src/lowbit_ops/backends/kunlun_p800"
+        plans=runpy.run_path(str(LAB.parent/"replay_case.py"))["PLANS"]
+        rev,flags=plans["prefix-live-io"]
+        self.assertEqual(len(rev),40)
+        self.assertEqual(flags,plans["prefix-live-wide"][1]+" --prefix-io 7")
+        with TemporaryDirectory() as t:
+            scratch=Path(t)
+            target=scratch/repo.relative_to(ROOT)
+            shutil.copytree(repo,target)
+            dest=scratch/"research/pv_p800"
+            dest.mkdir(parents=True)
+            shutil.copytree(LAB,dest/LAB.name)
+            shutil.copyfile(LAB.parent/"select_plan.py",dest/"select_plan.py")
+            p=subprocess.run([sys.executable,"-B",str(dest/"select_plan.py"),*flags.split()],
+                             capture_output=True,text=True)
+            self.assertEqual(p.returncode,0,p.stderr)
+            for folder,tag in ((target,7),(repo,0)):
+                header=folder/"native/p800_pv_config.hpp"
+                self.assertIn(f"#define PV_PREFIX_IO {tag}",header.read_text().splitlines())
+            self.assertIn("order[(8 if vector else 64,)]",(target/"prefill/cohort_buckets.py").read_text())
+
     def test_local_remap_covers_token_major_once(self):
         # Recompute with an independent head -> token traversal.
         import numpy as np
