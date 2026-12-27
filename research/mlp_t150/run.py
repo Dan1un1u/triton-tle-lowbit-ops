@@ -1,4 +1,5 @@
 """Frozen-model MLP driver. Exports pinned sources into an isolated job."""
+
 import argparse
 from collections import Counter
 import copy
@@ -12,17 +13,23 @@ import statistics
 import subprocess
 import sys
 
+import tp_modes
+
 HERE = Path(__file__).resolve().parent
 BASE = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent / "pv_quant"))
-import handoff as hf
-import tp_modes
-from handoff import save, digest, choose
+import handoff as hf  # noqa: E402
+from handoff import save, digest, choose  # noqa: E402
 
 BASELINE = "5faa5c074ade4ec0cee248952ef0b1055c0e46f0"
 # Changes to shared consumers (RMS, Attention, dense GEMM) are not allowed.
-SOURCES = ("qwen3_int8/t150_moe.py", "portable/swiglu.py", "qwen3_int8/int8_gemm.py",
-           "qwen3_int8/vllm_t150_portable.py", "qwen3_int8/vllm_t150_ixformer.py")
+SOURCES = (
+    "qwen3_int8/t150_moe.py",
+    "portable/swiglu.py",
+    "qwen3_int8/int8_gemm.py",
+    "qwen3_int8/vllm_t150_portable.py",
+    "qwen3_int8/vllm_t150_ixformer.py",
+)
 
 
 def change(path, old, new, n=1):
@@ -50,151 +57,278 @@ def overlay(tree, args, job):
                 # Reapply only the editable MoE function over the PV-patched runtime.
                 start, end = "def moe(", "\n\n@cache\ndef install("
                 candidate_src = a.read_text()
-                raw = subprocess.check_output(["git", "show", hf.PIN + ":" + rel], cwd=BASE).decode()
+                raw = subprocess.check_output(
+                    ["git", "show", hf.PIN + ":" + rel], cwd=BASE
+                ).decode()
+
                 def cut(t):
-                    l, r = t.index(start), t.index(end, t.index(start))
-                    return t[:l], t[l:r], t[r:]
+                    left, r = t.index(start), t.index(end, t.index(start))
+                    return t[:left], t[left:r], t[r:]
+
                 p, func, q = cut(candidate_src)
                 p0, _, q0 = cut(raw)
                 if p != p0 or q != q0:
-                    raise ValueError("edit the MoE body only, keep PV, RMS and dense frozen")
+                    raise ValueError(
+                        "edit the MoE body only, keep PV, RMS and dense frozen"
+                    )
                 p1, _, q1 = cut(b.read_text())
                 b.write_text(p1 + func + q1)
             else:
-                if rel.endswith(("vllm_t150_ixformer.py", "int8_gemm.py")) and digest(b) != digest(a):
-                    raise ValueError("put MLP changes in mlp_kernels, keep shared projections frozen")
+                if rel.endswith(("vllm_t150_ixformer.py", "int8_gemm.py")) and digest(
+                    b
+                ) != digest(a):
+                    raise ValueError(
+                        "put MLP changes in mlp_kernels, keep shared projections frozen"
+                    )
                 shutil.copyfile(a, b)
     if probe:
         change(moe, "_expand_expert_input", "_probe_expand_expert_input", 2)
     shutil.copyfile(HERE / "worker.py", m / "mlp_worker.py")
     paths.append("qwen3_int8/mlp_worker.py")
-    change(bench, '    portable = os.environ.get("FLAGOS_T150_PORTABLE") == "1"\n    if portable:',
-           '    import mlp_worker as _mw\n    _mw.install()\n    portable = os.environ.get("FLAGOS_T150_PORTABLE") == "1"\n    if portable:')
-    change(bench, '        pv_runtime.begin(arm)', '        pv_runtime.begin(arm)\n        _mw.begin(self.rank)')
-    change(bench, '            "rank": self.rank,', '            "rank": self.rank,\n            "mlp":_mw.finish(),')
+    change(
+        bench,
+        '    portable = os.environ.get("FLAGOS_T150_PORTABLE") == "1"\n    if portable:',
+        '    import mlp_worker as _mw\n    _mw.install()\n    portable = os.environ.get("FLAGOS_T150_PORTABLE") == "1"\n    if portable:',
+    )
+    change(
+        bench,
+        "        pv_runtime.begin(arm)",
+        "        pv_runtime.begin(arm)\n        _mw.begin(self.rank)",
+    )
+    change(
+        bench,
+        '            "rank": self.rank,',
+        '            "rank": self.rank,\n            "mlp":_mw.finish(),',
+    )
     # No MLP fallback is valid for either of these serving shapes.
     call = "        down = expert_products(layer, codes, scales, ids, ixf.moe_compute_token_index, output_dtype=x.dtype)"
-    change(runtime, call,
-           '        import mlp_worker as _audit\n'
-           '        if rows == 8192:\n'
-           '            _audit.entered(layer, codes, scales, ids, topk_weights, x)\n'
-           '        elif rows == 1:\n'
-           '            _audit.decode_capture(codes,scales,ids,topk_weights,x)\n'
-           + call + '\n        if rows in (8192, 1) and down is None:\n            raise RuntimeError("unexpected MoE fallback")')
-    if variant not in ("frozen","probe"):
-        for path, module in (("candidate.py","mlp_candidate"),("mlp_kernels.py","mlp_kernels")):
-            shutil.copyfile(HERE / path, m/(module+".py"))
-            paths.append("qwen3_int8/"+module+".py")
-            srcs["research/mlp_t150/"+path] = digest(HERE/path)
-        change(runtime, call,
-               '        if rows == 8192 and _audit.enabled():\n'
-               '            down = _audit.products(layer, codes, scales, ids, ixf.moe_compute_token_index, x.dtype)\n'
-               '        else:\n    '+call)
-    extras=[]
-    tp_codec=getattr(args,"tp_codec","none")
-    if tp_codec!="none":
-        extras.extend(["tp_codec.py","tp_path.py","tp_modes.py"])
+    change(
+        runtime,
+        call,
+        "        import mlp_worker as _audit\n"
+        "        if rows == 8192:\n"
+        "            _audit.entered(layer, codes, scales, ids, topk_weights, x)\n"
+        "        elif rows == 1:\n"
+        "            _audit.decode_capture(codes,scales,ids,topk_weights,x)\n"
+        + call
+        + '\n        if rows in (8192, 1) and down is None:\n            raise RuntimeError("unexpected MoE fallback")',
+    )
+    if variant not in ("frozen", "probe"):
+        for path, module in (
+            ("candidate.py", "mlp_candidate"),
+            ("mlp_kernels.py", "mlp_kernels"),
+        ):
+            shutil.copyfile(HERE / path, m / (module + ".py"))
+            paths.append("qwen3_int8/" + module + ".py")
+            srcs["research/mlp_t150/" + path] = digest(HERE / path)
+        change(
+            runtime,
+            call,
+            "        if rows == 8192 and _audit.enabled():\n"
+            "            down = _audit.products(layer, codes, scales, ids, ixf.moe_compute_token_index, x.dtype)\n"
+            "        else:\n    " + call,
+        )
+    extras = []
+    tp_codec = getattr(args, "tp_codec", "none")
+    if tp_codec != "none":
+        extras.extend(["tp_codec.py", "tp_path.py", "tp_modes.py"])
         if tp_codec in tp_modes.BITPLANE or tp_codec in tp_modes.FLOAT:
             extras.append("tp_precision.py")
             if tp_codec in tp_modes.FLOAT:
                 extras.append("tp_float.py")
-            if getattr(args,"panel",False):
+            if getattr(args, "panel", False):
                 extras.append("tp_reference.py")
-        original_reduce='            return ixf.moe_output_reduce_sum('
-        change(runtime,original_reduce,'            if rows==8192 and _audit.enabled() and _audit.active_codec()!="none":\n                return _audit.tp_sum(down,topk_weights)\n'+original_reduce)
-    act=getattr(args,"act","frozen")
-    window=getattr(args,"window",False)
+        original_reduce = "            return ixf.moe_output_reduce_sum("
+        change(
+            runtime,
+            original_reduce,
+            '            if rows==8192 and _audit.enabled() and _audit.active_codec()!="none":\n                return _audit.tp_sum(down,topk_weights)\n'
+            + original_reduce,
+        )
+    act = getattr(args, "act", "frozen")
+    window = getattr(args, "window", False)
     if window:
         extras.append("top8.py")
-    if act!="frozen" or getattr(args,"panel",False):
+    if act != "frozen" or getattr(args, "panel", False):
         extras.append("rounding.py")
-    if variant in ("dual_fan","dual_flow","dual_plan","dual_count","dual_atomic"):
+    if variant in ("dual_fan", "dual_flow", "dual_plan", "dual_count", "dual_atomic"):
         extras.append("fanout.py")
-    if variant in ("dual_span","dual_flow","dual_plan","dual_count","dual_atomic"):
+    if variant in ("dual_span", "dual_flow", "dual_plan", "dual_count", "dual_atomic"):
         extras.append("down_store.py")
-    if variant in ("dual_plan","dual_count","dual_atomic"):
+    if variant in ("dual_plan", "dual_count", "dual_atomic"):
         extras.append("order.py")
     for name in extras:
-        shutil.copyfile(HERE/name,m/name)
-        paths.append("qwen3_int8/"+name)
-        srcs["research/mlp_t150/"+name]=digest(HERE/name)
+        shutil.copyfile(HERE / name, m / name)
+        paths.append("qwen3_int8/" + name)
+        srcs["research/mlp_t150/" + name] = digest(HERE / name)
     if args.split_router:
-        name="router_split.py"
-        shutil.copyfile(HERE/name,m/name)
-        paths.append("qwen3_int8/"+name)
-        srcs["research/mlp_t150/"+name]=digest(HERE/name)
-    if args.topk!="frozen":
-        name="decode_routing.py"
-        shutil.copyfile(HERE/name,m/name)
-        paths.append("qwen3_int8/"+name)
-        srcs["research/mlp_t150/"+name]=digest(HERE/name)
-    if args.decode!="frozen":
-        name="decode_kernels.py"
-        shutil.copyfile(HERE/name,m/name)
-        paths.append("qwen3_int8/"+name)
-        srcs["research/mlp_t150/"+name]=digest(HERE/name)
+        name = "router_split.py"
+        shutil.copyfile(HERE / name, m / name)
+        paths.append("qwen3_int8/" + name)
+        srcs["research/mlp_t150/" + name] = digest(HERE / name)
+    if args.topk != "frozen":
+        name = "decode_routing.py"
+        shutil.copyfile(HERE / name, m / name)
+        paths.append("qwen3_int8/" + name)
+        srcs["research/mlp_t150/" + name] = digest(HERE / name)
+    if args.decode != "frozen":
+        name = "decode_kernels.py"
+        shutil.copyfile(HERE / name, m / name)
+        paths.append("qwen3_int8/" + name)
+        srcs["research/mlp_t150/" + name] = digest(HERE / name)
     if args.paired:
-        change(bench, "assert args.repeats==len(samples)", "assert args.repeats==len(samples)*2")
-        change(bench, 'item = samples[index] if stage=="samples" else None',
-               'item = samples[index//2] if stage=="samples" else None')
+        change(
+            bench,
+            "assert args.repeats==len(samples)",
+            "assert args.repeats==len(samples)*2",
+        )
+        change(
+            bench,
+            'item = samples[index] if stage=="samples" else None',
+            'item = samples[index//2] if stage=="samples" else None',
+        )
     if args.profile:
         instrument(m, bench, runtime)
-    panel=getattr(args,"panel",False)
+    panel = getattr(args, "panel", False)
     if panel:
-        for name in ("panel","reference"):
-            dest=m/("mlp_"+name+".py")
-            shutil.copyfile(HERE/(name+".py"),dest)
-            paths.append("qwen3_int8/"+dest.name)
-            srcs["research/mlp_t150/"+name+".py"]=digest(HERE/(name+".py"))
-        change(bench,"            replay(graph)",'            replay(graph)\n            import mlp_panel as _pa\n            _pa.record()')
-        where="        hidden, row_scales = swiglu_int8(gate_up)"
-        change(moe,where,where+'\n        import mlp_panel as _pa\n        _pa.hidden(gate_up,hidden,row_scales)')
-        where="            _audit.decode_capture(codes,scales,ids,topk_weights,x)"
-        change(runtime,where,where+'\n            import mlp_panel as _pa\n            _pa.remember(layer,codes,scales,ids,topk_weights)')
-        change(runtime, '            return ixf.moe_output_reduce_sum(', '            result=ixf.moe_output_reduce_sum(')
-        change(runtime, '            )\n\n    src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index',
-               '            )\n            if rows==1:\n                _pa.ready(down,result)\n            return result\n\n    src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index')
-    hashes = {k: digest(tree/k) for k in paths}
-    meta = dict(sources=hashes, worktree=srcs, variant=variant, decode=args.decode, topk=args.topk, split_router=args.split_router,
-                profile=args.profile, panel=panel, gate_silu=getattr(args,"gate_silu","frozen"),act=act, window=window, tp_codec=tp_codec,capture=args.capture, paired=args.paired,pair_tp=getattr(args,"pair_tp",False), paired_reference=getattr(args,"paired_reference",None), input_digest=digest(m / "stage_inputs.json"),
-                driver=digest(bench))
-    meta["source_id"] = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
-    save(m/"mlp_config.json", meta)
-    save(job/"mlp.json", meta)
+        for name in ("panel", "reference"):
+            dest = m / ("mlp_" + name + ".py")
+            shutil.copyfile(HERE / (name + ".py"), dest)
+            paths.append("qwen3_int8/" + dest.name)
+            srcs["research/mlp_t150/" + name + ".py"] = digest(HERE / (name + ".py"))
+        change(
+            bench,
+            "            replay(graph)",
+            "            replay(graph)\n            import mlp_panel as _pa\n            _pa.record()",
+        )
+        where = "        hidden, row_scales = swiglu_int8(gate_up)"
+        change(
+            moe,
+            where,
+            where
+            + "\n        import mlp_panel as _pa\n        _pa.hidden(gate_up,hidden,row_scales)",
+        )
+        where = "            _audit.decode_capture(codes,scales,ids,topk_weights,x)"
+        change(
+            runtime,
+            where,
+            where
+            + "\n            import mlp_panel as _pa\n            _pa.remember(layer,codes,scales,ids,topk_weights)",
+        )
+        change(
+            runtime,
+            "            return ixf.moe_output_reduce_sum(",
+            "            result=ixf.moe_output_reduce_sum(",
+        )
+        change(
+            runtime,
+            "            )\n\n    src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index",
+            "            )\n            if rows==1:\n                _pa.ready(down,result)\n            return result\n\n    src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index",
+        )
+    hashes = {k: digest(tree / k) for k in paths}
+    meta = dict(
+        sources=hashes,
+        worktree=srcs,
+        variant=variant,
+        decode=args.decode,
+        topk=args.topk,
+        split_router=args.split_router,
+        profile=args.profile,
+        panel=panel,
+        gate_silu=getattr(args, "gate_silu", "frozen"),
+        act=act,
+        window=window,
+        tp_codec=tp_codec,
+        capture=args.capture,
+        paired=args.paired,
+        pair_tp=getattr(args, "pair_tp", False),
+        paired_reference=getattr(args, "paired_reference", None),
+        input_digest=digest(m / "stage_inputs.json"),
+        driver=digest(bench),
+    )
+    meta["source_id"] = hashlib.sha256(
+        json.dumps(hashes, sort_keys=True).encode()
+    ).hexdigest()
+    save(m / "mlp_config.json", meta)
+    save(job / "mlp.json", meta)
     return meta
 
 
 def instrument(m, bench, runtime):
     shutil.copyfile(HERE / "graph_scopes.py", m / "mlp_scopes.py")
-    change(bench, "    _mw.install()", "    _mw.install()\n    import mlp_scopes as _dp\n    _dp.install()")
-    change(bench, "            replay(graph)", """            step=self.flagos_graph_replays+1
+    change(
+        bench,
+        "    _mw.install()",
+        "    _mw.install()\n    import mlp_scopes as _dp\n    _dp.install()",
+    )
+    change(
+        bench,
+        "            replay(graph)",
+        """            step=self.flagos_graph_replays+1
             _dp.before_replay(graph,step)
             replay(graph)
-            _dp.record_replay(graph,step)""")
-    change(bench, "        _mw.begin(self.rank)", "        _mw.begin(self.rank)\n        _dp.begin_request()")
-    change(bench, '            "rank": self.rank,', '            "rank": self.rank,\n            "segments":_dp.finish_request(),')
-    change(bench, '        report["profiled_request"] = measure(engine, ids, output, sampler, args.repeats)',
-           '        report["profiled_request"] = measure(engine, ids, output, sampler, args.repeats, "full_block127")\n'
-           '        report["profiled_request"].pop("_tokens")')
-    change(m / "run_t150_portable.sh", "--model /models/int8", "--request-trace-after /reports/kernel.json --model /models/int8")
+            _dp.record_replay(graph,step)""",
+    )
+    change(
+        bench,
+        "        _mw.begin(self.rank)",
+        "        _mw.begin(self.rank)\n        _dp.begin_request()",
+    )
+    change(
+        bench,
+        '            "rank": self.rank,',
+        '            "rank": self.rank,\n            "segments":_dp.finish_request(),',
+    )
+    change(
+        bench,
+        '        report["profiled_request"] = measure(engine, ids, output, sampler, args.repeats)',
+        '        report["profiled_request"] = measure(engine, ids, output, sampler, args.repeats, "full_block127")\n'
+        '        report["profiled_request"].pop("_tokens")',
+    )
+    change(
+        m / "run_t150_portable.sh",
+        "--model /models/int8",
+        "--request-trace-after /reports/kernel.json --model /models/int8",
+    )
     # Scope changes add observation nodes to a diagnostic graph only.
     mo = m / "t150_moe.py"
-    change(mo, "        gate_up = route_gemv", '        from mlp_scopes import transition\n        transition("gate",True)\n        gate_up = route_gemv')
-    change(mo, "        hidden, row_scales = swiglu_int8(gate_up)",
-           '        transition("gate",False)\n        transition("swiglu",True)\n        hidden, row_scales = swiglu_int8(gate_up)\n        transition("swiglu",False)')
-    change(mo, "        return route_gemv(hidden", '        transition("down",True)\n        proj = route_gemv(hidden')
-    change(mo, "                          broadcast_input=False)\n", '                          broadcast_input=False)\n        transition("down",False)\n        return proj\n')
-    change(runtime, '            return ixf.moe_output_reduce_sum(',
-           '            from mlp_scopes import transition\n            transition("reduce",True)\n            result = ixf.moe_output_reduce_sum(')
-    change(runtime, '            )\n\n    src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index',
-           '            )\n            transition("reduce",False)\n            return result\n\n    src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index')
+    change(
+        mo,
+        "        gate_up = route_gemv",
+        '        from mlp_scopes import transition\n        transition("gate",True)\n        gate_up = route_gemv',
+    )
+    change(
+        mo,
+        "        hidden, row_scales = swiglu_int8(gate_up)",
+        '        transition("gate",False)\n        transition("swiglu",True)\n        hidden, row_scales = swiglu_int8(gate_up)\n        transition("swiglu",False)',
+    )
+    change(
+        mo,
+        "        return route_gemv(hidden",
+        '        transition("down",True)\n        proj = route_gemv(hidden',
+    )
+    change(
+        mo,
+        "                          broadcast_input=False)\n",
+        '                          broadcast_input=False)\n        transition("down",False)\n        return proj\n',
+    )
+    change(
+        runtime,
+        "            return ixf.moe_output_reduce_sum(",
+        '            from mlp_scopes import transition\n            transition("reduce",True)\n            result = ixf.moe_output_reduce_sum(',
+    )
+    change(
+        runtime,
+        "            )\n\n    src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index",
+        '            )\n            transition("reduce",False)\n            return result\n\n    src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index',
+    )
 
 
-def check(job, runinfo, samples,save_file=True):
+def check(job, runinfo, samples, save_file=True):
     folder = job.parent.parent / job.name
     report = json.loads((folder / "requests.json").read_bytes())
     compiled = {}
-    runinfo={"topk":"frozen",**runinfo}
+    runinfo = {"topk": "frozen", **runinfo}
     for rank in (0, 1):
         d = json.loads((folder / f"mlp-r{rank}.json").read_bytes())
         assert d["rank"] == rank and d["loaded"] == runinfo["sources"]
@@ -202,138 +336,278 @@ def check(job, runinfo, samples,save_file=True):
         for obj in d["jit"]:
             k = obj["name"]
             counts[k] = counts.get(k, 0) + obj["first_warmup"]
-        codec=runinfo.get("tp_codec","none")
+        codec = runinfo.get("tp_codec", "none")
         assert codec in tp_modes.OPTIONS
-        for sym in ("_compress","_allreduce_decode"):
-            assert counts.get(sym,0)==(192 if codec in tp_modes.BASIC else 0), (sym,counts)
-        for sym in ("_merge_encode","_sum_decode"):
-            assert counts.get(sym,0)==(192 if codec in tp_modes.BITPLANE else 0), (sym,counts)
-        for sym in ("_shrink","_combine"):
-            assert counts.get(sym,0)==(192 if codec in tp_modes.FLOAT else 0), (sym,counts)
-        dual=runinfo["variant"].startswith("dual")
+        for sym in ("_compress", "_allreduce_decode"):
+            assert counts.get(sym, 0) == (192 if codec in tp_modes.BASIC else 0), (
+                sym,
+                counts,
+            )
+        for sym in ("_merge_encode", "_sum_decode"):
+            assert counts.get(sym, 0) == (192 if codec in tp_modes.BITPLANE else 0), (
+                sym,
+                counts,
+            )
+        for sym in ("_shrink", "_combine"):
+            assert counts.get(sym, 0) == (192 if codec in tp_modes.FLOAT else 0), (
+                sym,
+                counts,
+            )
+        dual = runinfo["variant"].startswith("dual")
         if dual:
-            assert counts.get("_twin_gate")==counts.get("_finish_packed")==192,counts
-        span=runinfo["variant"] in ("dual_span","dual_flow","dual_plan","dual_count","dual_atomic")
-        fan=runinfo["variant"] in ("dual_fan","dual_flow","dual_plan","dual_count","dual_atomic")
-        assert counts.get("_expert_block_gemm",0)==(0 if span else 192 if dual else 384),counts
-        assert counts.get("_down_store",0)==(192 if span else 0),counts
-        internal=runinfo["variant"] in ("dual_plan","dual_atomic","dual_count")
-        for k in ("_bins","_carry","_prefix","_rewrite"):
-            assert counts.get(k,0)==(192 if internal else 0),(k,counts)
-        if runinfo["variant"] in ("dual_plan","dual_atomic"):
-            assert counts.get("_expert_ends",0)==counts.get("_fill_tile_experts",0)==0,counts
-        assert counts.get("_fanout",0)==(192 if fan else 0),counts
-        name = ("_probe" if runinfo["variant"] == "probe" else "") + "_expand_expert_input"
+            assert counts.get("_twin_gate") == counts.get("_finish_packed") == 192, (
+                counts
+            )
+        span = runinfo["variant"] in (
+            "dual_span",
+            "dual_flow",
+            "dual_plan",
+            "dual_count",
+            "dual_atomic",
+        )
+        fan = runinfo["variant"] in (
+            "dual_fan",
+            "dual_flow",
+            "dual_plan",
+            "dual_count",
+            "dual_atomic",
+        )
+        assert counts.get("_expert_block_gemm", 0) == (
+            0 if span else 192 if dual else 384
+        ), counts
+        assert counts.get("_down_store", 0) == (192 if span else 0), counts
+        internal = runinfo["variant"] in ("dual_plan", "dual_atomic", "dual_count")
+        for k in ("_bins", "_carry", "_prefix", "_rewrite"):
+            assert counts.get(k, 0) == (192 if internal else 0), (k, counts)
+        if runinfo["variant"] in ("dual_plan", "dual_atomic"):
+            assert (
+                counts.get("_expert_ends", 0)
+                == counts.get("_fill_tile_experts", 0)
+                == 0
+            ), counts
+        assert counts.get("_fanout", 0) == (192 if fan else 0), counts
+        name = (
+            "_probe" if runinfo["variant"] == "probe" else ""
+        ) + "_expand_expert_input"
         if fan:
-            assert counts.get(name,0)==0,counts
-            name="_fanout"
-        assert counts.get(name) == 192 and counts.get("_swiglu_int8_width384_warp_rows",0) == (0 if dual else 192), counts
-        capture = sum(o["graph_capture"] for o in d["jit"] if o["name"]=="_routed_contracted")
-        original = sum(o["graph_capture"] for o in d["jit"] if o["name"]=="_route_gemv_dot4")
-        assert capture == {"frozen":0,"down":48,"both":96}[runinfo["decode"]] and original+capture==96,(original,capture)
-        sw=sum(o["graph_capture"] for o in d["jit"] if o["name"]=="_decode_act")
-        assert sw==(48 if runinfo.get("act","frozen")!="frozen" else 0)
-        tc=sum(o["graph_capture"] for o in d["jit"] if o["name"]=="_top_matched")
-        split=runinfo.get("split_router",False)
-        window=runinfo.get("window",False)
-        for sym in ("_splits","_router_select","_router_window"):
-            n=sum(o["graph_capture"] for o in d["jit"] if o["name"]==sym)
-            active=split and (sym=="_splits" or window==(sym=="_router_window"))
-            assert n==(48 if active else 0),(sym,n,split,window)
-        assert tc==(48 if runinfo["topk"] in ("decode","both") and not split else 0),tc
-        assert counts.get("_top_matched",0)==(192 if runinfo["topk"] in ("prefill","both") else 0),counts
+            assert counts.get(name, 0) == 0, counts
+            name = "_fanout"
+        assert counts.get(name) == 192 and counts.get(
+            "_swiglu_int8_width384_warp_rows", 0
+        ) == (0 if dual else 192), counts
+        capture = sum(
+            o["graph_capture"] for o in d["jit"] if o["name"] == "_routed_contracted"
+        )
+        original = sum(
+            o["graph_capture"] for o in d["jit"] if o["name"] == "_route_gemv_dot4"
+        )
+        assert (
+            capture == {"frozen": 0, "down": 48, "both": 96}[runinfo["decode"]]
+            and original + capture == 96
+        ), (original, capture)
+        sw = sum(o["graph_capture"] for o in d["jit"] if o["name"] == "_decode_act")
+        assert sw == (48 if runinfo.get("act", "frozen") != "frozen" else 0)
+        tc = sum(o["graph_capture"] for o in d["jit"] if o["name"] == "_top_matched")
+        split = runinfo.get("split_router", False)
+        window = runinfo.get("window", False)
+        for sym in ("_splits", "_router_select", "_router_window"):
+            n = sum(o["graph_capture"] for o in d["jit"] if o["name"] == sym)
+            active = split and (sym == "_splits" or window == (sym == "_router_window"))
+            assert n == (48 if active else 0), (sym, n, split, window)
+        assert tc == (
+            48 if runinfo["topk"] in ("decode", "both") and not split else 0
+        ), tc
+        assert counts.get("_top_matched", 0) == (
+            192 if runinfo["topk"] in ("prefill", "both") else 0
+        ), counts
         if runinfo.get("paired_reference"):
-            assert runinfo["paired"] and runinfo["paired_reference"]=="dual_flow"
-            refs={}
+            assert runinfo["paired"] and runinfo["paired_reference"] == "dual_flow"
+            refs = {}
             for obj in d["jit"]:
-                refs[obj["name"]]=refs.get(obj["name"],0)+obj["reference_warmup"]
-            for sym in ("_twin_gate","_finish_packed","_fanout","_down_store"):
-                assert refs.get(sym,0)==192, (sym,refs)
-            assert refs.get("_bins",0)==0 and refs.get("_expert_ends")==384,refs
+                refs[obj["name"]] = refs.get(obj["name"], 0) + obj["reference_warmup"]
+            for sym in ("_twin_gate", "_finish_packed", "_fanout", "_down_store"):
+                assert refs.get(sym, 0) == 192, (sym, refs)
+            assert refs.get("_bins", 0) == 0 and refs.get("_expert_ends") == 384, refs
         if runinfo.get("pair_tp"):
-            assert runinfo["paired"] and codec!="none"
-            refs=Counter()
+            assert runinfo["paired"] and codec != "none"
+            refs = Counter()
             for o in d["jit"]:
-                refs[o["name"]]+=o["reference_warmup"]
-            for k in ("_compress","_allreduce_decode","_merge_encode","_sum_decode","_shrink","_combine"):
-                assert not refs[k],refs
-            for k in ("_bins","_carry","_prefix","_rewrite","_twin_gate","_finish_packed","_fanout","_down_store"):
-                assert refs[k]==192,refs
-        print("DECODE",rank,runinfo["decode"],original,capture,"TOPK",tc)
+                refs[o["name"]] += o["reference_warmup"]
+            for k in (
+                "_compress",
+                "_allreduce_decode",
+                "_merge_encode",
+                "_sum_decode",
+                "_shrink",
+                "_combine",
+            ):
+                assert not refs[k], refs
+            for k in (
+                "_bins",
+                "_carry",
+                "_prefix",
+                "_rewrite",
+                "_twin_gate",
+                "_finish_packed",
+                "_fanout",
+                "_down_store",
+            ):
+                assert refs[k] == 192, refs
+        print("DECODE", rank, runinfo["decode"], original, capture, "TOPK", tc)
         compiled[str(rank)] = d
         print("DISPATCH", rank, counts)
-    for i,s in enumerate(report["warmup"] + report["samples"]):
-        dev=runinfo["variant"] not in ("frozen","probe") and (not runinfo["paired"] or (i+i//2)%2==0)
-        name=runinfo["variant"]
+    for i, s in enumerate(report["warmup"] + report["samples"]):
+        dev = runinfo["variant"] not in ("frozen", "probe") and (
+            not runinfo["paired"] or (i + i // 2) % 2 == 0
+        )
+        name = runinfo["variant"]
         if runinfo.get("paired_reference") and not dev:
-            name=runinfo["paired_reference"]
-            dev=True
-        record=dict(calls=192,variant=name,source=runinfo["source_id"],custom=192 if dev or runinfo.get("pair_tp") else 0)
+            name = runinfo["paired_reference"]
+            dev = True
+        record = dict(
+            calls=192,
+            variant=name,
+            source=runinfo["source_id"],
+            custom=192 if dev or runinfo.get("pair_tp") else 0,
+        )
         if runinfo.get("pair_tp"):
-            record["transport"]=runinfo["tp_codec"] if dev else "none"
-        assert [w["mlp"] for w in s["workers"]]==[record]*2
+            record["transport"] = runinfo["tp_codec"] if dev else "none"
+        assert [w["mlp"] for w in s["workers"]] == [record] * 2
     assert len(report["samples"]) == samples
     if save_file:
-        save(job/"dispatch.json", compiled)
+        save(job / "dispatch.json", compiled)
     else:
-        assert json.loads((job/"dispatch.json").read_bytes())==compiled
+        assert json.loads((job / "dispatch.json").read_bytes()) == compiled
 
 
 def site(args):
-    root = Path(os.getenv("FLAGOS_T150_ROOT", "/data1/flagos-qwen3-tiangai150")).resolve()
-    runtime = Path(os.getenv("FLAGOS_T150_RUNTIME", root / "baselines/qwen3-30b-tiangai150-20261204")).resolve()
+    root = Path(
+        os.getenv("FLAGOS_T150_ROOT", "/data1/flagos-qwen3-tiangai150")
+    ).resolve()
+    runtime = Path(
+        os.getenv(
+            "FLAGOS_T150_RUNTIME", root / "baselines/qwen3-30b-tiangai150-20261204"
+        )
+    ).resolve()
     if not args.assets:
         args.assets = root / "baselines/t150-block127-v1"
     devices = choose(args.board)
-    env = {k:v for k,v in os.environ.items() if not k.startswith(
-        ("PV_", "FLAGOS_", "VLLM_", "USE_FLAGGEMS", "PYTHONOPTIMIZE", "T150_"))}
-    env.update(FLAGOS_T150_ROOT=str(root), FLAGOS_T150_DEVICES=devices,
-               FLAGOS_T150_OVERLAY=str(runtime / "overlay/site"))
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(
+            ("PV_", "FLAGOS_", "VLLM_", "USE_FLAGGEMS", "PYTHONOPTIMIZE", "T150_")
+        )
+    }
+    env.update(
+        FLAGOS_T150_ROOT=str(root),
+        FLAGOS_T150_DEVICES=devices,
+        FLAGOS_T150_OVERLAY=str(runtime / "overlay/site"),
+    )
     return root, runtime, devices, env
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--variant", default="probe", choices=["frozen","probe","wide","square","dual","dual_wide","dual_fan","dual_span","dual_flow","dual_plan","dual_count","dual_atomic"])
-    parser.add_argument("--decode",default="frozen",choices=["frozen","down","both"])
-    parser.add_argument("--split-router",action="store_true")
-    parser.add_argument("--window",action="store_true")
-    parser.add_argument("--gate-silu",choices=("frozen","boundary","accurate"),default="frozen")
-    parser.add_argument("--tp-codec",choices=tp_modes.OPTIONS,default="none")
-    parser.add_argument("--act",default="frozen",choices=["frozen","exact","table"])
-    parser.add_argument("--topk",default="frozen",choices=["frozen","decode","prefill","both"])
+    parser.add_argument(
+        "--variant",
+        default="probe",
+        choices=[
+            "frozen",
+            "probe",
+            "wide",
+            "square",
+            "dual",
+            "dual_wide",
+            "dual_fan",
+            "dual_span",
+            "dual_flow",
+            "dual_plan",
+            "dual_count",
+            "dual_atomic",
+        ],
+    )
+    parser.add_argument(
+        "--decode", default="frozen", choices=["frozen", "down", "both"]
+    )
+    parser.add_argument("--split-router", action="store_true")
+    parser.add_argument("--window", action="store_true")
+    parser.add_argument(
+        "--gate-silu", choices=("frozen", "boundary", "accurate"), default="frozen"
+    )
+    parser.add_argument("--tp-codec", choices=tp_modes.OPTIONS, default="none")
+    parser.add_argument("--act", default="frozen", choices=["frozen", "exact", "table"])
+    parser.add_argument(
+        "--topk", default="frozen", choices=["frozen", "decode", "prefill", "both"]
+    )
     parser.add_argument("--board", type=int)
     parser.add_argument("--shard", type=int, default=0, choices=range(6))
-    parser.add_argument("--samples", type=int, default=3, choices=range(1,65))
+    parser.add_argument("--samples", type=int, default=3, choices=range(1, 65))
     parser.add_argument("--assets", type=Path)
     parser.add_argument("--panel", action="store_true")
     parser.add_argument("--capture", action="store_true")
     parser.add_argument("--profile", action="store_true")
     parser.add_argument("--paired", action="store_true")
-    parser.add_argument("--pair-tp",action="store_true",help="alternate original TP and a codec with the very same graph")
-    parser.add_argument("--paired-reference",choices=["dual_flow"])
+    parser.add_argument(
+        "--pair-tp",
+        action="store_true",
+        help="alternate original TP and a codec with the very same graph",
+    )
+    parser.add_argument("--paired-reference", choices=["dual_flow"])
     args = parser.parse_args()
     if args.pair_tp:
-        if args.tp_codec=="none" or args.paired_reference:
+        if args.tp_codec == "none" or args.paired_reference:
             parser.error("provide only one transport candidate")
-        args.paired=True
-    if args.paired_reference and (not args.paired or args.variant not in ("dual_plan","dual_count","dual_atomic")):
+        args.paired = True
+    if args.paired_reference and (
+        not args.paired
+        or args.variant not in ("dual_plan", "dual_count", "dual_atomic")
+    ):
         parser.error("pair dual_flow only against another planned prefill backend")
-    if (args.topk!="frozen" or args.decode!="frozen") and ((args.paired and not args.paired_reference and not args.pair_tp) or args.variant=="probe"):
-        parser.error("Decode variants require separate engines, use --variant frozen to isolate Decode")
-    if args.paired and (args.variant in ("frozen","probe") or args.capture or args.profile or args.samples==32):
-        parser.error("paired mode requires an isolated Prefill candidate and no diagnostic options, use 24 or 64 instead of 32")
-    if args.split_router and args.topk not in ("decode","both"):
+    if (args.topk != "frozen" or args.decode != "frozen") and (
+        (args.paired and not args.paired_reference and not args.pair_tp)
+        or args.variant == "probe"
+    ):
+        parser.error(
+            "Decode variants require separate engines, use --variant frozen to isolate Decode"
+        )
+    if args.paired and (
+        args.variant in ("frozen", "probe")
+        or args.capture
+        or args.profile
+        or args.samples == 32
+    ):
+        parser.error(
+            "paired mode requires an isolated Prefill candidate and no diagnostic options, use 24 or 64 instead of 32"
+        )
+    if args.split_router and args.topk not in ("decode", "both"):
         parser.error("the split router includes the ordered top-eight kernel")
-    if args.tp_codec!="none" and ((args.paired and not args.pair_tp) or args.variant!="dual_plan" or args.capture):
+    if args.tp_codec != "none" and (
+        (args.paired and not args.pair_tp)
+        or args.variant != "dual_plan"
+        or args.capture
+    ):
         parser.error("isolate the experimental TP projection behind dual_plan")
-    if args.gate_silu!="frozen" and (not args.variant.startswith("dual") or (args.paired and not args.pair_tp)):
+    if args.gate_silu != "frozen" and (
+        not args.variant.startswith("dual") or (args.paired and not args.pair_tp)
+    ):
         parser.error("use a distinct fused projection candidate")
     if args.window and not args.split_router:
         parser.error("the bounded key needs the split router")
-    if args.act!="frozen" and (args.decode=="frozen" or (args.paired and not args.pair_tp)):
+    if args.act != "frozen" and (
+        args.decode == "frozen" or (args.paired and not args.pair_tp)
+    ):
         parser.error("compare small activation variants in independent graphs")
-    if args.panel and (args.paired or args.profile or args.capture or args.samples!=1 or not args.variant.startswith("dual") or not args.split_router or args.topk!="both" or args.decode!="down"):
+    if args.panel and (
+        args.paired
+        or args.profile
+        or args.capture
+        or args.samples != 1
+        or not args.variant.startswith("dual")
+        or not args.split_router
+        or args.topk != "both"
+        or args.decode != "down"
+    ):
         parser.error("audit the full split-router candidate separately on one sample")
     args.only = "model"
     if not __debug__:
@@ -342,57 +616,96 @@ def main():
     work = root / "reports" / ("mlp-" + secrets.token_hex(6))
     work.mkdir(mode=0o700)
     print("RUN_DIR", work, "DIES", devices, flush=True)
-    manifest = dict(variant=args.variant, decode=args.decode, topk=args.topk, split_router=args.split_router, base=BASELINE, snapshot=hf.PIN, devices=devices,
-                    head=os.getenv("T150_DEVELOPMENT_SHA") or subprocess.check_output(["git","rev-parse","HEAD"],cwd=BASE,text=True).strip(),
-                    shard=args.shard,samples=args.samples,profile=args.profile,capture=args.capture,panel=args.panel,gate_silu=args.gate_silu,act=args.act,window=args.window,tp_codec=args.tp_codec)
+    manifest = dict(
+        variant=args.variant,
+        decode=args.decode,
+        topk=args.topk,
+        split_router=args.split_router,
+        base=BASELINE,
+        snapshot=hf.PIN,
+        devices=devices,
+        head=os.getenv("T150_DEVELOPMENT_SHA")
+        or subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=BASE, text=True
+        ).strip(),
+        shard=args.shard,
+        samples=args.samples,
+        profile=args.profile,
+        capture=args.capture,
+        panel=args.panel,
+        gate_silu=args.gate_silu,
+        act=args.act,
+        window=args.window,
+        tp_codec=args.tp_codec,
+    )
     save(work / "manifest.json", manifest)
     job = work / f"{work.name}-{args.shard}-block-dev"
     job.mkdir()
     tree, meta = hf.build(job, "block", env, args)
     info = overlay(tree, args, job)
-    subprocess.run([sys.executable, tree/"backends/tiangai150/tools/verify-runtime.py",
-                    env["FLAGOS_T150_BENCH_DATA"],runtime,root], check=True)
-    opts=copy.copy(args)
+    subprocess.run(
+        [
+            sys.executable,
+            tree / "backends/tiangai150/tools/verify-runtime.py",
+            env["FLAGOS_T150_BENCH_DATA"],
+            runtime,
+            root,
+        ],
+        check=True,
+    )
+    opts = copy.copy(args)
     if args.paired:
-        opts.samples*=2
-    rows = hf.model(tree,env,opts,job,"candidate",meta,[])
+        opts.samples *= 2
+    rows = hf.model(tree, env, opts, job, "candidate", meta, [])
     check(job, info, opts.samples)
-    approved = {r["values"]["block"]["input_hash"]: r["values"]["block"]["domain"]
-                for r in json.loads((HERE.parent / "pv_quant/stage_pairs.json").read_bytes()) if r["board"] == args.shard}
+    approved = {
+        r["values"]["block"]["input_hash"]: r["values"]["block"]["domain"]
+        for r in json.loads((HERE.parent / "pv_quant/stage_pairs.json").read_bytes())
+        if r["board"] == args.shard
+    }
     assert all(approved[r["input_hash"]] == r["domain"] for r in rows)
     if args.paired:
-        base_name="none" if args.pair_tp else args.paired_reference or "frozen"
-        trial=args.tp_codec if args.pair_tp else args.variant
-        results={base_name:[],trial:[]}
-        for i in range(0,len(rows),2):
-            pair=rows[i:i+2]
-            if i//2%2:
-                pair=pair[::-1]
-            a,b=pair
-            assert a["input_hash"]==b["input_hash"]
+        base_name = "none" if args.pair_tp else args.paired_reference or "frozen"
+        trial = args.tp_codec if args.pair_tp else args.variant
+        results = {base_name: [], trial: []}
+        for i in range(0, len(rows), 2):
+            pair = rows[i : i + 2]
+            if i // 2 % 2:
+                pair = pair[::-1]
+            a, b = pair
+            assert a["input_hash"] == b["input_hash"]
             results[base_name].append(a)
             results[trial].append(b)
-        save(work/"rows.json",results)
-        print("MATCH",sum(a["output_hash"]==b["output_hash"] for a,b in zip(*results.values())),args.samples)
-        for k,v in results.items():
-            print("MEAN",k,[statistics.mean(x[j] for x in v) for j in hf.audit.TIMES])
+        save(work / "rows.json", results)
+        print(
+            "MATCH",
+            sum(
+                a["output_hash"] == b["output_hash"] for a, b in zip(*results.values())
+            ),
+            args.samples,
+        )
+        for k, v in results.items():
+            print("MEAN", k, [statistics.mean(x[j] for x in v) for j in hf.audit.TIMES])
         return
-    label = args.variant + ("" if args.decode=="frozen" else "_d_"+args.decode)
-    if args.topk!="frozen":
-        label+="_r_"+args.topk
+    label = args.variant + ("" if args.decode == "frozen" else "_d_" + args.decode)
+    if args.topk != "frozen":
+        label += "_r_" + args.topk
     if args.split_router:
-        label+="_split"
+        label += "_split"
     if args.window:
-        label+="_window"
-    if args.act!="frozen":
-        label+="_"+args.act
-    if args.gate_silu!="frozen":
-        label+="_"+args.gate_silu
-    if args.tp_codec!="none":
-        label+="_"+args.tp_codec
+        label += "_window"
+    if args.act != "frozen":
+        label += "_" + args.act
+    if args.gate_silu != "frozen":
+        label += "_" + args.gate_silu
+    if args.tp_codec != "none":
+        label += "_" + args.tp_codec
     save(work / "rows.json", {label: rows})
-    print("DIAGNOSTIC ONLY" if args.capture or args.profile or args.panel else "MEDIANS", args.variant,
-          [statistics.median(x[k] for x in rows) for k in hf.audit.TIMES])
+    print(
+        "DIAGNOSTIC ONLY" if args.capture or args.profile or args.panel else "MEDIANS",
+        args.variant,
+        [statistics.median(x[k] for x in rows) for k in hf.audit.TIMES],
+    )
 
 
 if __name__ == "__main__":

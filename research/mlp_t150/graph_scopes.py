@@ -39,8 +39,15 @@ def get_nodes(getter, handle):
 def capture_frontier(stream):
     status, graph_id, graph = c.c_int(), c.c_uint64(), Ptr()
     dependencies, count = c.POINTER(Ptr)(), Size()
-    call("cudaStreamGetCaptureInfo_v2", Ptr(stream.cuda_stream), c.byref(status),
-         c.byref(graph_id), c.byref(graph), c.byref(dependencies), c.byref(count))
+    call(
+        "cudaStreamGetCaptureInfo_v2",
+        Ptr(stream.cuda_stream),
+        c.byref(status),
+        c.byref(graph_id),
+        c.byref(graph),
+        c.byref(dependencies),
+        c.byref(count),
+    )
     if status.value != 1 or not graph.value:
         raise RuntimeError(f"missing active graph capture: {status.value}")
     return graph.value, tuple(sorted(dependencies[i] for i in range(count.value)))
@@ -92,22 +99,40 @@ class GraphScopes:
         original = set(get_nodes("cudaGraphGetNodes", raw))
         unique = tuple(dict.fromkeys(self.marks))
         if not roots or any(node not in original for deps in unique for node in deps):
-            raise RuntimeError("captured boundaries are missing from the completed graph")
+            raise RuntimeError(
+                "captured boundaries are missing from the completed graph"
+            )
         self.original_nodes = len(original)
-        children = {node: get_nodes("cudaGraphNodeGetDependentNodes", node)
-                    for node in {node for deps in unique for node in deps}}
+        children = {
+            node: get_nodes("cudaGraphNodeGetDependentNodes", node)
+            for node in {node for deps in unique for node in deps}
+        }
         events = {deps: torch.cuda.Event(enable_timing=True) for deps in unique}
         for event in events.values():
             event.record()
         for deps, event in events.items():
-            successors = sorted({child for node in deps for child in children[node]} - set(deps)) if deps else roots
+            successors = (
+                sorted({child for node in deps for child in children[node]} - set(deps))
+                if deps
+                else roots
+            )
             node = Ptr()
-            call("cudaGraphAddEventRecordNode", c.byref(node), Ptr(raw),
-                 (Ptr * len(deps))(*deps), Size(len(deps)), Ptr(event.cuda_event))
+            call(
+                "cudaGraphAddEventRecordNode",
+                c.byref(node),
+                Ptr(raw),
+                (Ptr * len(deps))(*deps),
+                Size(len(deps)),
+                Ptr(event.cuda_event),
+            )
             if successors:
-                call("cudaGraphAddDependencies", Ptr(raw),
-                     (Ptr * len(successors))(*([node.value] * len(successors))),
-                     (Ptr * len(successors))(*successors), Size(len(successors)))
+                call(
+                    "cudaGraphAddDependencies",
+                    Ptr(raw),
+                    (Ptr * len(successors))(*([node.value] * len(successors))),
+                    (Ptr * len(successors))(*successors),
+                    Size(len(successors)),
+                )
         graph.instantiate()
         self.unique_marks = len(events)
         self.events = [events[deps] for deps in self.marks]
@@ -122,18 +147,34 @@ class GraphScopes:
         # The outer interval also contains host descheduling. Never abort one TP rank
         # while its peer is about to enter another collective. Reject flagged samples
         # during offline parsing on both ranks together, keeping all raw timings.
-        valid=(bool(stamps) and all(math.isfinite(value) for value in stamps)
-               and 0.8 * outer < stamps[-1] < 1.005 * outer)
+        valid = (
+            bool(stamps)
+            and all(math.isfinite(value) for value in stamps)
+            and 0.8 * outer < stamps[-1] < 1.005 * outer
+        )
         for category, left, right in zip(self.categories, stamps, stamps[1:]):
             if right < left:
-                valid=False
+                valid = False
             isolated[category] += right - left
-        if (self.calls["attention_kv"] != 48 or self.calls["projection"] != 96
-                or self.calls["moe"] != 48 or not self.calls["tp"]):
-            raise RuntimeError(f"incomplete Transformer scope coverage: {dict(self.calls)}")
-        return {"step": step,"valid":valid, "outer_ms": outer, "graph_ms": stamps[-1],
-                "exclusive_ms": dict(isolated), "calls": dict(self.calls),
-                "event_nodes": self.unique_marks, "unmodified_nodes": self.original_nodes}
+        if (
+            self.calls["attention_kv"] != 48
+            or self.calls["projection"] != 96
+            or self.calls["moe"] != 48
+            or not self.calls["tp"]
+        ):
+            raise RuntimeError(
+                f"incomplete Transformer scope coverage: {dict(self.calls)}"
+            )
+        return {
+            "step": step,
+            "valid": valid,
+            "outer_ms": outer,
+            "graph_ms": stamps[-1],
+            "exclusive_ms": dict(isolated),
+            "calls": dict(self.calls),
+            "event_nodes": self.unique_marks,
+            "unmodified_nodes": self.original_nodes,
+        }
 
 
 def transition(category, entering):
@@ -149,11 +190,12 @@ def annotate(module, category):
 def wrap_group_method(method):
     @wraps(method)
     def measured(*args, **kwargs):
-        key="tp_moe" if _active is not None and "moe" in _active.stack else "tp"
+        key = "tp_moe" if _active is not None and "moe" in _active.stack else "tp"
         transition(key, True)
         result = method(*args, **kwargs)
         transition(key, False)
         return result
+
     return measured
 
 
@@ -163,16 +205,17 @@ def install():
     from vllm_fl.compilation.graph import Graph
 
     from vllm_fl.ops.fused_moe import router as fl_router
-    topk=fl_router.fused_topk
+
+    topk = fl_router.fused_topk
 
     @wraps(topk)
-    def measure_topk(*args,**kwargs):
-        transition("topk",True)
-        value=topk(*args,**kwargs)
-        transition("topk",False)
+    def measure_topk(*args, **kwargs):
+        transition("topk", True)
+        value = topk(*args, **kwargs)
+        transition("topk", False)
         return value
 
-    fl_router.fused_topk=measure_topk
+    fl_router.fused_topk = measure_topk
     graph_cls = torch.cuda.CUDAGraph
     begin, end = graph_cls.capture_begin, graph_cls.capture_end
     layer_init = Qwen3MoeDecoderLayer.__init__
@@ -183,8 +226,13 @@ def install():
         attn = layer.self_attn
         for module in (attn.qkv_proj, attn.o_proj):
             annotate(module, "projection")
-        for module in (layer.input_layernorm, layer.post_attention_layernorm,
-                       attn.q_norm, attn.k_norm, attn.rotary_emb):
+        for module in (
+            layer.input_layernorm,
+            layer.post_attention_layernorm,
+            attn.q_norm,
+            attn.k_norm,
+            attn.rotary_emb,
+        ):
             annotate(module, "norm_rope")
         annotate(attn.attn, "attention_kv")
         annotate(layer.mlp, "moe")
@@ -215,7 +263,11 @@ def install():
     graph_cls.capture_begin = measured_begin
     graph_cls.capture_end = measured_end
     for method in ("all_reduce", "all_gather", "reduce_scatter"):
-        setattr(GroupCoordinator, method, wrap_group_method(getattr(GroupCoordinator, method)))
+        setattr(
+            GroupCoordinator,
+            method,
+            wrap_group_method(getattr(GroupCoordinator, method)),
+        )
 
 
 def begin_request():
@@ -233,6 +285,8 @@ def record_replay(graph, step):
 
 
 def finish_request():
-    if {sample["step"] for sample in _graph_samples} != STEPS or len(_graph_samples) != len(STEPS):
+    if {sample["step"] for sample in _graph_samples} != STEPS or len(
+        _graph_samples
+    ) != len(STEPS):
         raise RuntimeError("Decode profiling missed expected graph replays")
     return list(_graph_samples)

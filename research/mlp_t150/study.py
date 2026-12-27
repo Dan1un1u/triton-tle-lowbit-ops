@@ -1,9 +1,10 @@
 """Revalidate original logs on the host. Emit a shareable summary free of prompts or weights."""
+
 import argparse
 from collections import Counter
 import json
 from pathlib import Path
-from run import HERE,check,hf,save,digest
+from run import HERE, check, hf, save, digest
 
 
 def load(path):
@@ -11,63 +12,84 @@ def load(path):
 
 
 def verify(root):
-    meta=load(root/"manifest.json")
-    rank0,rank1=map(int,meta["devices"].split(","))
-    assert rank0%2==0 and rank0+1==rank1
-    shard=meta["shard"]
-    n=meta["samples"]
-    rows=load(root/"rows.json")
-    summary=dict(manifest=meta,rows=rows,arms={})
-    held=meta.get("heldout",False)
-    for name,data in rows.items():
-        assert len(data)==n
-        custom=name not in ("bf16","native","block")
-        role="block" if custom else name
-        suffix="-dev" if custom else ""
-        tag=f"{root.name}-{shard}-{role}{suffix}"
-        job=root/tag
+    meta = load(root / "manifest.json")
+    rank0, rank1 = map(int, meta["devices"].split(","))
+    assert rank0 % 2 == 0 and rank0 + 1 == rank1
+    shard = meta["shard"]
+    n = meta["samples"]
+    rows = load(root / "rows.json")
+    summary = dict(manifest=meta, rows=rows, arms={})
+    held = meta.get("heldout", False)
+    for name, data in rows.items():
+        assert len(data) == n
+        custom = name not in ("bf16", "native", "block")
+        role = "block" if custom else name
+        suffix = "-dev" if custom else ""
+        tag = f"{root.name}-{shard}-{role}{suffix}"
+        job = root / tag
         # Do not trust just a compact table or a successful process status.
-        assert data==hf.audit.audit(root,shard,role,suffix,n)
-        rep=root.parent/tag/"requests.json"
-        audit=load(rep)
-        assert len({r["input_hash"] for r in data})==n
+        assert data == hf.audit.audit(root, shard, role, suffix, n)
+        rep = root.parent / tag / "requests.json"
+        audit = load(rep)
+        assert len({r["input_hash"] for r in data}) == n
         assert all((not s.get("_tokens") and s["workers"]) for s in audit["samples"])
-        values=summary["arms"][name]=dict(
-             counts=Counter(r["domain"] for r in data),request_log_sha256=digest(rep),natural=True,
-             graph=audit["effective_graph"], replays_by_rank={str(i):sum(w["graph_replays"]
-                   for s in audit["samples"]for w in s["workers"]if w["rank"]==i) for i in (0,1)})
-        if role=="block":
-            assert hf.audit_kernels(audit["samples"],[])==load(job/"kernels.json")
-            values["pv_sources"]=load(job/"sources.json")["source"]
-            values["pv_text"]={key:value["sections"] for key,value in
-                               load(job/"kernels.json")["0"].items()}
+        values = summary["arms"][name] = dict(
+            counts=Counter(r["domain"] for r in data),
+            request_log_sha256=digest(rep),
+            natural=True,
+            graph=audit["effective_graph"],
+            replays_by_rank={
+                str(i): sum(
+                    w["graph_replays"]
+                    for s in audit["samples"]
+                    for w in s["workers"]
+                    if w["rank"] == i
+                )
+                for i in (0, 1)
+            },
+        )
+        if role == "block":
+            assert hf.audit_kernels(audit["samples"], []) == load(job / "kernels.json")
+            values["pv_sources"] = load(job / "sources.json")["source"]
+            values["pv_text"] = {
+                key: value["sections"]
+                for key, value in load(job / "kernels.json")["0"].items()
+            }
         if custom:
-            info=load(job/"mlp.json")
-            assert not any(info[k]for k in ("capture","profile","paired")) and not info.get("panel")
-            assert info["variant"]==meta["variant"]
-            check(job,info,n,save_file=False)
-            values.update(mlp=info,dispatch=load(job/"dispatch.json"))
+            info = load(job / "mlp.json")
+            assert not any(
+                info[k] for k in ("capture", "profile", "paired")
+            ) and not info.get("panel")
+            assert info["variant"] == meta["variant"]
+            check(job, info, n, save_file=False)
+            values.update(mlp=info, dispatch=load(job / "dispatch.json"))
         if held:
-            assert values["counts"]=={"squad":16,"lookup":16}
-    assert all(len({(t["input_hash"],t["domain"]) for t in group})==1 for group in zip(*rows.values()))
+            assert values["counts"] == {"squad": 16, "lookup": 16}
+    assert all(
+        len({(t["input_hash"], t["domain"]) for t in group}) == 1
+        for group in zip(*rows.values())
+    )
     if not held:
-        fixed={r["values"]["block"]["input_hash"]:r["values"]["block"]["domain"]
-                 for r in load(HERE.parent/"pv_quant/stage_pairs.json") if r["board"]==shard}
+        fixed = {
+            r["values"]["block"]["input_hash"]: r["values"]["block"]["domain"]
+            for r in load(HERE.parent / "pv_quant/stage_pairs.json")
+            if r["board"] == shard
+        }
         for data in rows.values():
-            assert all(fixed[r["input_hash"]]==r["domain"] for r in data)
+            assert all(fixed[r["input_hash"]] == r["domain"] for r in data)
     return summary
 
 
 def main():
     if not __debug__:
         raise ValueError("assertions required")
-    p=argparse.ArgumentParser()
-    p.add_argument("jobs",type=Path,nargs="+")
-    p.add_argument("--output",type=Path,required=True)
-    a=p.parse_args()
-    report=[verify(x)for x in a.jobs]
-    save(a.output,report)
+    p = argparse.ArgumentParser()
+    p.add_argument("jobs", type=Path, nargs="+")
+    p.add_argument("--output", type=Path, required=True)
+    a = p.parse_args()
+    report = [verify(x) for x in a.jobs]
+    save(a.output, report)
 
 
-if __name__=="__main__":
+if __name__ == "__main__":
     main()

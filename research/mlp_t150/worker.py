@@ -1,4 +1,5 @@
 """Rank-local audit. The JIT hook is removed before timed requests."""
+
 from collections import Counter
 import hashlib
 import json
@@ -18,7 +19,7 @@ calls = 0
 custom = 0
 objects = {}
 launches = Counter()
-reference_launches=Counter()
+reference_launches = Counter()
 captures = Counter()
 loads = []
 decode_values = []
@@ -29,8 +30,11 @@ original = JITFunction.run
 def fingerprint(obj):
     elf = obj.asm["cubin"]
     return dict(
-        binary=hashlib.sha256(elf).hexdigest(), sections=sections(elf),
-        regs=obj.n_regs, spills=obj.n_spills, smem=obj.metadata.shared,
+        binary=hashlib.sha256(elf).hexdigest(),
+        sections=sections(elf),
+        regs=obj.n_regs,
+        spills=obj.n_spills,
+        smem=obj.metadata.shared,
         warps=obj.metadata.num_warps,
         int8_mma="matrix.mad.i32" in obj.asm.get("llir", ""),
     )
@@ -40,7 +44,26 @@ def tapped(self, *args, **kw):
     obj = original(self, *args, **kw)
     if obj is not None and hasattr(self, "fn"):
         module = self.fn.__module__
-        if module.endswith(("t150_moe", "mlp_kernels", "swiglu", "int8_gemm", "mlp_candidate", "decode_kernels", "decode_routing", "router_split","down_store","fanout","order","rounding","top8","tp_codec","tp_precision","tp_float")):
+        if module.endswith(
+            (
+                "t150_moe",
+                "mlp_kernels",
+                "swiglu",
+                "int8_gemm",
+                "mlp_candidate",
+                "decode_kernels",
+                "decode_routing",
+                "router_split",
+                "down_store",
+                "fanout",
+                "order",
+                "rounding",
+                "top8",
+                "tp_codec",
+                "tp_precision",
+                "tp_float",
+            )
+        ):
             name = self.fn.__name__
             if "dense" in name or name.startswith("_scaled"):
                 return obj
@@ -49,8 +72,8 @@ def tapped(self, *args, **kw):
                 captures[str(key)] += 1
             if N == 0:
                 launches[str(key)] += 1
-            elif N==1 and (CONFIG.get("paired_reference") or CONFIG.get("pair_tp")):
-                reference_launches[str(key)]+=1
+            elif N == 1 and (CONFIG.get("paired_reference") or CONFIG.get("pair_tp")):
+                reference_launches[str(key)] += 1
             if key not in objects:
                 objects[key] = dict(name=name, module=module, **fingerprint(obj))
     return obj
@@ -58,51 +81,66 @@ def tapped(self, *args, **kw):
 
 def install():
     JITFunction.run = tapped
-    if CONFIG.get("tp_codec","none")!="none":
+    if CONFIG.get("tp_codec", "none") != "none":
         import tp_path
+
         if CONFIG.get("panel") and "qwen3_int8/tp_reference.py" in CONFIG["sources"]:
             # Include the delayed full-sample reference in the first warmup audit.
             import tp_reference
+
             assert callable(tp_reference.reference)
         tp_path.install()
-    if CONFIG["decode"]!="frozen":
+    if CONFIG["decode"] != "frozen":
         import decode_kernels
+
         decode_kernels.install(CONFIG["decode"])
-    if CONFIG["topk"]!="frozen":
+    if CONFIG["topk"] != "frozen":
         import decode_routing
+
         decode_routing.install(CONFIG["topk"])
     if CONFIG["split_router"]:
         import router_split
-        router_split.install(window=CONFIG.get("window",False))
+
+        router_split.install(window=CONFIG.get("window", False))
     if CONFIG.get("panel"):
         import mlp_panel
+
         mlp_panel.install()
-    if CONFIG.get("act","frozen")!="frozen":
+    if CONFIG.get("act", "frozen") != "frozen":
         import rounding
+
         rounding.install(CONFIG["act"])
     if CONFIG["capture"]:
         from vllm.model_executor.models.qwen3_moe import Qwen3MoeSparseMoeBlock
+
         original_init = Qwen3MoeSparseMoeBlock.__init__
+
         def gate_hook(mod, args, out):
             if args[0].size(0) == 1 and torch.cuda.is_current_stream_capturing():
                 result = out[0] if isinstance(out, tuple) else out
                 decode_gates.append((result.detach().clone(), mod.weight))
+
         def install_gate(self, *a, **k):
             original_init(self, *a, **k)
             self.gate.register_forward_hook(gate_hook)
+
         Qwen3MoeSparseMoeBlock.__init__ = install_gate
 
 
 def enabled():
-    if N < 0 or CONFIG["variant"] in ("frozen","probe"):
+    if N < 0 or CONFIG["variant"] in ("frozen", "probe"):
         return False
     # C/A, A/C, C/A ... . Both arms are warmed before the first sample.
-    return bool(CONFIG.get("paired_reference") or CONFIG.get("pair_tp")) or not CONFIG["paired"] or (N + N // 2) % 2 == 0
+    return (
+        bool(CONFIG.get("paired_reference") or CONFIG.get("pair_tp"))
+        or not CONFIG["paired"]
+        or (N + N // 2) % 2 == 0
+    )
 
 
 def active_variant():
-    other=CONFIG.get("paired_reference")
-    if other and (N+N//2)%2:
+    other = CONFIG.get("paired_reference")
+    if other and (N + N // 2) % 2:
         return other
     return CONFIG["variant"]
 
@@ -110,43 +148,51 @@ def active_variant():
 def products(*args):
     global custom
     from mlp_candidate import products as compute
-    mode={"frozen":0,"accurate":1,"boundary":2}[CONFIG.get("gate_silu","frozen")]
-    if CONFIG.get("panel") and N==2:
+
+    mode = {"frozen": 0, "accurate": 1, "boundary": 2}[
+        CONFIG.get("gate_silu", "frozen")
+    ]
+    if CONFIG.get("panel") and N == 2:
         import mlp_panel
-        outputs=compute(*args,active_variant(),debug=True,gate_mode=mode)
-        mlp_panel.pre(args,outputs,panel_weights,calls-1)
-        out=outputs[-1]
+
+        outputs = compute(*args, active_variant(), debug=True, gate_mode=mode)
+        mlp_panel.pre(args, outputs, panel_weights, calls - 1)
+        out = outputs[-1]
     else:
-        out = compute(*args, active_variant(),gate_mode=mode)
+        out = compute(*args, active_variant(), gate_mode=mode)
     custom += 1
     return out
 
 
 def active_codec():
-    if CONFIG.get("pair_tp") and (N+N//2)%2:
+    if CONFIG.get("pair_tp") and (N + N // 2) % 2:
         return "none"
-    return CONFIG.get("tp_codec","none")
+    return CONFIG.get("tp_codec", "none")
 
 
-def tp_sum(down,weights):
+def tp_sum(down, weights):
     import tp_path
-    return tp_path.fused(down,weights,active_codec(),CONFIG.get("panel") and N==2)
+
+    return tp_path.fused(down, weights, active_codec(), CONFIG.get("panel") and N == 2)
 
 
 def begin(rank):
     global N, RANK, calls, custom
     if CONFIG["split_router"]:
         import router_split
+
         router_split.require_empty()
     custom = 0
-    if CONFIG.get("tp_codec","none")!="none":
+    if CONFIG.get("tp_codec", "none") != "none":
         import tp_path
+
         tp_path.begin()
     RANK = rank
     N += 1
     if CONFIG.get("panel"):
         import mlp_panel
-        mlp_panel.begin(rank,N)
+
+        mlp_panel.begin(rank, N)
     calls = 0
     if N == (2 if CONFIG.get("paired_reference") or CONFIG.get("pair_tp") else 1):
         JITFunction.run = original
@@ -154,8 +200,14 @@ def begin(rank):
 
 def decode_capture(codes, scales, ids, weights, x):
     if CONFIG["capture"] and torch.cuda.is_current_stream_capturing():
-        decode_values.append({k:v.detach().clone() for k,v in
-               dict(codes=codes,scales=scales,ids=ids,weights=weights,x=x).items()})
+        decode_values.append(
+            {
+                k: v.detach().clone()
+                for k, v in dict(
+                    codes=codes, scales=scales, ids=ids, weights=weights, x=x
+                ).items()
+            }
+        )
 
 
 def entered(layer, codes, scales, ids, weights, x):
@@ -164,31 +216,45 @@ def entered(layer, codes, scales, ids, weights, x):
         return
     chunk, index = divmod(calls, 48)
     calls += 1
-    if CONFIG.get("panel") and N==2:
+    if CONFIG.get("panel") and N == 2:
         global panel_weights
-        panel_weights=weights
+        panel_weights = weights
     if CONFIG["capture"] and N == 2:
         # First real natural request only, explicitly excluded from speed comparisons.
         # Route IDs are already computed. No extra ixf index launches in the worker.
         loads.append(ids.detach().clone())
         if index == (0, 12, 24, 47)[chunk]:
             data = dict(codes=codes, scales=scales, ids=ids, weights=weights, x=x)
-            for key in ("w13_weight", "w13_weight_scale", "w2_weight", "w2_weight_scale"):
+            for key in (
+                "w13_weight",
+                "w13_weight_scale",
+                "w2_weight",
+                "w2_weight_scale",
+            ):
                 data[key] = getattr(layer, key)
-            data = {k: v.detach().contiguous().to("cpu", copy=True) for k, v in data.items()}
-            data.update(rank=RANK, layer=index, chunk=chunk, name=str(getattr(layer, "prefix", "")))
+            data = {
+                k: v.detach().contiguous().to("cpu", copy=True) for k, v in data.items()
+            }
+            data.update(
+                rank=RANK,
+                layer=index,
+                chunk=chunk,
+                name=str(getattr(layer, "prefix", "")),
+            )
             torch.save(data, OUT / f"input-r{RANK}-c{chunk}-l{index}.pt")
 
 
 def finish():
     assert calls == 192, (RANK, calls)
-    if CONFIG.get("tp_codec","none")!="none":
+    if CONFIG.get("tp_codec", "none") != "none":
         import tp_path
-        tp_path.done(192 if active_codec()!="none" else 0)
+
+        tp_path.done(192 if active_codec() != "none" else 0)
     if CONFIG.get("panel"):
         import mlp_panel
+
         mlp_panel.finish()
-    if N == 0 or (N==1 and (CONFIG.get("paired_reference") or CONFIG.get("pair_tp"))):
+    if N == 0 or (N == 1 and (CONFIG.get("paired_reference") or CONFIG.get("pair_tp"))):
         files = {}
         expected = CONFIG["sources"]
         for module in list(sys.modules.values()):
@@ -200,27 +266,46 @@ def finish():
             if rel in expected:
                 files[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
         assert all(files.get(k) == v for k, v in expected.items()), (files, expected)
-        data = dict(rank=RANK, loaded=files, paths=[str(WORK/k) for k in files],
-                    jit=[dict(**rec, first_warmup=launches[str(key)], reference_warmup=reference_launches[str(key)], graph_capture=captures[str(key)]) for key, rec in objects.items()])
+        data = dict(
+            rank=RANK,
+            loaded=files,
+            paths=[str(WORK / k) for k in files],
+            jit=[
+                dict(
+                    **rec,
+                    first_warmup=launches[str(key)],
+                    reference_warmup=reference_launches[str(key)],
+                    graph_capture=captures[str(key)],
+                )
+                for key, rec in objects.items()
+            ],
+        )
         (OUT / f"mlp-r{RANK}.json").write_text(json.dumps(data, indent=2))
     if CONFIG["capture"] and N == 2:
-        assert len(decode_values)==len(decode_gates)==48, (len(decode_values),len(decode_gates))
-        data=[]
-        for layer,(sample,(scores,gate_weight)) in enumerate(zip(decode_values,decode_gates)):
-            d = {k:v.cpu() for k,v in dict(sample,logits=scores).items()}
-            d["layer"]=layer
-            d["rank"]=RANK
-            if layer in (0,12,24,47):
-                d["router_weight"]=gate_weight.detach().cpu()
+        assert len(decode_values) == len(decode_gates) == 48, (
+            len(decode_values),
+            len(decode_gates),
+        )
+        data = []
+        for layer, (sample, (scores, gate_weight)) in enumerate(
+            zip(decode_values, decode_gates)
+        ):
+            d = {k: v.cpu() for k, v in dict(sample, logits=scores).items()}
+            d["layer"] = layer
+            d["rank"] = RANK
+            if layer in (0, 12, 24, 47):
+                d["router_weight"] = gate_weight.detach().cpu()
             data.append(d)
-        torch.save(data, OUT/f"decode-r{RANK}.pt")
+        torch.save(data, OUT / f"decode-r{RANK}.pt")
         ids = torch.stack(loads).cpu().long()
         assert ids.shape == (192, 8192, 8)
         counts = [torch.bincount(x.flatten(), minlength=128).tolist() for x in ids]
         (OUT / f"load-r{RANK}.json").write_text(json.dumps(counts))
         loads.clear()
     assert custom == (192 if enabled() else 0), (N, custom)
-    rec=dict(calls=calls, variant=active_variant(), source=CONFIG["source_id"],custom=custom)
+    rec = dict(
+        calls=calls, variant=active_variant(), source=CONFIG["source_id"], custom=custom
+    )
     if CONFIG.get("pair_tp"):
-        rec["transport"]=active_codec()
+        rec["transport"] = active_codec()
     return rec

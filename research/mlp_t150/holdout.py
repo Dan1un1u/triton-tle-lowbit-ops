@@ -1,4 +1,5 @@
 """Run frozen controls plus a locked candidate on separate examples or a full repeat."""
+
 import argparse
 import tp_modes
 from collections import Counter
@@ -12,127 +13,170 @@ import struct
 import subprocess
 import sys
 
-from run import BASE,HERE,BASELINE,change,check,hf,overlay,site,save,digest
+from run import BASE, HERE, BASELINE, change, check, hf, overlay, site, save, digest
 
 
-def create(source,shard,dst):
-    from stage_eval import MANIFEST,TOKENIZER
-    folder=source/"fresh1/inputs"
-    assert digest(folder/"manifest.json")==MANIFEST
-    manifest=json.loads((folder/"manifest.json").read_bytes())
-    assert manifest["tokenizer_sha256"]==TOKENIZER
-    squad=[]
+def create(source, shard, dst):
+    from stage_eval import MANIFEST, TOKENIZER
+
+    folder = source / "fresh1/inputs"
+    assert digest(folder / "manifest.json") == MANIFEST
+    manifest = json.loads((folder / "manifest.json").read_bytes())
+    assert manifest["tokenizer_sha256"] == TOKENIZER
+    squad = []
     for batch in manifest["batches"][:2]:
-        path=folder/batch["file"]
-        assert digest(path)==batch["sha256"]
-        squad+=json.loads(path.read_bytes())
-    assert len(squad)==128 and shard in (0,1)
-    offset=96+16*shard
-    pool=[]
-    for item in squad[offset:offset+16]:
-        assert item["domain"]=="squad" and item["tokens"]>=32768 and item["answer"]
-        assert hashlib.sha256(struct.pack("<32768I",*item["input"])).hexdigest()==item["request_sha256"]
-        pool.append(["squad",item["input"],item["answer"]])
-    pool.extend(["lookup",i,None]for i in range(376+16*shard,392+16*shard))
-    random.Random(56421+shard).shuffle(pool)
-    assert len(pool)==32
-    change(dst/"stage_lookup.py","0 <= i < 376","0 <= i < 408")
-    (dst/"stage_inputs.json").write_text(json.dumps(pool))
-    return digest(dst/"stage_inputs.json")
+        path = folder / batch["file"]
+        assert digest(path) == batch["sha256"]
+        squad += json.loads(path.read_bytes())
+    assert len(squad) == 128 and shard in (0, 1)
+    offset = 96 + 16 * shard
+    pool = []
+    for item in squad[offset : offset + 16]:
+        assert item["domain"] == "squad" and item["tokens"] >= 32768 and item["answer"]
+        assert (
+            hashlib.sha256(struct.pack("<32768I", *item["input"])).hexdigest()
+            == item["request_sha256"]
+        )
+        pool.append(["squad", item["input"], item["answer"]])
+    pool.extend(["lookup", i, None] for i in range(376 + 16 * shard, 392 + 16 * shard))
+    random.Random(56421 + shard).shuffle(pool)
+    assert len(pool) == 32
+    change(dst / "stage_lookup.py", "0 <= i < 376", "0 <= i < 408")
+    (dst / "stage_inputs.json").write_text(json.dumps(pool))
+    return digest(dst / "stage_inputs.json")
 
 
 def approved_hashes():
-    return {r["values"]["block"]["input_hash"]for r in json.loads(
-               (HERE.parent/"pv_quant/stage_pairs.json").read_bytes())}
+    return {
+        r["values"]["block"]["input_hash"]
+        for r in json.loads((HERE.parent / "pv_quant/stage_pairs.json").read_bytes())
+    }
 
 
 def main():
     if not __debug__:
         raise ValueError("assertions required")
-    p=argparse.ArgumentParser()
-    p.add_argument("--board",type=int)
-    p.add_argument("--shard",type=int,choices=range(6),required=True)
-    p.add_argument("--assets",type=Path)
-    p.add_argument("--variant",default="dual_plan")
-    p.add_argument("--replicate",action="store_true",help="repeat the 384 inputs, NOT holdout")
-    p.add_argument("--act",default="frozen",choices=("exact","table","frozen"))
-    p.add_argument("--window",action="store_true")
-    p.add_argument("--gate-silu",choices=("frozen","boundary","accurate"),default="frozen")
-    p.add_argument("--tp-codec",default="none",choices=tp_modes.OPTIONS)
-    p.add_argument("--decode",default="down")
-    p.add_argument("--split-router",action="store_true")
-    p.add_argument("--topk",default="both")
-    p.add_argument("--tag",required=True,help="candidate label used in the statistics")
-    p.add_argument("--arms",choices=("all","controls","candidate"),default="all")
-    args=p.parse_args()
-    assert args.tag.isidentifier() and args.tag not in ("bf16","native","block")
-    args.paired=args.profile=args.capture=False
-    args.only="model"
-    args.samples=64 if args.replicate else 32
-    assert args.replicate or args.shard in (0,1)
-    if args.window and (not args.split_router or args.topk not in ("both","decode")):
+    p = argparse.ArgumentParser()
+    p.add_argument("--board", type=int)
+    p.add_argument("--shard", type=int, choices=range(6), required=True)
+    p.add_argument("--assets", type=Path)
+    p.add_argument("--variant", default="dual_plan")
+    p.add_argument(
+        "--replicate", action="store_true", help="repeat the 384 inputs, NOT holdout"
+    )
+    p.add_argument("--act", default="frozen", choices=("exact", "table", "frozen"))
+    p.add_argument("--window", action="store_true")
+    p.add_argument(
+        "--gate-silu", choices=("frozen", "boundary", "accurate"), default="frozen"
+    )
+    p.add_argument("--tp-codec", default="none", choices=tp_modes.OPTIONS)
+    p.add_argument("--decode", default="down")
+    p.add_argument("--split-router", action="store_true")
+    p.add_argument("--topk", default="both")
+    p.add_argument(
+        "--tag", required=True, help="candidate label used in the statistics"
+    )
+    p.add_argument("--arms", choices=("all", "controls", "candidate"), default="all")
+    args = p.parse_args()
+    assert args.tag.isidentifier() and args.tag not in ("bf16", "native", "block")
+    args.paired = args.profile = args.capture = False
+    args.only = "model"
+    args.samples = 64 if args.replicate else 32
+    assert args.replicate or args.shard in (0, 1)
+    if args.window and (not args.split_router or args.topk not in ("both", "decode")):
         p.error("window requires the split decode router")
-    if args.tp_codec!="none" and args.variant!="dual_plan":
+    if args.tp_codec != "none" and args.variant != "dual_plan":
         p.error("the optional codec is specific to dual_plan")
-    root,runtime,devices,env=site(args)
-    board=int(devices.split(",")[0])//2
-    order=["bf16","native","block","candidate"]
-    if args.arms=="controls":
+    root, runtime, devices, env = site(args)
+    board = int(devices.split(",")[0]) // 2
+    order = ["bf16", "native", "block", "candidate"]
+    if args.arms == "controls":
         order.pop()
-    if args.arms=="candidate":
-        order=["candidate"]
+    if args.arms == "candidate":
+        order = ["candidate"]
     if args.replicate:
         # Balanced opposite pairs ensure both directions of each comparison.
         # Use a deterministic order to avoid choosing arms based on current speed.
-        if args.shard%2:
+        if args.shard % 2:
             order.reverse()
-        shift=(args.shard//2)%len(order)
-        if args.shard%2:
-            shift=(-shift)%len(order)
-        order=order[shift:]+order[:shift]
+        shift = (args.shard // 2) % len(order)
+        if args.shard % 2:
+            shift = (-shift) % len(order)
+        order = order[shift:] + order[:shift]
     elif args.shard:
         order.reverse()
-    work=root/"reports"/("mlphold-"+secrets.token_hex(6))
+    work = root / "reports" / ("mlphold-" + secrets.token_hex(6))
     work.mkdir(mode=0o700)
-    print("RUN_DIR",work,"DIES",devices,flush=True)
-    manifest=dict(variant=args.variant,decode=args.decode,topk=args.topk,split_router=args.split_router,label=args.tag,
-                  heldout=not args.replicate,base=BASELINE,snapshot=hf.PIN,devices=devices,shard=args.shard,samples=args.samples,
-                  gate_silu=args.gate_silu,act=args.act,window=args.window,tp_codec=args.tp_codec,
-                  head=os.getenv("T150_DEVELOPMENT_SHA") or subprocess.check_output(
-                       ["git","rev-parse","HEAD"],cwd=BASE,text=True).strip(),order=order)
-    save(work/"manifest.json",manifest)
-    forbidden=approved_hashes()
-    assert len(forbidden)==384
-    rows={}
+    print("RUN_DIR", work, "DIES", devices, flush=True)
+    manifest = dict(
+        variant=args.variant,
+        decode=args.decode,
+        topk=args.topk,
+        split_router=args.split_router,
+        label=args.tag,
+        heldout=not args.replicate,
+        base=BASELINE,
+        snapshot=hf.PIN,
+        devices=devices,
+        shard=args.shard,
+        samples=args.samples,
+        gate_silu=args.gate_silu,
+        act=args.act,
+        window=args.window,
+        tp_codec=args.tp_codec,
+        head=os.getenv("T150_DEVELOPMENT_SHA")
+        or subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=BASE, text=True
+        ).strip(),
+        order=order,
+    )
+    save(work / "manifest.json", manifest)
+    forbidden = approved_hashes()
+    assert len(forbidden) == 384
+    rows = {}
     for arm in order:
-        custom=arm=="candidate"
-        name="block-dev" if custom else arm
-        job=work/f"{work.name}-{args.shard}-{name}"
+        custom = arm == "candidate"
+        name = "block-dev" if custom else arm
+        job = work / f"{work.name}-{args.shard}-{name}"
         job.mkdir()
-        opts=env.copy()
-        tree,meta=hf.build(job,"block" if custom else arm,opts,args)
-        inputs=digest(tree/"qwen3_int8/stage_inputs.json") if args.replicate else create(args.assets,args.shard,tree/"qwen3_int8")
-        assert manifest.setdefault("input_sha256",inputs)==inputs
+        opts = env.copy()
+        tree, meta = hf.build(job, "block" if custom else arm, opts, args)
+        inputs = (
+            digest(tree / "qwen3_int8/stage_inputs.json")
+            if args.replicate
+            else create(args.assets, args.shard, tree / "qwen3_int8")
+        )
+        assert manifest.setdefault("input_sha256", inputs) == inputs
         if custom:
-            info=overlay(tree,args,job)
-        subprocess.run([sys.executable,job/"repo/backends/tiangai150/tools/verify-runtime.py",
-                        opts["FLAGOS_T150_BENCH_DATA"],runtime,root],check=True)
-        assert hf.choose(board)==devices
-        data=hf.model(tree,opts,args,job,arm,meta,[])
+            info = overlay(tree, args, job)
+        subprocess.run(
+            [
+                sys.executable,
+                job / "repo/backends/tiangai150/tools/verify-runtime.py",
+                opts["FLAGOS_T150_BENCH_DATA"],
+                runtime,
+                root,
+            ],
+            check=True,
+        )
+        assert hf.choose(board) == devices
+        data = hf.model(tree, opts, args, job, arm, meta, [])
         if custom:
-            check(job,info,args.samples)
-        assert len({r["input_hash"]for r in data})==args.samples
-        assert all((r["input_hash"] in forbidden)==args.replicate for r in data)
-        expected=dict(squad=16,lookup=16)
+            check(job, info, args.samples)
+        assert len({r["input_hash"] for r in data}) == args.samples
+        assert all((r["input_hash"] in forbidden) == args.replicate for r in data)
+        expected = dict(squad=16, lookup=16)
         if args.replicate:
             expected.update(hotpot=32)
-        assert Counter(r["domain"]for r in data)==expected
-        rows[args.tag if custom else arm]=data
-        assert all(len({v["input_hash"]for v in group})==1 for group in zip(*rows.values()))
-        save(work/"manifest.json",manifest)
-        save(work/"rows.json",rows)
-        print("FINISHED",arm,len(data),flush=True)
+        assert Counter(r["domain"] for r in data) == expected
+        rows[args.tag if custom else arm] = data
+        assert all(
+            len({v["input_hash"] for v in group}) == 1 for group in zip(*rows.values())
+        )
+        save(work / "manifest.json", manifest)
+        save(work / "rows.json", rows)
+        print("FINISHED", arm, len(data), flush=True)
 
 
-if __name__=="__main__":
+if __name__ == "__main__":
     main()
