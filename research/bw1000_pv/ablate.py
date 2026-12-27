@@ -49,17 +49,28 @@ def main():
     f = Fixture(47, 32768, torch.float16, vendor=False)
     native = Native()
     base = Candidate(f, native, 256, args.base)
-    methods = {}
+    methods, nonfinite = {}, {}
     cases = FOLLOWUP if args.base == 1119 else dict(enumerate(LABELS, start=9000))
     for i, name in cases.items():
 
         def tap(i=i):
-            return native.launch(f.geometry, base.prepared, base.out, base.flags, 256, i)
+            y = native.launch(f.geometry, base.prepared, base.out, base.flags, 256, i)
+            # A removed mass term can make a diagnostic quotient NaN. Check
+            # all bits, including NaN payloads, rather than comparing NaN
+            # values or disabling checks on graph replay.
+            return y.view(torch.int16) if args.base == 1119 else y
 
+        if args.base == 1119:
+            bad = int((~torch.isfinite(tap().view(torch.float16))).sum())
+            print(name, "diagnostic_nonfinite", bad, flush=True)
+            nonfinite[name] = bad
+            if i == 1119:
+                assert bad == 0 and not int(base.flags.sum())
         methods[name] = tap
     timing, _ = paired(methods, burst=2, rounds=11)
     print(timing["median_us"], flush=True)
     result = dict(base=args.base, cases=cases, binary=native.digest, not_for_inference=True, scope="main kernel only", timing=timing)
+    result["nonfinite"] = nonfinite
     Path("ablate.json").write_text(json.dumps(result, indent=2) + "\n")
 
 
