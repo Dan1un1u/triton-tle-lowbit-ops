@@ -91,6 +91,7 @@ def launch():
     p.add_argument("--gpu", type=Path, required=True, help="An idle /dev/dri/renderD* node")
     p.add_argument("--out", type=Path, required=True, help="New directory for this run")
     p.add_argument("--compiled", type=Path, help="Directory from compile action")
+    p.add_argument("--moe-proof", type=Path, help="Same-board verification of complete MoE chain")
     p.add_argument("--inputs", type=Path, help="Read-only local inputs")
     p.add_argument(
         "--first-inputs", type=Path, help="Matching frozen first-chunk capture for 4-chunk replay"
@@ -488,6 +489,19 @@ def launch():
                 )
             base += "cp " + shlex.quote(str(tested.resolve() / "op.json")) + ' "$out/proof.json"\n'
         base += "cp " + shlex.quote(str(lib)) + ' "$out/pv_wave.so"\n'
+    if a.moe_proof:
+        assert a.action in ("model", "stage") and a.verified
+        src = a.moe_proof.resolve(strict=True)
+        report = json.loads((src / "moe.json").read_bytes())
+        verified = json.loads((src / "run.json").read_bytes())
+        assert all(verified["source"][n] == sha(HERE / n)
+                   for n in ("moe_next.py", "moe_replay.py", "moe_row.py"))
+        assert (src / "device.txt").read_text() == (a.verified / "device.txt").read_text()
+        assert Path((src / "device.txt").read_text().split()[1]) == a.gpu
+        assert report["complete"] and report["correct"]["mix256"] and len(report["tests"]) == 4
+        assert all(r["with_mix"]["check"]["mix256"]["out_exact"] for r in report["tests"])
+        assert len({r["mix256"]["sha256"] for r in report["tests"]}) == 1
+        base += "cp " + shlex.quote(str(src / "moe.json")) + ' "$out/moe-proof.json"\n'
     if a.action in commands:
         base += (
             "docker_case "

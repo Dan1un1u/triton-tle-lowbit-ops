@@ -31,10 +31,7 @@ def combine(down, weights, inverse, factor, cols=0):
             num_warps=4, num_stages=1, enable_fp_fusion=False,
         )
     else:
-        _mix[(8192 * (2048 // cols),)](
-            down, weights, inverse, result, factor, cols,
-            num_warps=max(1, cols // 256), num_stages=1, enable_fp_fusion=False,
-        )
+        mix_kernel(down, weights, inverse, result, factor, cols)
     return result
 
 
@@ -72,3 +69,50 @@ def chain(x, w, xs, ws, counts, order, dw, dws, weights, factor, name, *, mix=Tr
     if not mix:
         return mid, scale, down
     return mid, scale, down, combine(down, weights, inverse, factor, cols)
+
+def binary_id(kernel):
+    """Read the actual Triton code object, including register allocation."""
+    import hashlib
+
+    data = kernel.asm["hsaco"]
+    assert isinstance(data, (bytes, bytearray)) and data[:4] == b"\x7fELF"
+    return dict(sha256=hashlib.sha256(data).hexdigest(), size=len(data),
+                vgprs=getattr(kernel, "n_regs", None), spills=getattr(kernel, "n_spills", None))
+
+
+class Mix:
+    """Only the 8K Prefill mixer is replaced. The Decode graph was already captured."""
+
+    def __init__(self):
+        self.original = routing._combine_routes
+        self.calls = 0
+        self.binary = None
+        self.cols = 0
+
+    def select(self, cols):
+        assert cols in (0, 256)
+        self.calls = 0
+        self.cols = cols
+        routing._combine_routes = self if cols else self.original
+        return cols
+
+    def __getitem__(self, grid):
+        assert grid == (8192, 2)
+        def call(down, weights, inverse, out, width, factor, **kwargs):
+            assert inverse is not None and width == 2048 and down.shape == (65536, 2048)
+            handle = mix_kernel(down, weights, inverse, out, factor, self.cols)
+            if self.binary is None:
+                self.binary = binary_id(handle)
+                self.handle = handle
+            else:
+                assert handle is self.handle
+            self.calls += 1
+            return handle
+        return call
+
+
+def mix_kernel(down, weights, inverse, result, factor, cols):
+    return _mix[(8192 * (2048 // cols),)](
+        down, weights, inverse, result, factor, cols,
+        num_warps=max(1, cols // 256), num_stages=1, enable_fp_fusion=False,
+    )

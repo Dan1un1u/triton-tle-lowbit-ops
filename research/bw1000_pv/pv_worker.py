@@ -225,6 +225,13 @@ class Observer:
 
 
 class Audit(NaturalAudit, BaseAudit):
+    def select_mixer(self, cols):
+        from moe_next import Mix
+
+        if not hasattr(self, "_pv_mixer"):
+            self._pv_mixer = Mix()
+        return self._pv_mixer.select(cols)
+
     def capture_experts(self, begin):
         from moe_live import Capture
 
@@ -282,9 +289,15 @@ class Audit(NaturalAudit, BaseAudit):
 
     def begin_native_request(self):
         self._pv.reset()
+        if hasattr(self, "_pv_mixer"):
+            self._pv_mixer.calls = 0
         return super().begin_native_request()
 
     def finish_native_request(self):
         result = super().finish_native_request()
         result["pv"] = self._pv.finish()
+        if hasattr(self, "_pv_mixer"):
+            m = self._pv_mixer
+            assert m.calls == (192 if m.cols else 0)
+            result["mixer"] = dict(cols=m.cols, calls=m.calls, code=m.binary if m.cols else None)
         return result
