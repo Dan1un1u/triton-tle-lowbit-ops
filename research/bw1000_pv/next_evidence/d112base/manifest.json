@@ -1,0 +1,11 @@
+{
+  "source": "7ad4c1e38f17f18c57aab350a80c3b4f11da5141",
+  "board": "0000:36:00.0",
+  "files": {
+    "both.json": "2f35bb784a1e3968d494a227a3e276be2713e29b0644e512255b5f10dbe541cb",
+    "solo.json": "013e702f09b4b02e59d791319a45dd53566cf64135b7b73a1fd22d742ee13cca"
+  },
+  "notes": {
+    "expert": "d112v"
+  }
+}

@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import re
+import statistics
 from pathlib import Path
 
 from schedule_audit import analyze
@@ -117,6 +118,35 @@ def check(directory):
                 assert set(r[k]) == set("qkv") and all(0 <= n < .01 for n in r[k].values())
             if "1" in q["producer"]:
                 assert r["row_binary"] == q["producer"]["1"]
+    if "mv" in records:
+        q = records["mv"]
+        assert q["complete"] and q["library"] == records["isa"]["binary"] and q["bus"] == bus
+        assert set(q["tests"]) == {"gate", "qkv", "o", "o_full"}
+        layers = q["source"]["layers"]
+        assert len(set(layers)) == 8 and len(q["source"]["items"]) == 24
+        assert q["source"]["counts"] == dict.fromkeys(("gate", "o", "qkv", "raw"), 48)
+        if "rounding" in q:
+            assert q["rounding"]["changed"] == 0 and q["rounding"]["terms"] == 78_315_520
+        assert any("v_dot4_i32_i8" in x["inner"]["histogram"] for x in records["isa"]["kernels"].values())
+        for trial in q["tests"].values():
+            stats = trial["timing"]
+            assert stats["graph_replay_verified"] and stats["graph_batch"] > 0
+            assert set(trial["check"]) == set(stats["median_us"]) == set(stats["samples_us"])
+            for name, same in trial["check"].items():
+                assert same["changed"] == [0]*len(layers) and same["l2"] == [0.]*len(layers)
+                samples = stats["samples_us"][name]
+                assert len(samples) >= 15 and min(samples)>0 and statistics.median(samples) == stats["median_us"][name]
+    if "design" in records and "protection" in records["design"]:
+        q = records["design"]
+        assert q["complete"] and q["diagnostic"] and q["protection"] == "fixed to 1153"
+        shapes = {(l,n) for l in (0,1,12,24,36,45,47) for n in (8192,16384,24576,32768)}
+        for trial in q["tests"]:
+            shapes.remove((trial["layer"],trial["keys"]))
+            assert trial["variant"] == 1153
+            for key in ("total", "if_v_exact", *trial["fit"]):
+                v = trial["relative"][key]
+                assert len(v)==32 and min(v)>=0 and max(v)<10 and 0<=trial["l2"][key]<1
+        assert not shapes
     if "spans" in records:
         z = records["spans"]
         run = records["solo"]
@@ -160,7 +190,6 @@ def check(directory):
     if "solo" in records:
         from system_study import hit_proof
         from schedule_audit import TRAJECTORY, TIMES
-        import statistics
         run = records["solo"]
         assert run["complete"] and not run["natural"] and run["graph_mode"] == "FULL_DECODE_ONLY"
         assert run["dispatch"]["pci_bus_id"] == bus and run["capture"]["packed_k_decode"] == 48
