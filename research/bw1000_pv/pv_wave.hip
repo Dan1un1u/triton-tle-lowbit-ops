@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <type_traits>
 
-#define BW_MASS_LANES (PV_FAMILY==183 || PV_FAMILY==189)
+#define BW_MASS_LANES (PV_FAMILY==183 || PV_FAMILY==189 || PV_FAMILY==191)
 #define BW_RANGE_MASK (PV_FAMILY==174 || BW_MASS_LANES)
 #define BW_SUFFIX_GAIN (PV_FAMILY==162 || BW_RANGE_MASK)
 #define BW_LOCAL_WIDE (PV_FAMILY==158 || BW_SUFFIX_GAIN)
@@ -708,7 +708,12 @@ __device__ __forceinline__ void consume(
     // may survive across complete groups. Keep arithmetic on the raw
     // FP32 weights, never their rounded P127 codes. Collapse before
     // entering the FP16 edge; no mass crosses a ray or lane boundary.
-    constexpr int carry=BW_MASS_LANES?((Pickup>>20)&7):0;
+    constexpr int lanes_mode=BW_MASS_LANES?((Pickup>>20)&7):0;
+    // A191: 5,6,7 retain the same four accumulator lanes as 4. The
+    // distinction is the number of P fragments live before the first
+    // PV. Do not change row peaks, column ownership or arithmetic.
+    constexpr int stream_p=PV_FAMILY==191 && lanes_mode>4 ? lanes_mode-4 : 0;
+    constexpr int carry=stream_p?4:lanes_mode;
     static_assert(!carry || (!Edge && X==2 && T==128 &&
                    ((masked_gain==2 && !fp) || (PV_FAMILY==189 && exponent_probe==4))));
     constexpr int reduce=carry ? ((carry&1)?2:1) : ((Tune>>16)&3);
@@ -1058,6 +1063,11 @@ __device__ __forceinline__ void consume(
     }
     A left[X][Frags];
     float step[X];
+    constexpr int prepared=stream_p ? stream_p%3 : Frags;
+    static_assert(!stream_p || (Frags==4 && !fp && !wide && fast && X==2 &&
+                  !compress && !cost_probe && !mass_probe && !half_slab && masked_gain==2));
+    float p_multiplier[X];
+
     #pragma unroll
     for(int x=0;x<X;++x) {
         if constexpr(directed==1||directed==3) {
@@ -1127,8 +1137,9 @@ __device__ __forceinline__ void consume(
             correction[x]=__builtin_fmaf(step[x],12582912.f,correction[x]);
         }
         const float inv=grid?__builtin_amdgcn_rcpf(spacing):(Path&64)?8192.f:__builtin_amdgcn_rcpf(a)*levels;
+        if constexpr(stream_p) p_multiplier[x]=inv;
         #pragma unroll
-        for(int u=0;u<Frags;++u) {
+        for(int u=0;u<prepared;++u) {
             if constexpr(fp) {
                 const float* p=weights[x][u];
                 left[x][u]=fragment<PA>({half2bits(p[0]*inv,p[1]*inv),half2bits(p[2]*inv,p[3]*inv)});
@@ -1296,6 +1307,19 @@ __device__ __forceinline__ void consume(
                 if constexpr(Pickup&64) __builtin_amdgcn_sched_barrier(0);
             }
             if constexpr(pass_k==2) if(group_col==3 && u==Frags/2) publish_k();
+            if constexpr(stream_p) {
+                if(group_col==0 && u>=prepared) {
+                    // Keep the first matrix use ahead of later packs.
+                    // This is a scheduling cut, not a wave barrier.
+                    __builtin_amdgcn_sched_barrier(0);
+                    #pragma unroll
+                    for(int x=0;x<X;++x) {
+                        left[x][u]=fragment<QA>({
+                            pack_fused<0>(weights[x][2*u],p_multiplier[x]),
+                            pack_fused<0>(weights[x][2*u+1],p_multiplier[x])});
+                    }
+                }
+            }
             #pragma unroll
             for(int x=0;x<X;++x) {
                 if constexpr(work&4) {
@@ -2043,7 +2067,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1235)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1238)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -2315,6 +2339,11 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         // Factor out selective V range and the late K/panel schedule.
         case 1234: panel<false,true,5,false,true,3,4>(a,stream); break;
         case 1235: route<161|(3<<13)|(1<<24)|(4<<17)|(4<<20)>(a,stream); break;
+        #endif
+        #if PV_FAMILY == 191
+        case 1236: route<161|(3<<13)|(1<<24)|(3<<17)|(5<<20)>(a,stream); break;
+        case 1237: route<161|(3<<13)|(1<<24)|(3<<17)|(6<<20)>(a,stream); break;
+        case 1238: route<161|(3<<13)|(1<<24)|(3<<17)|(7<<20)>(a,stream); break;
         #endif
         #if BW_MASS_LANES
         case 1226: route<161|(3<<13)|(1<<24)|(3<<17)|(1<<20)>(a,stream); break;

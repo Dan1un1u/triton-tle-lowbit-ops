@@ -110,7 +110,9 @@ def design(a):
     elif "pv-cross" in steps or "fp-panel" in steps:
         raise ValueError("The float counterfactual must use --matched-controls during preparation and evaluation")
     top=max(map(int,ops))
-    family=189 if top>=1230 else 183 if top>=1226 else 174 if top>=1221 else 162 if panel else 143
+    if a.matched_controls and top>=1236:
+        raise ValueError("The matched study only supports family D189")
+    family=191 if top>=1236 else 189 if top>=1230 else 183 if top>=1226 else 174 if top>=1221 else 162 if panel else 143
     gate=a.gate or "p16n"
     calls, outputs = [], []
     py = [sys.executable, "-B"]
