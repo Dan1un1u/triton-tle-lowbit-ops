@@ -25,13 +25,17 @@ def digest(path):
 LADDER = (1175,1176,1230,1231,1232,1233,1234,1235,1229)
 
 
+ISSUE = (1229,1238,1245,1246,1247,1248)
+
+
 def hot_versions(policy,v):
-    if not policy["counts"].get("1229") or v not in LADDER:
+    control="1246" if policy["counts"].get("1246") else "1229"
+    if not policy["counts"].get(control) or v not in (ISSUE if control=="1246" else LADDER):
         raise ValueError("PV controls need the carried main path")
     versions=[]
     for item in policy["specs"]:
         version,rest=item.split("/",1)
-        versions.append(f"{v}/{rest}" if version=="1229" else item)
+        versions.append(f"{v}/{rest}" if version==control else item)
     return prefill_rules.plan(versions)[0]
 
 
@@ -44,6 +48,9 @@ def design(gate,policy,op,expert,matched=False):
               (gate,"policy"),(gate,"1153"),(gate,"1175"),(gate,"1176"))
     if matched:
         settings=[(gate,v) for v in ("1119","1232","1233",*[f"sites-{v}" for v in LADDER])]
+    if policy["counts"].get("1246"):
+        assert not matched
+        settings=[(gate,v) for v in ("1119",*[f"sites-{v}" for v in ISSUE])]
     for name,version in settings:
         if version.startswith("sites-"):
             variant=1153
@@ -125,6 +132,11 @@ def analyze(data,op,moe):
         pairs["exp_x_pv"]=contrast(5,6,(3,4))
         pairs["carry_x_pv"]=contrast(7,8,(5,6))
         pairs["schedule_x_gain"]=contrast(9,11,(8,10))
+    elif data["policy"]["counts"].get("1246"):
+        # 1: early K, all P. 2: early K, deferred P. 3/4: late K.
+        pairs={f"{i}-{j}":contrast(i,j) for i,j in
+               ((0,4),(1,2),(1,3),(1,4),(2,4),(3,4),(5,4),(6,4))}
+        pairs["delay_x_packing"]=contrast(3,4,(1,2))
     else:
         pairs={f"{i}-{j}":contrast(i,j) for i,j in
                ((0,2),(1,3),(0,1),(2,3),(0,3),(2,4),(4,3),(5,6),(6,4),(5,3))}

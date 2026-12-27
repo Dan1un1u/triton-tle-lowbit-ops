@@ -40,6 +40,7 @@ POLICIES["conservative"] = (
 )
 POLICIES["selective"] = tuple(t.replace("1219/","1222/") for t in POLICIES["suffix"])
 POLICIES["carry"] = tuple(t.replace("1222/","1229/") for t in POLICIES["selective"])
+POLICIES["issue"] = tuple(t.replace("1229/","1246/") for t in POLICIES["carry"])
 PREP = ("capture", "compile", "op", "experts", "moe", "route", "pages", "mv")
 STAGES = PREP + ("fixed", "panel-cross", "pv-cross", "fp-panel", "live", "bf16", "native", "frozen", "v1119", "candidate", "score")
 
@@ -103,6 +104,8 @@ def design(a):
     if exp:
         ops.extend(["1175", "1176", "1184", "1202", "1203", "1209"])
         ops.extend(sorted(set(map(str,layer_variants)).difference(ops)))
+    if 1246 in layer_variants:
+        ops.extend(str(v) for v in (1229,1238,1245,1247,1248) if str(v) not in ops)
     if a.matched_controls:
         if not panel or 1229 not in layer_variants or a.page!="serial" or a.gate not in ("pack4_kn","pack_kn"):
             raise ValueError("Use --arm panel --gate pack4_kn --page serial --policy carry for PV controls")

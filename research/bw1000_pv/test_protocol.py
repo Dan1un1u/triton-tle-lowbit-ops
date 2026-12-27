@@ -116,6 +116,18 @@ class Protocol(unittest.TestCase):
             other=validated(hot_versions(recipe,v))
             self.assertEqual(other,{site:v if t==1229 else t for site,t in base.items()})
 
+    def test_issue_crossover_keeps_protection_sites_identical(self):
+        from next_run import POLICIES
+        from prefill_rules import plan,validated
+        from panel_study import ISSUE,hot_versions
+        recipe=plan(POLICIES["issue"])[0]
+        control=plan(POLICIES["carry"])[0]
+        base=validated(control)
+        self.assertEqual(recipe["counts"]["1246"],146)
+        for i in ISSUE:
+            other=validated(hot_versions(recipe,i))
+            self.assertEqual(other,{key:i if x==1229 else x for key,x in base.items()})
+
     def test_next_recipe_seal_does_not_change_qkv_samples(self):
         import next_run as n
         root = str(ROOT.parent / "private-fixtures")
