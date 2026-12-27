@@ -111,6 +111,18 @@ def generate(work, name):
         elif flag in ("intvote","maxvote","warpcheck","bypass","sum4"):
             from stage22 import vote
             sm=vote(sm,flag)
+        elif flag in ("diagwatch","diagdrain"):
+            assert "twin" in flags and "postexp" in flags
+            from clock47 import observe
+            s=observe(s,flag)
+        elif flag in ("diagrenstore","diagrenearly","diagrenwait","diagrenready"):
+            assert kind=="e4" and {"twin","bypass"} <= set(flags)
+            from carry46 import carry
+            s,sm=carry(s,sm,flag)
+        elif flag.startswith("diagren"):
+            assert kind=="e4" and "bypass" in flags
+            from renorm45 import denominator
+            sm=denominator(sm,flag)
         elif flag.startswith("whole"):
             assert "g0x0" in flags
             # Boundary setup has to run before this wrapper.

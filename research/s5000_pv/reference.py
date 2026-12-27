@@ -125,7 +125,15 @@ def reference(h, name, heads=32, v_factor=1, zero_center=False):
                         acc=before+(p.round().clamp(0,127)@vc[sl]).int()
                     else:
                         acc=acc*mul+(p.half().float() if fp else f8(p))@vc[sl]
-                    den=(den+x.sum(1,keepdim=True))*mul
+                    if {"diagren", "diagrenscalar"} & set(name.split("-")):
+                        assert e4 and not fp
+                        den=den*mul+f8(p).sum(1,keepdim=True)
+                    elif "diagrenhalf" in name.split("-"):
+                        # Only a throughput diagnostic. Its intermediate
+                        # FP16 additions differ from both FP32 contracts.
+                        raise ValueError("no reference for half-sum diagnostic")
+                    else:
+                        den=(den+x.sum(1,keepdim=True))*mul
                     anchor=anchor+shift
                     continue
                 peak=s.amax(1,keepdim=True)

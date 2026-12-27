@@ -1,0 +1,42 @@
+{
+  "hardware_card": "5",
+  "op_card": "6",
+  "identity": {
+    "fp8": [
+      "99573ad7d46c85491480c043d4f61fd48ace590f08677e9fc200fac3e61211ee",
+      "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+    ],
+    "fp16": [
+      "7db4a257b6bbea79c989833bfa3ff55470daae3afab7e33da53107032d6eae22",
+      "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+    ],
+    "writer": "4d7edd2b8195300ccd6e11682497669a20158f97a318fd3346278c59e722e813",
+    "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-epi-g1x0",
+    "guard": "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin"
+  },
+  "operation_sha256": "84c5020bee4c0d5d62775fa997307a2d2e55384486d19165c941f45627096de4",
+  "logs": {
+    "stage37.jsonl.gz": "d8ed79b897f86aaec6b30562f3e9cab663eb50af1999ba09d80a3bd9d5b48ea9",
+    "stage37-previous.jsonl.gz": "0a66d99e58572014bf8edf576e555f14866c0334cf357b0233bca599d6daa80c",
+    "stage37-matched.jsonl.gz": "3c85977f91407f69e7423066fcf8d17195197e797503f30679a7a3d8c01082ef"
+  },
+  "ir_sha256": "baf4c7899beec0251f92057c58a8308baa3844e7c79cd27baf622a5b57a9cd40",
+  "n": 384,
+  "modes": [
+    "candidate",
+    "previous",
+    "matched"
+  ],
+  "orders": {
+    "(0, 1, 2)": 64,
+    "(2, 0, 1)": 64,
+    "(1, 2, 0)": 64,
+    "(2, 1, 0)": 64,
+    "(1, 0, 2)": 64,
+    "(0, 2, 1)": 64
+  },
+  "same_tokens": {
+    "previous": 381,
+    "matched": 93
+  }
+}

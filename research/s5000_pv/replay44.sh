@@ -1,0 +1,229 @@
+#!/usr/bin/env bash
+# R44 research recipe. One subcommand at a time, always in private scratch.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/../.."
+export PYTHONDONTWRITEBYTECODE=1
+export FLAGOS_S5000_ROOT=${FLAGOS_S5000_ROOT:-/data/flagos-qwen3-s5000}
+p=research/s5000_pv
+root=$FLAGOS_S5000_ROOT
+w=$(realpath -e "${PV_SCRATCH:?create private PV_SCRATCH first}")
+[[ -d "$w" && -w "$w" && "$w" != / && "$w" != "$PWD" && "$w" != "$root" ]]
+export PV_SCRATCH="$w"
+b="$w/kernels"
+prefix=${PV_RUN:?use your own unique PV_RUN}
+[[ "$prefix" =~ ^[a-z0-9][a-z0-9-]{1,22}$ ]] || exit 2
+unset S5000_ATTENTION_FROM S5000_GUARD_FROM S5000_WRITER_FROM S5000_PREVIOUS_FROM S5000_PREVIOUS_GUARD
+# Production libraries, explicit-sync siblings are obtained by dropping "vendor".
+old=e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-epi-g1x0
+oldg=fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp
+h=e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-epi-g1x0
+g=fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin-bypass
+double=${h/-k3-v3-/-}
+writer=lane-const-split4-noedge-sub16
+# Generated samples are kept in the personal report directory, never in Git.
+report="$root/reports/$prefix"
+export PV_FIXTURES=${PV_FIXTURES:-$report-capture/projected}
+guard_samples=${PV_GUARD_FIXTURES:-$report-capture-guard/projected}
+qa_samples=${PV_QA_FIXTURES:-$report-capture-qa/projected}
+board() {
+    [[ "${GPU:-}" =~ ^[0-7]$ ]] || { echo 'Choose an idle S5000 first' >&2; exit 2; }
+    mthreads-gmi -i "$GPU" -cf | grep -E "^$GPU[[:space:]]+MTT S5000.*[|]0%[[:space:]]+0MiB" || exit 75
+}
+single() {
+    board
+    bash "$p/run.sh" "$GPU" "$@"
+}
+cpu() {
+    bash "$p/cpu.sh" "$@"
+}
+new() {
+    export S5000_ATTENTION_FROM="$b/$h" S5000_GUARD_FROM="$b/$g"
+    export S5000_WRITER_FROM="$w/writer/$writer"
+}
+launch() {
+    local name=$1 arm=$2
+    shift 2
+    board
+    local inputs=${PV_INPUTS:-$w/empty}
+    if [[ "$*" == *--trajectory-only* ]]; then
+        inputs="$w/empty"
+        mkdir -p "$inputs"
+    else
+        test -s "$inputs/fresh1/inputs/manifest.json" || { echo 'Set PV_INPUTS to the task pack' >&2; exit 2; }
+    fi
+    test ! -e "$report-$name" || { echo "$report-$name exists" >&2; exit 2; }
+    python3 -B "$p/launch.py" "$prefix-$name" "$GPU" "$arm" "$inputs" "$@"
+    test "$(cat "$report-$name/exit-status")" = 0
+}
+proof() {
+    local what=$1 v=$2 tail=$3
+    if [[ "$tail" == fp* ]]; then
+        single float_check.py "/work/kernels/$v" "/work/kernels/$tail-g0x0" "/work/$what.json" \
+            --stress 256 --repeats 39 --save "/work/$what-out"
+    else
+        single trial.py /work/kernels "/work/$what.json" "${v/-vendor-/-}" "$v" --tail-id "$tail" \
+            --stress 1024 --audit --split --repeats 39 --save "/work/$what-out"
+    fi
+}
+certify() {
+    local what=$1 v=$2 tool=$3
+    cpu reference.py "/work/$what-out" "$v"
+    python3 -B "$p/$tool.py" "$b/$v" "$w/$what.json" "$w/$what-out/$v.32heads.json"
+}
+measure() {
+    local what=$1 prior=$2
+    shift 2
+    single vendor_ab.py "/work/kernels/$h" "/work/$what.json" --guard "/work/kernels/$g" \
+        --projected --writer "/work/writer/$writer" --previous "/work/kernels/$prior" \
+        --repeats 67 --all --save "/work/$what-out" "$@"
+}
+# Compact evidence suitable for offline checks. Never package prompts or activations.
+pack() {
+    gzip -nc -8 "$report-$1/${2:-requests}.jsonl" >"$w/${3:-$1}.jsonl.gz"
+}
+verify() {
+    python3 -B "$p/proof_chain.py" "$w/$1.json" "$w/verified-$2.json" --ir "$w/ir.json" "${@:3}"
+}
+common=(--adaptive --protect 4 14 45)
+case "${1:-help}" in
+    build)
+        test ! -e "$b"
+        bash "$p/build.sh" "$b" "$old" "${old/-vendor-/-}" "$oldg" "${oldg/-vendor-/-}" epi14-g1x0 fp14-g0x0 \
+            "$h" "${h/-vendor-/-}" "$g" "${g/-vendor-/-}" epi67-g1x0 fp67-g0x0 "$double" "${double/-vendor-/-}"
+        python3 -B "$p/ingress.py" "$w/writer" "$writer"
+        ;;
+    ir)
+        bash "$p/isa.sh" "$w/ir" "$b/$h" "$b/$g" "$b/$double"
+        python3 -B "$p/pipeline_ir.py" "$w/ir" "$w/ir.json"
+        ;;
+    test-old|test-old-fp)
+        # Bootstrap the legacy control before personal projection collection.
+        unset PV_FIXTURES
+        if [[ "$1" == test-old ]]; then proof old "$old" epi14; else proof old-fp "$oldg" fp14; fi
+        ;;
+    seal-old)
+        unset PV_FIXTURES
+        certify old "$old" seal
+        certify old-fp "$oldg" fp_seal
+        ;;
+    capture|capture-guard|capture-qa)
+        export S5000_ATTENTION_FROM="$b/$old" S5000_GUARD_FROM="$b/$oldg"
+        layers=(4 14 45 47)
+        opts=(--trajectory-only --scan)
+        if [[ "$1" == capture ]]; then layers=(0 23 26 47); fi
+        if [[ "$1" == capture-qa ]]; then opts=(--project-first-task --first 131); fi
+        launch "$1" w8a8 "${common[@]}" --warmup 1 --count 1 --record-projection "${layers[@]}" "${opts[@]}"
+        ;;
+    test-pv) proof pv "$h" epi67 ;;
+    test-fp) proof fp "$g" fp67 ;;
+    test-double) proof double "$double" epi67 ;;
+    seal)
+        certify pv "$h" seal
+        certify fp "$g" fp_seal
+        certify double "$double" seal
+        ;;
+    writer-main|writer-guard|writer-qa)
+        layers=(4 14 45 47)
+        case "$1" in
+            writer-main) layers=(0 23 26 47) ;;
+            writer-guard) export PV_FIXTURES="$guard_samples" ;;
+            writer-qa) export PV_FIXTURES="$qa_samples" ;;
+        esac
+        opts=()
+        for layer in "${layers[@]}"; do
+            for length in 8192 16384 24576 32768; do opts+=(--case "${layer}x${length}"); done
+        done
+        single ingress_check.py /work/writer "/work/$1.json" "$writer" --checks 4 --repeats 57 "${opts[@]}"
+        ;;
+    writer-seal)
+        python3 -B "$p/ingress_seal.py" "$w/writer/$writer" "$w"/writer-{main,guard,qa}.json
+        ;;
+    op) measure op "$old" ;;
+    op-double) measure op-double "$double" --same-writer ;;
+    op-trace) h="$double"; measure op-trace "$old" ;;
+    routes) single vendor_routes.py "/work/kernels/$h" /work/routes.json --reuse --repeats 85 ;;
+    reference)
+        cpu reference.py /work/op-out "$h" --qkv --projected
+        cpu reference.py /work/op-out/writer "$h"
+        cpu reference.py /work/op-out/writer "$g"
+        cpu confirm_outputs.py /work/op-out /work/op.json /work/op-output.json
+        ;;
+    suite) single contract_suite.py capture /work/suite --pv "/work/kernels/$h" --fp "/work/kernels/$g" --adaptive ;;
+    suite-cpu)
+        cpu contract_suite.py cpu /work/suite
+        python3 -B "$p/contract_suite.py" verify "$w/suite/reference-suite.json"
+        ;;
+    counters|counters-suffix)
+        board
+        if [[ "$1" == counters ]]; then phase=history; else phase=suffix; fi
+        bash "$p/profile31.sh" "$GPU" "pm44-$phase" "$h" "$g" "$phase"
+        ;;
+    smoke|formal|same-buffer)
+        new
+        n=384; warm=6; opts=(); data=op
+        export S5000_PREVIOUS_FROM="$b/$old" S5000_PREVIOUS_GUARD="$b/$oldg"
+        if [[ "$1" == smoke ]]; then n=6; warm=3; opts=(--trajectory-only); fi
+        if [[ "$1" == same-buffer ]]; then
+            data=op-double
+            export S5000_PREVIOUS_FROM="$b/$double" S5000_PREVIOUS_GUARD="$b/$g"
+            opts=(--same-writer)
+        fi
+        test -r "$w/$data.json"
+        launch "$1" w8a8 --warmup "$warm" --count "$n" --crossover triple "${common[@]}" "${opts[@]}"
+        pack "$1"; pack "$1" previous "$1-previous"; pack "$1" matched "$1-matched"
+        verify "$data" "$1" "$w/$1.jsonl.gz" "$w/$1-previous.jsonl.gz" "$w/$1-matched.jsonl.gz"
+        ;;
+    frozen-pair)
+        new
+        test -r "$w/op.json"
+        launch paired w8a8 --warmup 6 --count 384 --frozen-pair "${common[@]}"
+        pack paired; pack paired frozen paired-frozen
+        verify op paired "$w/paired.jsonl.gz" "$w/paired-frozen.jsonl.gz"
+        python3 -B "$p/stage35.py" "$w/paired-summary.json" "frozen=$w/paired-frozen.jsonl.gz" "candidate=$w/paired.jsonl.gz"
+        ;;
+    trace)
+        test -r "$w/op-trace.json"
+        new
+        export S5000_ATTENTION_FROM="$b/$double"
+        launch trace w8a8 --warmup 4 --count 18 --matched-pair --trajectory-only --after-trace "${common[@]}"
+        pack trace; pack trace matched trace-matched
+        verify op-trace trace "$w/trace.jsonl.gz" "$w/trace-matched.jsonl.gz"
+        python3 -B "$p/pv_profile.py" "$report-trace" "$w/trace-fp8.json"
+        python3 -B "$p/pv_profile.py" "$report-trace/matched" "$w/trace-fp16.json"
+        ;;
+    bf16|frozen|extra-bf16|extra-frozen|extra-pv)
+        n=384; arm=w8a8; opts=()
+        if [[ "$1" == extra-* ]]; then n=832; opts=(--extended44); fi
+        if [[ "$1" == *bf16 ]]; then arm=bf16; fi
+        if [[ "$1" == extra-pv ]]; then new; opts+=("${common[@]}"); fi
+        warm=4
+        if [[ "$1" == extra-* ]]; then warm=6; fi
+        launch "$1" "$arm" --warmup "$warm" --count "$n" "${opts[@]}"
+        pack "$1"
+        if [[ "$1" == extra-pv ]]; then verify op extra-pv "$w/extra-pv.jsonl.gz"; fi
+        ;;
+    audit-first|audit-rest)
+        new
+        opts=()
+        if [[ "$1" == audit-rest ]]; then opts=(--audit-rest); fi
+        launch "$1" w8a8 --layer-audit --warmup 2 --count 384 "${common[@]}" "${opts[@]}"
+        pack "$1"
+        if [[ -s "$w/audit-first.jsonl.gz" && -s "$w/audit-rest.jsonl.gz" ]]; then
+            verify op audit --scan "$w/audit-first.jsonl.gz" "$w/audit-rest.jsonl.gz"
+        fi
+        ;;
+    summarize)
+        python3 -B "$p/stage35.py" "$w/formal-summary.json" "bf16=$w/bf16.jsonl.gz" "frozen=$w/frozen.jsonl.gz" \
+            "previous=$w/formal-previous.jsonl.gz" "matched=$w/formal-matched.jsonl.gz" "candidate=$w/formal.jsonl.gz"
+        ;;
+    summarize-buffer)
+        python3 -B "$p/stage35.py" "$w/buffer-summary.json" "matched=$w/same-buffer-matched.jsonl.gz" \
+            "double=$w/same-buffer-previous.jsonl.gz" "candidate=$w/same-buffer.jsonl.gz"
+        ;;
+    summarize-extra)
+        python3 -B "$p/stage35.py" "$w/extra-summary.json" "bf16=$w/extra-bf16.jsonl.gz" \
+            "frozen=$w/extra-frozen.jsonl.gz" "candidate=$w/extra-pv.jsonl.gz" --section extended44
+        ;;
+    *) echo "Pick a step from research/s5000_pv/HANDOFF_R44.md" >&2; exit 2 ;;
+esac

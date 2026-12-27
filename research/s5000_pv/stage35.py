@@ -51,6 +51,11 @@ def validate(path,section):
     rec=dict(file=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
              mode=r[0]["mode"],arm=h["arm"],gpu=h["gpu"],count=len(r),warmup=h["warmup"],
              crossover=h.get("crossover"),vllm=h["vllm"],torch=h["torch"],triton=h["triton"])
+    if "frozen_slot" in h:
+        slot=h["frozen_slot"]
+        assert slot in (0,1) and rec["mode"]==("candidate","frozen")[slot]
+        assert [x["pair_position"]for x in r]==[(i+slot)%2 for i in range(len(r))]
+        rec.update(frozen_slot=slot)
     if h["arm"]=="portable" and rec["mode"]!="frozen":
         assert rec["mode"] in ("candidate","matched","previous")
         proof=h["dispatch"]["previous" if rec["mode"]=="previous" else "pv"]
@@ -66,6 +71,13 @@ def validate(path,section):
                    guard_error=guard["pytorch_l2"],variant=proof["variant"],guard=guard["variant"])
         assert rec["active_fp8"]==(0 if rec["mode"]=="matched" else 135)
         assert rec["active_fp8"]+rec["active_fp16"]==192
+    elif h.get("frozen_slot")==1:
+        assert h["arm"]=="portable" and rec["mode"]=="frozen"
+        for row in r:
+            w=row["worker"]
+            pv=w["pv"]
+            assert not pv["active"] and not pv["used"] and not pv["fp_used"] and not pv["calibrations"]
+            assert not w["ingress"]["calls"]
     else:
         assert rec["mode"]=="frozen" and "pv" not in h["dispatch"]
     return rec,r

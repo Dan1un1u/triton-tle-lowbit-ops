@@ -1,0 +1,312 @@
+{
+  "n": 18,
+  "groups": {
+    "trajectory": 18
+  },
+  "seed": 261227,
+  "reps": 20000,
+  "section": "trajectory",
+  "metadata": {
+    "previous": {
+      "file": "pulse44-previous.jsonl.gz",
+      "sha256": "f1dee0ef239c3d5a45019f0e980126e4295cab65d18392e32dfef5e52ca2fff2",
+      "mode": "previous",
+      "arm": "portable",
+      "gpu": "2",
+      "count": 18,
+      "warmup": 3,
+      "crossover": "triple",
+      "vllm": "0.28.0",
+      "torch": "2.11.0.post2+musa5.2.0",
+      "triton": "3.6.0",
+      "fp8_hashes": [
+        "99573ad7d46c85491480c043d4f61fd48ace590f08677e9fc200fac3e61211ee",
+        "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+      ],
+      "fp16_hashes": [
+        "7db4a257b6bbea79c989833bfa3ff55470daae3afab7e33da53107032d6eae22",
+        "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+      ],
+      "writer": "4d7edd2b8195300ccd6e11682497669a20158f97a318fd3346278c59e722e813",
+      "active_fp8": 135,
+      "active_fp16": 57,
+      "cpu_error": 5.520197597361674e-05,
+      "guard_error": 0.00020190857074202506,
+      "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-epi-g1x0",
+      "guard": "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin"
+    },
+    "matched": {
+      "file": "pulse44-matched.jsonl.gz",
+      "sha256": "c62c99f4a9b012aed898168902adcb1ae2e9aa302f54de2e456248ef20ee2a3b",
+      "mode": "matched",
+      "arm": "portable",
+      "gpu": "2",
+      "count": 18,
+      "warmup": 3,
+      "crossover": "triple",
+      "vllm": "0.28.0",
+      "torch": "2.11.0.post2+musa5.2.0",
+      "triton": "3.6.0",
+      "fp8_hashes": [
+        "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+        "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+      ],
+      "fp16_hashes": [
+        "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+        "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+      ],
+      "writer": "4d7edd2b8195300ccd6e11682497669a20158f97a318fd3346278c59e722e813",
+      "active_fp8": 0,
+      "active_fp16": 192,
+      "cpu_error": 5.520197597361674e-05,
+      "guard_error": 0.00020190857074202506,
+      "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-epi-g1x0",
+      "guard": "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin-bypass"
+    },
+    "candidate": {
+      "file": "pulse44.jsonl.gz",
+      "sha256": "d9863c9a77121ef52402ac25cc97472707576637db4d7da015aecbcb2bf97f16",
+      "mode": "candidate",
+      "arm": "portable",
+      "gpu": "2",
+      "count": 18,
+      "warmup": 3,
+      "crossover": "triple",
+      "vllm": "0.28.0",
+      "torch": "2.11.0.post2+musa5.2.0",
+      "triton": "3.6.0",
+      "fp8_hashes": [
+        "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+        "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+      ],
+      "fp16_hashes": [
+        "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+        "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+      ],
+      "writer": "4d7edd2b8195300ccd6e11682497669a20158f97a318fd3346278c59e722e813",
+      "active_fp8": 135,
+      "active_fp16": 57,
+      "cpu_error": 5.520197597361674e-05,
+      "guard_error": 0.00020190857074202506,
+      "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-epi-g1x0",
+      "guard": "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin-bypass"
+    }
+  },
+  "arms": {
+    "previous": {
+      "ms": {
+        "prefill": {
+          "mean": 1752.2593274609083,
+          "lo": 1749.1361448981074,
+          "hi": 1755.1715376347097
+        },
+        "decode": {
+          "mean": 1253.6767495589124,
+          "lo": 1253.0333477175898,
+          "hi": 1254.3923792015348
+        },
+        "wall": {
+          "mean": 3009.966436256137,
+          "lo": 3007.133039524261,
+          "hi": 3012.691332088111
+        }
+      },
+      "p50_ms": [
+        1752.0133280195296,
+        1253.4748050384223,
+        3009.996398817748
+      ],
+      "p95_ms": [
+        1762.1041473001242,
+        1256.69825845398,
+        3019.3934672977775
+      ]
+    },
+    "matched": {
+      "ms": {
+        "prefill": {
+          "mean": 1940.3991878239644,
+          "lo": 1937.6905529488188,
+          "hi": 1943.0908979654
+        },
+        "decode": {
+          "mean": 1253.8871234282851,
+          "lo": 1253.2045450837663,
+          "hi": 1254.7203903940197
+        },
+        "wall": {
+          "mean": 3198.219430477669,
+          "lo": 3195.545443897653,
+          "hi": 3200.783410090177
+        }
+      },
+      "p50_ms": [
+        1941.575974225998,
+        1253.5684378817677,
+        3198.9467181265354
+      ],
+      "p95_ms": [
+        1949.99441485852,
+        1257.6648789923638,
+        3207.3223076295108
+      ]
+    },
+    "candidate": {
+      "ms": {
+        "prefill": {
+          "mean": 1735.466487136566,
+          "lo": 1733.0306082485347,
+          "hi": 1737.842815889356
+        },
+        "decode": {
+          "mean": 1253.8990268690718,
+          "lo": 1253.353343728102,
+          "hi": 1254.4198467318588
+        },
+        "wall": {
+          "mean": 2993.3145338565937,
+          "lo": 2990.706695961611,
+          "hi": 2995.8052503229637
+        }
+      },
+      "p50_ms": [
+        1735.5474224314094,
+        1253.6141844466329,
+        2993.5700674541295
+      ],
+      "p95_ms": [
+        1744.3111713975668,
+        1255.3154561668634,
+        3001.3582166284323
+      ]
+    }
+  },
+  "comparisons": {
+    "matched vs previous": {
+      "speedup": {
+        "mean": [
+          0.9030406415630161,
+          0.9998322226415425,
+          0.941138186946286
+        ],
+        "lo": [
+          0.9011031595835229,
+          0.999410753736037,
+          0.9399370983318646
+        ],
+        "hi": [
+          0.9049865158986155,
+          1.000268978885741,
+          0.9423330106253884
+        ]
+      },
+      "saved_ms": {
+        "mean": [
+          -188.1398603630562,
+          -0.2103738693726882,
+          -188.25299422153194
+        ],
+        "lo": [
+          -192.074100951302,
+          -0.7388931259306218,
+          -192.20896326522865
+        ],
+        "hi": [
+          -184.19208471637432,
+          0.337294975502743,
+          -184.3280791421418
+        ]
+      },
+      "wins": [
+        0,
+        8,
+        0
+      ],
+      "same_tokens": 18
+    },
+    "candidate vs previous": {
+      "speedup": {
+        "mean": [
+          1.009676268858438,
+          0.9998227310928581,
+          1.0055630312856194
+        ],
+        "lo": [
+          1.007222670813965,
+          0.9992818522803983,
+          1.004166056217053
+        ],
+        "hi": [
+          1.0120084554719537,
+          1.000420669790126,
+          1.0068840718606982
+        ]
+      },
+      "saved_ms": {
+        "mean": [
+          16.79284032434225,
+          -0.22227731015937024,
+          16.65190239954336
+        ],
+        "lo": [
+          12.545339491528841,
+          -0.9007809722484182,
+          12.47703100347685
+        ],
+        "hi": [
+          20.820657035801577,
+          0.527354337585541,
+          20.59288854426206
+        ]
+      },
+      "wins": [
+        17,
+        6,
+        17
+      ],
+      "same_tokens": 17
+    },
+    "candidate vs matched": {
+      "speedup": {
+        "mean": [
+          1.1180850809891048,
+          0.9999905068585814,
+          1.06845418157813
+        ],
+        "lo": [
+          1.115415275893584,
+          0.9993367220368884,
+          1.0669490730100997
+        ],
+        "hi": [
+          1.1204629396597403,
+          1.000708251667736,
+          1.0698746969573505
+        ]
+      },
+      "saved_ms": {
+        "mean": [
+          204.93270068739844,
+          -0.01190344078668204,
+          204.9048966210753
+        ],
+        "lo": [
+          200.54343417416217,
+          -0.831839337479272,
+          200.54945234442152
+        ],
+        "hi": [
+          208.84235476712797,
+          0.8877878180809194,
+          208.99745030716662
+        ]
+      },
+      "wins": [
+        18,
+        8,
+        18
+      ],
+      "same_tokens": 17
+    }
+  }
+}

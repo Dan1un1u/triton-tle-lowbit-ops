@@ -141,6 +141,7 @@ def main():
     p.add_argument("--trajectory-only", action="store_true")
     p.add_argument("--paired",action="store_true",help="ABBA on repeated natural-generation prompts")
     p.add_argument("--three-way",action="store_true",help="Rotate frozen, matched FP16 and mixed-precision arms")
+    p.add_argument("--frozen-pair",action="store_true",help="Within-process W8A8 control, alternating AB/BA over distinct prompts")
     p.add_argument("--matched-pair",action="store_true",help="Counterbalance candidate and matched FP16 within one process")
     p.add_argument("--matched-only",action="store_true",help="Isolate the FP16 schedule on the full set without enabling FP8 PV")
     p.add_argument("--adaptive",action="store_true",help="Layer-dependent FP8 V centering and headroom")
@@ -164,6 +165,12 @@ def main():
         assert not (args.scan or args.after_trace or args.paired or args.layer_audit)
     if args.paired or args.scan or args.dev_scan or args.after_trace or (args.record_projection and not args.project_first_task):
         assert args.trajectory_only and TESTED and 0<=args.dev_scan<=24
+    if args.frozen_pair:
+        assert TESTED and args.adaptive and args.protect==[4,14,45] and args.count%2==0
+        assert Path("/ingress-proof.json").is_file() and Path("/guard-proof.json").is_file()
+        assert not any((args.trajectory_only,args.paired,args.three_way,args.matched_only,args.matched_pair,
+                        args.crossover,args.paired_protect,args.layer_audit,args.record_projection,
+                        args.same_writer,args.after_trace,args.range_pair,args.dev_scan,args.scan))
     if args.same_writer:
         assert args.crossover and Path("/ingress-proof.json").is_file()
     if args.crossover:
@@ -309,6 +316,9 @@ def main():
             if args.crossover=="triple":
                 masks.append(args.protect)
                 outputs.append(args.output.parent/"matched.jsonl")
+        if args.frozen_pair:
+            masks.append(args.protect)
+            outputs.append(args.output.parent/"frozen.jsonl")
         if args.matched_pair:
             masks.append(args.protect)
             outputs.append(args.output.parent/"matched.jsonl")
@@ -323,7 +333,9 @@ def main():
             if args.crossover:
                 hdr.update(crossover=args.crossover,crossover_slot=slot)
             elif len(masks)==2:
-                if args.matched_pair:
+                if args.frozen_pair:
+                    hdr.update(frozen_slot=slot)
+                elif args.matched_pair:
                     hdr.update(matched_slot=slot)
                 else:
                     hdr.update(guard_pair=True,guard_slot=slot)
@@ -343,7 +355,7 @@ def main():
                 mode=("candidate","previous","matched")[slot]
             if args.matched_only or (args.matched_pair and slot==1):
                 mode="matched"
-            if args.paired and idx%4 in (0,3):
+            if (args.frozen_pair and slot==1) or (args.paired and idx%4 in (0,3)):
                 mode="frozen"
             if args.three_way:
                 seq=("frozen","matched","candidate","candidate","matched","frozen")

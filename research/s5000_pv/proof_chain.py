@@ -48,7 +48,10 @@ def identities(h,rows,op):
             assert a["previous"]["builds"]==z["prior_proof"]["builds"]
     for r in rows:
         pv=r["worker"]["pv"]
-        if r["mode"]=="matched":
+        if r["mode"]=="frozen":
+            assert h["frozen_slot"]==1 and not pv["active"] and not pv["used"] and not pv["fp_used"]
+            assert not pv["calibrations"] and not r["worker"]["ingress"]["calls"]
+        elif r["mode"]=="matched":
             assert pv["matched"] and not pv["used"] and pv["calibrations"]==0
         else:
             check_calls(pv,h["protected"])
@@ -107,6 +110,12 @@ def audit(opfile,logs,ir=None,scan=False):
         assert len(set(out["modes"]))==len(groups)
         for x in zip(*groups,strict=True):
             assert len({r["input_hash"] for r in x})==len({r["domain"] for r in x})==1
+        if "frozen_slot" in hdr[0]:
+            assert [h["frozen_slot"] for h in hdr]==[0,1]
+            assert out["modes"]==["candidate","frozen"] and out["n"]%2==0
+            for i,(a,b) in enumerate(zip(*groups,strict=True)):
+                assert (a["pair_position"],b["pair_position"])==(i%2,1-i%2)
+            out["orders"]={"AB":out["n"]//2,"BA":out["n"]//2}
         if hdr[0].get("crossover"):
             assert hdr[0]["crossover"]=="triple"
             assert {h["crossover_slot"] for h in hdr}=={0,1,2} and len(hdr)==3

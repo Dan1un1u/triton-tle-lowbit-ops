@@ -19,7 +19,14 @@ CONTEXTS=(8192,16384,24576,32768)
 LAYERS=(0,23,26,47)
 
 
-def cases(adaptive=False):
+def cases(adaptive=False, all_layers=False):
+    if all_layers:
+        assert adaptive
+        for layer in range(48):
+            for ctx in CONTEXTS:
+                low=ctx>8192 and layer not in (4,14,45)
+                yield ctx,layer,("pv" if low else "fp16"),["adaptive"]
+        return
     if adaptive:
         # 16 matched controls, plus FP8 for the three extended contexts.
         # Include both numerical exceptions in the adaptive dispatch.
@@ -49,7 +56,7 @@ def item(ctx,layer,kind,arms):
     return dict(key=f"L{layer}-{ctx}-{kind}",context=ctx,layer=layer,kind=kind,policies=arms)
 
 
-def capture(dst,mixed,fp,adaptive=False):
+def capture(dst,mixed,fp,adaptive=False,all_layers=False):
     import torch
     from graph import read,capture_graph
     from runtime import Workspace
@@ -64,7 +71,9 @@ def capture(dst,mixed,fp,adaptive=False):
     results=dict(gpu=os.environ["PV_GPU"],proof=proof,cases=[])
     if adaptive:
         results["adaptive"]=True
-    for ctx,layer,kind,arms in cases(adaptive):
+    if all_layers:
+        results["all_layers"]=True
+    for ctx,layer,kind,arms in cases(adaptive,all_layers):
         task=item(ctx,layer,kind,arms)
         folder=dst/task["key"]
         folder.mkdir(mode=0o700)
@@ -111,14 +120,15 @@ def capture(dst,mixed,fp,adaptive=False):
         results["cases"].append(task)
         print(task["key"],"graph verified",flush=True)
         del g,ws,y,expected,actual,source,out,op
-    assert len(results["cases"])==(28 if adaptive else 22)
+    assert len(results["cases"])==(192 if all_layers else 28 if adaptive else 22)
     save(dst/"capture.json",results)
 
 
 def validate(result):
     a=result.get("adaptive",False)
-    spec=[item(*args) for args in cases(a)]
-    assert len(result["cases"])==len(spec)==(28 if a else 22)
+    all_layers=result.get("all_layers",False)
+    spec=[item(*args) for args in cases(a,all_layers)]
+    assert len(result["cases"])==len(spec)==(192 if all_layers else 28 if a else 22)
     for expected,row in zip(spec,result["cases"]):
         assert all(row[k]==v for k,v in expected.items())
         assert row["name"]==result["proof"][row["kind"]]["variant"]
@@ -128,18 +138,19 @@ def validate(result):
         assert all(ref[k]==row[k] for k in ("name","layer","context","output_sha256"))
         low=a and row["kind"]=="pv"
         assert ref.get("zero_center",False)==(low and row["layer"]==0)
-        assert ref.get("v_factor",1)==(16 if low and row["layer"]==23 else 1)
+        assert ref.get("v_factor",1)==(16 if low and row["layer"] in (22,23,24,25) else 1)
         assert ref["elements"]==33554432 and not ref["qkv_ready"] and not ref["projected"]
         assert 0<=ref["pytorch_l2"]<.01 and len(ref["by_head_cumulative"])==32
         last=ref["by_head_cumulative"][-1]
         assert abs((last["err2"]/last["norm2"])**.5-ref["pytorch_l2"])<1e-12
-    for arm in (("matched","adaptive") if a else ("matched","pv","guarded")):
+    expected_layers=range(48) if all_layers else LAYERS
+    for arm in (("adaptive",) if all_layers else ("matched","adaptive") if a else ("matched","pv","guarded")):
         selected=[z for z in result["cases"] if arm in z["policies"]]
-        assert sorted((z["layer"],z["context"]) for z in selected)==[(l,c) for l in LAYERS for c in CONTEXTS]
+        assert sorted((z["layer"],z["context"]) for z in selected)==[(l,c) for l in expected_layers for c in CONTEXTS]
     return max(r["reference"]["pytorch_l2"] for r in result["cases"])
 
 
-def cpu(dst):
+def cpu(dst,stripe=None,merge=False):
     doc=json.loads((dst/"capture.json").read_bytes())
     def check(row):
         folder=dst/row["key"]
@@ -148,17 +159,26 @@ def cpu(dst):
         if doc.get("adaptive") and row["kind"]=="pv":
             if row["layer"]==0:
                 args+=["--zero-center"]
-            if row["layer"]==23:
+            if row["layer"] in (22,23,24,25):
                 args+=["--v-factor","16"]
-        with (folder/"cpu.log").open("w") as stream:
-            subprocess.run(args,stdout=stream,stderr=subprocess.STDOUT,check=True)
+        if not merge:
+            with (folder/"cpu.log").open("w") as stream:
+                subprocess.run(args,stdout=stream,stderr=subprocess.STDOUT,check=True)
         ref=json.loads((folder/(row["name"]+".32heads.json")).read_bytes())
         assert ref["output_sha256"]==row["output_sha256"]
         row["reference"]=ref
         print(row["key"],ref["pytorch_l2"],flush=True)
     # Keep the pair of processes inside the CPU-only container's six-core budget.
     with ThreadPoolExecutor(max_workers=2) as workers:
-        list(workers.map(check,doc["cases"]))
+        if stripe is None:
+            group=doc["cases"]
+        else:
+            assert not merge and doc["all_layers"]
+            group=[r for r in doc["cases"] if r["layer"]%4==stripe]
+            assert len(group)==48
+        list(workers.map(check,group))
+    if stripe is not None:
+        return
     print("highest",validate(doc),flush=True)
     save(dst/"reference-suite.json",doc)
 
@@ -171,10 +191,15 @@ if __name__=="__main__":
     p.add_argument("--pv",type=Path)
     p.add_argument("--fp",type=Path)
     p.add_argument("--adaptive",action="store_true",help="Capture 28 cases for the three-guard V policy")
+    p.add_argument("--all-layers",action="store_true",help="Check the route actually selected for all 48 x 4 blocks")
+    p.add_argument("--stripe",type=int,choices=range(4),help="CPU-only subset of all-layer reference")
+    p.add_argument("--merge",action="store_true",help="Validate four completed CPU subsets in place")
     a=p.parse_args()
+    assert not a.all_layers or (a.mode=="capture" and a.adaptive)
+    assert (a.stripe is None and not a.merge) or a.mode=="cpu"
     if a.mode=="capture":
-        capture(a.dest,a.pv,a.fp,a.adaptive)
+        capture(a.dest,a.pv,a.fp,a.adaptive,a.all_layers)
     elif a.mode=="cpu":
-        cpu(a.dest)
+        cpu(a.dest,a.stripe,a.merge)
     else:
         print(validate(json.loads(a.dest.read_bytes())))
