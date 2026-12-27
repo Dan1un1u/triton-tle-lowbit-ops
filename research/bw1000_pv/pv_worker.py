@@ -294,6 +294,9 @@ class Audit(NaturalAudit, BaseAudit):
         ]
         return self.set_profiling_wrappers(True)
 
+    def verify_route(self):
+        return self._wave_route.verify()
+
     def verify_producer(self, start):
         item = self._joint_producer
         if start:
@@ -303,6 +306,8 @@ class Audit(NaturalAudit, BaseAudit):
         return item.check_result()
 
     def begin_native_request(self):
+        if hasattr(self, "_wave_route"):
+            self._wave_route.begin()
         if hasattr(self, "_joint_producer"):
             self._joint_producer.hits = 0
         self._pv.reset()
@@ -315,6 +320,8 @@ class Audit(NaturalAudit, BaseAudit):
     def finish_native_request(self):
         result = super().finish_native_request()
         result["pv"] = self._pv.finish()
+        if hasattr(self, "_wave_route"):
+            result["decode_route"] = self._wave_route.finish()
         if hasattr(self, "_joint_producer"):
             result["producer"] = self._joint_producer.finish()
         if hasattr(self, "_next_experts"):

@@ -91,6 +91,7 @@ def launch():
     p.add_argument("--gpu", type=Path, required=True, help="An idle /dev/dri/renderD* node")
     p.add_argument("--out", type=Path, required=True, help="New directory for this run")
     p.add_argument("--compiled", type=Path, help="Directory from compile action")
+    p.add_argument("--route-proof", type=Path, help="Same-board real routed IDs, weights, and captured graph")
     p.add_argument("--moe-proof", type=Path, help="Same-board verification of complete MoE chain")
     p.add_argument("--inputs", type=Path, help="Read-only local inputs")
     p.add_argument(
@@ -493,6 +494,18 @@ def launch():
                 )
             base += "cp " + shlex.quote(str(tested.resolve() / "op.json")) + ' "$out/proof.json"\n'
         base += "cp " + shlex.quote(str(lib)) + ' "$out/pv_wave.so"\n'
+    if a.route_proof:
+        assert a.action in ("model", "stage") and a.verified
+        trace = a.route_proof.resolve(strict=True)
+        verified = json.loads((trace / "run.json").read_bytes())
+        result = json.loads((trace / "route-audit.json").read_bytes())
+        assert result["verified"] and result["rows"] == 48*127 and result["replays"] == 127
+        assert result["calls"] == 48 and result["worst_l2"] < .01 and result["native_id_mismatch"] == 0
+        assert all(verified["source"][f] == sha(HERE / f)
+                   for f in ("route_live.py", "route_device.py", "route_replay.py"))
+        assert (trace / "device.txt").read_text() == (a.verified / "device.txt").read_text()
+        assert Path((trace / "device.txt").read_text().split()[1]) == a.gpu
+        base += "cp " + shlex.quote(str(trace / "route-audit.json")) + ' "$out/route-proof.json"\n'
     if a.moe_proof:
         assert a.action in ("model", "stage") and a.verified
         src = a.moe_proof.resolve(strict=True)

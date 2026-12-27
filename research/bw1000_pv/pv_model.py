@@ -222,6 +222,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     add_evaluation(p)
     p.add_argument("--variant", type=int, required=True)
+    p.add_argument("--decode-route", choices=("trace", "key"))
     p.add_argument("--producer", choices=("prefill", "decode", "both"), help="Merge Norm/RoPE, Q and KV stores")
     p.add_argument("--dataflow", help="Audited fixed solo or natural profile, e.g. 1153/256/square")
     p.add_argument("--system-arms", nargs="+", help="Balanced fixed study, e.g. 1119/0 1153/0 1153/256")
@@ -258,6 +259,11 @@ def main():
         assert args.dataflow and (args.solo or args.natural)
         Path("producer-plan").write_text(args.producer)
         options.update(worker_cls="qkv_live.Worker")
+    if args.decode_route:
+        assert args.dataflow and (args.solo or args.natural)
+        assert args.decode_route != "trace" or args.solo and not args.natural
+        Path("route-plan").write_text("/".join(filter(None, [args.decode_route, args.producer])))
+        options.update(worker_cls="route_live.Worker")
     engine = LLM(**options)
     report = install(engine, True, args.natural)
     report.update(arm="pv", options=options)
@@ -287,6 +293,19 @@ def main():
             report["producer_check"] = dict(sha256=hashlib.sha256(Path("joint.json").read_bytes()).hexdigest(),
                                             **row["audit"]["producer"])
             print("producer proof", report["producer_check"], flush=True)
+        if args.decode_route == "trace":
+            if not args.producer:
+                row = sample_request(engine, inputs()[0], sampler(), -3)
+            assert row["audit"]["graph_replays"] == 127
+            result = rpc(engine, "verify_route")
+            result.update(variant=args.variant, dataflow=args.dataflow, replays=127, attention=report["binary"],
+                          calls=row["audit"]["decode_route"]["captured"])
+            print("route replay", result, flush=True)
+            publish(Path("route-audit.json"), result)
+            assert result["verified"]
+            return
+        if args.decode_route:
+            report["route"] = json.loads(Path("route-proof.json").read_bytes())
         measure(engine, report, args)
         for item in report["warmup"] + report["samples"]:
             hit_proof(item["audit"], args.dataflow, report["expert_proof"])
