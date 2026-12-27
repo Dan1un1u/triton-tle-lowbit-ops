@@ -631,7 +631,48 @@ def qa_mix():
     return out
 
 
+def triad1125():
+    """All three policies share one engine. Check per-input guards too."""
+    raw = get("triad-1125")
+    scripts("triad", raw["probe"], "fd3d3dede434be04ae6f39396901a8d734a27ce5")
+    assert raw["trial"] == 1125 and raw["op"] == sha(E / "b83-both.json")
+    assert raw["board"] == get("b83-switch")["board"]
+    assert raw["source"] == get("b83-release")["source"]
+    assert raw["binary"] == get("b83-release")["binary"]
+    answer = triad.analyze(raw)
+    cross(answer, get("triad-1125-summary"))
+    assert answer["matches"] == {"frozen": 384, "1119": 384, "1125": 384}
+    assert len(answer["orders"]) == 6 and set(answer["orders"].values()) == {64}
+    for v in ("1119", "1125"):
+        events = get(f"natural-{v}-guards")["events"]
+        expected = {(s, i): guard for s, i, *guard in events}
+        assert len(expected) == len(events) == 384
+        for r in raw["rows"]:
+            assert r["values"][v]["guards"] == expected.pop((r["shard"], r["index"]))
+        assert not expected
+    assert answer["token_matches"] == get("scores-1119-vs-1125")["identical_full_128"]
+    groups = {v: [] for v in ("1119", "1125")}
+    for row in raw["rows"]:
+        m = row["values"]
+        assert m["1119"]["wall_s"] < m["1125"]["wall_s"] < m["frozen"]["wall_s"]
+        for v in groups:
+            assert m[v]["guards"][-1] == 0
+            groups[v].append(m[v]["guards"][-2])
+    key_group_means = {v: statistics.mean(g) for v, g in groups.items()}
+    gaps = [abs(a - b) for a, b in zip(groups["1119"], groups["1125"], strict=True)]
+    return dict(
+        extra_groups=key_group_means,
+        mean_abs_group_delta=statistics.mean(gaps),
+        requests=answer["requests"],
+        matches=answer["matches"],
+        prefill_ms={k: d["prefill_s"]["mean_ms"] for k, d in answer["pairs"].items()},
+        decode_ms={k: d["decode_s"]["mean_ms"] for k, d in answer["pairs"].items()},
+        wall_ms={k: d["wall_s"]["mean_ms"] for k, d in answer["pairs"].items()},
+    )
+
+
 CHECKS = {
+    "triad1125": triad1125,
     "qa_mix": qa_mix,
     "extreme_inputs": extreme_inputs,
     "budget": budget,
