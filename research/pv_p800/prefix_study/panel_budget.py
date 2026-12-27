@@ -29,33 +29,66 @@ def diagnostics(data,candidate=None,repeats=10000,seed=19832):
         assert groups[key][0]==row[1] and row[3] not in groups[key][1]
         groups[key][1][row[3]]=i
     assert Counter(x[0] for x in groups.values())==dict(zip(DOMAINS,(192,96,96)))
-    sizes=(48,96,192)
-    trials={k:np.zeros((repeats,4)) for k in sizes}
-    total=np.zeros(4)
-    for task in DOMAINS:
-        ids=np.array([[m[n] for n in CONTEXTS] for k,m in groups.values() if k==task])
-        diffs=np.asarray([x[0]-y[0] for x,y in zip(a,w)],dtype=np.float64)[ids]
-        total+=diffs.mean(axis=0)/len(DOMAINS)
-        for start in range(0,repeats,128):
-            end=min(repeats,start+128)
-            order=np.argsort(rng.random((end-start,len(ids))),axis=-1)
-            prefix=diffs[order].cumsum(axis=1)
-            for k in sizes:
-                q=len(ids)*k//384
-                trials[k][start:end]+=prefix[:,q-1]/(q*len(DOMAINS))
+    differences={task:np.asarray([x[0]-y[0] for x,y in zip(a,w)],dtype=np.float64)[
+                np.array([[m[n] for n in CONTEXTS] for k,m in groups.values() if k==task])]
+                for task in DOMAINS}
+    total,trials=resample(differences,rng,repeats)
     out={}
     for i,n in enumerate(CONTEXTS):
         target=total[i]
         f=data["results"]
         assert abs((f[candidate][str(n)]["macro"]-f["w8a8"][str(n)]["macro"])-target)<1.e-12
-        estimates={}
-        for k in sizes:
-            dif=trials[k][:,i]-target
-            estimates[str(k)]=dict(q95_abs_pp=100*float(np.quantile(np.abs(dif),.95,method="higher")),
-                    within_1pp=float(np.mean(np.abs(dif)<=.01+1.e-13)),
-                    within_3pp=float(np.mean(np.abs(dif)<=.03+1.e-13)))
+        estimates=stats(i,target,trials)
         out[str(n)]=dict(target_pp=100*float(target),subsets=estimates)
     return dict(repeats=repeats,seed=seed,candidate=candidate,observed=out)
+
+
+def resample(differences,rng,repeats):
+    import numpy as np
+    size=next(iter(differences.values())).shape[1]
+    sizes=(48,96,192)
+    trials={k:np.zeros((repeats,size)) for k in sizes}
+    total=np.zeros(size)
+    for task,expected in zip(DOMAINS,(192,96,96)):
+        diffs=differences[task]
+        assert diffs.shape==(expected,size)
+        total+=diffs.mean(axis=0)/len(DOMAINS)
+        for start in range(0,repeats,128):
+            end=min(repeats,start+128)
+            order=np.argsort(rng.random((end-start,len(diffs))),axis=-1)
+            prefix=diffs[order].cumsum(axis=1)
+            for k in sizes:
+                q=len(diffs)*k//384
+                trials[k][start:end]+=prefix[:,q-1]/(q*len(DOMAINS))
+    return total,trials
+
+
+def stats(i,target,trials):
+    import numpy as np
+    estimates={}
+    for k,x in trials.items():
+        dif=x[:,i]-target
+        estimates[str(k)]=dict(q95_abs_pp=100*float(np.quantile(np.abs(dif),.95,method="higher")),
+                within_1pp=float(np.mean(np.abs(dif)<=.01+1.e-13)),
+                within_3pp=float(np.mean(np.abs(dif)<=.03+1.e-13)))
+    return estimates
+
+
+def prior(ledger,repeats=10000,seed=19832):
+    """Apply the same design to the 32K-only stage before length experiments."""
+    import numpy as np
+    rows=ledger["observations"]
+    assert len({r["meta"]["input_hash"] for r in rows})==len(rows)==384
+    changes={}
+    for task in DOMAINS:
+        pairs=[r["measurements"] for r in rows if r["meta"]["domain"]==task]
+        changes[task]=np.asarray([m["early-flags"]["correct"]-m["w8a8"]["correct"]
+                                  for m in pairs],dtype=float).reshape(-1,1)
+    total,trials=resample(changes,np.random.default_rng(seed),repeats)
+    return dict(seed=seed,repeats=repeats,target_pp=100*float(total[0]),
+                candidate="early-flags",reference="w8a8",
+                gains_losses={k:[int((v>0).sum()),int((v<0).sum())] for k,v in changes.items()},
+                subsets=stats(0,total[0],trials))
 
 
 def tables(result):

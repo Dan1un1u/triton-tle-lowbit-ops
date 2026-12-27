@@ -129,13 +129,30 @@ def switch(doc):
          "|---|---|---:|---:|---:|---:|---:|---:|---:|"]
     for n,b in doc["summary"].items():
         for k,s in b["effects"].items():
-            label=dict(sort="分桶",risk="保护检查",pack="Q 打包",all="全开对全关")[k]
+            label=dict(sort="分桶",risk="保护检查",pack="Q 打包",scale="Q 尺度排列",regroup="区内重排",encode="O 半行缓存",all="全开对全关")[k]
             def fmt(q):
                 if q not in s["medians_ms"]:
                     return "—"
                 return f'{s["medians_ms"][q]:+.2f} ({s["faster_rounds"][q]})'
             out.append(f"| {int(n)//1024}K | {label} | "+" | ".join(fmt(q) for q in ("prefill","decode","wall","P1","P2","P3","P4"))+" |")
+    if doc["trace"]["contracts"].get("trial")=="moves":
+        return section("Q 重排和 O 编码的单引擎实验",out+["","[三个开关的实际调用数与时延](../evidence/prefix_moves.json)"])
     return section("单引擎开关实验",out+["","[交错实验的逐请求记录与计算结果](../evidence/prefix_switch.json)"])
+
+
+def moves_table(before,after,span):
+    old=before["prefix-live-wide"]["by_block"]
+    new=after["prefix-live-io"]["by_block"]
+    baseline=before["w8a8"]["by_block"]
+    rows=["同一张卡、同一输入的独立轨迹。各段为设备窗口内的事件之和，单位 ms。准备列包含标定、排序和 Q 重排，O 的输入编码在 Attention 外。","",
+        "| 请求 | 阶段 | 旧准备 | 新准备 | 旧 O 编码 | 新 O 编码 | 旧 Attention | 新 Attention | 原生 Attention |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|"]
+    for k,x in new.items():
+        a,b=old[k],x
+        values=[v["ms"][m] for m in ("prepare","o_encode") for v in (a,b)]
+        values+=[v["attention_ms"] for v in (a,b,baseline[k])]
+        rows.append(f"| {span}K | {k} | "+" | ".join(f"{v:.2f}" for v in values)+" |")
+    return section(f"{span}K 预填充的 Q 和 O 数据搬运",rows)
 
 
 def render():
@@ -146,6 +163,14 @@ def render():
     out=["# P800 首块与长请求的时间分解","",
         "XProfiler 只用于定位。下表按无交叠的单设备事件分类，各独立请求取一条预热后的轨迹，单位为毫秒。未覆盖时间可能包含发射间隙、主机等待或其他未标记活动。外层事件不能直接给出主核内部各流水占用。正式加速比见[无追踪测量](RESULTS.md)。"]
     out+=switch(read("prefix_switch"))
+    def exists(key):
+        return (Path(__file__).resolve().parents[1]/"evidence"/(key+".json")).is_file()
+    if exists("prefix_moves"):
+        out+=switch(read("prefix_moves"))
+    for span,prior,new in ((8,a,"prefix_profile_io"),(32,b,"prefix_profile_io_full")):
+        if exists(new):
+            out+=moves_table(prior,read(new),span)
+            out+=["",f"[{span}K 的新增记录](../evidence/{new}.json)"]
     for r in (a,b):
         out+=delta_table(r,"prefix-live-wide")+prefill(r)+layers(r)+decode(r)
     out+=["","[8K 轨迹汇总](../evidence/prefix_profile_live.json) · [32K 轨迹汇总](../evidence/prefix_profile_full.json) · [复跑说明](README.md)"]

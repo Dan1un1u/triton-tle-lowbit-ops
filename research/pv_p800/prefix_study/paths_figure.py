@@ -5,7 +5,6 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from figures import Figure,INK,LINE,MUTED,BLUE,TEAL,ORANGE,evidence
 
-ARM="prefix-live-wide"
 NATIVE="w8a8"
 COLORS=(TEAL,BLUE,"#625797","#bccbd6")
 NAMES=("Attention","O 投影","其他设备事件","未覆盖时间")
@@ -18,12 +17,12 @@ def parts(doc):
     return v
 
 
-def stacks(f,study,x,role,title):
+def stacks(f,study,x,role,title,arm):
     f.rect(x,182,812,393,"white",16)
     f.tag(x+29,223,title)
     for offset,col,label in zip((29,218,376,595),COLORS,NAMES):
         f.legend(x+offset,266,col,label)
-    vals=[parts(study[k]["ms"][role]) for k in (NATIVE,ARM)]
+    vals=[parts(study[k]["ms"][role]) for k in (NATIVE,arm)]
     scale=508/max(map(sum,vals))
     for j,v in enumerate(vals):
         start=x+160
@@ -45,14 +44,14 @@ def stacks(f,study,x,role,title):
     return gain
 
 
-def blocks(f,study):
+def blocks(f,study,arm):
     f.rect(34,598,812,475,"white",16)
     f.tag(63,640,"C    32K 请求内，每次进入 8K 新查询")
     f.text(63,684,"按 48 层累计。正值为自研省时，负值为自研多用时。",20,MUTED)
     for x,label in ((117,"截至块尾"),(298,"Attention"),(503,"其他与间隙"),(721,"整块净省")):
         f.text(x,745,label,20,MUTED,True,"mm")
     for j in range(4):
-        a,b=[study[k]["by_block"]["P"+str(j+1)] for k in (NATIVE,ARM)]
+        a,b=[study[k]["by_block"]["P"+str(j+1)] for k in (NATIVE,arm)]
         diff=a["wall_ms"]-b["wall_ms"]
         saving=a["attention_ms"]-b["attention_ms"]
         y=803+60*j
@@ -98,9 +97,11 @@ def make(short,full,curve):
              "上排比较独立 8K 请求。条内为时间占比，下方数字为自研相对原生 W8A8 节省的毫秒数。两幅图的横轴分别缩放。")
     assert all(x["ctx"]==8192 for x in short.values()) and all(x["ctx"]==32768 for x in full.values())
     assert len({x["board"] for r in (short,full,curve["raw"]) for x in r.values()})==1
-    stacks(f,short,34,"P","A    8K Prefill")
-    stacks(f,short,874,"D","B    随后的 127 步 Decode")
-    blocks(f,full)
+    arm,=set(curve["raw"])-{"bf16",NATIVE}
+    assert all(arm in s and s[arm]["k640"]==curve["raw"][arm]["k640"] for s in (short,full))
+    stacks(f,short,34,"P","A    8K Prefill",arm)
+    stacks(f,short,874,"D","B    随后的 127 步 Decode",arm)
+    blocks(f,full,arm)
     trajectory(f,curve)
     f.text(50,1108,"A–C 使用 XProfiler 单次轨迹，分别统计无交叠的设备事件和未覆盖时间。Decode 的 Attention 含 O 输入编码，Prefill 将其计入 O 投影。",19,MUTED,limit=1600)
     f.text(50,1142,"D 使用另一轮无 XProfiler 的固定轨迹。每条请求均生成 128 个 token。调度时间戳不包含提前结束和返回结果的开销。",19,MUTED,limit=1600)
@@ -108,4 +109,10 @@ def make(short,full,curve):
 
 
 if __name__=="__main__":
-    make(evidence("prefix_profile_live"),evidence("prefix_profile_full"),evidence("prefix_curve")).save("prefix_paths")
+    curve=evidence("prefix_curve")
+    p=evidence("prefix_profile_live")
+    q=evidence("prefix_profile_full")
+    if "prefix-live-io" in curve["raw"]:
+        p.update(evidence("prefix_profile_io"))
+        q.update(evidence("prefix_profile_io_full"))
+    make(p,q,curve).save("prefix_paths")

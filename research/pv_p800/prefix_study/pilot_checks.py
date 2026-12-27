@@ -1,0 +1,95 @@
+"""Compare the 48-question screen with a larger matched question panel."""
+from collections import Counter
+from pathlib import Path
+import json
+from length_driver import CONTEXTS
+from score_panel import calculate,DOMAINS,summary
+from length_tables import LABELS,read
+
+
+def metrics(sample,final=None):
+    m=sample["meta"]
+    chosen="prefix-live-wide"
+    base="w8a8"
+    assert set(sample["measure"])=={base,chosen}
+    assert len(m)==4*48 and len({k[2] for k in m})==48
+    assert sample["results"]==calculate(m,sample["measure"])
+    match={}
+    for i,row in enumerate(m):
+        assert row[3] in CONTEXTS and row[4] not in match
+        match[row[4]]=i
+        assert (row[2]==row[4])==(row[3]==32768)
+    for n in CONTEXTS:
+        assert Counter(v[1] for v in m if v[3]==n)==dict(zip(DOMAINS,(24,12,12)))
+    result={}
+    for kind,arm in sample["measure"].items():
+        req=sum(r[6] for r in arm["samples"])
+        assert req>0 and len(arm["samples"])==192
+        assert arm["elapsed_s"]>=req and arm["preheat_s"]>0
+        result[kind]=dict(preheat=arm["preheat_s"],elapsed=arm["elapsed_s"],requests=req,
+                          other=arm["elapsed_s"]-req)
+    data=dict(cost=result)
+    if final is not None:
+        # A shorter panel has a different rotation through the four lengths.
+        # Compare by input digest instead of row number, never by score.
+        r=final["meta"]
+        index={x[4]:i for i,x in enumerate(r)}
+        assert len(index)==len(r)==4*384
+        ix=[index[v[4]] for v in m]
+        assert all(tuple(r[i][1:])==tuple(v[1:]) for i,v in zip(ix,m))
+        later="prefix-live-io" if "prefix-live-io" in final["measure"] else chosen
+        data["candidate"]=later
+        rows={}
+        for k,name in ((base,base),(chosen,later)):
+            first=sample["measure"][k]["samples"]
+            second=[final["measure"][name]["samples"][i] for i in ix]
+            current=summary(m,second)
+            rows[k]={}
+            for n in CONTEXTS:
+                pos=[i for i,x in enumerate(m) if x[3]==n]
+                orig=sample["results"][k][str(n)]
+                all_tasks=final["results"][name][str(n)]
+                paired=current[str(n)]
+                rows[k][n]=dict(reused=paired["macro"],screen=orig["macro"],all=all_tasks["macro"],
+                    flips=sum(first[i][0]!=second[i][0] for i in pos),
+                    different=sum(first[i][3]!=second[i][3] for i in pos))
+        data["rows"]=rows
+    return data
+
+
+def report(sample,final=None):
+    data=metrics(sample,final)
+    rows=["# P800 日常筛查的实际成本","",
+          "每条输入独立生成 128 个 token，每个长度 48 题，其中 Hotpot 24、SQuAD 12、检索 12。同一组 48 题测试四个上下文，共 192 条请求。","",
+          "| 方案 | 请求累计 | 分词、构造、评分和保存 | 批次合计 | 引擎就绪后预热 |",
+          "|---|---:|---:|---:|---:|"]
+    for k,v in data["cost"].items():
+        rows.append(f'| {LABELS[k]} | {v["requests"]/60:.2f} 分钟 | {v["other"]:.1f} s | {v["elapsed"]/60:.2f} 分钟 | {v["preheat"]:.1f} s |')
+    total=sum(v["preheat"]+v["elapsed"] for v in data["cost"].values())
+    rows+=["",f"两组依次运行合计 {total/60:.2f} 分钟，包含预热。镜像启动、权重加载和图捕获还需要额外时间。表中秒数是整批实测减去逐请求时间后的余额，不能继续区分各项。","",
+           "这是用原生 W8A8 和两页 QK 加宽版做的早期检查。[逐题记录](../evidence/prefix_pilot.json)"]
+    if final is not None:
+        changed=data["candidate"]!="prefix-live-wide"
+        rows+=["","## 同一批问题在大批次中的表现","",
+               "以输入摘要逐条匹配。三个百分比均为三任务等权命中率。明细中输出变化涵盖全部 128 个 token，命中变化按原评分规则计算。",
+               "自研的小批次与大批次用不同的代码版本，切换版本、物理页面和题序均可能影响输出。不能把差异单独归因给新内核。" if changed else
+               "小批次和大批次的请求顺序及物理页可能不同。","",
+               "| 输入 | 方案 | 初次 48 题 | 384 题中对应的 48 题 | 384 题全量 | 48 题输出变动 | 48 题命中变动 |",
+               "|---|---|---:|---:|---:|---:|---:|"]
+        for n in CONTEXTS:
+            for k,record in data["rows"].items():
+                label="原生 W8A8" if k=="w8a8" else "自研"
+                v=record[n]
+                rows.append(f'| {n//1024}K | {label} | {v["screen"]:.2%} | {v["reused"]:.2%} | {v["all"]:.2%} | {v["different"]} | {v["flips"]} |')
+        rows+=["","[完整结果](RESULTS.md) · [分层抽样的精度代价](BUDGET.md)"]
+    return "\n".join(rows)+"\n"
+
+
+def render():
+    qa=Path(__file__).resolve().parents[1]/"evidence/prefix_qa.json"
+    return report(read("prefix_pilot"),json.loads(qa.read_bytes()) if qa.exists() else None)
+
+
+if __name__=="__main__":
+    assert __debug__
+    Path(__file__).with_name("PILOT.md").write_bytes(render().encode())

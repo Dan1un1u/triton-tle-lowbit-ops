@@ -16,6 +16,51 @@ import json
 
 
 class PrefixDriver(unittest.TestCase):
+    def test_io_events_cover_every_layer_with_unmodified_intervals(self):
+        from compare_profile import input_aliases
+        names=("encode_cached_prefill_o_vector","_regroup")
+        events=[[i*10,5,names[i%2],i*10+5] for i in range(96)]
+        out,values=input_aliases({"events":events},1)
+        self.assertEqual(values,{k:[5]*48 for k in names})
+        self.assertEqual(events[0][2],names[0])
+        self.assertEqual(out["events"][0],[0,5,"encode_prefill_o_vector",5])
+        with self.assertRaises(AssertionError):
+            input_aliases({"events":events[1:]},1)
+        with self.assertRaises(AssertionError):
+            input_aliases({"events":events},3)
+        input_aliases({"events":events[::2]},4)
+
+    def test_first_pv_coverage(self):
+        from prefix_policy import verify,ROUTES,INDICES
+        raw=dict(backend="cpu_i8_i8_i32",tiles=384,banks=8,done=True,layers={})
+        for i in INDICES:
+            raw["layers"][str(i)]=dict(ctx=8192*(1+i//48),values=32*8192*128,visible=30,fractional=20,
+                reference_l2=.0005,restored_rows=10,variants={k:dict(exposure=20,nonpositive=0,
+                delta_l2=.014,worst_head_l2=.08) for k in ROUTES})
+        verify(raw,full=True)
+        raw["layers"]["2"]["variants"]["row_joint"]["exposure"]=17
+        with self.assertRaises(AssertionError):
+            verify(raw,full=True)
+
+    def test_short_ring_lifetimes(self):
+        from prefix_ring import CONFIGS,key_counts,vary
+        n=ROOT/"src/lowbit_ops/backends/kunlun_p800/native"
+        base=specialize((n/"p800_critical_early_kv.xpu").read_text(),"qom")
+        import re
+        events=r"bank_(wait|signal)<Base>\(([^)]+)\)"
+        for score,p,compact in CONFIGS.values():
+            variant=vary(base,score,p,compact)
+            self.assertEqual(re.findall(events,base),re.findall(events,variant))
+            self.assertEqual(variant.count("key_steps+key*packed_bank"),1-int(compact))
+            self.assertEqual(variant.count("key_steps+key),keys*sizeof(uint16_t)"),int(compact))
+            self.assertIn("score_buffer+score_slots*packed_pitch<=factor_acc",variant)
+        for ctx in (8192,16384):
+            counts=key_counts(ctx)
+            tiles=sum((end+383)//384*4 for end in range(ctx-8192+64,ctx+1,64))
+            self.assertEqual(counts["tiles"],tiles)
+            self.assertEqual(counts["compact_bytes"]*64,counts["expanded_bytes"])
+        self.assertRaises(AssertionError,vary,base,5,3,False)
+
     def test_prefix_moves_audited_per_block(self):
         import width_compare as wc
         for ctx in (8192,32768):

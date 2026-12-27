@@ -164,7 +164,20 @@ def inspect_prefill(window,times,attention):
                 per_layer_device_us=measured)
 
 
-def analyze(path,custom):
+def input_aliases(window,ordinal):
+    # Preserve the measured durations. Only the labels used to locate
+    # the common O projection boundary are shared across the two variants.
+    cached="encode_cached_prefill_o_vector"
+    expected=[cached,"_regroup"] if ordinal<=2 else [cached]
+    samples={key:[t for _,t,s,_ in window["events"] if s==key] for key in expected}
+    assert all(len(r)==48 for r in samples.values())
+    assert all(s!="encode_prefill_o_vector" and (ordinal<=2 or s!="_regroup")
+               for _,_,s,_ in window["events"])
+    return dict(window,events=[[start,t,"encode_prefill_o_vector" if s==cached else s,end]
+                               for start,t,s,end in window["events"]]),samples
+
+
+def analyze(path,custom,moves=False):
     raw=path.read_bytes()
     doc=json.loads(raw)
     w=doc["windows"]
@@ -190,6 +203,10 @@ def analyze(path,custom):
                 x,counts,busy=measured_roles(x,captured,bool(doc["metadata"].get("decode_native_counts")))
                 ns.update(counts)
                 sums.update(busy)
+            if moves and stage=="P":
+                assert custom and doc["metadata"]["rows"][-1]["input_moves"]==[48*min(2,chunks)]*2+[48*chunks]
+                x,samples=input_aliases(x,int(k[1:]))
+                report.setdefault("moves_us",{})[k]=samples
             layer_times=[]
             p=research(k,x) if custom else official(x,stage=="D",layer_times)
             if not custom:
@@ -235,7 +252,7 @@ if __name__=="__main__":
     report={}
     for s in args.files:
         name,source=s.split("=",1)
-        report[name]=analyze(Path(source),name!="w8a8")
+        report[name]=analyze(Path(source),name!="w8a8",name=="prefix-live-io")
         for k,x in report[name]["ms"].items():
             print(name,k,round(x["wall"],2),round(x["uncovered"],2),{f:round(t,2) for f,t in x["events"].items()})
     args.output.write_bytes((json.dumps(report,indent=2,allow_nan=False)+"\n").encode())

@@ -29,6 +29,13 @@ case $action in
         python3 -B "$here/build_edge_io.py" "$folder"
         args=(edge_io.py --out "$label.json")
         ;;
+    rings)
+        cp "$here"/{prefix_flow,prefix_ring,prefix_cost}.py "$folder/"
+        python3 -B "$here/prefix_ring.py" --generate "$folder"
+        bash "$here/../../../benchmarks/kunlun_p800/build_native.sh" "$folder" \
+            px_ring_{s2p3,s3p2,s3p4,s4p3,s4p4,k3,k4}
+        args=(prefix_ring.py --output "$label.json")
+        ;;
     static)
         cp "$here"/{static_probe,static_payload,prefix_cost,guard_probe,guard_payload,region_io,region_payload}.py "$folder/"
         python3 -B "$here/build_regions_static.py" "$folder"
@@ -61,7 +68,7 @@ case $action in
         args=(region_io.py --out "$label.json")
         ;;
     *)
-        echo "choose guard, rect, pages, edge, static, row, regroup, map, risk or regions" >&2
+        echo "choose guard, rect, pages, edge, rings, static, row, regroup, map, logical, risk or regions" >&2
         exit 1
         ;;
 esac

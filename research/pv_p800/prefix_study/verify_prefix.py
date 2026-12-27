@@ -181,6 +181,15 @@ def check_trace(path,control,ctx):
             assert sum(dur["quantize_vector"])<=1000*x["ms"]["pack"]+.01
             assert sum(dur["order_peaks_vector"])<=1000*x["ms"]["prepare"]+.01
             assert sum(dur["merge"]+dur["check"])<=1000*x["ms"]["flags"]+.01
+        if name=="prefix-live-io":
+            assert set(row["moves_us"])==set(blocks)
+            for k,block in blocks.items():
+                d=row["moves_us"][k]
+                assert d["encode_cached_prefill_o_vector"]==block["per_layer_device_us"]["encode_prefill_o_vector"]
+                assert ("_regroup" in d)==(int(k[1:])<=2)
+                if "_regroup" in d:
+                    assert min(d["_regroup"])>0 and len(d["_regroup"])==48
+                    assert sum(d["_regroup"])<=1000*block["ms"]["prepare"]+.01
         checks=row["decode_device"]
         counters=checks["calls"]
         active=bool(checks["live"])
@@ -211,6 +220,28 @@ def check_decode(run,f):
 def check_expansion(original,ref):
     if optional("prefix_guard"):
         check_tags(read("prefix_guard"),ref["formal"]["board"])
+    for key,full in (("prefix_policy_scout",False),("prefix_policy",True)):
+        if optional(key):
+            from prefix_policy import verify
+            verify(read(key),full=full)
+    if optional("prefix_policy") or optional("prefix_ring"):
+        import first_pv_table
+        assert Path(__file__).with_name("FIRST_PV.md").read_text(encoding="utf8")==first_pv_table.render()
+    if optional("prefix_ring"):
+        from prefix_ring import CONFIGS,key_counts
+        ring=read("prefix_ring")
+        assert ring["board"]==ref["formal"]["board"]
+        assert set(ring["blocks"])==set(SHORT)
+        for n,r in ring["blocks"].items():
+            assert r["load"]==key_counts(int(n))
+            assert set(r["states"])==set(CONFIGS)|{"base"}
+            assert set(r["timing"])==set(r["exact"])
+            assert "base" in r["exact"]
+            assert r["states"]["base"]["binary"]==read("prefix_placement")["binary"]
+            for k,v in r["states"].items():
+                assert set(v["diff"])=={"dummy","upper","aug"}
+                assert (not any(v["diff"].values()))==(k in r["exact"])
+            samples(r["timing"])
     if optional("prefix_static"):
         d=read("prefix_static")
         assert d["board"]==ref["formal"]["board"]
@@ -363,6 +394,9 @@ def check_expansion(original,ref):
                 continue
             root=src if name.startswith("shared/") else src/("native" if name.endswith(".xpu") else "prefill")
             assert sha256((root/Path(name).name).read_text().encode()).hexdigest()==sha
+        for label,ctx in (("prefix_profile_io",8192),("prefix_profile_io_full",32768)):
+            if optional(label):
+                check_trace(label,combined,ctx)
         if optional("prefix_moves"):
             from width_score import verify
             moves=read("prefix_moves")
@@ -398,6 +432,12 @@ def check_expansion(original,ref):
             fixed=combined[k]
             assert run["board"]==fixed["board"] and run["short"]==fixed["short"]
             assert run["k640"]==fixed["k640"] and run.get("live_decode")==fixed.get("live_decode")
+    if optional("prefix_pilot"):
+        import pilot_checks
+        assert Path(__file__).with_name("PILOT.md").read_text(encoding="utf8")==pilot_checks.render()
+    if optional("prefix_prior_budget"):
+        import panel_budget
+        assert read("prefix_prior_budget")==panel_budget.prior(read("stage_ledger"))
     if optional("prefix_qa"):
         audit=read("prefix_qa")
         assert len(audit["meta"])==384*4

@@ -237,7 +237,10 @@ def render():
         out+=["","[增量实验的原始记录](../evidence/prefix_transfer.json)"]
     out+=decomposition(rows,True)
     if "prefix-live-wide" in rows and (BASE/"evidence/prefix_fixed_events.json").is_file():
-        out+=single_proofs(("prefix-live","prefix-live-pair","prefix-live-wide"))
+        names=["prefix-live","prefix-live-pair","prefix-live-wide"]
+        if "prefix-live-io" in rows and "prefix-live-io" in read("prefix_fixed_events"):
+            names.append("prefix-live-io")
+        out+=single_proofs(names)
     if (BASE/"evidence/prefix_reverse.json").is_file():
         out+=series_check(base,read("prefix_reverse")["report"])
     if (BASE/"evidence/prefix_ci.json").is_file():
