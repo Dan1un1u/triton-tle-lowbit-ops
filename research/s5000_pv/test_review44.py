@@ -166,6 +166,28 @@ class RejectFaultyEvidence(unittest.TestCase):
         with self.assertRaises(AssertionError):
             page_groups(8192)
 
+    def test_single_r51_reject_mixed_or_incomplete_log(self):
+        # Validate the independent 768-question run without using timings
+        # or accepting any records from interrupted three-configuration runs.
+        path=DATA/"single83.jsonl.gz"
+        self.lines=gzip.decompress(path.read_bytes()).splitlines()
+        first=1+json.loads(self.lines[0])["warmup"]
+        def check(src):
+            return audit(DATA/"op83.json",[src],DATA/"ir44.json")
+        self.assertTrue(check(path)["retrieval_r51_only"])
+        for row,keys,value in (
+            (0,("same_writer",),True),
+            (0,("retrieval_slot",),2),
+            (0,("dispatch","previous"),{}),
+            (0,("dispatch","budget","calibrator"),"0"*64),
+            (first,("pair_position",),1),
+            (first,("worker","pv","budget_limit"),448),
+            (first,("wall_s",),1.),
+            (-1,("completed",),False),
+        ):
+            with self.subTest(row=row,keys=keys),self.assertRaises(AssertionError):
+                check(self.change(row,keys,value))
+
     def test_reject_other_board_and_other_ir(self):
         with self.assertRaises(AssertionError):
             stage35.analyze({"frozen":self.frozen, "candidate":self.change(0,("gpu",),"88")},reps=10)
