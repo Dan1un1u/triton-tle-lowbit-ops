@@ -18,6 +18,40 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_same_build_disjoint_outputs(self):
+        import tempfile
+        import next_run
+        from qualification import aligned, ROSTER, sensitivity
+        with tempfile.TemporaryDirectory() as base:
+            root = Path(base).resolve()
+            flags = ["--root",base,"--cases",base,"--gpu","mock","--arm","panel",
+                     "--policy","guarded","--gate","pack4_kn","--rank-gate","87","--page","flip8",
+                     "--qkv-layout","q32_vec2_rcp","--o-rows","--matched-controls","--holdout-subdir"]
+            def design(*args):
+                return next_run.design(next_run.parser().parse_args(flags+list(args)))
+            with self.assertRaises(ValueError):
+                design("--steps","candidate")
+            with self.assertRaises(ValueError):
+                design("--panel",base,"--steps","prepare","candidate")
+            plan,outputs=design("--panel",base,"--steps","candidate","v1119","native","bf16","frozen","score")
+            self.assertEqual({x.parent for x in outputs},{root/"holdout"})
+            self.assertIn(str(root/"mvshadow"),plan[0])
+            self.assertIn(str(root/"op"),plan[0])
+            self.assertIn(f"candidate={root/'holdout/candidate/requests.json'}",plan[-1])
+            self.assertTrue(all("--panel" in call for call in plan[:-1]))
+        def fake(n):
+            return {k:dict(config=dict(bus=7,binary="x"),rows=[dict(request=f"{n}-{i}",shard=i,
+                wall_s=5 if k=="bf16" else 2, prefill_s=1,decode_s=1,correct=1) for i in range(6)])
+                for k in ROSTER}
+        old, new = fake(0), fake(1)
+        aligned(old, new)
+        self.assertEqual(sensitivity(old)["leave_one_out"]["speed"],[2.5,2.5])
+        with self.assertRaises(AssertionError):
+            aligned(old, old)
+        new["candidate"]["config"]["binary"]="other"
+        with self.assertRaises(AssertionError):
+            aligned(old, new)
+
     def test_prefill_qkv_scope(self):
         import tempfile
         import next_run

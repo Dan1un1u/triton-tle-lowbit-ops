@@ -56,6 +56,8 @@ def parser():
     ap.add_argument("--root", type=Path, required=True)
     ap.add_argument("--cases", type=Path, required=True, help="Six original shards and pinned heldout inputs")
     ap.add_argument("--panel", type=Path, help="Optional sealed 384-item panel. Use only after selection.")
+    ap.add_argument("--holdout-subdir", action="store_true",
+                    help="Use the exact existing build and shadow receipts. Write natural arms under root/holdout.")
     ap.add_argument("--captures", type=Path, help="Reuse an existing private base and front/base pair")
     ap.add_argument("--moe-input", type=Path, help="Reuse the 1119 capture-experts fixture")
     ap.add_argument("--arm", choices=ARMS, required=True)
@@ -154,8 +156,16 @@ def design(a):
     def emit(*args):
         calls.append([str(x) for x in args])
 
+    output = root
+    if getattr(a,"holdout_subdir",False):
+        if not a.panel or not set(steps).issubset({"bf16","native","frozen","v1119","candidate","score"}):
+            raise ValueError("Only natural arms on an explicitly sealed panel can use the holdout directory")
+        output = root / "holdout"
+        if output.is_symlink():
+            raise ValueError("Use a private holdout directory within the run")
+
     def reserve(name):
-        dest = root / name
+        dest = output / name
         outputs.append(dest)
         return dest
 
@@ -291,7 +301,7 @@ def design(a):
         elif step=="score":
             tags = ["bf16","native","frozen","v1119","candidate"]
             emit(*py,HERE/"next_stage.py",reserve("summary"),
-                 *(f"{name}={root/name/'requests.json'}" for name in tags))
+                 *(f"{name}={output/name/'requests.json'}" for name in tags))
     return calls, outputs
 
 
@@ -314,6 +324,8 @@ def main():
     if {"prepare","capture","cohort","candidate","v1119","bf16","native","frozen","fp-panel","fp-sites","p127-sites"} & set(args.steps):
         check_cases(args.cases, "capture" in args.steps or ("prepare" in args.steps and not args.captures), True)
     args.root.mkdir(exist_ok=True,parents=True)
+    if args.holdout_subdir:
+        (args.root/"holdout").mkdir(exist_ok=True)
     for cmd in calls:
         print(shlex.join(cmd),flush=True)
         subprocess.run(cmd, cwd=HERE, check=True, env=env)

@@ -59,7 +59,7 @@ def publish(path,base,files,**notes):
     (path/"manifest.json").write_text(json.dumps(stamp,indent=2)+"\n")
 
 
-def natural_receipts(root,out,names,common,expected,solo,include):
+def natural_receipts(root,out,names,common,expected,solo,include,*,sealed=False):
     """Publish paired natural-generation runs without text or model paths."""
     from next_stage import extract,comparison
     extras=("fp-panel","fp-sites","p127-sites")
@@ -74,7 +74,7 @@ def natural_receipts(root,out,names,common,expected,solo,include):
     if "rank-pairs" in include:
         actions.append("split")
     actions.append("candidate")
-    tag=names["attention"]
+    tag=names["attention"]+("holdout" if sealed else "")
     suite=tag+"suite"
     arms={}
     for step in actions:
@@ -283,6 +283,12 @@ def export(root,dest,tag,include=()):
                 publish(out/(tag+f"case{case}"),checks,dict(live=path,joint=sub/"joint.json",
                         checked=checks/f"livecheck-{case}.json"),proofs=tag)
         natural_receipts(root,out,names,common,expected,solo,include)
+        if "holdout" in include:
+            if "natural" not in include:
+                raise ValueError("Export the original panel together with the sealed one")
+            natural_receipts(root/"holdout",out,names,common,expected,solo,["natural"],sealed=True)
+            from qualification import verify_pair
+            verify_pair(out/(tag+"suite"),out/(tag+"holdoutsuite"))
         for folder in sorted(out.iterdir()):
             next_check.check(folder)
         dest.mkdir()
@@ -297,7 +303,7 @@ if __name__=="__main__":
     parser.add_argument("dest",type=Path)
     parser.add_argument("--tag",default="panel")
     parser.add_argument("--include",nargs="+",choices=("activity","live","panel-cross","pv-cross","rank-control",
-                        "natural","fp-panel","fp-sites","p127-sites","cohort","flow","qkv-cross","rank-pairs"),
+                        "natural","fp-panel","fp-sites","p127-sites","cohort","flow","qkv-cross","rank-pairs","holdout"),
                         default=[],help="Fail if any requested evidence is missing or from a different experiment")
     a=parser.parse_args()
     export(a.root,a.dest,a.tag,a.include)
