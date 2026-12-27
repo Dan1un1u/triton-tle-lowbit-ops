@@ -97,7 +97,7 @@ def hit_proof(hit, arm, proof):
     projections=hit.get("decode_mv",{})
     panel=validate(projections.get("modes",{}).get("gate"),arm)
     if panel:
-        verify_live(projections.get("storage"),experts["calls"],panel)
+        verify_live(projections.get("storage"),experts["calls"],panel,names=names)
     return {"mix": m["calls"], "experts": experts["calls"]}
 
 

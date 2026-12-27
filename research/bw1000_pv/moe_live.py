@@ -82,10 +82,11 @@ class ExpertHooks:
         self.enabled = tuple(names)
         import panel_contract as panels
         self.panel=next((k for k in names if k in panels.LAYOUTS),None)
-        assert all(k in ("square", *DOWN, *panels.LAYOUTS) for k in names)
-        assert not self.panel or list(names)==[self.panel]
-        self.down_name = next((k for k in names if k in DOWN), None)
-        assert sum(k in DOWN for k in names) <= 1
+        valid_down = (*DOWN, *panels.ROW_DOWN) if self.panel else tuple(DOWN)
+        assert all(k in ("square", *valid_down, *panels.LAYOUTS) for k in names)
+        assert not self.panel or panels.panel_chain(names)
+        self.down_name = next((k for k in names if k in valid_down), None)
+        assert sum(k in valid_down for k in names) <= 1
         routing.fused_gate_swiglu = self.gate if self.panel or "square" in names else self.old_gate
         routing.indexed_down = self.down if self.down_name else self.old_down
         return list(self.enabled)

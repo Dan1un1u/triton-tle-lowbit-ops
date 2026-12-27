@@ -421,7 +421,7 @@ def check(directory):
         mv=cfg.get("decode_mv",{})
         gate=layout(mv.get("modes",{}).get("gate"),cfg["dataflow"])
         if gate:
-            verify_live(mv["storage"],cfg["expert_next"]["calls"],gate)
+            verify_live(mv["storage"],cfg["expert_next"]["calls"],gate,names=names)
             assert records["mvproof"]["dataflow"]==cfg["dataflow"]==records["pageproof"]["dataflow"]
         for t in records["moe"]["tests"]:
             assert cfg["expert_next"]["code"] == {n:t["kernels"][n] for n in names}

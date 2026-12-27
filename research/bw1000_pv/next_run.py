@@ -13,6 +13,7 @@ import sys
 
 from runner import HERE, ROOT, check_cases
 from prefill_rules import plan as make_sites
+from panel_contract import ROW_DOWN
 
 KEYS = ("--keys", "8192", "16384", "24576", "32768")
 JOINT = (
@@ -53,7 +54,7 @@ POLICIES["guard43"] = tuple(
     for t in POLICIES["guarded"]
 ) + ("1215/24576,32768/43",)
 PREP = ("capture", "compile", "op", "experts", "moe", "route", "pages", "mv")
-STAGES = PREP + ("fixed", "rank-control", "qkv-cross", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
+STAGES = PREP + ("fixed", "down-cross", "rank-control", "qkv-cross", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
 
 
 def parser():
@@ -73,6 +74,7 @@ def parser():
                           help="Explicit policy to validate and benchmark on the panel arm")
     ap.add_argument("--gate",choices=("p16n","pack_kn","pack4_kn"),
                     help="Prefill lowering on the identical 16x64 resident panel (panel arm only)")
+    ap.add_argument("--down", choices=ROW_DOWN, help="Prefill-only row-major expert projection")
     ap.add_argument("--rank-gate",choices=(81,85,86,87),type=int,
                     help="Opt-in joint Decode TopK and Gate. Requires real final-step logits and shadow checks.")
     ap.add_argument("--matched-controls", action="store_true",
@@ -122,6 +124,12 @@ def design(a):
         raise ValueError("The per-role QKV audit needs the panel protocol")
     if "qkv-cross" in steps and qkv=="round":
         raise ValueError("Specify an alternative Prefill producer for qkv-cross")
+    down = getattr(a, "down", None)
+    if "down-cross" in steps and not down:
+        raise ValueError("Supply an audited row-major --down for the Down crossover")
+    if down and (not panel or a.gate != "pack4_kn" or
+                 set(steps) & {"pv-cross", "panel-cross", "fp-panel", "qkv-cross"}):
+        raise ValueError("Down must use the verified pack4_kn panel. Cross one factor at a time.")
     rank=getattr(a,"rank_gate",None)
     if rank and (not panel or "pv-cross" in steps or "panel-cross" in steps):
         raise ValueError("Joint Decode routing is a separate experiment on an audited Gate panel")
@@ -190,7 +198,7 @@ def design(a):
         arm += ["--qkv-layout",qkv]
     model = [*arm, "--decode-route","key"]
     if panel:
-        model[model.index("--dataflow")+1]="1153/256/"+gate
+        model[model.index("--dataflow")+1]="1153/256/"+gate+("/"+down if down else "")
     if getattr(a,"o_rows",False):
         if not panel or "qkv-cross" in steps or "fp-panel" in steps:
             raise ValueError("O correction needs panel proofs. Use a separate build for producer crossover.")
@@ -231,6 +239,7 @@ def design(a):
             run("moe","--inputs",moe,"moe","--variants","control","square","mix256","square_mix",
                 *(["p16n","p16n_mix"] if panel else []),
                 *([gate,gate+"_mix"] if panel and gate!="p16n" else []),
+                *([down,down+"_mix"] if down else []),
                 "--rounds","13","--burst","2")
         elif step=="route":
             run("route",*verified,"model",*arm,"--decode-route","trace","--rounds","1","--solo",
@@ -249,6 +258,8 @@ def design(a):
                 "--mv-gate",mv_mode,*(["--page-shadow"] if panel else []))
         elif step=="fixed":
             run("fixed",*traced,"model",*active,"--rounds","16","--solo","--timeline")
+        elif step=="down-cross":
+            run(step,*traced,"model",*active,"--rounds","24","--solo","--down-cross")
         elif step=="qkv-cross":
             run(step,*traced,"model",*active,"--rounds","24","--solo","--qkv-cross")
         elif step=="pv-cross":

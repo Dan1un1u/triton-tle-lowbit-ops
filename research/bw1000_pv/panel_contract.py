@@ -34,25 +34,40 @@ def verify_rank(route, mv, control):
         assert route["mode"]=="key" and route["binary"]==control
 
 
+# Only these short-K paths consume the existing row-major resident Down
+# weights. Panel-weight diagnostics must never run in the loaded model.
+ROW_DOWN = ("cd_base",)
+
+
+def panel_chain(names):
+    if not names or names[0] not in LAYOUTS:
+        return False
+    if len(names) == 1:
+        return True
+    return len(names) == 2 and names[0] == "pack4_kn" and names[1] in ROW_DOWN
+
+
 def validate(mode, dataflow):
     names=(dataflow or "").split("/")[2:]
     panels=[n for n in names if n in LAYOUTS]
     if mode is not None and mode>=40:
-        if (mode not in MV_MODE or len(names)!=1 or names[0] not in LAYOUTS or
+        if (mode not in MV_MODE or not panel_chain(names) or
                 storage(names[0])!=MV_MODE[mode]):
             raise ValueError("Gate storage must match the captured Decode kernel")
         return names[0]
-    if panels:
+    if panels or any(n in ROW_DOWN for n in names):
         raise ValueError("A panel Prefill cannot use the row-major Decode path")
     return None
 
 
-def verify_live(view, calls, expected):
+def verify_live(view, calls, expected, *, names=None):
     if not view or view["arm"]!=storage(expected):
         raise ValueError("Incorrect Gate/Up weight layout")
     if tuple(view["panel"])!=LAYOUTS[expected] or view["inverse_exact"]!=48:
         raise ValueError("Some packed layers were not audited")
     if view["resident_bytes"]!=48*128*1536*2048 or view["captures"]!=48:
         raise ValueError("Missing a physical Gate/Up layer")
-    if calls!={expected:192}:
+    if names is None:
+        names = [expected]
+    if not panel_chain(names) or names[0]!=expected or calls!=dict.fromkeys(names,192):
         raise ValueError("Incomplete Prefill panel coverage")

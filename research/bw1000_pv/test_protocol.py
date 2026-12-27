@@ -195,6 +195,36 @@ class Protocol(unittest.TestCase):
             with self.assertRaises(ValueError):
                 n.design(args)
 
+    def test_row_down_respects_digit_and_weight_paths(self):
+        import next_run as n
+        from panel_contract import validate, verify_live
+        root = str((ROOT.parent / "down-ab").resolve())
+        args = n.parser().parse_args(["--gpu","mock","--root",root,"--cases",root+"/cases",
+            "--arm","panel","--policy","guard43","--gate","pack4_kn","--rank-gate","87",
+            "--page","flip8","--o-rows","--qkv-layout","q32_vec2_rcp","--down","cd_base",
+            "--steps","prepare","fixed","down-cross","candidate"])
+        cmds,_ = n.design(args)
+        full = "1153/256/pack4_kn/cd_base"
+        self.assertTrue(all(full in cmd for cmd in cmds if "--dataflow" in cmd and "trace" not in cmd))
+        self.assertIn("1153/256/square", next(cmd for cmd in cmds if "trace" in cmd))
+        self.assertIn("--down-cross",cmds[-2])
+        self.assertIn("cd_base_mix",next(cmd for cmd in cmds if "--variants" in cmd and "moe" in cmd))
+        self.assertEqual(validate(87,full),"pack4_kn")
+        for invalid in ("cd_block4","cd_panel","cd_base/cd_base","d_square"):
+            with self.assertRaises(ValueError):
+                validate(87,full.replace("cd_base",invalid))
+        for bad in ("p16n","square"):
+            with self.assertRaises(ValueError):
+                validate(87,full.replace("pack4_kn",bad))
+        view = dict(panel=[16,64],arm="p16n",inverse_exact=48,resident_bytes=48*128*1536*2048,captures=48)
+        names=["pack4_kn","cd_base"]
+        verify_live(view,dict.fromkeys(names,192),names[0],names=names)
+        with self.assertRaises(ValueError):
+            verify_live(view,{names[0]:192,names[1]:191},names[0],names=names)
+        args.down = None
+        with self.assertRaises(ValueError):
+            n.design(args)
+
     def test_guard43_changes_just_two_sites_and_reuses_all_proofs(self):
         import next_run as n
         from guard_repeat import derive
