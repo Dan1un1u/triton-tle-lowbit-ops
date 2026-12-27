@@ -1,0 +1,146 @@
+# S5000 FP8 Prefill Attention 开发交接草稿
+
+适用 `research/pv-quant-s5000`，延续 `58cbe8b` 的 R30。冻结交接、main 和其他开发者目录保持原状。**从 [replay44.sh](replay44.sh) 开始**。旧的 [replay.sh](replay.sh) 用于复核此前各轮。先在自己的目录原样复跑，再开新候选。运行时用卡号仅在一组同卡对照内固定。
+
+## 一、先确定测什么
+
+| 代号 | 模型和 Attention | 写页器 | 每请求混合 / 浮点层块 |
+|---|---|---|---:|
+| bf16 | 锁定的 vLLM-MUSA 官方 BF16 模型与 MATE | 原生 | 无自研派发 |
+| frozen | 冻结自研 W8A8，原 FP16 PV | 冻结 | 无研究版派发 |
+| previous | R30 三层保护 FP8，原双缓冲 | 冻结 | 135 / 57 |
+| matched | R44 全 FP16 PV，按消费配对的双缓冲 | 新 | 0 / 192 |
+| double | R44 历史 FP8 双缓冲 | 新 | 135 / 57 |
+| candidate | R44 历史 FP8 三缓冲，FP16 双缓冲 | 新 | 135 / 57 |
+
+要归因于 FP8，先看 `double` 对 `matched`。两者使用相同的 QK、软硬件调度规则、缓冲级数和写页器，包含各自所需的真实编码、保护页和归并成本。再看 `candidate` 对 `double`，这项差值反映 FP8 省出的共享存储用于加深缓冲后能带来多少收益。与 previous 比较还包含调度、写页、Softmax、尾核等改进。没有把适配才能加载的 W8A8 当作厂商官方基线。
+
+锁定 Qwen3-30B-A3B-Instruct-2507、单张 S5000、TP=1、32,768 输入、128 输出、并发 1、8,192 分块、64 token 物理页。FULL_DECODE_ONLY 图模式，先执行四个 Prefill 块，每请求重放 127 次 Decode 图。贪心生成，关闭前缀复用，达到固定输出数前忽略停止符，不强制指定输出 token。正式计时不使用 profiler。Prefill 为首次调度至首个 token，Decode 为首 token 到末 token。请求墙钟包含其余框架开销，不强行将前两列之和当作第三列。
+
+## 二、取得代码和准备环境
+
+在自己的本地仓库找干净目录与个人分支。以下命令中的 `MY_ID` 换成自己的短标识。不在研究分支或冻结目录直接改动。
+
+~~~bash
+git fetch origin refs/heads/research/pv-quant-s5000:refs/remotes/origin/research/pv-quant-s5000
+git worktree add -b work/s5000-pv-MY_ID ../s5000-pv-MY_ID origin/research/pv-quant-s5000
+cd ../s5000-pv-MY_ID
+git rev-parse HEAD
+git archive --format=tar.gz -o ../s5000-pv-MY_ID.tar.gz HEAD
+~~~
+
+直连 SSH 后把提交归档解压到自己的服务器空目录。用完整归档，因为 [轨迹输入](../../backends/tiangai150/baselines/qwen3-30b-20261204/trajectory.json) 是跨后端共享的。测量所用的独立镜像、模型、编译头文件与厂商原始源码沿用[冻结上手文档](../../docs/s5000-owner-quickstart.md)及 [runtime-lock.json](../../backends/mthreads_s5000/baselines/qwen3-30b-20261206/runtime-lock.json)。凭据只留在本地 SSH 客户端。所有命令都在个人服务器仓库根目录下运行。使用宿主机已有 Python 3、NumPy、Docker 与 mthreads 运行时，不改公共 Python 或镜像。
+
+~~~bash
+set -euo pipefail
+umask 077
+export FLAGOS_S5000_ROOT=/data/flagos-qwen3-s5000
+export PV_RUN="pv-$(date +%s)-$RANDOM"
+export PV_SCRATCH=$(mktemp -d "$FLAGOS_S5000_ROOT/developers/$PV_RUN.XXXXXXXX")
+# 该只读任务包在 S5000 上有 16 个文件和一份清单。异机可指向同样目录结构的副本。
+export PV_INPUTS="$FLAGOS_S5000_ROOT/developers/pv31-20261227-58cbe8b/extra_inputs"
+unset PV_FIXTURES PV_GUARD_FIXTURES PV_QA_FIXTURES PV_ALL_FIXTURES
+p=research/s5000_pv
+test -s "$PV_INPUTS/fresh1/inputs/manifest.json"
+test -s backends/tiangai150/baselines/qwen3-30b-20261204/trajectory.json
+python3 -c 'import numpy; assert __debug__'
+mthreads-gmi -cf
+# 自选当前空闲卡，填 0–7 中的一个数字
+read -r -p 'GPU ' GPU
+export GPU
+printf '%s\n' "$PV_RUN" "$PV_SCRATCH" "$GPU"
+run_pv_study() { bash "$p/replay44.sh" "$@"; }
+~~~
+
+私有目录内存放编译结果和单测证据，日志和大张量在 `$FLAGOS_S5000_ROOT/reports/$PV_RUN-*`。不要将原始激活或任务包放进 Git。重连时恢复同一组变量，避免重复执行成功的写入步骤。空闲检查要求该卡利用率和显存占用均为 0，刚结束任务的卡可能要等一轮采样。退出码 75 时先查看设备状态。若被占用，换卡需重做这组对照。每一步都使用独立临时容器和只读代码挂载。
+
+## 三、冷启动至完整单测
+
+~~~bash
+run_pv_study build
+run_pv_study ir
+run_pv_study test-old
+run_pv_study test-old-fp
+run_pv_study seal-old
+run_pv_study capture
+run_pv_study capture-guard
+run_pv_study capture-qa
+run_pv_study writer-main
+run_pv_study writer-guard
+run_pv_study writer-qa
+run_pv_study writer-seal
+run_pv_study test-pv
+run_pv_study test-fp
+run_pv_study test-double
+run_pv_study seal
+run_pv_study op
+run_pv_study reference
+run_pv_study routes
+run_pv_study smoke
+~~~
+
+1. 从原生包在空目录生成历史主核、显式同步对照核、尾核和写页器。旧对照先用原服务器的 `reports/official-v028-prefill-fixtures-1796414322` 完成准确性校验。封装时校验编译产物和 Python 实现。**不要复制其他人的 attention.json 充当本次放行记录。**
+2. `capture*` 在单独的非计时请求中采集投影，写盘时使用冻结上游。三个目录覆盖第 0、23、26、47 层，压力样本和问答的第 4、14、45、47 层。每个目录 4 个长度。三份 writer 对照共 48 组，每一组都要求实际 INT8 码和 FP32 尺度与冻结写页器逐位相同。
+3. `op` 以真实输入比对候选、浮点 PV、R30 和原冻结路径，分别列投影后和 Norm/RoPE 后两个入口。`reference` 在 CPU 用相同的码、尺度、舍入和保护策略独立检查 BF16 全量输出。`routes` 的官方 FP16 对照包括直接分页和收页后连续 MATE。优先报告同一张表内较快且边界对齐的对照，两边均包含当前 8K 写页及最终 Attention 输出。
+4. `smoke` 每臂 6 条，轮转全部六种次序。它重复相同提示，只证明实际派发与可运行性。`verified-smoke.json` 里的 `identity` 和 `op.json`、`ir.json` 要一致。生产派发还受 [launch.py](launch.py)、[serving.py](serving.py)、[natural.py](natural.py)、[proof_chain.py](proof_chain.py) 共同约束。
+
+分层对拍还可执行下列命令。快速版 28 个层块，全层版另采一整条 32K 输入，建议留足 60 GiB 私有磁盘空间。全部 192 个层块都独立逐头计算相同量化合同的 PyTorch 结果。每个层块 33,554,432 个输出值。此路径不含模型下游任务评分。
+
+~~~bash
+run_pv_study suite
+run_pv_study suite-cpu
+run_pv_study capture-all
+run_pv_study suite-all
+run_pv_study suite-all-cpu
+~~~
+
+CPU 单进程组耗时较长。若宿主机有余量，可替代最后一条命令，用 `run_pv_study suite-stripe 0` 到 `run_pv_study suite-stripe 3` 分开完成四份，每份仅运行一次。四份都成功才执行 `run_pv_study suite-merge`。相对 L2 门槛对每个层块单独判定。检查 `$PV_SCRATCH/suite-all/reference-suite.json`。
+
+## 四、同卡整模及算法验证
+
+~~~bash
+run_pv_study bf16
+run_pv_study frozen
+run_pv_study formal
+run_pv_study summarize
+run_pv_study op-double
+run_pv_study same-buffer
+run_pv_study summarize-buffer
+run_pv_study frozen-pair
+run_pv_study audit-first
+run_pv_study audit-rest
+~~~
+
+* `formal` 在同一进程加载 candidate、previous 和 matched 三组库，按 384 个锁定输入的六种排列各 64 组运行。先测官方与独立冻结基线，确保同一物理卡和同版本环境。查看 `formal-summary.json` 与 `verified-formal.json`。
+* `same-buffer` 将 previous 槽换成 FP8 双缓冲并统一写页器。查看 `buffer-summary.json`。`frozen-pair` 将真正的冻结 W8A8 与候选逐请求交替，检查 Decode 是否出现系统性漂移。
+* 两份 audit 都在每层把冻结版的输出送回模型，并用同一上游输入衡量混合路径差异。合并后共 73,728 个层块，详见 `verified-audit.json`。这些额外重算只用于算法偏差评估，不加入正式计时。
+* 每个任务的时延、EM、token F1、字段命中率和相对基线的配对区间均由 [stage35.py](stage35.py) 离线重算。加速比使用同卡算术平均时延之比。置信区间在域内按提示配对重抽样，不能代替不同硬件和不同日期的复核。
+
+补充集仅作保留验证。使用另一张卡时，也应在同一张卡完成该组全部整模对照。不要与正式 384 混成一个速度结果。
+
+~~~bash
+run_pv_study extra-frozen
+run_pv_study extra-pv
+run_pv_study extra-bf16
+run_pv_study summarize-extra
+run_pv_study audit-extra
+~~~
+
+## 五、定位瓶颈并开发下一版
+
+~~~bash
+run_pv_study op-trace
+run_pv_study trace
+run_pv_study staging
+run_pv_study clocks-build
+run_pv_study clocks
+export PV_MCU="$FLAGOS_S5000_ROOT/developers/pv31-20261227-58cbe8b/counters/pkg/opt/moore-threads/moore-perf-compute/1.3.0"
+run_pv_study counters
+run_pv_study counters-suffix
+~~~
+
+`trace` 在双缓冲两臂无插桩计时结束后，另开一次追踪。硬件计数由已有的 Moore Perf Compute 1.3.0 采集。换主机时请指向现有工具目录，勿改驱动。局部时钟探针有自己的 ABI 和扩大过的写回空间，仅通过 `clocks` 启动。串行探针会排空流水，禁止用它的比例拆分生产核墙钟。若固定样本需要排查同一提示在不同运行中的波动，可运行 `run_pv_study fixed-scan 212 16`，它额外执行 30 轮三路诊断，单独留存输出摘要和参考范数。
+
+开发时只改一项。在个人分支对 [generate.py](generate.py) 添加独立变体名，保留当前组合。主核的关键代码在 [skew37.py](skew37.py)、[stage22.py](stage22.py)、[coef32.py](coef32.py)、[pack32.py](pack32.py)。若只改尾部则检查 [causal32.py](causal32.py) 和 [boundary.py](boundary.py) 的成对生成。物理缓存约定在 [runtime.py](runtime.py)，逐层策略在 [v_policy.py](v_policy.py)。更改算法时先修订 [reference.py](reference.py)。在新的 scratch 中重编、做逐位或同合同检查，确认和整模加载的是同一份库，再评估整请求。不得把诊断性删算、错位读写、非有限输出或偶发逐位不一致的内核接到 vLLM。
+
+若需要退回冻结配置，重新启动 `frozen` 入口即可，使用新的运行前缀并重新核实没有研究版调用。交接脚本不替换任何公共库。

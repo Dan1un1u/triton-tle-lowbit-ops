@@ -96,7 +96,13 @@ def audit(opfile,logs,ir=None,scan=False):
         out["ir_sha256"]=sha(ir)
     if scan:
         rows=sorted(itertools.chain.from_iterable(groups),key=lambda r:r["index"])
-        pinned=(HERE/"request_ids.txt").read_text().splitlines()
+        extra=hdr[0].get("extended44",False)
+        assert all(bool(h.get("extended44"))==extra for h in hdr)
+        pinned=(HERE/("extended44.txt" if extra else "request_ids.txt")).read_text().splitlines()
+        if extra:
+            assert len(rows)==len(pinned)==832 and [r["index"] for r in rows]==list(range(832))
+            assert Counter(r["domain"] for r in rows)=={"hotpot":320,"squad":416,"lookup":96}
+            out["extended44"]=True
         for h,g in zip(hdr,groups):
             assert h["indices"]==[r["index"] for r in g]
         assert len({r["index"] for r in rows})==len(rows)

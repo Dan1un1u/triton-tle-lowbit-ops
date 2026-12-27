@@ -111,10 +111,16 @@ def generate(work, name):
         elif flag in ("intvote","maxvote","warpcheck","bypass","sum4"):
             from stage22 import vote
             sm=vote(sm,flag)
+        elif flag.startswith("split"):
+            assert "pad10w2" in flags and "twin" in flags
+            from stripe48 import panels
+            s=panels(s,flag)
         elif flag in ("diagwatch","diagdrain"):
             assert "twin" in flags and "postexp" in flags
             from clock47 import observe
             s=observe(s,flag)
+            # Expanded state must never be launched via the normal library ABI.
+            mu=replace(mu, "int flagos_paged_w8a8_part(", "int flagos_clock_history_extended(")
         elif flag in ("diagrenstore","diagrenearly","diagrenwait","diagrenready"):
             assert kind=="e4" and {"twin","bypass"} <= set(flags)
             from carry46 import carry

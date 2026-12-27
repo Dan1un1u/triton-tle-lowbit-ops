@@ -18,7 +18,7 @@ from .cases import cases, grade
 
 
 class NaturalWorker(frozen.GraphReplayWorker):
-    def setup_natural_s5000(self,common=False,center_study=False,range_study=False,range_pair=False,adaptive=False,same_writer=False):
+    def setup_natural_s5000(self,common=False,center_study=False,range_study=False,range_pair=False,adaptive=False,same_writer=False,watch=None):
         self.same_writer=same_writer
         info = self.install_replay_audit([0]*128)
         # Keep the handoff graph instrumentation and explicitly restore vLLM's sampler.
@@ -34,7 +34,13 @@ class NaturalWorker(frozen.GraphReplayWorker):
                 self.binding.center_study=center_study
                 self.binding.range_study=range_study
             else:
-                self.binding = Binding()
+                if watch is not None:
+                    from .repeat49 import Watch
+                    self.binding=Watch()
+                    self.binding.layer=watch
+                    self.binding.watching=False
+                else:
+                    self.binding = Binding()
                 if range_pair:
                     self.binding.range_layers=(23,)
                 if adaptive:
@@ -55,7 +61,10 @@ class NaturalWorker(frozen.GraphReplayWorker):
                 self.current=self.binding
         return info
 
-    def begin_natural_s5000(self, mode, protect, record=()):
+    def begin_natural_s5000(self, mode, protect, record=(), watching=False):
+        if watching:
+            assert hasattr(self.binding, "watching")
+            self.binding.watching=True
         assert self.model_runner._sample is self.fixed_decode.original
         self.begin_fixed_request()
         if self.ingress:
@@ -131,6 +140,9 @@ def main():
     for key in ("model", "tokenizer", "trajectory", "output"):
         p.add_argument("--"+key, type=Path, required=True)
     p.add_argument("--first", type=int, default=0)
+    p.add_argument("--repeat-probe", type=int, default=0,
+                   help="Untimed interleaved replays of one development prompt after the normal run")
+    p.add_argument("--watch-layer", type=int, default=16)
     p.add_argument("--count", type=int, default=384)
     p.add_argument("--warmup", type=int, default=3)
     p.add_argument("--same-writer",action="store_true",help="Use the new fused writer on both sides of an isolated kernel comparison")
@@ -208,10 +220,21 @@ def main():
         assert not (args.paired_protect or args.paired or args.trajectory_only or args.matched_only)
         assert TESTED and args.protect and Path("/guard-proof.json").is_file()
         args.layer_audit=True
+    if args.repeat_probe:
+        assert TESTED and args.adaptive and args.count==1 and 0<=args.first<384
+        assert 0<args.repeat_probe and args.repeat_probe%6==0
+        assert args.protect==[4,14,45] and args.watch_layer not in args.protect and 0<=args.watch_layer<=20
+        assert Path("/ingress-proof.json").is_file() and not Path("/previous-pv-proof.json").exists()
+        assert not any((args.scan,args.dev_scan,args.after_trace,args.frozen_pair,args.matched_pair,args.crossover,
+                        args.trajectory_only,args.record_projection,args.layer_audit,args.unseen32,args.extended44))
     if args.audit_rest:
         assert args.layer_audit and args.adaptive and not args.paired_protect
     if args.layer_audit:
-        assert (args.paired_protect or args.common_layers or args.adaptive) and args.first==0 and args.count==384
+        assert (args.paired_protect or args.common_layers or args.adaptive) and args.first==0
+        if args.extended44:
+            assert args.adaptive and args.count==832 and not (args.paired_protect or args.audit_rest)
+        else:
+            assert args.count==384
     if args.range_pair:
         assert args.paired_protect==[0,4,14,22,23,24,25,45]
         assert args.protect==[0,4,14,22,24,25,45] and not args.layer_audit
@@ -233,13 +256,17 @@ def main():
     ids, _ = frozen.workload(args.trajectory)
     if args.unseen32 or args.extended44:
         assert not (args.unseen32 and args.extended44)
-        assert not (args.trajectory_only or args.layer_audit or args.dev_scan or args.record_projection)
+        assert not (args.trajectory_only or args.dev_scan or args.record_projection)
+        assert not args.layer_audit or args.extended44
     if args.trajectory_only:
         tok = None
         rows = [["trajectory", ids]] * args.count
     else:
         tok, rows = cases(Path("/tasks"), args.first, args.count,args.unseen32,args.extended44)
-        if args.layer_audit:
+        if args.layer_audit and args.extended44:
+            subset=list(range(832))
+            assert len(rows)==len(subset)
+        elif args.layer_audit:
             from .layer_audit import select_indices
             subset=select_indices([item[0] for item in rows])
             if args.adaptive:
@@ -275,7 +302,7 @@ def main():
     config = engine.llm_engine.vllm_config
     assert config.compilation_config.cudagraph_mode.name == "FULL_DECODE_ONLY"
     assert config.scheduler_config.async_scheduling and config.cache_config.num_gpu_blocks == 515
-    dispatch, = engine.collective_rpc("setup_natural_s5000", timeout=60,args=(args.common_layers,args.center_study,args.range_study,args.range_pair,args.adaptive,args.same_writer))
+    dispatch, = engine.collective_rpc("setup_natural_s5000", timeout=60,args=(args.common_layers,args.center_study,args.range_study,args.range_pair,args.adaptive,args.same_writer,args.watch_layer if args.repeat_probe else None))
     if args.arm == "bf16":
         assert dispatch["attention_impls"].get("FlashAttentionImpl") == 48
     else:
@@ -415,6 +442,9 @@ def main():
                     row=dict(input_hash=token_hash(seq),pv=audit["pv"])
                     print(json.dumps(row,allow_nan=False),file=log,flush=True)
                     print("scan",row["input_hash"][:12],flush=True)
+        if args.repeat_probe:
+            from .repeat49 import investigate
+            investigate(engine,sampler,args,rows[0],head,check,token_hash)
         if args.record_projection:
             if args.project_first_task:
                 ids=rows[0][1]

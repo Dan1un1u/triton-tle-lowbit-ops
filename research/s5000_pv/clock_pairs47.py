@@ -5,6 +5,7 @@ warp leader. JOINT leaves the two groups in flight. DRAIN waits after each
 matrix group. Resource use, absolute graph times and reference digests are
 reported separately because these probes are not performance replicas.
 """
+import ctypes
 import hashlib
 import json
 import os
@@ -14,13 +15,12 @@ from pathlib import Path
 import torch
 from graph import read, time_graphs
 from float_path import FloatWorkspace
-from runtime import Workspace
 from trial import check_build, diff
 from clock47 import JOINT, DRAIN
 from probe31 import describe, verified
 
 
-def sample(directory, data, ops, keep):
+def sample(directory, data, ops, keep, probes):
     base = verified(data, directory)
     fp = isinstance(base, FloatWorkspace)
     label = "fp16" if fp else "fp8"
@@ -37,11 +37,16 @@ def sample(directory, data, ops, keep):
     if not fp:
         ops[label+".calibrate"] = base.calibrate
     for suffix, names in (("diagwatch", JOINT), ("diagdrain", DRAIN)):
-        folder = directory.with_name(directory.name+"-"+suffix)
+        folder = probes/(directory.name+"-"+suffix)
         check_build(folder)
-        history, tail = folder/"candidate.so", base.parts[1][0]._name
-        ws = (FloatWorkspace(data, history, tail) if fp else
-              Workspace(data, history, tail, folder.name, 16, 128))
+        ws = verified(data, directory)
+        lib = ctypes.CDLL(str(folder/"candidate.so"))
+        assert not hasattr(lib, "flagos_paged_w8a8_part")
+        func = lib.flagos_clock_history_extended
+        func.argtypes = ws.parts[0][1].argtypes
+        func.restype = ctypes.c_int
+        assert lib.flagos_prefill_state_group_elements() * 32 * 256 == ws.state.numel()
+        ws.parts = ((lib, func), ws.parts[1])
         # Diagnostic code writes strictly after the production state, never into
         # the output. Allocate the whole area before *any* launch of a probe.
         count = ws.state.numel()
@@ -71,10 +76,10 @@ def sample(directory, data, ops, keep):
     return label, result
 
 
-def main(e4, fp, path):
+def main(e4, fp, path, probes):
     data = read(32768, 47)
     keep, ops = [], {}
-    by_path = dict(sample(folder, data, ops, keep) for folder in (fp, e4))
+    by_path = dict(sample(folder, data, ops, keep, probes) for folder in (fp, e4))
     times = time_graphs(ops, 31, 5)
     print(times["median_ms"])
     with path.open("x") as handle:

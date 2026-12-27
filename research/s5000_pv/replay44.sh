@@ -115,6 +115,11 @@ case "${1:-help}" in
         if [[ "$1" == capture-qa ]]; then opts=(--project-first-task --first 131); fi
         launch "$1" w8a8 "${common[@]}" --warmup 1 --count 1 --record-projection "${layers[@]}" "${opts[@]}"
         ;;
+    capture-all)
+        new
+        test -r "$w/op.json"
+        launch capture-all w8a8 "${common[@]}" --warmup 1 --count 1 --record-projection {0..47} --trajectory-only --scan
+        ;;
     test-pv) proof pv "$h" epi67 ;;
     test-fp) proof fp "$g" fp67 ;;
     test-double) proof double "$double" epi67 ;;
@@ -153,6 +158,39 @@ case "${1:-help}" in
     suite-cpu)
         cpu contract_suite.py cpu /work/suite
         python3 -B "$p/contract_suite.py" verify "$w/suite/reference-suite.json"
+        ;;
+    suite-all|suite-all-cpu|suite-stripe|suite-merge)
+        export PV_FIXTURES=${PV_ALL_FIXTURES:-$report-capture-all/projected}
+        test "$(find "$PV_FIXTURES" -name 'prefill-kv*.pt' -type f | wc -l)" -eq 192
+        case "$1" in
+            suite-all)
+                single contract_suite.py capture /work/suite-all --pv "/work/kernels/$h" --fp "/work/kernels/$g" --adaptive --all-layers
+                ;;
+            suite-all-cpu)
+                cpu contract_suite.py cpu /work/suite-all
+                python3 -B "$p/contract_suite.py" verify "$w/suite-all/reference-suite.json"
+                ;;
+            suite-stripe)
+                [[ "${2:-}" =~ ^[0123]$ ]] || exit 2
+                cpu contract_suite.py cpu /work/suite-all --stripe "$2"
+                ;;
+            suite-merge)
+                python3 -B "$p/contract_suite.py" cpu "$w/suite-all" --merge
+                python3 -B "$p/contract_suite.py" verify "$w/suite-all/reference-suite.json"
+                ;;
+        esac
+        ;;
+    clocks-build)
+        test ! -e "$w/diagnostics"
+        bash "$p/build.sh" "$w/diagnostics" "$h-diagwatch" "$h-diagdrain" "$g-diagwatch" "$g-diagdrain"
+        ;;
+    clocks) single clock_pairs47.py "/work/kernels/$h" "/work/kernels/$g" /work/ticks.json /work/diagnostics ;;
+    staging) single stage49.py "/work/kernels/$h" /work/staging.json ;;
+    fixed-scan)
+        new
+        test -r "$w/op.json"
+        launch fixed-scan w8a8 --warmup 1 --count 1 --first "${2:-212}" --repeat-probe 30 --watch-layer "${3:-16}" "${common[@]}"
+        pack fixed-scan diagnostic fixed-scan
         ;;
     counters|counters-suffix)
         board
@@ -202,6 +240,13 @@ case "${1:-help}" in
         launch "$1" "$arm" --warmup "$warm" --count "$n" "${opts[@]}"
         pack "$1"
         if [[ "$1" == extra-pv ]]; then verify op extra-pv "$w/extra-pv.jsonl.gz"; fi
+        ;;
+    audit-extra)
+        new
+        test -r "$w/op.json"
+        launch audit-extra w8a8 --extended44 --layer-audit --warmup 2 --count 832 "${common[@]}"
+        pack audit-extra
+        verify op audit-extra --scan "$w/audit-extra.jsonl.gz"
         ;;
     audit-first|audit-rest)
         new
