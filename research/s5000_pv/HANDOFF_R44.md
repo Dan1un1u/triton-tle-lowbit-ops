@@ -141,6 +141,8 @@ run_pv_study clocks
 export PV_MCU="$FLAGOS_S5000_ROOT/developers/pv31-20261227-58cbe8b/counters/pkg/opt/moore-threads/moore-perf-compute/1.3.0"
 run_pv_study counters
 run_pv_study counters-suffix
+run_pv_study counters-double
+run_pv_study counters-double-suffix
 ~~~
 
 `trace-triple` 对照 FP8 三缓冲和 FP16 双缓冲。`slope-build` 在独立子目录生成改变矩阵次数的诊断核，`slope` 用它们验证边际成本。删算和重复矩阵均不接入整模。`trace` 在双缓冲两臂无插桩计时结束后，另开一次追踪。硬件计数由已有的 Moore Perf Compute 1.3.0 采集。换主机时请指向现有工具目录，勿改驱动。局部时钟探针有自己的 ABI 和扩大过的写回空间，仅通过 `clocks` 启动。串行探针会排空流水，禁止用它的比例拆分生产核墙钟。若固定样本需要排查同一提示在不同运行中的波动，可运行 `run_pv_study fixed-scan 212 16`，它额外执行 30 轮三路诊断，单独留存输出摘要和参考范数。
@@ -185,8 +187,9 @@ python3 -B "$p/test_review44.py"
 python3 -B "$p/review44.py" --resample
 python3 -B "$p/report44.py" --check
 python3 -B "$p/overview44.py" --check
+python3 -B "$p/quality44.py" --check
 ~~~
 
-第一步故意改动一份临时副本，验证错误派发、错卡和样本错配会被拒绝。第二步重新核对单测与整模的动态库签名、调度、实测输入和保护层，重算配对统计。后两步分别检查提交的表、图与底层数据是否相符。开发时可以用 `--available` 查看已有结果，正式验收若清单缺失则不能通过。
+第一步故意改动一份临时副本，验证错误派发、错卡和样本错配会被拒绝。第二步重新核对单测与整模的动态库签名、调度、实测输入和保护层，重算配对统计。最后三步分别检查提交的表、性能图和质量图与底层数据是否相符。开发时可以用 `--available` 查看已有结果，正式验收若清单缺失则不能通过。
 
 切换到本人新构建的二进制后，先针对本次构建生成放行资料。研究记录里保存的摘要用于回查当时的加载路径，不能拿来给新制品放行。各历史板卡编号只标识当次同卡对照。不要为追求完全相同的时延去占用他人的卡。

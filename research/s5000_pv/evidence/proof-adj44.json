@@ -1,0 +1,35 @@
+{
+  "hardware_card": "5",
+  "op_card": "5",
+  "identity": {
+    "fp8": [
+      "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+      "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+    ],
+    "fp16": [
+      "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+      "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+    ],
+    "writer": "4d7edd2b8195300ccd6e11682497669a20158f97a318fd3346278c59e722e813",
+    "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-epi-g1x0",
+    "guard": "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin-bypass"
+  },
+  "operation_sha256": "e1816633991d579b660c30a1d7716092a7fba06cc0af4285ffbb3a7da5212b86",
+  "logs": {
+    "adj44.jsonl.gz": "d4c322bdf8f2e01aa177e495834187e13336bd4e2c8be939950ff7969acd4ec8",
+    "adj44-frozen.jsonl.gz": "3cf3b2c3b82bc1e3a71e9e241cba4666019958de30ac0710020b41dea485e43c"
+  },
+  "ir_sha256": "470e5a75a66d37cc2834f80fd393d1358673f457d1b39fdf8734667255c4d874",
+  "n": 384,
+  "modes": [
+    "candidate",
+    "frozen"
+  ],
+  "orders": {
+    "AB": 192,
+    "BA": 192
+  },
+  "same_tokens": {
+    "frozen": 86
+  }
+}

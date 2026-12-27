@@ -222,10 +222,16 @@ case "${1:-help}" in
         launch fixed-scan w8a8 --warmup 1 --count 1 --first "${2:-212}" --repeat-probe 30 --watch-layer "${3:-16}" "${common[@]}"
         pack fixed-scan diagnostic fixed-scan
         ;;
-    counters|counters-suffix)
+    counters|counters-suffix|counters-double|counters-double-suffix)
         board
-        if [[ "$1" == counters ]]; then phase=history; else phase=suffix; fi
-        bash "$p/profile31.sh" "$GPU" "pm44-$phase" "$h" "$g" "$phase"
+        phase=history
+        if [[ "$1" == *-suffix ]]; then phase=suffix; fi
+        if [[ "$1" == counters-double* ]]; then
+            main="$double"; pm=pm63
+        else
+            main="$h"; pm=pm44
+        fi
+        bash "$p/profile31.sh" "$GPU" "$pm-$phase" "$main" "$g" "$phase"
         ;;
     twin-check)
         new

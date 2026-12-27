@@ -21,6 +21,7 @@ from decode55 import analyze as compare_decode
 from joint56 import analyze as common_scan
 from score57 import analyze as retrieval_score
 from operator56 import compare as operator_ci
+from pmcomparison63 import collect as pm_comparison
 from outcomes58 import analyze as prompt_error
 from summarize60 import summarize as precision_study
 
@@ -228,6 +229,8 @@ def verify(available=False,resample=False):
         if ready(name):
             expected=load(name)
             same(study(DATA,candidate,list(expected)),expected,name)
+    if ready("counters63"):
+        same(pm_comparison(DATA),load("counters63"),"MPC FP8 schedules")
     if ready("moments60"):
         same(as_json(precision_study(DATA)),load("moments60"),"causal scale fit")
     if ready("outcomes58"):
