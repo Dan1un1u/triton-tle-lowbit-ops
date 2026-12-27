@@ -27,6 +27,28 @@ def _encode(x, s, MAGIC: tl.constexpr):
 
 
 @triton.jit
+def _correct(x, scale, inv):
+    q = x * inv
+    return _swiglu_round_codes(tl.fma(tl.fma(-q,scale,x),inv,q))
+
+
+@triton.jit
+def _code_pair(lo, hi, scale):
+    # The input has already been rounded to BF16. Keep the original
+    # division for extremes, including scales with non-normal reciprocals.
+    extreme = (scale < 1.504632769052528e-36) | (scale > 1.329227995784916e36)
+    if tl.max(extreme.to(tl.int32), 0) != 0:
+        a = _encode(lo, scale[:, None], True)
+        b = _encode(hi, scale[:, None], True)
+    else:
+        inv = tl.inline_asm_elementwise("v_rcp_f32 $0, $1", constraints="=v,v",
+                                        args=[scale], dtype=tl.float32, is_pure=True, pack=1)
+        a = _correct(lo, scale[:, None], inv[:, None])
+        b = _correct(hi, scale[:, None], inv[:, None])
+    return a, b
+
+
+@triton.jit
 def _write_fragment(Codes, Scales, slot, head, col, x, y, s,
                     PAGES: tl.constexpr, B: tl.constexpr, S: tl.constexpr, KEY: tl.constexpr):
     valid = (slot >= 0) & (slot < PAGES * 64)
@@ -93,8 +115,11 @@ def _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS,
         hi = (rc + ls).to(tl.bfloat16).to(tl.float32)
     peak = tl.max(tl.maximum(tl.abs(lo), tl.abs(hi)), 1)
     scale = tl.where(peak > 0, peak * (1.0 / 127.0), 1.0)
-    q0 = _encode(lo, scale[:, None], MAGIC)
-    q1 = _encode(hi, scale[:, None], MAGIC)
+    if MAGIC == 2:
+        q0, q1 = _code_pair(lo, hi, scale)
+    else:
+        q0 = _encode(lo, scale[:, None], MAGIC)
+        q1 = _encode(hi, scale[:, None], MAGIC)
     if is_query:
         row = token * 32 + head
         q = Q + row[:, None] * 128 + col[None, :]
@@ -165,16 +190,19 @@ RETAIN = {"q8_tiles": (8, 2, 3), "q16_tiles": (16, 2, 3), "q32_tiles": (32, 2, 3
           "q8_vec2": (8, 2, 4), "q16_vec2": (16, 2, 4), "q32_vec2": (32, 2, 4)}
 TREES = {"q8_pairs": (8, 2, 5), "q16_pairs": (16, 2, 5), "q32_pairs": (32, 2, 5),
          "q16_quads": (16, 2, 6), "q32_quads": (32, 2, 6)}
+CORRECT = {"roles_rcp": BATCH["roles"], "q16_rcp": BATCH["q16"], "q32_rcp": BATCH["q32"],
+           "q16_vec2_rcp": RETAIN["q16_vec2"], "q32_vec2_rcp": RETAIN["q32_vec2"],
+           "q16_quads_rcp": TREES["q16_quads"], "q32_quads_rcp": TREES["q32_quads"]}
 LAYOUTS = {"joint": (4, 2, False), "round": (4, 2, True), "wave": (1, 1, True)}
 
 
 def produce(qkv, qw, kw, pos, rotary, qe, ke, slots, k, v, method):
     rows = qkv.shape[0]
-    varied = BATCH.get(method) or RETAIN.get(method) or TREES.get(method)
+    varied = BATCH.get(method) or RETAIN.get(method) or TREES.get(method) or CORRECT.get(method)
     if varied:
         assert rows == 8192
         h, warps, order = varied
-        magic, tasks = True, 32 // h + 2
+        magic, tasks = 2 if method in CORRECT else True, 32 // h + 2
     else:
         h, warps, magic = LAYOUTS[method]
         order, tasks = 0, 40 // h
