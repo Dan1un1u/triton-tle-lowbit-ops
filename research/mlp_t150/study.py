@@ -64,7 +64,20 @@ def verify(root):
             check(job, info, n, save_file=False)
             values.update(mlp=info, dispatch=load(job / "dispatch.json"))
         if held:
-            assert values["counts"] == {"squad": 16, "lookup": 16}
+            assert values["counts"] == (
+                {"lookup": 48} if meta.get("retrieval") else {"squad": 16, "lookup": 16}
+            )
+            input_path = (
+                job
+                / ("bf16-prefill" if role == "bf16" else "repo")
+                / "qwen3_int8/stage_inputs.json"
+            )
+            assert digest(input_path) == meta["input_sha256"]
+            if meta.get("retrieval"):
+                stored = load(input_path)
+                assert sorted(
+                    entry[1] for entry in stored if entry[0] == "lookup"
+                ) == list(range(408 + 48 * shard, 456 + 48 * shard))
     assert all(
         len({(t["input_hash"], t["domain"]) for t in group}) == 1
         for group in zip(*rows.values())

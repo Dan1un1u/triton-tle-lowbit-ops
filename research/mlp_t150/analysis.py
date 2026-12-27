@@ -12,13 +12,15 @@ def load(path):
 
 
 def assemble(studies, held=False):
-    n = 2 if held else 6
-    ncase = 32 if held else 64
+    retrieval = bool(studies[0][0]["manifest"].get("retrieval"))
+    assert held or not retrieval
+    n = 2 if held and not retrieval else 6
+    ncase = (48 if retrieval else 32) if held else 64
     dims = {}
     cols = {}
     physical = {}
     domains = (
-        {"squad": 16, "lookup": 16}
+        ({"lookup": 48} if retrieval else {"squad": 16, "lookup": 16})
         if held
         else {"hotpot": 32, "squad": 16, "lookup": 16}
     )
@@ -32,6 +34,7 @@ def assemble(studies, held=False):
         for rec in study:
             meta = rec["manifest"]
             assert bool(meta.get("heldout")) == held
+            assert bool(meta.get("retrieval")) == retrieval
             a, b = map(int, meta["devices"].split(","))
             assert a % 2 == 0 and b == a + 1
             board = a // 2

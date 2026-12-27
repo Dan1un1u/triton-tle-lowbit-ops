@@ -16,7 +16,18 @@ import sys
 from run import BASE, HERE, BASELINE, change, check, hf, overlay, site, save, digest
 
 
-def create(source, shard, dst):
+def create(source, shard, dst, retrieval=False):
+    if retrieval:
+        # Separate ID range from the 384 and the 64 mixed holdout. Six
+        # balanced batches of 16 English rows, 16 Chinese and 16 XML requests.
+        start = 408 + 48 * shard
+        assert 0 <= shard < 6 and start + 48 <= 696
+        rows = [["lookup", i, None] for i in range(start, start + 48)]
+        assert Counter(i % 3 for _, i, _ in rows) == {0: 16, 1: 16, 2: 16}
+        random.Random(811733 + shard).shuffle(rows)
+        change(dst / "stage_lookup.py", "0 <= i < 376", "0 <= i < 696")
+        (dst / "stage_inputs.json").write_text(json.dumps(rows))
+        return digest(dst / "stage_inputs.json")
     from stage_eval import MANIFEST, TOKENIZER
 
     folder = source / "fresh1/inputs"
@@ -64,6 +75,11 @@ def main():
     p.add_argument(
         "--replicate", action="store_true", help="repeat the 384 inputs, NOT holdout"
     )
+    p.add_argument(
+        "--retrieval",
+        action="store_true",
+        help="fresh 288 retrieval-only cohort, not the 64 mixed holdout",
+    )
     p.add_argument("--act", default="frozen", choices=("exact", "table", "frozen"))
     p.add_argument("--window", action="store_true")
     p.add_argument(
@@ -81,8 +97,10 @@ def main():
     assert args.tag.isidentifier() and args.tag not in ("bf16", "native", "block")
     args.paired = args.profile = args.capture = False
     args.only = "model"
-    args.samples = 64 if args.replicate else 32
-    assert args.replicate or args.shard in (0, 1)
+    if args.replicate and args.retrieval:
+        p.error("select exactly one test cohort")
+    args.samples = 64 if args.replicate else (48 if args.retrieval else 32)
+    assert args.replicate or args.retrieval or args.shard in (0, 1)
     if args.window and (not args.split_router or args.topk not in ("both", "decode")):
         p.error("window requires the split decode router")
     if args.tp_codec != "none" and args.variant != "dual_plan":
@@ -94,7 +112,7 @@ def main():
         order.pop()
     if args.arms == "candidate":
         order = ["candidate"]
-    if args.replicate:
+    if args.replicate or args.retrieval:
         # Balanced opposite pairs ensure both directions of each comparison.
         # Use a deterministic order to avoid choosing arms based on current speed.
         if args.shard % 2:
@@ -115,6 +133,7 @@ def main():
         split_router=args.split_router,
         label=args.tag,
         heldout=not args.replicate,
+        retrieval=args.retrieval,
         base=BASELINE,
         snapshot=hf.PIN,
         devices=devices,
@@ -144,7 +163,7 @@ def main():
         inputs = (
             digest(tree / "qwen3_int8/stage_inputs.json")
             if args.replicate
-            else create(args.assets, args.shard, tree / "qwen3_int8")
+            else create(args.assets, args.shard, tree / "qwen3_int8", args.retrieval)
         )
         assert manifest.setdefault("input_sha256", inputs) == inputs
         if custom:
@@ -165,7 +184,7 @@ def main():
             check(job, info, args.samples)
         assert len({r["input_hash"] for r in data}) == args.samples
         assert all((r["input_hash"] in forbidden) == args.replicate for r in data)
-        expected = dict(squad=16, lookup=16)
+        expected = dict(lookup=48) if args.retrieval else dict(squad=16, lookup=16)
         if args.replicate:
             expected.update(hotpot=32)
         assert Counter(r["domain"] for r in data) == expected
