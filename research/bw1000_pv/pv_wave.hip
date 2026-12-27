@@ -1926,6 +1926,36 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
         for(int x=0;x<X;++x) topbits[x]=bound_bits[x];
     }
     uint32_t start_loop=ticks<Measure>();
+#if PV_FAMILY == 237
+    // Keep the unpaired last group out of the carried region. Its K and
+    // KS are primed by the second half of the final pair, just like the
+    // last orphan on a head-specific protection boundary.
+    if constexpr(Intervention) {
+        static_assert(Intervention<=3 && T==128 && W==4 && X==2 && Mode==7 &&
+                      prime_k && !dual && !share && !reverse && !Measure);
+        int start=256;
+        for(;start+T<stop;start+=2*T) {
+            HeldPanel<Intervention> pair;
+            int off=start*16;
+            const Vec* ka=reinterpret_cast<const Vec*>(k+off);
+            __syncthreads();
+            consume<X,T,false,Options&~7,threads,0,Tune,Path,Pickup,false,0,1,Intervention>(
+                q,qs,storage,ks+start,v+off,row,lane,start,history,mass,acc,cached,storage,nullptr,
+                rk,ka+T*8,n,correction,seed,topbits,range_mask,carried,&pair);
+            __syncthreads();
+            consume<X,T,false,Options&~7,threads,0,Tune,Path,Pickup,false,0,2,Intervention>(
+                q,qs,storage,ks+start+T,v+off+T*16,row,lane,start+T,history,mass,acc,cached,storage,
+                nullptr,rk,ka+T*16,n,correction,seed,topbits,range_mask,carried,&pair);
+        }
+        if(start<stop) {
+            __syncthreads();
+            const Vec* ka=reinterpret_cast<const Vec*>(k+start*16);
+            consume<X,T,false,Options&~7,threads,0,Tune,Path,Pickup>(
+                q,qs,storage,ks+start,v+start*16,row,lane,start,history,mass,acc,cached,storage,nullptr,
+                rk,ka+T*8,n,correction,seed,topbits,range_mask,carried);
+        }
+    } else
+#endif
     for(int it=0;it<stop-256;it+=T) {
         uint32_t stamp[8];
         if constexpr(Measure) stamp[0]=ticks<Measure>();
@@ -1998,28 +2028,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             if constexpr(schedule) __builtin_amdgcn_sched_barrier(0);
         }
         if constexpr(Measure) stamp[1]=ticks<Measure>();
-#if PV_FAMILY == 237
-        if constexpr(Intervention) {
-            static_assert(Intervention<=3 && T==128 && W==4 && X==2 && Mode==7 &&
-                          prime_k && !dual && !share && !reverse && !Measure);
-            if(start+T<stop) {
-                HeldPanel<Intervention> pair;
-                consume<X,T,false,Options&~7,threads,0,Tune,Path,Pickup,false,0,1,Intervention>(
-                    q,qs,slot,ks+start,v+off,row,lane,start,history,mass,acc,cached,slot,stamp,
-                    rk,ka+T*8,n,correction,seed,topbits,range_mask,carried,&pair);
-                __syncthreads();
-                consume<X,T,false,Options&~7,threads,0,Tune,Path,Pickup,false,0,2,Intervention>(
-                    q,qs,slot,ks+start+T,v+off+T*16,row,lane,start+T,history,mass,acc,cached,slot,
-                    stamp,rk,ka+T*16,n,correction,seed,topbits,range_mask,carried,&pair);
-                it+=T;
-            } else {
-                consume<X,T,false,Options&~7,threads,0,Tune,Path,Pickup>(
-                    q,qs,slot,ks+start,v+off,row,lane,start,history,mass,acc,cached,slot,stamp,
-                    rk,ka+T*8,n,correction,seed,topbits,range_mask,carried);
-            }
-        } else
-#endif
-        consume<X,T,false,Options&~7,threads,Measure,Tune,Path,Pickup,false,(PV_FAMILY==237?0:Intervention)>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off*(fp_inner?2:1):slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?(reverse?-T*8:T*8):0),n,correction,seed,topbits,range_mask,carried);
+        consume<X,T,false,Options&~7,threads,Measure,Tune,Path,Pickup,false,Intervention>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off*(fp_inner?2:1):slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?(reverse?-T*8:T*8):0),n,correction,seed,topbits,range_mask,carried);
         if constexpr(Measure) stamp[6]=ticks<Measure>();
         if constexpr(!dual&&!two_barriers&&!prime_k&&!(directk&&split)&&(!directk||!directv)) __syncthreads();
         if constexpr(Measure) {
