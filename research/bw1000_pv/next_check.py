@@ -398,6 +398,38 @@ def check(directory):
         assert q["attention"] == records["both"]["binary"] and q["same_binary"]
         assert q["native_id_mismatch"] == q["stable_id_mismatch"] == q["source_mismatch"] == 0
         assert q["replays"] == 127 and q["calls"] == 48 and 0 <= q["worst_native_l2"] < .01
+    if "anchor" in records:
+        # The frozen 1119 worker has none of the new producer or expert hooks.
+        # Require the same binary and commit as each fixed-trajectory candidate.
+        from schedule_audit import TRAJECTORY, TIMES
+        base=records["anchor"]
+        assert base["complete"] and not base["natural"] and base["variant"]==1119
+        assert base["dispatch"]["pci_bus_id"]==bus and base["graph_mode"]=="FULL_DECODE_ONLY"
+        assert (base["input_tokens"],base["output_tokens"],base["chunk"])==(32768,128,8192)
+        assert base["capture"]["packed_k_decode"]==48 and len(base["samples"])>=16
+        opt=base["options"]
+        assert not opt["enable_prefix_caching"] and not opt["enforce_eager"]
+        assert opt["tensor_parallel_size"]==opt["max_num_seqs"]==1 and opt["max_num_batched_tokens"]==8192
+        assert not set(base).intersection(("dataflow","expert_proof","producer_check","mv_proof"))
+        assert base["median"]=={k:statistics.median(t[k] for t in base["samples"]) for k in TIMES}
+        assert m["notes"]["against"]
+        for other in m["notes"]["against"]:
+            peer=directory.parent/other
+            info=json.loads((peer/"manifest.json").read_bytes())
+            assert info["source"]==m["source"] and info["board"]==m["board"]
+            assert info["files"]["solo.json"]==sha(peer/"solo.json")
+            test=json.loads((peer/"solo.json").read_bytes())
+            assert base["binary"]==test["binary"] and base["stage"]==test["stage"]
+            assert len(base["samples"])==len(test["samples"])
+            op=json.loads((peer/"both.json").read_bytes())
+            assert op["verified"] and 1119 in op["args"]["variants"] and op["binary"]==base["binary"]
+        for r in base["warmup"]+base["samples"]:
+            a=r["audit"]
+            assert r["output_token_sha256"]==TRAJECTORY and a["frozen_output_steps"]==128
+            assert a["graph_replays"]==127 and [n for n in a["scheduled_items"] if n]==[8192]*4+[1]*127
+            assert a["pv"]["by_keys"]==dict.fromkeys(("8192","16384","24576","32768"),48)
+            assert a["pv"]["variant"]==1119 and a["pv"]["calls"]==192
+            assert not set(a).intersection(("expert_next","decode_route","decode_mv","decode_pages","producer"))
     if "solo" in records:
         from system_study import hit_proof
         from schedule_audit import TRAJECTORY, TIMES
