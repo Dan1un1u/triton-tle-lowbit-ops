@@ -950,7 +950,11 @@ __device__ __forceinline__ void consume(
                         F2 gain{scales[j],scales[j+1]};
                         F2 correction;
                         if constexpr(Tune&32768) {
-                            __builtin_memcpy(&correction,ks+4*n+t*16+group*4+j,8);
+                            // The bounded path keeps its per-group norms and query
+                            // guard just after the head-major scale array.
+                            constexpr bool behind_guard = PV_FAMILY==223 && bool(Tune&16384);
+                            const float* bias_base=ks+4*n+(behind_guard?n/8+256:0);
+                            __builtin_memcpy(&correction,bias_base+t*16+group*4+j,8);
                         } else correction = gain*(-12582912.f);
                         F2 biasdot{__int_as_float(dot[x].x[j]),__int_as_float(dot[x].x[j+1])};
                         z=__builtin_elementwise_fma(biasdot,gain,correction);
@@ -2204,11 +2208,12 @@ inline void short_live(Args a,hipStream_t stream) {
 // Delay next K until current QK accumulators have been consumed. In the
 // deferred P path two live FP32 rows compete with sixteen K registers.
 // Same leading window, operands, address mapping and dynamic LDS as route.
-template<int Pack,int Phase>
+template<int Pack,int Phase,bool LoadBias=false>
 inline void stream_lookahead(Args a,hipStream_t stream) {
     static_assert(Pack>=4 && Pack<=7 && Phase>=3 && Phase<=5);
     constexpr int pick=161|(3<<13)|(1<<24)|(3<<17)|(Pack<<20);
-    constexpr int schedule=Tune|(Phase<<7);
+    static_assert(!LoadBias || (PV_FAMILY==223 && (Tune&49152)==16384));
+    constexpr int schedule=Tune|(Phase<<7)|(LoadBias?32768:0);
     if(a.n==8192)
         block127<4,2,128,Options,0,schedule,Handoff,2048,pick><<<dim3(512,4),256,16384,stream>>>(a);
     else
@@ -2562,6 +2567,8 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1246: stream_lookahead<7,4>(a,stream); break;
         case 1270: retire_later<16>(a,stream); break;
         case 1271: retire_later<32>(a,stream); break;
+        case 1272: stream_lookahead<7,4>(a,stream); break; // producer only
+        case 1273: stream_lookahead<7,4,true>(a,stream); break;
         #endif
         #if PV_FAMILY == 208
         case 1246: stream_lookahead<7,4>(a,stream); break;

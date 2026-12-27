@@ -582,6 +582,7 @@ def _pack_dwords(
     LEAD: tl.constexpr,
     PAIR_K: tl.constexpr,
     K_GUARD: tl.constexpr,
+    STORE_K_BIAS: tl.constexpr,
     RECENT: tl.constexpr,
     ALARM: tl.constexpr,
     N: tl.constexpr,
@@ -613,6 +614,10 @@ def _pack_dwords(
     ks = tl.load(KS + page * KS_STRIDE + (t % 64) * 4 + head, ok & (t < capacity), -1.0)
     ks = ((ks.to(tl.int32, bitcast=True) + 2) & -4).to(tl.float32, bitcast=True)
     tl.store(KSo + head * N + t, ks)
+    if STORE_K_BIAS:
+        # Four scale slices, four groups of N/32 norms and 4*64 CTA bounds.
+        # Nothing is written to the physical cache or reused by Decode.
+        tl.store(KSo + 4*N + N//8 + 256 + head*N + t, ks * (-12582912.0))
     if K_GUARD:
         # K as [16-key group, depth/8, key%4, (key/4)%4, depth%8].
         tile = tl.permute(tl.reshape(k, (2,16,4,4,8)), (0,3,2,1,4))
@@ -884,6 +889,10 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     bounded = variant in BOUNDED
     assert not bounded or (k_fma == 1 and tail == 256)
     scale_shape = (4, n+n//32+64) if bounded else (8 if k_fma == 2 else 4, n)
+    staged_bias = variant in (1272,1273)
+    if staged_bias:
+        assert bounded
+        scale_shape = (4, 2*n+n//32+64)
     kso = torch.empty(scale_shape, dtype=torch.float32, device=device)
     wide = p_levels(variant) == 255
     local_v = variant in (1181, 1182, 1183, 1184, 1185) or variant in LOCAL_KV
@@ -926,6 +935,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             lead,
             pair_k(variant),
             bounded,
+            staged_bias,
             RECENT_GAIN.get(variant,1.0),
             RANGE_ALARM.get(variant,0),
             n,
