@@ -127,4 +127,7 @@ class Worker(Frozen):
             self._joint_producer = Producer(plan[1])
         self._wave_route = Routing(plan[0])
         self._wave_route.install(self.model_runner.model)
+        if Path("/work/gemv-capture").is_file():
+            from mv_capture import Projections
+            self._mv_capture = Projections()
         return result

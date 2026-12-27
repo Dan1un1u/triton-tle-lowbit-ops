@@ -294,6 +294,9 @@ class Audit(NaturalAudit, BaseAudit):
         ]
         return self.set_profiling_wrappers(True)
 
+    def capture_projection_inputs(self):
+        return self._mv_capture.export()
+
     def verify_route(self):
         return self._wave_route.verify()
 

@@ -221,6 +221,7 @@ def main():
 
     p = argparse.ArgumentParser(description=__doc__)
     add_evaluation(p)
+    p.add_argument("--capture-mv", action="store_true", help="Untimed real Decode projection inputs on route trace")
     p.add_argument("--variant", type=int, required=True)
     p.add_argument("--decode-pages", help="Validated two-page Decode plan")
     p.add_argument("--page-shadow",action="store_true",help="Compare all 127x48 live Decode calls")
@@ -269,6 +270,9 @@ def main():
         assert args.decode_route != "trace" or args.solo and not args.natural
         Path("route-plan").write_text("/".join(filter(None, [args.decode_route, args.producer])))
         options.update(worker_cls="route_live.Worker")
+    if args.capture_mv:
+        assert args.decode_route=="trace" and args.producer=="both" and not args.decode_pages
+        Path("gemv-capture").touch(exist_ok=False)
     if args.page_shadow:
         assert args.decode_pages and args.solo and not args.natural and not args.timeline
     if args.decode_pages:
@@ -314,6 +318,11 @@ def main():
             print("route replay", result, flush=True)
             publish(Path("route-audit.json"), result)
             assert result["verified"]
+            if args.capture_mv:
+                data=rpc(engine,"capture_projection_inputs")
+                data.update(replays=127,attention=report["binary"],dataflow=args.dataflow,
+                            bus=result["bus"],variant=args.variant)
+                publish(Path("gemv-input/inputs.json"),data)
             return
         if args.decode_route:
             report["route"] = json.loads(Path("route-proof.json").read_bytes())
