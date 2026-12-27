@@ -1307,7 +1307,13 @@ __device__ __forceinline__ void consume(
     }
     A left[X][Frags];
     float step[X];
+#if PV_FAMILY == 237 && defined(BW_PAIR_PACK_NOW)
+    // Retire the second 64-element panel before unpacking the first. In
+    // the single-panel kernel lazy packing is preferable, so keep it.
+    constexpr int prepared=Half==2 ? Frags : (stream_p ? stream_p%3 : Frags);
+#else
     constexpr int prepared=stream_p ? stream_p%3 : Frags;
+#endif
     static_assert(!stream_p || (Frags==4 && !fp && !wide && fast && X==2 &&
                   !compress && !cost_probe && !mass_probe && !half_slab && masked_gain==2));
     float p_multiplier[X];
@@ -1399,7 +1405,10 @@ __device__ __forceinline__ void consume(
 #endif
         #pragma unroll
         for(int u=0;u<prepared;++u) {
-            if constexpr(fp) {
+            if constexpr(Half==2) {
+                left[x][u]=fragment<QA>({pack_fused<0>(weights[x][u*2],p_multiplier[x]),
+                                         pack_fused<0>(weights[x][u*2+1],p_multiplier[x])});
+            } else if constexpr(fp) {
                 const float* p=weights[x][u];
                 left[x][u]=fragment<PA>({half2bits(p[0]*inv,p[1]*inv),half2bits(p[2]*inv,p[3]*inv)});
             } else {
@@ -1444,6 +1453,9 @@ __device__ __forceinline__ void consume(
             mass[x]=__builtin_fmaf(float(m0+m1),spacing,mass[x]);
         }
     }
+#if PV_FAMILY == 237 && defined(BW_PAIR_PACK_NOW)
+    if constexpr(Half==2) __builtin_amdgcn_sched_barrier(0);
+#endif
     if constexpr(k_phase==3) issue_k();
     if constexpr(ks_phase==3) issue_s();
     if constexpr(Measure) stamp[4]=ticks<Measure>();
@@ -1593,7 +1605,9 @@ __device__ __forceinline__ void consume(
                             saved->code(8*x+2*u, prev_inv[x],scratch),
                             saved->code(8*x+2*u+1, prev_inv[x],scratch)});
                     }
-#if !defined(BW_PAIR_NATIVE)
+#if defined(BW_PAIR_INLINE_DIAGNOSTIC)
+                    // Reproduction ONLY. Under high pressure the older asm
+                    // seed gave non-repeatable columns 0..15 in B238.
                     if(u==0) {
                         start_mma(dot[x][0],prev_p[x][u],lo0,dot[x][0]);
                         start_mma(dot[x][1],prev_p[x][u],hi0,dot[x][1]);
