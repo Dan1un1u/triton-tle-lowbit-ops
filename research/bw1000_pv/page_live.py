@@ -35,6 +35,9 @@ class Pages:
         self.spec = None
         self.code = None
         if self.trace:
+            # A fixed-size private probe. After the last replay only the
+            # 512 prefill page numbers by layer remain. Export counts only.
+            self.prefix_table = torch.empty((48,512),device="cuda",dtype=torch.int32)
             self.seen = torch.zeros(1,dtype=torch.long,device="cuda")
             self.index = torch.zeros_like(self.seen)
             from page_replay import canonical
@@ -66,6 +69,7 @@ class Pages:
         self.code = binary_id(merge(self.strategy,tmp,y))
         assert self.code == self.merge_id, (self.code,self.merge_id)
         if self.trace:
+            self.prefix_table[self.count-1].copy_(table.reshape(-1)[:512])
             z = self.baseline(launch, query, key, value, table, lengths, keys, out)
             assert z.data_ptr() == out.data_ptr()
             diff = (z.float()-y.float()).reshape(-1)
@@ -108,6 +112,18 @@ class Pages:
                       mismatch_rows=int((changes!=0).sum()),exact_rows=int((changes==0).sum()),
                       worst_l2=float(err.max()),max_layer_l2=err.amax(0).tolist(),
                       l2=float((delta.double().sum()/norm.double().sum()).sqrt()))
+        prefix=self.prefix_table.cpu().long()
+        assert prefix.min()>=0 and (prefix.sort(1).values.diff(dim=1)>0).all()
+        slot=torch.arange(256)
+        pick=dict(plain=slot*0,flip1=slot&1,flip2=(slot>>1)&1,flip8=(slot>>3)&1,flip_xor=(slot^(slot>>3))&1)
+        def dominance(j):
+            odds=(prefix[:,slot*2+j]&1).sum(dim=1)
+            counts=torch.maximum(odds,256-odds)
+            return [int(counts.min()),int(counts.max())]
+        result["decode_prefix"]=dict(replay=127,layers=48,per_layer=512,
+            consecutive=int((prefix.diff(dim=1)==1).sum()),
+            adjacent_pairs=int(((prefix[:,1::2]-prefix[:,::2]).abs()==1).sum()),
+            dominant_first_parity={k:dominance(j) for k,j in pick.items()})
         result["verified"] = (lengths_ok and not any(breakdown.values())
                               and bool(torch.isfinite(err).all()) and
                               result["worst_l2"] < .01 and result["l2"] < .01)

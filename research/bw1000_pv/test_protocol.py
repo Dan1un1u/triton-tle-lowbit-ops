@@ -1982,6 +1982,16 @@ class Protocol(unittest.TestCase):
             verify(dict(run, aiter_prefill=0))
 
 
+    def test_snapshot_cohort_capacity(self):
+        from runner import snapshot_blocks
+        base=["--snapshot-layers","0,1,22,23,33,42,43,45","--snapshot-cohort","2,5,9,17,23,29,34,40,45,50,56,62"]
+        self.assertEqual(snapshot_blocks(base),4)
+        self.assertEqual(snapshot_blocks(["--snapshot-layers","all"]+base[2:]),24)
+        self.assertEqual(snapshot_blocks(["--snapshot-layers","all"]),2)
+        for bad in (base[:-1]+["1,1"],base[:-1]+["64"],[base[0],"0,48"]+base[2:]):
+            with self.assertRaises(AssertionError):
+                snapshot_blocks(bad)
+
     def test_o_row_shadow_checks_both_phases(self):
         from o_contract import validate
         bins={str(n):dict(sha256=("%064x"%n),size=88) for n in (1,8192)}

@@ -42,6 +42,20 @@ def check_cases(where, need_heldout, need_stage):
             raise ValueError("Diagnostic inputs missing or changed. Prepare with cases.py --heldout")
 
 
+def snapshot_blocks(args):
+    # A live layer writes four ~105 MiB slabs. Round up to 12 GiB units.
+    # Keep argument parsing local so the selected source checkout cannot
+    # be shadowed by an option string while hashing the launch files.
+    if "--snapshot-cohort" not in args:
+        return 2
+    selection=args[args.index("--snapshot-layers")+1]
+    layers=list(range(48)) if selection=="all" else list(map(int,selection.split(",")))
+    selected=list(map(int,args[args.index("--snapshot-cohort")+1].split(",")))
+    assert layers==sorted(set(layers)) and 0<=min(layers)<=max(layers)<48
+    assert selected==sorted(set(selected)) and 0<=min(selected)<=max(selected)<64
+    return (len(layers)*len(selected)+23)//24
+
+
 def capture_space(destination, count):
     # Q for chunks 2..4 and KV for chunks 1..4, all BF16. 12 GiB
     # per 32K request, plus file headers and filesystem allocation.
@@ -326,16 +340,7 @@ def launch():
         assert a.action=="model" and a.capture_to and "--solo" in a.args
         assert not a.panel and not a.capture_to.exists()
         # 192 Q rows, new physical K/V, scales and BF16 results per trajectory.
-        blocks=2
-        if "--snapshot-cohort" in a.args:
-            source=a.args[a.args.index("--snapshot-layers")+1]
-            layers=48 if source=="all" else len(source.split(","))
-            selected=list(map(int,a.args[a.args.index("--snapshot-cohort")+1].split(",")))
-            assert selected==sorted(set(selected)) and 0<=min(selected)<=max(selected)<64
-            # Each layer writes four ~113 MiB snapshots. Reserve a safe
-            # 0.5 GiB/layer, rounding up to the existing 12 GiB units.
-            blocks=(layers*len(selected)+23)//24
-        capture_space(a.capture_to,blocks)
+        capture_space(a.capture_to,snapshot_blocks(a.args))
         a.capture_to.mkdir(mode=0o700, parents=True)
         extra += ["-v", str(a.capture_to.resolve()) + ":/captured"]
     if a.action in ("capture", "capturepv"):
