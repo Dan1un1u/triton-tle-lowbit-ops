@@ -228,7 +228,7 @@ def p_levels(variant):
 
 
 def fp_control(variant):
-    return variant in {634, 637, 640, 643, 1126, 1128, 1135, 1136, 1137, 1139, 1140, 1175, 1178}
+    return variant in {634, 637, 640, 643, 1126, 1128, 1135, 1136, 1137, 1139, 1140, 1175, 1178, 1230, 1232}
 
 
 def exp_mode(variant):

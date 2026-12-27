@@ -102,7 +102,7 @@ def design(a):
         ops.extend(["1175", "1176", "1184", "1202", "1203", "1209"])
         ops.extend(sorted(set(map(str,layer_variants)).difference(ops)))
     top=max(layer_variants,default=0)
-    family=183 if top>=1226 else 174 if top>=1221 else 162 if panel else 143
+    family=189 if top>=1230 else 183 if top>=1226 else 174 if top>=1221 else 162 if panel else 143
     gate=a.gate or "p16n"
     calls, outputs = [], []
     py = [sys.executable, "-B"]

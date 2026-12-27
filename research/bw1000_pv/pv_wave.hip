@@ -6,7 +6,8 @@
 #include <cstdint>
 #include <type_traits>
 
-#define BW_RANGE_MASK (PV_FAMILY==174 || PV_FAMILY==183)
+#define BW_MASS_LANES (PV_FAMILY==183 || PV_FAMILY==189)
+#define BW_RANGE_MASK (PV_FAMILY==174 || BW_MASS_LANES)
 #define BW_SUFFIX_GAIN (PV_FAMILY==162 || BW_RANGE_MASK)
 #define BW_LOCAL_WIDE (PV_FAMILY==158 || BW_SUFFIX_GAIN)
 #define BW_SELECTIVE_PV (PV_FAMILY==143 || BW_LOCAL_WIDE)
@@ -707,8 +708,9 @@ __device__ __forceinline__ void consume(
     // may survive across complete groups. Keep arithmetic on the raw
     // FP32 weights, never their rounded P127 codes. Collapse before
     // entering the FP16 edge; no mass crosses a ray or lane boundary.
-    constexpr int carry=PV_FAMILY==183?((Pickup>>20)&7):0;
-    static_assert(!carry || (!Edge && masked_gain==2 && !fp && X==2 && T==128));
+    constexpr int carry=BW_MASS_LANES?((Pickup>>20)&7):0;
+    static_assert(!carry || (!Edge && X==2 && T==128 &&
+                   ((masked_gain==2 && !fp) || (PV_FAMILY==189 && exponent_probe==4))));
     constexpr int reduce=carry ? ((carry&1)?2:1) : ((Tune>>16)&3);
     if constexpr(carry>=3) {
         #pragma unroll
@@ -1091,7 +1093,7 @@ __device__ __forceinline__ void consume(
             asm("v_max3_f32 %0, %1, %2, %3":"=v"(a):"v"(local),"v"(far),"v"(1.e-28f));
         } else a=fmaxf(maximum(peak[x]),1e-28f);
         const float levels=fp?1024.f:(wide?255.f:127.f);
-        constexpr int grid=PV_FAMILY==183?0:((Pickup>>20)&7);
+        constexpr int grid=BW_MASS_LANES?0:((Pickup>>20)&7);
         static_assert(!grid || (!fp && !wide && !fixed && defer==2));
         float spacing=a*(1.0f/levels);
         if constexpr(suffix_probe) {
@@ -1650,7 +1652,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
                 acc[x][j/4][j%4]=float(__float_as_int(acc[x][j/4][j%4]))*0x1p-15f;
         }
     }
-    if constexpr(PV_FAMILY==183 && ((Pickup>>20)&7)) {
+    if constexpr(BW_MASS_LANES && ((Pickup>>20)&7)) {
         #pragma unroll
         for(int x=0;x<X;++x) {
             const F4 v=carried[x];
@@ -1923,9 +1925,9 @@ inline void aligned(Args a,hipStream_t stream) {
 #if PV_FAMILY == 86 || PV_FAMILY == 125 || PV_FAMILY == 129 || PV_FAMILY == 130 || PV_FAMILY == 131 || PV_FAMILY == 134 || BW_SELECTIVE_PV
 // A spill-aware control. Defer prefetch of the next K until the first
 // V column has been consumed. The second half of V is never read as K.
-template<bool FP, bool Halves, int Phase, bool Hardware=false, bool ShareEdge=false, int ExtraWork=0>
+template<bool FP, bool Halves, int Phase, bool Hardware=false, bool ShareEdge=false, int ExtraWork=0, int Carry=0>
 inline void panel(Args a,hipStream_t stream) {
-    constexpr int pickup=161|(Halves?(1<<16):0)|(ShareEdge?(1<<24):0)|(ShareEdge&&!FP?(3<<13):0)|(ExtraWork<<17);
+    constexpr int pickup=161|(Halves?(1<<16):0)|(ShareEdge?(1<<24):0)|(ShareEdge&&!FP?(3<<13):0)|(ExtraWork<<17)|(Carry<<20);
     constexpr int path=Handoff|(FP?(1<<28):0)|(Hardware?(1<<16):0);
     constexpr int tune=(Tune & ~(7<<27))|(7<<27)|(Phase<<7);
     constexpr int bytes=(FP && !Halves)?32768:16384;
@@ -2041,7 +2043,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1229)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1235)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -2301,7 +2303,20 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         #if BW_LOCAL_WIDE
         // These two policies change the producer's clip-energy threshold only.
         #if BW_RANGE_MASK
-        #if PV_FAMILY == 183
+        #if PV_FAMILY == 189
+        // D189. Cross the exact same bounded interior exp and FP32
+        // accumulation order with FP16 and integer PV. Each version
+        // uses a shared 16 KiB slab in two halves. FP16 V needs twice
+        // as many fragment loads, even though the LDS budget matches.
+        case 1230: panel<true, true,5,false,true,4>(a,stream); break;
+        case 1231: panel<false,true,5,false,true,4>(a,stream); break;
+        case 1232: panel<true, true,5,false,true,4,4>(a,stream); break;
+        case 1233: panel<false,true,5,false,true,4,4>(a,stream); break;
+        // Factor out selective V range and the late K/panel schedule.
+        case 1234: panel<false,true,5,false,true,3,4>(a,stream); break;
+        case 1235: route<161|(3<<13)|(1<<24)|(4<<17)|(4<<20)>(a,stream); break;
+        #endif
+        #if BW_MASS_LANES
         case 1226: route<161|(3<<13)|(1<<24)|(3<<17)|(1<<20)>(a,stream); break;
         case 1227: route<161|(3<<13)|(1<<24)|(3<<17)|(2<<20)>(a,stream); break;
         case 1228: route<161|(3<<13)|(1<<24)|(3<<17)|(3<<20)>(a,stream); break;
