@@ -154,7 +154,13 @@ def audit(opfile,logs,ir=None,scan=False):
                 assert (a["pair_position"],b["pair_position"])==(i%2,1-i%2)
             out["orders"]={"AB":out["n"]//2,"BA":out["n"]//2}
         if hdr[0].get("retrieval57"):
-            assert out["modes"]==["candidate","frozen","matched"]
+            if hdr[0].get("query62"):
+                assert all(h["query62"] and h["retrieval57"]=="recheck" for h in hdr)
+                assert out["modes"]==["q128","candidate","q8192"] and out["n"]==192
+                out["query62"]=True
+            else:
+                assert not any(h.get("query62") for h in hdr)
+                assert out["modes"]==["candidate","frozen","matched"]
             c=Counter(tuple(a["pair_position"] for a in x) for x in zip(*groups,strict=True))
             assert set(c)==set(itertools.permutations(range(3))) and set(c.values())=={out["n"]//6}
             out["orders"]={str(k):v for k,v in c.items()}

@@ -170,6 +170,7 @@ run_pv_study summarize-budget
 * `run_pv_study steps` 单独诊断冻结与 R44 的 64 对 Decode 图内和图间时长。需要宿主机 mthreads-gmi 支持采样。该模式额外记录设备事件和时钟，不支持正式计时。
 * `run_pv_study joint-first` 后接 `run_pv_study joint-rest`，在阶段 384 条的每个激活层同时执行冻结、匹配浮点、R44 和 R51，并将冻结输出送入后续层。先使用 `budget-capture` 和 `budget-cpu` 生成本地的标定验证。若出现单层块超限，会将至多六组量化后 QKV 保存在该次任务的独立目录，勿提交张量。
 * `run_pv_study retrieve-old` 和 `run_pv_study retrieve-new` 各自同卡，分别使用原有 192 条检索题和 768 条新种子。每题在一个引擎里轮转三个配置。需要在所选卡上先做 `op`。两项只保存评分，不进入主时延表。原题与新增题不可合并冒充独立验证。
+* `run_pv_study query-guard` 使用已分析的 192 条原题。O 投影前，最后 128 行或最后 8,192 行用同一隐藏态下额外计算的 FP16 结果。它复用 `op` 放行的两套库，在同一次前向中重复算部分 Attention。该步骤通过 `--query62` 启用，仅用于归因，不会进入正式时延。
 * `run_pv_study twin-check` 要求已运行同卡的 `op-double`。逐层附跑另外一套缓冲实现，交换主路径各覆盖 384 条。检查 `verified-twin-check.json` 的 `changes`，每行依次是主路径序号、输入编号、总 KV 长度、层号和 BF16 位模式不同的元素数。这个操作每次执行两个 Attention，不能与常规指标比较速度。
 * `run_pv_study phase-screen` 只使用 CPU，依赖 `capture-all` 的 45 个活跃层 × 3 个长度的原始输入。按首段计算四组 V 步长，抽取 128 个常规位置和最后 32 个位置估计误差。只用于验证标定假设。
 * [技术说明](TECHNICAL_R44.md)中给出了真实时间、非计时诊断和纯数值模拟的区别。每轮的非默认配置、舍弃理由见 [研究记录](LOG.md)。

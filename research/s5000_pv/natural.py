@@ -95,6 +95,10 @@ class NaturalWorker(frozen.GraphReplayWorker):
         self.begin_fixed_request()
         if hasattr(self,"step_audit"):
             self.step_audit.begin()
+        rows={"q128":128,"q8192":8192}.get(mode)
+        if rows:
+            assert self.ingress and not self.previous
+            mode="candidate"
         if self.ingress:
             self.ingress.begin("candidate" if mode=="previous" and self.same_writer else mode)
         if self.previous:
@@ -105,6 +109,9 @@ class NaturalWorker(frozen.GraphReplayWorker):
                 mode="candidate"
         if self.binding:
             self.binding.begin(mode,protect)
+            if rows:
+                from .query62 import QueryGuard
+                self.query62=QueryGuard(self.binding,rows)
             if hasattr(self,"twin61"):
                 assert mode=="candidate"
                 other=self.previous if self.binding is self.current else self.current
@@ -123,6 +130,9 @@ class NaturalWorker(frozen.GraphReplayWorker):
         if self.binding:
             pv = self.binding.finish()
             report["pv"] = pv
+            if hasattr(self,"query62"):
+                report["query62"]=self.query62.finish()
+                del self.query62
             if hasattr(self,"twin61"):
                 report["twin61"]=self.twin61.finish()
         if self.ingress:
@@ -216,7 +226,10 @@ def main():
     p.add_argument("--record-projection",type=int,nargs="+",default=[],help="Separate untimed BF16 QKV fixture capture by layer")
     p.add_argument("--after-trace",action="store_true",help="One separate profiled request after the timed ones")
     p.add_argument("--twin61",action="store_true",help="Untimed per-layer bit comparison of FP8 buffering schedules")
+    p.add_argument("--query62",action="store_true",help="Old retrieval only: float rescue of 128 vs 8192 final rows")
     args = p.parse_args()
+    if args.query62:
+        assert args.retrieval57=="recheck" and TESTED and not args.twin61
     if args.twin61:
         assert __debug__ and TESTED and args.same_writer and args.crossover=="pair"
         assert args.first==0 and args.count==384 and args.warmup==4
@@ -397,6 +410,8 @@ def main():
         head["twin61"]=True
     if args.retrieval57:
         head["retrieval57"]=args.retrieval57
+        if args.query62:
+            head["query62"]=True
     if args.extended44:
         head["extended44"]=True
     if args.unseen32:
@@ -433,7 +448,8 @@ def main():
         outputs=[args.output.with_suffix(".jsonl")]
         if args.retrieval57:
             masks.extend([args.protect,args.protect])
-            outputs.extend([args.output.parent/f"{k}.jsonl" for k in ("frozen","matched")])
+            suffixes=("candidate","q8192") if args.query62 else ("frozen","matched")
+            outputs.extend([args.output.parent/f"{k}.jsonl" for k in suffixes])
         if args.crossover:
             masks.append(args.protect)
             outputs.append(args.output.parent/"previous.jsonl")
@@ -478,7 +494,7 @@ def main():
             item = rows[idx] if idx>=0 else ["warmup", ids]
             mode="candidate" if TESTED else "frozen"
             if args.retrieval57:
-                mode=("candidate","frozen","matched")[slot]
+                mode=(("q128","candidate","q8192") if args.query62 else ("candidate","frozen","matched"))[slot]
             if args.crossover:
                 mode=("candidate","previous","matched")[slot]
             if args.matched_only or (args.matched_pair and slot==1):

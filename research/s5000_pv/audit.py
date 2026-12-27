@@ -62,7 +62,19 @@ def read(path):
             assert all(len(xs)==48 and all(0<=x<=33554432 for x in xs) for xs in changes.values())
         elif header.get("retrieval57"):
             assert not ({"wall_s","tpot_ms","prefill_s","decode_s"}&s.keys())
-            assert s["mode"]==("candidate","frozen","matched")[header["retrieval_slot"]]
+            names=("q128","candidate","q8192") if header.get("query62") else ("candidate","frozen","matched")
+            assert s["mode"]==names[header["retrieval_slot"]]
+            if s["mode"] in ("q128","q8192"):
+                assert header["retrieval57"]=="recheck"
+                diag=w["query62"]
+                assert diag["rows"]==int(s["mode"][1:]) and diag["ctx"]==32768
+                assert diag["layers"]==[i for i in range(48) if i not in (4,14,45)]
+                assert diag["hashes"]==pv["fp_hashes"]
+                assert len(diag["prior_differences"])==45
+                assert all(0<=n<=diag["rows"]*32*128 for n in diag["prior_differences"])
+                assert sum(diag["prior_differences"])>0
+            else:
+                assert "query62" not in w
         elif header.get("layer_audit"):
             assert s["mode"]=="compare" and not ({"wall_s","tpot_ms","prefill_s","decode_s","correct"}&s.keys())
         else:

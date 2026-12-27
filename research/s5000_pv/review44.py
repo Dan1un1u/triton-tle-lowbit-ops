@@ -248,11 +248,13 @@ def verify(available=False,resample=False):
         assert j["proof"]["n"]==384
         result=common_scan([DATA/file for file in j["proof"]["logs"]],DATA/"op56.json",DATA/"ir44.json")
         same(as_json(result),j,"joint scan")
-    for key in ("ret57","fresh57"):
+    for key in ("ret57","fresh57","query62"):
         if ready(key):
             obj=load(key)
-            assert obj["proof"]["n"]==(192 if key=="ret57" else 768)
-            result=retrieval_score([DATA/f for f in obj["proof"]["logs"]],DATA/"op57.json",DATA/"ir44.json")
+            assert obj["proof"]["n"]==(768 if key=="fresh57" else 192)
+            assert bool(obj["proof"].get("query62"))==(key=="query62")
+            op="op56.json" if key=="query62" else "op57.json"
+            result=retrieval_score([DATA/f for f in obj["proof"]["logs"]],DATA/op,DATA/"ir44.json")
             same(as_json(result),obj,key)
     if missing:
         print("Incomplete study, skipped",*missing)

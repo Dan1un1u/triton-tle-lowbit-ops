@@ -164,6 +164,70 @@ def main_table():
         " [逐请求核验](evidence/proof-stage44.json)",
         [("candidate",k) for k in keys],quantiles=True)
 
+def joint_error():
+    data=load("joint56")
+    names={"matched":"FP16 双缓冲", "frozen":"冻结 FP16 PV", "r44":"R44", "r51":"R51"}
+    rows=[]
+    for pair,v in data["active"].items():
+        label=" 相对 ".join(names[x] for x in pair.split("_vs_"))
+        assert v["n"]==384*135
+        peak=v["peak"]
+        row=[label, f'{v["n"]:,}', *[f'{v[k]*100:.5f}%' for k in ("global_l2","median","p95")],
+             f'{peak["l2"]*100:.5f}%', f'{peak["index"]} / {peak["layer"]} / {peak["context"]//1024}K',
+             v["at_least_one_percent"]]
+        rows.append(row)
+    return table(["候选相对参考","层块","合并 L2","中位","P95","最大","题 / 层 / 总 KV","≥1%"],rows)
+
+
+def retrieval(key,subset):
+    group=load(key)["stats"][subset]
+    labels={**ARM,"q128":"最后 128 行用 FP16","q8192":"最后一块全 FP16"}
+    vals,delta,by_style=[],[],[]
+    for name,arm in group["arms"].items():
+        info=arm["detail"]
+        assert info["misses"]==8*group["n"]-sum(info["by_band"])
+        vals.append([labels[name],*[ci(arm[k]) for k in ("exact","field","unordered")],
+                     f'{round(arm["exact"]["mean"]*group["n"]/100)}/{group["n"]}',info["length_not_8"]])
+    for name,x in group["delta_pp"].items():
+        pair=" − ".join(labels[a] for a in name.split(" vs "))
+        delta.append([pair,*[ci(x[k]) for k in ("exact","field","unordered")],
+                      *[f'{x[k]["wins"]}/{x[k]["losses"]}' for k in ("exact","field")]])
+        by_style.append([pair,*[f"{v[0]:+.2f} / {v[1]:+.2f}" for v in (x["by_template"][k] for k in ("row","chinese","xml"))]])
+    return [table(["配置","检索全对 %","字段命中 %","无序命中 %","全对数","输出数量≠8"],vals),
+            table(["差值，百分点","检索全对","字段命中","无序命中","全对胜/负","字段胜/负"],delta),
+            table(["按文体的全对 / 字段差，百分点","英文 Row","中文","XML"],by_style)]
+
+
+def extra_audits():
+    twins=load("proof-twin61")
+    return ["## 10. 固定相同的 Q、K、V 分解算法偏差",
+            "[3 号卡同前向对照](evidence/joint56.json)复用阶段 384 条，不增加样本数。"
+            "每次仅将冻结输出送入下一层。只纳入会用到 FP8 的 45 层 × 3 个块。"
+            "本表能将浮点调度差异与实际 FP8 和保护策略的差异分开。"
+            "这组是另一次完整执行，不能覆盖第 5 节已观察到的异常。",joint_error(),
+            "## 11. 检索任务的额外复查",
+            "192 条是主批和补充批已有题目的重放。768 条使用预先锁定的新随机种子，"
+            "以相同模板和位置规则生成。每个问题 8 个字段，每个 4K 位置区间抽一个。"
+            "全对要求顺序、数量和内容一致，字段命中也要求位置匹配。无序命中只作诊断。"
+            "三种配置每题各跑一次，六种排列各占六分之一。每种文体内按问题成对重抽样 20,000 次，"
+            "同题的字段一起抽取。以下批次未取时延。[口径](score57.py) · [输入签名](retrieval57.txt)",
+            "### 同题复查，192 条 · [分项与汇总](evidence/ret57.json)",
+            *retrieval("ret57","both"),
+            "### 新题，768 条 · [分项与汇总](evidence/fresh57.json)",
+            *retrieval("fresh57","fresh"),
+            "### 只改最后一块指定行，192 条旧题 · [诊断](evidence/query62.json)",
+            "同一前向计算出 FP8 和匹配的 FP16 输出，再按行覆盖，位于 O 投影之前。"
+            "两条分支均参与执行，不能把这组结果作为可部署内核的时延。"
+            "这是对已分析题目的定向复查，不参与 768 条新题的结论。",
+            *retrieval("query62","both"),
+            "## 12. 同一前向中两种缓冲深度的逐位对照",
+            f'[诊断](evidence/proof-twin61.json)在同一张卡上交换主从，384 对请求、'
+            f'{twins["layer_blocks"]:,} 个层块，其中 {twins["fp8_blocks"]:,} 个混合层块。'
+            f'BF16 输出中有位差异的层块共 {len(twins["changes"]):,} 个。'
+            f'两次完整生成的输出序列一致 {twins["same_tokens"]["previous"]}/384。'
+            '同一前向内部的比较固定了当前层的真实输入。不同前向即使使用相同提示，也不保证每层隐藏态完全相同。']
+
+
 def report():
     if not __debug__:
         raise RuntimeError("requires Python assertions")
@@ -225,6 +289,7 @@ def report():
         "同进程三路交错，不替换主表 R44，不用补充集选择参数。"
         "[标定与派发](evidence/proof-model51.json)",
         [("budget","r44"),("budget","matched")],base=None)
+    parts+=extra_audits()
     return "\n\n".join(parts)+"\n"
 
 

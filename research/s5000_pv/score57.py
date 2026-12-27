@@ -54,12 +54,12 @@ def slices(rows,mask):
                 length_not_8=sum(x["parsed"]!=8 for x in retained))
 
 
-def contrast(groups,raw,mask,seed):
+def contrast(groups,raw,mask,seed,names=NAMES):
     mat=raw[mask]
     fmt=np.array([x["retrieval"]["template"] for x in groups[0]])[mask]
     assert len(set(fmt))==3
     rng=np.random.default_rng(seed)
-    sums=np.zeros((REPS,len(NAMES),len(METRICS)),dtype=float)
+    sums=np.zeros((REPS,len(names),len(METRICS)),dtype=float)
     for code in range(3):
         v=mat[fmt==code]
         assert len(v)*3==len(mat)
@@ -69,14 +69,14 @@ def contrast(groups,raw,mask,seed):
     sums/=len(mat)
     mean=mat.mean(0)
     item=dict(n=len(mat),seed=seed,reps=REPS,arms={},delta_pp={})
-    for i,arm in enumerate(NAMES):
+    for i,arm in enumerate(names):
         item["arms"][arm]={k:stat(mean[i,j],sums[:,i,j]) for j,k in enumerate(METRICS)}
         item["arms"][arm]["detail"]=slices(groups[i],mask)
         item["arms"][arm]["by_template"]={k:mat[fmt==code,i].mean(0).tolist()
                                            for code,k in enumerate(TEMPLATES)}
     for a,b in ((0,1),(2,1),(0,2)):
         delta=mat[:,a]-mat[:,b]
-        key=NAMES[a]+" vs "+NAMES[b]
+        key=names[a]+" vs "+names[b]
         item["delta_pp"][key]={k:dict(**stat(mean[a,j]-mean[b,j],sums[:,a,j]-sums[:,b,j]),
                                      wins=int((delta[:,j]>0).sum()),losses=int((delta[:,j]<0).sum()))
                                for j,k in enumerate(METRICS)}
@@ -93,7 +93,9 @@ def analyze(files,op,ir):
     mat=np.stack([request(name,g) for g in groups],axis=1)
     idx=np.array(schedule(name))
     subsets={"fresh":idx>=472} if name=="fresh" else {"main":idx<376,"extra":idx>=376,"both":idx>=280}
-    stats={k:contrast(groups,mat,active,122757+j) for j,(k,active) in enumerate(subsets.items())}
+    names=tuple(proof["modes"])
+    assert names==(("q128","candidate","q8192") if proof.get("query62") else NAMES)
+    stats={k:contrast(groups,mat,active,122757+j,names) for j,(k,active) in enumerate(subsets.items())}
     return dict(proof=proof,stats=stats)
 
 

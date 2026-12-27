@@ -260,6 +260,14 @@ case "${1:-help}" in
         python3 -B "$p/stage35.py" "$w/budget-summary.json" "r44=$w/budget-run-previous.jsonl.gz" \
             "matched=$w/budget-run-matched.jsonl.gz" "budget=$w/budget-run.jsonl.gz"
         ;;
+    query-guard)
+        new
+        test -r "$w/op.json"
+        launch "$1" w8a8 --warmup 6 --count 192 --retrieval57 recheck --query62 "${common[@]}"
+        pack "$1"; pack "$1" candidate "$1-candidate"; pack "$1" q8192 "$1-q8192"
+        python3 -B "$p/score57.py" "$w/$1.json" "$w/op.json" "$w/ir.json" \
+            "$w/$1.jsonl.gz" "$w/$1-candidate.jsonl.gz" "$w/$1-q8192.jsonl.gz"
+        ;;
     retrieve-old|retrieve-new)
         new
         group=recheck
