@@ -45,8 +45,34 @@ __device__ __forceinline__ VB expand(uint32_t x) {
 // Mode 0 keeps the old LDS and partial layout. 1 changes only the LDS bank
 // mapping. 2 stores contiguous [column block,group,h,i] vectors for the merge.
 // 3 shares the final work: wave 0 sends columns 4..7 and wave 1 sends 0..3.
+// D116: each of the 16 lanes in a row uses the same 16 scales. Load
+// every scale once per wave and broadcast with constant DS swizzles.
+template<bool Compact> struct Scales {
+    float one;
+    const float *p;
+    __device__ __forceinline__ Scales(const float* ptr, int h, int g): p(ptr) {
+        if constexpr(Compact) one=p[(h/4*16+4*g+h%4)*4];
+    }
+    template<int J>
+    __device__ __forceinline__ float at(int g) const {
+        if constexpr(Compact)
+            return __builtin_bit_cast(float, __builtin_amdgcn_ds_swizzle(
+                        __builtin_bit_cast(int,one), 16 | (J<<5)));
+        else return p[((J/4)*16+4*g+J%4)*4];
+    }
+    __device__ __forceinline__ float pick(int j,int g) const {
+#define SLOT(N) case N: return at<N>(g);
+        switch(j) {
+            SLOT(0) SLOT(1) SLOT(2) SLOT(3) SLOT(4) SLOT(5) SLOT(6) SLOT(7)
+            SLOT(8) SLOT(9) SLOT(10) SLOT(11) SLOT(12) SLOT(13) SLOT(14) SLOT(15)
+        }
+#undef SLOT
+        __builtin_unreachable();
+    }
+};
+
 template<int Mode>
-__global__ void page_pair(Args a) {
+__device__ __forceinline__ void do_pair(Args a) {
     constexpr bool packed = Mode>=2;
     constexpr bool dual = Mode==3;
     const int w=threadIdx.x/64, lane=threadIdx.x%64, h=lane%16, g=lane/16;
@@ -58,6 +84,15 @@ __global__ void page_pair(Args a) {
     const auto k=a.k+p*a.k_stride+kv*8192;
     const auto v=reinterpret_cast<const uint32_t*>(a.v+p*a.v_stride+kv*8192);
     const auto ks=a.ks+p*a.ks_stride+kv, vs=a.vs+p*a.vs_stride+kv;
+    constexpr bool compact = Mode==5 || Mode==7;
+    constexpr bool early = Mode==6 || Mode==7;
+    Scales<compact> kstep(ks,h,g), vstep(vs,h,g);
+    uint32_t vb[32];
+    if constexpr(early) {
+        #pragma unroll
+        for(int j=0;j<32;++j) vb[j]=v[j*64+lane];
+        __builtin_amdgcn_sched_barrier(0);
+    }
     const float qs=h<8?a.qs[qi]*a.scale:0.f;
     QA q[4];
     #pragma unroll
@@ -78,7 +113,7 @@ __global__ void page_pair(Args a) {
         #pragma unroll
         for(int i=0;i<4;++i) {
             int u=t*16+4*g+i;
-            float x=u<valid?float(dot.x[i])*(qs*ks[u*4]):-INFINITY;
+            float x=u<valid?float(dot.x[i])*(qs*kstep.pick(t*4+i,g)):-INFINITY;
             score[t][i]=x;
             high=fmaxf(high,x);
         }
@@ -95,7 +130,7 @@ __global__ void page_pair(Args a) {
             int u=t*16+4*g+i;
             float x=__builtin_amdgcn_exp2f(score[t][i]-safe);
             mass+=x;
-            y[t].x[i]=__float2half_rn(x*(u<valid?vs[u*4]:0.f));
+            y[t].x[i]=__float2half_rn(x*(u<valid?vstep.pick(t*4+i,g):0.f));
         }
     }
     mass+=__shfl_xor(mass,16,64);
@@ -107,7 +142,7 @@ __global__ void page_pair(Args a) {
         du_fill_fragment(dot,0.f);
         #pragma unroll
         for(int t=0;t<4;++t) {
-            VB b=expand(v[(t*8+c)*64+lane]);
+            VB b=expand(early?vb[t*8+c]:v[(t*8+c)*64+lane]);
             du_mma_sync(dot,y[t],b,dot);
         }
         __builtin_memcpy(result+c,dot.x,16);
@@ -159,6 +194,12 @@ __global__ void page_pair(Args a) {
         }
     }
 }
+
+template<int Mode>
+__global__ void page_pair(Args a) { do_pair<Mode>(a); }
+
+template<int Mode>
+__global__ __launch_bounds__(128) void page_pair128(Args a) { do_pair<Mode>(a); }
 }
 
 extern "C" int run_pair(
@@ -175,6 +216,9 @@ extern "C" int run_pair(
 #define MODE(N) case N: page_pair<N><<<grid,128,0,stream>>>(a); break;
         MODE(0) MODE(1) MODE(2) MODE(3)
 #undef MODE
+#define BOUNDED(N) case N: page_pair128<N><<<grid,128,0,stream>>>(a); break;
+        BOUNDED(4) BOUNDED(5) BOUNDED(6) BOUNDED(7)
+#undef BOUNDED
         default: return hipErrorInvalidValue;
     }
     return hipGetLastError();

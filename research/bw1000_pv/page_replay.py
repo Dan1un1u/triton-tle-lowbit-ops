@@ -16,7 +16,11 @@ from quant_attention.cache import quantize_token_heads
 
 KEYS = 32896
 PLANS = {"baseline": (-1,0), "rebuilt": (0,0), "bank": (1,0), "bank_tail": (1,-1),
-         "pack1": (2,1), "pack2": (2,2), "both1": (3,1), "both2": (3,2)}
+         "pack1": (2,1), "pack2": (2,2), "both1": (3,1), "both2": (3,2),
+         "row": (2,9), "tail1": (2,11), "tail2": (2,12),
+         "bound": (4,2), "broadcast": (5,2), "preload": (6,2), "together": (7,2),
+         "bound_tail": (4,12), "broadcast_tail": (5,12),
+         "preload_tail": (6,12), "together_tail": (7,12)}
 
 
 def delta(x, ref):

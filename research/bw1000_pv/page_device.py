@@ -52,6 +52,51 @@ def _packet_merge(Partial, Maximum, Mass, Out, SPLITS: tl.constexpr, PAD: tl.con
 
 
 @triton.jit
+def _row_merge(Partial, Maximum, Mass, Out, SPLITS: tl.constexpr):
+    # D116 control. Read the new packed layout but retain the old logical
+    # reduction over 512 components for one head and 64 channels at a time.
+    row = tl.program_id(0)
+    cols = tl.program_id(1) * 64 + tl.arange(0,64)
+    s = tl.arange(0,512)
+    b = row//8*SPLITS + s
+    i = b*8 + row%8
+    x = tl.load(Maximum+i,s<SPLITS,other=-float("inf"))
+    top = tl.max(x,0)
+    w = tl.exp2(x-tl.where(top==-float("inf"),0.,top))
+    den = tl.sum(w*tl.load(Mass+i,s<SPLITS,other=0.),0)
+    addr = cols//16*128 + (cols%4)*32 + (row%8)*4 + (cols%16)//4
+    blocks = tl.load(Partial+b[:,None]*1024+addr[None,:],s[:,None]<SPLITS,other=0.)
+    tl.store(Out+row*128+cols,tl.sum(blocks*w[:,None],0)/tl.maximum(den,1.))
+
+
+@triton.jit
+def _packet_plus_one(Partial, Maximum, Mass, Out, PACKETS: tl.constexpr):
+    # Decode always has 256 full pairs and exactly one tail pair. Keep
+    # that pair explicit, without expanding the reduction width to 512.
+    kv = tl.program_id(0)
+    off = tl.program_id(1) * (PACKETS*32) + tl.arange(0, PACKETS*32)
+    h = tl.arange(0, 8)
+    base = kv*257 + tl.arange(0,256)
+    last = kv*257+256
+    index = base[:,None]*8+h[None,:]
+    x = tl.load(Maximum+index)
+    tail = tl.load(Maximum+last*8+h)
+    peak = tl.maximum(tl.max(x,0),tail)
+    safe = tl.where(peak==-float("inf"),0.,peak)
+    a = tl.exp2(x-safe[None,:])
+    b = tl.exp2(tail-safe)
+    den = tl.sum(a*tl.load(Mass+index),0) + b*tl.load(Mass+last*8+h)
+    raw = tl.load(Partial+base[:,None]*1024+off[None,:])
+    end = tl.load(Partial+last*1024+off)
+    y = tl.sum(tl.reshape(raw,(256,PACKETS,8,4))*a[:,None,:,None],0)
+    y += tl.reshape(end,(PACKETS,8,4))*b[None,:,None]
+    row = kv*8+(off//4)%8
+    col = (off//128)*16+((off//32)%4)+(off%4)*4
+    out = y/tl.maximum(den,1.)[None,:,None]
+    tl.store(Out+row*128+col,tl.reshape(out,(PACKETS*32,)))
+
+
+@triton.jit
 def _tail_merge(Partial, Maximum, Mass, Out, SPLITS: tl.constexpr, COLS: tl.constexpr):
     # 32768 + (1..128) keys. The 257th partial must not double the whole
     # reduction size. Fuse it at the last step. FP32 sum order may differ.
@@ -99,6 +144,12 @@ def issue(handle, mode, q, k, v, table, length, keys, buffers):
 def merge(strategy, buffers, out):
     n = buffers[1].size(1)
     pad = triton.next_power_of_2(n)
+    if strategy == 9:
+        assert n==257
+        return _row_merge[(32,2)](*buffers, out, n, num_warps=4)
+    if strategy in (11,12):
+        assert n==257
+        return _packet_plus_one[(4,32//(strategy-10))](*buffers, out, strategy-10, num_warps=4)
     if strategy > 0:
         return _packet_merge[(4,32//strategy)](*buffers, out, n, pad, strategy, num_warps=4)
     if strategy == -1:
