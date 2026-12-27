@@ -23,6 +23,8 @@ if SHORT_IO:
     # first can recurse through xvLLM's _custom_ops and fa_utils import hooks.
     # Do not create a model or run graph-capture setup in the timed path.
     from vllm import LLM, SamplingParams  # noqa
+    from vllm.platforms import current_platform
+    current_platform.import_kernels()
     from backends.kunlun_p800 import portable_runtime as _counter
 import vllm_xpu._C  # noqa
 
