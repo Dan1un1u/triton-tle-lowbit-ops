@@ -308,11 +308,11 @@ class Audit(NaturalAudit, BaseAudit):
         op.refinement = plan
         return op.layer_variant
 
-    def set_live_capture(self, layers):
+    def set_live_capture(self, layers, case=None):
         from live_reference import Capture
         if layers:
             assert self._pv.live is None and self._pv.active
-            self._pv.live = Capture(layers)
+            self._pv.live = Capture(layers,case)
             return True
         saved, self._pv.live = self._pv.live, None
         return saved.result()

@@ -28,8 +28,13 @@ def unpack(packed, key):
 
 
 class Capture:
-    def __init__(self, layers):
+    def __init__(self, layers, case=None):
         self.layers = set(layers)
+        self.folder = Path("/captured")
+        if case is not None:
+            assert type(case) is int and 0 <= case < 64
+            self.folder = self.folder / f"case-{case}"
+            self.folder.mkdir(mode=0o700)
         self.records = []
         self.seen = set()
         self.tables = {}
@@ -52,7 +57,7 @@ class Capture:
             assert cache.codes.shape[1:] == (64,4,128)
             item[tag] = copy(cache.codes.index_select(0,pages))
             item[tag+"s"] = copy(cache.scales.index_select(0,pages).reshape(8192,4))
-        file = Path("/captured") / f"live-{layer}-{n}.pt"
+        file = self.folder / f"live-{layer}-{n}.pt"
         assert not file.exists()
         torch.save(item,file)
         self.records.append(dict(layer=layer,keys=n,variant=variant,bytes=file.stat().st_size,
@@ -65,19 +70,29 @@ class Capture:
 
 
 def run(engine, report, opts):
-    from pv_common import inputs, rpc, sampler, token_hash, read_inputs
-    from system_study import hit_proof
-    from bw1000_official_aiter_graph import publish, sample_request
+    from pv_common import inputs, read_inputs
     layers = list(range(48)) if opts.snapshot_layers == "all" else list(map(int,opts.snapshot_layers.split(",")))
     assert sorted(set(layers)) == layers and min(layers)>=0 and max(layers)<48
-    if opts.snapshot_case < 0:
-        prompt = inputs()[0]
-    else:
-        # Development prompts only. The sealed independent panel has no
-        # mount point on this path.
-        prompt = read_inputs([0],None)[0][opts.snapshot_case][2][1]
-    assert len(prompt) == 32768
-    assert rpc(engine,"set_live_capture",layers)
+    if not opts.snapshot_cohort:
+        prompt=inputs()[0] if opts.snapshot_case<0 else read_inputs([0],None)[0][opts.snapshot_case][2][1]
+        _one(engine,report,opts,layers,prompt,opts.snapshot_case,False)
+        return
+    cases=[int(v) for v in opts.snapshot_cohort.split(",")]
+    assert cases==sorted(set(cases)) and 0<=min(cases)<=max(cases)<64
+    assert opts.snapshot_case==-1 and not Path("/unseen/panel.json").exists()
+    items=read_inputs([0],None)[0]
+    for case in cases:
+        shard,index,sample=items[case]
+        assert shard==0 and index==case
+        _one(engine,report,opts,layers,sample[1],case,True,sample[0])
+
+
+def _one(engine,report,opts,layers,prompt,case,many,domain=None):
+    from pv_common import rpc,sampler,token_hash
+    from system_study import hit_proof
+    from bw1000_official_aiter_graph import publish,sample_request
+    assert len(prompt)==32768
+    assert rpc(engine,"set_live_capture",layers,case if many else None)
     item = sample_request(engine,prompt,sampler(),0)
     records = rpc(engine,"set_live_capture",[])
     a = item["audit"]
@@ -87,16 +102,22 @@ def run(engine, report, opts):
     if "mv_proof" in report:
         assert a["decode_mv"]==report["capture"]["projection_capture"]
     data = dict(diagnostic=True,variant=opts.variant,source=digest(__file__),
-                case=opts.snapshot_case, prompt_digest=token_hash(prompt),layers=layers,
+                case=case, prompt_digest=token_hash(prompt),layers=layers,
                 records=records,binary=report["binary"],stage=report["stage"],
                 dataflow=report["dataflow"],audit=a,keys=opts.keys,
                 board=report["dispatch"]["pci_bus_id"],producer=report["producer_check"]["sha256"])
-    publish(Path("/captured/live.json"),data)
-    publish(Path("snapshot.json"),data)
+    if many:
+        assert domain in ("hotpot","squad","lookup")
+        data.update(domain=domain,shard=0)
+        publish(Path("/captured")/f"case-{case}"/"live.json",data)
+        publish(Path(f"snapshot-{case}.json"),data)
+    else:
+        publish(Path("/captured/live.json"),data)
+        publish(Path("snapshot.json"),data)
     print("captured",len(records),"actual outputs",flush=True)
 
 
-def check(data, selected, path):
+def check(data, selected, path, out=Path("livecheck.json")):
     from pv_ref import reference, per_head
     from operator_base import distance
     import pv_stage as stage
@@ -113,7 +134,6 @@ def check(data, selected, path):
     result = dict(complete=False,binary=data["binary"],stage=data["stage"],case=data["case"],
                   layers=include,prompt_digest=data["prompt_digest"],board=data["board"],
                   snapshot=digest(path/"live.json"),tests=[])
-    out = Path("livecheck.json")
     for layer in include:
         seen = {t:[] for t in ("k","ks","v","vs")}
         for n in data["keys"]:
@@ -157,8 +177,19 @@ def check(data, selected, path):
 if __name__ == "__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--layers",type=int,nargs="+")
+    parser.add_argument("--cohort",type=int,nargs="+",choices=range(64))
     args=parser.parse_args()
     torch.backends.cuda.matmul.allow_tf32=False
     with torch.no_grad():
         root=Path("/cases")
-        check(json.loads((root/"live.json").read_bytes()),args.layers,root)
+        if args.cohort:
+            assert args.cohort==sorted(set(args.cohort))
+            seen=set()
+            for i in args.cohort:
+                sub=root/f"case-{i}"
+                source=json.loads((sub/"live.json").read_bytes())
+                assert source["case"]==i and source["shard"]==0 and source["prompt_digest"] not in seen
+                seen.add(source["prompt_digest"])
+                check(source,args.layers,sub,Path(f"livecheck-{i}.json"))
+        else:
+            check(json.loads((root/"live.json").read_bytes()),args.layers,root)

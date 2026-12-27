@@ -217,6 +217,25 @@ def export(root,dest,tag,include=()):
             publish(out/(tag+"live"),root/"live-check",dict(
                 live=snap,joint=root/"live"/"joint.json",checked=root/"live-check"/"livecheck.json"),
                 proofs=tag)
+        if "cohort" in include:
+            sub=root/"cohort"
+            checks=root/"cohort-check"
+            assert identity(sub)==expected==identity(checks)
+            group=root/"cohort-snapshots"
+            paths=sorted(group.glob("case-*/live.json"))
+            assert paths and len(paths)==len(list(checks.glob("livecheck-*.json")))
+            seen=set()
+            for path in paths:
+                frozen=read(path)
+                case=frozen["case"]
+                assert 0<=case<64 and path.parent.name==f"case-{case}" and frozen["shard"]==0
+                assert frozen["prompt_digest"] not in seen
+                seen.add(frozen["prompt_digest"])
+                assert frozen["audit"]["pv"]["refinement"]==solo["refinement"]
+                assert frozen["audit"]["decode_mv"]==solo["samples"][0]["audit"]["decode_mv"]
+                assert next_check.sha(path)==next_check.sha(sub/f"snapshot-{case}.json")
+                publish(out/(tag+f"case{case}"),checks,dict(live=path,joint=sub/"joint.json",
+                        checked=checks/f"livecheck-{case}.json"),proofs=tag)
         natural_receipts(root,out,names,common,expected,solo,include)
         for folder in sorted(out.iterdir()):
             next_check.check(folder)
@@ -232,7 +251,7 @@ if __name__=="__main__":
     parser.add_argument("dest",type=Path)
     parser.add_argument("--tag",default="panel")
     parser.add_argument("--include",nargs="+",choices=("activity","live","panel-cross","pv-cross","rank-control",
-                        "natural","fp-panel","fp-sites","p127-sites"),
+                        "natural","fp-panel","fp-sites","p127-sites","cohort"),
                         default=[],help="Fail if any requested evidence is missing or from a different experiment")
     a=parser.parse_args()
     export(a.root,a.dest,a.tag,a.include)

@@ -41,8 +41,13 @@ POLICIES["conservative"] = (
 POLICIES["selective"] = tuple(t.replace("1219/","1222/") for t in POLICIES["suffix"])
 POLICIES["carry"] = tuple(t.replace("1222/","1229/") for t in POLICIES["selective"])
 POLICIES["issue"] = tuple(t.replace("1229/","1246/") for t in POLICIES["carry"])
+# Guard only the two repeat outliers; the original issue policy stays
+# selectable. Row-local P255 uses an integer seed, not a floating PV.
+POLICIES["guarded"] = tuple(
+    t.replace("1205/all/0","1215/all/0").replace("1213/all/1","1213/all/1,42")
+      .replace(",41-42,44-47",",41,44-47") for t in POLICIES["issue"])
 PREP = ("capture", "compile", "op", "experts", "moe", "route", "pages", "mv")
-STAGES = PREP + ("fixed", "rank-control", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "bf16", "native", "frozen", "v1119", "candidate", "score")
+STAGES = PREP + ("fixed", "rank-control", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
 
 
 def parser():
@@ -66,6 +71,8 @@ def parser():
                     help="Compile and verify D189 in addition to the selected integer path")
     ap.add_argument("--page", choices=("broadcast_tail","serial"), default="broadcast_tail",
                     help="Two parallel waves or the D147 one-wave implementation")
+    ap.add_argument("--cohort-cases",nargs="+",type=int,choices=range(64))
+    ap.add_argument("--cohort-layers",nargs="+",type=int,choices=range(48))
     ap.add_argument("--steps", nargs="+", choices=STAGES+("prepare",), required=True)
     ap.add_argument("--plan", action="store_true")
     return ap
@@ -88,6 +95,12 @@ def design(a):
     steps = [s for token in a.steps for s in (pre if token=="prepare" else [token])]
     if len(steps)!=len(set(steps)) or not set(steps).issubset(set(pre)|set(STAGES[len(PREP):])):
         raise ValueError("Repeated step or incompatible with the inputs supplied")
+    if "cohort" in steps:
+        if a.arm!="panel" or a.panel:
+            raise ValueError("Cohort checks use development inputs only")
+        for v in (a.cohort_cases,a.cohort_layers):
+            if not v or sorted(set(v))!=v:
+                raise ValueError("Provide ordered, distinct development cases and layers")
     if "live" in steps and a.arm=="float":
         raise ValueError("Full integer-only PV error audit does not apply to the FP16 control")
     panel = a.arm=="panel"
@@ -238,6 +251,12 @@ def design(a):
             if not panel or a.page!="serial" or gate not in ("pack4_kn","pack_kn"):
                 raise ValueError("Panel crossover requires --arm panel, direct --gate and --page serial")
             run(step,*traced,"model",*active,"--rounds","14","--solo","--panel-cross")
+        elif step=="cohort":
+            snap=reserve("cohort-snapshots")
+            run("cohort","--inputs",cases,"--capture-to",snap,*traced,"model",*active,
+                "--rounds","1","--solo","--snapshot-layers",",".join(map(str,a.cohort_layers)),
+                "--snapshot-cohort",",".join(map(str,a.cohort_cases)))
+            run("cohort-check","--inputs",snap,"livecheck","--cohort",*map(str,a.cohort_cases))
         elif step=="live":
             snap = reserve("snapshot")
             run("live","--capture-to",snap,*traced,"model",*active,"--rounds","1","--solo",
@@ -272,7 +291,7 @@ def main():
     env = dict(os.environ)
     for key in ("BW1000_ATTENTION_BUILD","BW1000_ATTENTION_FROM","PYTHONOPTIMIZE"):
         env.pop(key,None)
-    if {"prepare","capture","candidate","v1119","bf16","native","frozen","fp-panel","fp-sites","p127-sites"} & set(args.steps):
+    if {"prepare","capture","cohort","candidate","v1119","bf16","native","frozen","fp-panel","fp-sites","p127-sites"} & set(args.steps):
         check_cases(args.cases, "capture" in args.steps or ("prepare" in args.steps and not args.captures), True)
     args.root.mkdir(exist_ok=True,parents=True)
     for cmd in calls:

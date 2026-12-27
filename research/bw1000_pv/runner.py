@@ -243,7 +243,7 @@ def launch():
         if out.is_relative_to(checkout):
             raise ValueError("Keep probe results outside both repositories")
         assert sha(REPLAY) == sha(checkout / REPLAY.relative_to(ROOT))
-    need_natural = probe or a.action in ("stage", "pressure") or "--natural" in a.args
+    need_natural = probe or a.action in ("stage", "pressure") or "--natural" in a.args or "--snapshot-cohort" in a.args
     if need_extra or need_natural:
         if a.inputs is None:
             raise ValueError("Use --inputs with the pinned cases")
@@ -325,7 +325,16 @@ def launch():
         assert a.action=="model" and a.capture_to and "--solo" in a.args
         assert not a.panel and not a.capture_to.exists()
         # 192 Q rows, new physical K/V, scales and BF16 results per trajectory.
-        capture_space(a.capture_to, 2)
+        blocks=2
+        if "--snapshot-cohort" in a.args:
+            source=a.args[a.args.index("--snapshot-layers")+1]
+            layers=48 if source=="all" else len(source.split(","))
+            selected=list(map(int,a.args[a.args.index("--snapshot-cohort")+1].split(",")))
+            assert selected==sorted(set(selected)) and 0<=min(selected)<=max(selected)<64
+            # Each layer writes four ~113 MiB snapshots. Reserve a safe
+            # 0.5 GiB/layer, rounding up to the existing 12 GiB units.
+            blocks=(layers*len(selected)+23)//24
+        capture_space(a.capture_to,blocks)
         a.capture_to.mkdir(mode=0o700, parents=True)
         extra += ["-v", str(a.capture_to.resolve()) + ":/captured"]
     if a.action in ("capture", "capturepv"):

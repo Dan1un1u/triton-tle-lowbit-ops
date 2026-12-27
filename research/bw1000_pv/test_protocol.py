@@ -82,6 +82,29 @@ class Protocol(unittest.TestCase):
             with self.assertRaises(ValueError):
                 n.design(args)
 
+    def test_guarded_layers_and_development_set_are_explicit(self):
+        import next_run as n
+        from prefill_rules import plan,validated
+        before=validated(plan(n.POLICIES["issue"])[0])
+        expected={site:{0:1215,42:1213}.get(site[1],v) for site,v in before.items()}
+        assert sum(x==1246 for x in expected.values())==142
+        self.assertEqual(expected,validated(plan(n.POLICIES["guarded"])[0]))
+        path=str(ROOT.parent/"scratch")
+        a=n.parser().parse_args(["--root",path,"--cases",path+"/cases","--gpu","free",
+             "--arm","panel","--gate","pack4_kn","--policy","guarded","--page","serial",
+             "--steps","cohort","--cohort-layers","0","1","42","--cohort-cases","3","12"])
+        commands,_=n.design(a)
+        self.assertIn("3,12",commands[0])
+        self.assertIn("0,1,42",commands[0])
+        self.assertIn("livecheck",commands[-1])
+        a.cohort_cases=[12,12]
+        with self.assertRaises(ValueError):
+            n.design(a)
+        a.cohort_cases=[3,12]
+        a.panel=ROOT.parent/"reserved"
+        with self.assertRaises(ValueError):
+            n.design(a)
+
     def test_pv_group_order_separates_late_restore_from_packing(self):
         from linked_isa import pv_bundle_order,MM_I
         fma="v_pk_fma_f32 v0, v1, v2, v3"

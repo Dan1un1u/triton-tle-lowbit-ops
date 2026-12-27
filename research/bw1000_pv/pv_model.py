@@ -228,6 +228,7 @@ def main():
     p.add_argument("--refine-layers",type=int,nargs="+")
     p.add_argument("--prefill-map",nargs="+",metavar="VARIANT/KEYS/LAYERS",
                    help="Disjoint per-site overrides over 1153, e.g. 1184/8192/0-1,33")
+    p.add_argument("--snapshot-cohort",help="CSV of original development cases on shard 0, no holdout")
     p.add_argument("--snapshot-layers",help="Untimed physical Q/K/V and output snapshot, all or CSV")
     p.add_argument("--snapshot-case",type=int,default=-1,choices=range(-1,64))
     p.add_argument("--capture-mv", action="store_true", help="Untimed real Decode projection inputs on route trace")
@@ -274,6 +275,8 @@ def main():
         assert not (args.refine_v or args.refine_layers)
         assert args.variant==1153 and args.dataflow and (args.solo or args.natural)
         site_plan, expected_sites = make_sites(args.prefill_map)
+    if args.snapshot_cohort:
+        assert args.snapshot_case==-1 and args.snapshot_layers
     if args.snapshot_layers:
         assert args.dataflow and args.solo and args.producer=="both" and args.decode_route=="key"
         assert not any((args.natural,args.page_shadow,args.mv_shadow,args.timeline))
