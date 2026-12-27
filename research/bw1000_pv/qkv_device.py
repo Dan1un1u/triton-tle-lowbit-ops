@@ -49,6 +49,21 @@ def _code_pair(lo, hi, scale):
 
 
 @triton.jit
+def _check_codes(X, S, Ref, Codes, H: tl.constexpr):
+    i = tl.program_id(0) * H + tl.arange(0,H)
+    j = tl.program_id(1) * 128 + tl.arange(0,64)
+    rows = i[:,None]*2560 + j[None,:]
+    lo = tl.load(X + rows).to(tl.float32)
+    hi = tl.load(X + rows + 64).to(tl.float32)
+    scale = tl.load(S+i)
+    a,b = _code_pair(lo,hi,scale)
+    tl.store(Codes + rows,a)
+    tl.store(Codes + rows + 64,b)
+    tl.store(Ref + rows,_encode(lo,scale[:,None],True))
+    tl.store(Ref + rows + 64,_encode(hi,scale[:,None],True))
+
+
+@triton.jit
 def _write_fragment(Codes, Scales, slot, head, col, x, y, s,
                     PAGES: tl.constexpr, B: tl.constexpr, S: tl.constexpr, KEY: tl.constexpr):
     valid = (slot >= 0) & (slot < PAGES * 64)

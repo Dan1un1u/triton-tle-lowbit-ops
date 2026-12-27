@@ -135,6 +135,31 @@ def study(data, pages, rounds, batch=False):
 
 
 @torch.no_grad()
+def quotient_test():
+    from qkv_device import _check_codes
+    diff, versus_torch, tried = 0, 0, 0
+    # All normal BF16 maxima, both signs of the 1,280 magnitudes below
+    # each maximum (including itself). More distant bins round to zero.
+    offsets = torch.arange(1280, device="cuda", dtype=torch.int32)
+    for section in range(1,255,8):
+        peak=torch.arange(128*section,128*min(255,section+8),device="cuda",dtype=torch.int32)
+        mag=(peak[:,None]-offsets).clamp_min_(0)
+        x=torch.cat((mag,mag|32768),1).to(torch.int16).view(torch.bfloat16)
+        step=peak.to(torch.int16).view(torch.bfloat16).float() * (1./127.)
+        want=(x.float()/step[:,None]).round().clamp(-127,127).to(torch.int8)
+        code=torch.empty_like(want)
+        ref=torch.empty_like(want)
+        for h in (4,32):
+            ker=_check_codes[(len(peak)//h,20)](x,step,ref,code,h,num_warps=2,
+                                               num_stages=1,enable_fp_fusion=False)
+            tried += code.numel()
+            diff += int((code!=ref).sum())
+            versus_torch += int((code!=want).sum())
+    return dict(elements=tried, changed=diff, pytorch_difference=versus_torch,
+                grid=[1,254], codes=1280, widths=[4,32])
+
+
+@torch.no_grad()
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--pages", type=int, required=True, help="Actual physical cache page count")
@@ -144,7 +169,13 @@ def main():
     p.add_argument("--trees", action="store_true", help="Retain two-element local sums in wider loads")
     p.add_argument("--reciprocal", action="store_true", help="Compare corrected reciprocal and division")
     p.add_argument("--lanes", action="store_true", help="Pair-wise split of tile registers")
+    p.add_argument("--code-test", action="store_true", help="Exhaust normal BF16 scaling ratios")
     args = p.parse_args()
+    if args.code_test:
+        grid = quotient_test()
+        print("quotients",grid,flush=True)
+        Path("code-test.json").write_text(json.dumps(grid,sort_keys=True)+"\n")
+        return
     if args.lanes:
         args.batch = "lanes"
     if args.reciprocal:
