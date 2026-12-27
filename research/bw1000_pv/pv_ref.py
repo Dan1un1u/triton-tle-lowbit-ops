@@ -93,6 +93,7 @@ def reference(
     headroom=1.0,
     groups_out=None,
     variant=None,
+    decomposition=None,
 ):
     q0, k0, v0 = raw
     q, qs = encode(q0)
@@ -202,6 +203,10 @@ def reference(
                     mid[span] += edge_sum(
                         weights[span, :, cut:right].contiguous(), offset[span, cut:right], edge
                     )
+            if decomposition is not None:
+                assert not fp
+                decomposition(inner, codes, step_p, offset, quant, step, mass, left, right,
+                              cuts, groups_out is not None)
             mid += edge_sum(weights[:, :, :left], offset[:, :left], edge)
             mid += edge_sum(weights[:, :, right:], offset[:, right:stop], edge)
             y = (mid / mass + center[:, None, :]) * step[:, None, :]
