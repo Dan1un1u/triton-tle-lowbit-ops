@@ -6,11 +6,11 @@
 
 [S150 已完成原 384 题同卡比较](next_evidence/n150/summary.json)。官方 BF16 6.163431 s，S150 3.262241 s，整请求约 1.889×。原生 W8A8 正确 196 题，S150 正确 199 题。后续候选仍需更大范围的独立验证。
 
-S186 采用 `next_run.py --arm panel --gate pack4_kn --policy carry --page serial`。原 384 题、同卡自然生成。1119 为 2.307124 / 1.160441 / 3.471753 s，S186 为 2.139406 / 1.030301 / 3.173834 s。整请求净省 297.92 ms，配对 95% 区间 [291.49,308.95] ms。答对 204 与 200 题，变化 −1.04 个百分点，区间 [−3.39,1.30]。同板 AITER BF16 为 4.283224 / 1.859417 / 6.146807 s，整请求 1.93671×，配对区间 [1.93589,1.93753]。BF16 预填与解码图分别核对 192 和 48 个 AITER 位置。等原生 W8A8 和原自研浮点 PV 后一并归档。独立 384 题仍封存。
+S186 采用 `next_run.py --arm panel --gate pack4_kn --policy carry --page serial`。原 384 题、同卡自然生成。1119 为 2.307124 / 1.160441 / 3.471753 s，S186 为 2.139406 / 1.030301 / 3.173834 s。整请求净省 297.92 ms，配对 95% 区间 [291.49,308.95] ms。答对 204 与 200 题，变化 −1.04 个百分点，区间 [−3.39,1.30]。同板 AITER BF16 为 4.283224 / 1.859417 / 6.146807 s，整请求 1.93671×，配对区间 [1.93589,1.93753]。BF16 预填与解码图分别核对 192 和 48 个 AITER 位置。原生 W8A8 为 5.733215 s，196 题正确，与 S186 比的差值为 +1.04 个百分点，区间 [−1.30,3.65]。待原自研浮点 PV 后一并归档。独立 384 题仍封存。
 
 [S187 整模交叉](next_evidence/s187cross/panel_cross.json)中先换 Gate 再换 Attention 分别省 52.91 和 37.79 ms Prefill。[S190](next_evidence/s190pv/panel_cross.json) 在相同 146 个位置、相同短指数、相同分母与双面板循环下改 PV 格式，整模 Prefill 省 302.05 ms。单面板另省 70.37 ms。保持独立归因，不能把不同对照的增益累加。
 
-[S187 真实轨迹](next_evidence/s187live/checked.json)的同合同最差层块 0.08783%，最差头的 PV 单项 0.85686%。联合最差头为第 42 层首块第 20 头，1.00488%。B202 分解后，分数项和 PV 项几乎正交。计划以 `--policy guarded` 在第 0、42 层加强保护，检查 12 条开发轨迹。候选 `--policy issue` 保留 146 个位置的范围，依靠 1246 缩短 P 和 K 活跃区间。S201 单独检查 Decode 专家选择与 Gate 的融合，P212 检查 8K 投影后的头分组。复核所有已归档证据可运行 `python -B research/bw1000_pv/next_check.py`。
+[S187 真实轨迹](next_evidence/s187live/checked.json)的同合同最差层块 0.08783%，最差头的 PV 单项 0.85686%。联合最差头为第 42 层首块第 20 头，1.00488%。B202 分解后，分数项和 PV 项几乎正交。已以 `--policy guarded` 在第 0、42 层加强保护，检查 12 条开发轨迹。候选 `--policy issue` 保留 146 个位置的范围，依靠 1246 缩短 P 和 K 活跃区间。S201 单独检查 Decode 专家选择与 Gate 的融合，P212 检查 8K 投影后的头分组。复核所有已归档证据可运行 `python -B research/bw1000_pv/next_check.py`。
 
 ## 判定顺序
 
@@ -22,8 +22,7 @@ S186 采用 `next_run.py --arm panel --gate pack4_kn --policy carry --page seria
 
 ## 近期接续位置
 
-- S201 同卡原 384 题自然生成，合并 Decode 路由选择与 Gate 后整请求 3177.97 → 3143.73 ms，逐题 128 个 token 一致。反向顺序继续复核。S186、S204 补齐 BF16、原生 W8A8、原自研 FP16 PV 及同位置反事实对照。
-- [S221](next_evidence/s221fixed/solo.json) 从新检出重新采样、编译和校验。采用 `--arm panel --policy guarded --gate pack4_kn --page serial --rank-gate 87 --qkv-layout q32_vec2_rcp`。192 个准备位置已逐字节核对，接下来做真实输入 192 个位置的 Attention 输出和 QKV 生成交错验证。
-- S230 在相同算法基础上额外设置 `--page flip8 --o-rows`，先检查交错访问在真实物理页上的效果，再做独立消融。12 条开发请求补查第 0、1、22、23、33、42、43、45 层。
-- 原 384 和独立 384 使用[同构建交叉验证](QUALIFICATION.md)。新题仍隔离。候选参数与源码需在启用前存档。
-- B232 只在单算子考察跨分组固定尺度、延迟恢复和精度代价，禁止整模使用。
+- [S201](next_evidence/s201suite/summary.json) 的原题同场 1119 为 3452.85 ms，合并 Decode 路由与专家后为 3143.73 ms，净省 309.12 ms。S186 与 S204 补 A/B/C 及相同位置浮点对照。S210 复核逆序。
+- [S221 真实轨迹](next_evidence/s221live/checked.json) 使用 `--arm panel --policy guarded --gate pack4_kn --page serial --rank-gate 87 --qkv-layout q32_vec2_rcp`。48 层 × 4 个位置同合同最坏头 0.165%，PV 项最坏头 0.825%，联合误差最坏头 0.906%。交叉实验的序列化修正由 S235 完整复跑。
+- [S230](next_evidence/s230fixed/solo.json) 另加 `--page flip8 --o-rows`。固定轨迹中位数为 2116.35 / 976.64 / 3097.35 ms。12 条开发轨迹补查第 0、1、22、23、33、42、43、45 层，另做同卡消融。S233 从提交 `652887c` 干净编译复查，准备[正式验证](QUALIFICATION.md)。独立组仍隔离。
+- [B232](next_evidence/b232/both.json) 固定 P 网格有时延收益但偏差过大。[B236](next_evidence/b236/control.json) 12 层抽样支持相邻两组联合峰值，不能仅由前一组预测。单独探索实际流水，不并入正式验证。

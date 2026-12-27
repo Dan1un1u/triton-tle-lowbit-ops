@@ -25,6 +25,27 @@ def check(directory):
         assert sha(path) == digest, path
         records[path.stem] = json.loads(path.read_bytes())
     assert records
+    if records.get("control", {}).get("query_set", {}).get("sharing"):
+        control = records["control"]
+        assert control["complete"] and control["numerical_only"]
+        origin = directory.parent / m["notes"]["snapshot"]
+        assert control["snapshot"] == sha(origin / "live.json")
+        original = json.loads((origin / "checked.json").read_bytes())
+        assert original["verified"] and original["complete"]
+        table = {(x["layer"], x["keys"]): x["variant"] for x in original["tests"]}
+        layers = control["query_set"]["layers"]
+        assert [t["layer"] for t in control["tests"]] == layers
+        assert len(set(layers)) == len(layers) > 0
+        for t in control["tests"]:
+            assert t["keys"] == 32768 and t["variant"] == table[t["layer"], t["keys"]] == 1246
+            details = t["causes"]
+            assert details["sampling"] == "7::16"
+            assert 0 <= details["same_exponent"] <= details["pairs"] and details["pairs"] > 0
+            schemes = details["schemes"]
+            assert len(schemes) == 14 and max(schemes["max1_delta"]["head"]) < .0002
+            for record in schemes.values():
+                assert len(record["head"]) == 32 and all(0 <= v < float("inf") for v in record["head"])
+                assert 0 <= record["l2"] < float("inf")
     binary = stage = None
     for key, obj in records.items():
         if not isinstance(obj, dict):

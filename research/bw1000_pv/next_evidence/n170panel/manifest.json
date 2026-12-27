@@ -7,13 +7,17 @@
     "routing.json": "0a8f3658b1264efdcf2ae882f7cce9e1581e330f0477c067f5d27587635833c8",
     "moe.json": "c1984dc9e3d471222218138b89c1d24405b6672cd3d31840a18154cc9634667c",
     "mvproof.json": "fa437c55057cc2a36e7694ca14a1a697dbac7a79ce0241d18eba5294d310b1bc",
-    "pageproof.json": "27e4d215028c08be455eb92baa39c6172ae1732e55ffaebc278005da63256b76"
+    "pageproof.json": "27e4d215028c08be455eb92baa39c6172ae1732e55ffaebc278005da63256b76",
+    "joint.json": "ac6c3371f99400dd7bbbba535fc80ffa9de0b2942520b73a083eb46cd1fc3c45"
   },
   "notes": {
     "mv": "n170panelmv",
     "pages": "n170panelpages",
     "attention": "n170panel",
     "expert": "n170panel",
-    "proof_source": "c3d9f66cf73df46032dfc36ff9bc67c9939965ce"
+    "proof_source": "c3d9f66cf73df46032dfc36ff9bc67c9939965ce",
+    "natural": "n170e",
+    "label": "candidate",
+    "natural_source": "c3d9f66cf73df46032dfc36ff9bc67c9939965ce"
   }
 }

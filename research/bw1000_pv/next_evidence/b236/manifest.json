@@ -1,0 +1,11 @@
+{
+  "source": "61c28eded478c6dc5173d22454665b1ffcba0010",
+  "board": "0000:85:00.0",
+  "files": {
+    "control.json": "51649991c98c0893f6960bb0aa429bfed18b7d7954ca1e23bb1f64818cee8860"
+  },
+  "notes": {
+    "snapshot": "s221live",
+    "numerical_only": true
+  }
+}
