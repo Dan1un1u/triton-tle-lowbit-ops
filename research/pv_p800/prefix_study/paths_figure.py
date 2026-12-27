@@ -23,7 +23,7 @@ def stacks(f,study,x,role,title,arm):
     for offset,col,label in zip((29,218,376,595),COLORS,NAMES):
         f.legend(x+offset,266,col,label)
     vals=[parts(study[k]["ms"][role]) for k in (NATIVE,arm)]
-    scale=508/max(map(sum,vals))
+    scale=486/max(map(sum,vals))
     for j,v in enumerate(vals):
         start=x+160
         y=326+j*66

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run exactly one phase. All folders are per user, per board and per trial.
 set -euo pipefail
-[[ $# == 2 ]] || { echo "usage: $0 NEW_RESULT_ROOT base|fixed|check|curve|trace|panel|score" >&2; exit 2; }
+[[ $# == 2 ]] || { echo "usage: $0 NEW_RESULT_ROOT base|fixed|check|curve|trace|panel|score|lead|answers" >&2; exit 2; }
 S=$(cd "$(dirname "$0")" && pwd)
 R=$(dirname "$S")
 out=$(realpath -m "$1")
@@ -67,6 +67,25 @@ curve)
         set -- "$@" "$arm=$out/$arm/run/results/length_curve.json"
     done
     python3 -B "$S/token_curve.py" collect "$out" "$out/curve.json" "$@"
+    ;;
+lead)
+    fresh "$out/lead.json" "$out/lead.md"
+    proof="$out/$candidate/run/results/length_check.json"
+    test -s "$proof"
+    measure "$candidate" length_lead 8 lead
+    python3 -B "$S/lead_score.py" "$out/$candidate/run/results/length_lead.json" "$out/lead.json" "$out/$candidate" "$proof"
+    ;;
+answers)
+    : "$PV_CASES"
+    fresh "$out/answers.json" "$out/answers.md"
+    test -s "$out/ledger.json"
+    test -s "$out/fixed_lengths.json"
+    set --
+    for arm in "$candidate" bf16 w8a8; do
+        measure "$arm" length_answers 1 answers96
+        set -- "$@" "$arm=$out/$arm/run/results/length_answers.json"
+    done
+    python3 -B "$S/answer_timing.py" "$out/ledger.json" "$out/fixed_lengths.json" "$out/answers.json" "$@"
     ;;
 trace)
     fresh "$out/attention.json" "$out/attention.md"

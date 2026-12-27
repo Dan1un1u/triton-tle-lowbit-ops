@@ -493,6 +493,11 @@ def check_expansion(original,ref):
             assert len({r[2] for r in rows})==1
             assert all(r[2]==r[4] for r in rows if r[3]==32768)
         assert calculate_qa(audit["meta"],audit["measure"])==audit["results"]
+        if optional("prefix_answers"):
+            import answer_timing
+            obs=read("prefix_answers")
+            assert answer_timing.summarize(obs,audit)==obs["summary"]
+            assert Path(__file__).with_name("ANSWERS.md").read_text(encoding="utf8")==answer_timing.table(obs["summary"])
         if optional("prefix_qa_clocks"):
             from timed_qa import report as clocks
             assert Path(__file__).with_name("COST.md").read_text(encoding="utf8")==clocks(audit,read("prefix_qa_clocks"))

@@ -237,6 +237,45 @@ class PrefixDriver(unittest.TestCase):
         with self.assertRaises(AssertionError):
             diagnostics(stored,"candidate",100)
 
+    def test_answer_timing_first_eos_and_cap(self):
+        from answer_timing import validate_time,eos
+        t=[.2+j*.01 for j in range(128)]
+        row=dict(token_curve=t,prefill_s=t[0],decode_s=t[-1]-t[0],wall_s=t[-1]+.01)
+        us=validate_time(row)
+        self.assertEqual(eos((0,None,us)),200000)
+        self.assertEqual(eos((1,None,us)),210000)
+        self.assertEqual(eos((127,None,us)),1470000)
+        self.assertEqual(eos((128,None,us)),1470000)
+        with self.assertRaises(AssertionError):
+            validate_time(dict(row,token_curve=t[1:]))
+        with self.assertRaises(AssertionError):
+            validate_time(dict(row,decode_s=1.))
+        with self.assertRaises(AssertionError):
+            validate_time(dict(row,token_curve=t[:66]+t[65:66]+t[67:]))
+
+    def test_short_answers_vs_crossing(self):
+        import answer_timing as t
+        tasks=["hotpot"]*48+["squad"]*24+["lookup"]*24
+        metadata=[[i,k,str(i),t.CONTEXTS[(i+j)%4]] for i,k in enumerate(tasks) for j in (0,1,3,2)]
+        assert len(metadata)==384
+        samples=[(0,0,5,"1"*64,.8,1.1,1.91)]*384
+        original=dict(meta=metadata,measure={k:dict(samples=samples) for k in t.ARMS})
+        # The candidate starts 50 ms behind, recovers 1 ms per decode
+        # step, and outputs EOS after only five answer tokens.
+        clocks={k:[1_000_000+i*10_000 for i in range(128)] for k in t.ARMS}
+        clocks[t.SELF]=[1_050_000+i*9_000 for i in range(128)]
+        doc=dict(arms={k:dict(digest="a"*64,examples=[(5,"1"*64,x)]*384) for k,x in clocks.items()},
+                 aligned=list(range(384)))
+        out=t.summarize(doc,original)
+        for v in out.values():
+            self.assertEqual(v["w8a8"]["sustained_token"],52)
+            self.assertEqual(v["w8a8"]["median_gain_ms"],-45.)
+            self.assertEqual(v["w8a8"]["matched_wins"],0)
+            self.assertEqual(v["w8a8"]["progress"][-1],77.)
+        doc["aligned"][-1]=0
+        with self.assertRaises(AssertionError):
+            t.summarize(doc,original)
+
     def test_observe_completion_times(self):
         from token_curve import earliest, instrument
         self.assertIsNone(earliest([-1,2,-1]))

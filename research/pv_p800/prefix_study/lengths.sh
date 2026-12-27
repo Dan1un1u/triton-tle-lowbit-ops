@@ -15,6 +15,13 @@ if [[ $size == lead ]]; then
     size=0
 fi
 curve_check=no
+# Separate observer diagnostic. Keep all 128 generated tokens and collect
+# their existing engine stamps, with the same natural prompts and scoring.
+if [[ $size == answers96 ]]; then
+    [[ "$rounds" == 1 ]]
+    curve_check=yes
+    size=96
+fi
 if [[ $size == curve ]]; then
     [[ "$rounds" == 1 || "$rounds" == 9 ]]
     curve_check=yes

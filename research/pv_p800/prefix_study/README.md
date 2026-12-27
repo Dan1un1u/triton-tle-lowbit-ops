@@ -24,12 +24,17 @@ bash "$S/replicate.sh" "$OUT" curve
 bash "$S/replicate.sh" "$OUT" trace
 bash "$S/replicate.sh" "$OUT" panel
 bash "$S/replicate.sh" "$OUT" score
+# 以下为可选的独立诊断
+bash "$S/replicate.sh" "$OUT" lead
+bash "$S/replicate.sh" "$OUT" answers
 ```
 
 - `base` 先在同卡做冻结和原样重编 A/A，再跑官方 BF16 与原生 W8A8。冻结版仅作 32K 固定轨迹对照。新样本的自然生成使用下述三套正常配置。
 - `fixed` 用全新目录运行最初的混合 PV 和局部重排候选。核对 144、191 后完成同卡九对、四块单算子和独立长度的九次测量。优先读取 `fixed_lengths.json` 的 `report` 和各目录的 `fixed.json`。不要把同一引擎的两种专家派发当成两套 Attention。
 - `check` 交叉检查逐词表结果、物理页序和末步 Decode。可选的 `curve` 在单独的进程内读取 128 个时间戳。可选的 `trace` 另采集六条 XProfiler 轨迹，需预留存储空间。两者都在正式计时之外。
 - `panel` 连续运行原生 W8A8、官方 BF16 和 `prefix-live-local`。每组 384 个源问题、4 个长度，共 4,608 次正式请求。仅复核性能时可略过这一步和 `score`。后者由宿主机 Python 和 NumPy 读取同批次数据，生成 `ledger.json`、`ci.json`、`budget.md` 和 `cost.md`。
+- `lead` 依赖 `check`。使用同一引擎交错测量首块准备和量化范围检查的四种顺序，保留浮点保护和回退。检查用的是本次 `fixed.json` 和 `length_check.json`，允许在另一块空闲物理卡上另起整轮。
+- `answers` 依赖 `score`。用相同题集的 96 道题做额外诊断，按每个 token 的引擎时间戳观察首次 EOS。实际生成仍跑满 128 步，未测到 EOS 的按第 128 步截尾，不能用来估计真正提前结束后节省的调度或资源。
 - 若某一步中断，保留已产生的原始记录。可用下方分步命令只补缺项，使用新的实验标签。不要为了续跑重用已有目录构建新二进制。
 
 ## 复跑方式
@@ -179,6 +184,20 @@ done
 python3 -B "$S/token_curve.py" collect "$OUT" "$OUT/curve.json" "${curve[@]}"
 ```
 
+## 从自然请求观察短回答
+
+普通 `panel` 和 `score` 完成后，可以在同一张卡另启动三个时间戳观测进程。这里仍生成 128 步，在已有评分器认定的 EOS 位置取时间。每档固定抽 96 题，与全量的 384 题按输入摘要逐题对应。每条请求必须满足调度和派发要求。
+
+```bash
+stamps=()
+for arm in prefix-live-local bf16 w8a8; do
+    bash "$S/lengths.sh" "$OUT/$arm" length_answers 1 answers96
+    stamps+=("$arm=$OUT/$arm/run/results/length_answers.json")
+done
+python3 -B "$S/answer_timing.py" "$OUT/ledger.json" "$OUT/fixed_lengths.json" \
+    "$OUT/answers.json" "${stamps[@]}"
+```
+
 ## 可选的微基准
 
 下列实验只改新建的临时试验目录。`prefix-stream` 是修改分桶和 Q 打包之前的版本。先运行其 prepare，确认环境和快照与整模相同。不要把微基准放入封存目录或正式计时目录。每次复测改用新标签。输出为该临时目录下各自的 JSON。
@@ -218,7 +237,7 @@ PV_STATES="$OUT/early-flags/run/live-tensors" P800_TIMEOUT_SECONDS=7200 \
 
 ```bash
 pilot=()
-for arm in w8a8 prefix-live-wide; do
+for arm in w8a8 prefix-live-local; do
     bash "$S/lengths.sh" "$OUT/$arm" length_pilot 1 48
     pilot+=("$arm=$OUT/$arm/run/results/length_pilot.json")
 done

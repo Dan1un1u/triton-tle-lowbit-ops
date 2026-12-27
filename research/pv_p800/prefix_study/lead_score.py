@@ -72,10 +72,17 @@ def table(data):
     return "\n".join(lines)+"\n"
 
 
-def collect(path,out,root):
+def collect(path,out,case_root,proof_path=None):
     raw=json.loads(path.read_bytes())
-    formal=json.loads((root/"prefix_live_local.json").read_bytes())["formal"]
-    proof=json.loads((root/"prefix_logits.json").read_bytes())["prefix-live-local"]
+    if proof_path is None:
+        # Rebuild the archived comparison from the public data snapshot.
+        formal=json.loads((case_root/"prefix_live_local.json").read_bytes())["formal"]
+        proof=json.loads((case_root/"prefix_logits.json").read_bytes())["prefix-live-local"]
+    else:
+        # The repeat is bound to the current user's machine and build.
+        formal=json.loads((case_root/"fixed.json").read_bytes())["formal"]
+        proof=json.loads(proof_path.read_bytes())
+    assert proof["done"] and len(proof["rows"])==4
     data=dict(trace=raw,summary=summarize(raw,formal,proof))
     dest=out.with_suffix(".md")
     assert not out.exists() and not dest.exists()
