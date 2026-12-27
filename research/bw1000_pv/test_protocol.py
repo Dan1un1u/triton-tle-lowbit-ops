@@ -82,6 +82,12 @@ class Protocol(unittest.TestCase):
             with self.assertRaises(ValueError):
                 n.design(args)
 
+    def test_replay_only_pressure_is_not_a_model_plan(self):
+        from prefill_rules import plan
+        for label in range(1239,1245):
+            with self.assertRaises(ValueError):
+                plan([f"{label}/32768/47"])
+
     def test_matched_experiments_keep_guards_and_graph_fixed(self):
         import next_run as n
         from panel_study import LADDER,hot_versions
@@ -1084,7 +1090,7 @@ class Protocol(unittest.TestCase):
             control = 1209 if variant in BOUNDED else 1153
             for feature in names:
                 self.assertEqual(env[feature](variant), env[feature](control))
-        for variant in range(1230,1239):
+        for variant in range(1230,1245):
             self.assertEqual(env["fp_control"](variant),variant in (1230,1232))
             self.assertEqual(env["exp_mode"](variant),6)
             for feature in names:

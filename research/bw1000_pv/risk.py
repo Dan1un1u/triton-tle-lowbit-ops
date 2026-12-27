@@ -25,7 +25,7 @@ RECENT_GAIN = {1218:1.5, 1219:1.5, 1220:1.25}
 RANGE_ALARM = {1221:256,1222:256,1223:64,1224:512,1225:256,
                1226:256,1227:256,1228:256,1229:256,1234:256,1236:256,1237:256,1238:256}
 BOUNDED = frozenset((1209, 1211, 1212, 1216, 1217, 1219, 1220,1222,1223,1224,1225,
-                     1226,1227,1228,1229,*range(1230,1239)))
+                     1226,1227,1228,1229,*range(1230,1245)))
 NEXT = {
     1221: "gain-at-256",
     1222: "shift8-gain-at-256",
@@ -45,6 +45,12 @@ NEXT = {
     1236: "p-issue-after-one",
     1237: "p-issue-after-two",
     1238: "p-issue-at-first-use",
+    1239: "pressure-bound-same",
+    1240: "pressure-bound-mirror",
+    1241: "pressure-bound-mirror-lds",
+    1242: "pressure-bound-mmac",
+    1243: "pressure-bound-mirror-mmac",
+    1244: "pressure-bound-mirror-lds-mmac",
     1218: "unfitted-gain-1p5",
     1219: "shift8-unfitted-gain-1p5",
     1220: "shift8-unfitted-gain-1p25",

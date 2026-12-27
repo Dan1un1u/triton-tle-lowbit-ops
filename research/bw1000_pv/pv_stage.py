@@ -890,7 +890,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     heads = LOCAL_KV.get(variant,(0,1,2,3))
     extra_slots = len(heads) * (2 if variant in WIDE_LOCAL else 1)
     vo = torch.empty((4, n, 128+extra_slots), device=device, dtype=torch.int8) if wide or local_v else torch.empty_like(ko)
-    mirror = variant in (1187,1189,1191,1193,1194,1195,1196,1198,1200)
+    mirror = variant in (1187,1189,1191,1193,1194,1195,1196,1198,1200,1240,1241,1243,1244)
     if mirror:
         vo = torch.empty((4,n,256), device=device, dtype=torch.int8)
     full_fp = fp_control(variant)

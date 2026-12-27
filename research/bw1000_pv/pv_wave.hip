@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <type_traits>
 
-#define BW_MASS_LANES (PV_FAMILY==183 || PV_FAMILY==189 || PV_FAMILY==191)
+#define BW_MASS_LANES (PV_FAMILY==183 || PV_FAMILY==189 || PV_FAMILY==191 || PV_FAMILY==194)
 #define BW_RANGE_MASK (PV_FAMILY==174 || BW_MASS_LANES)
 #define BW_SUFFIX_GAIN (PV_FAMILY==162 || BW_RANGE_MASK)
 #define BW_LOCAL_WIDE (PV_FAMILY==158 || BW_SUFFIX_GAIN)
@@ -529,7 +529,13 @@ __device__ __forceinline__ void consume(
     constexpr int local_v=(Pickup&(1<<30)) ? ((Pickup>>17)&7) : 0;
     // Family 129 issues counterfactual work without changing the answer.
     // Use bits 17..19 only here, never for the old bypass diagnostics.
-    constexpr int work=((PV_FAMILY==129 || PV_FAMILY==130) && !local_v)?((Pickup>>17)&7):0;
+    constexpr bool perturb=(PV_FAMILY==194 && !fp && (Pickup&(1<<16)) && ((Pickup>>17)&7)==4);
+    // A194 retains the short exp and quartet mass lanes for every arm.
+    // Carry field 4 is the unperturbed 1233. 5 reserves one extra MMAC
+    // per existing PV instruction. All extra work has dead outputs.
+    constexpr int code=(Pickup>>20)&7;
+    constexpr int work=perturb ? (code==4?0:code==5?4:code) :
+        ((PV_FAMILY==129 || PV_FAMILY==130) && !local_v)?((Pickup>>17)&7):0;
     constexpr int mass_probe=(PV_FAMILY==153 && !local_v && ((Pickup>>17)&7)>=5) ? ((Pickup>>17)&7)-4 : 0;
     constexpr int masked_gain=(BW_RANGE_MASK && !local_v && (((Pickup>>17)&7)==2 || ((Pickup>>17)&7)==3))
         ? ((Pickup>>17)&7)-1:0;
@@ -708,14 +714,14 @@ __device__ __forceinline__ void consume(
     // may survive across complete groups. Keep arithmetic on the raw
     // FP32 weights, never their rounded P127 codes. Collapse before
     // entering the FP16 edge; no mass crosses a ray or lane boundary.
-    constexpr int lanes_mode=BW_MASS_LANES?((Pickup>>20)&7):0;
+    constexpr int lanes_mode=perturb?4:BW_MASS_LANES?((Pickup>>20)&7):0;
     // A191: 5,6,7 retain the same four accumulator lanes as 4. The
     // distinction is the number of P fragments live before the first
     // PV. Do not change row peaks, column ownership or arithmetic.
     constexpr int stream_p=PV_FAMILY==191 && lanes_mode>4 ? lanes_mode-4 : 0;
     constexpr int carry=stream_p?4:lanes_mode;
     static_assert(!carry || (!Edge && X==2 && T==128 &&
-                   ((masked_gain==2 && !fp) || (PV_FAMILY==189 && exponent_probe==4))));
+                   ((masked_gain==2 && !fp) || ((PV_FAMILY==189 || PV_FAMILY==194) && exponent_probe==4))));
     constexpr int reduce=carry ? ((carry&1)?2:1) : ((Tune>>16)&3);
     if constexpr(carry>=3) {
         #pragma unroll
@@ -2067,7 +2073,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1238)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1244)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -2327,6 +2333,16 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         #if BW_LOCAL_WIDE
         // These two policies change the producer's clip-energy threshold only.
         #if BW_RANGE_MASK
+        #if PV_FAMILY == 194
+        case 1232: panel<true, true,5,false,true,4,4>(a,stream); break;
+        case 1233: panel<false,true,5,false,true,4,4>(a,stream); break;
+        case 1239: panel<false,true,5,false,true,4,1>(a,stream); break; // same address
+        case 1240: panel<false,true,5,false,true,4,2>(a,stream); break; // separate mirror
+        case 1241: panel<false,true,5,false,true,4,3>(a,stream); break; // + LDS
+        case 1242: panel<false,true,5,false,true,4,5>(a,stream); break; // extra MMAC
+        case 1243: panel<false,true,5,false,true,4,6>(a,stream); break; // mirror + MMAC
+        case 1244: panel<false,true,5,false,true,4,7>(a,stream); break; // + LDS
+        #endif
         #if PV_FAMILY == 189
         // D189. Cross the exact same bounded interior exp and FP32
         // accumulation order with FP16 and integer PV. Each version
