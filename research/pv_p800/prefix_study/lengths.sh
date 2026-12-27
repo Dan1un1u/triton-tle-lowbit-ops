@@ -7,7 +7,7 @@ trial="$base/run"
 label=$2
 rounds=$3
 size=${4:-0}
-mount=""; if [[ $size != 0 && $size != profile ]]; then
+mount=""; if [[ $size != 0 && $size != profile && $size != logits ]]; then
     : "${PV_CASES:?directory with T150 cases}"
     mount="-v $PV_CASES:/cases:ro"
 fi
@@ -33,7 +33,7 @@ else:
 ' "$base")
 python3 -B "$PV_BENCH/stage.py" --check "$trial"
 python3 -B "$src/stage_lengths.py" "$trial" "$arm" "$label"
-if [[ $size != 0 && $size != profile ]]; then
+if [[ $size != 0 && $size != profile && $size != logits ]]; then
     python3 -B "$src/stage_qa_lengths.py" "$trial/$label" "$PV_CASES/ref" "$arm" "$size"
 fi
 # Restrict changes to this one driver. All environment and graph choices
@@ -46,7 +46,11 @@ sed -e 's#^here=.*#here=$PV_BENCH#' \
     -e "s#/probe/official/model_timeline_official.py#/probe/$label/model_timeline_official.py#" \
     -e "s#/probe/model_timeline.py#/probe/$label/model_timeline.py#" \
     "$PV_BENCH/run_arm.sh" > "$trial/$label/run.sh"
-if [[ $size == profile ]]; then
+if [[ $size == logits ]]; then
+    [[ $arm == portable ]]
+    python3 -B "$src/prefix_logits.py" stage "$trial" "$label"
+    bash "$trial/$label/run.sh" "$trial" "$arm" "$label" "$rounds" prefix
+elif [[ $size == profile ]]; then
     touch "$trial/$label/trace_first"
     mkdir -p "$trial/traces"
     python3 -B "$src/profile_lengths.py" stage "$trial" "$arm" "$label"

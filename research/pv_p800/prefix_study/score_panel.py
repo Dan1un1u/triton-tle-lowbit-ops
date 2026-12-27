@@ -73,6 +73,8 @@ def canonical(doc,tag,control,known):
             assert x["int8_qk"]==x["bounded"]==blocks*48
             assert x["projection"]==dict.fromkeys(("qkv","o","qscale"),48*blocks)
             assert x["early"]=={str(t):48 for t in CONTEXTS[:2] if t<=length}
+            if "direct_sample" in control["rows"][0]:
+                assert x["direct_sample"]==x["early"]
             late=[str(t) for t in CONTEXTS[2:] if t<=length]
             assert x["calls"]==dict.fromkeys(late,96)
             assert x["history"]==dict.fromkeys(late,STEM)
@@ -143,8 +145,8 @@ def calculate(meta,measure):
     return perf
 
 
-def export(arms,archive):
-    control=json.loads((BASE/"prefix_lengths.json").read_bytes())["raw"]
+def export(arms,archive,reference=BASE/"prefix_lengths.json"):
+    control=json.loads(reference.read_bytes())["raw"]
     previous=json.loads((BASE/"stage_ledger.json").read_bytes())["observations"]
     known={r["meta"]["input_hash"]:r["meta"]["domain"] for r in previous}
     meta=None
@@ -171,6 +173,7 @@ if __name__=="__main__":
     parser=ArgumentParser()
     parser.add_argument("out",type=Path)
     parser.add_argument("inputs",nargs="+")
+    parser.add_argument("--fixed",type=Path,default=BASE/"prefix_lengths.json")
     opt=parser.parse_args()
     assert __debug__
-    export({k:Path(p) for k,p in (s.split("=",1) for s in opt.inputs)},opt.out)
+    export({k:Path(p) for k,p in (s.split("=",1) for s in opt.inputs)},opt.out,opt.fixed)

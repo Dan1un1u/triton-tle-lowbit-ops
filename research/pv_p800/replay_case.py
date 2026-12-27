@@ -94,7 +94,7 @@ GUARD_REV="8f3201824c3872539875dc684b1a91433d863241"
 for variant,base in (("early-flags","drain"),("early-flags0","drain0")):
     PLANS[variant]=(GUARD_REV,PLANS[base][1]+" --guard-overlap")
 # While a build is in development use --current; pin its commit at validation.
-PLANS["prefix-stream"]=(None, PLANS["early-flags"][1]+" --prefix-sample 2 --prefix-flow qom")
+PLANS["prefix-stream"]=("589cc8582095d2be9d823a9b15bf7e0e3376c8a4", PLANS["early-flags"][1]+" --prefix-sample 2 --prefix-flow qom")
 SPOT={"prefix-stream","early-flags","early-flags0","safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192","refit192",
       "drain","drain0","drain192","drain-refit"}
 

@@ -92,6 +92,67 @@ class PrefixDriver(unittest.TestCase):
             self.assertEqual("staged Q touches" in code, "q" in name)
             self.assertEqual("extra DMA buffer" in code, "o" in name)
 
+    def test_persistent_task_placement(self):
+        import causal_placement as b
+        for n in (8192,16384):
+            peaks=[]
+            for order in ("base","bal6","rev6","str8","flat"):
+                tasks=b.placement(n,order)
+                self.assertEqual(sorted(tasks),list(range(512)))
+                chains=[tasks[i::192] for i in range(192)]
+                self.assertEqual([len(c) for c in chains],[3]*128+[2]*64)
+                cost=lambda task:b.token_cost(task)+(n-8192)//64+6
+                peaks.append(max(sum(map(cost,c)) for c in chains))
+            self.assertLess(peaks[1],peaks[0])
+            self.assertEqual(peaks[1],peaks[2])
+
+    def test_first_count_is_an_exact_occupancy_test(self):
+        # No assumption that a request occupies low, distinct page IDs.
+        for ids,length in (([259,2],129),([0,0],129),([66,14,157],256),
+                           ([120,199,259],257),([-1,87,281],384)):
+            counts=[[0]*128 for _ in range(260)]
+            live=set()
+            for j in range(length):
+                slot=ids[j//128]
+                if 0<=slot<260:
+                    counts[slot][j%128]+=1
+                    live.add(slot)
+            self.assertEqual(live,{p for p,x in enumerate(counts) if x[0]})
+            for group_size in (4,8):
+                flags=[sum(x[0] for x in counts[pos:pos+group_size])
+                       for pos in range(0,len(counts),group_size)]
+                self.assertEqual({i for i,x in enumerate(flags) if x},{p//group_size for p in live})
+
+    def test_equal_tokens_are_insufficient_for_logit_equivalence(self):
+        import prefix_logits
+        from copy import deepcopy
+        w=ROOT/"src/lowbit_ops/integrations/vllm/kunlun_p800/portable_timeline_worker.py"
+        compile(prefix_logits.worker_code(w.read_text()),"audit","exec")
+        items=[dict(index=j,length=n,prompt=score.inputs()[str(n)],graphs=127,forced=128,
+                   pages=n//128+1,page_order_sha256="0"*64,logits=dict(rows=128,full_logits_sha256="a"*64))
+                   for j,n in d.schedule(1)]
+        obs=dict(done=True,board="same",rows=items)
+        other=deepcopy(obs)
+        self.assertEqual(prefix_logits.compare(obs,other),512)
+        other["rows"][0]["logits"]["full_logits_sha256"]="b"*64
+        with self.assertRaisesRegex(AssertionError,"logit mismatch"):
+            prefix_logits.compare(obs,other)
+        other["rows"][0]["page_order_sha256"]="2"*64
+        with self.assertRaisesRegex(AssertionError,"different allocation"):
+            prefix_logits.compare(obs,other)
+
+    def test_floor_probes_keep_all_joins(self):
+        import prefix_floor
+        stem="p800_critical_early_kv"
+        k=ROOT/"src/lowbit_ops/backends/kunlun_p800/native"/(stem+".xpu")
+        src=specialize(k.read_text(),"qom")
+        for mode in prefix_floor.MODES:
+            alt=prefix_floor.edits(src,mode)
+            self.assertIn("void px_drop_"+mode+"(",alt)
+            self.assertNotIn("void "+stem+"(",alt)
+            for event in ("bank_wait<","bank_signal<","__builtin_xpu_xwait(","__builtin_xpu_xsignal("):
+                self.assertEqual(src.count(event),alt.count(event))
+
     def test_tile_arguments_follow_one_header(self):
         src=ROOT/"src/lowbit_ops/backends/kunlun_p800/native"
         with TemporaryDirectory() as t:
