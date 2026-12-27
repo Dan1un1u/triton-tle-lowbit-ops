@@ -56,7 +56,7 @@ class Routing:
             raise RuntimeError(f"Unexpected Qwen3 router {(renormalize, x.dtype, ids.dtype)}")
         self.count += 1
         if self.trace:
-            self.original(w, ids, src, x, renormalize)
+            self.original(w, ids, src, x, renormalize, None)
             for dst, data in zip(self.buffers, (x, w, ids, src), strict=True):
                 dst.index_copy_(0, self.offset, data)
             self.count_t.add_(1)
