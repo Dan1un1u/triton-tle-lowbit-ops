@@ -54,8 +54,12 @@ def fast_weight(logits, mode):
 
 
 def p_grid(peak, levels, variant):
+    if variant in (1159, 1160, 1161, 1162):
+        # frexp avoids copying the HIP representation or the packed exchange.
+        frac, exp = torch.frexp(peak)
+        peak = torch.ldexp((torch.floor(frac * 256) + 0.5) / 256., exp)
     spacing = peak * (1.0 / levels)
-    bits = {1143: 0, 1144: 0, 1145: 1, 1146: 2, 1147: 0, 1148: 3, 1157: 0, 1158: 0}.get(variant)
+    bits = {1143: 0, 1144: 0, 1145: 1, 1146: 2, 1147: 0, 1148: 3, 1157: 0, 1158: 0, 1162: 0}.get(variant)
     if bits is None:
         return spacing, float(levels) / peak
     # Independent arithmetic construction. 0.5 <= fraction < 1.

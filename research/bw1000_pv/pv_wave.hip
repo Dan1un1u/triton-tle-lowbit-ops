@@ -862,7 +862,45 @@ __device__ __forceinline__ void consume(
         return __uint_as_float(result);
     };
     float reduced[X];
-    if constexpr(peak_plan>=3) {
+    if constexpr(peak_plan>=5) {
+        // Exchange only the high 16 bits of two positive peaks. Recreate
+        // each as the midpoint of its own bin, including the floor. For
+        // m>=1 the largest ratio is (m+2^-7)/(m+2^-8) <= 258/257.
+        // Thus 127*x/peak_mid < 127.495, still strictly in the signed code
+        // range after nearest-even rounding. Keep the unrounded overflow
+        // guard local; non-finite inputs still go through rescue.
+        static_assert(X==2 && !Edge && !fp && !wide);
+        const unsigned floor=__float_as_uint(1e-28f);
+        constexpr unsigned mid=0x8000u;
+        if constexpr(peak_plan==5) {
+            #pragma unroll
+            for(int x=0;x<2;++x) {
+                unsigned w=__float_as_uint(gather_peak(peak[x]));
+                reduced[x]=__uint_as_float((w&0xffff0000u)|mid);
+            }
+        } else {
+            const unsigned pair=__builtin_amdgcn_perm(__float_as_uint(peak[1]),__float_as_uint(peak[0]),0x07060302);
+            auto get=[&](unsigned u,int mask) {
+                return unsigned(__builtin_amdgcn_ds_bpermute((lane^mask)*4,int(u)));
+            };
+            auto both=[](unsigned u,unsigned v) {
+                unsigned w;
+                asm("v_pk_max_u16 %0, %1, %2":"=v"(w):"v"(u),"v"(v));
+                return w;
+            };
+            unsigned m;
+            if constexpr(peak_plan==6) {
+                m=both(both(pair,get(pair,16)),both(get(pair,32),get(pair,48)));
+            } else {
+                auto left=both(pair,get(pair,16));
+                m=both(left,get(left,32));
+            }
+            const unsigned floor2=both(m,(floor&0xffff0000u)|(floor>>16));
+            reduced[0]=__uint_as_float((floor2<<16)|mid);
+            reduced[1]=__uint_as_float((floor2&0xffff0000u)|mid);
+        }
+        __builtin_amdgcn_sched_barrier(0);
+    } else if constexpr(peak_plan>=3) {
         #pragma unroll
         for(int x=0;x<X;++x) reduced[x]=gather_peak(peak[x]);
         __builtin_amdgcn_sched_barrier(0);
@@ -1529,7 +1567,7 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
-#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93
+#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108
 // Keep the prefix cut and softmax arithmetic identical across all schedules.
 // V columns and fragments change order only while staged in LDS.
 template<int Pickup>
@@ -1657,7 +1695,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1158)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1162)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -1771,6 +1809,21 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1156: route<base|(3<<25)>(a,stream); break;
         case 1157: route<base|(2<<20)>(a,stream); break;
         case 1158: route<base|(2<<20)|(1<<25)>(a,stream); break;
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+    #endif
+    #if PV_FAMILY == 108
+    using namespace bwpv::transfer;
+    constexpr int base=161|(1<<24);
+    switch(variant) {
+        case 1119: route<161>(a,stream); break;
+        case 1153: route<base|(3<<13)>(a,stream); break;
+        case 1157: route<base|(3<<13)|(2<<20)>(a,stream); break;
+        case 1159: route<base|(5<<13)>(a,stream); break;
+        case 1160: route<base|(6<<13)>(a,stream); break;
+        case 1161: route<base|(7<<13)>(a,stream); break;
+        case 1162: route<base|(6<<13)|(2<<20)>(a,stream); break;
         default: return hipErrorInvalidValue;
     }
     return hipGetLastError();

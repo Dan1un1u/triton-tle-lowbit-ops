@@ -9,6 +9,10 @@ import sys
 # All follow-up paths inherit the exact lead/shifted-window policy of 1119.
 # This table is intentionally explicit: unregistered variants must fail closed.
 NEXT = {
+    1159: "midpoint-unpacked",
+    1160: "midpoint-packed-parallel",
+    1161: "midpoint-packed-tree",
+    1162: "midpoint-power-two",
     1154: "visible-edge-no-mask",
     1155: "edge-dual-issue",
     1156: "visible-edge-paired",
