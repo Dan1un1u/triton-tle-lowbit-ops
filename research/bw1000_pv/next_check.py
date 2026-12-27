@@ -58,6 +58,50 @@ def check(directory):
         for t in eq["tests"]:
             for x in t["results"].values():
                 assert x["replays"] > 0 and not any(v for k, v in x.items() if k != "replays")
+    if "moe" in records:
+        moe = records["moe"]
+        assert moe["complete"] and moe["correct"]["control"] and moe["source"]["graph_replays"] == 127
+        assert [t["index"] for t in moe["tests"]] == [0, 60, 120, 191]
+        for t in moe["tests"]:
+            assert t["routes"] == 65536 and t["outputs"] == 8192 * 2048
+            for boundary in ("through_down", "with_mix"):
+                section = t[boundary]
+                assert section["time"]["graph_replay_verified"]
+                for label, accuracy in section["check"].items():
+                    if not moe["correct"][label]:
+                        continue
+                    assert accuracy["codes_and_scales_exact"] and accuracy["down_exact"]
+                    assert max(accuracy["down_l2"], accuracy["recovered_l2"]) < .01
+                    if boundary == "with_mix":
+                        assert accuracy["out_exact"] and accuracy["out_l2"] < .01
+            if "hcu" in records:
+                digests = {entry["sha256"] for entry in records["hcu"]}
+                if t.get("mix256"):
+                    assert t["mix256"]["sha256"] in digests
+                for code in t.get("kernels", {}).values():
+                    assert code["sha256"] in digests
+    if "producer" in records:
+        src = records["producer"]
+        assert src["synthetic"] and src["complete"] and len(src["tests"]) == 4
+        for t in src["tests"]:
+            assert t["pages"] == 520 and t["times"]["graph_replay_verified"]
+            for label in ("joint", "round"):
+                q = t["check"][label]
+                assert q["query_exact"] and q["all_page_bytes_exact"]
+                assert all(0 <= x < .01 for x in q["implementation_l2"].values())
+    if "system" in records:
+        from system_study import analyze as crossover
+        run = records["system"]
+        assert run["board"] == bus and run["proof"] == m["files"]["both.json"]
+        assert crossover(run) == run["summary"]
+        assert {int(s.split("/")[0]) for s in run["arms"]} <= set(records["both"]["args"]["variants"])
+        if run["moe"]:
+            method = m["notes"]["expert"]
+            trace = directory.parent / method / "moe.json"
+            assert sha(trace) == run["moe"]["sha256"]
+            for row in json.loads(trace.read_bytes())["tests"]:
+                assert row["mix256"] == run["moe"]["mix256"]
+                assert all(row["kernels"][k] == v for k, v in run["moe"].get("kernels", {}).items())
     if "switch" in records:
         run = records["switch"]
         op = records["both"]

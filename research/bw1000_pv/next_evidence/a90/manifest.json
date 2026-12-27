@@ -1,0 +1,14 @@
+{
+  "source": "7d88839a948bb48c8be8ad6f00b3593839eb54b0",
+  "board": "0000:36:00.0",
+  "files": {
+    "tail.json": "681d8d315e78421f8441c5e614365456391d79db2b7fca7bc9f664377e2683f4",
+    "real.json": "630ced1724ac4d7f8aa68ecef63278b498abfb7f0d355e42ad2fd9b2bd77e908",
+    "both.json": "55079cb9716b03d7b839145b679225c09f2e377aa0421552f460bd2100181fbe",
+    "linked.json": "74576225fd543c76423868f59a4207e6a1941ea078f7951e604ad2dc1a583547",
+    "events.json": "4712b5cfae4e5182eb0c6fcc069c82d687266a63fe18653b8974cc4cc8fbcd02",
+    "switch.json": "9fda8c44fefe608a916aca9c46fb68981487a06a8b83b8ba13453d81cdbbbdcb",
+    "equiv.json": "ece98fd5a71a285b2a935ba8ed939c8f1a9ee5b3c5c271e5feef4310fca434e2"
+  },
+  "notes": {}
+}

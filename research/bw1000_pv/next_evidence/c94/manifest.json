@@ -1,0 +1,11 @@
+{
+  "source": "86c0f869842f115c5724df5eacb3efa0586b6c7b",
+  "board": "0000:55:00.0",
+  "files": {
+    "moe.json": "f477b72f4df66808b70eb436fa66ec456739e902a7a29f591e6562ca61ddf459",
+    "hcu.json": "ba56fceb984e4fc84863715fde1318e7040a206a6cbef486d8a84df25091ef75"
+  },
+  "notes": {
+    "capture_source": "30481f0"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "records": [
+    {
+      "call": 0,
+      "bytes": 976262705,
+      "routes": 65536
+    },
+    {
+      "call": 60,
+      "bytes": 976262725,
+      "routes": 65536
+    },
+    {
+      "call": 120,
+      "bytes": 976262725,
+      "routes": 65536
+    },
+    {
+      "call": 191,
+      "bytes": 976262725,
+      "routes": 65536
+    }
+  ],
+  "binary": "f10732598639ddf22de4a705713e70ee1a8f06131ff17977d81a7756b78dca00",
+  "policy": "P127-1119-8192-16384-24576-32768-tail256",
+  "graph_replays": 127
+}
