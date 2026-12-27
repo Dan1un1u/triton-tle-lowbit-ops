@@ -11,6 +11,7 @@ TARGET_POLICIES = (24, 29, 32)
 TARGETED = int(_settings.get('PV_TARGETED','0'))
 BIND_ROWS = int(_settings.get('PV_BIND_ROWS','0'))
 GUARD_OVERLAP = int(_settings.get('PV_GUARD_OVERLAP','0'))
+PREFIX_SAMPLE = int(_settings.get("PV_PREFIX_SAMPLE","0"))
 JOIN_SHORT = bool(INGRESS & 1)
 TOKEN_LONG = bool(INGRESS & 2)
 SHORT_SCATTER = int(_settings.get("PV_SHORT_SCATTER","0")) == 1

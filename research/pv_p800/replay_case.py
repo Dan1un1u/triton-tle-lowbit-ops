@@ -93,7 +93,9 @@ for variant,base in (("drain","bound"),("drain0","bound0"),
 GUARD_REV="8f3201824c3872539875dc684b1a91433d863241"
 for variant,base in (("early-flags","drain"),("early-flags0","drain0")):
     PLANS[variant]=(GUARD_REV,PLANS[base][1]+" --guard-overlap")
-SPOT={"early-flags","early-flags0","safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192","refit192",
+# While a build is in development use --current; pin its commit at validation.
+PLANS["prefix-stream"]=(None, PLANS["early-flags"][1]+" --prefix-sample 2 --prefix-flow qom")
+SPOT={"prefix-stream","early-flags","early-flags0","safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192","refit192",
       "drain","drain0","drain192","drain-refit"}
 
 
@@ -196,7 +198,8 @@ def run(root,name,action,revision,flags,official_repeats):
             if name=="aa":
                 cmd("bash",bench/"build_native.sh",trial,STEM)
         else:
-            cmd("bash",LAB/"lab.sh","prepare",trial,STEM,SHORT)
+            extra=["px_sample_pipe"] if "--prefix-sample" in flags.split() else []
+            cmd("bash",LAB/"lab.sh","prepare",trial,STEM,SHORT,*extra)
         if action=="prepare":
             return
     assert json.loads((root/"case.json").read_text())==unique_record(root,name,revision,flags)
@@ -339,6 +342,8 @@ def main():
     if a.current:
         assert flags and not git(REPO,"status","--porcelain")
         rev=git(REPO,"rev-parse","HEAD")
+    if not rev:
+        raise SystemExit("Use --current for this unpinned development preset")
     assert git(REPO,"rev-parse",rev+"^{commit}")==rev
     if a.action=="spot" and a.name not in SPOT:
         raise SystemExit(f"Use spot with one of {sorted(SPOT)}")

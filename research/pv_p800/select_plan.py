@@ -45,6 +45,9 @@ def main():
     p.add_argument("--merge-repairs", action="store_true", help="fuse FP32 split reduction and final BF16 scatter on P800")
     p.add_argument("--ingress", type=int, choices=range(4), default=0,
                    help="bit 0: joint short K/V expansion, bit 1: long vector Q and token layout")
+    p.add_argument("--prefix-sample",type=int,choices=(0,1,2),default=0,
+                   help="Pipeline the same 64 sampled K rows for P1/P2. Mode 2 reads the token-major Q directly.")
+    p.add_argument("--prefix-flow",choices=("base","q","o","qo","qm","qom"),default="base")
     p.add_argument("--short-scatter",action="store_true",
                    help="Extend audited normalization + direct BF16 scatter to the first two chunks")
     p.add_argument("--return-scores",action="store_true",
@@ -159,6 +162,15 @@ def main():
                               PV_GAIN=f"{args.p_gain}f", V_GAIN=f"{args.v_gain}f", PV_TYPE=args.ew, PV_V_SLOTS=args.vs, PV_P_SLOTS=args.ps, PV_GUARD=int(args.guard), PV_REPAIRS=(2 if args.bucket_repairs else int(args.group_repairs)), PV_EW_OP=args.op, PV_NO_EW=int(args.no_ew or args.name=="no_ew")).items():
         data, count = re.subn(rf"^#define {symbol} .*$", f"#define {symbol} {value}", data, flags=re.M)
         assert count == 1, symbol
+    if args.prefix_sample:
+        assert args.early and args.ingress & 1
+        assert data.count("#define PV_PREFIX_SAMPLE 0")==1
+        data=data.replace("#define PV_PREFIX_SAMPLE 0",f"#define PV_PREFIX_SAMPLE {args.prefix_sample}")
+    if args.prefix_flow!="base":
+        assert args.early
+        flow=runpy.run_path(str(HERE/"prefix_study"/"prefix_flow.py"))
+        early=SOURCE/(flow["STEM"]+".xpu")
+        early.write_bytes(flow["specialize"](early.read_text(),args.prefix_flow).encode())
     path.write_bytes(data.encode())
     print(data)
 

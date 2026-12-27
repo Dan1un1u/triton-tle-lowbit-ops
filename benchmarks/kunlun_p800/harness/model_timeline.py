@@ -341,6 +341,8 @@ def main():
     from pv_features import PEAK_MASS, JOIN_SHORT, TOKEN_LONG
     token_major = active if TOKEN_LONG else (8192, 16384)
     masses=dict.fromkeys(policies, PEAK_MASS)
+    from pv_features import PREFIX_SAMPLE
+    prefix_direct = PREFIX_SAMPLE == 2
     arms = {name:dict(short_keys=cfg[0],history_keys=cfg[1],compensate=cfg[2],
                       vector_buckets=True, contiguous_guard=True, grouped_range=True,
                       overlap_writeback=active,peak_mass=masses[name],
@@ -351,7 +353,7 @@ def main():
                       certified_v_gain_contexts=active if long_paged_v[name] else (8192,16384),
                       query_layout_contexts=token_major,
                       strided_repair_contexts=token_major,
-                      direct_query_contexts=(), paired_v_contexts=(8192,16384),
+                      direct_query_contexts=((8192,16384) if prefix_direct else ()), paired_v_contexts=(8192,16384),
                       paged_contexts=active if long_paged_v[name] else (8192,16384), normalize_contexts=active if long_io[name] else (8192,16384),
                       vector_q_contexts=token_major,
                       event_contexts=(8192,16384), early_contexts=(8192,16384),

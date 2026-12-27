@@ -7,7 +7,7 @@ from pathlib import Path
 import torch
 from weakref import ref
 from launch_sdnn import SdnnKernel
-from pv_features import RECENT, RECENT_BIAS, HEAD_ROWS, direct_heads
+from pv_features import PREFIX_SAMPLE, RECENT, RECENT_BIAS, HEAD_ROWS, direct_heads
 
 USE_VISIBLE_PREFIX = False
 USE_VECTOR_BUCKETS = False
@@ -139,6 +139,12 @@ def peak_only_calibration(device, count):
     return SdnnKernel(symbol,root/(symbol+".xpubin")),masks
 
 
+@lru_cache(maxsize=1)
+def prefix_calibration():
+    name="px_sample_pipe"
+    return SdnnKernel(name,Path(__file__).with_name(name+".xpubin"))
+
+
 def compact_sample_count(context):
     return PEAK_ONLY_SAMPLE_BY_CONTEXT.get(context,PREFIX_SAMPLE_KEYS if context==8192 else HISTORY_SAMPLE_KEYS)
 
@@ -231,7 +237,15 @@ def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=F
         program = pipelined_calibration(device)
     direct_query = (context in DIRECT_QUERY_CONTEXTS and use_token_major and compact_plan
                     and sample_count == 64 and (peak_only or use_visible_prefix))
-    if direct_query:
+    if PREFIX_SAMPLE and context in (8192,16384) and compact_plan:
+        assert sample_count == 64 and (peak_only or use_visible_prefix)
+        assert not pair_plan and not use_pipeline and len(extra)==3
+        direct_query = PREFIX_SAMPLE == 2
+        if direct_query:
+            assert use_token_major
+        extra = (*extra, int(direct_query), int(peak_only))
+        program = prefix_calibration()
+    elif direct_query:
         program = direct_query_calibration(peak_only)
 
     def query_rows(value):

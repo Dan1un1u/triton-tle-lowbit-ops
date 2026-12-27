@@ -117,6 +117,10 @@ def fixed(path):
                 result[key]=sha256((path/filename).read_bytes()).hexdigest()
         if "loaded_sha" in result:
             assert result.pop("loaded_sha")==sha
+        sampler=path/"px_sample_pipe.xpubin"
+        if sampler.is_file() and any(r.get("direct_query_native_launches") for r in samples):
+            assert all(r["direct_query_native_launches"]==EARLY for r in samples)
+            result.update(sampler_sha=sha256(sampler.read_bytes()).hexdigest(),direct_per_request=EARLY)
         values=[r for r in samples if r["projection_arm"]=="candidate"]
         truth=summary["medians_s"]["candidate"]
     else:
