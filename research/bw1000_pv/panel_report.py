@@ -59,19 +59,8 @@ def publish(path,base,files,**notes):
     (path/"manifest.json").write_text(json.dumps(stamp,indent=2)+"\n")
 
 
-def export(root,dest,tag,include=()):
-    if not __debug__:
-        raise RuntimeError("Do not disable correctness checks")
-    if not re.fullmatch("[a-z][a-z0-9_-]{0,48}",tag):
-        raise ValueError("Use a short, portable, lowercase label")
-    if dest.exists() or dest.is_symlink():
-        raise FileExistsError(dest)
-    fixed=root/"fixed"
-    shadow=root/"mvshadow"
-    expected=identity(fixed)
-    for stage in ("pages","op","route","moe","dot","mvshadow"):
-        if identity(root/stage)!=expected:
-            raise ValueError("All stages must share the physical device and source revision")
+def fixed_receipt(root,fixed,shadow,expected,include):
+    assert identity(fixed)==identity(shadow)==expected
     op=root/"op"/"op.json"
     solo=compact(fixed/"requests.json")
     evidence=read(op)
@@ -107,6 +96,25 @@ def export(root,dest,tag,include=()):
         assert audit["pv"]["refinement"]==solo["refinement"]
         more["activity"]=summarize(events,audit["pv"])
     del events
+    return solo,spans,more
+
+
+def export(root,dest,tag,include=()):
+    if not __debug__:
+        raise RuntimeError("Do not disable correctness checks")
+    if not re.fullmatch("[a-z][a-z0-9_-]{0,48}",tag):
+        raise ValueError("Use a short, portable, lowercase label")
+    if dest.exists() or dest.is_symlink():
+        raise FileExistsError(dest)
+    fixed=root/"fixed"
+    shadow=root/"mvshadow"
+    expected=identity(fixed)
+    for stage in ("pages","op","route","moe","dot","mvshadow"):
+        if identity(root/stage)!=expected:
+            raise ValueError("All stages must share the physical device and source revision")
+    op=root/"op"/"op.json"
+    evidence=read(op)
+    solo,spans,more=fixed_receipt(root,fixed,shadow,expected,include)
     dest.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         out=Path(tmp)
@@ -121,6 +129,18 @@ def export(root,dest,tag,include=()):
         publish(out/tag,fixed,common,**names)
         publish(out/(tag+"fixed"),fixed,dict(**common,spans=spans,solo=solo,
                                              joint=fixed/"joint.json",**more),**names)
+        if "rank-control" in include:
+            ctrl,scan=root/"control-fixed",root/"control-shadow"
+            split,nodes,detail=fixed_receipt(root,ctrl,scan,expected,include)
+            assert split["refinement"]==solo["refinement"] and split["dataflow"]==solo["dataflow"]
+            fast=solo["samples"][0]["audit"]["decode_mv"]
+            stock=split["samples"][0]["audit"]["decode_mv"]
+            assert stock["modes"]["gate"]==53 and fast["modes"]["gate"] in (81,85,86,87)
+            assert stock["library"]==fast["library"]
+            assert nodes["nodes"]-spans["nodes"]==48
+            common_split=dict(common,pageproof=scan/"page-audit.json",mvproof=scan/"mv-audit.json")
+            publish(out/(tag+"control"),ctrl,dict(**common_split,spans=nodes,solo=split,
+                    joint=ctrl/"joint.json",**detail),**names)
         for action in ("panel-cross","pv-cross"):
             if action not in include:
                 continue
@@ -153,7 +173,7 @@ if __name__=="__main__":
     parser.add_argument("root",type=Path)
     parser.add_argument("dest",type=Path)
     parser.add_argument("--tag",default="panel")
-    parser.add_argument("--include",nargs="+",choices=("activity","live","panel-cross","pv-cross"),
+    parser.add_argument("--include",nargs="+",choices=("activity","live","panel-cross","pv-cross","rank-control"),
                         default=[],help="Fail if any requested evidence is missing or from a different experiment")
     a=parser.parse_args()
     export(a.root,a.dest,a.tag,a.include)
