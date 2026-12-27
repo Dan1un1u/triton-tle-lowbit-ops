@@ -122,6 +122,7 @@ def launch():
         "action",
         choices=(
             "micro",
+            "moe",
             "resident",
             "front-error",
             "clocks",
@@ -372,6 +373,7 @@ def launch():
         "split": ["split", "custom", "/work/split_error.py"],
         "survey": ["survey", "custom", "/work/survey.py"],
         "micro": ["micro", "custom", "/work/micro.py"],
+        "moe": ["moe", "custom", "/work/moe_replay.py"],
         "resident": ["resident", "custom", "/work/resident.py"],
         "front-error": ["front-error", "custom", "/work/front_error.py"],
         "expgrid": ["expgrid", "custom", "/work/exp_grid.py"],

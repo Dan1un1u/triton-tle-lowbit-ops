@@ -1,0 +1,142 @@
+"""Measure complete Prefill MoE on paired, private graph inputs. No case data is published."""
+
+import argparse
+import functools
+import json
+import math
+from pathlib import Path
+
+import torch
+from bench_five import paired
+from moe_next import MODES, chain
+from backends.hygon_bw1000.prefill_moe import gate_weight_column_order
+
+
+def integer_mm(a, w):
+    # Pure PyTorch oracle. Each dot is split into 512 signed 8-bit products.
+    # The absolute sum bound 512 * 128**2 < 2**24 makes every FP32 addition
+    # exact regardless of summation order. Join the partial sums in INT32.
+    out = None
+    for i in range(0, a.shape[1], 512):
+        p = (a[:, i:i+512].float() @ w[:, i:i+512].float().t()).to(torch.int32)
+        out = p if out is None else out + p
+    return out.float()
+
+
+def oracle(d):
+    # Paired physical columns -> logical gate and up. The projection is
+    # rounded before SwiGLU and the product is rounded again before coding.
+    xs, order = d["xs"].flatten(), d["order"]
+    w = gate_weight_column_order(d["w"], packed=False)
+    ws = gate_weight_column_order(d["ws"], packed=False)
+    down = torch.empty_like(d["down"])
+    row_codes, row_scales = torch.empty_like(d["mid"]), torch.empty_like(d["scale"])
+    start = 0
+    for e, count in enumerate(d["counts"].tolist()):
+        if count == 0:
+            continue
+        rows = slice(start, start + count)
+        idx = order[rows] // 8
+        gate, up = (integer_mm(d["x"][idx], w[e]) * xs[idx, None] * ws[e].reshape(1, -1)
+                    ).bfloat16().float().chunk(2, dim=1)
+        y = (gate * up * torch.reciprocal(1. + torch.exp(-gate))).bfloat16().float()
+        s = y.abs().amax(-1) * (1. / 127.)
+        row_scales[rows] = s
+        codes = (y / torch.where(s > 0, s, 1.)[:, None]).round().clamp(-127, 127).to(torch.int8)
+        row_codes[rows] = codes
+        down[rows] = (integer_mm(codes, d["dw"][e]) * s[:, None] *
+                      d["dws"][e].reshape(1, -1)).bfloat16()
+        start += count
+    assert start == 65536
+    y = down[d["inverse"].long()].float().view(8192, 8, 2048)
+    y = ((y * d["weights"].float().view(8192, 8, 1)).sum(1) * d["factor"]).bfloat16()
+    return row_codes, row_scales, down, y
+
+
+def l2(a, b):
+    err = torch.linalg.vector_norm(a.float() - b.float()) / torch.linalg.vector_norm(b.float()).clamp_min(1e-20)
+    return float(err.item())
+
+
+def compare(d, oracle_data, outputs, full):
+    rc, rs, rd, ro = oracle_data
+    checks = {}
+    for name, out in outputs.items():
+        codes, scale, down = out[:3]
+        if MODES[name][0]:
+            down = down[d["order"]]
+        exact_codes = torch.equal(codes, d["mid"]) and torch.equal(scale, d["scale"])
+        exact_down = torch.equal(down, d["down"])
+        fail = {}
+        if not exact_codes or not exact_down:
+            fail.update(changed_codes=int((codes != d["mid"]).sum()),
+                        vs_live=l2(down, d["down"]))
+        stats = dict(codes_and_scales_exact=exact_codes, down_exact=exact_down,
+                     recovered_l2=l2(codes.float() * scale[:, None], rc.float() * rs[:, None]),
+                     down_l2=l2(down, rd), **fail)
+        if full:
+            stats.update(out_exact=torch.equal(out[3], d["out"]), out_l2=l2(out[3], ro),
+                         out_vs_live=l2(out[3], d["out"]))
+        checks[name] = stats
+    return checks
+
+
+def one(path, args):
+    raw = torch.load(path, weights_only=True, map_location="cpu")
+    d = {k: t.cuda() if isinstance(t, torch.Tensor) else t for k, t in raw.items()}
+    del raw
+    print(path.name, {k: (list(t.shape), str(t.dtype)) for k, t in d.items() if isinstance(t, torch.Tensor)}, flush=True)
+    assert torch.equal(d["inverse"][d["order"]], torch.arange(65536, device="cuda", dtype=torch.int32))
+    ref = oracle(d)
+    payload = {k: d[k] for k in ("x", "w", "xs", "ws", "counts", "order", "dw", "dws", "weights", "factor")}
+    record = dict(index=d["call"], routes=65536, cols=768, outputs=8192 * 2048,
+                  gate_padding=int(((d["counts"] + 63) // 64).sum() * 64) - 65536,
+                  down_padding=int(((d["counts"] + 127) // 128).sum() * 128) - 65536)
+    for mix in (False, True):
+        variants = args.variants if mix else [k for k in args.variants if MODES[k][1] == 0]
+        funcs = {name: functools.partial(chain, **payload, name=name, mix=mix) for name in variants}
+        timing, outs = paired(funcs, burst=args.burst, rounds=args.rounds)
+        checks = compare(d, ref, outs, mix)
+        key = "with_mix" if mix else "through_down"
+        record[key] = dict(time=timing, check=checks)
+        print(key, timing["median_us"], checks["control"], flush=True)
+        del outs
+    return record
+
+
+@torch.no_grad()
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--variants", choices=list(MODES), nargs="+", default=list(MODES))
+    parser.add_argument("--rounds", type=int, default=16)
+    parser.add_argument("--burst", type=int, default=2)
+    parser.add_argument("--one", action="store_true")
+    args = parser.parse_args()
+    torch.set_num_threads(4)
+    torch.backends.cuda.matmul.allow_tf32 = False
+    assert torch.cuda.device_count() == 1 and "control" in args.variants
+    base = Path("/cases")
+    index = json.loads((base / "index.json").read_bytes())
+    cases = sorted(base.glob("block*-layer*.pt"))
+    assert index["graph_replays"] == 127 and len(cases) == 4
+    study = dict(source=index, complete=False, args=vars(args), tests=[])
+    out = Path("moe.json")
+    for path in (cases[:1] if args.one else cases):
+        study["tests"].append(one(path, args))
+        out.write_text(json.dumps(study, indent=2, allow_nan=False) + "\n")
+    valid = {}
+    for name in args.variants:
+        stats = [r["with_mix"]["check"][name] for r in study["tests"]]
+        valid[name] = all(all(math.isfinite(s[k]) and s[k] < .01
+                              for k in ("out_l2", "recovered_l2", "down_l2")) for s in stats)
+    study["correct"] = valid
+    assert valid["control"] and all(
+        all(t["with_mix"]["check"]["control"][k] for k in ("codes_and_scales_exact", "down_exact", "out_exact"))
+        for t in study["tests"]
+    )
+    study["complete"] = True
+    out.write_text(json.dumps(study, indent=2, allow_nan=False) + "\n")
+
+
+if __name__ == "__main__":
+    main()
