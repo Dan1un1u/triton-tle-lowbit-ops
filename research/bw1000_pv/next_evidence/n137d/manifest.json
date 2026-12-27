@@ -7,11 +7,15 @@
     "routing.json": "3f0e82ad1230564d6ee9efccacabea7da5bc4699f4b6a1181f5e44c91bb444ab",
     "pageproof.json": "1404f2cc1fdee7a9a0cee0e5acbbc9a11cd8fb2d975ab5ca55a0759ce64e2db7",
     "mvproof.json": "da9ba9606a2a30e900142f199d1a1cfea23205a0f69356a64d5d41230eb8045b",
-    "moe.json": "700d2eec3977f2ec0a7b36d7283728a1b370645625dea7352d34529a5c4533ce"
+    "moe.json": "700d2eec3977f2ec0a7b36d7283728a1b370645625dea7352d34529a5c4533ce",
+    "joint.json": "75d9a5213a65f75871ef54f0bc22ecb28bd8615016b41c40003b528dc8ab8f16"
   },
   "notes": {
     "mv": "n137dmv",
     "pages": "n137pages",
-    "attention": "n137"
+    "attention": "n137",
+    "natural": "n137de",
+    "label": "matched_float",
+    "natural_source": "1aed56f98e9f2d18979011ac2824a1e05192bd34"
   }
 }

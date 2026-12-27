@@ -1,0 +1,10 @@
+{
+  "source": "2080f76bb962eeeba55dcb781290c6ba5ee4f75a",
+  "board": "0000:77:00.0",
+  "files": {
+    "replay.json": "468fa59682b77da76fe41384b7635e4c10aa5e67ccfb0f23fc8d65e5b7a9f935"
+  },
+  "notes": {
+    "snapshot": "s145live32"
+  }
+}
