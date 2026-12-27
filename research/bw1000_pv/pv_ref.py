@@ -4,7 +4,7 @@ import math
 
 import torch
 from fixtures import encode
-from risk import SHARED_PROBE
+from risk import SHARED_PROBE, PAIR_PROBE
 from operator_base import distance
 from pv_stage import (
     FRONT,
@@ -39,7 +39,7 @@ def pv_mass(weights, codes, spacing, left, right, cuts):
     return restored.sum(-1, keepdim=True)
 
 
-def mm_parts(codes, values, step, chunk, local_steps=None, *, integer_carry=False):
+def mm_parts(codes, values, step, chunk, local_steps=None, *, integer_carry=False, pair_carry=False):
     # Maximum |partial| is 128*255*127, exactly representable in FP32.
     # Do NOT split rounding across individual products in a group.
     h, r, n = codes.shape
@@ -47,6 +47,14 @@ def mm_parts(codes, values, step, chunk, local_steps=None, *, integer_carry=Fals
     a = codes.reshape(h, r, groups, chunk).transpose(1, 2).reshape(h * groups, r, chunk)
     b = values.reshape(h * groups, chunk, 128)
     dot = torch.bmm(a, b).view(h, groups, r, 128)
+    if pair_carry:
+        assert local_steps is None and not integer_carry and chunk == 128
+        pairs = groups//2
+        parts = dot[:, :2*pairs].int().reshape(h,pairs,2,r,128).sum(2,dtype=torch.int32)
+        out = (parts.float()*step[:,:,0:2*pairs:2].transpose(1,2)).sum(1)
+        if groups%2:
+            out += dot[:,-1] * step[:,:,-1]
+        return out
     if integer_carry:
         assert local_steps is None and chunk == 128 and n <= 32768 and n*127**2 < 2**31
         # Each 128-key product is exactly representable in FP32. Sum *as integers*
@@ -313,6 +321,37 @@ def reference(
                 encoded.masked_fill_(inner < torch.finfo(torch.float32).tiny, 0.)
             integer_carry = False
             effective = local_steps
+            if variant in PAIR_PROBE:
+                assert n==32768 and width==128 and levels==127 and local_steps is not None
+                assert not fp and groups_out is None
+                # Truncation affects only the P0 operand. Its peak, mass and
+                # overflow decisions still use the original FP32 weights.
+                growth = local_steps[:,left//128:right//128,0,0][:,None,:,None]
+                encoded = inner.clone()
+                peak = inner.amax(-1,keepdim=True)*growth
+                step_p = peak.clamp_min(1.e-28)*(1./127.)
+                gain = 127./peak.clamp_min(1.e-28)*growth
+                limit = [right]*4
+                for h,cut in cuts:
+                    limit[h]=min(cut,right)
+                for h,stop_at in enumerate(limit):
+                    assert left<=stop_at and stop_at%128==0
+                    count=(stop_at-left)//128
+                    end_pair=count-count%2
+                    basis=peak[h,:,:end_pair].reshape(1024,end_pair//2,2)
+                    top=basis.amax(-1,keepdim=True).clamp_min(1.e-28)
+                    for lane in (0,1):
+                        sl=slice(lane,end_pair,2)
+                        step_p[h,:,sl]=top*(1./127.)
+                        gain[h,:,sl]=(127./top)*growth[h,:,sl]
+                    if variant!=1290:
+                        w=encoded[h,:,:end_pair:2]
+                        w.copy_((w.contiguous().view(torch.int32) & -65536).view(torch.float32))
+                    if count%2:
+                        last=inner[h,:,end_pair].amax(-1,keepdim=True).clamp_min(1.e-28)
+                        step_p[h,:,end_pair]=last*(growth[h,:,end_pair]/127.)
+                        gain[h,:,end_pair]=127./last
+                effective=None
             if variant in SHARED_PROBE:
                 power, integer_carry = SHARED_PROBE[variant]
                 assert width == 128 and n == 32768 and local_steps is not None and not fp
@@ -333,7 +372,7 @@ def reference(
                 if fp
                 else mm_parts(codes, quant[:, left:right], step_p, width,
                               None if effective is None else effective[:, left//width:right//width],
-                              integer_carry=integer_carry)
+                              integer_carry=integer_carry, pair_carry=variant in PAIR_PROBE)
             )
             # In the matched FP arm all groups already use floating PV. The
             # suffix cut affected the exponent above; never requantize the
@@ -354,7 +393,7 @@ def reference(
                         step_p[span, :, : ((cut - left) // width)],
                         width,
                         None if effective is None else effective[span, left//width:cut//width],
-                        integer_carry=integer_carry,
+                        integer_carry=integer_carry, pair_carry=variant in PAIR_PROBE,
                     )
                     mid[span] += edge_sum(
                         weights[span, :, cut:right].contiguous(), offset[span, cut:right], edge

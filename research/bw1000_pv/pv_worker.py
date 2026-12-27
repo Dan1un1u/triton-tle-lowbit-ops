@@ -48,8 +48,8 @@ class Observer:
             proof["binary"] == self.api.digest and self.api.source == proof["stage"] and proof["verified"]
         )
         assert variant in proof["args"]["variants"]
-        from risk import CODE_MASS, SHARED_PROBE
-        assert variant not in SHARED_PROBE, "Shared-grid diagnostics cannot enter any model"
+        from risk import CODE_MASS, SHARED_PROBE, PAIR_PROBE
+        assert variant not in SHARED_PROBE and variant not in PAIR_PROBE, "Shared-grid diagnostics cannot enter any model"
         assert variant not in CODE_MASS, "Code-normalization pilot is operator-only"
         assert variant != 1208 and not 1186 <= variant <= 1200 and not 1239 <= variant <= 1244 and not 1250 <= variant <= 1258, "Artificial work may not enter model comparisons"
         valid = {

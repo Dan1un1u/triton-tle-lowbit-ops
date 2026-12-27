@@ -336,14 +336,29 @@ class Protocol(unittest.TestCase):
                         code = struct.unpack("b",w[:1])[0]
                         self.assertEqual(code*sign*(1 if carry else sign),round(127*z))
 
+    def test_pair_carry_uses_all_but_65280_units_of_exact_biased_range(self):
+        import struct
+        from risk import PAIR_PROBE
+        self.assertEqual(set(PAIR_PROBE),{1290,1291,1292})
+        self.assertEqual((1<<22)-256*127**2,65280)
+        for i in range(257):
+            for sign in (-1,1):
+                prod = i*127**2*sign
+                bits = struct.pack("<I", 0x4b400000 + prod)
+                self.assertEqual(struct.unpack("<f",bits)[0]-12582912., prod)
+        # The signed operands on the second panel are both inverted.
+        for q in range(128):
+            for v in (-127,-1,0,1,127):
+                self.assertEqual(q*v,(-q)*(-v))
+
     def test_causal_range_selection_uses_one_mask_and_an_emergency_cut(self):
-        from risk import RANGE_ALARM, BOUNDED, CLIP_BUDGET, FRONT, SHARED_PROBE
+        from risk import RANGE_ALARM, BOUNDED, CLIP_BUDGET, FRONT, SHARED_PROBE, PAIR_PROBE
         import prefill_rules as pf
         for v,alarm in RANGE_ALARM.items():
             self.assertEqual(FRONT[v],2048)
             self.assertLessEqual(alarm,min(CLIP_BUDGET[v]))
             self.assertEqual(v in BOUNDED,v!=1221)
-            if 1250 <= v <= 1258 or v in SHARED_PROBE:
+            if 1250 <= v <= 1258 or v in SHARED_PROBE or v in PAIR_PROBE:
                 with self.assertRaises(ValueError):
                     pf.plan([f"{v}/all/2-11","1213/all/1"])
                 continue

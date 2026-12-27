@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <type_traits>
 
-#define BW_MASS_LANES (PV_FAMILY==183 || PV_FAMILY==189 || PV_FAMILY==191 || PV_FAMILY==194 || PV_FAMILY==195 || PV_FAMILY==206 || PV_FAMILY==208 || PV_FAMILY==223 || PV_FAMILY==232)
+#define BW_MASS_LANES (PV_FAMILY==183 || PV_FAMILY==189 || PV_FAMILY==191 || PV_FAMILY==194 || PV_FAMILY==195 || PV_FAMILY==206 || PV_FAMILY==208 || PV_FAMILY==223 || PV_FAMILY==232 || PV_FAMILY==237)
 #define BW_RANGE_MASK (PV_FAMILY==174 || BW_MASS_LANES)
 #define BW_SUFFIX_GAIN (PV_FAMILY==162 || BW_RANGE_MASK)
 #define BW_LOCAL_WIDE (PV_FAMILY==158 || BW_SUFFIX_GAIN)
@@ -620,15 +620,72 @@ __device__ __forceinline__ unsigned from_high(PairP z,float scale) {
     return pack_fused<0>(mid,scale);
 }
 
+// B237. Two causal 128-key groups, one P scale and one biased INT32
+// accumulator. This entire experiment is restricted to the last chunk.
+#if PV_FAMILY == 237
+template<int Format> struct HeldPanel {
+    static_assert(Format>=0 && Format<=3);
+    // Format 1 keeps all bits. Formats 2 and 3 retain just the high
+    // BF16 bits of the first panel, in registers and LDS respectively.
+    float weights[Format==1?64:1];
+    unsigned upper[Format==2?32:1];
+    float peak[2], factor;
+    __device__ __forceinline__ void save(const float* p, int at, Word* slab) {
+        if constexpr(Format==1) {
+            #pragma unroll
+            for(int j=0;j<4;++j) weights[at*4+j]=p[j];
+        } else {
+            auto store=[&](int k, unsigned x) {
+                if constexpr(Format==2) upper[k]=x;
+                if constexpr(Format==3)
+                    reinterpret_cast<unsigned*>(slab+4096)[k*256+threadIdx.x]=x;
+            };
+            #pragma unroll
+            for(int j=0;j<2;++j)
+                store(at*2+j,__builtin_amdgcn_perm(__float_as_uint(p[j*2+1]),
+                      __float_as_uint(p[j*2]),0x07060302));
+        }
+    }
+    __device__ __forceinline__ unsigned code(int at, float inv, Word* slab) const {
+        if constexpr(Format==1) return pack_fused<0>(weights+4*at,inv);
+        else {
+            float w[4];
+            #pragma unroll
+            for(int j=0;j<2;++j) {
+                int k=at*2+j;
+                unsigned x=0;
+                if constexpr(Format==2) x=upper[k];
+                if constexpr(Format==3)
+                    x=reinterpret_cast<unsigned*>(slab+4096)[k*256+threadIdx.x];
+                w[j*2]=__uint_as_float(x<<16);
+                w[j*2+1]=__uint_as_float(x&0xffff0000u);
+            }
+            return pack_fused<0>(w,inv);
+        }
+    }
+};
+#endif
+
 // Modes with 0x10 and 0x20 are diagnostic bounds ONLY, never model arms.
 // 0x10 removes blockwise restoration but leaves the original P127 procedure.
 // 0x20 removes data-dependent scaling, only used with 0x10.
-template<int X,int T,bool Edge,int Flags=0,int Threads=0,int Measure=0,int Tune=0,int Path=0,int Pickup=0,bool Visible=false,int Intervention=0>
+template<int X,int T,bool Edge,int Flags=0,int Threads=0,int Measure=0,int Tune=0,int Path=0,int Pickup=0,bool Visible=false,int Intervention=0
+#if PV_FAMILY == 237
+         ,int Half=0,int Format=0
+#endif
+         >
 __device__ __forceinline__ void consume(
     const QA (&q)[X][4], const float* qs, const Word* k, const float* ks, const Word* v,
     int row, int lane, int offset, int history, float (&mass)[X], float (&acc)[X][8][4],
     F4* cached=nullptr,Word* scratch=nullptr,uint32_t* stamp=nullptr,
-    Vec* next_k=nullptr,const Vec* src_k=nullptr,int n=0, float* correction=nullptr,const int* seed=nullptr, uint32_t* topbits=nullptr, uint64_t range_mask=0, F4* carried=nullptr) {
+    Vec* next_k=nullptr,const Vec* src_k=nullptr,int n=0, float* correction=nullptr,const int* seed=nullptr, uint32_t* topbits=nullptr, uint64_t range_mask=0, F4* carried=nullptr
+#if PV_FAMILY == 237
+    ,HeldPanel<Format>* saved=nullptr
+#endif
+    ) {
+#if PV_FAMILY != 237
+    constexpr int Half=0;
+#endif
     constexpr int directed=(Flags>>29)&3;
     constexpr bool wide=(Path & (1<<22))!=0;
     constexpr bool fp_inner=(Path & (1<<28))!=0;
@@ -771,7 +828,7 @@ __device__ __forceinline__ void consume(
     static_assert(!early_release || (prefetch_v && early_v && split && T==128 && X==2 && !Edge && ((Path>>23)&3)==1 && ((Path>>26)&3)==1 && k_phase<7));
     constexpr int store_phase=overlap?(((Path>>17)-1)&3):0;
     static_assert(!separate || (X==2 && T==128 && (Threads==256 || Threads==512) && split && !Edge && !fp_inner && prefetch_v && early_v));
-    Word* v_slab=scratch;
+    Word* v_slab=Half==1?scratch+2048:scratch;
     if constexpr(separate) v_slab+=T*16;
     auto to_v=[&]() {
         // All waves have consumed K. The same LDS bytes now hold V.
@@ -838,7 +895,7 @@ __device__ __forceinline__ void consume(
     // A191: 5,6,7 retain the same four accumulator lanes as 4. The
     // distinction is the number of P fragments live before the first
     // PV. Do not change row peaks, column ownership or arithmetic.
-    constexpr int stream_p=(PV_FAMILY==191 || PV_FAMILY==195 || PV_FAMILY==206 || PV_FAMILY==208 || PV_FAMILY==223 || PV_FAMILY==232) && lanes_mode>4 ? lanes_mode-4 : 0;
+    constexpr int stream_p=(PV_FAMILY==191 || PV_FAMILY==195 || PV_FAMILY==206 || PV_FAMILY==208 || PV_FAMILY==223 || PV_FAMILY==232 || PV_FAMILY==237) && lanes_mode>4 ? lanes_mode-4 : 0;
     constexpr int carry=stream_p?4:lanes_mode;
     constexpr int Load=Intervention&31;
     constexpr int Retire=(Intervention>>5)&15;
@@ -1160,6 +1217,43 @@ __device__ __forceinline__ void consume(
         }
         return __uint_as_float(result);
     };
+#if PV_FAMILY == 237
+    // Keep the overflow check and FP denominator on the original weights.
+    // The shifted V range applies to the PV numerator only.
+    float own_growth=1.f;
+    float prev_inv[X];
+    QA prev_p[X][4];
+    if constexpr(Half) {
+        static_assert(Intervention==0 && Format && k_phase==4 && ks_phase==5 &&
+                      X==2 && T==128 && masked_gain==2 && !fp && !wide &&
+                      defer==2 && take0==1 && pass_k==1 && pass_v==2 && peak_plan==3);
+        const unsigned slot=(unsigned(offset-history)>>7)&63u;
+        own_growth=(offset>=history && ((range_mask>>slot)&1u))?1.5f:1.f;
+        #pragma unroll
+        for(int x=0;x<X;++x) {
+            auto guard=__float_as_uint(peak[x]);
+            asm("v_max_u32 %0, %1, %2":"=v"(topbits[x]):"v"(topbits[x]),"v"(guard));
+            if constexpr(Half==1) {
+                saved->peak[x]=peak[x]*own_growth;
+                carried[x]=vertical[x];
+                #pragma unroll
+                for(int i=0;i<8;++i)
+                    saved->save(weights[x][i],8*x+i,scratch);
+            } else peak[x]=fmaxf(saved->peak[x],peak[x]*own_growth);
+        }
+        if constexpr(Half==1) {
+            saved->factor=own_growth;
+            issue_k();
+            issue_s();
+            // V0 is in slab 1. K1 will be consumed from slab 0.
+            __syncthreads();
+            #pragma unroll
+            for(int i=0;i<4;++i)
+                reinterpret_cast<Vec*>(scratch)[threadIdx.x+Threads*i]=next_k[i];
+            return;
+        }
+    }
+#endif
     float reduced[X];
     if constexpr(peak_plan>=5) {
         // Exchange only the high 16 bits of two positive peaks. Recreate
@@ -1220,7 +1314,7 @@ __device__ __forceinline__ void consume(
 
     #pragma unroll
     for(int x=0;x<X;++x) {
-        if constexpr(directed==1||directed==3) {
+        if constexpr(!Half&&(directed==1||directed==3)) {
             // Keep independent overflow bounds for each pair of adjacent
             // tokens when a wave can be selectively repaired.
             uint32_t& top=topbits[(Path&(1<<21))?x:0];
@@ -1256,7 +1350,7 @@ __device__ __forceinline__ void consume(
         constexpr int grid=BW_MASS_LANES?0:((Pickup>>20)&7);
         static_assert(!grid || (!fp && !wide && !fixed && defer==2));
         float spacing=a*(1.0f/levels);
-        if constexpr(suffix_probe) {
+        if constexpr(suffix_probe && !Half) {
             static_assert(!fp && !wide && (defer==2 || Shared::integer) && T==128);
             // Grow the step of *unseen-at-fit-time* V only. One uniform
             // multiplier per key group. It belongs in the scale of the
@@ -1288,11 +1382,21 @@ __device__ __forceinline__ void consume(
             // A signed, per-128-position orientation is applied to staged V.
             // Undo it on the P step. The corresponding accumulator offset is
             // shared by all 128 output channels in the query.
-            if constexpr(defer==2) step[x]=offset&128 ? -step[x] : step[x];
+            if constexpr(defer==2) step[x]=Half==2 ? ((offset&256)?step[x]:-step[x])
+                                               : ((offset&128)?-step[x]:step[x]);
             correction[x]=__builtin_fmaf(step[x],12582912.f,correction[x]);
         }
         const float inv=grid?__builtin_amdgcn_rcpf(spacing):(Path&64)?8192.f:__builtin_amdgcn_rcpf(a)*levels;
         if constexpr(stream_p && !grid_test) p_multiplier[x]=inv;
+#if PV_FAMILY == 237
+        if constexpr(Half==2) {
+            // V0 and V1 have opposite signs. Alternate the orientation of
+            // successive pairs to keep the bias correction small.
+            const float oriented=(offset&256)?inv:-inv;
+            prev_inv[x]=oriented*saved->factor;
+            p_multiplier[x]=-oriented*own_growth;
+        }
+#endif
         #pragma unroll
         for(int u=0;u<prepared;++u) {
             if constexpr(fp) {
@@ -1474,6 +1578,32 @@ __device__ __forceinline__ void consume(
                 du_fill_fragment(dot[x][1],shift?bias:0);
             }
         }
+#if PV_FAMILY == 237
+        if constexpr(Half==2) {
+            // 256 * 127^2 = 4,129,024 < 2^22. The biased dot remains
+            // exactly representable through all eight INT8 MMACs.
+            #pragma unroll
+            for(int u=0;u<4;++u) {
+                Duo old=read_pair_volatile<Path>(scratch+2048,v_index(u,group_col));
+                B lo0=fragment<B>(old.a), hi0=fragment<B>(old.b);
+                #pragma unroll
+                for(int x=0;x<2;++x) {
+                    if(group_col==0) {
+                        prev_p[x][u]=fragment<QA>({
+                            saved->code(8*x+2*u, prev_inv[x],scratch),
+                            saved->code(8*x+2*u+1, prev_inv[x],scratch)});
+                    }
+                    if(u==0) {
+                        start_mma(dot[x][0],prev_p[x][u],lo0,dot[x][0]);
+                        start_mma(dot[x][1],prev_p[x][u],hi0,dot[x][1]);
+                    } else {
+                        du_mma_sync(dot[x][0],prev_p[x][u],lo0,dot[x][0]);
+                        du_mma_sync(dot[x][1],prev_p[x][u],hi0,dot[x][1]);
+                    }
+                }
+            }
+        }
+#endif
         #pragma unroll
         for(int u=0;u<Frags;++u) {
             if constexpr(Path&512) if(u>0) continue;
@@ -1533,7 +1663,7 @@ __device__ __forceinline__ void consume(
                     asm volatile("v_mmac_i32_16x16x32_i8 %0, %1, %2, %3" : "=&v"(prod):"v"(a0),"v"(b0),"v"(zero));
                     asm volatile("v_mmac_i32_16x16x32_i8 %0, %1, %2, %3" : "=&v"(prod):"v"(a0),"v"(b1),"v"(zero));
                 }
-                if constexpr(init_p&&!fp&&!raw) {
+                if constexpr(init_p&&!fp&&!raw&&!Half) {
                     if(u==0) {
                         start_mma(dot[x][0],left[x][u],lo,dot[x][0]);
                         start_mma(dot[x][1],left[x][u],hi,dot[x][1]);
@@ -1602,7 +1732,7 @@ __device__ __forceinline__ void consume(
 }
 
 template<int W,int X,int T,int Options,int Measure=0,int Tune=0,int Path=0,int Lead=0,int Pickup=0,bool Stripe=false,bool Sparse=false
-#if PV_FAMILY == 206 || PV_FAMILY == 208 || PV_FAMILY == 223 || PV_FAMILY == 232
+#if PV_FAMILY == 206 || PV_FAMILY == 208 || PV_FAMILY == 223 || PV_FAMILY == 232 || PV_FAMILY == 237
          ,int Intervention=0
 #endif
          >
@@ -1616,7 +1746,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
 #endif
     constexpr int Mode=Options&7;
     constexpr int threads=W*64, R=W*X*16, words=T*16;
-#if PV_FAMILY != 206 && PV_FAMILY != 208 && PV_FAMILY != 223 && PV_FAMILY != 232
+#if PV_FAMILY != 206 && PV_FAMILY != 208 && PV_FAMILY != 223 && PV_FAMILY != 232 && PV_FAMILY != 237
     constexpr int Intervention=0;
 #endif
     static_assert((words/2)%threads==0);
@@ -1868,7 +1998,28 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             if constexpr(schedule) __builtin_amdgcn_sched_barrier(0);
         }
         if constexpr(Measure) stamp[1]=ticks<Measure>();
-        consume<X,T,false,Options&~7,threads,Measure,Tune,Path,Pickup,false,Intervention>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off*(fp_inner?2:1):slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?(reverse?-T*8:T*8):0),n,correction,seed,topbits,range_mask,carried);
+#if PV_FAMILY == 237
+        if constexpr(Intervention) {
+            static_assert(Intervention<=3 && T==128 && W==4 && X==2 && Mode==7 &&
+                          prime_k && !dual && !share && !reverse && !Measure);
+            if(start+T<stop) {
+                HeldPanel<Intervention> pair;
+                consume<X,T,false,Options&~7,threads,0,Tune,Path,Pickup,false,0,1,Intervention>(
+                    q,qs,slot,ks+start,v+off,row,lane,start,history,mass,acc,cached,slot,stamp,
+                    rk,ka+T*8,n,correction,seed,topbits,range_mask,carried,&pair);
+                __syncthreads();
+                consume<X,T,false,Options&~7,threads,0,Tune,Path,Pickup,false,0,2,Intervention>(
+                    q,qs,slot,ks+start+T,v+off+T*16,row,lane,start+T,history,mass,acc,cached,slot,
+                    stamp,rk,ka+T*16,n,correction,seed,topbits,range_mask,carried,&pair);
+                it+=T;
+            } else {
+                consume<X,T,false,Options&~7,threads,0,Tune,Path,Pickup>(
+                    q,qs,slot,ks+start,v+off,row,lane,start,history,mass,acc,cached,slot,stamp,
+                    rk,ka+T*8,n,correction,seed,topbits,range_mask,carried);
+            }
+        } else
+#endif
+        consume<X,T,false,Options&~7,threads,Measure,Tune,Path,Pickup,false,(PV_FAMILY==237?0:Intervention)>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off*(fp_inner?2:1):slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?(reverse?-T*8:T*8):0),n,correction,seed,topbits,range_mask,carried);
         if constexpr(Measure) stamp[6]=ticks<Measure>();
         if constexpr(!dual&&!two_barriers&&!prime_k&&!(directk&&split)&&(!directk||!directv)) __syncthreads();
         if constexpr(Measure) {
@@ -2281,6 +2432,16 @@ inline void retire_later(Args a,hipStream_t stream) {
             <<<dim3(512,4),256,16384,stream>>>(a);
 }
 #endif
+#if PV_FAMILY == 237
+template<int Format>
+inline void paired_peak(Args a,hipStream_t stream) {
+    constexpr int pick=161|(3<<13)|(1<<24)|(3<<17)|(7<<20);
+    constexpr int schedule=Tune|(4<<7);
+    constexpr int bytes=Format==3?65536:32768;
+    block127<4,2,128,Options,0,schedule,Handoff,0,pick,false,false,Format>
+        <<<dim3(512,4),256,bytes,stream>>>(a);
+}
+#endif
 #if PV_FAMILY == 206 || PV_FAMILY == 232
 template<int Stress>
 inline void intervention(Args a,hipStream_t stream) {
@@ -2630,6 +2791,12 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1267: retire_later<7>(a,stream); break;
         case 1268: retire_later<8>(a,stream); break;
         case 1269: retire_later<9>(a,stream); break;
+        #endif
+        #if PV_FAMILY == 237
+        case 1246: stream_lookahead<7,4>(a,stream); break;
+        case 1290: if(n!=32768) return hipErrorInvalidValue; paired_peak<1>(a,stream); break;
+        case 1291: if(n!=32768) return hipErrorInvalidValue; paired_peak<2>(a,stream); break;
+        case 1292: if(n!=32768) return hipErrorInvalidValue; paired_peak<3>(a,stream); break;
         #endif
         #if PV_FAMILY == 232
         case 1246: stream_lookahead<7,4>(a,stream); break;
