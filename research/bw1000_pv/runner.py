@@ -130,6 +130,8 @@ def launch():
             "moe",
             "producer",
             "page-build",
+            "mv-build",
+            "gemv",
             "pages",
             "route",
             "delta",
@@ -252,8 +254,8 @@ def launch():
             p.error("Use --verified with a four-chunk replay")
         pressure_proof = pressure.evidence(a.verified, HERE)
     script = REPLAY.read_text()
-    if a.action in ("compile", "page-build"):
-        stem = "pv_wave" if a.action == "compile" else "page_pair"
+    if a.action in ("compile", "page-build", "mv-build"):
+        stem = {"compile":"pv_wave", "page-build":"page_pair", "mv-build":"wave_mv"}[a.action]
         # No devices, card lock or model mounts while preparing the binary.
         out.mkdir(mode=0o700, parents=True)
         image = next(line.split("=", 1)[1] for line in script.splitlines() if line.startswith("image="))
@@ -397,6 +399,7 @@ def launch():
         "route": ["route", "custom", "/work/route_replay.py"],
         "producer": ["producer", "custom", "/work/qkv_replay.py"],
         "pages": ["pages", "custom", "/work/page_replay.py"],
+        "gemv": ["gemv", "custom", "/work/mv_replay.py"],
         "resident": ["resident", "custom", "/work/resident.py"],
         "front-error": ["front-error", "custom", "/work/front_error.py"],
         "expgrid": ["expgrid", "custom", "/work/exp_grid.py"],
@@ -511,6 +514,14 @@ def launch():
                 )
             base += "cp " + shlex.quote(str(tested.resolve() / "op.json")) + ' "$out/proof.json"\n'
         base += "cp " + shlex.quote(str(lib)) + ' "$out/pv_wave.so"\n'
+    if a.action == "gemv":
+        if not a.compiled or not a.inputs:
+            p.error("Use --compiled with mv-build and --inputs with a real Decode GEMV fixture")
+        lib = a.compiled.resolve(strict=True) / "wave_mv.so"
+        recorded = json.loads((lib.parent / "run.json").read_bytes())
+        assert sha(lib) == recorded["binary"]
+        assert recorded["source"]["wave_mv.hip"] == sha(HERE / "wave_mv.hip")
+        base += "cp " + shlex.quote(str(lib)) + ' "$out/wave_mv.so"\n'
     if a.action == "pages":
         if not a.compiled or not a.inputs:
             p.error("Use --compiled with the page-build and --inputs with a projected 32K case")
