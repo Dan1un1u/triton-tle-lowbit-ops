@@ -527,7 +527,20 @@ def budget():
     )
 
 
+def extreme_inputs():
+    import cross_sites
+
+    runs = [get(f"b82-sites-{v}") for v in (1099, 1119)]
+    scripts("guard_cross", runs[0]["probe"], "4326fe954b42995bde43364d5de00a352305a07e")
+    answer = cross_sites.analyze(runs, cross_sites.archives())
+    cross(answer, get("b82-sites-summary"))
+    return dict(
+        requests=answer["requests"], sites=len(answer["sites"]), separate=answer["separate_rescue_outliers"]
+    )
+
+
 CHECKS = {
+    "extreme_inputs": extreme_inputs,
     "budget": budget,
     "pressure_dev": pressure_dev,
     "grid1119": grid1119,

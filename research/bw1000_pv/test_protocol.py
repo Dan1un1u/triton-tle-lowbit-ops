@@ -18,6 +18,64 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_cross_sites_uses_this_operator_board_and_proof(self):
+        import receipt
+        from cross_sites import NEW, OLD, own_proof
+
+        base = json.loads((EVIDENCE / "b82-thresholds.json").read_bytes())
+        dev = f"{(base['board'] + 1) % 256:02x}"
+        pci = f"0000:{dev}:00.0"
+        node = "/dev/dri/renderD128"
+        names = (
+            "grid.py",
+            "front_error.py",
+            "guard_cross.py",
+            "repair_math.py",
+            "sensitive.py",
+            "runner.py",
+        )
+        probe = dict.fromkeys(names, "x" * 64)
+        tested = dict(pci=pci, image=base["image"], scaffold=base["source"], source={})
+        op = dict(
+            cases=[(dt, n, 47, 256) for dt in ("fp16", "bf16") for n in (8192, 16384, 24576, 32768)],
+            stage=base["stage"],
+            binary=base["binary"],
+            sha256="1" * 64,
+        )
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d)
+            jobs = []
+            for v in (OLD, NEW):
+                folder = path / str(v)
+                folder.mkdir()
+                jobs.append(folder)
+                launch = dict(
+                    args=["--gpu", node],
+                    source={},
+                    probe=probe,
+                    pinned=base["source"],
+                    tested=dict(pci=pci, image=base["image"], proof=op),
+                )
+                (folder / "run.json").write_bytes(json.dumps(launch).encode())
+                (folder / "guard-cross.json").write_bytes(json.dumps(dict(probe=probe, primary=v)).encode())
+                (folder / "device.txt").write_text(pci + " " + node)
+                (folder / "image.txt").write_text(base["image"])
+
+            def digest(file):
+                return {"pv_wave.so": base["binary"], "proof.json": op["sha256"], **probe}[file.name]
+
+            with (
+                patch.object(receipt, "origin", return_value=tested),
+                patch.object(receipt, "op_check", return_value=op),
+                patch.object(receipt, "sha", side_effect=digest),
+            ):
+                twins, identity = own_proof(path, jobs)
+                self.assertEqual(identity, (int(dev, 16), "1" * 64))
+                self.assertEqual([t["primary"] for t in twins], [OLD, NEW])
+                (jobs[0] / "device.txt").write_text(f"0000:{base['board']:02x}:00.0 " + node)
+                with self.assertRaises(AssertionError):
+                    own_proof(path, jobs)
+
     def test_site_budget_overlaps_and_refuses_partial_results(self):
         import os
 

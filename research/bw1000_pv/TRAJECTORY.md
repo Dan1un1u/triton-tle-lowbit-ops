@@ -251,7 +251,7 @@ import json, sys
 from pathlib import Path
 sys.path.insert(0,sys.argv[1])
 import extra_recall
-p = Path(sys.argv[1]) / "evidence/natural-1099-pairs.json"
+p = Path(sys.argv[1]) / "evidence/natural-1119-pairs.json"
 ids = {x["meta"]["input_hash"] for x in json.loads(p.read_bytes())["rows"]}
 print(json.dumps(extra_recall.analyze(json.loads(Path(sys.argv[2]).read_bytes()), ids), indent=2))
 PY
@@ -390,3 +390,45 @@ python3 -B "$p/grid_check.py" "$p"/evidence/grid-1119-[0-5].json --variant 1119
 ~~~
 
 [分片 0](evidence/grid-1119-0.json) · [分片 1](evidence/grid-1119-1.json) · [分片 2](evidence/grid-1119-2.json) · [分片 3](evidence/grid-1119-3.json) · [分片 4](evidence/grid-1119-4.json) · [分片 5](evidence/grid-1119-5.json)。
+
+### 固定输入交叉复核的结果
+
+从两批 73,728 份输出按上面的数值规则选出 15 个位置，不看领域得分。所有位置都属于不同的题。每处固定进入该层的量化 Q、物理 K/V、页表和布局，改变本层规则。在旧版生成的激活、新版生成的激活上分别做一次。表中按左到右顺序共 4 个仅 PV 的相对 L2。首个下标是输入轨迹，第二个是本层保护。分片、题号、层号从 0 起算。
+
+| 分片 / 题 | 总 KV | 层 | 旧入旧规 | 旧入新规 | 新入旧规 | 新入新规 |
+|---|---:|---:|---:|---:|---:|---:|
+| 0 / 57 | 24K | 19 | 1.05706% | 0.09692% | 1.15391% | 0.09120% |
+| 2 / 24 | 24K | 25 | 1.36126% | 0.23130% | 1.23015% | 0.23232% |
+| 4 / 16 | 16K | 19 | 1.46288% | 0.10091% | 1.28735% | 0.09748% |
+| 5 / 3 | 24K | 19 | 1.23169% | 0.08987% | 1.31720% | 0.08803% |
+| 5 / 23 | 24K | 19 | 1.17480% | 0.08519% | 0.96973% | 0.08649% |
+
+**已知 5 处均由本层的保护直接改善。** 固定旧输入时仅 PV 误差平均下降 1.1367 个百分点，固定新输入时下降 1.0726 个百分点。按两种切换顺序取平均，本层贡献 1.1046 个百分点，上游激活变化贡献 0.0338 个百分点。这个分解只针对原来 5 处超标，不代表所有位置的平均改进。分片 4 第 16 题的 KV 头 0 原来未触发保护。新规则在 9,600 检测到异常，对齐后从 9,600 开始浮点处理。固定旧激活时，V 裁剪分量的相对 L2 从 1.4588% 降至 0.0301%。
+
+另有三种情况值得保留。
+
+- 0 / 62，首块第 19 层。新规则的 0 号头比旧规则更晚触发，32 token 检测位置从 2,432 移到 3,488。在旧激活上，当前层的 PV 偏差从 0.08534% 增至 0.52115%，在新激活上从 0.08519% 增至 0.57043%。新判据不保证处处更严，应将其作为反例保留。
+- 3 / 57，首块第 33 层。固定任一输入都没有任何本地变化。不同轨迹看到的 0.94572% 降到 0.63989% 全部来自上游输入。
+- 0 / 20，32K 第 0 层。四格都为 0.83639%，是 1119 的 PV 峰值。值的舍入偏差为 0.8023%，P127 为 0.2032%，V 裁剪为 0.0071%。各分量不可直接相加。后续若要降低这个位置的数值误差，应先看逐通道 V 步长和舍入。
+
+[旧轨迹](evidence/b82-sites-1099.json) · [新轨迹](evidence/b82-sites-1119.json) · [15 处的四种结果及分解](evidence/b82-sites-summary.json)
+
+
+### 在自己的卡上重做 15 处交叉回放
+
+使用上文“保护开销与额外检索”中生成的 `two-arm`。需要两个变体的四块 FP16、BF16 同卡回放均通过，使用 82 族固定实现。仅做这一项不需要先跑 `triple`。开头的 `--sites` 读取仓库内两版的完整轨迹，选择上述极值。对每个位置，在旧激活和新激活上各执行两种规则，合计四份结果。最后的 `--replay` 与 `--runs` 指向这次的三个目录。核对程序从本轮单算子回放读取设备和动态库身份，无需复用作者的卡号和计时文件。
+
+~~~bash
+test "$release" = b82h
+read -r -a sites <<< "$(python3 -B "$p/cross_sites.py" --sites)"
+test "${#sites[@]}" -gt 0
+for primary in 1099 1119; do
+    python3 -B "$p/runner.py" --gpu "$gpu" --out "$out/cross-$primary" \
+        --probe-source "$pin" --verified "$out/two-arm" --inputs "$cases" \
+        guard-cross --primary "$primary" --sites "${sites[@]}"
+done
+python3 -B "$p/cross_sites.py" --replay "$out/two-arm" \
+    --runs "$out/cross-1099" "$out/cross-1119"
+~~~
+
+如只需在离线环境核验已提交的记录，执行 `python3 -B "$p/review.py" --subset extreme_inputs`。缺少任意一侧的完整结果、同卡记录或实际输入对应关系时不能作为交叉复现。

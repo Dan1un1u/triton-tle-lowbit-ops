@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 from collections import defaultdict
+from pathlib import Path
 
 import grid_compare
 import guard_cross
@@ -104,12 +105,58 @@ def references(grids, selected):
     return [dict(shard=s, index=i, results=list(pair.values())) for (s, i), pair in sorted(panel.items())]
 
 
-def analyze(twins, grids):
+def own_proof(replay, runs):
+    """Verify the newly selected board and both raw runs, not an archive PCI address."""
+    import receipt
+
+    recipe = read(ROOT / "b82h-release.json")
+    site = read(ROOT / "b82-thresholds.json")
+    info = receipt.origin(replay)
+    op = receipt.op_check(replay, NEW, 256)
+    assert op == receipt.op_check(replay, OLD, 256)
+    assert set(op["cases"]) == {(dt, n, 47, 256) for dt in ("bf16", "fp16") for n in guard_cross.KEYS}
+    assert info["scaffold"] == site["source"] == recipe["source"]
+    assert info["image"] == site["image"]
+    assert op["binary"] == site["binary"] == recipe["binary"] and op["stage"] == site["stage"]
+    tested = dict(pci=info["pci"], image=info["image"], proof=op)
+    twins = []
+    for folder in runs:
+        launch = read(folder / "run.json")
+        data = read(folder / "guard-cross.json")
+        assert launch["tested"] == json.loads(json.dumps(tested))
+        assert launch["pinned"] == info["scaffold"] and launch["probe"] == data["probe"]
+        assert launch["source"] == info["source"]
+        pci, node = (folder / "device.txt").read_text().split()[:2]
+        assert pci == info["pci"] and launch["args"][launch["args"].index("--gpu") + 1] == node
+        assert (folder / "image.txt").read_text().strip() == info["image"]
+        assert receipt.sha(folder / "pv_wave.so") == op["binary"]
+        assert receipt.sha(folder / "proof.json") == op["sha256"]
+        # The launcher runs outside the container. Inside, the copied runner
+        # is the original pinned version. Only the probe modules are replaced.
+        probe = launch["probe"].copy()
+        probe.pop("runner.py")
+        assert set(probe) == {
+            "grid.py",
+            "front_error.py",
+            "guard_cross.py",
+            "repair_math.py",
+            "sensitive.py",
+        }
+        for name, h in {**info["source"], **probe}.items():
+            assert receipt.sha(folder / name) == h, name
+        twins.append(data)
+    return twins, (int(info["pci"][5:7], 16), op["sha256"])
+
+
+def analyze(twins, grids, local=None):
     reasons, repairs = plan(grids)
     sites = guard_cross.selected_sites(list(reasons))
     trial = read(ROOT / "b82-thresholds.json")
     trial["diagnostics"] = references(grids, sites)
     proof = hashlib.sha256((ROOT / "b82-screen.json").read_bytes()).hexdigest()
+    if local is not None:
+        trial["board"], proof = local
+        trial["op"] = proof
     matrix = guard_cross.analyze(twins, trial, proof, sites)
     result = {}
     for name, why in reasons.items():
@@ -128,16 +175,24 @@ def analyze(twins, grids):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--sites", action="store_true", help="Print sites for both guard-cross runs")
+    p.add_argument("--replay", type=Path, help="New same-card 82-family operator replay for both rules")
+    p.add_argument("--runs", nargs=2, type=Path, help="Fresh guard-cross folders from the same board")
     a = p.parse_args()
+    if bool(a.replay) != bool(a.runs) or (a.sites and a.runs):
+        p.error("Supply both --replay and --runs, separately from --sites")
     if not __debug__:
         raise RuntimeError("Enable assertions")
     grids = archives()
     if a.sites:
         print(*plan(grids)[0])
         return
+    if a.runs:
+        twins, local = own_proof(a.replay, a.runs)
+    else:
+        twins, local = [read(ROOT / f"b82-sites-{v}.json") for v in (OLD, NEW)], None
     print(
         json.dumps(
-            analyze([read(ROOT / f"b82-sites-{v}.json") for v in (OLD, NEW)], grids),
+            analyze(twins, grids, local),
             allow_nan=False,
             indent=2,
         )
