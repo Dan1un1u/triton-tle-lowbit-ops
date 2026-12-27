@@ -1593,10 +1593,13 @@ __device__ __forceinline__ void consume(
                             saved->code(8*x+2*u, prev_inv[x],scratch),
                             saved->code(8*x+2*u+1, prev_inv[x],scratch)});
                     }
+#if !defined(BW_PAIR_NATIVE)
                     if(u==0) {
                         start_mma(dot[x][0],prev_p[x][u],lo0,dot[x][0]);
                         start_mma(dot[x][1],prev_p[x][u],hi0,dot[x][1]);
-                    } else {
+                    } else
+#endif
+                    {
                         du_mma_sync(dot[x][0],prev_p[x][u],lo0,dot[x][0]);
                         du_mma_sync(dot[x][1],prev_p[x][u],hi0,dot[x][1]);
                     }
