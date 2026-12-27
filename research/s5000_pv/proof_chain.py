@@ -1,0 +1,137 @@
+"""Audit the tested library, runtime dispatch and paired validation logs offline.
+
+All arguments refer to compact evidence. No live accelerator or customer
+weights are needed for these checks. Output tolerances belong to the specific
+comparisons where stated. Algorithm drift is reported even above one percent.
+"""
+import argparse
+import hashlib
+import itertools
+import json
+from collections import Counter
+from pathlib import Path
+
+from adaptive_analysis import check_calls
+from audit import read
+from layer_audit import records,summary,exceedances
+
+HERE=Path(__file__).resolve().parent
+CHUNKS=(8192,16384,24576,32768)
+
+
+def load(p):
+    return json.loads(p.read_bytes())
+
+
+def sha(p):
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def identities(h,rows,op):
+    # The host proof includes hashes for the generated .mu and .hpp files.
+    # audit.read verifies both loaded DSOs *on every individual request*.
+    a=h["dispatch"]
+    assert h["adaptive"] and h["protected"]==[4,14,45] and h["arm"]=="portable"
+    assert h["options"]["dtype"]=="bfloat16" and h["options"]["enable_chunked_prefill"]
+    p=a["pv"]
+    assert p==dict(op["proof"],guard=op["guard"])
+    for k in ("proof","guard"):
+        q=op[k]
+        assert q["elements"]==33554432 and 0<=q["pytorch_l2"]<.01
+    assert len(op["measurements"])==4
+    w=a["ingress"]
+    assert w["cases"]>=48
+    for z in op["measurements"]:
+        assert z["from_projection"]["writer_bit_exact"] and z["writer_sha256"]==w["writer"]
+        if "previous" in a:
+            assert h.get("same_writer",False)==op.get("same_writer",False)
+            assert a["previous"]["builds"]==z["prior_proof"]["builds"]
+    for r in rows:
+        pv=r["worker"]["pv"]
+        if r["mode"]=="matched":
+            assert pv["matched"] and not pv["used"] and pv["calibrations"]==0
+        else:
+            check_calls(pv,h["protected"])
+    return dict(fp8=[b["candidate.so"] for b in p["builds"]],
+                fp16=[b["candidate.so"] for b in p["guard"]["builds"]],writer=w["writer"],
+                variant=p["variant"],guard=p["guard"]["variant"])
+
+
+def aggregate_scan(rows):
+    data=records(rows)
+    def subset(select):
+        part=[r for r in data if select(r)]
+        return dict(**summary(part),exceeded=exceedances(part))
+    return dict(all=subset(lambda _:True),fp8=subset(lambda z:z["fp8"]),fp16=subset(lambda z:not z["fp8"]),
+                by_layer={i:subset(lambda z:z["layer"]==i) for i in range(48)},
+                by_context={i:subset(lambda z:z["context"]==i) for i in CHUNKS})
+
+
+def audit(opfile,logs,ir=None,scan=False):
+    op=load(opfile)
+    hdr=[]
+    groups=[]
+    verified=None
+    for log in logs:
+        h,r=read(log)
+        assert len(r)==h["count"] and bool(h.get("layer_audit"))==scan
+        identity=identities(h,r,op)
+        if verified:
+            assert verified==identity and hdr[0]["gpu"]==h["gpu"]
+        verified=identity
+        hdr.append(h)
+        groups.append(r)
+    out=dict(hardware_card=hdr[0]["gpu"],op_card=op["gpu"],identity=verified,
+             operation_sha256=sha(opfile),logs={path.name:sha(path) for path in logs})
+    if ir:
+        compiled=load(ir)
+        for code,typ in (("fp8","e4m3"),("fp16","fmma")):
+            v=compiled[verified["variant" if code=="fp8" else "guard"]]
+            assert v["sha256"]==verified[code][0] and v["pv"]==typ
+            assert v["sequence"][:5]==["QK","commit","PV","commit","wait1"]
+            assert v["sequence"].count("pack")==int(code=="fp8")*4
+        out["ir_sha256"]=sha(ir)
+    if scan:
+        rows=sorted(itertools.chain.from_iterable(groups),key=lambda r:r["index"])
+        pinned=(HERE/"request_ids.txt").read_text().splitlines()
+        for h,g in zip(hdr,groups):
+            assert h["indices"]==[r["index"] for r in g]
+        assert len({r["index"] for r in rows})==len(rows)
+        assert all(pinned[r["index"]]==r["input_hash"] for r in rows)
+        if len(rows)==384:
+            assert [r["index"] for r in rows]==list(range(384))
+        out.update(n=len(rows),summary=aggregate_scan(rows))
+    else:
+        assert all(len(g)==len(groups[0]) for g in groups)
+        out.update(n=len(groups[0]),modes=[r[0]["mode"] for r in groups])
+        assert len(set(out["modes"]))==len(groups)
+        for x in zip(*groups,strict=True):
+            assert len({r["input_hash"] for r in x})==len({r["domain"] for r in x})==1
+        if hdr[0].get("crossover"):
+            assert hdr[0]["crossover"]=="triple"
+            assert {h["crossover_slot"] for h in hdr}=={0,1,2} and len(hdr)==3
+            assert set(out["modes"])=={"candidate","previous","matched"}
+            c=Counter(tuple(a["pair_position"] for a in x) for x in zip(*groups,strict=True))
+            assert set(c)==set(itertools.permutations(range(3)))
+            assert set(c.values())=={out["n"]//6}
+            out["orders"]={str(k):v for k,v in c.items()}
+        out["same_tokens"]={m:sum(a["output_hash"]==b["output_hash"]for a,b in zip(groups[0],g))
+                            for m,g in zip(out["modes"][1:],groups[1:])}
+    return out
+
+
+if __name__=="__main__":
+    if not __debug__:
+        raise RuntimeError("requires Python assertions enabled")
+    p=argparse.ArgumentParser()
+    p.add_argument("op",type=Path)
+    p.add_argument("out",type=Path)
+    p.add_argument("logs",type=Path,nargs="+")
+    p.add_argument("--ir",type=Path)
+    p.add_argument("--scan",action="store_true")
+    a=p.parse_args()
+    z=audit(a.op,a.logs,a.ir,a.scan)
+    a.out.write_bytes((json.dumps(z,indent=2,allow_nan=False)+"\n").encode())
+    print("Verified",z["n"],"requests per arm or combined scans")
+    if a.scan:
+        print(z["summary"]["all"])

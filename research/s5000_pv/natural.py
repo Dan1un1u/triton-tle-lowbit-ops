@@ -18,7 +18,8 @@ from .cases import cases, grade
 
 
 class NaturalWorker(frozen.GraphReplayWorker):
-    def setup_natural_s5000(self,common=False,center_study=False,range_study=False,range_pair=False,adaptive=False):
+    def setup_natural_s5000(self,common=False,center_study=False,range_study=False,range_pair=False,adaptive=False,same_writer=False):
+        self.same_writer=same_writer
         info = self.install_replay_audit([0]*128)
         # Keep the handoff graph instrumentation and explicitly restore vLLM's sampler.
         self.model_runner._sample = self.fixed_decode.original
@@ -58,7 +59,7 @@ class NaturalWorker(frozen.GraphReplayWorker):
         assert self.model_runner._sample is self.fixed_decode.original
         self.begin_fixed_request()
         if self.ingress:
-            self.ingress.begin(mode)
+            self.ingress.begin("candidate" if mode=="previous" and self.same_writer else mode)
         if self.previous:
             from backends.mthreads_s5000 import portable_runtime as portable
             self.binding=self.previous if mode=="previous" else self.current
@@ -132,8 +133,10 @@ def main():
     p.add_argument("--first", type=int, default=0)
     p.add_argument("--count", type=int, default=384)
     p.add_argument("--warmup", type=int, default=3)
+    p.add_argument("--same-writer",action="store_true",help="Use the new fused writer on both sides of an isolated kernel comparison")
     p.add_argument("--crossover",choices=("pair","triple"),
                    help="Compare against the saved three-layer arm, optionally include matched FP16")
+    p.add_argument("--extended44", action="store_true", help="Held-out 832-case study, not the 384 timing set")
     p.add_argument("--unseen32",action="store_true", help="Separate, preregistered 32 SQuAD + 96 retrieval requests")
     p.add_argument("--trajectory-only", action="store_true")
     p.add_argument("--paired",action="store_true",help="ABBA on repeated natural-generation prompts")
@@ -146,6 +149,7 @@ def main():
     p.add_argument("--center-study",action="store_true",help="Untimed same-input FP8 V calibration ablations")
     p.add_argument("--common-layers",action="store_true",help="Replay FP16 and mixed layers on shared tensors before returning frozen outputs")
     p.add_argument("--layer-audit",action="store_true",help="Untimed comparisons on 48 fixed prompts. No task scores")
+    p.add_argument("--audit-rest",action="store_true",help="Use the remaining 336 prompts in adaptive --layer-audit")
     p.add_argument("--paired-protect",type=int,nargs="+",help="Also evaluate stricter protection on each prompt in ABBA order")
     p.add_argument("--scan",action="store_true",help="untimed full-layer numerical check, retaining frozen hidden states")
     p.add_argument("--protect",type=int,nargs="*",default=[])
@@ -160,6 +164,8 @@ def main():
         assert not (args.scan or args.after_trace or args.paired or args.layer_audit)
     if args.paired or args.scan or args.dev_scan or args.after_trace or (args.record_projection and not args.project_first_task):
         assert args.trajectory_only and TESTED and 0<=args.dev_scan<=24
+    if args.same_writer:
+        assert args.crossover and Path("/ingress-proof.json").is_file()
     if args.crossover:
         assert TESTED and Path("/previous-pv-proof.json").is_file()
         assert args.adaptive and args.protect==[4,14,45]
@@ -195,6 +201,8 @@ def main():
         assert not (args.paired_protect or args.paired or args.trajectory_only or args.matched_only)
         assert TESTED and args.protect and Path("/guard-proof.json").is_file()
         args.layer_audit=True
+    if args.audit_rest:
+        assert args.layer_audit and args.adaptive and not args.paired_protect
     if args.layer_audit:
         assert (args.paired_protect or args.common_layers or args.adaptive) and args.first==0 and args.count==384
     if args.range_pair:
@@ -216,13 +224,14 @@ def main():
     if args.arm != "bf16":
         assert model_type=="compressed-tensors"
     ids, _ = frozen.workload(args.trajectory)
-    if args.unseen32:
+    if args.unseen32 or args.extended44:
+        assert not (args.unseen32 and args.extended44)
         assert not (args.trajectory_only or args.layer_audit or args.dev_scan or args.record_projection)
     if args.trajectory_only:
         tok = None
         rows = [["trajectory", ids]] * args.count
     else:
-        tok, rows = cases(Path("/tasks"), args.first, args.count,args.unseen32)
+        tok, rows = cases(Path("/tasks"), args.first, args.count,args.unseen32,args.extended44)
         if args.layer_audit:
             from .layer_audit import select_indices
             subset=select_indices([item[0] for item in rows])
@@ -234,6 +243,10 @@ def main():
                 subset=sorted(i for s in range(6) for d,n in (("hotpot",4),("squad",2),("lookup",2))
                               for i in [x for x in range(64*s,64*s+64) if x not in idx and rows[x][0]==d][:n])
                 assert len(set(subset))==48 and not idx.intersection(subset)
+            if args.audit_rest:
+                have=set(subset)
+                subset=[i for i in range(384) if i not in have]
+                assert len(subset)==336
             rows=[rows[i] for i in subset]
     probes=[]
     if args.dev_scan:
@@ -255,7 +268,7 @@ def main():
     config = engine.llm_engine.vllm_config
     assert config.compilation_config.cudagraph_mode.name == "FULL_DECODE_ONLY"
     assert config.scheduler_config.async_scheduling and config.cache_config.num_gpu_blocks == 515
-    dispatch, = engine.collective_rpc("setup_natural_s5000", timeout=60,args=(args.common_layers,args.center_study,args.range_study,args.range_pair,args.adaptive))
+    dispatch, = engine.collective_rpc("setup_natural_s5000", timeout=60,args=(args.common_layers,args.center_study,args.range_study,args.range_pair,args.adaptive,args.same_writer))
     if args.arm == "bf16":
         assert dispatch["attention_impls"].get("FlashAttentionImpl") == 48
     else:
@@ -266,6 +279,8 @@ def main():
                 first=args.first, count=args.count, warmup=args.warmup, forced_tokens=0, profiler=False,
                 paired=args.paired, scan=args.scan, protected=args.protect, three_way=args.three_way,
                 dispatch=dispatch, vllm=__version__, torch=torch.__version__, triton=triton.__version__)
+    if args.extended44:
+        head["extended44"]=True
     if args.unseen32:
         head["unseen32"]=True
     if args.layer_audit:
@@ -274,6 +289,8 @@ def main():
         head["center_study"]=True
         if args.range_study:
             head["range_study"]=True
+    if args.same_writer:
+        head["same_writer"]=True
     if args.range_pair:
         head["range_pair"]=True
     if args.matched_pair:
@@ -344,7 +361,7 @@ def main():
                 contract=dispatch["previous" if mode=="previous" else "pv"]
                 assert audit["pv"]["hashes"]==[b["candidate.so"] for b in contract["builds"]]
                 if "ingress" in dispatch:
-                    used=mode not in ("previous","frozen")
+                    used=mode not in ("previous","frozen") or (mode=="previous" and args.same_writer)
                     assert audit["ingress"]["calls"]==(192 if used else 0)
                     assert audit["ingress"]["sha256"]==dispatch["ingress"]["writer" if used else "original"]
                 if "guard" in contract:

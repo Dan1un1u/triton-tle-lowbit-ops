@@ -42,6 +42,9 @@ def inspect(directory,name):
     late="postexp" in name.split("-")
     expected+=(["wait1"] if late else ["wait0"])+["exp"]*4
     expected+=(["wait0"] if late else [])+["vote"]
+    if "bypass" in name.split("-"):
+        # First warp-wide trigger, then independent tests for lane rows 0 and 1.
+        expected+=["vote","vote"]
     if pv=="e4m3":
         expected+=["pack"]*4
     assert expected==tags[lo:hi],(name,tags[lo:hi])

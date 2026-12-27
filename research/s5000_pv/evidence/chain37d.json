@@ -1,0 +1,31 @@
+{
+  "hardware_card": "2",
+  "op_card": "4",
+  "identity": {
+    "fp8": [
+      "b685a4994f30df3ed10d7ad86a86badbe377bca522504a4c1f6a5e534f35d0a7",
+      "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+    ],
+    "fp16": [
+      "7db4a257b6bbea79c989833bfa3ff55470daae3afab7e33da53107032d6eae22",
+      "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+    ],
+    "writer": "4d7edd2b8195300ccd6e11682497669a20158f97a318fd3346278c59e722e813",
+    "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-twin-epi-g1x0",
+    "guard": "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin"
+  },
+  "operation_sha256": "f7b2e112ff61f7868f8589c2a620f159319eb003390e3a8579136890af91b7a3",
+  "logs": {
+    "trace37.jsonl.gz": "6c33f6d987f1f855f95b40f1095fee6f988d4da20b16d87f6f12254753283790",
+    "trace37-matched.jsonl.gz": "e6cea78dfe44fe2dab155dcbeae475aabd3737ed252217c943a2ea2b3963241d"
+  },
+  "ir_sha256": "baf4c7899beec0251f92057c58a8308baa3844e7c79cd27baf622a5b57a9cd40",
+  "n": 12,
+  "modes": [
+    "candidate",
+    "matched"
+  ],
+  "same_tokens": {
+    "matched": 11
+  }
+}

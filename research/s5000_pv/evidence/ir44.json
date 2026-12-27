@@ -1,0 +1,80 @@
+{
+  "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-epi-g1x0": {
+    "sha256": "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+    "pv": "e4m3",
+    "wait_after_exponents": true,
+    "ir_lines": [
+      1033,
+      1034,
+      1036,
+      1037,
+      1038,
+      1124,
+      1137,
+      1160,
+      1173,
+      1188,
+      1190,
+      1195,
+      1320,
+      1462,
+      1463,
+      1477,
+      1478
+    ],
+    "sequence": [
+      "QK",
+      "commit",
+      "PV",
+      "commit",
+      "wait1",
+      "exp",
+      "exp",
+      "exp",
+      "exp",
+      "wait0",
+      "vote",
+      "vote",
+      "vote",
+      "pack",
+      "pack",
+      "pack",
+      "pack"
+    ]
+  },
+  "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin-bypass": {
+    "sha256": "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+    "pv": "fmma",
+    "wait_after_exponents": true,
+    "ir_lines": [
+      1012,
+      1013,
+      1016,
+      1017,
+      1018,
+      1104,
+      1117,
+      1140,
+      1153,
+      1168,
+      1170,
+      1175,
+      1302
+    ],
+    "sequence": [
+      "QK",
+      "commit",
+      "PV",
+      "commit",
+      "wait1",
+      "exp",
+      "exp",
+      "exp",
+      "exp",
+      "wait0",
+      "vote",
+      "vote",
+      "vote"
+    ]
+  }
+}

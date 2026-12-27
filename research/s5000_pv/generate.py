@@ -115,6 +115,15 @@ def generate(work, name):
             assert "g0x0" in flags
             # Boundary setup has to run before this wrapper.
             pass
+        elif flag.startswith("duo"):
+            from groups43 import group
+            s,mu=group(s,mu,flag)
+        elif flag.startswith("spec"):
+            from spec41 import speculate
+            s,sm=speculate(s,sm,flag)
+        elif flag.startswith(("issue","diagtwo","diagthree","diagpack")):
+            from order40 import order
+            s=order(s,flag)
         elif flag.startswith("twin"):
             from skew37 import coissue
             s,mu=coissue(s,mu,flag)

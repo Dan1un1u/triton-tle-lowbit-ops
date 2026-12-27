@@ -25,7 +25,7 @@ def read(path):
             for k in ("qkv","attention_softmax","kv_write","o_proj","gate_up","swiglu","down"):
                 assert w["portable_coverage"]["prefill"][k]==192
             if "ingress" in header["dispatch"]:
-                using=s["mode"] not in ("previous","frozen")
+                using=s["mode"] not in ("previous","frozen") or (s["mode"]=="previous" and header.get("same_writer",False))
                 assert w["ingress"]["calls"]==(192 if using else 0)
                 assert w["ingress"]["sha256"]==header["dispatch"]["ingress"]["writer" if using else "original"]
             if s["mode"]!="frozen":

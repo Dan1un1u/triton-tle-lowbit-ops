@@ -6,6 +6,8 @@ from seal import HERE, ORIGINAL, digest, manifest, read
 
 
 def paths(hist, report):
+    if any(f.startswith(("diag","issue","whole")) for f in hist.name.split("-")):
+        raise ValueError("Timing probes cannot be deployed")
     tail=report["tail"]
     assert tail in {"fp14-g0x0","fp21-g0x0","fp67-g0x0","fp64-g0x0"}
     return hist,hist.parent/tail

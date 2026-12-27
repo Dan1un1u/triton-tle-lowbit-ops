@@ -1,0 +1,13 @@
+{
+  "failed_launch": [
+    "launch e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-issueq-epi-g1x0",
+    "RuntimeError: MUSA error: unknown error"
+  ],
+  "excluded": [
+    "unstable e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-interleave-epi-g1x0 [13040546, 12504569, 13041244, 12531560, 13023713, 12546928]",
+    "unstable e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-interleave-epi-g1x0 [15632398, 15437133, 15602909, 15441183, 15611161, 15463864]",
+    "unstable e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-interleave-epi-g1x0 [15645501, 15485033, 15653920, 15481728, 15654273, 15490806]",
+    "unstable e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-interleave-epi-g1x0 [15541108, 15360769, 15559315, 15370488, 15560816, 15343512]",
+    "ValueError: Out of range float values are not JSON compliant: nan"
+  ]
+}

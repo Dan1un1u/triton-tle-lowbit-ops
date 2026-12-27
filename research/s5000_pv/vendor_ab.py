@@ -15,7 +15,7 @@ from vllm_musa.v1.attention.backends.fa_utils import (
 )
 
 
-def one(directory, case, layer, ctx, repeats, save=None, projected=False, guard=None, writer=None, previous=None):
+def one(directory, case, layer, ctx, repeats, save=None, projected=False, guard=None, writer=None, previous=None, same_writer=False):
     q,k,v,pt,lengths,offsets,ctx,scale = data = read(ctx,layer)
     dev = q.codes.device
     slot = torch.arange(ctx-8192,ctx,device=dev,dtype=torch.long)
@@ -148,7 +148,11 @@ def one(directory, case, layer, ctx, repeats, save=None, projected=False, guard=
                                  last["variant"],last["block"],last["cols"])
                 out_previous=torch.empty_like(a)
                 def original_three():
-                    old_ws.q=fused()
+                    if same_writer:
+                        launch()
+                        old_ws.q=q
+                    else:
+                        old_ws.q=fused()
                     return old_ws.run(out_previous,prev)
                 prod["previous"]=original_three
                 extra["prior_proof"]=last
@@ -196,14 +200,18 @@ if __name__=="__main__":
     p.add_argument("--guard",type=Path)
     p.add_argument("--writer",type=Path)
     p.add_argument("--previous",type=Path)
+    p.add_argument("--same-writer",action="store_true")
     p.add_argument("--layer",type=int,default=47)
     a=p.parse_args()
+    assert not a.same_writer or a.previous
     assert not a.previous or a.writer
     assert not a.writer or (a.projected and a.guard)
     report=verify(a.directory)
     results=dict(gpu=os.environ["PV_GPU"],proof=report,measurements=[],
                  inputs="reconstructed post-RoPE 8192 QKV/dequantized history",
                  includes="QKV coding, KV stores, calibration, staging, history/FP16 guard, output")
+    if a.same_writer:
+        results["same_writer"]=True
     if a.guard:
         import fp_seal
         results["guard"]=fp_seal.verify(a.guard)
@@ -217,5 +225,5 @@ if __name__=="__main__":
         tasks.extend([(23,16384),(23,24576),(23,32768),(0,32768)])
     for layer,ctx in tasks:
         results["measurements"].append(one(a.directory,report,layer,ctx,a.repeats,
-                                           a.save if (layer,ctx)==(a.layer,32768) else None,a.projected,a.guard,a.writer,a.previous))
+                                           a.save if (layer,ctx)==(a.layer,32768) else None,a.projected,a.guard,a.writer,a.previous,a.same_writer))
         a.out.write_text(json.dumps(results,indent=2,allow_nan=False))

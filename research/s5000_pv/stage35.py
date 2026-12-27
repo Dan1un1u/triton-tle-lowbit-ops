@@ -17,7 +17,8 @@ from audit import read
 HERE=Path(__file__).parent
 TIMES=("prefill","decode","wall")
 COLUMNS=(*TIMES,"EM","token_F1","field_hit")
-SIZES={"stage":{"hotpot":192,"squad":96,"lookup":96},"reserve":{"squad":32,"lookup":96}}
+SIZES={"stage":{"hotpot":192,"squad":96,"lookup":96},"reserve":{"squad":32,"lookup":96},
+       "extended44":{"hotpot":320,"squad":416,"lookup":96}}
 
 
 def stat(value,samples):
@@ -37,7 +38,8 @@ def validate(path,section):
     assert len({x["mode"]for x in r})==1
     ids=[x["input_hash"]for x in r]
     if section in SIZES:
-        key="unseen32.txt" if section=="reserve" else "request_ids.txt"
+        key={"reserve":"unseen32.txt","extended44":"extended44.txt"}.get(section,"request_ids.txt")
+        assert (section=="extended44")==bool(h.get("extended44"))
         assert ids==(HERE/key).read_text().splitlines()
         assert (section=="reserve")==bool(h.get("unseen32"))
         assert len(set(ids))==len(ids)
@@ -147,7 +149,7 @@ if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("output",type=Path)
     p.add_argument("arms",nargs="+",help="label=path, reference(s) first")
-    p.add_argument("--section",choices=("stage","reserve","trajectory"),default="stage")
+    p.add_argument("--section",choices=("stage","reserve","extended44","trajectory"),default="stage")
     p.add_argument("--reps",type=int,default=20000)
     a=p.parse_args()
     z=analyze({k:Path(v) for k,v in (p.split("=",1)for p in a.arms)},a.section,a.reps)
