@@ -26,6 +26,7 @@ from rare64 import analyze as rare_changes
 from outcomes58 import analyze as prompt_error
 from summarize60 import summarize as precision_study
 from replicate65 import compare as compare_generations
+from transition65 import analyze as decode_transition
 
 
 HERE=Path(__file__).resolve().parent
@@ -206,6 +207,8 @@ PROOFS={
     "proof-model51":("pbound51","ir44"),
     "proof-twin61":("op61","ir44"),
     "proof-hold64":("op64","ir44"),
+    "proof-transition65":("primary44","ir44"),
+    "proof-depth65":("op61","ir44"),
 }
 TABLES=("trace50","trace44d","stage44","paired3","interim832","adj44","same52","cross44","post44","extra44","model51","hold64")
 CHECKS={"stable-stage44":"stage44","stable-card2":"same52","stable-post44":"stage44"}
@@ -259,6 +262,13 @@ def verify(available=False,resample=False):
         z=process(paths,telemetry)
         z["telemetry"]=telemetry
         same(z,load("times55"),"times55")
+    for trace,summary,suffixes in (
+            ("times55","transition55",("","-frozen")),
+            ("transition65","transition65",("","-previous","-matched")),
+            ("depth65","depth65",("","-previous","-matched"))):
+        if ready(summary):
+            names=[DATA/f"{trace}{s}.jsonl.gz" for s in suffixes]
+            same(as_json(decode_transition(names,DATA/(trace+"-monitor"))),load(summary),summary)
     if ready("decode55"):
         same(compare_decode(DATA),load("decode55"),"decode55")
     if ready("loop56"):

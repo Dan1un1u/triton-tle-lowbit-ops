@@ -244,7 +244,11 @@ def main():
                         args.repeat_input,args.trajectory_only,args.step_audit,args.frozen_pair))
     assert all(0<=x<48 for x in args.record_projection)
     if args.step_audit:
-        assert args.frozen_pair and 0<args.count<=96 and not args.extended44
+        assert 0<args.count<=96 and not args.extended44
+        assert args.frozen_pair or (args.crossover=="triple" and args.first==0 and
+                                   args.count==96 and args.warmup==6 and not any((
+                                       args.repeat_input,args.prefix_budget,args.trajectory_only,
+                                       args.retrieval57,args.record_projection,args.unseen32)))
     if args.retrieval57:
         from .retrieval57 import schedule
         assert args.first==0 and args.count==len(schedule(args.retrieval57)) and args.warmup==6

@@ -173,6 +173,7 @@ run_pv_study summarize-budget
 * R51 只更换前缀范围标定，候选和对照必须加载相同历史和尾核、相同写页器。CPU 先独立验证 15 组共 503,316,480 个值。启动前还会检查 135 个层块、实际动态库和标定代码摘要。`budget-summary.json` 中 r44 为默认，budget 为实验方案。与 832 条固定验证集隔离。
 * `run_pv_study suite-budget`、`run_pv_study suite-budget-cpu` 依次重算 R51 的 192 个层块。若机器空闲核足够，也可用 `budget-stripe 0` 至 `budget-stripe 3` 四组与 `budget-merge` 代替 CPU 步骤。完成 `op-budget`、`budget-capture`、`budget-cpu` 和 `budget-reference` 后，再运行 `run_pv_study budget-extra` 或 `run_pv_study budget-lookup`。前者需已有同卡 `extra-bf16` 和 `extra-frozen`，交替比较 R51、R44，仍使用相同的 832 条任务。后者是 768 道检索题上的 R51、R44、冻结三路对照，不计时。这两步只检查同一版校准能否迁移，没有在验证集上再拟合。
 * `run_pv_study steps` 单独诊断冻结与 R44 的 64 对 Decode 图内和图间时长。需要宿主机 mthreads-gmi 支持采样。该模式额外记录设备事件和时钟，不支持正式计时。
+* 若要进一步区分本轮起点和 FP8 格式自身对 Decode 的影响，运行 `run_pv_study steps-baseline` 和 `run_pv_study steps-double`。各取主批前 96 题，六种次序轮转，各 127 次 Decode 图重放。前者需要同卡的 `op` 放行，后者需要 `op-double`。两项都插入了设备事件，结果只用于解释 Prefill 切入 Decode 时的短时波动。
 * `run_pv_study joint-first` 后接 `run_pv_study joint-rest`，在阶段 384 条的每个激活层同时执行冻结、匹配浮点、R44 和 R51，并将冻结输出送入后续层。先使用 `budget-capture` 和 `budget-cpu` 生成本地的标定验证。若出现单层块超限，会将至多六组量化后 QKV 保存在该次任务的独立目录，勿提交张量。
 * `run_pv_study retrieve-old` 和 `run_pv_study retrieve-new` 各自同卡，分别使用原有 192 条检索题和 768 条新种子。每题在一个引擎里轮转三个配置。需要在所选卡上先做 `op`。两项只保存评分，不进入主时延表。原题与新增题不可合并冒充独立验证。
 * 成对使用 `counters` 与 `counters-suffix` 复测三缓冲，`counters-double` 与 `counters-double-suffix` 复测同级双缓冲。每组同时记录匹配的 FP16 路径。计数器重放会扰动时长，保留原始计数字节和工具版本。不要把各次重放的时间相加后当作正式时间。

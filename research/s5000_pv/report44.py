@@ -230,6 +230,24 @@ def extra_audits():
             '同一前向内部的比较固定了当前层的真实输入。不同前向即使使用相同提示，也不保证每层隐藏态完全相同。']
 
 
+def transition():
+    names={"frozen":"冻结","matched":"FP16 双缓冲","r44":"R44",
+           "r30":"起点 R30","double":"FP8 双缓冲"}
+    rows=[]
+    for key in ("transition55","transition65","depth65"):
+        d=load(key)
+        for pair,stats in d["pairs"].items():
+            row=[f'[{d["board"]} 号卡，{d["n"]} 条](evidence/{key}.json)',
+                 " 减 ".join(names[r] for r in pair.split(" vs "))]
+            for stat in ("first8","rest119","all_graphs","decode"):
+                v=stats[stat]
+                a,b=v["ci"]
+                row.append(f'{v["diff"]:+.3f} [{a:+.3f}, {b:+.3f}]')
+            rows.append(row)
+    return table(["诊断批次","时延差 ms","前 8 次图内","后 119 次图内","共 127 次图内","Decode 总时间"],
+                 rows,2)
+
+
 def replication():
     names={**ARM,"depth":"FP8 双缓冲 → 三缓冲"}
     studies={"post44":"后测","adj44":"同进程交替","paired3":"重新编译","cross44":"复测",
@@ -324,6 +342,14 @@ def report():
             "问答的第二个指标是 F1，检索是字段命中率。生成一致要求全部 128 个 token 一致，"
             "评分只看首个结束符前的内容。跨卡仅比较输出，不对跨卡时延作差。"
             "[重算脚本](replicate65.py) · [分项](evidence/replicate65.json)",replication()]
+    parts+=["## 16. Prefill 结束后的前几次 Decode 图重放",
+            "先在第 8 节的 64 对里观察到前 8 次图重放的时差，随后按这个位置固定分组。"
+            "另取主批的前 96 个输入，两次独立启动各自执行三路轮转。"
+            "三个批次均额外插入计时事件，不能作为正式性能数据。"
+            "64 条按每两条合组，96 条按每六条合组以保留次序平衡。重抽 20,000 次给出 95% 区间。"
+            "各项为前者减后者，正数表示前者更慢。整段 Decode 包含图间间隔等开销。"
+            "[按请求重算](transition65.py) · [原三路派发](evidence/proof-transition65.json) · "
+            "[双缓冲对照派发](evidence/proof-depth65.json)",transition()]
     return "\n\n".join(parts)+"\n"
 
 

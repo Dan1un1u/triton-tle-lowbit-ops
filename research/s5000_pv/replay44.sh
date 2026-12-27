@@ -263,17 +263,18 @@ case "${1:-help}" in
         pack "$1"; pack "$1" previous "$1-previous"
         verify op-double "$1" "$w/$1.jsonl.gz" "$w/$1-previous.jsonl.gz"
         ;;
-    smoke|formal|same-buffer|stress-request|budget-run)
+    smoke|formal|same-buffer|stress-request|budget-run|steps-baseline|steps-double)
         new
         n=384; warm=6; opts=(); data=op
         export S5000_PREVIOUS_FROM="$b/$old" S5000_PREVIOUS_GUARD="$b/$oldg"
         if [[ "$1" == smoke ]]; then n=6; warm=3; opts=(--trajectory-only); fi
-        if [[ "$1" == same-buffer || "$1" == stress-request ]]; then
+        if [[ "$1" == same-buffer || "$1" == stress-request || "$1" == steps-double ]]; then
             data=op-double
             export S5000_PREVIOUS_FROM="$b/$double" S5000_PREVIOUS_GUARD="$b/$g"
             opts=(--same-writer)
         fi
         if [[ "$1" == stress-request ]]; then n=18; opts+=(--repeat-input --first 324); fi
+        if [[ "$1" == steps-* ]]; then n=96; opts+=(--step-audit); fi
         if [[ "$1" == budget-run ]]; then
             export S5000_PREVIOUS_FROM="$b/$h" S5000_PREVIOUS_GUARD="$b/$g" S5000_PREFIX_CHECK="$w/budget"
             data=op-budget
@@ -283,6 +284,10 @@ case "${1:-help}" in
         launch "$1" w8a8 --warmup "$warm" --count "$n" --crossover triple "${common[@]}" "${opts[@]}"
         pack "$1"; pack "$1" previous "$1-previous"; pack "$1" matched "$1-matched"
         verify "$data" "$1" "$w/$1.jsonl.gz" "$w/$1-previous.jsonl.gz" "$w/$1-matched.jsonl.gz"
+        if [[ "$1" == steps-* ]]; then
+            python3 -B "$p/transition65.py" "$w/$1.jsonl.gz" "$w/$1-previous.jsonl.gz" \
+                "$w/$1-matched.jsonl.gz" "$w/$prefix-$1-monitor" "$w/$1.json"
+        fi
         ;;
     budget-extra|budget-lookup)
         new
