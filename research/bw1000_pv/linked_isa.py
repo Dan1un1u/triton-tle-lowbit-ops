@@ -72,6 +72,27 @@ def summarize(body):
                 loop_vgpr=pressure(body))
 
 
+def pv_bundle_order(body):
+    """Group packed FMA by issued PV MMAC count for the A208 experiment.
+
+    64 QK MMAC and 16 PV MMAC precede the earliest legal restore here.
+    All four P fragments have been consumed by then. This describes
+    program order, without making an assumption about pipe overlap.
+    """
+    pending=Counter()
+    waits=Counter()
+    mac=-64
+    for _,instr in body:
+        if instr.startswith(MM_I):
+            mac+=1
+        if mac>=16 and instr.startswith("v_pk_fma_f32"):
+            pending[mac]+=1
+        if mac>=16 and instr.startswith("s_wait"):
+            waits[mac]+=1
+    return dict(packed=[[i,j] for i,j in sorted(pending.items())],
+                waits=[[i,j] for i,j in sorted(waits.items())])
+
+
 def parse(metadata, disassembly, pages=False, mv=False):
     parts = metadata.split("amdhsa.kernels:", 1)[1].split("- .args:")
     data = {}
@@ -112,6 +133,8 @@ def parse(metadata, disassembly, pages=False, mv=False):
             # with two barriers each. The protected loop can also share K,
             # but issues only one transition and uses FP16 PV.
             if len(stats["barriers"]) >= 4:
+                if "ELi24535201ELb0ELb0ELi" in name and not (mv or pages):
+                    stats["pv_groups"]=pv_bundle_order(body)
                 loops.append(stats)
             elif any(i.startswith(MM_F) for a, i in body):
                 info.setdefault("edge_loops", []).append(stats)

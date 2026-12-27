@@ -82,6 +82,13 @@ class Protocol(unittest.TestCase):
             with self.assertRaises(ValueError):
                 n.design(args)
 
+    def test_pv_group_order_separates_late_restore_from_packing(self):
+        from linked_isa import pv_bundle_order,MM_I
+        fma="v_pk_fma_f32 v0, v1, v2, v3"
+        rows=[MM_I]*64+[fma]*4+[MM_I]*15+[fma]+[MM_I,fma,fma,"s_waitcnt lgkmcnt(0)"]+[MM_I]*4+[fma]
+        metric=pv_bundle_order(list(enumerate(rows)))
+        self.assertEqual(metric,dict(packed=[[16,2],[20,1]],waits=[[16,1]]))
+
     def test_replay_only_pressure_is_not_a_model_plan(self):
         from prefill_rules import plan
         for label in (*range(1239,1245), *range(1250,1259)):
