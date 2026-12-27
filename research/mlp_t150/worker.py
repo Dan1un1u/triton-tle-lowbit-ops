@@ -18,7 +18,10 @@ calls = 0
 custom = 0
 objects = {}
 launches = Counter()
+captures = Counter()
 loads = []
+decode_values = []
+decode_gates = []
 original = JITFunction.run
 
 
@@ -36,11 +39,13 @@ def tapped(self, *args, **kw):
     obj = original(self, *args, **kw)
     if obj is not None and hasattr(self, "fn"):
         module = self.fn.__module__
-        if module.endswith(("t150_moe", "mlp_kernels", "swiglu", "int8_gemm", "mlp_candidate")):
+        if module.endswith(("t150_moe", "mlp_kernels", "swiglu", "int8_gemm", "mlp_candidate", "decode_kernels")):
             name = self.fn.__name__
             if "dense" in name or name.startswith("_scaled"):
                 return obj
             key = (name, id(obj))
+            if N < 0 and torch.cuda.is_current_stream_capturing():
+                captures[str(key)] += 1
             if N == 0:
                 launches[str(key)] += 1
             if key not in objects:
@@ -50,6 +55,20 @@ def tapped(self, *args, **kw):
 
 def install():
     JITFunction.run = tapped
+    if CONFIG["decode"]!="frozen":
+        import decode_kernels
+        decode_kernels.install(CONFIG["decode"])
+    if CONFIG["capture"]:
+        from vllm.model_executor.models.qwen3_moe import Qwen3MoeSparseMoeBlock
+        original_init = Qwen3MoeSparseMoeBlock.__init__
+        def gate_hook(mod, args, out):
+            if args[0].size(0) == 1 and torch.cuda.is_current_stream_capturing():
+                result = out[0] if isinstance(out, tuple) else out
+                decode_gates.append((result.detach().clone(), mod.weight))
+        def install_gate(self, *a, **k):
+            original_init(self, *a, **k)
+            self.gate.register_forward_hook(gate_hook)
+        Qwen3MoeSparseMoeBlock.__init__ = install_gate
 
 
 def enabled():
@@ -75,6 +94,12 @@ def begin(rank):
     calls = 0
     if N == 1:
         JITFunction.run = original
+
+
+def decode_capture(codes, scales, ids, weights, x):
+    if CONFIG["capture"] and torch.cuda.is_current_stream_capturing():
+        decode_values.append({k:v.detach().clone() for k,v in
+               dict(codes=codes,scales=scales,ids=ids,weights=weights,x=x).items()})
 
 
 def entered(layer, codes, scales, ids, weights, x):
@@ -111,9 +136,19 @@ def finish():
                 files[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
         assert all(files.get(k) == v for k, v in expected.items()), (files, expected)
         data = dict(rank=RANK, loaded=files, paths=[str(WORK/k) for k in files],
-                    jit=[dict(**rec, first_warmup=launches[str(key)]) for key, rec in objects.items()])
+                    jit=[dict(**rec, first_warmup=launches[str(key)], graph_capture=captures[str(key)]) for key, rec in objects.items()])
         (OUT / f"mlp-r{RANK}.json").write_text(json.dumps(data, indent=2))
     if CONFIG["capture"] and N == 2:
+        assert len(decode_values)==len(decode_gates)==48, (len(decode_values),len(decode_gates))
+        data=[]
+        for layer,(sample,(scores,gate_weight)) in enumerate(zip(decode_values,decode_gates)):
+            d = {k:v.cpu() for k,v in dict(sample,logits=scores).items()}
+            d["layer"]=layer
+            d["rank"]=RANK
+            if layer in (0,12,24,47):
+                d["router_weight"]=gate_weight.detach().cpu()
+            data.append(d)
+        torch.save(data, OUT/f"decode-r{RANK}.pt")
         ids = torch.stack(loads).cpu().long()
         assert ids.shape == (192, 8192, 8)
         counts = [torch.bincount(x.flatten(), minlength=128).tolist() for x in ids]

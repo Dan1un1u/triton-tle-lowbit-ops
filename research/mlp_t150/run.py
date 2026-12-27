@@ -76,6 +76,8 @@ def overlay(tree, args, job):
            '        import mlp_worker as _audit\n'
            '        if rows == 8192:\n'
            '            _audit.entered(layer, codes, scales, ids, topk_weights, x)\n'
+           '        elif rows == 1:\n'
+           '            _audit.decode_capture(codes,scales,ids,topk_weights,x)\n'
            + call + '\n        if rows in (8192, 1) and down is None:\n            raise RuntimeError("unexpected MoE fallback")')
     if variant not in ("frozen","probe"):
         for path, module in (("candidate.py","mlp_candidate"),("mlp_kernels.py","mlp_kernels")):
@@ -86,6 +88,11 @@ def overlay(tree, args, job):
                '        if rows == 8192 and _audit.enabled():\n'
                '            down = _audit.products(layer, codes, scales, ids, ixf.moe_compute_token_index, x.dtype)\n'
                '        else:\n    '+call)
+    if args.decode!="frozen":
+        name="decode_kernels.py"
+        shutil.copyfile(HERE/name,m/name)
+        paths.append("qwen3_int8/"+name)
+        srcs["research/mlp_t150/"+name]=digest(HERE/name)
     if args.paired:
         change(bench, "assert args.repeats==len(samples)", "assert args.repeats==len(samples)*2")
         change(bench, 'item = samples[index] if stage=="samples" else None',
@@ -93,7 +100,7 @@ def overlay(tree, args, job):
     if args.profile:
         instrument(m, bench, runtime)
     hashes = {k: digest(tree/k) for k in paths}
-    meta = dict(sources=hashes, worktree=srcs, variant=variant,
+    meta = dict(sources=hashes, worktree=srcs, variant=variant, decode=args.decode,
                 profile=args.profile, capture=args.capture, paired=args.paired, input_digest=digest(m / "stage_inputs.json"),
                 driver=digest(bench))
     meta["source_id"] = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
@@ -145,6 +152,10 @@ def check(job, runinfo, samples):
         assert counts.get("_expert_block_gemm") == (192 if dual else 384), counts
         name = ("_probe" if runinfo["variant"] == "probe" else "") + "_expand_expert_input"
         assert counts.get(name) == 192 and counts.get("_swiglu_int8_width384_warp_rows",0) == (0 if dual else 192), counts
+        capture = sum(o["graph_capture"] for o in d["jit"] if o["name"]=="_routed_contracted")
+        original = sum(o["graph_capture"] for o in d["jit"] if o["name"]=="_route_gemv_dot4")
+        assert capture == {"frozen":0,"down":48,"both":96}[runinfo["decode"]] and original+capture==96,(original,capture)
+        print("DECODE",rank,runinfo["decode"],original,capture)
         compiled[str(rank)] = d
         print("DISPATCH", rank, counts)
     for i,s in enumerate(report["warmup"] + report["samples"]):
@@ -171,6 +182,7 @@ def site(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--variant", default="probe", choices=["frozen","probe","wide","square","dual","dual_wide"])
+    parser.add_argument("--decode",default="frozen",choices=["frozen","down","both"])
     parser.add_argument("--board", type=int)
     parser.add_argument("--shard", type=int, default=0, choices=range(6))
     parser.add_argument("--samples", type=int, default=3, choices=range(1,65))
@@ -179,6 +191,8 @@ def main():
     parser.add_argument("--profile", action="store_true")
     parser.add_argument("--paired", action="store_true")
     args = parser.parse_args()
+    if args.decode!="frozen" and (args.paired or args.variant=="probe"):
+        parser.error("Decode variants require separate engines, use --variant frozen to isolate Decode")
     if args.paired and (args.variant in ("frozen","probe") or args.capture or args.profile or args.samples==32):
         parser.error("paired mode requires an isolated Prefill candidate and no diagnostic options, use 24 or 64 instead of 32")
     args.only = "model"
@@ -188,7 +202,7 @@ def main():
     work = root / "reports" / ("mlp-" + secrets.token_hex(6))
     work.mkdir(mode=0o700)
     print("RUN_DIR", work, "DIES", devices, flush=True)
-    manifest = dict(variant=args.variant, base=BASELINE, snapshot=hf.PIN, devices=devices,
+    manifest = dict(variant=args.variant, decode=args.decode, base=BASELINE, snapshot=hf.PIN, devices=devices,
                     head=os.getenv("T150_DEVELOPMENT_SHA") or subprocess.check_output(["git","rev-parse","HEAD"],cwd=BASE,text=True).strip(),
                     shard=args.shard,samples=args.samples,profile=args.profile,capture=args.capture)
     save(work / "manifest.json", manifest)
@@ -221,7 +235,8 @@ def main():
         for k,v in results.items():
             print("MEAN",k,[statistics.mean(x[j] for x in v) for j in hf.audit.TIMES])
         return
-    save(work / "rows.json", {args.variant: rows})
+    label = args.variant + ("" if args.decode=="frozen" else "_d_"+args.decode)
+    save(work / "rows.json", {label: rows})
     print("DIAGNOSTIC ONLY" if args.capture or args.profile else "MEDIANS", args.variant,
           [statistics.median(x[k] for x in rows) for k in hf.audit.TIMES])
 

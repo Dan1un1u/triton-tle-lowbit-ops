@@ -44,17 +44,27 @@ def prefill(data):
     index=[i for i,k in enumerate(names) if "topkGatingSoftmax" in k]
     groups={}
     spans=[]
+    right=[]
     for i in index:
         assert "gemm_tcu_h" in names[i-2] and "moe_compute_" in names[i+3], names[i-2:i+5]
-        assert "expand_expert_input" in names[i+4] and names[i+7]=="_expert_block_gemm"
-        assert names[i+8].startswith("_swiglu") and names[i+10]=="_expert_block_gemm"
-        assert "moe_output_reduce_sum" in names[i+11] and "AllReduce" in names[i+12]
-        assert "_rmsnorm" in names[i-3]
-        labels=["router","topk_cast","topk","topk_norm","topk_norm","route","expand",
-                "tiles","tiles","gate","swiglu_scale","tiles","down","reduce","tp_moe"]
+        assert "expand_expert_input" in names[i+4] and "_rmsnorm" in names[i-3]
+        labels=["router","topk_cast","topk","topk_norm","topk_norm","route","expand","tiles","tiles"]
+        if names[i+7]=="_twin_gate":
+            assert names[i+8]=="_finish_packed"
+            labels+=["gate_activation","scale_pack"]
+        else:
+            assert names[i+7]=="_expert_block_gemm" and names[i+8].startswith("_swiglu")
+            labels+=["gate","swiglu_scale"]
+        j=i+9
+        while names[j] in ("_expert_ends","_fill_tile_experts"):
+            labels.append("tiles")
+            j+=1
+        assert names[j]=="_expert_block_gemm" and "moe_output_reduce_sum" in names[j+1] and "AllReduce" in names[j+2]
+        labels+=["down","reduce","tp_moe"]
+        right.append(j+3)
         for offset,label in enumerate(labels):
             groups[pr[i-2+offset][0]]=label
-        start,end=pr[i-2][0],pr[i+11][0]+pr[i+11][1]
+        start,end=pr[i-2][0],pr[j+1][0]+pr[j+1][1]
         spans.append((end-start)/1000)
     assert len(index)==192
     def classify(a,b,k):
@@ -82,7 +92,7 @@ def prefill(data):
     report["moe_chunk_spans_ms"]=[sum(spans[j:j+48]) for j in range(0,len(spans),48)]
     report["moe_components_by_chunk_ms"]=[]
     for j in range(0,len(index),48):
-        chunk=[x for x in pr[index[j]-2:index[j+47]+12] if x[0] in groups]
+        chunk=[x for x in pr[index[j]-2:right[j+47]] if x[0] in groups]
         report["moe_components_by_chunk_ms"].append(timer(chunk,classify)["sum_ms"])
     def runtime(pre):
         cpu=[(r["ts"],r["dur"],r["name"]) for r in data if r.get("cat") in ("cuda_runtime","cuda_driver")

@@ -17,6 +17,7 @@ def main():
     p.add_argument("--rank", type=int, choices=[0,1], default=0)
     p.add_argument("--replay", required=True, type=Path, help="diagnostic output with input-r*-c*-l*.pt")
     p.add_argument("--program", default="micro")
+    p.add_argument("--native-alloc",action="store_true")
     p.add_argument("--tp", action="store_true",help="two-rank diagnostic in one physical board")
     p.add_argument("--counters", action="store_true", help="ixkn diagnostic. Use an individual launch only.")
     p.add_argument("--counter-kernels")
@@ -52,7 +53,7 @@ def main():
     payload = ["python3","-Bu",f"/work/research/mlp_t150/{args.program}.py","--rank",str(args.rank)]
     payload.extend(args.options[1:] if args.options[:1]==["--"] else args.options)
     hashes = {str(x.relative_to(tree)):digest(x) for x in list(folder.glob("*.py"))+[tree/f for f in SOURCES]}
-    save(job/"manifest.json",dict(image=image, source=hashes, argv=prefix+payload,rank=args.rank,die=die,
+    save(job/"manifest.json",dict(image=image,native_alloc=args.native_alloc, source=hashes, argv=prefix+payload,rank=args.rank,die=die,
          replay=replay.name, head=os.getenv("T150_DEVELOPMENT_SHA") or subprocess.check_output(["git","rev-parse","HEAD"],cwd=BASE,text=True).strip()))
     hf.choose(int(die.split(",")[0])//2)
     cmd = ["docker","run","--rm","--pull=never","--network","none","--privileged","--shm-size","4g",
@@ -61,7 +62,7 @@ def main():
            "-v",env["FLAGOS_T150_OVERLAY"]+":/vllm-stack:ro",
            "-e","CUDA_VISIBLE_DEVICES="+die,"-e","USE_FLAGGEMS=0","-e","USE_FLAGTUNE=0",
            "-e","FLAGTREE_BACKEND=iluvatar","-e","OMP_NUM_THREADS=6","-e","MKL_NUM_THREADS=6",
-           "-e","PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True","--entrypoint","/bin/bash",image,"-lc",
+           "-e",f"PYTORCH_CUDA_ALLOC_CONF=expandable_segments:{not args.native_alloc}","--entrypoint","/bin/bash",image,"-lc",
            'export PYTHONPATH=/vllm-stack:/work/qwen3_int8:/work/research/pv_quant:/work:$PYTHONPATH; exec "$@"',
            "mlp",*prefix,*payload]
     with (job/"run.log").open("w") as log:
