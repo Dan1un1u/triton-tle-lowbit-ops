@@ -570,7 +570,69 @@ def extreme_inputs():
     )
 
 
+def qa_mix():
+    """Post hoc check with the lookup questions excluded. No additional inputs."""
+    import numpy as np
+    import stage
+
+    trial = get("natural-1119-pairs")["rows"]
+    repeat = get("natural-1119b-pairs")["rows"]
+    assert len(trial) == len({r["meta"]["input_hash"] for r in trial}) == 384
+
+    def scores(rows):
+        return {
+            r["meta"]["input_hash"]: (
+                r["meta"]["domain"],
+                r["meta"]["shard"],
+                [
+                    (z["output_hash"], z["correct"], z.get("token_f1"))
+                    for z in (r["values"][a] for a in stage.ARMS)
+                ],
+            )
+            for r in rows
+        }
+
+    assert len(repeat) == 384 and scores(trial) == scores(repeat)
+    qa = [r for r in trial if r["meta"]["domain"] in {"hotpot", "squad"}]
+    assert len(qa) == 288
+    rng = np.random.default_rng(261226)
+    bins = []
+    for d in ("hotpot", "squad"):
+        for s in range(6):
+            places = [i for i, r in enumerate(qa) if r["meta"]["domain"] == d and r["meta"]["shard"] == s]
+            assert len(places) == stage.COUNTS[d]
+            bins.append(rng.choice(places, (stage.N, len(places))).astype(np.int16))
+    idx = np.hstack(bins)
+    out = {"n": len(qa), "hits": {}, "token_f1": {}, "pairs": {}}
+
+    def measure(x):
+        return dict(delta=float(x.mean()), ci=np.percentile(x[idx].mean(1), [2.5, 97.5]).tolist())
+
+    def values(arm, field):
+        x = np.array([r["values"][arm][field] for r in qa], dtype=float)
+        assert np.isfinite(x).all() and ((x >= 0) & (x <= 1)).all()
+        return x
+
+    for arm in stage.ARMS:
+        hit = values(arm, "correct")
+        assert np.isin(hit, [0, 1]).all()
+        f1 = values(arm, "token_f1")
+        out["hits"][arm] = int(hit.sum())
+        out["token_f1"][arm] = float(f1.mean())
+        if arm != "pv":
+            delta = values("pv", "correct") - hit
+            out["pairs"][arm] = dict(
+                won=int((delta == 1).sum()),
+                lost=int((delta == -1).sum()),
+                em=measure(delta),
+                token_f1=measure(values("pv", "token_f1") - f1),
+            )
+    cross(out, get("qa-mix-1119"))
+    return out
+
+
 CHECKS = {
+    "qa_mix": qa_mix,
     "extreme_inputs": extreme_inputs,
     "budget": budget,
     "pressure_dev": pressure_dev,
