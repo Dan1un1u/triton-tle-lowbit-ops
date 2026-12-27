@@ -190,6 +190,9 @@ def check(directory):
             assert abs(t["l2"]["total"]-expected["pv_only_l2"]) < 1e-6
             assert all(abs(a-b) < 1e-6 for a,b in zip(
                 t["relative"]["total"], expected["head_pv_l2"], strict=True))
+    if "qkv_batch" in records:
+        from qkv_traffic import review
+        review(records["qkv_batch"])
     if "producer" in records:
         src = records["producer"]
         assert src["synthetic"] and src["complete"] and len(src["tests"]) == 4

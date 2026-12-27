@@ -18,6 +18,13 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_qkv_traffic_sign_bounds(self):
+        from qkv_traffic import bounds
+        self.assertEqual(bounds(range(31)), [9,21])
+        self.assertEqual(bounds(range(29)), [8,20])
+        with self.assertRaises(ValueError):
+            bounds([1,2,3])
+
     def test_suffix_cost_is_triangular(self):
         import itertools
         from head_report import tile_work, work_bounds
