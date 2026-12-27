@@ -224,22 +224,29 @@ def check_expansion(original,ref):
         if optional(key):
             from prefix_policy import verify
             verify(read(key),full=full)
-    if optional("prefix_policy") or optional("prefix_ring"):
+    if any(optional("prefix_"+kind) for kind in ("policy","ring","stride")):
         import first_pv_table
         assert Path(__file__).with_name("FIRST_PV.md").read_text(encoding="utf8")==first_pv_table.render()
-    if optional("prefix_ring"):
+    for evidence in ("prefix_ring","prefix_stride"):
+        if not optional(evidence):
+            continue
         from prefix_ring import CONFIGS,key_counts
-        ring=read("prefix_ring")
+        from prefix_stride import counts,CASES
+        stride=evidence=="prefix_stride"
+        ring=read(evidence)
         assert ring["board"]==ref["formal"]["board"]
         assert set(ring["blocks"])==set(SHORT)
         for n,r in ring["blocks"].items():
             assert r["load"]==key_counts(int(n))
-            assert set(r["states"])==set(CONFIGS)|{"base"}
+            assert set(r["states"])==set(CASES if stride else CONFIGS)|{"base"}
             assert set(r["timing"])==set(r["exact"])
             assert "base" in r["exact"]
             assert r["states"]["base"]["binary"]==read("prefix_placement")["binary"]
             for k,v in r["states"].items():
                 assert set(v["diff"])=={"dummy","upper","aug"}
+                if stride:
+                    w=192 if k=="base" else CASES[k][0]
+                    assert v["grid"]==counts(int(n),w) and v["grid"]["tiles"]==r["load"]["tiles"]
                 assert (not any(v["diff"].values()))==(k in r["exact"])
             samples(r["timing"])
     if optional("prefix_static"):

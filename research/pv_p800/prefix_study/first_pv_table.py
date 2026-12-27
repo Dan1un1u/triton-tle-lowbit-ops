@@ -62,12 +62,29 @@ def rings(doc):
     return section("片上缓冲深度和 K 的尺度展开位置",out)
 
 
+def strides(doc):
+    out=["只改每次启动的逻辑簇数与任务编号的取得方式。各版本都按可见键数从大到小处理全部 512 个任务，每个任务的 INT8 QK、FP16 PV、分块、事件及归约顺序相同。原版与 n 系列从设备全局内存读取一次任务序号，a 系列由位置计算相同编号。峰值、分子、分母必须与对照完全相等。","",
+         "| 配置 | 逻辑簇 | 单簇最多任务数 | 8K 主核 μs | 16K 主核 μs |",
+         "|---|---:|---:|---:|---:|"]
+    from prefix_stride import CASES
+    blocks=doc["blocks"]
+    for name in ("base",*CASES):
+        grid=blocks["8192"]["states"][name]["grid"]
+        times=[blocks[k]["timing"].get(name) for k in ("8192","16384")]
+        cells=" | ".join(f'{t["ms"]*1000:.2f}' if t else "未通过" for t in times)
+        out.append(f'| {name} | {grid["clusters"]} | {grid["max_tasks"]} | {cells} |')
+    out+=["","逻辑簇减少时，每个簇被分配更多独立任务，一次初始化的工作量会分摊到更多任务上。设备同时执行多少个物理簇无法由此表确定。[逐次计时](../evidence/prefix_stride.json) · [生成方法](prefix_stride.py)"]
+    return section("常驻长度与任务索引",out)
+
+
 def render():
     rows=["# P800 首块能从 PV 量化中获得什么"]
     if (BASE/"evidence/prefix_policy.json").is_file():
         rows+=accuracy(read("prefix_policy"))
     if (BASE/"evidence/prefix_ring.json").is_file():
         rows+=rings(read("prefix_ring"))
+    if (BASE/"evidence/prefix_stride.json").is_file():
+        rows+=strides(read("prefix_stride"))
     return "\n".join(rows)+"\n"
 
 

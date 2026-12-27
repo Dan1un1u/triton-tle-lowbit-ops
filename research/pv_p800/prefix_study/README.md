@@ -145,7 +145,7 @@ python3 -B "$S/token_curve.py" collect "$OUT" "$OUT/curve.json" "${curve[@]}"
 ```bash
 lab="$OUT/probe_stream"
 python3 -B "$R/replay_case.py" prefix-stream "$lab" prepare
-for what in regions risk edge static map logical regroup row rings; do
+for what in regions risk edge static map logical regroup row rings strides; do
     bash "$S/probe.sh" "$lab/run" "$what" "run_${what}"
 done
 ```
@@ -153,6 +153,7 @@ done
 - `regions` 和 `risk` 改变同一工作量的任务分组，`edge` 测 Q 定标与输出恢复。生成源码和实机输入与正式入口一致的部分会在构建时核对。`static` 再比较任务数由参数传入和编译进内核的区别。
 - `map` 只看输入重排与定标表的生成，整合各输入后再核对所有行号、尺度与边界。`regroup` 利用 512 行内排序的条件先加载连续数据，在本地存储做查表，检查实机顺序、顺序和逆序三种排列，再计入 Q 读取和尺度恢复。`row` 测试输出投影的编码消费端，计时单列，不计为 Attention 单算子收益。
 - `rings` 改变 K384 片上分数缓冲和 PV 操作数的槽数，另有两组将 K 尺度压缩存放、片上再展开。后两组仅测量已经备好紧凑尺度的主核。各自先验证 NaN 哨兵、全部分子、分母与峰值，只有逐值一致的候选才计时。构建会使用同一仓库中的 `benchmarks/kunlun_p800/build_native.sh`。
+- `strides` 扫描 12、24、48、96、192 个逻辑簇。保持 512 个任务全部执行，原来的三组事件轮流使用。另测从降序序号直接算出任务地址，先核对全部索引，随后核验分子、分母和峰值。逻辑簇数由启动参数定义，不能当作设备物理单元数量。
 - `logical` 直接形成二维索引。曾失败的 `reshape` 编译探针只供诊断，默认复跑不执行。
 - `guard`、`rect` 和 `pages` 只用于重建历史反例。需要额外的解码代码，可以用 `prefix-live-pair` 新建另一份探针目录。部分旧调度已知会产生错误数值。默认复跑不运行它们。不要将负例接进模型。
 - 在仓库根目录，以 `python3 -B "$S/verify_prefix.py"` 审计随附脱敏结果。此命令无法替代实机重编和复跑。脚本依赖 NumPy。所有测试均需保留 Python 断言。

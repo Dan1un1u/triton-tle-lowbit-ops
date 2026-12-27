@@ -42,6 +42,20 @@ class PrefixDriver(unittest.TestCase):
         with self.assertRaises(AssertionError):
             verify(raw,full=True)
 
+    def test_short_cluster_dispatches_all_rows(self):
+        from prefix_stride import counts,patch,CASES,desc,formula
+        from prefix_ring import key_counts
+        src=ROOT/"src/lowbit_ops/backends/kunlun_p800/native/p800_critical_early_kv.xpu"
+        orig=specialize(src.read_text(),"qom")
+        self.assertEqual(desc(),[formula(i) for i in range(512)])
+        for w,static in CASES.values():
+            out=patch(orig,w,static)
+            self.assertIn("position+="+str(w),out)
+            self.assertIn("position/"+str(w)+"+first",out)
+            self.assertEqual(("GM2LM(task_order" in out),not static)
+            for ctx in (8192,16384):
+                self.assertEqual(counts(ctx,w)["tiles"],key_counts(ctx)["tiles"])
+
     def test_short_ring_lifetimes(self):
         from prefix_ring import CONFIGS,key_counts,vary
         n=ROOT/"src/lowbit_ops/backends/kunlun_p800/native"
