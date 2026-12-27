@@ -1,0 +1,168 @@
+{
+  "live_capture_board": "0000:d5:00.0",
+  "source": "a139f04494fc9ff62cf2722205373b9bb7e73dffeb81633fe8aab2c919ab5a83",
+  "probes": {
+    "base": {
+      "frozen": {
+        "digest": "70f18c8e15890008675ec07e2b0b2c110dc4ea7a7a14f00023aacfe0d2f8e156",
+        "input_hash": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+        "bus": 213,
+        "q_16k_l0": "f3ecadaa2d3789795962dc583059c4757264efa1cf959299750f271ce21b855a",
+        "q_32k_l47": "cd50999e5f26c87cc0f2fa1c0f96f94abf3e5a319f8fa4b897278c99672c400d",
+        "variant": null,
+        "stage": null,
+        "binary": null,
+        "hits": null,
+        "graph_replays": 127,
+        "forced_tokens": 128,
+        "q_8k_l0": "a9aa712faaa6c0dd94ecb266bba5beac15e55192ce56dd20a5c256996327642b"
+      },
+      "live": {
+        "digest": "b12be0b418152624abe7632dc660a17dee711321b66ae5713cb0c1264e38ca97",
+        "input_hash": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+        "bus": 213,
+        "q_16k_l0": "f3ecadaa2d3789795962dc583059c4757264efa1cf959299750f271ce21b855a",
+        "q_32k_l47": "27ed4cac0cecd3c40a5947d15a85ba100cae4aaf0c3387249da77f74dd7604ee",
+        "variant": 1125,
+        "stage": "a0ca7c7e80047e8c9933f8578ec68035ff3f35d73e429c962bc8961994bd6acb",
+        "binary": "9ffe143308a4d1e1aa15d836b1a2af026c391128d0eaa095d47061d195d7eb86",
+        "hits": {
+          "shifted_heads": {
+            "8192": 25,
+            "16384": 13,
+            "24576": 8,
+            "32768": 3
+          },
+          "checked_heads": 768,
+          "shifted_tiles": 1182,
+          "calls": 192,
+          "by_keys": {
+            "8192": 48,
+            "16384": 48,
+            "24576": 48,
+            "32768": 48
+          },
+          "fit_layers": 48,
+          "fit_calls": 192,
+          "variant": 1125,
+          "rescue_waves": 1,
+          "waves_per_launch": 8192
+        },
+        "graph_replays": 127,
+        "forced_tokens": 128,
+        "q_8k_l0": "a9aa712faaa6c0dd94ecb266bba5beac15e55192ce56dd20a5c256996327642b"
+      },
+      "earliest_identical": true,
+      "final_identical": false,
+      "op": "efd07a7247ecdfa4191b0abb7371fb300c519e273e6939d37e82209f9532a9da"
+    },
+    "squad96": {
+      "frozen": {
+        "digest": "03cb5063c4674ed79f70042a64bfc0238b6054aa22a7dfb4af2aeea4d9bbfcee",
+        "input_hash": "37e927c9bbd311cca765d5980a543a4851ff834bfb0a03b65df6ceda93e444d6",
+        "bus": 213,
+        "q_16k_l0": "77b5ca912d9fa93bedd50edb63e99969dd2e5a19ccbc2c70dc8a24e75c0af3db",
+        "q_32k_l47": "8ddc6c6544893eddd66fa01f0ca7b94eaa5bcff2f1a1e5e756f530a0c7e14e38",
+        "variant": null,
+        "stage": null,
+        "binary": null,
+        "hits": null,
+        "graph_replays": 127,
+        "forced_tokens": 128,
+        "q_8k_l0": "ea3374d2dbbc701609bbfcf6b865ed6e93d0464abd6be4fe4029f6e8e073d420"
+      },
+      "live": {
+        "digest": "b4526ac47f73b4844df9a48f3dbbdb6d856676cb849c275eb835ca37fe8a2265",
+        "input_hash": "37e927c9bbd311cca765d5980a543a4851ff834bfb0a03b65df6ceda93e444d6",
+        "bus": 213,
+        "q_16k_l0": "77b5ca912d9fa93bedd50edb63e99969dd2e5a19ccbc2c70dc8a24e75c0af3db",
+        "q_32k_l47": "bce359db98417d5cf774a2e512f53a38798a11818a15a945115db945f578cf4b",
+        "variant": 1125,
+        "stage": "a0ca7c7e80047e8c9933f8578ec68035ff3f35d73e429c962bc8961994bd6acb",
+        "binary": "9ffe143308a4d1e1aa15d836b1a2af026c391128d0eaa095d47061d195d7eb86",
+        "hits": {
+          "shifted_heads": {
+            "8192": 40,
+            "16384": 57,
+            "24576": 26,
+            "32768": 17
+          },
+          "checked_heads": 768,
+          "shifted_tiles": 4538,
+          "calls": 192,
+          "by_keys": {
+            "8192": 48,
+            "16384": 48,
+            "24576": 48,
+            "32768": 48
+          },
+          "fit_layers": 48,
+          "fit_calls": 192,
+          "variant": 1125,
+          "rescue_waves": 0,
+          "waves_per_launch": 8192
+        },
+        "graph_replays": 127,
+        "forced_tokens": 128,
+        "q_8k_l0": "ea3374d2dbbc701609bbfcf6b865ed6e93d0464abd6be4fe4029f6e8e073d420"
+      },
+      "earliest_identical": true,
+      "final_identical": false,
+      "op": "d3fefd0675fbc953da326af94c5d770303080c635d5577699dc7776488e559e3"
+    },
+    "lookup277": {
+      "frozen": {
+        "digest": "83fb4a9b368f5ac226ecbd533d59a902abe1b01c9e03781c46ec191748767952",
+        "input_hash": "de892352beb39272d51409b208a3c4f30c5696056d1f30613e744a8a715cabcb",
+        "bus": 213,
+        "q_16k_l0": "55833817da29daae627f6362d8061e60b993fd1c3e994271b744ca7a0b7c9c44",
+        "q_32k_l47": "37970e019c04dd6cf2721632810b7805a66f294a14156f0cb4c804d482656ea8",
+        "variant": null,
+        "stage": null,
+        "binary": null,
+        "hits": null,
+        "graph_replays": 127,
+        "forced_tokens": 128,
+        "q_8k_l0": "4cdd1abad263a812d5b630f0d8cf2fd5279f60b0d261e73ba05382d441cdf3e3"
+      },
+      "live": {
+        "digest": "746e42196e38f13f7a2c1d1a69e1f25289d8567c4bee173976f77de284ecd68a",
+        "input_hash": "de892352beb39272d51409b208a3c4f30c5696056d1f30613e744a8a715cabcb",
+        "bus": 213,
+        "q_16k_l0": "55833817da29daae627f6362d8061e60b993fd1c3e994271b744ca7a0b7c9c44",
+        "q_32k_l47": "7e937c7c3e4a9944b8c617e28b1cd6f4ff95fde63b48991e0301c583391034fe",
+        "variant": 1125,
+        "stage": "a0ca7c7e80047e8c9933f8578ec68035ff3f35d73e429c962bc8961994bd6acb",
+        "binary": "9ffe143308a4d1e1aa15d836b1a2af026c391128d0eaa095d47061d195d7eb86",
+        "hits": {
+          "shifted_heads": {
+            "8192": 6,
+            "16384": 24,
+            "24576": 3,
+            "32768": 5
+          },
+          "checked_heads": 768,
+          "shifted_tiles": 959,
+          "calls": 192,
+          "by_keys": {
+            "8192": 48,
+            "16384": 48,
+            "24576": 48,
+            "32768": 48
+          },
+          "fit_layers": 48,
+          "fit_calls": 192,
+          "variant": 1125,
+          "rescue_waves": 0,
+          "waves_per_launch": 8192
+        },
+        "graph_replays": 127,
+        "forced_tokens": 128,
+        "q_8k_l0": "4cdd1abad263a812d5b630f0d8cf2fd5279f60b0d261e73ba05382d441cdf3e3"
+      },
+      "earliest_identical": true,
+      "final_identical": false,
+      "op": "c59905f03de80ecb53dc2a9da043c5f48d96e23de55a52fec8ee4c76642483ca"
+    }
+  }
+}

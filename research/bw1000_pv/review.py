@@ -345,6 +345,11 @@ def exponent_control():
     assert (paired["binary"], paired["stage"]) == identity[1:]
     timing = schedule_audit.analyze(paired)
     cross(timing, paired["summary"])
+    groups = audit_bundle.tensors(lambda key: E / f"b83-{key}.json", identity, get("b83-receipt"))
+    for name, summary in groups.items():
+        assert summary["count"] == 576 and summary["normal_rescues"] == 1
+        assert summary["metrics"]["same_l2"]["maximum"] < 0.01
+        assert summary["metrics"]["exponent_l2"]["maximum"] == 0
     evidence = audit_bundle.audit(E, "pair", "b83")
     assert evidence["binary"] == identity[1]
     assert get("b83-receipt")["pci"] == get("b83-aa")["aa"]["device"]
