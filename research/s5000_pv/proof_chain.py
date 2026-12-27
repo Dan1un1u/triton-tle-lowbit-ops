@@ -195,7 +195,11 @@ def audit(opfile,logs,ir=None,scan=False):
                     captures.extend([j,i,*c] for c in t["captures"])
             out.update(diagnostic_only=True,twin61=True,layer_blocks=2*384*192,fp8_blocks=2*384*135,
                        changes=changed,captures=captures,orders={"AB":192,"BA":192})
-        elif hdr[0].get("budget_validation") and hdr[0].get("extended44"):
+        elif hdr[0].get("extended44") and hdr[0].get("crossover")=="pair":
+            if not hdr[0].get("budget_validation"):
+                assert all(h["warmup"]==6 and h["first"]==0 and "previous" in h["dispatch"]
+                           and not any(h.get(k) for k in ("same_writer","budget51","budget_validation",
+                                                         "step_audit","retrieval57","twin61")) for h in hdr)
             assert all(h["crossover"]=="pair" and h["crossover_slot"]==i and h["extended44"] for i,h in enumerate(hdr))
             assert out["modes"]==["candidate","previous"]
             ids=(HERE/"extended44.txt").read_text().splitlines()

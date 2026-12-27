@@ -5,6 +5,7 @@ Carrier dtypes are FP16 in the acceptance baseline, BF16 is a diagnostic.
 """
 from pathlib import Path
 import argparse
+import hashlib
 import json
 import os
 import tempfile
@@ -29,7 +30,12 @@ def trace(op):
         return [dict(name=x["name"],us=x["dur"]) for x in events if x.get("cat")=="kernel"]
 
 
-def run(directory,repeats,check_reuse=False):
+def run(directory,repeats,check_reuse=False,audit_writer=False):
+    encode=quantize_prefill_qkv
+    if audit_writer:
+        assert check_reuse and repeats%18==0
+        from post_writer68 import quantize_post
+        encode=quantize_post
     info=verify(directory)
     data=read(32768,47)
     q,k,v,pt,lens,off,ctx,scale=data
@@ -43,10 +49,23 @@ def run(directory,repeats,check_reuse=False):
     ws=Workspace(data,directory/"candidate.so",paths(directory)[1]/"candidate.so",
                  info["variant"],info["block"],info["cols"])
     out=torch.empty_like(q0)
-    def candidate():
-        ws.q=quantize_prefill_qkv(q0,k0,v0,slots,k,v,rows=32,warps=8,head_major_v=True)
+    def candidate(writer=encode):
+        ws.q=writer(q0,k0,v0,slots,k,v,rows=32,warps=8,head_major_v=True)
         assert ws.q is not None
         return ws.run(out)
+
+    if audit_writer:
+        current=ids[-128:]
+        pairs=[(cache.codes,cache.scales) for cache in (k,v)]
+        stored=[t.index_select(0,current) for pair in pairs for t in pair]
+        for codes,scales in pairs:
+            codes.index_fill_(0,current,-128)
+            scales.index_fill_(0,current,-1.)
+        encoded=encode(q0,k0,v0,slots,k,v,rows=32,warps=8,head_major_v=True)
+        assert torch.equal(q.codes,encoded.codes) and torch.equal(q.scales,encoded.scales)
+        uploaded=[t.index_select(0,current) for pair in pairs for t in pair]
+        assert all(torch.equal(a,b) for a,b in zip(stored,uploaded))
+        del stored,uploaded,encoded
 
     def arm(dtype,gather=False,aot=True):
         query,key,value=(z.to(dtype) for z in (q0,k0,v0))
@@ -89,14 +108,18 @@ def run(directory,repeats,check_reuse=False):
         cached=before.meta.clone()
         reference=candidate().clone()
         assert torch.equal(cached,ws.meta)
-        def reuse():
-            ws.q=quantize_prefill_qkv(q0,k0,v0,slots,k,v,rows=32,warps=8,head_major_v=True)
+        def reuse(writer=encode):
+            ws.q=writer(q0,k0,v0,slots,k,v,rows=32,warps=8,head_major_v=True)
             assert ws.q is not None
             return ws.run(out,cached)
         assert torch.equal(reuse(),reference)
         ops["pv_reuse"]=reuse
+        if audit_writer:
+            ops["pv_legacy"]=lambda:candidate(quantize_prefill_qkv)
+            ops["pv_legacy_reuse"]=lambda:reuse(quantize_prefill_qkv)
     ref=ops["fp16_paged"]().clone()
     diffs={}
+    digests={}
     for name,op in ops.items():
         expected=op().clone()
         graph,y=capture_graph(torch.musa,op)
@@ -104,10 +127,17 @@ def run(directory,repeats,check_reuse=False):
         graph.replay()
         assert torch.equal(y,expected) and torch.isfinite(y).all()
         diffs[name]=diff(y,ref)
+        if audit_writer and name.startswith("pv"):
+            digests[name]=hashlib.sha256(y.cpu().contiguous().view(torch.uint8).numpy()).hexdigest()
         if name.startswith("fp16"):
             assert diffs[name]<.01
         print(name,diffs[name],flush=True)
     result=time_graphs(ops,repeats,5)
+    if audit_writer:
+        assert digests["pv"]==digests["pv_reuse"]
+        assert digests["pv_legacy"]==digests["pv_legacy_reuse"]
+        result.update(post_encoder=hashlib.sha256(Path("post_writer68.py").read_bytes()).hexdigest(),
+                      digests=digests)
     med=result["median_ms"]
     print(med,flush=True)
     # A separate traced iteration after timing, no graphs in the profiler.
@@ -123,6 +153,8 @@ if __name__=="__main__":
     p.add_argument("out",type=Path)
     p.add_argument("--repeats",type=int,default=41)
     p.add_argument("--reuse",action="store_true",help="Also benchmark real reuse, with the full calibration arm retained")
+    p.add_argument("--audit-writer",action="store_true",help="Corrected operand rounding, same-prompt legacy control")
     a=p.parse_args()
-    report=run(a.directory,a.repeats,a.reuse)
+    assert __debug__ and not a.out.exists()
+    report=run(a.directory,a.repeats,a.reuse,a.audit_writer)
     a.out.write_text(json.dumps(report,indent=2,allow_nan=False))

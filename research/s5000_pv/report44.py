@@ -230,8 +230,35 @@ def extra_audits():
             '同一前向内部的比较固定了当前层的真实输入。不同前向即使使用相同提示，也不保证每层隐藏态完全相同。']
 
 
+def domain_table():
+    z=load("domains72")
+    rows=[]
+    for name,data in (("HotpotQA","hotpot"),("SQuAD","squad"),("多字段检索","lookup")):
+        block=z[data]
+        for col,metric in enumerate(("全对率" if data=="lookup" else "EM",
+                                     "字段命中率" if data=="lookup" else "F1")):
+            pair=block["changes"]["candidate vs frozen"]
+            rows.append([name,metric,block["n"],
+                        *[ci(block["arms"][k],col) for k in ("frozen","candidate")],
+                        ci(pair["delta_pp"],col),pair["gains"][col],pair["losses"][col]])
+    return table(["任务","指标","题数","冻结 W8A8 %","R44 %","R44 分差，百分点","改善题数","退步题数"],rows,2)
+
+
+def operator_routes():
+    r=load("pairedop71")
+    rows=[]
+    for code,name in (("fp16_gather","MATE FP16 收页连续"),("fp16_paged","MATE FP16 分页"),
+                      ("pv","R44，独立标定"),("pv_reuse","R44，复用 16K 的标定")):
+        mode="recalibrate" if code=="pv" else "reuse"
+        val=r[mode]["fp16_gather"]
+        rows.append([name,ci(r["ms"][code],p=3),
+                     ci(val["speed"],p=3) if code.startswith("pv") else "—",
+                     ci(r[code+"_refinement_ms"],p=3) if code.startswith("pv") else "—"])
+    return table(["路径","中位数 ms","相对收页 FP16 ×","补偿写页减旧写页 ms"],rows)
+
+
 def operator_layers():
-    d=load("layerstat66")
+    d=load("layerstat68")
     rows=[]
     for k,g in {**d["by_context"],"all":d["all"]}.items():
         m=g["sum_ms"]
@@ -368,12 +395,30 @@ def report():
             "收页连续路径包含全量 K/V 收集。低比特包含定标、写页、暂存和输出。"
             "R44 和 R51 仅在 16K 标定一次，后两个长度计入标定表的复用成本。R44 重标指在 24K、32K 也重新计算。"
             "第一块以及第 4、14、45 层实际执行匹配浮点 PV。保护层不重复计时，按其同一条路径填入各配置。",
+            "独立写页包含对 FP32 商的余数修正。192 个层块已确认与整模写页及两套精度合同的输出摘要一致。"
+            "旧入口的舍入差异见[技术说明](TECHNICAL_R44.md)。",
             operator_layers(),
             "时间单位为 ms。每个层块预热 6 轮后交错计时 60 轮，每项为各层中位数之和。"
             "加速比用厂商时延除以候选时延。逐层快者逐行取两种 MATE 路径的较小值后求和。"
             "区间在各层内部将相邻的正、反两轮成对重抽样 20,000 次，仅描述这份固定输入的计时波动。"
             "不将独立重放的时长和当作整模墙钟。"
-            "[统计](evidence/layerstat66.json) · [原始数据](evidence/layers66.json) · [重算](layerstat66.py)"]
+            "[修正后统计](evidence/layerstat68.json) · [原始数据](evidence/layers68.json) · [重算](layerstat66.py) · "
+            "[旧入口及单独 CPU 参考](evidence/layerstat66.json)",
+            "### 6 号卡第 47 层 32K 尾块的独立交叉复核",
+            "在同一张卡上保留旧入口为对照。108 次轮换，按正反两轮成对抽样。"
+            "最后一列为整个算子时延之差，不是单独写页器的核时间。"
+            "[放行数据](evidence/route71.json) · [统计](evidence/pairedop71.json)",operator_routes()]
+    parts+=section("18. 在补充集上对起点 R30 再次配对","origin70",
+            "与第 4 节的题目相同，换回第 1 节的物理卡，R30、R44 同进程交替运行 832 对。"
+            "每个顺序各 416 对。未记录逐步事件，未打开 profiler。只有本节的同卡两臂可以直接相减。"
+            "[派发与输入核验](evidence/proof-origin70.json)",[("candidate","previous")],base="previous")
+    parts+=["## 19. 去重后的分任务成绩",
+            "此表是补充分析。共 1,984 条不同输入。每一题只比较同一张卡上的生成。"
+            "两种问答各取第 1 节与第 4 节首次运行的题目。检索采用 4 号卡上的 192 条复查与 768 条新题，"
+            "不再计入此前的重复运行。每类任务单独统计，按原批次分层，检索再按模板分层。"
+            "95% 区间保留原分组样本数，20,000 次配对重抽样。"
+            "汇总中包括已观察的开发题，独立验证仍以分批数据为准。没有跨卡合并时延。"
+            "[分层评分代码](domains72.py) · [逐组结果](evidence/domains72.json)",domain_table()]
     return "\n\n".join(parts)+"\n"
 
 

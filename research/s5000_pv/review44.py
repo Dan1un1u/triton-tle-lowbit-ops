@@ -27,6 +27,7 @@ from outcomes58 import analyze as prompt_error
 from summarize60 import summarize as precision_study
 from replicate65 import compare as compare_generations
 from transition65 import analyze as decode_transition
+from domains72 import study as domain_scores
 from layerstat66 import analyze as layer_timing,inspect as check_layers
 
 
@@ -210,8 +211,9 @@ PROOFS={
     "proof-hold64":("op64","ir44"),
     "proof-transition65":("primary44","ir44"),
     "proof-depth65":("op61","ir44"),
+    "proof-origin70":("primary44","ir44"),
 }
-TABLES=("trace50","trace44d","stage44","paired3","interim832","adj44","same52","cross44","post44","extra44","model51","hold64")
+TABLES=("trace50","trace44d","stage44","paired3","interim832","adj44","same52","cross44","post44","extra44","model51","hold64","origin70")
 CHECKS={"stable-stage44":"stage44","stable-card2":"same52","stable-post44":"stage44"}
 
 
@@ -295,8 +297,21 @@ def verify(available=False,resample=False):
             same(as_json(result),summary,"48-layer replay "+stage)
         else:
             checked=[load(k) for k in files]
-            check_layers(*checked, *([] if stage=="66" else [None]))
+            if stage=="68":
+                checked.append(None)
+            check_layers(*checked)
             assert sha(DATA/("layers"+stage+".json"))==summary["raw"]
+    if ready("pairedop71"):
+        routes=load("route71")
+        same(operator_ci(DATA/"route71.json"),load("pairedop71"),"operator CI with corrected writer")
+        assert routes["gpu"]==load("routes44")["gpu"]
+        assert routes["post_encoder"]==sha(HERE/"post_writer68.py")
+        assert routes["proof"]==load("alltest44")["proof"]["pv"]
+        current=load("post67")["cases"][-1]
+        assert (current["layer"],current["context"])==(47,32768)
+        hashes=routes["digests"]
+        assert hashes["pv"]==hashes["pv_reuse"]==current["production"]["r44"]
+        assert hashes["pv_legacy"]==hashes["pv_legacy_reuse"]==current["post"]["r44"]
     if ready("counters63"):
         same(pm_comparison(DATA),load("counters63"),"MPC FP8 schedules")
     if ready("moments60"):
@@ -339,6 +354,8 @@ def verify(available=False,resample=False):
             op={"query62":"op56.json","rep64":"op64r.json"}.get(key,"op57.json")
             result=retrieval_score([DATA/f for f in obj["proof"]["logs"]],DATA/op,DATA/"ir44.json")
             same(as_json(result),obj,key)
+    if ready("domains72"):
+        same(as_json(domain_scores(DATA)),load("domains72"),"domain summary")
     if missing:
         print("Incomplete study, skipped",*missing)
     else:

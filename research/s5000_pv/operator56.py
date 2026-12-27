@@ -22,16 +22,28 @@ def compare(path,reps=20000,seed=44):
     # Replays are paired round by round, not pooled across prompts.
     rng=np.random.default_rng(seed)
     draws=rng.integers(len(raw),size=(reps,len(raw)))
+    revised="post_encoder" in data
+    if revised:
+        assert len(raw)==108 and len(groups)==9
+        # Adjacent rounds rotate forward then back over the same nine paths.
+        pairs=rng.integers(len(raw)//2,size=(reps,len(raw)//2))
+        draws=(pairs[...,None]*2+np.arange(2)).reshape(reps,len(raw))
     boot=np.median(raw[draws],axis=1)
     def active(key):
         ix=names.index(key)
         return {name:dict(speed=stat(med[j]/med[ix],boot[:,j]/boot[:,ix]),
                           wins=int((raw[:,ix]<raw[:,j]).sum()))
                 for j,name in enumerate(names) if not name.startswith("pv")}
-    return dict(card=data["gpu"],n=len(raw),reps=reps,seed=seed,
+    result=dict(card=data["gpu"],n=len(raw),reps=reps,seed=seed,
                 routes_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
                 ms={name:stat(med[j],boot[:,j]) for j,name in enumerate(names)},
                 recalibrate=active("pv"),reuse=active("pv_reuse"))
+    if revised:
+        for key,alt in (("pv","pv_legacy"),("pv_reuse","pv_legacy_reuse")):
+            j,k=names.index(key),names.index(alt)
+            result[key+"_refinement_ms"]=stat(med[j]-med[k],boot[:,j]-boot[:,k])
+        result["pair_unit"]="forward_reverse"
+    return result
 
 
 if __name__=="__main__":

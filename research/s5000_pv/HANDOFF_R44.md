@@ -55,7 +55,7 @@ printf '%s\n' "$PV_RUN" "$PV_SCRATCH" "$GPU"
 run_pv_study() { bash "$p/replay44.sh" "$@"; }
 ~~~
 
-私有目录内存放编译结果和单测证据，日志和大张量在 `$FLAGOS_S5000_ROOT/reports/$PV_RUN-*`。不要将原始激活或任务包放进 Git。重连时恢复同一组变量，避免重复执行成功的写入步骤。空闲检查要求该卡利用率和显存占用均为 0，刚结束任务的卡可能要等一轮采样。退出码 75 时先查看设备状态。若被占用，换卡需重做这组对照。每一步都使用独立临时容器和只读代码挂载。
+私有目录内存放编译结果和单测证据，日志和大张量在 `$FLAGOS_S5000_ROOT/reports/$PV_RUN-*`。不要将原始激活或任务包放进 Git。重连时恢复同一组变量，避免重复执行成功的写入步骤。空闲检查要求该卡利用率和显存占用均为 0。只有显存为 0 且利用率可能滞后时才会短暂复查，发现非零显存即退出。退出码 75 时先查看设备状态。若被占用，换卡需重做这组对照。每一步都使用独立临时容器和只读代码挂载。
 
 ## 三、冷启动至完整单测
 
@@ -84,10 +84,10 @@ run_pv_study smoke
 
 1. 从原生包在空目录生成历史主核、显式同步对照核、尾核和写页器。旧对照先用原服务器的 `reports/official-v028-prefill-fixtures-1796414322` 完成准确性校验。封装时校验编译产物和 Python 实现。**不要复制其他人的 attention.json 充当本次放行记录。**
 2. `capture*` 在单独的非计时请求中采集投影，写盘时使用冻结上游。三个目录覆盖第 0、23、26、47 层，压力样本和问答的第 4、14、45、47 层。每个目录 4 个长度。三份 writer 对照共 48 组，每一组都要求实际 INT8 码和 FP32 尺度与冻结写页器逐位相同。
-3. `op` 以真实输入比对候选、浮点 PV、R30 和原冻结路径，分别列投影后和 Norm/RoPE 后两个入口。`reference` 在 CPU 用相同的码、尺度、舍入和保护策略独立检查 BF16 全量输出。`routes` 的官方 FP16 对照包括直接分页和收页后连续 MATE。优先报告同一张表内较快且边界对齐的对照，两边均包含当前 8K 写页及最终 Attention 输出。
+3. `op` 以真实输入比对候选、浮点 PV、R30 和原冻结路径，分别列投影后和 Norm/RoPE 后两个入口。`reference` 在 CPU 用相同的码、尺度、舍入和保护策略独立检查 BF16 全量输出。`routes` 的官方 FP16 对照包括直接分页和收页后连续 MATE。优先报告同一张表内较快且边界对齐的对照，两边均包含当前 8K 写页及最终 Attention 输出。当前 `routes` 主臂使用带补偿的独立写页，同轮也保留 `pv_legacy` 作控制，108 轮交替，见 `routes-summary.json`。若专门复核第 75 节的旧数据，使用 `routes-legacy`。`op` 记录中的两种边界也要分开，`from_projection` 才是验证整模融合写页器的计时。
 4. `smoke` 每臂 6 条，轮转全部六种次序。它重复相同提示，只证明实际派发与可运行性。`verified-smoke.json` 里的 `identity` 和 `op.json`、`ir.json` 要一致。生产派发还受 [launch.py](launch.py)、[serving.py](serving.py)、[natural.py](natural.py)、[proof_chain.py](proof_chain.py) 共同约束。
 
-分层对拍还可执行下列命令。快速版 28 个层块，全层版另采一整条 32K 输入，建议留足 60 GiB 私有磁盘空间。全部 192 个层块都独立逐头计算相同量化合同的 PyTorch 结果。每个层块 33,554,432 个输出值。此路径不含模型下游任务评分。
+分层对拍还可执行下列命令。快速版 28 个层块，全层版另采一整条 32K 输入，该步骤建议至少预留 60 GiB 私有磁盘空间。另跑逐层 R51、写页差异审计、导出激活时还需额外空间。全部 192 个层块都独立逐头计算相同量化合同的 PyTorch 结果。每个层块 33,554,432 个输出值。此路径不含模型下游任务评分。
 
 ~~~bash
 run_pv_study suite
@@ -175,6 +175,7 @@ run_pv_study summarize-budget
 * 完成 `capture-all` 后，使用同一套投影输入依次运行 `run_pv_study boundary-all`、`run_pv_study rounding`、`run_pv_study routes-all`，待上一容器释放设备后再运行下一条。第一步复原 Norm 和 RoPE 后的 BF16 输入，独立记录旧写页器与整模融合写页的差异。第二步在 CPU 用 FP32 除法和最近偶数舍入核对所有码值、尺度。第三步对 48 层各 4 个上下文长度从 QKV 就绪开始计时，使用本分支的补偿除法。独立对照的 48 个层块来自同一提示，不能当作 48 道独立题。
 * 运行 `run_pv_study routes-all-check` 前，确保 `suite-all`、`suite-budget` 的 CPU 对拍均完成。它把定时输出逐个链接到上述整模写页和两份 PyTorch 参考，再计算配对区间。若使用自采集的投影，上述所有命令必须指向同一套文件。不要用另一条提示的摘要核验。
 * 若复查舍入差异，分别运行 `run_pv_study division` 和 `run_pv_study division-image`。前者在 W8A8 环境中另编译一个只做浮点除法的 MUSA 核。后者只在新容器进程里移除覆盖包路径，使用原镜像。复查旧入口时先运行 `run_pv_study routes-all-old` 和 `run_pv_study boundary-cpu`，再运行 `run_pv_study routes-all-old-check`。也可以在有足够空闲 CPU 时依次提交 `boundary-stripe 0` 至 `boundary-stripe 3`，最后 `boundary-merge` 代替单次 `boundary-cpu`。不要把未经补偿的独立写页当作整模写页。
+* `run_pv_study start-extra` 使用与 `extra-pv` 相同的 832 条输入。原三层保护版 R30 与 R44 同一个进程中按 AB、BA 交替，自然生成完整的 128 个 token。先做同卡 `op`。计时关闭 profiler 和分步采集。结果按提示配对，复查对起点版本的 Decode、Prefill 和全请求时差。
 * `run_pv_study steps` 单独诊断冻结与 R44 的 64 对 Decode 图内和图间时长。需要宿主机 mthreads-gmi 支持采样。该模式额外记录设备事件和时钟，不支持正式计时。
 * 若要进一步区分本轮起点和 FP8 格式自身对 Decode 的影响，运行 `run_pv_study steps-baseline` 和 `run_pv_study steps-double`。各取主批前 96 题，六种次序轮转，各 127 次 Decode 图重放。前者需要同卡的 `op` 放行，后者需要 `op-double`。两项都插入了设备事件，结果只用于解释 Prefill 切入 Decode 时的短时波动。
 * `run_pv_study joint-first` 后接 `run_pv_study joint-rest`，在阶段 384 条的每个激活层同时执行冻结、匹配浮点、R44 和 R51，并将冻结输出送入后续层。先使用 `budget-capture` 和 `budget-cpu` 生成本地的标定验证。若出现单层块超限，会将至多六组量化后 QKV 保存在该次任务的独立目录，勿提交张量。

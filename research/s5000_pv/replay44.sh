@@ -28,7 +28,21 @@ guard_samples=${PV_GUARD_FIXTURES:-$report-capture-guard/projected}
 qa_samples=${PV_QA_FIXTURES:-$report-capture-qa/projected}
 board() {
     [[ "${GPU:-}" =~ ^[0-7]$ ]] || { echo 'Choose an idle S5000 first' >&2; exit 2; }
-    mthreads-gmi -i "$GPU" -cf | grep -E "^$GPU[[:space:]]+MTT S5000.*[|]0%[[:space:]]+0MiB" || exit 75
+    # Immediately after a container exits, utilization may be from the
+    # previous sampling interval. Never wait on a device with memory in use.
+    local line trial
+    for trial in {0..8}; do
+        line=$(mthreads-gmi -i "$GPU" -cf | grep -E "^$GPU[[:space:]]+MTT S5000") || exit 75
+        if grep -Eq '[|]0%[[:space:]]+0MiB' <<<"$line"; then
+            echo "$line"
+            return 0
+        fi
+        if ! grep -Eq '[|][0-9]+%[[:space:]]+0MiB' <<<"$line" || [[ $trial == 8 ]]; then
+            echo "Refusing to use a busy or unknown device. $line" >&2
+            exit 75
+        fi
+        sleep 2
+    done
 }
 single() {
     board
@@ -147,7 +161,14 @@ case "${1:-help}" in
     op) measure op "$old" ;;
     op-double) measure op-double "$double" --same-writer ;;
     op-trace) h="$double"; measure op-trace "$old" ;;
-    routes) single vendor_routes.py "/work/kernels/$h" /work/routes.json --reuse --repeats 85 ;;
+    routes|routes-legacy)
+        if [[ "$1" == routes-legacy ]]; then
+            single vendor_routes.py "/work/kernels/$h" /work/routes-legacy.json --reuse --repeats 85
+        else
+            single vendor_routes.py "/work/kernels/$h" /work/routes.json --reuse --audit-writer --repeats 108
+            python3 -B "$p/operator56.py" "$w/routes.json" "$w/routes-summary.json"
+        fi
+        ;;
     routes-all|routes-all-old|rounding|division|division-image)
         export PV_FIXTURES=${PV_ALL_FIXTURES:-$report-capture-all/projected}
         case "$1" in
@@ -320,6 +341,16 @@ case "${1:-help}" in
             python3 -B "$p/transition65.py" "$w/$1.jsonl.gz" "$w/$1-previous.jsonl.gz" \
                 "$w/$1-matched.jsonl.gz" "$w/$prefix-$1-monitor" "$w/$1.json"
         fi
+        ;;
+    start-extra)
+        new
+        test -r "$w/op.json"
+        export S5000_PREVIOUS_FROM="$b/$old" S5000_PREVIOUS_GUARD="$b/$oldg"
+        launch "$1" w8a8 --warmup 6 --count 832 --crossover pair --extended44 "${common[@]}"
+        pack "$1"; pack "$1" previous "$1-previous"
+        verify op "$1" "$w/$1.jsonl.gz" "$w/$1-previous.jsonl.gz"
+        python3 -B "$p/stage35.py" "$w/$1-summary.json" "previous=$w/$1-previous.jsonl.gz" \
+            "candidate=$w/$1.jsonl.gz" --section extended44
         ;;
     budget-extra|budget-lookup)
         new
