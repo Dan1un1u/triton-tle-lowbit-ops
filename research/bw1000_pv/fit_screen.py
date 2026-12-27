@@ -15,9 +15,11 @@ import pv_stage as stage
 
 
 class Alignment(Delta):
-    def __init__(self,end,grouped=False):
+    def __init__(self,end,grouped=False,balanced=False):
         super().__init__()
         self.grouped=grouped
+        self.balanced=balanced
+        self.factored={}
         self.end=end
         self.replacements=None
         self.bound={}
@@ -43,6 +45,36 @@ class Alignment(Delta):
             self.names.append(name)
         def encode(x):
             return x.round().clamp_(-127,127)
+        if self.balanced:
+            zero = torch.zeros_like(h[:,:1])
+            # For a query tile beginning at q, the exclusive end of the
+            # integer interior is q-128. A 256-token multiplier for the last
+            # half-block reads at most through q-1. Wider groups are only
+            # legal inside the already visible calibration interval.
+            for history in (256,512,1024,2048):
+                parts = []
+                for segment,size in ((offset[:,:self.end],history),(offset[:,self.end:],256)):
+                    v = segment.view(4,-1,size,128)
+                    vis = v.clone()
+                    if not parts:
+                        vis[:,0,:256] = 0
+                    a = vis.abs().amax(2,keepdim=True).clamp_min(1.e-5) / 127
+                    parts.append((encode(v/a)*a).reshape_as(segment))
+                register(f"window{history}",torch.cat(parts,dim=1),zero)
+            # Factor the V step into a channel diagonal fitted on history
+            # and a token factor available before forming the P peak.
+            # Exponents blend pre-existing max fit and root-mean-square.
+            rms = avg(h.square()).sqrt().clamp_min(1.e-4)
+            for power in (0,.5,1.):
+                diag = rms.pow(power)
+                x = offset/diag
+                r = x.abs().amax(-1,keepdim=True).clamp_min(1.e-5)/127.
+                for width in (1,16,32):
+                    a = r.view(4,-1,width,1).amax(2,keepdim=True).expand(-1,-1,width,-1).reshape_as(r)
+                    tag = f"factor{int(2*power)}x{width}"
+                    self.factored[tag]=(encode(x/a)*diag,a.transpose(1,2))
+                    self.names.append(tag)
+            return
         if self.grouped:
             # V scales read only fully visible 128-key groups. Each of the
             # 128 columns uses the old step times one new block multiplier.
@@ -128,6 +160,18 @@ class Alignment(Delta):
                 live[head,:,cut-left:cut-left+128 if isolated else right-left]=False
         dq.masked_fill_(~live,0)
         area=p.masked_fill(~live,0).sum(-1,keepdim=True)
+        if self.factored:
+            assert (right+255)//256*256 <= right+128
+            base=torch.bmm(dq,quant[:,left:right])
+            for name,(v,scale) in self.factored.items():
+                # Do not modify the exponent, FP32 denominator or mask.
+                w=(p*scale[:,:,left:right]).view_as(inner)
+                s=w.amax(-1,keepdim=True).clamp_min_(1.e-30)/127.
+                restored=((w/s).round_()*s).reshape_as(p).masked_fill_(~live,0)
+                changed=torch.bmm(restored,v[:,left:right])
+                delta=(changed-base)/mass*step[:,None]
+                self.parts.setdefault(name,[]).append(
+                    delta.view(4,128,8,128).transpose(0,1).reshape(128,32,128))
         for name,(change,bias) in self.replacements.items():
             delta=(torch.bmm(dq,change[:,left:right])+area*bias)/mass*step[:,None]
             self.parts.setdefault(name,[]).append(
@@ -135,10 +179,10 @@ class Alignment(Delta):
 
 
 @torch.no_grad()
-def assess(keys,layer,grouped=False):
+def assess(keys,layer,grouped=False,balanced=False):
     v=1153
     lead=stage.FRONT[v] if keys==8192 else 0
-    delta=Alignment(lead or keys-8192,grouped)
+    delta=Alignment(lead or keys-8192,grouped,balanced)
     raw=request(layer,keys,torch.bfloat16)
     _,_,_,mixed,new,_=reference(
         raw,128,256,stage.edge_width(v),stage.k_correction(v),stage.exp_mode(v),
@@ -155,14 +199,18 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--layers",type=int,nargs="+",default=[0,1,45,47,12,24,36])
     parser.add_argument("--grouped",action="store_true")
+    parser.add_argument("--balanced",action="store_true")
     args=parser.parse_args()
+    assert not (args.balanced and args.grouped)
     torch.set_num_threads(4)
     assert Path("/cases/inputs.json").exists() and Path("/first/inputs.json").exists()
     data=dict(complete=False,diagnostic=True,grouped=args.grouped,protection="fixed to 1153",tests=[])
+    if args.balanced:
+        data["balanced"]=True
     path=Path("fit.json")
     for layer in args.layers:
         for keys in (8192,16384,24576,32768):
-            data["tests"].append(assess(keys,layer,args.grouped))
+            data["tests"].append(assess(keys,layer,args.grouped,args.balanced))
             path.write_text(json.dumps(data,allow_nan=False)+"\n")
     data["complete"]=True
     path.write_text(json.dumps(data,allow_nan=False)+"\n")
