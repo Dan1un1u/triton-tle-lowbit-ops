@@ -744,7 +744,9 @@ def _local_v(VWords, VS, Table, Lengths, Meta, Codes, Ratios,
         iv = (vq + 12582912.).to(tl.int32, bitcast=True)
         out = out | ((iv & 255) << (8 * b))
     # Pairs of columns are loaded as float2 in MMAC output lane order.
-    step_index = (head * N + pair * 128) + slab * 16 + j % 4 * 4 + j // 4
+    # Only selected heads own a multiplier range. Do not return padding
+    # backed by uninitialized bytes from a captured allocator.
+    step_index = (slot * N + pair * 128) + slab * 16 + j % 4 * 4 + j // 4
     tl.store(Ratios + step_index, spacing)
     pos = (head * N + pair * 128) * 32 + i // 8 * 1024 + slab // 2 * 256
     pos += (i % 4) * 64 + (slab % 2) * 2 + i % 8 // 4
@@ -799,7 +801,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     wide = p_levels(variant) == 255
     local_v = variant in (1181, 1182, 1183, 1184, 1185) or variant in LOCAL_KV
     heads = LOCAL_KV.get(variant,(0,1,2,3))
-    vo = torch.empty((4, n, 132), device=device, dtype=torch.int8) if wide or local_v else torch.empty_like(ko)
+    vo = torch.empty((4, n, 128+len(heads)), device=device, dtype=torch.int8) if wide or local_v else torch.empty_like(ko)
     mirror = variant in (1187,1189,1191,1193,1194,1195,1196,1198,1200)
     if mirror:
         vo = torch.empty((4,n,256), device=device, dtype=torch.int8)

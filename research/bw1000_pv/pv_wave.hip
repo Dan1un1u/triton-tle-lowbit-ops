@@ -1341,7 +1341,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     const Word* v=fp_inner?a.edge+head*(n+Lead)*32:a.v+head*n*16;
     const int* seed=nullptr;
     if constexpr(Pickup&(1<<30))
-        seed=reinterpret_cast<const int*>(a.v+4*n*16)+head*n;
+        seed=reinterpret_cast<const int*>(a.v+4*n*16)+blockIdx.y*n;
     if constexpr(Path&(1<<22)) seed=reinterpret_cast<const int*>(a.v+4*n*16)+head*n;
     int stop=history+(first/(8*128)+1)*128-a.tail;
     // On a shift of the V distribution, reuse the FP16 V view which is
