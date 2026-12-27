@@ -97,10 +97,15 @@ def run(cases,lib,report,opts):
 def compare_order(cases,lib,report,opts):
     """Counterbalance two physical page mappings without changing their bytes."""
     from page_replay import delta
-    kinds={"plain":23,"stride":38,"quadratic":39,"transpose":40}
+    kinds=({"plain":23,"flip1":41,"flip2":42,"flip8":43,"flip_xor":44} if opts.flip
+           else {"plain":23,"stride":38,"quadratic":39,"transpose":40})
     transforms=(lambda b:b,lambda b:b*73,lambda b:b+2*b*b,lambda b:(b%16)*16+b//16)
     for transform in transforms:
         assert {transform(b)%256 for b in range(256)}==set(range(256))
+    if opts.flip:
+        for i in range(257):
+            for b in (i&1,(i>>1)&1,(i>>3)&1,(i^(i>>3))&1):
+                assert {2*i+b,2*i+(1-b)}=={2*i,2*i+1}
     assert all(x[0][-1]==32896 for x in cases)
     rows=[c[0] for c in cases]
     def relink(d,step=0):

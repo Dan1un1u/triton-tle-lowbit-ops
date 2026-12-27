@@ -394,9 +394,16 @@ __global__ __launch_bounds__(Mode==29 ? 256 : (Mode==28 ? 128 : 64)) void page_p
     const int kv=adjacent ? linear%4 : Mode==30 ? int(blockIdx.y)^(split&3) : int(blockIdx.y);
     const int h=threadIdx.x%16, g=threadIdx.x%64/16;
     constexpr int plan=Mode>=31 && Mode<=37 ? Mode : Mode==21 ? 14 : Mode==22 ? 20 : 5;
-    auto left=visit<plan>(a,kv,split,0);
+    // D229. Stagger the first page inside each independent pair, leaving
+    // the pair, cache, table and reduction slot untouched. At a 64 KiB
+    // physical stride lockstep first-page reads otherwise share bit 16.
+    // Both terms of a pair are rounded before addition (-ffp-contract=off).
+    constexpr int flip_bit=Mode==41 ? 0 : Mode==42 ? 1 : Mode==43 ? 3 : 0;
+    const int first=Mode==44 ? ((split^(split>>3))&1) :
+                    Mode>=41 && Mode<=43 ? ((split>>flip_bit)&1) : 0;
+    auto left=visit<plan>(a,kv,split,first);
     if constexpr(Mode==24) __builtin_amdgcn_sched_barrier(0);
-    auto right=visit<plan>(a,kv,split,1);
+    auto right=visit<plan>(a,kv,split,first^1);
     constexpr bool late=Mode==34 || Mode==36 || Mode==37;
     if constexpr(!late) if(h>=8) return;
     const int packet=kv*a.splits+split;
@@ -454,6 +461,7 @@ extern "C" int run_pair(
         SERIAL(21) SERIAL(22) SERIAL(23) SERIAL(24) SERIAL(25) SERIAL(26) SERIAL(30)
         SERIAL(31) SERIAL(32) SERIAL(33) SERIAL(34) SERIAL(35) SERIAL(36) SERIAL(37)
         SERIAL(38) SERIAL(39) SERIAL(40)
+        SERIAL(41) SERIAL(42) SERIAL(43) SERIAL(44)
 #undef SERIAL
         case 27: page_pair_serial<27><<<splits*4,64,0,stream>>>(a); break;
         case 28: page_pair_serial<28><<<splits*2,128,0,stream>>>(a); break;
