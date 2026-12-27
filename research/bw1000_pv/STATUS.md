@@ -4,11 +4,13 @@
 
 ## 当前结论
 
-**384 题已完成的整组对照是 N137 的 1.88853×。** 官方 AITER BF16 6.153094 s、原生 W8A8 5.724808 s、原自研浮点 PV 4.077234 s、1119 为 3.455287 s、N120 为 3.285233 s、N137 为 3.258147 s。N137 Prefill 2.245440 s、Decode 1.008498 s。比 1119 省 197.14 ms，比 N120 省 27.09 ms。原生 W8A8 与 N137 答对 196 与 206 题，配对差值 +2.60 个百分点，95% 区间 [0.00,5.21]。详见 [统计](next_evidence/n137e/summary.json)。
+**目前已完整归档的 384 题对照为 N137 的 1.88853×。** 官方 AITER BF16 6.153094 s、原生 W8A8 5.724808 s、原自研浮点 PV 4.077234 s、1119 为 3.455287 s、N120 为 3.285233 s、N137 为 3.258147 s。[逐组统计](next_evidence/n137e/summary.json)记录各任务得分和配对区间。
 
-S186 以 `next_run.py --arm panel --gate pack4_kn --policy carry --page serial` 复跑。原 384 题自身均值为 2.139406 / 1.030301 / 3.173834 s，答对 200 题，三个任务为 93、58、49，127 次重放 × 384，正在同卡跑对照。不能用历史 BF16 除以该值。[S187 整模交叉](next_evidence/s187cross/panel_cross.json)中改 Gate 后再换 Attention 分别省 52.91 和 37.79 ms Prefill。更新的 `--policy issue` 只在 146 个位置换 1246，延迟 K 和 P 的生存期。[A196 尾块](next_evidence/a196/both.json)在 10.966 ms 完成，厂商 FP16 为 26.999 ms，2.462×。S198 负责同图交叉，S201 单测 Decode 联合路由，S204 包含同图浮点与整数对照。
+S186 采用 `next_run.py --arm panel --gate pack4_kn --policy carry --page serial`。原 384 题、同卡自然生成。1119 为 2.307124 / 1.160441 / 3.471753 s，S186 为 2.139406 / 1.030301 / 3.173834 s。整请求净省 297.92 ms，配对 95% 区间 [291.49,308.95] ms。答对 204 与 200 题，变化 −1.04 个百分点，区间 [−3.39,1.30]。等待同期 BF16、原生 W8A8 和原自研浮点 PV，三者决定阶段速度与精度比较。独立 384 题仍封存。
 
-[S187 实际轨迹](next_evidence/s187live/checked.json)的同合同最差层块 0.08783%，最差头的 PV 单项 0.85686%。物理缓存对照下的联合最差头 1.00488%，与 S177 同在第 42 层首块第 20 头。下一步分解分数与 PV 的误差方向，测试最小保护范围。独立 384 题仍封存，选型后才评估。当前离线校验 `python -B research/bw1000_pv/next_check.py`。
+[S187 整模交叉](next_evidence/s187cross/panel_cross.json)中先换 Gate 再换 Attention 分别省 52.91 和 37.79 ms Prefill。[S190](next_evidence/s190pv/panel_cross.json) 在相同 146 个位置、相同短指数、相同分母与双面板循环下改 PV 格式，整模 Prefill 省 302.05 ms。单面板另省 70.37 ms。保持独立归因，不能把不同对照的增益累加。
+
+[S187 真实轨迹](next_evidence/s187live/checked.json)的同合同最差层块 0.08783%，最差头的 PV 单项 0.85686%。联合最差头为第 42 层首块第 20 头，1.00488%。B202 分解后，分数项和 PV 项几乎正交。计划以 `--policy guarded` 在第 0、42 层加强保护，检查 12 条开发轨迹。候选 `--policy issue` 保留 146 个位置的范围，依靠 1246 缩短 P 和 K 活跃区间。S201 单独检查 Decode 专家选择与 Gate 的融合，P212 检查 8K 投影后的头分组。复核所有已归档证据可运行 `python -B research/bw1000_pv/next_check.py`。
 
 ## 判定顺序
 
