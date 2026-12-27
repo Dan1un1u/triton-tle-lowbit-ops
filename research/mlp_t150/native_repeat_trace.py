@@ -62,6 +62,9 @@ def begin():
     pre.clear()
     post.clear()
     active = calls > 2
+    entry.clear()
+    if active:
+        install_entry()
 
 
 def record():
@@ -85,6 +88,7 @@ def finish(rank):
     b = torch.stack(post).cpu().numpy()
     post.clear()
     pre.clear()
+    taps = entry_compare()
     if calls % 2:
         prev = (a, b)
         return
@@ -101,6 +105,7 @@ def finish(rank):
 
     info = dict(
         sample_pair=(calls - 4) // 2,
+        entry=taps,
         rank=rank,
         prefill_first=prior(()),
         prefill_first_logical=prior(
@@ -147,3 +152,93 @@ def tokens(ids, j):
         values.append(d)
         path.write_text(json.dumps(values))
         last = None
+
+
+# Additional Prefill-only diagnostic. Keep the unmodified class callable and
+# its vLLM arguments. Do not write to the installed vLLM or intercept graph nodes.
+entry = {}
+anchor = None
+registered = False
+
+
+def install_entry():
+    global registered
+    if registered:
+        return
+    from vllm.model_executor.models.qwen3_moe import Qwen3MoeAttention as A
+
+    old = A.forward
+
+    def wrapper(self, *args, **kwargs):
+        if not active or entry:
+            return old(self, *args, **kwargs)
+
+        # A 32K input splits into four equal 8192 steps. Inspect layer zero,
+        # first chunk before any other attention or expert call.
+        def put(label, data):
+            entry[label] = data.detach().contiguous().clone()
+
+        def before(layer, xs):
+            put("normalized_input", xs[0])
+
+        def before_rope(layer, xs):
+            put("positions", xs[0])
+            put("rope_in_q", xs[1])
+            put("rope_in_k", xs[2])
+
+        def after(label):
+            def f(layer, xs, ys):
+                if label == "qkv":
+                    put("qkv", ys[0] if isinstance(ys, tuple) else ys)
+                elif label == "rotary":
+                    put("rotated_q", ys[0])
+                    put("rotated_k", ys[1])
+                else:
+                    put(label, ys)
+
+            return f
+
+        listeners = [
+            self.qkv_proj.register_forward_pre_hook(before),
+            self.qkv_proj.register_forward_hook(after("qkv")),
+            self.q_norm.register_forward_hook(after("q_norm")),
+            self.k_norm.register_forward_hook(after("k_norm")),
+            self.rotary_emb.register_forward_pre_hook(before_rope),
+            self.rotary_emb.register_forward_hook(after("rotary")),
+        ]
+        try:
+            return old(self, *args, **kwargs)
+        finally:
+            for tap in listeners:
+                tap.remove()
+
+    A.forward = wrapper
+    registered = True
+
+
+def entry_compare():
+    global anchor
+    if not entry:
+        return {}
+    assert entry["qkv"].shape == (8192, 2560)
+    if calls % 2:
+        anchor = dict(entry)
+        return {}
+    checks = {}
+    assert entry.keys() == anchor.keys()
+    for k, t in entry.items():
+        p = anchor[k]
+        unequal = p.view(torch.uint8) != t.view(torch.uint8)
+        check = {
+            "shape": list(p.shape),
+            "dtype": str(p.dtype),
+            "different_bytes": int(unequal.sum()),
+        }
+        if check["different_bytes"]:
+            check["tokens"] = int(unequal.reshape(8192, -1).any(1).sum())
+            if p.dtype == torch.bfloat16:
+                a, b = p.float(), t.float()
+                check["relative_l2"] = float((a - b).norm() / a.norm().clamp_min(1e-30))
+        checks[k] = check
+    anchor = None
+    return checks

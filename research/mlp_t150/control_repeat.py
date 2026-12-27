@@ -17,7 +17,14 @@ def main():
     p.add_argument("--assets", type=Path)
     p.add_argument("--arms", default="native,bf16,block")
     p.add_argument("--locate", action="store_true", help="diagnostic only, native W8A8")
+    p.add_argument(
+        "--separate",
+        action="store_true",
+        help="diagnostic only, force out-of-place Prefill RoPE",
+    )
     args = p.parse_args()
+    if args.separate:
+        assert not args.locate and set(args.arms.split(",")) <= {"native", "bf16"}
     if args.locate:
         assert args.arms == "native"
     args.only = "model"
@@ -39,6 +46,10 @@ def main():
             from instrument_control import instrument
 
             result["instrumented"] = instrument(tree)
+        if args.separate:
+            from instrument_control import separate
+
+            result.setdefault("separate", {})[name] = separate(tree)
         path = tree / "qwen3_int8/stage_inputs.json"
         rows = json.loads(path.read_bytes())
         group = [
@@ -65,6 +76,12 @@ def main():
         )
         assert hf.choose(board) == devices
         recs = hf.model(tree, opts, args, job, name, meta, [])
+        if args.separate:
+            from instrument_control import check_separate
+
+            result.setdefault("counts", {})[name] = check_separate(
+                work.parent / job.name, len(recs)
+            )
         if args.locate:
             rdir = work.parent / job.name
             info = {

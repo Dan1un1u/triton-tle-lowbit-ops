@@ -1,0 +1,982 @@
+{
+  "devices": "14,15",
+  "shard": 0,
+  "arms": {},
+  "instrumented": {
+    "native_repeat_trace.py": "60965279d54deedbb83bdcdac08fa6080a911afcf3b65a12037daa56bcc84f65",
+    "bench_vllm_graph_32k.py": "f13fda7400c6639bd011cf1503507ae9486fff2920e84cf80f9ed2274512a769",
+    "vllm_t150_attention.py": "1ddbc67d0abb3af16a5f97f48a4c4238ce3bf85ca769a23b9f4e3ac0efa15a94",
+    "vllm_t150_ixformer.py": "318d7dda1014caf40924fabb5dea37afe65fad7a57e4c19937cafb6da93b41f8"
+  },
+  "first_token_change": [
+    null,
+    5,
+    58,
+    null
+  ],
+  "marks": {
+    "0": [
+      {
+        "sample_pair": 0,
+        "entry": {
+          "normalized_input": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "qkv": {
+            "shape": [
+              8192,
+              2560
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "q_norm": {
+            "shape": [
+              8192,
+              16,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "k_norm": {
+            "shape": [
+              8192,
+              2,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "positions": {
+            "shape": [
+              8192
+            ],
+            "dtype": "torch.int64",
+            "different_bytes": 0
+          },
+          "rope_in_q": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "rope_in_k": {
+            "shape": [
+              8192,
+              256
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "rotated_q": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 42021,
+            "tokens": 494,
+            "relative_l2": 0.029269423335790634
+          },
+          "rotated_k": {
+            "shape": [
+              8192,
+              256
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 1778,
+            "tokens": 28,
+            "relative_l2": 0.0072119939140975475
+          }
+        },
+        "rank": 0,
+        "prefill_first": [
+          0,
+          0,
+          "query"
+        ],
+        "prefill_first_logical": [
+          0,
+          0,
+          "query"
+        ],
+        "changed_segments": {
+          "query": 192,
+          "key": 192,
+          "value": 188,
+          "attention": 192,
+          "moe_input": 192,
+          "ids": 192,
+          "weights": 192,
+          "sort": 192,
+          "expand": 192,
+          "xscale": 192,
+          "gate": 192,
+          "activation": 192,
+          "hscale": 192,
+          "down": 192,
+          "merged": 192
+        },
+        "decode_first": [
+          0,
+          0,
+          "attention",
+          511,
+          4096
+        ],
+        "decode_marked_bytes": 3939840,
+        "decode_steps": 127
+      },
+      {
+        "sample_pair": 1,
+        "entry": {
+          "normalized_input": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "qkv": {
+            "shape": [
+              8192,
+              2560
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "q_norm": {
+            "shape": [
+              8192,
+              16,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "k_norm": {
+            "shape": [
+              8192,
+              2,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "positions": {
+            "shape": [
+              8192
+            ],
+            "dtype": "torch.int64",
+            "different_bytes": 0
+          },
+          "rope_in_q": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "rope_in_k": {
+            "shape": [
+              8192,
+              256
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "rotated_q": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 44837,
+            "tokens": 516,
+            "relative_l2": 0.02955612540245056
+          },
+          "rotated_k": {
+            "shape": [
+              8192,
+              256
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 1719,
+            "tokens": 29,
+            "relative_l2": 0.006769959814846516
+          }
+        },
+        "rank": 0,
+        "prefill_first": [
+          0,
+          0,
+          "query"
+        ],
+        "prefill_first_logical": [
+          0,
+          0,
+          "query"
+        ],
+        "changed_segments": {
+          "query": 192,
+          "key": 192,
+          "value": 188,
+          "attention": 192,
+          "moe_input": 192,
+          "ids": 192,
+          "weights": 192,
+          "sort": 192,
+          "expand": 192,
+          "xscale": 192,
+          "gate": 192,
+          "activation": 192,
+          "hscale": 192,
+          "down": 192,
+          "merged": 192
+        },
+        "decode_first": [
+          0,
+          0,
+          "attention",
+          487,
+          4096
+        ],
+        "decode_marked_bytes": 3939840,
+        "decode_steps": 127
+      },
+      {
+        "sample_pair": 2,
+        "entry": {
+          "normalized_input": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "qkv": {
+            "shape": [
+              8192,
+              2560
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "q_norm": {
+            "shape": [
+              8192,
+              16,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "k_norm": {
+            "shape": [
+              8192,
+              2,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "positions": {
+            "shape": [
+              8192
+            ],
+            "dtype": "torch.int64",
+            "different_bytes": 0
+          },
+          "rope_in_q": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "rope_in_k": {
+            "shape": [
+              8192,
+              256
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "rotated_q": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 42159,
+            "tokens": 475,
+            "relative_l2": 0.03014170564711094
+          },
+          "rotated_k": {
+            "shape": [
+              8192,
+              256
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 1419,
+            "tokens": 24,
+            "relative_l2": 0.006384528707712889
+          }
+        },
+        "rank": 0,
+        "prefill_first": [
+          0,
+          0,
+          "query"
+        ],
+        "prefill_first_logical": [
+          0,
+          0,
+          "query"
+        ],
+        "changed_segments": {
+          "query": 192,
+          "key": 192,
+          "value": 188,
+          "attention": 192,
+          "moe_input": 192,
+          "ids": 192,
+          "weights": 192,
+          "sort": 192,
+          "expand": 192,
+          "xscale": 192,
+          "gate": 192,
+          "activation": 192,
+          "hscale": 192,
+          "down": 192,
+          "merged": 192
+        },
+        "decode_first": [
+          0,
+          0,
+          "attention",
+          346,
+          4096
+        ],
+        "decode_marked_bytes": 3939840,
+        "decode_steps": 127
+      },
+      {
+        "sample_pair": 3,
+        "entry": {
+          "normalized_input": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "qkv": {
+            "shape": [
+              8192,
+              2560
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "q_norm": {
+            "shape": [
+              8192,
+              16,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "k_norm": {
+            "shape": [
+              8192,
+              2,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "positions": {
+            "shape": [
+              8192
+            ],
+            "dtype": "torch.int64",
+            "different_bytes": 0
+          },
+          "rope_in_q": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "rope_in_k": {
+            "shape": [
+              8192,
+              256
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "rotated_q": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 41754,
+            "tokens": 479,
+            "relative_l2": 0.029590332880616188
+          },
+          "rotated_k": {
+            "shape": [
+              8192,
+              256
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 2221,
+            "tokens": 36,
+            "relative_l2": 0.007927926257252693
+          }
+        },
+        "rank": 0,
+        "prefill_first": [
+          0,
+          0,
+          "query"
+        ],
+        "prefill_first_logical": [
+          0,
+          0,
+          "query"
+        ],
+        "changed_segments": {
+          "query": 192,
+          "key": 192,
+          "value": 188,
+          "attention": 192,
+          "moe_input": 192,
+          "ids": 192,
+          "weights": 192,
+          "sort": 192,
+          "expand": 192,
+          "xscale": 192,
+          "gate": 192,
+          "activation": 192,
+          "hscale": 192,
+          "down": 192,
+          "merged": 192
+        },
+        "decode_first": [
+          0,
+          0,
+          "attention",
+          414,
+          4096
+        ],
+        "decode_marked_bytes": 3939840,
+        "decode_steps": 127
+      }
+    ],
+    "1": [
+      {
+        "sample_pair": 0,
+        "entry": {
+          "normalized_input": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "qkv": {
+            "shape": [
+              8192,
+              2560
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "q_norm": {
+            "shape": [
+              8192,
+              16,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "k_norm": {
+            "shape": [
+              8192,
+              2,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "positions": {
+            "shape": [
+              8192
+            ],
+            "dtype": "torch.int64",
+            "different_bytes": 0
+          },
+          "rope_in_q": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "rope_in_k": {
+            "shape": [
+              8192,
+              256
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "rotated_q": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 42428,
+            "tokens": 503,
+            "relative_l2": 0.03631531074643135
+          },
+          "rotated_k": {
+            "shape": [
+              8192,
+              256
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 1277,
+            "tokens": 23,
+            "relative_l2": 0.006845392752438784
+          }
+        },
+        "rank": 1,
+        "prefill_first": [
+          0,
+          0,
+          "query"
+        ],
+        "prefill_first_logical": [
+          0,
+          0,
+          "query"
+        ],
+        "changed_segments": {
+          "query": 192,
+          "key": 192,
+          "value": 188,
+          "attention": 192,
+          "moe_input": 192,
+          "ids": 192,
+          "weights": 192,
+          "sort": 192,
+          "expand": 192,
+          "xscale": 192,
+          "gate": 192,
+          "activation": 192,
+          "hscale": 192,
+          "down": 192,
+          "merged": 192
+        },
+        "decode_first": [
+          0,
+          0,
+          "attention",
+          613,
+          4096
+        ],
+        "decode_marked_bytes": 3939840,
+        "decode_steps": 127
+      },
+      {
+        "sample_pair": 1,
+        "entry": {
+          "normalized_input": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "qkv": {
+            "shape": [
+              8192,
+              2560
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "q_norm": {
+            "shape": [
+              8192,
+              16,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "k_norm": {
+            "shape": [
+              8192,
+              2,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "positions": {
+            "shape": [
+              8192
+            ],
+            "dtype": "torch.int64",
+            "different_bytes": 0
+          },
+          "rope_in_q": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "rope_in_k": {
+            "shape": [
+              8192,
+              256
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "rotated_q": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 44818,
+            "tokens": 520,
+            "relative_l2": 0.03687212988734245
+          },
+          "rotated_k": {
+            "shape": [
+              8192,
+              256
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 1736,
+            "tokens": 30,
+            "relative_l2": 0.008827276527881622
+          }
+        },
+        "rank": 1,
+        "prefill_first": [
+          0,
+          0,
+          "query"
+        ],
+        "prefill_first_logical": [
+          0,
+          0,
+          "query"
+        ],
+        "changed_segments": {
+          "query": 192,
+          "key": 192,
+          "value": 188,
+          "attention": 192,
+          "moe_input": 192,
+          "ids": 192,
+          "weights": 192,
+          "sort": 192,
+          "expand": 192,
+          "xscale": 192,
+          "gate": 192,
+          "activation": 192,
+          "hscale": 192,
+          "down": 192,
+          "merged": 192
+        },
+        "decode_first": [
+          0,
+          0,
+          "attention",
+          673,
+          4096
+        ],
+        "decode_marked_bytes": 3939840,
+        "decode_steps": 127
+      },
+      {
+        "sample_pair": 2,
+        "entry": {
+          "normalized_input": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "qkv": {
+            "shape": [
+              8192,
+              2560
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "q_norm": {
+            "shape": [
+              8192,
+              16,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "k_norm": {
+            "shape": [
+              8192,
+              2,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "positions": {
+            "shape": [
+              8192
+            ],
+            "dtype": "torch.int64",
+            "different_bytes": 0
+          },
+          "rope_in_q": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "rope_in_k": {
+            "shape": [
+              8192,
+              256
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "rotated_q": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 42518,
+            "tokens": 500,
+            "relative_l2": 0.03555211424827576
+          },
+          "rotated_k": {
+            "shape": [
+              8192,
+              256
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 1758,
+            "tokens": 31,
+            "relative_l2": 0.008370081894099712
+          }
+        },
+        "rank": 1,
+        "prefill_first": [
+          0,
+          0,
+          "query"
+        ],
+        "prefill_first_logical": [
+          0,
+          0,
+          "query"
+        ],
+        "changed_segments": {
+          "query": 192,
+          "key": 192,
+          "value": 188,
+          "attention": 192,
+          "moe_input": 192,
+          "ids": 192,
+          "weights": 192,
+          "sort": 192,
+          "expand": 192,
+          "xscale": 192,
+          "gate": 192,
+          "activation": 192,
+          "hscale": 192,
+          "down": 192,
+          "merged": 192
+        },
+        "decode_first": [
+          0,
+          0,
+          "attention",
+          390,
+          4096
+        ],
+        "decode_marked_bytes": 3939840,
+        "decode_steps": 127
+      },
+      {
+        "sample_pair": 3,
+        "entry": {
+          "normalized_input": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "qkv": {
+            "shape": [
+              8192,
+              2560
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "q_norm": {
+            "shape": [
+              8192,
+              16,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "k_norm": {
+            "shape": [
+              8192,
+              2,
+              128
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "positions": {
+            "shape": [
+              8192
+            ],
+            "dtype": "torch.int64",
+            "different_bytes": 0
+          },
+          "rope_in_q": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "rope_in_k": {
+            "shape": [
+              8192,
+              256
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 0
+          },
+          "rotated_q": {
+            "shape": [
+              8192,
+              2048
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 38967,
+            "tokens": 471,
+            "relative_l2": 0.03368084877729416
+          },
+          "rotated_k": {
+            "shape": [
+              8192,
+              256
+            ],
+            "dtype": "torch.bfloat16",
+            "different_bytes": 1324,
+            "tokens": 19,
+            "relative_l2": 0.0067658438347280025
+          }
+        },
+        "rank": 1,
+        "prefill_first": [
+          0,
+          0,
+          "query"
+        ],
+        "prefill_first_logical": [
+          0,
+          0,
+          "query"
+        ],
+        "changed_segments": {
+          "query": 192,
+          "key": 192,
+          "value": 188,
+          "attention": 192,
+          "moe_input": 192,
+          "ids": 192,
+          "weights": 192,
+          "sort": 192,
+          "expand": 192,
+          "xscale": 192,
+          "gate": 192,
+          "activation": 192,
+          "hscale": 192,
+          "down": 192,
+          "merged": 192
+        },
+        "decode_first": [
+          0,
+          0,
+          "attention",
+          502,
+          4096
+        ],
+        "decode_marked_bytes": 3939840,
+        "decode_steps": 127
+      }
+    ]
+  },
+  "input_digests": [
+    "10634b532487041553cc78cda1711a0efe19c943fd87f3e26deb7d4513b09a8f",
+    "ed31da76c0f797be57c3ec9e763ca127a4613ecffed108cebe7e9cd44b7106b8",
+    "31bcc1a6680f403c37ca3b6624832ac061b7502afb3be52abef8e1ec5104bef0",
+    "1274b5b51790eb4a7f8683da88198d92075886c4a903210753a566ed3ed1e3fc"
+  ],
+  "replay_count": 1016
+}

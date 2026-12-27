@@ -107,3 +107,28 @@ def instrument(tree):
     for path in (bench, mod, att):
         compile(path.read_bytes(), str(path), "exec")
     return {p.name: digest(p) for p in (hook, bench, att, mod)}
+
+
+def separate(tree):
+    """Explicitly labeled second controls, never call on block or candidate."""
+    d = tree / "qwen3_int8"
+    src = Path(__file__).parent / "rotary_diagnostic.py"
+    shutil.copyfile(src, d / src.name)
+    bench = d / "bench_vllm_graph_32k.py"
+    for what, call in (("begin", "begin()"), ("finish", "finish(self.rank)")):
+        marker = f"    def flagos_{what}_graph_request(self):"
+        change(
+            bench,
+            marker,
+            marker + "\n        import rotary_diagnostic as _sep\n        _sep." + call,
+        )
+    compile(bench.read_bytes(), str(bench), "exec")
+    return {p.name: digest(p) for p in (src, bench)}
+
+
+def check_separate(rdir, n):
+    import json
+
+    c = [json.loads((rdir / f"separate-r{i}.json").read_bytes()) for i in range(2)]
+    assert all(v == [192] * (n + 2) for v in c)
+    return c
