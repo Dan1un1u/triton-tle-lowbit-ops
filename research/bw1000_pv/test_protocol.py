@@ -300,14 +300,29 @@ class Protocol(unittest.TestCase):
         with self.assertRaises(ValueError):
             n.design(a)
 
+    def test_shared_probe_accumulates_signed_bytes_for_only_the_common_grid(self):
+        import struct
+        from risk import SHARED_PROBE
+        self.assertLess(32768*127*127, 1<<30)
+        for v,(power,carry) in SHARED_PROBE.items():
+            self.assertEqual((power,not carry), SHARED_PROBE[v^1])
+            for sign in (1,-1):
+                for i in range(256):
+                    signal = i/128 * 2.**(-power)
+                    for growth in (1.,1.5):
+                        z = min(1.,signal*growth*2**power)
+                        w = struct.pack("<f", 12582912 + (sign if carry else 1)*127*z)
+                        code = struct.unpack("b",w[:1])[0]
+                        self.assertEqual(code*sign*(1 if carry else sign),round(127*z))
+
     def test_causal_range_selection_uses_one_mask_and_an_emergency_cut(self):
-        from risk import RANGE_ALARM, BOUNDED, CLIP_BUDGET, FRONT
+        from risk import RANGE_ALARM, BOUNDED, CLIP_BUDGET, FRONT, SHARED_PROBE
         import prefill_rules as pf
         for v,alarm in RANGE_ALARM.items():
             self.assertEqual(FRONT[v],2048)
             self.assertLessEqual(alarm,min(CLIP_BUDGET[v]))
             self.assertEqual(v in BOUNDED,v!=1221)
-            if 1250 <= v <= 1258:
+            if 1250 <= v <= 1258 or v in SHARED_PROBE:
                 with self.assertRaises(ValueError):
                     pf.plan([f"{v}/all/2-11","1213/all/1"])
                 continue

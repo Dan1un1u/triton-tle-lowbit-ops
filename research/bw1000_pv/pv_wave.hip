@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <type_traits>
 
-#define BW_MASS_LANES (PV_FAMILY==183 || PV_FAMILY==189 || PV_FAMILY==191 || PV_FAMILY==194 || PV_FAMILY==195 || PV_FAMILY==206 || PV_FAMILY==208 || PV_FAMILY==223)
+#define BW_MASS_LANES (PV_FAMILY==183 || PV_FAMILY==189 || PV_FAMILY==191 || PV_FAMILY==194 || PV_FAMILY==195 || PV_FAMILY==206 || PV_FAMILY==208 || PV_FAMILY==223 || PV_FAMILY==232)
 #define BW_RANGE_MASK (PV_FAMILY==174 || BW_MASS_LANES)
 #define BW_SUFFIX_GAIN (PV_FAMILY==162 || BW_RANGE_MASK)
 #define BW_LOCAL_WIDE (PV_FAMILY==158 || BW_SUFFIX_GAIN)
@@ -455,6 +455,33 @@ extern "C" int bw_code(unsigned long long x,unsigned long long s,unsigned long l
 }
 #endif
 
+// B232, diagnostic only. Use a single P grid across every interior group.
+// Two phases, the same codes. In the INT32 version sign the P operands to
+// cancel the alternating V staging orientation before accumulating.
+// A common grid can saturate. Keep explicit clamping and compare to a
+// separate PyTorch contract. None of these variants enters a model.
+template<int Number>
+struct SharedGrid {
+    static_assert(Number>=0 && Number<=8);
+    static constexpr bool integer = Number && !(Number&1);
+    static constexpr unsigned power = 5 + 3*((Number-1)/2);
+    static constexpr float inverse = float(1u<<power);
+    static constexpr float step = 1.f/(inverse*127.f);
+};
+
+__device__ __forceinline__ uint32_t shared_code(const float *p,float gain,float signed_levels) {
+    F2 g={gain,gain},zero={0.f,0.f};
+    F2 a={p[0],p[1]},b={p[2],p[3]};
+    asm("v_pk_fma_f32 %0, %1, %2, %3 clamp":"=v"(a):"v"(a),"v"(g),"v"(zero));
+    asm("v_pk_fma_f32 %0, %1, %2, %3 clamp":"=v"(b):"v"(b),"v"(g),"v"(zero));
+    F2 m={signed_levels,signed_levels},bias={12582912.f,12582912.f};
+    a=__builtin_elementwise_fma(a,m,bias);
+    b=__builtin_elementwise_fma(b,m,bias);
+    uint32_t lo=__builtin_amdgcn_perm(__float_as_uint(a.y),__float_as_uint(a.x),0x01000400);
+    uint32_t hi=__builtin_amdgcn_perm(__float_as_uint(b.y),__float_as_uint(b.x),0x01000400);
+    return __builtin_amdgcn_perm(hi,lo,0x05040100);
+}
+
 template<int Load,int Method>
 __device__ __forceinline__ uint32_t stream_code(const float *p,float scale) {
 #if PV_FAMILY == 223
@@ -609,7 +636,9 @@ __device__ __forceinline__ void consume(
     static_assert(!fp_inner || ((Flags&4194304)&&!(Flags&1048576)));
     static_assert(!wide || (!Edge && T==128 && (Flags&512) && (Flags&256) && !(Tune&4096)));
     constexpr int Tiles=T/16;
-    constexpr bool raw=(Flags&16)!=0;
+    constexpr int grid_test=Intervention>>12;
+    using Shared=SharedGrid<grid_test>;
+    constexpr bool raw=(Flags&16)!=0 || Shared::integer;
     constexpr bool fixed=(Flags&32)!=0 || (Path&16)!=0;
     constexpr bool packed=(Flags&64)!=0;
     constexpr bool early=(Flags&128)!=0;
@@ -638,9 +667,9 @@ __device__ __forceinline__ void consume(
     constexpr int echo=work&3;
     static_assert(!work || (!Edge && !fp_inner && T==128 && (Pickup&128)));
     static_assert(!cost_probe || (PV_FAMILY==87 && !Edge && !fp_inner));
-    constexpr bool shift=!fp_inner&&(Flags&512)!=0;
+    constexpr bool shift=!Shared::integer&&!fp_inner&&(Flags&512)!=0;
     static_assert(!local_v || (!Edge && !fp_inner && (!wide || BW_LOCAL_WIDE) && !(Tune&(3<<21)) && T==128));
-    constexpr int defer=fp_inner?0:((Tune>>21)&3);
+    constexpr int defer=(fp_inner||Shared::integer)?0:((Tune>>21)&3);
     static_assert(!defer||(shift&&!Edge));
     constexpr bool shifted_q=(Flags&1024)!=0;
     constexpr bool init_q=(Flags&2048)!=0;
@@ -809,11 +838,12 @@ __device__ __forceinline__ void consume(
     // A191: 5,6,7 retain the same four accumulator lanes as 4. The
     // distinction is the number of P fragments live before the first
     // PV. Do not change row peaks, column ownership or arithmetic.
-    constexpr int stream_p=(PV_FAMILY==191 || PV_FAMILY==195 || PV_FAMILY==206 || PV_FAMILY==208 || PV_FAMILY==223) && lanes_mode>4 ? lanes_mode-4 : 0;
+    constexpr int stream_p=(PV_FAMILY==191 || PV_FAMILY==195 || PV_FAMILY==206 || PV_FAMILY==208 || PV_FAMILY==223 || PV_FAMILY==232) && lanes_mode>4 ? lanes_mode-4 : 0;
     constexpr int carry=stream_p?4:lanes_mode;
     constexpr int Load=Intervention&31;
     constexpr int Retire=(Intervention>>5)&15;
-    constexpr int PCode=Intervention>>9;
+    constexpr int PCode=(Intervention>>9)&7;
+    static_assert(!grid_test || (PV_FAMILY==232 && stream_p==3 && !Edge && !fp && masked_gain==2));
     static_assert(!PCode || (PV_FAMILY==223 && PCode<=2 && stream_p==3 && !Edge && !fp && masked_gain==2));
     static_assert(!Retire || (PV_FAMILY==208 && stream_p==3 && !Edge && !fp && masked_gain==2 && !Load));
     static_assert(!Load || (PV_FAMILY==206 && stream_p==3 && !Edge && !fp && masked_gain==2));
@@ -1227,7 +1257,7 @@ __device__ __forceinline__ void consume(
         static_assert(!grid || (!fp && !wide && !fixed && defer==2));
         float spacing=a*(1.0f/levels);
         if constexpr(suffix_probe) {
-            static_assert(!fp && !wide && defer==2 && T==128);
+            static_assert(!fp && !wide && (defer==2 || Shared::integer) && T==128);
             // Grow the step of *unseen-at-fit-time* V only. One uniform
             // multiplier per key group. It belongs in the scale of the
             // restored dot and the alternating bias, never in P or mass.
@@ -1239,7 +1269,12 @@ __device__ __forceinline__ void consume(
                 const unsigned slot=(unsigned(offset-history)>>7)&63u;
                 recent = recent && ((range_mask>>slot)&1u);
             }
-            spacing=a*(recent ? growth/127.f : 1.f/127.f);
+            if constexpr(grid_test) {
+                // Shift the range expansion to P so every partial has
+                // a common unit, including flagged suffix groups.
+                spacing=Shared::step;
+                p_multiplier[x]=Shared::inverse*(recent?growth:1.f);
+            } else spacing=a*(recent ? growth/127.f : 1.f/127.f);
         }
         if constexpr(grid) {
             // Positive normal FP32. Round UP so the local peak still
@@ -1257,7 +1292,7 @@ __device__ __forceinline__ void consume(
             correction[x]=__builtin_fmaf(step[x],12582912.f,correction[x]);
         }
         const float inv=grid?__builtin_amdgcn_rcpf(spacing):(Path&64)?8192.f:__builtin_amdgcn_rcpf(a)*levels;
-        if constexpr(stream_p) p_multiplier[x]=inv;
+        if constexpr(stream_p && !grid_test) p_multiplier[x]=inv;
         #pragma unroll
         for(int u=0;u<prepared;++u) {
             if constexpr(fp) {
@@ -1460,7 +1495,12 @@ __device__ __forceinline__ void consume(
                     __builtin_amdgcn_sched_barrier(0);
                     #pragma unroll
                     for(int x=0;x<X;++x) {
-                        left[x][u]=fragment<QA>({
+                        if constexpr(grid_test) {
+                            float levels=(Shared::integer && (offset&128)) ? -127.f:127.f;
+                            left[x][u]=fragment<QA>({
+                                shared_code(weights[x][2*u],p_multiplier[x],levels),
+                                shared_code(weights[x][2*u+1],p_multiplier[x],levels)});
+                        } else left[x][u]=fragment<QA>({
                             stream_code<Load,PCode>(weights[x][2*u],p_multiplier[x]),
                             stream_code<Load,PCode>(weights[x][2*u+1],p_multiplier[x])});
                     }
@@ -1562,7 +1602,7 @@ __device__ __forceinline__ void consume(
 }
 
 template<int W,int X,int T,int Options,int Measure=0,int Tune=0,int Path=0,int Lead=0,int Pickup=0,bool Stripe=false,bool Sparse=false
-#if PV_FAMILY == 206 || PV_FAMILY == 208 || PV_FAMILY == 223
+#if PV_FAMILY == 206 || PV_FAMILY == 208 || PV_FAMILY == 223 || PV_FAMILY == 232
          ,int Intervention=0
 #endif
          >
@@ -1576,7 +1616,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
 #endif
     constexpr int Mode=Options&7;
     constexpr int threads=W*64, R=W*X*16, words=T*16;
-#if PV_FAMILY != 206 && PV_FAMILY != 208 && PV_FAMILY != 223
+#if PV_FAMILY != 206 && PV_FAMILY != 208 && PV_FAMILY != 223 && PV_FAMILY != 232
     constexpr int Intervention=0;
 #endif
     static_assert((words/2)%threads==0);
@@ -1837,7 +1877,16 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             for(int t=0;t<7;++t) durations[t]+=stamp[t+1]-stamp[t];
         }
     }
-    if constexpr(!fp_inner&&((Tune>>21)&3)) {
+    if constexpr(SharedGrid<(Intervention>>12)>::integer) {
+        // 32768 * 127 * 127 is below 2^30. The only integer-to-float
+        // conversion is here, before adding protected floating bands.
+        #pragma unroll
+        for(int x=0;x<X;++x) {
+            #pragma unroll
+            for(int j=0;j<32;++j)
+                acc[x][j/4][j%4]=float(__float_as_int(acc[x][j/4][j%4]))*SharedGrid<(Intervention>>12)>::step;
+        }
+    } else if constexpr(!fp_inner&&((Tune>>21)&3)) {
         #pragma unroll
         for(int x=0;x<X;++x) {
             #pragma unroll
@@ -2232,7 +2281,7 @@ inline void retire_later(Args a,hipStream_t stream) {
             <<<dim3(512,4),256,16384,stream>>>(a);
 }
 #endif
-#if PV_FAMILY == 206
+#if PV_FAMILY == 206 || PV_FAMILY == 232
 template<int Stress>
 inline void intervention(Args a,hipStream_t stream) {
     // Only the 32K tail. Keep the exact 1246 main path and all fallbacks.
@@ -2581,6 +2630,17 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1267: retire_later<7>(a,stream); break;
         case 1268: retire_later<8>(a,stream); break;
         case 1269: retire_later<9>(a,stream); break;
+        #endif
+        #if PV_FAMILY == 232
+        case 1246: stream_lookahead<7,4>(a,stream); break;
+        case 1280: if(n!=32768) return hipErrorInvalidValue; intervention<(1<<12)>(a,stream); break;
+        case 1281: if(n!=32768) return hipErrorInvalidValue; intervention<(2<<12)>(a,stream); break;
+        case 1282: if(n!=32768) return hipErrorInvalidValue; intervention<(3<<12)>(a,stream); break;
+        case 1283: if(n!=32768) return hipErrorInvalidValue; intervention<(4<<12)>(a,stream); break;
+        case 1284: if(n!=32768) return hipErrorInvalidValue; intervention<(5<<12)>(a,stream); break;
+        case 1285: if(n!=32768) return hipErrorInvalidValue; intervention<(6<<12)>(a,stream); break;
+        case 1286: if(n!=32768) return hipErrorInvalidValue; intervention<(7<<12)>(a,stream); break;
+        case 1287: if(n!=32768) return hipErrorInvalidValue; intervention<(8<<12)>(a,stream); break;
         #endif
         #if PV_FAMILY == 206
         case 1246: stream_lookahead<7,4>(a,stream); break;

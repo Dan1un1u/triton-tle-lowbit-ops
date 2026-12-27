@@ -4,6 +4,7 @@ import math
 
 import torch
 from fixtures import encode
+from risk import SHARED_PROBE
 from operator_base import distance
 from pv_stage import (
     FRONT,
@@ -38,7 +39,7 @@ def pv_mass(weights, codes, spacing, left, right, cuts):
     return restored.sum(-1, keepdim=True)
 
 
-def mm_parts(codes, values, step, chunk, local_steps=None):
+def mm_parts(codes, values, step, chunk, local_steps=None, *, integer_carry=False):
     # Maximum |partial| is 128*255*127, exactly representable in FP32.
     # Do NOT split rounding across individual products in a group.
     h, r, n = codes.shape
@@ -46,6 +47,13 @@ def mm_parts(codes, values, step, chunk, local_steps=None):
     a = codes.reshape(h, r, groups, chunk).transpose(1, 2).reshape(h * groups, r, chunk)
     b = values.reshape(h * groups, chunk, 128)
     dot = torch.bmm(a, b).view(h, groups, r, 128)
+    if integer_carry:
+        assert local_steps is None and chunk == 128 and n <= 32768 and n*127**2 < 2**31
+        # Each 128-key product is exactly representable in FP32. Sum *as integers*
+        # across the group dimension. Restore just once, also for clipped pages.
+        if not groups:
+            return codes.new_zeros(h,r,128)
+        return dot.int().sum(1, dtype=torch.int32).float() * step[:,:,0]
     if local_steps is not None:
         assert local_steps.shape == (h, groups, 1, 128)
         dot = dot * local_steps
@@ -303,6 +311,18 @@ def reference(
                 frac, exp = torch.frexp(inner)
                 encoded = torch.ldexp((torch.floor(frac*256) + .5) / 256., exp)
                 encoded.masked_fill_(inner < torch.finfo(torch.float32).tiny, 0.)
+            integer_carry = False
+            effective = local_steps
+            if variant in SHARED_PROBE:
+                power, integer_carry = SHARED_PROBE[variant]
+                assert width == 128 and n == 32768 and local_steps is not None and not fp
+                # A widened V step belongs to P before the INT32 dot product.
+                # Do not apply it a second time on restoration.
+                growth = local_steps[:,left//width:right//width,0,0][:,None,:,None]
+                encoded = (inner * (growth * (1 << power))).clamp_(0,1)
+                gain = 127.
+                step_p = torch.full_like(peak, 2.**(-power)/127.)
+                effective = None
             codes = (encoded * gain).round_().view(4, 1024, -1)
             if groups_out is not None:
                 for h, cut in cuts:
@@ -312,7 +332,8 @@ def reference(
                 edge_sum(weights[:, :, left:right].contiguous(), offset[:, left:right], width)
                 if fp
                 else mm_parts(codes, quant[:, left:right], step_p, width,
-                              None if local_steps is None else local_steps[:, left//width:right//width])
+                              None if effective is None else effective[:, left//width:right//width],
+                              integer_carry=integer_carry)
             )
             # In the matched FP arm all groups already use floating PV. The
             # suffix cut affected the exponent above; never requantize the
@@ -332,7 +353,8 @@ def reference(
                         quant[span, left:cut],
                         step_p[span, :, : ((cut - left) // width)],
                         width,
-                        None if local_steps is None else local_steps[span, left//width:cut//width],
+                        None if effective is None else effective[span, left//width:cut//width],
+                        integer_carry=integer_carry,
                     )
                     mid[span] += edge_sum(
                         weights[span, :, cut:right].contiguous(), offset[span, cut:right], edge
