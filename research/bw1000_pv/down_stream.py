@@ -5,23 +5,23 @@ import triton
 import triton.language as tl
 from triton.experimental.tle import language as tle
 
-from backends.hygon_bw1000.prefill_moe import _tile_experts, expert_row_tiles
+from backends.hygon_bw1000.prefill_moe import _tile_experts, expert_row_tiles, _expert_tile_coordinates
 
 
 @triton.jit
 def _ordered_down(X, W, XS, WS, Ends, TileEnds, Owner, Y,
                   BM: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr,
                   PN: tl.constexpr = 1, DIRECT: tl.constexpr = False,
-                  LOCAL: tl.constexpr = False, UNIT: tl.constexpr = False):
-    pid = tl.program_id(0)
-    tile = pid // (2048 // BN)
+                  LOCAL: tl.constexpr = False, UNIT: tl.constexpr = False,
+                  GROUP_M: tl.constexpr = 1):
+    tile, column = _expert_tile_coordinates(65536 // BM + 127, 2048 // BN, GROUP_M)
     expert = tl.load(Owner + tile)
     if expert < 128:
         start = tl.load(Ends + expert - 1, expert > 0, 0)
         stop = tl.load(Ends + expert)
         first = tl.load(TileEnds + expert - 1, expert > 0, 0)
         row = start + (tile - first) * BM + tl.arange(0, BM)
-        col = (pid % (2048 // BN)) * BN + tl.arange(0, BN)
+        col = column * BN + tl.arange(0, BN)
         # Only valid experts can own a tile. Reuse the first row on masked
         # outputs to avoid row masks at each global load or any invalid read.
         safe = tl.where(row < stop, row, start)
@@ -135,6 +135,7 @@ SPELLINGS = {f"form{i}": (bool(i&1),bool(i&2),bool(i&4)) for i in range(8)}
 # A larger PN changes only the resident Down weight layout. It is replay-only
 # unless the corresponding single-row Decode layout is measured as well.
 DIRECT_DOWN = {
+    "cd_block4": ("d_hoist", 1),     # order four consecutive rows before moving to the next N tile
     "cd_base":   ("d_hoist", 1),     # 8 waves, K128, 2 stages
     "cd_slice":  ("d_shallow", 1),   # 8 waves, K64, 2 stages
     "cd_four":   ("d_overlap", 1),   # 4 waves, K64, 2 stages
@@ -189,6 +190,7 @@ def direct(x, w, xs, ws, counts, name):
     k = _ordered_down[(tiles * (2048 // bn),)](
         x, w, xs, ws, ends, tile_ends, owner, out, bm, bn, bk, pn,
         *SPELLINGS.get(name, (name in DIRECT_DOWN, False, False)),
+        4 if name == "cd_block4" else 1,
         num_warps=warps, num_stages=stages, enable_fp_fusion=False,
     )
     return out, k

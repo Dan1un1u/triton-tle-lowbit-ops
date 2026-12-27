@@ -50,6 +50,9 @@ GATE_FORM = {
     "p128s2_kn":  (True,  128,64,True, 4,2),
     "p16k128_kn": (True,   16,128,True,4,2),
 }
+# C247 changes only the workgroup order. A typical expert has four
+# full 128-row tiles. The guard in the common mapper handles the last group.
+GATE_FORM["pack4_group"] = GATE_FORM["pack4_kn"]
 LAYOUTS={**LAYOUTS,**{k:t[1:3] for k,t in GATE_FORM.items()}}
 PANELS.update({k:(0,t[0]) for k,t in GATE_FORM.items()})
 
@@ -82,8 +85,8 @@ def _activation_panel(X, Order, Z, EXPAND: tl.constexpr):
 def _square_panels(X, W, XS, WS, Ends, TileEnds, Owner, Order, Y,
                    TILES: tl.constexpr, LAYOUT: tl.constexpr, PACK: tl.constexpr,
                    PN: tl.constexpr, PK: tl.constexpr, STYLE: tl.constexpr,
-                   DIRECT: tl.constexpr = False):
-    tile, column = _expert_tile_coordinates(TILES, 12, 1)
+                   DIRECT: tl.constexpr = False, GROUP_M: tl.constexpr = 1):
+    tile, column = _expert_tile_coordinates(TILES, 12, GROUP_M)
     e = tl.load(Owner + tile)
     if e < 128:
         start = tl.load(Ends + e - 1, e > 0, 0)
@@ -163,6 +166,7 @@ def apply(x,w,xs,ws,counts,order,name,*,style=None):
     direct, waves, stages = GATE_FORM[name][3:] if name in GATE_FORM else (False,4,1)
     kernel = _square_panels[(tiles*12,)](
         x,w,xs,ws,ends,tile_ends,owner,order,hidden,tiles,layout,packed,pn,pk,style,direct,
+        4 if name=="pack4_group" else 1,
         num_warps=waves,num_stages=stages,enable_fp_fusion=False,
     )
     _encode_product[(4096,)](

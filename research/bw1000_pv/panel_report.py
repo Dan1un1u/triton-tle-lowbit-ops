@@ -62,7 +62,7 @@ def publish(path,base,files,**notes):
 def natural_receipts(root,out,names,common,expected,solo,include,*,sealed=False):
     """Publish paired natural-generation runs without text or model paths."""
     from next_stage import extract,comparison
-    extras=("fp-panel","fp-sites","p127-sites")
+    extras=("fp-panel","fp-sites","p127-sites","guard-candidate")
     if not {"natural","rank-pairs",*extras}.intersection(include):
         return
     if ("rank-pairs" in include and "rank-control" not in include) or (
@@ -124,7 +124,14 @@ def natural_receipts(root,out,names,common,expected,solo,include,*,sealed=False)
         other=arms[arm]["config"]
         assert other["dataflow"]==main["dataflow"]
         assert validated(other["refinement"])=={k:(which if v in (1229,1246) else v) for k,v in base.items()}
-    for name in ("candidate","fp_sites","p127_sites","fp_panel"):
+    if "guard_candidate" in arms:
+        alternate=arms["guard_candidate"]["config"]
+        assert all(main[k]==alternate[k] for k in
+                   ("binary","stage","dataflow","producer","expert_next","mixer"))
+        alt=validated(alternate["refinement"])
+        delta={key:(v,alt[key]) for key,v in base.items() if v!=alt[key]}
+        assert delta=={(24576,43):(1246,1215),(32768,43):(1246,1215)}
+    for name in ("candidate","fp_sites","p127_sites","fp_panel","guard_candidate"):
         if name in arms:
             check=arms[name]["config"]
             for field in ("decode_mv","decode_pages","decode_route"):
@@ -213,6 +220,17 @@ def export(root,dest,tag,include=()):
             assert nodes["nodes"]-spans["nodes"]==48
             common_split=dict(common,pageproof=scan/"page-audit.json",mvproof=scan/"mv-audit.json")
             publish(out/(tag+"control"),ctrl,dict(**common_split,spans=nodes,solo=split,
+                    joint=ctrl/"joint.json",**detail),**names)
+        if "guard-candidate" in include:
+            ctrl=root/"guard-fixed"
+            other,nodes,detail=fixed_receipt(root,ctrl,shadow,expected,include)
+            assert other["dataflow"]==solo["dataflow"] and other["binary"]==solo["binary"]
+            a=validated(solo["refinement"])
+            b=validated(other["refinement"])
+            assert {k:(v,b[k]) for k,v in a.items() if v!=b[k]}=={
+                (24576,43):(1246,1215),(32768,43):(1246,1215)}
+            assert nodes["nodes"]==spans["nodes"]
+            publish(out/(tag+"guard"),ctrl,dict(**common,spans=nodes,solo=other,
                     joint=ctrl/"joint.json",**detail),**names)
         if "qkv-cross" in include:
             sub=root/"qkv-cross"
@@ -303,7 +321,7 @@ if __name__=="__main__":
     parser.add_argument("dest",type=Path)
     parser.add_argument("--tag",default="panel")
     parser.add_argument("--include",nargs="+",choices=("activity","live","panel-cross","pv-cross","rank-control",
-                        "natural","fp-panel","fp-sites","p127-sites","cohort","flow","qkv-cross","rank-pairs","holdout"),
+                        "natural","fp-panel","fp-sites","p127-sites","cohort","flow","qkv-cross","rank-pairs","guard-candidate","holdout"),
                         default=[],help="Fail if any requested evidence is missing or from a different experiment")
     a=parser.parse_args()
     export(a.root,a.dest,a.tag,a.include)
