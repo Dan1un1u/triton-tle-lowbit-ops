@@ -135,6 +135,7 @@ def reference(
     variant=None,
     decomposition=None,
     encoded=None,
+    projection=None,
 ):
     q0, k0, v0 = raw
     if encoded is None:
@@ -311,6 +312,10 @@ def reference(
                     invalid = invalid | outside
                 replay.append(invalid)
             redo = torch.stack(replay)[:,:,None].expand(-1,-1,8).reshape(4,1024,1)
+        if projection is not None and start>=lead:
+            assert not fp and groups_out is None and variant not in CODE_MASS
+            projection.add(start,left,right,weights,codes,step_p,offset,quant,step,local_steps,
+                           cuts,mass,redo if mode==6 else None)
         pairs = [(mixed, old), (target, y)]
         if mode:
             pairs.append((base, before))

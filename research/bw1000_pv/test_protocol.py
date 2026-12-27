@@ -18,6 +18,19 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_suffix_cost_is_triangular(self):
+        import itertools
+        from head_report import tile_work, work_bounds
+        cases = [dict(variant=1153,keys=32768,shift=[32768-256-i*128 for i in (1,2,3)]+[65536])]
+        self.assertEqual(tile_work(cases)["extra"], 80)
+        self.assertEqual(work_bounds(0,0), (0,0))
+        for heads in (1,2,3,4):
+            groups = {}
+            for widths in itertools.product(range(1,5),repeat=heads):
+                groups.setdefault(sum(widths),[]).append(sum(4*i*(i+1) for i in widths))
+            for size, values in groups.items():
+                self.assertEqual(work_bounds(heads,size,4),(min(values),max(values)))
+
     def test_head_report_keeps_strict_threshold_and_worst_case(self):
         from head_report import tails
         stats=tails([dict(layer=6, l2=.01),dict(layer=4, l2=.003)])

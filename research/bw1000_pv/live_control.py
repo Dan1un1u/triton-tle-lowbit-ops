@@ -37,15 +37,21 @@ def run(args, path):
                 lead = s.FRONT[variant] if n==8192 else 0
                 for w in ([lead]+args.extra if lead and variant==1153 else [lead]):
                     cuts=[]
+                    projection=None
+                    if args.decompose:
+                        from head_causes import Projection
+                        projection=Projection(z["output"])
                     _,_,physical,mixed,y,peak=reference(
                         (z["output"],None,None),128,256,s.edge_width(variant),s.k_correction(variant),
                         s.exp_mode(variant),s.p_levels(variant),s.centered_fit(variant),s.refit(variant),
                         s.fp_control(variant),s.shift_limits(variant,n),cuts,s.aligned_v(variant),w,
-                        s.range_factor(variant,n),None,variant=variant,encoded=qkv)
+                        s.range_factor(variant,n),None,variant=variant,encoded=qkv,projection=projection)
                     a = dict(layer=layer,keys=n,variant=variant,lead=w,marks=cuts,
                              pv_only_l2=distance(y,mixed),head_pv_l2=per_head(y,mixed),
                              algorithm_l2=distance(y,physical),peak_log2=peak)
                     print(layer,n,variant,w,round(100*a["pv_only_l2"],5),round(max(a["head_pv_l2"])*100,5),flush=True)
+                    if projection is not None:
+                        a["causes"]=projection.finish(mixed,y)
                     items.append(a)
                     del physical,mixed,y
             if n==max(args.keys):
@@ -56,6 +62,7 @@ def run(args, path):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
+    p.add_argument("--decompose",action="store_true")
     p.add_argument("--layers",type=int,nargs="+",required=True)
     p.add_argument("--keys",type=int,nargs="+",required=True)
     p.add_argument("--variants",type=int,nargs="+",default=[1153,1184,1175])
