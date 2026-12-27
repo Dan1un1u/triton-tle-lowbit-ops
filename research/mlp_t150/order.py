@@ -69,6 +69,7 @@ def _rewrite(
     B: tl.constexpr,
     SORT: tl.constexpr,
     PLAN: tl.constexpr,
+    SHARE: tl.constexpr,
 ):
     p = tl.program_id(0)
     n = tl.arange(0, B)
@@ -91,22 +92,24 @@ def _rewrite(
     if PLAN:
         for e in range(p, 129, 65536 // B):
             _write_owners(Gate, GO, e, 383)
-            _write_owners(Down, DO, e, 639)
+            if not SHARE:
+                _write_owners(Down, DO, e, 639)
 
 
 @triton.jit
-def _prefix(Counts, Ends, Gate, Down):
+def _prefix(Counts, Ends, Gate, Down, SHARE: tl.constexpr):
     j = tl.arange(0, 128)
     x = tl.load(Counts + j)
     y = tl.cumsum(x, 0)
     tl.store(Ends + j, y)
     u = tl.cumsum((x + 255) // 256, 0)
-    v = tl.cumsum((x + 127) // 128, 0)
     tl.store(Gate + j, u)
-    tl.store(Down + j, v)
+    if not SHARE:
+        tl.store(Down + j, tl.cumsum((x + 127) // 128, 0))
 
 
-def sort(ids, b=256, warps=2, ordered=True, replicas=1, plan=False):
+def sort(ids, b=256, warps=2, ordered=True, replicas=1, plan=False, shared=False):
+    assert plan or not shared
     assert ids.numel() == 65536 and ids.dtype == torch.int32 and ids.is_contiguous()
 
     def make(n):
@@ -120,14 +123,14 @@ def sort(ids, b=256, warps=2, ordered=True, replicas=1, plan=False):
     sorted_keys = make(65536)
     ends = make(128)
     gate = make(128)
-    down = make(128)
+    down = gate if shared else make(128)
     inv = make(65536)
     routes = make(65536)
     _bins[(g,)](ids, bins, sorted_keys, loc, b, ordered, replicas, num_warps=warps)
     _carry[(128,)](bins, carry, totals, g, num_warps=1)
-    _prefix[(1,)](totals, ends, gate, down, num_warps=1)
+    _prefix[(1,)](totals, ends, gate, down, shared, num_warps=1)
     go = make(383) if plan else gate
-    do = make(639) if plan else down
+    do = go if shared else (make(639) if plan else down)
     _rewrite[(g,)](
         ends,
         carry,
@@ -143,6 +146,7 @@ def sort(ids, b=256, warps=2, ordered=True, replicas=1, plan=False):
         b,
         ordered,
         plan,
+        shared,
         num_warps=warps,
     )
     if plan:

@@ -103,7 +103,7 @@ def main():
     assert args.replicate or args.retrieval or args.shard in (0, 1)
     if args.window and (not args.split_router or args.topk not in ("both", "decode")):
         p.error("window requires the split decode router")
-    if args.tp_codec != "none" and args.variant != "dual_plan":
+    if args.tp_codec != "none" and args.variant not in ("dual_plan", "dual_square"):
         p.error("the optional codec is specific to dual_plan")
     root, runtime, devices, env = site(args)
     board = int(devices.split(",")[0]) // 2

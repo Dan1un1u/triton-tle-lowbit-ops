@@ -151,11 +151,25 @@ def overlay(tree, args, job):
         extras.append("top8.py")
     if act != "frozen" or getattr(args, "panel", False):
         extras.append("rounding.py")
-    if variant in ("dual_fan", "dual_flow", "dual_plan", "dual_count", "dual_atomic"):
+    if variant in (
+        "dual_fan",
+        "dual_flow",
+        "dual_plan",
+        "dual_square",
+        "dual_count",
+        "dual_atomic",
+    ):
         extras.append("fanout.py")
-    if variant in ("dual_span", "dual_flow", "dual_plan", "dual_count", "dual_atomic"):
+    if variant in (
+        "dual_span",
+        "dual_flow",
+        "dual_plan",
+        "dual_square",
+        "dual_count",
+        "dual_atomic",
+    ):
         extras.append("down_store.py")
-    if variant in ("dual_plan", "dual_count", "dual_atomic"):
+    if variant in ("dual_plan", "dual_square", "dual_count", "dual_atomic"):
         extras.append("order.py")
     for name in extras:
         shutil.copyfile(HERE / name, m / name)
@@ -362,6 +376,7 @@ def check(job, runinfo, samples, save_file=True):
             "dual_span",
             "dual_flow",
             "dual_plan",
+            "dual_square",
             "dual_count",
             "dual_atomic",
         )
@@ -369,6 +384,7 @@ def check(job, runinfo, samples, save_file=True):
             "dual_fan",
             "dual_flow",
             "dual_plan",
+            "dual_square",
             "dual_count",
             "dual_atomic",
         )
@@ -376,10 +392,15 @@ def check(job, runinfo, samples, save_file=True):
             0 if span else 192 if dual else 384
         ), counts
         assert counts.get("_down_store", 0) == (192 if span else 0), counts
-        internal = runinfo["variant"] in ("dual_plan", "dual_atomic", "dual_count")
+        internal = runinfo["variant"] in (
+            "dual_plan",
+            "dual_square",
+            "dual_atomic",
+            "dual_count",
+        )
         for k in ("_bins", "_carry", "_prefix", "_rewrite"):
             assert counts.get(k, 0) == (192 if internal else 0), (k, counts)
-        if runinfo["variant"] in ("dual_plan", "dual_atomic"):
+        if runinfo["variant"] in ("dual_plan", "dual_square", "dual_atomic"):
             assert (
                 counts.get("_expert_ends", 0)
                 == counts.get("_fill_tile_experts", 0)
@@ -421,13 +442,35 @@ def check(job, runinfo, samples, save_file=True):
             192 if runinfo["topk"] in ("prefill", "both") else 0
         ), counts
         if runinfo.get("paired_reference"):
-            assert runinfo["paired"] and runinfo["paired_reference"] == "dual_flow"
+            assert runinfo["paired"] and runinfo["paired_reference"] in (
+                "dual_flow",
+                "dual_plan",
+            )
             refs = {}
             for obj in d["jit"]:
                 refs[obj["name"]] = refs.get(obj["name"], 0) + obj["reference_warmup"]
             for sym in ("_twin_gate", "_finish_packed", "_fanout", "_down_store"):
                 assert refs.get(sym, 0) == 192, (sym, refs)
-            assert refs.get("_bins", 0) == 0 and refs.get("_expert_ends") == 384, refs
+            if runinfo["paired_reference"] == "dual_flow":
+                assert refs.get("_bins", 0) == 0 and refs.get("_expert_ends") == 384, (
+                    refs
+                )
+            else:
+                assert refs.get("_bins") == 192 and refs.get("_expert_ends", 0) == 0, (
+                    refs
+                )
+                down_ops = [o for o in d["jit"] if o["name"] == "_down_store"]
+                for when, size in (
+                    ("first_warmup", 65536),
+                    ("reference_warmup", 40960),
+                ):
+                    seen = [o for o in down_ops if o[when]]
+                    assert (
+                        len(seen) == 1
+                        and seen[0][when] == 192
+                        and seen[0]["smem"] == size
+                    ), seen
+                assert len({o["binary"] for o in down_ops}) >= 2, down_ops
         if runinfo.get("pair_tp"):
             assert runinfo["paired"] and codec != "none"
             refs = Counter()
@@ -523,6 +566,7 @@ def main():
             "dual_span",
             "dual_flow",
             "dual_plan",
+            "dual_square",
             "dual_count",
             "dual_atomic",
         ],
@@ -553,7 +597,7 @@ def main():
         action="store_true",
         help="alternate original TP and a codec with the very same graph",
     )
-    parser.add_argument("--paired-reference", choices=["dual_flow"])
+    parser.add_argument("--paired-reference", choices=["dual_flow", "dual_plan"])
     args = parser.parse_args()
     if args.pair_tp:
         if args.tp_codec == "none" or args.paired_reference:
@@ -561,9 +605,12 @@ def main():
         args.paired = True
     if args.paired_reference and (
         not args.paired
-        or args.variant not in ("dual_plan", "dual_count", "dual_atomic")
+        or args.variant not in ("dual_plan", "dual_square", "dual_count", "dual_atomic")
     ):
-        parser.error("pair dual_flow only against another planned prefill backend")
+        parser.error("pair only against another planned prefill backend")
+    pair_square = args.paired_reference == "dual_plan" and args.variant == "dual_square"
+    if args.paired_reference == "dual_plan" and not pair_square:
+        parser.error("the matched dual_plan reference requires dual_square")
     if (args.topk != "frozen" or args.decode != "frozen") and (
         (args.paired and not args.paired_reference and not args.pair_tp)
         or args.variant == "probe"
@@ -583,19 +630,21 @@ def main():
     if args.split_router and args.topk not in ("decode", "both"):
         parser.error("the split router includes the ordered top-eight kernel")
     if args.tp_codec != "none" and (
-        (args.paired and not args.pair_tp)
-        or args.variant != "dual_plan"
+        (args.paired and not args.pair_tp and not pair_square)
+        or args.variant not in ("dual_plan", "dual_square")
         or args.capture
     ):
         parser.error("isolate the experimental TP projection behind dual_plan")
     if args.gate_silu != "frozen" and (
-        not args.variant.startswith("dual") or (args.paired and not args.pair_tp)
+        not args.variant.startswith("dual")
+        or (args.paired and not args.pair_tp and not pair_square)
     ):
         parser.error("use a distinct fused projection candidate")
     if args.window and not args.split_router:
         parser.error("the bounded key needs the split router")
     if args.act != "frozen" and (
-        args.decode == "frozen" or (args.paired and not args.pair_tp)
+        args.decode == "frozen"
+        or (args.paired and not args.pair_tp and not pair_square)
     ):
         parser.error("compare small activation variants in independent graphs")
     if args.panel and (

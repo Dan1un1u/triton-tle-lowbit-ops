@@ -16,6 +16,7 @@ VARIANTS = (
     "dual_span",
     "dual_flow",
     "dual_plan",
+    "dual_square",
     "dual_count",
     "dual_atomic",
 )
@@ -36,9 +37,20 @@ def project_down(layer, hidden, scale, routes, counts, dtype, variant, plan=None
             output_routes=routes,
             read_full_tiles=True,
         )
-    if variant in ("dual_span", "dual_flow", "dual_plan", "dual_count", "dual_atomic"):
+    if variant in (
+        "dual_span",
+        "dual_flow",
+        "dual_plan",
+        "dual_square",
+        "dual_count",
+        "dual_atomic",
+    ):
         import down_store
 
+        if variant == "dual_square":
+            return down_store.launch(
+                layer, hidden, scale, routes, counts, 256, 256, 64, 16, 2, plan=plan
+            )
         return down_store.launch(layer, hidden, scale, routes, counts, plan=plan)
     if variant in ("wide", "dual_wide", "dual_fan"):
         shape, stages, short = (128, 256, 64), 1, 64
@@ -123,20 +135,33 @@ def products(
     ):
         raise ValueError("unsupported MoE specialization")
     gp = dp = None
-    if variant in ("dual_plan", "dual_count", "dual_atomic"):
+    if variant in ("dual_plan", "dual_square", "dual_count", "dual_atomic"):
         import order
 
         atomic = variant == "dual_atomic"
         plans = variant != "dual_count"
         inverse, routes, counts, meta = order.sort(
-            ids, 1024 if atomic else 256, 4 if atomic else 1, not atomic, 1, plans
+            ids,
+            1024 if atomic else 256,
+            4 if atomic else 1,
+            not atomic,
+            1,
+            plans,
+            shared=variant == "dual_square",
         )
         if plans:
             gp, dp = meta
     else:
         inverse, routes, counts, _ = route_indices(ids, layer.global_num_experts)
     routes = routes.reshape(-1).contiguous()
-    if variant in ("dual_fan", "dual_flow", "dual_plan", "dual_count", "dual_atomic"):
+    if variant in (
+        "dual_fan",
+        "dual_flow",
+        "dual_plan",
+        "dual_square",
+        "dual_count",
+        "dual_atomic",
+    ):
         import fanout
 
         xs, s = fanout.expand(codes, scales, inverse, 1, 512, 1)

@@ -1,0 +1,1588 @@
+[
+ {
+  "rank": 1,
+  "layer": 47,
+  "chunk": 3,
+  "scenario": "real",
+  "min_rows": 0,
+  "max_rows": 3855,
+  "zeros": 21,
+  "counts": [
+   416,
+   0,
+   311,
+   445,
+   520,
+   0,
+   1466,
+   47,
+   142,
+   0,
+   528,
+   1030,
+   227,
+   0,
+   194,
+   2268,
+   0,
+   737,
+   823,
+   40,
+   1003,
+   1607,
+   47,
+   972,
+   56,
+   1,
+   1202,
+   1109,
+   39,
+   0,
+   114,
+   1452,
+   1519,
+   58,
+   1202,
+   934,
+   916,
+   0,
+   254,
+   620,
+   0,
+   0,
+   314,
+   0,
+   419,
+   79,
+   5,
+   1383,
+   47,
+   150,
+   0,
+   1,
+   755,
+   1593,
+   341,
+   310,
+   0,
+   1291,
+   2973,
+   0,
+   0,
+   179,
+   0,
+   191,
+   3,
+   14,
+   863,
+   385,
+   0,
+   5,
+   0,
+   343,
+   445,
+   1120,
+   288,
+   0,
+   284,
+   3,
+   677,
+   84,
+   841,
+   0,
+   2322,
+   42,
+   45,
+   2805,
+   3855,
+   534,
+   977,
+   5,
+   1490,
+   0,
+   51,
+   223,
+   197,
+   1088,
+   775,
+   41,
+   72,
+   182,
+   21,
+   309,
+   579,
+   87,
+   220,
+   477,
+   46,
+   745,
+   328,
+   458,
+   65,
+   715,
+   1006,
+   108,
+   685,
+   0,
+   4,
+   1294,
+   68,
+   196,
+   1126,
+   916,
+   1,
+   1147,
+   179,
+   309,
+   1,
+   2057
+  ],
+  "resource": {
+   "gate": {
+    "registers": 171,
+    "spills": 0,
+    "shared_bytes": 65536,
+    "int8_mma": true
+   },
+   "down": {
+    "registers": 101,
+    "spills": 0,
+    "shared_bytes": 16384,
+    "int8_mma": true
+   }
+  },
+  "dtypes": {
+   "codes": "torch.int8",
+   "scales": "torch.float32",
+   "ids": "torch.int32",
+   "weights": "torch.float32",
+   "x": "torch.bfloat16",
+   "w13_weight": "torch.int8",
+   "w13_weight_scale": "torch.float32",
+   "w2_weight": "torch.int8",
+   "w2_weight_scale": "torch.float32",
+   "inv": "torch.int32",
+   "ix": "torch.int32",
+   "counts": "torch.int32",
+   "routes": "torch.int32",
+   "sizes": "torch.int32",
+   "ec": "torch.int8",
+   "es": "torch.float32",
+   "g": "torch.bfloat16",
+   "q": "torch.int8",
+   "s": "torch.float32",
+   "y": "torch.bfloat16",
+   "out": "torch.bfloat16"
+  },
+  "resources": {
+   "dense_block_i8": {
+    "ir": {
+     "source": {
+      "bytes": 58926,
+      "sha256": "9df5147e12df42b1e57171a9582a936ded8406fe90063041778a19d3a22361b1",
+      "frequency": {
+       "tt.func": 7,
+       "tt.ptr": 127,
+       "tt.divisibility": 11,
+       "tt.addptr": 30,
+       "tt.load": 18,
+       "tt.call": 8,
+       "tt.return": 11,
+       "tt.make_range": 6,
+       "tt.splat": 20,
+       "tt.expand_dims": 18,
+       "tt.broadcast": 18,
+       "tt.contiguity": 2,
+       "tt.make_tensor_ptr": 6,
+       "tt.advance": 6,
+       "tt.dot": 4,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "ttir": {
+      "bytes": 38390,
+      "sha256": "175083f93c60c6504196668e502a839f26bf08881df8424d7fc3db28eeb6dfc2",
+      "frequency": {
+       "tt.ptr": 84,
+       "tt.divisibility": 9,
+       "tt.addptr": 27,
+       "tt.load": 18,
+       "tt.make_range": 5,
+       "tt.splat": 32,
+       "tt.expand_dims": 24,
+       "tt.broadcast": 24,
+       "tt.dot": 4,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "ttgir": {
+      "bytes": 59546,
+      "sha256": "f2644bc9609a876a3fdff9125c82313df10b638509c8bd19c3f58f78973bddb5",
+      "frequency": {
+       "ttg.blocked": 2,
+       "ttg.linear": 2,
+       "ttg.iluvatar_mma": 2,
+       "ttg.swizzled_shared": 2,
+       "ttg.num": 2,
+       "tt.ptr": 96,
+       "tt.divisibility": 9,
+       "ttg.slice": 140,
+       "tt.addptr": 33,
+       "tt.load": 12,
+       "tt.make_range": 16,
+       "tt.splat": 34,
+       "tt.expand_dims": 26,
+       "tt.broadcast": 26,
+       "ttg.local_alloc": 6,
+       "ttg.memdesc": 54,
+       "ttg.memdesc_index": 18,
+       "ttg.async_copy_global_to_local": 12,
+       "ttg.async_commit_group": 12,
+       "ttg.async.token": 12,
+       "ttg.async_wait": 4,
+       "ttg.local_load": 6,
+       "ttg.dot_op": 14,
+       "tt.dot": 4,
+       "ttg.local_dealloc": 6,
+       "ttg.convert_layout": 2,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "llir": {
+      "bytes": 280743,
+      "sha256": "60c9bdafc2b3cab787a59d7759bec64a99c32ecfffe6349a5c39636fbbc79aa9",
+      "frequency": {
+       "llvm.exp2.f32": 97,
+       "llvm.nvvm.read.ptx.sreg.ctaid.x": 2,
+       "llvm.bi.load.kop.v1i32": 38,
+       "llvm.nvvm.read.ptx.sreg.tid.x": 2,
+       "llvm.smin.i32": 3,
+       "llvm.bi.load.kop.v1f32": 45,
+       "llvm.bi.sme.load.16x1b64.rowxfb8": 7,
+       "llvm.bi.sme.load.16x1b64.colxfb8": 9,
+       "llvm.bi.sl.waitcnt": 5,
+       "llvm.bi.sl.barrier.alu": 3,
+       "llvm.bi.matrix.mad.i32x4.i8x8": 97,
+       "llvm.nvvm.barrier.cta.sync.aligned.all": 3,
+       "llvm.nvvm.prmt": 97,
+       "llvm.bi.slb.shfl.idx.b32.i32": 49,
+       "llvm.bi.store.kop.v2bf16": 49
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 80,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "asm": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "frequency": {},
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "cubin": {
+      "bytes": 46464,
+      "sha256": "c418c4269e2a20b48bfa8c2ac94a66f9230ed84f468d5ae714571cd5232f943b"
+     }
+    },
+    "regs": 212,
+    "spills": 0,
+    "smem": 65536,
+    "tcu": true
+   },
+   "dense_ptr_i8": {
+    "ir": {
+     "source": {
+      "bytes": 58990,
+      "sha256": "9c10ee71859c6bf91c555da9e945b5976a5f88bb782d5b33d6b08b2bc4dd7017",
+      "frequency": {
+       "tt.func": 7,
+       "tt.ptr": 125,
+       "tt.divisibility": 11,
+       "tt.addptr": 32,
+       "tt.load": 18,
+       "tt.call": 8,
+       "tt.return": 11,
+       "tt.make_range": 6,
+       "tt.splat": 22,
+       "tt.expand_dims": 18,
+       "tt.broadcast": 18,
+       "tt.contiguity": 2,
+       "tt.make_tensor_ptr": 4,
+       "tt.dot": 4,
+       "tt.advance": 4,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "ttir": {
+      "bytes": 38971,
+      "sha256": "bad38346d343d14e4e7c650f855b3f6d7cfb1c4a39340accb687052e58738a77",
+      "frequency": {
+       "tt.ptr": 92,
+       "tt.divisibility": 11,
+       "tt.addptr": 31,
+       "tt.load": 18,
+       "tt.make_range": 5,
+       "tt.splat": 30,
+       "tt.expand_dims": 24,
+       "tt.broadcast": 24,
+       "tt.contiguity": 2,
+       "tt.dot": 4,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "ttgir": {
+      "bytes": 58420,
+      "sha256": "85ff3fd1fb05bf63765789c7175e8e947c8c2cf518a30e45651c5fb6cd80a4db",
+      "frequency": {
+       "ttg.blocked": 2,
+       "ttg.linear": 2,
+       "ttg.iluvatar_mma": 2,
+       "ttg.swizzled_shared": 2,
+       "ttg.num": 2,
+       "tt.ptr": 102,
+       "tt.divisibility": 11,
+       "ttg.slice": 130,
+       "tt.addptr": 35,
+       "tt.load": 16,
+       "tt.make_range": 16,
+       "tt.splat": 36,
+       "tt.expand_dims": 24,
+       "tt.broadcast": 24,
+       "tt.contiguity": 2,
+       "ttg.local_alloc": 6,
+       "ttg.memdesc": 40,
+       "ttg.memdesc_index": 12,
+       "ttg.async_copy_global_to_local": 8,
+       "ttg.async_commit_group": 8,
+       "ttg.async.token": 8,
+       "ttg.local_load": 6,
+       "ttg.dot_op": 14,
+       "ttg.async_wait": 4,
+       "tt.dot": 4,
+       "ttg.local_dealloc": 4,
+       "ttg.convert_layout": 2,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "llir": {
+      "bytes": 322051,
+      "sha256": "98f1415a2ed942db46d4d4e9afc348da56bf5f307edc4433415ec4adc1223069",
+      "frequency": {
+       "llvm.exp2.f32": 97,
+       "llvm.nvvm.read.ptx.sreg.ctaid.x": 2,
+       "llvm.bi.load.kop.v1i32": 38,
+       "llvm.nvvm.read.ptx.sreg.tid.x": 2,
+       "llvm.smin.i32": 3,
+       "llvm.bi.load.kop.v1f32": 45,
+       "llvm.bi.load.kop.v4i8": 25,
+       "llvm.bi.sme.load.16x1b64.colxfb8": 9,
+       "llvm.nvvm.barrier.cta.sync.aligned.all": 5,
+       "llvm.bi.sl.waitcnt": 5,
+       "llvm.bi.sl.barrier.alu": 3,
+       "llvm.bi.matrix.mad.i32x4.i8x8": 97,
+       "llvm.nvvm.prmt": 97,
+       "llvm.bi.slb.shfl.idx.b32.i32": 49,
+       "llvm.bi.store.kop.v2bf16": 49
+      },
+      "load_vec": {
+       "2": 64,
+       "4": 48,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "asm": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "frequency": {},
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "cubin": {
+      "bytes": 52496,
+      "sha256": "b73bc65dcaefd61399c98203bac6fad0d904970d25af9fdeeaa73fd54528e78f"
+     }
+    },
+    "regs": 245,
+    "spills": 0,
+    "smem": 49152,
+    "tcu": true
+   },
+   "dense_ptr_i32": {
+    "ir": {
+     "source": {
+      "bytes": 65980,
+      "sha256": "36b1372eac84bf384eb6789f63a7334ad8f18084deb4deaa08c7286bdc054de0",
+      "frequency": {
+       "tt.func": 7,
+       "tt.ptr": 129,
+       "tt.divisibility": 11,
+       "tt.addptr": 32,
+       "tt.load": 18,
+       "tt.call": 8,
+       "tt.return": 11,
+       "tt.make_range": 8,
+       "tt.splat": 22,
+       "tt.bitcast": 2,
+       "tt.expand_dims": 18,
+       "tt.broadcast": 18,
+       "tt.contiguity": 2,
+       "tt.make_tensor_ptr": 4,
+       "tt.join": 6,
+       "tt.reshape": 2,
+       "tt.dot": 4,
+       "tt.advance": 4,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "ttir": {
+      "bytes": 45441,
+      "sha256": "b780f9c2f910d7e1e256b6af60c4380d154eb42806e012fbe78959d4e57ae0be",
+      "frequency": {
+       "tt.ptr": 96,
+       "tt.divisibility": 11,
+       "tt.addptr": 31,
+       "tt.load": 18,
+       "tt.make_range": 7,
+       "tt.splat": 30,
+       "tt.bitcast": 2,
+       "tt.expand_dims": 24,
+       "tt.broadcast": 24,
+       "tt.contiguity": 2,
+       "tt.join": 6,
+       "tt.reshape": 2,
+       "tt.dot": 4,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "ttgir": {
+      "bytes": 68155,
+      "sha256": "649c403e337a80ba0f71d514c6a6f812f7746c3e446df616f458231551393468",
+      "frequency": {
+       "ttg.blocked": 5,
+       "ttg.linear": 2,
+       "ttg.iluvatar_mma": 2,
+       "ttg.swizzled_shared": 3,
+       "ttg.num": 2,
+       "tt.ptr": 106,
+       "tt.divisibility": 11,
+       "ttg.slice": 130,
+       "tt.addptr": 35,
+       "tt.load": 12,
+       "tt.make_range": 16,
+       "tt.splat": 36,
+       "tt.bitcast": 2,
+       "tt.expand_dims": 24,
+       "tt.broadcast": 24,
+       "tt.contiguity": 2,
+       "ttg.local_alloc": 8,
+       "ttg.memdesc": 54,
+       "ttg.memdesc_index": 16,
+       "ttg.async_copy_global_to_local": 12,
+       "ttg.async_commit_group": 12,
+       "ttg.async.token": 12,
+       "ttg.async_wait": 4,
+       "ttg.local_load": 8,
+       "tt.join": 6,
+       "tt.reshape": 2,
+       "ttg.dot_op": 14,
+       "tt.dot": 4,
+       "ttg.local_dealloc": 6,
+       "ttg.convert_layout": 2,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "llir": {
+      "bytes": 318965,
+      "sha256": "900044276d1fdc3acf2e6123c1dc3ead705b2aec6236faade56fc7930b1b272e",
+      "frequency": {
+       "llvm.exp2.f32": 97,
+       "llvm.nvvm.read.ptx.sreg.ctaid.x": 2,
+       "llvm.bi.load.kop.v1i32": 62,
+       "llvm.nvvm.read.ptx.sreg.tid.x": 2,
+       "llvm.smin.i32": 3,
+       "llvm.bi.load.kop.v1f32": 45,
+       "llvm.bi.sme.load.16x1b64.colxfb8": 9,
+       "llvm.bi.sl.waitcnt": 5,
+       "llvm.nvvm.barrier.cta.sync.aligned.all": 7,
+       "llvm.bi.matrix.mad.i32x4.i8x8": 97,
+       "llvm.nvvm.prmt": 97,
+       "llvm.bi.slb.shfl.idx.b32.i32": 49,
+       "llvm.bi.store.kop.v2bf16": 49
+      },
+      "load_vec": {
+       "2": 64,
+       "4": 48,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "asm": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "frequency": {},
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "cubin": {
+      "bytes": 53296,
+      "sha256": "98a607febbd671aa0858d2f6ee3a56704afdbad1cd50a7424298935b150095a5"
+     }
+    },
+    "regs": 212,
+    "spills": 0,
+    "smem": 65536,
+    "tcu": true
+   },
+   "sparse_i8": {
+    "ir": {
+     "source": {
+      "bytes": 58978,
+      "sha256": "d9c78cf03477311f9e3ae35c35009a0d3895f241b3c4b3a2c49c3e5bef00f62b",
+      "frequency": {
+       "tt.func": 7,
+       "tt.ptr": 125,
+       "tt.divisibility": 11,
+       "tt.addptr": 32,
+       "tt.load": 18,
+       "tt.call": 8,
+       "tt.return": 11,
+       "tt.make_range": 6,
+       "tt.splat": 22,
+       "tt.expand_dims": 18,
+       "tt.broadcast": 18,
+       "tt.contiguity": 2,
+       "tt.make_tensor_ptr": 4,
+       "tt.dot": 4,
+       "tt.advance": 4,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "ttir": {
+      "bytes": 38965,
+      "sha256": "d40d54cee11999a8c4925493cbaf1df5241ca652a3591a12d72306172187fc49",
+      "frequency": {
+       "tt.ptr": 92,
+       "tt.divisibility": 11,
+       "tt.addptr": 31,
+       "tt.load": 18,
+       "tt.make_range": 5,
+       "tt.splat": 30,
+       "tt.expand_dims": 24,
+       "tt.broadcast": 24,
+       "tt.contiguity": 2,
+       "tt.dot": 4,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "ttgir": {
+      "bytes": 59940,
+      "sha256": "36cfebf6904e8d2e6cc78425eb50a0edbf2fed054efb27e3889abb5a22c76ba6",
+      "frequency": {
+       "ttg.blocked": 2,
+       "ttg.linear": 2,
+       "ttg.iluvatar_mma": 2,
+       "ttg.swizzled_shared": 2,
+       "ttg.num": 2,
+       "tt.ptr": 110,
+       "tt.divisibility": 11,
+       "ttg.slice": 142,
+       "tt.addptr": 37,
+       "tt.load": 18,
+       "tt.make_range": 16,
+       "tt.splat": 38,
+       "tt.expand_dims": 24,
+       "tt.broadcast": 24,
+       "tt.contiguity": 2,
+       "ttg.local_alloc": 6,
+       "ttg.memdesc": 40,
+       "ttg.memdesc_index": 12,
+       "ttg.async_copy_global_to_local": 8,
+       "ttg.async_commit_group": 8,
+       "ttg.async.token": 8,
+       "ttg.local_load": 6,
+       "ttg.dot_op": 14,
+       "ttg.async_wait": 4,
+       "tt.dot": 4,
+       "ttg.local_dealloc": 4,
+       "ttg.convert_layout": 2,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "llir": {
+      "bytes": 325803,
+      "sha256": "8b810b5e95908a3e0329a39765b05ddf06a0c4b0d92f467c415181e33b54d64c",
+      "frequency": {
+       "llvm.exp2.f32": 97,
+       "llvm.nvvm.read.ptx.sreg.ctaid.x": 2,
+       "llvm.bi.load.kop.v1i32": 50,
+       "llvm.nvvm.read.ptx.sreg.tid.x": 2,
+       "llvm.smin.i32": 3,
+       "llvm.bi.load.kop.v1f32": 45,
+       "llvm.bi.load.kop.v4i8": 25,
+       "llvm.bi.sme.load.16x1b64.colxfb8": 9,
+       "llvm.nvvm.barrier.cta.sync.aligned.all": 5,
+       "llvm.bi.sl.waitcnt": 5,
+       "llvm.bi.sl.barrier.alu": 3,
+       "llvm.bi.matrix.mad.i32x4.i8x8": 97,
+       "llvm.nvvm.prmt": 97,
+       "llvm.bi.slb.shfl.idx.b32.i32": 49,
+       "llvm.bi.store.kop.v2bf16": 49
+      },
+      "load_vec": {
+       "2": 64,
+       "4": 48,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "asm": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "frequency": {},
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "cubin": {
+      "bytes": 53136,
+      "sha256": "9d2003f951b35c86fa82cb6ddb42d9ba70a0e08cf494a41b31b7aa25d4156cd0"
+     }
+    },
+    "regs": 245,
+    "spills": 0,
+    "smem": 49152,
+    "tcu": true
+   },
+   "sparse_i32": {
+    "ir": {
+     "source": {
+      "bytes": 65968,
+      "sha256": "80cdd0e2b3db17a36f7c146830066eda49c32d45f38b06eb7ef220fdfe1f26fe",
+      "frequency": {
+       "tt.func": 7,
+       "tt.ptr": 129,
+       "tt.divisibility": 11,
+       "tt.addptr": 32,
+       "tt.load": 18,
+       "tt.call": 8,
+       "tt.return": 11,
+       "tt.make_range": 8,
+       "tt.splat": 22,
+       "tt.bitcast": 2,
+       "tt.expand_dims": 18,
+       "tt.broadcast": 18,
+       "tt.contiguity": 2,
+       "tt.make_tensor_ptr": 4,
+       "tt.join": 6,
+       "tt.reshape": 2,
+       "tt.dot": 4,
+       "tt.advance": 4,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "ttir": {
+      "bytes": 45435,
+      "sha256": "850e7899209f46d444df4289a9f754455d99a268967a1f60705508ad10ec1b7c",
+      "frequency": {
+       "tt.ptr": 96,
+       "tt.divisibility": 11,
+       "tt.addptr": 31,
+       "tt.load": 18,
+       "tt.make_range": 7,
+       "tt.splat": 30,
+       "tt.bitcast": 2,
+       "tt.expand_dims": 24,
+       "tt.broadcast": 24,
+       "tt.contiguity": 2,
+       "tt.join": 6,
+       "tt.reshape": 2,
+       "tt.dot": 4,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "ttgir": {
+      "bytes": 69673,
+      "sha256": "72f24870c9de615556c177f791cbfecc6769f4879232867298c9174c98060213",
+      "frequency": {
+       "ttg.blocked": 5,
+       "ttg.linear": 2,
+       "ttg.iluvatar_mma": 2,
+       "ttg.swizzled_shared": 3,
+       "ttg.num": 2,
+       "tt.ptr": 114,
+       "tt.divisibility": 11,
+       "ttg.slice": 142,
+       "tt.addptr": 37,
+       "tt.load": 14,
+       "tt.make_range": 16,
+       "tt.splat": 38,
+       "tt.bitcast": 2,
+       "tt.expand_dims": 24,
+       "tt.broadcast": 24,
+       "tt.contiguity": 2,
+       "ttg.local_alloc": 8,
+       "ttg.memdesc": 54,
+       "ttg.memdesc_index": 16,
+       "ttg.async_copy_global_to_local": 12,
+       "ttg.async_commit_group": 12,
+       "ttg.async.token": 12,
+       "ttg.async_wait": 4,
+       "ttg.local_load": 8,
+       "tt.join": 6,
+       "tt.reshape": 2,
+       "ttg.dot_op": 14,
+       "tt.dot": 4,
+       "ttg.local_dealloc": 6,
+       "ttg.convert_layout": 2,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "llir": {
+      "bytes": 322711,
+      "sha256": "5c7f432c65a2e3a5cbbb63ab031417cafb89a30eaa8d447d44eddc431f915691",
+      "frequency": {
+       "llvm.exp2.f32": 97,
+       "llvm.nvvm.read.ptx.sreg.ctaid.x": 2,
+       "llvm.bi.load.kop.v1i32": 74,
+       "llvm.nvvm.read.ptx.sreg.tid.x": 2,
+       "llvm.smin.i32": 3,
+       "llvm.bi.load.kop.v1f32": 45,
+       "llvm.bi.sme.load.16x1b64.colxfb8": 9,
+       "llvm.bi.sl.waitcnt": 5,
+       "llvm.nvvm.barrier.cta.sync.aligned.all": 7,
+       "llvm.bi.matrix.mad.i32x4.i8x8": 97,
+       "llvm.nvvm.prmt": 97,
+       "llvm.bi.slb.shfl.idx.b32.i32": 49,
+       "llvm.bi.store.kop.v2bf16": 49
+      },
+      "load_vec": {
+       "2": 64,
+       "4": 48,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "asm": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "frequency": {},
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "cubin": {
+      "bytes": 53912,
+      "sha256": "1f4653e78d10e1c445e0431e1bd66cee2fad40ccf6c2d51454d435372dd8c109"
+     }
+    },
+    "regs": 212,
+    "spills": 0,
+    "smem": 65536,
+    "tcu": true
+   },
+   "striped_only_i8": {
+    "ir": {
+     "source": {
+      "bytes": 58982,
+      "sha256": "85dc9fcd84a5ea3933ae4c554a8e6dfc691bc2305607c16441c9acdd4bb4a90d",
+      "frequency": {
+       "tt.func": 7,
+       "tt.ptr": 125,
+       "tt.divisibility": 11,
+       "tt.addptr": 32,
+       "tt.load": 18,
+       "tt.call": 8,
+       "tt.return": 11,
+       "tt.make_range": 6,
+       "tt.splat": 22,
+       "tt.expand_dims": 18,
+       "tt.broadcast": 18,
+       "tt.contiguity": 2,
+       "tt.make_tensor_ptr": 4,
+       "tt.dot": 4,
+       "tt.advance": 4,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "ttir": {
+      "bytes": 38977,
+      "sha256": "ec0965be9b302067322bee660d054b5030e2bf999373cfcde32fc71d0566b2c9",
+      "frequency": {
+       "tt.ptr": 92,
+       "tt.divisibility": 11,
+       "tt.addptr": 31,
+       "tt.load": 18,
+       "tt.make_range": 5,
+       "tt.splat": 30,
+       "tt.expand_dims": 24,
+       "tt.broadcast": 24,
+       "tt.contiguity": 2,
+       "tt.dot": 4,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "ttgir": {
+      "bytes": 59952,
+      "sha256": "5722f07581755c2ee37a6b805e47846a50c442ab59790732f6bf2f9d8115c0d7",
+      "frequency": {
+       "ttg.blocked": 2,
+       "ttg.linear": 2,
+       "ttg.iluvatar_mma": 2,
+       "ttg.swizzled_shared": 2,
+       "ttg.num": 2,
+       "tt.ptr": 110,
+       "tt.divisibility": 11,
+       "ttg.slice": 142,
+       "tt.addptr": 37,
+       "tt.load": 18,
+       "tt.make_range": 16,
+       "tt.splat": 38,
+       "tt.expand_dims": 24,
+       "tt.broadcast": 24,
+       "tt.contiguity": 2,
+       "ttg.local_alloc": 6,
+       "ttg.memdesc": 40,
+       "ttg.memdesc_index": 12,
+       "ttg.async_copy_global_to_local": 8,
+       "ttg.async_commit_group": 8,
+       "ttg.async.token": 8,
+       "ttg.local_load": 6,
+       "ttg.dot_op": 14,
+       "ttg.async_wait": 4,
+       "tt.dot": 4,
+       "ttg.local_dealloc": 4,
+       "ttg.convert_layout": 2,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "llir": {
+      "bytes": 325793,
+      "sha256": "b10d16e5e780597a024ac42522de8bfde138e72345c4dc5bf925e5890e4ac23b",
+      "frequency": {
+       "llvm.exp2.f32": 97,
+       "llvm.nvvm.read.ptx.sreg.ctaid.x": 2,
+       "llvm.bi.load.kop.v1i32": 50,
+       "llvm.nvvm.read.ptx.sreg.tid.x": 2,
+       "llvm.smin.i32": 3,
+       "llvm.bi.load.kop.v1f32": 45,
+       "llvm.bi.load.kop.v4i8": 25,
+       "llvm.bi.sme.load.16x1b64.colxfb8": 9,
+       "llvm.nvvm.barrier.cta.sync.aligned.all": 5,
+       "llvm.bi.sl.waitcnt": 5,
+       "llvm.bi.sl.barrier.alu": 3,
+       "llvm.bi.matrix.mad.i32x4.i8x8": 97,
+       "llvm.nvvm.prmt": 97,
+       "llvm.bi.slb.shfl.idx.b32.i32": 49,
+       "llvm.bi.store.kop.v2bf16": 49
+      },
+      "load_vec": {
+       "2": 64,
+       "4": 48,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "asm": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "frequency": {},
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "cubin": {
+      "bytes": 53160,
+      "sha256": "db14183abdf411abddb91f34262eda63a356263ec4999a6914bc8aadde88f3a7"
+     }
+    },
+    "regs": 245,
+    "spills": 0,
+    "smem": 49152,
+    "tcu": true
+   },
+   "striped_only_i32": {
+    "ir": {
+     "source": {
+      "bytes": 65972,
+      "sha256": "b302a8f2425188b114701cdae808234a4b823dbdbc477a1fd10639bebb6da4c5",
+      "frequency": {
+       "tt.func": 7,
+       "tt.ptr": 129,
+       "tt.divisibility": 11,
+       "tt.addptr": 32,
+       "tt.load": 18,
+       "tt.call": 8,
+       "tt.return": 11,
+       "tt.make_range": 8,
+       "tt.splat": 22,
+       "tt.bitcast": 2,
+       "tt.expand_dims": 18,
+       "tt.broadcast": 18,
+       "tt.contiguity": 2,
+       "tt.make_tensor_ptr": 4,
+       "tt.join": 6,
+       "tt.reshape": 2,
+       "tt.dot": 4,
+       "tt.advance": 4,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "ttir": {
+      "bytes": 45447,
+      "sha256": "e21dc1e7736140ef4d4b33faae577c014341b8db6e4e1c6f9d6a0b17b0b4a917",
+      "frequency": {
+       "tt.ptr": 96,
+       "tt.divisibility": 11,
+       "tt.addptr": 31,
+       "tt.load": 18,
+       "tt.make_range": 7,
+       "tt.splat": 30,
+       "tt.bitcast": 2,
+       "tt.expand_dims": 24,
+       "tt.broadcast": 24,
+       "tt.contiguity": 2,
+       "tt.join": 6,
+       "tt.reshape": 2,
+       "tt.dot": 4,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "ttgir": {
+      "bytes": 69685,
+      "sha256": "9881fd3c850edcb8bfca8c3a5087f863b5615221f5bf757af214945f216ba10e",
+      "frequency": {
+       "ttg.blocked": 5,
+       "ttg.linear": 2,
+       "ttg.iluvatar_mma": 2,
+       "ttg.swizzled_shared": 3,
+       "ttg.num": 2,
+       "tt.ptr": 114,
+       "tt.divisibility": 11,
+       "ttg.slice": 142,
+       "tt.addptr": 37,
+       "tt.load": 14,
+       "tt.make_range": 16,
+       "tt.splat": 38,
+       "tt.bitcast": 2,
+       "tt.expand_dims": 24,
+       "tt.broadcast": 24,
+       "tt.contiguity": 2,
+       "ttg.local_alloc": 8,
+       "ttg.memdesc": 54,
+       "ttg.memdesc_index": 16,
+       "ttg.async_copy_global_to_local": 12,
+       "ttg.async_commit_group": 12,
+       "ttg.async.token": 12,
+       "ttg.async_wait": 4,
+       "ttg.local_load": 8,
+       "tt.join": 6,
+       "tt.reshape": 2,
+       "ttg.dot_op": 14,
+       "tt.dot": 4,
+       "ttg.local_dealloc": 6,
+       "ttg.convert_layout": 2,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "llir": {
+      "bytes": 322701,
+      "sha256": "e8b235595928ea7c4f26d897bd0eb66bc779de5ac00424a7e473df11bb181cb1",
+      "frequency": {
+       "llvm.exp2.f32": 97,
+       "llvm.nvvm.read.ptx.sreg.ctaid.x": 2,
+       "llvm.bi.load.kop.v1i32": 74,
+       "llvm.nvvm.read.ptx.sreg.tid.x": 2,
+       "llvm.smin.i32": 3,
+       "llvm.bi.load.kop.v1f32": 45,
+       "llvm.bi.sme.load.16x1b64.colxfb8": 9,
+       "llvm.bi.sl.waitcnt": 5,
+       "llvm.nvvm.barrier.cta.sync.aligned.all": 7,
+       "llvm.bi.matrix.mad.i32x4.i8x8": 97,
+       "llvm.nvvm.prmt": 97,
+       "llvm.bi.slb.shfl.idx.b32.i32": 49,
+       "llvm.bi.store.kop.v2bf16": 49
+      },
+      "load_vec": {
+       "2": 64,
+       "4": 48,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "asm": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "frequency": {},
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "cubin": {
+      "bytes": 53920,
+      "sha256": "227bc09657b2c53275206170ca20ce77aa75a96434d317082a3a77875bc0105c"
+     }
+    },
+    "regs": 212,
+    "spills": 0,
+    "smem": 65536,
+    "tcu": true
+   },
+   "striped_total_i8": {
+    "ir": {
+     "source": {
+      "bytes": 58982,
+      "sha256": "72b8e45da421b286508b37c0cea864bbcaf8ebf5b12d539f117263b3fe736f83",
+      "frequency": {
+       "tt.func": 7,
+       "tt.ptr": 125,
+       "tt.divisibility": 11,
+       "tt.addptr": 32,
+       "tt.load": 18,
+       "tt.call": 8,
+       "tt.return": 11,
+       "tt.make_range": 6,
+       "tt.splat": 22,
+       "tt.expand_dims": 18,
+       "tt.broadcast": 18,
+       "tt.contiguity": 2,
+       "tt.make_tensor_ptr": 4,
+       "tt.dot": 4,
+       "tt.advance": 4,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "ttir": {
+      "bytes": 38977,
+      "sha256": "ec0965be9b302067322bee660d054b5030e2bf999373cfcde32fc71d0566b2c9",
+      "frequency": {
+       "tt.ptr": 92,
+       "tt.divisibility": 11,
+       "tt.addptr": 31,
+       "tt.load": 18,
+       "tt.make_range": 5,
+       "tt.splat": 30,
+       "tt.expand_dims": 24,
+       "tt.broadcast": 24,
+       "tt.contiguity": 2,
+       "tt.dot": 4,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "ttgir": {
+      "bytes": 59952,
+      "sha256": "5722f07581755c2ee37a6b805e47846a50c442ab59790732f6bf2f9d8115c0d7",
+      "frequency": {
+       "ttg.blocked": 2,
+       "ttg.linear": 2,
+       "ttg.iluvatar_mma": 2,
+       "ttg.swizzled_shared": 2,
+       "ttg.num": 2,
+       "tt.ptr": 110,
+       "tt.divisibility": 11,
+       "ttg.slice": 142,
+       "tt.addptr": 37,
+       "tt.load": 18,
+       "tt.make_range": 16,
+       "tt.splat": 38,
+       "tt.expand_dims": 24,
+       "tt.broadcast": 24,
+       "tt.contiguity": 2,
+       "ttg.local_alloc": 6,
+       "ttg.memdesc": 40,
+       "ttg.memdesc_index": 12,
+       "ttg.async_copy_global_to_local": 8,
+       "ttg.async_commit_group": 8,
+       "ttg.async.token": 8,
+       "ttg.local_load": 6,
+       "ttg.dot_op": 14,
+       "ttg.async_wait": 4,
+       "tt.dot": 4,
+       "ttg.local_dealloc": 4,
+       "ttg.convert_layout": 2,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "llir": {
+      "bytes": 325793,
+      "sha256": "b10d16e5e780597a024ac42522de8bfde138e72345c4dc5bf925e5890e4ac23b",
+      "frequency": {
+       "llvm.exp2.f32": 97,
+       "llvm.nvvm.read.ptx.sreg.ctaid.x": 2,
+       "llvm.bi.load.kop.v1i32": 50,
+       "llvm.nvvm.read.ptx.sreg.tid.x": 2,
+       "llvm.smin.i32": 3,
+       "llvm.bi.load.kop.v1f32": 45,
+       "llvm.bi.load.kop.v4i8": 25,
+       "llvm.bi.sme.load.16x1b64.colxfb8": 9,
+       "llvm.nvvm.barrier.cta.sync.aligned.all": 5,
+       "llvm.bi.sl.waitcnt": 5,
+       "llvm.bi.sl.barrier.alu": 3,
+       "llvm.bi.matrix.mad.i32x4.i8x8": 97,
+       "llvm.nvvm.prmt": 97,
+       "llvm.bi.slb.shfl.idx.b32.i32": 49,
+       "llvm.bi.store.kop.v2bf16": 49
+      },
+      "load_vec": {
+       "2": 64,
+       "4": 48,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "asm": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "frequency": {},
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "cubin": {
+      "bytes": 53160,
+      "sha256": "db14183abdf411abddb91f34262eda63a356263ec4999a6914bc8aadde88f3a7"
+     }
+    },
+    "regs": 245,
+    "spills": 0,
+    "smem": 49152,
+    "tcu": true
+   },
+   "striped_total_i32": {
+    "ir": {
+     "source": {
+      "bytes": 65972,
+      "sha256": "bd0a29b1cc9c9edf6d963662e7ae0013c14e27c89c2e9825547dc7d672f85108",
+      "frequency": {
+       "tt.func": 7,
+       "tt.ptr": 129,
+       "tt.divisibility": 11,
+       "tt.addptr": 32,
+       "tt.load": 18,
+       "tt.call": 8,
+       "tt.return": 11,
+       "tt.make_range": 8,
+       "tt.splat": 22,
+       "tt.bitcast": 2,
+       "tt.expand_dims": 18,
+       "tt.broadcast": 18,
+       "tt.contiguity": 2,
+       "tt.make_tensor_ptr": 4,
+       "tt.join": 6,
+       "tt.reshape": 2,
+       "tt.dot": 4,
+       "tt.advance": 4,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "ttir": {
+      "bytes": 45447,
+      "sha256": "e21dc1e7736140ef4d4b33faae577c014341b8db6e4e1c6f9d6a0b17b0b4a917",
+      "frequency": {
+       "tt.ptr": 96,
+       "tt.divisibility": 11,
+       "tt.addptr": 31,
+       "tt.load": 18,
+       "tt.make_range": 7,
+       "tt.splat": 30,
+       "tt.bitcast": 2,
+       "tt.expand_dims": 24,
+       "tt.broadcast": 24,
+       "tt.contiguity": 2,
+       "tt.join": 6,
+       "tt.reshape": 2,
+       "tt.dot": 4,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "ttgir": {
+      "bytes": 69685,
+      "sha256": "9881fd3c850edcb8bfca8c3a5087f863b5615221f5bf757af214945f216ba10e",
+      "frequency": {
+       "ttg.blocked": 5,
+       "ttg.linear": 2,
+       "ttg.iluvatar_mma": 2,
+       "ttg.swizzled_shared": 3,
+       "ttg.num": 2,
+       "tt.ptr": 114,
+       "tt.divisibility": 11,
+       "ttg.slice": 142,
+       "tt.addptr": 37,
+       "tt.load": 14,
+       "tt.make_range": 16,
+       "tt.splat": 38,
+       "tt.bitcast": 2,
+       "tt.expand_dims": 24,
+       "tt.broadcast": 24,
+       "tt.contiguity": 2,
+       "ttg.local_alloc": 8,
+       "ttg.memdesc": 54,
+       "ttg.memdesc_index": 16,
+       "ttg.async_copy_global_to_local": 12,
+       "ttg.async_commit_group": 12,
+       "ttg.async.token": 12,
+       "ttg.async_wait": 4,
+       "ttg.local_load": 8,
+       "tt.join": 6,
+       "tt.reshape": 2,
+       "ttg.dot_op": 14,
+       "tt.dot": 4,
+       "ttg.local_dealloc": 6,
+       "ttg.convert_layout": 2,
+       "tt.store": 2
+      },
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "llir": {
+      "bytes": 322701,
+      "sha256": "e8b235595928ea7c4f26d897bd0eb66bc779de5ac00424a7e473df11bb181cb1",
+      "frequency": {
+       "llvm.exp2.f32": 97,
+       "llvm.nvvm.read.ptx.sreg.ctaid.x": 2,
+       "llvm.bi.load.kop.v1i32": 74,
+       "llvm.nvvm.read.ptx.sreg.tid.x": 2,
+       "llvm.smin.i32": 3,
+       "llvm.bi.load.kop.v1f32": 45,
+       "llvm.bi.sme.load.16x1b64.colxfb8": 9,
+       "llvm.bi.sl.waitcnt": 5,
+       "llvm.nvvm.barrier.cta.sync.aligned.all": 7,
+       "llvm.bi.matrix.mad.i32x4.i8x8": 97,
+       "llvm.nvvm.prmt": 97,
+       "llvm.bi.slb.shfl.idx.b32.i32": 49,
+       "llvm.bi.store.kop.v2bf16": 49
+      },
+      "load_vec": {
+       "2": 64,
+       "4": 48,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "asm": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "frequency": {},
+      "load_vec": {
+       "2": 0,
+       "4": 0,
+       "8": 0,
+       "16": 0,
+       "32": 0
+      }
+     },
+     "cubin": {
+      "bytes": 53920,
+      "sha256": "227bc09657b2c53275206170ca20ce77aa75a96434d317082a3a77875bc0105c"
+     }
+    },
+    "regs": 212,
+    "spills": 0,
+    "smem": 65536,
+    "tcu": true
+   }
+  },
+  "timings": {
+   "dense_only": {
+    "ms": 1.3460307121276855,
+    "times": [
+     1.3460307121276855
+    ]
+   },
+   "dense_expansion": {
+    "ms": 1.639007806777954,
+    "times": [
+     1.639007806777954
+    ]
+   },
+   "dense_block_i8": {
+    "ms": 1.3739268779754639,
+    "times": [
+     1.3739268779754639
+    ]
+   },
+   "dense_ptr_i8": {
+    "ms": 4.441396236419678,
+    "times": [
+     4.441396236419678
+    ]
+   },
+   "dense_ptr_i32": {
+    "ms": 6.439157485961914,
+    "times": [
+     6.439157485961914
+    ]
+   },
+   "sparse_i8": {
+    "ms": 4.437273025512695,
+    "times": [
+     4.437273025512695
+    ]
+   },
+   "sparse_i32": {
+    "ms": 6.416915416717529,
+    "times": [
+     6.416915416717529
+    ]
+   },
+   "striped_only_i8": {
+    "ms": 4.40033483505249,
+    "times": [
+     4.40033483505249
+    ]
+   },
+   "striped_only_i32": {
+    "ms": 6.853157997131348,
+    "times": [
+     6.853157997131348
+    ]
+   },
+   "striped_total_i8": {
+    "ms": 4.6254425048828125,
+    "times": [
+     4.6254425048828125
+    ]
+   },
+   "striped_total_i32": {
+    "ms": 7.052980899810791,
+    "times": [
+     7.052980899810791
+    ]
+   }
+  }
+ }
+]
