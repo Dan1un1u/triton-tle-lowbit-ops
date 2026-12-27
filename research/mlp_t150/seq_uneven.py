@@ -118,3 +118,8 @@ def run(
                 reg=jit.n_regs, spill=jit.n_spills, shared=jit.metadata.shared
             )
     return (out, t) if retain else out
+
+
+def best(pair, args, w, retain=False):
+    """Fix a conservative split before whole-model measurements. No input-dependent tuning."""
+    return run(pair, args, w, 1536, 128, 1, 16, 1, retain=retain)

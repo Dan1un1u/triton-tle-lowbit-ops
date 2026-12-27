@@ -65,20 +65,27 @@ class DownInputs:
         self.device = args[0].device
         self.reference = reference
 
-    def run(self, pair, weights):
+    def run(self, pair, weights, mode):
         import seq_interleave
 
-        result = seq_interleave.run(
-            pair,
-            self.args,
-            weights,
-            width=1024,
-            g=128,
-            mode=1,
-            cluster=1,
-            drain_g=16,
-            retain=self.reference is not None,
-        )
+        if mode in tp_modes.WAVE:
+            import seq_uneven
+
+            result = seq_uneven.best(
+                pair, self.args, weights, retain=self.reference is not None
+            )
+        else:
+            result = seq_interleave.run(
+                pair,
+                self.args,
+                weights,
+                width=1024,
+                g=128,
+                mode=1,
+                cluster=1,
+                drain_g=16,
+                retain=self.reference is not None,
+            )
         if self.reference is None:
             return result
         import seq_panel
@@ -267,7 +274,7 @@ def combine(y, w, g, mode="seq48"):
             peer_slots = Pair(g.device_group)
         assert peer_slots.group is g.device_group and peer_slots.rank == rank
         out = (
-            y.run(peer_slots, h)
+            y.run(peer_slots, h, mode)
             if mode in tp_modes.PIPE
             else seq_push.run(peer_slots, y, h, "high", 512, 4)
         )

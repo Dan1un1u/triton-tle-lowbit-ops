@@ -70,6 +70,7 @@ def tapped(self, *args, **kw):
                 "seq_joint",
                 "seq_push",
                 "seq_interleave",
+                "seq_uneven",
             )
         ):
             name = self.fn.__name__

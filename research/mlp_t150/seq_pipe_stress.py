@@ -33,13 +33,19 @@ def test(rank, a):
     delay = torch.empty_like(y[:2048])
     bad = torch.zeros(1, dtype=torch.int32, device=y.device)
     assert a.repeats > 2 * len(operands)
+    if a.uneven:
+        import seq_uneven
     for i in range(a.repeats):
         if rank == (i // 13) % 2 and i % 11 == 0:
             for _ in range(8):
                 delay.copy_(y[:2048])
         k = (7 * i + i // 31) % len(operands)
-        actual = si.run(
-            pair, *operands[k], width=1024, g=128, mode=1, cluster=1, drain_g=16
+        actual = (
+            seq_uneven.best(pair, *operands[k])
+            if a.uneven
+            else si.run(
+                pair, *operands[k], width=1024, g=128, mode=1, cluster=1, drain_g=16
+            )
         )
         _check[(8192,)](actual, refs[k], bad, num_warps=8)
     verdict = dict(
@@ -49,6 +55,7 @@ def test(rank, a):
         changed=int(bad),
         inputs=len(operands),
         asymmetric=True,
+        uneven=a.uneven,
     )
     pair.close()
     print(verdict, flush=True)
@@ -72,5 +79,7 @@ def worker(rank, args):
 
 
 if __name__ == "__main__":
-    opts = m.arguments().parse_args()
+    p = m.arguments()
+    p.add_argument("--uneven", action="store_true")
+    opts = p.parse_args()
     torch.multiprocessing.spawn(worker, args=(opts,), nprocs=2, join=True)

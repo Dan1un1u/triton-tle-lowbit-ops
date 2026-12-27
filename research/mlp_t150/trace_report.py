@@ -102,10 +102,15 @@ def prefill(data):
         last_reduce = j + 1
         if names[j] == "_piece":
             assert (
-                names[j + 1 : j + 3] == ["_weave", "_drain"]
-                and "AllGather" in names[j + 3]
-                and names[j + 4] == "_inflate_one"
-            ), names[j : j + 5]
+                (
+                    names[j + 1 : j + 3] == ["_weave", "_drain"]
+                    and "AllGather" in names[j + 3]
+                )
+                or (
+                    names[j + 1 : j + 3] == ["_wave", "_flush"]
+                    and "AllReduce" in names[j + 3]
+                )
+            ) and names[j + 4] == "_inflate_one", names[j : j + 5]
             labels += [
                 "down",
                 "down_reduce_send",
