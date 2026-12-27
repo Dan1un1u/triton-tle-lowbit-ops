@@ -7,7 +7,7 @@ import triton.language as tl
 from backends.hygon_bw1000 import graph_routing as routing
 from backends.hygon_bw1000 import prefill_moe as expert
 from moe_stream import STREAMS, gate
-from down_stream import DOWN, direct, DOWN_PANELS
+from down_stream import DOWN, direct, DOWN_PANELS, DIRECT_DOWN
 import gate_panel
 
 
@@ -67,6 +67,8 @@ def chain(x, w, xs, ws, counts, order, dw, dws, weights, factor, name, *, mix=Tr
         routing._invert_routes[(128,)](order, inverse, 65536, 512, num_warps=4)
     arm = name.removesuffix("_mix")
     gate_name = "p16n" if arm in DOWN_PANELS else arm
+    if arm in DIRECT_DOWN:
+        gate_name = "pack4_kn"
     if gate_name in gate_panel.PANELS:
         mid, scale, _, _ = gate_panel.apply(
             x,w,xs,ws,counts,order,gate_name)

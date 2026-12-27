@@ -129,7 +129,7 @@ def one(path, args):
                 assert torch.equal(y,d["down"])
                 kernels[arm]=binary_id(k)
                 proof[arm]=compiled_instructions(k)
-            arm = "p16n"
+            arm = "pack4_kn" if arm in ds.DIRECT_DOWN else "p16n"
         if arm in gate_panel.PANELS:
             layout, reorder = gate_panel.PANELS[arm]
             layout_id = gate_panel.LAYOUTS.get(arm,(1536,64))

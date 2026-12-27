@@ -60,6 +60,7 @@ DOWN = {
     "d_hoist": (128, 128, 128, 8, 2),
     "d_shallow": (128, 128, 64, 8, 2),
     "d_square": (128, 128, 64, 4, 1),
+    "d_overlap": (128, 128, 64, 4, 2),
     "d_narrow": (64, 128, 64, 4, 1),
     "d_wide": (64, 256, 64, 4, 1),
 }
@@ -129,9 +130,24 @@ LINEAR = {"dt_async":(1,0),"dt_sync":(1,1),"dt_alias":(1,2),"dt_slim":(1,3),
 # origin of X indices, bit 2 expresses K iteration in tile units.
 SPELLINGS = {f"form{i}": (bool(i&1),bool(i&2),bool(i&4)) for i in range(8)}
 
+# C245. Transfer Gate's right-hand load pattern to the short-K projection.
+# All use the same pack4_kn Gate and mix. PN=1 leaves Decode weights intact.
+# A larger PN changes only the resident Down weight layout. It is replay-only
+# unless the corresponding single-row Decode layout is measured as well.
+DIRECT_DOWN = {
+    "cd_base":   ("d_hoist", 1),     # 8 waves, K128, 2 stages
+    "cd_slice":  ("d_shallow", 1),   # 8 waves, K64, 2 stages
+    "cd_four":   ("d_overlap", 1),   # 4 waves, K64, 2 stages
+    "cd_single": ("d_square", 1),    # 4 waves, K64, 1 stage
+    "cd_panel":  ("d_overlap", 16),  # 4 waves, K64, 2 stages, aligned panel
+    "cd_panel8": ("d_shallow", 16),  # 8 waves, K64, 2 stages, aligned panel
+}
+
+
 # The K slice equals the original dot-product tile. PN=1 retains
 # conventional row-major weights with identical indexing and dispatch.
 DOWN_PANELS = {
+    **DIRECT_DOWN,
     **{k:("d_hoist",v[0]) for k,v in LINEAR.items()},
     **dict.fromkeys(SPELLINGS,("d_hoist",1)),
     "dn_row": ("d_hoist",1),
@@ -172,7 +188,7 @@ def direct(x, w, xs, ws, counts, name):
         return out,k
     k = _ordered_down[(tiles * (2048 // bn),)](
         x, w, xs, ws, ends, tile_ends, owner, out, bm, bn, bk, pn,
-        *SPELLINGS.get(name,(False,False,False)),
+        *SPELLINGS.get(name, (name in DIRECT_DOWN, False, False)),
         num_warps=warps, num_stages=stages, enable_fp_fusion=False,
     )
     return out, k
