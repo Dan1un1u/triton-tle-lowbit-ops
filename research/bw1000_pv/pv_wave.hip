@@ -2356,7 +2356,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1243: panel<false,true,5,false,true,4,6>(a,stream); break; // mirror + MMAC
         case 1244: panel<false,true,5,false,true,4,7>(a,stream); break; // + LDS
         #endif
-        #if PV_FAMILY == 189
+        #if PV_FAMILY == 189 || PV_FAMILY == 195
         // D189. Cross the exact same bounded interior exp and FP32
         // accumulation order with FP16 and integer PV. Each version
         // uses a shared 16 KiB slab in two halves. FP16 V needs twice

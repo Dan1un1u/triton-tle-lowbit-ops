@@ -128,6 +128,30 @@ class Protocol(unittest.TestCase):
             other=validated(hot_versions(recipe,i))
             self.assertEqual(other,{key:i if x==1229 else x for key,x in base.items()})
 
+    def test_natural_pv_pair_matches_sites_and_decode(self):
+        import next_run as n
+        from prefill_rules import plan,validated
+        root=str(ROOT.parent/"scratch")
+        args=n.parser().parse_args(["--root",root,"--cases",root+"/cases","--gpu","free",
+             "--arm","panel","--gate","pack4_kn","--policy","issue","--page","serial",
+             "--rank-gate","87","--matched-controls","--steps","prepare","fp-panel",
+             "fp-sites","p127-sites","candidate"])
+        cmds,_=n.design(args)
+        self.assertTrue(any("-DPV_FAMILY=195" in c for c in cmds))
+        self.assertIn("1232/256/pack4_kn",cmds[-4])
+        self.assertNotIn("--prefill-map",cmds[-4])
+        base=validated(plan(n.POLICIES["issue"])[0])
+        for cmd in cmds[-4:]:
+            self.assertEqual(cmd[cmd.index("--mv-gate")+1],"87")
+            self.assertEqual(cmd[cmd.index("--decode-pages")+1],"serial")
+        for cmd,v in zip(cmds[-3:],(1232,1233,1246),strict=True):
+            at=cmd.index("--prefill-map")+1
+            other=validated(plan(cmd[at:at+len(n.POLICIES["issue"])])[0])
+            self.assertEqual(other,{key:v if x==1246 else x for key,x in base.items()})
+        args.steps=["pv-cross"]
+        with self.assertRaises(ValueError):
+            n.design(args)
+
     def test_next_recipe_seal_does_not_change_qkv_samples(self):
         import next_run as n
         root = str(ROOT.parent / "private-fixtures")

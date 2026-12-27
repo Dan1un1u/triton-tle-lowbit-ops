@@ -42,7 +42,7 @@ POLICIES["selective"] = tuple(t.replace("1219/","1222/") for t in POLICIES["suff
 POLICIES["carry"] = tuple(t.replace("1222/","1229/") for t in POLICIES["selective"])
 POLICIES["issue"] = tuple(t.replace("1229/","1246/") for t in POLICIES["carry"])
 PREP = ("capture", "compile", "op", "experts", "moe", "route", "pages", "mv")
-STAGES = PREP + ("fixed", "rank-control", "panel-cross", "pv-cross", "fp-panel", "live", "bf16", "native", "frozen", "v1119", "candidate", "score")
+STAGES = PREP + ("fixed", "rank-control", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "bf16", "native", "frozen", "v1119", "candidate", "score")
 
 
 def parser():
@@ -92,7 +92,7 @@ def design(a):
         raise ValueError("Full integer-only PV error audit does not apply to the FP16 control")
     panel = a.arm=="panel"
     rank=getattr(a,"rank_gate",None)
-    if rank and (not panel or a.matched_controls or "panel-cross" in steps):
+    if rank and (not panel or "pv-cross" in steps or "panel-cross" in steps):
         raise ValueError("Joint Decode routing is a separate experiment on an audited Gate panel")
     mv_mode=str(rank or (53 if panel else 5))
     if not panel and (a.policy or a.sites or a.gate):
@@ -113,14 +113,16 @@ def design(a):
     if 1246 in layer_variants:
         ops.extend(str(v) for v in (1229,1238,1245,1247,1248) if str(v) not in ops)
     if a.matched_controls:
-        if not panel or 1229 not in layer_variants or a.page!="serial" or a.gate not in ("pack4_kn","pack_kn"):
-            raise ValueError("Use --arm panel --gate pack4_kn --page serial --policy carry for PV controls")
+        if not panel or len({1229,1246}&layer_variants)!=1 or a.page!="serial" or a.gate not in ("pack4_kn","pack_kn"):
+            raise ValueError("Use --arm panel --gate pack4_kn --page serial --policy carry or issue for PV controls")
+        if "pv-cross" in steps and 1229 not in layer_variants:
+            raise ValueError("The original 12-arm study requires --policy carry")
         ops.extend(str(v) for v in range(1230,1236) if str(v) not in ops)
-    elif "pv-cross" in steps or "fp-panel" in steps:
+    elif set(steps)&{"pv-cross","fp-panel","fp-sites","p127-sites"}:
         raise ValueError("The float counterfactual must use --matched-controls during preparation and evaluation")
     top=max(map(int,ops))
-    if a.matched_controls and top>=1236:
-        raise ValueError("The matched study only supports family D189")
+    if a.matched_controls and 1236<=top<1245:
+        raise ValueError("Natural PV controls require family D189 or A195")
     family=195 if top>=1245 else 191 if top>=1236 else 189 if top>=1230 else 183 if top>=1226 else 174 if top>=1221 else 162 if panel else 143
     gate=a.gate or "p16n"
     calls, outputs = [], []
@@ -207,7 +209,16 @@ def design(a):
         elif step=="fp-panel":
             run(step,*cases_args,*traced,"stage","--variant","1232",*KEYS,
                 "--dataflow","1232/256/"+gate,"--producer","both","--decode-route","key",
-                "--decode-pages",a.page,"--mv-gate","53")
+                "--decode-pages",a.page,"--mv-gate",mv_mode)
+        elif step in ("fp-sites","p127-sites"):
+            # Preserve the effective map at all non-treatment sites. The
+            # 1232/1233 pair shares the bounded exp, denominator and LDS
+            # budget. FP16 cannot reuse the integer register packer.
+            hot = "1246" if 1246 in layer_variants else "1229"
+            target = "1232" if step=="fp-sites" else "1233"
+            counter = [t.replace(hot+"/",target+"/",1) if t.startswith(hot+"/") else t for t in sites]
+            make_sites(counter)
+            run(step,*cases_args,*traced,"stage",*model,"--mv-gate",mv_mode,"--prefill-map",*counter)
         elif step=="rank-control":
             if not rank:
                 raise ValueError("Use a ranked panel build for paired comparison")
@@ -255,7 +266,7 @@ def main():
     env = dict(os.environ)
     for key in ("BW1000_ATTENTION_BUILD","BW1000_ATTENTION_FROM","PYTHONOPTIMIZE"):
         env.pop(key,None)
-    if {"prepare","capture","candidate","v1119","bf16","native","frozen"} & set(args.steps):
+    if {"prepare","capture","candidate","v1119","bf16","native","frozen","fp-panel","fp-sites","p127-sites"} & set(args.steps):
         check_cases(args.cases, "capture" in args.steps or ("prepare" in args.steps and not args.captures), True)
     args.root.mkdir(exist_ok=True,parents=True)
     for cmd in calls:
