@@ -338,9 +338,21 @@ def exponent_control():
         return results
 
     tail = evaluate("b83-both-tail", (32768,), 21)[32768, "fp16"]
+    evaluate("b83-both", triad.KEYS, 15)
+    paired = get("b83-switch")
+    assert paired["ids"] == [1119, 1125] and paired["rounds"] == 20
+    assert paired["proof"] == sha(E / "b83-both.json")
+    assert (paired["binary"], paired["stage"]) == identity[1:]
+    timing = schedule_audit.analyze(paired)
+    cross(timing, paired["summary"])
+    evidence = audit_bundle.audit(E, "pair", "b83")
+    assert evidence["binary"] == identity[1]
+    assert get("b83-receipt")["pci"] == get("b83-aa")["aa"]["device"]
+    assert paired["board"] == int(get("b83-receipt")["pci"][5:7], 16)
     return dict(
         aa=aa,
         exp_insns=exp_counts,
+        paired_ms=timing["wall_s"]["saved_ms"],
         full_us=[tail[k + "_full"] for k in ("vendor", "frozen", "pv1119", "pv1125")],
     )
 

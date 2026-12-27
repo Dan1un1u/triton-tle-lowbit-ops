@@ -1,0 +1,12 @@
+{
+  "variant": 1125,
+  "family": 83,
+  "source": "a30c96575ab3acccf2ff796697d2dd658db0d226",
+  "binary": "9ffe143308a4d1e1aa15d836b1a2af026c391128d0eaa095d47061d195d7eb86",
+  "panels": [
+    "natural-1125"
+  ],
+  "confirmation": true,
+  "check_rescues": false,
+  "require_guards": true
+}
