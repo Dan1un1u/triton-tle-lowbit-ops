@@ -1,5 +1,6 @@
 """Controlled Decode GEMVs on captured W8A8 inputs, including all O encoding work."""
 import argparse
+import ctypes as ct
 import json
 import os
 from pathlib import Path
@@ -53,6 +54,30 @@ def reference(data):
     return ref
 
 
+def all_ratios():
+    # Normal BF16 row maxima covering every mantissa and exponent 15..253.
+    # Smaller magnitudes than -10 exponent bins always encode to zero.
+    fn=ct.CDLL(str(Path("wave_mv.so").resolve(strict=True))).verify_round
+    fn.argtypes=[ct.c_void_p]*3+[ct.c_int,ct.c_int,ct.c_void_p]
+    fn.restype=ct.c_int
+    dist=torch.arange(1280,device="cuda",dtype=torch.int32)
+    changed=torch.zeros((),device="cuda",dtype=torch.int64)
+    total=0
+    for j in range(15,254,12):
+        mx=torch.arange(j*128,min(j+12,254)*128,dtype=torch.int32,device="cuda")
+        mag=mx[:,None]-dist[None,:]
+        inp=torch.cat((mag,mag|32768),dim=-1).to(torch.int16).view(torch.bfloat16)
+        step=mx.to(torch.int16).view(torch.bfloat16).float()*(1./127.)
+        value=torch.empty_like(inp,dtype=torch.int8)
+        rc=fn(inp.data_ptr(),step.data_ptr(),value.data_ptr(),value.numel(),value.size(1),
+              torch.cuda.current_stream().cuda_stream)
+        assert rc==0
+        target=(inp.float()/step[:,None]).round_().clamp_(-127,127).to(torch.int8)
+        changed+=(target!=value).sum()
+        total+=value.numel()
+    return dict(max_exponents=[15,253],mantissas=128,signs=2,terms=total,changed=int(changed))
+
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--rounds",type=int,default=27)
@@ -66,6 +91,9 @@ def main():
     assert feed["replays"]==127 and set(feed["counts"].values())=={48}
     report=dict(complete=False,library=sha,bus=int(os.environ["BW1000_EXPECTED_PCI_BUS"]),
                 source=feed,tests={})
+    if any(m>=20 for m in args.fused):
+        report["rounding"]=all_ratios()
+        print("rounding",report["rounding"],flush=True)
     results=Path("mv.json")
     for tag in ("qkv","gate","o"):
         items=[it for it in feed["items"] if it["tag"]==tag]
