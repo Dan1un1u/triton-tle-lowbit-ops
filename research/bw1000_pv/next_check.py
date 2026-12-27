@@ -80,6 +80,24 @@ def check(directory):
                     assert t["mix256"]["sha256"] in digests
                 for code in t.get("kernels", {}).values():
                     assert code["sha256"] in digests
+    if "route" in records:
+        t = records["route"]
+        assert t["timing"]["graph_replay_verified"] and t["launches"] == 48
+        made = t["checks"]["key"]
+        assert made["native_id_rows"] == made["native_source_rows"] == made["stable_id_rows"] == 0
+        assert 0 <= made["worst"] < .01
+        assert made["binary"]["sha256"] in {x["sha256"] for x in records["hcu"]}
+    if "delta" in records or "design" in records:
+        test = records.get("delta", records.get("design"))
+        assert test["complete"]
+        src = json.loads((directory.parent / "span93" / "real.json").read_bytes())
+        lookup = {(r["layer"], r["keys"]): r for r in src["tests"]}
+        for t in test["tests"]:
+            assert 0 <= t["active"] <= t["possible"]
+            expected = lookup[t["layer"], t["keys"]]["accuracy"][str(t.get("variant",1153))]
+            assert abs(t["l2"]["total"]-expected["pv_only_l2"]) < 1e-6
+            assert all(abs(a-b) < 1e-6 for a,b in zip(
+                t["relative"]["total"], expected["head_pv_l2"], strict=True))
     if "producer" in records:
         src = records["producer"]
         assert src["synthetic"] and src["complete"] and len(src["tests"]) == 4
@@ -89,6 +107,55 @@ def check(directory):
                 q = t["check"][label]
                 assert q["query_exact"] and q["all_page_bytes_exact"]
                 assert all(0 <= x < .01 for x in q["implementation_l2"].values())
+    if "joint" in records:
+        q = records["joint"]
+        assert q["query_exact"] and q["page_bytes_exact"] and q["calls"] == 192
+        assert [v["index"] for v in q["records"]] == list(range(192))
+        for r in q["records"]:
+            assert r["rows"] == 8192
+            for k in ("prefill", "row"):
+                assert set(r[k]) == set("qkv") and all(0 <= n < .01 for n in r[k].values())
+            if "1" in q["producer"]:
+                assert r["row_binary"] == q["producer"]["1"]
+    if "routing" in records:
+        q = records["routing"]
+        assert q["verified"] and q["rows"] == 48 * 127 and q["bus"] == bus
+        assert q["attention"] == records["both"]["binary"] and q["same_binary"]
+        assert q["native_id_mismatch"] == q["stable_id_mismatch"] == q["source_mismatch"] == 0
+        assert q["replays"] == 127 and q["calls"] == 48 and 0 <= q["worst_native_l2"] < .01
+    if "solo" in records:
+        from system_study import hit_proof
+        from schedule_audit import TRAJECTORY, TIMES
+        import statistics
+        run = records["solo"]
+        assert run["complete"] and not run["natural"] and run["graph_mode"] == "FULL_DECODE_ONLY"
+        assert run["dispatch"]["pci_bus_id"] == bus and run["capture"]["packed_k_decode"] == 48
+        opt = run["options"]
+        assert not opt["enable_prefix_caching"] and not opt["enforce_eager"]
+        assert opt["tensor_parallel_size"] == opt["max_num_seqs"] == 1
+        assert opt["max_num_batched_tokens"] == run["chunk"] == 8192
+        assert run["input_tokens"] == 32768 and run["output_tokens"] == 128
+        assert run["variant"] in records["both"]["args"]["variants"]
+        assert run["median"] == {k: statistics.median(t[k] for t in run["samples"]) for k in TIMES}
+        trace = directory.parent / m["notes"]["expert"] / "moe.json"
+        assert sha(trace) == run["expert_proof"]["sha256"]
+        for r in run["warmup"] + run["samples"]:
+            a = r["audit"]
+            assert r["output_token_sha256"] == TRAJECTORY and a["frozen_output_steps"] == 128
+            assert a["graph_replays"] == 127 and [n for n in a["scheduled_items"] if n] == [8192]*4 + [1]*127
+            assert a["pv"]["by_keys"] == dict.fromkeys(("8192","16384","24576","32768"),48)
+            assert a["pv"]["variant"] == run["variant"] and a["pv"]["calls"] == 192
+            hit_proof(a, run["dataflow"], run["expert_proof"])
+            if "producer_check" in run:
+                check = run["producer_check"]
+                assert check["sha256"] == m["files"]["joint.json"]
+                item = a["producer"]
+                assert item["binary"] == records["joint"]["producer"] and not item["checked"]
+                assert item["captured"] == (0 if item["setting"] == "prefill" else 48)
+                assert item["calls"] == (0 if item["setting"] == "decode" else 192)
+            if "route" in run:
+                assert a["decode_route"]["captured"] == 48 and a["decode_route"]["mode"] == "key"
+                assert a["decode_route"]["binary"] == records["routing"]["binary"]
     if "system" in records:
         from system_study import analyze as crossover
         run = records["system"]

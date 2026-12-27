@@ -1,0 +1,9 @@
+{
+  "source": "b4322ef7a9c2f39ea816209de8960ddfa6c4bb19",
+  "board": "0000:55:00.0",
+  "files": {
+    "route.json": "b56d587f09b5f4e6e092b70bd835f3fc08eaf4f07589032f534778bfbe813c44",
+    "hcu.json": "57969cef3ddf9a03fdd5500f555273f0b79fa0ce13f121dd4ac0daf9e1192423"
+  },
+  "notes": {}
+}

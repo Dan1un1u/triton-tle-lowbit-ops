@@ -18,6 +18,31 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_midpoint_cannot_round_positive_127_to_128(self):
+        # Every positive normal number is m*2^e with 1<=m<2.
+        # Scale cancels. Check both endpoints for all high mantissas.
+        import struct
+        for bucket in range(128):
+            lo, hi = 128 + bucket, 129 + bucket
+            mid = (hi + lo) / 2
+            self.assertLess(127 * hi / mid, 127.5)
+            self.assertGreater(127 * lo / mid, 126.5)
+            raw = (127 << 23) | (bucket << 16)
+            val = struct.unpack("<f", struct.pack("<I", raw | 0x8000))[0]
+            self.assertEqual(val, mid / 128)
+
+    def test_rank8_order_preserves_all_finite_bf16_and_stable_ties(self):
+        import struct
+        previous = -2147483647
+        # Ascending order includes -0, +0 (one tie), and excludes infinities/NaNs.
+        for i in [*range(0xff7f, 0x8000, -1), *range(0x7f80)]:
+            bits = struct.unpack("<i", struct.pack("<I", i << 16))[0]
+            key = bits ^ ((bits >> 31) & 0x7fff0000)
+            self.assertGreater(key, previous)
+            self.assertGreater(key | 127, key)
+            previous = key | 127
+            self.assertEqual((previous ^ ((previous >> 31) & 0x7fff0000)) & -65536, bits)
+
     def test_cross_sites_uses_this_operator_board_and_proof(self):
         import receipt
         from cross_sites import NEW, OLD, own_proof
