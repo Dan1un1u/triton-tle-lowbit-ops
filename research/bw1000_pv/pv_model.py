@@ -221,6 +221,9 @@ def main():
 
     p = argparse.ArgumentParser(description=__doc__)
     add_evaluation(p)
+    p.add_argument("--mv-gate",type=int,help="Packed DOT4 Gate/Up mode for Decode only")
+    p.add_argument("--mv-o",type=int,help="Joint O encoder and DOT4 mode for Decode only")
+    p.add_argument("--mv-shadow",action="store_true")
     p.add_argument("--capture-mv", action="store_true", help="Untimed real Decode projection inputs on route trace")
     p.add_argument("--variant", type=int, required=True)
     p.add_argument("--decode-pages", help="Validated two-page Decode plan")
@@ -279,6 +282,14 @@ def main():
         assert args.decode_route=="key" and args.producer=="both" and args.dataflow
         Path("pages-plan.json").write_text(json.dumps(dict(arm=args.decode_pages,trace=args.page_shadow)))
         options.update(worker_cls="page_live.Worker",worker_extension_cls="page_live.Audit")
+    projections={k:m for k,m in (("gate",args.mv_gate),("o",args.mv_o)) if m is not None}
+    if args.mv_shadow:
+        assert projections and args.solo and not args.natural and not args.timeline
+    if projections:
+        assert args.decode_route=="key" and args.producer=="both" and not args.page_shadow
+        Path("mv-plan.json").write_text(json.dumps(dict(modes=projections,shadow=args.mv_shadow)))
+        prefix="mv_live." + ("Page" if args.decode_pages else "")
+        options.update(worker_cls=prefix+"Worker",worker_extension_cls=prefix+"Audit")
     engine = LLM(**options)
     report = install(engine, True, args.natural)
     report.update(arm="pv", options=options)
@@ -340,9 +351,24 @@ def main():
             assert report["page_proof"]["variant"] == args.variant
             assert report["page_proof"]["dataflow"] == args.dataflow
             assert report["page_proof"]["route"] == report["route"]["binary"]
+        if args.mv_shadow:
+            result=rpc(engine,"projection_audit")
+            assert row["audit"]["decode_mv"]["shadow"]
+            result.update(attention=report["binary"],variant=args.variant,dataflow=args.dataflow,
+                          replays=row["audit"]["graph_replays"],route=report["route"]["binary"])
+            publish(Path("mv-audit.json"),result)
+            print("GEMV shadow",result,flush=True)
+            assert result["verified"]
+            return
+        if projections:
+            check=report["mv_proof"]=json.loads(Path("mv-checked.json").read_bytes())
+            assert check["variant"]==args.variant and check["dataflow"]==args.dataflow
+            assert check["route"]==report["route"]["binary"] and check["attention"]==report["binary"]
         measure(engine, report, args)
         for item in report["warmup"] + report["samples"]:
             hit_proof(item["audit"], args.dataflow, report["expert_proof"])
+            if projections:
+                assert item["audit"]["decode_mv"]==report["capture"]["projection_capture"]
         if args.timeline:
             assert not rpc(engine, "select_pv", False)
             assert rpc(engine, "restore_trace_annotations")["enabled"]

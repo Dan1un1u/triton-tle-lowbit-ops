@@ -92,6 +92,8 @@ def launch():
     p.add_argument("--out", type=Path, required=True, help="New directory for this run")
     p.add_argument("--compiled", type=Path, help="Directory from compile action")
     p.add_argument("--panel", type=Path, help="Include the separately sealed post-selection case set")
+    p.add_argument("--mv-op",type=Path,help="Captured real GEMV inputs and operator correctness on this board")
+    p.add_argument("--mv-proof",type=Path,help="Projection shadow checks on the same board and live binary")
     p.add_argument("--route-proof", type=Path, help="Same-board real routed IDs, weights, and captured graph")
     p.add_argument("--page-op", type=Path, help="Two-page Decode graph operator verification")
     p.add_argument("--page-proof", type=Path, help="Every generated query compared to mode 5 on this card")
@@ -561,6 +563,39 @@ def launch():
             base += "cp " + shlex.quote(str(trace / "page-audit.json")) + ' "$out/page-checked.json"\n'
         else:
             assert "--page-shadow" in a.args and a.action == "model"
+    if a.mv_op or a.mv_proof or "--mv-gate" in a.args or "--mv-o" in a.args:
+        assert a.mv_op and a.verified and a.route_proof and a.action in ("model","stage")
+        src=a.mv_op.resolve(strict=True)
+        code=src/"wave_mv.so"
+        op=json.loads((src/"mv.json").read_bytes())
+        meta=json.loads((src/"run.json").read_bytes())
+        assert op["complete"] and op["library"]==sha(code)
+        assert all(meta["source"][k]==sha(HERE/k) for k in ("wave_mv.hip","mv_device.py","mv_replay.py"))
+        assert (src/"device.txt").read_text()==(a.verified/"device.txt").read_text()
+        modes={t:int(a.args[a.args.index("--mv-"+t)+1]) for t in ("gate","o") if "--mv-"+t in a.args}
+        assert modes and op["source"]["replays"]==127
+        for name,mode in modes.items():
+            t=op["tests"][name if name=="gate" else "o_full"]
+            assert t["timing"]["graph_replay_verified"]
+            assert not any(t["check"][str(mode)]["changed"])
+            assert 0<=max(t["check"][str(mode)]["l2"])<.01
+            if mode>=20:
+                assert op["rounding"]["changed"]==0
+        base+="cp "+shlex.quote(str(code))+' "$out/wave_mv.so"\n'
+        base+="cp "+shlex.quote(str(src/"mv.json"))+' "$out/mv-op.json"\n'
+        if a.mv_proof:
+            assert "--mv-shadow" not in a.args
+            folder=a.mv_proof.resolve(strict=True)
+            po=json.loads((folder/"mv-audit.json").read_bytes())
+            mb=json.loads((folder/"run.json").read_bytes())
+            assert po["shadow"] and po["verified"] and po["replays"]==127 and po["steps"]==6096
+            assert modes.items()<=po["modes"].items() and po["library"]==sha(code)
+            assert po["bus"]==op["bus"] and po["attention"]==proof["binary"]
+            assert (folder/"device.txt").read_text()==(a.verified/"device.txt").read_text()
+            assert all(mb["source"][k]==sha(HERE/k) for k in ("mv_live.py","mv_device.py"))
+            base+="cp "+shlex.quote(str(folder/"mv-audit.json"))+' "$out/mv-checked.json"\n'
+        else:
+            assert "--mv-shadow" in a.args and a.action=="model"
     if a.route_proof:
         assert a.action in ("model", "stage") and a.verified
         trace = a.route_proof.resolve(strict=True)

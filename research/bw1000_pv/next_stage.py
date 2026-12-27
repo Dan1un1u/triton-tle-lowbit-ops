@@ -75,6 +75,13 @@ def extract(path):
             assert proof["verified"] and proof["replays"] == 127 and proof["rows"] == 48*127
             assert spec["library"] == proof["library"] and spec["merge"] == proof["merge"]
             assert spec["choice"] == proof["choice"] and run["capture"]["matrix_mode5"] == 0
+        if "mv_proof" in run:
+            mv=a["decode_mv"]
+            v=run["mv_proof"]
+            assert v["verified"] and v["steps"]==6096 and v["replays"]==127
+            assert mv==run["capture"]["projection_capture"] and not mv["shadow"]
+            assert mv["library"]==v["library"] and mv["modes"].items()<=v["modes"].items()
+            assert all(mv["captured"][k]==48 and v["tests"][k]["changed"]==0 for k in mv["modes"])
         if "route" in run:
             spec = a["decode_route"]
             assert spec["captured"] == 48 and spec["mode"] == "key"
@@ -83,11 +90,13 @@ def extract(path):
             "arm","variant","binary","stage","policy","aiter_graph","aiter_prefill","dataflow"]
     args = {k: run[k] for k in pick if k in run}
     sample = run["samples"][0]["audit"]
-    for k in ("producer","decode_route","expert_next","mixer","decode_pages"):
+    for k in ("producer","decode_route","expert_next","mixer","decode_pages","decode_mv"):
         if k in sample:
             args[k] = sample[k]
     if "producer_check" in run:
         args["producer_sha"] = run["producer_check"]["sha256"]
+    if "mv_proof" in run:
+        args["mv_replay"]=run["mv_proof"]["tests"]
     if "page_proof" in run:
         args["page_replay"] = {k:run["page_proof"][k] for k in (
             "worst_l2","lengths_ok","mismatch_rows","mismatch_elements","rows","l2")}
