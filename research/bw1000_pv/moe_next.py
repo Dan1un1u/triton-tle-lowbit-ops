@@ -8,6 +8,7 @@ from backends.hygon_bw1000 import graph_routing as routing
 from backends.hygon_bw1000 import prefill_moe as expert
 from moe_stream import STREAMS, gate
 from down_stream import DOWN, direct
+import gate_panel
 
 
 @triton.jit
@@ -42,6 +43,8 @@ MODES = {
     **dict.fromkeys(STREAMS, (False, 0)),
     **dict.fromkeys(DOWN, (False, 0)),
     "square_mix": (False, 256),
+    **dict.fromkeys(gate_panel.PANELS, (False, 0)),
+    **{f"{t}_mix": (False, 256) for t in gate_panel.PANELS},
     **{f"{t}_mix": (False, 256) for t in ("octet","wide8","tall8","square4_rows")},
     "scatter": (True, 0),
     "mix1024": (False, 1024),
@@ -60,7 +63,10 @@ def chain(x, w, xs, ws, counts, order, dw, dws, weights, factor, name, *, mix=Tr
     if not scatter and mix:
         inverse = torch.empty((65536,), device=x.device, dtype=torch.int32)
         routing._invert_routes[(128,)](order, inverse, 65536, 512, num_warps=4)
-    if name.removesuffix("_mix") in STREAMS:
+    if name.removesuffix("_mix") in gate_panel.PANELS:
+        mid, scale, _, _ = gate_panel.apply(
+            x,w,xs,ws,counts,order,name.removesuffix("_mix"))
+    elif name.removesuffix("_mix") in STREAMS:
         mid, scale, _ = gate(x, w, xs, ws, counts, order, name.removesuffix("_mix"))
     elif name in ("row32", "row64"):
         from moe_row import whole_row

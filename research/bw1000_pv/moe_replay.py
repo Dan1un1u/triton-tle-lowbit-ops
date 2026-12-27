@@ -9,6 +9,7 @@ from pathlib import Path
 import torch
 from bench_five import paired
 from moe_next import MODES, chain
+import gate_panel
 from backends.hygon_bw1000.prefill_moe import gate_weight_column_order
 
 
@@ -93,7 +94,23 @@ def one(path, args):
     from moe_next import binary_id, mix_kernel
     code = None
     kernels = {}
+    panels = {}
+    packed = None
     for v in args.variants:
+        arm = v.removesuffix("_mix")
+        if arm in gate_panel.PANELS:
+            layout, reorder = gate_panel.PANELS[arm]
+            if reorder and packed is None:
+                packed = gate_panel.weight(d["w"])
+                assert torch.equal(packed.transpose(1,2), d["w"].view(128,1536,32,64))
+            panels[v] = packed if reorder else d["w"]
+            if arm not in kernels:
+                c,s,k,transform = gate_panel.apply(d["x"],panels[v],d["xs"],d["ws"],
+                                                  d["counts"],d["order"],arm)
+                assert torch.equal(c, d["mid"]) and torch.equal(s, d["scale"])
+                kernels[arm] = binary_id(k)
+                if transform is not None:
+                    kernels[f"{arm}_activation"] = binary_id(transform)
         if v in STREAMS:
             c, s, k = gate(d["x"], d["w"], d["xs"], d["ws"], d["counts"], d["order"], v)
             kernels[v] = binary_id(k)
@@ -121,7 +138,8 @@ def one(path, args):
         record["short_tiles"] = short
     for mix in (False, True):
         variants = args.variants if mix else [k for k in args.variants if MODES[k][1] == 0]
-        funcs = {name: functools.partial(chain, **payload, name=name, mix=mix) for name in variants}
+        funcs = {name: functools.partial(chain, **{**payload, "w":panels.get(name,d["w"])},
+                                         name=name, mix=mix) for name in variants}
         timing, outs = paired(funcs, burst=args.burst, rounds=args.rounds)
         checks = compare(d, ref, outs, mix)
         key = "with_mix" if mix else "through_down"

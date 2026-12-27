@@ -1,0 +1,105 @@
+"""C161. Separate static INT8 weight layout from live activation reordering.
+
+A panel contains exactly the 64 K values consumed in one 128 x 128
+Gate/Up iteration. Preserve the physical Gate/Up ordering and the entire
+numerical epilogue. The optional 8x activation expansion is paid on every
+graph replay. No activation is cached across invocations.
+"""
+import torch
+import triton
+import triton.language as tl
+
+from backends.hygon_bw1000.prefill_moe import (
+    _tile_experts, expert_row_tiles, _expert_tile_coordinates, _encode_product,
+)
+
+# Unique-token X, routed X and W test separate causes of locality loss.
+PANELS = {
+    "pweight": (0, True),
+    "pinput": (1, False),
+    "pgather": (2, False),
+    "pdual": (1, True),
+    "pplaced": (2, True),
+}
+
+
+def weight(w):
+    assert w.shape == (128, 1536, 2048) and w.dtype == torch.int8 and w.is_contiguous()
+    return w.view(128, 1536, 32, 64).transpose(1, 2).contiguous()
+
+
+@triton.jit
+def _activation_panel(X, Order, Z, EXPAND: tl.constexpr):
+    M: tl.constexpr = 65536 if EXPAND else 8192
+    rows = tl.program_id(0) * 128 + tl.arange(0, 128)
+    j = tl.program_id(1)
+    cols = tl.arange(0, 64)
+    src = tl.load(Order + rows).to(tl.int32) // 8 if EXPAND else rows
+    block = tl.load(X + src[:,None] * 2048 + j * 64 + cols[None,:])
+    tl.store(Z + (j * M + rows[:,None]) * 64 + cols[None,:], block)
+
+
+@triton.jit
+def _square_panels(X, W, XS, WS, Ends, TileEnds, Owner, Order, Y,
+                   TILES: tl.constexpr, LAYOUT: tl.constexpr, PACK: tl.constexpr):
+    tile, column = _expert_tile_coordinates(TILES, 12, 1)
+    e = tl.load(Owner + tile)
+    if e < 128:
+        start = tl.load(Ends + e - 1, e > 0, 0)
+        stop = tl.load(Ends + e)
+        first = tl.load(TileEnds + e - 1, e > 0, 0)
+        row = start + (tile-first)*128 + tl.arange(0,128)
+        source = tl.load(Order + row, row<stop, 0).to(tl.int32)//8
+        j = tl.arange(0,128)
+        c = column//2*256 + column%2*64 + j//64*128 + j%64
+        lane = tl.arange(0,64)
+        if LAYOUT == 2:
+            base = tl.where(row < stop, row, 0)
+            px = X + base[:,None]*64 + lane[None,:]
+        elif LAYOUT == 1:
+            px = X + source[:,None]*64 + lane[None,:]
+        else:
+            px = X + source[:,None]*2048 + lane[None,:]
+        sxk: tl.constexpr = 65536 if LAYOUT == 2 else (8192 if LAYOUT == 1 else 1)
+        swk: tl.constexpr = 1536 if PACK else 1
+        roww: tl.constexpr = 64 if PACK else 2048
+        pw = W + e * (1536*2048) + c[:,None]*roww + lane[None,:]
+        acc = tl.zeros((128,128), tl.int32)
+        for k in range(0,2048,64):
+            x = tl.load(px + k * sxk)
+            w = tl.load(pw + k * swk)
+            acc = tl.dot(x, tl.trans(w), acc, out_dtype=tl.int32)
+        sx = tl.load(XS + source)
+        sw = tl.load(WS + e*1536 + c)
+        pair = (acc.to(tl.float32) * sx[:,None] * sw[None,:]).to(tl.bfloat16).to(tl.float32)
+        gate, up = tl.split(tl.trans(tl.reshape(pair,(128,2,64)),(0,2,1)))
+        out = gate * up * (1.0 / (1.0 + tl.exp(-gate)))
+        dest = row[:,None]*768 + column*64 + tl.arange(0,64)[None,:]
+        tl.store(Y + dest, out, row[:,None] < stop)
+
+
+def apply(x,w,xs,ws,counts,order,name):
+    layout, packed = PANELS[name]
+    assert w.shape == ((128,32,1536,64) if packed else (128,1536,2048))
+    assert w.is_contiguous() and x.shape == (8192,2048) and x.is_contiguous()
+    tiles = 65536//128+127
+    ends,tile_ends = expert_row_tiles(counts, block_m=128)
+    owner = torch.empty(tiles, device=x.device, dtype=torch.int32)
+    _tile_experts[(triton.cdiv(tiles,16),)](tile_ends, owner, tiles, 128, num_warps=4)
+    transform = None
+    if layout:
+        rows = 65536 if layout == 2 else 8192
+        panel = x.new_empty((32, rows, 64))
+        transform = _activation_panel[(rows//128,32)](x,order,panel,layout==2,num_warps=4)
+        x = panel
+    hidden=torch.empty((65536,768), device=x.device, dtype=torch.bfloat16)
+    codes=torch.empty_like(hidden, dtype=torch.int8)
+    scales=torch.empty(65536,device=x.device,dtype=torch.float32)
+    kernel = _square_panels[(tiles*12,)](
+        x,w,xs,ws,ends,tile_ends,owner,order,hidden,tiles,layout,packed,
+        num_warps=4,num_stages=1,enable_fp_fusion=False,
+    )
+    _encode_product[(4096,)](
+        hidden,codes,scales,65536,16,num_warps=4,num_stages=1,enable_fp_fusion=False,
+    )
+    return codes,scales,kernel,transform
