@@ -256,7 +256,28 @@ def trajectory1099():
     return dict(peak_sites=sum(len(t["checked"]) for t in payload["samples"]), n=groups["total"])
 
 
+def recall1119():
+    import extra_recall
+
+    raw = get("recall-1119")
+    pin = "18dc85b1bcd4742089d974c99b89d1f3f3b3c853"
+    assert raw["variant"] == 1119
+    for key in ("old", "new"):
+        rec = raw["receipts"][key]["receipt"]
+        audit_bundle.check_source(rec, pin)
+        assert rec["proof"]["binary"] == get("b82h-release")["binary"]
+        assert rec["proof"]["sha256"] == sha(
+            E / ("b82-screen.json" if key == "old" else "b82h-replay.json")
+        )
+    prompts = {x["meta"]["input_hash"] for x in get("natural-1119-pairs")["rows"]}
+    assert prompts == {x["meta"]["input_hash"] for x in get("natural-1099-pairs")["rows"]}
+    x = extra_recall.analyze(raw, prompts)
+    cross(x, get("recall-1119-summary"))
+    return dict(hits={k: a["hits"] for k, a in x["arms"].items()}, vs_native=x["vs"]["native"])
+
+
 CHECKS = {
+    "recall1119": recall1119,
     "trajectory1099": trajectory1099,
     "triad1119": triad1119,
     "owner1119": owner1119,
