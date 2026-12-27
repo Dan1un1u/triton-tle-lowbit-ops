@@ -29,6 +29,20 @@ case $action in
         python3 -B "$here/build_edge_io.py" "$folder"
         args=(edge_io.py --out "$label.json")
         ;;
+    static)
+        cp "$here"/{static_probe,static_payload,prefix_cost,guard_probe,guard_payload,region_io,region_payload}.py "$folder/"
+        python3 -B "$here/build_regions_static.py" "$folder"
+        args=(static_probe.py --out "$label.json")
+        ;;
+    row)
+        cp "$here"/{row_cache,row_cache_payload}.py "$folder/"
+        python3 -B "$here/build_row_cache.py" "$folder"
+        args=(row_cache.py --out "$label.json")
+        ;;
+    map)
+        cp "$here"/{map_probe,prefix_mapping,prefix_cost}.py "$folder/"
+        args=(map_probe.py --out "$label.json")
+        ;;
     risk)
         cp "$here"/{guard_probe,guard_payload,prefix_cost}.py "$folder/"
         python3 -B "$here/guard_work.py" "$folder"
@@ -40,7 +54,7 @@ case $action in
         args=(region_io.py --out "$label.json")
         ;;
     *)
-        echo "choose guard, rect, pages, edge, risk or regions" >&2
+        echo "choose guard, rect, pages, edge, static, row, map, risk or regions" >&2
         exit 1
         ;;
 esac

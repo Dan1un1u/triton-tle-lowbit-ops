@@ -98,8 +98,8 @@ PLANS["prefix-stream"]=("589cc8582095d2be9d823a9b15bf7e0e3376c8a4", PLANS["early
 PLANS["prefix-count"]=("0b1e7822b30b304b58fbe2e339a8cf16c7c6efb5",PLANS["prefix-stream"][1]+" --decode-counts")
 PLANS["prefix-live"]=("64447f1f54c03cf91f06dae7e0a57cce631012e3",PLANS["prefix-count"][1]+" --decode-live 1")
 PLANS["prefix-live2"]=(None,PLANS["prefix-count"][1]+" --decode-live 2")
-PLANS["prefix-live-pair"]=(None,PLANS["prefix-count"][1]+" --decode-live 3")
-PLANS["prefix-live-wide"]=(None,PLANS["prefix-live-pair"][1]+" --region-tasks 64 --pipeline-qpack")
+PLANS["prefix-live-pair"]=("e9e3e32bc5e45947a2a31a1b6e73108626d2829f",PLANS["prefix-count"][1]+" --decode-live 3")
+PLANS["prefix-live-wide"]=("e9e3e32bc5e45947a2a31a1b6e73108626d2829f",PLANS["prefix-live-pair"][1]+" --region-tasks 64 --pipeline-qpack")
 SPOT={"prefix-live-pair","prefix-live-wide","prefix-count","prefix-live","prefix-live2","prefix-stream","early-flags","early-flags0","safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192","refit192",
       "drain","drain0","drain192","drain-refit"}
 

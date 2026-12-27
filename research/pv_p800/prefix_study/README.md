@@ -11,38 +11,63 @@
 
 ## 复跑方式
 
-先在本地准备与 [主试验](../REPORT.md) 相同的环境变量，包括 `PV_PAGES_DIR`（实机页快照）和 `PV_CASES`（题集与天垓评分脚本）。所有候选目录必须是该操作者的新目录，同一对照内的所有组必须选同一张空闲物理卡。每次运行先完成独立 prepare 和原口径 32K 复跑。示例中的路径变量 `OUT` 指向本轮个人目录。
+先在本地准备与 [主试验](../REPORT.md) 相同的环境变量，包括 `PV_PAGES_DIR`（实机页快照）和 `PV_CASES`（题集与天垓评分脚本）。所有候选目录必须是该操作者的新目录，同一对照内的所有组必须选同一张空闲物理卡。每次运行先完成独立 prepare 和原口径 32K 复跑。下方的 XProfiler、逐词表和数值诊断可单独安排，正式时延使用不带这些选项的命令。示例中的路径变量 `OUT` 指向本轮个人目录。
 
 ```bash
 set -euo pipefail
 R=research/pv_p800
 S="$R/prefix_study"
 export P800_TIMEOUT_SECONDS=14400
-for arm in bf16 w8a8 early-flags early-flags0 prefix-stream prefix-count prefix-live; do
+arms=(bf16 w8a8 early-flags early-flags0 prefix-stream prefix-count prefix-live prefix-live-pair prefix-live-wide)
+args=()
+for arm in "${arms[@]}"; do
     python3 -B "$R/replay_case.py" "$arm" "$OUT/$arm" prepare
     python3 -B "$R/replay_case.py" "$arm" "$OUT/$arm" fixed
-    if [[ $arm == early-flags || $arm == prefix-stream || $arm == prefix-live ]]; then
+    if [[ $arm == early-flags || $arm == prefix-stream || $arm == prefix-live* ]]; then
         python3 -B "$R/replay_case.py" "$arm" "$OUT/$arm" boundary
     fi
     bash "$S/lengths.sh" "$OUT/$arm" length_fixed 9
+    args+=("$arm=$OUT/$arm/run/results/length_fixed.json")
 done
+python3 -B "$S/score_lengths.py" --run-dir "$OUT" "$OUT/fixed_lengths.json" "${args[@]}"
 ```
 
 所有额外试验使用唯一的 length_ 开头标签，保留原 run/results。末尾参数可选 profile（8K）、profile32（32K）、logits（完整模型词表输出摘要）、numeric（四层末步对拍）或自然生成的每档题量（48、96、192、384）。固定轨迹与自然生成的原始结果不混合。
 
 ```bash
-for arm in early-flags prefix-stream prefix-live; do
+for arm in early-flags prefix-stream prefix-live prefix-live-pair prefix-live-wide; do
     bash "$S/lengths.sh" "$OUT/$arm" length_check 1 logits
 done
 python3 -B "$S/prefix_logits.py" compare "$OUT/early-flags/run/results/length_check.json" "$OUT/prefix-stream/run/results/length_check.json"
 python3 -B "$S/prefix_logits.py" compare "$OUT/early-flags/run/results/length_check.json" "$OUT/prefix-live/run/results/length_check.json"
-bash "$S/lengths.sh" "$OUT/prefix-live" length_verify 1 numeric
-for arm in prefix-stream prefix-count prefix-live; do
+for arm in prefix-live-pair prefix-live-wide; do
+    python3 -B "$S/prefix_logits.py" compare "$OUT/early-flags/run/results/length_check.json" "$OUT/$arm/run/results/length_check.json"
+done
+for arm in prefix-live prefix-live-wide; do
+    bash "$S/lengths.sh" "$OUT/$arm" length_verify 1 numeric
+done
+for arm in prefix-stream prefix-count prefix-live prefix-live-pair prefix-live-wide w8a8; do
     bash "$S/lengths.sh" "$OUT/$arm" length_prof 1 profile
 done
-for arm in bf16 w8a8 prefix-live; do
-    bash "$S/lengths.sh" "$OUT/$arm" length_qa 1 384
+for arm in prefix-count prefix-live prefix-live-pair prefix-live-wide w8a8; do
+    bash "$S/lengths.sh" "$OUT/$arm" length_prof_full 1 profile32
 done
+for label in length_prof length_prof_full; do
+    traces=()
+    for arm in prefix-stream prefix-count prefix-live prefix-live-pair prefix-live-wide w8a8; do
+        if [[ $label == length_prof_full && $arm == prefix-stream ]]; then continue; fi
+        traces+=("$arm=$OUT/$arm/run/results/$label.raw.json")
+    done
+    python3 -B "$S/compare_profile.py" "$OUT/$label.json" "${traces[@]}"
+done
+qa=()
+for arm in bf16 w8a8 prefix-live-wide; do
+    bash "$S/lengths.sh" "$OUT/$arm" length_qa 1 384
+    qa+=("$arm=$OUT/$arm/run/results/length_qa.json")
+done
+python3 -B "$S/score_panel.py" "$OUT/ledger.json" "${qa[@]}" --fixed "$OUT/fixed_lengths.json"
+python3 -B "$S/panel_precision.py" "$OUT/ledger.json" "$OUT/ci.json" --inputs "$PV_CASES/fresh1/inputs"
+python3 -B "$S/panel_budget.py" "$OUT/ledger.json" "$OUT/budget.json"
 ```
 
 ## 分离首块与解码优化
@@ -52,7 +77,27 @@ done
 - `prefix-count` 再将物理页的访问计数切换为原生实现，保留稠密桥接和 PV。
 - `prefix-live` 每个解码步从设备端计数编码一次页内位置。48 层复用，在桥接和 PV 阶段跳过无效页，保留 QK。正式测量包含生成、读取元数据、跳页、清零以及最后归并的全部代价。
 
-同一个引擎内的 stock 与 candidate 只切换专家派发，不能作为这几个候选之间的对照。按独立目录的 candidate 比较。计时结果由 `score_lengths.py` 按每条实际调用和图重放数检查。扩展配方需要逐项指定 `--candidate 名称=该目录/fixed.json`。调试期间更改源码后用 `replay_case.py ... --current` 在新目录重新执行 prepare、fixed、boundary，保留原有运行目录和结果。
+- `prefix-live-pair` 在前者基础上，把每个 Decode 的整数打分程序从连续四页改成两页。网格从 4×65 变成 4×130，QK 仍计算 260 个物理页。没有启用曾经出错的条件跳过 QK 的实验。
+- `prefix-live-wide` 再加短块的原生分桶、保护检查并行度和 8 行双缓冲 Q 量化。保持原有的尺度、舍入、主核、分母与物理页归并顺序。后两项配方从同一提交生成两个独立目录，实际运行前校验生成的入口和内核文件。
+
+同一个引擎内的 stock 与 candidate 只切换专家派发，不能作为这几个候选之间的对照。按独立目录的 candidate 比较。计时结果由 `score_lengths.py` 按每条实际调用和图重放数检查。新一轮测量用 `--run-dir` 读取本轮所有配置的板卡记录。仅当复核仓库已有的那次实验时，才复用随仓库发布的固定结果，并以 `--candidate 名称=该目录/fixed.json` 补充扩展配方。调试期间更改源码后用 `replay_case.py ... --current` 在新目录重新执行 prepare、fixed、boundary，保留原有运行目录和结果。
+
+## 分解三个 Prefill 修改
+
+先完成上面的独立目录复跑。在 `prefix-live-pair` 的单独诊断进程里，用 `PV_WIDE_CASE` 指向当前已验证的 `prefix-live-wide` 目录。程序先核对两套输入源文件摘要和正式结果，再为加宽版的三个调用点及 TLE 绑定创建隔离的 Python 模块。只有诊断目录会载入开关。
+
+```bash
+pair="$OUT/prefix-live-pair"
+wide="$OUT/prefix-live-wide"
+export PV_WIDE_CASE="$wide"
+bash "$S/lengths.sh" "$pair" length_components 8 width
+python3 -B "$S/width_score.py" "$pair/run/results/length_components.json" \
+    "$pair/fixed.json" "$wide/fixed.json" "$OUT/components.json"
+python3 -B "$S/fixed_events.py" "$OUT/events.json" \
+    "prefix-live=$OUT/prefix-live" "prefix-live-pair=$pair" "prefix-live-wide=$wide"
+```
+
+三个开关分别是第 0 位的分桶并行度、第 1 位的风险检测并行度及第 2 位的双缓冲 Q 打包。每次在请求外切换，每条请求用 candidate 专家路由、同一张卡、同一个 Decode 图和同样的长核。8K 和 32K 分别进行八轮，每轮遍历八种组合，各组合在每个次序恰好出现一次。每个开关的对照固定另两位，得到四个差值。先取轮内中位数，再汇报八轮中位数和获益轮数。全开与全关另直接对比。跨组时延差和机制对照各自保留，后者不能替代独立候选的整模测量。
 
 ## 页访问计数与跳页诊断
 
@@ -63,6 +108,36 @@ done
 3. QK 保持 INT8 乘、INT32 累加，沿用原有的 FP16 分数交接。生产候选 prefix-live 仍会在全部物理页上执行两级 QK。按页跳过 QK 的实验有未通过对拍的情况，保留作诊断。桥接只读取有效页的分数，空页仍写峰值 -65504、分母 0。PV 保持同一组内每页的 FP16 计算、FP32 累加。每个头及每个物理页组的结果只写原来的地址，最后一级归并和 O 输入量化不变。
 4. 运行前验证计划和组访问计数。保留无效组时，组号可乘一个与总任务数互素的整数再取模，用于分散连续任务。该排列与实际时延之间的关系要在设备上测量。`decode_stride.py` 只做负载敏感性分析，不代表实测处理器个数。
 5. 脱敏计时用 `decode_screen.py` 汇总。逐层时差乘以 48 层、127 步，再减去逐步共享的元数据开销只用于筛选。正式速度仍用关闭 XProfiler 的 vLLM 端到端请求。
+
+## 单独观察生成过程
+
+在同样的 128 步内，额外保留 vLLM 每步已产生的 `engine_core_timestamp`。诊断不更改采样器、目标 token 数或停止规则。以 vLLM 的 `scheduled_ts` 为起点，逐条核对第一个和最后一个时间戳与原有的 Prefill、Decode 指标。由此可以看出原生与自研哪一边先生成第 n 个 token。不要用这个表替代关闭观测时的 128 步整请求时延，也不要将它等同于只生成 n 步的独立实验。
+
+```bash
+curve=()
+for arm in bf16 w8a8 prefix-live-wide; do
+    bash "$S/lengths.sh" "$OUT/$arm" length_curve 9 curve
+    curve+=("$arm=$OUT/$arm/run/results/length_curve.json")
+done
+python3 -B "$S/token_curve.py" collect "$OUT" "$OUT/curve.json" "${curve[@]}"
+```
+
+## 可选的微基准
+
+下列实验只改新建的临时试验目录。`prefix-stream` 是修改分桶和 Q 打包之前的版本。先运行其 prepare，确认环境和快照与整模相同。不要把微基准放入封存目录或正式计时目录。每次复测改用新标签。输出为该临时目录下各自的 JSON。
+
+```bash
+lab="$OUT/probe_stream"
+python3 -B "$R/replay_case.py" prefix-stream "$lab" prepare
+for what in regions risk edge static map row; do
+    bash "$S/probe.sh" "$lab/run" "$what" "run_${what}"
+done
+```
+
+- `regions` 和 `risk` 改变同一工作量的任务分组，`edge` 测 Q 定标与输出恢复。生成源码和实机输入与正式入口一致的部分会在构建时核对。`static` 再比较任务数由参数传入和编译进内核的区别。
+- `map` 只看输入重排与定标表的生成，整合各输入后再核对所有行号、尺度与边界。`row` 测试输出投影的编码消费端，计时单列，不计为 Attention 单算子收益。
+- `guard`、`rect` 和 `pages` 只用于重建历史反例。需要额外的解码代码，可以用 `prefix-live-pair` 新建另一份探针目录。部分旧调度已知会产生错误数值。默认复跑不运行它们。不要将负例接进模型。
+- 在仓库根目录，以 `python3 -B "$S/verify_prefix.py"` 审计随附脱敏结果。此命令无法替代实机重编和复跑。脚本依赖 NumPy。所有测试均需保留 Python 断言。
 
 ## 有效题量与耗时
 

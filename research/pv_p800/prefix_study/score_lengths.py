@@ -86,15 +86,34 @@ def compare(arms,original):
     return out
 
 
+def controls(directory,arms):
+    """Resolve all reference records from this run on the participant's own card."""
+    out={}
+    for name in arms:
+        assert Path(name).name==name and name not in (".","..","")
+        scope=directory/name
+        provenance=json.loads((scope/"case.json").read_bytes())
+        assert provenance["case"]==name
+        run=json.loads((scope/"fixed.json").read_bytes())
+        v=run["formal"]
+        assert v["board"]==provenance["board"] and v["n"]==9
+        if name.startswith("prefix-"):
+            assert len(v["sampler_sha"])==64
+        out[name]=run
+    return out
+
+
 if __name__=="__main__":
     a=ArgumentParser(description=__doc__)
     a.add_argument("out",type=Path)
     a.add_argument("runs",nargs="+")
     a.add_argument("--candidate",action="append",default=[],help="case=path/to/fixed.json")
+    a.add_argument("--run-dir",type=Path,help="use this run's <directory>/<case>/{case,fixed}.json for each arm")
     opt=a.parse_args()
     assert __debug__
     control=Path(__file__).resolve().parent.parent/"evidence/stage_fixed.json"
-    h=json.loads(control.read_bytes())["evidence"]
+    assert opt.run_dir is None or not opt.candidate
+    h=json.loads(control.read_bytes())["evidence"] if opt.run_dir is None else {}
     for item in opt.candidate:
         name,path=item.split("=",1)
         assert name not in h
@@ -105,6 +124,8 @@ if __name__=="__main__":
         name,file=item.split("=",1)
         assert name not in raw
         raw[name]=json.loads(Path(file).read_bytes())
+    if opt.run_dir is not None:
+        h=controls(opt.run_dir,raw)
     report=compare(raw,h)
     for tag,series in report.items():
         for n,line in series.items():

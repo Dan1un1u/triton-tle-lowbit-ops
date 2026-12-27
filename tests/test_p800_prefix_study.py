@@ -16,6 +16,121 @@ import json
 
 
 class PrefixDriver(unittest.TestCase):
+    def test_screen_keeps_task_and_length_pairs(self):
+        from panel_budget import diagnostics
+        meta=[[i,task,str(i),n] for i,task in enumerate(["hotpot"]*192+["squad"]*96+["lookup"]*96) for n in d.CONTEXTS]
+        measure={k:dict(samples=[[int(k=="candidate" and r[1]=="lookup")] for r in meta])
+                 for k in ("candidate","w8a8")}
+        values={k:{str(n):dict(macro=(1/3 if k=="candidate" else 0)) for n in d.CONTEXTS}
+                for k in measure}
+        stored=dict(meta=meta,measure=measure,results=values)
+        check=diagnostics(stored,"candidate",100)
+        for r in check["observed"].values():
+            self.assertAlmostEqual(r["target_pp"],100/3)
+            self.assertTrue(all(a["within_1pp"]==1 for a in r["subsets"].values()))
+        meta[0][3]=d.CONTEXTS[-1]
+        with self.assertRaises(AssertionError):
+            diagnostics(stored,"candidate",100)
+
+    def test_observe_completion_times(self):
+        from token_curve import earliest, instrument
+        self.assertIsNone(earliest([-1,2,-1]))
+        self.assertEqual(earliest([-2,1,0,2]),4)
+        self.assertEqual(earliest([1,2,1,3]),1)
+        home=ROOT/"benchmarks/kunlun_p800/harness"
+        for p in (home,home/"official"):
+            code=instrument((p/"p800_portable_progress.py").read_text(encoding="utf8"))
+            compile(code,str(p),"exec")
+            self.assertIn("del processor.process_outputs",code)
+            self.assertIn("arrivals[0]==metrics.first_token_ts",code)
+            self.assertIn("arrivals[-1]==metrics.last_token_ts",code)
+            self.assertEqual(code.count("token_curve=times"),1)
+            with self.assertRaises((AssertionError,ValueError)):
+                instrument(code)
+
+    def test_fresh_card_uses_own_controls(self):
+        # Archive provenance may be from a different board. A fresh run
+        # needs to agree with its own provenance, and across all its arms.
+        with TemporaryDirectory() as private:
+            root=Path(private)
+            for key in ("bf16","w8a8","early-flags","prefix-live-wide"):
+                folder=root/key
+                folder.mkdir()
+                record=dict(case=key,board="first")
+                (folder/"case.json").write_text(json.dumps(record))
+                baseline=dict(n=9,board="first")
+                if key.startswith("prefix-"):
+                    baseline["sampler_sha"]="a"*64
+                (folder/"fixed.json").write_text(json.dumps(dict(formal=baseline)))
+            arms=["bf16","w8a8","early-flags","prefix-live-wide"]
+            valid=score.controls(root,arms)
+            self.assertEqual(set(valid),set(arms))
+            for k,v in (("case","incorrect"),("board","second")):
+                (folder/"case.json").write_text(json.dumps({**record,k:v}))
+                with self.assertRaises(AssertionError):
+                    score.controls(root,arms)
+            (folder/"case.json").write_text(json.dumps(record))
+            (folder/"fixed.json").write_text(json.dumps(dict(formal={**baseline,"n":8})))
+            with self.assertRaises(AssertionError):
+                score.controls(root,arms)
+            with self.assertRaises(AssertionError):
+                score.controls(root,["../incorrect"])
+
+    def test_three_factor_order_balances_positions(self):
+        from width_compare import schedule
+        jobs=list(schedule(8))
+        self.assertEqual(len(jobs),8*8*2)
+        for n in (8192,32768):
+            rows=[[mask for i,ctx,mask in jobs if i==r and ctx==n] for r in range(8)]
+            for row in rows:
+                self.assertEqual(sorted(row),list(range(8)))
+                for a,b in zip(row[::2],row[1::2]):
+                    self.assertEqual(a^b,7)
+            for rank in zip(*rows):
+                self.assertEqual(sorted(rank),list(range(8)))
+
+    def test_reused_activation_row_and_constant_loop(self):
+        import shutil
+        import build_regions_static as loops
+        from build_row_cache import reuse,NAME
+        backend=ROOT/"src/lowbit_ops/backends/kunlun_p800"
+        native=backend/"native"
+        raw=(backend/NAME).read_text()
+        for alt in (False,True):
+            s=reuse(raw,alt)
+            self.assertIn("encode_bf16_cached<false>",s)
+            self.assertIn("encode_o_vector_inv(",s)
+            self.assertEqual(s.count("GM2LM_ASYNC("),1)
+            self.assertEqual(s.count("LM2GM_ASYNC("),2)
+            self.assertIn("packed[bank]",s)
+            self.assertIn("start < width; start += panel",s)
+        with TemporaryDirectory() as private:
+            base=Path(private)
+            for source in ("cohort_vector.xpu","prefill_vector_guard.xpu"):
+                shutil.copyfile(native/source,base/source)
+            loops.build(base)
+            original=(native/"cohort_vector.xpu").read_text()
+            stat=(base/"static64_order.xpu").read_text()
+            self.assertEqual(original.replace("regions_per_block = 8;","regions_per_block = 64;")
+                              .replace("vector_order_regions(","order64("),stat)
+            self.assertIn("int regions_per_block)",(base/"sweep_regions.xpu").read_text())
+            self.assertIn("stripe<64;",(base/"static64_check.xpu").read_text())
+            self.assertIn("stripe<tasks;",(base/"sweep_guard.xpu").read_text())
+
+    def test_location_formula_visits_each_query_once(self):
+        seen=bytearray(262144)
+        for src in range(262144):
+            sub=src%64
+            token=(src//16384)*512+(src%4096)//512*64+sub
+            head=((src%16384)//4096)*8+(src%512)//64
+            qid=token*32+head
+            physical=head*8192+token
+            inv=((((physical%8192//512)*4+(physical//65536))*8+token%512//64)*8+head%8)*64+sub
+            self.assertEqual(src,inv)
+            self.assertFalse(seen[qid])
+            seen[qid]=1
+        self.assertTrue(all(seen))
+
     def test_wider_launch_preserves_every_task(self):
         from edge_plan import candidate
         folder=ROOT/"src/lowbit_ops/backends/kunlun_p800"

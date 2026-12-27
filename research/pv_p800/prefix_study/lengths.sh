@@ -8,6 +8,20 @@ label=$2
 rounds=$3
 size=${4:-0}
 span=8192
+curve_check=no
+if [[ $size == curve ]]; then
+    [[ "$rounds" == 1 || "$rounds" == 9 ]]
+    curve_check=yes
+    size=0
+fi
+if [[ $size == width ]]; then
+    : "${PV_WIDE_CASE:?need paired prefix-live-wide directory}"
+    [[ "$rounds" == 1 || "$rounds" == 4 || "$rounds" == 8 ]]
+    width_check=yes
+    size=0
+else
+    width_check=no
+fi
 if [[ $size == profile32 ]]; then
     span=32768
     size=profile
@@ -57,7 +71,14 @@ sed -e 's#^here=.*#here=$PV_BENCH#' \
     -e "s#/probe/official/model_timeline_official.py#/probe/$label/model_timeline_official.py#" \
     -e "s#/probe/model_timeline.py#/probe/$label/model_timeline.py#" \
     "$PV_BENCH/run_arm.sh" > "$trial/$label/run.sh"
-if [[ $size == numeric ]]; then
+if [[ $curve_check == yes ]]; then
+    python3 -B "$src/token_curve.py" stage "$trial/$label"
+    bash "$trial/$label/run.sh" "$trial" "$arm" "$label" "$rounds" prefix
+elif [[ $width_check == yes ]]; then
+    [[ $arm == portable ]]
+    python3 -B "$src/width_compare.py" "$trial" "$PV_WIDE_CASE" "$label"
+    bash "$trial/$label/run.sh" "$trial" "$arm" "$label" "$rounds" prefix
+elif [[ $size == numeric ]]; then
     [[ $arm == portable ]]
     python3 -B "$src/decode_verify.py" "$trial" "$label"
     bash "$trial/$label/run.sh" "$trial" "$arm" "$label" "$rounds" prefix

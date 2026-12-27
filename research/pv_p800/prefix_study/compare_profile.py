@@ -1,4 +1,4 @@
-"""8K-only paired XProfiler timeline. Compare non-overlapping device events.
+"""Paired one- to four-chunk XProfiler timeline. Compare non-overlapping device events.
 
 The official model emits a V slice after RoPE, counted inside Attention.
 O quantization is in Attention for both Decode paths only, because the
@@ -112,6 +112,18 @@ def research(k,window):
     return tags
 
 
+# Keep event subsets separate from the mutually exclusive phase totals.
+# A row can be in both Q pack and the broader attention range.
+def inspect_prefill(window,times,attention):
+    names=("quantize_vector","order_peaks_vector","check","merge",
+           "normalize_scatter","read_kv_pages","encode_prefill_o_vector")
+    measured={name:[v[1] for v in window["events"] if v[2]==name] for name in names}
+    assert all(len(a)==48 for k,a in measured.items() if k!="order_peaks_vector")
+    assert len(measured["order_peaks_vector"])<=48
+    return dict(wall_ms=window["period_us"]*.001,ms=times,attention_ms=attention,
+                per_layer_device_us=measured)
+
+
 def analyze(path,custom):
     raw=path.read_bytes()
     doc=json.loads(raw)
@@ -140,7 +152,15 @@ def analyze(path,custom):
                 sums.update(busy)
             p=research(k,x) if custom else official(x,stage=="D")
             if custom:
-                detail.update(pa.phase(k,x)["ms"])
+                breakdown=pa.phase(k,x)["ms"]
+                detail.update(breakdown)
+                if stage=="P":
+                    report.setdefault("by_block",{})[k]=inspect_prefill(x,breakdown,p["attention"])
+            else:
+                detail.update(p)
+                if stage=="P":
+                    report.setdefault("by_block",{})[k]=dict(wall_ms=x["period_us"]*.001,
+                        ms=p,attention_ms=p["attention"])
             assert abs(sum(p.values())*1000-sum(y[1] for y in x["events"]))<.01
             c.update(p)
             elapsed+=x["period_us"]*.001

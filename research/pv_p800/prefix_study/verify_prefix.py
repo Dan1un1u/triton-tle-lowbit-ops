@@ -150,6 +150,26 @@ def check_trace(path,control,ctx):
             assert math.isclose(sum(x["events"].values()),x["covered"]) and x["uncovered"]>=0
             assert math.isclose(sum(x["detailed"].values()),x["covered"])
             assert math.isclose(x["covered"]+x["uncovered"],x["wall"])
+        blocks=row["by_block"]
+        assert set(blocks)=={"P"+str(i+1) for i in range(ctx//8192)}
+        t=row["ms"]["P"]
+        assert math.isclose(sum(v["wall_ms"] for v in blocks.values()),t["wall"])
+        assert math.isclose(sum(v["attention_ms"] for v in blocks.values()),t["events"]["attention"])
+        for event,value in t["detailed"].items():
+            assert math.isclose(sum(v["ms"].get(event,0) for v in blocks.values()),value)
+        if name=="w8a8":
+            for v in blocks.values():
+                assert v["ms"]["attention"]==v["attention_ms"] and v["attention_ms"]>0
+            assert "decode_device" not in row and "live_decode" not in row
+            continue
+        for k,x in blocks.items():
+            dur=x["per_layer_device_us"]
+            assert all(len(z)==48 for name,z in dur.items() if name!="order_peaks_vector")
+            assert len(dur["order_peaks_vector"])<=48
+            assert all(math.isfinite(q) and q>0 for z in dur.values() for q in z)
+            assert sum(dur["quantize_vector"])<=1000*x["ms"]["pack"]+.01
+            assert sum(dur["order_peaks_vector"])<=1000*x["ms"]["prepare"]+.01
+            assert sum(dur["merge"]+dur["check"])<=1000*x["ms"]["flags"]+.01
         checks=row["decode_device"]
         counters=checks["calls"]
         active=bool(checks["live"])
@@ -180,6 +200,32 @@ def check_decode(run,f):
 def check_expansion(original,ref):
     if optional("prefix_guard"):
         check_tags(read("prefix_guard"),ref["formal"]["board"])
+    if optional("prefix_static"):
+        d=read("prefix_static")
+        assert d["board"]==ref["formal"]["board"]
+        assert set(d["data"])==set(SHORT)
+        for row in d["data"].values():
+            assert row["exact"] and set(row["timing"])=={"order","check"}
+            for series in row["timing"].values():
+                assert set(series)=={"base8","static64","arg64"}
+                samples(series)
+    if optional("prefix_row"):
+        d=read("prefix_row")
+        assert d["board"]==ref["formal"]["board"]
+        assert set(d["data"])=={"8192","32768"}
+        for x in d["data"].values():
+            assert x["elements"]==2**25 and x["scales"]==8192 and x["exact"]
+            assert set(x["timing"])=={"stock"}|{f"{k}_{n}" for n in (32,64,128,256)
+                                                    for k in ("ref","cached","interleave")}
+            samples(x["timing"])
+    if optional("prefix_map"):
+        cfg=read("prefix_map")
+        assert cfg["board"]==ref["formal"]["board"]
+        for n in SHORT:
+            a=cfg["data"][n]
+            assert a["rows"]==262144 and a["exact"]
+            assert {"steps","transpose","separate","stack"}.issubset(a["timing"])
+            samples(a["timing"])
     if optional("prefix_region"):
         cfg=read("prefix_region")
         assert cfg["board"]==ref["formal"]["board"]
@@ -254,7 +300,25 @@ def check_expansion(original,ref):
                 live=proof["formal"]["live_decode"]
                 assert live["plans"]==live["counts"]==2
                 assert live["bridge"]==live["calls"]==96
+                if name in ("prefix-live-pair","prefix-live-wide"):
+                    assert live["mode"]==3 and live["pairs"]==96
+                    assert live["plan"]==["dense2",1,49,64]
     assert compare(data["raw"],original)==data["report"]
+    if optional("prefix_fixed_events"):
+        from fixed_events import verify
+        pairs=read("prefix_fixed_events")
+        verify(pairs,{k:read(k.replace("-","_"))["formal"] for k in pairs})
+    if optional("prefix_switch"):
+        from width_score import verify
+        pair=read("prefix_live_pair")["formal"]
+        wide=read("prefix_live_wide")["formal"]
+        switch=read("prefix_switch")
+        assert switch["summary"]==verify(switch["trace"],pair,wide)
+    if optional("prefix_curve"):
+        import token_curve
+        doc=read("prefix_curve")
+        assert doc["summary"]==token_curve.analyze(doc["raw"],original,data["raw"])
+        assert (Path(__file__).with_name("CURVE.md").read_text(encoding="utf8")==token_curve.report(doc))
     if optional("prefix_reverse"):
         other=read("prefix_reverse")
         assert compare(other["raw"],original)==other["report"]
@@ -266,6 +330,8 @@ def check_expansion(original,ref):
             check_trace(tag,data["raw"],n)
     if optional("prefix_numeric_live"):
         check_decode(read("prefix_numeric_live"),data["raw"]["prefix-live"])
+    if optional("prefix_numeric_wide"):
+        check_decode(read("prefix_numeric_wide"),data["raw"]["prefix-live-wide"])
     if optional("prefix_logits"):
         proofs=read("prefix_logits")
         base=proofs["early-flags"]
@@ -287,6 +353,11 @@ def check_expansion(original,ref):
             assert len({r[2] for r in rows})==1
             assert all(r[2]==r[4] for r in rows if r[3]==32768)
         assert calculate_qa(audit["meta"],audit["measure"])==audit["results"]
+        if optional("prefix_budget"):
+            import panel_budget
+            stat=read("prefix_budget")
+            assert stat==panel_budget.diagnostics(audit)
+            assert Path(__file__).with_name("BUDGET.md").read_text(encoding="utf8")==panel_budget.tables(stat)
         if optional("prefix_ci"):
             from panel_precision import analyze
             grouped=read("prefix_ci")

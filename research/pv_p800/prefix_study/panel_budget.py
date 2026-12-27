@@ -1,0 +1,78 @@
+"""Precision cost of screening on a subset of this panel, without replacement.
+
+This is a finite-cohort diagnostic, not a population confidence interval.
+Use one set of sampled question IDs for all 4 lengths and both arms.
+"""
+from pathlib import Path
+import json
+import sys
+from collections import Counter
+from length_driver import CONTEXTS
+from score_panel import DOMAINS
+
+
+def diagnostics(data,candidate="prefix-live-wide",repeats=10000,seed=19832):
+    import numpy as np
+    rng=np.random.default_rng(seed)
+    meta=data["meta"]
+    measured=data["measure"]
+    a=measured[candidate]["samples"]
+    w=measured["w8a8"]["samples"]
+    assert len(a)==len(w)==len(meta)==384*4 and repeats>=100
+    groups={}
+    for i,row in enumerate(meta):
+        key=row[2]
+        if key not in groups:
+            groups[key]=(row[1],{})
+        assert groups[key][0]==row[1] and row[3] not in groups[key][1]
+        groups[key][1][row[3]]=i
+    assert Counter(x[0] for x in groups.values())==dict(zip(DOMAINS,(192,96,96)))
+    sizes=(48,96,192)
+    trials={k:np.zeros((repeats,4)) for k in sizes}
+    total=np.zeros(4)
+    for task in DOMAINS:
+        ids=np.array([[m[n] for n in CONTEXTS] for k,m in groups.values() if k==task])
+        diffs=np.asarray([x[0]-y[0] for x,y in zip(a,w)],dtype=np.float64)[ids]
+        total+=diffs.mean(axis=0)/len(DOMAINS)
+        for start in range(0,repeats,128):
+            end=min(repeats,start+128)
+            order=np.argsort(rng.random((end-start,len(ids))),axis=-1)
+            prefix=diffs[order].cumsum(axis=1)
+            for k in sizes:
+                q=len(ids)*k//384
+                trials[k][start:end]+=prefix[:,q-1]/(q*len(DOMAINS))
+    out={}
+    for i,n in enumerate(CONTEXTS):
+        target=total[i]
+        f=data["results"]
+        assert abs((f[candidate][str(n)]["macro"]-f["w8a8"][str(n)]["macro"])-target)<1.e-12
+        estimates={}
+        for k in sizes:
+            dif=trials[k][:,i]-target
+            estimates[str(k)]=dict(q95_abs_pp=100*float(np.quantile(np.abs(dif),.95,method="higher")),
+                    within_1pp=float(np.mean(np.abs(dif)<=.01+1.e-13)),
+                    within_3pp=float(np.mean(np.abs(dif)<=.03+1.e-13)))
+        out[str(n)]=dict(target_pp=100*float(target),subsets=estimates)
+    return dict(repeats=repeats,seed=seed,candidate=candidate,observed=out)
+
+
+def tables(result):
+    rows=["# 日常抽多少题合适","",
+          "对正式样本中的每个问题保留两种模型和四种长度的配对关系，从 384 题中按任务分层、不放回抽样 10,000 次。每轮各取 48、96、192 题，保持 2∶1∶1 配比。分别计算三项任务等权命中率的自研与原生 W8A8 之差，减去相同长度的 384 题全量差值。","",
+          "| 输入 | 384 题命中率差 | 抽题数 | 绝对偏差 P95 | 偏差 ≤1 个百分点 | 偏差 ≤3 个百分点 |",
+          "|---|---:|---:|---:|---:|---:|"]
+    for n,g in result["observed"].items():
+        for k,v in g["subsets"].items():
+            rows.append(f'| {int(n)//1024}K | {g["target_pp"]:+.2f} pp | {k} | {v["q95_abs_pp"]:.2f} pp | {v["within_1pp"]:.1%} | {v["within_3pp"]:.1%} |')
+    rows+=["","pp 表示百分点。该表衡量减少题量会带来多大的抽样波动，只对当前题库有意义。没有模拟模型本身的重跑差异，也无法估算未见题的正确率。这里的比例与单算子 PyTorch L2 门槛无关。",
+           "","真实任务间相关性和四个长度的联合区间另见[正式对照](RESULTS.md)。[重抽样结果](../evidence/prefix_budget.json)"]
+    return "\n".join(rows)+"\n"
+
+
+if __name__=="__main__":
+    assert __debug__ and len(sys.argv)==3
+    doc=diagnostics(json.loads(Path(sys.argv[1]).read_bytes()))
+    out=Path(sys.argv[2])
+    assert not out.exists() and not out.with_suffix(".md").exists()
+    out.write_bytes((json.dumps(doc,indent=2,allow_nan=False)+"\n").encode())
+    out.with_suffix(".md").write_bytes(tables(doc).encode())
