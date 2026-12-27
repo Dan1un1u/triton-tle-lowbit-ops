@@ -39,9 +39,16 @@ case $action in
         python3 -B "$here/build_row_cache.py" "$folder"
         args=(row_cache.py --out "$label.json")
         ;;
-    map)
+    regroup)
+        source_dir="$here/../../../src/lowbit_ops/backends/kunlun_p800"
+        cp "$here"/{regroup_probe.py,prefix_cost.py} "$folder/"
+        cp "$source_dir"/prefill/{regroup_local.py,regroup_payload.py} "$source_dir/native/prefix_regroup.xpu" "$folder/"
+        args=(regroup_probe.py --out "$label.json")
+        ;;
+    map|logical|reshape)
         cp "$here"/{map_probe,prefix_mapping,prefix_cost}.py "$folder/"
         args=(map_probe.py --out "$label.json")
+        if [[ "$action" != map ]]; then args+=(--reduction "$action"); fi
         ;;
     risk)
         cp "$here"/{guard_probe,guard_payload,prefix_cost}.py "$folder/"
@@ -54,7 +61,7 @@ case $action in
         args=(region_io.py --out "$label.json")
         ;;
     *)
-        echo "choose guard, rect, pages, edge, static, row, map, risk or regions" >&2
+        echo "choose guard, rect, pages, edge, static, row, regroup, map, risk or regions" >&2
         exit 1
         ;;
 esac

@@ -89,7 +89,7 @@ if __name__=="__main__":
     worker=configure()
     doc=dict(board=sha256(os.environ["P800_EXPECTED_UUID"].encode()).hexdigest()[:12],
              sources={p.stem:sha256(p.read_bytes()).hexdigest() for p in Path(".").glob("row_*.xpu")},
-             data={})
+             cached_elements=2048,data={})
     with torch.cuda.stream(torch.cuda.Stream()):
         for ctx in (8192,32768):
             doc["data"][ctx]=probe(ctx)

@@ -7,6 +7,7 @@ from pathlib import Path
 import torch
 from weakref import ref
 from launch_sdnn import SdnnKernel
+import pv_features
 from pv_features import PREFIX_SAMPLE, RECENT, RECENT_BIAS, HEAD_ROWS, direct_heads
 
 USE_VISIBLE_PREFIX = False
@@ -252,7 +253,22 @@ def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=F
         return value.transpose(0,1).flatten(0,1) if use_token_major else value.flatten(0,1)
 
     source_q=query_rows(q) if direct_query else query_rows(q).index_select(0,gather_index)
-    source_s=qs.flatten().index_select(0,native_index)*160000.
+    # Never use the bounded permutation on an intact-head or long plan.
+    short_io = pv_features.PREFIX_IO & 3 if context in (8192,16384) else 0
+    if short_io:
+        assert direct_query and compact_plan and vector_buckets and not pair_plan and with_positions
+        from backends.kunlun_p800.portable_runtime import _count
+
+    def scale_order():
+        if short_io & 1:
+            assert qs.is_contiguous() and qs.shape==(32,8192)
+            # Same order as layout_indices(). The last dimension stays contiguous.
+            return qs.view(4,8,16,8,64).permute(2,0,3,1,4).contiguous().view(-1)
+        return qs.flatten().index_select(0,native_index)
+
+    source_s=scale_order()*160000.
+    if short_io & 1:
+        _count("prefill_scale_layout",8192)
     dense_ks=ks[...,None].expand(-1,-1,32).contiguous() if not sample_only else None
     sample_k=k.flatten(0,1).index_select(0,selector)
     scale_rows=ks.flatten().index_select(0,selector)
@@ -284,7 +300,7 @@ def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=F
         if prepare:
             if not direct_query:
                 torch.index_select(query_rows(q),0,gather_index,out=source_q)
-            torch.mul(qs.flatten().index_select(0,native_index),160000.,out=source_s)
+            torch.mul(scale_order(),160000.,out=source_s)
             torch.index_select(k.flatten(0,1),0,selector,out=sample_k)
             torch.index_select(ks.flatten(),0,selector,out=scale_rows)
             sample_ks.copy_(scale_rows[:,None].expand_as(sample_ks))
@@ -308,6 +324,15 @@ def prepare_cohort(q,k,v,qs,ks,subgroup=False,with_positions=False,sample_only=F
                 centers=maxima+torch.log((masses*.99).clamp_min(1.)/.055)
                 owner().forward=direct
                 return source_q,source_s,dense_ks,value,centers,None,back,positions
+            if short_io & 2:
+                from cohort_buckets import bucket_rows
+                from regroup_local import regroup
+                ordered,inverse,upper=bucket_rows(maxima,masses,256,vector=True)
+                address,scales,centers,pos=regroup(ordered,source_s,upper)
+                owner().forward=ordered.to(torch.int64)
+                qrows=source_q.index_select(0,address.long())
+                _count("prefill_local_regroup",8192)
+                return qrows,scales,dense_ks,value,centers,None,inverse,pos
             if vector_buckets:
                 from cohort_buckets import bucket_cohorts
                 indices,inverse,centers,flags=bucket_cohorts(maxima,masses,256,vector=True)

@@ -10,7 +10,7 @@ from prefix_flow import once
 NAME="projection_quant_vector.xpu"
 
 
-def reuse(code,alternate=False):
+def reuse(code,alternate=False,half_cache=True):
     code=once(code,"unsigned int words[2][panel / 2];","unsigned int words[width / 2];")
     code=once(code,"unsigned int packed[panel / 4];",
               "unsigned int packed[2][panel / 4];")
@@ -59,6 +59,26 @@ def reuse(code,alternate=False):
             }
 '''+code[tail:]
     assert code.count("GM2LM_ASYNC(")==1
+    if half_cache:
+        code=once(code,"unsigned int words[width / 2];","unsigned int words[width / 4];")
+        code=once(code,"+64+4 <= 10240","+64+4 <= 6144")
+        code=once(code,"        GM2LM_ASYNC(input, words, width * 2);",
+                  """        // Process two half-rows, keeping the second half on chip.
+        for (int h = 0; h < 2; ++h) {
+        GM2LM_ASYNC(input + h * (width / 2), words, width);""")
+        code=once(code,"j < width / 2;", "j < width / 4;")
+        code=once(code,"        const float peak =", "        }\n        const float peak =")
+        code=once(code,"        for (int start = 0; start < width; start += panel) {",
+                  """        for (int stage=0;stage<width;stage+=panel) {
+            const int start = (stage+width/2) % width;
+            if (stage==width/2) {
+                mfence_lm_gm();
+                GM2LM_ASYNC(input,words,width);
+                mfence_lm_gm();
+            }""")
+        code=once(code,"auto *buffer = words + start / 2;",
+                  "auto *buffer = words + (start % (width / 2)) / 2;")
+        assert code.count("GM2LM_ASYNC(")==2
     assert code.count("LM2GM_ASYNC(")==2
     # Only replace the exact reciprocal entry. Keep the division entry intact.
     entry=code.index('extern "C" __device__ void encode_o_vector_div')

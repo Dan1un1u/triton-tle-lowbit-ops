@@ -1,6 +1,7 @@
 """Summarize XProfiler runs, independently from official stopwatch timings."""
 import argparse
 from pathlib import Path
+from statistics import median
 from length_tables import LABELS,read,section
 
 ROLES={"attention":"Attention 含写页","norm":"残差与归一化","qkv":"QKV 投影",
@@ -33,6 +34,19 @@ def delta_table(rows,chosen):
                 vals.extend(delta_row(y,x,key))
         cells=" | ".join(f"{v:+.2f}" if i%3==2 else f"{v:.2f}" for i,v in enumerate(vals))
         out.append(f"| {label} | {cells} |")
+    out+=["","P 与 D 分别表示预填充和解码。两套实现融合边界不同。自研预填充的归一化包含下游整数输入的编码，原生在 QKV 或专家准备内做对应工作。自研的 `expert_gate_pair_swiglu` 融合了激活，表中自研 P 的激活列只剩 `_encode_bounded` 等后处理。两列单独的差值不能当作 SwiGLU 或 Gate 的速度对照。Decode 两侧把 O 输入编码计入 Attention，Prefill 两侧均放在 O 投影。",
+          "","下表按更大的计算区间合并局部融合的边界。其他层内工作包括残差、归一化、路由、投影、激活及归并。词表头、剩余设备事件和没有硬件事件覆盖的间隔另列。每格为原生 / 自研，单位为毫秒。","",
+          "| 阶段 | Attention | O 投影段 | 其他层内工作 | 词表头及其余事件 | 未覆盖 |",
+          "|---|---:|---:|---:|---:|---:|"]
+    for k in ("P","D"):
+        def buckets(x):
+            e=x["ms"][k]
+            t=e["events"]
+            included=sum(t.get(name,0.) for name in ("norm","qkv","qk_rope","gate","activation","down","route","combine"))
+            values=[t["attention"],t["out"],included,t["last_fc"]+t["other"],e["uncovered"]]
+            assert abs(sum(values)-e["wall"])<1.e-4
+            return values
+        out.append("| "+k+" | "+" | ".join(f"{u:.2f} / {v:.2f}" for u,v in zip(buckets(a),buckets(b)))+" |")
     return section(f"{measured}K 独立请求的模块时间",out)
 
 
@@ -64,6 +78,31 @@ def prefill(rows):
     return section(f"{ctx}K 请求中每个 8K 块的 Prefill",[
         "同一块的 48 层按实际事件归类。输入块标注截至块尾的总 KV 长度。厂商融合主核按完整 Attention 报告。","",
         *bl,"","下面抽出五类调用，单位为累计毫秒，括号内是实际发射数。前四列已经计入上表。O 输入定标归入 O 投影，独立于 Attention 单算子边界。","",*abls])
+
+
+def layers(rows):
+    ctx=rows["w8a8"]["ctx"]//1024
+    table=["| 总 KV | 原生中位 | 自研中位 | 自研更快层数 | 48 层累计净省 | 定序前字索引 | 定序前 INT8 索引 | 定序后字索引 | 定序后 INT8 索引 |",
+           "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for j in range(ctx//8):
+        key="P"+str(j+1)
+        a=rows["w8a8"]["by_block"][key]
+        b=rows["prefix-live-wide"]["by_block"][key]
+        u,v=[r["per_layer_attention_us"] for r in (a,b)]
+        gains=sum(x>y for x,y in zip(u,v))
+        assert len(u)==len(v)==48
+        extra=" | ".join(f"{sum(x)*.001:.2f}" for x in zip(*b["per_layer_select_us"]))
+        table.append(f'| {(j+1)*8}K | {median(u)*.001:.3f} | {median(v)*.001:.3f} | {gains}/48 | '
+                     f'{a["attention_ms"]-b["attention_ms"]:+.2f} | {extra} |')
+    first=rows["prefix-live-wide"]["by_block"]["P1"]
+    ref=rows["w8a8"]["by_block"]["P1"]["per_layer_attention_us"]
+    slow=[str(i) for i,(a,b) in enumerate(zip(ref,first["per_layer_attention_us"])) if a<=b]
+    repairs=[f"{i} 层 {t:.2f} μs" for i,t in enumerate(first["per_layer_repair_us"]) if t>0]
+    note=("首块比原生耗时长或相同的层为 "+("、".join(slow) or "无")+
+          "。计入回退设备事件的层及耗时为 "+("、".join(repairs) or "无")+"。层号从 0 开始。")
+    return section(f"{ctx}K 实际请求内的 Attention 层分布",[
+        "单位为毫秒。按层号对齐两套整模各自生成的真实输入。中位数取该块的 48 层，其余时间为总和。这里只比较设备区间，不能替代向双方传入同一份张量的独立算子测试。","",*table,
+        "",note,"","末四列都是自研准备阶段 index_select 的子集。按分桶前后和内核的元素宽度分类。字索引指读取 32 或 64 位元素的调用。没有分桶的层记在前两列。不得把这四列再次加到准备时间中。"])
 
 
 def decode(rows):
@@ -108,7 +147,7 @@ def render():
         "XProfiler 只用于定位。下表按无交叠的单设备事件分类，各独立请求取一条预热后的轨迹，单位为毫秒。未覆盖时间可能包含发射间隙、主机等待或其他未标记活动。外层事件不能直接给出主核内部各流水占用。正式加速比见[无追踪测量](RESULTS.md)。"]
     out+=switch(read("prefix_switch"))
     for r in (a,b):
-        out+=delta_table(r,"prefix-live-wide")+prefill(r)+decode(r)
+        out+=delta_table(r,"prefix-live-wide")+prefill(r)+layers(r)+decode(r)
     out+=["","[8K 轨迹汇总](../evidence/prefix_profile_live.json) · [32K 轨迹汇总](../evidence/prefix_profile_full.json) · [复跑说明](README.md)"]
     return "\n".join(out)+"\n"
 

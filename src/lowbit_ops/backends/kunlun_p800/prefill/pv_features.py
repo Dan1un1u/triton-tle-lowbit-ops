@@ -12,6 +12,9 @@ TARGETED = int(_settings.get('PV_TARGETED','0'))
 BIND_ROWS = int(_settings.get('PV_BIND_ROWS','0'))
 GUARD_OVERLAP = int(_settings.get('PV_GUARD_OVERLAP','0'))
 PREFIX_SAMPLE = int(_settings.get("PV_PREFIX_SAMPLE","0"))
+# Prefill-only bits: 1 Q scale layout, 2 region-local remap, 4 O input encoding.
+# The optional within-process diagnostic changes this value between requests.
+PREFIX_IO = int(_settings.get("PV_PREFIX_IO","0"))
 DECODE_LIVE = int(_settings.get("PV_DECODE_LIVE","0"))
 DECODE_COUNTS = int(_settings.get("PV_DECODE_COUNTS","0"))
 JOIN_SHORT = bool(INGRESS & 1)

@@ -14,7 +14,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import phase_attribution as pa
 
 
-def official(w,decode):
+def official(w,decode,layers=None):
     e=w["events"]
     assert 0<=e[0][0] and e[-1][0]+e[-1][1]<=w["period_us"]+.01
     assert all(x[0]+x[1]<=y[0]+.001 for x,y in zip(e,e[1:]))
@@ -27,7 +27,10 @@ def official(w,decode):
         assert a<b and 0<=a and b<=len(e)
         assert used.isdisjoint(range(a,b)),label
         used.update(range(a,b))
-        t[label]+=sum(e[j][1] for j in range(a,b))*.001
+        duration=sum(e[j][1] for j in range(a,b))
+        t[label]+=duration*.001
+        if label=="attention" and layers is not None:
+            layers.append(duration)
     for i in rope:
         q=i-3 if decode else i-5
         assert "fc_bf16" in names[q] and "infer_quant2d" in names[q-1]
@@ -35,8 +38,21 @@ def official(w,decode):
         enter("norm",q-2,q-1)
         enter("qkv",q-1,q+1)
         enter("qk_rope",q+1,i+1)
-        flash=next(j for j in range(i+1,i+6) if "flash_attention" in names[j])
-        assert "infer_reshape_and_cache" in names[i+1+(not decode)]
+        cache=i+1+int(not decode)
+        assert "infer_reshape_and_cache" in names[cache]
+        if not decode:
+            assert "strided_slice_copy2d" in names[i+1]
+        # The first layer has two tensor_calc operations. Later chunks can
+        # include an explicit host2device event before the fused kernel. Charge all
+        # these events to Attention; do not search into the next layer.
+        flash=cache+1
+        if not decode and "tensor_calc_1_k" in names[flash]:
+            assert i==rope[0] and "tensor_calc_1_k" in names[flash+1]
+            flash+=2
+        if not decode and "host2device_async_sdnn" in names[flash]:
+            flash+=1
+        symbol="flash_attention_infer_decoder" if decode else "flash_attention_context_two_loop_q_sdnn"
+        assert symbol in names[flash] and "xbfloat16" in names[flash],names[flash]
         end=flash+1+int(decode)
         if decode:
             assert "reduce_decoder" in names[flash+1]
@@ -120,7 +136,31 @@ def inspect_prefill(window,times,attention):
     measured={name:[v[1] for v in window["events"] if v[2]==name] for name in names}
     assert all(len(a)==48 for k,a in measured.items() if k!="order_peaks_vector")
     assert len(measured["order_peaks_vector"])<=48
+    e=window["events"]
+    labels=pa.locate([a[2] for a in e],False)
+    spans=[]
+    repairs=[]
+    indexes=[]
+    for (_,duration,name,_),label in zip(e,labels):
+        if name=="quantize_vector":
+            spans.append(0.)
+            repairs.append(0.)
+            indexes.append([0.,0.,0.,0.])
+            stage="start"
+        if label in pa.P_ATTN and not name.startswith("get_cluster_clock("):
+            spans[-1]+=duration
+            if label=="repair":
+                repairs[-1]+=duration
+        if label=="prepare":
+            if name=="order_peaks_vector":
+                stage="map"
+            if "index_select" in name:
+                # Before or after the order, metadata or signed-byte data.
+                bucket=2*int(stage=="map")+int("tn<signed char" in name)
+                indexes[-1][bucket]+=duration
+    assert len(spans)==48 and abs(sum(spans)*.001-attention)<1.e-5
     return dict(wall_ms=window["period_us"]*.001,ms=times,attention_ms=attention,
+                per_layer_attention_us=spans,per_layer_select_us=indexes,per_layer_repair_us=repairs,
                 per_layer_device_us=measured)
 
 
@@ -150,7 +190,10 @@ def analyze(path,custom):
                 x,counts,busy=measured_roles(x,captured,bool(doc["metadata"].get("decode_native_counts")))
                 ns.update(counts)
                 sums.update(busy)
-            p=research(k,x) if custom else official(x,stage=="D")
+            layer_times=[]
+            p=research(k,x) if custom else official(x,stage=="D",layer_times)
+            if not custom:
+                assert len(layer_times)==48 and abs(sum(layer_times)*.001-p["attention"])<1.e-5
             if custom:
                 breakdown=pa.phase(k,x)["ms"]
                 detail.update(breakdown)
@@ -160,7 +203,7 @@ def analyze(path,custom):
                 detail.update(p)
                 if stage=="P":
                     report.setdefault("by_block",{})[k]=dict(wall_ms=x["period_us"]*.001,
-                        ms=p,attention_ms=p["attention"])
+                        ms=p,attention_ms=p["attention"],per_layer_attention_us=layer_times)
             assert abs(sum(p.values())*1000-sum(y[1] for y in x["events"]))<.01
             c.update(p)
             elapsed+=x["period_us"]*.001

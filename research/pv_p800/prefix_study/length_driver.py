@@ -103,6 +103,11 @@ def numbers(row,ctx,route_name,k640,natural=False):
     assert POLICY in (24,29) and GUARD_OVERLAP==1
     assert row["projection_arm"]==route_name and row["decode_metadata_reuse_counts"]["steps"]==127
     assert row["bounded_routes"]==dict(calls=blocks*48 if route_name=="candidate" else 0,checks=0)
+    changes=[counts.get(name,0) for name in ("prefill_scale_layout","prefill_local_regroup","prefill_o_half_row")]
+    if any(changes):
+        for i,count in enumerate(changes):
+            assert count in (0,48*(blocks if i==2 else min(blocks,2))),changes
+        result["input_moves"]=changes
     result.update(int8_qk=counts["prefill_native_int8_qk"],policy=POLICY,early=row["early_kv_launches"],
                   calls=late,history=row["long_history_binaries"],binaries=row["long_history_sha256"],
                   repairs=[counts.get(f"prefill_compact_fallback_{c}",0) for c in CONTEXTS[:blocks]],

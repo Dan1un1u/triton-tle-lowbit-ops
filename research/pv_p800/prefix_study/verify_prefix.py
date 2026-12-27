@@ -151,6 +151,17 @@ def check_trace(path,control,ctx):
             assert math.isclose(sum(x["detailed"].values()),x["covered"])
             assert math.isclose(x["covered"]+x["uncovered"],x["wall"])
         blocks=row["by_block"]
+        for block in blocks.values():
+            layer_us=block["per_layer_attention_us"]
+            assert len(layer_us)==48 and min(layer_us)>0
+            assert math.isclose(sum(layer_us)*.001,block["attention_ms"])
+            if name!="w8a8":
+                repair=block["per_layer_repair_us"]
+                assert len(repair)==48 and min(repair)>=0 and math.isclose(sum(repair)*.001,block["ms"]["repair"])
+                assert all(r<u for r,u in zip(repair,layer_us))
+                selected=block["per_layer_select_us"]
+                assert len(selected)==48 and all(len(q)==4 and min(q)>=0 for q in selected)
+                assert sum(map(sum,selected))<=1000*block["ms"]["prepare"]+.01
         assert set(blocks)=={"P"+str(i+1) for i in range(ctx//8192)}
         t=row["ms"]["P"]
         assert math.isclose(sum(v["wall_ms"] for v in blocks.values()),t["wall"])
@@ -210,7 +221,11 @@ def check_expansion(original,ref):
                 assert set(series)=={"base8","static64","arg64"}
                 samples(series)
     if optional("prefix_row"):
+        from hashlib import sha256
         d=read("prefix_row")
+        src=(Path(__file__).resolve().parents[3]/"src/lowbit_ops/backends/kunlun_p800/projection_o_cache.xpu")
+        assert d["sources"]["row_interleaved"]==sha256(src.read_text().encode()).hexdigest()
+        assert d["cached_elements"]==2048
         assert d["board"]==ref["formal"]["board"]
         assert set(d["data"])=={"8192","32768"}
         for x in d["data"].values():
@@ -218,8 +233,24 @@ def check_expansion(original,ref):
             assert set(x["timing"])=={"stock"}|{f"{k}_{n}" for n in (32,64,128,256)
                                                     for k in ("ref","cached","interleave")}
             samples(x["timing"])
-    if optional("prefix_map"):
-        cfg=read("prefix_map")
+    if optional("prefix_regroup"):
+        from hashlib import sha256
+        cfg=read("prefix_regroup")
+        assert cfg["board"]==ref["formal"]["board"]
+        src=(Path(__file__).resolve().parents[3]/"src/lowbit_ops/backends/kunlun_p800/native/prefix_regroup.xpu").read_bytes().replace(b"\r\n",b"\n")
+        assert cfg["source"]==sha256(src).hexdigest()
+        for n in SHORT:
+            a=cfg["data"][n]
+            assert a["rows"]==262144 and a["q_elements"]==33554432
+            assert a["permutations"]==3 and a["exact"]
+            assert set(a["timing"])=={"metadata","full"}
+            for stage in a["timing"].values():
+                assert set(stage)=={"stock","8","16","32","64","128"}
+                samples(stage)
+    for tag in ("prefix_map","prefix_logical"):
+        if not optional(tag):
+            continue
+        cfg=read(tag)
         assert cfg["board"]==ref["formal"]["board"]
         for n in SHORT:
             a=cfg["data"][n]
@@ -328,6 +359,9 @@ def check_expansion(original,ref):
     for tag,n in (("prefix_profile_live",8192),("prefix_profile_full",32768)):
         if optional(tag):
             check_trace(tag,data["raw"],n)
+    if optional("prefix_profile_live") and optional("prefix_profile_full"):
+        import length_profile_table
+        assert Path(__file__).with_name("PROFILE.md").read_text(encoding="utf8")==length_profile_table.render()
     if optional("prefix_numeric_live"):
         check_decode(read("prefix_numeric_live"),data["raw"]["prefix-live"])
     if optional("prefix_numeric_wide"):
@@ -374,6 +408,8 @@ def main():
     candidate=read("prefix_stream")
     check_boundary(candidate,ref)
     check_expansion(original,ref)
+    import length_tables
+    assert Path(__file__).with_name("RESULTS.md").read_text(encoding="utf8")==length_tables.render()
     print("prefix: matched inputs, dispatch, 18 routes, 4 physical orders, full compact/PV references")
 
 

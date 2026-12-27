@@ -27,7 +27,7 @@ def make(qa,audit,arm):
              "四档独立请求的时延与任务得分",
              "单卡，8K 分块，每条输出 128 个 token，Decode 重放 127 次图。每档同一批 384 道题自然生成，表内时延取算术平均。")
     f.rect(30,185,1660,590,"white",17)
-    f.tag(64,223,"不同输入长度下的整请求耗时")
+    f.tag(64,223,"整请求时长及各阶段占比")
     for x,color,label in ((641,BLUE,"Prefill"),(795,TEAL,"Decode"),(964,"#c0cfda","其余时间")):
         f.legend(x,223,color,label)
     a=301
@@ -56,8 +56,8 @@ def make(qa,audit,arm):
             if w>t+d:
                 f.rect(a+ratio*(t+d),ry-9,(w-t-d)*ratio,18,"#c0cfda")
             for start,v in ((a,t),(a+t*ratio,d)):
-                if v*ratio>61:
-                    f.text(start+v*ratio*.5,ry,f"{v:.2f}",15,"white",True,anchor="mm")
+                if v*ratio>42:
+                    f.text(start+v*ratio*.5,ry,f"{v/w:.0%}",15,"white",True,anchor="mm")
             ink=TEAL if j==2 else INK
             f.text(1342,ry,f"{w:.3f} s",19,ink,j==2,anchor="mm")
             for x,b in ((1486,"bf16"),(1608,"w8a8")):

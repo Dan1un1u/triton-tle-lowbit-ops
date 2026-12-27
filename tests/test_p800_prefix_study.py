@@ -16,6 +16,20 @@ import json
 
 
 class PrefixDriver(unittest.TestCase):
+    def test_local_remap_covers_token_major_once(self):
+        # Recompute with an independent head -> token traversal.
+        import numpy as np
+        q=np.arange(32*8192).reshape(4,8,16,8,64)
+        i=q.transpose(2,0,3,1,4).reshape(512,512)
+        expected=i%8192*32+i//8192
+        reg=np.arange(512)[:,None]
+        pos=np.arange(512)[None,:]
+        start=(((reg>>5)*8+(reg&7))*64)*32+((reg>>3)&3)*8
+        actual=start+((pos&63)<<5)+(pos>>6)
+        np.testing.assert_array_equal(actual,expected)
+        np.testing.assert_array_equal(np.sort(actual.reshape(-1)),np.arange(262144))
+        np.testing.assert_array_equal(np.broadcast_to((pos&63)+1,i.shape),i%64+1)
+
     def test_screen_keeps_task_and_length_pairs(self):
         from panel_budget import diagnostics
         meta=[[i,task,str(i),n] for i,task in enumerate(["hotpot"]*192+["squad"]*96+["lookup"]*96) for n in d.CONTEXTS]
@@ -100,10 +114,17 @@ class PrefixDriver(unittest.TestCase):
             s=reuse(raw,alt)
             self.assertIn("encode_bf16_cached<false>",s)
             self.assertIn("encode_o_vector_inv(",s)
-            self.assertEqual(s.count("GM2LM_ASYNC("),1)
+            self.assertEqual(s.count("GM2LM_ASYNC("),2)
             self.assertEqual(s.count("LM2GM_ASYNC("),2)
             self.assertIn("packed[bank]",s)
-            self.assertIn("start < width; start += panel",s)
+            self.assertIn("stage<width;stage+=panel",s)
+            self.assertIn("words[width / 4]",s)
+            self.assertIn("stage==width/2",s)
+            old=reuse(raw,alt,half_cache=False)
+            self.assertEqual(old.count("GM2LM_ASYNC("),1)
+            self.assertIn("start < width; start += panel",old)
+        self.assertEqual((backend/"projection_o_cache.xpu").read_text(),
+                         s.replace("encode_o_vector_inv(","row_interleaved("))
         with TemporaryDirectory() as private:
             base=Path(private)
             for source in ("cohort_vector.xpu","prefill_vector_guard.xpu"):

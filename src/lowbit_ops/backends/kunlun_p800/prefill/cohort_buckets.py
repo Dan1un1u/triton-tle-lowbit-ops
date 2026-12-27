@@ -30,13 +30,18 @@ def _vector_kernel():
     return order_peaks_vector
 
 
-def bucket_cohorts(maxima, masses, bins=256, *, vector=False):
+def bucket_rows(maxima, masses, bins=256, *, vector=False):
     assert maxima.shape == masses.shape == (512, 512)
     ordered = torch.empty(maxima.numel(), device=maxima.device, dtype=torch.int32)
     inverse = torch.empty_like(ordered)
     order = _vector_kernel() if vector else _bucket_kernel()
     order[(64,)](maxima, ordered, inverse, bins, enable_fp_fusion=False)
     upper = maxima + torch.log((masses * .99).clamp_min(1.) / .055)
+    return ordered, inverse, upper
+
+
+def bucket_cohorts(maxima, masses, bins=256, *, vector=False):
+    ordered, inverse, upper = bucket_rows(maxima, masses, bins, vector=vector)
     indices = ordered.to(torch.int64)
     centers = upper.flatten().index_select(0, indices).view_as(upper)
     return indices, inverse, centers, None

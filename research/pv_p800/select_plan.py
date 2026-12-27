@@ -52,6 +52,8 @@ def main():
                    help="Pipeline the same 64 sampled K rows for P1/P2. Mode 2 reads the token-major Q directly.")
     p.add_argument("--region-tasks",type=int,choices=(8,16,32,64,128),default=8,
                    help="Tasks sharing a TLE program in the segmented sort and first-stage guard")
+    p.add_argument("--prefix-io",type=int,choices=range(8),default=0,
+                   help="Prefill transfer bits: 1 permute Q scales, 2 reorder inside LM, 4 cache a half O row")
     p.add_argument("--pipeline-qpack",action="store_true",help="Overlap Q vector math with global input and output")
     p.add_argument("--prefix-flow",choices=("base","q","o","qo","qm","qom"),default="base")
     p.add_argument("--short-scatter",action="store_true",
@@ -191,6 +193,11 @@ def main():
         from edge_plan import materialize
         assert args.prefix_sample==2 and args.early
         materialize(SOURCE.parent,args.region_tasks,args.pipeline_qpack)
+    if args.prefix_io:
+        assert args.prefix_sample==2 and args.early and args.region_tasks==64
+        assert args.pipeline_qpack and args.decode_live==3
+        assert data.count("#define PV_PREFIX_IO 0")==1
+        data=data.replace("#define PV_PREFIX_IO 0",f"#define PV_PREFIX_IO {args.prefix_io}")
     if args.prefix_flow!="base":
         assert args.early
         flow=runpy.run_path(str(HERE/"prefix_study"/"prefix_flow.py"))

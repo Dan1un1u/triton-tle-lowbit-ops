@@ -63,6 +63,10 @@ def canonical(doc,tag,control,known):
         assert len(h)==64 and h not in inputs and (h==current)==(length==32768)
         assert all(c in "0123456789abcdef" for c in h+x["output_hash"]) and len(x["output_hash"])==64
         inputs.add(h)
+        if tag=="prefix-live-io":
+            assert x["input_moves"]==[48*min(blocks,2)]*2+[48*blocks]
+        else:
+            assert "input_moves" not in x
         assert x["route"]==("candidate" if custom else "official")
         assert x["forced"]==0 and x["graphs"]==127 and x["request_ticks"]==blocks+127
         assert len(x["events_ms"])==blocks+1

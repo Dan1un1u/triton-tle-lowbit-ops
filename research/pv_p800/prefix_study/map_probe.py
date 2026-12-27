@@ -12,7 +12,7 @@ from boundary import prepare,capture,configure
 from block_times import replay
 
 
-def probe(ctx):
+def probe(ctx,mode):
     graphs,check,held,_,_,meta=prepare(ctx,0)
     task=graphs["custom"]
     task.with_host()
@@ -62,8 +62,9 @@ def probe(ctx):
     for tile in (64,256,512,1024,2048):
         plans["tle"+str(tile)]=lambda t=tile:mapped(perm,source,bound,t)
     plans["reduced"]=reduced
-    for tile in (256,512,1024,2048):
-        plans["fuse"+str(tile)]=lambda t=tile:mapped(perm,source,bound,t,origin)
+    if mode!="separate":
+        for tile in (256,512,1024,2048):
+            plans["fuse"+str(tile)]=lambda t=tile:mapped(perm,source,bound,t,origin,logical=mode=="logical")
     held_results={}
     captured={}
     def make_graph(fn,k):
@@ -96,11 +97,12 @@ def probe(ctx):
 if __name__=="__main__":
     p=ArgumentParser()
     p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--reduction",choices=("separate","logical","reshape"),default="separate")
     a=p.parse_args()
     assert __debug__ and not a.out.exists()
     worker=configure()
     doc=dict(board=sha256(os.environ["P800_EXPECTED_UUID"].encode()).hexdigest()[:12],data={})
     with torch.cuda.stream(torch.cuda.Stream()):
         for ctx in (8192,16384):
-            doc["data"][ctx]=probe(ctx)
+            doc["data"][ctx]=probe(ctx,a.reduction)
     a.out.write_text(json.dumps(doc,allow_nan=False)+"\n")
