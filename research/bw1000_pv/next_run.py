@@ -46,6 +46,12 @@ POLICIES["issue"] = tuple(t.replace("1229/","1246/") for t in POLICIES["carry"])
 POLICIES["guarded"] = tuple(
     t.replace("1205/all/0","1215/all/0").replace("1213/all/1","1213/all/1,42")
       .replace(",41-42,44-47",",41,44-47") for t in POLICIES["issue"])
+# Classify the two sites in layer 43 before opening the independent set.
+# Pass as explicit --sites when reproducing on a pre-alias source revision.
+POLICIES["guard43"] = tuple(
+    "1246/8192/43" if t == "1246/8192,24576,32768/43" else t
+    for t in POLICIES["guarded"]
+) + ("1215/24576,32768/43",)
 PREP = ("capture", "compile", "op", "experts", "moe", "route", "pages", "mv")
 STAGES = PREP + ("fixed", "rank-control", "qkv-cross", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
 

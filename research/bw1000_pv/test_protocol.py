@@ -195,6 +195,30 @@ class Protocol(unittest.TestCase):
             with self.assertRaises(ValueError):
                 n.design(args)
 
+    def test_guard43_changes_just_two_sites_and_reuses_all_proofs(self):
+        import next_run as n
+        from guard_repeat import derive
+        from flow_repeat import field
+        root = (ROOT.parent / "bw-guard").resolve()
+        args = n.parser().parse_args(["--gpu", "mock", "--root", str(root), "--cases", str(root/"cases"),
+            "--arm", "panel", "--policy", "guarded", "--matched-controls", "--gate", "pack4_kn",
+            "--rank-gate", "87", "--page", "flip8", "--o-rows", "--qkv-layout", "q32_vec2_rcp",
+            "--steps", "fixed", "candidate"])
+        raw, _ = n.design(args)
+        args.policy = "guard43"
+        guarded, _ = n.design(args)
+        for old, new in zip(raw, guarded):
+            actual = derive(old, root)
+            dest = Path(field(new,"--out"))
+            new[new.index("--out")+1] = str(root / ("guard-" + dest.name))
+            self.assertEqual(actual, new)
+            with self.assertRaises(ValueError):
+                derive([*old, "--panel", "test"], root)
+            with self.assertRaises(ValueError):
+                derive([word.replace("1213/all/1,42", "1213/all/1") for word in old], root)
+            with self.assertRaises(ValueError):
+                derive([word.replace("mvshadow", "different") for word in old], root)
+
     def test_guarded_layers_and_development_set_are_explicit(self):
         import next_run as n
         from prefill_rules import plan,validated
