@@ -42,7 +42,7 @@ def assemble(studies,held=False):
                 if "mlp" in run:
                     # Pin the arithmetic files. Different wrapper-only instrumentation is reported.
                     for path,h in run["mlp"]["sources"].items():
-                        if path.endswith(("kernels.py","routing.py","mlp_candidate.py","t150_moe.py","swiglu.py","router_split.py","fanout.py","down_store.py")):
+                        if path.endswith(("kernels.py","routing.py","mlp_candidate.py","t150_moe.py","swiglu.py","router_split.py","fanout.py","down_store.py","order.py")):
                             assert source.setdefault((name,path),h)==h
                 assert len(data)==ncase
                 assert Counter(x["domain"]for x in data)==domains
@@ -103,7 +103,7 @@ def analyze(dims,cols,seed=261228,rounds=20000):
         if name in refs:
             refs=refs[:refs.index(name)]
         else:
-            for arm in ("dual_wide","dual_wide_d_down_r_both","dual_wide_d_down_r_both_split"):
+            for arm in ("dual_wide","dual_wide_d_down_r_both","dual_wide_d_down_r_both_split","dual_flow_d_down_r_both_split"):
                 if arm==name:
                     break
                 if arm in cols:

@@ -89,10 +89,12 @@ def overlay(tree, args, job):
                '            down = _audit.products(layer, codes, scales, ids, ixf.moe_compute_token_index, x.dtype)\n'
                '        else:\n    '+call)
     extras=[]
-    if variant in ("dual_fan","dual_flow"):
+    if variant in ("dual_fan","dual_flow","dual_plan","dual_count","dual_atomic"):
         extras.append("fanout.py")
-    if variant in ("dual_span","dual_flow"):
+    if variant in ("dual_span","dual_flow","dual_plan","dual_count","dual_atomic"):
         extras.append("down_store.py")
+    if variant in ("dual_plan","dual_count","dual_atomic"):
+        extras.append("order.py")
     for name in extras:
         shutil.copyfile(HERE/name,m/name)
         paths.append("qwen3_int8/"+name)
@@ -169,10 +171,15 @@ def check(job, runinfo, samples,save_file=True):
         dual=runinfo["variant"].startswith("dual")
         if dual:
             assert counts.get("_twin_gate")==counts.get("_finish_packed")==192,counts
-        span=runinfo["variant"] in ("dual_span","dual_flow")
-        fan=runinfo["variant"] in ("dual_fan","dual_flow")
+        span=runinfo["variant"] in ("dual_span","dual_flow","dual_plan","dual_count","dual_atomic")
+        fan=runinfo["variant"] in ("dual_fan","dual_flow","dual_plan","dual_count","dual_atomic")
         assert counts.get("_expert_block_gemm",0)==(0 if span else 192 if dual else 384),counts
         assert counts.get("_down_store",0)==(192 if span else 0),counts
+        internal=runinfo["variant"] in ("dual_plan","dual_atomic","dual_count")
+        for k in ("_bins","_carry","_prefix","_rewrite"):
+            assert counts.get(k,0)==(192 if internal else 0),(k,counts)
+        if runinfo["variant"] in ("dual_plan","dual_atomic"):
+            assert counts.get("_expert_ends",0)==counts.get("_fill_tile_experts",0)==0,counts
         assert counts.get("_fanout",0)==(192 if fan else 0),counts
         name = ("_probe" if runinfo["variant"] == "probe" else "") + "_expand_expert_input"
         if fan:
@@ -218,7 +225,7 @@ def site(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--variant", default="probe", choices=["frozen","probe","wide","square","dual","dual_wide","dual_fan","dual_span","dual_flow"])
+    parser.add_argument("--variant", default="probe", choices=["frozen","probe","wide","square","dual","dual_wide","dual_fan","dual_span","dual_flow","dual_plan","dual_count","dual_atomic"])
     parser.add_argument("--decode",default="frozen",choices=["frozen","down","both"])
     parser.add_argument("--split-router",action="store_true")
     parser.add_argument("--topk",default="frozen",choices=["frozen","decode","prefill","both"])

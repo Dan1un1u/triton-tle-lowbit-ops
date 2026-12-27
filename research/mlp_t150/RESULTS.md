@@ -102,3 +102,9 @@ Decode 每步为带 772 个附加事件节点的诊断图，原图 1,782 节点�
 | 源行读一次、按逆映射分发八份 | 3.4323 | 3.3812 |
 
 原版为 3.7930 ms。组合改动比前一版节省 0.1468 ms。全量逐专家独立参考及压力数据见 [实机 0](evidence/fv0.json)、[实机 1](evidence/fv1.json)、[压力 0](evidence/fs0.json)、[压力 1](evidence/fs1.json)。18 组最高归并 L2 为 0.008084%，最差单专家任一检查项 0.0849%。对照原版的 INT8 码、尺度、BF16 Down 和归并结果均相同。硬件计数见 [整段重放](evidence/flowc.json)。
+
+## 固定专家顺序的路由投影与分发消融
+
+[合并 Router 的 384 题](evidence/split384.json) 中，三段均值是 3.61863、1.67750、5.30310 秒。比上一版 Prefill 慢 0.30 ms（区间含 0），Decode 再省 40.30 ms [37.41,43.18]，整请求省 39.94 ms [36.67,43.16]，与原封存版输出逐题一致。对原 BF16 为 1.68845× [1.68713,1.68976]。见 [报告](evidence/split_report.json)。
+
+在此基础上 [叠加按源行分发和 512 列 Down](evidence/feng0.json)，同板同 10 题 Prefill 3542.31 → 3516.48 ms，省 25.84 ms [19.77,32.19]，全部更快。Decode 1688.44 → 1683.77 ms 未超过噪声，整请求 5239.33 → 5208.85 ms，10/10 输出摘要相同。见 [派发](evidence/dispatch_feng0.json)、[独立诊断](evidence/diagflow.json)。

@@ -77,8 +77,9 @@ def apply(c,m=128,n=256,k=64,warps=8,stages=1,early=True,pack=False,stream="",un
     return launch(c,c.q,c.s,c.routes,c.counts,m,n,k,warps,stages,early,pack,stream,unroll,weight_first,res)
 
 
-def launch(c,q,s,routes,counts,m=128,n=512,k=64,warps=16,stages=1,early=True,pack=False,stream="",unroll=1,weight_first=False,res=None):
-    md=split(counts,m)
+def launch(c,q,s,routes,counts,m=128,n=512,k=64,warps=16,stages=1,early=True,pack=False,stream="",unroll=1,weight_first=False,res=None,plan=None):
+    md=split(counts,m) if plan is None else plan
+    assert md[-1].numel()==65536//m+127
     y=torch.empty((65536,2048),device=q.device,dtype=torch.bfloat16)
     op=_down_store[(md[-1].numel()*(2048//n),)](q,c.w2_weight,s,c.w2_weight_scale,routes,y,*md,m,n,k,
           early,pack,stream,unroll,weight_first,num_warps=warps,num_stages=stages,enable_fp_fusion=False)

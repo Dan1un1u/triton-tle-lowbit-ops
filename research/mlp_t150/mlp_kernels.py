@@ -230,11 +230,15 @@ def _finish_packed(G,Y,YS,BM:tl.constexpr):
     tl.store(YS+r[:,None]+n[None,:],s[:,None],n[None,:]==0)
 
 
-def twin_launch(x,scale,counts,weights,mode,bm,short,warps,stages,res=None):
-    ends,tiles=expert_row_tiles(counts,block_m=bm)
+def twin_launch(x,scale,counts,weights,mode,bm,short,warps,stages,res=None,plan=None):
     cap=triton.cdiv(65536,bm)+127
-    lut=torch.empty((cap,),device=x.device,dtype=torch.int32)
-    tm._fill_tile_experts[(129,)](tiles,lut,128,cap,num_warps=2)
+    if plan is None:
+        ends,tiles=expert_row_tiles(counts,block_m=bm)
+        lut=torch.empty((cap,),device=x.device,dtype=torch.int32)
+        tm._fill_tile_experts[(129,)](tiles,lut,128,cap,num_warps=2)
+    else:
+        ends,tiles,lut=plan
+        assert lut.numel()==cap and bm==256
     q=torch.empty((65536,384),device=x.device,dtype=torch.int8)
     s=torch.empty((65536,),device=x.device,dtype=torch.float32)
     partial=q if mode==4 else torch.empty((65536,384),device=x.device,dtype=torch.bfloat16)

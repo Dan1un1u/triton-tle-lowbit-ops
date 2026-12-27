@@ -6,18 +6,18 @@ import torch
 import mlp_kernels as mk
 
 
-VARIANTS = ("wide", "square", "dual", "dual_wide", "dual_fan", "dual_span", "dual_flow")
+VARIANTS = ("wide", "square", "dual", "dual_wide", "dual_fan", "dual_span", "dual_flow","dual_plan","dual_count","dual_atomic")
 
 
-def project_down(layer, hidden, scale, routes, counts, dtype, variant):
+def project_down(layer, hidden, scale, routes, counts, dtype, variant,plan=None):
     if variant == "dual":
         offsets=expert_row_tiles(counts,block_m=128)
         return tm.blocked_expert_gemm(hidden,layer.w2_weight,scale,layer.w2_weight_scale,
                   offsets,output_dtype=dtype,block_shape=tm.PREFILL_DOWN_BLOCK_SHAPE,
                   num_stages=1,output_routes=routes,read_full_tiles=True)
-    if variant in ("dual_span","dual_flow"):
+    if variant in ("dual_span","dual_flow","dual_plan","dual_count","dual_atomic"):
         import down_store
-        return down_store.launch(layer,hidden,scale,routes,counts)
+        return down_store.launch(layer,hidden,scale,routes,counts,plan=plan)
     if variant in ("wide","dual_wide","dual_fan"):
         shape, stages, short = (128,256,64), 1, 64
     elif variant == "square":
@@ -31,9 +31,9 @@ def project_down(layer, hidden, scale, routes, counts, dtype, variant):
                                   short_m=short)
 
 
-def activation(layer, xs, scales, counts, dtype, variant):
+def activation(layer, xs, scales, counts, dtype, variant,plan=None):
     if variant.startswith("dual"):
-        return mk.twin_launch(xs,scales,counts,(layer.w13_weight,layer.w13_weight_scale),3,256,128,8,2)
+        return mk.twin_launch(xs,scales,counts,(layer.w13_weight,layer.w13_weight_scale),3,256,128,8,2,plan=plan)
     offsets = expert_row_tiles(counts, block_m=tm.PREFILL_GATE_BLOCK_SHAPE[0])
     gate = tm.blocked_expert_gemm(xs, layer.w13_weight, scales, layer.w13_weight_scale, offsets,
                     output_dtype=dtype, block_shape=tm.PREFILL_GATE_BLOCK_SHAPE,
@@ -42,18 +42,30 @@ def activation(layer, xs, scales, counts, dtype, variant):
     return swiglu_int8(gate)
 
 
-def products(layer, codes, scales, ids, route_indices, dtype, variant):
+def products(layer, codes, scales, ids, route_indices, dtype, variant, *,debug=False):
     if (codes.shape != (8192,2048) or ids.shape != (8192,8) or ids.dtype!=torch.int32
             or layer.w13_weight.shape!=(128,768,2048) or layer.w2_weight.shape!=(128,2048,384)
             or dtype!=torch.bfloat16 or not all(x.is_contiguous() and x.dtype==torch.int8
                     for x in (codes,layer.w13_weight,layer.w2_weight))):
         raise ValueError("unsupported MoE specialization")
-    inverse, routes, counts, _ = route_indices(ids, layer.global_num_experts)
+    gp=dp=None
+    if variant in ("dual_plan","dual_count","dual_atomic"):
+        import order
+        atomic=variant=="dual_atomic"
+        plans=variant!="dual_count"
+        inverse,routes,counts,meta=order.sort(ids,1024 if atomic else 256,4 if atomic else 1,not atomic,1,plans)
+        if plans:
+            gp,dp=meta
+    else:
+        inverse, routes, counts, _ = route_indices(ids, layer.global_num_experts)
     routes = routes.reshape(-1).contiguous()
-    if variant in ("dual_fan","dual_flow"):
+    if variant in ("dual_fan","dual_flow","dual_plan","dual_count","dual_atomic"):
         import fanout
         xs,s=fanout.expand(codes,scales,inverse,1,512,1)
     else:
         xs, s = tm.expand_expert_input(codes, scales, routes, 8)
-    hidden, scale = activation(layer, xs, s, counts, dtype, variant)
-    return project_down(layer, hidden, scale, routes, counts, dtype, variant)
+    hidden, scale = activation(layer, xs, s, counts, dtype, variant,plan=gp)
+    out=project_down(layer, hidden, scale, routes, counts, dtype, variant,plan=dp)
+    if debug:
+        return inverse,routes,counts,xs,s,hidden,scale,out
+    return out

@@ -10,8 +10,14 @@ def invoke(c, variant):
 
 
 def measure(c, variant, check, contract=False):
-    q,s=dev.activation(c,c.ec,c.es,c.counts,torch.bfloat16,variant)
-    y=dev.project_down(c,q,s,c.routes,c.counts,torch.bfloat16,variant)
+    inv,routes,cnt,x,xs,q,s,y=dev.products(c,c.codes,c.scales,c.ids,ixf.moe_compute_token_index,
+                                            torch.bfloat16,variant,debug=True)
+    assert torch.equal(cnt.flatten(),c.counts.flatten())
+    r=inv.flatten().long()[c.routes.long()]
+    assert torch.equal(routes.long()[r],c.routes.long())
+    assert torch.equal(x[r],c.ec) and torch.equal(xs.flatten()[r],c.es.flatten())
+    q=q[r]
+    s=s[r]
     result=reduce(c,y)
     g,z=graph(lambda:invoke(c,variant))
     g.replay()

@@ -40,28 +40,41 @@ def prefill(data):
     de=[ev for ev in device if ev[0]>=boundary]
     names=[k for _,_,k in pr]
     # Group by verified per-layer landmarks, independent of the Attention implementation.
-    index=[i for i,k in enumerate(names) if "moe_compute_" in k]
+    index=[i for i,k in enumerate(names) if "moe_compute_" in k or k=="_bins"]
     groups={}
     spans=[]
     right=[]
     left=[]
     with_comm=[]
     for anchor in index:
-        i=anchor-3
         combined=names[anchor-1]=="_top_matched"
         start=anchor-(2 if combined else 5)
         assert "gemm_tcu_h" in names[start],names[start-1:anchor+1]
-        assert ("expand_expert_input" in names[i+4] or names[i+4]=="_fanout") and "_rmsnorm" in names[start-1]
+        assert "_rmsnorm" in names[start-1]
         left.append(start)
         front=["topk_fused"] if combined else ["topk_cast","topk","topk_norm","topk_norm"]
-        labels=["router"]+front+["route","expand","tiles","tiles"]
-        if names[i+7]=="_twin_gate":
-            assert names[i+8]=="_finish_packed"
+        labels=["router"]+front
+        j=anchor
+        if names[j]=="_bins":
+            assert names[j:j+4]==["_bins","_carry","_prefix","_rewrite"],names[j:j+5]
+            labels+=["route"]*4
+            j+=4
+        else:
+            labels.append("route")
+            j+=1
+        assert "expand_expert_input" in names[j] or names[j]=="_fanout"
+        labels.append("expand")
+        j+=1
+        while names[j] in ("_expert_ends","_fill_tile_experts"):
+            labels.append("tiles")
+            j+=1
+        if names[j]=="_twin_gate":
+            assert names[j+1]=="_finish_packed"
             labels+=["gate_activation","scale_pack"]
         else:
-            assert names[i+7]=="_expert_block_gemm" and names[i+8].startswith("_swiglu")
+            assert names[j]=="_expert_block_gemm" and names[j+1].startswith("_swiglu")
             labels+=["gate","swiglu_scale"]
-        j=i+9
+        j+=2
         while names[j] in ("_expert_ends","_fill_tile_experts"):
             labels.append("tiles")
             j+=1

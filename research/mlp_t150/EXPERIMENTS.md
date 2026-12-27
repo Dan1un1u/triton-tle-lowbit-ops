@@ -79,3 +79,13 @@ Decode 侧 [单核融合 Down 与 8 路归并](evidence/dred0.json) 在单列、
 源矩阵有 8,192 行，每一行恰好出现 8 次。利用排序已有的正向索引，将同一输入行及其尺度读一次，按 8 个目标行散写，保留原有 128 MiB 的排序结果及规则 GEMM，不再把 gather 放进矩阵内循环。单 rank 单请求减少 21 GiB 逻辑源读取。[硬件计数](evidence/fanc.json) 中第 47 层由 387.64 降至 270.84 µs。向量寄存器 40 → 15，驻留率 72.94% → 95.24%，均无 spill。内存限流比例升高到 79.48%，此处已接近写入受限。还有 [rank 0](evidence/fan1.json)、[rank 1](evidence/fan2.json) 的展开及下游测量。
 
 Down 将 CTA 列宽从 256 加倍为 512，warp 从 8 增至 16，保留 K64、128 行和短尾 64 行。提前提取路由目的地址和尺度。四层两侧 Down 至归并均改善 38–54 µs。实测 [尾层](evidence/dstore0.json)、[其余三组](evidence/dsfull0.json)、[另一 rank](evidence/dsfull1.json)。
+
+## M13 消除 spill 后，整行融合仍有代价
+
+把 K 循环改为读入一次激活供六个 128 列投影片段同时使用。同一个程序承担全部 384 个激活、整行尺度和最终低比特写出。每块 256 行、16 warp、K64 双缓冲、六个 INT32 累加器，寄存器计数 251，未出现 spill，共享内存 128 KiB。该组最快为 1.788 ms，仍慢于部分融合 1.343 ms。成对存放权重后，三个 256 列投影同样不占优势。见 [原布局](evidence/whole2.json) 和 [配对权重](evidence/whole3.json)。K32 与本镜像 FlagTree 的 TCU 共享布局不兼容，在 `LinearLayoutConversions.cpp:112` 触发最少 64 列的编译断言。已剔除 K32。另测 [Decode 分段矩阵投影的排布](evidence/rpack.json)、[逐行专家投影的向量读取](evidence/packd.json)，未见足够改善。
+
+## M14 直接从计数生成两段专家调度
+
+利用每个 token 选 8 个专家，路由编码为原 token 行号乘 8 加路由内序号。对每组 256 个路由做直方图与局部稳定排序。再沿分组维度对每个专家前缀求和，生成专家行区间、Gate 的 256 行分块、Down 的 128 行分块以及正向、逆向索引。目的行在专家内部按原始路由号递增。Down 返回原路由顺序后，沿用原来的八路加权顺序和原生 BF16 TP。厂商内部排序不保证同一专家的行递增，对拍时先将两者按路由编号对齐。
+
+[稳定排序 0](evidence/srt0.json)、[稳定排序 1](evidence/srt1.json) 同形状下 70.2 → 23.9 µs。另有 [原子分配](evidence/srtA.json)，分组 1,024 个路由，各组内用原子加分配偏移，只影响临时位置。为保留可重复的物理布局优先用稳定版。[rank 0](evidence/plan0.json) 与 [rank 1](evidence/plan1.json) 的八组 TopK 后至加权归并均值，原版排序 3.427 ms、仅换计数排序 3.340 ms、同时生成两段分块 3.331 ms、原子版 3.326 ms。原子版保留为可选实验。见 [计数器](evidence/pcnt.json)，[实机 0](evidence/pv0.json)、[实机 1](evidence/pv1.json)、[压力 0](evidence/ps0.json)、[压力 1](evidence/ps1.json) 的完整参考与 18 组对齐结果。
