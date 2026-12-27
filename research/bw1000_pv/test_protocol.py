@@ -785,6 +785,32 @@ class Protocol(unittest.TestCase):
             self.assertEqual(sum("--verified" in c for c in device), 3)
             self.assertTrue(all("--limit" not in c for c in device))
 
+    def test_local_v_recoding_is_the_same_int8_fragment(self):
+        # An alternate packer reduces over two pages and one column slab.
+        # Match every dword of the existing 32-token packer independently.
+        seen = set()
+        for token in range(0,128,4):
+            for channel in range(128):
+                i, slab, j = token//4, channel//16, channel%16
+                local = (i//8 * 1024 + slab//2 * 256 + (i%4)*64
+                         + (slab%2)*2 + i%8//4 + j*4)
+                strip = token%32//16
+                lane = token%16//4*16 + j
+                old = token//32 * 1024 + (slab//2 * 64 + lane)*4 + slab%2*2 + strip
+                self.assertEqual(local, old)
+                self.assertNotIn(local,seen)
+                seen.add(local)
+                self.assertEqual(i%16//4 * 512 + slab*64 + i%4*16 + j,
+                                 token%64//16*512 + slab*64 + lane)
+        self.assertEqual(seen,set(range(4096)))
+        # Restore lookups use [channel-fragment, lane-group, register].
+        by_channel = {c: c//16*16 + c%4*4 + c%16//4 for c in range(128)}
+        for fragment in range(8):
+            for group in range(4):
+                for lane_item in range(4):
+                    col = fragment * 16 + group + lane_item*4
+                    self.assertEqual(by_channel[col],fragment*16+group*4+lane_item)
+
     def test_matched_v_wave_permutation(self):
         # d enumerates whole 64-lane vectors. Each lane reads two
         # adjacent 16-column operands, for eight or four fragments.

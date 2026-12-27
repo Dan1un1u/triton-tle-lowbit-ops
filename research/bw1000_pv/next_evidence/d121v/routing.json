@@ -1,0 +1,59 @@
+{
+  "caller": [
+    [
+      "layer.py",
+      "forward_cuda"
+    ],
+    [
+      "layer.py",
+      "forward_native"
+    ],
+    [
+      "default_moe_runner.py",
+      "forward"
+    ],
+    [
+      "_ops.py",
+      "__call__"
+    ],
+    [
+      "default_moe_runner.py",
+      "_moe_forward"
+    ],
+    [
+      "default_moe_runner.py",
+      "forward_impl"
+    ],
+    [
+      "base_router.py",
+      "select_experts"
+    ],
+    [
+      "route_live.py",
+      "dispatch"
+    ]
+  ],
+  "rows": 6096,
+  "bus": 54,
+  "binary": {
+    "sha256": "76956f499fe1e135f09564261fc8905ded63ca0555958fbd540482b2e5b184b2",
+    "size": 8200,
+    "vgprs": 17,
+    "spills": 0
+  },
+  "same_binary": true,
+  "verified": true,
+  "native_id_mismatch": 0,
+  "stable_id_mismatch": 0,
+  "source_mismatch": 0,
+  "exact_rows": 172,
+  "ties_at_8": 683,
+  "worst_l2": 2.1666122052010905e-07,
+  "worst_native_l2": 2.5943350578927493e-07,
+  "relative_l2": 4.612811466131461e-08,
+  "variant": 1153,
+  "dataflow": "1153/256/square",
+  "replays": 127,
+  "attention": "1efedea48f6a2c604f7747057318fccec8b3aa23f962b558c75354fe95dd2d73",
+  "calls": 48
+}

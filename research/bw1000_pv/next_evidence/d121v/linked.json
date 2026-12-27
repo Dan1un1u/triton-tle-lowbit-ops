@@ -1,0 +1,2332 @@
+{
+  "binary": "1efedea48f6a2c604f7747057318fccec8b3aa23f962b558c75354fe95dd2d73",
+  "source": {
+    "build.sh": "eb3d5aa14435ecb2cae7aeb72b11027fc08bfd759b8052ef12d594b5fb1b035f",
+    "pv_wave.hip": "e810d1d260bf654964ad7c5066efb640243fb3eac3f4d04c5f20b0d4c023061d"
+  },
+  "code_object": "4513b51eed005eda2fb2f7f5fb760bf6aeef3916d39da4a2b50c2b2ee92d25d0",
+  "image_digest": "sha256:688d7f3941ad4438d3f147c2abeeea606104b0a3bae6feea4e9e82e17b5e5363",
+  "kernels": {
+    "_ZN4bwpv8block127ILi4ELi2ELi128ELi734306255ELi0ELi675430482ELi1185854464ELi2048ELi161ELb0ELb0EEEvNS_4ArgsE": {
+      "vgpr_count": 247,
+      "sgpr_count": 100,
+      "vgpr_spill_count": 0,
+      "sgpr_spill_count": 5,
+      "wavefront_size": 64,
+      "private_segment_fixed_size": 0,
+      "max_flat_workgroup_size": 256,
+      "edge_loops": [
+        {
+          "instructions": 1040,
+          "histogram": {
+            "ds_bpermute_b32": 4,
+            "global_load_dwordx2": 32,
+            "global_load_dwordx4": 40,
+            "s_add_i32": 1,
+            "s_add_u32": 2,
+            "s_addc_u32": 2,
+            "s_addk_i32": 1,
+            "s_ashr_i32": 3,
+            "s_cbranch_scc0": 1,
+            "s_cmp_ge_i32": 1,
+            "s_cmp_ge_u32": 1,
+            "s_cmpk_lt_u32": 1,
+            "s_cselect_b32": 2,
+            "s_lshl_b32": 2,
+            "s_lshl_b64": 3,
+            "s_mov_b32": 8,
+            "s_nop": 44,
+            "s_waitcnt": 68,
+            "v_add_co_u32_e32": 9,
+            "v_add_f32_e32": 8,
+            "v_add_u32_e32": 17,
+            "v_addc_co_u32_e32": 9,
+            "v_and_b32_e32": 2,
+            "v_cmp_gt_i32_e32": 1,
+            "v_cmp_gt_i32_e64": 13,
+            "v_cmp_le_i32_e64": 32,
+            "v_cmp_lt_i32_e32": 2,
+            "v_cmp_lt_i32_e64": 18,
+            "v_cndmask_b32_e32": 3,
+            "v_cndmask_b32_e64": 63,
+            "v_cvt_f16_f32_e32": 32,
+            "v_exp_f32_e32": 64,
+            "v_fma_mixhi_f16": 16,
+            "v_fma_mixlo_f16": 16,
+            "v_lshlrev_b32_e32": 2,
+            "v_max3_f32": 34,
+            "v_max_f32_e32": 6,
+            "v_mmac_f32_16x16x16_f16": 128,
+            "v_mmac_i32_16x16x32_i8": 64,
+            "v_mov_b32_e32": 46,
+            "v_mov_b64_e32": 36,
+            "v_mul_f32_e32": 4,
+            "v_pack_b32_f16": 16,
+            "v_pk_add_f32": 67,
+            "v_pk_fma_f32": 64,
+            "v_pk_mul_f32": 48,
+            "v_rcp_f32_e32": 2,
+            "v_xor_b32_e32": 2
+          },
+          "mmac_at": [
+            38,
+            573,
+            790,
+            1028
+          ],
+          "barriers": [],
+          "shuffle": [
+            628,
+            636,
+            675,
+            683
+          ],
+          "loop_vgpr": {
+            "carried": 121,
+            "peak": 223,
+            "peak_at": 861,
+            "barrier_live": []
+          }
+        }
+      ],
+      "inner": {
+        "instructions": 636,
+        "histogram": {
+          "ds_bpermute_b32": 4,
+          "ds_read2st64_b64": 14,
+          "ds_read_b128": 16,
+          "ds_read_b64": 4,
+          "ds_write_b128": 8,
+          "global_load_dwordx4": 16,
+          "s_add_u32": 2,
+          "s_addc_u32": 2,
+          "s_addk_i32": 2,
+          "s_barrier": 4,
+          "s_bitcmp0_b32": 1,
+          "s_cbranch_scc0": 1,
+          "s_cmp_ge_i32": 1,
+          "s_cselect_b64": 1,
+          "s_lshl_b64": 1,
+          "s_mov_b32": 7,
+          "s_nop": 16,
+          "s_waitcnt": 38,
+          "v_add_co_u32_e32": 1,
+          "v_add_u32_e32": 1,
+          "v_addc_co_u32_e32": 1,
+          "v_and_b32_e32": 2,
+          "v_cmp_lt_i32_e32": 2,
+          "v_cndmask_b32_e32": 2,
+          "v_cndmask_b32_e64": 2,
+          "v_cvt_u32_f32_e32": 64,
+          "v_lshlrev_b32_e32": 2,
+          "v_max3_f32": 2,
+          "v_max3_u32": 32,
+          "v_max_f32_e32": 6,
+          "v_max_u32_e32": 2,
+          "v_mmac_i32_16x16x32_i8": 128,
+          "v_mov_b32_e32": 10,
+          "v_mov_b64_e32": 6,
+          "v_mul_f32_e32": 2,
+          "v_perm_b32": 48,
+          "v_pk_add_f32": 35,
+          "v_pk_fma_f32": 129,
+          "v_pk_mul_f32": 17,
+          "v_rcp_f32_e32": 2,
+          "v_xor_b32_e32": 2
+        },
+        "mmac_at": [
+          27,
+          306,
+          494,
+          621
+        ],
+        "barriers": [
+          6,
+          294,
+          358,
+          600
+        ],
+        "shuffle": [
+          374,
+          377,
+          388,
+          389
+        ],
+        "loop_vgpr": {
+          "carried": 136,
+          "peak": 234,
+          "peak_at": 260,
+          "barrier_live": [
+            136,
+            230,
+            196,
+            192
+          ]
+        }
+      },
+      "wave_mmac": {
+        "v_mmac_i32_16x16x32_i8": 192,
+        "v_mmac_f32_16x16x16_f16": 128
+      },
+      "pc": 27392
+    },
+    "_ZN4bwpv8block127ILi4ELi2ELi128ELi734306255ELi0ELi675430482ELi1185854464ELi0ELi161ELb0ELb0EEEvNS_4ArgsE": {
+      "vgpr_count": 246,
+      "sgpr_count": 100,
+      "vgpr_spill_count": 0,
+      "sgpr_spill_count": 0,
+      "wavefront_size": 64,
+      "private_segment_fixed_size": 0,
+      "max_flat_workgroup_size": 256,
+      "edge_loops": [
+        {
+          "instructions": 1041,
+          "histogram": {
+            "ds_bpermute_b32": 4,
+            "global_load_dwordx2": 32,
+            "global_load_dwordx4": 40,
+            "s_add_i32": 2,
+            "s_add_u32": 2,
+            "s_addc_u32": 2,
+            "s_addk_i32": 1,
+            "s_ashr_i32": 3,
+            "s_cbranch_scc0": 1,
+            "s_cmp_ge_i32": 1,
+            "s_cmpk_lt_u32": 2,
+            "s_cselect_b32": 2,
+            "s_lshl_b32": 2,
+            "s_lshl_b64": 3,
+            "s_mov_b32": 8,
+            "s_nop": 44,
+            "s_waitcnt": 68,
+            "v_add_co_u32_e32": 9,
+            "v_add_f32_e32": 8,
+            "v_add_u32_e32": 17,
+            "v_addc_co_u32_e32": 9,
+            "v_and_b32_e32": 2,
+            "v_cmp_gt_i32_e32": 1,
+            "v_cmp_gt_i32_e64": 13,
+            "v_cmp_le_i32_e64": 32,
+            "v_cmp_lt_i32_e32": 2,
+            "v_cmp_lt_i32_e64": 18,
+            "v_cndmask_b32_e32": 3,
+            "v_cndmask_b32_e64": 63,
+            "v_cvt_f16_f32_e32": 32,
+            "v_exp_f32_e32": 64,
+            "v_fma_mixhi_f16": 16,
+            "v_fma_mixlo_f16": 16,
+            "v_lshlrev_b32_e32": 2,
+            "v_max3_f32": 34,
+            "v_max_f32_e32": 6,
+            "v_mmac_f32_16x16x16_f16": 128,
+            "v_mmac_i32_16x16x32_i8": 64,
+            "v_mov_b32_e32": 46,
+            "v_mov_b64_e32": 36,
+            "v_mul_f32_e32": 4,
+            "v_pack_b32_f16": 16,
+            "v_pk_add_f32": 67,
+            "v_pk_fma_f32": 64,
+            "v_pk_mul_f32": 48,
+            "v_rcp_f32_e32": 2,
+            "v_xor_b32_e32": 2
+          },
+          "mmac_at": [
+            39,
+            574,
+            791,
+            1029
+          ],
+          "barriers": [],
+          "shuffle": [
+            629,
+            637,
+            676,
+            684
+          ],
+          "loop_vgpr": {
+            "carried": 121,
+            "peak": 223,
+            "peak_at": 862,
+            "barrier_live": []
+          }
+        }
+      ],
+      "inner": {
+        "instructions": 636,
+        "histogram": {
+          "ds_bpermute_b32": 4,
+          "ds_read2st64_b64": 14,
+          "ds_read_b128": 16,
+          "ds_read_b64": 4,
+          "ds_write_b128": 8,
+          "global_load_dwordx4": 16,
+          "s_add_u32": 2,
+          "s_addc_u32": 2,
+          "s_addk_i32": 2,
+          "s_barrier": 4,
+          "s_bitcmp0_b32": 1,
+          "s_cbranch_scc0": 1,
+          "s_cmp_ge_i32": 1,
+          "s_cselect_b64": 1,
+          "s_lshl_b64": 1,
+          "s_mov_b32": 7,
+          "s_nop": 16,
+          "s_waitcnt": 38,
+          "v_add_co_u32_e32": 1,
+          "v_add_u32_e32": 1,
+          "v_addc_co_u32_e32": 1,
+          "v_and_b32_e32": 2,
+          "v_cmp_lt_i32_e32": 2,
+          "v_cndmask_b32_e32": 2,
+          "v_cndmask_b32_e64": 2,
+          "v_cvt_u32_f32_e32": 64,
+          "v_lshlrev_b32_e32": 2,
+          "v_max3_f32": 2,
+          "v_max3_u32": 32,
+          "v_max_f32_e32": 6,
+          "v_max_u32_e32": 2,
+          "v_mmac_i32_16x16x32_i8": 128,
+          "v_mov_b32_e32": 10,
+          "v_mov_b64_e32": 6,
+          "v_mul_f32_e32": 2,
+          "v_perm_b32": 48,
+          "v_pk_add_f32": 35,
+          "v_pk_fma_f32": 129,
+          "v_pk_mul_f32": 17,
+          "v_rcp_f32_e32": 2,
+          "v_xor_b32_e32": 2
+        },
+        "mmac_at": [
+          27,
+          306,
+          494,
+          621
+        ],
+        "barriers": [
+          6,
+          294,
+          358,
+          600
+        ],
+        "shuffle": [
+          374,
+          377,
+          388,
+          389
+        ],
+        "loop_vgpr": {
+          "carried": 136,
+          "peak": 234,
+          "peak_at": 260,
+          "barrier_live": [
+            136,
+            230,
+            196,
+            192
+          ]
+        }
+      },
+      "wave_mmac": {
+        "v_mmac_i32_16x16x32_i8": 192,
+        "v_mmac_f32_16x16x16_f16": 128
+      },
+      "pc": 55040
+    },
+    "_ZN4bwpv8block127ILi4ELi2ELi128ELi734306255ELi0ELi675430482ELi1185854464ELi2048ELi16801953ELb0ELb0EEEvNS_4ArgsE": {
+      "vgpr_count": 249,
+      "sgpr_count": 100,
+      "vgpr_spill_count": 0,
+      "sgpr_spill_count": 5,
+      "wavefront_size": 64,
+      "private_segment_fixed_size": 0,
+      "max_flat_workgroup_size": 256,
+      "edge_loops": [
+        {
+          "instructions": 1073,
+          "histogram": {
+            "ds_bpermute_b32": 4,
+            "ds_read2st64_b64": 15,
+            "ds_read_b64": 2,
+            "ds_write_b128": 4,
+            "global_load_dwordx4": 44,
+            "s_add_i32": 1,
+            "s_add_u32": 2,
+            "s_addc_u32": 2,
+            "s_addk_i32": 1,
+            "s_ashr_i32": 3,
+            "s_barrier": 2,
+            "s_cbranch_scc0": 1,
+            "s_cmp_ge_i32": 1,
+            "s_cmp_ge_u32": 1,
+            "s_cmpk_lt_u32": 1,
+            "s_cselect_b32": 2,
+            "s_lshl_b32": 2,
+            "s_lshl_b64": 3,
+            "s_mov_b32": 8,
+            "s_nop": 46,
+            "s_waitcnt": 69,
+            "v_add_co_u32_e32": 12,
+            "v_add_f32_e32": 8,
+            "v_add_u32_e32": 17,
+            "v_addc_co_u32_e32": 12,
+            "v_and_b32_e32": 2,
+            "v_cmp_gt_i32_e64": 14,
+            "v_cmp_le_i32_e32": 3,
+            "v_cmp_le_i32_e64": 29,
+            "v_cmp_lt_i32_e32": 4,
+            "v_cmp_lt_i32_e64": 16,
+            "v_cndmask_b32_e32": 7,
+            "v_cndmask_b32_e64": 59,
+            "v_cvt_f16_f32_e32": 32,
+            "v_exp_f32_e32": 64,
+            "v_fma_mixhi_f16": 16,
+            "v_fma_mixlo_f16": 16,
+            "v_lshlrev_b32_e32": 2,
+            "v_max3_f32": 34,
+            "v_max_f32_e32": 6,
+            "v_mmac_f32_16x16x16_f16": 128,
+            "v_mmac_i32_16x16x32_i8": 64,
+            "v_mov_b32_e32": 103,
+            "v_mov_b64_e32": 8,
+            "v_mul_f32_e32": 4,
+            "v_pack_b32_f16": 16,
+            "v_pk_add_f32": 67,
+            "v_pk_fma_f32": 64,
+            "v_pk_mul_f32": 48,
+            "v_rcp_f32_e32": 2,
+            "v_xor_b32_e32": 2
+          },
+          "mmac_at": [
+            62,
+            579,
+            795,
+            1061
+          ],
+          "barriers": [
+            16,
+            47
+          ],
+          "shuffle": [
+            631,
+            639,
+            686,
+            694
+          ],
+          "loop_vgpr": {
+            "carried": 101,
+            "peak": 203,
+            "peak_at": 880,
+            "barrier_live": [
+              105,
+              104
+            ]
+          }
+        }
+      ],
+      "inner": {
+        "instructions": 626,
+        "histogram": {
+          "ds_bpermute_b32": 6,
+          "ds_read2st64_b64": 14,
+          "ds_read_b128": 16,
+          "ds_read_b64": 4,
+          "ds_write_b128": 8,
+          "global_load_dwordx4": 16,
+          "s_add_u32": 2,
+          "s_addc_u32": 2,
+          "s_addk_i32": 2,
+          "s_barrier": 4,
+          "s_bitcmp0_b32": 1,
+          "s_cbranch_scc0": 1,
+          "s_cmp_ge_i32": 1,
+          "s_cselect_b64": 1,
+          "s_lshl_b64": 1,
+          "s_mov_b32": 7,
+          "s_nop": 16,
+          "s_waitcnt": 40,
+          "v_add_co_u32_e32": 1,
+          "v_addc_co_u32_e32": 1,
+          "v_cndmask_b32_e64": 2,
+          "v_cvt_u32_f32_e32": 64,
+          "v_max3_u32": 36,
+          "v_max_u32_e32": 2,
+          "v_mmac_i32_16x16x32_i8": 128,
+          "v_mov_b32_e32": 11,
+          "v_mov_b64_e32": 6,
+          "v_mul_f32_e32": 2,
+          "v_perm_b32": 48,
+          "v_pk_add_f32": 35,
+          "v_pk_fma_f32": 129,
+          "v_pk_mul_f32": 17,
+          "v_rcp_f32_e32": 2
+        },
+        "mmac_at": [
+          27,
+          306,
+          484,
+          611
+        ],
+        "barriers": [
+          6,
+          294,
+          373,
+          590
+        ],
+        "shuffle": [
+          357,
+          358,
+          359,
+          365,
+          366,
+          367
+        ],
+        "loop_vgpr": {
+          "carried": 138,
+          "peak": 236,
+          "peak_at": 260,
+          "barrier_live": [
+            138,
+            232,
+            200,
+            194
+          ]
+        }
+      },
+      "wave_mmac": {
+        "v_mmac_i32_16x16x32_i8": 192,
+        "v_mmac_f32_16x16x16_f16": 128
+      },
+      "pc": 77824
+    },
+    "_ZN4bwpv8block127ILi4ELi2ELi128ELi734306255ELi0ELi675430482ELi1185854464ELi0ELi16801953ELb0ELb0EEEvNS_4ArgsE": {
+      "vgpr_count": 248,
+      "sgpr_count": 100,
+      "vgpr_spill_count": 0,
+      "sgpr_spill_count": 0,
+      "wavefront_size": 64,
+      "private_segment_fixed_size": 0,
+      "max_flat_workgroup_size": 256,
+      "edge_loops": [
+        {
+          "instructions": 1074,
+          "histogram": {
+            "ds_bpermute_b32": 4,
+            "ds_read2st64_b64": 15,
+            "ds_read_b64": 2,
+            "ds_write_b128": 4,
+            "global_load_dwordx4": 44,
+            "s_add_i32": 2,
+            "s_add_u32": 2,
+            "s_addc_u32": 2,
+            "s_addk_i32": 1,
+            "s_ashr_i32": 3,
+            "s_barrier": 2,
+            "s_cbranch_scc0": 1,
+            "s_cmp_ge_i32": 1,
+            "s_cmpk_lt_u32": 2,
+            "s_cselect_b32": 2,
+            "s_lshl_b32": 2,
+            "s_lshl_b64": 3,
+            "s_mov_b32": 8,
+            "s_nop": 46,
+            "s_waitcnt": 69,
+            "v_add_co_u32_e32": 12,
+            "v_add_f32_e32": 8,
+            "v_add_u32_e32": 17,
+            "v_addc_co_u32_e32": 12,
+            "v_and_b32_e32": 2,
+            "v_cmp_gt_i32_e64": 14,
+            "v_cmp_le_i32_e32": 3,
+            "v_cmp_le_i32_e64": 29,
+            "v_cmp_lt_i32_e32": 4,
+            "v_cmp_lt_i32_e64": 16,
+            "v_cndmask_b32_e32": 7,
+            "v_cndmask_b32_e64": 59,
+            "v_cvt_f16_f32_e32": 32,
+            "v_exp_f32_e32": 64,
+            "v_fma_mixhi_f16": 16,
+            "v_fma_mixlo_f16": 16,
+            "v_lshlrev_b32_e32": 2,
+            "v_max3_f32": 34,
+            "v_max_f32_e32": 6,
+            "v_mmac_f32_16x16x16_f16": 128,
+            "v_mmac_i32_16x16x32_i8": 64,
+            "v_mov_b32_e32": 103,
+            "v_mov_b64_e32": 8,
+            "v_mul_f32_e32": 4,
+            "v_pack_b32_f16": 16,
+            "v_pk_add_f32": 67,
+            "v_pk_fma_f32": 64,
+            "v_pk_mul_f32": 48,
+            "v_rcp_f32_e32": 2,
+            "v_xor_b32_e32": 2
+          },
+          "mmac_at": [
+            63,
+            580,
+            796,
+            1062
+          ],
+          "barriers": [
+            17,
+            48
+          ],
+          "shuffle": [
+            632,
+            640,
+            687,
+            695
+          ],
+          "loop_vgpr": {
+            "carried": 101,
+            "peak": 203,
+            "peak_at": 881,
+            "barrier_live": [
+              105,
+              104
+            ]
+          }
+        }
+      ],
+      "inner": {
+        "instructions": 626,
+        "histogram": {
+          "ds_bpermute_b32": 6,
+          "ds_read2st64_b64": 14,
+          "ds_read_b128": 16,
+          "ds_read_b64": 4,
+          "ds_write_b128": 8,
+          "global_load_dwordx4": 16,
+          "s_add_u32": 2,
+          "s_addc_u32": 2,
+          "s_addk_i32": 2,
+          "s_barrier": 4,
+          "s_bitcmp0_b32": 1,
+          "s_cbranch_scc0": 1,
+          "s_cmp_ge_i32": 1,
+          "s_cselect_b64": 1,
+          "s_lshl_b64": 1,
+          "s_mov_b32": 7,
+          "s_nop": 16,
+          "s_waitcnt": 40,
+          "v_add_co_u32_e32": 1,
+          "v_addc_co_u32_e32": 1,
+          "v_cndmask_b32_e64": 2,
+          "v_cvt_u32_f32_e32": 64,
+          "v_max3_u32": 36,
+          "v_max_u32_e32": 2,
+          "v_mmac_i32_16x16x32_i8": 128,
+          "v_mov_b32_e32": 11,
+          "v_mov_b64_e32": 6,
+          "v_mul_f32_e32": 2,
+          "v_perm_b32": 48,
+          "v_pk_add_f32": 35,
+          "v_pk_fma_f32": 129,
+          "v_pk_mul_f32": 17,
+          "v_rcp_f32_e32": 2
+        },
+        "mmac_at": [
+          27,
+          305,
+          484,
+          611
+        ],
+        "barriers": [
+          6,
+          295,
+          373,
+          590
+        ],
+        "shuffle": [
+          357,
+          358,
+          359,
+          365,
+          366,
+          367
+        ],
+        "loop_vgpr": {
+          "carried": 138,
+          "peak": 236,
+          "peak_at": 260,
+          "barrier_live": [
+            138,
+            230,
+            200,
+            194
+          ]
+        }
+      },
+      "wave_mmac": {
+        "v_mmac_i32_16x16x32_i8": 192,
+        "v_mmac_f32_16x16x16_f16": 128
+      },
+      "pc": 105472
+    },
+    "_ZN4bwpv8block127ILi4ELi2ELi128ELi734306255ELi0ELi675430482ELi1185854464ELi2048ELi18899105ELb0ELb0EEEvNS_4ArgsE": {
+      "vgpr_count": 249,
+      "sgpr_count": 100,
+      "vgpr_spill_count": 0,
+      "sgpr_spill_count": 5,
+      "wavefront_size": 64,
+      "private_segment_fixed_size": 0,
+      "max_flat_workgroup_size": 256,
+      "edge_loops": [
+        {
+          "instructions": 1073,
+          "histogram": {
+            "ds_bpermute_b32": 4,
+            "ds_read2st64_b64": 15,
+            "ds_read_b64": 2,
+            "ds_write_b128": 4,
+            "global_load_dwordx4": 44,
+            "s_add_i32": 1,
+            "s_add_u32": 2,
+            "s_addc_u32": 2,
+            "s_addk_i32": 1,
+            "s_ashr_i32": 3,
+            "s_barrier": 2,
+            "s_cbranch_scc0": 1,
+            "s_cmp_ge_i32": 1,
+            "s_cmp_ge_u32": 1,
+            "s_cmpk_lt_u32": 1,
+            "s_cselect_b32": 2,
+            "s_lshl_b32": 2,
+            "s_lshl_b64": 3,
+            "s_mov_b32": 8,
+            "s_nop": 46,
+            "s_waitcnt": 69,
+            "v_add_co_u32_e32": 12,
+            "v_add_f32_e32": 8,
+            "v_add_u32_e32": 17,
+            "v_addc_co_u32_e32": 12,
+            "v_and_b32_e32": 2,
+            "v_cmp_gt_i32_e64": 14,
+            "v_cmp_le_i32_e32": 3,
+            "v_cmp_le_i32_e64": 29,
+            "v_cmp_lt_i32_e32": 4,
+            "v_cmp_lt_i32_e64": 16,
+            "v_cndmask_b32_e32": 7,
+            "v_cndmask_b32_e64": 59,
+            "v_cvt_f16_f32_e32": 32,
+            "v_exp_f32_e32": 64,
+            "v_fma_mixhi_f16": 16,
+            "v_fma_mixlo_f16": 16,
+            "v_lshlrev_b32_e32": 2,
+            "v_max3_f32": 34,
+            "v_max_f32_e32": 6,
+            "v_mmac_f32_16x16x16_f16": 128,
+            "v_mmac_i32_16x16x32_i8": 64,
+            "v_mov_b32_e32": 103,
+            "v_mov_b64_e32": 8,
+            "v_mul_f32_e32": 4,
+            "v_pack_b32_f16": 16,
+            "v_pk_add_f32": 67,
+            "v_pk_fma_f32": 64,
+            "v_pk_mul_f32": 48,
+            "v_rcp_f32_e32": 2,
+            "v_xor_b32_e32": 2
+          },
+          "mmac_at": [
+            62,
+            579,
+            795,
+            1061
+          ],
+          "barriers": [
+            16,
+            47
+          ],
+          "shuffle": [
+            631,
+            639,
+            686,
+            694
+          ],
+          "loop_vgpr": {
+            "carried": 101,
+            "peak": 203,
+            "peak_at": 880,
+            "barrier_live": [
+              105,
+              104
+            ]
+          }
+        }
+      ],
+      "inner": {
+        "instructions": 629,
+        "histogram": {
+          "ds_bpermute_b32": 6,
+          "ds_read2st64_b64": 14,
+          "ds_read_b128": 16,
+          "ds_read_b64": 4,
+          "ds_write_b128": 8,
+          "global_load_dwordx4": 16,
+          "s_add_u32": 2,
+          "s_addc_u32": 2,
+          "s_addk_i32": 2,
+          "s_barrier": 4,
+          "s_bitcmp0_b32": 1,
+          "s_cbranch_scc0": 1,
+          "s_cmp_ge_i32": 1,
+          "s_cselect_b64": 1,
+          "s_lshl_b64": 1,
+          "s_mov_b32": 7,
+          "s_nop": 16,
+          "s_waitcnt": 40,
+          "v_add_co_u32_e32": 1,
+          "v_add_u32_e32": 2,
+          "v_addc_co_u32_e32": 1,
+          "v_and_b32_e32": 2,
+          "v_cndmask_b32_e64": 2,
+          "v_cvt_u32_f32_e32": 64,
+          "v_max3_u32": 36,
+          "v_max_u32_e32": 2,
+          "v_mmac_i32_16x16x32_i8": 128,
+          "v_mov_b32_e32": 13,
+          "v_mov_b64_e32": 5,
+          "v_mul_f32_e32": 2,
+          "v_perm_b32": 48,
+          "v_pk_add_f32": 67,
+          "v_pk_fma_f32": 97,
+          "v_pk_mul_f32": 17
+        },
+        "mmac_at": [
+          27,
+          306,
+          487,
+          614
+        ],
+        "barriers": [
+          6,
+          294,
+          373,
+          593
+        ],
+        "shuffle": [
+          357,
+          358,
+          359,
+          365,
+          366,
+          367
+        ],
+        "loop_vgpr": {
+          "carried": 138,
+          "peak": 236,
+          "peak_at": 260,
+          "barrier_live": [
+            138,
+            232,
+            200,
+            194
+          ]
+        }
+      },
+      "wave_mmac": {
+        "v_mmac_i32_16x16x32_i8": 192,
+        "v_mmac_f32_16x16x16_f16": 128
+      },
+      "pc": 128000
+    },
+    "_ZN4bwpv8block127ILi4ELi2ELi128ELi734306255ELi0ELi675430482ELi1185854464ELi0ELi18899105ELb0ELb0EEEvNS_4ArgsE": {
+      "vgpr_count": 248,
+      "sgpr_count": 100,
+      "vgpr_spill_count": 0,
+      "sgpr_spill_count": 0,
+      "wavefront_size": 64,
+      "private_segment_fixed_size": 0,
+      "max_flat_workgroup_size": 256,
+      "edge_loops": [
+        {
+          "instructions": 1074,
+          "histogram": {
+            "ds_bpermute_b32": 4,
+            "ds_read2st64_b64": 15,
+            "ds_read_b64": 2,
+            "ds_write_b128": 4,
+            "global_load_dwordx4": 44,
+            "s_add_i32": 2,
+            "s_add_u32": 2,
+            "s_addc_u32": 2,
+            "s_addk_i32": 1,
+            "s_ashr_i32": 3,
+            "s_barrier": 2,
+            "s_cbranch_scc0": 1,
+            "s_cmp_ge_i32": 1,
+            "s_cmpk_lt_u32": 2,
+            "s_cselect_b32": 2,
+            "s_lshl_b32": 2,
+            "s_lshl_b64": 3,
+            "s_mov_b32": 8,
+            "s_nop": 46,
+            "s_waitcnt": 69,
+            "v_add_co_u32_e32": 12,
+            "v_add_f32_e32": 8,
+            "v_add_u32_e32": 17,
+            "v_addc_co_u32_e32": 12,
+            "v_and_b32_e32": 2,
+            "v_cmp_gt_i32_e64": 14,
+            "v_cmp_le_i32_e32": 3,
+            "v_cmp_le_i32_e64": 29,
+            "v_cmp_lt_i32_e32": 4,
+            "v_cmp_lt_i32_e64": 16,
+            "v_cndmask_b32_e32": 7,
+            "v_cndmask_b32_e64": 59,
+            "v_cvt_f16_f32_e32": 32,
+            "v_exp_f32_e32": 64,
+            "v_fma_mixhi_f16": 16,
+            "v_fma_mixlo_f16": 16,
+            "v_lshlrev_b32_e32": 2,
+            "v_max3_f32": 34,
+            "v_max_f32_e32": 6,
+            "v_mmac_f32_16x16x16_f16": 128,
+            "v_mmac_i32_16x16x32_i8": 64,
+            "v_mov_b32_e32": 103,
+            "v_mov_b64_e32": 8,
+            "v_mul_f32_e32": 4,
+            "v_pack_b32_f16": 16,
+            "v_pk_add_f32": 67,
+            "v_pk_fma_f32": 64,
+            "v_pk_mul_f32": 48,
+            "v_rcp_f32_e32": 2,
+            "v_xor_b32_e32": 2
+          },
+          "mmac_at": [
+            63,
+            580,
+            796,
+            1062
+          ],
+          "barriers": [
+            17,
+            48
+          ],
+          "shuffle": [
+            632,
+            640,
+            687,
+            695
+          ],
+          "loop_vgpr": {
+            "carried": 101,
+            "peak": 203,
+            "peak_at": 881,
+            "barrier_live": [
+              105,
+              104
+            ]
+          }
+        }
+      ],
+      "inner": {
+        "instructions": 629,
+        "histogram": {
+          "ds_bpermute_b32": 6,
+          "ds_read2st64_b64": 14,
+          "ds_read_b128": 16,
+          "ds_read_b64": 4,
+          "ds_write_b128": 8,
+          "global_load_dwordx4": 16,
+          "s_add_u32": 2,
+          "s_addc_u32": 2,
+          "s_addk_i32": 2,
+          "s_barrier": 4,
+          "s_bitcmp0_b32": 1,
+          "s_cbranch_scc0": 1,
+          "s_cmp_ge_i32": 1,
+          "s_cselect_b64": 1,
+          "s_lshl_b64": 1,
+          "s_mov_b32": 7,
+          "s_nop": 16,
+          "s_waitcnt": 40,
+          "v_add_co_u32_e32": 1,
+          "v_add_u32_e32": 2,
+          "v_addc_co_u32_e32": 1,
+          "v_and_b32_e32": 2,
+          "v_cndmask_b32_e64": 2,
+          "v_cvt_u32_f32_e32": 64,
+          "v_max3_u32": 36,
+          "v_max_u32_e32": 2,
+          "v_mmac_i32_16x16x32_i8": 128,
+          "v_mov_b32_e32": 13,
+          "v_mov_b64_e32": 5,
+          "v_mul_f32_e32": 2,
+          "v_perm_b32": 48,
+          "v_pk_add_f32": 67,
+          "v_pk_fma_f32": 97,
+          "v_pk_mul_f32": 17
+        },
+        "mmac_at": [
+          27,
+          306,
+          487,
+          614
+        ],
+        "barriers": [
+          6,
+          294,
+          373,
+          593
+        ],
+        "shuffle": [
+          357,
+          358,
+          359,
+          365,
+          366,
+          367
+        ],
+        "loop_vgpr": {
+          "carried": 138,
+          "peak": 236,
+          "peak_at": 260,
+          "barrier_live": [
+            138,
+            232,
+            200,
+            194
+          ]
+        }
+      },
+      "wave_mmac": {
+        "v_mmac_i32_16x16x32_i8": 192,
+        "v_mmac_f32_16x16x16_f16": 128
+      },
+      "pc": 155648
+    },
+    "_ZN4bwpv8block127ILi4ELi2ELi128ELi734306255ELi0ELi675430482ELi1185854464ELi2048ELi16818337ELb0ELb0EEEvNS_4ArgsE": {
+      "vgpr_count": 249,
+      "sgpr_count": 100,
+      "vgpr_spill_count": 0,
+      "sgpr_spill_count": 5,
+      "wavefront_size": 64,
+      "private_segment_fixed_size": 0,
+      "max_flat_workgroup_size": 256,
+      "edge_loops": [
+        {
+          "instructions": 1073,
+          "histogram": {
+            "ds_bpermute_b32": 4,
+            "ds_read2st64_b64": 15,
+            "ds_read_b64": 2,
+            "ds_write_b128": 4,
+            "global_load_dwordx4": 44,
+            "s_add_i32": 1,
+            "s_add_u32": 2,
+            "s_addc_u32": 2,
+            "s_addk_i32": 1,
+            "s_ashr_i32": 3,
+            "s_barrier": 2,
+            "s_cbranch_scc0": 1,
+            "s_cmp_ge_i32": 1,
+            "s_cmp_ge_u32": 1,
+            "s_cmpk_lt_u32": 1,
+            "s_cselect_b32": 2,
+            "s_lshl_b32": 2,
+            "s_lshl_b64": 3,
+            "s_mov_b32": 8,
+            "s_nop": 46,
+            "s_waitcnt": 69,
+            "v_add_co_u32_e32": 12,
+            "v_add_f32_e32": 8,
+            "v_add_u32_e32": 17,
+            "v_addc_co_u32_e32": 12,
+            "v_and_b32_e32": 2,
+            "v_cmp_gt_i32_e64": 14,
+            "v_cmp_le_i32_e32": 3,
+            "v_cmp_le_i32_e64": 29,
+            "v_cmp_lt_i32_e32": 4,
+            "v_cmp_lt_i32_e64": 16,
+            "v_cndmask_b32_e32": 7,
+            "v_cndmask_b32_e64": 59,
+            "v_cvt_f16_f32_e32": 32,
+            "v_exp_f32_e32": 64,
+            "v_fma_mixhi_f16": 16,
+            "v_fma_mixlo_f16": 16,
+            "v_lshlrev_b32_e32": 2,
+            "v_max3_f32": 34,
+            "v_max_f32_e32": 6,
+            "v_mmac_f32_16x16x16_f16": 128,
+            "v_mmac_i32_16x16x32_i8": 64,
+            "v_mov_b32_e32": 103,
+            "v_mov_b64_e32": 8,
+            "v_mul_f32_e32": 4,
+            "v_pack_b32_f16": 16,
+            "v_pk_add_f32": 67,
+            "v_pk_fma_f32": 64,
+            "v_pk_mul_f32": 48,
+            "v_rcp_f32_e32": 2,
+            "v_xor_b32_e32": 2
+          },
+          "mmac_at": [
+            62,
+            579,
+            795,
+            1061
+          ],
+          "barriers": [
+            16,
+            47
+          ],
+          "shuffle": [
+            631,
+            639,
+            686,
+            694
+          ],
+          "loop_vgpr": {
+            "carried": 101,
+            "peak": 203,
+            "peak_at": 880,
+            "barrier_live": [
+              105,
+              104
+            ]
+          }
+        }
+      ],
+      "inner": {
+        "instructions": 630,
+        "histogram": {
+          "ds_bpermute_b32": 6,
+          "ds_read2st64_b64": 14,
+          "ds_read_b128": 16,
+          "ds_read_b64": 4,
+          "ds_write_b128": 8,
+          "global_load_dwordx4": 16,
+          "s_add_u32": 2,
+          "s_addc_u32": 2,
+          "s_addk_i32": 2,
+          "s_barrier": 4,
+          "s_bitcmp0_b32": 1,
+          "s_cbranch_scc0": 1,
+          "s_cmp_ge_i32": 1,
+          "s_cselect_b64": 1,
+          "s_lshl_b64": 1,
+          "s_mov_b32": 7,
+          "s_nop": 16,
+          "s_waitcnt": 40,
+          "v_add_co_u32_e32": 1,
+          "v_addc_co_u32_e32": 1,
+          "v_and_b32_e32": 2,
+          "v_cndmask_b32_e64": 2,
+          "v_cvt_u32_f32_e32": 64,
+          "v_max3_u32": 36,
+          "v_max_u32_e32": 2,
+          "v_mmac_i32_16x16x32_i8": 128,
+          "v_mov_b32_e32": 11,
+          "v_mov_b64_e32": 6,
+          "v_mul_f32_e32": 2,
+          "v_or_b32_e32": 2,
+          "v_perm_b32": 48,
+          "v_pk_add_f32": 35,
+          "v_pk_fma_f32": 129,
+          "v_pk_mul_f32": 17,
+          "v_rcp_f32_e32": 2
+        },
+        "mmac_at": [
+          27,
+          306,
+          488,
+          615
+        ],
+        "barriers": [
+          6,
+          294,
+          373,
+          594
+        ],
+        "shuffle": [
+          357,
+          358,
+          359,
+          365,
+          366,
+          367
+        ],
+        "loop_vgpr": {
+          "carried": 138,
+          "peak": 236,
+          "peak_at": 260,
+          "barrier_live": [
+            138,
+            232,
+            200,
+            194
+          ]
+        }
+      },
+      "wave_mmac": {
+        "v_mmac_i32_16x16x32_i8": 192,
+        "v_mmac_f32_16x16x16_f16": 128
+      },
+      "pc": 178176
+    },
+    "_ZN4bwpv8block127ILi4ELi2ELi128ELi734306255ELi0ELi675430482ELi1185854464ELi0ELi16818337ELb0ELb0EEEvNS_4ArgsE": {
+      "vgpr_count": 248,
+      "sgpr_count": 100,
+      "vgpr_spill_count": 0,
+      "sgpr_spill_count": 0,
+      "wavefront_size": 64,
+      "private_segment_fixed_size": 0,
+      "max_flat_workgroup_size": 256,
+      "edge_loops": [
+        {
+          "instructions": 1074,
+          "histogram": {
+            "ds_bpermute_b32": 4,
+            "ds_read2st64_b64": 15,
+            "ds_read_b64": 2,
+            "ds_write_b128": 4,
+            "global_load_dwordx4": 44,
+            "s_add_i32": 2,
+            "s_add_u32": 2,
+            "s_addc_u32": 2,
+            "s_addk_i32": 1,
+            "s_ashr_i32": 3,
+            "s_barrier": 2,
+            "s_cbranch_scc0": 1,
+            "s_cmp_ge_i32": 1,
+            "s_cmpk_lt_u32": 2,
+            "s_cselect_b32": 2,
+            "s_lshl_b32": 2,
+            "s_lshl_b64": 3,
+            "s_mov_b32": 8,
+            "s_nop": 46,
+            "s_waitcnt": 69,
+            "v_add_co_u32_e32": 12,
+            "v_add_f32_e32": 8,
+            "v_add_u32_e32": 17,
+            "v_addc_co_u32_e32": 12,
+            "v_and_b32_e32": 2,
+            "v_cmp_gt_i32_e64": 14,
+            "v_cmp_le_i32_e32": 3,
+            "v_cmp_le_i32_e64": 29,
+            "v_cmp_lt_i32_e32": 4,
+            "v_cmp_lt_i32_e64": 16,
+            "v_cndmask_b32_e32": 7,
+            "v_cndmask_b32_e64": 59,
+            "v_cvt_f16_f32_e32": 32,
+            "v_exp_f32_e32": 64,
+            "v_fma_mixhi_f16": 16,
+            "v_fma_mixlo_f16": 16,
+            "v_lshlrev_b32_e32": 2,
+            "v_max3_f32": 34,
+            "v_max_f32_e32": 6,
+            "v_mmac_f32_16x16x16_f16": 128,
+            "v_mmac_i32_16x16x32_i8": 64,
+            "v_mov_b32_e32": 103,
+            "v_mov_b64_e32": 8,
+            "v_mul_f32_e32": 4,
+            "v_pack_b32_f16": 16,
+            "v_pk_add_f32": 67,
+            "v_pk_fma_f32": 64,
+            "v_pk_mul_f32": 48,
+            "v_rcp_f32_e32": 2,
+            "v_xor_b32_e32": 2
+          },
+          "mmac_at": [
+            63,
+            580,
+            796,
+            1062
+          ],
+          "barriers": [
+            17,
+            48
+          ],
+          "shuffle": [
+            632,
+            640,
+            687,
+            695
+          ],
+          "loop_vgpr": {
+            "carried": 101,
+            "peak": 203,
+            "peak_at": 881,
+            "barrier_live": [
+              105,
+              104
+            ]
+          }
+        }
+      ],
+      "inner": {
+        "instructions": 630,
+        "histogram": {
+          "ds_bpermute_b32": 6,
+          "ds_read2st64_b64": 14,
+          "ds_read_b128": 16,
+          "ds_read_b64": 4,
+          "ds_write_b128": 8,
+          "global_load_dwordx4": 16,
+          "s_add_u32": 2,
+          "s_addc_u32": 2,
+          "s_addk_i32": 2,
+          "s_barrier": 4,
+          "s_bitcmp0_b32": 1,
+          "s_cbranch_scc0": 1,
+          "s_cmp_ge_i32": 1,
+          "s_cselect_b64": 1,
+          "s_lshl_b64": 1,
+          "s_mov_b32": 7,
+          "s_nop": 16,
+          "s_waitcnt": 40,
+          "v_add_co_u32_e32": 1,
+          "v_addc_co_u32_e32": 1,
+          "v_and_b32_e32": 2,
+          "v_cndmask_b32_e64": 2,
+          "v_cvt_u32_f32_e32": 64,
+          "v_max3_u32": 36,
+          "v_max_u32_e32": 2,
+          "v_mmac_i32_16x16x32_i8": 128,
+          "v_mov_b32_e32": 11,
+          "v_mov_b64_e32": 6,
+          "v_mul_f32_e32": 2,
+          "v_or_b32_e32": 2,
+          "v_perm_b32": 48,
+          "v_pk_add_f32": 35,
+          "v_pk_fma_f32": 129,
+          "v_pk_mul_f32": 17,
+          "v_rcp_f32_e32": 2
+        },
+        "mmac_at": [
+          27,
+          306,
+          488,
+          615
+        ],
+        "barriers": [
+          6,
+          294,
+          373,
+          594
+        ],
+        "shuffle": [
+          357,
+          358,
+          359,
+          365,
+          366,
+          367
+        ],
+        "loop_vgpr": {
+          "carried": 138,
+          "peak": 236,
+          "peak_at": 260,
+          "barrier_live": [
+            138,
+            232,
+            200,
+            194
+          ]
+        }
+      },
+      "wave_mmac": {
+        "v_mmac_i32_16x16x32_i8": 192,
+        "v_mmac_f32_16x16x16_f16": 128
+      },
+      "pc": 205824
+    },
+    "_ZN4bwpv8block127ILi4ELi2ELi128ELi734306255ELi0ELi675430482ELi1185854464ELi2048ELi16826529ELb0ELb0EEEvNS_4ArgsE": {
+      "vgpr_count": 249,
+      "sgpr_count": 100,
+      "vgpr_spill_count": 0,
+      "sgpr_spill_count": 5,
+      "wavefront_size": 64,
+      "private_segment_fixed_size": 0,
+      "max_flat_workgroup_size": 256,
+      "edge_loops": [
+        {
+          "instructions": 1073,
+          "histogram": {
+            "ds_bpermute_b32": 4,
+            "ds_read2st64_b64": 15,
+            "ds_read_b64": 2,
+            "ds_write_b128": 4,
+            "global_load_dwordx4": 44,
+            "s_add_i32": 1,
+            "s_add_u32": 2,
+            "s_addc_u32": 2,
+            "s_addk_i32": 1,
+            "s_ashr_i32": 3,
+            "s_barrier": 2,
+            "s_cbranch_scc0": 1,
+            "s_cmp_ge_i32": 1,
+            "s_cmp_ge_u32": 1,
+            "s_cmpk_lt_u32": 1,
+            "s_cselect_b32": 2,
+            "s_lshl_b32": 2,
+            "s_lshl_b64": 3,
+            "s_mov_b32": 8,
+            "s_nop": 46,
+            "s_waitcnt": 69,
+            "v_add_co_u32_e32": 12,
+            "v_add_f32_e32": 8,
+            "v_add_u32_e32": 17,
+            "v_addc_co_u32_e32": 12,
+            "v_and_b32_e32": 2,
+            "v_cmp_gt_i32_e64": 14,
+            "v_cmp_le_i32_e32": 3,
+            "v_cmp_le_i32_e64": 29,
+            "v_cmp_lt_i32_e32": 4,
+            "v_cmp_lt_i32_e64": 16,
+            "v_cndmask_b32_e32": 7,
+            "v_cndmask_b32_e64": 59,
+            "v_cvt_f16_f32_e32": 32,
+            "v_exp_f32_e32": 64,
+            "v_fma_mixhi_f16": 16,
+            "v_fma_mixlo_f16": 16,
+            "v_lshlrev_b32_e32": 2,
+            "v_max3_f32": 34,
+            "v_max_f32_e32": 6,
+            "v_mmac_f32_16x16x16_f16": 128,
+            "v_mmac_i32_16x16x32_i8": 64,
+            "v_mov_b32_e32": 103,
+            "v_mov_b64_e32": 8,
+            "v_mul_f32_e32": 4,
+            "v_pack_b32_f16": 16,
+            "v_pk_add_f32": 67,
+            "v_pk_fma_f32": 64,
+            "v_pk_mul_f32": 48,
+            "v_rcp_f32_e32": 2,
+            "v_xor_b32_e32": 2
+          },
+          "mmac_at": [
+            62,
+            579,
+            795,
+            1061
+          ],
+          "barriers": [
+            16,
+            47
+          ],
+          "shuffle": [
+            631,
+            639,
+            686,
+            694
+          ],
+          "loop_vgpr": {
+            "carried": 101,
+            "peak": 203,
+            "peak_at": 880,
+            "barrier_live": [
+              105,
+              104
+            ]
+          }
+        }
+      ],
+      "inner": {
+        "instructions": 625,
+        "histogram": {
+          "ds_bpermute_b32": 3,
+          "ds_read2st64_b64": 14,
+          "ds_read_b128": 16,
+          "ds_read_b64": 4,
+          "ds_write_b128": 8,
+          "global_load_dwordx4": 16,
+          "s_add_u32": 2,
+          "s_addc_u32": 2,
+          "s_addk_i32": 2,
+          "s_barrier": 4,
+          "s_bitcmp0_b32": 1,
+          "s_cbranch_scc0": 1,
+          "s_cmp_ge_i32": 1,
+          "s_cselect_b64": 1,
+          "s_lshl_b64": 1,
+          "s_mov_b32": 7,
+          "s_nop": 16,
+          "s_waitcnt": 38,
+          "v_add_co_u32_e32": 1,
+          "v_addc_co_u32_e32": 1,
+          "v_and_b32_e32": 1,
+          "v_cndmask_b32_e64": 2,
+          "v_cvt_u32_f32_e32": 64,
+          "v_lshl_or_b32": 1,
+          "v_max3_u32": 32,
+          "v_max_u32_e32": 2,
+          "v_mmac_i32_16x16x32_i8": 128,
+          "v_mov_b32_e32": 11,
+          "v_mov_b64_e32": 6,
+          "v_mul_f32_e32": 2,
+          "v_or_b32_e32": 1,
+          "v_perm_b32": 49,
+          "v_pk_add_f32": 35,
+          "v_pk_fma_f32": 129,
+          "v_pk_max_u16": 4,
+          "v_pk_mul_f32": 17,
+          "v_rcp_f32_e32": 2
+        },
+        "mmac_at": [
+          27,
+          306,
+          483,
+          610
+        ],
+        "barriers": [
+          6,
+          294,
+          369,
+          589
+        ],
+        "shuffle": [
+          358,
+          361,
+          362
+        ],
+        "loop_vgpr": {
+          "carried": 138,
+          "peak": 236,
+          "peak_at": 260,
+          "barrier_live": [
+            138,
+            232,
+            199,
+            194
+          ]
+        }
+      },
+      "wave_mmac": {
+        "v_mmac_i32_16x16x32_i8": 192,
+        "v_mmac_f32_16x16x16_f16": 128
+      },
+      "pc": 228352
+    },
+    "_ZN4bwpv8block127ILi4ELi2ELi128ELi734306255ELi0ELi675430482ELi1185854464ELi0ELi16826529ELb0ELb0EEEvNS_4ArgsE": {
+      "vgpr_count": 248,
+      "sgpr_count": 100,
+      "vgpr_spill_count": 0,
+      "sgpr_spill_count": 0,
+      "wavefront_size": 64,
+      "private_segment_fixed_size": 0,
+      "max_flat_workgroup_size": 256,
+      "edge_loops": [
+        {
+          "instructions": 1074,
+          "histogram": {
+            "ds_bpermute_b32": 4,
+            "ds_read2st64_b64": 15,
+            "ds_read_b64": 2,
+            "ds_write_b128": 4,
+            "global_load_dwordx4": 44,
+            "s_add_i32": 2,
+            "s_add_u32": 2,
+            "s_addc_u32": 2,
+            "s_addk_i32": 1,
+            "s_ashr_i32": 3,
+            "s_barrier": 2,
+            "s_cbranch_scc0": 1,
+            "s_cmp_ge_i32": 1,
+            "s_cmpk_lt_u32": 2,
+            "s_cselect_b32": 2,
+            "s_lshl_b32": 2,
+            "s_lshl_b64": 3,
+            "s_mov_b32": 8,
+            "s_nop": 46,
+            "s_waitcnt": 69,
+            "v_add_co_u32_e32": 12,
+            "v_add_f32_e32": 8,
+            "v_add_u32_e32": 17,
+            "v_addc_co_u32_e32": 12,
+            "v_and_b32_e32": 2,
+            "v_cmp_gt_i32_e64": 14,
+            "v_cmp_le_i32_e32": 3,
+            "v_cmp_le_i32_e64": 29,
+            "v_cmp_lt_i32_e32": 4,
+            "v_cmp_lt_i32_e64": 16,
+            "v_cndmask_b32_e32": 7,
+            "v_cndmask_b32_e64": 59,
+            "v_cvt_f16_f32_e32": 32,
+            "v_exp_f32_e32": 64,
+            "v_fma_mixhi_f16": 16,
+            "v_fma_mixlo_f16": 16,
+            "v_lshlrev_b32_e32": 2,
+            "v_max3_f32": 34,
+            "v_max_f32_e32": 6,
+            "v_mmac_f32_16x16x16_f16": 128,
+            "v_mmac_i32_16x16x32_i8": 64,
+            "v_mov_b32_e32": 103,
+            "v_mov_b64_e32": 8,
+            "v_mul_f32_e32": 4,
+            "v_pack_b32_f16": 16,
+            "v_pk_add_f32": 67,
+            "v_pk_fma_f32": 64,
+            "v_pk_mul_f32": 48,
+            "v_rcp_f32_e32": 2,
+            "v_xor_b32_e32": 2
+          },
+          "mmac_at": [
+            63,
+            580,
+            796,
+            1062
+          ],
+          "barriers": [
+            17,
+            48
+          ],
+          "shuffle": [
+            632,
+            640,
+            687,
+            695
+          ],
+          "loop_vgpr": {
+            "carried": 101,
+            "peak": 203,
+            "peak_at": 881,
+            "barrier_live": [
+              105,
+              104
+            ]
+          }
+        }
+      ],
+      "inner": {
+        "instructions": 625,
+        "histogram": {
+          "ds_bpermute_b32": 3,
+          "ds_read2st64_b64": 14,
+          "ds_read_b128": 16,
+          "ds_read_b64": 4,
+          "ds_write_b128": 8,
+          "global_load_dwordx4": 16,
+          "s_add_u32": 2,
+          "s_addc_u32": 2,
+          "s_addk_i32": 2,
+          "s_barrier": 4,
+          "s_bitcmp0_b32": 1,
+          "s_cbranch_scc0": 1,
+          "s_cmp_ge_i32": 1,
+          "s_cselect_b64": 1,
+          "s_lshl_b64": 1,
+          "s_mov_b32": 7,
+          "s_nop": 16,
+          "s_waitcnt": 38,
+          "v_add_co_u32_e32": 1,
+          "v_addc_co_u32_e32": 1,
+          "v_and_b32_e32": 1,
+          "v_cndmask_b32_e64": 2,
+          "v_cvt_u32_f32_e32": 64,
+          "v_lshl_or_b32": 1,
+          "v_max3_u32": 32,
+          "v_max_u32_e32": 2,
+          "v_mmac_i32_16x16x32_i8": 128,
+          "v_mov_b32_e32": 11,
+          "v_mov_b64_e32": 6,
+          "v_mul_f32_e32": 2,
+          "v_or_b32_e32": 1,
+          "v_perm_b32": 49,
+          "v_pk_add_f32": 35,
+          "v_pk_fma_f32": 129,
+          "v_pk_max_u16": 4,
+          "v_pk_mul_f32": 17,
+          "v_rcp_f32_e32": 2
+        },
+        "mmac_at": [
+          27,
+          305,
+          483,
+          610
+        ],
+        "barriers": [
+          6,
+          295,
+          369,
+          589
+        ],
+        "shuffle": [
+          358,
+          361,
+          362
+        ],
+        "loop_vgpr": {
+          "carried": 138,
+          "peak": 236,
+          "peak_at": 260,
+          "barrier_live": [
+            138,
+            230,
+            199,
+            194
+          ]
+        }
+      },
+      "wave_mmac": {
+        "v_mmac_i32_16x16x32_i8": 192,
+        "v_mmac_f32_16x16x16_f16": 128
+      },
+      "pc": 256000
+    },
+    "_ZN4bwpv8block127ILi4ELi2ELi128ELi734306255ELi0ELi675430482ELi1185854464ELi2048ELi16834721ELb0ELb0EEEvNS_4ArgsE": {
+      "vgpr_count": 248,
+      "sgpr_count": 100,
+      "vgpr_spill_count": 0,
+      "sgpr_spill_count": 5,
+      "wavefront_size": 64,
+      "private_segment_fixed_size": 0,
+      "max_flat_workgroup_size": 256,
+      "edge_loops": [
+        {
+          "instructions": 1073,
+          "histogram": {
+            "ds_bpermute_b32": 4,
+            "ds_read2st64_b64": 15,
+            "ds_read_b64": 2,
+            "ds_write_b128": 4,
+            "global_load_dwordx4": 44,
+            "s_add_i32": 1,
+            "s_add_u32": 2,
+            "s_addc_u32": 2,
+            "s_addk_i32": 1,
+            "s_ashr_i32": 3,
+            "s_barrier": 2,
+            "s_cbranch_scc0": 1,
+            "s_cmp_ge_i32": 1,
+            "s_cmp_ge_u32": 1,
+            "s_cmpk_lt_u32": 1,
+            "s_cselect_b32": 2,
+            "s_lshl_b32": 2,
+            "s_lshl_b64": 3,
+            "s_mov_b32": 8,
+            "s_nop": 46,
+            "s_waitcnt": 69,
+            "v_add_co_u32_e32": 12,
+            "v_add_f32_e32": 8,
+            "v_add_u32_e32": 17,
+            "v_addc_co_u32_e32": 12,
+            "v_and_b32_e32": 2,
+            "v_cmp_gt_i32_e64": 14,
+            "v_cmp_le_i32_e32": 3,
+            "v_cmp_le_i32_e64": 29,
+            "v_cmp_lt_i32_e32": 4,
+            "v_cmp_lt_i32_e64": 16,
+            "v_cndmask_b32_e32": 7,
+            "v_cndmask_b32_e64": 59,
+            "v_cvt_f16_f32_e32": 32,
+            "v_exp_f32_e32": 64,
+            "v_fma_mixhi_f16": 16,
+            "v_fma_mixlo_f16": 16,
+            "v_lshlrev_b32_e32": 2,
+            "v_max3_f32": 34,
+            "v_max_f32_e32": 6,
+            "v_mmac_f32_16x16x16_f16": 128,
+            "v_mmac_i32_16x16x32_i8": 64,
+            "v_mov_b32_e32": 103,
+            "v_mov_b64_e32": 8,
+            "v_mul_f32_e32": 4,
+            "v_pack_b32_f16": 16,
+            "v_pk_add_f32": 67,
+            "v_pk_fma_f32": 64,
+            "v_pk_mul_f32": 48,
+            "v_rcp_f32_e32": 2,
+            "v_xor_b32_e32": 2
+          },
+          "mmac_at": [
+            62,
+            579,
+            795,
+            1061
+          ],
+          "barriers": [
+            16,
+            47
+          ],
+          "shuffle": [
+            631,
+            639,
+            686,
+            694
+          ],
+          "loop_vgpr": {
+            "carried": 101,
+            "peak": 203,
+            "peak_at": 880,
+            "barrier_live": [
+              105,
+              104
+            ]
+          }
+        }
+      ],
+      "inner": {
+        "instructions": 623,
+        "histogram": {
+          "ds_bpermute_b32": 2,
+          "ds_read2st64_b64": 14,
+          "ds_read_b128": 16,
+          "ds_read_b64": 4,
+          "ds_write_b128": 8,
+          "global_load_dwordx4": 16,
+          "s_add_u32": 2,
+          "s_addc_u32": 2,
+          "s_addk_i32": 2,
+          "s_barrier": 4,
+          "s_bitcmp0_b32": 1,
+          "s_cbranch_scc0": 1,
+          "s_cmp_ge_i32": 1,
+          "s_cselect_b64": 1,
+          "s_lshl_b64": 1,
+          "s_mov_b32": 7,
+          "s_nop": 16,
+          "s_waitcnt": 38,
+          "v_add_co_u32_e32": 1,
+          "v_addc_co_u32_e32": 1,
+          "v_and_b32_e32": 1,
+          "v_cndmask_b32_e64": 2,
+          "v_cvt_u32_f32_e32": 64,
+          "v_lshl_or_b32": 1,
+          "v_max3_u32": 32,
+          "v_max_u32_e32": 2,
+          "v_mmac_i32_16x16x32_i8": 128,
+          "v_mov_b32_e32": 11,
+          "v_mov_b64_e32": 6,
+          "v_mul_f32_e32": 2,
+          "v_or_b32_e32": 1,
+          "v_perm_b32": 49,
+          "v_pk_add_f32": 35,
+          "v_pk_fma_f32": 129,
+          "v_pk_max_u16": 3,
+          "v_pk_mul_f32": 17,
+          "v_rcp_f32_e32": 2
+        },
+        "mmac_at": [
+          27,
+          306,
+          481,
+          608
+        ],
+        "barriers": [
+          6,
+          294,
+          367,
+          587
+        ],
+        "shuffle": [
+          358,
+          361
+        ],
+        "loop_vgpr": {
+          "carried": 137,
+          "peak": 235,
+          "peak_at": 260,
+          "barrier_live": [
+            137,
+            231,
+            198,
+            193
+          ]
+        }
+      },
+      "wave_mmac": {
+        "v_mmac_i32_16x16x32_i8": 192,
+        "v_mmac_f32_16x16x16_f16": 128
+      },
+      "pc": 278528
+    },
+    "_ZN4bwpv8block127ILi4ELi2ELi128ELi734306255ELi0ELi675430482ELi1185854464ELi0ELi16834721ELb0ELb0EEEvNS_4ArgsE": {
+      "vgpr_count": 247,
+      "sgpr_count": 100,
+      "vgpr_spill_count": 0,
+      "sgpr_spill_count": 0,
+      "wavefront_size": 64,
+      "private_segment_fixed_size": 0,
+      "max_flat_workgroup_size": 256,
+      "edge_loops": [
+        {
+          "instructions": 1074,
+          "histogram": {
+            "ds_bpermute_b32": 4,
+            "ds_read2st64_b64": 15,
+            "ds_read_b64": 2,
+            "ds_write_b128": 4,
+            "global_load_dwordx4": 44,
+            "s_add_i32": 2,
+            "s_add_u32": 2,
+            "s_addc_u32": 2,
+            "s_addk_i32": 1,
+            "s_ashr_i32": 3,
+            "s_barrier": 2,
+            "s_cbranch_scc0": 1,
+            "s_cmp_ge_i32": 1,
+            "s_cmpk_lt_u32": 2,
+            "s_cselect_b32": 2,
+            "s_lshl_b32": 2,
+            "s_lshl_b64": 3,
+            "s_mov_b32": 8,
+            "s_nop": 46,
+            "s_waitcnt": 69,
+            "v_add_co_u32_e32": 12,
+            "v_add_f32_e32": 8,
+            "v_add_u32_e32": 17,
+            "v_addc_co_u32_e32": 12,
+            "v_and_b32_e32": 2,
+            "v_cmp_gt_i32_e64": 14,
+            "v_cmp_le_i32_e32": 3,
+            "v_cmp_le_i32_e64": 29,
+            "v_cmp_lt_i32_e32": 4,
+            "v_cmp_lt_i32_e64": 16,
+            "v_cndmask_b32_e32": 7,
+            "v_cndmask_b32_e64": 59,
+            "v_cvt_f16_f32_e32": 32,
+            "v_exp_f32_e32": 64,
+            "v_fma_mixhi_f16": 16,
+            "v_fma_mixlo_f16": 16,
+            "v_lshlrev_b32_e32": 2,
+            "v_max3_f32": 34,
+            "v_max_f32_e32": 6,
+            "v_mmac_f32_16x16x16_f16": 128,
+            "v_mmac_i32_16x16x32_i8": 64,
+            "v_mov_b32_e32": 103,
+            "v_mov_b64_e32": 8,
+            "v_mul_f32_e32": 4,
+            "v_pack_b32_f16": 16,
+            "v_pk_add_f32": 67,
+            "v_pk_fma_f32": 64,
+            "v_pk_mul_f32": 48,
+            "v_rcp_f32_e32": 2,
+            "v_xor_b32_e32": 2
+          },
+          "mmac_at": [
+            63,
+            580,
+            796,
+            1062
+          ],
+          "barriers": [
+            17,
+            48
+          ],
+          "shuffle": [
+            632,
+            640,
+            687,
+            695
+          ],
+          "loop_vgpr": {
+            "carried": 101,
+            "peak": 203,
+            "peak_at": 881,
+            "barrier_live": [
+              105,
+              104
+            ]
+          }
+        }
+      ],
+      "inner": {
+        "instructions": 623,
+        "histogram": {
+          "ds_bpermute_b32": 2,
+          "ds_read2st64_b64": 14,
+          "ds_read_b128": 16,
+          "ds_read_b64": 4,
+          "ds_write_b128": 8,
+          "global_load_dwordx4": 16,
+          "s_add_u32": 2,
+          "s_addc_u32": 2,
+          "s_addk_i32": 2,
+          "s_barrier": 4,
+          "s_bitcmp0_b32": 1,
+          "s_cbranch_scc0": 1,
+          "s_cmp_ge_i32": 1,
+          "s_cselect_b64": 1,
+          "s_lshl_b64": 1,
+          "s_mov_b32": 7,
+          "s_nop": 16,
+          "s_waitcnt": 38,
+          "v_add_co_u32_e32": 1,
+          "v_addc_co_u32_e32": 1,
+          "v_and_b32_e32": 1,
+          "v_cndmask_b32_e64": 2,
+          "v_cvt_u32_f32_e32": 64,
+          "v_lshl_or_b32": 1,
+          "v_max3_u32": 32,
+          "v_max_u32_e32": 2,
+          "v_mmac_i32_16x16x32_i8": 128,
+          "v_mov_b32_e32": 11,
+          "v_mov_b64_e32": 6,
+          "v_mul_f32_e32": 2,
+          "v_or_b32_e32": 1,
+          "v_perm_b32": 49,
+          "v_pk_add_f32": 35,
+          "v_pk_fma_f32": 129,
+          "v_pk_max_u16": 3,
+          "v_pk_mul_f32": 17,
+          "v_rcp_f32_e32": 2
+        },
+        "mmac_at": [
+          27,
+          305,
+          481,
+          608
+        ],
+        "barriers": [
+          6,
+          295,
+          367,
+          587
+        ],
+        "shuffle": [
+          358,
+          361
+        ],
+        "loop_vgpr": {
+          "carried": 137,
+          "peak": 235,
+          "peak_at": 260,
+          "barrier_live": [
+            137,
+            229,
+            198,
+            193
+          ]
+        }
+      },
+      "wave_mmac": {
+        "v_mmac_i32_16x16x32_i8": 192,
+        "v_mmac_f32_16x16x16_f16": 128
+      },
+      "pc": 306176
+    },
+    "_ZN4bwpv8block127ILi4ELi2ELi128ELi734306255ELi0ELi675430482ELi1185854464ELi2048ELi18923681ELb0ELb0EEEvNS_4ArgsE": {
+      "vgpr_count": 249,
+      "sgpr_count": 100,
+      "vgpr_spill_count": 0,
+      "sgpr_spill_count": 5,
+      "wavefront_size": 64,
+      "private_segment_fixed_size": 0,
+      "max_flat_workgroup_size": 256,
+      "edge_loops": [
+        {
+          "instructions": 1073,
+          "histogram": {
+            "ds_bpermute_b32": 4,
+            "ds_read2st64_b64": 15,
+            "ds_read_b64": 2,
+            "ds_write_b128": 4,
+            "global_load_dwordx4": 44,
+            "s_add_i32": 1,
+            "s_add_u32": 2,
+            "s_addc_u32": 2,
+            "s_addk_i32": 1,
+            "s_ashr_i32": 3,
+            "s_barrier": 2,
+            "s_cbranch_scc0": 1,
+            "s_cmp_ge_i32": 1,
+            "s_cmp_ge_u32": 1,
+            "s_cmpk_lt_u32": 1,
+            "s_cselect_b32": 2,
+            "s_lshl_b32": 2,
+            "s_lshl_b64": 3,
+            "s_mov_b32": 8,
+            "s_nop": 46,
+            "s_waitcnt": 69,
+            "v_add_co_u32_e32": 12,
+            "v_add_f32_e32": 8,
+            "v_add_u32_e32": 17,
+            "v_addc_co_u32_e32": 12,
+            "v_and_b32_e32": 2,
+            "v_cmp_gt_i32_e64": 14,
+            "v_cmp_le_i32_e32": 3,
+            "v_cmp_le_i32_e64": 29,
+            "v_cmp_lt_i32_e32": 4,
+            "v_cmp_lt_i32_e64": 16,
+            "v_cndmask_b32_e32": 7,
+            "v_cndmask_b32_e64": 59,
+            "v_cvt_f16_f32_e32": 32,
+            "v_exp_f32_e32": 64,
+            "v_fma_mixhi_f16": 16,
+            "v_fma_mixlo_f16": 16,
+            "v_lshlrev_b32_e32": 2,
+            "v_max3_f32": 34,
+            "v_max_f32_e32": 6,
+            "v_mmac_f32_16x16x16_f16": 128,
+            "v_mmac_i32_16x16x32_i8": 64,
+            "v_mov_b32_e32": 103,
+            "v_mov_b64_e32": 8,
+            "v_mul_f32_e32": 4,
+            "v_pack_b32_f16": 16,
+            "v_pk_add_f32": 67,
+            "v_pk_fma_f32": 64,
+            "v_pk_mul_f32": 48,
+            "v_rcp_f32_e32": 2,
+            "v_xor_b32_e32": 2
+          },
+          "mmac_at": [
+            62,
+            579,
+            795,
+            1061
+          ],
+          "barriers": [
+            16,
+            47
+          ],
+          "shuffle": [
+            631,
+            639,
+            686,
+            694
+          ],
+          "loop_vgpr": {
+            "carried": 101,
+            "peak": 203,
+            "peak_at": 880,
+            "barrier_live": [
+              105,
+              104
+            ]
+          }
+        }
+      ],
+      "inner": {
+        "instructions": 628,
+        "histogram": {
+          "ds_bpermute_b32": 3,
+          "ds_read2st64_b64": 14,
+          "ds_read_b128": 16,
+          "ds_read_b64": 4,
+          "ds_write_b128": 8,
+          "global_load_dwordx4": 16,
+          "s_add_u32": 2,
+          "s_addc_u32": 2,
+          "s_addk_i32": 2,
+          "s_barrier": 4,
+          "s_bitcmp0_b32": 1,
+          "s_cbranch_scc0": 1,
+          "s_cmp_ge_i32": 1,
+          "s_cselect_b64": 1,
+          "s_lshl_b64": 1,
+          "s_mov_b32": 7,
+          "s_nop": 16,
+          "s_waitcnt": 38,
+          "v_add_co_u32_e32": 1,
+          "v_add_u32_e32": 2,
+          "v_addc_co_u32_e32": 1,
+          "v_and_b32_e32": 3,
+          "v_cndmask_b32_e64": 2,
+          "v_cvt_u32_f32_e32": 64,
+          "v_lshl_or_b32": 1,
+          "v_max3_u32": 32,
+          "v_max_u32_e32": 2,
+          "v_mmac_i32_16x16x32_i8": 128,
+          "v_mov_b32_e32": 13,
+          "v_mov_b64_e32": 5,
+          "v_mul_f32_e32": 2,
+          "v_or_b32_e32": 1,
+          "v_perm_b32": 49,
+          "v_pk_add_f32": 67,
+          "v_pk_fma_f32": 97,
+          "v_pk_max_u16": 4,
+          "v_pk_mul_f32": 17
+        },
+        "mmac_at": [
+          27,
+          306,
+          486,
+          613
+        ],
+        "barriers": [
+          6,
+          294,
+          369,
+          592
+        ],
+        "shuffle": [
+          358,
+          361,
+          362
+        ],
+        "loop_vgpr": {
+          "carried": 138,
+          "peak": 236,
+          "peak_at": 260,
+          "barrier_live": [
+            138,
+            232,
+            199,
+            194
+          ]
+        }
+      },
+      "wave_mmac": {
+        "v_mmac_i32_16x16x32_i8": 192,
+        "v_mmac_f32_16x16x16_f16": 128
+      },
+      "pc": 328704
+    },
+    "_ZN4bwpv8block127ILi4ELi2ELi128ELi734306255ELi0ELi675430482ELi1185854464ELi0ELi18923681ELb0ELb0EEEvNS_4ArgsE": {
+      "vgpr_count": 248,
+      "sgpr_count": 100,
+      "vgpr_spill_count": 0,
+      "sgpr_spill_count": 0,
+      "wavefront_size": 64,
+      "private_segment_fixed_size": 0,
+      "max_flat_workgroup_size": 256,
+      "edge_loops": [
+        {
+          "instructions": 1074,
+          "histogram": {
+            "ds_bpermute_b32": 4,
+            "ds_read2st64_b64": 15,
+            "ds_read_b64": 2,
+            "ds_write_b128": 4,
+            "global_load_dwordx4": 44,
+            "s_add_i32": 2,
+            "s_add_u32": 2,
+            "s_addc_u32": 2,
+            "s_addk_i32": 1,
+            "s_ashr_i32": 3,
+            "s_barrier": 2,
+            "s_cbranch_scc0": 1,
+            "s_cmp_ge_i32": 1,
+            "s_cmpk_lt_u32": 2,
+            "s_cselect_b32": 2,
+            "s_lshl_b32": 2,
+            "s_lshl_b64": 3,
+            "s_mov_b32": 8,
+            "s_nop": 46,
+            "s_waitcnt": 69,
+            "v_add_co_u32_e32": 12,
+            "v_add_f32_e32": 8,
+            "v_add_u32_e32": 17,
+            "v_addc_co_u32_e32": 12,
+            "v_and_b32_e32": 2,
+            "v_cmp_gt_i32_e64": 14,
+            "v_cmp_le_i32_e32": 3,
+            "v_cmp_le_i32_e64": 29,
+            "v_cmp_lt_i32_e32": 4,
+            "v_cmp_lt_i32_e64": 16,
+            "v_cndmask_b32_e32": 7,
+            "v_cndmask_b32_e64": 59,
+            "v_cvt_f16_f32_e32": 32,
+            "v_exp_f32_e32": 64,
+            "v_fma_mixhi_f16": 16,
+            "v_fma_mixlo_f16": 16,
+            "v_lshlrev_b32_e32": 2,
+            "v_max3_f32": 34,
+            "v_max_f32_e32": 6,
+            "v_mmac_f32_16x16x16_f16": 128,
+            "v_mmac_i32_16x16x32_i8": 64,
+            "v_mov_b32_e32": 103,
+            "v_mov_b64_e32": 8,
+            "v_mul_f32_e32": 4,
+            "v_pack_b32_f16": 16,
+            "v_pk_add_f32": 67,
+            "v_pk_fma_f32": 64,
+            "v_pk_mul_f32": 48,
+            "v_rcp_f32_e32": 2,
+            "v_xor_b32_e32": 2
+          },
+          "mmac_at": [
+            63,
+            580,
+            796,
+            1062
+          ],
+          "barriers": [
+            17,
+            48
+          ],
+          "shuffle": [
+            632,
+            640,
+            687,
+            695
+          ],
+          "loop_vgpr": {
+            "carried": 101,
+            "peak": 203,
+            "peak_at": 881,
+            "barrier_live": [
+              105,
+              104
+            ]
+          }
+        }
+      ],
+      "inner": {
+        "instructions": 628,
+        "histogram": {
+          "ds_bpermute_b32": 3,
+          "ds_read2st64_b64": 14,
+          "ds_read_b128": 16,
+          "ds_read_b64": 4,
+          "ds_write_b128": 8,
+          "global_load_dwordx4": 16,
+          "s_add_u32": 2,
+          "s_addc_u32": 2,
+          "s_addk_i32": 2,
+          "s_barrier": 4,
+          "s_bitcmp0_b32": 1,
+          "s_cbranch_scc0": 1,
+          "s_cmp_ge_i32": 1,
+          "s_cselect_b64": 1,
+          "s_lshl_b64": 1,
+          "s_mov_b32": 7,
+          "s_nop": 16,
+          "s_waitcnt": 38,
+          "v_add_co_u32_e32": 1,
+          "v_add_u32_e32": 2,
+          "v_addc_co_u32_e32": 1,
+          "v_and_b32_e32": 3,
+          "v_cndmask_b32_e64": 2,
+          "v_cvt_u32_f32_e32": 64,
+          "v_lshl_or_b32": 1,
+          "v_max3_u32": 32,
+          "v_max_u32_e32": 2,
+          "v_mmac_i32_16x16x32_i8": 128,
+          "v_mov_b32_e32": 13,
+          "v_mov_b64_e32": 5,
+          "v_mul_f32_e32": 2,
+          "v_or_b32_e32": 1,
+          "v_perm_b32": 49,
+          "v_pk_add_f32": 67,
+          "v_pk_fma_f32": 97,
+          "v_pk_max_u16": 4,
+          "v_pk_mul_f32": 17
+        },
+        "mmac_at": [
+          27,
+          306,
+          486,
+          613
+        ],
+        "barriers": [
+          6,
+          294,
+          369,
+          592
+        ],
+        "shuffle": [
+          358,
+          361,
+          362
+        ],
+        "loop_vgpr": {
+          "carried": 138,
+          "peak": 236,
+          "peak_at": 260,
+          "barrier_live": [
+            138,
+            232,
+            199,
+            194
+          ]
+        }
+      },
+      "wave_mmac": {
+        "v_mmac_i32_16x16x32_i8": 192,
+        "v_mmac_f32_16x16x16_f16": 128
+      },
+      "pc": 356352
+    }
+  }
+}

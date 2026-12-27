@@ -136,6 +136,21 @@ def check(directory):
                 assert same["changed"] == [0]*len(layers) and same["l2"] == [0.]*len(layers)
                 samples = stats["samples_us"][name]
                 assert len(samples) >= 15 and min(samples)>0 and statistics.median(samples) == stats["median_us"][name]
+    if "mvproof" in records:
+        q = records["mvproof"]
+        design = json.loads((directory.parent / m["notes"]["mv"] / "mv.json").read_bytes())
+        checked = directory.parent / m["notes"]["attention"]
+        assert q["verified"] and q["shadow"] and q["replays"] == 127 and q["steps"] == 6096
+        assert bus == q["bus"] == design["bus"] and q["library"] == design["library"]
+        assert q["route"] == json.loads((checked/"routing.json").read_bytes())["binary"]
+        assert q["attention"] == json.loads((checked/"both.json").read_bytes())["binary"]
+        assert q["modes"].keys() == q["tests"].keys() == q["captured"].keys()
+        for tag, result in q["tests"].items():
+            op = design["tests"]["o_full" if tag=="o" else tag]
+            assert str(q["modes"][tag]) in op["check"] and q["captured"][tag] == 48
+            assert result["elements"] == {"o":2048,"gate":8*1536}[tag] * q["steps"]
+            assert result["changed"] == result["bad_rows"] == 0
+            assert result["max_l2"] == result["l2"] == 0.
     if "design" in records and "protection" in records["design"]:
         q = records["design"]
         assert q["complete"] and q["diagnostic"] and q["protection"] == "fixed to 1153"
