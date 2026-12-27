@@ -10,6 +10,7 @@ from hashlib import sha256
 from pathlib import Path
 import json
 import random
+import subprocess
 from statistics import mean
 import numpy as np
 from analysis import assemble, bounds, load
@@ -40,12 +41,27 @@ DECODE = {
 }
 
 
-def check_compiled(rows):
+def verify_tracked(sources):
+    # Compare the pre-overlay source set with Git objects, not mutable checkout bytes.
+    compare = {}
+    root = Path(__file__).resolve().parents[2]
+    for rel, expected in sources.items():
+        assert rel.endswith(".py") and not rel.startswith("/") and ".." not in rel
+        content = subprocess.check_output(["git", "show", LOCK + ":" + rel], cwd=root)
+        assert sha256(content).hexdigest() == expected, rel
+        compare[rel] = expected
+    return compare
+
+
+def check_compiled(rows, candidate=CAND, git=False):
     names = defaultdict(set)
     source = set()
     records = 0
+    tracked = {}
+    drivers = set()
+    assert candidate in (CAND, "safe")
     for r in rows:
-        arm = r["arms"][CAND]
+        arm = r["arms"][candidate]
         assert r["manifest"]["head"] == LOCK
         m = arm["mlp"]
         assert all(m[k] for k in ("window", "split_router", "decode_packet"))
@@ -54,14 +70,26 @@ def check_compiled(rows):
             "dual_square",
             "boundary",
             "exact",
-            "e2g32",
+            "e2g32" if candidate == CAND else "none",
         ]
+        assert (
+            m["source_id"]
+            == sha256(json.dumps(m["sources"], sort_keys=True).encode()).hexdigest()
+        )
+        assert m["input_digest"] == r["manifest"]["input_sha256"]
+        for path, digest in m["worktree"].items():
+            assert tracked.setdefault(path, digest) == digest
+        drivers.add(m["driver"])
         source.add(m["source_id"])
         assert set(arm["dispatch"]) == {"0", "1"}
         for rank, v in arm["dispatch"].items():
             assert v["rank"] == int(rank) and v["loaded"] == m["sources"]
             for phase, keys, count in (
-                ("first_warmup", PREFILL, 192),
+                (
+                    "first_warmup",
+                    PREFILL if candidate == CAND else PREFILL - {"_shrink", "_combine"},
+                    192,
+                ),
                 ("graph_capture", DECODE, 48),
             ):
                 active = Counter()
@@ -75,6 +103,8 @@ def check_compiled(rows):
     assert len(source) == 1, source
     return dict(
         rank_manifests=records,
+        drivers=sorted(drivers),
+        tracked=verify_tracked(tracked) if git else len(tracked),
         source=next(iter(source)),
         binary_hashes={n: sorted(s) for n, s in sorted(names.items())},
     )
@@ -247,7 +277,7 @@ def check_set(rows, held):
     return out, set(raw(rows, CAND))
 
 
-def audit(d, hold, retr):
+def audit(d, hold, retr, git=False, safe=False):
     main = load(d / "rep384.json")
     primary, ids = check_set(main, False)
     out = dict(
@@ -255,6 +285,11 @@ def audit(d, hold, retr):
         repeated=repeat(main, [load(d / "baseline384.json"), load(d / "ep384.json")]),
     )
     all_rows = list(main)
+    supplemental = []
+    if safe:
+        first = load(d / "saferep384.json")
+        assemble([main, first], False)
+        supplemental.extend(first)
     for key, fn, use in [("held", "hold64", hold), ("retrieval", "retr288", retr)]:
         if use:
             rows = load(d / (fn + ".json"))
@@ -262,8 +297,19 @@ def audit(d, hold, retr):
             assert ids.isdisjoint(extra)
             ids.update(extra)
             all_rows.extend(rows)
+            if safe:
+                extra_rows = load(d / ("safe" + fn + ".json"))
+                assemble([rows, extra_rows], True)
+                supplemental.extend(extra_rows)
     out["unique_inputs"] = len(ids)
-    out["compiled"] = check_compiled(all_rows)
+    out["compiled"] = check_compiled(all_rows, git=git)
+    if safe:
+        out["no_compression"] = check_compiled(supplemental, "safe", git=git)
+        out["no_compression"]["same_arithmetic"] = {}
+        one = out["compiled"]["binary_hashes"]
+        alt = out["no_compression"]["binary_hashes"]
+        for k, v in alt.items():
+            out["no_compression"]["same_arithmetic"][k] = one[k] == v
     return out
 
 
@@ -272,10 +318,20 @@ if __name__ == "__main__":
     cli.add_argument("--dir", type=Path, default=Path(__file__).parent / "evidence")
     cli.add_argument("--held", action="store_true")
     cli.add_argument("--retrieval", action="store_true")
+    cli.add_argument(
+        "--git",
+        action="store_true",
+        help="compare each recorded worktree source with the locked git object",
+    )
+    cli.add_argument(
+        "--safe",
+        action="store_true",
+        help="verify the additional conventional Prefill exchange",
+    )
     args = cli.parse_args()
     if not __debug__:
         raise ValueError("enable assertions")
-    out = audit(args.dir, args.held, args.retrieval)
+    out = audit(args.dir, args.held, args.retrieval, args.git, args.safe)
     print(
         "n",
         out["unique_inputs"],

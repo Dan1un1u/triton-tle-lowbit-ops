@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>天垓 150 · MoE 实验对照</title>
+<style>
+*{box-sizing:border-box} :root{--fg:#162f32;--fade:#53686d;--line:#d4dfdd;--active:#08685d;--bg:#f4f7f6;--white:#fff;--accent:#a2422b;--blue:#214866}
+body{color:var(--fg);background:var(--bg);margin:0;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1180px;margin:auto;padding:0 34px 42px}header{border-top:6px solid var(--active);padding:31px 0 22px}h1,h2,h3,p{margin:0}
+h1{font-size:clamp(24px,3.5vw,39px);letter-spacing:-.025em;line-height:1.42;margin-bottom:6px}h2{font-size:21px;line-height:1.55}h3{font-size:16px;margin:18px 0 4px}p,small{color:var(--fade)}p{margin-top:7px}small{font-size:13px}
+strong{font-weight:680}.overline{font-weight:680;letter-spacing:.11em;color:var(--active);font-size:12px;margin-bottom:7px}.row{display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap}
+section{background:white;padding:23px 25px;margin-top:16px;border:1px solid var(--line);border-radius:12px;break-inside:avoid;min-width:0}
+button{background:transparent;padding:7px 13px;font:inherit;font-size:14px;color:var(--fg);border-radius:8px;border:0;cursor:pointer}
+button:focus-visible{outline:3px solid #d39321;outline-offset:3px}button[aria-pressed=true]{background:var(--active);color:white;font-weight:620}
+fieldset{margin:0;border:1px solid var(--line);border-radius:10px;padding:3px;display:flex;flex-wrap:wrap;gap:1px;background:white}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:15px}.metric{border-radius:11px;padding:15px 20px;background:#173e40;color:white;display:flex;flex-direction:column}.metric label{color:#cde9e4;font-size:14px}.metric b{font-size:33px;letter-spacing:-.02em}.metric small{color:#dbf0ef}.metric:nth-child(n+2){background:#e2efeb;color:var(--fg)}.metric:nth-child(n+2) label,.metric:nth-child(n+2) small{color:#36595a}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px;margin:13px 0 6px;white-space:nowrap}td,th{padding:9px 11px;text-align:right;border-bottom:1px solid #e2eae8}th{font-size:13px;background:var(--bg);color:#425c5d;font-weight:550}td:first-child,th:first-child{text-align:left}
+tr.hot{background:#e7f4ef;color:#075846;font-weight:620}.down{color:var(--accent)}.win{color:var(--active)}.muted{color:var(--fade)}.faint{color:#708383}
+.bar{display:grid;grid-template-columns:135px 1fr 90px;gap:10px;align-items:center;margin:8px 0;font-size:14px}.bar b{text-align:right}.track{height:28px;display:flex;background:#f3f6f5;border-radius:4px;overflow:hidden}.track span{display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff;font-weight:600;white-space:nowrap}
+.legend{display:flex;gap:9px 20px;flex-wrap:wrap;color:var(--fade);font-size:13px;margin:14px 0}.legend span:before{display:inline-block;content:"";border-radius:2px;background:var(--c);width:10px;height:10px;margin-right:6px}
+.note{padding:10px 14px;background:#f2f6f4;border-left:3px solid var(--active);margin:13px 0 0;color:#325954;font-size:14px}
+.budget{margin-top:22px;padding:18px;background:#edf4f2;border-radius:8px}.budget h3{margin:0}.budget label{display:flex;align-items:center;gap:12px;font-size:14px}.budget select{font:inherit;color:inherit;background:white;border:1px solid #98b2ac;padding:7px;max-width:100%}.budget input{accent-color:#0c6b60;min-width:130px;width:min(290px,46vw)}#estimate{font-weight:630;font-size:16px;color:#184c46} .badge{font-size:13px;color:var(--active);border-bottom:2px solid var(--active)}.line{margin-top:20px}footer{padding:15px 2px;overflow-wrap:anywhere}
+@media(max-width:750px){main{padding:0 13px 26px}section{padding:15px}.kpi{grid-template-columns:1fr;gap:6px}.metric{padding:10px 14px}.metric b{font-size:27px}.bar{grid-template-columns:92px 1fr;gap:5px}.bar b{grid-column:2;text-align:left;font-size:12px}.track span{font-size:10px}.bar>span{font-size:12px}button{padding:6px 9px;font-size:13px}}
+@media print{body{background:white}main{padding:0}*{print-color-adjust:exact}button[aria-pressed=false]{display:none}.scroll{overflow:visible}td,th{font-size:11px;padding:4px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="overline">FLAGOS　/　天垓 150　/　MLP 研究</div>
+<h1>MoE 低比特数据流与整模验证</h1>
+<p>Qwen3-30B-A3B-Instruct-2507　·　单板双 die　·　TP 2　·　并发 1　·　32K 输入　·　8K 分块　·　128 输出</p>
+</header>
+<div class="row">
+<fieldset id="dataset" aria-label="样本集"><button data-k="rep">384 题复测</button><button data-k="hold">64 题独立留出</button><button data-k="retr">288 题检索压力集</button></fieldset>
+<small>自然生成，两个 rank 各重放 127 次 Decode 图</small>
+</div>
+<div class="kpi" id="cards" aria-live="polite"></div>
+<section>
+<div class="row"><h2>整请求时间</h2><span class="badge" id="metric"></span></div>
+<p id="desc"></p>
+<div id="bars"></div><div class="scroll" id="perf"></div>
+<p class="note" id="spread"></p>
+</section>
+<section>
+<div class="row"><h2>下游质量</h2><small>各题配对，当前候选相对原生 W8A8 的变化以百分点表示</small></div>
+<div class="scroll" id="quality"></div><div class="scroll" id="formats"></div>
+<p id="qnote"></p>
+</section>
+<section>
+<div class="row"><h2>MoE 内部时延</h2><div class="row">
+<fieldset id="phase" aria-label="推理阶段"><button data-k="prefill">Prefill</button><button data-k="decode">Decode</button></fieldset>
+<fieldset id="rank" aria-label="TP 分片"><button data-k="0">Rank 0</button><button data-k="1">Rank 1</button></fieldset>
+</div></div>
+<p id="profileNote"></p><div id="segments"></div><div class="scroll" id="profileTable"></div>
+<div class="budget">
+<div class="row"><h3>还要省下多少时间才能达到 1.75×</h3>
+<select id="scope" aria-label="技术优化范围"><option value="g">Prefill · Gate/Up 至定标</option><option value="d">Prefill · Down</option><option value="m" selected>Prefill · 归并至 TP 输出</option><option value="a">Prefill · 完整 MoE</option></select>
+</div>
+<label>区间耗时降幅 <input id="saved" type="range" min="0" max="100" value="25"><b id="rate">25%</b></label>
+<p id="estimate" aria-live="polite"></p>
+<small>固定使用 384 题复测均值，以及所选 rank 的 Prefill 插桩区间。假设其余时间不变，展示理想上限，未计入新增开销和并行重叠。</small>
+</div>
+<p class="note">上方评测样本切换时，这里保持同一组插桩诊断。各色块标注其占本行 MoE 时延的比例，小块见表。两个 rank 并发执行，时延不相加。</p>
+</section>
+<section>
+<h2>单算子和局部计算链</h2>
+<p>八组真实输入，来自两端各四层。先取每组图回放中位数，再求八组均值。单位为 ms。不同边界不可相加。</p>
+<div class="scroll" id="op"></div>
+<p>厂商分母为 ixFormer FP16。融合 Gate/Up 没有可独立计时的同边界输出。独立 SwiGLU 计入动态量化，整模在投影尾部执行激活。</p>
+</section>
+<footer><p>完整请求包含调度等剩余时间。图模式为 FULL_DECODE_ONLY，关闭前缀复用。原 384 题在两轮中保持相同，仅记一次。速度用同板 BF16 均值除以候选均值，区间采用 20,000 次按板和任务分层的题目配对自举。</p>
+<p>锁定版本　8992e53　·　起始版本　5faa5c0　·　原 Attention、PV 与物理 KV 保持不变</p></footer>
+</main>
+<script type="application/json" id="study">__STUDY_JSON__</script>
+<script>
+"use strict";
+const by=id=>document.getElementById(id),d=JSON.parse(by('study').textContent);
+const state={dataset:"rep",rank:"0",phase:"prefill"};
+const labels={bf16:"BF16",native:"原生 W8A8",block:"封存版本",safe:"无 Prefill 压缩",ep2:"联合候选"};
+const f=(n,k=3)=>Number(n).toFixed(k),pc=(n,k=1)=>f(n*100,k)+"%",delta=(n,k=1)=>(n>0?"+":"")+f(n,k);
+const range=(ci,k=3,scale=1)=>"["+ci.map(n=>f(n*scale,k)).join(", ")+"]";
+const tm=(a,stage)=>a.speed[stage+"_s"].mean;
+function table(id,head,rows,hot=-1){
+ by(id).innerHTML="<table><thead><tr>"+head.map(h=>"<th>"+h+"</th>").join("")+"</tr></thead><tbody>"+rows.map((row,i)=>"<tr"+(hot==i?' class="hot"':'')+">"+row.map(x=>"<td>"+x+"</td>").join("")+"</tr>").join("")+"</tbody></table>";
+}
+function bars(id,names,rows,tot,series,cs,suffix,percent){
+ let max=Math.max(...tot);
+ by(id).innerHTML='<div class="legend">'+series.map((s,i)=>'<span style="--c:'+cs[i]+'">'+s+'</span>').join("")+'</div>'+
+ rows.map((row,i)=>'<div class="bar"><span>'+names[i]+'</span><div class="track">'+row.map((v,j)=>{
+ let w=v/max*100,l=percent?pc(v/tot[i],1):f(v,3);
+ return '<span title="'+series[j]+'　'+f(v,4)+suffix+'　'+pc(v/tot[i],1)+'" style="width:'+w+'%;background:'+cs[j]+'">'+(w>10?l:"")+'</span>'
+ }).join("")+'</div><b>'+f(tot[i],percent&&tot[i]>100?1:3)+suffix+'</b></div>').join("")
+}
+function benefit(n){return '<span class="'+(n<0?"down":"win")+'">'+delta(n)+'</span>'}
+function report(){
+ const key=state.dataset,r=d.cohorts[key],aa=r.arms,seq=Object.keys(labels).filter(k=>k in aa),p=r.paired.ep2_vs_bf16.speed.wall_s,
+ inc=r.paired.ep2_vs_block.speed.wall_s,pq=r.paired.ep2_vs_native.quality;
+ const cards=[["相对 BF16 的整请求加速",f(p.ratio)+"×","配对 95% 区间 "+range(p.ci)],["相对封存版每请求节省",f(inc.saved_ms,1)+" ms",range(inc.saved_ci_ms,1)+" ms"],["相对原生 W8A8 全题命中变化",delta(pq.all.correct.delta*100,2)+" 个百分点",range(pq.all.correct.ci,2,100)+" 个百分点"]];
+ by("cards").innerHTML=cards.map(x=>'<div class="metric"><label>'+x[0]+'</label><b>'+x[1]+'</b><small>'+x[2]+'</small></div>').join("");
+ by("metric").textContent=r.n+" 条 / 配置";
+ by("desc").textContent=({rep:"原 384 题。每个分片固定一块板，四个配置按预设顺序交替启动。",hold:"32 条 SQuAD 和 32 条新检索题。两个分片采用相反顺序。",retr:"三种检索格式各 96 题。只评估检索稳健性。"})[key]+" 联合候选采用 E2M7/32 通信与 Decode 短消息。";
+ let row=seq.map(k=>[tm(aa[k],"prefill"),tm(aa[k],"decode"),tm(aa[k],"wall")-tm(aa[k],"prefill")-tm(aa[k],"decode")]);
+ bars("bars",seq.map(k=>labels[k]),row,seq.map(k=>tm(aa[k],"wall")),["Prefill","Decode","其余"],["#12665d","#2e5083","#c5ccd0"]," s",false);
+ table("perf",["配置","Prefill 秒","Decode 秒","整请求秒","整请求 P95","Prefill 加速","Decode 加速","整请求加速"],seq.map(k=>[labels[k],...["prefill","decode","wall"].map(m=>f(tm(aa[k],m))),f(aa[k].speed.wall_s.p95),...["prefill","decode","wall"].map(m=>f(tm(aa.bf16,m)/tm(aa[k],m))+"×")]),seq.length-1);
+ by("spread").textContent=(key==="rep"?"以六个板卡与分片组合为单位重抽样时，整请求加速的 95% 区间为 "+range(d.clock.ci)+"。":"独立留出与主评测单独统计。")+(aa.safe?" 无 Prefill 压缩的补充臂稍后单独启动，沿用各分片的相同板与相同输入。":"");
+ let qrows=[];
+ for(let [k,l] of [["all","全部"],["hotpot","HotpotQA"],["squad","SQuAD"],["lookup","检索"]]){
+ if(!pq[k])continue;
+ for(let [metric,title] of [["correct","命中"],["fields","字段"],["token_f1","F1"]]){
+ let v=pq[k][metric];if(!v)continue;
+ qrows.push([l+" · "+title,...seq.map(a=>{let q=aa[a].quality[k];return metric=="correct"?q.hits+"/"+q.n:pc(q[metric],2)}),benefit(v.delta*100),range(v.ci,2,100)])
+ }}
+ table("quality",["任务",...seq.map(k=>labels[k]),"变化","95% 配对区间"],qrows,0);
+ by("formats").innerHTML="";
+ if(key==="retr")table("formats",["检索格式","原生字段","候选字段","变化","95% 配对区间"],Object.entries(d.retrieval).map(([k,x])=>[({english:"英文",chinese:"中文",xml:"XML"})[k],pc(x.arms.native.fields),pc(x.arms.ep2.fields),benefit(x.paired_native.fields.delta*100),range(x.paired_native.fields.ci,2,100)]));
+ by("qnote").textContent="联合候选比原生多答对 "+pq.all.won+" 题，同时少答对 "+pq.all.lost+" 题。区间包含零时，只能说明这批测试未分辨出变化。是否等效还取决于预设的可接受降幅。";
+}
+function breakdown(){
+ let x=d.profile[state.phase][state.rank],a=x.runs[0],b=x.runs[1],pf=state.phase==="prefill",n=pf?2:4,colors=["#245474","#774e91","#176f6b","#994431","#465770","#72571e","#325e3a","#536966"];
+ by("profileNote").textContent=pf?"单条 32K 请求，四个分块共 192 次，单位为 ms。":"每次重放的 48 层合计，采集 127 步中的 8 步，单位为 ms。事件标记会增加图节点。";
+ bars("segments",["封存版本","联合候选"],[a.values,b.values],[a.span,b.span],x.labels,colors," ms",true);
+ let v=x.labels.map((k,i)=>[k,f(a.values[i],n),pc(a.values[i]/a.span),f(b.values[i],n),pc(b.values[i]/b.span),f(a.values[i]-b.values[i],n)]);
+ v.push(["合计",f(a.span,n),"100%",f(b.span,n),"100%",f(a.span-b.span,n)]);
+ table("profileTable",["MoE 步骤","封存 ms","占比","候选 ms","占比","节省 ms"],v,v.length-1);
+}
+function budget(){
+ const ms=d.profile.prefill[state.rank].runs[1],v=ms.values,b={m:v[5]+v[6],d:v[4],g:v[3],a:ms.span}[by("scope").value];
+ const arms=d.cohorts.rep.arms,ref=1000*tm(arms.bf16,"wall"),now=1000*tm(arms.ep2,"wall");
+ const rate=Number(by("saved").value),gain=b*rate/100,left=now-ref/1.75-gain;
+ by("rate").textContent=rate+"%";
+ by("estimate").textContent="区间 "+f(b,1)+" ms　·　理想节省 "+f(gain,1)+" ms　·　推算 "+f(ref/(now-gain))+"×　·　"+(left>0?"还差 ":"超过目标 ")+f(Math.abs(left),1)+" ms";
+}
+for(let k of ["scope","saved"])by(k).addEventListener("input",budget);
+function draw(){
+ for(let id of ["dataset","phase","rank"])for(let b of by(id).querySelectorAll("button"))b.setAttribute("aria-pressed",String(state[id]===b.dataset.k));
+ report();breakdown();budget()
+}
+for(let id of ["dataset","phase","rank"])by(id).addEventListener("click",e=>{if(e.target.dataset.k){state[id]=e.target.dataset.k;draw()}});
+table("op",["计时边界","厂商 FP16","封存","候选","相对厂商","相对封存"],d.operators.map(([l,v,fz,a])=>[l,v?f(v):"—",f(fz),a?f(a):"已融合",v&&a?f(v/a)+"×":"—",a?f(fz/a)+"×":"—"]));
+draw();
+</script>
+</body>
+</html>

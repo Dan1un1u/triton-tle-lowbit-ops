@@ -16,7 +16,10 @@ def main():
     p.add_argument("--shard", type=int, choices=range(6), default=0)
     p.add_argument("--assets", type=Path)
     p.add_argument("--arms", default="native,bf16,block")
+    p.add_argument("--locate", action="store_true", help="diagnostic only, native W8A8")
     args = p.parse_args()
+    if args.locate:
+        assert args.arms == "native"
     args.only = "model"
     root, runtime, devices, env = site(args)
     board = int(devices.split(",")[0]) // 2
@@ -32,6 +35,10 @@ def main():
         opts = env.copy()
         args.samples = 64
         tree, meta = hf.build(job, name, opts, args)
+        if args.locate:
+            from instrument_control import instrument
+
+            result["instrumented"] = instrument(tree)
         path = tree / "qwen3_int8/stage_inputs.json"
         rows = json.loads(path.read_bytes())
         group = [
@@ -42,6 +49,8 @@ def main():
         assert len(group) == 6
         # Two immediate identical requests; the third occurrence is separated by others.
         loop = [r for r in group for _ in range(2)] + group
+        if args.locate:
+            loop = loop[:8]
         args.samples = len(loop)
         path.write_text(json.dumps(loop))
         subprocess.run(
@@ -56,6 +65,26 @@ def main():
         )
         assert hf.choose(board) == devices
         recs = hf.model(tree, opts, args, job, name, meta, [])
+        if args.locate:
+            rdir = work.parent / job.name
+            info = {
+                str(rank): json.loads((rdir / f"stability-r{rank}.json").read_bytes())
+                for rank in (0, 1)
+            }
+            changes = json.loads((rdir / "token-changes.json").read_bytes())
+            assert len(changes) == 4 and len(info["0"]) == len(info["1"]) == 4
+            for j, (u, v) in enumerate(zip(recs[::2], recs[1::2])):
+                assert u["input_hash"] == v["input_hash"] and (
+                    (changes[j] is None) == (u["output_hash"] == v["output_hash"])
+                )
+            result.update(
+                first_token_change=changes,
+                marks=info,
+                input_digests=[u["input_hash"] for u in recs[::2]],
+                replay_count=127 * len(recs),
+            )
+            save(work / "location.json", result)
+            return
         h = [r["input_hash"] for r in recs]
         if seen is None:
             seen = h
