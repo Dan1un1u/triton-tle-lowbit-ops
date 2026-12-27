@@ -24,7 +24,13 @@ from audit_bundle import cross, read, sha
 
 HERE = Path(__file__).resolve().parent
 E = HERE / "evidence"
-TABLES = {"b65": "TABLES-928.md", "b74g": "TABLES.md", "b79h": "TABLES-1091.md", "b80h": "TABLES-1099.md"}
+TABLES = {
+    "b65": "TABLES-928.md",
+    "b74g": "TABLES.md",
+    "b79h": "TABLES-1091.md",
+    "b80h": "TABLES-1099.md",
+    "b82h": "TABLES-1119.md",
+}
 SCRIPTS = {
     "sensitive": "3b7d7760db2c90e4f3d63c7fd54168d84677c00d",
     "dual": "ac8b82d85b7b4dd68dd6f30770bea8773c04060f",
@@ -139,6 +145,8 @@ def tables(tag):
                     same_card.compare(get(name + "-pairs"), get("natural-" + control + suffix + "-pairs")),
                     get(name + "-vs-" + control),
                 )
+        assert full >= 1.2 and min(speeds) >= 1.5
+    if tag == "b82h":
         assert full >= 1.2 and min(speeds) >= 1.5
     return dict(
         variant=v,
