@@ -22,7 +22,6 @@ S186 采用 `next_run.py --arm panel --gate pack4_kn --policy carry --page seria
 
 ## 近期接续位置
 
-- [S201](next_evidence/s201suite/summary.json) 的原题同场 1119 为 3452.85 ms，合并 Decode 路由与专家后为 3143.73 ms，净省 309.12 ms。S186 与 S204 补 A/B/C 及相同位置浮点对照。S210 复核逆序。
-- [S221 真实轨迹](next_evidence/s221live/checked.json) 使用 `--arm panel --policy guarded --gate pack4_kn --page serial --rank-gate 87 --qkv-layout q32_vec2_rcp`。48 层 × 4 个位置同合同最坏头 0.165%，PV 项最坏头 0.825%，联合误差最坏头 0.906%。交叉实验的序列化修正由 S235 完整复跑。
-- [S230](next_evidence/s230fixed/solo.json) 另加 `--page flip8 --o-rows`。固定轨迹中位数为 2116.35 / 976.64 / 3097.35 ms。12 条开发轨迹补查第 0、1、22、23、33、42、43、45 层，另做同卡消融。S233 从提交 `652887c` 干净编译复查，准备[正式验证](QUALIFICATION.md)。独立组仍隔离。
-- [B232](next_evidence/b232/both.json) 固定 P 网格有时延收益但偏差过大。[B236](next_evidence/b236/control.json) 12 层抽样支持相邻两组联合峰值，不能仅由前一组预测。单独探索实际流水，不并入正式验证。
+- [复跑入口](NEXT_HANDOFF.md) 从提交 `652887c` 干净构建。[S241 尾块](next_evidence/s241/both.json) 完整边界 FP16 27.001 ms、1119 11.552 ms、1246 主核 10.978 ms。1246 只覆盖 140 个位置。整模实际策略含四类补充实现，不能用最快核代替全层。
+- [S233](next_evidence/s233fixed/solo.json) 的正式派发前一版，固定轨迹 Prefill、Decode、整请求为 2116.63、1006.85、3126.47 ms。[S230 多轨迹](EXPERIMENTS.md) 揭示第 43 层第 10 头的局部风险，S241 将 24K 和 32K 两个位置改为 1215。两组原 384 题测试与 [S241 异常检查](next_evidence/s251/manifest.json) 分开。独立 384 题仍隔离，正式结论遵从 [验证计划](QUALIFICATION.md)。
+- S204 以 146 个相同层块重测浮点 PV 对照。S210 反向检查 Decode 直接合并路由。[S235](next_evidence/s235/both.json) 同卡确认 QKV 输入布局与乘倒数优化。S230 补页调度与 O 输入交叉。S248 验证 Down 指针和掩码。D250 单独减少分支无整段收益，下一步检查解码归一化和归约。

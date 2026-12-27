@@ -143,6 +143,25 @@ def check(directory):
             assert "SQ_WAVES" in measurements and measurements["SQ_WAVES"]["minimum"] > 0
             for v in measurements.values():
                 assert 0 <= v["minimum"] <= v["median"] <= v["maximum"] < math.inf
+    if directory.name == "s251":
+        recipes = [1246, 1215, 1213, 1184, 1153]
+        assert m["notes"]["guarded"] == recipes
+        expected_flags = [0, 8192, 8192, 8192, 8192, 4, 8192, 0, 2048, 1024, 0, 0, 0]
+        tests = ("original uniform_underflow uniform_overflow missing_interior_page "
+                 "interior_peak one_wave_per_head no_readable_pages visible_step_in_history "
+                 "unseen_step_at_0 unseen_step_at_4096 moderate_step_at_0 moderate_step_at_4096 restored").split()
+        for v in recipes:
+            trace = records["guard" + str(v)]
+            assert trace["variant"] == v
+            for proof_name in (m["notes"]["proofs"], "s241"):
+                ref = json.loads((directory.parent / proof_name / "both.json").read_bytes())
+                assert all(trace[k] == ref[k] for k in ("binary", "stage"))
+            assert set(trace["tests"]) == {"torch.float16", "torch.bfloat16"}
+            for trials in trace["tests"].values():
+                assert [t["test"] for t in trials] == tests
+                assert [t["flags"] for t in trials] == expected_flags
+                assert all(t["elements"] == 8192 * 32 * 128 and 0 <= t["l2"] < .01 for t in trials)
+                assert trials[0]["l2"] == trials[-1]["l2"] == 0
     if directory.name in ("b132","b142"):
         variant = 1184 if directory.name=="b132" else 1209
         for label, n in (("front",8), ("back",6)):
