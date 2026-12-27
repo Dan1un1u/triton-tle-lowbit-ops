@@ -230,6 +230,20 @@ def extra_audits():
             '同一前向内部的比较固定了当前层的真实输入。不同前向即使使用相同提示，也不保证每层隐藏态完全相同。']
 
 
+def replication():
+    names={**ARM,"depth":"FP8 双缓冲 → 三缓冲"}
+    studies={"post44":"后测","adj44":"同进程交替","paired3":"重新编译","cross44":"复测",
+             "model51":"标定对照组","extra":"补充批复测"}
+    rows=[]
+    for key,v in load("replicate65").items():
+        code,_,study=key.partition("-")
+        r=v["scores"]["all"]
+        rows.append([names[code],studies.get(study,"改变深度")," → ".join(v["boards"]),
+                     f'{r["identical_tokens"]}/{r["n"]}',r["gain_em"],r["loss_em"],
+                     r["secondary_changed"]])
+    return table(["对照","实验","卡号","128 token 一致","EM 由错变对","由对变错","F1 或字段分变化题数"],rows,3)
+
+
 def report():
     if not __debug__:
         raise RuntimeError("requires Python assertions")
@@ -241,6 +255,8 @@ def report():
            "贪心生成至 128 个 token。只在评分时将输出截在首个结束符以前。"
            "预热行不进入任何统计。Prefill 从首次调度计到首 token，Decode 从首 token 计到末 token，"
            "整请求还包括其余引擎开销。",
+           "所有配置沿用 vLLM-MUSA 0.28.0、PyTorch 2.11.0.post2+musa5.2.0。"
+           "官方 BF16 使用镜像自带的 Triton 3.2.0，冻结与研究 W8A8 使用相同的 FlagTree 覆盖包，运行时报告 Triton 3.6.0。",
            "均值后为 95% 区间。用 [stage35.py](stage35.py) 在任务域内按相同提示配对重抽样 20,000 次。"
            "加速比为基准平均时延除以候选平均时延。节省时间取基准减候选，分差为候选减基准。"
            "表中精度区间按题抽样，不能把同一题的 8 个字段当作 8 条独立请求。"
@@ -302,6 +318,12 @@ def report():
             "单卡三路交叉，全都按第 11 节的任务种子和判定规则。用独立进程再次执行，未更改幅度上限和保护层。"
             "这批与第 11 节的新题共用样本，不能相加。[派发与评分](evidence/rep64.json)",
             *retrieval("rep64","fresh")]
+    parts+=["## 15. 相同配置跨次运行的输出一致性",
+            "前 12 行以第 1 节对应配置作参照。补充集以第 4 节为参照。仅最后一行改变缓冲级数，"
+            "比较第 2 节的双缓冲与三缓冲。表中各项逐题核对输入、全长输出摘要、EM 和第二个指标。"
+            "问答的第二个指标是 F1，检索是字段命中率。生成一致要求全部 128 个 token 一致，"
+            "评分只看首个结束符前的内容。跨卡仅比较输出，不对跨卡时延作差。"
+            "[重算脚本](replicate65.py) · [分项](evidence/replicate65.json)",replication()]
     return "\n\n".join(parts)+"\n"
 
 

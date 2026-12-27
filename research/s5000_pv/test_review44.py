@@ -80,9 +80,31 @@ class RejectFaultyEvidence(unittest.TestCase):
         with self.assertRaises(AssertionError):
             stage35.validate(self.change(-1, ("completed",), False), "stage")
 
+    def test_reject_swapped_labels(self):
+        with self.assertRaises(AssertionError):
+            stage35.analyze({"frozen": self.base, "candidate": self.frozen}, reps=10)
+        with self.assertRaises(AssertionError):
+            stage35.analyze({"bf16": self.frozen, "candidate": self.base}, reps=10)
+        with self.assertRaises(AssertionError):
+            stage35.analyze({"budget": self.base, "frozen": self.frozen}, reps=10)
+
+    def test_reject_wrong_op_identity_and_coverage(self):
+        src = DATA / "replica44-op.json"
+        for field in ("gpu", "case"):
+            v = json.loads(src.read_bytes())
+            if field == "gpu":
+                v["gpu"] = "6"
+            else:
+                v["measurements"][2] = v["measurements"][1]
+            self.path.write_text(json.dumps(v))
+            with self.subTest(field=field), self.assertRaises(AssertionError):
+                audit(self.path, [self.base,self.frozen], DATA / "replica44-ir.json")
+
     def test_reject_other_board_and_other_ir(self):
         with self.assertRaises(AssertionError):
             stage35.analyze({"frozen":self.frozen, "candidate":self.change(0,("gpu",),"88")},reps=10)
+        with self.assertRaises(AssertionError):
+            stage35.analyze({"frozen":self.frozen, "candidate":self.change(0,("triton",),"3.2.0")},reps=10)
         with self.assertRaises((AssertionError,KeyError)):
             audit(DATA / "replica44-op.json", [self.base,self.frozen], DATA / "ir44d.json")
 

@@ -41,7 +41,8 @@ def identities(h,rows,op):
     for k in ("proof","guard"):
         q=op[k]
         assert q["elements"]==33554432 and 0<=q["pytorch_l2"]<.01
-    assert len(op["measurements"])==4
+    assert [(z["layer"],z["context"]) for z in op["measurements"]]==[
+        (47,32768),(26,16384),(26,24576),(26,32768)], "wrong operator inputs"
     w=a["ingress"]
     assert w["cases"]>=48
     for z in op["measurements"]:
@@ -93,6 +94,7 @@ def audit(opfile,logs,ir=None,scan=False):
     verified=None
     for log in logs:
         h,r=read(log)
+        assert h["gpu"]==op["gpu"], "operator and model must run on the same board"
         assert len(r)==h["count"] and bool(h.get("layer_audit"))==scan
         identity=identities(h,r,op)
         if verified:

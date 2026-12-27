@@ -128,12 +128,26 @@ def analyze(files,section="stage",reps=20000,seed=261227):
     assert len(names)>=2
     for k,file in files.items():
         header,r=validate(file,section)
+        # User-facing names are also used as column titles. A swapped file
+        # must not invert a comparison, even when input IDs and GPU match.
+        role=k.lower()
+        modes={"bf16":"frozen","frozen":"frozen","candidate":"candidate",
+               "previous":"previous","budget":"candidate","r44":"previous",
+               "matched":"matched","double":"previous"}
+        if role in modes:
+            assert header["mode"]==modes[role], (role,header["mode"])
+            assert (role=="bf16")==(header["arm"]=="bf16"), role
+            if role in ("budget","candidate"):
+                assert all(("budget_limit" in x["worker"]["pv"])==(role=="budget") for x in r),role
         if rows:
             for a,b in zip(rows[0],r,strict=True):
                 assert a["domain"]==b["domain"] and a["input_hash"]==b["input_hash"]
                 # answer_sha hashes the decoded prediction in qa.py. Independent
                 # outputs may differ, prompts and their pinned scoring file may not.
             assert all(meta[0][key]==header[key] for key in ("gpu","torch","vllm"))
+            # BF16 runs the unmodified MUSA image. The frozen and research
+            # W8A8 arms share its FlagTree overlay.
+            assert all(m["triton"]==header["triton"] for m in meta if m["arm"]==header["arm"])
         meta.append(header)
         rows.append(r)
     groups={k:np.array([x["domain"]==k for x in rows[0]]) for k in

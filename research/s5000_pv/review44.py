@@ -25,6 +25,7 @@ from pmcomparison63 import collect as pm_comparison
 from rare64 import analyze as rare_changes
 from outcomes58 import analyze as prompt_error
 from summarize60 import summarize as precision_study
+from replicate65 import compare as compare_generations
 
 
 HERE=Path(__file__).resolve().parent
@@ -176,7 +177,8 @@ def validate_table(key,resample):
     assert not any(p.name.startswith("same44") for p in files.values())
     assert z["reps"]==20000 and z["seed"]==261227
     assert len({m["gpu"] for m in meta.values()})==1
-    assert len({m["vllm"] for m in meta.values()})==1
+    assert all(m["vllm"]=="0.28.0" and m["torch"]=="2.11.0.post2+musa5.2.0" for m in meta.values())
+    assert all(m["triton"]==("3.2.0" if m["arm"]=="bf16" else "3.6.0") for m in meta.values())
     if resample:
         same(analyze(files,z["section"],z["reps"],z["seed"]),z,key)
     else:
@@ -249,6 +251,8 @@ def verify(available=False,resample=False):
         same(as_json(precision_study(DATA)),load("moments60"),"causal scale fit")
     if ready("outcomes58"):
         same(as_json(prompt_error(DATA)),load("outcomes58"),"retrieval by prompt")
+    if ready("replicate65"):
+        same(compare_generations(DATA),load("replicate65"),"generation identity")
     if ready("times55"):
         paths=[DATA/k for k in ("times55.jsonl.gz","times55-frozen.jsonl.gz")]
         telemetry=attach(DATA/"times55-monitor",paths)
