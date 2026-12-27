@@ -1,0 +1,17 @@
+{
+  "source": "f9d09789ef263bf66b775bae9bc4337bc2b006fb",
+  "board": "0000:77:00.0",
+  "files": {
+    "v1119.json": "b0e414d0f9f6852500baf192f80df1acada0b44dad6c8591ce3c81d2ea5b8ddb",
+    "prior.json": "33c73f59e199b4832bb7dcbf1992f765bd94e2179c495d8bce8593faf2c27a03",
+    "candidate.json": "2b41be2a431f773dac71eca6e64a92aacdb287b28db33814eeeb4ac1907fa89d",
+    "summary.json": "896edc7bee901ba8b6e260636c76756b0f1cf1344d667912989359b6ea082a44"
+  },
+  "notes": {
+    "order": [
+      "v1119",
+      "prior",
+      "candidate"
+    ]
+  }
+}

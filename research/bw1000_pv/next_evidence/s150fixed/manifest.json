@@ -1,0 +1,21 @@
+{
+  "source": "63de63442169949f819c26697bd70ee55028b0b5",
+  "board": "0000:36:00.0",
+  "files": {
+    "both.json": "0136f27c5954dc8592ae72229f937f54f5ae5ded49047b813c3f7ade2ba3d6ab",
+    "linked.json": "18914b167c89a05fb3d21eb7fee9a4a38c98c167edcb237a2f2dd7b4de809339",
+    "routing.json": "1adaf8d66a207759e9eeab615569151dad2ddbc1d80d86d3b0279129903bcdad",
+    "moe.json": "5abaeb82dde224c6809ebbe680462d6e4233699d741685063e9e04befdd886fb",
+    "mvproof.json": "4e85320df9cc018b370d989643f78cc2186c4da6e02da4d3263e065f52c188d2",
+    "pageproof.json": "33e1f144e5513c3aba208ab12431aa05295ad95e628aceefaf450ee18e07bad1",
+    "spans.json": "ab2458b2b336f804f5f65ee7a2bcb8f5633b0a5f5dbcbb3f0fea3d5b9f591518",
+    "joint.json": "41ceccf430b55395f7198c3868de774ee86cce465788d67dc583f00704d42794",
+    "solo.json": "d42420acca5e6d0c6eca6fbb66264e32c92d9b4dcc58c21692c6414b42f652a9"
+  },
+  "notes": {
+    "attention": "s150",
+    "mv": "s150mv",
+    "pages": "s150pages",
+    "expert": "s150"
+  }
+}

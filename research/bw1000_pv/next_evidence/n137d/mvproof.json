@@ -1,0 +1,41 @@
+{
+  "bus": 9,
+  "library": "1be6327240dd05da8f86e0b5549e679549249909a6504c7c40693d3c968e25d1",
+  "modes": {
+    "gate": 5,
+    "o": 12
+  },
+  "shadow": true,
+  "captured": {
+    "o": 48,
+    "gate": 48
+  },
+  "steps": 6096,
+  "verified": true,
+  "tests": {
+    "o": {
+      "changed": 0,
+      "bad_rows": 0,
+      "elements": 12484608,
+      "max_l2": 0.0,
+      "l2": 0.0
+    },
+    "gate": {
+      "changed": 0,
+      "bad_rows": 0,
+      "elements": 74907648,
+      "max_l2": 0.0,
+      "l2": 0.0
+    }
+  },
+  "attention": "8312c97398bd2ebdddad6512c0c42e3bdc2215c563af785f7e234fde2fe2d700",
+  "variant": 1175,
+  "dataflow": "1175/256/square",
+  "replays": 127,
+  "route": {
+    "sha256": "76956f499fe1e135f09564261fc8905ded63ca0555958fbd540482b2e5b184b2",
+    "size": 8200,
+    "vgprs": 17,
+    "spills": 0
+  }
+}
