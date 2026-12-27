@@ -57,6 +57,10 @@ def run(args, path):
                     cuts=[]
                     usage=[]
                     projection=None
+                    if args.sharing:
+                        from shared_ranges import Sharing
+                        assert variant == 1246 and n == 32768 and not args.decompose
+                        projection=Sharing(z["output"])
                     if args.decompose:
                         from head_causes import Projection
                         projection=Projection(z["output"])
@@ -86,6 +90,7 @@ def run(args, path):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
+    p.add_argument("--sharing",action="store_true",help="Probe consecutive 128-key P ranges on real rows")
     p.add_argument("--decompose",action="store_true")
     p.add_argument("--direction",action="store_true",help="Keep per-head score, PV and cross terms under one norm")
     p.add_argument("--layers",type=int,nargs="+",required=True)
