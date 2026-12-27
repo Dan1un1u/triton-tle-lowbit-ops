@@ -4,6 +4,14 @@
 
 本轮固定 `prefix-live-local` 的图、算子、路由和分块，研究 PV 本身对整模的贡献。**内部判断线为同调度下整请求净省 1%。** 比较有两个起点。一是把整数窗口全部关闭，只在 PV 改回 FP16。二是现有 P127 表，判断继续改选区还能拿到多少增量。两者都保持 INT8 QK、原有物理 KV 和其余 W8A8 路径。此处全浮点 PV 与整模 BF16 是两个不同参照。
 
+## 固定接口时，精度和速度分别限在哪里
+
+![两批选区的累计节省、行补偿与逻辑读写](../figures/consumer_design.png)
+
+1. 一层在一次长段调用中有四个 KV 头。允许将四个窗口联合选择，测量整个两波程序，再向上对 96 个层块求和。原保护按七个标定请求的逐层误差 0.4%、逐头 0.6% 和最少行数筛选。用严格表和仅保留层误差 1% 的表做两轮对照。见[实测表的上界](CEILING.md)和[假设敏感性](LIMITS.md)。
+2. 在预设起点与长度的网格上实测每个可行宽度组合的代表位置。再用全部连续区间分析遗漏的宽度和起点。没有测到的时延只给[达到 1% 所需的额外增益](REACH.md)，不把推算时间写成实测。
+3. 把数值尺度拆成离线、上游生成的行倍率和每面板恢复倍率。[抽样与重新选区](SCALES.md)和[连续位置](DENSE.md)都只评估误差。最差层块、合并 L2 和保留原精度规则时的可行域是不同指标。各项差异的硬件前提见[三端实现比较](CROSS_DEVICE.md)。
+
 ## 共享发生在哪一层
 
 1. 同一层的 32 个查询头按 8 比 1 共享四个 KV 头。物理页只保留一份编码。长段先有浮点 V 暂存。每次载入一个面板，由当前任务决定在片上生成哪种矩阵操作数。`PV_LOCAL` 的双布局实验未启用。区间内用 DMAI 读时转换，区间外走浮点。不要把临时载入与常驻缓存混为一谈。
@@ -21,6 +29,12 @@
 - 整请求只比较同一进程的现行表、全关闭、共同历史一致、严格标定下已测位置取快四组。轮换每组次序。在发请求前完成表切换、请求结束后核对设备控制表。固定轨迹隔离采样变化，另取 96 题自然生成检查路由和任务变化。试验不设置改变生产默认值的开关。
 - 硬件现有的一次矩阵调用只使用一个恢复系数。行补偿实验先假设所有行在进入 P127 前已获得免费的正倍率，同样作用于未量化区。在末端分子与分母一起消去。另用真实查表数据试算把倍率前移到指数输入引起的额外误差。这是数值假设，不能当作已得到逐行转换硬件支持。
 - 只比较净收益。若实际整模增量明显落在 1% 以内，保留原方案和有价值的负结果。更改矩阵接口、重新排布查询或重写 Softmax 不属于本轮上界的适用范围。
+
+### 更新倍率的频率和恢复位置
+
+![每组行数、补偿位置与单倍率的条件时间界](../figures/consumer_factors.png)
+
+看[分组比较](GROUPS.md)、[联合选择补偿的条件上界](FREE_FACTORS.md)、[实机指数表的舍入](FOLD.md)和[跨芯片比较](CROSS_DEVICE.md)。固定当前窗口的误差和重新选择最大窗口后的误差应分开看。每个面板分别恢复需要矩阵输出提供足够的倍率，否则还得计算向量恢复和临时存储的时间。
 
 ## 先复跑整模和同调度对照
 
@@ -59,7 +73,7 @@ python3 -B "$C/check_streams.py" --base "$BASE" --off "$OFF" \
 
 ## 全层研究的输入与复跑
 
-所有命令从仓库根目录执行。按[阶段复跑](../prefix_study/README.md#只复跑阶段成绩)得到 `BASE`，它指向完成过九轮对照的 `prefix-live-local` 案例根目录，包含 `run`、`source`、`case.json` 和 `fixed.json`。下列 `OUT` 必须是新的个人实验目录。使用[原项目的同卡环境检查](../../../docs/p800-owner-quickstart.md)，新开目录，切勿覆盖其他成员的环境。
+所有命令从仓库根目录执行。按[阶段复跑](../prefix_study/README.md#只复跑阶段成绩)得到 `BASE`，它指向完成过九轮对照的 `prefix-live-local` 案例根目录，包含 `run`、`source`、`case.json`、`boundary.json` 和 `fixed.json`。下列 `PROBE` 必须是新的个人实验目录。使用[原项目的同卡环境检查](../../../docs/p800-owner-quickstart.md)，新开目录，切勿覆盖其他成员的环境。
 
 需要两组不随仓库发布的材料。`STATES` 是本轮 SF29 固定轨迹的层输入目录，包含 `tail-layer-96.pt` 至 `tail-layer-191.pt`。原始输入逐层摘要放在 [region_inputs.json](region_inputs.json)。`CALIBRATION` 下有十个目录，名称为 `base`、`memo`、`program`、`stream`、`repeat`、`tables`、`logbook`、`columns`、`bilingual`、`dialogue`。每个目录放同一条非计分输入的全部长段层状态。重采的新状态需单独生成并记录新证据，不要放宽归档摘要来冒充相同输入。
 
@@ -69,16 +83,45 @@ L=research/pv_p800
 C=$L/consumer_study
 P=$L/prefix_study
 export P800_TIMEOUT_SECONDS=16200
-python3 -B "$C/stage_trials.py" "$BASE" "$OUT"
-PV_STATES="$STATES" bash "$L/lab.sh" run "$OUT" time_bank.py --out pilot --ids 96 97 144 191 --smoke
-PV_STATES="$STATES" bash "$L/lab.sh" run "$OUT" time_bank.py --out strict --plans region_inputs.json --rounds 9
-PV_STATES="$CALIBRATION" bash "$L/lab.sh" cpu "$OUT" row_compensation.py --dense --out gains --workers 6 --threads 2
-bash "$L/lab.sh" cpu "$OUT" pack_costs.py --folder gains --output consumer_gain_cost.npz
-PV_STATES="$STATES" bash "$L/lab.sh" run "$OUT" time_bank.py --out loose --plans relax_inputs.json --rounds 5
-PV_STATES="$CALIBRATION" bash "$L/lab.sh" cpu "$OUT" fold_check.py --out fold
-PV_STATES="$CALIBRATION" bash "$L/lab.sh" cpu "$OUT" grouped_scales.py --out groups --export consumer_groups.npz
+PROBE="$COMPARE/probe"
+test ! -e "$PROBE"
+python3 -B "$C/stage_trials.py" "$BASE" "$PROBE"
+PV_STATES="$STATES" bash "$L/lab.sh" run "$PROBE" time_bank.py --out pilot --ids 96 97 144 191 --smoke
+PV_STATES="$STATES" bash "$L/lab.sh" run "$PROBE" time_bank.py --out strict --plans region_inputs.json --rounds 9
+PV_STATES="$CALIBRATION" bash "$L/lab.sh" cpu "$PROBE" row_compensation.py --dense --out gains --workers 6 --threads 2
+bash "$L/lab.sh" cpu "$PROBE" pack_costs.py --folder gains --output consumer_gain_cost.npz
+PV_STATES="$STATES" bash "$L/lab.sh" run "$PROBE" time_bank.py --out loose --plans relax_inputs.json --rounds 5
+PV_STATES="$CALIBRATION" bash "$L/lab.sh" cpu "$PROBE" fold_check.py --out fold
+PV_STATES="$CALIBRATION" bash "$L/lab.sh" cpu "$PROBE" grouped_scales.py --out groups --export consumer_groups.npz
+PV_STATES="$CALIBRATION" bash "$L/lab.sh" cpu "$PROBE" phase_check.py --out phase
+PV_STATES="$STATES" bash "$L/lab.sh" run "$PROBE" confirm_bank.py --plans plans.json --out confirmation.json
+PV_STATES="$STATES" bash "$L/lab.sh" run "$PROBE" consumer_waves.py --out waves
+python3 -B "$C/check_probe.py" --base "$BASE" --probe "$PROBE" --clocks --confirmation --waves --out "$COMPARE/check.json"
 ```
 
 逐行测试会消耗服务器 CPU 和内存带宽，与正式计时错开。区间代价文件只保存误差平方和、计数、能量与拟合统计，不包含原始 QKV、模型权重、测试题或答案文本。
 
 开始新一轮前，将脚本和归档读数保留在不同目录。数值部分的 Python 依赖为 NumPy。保持 Python 断言开启。选择区间和测量性能使用独立脚本。参考 [原标定说明](../EXTENSIONS.md) 与 [实机输入采集说明](../README.md)。
+
+
+### 复核未参与原标定的输入
+
+这一步可单独运行，使用 `HELD` 指向历史三类留出材料的根目录。该目录下必须有 `results/freshmix.json`，以及三个原始目录 `calibrate-columns`、`calibrate-bilingual`、`calibrate-dialogue`。完整层回放额外对照采集路径，不能用自行生成的短序列替代。与前面 CPU 抽检不同，这里用设备端所有行和完整修复。先试两份，再补齐剩余的 286 份。
+
+```bash
+PV_STATES="$HELD" bash "$L/lab.sh" run "$PROBE" held_replay.py --out held-pilot --domains bilingual --ids 151 183
+PV_STATES="$HELD" bash "$L/lab.sh" run "$PROBE" held_replay.py --out held --skip-pilot
+python3 -B "$C/check_probe.py" --base "$BASE" --probe "$PROBE" --held "$PROBE/held-pilot" "$PROBE/held" --out "$COMPARE/check-held.json"
+```
+
+`check_probe.py` 只读本次 `BASE` 的同卡证明和私有的运行结果。输入和选区沿用归档清单，允许换空闲物理卡。若没有实机输入，可用下面的离线检查重算数值结果、导出表和计时汇总。每个原始时间表内部先做差，不把两批不同进程的绝对时间直接相减。
+
+### 在普通 CPU 上复核公开结果
+
+在完整研究分支的根目录用 Python 3 和 NumPy 执行。归档复核不访问模型、硬件或远程路径，不写入新证据。默认按已测的组合复核。加 `--full` 重新枚举原有保护及放宽后的宽度和位置。
+
+```bash
+python3 -B research/pv_p800/consumer_study/verify.py --full
+```
+
+`verify.py` 检查归档设备、输入、组合、输出摘要和文档与数据的一致性。公开统计量支持从误差平方和及原始计时开始重算。重新生成指数和全量 Attention 输出仍需私有输入。请将新结果留在自己的试验目录，勿将 `--build` 或导入原始设备数据的选项指向归档文件。

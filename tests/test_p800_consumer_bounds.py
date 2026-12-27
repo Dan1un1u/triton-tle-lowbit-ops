@@ -246,6 +246,41 @@ class ConsumerSets(unittest.TestCase):
         np.testing.assert_allclose(intervals["model"],[.5]*2)
         np.testing.assert_allclose(intervals["fp"],[1/6]*2)
 
+    def test_free_gain_is_chosen_once_per_head_per_input(self):
+        from free_factors import minimum
+        # A different method wins on each of two calibration inputs.
+        # The optimistic decision is taken *after* whole-head normalization.
+        cost=np.ones((48,10,3,4,2))
+        cost[:,0,0,0,1]=.4
+        cost[:,1,1,0,1]=.3
+        cost[:,:,2,0,1]=0.
+        selected=minimum(cost,(0,1))
+        self.assertEqual(selected.shape,(48,10,1,4,2))
+        np.testing.assert_array_equal(selected[0,:3,0,0,1],[.4,.3,1.])
+        self.assertTrue((selected[:,:,:,1:]==1.).all())
+        with self.assertRaises(AssertionError):
+            minimum(cost,(1,1))
+        cost[0,1,0,0,1]=np.nan
+        with self.assertRaises(AssertionError):
+            minimum(cost,(0,1))
+
+    def test_no_false_gain_from_reading_a_different_arm(self):
+        for i in range(8):
+            a=timeline.sequence(i)
+            self.assertEqual(set(a),set(timeline.ARMS))
+            self.assertNotEqual(timeline.stamp(a),timeline.stamp(a[::-1]))
+        self.assertEqual(timeline.stamp([(0,1)]),timeline.stamp([[0,1]]))
+        with self.assertRaises(AssertionError):
+            timeline.pack([[0]*4]*95)
+        # Position 25 is available only with the longer history.
+        rows=[[0]*4 for _ in range(96)]
+        rows[48][1]=(24<<6)+2
+        code=timeline.pack(rows)
+        self.assertEqual(code[0][1],rows[48][1]<<12)
+        rows[0][1]=rows[48][1]
+        with self.assertRaises(AssertionError):
+            timeline.pack(rows)
+
     def test_baseline_has_identical_schedule(self):
         from replay_case import PLANS
         a,b=(PLANS[k] for k in ("prefix-live-local","prefix-live-local0"))

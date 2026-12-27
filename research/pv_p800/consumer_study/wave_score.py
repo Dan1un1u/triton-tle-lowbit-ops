@@ -15,8 +15,9 @@ C=Path(__file__).resolve().parent
 TITLES=("全浮点 PV","现行区域","共同历史一致","严格候选取快")
 
 
-def summary(raw):
-    cfg=read(E/"prefix_live_local.json")["formal"]
+def summary(raw,*,cfg=None):
+    if cfg is None:
+        cfg=read(E/"prefix_live_local.json")["formal"]
     p=sha256((C/"common_plans.json").read_bytes()).hexdigest()
     sources=read(C/"region_inputs.json")["sources"]
     assert len(raw)==96

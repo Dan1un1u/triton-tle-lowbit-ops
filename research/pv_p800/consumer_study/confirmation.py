@@ -30,8 +30,9 @@ def selection():
     return trials
 
 
-def inspect(choices,packet):
-    fixed=read(E/"prefix_live_local.json")["formal"]
+def inspect(choices,packet,*,fixed=None):
+    if fixed is None:
+        fixed=read(E/"prefix_live_local.json")["formal"]
     banks=read(C/"region_inputs.json")
     assert fixed["k640"]==BINARY==packet["binary"] and packet["board"]==fixed["board"]
     assert sha256((C/"plans.json").read_bytes()).hexdigest()==packet["plans"]

@@ -31,7 +31,7 @@ def main(case,out):
     # time_bank.py still loads the untouched original in this trial.
     shutil.copyfile(HERE.parent/"saturate_bench.py",out/"confirm_layer.py")
     for filename in ("region_inputs.json","relax_inputs.json","time_bank.py","row_compensation.py",
-                     "confirm_bank.py","fold_check.py","pack_costs.py","consumer_waves.py","grouped_scales.py"):
+                     "confirm_bank.py","fold_check.py","pack_costs.py","consumer_waves.py","grouped_scales.py","held_replay.py","phase_check.py","plans.json","common_plans.json"):
         if not (HERE/filename).is_file():
             continue
         assert not (out/filename).exists() and not (out/filename).is_symlink()
