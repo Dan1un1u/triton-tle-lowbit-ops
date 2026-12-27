@@ -18,6 +18,36 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_regression_positions_are_exactly_the_observed_1099_tail_risks(self):
+        from pressure import POSITIONS, SITES
+
+        witnesses = set()
+        for i in range(6):
+            page = json.loads((EVIDENCE / f"grid-1099-{i}.json").read_bytes())
+            n, l, p = [page["fields"].index(k) for k in ("keys", "layer", "pv_only_l2")]
+            for part in page["parts"]:
+                for r in part["requests"]:
+                    for m in r["measurements"]:
+                        if m[p] >= 0.01:
+                            witnesses.add((r["shard"], r["index"], m[n], m[l]))
+        self.assertEqual(witnesses, set(SITES))
+        self.assertEqual(len(POSITIONS), 12)
+        self.assertTrue({(n, l) for _, _, n, l in SITES} <= set(POSITIONS))
+
+    def test_regression_needs_verified_cases(self):
+        import receipt
+        from pressure import evidence
+
+        origin = dict(source={k.name: sha(k) for k in EVIDENCE.parent.glob("*.py")}, pci="x", image="y")
+        origin["source"]["pv_wave.hip"] = sha(EVIDENCE.parent / "pv_wave.hip")
+        with (
+            patch.object(receipt, "origin", return_value=origin),
+            patch.object(receipt, "read", return_value=dict(args=dict(variants=[1119]))),
+            patch.object(receipt, "op_check", return_value=dict(cases=[("bf16", 32768, 47, 256)])),
+        ):
+            with self.assertRaises(AssertionError):
+                evidence(EVIDENCE, EVIDENCE.parent)
+
     def test_pv_terms_selection(self):
         from terms_check import plan
 

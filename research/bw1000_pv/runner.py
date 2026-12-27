@@ -150,6 +150,7 @@ def launch():
             "native",
             "frozen",
             "stage",
+            "pressure",
             "sensitive",
             "dual",
             "grid",
@@ -216,7 +217,7 @@ def launch():
         if out.is_relative_to(checkout):
             raise ValueError("Keep probe results outside both repositories")
         assert sha(REPLAY) == sha(checkout / REPLAY.relative_to(ROOT))
-    need_natural = probe or a.action == "stage" or "--natural" in a.args
+    need_natural = probe or a.action in ("stage", "pressure") or "--natural" in a.args
     if need_extra or need_natural:
         if a.inputs is None:
             raise ValueError("Use --inputs with the pinned cases")
@@ -229,6 +230,12 @@ def launch():
             reserve.check(json.loads((a.inputs / file).read_bytes()), confirm)
     if out.exists():
         raise FileExistsError(out)
+    if a.action == "pressure":
+        import pressure
+
+        if a.verified is None:
+            p.error("Use --verified with a four-chunk replay")
+        pressure_proof = pressure.evidence(a.verified, HERE)
     script = REPLAY.read_text()
     if a.action == "compile":
         # No devices, card lock or model mounts while preparing the binary.
@@ -330,6 +337,7 @@ def launch():
             json.dumps(
                 {
                     "args": sys.argv[1:],
+                    **({"pressure": pressure_proof} if a.action == "pressure" else {}),
                     **(
                         dict(
                             probe={n: sha(HERE / n) for n in (*overlays[a.action], "runner.py")},
@@ -383,6 +391,7 @@ def launch():
         "capturepv": ["capturepv", "custom", "/work/pv_capture.py"],
         "model": ["model", "custom", "/work/pv_model.py"],
         "stage": ["stage", "custom", "/work/pv_model.py", "--natural"],
+        "pressure": ["pressure", "custom", "/work/pressure.py"],
         "sensitive": ["sensitive", "custom", "/work/sensitive.py"],
         "dual": ["dual", "custom", "/work/dual.py"],
         "grid": ["grid", "custom", "/work/grid.py"],
@@ -416,6 +425,7 @@ def launch():
         "rescue",
         "model",
         "stage",
+        "pressure",
         "sensitive",
         "dual",
         "grid",
