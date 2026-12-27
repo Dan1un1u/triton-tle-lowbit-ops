@@ -28,6 +28,24 @@ PANELS = {
 from panel_contract import LAYOUTS, MV_MODE
 PANELS.update(dict.fromkeys(LAYOUTS,(0,True)))
 
+# C184. Compare two views of the same right input. These are replay-
+# only names. Keep them out of the resident layout contract.
+GATE_FORM = {
+    #              packed,  N, K, direct, waves, stages
+    "flat_nk":    (False,1536,64,False,4,1),
+    "flat_kn":    (False,1536,64,True, 4,1),
+    "pack_kn":    (True,   16,64,True, 4,1),
+    "pack128_kn": (True,  128,64,True, 4,1),
+    "flat8_nk":   (False,1536,64,False,8,2),
+    "flat8_kn":   (False,1536,64,True, 8,2),
+    "pack8_nk":   (True,   16,64,False,8,2),
+    "pack8_kn":   (True,   16,64,True, 8,2),
+    "pack4_nk":   (True,   16,64,False,4,2),
+    "pack4_kn":   (True,   16,64,True, 4,2),
+}
+LAYOUTS={**LAYOUTS,**{k:t[1:3] for k,t in GATE_FORM.items()}}
+PANELS.update({k:(0,t[0]) for k,t in GATE_FORM.items()})
+
 
 def weight(w, spec=(1536,64)):
     assert w.shape == (128, 1536, 2048) and w.dtype == torch.int8 and w.is_contiguous()
@@ -56,7 +74,8 @@ def _activation_panel(X, Order, Z, EXPAND: tl.constexpr):
 @triton.jit
 def _square_panels(X, W, XS, WS, Ends, TileEnds, Owner, Order, Y,
                    TILES: tl.constexpr, LAYOUT: tl.constexpr, PACK: tl.constexpr,
-                   PN: tl.constexpr, PK: tl.constexpr, STYLE: tl.constexpr):
+                   PN: tl.constexpr, PK: tl.constexpr, STYLE: tl.constexpr,
+                   DIRECT: tl.constexpr = False):
     tile, column = _expert_tile_coordinates(TILES, 12, 1)
     e = tl.load(Owner + tile)
     if e < 128:
@@ -82,7 +101,10 @@ def _square_panels(X, W, XS, WS, Ends, TileEnds, Owner, Order, Y,
             pos = (c//PN)*(PN*2048) + (c%PN)*PK
         else:
             pos = c*2048
-        pw = W + e * (1536*2048) + pos[:,None] + lane[None,:]
+        if DIRECT:
+            pw = W + e * (1536*2048) + pos[None,:] + lane[:,None]
+        else:
+            pw = W + e * (1536*2048) + pos[:,None] + lane[None,:]
         acc = tl.zeros((128,128), tl.int32)
         for k in range(0,2048,64):
             x = tl.load(px + k * sxk)
@@ -97,7 +119,10 @@ def _square_panels(X, W, XS, WS, Ends, TileEnds, Owner, Order, Y,
                 if STYLE == 2:
                     at = tl.multiple_of(at,64)
             w = tl.load(pw + at)
-            acc = tl.dot(x, tl.trans(w), acc, out_dtype=tl.int32)
+            if DIRECT:
+                acc = tl.dot(x, w, acc, out_dtype=tl.int32)
+            else:
+                acc = tl.dot(x, tl.trans(w), acc, out_dtype=tl.int32)
         sx = tl.load(XS + source)
         sw = tl.load(WS + e*1536 + c)
         pair = (acc.to(tl.float32) * sx[:,None] * sw[None,:]).to(tl.bfloat16).to(tl.float32)
@@ -128,9 +153,10 @@ def apply(x,w,xs,ws,counts,order,name,*,style=None):
     hidden=torch.empty((65536,768), device=x.device, dtype=torch.bfloat16)
     codes=torch.empty_like(hidden, dtype=torch.int8)
     scales=torch.empty(65536,device=x.device,dtype=torch.float32)
+    direct, waves, stages = GATE_FORM[name][3:] if name in GATE_FORM else (False,4,1)
     kernel = _square_panels[(tiles*12,)](
-        x,w,xs,ws,ends,tile_ends,owner,order,hidden,tiles,layout,packed,pn,pk,style,
-        num_warps=4,num_stages=1,enable_fp_fusion=False,
+        x,w,xs,ws,ends,tile_ends,owner,order,hidden,tiles,layout,packed,pn,pk,style,direct,
+        num_warps=waves,num_stages=stages,enable_fp_fusion=False,
     )
     _encode_product[(4096,)](
         hidden,codes,scales,65536,16,num_warps=4,num_stages=1,enable_fp_fusion=False,
