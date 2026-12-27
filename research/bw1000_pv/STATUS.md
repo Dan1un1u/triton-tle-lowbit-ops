@@ -6,9 +6,9 @@
 
 **384 题已完成的整组对照是 N137 的 1.88853×。** 官方 AITER BF16 6.153094 s、原生 W8A8 5.724808 s、原自研浮点 PV 4.077234 s、1119 为 3.455287 s、N120 为 3.285233 s、N137 为 3.258147 s。N137 Prefill 2.245440 s、Decode 1.008498 s。比 1119 省 197.14 ms，比 N120 省 27.09 ms。原生 W8A8 与 N137 答对 196 与 206 题，配对差值 +2.60 个百分点，95% 区间 [0.00,5.21]。详见 [统计](next_evidence/n137e/summary.json)。
 
-当前研究候选 S186 在 146 个层块位置选择 1229，保留其他层块的独立保护。命令参数为 `next_run.py --arm panel --gate pack4_kn --policy carry --page serial`。同场尾块 [厂商 FP16 27.000 ms 到 11.047 ms](next_evidence/s186/both.json)，2.444×。[固定输入](next_evidence/s186fixed/solo.json)为 Prefill 2.137668 s、Decode 1.012177 s、整请求 3.153911 s。不能用历史 BF16 除以该值。S186 同板多臂自然生成正在测，S187 和 S190 分别隔离 Gate 和 PV 的整模贡献。D189 与 A194 已完成尾块匹配对照和联合压力消融。
+S186 以 `next_run.py --arm panel --gate pack4_kn --policy carry --page serial` 复跑。原 384 题自身均值为 2.139406 / 1.030301 / 3.173834 s，答对 200 题，三个任务为 93、58、49，127 次重放 × 384，正在同卡跑对照。不能用历史 BF16 除以该值。[S187 整模交叉](next_evidence/s187cross/panel_cross.json)中改 Gate 后再换 Attention 分别省 52.91 和 37.79 ms Prefill。更新的 `--policy issue` 只在 146 个位置换 1246，延迟 K 和 P 的生存期。[A196 尾块](next_evidence/a196/both.json)在 10.966 ms 完成，厂商 FP16 为 26.999 ms，2.462×。S198 负责同图交叉，S201 单测 Decode 联合路由，S204 包含同图浮点与整数对照。
 
-B181 的四条实机轨迹、24576 个头位置中，选择性保护的 PV 单项偏差未达 1% 的上限。S177 一次真实推理中联合偏差最大头 1.00284%，应继续披露。独立 384 题仍封存，最终选型后再看。当前离线校验 `python -B research/bw1000_pv/next_check.py`。
+[S187 实际轨迹](next_evidence/s187live/checked.json)的同合同最差层块 0.08783%，最差头的 PV 单项 0.85686%。物理缓存对照下的联合最差头 1.00488%，与 S177 同在第 42 层首块第 20 头。下一步分解分数与 PV 的误差方向，测试最小保护范围。独立 384 题仍封存，选型后才评估。当前离线校验 `python -B research/bw1000_pv/next_check.py`。
 
 ## 判定顺序
 
