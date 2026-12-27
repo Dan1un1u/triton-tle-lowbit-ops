@@ -171,8 +171,35 @@ def validate(data):
         assert 0 <= r["protected"] <= r["checked"] and 0 <= r["rescue"]
 
 
+def _paired_in_image(arms, draws):
+    """Host lacks NumPy. Send only the reduced rows to the pinned CPU image."""
+    import subprocess
+    from runner import HERE,REPLAY,SHELL_HASH
+    assert sha(REPLAY)==SHELL_HASH
+    image=next(t.split("=",1)[1] for t in REPLAY.read_text().splitlines() if t.startswith("image="))
+    assert re.search(r"@sha256:[a-f0-9]{64}$",image)
+    for value in arms.values():
+        validate(value)
+    code=("import json,sys,numpy; from next_stage import comparison; "
+          "arms,n=json.load(sys.stdin); print(json.dumps(comparison(arms,n),allow_nan=False))")
+    cmd=["docker","run","--rm","--pull","never","-i","--network","none","--read-only",
+         "-e","OPENBLAS_NUM_THREADS=1","-w","/stat"]
+    for mod in ("next_stage","risk","stage","unseen"):
+        source=HERE/(mod+".py")
+        assert source.is_file() and not source.is_symlink()
+        cmd+=["-v",str(source)+":/stat/"+source.name+":ro"]
+    cmd+=["--entrypoint","python3",image,"-B","-c",code]
+    payload=json.dumps([arms,draws],allow_nan=False).encode()
+    return json.loads(subprocess.check_output(cmd,input=payload))
+
+
 def comparison(arms, draws=20000):
-    import numpy as np
+    try:
+        import numpy as np
+    except ModuleNotFoundError as exc:
+        if exc.name!="numpy":
+            raise
+        return _paired_in_image(arms,draws)
     assert __debug__ and len(arms)>=2
     for one in arms.values():
         validate(one)
@@ -216,7 +243,8 @@ def comparison(arms, draws=20000):
         x["checked"] = int(vec(name,"checked").sum())
     for a in arms:
         for b in arms:
-            if a==b or (b not in ("bf16","native","frozen","v1119") and a!=list(arms)[-1]):
+            site_test=(a,b)==("p127_sites","fp_sites")
+            if a==b or (b not in ("bf16","native","frozen","v1119") and a!=list(arms)[-1] and not site_test):
                 continue
             if a in ("bf16","native","frozen","v1119") and list(arms).index(a) < list(arms).index(b):
                 continue

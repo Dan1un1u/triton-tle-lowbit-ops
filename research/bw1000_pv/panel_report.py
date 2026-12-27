@@ -59,6 +59,63 @@ def publish(path,base,files,**notes):
     (path/"manifest.json").write_text(json.dumps(stamp,indent=2)+"\n")
 
 
+def natural_receipts(root,out,names,common,expected,solo,include):
+    """Publish paired natural-generation runs without text or model paths."""
+    from next_stage import extract,comparison
+    extras=("fp-panel","fp-sites","p127-sites")
+    if not {"natural",*extras}.intersection(include):
+        return
+    if "natural" not in include or (("fp-sites" in include)!=("p127-sites" in include)):
+        raise ValueError("Supply natural, optionally with fp-panel or both site controls")
+    actions=["bf16","native","frozen","v1119",*(s for s in extras if s in include),"candidate"]
+    tag=names["attention"]
+    suite=tag+"suite"
+    arms={}
+    for step in actions:
+        sub=root/step
+        key=step.replace("-","_")
+        assert identity(sub)==expected
+        result=extract(sub/"requests.json")
+        cfg=result["config"]
+        assert len(result["rows"])==384
+        arms[key]=result
+        if step in ("bf16","native","frozen"):
+            assert cfg["arm"]==step
+            continue
+        assert cfg["arm"]=="pv" and cfg["binary"]==solo["binary"] and cfg["stage"]==solo["stage"]
+        assert next_check.sha(sub/"proof.json")==next_check.sha(common["both"])
+        if step=="v1119":
+            assert cfg["variant"]==1119 and not cfg.get("dataflow") and not cfg.get("refinement")
+            continue
+        proof=dict(common)
+        if step=="fp-panel":
+            shadow=root/"fp-shadow"
+            assert identity(shadow)==expected
+            proof.update(pageproof=shadow/"page-audit.json",mvproof=shadow/"mv-audit.json")
+            assert cfg["variant"]==1232 and not cfg.get("refinement")
+        for origin,copy in (("routing","route-proof.json"),("moe","moe-proof.json"),
+                            ("pageproof","page-checked.json"),("mvproof","mv-checked.json")):
+            assert next_check.sha(sub/copy)==next_check.sha(proof[origin])
+        publish(out/(tag+"nat_"+key),sub,dict(**proof,joint=sub/"joint.json"),**names,
+                label=key,natural=suite,natural_source=expected[1])
+    main=arms["candidate"]["config"]
+    assert main["refinement"]==solo["refinement"] and main["dataflow"]==solo["dataflow"]
+    from prefill_rules import validated
+    base=validated(main["refinement"])
+    for arm,which in (("fp_sites",1232),("p127_sites",1233)):
+        if arm not in arms:
+            continue
+        other=arms[arm]["config"]
+        assert other["dataflow"]==main["dataflow"]
+        assert validated(other["refinement"])=={k:(which if v in (1229,1246) else v) for k,v in base.items()}
+    for name in ("candidate","fp_sites","p127_sites","fp_panel"):
+        if name in arms:
+            check=arms[name]["config"]
+            for field in ("decode_mv","decode_pages","decode_route"):
+                assert check[field]==main[field]
+    publish(out/suite,root/"candidate",dict(**arms,summary=comparison(arms)),order=list(arms))
+
+
 def fixed_receipt(root,fixed,shadow,expected,include):
     assert identity(fixed)==identity(shadow)==expected
     op=root/"op"/"op.json"
@@ -160,6 +217,7 @@ def export(root,dest,tag,include=()):
             publish(out/(tag+"live"),root/"live-check",dict(
                 live=snap,joint=root/"live"/"joint.json",checked=root/"live-check"/"livecheck.json"),
                 proofs=tag)
+        natural_receipts(root,out,names,common,expected,solo,include)
         for folder in sorted(out.iterdir()):
             next_check.check(folder)
         dest.mkdir()
@@ -173,7 +231,8 @@ if __name__=="__main__":
     parser.add_argument("root",type=Path)
     parser.add_argument("dest",type=Path)
     parser.add_argument("--tag",default="panel")
-    parser.add_argument("--include",nargs="+",choices=("activity","live","panel-cross","pv-cross","rank-control"),
+    parser.add_argument("--include",nargs="+",choices=("activity","live","panel-cross","pv-cross","rank-control",
+                        "natural","fp-panel","fp-sites","p127-sites"),
                         default=[],help="Fail if any requested evidence is missing or from a different experiment")
     a=parser.parse_args()
     export(a.root,a.dest,a.tag,a.include)
