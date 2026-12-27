@@ -30,7 +30,22 @@ __device__ __forceinline__ uint16_t cast_out(float x,int type) {
     return (u+0x7fff+((u>>16)&1))>>16;
 }
 
-template<int N,int K,int C,int Waves,bool Fuse=false>
+// One reciprocal per row, one fused residual refinement per value.
+// Very small, large or non-normal scales fall back to ordinary division.
+template<int Policy>
+__device__ __forceinline__ uint32_t encode8(float value,float s,float inv) {
+    float q;
+    if constexpr(Policy==1) q=value/s;
+    else {
+        const float first=value*inv;
+        const float rem=__builtin_fmaf(-s,first,value);
+        q=__builtin_fmaf(inv,rem,first);
+        if(s<0x1p-119f || s>0x1p120f) q=value/s;
+    }
+    return __builtin_bit_cast(uint32_t,q+12582912.f)&255;
+}
+
+template<int N,int K,int C,int Waves,int Fuse=0>
 __global__ __launch_bounds__(Waves*64) void wave_mv(Work a) {
     constexpr bool route=N==1536;
     constexpr int stride=K/16;
@@ -60,6 +75,7 @@ __global__ __launch_bounds__(Waves*64) void wave_mv(Work a) {
         __syncthreads();
         m=max(max(int(peaks[0]),int(peaks[1])),max(int(peaks[2]),int(peaks[3])));
         xs=m?__builtin_bit_cast(float,uint32_t(m<<16))*(1.f/127.f):1.f;
+        const float inv=__builtin_amdgcn_rcpf(xs);
         U4 z;
         #pragma unroll
         for(int j=0;j<4;++j) {
@@ -68,10 +84,40 @@ __global__ __launch_bounds__(Waves*64) void wave_mv(Work a) {
             for(int i=0;i<4;++i) {
                 const int f=(j%2)*4+i;
                 float value=__builtin_bit_cast(float,uint32_t(j<2?lo[f]:hi[f])<<16);
-                uint32_t code=__builtin_bit_cast(uint32_t,(value/xs)+12582912.f);
+                uint32_t code=encode8<Fuse>(value,xs,inv);
                 word|=(code&255u)<<(i*8);
             }
             z[j]=word;
+        }
+        if constexpr(Fuse==3) {
+            // Use the encoded 16-byte vector right here. Share four
+            // reduced sums instead of doing a many-to-many A8 exchange.
+            __shared__ int partials[4][4*C];
+            int sums[4*C];
+            int base=blockIdx.x*(4*C);
+            #pragma unroll
+            for(int j=0;j<4*C;++j) {
+                U4 w=a.w[(base+j)*256+tid];
+                int acc=0;
+                #pragma unroll
+                for(int b=0;b<4;++b) acc=dot(w[b],z[b],acc);
+                sums[j]=acc;
+            }
+            #pragma unroll
+            for(int step=32;step>0;step>>=1) {
+                #pragma unroll
+                for(int j=0;j<4*C;++j) sums[j]+=__shfl_xor(sums[j],step,64);
+            }
+            if(lane==0) {
+                #pragma unroll
+                for(int j=0;j<4*C;++j) partials[wave][j]=sums[j];
+            }
+            __syncthreads();
+            if(tid<4*C) {
+                int sum=partials[0][tid]+partials[1][tid]+partials[2][tid]+partials[3][tid];
+                a.y[base+tid]=cast_out(float(sum)*xs*a.ws[base+tid],a.dtype);
+            }
+            return;
         }
         __shared__ U4 encoded[256];
         encoded[tid]=z;
@@ -111,6 +157,7 @@ __global__ __launch_bounds__(Waves*64) void wave_mv(Work a) {
             a.y[task*N+col]=cast_out(result,a.dtype);
         }
     }
+    return;
 }
 
 template<int N,int K>
@@ -123,6 +170,12 @@ hipError_t issue(Work a,int mode,hipStream_t stream) {
                 LAUNCH(11,1,4,true)
                 LAUNCH(12,2,4,true)
                 LAUNCH(14,4,4,true)
+                LAUNCH(21,1,4,2)
+                LAUNCH(22,2,4,2)
+                LAUNCH(24,4,4,2)
+                LAUNCH(31,1,4,3)
+                LAUNCH(32,2,4,3)
+                LAUNCH(34,4,4,3)
                 default: return hipErrorInvalidValue;
             }
             return hipGetLastError();
@@ -133,6 +186,8 @@ hipError_t issue(Work a,int mode,hipStream_t stream) {
         LAUNCH(2,2,4,false)
         LAUNCH(4,4,4,false)
         LAUNCH(5,2,2,false)
+        LAUNCH(6,1,2,false)
+        LAUNCH(7,2,1,false)
         default: return hipErrorInvalidValue;
     }
 #undef LAUNCH
@@ -148,4 +203,21 @@ extern "C" int decode_mv(const void* x,const void* w,const float* xs,const float
     if(n==5120 && rows==1) return issue<5120,2048>(a,mode,stream);
     if(n==2048 && rows==1) return issue<2048,4096>(a,mode,stream);
     return hipErrorInvalidValue;
+}
+
+// Check signs and every BF16 mantissa, including the half-integer cases.
+// The caller supplies the exact BF16 bits and the producer's FP32 scale.
+namespace {
+__global__ void round_test(const uint16_t* x,const float* scales,int8_t* bytes,int width) {
+    int i=blockIdx.x*blockDim.x+threadIdx.x;
+    float s=scales[i/width];
+    float value=__builtin_bit_cast(float,uint32_t(x[i])<<16);
+    bytes[i]=int8_t(encode8<2>(value,s,__builtin_amdgcn_rcpf(s)));
+    return;
+}
+}
+extern "C" int verify_round(const uint16_t* x,const float* s,int8_t* out,int n,int width,hipStream_t stream) {
+    if(n<=0 || n%256 || width<=0 || n%width) return hipErrorInvalidValue;
+    round_test<<<n/256,256,0,stream>>>(x,s,out,width);
+    return hipGetLastError();
 }
