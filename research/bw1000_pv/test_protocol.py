@@ -84,7 +84,7 @@ class Protocol(unittest.TestCase):
 
     def test_replay_only_pressure_is_not_a_model_plan(self):
         from prefill_rules import plan
-        for label in range(1239,1245):
+        for label in (*range(1239,1245), *range(1250,1259)):
             with self.assertRaises(ValueError):
                 plan([f"{label}/32768/47"])
 
@@ -180,6 +180,10 @@ class Protocol(unittest.TestCase):
             self.assertEqual(FRONT[v],2048)
             self.assertLessEqual(alarm,min(CLIP_BUDGET[v]))
             self.assertEqual(v in BOUNDED,v!=1221)
+            if 1250 <= v <= 1258:
+                with self.assertRaises(ValueError):
+                    pf.plan([f"{v}/all/2-11","1213/all/1"])
+                continue
             rec,flat = pf.plan([f"{v}/all/2-11","1213/all/1"])
             self.assertEqual(flat.count(v),40)
             self.assertEqual(pf.validated(rec)[16384,9],v)
@@ -1147,7 +1151,7 @@ class Protocol(unittest.TestCase):
             control = 1209 if variant in BOUNDED else 1153
             for feature in names:
                 self.assertEqual(env[feature](variant), env[feature](control))
-        for variant in range(1230,1250):
+        for variant in range(1230,1259):
             self.assertEqual(env["fp_control"](variant),variant in (1230,1232))
             self.assertEqual(env["exp_mode"](variant),6)
             for feature in names:

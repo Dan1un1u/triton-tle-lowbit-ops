@@ -24,9 +24,9 @@ RECENT_GAIN = {1218:1.5, 1219:1.5, 1220:1.25}
 # applies to a completed group of 128 keys independently of query order.
 RANGE_ALARM = {1221:256,1222:256,1223:64,1224:512,1225:256,
                1226:256,1227:256,1228:256,1229:256,1234:256,1236:256,1237:256,1238:256,
-               **{v:256 for v in range(1245,1250)}}
+               **{v:256 for v in range(1245,1259)}}
 BOUNDED = frozenset((1209, 1211, 1212, 1216, 1217, 1219, 1220,1222,1223,1224,1225,
-                     1226,1227,1228,1229,*range(1230,1250)))
+                     1226,1227,1228,1229,*range(1230,1259)))
 NEXT = {
     1221: "gain-at-256",
     1222: "shift8-gain-at-256",
@@ -57,6 +57,16 @@ NEXT = {
     1247: "p-prepack-0-k-phase-3",
     1248: "p-prepack-0-k-phase-5",
     1249: "p-prepack-2-k-phase-4",
+    # Additional instruction pressure only. Never used for model speed.
+    1250: "pressure-vector-encode",
+    1251: "pressure-vector-permute",
+    1252: "pressure-vector-both",
+    1253: "pressure-vector-restore",
+    1254: "pressure-vector-codec-restore",
+    1255: "pressure-vector-gather",
+    1256: "pressure-vector-peak",
+    1257: "pressure-vector-peak-gather",
+    1258: "pressure-vector-all",
     1218: "unfitted-gain-1p5",
     1219: "shift8-unfitted-gain-1p5",
     1220: "shift8-unfitted-gain-1p25",

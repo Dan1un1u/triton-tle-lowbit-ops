@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <type_traits>
 
-#define BW_MASS_LANES (PV_FAMILY==183 || PV_FAMILY==189 || PV_FAMILY==191 || PV_FAMILY==194 || PV_FAMILY==195)
+#define BW_MASS_LANES (PV_FAMILY==183 || PV_FAMILY==189 || PV_FAMILY==191 || PV_FAMILY==194 || PV_FAMILY==195 || PV_FAMILY==206)
 #define BW_RANGE_MASK (PV_FAMILY==174 || BW_MASS_LANES)
 #define BW_SUFFIX_GAIN (PV_FAMILY==162 || BW_RANGE_MASK)
 #define BW_LOCAL_WIDE (PV_FAMILY==158 || BW_SUFFIX_GAIN)
@@ -360,13 +360,26 @@ __device__ __forceinline__ uint32_t pack_power2(const float *p,float base) {
     return __builtin_amdgcn_perm(v,u,0x05040100);
 }
 
-template<int Shift=0>
+template<int Shift=0,int Load=0>
 __device__ __forceinline__ uint32_t pack_fused(const float *p,float scale) {
     constexpr float zero=12582912.f-Shift;
     F2 s={scale,scale}, bias={zero,zero};
     F2 v0 = {p[0],p[1]},v1 = {p[2],p[3]};
+    // A206. Independent instructions on real operands. Deliberately keep
+    // their destinations out of the live contract and of global memory.
+    if constexpr(Load&1) {
+        F2 r;
+        asm volatile("v_pk_fma_f32 %0, %1, %2, %3":"=v"(r):"v"(v0),"v"(s),"v"(bias));
+        asm volatile("v_pk_fma_f32 %0, %1, %2, %3":"=v"(r):"v"(v1),"v"(s),"v"(bias));
+    }
     F2 a=__builtin_elementwise_fma(v0,s,bias);
     F2 b=__builtin_elementwise_fma(v1,s,bias);
+    if constexpr(Load&2) {
+        unsigned left,right,out;
+        asm volatile("v_perm_b32 %0, %1, %2, %3":"=v"(left):"v"(a.y),"v"(a.x),"s"(0x01000400u));
+        asm volatile("v_perm_b32 %0, %1, %2, %3":"=v"(right):"v"(b.y),"v"(b.x),"s"(0x01000400u));
+        asm volatile("v_perm_b32 %0, %1, %2, %3":"=v"(out):"v"(right),"v"(left),"s"(0x05040100u));
+    }
     uint32_t u=__builtin_amdgcn_perm(__float_as_uint(a.y),__float_as_uint(a.x),0x01000400);
     uint32_t v=__builtin_amdgcn_perm(__float_as_uint(b.y),__float_as_uint(b.x),0x01000400);
     return __builtin_amdgcn_perm(v,u,0x05040100);
@@ -505,7 +518,7 @@ __device__ __forceinline__ unsigned from_high(PairP z,float scale) {
 // Modes with 0x10 and 0x20 are diagnostic bounds ONLY, never model arms.
 // 0x10 removes blockwise restoration but leaves the original P127 procedure.
 // 0x20 removes data-dependent scaling, only used with 0x10.
-template<int X,int T,bool Edge,int Flags=0,int Threads=0,int Measure=0,int Tune=0,int Path=0,int Pickup=0,bool Visible=false>
+template<int X,int T,bool Edge,int Flags=0,int Threads=0,int Measure=0,int Tune=0,int Path=0,int Pickup=0,bool Visible=false,int Load=0>
 __device__ __forceinline__ void consume(
     const QA (&q)[X][4], const float* qs, const Word* k, const float* ks, const Word* v,
     int row, int lane, int offset, int history, float (&mass)[X], float (&acc)[X][8][4],
@@ -718,8 +731,9 @@ __device__ __forceinline__ void consume(
     // A191: 5,6,7 retain the same four accumulator lanes as 4. The
     // distinction is the number of P fragments live before the first
     // PV. Do not change row peaks, column ownership or arithmetic.
-    constexpr int stream_p=(PV_FAMILY==191 || PV_FAMILY==195) && lanes_mode>4 ? lanes_mode-4 : 0;
+    constexpr int stream_p=(PV_FAMILY==191 || PV_FAMILY==195 || PV_FAMILY==206) && lanes_mode>4 ? lanes_mode-4 : 0;
     constexpr int carry=stream_p?4:lanes_mode;
+    static_assert(!Load || (PV_FAMILY==206 && stream_p==3 && !Edge && !fp && masked_gain==2));
     static_assert(!carry || (!Edge && X==2 && T==128 &&
                    ((masked_gain==2 && !fp) || ((PV_FAMILY==189 || PV_FAMILY==194 || (PV_FAMILY==195 && !stream_p)) && exponent_probe==4))));
     constexpr int reduce=carry ? ((carry&1)?2:1) : ((Tune>>16)&3);
@@ -932,6 +946,11 @@ __device__ __forceinline__ void consume(
             if constexpr(!fixed) {
                 if constexpr(directed==1||directed==3) {
                     static_assert(streams==1 && !Edge);
+                    if constexpr(Load&16) {
+                        float temp;
+                        asm volatile("v_max3_u32 %0, %1, %2, %3":"=v"(temp):"v"(p[0]),"v"(p[1]),"v"(p[2]));
+                        asm volatile("v_max3_u32 %0, %1, %2, %3":"=v"(temp):"v"(peak[x]),"v"(temp),"v"(p[3]));
+                    }
                     float m;
                     asm("v_max3_u32 %0, %1, %2, %3":"=v"(m):"v"(p[0]),"v"(p[1]),"v"(p[2]));
                     asm("v_max3_u32 %0, %1, %2, %3":"=v"(peak[x]):"v"(peak[x]),"v"(m),"v"(p[3]));
@@ -1000,6 +1019,14 @@ __device__ __forceinline__ void consume(
     auto gather_peak=[&](float local) {
         unsigned value=__float_as_uint(local);
         auto from=[&](int mask,unsigned u) {
+            if constexpr(Load&8) {
+                // The empty operand barrier makes this distinct from the
+                // useful shuffle. Use an intrinsic to respect LGKM waits.
+                unsigned tmp=u;
+                asm volatile("":"+v"(tmp));
+                int v=__builtin_amdgcn_ds_bpermute((lane^mask)*4,int(tmp));
+                asm volatile(""::"v"(v));
+            }
             return unsigned(__builtin_amdgcn_ds_bpermute((lane^mask)*4,int(u)));
         };
         const unsigned floor=__float_as_uint(1e-28f);
@@ -1321,8 +1348,8 @@ __device__ __forceinline__ void consume(
                     #pragma unroll
                     for(int x=0;x<X;++x) {
                         left[x][u]=fragment<QA>({
-                            pack_fused<0>(weights[x][2*u],p_multiplier[x]),
-                            pack_fused<0>(weights[x][2*u+1],p_multiplier[x])});
+                            pack_fused<0,Load>(weights[x][2*u],p_multiplier[x]),
+                            pack_fused<0,Load>(weights[x][2*u+1],p_multiplier[x])});
                     }
                 }
             }
@@ -1380,6 +1407,10 @@ __device__ __forceinline__ void consume(
                             if constexpr(local_v==2) s=Pair{step[x],step[x]}*ratio;
                             else p=p*ratio;
                         }
+                        if constexpr(Load&4) {
+                            Pair unused;
+                            asm volatile("v_pk_fma_f32 %0, %1, %2, %3":"=v"(unused):"v"(p),"v"(s),"v"(v));
+                        }
                         asm("v_pk_fma_f32 %0, %1, %2, %3":"=v"(v):"v"(p),"v"(s),"v"(v));
                         acc[x][group_col*2+c][j]=v.x;
                         acc[x][group_col*2+c][j+1]=v.y;
@@ -1398,7 +1429,11 @@ __device__ __forceinline__ void consume(
     return;
 }
 
-template<int W,int X,int T,int Options,int Measure=0,int Tune=0,int Path=0,int Lead=0,int Pickup=0,bool Stripe=false,bool Sparse=false>
+template<int W,int X,int T,int Options,int Measure=0,int Tune=0,int Path=0,int Lead=0,int Pickup=0,bool Stripe=false,bool Sparse=false
+#if PV_FAMILY == 206
+         ,int Intervention=0
+#endif
+         >
 // A115 is an isolated allocation probe for PV_FAMILY=114. Keep the 1119
 // and 1153 controls in the same binary unconstrained. Never infer resident
 // workgroups from this request; inspect the linked code object and spills.
@@ -1409,6 +1444,9 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
 #endif
     constexpr int Mode=Options&7;
     constexpr int threads=W*64, R=W*X*16, words=T*16;
+#if PV_FAMILY != 206
+    constexpr int Intervention=0;
+#endif
     static_assert((words/2)%threads==0);
     const int tid=threadIdx.x, wave=tid/64, lane=tid%64, group=lane/16;
     // Optional head stripes change only launch geometry.  gridDim.y=8
@@ -1658,7 +1696,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             if constexpr(schedule) __builtin_amdgcn_sched_barrier(0);
         }
         if constexpr(Measure) stamp[1]=ticks<Measure>();
-        consume<X,T,false,Options&~7,threads,Measure,Tune,Path,Pickup>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off*(fp_inner?2:1):slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?(reverse?-T*8:T*8):0),n,correction,seed,topbits,range_mask,carried);
+        consume<X,T,false,Options&~7,threads,Measure,Tune,Path,Pickup,false,Intervention>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off*(fp_inner?2:1):slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?(reverse?-T*8:T*8):0),n,correction,seed,topbits,range_mask,carried);
         if constexpr(Measure) stamp[6]=ticks<Measure>();
         if constexpr(!dual&&!two_barriers&&!prime_k&&!(directk&&split)&&(!directk||!directv)) __syncthreads();
         if constexpr(Measure) {
@@ -2048,6 +2086,16 @@ inline void stream_lookahead(Args a,hipStream_t stream) {
     else
         block127<4,2,128,Options,0,schedule,Handoff,0,pick><<<dim3(512,4),256,16384,stream>>>(a);
 }
+#if PV_FAMILY == 206
+template<int Stress>
+inline void intervention(Args a,hipStream_t stream) {
+    // Only the 32K tail. Keep the exact 1246 main path and all fallbacks.
+    constexpr int pick=161|(3<<13)|(1<<24)|(3<<17)|(7<<20);
+    constexpr int schedule=Tune|(4<<7);
+    block127<4,2,128,Options,0,schedule,Handoff,0,pick,false,false,Stress>
+        <<<dim3(512,4),256,16384,stream>>>(a);
+}
+#endif
 // Isolate live K and K-scale ranges from the math and dynamic LDS
 // budget. Always pair the K producer with the last V consumer barrier.
 template<int Source,int KPhase,int KLook>
@@ -2368,6 +2416,18 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         // Factor out selective V range and the late K/panel schedule.
         case 1234: panel<false,true,5,false,true,3,4>(a,stream); break;
         case 1235: route<161|(3<<13)|(1<<24)|(4<<17)|(4<<20)>(a,stream); break;
+        #endif
+        #if PV_FAMILY == 206
+        case 1246: stream_lookahead<7,4>(a,stream); break;
+        case 1250: if(n!=32768) return hipErrorInvalidValue; intervention<1>(a,stream); break;
+        case 1251: if(n!=32768) return hipErrorInvalidValue; intervention<2>(a,stream); break;
+        case 1252: if(n!=32768) return hipErrorInvalidValue; intervention<3>(a,stream); break;
+        case 1253: if(n!=32768) return hipErrorInvalidValue; intervention<4>(a,stream); break;
+        case 1254: if(n!=32768) return hipErrorInvalidValue; intervention<7>(a,stream); break;
+        case 1255: if(n!=32768) return hipErrorInvalidValue; intervention<8>(a,stream); break;
+        case 1256: if(n!=32768) return hipErrorInvalidValue; intervention<16>(a,stream); break;
+        case 1257: if(n!=32768) return hipErrorInvalidValue; intervention<24>(a,stream); break;
+        case 1258: if(n!=32768) return hipErrorInvalidValue; intervention<31>(a,stream); break;
         #endif
         #if PV_FAMILY == 195
         case 1245: stream_lookahead<4,4>(a,stream); break;
