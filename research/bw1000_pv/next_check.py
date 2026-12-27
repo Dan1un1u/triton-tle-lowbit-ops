@@ -332,8 +332,9 @@ def check(directory):
                 assert len(trial["head_pv_l2"])==32
                 assert all(math.isfinite(a) and a>=0 for a in trial["head_pv_l2"])
     if "activity" in records:
-        from activity_report import verify
+        from activity_report import verify, expected_launches
         activity=records["activity"]
+        assert activity["expected"]==expected_launches(records["solo"])
         verify(activity)
         assert activity["graph"]==records["spans"]["summary"]
         assert activity["nodes"]==records["spans"]["nodes"]

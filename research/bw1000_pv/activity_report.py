@@ -46,7 +46,20 @@ def kind(name, scopes):
     return "other"
 
 
-def summarize(events):
+def expected_launches(run):
+    from prefill_rules import validated, KEYS
+    from risk import LOCAL_KV
+    chosen=run.get("refinement")
+    if not chosen:
+        routes={(n,l):run["variant"] for n in KEYS for l in range(48)}
+    else:
+        routes=validated(chosen)
+    # A partial head mask launches the disjoint base and refined heads.
+    # Their union still represents exactly one operator call per layer.
+    return [48+sum(0<len(LOCAL_KV.get(routes[n,l],()))<4 for l in range(48)) for n in KEYS]
+
+
+def summarize(events,run):
     scopes,launches=annotate_launches(events)
     steps=find_steps(events,"PREFILL")
     assert len(steps)==4
@@ -86,7 +99,7 @@ def summarize(events):
         chunks.append(dict(keys=(i+1)*8192,calls=dict(counts),ms=dict(sums),busy_ms=busy,
                            overlap_ms=sum(sums.values())-busy))
     g=graphs(events)
-    data=dict(phases=totals,chunks=chunks,graph=g["summary"],nodes=g["nodes"],
+    data=dict(phases=totals,chunks=chunks,graph=g["summary"],expected=expected_launches(run),nodes=g["nodes"],
               layout=g["layout"],replays=len(g["per_graph"]))
     verify(data)
     return data
@@ -95,11 +108,12 @@ def summarize(events):
 def verify(result):
     assert result["replays"]==127 and result["nodes"]>0
     assert [x["keys"] for x in result["chunks"]]==[8192,16384,24576,32768]
-    for step in result["chunks"]:
+    for step,n in zip(result["chunks"],result["expected"],strict=True):
         assert all(t>=0 and math.isfinite(t) for t in step["ms"].values())
         assert step["overlap_ms"]>=-1.e-3
         for k in ("attention","qkv_producer","rescue","stage","gate_up_swiglu","mix","down","encode"):
-            if step["calls"].get(k)!=48:
+            assert 48<=n<=96
+            if step["calls"].get(k)!=(n if k=="attention" else 48):
                 raise ValueError((k,step["keys"],step["calls"].get(k)))
         assert set(step["calls"])==set(step["ms"])
         assert abs(sum(step["ms"].values())-step["overlap_ms"]-step["busy_ms"])<.001
@@ -116,7 +130,8 @@ if __name__=="__main__":
     args=parser.parse_args()
     if not __debug__:
         raise RuntimeError("Assertions required")
-    out=summarize(get_trace(args.trace))
+    profile=json.loads((args.trace.parent/"profiled.json").read_bytes())
+    out=summarize(get_trace(args.trace),profile)
     with args.output.open("x") as f:
         json.dump(out,f,allow_nan=False,indent=2)
         f.write("\n")
