@@ -224,6 +224,8 @@ def main():
     p.add_argument("--mv-gate",type=int,help="Packed DOT4 Gate/Up mode for Decode only")
     p.add_argument("--mv-o",type=int,help="Joint O encoder and DOT4 mode for Decode only")
     p.add_argument("--mv-shadow",action="store_true")
+    p.add_argument("--refine-v",type=int,choices=(1175,1181,1182,1184,1185))
+    p.add_argument("--refine-layers",type=int,nargs="+")
     p.add_argument("--snapshot-layers",help="Untimed physical Q/K/V and output snapshot, all or CSV")
     p.add_argument("--snapshot-case",type=int,default=-1,choices=range(-1,64))
     p.add_argument("--capture-mv", action="store_true", help="Untimed real Decode projection inputs on route trace")
@@ -299,6 +301,14 @@ def main():
     report = install(engine, True, args.natural)
     report.update(arm="pv", options=options)
     report.update(rpc(engine, "arm_pv", args.variant, sorted(set(args.keys)), args.tail))
+    assert bool(args.refine_v) == bool(args.refine_layers)
+    if args.refine_v:
+        assert args.variant==1153 and args.dataflow and (args.solo or args.natural)
+        plan = dict(variant=args.refine_v,layers=args.refine_layers,layer_count=len(args.refine_layers))
+        deployed = rpc(engine, "refine_values",plan)
+        assert deployed == [args.refine_v if i in args.refine_layers else args.variant for i in range(48)]
+        report.update(refinement=plan)
+        report["policy"] += "-v" + str(args.refine_v) + "-layers-" + "-".join(map(str,args.refine_layers))
     print("proof", report["binary"], report["policy"], flush=True)
     assert not (args.profile and (args.natural or args.solo))
     if args.dataflow:
@@ -319,6 +329,7 @@ def main():
                 row = sample_request(engine, inputs()[0], sampler(), -3)
             assert row["audit"]["graph_replays"] == 127
             hit_proof(row["audit"], args.dataflow, report["expert_proof"])
+            assert row["audit"]["pv"].get("refinement") == report.get("refinement")
             evidence = rpc(engine, "verify_producer", False)
             publish(Path("joint.json"), evidence)
             report["producer_check"] = dict(sha256=hashlib.sha256(Path("joint.json").read_bytes()).hexdigest(),
@@ -376,6 +387,7 @@ def main():
         measure(engine, report, args)
         for item in report["warmup"] + report["samples"]:
             hit_proof(item["audit"], args.dataflow, report["expert_proof"])
+            assert item["audit"]["pv"].get("refinement")==report.get("refinement")
             if projections:
                 assert item["audit"]["decode_mv"]==report["capture"]["projection_capture"]
         if args.timeline:

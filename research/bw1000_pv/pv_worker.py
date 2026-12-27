@@ -80,6 +80,8 @@ class Observer:
         self.current = None
         self.index = 0
         self.live = None
+        self.refinement = None
+        self.layer_variant = [variant]*48
         self.select(False)
         assert wave._fragment_cases[32768] == 123
         assert all(wave._query_cases[x] == 124 for x in SIZES[:3])
@@ -130,6 +132,7 @@ class Observer:
         self.current = None
         self.index = 0
         self.hits = []
+        self.executed = []
         self.shift_marks = []
         self.meta = {}
         self.fit_calls = 0
@@ -154,10 +157,11 @@ class Observer:
         out = kw["out"]
         assert out.dtype == torch.bfloat16
         tail = self.mixed[pos]
-        if layer not in self.meta or refit(self.variant):
-            self.meta[layer] = fit(v, table, self.variant, n)
+        active = self.layer_variant[layer]
+        if layer not in self.meta or refit(active):
+            self.meta[layer] = fit(v, table, active, n)
             self.fit_calls += 1
-        ops = pack(q, k, v, table, lengths, n, tail, self.meta[layer], self.variant)
+        ops = pack(q, k, v, table, lengths, n, tail, self.meta[layer], active)
         # Retain the four head cutoffs from each fit. Avoid synchronizing
         # or adding copies to the timed forward pass.
         if self.meta[layer].numel() in (1032, 1040):
@@ -167,10 +171,11 @@ class Observer:
         pipeline._record_feature("matrix_key_pages")
         flags = self.buffer[len(self.hits)]
         result = self.api.complete(
-            geometry, ops, out, flags, tail, self.variant, k, v, table, lengths, offsets
+            geometry, ops, out, flags, tail, active, k, v, table, lengths, offsets
         )
         if self.live is not None:
-            self.live.save(n,layer,self.variant,q,k,v,table,lengths,result,self.meta[layer],flags)
+            self.live.save(n,layer,active,q,k,v,table,lengths,result,self.meta[layer],flags)
+        self.executed.append(active)
         self.hits.append(pos)
         return result
 
@@ -179,6 +184,7 @@ class Observer:
             assert self.index == 0
             return None
         assert self.index == 192 and self.hits == list(self.mixed)
+        assert self.executed == [self.layer_variant[layer] for _, layer in self.hits]
         shifts = {}
         if self.shift_marks:
             assert len(self.shift_marks) == len(self.hits)
@@ -208,6 +214,7 @@ class Observer:
             shifts = dict(shifted_heads=dict(counts), checked_heads=4 * len(self.hits), shifted_tiles=tiles)
         return dict(
             **shifts,
+            **(dict(refinement=self.refinement,effective=dict(Counter(self.executed))) if self.refinement else {}),
             calls=len(self.hits),
             by_keys=dict(self.counts),
             fit_layers=len(self.meta),
@@ -255,6 +262,25 @@ class Audit(NaturalAudit, BaseAudit):
     def arm_pv(self, variant, sizes, tail):
         self._pv = Observer(variant, sizes, tail)
         return self._pv.info()
+
+    def refine_values(self, plan):
+        op = self._pv
+        assert op.variant==1153 and tuple(op.sizes)==SIZES and len(op.mixed)==192
+        assert not op.active and not op.refinement and op.tail==256
+        v,layers = plan["variant"],plan["layers"]
+        assert v in (1175,1181,1182,1184,1185)
+        assert layers and sorted(set(layers))==layers and 0<=min(layers)<=max(layers)<48
+        proof = json.loads(Path("/work/proof.json").read_bytes())
+        assert proof["verified"] and proof["binary"] == op.api.digest
+        assert v in proof["args"]["variants"] and plan["layer_count"]==len(layers)
+        for n in SIZES:
+            for dtype in ("fp16","bf16"):
+                assert any(t["dtype"]==dtype and t["keys"]==n and t["tail"]==256
+                           and t["accuracy"][str(v)]["same_l2"]<.01 for t in proof["tests"])
+        for layer in layers:
+            op.layer_variant[layer] = v
+        op.refinement = plan
+        return op.layer_variant
 
     def set_live_capture(self, layers):
         from live_reference import Capture

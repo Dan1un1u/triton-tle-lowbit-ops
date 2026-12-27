@@ -63,6 +63,12 @@ def extract(path):
         a = item["audit"]
         if "dataflow" in run:
             hit_proof(a,run["dataflow"],run["expert_proof"])
+        if "refinement" in run:
+            plan = run["refinement"]
+            assert plan == a["pv"]["refinement"] and plan["layers"]==sorted(set(plan["layers"]))
+            n = plan["layer_count"] * 4
+            assert n==4*len(plan["layers"]) and 0<n<192
+            assert a["pv"]["effective"] == {str(run["variant"]):192-n,str(plan["variant"]):n}
         if "producer_check" in run:
             spec = a["producer"]
             assert spec["binary"] == x["producer"] and not spec["checked"]
@@ -87,7 +93,7 @@ def extract(path):
             assert spec["captured"] == 48 and spec["mode"] == "key"
             assert spec["binary"] == r["binary"]
     pick = ["case_set","shards","sampling","graph_mode","chunk","input_tokens","output_tokens",
-            "arm","variant","binary","stage","policy","aiter_graph","aiter_prefill","dataflow"]
+            "arm","variant","binary","stage","policy","aiter_graph","aiter_prefill","dataflow","refinement"]
     args = {k: run[k] for k in pick if k in run}
     sample = run["samples"][0]["audit"]
     for k in ("producer","decode_route","expert_next","mixer","decode_pages","decode_mv"):
