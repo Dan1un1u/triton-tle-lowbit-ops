@@ -232,6 +232,8 @@ def fp_control(variant):
 
 
 def exp_mode(variant):
+    if variant in (1206,1207,1208):
+        return variant-1203
     if variant in (831, 833, 835, 837, 931, 1091, 1093, 1125, 1128, 1129, 1137, 1138, 1140, 1142, 1178, 1179, 1180):
         return 0
     if 733 <= variant <= 927 or variant in TRANSFER:

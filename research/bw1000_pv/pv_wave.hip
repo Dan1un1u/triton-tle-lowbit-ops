@@ -268,6 +268,27 @@ __device__ __forceinline__ F2 direct_exp(F2 z,F2 scale) {
     return F2{__uint_as_float(u[0]),__uint_as_float(u[1])};
 }
 
+// Interior only. Encode two approximate exponent fields using the shared
+// rounding grid in [2,3]. One packed shift leaves the high lane with the
+// low lane's constant upper bits (0x80), also retained in the reference.
+// Mode 3 removes one rounding and is a bounded-input timing probe only.
+template<int Test>
+__device__ __forceinline__ F2 pair_exponent(F2 z,F2 mul) {
+    constexpr bool direct=Test==3;
+    constexpr float slope=direct ? 0x1p-9f : 0x1p-8f;
+    constexpr float b=(126.9424673f-16.f)*slope+(direct ? .5f:0.f);
+    F2 x=mul*slope,c={b,b},v;
+    asm("v_pk_fma_f32 %0, %1, %2, %3 clamp":"=v"(v):"v"(z),"v"(x),"v"(c));
+    if constexpr(!direct) v=v+F2{2.f,2.f};
+    if constexpr(Test==2)
+        return F2{__uint_as_float(__float_as_uint(v.x)<<9),__uint_as_float(__float_as_uint(v.y)<<9)};
+    uint64_t p;
+    __builtin_memcpy(&p,&v,sizeof(p));
+    p <<= direct ? 8:9;
+    __builtin_memcpy(&v,&p,sizeof(v));
+    return v;
+}
+
 // Research alternative: cancel the first Fourier harmonic of the linear
 // mantissa approximation, or recover a centered quadratic with packed FMAs.
 // Only used inside the guarded region. Edges keep real FP32 exp2.
@@ -496,7 +517,8 @@ __device__ __forceinline__ void consume(
     // Family 129 issues counterfactual work without changing the answer.
     // Use bits 17..19 only here, never for the old bypass diagnostics.
     constexpr int work=((PV_FAMILY==129 || PV_FAMILY==130) && !local_v)?((Pickup>>17)&7):0;
-    constexpr int cost_probe=(local_v||work) ? 0 : ((Pickup>>17)&7);
+    constexpr int exponent_probe=PV_FAMILY==135?((Pickup>>17)&7):0;
+    constexpr int cost_probe=(local_v||work||exponent_probe) ? 0 : ((Pickup>>17)&7);
     constexpr int echo=work&3;
     static_assert(!work || (!Edge && !fp_inner && T==128 && (Pickup&128)));
     static_assert(!cost_probe || (PV_FAMILY==87 && !Edge && !fp_inner));
@@ -805,7 +827,9 @@ __device__ __forceinline__ void consume(
                         p[j]=__builtin_amdgcn_exp2f(arg.x);
                         p[j+1]=__builtin_amdgcn_exp2f(arg.y);
                     } else if constexpr(directed) {
-                        F2 ex=direct_exp<directed>(z,mul);
+                        F2 ex;
+                        if constexpr(exponent_probe) ex=pair_exponent<exponent_probe>(z,mul);
+                        else ex=direct_exp<directed>(z,mul);
                         p[j]=ex.x;
                         p[j+1]=ex.y;
                     } else if constexpr((Path>>19)&7) {
@@ -1717,7 +1741,7 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
-#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125 || PV_FAMILY == 127 || PV_FAMILY == 129 || PV_FAMILY == 130 || PV_FAMILY == 131 || PV_FAMILY == 134
+#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125 || PV_FAMILY == 127 || PV_FAMILY == 129 || PV_FAMILY == 130 || PV_FAMILY == 131 || PV_FAMILY == 134 || PV_FAMILY == 135
 // Keep the prefix cut and softmax arithmetic identical across all schedules.
 // V columns and fragments change order only while staged in LDS.
 template<int Pickup>
@@ -1905,7 +1929,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1205)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1208)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -2098,6 +2122,19 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1181: case 1182: case 1183: group_scale<1>(a,stream); break;
         case 1184: group_scale<2>(a,stream); break;
         case 1185: group_scale<3>(a,stream); break;
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+    #endif
+    #if PV_FAMILY == 135
+    using namespace bwpv::transfer;
+    constexpr int base=161|(3<<13)|(1<<24);
+    switch(variant) {
+        case 1119: route<161>(a,stream); break;
+        case 1153: route<base>(a,stream); break;
+        case 1206: route<base|(1<<17)>(a,stream); break;
+        case 1207: route<base|(2<<17)>(a,stream); break;
+        case 1208: route<base|(3<<17)>(a,stream); break;
         default: return hipErrorInvalidValue;
     }
     return hipGetLastError();

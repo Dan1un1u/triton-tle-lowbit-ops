@@ -11,6 +11,9 @@ import sys
 # 1201..1204 each refine one KV head. 1205 includes the middle two.
 LOCAL_KV = {1201:(0,),1202:(1,),1203:(2,),1204:(3,),1205:(1,2)}
 NEXT = {
+    1206: "paired-shift9-clamped",
+    1207: "per-lane-shift9-clamped",
+    1208: "paired-shift8-bounded-probe",
     **{v:"local-v-heads-"+"".join(map(str,h)) for v,h in LOCAL_KV.items()},
     1195: "two-panel-wide-V-lds",
     1196: "two-panel-wide-V-lds-mmac",

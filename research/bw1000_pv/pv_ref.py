@@ -48,6 +48,20 @@ def edge_sum(weights, v, chunk):
 def fast_weight(logits, mode):
     # FP32 float code construction. The control and every protected
     # region retain exp2. No integers from the HIP implementation are used.
+    if mode in (3,4,5):
+        if mode==5:
+            # Use only for inputs with no wrapped negative exponent.
+            assert float(logits.amin()) > -110.
+            raw = (logits/512. + ((126.9424673-16.)/512.+.5)).clamp_(0.,1.)
+            bits = ((raw-.5)*4294967296.).to(torch.int32)
+        else:
+            raw = (logits/256. + (126.9424673-16.)/256.).clamp_(0.,1.)
+            # Produce the mathematical 2^-22 grid without using the
+            # kernel's cross-lane bit construction.
+            bits = ((raw*4194304.).round()*512.).to(torch.int32)
+        if mode in (3,5):
+            bits[...,1::2] += 128 if mode == 3 else 63
+        return bits.view(torch.float32)
     if mode == 2:
         # Exact power-of-two multipliers preserve binary32 rounding.
         mapped = (logits + (126.9424673 - 16.0)).clamp_(0.0, 255.99998)
