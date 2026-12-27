@@ -19,12 +19,15 @@ def paths(hist, tail_id=None):
         raise ValueError("Counterfactual probes are not deployable")
     assert "epi" in flags and not set(flags)&{"implicit","fixed","bare","clock","jointclock","nocorr","nopack"}
     guard, = [f for f in flags if f.startswith("g") and "x" in f]
-    if set(flags)&{"early","eagerks","hm","stream","nosync","p128","readcache","readmem"}:
+    if set(flags)&{"early","eagerks","hm","stream","nosync","p128","readcache","readmem","h384","h576","h768","h192","h256",
+                   "interleave","short2","short4","short8","wide2","wide8","p4","cta1","cta2","cta3"}:
         raise ValueError("This scheduling or layout experiment is not eligible for deployment")
     closed=bool(set(flags)&{"join","joint","joinv","waitq","separate"})
     if tail_id is None:
         tail_id=read(hist/"attention.json").get("tail_id","epi")
-    assert tail_id in (("epi11","epi14","epi15","epi16","epi19","epi20","epi21","epi22","epi23") if closed else ("epi",))
+    assert tail_id in (("epi11","epi14","epi15","epi16","epi19","epi20","epi21","epi22","epi23","epi64","epi67") if closed else ("epi",))
+    if tail_id in ("epi64","epi67"):
+        assert guard=="g1x0" and "denseflags" in flags and flags[0]=="e4"
     return [hist,hist.parent/(tail_id+"-"+guard)]
 
 

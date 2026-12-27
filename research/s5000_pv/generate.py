@@ -111,6 +111,21 @@ def generate(work, name):
         elif flag in ("intvote","maxvote","warpcheck","bypass","sum4"):
             from stage22 import vote
             sm=vote(sm,flag)
+        elif flag.startswith("q"):
+            from issue33 import change as issue
+            s,sm=issue(s,sm,flag)
+        elif flag.startswith("cta"):
+            from squad32 import compact as shrink
+            s,mu=shrink(s,mu,int(flag[3:]))
+        elif flag.startswith("pad"):
+            from coef32 import change as stripes
+            s=stripes(s,flag)
+        elif flag.startswith("pl") or flag in ("p4","pwords","pvec","interleave","fullks","diagfloat"):
+            from pack32 import change
+            s,sm=change(s,sm,flag)
+        elif flag in ("short2","short4","short8","wide2","wide8"):
+            from bridge import bridge
+            s=bridge(s,flag,False)
         elif flag in ("h384","h576","h192","h768","h256"):
             s=replace(s,"constexpr int shared_query_block = 480;",f"constexpr int shared_query_block = {int(flag[1:])};")
         elif flag.startswith(("ahead","diag","skew")) or flag in ("prefence","voteafter","drainp","addr32"):

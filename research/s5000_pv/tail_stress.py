@@ -34,10 +34,12 @@ def run(args):
             ws.launch(1,y)
             return y
         call()
-        assert torch.equal(y,ref),(name,diff(y,ref))
+        err=diff(y,ref)
+        assert torch.equal(y,ref) or args.allow_roundoff and float(err)<.01,(name,err)
+        target=y.clone()
         times[name]=call
         g,_=capture_graph(torch.musa,call)
-        record=probe[name]=dict(sha=key,failures=[])
+        record=probe[name]=dict(sha=key,failures=[],vs_base=err)
         for i in range(args.count):
             if i%16==0:
                 y.zero_()
@@ -45,9 +47,9 @@ def run(args):
                 g.replay()
             else:
                 call()
-            if not torch.equal(y,ref):
-                ix=(y!=ref).nonzero().cpu()
-                item=dict(iteration=i,graph=bool(i%2),elements=len(ix),l2=diff(y,ref),
+            if not torch.equal(y,target):
+                ix=(y!=target).nonzero().cpu()
+                item=dict(iteration=i,graph=bool(i%2),elements=len(ix),l2=diff(y,target),
                           q_range=[int(ix[:,0].min()),int(ix[:,0].max())],heads=ix[:,1].unique().tolist(),
                           lanes=ix[:,2].unique().tolist()[:16])
                 record["failures"].append(item)
@@ -56,9 +58,11 @@ def run(args):
                     break
         record["checked"]=i+1
         assert torch.equal(states,z.state)
-        print(name,i+1,len(record["failures"]),flush=True)
+        if record["failures"]:
+            del times[name]
+        print(name,i+1,len(record["failures"]),err,flush=True)
         args.output.write_text(json.dumps(report,indent=2,allow_nan=False))
-    result=time_graphs(times,41)
+    result=time_graphs(times,args.repeats)
     report.update(**result)
     print(result["median_ms"],flush=True)
     args.output.write_text(json.dumps(report,indent=2,allow_nan=False))
@@ -73,4 +77,6 @@ if __name__=="__main__":
     p.add_argument("--ctx",type=int,default=24576)
     p.add_argument("--count",type=int,default=4096)
     p.add_argument("--stop",type=int,default=4)
+    p.add_argument("--repeats",type=int,default=41)
+    p.add_argument("--allow-roundoff",action="store_true")
     run(p.parse_args())

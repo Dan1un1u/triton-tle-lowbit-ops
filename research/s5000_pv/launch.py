@@ -53,6 +53,27 @@ def main():
                    FP_PROOF=str(fp/"fp.json"))
         for key,dest in (("FP_HISTORY","/guard-h.so"),("FP_TAIL","/guard-t.so"),("FP_PROOF","/guard-proof.json")):
             mounts+=' --mount "type=bind,src=$'+key+',dst='+dest+',readonly"'
+    if os.environ.get("S5000_WRITER_FROM"):
+        import ingress_seal
+        assert args.arm=="w8a8" and os.environ.get("S5000_GUARD_FROM")
+        writer=Path(os.environ["S5000_WRITER_FROM"]).resolve(strict=True)
+        ingress_seal.proof(writer)
+        env.update(WT_SO=str(writer/"writer.so"),WT_PROOF=str(writer/"writer.json"))
+        mounts+=' --mount "type=bind,src=$WT_SO,dst=/ingress.so,readonly"'
+        mounts+=' --mount "type=bind,src=$WT_PROOF,dst=/ingress-proof.json,readonly"'
+    if os.environ.get("S5000_PREVIOUS_FROM"):
+        assert args.arm=="w8a8" and os.environ.get("S5000_GUARD_FROM") and "--crossover" in extra
+        prev=Path(os.environ["S5000_PREVIOUS_FROM"]).resolve(strict=True)
+        guard=Path(os.environ["S5000_PREVIOUS_GUARD"]).resolve(strict=True)
+        seal.verify(prev)
+        _,pt=seal.paths(prev)
+        _,gt=fp_seal.paths(guard,fp_seal.verify(guard))
+        for i,(src,dst) in enumerate(((prev/"attention.json","pv-proof.json"),
+                                     (prev/"candidate.so","tested-history.so"),(pt/"candidate.so","pv-tail.so"),
+                                     (guard/"fp.json","guard-proof.json"),(guard/"candidate.so","guard-h.so"),
+                                     (gt/"candidate.so","guard-t.so"))):
+            env["PV_OLD_"+str(i)]=str(src)
+            mounts+=' --mount "type=bind,src=$PV_OLD_'+str(i)+',dst=/previous-'+dst+',readonly"'
     script = (BACKEND/"run-32k.sh").read_text()
     script, n = re.subn("^source_dir=.*$", 'source_dir="$PWD"', script, flags=re.MULTILINE)
     assert n == 1 and script.count("runtime_mounts=()") == 1

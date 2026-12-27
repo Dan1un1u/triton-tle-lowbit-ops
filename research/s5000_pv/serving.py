@@ -15,29 +15,32 @@ def digest(file):
 
 class Binding:
     """One request, four sequential chunks, one rank. No prefix cache."""
-    def __init__(self):
-        cfg = json.loads(Path("/pv-proof.json").read_text())
+    def __init__(self, previous=False):
+        prefix="/previous-" if previous else "/"
+        cfg = json.loads(Path(prefix+"pv-proof.json").read_text())
         self.name = cfg["variant"]
         self.cfg = cfg
-        self.history = "/tested-history.so"
-        self.tail = "/pv-tail.so"
+        self.history = prefix+"tested-history.so"
+        self.tail = prefix+"pv-tail.so"
         self.libs, _ = entries(self.history,self.tail)
         self.hashes = [digest(lib._name) for lib,_ in self.libs]
         assert self.hashes == [m["candidate.so"] for m in cfg["builds"]]
         assert cfg["runtime"]==digest(Path(__file__).with_name("runtime.py"))
-        self.guard=Path("/guard-proof.json").is_file()
+        self.guard=Path(prefix+"guard-proof.json").is_file()
         if self.guard:
             from .float_path import FloatWorkspace
-            proof=json.loads(Path("/guard-proof.json").read_text())
-            self.fplib,_=entries("/guard-h.so","/guard-t.so")
+            proof=json.loads(Path(prefix+"guard-proof.json").read_text())
+            self.guard_paths=(prefix+"guard-h.so",prefix+"guard-t.so")
+            self.fplib,_=entries(*self.guard_paths)
             self.fp_hashes=[digest(lib._name) for lib,_ in self.fplib]
             assert self.fp_hashes==[m["candidate.so"] for m in proof["builds"]]
             assert proof["path"]==digest(Path(__file__).with_name("float_path.py"))
             self.cfg["guard"]=proof
             self.fp_ws=FloatWorkspace
         assert native.history_candidate is None
-        assert portable.prefill_paged_attention is native.prefill_paged_attention
-        portable.prefill_paged_attention = self
+        if not previous:
+            assert portable.prefill_paged_attention is native.prefill_paged_attention
+            portable.prefill_paged_attention = self
         self.active = False
 
     def begin(self, mode, protect):
@@ -73,7 +76,7 @@ class Binding:
         if self.matched or ctx==8192 or pos in self.protect:
             if not self.guard:
                 return native.prefill_paged_attention(*raw)
-            ws=self.fp_ws(args,"/guard-h.so","/guard-t.so")
+            ws=self.fp_ws(args,*self.guard_paths)
             assert ws.parts is self.fplib and 0<=pos<48
             ws.run(out)
             self.fp_used.setdefault(ctx,[]).append(pos)

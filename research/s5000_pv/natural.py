@@ -23,6 +23,8 @@ class NaturalWorker(frozen.GraphReplayWorker):
         # Keep the handoff graph instrumentation and explicitly restore vLLM's sampler.
         self.model_runner._sample = self.fixed_decode.original
         self.binding = None
+        self.ingress = None
+        self.previous = None
         if TESTED:
             from research.s5000_pv.serving import Binding
             if common:
@@ -39,11 +41,30 @@ class NaturalWorker(frozen.GraphReplayWorker):
                     self.binding.range_layers=WIDE
                     self.binding.adaptive=True
             info["pv"] = self.binding.cfg
+            if Path("/ingress-proof.json").is_file():
+                from .ingress_seal import PrefillWriter
+                self.ingress=PrefillWriter()
+                info["ingress"]=self.ingress.cfg
+            if Path("/previous-pv-proof.json").is_file():
+                assert adaptive and not common
+                self.previous=Binding(previous=True)
+                self.previous.range_layers=WIDE
+                self.previous.adaptive=True
+                info["previous"]=self.previous.cfg
+                self.current=self.binding
         return info
 
     def begin_natural_s5000(self, mode, protect, record=()):
         assert self.model_runner._sample is self.fixed_decode.original
         self.begin_fixed_request()
+        if self.ingress:
+            self.ingress.begin(mode)
+        if self.previous:
+            from backends.mthreads_s5000 import portable_runtime as portable
+            self.binding=self.previous if mode=="previous" else self.current
+            portable.prefill_paged_attention=self.binding
+            if mode=="previous":
+                mode="candidate"
         if self.binding:
             self.binding.begin(mode,protect)
             if record:
@@ -58,6 +79,8 @@ class NaturalWorker(frozen.GraphReplayWorker):
         if self.binding:
             pv = self.binding.finish()
             report["pv"] = pv
+        if self.ingress:
+            report["ingress"]=self.ingress.end()
         return report
 
 
@@ -109,6 +132,9 @@ def main():
     p.add_argument("--first", type=int, default=0)
     p.add_argument("--count", type=int, default=384)
     p.add_argument("--warmup", type=int, default=3)
+    p.add_argument("--crossover",choices=("pair","triple"),
+                   help="Compare against the saved three-layer arm, optionally include matched FP16")
+    p.add_argument("--unseen32",action="store_true", help="Separate, preregistered 32 SQuAD + 96 retrieval requests")
     p.add_argument("--trajectory-only", action="store_true")
     p.add_argument("--paired",action="store_true",help="ABBA on repeated natural-generation prompts")
     p.add_argument("--three-way",action="store_true",help="Rotate frozen, matched FP16 and mixed-precision arms")
@@ -134,6 +160,12 @@ def main():
         assert not (args.scan or args.after_trace or args.paired or args.layer_audit)
     if args.paired or args.scan or args.dev_scan or args.after_trace or (args.record_projection and not args.project_first_task):
         assert args.trajectory_only and TESTED and 0<=args.dev_scan<=24
+    if args.crossover:
+        assert TESTED and Path("/previous-pv-proof.json").is_file()
+        assert args.adaptive and args.protect==[4,14,45]
+        assert not (args.after_trace or args.matched_pair or args.paired_protect or args.matched_only
+                    or args.common_layers or args.record_projection or args.layer_audit or args.scan
+                    or args.dev_scan or args.paired)
     if args.matched_pair:
         assert TESTED and args.protect and Path("/guard-proof.json").is_file()
         assert not (args.paired or args.scan or args.layer_audit or args.matched_only or
@@ -184,11 +216,13 @@ def main():
     if args.arm != "bf16":
         assert model_type=="compressed-tensors"
     ids, _ = frozen.workload(args.trajectory)
+    if args.unseen32:
+        assert not (args.trajectory_only or args.layer_audit or args.dev_scan or args.record_projection)
     if args.trajectory_only:
         tok = None
         rows = [["trajectory", ids]] * args.count
     else:
-        tok, rows = cases(Path("/tasks"), args.first, args.count)
+        tok, rows = cases(Path("/tasks"), args.first, args.count,args.unseen32)
         if args.layer_audit:
             from .layer_audit import select_indices
             subset=select_indices([item[0] for item in rows])
@@ -232,6 +266,8 @@ def main():
                 first=args.first, count=args.count, warmup=args.warmup, forced_tokens=0, profiler=False,
                 paired=args.paired, scan=args.scan, protected=args.protect, three_way=args.three_way,
                 dispatch=dispatch, vllm=__version__, torch=torch.__version__, triton=triton.__version__)
+    if args.unseen32:
+        head["unseen32"]=True
     if args.layer_audit:
         head.update(layer_audit=True,count=len(rows),indices=subset,common_layers=args.common_layers)
     if args.center_study:
@@ -250,6 +286,12 @@ def main():
     with ExitStack() as stack:
         masks=[args.protect]
         outputs=[args.output.with_suffix(".jsonl")]
+        if args.crossover:
+            masks.append(args.protect)
+            outputs.append(args.output.parent/"previous.jsonl")
+            if args.crossover=="triple":
+                masks.append(args.protect)
+                outputs.append(args.output.parent/"matched.jsonl")
         if args.matched_pair:
             masks.append(args.protect)
             outputs.append(args.output.parent/"matched.jsonl")
@@ -261,18 +303,27 @@ def main():
             print(json.dumps(item,allow_nan=False,separators=(",",":")),file=streams[slot],flush=True)
         for slot,mask in enumerate(masks):
             hdr=dict(head,protected=mask)
-            if len(masks)==2:
+            if args.crossover:
+                hdr.update(crossover=args.crossover,crossover_slot=slot)
+            elif len(masks)==2:
                 if args.matched_pair:
                     hdr.update(matched_slot=slot)
                 else:
                     hdr.update(guard_pair=True,guard_slot=slot)
             write(hdr,slot)
         # Reset at each request and keep a full 32K prompt even on the second arm.
-        order=((i,j) for i in range(-args.warmup,len(rows))
-               for j in (range(len(masks)) if i%2==0 else reversed(range(len(masks)))))
-        for idx,slot in order:
+        def positions(i):
+            if len(masks)==3:
+                # All six orders. Each arm appears twice in each position and
+                # follows each of the other arms equally often per six prompts.
+                return ((0,1,2),(1,2,0),(2,0,1),(2,1,0),(1,0,2),(0,2,1))[i%6]
+            return range(len(masks)) if i%2==0 else reversed(range(len(masks)))
+        order=((i,j,p) for i in range(-args.warmup,len(rows)) for p,j in enumerate(positions(i)))
+        for idx,slot,position in order:
             item = rows[idx] if idx>=0 else ["warmup", ids]
             mode="candidate" if TESTED else "frozen"
+            if args.crossover:
+                mode=("candidate","previous","matched")[slot]
             if args.matched_only or (args.matched_pair and slot==1):
                 mode="matched"
             if args.paired and idx%4 in (0,3):
@@ -290,10 +341,15 @@ def main():
             check(audit, args.arm)
             if TESTED:
                 assert audit["pv"]["active"]==(mode!="frozen")
-                assert audit["pv"]["hashes"]==[b["candidate.so"] for b in dispatch["pv"]["builds"]]
-                if "guard" in dispatch["pv"]:
+                contract=dispatch["previous" if mode=="previous" else "pv"]
+                assert audit["pv"]["hashes"]==[b["candidate.so"] for b in contract["builds"]]
+                if "ingress" in dispatch:
+                    used=mode not in ("previous","frozen")
+                    assert audit["ingress"]["calls"]==(192 if used else 0)
+                    assert audit["ingress"]["sha256"]==dispatch["ingress"]["writer" if used else "original"]
+                if "guard" in contract:
                     assert audit["pv"]["matched"]==(mode=="matched")
-                    assert audit["pv"]["fp_hashes"]==[b["candidate.so"] for b in dispatch["pv"]["guard"]["builds"]]
+                    assert audit["pv"]["fp_hashes"]==[b["candidate.so"] for b in contract["guard"]["builds"]]
             assert response.finished and not response.num_cached_tokens and response.prompt_token_ids == item[1]
             result, = response.outputs
             gen = list(result.token_ids)
@@ -311,8 +367,8 @@ def main():
                 # Deliberately withhold times from instrumented comparisons.
                 for k in ("wall_s","tpot_ms","prefill_s","decode_s"):
                     del sample[k]
-            if len(masks)==2:
-                sample["pair_position"]=slot^(idx%2)
+            if len(masks)>1:
+                sample["pair_position"]=position
             write(sample,slot)
             if args.layer_audit:
                 print("layer_audit",idx,slot,flush=True)

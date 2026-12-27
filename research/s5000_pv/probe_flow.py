@@ -29,6 +29,11 @@ def case(a,layer,ctx):
         diag=any(flag.startswith("diag") for flag in name.split("-"))
         assert diag==a.diagnostic or f==a.base
         tail=a.tail
+        if a.bridge:
+            from bridge import MODES
+            for k in name.split('-'):
+                if k in MODES:
+                    tail=f.parent/(MODES[k]+'-g1x0')
         if f==a.base:
             ws=baseline
         else:
@@ -87,6 +92,7 @@ if __name__=='__main__':
     p.add_argument('--checks',type=int,default=24)
     p.add_argument('--repeats',type=int,default=37)
     p.add_argument('--diagnostic',action='store_true')
+    p.add_argument('--bridge',action='store_true')
     a=p.parse_args()
     result=dict(card=os.environ['PV_GPU'],base=a.base.name,diagnostic=a.diagnostic,checks=a.checks,cases=[])
     for shape in a.case or ['47x32768']:

@@ -110,6 +110,14 @@ def patch_tail(folder, guard, restore):
         s=replace(s,"constexpr int shared_query_block = 480;",f"constexpr int shared_query_block = {span};")
         u.write_text(u.read_text().replace("#define FLAGOS_SQUADS 3",f"#define FLAGOS_SQUADS {shape}"))
         restore="epi14"
+    if restore in ("epi40","epi41","epi42","epi43","epi44"):
+        from bridge import bridge
+        s=bridge(s,restore,True)
+        restore="epi14"
+    option = int(restore[3:]) if restore[3:].isdigit() else -1
+    if option in range(60,70):
+        assert guard==("g0x0" if raw_fp else "g1x0")
+        restore="epi14"
     combined_producer = restore in ("epi24","epi25")
     triple = restore in ("epi26","epi27")
     if combined_producer:
@@ -202,6 +210,9 @@ def patch_tail(folder, guard, restore):
     clear(ignored);""")
     s = replace(s, "tiled_mma_pv, tPcP, problem_size);",
                 "tiled_mma_pv, tPcP, problem_size, identity_scale, ignored);", 2)
+    if option in range(60,70):
+        from causal32 import apply
+        s=apply(s,option,not raw_fp)
     h.write_text(s)
 
 

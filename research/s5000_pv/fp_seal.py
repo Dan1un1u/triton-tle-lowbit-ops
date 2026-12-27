@@ -7,7 +7,7 @@ from seal import HERE, ORIGINAL, digest, manifest, read
 
 def paths(hist, report):
     tail=report["tail"]
-    assert tail in {"fp14-g0x0","fp21-g0x0"}
+    assert tail in {"fp14-g0x0","fp21-g0x0","fp67-g0x0","fp64-g0x0"}
     return hist,hist.parent/tail
 
 

@@ -62,12 +62,15 @@ def grade(tok, item, ids):
     return benchmark_score(tok.backend_tokenizer, ids, item[2])
 
 
-def cases(folder, first, limit):
+def cases(folder, first, limit, unseen=False):
     from transformers import AutoTokenizer
     from .lookup import example
     model = Path("/models/float")
     assert hashlib.sha256((model / "tokenizer.json").read_bytes()).hexdigest() == TOKENIZER
     tok = AutoTokenizer.from_pretrained(model, local_files_only=True)
+    if unseen:
+        from .unseen32 import reserve
+        return tok,reserve(tok,folder,first,limit)
     assert 0 <= first < 384 and 1 <= limit <= 384 - first
     expected = Path(__file__).with_name("request_ids.txt").read_text().splitlines()
     assert len(set(expected)) == len(expected) == 384
