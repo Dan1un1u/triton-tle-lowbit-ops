@@ -15,8 +15,9 @@ import pv_stage as stage
 
 
 class Alignment(Delta):
-    def __init__(self,end):
+    def __init__(self,end,grouped=False):
         super().__init__()
+        self.grouped=grouped
         self.end=end
         self.replacements=None
         self.bound={}
@@ -42,6 +43,34 @@ class Alignment(Delta):
             self.names.append(name)
         def encode(x):
             return x.round().clamp_(-127,127)
+        if self.grouped:
+            # V scales read only fully visible 128-key groups. Each of the
+            # 128 columns uses the old step times one new block multiplier.
+            # The linear perturbation is valid with the old FP16 guards held.
+            block=offset.reshape(4,-1,128,128)
+            zero=torch.zeros_like(h[:,:1])
+            tile=block.abs().amax(2,keepdim=True).clamp_min(1.e-5)/127.
+            for channels in (128,32,16,8,4,1):
+                factors=tile.view(4,-1,128//channels,channels).amax(-1,keepdim=True)
+                factors=factors.expand(-1,-1,-1,channels).reshape_as(tile)
+                def save(label,s):
+                    code=encode(block/s)*s
+                    register(label,code.reshape_as(offset),zero)
+                save(f"block{channels}",factors)
+                if channels in (16,1):
+                    # Upper power of two with one mantissa bit. Never shrink
+                    # a scale beyond its empirical 127-code range.
+                    m,e=torch.frexp(factors)
+                    save(f"grid{channels}",torch.ldexp(torch.ceil(m*4),e-2))
+                if channels==16:
+                    # Store a short correction for large channels alone.
+                    save("boost16",torch.minimum(factors*1.025,torch.ones_like(factors)))
+            # Fixed grouping is a control for a fourfold GEMM epilogue.
+            for tokens in (64,32):
+                small=block.view(4,-1,tokens,128)
+                factor=small.abs().amax(2,keepdim=True).clamp_min(1.e-5)/127.
+                register(f"token{tokens}",(encode(small/factor)*factor).view_as(offset),zero)
+            return
         def affine(name,code):
             c=code[:,256:self.end]
             y=c-avg(c)
@@ -106,10 +135,10 @@ class Alignment(Delta):
 
 
 @torch.no_grad()
-def assess(keys,layer):
+def assess(keys,layer,grouped=False):
     v=1153
     lead=stage.FRONT[v] if keys==8192 else 0
-    delta=Alignment(lead or keys-8192)
+    delta=Alignment(lead or keys-8192,grouped)
     raw=request(layer,keys,torch.bfloat16)
     _,_,_,mixed,new,_=reference(
         raw,128,256,stage.edge_width(v),stage.k_correction(v),stage.exp_mode(v),
@@ -125,14 +154,15 @@ def assess(keys,layer):
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--layers",type=int,nargs="+",default=[0,1,45,47,12,24,36])
+    parser.add_argument("--grouped",action="store_true")
     args=parser.parse_args()
     torch.set_num_threads(4)
     assert Path("/cases/inputs.json").exists() and Path("/first/inputs.json").exists()
-    data=dict(complete=False,diagnostic=True,protection="fixed to 1153",tests=[])
+    data=dict(complete=False,diagnostic=True,grouped=args.grouped,protection="fixed to 1153",tests=[])
     path=Path("fit.json")
     for layer in args.layers:
         for keys in (8192,16384,24576,32768):
-            data["tests"].append(assess(keys,layer))
+            data["tests"].append(assess(keys,layer,args.grouped))
             path.write_text(json.dumps(data,allow_nan=False)+"\n")
     data["complete"]=True
     path.write_text(json.dumps(data,allow_nan=False)+"\n")
