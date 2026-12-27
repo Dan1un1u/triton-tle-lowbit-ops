@@ -73,6 +73,9 @@ class Delta:
                        if_p_exact=total-buf["p"]-buf["both"],
                        if_v_exact=total-buf["round_v"]-buf["clip_v"]-buf["both"],
                        if_mass=total+buf["mass_adjustment"], if_fit=total+buf["fit_adjustment"])
+        for name in ("raw_v", "row_v_center", "share_2", "wide_p", "wide_raw_v"):
+            if name in buf:
+                results[name] = buf[name] + (total-known)
         return dict(active=int(self.active), possible=self.covered, zero=int(self.nzero),
                     relative={k: per_head(mixed+y, mixed) for k, y in results.items()},
                     l2={k: float(y.norm()/mixed.norm()) for k,y in results.items()})

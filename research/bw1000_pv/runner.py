@@ -128,6 +128,7 @@ def launch():
             "producer",
             "route",
             "delta",
+            "design",
             "resident",
             "front-error",
             "clocks",
@@ -295,7 +296,7 @@ def launch():
     if a.inputs:
         extra += ["-v", str(a.inputs.resolve(strict=True)) + ":/cases:ro"]
     if a.first_inputs:
-        assert a.action in ("op", "rescue", "delta") and a.inputs
+        assert a.action in ("op", "rescue", "delta", "design") and a.inputs
         extra += ["-v", str(a.first_inputs.resolve(strict=True)) + ":/first:ro"]
     if a.action in ("capture", "capturepv"):
         assert a.capture_to
@@ -379,6 +380,7 @@ def launch():
         "survey": ["survey", "custom", "/work/survey.py"],
         "micro": ["micro", "custom", "/work/micro.py"],
         "moe": ["moe", "custom", "/work/moe_replay.py"],
+        "design": ["design", "custom", "/work/pv_design.py"],
         "delta": ["delta", "custom", "/work/pv_delta.py"],
         "route": ["route", "custom", "/work/route_replay.py"],
         "producer": ["producer", "custom", "/work/qkv_replay.py"],
