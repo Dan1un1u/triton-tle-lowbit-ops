@@ -73,6 +73,8 @@ class Delta:
                        if_p_exact=total-buf["p"]-buf["both"],
                        if_v_exact=total-buf["round_v"]-buf["clip_v"]-buf["both"],
                        if_mass=total+buf["mass_adjustment"], if_fit=total+buf["fit_adjustment"])
+        for name in getattr(self,"names",()):
+            results[name] = total + buf[name]
         for name in ("raw_v", "row_v_center", "share_2", "wide_p", "wide_raw_v"):
             if name in buf:
                 results[name] = buf[name] + (total-known)

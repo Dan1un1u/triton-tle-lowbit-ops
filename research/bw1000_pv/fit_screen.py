@@ -1,0 +1,138 @@
+"""Prefix-only V quantizer diagnostics under identical P codes and protections.
+
+Errors are formed by applying the difference of the two linear operators to
+exactly the same probabilities. No new route can pass model admission here.
+"""
+import argparse
+import json
+from pathlib import Path
+
+import torch
+from pv_delta import Delta
+from pv_ref import reference
+from fixtures import request
+import pv_stage as stage
+
+
+class Alignment(Delta):
+    def __init__(self,end):
+        super().__init__()
+        self.end=end
+        self.replacements=None
+        self.bound={}
+        self.names=[]
+
+    def prepare(self,offset,quant):
+        # All variables are in units of the original 127-step grid, indexed
+        # as [head, token, channel]. The observed side excludes the first
+        # two protected pages. Future values never decide a parameter.
+        h=offset[:,256:self.end]
+        q=quant[:,256:self.end]
+        assert h.shape[1] > 0
+        self.replacements={}
+        def avg(x):
+            return x.mean(dim=1,keepdim=True)
+        def register(name, new, intercept, gain=1.):
+            # Encoded value is gain * new. The restored center is increased
+            # by intercept, multiplied by the *floating* probability mass.
+            error=gain*new[:,256:self.end]+intercept-h
+            self.bound[name]=dict(rms=float(error.square().mean().sqrt()),
+                                  mean_rms=float(avg(error).square().mean().sqrt()))
+            self.replacements[name]=(gain*new-quant,intercept)
+            self.names.append(name)
+        def encode(x):
+            return x.round().clamp_(-127,127)
+        def affine(name,code):
+            c=code[:,256:self.end]
+            y=c-avg(c)
+            scale=(avg(y*(h-avg(h)))/avg(y.square()).clamp_min(1.e-8)).clamp(.8,1.2)
+            register(name,code,avg(h-scale*c),scale)
+        register("center_bias",quant,avg(h-q))
+        affine("least_squares",quant)
+        # Two bounds using the extrema already read for the reference fit.
+        upper=h.amax(dim=1,keepdim=True)
+        lower=h.amin(dim=1,keepdim=True)
+        symmetric=torch.maximum(upper,-lower).clamp_min(.1)/127.
+        register("radius",encode(offset/symmetric),torch.zeros_like(upper),symmetric)
+        delta=(upper+lower)*.5
+        radius=(upper-lower).clamp_min(.2)/254.
+        register("midrange",encode((offset-delta)/radius),delta,radius)
+        # Quantization phase selection on visible history, with an explicit
+        # penalty for a constant error across a diffuse attention window.
+        best=torch.full_like(upper,float("inf"))
+        phase=torch.zeros_like(best)
+        gain=torch.ones_like(best)
+        for ratio in (1.,.96875,.90625,.8125):
+            for shift in (0.,.25,-.25,.5):
+                residual=ratio*encode((h-shift)/ratio)+shift-h
+                risk=avg(residual.square())+128*avg(residual).square()
+                take=risk<best
+                phase=torch.where(take,shift,phase)
+                gain=torch.where(take,ratio,gain)
+                best=torch.minimum(best,risk)
+        optimal=encode((offset-phase)/gain)
+        register("moments",optimal,phase,gain)
+        register("moments_bias",optimal,avg(h-gain*optimal[:,256:self.end]),gain)
+        # Paired and four-token error feedback. This is local to each 128-key
+        # interior panel. Avoiding roundoff in a local sum may harm a spike.
+        for group in (2,4,8):
+            parts=[]
+            for t in range(group):
+                z=offset[:,t::group]
+                carry=z if t==0 else carry+z
+                x=encode(carry)
+                parts.append(x)
+                carry=carry-x
+            register(f"feedback{group}",torch.stack(parts,dim=2).reshape_as(offset),
+                     torch.zeros_like(upper))
+
+    def __call__(self,inner,codes,step_p,offset,quant,step,mass,left,right,cuts,isolated):
+        super().__call__(inner,codes,step_p,offset,quant,step,mass,left,right,cuts,isolated)
+        if self.replacements is None:
+            self.prepare(offset,quant)
+        p=inner.reshape(4,1024,-1)
+        dq=(codes.view_as(inner)*step_p).reshape_as(p)
+        # Never modify reference weights or their views.
+        live=torch.ones((4,1,right-left),device=p.device,dtype=torch.bool)
+        for head,cut in cuts:
+            if cut<right:
+                live[head,:,cut-left:cut-left+128 if isolated else right-left]=False
+        dq.masked_fill_(~live,0)
+        area=p.masked_fill(~live,0).sum(-1,keepdim=True)
+        for name,(change,bias) in self.replacements.items():
+            delta=(torch.bmm(dq,change[:,left:right])+area*bias)/mass*step[:,None]
+            self.parts.setdefault(name,[]).append(
+                delta.view(4,128,8,128).transpose(0,1).reshape(128,32,128))
+
+
+@torch.no_grad()
+def assess(keys,layer):
+    v=1153
+    lead=stage.FRONT[v] if keys==8192 else 0
+    delta=Alignment(lead or keys-8192)
+    raw=request(layer,keys,torch.bfloat16)
+    _,_,_,mixed,new,_=reference(
+        raw,128,256,stage.edge_width(v),stage.k_correction(v),stage.exp_mode(v),
+        127,stage.centered_fit(v),stage.refit(v),False,stage.shift_limits(v,keys),
+        [],stage.aligned_v(v),lead,stage.range_factor(v,keys),
+        [] if stage.isolated(v,keys) else None,variant=v,decomposition=delta)
+    out=delta.finish(mixed,new,lead)
+    print(keys,layer,{k:round(max(x)*100,4) for k,x in out["relative"].items()
+                      if k=="total" or k in delta.names},flush=True)
+    return dict(keys=keys,layer=layer,variant=v,fit=delta.bound,**out)
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--layers",type=int,nargs="+",default=[0,1,45,47,12,24,36])
+    args=parser.parse_args()
+    torch.set_num_threads(4)
+    assert Path("/cases/inputs.json").exists() and Path("/first/inputs.json").exists()
+    data=dict(complete=False,diagnostic=True,protection="fixed to 1153",tests=[])
+    path=Path("fit.json")
+    for layer in args.layers:
+        for keys in (8192,16384,24576,32768):
+            data["tests"].append(assess(keys,layer))
+            path.write_text(json.dumps(data,allow_nan=False)+"\n")
+    data["complete"]=True
+    path.write_text(json.dumps(data,allow_nan=False)+"\n")

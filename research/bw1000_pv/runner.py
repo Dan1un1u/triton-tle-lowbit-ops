@@ -136,6 +136,7 @@ def launch():
             "route",
             "delta",
             "design",
+            "fit",
             "resident",
             "front-error",
             "clocks",
@@ -310,7 +311,7 @@ def launch():
         unseen.verify(a.panel)
         extra += ["-v", str(a.panel.resolve(strict=True)) + ":/unseen:ro"]
     if a.first_inputs:
-        assert a.action in ("op", "rescue", "delta", "design") and a.inputs
+        assert a.action in ("op", "rescue", "delta", "design", "fit") and a.inputs
         extra += ["-v", str(a.first_inputs.resolve(strict=True)) + ":/first:ro"]
     if a.action in ("capture", "capturepv"):
         assert a.capture_to
@@ -395,6 +396,7 @@ def launch():
         "micro": ["micro", "custom", "/work/micro.py"],
         "moe": ["moe", "custom", "/work/moe_replay.py"],
         "design": ["design", "custom", "/work/pv_design.py"],
+        "fit": ["fit", "custom", "/work/fit_screen.py"],
         "delta": ["delta", "custom", "/work/pv_delta.py"],
         "route": ["route", "custom", "/work/route_replay.py"],
         "producer": ["producer", "custom", "/work/qkv_replay.py"],
