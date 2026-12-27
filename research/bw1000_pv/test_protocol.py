@@ -715,6 +715,20 @@ class Protocol(unittest.TestCase):
             self.assertEqual(sum("--verified" in c for c in device), 3)
             self.assertTrue(all("--limit" not in c for c in device))
 
+    def test_matched_v_wave_permutation(self):
+        # d enumerates whole 64-lane vectors. Each lane reads two
+        # adjacent 16-column operands, for eight or four fragments.
+        for fragments in (4, 8):
+            order = []
+            for i in range(fragments):
+                for wave in range(4):
+                    d = 4 * i + wave
+                    order.append((d % fragments) * 4 + d // fragments)
+            self.assertEqual(sorted(order), list(range(4 * fragments)))
+            for col in range(4):
+                for u in range(fragments):
+                    self.assertEqual(order[col * fragments + u], u * 4 + col)
+
     def test_candidate_does_not_change_physical_cache_contract(self):
         import ast
 

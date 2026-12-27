@@ -481,8 +481,13 @@ __device__ __forceinline__ void consume(
         auto src=reinterpret_cast<const Vec*>(v);
         #pragma unroll
         for(int i=0;i<copies;++i) {
-            if constexpr(reorder_v&&!transpose_store)
-                staged[i]=src[(threadIdx.x/64)*(copies*64)+i*64+lane];
+            // Linear destinations d = 4*i+wave encode [column, fragment].
+            // Reverse the permutation at load time. FP16 has twice as many
+            // fragments as waves, so the high fragment bit belongs to i.
+            if constexpr(reorder_v&&!transpose_store) {
+                const int d=4*i+threadIdx.x/64;
+                staged[i]=src[((d%copies)*4+d/copies)*64+lane];
+            }
             else staged[i]=src[threadIdx.x+Threads*i];
         }
         __builtin_amdgcn_sched_barrier(0);
@@ -1402,6 +1407,7 @@ inline void matched(Args a, hipStream_t stream) {
     static_assert(!FP || Extra>=16384);
     if (a.n==8192) launch<false,Hw,2048,true,5,Pickup,0,false,Extra,FP>(a,stream);
     else           launch<false,Hw,   0,true,5,Pickup,0,false,Extra,FP>(a,stream);
+    return;
 }
 #endif
 // Same 32-row wave. An 8-wave CTA covers 32 tokens (vs 16) and
