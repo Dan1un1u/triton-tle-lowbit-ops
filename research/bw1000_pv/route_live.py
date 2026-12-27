@@ -14,14 +14,16 @@ from route_device import route
 
 class Routing:
     def __init__(self, mode):
-        from vllm.model_executor.layers.fused_moe.router import fused_topk_router as router
         self.trace = mode == "trace"
         self.mode = mode
         self.count = 0
         self.total = 48 * 127
         self.compiled = None
-        self.original = router.vllm_topk_softmax
-        router.vllm_topk_softmax = self.launch
+        # Several router front ends can bind the top-k functional early.
+        # Observe only the actual native packet in this isolated worker.
+        self.original = torch.ops._moe_C.topk_softmax
+        self.trace_path = []
+        torch.ops._moe_C.topk_softmax = self.launch
         from route_replay import alloc
         if self.trace:
             self.offset = torch.zeros(1, dtype=torch.long, device="cuda")
@@ -38,13 +40,18 @@ class Routing:
             handle = route(*alloc(1), fake, True, mode)
             assert binary_id(handle) == self.expected
 
-    def launch(self, topk_weights, topk_indices, token_expert_indices, gating_output, renormalize=False):
+    def launch(self, topk_weights, topk_ids, token_expert_indices, gating_output, renormalize=False,
+               e_score_correction_bias=None):
         from bw1000_attention_wave_worker import pipeline
-        w, ids, src = topk_weights, topk_indices, token_expert_indices
+        w, ids, src = topk_weights, topk_ids, token_expert_indices
         x = gating_output
-        if not (x.shape == (1, 128) and pipeline.shared._COUNT_CAPTURE
-                and torch.cuda.is_current_stream_capturing()):
-            return self.original(w, ids, src, x, renormalize)
+        if not (pipeline.shared._COUNT_CAPTURE and torch.cuda.is_current_stream_capturing()):
+            return self.original(w, ids, src, x, renormalize, e_score_correction_bias)
+        assert x.shape == (1, 128) and e_score_correction_bias is None
+        if not self.trace_path:
+            import traceback
+            self.trace_path = [(Path(f.filename).name, f.name) for f in traceback.extract_stack(limit=9)]
+            print("captured router", self.trace_path, tuple(x.shape), x.dtype, ids.dtype, renormalize, flush=True)
         if not renormalize or x.dtype != torch.bfloat16 or ids.dtype != torch.int32:
             raise RuntimeError(f"Unexpected Qwen3 router {(renormalize, x.dtype, ids.dtype)}")
         self.count += 1
@@ -57,7 +64,7 @@ class Routing:
         else:
             self.compiled = binary_id(route(w, ids, src, x, renormalize, self.mode))
             assert self.compiled == self.expected
-        return w, ids
+        return None
 
     def begin(self):
         assert self.count == 48, ("Unexpected router graph calls", self.count)
@@ -86,7 +93,7 @@ class Routing:
         ref = top.softmax(-1)
         def error(u, v):
             return float(((u-v).norm(dim=1) / v.norm(dim=1).clamp_min(1e-20)).max())
-        result = dict(rows=self.total, bus=int(os.environ["BW1000_EXPECTED_PCI_BUS"]),
+        result = dict(caller=self.trace_path, rows=self.total, bus=int(os.environ["BW1000_EXPECTED_PCI_BUS"]),
                       binary=kernel, same_binary=len(kernels) == 1, verified=False,
                       native_id_mismatch=int((i != j).any(dim=1).sum()),
                       stable_id_mismatch=int((stable[:, :8] != j).any(dim=1).sum()),
