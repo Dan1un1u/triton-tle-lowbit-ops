@@ -26,7 +26,19 @@ JOINT = (
     "1184/16384/43",
     "1209/8192,24576,32768/43",
 )
-ARMS = ("n120", "gate", "joint", "float")
+ARMS = ("n120", "gate", "joint", "float", "panel")
+# First two layers are sensitive to V rounding and P quantization
+# respectively. Subsequent changes concern only the recent V codes.
+POLICIES = {
+    "joint":JOINT,
+    "protected":("1205/all/0","1213/all/1",*JOINT[2:]),
+}
+POLICIES["suffix"] = tuple(t.replace("1209/","1219/") for t in POLICIES["protected"])
+POLICIES["conservative"] = (
+    *(t.replace("44-47","44-45") for t in POLICIES["suffix"]),
+    "1216/all/46-47",
+)
+POLICIES["selective"] = tuple(t.replace("1219/","1222/") for t in POLICIES["suffix"])
 PREP = ("capture", "compile", "op", "experts", "moe", "route", "pages", "mv")
 STAGES = PREP + ("fixed", "live", "bf16", "native", "frozen", "v1119", "candidate", "score")
 
@@ -40,6 +52,10 @@ def parser():
     ap.add_argument("--captures", type=Path, help="Reuse an existing private base and front/base pair")
     ap.add_argument("--moe-input", type=Path, help="Reuse the 1119 capture-experts fixture")
     ap.add_argument("--arm", choices=ARMS, required=True)
+    policies=ap.add_mutually_exclusive_group()
+    policies.add_argument("--policy",choices=POLICIES,help="Panel-only named Prefill policy")
+    policies.add_argument("--sites",nargs="+",metavar="VARIANT/KEYS/LAYERS",
+                          help="Explicit policy to validate and benchmark on the panel arm")
     ap.add_argument("--page", choices=("broadcast_tail","serial"), default="broadcast_tail",
                     help="Two parallel waves or the D147 one-wave implementation")
     ap.add_argument("--steps", nargs="+", choices=STAGES+("prepare",), required=True)
@@ -66,15 +82,23 @@ def design(a):
         raise ValueError("Repeated step or incompatible with the inputs supplied")
     if "live" in steps and a.arm=="float":
         raise ValueError("Full integer-only PV error audit does not apply to the FP16 control")
-    exp = a.arm=="joint"
+    panel = a.arm=="panel"
+    if not panel and (a.policy or a.sites):
+        raise ValueError("Custom numerical policies require the panel plan")
+    exp = a.arm=="joint" or panel
+    sites = a.sites or POLICIES[a.policy or ("conservative" if panel else "joint")]
+    layer_variants = set()
     if exp:
-        make_sites(JOINT)
+        _, flat = make_sites(sites)
+        layer_variants.update(flat)
     variant = "1175" if a.arm=="float" else "1153"
     ops = ["1119", "1153"]
     if variant=="1175":
         ops.append(variant)
     if exp:
         ops.extend(["1175", "1176", "1184", "1202", "1203", "1209"])
+        ops.extend(sorted(set(map(str,layer_variants)).difference(ops)))
+    family=174 if panel and max(layer_variants)>=1221 else 162 if panel else 143
     calls, outputs = [], []
     py = [sys.executable, "-B"]
 
@@ -98,15 +122,21 @@ def design(a):
     traced = [*verified, "--route-proof", root/"route"]
     arm = ["--variant",variant,*KEYS, "--dataflow",variant+"/256/square","--producer","both"]
     model = [*arm, "--decode-route","key"]
+    if panel:
+        model[model.index("--dataflow")+1]="1153/256/p16n"
     active = [*model]
     if exp:
-        active += ["--prefill-map", *JOINT]
+        active += ["--prefill-map", *sites]
     paging = [*traced, "--page-op", root/"pages"]
-    projection = [*paging, "--page-proof",root/"shadow","--mv-op",root/"dot"]
+    projection = [*paging, "--mv-op",root/"dot"]
+    if not panel:
+        projection += ["--page-proof",root/"shadow"]
     if with_gate:
         model += ["--decode-pages",a.page]
-        active += ["--decode-pages",a.page,"--mv-gate","5"]
+        active += ["--decode-pages",a.page,"--mv-gate","53" if panel else "5"]
         traced = [*projection,"--mv-proof",root/"mvshadow"]
+        if panel:
+            traced += ["--page-proof",root/"mvshadow"]
     cases_args = ["--inputs",cases]
     if a.panel:
         cases_args += ["--panel",a.panel.resolve()]
@@ -117,7 +147,7 @@ def design(a):
             run("capture", "--capture-to",captures/"base","capture")
             run("front", "--inputs",cases,"--capture-to",captures/"front","capture","--combined","--front")
         elif step=="compile":
-            build("build", [], "compile", "-DPV_FAMILY=143")
+            build("build", [], "compile", f"-DPV_FAMILY={family}")
             if with_gate:
                 build("pbuild", ["--pages"], "page-build")
                 build("mvbuild", ["--mv"], "mv-build")
@@ -128,6 +158,7 @@ def design(a):
             run("experts",*tested,"model",*KEYS,"--variant","1119","--rounds","1","--solo","--capture-experts")
         elif step=="moe":
             run("moe","--inputs",moe,"moe","--variants","control","square","mix256","square_mix",
+                *(["p16n","p16n_mix"] if panel else []),
                 "--rounds","13","--burst","2")
         elif step=="route":
             run("route",*verified,"model",*arm,"--decode-route","trace","--rounds","1","--solo",
@@ -136,11 +167,14 @@ def design(a):
             run("pages","--compiled",root/"pbuild","--inputs",captures/"base","pages",
                 "--rounds","27","--burst","7","--arms","baseline","pack2","broadcast","broadcast_tail",
                 *(["serial"] if a.page=="serial" else []))
-            run("shadow", *paging, "model", *model, "--rounds","1","--solo","--page-shadow")
+            if not panel:
+                run("shadow", *paging, "model", *model, "--rounds","1","--solo","--page-shadow")
         elif step=="mv":
             run("dot","--compiled",root/"mvbuild","--inputs",root/"route/gemv-input","gemv",
-                "--rounds","31","--burst","6","--modes","1","2","5","6","7","--fused","11","12","21","22","24","31","32","34")
-            run("mvshadow",*projection,"model",*model,"--rounds","1","--solo","--mv-shadow","--mv-o","12","--mv-gate","5")
+                "--rounds","31","--burst","6","--modes","1","2","5","6","7","--fused","11","12","21","22","24","31","32","34",
+                *(["--panels","53"] if panel else []))
+            run("mvshadow",*projection,"model",*model,"--rounds","1","--solo","--mv-shadow","--mv-o","12",
+                "--mv-gate","53" if panel else "5",*(["--page-shadow"] if panel else []))
         elif step=="fixed":
             run("fixed",*traced,"model",*active,"--rounds","16","--solo","--timeline")
         elif step=="live":

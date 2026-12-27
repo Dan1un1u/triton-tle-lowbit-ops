@@ -56,10 +56,31 @@ class Protocol(unittest.TestCase):
             self.assertIn("--moe-proof",final)
             self.assertEqual(final[final.index("--variant")+1],"1175" if branch=="float" else "1153")
             self.assertEqual("--mv-proof" in final,branch!="n120")
-            self.assertEqual("--prefill-map" in final,branch=="joint")
+            self.assertEqual("--prefill-map" in final,branch in ("joint","panel"))
             self.assertNotIn("--shards",final)
             self.assertTrue(all(x not in final for x in ("--page-shadow","--mv-shadow","--capture-to")))
         self.assertEqual(pf.plan(n.JOINT)[0]["counts"],{"1184":6,"1202":4,"1203":4,"1209":146,"1153":32})
+
+    def test_same_graph_pages_and_gate_are_both_audited_on_panels(self):
+        import next_run as n
+        root = str(ROOT.parent / "private-fixtures")
+        for label in n.POLICIES:
+            args = n.parser().parse_args(["--gpu","free","--root",root,"--cases",root+"/cases",
+                "--arm","panel","--page","serial","--policy",label,"--steps","prepare","candidate"])
+            cmds,_ = n.design(args)
+            shadow, = [cmd for cmd in cmds if "--mv-shadow" in cmd]
+            self.assertIn("--page-shadow",shadow)
+            op, = [cmd for cmd in cmds if "op" in cmd]
+            self.assertTrue({t.split("/")[0] for t in n.POLICIES[label]}.issubset(op))
+            for cmd in (cmds[-1],shadow):
+                self.assertIn("1153/256/p16n",cmd)
+                self.assertEqual(cmd[cmd.index("--mv-gate")+1],"53")
+            self.assertEqual(cmds[-1][cmds[-1].index("--page-proof")+1],
+                             cmds[-1][cmds[-1].index("--mv-proof")+1])
+            self.assertNotIn("--prefill-map",shadow)
+            args.arm="joint"
+            with self.assertRaises(ValueError):
+                n.design(args)
 
     def test_next_recipe_seal_does_not_change_qkv_samples(self):
         import next_run as n
