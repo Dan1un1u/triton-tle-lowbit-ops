@@ -110,6 +110,15 @@ def one(path, args):
     record = dict(kernels=kernels, mix256=code, index=d["call"], routes=65536, cols=768, outputs=8192 * 2048,
                   gate_padding=int(((d["counts"] + 63) // 64).sum() * 64) - 65536,
                   down_padding=int(((d["counts"] + 127) // 128).sum() * 128) - 65536)
+    if any(name.startswith("short_") for name in args.variants):
+        rem = d["counts"] % 128
+        short = int(((rem > 0) & (rem <= 64)).sum())
+        assert 64 * short == record["down_padding"] - record["gate_padding"]
+        # The short-wide arm has half the active workgroups on these
+        # residual rows. The total number of weight bytes is unchanged.
+        record["uniform_rows"] = record["down_padding"] + 65536
+        record["short_rows"] = record["gate_padding"] + 65536
+        record["short_tiles"] = short
     for mix in (False, True):
         variants = args.variants if mix else [k for k in args.variants if MODES[k][1] == 0]
         funcs = {name: functools.partial(chain, **payload, name=name, mix=mix) for name in variants}
