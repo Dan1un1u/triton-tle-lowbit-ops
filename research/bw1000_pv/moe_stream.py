@@ -83,6 +83,13 @@ STREAMS = {
     "short_wide": (128, 2, 1, False),
     "short_keep": (128, 2, 1, False),
     "square_overlap": (128, 2, 1, True),
+    # C151. The same 128x128 tile on eight waves controls for CTA size.
+    # Wide consumes both strips sharing the same activation, tall consumes
+    # two adjacent sets of rows sharing weight bytes. The latter pads more.
+    "octet": (128, 2, 1, False),
+    "wide8": (128, 1, 1, False),
+    "tall8": (256, 2, 1, False),
+    "square4_rows": (128, 2, 4, False),
 }
 
 
@@ -98,7 +105,8 @@ def gate(x, w, xs, ws, counts, order, name):
     kernel = _paired_stream[(tiles * 6 * part,)](
         x, w, xs, ws, ends, tile_ends, owner, order, hidden,
         tiles, group, bm, 64, part, prefetch, {"short_wide": 1, "short_keep": 2}.get(name, 0),
-        num_warps=4, num_stages=1, enable_fp_fusion=False,
+        num_warps=8 if name in ("octet","wide8","tall8") else 4,
+        num_stages=1, enable_fp_fusion=False,
     )
     _encode_product[(4096,)](
         hidden, codes, scale, 65536, 16, num_warps=4, num_stages=1, enable_fp_fusion=False,

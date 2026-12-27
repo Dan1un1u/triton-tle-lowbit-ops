@@ -42,6 +42,7 @@ MODES = {
     **dict.fromkeys(STREAMS, (False, 0)),
     **dict.fromkeys(DOWN, (False, 0)),
     "square_mix": (False, 256),
+    **{f"{t}_mix": (False, 256) for t in ("octet","wide8","tall8","square4_rows")},
     "scatter": (True, 0),
     "mix1024": (False, 1024),
     "mix256": (False, 256),
@@ -59,8 +60,8 @@ def chain(x, w, xs, ws, counts, order, dw, dws, weights, factor, name, *, mix=Tr
     if not scatter and mix:
         inverse = torch.empty((65536,), device=x.device, dtype=torch.int32)
         routing._invert_routes[(128,)](order, inverse, 65536, 512, num_warps=4)
-    if name in STREAMS or name == "square_mix":
-        mid, scale, _ = gate(x, w, xs, ws, counts, order, "square" if name == "square_mix" else name)
+    if name.removesuffix("_mix") in STREAMS:
+        mid, scale, _ = gate(x, w, xs, ws, counts, order, name.removesuffix("_mix"))
     elif name in ("row32", "row64"):
         from moe_row import whole_row
         mid, scale = whole_row(x, w, xs, ws, counts, order, int(name[3:]))

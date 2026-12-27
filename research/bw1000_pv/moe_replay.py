@@ -128,6 +128,17 @@ def one(path, args):
         record[key] = dict(time=timing, check=checks)
         print(key, timing["median_us"], checks["control"], flush=True)
         del outs
+    if any(v in args.variants for v in ("wide8","tall8","octet","square4_rows")):
+        record["panels"] = {}
+        for name in ("square","octet","wide8","tall8","square4_rows"):
+            if name not in args.variants:
+                continue
+            rows, part, group, _ = STREAMS[name]
+            tiles = int(((d["counts"] + rows - 1)//rows).sum().item())
+            record["panels"][name] = dict(
+                active_ctas=tiles*6*part, active_rows=tiles*rows, group=group,
+                x_logical_bytes=tiles*rows*6*part*2048, weight_logical_bytes=tiles*1536*2048,
+                dot_ops=tiles*rows*1536*2048*2)
     if args.parts:
         from moe_breakdown import detail
         record["parts"]=detail(d,args)
