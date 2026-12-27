@@ -99,6 +99,8 @@ def compare_order(cases,lib,report,opts):
     from page_replay import delta
     kinds=({"plain":23,"flip1":41,"flip2":42,"flip8":43,"flip_xor":44} if opts.flip
            else {"plain":23,"stride":38,"quadratic":39,"transpose":40})
+    if opts.pipeline:
+        kinds=dict(plain=23,flip8=43,duplicate=45,duplicate_lead=46,lead1=47,lead2=48,lead8=49)
     transforms=(lambda b:b,lambda b:b*73,lambda b:b+2*b*b,lambda b:(b%16)*16+b//16)
     for transform in transforms:
         assert {transform(b)%256 for b in range(256)}==set(range(256))

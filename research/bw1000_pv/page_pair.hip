@@ -393,13 +393,19 @@ __global__ __launch_bounds__(Mode==29 ? 256 : (Mode==28 ? 128 : 64)) void page_p
     }
     const int kv=adjacent ? linear%4 : Mode==30 ? int(blockIdx.y)^(split&3) : int(blockIdx.y);
     const int h=threadIdx.x%16, g=threadIdx.x%64/16;
-    constexpr int plan=Mode>=31 && Mode<=37 ? Mode : Mode==21 ? 14 : Mode==22 ? 20 : 5;
+    // D249. Same physical pair selection as 43. First compare masking
+    // vs duplicating Q in the eight unused MMAC rows. Then move reads
+    // of 1, 2 or 8 V column fragments per K strip ahead of the QK work.
+    constexpr int plan=Mode==45 ? 10 : Mode==46 ? 14 : Mode==47 ? 11 :
+                       Mode==48 ? 12 : Mode==49 ? 7 :
+                       Mode>=31 && Mode<=37 ? Mode : Mode==21 ? 14 : Mode==22 ? 20 : 5;
     // D229. Stagger the first page inside each independent pair, leaving
     // the pair, cache, table and reduction slot untouched. At a 64 KiB
     // physical stride lockstep first-page reads otherwise share bit 16.
     // Both terms of a pair are rounded before addition (-ffp-contract=off).
     constexpr int flip_bit=Mode==41 ? 0 : Mode==42 ? 1 : Mode==43 ? 3 : 0;
-    const int first=Mode==44 ? ((split^(split>>3))&1) :
+    const int first=Mode>=45 && Mode<=49 ? ((split>>3)&1) :
+                    Mode==44 ? ((split^(split>>3))&1) :
                     Mode>=41 && Mode<=43 ? ((split>>flip_bit)&1) : 0;
     auto left=visit<plan>(a,kv,split,first);
     if constexpr(Mode==24) __builtin_amdgcn_sched_barrier(0);
@@ -462,6 +468,7 @@ extern "C" int run_pair(
         SERIAL(31) SERIAL(32) SERIAL(33) SERIAL(34) SERIAL(35) SERIAL(36) SERIAL(37)
         SERIAL(38) SERIAL(39) SERIAL(40)
         SERIAL(41) SERIAL(42) SERIAL(43) SERIAL(44)
+        SERIAL(45) SERIAL(46) SERIAL(47) SERIAL(48) SERIAL(49)
 #undef SERIAL
         case 27: page_pair_serial<27><<<splits*4,64,0,stream>>>(a); break;
         case 28: page_pair_serial<28><<<splits*2,128,0,stream>>>(a); break;

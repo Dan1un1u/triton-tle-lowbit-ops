@@ -274,7 +274,8 @@ def check(directory):
             groups=[item["placement"],*item["working_set"].values()]
         else:
             assert item["modes"] in (dict(plain=23,stride=38,quadratic=39,transpose=40),
-                                     dict(plain=23,flip1=41,flip2=42,flip8=43,flip_xor=44))
+                                     dict(plain=23,flip1=41,flip2=42,flip8=43,flip_xor=44),
+                                     dict(plain=23,flip8=43,duplicate=45,duplicate_lead=46,lead1=47,lead2=48,lead8=49))
             assert set(item["orders"])=={"random","sequential","wrapped"}
             groups=list(item["orders"].values())
             assert all(len(g["same_l2"])==4 and max(g["same_l2"])<.01 for g in groups)
@@ -298,6 +299,15 @@ def check(directory):
         assert a["changed"]==a["pytorch_difference"]==0
         assert a["grid"]==[1,254] and a["widths"]==[4,32] and a["codes"]==1280
         assert a["elements"]==254*128*1280*2*2
+    if "down_cross" in records:
+        from down_study import validate as check_down
+        item=records["down_cross"]
+        assert item["expert"]["sha256"]==m["files"]["moe.json"] and item["board"]==bus
+        assert item["summary"]==check_down(item,records["moe"],records["both"],records["joint"])
+        assert item["decode_mv"]["library"]==records["mvproof"]["library"]
+        assert item["decode_pages"]["library"]==records["pageproof"]["library"]
+        from panel_contract import verify_rank
+        verify_rank(item["decode_route"],item["decode_mv"],records["routing"]["binary"])
     if "qkv_cross" in records:
         from qkv_study import validate
         item = records["qkv_cross"]

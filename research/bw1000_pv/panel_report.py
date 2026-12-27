@@ -232,6 +232,17 @@ def export(root,dest,tag,include=()):
             assert nodes["nodes"]==spans["nodes"]
             publish(out/(tag+"guard"),ctrl,dict(**common,spans=nodes,solo=other,
                     joint=ctrl/"joint.json",**detail),**names)
+        if "down-cross" in include:
+            sub=root/"down-cross"
+            assert identity(sub)==expected
+            crossed=read(sub/"down-cross.json")
+            assert crossed["complete"] and crossed["policy"]==solo["refinement"]
+            assert crossed["flows"][1]==solo["dataflow"]
+            for src,dst in (("both","proof.json"),("moe","moe-proof.json"),("routing","route-proof.json"),
+                            ("pageproof","page-checked.json"),("mvproof","mv-checked.json")):
+                assert next_check.sha(sub/dst)==next_check.sha(common[src])
+            publish(out/(tag+"down"),sub,dict(**common,joint=sub/"joint.json",
+                    down_cross=sub/"down-cross.json"),**names)
         if "qkv-cross" in include:
             sub=root/"qkv-cross"
             assert identity(sub)==expected
@@ -321,7 +332,7 @@ if __name__=="__main__":
     parser.add_argument("dest",type=Path)
     parser.add_argument("--tag",default="panel")
     parser.add_argument("--include",nargs="+",choices=("activity","live","panel-cross","pv-cross","rank-control",
-                        "natural","fp-panel","fp-sites","p127-sites","cohort","flow","qkv-cross","rank-pairs","guard-candidate","holdout"),
+                        "natural","fp-panel","fp-sites","p127-sites","cohort","flow","qkv-cross","down-cross","rank-pairs","guard-candidate","holdout"),
                         default=[],help="Fail if any requested evidence is missing or from a different experiment")
     a=parser.parse_args()
     export(a.root,a.dest,a.tag,a.include)

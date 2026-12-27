@@ -144,6 +144,8 @@ def main():
                         help="Replay the same page reader with different V offsets and cache working sets")
     parser.add_argument("--order",action="store_true",
                         help="Pair issue-order variants under equal logical rows and different mappings")
+    parser.add_argument("--pipeline",action="store_true",
+                        help="At fixed flip8 placement, vary the V lead distance and Q-row loads")
     parser.add_argument("--flip", action="store_true",
                         help="Stagger the physical first page inside a fixed pair")
     parser.add_argument("--footprint", action="store_true",
@@ -164,7 +166,9 @@ def main():
         from page_traffic import footprint
         assert not opts.order and not opts.traffic and opts.arms==["baseline","serial"]
         return footprint(cases,lib,report,opts)
-    if opts.order or opts.flip:
+    if opts.pipeline and any((opts.flip,opts.order,opts.traffic)):
+        raise ValueError("Select exactly one page experiment")
+    if opts.order or opts.flip or opts.pipeline:
         from page_traffic import compare_order
         assert not opts.traffic and opts.arms==["baseline","serial"]
         return compare_order(cases,lib,report,opts)
