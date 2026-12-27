@@ -52,7 +52,8 @@ def identities(h,rows,op):
     for r in rows:
         pv=r["worker"]["pv"]
         if r["mode"]=="frozen":
-            assert h["frozen_slot"]==1 and not pv["active"] and not pv["used"] and not pv["fp_used"]
+            assert h.get("frozen_slot",h.get("retrieval_slot"))==1
+            assert not pv["active"] and not pv["used"] and not pv["fp_used"]
             assert not pv["calibrations"] and not r["worker"]["ingress"]["calls"]
         elif r["mode"]=="matched":
             assert pv["matched"] and not pv["used"] and pv["calibrations"]==0
@@ -128,6 +129,10 @@ def audit(opfile,logs,ir=None,scan=False):
         out.update(n=len(rows),summary=aggregate_scan(rows))
     else:
         assert all(len(g)==len(groups[0]) for g in groups)
+        if hdr[0].get("retrieval57"):
+            assert [h["retrieval_slot"] for h in hdr]==[0,1,2]
+            assert all(h["retrieval57"]==hdr[0]["retrieval57"] for h in hdr)
+            out.update(diagnostic_only=True,retrieval57=hdr[0]["retrieval57"])
         if hdr[0].get("step_audit"):
             assert all(h["step_audit"] for h in hdr)
             assert all(len(x["worker"]["step_times"]["replay_ms"])==127 for g in groups for x in g)
@@ -148,6 +153,11 @@ def audit(opfile,logs,ir=None,scan=False):
             for i,(a,b) in enumerate(zip(*groups,strict=True)):
                 assert (a["pair_position"],b["pair_position"])==(i%2,1-i%2)
             out["orders"]={"AB":out["n"]//2,"BA":out["n"]//2}
+        if hdr[0].get("retrieval57"):
+            assert out["modes"]==["candidate","frozen","matched"]
+            c=Counter(tuple(a["pair_position"] for a in x) for x in zip(*groups,strict=True))
+            assert set(c)==set(itertools.permutations(range(3))) and set(c.values())=={out["n"]//6}
+            out["orders"]={str(k):v for k,v in c.items()}
         if hdr[0].get("crossover"):
             assert hdr[0]["crossover"]=="triple"
             assert {h["crossover_slot"] for h in hdr}=={0,1,2} and len(hdr)==3

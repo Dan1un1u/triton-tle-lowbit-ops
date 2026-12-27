@@ -191,6 +191,8 @@ def main():
     p.add_argument("--range-study",action="store_true",help="Replay FP8 V power-of-two range extensions")
     p.add_argument("--center-study",action="store_true",help="Untimed same-input FP8 V calibration ablations")
     p.add_argument("--common-layers",action="store_true",help="Replay FP16 and mixed layers on shared tensors before returning frozen outputs")
+    p.add_argument("--retrieval57",choices=("recheck","fresh"),
+                   help="Only diagnostic scores of the fixed, balanced table prompts")
     p.add_argument("--joint-scan",action="store_true",help="No timing. Compare R44, FP16 and R51 on the same QKV")
     p.add_argument("--layer-audit",action="store_true",help="Untimed comparisons on 48 fixed prompts. No task scores")
     p.add_argument("--audit-rest",action="store_true",help="Use the remaining 336 prompts in adaptive --layer-audit")
@@ -205,6 +207,14 @@ def main():
     assert all(0<=x<48 for x in args.record_projection)
     if args.step_audit:
         assert args.frozen_pair and 0<args.count<=96 and not args.extended44
+    if args.retrieval57:
+        from .retrieval57 import schedule
+        assert args.first==0 and args.count==len(schedule(args.retrieval57)) and args.warmup==6
+        assert args.adaptive and args.protect==[4,14,45] and Path("/ingress-proof.json").is_file()
+        assert not any((args.layer_audit,args.trajectory_only,args.extended44,args.unseen32,
+                        args.frozen_pair,args.prefix_budget,args.crossover,args.repeat_input,args.paired_protect,
+                        args.matched_pair,args.matched_only,args.same_writer,args.scan,args.after_trace,args.dev_scan,
+                        args.record_projection,args.paired,args.repeat_probe,args.three_way,args.common_layers))
     if args.joint_scan:
         assert args.layer_audit and args.adaptive and args.count==384 and args.protect==[4,14,45]
         assert not any((args.extended44,args.common_layers,args.paired_protect,args.crossover,args.prefix_budget))
@@ -302,7 +312,10 @@ def main():
         assert not (args.unseen32 and args.extended44)
         assert not (args.trajectory_only or args.dev_scan or args.record_projection)
         assert not args.layer_audit or args.extended44
-    if args.trajectory_only:
+    if args.retrieval57:
+        from .retrieval57 import prepare,details
+        tok,rows=prepare(args.retrieval57)
+    elif args.trajectory_only:
         tok = None
         rows = [["trajectory", ids]] * args.count
     else:
@@ -360,6 +373,8 @@ def main():
                 first=args.first, count=args.count, warmup=args.warmup, forced_tokens=0, profiler=False,
                 paired=args.paired, scan=args.scan, protected=args.protect, three_way=args.three_way,
                 dispatch=dispatch, vllm=__version__, torch=torch.__version__, triton=triton.__version__)
+    if args.retrieval57:
+        head["retrieval57"]=args.retrieval57
     if args.extended44:
         head["extended44"]=True
     if args.unseen32:
@@ -394,6 +409,9 @@ def main():
     with ExitStack() as stack:
         masks=[args.protect]
         outputs=[args.output.with_suffix(".jsonl")]
+        if args.retrieval57:
+            masks.extend([args.protect,args.protect])
+            outputs.extend([args.output.parent/f"{k}.jsonl" for k in ("frozen","matched")])
         if args.crossover:
             masks.append(args.protect)
             outputs.append(args.output.parent/"previous.jsonl")
@@ -414,7 +432,9 @@ def main():
             print(json.dumps(item,allow_nan=False,separators=(",",":")),file=streams[slot],flush=True)
         for slot,mask in enumerate(masks):
             hdr=dict(head,protected=mask)
-            if args.crossover:
+            if args.retrieval57:
+                hdr.update(retrieval_slot=slot)
+            elif args.crossover:
                 hdr.update(crossover=args.crossover,crossover_slot=slot)
             elif len(masks)==2:
                 if args.frozen_pair:
@@ -435,6 +455,8 @@ def main():
         for idx,slot,position in order:
             item = rows[idx] if idx>=0 else ["warmup", ids]
             mode="candidate" if TESTED else "frozen"
+            if args.retrieval57:
+                mode=("candidate","frozen","matched")[slot]
             if args.crossover:
                 mode=("candidate","previous","matched")[slot]
             if args.matched_only or (args.matched_pair and slot==1):
@@ -475,6 +497,11 @@ def main():
             sample = dict(mode=mode,index=args.first+idx if idx>=0 else idx, domain=item[0], prefill_s=pf, decode_s=de,
                           wall_s=wall, tpot_ms=1000*de/127, input_hash=token_hash(item[1]),
                           output_hash=token_hash(gen), worker=audit, **score)
+            if args.retrieval57:
+                for key in ("wall_s","tpot_ms","prefill_s","decode_s"):
+                    del sample[key]
+                if idx>=0:
+                    sample["retrieval"]=details(tok,item,gen)
             if args.repeat_input and idx>=0:
                 sample.update(index=idx,repeated_index=args.first)
             if args.layer_audit:

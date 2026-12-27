@@ -245,6 +245,28 @@ case "${1:-help}" in
         python3 -B "$p/stage35.py" "$w/budget-summary.json" "r44=$w/budget-run-previous.jsonl.gz" \
             "matched=$w/budget-run-matched.jsonl.gz" "budget=$w/budget-run.jsonl.gz"
         ;;
+    retrieve-old|retrieve-new)
+        new
+        group=recheck
+        n=192
+        if [[ "$1" == retrieve-new ]]; then group=fresh; n=768; fi
+        launch "$1" w8a8 --warmup 6 --count "$n" --retrieval57 "$group" "${common[@]}"
+        pack "$1"; pack "$1" frozen "$1-frozen"; pack "$1" matched "$1-matched"
+        python3 -B "$p/score57.py" "$w/$1.json" "$w/op.json" "$w/ir.json" \
+            "$w/$1.jsonl.gz" "$w/$1-frozen.jsonl.gz" "$w/$1-matched.jsonl.gz"
+        ;;
+    joint-first|joint-rest)
+        new
+        export S5000_PREFIX_CHECK="$w/budget"
+        opts=()
+        if [[ "$1" == joint-rest ]]; then opts=(--audit-rest); fi
+        launch "$1" w8a8 --warmup 2 --count 384 --layer-audit --joint-scan "${opts[@]}" "${common[@]}"
+        pack "$1"
+        if [[ "$1" == joint-rest ]]; then
+            python3 -B "$p/joint56.py" "$w/joint.json" "$w/op.json" "$w/ir.json" \
+                "$w/joint-first.jsonl.gz" "$w/joint-rest.jsonl.gz" --calibration "$w/budget"
+        fi
+        ;;
     steps)
         new
         test -r "$w/op.json"

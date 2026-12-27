@@ -21,7 +21,7 @@ MODES=("matched_vs_frozen","r44_vs_frozen","r44_vs_matched","r51_vs_matched",
        "r51_vs_frozen","r51_vs_r44")
 
 
-def analyze(logs,op,ir):
+def analyze(logs,op,ir,calibration=None):
     proof=audit(op,logs,ir,True)
     assert proof["n"] in (48,384)
     metrics={k:[] for k in MODES}
@@ -33,7 +33,11 @@ def analyze(logs,op,ir):
         assert info["calibrator"]==sha(ROOT/"prefix51.py")
         assert info["contexts"]==135 and info["pytorch_contexts"]==15
         assert info["fp8"]==proof["identity"]["fp8"] and info["maximum"]<.01
-        assert info["gpu"]==sha(DATA/"prefix51.json") and info["cpu"]==sha(DATA/"cpup51.json")
+        if calibration is None:
+            assert info["gpu"]==sha(DATA/"prefix51.json") and info["cpu"]==sha(DATA/"cpup51.json")
+        else:
+            from prefix_cpu51 import evidence
+            assert info==evidence(calibration,h["dispatch"]["pv"])
         for row in rows:
             pv=row["worker"]["pv"]
             j=pv["joint"]
@@ -73,8 +77,9 @@ if __name__=="__main__":
     parser.add_argument("op",type=Path)
     parser.add_argument("ir",type=Path)
     parser.add_argument("logs",nargs="+",type=Path)
+    parser.add_argument("--calibration",type=Path,help="Personal R51 pairs.json and cpu.json directory")
     p=parser.parse_args()
-    d=analyze(p.logs,p.op,p.ir)
+    d=analyze(p.logs,p.op,p.ir,p.calibration)
     p.out.write_bytes((json.dumps(d,allow_nan=False,indent=2)+"\n").encode())
     for k,u in d["active"].items():
         print(k,u["n"],u["global_l2"],u["at_least_one_percent"],u["peak"]["l2"])

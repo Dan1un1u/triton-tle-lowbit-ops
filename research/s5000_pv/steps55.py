@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 import csv
+import gzip
 import datetime
 import json
 from pathlib import Path
@@ -12,7 +13,8 @@ from audit import read
 def load_monitor(base):
     path=Path(base)
     spec=json.loads(path.with_suffix(".json").read_bytes())
-    with path.with_suffix(".csv").open() as f:
+    file=path.with_suffix(".csv")
+    with (file.open() if file.exists() else gzip.open(path.with_suffix(".csv.gz"),"rt")) as f:
         rows=list(csv.reader(f,skipinitialspace=True))
     fields=("GpuId","Temp","Power","Freq","SlowdownCnt","TotalSlowdownTimeMs","Time")
     assert tuple(rows[0])==fields

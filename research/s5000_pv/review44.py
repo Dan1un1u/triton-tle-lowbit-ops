@@ -16,6 +16,10 @@ from proof_chain import audit
 from risk53 import analyze as risk
 from stage35 import analyze, validate
 from stability44 import study
+from steps55 import attach,process
+from decode55 import analyze as compare_decode
+from joint56 import analyze as common_scan
+from score57 import analyze as retrieval_score
 
 
 HERE=Path(__file__).resolve().parent
@@ -177,6 +181,7 @@ def validate_table(key,resample):
 PROOFS={
     "proof-trace44d":("vab44d","ir44d"),
     "proof-trace50":("vab44","ir44"),
+    "proof-times55":("vab44","ir44"),
     "proof-replica44":("replica44-op","replica44-ir"),
     "proof-index52":("sweep44","ir44"),
     "chain44all":("vab44","ir44",True),
@@ -188,7 +193,7 @@ PROOFS={
     "proof-extra44":("vab44","ir44"),
     "proof-model51":("pbound51","ir44"),
 }
-TABLES=("trace50","trace44d","stage44","paired3","adj44","same52","cross44","post44","extra44","model51")
+TABLES=("trace50","trace44d","stage44","paired3","interim832","adj44","same52","cross44","post44","extra44","model51")
 CHECKS={"stable-stage44":"stage44","stable-card2":"same52","stable-post44":"stage44"}
 
 
@@ -215,6 +220,25 @@ def verify(available=False,resample=False):
         if ready(name):
             expected=load(name)
             same(study(DATA,candidate,list(expected)),expected,name)
+    if ready("times55"):
+        paths=[DATA/k for k in ("times55.jsonl.gz","times55-frozen.jsonl.gz")]
+        telemetry=attach(DATA/"times55-monitor",paths)
+        z=process(paths,telemetry)
+        z["telemetry"]=telemetry
+        same(z,load("times55"),"times55")
+    if ready("decode55"):
+        same(compare_decode(DATA),load("decode55"),"decode55")
+    if ready("joint56"):
+        j=load("joint56")
+        assert j["proof"]["n"]==384
+        result=common_scan([DATA/file for file in j["proof"]["logs"]],DATA/"vab44.json",DATA/"ir44.json")
+        same(as_json(result),j,"joint scan")
+    for key in ("ret57","fresh57"):
+        if ready(key):
+            obj=load(key)
+            assert obj["proof"]["n"]==(192 if key=="ret57" else 768)
+            result=retrieval_score([DATA/f for f in obj["proof"]["logs"]],DATA/"op57.json",DATA/"ir44.json")
+            same(as_json(result),obj,key)
     if missing:
         print("Incomplete study, skipped",*missing)
     else:

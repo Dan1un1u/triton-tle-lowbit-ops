@@ -31,7 +31,7 @@ def validate(path,section):
         raise RuntimeError("requires Python assertions")
     h,r=read(path)
     cfg=h["options"]
-    assert "repeat_input" not in h and not h.get("step_audit"), "diagnostic only"
+    assert not any(k in h for k in ("repeat_input","step_audit","retrieval57","joint56")), "diagnostic only"
     assert h["count"]==len(r) and not h.get("paired") and not h.get("scan")
     assert all(not h.get(k) for k in ("layer_audit","dev_scan","three_way"))
     assert cfg["dtype"]=="bfloat16" and cfg["enable_chunked_prefill"]
