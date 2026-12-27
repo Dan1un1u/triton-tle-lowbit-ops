@@ -112,7 +112,7 @@ def design(a):
     top=max(map(int,ops))
     if a.matched_controls and top>=1236:
         raise ValueError("The matched study only supports family D189")
-    family=191 if top>=1236 else 189 if top>=1230 else 183 if top>=1226 else 174 if top>=1221 else 162 if panel else 143
+    family=195 if top>=1245 else 191 if top>=1236 else 189 if top>=1230 else 183 if top>=1226 else 174 if top>=1221 else 162 if panel else 143
     gate=a.gate or "p16n"
     calls, outputs = [], []
     py = [sys.executable, "-B"]

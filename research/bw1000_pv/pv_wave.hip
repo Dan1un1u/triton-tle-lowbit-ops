@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <type_traits>
 
-#define BW_MASS_LANES (PV_FAMILY==183 || PV_FAMILY==189 || PV_FAMILY==191 || PV_FAMILY==194)
+#define BW_MASS_LANES (PV_FAMILY==183 || PV_FAMILY==189 || PV_FAMILY==191 || PV_FAMILY==194 || PV_FAMILY==195)
 #define BW_RANGE_MASK (PV_FAMILY==174 || BW_MASS_LANES)
 #define BW_SUFFIX_GAIN (PV_FAMILY==162 || BW_RANGE_MASK)
 #define BW_LOCAL_WIDE (PV_FAMILY==158 || BW_SUFFIX_GAIN)
@@ -718,7 +718,7 @@ __device__ __forceinline__ void consume(
     // A191: 5,6,7 retain the same four accumulator lanes as 4. The
     // distinction is the number of P fragments live before the first
     // PV. Do not change row peaks, column ownership or arithmetic.
-    constexpr int stream_p=PV_FAMILY==191 && lanes_mode>4 ? lanes_mode-4 : 0;
+    constexpr int stream_p=(PV_FAMILY==191 || PV_FAMILY==195) && lanes_mode>4 ? lanes_mode-4 : 0;
     constexpr int carry=stream_p?4:lanes_mode;
     static_assert(!carry || (!Edge && X==2 && T==128 &&
                    ((masked_gain==2 && !fp) || ((PV_FAMILY==189 || PV_FAMILY==194) && exponent_probe==4))));
@@ -2035,6 +2035,19 @@ inline void short_live(Args a,hipStream_t stream) {
 #endif
     return;
 }
+// Delay next K until current QK accumulators have been consumed. In the
+// deferred P path two live FP32 rows compete with sixteen K registers.
+// Same leading window, operands, address mapping and dynamic LDS as route.
+template<int Pack,int Phase>
+inline void stream_lookahead(Args a,hipStream_t stream) {
+    static_assert(Pack>=4 && Pack<=7 && Phase>=3 && Phase<=5);
+    constexpr int pick=161|(3<<13)|(1<<24)|(3<<17)|(Pack<<20);
+    constexpr int schedule=Tune|(Phase<<7);
+    if(a.n==8192)
+        block127<4,2,128,Options,0,schedule,Handoff,2048,pick><<<dim3(512,4),256,16384,stream>>>(a);
+    else
+        block127<4,2,128,Options,0,schedule,Handoff,0,pick><<<dim3(512,4),256,16384,stream>>>(a);
+}
 // Isolate live K and K-scale ranges from the math and dynamic LDS
 // budget. Always pair the K producer with the last V consumer barrier.
 template<int Source,int KPhase,int KLook>
@@ -2356,7 +2369,14 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1234: panel<false,true,5,false,true,3,4>(a,stream); break;
         case 1235: route<161|(3<<13)|(1<<24)|(4<<17)|(4<<20)>(a,stream); break;
         #endif
-        #if PV_FAMILY == 191
+        #if PV_FAMILY == 195
+        case 1245: stream_lookahead<4,4>(a,stream); break;
+        case 1246: stream_lookahead<7,4>(a,stream); break;
+        case 1247: stream_lookahead<7,3>(a,stream); break;
+        case 1248: stream_lookahead<7,5>(a,stream); break;
+        case 1249: stream_lookahead<6,4>(a,stream); break;
+        #endif
+        #if PV_FAMILY == 191 || PV_FAMILY == 195
         case 1236: route<161|(3<<13)|(1<<24)|(3<<17)|(5<<20)>(a,stream); break;
         case 1237: route<161|(3<<13)|(1<<24)|(3<<17)|(6<<20)>(a,stream); break;
         case 1238: route<161|(3<<13)|(1<<24)|(3<<17)|(7<<20)>(a,stream); break;
