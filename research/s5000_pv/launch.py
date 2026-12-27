@@ -74,11 +74,15 @@ def main():
                                      (gt/"candidate.so","guard-t.so"))):
             env["PV_OLD_"+str(i)]=str(src)
             mounts+=' --mount "type=bind,src=$PV_OLD_'+str(i)+',dst=/previous-'+dst+',readonly"'
-    if "--prefix-budget" in extra:
+    if "--prefix-budget" in extra or "--joint-scan" in extra:
         from prefix_cpu51 import evidence
         import json
-        assert "--same-writer" in extra and os.path.samefile(prev,history)
-        assert os.path.samefile(guard,fp)
+        if "--joint-scan" in extra:
+            assert "--layer-audit" in extra and "--prefix-budget" not in extra
+            assert args.arm=="w8a8" and os.environ.get("S5000_WRITER_FROM")
+        else:
+            assert "--same-writer" in extra and os.path.samefile(prev,history)
+            assert os.path.samefile(guard,fp)
         folder=Path(os.environ["S5000_PREFIX_CHECK"]).resolve(strict=True)
         proof=evidence(folder,history_proof)
         dest=folder/(args.name+"-budget.json")

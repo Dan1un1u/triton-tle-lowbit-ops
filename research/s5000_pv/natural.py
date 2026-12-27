@@ -18,7 +18,7 @@ from .cases import cases, grade
 
 
 class NaturalWorker(frozen.GraphReplayWorker):
-    def setup_natural_s5000(self,common=False,center_study=False,range_study=False,range_pair=False,adaptive=False,same_writer=False,watch=None,prefix_budget=False,step_audit=False):
+    def setup_natural_s5000(self,common=False,center_study=False,range_study=False,range_pair=False,adaptive=False,same_writer=False,watch=None,prefix_budget=False,step_audit=False,joint_scan=False):
         self.same_writer=same_writer
         info = self.install_replay_audit([0]*128)
         # Keep the handoff graph instrumentation and explicitly restore vLLM's sampler.
@@ -50,6 +50,14 @@ class NaturalWorker(frozen.GraphReplayWorker):
                     from .v_policy import WIDE
                     self.binding.range_layers=WIDE
                     self.binding.adaptive=True
+            if joint_scan:
+                from .sharing56 import Sharing
+                from .serving import digest
+                self.binding.joint=Sharing()
+                proof=json.loads(Path("/budget-proof.json").read_bytes())
+                assert proof["calibrator"]==digest(Path(__file__).with_name("prefix51.py"))
+                assert proof["fp8"]==self.binding.hashes
+                info["joint_budget"]=proof
             if prefix_budget:
                 from .prefix51 import Budget
                 from .serving import digest
@@ -183,6 +191,7 @@ def main():
     p.add_argument("--range-study",action="store_true",help="Replay FP8 V power-of-two range extensions")
     p.add_argument("--center-study",action="store_true",help="Untimed same-input FP8 V calibration ablations")
     p.add_argument("--common-layers",action="store_true",help="Replay FP16 and mixed layers on shared tensors before returning frozen outputs")
+    p.add_argument("--joint-scan",action="store_true",help="No timing. Compare R44, FP16 and R51 on the same QKV")
     p.add_argument("--layer-audit",action="store_true",help="Untimed comparisons on 48 fixed prompts. No task scores")
     p.add_argument("--audit-rest",action="store_true",help="Use the remaining 336 prompts in adaptive --layer-audit")
     p.add_argument("--paired-protect",type=int,nargs="+",help="Also evaluate stricter protection on each prompt in ABBA order")
@@ -196,6 +205,10 @@ def main():
     assert all(0<=x<48 for x in args.record_projection)
     if args.step_audit:
         assert args.frozen_pair and 0<args.count<=96 and not args.extended44
+    if args.joint_scan:
+        assert args.layer_audit and args.adaptive and args.count==384 and args.protect==[4,14,45]
+        assert not any((args.extended44,args.common_layers,args.paired_protect,args.crossover,args.prefix_budget))
+        assert Path("/budget-proof.json").is_file() and Path("/ingress-proof.json").is_file()
     if args.prefix_budget or args.repeat_input:
         assert args.same_writer and args.crossover=="triple" and args.count%6==0
         assert not any((args.trajectory_only,args.extended44,args.unseen32,args.repeat_probe))
@@ -336,7 +349,7 @@ def main():
     config = engine.llm_engine.vllm_config
     assert config.compilation_config.cudagraph_mode.name == "FULL_DECODE_ONLY"
     assert config.scheduler_config.async_scheduling and config.cache_config.num_gpu_blocks == 515
-    dispatch, = engine.collective_rpc("setup_natural_s5000", timeout=60,args=(args.common_layers,args.center_study,args.range_study,args.range_pair,args.adaptive,args.same_writer,args.watch_layer if args.repeat_probe else None,args.prefix_budget,args.step_audit))
+    dispatch, = engine.collective_rpc("setup_natural_s5000", timeout=60,args=(args.common_layers,args.center_study,args.range_study,args.range_pair,args.adaptive,args.same_writer,args.watch_layer if args.repeat_probe else None,args.prefix_budget,args.step_audit,args.joint_scan))
     if args.arm == "bf16":
         assert dispatch["attention_impls"].get("FlashAttentionImpl") == 48
     else:
@@ -361,6 +374,8 @@ def main():
         head["step_audit"]=True
     if args.repeat_input:
         head["repeat_input"]=args.first
+    if args.joint_scan:
+        head["joint56"]=True
     if args.prefix_budget:
         head["budget51"]=True
         assert dispatch["previous"]["builds"]==dispatch["pv"]["builds"]

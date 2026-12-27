@@ -1,0 +1,91 @@
+"""CPU-only negative tests against disposable copies of real measurement records."""
+import gzip
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+import stage35
+from proof_chain import audit
+
+DATA = Path(__file__).resolve().parent / "evidence"
+
+
+class RejectFaultyEvidence(unittest.TestCase):
+    base = DATA / "replica44-paired.jsonl.gz"
+    frozen = DATA / "replica44-paired-frozen.jsonl.gz"
+
+    def setUp(self):
+        if not __debug__:
+            self.fail("Tests require assertions")
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "copy.jsonl"
+        self.lines = gzip.decompress(self.base.read_bytes()).splitlines()
+        self.header = json.loads(self.lines[0])
+        self.first = 1 + self.header["warmup"]
+
+    def change(self, row, keys, value):
+        buf = list(self.lines)
+        obj = json.loads(buf[row])
+        parent = obj
+        for key in keys[:-1]:
+            parent = parent[key]
+        parent[keys[-1]] = value
+        buf[row] = json.dumps(obj).encode()
+        self.path.write_bytes(b"\n".join(buf) + b"\n")
+        return self.path
+
+    def test_control(self):
+        meta, rows = stage35.validate(self.base, "stage")
+        self.assertEqual((meta["active_fp8"],meta["active_fp16"]),(135,57))
+        self.assertEqual(len(rows),384)
+        self.assertEqual(stage35.validate(self.frozen, "stage")[0]["mode"], "frozen")
+
+    def test_reject_settings(self):
+        for keys,value in [
+            (("forced_tokens",),128),
+            (("profiler",), True),
+            (("step_audit",), True),
+            (("options","max_num_batched_tokens"),32768),
+            (("options","enable_prefix_caching"),True),
+            (("options","enforce_eager"),True),
+            (("options","max_num_seqs"),2),
+            (("options","model"),"/models/float"),
+            (("dispatch","attention_impls"),{"FlashAttentionImpl":48}),
+            (("dispatch","graph_classes"),[]),
+            (("dispatch","pv","pytorch_l2"),.01),
+        ]:
+            with self.subTest(keys=keys), self.assertRaises(AssertionError):
+                stage35.validate(self.change(0, keys, value),"stage")
+
+    def test_reject_records(self):
+        for keys,value in [
+            (("worker","graph_replays"),126),
+            (("worker","replaced"),True),
+            (("worker","ingress","calls"),191),
+            (("worker","pv","hashes",0),"0"*64),
+            (("worker","pv","used","32768"),[]),
+            (("worker","pv","calibrations"),44),
+            (("worker","portable_coverage","prefill","attention_softmax"),191),
+            (("worker","attention_calls","8192"),47),
+            (("pair_position",),1),
+            (("input_hash",),"f"*64),
+            (("correct",),2),
+            (("output_hash",), "incomplete"),
+            (("token_f1",),1.5),
+        ]:
+            with self.subTest(keys=keys), self.assertRaises(AssertionError):
+                stage35.validate(self.change(self.first, keys, value),"stage")
+        with self.assertRaises(AssertionError):
+            stage35.validate(self.change(-1, ("completed",), False), "stage")
+
+    def test_reject_other_board_and_other_ir(self):
+        with self.assertRaises(AssertionError):
+            stage35.analyze({"frozen":self.frozen, "candidate":self.change(0,("gpu",),"88")},reps=10)
+        with self.assertRaises((AssertionError,KeyError)):
+            audit(DATA / "replica44-op.json", [self.base,self.frozen], DATA / "ir44d.json")
+
+
+if __name__=="__main__":
+    unittest.main()

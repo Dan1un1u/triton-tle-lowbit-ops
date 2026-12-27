@@ -35,6 +35,20 @@ def validate(path,section):
     assert h["count"]==len(r) and not h.get("paired") and not h.get("scan")
     assert all(not h.get(k) for k in ("layer_audit","dev_scan","three_way"))
     assert cfg["dtype"]=="bfloat16" and cfg["enable_chunked_prefill"]
+    assert cfg["async_scheduling"] and cfg["tokenizer"]=="/models/float"
+    assert cfg["compilation_config"]["cudagraph_capture_sizes"]==[1]
+    dispatch=h["dispatch"]
+    assert dispatch["graph_classes"]==["MUSAGraph"] and dispatch["rank"]==0
+    if h["arm"]=="bf16":
+        assert cfg["model"]=="/models/float" and cfg["attention_config"]["backend"]=="FLASH_ATTN"
+        assert dispatch["attention_impls"]=={"FlashAttentionImpl":48}
+        assert dispatch["quant_methods"].get("MusaUnquantizedFusedMoEMethod")==48
+        assert all("pv" not in x["worker"] and "portable_coverage" not in x["worker"] for x in r)
+    else:
+        assert h["arm"]=="portable" and cfg["model"]=="/models/int8"
+        assert cfg["attention_config"]["backend"]=="TRITON_ATTN"
+        assert dispatch["attention_impls"]=={"TritonAttentionImpl":48}
+        assert dispatch["quant_methods"].get("SharedW8A8Int8MoEMethod")==48
     assert [x["index"] for x in r]==list(range(len(r)))
     assert len({x["mode"]for x in r})==1
     ids=[x["input_hash"]for x in r]
@@ -44,7 +58,15 @@ def validate(path,section):
         assert ids==(HERE/key).read_text().splitlines()
         assert (section=="reserve")==bool(h.get("unseen32"))
         assert len(set(ids))==len(ids)
-        assert all(isinstance(row["correct"],(int,bool)) for row in r)
+        for row in r:
+            # response_tokens is the scored prefix before EOS. The engine always
+            # generates 128 tokens; audit.read checks 127 graph replays per row.
+            assert row["correct"] in (0,1) and 0<=row["response_tokens"]<=128
+            assert len(row["output_hash"])==64
+            if row["domain"]=="lookup":
+                assert row["fields"] in {j/8 for j in range(9)}
+            else:
+                assert 0<=row["token_f1"]<=1
         for k,n in SIZES[section].items():
             assert sum(x["domain"]==k for x in r)==n
     else:

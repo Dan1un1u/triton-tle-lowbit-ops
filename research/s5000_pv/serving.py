@@ -63,6 +63,9 @@ class Binding:
         self.pointers = {}
         self.scan_data = {}
         self.page_checks = {}
+        if hasattr(self,"joint"):
+            assert self.scan
+            self.joint.begin()
 
     def __call__(self, q,k,v,table,seq,offsets,out,ctx,scale):
         args = q,k,v,table,seq,offsets,ctx,scale
@@ -134,6 +137,8 @@ class Binding:
             assert native.prefill_paged_attention(q,k,v,table,seq,offsets,reference,ctx,scale)
             self.scan_data.setdefault(ctx,[]).append(torch.stack((
                 (out.float()-reference.float()).square().sum(),reference.float().square().sum())))
+            if hasattr(self,"joint"):
+                self.joint.append(self,pos,args,out,reference)
             # Feed the same unperturbed hidden states into every subsequent layer.
             out.copy_(reference)
         else:
@@ -179,6 +184,8 @@ class Binding:
         if self.active and not self.matched and hasattr(self,"budget_impl"):
             assert not self.range_calls
             result["budget_limit"]=224
+        if hasattr(self,"joint"):
+            result["joint"]=self.joint.finish()
         if self.record:
             assert len(self.samples)==4*len(self.record)
             result["samples"]=self.samples

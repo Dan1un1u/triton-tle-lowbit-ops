@@ -1,0 +1,241 @@
+"""Write the measured tables, without selecting a record or pooling boards.
+
+Use review44.py --resample before release. Python standard library only.
+"""
+import argparse
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+DATA = ROOT / "evidence"
+ARM = {
+    "bf16": "官方 BF16", "frozen": "冻结 W8A8",
+    "previous": "R30 三层保护", "matched": "FP16 双缓冲",
+    "double": "FP8 双缓冲", "candidate": "R44 FP8 三缓冲",
+    "r44": "R44 固定步长例外", "budget": "R51 前缀标定",
+}
+TIME = ("prefill","decode","wall")
+SCORE = {"hotpot_EM":"HotpotQA EM", "hotpot_token_F1":"HotpotQA F1",
+         "squad_EM":"SQuAD EM", "squad_token_F1":"SQuAD F1",
+         "lookup_EM":"检索全对", "lookup_field_hit":"字段命中",
+         "domain_macro_EM":"三任务宏 EM"}
+
+
+def load(name):
+    return json.loads((DATA/f"{name}.json").read_bytes())
+
+
+def number(x,p):
+    return f"{x:.{p}f}" if abs(x) >= 0.5 * 10**(-p) else f"{0:.{p}f}"
+
+
+def ci(z,i=None,p=2):
+    def fmt(k):
+        return number(z[k] if i is None else z[k][i],p)
+    return f'{fmt("mean")} [{fmt("lo")}, {fmt("hi")}]'
+
+
+def table(headers,rows,aligned=1):
+    assert all(len(r)==len(headers) for r in rows)
+    lines = [headers,["---"]*aligned+["---:"]*(len(headers)-aligned),*rows]
+    return "\n".join("| " + " | ".join(map(str,row)) + " |" for row in lines)
+
+
+def timing(d,base="bf16",quantiles=False):
+    rows=[]
+    for k,z in d["arms"].items():
+        fields=[ARM[k],*[ci(z["ms"][t]) for t in TIME]]
+        if quantiles:
+            fields.append(f'{z["p50_ms"][2]:.2f} / {z["p95_ms"][2]:.2f}')
+        if base:
+            fields.append("1.0000" if base==k else ci(d["comparisons"][f"{k} vs {base}"]["speedup"],2,4))
+        rows.append(fields)
+    title=["配置","Prefill ms","Decode ms","整请求 ms"]
+    if quantiles:
+        title+=["整请求 P50 / P95"]
+    if base:
+        title+=["相对"+ARM[base]+" ×"]
+    return table(title,rows)
+
+
+def delta(d,pairs):
+    rows=[]
+    for k,ref in pairs:
+        row=d["comparisons"][f"{k} vs {ref}"]
+        rows.append([ARM[k]+" 对 "+ARM[ref],*[ci(row["saved_ms"],j) for j in range(3)],
+                     ci(row["speedup"],2,4),str(row["wins"][2])+"/"+str(d["n"])])
+    return table(["候选对基准","Prefill 省 ms","Decode 省 ms","整请求省 ms","整请求 ×","更快对数"],rows)
+
+
+def qual(d):
+    rows=[]
+    for k,desc in SCORE.items():
+        rows.append([desc]+[ci(a["quality"][k]) for a in d["arms"].values()])
+    return table(["百分制"]+[ARM[k] for k in d["arms"]],rows)
+
+
+def quality_delta(d,pairs):
+    rows=[]
+    for k,desc in SCORE.items():
+        rows.append([desc]+[ci(d["comparisons"][f"{a} vs {b}"]["quality_delta_pp"][k]) for a,b in pairs])
+    return table(["百分点"]+[ARM[a]+" 对 "+ARM[b] for a,b in pairs],rows)
+
+
+def desc(key,d):
+    cards={x["gpu"] for x in d["metadata"].values()}
+    assert len(cards)==1
+    gpu,=cards
+    return (f'[数据与配对区间](evidence/{key}-summary.json) · {gpu} 号卡，{d["n"]} 条。'
+            '各配置均使用本组内同一份输入。')
+
+
+def section(title,key,explain,pairs,*,score=True,base="bf16",quantiles=False):
+    d=load(key+"-summary")
+    blocks=[f"## {title}",desc(key,d),explain,timing(d,base,quantiles),delta(d,pairs)]
+    if score:
+        blocks+=["### 任务分数",qual(d),"### 配对分差",quality_delta(d,pairs)]
+    return blocks
+
+
+def blocks():
+    checks=[
+        ("5 号卡，前测","stable-stage44","bf31"),
+        ("5 号卡，后测","stable-post44","bfpost44"),
+        ("2 号卡，独立复测","stable-card2","bf2r44"),
+    ]
+    rows=[]
+    for name,source,ref in checks:
+        d=load(source)[ref]
+        block=[s[2] for s in d["ordered_64"]]
+        rows.append([f"[{name}](evidence/{source}.json)",ci(d["blocks_of_24"]["speedup"],2,4),
+                     f"{min(block):.4f} – {max(block):.4f}", d["at_170"],d["at_175"]])
+    return table(["同卡 BF16 对照","每 24 条成组重抽样 ×","连续 64 条的范围 ×",
+                  "单条 ≥1.70× 数","单条 ≥1.75× 数"],rows)
+
+
+def exc():
+    rows=[]
+    for key,n in [("chain44all",384),("chain-extra44",832)]:
+        d=load(key)
+        assert d["n"]==n
+        for title,group in [("全部","all"),("FP8 混合","fp8"),("FP16 保护","fp16")]:
+            a=d["summary"][group]
+            peak=a["peak"]
+            rows.append([f"[{n} 条](evidence/{key}.json) · {title}", f'{a["n"]:,}',
+                         *[f"{v*100:.4f}%" for v in (a["global_l2"],a["median"],a["p95"],peak["l2"])],
+                         a["at_least_one_percent"],f'{peak["index"]} / {peak["layer"]} / {peak["context"]//1024}K'])
+    return table(["集合与派发","层块数","合并 L2","中位数","P95","最大","≥1% 数","最差编号 / 层 / KV"],rows)
+
+
+def step_stats():
+    d=load("times55")
+    rows=[]
+    names={"first":"首次图重放","next15":"后 15 次","middle":"中间 80 次","last31":"最后 31 次",
+           "replay":"图内事件区间合计","gaps":"126 个图间间隔合计","span":"设备首尾跨度",
+           "decode":"请求 Decode","pre_watts":"Prefill 末段功率 W","pre_mhz":"Prefill 末段频率 MHz",
+           "decode_watts":"Decode 功率 W","decode_mhz":"Decode 频率 MHz","decode_deg_c":"Decode 温度 °C"}
+    for k,title in names.items():
+        x=d["stats"][k]
+        lo,hi=x["ci"]
+        rows.append([title,*[number(x[key],3) for key in ("frozen","candidate")],
+                     f'{number(x["diff"],3)} [{number(lo,3)}, {number(hi,3)}]'])
+    return table(["诊断项，默认 ms","冻结","R44","R44 减冻结"],rows)
+
+
+def comparisons():
+    out=[]
+    for n,v in load("decode55").items():
+        name={"main_previous":"5 号卡对 R30","main_matched":"5 号卡对 FP16 双缓冲",
+              "main_frozen":"5 号卡对冻结前测","paired3":"3 号卡对冻结交替",
+              "paired5":"5 号卡对冻结交替","buffer":"2 号卡对 FP8 双缓冲",
+              "extra":"6 号卡对冻结留出集"}[n]
+        def fmt(k):
+            p=v.get(k)
+            return "—" if not p else f'{p["mean_extra_ms"]:.3f} ({p["n"]})'
+        out.append([name,*[fmt(k) for k in ("all","identical","different","earlier","later")]])
+    return table(["额外 Decode ms（条数）","全部","生成相同","生成不同","R44 在前","R44 在后"],out)
+
+
+def main_table():
+    keys=["bf16","frozen","previous","matched"]
+    return section("1. 主对照 · 384 条","stage44",
+        "官方与冻结 W8A8 分别启动。其余三路同进程按六种次序各 64 组轮转。R30 为起点三层保护版。"
+        "R44 对 FP16 双缓冲的差额包括 FP8 和缓冲级数两部分，严格控制级数的独立收益见第 2 节。"
+        " [逐请求核验](evidence/proof-stage44.json)",
+        [("candidate",k) for k in keys],quantiles=True)
+
+def report():
+    if not __debug__:
+        raise RuntimeError("requires Python assertions")
+    parts=["# S5000 R44 实测表",
+           "由 [report44.py](report44.py) 从锁定的请求统计生成。"
+           "[结论和限制](RESULT_R44.md) · [技术分析](TECHNICAL_R44.md) · [冷启动和复核](HANDOFF_R44.md)",
+           "Qwen3-30B-A3B-Instruct-2507，单张 S5000，TP=1，32,768 输入，128 输出，8192 分块，页长 64，并发 1。"
+           "四次 Prefill，FULL_DECODE_ONLY 模式重放 127 次 Decode 图。关闭前缀复用和性能探针。"
+           "贪心生成至 128 个 token。只在评分时将输出截在首个结束符以前。"
+           "预热行不进入任何统计。Prefill 从首次调度计到首 token，Decode 从首 token 计到末 token，"
+           "整请求还包括其余引擎开销。",
+           "均值后为 95% 区间。用 [stage35.py](stage35.py) 在任务域内按相同提示配对重抽样 20,000 次。"
+           "加速比为基准平均时延除以候选平均时延。节省时间取基准减候选，分差为候选减基准。"
+           "表中精度区间按题抽样，不能把同一题的 8 个字段当作 8 条独立请求。"
+           "各区间只表达对应组内的变异，未对多重比较校正。不因区间跨零就宣布等效。",
+           "HotpotQA、SQuAD 用[完整回答评分](qa.py)。去标点、英文冠词和多余空白，"
+           "从合法参考中分别取最佳 EM 和词级 F1。检索报告八项全对和字段命中率。宏 EM 是三类 EM 的等权均值。"
+           "全表只给冻结自研 W8A8 这一量化对照，不标称厂商原生 W8A8。"]
+    parts+=main_table()
+    order=[("double","matched"),("candidate","double"),("candidate","matched"),("candidate","bf16"),("candidate","frozen")]
+    parts+=section("2. 固定调度与独立复测 · 384 条","cross44",
+        "后三路同进程交错。前两行差分分别只改 PV 格式路径、只改 FP8 的预取级数。三路写页器、动态物理 KV 和 Decode 一致。"
+        "本组 BF16 与冻结对照在三路实测之后独立运行。"
+        "[三路证据](evidence/proof-same52.json) · [独立三路统计](evidence/same52-summary.json)。"
+        "早前的中断批次[整体不计](evidence/fault52.json)。",order)
+    parts+=section("3. 前后漂移与持续性","post44",
+        "复用第 1 节的研究三路，只将独立 BF16 和冻结 W8A8 替换为同卡后测。"
+        "这张表用来判断基线漂移的影响，不将重复数据记成新的独立样本。",
+        [("candidate","bf16"),("candidate","frozen")],score=False)
+    parts+=["[连续成组重抽样](stability44.py)将相邻 24 条作为一个抽样单位。"
+            "连续 64 条一列按原顺序取六段的最小和最大比值。单请求达标数的分母均为 384。"
+            "这些检查无法消除不同进程间的硬件状态差异。",blocks()]
+    parts+=section("4. 补充留出验证 · 832 条","extra44",
+        "先锁定 [832 条输入](extended44.txt)，再独立运行冻结 W8A8、R44 和官方 BF16。"
+        "包括 320 条 HotpotQA、416 条 SQuAD 和 96 条检索。与主表的任务比例不同，"
+        "不合并计算加速比。[派发证据](evidence/proof-extra44.json)",
+        [("candidate","bf16"),("candidate","frozen")])
+    parts+=["## 5. 两个误差口径",
+            "同合同 PyTorch 参考逐项检查 [192 个层块](evidence/alltest44.json) 的全量输出。"
+            "混合和保护两路均使用相同的物理缓存、尺度、舍入和保护策略，见[技术说明](TECHNICAL_R44.md)。"
+            "下表只度量相对冻结浮点 PV 的算法偏差。在每个层块固定上游输入，输出仍由冻结路径传给下一层。"
+            "合并 L2 先按元素汇总误差平方和及参考平方和，再取比值的平方根。其余列对层块等权。"
+            "保护段保留新调度下的数值舍入差异。",exc()]
+    for title,key in [("6. 同进程交替复测","adj44"),("7. 重新编译后复跑","paired3")]:
+        parts+=section(title+" · 384 条",key,
+             "冻结和 R44 使用同一引擎、同一张卡，AB 和 BA 各 192 对。"
+             f"[调用与二进制](evidence/proof-{key}.json)",
+             [("candidate","frozen")],base="frozen")
+    parts+=["## 8. Decode 诊断",
+            "[按输出和运行顺序分组](evidence/decode55.json)。本节正数代表 R44 多用时间。"
+            "按最终生成结果分组会引入选择偏差，只供定位，正式指标始终使用全部样本。",comparisons(),
+            "[额外的 64 对事件记录](evidence/times55.json)来自 3 号卡，同一引擎交替，"
+            "每两对作为一个抽样单位，20,000 次配对重抽样。"
+            "使用图重放前后各一枚事件和主机独立采样，第一步到最后一步的设备跨度包括图间等待。"
+            "功率、温度与频率是板卡采样窗口的均值，不能解释成某个算子的独立功耗。"
+            "本批次不参与任何正式速度或任务精度统计。",step_stats()]
+    parts+=section("9. 单独研究选项 R51 · 384 条","model51",
+        "R51 使用前缀范围留一位指数余量，矩阵核与 R44 相同。"
+        "同进程三路交错，不替换主表 R44，不用补充集选择参数。"
+        "[标定与派发](evidence/proof-model51.json)",
+        [("budget","r44"),("budget","matched")],base=None)
+    return "\n\n".join(parts)+"\n"
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--check",action="store_true")
+    opt=parser.parse_args()
+    path=ROOT/"STAGE_R44.md"
+    text=report()
+    if opt.check:
+        assert path.read_text(encoding="utf8")==text, "stale or manually edited output"
+    else:
+        path.write_bytes(text.encode())
+    print("OK",path.name,len(text.splitlines()),"lines")
