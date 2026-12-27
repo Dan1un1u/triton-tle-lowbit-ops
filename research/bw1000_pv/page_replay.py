@@ -1,0 +1,139 @@
+"""Four live 32K traces with a replayed suffix in Decode geometry. No changing prompts."""
+import argparse
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+
+import torch
+from bench_five import paired
+from fixtures import encode, layout, request
+from moe_next import binary_id
+from page_device import CONTROL, issue, load, merge, storage
+from qkv_replay import empty_cache
+from quant_attention.cache import quantize_token_heads
+
+KEYS = 32896
+PLANS = {"baseline": (-1,0), "rebuilt": (0,0), "bank": (1,0), "bank_tail": (1,-1),
+         "pack1": (2,1), "pack2": (2,2), "both1": (3,1), "both2": (3,2)}
+
+
+def delta(x, ref):
+    return float((x.float() - ref.float()).norm() / ref.float().norm().clamp_min(1e-20))
+
+
+def reference(q, k, v, valid):
+    # All INT8 dot products are exact in FP32 for 128 components. Apply
+    # token scales before each 64-element softmax, then cast weighted P to FP16.
+    qc, qs = encode(q)
+    kc, ks = encode(k)
+    vc, vs = encode(v)
+    raw = torch.bmm(qc.float().view(4,8,128), kc.float().permute(1,2,0))
+    scores = raw * ((qs.reshape(4,8,1)*(math.log2(math.e)*128**-.5))*ks.T[:,None])
+    scores[:, :, valid:] = -float("inf")
+    scores = scores.view(4,8,-1,64).transpose(1,2)
+    peak = scores.amax(-1)
+    safe = torch.where(peak.isfinite(), peak, 0.)
+    prob = torch.exp2(scores-safe[...,None])
+    weight = (prob * vs.T.reshape(4,-1,1,64)).half().float()
+    value = vc.float().transpose(0,1).reshape(4,-1,64,128)
+    num = weight @ value
+    # Page-to-pair merge and final pair reduction stay in FP32.
+    def combine(high, mass, y, groups):
+        z = high.view(4,groups,-1,8)
+        largest = z.amax(2)
+        offset = torch.where(largest.isfinite(), largest, 0.)
+        ratio = torch.exp2(z - offset[:,:,None])
+        return (largest, (mass.view_as(z)*ratio).sum(2),
+                (y.view(*z.shape,128)*ratio[...,None]).sum(2))
+    peak, mass, num = combine(peak,prob.sum(-1),num,257)
+    _, mass, num = combine(peak,mass,num,1)
+    return (num / mass[...,None].clamp_min(1.)).view(1,32,128).bfloat16()
+
+
+def case(layer, valid):
+    q,k,v = request(layer,32768,torch.bfloat16)
+    # Last 128 keys are copies of real rows, not generated-token projections.
+    # Positions 32769, 32831, 32833 and 32895 cover both partially filled pages.
+    k, v = (torch.cat([x,x[-128:]]) for x in (k,v))
+    q = q[-1:]
+    ref = reference(q,k,v,valid)
+    query = quantize_token_heads(q)
+    (kc,vc), _ = empty_cache(520)
+    table = torch.randperm(520, device="cuda", dtype=torch.int32)[None,:]
+    ids = table[0,:514].long()
+    for data, packed, is_key in [(k,kc,True),(v,vc,False)]:
+        code, scale = encode(data)
+        packed.codes.index_copy_(0, ids, layout(code,is_key).view(-1,64,4,128))
+        packed.scales.index_copy_(0, ids, scale.reshape(-1,64,4))
+    length = torch.tensor([valid],device="cuda",dtype=torch.int32)
+    return (query,kc,vc,table,length,KEYS),ref
+
+
+def canonical(buffers, mode):
+    y, m, s = buffers
+    if mode < 2:
+        return buffers
+    # [head,split,col,group,row,item] -> [query,split,col,item,group]
+    a = y.view(4,257,8,4,8,4).permute(0,4,1,2,5,3).reshape_as(y)
+    return (a, *(x.view(4,257,8).transpose(1,2).reshape_as(m) for x in (m,s)))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--rounds", type=int, default=19)
+    parser.add_argument("--burst", type=int, default=6)
+    parser.add_argument("--arms", choices=list(PLANS), nargs="+", default=list(PLANS))
+    opts = parser.parse_args()
+    assert opts.arms[0] == "baseline" and Path("/cases/inputs.json").exists()
+    torch.set_num_threads(4)
+    torch.cuda.manual_seed(111)
+    torch.backends.cuda.matmul.allow_tf32 = False
+    ref_lib, lib, sha = load("page_pair.so")
+    cases = [case(l,n) for l,n in zip((0,1,23,47), (32769,32831,32833,32895), strict=True)]
+    report = dict(bus=int(os.environ["BW1000_EXPECTED_PCI_BUS"]), binary=sha, complete=False,
+                  frozen=hashlib.sha256(Path(CONTROL).read_bytes()).hexdigest(),
+                  layers=[0,1,23,47], lengths=[32769,32831,32833,32895],
+                  real_prefix=True, replayed_suffix=True, tests={})
+    # Allocate once, like a graph replay. The full interval includes both kernels.
+    work = {m: [storage(KEYS,"cuda") for _ in cases] for m in {PLANS[t][0] for t in opts.arms}}
+    outputs = {k: [torch.empty_like(ref) for _,ref in cases] for k in opts.arms}
+    def execute(tag, cut, capture_binary=False):
+        mode, method = PLANS[tag]
+        for j,(data,_) in enumerate(cases):
+            buffers = work[mode][j]
+            if cut != "merge":
+                issue(ref_lib if mode==-1 else lib, mode, *data, buffers)
+            if cut != "partial":
+                handle = merge(method,buffers,outputs[tag][j])
+        if capture_binary:
+            return binary_id(handle)
+        return tuple(outputs[tag]) if cut!="partial" else tuple(x for pack in work[mode] for x in pack)
+    for tag in opts.arms:
+        code = execute(tag,"full",True)
+        mode, method = PLANS[tag]
+        errors = [delta(out,ref) for out,(_,ref) in zip(outputs[tag],cases,strict=True)]
+        same = [delta(y,x) for y,x in zip(outputs[tag],outputs["baseline"],strict=True)]
+        partial_match = [all(torch.equal(a,b) for a,b in zip(canonical(buffers,mode),orig,strict=True))
+                         for buffers,orig in zip(work[mode],work[-1],strict=True)]
+        report["tests"][tag] = dict(mode=mode, merge=method, merge_code=code, exact_partial=partial_match,
+                                    same_l2=errors, change_l2=same)
+        print(tag, "partial", partial_match, "l2", max(errors), "delta", max(same), flush=True)
+        assert all(0 <= u < .01 for u in errors+same)
+    for cut in ("partial","merge","full"):
+        unique = {}
+        for name in opts.arms:
+            mode, method = PLANS[name]
+            k = mode if cut=="partial" else (method if cut=="merge" else name)
+            unique.setdefault(k,name)
+        t, _ = paired({t:(lambda t=t: execute(t,cut)) for t in unique.values()},
+                      rounds=opts.rounds,burst=opts.burst)
+        report[cut] = t
+        print(cut,"us/layer",{k:round(x/len(cases),3) for k,x in t["median_us"].items()},flush=True)
+    report["complete"] = True
+    Path("page.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
+
+
+if __name__ == "__main__":
+    main()

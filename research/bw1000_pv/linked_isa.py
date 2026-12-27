@@ -72,14 +72,18 @@ def summarize(body):
                 loop_vgpr=pressure(body))
 
 
-def parse(metadata, disassembly):
+def parse(metadata, disassembly, pages=False):
     parts = metadata.split("amdhsa.kernels:", 1)[1].split("- .args:")
     data = {}
     for part in parts[1:]:
         name = re.search(r"^    \.name:\s+(\S+)", part, re.M).group(1)
-        if "8block127" not in name:
+        if ("9page_pair" if pages else "8block127") not in name:
             continue
-        data[name] = {field: int(re.search(r"\."+field+r":\s*(\d+)", part).group(1)) for field in FIELDS}
+        if pages:
+            fields = (*FIELDS, "group_segment_fixed_size")
+        else:
+            fields = FIELDS
+        data[name] = {field: int(re.search(r"\."+field+r":\s*(\d+)", part).group(1)) for field in fields}
     assert data
     symbols = re.split(r"^([0-9a-f]+) <([^>]+)>:\s*\n", disassembly, flags=re.M)
     for start, name, text in zip(symbols[1::3], symbols[2::3], symbols[3::3], strict=True):
@@ -111,18 +115,22 @@ def parse(metadata, disassembly):
                 loops.append(stats)
             elif any(i.startswith(MM_F) for a, i in body):
                 info.setdefault("edge_loops", []).append(stats)
-        assert len(loops) == 1, (name, len(loops))
-        info["inner"] = loops[0]
+        if pages:
+            info["inner"] = summarize(lines)
+        else:
+            assert len(loops) == 1, (name, len(loops))
+            info["inner"] = loops[0]
         info["wave_mmac"] = {key: sum(op.startswith(key) for _, op in lines) for key in (MM_I, MM_F)}
         info["pc"] = int(start, 16)
     assert all("inner" in record and record["wavefront_size"] == 64 for record in data.values())
     return data
 
 
-def inspect(build):
+def inspect(build, pages=False):
     build = build.resolve(strict=True)
     record = json.loads((build/"run.json").read_bytes())
-    assert record["binary"] == sha(build/"pv_wave.so")
+    so = "page_pair.so" if pages else "pv_wave.so"
+    assert record["binary"] == sha(build/so)
     image = record["image"]
     assert re.fullmatch(r"[\w.:/-]+@sha256:[0-9a-f]{64}", image)
     script = """
@@ -138,12 +146,13 @@ def inspect(build):
         echo ----DEVICE----
         llvm-objdump --disassemble --mcpu=gfx936 kernel.hsaco
     """
+    script = script.replace("pv_wave.so", so)
     output = subprocess.check_output(
         ["docker","run","--rm","--network","none","--pull","never",
          "--mount", f"type=bind,source={build},target=/src,readonly",
          "--entrypoint","bash",image,"-c",script], text=True)
     header, body = output.split("----DEVICE----\n")
-    kernels = parse(header, body)
+    kernels = parse(header, body, pages)
     return dict(binary=record["binary"], source=record["source"], code_object=header.split()[0],
                 image_digest=image.split("@")[1], kernels=kernels)
 
@@ -152,8 +161,9 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("build", type=Path)
     p.add_argument("out", type=Path)
+    p.add_argument("--pages", action="store_true")
     args = p.parse_args()
-    result = inspect(args.build)
+    result = inspect(args.build, args.pages)
     with args.out.open("x") as f:
         print(json.dumps(result, indent=2), file=f)
     for k, v in result["kernels"].items():

@@ -128,6 +128,7 @@ def launch():
             "moe",
             "producer",
             "page-build",
+            "pages",
             "route",
             "delta",
             "design",
@@ -393,6 +394,7 @@ def launch():
         "delta": ["delta", "custom", "/work/pv_delta.py"],
         "route": ["route", "custom", "/work/route_replay.py"],
         "producer": ["producer", "custom", "/work/qkv_replay.py"],
+        "pages": ["pages", "custom", "/work/page_replay.py"],
         "resident": ["resident", "custom", "/work/resident.py"],
         "front-error": ["front-error", "custom", "/work/front_error.py"],
         "expgrid": ["expgrid", "custom", "/work/exp_grid.py"],
@@ -507,6 +509,14 @@ def launch():
                 )
             base += "cp " + shlex.quote(str(tested.resolve() / "op.json")) + ' "$out/proof.json"\n'
         base += "cp " + shlex.quote(str(lib)) + ' "$out/pv_wave.so"\n'
+    if a.action == "pages":
+        if not a.compiled or not a.inputs:
+            p.error("Use --compiled with the page-build and --inputs with a projected 32K case")
+        lib = a.compiled.resolve(strict=True) / "page_pair.so"
+        recorded = json.loads((lib.parent / "run.json").read_bytes())
+        assert sha(lib) == recorded["binary"]
+        assert recorded["source"]["page_pair.hip"] == sha(HERE / "page_pair.hip")
+        base += "cp " + shlex.quote(str(lib)) + ' "$out/page_pair.so"\n'
     if a.route_proof:
         assert a.action in ("model", "stage") and a.verified
         trace = a.route_proof.resolve(strict=True)
