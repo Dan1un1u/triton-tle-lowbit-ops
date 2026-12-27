@@ -20,6 +20,7 @@ from steps55 import attach,process
 from decode55 import analyze as compare_decode
 from joint56 import analyze as common_scan
 from score57 import analyze as retrieval_score
+from operator56 import compare as operator_ci
 
 
 HERE=Path(__file__).resolve().parent
@@ -62,7 +63,7 @@ def base():
     main=load("vab44")
     hist,guard=builds(main["proof"]),builds(main["guard"])
     assert len(set(hist+guard))==4
-    for key in ("primary44","sweep44","replica44-op","pbound51"):
+    for key in ("primary44","sweep44","replica44-op","pbound51","op56"):
         obj=load(key)
         assert builds(obj["proof"])==hist and builds(obj["guard"])==guard
         assert {r["writer_sha256"] for r in obj["measurements"]}=={main["measurements"][0]["writer_sha256"]}
@@ -90,6 +91,7 @@ def base():
     for key,samples in routes["raw_ms"].items():
         assert np.isclose(np.median(samples),routes["median_ms"][key],rtol=1.e-7)
     v=routes["median_ms"]
+    same(operator_ci(DATA/"routes44.json"),load("pairedop56"),"operator CI")
     ratio=min(v["fp16_paged"],v["fp16_gather"],v["fp16_paged_no_meta"])/v["pv"]
     assert ratio>=1.2
     maximum=[]
@@ -181,7 +183,7 @@ def validate_table(key,resample):
 PROOFS={
     "proof-trace44d":("vab44d","ir44d"),
     "proof-trace50":("vab44","ir44"),
-    "proof-times55":("vab44","ir44"),
+    "proof-times55":("op56","ir44"),
     "proof-replica44":("replica44-op","replica44-ir"),
     "proof-index52":("sweep44","ir44"),
     "chain44all":("vab44","ir44",True),
@@ -228,10 +230,13 @@ def verify(available=False,resample=False):
         same(z,load("times55"),"times55")
     if ready("decode55"):
         same(compare_decode(DATA),load("decode55"),"decode55")
+    if ready("loop56"):
+        result=common_scan([DATA/"common56.jsonl.gz"],DATA/"op56.json",DATA/"ir44.json")
+        same(as_json(result),load("loop56"),"48-way common scan")
     if ready("joint56"):
         j=load("joint56")
         assert j["proof"]["n"]==384
-        result=common_scan([DATA/file for file in j["proof"]["logs"]],DATA/"vab44.json",DATA/"ir44.json")
+        result=common_scan([DATA/file for file in j["proof"]["logs"]],DATA/"op56.json",DATA/"ir44.json")
         same(as_json(result),j,"joint scan")
     for key in ("ret57","fresh57"):
         if ready(key):
