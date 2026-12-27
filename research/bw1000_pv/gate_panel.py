@@ -42,6 +42,13 @@ GATE_FORM = {
     "pack8_kn":   (True,   16,64,True, 8,2),
     "pack4_nk":   (True,   16,64,False,4,2),
     "pack4_kn":   (True,   16,64,True, 4,2),
+    # C188. Complete the 2 x 2 x 2 design (storage x view x stages).
+    # Also cost one extra stage and a 128B physical K panel separately.
+    "flat4_nk":   (False,1536,64,False,4,2),
+    "flat4_kn":   (False,1536,64,True, 4,2),
+    "pack3_kn":   (True,   16,64,True, 4,3),
+    "p128s2_kn":  (True,  128,64,True, 4,2),
+    "p16k128_kn": (True,   16,128,True,4,2),
 }
 LAYOUTS={**LAYOUTS,**{k:t[1:3] for k,t in GATE_FORM.items()}}
 PANELS.update({k:(0,t[0]) for k,t in GATE_FORM.items()})

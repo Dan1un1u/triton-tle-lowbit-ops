@@ -27,7 +27,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def dump(folder, which):
+def dump(folder, which, *, gate_stage2=False):
     import torch
     from backends.hygon_bw1000.prefill_moe import expert_row_tiles, _tile_experts
     from moe_next import binary_id
@@ -75,7 +75,8 @@ def dump(folder, which):
             par=[d["x"],packed,d["xs"],d["ws"],ends,te,owner,order]
             y=hidden
         inputs=[put(bytes_of(t)) for t in par]
-        for direct in (False,True):
+        levels=(1,2) if family=='gate' and gate_stage2 else (1,)
+        for stages,direct in ((s,q) for s in levels for q in (False,True)):
             y.fill_(float("nan"))
             if family=="down":
                 k=_ordered_down[(rows,)](*par,y,128,128,128,1,direct,False,False,
@@ -83,8 +84,8 @@ def dump(folder, which):
                 name="form"+str(int(direct))
             else:
                 k=gp._square_panels[(rows,)](*par,y,tiles,0,True,16,64,1,direct,
-                                             num_warps=4,num_stages=1,enable_fp_fusion=False)
-                name="pack_kn" if direct else "p16n"
+                                             num_warps=4,num_stages=stages,enable_fp_fusion=False)
+                name=(('p16n','pack_kn') if stages==1 else ('pack4_nk','pack4_kn'))[int(direct)]
             assert torch.isfinite(y).all()
             code=binary_id(k)
             assert code["sha256"]==put(k.asm["hsaco"])
@@ -188,12 +189,13 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--case",type=int,choices=range(4),default=0)
     p.add_argument("--passes",nargs="+",choices=METRICS,default=list(METRICS))
+    p.add_argument('--gate-stage2',action='store_true',help='Cross direct loading with pipeline depth at fixed warp count')
     args=p.parse_args()
     assert __debug__
     profiler=Path("/opt/dtk/rocprofiler/bin/rocprof")
     with tempfile.TemporaryDirectory(dir="/dev/shm") as name:
         base=Path(name)
-        ops=dump(base,args.case)
+        ops=dump(base,args.case,gate_stage2=args.gate_stage2)
         info=dict(bus=int(os.environ["BW1000_EXPECTED_PCI_BUS"]),case=args.case,
                   kernels=[{k:v for k,v in op.items() if k!="inputs"} for op in ops],
                   metrics={},complete=False)
