@@ -112,6 +112,7 @@ def main():
     p.add_argument("--trajectory-only", action="store_true")
     p.add_argument("--paired",action="store_true",help="ABBA on repeated natural-generation prompts")
     p.add_argument("--three-way",action="store_true",help="Rotate frozen, matched FP16 and mixed-precision arms")
+    p.add_argument("--matched-pair",action="store_true",help="Counterbalance candidate and matched FP16 within one process")
     p.add_argument("--matched-only",action="store_true",help="Isolate the FP16 schedule on the full set without enabling FP8 PV")
     p.add_argument("--adaptive",action="store_true",help="Layer-dependent FP8 V centering and headroom")
     p.add_argument("--range-pair",action="store_true",help="Layer 23 only, x16 V step versus FP16 protection")
@@ -123,12 +124,20 @@ def main():
     p.add_argument("--scan",action="store_true",help="untimed full-layer numerical check, retaining frozen hidden states")
     p.add_argument("--protect",type=int,nargs="*",default=[])
     p.add_argument("--dev-scan",type=int,default=0,help="Extra held-out calibration requests, after timed pairs")
+    p.add_argument("--project-first-task",action="store_true",help="Use the selected task for an untimed frozen replay")
     p.add_argument("--record-projection",type=int,nargs="+",default=[],help="Separate untimed BF16 QKV fixture capture by layer")
     p.add_argument("--after-trace",action="store_true",help="One separate profiled request after the timed ones")
     args = p.parse_args()
     assert all(0<=x<48 for x in args.record_projection)
-    if args.paired or args.scan or args.dev_scan or args.after_trace or args.record_projection:
+    if args.project_first_task:
+        assert args.record_projection and not args.trajectory_only and args.count==1 and TESTED
+        assert not (args.scan or args.after_trace or args.paired or args.layer_audit)
+    if args.paired or args.scan or args.dev_scan or args.after_trace or (args.record_projection and not args.project_first_task):
         assert args.trajectory_only and TESTED and 0<=args.dev_scan<=24
+    if args.matched_pair:
+        assert TESTED and args.protect and Path("/guard-proof.json").is_file()
+        assert not (args.paired or args.scan or args.layer_audit or args.matched_only or
+                    args.paired_protect or args.common_layers or args.record_projection or args.dev_scan)
     if args.matched_only:
         assert TESTED and Path("/guard-proof.json").is_file()
         assert not any((args.paired, args.scan, args.trajectory_only, args.after_trace, args.three_way))
@@ -231,6 +240,8 @@ def main():
             head["range_study"]=True
     if args.range_pair:
         head["range_pair"]=True
+    if args.matched_pair:
+        head["matched_pair"]=True
     if args.adaptive:
         head["adaptive"]=True
     if args.matched_only:
@@ -239,6 +250,9 @@ def main():
     with ExitStack() as stack:
         masks=[args.protect]
         outputs=[args.output.with_suffix(".jsonl")]
+        if args.matched_pair:
+            masks.append(args.protect)
+            outputs.append(args.output.parent/"matched.jsonl")
         if args.paired_protect:
             masks.append(args.paired_protect)
             outputs.append(args.output.parent/"guarded.jsonl")
@@ -248,7 +262,10 @@ def main():
         for slot,mask in enumerate(masks):
             hdr=dict(head,protected=mask)
             if len(masks)==2:
-                hdr.update(guard_pair=True,guard_slot=slot)
+                if args.matched_pair:
+                    hdr.update(matched_slot=slot)
+                else:
+                    hdr.update(guard_pair=True,guard_slot=slot)
             write(hdr,slot)
         # Reset at each request and keep a full 32K prompt even on the second arm.
         order=((i,j) for i in range(-args.warmup,len(rows))
@@ -256,7 +273,7 @@ def main():
         for idx,slot in order:
             item = rows[idx] if idx>=0 else ["warmup", ids]
             mode="candidate" if TESTED else "frozen"
-            if args.matched_only:
+            if args.matched_only or (args.matched_pair and slot==1):
                 mode="matched"
             if args.paired and idx%4 in (0,3):
                 mode="frozen"
@@ -300,7 +317,7 @@ def main():
             if args.layer_audit:
                 print("layer_audit",idx,slot,flush=True)
             else:
-                print("sample", idx, "guarded" if slot else mode, pf, de, wall, flush=True)
+                print("sample", idx, "guarded" if slot and args.paired_protect else mode, pf, de, wall, flush=True)
         if probes:
             with (args.output.parent/"scan.jsonl").open("x") as log:
                 for seq in probes:
@@ -314,6 +331,9 @@ def main():
                     print(json.dumps(row,allow_nan=False),file=log,flush=True)
                     print("scan",row["input_hash"][:12],flush=True)
         if args.record_projection:
+            if args.project_first_task:
+                ids=rows[0][1]
+                assert token_hash(ids)==Path(__file__).with_name("request_ids.txt").read_text().splitlines()[args.first]
             engine.collective_rpc("begin_natural_s5000",timeout=60,args=("frozen",args.protect,args.record_projection))
             response,=engine.generate([{"prompt_token_ids":ids}],sampler,use_tqdm=False)
             audit,=engine.collective_rpc("end_natural_s5000",timeout=60)
@@ -324,15 +344,18 @@ def main():
                 json.dump(d,f,indent=2,allow_nan=False)
             print("captured",len(audit["pv"]["samples"]),flush=True)
         if args.after_trace:
-            dest=str(args.output.parent/"pv-trace.json")
-            engine.collective_rpc("begin_natural_s5000",timeout=60,args=("candidate",args.protect))
-            engine.collective_rpc("start_request_trace",timeout=60)
-            response,=engine.generate([{"prompt_token_ids":ids}],sampler,use_tqdm=False)
-            audit,=engine.collective_rpc("end_natural_s5000",timeout=60)
-            engine.collective_rpc("export_request_trace",timeout=180,args=(dest,))
-            check(audit,args.arm)
-            assert response.finished and not response.num_cached_tokens and len(response.outputs[0].token_ids)==128
-            (args.output.parent/"trace-audit.json").write_text(json.dumps(audit,indent=2,allow_nan=False))
+            for mode in (("candidate","matched") if args.matched_pair else ("candidate",)):
+                folder=args.output.parent if mode=="candidate" else args.output.parent/"matched"
+                folder.mkdir(exist_ok=True)
+                dest=str(folder/"pv-trace.json")
+                engine.collective_rpc("begin_natural_s5000",timeout=60,args=(mode,args.protect))
+                engine.collective_rpc("start_request_trace",timeout=60)
+                response,=engine.generate([{"prompt_token_ids":ids}],sampler,use_tqdm=False)
+                audit,=engine.collective_rpc("end_natural_s5000",timeout=60)
+                engine.collective_rpc("export_request_trace",timeout=180,args=(dest,))
+                check(audit,args.arm)
+                assert response.finished and not response.num_cached_tokens and len(response.outputs[0].token_ids)==128
+                (folder/"trace-audit.json").write_text(json.dumps(audit,indent=2,allow_nan=False))
         for slot in range(len(masks)):
             write(dict(completed=True,count=len(rows)),slot)
         print("FLAGOS_S5000_RESULT", len(rows), flush=True)

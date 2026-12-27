@@ -111,6 +111,11 @@ def generate(work, name):
         elif flag in ("intvote","maxvote","warpcheck","bypass","sum4"):
             from stage22 import vote
             sm=vote(sm,flag)
+        elif flag in ("h384","h576","h192","h768","h256"):
+            s=replace(s,"constexpr int shared_query_block = 480;",f"constexpr int shared_query_block = {int(flag[1:])};")
+        elif flag.startswith(("ahead","diag","skew")) or flag in ("prefence","voteafter","drainp","addr32"):
+            from flow31 import tweak as flow
+            s,sm,mu=flow(s,sm,mu,flag)
         elif flag in ("postscale","postexp"):
             from overlap import delay_wait
             s,sm=delay_wait(s,sm,flag)
@@ -360,7 +365,7 @@ def generate(work, name):
             s = replace(s, "      if (page_valid) {", "      if (true) {")
         elif flag.startswith("s") and flag[1:].isdigit():
             squads = int(flag[1:])
-            assert squads in (1, 2, 3, 5)
+            assert squads in (1, 2, 3, 4, 5, 6)
             mu = "#undef FLAGOS_SQUADS\n#define FLAGOS_SQUADS %s\n" % squads + mu
         elif flag.startswith("v") and flag[1:].isdigit():
             mu = "#undef FLAGOS_VALUE_STAGES\n#define FLAGOS_VALUE_STAGES %d\n" % int(flag[1:]) + mu

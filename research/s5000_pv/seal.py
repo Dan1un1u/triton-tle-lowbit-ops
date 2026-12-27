@@ -15,6 +15,8 @@ ORIGINAL = [BACKEND/("w8a8-prefill-"+name+".so") for name in ("history-cached-an
 def paths(hist, tail_id=None):
     name = hist.name
     flags = name.split("-")
+    if any(f.startswith("diag") for f in flags) or "prefence" in flags:
+        raise ValueError("Counterfactual probes are not deployable")
     assert "epi" in flags and not set(flags)&{"implicit","fixed","bare","clock","jointclock","nocorr","nopack"}
     guard, = [f for f in flags if f.startswith("g") and "x" in f]
     if set(flags)&{"early","eagerks","hm","stream","nosync","p128","readcache","readmem"}:

@@ -104,6 +104,12 @@ def patch_tail(folder, guard, restore):
         assert guard=="g0x0"
         restore="epi"+restore[2:]
     s = ranges(h.read_text(), guard, True)
+    if restore in ("epi31","epi32","epi33","epi34","epi35"):
+        span,shape={"epi31":(384,3),"epi32":(576,3),"epi33":(192,3),
+                    "epi34":(768,3),"epi35":(256,2)}[restore]
+        s=replace(s,"constexpr int shared_query_block = 480;",f"constexpr int shared_query_block = {span};")
+        u.write_text(u.read_text().replace("#define FLAGOS_SQUADS 3",f"#define FLAGOS_SQUADS {shape}"))
+        restore="epi14"
     combined_producer = restore in ("epi24","epi25")
     triple = restore in ("epi26","epi27")
     if combined_producer:
