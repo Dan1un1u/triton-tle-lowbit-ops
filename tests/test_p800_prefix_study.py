@@ -42,6 +42,33 @@ class PrefixDriver(unittest.TestCase):
         with self.assertRaises(AssertionError):
             verify(raw,full=True)
 
+    def test_length_qa_timing_is_outside_each_worker(self):
+        import timed_qa
+        doc=dict(arm="bf16",done=True,mode="FULL_DECODE_ONLY",elapsed_s=500.,preheat_s=50.,
+                 results=[{"wall_s":2.5} for _ in range(192)])
+        data=json.dumps(doc).encode()
+        self.assertEqual(timed_qa.audit(data,560.)["setup_teardown_s"],10.)
+        with self.assertRaises(AssertionError):
+            timed_qa.audit(data,545.)
+        doc["results"].pop()
+        with self.assertRaises(AssertionError):
+            timed_qa.audit(json.dumps(doc).encode(),560.)
+
+    def test_official_attention_needs_an_actual_bf16_launch(self):
+        from vendor_layers import phase
+        names=("infer_rotary","strided_slice_copy2d","infer_reshape_and_cache",
+               "flash_attention_context_two_loop_q_sdnnI9xbfloat16","projection")*48
+        events=[[i*3,2,n,"kernel"] for i,n in enumerate(names)]
+        frame={"events":events,"period_us":3*len(events)}
+        self.assertEqual(phase(frame)["layer_us"],[[2,2,0,2]]*48)
+        events[3][2]="flash_attention_context_two_loop_q_sdnnI7float16"
+        with self.assertRaises(AssertionError):
+            phase(frame)
+        events[3][2]=names[3]
+        events[5][0]=events[4][0]
+        with self.assertRaises(AssertionError):
+            phase(frame)
+
     def test_short_cluster_dispatches_all_rows(self):
         from prefix_stride import counts,patch,CASES,desc,formula
         from prefix_ring import key_counts

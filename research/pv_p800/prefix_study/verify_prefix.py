@@ -442,6 +442,9 @@ def check_expansion(original,ref):
             fixed=combined[k]
             assert run["board"]==fixed["board"] and run["short"]==fixed["short"]
             assert run["k640"]==fixed["k640"] and run.get("live_decode")==fixed.get("live_decode")
+    if optional("prefix_vendor_layers"):
+        import vendor_layers
+        assert Path(__file__).with_name("ATTENTION.md").read_text(encoding="utf8")==vendor_layers.table(read("prefix_vendor_layers"))
     if optional("prefix_pilot"):
         import pilot_checks
         assert Path(__file__).with_name("PILOT.md").read_text(encoding="utf8")==pilot_checks.render()
@@ -461,6 +464,9 @@ def check_expansion(original,ref):
             assert len({r[2] for r in rows})==1
             assert all(r[2]==r[4] for r in rows if r[3]==32768)
         assert calculate_qa(audit["meta"],audit["measure"])==audit["results"]
+        if optional("prefix_qa_clocks"):
+            from timed_qa import report as clocks
+            assert Path(__file__).with_name("COST.md").read_text(encoding="utf8")==clocks(audit,read("prefix_qa_clocks"))
         if optional("prefix_budget"):
             import panel_budget
             stat=read("prefix_budget")

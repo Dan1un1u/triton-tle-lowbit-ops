@@ -62,12 +62,28 @@ for label in length_prof length_prof_full; do
 done
 qa=()
 for arm in bf16 w8a8 prefix-live-io; do
-    bash "$S/lengths.sh" "$OUT/$arm" length_qa 1 384
+    python3 -B "$S/timed_qa.py" "$OUT/$arm" length_qa 384
     qa+=("$arm=$OUT/$arm/run/results/length_qa.json")
 done
 python3 -B "$S/score_panel.py" "$OUT/ledger.json" "${qa[@]}" --fixed "$OUT/fixed_lengths.json"
 python3 -B "$S/panel_precision.py" "$OUT/ledger.json" "$OUT/ci.json" --inputs "$PV_CASES/fresh1/inputs"
 python3 -B "$S/panel_budget.py" "$OUT/ledger.json" "$OUT/budget.json"
+```
+
+`timed_qa.py` 在每套 `lengths.sh` 调用外读主机单调时钟。每组另存 `run/results/length_qa.clock.json`，保留对应实际评分文件的摘要。使用同一容器、相同的图设置，捕图和预热放在请求计时之外。为使总耗时口径一致，在三个进程之间不穿插其他试验。
+
+## 对齐两套官方整模的 Attention
+
+给官方 BF16 也采集两条独立轨迹。下面的命令假设已按上文产生原生 W8A8 与候选的相应追踪文件。只分析旋转后至 O 投影编码前的设备事件，核对每层的实际符号。指定本轮的固定轨迹和候选轨迹，输出与仓库归档彼此分开。
+
+```bash
+bash "$S/lengths.sh" "$OUT/bf16" length_prof 1 profile
+bash "$S/lengths.sh" "$OUT/bf16" length_prof_full 1 profile32
+python3 -B "$S/vendor_layers.py" "$OUT/attention.json" \
+    --fixed "$OUT/fixed_lengths.json" \
+    --candidate "$OUT/prefix-live-io/run/results/"{length_prof,length_prof_full}.raw.json \
+    --bf16 "$OUT/bf16/run/results/"{length_prof,length_prof_full}.raw.json \
+    --w8a8 "$OUT/w8a8/run/results/"{length_prof,length_prof_full}.raw.json
 ```
 
 ## 分离首块与解码优化
