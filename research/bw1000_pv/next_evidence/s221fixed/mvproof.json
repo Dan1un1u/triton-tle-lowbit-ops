@@ -1,0 +1,66 @@
+{
+  "bus": 133,
+  "library": "840376e8be2ae2fc62606aae8da847a554d5eb0815014424cd1cc363787570e1",
+  "modes": {
+    "gate": 87,
+    "o": 12
+  },
+  "shadow": true,
+  "captured": {
+    "o": 48,
+    "gate": 48
+  },
+  "storage": {
+    "arm": "p16n",
+    "panel": [
+      16,
+      64
+    ],
+    "resident_bytes": 19327352832,
+    "inverse_exact": 48,
+    "captures": 48
+  },
+  "steps": 6096,
+  "verified": true,
+  "tests": {
+    "o": {
+      "changed": 0,
+      "bad_rows": 0,
+      "elements": 12484608,
+      "max_l2": 0.0,
+      "l2": 0.0
+    },
+    "gate": {
+      "changed": 0,
+      "bad_rows": 0,
+      "elements": 74907648,
+      "max_l2": 0.0,
+      "l2": 0.0
+    }
+  },
+  "ranking": {
+    "binary": {
+      "sha256": "840376e8be2ae2fc62606aae8da847a554d5eb0815014424cd1cc363787570e1",
+      "mode": 87,
+      "symbol": "rank_wave_mv"
+    },
+    "mode": 87,
+    "steps": 6096,
+    "expert_mismatch": 0,
+    "changed_weights": 0,
+    "max_l2": 0.0,
+    "verified": true
+  },
+  "page_library": "330994a392cb06c6ed99725daee4694cb922177d2fc2741058d8ef7f0714133b",
+  "page_choice": "serial",
+  "attention": "72689072c31414449b0f2820fd82154c286de24498facb85d97abc0bb7296a54",
+  "variant": 1153,
+  "dataflow": "1153/256/pack4_kn",
+  "replays": 127,
+  "route": {
+    "sha256": "76956f499fe1e135f09564261fc8905ded63ca0555958fbd540482b2e5b184b2",
+    "size": 8200,
+    "vgprs": 17,
+    "spills": 0
+  }
+}

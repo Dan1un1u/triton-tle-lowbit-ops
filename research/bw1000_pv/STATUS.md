@@ -22,7 +22,8 @@ S186 采用 `next_run.py --arm panel --gate pack4_kn --policy carry --page seria
 
 ## 近期接续位置
 
-- S186 和 S204 正在原 384 题上补齐四组对照与配对的浮点 PV、P127 归因。两者单独汇总，保留同卡的 1119。原始生成记录留在受控环境。
-- S198 将部分长段改成 1246。真实回放发现层 42 头 20 的联合偏差略过 1%，单独的 PV 偏差低于 1%。S210 在独立开发输入上加强保护。S201、S210 以相反顺序比较 Decode 专家内核和图重放。
-- S221 从干净检出、空构建目录和新采样起步。[复跑入口](next_run.py) 采用 `--arm panel --policy guarded --gate pack4_kn --page serial --rank-gate 87 --qkv-layout q32_vec2_rcp`。先验证真实 192 个入口的 Q 码、尺度和 KV 页，再看整模内部交错对照。
-- 独立 384 题已抽取并隔离。先提交最终参数和计分方案，再查看留出集输出。
+- S201 同卡原 384 题自然生成，合并 Decode 路由选择与 Gate 后整请求 3177.97 → 3143.73 ms，逐题 128 个 token 一致。反向顺序继续复核。S186、S204 补齐 BF16、原生 W8A8、原自研 FP16 PV 及同位置反事实对照。
+- [S221](next_evidence/s221fixed/solo.json) 从新检出重新采样、编译和校验。采用 `--arm panel --policy guarded --gate pack4_kn --page serial --rank-gate 87 --qkv-layout q32_vec2_rcp`。192 个准备位置已逐字节核对，接下来做真实输入 192 个位置的 Attention 输出和 QKV 生成交错验证。
+- S230 在相同算法基础上额外设置 `--page flip8 --o-rows`，先检查交错访问在真实物理页上的效果，再做独立消融。12 条开发请求补查第 0、1、22、23、33、42、43、45 层。
+- 原 384 和独立 384 使用[同构建交叉验证](QUALIFICATION.md)。新题仍隔离。候选参数与源码需在启用前存档。
+- B232 只在单算子考察跨分组固定尺度、延迟恢复和精度代价，禁止整模使用。
