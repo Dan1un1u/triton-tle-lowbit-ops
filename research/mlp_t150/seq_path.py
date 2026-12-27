@@ -22,6 +22,7 @@ visits = 0
 ready = 0
 copied = 0
 verified_scale = set()
+peer_slots = None
 
 
 def buffers(layer, idx, rank, pg, stream=False):
@@ -168,7 +169,24 @@ def combine(y, w, g, mode="seq48"):
     assert y.shape == (32768, 2048) and y.dtype == torch.bfloat16
     rank = g.rank_in_group
     h = w.view(8192, 8)[4096 * rank : 4096 * (rank + 1)]
-    out = seq_down.combine(y, h, pack=mode not in tp_modes.PLAIN, group=g.device_group)
+    if mode in tp_modes.PUSH:
+        global peer_slots
+        import seq_push
+
+        if peer_slots is None:
+            from peer_combine import Pair
+
+            assert (
+                not torch.cuda.is_current_stream_capturing()
+                and torch.cuda.device_count() == 2
+            )
+            peer_slots = Pair(g.device_group)
+        assert peer_slots.group is g.device_group and peer_slots.rank == rank
+        out = seq_push.run(peer_slots, y, h, "high", 512, 4)
+    else:
+        out = seq_down.combine(
+            y, h, pack=mode not in tp_modes.PLAIN, group=g.device_group
+        )
     ready += 1
     return out
 

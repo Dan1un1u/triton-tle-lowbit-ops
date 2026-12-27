@@ -6,7 +6,7 @@ from pathlib import Path
 from statistics import mean
 from analysis import load, assemble
 from robustness import board_info, check_compiled, cluster, PREFILL, DECODE
-from tp_modes import PLAIN, DEFERRED
+from tp_modes import PLAIN, DEFERRED, PUSH
 
 HERE = Path(__file__).resolve().parent
 S48 = "3a6747ed5759479ac3e738a49d7143ce67499ef7"
@@ -19,6 +19,9 @@ def symbols(codec):
     keys.add("_joint_down" if codec in DEFERRED else "_pair_down")
     if codec not in PLAIN:
         keys.add("_inflate")
+    if codec in PUSH:
+        keys -= {"_pair_reduce", "_inflate"}
+        keys |= {"_send", "_inflate_one"}
     return keys
 
 

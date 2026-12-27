@@ -99,11 +99,12 @@ def prefill(data):
         )
         end_tp = j + 2
         if names[j] in ("_pair_down", "_joint_down"):
-            assert names[j + 1] == "_pair_reduce" and "AllGather" in names[j + 2], (
-                names[j : j + 5]
-            )
+            assert (
+                names[j + 1] in ("_pair_reduce", "_send")
+                and "AllGather" in names[j + 2]
+            ), names[j : j + 5]
             labels += ["down", "reduce_pack", "tp_moe"]
-            if names[j + 3 : j + 4] == ["_inflate"]:
+            if names[j + 3 : j + 4] in (["_inflate"], ["_inflate_one"]):
                 labels.append("tp_restore")
                 end_tp += 1
         elif names[j + 1] in (
