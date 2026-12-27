@@ -225,6 +225,8 @@ def check(directory):
         assert q["verified"] and q["lengths_ok"] and q["lengths"] == [32769,32895]
         assert q["rows"] == q["exact_rows"] + q["mismatch_rows"] == 6096
         assert q["mismatch_elements"] >= q["mismatch_rows"] >= 0
+        if "premerge_changed" in q:
+            assert q["premerge_changed"] == dict.fromkeys(("numerator","maximum","mass","prior_merge"),0)
         assert 0 <= q["l2"] <= q["worst_l2"] < .01
         assert len(q["max_layer_l2"]) == 48 and max(q["max_layer_l2"]) == q["worst_l2"]
         assert q["shadow"] and q["replays"]==127 and q["captured"]==48

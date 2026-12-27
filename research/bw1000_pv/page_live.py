@@ -25,7 +25,7 @@ class Pages:
         assert op["complete"] and op["bus"] == int(os.environ["BW1000_EXPECTED_PCI_BUS"])
         z = op["tests"][self.name]
         self.mode, self.strategy = z["mode"], z["merge"]
-        _, self.fun, self.library = load("page_pair.so")
+        self.frozen, self.fun, self.library = load("page_pair.so")
         assert self.library == op["binary"] and self.mode >= 0
         assert hashlib.sha256(Path(CONTROL).read_bytes()).hexdigest() == op["frozen"]
         self.merge_id = z["merge_code"]
@@ -37,7 +37,9 @@ class Pages:
         if self.trace:
             self.seen = torch.zeros(1,dtype=torch.long,device="cuda")
             self.index = torch.zeros_like(self.seen)
-            self.log = torch.empty((self.entries,4),device="cuda",dtype=torch.float32)
+            from page_replay import canonical
+            self.canonical = canonical
+            self.log = torch.empty((self.entries,8),device="cuda",dtype=torch.float32)
         else:
             check = json.loads(Path("page-checked.json").read_bytes())
             assert check["verified"] and check["rows"] == self.entries
@@ -67,9 +69,19 @@ class Pages:
             z = self.baseline(launch, query, key, value, table, lengths, keys, out)
             assert z.data_ptr() == out.data_ptr()
             diff = (z.float()-y.float()).reshape(-1)
+            # Trace only. Verify the exact partials before the reduction
+            # order changes. Reuse the linked frozen mode 5 and replay the
+            # old merge on canonicalized candidate data to close the chain.
+            original = storage(keys,out.device)
+            issue(self.frozen,-1,query,key,value,table,lengths,keys,original)
+            restored = self.canonical(tmp,self.mode)
+            prior = torch.empty_like(out)
+            merge(0,restored,prior)
+            parts = [(a!=b).float().sum() for a,b in zip(original,restored)]
             line = torch.stack((diff.square().sum(),z.float().square().sum(),
-                                (y!=z).float().sum(),lengths.reshape(-1)[0].float()))
-            self.log.index_copy_(0,self.index,line.reshape(1,4))
+                                (y!=z).float().sum(),lengths.reshape(-1)[0].float(),
+                                *parts,(prior!=z).float().sum()))
+            self.log.index_copy_(0,self.index,line.reshape(1,8))
             self.seen.add_(1)
             self.index.add_(1).remainder_(self.entries)
         return out
@@ -81,18 +93,23 @@ class Pages:
 
     def verify(self):
         assert self.trace and self.seen.item()==self.entries and self.index.item()==0
-        delta,norm,changes,lengths = self.log.T.contiguous().view(4,127,48)
+        data = self.log.T.contiguous().view(8,127,48)
+        delta,norm,changes,lengths = data[:4]
+        breakdown = dict(zip(("numerator","maximum","mass","prior_merge"),
+                             map(int,data[4:].double().sum((1,2)).tolist())))
         err = (delta/norm.clamp_min(1e-20)).sqrt()
         seq = torch.arange(32769,32896,device="cuda")[:,None]
         lengths_ok = bool((lengths==seq).all().item())
         result = dict(**self.info(),bus=int(os.environ["BW1000_EXPECTED_PCI_BUS"]),
                       rows=self.entries,lengths_ok=lengths_ok,
                       lengths=[int(lengths.min()),int(lengths.max())],
+                      premerge_changed=breakdown,
                       mismatch_elements=int(changes.double().sum()),
                       mismatch_rows=int((changes!=0).sum()),exact_rows=int((changes==0).sum()),
                       worst_l2=float(err.max()),max_layer_l2=err.amax(0).tolist(),
                       l2=float((delta.double().sum()/norm.double().sum()).sqrt()))
-        result["verified"] = (lengths_ok and bool(torch.isfinite(err).all()) and
+        result["verified"] = (lengths_ok and not any(breakdown.values())
+                              and bool(torch.isfinite(err).all()) and
                               result["worst_l2"] < .01 and result["l2"] < .01)
         return result
 
