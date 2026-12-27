@@ -52,14 +52,19 @@ def sample(y,rng):
 def breakdown(data):
     result={"seed":SEED,"draws":DRAW,"domains":{},"order":{}}
     rng=np.random.default_rng(SEED)
-    for label in ("stage44","cross44","extra44"):
+    domain_sampling=rng
+    for label in ("stage44","cross44","extra44","solo77"):
+        if label=="solo77":
+            # Independent stream, retain the original three boards and cyclic comparisons.
+            domain_sampling=np.random.default_rng(SEED+1)
+            result["solo_seed"]=SEED+1
         board,_,rows,y=pair(data,label,"bf16","candidate")
         summary=result["domains"][label]=dict(board=board,n=len(rows),tasks={})
         for k in ("hotpot","squad","lookup"):
             sl=np.array([v["domain"]==k for v in rows])
             z=y[:,sl]
             ratio=z[0,:,-1]/z[1,:,-1]
-            speed,_=sample(z,rng)
+            speed,_=sample(z,domain_sampling)
             summary["tasks"][k]=dict(n=len(ratio),speed=speed,
                     over170=int((ratio>=1.70).sum()),over175=int((ratio>=1.75).sum()),
                     min=float(ratio.min()),max_prefill_ms=float(z[1,:,0].max()))

@@ -116,7 +116,7 @@ run_pv_study audit-first
 run_pv_study audit-rest
 ~~~
 
-* 前四条能独立完成最简复跑。在同一张空闲卡分别启动官方 BF16、R44 和冻结自研 W8A8，每个进程只运行一个配置。检查 `verified-standalone.json` 和 `standalone-summary.json`。每项 4 条预热、384 条正式请求。无需同时加载三种候选。再执行 `formal` 时复用已经跑好的 `bf16` 与 `frozen` 结果，切勿换卡。
+* 前四条能独立完成最简复跑。在同一张空闲卡分别启动官方 BF16、R44 和冻结自研 W8A8，每个进程只运行一个配置。检查 `verified-standalone.json` 和 `standalone-summary.json`。每项 4 条预热、384 条正式请求。无需同时加载三种候选。[独立复跑记录](evidence/solo77-summary.json)中，三种整请求均值依次为 5407.61、3043.02、3654.70 ms，对 BF16 为 1.777×。这是 3 号卡另一次完整复跑，主批 5 号卡为 1.756×。以所选卡上本轮同题对照为准。再执行 `formal` 时复用已经跑好的 `bf16` 与 `frozen` 结果，切勿换卡。
 * `formal` 在同一进程加载 candidate、previous 和 matched 三组库，按 384 个锁定输入的六种排列各 64 组运行。先测官方与独立冻结基线，确保同一物理卡和同版本环境。查看 `formal-summary.json` 与 `verified-formal.json`。
 * `same-buffer` 将 previous 槽换成 FP8 双缓冲并统一写页器。查看 `buffer-summary.json`。`frozen-pair` 将真正的冻结 W8A8 与候选逐请求交替，检查 Decode 是否出现系统性漂移。
 * 两份 audit 都在每层把冻结版的输出送回模型，并用同一上游输入衡量混合路径差异。合并后共 73,728 个层块，详见 `verified-audit.json`。这些额外重算只用于算法偏差评估，不加入正式计时。

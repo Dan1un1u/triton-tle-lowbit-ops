@@ -114,7 +114,7 @@ $series
 <details>
 <summary>按任务查看相对官方 BF16 的加速与达标次数</summary>
 $stability
-<p class="muted">每行用该卡同一批题的整请求均值相除，按题配对。5 号和 2 号卡使用相同的 384 题，6 号使用另外的 832 题。逐题最小值只适用于已测请求。</p>
+<p class="muted">每行用该卡同一批题的整请求均值相除，按题配对。5 号、2 号、3 号卡使用相同的 384 题，6 号使用另外的 832 题。逐题最小值只适用于已测请求。</p>
 </details>
 </section>
 <section id="operator">
