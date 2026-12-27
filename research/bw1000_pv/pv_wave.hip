@@ -1211,9 +1211,10 @@ template<int W,int X,int T,int Options,int Measure=0,int Tune=0,int Path=0,int L
 // and 1153 controls in the same binary unconstrained. Never infer resident
 // workgroups from this request; inspect the linked code object and spills.
 #if defined(BW_VGPR_CAP)
-__attribute__((amdgpu_num_vgpr((Pickup & (1<<27)) ? BW_VGPR_CAP : 0)))
-#endif
+__device__ __forceinline__ void body127(Args a) {
+#else
 __global__ __launch_bounds__(W*64) void block127(Args a) {
+#endif
     constexpr int Mode=Options&7;
     constexpr int threads=W*64, R=W*X*16, words=T*16;
     static_assert((words/2)%threads==0);
@@ -1579,6 +1580,19 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
         if(lane==0) a.flags[flag]=retry;
     }
 }
+
+#if defined(BW_VGPR_CAP)
+static_assert(PV_FAMILY == 114, "VGPR probe needs short_live");
+template<int W,int X,int T,int Options,int Measure=0,int Tune=0,int Path=0,int Lead=0,int Pickup=0,bool Stripe=false,bool Sparse=false>
+__global__ __launch_bounds__(W*64) void block127(Args a) {
+    body127<W,X,T,Options,Measure,Tune,Path,Lead,Pickup,Stripe,Sparse>(a);
+}
+template<int W,int X,int T,int Options,int Measure=0,int Tune=0,int Path=0,int Lead=0,int Pickup=0,bool Stripe=false,bool Sparse=false>
+__attribute__((amdgpu_num_vgpr(BW_VGPR_CAP)))
+__global__ __launch_bounds__(W*64) void block127c(Args a) {
+    body127<W,X,T,Options,Measure,Tune,Path,Lead,Pickup,Stripe,Sparse>(a);
+}
+#endif
 } // namespace
 
 
@@ -1728,10 +1742,16 @@ inline void short_live(Args a,hipStream_t stream) {
     constexpr int schedule=(Tune&~((7<<27)|((Mask&2)?6:0)))|
                        ((Mask&16?3:5)<<27)|(4<<7);
     constexpr int path=(Mask&4)?(Handoff&~(7<<11)):Handoff;
+#ifdef BW_VGPR_CAP
+#define block127 block127c
+#endif
     if(a.n==8192)
         block127<4,2,128,Options,0,schedule,path,2048,pick><<<dim3(512,4),256,16384,stream>>>(a);
     else
         block127<4,2,128,Options,0,schedule,path,0,pick><<<dim3(512,4),256,16384,stream>>>(a);
+#ifdef BW_VGPR_CAP
+#undef block127
+#endif
     return;
 }
 // Isolate live K and K-scale ranges from the math and dynamic LDS
