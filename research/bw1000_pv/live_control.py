@@ -8,6 +8,23 @@ import torch
 from live_reference import digest, unpack
 
 
+def direction(mixed,physical,target):
+    """Use a common per-head reference norm to identify constructive errors."""
+    base=physical.float()
+    score=mixed.float()-base
+    pv=target.float()-mixed.float()
+    axes=(0,2)
+    norm=base.square().sum(axes).clamp_min(1.e-30)
+    a=score.square().sum(axes)/norm
+    b=pv.square().sum(axes)/norm
+    dot=(score*pv).sum(axes)/norm
+    err=(target.float()-base).square().sum(axes)/norm
+    assert torch.allclose(a+b+2*dot,err,atol=1.e-10,rtol=1.e-4)
+    result=dict(score=a.sqrt(),pv=b.sqrt(),cross=2*dot,total=err.sqrt())
+    assert all(len(t)==32 and torch.isfinite(t).all() for t in result.values())
+    return {k:t.cpu().tolist() for k,t in result.items()}
+
+
 @torch.no_grad()
 def run(args, path):
     from pv_ref import reference, per_head
@@ -52,6 +69,8 @@ def run(args, path):
                     a = dict(layer=layer,keys=n,variant=variant,lead=w,marks=cuts,gain=gain,
                              pv_only_l2=distance(y,mixed),head_pv_l2=per_head(y,mixed),
                              algorithm_l2=distance(y,physical),peak_log2=peak)
+                    if args.direction:
+                        a["direction"]=direction(mixed,physical,y)
                     if usage:
                         a.update(gain_stats=usage)
                     print(layer,n,variant,w,gain,round(100*a["pv_only_l2"],5),round(max(a["head_pv_l2"])*100,5),flush=True)
@@ -68,6 +87,7 @@ def run(args, path):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--decompose",action="store_true")
+    p.add_argument("--direction",action="store_true",help="Keep per-head score, PV and cross terms under one norm")
     p.add_argument("--layers",type=int,nargs="+",required=True)
     p.add_argument("--keys",type=int,nargs="+",required=True)
     p.add_argument("--variants",type=int,nargs="+",default=[1153,1184,1175])

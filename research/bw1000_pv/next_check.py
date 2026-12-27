@@ -358,6 +358,12 @@ def check(directory):
             for trial in obs["tests"]:
                 assert len(trial["head_pv_l2"])==32
                 assert all(math.isfinite(a) and a>=0 for a in trial["head_pv_l2"])
+                if obs["query_set"].get("direction"):
+                    v=trial["direction"]
+                    assert all(len(v[k])==32 for k in ("score","pv","cross","total"))
+                    for a,b,c,t in zip(v["score"],v["pv"],v["cross"],v["total"],strict=True):
+                        assert min(a,b,t)>=0 and abs(c)<=2*a*b+1.e-8
+                        assert math.isclose(a*a+b*b+c,t*t,abs_tol=2.e-10,rel_tol=2.e-4)
     if "activity" in records:
         from activity_report import verify, expected_launches
         activity=records["activity"]
