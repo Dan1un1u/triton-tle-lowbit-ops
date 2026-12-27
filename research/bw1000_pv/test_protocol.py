@@ -18,6 +18,45 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_next_recipes_keep_proofs_and_natural_arms_separate(self):
+        import next_run as n
+        import prefill_rules as pf
+        private = str(ROOT.parent / "private-fixtures")
+        common = ["--gpu","dynamic-node","--root",private,"--cases",private+"/cases"]
+        for branch in n.ARMS:
+            a = n.parser().parse_args(common+["--arm",branch,"--steps","prepare","candidate","score","--plan"])
+            calls, dirs = n.design(a)
+            self.assertEqual(len(dirs),len(set(dirs)))
+            final = calls[-2]
+            self.assertIn("stage",final)
+            self.assertNotIn("--solo",final)
+            self.assertIn("--route-proof",final)
+            self.assertIn("--moe-proof",final)
+            self.assertEqual(final[final.index("--variant")+1],"1175" if branch=="float" else "1153")
+            self.assertEqual("--mv-proof" in final,branch!="n120")
+            self.assertEqual("--prefill-map" in final,branch=="joint")
+            self.assertNotIn("--shards",final)
+            self.assertTrue(all(x not in final for x in ("--page-shadow","--mv-shadow","--capture-to")))
+        self.assertEqual(pf.plan(n.JOINT)[0]["counts"],{"1184":6,"1202":4,"1203":4,"1209":146,"1153":32})
+
+    def test_next_recipe_seal_does_not_change_qkv_samples(self):
+        import next_run as n
+        root = str(ROOT.parent / "private-fixtures")
+        a = n.parser().parse_args(["--gpu","dynamic-node","--root",root,"--cases",root+"/cases",
+            "--panel",root+"/sealed","--arm","joint","--steps","prepare","bf16","native","v1119","candidate"])
+        calls,_=n.design(a)
+        self.assertEqual([c.count("--panel") for c in calls], [0]*(len(calls)-4)+[1]*4)
+        a.steps=["prepare","op"]
+        with self.assertRaises(ValueError):
+            n.design(a)
+        a.steps=["live"]
+        a.arm="float"
+        with self.assertRaises(ValueError):
+            n.design(a)
+        a.root=ROOT
+        with self.assertRaises(ValueError):
+            n.design(a)
+
     def test_selective_dispatch_is_disjoint_and_rejects_unchecked_sites(self):
         import prefill_rules as f
 
