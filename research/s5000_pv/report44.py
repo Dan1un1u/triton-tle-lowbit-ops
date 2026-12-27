@@ -403,6 +403,19 @@ def miss_types(name):
             table(["模板","比较","全对差，百分点","字段差，百分点","转对 / 转错","转错的四类题数"],paired,2)]
 
 
+def bracket_rows():
+    z=load("isolate82")
+    names={"before":"R30 第一次","candidate":"R44","after":"R30 第二次"}
+    rows=[[names[k],*[ci(v,i,3) for i in range(3)]] for k,v in z["arms"].items()]
+    times=table(["配置","Prefill ms","Decode ms","整请求 ms"],rows)
+    delta=[]
+    for k,c in z["comparisons"].items():
+        a,b=k.split(" vs ")
+        delta.append([names[a]+" 减 "+names[b],*[ci(c["delta"],i,3) for i in range(3)],c["same_tokens"]])
+    delta.append(["R44 减两次 R30 的均值",*[ci(z["diff_to_bracket"],i,3) for i in range(3)],"—"])
+    return [times,table(["比较","Prefill 差值 ms","Decode 差值 ms","整请求差值 ms","完全相同的序列数"],delta)]
+
+
 def report():
     if not __debug__:
         raise RuntimeError("requires Python assertions")
@@ -567,6 +580,13 @@ def report():
             "### 7 号卡，主候选与逐通道调整幅度的版本",
             "沿用同样 768 题。每个分数只与本表内同卡结果比较。"
             "[新题统计](evidence/miss80-rep76.json)",*miss_types("rep76")]
+    parts+=["## 26. 相同卡上独立启动 R30、R44、R30",
+            "5 号卡分三个连续进程。每次只加载一套研究配置，4 次预热后对主批 384 题做自然生成。"
+            "本节每行按提示配对，分任务重抽样 20,000 次。正值表示前者更慢。"
+            "两次 R30 按题求均值后再与 R44 配对。重复运行不增加独立题数，前后差可用于检查进程间时延漂移。"
+            "这里每个配置只启动一次或两次，按题计算的区间不含重新启动引擎的不确定性。"
+            "[整组数据和派发记录](evidence/isolate82.json) · [验证器](isolate82.py)",
+            *bracket_rows()]
     return "\n\n".join(parts)+"\n"
 
 

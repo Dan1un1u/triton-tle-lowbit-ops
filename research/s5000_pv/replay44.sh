@@ -450,6 +450,28 @@ case "${1:-help}" in
         pack "$1"
         if [[ "$1" == extra-pv || "$1" == standalone ]]; then verify op "$1" "$w/$1.jsonl.gz"; fi
         ;;
+    bracket-start|bracket-current|bracket-finish)
+        # Three single-configuration engines. All three carry the sole-slot
+        # label "candidate", so compare actual build identities, not labels.
+        test -s "$w/op.json" && test -s "$w/ir.json" && test -s "$w/formal-previous.jsonl.gz" || exit 2
+        if [[ "$1" == bracket-current ]]; then test -s "$w/bracket-start.jsonl.gz"; fi
+        if [[ "$1" == bracket-finish ]]; then test -s "$w/bracket-current.jsonl.gz"; fi
+        python3 -B -c 'import json,sys
+assert __debug__ and str(json.load(open(sys.argv[1]))["gpu"])==sys.argv[2]' "$w/op.json" "${GPU:?}"
+        if [[ "$1" == bracket-current ]]; then
+            new
+        else
+            export S5000_ATTENTION_FROM="$b/$old" S5000_GUARD_FROM="$b/$oldg"
+        fi
+        launch "$1" w8a8 --warmup 4 --count 384 "${common[@]}"
+        pack "$1"
+        ;;
+    summarize-bracket)
+        verify op formal "$w/formal.jsonl.gz" "$w/formal-previous.jsonl.gz" "$w/formal-matched.jsonl.gz"
+        python3 -B "$p/isolate82.py" "$w/bracket-start.jsonl.gz" "$w/bracket-current.jsonl.gz" \
+            "$w/bracket-finish.jsonl.gz" "$w/op.json" "$w/ir.json" "$w/formal-previous.jsonl.gz" \
+            "$w/verified-bracket.json"
+        ;;
     summarize-standalone)
         verify op standalone "$w/standalone.jsonl.gz"
         python3 -B "$p/stage35.py" "$w/standalone-summary.json" "bf16=$w/bf16.jsonl.gz" \

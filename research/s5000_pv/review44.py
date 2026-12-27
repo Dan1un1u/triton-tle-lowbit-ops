@@ -33,6 +33,7 @@ from stability75 import breakdown as task_stability
 from held79 import analyze as held_scores
 from retrieval80 import study as template_analysis
 from risk81 import analyze as prompt_risk
+from isolate82 import analyze as bracket_check
 from layerstat66 import analyze as layer_timing,inspect as check_layers
 
 
@@ -394,6 +395,10 @@ def verify(available=False,resample=False):
     for key in ("fresh57","ret57","rep76"):
         if ready("miss80-"+key):
             same(as_json(template_analysis(DATA,key)),load("miss80-"+key),"retrieval errors "+key)
+    if ready("isolate82"):
+        z=bracket_check([DATA/f"cold82-{k}.jsonl.gz" for k in ("start","current","finish")],
+                        DATA/"primary44.json",DATA/"ir44.json",DATA/"stage44-previous.jsonl.gz")
+        same(as_json(z),load("isolate82"),"three separate-engine runs")
     if ready("risk81"):
         same(as_json(prompt_risk(DATA)),load("risk81"),"error ranking and retrieval switches")
     if ready("held79"):

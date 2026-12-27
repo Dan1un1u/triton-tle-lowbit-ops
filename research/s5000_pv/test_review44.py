@@ -152,6 +152,20 @@ class RejectFaultyEvidence(unittest.TestCase):
 
 
 class ProtectionBudget(unittest.TestCase):
+    def test_two_readings_are_one_pair(self):
+        from audit import read
+        from isolate82 import summarize
+        r30=read(DATA/"stage44-previous.jsonl.gz")[1]
+        r44=read(DATA/"stage44.jsonl.gz")[1]
+        # Duplicate control as a numerical unit test, never as hardware evidence.
+        prior=json.loads((DATA/"stage44-summary.json").read_bytes())
+        z=summarize(dict(before=r30,candidate=r44,after=r30),reps=64)
+        self.assertEqual(z["n"],384)
+        self.assertEqual(z["comparisons"]["after vs before"]["delta"]["mean"],[0.]*3)
+        delta=z["diff_to_bracket"]["mean"]
+        for i,v in enumerate(prior["comparisons"]["candidate vs previous"]["saved_ms"]["mean"]):
+            self.assertAlmostEqual(delta[i],-v,places=7)
+
     def test_exact_fixed_budget(self):
         from risk81 import exact_control
         def sample(frozen, candidate):
