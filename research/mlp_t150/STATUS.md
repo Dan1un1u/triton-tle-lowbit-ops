@@ -89,3 +89,42 @@ done
 ```
 
 `split_joint` 默认取最后一块，完整检查额外传入 `-- --chunks 0,1,2,3 --rows 8192`。
+
+## 复核锁定版本的四组自然生成
+
+用完整克隆保留原始的 git 对象。要严格重建本次锁定实验，在独立工作树检出 `8992e53d6a65dd46dd11f521ced5c5bc87c88631`，运行下面的采集命令。要开发新候选，从研究分支检出新工作树。不要把环境变量 `T150_DEVELOPMENT_SHA` 设成其他提交，此变量仅用于保留了真实来源信息的导出包。默认由脚本读取实际 HEAD。原始封存树和素材都无需修改。
+
+```bash
+M=research/mlp_t150
+COMMON=(--variant dual_square --decode down --topk both --split-router --window
+        --act exact --gate-silu boundary --tp-codec e2g32 --decode-packet)
+
+# 先检查真实工作树，单题诊断不会计入正式统计
+python3 -Bu "$M/run.py" --board "$BOARD" --shard "$SHARD" --samples 1 "${COMMON[@]}" --panel
+python3 -Bu "$M/run.py" --board "$BOARD" --shard "$SHARD" --samples 1 "${COMMON[@]}" --profile
+
+# 下列三种实验分别执行，每次设置当次空闲板和对应的样本分片
+python3 -Bu "$M/holdout.py" --board "$BOARD" --shard "$SHARD" --tag ep2 --sensors 8 "${COMMON[@]}" --replicate
+python3 -Bu "$M/holdout.py" --board "$BOARD" --shard "$SHARD" --tag ep2 --sensors 8 "${COMMON[@]}"
+python3 -Bu "$M/holdout.py" --board "$BOARD" --shard "$SHARD" --tag ep2 --sensors 8 "${COMMON[@]}" --retrieval
+```
+
+- 复测 `--replicate` 用原 384 题，六个分片 0–5 各 64 题。每个分片四个配置依次启动，板号固定，运行顺序由分片决定。
+- 独立混合留出不带上述两个标记。只用分片 0 和 1，各 16 题 SQuAD 与 16 题合成查询。不要在这一步使用 2–5。
+- 额外检索留出 `--retrieval` 用六个分片 0–5，各 48 题。按英文、中文、XML 三类报告。以上都让模型自然生成。不能将合成检索成绩当作新 HotpotQA 的证据。
+- 需要回到原通信时，将 `--tp-codec e2g32` 换成 `--tp-codec none`，并移除 `--decode-packet`。若只隔离 Prefill 压缩，保留后一个开关。每个候选使用不同的 `--tag`。
+- 未持有运行时标定、固定题集或完整冻结对象的环境应先恢复交接手册列出的文件。双 die 短消息只用于经验证的单机双进程 Decode 图。任一 rank 交换计数异常、超时、联合审计失败时整轮作废。
+
+对于每类采集，分别记录各次输出的 RUN_DIR。将其按样本分片编号装入 Bash 数组 `REPS`、`HOLDS` 和 `RETRS`，独立指定一个新的输出目录 `OUT`。用研究分支的分析脚本复核。
+
+```bash
+M=research/mlp_t150
+python3 -B "$M/study.py" "${REPS[@]}" --output "$OUT/rep384.json"
+python3 -B "$M/study.py" "${HOLDS[@]}" --output "$OUT/hold64.json"
+python3 -B "$M/study.py" "${RETRS[@]}" --output "$OUT/retr288.json"
+python3 -B "$M/analysis.py" "$OUT/rep384.json" --output "$OUT/rep_report.json"
+python3 -B "$M/analysis.py" "$OUT/hold64.json" --held --output "$OUT/hold_report.json"
+python3 -B "$M/analysis.py" "$OUT/retr288.json" --held --output "$OUT/retr_report.json"
+```
+
+如需复核仓库中本次锁定版本的复测、时钟、逐分片敏感性与编译记录，在研究分支用 `python3 -B research/mlp_t150/robustness.py --held --retrieval`。该脚本额外核对本次证据的实际提交、相同题目在两轮中的板卡映射，不要求今后使用固定板号。新候选始终使用自己的真实版本标识。
