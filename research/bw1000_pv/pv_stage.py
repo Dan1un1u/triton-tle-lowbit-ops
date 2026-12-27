@@ -249,6 +249,13 @@ def exp_mode(variant):
     return 0
 
 
+STAGED_K_BIAS = frozenset((1272, 1273))
+
+
+def _bounded_shape(n, variant):
+    return (4, n * (2 if variant in STAGED_K_BIAS else 1) + n//32 + 64)
+
+
 def k_correction(variant):
     if 304 <= variant <= 309 or 324 <= variant <= 927 or variant in TRANSFER or 9000 <= variant < 9012:
         return 1
@@ -888,11 +895,9 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     k_fma = k_correction(variant)
     bounded = variant in BOUNDED
     assert not bounded or (k_fma == 1 and tail == 256)
-    scale_shape = (4, n+n//32+64) if bounded else (8 if k_fma == 2 else 4, n)
-    staged_bias = variant in (1272,1273)
-    if staged_bias:
-        assert bounded
-        scale_shape = (4, 2*n+n//32+64)
+    scale_shape = _bounded_shape(n, variant) if bounded else (8 if k_fma == 2 else 4, n)
+    staged_bias = variant in STAGED_K_BIAS
+    assert not staged_bias or bounded
     kso = torch.empty(scale_shape, dtype=torch.float32, device=device)
     wide = p_levels(variant) == 255
     local_v = variant in (1181, 1182, 1183, 1184, 1185) or variant in LOCAL_KV
@@ -1093,7 +1098,7 @@ class Native:
     def launch(self, geo, ops, out, flags, tail, variant, cycles=None):
         n = ops[2].shape[1]
         if variant in BOUNDED:
-            assert ops[3].numel()==4*n+n//8+256 and tail==256
+            assert ops[3].is_contiguous() and ops[3].shape == _bounded_shape(n, variant) and tail==256
         assert out.is_contiguous() and out.shape == (8192, 32, 128)
         assert out.dtype in (torch.bfloat16, torch.float16)
         err = self.entry(
