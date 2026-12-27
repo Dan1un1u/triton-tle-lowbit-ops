@@ -95,16 +95,17 @@ def prefill(data):
             "_down_store",
             "_stripe_down",
             "_pair_down",
+            "_joint_down",
         )
         end_tp = j + 2
-        if names[j] == "_pair_down":
-            assert (
-                names[j + 1] == "_pair_reduce"
-                and "AllGather" in names[j + 2]
-                and names[j + 3] == "_inflate"
-            ), names[j : j + 5]
-            labels += ["down", "reduce_pack", "tp_moe", "tp_restore"]
-            end_tp += 1
+        if names[j] in ("_pair_down", "_joint_down"):
+            assert names[j + 1] == "_pair_reduce" and "AllGather" in names[j + 2], (
+                names[j : j + 5]
+            )
+            labels += ["down", "reduce_pack", "tp_moe"]
+            if names[j + 3 : j + 4] == ["_inflate"]:
+                labels.append("tp_restore")
+                end_tp += 1
         elif names[j + 1] in (
             "_compress",
             "_merge_encode",

@@ -67,6 +67,7 @@ def tapped(self, *args, **kw):
                 "decode_packet",
                 "seq_shard",
                 "seq_down",
+                "seq_joint",
             )
         ):
             name = self.fn.__name__
@@ -172,7 +173,9 @@ def products(*args):
         stream = CONFIG.get("panel", False)
         verify = (args, panel_weights, calls - 1) if stream and N == 2 else None
         custom += 1
-        return seq_path.products(*args[:4], (calls - 1) % 48, stream, verify)
+        return seq_path.products(
+            *args[:4], (calls - 1) % 48, stream, verify, layer_codec()
+        )
     striped = active_codec() == "e2g32s256"
     if CONFIG.get("panel") and N == 2:
         import mlp_panel

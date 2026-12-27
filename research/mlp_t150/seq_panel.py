@@ -62,7 +62,7 @@ def ordered(x, w):
     return total.bfloat16()
 
 
-def reference(codes, scales, ids, w, out, left, right):
+def reference(codes, scales, ids, w, out, left, right, late=False):
     ec, es, v, q, s, y, routes = out
     local = ids.flatten().long()
     ix = local.argsort(stable=True)
@@ -99,8 +99,15 @@ def reference(codes, scales, ids, w, out, left, right):
             report(
                 "swiglu" + str(j), q[row].float() * s[row, None], z.float() * a[:, None]
             )
-            parts.append(ref.project(z, w2[e], a, s2[e]))
-        merged = (parts[0].float() + parts[1].float()).bfloat16()
+            if late:
+                parts.append(ref.exact_dot(z, w2[e]).float() * a[:, None])
+            else:
+                parts.append(ref.project(z, w2[e], a, s2[e]))
+        merged = parts[0].float() + parts[1].float()
+        if late:
+            assert torch.equal(left[3][e], right[3][e])
+            merged = merged * left[3][e].float().view(1, -1)
+        merged = merged.bfloat16()
         report("down", y[idx], merged)
         target[idx] = merged
         current += n
@@ -130,7 +137,7 @@ def reference(codes, scales, ids, w, out, left, right):
     return acc, got, stats
 
 
-def pre(args, outputs, weights, seq, left, right):
+def pre(args, outputs, weights, seq, left, right, late=False):
     from ixformer.inference import functions as ixf
 
     layer, codes, scales, ids, route, dtype = args
@@ -145,7 +152,14 @@ def pre(args, outputs, weights, seq, left, right):
     try:
         torch.backends.cuda.matmul.allow_tf32 = False
         expected, candidate, stats = reference(
-            codes[take], scales[take], ids[take], weights[take], outputs, left, right
+            codes[take],
+            scales[take],
+            ids[take],
+            weights[take],
+            outputs,
+            left,
+            right,
+            late,
         )
     finally:
         torch.backends.cuda.matmul.allow_tf32 = tf
@@ -158,7 +172,7 @@ def pre(args, outputs, weights, seq, left, right):
         print("MLP AUDIT SEQUENCE", rank, seq, stats["pass_all"], flush=True)
 
 
-def endpoint(actual, group):
+def endpoint(actual, group, pack=True):
     assert len(audit.local_target) == 3 and audit.checking
     old, target, computed = audit.local_target
 
@@ -173,7 +187,7 @@ def endpoint(actual, group):
             changed=int((actual != t).sum()),
         )
 
-    def collect(x, quant=True):
+    def collect(x, quant=pack):
         z = tp_reference.float_reference(x, 2, 32).bfloat16() if quant else x
         return seq_shard.gather(z, group.device_group)
 

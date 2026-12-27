@@ -79,6 +79,7 @@ def assemble(studies, held=False):
                                 "tp_nine.py",
                                 "seq_path.py",
                                 "seq_down.py",
+                                "seq_joint.py",
                                 "seq_shard.py",
                             )
                         ):

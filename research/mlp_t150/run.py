@@ -162,6 +162,8 @@ def overlay(tree, args, job):
     if tp_codec != "none" or decode_packet:
         extras.extend(["tp_codec.py", "tp_path.py", "tp_modes.py"])
         if tp_codec in tp_modes.SEQUENCE:
+            if tp_codec in tp_modes.DEFERRED:
+                extras.append("seq_joint.py")
             assert variant == "dual_square"
             if getattr(args, "panel", False):
                 extras.extend(["tp_reference.py", "seq_panel.py"])
@@ -417,8 +419,28 @@ def check(job, runinfo, samples, save_file=True):
                 >= (288 if runinfo.get("panel") else sequence * 72) * 1024**2
                 and bool(memory.get("streamed_for_audit")) == bool(runinfo.get("panel"))
             ), memory
-        for k in ("_two_halves", "_pair_down", "_pair_reduce", "_inflate"):
-            assert counts.get(k, 0) == sequence, (k, counts)
+            if codec in tp_modes.DEFERRED:
+                assert memory["equal_weight_scale_layers"] == list(range(48))
+
+        def expected_sequence(label, name):
+            hits = 4 * tp_modes.SEQUENCE.get(label, 0)
+            if name == "_joint_down" and label not in tp_modes.DEFERRED:
+                return 0
+            if name == "_pair_down" and label in tp_modes.DEFERRED:
+                return 0
+            if name == "_inflate" and label in tp_modes.PLAIN:
+                return 0
+            return hits
+
+        sequence_names = (
+            "_two_halves",
+            "_pair_down",
+            "_joint_down",
+            "_pair_reduce",
+            "_inflate",
+        )
+        for k in sequence_names:
+            assert counts.get(k, 0) == expected_sequence(codec, k), (k, counts)
         for sym in ("_compress", "_allreduce_decode"):
             assert counts.get(sym, 0) == (192 if codec in tp_modes.BASIC else 0), (
                 sym,
@@ -565,10 +587,7 @@ def check(job, runinfo, samples, save_file=True):
                 "_stripe_shrink",
                 "_nine_sum",
                 "_nine_send",
-                "_two_halves",
-                "_pair_down",
-                "_pair_reduce",
-                "_inflate",
+                *sequence_names,
             ):
                 expected = (
                     192
@@ -576,6 +595,8 @@ def check(job, runinfo, samples, save_file=True):
                     and k in ("_shrink", "_combine")
                     else 0
                 )
+                if k in sequence_names:
+                    expected = expected_sequence(tp_modes.control(codec), k)
                 assert refs[k] == expected, refs
             for k in (
                 "_bins",
@@ -587,7 +608,10 @@ def check(job, runinfo, samples, save_file=True):
                 "_fanout",
                 "_down_store",
             ):
-                assert refs[k] == 192, refs
+                expected = 192
+                if k in ("_twin_gate", "_down_store"):
+                    expected -= 4 * tp_modes.SEQUENCE.get(tp_modes.control(codec), 0)
+                assert refs[k] == expected, refs
         for symbol in ("_transmit", "_receive"):
             hits = sum(o["graph_capture"] for o in d["jit"] if o["name"] == symbol)
             assert hits == (48 if runinfo.get("decode_packet") else 0), (symbol, hits)

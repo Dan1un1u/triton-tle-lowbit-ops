@@ -22,9 +22,15 @@ FLOAT = {
 STRIPED = "e2g32s256"
 NINE = "e2m6g32"
 SEQUENCE = {f"seq{i}": i for i in (1, 4, 8, 16, 24, 32, 36, 40, 42, 44, 46, 48)}
+DEFERRED = {"seq48late", "seq48latebf"}
+PLAIN = {"seq48bf", "seq48latebf"}
+PARENTS = {"seq48late": "seq48", "seq48bf": "seq48", "seq48latebf": "seq48late"}
+SEQUENCE.update({name: 48 for name in PARENTS})
 OPTIONS = ("none", *BASIC, *BITPLANE, *FLOAT, STRIPED, NINE, *SEQUENCE)
 
 
 def control(codec):
+    if codec in PARENTS:
+        return PARENTS[codec]
     # Keep the reference on the locked E2M7/32 path when it is the parent.
     return "e2g32" if codec in (STRIPED, NINE) or codec in SEQUENCE else "none"

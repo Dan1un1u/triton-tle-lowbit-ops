@@ -14,12 +14,14 @@ import order
 import fanout
 import seq_shard
 import seq_down
+import tp_modes
 import mlp_kernels as mk
 
 mirror = {}
 visits = 0
 ready = 0
 copied = 0
+verified_scale = set()
 
 
 def buffers(layer, idx, rank, pg, stream=False):
@@ -53,7 +55,7 @@ def buffers(layer, idx, rank, pg, stream=False):
     return (own, other) if rank == 0 else (other, own)
 
 
-def core(ec, es, routes, gp, dp, left, right, debug=False):
+def core(ec, es, routes, gp, dp, left, right, debug=False, late=False):
     assert ec.shape == (32768, 2048) and ec.dtype == torch.int8
     assert (
         routes.numel() == 32768
@@ -79,38 +81,59 @@ def core(ec, es, routes, gp, dp, left, right, debug=False):
     s = torch.empty((65536,), device=ec.device, dtype=torch.float32)
     mk._finish_packed[(65536 // 2,)](v, q, s, 2, num_warps=2, enable_fp_fusion=False)
     y = torch.empty((32768, 2048), device=ec.device, dtype=torch.bfloat16)
-    seq_down._pair_down[(dp[-1].numel() * 8,)](
-        q,
-        left[2],
-        s,
-        left[3],
-        right[2],
-        right[3],
-        routes,
-        y,
-        *dp,
-        128,
-        256,
-        True,
-        num_warps=8,
-        num_stages=2,
-        enable_fp_fusion=False,
-    )
+    if late:
+        import seq_joint
+
+        seq_joint._joint_down[(dp[-1].numel() * 8,)](
+            q,
+            left[2],
+            right[2],
+            s,
+            left[3],
+            routes,
+            y,
+            *dp,
+            128,
+            256,
+            64,
+            4,
+            num_warps=8,
+            num_stages=2,
+            enable_fp_fusion=False,
+        )
+    else:
+        seq_down._pair_down[(dp[-1].numel() * 8,)](
+            q,
+            left[2],
+            s,
+            left[3],
+            right[2],
+            right[3],
+            routes,
+            y,
+            *dp,
+            128,
+            256,
+            True,
+            num_warps=8,
+            num_stages=2,
+            enable_fp_fusion=False,
+        )
     if debug:
         return (ec, es, v, q, s, y, routes)
     return y
 
 
-def selected(codes, scales, ids, part, left, right, debug=False):
+def selected(codes, scales, ids, part, left, right, debug=False, late=False):
     assert part in (0, 1) and codes.shape == (8192, 2048)
     sl = slice(part * 4096, (part + 1) * 4096)
     selected = ids.view(8192, 8)[sl]
     inv, routes, _, (gp, dp) = order.sort(selected, 256, 1, True, 1, True, False)
     ec, es = fanout.expand(codes[sl], scales[sl], inv, 1, 512, 1)
-    return core(ec, es, routes, gp, dp, left, right, debug)
+    return core(ec, es, routes, gp, dp, left, right, debug, late)
 
 
-def products(layer, codes, scales, ids, idx, stream=False, verify=None):
+def products(layer, codes, scales, ids, idx, stream=False, verify=None, mode="seq48"):
     global visits
     from vllm.distributed import get_tp_group
 
@@ -118,23 +141,34 @@ def products(layer, codes, scales, ids, idx, stream=False, verify=None):
     rank = g.rank_in_group
     assert g.world_size == 2 and rank == torch.cuda.current_device()
     left, right = buffers(layer, idx, rank, g.device_group, stream)
+    late = mode in tp_modes.DEFERRED
+    if late and idx not in verified_scale:
+        if (
+            left[3].shape != right[3].shape
+            or left[3].dtype != right[3].dtype
+            or not torch.equal(left[3], right[3])
+        ):
+            raise RuntimeError(
+                "Late restoration requires identical per-output Down weight scales on both TP shards"
+            )
+        verified_scale.add(idx)
     visits += 1
     if verify is not None:
         import seq_panel
 
         args, weights, seq = verify
-        outputs = selected(codes, scales, ids, rank, left, right, True)
-        seq_panel.pre(args, outputs, weights, seq, left, right)
+        outputs = selected(codes, scales, ids, rank, left, right, True, late)
+        seq_panel.pre(args, outputs, weights, seq, left, right, late)
         return outputs[-2]
-    return selected(codes, scales, ids, rank, left, right)
+    return selected(codes, scales, ids, rank, left, right, late=late)
 
 
-def combine(y, w, g):
+def combine(y, w, g, mode="seq48"):
     global ready
     assert y.shape == (32768, 2048) and y.dtype == torch.bfloat16
     rank = g.rank_in_group
     h = w.view(8192, 8)[4096 * rank : 4096 * (rank + 1)]
-    out = seq_down.combine(y, h, group=g.device_group)
+    out = seq_down.combine(y, h, pack=mode not in tp_modes.PLAIN, group=g.device_group)
     ready += 1
     return out
 
@@ -155,6 +189,7 @@ def finish(rank, n, expected, stream=False):
             ),
             streamed_for_audit=stream,
             prepared_bytes=copied,
+            equal_weight_scale_layers=sorted(verified_scale),
             free=int(free),
             total=int(total),
             allocated=torch.cuda.memory_allocated(),
