@@ -131,7 +131,13 @@ if __name__=="__main__":
     if not __debug__:
         raise RuntimeError("Assertions required")
     profile=json.loads((args.trace.parent/"profiled.json").read_bytes())
-    out=summarize(get_trace(args.trace),profile)
+    record=json.loads((args.trace.parent/"requests.json").read_bytes())
+    assert record["complete"] and record["median"]==profile["median"] and record["binary"]==profile["binary"]
+    audit=profile["profiled"]["audit"]
+    pv=audit["pv"]
+    assert audit["graph_replays"]==127 and pv["calls"]==192
+    assert pv["variant"]==record["variant"] and pv.get("refinement")==record.get("refinement")
+    out=summarize(get_trace(args.trace),pv)
     with args.output.open("x") as f:
         json.dump(out,f,allow_nan=False,indent=2)
         f.write("\n")
