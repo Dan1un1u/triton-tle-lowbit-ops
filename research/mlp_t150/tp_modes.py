@@ -22,12 +22,13 @@ FLOAT = {
 STRIPED = "e2g32s256"
 NINE = "e2m6g32"
 SEQUENCE = {f"seq{i}": i for i in (1, 4, 8, 16, 24, 32, 36, 40, 42, 44, 46, 48)}
-PUSH = {"seq48push"}
-ROUTE = {"seq48route"}
+PUSH = {"seq48push", "seq48direct"}
+ROUTE = {"seq48route", "seq48direct"}
 DEFERRED = {"seq48late", "seq48latebf"} | PUSH | ROUTE
 PLAIN = {"seq48bf", "seq48latebf"}
 PARENTS = {"seq48late": "seq48", "seq48bf": "seq48", "seq48latebf": "seq48late"}
 PARENTS.update({name: "seq48late" for name in PUSH | ROUTE})
+PARENTS["seq48direct"] = "seq48route"
 SEQUENCE.update({name: 48 for name in PARENTS})
 OPTIONS = ("none", *BASIC, *BITPLANE, *FLOAT, STRIPED, NINE, *SEQUENCE)
 

@@ -2,7 +2,8 @@
 
 Keep local Decode weights, device pointers and graphs. For the selected layers
 cache the opposite TP shard once during the first untimed Prefill. Split only
-the expert projection token axis, not attention or router ownership. Preserve
+the token axis inside MoE. Attention is unchanged. ROUTE modes also assign
+Router and TopK work by the very same token ownership. Preserve
 the two independent 384-wide scale and dot-product contracts.
 """
 
