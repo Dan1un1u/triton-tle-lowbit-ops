@@ -1,0 +1,10 @@
+{
+  "source": "2331c4cd34fd6bcfe2a9d43115eaeda5389af1f9",
+  "board": "0000:d5:00.0",
+  "files": {
+    "footprint.json": "b51649c32d53a235bfeebb2b43487746abb5d62248b5bfbf7ccafd2a4fa1fe14"
+  },
+  "notes": {
+    "library": "d227"
+  }
+}
