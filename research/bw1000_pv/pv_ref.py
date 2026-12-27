@@ -55,7 +55,7 @@ def fast_weight(logits, mode):
 
 def p_grid(peak, levels, variant):
     spacing = peak * (1.0 / levels)
-    bits = {1143: 0, 1144: 0, 1145: 1, 1146: 2, 1147: 0, 1148: 3}.get(variant)
+    bits = {1143: 0, 1144: 0, 1145: 1, 1146: 2, 1147: 0, 1148: 3, 1157: 0, 1158: 0}.get(variant)
     if bits is None:
         return spacing, float(levels) / peak
     # Independent arithmetic construction. 0.5 <= fraction < 1.

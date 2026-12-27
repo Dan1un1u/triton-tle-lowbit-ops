@@ -413,7 +413,7 @@ __device__ __forceinline__ void start_two(CI* dst,const QA& a,const QA& b,const 
 // Modes with 0x10 and 0x20 are diagnostic bounds ONLY, never model arms.
 // 0x10 removes blockwise restoration but leaves the original P127 procedure.
 // 0x20 removes data-dependent scaling, only used with 0x10.
-template<int X,int T,bool Edge,int Flags=0,int Threads=0,int Measure=0,int Tune=0,int Path=0,int Pickup=0>
+template<int X,int T,bool Edge,int Flags=0,int Threads=0,int Measure=0,int Tune=0,int Path=0,int Pickup=0,bool Visible=false>
 __device__ __forceinline__ void consume(
     const QA (&q)[X][4], const float* qs, const Word* k, const float* ks, const Word* v,
     int row, int lane, int offset, int history, float (&mass)[X], float (&acc)[X][8][4],
@@ -742,7 +742,7 @@ __device__ __forceinline__ void consume(
                         p[j]=__builtin_amdgcn_exp2f(arg.x);
                         p[j+1]=__builtin_amdgcn_exp2f(arg.y);
                     }
-                    if constexpr(Edge) {
+                    if constexpr(Edge && !Visible) {
                         int pos=offset+16*t+4*group+j;
                         int end=history+(row+16*x)/8;
                         if(pos>end) p[j]=0.f;
@@ -754,7 +754,7 @@ __device__ __forceinline__ void consume(
             for(int j=0;j<4;++j) {
                 float z=static_cast<float>(dot[x].x[j])*scales[j];
                 float e=__builtin_amdgcn_exp2f(__builtin_fmaf(z,qs[x],-16.f));
-                if constexpr(Edge) {
+                if constexpr(Edge && !Visible) {
                     if(offset+16*t+4*group+j>history+(row+16*x)/8) e=0.f;
                 }
                 p[j]=e;
@@ -1358,6 +1358,9 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     constexpr bool edge_lds=(Options&268435456)!=0;
     // Keep edge FP16 arithmetic intact. Only change how many query
     // fragments must be live together, or share K across the four waves.
+    constexpr bool skip_mask=(Pickup&(1<<25))!=0;
+    constexpr bool issue_pairs=(Pickup&(1<<26))!=0;
+    constexpr int edge_tune=(Tune&1)|(issue_pairs?(2|16|64):0);
     constexpr bool edge_split=(Pickup&(1<<23))!=0;
     constexpr bool edge_share=(Pickup&(1<<24))!=0;
     static_assert(!edge_share || (!edge_lds && EdgeSize==128 && T==128 && threads==256));
@@ -1413,7 +1416,14 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
                 __builtin_amdgcn_sched_barrier(0);
             }
         } else {
-            consume<X,EdgeSize,true,EdgeMath,0,0,Tune&1>(q,qs,ek,ks+start,ev,row,lane,start,history,mass,acc);
+            // The earliest query bounds visibility of every row. All
+            // waves take the same path. Never speculate on future keys.
+            if(skip_mask && start+EdgeSize<=history+first/8+1)
+                consume<X,EdgeSize,true,EdgeMath,0,0,edge_tune,0,0,true>(
+                    q,qs,ek,ks+start,ev,row,lane,start,history,mass,acc);
+            else
+                consume<X,EdgeSize,true,EdgeMath,0,0,edge_tune>(
+                    q,qs,ek,ks+start,ev,row,lane,start,history,mass,acc);
         }
         if constexpr(edge_lds) __syncthreads();
     }
@@ -1519,7 +1529,7 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
-#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90
+#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93
 // Keep the prefix cut and softmax arithmetic identical across all schedules.
 // V columns and fragments change order only while staged in LDS.
 template<int Pickup>
@@ -1647,7 +1657,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1153)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1158)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -1746,6 +1756,21 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1151: route<161|(3<<23)>(a,stream); break;
         case 1152: route<161|(3<<13)|(1<<23)>(a,stream); break;
         case 1153: route<161|(3<<13)|(2<<23)>(a,stream); break;
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+    #endif
+    #if PV_FAMILY == 93
+    using namespace bwpv::transfer;
+    constexpr int base=161|(3<<13)|(1<<24);
+    switch(variant) {
+        case 1119: route<161>(a,stream); break;
+        case 1153: route<base>(a,stream); break;
+        case 1154: route<base|(1<<25)>(a,stream); break;
+        case 1155: route<base|(1<<26)>(a,stream); break;
+        case 1156: route<base|(3<<25)>(a,stream); break;
+        case 1157: route<base|(2<<20)>(a,stream); break;
+        case 1158: route<base|(2<<20)|(1<<25)>(a,stream); break;
         default: return hipErrorInvalidValue;
     }
     return hipGetLastError();

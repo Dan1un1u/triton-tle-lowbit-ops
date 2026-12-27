@@ -9,6 +9,11 @@ import sys
 # All follow-up paths inherit the exact lead/shifted-window policy of 1119.
 # This table is intentionally explicit: unregistered variants must fail closed.
 NEXT = {
+    1154: "visible-edge-no-mask",
+    1155: "edge-dual-issue",
+    1156: "visible-edge-paired",
+    1157: "dyadic-shared-edge",
+    1158: "dyadic-visible-edge",
     1149: "serial-edge",
     1150: "shared-edge-k",
     1151: "shared-serial-edge",
