@@ -495,7 +495,7 @@ def launch():
         report = json.loads((src / "moe.json").read_bytes())
         verified = json.loads((src / "run.json").read_bytes())
         assert all(verified["source"][n] == sha(HERE / n)
-                   for n in ("moe_next.py", "moe_replay.py", "moe_row.py"))
+                   for n in ("moe_next.py", "moe_replay.py", "moe_row.py", "moe_stream.py", "down_stream.py"))
         assert (src / "device.txt").read_text() == (a.verified / "device.txt").read_text()
         assert Path((src / "device.txt").read_text().split()[1]) == a.gpu
         assert report["complete"] and report["correct"]["mix256"] and len(report["tests"]) == 4

@@ -63,3 +63,60 @@ class Capture:
         assert self.calls == 192 and self.row is None and len(self.records) == 4
         assert all(x["routes"] == 65536 for x in self.records)
         return self.records
+
+class ExpertHooks:
+    """Prefill-only, keeping the existing paired weights, route sort and graph captures."""
+
+    def __init__(self):
+        self.old_gate = routing.fused_gate_swiglu
+        self.old_down = routing.indexed_down
+        self.handles = {}
+        self.digests = {}
+        self.enabled = ()
+        self.hits = {}
+
+    def select(self, names):
+        from down_stream import DOWN
+
+        assert len(names) == len(set(names))
+        self.enabled = tuple(names)
+        assert all(k in ("square", *DOWN) for k in names)
+        self.down_name = next((k for k in names if k in DOWN), None)
+        assert sum(k in DOWN for k in names) <= 1
+        routing.fused_gate_swiglu = self.gate if "square" in names else self.old_gate
+        routing.indexed_down = self.down if self.down_name else self.old_down
+        return list(self.enabled)
+
+    def begin(self):
+        self.hits = dict.fromkeys(self.enabled, 0)
+
+    def finish(self):
+        assert self.hits == dict.fromkeys(self.enabled, 192)
+        return dict(calls=self.hits, code={k: self.digests[k] for k in self.enabled})
+
+    def register(self, name, handle):
+        if name not in self.handles:
+            from moe_next import binary_id
+            self.digests[name] = binary_id(handle)
+            self.handles[name] = handle
+        assert handle is self.handles[name]
+        self.hits[name] += 1
+
+    def gate(self, x, w, xs, ws, counts, **kw):
+        from moe_stream import gate
+
+        assert routing.pipeline._prefill_feature("paired_gate_up")
+        assert getattr(w, "_bw1000_paired_columns", False)
+        assert x.shape == (8192, 2048) and kw["route_order"].shape == (65536,)
+        codes, scales, kernel = gate(x, w, xs, ws, counts, kw["route_order"], "square")
+        self.register("square", kernel)
+        routing.pipeline._record_feature("paired_gate_up")
+        return codes, scales
+
+    def down(self, x, w, xs, ws, counts, **kw):
+        from down_stream import direct
+
+        assert x.shape == (65536, 768) and kw.get("route_order") is None
+        result, kernel = direct(x, w, xs, ws, counts, self.down_name)
+        self.register(self.down_name, kernel)
+        return result

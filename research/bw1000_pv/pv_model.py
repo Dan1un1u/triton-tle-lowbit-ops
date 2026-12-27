@@ -222,6 +222,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     add_evaluation(p)
     p.add_argument("--variant", type=int, required=True)
+    p.add_argument("--dataflow", help="Audited fixed solo or natural profile, e.g. 1153/256/square")
     p.add_argument("--system-arms", nargs="+", help="Balanced fixed study, e.g. 1119/0 1153/0 1153/256")
     p.add_argument("--capture-experts", action="store_true", help="One untimed local MoE replay fixture")
     p.add_argument("--keys", type=int, nargs="+", choices=(8192, 16384, 24576, 32768), default=[32768])
@@ -258,6 +259,18 @@ def main():
     report.update(rpc(engine, "arm_pv", args.variant, sorted(set(args.keys)), args.tail))
     print("proof", report["binary"], report["policy"], flush=True)
     assert not (args.profile and (args.natural or args.solo))
+    if args.dataflow:
+        from system_study import hit_proof, parse, provision, select
+        assert (args.natural or args.solo) and args.keys == [8192, 16384, 24576, 32768]
+        assert args.variant == parse(args.dataflow)[0] and args.tail == 256
+        report["dataflow"] = args.dataflow
+        report["expert_proof"] = provision()
+        select(engine, args.dataflow, report["expert_proof"])
+        assert rpc(engine, "select_pv", True)
+        measure(engine, report, args)
+        for item in report["warmup"] + report["samples"]:
+            hit_proof(item["audit"], args.dataflow, report["expert_proof"])
+        return
     if args.system_arms:
         from system_study import run
         run(engine, report, proof, args)

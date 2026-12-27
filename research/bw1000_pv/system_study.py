@@ -19,6 +19,12 @@ def sequence(arms, row):
     return order if (row // n) % 2 == 0 else order[::-1]
 
 
+def parse(arm):
+    v, mix, *kernels = arm.split("/")
+    assert int(mix) in (0, 256) and len(kernels) == len(set(kernels))
+    return int(v), int(mix), kernels
+
+
 def analyze(data):
     assert __debug__ and data["complete"] and data["graph_mode"] == "FULL_DECODE_ONLY"
     assert data["trajectory"] == TRAJECTORY and data["shape"] == [32768, 8192, 128]
@@ -31,7 +37,8 @@ def analyze(data):
         r, j = divmod(i, len(arms))
         arm = sequence(arms, r)[j]
         assert s["arm"] == arm and s["round"] == r and s["replays"] == 127
-        attn, mix = map(int, arm.split("/"))
+        attn, mix, names = parse(arm)
+        assert s.get("experts", {}) == dict.fromkeys(names, 192)
         p = s["pv"]
         assert p["calls"] == 192 and p["variant"] == attn and p["fit_layers"] == 48
         assert p["by_keys"] == dict.fromkeys(map(str, KEYS), 48)
@@ -61,7 +68,32 @@ def provision():
         v = t["with_mix"]["check"]["mix256"]
         assert all(v[k] for k in ("codes_and_scales_exact", "down_exact", "out_exact"))
         assert max(v[k] for k in ("down_l2", "out_l2", "recovered_l2")) < .01
-    return {"sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "mix256": code}
+    verified = {}
+    for name, binary in proof["tests"][0].get("kernels", {}).items():
+        if proof["correct"][name] and all(t["kernels"][name] == binary and all(
+                t["with_mix"]["check"][name][k] for k in
+                ("codes_and_scales_exact", "down_exact", "out_exact")) for t in proof["tests"]):
+            verified[name] = binary
+    return {"sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "mix256": code, "kernels": verified}
+
+
+def select(engine, arm, proof):
+    from pv_common import rpc
+    _, cols, kernels = parse(arm)
+    assert rpc(engine, "select_mixer", cols) == cols
+    assert all(k in proof["kernels"] for k in kernels)
+    assert rpc(engine, "select_experts", kernels) == kernels
+
+
+def hit_proof(hit, arm, proof):
+    _, cols, names = parse(arm)
+    m = hit["mixer"]
+    assert m["cols"] == cols and m["code"] == (proof["mix256"] if cols else None)
+    assert m["calls"] == (192 if cols else 0)
+    experts = hit["expert_next"]
+    assert experts["code"] == {k: proof["kernels"][k] for k in names}
+    assert experts["calls"] == dict.fromkeys(names, 192)
+    return {"mix": m["calls"], "experts": experts["calls"]}
 
 
 def run(engine, report, proof, args):
@@ -75,7 +107,7 @@ def run(engine, report, proof, args):
         args.natural, args.solo, args.first_pair, args.schedule_pair, args.profile, args.layer_probe))
     moe = provision() if any(not x.endswith("/0") for x in arms) else None
     for arm in arms:
-        v, cols = map(int, arm.split("/"))
+        v, cols, names = parse(arm)
         assert cols in (0, 256) and v in proof["args"]["variants"]
         assert {(t["keys"], t["dtype"]) for t in proof["tests"]
                 if t["accuracy"][str(v)]["same_l2"] < .01 and t["layer"] == 47 and t["tail"] == 256
@@ -91,11 +123,11 @@ def run(engine, report, proof, args):
     assert not rpc(engine, "select_pv", False)
     for r in range(-2, rounds):
         for arm in sequence(arms, r):
-            v, cols = map(int, arm.split("/"))
+            v, cols, names = parse(arm)
             plan = rpc(engine, "arm_pv", v, list(KEYS), 256)
             assert plan["binary"] == data["binary"] and plan["stage"] == data["stage"]
             assert plan["coverage"] == report["coverage"] and plan["variant"] == v
-            assert rpc(engine, "select_mixer", cols) == cols
+            select(engine, arm, moe)
             assert rpc(engine, "select_pv", True)
             y = sample_request(engine, prompt, params, r)
             assert y["output_token_sha256"] == TRAJECTORY
@@ -105,12 +137,11 @@ def run(engine, report, proof, args):
             assert hit["attention_kv_lengths"] == hit["pv"]["by_keys"] == dict.fromkeys(KEYS, 48)
             assert not any(hit["feature_dispatch"].get(k, 0)
                            for k in ("wave_token_query", "wave_fragment_schedule"))
-            m = hit["mixer"]
-            assert m["cols"] == cols and m["code"] == (moe["mix256"] if cols else None)
+            expert = hit_proof(hit, arm, moe)
             assert not rpc(engine, "select_pv", False)
             if r >= 0:
                 data["samples"].append(dict(round=r, arm=arm, pv=hit["pv"], replays=127,
-                                            mix=m["calls"], **{k: y[k] for k in TIMES}))
+                                            **expert, **{k: y[k] for k in TIMES}))
                 publish(path, data)
     data.update(complete=True, trajectory=TRAJECTORY)
     data["summary"] = analyze(json.loads(json.dumps(data)))
