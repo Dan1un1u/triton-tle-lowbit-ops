@@ -18,6 +18,22 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_prefill_qkv_scope(self):
+        import tempfile
+        import next_run
+        with tempfile.TemporaryDirectory() as root:
+            args=["--root",root,"--cases",root,"--gpu","mock","--arm","panel","--policy","guarded",
+                  "--gate","pack4_kn","--rank-gate","87","--page","serial","--matched-controls",
+                  "--steps","qkv-cross","candidate","v1119","native","bf16","frozen"]
+            with self.assertRaises(ValueError):
+                next_run.design(next_run.parser().parse_args(args))
+            opts=next_run.parser().parse_args(args+["--qkv-layout","q32_vec2_rcp"])
+            plans,_=next_run.design(opts)
+            for i,cmd in enumerate(plans):
+                self.assertEqual("--qkv-cross" in cmd,i==0)
+                self.assertEqual("q32_vec2_rcp" in cmd,i<2)
+                self.assertEqual("87" in cmd,i<2)
+
     def test_rank_repeat_keeps_the_real_graph_proofs(self):
         import rank_repeat
         r = Path("tests-rank").resolve()

@@ -47,7 +47,7 @@ POLICIES["guarded"] = tuple(
     t.replace("1205/all/0","1215/all/0").replace("1213/all/1","1213/all/1,42")
       .replace(",41-42,44-47",",41,44-47") for t in POLICIES["issue"])
 PREP = ("capture", "compile", "op", "experts", "moe", "route", "pages", "mv")
-STAGES = PREP + ("fixed", "rank-control", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
+STAGES = PREP + ("fixed", "rank-control", "qkv-cross", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
 
 
 def parser():
@@ -71,6 +71,9 @@ def parser():
                     help="Compile and verify D189 in addition to the selected integer path")
     ap.add_argument("--page", choices=("broadcast_tail","serial"), default="broadcast_tail",
                     help="Two parallel waves or the D147 one-wave implementation")
+    from qkv_study import MODES
+    ap.add_argument("--qkv-layout", choices=MODES, default="round",
+                    help="Fused Prefill QKV producer. Decode always keeps the original path.")
     ap.add_argument("--cohort-cases",nargs="+",type=int,choices=range(64))
     ap.add_argument("--cohort-layers",nargs="+",type=int,choices=range(48))
     ap.add_argument("--steps", nargs="+", choices=STAGES+("prepare",), required=True)
@@ -104,6 +107,11 @@ def design(a):
     if "live" in steps and a.arm=="float":
         raise ValueError("Full integer-only PV error audit does not apply to the FP16 control")
     panel = a.arm=="panel"
+    qkv=getattr(a,"qkv_layout","round")
+    if qkv!="round" and not panel:
+        raise ValueError("The per-role QKV audit needs the panel protocol")
+    if "qkv-cross" in steps and qkv=="round":
+        raise ValueError("Specify an alternative Prefill producer for qkv-cross")
     rank=getattr(a,"rank_gate",None)
     if rank and (not panel or "pv-cross" in steps or "panel-cross" in steps):
         raise ValueError("Joint Decode routing is a separate experiment on an audited Gate panel")
@@ -160,6 +168,8 @@ def design(a):
     verified = [*tested, "--moe-proof", root/"moe"]
     traced = [*verified, "--route-proof", root/"route"]
     arm = ["--variant",variant,*KEYS, "--dataflow",variant+"/256/square","--producer","both"]
+    if qkv!="round":
+        arm += ["--qkv-layout",qkv]
     model = [*arm, "--decode-route","key"]
     if panel:
         model[model.index("--dataflow")+1]="1153/256/"+gate
@@ -217,6 +227,8 @@ def design(a):
                 "--mv-gate",mv_mode,*(["--page-shadow"] if panel else []))
         elif step=="fixed":
             run("fixed",*traced,"model",*active,"--rounds","16","--solo","--timeline")
+        elif step=="qkv-cross":
+            run(step,*traced,"model",*active,"--rounds","24","--solo","--qkv-cross")
         elif step=="pv-cross":
             run(step,*traced,"model",*active,"--rounds","24","--solo","--pv-cross")
         elif step=="fp-panel":
@@ -225,6 +237,8 @@ def design(a):
             fp=["--variant","1232",*KEYS,"--dataflow","1232/256/"+gate,
                 "--producer","both","--decode-route","key","--decode-pages",a.page,
                 "--mv-gate",mv_mode]
+            if qkv!="round":
+                fp += ["--qkv-layout",qkv]
             run("fp-shadow",*projection,"model",*fp,"--rounds","1","--solo",
                 "--mv-shadow","--page-shadow")
             run(step,*cases_args,*projection,"--mv-proof",root/"fp-shadow",

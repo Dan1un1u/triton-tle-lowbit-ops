@@ -190,6 +190,16 @@ def check(directory):
             assert abs(t["l2"]["total"]-expected["pv_only_l2"]) < 1e-6
             assert all(abs(a-b) < 1e-6 for a,b in zip(
                 t["relative"]["total"], expected["head_pv_l2"], strict=True))
+    if "quotients" in records:
+        a=records["quotients"]
+        assert a["changed"]==a["pytorch_difference"]==0
+        assert a["grid"]==[1,254] and a["widths"]==[4,32] and a["codes"]==1280
+        assert a["elements"]==254*128*1280*2*2
+    if "qkv_cross" in records:
+        from qkv_study import validate
+        item = records["qkv_cross"]
+        assert item["binary"]==records["both"]["binary"] and bus==item["board"]
+        assert item["summary"]==validate(item,records["qkv_control"],records["joint"])
     if "qkv_batch" in records:
         from qkv_traffic import review
         review(records["qkv_batch"])
@@ -204,6 +214,9 @@ def check(directory):
                 assert all(0 <= x < .01 for x in q["implementation_l2"].values())
     if "joint" in records:
         q = records["joint"]
+        if "prefill_layout" in q:
+            from qkv_study import MODES
+            assert q["prefill_layout"] in MODES and q["decode_layout"]=="round"
         assert q["query_exact"] and q["page_bytes_exact"] and q["calls"] == 192
         assert [v["index"] for v in q["records"]] == list(range(192))
         for r in q["records"]:
@@ -511,6 +524,7 @@ def check(directory):
                 assert check["sha256"] == m["files"]["joint.json"]
                 item = a["producer"]
                 assert item["binary"] == records["joint"]["producer"] and not item["checked"]
+                assert item["method"] == records["joint"].get("prefill_layout","round")
                 assert item["captured"] == (0 if item["setting"] == "prefill" else 48)
                 assert item["calls"] == (0 if item["setting"] == "decode" else 192)
             if "route" in run:

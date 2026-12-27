@@ -368,6 +368,9 @@ class Audit(NaturalAudit, BaseAudit):
     def verify_route(self):
         return self._wave_route.verify()
 
+    def select_qkv_layout(self, layout):
+        return self._joint_producer.set_prefill_layout(layout)
+
     def verify_producer(self, start):
         item = self._joint_producer
         if start:

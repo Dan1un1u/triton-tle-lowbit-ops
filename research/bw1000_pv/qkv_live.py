@@ -34,7 +34,11 @@ def confirm(data, pages, q, base, qa):
 
 
 class Producer:
-    def __init__(self, setting):
+    def __init__(self, setting, layout="round"):
+        from qkv_study import MODES
+        assert layout in MODES
+        self.prefill_method = layout
+        self.known = {}
         assert setting in ("both", "prefill", "decode")
         assert not norm._encode_decode_query
         self.setting = setting
@@ -101,8 +105,8 @@ class Producer:
         assert key.data_ptr() == x.data_ptr() + 4096 * 2 and value.data_ptr() == x.data_ptr() + 4608 * 2
         data = (*self.pending, slots)
         old = [raw(w).clone() for w in (k, v)] if self.check else None
-        self.encoded, handle = produce(*data, k, v, self.method)
         n = len(x)
+        self.encoded, handle = produce(*data, k, v, self.prefill_method if n>1 else self.method)
         if n not in self.ids or self.check:
             ident = binary_id(handle)
             assert self.ids.setdefault(n, ident) == ident
@@ -128,11 +132,24 @@ class Producer:
             self.graph += 1
         return result
 
+    def set_prefill_layout(self, layout):
+        from qkv_study import MODES
+        assert layout in MODES and self.setting == "both" and self.graph==48
+        assert self.pending is None and self.encoded is None and not self.check
+        if 8192 in self.ids:
+            value = self.ids.pop(8192)
+            assert self.known.setdefault(self.prefill_method,value)==value
+        self.values.clear()
+        self.prefill_method = layout
+        if layout in self.known:
+            self.ids[8192]=self.known[layout]
+        return layout
+
     def finish(self):
         assert self.pending is None and self.encoded is None
         assert self.graph == (48 if self.decode else 0)
         assert self.hits == (192 if self.prefill or self.check else 0)
-        return dict(method=self.method, setting=self.setting, calls=self.hits,
+        return dict(method=self.prefill_method, setting=self.setting, calls=self.hits,
                     captured=self.graph, binary=dict(self.ids), checked=self.check)
 
     def check_result(self):
@@ -142,11 +159,12 @@ class Producer:
         assert len(binaries) == 1
         if self.decode:
             assert self.ids[1]["sha256"] in binaries, (self.ids[1], binaries)
-        return dict(calls=192, producer=self.ids, records=self.values, query_exact=True, page_bytes_exact=True)
+        return dict(calls=192, producer=dict(self.ids), records=list(self.values), query_exact=True, page_bytes_exact=True,
+                    prefill_layout=self.prefill_method, decode_layout=self.method)
 
 
 class Worker(Frozen):
     def load_model(self, *args, **kwargs):
         result = super().load_model(*args, **kwargs)
-        self._joint_producer = Producer(Path("/work/producer-plan").read_text().strip())
+        self._joint_producer = Producer(*Path("/work/producer-plan").read_text().strip().split("/"))
         return result

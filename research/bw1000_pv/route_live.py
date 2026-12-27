@@ -133,7 +133,7 @@ class Worker(Frozen):
         plan = Path("/work/route-plan").read_text().strip().split("/")
         if len(plan) > 1:
             from qkv_live import Producer
-            self._joint_producer = Producer(plan[1])
+            self._joint_producer = Producer(*plan[1:])
         self._wave_route = Routing(plan[0])
         self._wave_route.install(self.model_runner.model)
         if Path("/work/gemv-capture").is_file():

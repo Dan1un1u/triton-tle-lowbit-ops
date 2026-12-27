@@ -237,6 +237,9 @@ def main():
     p.add_argument("--page-shadow",action="store_true",help="Compare all 127x48 live Decode calls")
     p.add_argument("--decode-route", choices=("trace", "key"))
     p.add_argument("--timeline", action="store_true", help="Trace one extra fixed request after solo timings")
+    from qkv_study import MODES
+    p.add_argument("--qkv-layout", choices=MODES)
+    p.add_argument("--qkv-cross", action="store_true")
     p.add_argument("--producer", choices=("prefill", "decode", "both"), help="Merge Norm/RoPE, Q and KV stores")
     p.add_argument("--dataflow", help="Audited fixed solo or natural profile, e.g. 1153/256/square")
     p.add_argument("--pv-cross",action="store_true",help="Crossover of matched FP16/INT8 PV and the final guarded policy")
@@ -291,14 +294,19 @@ def main():
         worker_cls="bw1000_decode_load_worker.Worker",
         worker_extension_cls="pv_worker.Audit",
     )
+    if args.qkv_layout:
+        assert args.producer=="both" and args.dataflow
+    if args.qkv_cross:
+        assert args.qkv_layout and not any((args.panel_cross,args.site_arms,args.timeline,
+                                            args.pv_cross,args.snapshot_layers,args.natural))
     if args.producer:
         assert args.dataflow and (args.solo or args.natural)
-        Path("producer-plan").write_text(args.producer)
+        Path("producer-plan").write_text("/".join(filter(None,[args.producer,args.qkv_layout])))
         options.update(worker_cls="qkv_live.Worker")
     if args.decode_route:
         assert args.dataflow and (args.solo or args.natural)
         assert args.decode_route != "trace" or args.solo and not args.natural
-        Path("route-plan").write_text("/".join(filter(None, [args.decode_route, args.producer])))
+        Path("route-plan").write_text("/".join(filter(None, [args.decode_route, args.producer, args.qkv_layout])))
         options.update(worker_cls="route_live.Worker")
     if args.capture_mv:
         assert args.decode_route=="trace" and args.producer=="both" and not args.decode_pages
@@ -355,6 +363,7 @@ def main():
             else:
                 row = sample_request(engine, inputs()[0], sampler(), -3)
             assert row["audit"]["graph_replays"] == 127
+            assert row["audit"]["producer"]["method"]==(args.qkv_layout or "round")
             hit_proof(row["audit"], args.dataflow, report["expert_proof"])
             assert row["audit"]["pv"].get("refinement") == report.get("refinement")
             evidence = rpc(engine, "verify_producer", False)
@@ -421,6 +430,10 @@ def main():
                 assert check["page_library"]==report["page_proof"]["library"]
                 assert check["page_choice"]==report["page_proof"]["choice"]
                 assert report["page_proof"]["dataflow"]==args.dataflow
+        if args.qkv_cross:
+            import qkv_study
+            qkv_study.run(engine,report,args)
+            return
         if args.panel_cross:
             import panel_study
             panel_study.run(engine,report,proof,args)
