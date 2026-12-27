@@ -145,3 +145,40 @@ def compare_order(cases,lib,report,opts):
             print(label,part,{k:round(v/len(rows),3) for k,v in times["median_us"].items()},flush=True)
     report["complete"]=True
     Path("order.json").write_text(json.dumps(report,allow_nan=False,indent=2)+"\n")
+
+
+def footprint(cases,lib,report,opts):
+    rows=[item[0] for item in cases]
+    def mapped(data,kind,pitch=65536,vpos=0):
+        # All mappings use the same 514 physical slots. Retain the final
+        # partially valid pair, and preserve each logical dot and merge.
+        q,k,v,t,l,n=data
+        order=torch.arange(514,device="cuda",dtype=torch.int32)
+        j=order[:512]
+        if kind=="pairs":
+            order[:512]=2*torch.randperm(256,device="cuda",dtype=torch.int32)[j//2]+(j&1)
+        if kind=="affine":
+            order[:512]=((j>>1) + (j&1)*256)
+        if kind=="separated":
+            order[1:512:2]=torch.randperm(256,device="cuda",dtype=torch.int32)*2+1
+        if kind=="swapped":
+            order[:512]=j^1
+        if kind=="xor":
+            order[:512]=j^((j&1)*254)
+        if kind=="scatter":
+            order[:512]=torch.randperm(512,device="cuda",dtype=torch.int32)
+        assert order.unique().numel()==514
+        dest=place(data,pitch,vpos,rotate=True)
+        for x,y in zip((k,v),dest[1:3]):
+            for attr in ("codes","scales"):
+                values=getattr(x,attr).index_select(0,t[0,:514].long())
+                getattr(y,attr).index_copy_(0,order.long(),values)
+        return q,dest[1],dest[2],order[None,:],l,n
+    specs=dict(stock=[],sequential=[],pairs=[],affine=[],separated=[],swapped=[],xor=[],scatter=[],
+               v4k=[65536,4096],v16k=[65536,16384],tight=[33792,0],
+               gap4k=[61440,0],gap256=[65280,0])
+    report.update(diagnostic=True,mode=23,merge=12,prepared_outside_graph=True,specs=specs)
+    series={k:rows if k=="stock" else [mapped(x,k,*v) for x in rows] for k,v in specs.items()}
+    report["physical"]=measure(lib,series,opts)
+    report["complete"]=True
+    Path("footprint.json").write_text(json.dumps(report,allow_nan=False,indent=2)+"\n")

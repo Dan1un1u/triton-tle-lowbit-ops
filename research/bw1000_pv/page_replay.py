@@ -143,6 +143,8 @@ def main():
                         help="Replay the same page reader with different V offsets and cache working sets")
     parser.add_argument("--order",action="store_true",
                         help="Pair issue-order variants under equal logical rows and different mappings")
+    parser.add_argument("--footprint", action="store_true",
+                        help="Study the contribution of a 64 KiB stride and consecutive physical pairs")
     opts = parser.parse_args()
     assert opts.arms[0] == "baseline" and Path("/cases/inputs.json").exists()
     torch.set_num_threads(4)
@@ -155,6 +157,10 @@ def main():
                   frozen=hashlib.sha256(Path(CONTROL).read_bytes()).hexdigest(),
                   layers=[0,1,23,47], lengths=[32769,32831,32833,32895],
                   real_prefix=True, replayed_suffix=True, tests={})
+    if opts.footprint:
+        from page_traffic import footprint
+        assert not opts.order and not opts.traffic and opts.arms==["baseline","serial"]
+        return footprint(cases,lib,report,opts)
     if opts.order:
         from page_traffic import compare_order
         assert not opts.traffic and opts.arms==["baseline","serial"]
