@@ -1,4 +1,5 @@
 """Compare the 48-question screen with a larger matched question panel."""
+from statistics import fmean,median
 from collections import Counter
 from pathlib import Path
 import json
@@ -57,6 +58,32 @@ def metrics(sample,final=None):
     return data
 
 
+def first_request(doc):
+    # Run all arms on the same first source. Do not trim by runtime or by loss.
+    n=len(doc["meta"])//4
+    candidate=[a for a in doc["measure"] if a not in ("bf16","w8a8")]
+    assert len(candidate)==1 and n in (48,384)
+    assert {v[0] for v in doc["meta"][:4]}=={0}
+    assert {v[3] for v in doc["meta"][:4]}==set(CONTEXTS)
+    table=[]
+    for ctx in CONTEXTS:
+        ids=[i for i,x in enumerate(doc["meta"]) if x[3]==ctx]
+        assert len(ids)==n and ids[0]<4
+        ref=doc["measure"]["w8a8"]["samples"]
+        for arm in ("w8a8",*candidate):
+            trial=doc["measure"][arm]["samples"]
+            pre=[trial[j][4] for j in ids]
+            wall=[trial[j][6] for j in ids]
+            other=[ref[j][6] for j in ids]
+            full=fmean(other)/fmean(wall)
+            rest=fmean(other[1:])/fmean(wall[1:])
+            wins=sum(a<b for a,b in zip(wall,other))
+            shown="—" if arm=="w8a8" else f"{full:.3f} / {rest:.3f}"
+            counts="—" if arm=="w8a8" else f"{wins}/{n}"
+            table.append(f'| {n} | {ctx//1024}K | {LABELS[arm]} | {pre[0]:.4f} | {median(pre[1:]):.4f} | {1000*(fmean(wall)-fmean(wall[1:])):+.2f} | {shown} | {counts} |')
+    return table
+
+
 def report(sample,final=None):
     data=metrics(sample,final)
     rows=["# P800 日常筛查的实际成本","",
@@ -82,6 +109,13 @@ def report(sample,final=None):
                 v=record[n]
                 rows.append(f'| {n//1024}K | {label} | {v["screen"]:.2%} | {v["reused"]:.2%} | {v["all"]:.2%} | {v["different"]} | {v["flips"]} |')
         rows+=["","[完整结果](RESULTS.md) · [分层抽样的精度代价](BUDGET.md)"]
+    rows+=["","## 预热后第一题影响多大","",
+           "主结果保留全部请求。此表另外固定移去题序第一题的四个版本，同时移去各对照中的相同请求，检查均值是否由第一题主导。没有按快慢选择待移去的请求。第一题的内容、缓存、运行时首次遇到某些分支等因素可能同时影响耗时，无法仅凭耗时确定原因。","",
+           "| 题数 | 输入 | 配置 | 第一题 P (s) | 其余 P 中位 (s) | 首题对全请求均值的影响 (ms) | 对原生整请求倍率，全部 / 其余 | 全部逐题更快 |",
+           "|---:|---|---|---:|---:|---:|---:|---:|",*first_request(sample)]
+    if final is not None:
+        rows+=first_request(final)
+    rows+=["","P 表示 Prefill。首题对均值的影响为全样本平均整请求时长减去其余题的平均。小样本期间，部分自研请求与独立 CPU 离线误差计算并行，CPU 实验限制三个线程，未挂载计算卡。日常短测用于排错，正式计时独立运行。"]
     return "\n".join(rows)+"\n"
 
 
