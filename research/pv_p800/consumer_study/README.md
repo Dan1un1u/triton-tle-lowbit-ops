@@ -1,0 +1,48 @@
+# 共享 V 时，P800 的整数 PV 还能省多少时间
+
+[返回主报告](../REPORT.md) · [原始量化与搬运路径](../DATAFLOW.md) · [七组标定下的可选区域](REGIONS.md)
+
+本轮固定 `prefix-live-local` 的图、算子、路由和分块，研究 PV 本身对整模的贡献。**内部判断线为同调度下整请求净省 1%。** 比较有两个起点。一是把整数窗口全部关闭，只在 PV 改回 FP16。二是现有 P127 表，判断继续改选区还能拿到多少增量。两者都保持 INT8 QK、原有物理 KV 和其余 W8A8 路径。此处全浮点 PV 与整模 BF16 是两个不同参照。
+
+## 共享发生在哪一层
+
+1. 同一层的 32 个查询头按 8 比 1 共享四个 KV 头。物理页只保留一份编码。长段先有浮点 V 暂存。每次载入一个面板，由当前任务决定在片上生成哪种矩阵操作数。`PV_LOCAL` 的双布局实验未启用。区间内用 DMAI 读时转换，区间外走浮点。不要把临时载入与常驻缓存混为一谈。
+2. 一个单任务有 512 行，双任务有 1,024 行。同一面板的 8 或 16 组 64 行共用这一次载入的 V。每个 KV 头有 56 个双任务和 16 个单任务，现行控制字让 72 个任务的选择一致，仍分别载入 V。第一波 192 组双任务，第二波 32 组双任务和 64 组单任务。硬件整数操作数不需要在两波之间保留。
+3. 24K 和 32K 调用还会访问共同的历史键。强制跨调用同精度可以简化上游预编码选择，但现行路径没有缓存预打包结果，不能把这项约束算作省掉一次 HBM 访问。另做共同历史一致和所有位置一致两种受限选择。
+
+[生产派发](../../../src/lowbit_ops/backends/kunlun_p800/prefill/late_mixed_stripes.py) · [任务顺序](../../../src/lowbit_ops/backends/kunlun_p800/prefill/mixed_stripe_grid.py) · [读取与矩阵接口](../../../src/lowbit_ops/backends/kunlun_p800/native/p800_pv_pipeline.hpp) · [两波不同选择的审计](consumer_waves.py)
+
+## 预先固定的判断规则
+
+- 用单卡 P800、Qwen3-30B-A3B-Instruct-2507、并发 1、32,768 个输入、128 个输出、分块 8,192，vLLM `FULL_DECODE_ONLY`，每条请求实际重放 127 次 Decode 图。关闭前缀缓存和 XProfiler。保留原有投影、专家路由、采样和提前读回。
+- 现行整数区间不包含第一面板、非完整历史与因果段。每个头在一次调用内最多一个连续区间。24K、32K 以外不切换 PV。P127 采用 64 行共享峰值，分子和分母使用相同整数码。V 的上游表示、整数倍率及额外分母列沿用冻结合同。
+- 原保护条件使用七种非计分实机输入。每层块抽样相对 L2 至多 0.4%，每 KV 头至多 0.6%，被选头每类至少 1,024 个有效行。另算仅约束层误差 1% 的宽松情形，仅用于上界。再用三种未参与拟合的输入单独审计。落地检查用完整层输出，算法偏差与同精度 PyTorch 误差分开列。
+- 主核计时基于同一批 96 份真实输入，K640 两次发射组成一次测量。每轮随机打乱次序，每测完一组至多 16 个选项就插入一次浮点 PV 对照。取同层浮点基准与候选各自中位数之差。穷举已测时延表时使用奇数轮选择、偶数轮验证，反向再做一次。另起一次回放检查入选方案，不能将回放各层节省之和直接标作整请求收益。
+- 整请求只比较同一进程的现行表、全关闭、共同历史一致、严格标定下已测位置取快四组。轮换每组次序。在发请求前完成表切换、请求结束后核对设备控制表。固定轨迹隔离采样变化，另取 96 题自然生成检查路由和任务变化。试验不设置改变生产默认值的开关。
+- 硬件现有的一次矩阵调用只使用一个恢复系数。行补偿实验先假设所有行在进入 P127 前已获得免费的正倍率，同样作用于未量化区。在末端分子与分母一起消去。另用真实查表数据试算把倍率前移到指数输入引起的额外误差。这是数值假设，不能当作已得到逐行转换硬件支持。
+- 只比较净收益。若实际整模增量明显落在 1% 以内，保留原方案和有价值的负结果。更改矩阵接口、重新排布查询或重写 Softmax 不属于本轮上界的适用范围。
+
+## 输入与复跑
+
+所有命令从仓库根目录执行。按[阶段复跑](../prefix_study/README.md#只复跑阶段成绩)得到 `BASE`，它指向完成过九轮对照的 `prefix-live-local` 案例根目录，包含 `run`、`source`、`case.json` 和 `fixed.json`。下列 `OUT` 必须是新的个人实验目录。使用[原项目的同卡环境检查](../../../docs/p800-owner-quickstart.md)，新开目录，切勿覆盖其他成员的环境。
+
+需要两组不随仓库发布的材料。`STATES` 是本轮 SF29 固定轨迹的层输入目录，包含 `tail-layer-96.pt` 至 `tail-layer-191.pt`。原始输入逐层摘要放在 [region_inputs.json](region_inputs.json)。`CALIBRATION` 下有十个目录，名称为 `base`、`memo`、`program`、`stream`、`repeat`、`tables`、`logbook`、`columns`、`bilingual`、`dialogue`。每个目录放同一条非计分输入的全部长段层状态。重采的新状态需单独生成并记录新证据，不要放宽归档摘要来冒充相同输入。
+
+```bash
+set -euo pipefail
+L=research/pv_p800
+C=$L/consumer_study
+P=$L/prefix_study
+export P800_TIMEOUT_SECONDS=16200
+python3 -B "$C/stage_trials.py" "$BASE" "$OUT"
+PV_STATES="$STATES" bash "$L/lab.sh" run "$OUT" time_bank.py --out pilot --ids 96 97 144 191 --smoke
+PV_STATES="$STATES" bash "$L/lab.sh" run "$OUT" time_bank.py --out strict --plans region_inputs.json --rounds 9
+PV_STATES="$CALIBRATION" bash "$L/lab.sh" cpu "$OUT" row_compensation.py --dense --out gains --workers 6 --threads 2
+bash "$L/lab.sh" cpu "$OUT" pack_costs.py --folder gains --output consumer_gain_cost.npz
+PV_STATES="$STATES" bash "$L/lab.sh" run "$OUT" time_bank.py --out loose --plans relax_inputs.json --rounds 5
+PV_STATES="$CALIBRATION" bash "$L/lab.sh" cpu "$OUT" fold_check.py --out fold
+```
+
+逐行测试会消耗服务器 CPU 和内存带宽，与正式计时错开。区间代价文件只保存误差平方和、计数、能量与拟合统计，不包含原始 QKV、模型权重、测试题或答案文本。
+
+开始新一轮前，将脚本和归档读数保留在不同目录。数值部分的 Python 依赖为 NumPy。保持 Python 断言开启。选择区间和测量性能使用独立脚本。参考 [原标定说明](../EXTENSIONS.md) 与 [实机输入采集说明](../README.md)。

@@ -92,7 +92,12 @@ sed -e 's#^here=.*#here=$PV_BENCH#' \
     -e "s#/probe/official/model_timeline_official.py#/probe/$label/model_timeline_official.py#" \
     -e "s#/probe/model_timeline.py#/probe/$label/model_timeline.py#" \
     "$PV_BENCH/run_arm.sh" > "$trial/$label/run.sh"
-if [[ $lead_check == yes ]]; then
+if [[ -n ${PV_CONSUMER_PLAN:-} ]]; then
+    [[ $arm == portable && $lead_check == no && $curve_check == no && $width_check == no ]]
+    [[ $size == 0 || $size == 96 ]]
+    python3 -B "$src/../consumer_study/common_engine.py" "$trial" "$label" "$PV_CONSUMER_PLAN" "$size"
+    bash "$trial/$label/run.sh" "$trial" "$arm" "$label" "$rounds" prefix
+elif [[ $lead_check == yes ]]; then
     [[ $arm == portable ]]
     python3 -B "$src/lead_guard.py" "$trial" "$label"
     bash "$trial/$label/run.sh" "$trial" "$arm" "$label" "$rounds" prefix

@@ -1,0 +1,212 @@
+"""CPU-only invariants for the finite P800 PV controls and timing ledger."""
+from collections import Counter
+from itertools import product
+import json
+from pathlib import Path
+import sys
+import unittest
+
+import numpy as np
+
+ROOT=Path(__file__).resolve().parents[1]
+RESEARCH=ROOT/"research/pv_p800"
+C=RESEARCH/"consumer_study"
+sys.path[:0]=[str(C),str(RESEARCH)]
+import common_engine as timeline
+import fit_clock
+import region_bank as region
+import time_bank
+
+
+class ConsumerSets(unittest.TestCase):
+    def test_exhaustive_witnesses(self):
+        # Two positions can have the same width. Keep the smallest maximum
+        # risk over *all* simulated requests, not just the smallest mean.
+        rng=np.random.default_rng(181)
+        for length in (1,2):
+            links=np.array([[0,0],[2,2],[130,130],[3,3],[3,6]])[:,:length]
+            good=np.ones((4,5),dtype=bool)
+            good[1,3]=False
+            cost=rng.random((4,5,7*length))*.38
+            cost[:,0]=0.
+            count,items=region.minima(links,good,cost)
+            check={}
+            total=0
+            for u in product(range(5),repeat=4):
+                if not good[np.arange(4),u].all():
+                    continue
+                risk=cost[np.arange(4),u,:].sum(0).max()
+                if risk<=1.:
+                    total+=1
+                    key=tuple((links[list(u)]&63).ravel())
+                    check[key]=min(check.get(key,10.),risk)
+            self.assertEqual(count,total)
+            self.assertEqual(len(items),len(check))
+            for plan,z in items:
+                key=tuple((np.asarray(plan).T&63).ravel())
+                self.assertAlmostEqual(check.pop(key),z)
+            self.assertFalse(check)
+
+    def test_joint_history(self):
+        words=[0,region.word(1,4),region.word(21,4)]
+        extra=[region.word(21,6),region.word(25,4)]
+        tied=region.pairs(words,words+extra,"history")
+        self.assertIn((words[-1],extra[0]),tied)
+        self.assertIn((0,extra[-1]),tied)
+        self.assertNotIn((0,extra[0]),tied)
+        self.assertEqual(region.pairs(words,words+extra,"same"),list(zip(words,words)))
+        selected=region.read(region.E/"consumer_bank.json")["tables"]
+        self.assertGreater(region.conflicts(selected["current"])["overlap_disagreement"],0)
+        self.assertEqual(region.conflicts(selected["history"])["overlap_disagreement"],0)
+        self.assertEqual(selected["same"][:48],selected["same"][48:])
+
+    def test_paired_and_unpaired_tasks(self):
+        tasks=[i for j in range(256) for i in ((~j,) if j<224 else (2*j,2*j+1))]
+        self.assertEqual(time_bank.consumer_counts(tasks),[[16,56]]*4)
+        tasks[9]=tasks[0]
+        with self.assertRaises(AssertionError):
+            time_bank.consumer_counts(tasks)
+
+    def test_real_task_mapping_and_harness_match(self):
+        import ast
+        from types import SimpleNamespace
+        from consumer_waves import partition
+        prod=ROOT/"src/lowbit_ops/backends/kunlun_p800/prefill/mixed_stripe_grid.py"
+        ref=ROOT/"benchmarks/kunlun_p800/harness/check_mixed_stripes_k512.py"
+        for module in (prod,ref):
+            nodes=ast.parse(module.read_text(encoding="utf8")).body
+            functions=[x for x in nodes if isinstance(x,ast.FunctionDef) and x.name in ("_key_tiles","_task_order")]
+            self.assertEqual(len(functions),2)
+            for x in functions:
+                x.decorator_list=[]
+            env={"torch":SimpleNamespace(tensor=lambda t,**kw:t,int32=0)}
+            exec(compile(ast.Module(body=functions,type_ignores=[]),str(module),"exec"),env)
+            for slot in (96,144):
+                ctx=8192*(slot//48+1)
+                args=[None,ctx,224]+([512] if module==prod else [])
+                self.assertEqual(env["_task_order"](*args),time_bank.reference_sequence(slot))
+                groups=partition(slot)
+                self.assertEqual(list(map(len,groups)),[384,128])
+                self.assertEqual(set(groups[0])&set(groups[1]),set())
+
+    def test_control_driver_staging(self):
+        from tempfile import TemporaryDirectory
+        import shutil
+        import stage_lengths
+        with TemporaryDirectory() as directory:
+            root=Path(directory)
+            work=root/"run"
+            shared=work/"shared/backends/kunlun_p800"
+            shared.mkdir(parents=True)
+            shutil.copyfile(ROOT/"src/lowbit_ops/backends/kunlun_p800/portable_runtime.py",shared/"portable_runtime.py")
+            bench=ROOT/"benchmarks/kunlun_p800/harness"
+            worker=ROOT/"src/lowbit_ops/integrations/vllm/kunlun_p800"
+            for src in (bench/"model_timeline.py",bench/"p800_portable_progress.py",
+                        worker/"timeline_worker.py",worker/"p800_chunk_profile_worker.py"):
+                shutil.copyfile(src,work/src.name)
+            (work/"causal-contexts.json").write_text("[]")
+            stats=region.read(region.E/"prefix_live_local.json")["formal"]
+            (root/"case.json").write_text(json.dumps(dict(case="prefix-live-local")))
+            (root/"fixed.json").write_text(json.dumps(dict(formal=stats)))
+            (root/"plans.json").write_text(json.dumps({k:[[0]*4]*96 if k=="off" else
+                region.read(C/"region_inputs.json")["active"] for k in timeline.ARMS}))
+            key="length_consumer_unit"
+            stage_lengths.stage(work,"portable",key)
+            timeline.stage(work,key,root/"plans.json",0)
+            self.assertIn("common_engine.measure",(work/key/"model_timeline.py").read_text())
+            self.assertIn("set_consumer_arm",(work/key/"p800_chunk_profile_worker.py").read_text())
+            self.assertNotIn("set_consumer_arm",(work/"p800_chunk_profile_worker.py").read_text())
+            with self.assertRaises(AssertionError):
+                timeline.stage(work,key,root/"plans.json",0)
+
+    def test_joined_two_chunk_upper(self):
+        from limits import joined,plans,signature
+        rng=np.random.default_rng(233)
+        a=[[0]*4,[2,0,0,0],[region.word(21,4),2,0,0]]
+        b=[*a,[region.word(21,6),2,0,0],[2,0,region.word(25,4),0]]
+        for mode in ("same","history"):
+            sa=rng.random((len(a),3))
+            sb=rng.random((len(b),3))
+            left=plans(a,sa,np.ones(len(a),bool),mode)
+            right=plans(b,sb,np.ones(len(b),bool),mode)
+            from limits import split_gain
+            ref=split_gain(np.array([sa[i]+sb[j] for i,x in enumerate(a) for j,y in enumerate(b)
+                           if signature(x,mode)==signature(y,mode)]))
+            np.testing.assert_allclose(joined(left,right),ref)
+
+    def test_shared_inverse_abi(self):
+        src=json.loads((C/"region_inputs.json").read_bytes())
+        rows=src["active"]
+        packed=timeline.pack(rows)
+        self.assertEqual(len(packed),48)
+        self.assertTrue(np.array_equal(packed,np.asarray(packed,dtype=np.float32)))
+        for i,row in enumerate(rows):
+            opts=[[0]*4,row] if any(row) else [row]
+            words=time_bank.control_words(opts,packed[i%48],96+i)
+            self.assertEqual(words[-1],packed[i%48])
+            self.assertTrue(all(((w>>(12 if i>=48 else 0))&4095)==0 for w in words[0]))
+        for invalid in (-1,1,True,4096,region.word(25,2)):
+            rows[0][0]=invalid
+            with self.assertRaises(AssertionError):
+                timeline.pack(rows)
+
+    def test_engine_order_balanced(self):
+        entries=[timeline.sequence(i) for i in range(4)]
+        for row in entries+list(zip(*entries)):
+            self.assertEqual(set(row),set(timeline.ARMS))
+        freq=Counter(pair for seq in entries for pair in zip(seq,seq[1:]))
+        self.assertEqual(len(freq),12)
+        self.assertEqual(set(freq.values()),{1})
+
+    def test_free_selection_clock(self):
+        for rounds in (5,9):
+            for n in (1,2,16,17,18,62):
+                seq=list(time_bank.schedule(99,n,rounds))
+                for i in range(rounds):
+                    single=[k for r,k in seq if r==i]
+                    self.assertEqual(single[0],-1)
+                    self.assertEqual(single[-1],-1)
+                    self.assertEqual(sorted(k for k in single if k>=0),list(range(1,n)))
+                ticks=[9000000-1000*max(0,k)+100*r for r,k in seq]
+                out=fit_clock.decode(99,n,ticks,rounds)
+                np.testing.assert_allclose(out,9.+np.arange(rounds)[:,None]*.0001-np.arange(n)*.001)
+                with self.assertRaises(AssertionError):
+                    fit_clock.decode(99,n,ticks[:-1],rounds)
+
+    def test_all_widths_vs_cartesian_enumeration(self):
+        from dense_intervals import maximum,options
+        self.assertEqual(len(options(24)),301)
+        self.assertEqual(len(options(37)),704)
+        rng=np.random.default_rng(761)
+        code=options(4)
+        look=np.array(list(product(range(len(code)),repeat=4)))
+        for _ in range(9):
+            cost=rng.random((4,len(code),7))*.44
+            good=rng.random(cost.shape[:2])>.17
+            cost[:,0,:]=0.
+            good[:,0]=True
+            ok=((cost[np.arange(4),look].sum(1)<=1.).all(1)&good[np.arange(4),look].all(1))
+            expected=(np.asarray(code)[look[ok]]&63).sum(1).max()
+            size,indices=maximum(code,cost,good)
+            self.assertEqual(size,expected)
+            self.assertTrue(good[np.arange(4),indices].all())
+            self.assertLessEqual(cost[np.arange(4),indices].sum(0).max(),1.)
+
+    def test_bootstrap_respects_paired_timings(self):
+        from engine_stats import bootstrap
+        base=np.tile([4200.,4300.,4250.,4350.],6)
+        fixed=bootstrap(.01*base,base,n=50)
+        np.testing.assert_allclose(fixed["ci_ratio"],[.01,.01])
+        self.assertEqual(fixed["ci_ms"],[42.75,42.75])
+
+    def test_baseline_has_identical_schedule(self):
+        from replay_case import PLANS
+        a,b=(PLANS[k] for k in ("prefix-live-local","prefix-live-local0"))
+        self.assertEqual(a[0],b[0])
+        self.assertEqual(a[1].replace("--policy 29 ","--policy 24 "),b[1])
+        self.assertNotEqual(a[1],b[1])
+        self.assertIn("--prefix-io 6",b[1])
+
+
+if __name__=="__main__":
+    unittest.main()

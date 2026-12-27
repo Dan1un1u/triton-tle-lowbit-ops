@@ -1,0 +1,4 @@
+# Aggregated interval squared errors, counts and fitted row statistics only.
+# Never add model tensors, page captures or raw evaluation requests.
+!consumer_gain_cost.npz
+!consumer_dense.npz

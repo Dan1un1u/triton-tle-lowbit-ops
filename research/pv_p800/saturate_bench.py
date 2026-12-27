@@ -13,7 +13,8 @@ from pv_repair import grouped
 from pv_targeted import choose
 
 
-def measure_layer(idx,directory,kernels,*,windows=None,safe_capture=False):
+def measure_layer(idx,directory,kernels,*,windows=None,safe_capture=False,check_production=False,inspect_raw=None):
+    assert not check_production or safe_capture
     path=directory/f"tail-layer-{idx}.pt"
     src=torch.load(path,weights_only=True,map_location="cpu")
     ctx=8192*(1+idx//48)
@@ -83,7 +84,7 @@ def measure_layer(idx,directory,kernels,*,windows=None,safe_capture=False):
             # reduction. Changing its repair rounding is a second treatment.
             # Compare the production repair separately on the exact same
             # K640 result. Timed graphs below include neither repair.
-            if safe_capture and tag=="127":
+            if safe_capture and (tag=="127" or check_production):
                 alt=out.clone()
                 fix=choose(compute,q,k,v,qs,ks,plan,alt,inverse=args[3]) if cfg.TARGETED else None
                 (fix or grouped(q,k,v,qs,ks,plan,alt,REPAIR_COPY_BLOCK,bucketed=True))()
@@ -103,6 +104,18 @@ def measure_layer(idx,directory,kernels,*,windows=None,safe_capture=False):
             assert torch.isfinite(z).all()
             info["alternate_repair"]=dict(changed=int((data!=z).sum()),
                 sse=float((z.float()-data.float()).square().sum(dtype=torch.double)) if alt is not None else 0.)
+        if inspect_raw is not None:
+            info["consumer_receipt"]=inspect_raw(vals[:3])
+        if check_production:
+            deployed=data if alt is None else alt.cpu()
+            assert torch.isfinite(deployed).all()
+            info["production_digest"]=sha256(deployed.contiguous().view(torch.uint8).numpy().tobytes()).hexdigest()
+            if tag=="zero":
+                state["prod_ref"]=deployed.float()
+                info["production_energy"]=float(state["prod_ref"].square().sum(dtype=torch.double))
+            else:
+                residual=deployed.float()-state["prod_ref"]
+                info["production_error"]=float(residual.square().sum(dtype=torch.double))
         return data,info
     def audit():
         ref,ref_info=copy("zero")
