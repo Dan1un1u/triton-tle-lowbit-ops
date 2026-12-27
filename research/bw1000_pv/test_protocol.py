@@ -46,6 +46,9 @@ class Protocol(unittest.TestCase):
             "--panel",root+"/sealed","--arm","joint","--steps","prepare","bf16","native","v1119","candidate"])
         calls,_=n.design(a)
         self.assertEqual([c.count("--panel") for c in calls], [0]*(len(calls)-4)+[1]*4)
+        a.page="serial"
+        cmds,_=n.design(a)
+        self.assertEqual(sum("serial" in c for c in cmds),4)
         a.steps=["prepare","op"]
         with self.assertRaises(ValueError):
             n.design(a)

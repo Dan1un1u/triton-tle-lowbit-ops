@@ -40,6 +40,8 @@ def parser():
     ap.add_argument("--captures", type=Path, help="Reuse an existing private base and front/base pair")
     ap.add_argument("--moe-input", type=Path, help="Reuse the 1119 capture-experts fixture")
     ap.add_argument("--arm", choices=ARMS, required=True)
+    ap.add_argument("--page", choices=("broadcast_tail","serial"), default="broadcast_tail",
+                    help="Two parallel waves or the D147 one-wave implementation")
     ap.add_argument("--steps", nargs="+", choices=STAGES+("prepare",), required=True)
     ap.add_argument("--plan", action="store_true")
     return ap
@@ -54,6 +56,8 @@ def design(a):
         if d == ROOT or ROOT in d.parents:
             raise ValueError("Keep measurements, weights and private captures outside the repository")
     with_gate = a.arm != "n120"
+    if not with_gate and a.page!="broadcast_tail":
+        raise ValueError("N120 keeps the frozen Decode page kernel")
     pre = [step for step in PREP if not (
         (step == "capture" and a.captures) or (step == "experts" and a.moe_input)
         or (step in ("pages","mv") and not with_gate))]
@@ -100,8 +104,8 @@ def design(a):
     paging = [*traced, "--page-op", root/"pages"]
     projection = [*paging, "--page-proof",root/"shadow","--mv-op",root/"dot"]
     if with_gate:
-        model += ["--decode-pages","broadcast_tail"]
-        active += ["--decode-pages","broadcast_tail","--mv-gate","5"]
+        model += ["--decode-pages",a.page]
+        active += ["--decode-pages",a.page,"--mv-gate","5"]
         traced = [*projection,"--mv-proof",root/"mvshadow"]
     cases_args = ["--inputs",cases]
     if a.panel:
@@ -130,7 +134,8 @@ def design(a):
                 *(["--capture-mv"] if with_gate else []))
         elif step=="pages":
             run("pages","--compiled",root/"pbuild","--inputs",captures/"base","pages",
-                "--rounds","27","--burst","7","--arms","baseline","pack2","broadcast","broadcast_tail")
+                "--rounds","27","--burst","7","--arms","baseline","pack2","broadcast","broadcast_tail",
+                *(["serial"] if a.page=="serial" else []))
             run("shadow", *paging, "model", *model, "--rounds","1","--solo","--page-shadow")
         elif step=="mv":
             run("dot","--compiled",root/"mvbuild","--inputs",root/"route/gemv-input","gemv",
