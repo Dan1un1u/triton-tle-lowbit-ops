@@ -190,6 +190,40 @@ def check(directory):
             assert abs(t["l2"]["total"]-expected["pv_only_l2"]) < 1e-6
             assert all(abs(a-b) < 1e-6 for a,b in zip(
                 t["relative"]["total"], expected["head_pv_l2"], strict=True))
+    if "codec" in records:
+        c=records["codec"]
+        assert c["binary"]==json.loads((directory.parent/m["notes"]["proof"]/"both.json").read_bytes())["binary"]
+        assert [r["case"] for r in c["tests"]]==["ties-even","both-sides","random"]
+        for r in c["tests"]:
+            assert r["count"]>0 and r["changed"][:3]==[0,0,0] and r["maximum"][:3]==[0,0,0]
+    if "traffic" in records or "order_study" in records:
+        item=records.get("traffic",records.get("order_study"))
+        assert item["bus"]==bus and item["complete"] and item["prepared_outside_graph"] and item["merge"]==12
+        assert item["real_prefix"] and item["replayed_suffix"] and item["lengths"]==[32769,32831,32833,32895]
+        if "traffic" in records:
+            assert item["diagnostic"] and item["mode"]==23
+            assert set(item["working_set"])=={"1","16","64","256"}
+            groups=[item["placement"],*item["working_set"].values()]
+        else:
+            assert item["modes"]==dict(plain=23,stride=38,quadratic=39,transpose=40)
+            assert set(item["orders"])=={"random","sequential","wrapped"}
+            groups=list(item["orders"].values())
+            assert all(len(g["same_l2"])==4 and max(g["same_l2"])<.01 for g in groups)
+        for g in groups:
+            assert g["exact_partials"] and g["exact_output"]
+            for phase in ("partial","full"):
+                assert g[phase]["graph_replay_verified"]
+                for key,val in g[phase]["samples_us"].items():
+                    assert len(val)>=19 and min(val)>0
+    if "prefill_quant" in records:
+        for ph,rows in (("prefill",8192),("decode",1)):
+            q=records[ph+"_quant"]
+            assert q["complete"] and q["kind"]==ph and q["tests"]
+            for t in [*q["tests"],q["stress"]]:
+                for name in ("base","rcp","bits","bits2","bits8"):
+                    assert t["verified"] and t["changes"][name]==0 and t["compiled"][name]["hash"]
+            for t in q["tests"]:
+                assert t["rows"]==rows and t["count"]>0 and t["timing"]["graph_replay_verified"]
     if "quotients" in records:
         a=records["quotients"]
         assert a["changed"]==a["pytorch_difference"]==0
