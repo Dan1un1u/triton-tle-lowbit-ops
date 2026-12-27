@@ -94,6 +94,15 @@ def extension():
     from pv_worker import Audit as Parent
 
     class Probe(Parent):
+        def install_pressure(self, version):
+            # A tuple of ints in a host set does not survive the vLLM RPC
+            # codec unchanged. Form the tuple keys inside the worker.
+            from pressure import POSITIONS
+
+            selected = set(POSITIONS)
+            assert DEFAULT <= selected and selected <= set(EXPECTED)
+            return self.install_sensitive(True, version, selected)
+
         def install_sensitive(self, grid=False, version=1099, only=None):
             op = self._pv
             if only is not None and version not in (1099, *range(1111, 1125)):

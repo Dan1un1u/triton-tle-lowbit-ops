@@ -34,6 +34,23 @@ class Protocol(unittest.TestCase):
         self.assertEqual(len(POSITIONS), 12)
         self.assertTrue({(n, l) for _, _, n, l in SITES} <= set(POSITIONS))
 
+    def test_regression_positions_constructed_inside_worker(self):
+        import runpy
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        from pressure import POSITIONS
+
+        mod = runpy.run_path(str(EVIDENCE.parent / "sensitive.py"))
+        worker = SimpleNamespace(Audit=object, EXPECTED=POSITIONS, pipeline=None)
+        fake = SimpleNamespace(inference_mode=lambda: lambda fn: fn)
+        with patch.dict(sys.modules, torch=fake, pv_worker=worker):
+            probe = mod["extension"]()()
+            probe.install_sensitive = Mock(return_value=True)
+            self.assertTrue(probe.install_pressure(1119))
+            probe.install_sensitive.assert_called_once_with(True, 1119, set(POSITIONS))
+
     def test_regression_needs_verified_cases(self):
         import receipt
         from pressure import evidence

@@ -134,7 +134,7 @@ def execute(variant):
     report = install(engine, True, True)
     report.update(rpc(engine, "arm_pv", variant, list(KEYS), 256))
     assert report["dispatch"]["pci_bus_id"] == int(tested["pci"][5:7], 16)
-    assert rpc(engine, "install_sensitive", True, variant, set(POSITIONS))
+    assert rpc(engine, "install_pressure", variant)
     assert rpc(engine, "select_pv", True)
     examples, _ = read_inputs(sorted({a for a, b in CASES}), 0)
     records = [(s, i, e) for s, i, e in examples if (s, i) in CASES]
