@@ -47,6 +47,7 @@ class Observer:
             proof["binary"] == self.api.digest and self.api.source == proof["stage"] and proof["verified"]
         )
         assert variant in proof["args"]["variants"]
+        assert not 1186 <= variant <= 1194, "Artificial work may not enter model comparisons"
         valid = {
             (case["dtype"], case["keys"])
             for case in proof["tests"]

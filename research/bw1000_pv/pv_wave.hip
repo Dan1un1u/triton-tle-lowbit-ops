@@ -489,7 +489,12 @@ __device__ __forceinline__ void consume(
     // With |dot|<=128*127*127 this exactly recovers signed integer sums.
     // Bit 29 belongs exclusively to the legacy compact-P experiment.
     constexpr int local_v=(Pickup&(1<<30)) ? ((Pickup>>17)&7) : 0;
-    constexpr int cost_probe=local_v ? 0 : ((Pickup>>17)&7);
+    // Family 129 issues counterfactual work without changing the answer.
+    // Use bits 17..19 only here, never for the old bypass diagnostics.
+    constexpr int work=(PV_FAMILY==129 && !local_v)?((Pickup>>17)&7):0;
+    constexpr int cost_probe=(local_v||work) ? 0 : ((Pickup>>17)&7);
+    constexpr int echo=work&3;
+    static_assert(!work || (!Edge && !fp_inner && T==128 && (Pickup&128)));
     static_assert(!cost_probe || (PV_FAMILY==87 && !Edge && !fp_inner));
     constexpr bool shift=!fp_inner&&(Flags&512)!=0;
     static_assert(!local_v || (!Edge && !fp_inner && !wide && !(Tune&(3<<21)) && T==128));
@@ -549,7 +554,19 @@ __device__ __forceinline__ void consume(
         if constexpr(reorder_v) return (((private_last && col==3)?4:col)*(fp_inner?8:4)+u)*128 + lane*2;
         else return (u*4+col)*128+lane*2;
     };
-    Vec staged[copies];
+    Vec staged[copies], shadow[echo?published:1];
+    auto issue_echo=[&](const Vec* src, int i, int index) {
+        if constexpr(echo) {
+            // A separate address calculation keeps the compiler from
+            // eliminating the repeated address in the cache-hit control.
+            // Hardware still sees the normal non-volatile load policy.
+            asm volatile("" : "+v"(index));
+            shadow[i]=src[index+(echo==2?32*n:0)];
+        }
+    };
+    auto retire_echo=[&](int i) {
+        if constexpr(echo) asm volatile(""::"v"(shadow[i]));
+    };
     if constexpr(split&&prefetch_v&&!(Path&6)) {
         auto src=reinterpret_cast<const Vec*>(v);
         #pragma unroll
@@ -560,6 +577,7 @@ __device__ __forceinline__ void consume(
             if constexpr(reorder_v&&!transpose_store) {
                 const int d=4*i+threadIdx.x/64;
                 staged[i]=src[((d%copies)*4+d/copies)*64+lane];
+                issue_echo(src,i,((d%copies)*4+d/copies)*64+lane);
             }
             else staged[i]=src[threadIdx.x+Threads*i];
         }
@@ -591,6 +609,7 @@ __device__ __forceinline__ void consume(
             } else {
                 #pragma unroll
                 for(int i=0;i<published;++i) {
+                    retire_echo(i);
                     if constexpr(transpose_store) {
                         int col=threadIdx.x/64;
                         int slab=(private_last&&col==3)?4:col;
@@ -876,6 +895,7 @@ __device__ __forceinline__ void consume(
         for(int i=0;i<published;++i) {
             int d=4*i+threadIdx.x/64;
             staged[i]=src[((d%copies)*4+d/copies+2)*64+lane];
+            issue_echo(src,i,((d%copies)*4+d/copies+2)*64+lane);
         }
     }
     if constexpr(k_phase==2) issue_k();
@@ -1112,7 +1132,10 @@ __device__ __forceinline__ void consume(
                 __syncthreads();
                 auto dst=reinterpret_cast<Vec*>(v_slab);
                 #pragma unroll
-                for(int i=0;i<published;++i) dst[threadIdx.x+Threads*i]=staged[i];
+                for(int i=0;i<published;++i) {
+                    retire_echo(i);
+                    dst[threadIdx.x+Threads*i]=staged[i];
+                }
                 __syncthreads();
             }
         }
@@ -1161,6 +1184,19 @@ __device__ __forceinline__ void consume(
             if constexpr(pass_k==2) if(group_col==3 && u==Frags/2) publish_k();
             #pragma unroll
             for(int x=0;x<X;++x) {
+                if constexpr(work&4) {
+                    // One extra integer MMAC per real PV MMAC. No extra
+                    // memory operand or contribution to the useful sum.
+                    // This is an issue-pressure intervention, not FP16.
+                    using I2=uint32_t __attribute__((ext_vector_type(2)));
+                    I2 a0,b0,b1;
+                    Vec prod,zero={0,0,0,0};
+                    __builtin_memcpy(&a0,left[x][u].x,8);
+                    __builtin_memcpy(&b0,lo.x,8);
+                    __builtin_memcpy(&b1,hi.x,8);
+                    asm volatile("v_mmac_i32_16x16x32_i8 %0, %1, %2, %3" : "=&v"(prod):"v"(a0),"v"(b0),"v"(zero));
+                    asm volatile("v_mmac_i32_16x16x32_i8 %0, %1, %2, %3" : "=&v"(prod):"v"(a0),"v"(b1),"v"(zero));
+                }
                 if constexpr(init_p&&!fp&&!raw) {
                     if(u==0) {
                         start_mma(dot[x][0],left[x][u],lo,dot[x][0]);
@@ -1656,7 +1692,7 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
-#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125 || PV_FAMILY == 127
+#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125 || PV_FAMILY == 127 || PV_FAMILY == 129
 // Keep the prefix cut and softmax arithmetic identical across all schedules.
 // V columns and fragments change order only while staged in LDS.
 template<int Pickup>
@@ -1699,12 +1735,12 @@ inline void aligned(Args a,hipStream_t stream) {
     return;
 }
 #endif
-#if PV_FAMILY == 86 || PV_FAMILY == 125
+#if PV_FAMILY == 86 || PV_FAMILY == 125 || PV_FAMILY == 129
 // A spill-aware control. Defer prefetch of the next K until the first
 // V column has been consumed. The second half of V is never read as K.
-template<bool FP, bool Halves, int Phase, bool Hardware=false, bool ShareEdge=false>
+template<bool FP, bool Halves, int Phase, bool Hardware=false, bool ShareEdge=false, int ExtraWork=0>
 inline void panel(Args a,hipStream_t stream) {
-    constexpr int pickup=161|(Halves?(1<<16):0)|(ShareEdge?(1<<24):0)|(ShareEdge&&!FP?(3<<13):0);
+    constexpr int pickup=161|(Halves?(1<<16):0)|(ShareEdge?(1<<24):0)|(ShareEdge&&!FP?(3<<13):0)|(ExtraWork<<17);
     constexpr int path=Handoff|(FP?(1<<28):0)|(Hardware?(1<<16):0);
     constexpr int tune=(Tune & ~(7<<27))|(7<<27)|(Phase<<7);
     constexpr int bytes=(FP && !Halves)?32768:16384;
@@ -1820,7 +1856,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1185)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1194)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -2013,6 +2049,26 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1181: case 1182: case 1183: group_scale<1>(a,stream); break;
         case 1184: group_scale<2>(a,stream); break;
         case 1185: group_scale<3>(a,stream); break;
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+    #endif
+    #if PV_FAMILY == 129
+    using namespace bwpv::transfer;
+    constexpr int fast=161|(3<<13)|(1<<24);
+    switch(variant) {
+        case 1119: route<161>(a,stream); break;
+        case 1153: case 1194: route<fast>(a,stream); break;
+        case 1175: panel<true, true, 5,false,true>(a,stream); break;
+        case 1176: panel<false,true, 5,false,true>(a,stream); break;
+        case 1186: panel<false,true, 5,false,true,1>(a,stream); break;
+        case 1187: panel<false,true, 5,false,true,2>(a,stream); break;
+        case 1188: panel<false,true, 5,false,true,4>(a,stream); break;
+        case 1189: panel<false,true, 5,false,true,6>(a,stream); break;
+        case 1190: route<fast|(1<<17)>(a,stream); break;
+        case 1191: route<fast|(2<<17)>(a,stream); break;
+        case 1192: route<fast|(4<<17)>(a,stream); break;
+        case 1193: route<fast|(6<<17)>(a,stream); break;
         default: return hipErrorInvalidValue;
     }
     return hipGetLastError();

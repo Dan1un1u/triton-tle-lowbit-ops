@@ -571,6 +571,7 @@ def _pack_dwords(
     GUARD: tl.constexpr,
     FULL_FP: tl.constexpr,
     LOCAL_V: tl.constexpr,
+    MIRROR: tl.constexpr,
     CLIP_N: tl.constexpr,
     CLIP_MAG: tl.constexpr,
     MASKED: tl.constexpr,
@@ -678,6 +679,8 @@ def _pack_dwords(
                 tl.store(EdgeWords + out16 + j // 2, h | (hbits << 16))
     if (not FULL_FP) and (not LOCAL_V):
         tl.store(VoWords + (head * N + start) * 32 + dest, word)
+        if MIRROR:
+            tl.store(VoWords + (4 * N + head * N + start) * 32 + dest, word)
     if GUARD:
         first = tl.min(risky, axis=0)
         if first < 65536:
@@ -795,6 +798,9 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     wide = p_levels(variant) == 255
     local_v = variant in (1181, 1182, 1183, 1184, 1185)
     vo = torch.empty((4, n, 132), device=device, dtype=torch.int8) if wide or local_v else torch.empty_like(ko)
+    mirror = variant in (1187,1189,1191,1193,1194)
+    if mirror:
+        vo = torch.empty((4,n,256), device=device, dtype=torch.int8)
     full_fp = fp_control(variant)
     edge_rows = n + lead if lead else n if full_fp else 8320 + tail
     edge = torch.empty((4, edge_rows, 128), dtype=torch.float16, device=device)
@@ -822,6 +828,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             v_guard(variant),
             full_fp,
             local_v,
+            mirror,
             *shift_limits(variant, n),
             token_rescue(variant),
             lead,
