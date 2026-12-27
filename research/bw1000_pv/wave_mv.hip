@@ -164,16 +164,18 @@ __global__ __launch_bounds__(Waves*64) void wave_mv(Work a) {
 // numbers. Both projections now read one [expert,N/PN,K/PK,PN,PK] storage.
 // Compare ordinary 64-lane columns with interleaved adjacent columns.
 // In the latter, the lane bit for the column is not a reduction dimension.
-template<int PN,int PK,bool Dual>
+template<int PN,int PK,int Columns>
 __global__ __launch_bounds__(128) void panel_wave_mv(Work a) {
-    constexpr int vectors=PK/16, lanes=Dual?32:64, outputs=Dual?1:2;
+    constexpr int vectors=PK/16, lanes=64/Columns, outputs=Columns==1?2:1;
+    constexpr int stride=Columns*outputs;
+    static_assert(Columns*vectors<=64 && PN%stride==0);
     static_assert(1536%PN==0 && 2048%PK==0 && (vectors&(vectors-1))==0);
     const int lane=threadIdx.x%64;
     const int task=blockIdx.y;
     const int expert=a.wide?int(((const int64_t*)a.ids)[task]):((const int*)a.ids)[task];
-    const int sub=Dual?((lane/vectors)&1):0;
-    const int l=Dual?(lane/(2*vectors)*vectors+lane%vectors):lane;
-    const int first=int(blockIdx.x)*4+threadIdx.x/64*2+sub;
+    const int sub=(lane/vectors)%Columns;
+    const int l=lane/(Columns*vectors)*vectors+lane%vectors;
+    const int first=(int(blockIdx.x)*2+threadIdx.x/64)*stride+sub;
     const int row=a.row_stride?task:0;
     const auto x=static_cast<const U4*>(a.x)+row*128;
     int sums[outputs]={};
@@ -192,7 +194,7 @@ __global__ __launch_bounds__(128) void panel_wave_mv(Work a) {
     }
     #pragma unroll
     for(int bit=32;bit>0;bit>>=1) {
-        if(!Dual || bit!=vectors) {
+        if(bit<vectors || bit>=vectors*Columns) {
             #pragma unroll
             for(int j=0;j<outputs;++j) sums[j]+=__shfl_xor(sums[j],bit,64);
         }
@@ -215,14 +217,22 @@ hipError_t issue(Work a,int mode,hipStream_t stream) {
         if(mode>=40) {
             switch(mode) {
 #define PANEL(TAG,NROWS,KBYTES) \
-    case TAG: panel_wave_mv<NROWS,KBYTES,false><<<dim3(384,8),128,0,stream>>>(a); break; \
-    case TAG+10: panel_wave_mv<NROWS,KBYTES,true><<<dim3(384,8),128,0,stream>>>(a); break;
+    case TAG: panel_wave_mv<NROWS,KBYTES,1><<<dim3(384,8),128,0,stream>>>(a); break; \
+    case TAG+10: panel_wave_mv<NROWS,KBYTES,2><<<dim3(384,8),128,0,stream>>>(a); break; \
+    case TAG+20: panel_wave_mv<NROWS,KBYTES,4><<<dim3(192,8),128,0,stream>>>(a); break;
                 PANEL(41,1536,64)
                 PANEL(42,128,64)
                 PANEL(43,16,64)
                 PANEL(44,128,128)
                 PANEL(45,128,256)
 #undef PANEL
+#define OCTET(TAG,NROWS,KBYTES) \
+    case TAG: panel_wave_mv<NROWS,KBYTES,8><<<dim3(96,8),128,0,stream>>>(a); break;
+                OCTET(71,1536,64)
+                OCTET(72,128,64)
+                OCTET(73,16,64)
+                OCTET(74,128,128)
+#undef OCTET
                 default: return hipErrorInvalidValue;
             }
             return hipGetLastError();
