@@ -23,7 +23,9 @@ PLANS = {"baseline": (-1,0), "rebuilt": (0,0), "bank": (1,0), "bank_tail": (1,-1
          "preload_tail": (6,12), "together_tail": (7,12),
          "xor_kv": (8,12), "adjacent_kv": (9,12),
          "duplicate_q": (10,12), "stage_first": (11,12), "stage_first_two": (12,12),
-         "adjacent_full": (13,12), "stage_unmasked": (14,12)}
+         "adjacent_full": (13,12), "stage_unmasked": (14,12),
+         "mask_v": (15,12), "mask_kv": (16,12), "mask_tail": (17,12),
+         "triple_max": (18,12), "triple_two": (19,12), "triple_late": (20,12)}
 
 
 def delta(x, ref):

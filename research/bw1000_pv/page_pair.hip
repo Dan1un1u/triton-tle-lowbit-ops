@@ -81,7 +81,7 @@ __device__ __forceinline__ void do_pair(Args a) {
     // The output index is always the original logical split and KV head.
     const int linear=blockIdx.y*a.splits+blockIdx.x;
     constexpr bool contiguous = Mode==9 || Mode==13;
-    constexpr bool replicate = Mode==10 || Mode==13 || Mode==14;
+    constexpr bool replicate = Mode==10 || Mode==13 || Mode>=14;
     const int split=contiguous?linear/4:int(blockIdx.x);
     const int kv=contiguous?linear%4:Mode==8?(int(blockIdx.y)^(split&3)):int(blockIdx.y);
     const int qi=kv*8+(replicate?h%8:h), logical=2*split+w;
@@ -94,8 +94,20 @@ __device__ __forceinline__ void do_pair(Args a) {
     const auto ks=a.ks+p*a.ks_stride+kv, vs=a.vs+p*a.vs_stride+kv;
     constexpr bool compact = Mode==5 || Mode>=7;
     constexpr int fetch = Mode==6||Mode==7 ? 8 :
-                          (Mode==11||Mode==14) ? 1 : Mode==12 ? 2 : 0;
+                          (Mode==11||Mode==14||Mode==15||Mode==16||Mode==17||Mode==18) ? 1 : (Mode==12||Mode==19) ? 2 : 0;
     Scales<compact> kstep(ks,h,g), vstep(vs,h,g);
+    // Each lane owns exactly one scale. Apply validity at that source,
+    // before a 16-way broadcast. Page 0 is a mapped address, but no
+    // byte from it may contribute for a missing page.
+    constexpr bool mask_v = Mode>=15;
+    constexpr bool source_k = Mode==16;
+    constexpr bool tail_branch = Mode>=17;
+    constexpr bool triple = Mode>=18;
+    if constexpr(mask_v) {
+        const bool live=h/4*16+4*g+h%4 < valid;
+        if(!live) vstep.one=0.f;
+        if constexpr(source_k) if(!live) kstep.one=-1.f;
+    }
     uint32_t vb[fetch ? 4*fetch:1];
     if constexpr(fetch) {
         #pragma unroll
@@ -122,9 +134,38 @@ __device__ __forceinline__ void do_pair(Args a) {
         #pragma unroll
         for(int i=0;i<4;++i) {
             int u=t*16+4*g+i;
-            float x=u<valid?float(dot.x[i])*(qs*kstep.pick(t*4+i,g)):-INFINITY;
-            score[t][i]=x;
-            high=fmaxf(high,x);
+            if constexpr(source_k) {
+                float step=kstep.pick(t*4+i,g);
+                float unmasked=float(dot.x[i])*(qs*step);
+                score[t][i]=(step<0.f)?-INFINITY:unmasked;
+                high=fmaxf(high,score[t][i]);
+            } else if constexpr(tail_branch) {
+                score[t][i]=float(dot.x[i])*(qs*kstep.pick(t*4+i,g));
+            } else {
+                float x=u<valid?float(dot.x[i])*(qs*kstep.pick(t*4+i,g)):-INFINITY;
+                score[t][i]=x;
+                high=fmaxf(high,x);
+            }
+        }
+    }
+    if constexpr(tail_branch) {
+        // One wave owns a page. Only a partial or unmapped page needs
+        // per-column mask tests, the query count stays dynamic in graph.
+        if(valid!=64) {
+            #pragma unroll
+            for (int i=0;i<16;++i)
+                if((i/4)*16+4*g+i%4>=valid) score[i/4][i%4]=-INFINITY;
+        }
+        #pragma unroll
+        for (int t=0;t<4;++t) {
+            if constexpr(triple) {
+                float tmp;
+                asm("v_max3_f32 %0, %1, %2, %3":"=v"(tmp):"v"(score[t][0]),"v"(score[t][1]),"v"(score[t][2]));
+                asm("v_max3_f32 %0, %1, %2, %3":"=v"(high):"v"(high),"v"(tmp),"v"(score[t][3]));
+            } else {
+                #pragma unroll
+                for(int i=0;i<4;++i) high=fmaxf(high,score[t][i]);
+            }
         }
     }
     high=fmaxf(high,__shfl_xor(high,16,64));
@@ -139,7 +180,7 @@ __device__ __forceinline__ void do_pair(Args a) {
             int u=t*16+4*g+i;
             float x=__builtin_amdgcn_exp2f(score[t][i]-safe);
             mass+=x;
-            y[t].x[i]=__float2half_rn(x*(u<valid?vstep.pick(t*4+i,g):0.f));
+            y[t].x[i]=__float2half_rn(x*((mask_v||u<valid)?vstep.pick(t*4+i,g):0.f));
         }
     }
     mass+=__shfl_xor(mass,16,64);
@@ -228,6 +269,7 @@ extern "C" int run_pair(
 #define BOUNDED(N) case N: page_pair128<N><<<grid,128,0,stream>>>(a); break;
         BOUNDED(4) BOUNDED(5) BOUNDED(6) BOUNDED(7)
         BOUNDED(8) BOUNDED(9) BOUNDED(10) BOUNDED(11) BOUNDED(12) BOUNDED(13) BOUNDED(14)
+        BOUNDED(15) BOUNDED(16) BOUNDED(17) BOUNDED(18) BOUNDED(19) BOUNDED(20)
 #undef BOUNDED
         default: return hipErrorInvalidValue;
     }
