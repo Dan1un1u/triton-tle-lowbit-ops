@@ -803,6 +803,37 @@ __device__ __forceinline__ void consume(
                   (Threads==256 || Threads==512) && (Path&(1<<30)) && !Edge));
     static_assert(take0<=Frags && take1<=Frags);
     Duo prefetched_v[Pickup?Frags:1];
+    // Each output row spans lanes {i,i+16,i+32,i+48}.  All 64 lanes are
+    // active on the interior. Compare pairwise vs three independent reads,
+    // and issuing them before vs after the V visibility barrier. Never fold
+    // the unsigned local peak used by the overflow replay check into this.
+    constexpr int peak_plan=(Pickup>>13)&7;
+    static_assert(!peak_plan || (directed==1 && !Edge && !fp_inner));
+    auto gather_peak=[&](float local) {
+        unsigned value=__float_as_uint(local);
+        auto from=[&](int mask,unsigned u) {
+            return unsigned(__builtin_amdgcn_ds_bpermute((lane^mask)*4,int(u)));
+        };
+        const unsigned floor=__float_as_uint(1e-28f);
+        unsigned pair, result;
+        if constexpr(peak_plan&1) {
+            auto a=from(16,value), b=from(32,value), c=from(48,value);
+            asm("v_max3_u32 %0,%1,%2,%3":"=v"(pair):"v"(value),"v"(a),"v"(b));
+            asm("v_max3_u32 %0,%1,%2,%3":"=v"(result):"v"(pair),"v"(c),"v"(floor));
+        } else {
+            auto a=from(16,value);
+            asm("v_max_u32 %0,%1,%2":"=v"(pair):"v"(value),"v"(a));
+            auto b=from(32,pair);
+            asm("v_max3_u32 %0,%1,%2,%3":"=v"(result):"v"(pair),"v"(b),"v"(floor));
+        }
+        return __uint_as_float(result);
+    };
+    float reduced[X];
+    if constexpr(peak_plan>=3) {
+        #pragma unroll
+        for(int x=0;x<X;++x) reduced[x]=gather_peak(peak[x]);
+        __builtin_amdgcn_sched_barrier(0);
+    }
     if constexpr(take0) {
         __syncthreads();
         #pragma unroll
@@ -827,6 +858,8 @@ __device__ __forceinline__ void consume(
         } else mass[x]+=subtotal[x];
         float a;
         if constexpr(fixed) a=0.015625f;
+        else if constexpr(peak_plan>=3) a=reduced[x];
+        else if constexpr(peak_plan) a=gather_peak(peak[x]);
         else if constexpr(Tune&2048) {
             float l=peak[x];
             float v=__int_as_float(__builtin_amdgcn_ds_bpermute((lane^16)*4,__float_as_int(l)));
@@ -1398,6 +1431,15 @@ inline void route(Args a,hipStream_t stream) {
     return;
 }
 #endif
+#if PV_FAMILY == 85
+template<int Plan>
+inline void reduction(Args a,hipStream_t stream) {
+    constexpr int pickup=161|(Plan<<13);
+    if(a.n==8192) launch<false,false,2048,true,5,pickup>(a,stream);
+    else launch<false,false,0,true,5,pickup>(a,stream);
+    return;
+}
+#endif
 #if PV_FAMILY == 84
 // T=128 fixed. The FP16 arm consumes eight fragments per column vs four
 // for INT8. Double the V slab (not K), load up to half a column at a time,
@@ -1472,11 +1514,23 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1129)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1133)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
     bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale,cycles};
+    #if PV_FAMILY == 85
+    using namespace bwpv::transfer;
+    switch(variant) {
+        case 1119: reduction<0>(a,stream); break;
+        case 1130: reduction<1>(a,stream); break;
+        case 1131: reduction<2>(a,stream); break;
+        case 1132: reduction<3>(a,stream); break;
+        case 1133: reduction<4>(a,stream); break;
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+    #endif
     #if PV_FAMILY == 84
     using namespace bwpv::transfer;
     switch(variant) {

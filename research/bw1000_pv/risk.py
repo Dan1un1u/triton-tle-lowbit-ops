@@ -9,6 +9,10 @@ import sys
 # All follow-up paths inherit the exact lead/shifted-window policy of 1119.
 # This table is intentionally explicit: unregistered variants must fail closed.
 NEXT = {
+    1130: "parallel-peak",
+    1131: "tree-peak",
+    1132: "parallel-peak-before-v",
+    1133: "tree-peak-before-v",
     1126: "fp16-pv-32k-lds",
     1127: "int8-pv-32k-lds",
     1128: "fp16-pv-32k-lds-exp2",
