@@ -124,6 +124,7 @@ def launch():
         choices=(
             "micro",
             "moe",
+            "producer",
             "resident",
             "front-error",
             "clocks",
@@ -375,6 +376,7 @@ def launch():
         "survey": ["survey", "custom", "/work/survey.py"],
         "micro": ["micro", "custom", "/work/micro.py"],
         "moe": ["moe", "custom", "/work/moe_replay.py"],
+        "producer": ["producer", "custom", "/work/qkv_replay.py"],
         "resident": ["resident", "custom", "/work/resident.py"],
         "front-error": ["front-error", "custom", "/work/front_error.py"],
         "expgrid": ["expgrid", "custom", "/work/exp_grid.py"],
