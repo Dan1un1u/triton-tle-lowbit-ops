@@ -55,6 +55,7 @@ def compare(raw, output, flags, marks, variant=VAR):
         aligned_v(variant),
         FRONT[variant] if n == 8192 else 0,
         range_factor(variant, n),
+        **({"variant": variant} if variant >= 1143 else {}),
     )
     assert expected == marks, (n, expected, marks)
     assert output.shape == ref.shape == (8192, 32, 128) and output.dtype == ref.dtype == torch.bfloat16

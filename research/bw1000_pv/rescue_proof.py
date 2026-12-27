@@ -79,6 +79,7 @@ def test(api, var, layer, n):
         FRONT[var] if n == 8192 else 0,
         range_factor(var, n),
         [] if isolated(var, n) else None,
+        **({"variant": var} if var >= 1143 else {}),
     )
     item["before_l2"] = distance(output, ref)
     q, qs = encode(f.q)

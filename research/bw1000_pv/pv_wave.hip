@@ -311,6 +311,17 @@ __device__ __forceinline__ uint32_t low_four(const float *x, float inv) {
     return __builtin_amdgcn_perm(b,a,0x05040100);
 }
 
+// For dyadic s the ulp at B*s equals s. p+B*s rounds once and the
+// low byte is the code, so the pack has no reciprocal or scale multiply.
+__device__ __forceinline__ uint32_t pack_power2(const float *p,float base) {
+    const F2 bias={base,base};
+    F2 a=F2{p[0],p[1]}+bias;
+    F2 b=F2{p[2],p[3]}+bias;
+    uint32_t u=__builtin_amdgcn_perm(__float_as_uint(a.y),__float_as_uint(a.x),0x01000400);
+    uint32_t v=__builtin_amdgcn_perm(__float_as_uint(b.y),__float_as_uint(b.x),0x01000400);
+    return __builtin_amdgcn_perm(v,u,0x05040100);
+}
+
 template<int Shift=0>
 __device__ __forceinline__ uint32_t pack_fused(const float *p,float scale) {
     constexpr float zero=12582912.f-Shift;
@@ -896,7 +907,17 @@ __device__ __forceinline__ void consume(
             asm("v_max3_f32 %0, %1, %2, %3":"=v"(a):"v"(local),"v"(far),"v"(1.e-28f));
         } else a=fmaxf(maximum(peak[x]),1e-28f);
         const float levels=fp?1024.f:(wide?255.f:127.f);
-        step[x]=a*(1.0f/levels);
+        constexpr int grid=(Pickup>>20)&7;
+        static_assert(!grid || (!fp && !wide && !fixed && defer==2));
+        float spacing=a*(1.0f/levels);
+        if constexpr(grid) {
+            // Positive normal FP32. Round UP so the local peak still
+            // fits signed INT8. Grid 1/2 share the same power-of-two step.
+            constexpr int mantissa=grid<3?0:grid-2;
+            constexpr unsigned low=(1u<<(23-mantissa))-1;
+            spacing=__uint_as_float((__float_as_uint(spacing)+low)&~low);
+        }
+        step[x]=spacing;
         if constexpr(defer) {
             // A signed, per-128-position orientation is applied to staged V.
             // Undo it on the P step. The corresponding accumulator offset is
@@ -904,14 +925,17 @@ __device__ __forceinline__ void consume(
             if constexpr(defer==2) step[x]=offset&128 ? -step[x] : step[x];
             correction[x]=__builtin_fmaf(step[x],12582912.f,correction[x]);
         }
-        const float inv=(Path&64)?8192.f:__builtin_amdgcn_rcpf(a)*levels;
+        const float inv=grid?__builtin_amdgcn_rcpf(spacing):(Path&64)?8192.f:__builtin_amdgcn_rcpf(a)*levels;
         #pragma unroll
         for(int u=0;u<Frags;++u) {
             if constexpr(fp) {
                 const float* p=weights[x][u];
                 left[x][u]=fragment<PA>({half2bits(p[0]*inv,p[1]*inv),half2bits(p[2]*inv,p[3]*inv)});
             } else {
-                if constexpr(cost_probe==1 || cost_probe==2) {
+                if constexpr(grid==2) {
+                    float unit=spacing*12582912.f;
+                    left[x][u]=fragment<QA>({pack_power2(weights[x][2*u],unit),pack_power2(weights[x][2*u+1],unit)});
+                } else if constexpr(cost_probe==1 || cost_probe==2) {
                     auto surrogate=[](const float* m) {
                         unsigned a=__float_as_uint(m[0]), b=__float_as_uint(m[1]);
                         unsigned c=__float_as_uint(m[2]), d=__float_as_uint(m[3]);
@@ -1475,6 +1499,15 @@ inline void route(Args a,hipStream_t stream) {
     return;
 }
 #endif
+#if PV_FAMILY == 89
+template<int Grid,int Peak>
+inline void rounded(Args a,hipStream_t stream) {
+    constexpr int pickup=161|(Peak<<13)|(Grid<<20);
+    if(a.n==8192) launch<false,false,2048,true,5,pickup>(a,stream);
+    else launch<false,false,0,true,5,pickup>(a,stream);
+    return;
+}
+#endif
 #if PV_FAMILY == 88
 template<bool Float, bool TwoPanels, bool Hardware>
 inline void aligned(Args a,hipStream_t stream) {
@@ -1584,7 +1617,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1142)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1148)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -1654,6 +1687,21 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1140: aligned<true,true,true>(a,stream); break;
         case 1141: aligned<false,true,false>(a,stream); break;
         case 1142: aligned<false,true,true>(a,stream); break;
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+    #endif
+    #if PV_FAMILY == 89
+    using namespace bwpv::transfer;
+    switch(variant) {
+        case 1119: rounded<0,0>(a,stream); break;
+        case 1132: rounded<0,3>(a,stream); break;
+        case 1143: rounded<1,0>(a,stream); break;
+        case 1144: rounded<2,0>(a,stream); break;
+        case 1145: rounded<3,0>(a,stream); break;
+        case 1146: rounded<4,0>(a,stream); break;
+        case 1147: rounded<2,3>(a,stream); break;
+        case 1148: rounded<5,0>(a,stream); break;
         default: return hipErrorInvalidValue;
     }
     return hipGetLastError();

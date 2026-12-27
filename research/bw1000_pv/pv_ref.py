@@ -53,6 +53,28 @@ def fast_weight(logits, mode):
     return (mapped * 2147483520.0).to(torch.int32).view(torch.float32)
 
 
+def p_grid(peak, levels, variant):
+    spacing = peak * (1.0 / levels)
+    bits = {1143: 0, 1144: 0, 1145: 1, 1146: 2, 1147: 0, 1148: 3}.get(variant)
+    if bits is None:
+        return spacing, float(levels) / peak
+    # Independent arithmetic construction. 0.5 <= fraction < 1.
+    fraction, exponent = torch.frexp(spacing)
+    units = torch.ceil(fraction * (2 << bits))
+    spacing = torch.ldexp(units, exponent - (bits + 1))
+    return spacing, torch.reciprocal(spacing)
+
+
+def per_head(test, reference):
+    """Heads share V in groups of eight but each has its own P."""
+    target = reference.float()
+    delta = test.float() - target
+    axes = (0, 2)
+    ratios = torch.sqrt(delta.square().sum(axes) / target.square().sum(axes).clamp(min=1e-30))
+    assert ratios.shape == (32,) and torch.isfinite(ratios).all()
+    return ratios.tolist()
+
+
 def reference(
     raw,
     width,
@@ -70,6 +92,7 @@ def reference(
     lead=0,
     headroom=1.0,
     groups_out=None,
+    variant=None,
 ):
     q0, k0, v0 = raw
     q, qs = encode(q0)
@@ -146,7 +169,8 @@ def reference(
             right = stop - tail
             inner = weights[:, :, left:right].contiguous().view(4, 1024, -1, width)
             peak = inner.amax(-1, keepdim=True).clamp_min_(1e-28)
-            codes = (inner * (float(levels) / peak)).round_().view(4, 1024, -1)
+            step_p, gain = p_grid(peak, levels, variant)
+            codes = (inner * gain).round_().view(4, 1024, -1)
             if groups_out is not None:
                 for h, cut in cuts:
                     if cut < right:
@@ -154,7 +178,7 @@ def reference(
             mid = (
                 edge_sum(weights[:, :, left:right].contiguous(), offset[:, left:right], width)
                 if fp
-                else mm_parts(codes, quant[:, left:right], peak * (1.0 / levels), width)
+                else mm_parts(codes, quant[:, left:right], step_p, width)
             )
             # In the matched FP arm all groups already use floating PV. The
             # suffix cut affected the exponent above; never requantize the
@@ -172,7 +196,7 @@ def reference(
                     mid[span] = mm_parts(
                         codes[span, :, : cut - left],
                         quant[span, left:cut],
-                        peak[span, :, : ((cut - left) // width)] * (1.0 / levels),
+                        step_p[span, :, : ((cut - left) // width)],
                         width,
                     )
                     mid[span] += edge_sum(
@@ -258,6 +282,7 @@ def check(f, c):
         FRONT[c.variant] if f.keys == 8192 else 0,
         range_factor(c.variant, f.keys),
         groups_out,
+        variant=c.variant,
     )
     if groups_out is not None:
         band_words = c.prepared[-1][1032:1040].view(torch.int64).tolist()
@@ -286,6 +311,8 @@ def check(f, c):
         scale_l2=distance(control, physical),
         exponent_l2=distance(mixed, control),
         pv_only_l2=distance(new, mixed),
+        head_pv_l2=per_head(new, mixed),
+        head_same_l2=per_head(result, ref),
         frozen_l2=distance(result, old),
         missing_l2=distance(missing, gap),
         actual_l2=distance(result, physical),

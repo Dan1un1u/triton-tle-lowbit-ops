@@ -9,6 +9,12 @@ import sys
 # All follow-up paths inherit the exact lead/shifted-window policy of 1119.
 # This table is intentionally explicit: unregistered variants must fail closed.
 NEXT = {
+    1143: "dyadic-rcp",
+    1144: "dyadic-direct",
+    1145: "one-mantissa-bit",
+    1146: "two-mantissa-bits",
+    1147: "dyadic-direct-early-peak",
+    1148: "three-mantissa-bits",
     1139: "fp16-two-panel",
     1140: "fp16-two-panel-exp2",
     1141: "int8-two-panel",
