@@ -88,7 +88,8 @@ def study(data):
         templates.extend(scores[np.array(schedule(label))%3==t] for t in range(3))
     assert reports["recheck"]["board"]==reports["fresh"]["board"]
     look=summarize(templates,labels,SEED+2)
-    assert look["group_sizes"]==[32]*3+[256]*3 and len(ids)==1984
+    # The recheck run includes both original 96-prompt sets, 64 per template.
+    assert look["group_sizes"]==[64]*3+[256]*3 and len(ids)==1984
     return dict(unique_inputs=len(ids),scores_only=True,sources=reports,**qa,lookup=look)
 
 

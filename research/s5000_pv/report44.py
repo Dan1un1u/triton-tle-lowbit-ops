@@ -368,6 +368,24 @@ def supplement():
     return table(["指标","题数","冻结","R44","R51","R44 减冻结","R51 减冻结","R51 减 R44"],rows)
 
 
+def miss_types(name):
+    obj=load("miss80-"+name)
+    arm={"budget":"R51","matched":"匹配 FP16","r44":"R44","frozen":"冻结"}
+    classes,paired=[],[]
+    for k,title in (("row","英文 Row"),("chinese","中文"),("xml","XML")):
+        group=obj["templates"][k]
+        for entry in ("frozen",obj["labels"][1],"r44"):
+            a=group["arms"][entry]
+            classes.append([title,arm[entry],*a["counts"],f'{a["total_ordered"]}/{8*a["n"]}'])
+        for key,z in group["deltas"].items():
+            left,right=[arm[j] for j in key.split(" vs ")]
+            row=z["from_reference_to_candidate"][0]
+            paired.append([title,left+" 减 "+right,ci(z["delta_pp"],0),ci(z["delta_pp"],1),
+                           f'{z["wins"]}/{z["losses"]}'," / ".join(map(str,row[1:]))])
+    return [table(["模板","配置","全对","错一项","错多项","纯乱序","数量错","按位命中"],classes,2),
+            table(["模板","比较","全对差，百分点","字段差，百分点","转对 / 转错","转错的四类题数"],paired,2)]
+
+
 def report():
     if not __debug__:
         raise RuntimeError("requires Python assertions")
@@ -520,6 +538,18 @@ def report():
             "宏平均对三种任务等权。此汇总在已见第 13 节结果后追加，仅作描述，不作为预先设定的等效性检验。"
             "不同于第 19 节，本表不纳入主批，检索新题使用 7 号卡的整组三臂结果。"
             "[逐题汇总程序](held79.py) · [统计与输入来源](evidence/held79.json)",supplement()]
+    parts+=["## 25. 为什么按字段接近，全对题数仍可能下降",
+            "每个模板 256 道新题。先从首个结束符前抽取六位数。若数量不为 8，归入数量错。"
+            "数量正确且八个值都找全但顺序有误，归为纯乱序。其余答错的题按位置分成错一项和错多项。"
+            "每题只落一类。按位命中使用原有的八个目标位置，包括输出数量不对的题。",
+            "转对、转错均从比较右侧到左侧。转错的四类题数依次为错一项、错多项、纯乱序、数量错。"
+            "按题配对重抽样 20,000 次。先观察整组差异再拆模板，区间没有校正多重比较，只用于定位。",
+            "### 4 号卡，主候选与同调度浮点",
+            "[新题统计](evidence/miss80-fresh57.json) · [192 题原题统计](evidence/miss80-ret57.json) · "
+            "[分类逻辑](retrieval80.py)",*miss_types("fresh57"),
+            "### 7 号卡，主候选与逐通道调整幅度的版本",
+            "沿用同样 768 题。每个分数只与本表内同卡结果比较。"
+            "[新题统计](evidence/miss80-rep76.json)",*miss_types("rep76")]
     return "\n\n".join(parts)+"\n"
 
 

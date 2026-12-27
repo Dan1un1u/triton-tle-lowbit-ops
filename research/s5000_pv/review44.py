@@ -31,6 +31,7 @@ from domains72 import study as domain_scores
 from witness_summary73 import inspect as check_witness
 from stability75 import breakdown as task_stability
 from held79 import analyze as held_scores
+from retrieval80 import study as template_analysis
 from layerstat66 import analyze as layer_timing,inspect as check_layers
 
 
@@ -389,6 +390,9 @@ def verify(available=False,resample=False):
             assert (z["index"],z["layer"])==(212,16)
     if ready("stability75"):
         same(as_json(task_stability(DATA)),load("stability75"),"task stability")
+    for key in ("fresh57","ret57","rep76"):
+        if ready("miss80-"+key):
+            same(as_json(template_analysis(DATA,key)),load("miss80-"+key),"retrieval errors "+key)
     if ready("held79"):
         same(as_json(held_scores(DATA)),load("held79"),"supplementary scores")
     if ready("domains72"):
