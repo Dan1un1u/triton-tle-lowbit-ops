@@ -900,3 +900,14 @@ pack4_kn 与原版的码、尺度、Down 及最终输出逐位相同。若各层
 | 1248 | 14.79 [13.70,15.32] | 11.94 |
 
 相对 1229，1246 Prefill 14/14 胜，Decode 差异跨零。与 1247 未拉开，保留 1246。[独立固定轨迹](next_evidence/s198fixed/solo.json)中位数为 2.128069 / 1.020120 / 3.152991 s。额外一轮[活动跟踪](next_evidence/s198fixed/activity.json)中 Prefill 2132.92 ms，Attention 主核合计 1232.31 ms，Gate/Up 与 SwiGLU 242.26 ms，Down 176.41 ms，投影之后 QKV 生产者 86.03 ms。后者每 4 头一次 CTA，下一步分离 Q 和 K/V 的调度粒度。
+
+## S201　将 TopK 与 Gate 放进同一张 Decode 图节点
+
+[模式 53](next_evidence/s201control/solo.json)和[模式 87](next_evidence/s201fixed/solo.json)使用同一份主核、权重和图配置。在影子图中，48 层各 127 步，共 6096 组专家编号和权重与各自的参照逐位一致。正式图关闭了双算。
+
+| Decode 模式 | 图节点 | 127 步的路由选择加 Gate | 图内设备并集 | 相邻图间隔之和 | 无跟踪 Prefill / Decode / 请求 |
+|---|---:|---:|---:|---:|---:|
+| 53 单独选择 | 627 | 160.04 ms | 844.91 ms | 240.66 ms | 2131.26 / 1037.40 / 3172.86 ms |
+| 87 每组重新选择 | 579 | 138.03 ms | 822.89 ms | 247.07 ms | 2133.62 / 1029.15 / 3164.78 ms |
+
+[分离](next_evidence/s201control/spans.json)与[合并](next_evidence/s201fixed/spans.json)的跟踪各自单独跑。图内减少 22.02 ms，其中目标节点从 30.19 + 129.85 ms 减至 138.03 ms。16 次无跟踪固定轨迹的 Decode 中位数省 8.25 ms，请求省 8.08 ms，短于图内差。两组独立加载且存在时间漂移。下一步倒转加载次序，再以同卡自然生成和 1119 对照检查。

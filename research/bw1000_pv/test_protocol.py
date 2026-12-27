@@ -18,6 +18,22 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_rank_repeat_keeps_the_real_graph_proofs(self):
+        import rank_repeat
+        r = Path("tests-rank").resolve()
+        prefix = ["runner","--out"]
+        joint = [*prefix,str(r/"candidate"),"stage","--mv-gate","87",
+                 "--mv-proof",str(r/"mvshadow"),"--page-proof",str(r/"mvshadow"),"--producer","both"]
+        ref = [*prefix,str(r/"v1119"),"stage","--variant","1119"]
+        a,b,c = rank_repeat.requests([joint,ref],r,["split","candidate","v1119"])
+        self.assertEqual(a[5],"53")
+        self.assertEqual(a.count(str(r/"control-shadow")),2)
+        self.assertEqual(b.count(str(r/"mvshadow")),2)
+        self.assertEqual(b[5],"87")
+        self.assertEqual(c,ref)
+        with self.assertRaises(ValueError):
+            rank_repeat.requests([a,ref],r,["split","candidate","v1119"])
+
     def test_qkv_traffic_sign_bounds(self):
         from qkv_traffic import bounds
         self.assertEqual(bounds(range(31)), [9,21])
