@@ -284,7 +284,14 @@ __device__ __forceinline__ F2 pair_exponent(F2 z,F2 mul) {
         return F2{__uint_as_float(__float_as_uint(v.x)<<9),__uint_as_float(__float_as_uint(v.y)<<9)};
     uint64_t p;
     __builtin_memcpy(&p,&v,sizeof(p));
+#if PV_FAMILY == 138
+    // The generic expression is emitted as alignbit + a 32-bit shift.
+    // Retain the low lane's constant cross-word bits for an exact A/B.
+    if constexpr(direct) asm("v_lshlrev_b64 %0, 8, %1":"=v"(p):"v"(p));
+    else asm("v_lshlrev_b64 %0, 9, %1":"=v"(p):"v"(p));
+#else
     p <<= direct ? 8:9;
+#endif
     __builtin_memcpy(&v,&p,sizeof(v));
     return v;
 }
@@ -517,7 +524,7 @@ __device__ __forceinline__ void consume(
     // Family 129 issues counterfactual work without changing the answer.
     // Use bits 17..19 only here, never for the old bypass diagnostics.
     constexpr int work=((PV_FAMILY==129 || PV_FAMILY==130) && !local_v)?((Pickup>>17)&7):0;
-    constexpr int exponent_probe=PV_FAMILY==135?((Pickup>>17)&7):0;
+    constexpr int exponent_probe=(PV_FAMILY==135 || PV_FAMILY==138)?((Pickup>>17)&7):0;
     constexpr int cost_probe=(local_v||work||exponent_probe) ? 0 : ((Pickup>>17)&7);
     constexpr int echo=work&3;
     static_assert(!work || (!Edge && !fp_inner && T==128 && (Pickup&128)));
@@ -1741,7 +1748,7 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
-#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125 || PV_FAMILY == 127 || PV_FAMILY == 129 || PV_FAMILY == 130 || PV_FAMILY == 131 || PV_FAMILY == 134 || PV_FAMILY == 135
+#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125 || PV_FAMILY == 127 || PV_FAMILY == 129 || PV_FAMILY == 130 || PV_FAMILY == 131 || PV_FAMILY == 134 || PV_FAMILY == 135 || PV_FAMILY == 138
 // Keep the prefix cut and softmax arithmetic identical across all schedules.
 // V columns and fragments change order only while staged in LDS.
 template<int Pickup>
@@ -2126,7 +2133,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
     }
     return hipGetLastError();
     #endif
-    #if PV_FAMILY == 135
+    #if PV_FAMILY == 135 || PV_FAMILY == 138
     using namespace bwpv::transfer;
     constexpr int base=161|(3<<13)|(1<<24);
     switch(variant) {
