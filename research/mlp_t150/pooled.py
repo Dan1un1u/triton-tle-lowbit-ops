@@ -1,0 +1,231 @@
+"""Immutable source audit plus paired long-context outcome and speed summaries.
+
+The primary 384 panel is always separate. New QA, mixed holdout and lookup
+cohorts remain visible; pooled QA and lookup counts are descriptive. They are
+not an extra independent test. Bootstraps condition on shard, domain and panel.
+"""
+
+import argparse
+from collections import Counter, defaultdict
+from pathlib import Path
+from hashlib import sha256
+import json
+import math
+import numpy as np
+from analysis import assemble, load, bounds
+from robustness import check_compiled, DECODE
+from seq_audit import arm_checks, symbols, SETS
+
+HERE = Path(__file__).resolve().parent
+LOCK = "eb3b0b088855a72f3f18bf880d9d18b4d862c415"
+CAND = "seq48late"
+TIME = ("wall_s", "prefill_s", "decode_s")
+PEERS = ("bf16", "native", "block", "native_sep")
+
+
+def assemble_all(folder, specs, git):
+    records = []
+    inputs = set()
+    provenance = {}
+    data = defaultdict(list)
+    audits = {}
+    for kind, n in SETS.items():
+        suffix = f"{kind}{n}"
+        names = ["final" + suffix, "isolated" + suffix]
+        if kind in ("retr", "hold"):
+            names.insert(0, suffix)
+        names.extend(prefix + suffix for _, prefix, _ in specs[1:])
+        studies = []
+        for name in names:
+            path = folder / (name + ".json")
+            provenance[name] = sha256(path.read_bytes()).hexdigest()
+            current = load(path)
+            studies.append(current)
+            for method, _, _ in specs:
+                if method in current[0]["rows"]:
+                    assert name.startswith(
+                        next(prefix for label, prefix, _ in specs if label == method)
+                    )
+                    data[method].extend(current)
+                    audits.setdefault(method, {})[kind] = arm_checks(current, method)
+        dims, cols = assemble(studies, kind != "rep")
+        assert len(dims) == n
+        labels = set(PEERS) | {method for method, _, _ in specs}
+        assert labels <= set(cols)
+        for i, (board, shard, domain) in enumerate(dims):
+            rows = {key: cols[key][i] for key in sorted(labels)}
+            key = rows[CAND]["input_hash"]
+            assert key not in inputs and all(
+                t["input_hash"] == key and t["domain"] == domain for t in rows.values()
+            )
+            inputs.add(key)
+            records.append((kind, domain, board, shard, rows))
+    assert len(inputs) == sum(SETS.values()) == 1440
+    assert Counter(r[1] for r in records) == {
+        "squad": 512,
+        "hotpot": 512,
+        "lookup": 416,
+    }
+    for method, _, lock in specs:
+        assert len(data[method]) == 20
+        audit = check_compiled(data[method], method, git, lock, method, symbols(method))
+        assert set(audit["binary_hashes"]) == symbols(method) | DECODE
+        assert audit["rank_manifests"] == 40
+        audits[method]["compiled"] = audit
+        audits[method]["head"] = lock
+        assert (
+            sum(
+                x["timed_replays_each_rank"]
+                for k, x in audits[method].items()
+                if k in SETS
+            )
+            == 1440 * 127
+        )
+    return provenance, records, audits
+
+
+def sample_indices(group, rng, rounds):
+    blocks = defaultdict(list)
+    for j, r in enumerate(group):
+        blocks[tuple(r[:4])].append(j)
+    return np.concatenate(
+        [
+            rng.choice(items, (rounds, len(items))).astype(np.int32)
+            for items in blocks.values()
+        ],
+        axis=1,
+    )
+
+
+def exact_mcnemar(won, lost):
+    k = won + lost
+    return min(
+        1.0, math.ldexp(sum(math.comb(k, i) for i in range(min(won, lost) + 1)), 1 - k)
+    )
+
+
+def stats(group, candidates, draws, seed):
+    rng = np.random.default_rng(seed)
+    variants = list(PEERS) + candidates
+    order = dict(sorted(Counter((r[0], r[1]) for r in group).items()))
+    secondary = {"fields" if k[1] == "lookup" else "token_f1" for k in order}
+    quality = ["correct"] + (sorted(secondary) if len(secondary) == 1 else [])
+    columns = quality + list(TIME)
+
+    def get(name, key):
+        return np.array([float(r[-1][name][key]) for r in group])
+
+    metrics = {n: {k: get(n, k) for k in columns} for n in variants}
+    n = len(group)
+    out = dict(
+        n=n, strata={f"{a}/{b}": v for (a, b), v in order.items()}, arms={}, paired={}
+    )
+    for name, m in metrics.items():
+        assert all(np.isfinite(t).all() for t in m.values())
+        out["arms"][name] = dict(
+            hits=int(m["correct"].sum()),
+            means={k: float(x.mean()) for k, x in m.items()},
+            p95={k: float(np.quantile(m[k], 0.95)) for k in TIME},
+            fallback_tiles=int(get(name, "reruns").sum()),
+        )
+    comparisons = [
+        (a, b) for i, a in enumerate(candidates) for b in list(PEERS) + candidates[:i]
+    ] + [("native_sep", "native")]
+    # Sample paired differences directly. Never subtract two unrelated bootstrap intervals.
+    sums = {n: np.zeros((draws, len(columns))) for n in variants}
+    for st in range(0, draws, 256):
+        ix = sample_indices(group, rng, min(draws - st, 256))
+        for name, m in metrics.items():
+            for j, k in enumerate(columns):
+                sums[name][st : st + len(ix), j] = m[k][ix].mean(1)
+    for a, b in comparisons:
+        ma, mb = metrics[a], metrics[b]
+        delta = ma["correct"] - mb["correct"]
+        won = int((delta > 0).sum())
+        lost = int((delta < 0).sum())
+        row = dict(
+            won=won,
+            lost=lost,
+            paired_exact_p=exact_mcnemar(won, lost),
+            same_outputs=sum(
+                r[-1][a]["output_hash"] == r[-1][b]["output_hash"] for r in group
+            ),
+        )
+        for j, k in enumerate(columns):
+            da, db = sums[a][:, j], sums[b][:, j]
+            if k in TIME:
+                row[k] = dict(
+                    ratio=float(mb[k].mean() / ma[k].mean()),
+                    ci=bounds(db / da),
+                    saved_ms=float((mb[k] - ma[k]).mean() * 1000),
+                    saved_ci_ms=bounds((db - da) * 1000),
+                )
+            else:
+                row[k] = dict(delta=float((ma[k] - mb[k]).mean()), ci=bounds(da - db))
+        out["paired"][a + "_vs_" + b] = row
+    return out
+
+
+def summarize(records, candidates, draws, seed):
+    panels = {k: [r for r in records if r[0] == k] for k in SETS}
+    panels.update(
+        hotpot=[r for r in records if r[1] == "hotpot"],
+        squad=[r for r in records if r[1] == "squad"],
+        qa_total=[r for r in records if r[1] != "lookup"],
+        lookup=[r for r in records if r[1] == "lookup"],
+        prereg_hotpot=[r for r in records if r[:2] == ("qa", "hotpot")],
+        prereg_squad=[r for r in records if r[:2] == ("qa", "squad")],
+    )
+    out = {}
+    for j, (key, group) in enumerate(panels.items()):
+        v = stats(group, candidates, draws, seed + j)
+        out[key] = v
+        a = candidates[-1]
+        q = v["paired"][a + "_vs_native"]["correct"]
+        print(
+            key,
+            v["n"],
+            {k: r["hits"] for k, r in v["arms"].items()},
+            "dEM pp",
+            round(100 * q["delta"], 3),
+            [round(100 * t, 3) for t in q["ci"]],
+            "speed",
+            round(v["paired"][a + "_vs_bf16"]["wall_s"]["ratio"], 4),
+            flush=True,
+        )
+    return out
+
+
+def main():
+    if not __debug__:
+        raise RuntimeError("assertions required")
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--dir", type=Path, default=HERE / "evidence")
+    p.add_argument("--output", type=Path, required=True)
+    p.add_argument(
+        "--add", nargs=3, action="append", metavar=("METHOD", "PREFIX", "GIT_SHA")
+    )
+    p.add_argument("--git", action="store_true")
+    p.add_argument("--seed", type=int, default=261228)
+    p.add_argument("--draws", type=int, default=20000)
+    a = p.parse_args()
+    specs = [(CAND, "final", LOCK)] + (a.add or [])
+    names = [name for name, _, _ in specs]
+    assert len(set(names)) == len(specs)
+    files, rows, audits = assemble_all(a.dir, specs, a.git)
+    out = dict(
+        inputs=len(rows),
+        methods=names,
+        source_verified=a.git,
+        audits=audits,
+        files=files,
+        definition="Seed + cohort index. Paired, stratified by cohort x domain x board x shard. Exact p-values are descriptive, not evidence of equivalence.",
+        draws=a.draws,
+        seed=a.seed,
+        results=summarize(rows, names, a.draws, a.seed),
+    )
+    a.output.write_text(json.dumps(out, indent=1, allow_nan=False) + "\n")
+
+
+if __name__ == "__main__":
+    main()
