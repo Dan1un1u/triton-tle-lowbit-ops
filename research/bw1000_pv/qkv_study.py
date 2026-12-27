@@ -8,12 +8,21 @@ MODES = ("round","q16_vec2","q16_vec2_rcp","q32_vec2_rcp")
 
 
 def validate(data,control,candidate):
+    assert data["complete"]
+    return paired_records(data,control,candidate)
+
+
+def paired_records(data,control,candidate):
+    """Audit every pair, including raw checkpoints that lack a final summary."""
+    # RPC returns integer keys while JSON encodes keys as strings. Compare
+    # like for like on the captured audit and both producer dictionaries.
+    data,control,candidate = json.loads(json.dumps([data,control,candidate]))
     from schedule_audit import TIMES, TRAJECTORY, ci
     from system_study import sequence, hit_proof, KEYS
     methods=data["layouts"]
     assert methods[0]=="round" and methods[1] in MODES[1:] and len(methods)==2
     assert data["graph_mode"]=="FULL_DECODE_ONLY" and data["shape"]==[32768,8192,128]
-    assert data["complete"] and len(data["samples"])==2*data["rounds"]
+    assert len(data["samples"])==2*data["rounds"]
     assert data["rounds"]>=16 and data["rounds"]%4==0
     assert control["producer"]["1"]==candidate["producer"]["1"]
     assert control["producer"]["8192"]["sha256"]!=candidate["producer"]["8192"]["sha256"]
@@ -89,5 +98,5 @@ def run(engine,report,args):
             print("qkv",r,name,round(y["prefill_s"],6),round(y["wall_s"],6),flush=True)
         publish(Path("qkv-cross.json"),data)
     data["complete"]=True
-    data["summary"]=validate(json.loads(json.dumps(data)),control,candidate)
+    data["summary"]=validate(data,control,candidate)
     publish(Path("qkv-cross.json"),data)

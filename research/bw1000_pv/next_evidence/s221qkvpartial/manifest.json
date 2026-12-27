@@ -1,0 +1,14 @@
+{
+  "source": "cbeec833213a03808e126d70fbcee58e8dfeaf0d",
+  "board": "0000:85:00.0",
+  "files": {
+    "qkv_unfinished.json": "64d86b018917d61c79c2b8e18a6e1a9fd980e31b251a0419d74d8d40b4a1e34b",
+    "offline_pairs.json": "eb09162f9f60d0970f9fea9d0164c115934358559083cfa11af8f037a1ed755c",
+    "qkv_control.json": "ceabb31199a47a061bdf93c7372ba67531978174e7bef302101bb927af770ace",
+    "joint.json": "ba845f0c0a9e2e3b1998e93e283ec3691681a9c34e81cb273d06748f38e838c1",
+    "both.json": "867b7f6d064b859ac3c0d635b6b47e743233199fda749ccf376de029a8ef97de"
+  },
+  "notes": {
+    "only": "all recorded pairs, aggregation process failed"
+  }
+}

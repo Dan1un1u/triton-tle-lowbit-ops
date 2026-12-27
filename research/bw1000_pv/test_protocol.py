@@ -18,6 +18,27 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_complete_qkv_rpc_preserves_keys_and_requires_every_pair(self):
+        import json
+        import qkv_study
+        folder = EVIDENCE.parent / "next_evidence/s221qkvpartial"
+        def read(name):
+            return json.loads((folder/(name+".json")).read_bytes())
+        x,base,new=map(read,("qkv_unfinished","qkv_control","joint"))
+        base["producer"]={int(k):v for k,v in base["producer"].items()}
+        first=x["samples"][0]["audit"]["producer"]
+        first["binary"]={int(k):v for k,v in first["binary"].items()}
+        with self.assertRaises(AssertionError):
+            qkv_study.validate(x,base,new)
+        self.assertEqual(qkv_study.paired_records(x,base,new),read("offline_pairs"))
+        trial=dict(x,complete=True)
+        self.assertEqual(qkv_study.validate(trial,base,new),read("offline_pairs"))
+        with self.assertRaises(AssertionError):
+            qkv_study.validate(dict(trial,samples=x["samples"][:-1]),base,new)
+        base["producer"][1]["sha256"]="mismatched"
+        with self.assertRaises(AssertionError):
+            qkv_study.validate(trial,base,new)
+
     def test_same_build_disjoint_outputs(self):
         import tempfile
         import next_run

@@ -244,6 +244,12 @@ def check(directory):
         item = records["qkv_cross"]
         assert item["binary"]==records["both"]["binary"] and bus==item["board"]
         assert item["summary"]==validate(item,records["qkv_control"],records["joint"])
+    if "qkv_unfinished" in records:
+        from qkv_study import paired_records
+        x=records["qkv_unfinished"]
+        assert not x["complete"] and "summary" not in x and "qkv_cross" not in records
+        assert x["binary"]==records["both"]["binary"] and x["board"]==bus
+        assert paired_records(x,records["qkv_control"],records["joint"])==records["offline_pairs"]
     if "qkv_batch" in records:
         from qkv_traffic import review
         review(records["qkv_batch"])
