@@ -23,13 +23,14 @@ def eval_one(c,lut,table,a):
     assert torch.equal(z,shifted)
     assert torch.equal(production(z)[0],c.q)
     row=m.describe(c)
+    row["packed"]=a.packed
     row["lut_match"]=True
     row["act"]=m.paired(act,a.repeats)
     checks=row["checks"]={}
     print("RESULT",c.layer,"silu",[(k,v['ms'])for k,v in row["act"].items()])
     for i in range(8):
         name=str(i)
-        fn=tests[name]=partial(sl.quant,z,lut,i)
+        fn=tests[name]=partial(sl.packed_quant if a.packed else sl.quant,z,lut,i)
         q,s=fn()
         d=down_store.launch(c,q,s,c.routes,c.counts)
         o=m.reduce(c,d)
@@ -68,6 +69,7 @@ def eval_one(c,lut,table,a):
 def main():
     p=m.arguments()
     p.add_argument("--verify",action="store_true")
+    p.add_argument("--packed",action="store_true")
     a=p.parse_args()
     lut=sl.make_table('cuda')
     table=sl.sigmoid_table("cuda")

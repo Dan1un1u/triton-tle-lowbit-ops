@@ -120,9 +120,24 @@ def overlay(tree, args, job):
                'item = samples[index//2] if stage=="samples" else None')
     if args.profile:
         instrument(m, bench, runtime)
+    panel=getattr(args,"panel",False)
+    if panel:
+        for name in ("panel","reference"):
+            dest=m/("mlp_"+name+".py")
+            shutil.copyfile(HERE/(name+".py"),dest)
+            paths.append("qwen3_int8/"+dest.name)
+            srcs["research/mlp_t150/"+name+".py"]=digest(HERE/(name+".py"))
+        change(bench,"            replay(graph)",'            replay(graph)\n            import mlp_panel as _pa\n            _pa.record()')
+        where="        hidden, row_scales = swiglu_int8(gate_up)"
+        change(moe,where,where+'\n        import mlp_panel as _pa\n        _pa.hidden(gate_up,hidden,row_scales)')
+        where="            _audit.decode_capture(codes,scales,ids,topk_weights,x)"
+        change(runtime,where,where+'\n            import mlp_panel as _pa\n            _pa.remember(layer,codes,scales,ids,topk_weights)')
+        change(runtime, '            return ixf.moe_output_reduce_sum(', '            result=ixf.moe_output_reduce_sum(')
+        change(runtime, '            )\n\n    src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index',
+               '            )\n            if rows==1:\n                _pa.ready(down,result)\n            return result\n\n    src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index')
     hashes = {k: digest(tree/k) for k in paths}
     meta = dict(sources=hashes, worktree=srcs, variant=variant, decode=args.decode, topk=args.topk, split_router=args.split_router,
-                profile=args.profile, capture=args.capture, paired=args.paired, input_digest=digest(m / "stage_inputs.json"),
+                profile=args.profile, panel=panel, capture=args.capture, paired=args.paired, paired_reference=getattr(args,"paired_reference",None), input_digest=digest(m / "stage_inputs.json"),
                 driver=digest(bench))
     meta["source_id"] = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
     save(m/"mlp_config.json", meta)
@@ -196,12 +211,24 @@ def check(job, runinfo, samples,save_file=True):
             assert n==(48 if split else 0),(sym,n,split)
         assert tc==(48 if runinfo["topk"] in ("decode","both") and not split else 0),tc
         assert counts.get("_top_matched",0)==(192 if runinfo["topk"] in ("prefill","both") else 0),counts
+        if runinfo.get("paired_reference"):
+            assert runinfo["paired"] and runinfo["paired_reference"]=="dual_flow"
+            refs={}
+            for obj in d["jit"]:
+                refs[obj["name"]]=refs.get(obj["name"],0)+obj["reference_warmup"]
+            for sym in ("_twin_gate","_finish_packed","_fanout","_down_store"):
+                assert refs.get(sym,0)==192, (sym,refs)
+            assert refs.get("_bins",0)==0 and refs.get("_expert_ends")==384,refs
         print("DECODE",rank,runinfo["decode"],original,capture,"TOPK",tc)
         compiled[str(rank)] = d
         print("DISPATCH", rank, counts)
     for i,s in enumerate(report["warmup"] + report["samples"]):
         dev=runinfo["variant"] not in ("frozen","probe") and (not runinfo["paired"] or (i+i//2)%2==0)
-        assert [w["mlp"] for w in s["workers"]] == [dict(calls=192, variant=runinfo["variant"],
+        name=runinfo["variant"]
+        if runinfo.get("paired_reference") and not dev:
+            name=runinfo["paired_reference"]
+            dev=True
+        assert [w["mlp"] for w in s["workers"]] == [dict(calls=192, variant=name,
                                                          source=runinfo["source_id"],custom=192 if dev else 0)] * 2
     assert len(report["samples"]) == samples
     if save_file:
@@ -233,16 +260,22 @@ def main():
     parser.add_argument("--shard", type=int, default=0, choices=range(6))
     parser.add_argument("--samples", type=int, default=3, choices=range(1,65))
     parser.add_argument("--assets", type=Path)
+    parser.add_argument("--panel", action="store_true")
     parser.add_argument("--capture", action="store_true")
     parser.add_argument("--profile", action="store_true")
     parser.add_argument("--paired", action="store_true")
+    parser.add_argument("--paired-reference",choices=["dual_flow"])
     args = parser.parse_args()
-    if (args.topk!="frozen" or args.decode!="frozen") and (args.paired or args.variant=="probe"):
+    if args.paired_reference and (not args.paired or args.variant not in ("dual_plan","dual_count","dual_atomic")):
+        parser.error("pair dual_flow only against another planned prefill backend")
+    if (args.topk!="frozen" or args.decode!="frozen") and ((args.paired and not args.paired_reference) or args.variant=="probe"):
         parser.error("Decode variants require separate engines, use --variant frozen to isolate Decode")
     if args.paired and (args.variant in ("frozen","probe") or args.capture or args.profile or args.samples==32):
         parser.error("paired mode requires an isolated Prefill candidate and no diagnostic options, use 24 or 64 instead of 32")
     if args.split_router and args.topk not in ("decode","both"):
         parser.error("the split router includes the ordered top-eight kernel")
+    if args.panel and (args.paired or args.profile or args.capture or args.samples!=1 or not args.variant.startswith("dual") or not args.split_router or args.topk!="both" or args.decode!="down"):
+        parser.error("audit the full split-router candidate separately on one sample")
     args.only = "model"
     if not __debug__:
         raise RuntimeError("assertions required")
@@ -269,14 +302,15 @@ def main():
                 for r in json.loads((HERE.parent / "pv_quant/stage_pairs.json").read_bytes()) if r["board"] == args.shard}
     assert all(approved[r["input_hash"]] == r["domain"] for r in rows)
     if args.paired:
-        results={"frozen":[], args.variant:[]}
+        base_name=args.paired_reference or "frozen"
+        results={base_name:[], args.variant:[]}
         for i in range(0,len(rows),2):
             pair=rows[i:i+2]
             if i//2%2:
                 pair=pair[::-1]
             a,b=pair
             assert a["input_hash"]==b["input_hash"]
-            results["frozen"].append(a)
+            results[base_name].append(a)
             results[args.variant].append(b)
         save(work/"rows.json",results)
         print("MATCH",sum(a["output_hash"]==b["output_hash"] for a,b in zip(*results.values())),args.samples)
@@ -289,7 +323,7 @@ def main():
     if args.split_router:
         label+="_split"
     save(work / "rows.json", {label: rows})
-    print("DIAGNOSTIC ONLY" if args.capture or args.profile else "MEDIANS", args.variant,
+    print("DIAGNOSTIC ONLY" if args.capture or args.profile or args.panel else "MEDIANS", args.variant,
           [statistics.median(x[k] for x in rows) for k in hf.audit.TIMES])
 
 

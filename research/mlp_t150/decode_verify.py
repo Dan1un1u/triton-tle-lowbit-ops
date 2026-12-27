@@ -63,7 +63,7 @@ def main():
             torch.cuda.cudart().cudaProfilerStop()
             return
         v=stages[scenario]={}
-        v["checks"]=[dict(layer=d.layer,ids=d.ids.flatten().tolist(),values=verify(d,"both")) for d in cases]
+        v["checks"]=[dict(layer=d.layer,ids=d.ids.flatten().tolist(),values=verify(d,"down")) for d in cases]
         print("CHECK",scenario,"max",max(n["relative_l2"] for c in v["checks"]for n in c["values"].values()))
         if scenario=="real":
             ops={"frozen":lambda: [execute(d,"frozen")for d in cases],

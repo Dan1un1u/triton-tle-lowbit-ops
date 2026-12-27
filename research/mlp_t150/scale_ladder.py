@@ -124,3 +124,41 @@ def torch_ref(z,mode):
     den=s[:,None].masked_fill(s[:,None]<=0,1.)
     ratio=z*den.reciprocal() if mode==7 else z/den
     return ratio.round().clamp(-127,127).to(torch.int8),s
+
+
+from mlp_kernels import _two_bf16
+
+
+@triton.jit
+def _encode_pair(a,b,s,p,lut,mode:tl.constexpr):
+    x=_encode(a,p,s,lut,mode).to(tl.uint8).to(tl.uint16)
+    y=_encode(b,p,s,lut,mode).to(tl.uint8).to(tl.uint16)
+    return (x|(y<<8)).to(tl.uint16)
+
+
+@triton.jit
+def _packed_scales(Z,Y,Scale,LUT,MODE:tl.constexpr,BM:tl.constexpr):
+    r=tl.program_id(0)*BM+tl.arange(0,BM)
+    n=tl.arange(0,64)
+    i=r[:,None]*192+n[None,:]
+    p=Z.to(tl.pointer_type(tl.uint32))+i
+    a,b=_two_bf16(p)
+    c,d=_two_bf16(p+64)
+    e,f=_two_bf16(p+128)
+    t=tl.maximum(tl.abs(a),tl.abs(b))
+    u=tl.maximum(tl.abs(c),tl.abs(d))
+    v=tl.maximum(tl.abs(e),tl.abs(f))
+    peak=tl.max(tl.maximum(t,tl.maximum(u,v)),1)
+    s=_discrete(peak,MODE)
+    out=Y.to(tl.pointer_type(tl.uint16))+i
+    tl.store(out,_encode_pair(a,b,s[:,None],peak[:,None],LUT,MODE),cache_modifier=".cg")
+    tl.store(out+64,_encode_pair(c,d,s[:,None],peak[:,None],LUT,MODE),cache_modifier=".cg")
+    tl.store(out+128,_encode_pair(e,f,s[:,None],peak[:,None],LUT,MODE),cache_modifier=".cg")
+    tl.store(Scale+r[:,None]+n[None,:],s[:,None],n[None,:]==0)
+
+
+def packed_quant(z,lut,mode,bm=2):
+    y=torch.empty_like(z,dtype=torch.int8)
+    s=torch.empty(len(z),device=z.device,dtype=torch.float32)
+    _packed_scales[(len(z)//bm,)](z,y,s,lut,mode,bm,num_warps=bm,enable_fp_fusion=False)
+    return y,s

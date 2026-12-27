@@ -43,7 +43,7 @@ def verify(root):
                                load(job/"kernels.json")["0"].items()}
         if custom:
             info=load(job/"mlp.json")
-            assert not any(info[k]for k in ("capture","profile","paired"))
+            assert not any(info[k]for k in ("capture","profile","paired")) and not info.get("panel")
             assert info["variant"]==meta["variant"]
             check(job,info,n,save_file=False)
             values.update(mlp=info,dispatch=load(job/"dispatch.json"))

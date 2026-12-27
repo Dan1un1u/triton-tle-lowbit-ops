@@ -18,6 +18,7 @@ calls = 0
 custom = 0
 objects = {}
 launches = Counter()
+reference_launches=Counter()
 captures = Counter()
 loads = []
 decode_values = []
@@ -48,6 +49,8 @@ def tapped(self, *args, **kw):
                 captures[str(key)] += 1
             if N == 0:
                 launches[str(key)] += 1
+            elif N==1 and CONFIG.get("paired_reference"):
+                reference_launches[str(key)]+=1
             if key not in objects:
                 objects[key] = dict(name=name, module=module, **fingerprint(obj))
     return obj
@@ -64,6 +67,9 @@ def install():
     if CONFIG["split_router"]:
         import router_split
         router_split.install()
+    if CONFIG.get("panel"):
+        import mlp_panel
+        mlp_panel.install()
     if CONFIG["capture"]:
         from vllm.model_executor.models.qwen3_moe import Qwen3MoeSparseMoeBlock
         original_init = Qwen3MoeSparseMoeBlock.__init__
@@ -81,13 +87,26 @@ def enabled():
     if N < 0 or CONFIG["variant"] in ("frozen","probe"):
         return False
     # C/A, A/C, C/A ... . Both arms are warmed before the first sample.
-    return not CONFIG["paired"] or (N + N // 2) % 2 == 0
+    return bool(CONFIG.get("paired_reference")) or not CONFIG["paired"] or (N + N // 2) % 2 == 0
+
+
+def active_variant():
+    other=CONFIG.get("paired_reference")
+    if other and (N+N//2)%2:
+        return other
+    return CONFIG["variant"]
 
 
 def products(*args):
     global custom
     from mlp_candidate import products as compute
-    out = compute(*args, CONFIG["variant"])
+    if CONFIG.get("panel") and N==2:
+        import mlp_panel
+        outputs=compute(*args,active_variant(),debug=True)
+        mlp_panel.pre(args,outputs,panel_weights,calls-1)
+        out=outputs[-1]
+    else:
+        out = compute(*args, active_variant())
     custom += 1
     return out
 
@@ -100,8 +119,11 @@ def begin(rank):
     custom = 0
     RANK = rank
     N += 1
+    if CONFIG.get("panel"):
+        import mlp_panel
+        mlp_panel.begin(rank,N)
     calls = 0
-    if N == 1:
+    if N == (2 if CONFIG.get("paired_reference") else 1):
         JITFunction.run = original
 
 
@@ -117,6 +139,9 @@ def entered(layer, codes, scales, ids, weights, x):
         return
     chunk, index = divmod(calls, 48)
     calls += 1
+    if CONFIG.get("panel") and N==2:
+        global panel_weights
+        panel_weights=weights
     if CONFIG["capture"] and N == 2:
         # First real natural request only, explicitly excluded from speed comparisons.
         # Route IDs are already computed. No extra ixf index launches in the worker.
@@ -132,7 +157,10 @@ def entered(layer, codes, scales, ids, weights, x):
 
 def finish():
     assert calls == 192, (RANK, calls)
-    if N == 0:
+    if CONFIG.get("panel"):
+        import mlp_panel
+        mlp_panel.finish()
+    if N == 0 or (N==1 and CONFIG.get("paired_reference")):
         files = {}
         expected = CONFIG["sources"]
         for module in list(sys.modules.values()):
@@ -145,7 +173,7 @@ def finish():
                 files[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
         assert all(files.get(k) == v for k, v in expected.items()), (files, expected)
         data = dict(rank=RANK, loaded=files, paths=[str(WORK/k) for k in files],
-                    jit=[dict(**rec, first_warmup=launches[str(key)], graph_capture=captures[str(key)]) for key, rec in objects.items()])
+                    jit=[dict(**rec, first_warmup=launches[str(key)], reference_warmup=reference_launches[str(key)], graph_capture=captures[str(key)]) for key, rec in objects.items()])
         (OUT / f"mlp-r{RANK}.json").write_text(json.dumps(data, indent=2))
     if CONFIG["capture"] and N == 2:
         assert len(decode_values)==len(decode_gates)==48, (len(decode_values),len(decode_gates))
@@ -164,4 +192,4 @@ def finish():
         (OUT / f"load-r{RANK}.json").write_text(json.dumps(counts))
         loads.clear()
     assert custom == (192 if enabled() else 0), (N, custom)
-    return dict(calls=calls, variant=CONFIG["variant"], source=CONFIG["source_id"],custom=custom)
+    return dict(calls=calls, variant=active_variant(), source=CONFIG["source_id"],custom=custom)

@@ -30,5 +30,5 @@ if __name__=="__main__":
     p.add_argument("file",type=Path)
     ns=p.parse_args()
     values=json.loads(ns.file.read_text())
-    name,=[k for k in values if k!="frozen"]
-    print(json.dumps(deltas(values["frozen"],values[name]),indent=2))
+    assert len(values)==2
+    print(json.dumps(deltas(*values.values()),indent=2))

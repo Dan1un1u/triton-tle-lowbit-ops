@@ -111,6 +111,12 @@ def prefill(data):
     report["router_through_reduce_ms"]=sum(spans)
     report["router_through_tp_ms"]=sum(with_comm)
     report["moe_chunk_spans_ms"]=[sum(spans[j:j+48]) for j in range(0,len(spans),48)]
+    report["operations"]=[]
+    for idx,(first,last) in enumerate(zip(left,right)):
+        time=timer(pr[first:last],classify)
+        report["operations"].append(dict(chunk=idx//48,layer=idx%48,
+           router_until_reduce_ms=spans[idx],router_until_tp_ms=with_comm[idx],
+           exclusive_by_stream_ms=time["sum_ms"],gap_ms=with_comm[idx]-time["union_ms"]))
     report["moe_components_by_chunk_ms"]=[]
     for j in range(0,len(index),48):
         chunk=[x for x in pr[left[j]:right[j+47]] if x[0] in groups]

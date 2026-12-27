@@ -149,9 +149,10 @@ def annotate(module, category):
 def wrap_group_method(method):
     @wraps(method)
     def measured(*args, **kwargs):
-        transition("tp", True)
+        key="tp_moe" if _active is not None and "moe" in _active.stack else "tp"
+        transition(key, True)
         result = method(*args, **kwargs)
-        transition("tp", False)
+        transition(key, False)
         return result
     return measured
 

@@ -11,9 +11,10 @@
 - [x] 384 题原始三臂和仅 Prefill 开启的双累加、宽列 Down 对照。
 - [x] 提取两个 rank 的真实 Decode 行，单独验证 Down 和 TopK。
 - [x] 首次 384 题联合候选 1.67582×，超过 1.65×、1.67×。
-- [ ] 冲击 1.70×，锁定后评估新增留出集。
+- [x] 在固定的 384 题与板卡组合上达到 1.70436×。按板分开时仍有多个分片不足 1.70×。
+- [ ] 检查最坏的实际 Decode 专家路由并完成独立复测和留出验证。
 
-当前研究候选 `dual_wide` 在 384 对同板自然请求中平均净省 Prefill 49.76 ms、整请求 45.21 ms。每个 rank 仅切换 192 次 Prefill 专家计算。真实部署的后续候选再开启 `--decode down --topk both`，保留封存 `full_block127` 作为独立对照。见 [实验](EXPERIMENTS.md)。所有性能结论按 [结果](RESULTS.md) 标注的计时边界解释。[研究问题](CHALLENGES.md) 记录可迁移结论与限制。
+当前研究候选 `--variant dual_plan --decode down --topk both --split-router` 在 384 对同板自然请求中平均净省 Prefill 110.44 ms、Decode 184.11 ms、整请求 294.76 ms。保留封存 `full_block127` 作为独立对照。见 [实验](EXPERIMENTS.md)。所有性能结论按 [结果](RESULTS.md) 标注的计时边界解释。[研究问题](CHALLENGES.md) 记录可迁移结论与限制。
 
 ## 新成员复跑
 
@@ -56,7 +57,7 @@ python3 -Bu research/mlp_t150/micro_run.py --board "$BOARD" --replay "$REPLAY" -
 ```bash
 bash research/pv_quant/stage_run.sh reproduce --board "$BOARD" --shard "$SHARD" --samples 64 --only model
 python3 -Bu research/mlp_t150/run.py --board "$BOARD" --shard "$SHARD" --samples 64 --variant dual_wide
-python3 -Bu research/mlp_t150/run.py --board "$BOARD" --shard "$SHARD" --samples 64 --variant dual_wide --decode down --topk both
+python3 -Bu research/mlp_t150/run.py --board "$BOARD" --shard "$SHARD" --samples 64 --variant dual_plan --decode down --topk both --split-router
 ```
 
 图是在启动时捕获的。Decode 变体必须独立启动，不能在同一张捕获的图中更换 Python 函数。候选每次预热校验编译产物、实际派发和被覆盖源码，失败时禁止把不完整数据并入结果。带 `--profile` 的独立运行会生成算子轨迹及图事件，带 `--capture` 会保存自然请求的真实数据用于单算子回放。这两类诊断都不能充当速度对照。
