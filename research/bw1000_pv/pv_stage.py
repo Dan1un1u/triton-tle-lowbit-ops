@@ -823,7 +823,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             meta,
             ko,
             kso,
-            vo.view(torch.int32),
+            vo.view(-1).view(torch.int32),
             edge.view(torch.int32),
             meta.view(torch.int32),
             isolated(variant, n),
