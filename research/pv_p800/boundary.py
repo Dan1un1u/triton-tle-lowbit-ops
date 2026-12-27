@@ -16,6 +16,14 @@ from threading import get_ident
 from types import SimpleNamespace
 
 import torch
+import pv_features as _policy
+SHORT_IO = int(getattr(_policy,"PREFIX_IO",0)) & 3
+if SHORT_IO:
+    # Same public bootstrap as p800_portable_progress.main(). Loading XPUWorker
+    # first can recurse through xvLLM's _custom_ops and fa_utils import hooks.
+    # Do not create a model or run graph-capture setup in the timed path.
+    from vllm import LLM, SamplingParams  # noqa
+    from backends.kunlun_p800 import portable_runtime as _counter
 import vllm_xpu._C  # noqa
 
 from backends.kunlun_p800.raw_prefill import try_prefill_query_pack
@@ -30,7 +38,6 @@ from late_mixed_stripes import configure_long_stripes
 from compact_live import _select_repairs_vectorized
 from compact_sparse_repair import build as build_repair
 from pv_features import GROUP_REPAIRS
-import pv_features as _policy
 JOIN_SHORT = getattr(_policy, 'JOIN_SHORT', False)
 TOKEN_LONG = getattr(_policy, 'TOKEN_LONG', False)
 from probe_history import setup, full, SYMBOL, STEM
@@ -204,7 +211,24 @@ def candidate(frame, tensors, ids, slots, layer, *, fused_short=False, token_lay
         known["launch"]=work
 
     page_graph=capture(pages)
-    core_graph=capture(compute)
+    if short and SHORT_IO:
+        # Measure actual dispatch during warmup + capture. A device replay
+        # must never call a Python hook or add new counter events.
+        assert not _counter._audit_prefill
+        _counter._audit_prefill=True
+        try:
+            before=_counter._prefill.copy()
+            core_graph=capture(compute)
+            delta=_counter._prefill-before
+            expected={name:2 for bit,name in ((1,"prefill_scale_layout"),(2,"prefill_local_regroup"))
+                      if SHORT_IO & bit}
+            assert dict(delta)==expected,(dict(delta),expected)
+            known["short_io"]=dict(delta)
+            print("P800_SHORT_IO_GRAPH",ctx,dict(delta),flush=True)
+        finally:
+            _counter._audit_prefill=False
+    else:
+        core_graph=capture(compute)
     fix_graph=None
     assert short or known["shared_k"]
     known["decision"]=guard.cpu()
@@ -278,7 +302,10 @@ def prepare(ctx,layer):
     graphs["custom"]=custom
     custom.replay()
     audit()
-    return graphs,audit,held,calls,verify,dict(repairs=repairs,vendor_bf16_cross_l2=checks)
+    meta=dict(repairs=repairs,vendor_bf16_cross_l2=checks)
+    if "short_io" in custom.known:
+        meta["short_io"]=custom.known["short_io"]
+    return graphs,audit,held,calls,verify,meta
 
 
 def timing(groups,host=False):

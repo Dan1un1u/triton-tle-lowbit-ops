@@ -391,6 +391,9 @@ def check_expansion(original,ref):
         assert all(v==combined[k] for k,v in data["raw"].items())
         io=read("prefix_live_io")
         check_boundary(io,ref)
+        for k,row in io["four-0"]["by_context"].items():
+            issued=row.get("short_io",{})
+            assert issued==({"prefill_local_regroup":2,"prefill_scale_layout":2} if k in SHORT else {})
         original["prefix-live-io"]=io
         assert compare(combined,original)==expanded["report"]
         src=Path(__file__).resolve().parents[3]/"src/lowbit_ops/backends/kunlun_p800"
