@@ -268,8 +268,17 @@ __device__ __forceinline__ void do_pair(Args a) {
 // multiplication precision or changing the rounding order of any partial.
 // 23 and 24 differ only by an instruction scheduling fence between pages.
 template<int Mode>
-__global__ __launch_bounds__(64) void page_pair_serial(Args a) {
-    const int kv=blockIdx.y, split=blockIdx.x, h=threadIdx.x%16, g=threadIdx.x/16;
+__global__ __launch_bounds__(Mode==29 ? 256 : (Mode==28 ? 128 : 64)) void page_pair_serial(Args a) {
+    // D157. Linearize the four KV heads of one physical pair adjacent to
+    // each other. Every wave is still independent, with the identical
+    // 128-key partial. 27 changes only visit order, 28/29 also group the
+    // waves for dispatch. 30 rotates the head at the original page stride.
+    constexpr int slots=Mode==29 ? 4 : (Mode==28 ? 2 : 1);
+    constexpr bool adjacent=Mode>=27 && Mode<=29;
+    const int linear=int(blockIdx.x)*slots+threadIdx.x/64;
+    const int split=adjacent ? linear/4 : int(blockIdx.x);
+    const int kv=adjacent ? linear%4 : Mode==30 ? int(blockIdx.y)^(split&3) : int(blockIdx.y);
+    const int h=threadIdx.x%16, g=threadIdx.x%64/16;
     constexpr int plan=Mode==21 ? 14 : Mode==22 ? 20 : 5;
     auto left=visit<plan>(a,kv,split,0);
     if constexpr(Mode==24) __builtin_amdgcn_sched_barrier(0);
@@ -322,8 +331,11 @@ extern "C" int run_pair(
         BOUNDED(15) BOUNDED(16) BOUNDED(17) BOUNDED(18) BOUNDED(19) BOUNDED(20)
 #undef BOUNDED
 #define SERIAL(N) case N: page_pair_serial<N><<<grid,64,0,stream>>>(a); break;
-        SERIAL(21) SERIAL(22) SERIAL(23) SERIAL(24) SERIAL(25) SERIAL(26)
+        SERIAL(21) SERIAL(22) SERIAL(23) SERIAL(24) SERIAL(25) SERIAL(26) SERIAL(30)
 #undef SERIAL
+        case 27: page_pair_serial<27><<<splits*4,64,0,stream>>>(a); break;
+        case 28: page_pair_serial<28><<<splits*2,128,0,stream>>>(a); break;
+        case 29: page_pair_serial<29><<<splits,256,0,stream>>>(a); break;
         default: return hipErrorInvalidValue;
     }
     return hipGetLastError();

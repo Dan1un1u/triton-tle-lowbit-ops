@@ -29,7 +29,9 @@ PLANS = {"baseline": (-1,0), "rebuilt": (0,0), "bank": (1,0), "bank_tail": (1,-1
          "serial_fetch": (21,12), "serial_mask": (22,12),
          "serial": (23,12), "serial_fence": (24,12),
          "serial_one": (23,11), "contig1": (25,13), "contig2": (26,14),
-         "contig_wide": (25,15)}
+         "contig_wide": (25,15),
+         "serial_adjacent": (27,12), "serial_duo": (28,12),
+         "serial_four": (29,12), "serial_rotate": (30,12)}
 
 
 def delta(x, ref):
