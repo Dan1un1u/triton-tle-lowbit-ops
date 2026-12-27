@@ -20,7 +20,11 @@ def launch(fn,mode,x,w,xs,ws,ids,y):
     routed = n==1536
     assert (n,k) in [(5120,2048),(2048,4096),(1536,2048)]
     assert x.shape[0] in ((1,8) if routed else (1,)) and x.shape[1]==k
-    assert x.dtype == (torch.bfloat16 if mode>=10 else torch.int8)
+    if mode>=40:
+        from gate_panel import MV_MODE
+        assert routed and mode in MV_MODE
+    fused=10<=mode<40
+    assert x.dtype == (torch.bfloat16 if fused else torch.int8)
     assert w.dtype==torch.int8 and w.ndim==(3 if routed else 2)
     if routed:
         assert w.shape[0]==128 and ids is not None and ids.shape==(8,)
@@ -29,7 +33,7 @@ def launch(fn,mode,x,w,xs,ws,ids,y):
     else:
         assert ids is None
     assert ws.dtype==torch.float32 and ws.numel()==w.numel()//k
-    if mode<10:
+    if not fused:
         assert xs.dtype==torch.float32 and xs.numel()==x.size(0) and xs.device==x.device
         assert xs.is_contiguous()
     else:

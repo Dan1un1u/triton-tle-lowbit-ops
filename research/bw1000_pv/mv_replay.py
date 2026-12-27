@@ -82,6 +82,8 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("--rounds",type=int,default=27)
     p.add_argument("--burst",type=int,default=5)
+    p.add_argument("--panels",type=int,nargs="*",default=[],
+                   help="Prepack each selected Gate layout outside graph, verify inverse")
     p.add_argument("--modes",type=int,nargs="+",default=[1,2,4,5])
     p.add_argument("--fused",type=int,nargs="*",default=[11,12,14])
     args=p.parse_args()
@@ -100,14 +102,28 @@ def main():
         assert [it["layer"] for it in items]==feed["layers"]
         cases=[read(it) for it in items]
         refs=[reference(data) for data in cases]
+        panels={}
+        selected=args.panels if tag=="gate" else []
+        if selected:
+            from gate_panel import MV_MODE,LAYOUTS,weight,original
+            assert set(selected) <= MV_MODE.keys()
+            report["gate_layouts"]={}
+            for mode in selected:
+                name=MV_MODE[mode]
+                spec=LAYOUTS[name]
+                report["gate_layouts"][str(mode)]=dict(name=name,panel=spec)
+                if name not in panels:
+                    packed=[weight(src["w"],spec) for src in cases]
+                    assert all(torch.equal(original(t,spec),src["w"]) for src,t in zip(cases,packed,strict=True))
+                    panels[name]=packed
         for full in ([False,True] if tag=="o" else [False]):
             cut=tag+("_full" if full else "")
-            modes=[0,*args.modes]+(args.fused if full else [])
+            modes=[0,*args.modes,*selected]+(args.fused if full else [])
             outputs={m:[torch.empty_like(r) for r in refs] for m in modes}
             def replay(m):
-                for src,y in zip(cases,outputs[m],strict=True):
+                for i,(src,y) in enumerate(zip(cases,outputs[m],strict=True)):
                     ids=src.get("ids")
-                    if m>=10:
+                    if 10<=m<40:
                         x,xs=src["raw"],None
                     elif full:
                         u=encode_o_projection(src["raw"],num_warps=feed["warps"])
@@ -118,7 +134,8 @@ def main():
                         packed_decode_gemv(x,src["w"],xs,src["ws"],expert_ids=ids,output_dtype=y.dtype,
                                            out=y,**src["cfg"])
                     else:
-                        launch(kernel,m,x,src["w"],xs,src["ws"],ids,y)
+                        w = panels[MV_MODE[m]][i] if m>=40 else src["w"]
+                        launch(kernel,m,x,w,xs,src["ws"],ids,y)
                 return tuple(outputs[m])
             check={}
             for m in modes:
@@ -134,6 +151,8 @@ def main():
             report["tests"][cut]=dict(timing=times,check=check)
             results.write_text(json.dumps(report,allow_nan=False)+"\n")
         del cases, refs, outputs
+        if selected:
+            del packed, panels
     report["complete"]=True
     results.write_text(json.dumps(report,allow_nan=False)+"\n")
 

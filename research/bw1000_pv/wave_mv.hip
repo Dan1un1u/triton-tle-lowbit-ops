@@ -160,9 +160,74 @@ __global__ __launch_bounds__(Waves*64) void wave_mv(Work a) {
     return;
 }
 
+// D165. The two segments retain the original Gate/Up physical column
+// numbers. Both projections now read one [expert,N/PN,K/PK,PN,PK] storage.
+// Compare ordinary 64-lane columns with interleaved adjacent columns.
+// In the latter, the lane bit for the column is not a reduction dimension.
+template<int PN,int PK,bool Dual>
+__global__ __launch_bounds__(128) void panel_wave_mv(Work a) {
+    constexpr int vectors=PK/16, lanes=Dual?32:64, outputs=Dual?1:2;
+    static_assert(1536%PN==0 && 2048%PK==0 && (vectors&(vectors-1))==0);
+    const int lane=threadIdx.x%64;
+    const int task=blockIdx.y;
+    const int expert=a.wide?int(((const int64_t*)a.ids)[task]):((const int*)a.ids)[task];
+    const int sub=Dual?((lane/vectors)&1):0;
+    const int l=Dual?(lane/(2*vectors)*vectors+lane%vectors):lane;
+    const int first=int(blockIdx.x)*4+threadIdx.x/64*2+sub;
+    const int row=a.row_stride?task:0;
+    const auto x=static_cast<const U4*>(a.x)+row*128;
+    int sums[outputs]={};
+    #pragma unroll
+    for(int i=0;i<128/lanes;++i) {
+        const int k=i*lanes+l;
+        U4 v=x[k];
+        #pragma unroll
+        for(int j=0;j<outputs;++j) {
+            int c=first+j;
+            int at=(expert*1536+(c/PN)*PN)*128+(k/vectors*PN+c%PN)*vectors+k%vectors;
+            U4 w=a.w[at];
+            #pragma unroll
+            for(int b=0;b<4;++b) sums[j]=dot(w[b],v[b],sums[j]);
+        }
+    }
+    #pragma unroll
+    for(int bit=32;bit>0;bit>>=1) {
+        if(!Dual || bit!=vectors) {
+            #pragma unroll
+            for(int j=0;j<outputs;++j) sums[j]+=__shfl_xor(sums[j],bit,64);
+        }
+    }
+    if(l==0) {
+        #pragma unroll
+        for(int j=0;j<outputs;++j) {
+            int n=first+j;
+            int col=(n/256)*128+((n/128)%2)*768+n%128;
+            float z=float(sums[j])*a.xs[row]*a.ws[expert*1536+n];
+            a.y[task*1536+col]=cast_out(z,a.dtype);
+        }
+    }
+}
+
 template<int N,int K>
 hipError_t issue(Work a,int mode,hipStream_t stream) {
     constexpr int routes=N==1536?8:1;
+    if constexpr(N==1536) {
+        if(mode>=40) {
+            switch(mode) {
+#define PANEL(TAG,NROWS,KBYTES) \
+    case TAG: panel_wave_mv<NROWS,KBYTES,false><<<dim3(384,8),128,0,stream>>>(a); break; \
+    case TAG+10: panel_wave_mv<NROWS,KBYTES,true><<<dim3(384,8),128,0,stream>>>(a); break;
+                PANEL(41,1536,64)
+                PANEL(42,128,64)
+                PANEL(43,16,64)
+                PANEL(44,128,128)
+                PANEL(45,128,256)
+#undef PANEL
+                default: return hipErrorInvalidValue;
+            }
+            return hipGetLastError();
+        }
+    }
 #define LAUNCH(TAG,C,W,F) case TAG: wave_mv<N,K,C,W,F><<<dim3(N/(C*W),routes),64*W,0,stream>>>(a); break;
     if constexpr(N==2048) {
         if(mode>=10) {
