@@ -10,7 +10,7 @@ from hashlib import sha256
 from pathlib import Path
 import numpy as np
 
-from common_engine import ARMS,KEY,read_plans,stamp,sequence
+from common_engine import ARMS,KEY,read_plans,stamp,sequence,pair_sequence,exclude
 from fit_clock import save
 from region_bank import E,read
 
@@ -20,28 +20,38 @@ COLUMNS=("prefill_s","decode_s","wall_s")
 LABELS=dict(off="全浮点 PV",current="现行混合 PV",history="共同历史一致",union="严格候选取快")
 
 
-def validate(d,natural,plans,qa):
-    fixed=read(E/"prefix_live_local.json")["formal"]
+def validate(d,natural,plans,qa,fixed=None,*,parent=None):
+    if fixed is None:
+        fixed=read(E/"prefix_live_local.json")["formal"]
     setup=d["build"]
     assert d["done"] and d["mode"]=="FULL_DECODE_ONLY" and d["arm"]=="portable"
     assert setup["board"]==fixed["board"] and setup["k640"]==KEY
     assert setup["sampler"]==fixed["sampler_sha"] and setup["short"]==fixed["early_sha"]
     assert setup["decode"]==fixed["live_decode"]
     assert setup["files"]["consumer_plans.json"]==sha256((C/"common_plans.json").read_bytes()).hexdigest()
-    assert setup["panel"]==(96 if natural else 0)
+    if parent is None:
+        assert setup["panel"]==(96 if natural else 0)
+    else:
+        assert natural and setup["panel"]==384 and setup["exclude"]==exclude(parent)
+        assert setup["parent"]==stamp(parent) and d["prompt"]==parent["prompt"]
+        for key in ("board","k640","short","decode","sampler"):
+            assert setup[key]==parent["build"][key]
+        for key in ("common_engine.py","consumer_plans.json","length_driver.py"):
+            assert setup["files"][key]==parent["build"]["files"][key]
     assert d["tables"]=={k:stamp(v) for k,v in plans.items()}
     assert d["forced"]==bool(not natural)
-    n=96 if natural else d["rounds"]
+    n=(96 if parent is None else 288) if natural else d["rounds"]
     assert d["rounds"]==1 if natural else n>=8 and n%4==0
     assert len(d["rows"])==n and len(d["warmups"])==4
     expected={r[4]:(r[1],j) for j,r in enumerate(qa["meta"]) if r[3]==32768}
     assert len(expected)==384
-    out={k:[] for k in ARMS}
+    out={k:[] for k in (ARMS if parent is None else ARMS[:2])}
     subjects={}
     matches=0
     baseline=[]
     for i,block in enumerate([d["warmups"],*d["rows"]],-1):
-        assert [v["name"] for v in block]==(list(ARMS) if i<0 else sequence(i))
+        order=list(ARMS) if i<0 else (sequence(i) if parent is None else list(pair_sequence(i)))
+        assert [v["name"] for v in block]==order
         for row in block:
             name=row["name"]
             assert row["index"]==i and row["control"]==dict(calls=96,table=stamp(plans[name]))
@@ -71,7 +81,10 @@ def validate(d,natural,plans,qa):
                         assert ref[0]==int(row["score"]["correct"])
                         matches+=1
     if natural:
-        assert len(subjects)==96 and Counter(r["domain"] for r in out["off"])==dict(hotpot=48,squad=24,lookup=24)
+        assert len(subjects)==n and Counter(r["domain"] for r in out["off"])==dict(hotpot=n//2,squad=n//4,lookup=n//4)
+        if parent is not None:
+            assert set(subjects).isdisjoint(setup["exclude"])
+            assert set(subjects)|set(setup["exclude"])==set(expected)
     else:
         assert len({r["output_hash"] for block in d["rows"] for r in block})==1
     return out,matches,baseline
@@ -89,9 +102,9 @@ def bootstrap(vals,anchor,n=10000):
     return dict(ci_ms=np.quantile(raw,[.025,.975]).tolist(),ci_ratio=np.quantile(rel,[.025,.975]).tolist())
 
 
-def summary(d,natural):
+def summary(d,natural,fixed=None):
     qa=read(E/"prefix_qa.json")
-    v,matches,w8=validate(d,natural,read_plans(C/"common_plans.json"),qa)
+    v,matches,w8=validate(d,natural,read_plans(C/"common_plans.json"),qa,fixed)
     n=len(v["off"])
     obs={k:1000*np.array([[row[c] for c in COLUMNS] for row in ra]) for k,ra in v.items()}
     assert all((m>0.).all() and np.isfinite(m).all() for m in obs.values())

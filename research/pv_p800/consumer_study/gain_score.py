@@ -31,7 +31,7 @@ def load(archive):
 
 
 def series(z,i,name,domain=slice(None)):
-    losses=z[f"cost{i//48}"][i%48,domain,NAMES.index(name)]
+    losses=z[f"cost{i//48}"][i%48,domain,z.get("modes",NAMES).index(name)]
     zero=np.zeros_like(losses[:,:,:1])
     return (codes(i),z["count"][i,domain],z["power"][i,domain],np.concatenate((zero,losses),axis=2))
 

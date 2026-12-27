@@ -7,6 +7,7 @@ the four tables once. Both RPCs, all checks and all scoring are untimed.
 from hashlib import sha256
 from pathlib import Path
 import json
+import os
 import sys
 import time
 
@@ -41,6 +42,25 @@ def read_plans(path):
 def sequence(i):
     assert i>=0
     return [ARMS[(i+k)%4] for k in (0,1,3,2)]
+
+
+def pair_sequence(i):
+    assert i>=0
+    # Complementary ABBA and BAAB quartets. The first arm occupies each
+    # slot equally; both configurations see the same prompt once.
+    return (ARMS[:2] if i%4 in (0,3) else ARMS[1::-1])
+
+
+def exclude(packet):
+    rows=packet["rows"]
+    assert packet["done"] and not packet["forced"] and packet["build"]["panel"]==96 and len(rows)==96
+    keys=[]
+    for i,t in enumerate(rows):
+        assert [s["name"] for s in t]==sequence(i)
+        assert len({s["input"] for s in t})==1
+        keys.append(t[0]["input"])
+    assert len(set(keys))==96 and all(len(k)==64 for k in keys)
+    return sorted(keys)
 
 
 def cpu_tag(name):
@@ -116,7 +136,10 @@ def measure(engine,args,rpc,report,prompt,ask,natural):
     assert not opts["enable_prefix_caching"] and not opts["enforce_eager"]
     assert opts["tensor_parallel_size"]==1 and opts["block_size"]==128
     assert opts["max_model_len"]==32896 and opts["enable_chunked_prefill"]
-    assert setup["panel"]==(96 if natural else 0)
+    panel=setup["panel"]
+    assert (panel in (96,384)) if natural else panel==0
+    excluded=set(setup.get("exclude",[]))
+    assert len(excluded)==(96 if panel==384 else 0)
     doc=dict(build=setup,mode=report["effective_graph_mode"],arm=args.arm,rounds=args.repeats,
              timings=[],rows=[],warmups=[],done=False,forced=not natural,
              tables={a:stamp(v) for a,v in plans.items()},prompt=token_hash(prompt))
@@ -125,7 +148,7 @@ def measure(engine,args,rpc,report,prompt,ask,natural):
         from stage_eval import grade
         assert args.repeats==1
         ref=json.loads((HERE/"qa_refs.json").read_bytes())
-        assert ref["panel"]==96
+        assert ref["panel"]==panel and excluded<=set(ref["keys"])
         engine._p800_natural_sampling=True
         assert rpc(engine,"set_p800_natural_sampling",True)==[0]
         for j in range(-4,0):
@@ -159,18 +182,21 @@ def measure(engine,args,rpc,report,prompt,ask,natural):
     start=time.monotonic()
 
     def block(i,ids,data):
-        group=[run(k,i,ids,data) for k in sequence(i)]
+        group=[run(k,i,ids,data) for k in (pair_sequence(i) if panel==384 else sequence(i))]
         doc["rows"].append(group)
         doc["elapsed"]=time.monotonic()-start
         publish(args.output,doc)
         print("CONSUMER_PAIR",i+1,round(doc["elapsed"],1),*[round(v["wall_s"],5) for v in group],flush=True)
 
     if natural:
-        for tok,idx,parent,item,h,count,kept in cases(Path("/cases"),args.tokenizer,96,set(ref["keys"])):
+        visited=set()
+        for tok,idx,parent,item,h,count,kept in cases(Path("/cases"),args.tokenizer,panel,set(ref["keys"])):
             if len(item[1])==32768:
-                assert parent==h and idx==len(doc["rows"])
-                block(idx,item[1],(tok,item,h))
-        assert len(doc["rows"])==96
+                assert parent==h and idx==len(visited) and h not in visited
+                visited.add(h)
+                if h not in excluded:
+                    block(len(doc["rows"]),item[1],(tok,item,h))
+        assert len(visited)==panel and excluded<=visited and len(doc["rows"])==panel-len(excluded)
     else:
         for i in range(args.repeats):
             block(i,prompt,None)
@@ -183,7 +209,7 @@ def stage(work,label,path,panel):
     sys.path.insert(0,str(HERE.parent/"prefix_study"))
     from stage_lengths import replace
     read_plans(path)
-    assert label.startswith("length_") and label.isidentifier() and panel in (0,96)
+    assert label.startswith("length_") and label.isidentifier() and panel in (0,96,384)
     d=work/label
     f=json.loads((work.parent/"fixed.json").read_bytes())["formal"]
     assert f["n"]==9 and f["prefix_io"]==[0,96,192] and f["k640"]==KEY
@@ -216,6 +242,13 @@ def stage(work,label,path,panel):
         (*patched,d/"common_engine.py",d/"consumer_plans.json",d/"length_driver.py")}
     info=dict(files=files,board=f["board"],k640=f["k640"],short=f["early_sha"],
               decode=f["live_decode"],sampler=f["sampler_sha"],panel=panel)
+    if panel==384:
+        parent=json.loads(Path(os.environ["PV_CONSUMER_COMPLEMENT"]).read_bytes())
+        info["exclude"]=exclude(parent)
+        info["parent"]=stamp(parent)
+        assert all(info[k]==parent["build"][k] for k in ("board","k640","short","decode","sampler"))
+        for file in ("common_engine.py","consumer_plans.json","length_driver.py"):
+            assert files[file]==parent["build"]["files"][file]
     (d/"consumer_build.json").write_text(json.dumps(info))
 
 

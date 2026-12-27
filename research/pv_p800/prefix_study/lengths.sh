@@ -94,7 +94,12 @@ sed -e 's#^here=.*#here=$PV_BENCH#' \
     "$PV_BENCH/run_arm.sh" > "$trial/$label/run.sh"
 if [[ -n ${PV_CONSUMER_PLAN:-} ]]; then
     [[ $arm == portable && $lead_check == no && $curve_check == no && $width_check == no ]]
-    [[ $size == 0 || $size == 96 ]]
+    if [[ $size == 384 ]]; then
+        : "${PV_CONSUMER_COMPLEMENT:?need paired 96-case crossover before complement}"
+        [[ -f "$PV_CONSUMER_COMPLEMENT" && $rounds == 1 ]]
+    else
+        [[ $size == 0 || $size == 96 ]]
+    fi
     python3 -B "$src/../consumer_study/common_engine.py" "$trial" "$label" "$PV_CONSUMER_PLAN" "$size"
     bash "$trial/$label/run.sh" "$trial" "$arm" "$label" "$rounds" prefix
 elif [[ $lead_check == yes ]]; then

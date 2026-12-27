@@ -1,6 +1,6 @@
 # 共享 V 时，P800 的整数 PV 还能省多少时间
 
-[返回主报告](../REPORT.md) · [原始量化与搬运路径](../DATAFLOW.md) · [七组标定下的可选区域](REGIONS.md) · [首批实测与上界](TIME.md)
+[返回主报告](../REPORT.md) · [原始量化与搬运路径](../DATAFLOW.md) · [七组标定下的可选区域](REGIONS.md) · [首批实测与上界](TIME.md) · [P 与 V 的读写量](TRAFFIC.md)
 
 本轮固定 `prefix-live-local` 的图、算子、路由和分块，研究 PV 本身对整模的贡献。**内部判断线为同调度下整请求净省 1%。** 比较有两个起点。一是把整数窗口全部关闭，只在 PV 改回 FP16。二是现有 P127 表，判断继续改选区还能拿到多少增量。两者都保持 INT8 QK、原有物理 KV 和其余 W8A8 路径。此处全浮点 PV 与整模 BF16 是两个不同参照。
 
@@ -22,7 +22,42 @@
 - 硬件现有的一次矩阵调用只使用一个恢复系数。行补偿实验先假设所有行在进入 P127 前已获得免费的正倍率，同样作用于未量化区。在末端分子与分母一起消去。另用真实查表数据试算把倍率前移到指数输入引起的额外误差。这是数值假设，不能当作已得到逐行转换硬件支持。
 - 只比较净收益。若实际整模增量明显落在 1% 以内，保留原方案和有价值的负结果。更改矩阵接口、重新排布查询或重写 Softmax 不属于本轮上界的适用范围。
 
-## 输入与复跑
+## 先复跑整模和同调度对照
+
+下面有两种复跑。只想复核结论时在本目录执行离线核验或只跑整模。需要重做选区研究时再进行后面的全层实机回放。不同批次的复跑可以用不同空闲板，同一次比较中的各项必须共用一张物理卡。
+
+### 复跑四组整模
+
+1. 按[阶段复跑](../prefix_study/README.md#只复跑阶段成绩)设置本人的新目录 `OUT`，先完成 `base`、`fixed`。以下命令从项目根目录开始，保留这些环境变量。再次做对照前另起一个新的 `COMPARE` 目录和新运行名。题库、同卡要求、镜像与主试验一致。
+2. 独立目录只将策略从 29 改为 24，关闭后两块整数 PV。重新准备并跑九对和四块整算子。两个目录都取各自专家派发为 `candidate` 的结果。策略 24 仍有 INT8 QK 和 W8A8 投影。
+3. 再由现行目录启动同一进程内的交叉试验。固定输入和自然生成分开启动。每个进程内全部配置共用一份运行环境。切换发生在请求之外，参数仅驻留在个人测量进程，未修改原库。
+4. 汇总工具按本轮 `fixed.json` 检查物理卡、K640、短核和运行脚本的摘要。所有新结果写到仓库以外。程序会核对提交与原有二进制入口，开发新 kernel 时应另做完整验证。不要覆盖归档证据或跳过校验。
+
+```bash
+set -euo pipefail
+L=research/pv_p800
+C=$L/consumer_study
+P=$L/prefix_study
+BASE="$OUT/prefix-live-local"
+COMPARE="$OUT/check-pv"
+OFF="$COMPARE/prefix-live-local0"
+mkdir "$COMPARE"
+for stage in prepare fixed boundary; do
+    python3 -B "$L/replay_case.py" prefix-live-local0 "$OFF" "$stage"
+done
+PV_CONSUMER_PLAN="$C/common_plans.json" bash "$P/lengths.sh" "$BASE" length_consumer_fix_x 16 0
+PV_CONSUMER_PLAN="$C/common_plans.json" bash "$P/lengths.sh" "$BASE" length_consumer_nat_x 1 96
+PV_CONSUMER_PLAN="$C/common_plans.json" PV_CONSUMER_COMPLEMENT="$BASE/run/results/length_consumer_nat_x.json" \
+  bash "$P/lengths.sh" "$BASE" length_consumer_pair_x 1 384
+python3 -B "$C/check_streams.py" --base "$BASE" --off "$OFF" \
+  --extra "$BASE/run/results/length_consumer_pair_x.json" \
+  --fixed "$BASE/run/results/length_consumer_fix_x.json" \
+  --natural "$BASE/run/results/length_consumer_nat_x.json" --out "$COMPARE/summary"
+```
+
+第一轮用 96 个不同的层块快照做主核回放。整模对照无需保存这些快照。最后的 384 题命令仅补未运行的 288 题，只切换现行表和全关。做快速检查时可以略过补充步骤，并去掉汇总命令的 `--extra` 参数。计时越接近毫秒级，应越重视同一进程内轮换的配对差与区间。独立目录复跑的中位数用于确认验收口径与实际入口。
+
+## 全层研究的输入与复跑
 
 所有命令从仓库根目录执行。按[阶段复跑](../prefix_study/README.md#只复跑阶段成绩)得到 `BASE`，它指向完成过九轮对照的 `prefix-live-local` 案例根目录，包含 `run`、`source`、`case.json` 和 `fixed.json`。下列 `OUT` 必须是新的个人实验目录。使用[原项目的同卡环境检查](../../../docs/p800-owner-quickstart.md)，新开目录，切勿覆盖其他成员的环境。
 
@@ -41,6 +76,7 @@ PV_STATES="$CALIBRATION" bash "$L/lab.sh" cpu "$OUT" row_compensation.py --dense
 bash "$L/lab.sh" cpu "$OUT" pack_costs.py --folder gains --output consumer_gain_cost.npz
 PV_STATES="$STATES" bash "$L/lab.sh" run "$OUT" time_bank.py --out loose --plans relax_inputs.json --rounds 5
 PV_STATES="$CALIBRATION" bash "$L/lab.sh" cpu "$OUT" fold_check.py --out fold
+PV_STATES="$CALIBRATION" bash "$L/lab.sh" cpu "$OUT" grouped_scales.py --out groups --export consumer_groups.npz
 ```
 
 逐行测试会消耗服务器 CPU 和内存带宽，与正式计时错开。区间代价文件只保存误差平方和、计数、能量与拟合统计，不包含原始 QKV、模型权重、测试题或答案文本。

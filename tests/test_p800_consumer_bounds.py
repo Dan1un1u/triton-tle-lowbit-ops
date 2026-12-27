@@ -217,6 +217,35 @@ class ConsumerSets(unittest.TestCase):
                 self.assertLessEqual(actual,cap["with_no_excess"]+dx+dy+1.e-12)
                 self.assertAlmostEqual(cap["required"],.5-cap["with_no_excess"])
 
+    def test_cohorts_have_only_one_v_read_per_task(self):
+        import traffic
+        o=time_bank.reference_sequence(144)
+        self.assertEqual([traffic.tasks(w) for w in (o[:192],o[192:])],[[0,48],[16,8]])
+        entry=traffic.amounts(*traffic.tasks(o))
+        self.assertEqual((entry["loads"],entry["groups"]),(72,1024))
+        self.assertEqual(entry["bytes"]["source_v"],[72*640*160*2]*2)
+        self.assertEqual(sum(b-a for a,b in entry["bytes"].values()),(8192*8-72*160*3)*640)
+
+    def test_filling_384_never_repeats_the_first_panel(self):
+        from paired_panel import paired,clustered
+        initial={"done":True,"forced":False,"build":{"panel":96},
+                 "rows":[[dict(input=f"{i:064x}",name=n) for n in timeline.sequence(i)] for i in range(96)]}
+        self.assertEqual(len(timeline.exclude(initial)),96)
+        initial["rows"][11][1]["input"]="f"*64
+        with self.assertRaises(AssertionError):
+            timeline.exclude(initial)
+        self.assertEqual([timeline.pair_sequence(i)[0] for i in range(4)],["off","current","current","off"])
+        ref=[np.full(96,4.),np.full(288,8.)]
+        res=paired(ref,[.99*x for x in ref],100)
+        np.testing.assert_allclose(res["ci_ms"],[.07,.07])
+        np.testing.assert_allclose(res["ci_fraction"],[.01,.01])
+        subjects={"a":("hotpot",1,0,1),"b":("hotpot",0,1,1),
+                  "c":("squad",1,0,0),"d":("lookup",1,1,0)}
+        intervals=clustered(subjects,dict(hotpot=[["a","b"]],squad=[["c"]],lookup=[["d"]]),20)
+        np.testing.assert_allclose(intervals["pv"],[1/3]*2)
+        np.testing.assert_allclose(intervals["model"],[.5]*2)
+        np.testing.assert_allclose(intervals["fp"],[1/6]*2)
+
     def test_baseline_has_identical_schedule(self):
         from replay_case import PLANS
         a,b=(PLANS[k] for k in ("prefix-live-local","prefix-live-local0"))
