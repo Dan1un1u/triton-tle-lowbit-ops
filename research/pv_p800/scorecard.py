@@ -25,7 +25,8 @@ def report(folder):
     evidence=fixed["evidence"]
     labels={k:CONTROL.get(k,f"`{k}`") for k in arms}
     assert list(arms)==list(fixed["summary"]) and tuple(stage["columns"])==COLUMNS
-    out=["# P800 同卡实测明细","",
+    out=["# P800 混合 PV 的消融与归因","",
+         "本页固定早期调度，便于复核单个优化。最新短块和解码调度见[独立请求结果](prefix_study/RESULTS.md)及[首块逐层追踪](prefix_study/ATTENTION.md)。","",
          "[结论与解释](REPORT.md) · [复跑入口](README.md) · [逐轮记录](EXPERIMENTS.md)","",
          "Qwen3-30B-A3B-Instruct-2507，单张 P800，TP 和并发均为 1。32,768 输入，128 输出，"
          "每块 8,192，物理页长 128。关闭前缀缓存和 XProfiler。vLLM 采用 `FULL_DECODE_ONLY`，"

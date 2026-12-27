@@ -462,6 +462,12 @@ def check_expansion(original,ref):
             fixed=combined[k]
             assert run["board"]==fixed["board"] and run["short"]==fixed["short"]
             assert run["k640"]==fixed["k640"] and run.get("live_decode")==fixed.get("live_decode")
+    if optional("prefix_lead"):
+        import lead_score
+        lead=read("prefix_lead")
+        assert lead["summary"]==lead_score.summarize(
+            lead["trace"],read("prefix_live_local")["formal"],read("prefix_logits")["prefix-live-local"])
+        assert Path(__file__).with_name("LEAD.md").read_text(encoding="utf8")==lead_score.table(lead)
     if optional("prefix_scale_gaps"):
         import scale_trace
         assert Path(__file__).with_name("SCALE.md").read_text(encoding="utf8")==scale_trace.table(read("prefix_scale_gaps"))
@@ -511,6 +517,10 @@ def main():
     candidate=read("prefix_stream")
     check_boundary(candidate,ref)
     check_expansion(original,ref)
+    if (Path(__file__).resolve().parents[1]/"evidence/prefix_live_local.json").is_file():
+        import summary_tables
+        report=(summary_tables.root/"REPORT.md").read_text(encoding="utf8")
+        assert report==summary_tables.render(report)
     import length_tables
     assert Path(__file__).with_name("RESULTS.md").read_text(encoding="utf8")==length_tables.render()
     print("prefix: matched inputs, dispatch, 18 routes, 4 physical orders, full compact/PV references")

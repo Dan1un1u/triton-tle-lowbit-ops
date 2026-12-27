@@ -8,6 +8,12 @@ label=$2
 rounds=$3
 size=${4:-0}
 span=8192
+lead_check=no
+if [[ $size == lead ]]; then
+    [[ "$rounds" == 1 || "$rounds" == 4 || "$rounds" == 8 ]]
+    lead_check=yes
+    size=0
+fi
 curve_check=no
 if [[ $size == curve ]]; then
     [[ "$rounds" == 1 || "$rounds" == 9 ]]
@@ -79,7 +85,11 @@ sed -e 's#^here=.*#here=$PV_BENCH#' \
     -e "s#/probe/official/model_timeline_official.py#/probe/$label/model_timeline_official.py#" \
     -e "s#/probe/model_timeline.py#/probe/$label/model_timeline.py#" \
     "$PV_BENCH/run_arm.sh" > "$trial/$label/run.sh"
-if [[ $curve_check == yes ]]; then
+if [[ $lead_check == yes ]]; then
+    [[ $arm == portable ]]
+    python3 -B "$src/lead_guard.py" "$trial" "$label"
+    bash "$trial/$label/run.sh" "$trial" "$arm" "$label" "$rounds" prefix
+elif [[ $curve_check == yes ]]; then
     python3 -B "$src/token_curve.py" stage "$trial/$label"
     bash "$trial/$label/run.sh" "$trial" "$arm" "$label" "$rounds" prefix
 elif [[ $width_check == yes ]]; then

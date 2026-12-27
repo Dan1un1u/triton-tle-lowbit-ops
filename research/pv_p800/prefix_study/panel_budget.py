@@ -32,7 +32,15 @@ def diagnostics(data,candidate=None,repeats=10000,seed=19832):
     differences={task:np.asarray([x[0]-y[0] for x,y in zip(a,w)],dtype=np.float64)[
                 np.array([[m[n] for n in CONTEXTS] for k,m in groups.values() if k==task])]
                 for task in DOMAINS}
-    total,trials=resample(differences,rng,repeats)
+    total,expanded=resample(differences,rng,repeats,(48,96,144,192,240,288,312,336,360,372,384))
+    trials={k:expanded[k] for k in (48,96,192)}
+    joint={}
+    for k,draws in expanded.items():
+        worst=np.max(np.abs(draws-total[None,:]),axis=1)
+        joint[str(k)]=dict(q95_abs_pp=100*float(np.quantile(worst,.95,method="higher")),
+                           within_1pp=float(np.mean(worst<=.01+1.e-13)),
+                           within_3pp=float(np.mean(worst<=.03+1.e-13)))
+    assert joint["384"]["q95_abs_pp"]<1.e-10
     out={}
     for i,n in enumerate(CONTEXTS):
         target=total[i]
@@ -40,13 +48,13 @@ def diagnostics(data,candidate=None,repeats=10000,seed=19832):
         assert abs((f[candidate][str(n)]["macro"]-f["w8a8"][str(n)]["macro"])-target)<1.e-12
         estimates=stats(i,target,trials)
         out[str(n)]=dict(target_pp=100*float(target),subsets=estimates)
-    return dict(repeats=repeats,seed=seed,candidate=candidate,observed=out)
+    return dict(repeats=repeats,seed=seed,candidate=candidate,observed=out,joint=joint)
 
 
-def resample(differences,rng,repeats):
+def resample(differences,rng,repeats,sizes=(48,96,192)):
     import numpy as np
     size=next(iter(differences.values())).shape[1]
-    sizes=(48,96,192)
+    assert len(set(sizes))==len(sizes) and all(0<k<=384 and k%4==0 for k in sizes)
     trials={k:np.zeros((repeats,size)) for k in sizes}
     total=np.zeros(size)
     for task,expected in zip(DOMAINS,(192,96,96)):
@@ -99,6 +107,13 @@ def tables(result):
     for n,g in result["observed"].items():
         for k,v in g["subsets"].items():
             rows.append(f'| {int(n)//1024}K | {g["target_pp"]:+.2f} pp | {k} | {v["q95_abs_pp"]:.2f} pp | {v["within_1pp"]:.1%} | {v["within_3pp"]:.1%} |')
+    rows+=["","## 如果四个长度都要可信","",
+           "同一次抽样取四个长度中最大的绝对偏差。下表统计这个最大偏差的 P95 和四档同时落在给定范围内的比例。最右列以一次四档全量自然生成的请求总时长为 100%，按分层样本比例估算期望请求成本。启停、预热及评分另计。","",
+           "| 不同题数 | 每套请求数 | 最大偏差 P95 | 四档均在 1 个百分点内 | 四档均在 3 个百分点内 | 请求成本 |",
+           "|---:|---:|---:|---:|---:|---:|"]
+    for k,s in result["joint"].items():
+        n=int(k)
+        rows.append(f'| {k} | {n*4} | {s["q95_abs_pp"]:.2f} pp | {s["within_1pp"]:.1%} | {s["within_3pp"]:.1%} | {n/384:.1%} |')
     rows+=["","pp 表示百分点。该表衡量减少题量会带来多大的抽样波动，只对当前题库有意义。没有模拟模型本身的重跑差异，也无法估算未见题的正确率。这里的比例与单算子 PyTorch L2 门槛无关。",
            "","真实任务间相关性和四个长度的联合区间另见[正式对照](RESULTS.md)。[重抽样结果](../evidence/prefix_budget.json)"]
     return "\n".join(rows)+"\n"

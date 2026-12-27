@@ -1,4 +1,6 @@
-# P800 同卡实测明细
+# P800 混合 PV 的消融与归因
+
+本页固定早期调度，便于复核单个优化。最新短块和解码调度见[独立请求结果](prefix_study/RESULTS.md)及[首块逐层追踪](prefix_study/ATTENTION.md)。
 
 [结论与解释](REPORT.md) · [复跑入口](README.md) · [逐轮记录](EXPERIMENTS.md)
 

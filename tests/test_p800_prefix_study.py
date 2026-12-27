@@ -16,6 +16,68 @@ import json
 
 
 class PrefixDriver(unittest.TestCase):
+    def test_lead_staging_and_balance(self):
+        from lead_guard import transform,order,CONTEXTS
+        from collections import Counter
+        a=ROOT/"src/lowbit_ops/backends/kunlun_p800"
+        files=(a/"portable_runtime.py",a/"prefill_scale_guard.py",a/"prefill/compact_live.py",a/"prefill/compact_full.py")
+        out=transform(*(f.read_text(encoding="utf8") for f in files))
+        for path,code in zip(files,out):
+            compile(code,str(path),"exec")
+        self.assertLess(out[0].index("lead_guard.Lead"),out[0].index("if not finite:"))
+        self.assertIn("lead.take(",out[-1])
+        for ctx in CONTEXTS:
+            table=[[m for i,n,m in order(8) if n==ctx and i==r] for r in range(8)]
+            self.assertTrue(all(sorted(t)==list(range(4)) for t in table))
+            self.assertTrue(all(sorted(t)==2*[0]+2*[1]+2*[2]+2*[3] for t in zip(*table)))
+            pairs=Counter((a,b) for row in table for a,b in zip(row,row[1:]))
+            self.assertEqual(sorted(pairs.values()),[2]*12)
+
+    def test_guard_issue_does_not_consume_unchecked_cohort(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import lead_guard
+        from lead_guard import Lead,wait_guard
+        us=[]
+        class Values:
+            def size(self,dim):
+                self.valid=dim==1
+                return 8192
+        layer="x"
+        plan=(lambda:us.append("executed"),None,None)
+        def build(*args,**kwargs):
+            self.assertTrue(kwargs["sample_only"] and kwargs["compact_plan"])
+            us.append("assembled")
+            return plan
+        modules={
+            "compact_live":SimpleNamespace(USE_SPLIT_WRITEBACK=True,OVERLAP_WRITEBACK_CONTEXTS=()),
+            "compact_full":SimpleNamespace(pairing=lambda *a:None,prepare_cohort=build),
+            "pv_features":SimpleNamespace(recent_layer=lambda *a:False)}
+        mask=SimpleNamespace(item=lambda:us.append("item") or 0)
+        host=SimpleNamespace(copy_=lambda *a,**kw:us.append("copy"),item=mask.item)
+        event=SimpleNamespace(record=lambda:us.append("record"),synchronize=lambda:us.append("ready"))
+        torch=SimpleNamespace(cuda=SimpleNamespace(Event=lambda **kw:event),
+                              empty_like=lambda *a,**kw:host)
+        args=(None,Values(),None,None,None)
+        with patch.dict(sys.modules,modules):
+            try:
+                lead_guard.switch(3)
+                spec=Lead(*args,layer)
+                self.assertEqual(wait_guard(mask,spec,torch),0)
+                self.assertEqual(us,["copy","record","assembled","ready","item"])
+                self.assertEqual(lead_guard.switch(2),dict(mode=3,issued=1,used=0))
+                us.clear()
+                lead=Lead(*args,layer)
+                self.assertEqual(wait_guard(mask,lead,torch),0)
+                self.assertEqual(us,["assembled","item"])
+                with self.assertRaises(AssertionError):
+                    lead.take(None,Values(),None,None,None,True,False,False,layer,None)
+                self.assertIs(lead.take(*args,True,False,False,layer,None),plan)
+                with self.assertRaises(AssertionError):
+                    lead.take(*args,True,False,False,layer,None)
+            finally:
+                lead_guard.switch(0)
+
     def test_io_events_cover_every_layer_with_unmodified_intervals(self):
         from compare_profile import input_aliases
         names=("encode_cached_prefill_o_vector","_regroup")

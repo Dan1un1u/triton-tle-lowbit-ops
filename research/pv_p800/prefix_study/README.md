@@ -9,6 +9,29 @@
 - 计时和完整 logits 验证分开进程执行。固定轨迹的输出 token 相同只证明轨迹一致。跨二进制数值等价还要逐请求核对物理页序、全部 128 行 logits 散列及分支覆盖。比较自然生成时，报告逐任务命中率的等权宏平均、每题得分变化和预填充、解码、整请求的各自均值。
 - XProfiler 在独立进程采集。按实际顺序定位每一层的 Attention。窗口中硬件事件有交叠就拒收，未覆盖时间单列。对调度或等待的归因还需要进一步的因果对照。
 
+## 只复跑阶段成绩
+
+先按 [环境准备](../README.md#1-复现所需材料) 设置模型、实机输入、编译器、题库、设备和空闲卡检查。以下命令在研究分支的完整克隆根目录执行。用仓库外一个尚不存在的目录作为 OUT。记录在该目录内，脚本拒绝覆盖已有实验。只复跑主结果无需构建所有中间版本。
+
+```bash
+set -euo pipefail
+S=research/pv_p800/prefix_study
+: "$OUT"
+bash "$S/replicate.sh" "$OUT" base
+bash "$S/replicate.sh" "$OUT" fixed
+bash "$S/replicate.sh" "$OUT" check
+bash "$S/replicate.sh" "$OUT" curve
+bash "$S/replicate.sh" "$OUT" trace
+bash "$S/replicate.sh" "$OUT" panel
+bash "$S/replicate.sh" "$OUT" score
+```
+
+- `base` 先在同卡做冻结和原样重编 A/A，再跑官方 BF16 与原生 W8A8。冻结版仅作 32K 固定轨迹对照。新样本的自然生成使用下述三套正常配置。
+- `fixed` 用全新目录运行最初的混合 PV 和局部重排候选。核对 144、191 后完成同卡九对、四块单算子和独立长度的九次测量。优先读取 `fixed_lengths.json` 的 `report` 和各目录的 `fixed.json`。不要把同一引擎的两种专家派发当成两套 Attention。
+- `check` 交叉检查逐词表结果、物理页序和末步 Decode。可选的 `curve` 在单独的进程内读取 128 个时间戳。可选的 `trace` 另采集六条 XProfiler 轨迹，需预留存储空间。两者都在正式计时之外。
+- `panel` 连续运行原生 W8A8、官方 BF16 和 `prefix-live-local`。每组 384 个源问题、4 个长度，共 4,608 次正式请求。仅复核性能时可略过这一步和 `score`。后者由宿主机 Python 和 NumPy 读取同批次数据，生成 `ledger.json`、`ci.json`、`budget.md` 和 `cost.md`。
+- 若某一步中断，保留已产生的原始记录。可用下方分步命令只补缺项，使用新的实验标签。不要为了续跑重用已有目录构建新二进制。
+
 ## 复跑方式
 
 先在本地准备与 [主试验](../REPORT.md) 相同的环境变量，包括 `PV_PAGES_DIR`（实机页快照）和 `PV_CASES`（题集与天垓评分脚本）。所有候选目录必须是该操作者的新目录，同一对照内的所有组必须选同一张空闲物理卡。每次运行先完成独立 prepare 和原口径 32K 复跑。下方的 XProfiler、逐词表和数值诊断可单独安排，正式时延使用不带这些选项的命令。示例中的路径变量 `OUT` 指向本轮个人目录。

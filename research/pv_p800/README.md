@@ -1,8 +1,8 @@
 # P800 生产 Attention 的混合 PV 研究
 
-本目录随 `research/pv-quant-p800` 提供。基于 `handoff/p800-kernels` 的 `7e43e38349001910135d9ce33f51a4cf93b82fda`，以 Qwen3-30B-A3B-Instruct-2507、单板 TP=1、并发 1、32,768 输入、128 输出、8,192 chunk 为主。另测同一配置下的 8K、16K、24K 独立输入。先看[研究报告](REPORT.md)、[所有同卡配置](SCORECARD.md)、[量化和存储位置](DATAFLOW.md)、[阶段耗时图](figures/timeline.png)及[原环境说明](../../docs/p800-owner-quickstart.md)。所有命令从研究仓库根目录执行。
+本目录随 `research/pv-quant-p800` 提供。基于 `handoff/p800-kernels` 的 `7e43e38349001910135d9ce33f51a4cf93b82fda`，以 Qwen3-30B-A3B-Instruct-2507、单板 TP=1、并发 1、32,768 输入、128 输出、8,192 chunk 为主。另测同一配置下的 8K、16K、24K 独立输入。先看[研究报告](REPORT.md)、[早期同卡消融](SCORECARD.md)、[量化和存储位置](DATAFLOW.md)、[阶段耗时图](figures/timeline.png)及[原环境说明](../../docs/p800-owner-quickstart.md)。所有命令从研究仓库根目录执行。
 
-复现最新的短块和解码调度先跑 [prefix-live-wide](prefix_study/README.md)，参看[四档实测](prefix_study/RESULTS.md)。量化收益归因用 `early-flags` 和 `early-flags0`。在[12 个独立目录的正反序复测](EXPERIMENTS.md#trial-116)中，前者为 4.34847 s，后者为 4.35585 s。前者的 384 题自然生成平均 4.46460 s，208 题命中。复现小幅收益时还应核对[按题轮换实验](EXPERIMENTS.md#trial-112)，勿把历史冻结版的质量问题计作 PV 收益。模型口径为四个 Prefill 块和 127 次 Decode 图重放。完整调用及单算子边界见下文。
+复现短块和解码调度先跑 [prefix-live-local](prefix_study/README.md#只复跑阶段成绩)，参看[四档实测](prefix_study/RESULTS.md)。量化收益归因用 `early-flags` 和 `early-flags0`。在[12 个独立目录的正反序复测](EXPERIMENTS.md#trial-116)中，前者为 4.34847 s，后者为 4.35585 s。前者的 384 题自然生成平均 4.46460 s，208 题命中。复现小幅收益时还应核对[按题轮换实验](EXPERIMENTS.md#trial-112)，勿把历史冻结版的质量问题计作 PV 收益。模型口径为四个 Prefill 块和 127 次 Decode 图重放。完整调用及单算子边界见下文。
 
 ## 1. 复现所需材料
 
