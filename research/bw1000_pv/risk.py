@@ -9,6 +9,11 @@ import sys
 # All follow-up paths inherit the exact lead/shifted-window policy of 1119.
 # This table is intentionally explicit: unregistered variants must fail closed.
 NEXT = {
+    1181: "block128-channel-v",
+    1182: "block128-channel-v-grid",
+    1183: "block128-channel-v-unit",
+    1184: "block128-channel-v-step",
+    1185: "block128-channel-v-direct",
     1175: "shared-edge-fp16-two-panel",
     1176: "shared-edge-late-int8-two-panel",
     1177: "shared-edge-late-int8",

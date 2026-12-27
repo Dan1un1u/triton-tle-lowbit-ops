@@ -489,7 +489,9 @@ __device__ __forceinline__ void consume(
     // With |dot|<=128*127*127 this exactly recovers signed integer sums.
     constexpr int cost_probe=(Pickup>>17)&7;
     static_assert(!cost_probe || (PV_FAMILY==87 && !Edge && !fp_inner));
+    constexpr int local_v=(Pickup>>29)&3;
     constexpr bool shift=!fp_inner&&(Flags&512)!=0;
+    static_assert(!local_v || (!Edge && !fp_inner && !wide && !(Tune&(3<<21)) && T==128));
     constexpr int defer=fp_inner?0:((Tune>>21)&3);
     static_assert(!defer||(shift&&!Edge));
     constexpr bool shifted_q=(Flags&1024)!=0;
@@ -1188,6 +1190,15 @@ __device__ __forceinline__ void consume(
                         else if constexpr(shift)
                             p=Pair{__int_as_float(dot[x][c].x[j]),__int_as_float(dot[x][c].x[j+1])}-12582912.f;
                         else p=Pair{float(dot[x][c].x[j]),float(dot[x][c].x[j+1])};
+                        if constexpr(local_v) {
+                            // Local steps use MMAC output lane order. Both
+                            // query fragments consume the same channel pair.
+                            int at=offset+(group_col*2+c)*16+group*4+j;
+                            Pair ratio;
+                            __builtin_memcpy(&ratio,__builtin_assume_aligned(seed+at,8),8);
+                            if constexpr(local_v==2) s=Pair{step[x],step[x]}*ratio;
+                            else p=p*ratio;
+                        }
                         asm("v_pk_fma_f32 %0, %1, %2, %3":"=v"(v):"v"(p),"v"(s),"v"(v));
                         acc[x][group_col*2+c][j]=v.x;
                         acc[x][group_col*2+c][j+1]=v.y;
@@ -1267,6 +1278,8 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     constexpr bool fp_inner=(Path&(1<<28))!=0;
     const Word* v=fp_inner?a.edge+head*(n+Lead)*32:a.v+head*n*16;
     const int* seed=nullptr;
+    if constexpr((Pickup>>29)&3)
+        seed=reinterpret_cast<const int*>(a.v+4*n*16)+head*n;
     if constexpr(Path&(1<<22)) seed=reinterpret_cast<const int*>(a.v+4*n*16)+head*n;
     int stop=history+(first/(8*128)+1)*128-a.tail;
     // On a shift of the V distribution, reuse the FP16 V view which is
@@ -1642,7 +1655,7 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
-#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125
+#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125 || PV_FAMILY == 127
 // Keep the prefix cut and softmax arithmetic identical across all schedules.
 // V columns and fragments change order only while staged in LDS.
 template<int Pickup>
@@ -1650,6 +1663,20 @@ inline void route(Args a,hipStream_t stream) {
     if(a.n==8192) launch<false,false,2048,true,5,Pickup>(a,stream);
     else launch<false,false,0,true,5,Pickup>(a,stream);
     return;
+}
+#endif
+#if PV_FAMILY == 127
+template<int Variant>
+inline void group_scale(Args a,hipStream_t stream) {
+    constexpr int pickup=161|(3<<13)|(1<<24)|(Variant<<29);
+    // Step depends on the output channel and the key group. The scalar
+    // alternating-bias sum is no longer valid. Subtract it before the FMA.
+    constexpr int tune=Tune&~(3<<21);
+    constexpr int options=Variant==3?(Options&~512):Options;
+    if (a.n==8192) block127<4,2,128,options,0,tune,Handoff,2048,pickup>
+        <<<dim3(512,4),256,16384,stream>>>(a);
+    else block127<4,2,128,options,0,tune,Handoff,0,pickup>
+        <<<dim3(512,4),256,16384,stream>>>(a);
 }
 #endif
 #if PV_FAMILY == 89
@@ -1792,7 +1819,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1180)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1185)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -1973,6 +2000,18 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
             if(n==8192) launch<false,true,2048,true,5,161|(3<<13)|(1<<24)>(a,stream);
             else launch<false,true,0,true,5,161|(3<<13)|(1<<24)>(a,stream);
             break;
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+    #endif
+    #if PV_FAMILY == 127
+    using namespace bwpv::transfer;
+    switch(variant) {
+        case 1119: route<161>(a,stream); break;
+        case 1153: route<161|(3<<13)|(1<<24)>(a,stream); break;
+        case 1181: case 1182: case 1183: group_scale<1>(a,stream); break;
+        case 1184: group_scale<2>(a,stream); break;
+        case 1185: group_scale<3>(a,stream); break;
         default: return hipErrorInvalidValue;
     }
     return hipGetLastError();

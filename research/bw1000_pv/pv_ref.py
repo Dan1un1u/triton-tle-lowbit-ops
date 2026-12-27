@@ -23,7 +23,7 @@ from pv_stage import (
 from survey import score_block
 
 
-def mm_parts(codes, values, step, chunk):
+def mm_parts(codes, values, step, chunk, local_steps=None):
     # Maximum |partial| is 128*255*127, exactly representable in FP32.
     # Do NOT split rounding across individual products in a group.
     h, r, n = codes.shape
@@ -31,6 +31,9 @@ def mm_parts(codes, values, step, chunk):
     a = codes.reshape(h, r, groups, chunk).transpose(1, 2).reshape(h * groups, r, chunk)
     b = values.reshape(h * groups, chunk, 128)
     dot = torch.bmm(a, b).view(h, groups, r, 128)
+    if local_steps is not None:
+        assert local_steps.shape == (h, groups, 1, 128)
+        dot = dot * local_steps
     return (dot * step.transpose(1, 2)).sum(1)
 
 
@@ -122,6 +125,17 @@ def reference(
         center = center.round()
     offset = (vf / step - center).transpose(0, 1).contiguous()
     quant = offset.round().clamp_(-127.0, 127.0)
+    local_steps = None
+    if variant in (1181, 1182, 1183, 1184, 1185):
+        assert width == 128 and not fp and decomposition is None
+        block = offset.view(4, -1, 128, 128)
+        local_steps = block.abs().amax(2, keepdim=True).clamp_min(1e-5) * (1.0 / 127.0)
+        if variant == 1182:
+            frac, exp = torch.frexp(local_steps)
+            local_steps = torch.ldexp(torch.ceil(frac * 4), exp - 2)
+        if variant == 1183:
+            local_steps.fill_(1.)
+        quant = (block / local_steps).round().clamp_(-127.,127.).view_as(offset)
     truth = vf.transpose(0, 1).contiguous()
     base = torch.empty_like(q0, dtype=torch.float32)
     target = torch.empty_like(base)
@@ -190,7 +204,8 @@ def reference(
             mid = (
                 edge_sum(weights[:, :, left:right].contiguous(), offset[:, left:right], width)
                 if fp
-                else mm_parts(codes, quant[:, left:right], step_p, width)
+                else mm_parts(codes, quant[:, left:right], step_p, width,
+                              None if local_steps is None else local_steps[:, left//width:right//width])
             )
             # In the matched FP arm all groups already use floating PV. The
             # suffix cut affected the exponent above; never requantize the
@@ -210,6 +225,7 @@ def reference(
                         quant[span, left:cut],
                         step_p[span, :, : ((cut - left) // width)],
                         width,
+                        None if local_steps is None else local_steps[span, left//width:cut//width],
                     )
                     mid[span] += edge_sum(
                         weights[span, :, cut:right].contiguous(), offset[span, cut:right], edge

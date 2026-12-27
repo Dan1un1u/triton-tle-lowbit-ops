@@ -570,6 +570,7 @@ def _pack_dwords(
     MAGIC: tl.constexpr,
     GUARD: tl.constexpr,
     FULL_FP: tl.constexpr,
+    LOCAL_V: tl.constexpr,
     CLIP_N: tl.constexpr,
     CLIP_MAG: tl.constexpr,
     MASKED: tl.constexpr,
@@ -675,7 +676,7 @@ def _pack_dwords(
         else:
             if FULL_FP | (start < 256) | (start >= FIRST):
                 tl.store(EdgeWords + out16 + j // 2, h | (hbits << 16))
-    if not FULL_FP:
+    if (not FULL_FP) and (not LOCAL_V):
         tl.store(VoWords + (head * N + start) * 32 + dest, word)
     if GUARD:
         first = tl.min(risky, axis=0)
@@ -692,6 +693,58 @@ def _pack_dwords(
                 if ISOLATED:
                     band = start // 128
                     tl.atomic_or(Bits + 1032 + head * 2 + band // 32, 1 << (band % 32), sem="relaxed")
+
+
+@triton.jit
+def _local_v(VWords, VS, Table, Lengths, Meta, Codes, Ratios,
+             N: tl.constexpr, PAGES: tl.constexpr, VW_STRIDE: tl.constexpr,
+             VS_STRIDE: tl.constexpr, GRID: tl.constexpr):
+    # One CTA builds one 128-key x 16-channel piece from the same two
+    # physical Decode pages. Only completed groups can use a local step.
+    pair, head, slab = tl.program_id(0), tl.program_id(1), tl.program_id(2)
+    i = tl.arange(0, 32)
+    j = tl.arange(0, 16)
+    col = slab * 16 + j
+    page = tl.load(Table + pair * 2 + i // 16)
+    ok = (page >= 0) & (page < PAGES)
+    page = tl.where(ok, page, 0).to(tl.int64)
+    capacity = tl.load(Lengths)
+    word = page * VW_STRIDE + head * 2048 + i % 16 // 4 * 512 + slab * 64 + i % 4 * 16
+    packed = tl.load(VWords + word[:, None] + j[None, :])
+    center = tl.load(Meta + 512 + head * 128 + col)
+    step = tl.load(Meta + head * 128 + col)
+    # Keep the exact historical guard policy. The first 256 keys and
+    # causal edge always read the original unquantized transient V view.
+    peak = tl.full((32, 16), 1.0e-5, tl.float32)
+    base = page * VS_STRIDE + i % 16 * 16 + head
+    values = ()
+    for b in tl.static_range(4):
+        valid = ok & (pair * 128 + i * 4 + b < capacity)
+        scale = tl.load(VS + base + b * 4, valid, 0.0)
+        v = ((packed >> (b * 8)) & 255).to(tl.int8).to(tl.float32)
+        y = tl.div_rn(v * scale[:, None], step[None, :]) - center[None, :]
+        # The consumer checks the exact first-unsafe position separately.
+        safe = tl.where(tl.abs(y) <= 32768., y, 0.)
+        peak = tl.maximum(peak, tl.abs(safe))
+        values += (safe,)
+    spacing = tl.max(peak, 0) * (1.0 / 127.0)
+    if GRID == 1:
+        bits = spacing.to(tl.int32, bitcast=True)
+        spacing = ((bits + 4194303) & -4194304).to(tl.float32, bitcast=True)
+    if GRID == 2:
+        spacing = tl.full((16,), 1., tl.float32)
+    out = tl.full((32,16), 0, tl.int32)
+    for b in tl.static_range(4):
+        vq = tl.div_rn(values[b], spacing[None, :])
+        vq = tl.maximum(-127., tl.minimum(127., vq))
+        iv = (vq + 12582912.).to(tl.int32, bitcast=True)
+        out = out | ((iv & 255) << (8 * b))
+    # Pairs of columns are loaded as float2 in MMAC output lane order.
+    step_index = (head * N + pair * 128) + slab * 16 + j % 4 * 4 + j // 4
+    tl.store(Ratios + step_index, spacing)
+    pos = (head * N + pair * 128) * 32 + i // 8 * 1024 + slab // 2 * 256
+    pos += (i % 4) * 64 + (slab % 2) * 2 + i % 8 // 4
+    tl.store(Codes + pos[:,None] + j[None,:] * 4, out)
 
 
 @triton.jit
@@ -740,7 +793,8 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     k_fma = k_correction(variant)
     kso = torch.empty((8 if k_fma == 2 else 4, n), dtype=torch.float32, device=device)
     wide = p_levels(variant) == 255
-    vo = torch.empty((4, n, 132), device=device, dtype=torch.int8) if wide else torch.empty_like(ko)
+    local_v = variant in (1181, 1182, 1183, 1184, 1185)
+    vo = torch.empty((4, n, 132), device=device, dtype=torch.int8) if wide or local_v else torch.empty_like(ko)
     full_fp = fp_control(variant)
     edge_rows = n + lead if lead else n if full_fp else 8320 + tail
     edge = torch.empty((4, edge_rows, 128), dtype=torch.float16, device=device)
@@ -767,6 +821,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             bool(index & 2),
             v_guard(variant),
             full_fp,
+            local_v,
             *shift_limits(variant, n),
             token_rescue(variant),
             lead,
@@ -781,6 +836,13 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             num_warps=2 << (index // 4),
             enable_fp_fusion=False,
         )
+        if local_v:
+            words = vo.view(-1).view(torch.int32)
+            _local_v[(n // 128, 4, 8)](
+                vw, v.scales, table, lengths, meta, words, words[4 * n * 32:].view(torch.float32),
+                n, k.codes.shape[0], vw.stride(0), v.scales.stride(0),
+                {1182: 1, 1183: 2}.get(variant, 0), num_warps=4, enable_fp_fusion=False,
+            )
         if wide:
             words = vo.view(-1).view(torch.int32)
             _seeds[(n // 32, 4)](words, words[4 * n * 32 :], num_warps=2)
