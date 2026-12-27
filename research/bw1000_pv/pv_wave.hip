@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <type_traits>
 
-#define BW_MASS_LANES (PV_FAMILY==183 || PV_FAMILY==189 || PV_FAMILY==191 || PV_FAMILY==194 || PV_FAMILY==195 || PV_FAMILY==206 || PV_FAMILY==208)
+#define BW_MASS_LANES (PV_FAMILY==183 || PV_FAMILY==189 || PV_FAMILY==191 || PV_FAMILY==194 || PV_FAMILY==195 || PV_FAMILY==206 || PV_FAMILY==208 || PV_FAMILY==223)
 #define BW_RANGE_MASK (PV_FAMILY==174 || BW_MASS_LANES)
 #define BW_SUFFIX_GAIN (PV_FAMILY==162 || BW_RANGE_MASK)
 #define BW_LOCAL_WIDE (PV_FAMILY==158 || BW_SUFFIX_GAIN)
@@ -385,6 +385,84 @@ __device__ __forceinline__ uint32_t pack_fused(const float *p,float scale) {
     return __builtin_amdgcn_perm(v,u,0x05040100);
 }
 
+#if PV_FAMILY == 223
+// B223. All encoders consume the same four scalar P operands in register
+// order. Only the byte-exact permutation trees enter the main kernel here.
+// The other paths are instruction probes on synthetic values, never model arms.
+template<int How>
+__device__ __forceinline__ uint32_t p_bytes(const float *p,float scale) {
+    if constexpr(How==0) return pack_fused(p,scale);
+    F2 s={scale,scale};
+    F2 v0={p[0],p[1]},v1={p[2],p[3]};
+    if constexpr(How==1 || How==2) {
+        F2 bias={12582912.f,12582912.f};
+        F2 a=__builtin_elementwise_fma(v0,s,bias);
+        F2 b=__builtin_elementwise_fma(v1,s,bias);
+        if constexpr(How==1) {
+            uint32_t u=__builtin_amdgcn_perm(__float_as_uint(b.x),__float_as_uint(a.x),0x01000400);
+            uint32_t v=__builtin_amdgcn_perm(__float_as_uint(b.y),__float_as_uint(a.y),0x01000400);
+            return __builtin_amdgcn_perm(v,u,0x05010400);
+        } else {
+            uint32_t u=__builtin_amdgcn_perm(__float_as_uint(a.y),__float_as_uint(a.x),0x01000400);
+            uint32_t v=__builtin_amdgcn_perm(__float_as_uint(b.x),u,0x00040100);
+            return __builtin_amdgcn_perm(__float_as_uint(b.y),v,0x04020100);
+        }
+    } else if constexpr(How==3 || How==4) {
+        constexpr float offset=How==4 ? 0.5f : 0.f;
+        F2 bias={offset,offset};
+        F2 a=__builtin_elementwise_fma(v0,s,bias);
+        F2 b=__builtin_elementwise_fma(v1,s,bias);
+        uint32_t out;
+        asm("v_cvt_pk_u8_f32 %0, %1, 0, 0":"=v"(out):"v"(a.x));
+        asm("v_cvt_pk_u8_f32 %0, %1, 1, %2":"=v"(out):"v"(a.y),"v"(out));
+        asm("v_cvt_pk_u8_f32 %0, %1, 2, %2":"=v"(out):"v"(b.x),"v"(out));
+        asm("v_cvt_pk_u8_f32 %0, %1, 3, %2":"=v"(out):"v"(b.y),"v"(out));
+        return out;
+    } else {
+        // On [1,2) a binary16 step is 2^-10. The hardware truncating
+        // converter puts the code at byte zero of each half. Ties need
+        // separate scrutiny before this alternative could be considered.
+        constexpr float z=1.f+0x1p-11f;
+        F2 bias={z,z};
+        F2 a=__builtin_elementwise_fma(v0,s*0x1p-10f,bias);
+        F2 b=__builtin_elementwise_fma(v1,s*0x1p-10f,bias);
+        uint32_t u,v;
+        asm("v_cvt_pkrtz_f16_f32 %0, %1, %2":"=v"(u):"v"(a.x),"v"(a.y));
+        asm("v_cvt_pkrtz_f16_f32 %0, %1, %2":"=v"(v):"v"(b.x),"v"(b.y));
+        return __builtin_amdgcn_perm(v,u,0x06040200);
+    }
+}
+
+__global__ void inspect_p_code(const float *x,const float *s,uint32_t *out,int size) {
+    int i=blockDim.x*blockIdx.x+threadIdx.x;
+    if(i>=size) return;
+    float p[4];
+    __builtin_memcpy(p,x+4*i,16);
+    float k=s[i];
+    out[i+0*size]=p_bytes<0>(p,k);
+    out[i+1*size]=p_bytes<1>(p,k);
+    out[i+2*size]=p_bytes<2>(p,k);
+    out[i+3*size]=p_bytes<3>(p,k);
+    out[i+4*size]=p_bytes<4>(p,k);
+    out[i+5*size]=p_bytes<5>(p,k);
+}
+
+extern "C" int bw_code(unsigned long long x,unsigned long long s,unsigned long long out,int n,hipStream_t stream) {
+    if(n<=0) return hipErrorInvalidValue;
+    inspect_p_code<<<(n+255)/256,256,0,stream>>>(reinterpret_cast<const float*>(x),
+        reinterpret_cast<const float*>(s),reinterpret_cast<uint32_t*>(out),n);
+    return hipGetLastError();
+}
+#endif
+
+template<int Load,int Method>
+__device__ __forceinline__ uint32_t stream_code(const float *p,float scale) {
+#if PV_FAMILY == 223
+    if constexpr(Method) return p_bytes<Method>(p,scale);
+#endif
+    return pack_fused<0,Load>(p,scale);
+}
+
 __device__ __forceinline__ uint32_t pack_scalar(const float *p, float inv) {
     uint32_t u[4];
     #pragma unroll
@@ -731,10 +809,12 @@ __device__ __forceinline__ void consume(
     // A191: 5,6,7 retain the same four accumulator lanes as 4. The
     // distinction is the number of P fragments live before the first
     // PV. Do not change row peaks, column ownership or arithmetic.
-    constexpr int stream_p=(PV_FAMILY==191 || PV_FAMILY==195 || PV_FAMILY==206 || PV_FAMILY==208) && lanes_mode>4 ? lanes_mode-4 : 0;
+    constexpr int stream_p=(PV_FAMILY==191 || PV_FAMILY==195 || PV_FAMILY==206 || PV_FAMILY==208 || PV_FAMILY==223) && lanes_mode>4 ? lanes_mode-4 : 0;
     constexpr int carry=stream_p?4:lanes_mode;
     constexpr int Load=Intervention&31;
-    constexpr int Retire=Intervention>>5;
+    constexpr int Retire=(Intervention>>5)&15;
+    constexpr int PCode=Intervention>>9;
+    static_assert(!PCode || (PV_FAMILY==223 && PCode<=2 && stream_p==3 && !Edge && !fp && masked_gain==2));
     static_assert(!Retire || (PV_FAMILY==208 && stream_p==3 && !Edge && !fp && masked_gain==2 && !Load));
     static_assert(!Load || (PV_FAMILY==206 && stream_p==3 && !Edge && !fp && masked_gain==2));
     static_assert(!carry || (!Edge && X==2 && T==128 &&
@@ -1377,8 +1457,8 @@ __device__ __forceinline__ void consume(
                     #pragma unroll
                     for(int x=0;x<X;++x) {
                         left[x][u]=fragment<QA>({
-                            pack_fused<0,Load>(weights[x][2*u],p_multiplier[x]),
-                            pack_fused<0,Load>(weights[x][2*u+1],p_multiplier[x])});
+                            stream_code<Load,PCode>(weights[x][2*u],p_multiplier[x]),
+                            stream_code<Load,PCode>(weights[x][2*u+1],p_multiplier[x])});
                     }
                 }
             }
@@ -1478,7 +1558,7 @@ __device__ __forceinline__ void consume(
 }
 
 template<int W,int X,int T,int Options,int Measure=0,int Tune=0,int Path=0,int Lead=0,int Pickup=0,bool Stripe=false,bool Sparse=false
-#if PV_FAMILY == 206 || PV_FAMILY == 208
+#if PV_FAMILY == 206 || PV_FAMILY == 208 || PV_FAMILY == 223
          ,int Intervention=0
 #endif
          >
@@ -1492,7 +1572,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
 #endif
     constexpr int Mode=Options&7;
     constexpr int threads=W*64, R=W*X*16, words=T*16;
-#if PV_FAMILY != 206 && PV_FAMILY != 208
+#if PV_FAMILY != 206 && PV_FAMILY != 208 && PV_FAMILY != 223
     constexpr int Intervention=0;
 #endif
     static_assert((words/2)%threads==0);
@@ -2134,7 +2214,7 @@ inline void stream_lookahead(Args a,hipStream_t stream) {
     else
         block127<4,2,128,Options,0,schedule,Handoff,0,pick><<<dim3(512,4),256,16384,stream>>>(a);
 }
-#if PV_FAMILY == 208
+#if PV_FAMILY == 208 || PV_FAMILY == 223
 template<int Stage>
 inline void retire_later(Args a,hipStream_t stream) {
     constexpr int pick=161|(3<<13)|(1<<24)|(3<<17)|(7<<20);
@@ -2477,6 +2557,11 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         // Factor out selective V range and the late K/panel schedule.
         case 1234: panel<false,true,5,false,true,3,4>(a,stream); break;
         case 1235: route<161|(3<<13)|(1<<24)|(4<<17)|(4<<20)>(a,stream); break;
+        #endif
+        #if PV_FAMILY == 223
+        case 1246: stream_lookahead<7,4>(a,stream); break;
+        case 1270: retire_later<16>(a,stream); break;
+        case 1271: retire_later<32>(a,stream); break;
         #endif
         #if PV_FAMILY == 208
         case 1246: stream_lookahead<7,4>(a,stream); break;

@@ -118,6 +118,7 @@ def run():
     p.add_argument("--dtypes", choices=["bf16", "fp16"], nargs="+", default=["fp16"])
     p.add_argument("--rounds", type=int, default=5)
     p.add_argument("--extras", action="store_true")
+    p.add_argument("--code-probe", action="store_true", help="Test byte conversions separately on the B223 image")
     p.add_argument("--verify", action="store_true")
     p.add_argument("--no-timing", action="store_true")
     a = p.parse_args()
@@ -144,6 +145,9 @@ def run():
     torch.set_float32_matmul_precision("highest")
     assert torch.cuda.device_count() == 1
     native = Native()
+    if a.code_probe:
+        from p_code_probe import run
+        run(native)
     report = dict(args=vars(a), binary=native.digest, stage=native.source, verified=False, tests=[])
     path = Path("op.json")
     for n in a.keys:
