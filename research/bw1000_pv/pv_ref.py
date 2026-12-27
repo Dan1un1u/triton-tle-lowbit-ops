@@ -7,6 +7,7 @@ from fixtures import encode
 from operator_base import distance
 from pv_stage import (
     FRONT,
+    LOCAL_KV,
     aligned_v,
     centered_fit,
     edge_width,
@@ -136,10 +137,14 @@ def reference(
     offset = (vf / step - center).transpose(0, 1).contiguous()
     quant = offset.round().clamp_(-127.0, 127.0)
     local_steps = None
-    if variant in (1181, 1182, 1183, 1184, 1185):
+    if variant in (1181, 1182, 1183, 1184, 1185) or variant in LOCAL_KV:
         assert width == 128 and not fp and decomposition is None
         block = offset.view(4, -1, 128, 128)
         local_steps = block.abs().amax(2, keepdim=True).clamp_min(1e-5) * (1.0 / 127.0)
+        if variant in LOCAL_KV:
+            for head in range(4):
+                if head not in LOCAL_KV[variant]:
+                    local_steps[head].fill_(1.)
         if variant == 1182:
             frac, exp = torch.frexp(local_steps)
             local_steps = torch.ldexp(torch.ceil(frac * 4), exp - 2)

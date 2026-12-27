@@ -8,7 +8,7 @@ from pathlib import Path
 import torch
 import triton
 import triton.language as tl
-from risk import CLIP_BUDGET, FRONT, NEXT
+from risk import CLIP_BUDGET, FRONT, LOCAL_KV, NEXT
 
 from backends.hygon_bw1000.prefill_qkv import key_fragment_offset, value_fragment_offset
 
@@ -701,10 +701,11 @@ def _pack_dwords(
 @triton.jit
 def _local_v(VWords, VS, Table, Lengths, Meta, Codes, Ratios,
              N: tl.constexpr, PAGES: tl.constexpr, VW_STRIDE: tl.constexpr,
-             VS_STRIDE: tl.constexpr, GRID: tl.constexpr):
+             VS_STRIDE: tl.constexpr, GRID: tl.constexpr, MAP: tl.constexpr):
     # One CTA builds one 128-key x 16-channel piece from the same two
     # physical Decode pages. Only completed groups can use a local step.
-    pair, head, slab = tl.program_id(0), tl.program_id(1), tl.program_id(2)
+    pair, slot, slab = tl.program_id(0), tl.program_id(1), tl.program_id(2)
+    head = slot if MAP == 228 else (MAP >> (2 * slot)) & 3
     i = tl.arange(0, 32)
     j = tl.arange(0, 16)
     col = slab * 16 + j
@@ -796,7 +797,8 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     k_fma = k_correction(variant)
     kso = torch.empty((8 if k_fma == 2 else 4, n), dtype=torch.float32, device=device)
     wide = p_levels(variant) == 255
-    local_v = variant in (1181, 1182, 1183, 1184, 1185)
+    local_v = variant in (1181, 1182, 1183, 1184, 1185) or variant in LOCAL_KV
+    heads = LOCAL_KV.get(variant,(0,1,2,3))
     vo = torch.empty((4, n, 132), device=device, dtype=torch.int8) if wide or local_v else torch.empty_like(ko)
     mirror = variant in (1187,1189,1191,1193,1194,1195,1196,1198,1200)
     if mirror:
@@ -827,7 +829,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             bool(index & 2),
             v_guard(variant),
             full_fp,
-            local_v,
+            local_v and len(heads)==4,
             mirror,
             *shift_limits(variant, n),
             token_rescue(variant),
@@ -845,10 +847,14 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
         )
         if local_v:
             words = vo.view(-1).view(torch.int32)
-            _local_v[(n // 128, 4, 8)](
+            # Mixed schedules leave the normal, sign-oriented V in place
+            # for all unselected heads. The following producer replaces
+            # only the dense slice consumed by the locally scaled GEMM.
+            head_map = sum(h << (2*i) for i,h in enumerate(heads))
+            _local_v[(n // 128, len(heads), 8)](
                 vw, v.scales, table, lengths, meta, words, words[4 * n * 32:].view(torch.float32),
                 n, k.codes.shape[0], vw.stride(0), v.scales.stride(0),
-                {1182: 1, 1183: 2}.get(variant, 0), num_warps=4, enable_fp_fusion=False,
+                {1182: 1, 1183: 2}.get(variant, 0), head_map, num_warps=4, enable_fp_fusion=False,
             )
         if wide:
             words = vo.view(-1).view(torch.int32)

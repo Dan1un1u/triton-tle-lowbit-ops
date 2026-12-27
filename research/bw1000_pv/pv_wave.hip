@@ -116,6 +116,10 @@ struct Args {
     int n, tail, bf;
     float scale;
     uint32_t* cycles;
+    #if PV_FAMILY==134
+    // Two bits per launched KV head. Never changes the physical page table.
+    unsigned head_map=0xe4;
+    #endif
 };
 template<int Mode>
 __device__ __forceinline__ uint32_t ticks() {
@@ -1288,7 +1292,12 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     // All 19 layouts for the same Lead use one code object and one symbol.
     constexpr int groups=65536/R;
     static_assert(!Stripe || (W==4 && X==2 && !Measure));
+    #if PV_FAMILY==134
+    static_assert(!Stripe);
+    const int head=(a.head_map>>(2*blockIdx.y))&3;
+    #else
     const int head=Stripe?(blockIdx.y&3):blockIdx.y;
+    #endif
     const int index=Stripe?blockIdx.z*gridDim.x+blockIdx.x:blockIdx.x;
     const int first=Stripe?((blockIdx.y&4)?index:groups-1-index)*R:(gridDim.x-1-blockIdx.x)*R;
     const int row=first+wave*(X*16)+lane%16;
@@ -1708,7 +1717,7 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
-#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125 || PV_FAMILY == 127 || PV_FAMILY == 129 || PV_FAMILY == 130 || PV_FAMILY == 131
+#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125 || PV_FAMILY == 127 || PV_FAMILY == 129 || PV_FAMILY == 130 || PV_FAMILY == 131 || PV_FAMILY == 134
 // Keep the prefix cut and softmax arithmetic identical across all schedules.
 // V columns and fragments change order only while staged in LDS.
 template<int Pickup>
@@ -1718,7 +1727,7 @@ inline void route(Args a,hipStream_t stream) {
     return;
 }
 #endif
-#if PV_FAMILY == 127 || PV_FAMILY == 131
+#if PV_FAMILY == 127 || PV_FAMILY == 131 || PV_FAMILY == 134
 template<int Variant>
 inline void group_scale(Args a,hipStream_t stream) {
     constexpr int pickup=161|(3<<13)|(1<<24)|(1<<30)|(Variant<<17);
@@ -1730,6 +1739,30 @@ inline void group_scale(Args a,hipStream_t stream) {
         <<<dim3(512,4),256,16384,stream>>>(a);
     else block127<4,2,128,options,0,tune,Handoff,0,pickup>
         <<<dim3(512,4),256,16384,stream>>>(a);
+}
+#endif
+#if PV_FAMILY == 134
+// Keep the four physical heads. Partition the launch by KV head, so the
+// 1153 loop does not acquire the extra steps or registers of local PV.
+template<int Lead,bool Refine>
+inline void head_slice(Args a, unsigned mask, hipStream_t stream) {
+    unsigned count=0;
+    a.head_map=0;
+    for(unsigned h=0;h<4;++h) if(mask & (1u<<h)) {
+        a.head_map|=h<<(2*count);
+        ++count;
+    }
+    if(!count) return;
+    constexpr int base=161|(3<<13)|(1<<24);
+    constexpr int pickup=Refine?(base|(1<<30)|(2<<17)):base;
+    constexpr int tune=Refine?(Tune&~(3<<21)):Tune;
+    block127<4,2,128,Options,0,tune,Handoff,Lead,pickup>
+        <<<dim3(512,count),256,16384,stream>>>(a);
+}
+template<int Lead>
+inline void dispatch_heads(Args a, unsigned mask, hipStream_t stream) {
+    head_slice<Lead,false>(a,15^mask,stream);
+    head_slice<Lead,true>(a,mask,stream);
 }
 #endif
 #if PV_FAMILY == 89
@@ -1751,7 +1784,7 @@ inline void aligned(Args a,hipStream_t stream) {
     return;
 }
 #endif
-#if PV_FAMILY == 86 || PV_FAMILY == 125 || PV_FAMILY == 129 || PV_FAMILY == 130 || PV_FAMILY == 131
+#if PV_FAMILY == 86 || PV_FAMILY == 125 || PV_FAMILY == 129 || PV_FAMILY == 130 || PV_FAMILY == 131 || PV_FAMILY == 134
 // A spill-aware control. Defer prefetch of the next K until the first
 // V column has been consumed. The second half of V is never read as K.
 template<bool FP, bool Halves, int Phase, bool Hardware=false, bool ShareEdge=false, int ExtraWork=0>
@@ -1872,7 +1905,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1200)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1205)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -2069,7 +2102,16 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
     }
     return hipGetLastError();
     #endif
-    #if PV_FAMILY == 131
+    #if PV_FAMILY == 134
+    if(variant>=1201 && variant<=1205) {
+        using namespace bwpv::transfer;
+        const unsigned mask=variant==1205?6u:1u<<(variant-1201);
+        if(n==8192) dispatch_heads<2048>(a,mask,stream);
+        else dispatch_heads<0>(a,mask,stream);
+        return hipGetLastError();
+    }
+    #endif
+    #if PV_FAMILY == 131 || PV_FAMILY == 134
     // Same artifact for the frozen schedule, its integer successor, the
     // two-panel float comparison and the local value correction.
     using namespace bwpv::transfer;

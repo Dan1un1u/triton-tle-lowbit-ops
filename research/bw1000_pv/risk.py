@@ -8,7 +8,10 @@ import sys
 # chunk of that layer, retaining production 124 and all its cache writes.
 # All follow-up paths inherit the exact lead/shifted-window policy of 1119.
 # This table is intentionally explicit: unregistered variants must fail closed.
+# 1201..1204 each refine one KV head. 1205 includes the middle two.
+LOCAL_KV = {1201:(0,),1202:(1,),1203:(2,),1204:(3,),1205:(1,2)}
 NEXT = {
+    **{v:"local-v-heads-"+"".join(map(str,h)) for v,h in LOCAL_KV.items()},
     1195: "two-panel-wide-V-lds",
     1196: "two-panel-wide-V-lds-mmac",
     1197: "single-panel-late-same-address",
