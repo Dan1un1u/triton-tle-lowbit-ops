@@ -175,7 +175,14 @@ def reference(
             inner = weights[:, :, left:right].contiguous().view(4, 1024, -1, width)
             peak = inner.amax(-1, keepdim=True).clamp_min_(1e-28)
             step_p, gain = p_grid(peak, levels, variant)
-            codes = (inner * gain).round_().view(4, 1024, -1)
+            encoded = inner
+            if variant in (1165,1166,1167):
+                # The mass and group maximum are still based on the original
+                # FP32 values. Only the encoder receives midpoint-rounded P.
+                frac, exp = torch.frexp(inner)
+                encoded = torch.ldexp((torch.floor(frac*256) + .5) / 256., exp)
+                encoded.masked_fill_(inner < torch.finfo(torch.float32).tiny, 0.)
+            codes = (encoded * gain).round_().view(4, 1024, -1)
             if groups_out is not None:
                 for h, cut in cuts:
                     if cut < right:

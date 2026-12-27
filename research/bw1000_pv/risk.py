@@ -9,6 +9,11 @@ import sys
 # All follow-up paths inherit the exact lead/shifted-window policy of 1119.
 # This table is intentionally explicit: unregistered variants must fail closed.
 NEXT = {
+    1163: "dpp-key-scale",
+    1164: "wave-key-scale",
+    1165: "packed-weight-midpoint",
+    1166: "dpp-and-packed-weights",
+    1167: "wave-and-packed-weights",
     1159: "midpoint-unpacked",
     1160: "midpoint-packed-parallel",
     1161: "midpoint-packed-tree",

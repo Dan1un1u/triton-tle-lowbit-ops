@@ -410,6 +410,60 @@ __device__ __forceinline__ void start_two(CI* dst,const QA& a,const QA& b,const 
     return;
 }
 
+
+// One lane-local vector per four or eight consecutive tiles. Multiple query
+// heads share a K row scale, exactly. Replicate within each lane group by DPP
+// quad broadcast (4) or a wave gather (8) only at the point of use.
+template<int Method,int Tiles>
+__device__ __forceinline__ void stage_scales(F4* dst,const float* src,int lane) {
+    constexpr int ratio=Method==1?4:(Method==2?8:1);
+    static_assert(Tiles%ratio==0);
+    #pragma unroll
+    for(int j=0;j<Tiles/ratio;++j) {
+        int slot=j*ratio+(lane%ratio);
+        __builtin_memcpy(dst+j,__builtin_assume_aligned(src+slot*16+(lane/16)*4,16),16);
+    }
+}
+template<int Method>
+__device__ __forceinline__ F4 restore_scales(const F4* src,int t,int lane) {
+    if constexpr(Method==0) return src[t];
+    constexpr int group=Method==1?4:8;
+    F4 x=src[t/group], y;
+    #pragma unroll
+    for(int i=0;i<4;++i) {
+        int z=__float_as_int(x[i]);
+        if constexpr(Method==1) {
+            // Each intrinsic has a compile-time DPP selector.
+            switch(t&3) {
+                case 0: z=__builtin_amdgcn_mov_dpp(z,0x00,15,15,false); break;
+                case 1: z=__builtin_amdgcn_mov_dpp(z,0x55,15,15,false); break;
+                case 2: z=__builtin_amdgcn_mov_dpp(z,0xaa,15,15,false); break;
+                default:z=__builtin_amdgcn_mov_dpp(z,0xff,15,15,false);
+            }
+        } else {
+            z=__builtin_amdgcn_ds_bpermute(((lane&~7)+(t&7))*4,z);
+        }
+        y[i]=__int_as_float(z);
+    }
+    return y;
+}
+
+using PairP = unsigned __attribute__((ext_vector_type(2)));
+__device__ __forceinline__ PairP p_high(const float* x) {
+    return PairP{__builtin_amdgcn_perm(__float_as_uint(x[1]),__float_as_uint(x[0]),0x07060302),
+                 __builtin_amdgcn_perm(__float_as_uint(x[3]),__float_as_uint(x[2]),0x07060302)};
+}
+__device__ __forceinline__ unsigned from_high(PairP z,float scale) {
+    float mid[4];
+    #pragma unroll
+    for(int i=0;i<2;++i) {
+        const unsigned a=z[i];
+        mid[2*i]=__uint_as_float((a<<16)|0x8000u);
+        mid[2*i+1]=__uint_as_float((a&0xffff0000u)|0x8000u);
+    }
+    return pack_fused<0>(mid,scale);
+}
+
 // Modes with 0x10 and 0x20 are diagnostic bounds ONLY, never model arms.
 // 0x10 removes blockwise restoration but leaves the original P127 procedure.
 // 0x20 removes data-dependent scaling, only used with 0x10.
@@ -464,10 +518,7 @@ __device__ __forceinline__ void consume(
         if constexpr(ks_phase) {
             __builtin_amdgcn_sched_barrier(0);
             const float* nextks=ks+((Tune&1073741824)?-T:T);
-            #pragma unroll
-            for(int t=0;t<Tiles;++t) {
-                __builtin_memcpy(&cached[t],__builtin_assume_aligned(nextks+t*16+lane/16*4,16),16);
-            }
+            stage_scales<(Pickup>>27)&3,Tiles>(cached,nextks,lane);
         }
     };
     // Extra 4 KiB: K columns 96..127 keep their own final quarter,
@@ -554,6 +605,9 @@ __device__ __forceinline__ void consume(
     constexpr int bias=0x4b400000;
     static_assert(!raw||!shift);
     const int group=lane/16;
+    constexpr bool compress=(Pickup&(1<<29))!=0;
+    static_assert(!compress || (!Edge && !wide && directed==1 && fast && !fp));
+    PairP condensed[X][Tiles];
     float weights[X][Tiles][4];
     F4 prefetched[Tiles];
     if constexpr(early&&!cache_scale) {
@@ -685,7 +739,7 @@ __device__ __forceinline__ void consume(
         auto& dot=pending[j];
         int t=base+j;
         F4 scales;
-        if constexpr(cache_scale) scales=cached[t];
+        if constexpr(cache_scale) scales=restore_scales<(Pickup>>27)&3>(cached,t,lane);
         else if constexpr(early) scales=prefetched[t];
         else __builtin_memcpy(&scales,__builtin_assume_aligned(ks+t*16+group*4,16),16);
         #pragma unroll
@@ -760,6 +814,7 @@ __device__ __forceinline__ void consume(
                 p[j]=e;
             }
             }
+            if constexpr(compress) condensed[x][t]=p_high(p);
             if constexpr(reduce==1) {
                 vertical[x]+=F4{p[0],p[1],p[2],p[3]};
             } else if constexpr(reduce==2) {
@@ -970,7 +1025,9 @@ __device__ __forceinline__ void consume(
                 const float* p=weights[x][u];
                 left[x][u]=fragment<PA>({half2bits(p[0]*inv,p[1]*inv),half2bits(p[2]*inv,p[3]*inv)});
             } else {
-                if constexpr(grid==2) {
+                if constexpr(compress) {
+                    left[x][u]=fragment<QA>({from_high(condensed[x][u*2],inv),from_high(condensed[x][u*2+1],inv)});
+                } else if constexpr(grid==2) {
                     float unit=spacing*12582912.f;
                     left[x][u]=fragment<QA>({pack_power2(weights[x][2*u],unit),pack_power2(weights[x][2*u+1],unit)});
                 } else if constexpr(cost_probe==1 || cost_probe==2) {
@@ -1263,9 +1320,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     if constexpr(ks_phase) {
         static_assert(cache_scale && !share && reverse==bool(Tune&1073741824));
         int t0=reverse?stop-T:256;
-        #pragma unroll
-        for(int j=0;j<T/16;++j)
-            __builtin_memcpy(&cached[j],__builtin_assume_aligned(ks+t0+j*16+group*4,16),16);
+        stage_scales<(Pickup>>27)&3,T/16>(cached,ks+t0,lane);
     }
     if constexpr(dual||next) {
         int t0=reverse?stop-T:256;
@@ -1567,7 +1622,7 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
-#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108
+#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113
 // Keep the prefix cut and softmax arithmetic identical across all schedules.
 // V columns and fragments change order only while staged in LDS.
 template<int Pickup>
@@ -1695,7 +1750,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1162)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1167)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -1824,6 +1879,21 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1160: route<base|(6<<13)>(a,stream); break;
         case 1161: route<base|(7<<13)>(a,stream); break;
         case 1162: route<base|(6<<13)|(2<<20)>(a,stream); break;
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+    #endif
+    #if PV_FAMILY == 113
+    using namespace bwpv::transfer;
+    constexpr int common=161|(1<<24)|(3<<13);
+    switch(variant) {
+        case 1119: route<161>(a,stream); break;
+        case 1153: route<common>(a,stream); break;
+        case 1163: route<common|(1<<27)>(a,stream); break;
+        case 1164: route<common|(2<<27)>(a,stream); break;
+        case 1165: route<common|(1<<29)>(a,stream); break;
+        case 1166: route<common|(1<<29)|(1<<27)>(a,stream); break;
+        case 1167: route<common|(1<<29)|(2<<27)>(a,stream); break;
         default: return hipErrorInvalidValue;
     }
     return hipGetLastError();
