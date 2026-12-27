@@ -8,7 +8,7 @@ from pathlib import Path
 import torch
 import triton
 import triton.language as tl
-from risk import CLIP_BUDGET, FRONT
+from risk import CLIP_BUDGET, FRONT, NEXT
 
 from backends.hygon_bw1000.prefill_qkv import key_fragment_offset, value_fragment_offset
 
@@ -166,7 +166,7 @@ def isolated(variant, n):
 def range_factor(variant, n):
     if n == 8192 and 1063 <= variant <= 1072:
         return (1.25, 1.25, 1.5, 2.0, 1.5, 1.375, 1.375, 1.5, 1.375, 1.5)[variant - 1063]
-    if n == 8192 and (1044 <= variant <= 1062 or 1091 <= variant <= 1125):
+    if n == 8192 and (1044 <= variant <= 1062 or 1091 <= variant <= 1125 or variant in NEXT):
         return 1.25
     # On the first chunk only, reserve headroom for previously unseen V.
     if n == 8192 and 1010 <= variant <= 1017:
@@ -228,11 +228,11 @@ def p_levels(variant):
 
 
 def fp_control(variant):
-    return variant in {634, 637, 640, 643}
+    return variant in {634, 637, 640, 643, 1126, 1128}
 
 
 def exp_mode(variant):
-    if variant in (831, 833, 835, 837, 931, 1091, 1093, 1125):
+    if variant in (831, 833, 835, 837, 931, 1091, 1093, 1125, 1128, 1129):
         return 0
     if 733 <= variant <= 927 or variant in TRANSFER:
         return 2
@@ -625,7 +625,8 @@ def _pack_dwords(
     FIRST: tl.constexpr = 256 if LEAD else N - 8192 + 128 - TAIL
     EXTENT: tl.constexpr = 256 + N - FIRST + LEAD
     row16 = (start if FULL_FP else tl.where(start < 256, start, 256 + start - FIRST)) // 16 + strip
-    ELEM: tl.constexpr = N if FULL_FP else EXTENT
+    # Rows [N,N+LEAD) hold uncentered, causally safe V for the first queries.
+    ELEM: tl.constexpr = N + LEAD if FULL_FP else EXTENT
     out16 = (((head * (ELEM // 16) + row16) * 4 + group // 2) * 64 + lane) * 4 + group % 2 * 2
     word = tl.full((1024,), 0, tl.int32)
     h = tl.full((1024,), 0, tl.int32)

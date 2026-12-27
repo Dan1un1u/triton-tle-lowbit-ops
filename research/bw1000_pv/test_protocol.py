@@ -738,11 +738,21 @@ class Protocol(unittest.TestCase):
             n
             for n in tree.body
             if (isinstance(n, ast.FunctionDef) and n.name in names)
-            or (isinstance(n, ast.FunctionDef) and n.name in ("range_factor", "isolated"))
+            or (isinstance(n, ast.FunctionDef) and n.name in ("range_factor", "isolated", "fp_control"))
             or (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in ("FRONT", "TRANSFER"))
         ]
-        env = dict(FRONT=FRONT, CLIP_BUDGET=CLIP_BUDGET)
+        from risk import NEXT
+
+        env = dict(FRONT=FRONT, CLIP_BUDGET=CLIP_BUDGET, NEXT=NEXT)
         exec(compile(tree, "<feature selectors>", "exec"), env)
+        for variant in (1126, 1127, 1128, 1129):
+            self.assertEqual(env["fp_control"](variant), variant in (1126, 1128))
+            for feature in names:
+                control = 1125 if variant in (1128, 1129) else 1119
+                self.assertEqual(env[feature](variant), env[feature](control))
+            for n in (8192, 16384, 24576, 32768):
+                self.assertEqual(env["range_factor"](variant, n), env["range_factor"](1119, n))
+                self.assertEqual(env["shift_limits"](variant, n), (-1, 4096))
         current = tuple(env[n](928) for n in names)
         self.assertEqual(current, ((4, 2, 128), True, 2, 128, True, True, 3, True, 2, 1, (64, 381.0), 127))
         for variant in (930, 932, 933, 934, 935, *range(950, 996), *range(1002, 1073)):

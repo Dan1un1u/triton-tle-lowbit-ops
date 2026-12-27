@@ -156,8 +156,11 @@ def reference(
                 if fp
                 else mm_parts(codes, quant[:, left:right], peak * (1.0 / levels), width)
             )
+            # In the matched FP arm all groups already use floating PV. The
+            # suffix cut affected the exponent above; never requantize the
+            # region preceding that cut with mm_parts in this arm.
             for h, cut in cuts:
-                if cut < right:
+                if not fp and cut < right:
                     span = slice(h, h + 1)
                     if groups_out is not None:
                         mid[span] += edge_sum(

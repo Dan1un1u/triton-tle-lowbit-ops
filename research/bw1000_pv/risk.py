@@ -6,7 +6,16 @@ import sys
 
 # Lead tokens use raw FP16 PV. A non-empty exclusion skips only the first
 # chunk of that layer, retaining production 124 and all its cache writes.
+# All follow-up paths inherit the exact lead/shifted-window policy of 1119.
+# This table is intentionally explicit: unregistered variants must fail closed.
+NEXT = {
+    1126: "fp16-pv-32k-lds",
+    1127: "int8-pv-32k-lds",
+    1128: "fp16-pv-32k-lds-exp2",
+    1129: "int8-pv-32k-lds-exp2",
+}
 FRONT = {
+    **dict.fromkeys(NEXT, 2048),
     932: 512,
     933: 1024,
     934: 2048,
@@ -25,6 +34,7 @@ FRONT_EXCLUSIONS = {}
 # maximum tolerable order of the discarded code energy, first/later.
 # Equality triggers protection. 1122 keeps a count + peak control.
 CLIP_BUDGET = {
+    **dict.fromkeys(NEXT, (4096, 4096)),
     1117: (1024, 1024),
     1118: (2048, 2048),
     1119: (4096, 4096),

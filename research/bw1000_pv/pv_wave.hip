@@ -467,13 +467,13 @@ __device__ __forceinline__ void consume(
     constexpr bool k_turn=Pickup&1024;
     constexpr bool v_before=Pickup&2048;
     constexpr bool transpose_store=Pickup&4096;
-    static_assert(!reorder_v || (Threads==256 && T==128 && copies==4 && !fp));
+    static_assert(!reorder_v || (Threads==256 && T==128 && copies==(fp_inner?8:4) && !Edge));
     static_assert(!private_last || reorder_v);
     static_assert(!(v_turn||k_turn) || private_last);
     static_assert(!v_before || v_turn);
     static_assert(!transpose_store || reorder_v);
     auto v_index=[&](int u,int col) {
-        if constexpr(reorder_v) return (((private_last && col==3)?4:col)*4+u)*128 + lane*2;
+        if constexpr(reorder_v) return (((private_last && col==3)?4:col)*(fp_inner?8:4)+u)*128 + lane*2;
         else return (u*4+col)*128+lane*2;
     };
     Vec staged[copies];
@@ -482,7 +482,7 @@ __device__ __forceinline__ void consume(
         #pragma unroll
         for(int i=0;i<copies;++i) {
             if constexpr(reorder_v&&!transpose_store)
-                staged[i]=src[(threadIdx.x/64)*256+i*64+lane];
+                staged[i]=src[(threadIdx.x/64)*(copies*64)+i*64+lane];
             else staged[i]=src[threadIdx.x+Threads*i];
         }
         __builtin_amdgcn_sched_barrier(0);
@@ -496,7 +496,7 @@ __device__ __forceinline__ void consume(
     constexpr int pass_v=early_release?(((Path>>17)-1)&3):0;
     constexpr int pass_k=early_release?(((Path-131072)>>19)&3):0;
     static_assert(pass_k<=2);
-    static_assert(!early_release || (prefetch_v && early_v && split && T==128 && X==2 && !fp && ((Path>>23)&3)==1 && ((Path>>26)&3)==1 && k_phase<7));
+    static_assert(!early_release || (prefetch_v && early_v && split && T==128 && X==2 && !Edge && ((Path>>23)&3)==1 && ((Path>>26)&3)==1 && k_phase<7));
     constexpr int store_phase=overlap?(((Path>>17)-1)&3):0;
     static_assert(!separate || (X==2 && T==128 && (Threads==256 || Threads==512) && split && !Edge && !fp_inner && prefetch_v && early_v));
     Word* v_slab=scratch;
@@ -794,8 +794,8 @@ __device__ __forceinline__ void consume(
     // Later pairs can be requested while consuming the previous pair.
     // Do not read past the last group: the slab will be reused for K.
     constexpr int take0=Pickup&7, take1=(Pickup>>3)&7;
-    static_assert(!Pickup||(early_release && pass_k==1 && pass_v==2 && Frags==4 &&
-                  (Threads==256 || Threads==512) && (Path&(1<<30)) && !fp));
+    static_assert(!Pickup||(early_release && pass_k==1 && pass_v==2 && Frags==(fp_inner?8:4) &&
+                  (Threads==256 || Threads==512) && (Path&(1<<30)) && !Edge));
     static_assert(take0<=Frags && take1<=Frags);
     Duo prefetched_v[Pickup?Frags:1];
     if constexpr(take0) {
@@ -885,7 +885,7 @@ __device__ __forceinline__ void consume(
             __syncthreads();
             auto dst=reinterpret_cast<Vec*>(scratch);
             #pragma unroll
-            for(int i=0;i<copies;++i)
+            for(int i=0;i<T*8/Threads;++i) // K stays INT8 even for FP16 PV.
                 dst[threadIdx.x+Threads*i]=next_k[i];
         }
     };
@@ -1057,7 +1057,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     const Word* k=a.k+head*n*16;
     const float* ks=a.ks+head*n;
     constexpr bool fp_inner=(Path&(1<<28))!=0;
-    const Word* v=fp_inner?a.edge+head*n*32:a.v+head*n*16;
+    const Word* v=fp_inner?a.edge+head*(n+Lead)*32:a.v+head*n*16;
     const int* seed=nullptr;
     if constexpr(Path&(1<<22)) seed=reinterpret_cast<const int*>(a.v+4*n*16)+head*n;
     int stop=history+(first/(8*128)+1)*128-a.tail;
@@ -1083,7 +1083,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     }
     const int edge0=Lead?256:history+128-a.tail;
     if(warm) stop=0;
-    const Word* edge=a.edge+head*(fp_inner?n:(256+n-edge0+Lead))*32+(warm?n*32:0);
+    const Word* edge=a.edge+head*(fp_inner?n+Lead:(256+n-edge0+Lead))*32+(warm?n*32:0);
     QA q[X][4];
     float qs[X],mass[X]={},correction[X]={};
     float acc[X][8][4]={};
@@ -1368,14 +1368,14 @@ static_assert(Options==734306255 && Tune==675430482 && Path==1185035264);
 constexpr int Handoff=Path+(1<<15)+(2<<17)+(1<<19);
 static_assert(Handoff==1185854464);
 template<bool NativeMma=false,bool HardwareExp=false,int Lead=0,
-         bool Publish=false, int ScalePhase=5, int Pickup=0, int Measure=0, bool Sparse=false, int ExtraBytes=0>
+         bool Publish=false, int ScalePhase=5, int Pickup=0, int Measure=0, bool Sparse=false, int ExtraBytes=0, bool FloatPV=false>
 inline void launch(Args a,hipStream_t stream) {
     constexpr int opt=NativeMma?Options&~((1<<11)|(1<<12)):Options;
     static_assert(ScalePhase>0 && ScalePhase<=7);
     constexpr int tuned=(Tune&~(7<<27))|(ScalePhase<<27);
     constexpr int tune=NativeMma?tuned&~(1<<4):tuned;
     constexpr int memory=Publish?Handoff:Path;
-    constexpr int path=HardwareExp?memory|(1<<16):memory;
+    constexpr int path=memory|(HardwareExp?(1<<16):0)|(FloatPV?(1<<28):0);
     constexpr int waves=4, fragments=2, positions=128;
     constexpr int rows=waves*fragments*16;
     constexpr int bytes=positions*128+((Pickup&256)?4096:0)+ExtraBytes;
@@ -1391,6 +1391,17 @@ inline void route(Args a,hipStream_t stream) {
     if(a.n==8192) launch<false,false,2048,true,5,Pickup>(a,stream);
     else launch<false,false,0,true,5,Pickup>(a,stream);
     return;
+}
+#endif
+#if PV_FAMILY == 84
+// T=128 fixed. The FP16 arm consumes eight fragments per column vs four
+// for INT8. Double the V slab (not K), load up to half a column at a time,
+// and allocate equal LDS for the capacity controls. 161 = 1 then 4 reads.
+template<bool Hw, bool FP, int Extra, int Pickup=161>
+inline void matched(Args a, hipStream_t stream) {
+    static_assert(!FP || Extra>=16384);
+    if (a.n==8192) launch<false,Hw,2048,true,5,Pickup,0,false,Extra,FP>(a,stream);
+    else           launch<false,Hw,   0,true,5,Pickup,0,false,Extra,FP>(a,stream);
 }
 #endif
 // Same 32-row wave. An 8-wave CTA covers 32 tokens (vs 16) and
@@ -1455,11 +1466,24 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1125)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1129)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
     bwpv::Args a{geom,q,qs,k,ks,v,edge,meta,out,flags,n,tail,bf,scale,cycles};
+    #if PV_FAMILY == 84
+    using namespace bwpv::transfer;
+    switch(variant) {
+        case 1119: matched<false,false,0>(a,stream); break;
+        case 1125: matched<true, false,0>(a,stream); break;
+        case 1126: matched<false,true,16384>(a,stream); break;
+        case 1127: matched<false,false,16384>(a,stream); break;
+        case 1128: matched<true, true,16384>(a,stream); break;
+        case 1129: matched<true, false,16384>(a,stream); break;
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+    #endif
     // Controlled ablation. Same register pickup, LDS allocation, early
     // handoff and FP16 guard as family 82. Only change exp on inner keys.
     #if PV_FAMILY == 0 || PV_FAMILY == 83
