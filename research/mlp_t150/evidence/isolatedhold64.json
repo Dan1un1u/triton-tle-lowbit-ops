@@ -1,0 +1,2862 @@
+[
+  {
+    "manifest": {
+      "variant": "dual_square",
+      "decode": "down",
+      "topk": "both",
+      "split_router": true,
+      "label": "sensitivity",
+      "sensors": 8,
+      "heldout": true,
+      "retrieval": false,
+      "base": "5faa5c074ade4ec0cee248952ef0b1055c0e46f0",
+      "snapshot": "790df978bdcc72d5b450148edadf7f5a07581398",
+      "devices": "12,13",
+      "shard": 0,
+      "samples": 32,
+      "gate_silu": "boundary",
+      "act": "exact",
+      "window": true,
+      "tp_codec": "none",
+      "decode_packet": true,
+      "head": "3a6747ed5759479ac3e738a49d7143ce67499ef7",
+      "order": [
+        "native"
+      ],
+      "separate_prefill_rope": {
+        "native": {
+          "rotary_diagnostic.py": "c2479568b463e186eec8b7efcf11a1019d5790f2cb299e4dc3f98b4b54df4ef3",
+          "bench_vllm_graph_32k.py": "b88fc96122a14c1fae936918f273340faa4eaf4c58570e58909c3c273af6791d"
+        }
+      },
+      "input_sha256": "0b2fa82e6d02fb66268c037d564fc1dfe081b63c812c347f77eae568bd8b0f78"
+    },
+    "rows": {
+      "native": [
+        {
+          "domain": "squad",
+          "input_hash": "37e927c9bbd311cca765d5980a543a4851ff834bfb0a03b65df6ceda93e444d6",
+          "output_hash": "3eab0a0b0a9c5856866a3376d1cd1d09a281832a30dd6b1b7a3fb5f3a624aa6a",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 2,
+          "answer_sha": "d1d2451ac107a345f6611a80ed9fa0d6cb61cdb8fde3cf97babc732a0fad4a4d",
+          "prefill_s": 5.282882168889046,
+          "decode_s": 2.6440573036670685,
+          "wall_s": 7.938325749710202,
+          "tpot_ms": 20.819348847772194
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "5d033b950a7c99bec3c0017f4f140df80eec3c400c4fed5a6eb0b78f284b382a",
+          "output_hash": "8014eaeea393edc7fce2f511e62f0c939a10a4e2c6fdbcc0acecfe4e8dc3a48b",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.284816382452846,
+          "decode_s": 2.6459320951253176,
+          "wall_s": 7.938312107697129,
+          "tpot_ms": 20.83411098523872
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "f478099d93bff0bd46c00d923ffad04190c0d0fd35951e9ca88e53eca43d98d3",
+          "output_hash": "e23ec68b48bd8b70eb75bf65046019b7c79abd43e615fe61ab872b62fa8c93c1",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.270158996805549,
+          "decode_s": 2.638559967279434,
+          "wall_s": 7.916577147319913,
+          "tpot_ms": 20.776062734483734
+        },
+        {
+          "domain": "squad",
+          "input_hash": "f8f6daeaa21be461555030eeae60090e8de1c571402bb72491cb80fd0f249f6e",
+          "output_hash": "efaa3456e23eec6fbdc8243fbc084df6bbf62fc6b947ccebf73bb6a0d5f918f1",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 1,
+          "answer_sha": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3",
+          "prefill_s": 5.275617839768529,
+          "decode_s": 2.6405450832098722,
+          "wall_s": 7.926594888791442,
+          "tpot_ms": 20.79169356858167
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "f1e759cdc0513462e4516c69aee53aca00f75680cfbb21da9739b877f8e3a76d",
+          "output_hash": "d1bd5d5d2e610c467dd1e0bd0efdbb5bc5762ad3545952fe3852df5b330b6086",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.261442795395851,
+          "decode_s": 2.64505435526371,
+          "wall_s": 7.914805188775063,
+          "tpot_ms": 20.827199647745747
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "891426b7eb037c905bc591df7644243002ddac21a7a6fcea86faab99f41d8e06",
+          "output_hash": "8ee33c6f4f6d31ce46f74275ca46515a03712057927c783c5e7800023537cf38",
+          "reruns": 0,
+          "correct": false,
+          "fields": 0.875,
+          "response_tokens": 55,
+          "prefill_s": 5.270399937406182,
+          "decode_s": 2.6933850925415754,
+          "wall_s": 7.971381174400449,
+          "tpot_ms": 21.207756634185632
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "5f2199fab0c9901fe68e658b042463569d60f0a563388a4d17358a03d68eec55",
+          "output_hash": "595693a7b6f5e17af028b079ca5e7bad5a5a6d3a9082fea4b070fa398513af3c",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.297453410923481,
+          "decode_s": 2.7003173176199198,
+          "wall_s": 8.003507591784,
+          "tpot_ms": 21.262341083621415
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "2779d5fa6763ea8aa7eb2993b605c778522adc0b6a710439df50058533f893fe",
+          "output_hash": "cae90b9b0689279a3731b365e860d01b34c67d04f6e4175a9456c256f54e93eb",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.26594128832221,
+          "decode_s": 2.6409974191337824,
+          "wall_s": 7.914594903588295,
+          "tpot_ms": 20.79525526876994
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "d15d2ce07df5e0bf90b601f00911944e2dcde948ee346c1256ea7e072d702a6c",
+          "output_hash": "e995505acf91bfc7ef1b004831b9f5e03d4ce8465c53daa6c39532bd6c49169f",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.2626898642629385,
+          "decode_s": 2.6609243117272854,
+          "wall_s": 7.931388176977634,
+          "tpot_ms": 20.952159934860514
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "5543f262e8d2077a8a781c7aac9b3d0a670bd5cef1082ae3839148317707891e",
+          "output_hash": "ebdb4686fad273ffa236ebbfdea85a09968b42d5f1f60e11f77e6358b755dfbf",
+          "reruns": 0,
+          "correct": false,
+          "fields": 0.0,
+          "response_tokens": 39,
+          "prefill_s": 5.265657380223274,
+          "decode_s": 2.6584737971425056,
+          "wall_s": 7.931928830221295,
+          "tpot_ms": 20.93286454442918
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "d5bd953b6a0213b9860154d6ac90d8e6bff457e7abf3ec81dd3b2ed7a2f7d455",
+          "output_hash": "05b74d220fefbcac0a40e51737e22208f4037cc317cc8c4175a033b300c79bcd",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.368501985445619,
+          "decode_s": 2.622213112190366,
+          "wall_s": 7.998935200273991,
+          "tpot_ms": 20.64734734008162
+        },
+        {
+          "domain": "squad",
+          "input_hash": "008d8e6e7b41a7d8be76a26a0f5e6da126a3a34ce037052a18a5e9acb9287841",
+          "output_hash": "77a8e5787d5b4d51382228b6eee89c1a7d2703a874002f4eb08305ac5e086ded",
+          "reruns": 0,
+          "correct": false,
+          "token_f1": 0.6666666666666666,
+          "response_tokens": 2,
+          "answer_sha": "68e7291aa3949649390b5f69d5d1dd998083ac809a10c87dc55d71ac1c9385cb",
+          "prefill_s": 5.270465208217502,
+          "decode_s": 2.634171536192298,
+          "wall_s": 7.915137346833944,
+          "tpot_ms": 20.74150815899447
+        },
+        {
+          "domain": "squad",
+          "input_hash": "b8d725d0c93b54bb0f136cc98e5449a96b74b3d096651a55c042d362d1124e16",
+          "output_hash": "409eaf76748b9796fae1223c0a1f43d892751f88479cc60a9e6991239bf7e49a",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 5,
+          "answer_sha": "24a60391843b7c4c79583acea0bf486c076601ed52b02ba281e9d02fb8139afc",
+          "prefill_s": 5.265622284263372,
+          "decode_s": 2.6323496717959642,
+          "wall_s": 7.908665753901005,
+          "tpot_ms": 20.727162770046963
+        },
+        {
+          "domain": "squad",
+          "input_hash": "9102467146337826c7f25c7aa863baf889e28e160c92dbdc8d3345eb89360562",
+          "output_hash": "0312fd560a5b01a80fca556171df40ba7a3ad1f63750cdb79169e27a13e5458b",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 1,
+          "answer_sha": "68bf0109c6f8a87bfa96d1ecd9503326ba35cf4a6086988a1d2c8a20fbef00d1",
+          "prefill_s": 5.268700575456023,
+          "decode_s": 2.634379168972373,
+          "wall_s": 7.912021877244115,
+          "tpot_ms": 20.74314306277459
+        },
+        {
+          "domain": "squad",
+          "input_hash": "bd8d5c6ff5bc209dc51fe7d59c94f298240794e6fe056f24ade803bd3ad28b34",
+          "output_hash": "a7f58de03a19863c2b47e48f17e046b8762ca000524871f1a51f7e18bd1ca52c",
+          "reruns": 0,
+          "correct": false,
+          "token_f1": 0.3684210526315789,
+          "response_tokens": 33,
+          "answer_sha": "1dcec8be72e5182408b5a747f77948033344d6d2826bad56de180d7c825b5402",
+          "prefill_s": 5.2651287242770195,
+          "decode_s": 2.631386771798134,
+          "wall_s": 7.906321108341217,
+          "tpot_ms": 20.719580880300267
+        },
+        {
+          "domain": "squad",
+          "input_hash": "beee92be554cf45d8fbb9d22a67562a254e06cc422faf2e2d5b22e11b90c1d3e",
+          "output_hash": "05cc01f0ff4ebe7a95651ff046bbe6b85780bcbe1e5d12e61dbeb58ee087610e",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 5,
+          "answer_sha": "d448272e34b5ae293c49baa7185006eb28671a7cb78b2775d9e739adf73ca032",
+          "prefill_s": 5.265243094414473,
+          "decode_s": 2.6374265123158693,
+          "wall_s": 7.911705004051328,
+          "tpot_ms": 20.76713789225094
+        },
+        {
+          "domain": "squad",
+          "input_hash": "0f9bcd1e3ad8588259965f57191615f7a0c7d6d3b000b864b7ac05a54a70b547",
+          "output_hash": "019c0c6574b0bf40b90e85f37f598818bdffebc66987148232f42680ec79f34b",
+          "reruns": 0,
+          "correct": false,
+          "token_f1": 0.3333333333333333,
+          "response_tokens": 3,
+          "answer_sha": "cf748189d0310b3ad66ca1b43b1b84d3e0446c2a4456b57d5a151ddb07182b95",
+          "prefill_s": 5.268536617979407,
+          "decode_s": 2.633681111037731,
+          "wall_s": 7.912497187033296,
+          "tpot_ms": 20.737646543604182
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "8b5273a64f472371624faac71938d34ebf6479071debec650a22033f4ca365cb",
+          "output_hash": "4546ad5ef88d99fcc25df047920e32c932754ed47eacd7461db471d97c770ea4",
+          "reruns": 0,
+          "correct": false,
+          "fields": 0.875,
+          "response_tokens": 55,
+          "prefill_s": 5.250971166417003,
+          "decode_s": 2.6430570501834154,
+          "wall_s": 7.902398634701967,
+          "tpot_ms": 20.811472836089884
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "fe98a15747133a35a38250c95ac9cee1358a9193aa50ebda0025acf3c0fb5310",
+          "output_hash": "b35425e49e2930e5fd2704552f9cfff128f00a1ba82becfead025a3cd7d9919c",
+          "reruns": 0,
+          "correct": false,
+          "fields": 0.875,
+          "response_tokens": 55,
+          "prefill_s": 5.2554823365062475,
+          "decode_s": 2.643083794042468,
+          "wall_s": 7.906655240803957,
+          "tpot_ms": 20.81168341765723
+        },
+        {
+          "domain": "squad",
+          "input_hash": "63ea52e3845ed0f4580172cd25267bb2127738c8ada5e5833950cb032962694a",
+          "output_hash": "1286d9216c964bb5825ea6a3c91c70ce8c42eba823f58d0ea985d3e14f3b47e2",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 2,
+          "answer_sha": "39fa9ec190eee7b6f4dff1100d6343e10918d044c75eac8f9e9a2596173f80c9",
+          "prefill_s": 5.270755536854267,
+          "decode_s": 2.6371860075742006,
+          "wall_s": 7.916565475985408,
+          "tpot_ms": 20.765244154127565
+        },
+        {
+          "domain": "squad",
+          "input_hash": "fb0882ef9c0917f75c8fbfa59268392a234b5874288ef8f34cef96ef8bbbc036",
+          "output_hash": "1efc582e6e5d71fee0beb4337f36d2ec898fb2af4a894dbca32fc577c259ecf7",
+          "reruns": 0,
+          "correct": false,
+          "token_f1": 0.0,
+          "response_tokens": 2,
+          "answer_sha": "ccc85d913a28f784d5704e4c7f38a283e2248b22a282d621b33f1e67044f09eb",
+          "prefill_s": 5.270052148029208,
+          "decode_s": 2.6372455693781376,
+          "wall_s": 7.916631754487753,
+          "tpot_ms": 20.765713144709746
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "69550e3b28d85791347552e839df4e6f0a63d39e2accb16e95862e82ddbe9699",
+          "output_hash": "fc4f8fe6131549b13a4a97a5b40f38cf0f2d5d6e42ba8c085e44d15151839524",
+          "reruns": 0,
+          "correct": false,
+          "fields": 0.0,
+          "response_tokens": 39,
+          "prefill_s": 5.256349204108119,
+          "decode_s": 2.6394655145704746,
+          "wall_s": 7.903043486177921,
+          "tpot_ms": 20.783193028113974
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "5ce801e899d41dc983622acfb4adcd136a7abce5f777a9aeede7f30e1d834ea8",
+          "output_hash": "2f8b62cd66307cc24be13a29ec38fa7cca304675588eb8d4015711b261df83aa",
+          "reruns": 0,
+          "correct": false,
+          "fields": 0.875,
+          "response_tokens": 55,
+          "prefill_s": 5.258480215445161,
+          "decode_s": 2.6360970735549927,
+          "wall_s": 7.901354780420661,
+          "tpot_ms": 20.756669870511754
+        },
+        {
+          "domain": "squad",
+          "input_hash": "ade2b5d4cdd91f730ad181672331f4c518eccd475ca9e31099b9390d32664f87",
+          "output_hash": "cd9eacdb5806b7991dd55466967c957bf7914b7a2b80d6f81ccdd31cae97f7c2",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 4,
+          "answer_sha": "72cbe9549636452b89b90ab71b0f8a343206af6b9ca5c7ddc33fb4dbdb2b6a17",
+          "prefill_s": 5.2671715803444386,
+          "decode_s": 2.634128049015999,
+          "wall_s": 7.910382566973567,
+          "tpot_ms": 20.741165740283456
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "652b80afd9ab4f6550995ce137afb4f051feed3f909bd80e876daefdc9df67c6",
+          "output_hash": "9187a3db46a03d8de767f5255dc8cdbeebfd8bd5bd7db6cacd511b0299d767d4",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.253950972110033,
+          "decode_s": 2.6313947960734367,
+          "wall_s": 7.892603777348995,
+          "tpot_ms": 20.719644063570367
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "6319755dfbb92dd701c3fd9a52e9a806d8f156da6fcb43616baad5ed5798d3f0",
+          "output_hash": "830aa907f7b0e2bd0b4ff86dace13bf97acad73c41733f817148ddee1c7f1b08",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.257224986329675,
+          "decode_s": 2.633826432749629,
+          "wall_s": 7.903758155182004,
+          "tpot_ms": 20.738790809052198
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "5c47ea6347133dab65ada3493134abb4668bac065f70c6e1288c9d72ce573961",
+          "output_hash": "747a1a333a3c831012cdbec9a69d47a23f3e9054a8d96359935abfd907944d97",
+          "reruns": 0,
+          "correct": false,
+          "fields": 0.875,
+          "response_tokens": 55,
+          "prefill_s": 5.256350656971335,
+          "decode_s": 2.635018303990364,
+          "wall_s": 7.89830638282001,
+          "tpot_ms": 20.74817562197137
+        },
+        {
+          "domain": "squad",
+          "input_hash": "3ed75539bdd5bb87c0e6d99622386f0b86dda76fc8c9183fa56fd194459fe4f1",
+          "output_hash": "b976c0e63b821a51b1e55801bc4df587b983d670205c44640028173f5db03857",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 2,
+          "answer_sha": "9e2b26714d7df113890ca1b0c4b67205828d3617b574f900e7525e19e1471934",
+          "prefill_s": 5.266112441197038,
+          "decode_s": 2.6305082235485315,
+          "wall_s": 7.90535869076848,
+          "tpot_ms": 20.712663177547494
+        },
+        {
+          "domain": "squad",
+          "input_hash": "6f887a40afe08f262eea15288dc81ffbac9667ba7c80e02928062354a17b3163",
+          "output_hash": "56b5964d1578988d7af6dcc10ce9bd4766cec4333d399993d08f421be872a40d",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 2,
+          "answer_sha": "b7a56873cd771f2c446d369b649430b65a756ba278ff97ec81bb6f55b2e73569",
+          "prefill_s": 5.263045310974121,
+          "decode_s": 2.6300698798149824,
+          "wall_s": 7.902237867936492,
+          "tpot_ms": 20.709211652086477
+        },
+        {
+          "domain": "squad",
+          "input_hash": "eac30da837df41614bedcb31487d41da3bab99a58ff8e806af522eebd21eee83",
+          "output_hash": "9fa3ab7667d9bdcec9488c8aa19fea1cc897e1af678131bc2d5f5777234f70d0",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 10,
+          "answer_sha": "d9707b57b4ed22300290416faeb01fb83dd6eea37fbe7c902d30511039aa80e5",
+          "prefill_s": 5.268538964912295,
+          "decode_s": 2.6304521709680557,
+          "wall_s": 7.908357109874487,
+          "tpot_ms": 20.712221818646107
+        },
+        {
+          "domain": "squad",
+          "input_hash": "5034d0b7efd94c82bea81605edb3b80640e6e760656de12763c5b3c0d77e384d",
+          "output_hash": "197df567f3fedc09bcb40be811fcfc58bcc1b10a037aa2d234dc7d03f2f4e801",
+          "reruns": 0,
+          "correct": false,
+          "token_f1": 0.5714285714285714,
+          "response_tokens": 6,
+          "answer_sha": "1144a755ab6c76cfabb744e972e7eaf9b74bd4d2b6558840d49df225a95e9e68",
+          "prefill_s": 5.264080645516515,
+          "decode_s": 2.6316339410841465,
+          "wall_s": 7.904411938041449,
+          "tpot_ms": 20.72152709515076
+        },
+        {
+          "domain": "squad",
+          "input_hash": "4defcb868cc2b9c9d78dc5e826e2abdd54cc069efd17589d924d14ae77a37901",
+          "output_hash": "7fda0d2cd7f1f89fe74afeb325efe33ca4752652b70b3aba6448db7a44458f35",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 3,
+          "answer_sha": "bc76dcfcea13bdf1230a85dcaf3337036c7d894c6a4b884c5dd3dd06f0d2166b",
+          "prefill_s": 5.2662623804062605,
+          "decode_s": 2.636122975498438,
+          "wall_s": 7.910813810303807,
+          "tpot_ms": 20.756873822822346
+        }
+      ]
+    },
+    "arms": {
+      "native": {
+        "counts": {
+          "squad": 16,
+          "lookup": 16
+        },
+        "request_log_sha256": "07bddf8603a6cafa4571680f5315235a70a2f46f458f1666cf63bd4d4f9bd9d4",
+        "natural": true,
+        "graph": "FULL_DECODE_ONLY",
+        "replays_by_rank": {
+          "0": 4064,
+          "1": 4064
+        },
+        "out_of_place": [
+          [
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192
+          ],
+          [
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192
+          ]
+        ],
+        "telemetry": {
+          "count": 32,
+          "sensor_errors": 0,
+          "points": [
+            {
+              "elapsed": 120.797,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 60.0,
+                  "gpu.power.draw": 139.0,
+                  "board.power.draw": 300.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 90.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 64.0,
+                  "gpu.power.draw": 138.0,
+                  "board.power.draw": 300.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 0
+            },
+            {
+              "elapsed": 128.85,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 62.0,
+                  "gpu.power.draw": 139.0,
+                  "board.power.draw": 300.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 85.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 64.0,
+                  "gpu.power.draw": 139.0,
+                  "board.power.draw": 300.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 1
+            },
+            {
+              "elapsed": 136.904,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 100.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 63.0,
+                  "gpu.power.draw": 141.0,
+                  "board.power.draw": 304.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 85.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 65.0,
+                  "gpu.power.draw": 140.0,
+                  "board.power.draw": 304.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 2
+            },
+            {
+              "elapsed": 144.957,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 91.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 64.0,
+                  "gpu.power.draw": 143.0,
+                  "board.power.draw": 308.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 90.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 67.0,
+                  "gpu.power.draw": 142.0,
+                  "board.power.draw": 308.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 3
+            },
+            {
+              "elapsed": 153.01,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 64.0,
+                  "gpu.power.draw": 144.0,
+                  "board.power.draw": 308.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 67.0,
+                  "gpu.power.draw": 142.0,
+                  "board.power.draw": 308.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 4
+            },
+            {
+              "elapsed": 161.064,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 100.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 65.0,
+                  "gpu.power.draw": 144.0,
+                  "board.power.draw": 310.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 85.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 67.0,
+                  "gpu.power.draw": 143.0,
+                  "board.power.draw": 310.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 5
+            },
+            {
+              "elapsed": 169.117,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 85.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 63.0,
+                  "gpu.power.draw": 144.0,
+                  "board.power.draw": 309.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 100.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 69.0,
+                  "gpu.power.draw": 143.0,
+                  "board.power.draw": 309.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 6
+            },
+            {
+              "elapsed": 177.171,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 90.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 65.0,
+                  "gpu.power.draw": 145.0,
+                  "board.power.draw": 312.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 68.0,
+                  "gpu.power.draw": 144.0,
+                  "board.power.draw": 312.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 7
+            },
+            {
+              "elapsed": 185.225,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 65.0,
+                  "gpu.power.draw": 147.0,
+                  "board.power.draw": 314.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 68.0,
+                  "gpu.power.draw": 145.0,
+                  "board.power.draw": 314.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 8
+            },
+            {
+              "elapsed": 193.278,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 90.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 65.0,
+                  "gpu.power.draw": 147.0,
+                  "board.power.draw": 316.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 90.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 68.0,
+                  "gpu.power.draw": 146.0,
+                  "board.power.draw": 316.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 9
+            },
+            {
+              "elapsed": 201.332,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 66.0,
+                  "gpu.power.draw": 146.0,
+                  "board.power.draw": 314.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 85.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 67.0,
+                  "gpu.power.draw": 145.0,
+                  "board.power.draw": 314.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 10
+            },
+            {
+              "elapsed": 209.386,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 85.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 65.0,
+                  "gpu.power.draw": 149.0,
+                  "board.power.draw": 320.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 70.0,
+                  "gpu.power.draw": 148.0,
+                  "board.power.draw": 320.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 11
+            },
+            {
+              "elapsed": 217.439,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 67.0,
+                  "gpu.power.draw": 150.0,
+                  "board.power.draw": 322.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 69.0,
+                  "gpu.power.draw": 149.0,
+                  "board.power.draw": 322.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 12
+            },
+            {
+              "elapsed": 225.493,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 66.0,
+                  "gpu.power.draw": 151.0,
+                  "board.power.draw": 324.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 90.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 69.0,
+                  "gpu.power.draw": 150.0,
+                  "board.power.draw": 324.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 13
+            },
+            {
+              "elapsed": 233.547,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 66.0,
+                  "gpu.power.draw": 152.0,
+                  "board.power.draw": 325.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 70.0,
+                  "gpu.power.draw": 150.0,
+                  "board.power.draw": 325.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 14
+            },
+            {
+              "elapsed": 241.601,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 100.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 67.0,
+                  "gpu.power.draw": 152.0,
+                  "board.power.draw": 326.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 85.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 68.0,
+                  "gpu.power.draw": 151.0,
+                  "board.power.draw": 326.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 15
+            },
+            {
+              "elapsed": 249.655,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 94.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 55.0,
+                  "gpu.power.draw": 151.0,
+                  "board.power.draw": 323.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 94.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 56.0,
+                  "gpu.power.draw": 149.0,
+                  "board.power.draw": 323.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 16
+            },
+            {
+              "elapsed": 257.709,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 59.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 49.0,
+                  "gpu.power.draw": 146.0,
+                  "board.power.draw": 313.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 87.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 51.0,
+                  "gpu.power.draw": 144.0,
+                  "board.power.draw": 313.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 17
+            },
+            {
+              "elapsed": 265.763,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 53.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 48.0,
+                  "gpu.power.draw": 141.0,
+                  "board.power.draw": 303.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 41.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 49.0,
+                  "gpu.power.draw": 139.0,
+                  "board.power.draw": 303.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 18
+            },
+            {
+              "elapsed": 273.817,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 48.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 47.0,
+                  "gpu.power.draw": 138.0,
+                  "board.power.draw": 297.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 66.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 48.0,
+                  "gpu.power.draw": 136.0,
+                  "board.power.draw": 297.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 19
+            },
+            {
+              "elapsed": 281.871,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 17.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 46.0,
+                  "gpu.power.draw": 134.0,
+                  "board.power.draw": 291.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 74.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 47.0,
+                  "gpu.power.draw": 132.0,
+                  "board.power.draw": 291.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 20
+            },
+            {
+              "elapsed": 289.925,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 20.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 46.0,
+                  "gpu.power.draw": 129.0,
+                  "board.power.draw": 281.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 13.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 46.0,
+                  "gpu.power.draw": 126.0,
+                  "board.power.draw": 281.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 21
+            },
+            {
+              "elapsed": 297.979,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 94.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 45.0,
+                  "gpu.power.draw": 124.0,
+                  "board.power.draw": 272.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 52.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 46.0,
+                  "gpu.power.draw": 123.0,
+                  "board.power.draw": 272.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 22
+            },
+            {
+              "elapsed": 306.033,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 68.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 45.0,
+                  "gpu.power.draw": 121.0,
+                  "board.power.draw": 265.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 76.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 46.0,
+                  "gpu.power.draw": 119.0,
+                  "board.power.draw": 265.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 23
+            },
+            {
+              "elapsed": 314.087,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 31.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 45.0,
+                  "gpu.power.draw": 116.0,
+                  "board.power.draw": 255.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 78.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 46.0,
+                  "gpu.power.draw": 114.0,
+                  "board.power.draw": 255.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 24
+            },
+            {
+              "elapsed": 322.141,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 56.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 45.0,
+                  "gpu.power.draw": 110.0,
+                  "board.power.draw": 246.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 6.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 46.0,
+                  "gpu.power.draw": 109.0,
+                  "board.power.draw": 246.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 25
+            },
+            {
+              "elapsed": 330.195,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 93.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 45.0,
+                  "gpu.power.draw": 105.0,
+                  "board.power.draw": 236.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 59.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 45.0,
+                  "gpu.power.draw": 104.0,
+                  "board.power.draw": 236.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 26
+            },
+            {
+              "elapsed": 338.249,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 97.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 45.0,
+                  "gpu.power.draw": 101.0,
+                  "board.power.draw": 226.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 42.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 45.0,
+                  "gpu.power.draw": 99.0,
+                  "board.power.draw": 226.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 27
+            },
+            {
+              "elapsed": 346.304,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 33.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 45.0,
+                  "gpu.power.draw": 96.0,
+                  "board.power.draw": 217.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 93.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 45.0,
+                  "gpu.power.draw": 95.0,
+                  "board.power.draw": 217.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 28
+            },
+            {
+              "elapsed": 354.358,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 83.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 45.0,
+                  "gpu.power.draw": 91.0,
+                  "board.power.draw": 208.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 73.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 45.0,
+                  "gpu.power.draw": 90.0,
+                  "board.power.draw": 208.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 29
+            },
+            {
+              "elapsed": 362.413,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 55.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 44.0,
+                  "gpu.power.draw": 86.0,
+                  "board.power.draw": 199.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 33.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 45.0,
+                  "gpu.power.draw": 85.0,
+                  "board.power.draw": 199.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 30
+            },
+            {
+              "elapsed": 370.467,
+              "devices": {
+                "12": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 19.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 45.0,
+                  "gpu.power.draw": 82.0,
+                  "board.power.draw": 190.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 17988.0,
+                  "utilization.gpu": 94.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 45.0,
+                  "gpu.power.draw": 81.0,
+                  "board.power.draw": 190.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 31
+            }
+          ],
+          "interval": 8,
+          "sha256": "cfb1c204c42080cd7e5b1d28edb2c717e3d5afcc1f9d73c20fbe2a9d4a4f08cd"
+        }
+      }
+    }
+  },
+  {
+    "manifest": {
+      "variant": "dual_square",
+      "decode": "down",
+      "topk": "both",
+      "split_router": true,
+      "label": "sensitivity",
+      "sensors": 8,
+      "heldout": true,
+      "retrieval": false,
+      "base": "5faa5c074ade4ec0cee248952ef0b1055c0e46f0",
+      "snapshot": "790df978bdcc72d5b450148edadf7f5a07581398",
+      "devices": "12,13",
+      "shard": 1,
+      "samples": 32,
+      "gate_silu": "boundary",
+      "act": "exact",
+      "window": true,
+      "tp_codec": "none",
+      "decode_packet": true,
+      "head": "3a6747ed5759479ac3e738a49d7143ce67499ef7",
+      "order": [
+        "native"
+      ],
+      "separate_prefill_rope": {
+        "native": {
+          "rotary_diagnostic.py": "c2479568b463e186eec8b7efcf11a1019d5790f2cb299e4dc3f98b4b54df4ef3",
+          "bench_vllm_graph_32k.py": "b88fc96122a14c1fae936918f273340faa4eaf4c58570e58909c3c273af6791d"
+        }
+      },
+      "input_sha256": "ca0ac2334fa3d520398b2710032aee5d40b9b6f5adb9a0998c88390aa9c7dfb6"
+    },
+    "rows": {
+      "native": [
+        {
+          "domain": "squad",
+          "input_hash": "835c46f4914d618b62062d1a9fbdc808deb5399897108077fefe337dabcfaf84",
+          "output_hash": "827f3f50c4acd8214d27c5471d95ff52509c119ef812b282841d45c197c7fe5c",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 8,
+          "answer_sha": "cd5725771fe42c7e1d103c64a4f07579a4c73dacf09ab4d9347f1dbb89c6bfce",
+          "prefill_s": 5.269273662939668,
+          "decode_s": 2.601256988942623,
+          "wall_s": 7.8784665167331696,
+          "tpot_ms": 20.482338495611206
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "b297b5ebf8d07dcbe8bd4d197eb2dcfff479426e49a73f0b248e449f15a4429d",
+          "output_hash": "2633f65b6a80e7f492685a307700fbadc2d47ffc28abfc8028073bef2d8b60d8",
+          "reruns": 0,
+          "correct": false,
+          "fields": 0.75,
+          "response_tokens": 41,
+          "prefill_s": 5.359085651114583,
+          "decode_s": 2.639264155179262,
+          "wall_s": 8.010060504078865,
+          "tpot_ms": 20.781607521096554
+        },
+        {
+          "domain": "squad",
+          "input_hash": "222305ee0488b7cd70513de1d5000cd4afcbfdcb72f5d292536b25b7bb68138c",
+          "output_hash": "0d6bf1060a91913a05c603535c7fc1a792b023186ef75e76f8013db8bae03ce3",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 5,
+          "answer_sha": "5f82a18f2c6c10483e5eb82c39243c1949e2bf07eab48aeacb73434af8bc3a37",
+          "prefill_s": 5.263804506510496,
+          "decode_s": 2.6358606591820717,
+          "wall_s": 7.908151652663946,
+          "tpot_ms": 20.75480834001631
+        },
+        {
+          "domain": "squad",
+          "input_hash": "b3de35a10bc7df6b39d6c4e7609a978fa61862d6af7eac8569a649b5a5e43caf",
+          "output_hash": "b551e7dddce01d93182e12710d5aa28659e4cd5b2dce62ac5b93d03ace374fe1",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 5,
+          "answer_sha": "cf8adee00b22fb2dd1cfffd1b72540dc33dddb6ef1102b85e33ea7526b816a36",
+          "prefill_s": 5.364547330886126,
+          "decode_s": 2.691469920799136,
+          "wall_s": 8.06504675373435,
+          "tpot_ms": 21.192676541725483
+        },
+        {
+          "domain": "squad",
+          "input_hash": "06344db4add50e0a078697c566b0c5134398f7d4c22ccfdcec4803f7fb5cd8fb",
+          "output_hash": "13f5c9c0cdc0d98410e24c07bb4735ac0d3b5ebfe96636989f83ff635e2bf0f5",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 2,
+          "answer_sha": "0fdab7eba705292fa998fc508e601740075b3756c8b524cd224845244229738c",
+          "prefill_s": 5.264379788190126,
+          "decode_s": 2.635822718963027,
+          "wall_s": 7.910763185471296,
+          "tpot_ms": 20.75450959813407
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "2df9a46af7087a8d7e66df9958702fab4927d49ac89c1e02bfa45bb1f1e065c0",
+          "output_hash": "e298bbe56fcf49758de2c45b8cabc3c0eee4eca1c460d351e0cc4653a2d4001a",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.2492515332996845,
+          "decode_s": 2.6701522562652826,
+          "wall_s": 7.927667023614049,
+          "tpot_ms": 21.024820915474667
+        },
+        {
+          "domain": "squad",
+          "input_hash": "287061fd7211e7516082bb2c0e284aff94c14b89a537aa1940a42dc48b34b0f0",
+          "output_hash": "392f651baa36b866b62d8b13c5ebacf2ea74c316dbf0cc8cc67018a3040d1932",
+          "reruns": 0,
+          "correct": false,
+          "token_f1": 0.6666666666666666,
+          "response_tokens": 3,
+          "answer_sha": "6c36c24b0603f8ccc22b7f6fc0672e0b0a756546c1a0dd1d4160612773175780",
+          "prefill_s": 5.263003224506974,
+          "decode_s": 2.629801781848073,
+          "wall_s": 7.90194845944643,
+          "tpot_ms": 20.707100644473016
+        },
+        {
+          "domain": "squad",
+          "input_hash": "ac513eb73be3746927db53e33284c8106014c5e9616889482199650214b57750",
+          "output_hash": "2e43aae303bfb9ec50c808f2ea2f6f9f5a629efc0195790a07cd214854c0c00d",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 3,
+          "answer_sha": "42f13cb242dfc68373a46bebfc681d5b86ae35ef9887f406d7a5724f9283faa7",
+          "prefill_s": 5.272884279489517,
+          "decode_s": 2.648783829063177,
+          "wall_s": 7.930584466084838,
+          "tpot_ms": 20.85656558317462
+        },
+        {
+          "domain": "squad",
+          "input_hash": "c778601be83193acacc5a5f4612df814794ed4d3649b7dac6bd5b5bd82d2bc7d",
+          "output_hash": "1c1c509df5f4f043afa9244aeb63c0e6597aebbe062eaf26befd0420634bdd7d",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 2,
+          "answer_sha": "f89917092b1339f7c9ca67bfebbe2ceeeae18eb82948e2ca46770887041d8df4",
+          "prefill_s": 5.283911921083927,
+          "decode_s": 2.6377761214971542,
+          "wall_s": 7.932031417265534,
+          "tpot_ms": 20.769890720450032
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "a966e142aee935ed99e579d30891f00b595488d8905eae0211ead15319d956fe",
+          "output_hash": "1ec650966a5eb9a753c2109ef1029ea91b15c5b050aaf8e8f8ca16e811b094c8",
+          "reruns": 0,
+          "correct": false,
+          "fields": 0.875,
+          "response_tokens": 55,
+          "prefill_s": 5.250181103125215,
+          "decode_s": 2.6278545167297125,
+          "wall_s": 7.886586274951696,
+          "tpot_ms": 20.691767848265453
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "948c3b6d02bbe611ec094d1af9e13c3f17c97ea80b83a5b4413d43de1228dfba",
+          "output_hash": "6926ff84561d161b24cda0d7aa0fd07de55de9cfd416672e2872af2e434143a0",
+          "reruns": 0,
+          "correct": false,
+          "fields": 0.875,
+          "response_tokens": 55,
+          "prefill_s": 5.25231353752315,
+          "decode_s": 2.635626435279846,
+          "wall_s": 7.895113211125135,
+          "tpot_ms": 20.752964057321623
+        },
+        {
+          "domain": "squad",
+          "input_hash": "31bb8b72176fb1477b79e5124f417c81885bf37791ab9d6dbfa07c1bb88ed5e2",
+          "output_hash": "62bab7611d47fd0c6155cc73a97e51d6f8a1d370a7cb9882169a05b810169f22",
+          "reruns": 0,
+          "correct": false,
+          "token_f1": 0.3902439024390244,
+          "response_tokens": 29,
+          "answer_sha": "53aae5c0ae5d2654eb3eca4e0bbf2008bae03d3a08e1271a802a126021a5fb89",
+          "prefill_s": 5.26886878348887,
+          "decode_s": 2.646504132077098,
+          "wall_s": 7.9257804453372955,
+          "tpot_ms": 20.838615213205497
+        },
+        {
+          "domain": "squad",
+          "input_hash": "9a42ba8c5a270accd4ac4d86cc4a05e07406f4684407a8fc75fc7e1b7046f6fe",
+          "output_hash": "f372d8d730c94bbd21768e7b99035d6142f8bce1d237f3d3b76f9c45e37adaad",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 3,
+          "answer_sha": "8f3e21738f6a32b647614f734f535f44de2ea07e1fdb7a9bfb594dde02e95836",
+          "prefill_s": 5.2787124421447515,
+          "decode_s": 2.6703069247305393,
+          "wall_s": 7.959388341754675,
+          "tpot_ms": 21.026038777405823
+        },
+        {
+          "domain": "squad",
+          "input_hash": "620e6d22827bdc67563bf62b58bcf68afa91575ff56c12fb7b3a4d1ed0cd1595",
+          "output_hash": "c32c3cd732f51d54681d5f2560f3223ae5ba351c5c1b8cf185c1564d1f6cee65",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 10,
+          "answer_sha": "a35a6f0d13076cff5d39e3e20e8ff4ac9a1a2b4bdabe2f430d74783d32e2f88b",
+          "prefill_s": 5.284785257652402,
+          "decode_s": 2.658021718263626,
+          "wall_s": 7.953677138313651,
+          "tpot_ms": 20.92930486821753
+        },
+        {
+          "domain": "squad",
+          "input_hash": "44860c2d4d44d60a71b8d8a8b3dee62c6b533608d9423bb7199c0ec96e6a66c4",
+          "output_hash": "bb0dc0769d4b0ead845cf65e8242173110a55681a59462a5acd73eff284603a5",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 2,
+          "answer_sha": "3d782065551dab63eb454badefa525fd0f01b4edc70ab1005d80183a5e3dfe17",
+          "prefill_s": 5.273202681913972,
+          "decode_s": 2.6406344193965197,
+          "wall_s": 7.924475111067295,
+          "tpot_ms": 20.7923970031222
+        },
+        {
+          "domain": "squad",
+          "input_hash": "8eb8c934b88cea7f0cb04679277fe3eda4162f438e47eca2c7c1225b205b2e70",
+          "output_hash": "ceb939488485998a98a656db24722a35c74624046f78d2124a176a9868fc6be0",
+          "reruns": 0,
+          "correct": false,
+          "token_f1": 0.4,
+          "response_tokens": 4,
+          "answer_sha": "11179095b95d2c50999386561f6857bbec1e095482cda73da13f392ccf1c0459",
+          "prefill_s": 5.2711739577353,
+          "decode_s": 2.6455570198595524,
+          "wall_s": 7.92745921947062,
+          "tpot_ms": 20.83115763668939
+        },
+        {
+          "domain": "squad",
+          "input_hash": "dc03ac0b2293355d445cb9d4538c3e02ab13206261a4eefb01bc78d7675977fa",
+          "output_hash": "e332205221d4c44fc1cd60ae555435594debb36de8592e375d56d33b59e66874",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 4,
+          "answer_sha": "06328b61f6829b37a2f8a30d25f191519e2aea5742d7c2d2e1874b53a8406061",
+          "prefill_s": 5.301939973607659,
+          "decode_s": 2.424182867631316,
+          "wall_s": 7.736277425661683,
+          "tpot_ms": 19.088054075837135
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "f9c0e1fbfdf0b8518d1a3168e7c6683c35c0bf9eb3799f5e33b84f4d8209f340",
+          "output_hash": "f74634a8ac47465182fd33ea7c7a9847df386a2a57f124fcea39cf37a9bc6ed1",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.379444435238838,
+          "decode_s": 2.631912922486663,
+          "wall_s": 8.020257020369172,
+          "tpot_ms": 20.72372379910758
+        },
+        {
+          "domain": "squad",
+          "input_hash": "386e703ebef8073562ef4e89470704399537923ac07947a4a566a03d0d9a4c15",
+          "output_hash": "bfd03a15ec1c77381c3ab0f0370f0758cbff2952a710c26b667e7aa2f0dd9bb2",
+          "reruns": 0,
+          "correct": false,
+          "token_f1": 0.7142857142857143,
+          "response_tokens": 37,
+          "answer_sha": "158cd5d5a1b8a41bbcd1ad2682f8e9f2eb4ba8e84bcb8c731d849118312206b2",
+          "prefill_s": 5.266261272132397,
+          "decode_s": 2.6302414517849684,
+          "wall_s": 7.90621648170054,
+          "tpot_ms": 20.710562612480064
+        },
+        {
+          "domain": "squad",
+          "input_hash": "b58d716029a6c06425f3b0a991f5605591bd6a3c4a44d83db669f6c4fd2f868d",
+          "output_hash": "7445e2f4b994359484755ae8fef273ae9e8ea2d9896a14230bc1bdf51d01314a",
+          "reruns": 0,
+          "correct": true,
+          "token_f1": 1.0,
+          "response_tokens": 7,
+          "answer_sha": "2c4c0274f614b567c1e378a6153f0e8c77bdad89206f68ca5d374d7655ad464a",
+          "prefill_s": 5.26867345534265,
+          "decode_s": 2.632789744064212,
+          "wall_s": 7.910645063966513,
+          "tpot_ms": 20.730627906017418
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "a88bd9461209dc7847afd4de931cdc5ba317c80d78145cec21307d813abb7eff",
+          "output_hash": "28c4688c17d16017f709737d20b6ee981abf71e313a62803a5917a0976972e4b",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.256025379523635,
+          "decode_s": 2.633434196934104,
+          "wall_s": 7.8983458541333675,
+          "tpot_ms": 20.73570233806381
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "72d11215105044b9dc15840613dba3f619eb9f3550be4e2e38f3a04387dfa887",
+          "output_hash": "bcad39d6c8681ae6e1ae14b673506651411186971fa8fa079620e3601e25f787",
+          "reruns": 0,
+          "correct": false,
+          "fields": 0.75,
+          "response_tokens": 55,
+          "prefill_s": 5.255735510960221,
+          "decode_s": 2.633210925385356,
+          "wall_s": 7.896740226075053,
+          "tpot_ms": 20.733944294372883
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "c8c5a9fddae2bcf8d7c60ea8ea370a362272f04b4cacbd3e5bb6c9be1437c5ef",
+          "output_hash": "c5a613634d65070b1df577a9a40f799d36a707fde9eb8eba2ac05539a1265239",
+          "reruns": 0,
+          "correct": false,
+          "fields": 0.875,
+          "response_tokens": 55,
+          "prefill_s": 5.252466024830937,
+          "decode_s": 2.631050508469343,
+          "wall_s": 7.891701120883226,
+          "tpot_ms": 20.716933137553884
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "d05acf473ccd5f49568eb1a7fba8e74f4a8ff4cecf30bd521d4479985c27c004",
+          "output_hash": "8cae12516eae8b2b7bc9ad4810c85abfa99bf7720c2675ee7bb01e9b36caf7ae",
+          "reruns": 0,
+          "correct": false,
+          "fields": 0.875,
+          "response_tokens": 55,
+          "prefill_s": 5.253777837380767,
+          "decode_s": 2.6495314575731754,
+          "wall_s": 7.910762028768659,
+          "tpot_ms": 20.86245242183603
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "41fc8ba332d801abc4f8cb3eb4fdd40ef064fd9f107e752cea02059edea68d20",
+          "output_hash": "9da70ca4ad342181ce2c718ec42371a9e89dff099a81f7671dad9d14b19a9f08",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.257001927122474,
+          "decode_s": 2.6430859323590994,
+          "wall_s": 7.9129947274923325,
+          "tpot_ms": 20.811700254796058
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "0f755b4e343418dbfdb96e55f1efb7b7bd8d0bcdb9c82bbb64f23cc0d0843abb",
+          "output_hash": "daef25f9eb2cca9076ab4f31fab4858db8819d680d3ecdd31c6f063f561097f0",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.261889668181539,
+          "decode_s": 2.6309721749275923,
+          "wall_s": 7.900833439081907,
+          "tpot_ms": 20.716316338012536
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "67ab92bb1d9d9e5a21b41be25e1965ad007cca1b869ff9ec0f65ef91c9caeabe",
+          "output_hash": "2908e99a07d77b2c871f5801695efa1915fd1d6e4a52769d4f48a7b89b137ac1",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.249314883723855,
+          "decode_s": 2.6298538707196712,
+          "wall_s": 7.886764518916607,
+          "tpot_ms": 20.707510793068277
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "5cfe3e39e48ea9a586121d007ce9ddd11422848444a173a0d3468e7c0858f5c8",
+          "output_hash": "175d9104060df5c39d4670c1f3b23827570f751534409b61d80461861bba5abb",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.251849846914411,
+          "decode_s": 2.632855124771595,
+          "wall_s": 7.892069241032004,
+          "tpot_ms": 20.73114271473697
+        },
+        {
+          "domain": "squad",
+          "input_hash": "4f7f613cd49dd35d973d427c4e94e365cf2ec39d3041dee9cecaea5b32dddde7",
+          "output_hash": "18b68107b9b5c306fde0728d406bf503f2341289d2b867279e95d76cdef2f30f",
+          "reruns": 0,
+          "correct": false,
+          "token_f1": 0.5,
+          "response_tokens": 3,
+          "answer_sha": "d768847856de1b91c493b1c63ed0b40a5c8d0a8fbfa56b4ee782f2de1185f88f",
+          "prefill_s": 5.259538432583213,
+          "decode_s": 2.6290106158703566,
+          "wall_s": 7.8971653543412685,
+          "tpot_ms": 20.70087099110517
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "49a43287ed4fd120e531c85e138fdee77e416aad56d85e033b6a40971285b9c8",
+          "output_hash": "400c7d3a5e0874bcca2896a244b9782c2e74a79466ea4f89e5e70d40c9bde330",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.2470345832407475,
+          "decode_s": 2.631075657904148,
+          "wall_s": 7.885246140882373,
+          "tpot_ms": 20.717131164599593
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "2bc797884634cb7b8e6a8236ef6f6a9e71f4f1a2ea66b111d642dac61a5ffa86",
+          "output_hash": "996b57b1b6c6968a597fcbef05affd0caefe4bd0cd4fa4bfe38a9cdd5749d937",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.2494694497436285,
+          "decode_s": 2.623988898470998,
+          "wall_s": 7.881230689585209,
+          "tpot_ms": 20.661329909220456
+        },
+        {
+          "domain": "lookup",
+          "input_hash": "c87785c858acc7b53986e8041886d33c4b26c487b35712ac42fa4b74a53f8b89",
+          "output_hash": "6034b33151b63d84717076214aa24a9f53d0436da68c1b1ec29ff34a9cdbadce",
+          "reruns": 0,
+          "correct": true,
+          "fields": 1.0,
+          "response_tokens": 55,
+          "prefill_s": 5.246285852044821,
+          "decode_s": 2.626075644046068,
+          "wall_s": 7.879955401644111,
+          "tpot_ms": 20.677760976740693
+        }
+      ]
+    },
+    "arms": {
+      "native": {
+        "counts": {
+          "squad": 16,
+          "lookup": 16
+        },
+        "request_log_sha256": "3a52c31606990d2f8d3313bb7c3951b7b55bba9e7ecb33507155facf7021d95b",
+        "natural": true,
+        "graph": "FULL_DECODE_ONLY",
+        "replays_by_rank": {
+          "0": 4064,
+          "1": 4064
+        },
+        "out_of_place": [
+          [
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192
+          ],
+          [
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192
+          ]
+        ],
+        "telemetry": {
+          "count": 32,
+          "sensor_errors": 0,
+          "points": [
+            {
+              "elapsed": 120.798,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 90.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 59.0,
+                  "gpu.power.draw": 116.0,
+                  "board.power.draw": 257.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 85.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 60.0,
+                  "gpu.power.draw": 117.0,
+                  "board.power.draw": 257.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 0
+            },
+            {
+              "elapsed": 128.851,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 61.0,
+                  "gpu.power.draw": 117.0,
+                  "board.power.draw": 258.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 85.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 62.0,
+                  "gpu.power.draw": 117.0,
+                  "board.power.draw": 258.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 1
+            },
+            {
+              "elapsed": 136.905,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 85.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 60.0,
+                  "gpu.power.draw": 124.0,
+                  "board.power.draw": 271.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 65.0,
+                  "gpu.power.draw": 123.0,
+                  "board.power.draw": 271.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 2
+            },
+            {
+              "elapsed": 144.959,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 90.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 62.0,
+                  "gpu.power.draw": 124.0,
+                  "board.power.draw": 272.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 85.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 64.0,
+                  "gpu.power.draw": 124.0,
+                  "board.power.draw": 272.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 3
+            },
+            {
+              "elapsed": 153.012,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 90.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 63.0,
+                  "gpu.power.draw": 128.0,
+                  "board.power.draw": 279.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 66.0,
+                  "gpu.power.draw": 127.0,
+                  "board.power.draw": 279.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 4
+            },
+            {
+              "elapsed": 161.065,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 100.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 64.0,
+                  "gpu.power.draw": 131.0,
+                  "board.power.draw": 286.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 85.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 65.0,
+                  "gpu.power.draw": 130.0,
+                  "board.power.draw": 286.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 5
+            },
+            {
+              "elapsed": 169.119,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 85.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 62.0,
+                  "gpu.power.draw": 134.0,
+                  "board.power.draw": 292.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 88.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 66.0,
+                  "gpu.power.draw": 133.0,
+                  "board.power.draw": 292.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 6
+            },
+            {
+              "elapsed": 177.176,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 100.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 64.0,
+                  "gpu.power.draw": 135.0,
+                  "board.power.draw": 295.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 89.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 65.0,
+                  "gpu.power.draw": 134.0,
+                  "board.power.draw": 295.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 7
+            },
+            {
+              "elapsed": 185.229,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 87.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 63.0,
+                  "gpu.power.draw": 136.0,
+                  "board.power.draw": 296.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 68.0,
+                  "gpu.power.draw": 135.0,
+                  "board.power.draw": 296.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 8
+            },
+            {
+              "elapsed": 193.283,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 65.0,
+                  "gpu.power.draw": 138.0,
+                  "board.power.draw": 298.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 70.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 63.0,
+                  "gpu.power.draw": 137.0,
+                  "board.power.draw": 298.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 9
+            },
+            {
+              "elapsed": 201.336,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 89.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 65.0,
+                  "gpu.power.draw": 139.0,
+                  "board.power.draw": 301.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 83.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 67.0,
+                  "gpu.power.draw": 138.0,
+                  "board.power.draw": 301.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 10
+            },
+            {
+              "elapsed": 209.39,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 90.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 65.0,
+                  "gpu.power.draw": 142.0,
+                  "board.power.draw": 307.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 69.0,
+                  "gpu.power.draw": 141.0,
+                  "board.power.draw": 307.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 11
+            },
+            {
+              "elapsed": 217.443,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 91.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 66.0,
+                  "gpu.power.draw": 143.0,
+                  "board.power.draw": 308.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 90.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 69.0,
+                  "gpu.power.draw": 142.0,
+                  "board.power.draw": 308.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 12
+            },
+            {
+              "elapsed": 225.497,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 88.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 66.0,
+                  "gpu.power.draw": 143.0,
+                  "board.power.draw": 309.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 70.0,
+                  "gpu.power.draw": 142.0,
+                  "board.power.draw": 309.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 13
+            },
+            {
+              "elapsed": 233.551,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 100.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 67.0,
+                  "gpu.power.draw": 145.0,
+                  "board.power.draw": 311.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 85.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 68.0,
+                  "gpu.power.draw": 144.0,
+                  "board.power.draw": 311.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 14
+            },
+            {
+              "elapsed": 241.605,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 68.0,
+                  "gpu.power.draw": 146.0,
+                  "board.power.draw": 312.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 90.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 70.0,
+                  "gpu.power.draw": 145.0,
+                  "board.power.draw": 312.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 15
+            },
+            {
+              "elapsed": 249.659,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 96.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 68.0,
+                  "gpu.power.draw": 146.0,
+                  "board.power.draw": 313.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 85.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 69.0,
+                  "gpu.power.draw": 145.0,
+                  "board.power.draw": 313.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 16
+            },
+            {
+              "elapsed": 257.713,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 85.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 65.0,
+                  "gpu.power.draw": 147.0,
+                  "board.power.draw": 316.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 71.0,
+                  "gpu.power.draw": 146.0,
+                  "board.power.draw": 316.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 17
+            },
+            {
+              "elapsed": 265.767,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 90.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 68.0,
+                  "gpu.power.draw": 149.0,
+                  "board.power.draw": 319.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 95.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 70.0,
+                  "gpu.power.draw": 148.0,
+                  "board.power.draw": 319.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 18
+            },
+            {
+              "elapsed": 273.821,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 100.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 67.0,
+                  "gpu.power.draw": 150.0,
+                  "board.power.draw": 321.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 85.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 68.0,
+                  "gpu.power.draw": 148.0,
+                  "board.power.draw": 321.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 19
+            },
+            {
+              "elapsed": 281.875,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 94.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 67.0,
+                  "gpu.power.draw": 151.0,
+                  "board.power.draw": 322.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 84.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 69.0,
+                  "gpu.power.draw": 150.0,
+                  "board.power.draw": 322.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 20
+            },
+            {
+              "elapsed": 289.929,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 85.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 66.0,
+                  "gpu.power.draw": 151.0,
+                  "board.power.draw": 323.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 90.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 70.0,
+                  "gpu.power.draw": 150.0,
+                  "board.power.draw": 323.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 21
+            },
+            {
+              "elapsed": 297.983,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 86.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 66.0,
+                  "gpu.power.draw": 151.0,
+                  "board.power.draw": 323.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 90.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 71.0,
+                  "gpu.power.draw": 150.0,
+                  "board.power.draw": 323.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 22
+            },
+            {
+              "elapsed": 306.037,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 88.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 57.0,
+                  "gpu.power.draw": 151.0,
+                  "board.power.draw": 324.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 100.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 57.0,
+                  "gpu.power.draw": 149.0,
+                  "board.power.draw": 324.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 23
+            },
+            {
+              "elapsed": 314.091,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 100.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 51.0,
+                  "gpu.power.draw": 147.0,
+                  "board.power.draw": 317.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 72.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 52.0,
+                  "gpu.power.draw": 145.0,
+                  "board.power.draw": 317.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 24
+            },
+            {
+              "elapsed": 322.146,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 42.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 49.0,
+                  "gpu.power.draw": 143.0,
+                  "board.power.draw": 307.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 67.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 50.0,
+                  "gpu.power.draw": 141.0,
+                  "board.power.draw": 307.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 25
+            },
+            {
+              "elapsed": 330.2,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 34.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 47.0,
+                  "gpu.power.draw": 138.0,
+                  "board.power.draw": 297.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 62.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 48.0,
+                  "gpu.power.draw": 136.0,
+                  "board.power.draw": 297.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 26
+            },
+            {
+              "elapsed": 338.254,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 83.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 47.0,
+                  "gpu.power.draw": 134.0,
+                  "board.power.draw": 290.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 66.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 47.0,
+                  "gpu.power.draw": 132.0,
+                  "board.power.draw": 290.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 27
+            },
+            {
+              "elapsed": 346.308,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 40.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 46.0,
+                  "gpu.power.draw": 129.0,
+                  "board.power.draw": 282.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 84.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 47.0,
+                  "gpu.power.draw": 127.0,
+                  "board.power.draw": 282.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 28
+            },
+            {
+              "elapsed": 354.362,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 99.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 46.0,
+                  "gpu.power.draw": 124.0,
+                  "board.power.draw": 271.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 94.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 46.0,
+                  "gpu.power.draw": 122.0,
+                  "board.power.draw": 271.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 29
+            },
+            {
+              "elapsed": 362.417,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 79.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 45.0,
+                  "gpu.power.draw": 119.0,
+                  "board.power.draw": 262.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 78.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 46.0,
+                  "gpu.power.draw": 117.0,
+                  "board.power.draw": 262.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 30
+            },
+            {
+              "elapsed": 370.471,
+              "devices": {
+                "12": {
+                  "memory.used": 17984.0,
+                  "utilization.gpu": 46.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 45.0,
+                  "gpu.power.draw": 114.0,
+                  "board.power.draw": 251.0,
+                  "temperature.slowdown": 100.0
+                },
+                "13": {
+                  "memory.used": 18008.0,
+                  "utilization.gpu": 45.0,
+                  "clocks.sm": 1500.0,
+                  "clocks.mem": 1600.0,
+                  "temperature.gpu": 46.0,
+                  "gpu.power.draw": 112.0,
+                  "board.power.draw": 251.0,
+                  "temperature.slowdown": 100.0
+                }
+              },
+              "warmup": 2,
+              "completed": 31
+            }
+          ],
+          "interval": 8,
+          "sha256": "bb5e0290d38a04234fbfa9b3b8b3576baca81845a018aba0ebed450402ae7c55"
+        }
+      }
+    }
+  }
+]

@@ -46,7 +46,7 @@ def case(rank, idx, ch, kind, a):
     left, right = ss.buffers(c, idx, rank, dist.group.WORLD)
 
     def sharded(debug=False):
-        y = ss.selected(c.codes, c.scales, c.ids, rank, left, right, debug)
+        y = ss.selected(c.codes, c.scales, c.ids, rank, left, right, debug, a.late)
         if debug:
             return y
         return sd.combine(y, c.weights.view(8192, 8).chunk(2)[rank])
@@ -67,9 +67,34 @@ def case(rank, idx, ch, kind, a):
         p = gathered.reshape(2, 2, 32768, *full.shape[2:])[:, rank][:, r]
         assert torch.equal(p.reshape(val.shape), val)
     h = seq.gather(y0).view(2, 2, 32768, 2048)[:, rank]
-    expected = (h[0].float() + h[1].float()).bfloat16()
-    assert torch.equal(y, expected)
-    v = seq.gather(dt.reference(expected, weights))
+    if a.late:
+        import sys
+        import importlib
+
+        # Engine overlays export these two modules with the mlp_ prefix.
+        for module in ("reference", "panel"):
+            sys.modules.setdefault("mlp_" + module, importlib.import_module(module))
+        import seq_panel
+
+        assert torch.equal(left[3], right[3])
+        torch.backends.cuda.matmul.allow_tf32 = False
+        local, _, stats = seq_panel.reference(
+            inp,
+            c.scales.view(2, -1)[rank],
+            c.ids.view(2, 4096, 8)[rank],
+            weights,
+            (x, s, v, q, w, y, ix),
+            left,
+            right,
+            True,
+        )
+        row["independent"] = stats
+        assert stats["pass_all"]
+        v = seq.gather(local)
+    else:
+        expected = (h[0].float() + h[1].float()).bfloat16()
+        assert torch.equal(y, expected)
+        v = seq.gather(dt.reference(expected, weights))
     ref = float_reference(v, 2, 32).bfloat16()
     result = sharded()
     row["ref"] = dt.discrepancy(result, ref)
@@ -123,4 +148,5 @@ if __name__ == "__main__":
     cli = m.arguments()
     cli.add_argument("--trace", action="store_true")
     cli.add_argument("--stress", action="store_true")
+    cli.add_argument("--late", action="store_true")
     torch.multiprocessing.spawn(worker, args=(cli.parse_args(),), nprocs=2, join=True)
