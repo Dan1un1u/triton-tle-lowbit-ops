@@ -190,6 +190,39 @@ def check(directory):
             if "route" in run:
                 assert a["decode_route"]["captured"] == 48 and a["decode_route"]["mode"] == "key"
                 assert a["decode_route"]["binary"] == records["routing"]["binary"]
+    if "pageproof" in records:
+        q=records["pageproof"]
+        page=json.loads((directory.parent/m["notes"]["pages"]/"pages.json").read_bytes())
+        assert q["verified"] and q["lengths_ok"] and q["lengths"] == [32769,32895]
+        assert q["rows"] == q["exact_rows"] + q["mismatch_rows"] == 6096
+        assert q["mismatch_elements"] >= q["mismatch_rows"] >= 0
+        assert 0 <= q["l2"] <= q["worst_l2"] < .01
+        assert len(q["max_layer_l2"]) == 48 and max(q["max_layer_l2"]) == q["worst_l2"]
+        assert q["shadow"] and q["replays"]==127 and q["captured"]==48
+        assert q["bus"] == bus == page["bus"] and q["library"] == page["binary"]
+        assert q["merge"] == page["tests"][q["choice"]]["merge_code"]
+        assert q["attention"] == records["both"]["binary"] and q["route"]==records["routing"]["binary"]
+        if "solo" in records:
+            for r in run["warmup"]+run["samples"]:
+                fast=r["audit"]["decode_pages"]
+                assert all(fast[k]==q[k] for k in ("choice","library","geometry","merge","captured"))
+                assert not fast["shadow"] and run["capture"]["matrix_mode5"]==0
+    if "summary" in records and "order" in m["notes"]:
+        from next_stage import comparison
+        expected=records["summary"]
+        assert expected["draws"]==20000
+        arms={k:records[k] for k in m["notes"]["order"]}
+        assert all(v["config"]["bus"]==bus for v in arms.values())
+        observed=comparison(arms,expected["draws"])
+        def same(x,y):
+            if isinstance(x,dict):
+                return x.keys()==y.keys() and all(same(x[k],y[k]) for k in x)
+            if isinstance(x,list):
+                return len(x)==len(y) and all(same(a,b) for a,b in zip(x,y))
+            if isinstance(x,float):
+                return math.isclose(x,y,rel_tol=2.e-11,abs_tol=2.e-9)
+            return x==y
+        assert same(expected,observed), directory
     if "system" in records:
         from system_study import analyze as crossover
         run = records["system"]

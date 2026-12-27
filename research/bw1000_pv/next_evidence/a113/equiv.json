@@ -1,0 +1,98 @@
+{
+  "binary": "3c21edc4531d9137cad4525ca80b7bb929057760ae53fd6374048762572744cc",
+  "stage": "a5e59bd3e36cc3b81a36d9d4f785bced15f3bf20166f2e2a9ebeb504e8c7bdee",
+  "args": {
+    "variants": [
+      1119,
+      1153,
+      1163,
+      1164
+    ],
+    "tail": 256,
+    "inputs": 8,
+    "burst": 3,
+    "keys": [
+      32768
+    ],
+    "layer": 47
+  },
+  "complete": true,
+  "tests": [
+    {
+      "dtype": "torch.float16",
+      "keys": 32768,
+      "layer": 47,
+      "elements": 33554432,
+      "input_changes": 7,
+      "reference": 1119,
+      "results": {
+        "1119": {
+          "replays": 24,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "1153": {
+          "replays": 24,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "1163": {
+          "replays": 24,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "1164": {
+          "replays": 24,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        }
+      }
+    },
+    {
+      "dtype": "torch.bfloat16",
+      "keys": 32768,
+      "layer": 47,
+      "elements": 33554432,
+      "input_changes": 7,
+      "reference": 1119,
+      "results": {
+        "1119": {
+          "replays": 24,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "1153": {
+          "replays": 24,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "1163": {
+          "replays": 24,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        },
+        "1164": {
+          "replays": 24,
+          "different": 0,
+          "max_differences": 0,
+          "retry_disagreements": 0,
+          "nondeterministic": 0
+        }
+      }
+    }
+  ]
+}
