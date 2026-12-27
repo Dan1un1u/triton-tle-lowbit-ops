@@ -50,6 +50,13 @@ def down(args):
 
 
 def cases(args):
+    if args.uneven and not args.specs:
+        return [
+            (w, g, t, 16)
+            for w in (768, 1024, 1280, 1536, 1792)
+            for g in (128,)
+            for t in (0, 1)
+        ]
     if args.specs:
         return [tuple(int(t) for t in t.split("_")) for t in args.specs.split(",")]
     widths = (1024, 512, 256)
@@ -79,12 +86,18 @@ def test(rank, pair, c, args):
         return push.run(pair, down(x), w, "high", 512, 4)
 
     ops = dict(late=ref0, push=ref1)
+    if args.uneven:
+        import seq_uneven as proposal
+
+        ops["pipe"] = partial(si.run, pair, x, w, 1024, 128, 1, 1, 16)
+    else:
+        proposal = si
     info = {}
     assert torch.equal(down(x).view(torch.int16), y.view(torch.int16))
     for spec in cases(args):
         tag = "_".join(map(str, spec))
         info[tag] = {}
-        ops[tag] = partial(si.run, pair, x, w, *spec)
+        ops[tag] = partial(proposal.run, pair, x, w, *spec)
         out, t = ops[tag](info=info[tag], retain=True)
         err_y = int((t.view(torch.int16) != y.view(torch.int16)).sum())
         err_o = int((out.view(torch.int16) != ref.view(torch.int16)).sum())
@@ -142,6 +155,7 @@ if __name__ == "__main__":
     p = m.arguments()
     p.add_argument("--trace", action="store_true")
     p.add_argument("--tune", action="store_true")
+    p.add_argument("--uneven", action="store_true")
     p.add_argument("--specs")
     p.add_argument("--conditions", default="real")
     torch.multiprocessing.spawn(worker, args=(p.parse_args(),), nprocs=2, join=True)
