@@ -17,7 +17,7 @@ def audit(data,elapsed_s):
     run=json.loads(data)
     assert run["done"] and run["mode"]=="FULL_DECODE_ONLY"
     count=len(run["results"])
-    assert count in (192,384,768,1536)
+    assert count in (192,384,768,960,1536)
     requests=sum(x["wall_s"] for x in run["results"])
     assert 0<requests<=run["elapsed_s"]
     outside=elapsed_s-run["elapsed_s"]-run["preheat_s"]
@@ -56,7 +56,7 @@ if __name__=="__main__":
     arg=ArgumentParser()
     arg.add_argument("trial",type=Path)
     arg.add_argument("label")
-    arg.add_argument("questions",type=int,choices=(48,96,192,384))
+    arg.add_argument("questions",type=int,choices=(48,96,192,240,384))
     args=arg.parse_args()
     assert __debug__ and re.fullmatch("length_[A-Za-z0-9_]+",args.label)
     root=args.trial.resolve()/"run/results"

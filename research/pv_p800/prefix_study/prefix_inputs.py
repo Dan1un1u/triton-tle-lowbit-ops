@@ -89,7 +89,7 @@ def shorten(row,vocab,n):
 
 
 def panel(root,tokenizer,size):
-    assert size in (48,96,192,384)
+    assert size in (48,96,192,240,384)
     vocab=read(tokenizer,TOKENIZER)["model"]["vocab"]
     spec=({x for k,x in vocab.items() if k.endswith("\u010a\u010a")},vocab["Question"],vocab[":"])
     folder=root/"fresh1"/"inputs"

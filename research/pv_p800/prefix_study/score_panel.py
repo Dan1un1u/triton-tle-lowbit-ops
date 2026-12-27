@@ -22,7 +22,7 @@ def row_ids(rows):
 
 def canonical(doc,tag,control,known):
     n=doc["panel"]
-    assert n in (48,96,192,384)
+    assert n in (48,96,192,240,384)
     assert doc["done"] and doc["board"]==control["board"] and doc["version"]==control["version"]
     assert doc["settings"]==control["settings"] and doc["mode"]==control["mode"]=="FULL_DECODE_ONLY"
     custom=tag not in FPS

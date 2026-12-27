@@ -20,9 +20,9 @@ C=Path(__file__).resolve().parent
 FAMILIES=("off","current","same","history","lone","union")
 
 
-def validate_item(doc,expected,packet_hash,fixed,rounds=9):
+def validate_item(doc,expected,packet_hash,fixed,rounds=9,*,pilot=False):
     i=doc["index"]
-    assert not doc["smoke"] and 96<=i<192
+    assert doc["smoke"] is pilot and 96<=i<192
     assert doc["plans"]==packet_hash and doc["rounds"]==rounds
     assert doc["board"]==fixed["board"] and doc["binary"]==BINARY==fixed["k640"]
     trace=doc["graph"]
@@ -33,8 +33,12 @@ def validate_item(doc,expected,packet_hash,fixed,rounds=9):
     r=z["arms"]["127"]
     assert r["vs_capture"]==0 and r["invalid"]==z["zero"]["invalid"]==[0,0,0]
     for item in (z["zero"],r):
-        assert len(item["marks"])==5 and all(len(m)==64 for m in item["marks"])
+        assert len(item["marks"])==6 and all(len(m)==64 for m in item["marks"])
     words=expected["bank"][i-96]
+    if pilot:
+        active=expected["active"][i-96]
+        sel=sorted({0,len(words)//2,len(words)-1,words.index(active) if active in words else 0})
+        words=[words[j] for j in sel]
     check_words(i,words)
     wide=max(range(len(words)),key=lambda k:sum(w&63 for w in words[k]))
     assert trace["probes"][0]==wide

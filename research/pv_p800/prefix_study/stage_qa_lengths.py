@@ -24,7 +24,7 @@ def extend_lookup(code):
 def patch(dest,ref,arm,size):
     portable=arm=="portable"
     work=dest.parent
-    assert int(size) in (48,96,192,384)
+    assert int(size) in (48,96,192,240,384)
     stem="model_timeline" if portable else "model_timeline_official"
     f=dest/(stem+".py")
     code=f.read_text()

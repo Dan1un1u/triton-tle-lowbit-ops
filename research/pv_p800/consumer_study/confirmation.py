@@ -80,7 +80,7 @@ def inspect(choices,packet):
                 a["wins"]+=int(t["ms"]<ref["ms"])
                 for index in range(2):
                     a["halves"][index].append(median(ref["samples_ms"][index::2])-median(t["samples_ms"][index::2]))
-            assert len(value["marks"])==5 and all(len(v)==64 for v in value["marks"])
+            assert len(value["marks"])==6 and all(len(v)==64 for v in value["marks"])
             assert len(value["production_digest"])==64 and value["invalid"]==[0,0,0]
             assert value["zeros"]>=0 and value["tiles"]>=0
             signature=(value["marks"],value["production_digest"],value["tiles"])

@@ -1,0 +1,23 @@
+{
+  "bf16": {
+    "arm": "bf16",
+    "requests": 1536,
+    "wall_s": 7649.491523643956,
+    "setup_teardown_s": 50.47240230254829,
+    "sha256": "c5032830485d3f597282cf87169c3e4defe12a95167ea08bce995766b48b8ec0"
+  },
+  "w8a8": {
+    "arm": "w8a8",
+    "requests": 1536,
+    "wall_s": 5227.600537523627,
+    "setup_teardown_s": 45.50493328087032,
+    "sha256": "f37ff9c140cb6f95c54cebc0142409035c79b466483d192f0dc9fc8e47913df9"
+  },
+  "prefix-live-local": {
+    "arm": "portable",
+    "requests": 1536,
+    "wall_s": 4712.72960112337,
+    "setup_teardown_s": 44.12627083994448,
+    "sha256": "e6f36e86f08a8940db362764e9ad5b3efba12783844a5439fb8890bd587a9f14"
+  }
+}
