@@ -222,6 +222,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     add_evaluation(p)
     p.add_argument("--variant", type=int, required=True)
+    p.add_argument("--system-arms", nargs="+", help="Balanced fixed study, e.g. 1119/0 1153/0 1153/256")
     p.add_argument("--capture-experts", action="store_true", help="One untimed local MoE replay fixture")
     p.add_argument("--keys", type=int, nargs="+", choices=(8192, 16384, 24576, 32768), default=[32768])
     p.add_argument(
@@ -257,6 +258,10 @@ def main():
     report.update(rpc(engine, "arm_pv", args.variant, sorted(set(args.keys)), args.tail))
     print("proof", report["binary"], report["policy"], flush=True)
     assert not (args.profile and (args.natural or args.solo))
+    if args.system_arms:
+        from system_study import run
+        run(engine, report, proof, args)
+        return
     if args.capture_experts:
         assert not any((args.natural, args.profile, args.layer_probe, args.schedule_pair))
         assert args.variant == 1119 and args.keys == [8192, 16384, 24576, 32768]
