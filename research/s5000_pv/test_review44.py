@@ -142,6 +142,30 @@ class RejectFaultyEvidence(unittest.TestCase):
         with self.assertRaises(AssertionError):
             run()
 
+    def test_reject_duplicate_or_changed_bracket(self):
+        from isolate82 import verify
+        before,mid,after=(DATA/f"cold82-{name}.jsonl.gz" for name in ("start","current","finish"))
+        inputs=(DATA/"primary44.json",DATA/"ir44.json",DATA/"stage44-previous.jsonl.gz")
+        for paths in ([before,mid,before],[mid,before,after]):
+            with self.subTest(paths=paths),self.assertRaises(AssertionError):
+                verify(paths,*inputs)
+
+    def test_geometry_does_not_count_pad_or_encoded_but_unused_pages(self):
+        from geometry84 import analyze,page_groups
+        z=analyze()
+        self.assertEqual(z["totals"]["valid_pairs"],48*32*32768*32769//2)
+        self.assertEqual(z["chunks"][0]["fp8_pairs"],0)
+        for item in z["chunks"][1:]:
+            n=item["context"]//64
+            self.assertEqual(item["mixed_layer"]["used_low"],n-2)
+            self.assertEqual(item["mixed_layer"]["prepared_low"],n-1)
+            # Count keys independently by reducing to the start of each
+            # 480-query group. Exclude the protected first history page.
+            valid=sum((item["context"]-8192+q-q%480)//64*64-64 for q in range(8192))
+            self.assertEqual(item["fp8_pairs"],valid*32*45)
+        with self.assertRaises(AssertionError):
+            page_groups(8192)
+
     def test_reject_other_board_and_other_ir(self):
         with self.assertRaises(AssertionError):
             stage35.analyze({"frozen":self.frozen, "candidate":self.change(0,("gpu",),"88")},reps=10)

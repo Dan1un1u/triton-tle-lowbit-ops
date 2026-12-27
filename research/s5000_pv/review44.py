@@ -35,6 +35,7 @@ from retrieval80 import study as template_analysis
 from risk81 import analyze as prompt_risk
 from isolate82 import analyze as bracket_check
 from single83 import archived as single_control
+from geometry84 import analyze as coverage_check
 from layerstat66 import analyze as layer_timing,inspect as check_layers
 
 
@@ -403,6 +404,8 @@ def verify(available=False,resample=False):
     for key in ("fresh57","ret57","single83"):
         if ready("miss80-"+key):
             same(as_json(template_analysis(DATA,key)),load("miss80-"+key),"retrieval errors "+key)
+    if ready("geometry84"):
+        same(as_json(coverage_check(DATA)),load("geometry84"),"causal work coverage")
     if ready("isolate82"):
         z=bracket_check([DATA/f"cold82-{k}.jsonl.gz" for k in ("start","current","finish")],
                         DATA/"primary44.json",DATA/"ir44.json",DATA/"stage44-previous.jsonl.gz")

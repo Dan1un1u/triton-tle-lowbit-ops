@@ -1,0 +1,95 @@
+{
+  "kind": "logical coverage only",
+  "source": {
+    "evidence": "stage44.jsonl.gz",
+    "sha256": "e4d950522ae8ab9c5451348dbe924418a296340be51c188c621d6552c539589e",
+    "prompts": 384,
+    "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-epi-g1x0"
+  },
+  "chunks": [
+    {
+      "context": 8192,
+      "active": 0,
+      "valid_pairs": 51545899008,
+      "fp8_pairs": 0,
+      "valid_pv_mac": 6597875073024,
+      "fp8_mac": 0,
+      "fp8_fraction": 0.0,
+      "mixed_layer": null,
+      "v8_pages": 0,
+      "repeated_v8_pages": 0
+    },
+    {
+      "context": 16384,
+      "active": 45,
+      "valid_pairs": 154625114112,
+      "fp8_pairs": 141200916480,
+      "valid_pv_mac": 19792014606336,
+      "fp8_mac": 18073717309440,
+      "fp8_fraction": 0.9131822944216137,
+      "mixed_layer": {
+        "visible": 100667392,
+        "mixed": 98056192,
+        "prepared_low": 255,
+        "used_low": 254,
+        "prepared_high": 129,
+        "dual_prepared": 128,
+        "dummy_pair_members_per_qhead": 104
+      },
+      "v8_pages": 11475,
+      "repeated_v8_pages": 0
+    },
+    {
+      "context": 24576,
+      "active": 45,
+      "valid_pairs": 257704329216,
+      "fp8_pairs": 237837680640,
+      "valid_pv_mac": 32986154139648,
+      "fp8_mac": 30443223121920,
+      "fp8_fraction": 0.9229091391811723,
+      "mixed_layer": {
+        "visible": 167776256,
+        "mixed": 165165056,
+        "prepared_low": 383,
+        "used_low": 382,
+        "prepared_high": 129,
+        "dual_prepared": 128,
+        "dummy_pair_members_per_qhead": 104
+      },
+      "v8_pages": 17235,
+      "repeated_v8_pages": 11475
+    },
+    {
+      "context": 32768,
+      "active": 45,
+      "valid_pairs": 360783544320,
+      "fp8_pairs": 334474444800,
+      "valid_pv_mac": 46180293672960,
+      "fp8_mac": 42812728934400,
+      "fp8_fraction": 0.9270778838608422,
+      "mixed_layer": {
+        "visible": 234885120,
+        "mixed": 232273920,
+        "prepared_low": 511,
+        "used_low": 510,
+        "prepared_high": 129,
+        "dual_prepared": 128,
+        "dummy_pair_members_per_qhead": 104
+      },
+      "v8_pages": 22995,
+      "repeated_v8_pages": 17235
+    }
+  ],
+  "totals": {
+    "valid_pairs": 824658886656,
+    "fp8_pairs": 713513041920,
+    "valid_pv_mac": 105556337491968,
+    "fp8_mac": 91329669365760,
+    "v8_pages": 51705,
+    "repeated_v8_pages": 28710,
+    "fp8_fraction": 0.8652220372150509,
+    "repeated_v8_payload_bytes": 940769280,
+    "retain_after_24k_bytes": 564756480,
+    "dual_rows_per_mixed_block": 8192
+  }
+}
