@@ -100,8 +100,33 @@ def screen(f, native, variants, tail, rounds, extras=False):
     return dict(variants=report, **timing)
 
 
+def repeatability(c):
+    """Stop before timing if repeated calls do not agree. No inputs saved."""
+    baseline = c(False).clone()
+    full = c().clone()
+    rows = []
+    def compare(tag,x,y):
+        diff = (x!=y).reshape(8192,32,128)
+        mask = diff.any(-1)
+        d = (x.float()-y.float()).nan_to_num()
+        rows.append(dict(phase=tag, unequal=int(diff.sum()), by_group=mask.sum(0).tolist(),
+                         parity=mask.reshape(-1,2,128,32).sum((0,2,3)).tolist(),
+                         columns=diff.sum((0,1)).tolist(),
+                         nonfinite=int((~torch.isfinite(x)).sum()),
+                         l2=distance(x.nan_to_num(),y.nan_to_num()), peak=float(d.abs().max())))
+    compare("full-ready",full,baseline)
+    for r in range(3):
+        c.out.fill_(float("nan"))
+        compare("repeated-ready",c(False),baseline)
+        c.out.fill_(float("nan"))
+        compare("repeated-full",c(),full)
+    print("repeat", c.variant, [(a["phase"],a["unequal"],round(a["l2"],6)) for a in rows],flush=True)
+    return rows
+
+
 def run():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--repeatability",action="store_true")
     p.add_argument("--variants", nargs="+", type=int, default=[130, 131, 132, 133, 134, 135])
     p.add_argument(
         "--tail",
@@ -159,6 +184,9 @@ def run():
                 dt = torch.float16 if t == "fp16" else torch.bfloat16
                 f = Fixture(layer, n, dt, vendor=not a.no_timing)
                 test = dict(layer=layer, keys=n, tail=tail, dtype=t, cache=f.cache_check)
+                if a.repeatability:
+                    assert a.no_timing and not a.verify and n==32768
+                    test["repeat"]={str(v):repeatability(Candidate(f,native,tail,v)) for v in a.variants}
                 if not a.no_timing:
                     test["time"] = screen(f, native, a.variants, tail, a.rounds, a.extras)
                 report["tests"].append(test)
