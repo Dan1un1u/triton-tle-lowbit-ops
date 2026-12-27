@@ -487,9 +487,10 @@ __device__ __forceinline__ void consume(
     constexpr bool fast=(Flags&256)!=0;
     // Reinterpreting 0x4b400000+dot avoids scalar conversion instructions.
     // With |dot|<=128*127*127 this exactly recovers signed integer sums.
-    constexpr int cost_probe=(Pickup>>17)&7;
+    // Bit 29 belongs exclusively to the legacy compact-P experiment.
+    constexpr int local_v=(Pickup&(1<<30)) ? ((Pickup>>17)&7) : 0;
+    constexpr int cost_probe=local_v ? 0 : ((Pickup>>17)&7);
     static_assert(!cost_probe || (PV_FAMILY==87 && !Edge && !fp_inner));
-    constexpr int local_v=(Pickup>>29)&3;
     constexpr bool shift=!fp_inner&&(Flags&512)!=0;
     static_assert(!local_v || (!Edge && !fp_inner && !wide && !(Tune&(3<<21)) && T==128));
     constexpr int defer=fp_inner?0:((Tune>>21)&3);
@@ -1278,7 +1279,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     constexpr bool fp_inner=(Path&(1<<28))!=0;
     const Word* v=fp_inner?a.edge+head*(n+Lead)*32:a.v+head*n*16;
     const int* seed=nullptr;
-    if constexpr((Pickup>>29)&3)
+    if constexpr(Pickup&(1<<30))
         seed=reinterpret_cast<const int*>(a.v+4*n*16)+head*n;
     if constexpr(Path&(1<<22)) seed=reinterpret_cast<const int*>(a.v+4*n*16)+head*n;
     int stop=history+(first/(8*128)+1)*128-a.tail;
@@ -1668,7 +1669,7 @@ inline void route(Args a,hipStream_t stream) {
 #if PV_FAMILY == 127
 template<int Variant>
 inline void group_scale(Args a,hipStream_t stream) {
-    constexpr int pickup=161|(3<<13)|(1<<24)|(Variant<<29);
+    constexpr int pickup=161|(3<<13)|(1<<24)|(1<<30)|(Variant<<17);
     // Step depends on the output channel and the key group. The scalar
     // alternating-bias sum is no longer valid. Subtract it before the FMA.
     constexpr int tune=Tune&~(3<<21);
