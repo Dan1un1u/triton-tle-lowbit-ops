@@ -22,6 +22,10 @@ def summarize(trace, audit):
              "calibrate_pages":"_page_stats", "calibrate_reduce":"_affine",
              "pack_pv":"_prepare", "history":"history_q160_cached_anchor",
              "tail_frozen":"causal_q96_one_producer", "tail_pv":"causal_q96_pv_guard"}
+    split=any("fused_writeback<0>" in e["name"] and e["ts"]<cut for e in kernels)
+    if split:
+        for i,name in enumerate(("write_q","write_k","write_v")):
+            matches[name]=f"fused_writeback<{i}>"
     counts=collections.Counter()
     by_phase={"prefill":0., "decode":0.}
     for event in kernels:
@@ -34,6 +38,14 @@ def summarize(trace, audit):
             match = event["name"]==pattern if key=="pack_pv" else pattern in event["name"]
             if match:
                 times[key].append(event)
+    if split:
+        assert not times["write"]
+        for k in ("write_q","write_k","write_v"):
+            assert len(times[k])==192
+        for i in range(192):
+            parts=[times[k][i] for k in ("write_q","write_k","write_v")]
+            assert parts[0]["ts"]<parts[1]["ts"]<parts[2]["ts"]<times["history"][i]["ts"]
+            times["write"].append(dict(ts=parts[0]["ts"],dur=sum(v["dur"]for v in parts)))
     print("matched",{k:len(v) for k,v in times.items()})
     if len(times["history"])!=192 or len(times["pack_pv"])!=sum(map(len,ids.values())):
         print(counts.most_common(36))
@@ -77,6 +89,9 @@ def summarize(trace, audit):
                     history_pv=[e for j,e in enumerate(history) if j in active],
                     history_frozen=[e for j,e in enumerate(history) if j not in active],
                     tail_frozen=tail_old,tail_pv=tail_new)
+        if split:
+            for k in ("write_q","write_k","write_v"):
+                groups[k]=span(k,a,48)
         if i==1:
             for k in ("calibrate_pages","calibrate_reduce"):
                 groups[k]=span(k,0,n)

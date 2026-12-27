@@ -115,7 +115,12 @@ def patch_tail(folder, guard, restore):
         s=bridge(s,restore,True)
         restore="epi14"
     option = int(restore[3:]) if restore[3:].isdigit() else -1
-    if 80<=option<=89:
+    twin = option if option in (90,91) else 0
+    if twin:
+        assert guard==("g0x0" if raw_fp else "g1x0")
+        option=67
+        restore="epi14"
+    elif 80<=option<=89:
         from terminal34 import tail
         u.write_text(tail(u.read_text(),option))
         option=67
@@ -223,6 +228,10 @@ def patch_tail(folder, guard, restore):
     if option in range(60,70):
         from causal32 import apply
         s=apply(s,option,not raw_fp)
+    if twin:
+        from skew37 import coissue
+        s,mu=coissue(s,u.read_text(),"twin" if twin==90 else "twinv",int(not raw_fp))
+        u.write_text(mu)
     h.write_text(s)
 
 

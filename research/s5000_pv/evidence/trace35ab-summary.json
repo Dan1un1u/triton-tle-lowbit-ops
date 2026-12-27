@@ -1,0 +1,171 @@
+{
+  "n": 12,
+  "groups": {
+    "trajectory": 12
+  },
+  "seed": 261227,
+  "reps": 20000,
+  "section": "trajectory",
+  "metadata": {
+    "matched": {
+      "file": "trace35ab-matched.jsonl.gz",
+      "sha256": "65ad86c0dfcb763fc93d471fd12f708b71128f547d4e3264bc0d258fea4c11d5",
+      "mode": "matched",
+      "arm": "portable",
+      "gpu": "4",
+      "count": 12,
+      "warmup": 3,
+      "crossover": null,
+      "vllm": "0.28.0",
+      "torch": "2.11.0.post2+musa5.2.0",
+      "triton": "3.6.0",
+      "fp8_hashes": [
+        "7ae86243176d93616d7ed669e3fe64a242cee20bb23a2031b6320237c83ef3d6",
+        "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+      ],
+      "fp16_hashes": [
+        "1f91c117b6947c2c1c786bfc4a2a7f833055860de0c1f59c1f8ec176b8a2364d",
+        "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+      ],
+      "writer": "4d7edd2b8195300ccd6e11682497669a20158f97a318fd3346278c59e722e813",
+      "active_fp8": 0,
+      "active_fp16": 192,
+      "cpu_error": 5.520197597361674e-05,
+      "guard_error": 0.00020190857074202506,
+      "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-epi-g1x0",
+      "guard": "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2"
+    },
+    "candidate": {
+      "file": "trace35ab.jsonl.gz",
+      "sha256": "faff8b00bcbcec7105c9b372615147ff3614bfd37dfc72c7b54f71027174bfc3",
+      "mode": "candidate",
+      "arm": "portable",
+      "gpu": "4",
+      "count": 12,
+      "warmup": 3,
+      "crossover": null,
+      "vllm": "0.28.0",
+      "torch": "2.11.0.post2+musa5.2.0",
+      "triton": "3.6.0",
+      "fp8_hashes": [
+        "7ae86243176d93616d7ed669e3fe64a242cee20bb23a2031b6320237c83ef3d6",
+        "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+      ],
+      "fp16_hashes": [
+        "1f91c117b6947c2c1c786bfc4a2a7f833055860de0c1f59c1f8ec176b8a2364d",
+        "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+      ],
+      "writer": "4d7edd2b8195300ccd6e11682497669a20158f97a318fd3346278c59e722e813",
+      "active_fp8": 135,
+      "active_fp16": 57,
+      "cpu_error": 5.520197597361674e-05,
+      "guard_error": 0.00020190857074202506,
+      "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-epi-g1x0",
+      "guard": "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2"
+    }
+  },
+  "arms": {
+    "matched": {
+      "ms": {
+        "prefill": {
+          "mean": 2005.6817647224914,
+          "lo": 2003.692842653254,
+          "hi": 2007.4804523455289
+        },
+        "decode": {
+          "mean": 1252.3896622781951,
+          "lo": 1251.174909933858,
+          "hi": 1253.6373387556523
+        },
+        "wall": {
+          "mean": 3261.547305776427,
+          "lo": 3259.5645769809685,
+          "hi": 3263.600515337506
+        }
+      },
+      "p50_ms": [
+        2006.6466652788222,
+        1252.1448698826134,
+        3261.610323097557
+      ],
+      "p95_ms": [
+        2009.122366271913,
+        1255.4567414335907,
+        3267.844109656289
+      ]
+    },
+    "candidate": {
+      "ms": {
+        "prefill": {
+          "mean": 1899.3814571294934,
+          "lo": 1897.6547069711767,
+          "hi": 1901.1306511296425
+        },
+        "decode": {
+          "mean": 1251.0657015567024,
+          "lo": 1249.8686970056344,
+          "hi": 1252.283124703293
+        },
+        "wall": {
+          "mean": 3153.9897348266095,
+          "lo": 3152.1709311190834,
+          "hi": 3155.9152295269696
+        }
+      },
+      "p50_ms": [
+        1898.9819008857012,
+        1250.5903746932745,
+        3152.8371339663863
+      ],
+      "p95_ms": [
+        1903.579056635499,
+        1253.949260013178,
+        3159.267382742837
+      ]
+    }
+  },
+  "comparisons": {
+    "candidate vs matched": {
+      "speedup": {
+        "mean": [
+          1.0559657498992583,
+          1.0010582663403251,
+          1.0341020675375567
+        ],
+        "lo": [
+          1.0545341547392073,
+          0.9991775141899631,
+          1.0331843855356102
+        ],
+        "hi": [
+          1.0573923900162743,
+          1.0029709520392114,
+          1.0350326021061336
+        ]
+      },
+      "saved_ms": {
+        "mean": [
+          106.30030759299802,
+          1.3239607214927673,
+          107.55757094981755
+        ],
+        "lo": [
+          103.65273383989324,
+          -1.0297398956026882,
+          104.71792772683952
+        ],
+        "hi": [
+          108.95142079292161,
+          3.714212189273211,
+          110.45116060025354
+        ]
+      },
+      "wins": [
+        12,
+        6,
+        12
+      ],
+      "same_tokens": 12
+    }
+  }
+}

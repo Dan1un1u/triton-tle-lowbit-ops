@@ -2,26 +2,27 @@
 from generate import replace
 
 
-def change(s, flag):
+def change(s, flag, *, compact=False):
     # MP31 M32N64 SQMMA: eight aligned columns per lane on this variant.
     # Padding here leaves the paged tensors and the TME descriptors untouched.
     import re
     n, width = map(int,re.fullmatch("pad([0-9]+)w([124])",flag).groups())
     assert 8<=n<=16 and n%width==0
+    stride = 8*n if compact else (128 if n!=8 else 64)
+    assert stride%2==0
     if n!=8:
         s=replace(s, "KStage * size<1>(TileShape{}), 256> smem_k_scale;",
-                  "KStage * 128, 256> smem_k_scale;")
+                  f"KStage * {stride}, 256> smem_k_scale;")
         s=replace(s,"float* target = shared_storage.smem_k_scale.data() + stage * columns;",
-                  "float* target = shared_storage.smem_k_scale.data() + stage * 128;")
+                  f"float* target = shared_storage.smem_k_scale.data() + stage * {stride};")
         s=replace(s,"shared_storage.smem_k_scale.data() + pipe_state_k.index() * columns;",
-                  "shared_storage.smem_k_scale.data() + pipe_state_k.index() * 128;",2)
+                  f"shared_storage.smem_k_scale.data() + pipe_state_k.index() * {stride};",2)
         if n%2:
             store=f"""int col=(lane>>2)*{n}+(lane&3)*2;
           target[col]=scales.x; target[col+1]=scales.y;"""
         else:
             store=f"reinterpret_cast<float2*>(target)[(lane>>2)*{n//2}+(lane&3)] = scales;"
         s=replace(s,"reinterpret_cast<float2*>(target)[lane] = scales;",store,3)
-    stride=128 if n!=8 else 64
     s=replace(s,"return storage.smem_k_scale.data() + stage * size<1>(TileShape{});",
               f"return storage.smem_k_scale.data() + stage * {stride} + (get<1>(coords_mn(0,0))>>3)*{n};")
     s=replace(s,"scales[get<1>(coords_mn(0,j+n))]","scales[j+n]")

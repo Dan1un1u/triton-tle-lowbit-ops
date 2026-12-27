@@ -115,6 +115,12 @@ def generate(work, name):
             assert "g0x0" in flags
             # Boundary setup has to run before this wrapper.
             pass
+        elif flag.startswith("twin"):
+            from skew37 import coissue
+            s,mu=coissue(s,mu,flag)
+        elif flag.startswith("alu"):
+            from issue36 import apply as math_group
+            s,sm=math_group(s,sm,flag)
         elif flag.startswith("lead"):
             from load35 import move
             s=move(s,flag)
@@ -127,9 +133,9 @@ def generate(work, name):
         elif flag.startswith("cta"):
             from squad32 import compact as shrink
             s,mu=shrink(s,mu,int(flag[3:]))
-        elif flag.startswith("pad"):
+        elif flag.startswith(("pad","slim")):
             from coef32 import change as stripes
-            s=stripes(s,flag)
+            s=stripes(s,flag.replace("slim","pad"),compact=flag.startswith("slim"))
         elif flag.startswith("pl") or flag in ("p4","pwords","pvec","interleave","fullks","diagfloat"):
             from pack32 import change
             s,sm=change(s,sm,flag)

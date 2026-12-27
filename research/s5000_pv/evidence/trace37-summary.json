@@ -1,0 +1,171 @@
+{
+  "n": 12,
+  "groups": {
+    "trajectory": 12
+  },
+  "seed": 261227,
+  "reps": 20000,
+  "section": "trajectory",
+  "metadata": {
+    "matched": {
+      "file": "trace37-matched.jsonl.gz",
+      "sha256": "e6cea78dfe44fe2dab155dcbeae475aabd3737ed252217c943a2ea2b3963241d",
+      "mode": "matched",
+      "arm": "portable",
+      "gpu": "2",
+      "count": 12,
+      "warmup": 3,
+      "crossover": null,
+      "vllm": "0.28.0",
+      "torch": "2.11.0.post2+musa5.2.0",
+      "triton": "3.6.0",
+      "fp8_hashes": [
+        "b685a4994f30df3ed10d7ad86a86badbe377bca522504a4c1f6a5e534f35d0a7",
+        "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+      ],
+      "fp16_hashes": [
+        "7db4a257b6bbea79c989833bfa3ff55470daae3afab7e33da53107032d6eae22",
+        "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+      ],
+      "writer": "4d7edd2b8195300ccd6e11682497669a20158f97a318fd3346278c59e722e813",
+      "active_fp8": 0,
+      "active_fp16": 192,
+      "cpu_error": 5.520197597361674e-05,
+      "guard_error": 0.00020190857074202506,
+      "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-twin-epi-g1x0",
+      "guard": "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin"
+    },
+    "candidate": {
+      "file": "trace37.jsonl.gz",
+      "sha256": "6c33f6d987f1f855f95b40f1095fee6f988d4da20b16d87f6f12254753283790",
+      "mode": "candidate",
+      "arm": "portable",
+      "gpu": "2",
+      "count": 12,
+      "warmup": 3,
+      "crossover": null,
+      "vllm": "0.28.0",
+      "torch": "2.11.0.post2+musa5.2.0",
+      "triton": "3.6.0",
+      "fp8_hashes": [
+        "b685a4994f30df3ed10d7ad86a86badbe377bca522504a4c1f6a5e534f35d0a7",
+        "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+      ],
+      "fp16_hashes": [
+        "7db4a257b6bbea79c989833bfa3ff55470daae3afab7e33da53107032d6eae22",
+        "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+      ],
+      "writer": "4d7edd2b8195300ccd6e11682497669a20158f97a318fd3346278c59e722e813",
+      "active_fp8": 135,
+      "active_fp16": 57,
+      "cpu_error": 5.520197597361674e-05,
+      "guard_error": 0.00020190857074202506,
+      "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-twin-epi-g1x0",
+      "guard": "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin"
+    }
+  },
+  "arms": {
+    "matched": {
+      "ms": {
+        "prefill": {
+          "mean": 1955.8861516416073,
+          "lo": 1952.9481565754395,
+          "hi": 1958.4672898675005
+        },
+        "decode": {
+          "mean": 1256.0362068470567,
+          "lo": 1255.50370941055,
+          "hi": 1256.6608224316344
+        },
+        "wall": {
+          "mean": 3216.565386702617,
+          "lo": 3213.1231094438895,
+          "hi": 3219.6778782701585
+        }
+      },
+      "p50_ms": [
+        1956.1046524904668,
+        1255.8886986225843,
+        3215.949945617467
+      ],
+      "p95_ms": [
+        1961.8595062289387,
+        1257.855680398643,
+        3224.076163582504
+      ]
+    },
+    "candidate": {
+      "ms": {
+        "prefill": {
+          "mean": 1778.8820137114574,
+          "lo": 1775.7315197416272,
+          "hi": 1782.1917655004654
+        },
+        "decode": {
+          "mean": 1255.661056842655,
+          "lo": 1254.7619234013837,
+          "hi": 1256.674594131376
+        },
+        "wall": {
+          "mean": 3038.83726359345,
+          "lo": 3035.641017385448,
+          "hi": 3042.1840346166086
+        }
+      },
+      "p50_ms": [
+        1777.6839029975235,
+        1255.4172570817173,
+        3038.6162530630827
+      ],
+      "p95_ms": [
+        1788.2675934117287,
+        1258.1650487612933,
+        3048.320833966136
+      ]
+    }
+  },
+  "comparisons": {
+    "candidate vs matched": {
+      "speedup": {
+        "mean": [
+          1.09950302300311,
+          1.0002987669342436,
+          1.0584855678974405
+        ],
+        "lo": [
+          1.0971464972300526,
+          0.9993234772505146,
+          1.0570008195687122
+        ],
+        "hi": [
+          1.1020065444758687,
+          1.001256317166695,
+          1.060008905189725
+        ]
+      },
+      "saved_ms": {
+        "mean": [
+          177.0041379301499,
+          0.375150004401803,
+          177.72812310916697
+        ],
+        "lo": [
+          173.05856783835543,
+          -0.8502401605560351,
+          173.3408603254552
+        ],
+        "hi": [
+          181.20637660031198,
+          1.5768720069900148,
+          182.1939834704
+        ]
+      },
+      "wins": [
+        12,
+        6,
+        12
+      ],
+      "same_tokens": 11
+    }
+  }
+}
