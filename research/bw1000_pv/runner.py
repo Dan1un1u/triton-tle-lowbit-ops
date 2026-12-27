@@ -130,6 +130,7 @@ def launch():
         choices=(
             "micro",
             "moe",
+            "expert-pmc",
             "producer",
             "page-build",
             "mv-build",
@@ -409,6 +410,7 @@ def launch():
         "survey": ["survey", "custom", "/work/survey.py"],
         "micro": ["micro", "custom", "/work/micro.py"],
         "moe": ["moe", "custom", "/work/moe_replay.py"],
+        "expert-pmc": ["expert-pmc", "custom", "/work/expert_pmc.py"],
         "design": ["design", "custom", "/work/pv_design.py"],
         "fit": ["fit", "custom", "/work/fit_screen.py"],
         "delta": ["delta", "custom", "/work/pv_delta.py"],
