@@ -53,6 +53,13 @@ def check(directory):
                 assert math.isfinite(a["pv_only_l2"]) and a["pv_only_l2"] >= 0
                 if t.get("time"):
                     assert t["time"]["median_us"][f"pv{v}_full"] > 0
+    if "events" in records:
+        counters = records["events"]
+        assert counters["metrics"].keys() == counters["symbols"].keys()
+        for measurements in counters["metrics"].values():
+            assert "SQ_WAVES" in measurements and measurements["SQ_WAVES"]["minimum"] > 0
+            for v in measurements.values():
+                assert 0 <= v["minimum"] <= v["median"] <= v["maximum"] < math.inf
     if directory.name in ("b132","b142"):
         variant = 1184 if directory.name=="b132" else 1209
         for label, n in (("front",8), ("back",6)):
@@ -224,6 +231,22 @@ def check(directory):
         assert cfg["bus"]==bus and cfg["binary"]==binary and cfg["stage"]==stage
         assert cfg["producer"]["binary"] == records["joint"]["producer"]
         assert cfg["decode_route"]["binary"] == records["routing"]["binary"]
+        for t in records["moe"]["tests"]:
+            assert cfg["expert_next"]["code"]["square"] == t["kernels"]["square"]
+            assert cfg["mixer"]["code"] == t["mix256"]
+        if "decode_pages" in cfg:
+            fast = cfg["decode_pages"]
+            assert not fast["shadow"]
+            assert all(fast[k]==records["pageproof"][k] for k in
+                       ("choice","library","geometry","merge","captured"))
+        if "decode_mv" in cfg:
+            mv = cfg["decode_mv"]
+            assert not mv["shadow"] and mv["library"] == records["mvproof"]["library"]
+            for name,mode in mv["modes"].items():
+                assert mode == records["mvproof"]["modes"][name] and mv["captured"][name] == 48
+        if cfg.get("refinement",{}).get("format") == 2:
+            from prefill_rules import validated
+            validated(cfg["refinement"], records["both"])
     if "live" in records:
         snap, ref = records["live"], records["checked"]
         assert snap["diagnostic"] and ref["verified"] and ref["complete"]
