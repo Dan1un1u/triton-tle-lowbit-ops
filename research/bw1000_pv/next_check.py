@@ -53,6 +53,28 @@ def check(directory):
                 assert math.isfinite(a["pv_only_l2"]) and a["pv_only_l2"] >= 0
                 if t.get("time"):
                     assert t["time"]["median_us"][f"pv{v}_full"] > 0
+    if directory.name == "b132":
+        for label, n in (("front",8), ("back",6)):
+            cases=records[label]["tests"]
+            assert records[label]["complete"] and len(cases)==4
+            assert {(r["variant"],r["dtype"]) for r in cases} == {
+                (v,dtype) for v in (1153,1184) for dtype in ("torch.float16","torch.bfloat16")}
+            for r in cases:
+                assert len(r["checks"])==n
+                assert all(c["prior_elements_changed"]==0 for c in r["checks"])
+        for label, v in (("stress",1184),("control",1153)):
+            assert records[label]["variant"]==v and len(records[label]["tests"])==2
+            for trials in records[label]["tests"].values():
+                assert len(trials)==13 and all(0<=t["l2"]<.01 for t in trials)
+                assert max(t["flags"] for t in trials)==8192
+        full=records["real"]["tests"]
+        assert len(full)==8 and all(t["layer"] in (0,1) for t in full)
+        assert all(max(t["accuracy"]["1184"]["head_pv_l2"])<.01 for t in full)
+    if directory.name == "a130":
+        from pressure_audit import analyze as perturbation
+        check_pressure = perturbation(records["tail"], records["linked"])
+        assert check_pressure["measured"]["combined"]["positive"] == 25
+        assert check_pressure["measured"]["total_interaction"]["positive"] == 0
     if "equiv" in records:
         eq = records["equiv"]
         assert eq["complete"]
@@ -179,6 +201,11 @@ def check(directory):
             assert nodes("_produce") == audit["producer"]["captured"]
         if "decode_route" in audit:
             assert nodes("_rank8") == audit["decode_route"]["captured"]
+        if "decode_mv" in audit:
+            mv = audit["decode_mv"]
+            assert nodes("wave_mv<") == 48*len(mv["modes"]) and not mv["shadow"]
+            assert nodes("wave_mv<1536, 2048,") == mv["captured"].get("gate",0)
+            assert nodes("wave_mv<2048, 4096,") == mv["captured"].get("o",0)
         if "decode_pages" in audit:
             assert nodes("page_pair") == audit["decode_pages"]["captured"]
             assert not nodes("decode_page_wave")
@@ -234,6 +261,15 @@ def check(directory):
             if "route" in run:
                 assert a["decode_route"]["captured"] == 48 and a["decode_route"]["mode"] == "key"
                 assert a["decode_route"]["binary"] == records["routing"]["binary"]
+            if "mv_proof" in run:
+                evidence = run["mv_proof"]
+                proj = a["decode_mv"]
+                assert proj == run["capture"]["projection_capture"] and not proj["shadow"]
+                assert evidence["verified"] and evidence["steps"] == 6096 and evidence["replays"] == 127
+                assert proj["modes"].items() <= evidence["modes"].items()
+                assert proj["library"] == evidence["library"]
+                assert all(proj["captured"][k] == 48 and evidence["tests"][k]["changed"] == 0
+                           for k in proj["modes"])
     if "pageproof" in records:
         q=records["pageproof"]
         page=json.loads((directory.parent/m["notes"]["pages"]/"pages.json").read_bytes())

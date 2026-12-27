@@ -1,0 +1,14 @@
+{
+  "source": "4c22e3785b6b735ca888986d1da20963ca152f9b",
+  "board": "0000:77:00.0",
+  "files": {
+    "both.json": "cb7ed0b5b05687589117bd6afb68ba78c41aa8ce680dc39ca5db1a82e230a05b",
+    "routing.json": "71f57d0cfb213eed1f1df86562c2489e6f207697ce89a9eca7836a8d43bbab7d",
+    "spans.json": "7af3ac08cf0f48d7fbce1d35e0e13ed37f6ca583336d81ce4b10f6619ed4c40e",
+    "joint.json": "c6ece3a4b0f1437e795ad534574229b4f7216b7d637346a1a88f6903aa3d4813",
+    "solo.json": "c6fadfb6eb7c112eab1c15db1a3700e0c647da568ae387db39ee0f6a460125c7"
+  },
+  "notes": {
+    "expert": "c117v"
+  }
+}
