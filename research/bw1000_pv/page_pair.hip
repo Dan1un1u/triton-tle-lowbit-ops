@@ -1,0 +1,181 @@
+// D111. Two packed INT8 pages, exact Decode geometry. Derived from the frozen
+// attention_decode_fragment_mask.hip mode 5. The cache format never changes.
+#include <hip/hip_runtime.h>
+#include <du_mma.h>
+#include <cstdint>
+
+namespace {
+using namespace du::dumma;
+using QA = DUFragment<matrix_a, 16, 16, 32, signed char, row_major>;
+using KB = DUFragment<matrix_b, 16, 16, 32, signed char, col_major>;
+using CI = DUFragment<accumulator, 16, 16, 32, int>;
+using PA = DUFragment<matrix_a, 16, 16, 16, __half, row_major>;
+using VB = DUFragment<matrix_b, 16, 16, 16, __half, col_major>;
+using CF = DUFragment<accumulator, 16, 16, 16, float>;
+using Half2 = _Float16 __attribute__((ext_vector_type(2)));
+using F4 = float __attribute__((ext_vector_type(4)));
+
+struct Args {
+    const int8_t *q, *k, *v;
+    const float *qs, *ks, *vs;
+    const int *table, *length;
+    float *partial, *maximum, *mass;
+    int pages, keys, splits, k_stride, v_stride, ks_stride, vs_stride;
+    float scale;
+};
+
+template<typename T>
+__device__ __forceinline__ T load_fragment(const int8_t* p) {
+    T y;
+    __builtin_memcpy(y.x, __builtin_assume_aligned(p, 8), 8);
+    return y;
+}
+
+__device__ __forceinline__ VB expand(uint32_t x) {
+    x ^= 0x80808080u;
+    const auto b = __builtin_bit_cast(Half2, 0x64806480u);
+    const auto a = __builtin_bit_cast(Half2, __builtin_amdgcn_perm(0x64646464u, x, 0x04010400u)) - b;
+    const auto c = __builtin_bit_cast(Half2, __builtin_amdgcn_perm(0x64646464u, x, 0x04030402u)) - b;
+    VB v;
+    __builtin_memcpy(v.x, &a, 4);
+    __builtin_memcpy(v.x+2, &c, 4);
+    return v;
+}
+
+// Mode 0 keeps the old LDS and partial layout. 1 changes only the LDS bank
+// mapping. 2 stores contiguous [column block,group,h,i] vectors for the merge.
+// 3 shares the final work: wave 0 sends columns 4..7 and wave 1 sends 0..3.
+template<int Mode>
+__global__ void page_pair(Args a) {
+    constexpr bool packed = Mode>=2;
+    constexpr bool dual = Mode==3;
+    const int w=threadIdx.x/64, lane=threadIdx.x%64, h=lane%16, g=lane/16;
+    const int split=blockIdx.x, kv=blockIdx.y, qi=kv*8+h, logical=2*split+w;
+    const int id=logical<(a.keys+63)/64 ? a.table[logical] : -1;
+    const bool mapped=unsigned(id)<unsigned(a.pages);
+    const int p=mapped?id:0;
+    const int valid=mapped?min(64,max(0, min(a.keys,*a.length)-logical*64)):0;
+    const auto k=a.k+p*a.k_stride+kv*8192;
+    const auto v=reinterpret_cast<const uint32_t*>(a.v+p*a.v_stride+kv*8192);
+    const auto ks=a.ks+p*a.ks_stride+kv, vs=a.vs+p*a.vs_stride+kv;
+    const float qs=h<8?a.qs[qi]*a.scale:0.f;
+    QA q[4];
+    #pragma unroll
+    for(int j=0; j<4; ++j) {
+        if(h<8) q[j]=load_fragment<QA>(a.q+qi*128+j*32+g*8);
+        else __builtin_memset(q[j].x,0,8);
+    }
+    float score[4][4], high=-INFINITY;
+    #pragma unroll
+    for(int t=0;t<4;++t) {
+        CI dot;
+        du_fill_fragment(dot,0);
+        #pragma unroll
+        for(int j=0;j<4;++j) {
+            KB b=load_fragment<KB>(k+((t*4+j)*64+lane)*8);
+            du_mma_sync(dot,q[j],b,dot);
+        }
+        #pragma unroll
+        for(int i=0;i<4;++i) {
+            int u=t*16+4*g+i;
+            float x=u<valid?float(dot.x[i])*(qs*ks[u*4]):-INFINITY;
+            score[t][i]=x;
+            high=fmaxf(high,x);
+        }
+    }
+    high=fmaxf(high,__shfl_xor(high,16,64));
+    high=fmaxf(high,__shfl_xor(high,32,64));
+    float safe=high==-INFINITY?0.f:high;
+    PA y[4];
+    float mass=0.f;
+    #pragma unroll
+    for(int t=0;t<4;++t) {
+        #pragma unroll
+        for(int i=0;i<4;++i) {
+            int u=t*16+4*g+i;
+            float x=__builtin_amdgcn_exp2f(score[t][i]-safe);
+            mass+=x;
+            y[t].x[i]=__float2half_rn(x*(u<valid?vs[u*4]:0.f));
+        }
+    }
+    mass+=__shfl_xor(mass,16,64);
+    mass+=__shfl_xor(mass,32,64);
+    F4 result[8];
+    #pragma unroll
+    for(int c=0;c<8;++c) {
+        CF dot;
+        du_fill_fragment(dot,0.f);
+        #pragma unroll
+        for(int t=0;t<4;++t) {
+            VB b=expand(v[(t*8+c)*64+lane]);
+            du_mma_sync(dot,y[t],b,dot);
+        }
+        __builtin_memcpy(result+c,dot.x,16);
+    }
+    __shared__ F4 other[256];
+    __shared__ float peaks[dual?2:1][8], norms[8];
+    const int column=g*8+h;
+    const int packet=kv*a.splits+split;
+    const int dest=packed?packet*8+h:qi*a.splits+split;
+    auto word=[&](int c,int i) {
+        return (Mode==0)?h*128+c*16+i*4+g:(c*4+i)*32+column;
+    };
+    if(h<8 && (dual || w==1)) {
+        if(g==0) {
+            peaks[dual?w:0][h]=high;
+            if(w==1) norms[h]=mass;
+        }
+        #pragma unroll
+        for(int j=0;j<(dual?4:8);++j) {
+            int c=j+(dual?4*(1-w):0);
+            if constexpr(packed) other[c*32+column]=result[c];
+            else {
+                #pragma unroll
+                for(int i=0;i<4;++i) reinterpret_cast<float*>(other)[word(c,i)]=result[c][i];
+            }
+        }
+    }
+    __syncthreads();
+    if(h<8 && (dual || w==0)) {
+        const float first=dual?peaks[0][h]:high, second=peaks[dual?1:0][h];
+        const float top=fmaxf(first,second), anchor=top==-INFINITY?0.f:top;
+        const float l=__builtin_amdgcn_exp2f(first-anchor), r=__builtin_amdgcn_exp2f(second-anchor);
+        if(w==0 && g==0) {
+            a.maximum[dest]=top;
+            a.mass[dest]=l*mass+r*norms[h];
+        }
+        #pragma unroll
+        for(int j=0;j<(dual?4:8);++j) {
+            int c=j+(dual?4*w:0);
+            if constexpr(packed) {
+                const F4 remote=other[c*32+column], local=result[c];
+                const F4 z=(dual && w==1)?l*remote+r*local:l*local+r*remote;
+                reinterpret_cast<F4*>(a.partial)[packet*256+c*32+column]=z;
+            } else {
+                #pragma unroll
+                for(int i=0;i<4;++i)
+                    a.partial[dest*128+c*16+4*i+g]=l*result[c][i]+r*reinterpret_cast<float*>(other)[word(c,i)];
+            }
+        }
+    }
+}
+}
+
+extern "C" int run_pair(
+    const int8_t* q, const int8_t* k, const int8_t* v, const float* qs, const float* ks, const float* vs,
+    const int* table, const int* length, float* partial, float* maximum, float* mass,
+    int pages, int keys, int splits, int k_stride, int v_stride, int ks_stride, int vs_stride,
+    float scale, hipStream_t stream, int page_group, int mode
+) {
+    if(page_group!=2 || splits!=(keys+127)/128) return hipErrorInvalidValue;
+    const Args a{q,k,v,qs,ks,vs,table,length,partial,maximum,mass,pages,keys,splits,
+                 k_stride,v_stride,ks_stride,vs_stride,scale};
+    const dim3 grid(splits,4);
+    switch(mode) {
+#define MODE(N) case N: page_pair<N><<<grid,128,0,stream>>>(a); break;
+        MODE(0) MODE(1) MODE(2) MODE(3)
+#undef MODE
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+}

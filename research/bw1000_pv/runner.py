@@ -127,6 +127,7 @@ def launch():
             "micro",
             "moe",
             "producer",
+            "page-build",
             "route",
             "delta",
             "design",
@@ -248,16 +249,17 @@ def launch():
             p.error("Use --verified with a four-chunk replay")
         pressure_proof = pressure.evidence(a.verified, HERE)
     script = REPLAY.read_text()
-    if a.action == "compile":
+    if a.action in ("compile", "page-build"):
+        stem = "pv_wave" if a.action == "compile" else "page_pair"
         # No devices, card lock or model mounts while preparing the binary.
         out.mkdir(mode=0o700, parents=True)
         image = next(line.split("=", 1)[1] for line in script.splitlines() if line.startswith("image="))
-        for name in ("build.sh", "pv_wave.hip"):
+        for name in ("build.sh", stem + ".hip"):
             shutil.copyfile(HERE / name, out / name)
         report = {
             "args": sys.argv[1:],
             "image": image,
-            "source": {name: sha(out / name) for name in ("build.sh", "pv_wave.hip")},
+            "source": {name: sha(out / name) for name in ("build.sh", stem + ".hip")},
         }
         (out / "run.json").write_text(json.dumps(report, indent=2) + "\n")
         subprocess.run(
@@ -277,12 +279,12 @@ def launch():
                 "bash",
                 image,
                 "build.sh",
-                "pv_wave.hip",
+                stem + ".hip",
                 *a.args,
             ],
             check=True,
         )
-        report["binary"] = sha(out / "pv_wave.so")
+        report["binary"] = sha(out / (stem + ".so"))
         (out / "run.json").write_text(json.dumps(report, indent=2) + "\n")
         return
     # Reuse the handoff preamble verbatim for device, shared lock, idle check,
