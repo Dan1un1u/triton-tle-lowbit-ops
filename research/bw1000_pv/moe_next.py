@@ -44,6 +44,8 @@ MODES = {
     "mix1024": (False, 1024),
     "mix256": (False, 256),
     "scatter256": (True, 256),
+    "row32": (False, 0),
+    "row64": (False, 0),
 }
 
 
@@ -55,10 +57,14 @@ def chain(x, w, xs, ws, counts, order, dw, dws, weights, factor, name, *, mix=Tr
     if not scatter and mix:
         inverse = torch.empty((65536,), device=x.device, dtype=torch.int32)
         routing._invert_routes[(128,)](order, inverse, 65536, 512, num_warps=4)
-    mid, scale = expert.fused_gate_swiglu(
-        x, w, xs, ws, counts, tile_m=64, tile_n=128, tile_k=64, warps=4, stages=1,
-        route_order=order, paired_weight=True, paired_dot=True,
-    )
+    if name in ("row32", "row64"):
+        from moe_row import whole_row
+        mid, scale = whole_row(x, w, xs, ws, counts, order, int(name[3:]))
+    else:
+        mid, scale = expert.fused_gate_swiglu(
+            x, w, xs, ws, counts, tile_m=64, tile_n=128, tile_k=64, warps=4, stages=1,
+            route_order=order, paired_weight=True, paired_dot=True,
+        )
     down = expert.indexed_down(
         mid, dw, scale, dws, counts, tile_m=128, tile_n=128, tile_k=128, warps=8, stages=2,
         route_order=order if scatter else None,
