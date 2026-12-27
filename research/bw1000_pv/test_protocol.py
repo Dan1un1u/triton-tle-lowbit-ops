@@ -82,6 +82,34 @@ class Protocol(unittest.TestCase):
             with self.assertRaises(ValueError):
                 n.design(args)
 
+    def test_matched_experiments_keep_guards_and_graph_fixed(self):
+        import next_run as n
+        from panel_study import LADDER,hot_versions
+        from prefill_rules import plan,validated
+        root=str(ROOT.parent/"scratch")
+        args=n.parser().parse_args(["--root",root,"--cases",root+"/cases","--gpu","free",
+                 "--arm","panel","--gate","pack4_kn","--policy","carry","--page","serial",
+                 "--steps","prepare","pv-cross","fp-panel","candidate"])
+        with self.assertRaises(ValueError):
+            n.design(args)
+        args.matched_controls=True
+        cmds,_=n.design(args)
+        self.assertTrue(any("-DPV_FAMILY=189" in c for c in cmds))
+        proof=next(c for c in cmds if "--variants" in c and "op" in c)
+        for v in LADDER:
+            self.assertIn(str(v),proof)
+        self.assertIn("--pv-cross",cmds[-3])
+        self.assertIn("1232/256/pack4_kn",cmds[-2])
+        self.assertNotIn("--prefill-map",cmds[-2])
+        for c in cmds[-3:]:
+            self.assertEqual(c[c.index("--mv-gate")+1],"53")
+            self.assertEqual(c[c.index("--decode-pages")+1],"serial")
+        recipe,_=plan(n.POLICIES["carry"])
+        base=validated(recipe)
+        for v in LADDER:
+            other=validated(hot_versions(recipe,v))
+            self.assertEqual(other,{site:v if t==1229 else t for site,t in base.items()})
+
     def test_next_recipe_seal_does_not_change_qkv_samples(self):
         import next_run as n
         root = str(ROOT.parent / "private-fixtures")

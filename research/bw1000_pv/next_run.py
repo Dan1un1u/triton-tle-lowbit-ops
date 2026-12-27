@@ -41,7 +41,7 @@ POLICIES["conservative"] = (
 POLICIES["selective"] = tuple(t.replace("1219/","1222/") for t in POLICIES["suffix"])
 POLICIES["carry"] = tuple(t.replace("1222/","1229/") for t in POLICIES["selective"])
 PREP = ("capture", "compile", "op", "experts", "moe", "route", "pages", "mv")
-STAGES = PREP + ("fixed", "panel-cross", "live", "bf16", "native", "frozen", "v1119", "candidate", "score")
+STAGES = PREP + ("fixed", "panel-cross", "pv-cross", "fp-panel", "live", "bf16", "native", "frozen", "v1119", "candidate", "score")
 
 
 def parser():
@@ -59,6 +59,8 @@ def parser():
                           help="Explicit policy to validate and benchmark on the panel arm")
     ap.add_argument("--gate",choices=("p16n","pack_kn","pack4_kn"),
                     help="Prefill lowering on the identical 16x64 resident panel (panel arm only)")
+    ap.add_argument("--matched-controls", action="store_true",
+                    help="Compile and verify D189 in addition to the selected integer path")
     ap.add_argument("--page", choices=("broadcast_tail","serial"), default="broadcast_tail",
                     help="Two parallel waves or the D147 one-wave implementation")
     ap.add_argument("--steps", nargs="+", choices=STAGES+("prepare",), required=True)
@@ -101,7 +103,13 @@ def design(a):
     if exp:
         ops.extend(["1175", "1176", "1184", "1202", "1203", "1209"])
         ops.extend(sorted(set(map(str,layer_variants)).difference(ops)))
-    top=max(layer_variants,default=0)
+    if a.matched_controls:
+        if not panel or 1229 not in layer_variants or a.page!="serial" or a.gate not in ("pack4_kn","pack_kn"):
+            raise ValueError("Use --arm panel --gate pack4_kn --page serial --policy carry for PV controls")
+        ops.extend(str(v) for v in range(1230,1236) if str(v) not in ops)
+    elif "pv-cross" in steps or "fp-panel" in steps:
+        raise ValueError("The float counterfactual must use --matched-controls during preparation and evaluation")
+    top=max(map(int,ops))
     family=189 if top>=1230 else 183 if top>=1226 else 174 if top>=1221 else 162 if panel else 143
     gate=a.gate or "p16n"
     calls, outputs = [], []
@@ -183,6 +191,12 @@ def design(a):
                 "--mv-gate","53" if panel else "5",*(["--page-shadow"] if panel else []))
         elif step=="fixed":
             run("fixed",*traced,"model",*active,"--rounds","16","--solo","--timeline")
+        elif step=="pv-cross":
+            run(step,*traced,"model",*active,"--rounds","24","--solo","--pv-cross")
+        elif step=="fp-panel":
+            run(step,*cases_args,*traced,"stage","--variant","1232",*KEYS,
+                "--dataflow","1232/256/"+gate,"--producer","both","--decode-route","key",
+                "--decode-pages",a.page,"--mv-gate","53")
         elif step=="panel-cross":
             if not panel or a.page!="serial" or gate not in ("pack4_kn","pack_kn"):
                 raise ValueError("Panel crossover requires --arm panel, direct --gate and --page serial")

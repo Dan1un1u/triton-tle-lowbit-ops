@@ -11,7 +11,7 @@ from system_study import sequence, hit_proof, KEYS
 
 
 def decode(s, proof):
-    if s in ("1119","1153","1175","1176"):
+    if s in ("1119","1153","1175","1176","1232","1233"):
         v = int(s)
         assert v in proof["args"]["variants"] and proof["verified"] and proof["args"]["tail"]==256
         ok={(t["keys"],t["dtype"]) for t in proof["tests"]

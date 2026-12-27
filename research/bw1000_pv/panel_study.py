@@ -20,14 +20,36 @@ def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def design(gate,policy,op,expert):
+# The only numerical changes in the site arms are substitutions for
+# the main-path kernel. Leave every other (layer, length) untouched.
+LADDER = (1175,1176,1230,1231,1232,1233,1234,1235,1229)
+
+
+def hot_versions(policy,v):
+    if not policy["counts"].get("1229") or v not in LADDER:
+        raise ValueError("PV controls need the carried main path")
+    versions=[]
+    for item in policy["specs"]:
+        version,rest=item.split("/",1)
+        versions.append(f"{v}/{rest}" if version=="1229" else item)
+    return prefill_rules.plan(versions)[0]
+
+
+def design(gate,policy,op,expert,matched=False):
     assert storage(gate)=="p16n" and gate!="p16n"
     assert expert["kernels"][gate]["sha256"]!=expert["kernels"]["p16n"]["sha256"]
     prefill_rules.validated(policy,op)
     arms=[]
-    for name,version in (("p16n","1119"),("p16n","policy"),(gate,"1119"),
-                         (gate,"policy"),(gate,"1153"),(gate,"1175"),(gate,"1176")):
-        if version!="policy":
+    settings=(("p16n","1119"),("p16n","policy"),(gate,"1119"),
+              (gate,"policy"),(gate,"1153"),(gate,"1175"),(gate,"1176"))
+    if matched:
+        settings=[(gate,v) for v in ("1119","1232","1233",*[f"sites-{v}" for v in LADDER])]
+    for name,version in settings:
+        if version.startswith("sites-"):
+            variant=1153
+            refine=hot_versions(policy,int(version.split("-")[1]))
+            prefill_rules.validated(refine,op)
+        elif version!="policy":
             variant,refine=decode(version,op)
         else:
             variant,refine=1153,policy
@@ -50,7 +72,8 @@ def analyze(data,op,moe):
                 row=trial["with_mix"]["check"][name]
                 assert row["codes_and_scales_exact"] and row["down_exact"] and row["out_exact"]
                 assert 0<=row["out_l2"]<.01
-    arms=design(data["gate"],data["policy"],op,proof)
+    matched=data.get("matched",False)
+    arms=design(data["gate"],data["policy"],op,proof,matched)
     assert data["arms"]==arms
     expected=list(range(len(arms)))
     rounds=data["rounds"]
@@ -94,9 +117,18 @@ def analyze(data,op,moe):
                 values=[z-1e3*(x[key]-y[key]) for z,x,y in zip(values,seen[u],seen[v],strict=True)]
             res[key]=dict(saved_ms=statistics.median(values),ci95_ms=ci(values),wins=sum(t>0 for t in values))
         return res
-    pairs={f"{i}-{j}":contrast(i,j) for i,j in
-           ((0,2),(1,3),(0,1),(2,3),(0,3),(2,4),(4,3),(5,6),(6,4),(5,3))}
-    pairs["interaction"]=contrast(1,3,(0,2))
+    if matched:
+        # 0:1119 1:all-FP 2:all-P127. 3..11 follow LADDER.
+        tests=((0,11),(1,2),(1,11),(3,4),(3,5),(4,6),(5,6),(5,7),(6,8),
+               (7,8),(8,9),(8,10),(9,11),(10,11),(7,11),(2,8),(1,7))
+        pairs={f"{i}-{j}":contrast(i,j) for i,j in tests}
+        pairs["exp_x_pv"]=contrast(5,6,(3,4))
+        pairs["carry_x_pv"]=contrast(7,8,(5,6))
+        pairs["schedule_x_gain"]=contrast(9,11,(8,10))
+    else:
+        pairs={f"{i}-{j}":contrast(i,j) for i,j in
+               ((0,2),(1,3),(0,1),(2,3),(0,3),(2,4),(4,3),(5,6),(6,4),(5,3))}
+        pairs["interaction"]=contrast(1,3,(0,2))
     return dict(median_ms=[{k:statistics.median(x[k]*1e3 for x in arm) for k in TIMES} for arm in seen],
                 rescues=[sum(x["audit"]["pv"]["rescue_waves"] for x in arm) for arm in seen],pairs=pairs)
 
@@ -111,13 +143,13 @@ def run(engine,report,op,args):
     gate=args.dataflow.split("/")[-1]
     plan=report["refinement"]
     expert=report["expert_proof"]
-    arms=design(gate,plan,op,expert)
+    arms=design(gate,plan,op,expert,args.pv_cross)
     assert args.rounds>=14 and args.rounds%(2*len(arms))==0
     prompt,_=inputs()
     params=sampler()
     path=Path("panel-cross.json")
     abi=report["capture"]["projection_capture"]
-    data=dict(board=report["dispatch"]["pci_bus_id"],gate=gate,policy=plan,expert=expert,
+    data=dict(matched=args.pv_cross,board=report["dispatch"]["pci_bus_id"],gate=gate,policy=plan,expert=expert,
               route=report["route"]["binary"],stage=report["stage"],binary=report["binary"],
               projection=report["producer_check"]["binary"],producer=report["producer_check"]["sha256"],
               shape=[len(prompt),report["chunk"],128],graph_mode=report["graph_mode"],
@@ -131,7 +163,8 @@ def run(engine,report,op,args):
             assert identity["binary"]==data["binary"] and identity["stage"]==data["stage"]
             assert identity["coverage"]==report["coverage"] and identity["variant"]==arm["variant"]
             if arm["refinement"]:
-                assert rpc(engine,"configure_sites",plan)==prefill_rules.plan(plan["specs"])[1]
+                selected=arm["refinement"]
+                assert rpc(engine,"configure_sites",selected)==prefill_rules.plan(selected["specs"])[1]
             select(engine,arm["flow"],expert)
             assert rpc(engine,"select_pv",True)
             y=sample_request(engine,prompt,params,r)

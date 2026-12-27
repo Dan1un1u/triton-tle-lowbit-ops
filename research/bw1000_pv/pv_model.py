@@ -238,6 +238,7 @@ def main():
     p.add_argument("--timeline", action="store_true", help="Trace one extra fixed request after solo timings")
     p.add_argument("--producer", choices=("prefill", "decode", "both"), help="Merge Norm/RoPE, Q and KV stores")
     p.add_argument("--dataflow", help="Audited fixed solo or natural profile, e.g. 1153/256/square")
+    p.add_argument("--pv-cross",action="store_true",help="Crossover of matched FP16/INT8 PV and the final guarded policy")
     p.add_argument("--panel-cross",action="store_true",help="Fixed crossover with one resident panel and unchanged Decode graph")
     p.add_argument("--site-arms",nargs="+",help="Fixed crossover of 1119, 1153, matched panels and per-site rules")
     p.add_argument("--system-arms", nargs="+", help="Balanced fixed study, e.g. 1119/0 1153/0 1153/256")
@@ -262,6 +263,9 @@ def main():
     p.add_argument("--solo", action="store_true", help="Test the candidate without interleaved controls")
     args = p.parse_args()
     site_plan = None
+    if args.pv_cross:
+        assert not args.panel_cross
+        args.panel_cross=True
     if args.panel_cross:
         assert args.prefill_map and args.dataflow and args.solo and not args.natural
         assert not any((args.site_arms,args.timeline,args.mv_shadow,args.page_shadow,args.snapshot_layers))
