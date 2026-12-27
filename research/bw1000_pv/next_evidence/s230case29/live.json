@@ -1,0 +1,801 @@
+{
+  "diagnostic": true,
+  "variant": 1153,
+  "source": "f228b5c9951bfe22e52c3952b465bc80476789a432c0d8c7878c613505fee340",
+  "case": 29,
+  "prompt_digest": "00336a4cb3d182bddba9384fa60dfa4dbf93553922ee46175d8e5d5cd93f85a3",
+  "layers": [
+    0,
+    1,
+    22,
+    23,
+    33,
+    42,
+    43,
+    45
+  ],
+  "records": [
+    {
+      "layer": 0,
+      "keys": 8192,
+      "variant": 1215,
+      "bytes": 110365893,
+      "shift": [
+        4640.0,
+        65536.0,
+        65536.0,
+        6944.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 1,
+      "keys": 8192,
+      "variant": 1213,
+      "bytes": 110365893,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 22,
+      "keys": 8192,
+      "variant": 1184,
+      "bytes": 110365906,
+      "shift": [
+        2400.0,
+        2400.0,
+        2400.0,
+        2400.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 23,
+      "keys": 8192,
+      "variant": 1184,
+      "bytes": 110365906,
+      "shift": [
+        65536.0,
+        2400.0,
+        2400.0,
+        2400.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 33,
+      "keys": 8192,
+      "variant": 1184,
+      "bytes": 110365906,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 42,
+      "keys": 8192,
+      "variant": 1213,
+      "bytes": 110365906,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 43,
+      "keys": 8192,
+      "variant": 1246,
+      "bytes": 110365906,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 45,
+      "keys": 8192,
+      "variant": 1246,
+      "bytes": 110365906,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 0,
+      "keys": 16384,
+      "variant": 1215,
+      "bytes": 110365906,
+      "shift": [
+        65536.0,
+        10176.0,
+        10208.0,
+        11744.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 1,
+      "keys": 16384,
+      "variant": 1213,
+      "bytes": 110365906,
+      "shift": [
+        65536.0,
+        65536.0,
+        10944.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 22,
+      "keys": 16384,
+      "variant": 1246,
+      "bytes": 110365919,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 23,
+      "keys": 16384,
+      "variant": 1184,
+      "bytes": 110365919,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 33,
+      "keys": 16384,
+      "variant": 1184,
+      "bytes": 110365919,
+      "shift": [
+        65536.0,
+        65536.0,
+        9664.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 42,
+      "keys": 16384,
+      "variant": 1213,
+      "bytes": 110365919,
+      "shift": [
+        65536.0,
+        13376.0,
+        8448.0,
+        9856.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 43,
+      "keys": 16384,
+      "variant": 1184,
+      "bytes": 110365919,
+      "shift": [
+        12384.0,
+        9696.0,
+        65536.0,
+        12576.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 45,
+      "keys": 16384,
+      "variant": 1246,
+      "bytes": 110365919,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 0,
+      "keys": 24576,
+      "variant": 1215,
+      "bytes": 110365906,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 1,
+      "keys": 24576,
+      "variant": 1213,
+      "bytes": 110365906,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 22,
+      "keys": 24576,
+      "variant": 1246,
+      "bytes": 110365919,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 23,
+      "keys": 24576,
+      "variant": 1246,
+      "bytes": 110365919,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 33,
+      "keys": 24576,
+      "variant": 1246,
+      "bytes": 110365919,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 42,
+      "keys": 24576,
+      "variant": 1213,
+      "bytes": 110365919,
+      "shift": [
+        18784.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 43,
+      "keys": 24576,
+      "variant": 1246,
+      "bytes": 110365919,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 45,
+      "keys": 24576,
+      "variant": 1246,
+      "bytes": 110365919,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 0,
+      "keys": 32768,
+      "variant": 1215,
+      "bytes": 110365906,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 1,
+      "keys": 32768,
+      "variant": 1213,
+      "bytes": 110365906,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 22,
+      "keys": 32768,
+      "variant": 1246,
+      "bytes": 110365919,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 23,
+      "keys": 32768,
+      "variant": 1246,
+      "bytes": 110365919,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 33,
+      "keys": 32768,
+      "variant": 1246,
+      "bytes": 110365919,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 42,
+      "keys": 32768,
+      "variant": 1213,
+      "bytes": 110365919,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 43,
+      "keys": 32768,
+      "variant": 1246,
+      "bytes": 110365919,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    },
+    {
+      "layer": 45,
+      "keys": 32768,
+      "variant": 1246,
+      "bytes": 110365919,
+      "shift": [
+        65536.0,
+        65536.0,
+        65536.0,
+        65536.0
+      ],
+      "flags": 0
+    }
+  ],
+  "binary": "b3c8438d5bd05e1ed4f7c55ec9438b0470911f1b34d48b9be9410d651b395ab5",
+  "stage": "657350f153205a78a321e01d472d92911ecbe7c8b5d4d65a3e637c1806421a95",
+  "dataflow": "1153/256/pack4_kn",
+  "audit": {
+    "rank": 0,
+    "frozen_output_steps": 128,
+    "graph_replays": 127,
+    "scheduled_items": [
+      8192,
+      8192,
+      8192,
+      8192,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0
+    ],
+    "portable_prefill": {
+      "rmsnorm_int8": 384,
+      "qkv": 192,
+      "rmsnorm_heads": 384,
+      "kv_write": 192,
+      "attention_online_softmax": 192,
+      "o_proj": 192,
+      "gate_up": 192,
+      "swiglu": 192,
+      "down": 192,
+      "rmsnorm_final": 4
+    },
+    "attention_kv_lengths": {
+      "8192": 48,
+      "16384": 48,
+      "24576": 48,
+      "32768": 48
+    },
+    "prefill_recipe_dispatch": {
+      "8192": 48,
+      "16384": 48,
+      "24576": 48,
+      "32768": 48
+    },
+    "feature_dispatch": {
+      "projection": 384,
+      "qk_norm_rope": 192,
+      "prefill_kv_encode": 192,
+      "prefill_q_encode": 192,
+      "matrix_value_pages": 192,
+      "matrix_key_pages": 192,
+      "o_quant": 192,
+      "expert_read_token": 192,
+      "paired_gate_up": 192,
+      "expert_fusion": 192,
+      "routing": 192,
+      "qkv_norm_tile_write": 188,
+      "qkv_tile_projection": 188,
+      "qkv_direct_norm_projection": 188
+    },
+    "pv": {
+      "shifted_heads": {
+        "8192": 20,
+        "16384": 27,
+        "24576": 6,
+        "32768": 2
+      },
+      "checked_heads": 768,
+      "shifted_tiles": 2062,
+      "range_groups": 5171,
+      "range_calls": 142,
+      "refinement": {
+        "format": 2,
+        "default": 1153,
+        "specs": [
+          "1215/all/0",
+          "1213/all/1,42",
+          "1246/all/2,4,6-7,9-15,17-19,21,24-27,29-31,34-39,41,44-47",
+          "1184/8192/22",
+          "1246/16384,24576,32768/22",
+          "1184/8192,16384/23,33",
+          "1246/24576,32768/23,33",
+          "1184/16384/43",
+          "1246/8192,24576,32768/43"
+        ],
+        "sha256": "9f2243c35dc8b09e4c018838ae4564f6f0ee527a58b6c345ee421c10c19c323d",
+        "counts": {
+          "1153": 32,
+          "1184": 6,
+          "1213": 8,
+          "1215": 4,
+          "1246": 142
+        }
+      },
+      "effective": {
+        "1215": 4,
+        "1213": 8,
+        "1246": 142,
+        "1153": 32,
+        "1184": 6
+      },
+      "calls": 192,
+      "by_keys": {
+        "8192": 48,
+        "16384": 48,
+        "24576": 48,
+        "32768": 48
+      },
+      "fit_layers": 48,
+      "fit_calls": 192,
+      "variant": 1153,
+      "rescue_waves": 0,
+      "waves_per_launch": 8192
+    },
+    "decode_route": {
+      "mode": "panel-rank",
+      "captured": 48,
+      "binary": {
+        "sha256": "840376e8be2ae2fc62606aae8da847a554d5eb0815014424cd1cc363787570e1",
+        "mode": 87,
+        "symbol": "rank_wave_mv"
+      },
+      "reference": {
+        "sha256": "76956f499fe1e135f09564261fc8905ded63ca0555958fbd540482b2e5b184b2",
+        "size": 8200,
+        "vgprs": 17,
+        "spills": 0
+      }
+    },
+    "producer": {
+      "method": "q32_vec2_rcp",
+      "setting": "both",
+      "calls": 192,
+      "captured": 48,
+      "binary": {
+        "1": {
+          "sha256": "dbd171c0b2faa83648c4e81876f2efcdf607752e94490923d93e4aa3ee918fde",
+          "size": 12336,
+          "vgprs": 27,
+          "spills": 0
+        },
+        "8192": {
+          "sha256": "824234e5255081661c872d5ac3473d72bf1366ec13bd041057f6d34530a48f34",
+          "size": 40176,
+          "vgprs": 104,
+          "spills": 0
+        }
+      },
+      "checked": false,
+      "out_rows": {
+        "binary": {
+          "1": {
+            "sha256": "f2a2a966f5e255d8126d91f131423d83a33be330bcdbefc31248f14f6d5262f2",
+            "size": 8520,
+            "vgprs": 52,
+            "spills": 0
+          },
+          "8192": {
+            "sha256": "f2a2a966f5e255d8126d91f131423d83a33be330bcdbefc31248f14f6d5262f2",
+            "size": 8520,
+            "vgprs": 52,
+            "spills": 0
+          }
+        },
+        "calls": 192,
+        "captured": 48,
+        "checked": false,
+        "shadow": false
+      }
+    },
+    "expert_next": {
+      "calls": {
+        "pack4_kn": 192
+      },
+      "code": {
+        "pack4_kn": {
+          "sha256": "b1e082fd07e4a7b54ae95215f391dbfe452b641fa3941c2d0db1cf436e670897",
+          "size": 18312,
+          "vgprs": 140,
+          "spills": 0
+        }
+      }
+    },
+    "mixer": {
+      "cols": 256,
+      "calls": 192,
+      "code": {
+        "sha256": "489aea849995dbacb2ffcf071e7285616fe738a619780ecab2ff74aa0ca0e35a",
+        "size": 6392,
+        "vgprs": 50,
+        "spills": 0
+      }
+    },
+    "decode_pages": {
+      "choice": "flip8",
+      "library": "9d696b67fab4b3dc8cc1bb691d1571ab1acc85e3f841f749f3150d0af5f6482b",
+      "geometry": [
+        32896,
+        514,
+        65536,
+        65536,
+        16384,
+        16384
+      ],
+      "merge": {
+        "sha256": "82738cfe4bede676afb758ff34633ab7296eb3ea81b7761f7a9bfbc37ad2567b",
+        "size": 11048,
+        "vgprs": 105,
+        "spills": 0
+      },
+      "captured": 48,
+      "shadow": false
+    },
+    "decode_mv": {
+      "bus": 213,
+      "library": "840376e8be2ae2fc62606aae8da847a554d5eb0815014424cd1cc363787570e1",
+      "modes": {
+        "gate": 87
+      },
+      "shadow": false,
+      "captured": {
+        "gate": 48
+      },
+      "storage": {
+        "arm": "p16n",
+        "panel": [
+          16,
+          64
+        ],
+        "resident_bytes": 19327352832,
+        "inverse_exact": 48,
+        "captures": 48
+      }
+    }
+  },
+  "keys": [
+    8192,
+    16384,
+    24576,
+    32768
+  ],
+  "board": 213,
+  "producer": "36a988b94e5e9905054dce86b7153691ed1b105387828f744d029c1fdc6925b9",
+  "domain": "hotpot",
+  "shard": 0
+}

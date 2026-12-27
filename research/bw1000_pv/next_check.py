@@ -25,6 +25,27 @@ def check(directory):
         assert sha(path) == digest, path
         records[path.stem] = json.loads(path.read_bytes())
     assert records
+    if "rejected" in records:
+        reject = records["rejected"]
+        assert m["notes"]["rc"] != 0 and m["notes"]["research_only"]
+        assert not reject["verified"] and reject["binary"] == records["linked"]["binary"]
+        assert any("rejected" in row for t in reject["tests"] for row in t["time"]["variants"].values())
+    if "repeated" in records:
+        repeated=records["repeated"]
+        assert not repeated["verified"] and m["notes"]["research_only"]
+        origin=directory.parent/m["notes"]["compiled"]
+        library=json.loads((origin/"linked.json").read_bytes())
+        assert repeated["binary"]==library["binary"]
+        assert {t["dtype"] for t in repeated["tests"]}=={"fp16","bf16"}
+        for t in repeated["tests"]:
+            assert set(map(int,t["repeat"]))==set(repeated["args"]["variants"])
+            for arm,rows in t["repeat"].items():
+                assert [r["phase"] for r in rows]==["full-ready"]+["repeated-ready","repeated-full"]*3
+                for r in rows:
+                    assert len(r["columns"])==128 and sum(r["columns"])==r["unequal"]
+                    assert len(r["by_group"])==32 and sum(r["by_group"])==sum(r["parity"])
+                    if arm=="1246":
+                        assert r["unequal"]==r["nonfinite"]==0
     if records.get("control", {}).get("query_set", {}).get("sharing"):
         control = records["control"]
         assert control["complete"] and control["numerical_only"]

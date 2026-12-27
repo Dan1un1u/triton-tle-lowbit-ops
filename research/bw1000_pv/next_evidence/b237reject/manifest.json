@@ -1,0 +1,12 @@
+{
+  "source": "3ca9915f38a862cfd5d02e74290deaa0d245f4f1",
+  "board": "0000:85:00.0",
+  "files": {
+    "rejected.json": "f2f1008af90224eeb2326db7d29e84e024b4db2fcbadd086a5b55e09fb1e1814",
+    "linked.json": "b5e65b8adf4b08e7a215b155125d35060eeb737821c20bbb71fa4e85f5c01ff2"
+  },
+  "notes": {
+    "research_only": true,
+    "rc": 2
+  }
+}
