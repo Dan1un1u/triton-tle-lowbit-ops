@@ -3,6 +3,7 @@
 import torch
 import triton
 import triton.language as tl
+from triton.experimental.tle import language as tle
 
 from backends.hygon_bw1000.prefill_moe import _tile_experts, expert_row_tiles
 
@@ -49,9 +50,69 @@ DOWN = {
 }
 
 
+@triton.jit
+def _linear_down(X,W,XS,WS,Ends,TileEnds,Owner,Y,
+                 PN:tl.constexpr,STYLE:tl.constexpr):
+    # Fixed geometry of the official project implementation. Keep
+    # (expert-local) m masks instead of aliasing a partial tile to row 0.
+    pid = tl.program_id(0)
+    tile = pid//16
+    e = tl.load(Owner+tile)
+    if e<128:
+        base=tl.load(Ends+e-1,e>0,0)
+        stop=tl.load(Ends+e)
+        first=tl.load(TileEnds+e-1,e>0,0)
+        r=(tile-first)*128 + tl.arange(0,128)
+        c=pid%16*128 + tl.arange(0,128)
+        a0=X+base*768
+        w0=W+e*(2048*768)
+        sa=XS+base
+        sw=WS+e*2048
+        y0=Y+base*2048
+        n=stop-base
+        acc=tl.zeros((128,128),tl.int32)
+        for step in range(6):
+            d=step*128+tl.arange(0,128)
+            # The alias diagnostic alone redirects padded X loads.
+            if STYLE==2:
+                rr=tl.where(r<n,r,0)
+            else:
+                rr=r
+            ax=a0+rr[:,None]*768+d[None,:]
+            if PN==1:
+                wc=c*768
+            else:
+                wc=(c//PN)*PN*768+(c%PN)*128
+            if PN==1:
+                wt=w0+d[:,None]+wc[None,:]
+            else:
+                wt=w0+step*(PN*128)+tl.arange(0,128)[:,None]+wc[None,:]
+            if STYLE==0:
+                x=tle.load(ax,mask=(r[:,None]<n)&(d[None,:]<768),other=0,is_async=True)
+                w=tle.load(wt,mask=(d[:,None]<768)&(c[None,:]<2048),other=0,is_async=True)
+            elif STYLE==1:
+                x=tl.load(ax,(r[:,None]<n)&(d[None,:]<768),0)
+                w=tl.load(wt,(d[:,None]<768)&(c[None,:]<2048),0)
+            elif STYLE==2:
+                x=tl.load(ax)
+                w=tl.load(wt)
+            else:
+                x=tl.load(ax,r[:,None]<n,0)
+                w=tl.load(wt)
+            acc=tl.dot(x,w,acc,out_dtype=tl.int32)
+        sx=tl.load(sa+r,r<n,0).to(tl.float32)
+        sc=tl.load(sw+c,c<2048,0).to(tl.float32)
+        val=acc.to(tl.float32)*sx[:,None]*sc[None,:]
+        tl.store(y0+r[:,None]*2048+c[None,:],val,mask=(r[:,None]<n)&(c[None,:]<2048))
+
+
+LINEAR = {"dt_async":(1,0),"dt_sync":(1,1),"dt_alias":(1,2),"dt_slim":(1,3),
+          "dt_16":(16,0),"dt_128":(128,0),"dt_sync16":(16,1)}
+
 # The K slice equals the original dot-product tile. PN=1 retains
 # conventional row-major weights with identical indexing and dispatch.
 DOWN_PANELS = {
+    **{k:("d_hoist",v[0]) for k,v in LINEAR.items()},
     "dn_row": ("d_hoist",1),
     "dn_16": ("d_hoist",16),
     "dn_128": ("d_hoist",128),
@@ -84,6 +145,10 @@ def direct(x, w, xs, ws, counts, name):
     owner = torch.empty(tiles, device=x.device, dtype=torch.int32)
     _tile_experts[(triton.cdiv(tiles, 16),)](tile_ends, owner, tiles, 128, num_warps=4)
     out = torch.empty((65536, 2048), device=x.device, dtype=torch.bfloat16)
+    if name in LINEAR:
+        k=_linear_down[(tiles*16,)](x,w,xs,ws,ends,tile_ends,owner,out,*LINEAR[name],
+            num_warps=warps,num_stages=stages,enable_fp_fusion=False)
+        return out,k
     k = _ordered_down[(tiles * (2048 // bn),)](
         x, w, xs, ws, ends, tile_ends, owner, out, bm, bn, bk, pn,
         num_warps=warps, num_stages=stages, enable_fp_fusion=False,
