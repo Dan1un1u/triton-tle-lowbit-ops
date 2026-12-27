@@ -22,7 +22,7 @@ ready = 0
 copied = 0
 
 
-def buffers(layer, idx, rank, pg):
+def buffers(layer, idx, rank, pg, stream=False):
     global copied
     local = (
         layer.w13_weight,
@@ -30,12 +30,14 @@ def buffers(layer, idx, rank, pg):
         layer.w2_weight,
         layer.w2_weight_scale,
     )
+    if stream:
+        mirror.clear()
     if idx in mirror:
         own, other = mirror[idx]
         assert all(x.data_ptr() == y.data_ptr() for x, y in zip(local, own))
     else:
         assert (
-            idx == len(mirror)
+            (stream or idx == len(mirror))
             and idx < 48
             and not torch.cuda.is_current_stream_capturing()
         )
@@ -108,15 +110,22 @@ def selected(codes, scales, ids, part, left, right, debug=False):
     return core(ec, es, routes, gp, dp, left, right, debug)
 
 
-def products(layer, codes, scales, ids, idx):
+def products(layer, codes, scales, ids, idx, stream=False, verify=None):
     global visits
     from vllm.distributed import get_tp_group
 
     g = get_tp_group()
     rank = g.rank_in_group
     assert g.world_size == 2 and rank == torch.cuda.current_device()
-    left, right = buffers(layer, idx, rank, g.device_group)
+    left, right = buffers(layer, idx, rank, g.device_group, stream)
     visits += 1
+    if verify is not None:
+        import seq_panel
+
+        args, weights, seq = verify
+        outputs = selected(codes, scales, ids, rank, left, right, True)
+        seq_panel.pre(args, outputs, weights, seq, left, right)
+        return outputs[-2]
     return selected(codes, scales, ids, rank, left, right)
 
 
@@ -130,18 +139,22 @@ def combine(y, w, g):
     return out
 
 
-def finish(rank, n, expected):
+def finish(rank, n, expected, stream=False):
     global ready, visits
     assert visits == ready == expected, (visits, ready, expected)
     if n == 0:
-        assert len(mirror) * 4 == expected
+        assert (stream and len(mirror) == 1) or len(mirror) * 4 == expected
         torch.cuda.synchronize()
         free, total = torch.cuda.mem_get_info()
         assert free > 256 * 1024**2, "insufficient driver headroom after warmup"
         row = dict(
             rank=rank,
-            layers=len(mirror),
-            weight_bytes=copied,
+            layers=expected // 4,
+            weight_bytes=sum(
+                x.numel() * x.element_size() for _, v in mirror.values() for x in v
+            ),
+            streamed_for_audit=stream,
+            prepared_bytes=copied,
             free=int(free),
             total=int(total),
             allocated=torch.cuda.memory_allocated(),

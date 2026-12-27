@@ -162,11 +162,9 @@ def overlay(tree, args, job):
     if tp_codec != "none" or decode_packet:
         extras.extend(["tp_codec.py", "tp_path.py", "tp_modes.py"])
         if tp_codec in tp_modes.SEQUENCE:
-            assert (
-                variant == "dual_square"
-                and not args.profile
-                and not getattr(args, "panel", False)
-            )
+            assert variant == "dual_square" and not args.profile
+            if getattr(args, "panel", False):
+                extras.extend(["tp_reference.py", "seq_panel.py"])
             assert args.gate_silu == "boundary" and not getattr(
                 args, "paired_reference", False
             )
@@ -415,7 +413,9 @@ def check(job, runinfo, samples, save_file=True):
             assert (
                 memory["rank"] == rank
                 and memory["layers"] * 4 == sequence
-                and memory["weight_bytes"] >= sequence * 72 * 1024**2
+                and memory["weight_bytes"]
+                >= (288 if runinfo.get("panel") else sequence * 72) * 1024**2
+                and bool(memory.get("streamed_for_audit")) == bool(runinfo.get("panel"))
             ), memory
         for k in ("_two_halves", "_pair_down", "_pair_reduce", "_inflate"):
             assert counts.get(k, 0) == sequence, (k, counts)

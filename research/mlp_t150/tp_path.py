@@ -82,7 +82,6 @@ def fused(down, weights, mode, panel=False):
     if mode in tp_modes.SEQUENCE:
         import seq_path
 
-        assert not panel
         result = seq_path.combine(down, weights, group)
         bits, g = 2, 32
     elif mode == tp_modes.STRIPED:
@@ -113,7 +112,12 @@ def fused(down, weights, mode, panel=False):
     if panel:
         import mlp_panel
 
-        mlp_panel.tp(result, bits, g, group, mode)
+        if mode in tp_modes.SEQUENCE:
+            import seq_panel
+
+            seq_panel.endpoint(result, group)
+        else:
+            mlp_panel.tp(result, bits, g, group, mode)
     pending = (group, result, "prefill")
     ready += 1
     return result

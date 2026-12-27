@@ -77,12 +77,22 @@ def assemble(studies, held=False):
                                 "tp_float.py",
                                 "stripe.py",
                                 "tp_nine.py",
+                                "seq_path.py",
+                                "seq_down.py",
+                                "seq_shard.py",
                             )
                         ):
                             assert source.setdefault((name, path), h) == h
                 assert len(data) == ncase
                 assert Counter(x["domain"] for x in data) == domains
-                d = cols.setdefault(name, {})
+                label = name
+                if "separate_prefill_rope" in meta:
+                    assert (
+                        name in ("native", "bf16")
+                        and run["out_of_place"] == [[192] * (ncase + 2)] * 2
+                    )
+                    label = name + "_sep"
+                d = cols.setdefault(label, {})
                 for row in data:
                     h = row["input_hash"]
                     assert (h in fixed) != held
@@ -192,6 +202,10 @@ def analyze(dims, cols, seed=261228, rounds=20000):
                     break
                 if arm in cols:
                     refs.append(arm)
+        if name in ("ep2", "safe", "block") or name.startswith("seq"):
+            refs.extend(n for n in ("native_sep", "bf16_sep") if n in cols)
+        if name.startswith("seq"):
+            refs.extend(n for n in ("ep2", "safe") if n in cols)
         if name == "ep2" and "safe" in cols:
             refs.append("safe")
         for base in refs:

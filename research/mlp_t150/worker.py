@@ -94,6 +94,10 @@ def install():
             import tp_reference
 
             assert callable(tp_reference.reference)
+            if CONFIG.get("tp_codec", "").startswith("seq"):
+                import seq_panel
+
+                assert callable(seq_panel.pre)
         tp_path.install()
     if CONFIG["decode"] != "frozen":
         import decode_kernels
@@ -164,9 +168,11 @@ def products(*args):
     if layer_codec().startswith("seq"):
         import seq_path
 
-        assert mode == 2 and not CONFIG.get("panel")
+        assert mode == 2
+        stream = CONFIG.get("panel", False)
+        verify = (args, panel_weights, calls - 1) if stream and N == 2 else None
         custom += 1
-        return seq_path.products(*args[:4], (calls - 1) % 48)
+        return seq_path.products(*args[:4], (calls - 1) % 48, stream, verify)
     striped = active_codec() == "e2g32s256"
     if CONFIG.get("panel") and N == 2:
         import mlp_panel
@@ -290,7 +296,12 @@ def finish():
             import tp_modes
             import seq_path
 
-            seq_path.finish(RANK, N, 4 * tp_modes.SEQUENCE.get(active_codec(), 0))
+            seq_path.finish(
+                RANK,
+                N,
+                4 * tp_modes.SEQUENCE.get(active_codec(), 0),
+                CONFIG.get("panel", False),
+            )
     if CONFIG.get("panel"):
         import mlp_panel
 

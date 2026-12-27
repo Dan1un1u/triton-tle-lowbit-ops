@@ -100,7 +100,11 @@ def main():
     p.add_argument(
         "--tag", required=True, help="candidate label used in the statistics"
     )
-    p.add_argument("--arms", choices=("all", "controls", "candidate"), default="all")
+    p.add_argument(
+        "--arms",
+        choices=("all", "controls", "candidate", "separate", "separate_native"),
+        default="all",
+    )
     args = p.parse_args()
     assert args.tag.isidentifier() and args.tag not in ("bf16", "native", "block")
     args.paired = args.profile = args.capture = False
@@ -120,6 +124,9 @@ def main():
         order.pop()
     if args.arms == "candidate":
         order = ["candidate"]
+    diagnostic = args.arms in ("separate", "separate_native")
+    if diagnostic:
+        order = ["native"] if args.arms == "separate_native" else ["bf16", "native"]
     if args.replicate or args.retrieval:
         # Balanced opposite pairs ensure both directions of each comparison.
         # Use a deterministic order to avoid choosing arms based on current speed.
@@ -159,6 +166,8 @@ def main():
         ).strip(),
         order=order,
     )
+    if diagnostic:
+        manifest["separate_prefill_rope"] = {}
     save(work / "manifest.json", manifest)
     forbidden = approved_hashes()
     assert len(forbidden) == 384
@@ -176,6 +185,11 @@ def main():
             else create(args.assets, args.shard, tree / "qwen3_int8", args.retrieval)
         )
         assert manifest.setdefault("input_sha256", inputs) == inputs
+        if diagnostic:
+            from instrument_control import separate
+
+            assert arm in ("bf16", "native")
+            manifest["separate_prefill_rope"][arm] = separate(tree)
         if custom:
             info = overlay(tree, args, job)
         subprocess.run(
@@ -191,6 +205,10 @@ def main():
         assert hf.choose(board) == devices
         with telemetry(job, devices, args.sensors):
             data = hf.model(tree, opts, args, job, arm, meta, [])
+        if diagnostic:
+            from instrument_control import check_separate
+
+            check_separate(work.parent / job.name, len(data))
         if custom:
             check(job, info, args.samples)
         assert len({r["input_hash"] for r in data}) == args.samples

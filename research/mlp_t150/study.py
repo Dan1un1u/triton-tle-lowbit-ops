@@ -48,6 +48,20 @@ def verify(root):
                 for i in (0, 1)
             },
         )
+        if "separate_prefill_rope" in meta:
+            from instrument_control import check_separate
+
+            assert name in ("native", "bf16")
+            origin = job / ("bf16-prefill" if role == "bf16" else "repo") / "qwen3_int8"
+            assert all(
+                digest(origin / file) == h
+                for file, h in meta["separate_prefill_rope"][name].items()
+            )
+            values["out_of_place"] = check_separate(rep.parent, n)
+        if custom and meta.get("tp_codec", "").startswith("seq"):
+            values["sequence"] = {
+                str(i): load(rep.parent / f"seq-r{i}.json") for i in (0, 1)
+            }
         if meta.get("sensors"):
             readings = load(job / "telemetry.json")
             eligible = [
