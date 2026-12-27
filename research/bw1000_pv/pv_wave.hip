@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <type_traits>
 
-#define BW_RANGE_MASK (PV_FAMILY==174)
+#define BW_RANGE_MASK (PV_FAMILY==174 || PV_FAMILY==183)
 #define BW_SUFFIX_GAIN (PV_FAMILY==162 || BW_RANGE_MASK)
 #define BW_LOCAL_WIDE (PV_FAMILY==158 || BW_SUFFIX_GAIN)
 #define BW_SELECTIVE_PV (PV_FAMILY==143 || BW_LOCAL_WIDE)
@@ -509,7 +509,7 @@ __device__ __forceinline__ void consume(
     const QA (&q)[X][4], const float* qs, const Word* k, const float* ks, const Word* v,
     int row, int lane, int offset, int history, float (&mass)[X], float (&acc)[X][8][4],
     F4* cached=nullptr,Word* scratch=nullptr,uint32_t* stamp=nullptr,
-    Vec* next_k=nullptr,const Vec* src_k=nullptr,int n=0, float* correction=nullptr,const int* seed=nullptr, uint32_t* topbits=nullptr, uint64_t range_mask=0) {
+    Vec* next_k=nullptr,const Vec* src_k=nullptr,int n=0, float* correction=nullptr,const int* seed=nullptr, uint32_t* topbits=nullptr, uint64_t range_mask=0, F4* carried=nullptr) {
     constexpr int directed=(Flags>>29)&3;
     constexpr bool wide=(Path & (1<<22))!=0;
     constexpr bool fp_inner=(Path & (1<<28))!=0;
@@ -703,7 +703,17 @@ __device__ __forceinline__ void consume(
     float maxima[X][streams]={};
     float subtotal[X]={};
     F4 vertical[X]={};
-    constexpr int reduce=(Tune>>16)&3;
+    // A183. For a group-invariant exponent origin, FP32 mass lanes
+    // may survive across complete groups. Keep arithmetic on the raw
+    // FP32 weights, never their rounded P127 codes. Collapse before
+    // entering the FP16 edge; no mass crosses a ray or lane boundary.
+    constexpr int carry=PV_FAMILY==183?((Pickup>>20)&7):0;
+    static_assert(!carry || (!Edge && masked_gain==2 && !fp && X==2 && T==128));
+    constexpr int reduce=carry ? ((carry&1)?2:1) : ((Tune>>16)&3);
+    if constexpr(carry>=3) {
+        #pragma unroll
+        for(int x=0;x<X;++x) vertical[x]=carried[x];
+    }
     constexpr int parallel=1<<((Tune>>1)&3);
     static_assert(Tiles%parallel==0);
     static_assert(!private_last || (parallel==2 && Tiles==8 && ((Path>>23)&3)==1));
@@ -1055,7 +1065,10 @@ __device__ __forceinline__ void consume(
             asm("v_max_u32 %0, %1, %2":"=v"(top):"v"(top),"v"(peak[x]));
         }
         if constexpr(mass_probe) {}
-        else if constexpr(Path&32) mass[x]+=weights[x][0][0];
+        else if constexpr(carry) {
+            if constexpr(carry<=2) carried[x]+=vertical[x];
+            else carried[x]=vertical[x];
+        } else if constexpr(Path&32) mass[x]+=weights[x][0][0];
         else if constexpr(reduce) {
             F4 v=vertical[x];
             mass[x]+=(v.x+v.y)+(v.z+v.w);
@@ -1078,7 +1091,7 @@ __device__ __forceinline__ void consume(
             asm("v_max3_f32 %0, %1, %2, %3":"=v"(a):"v"(local),"v"(far),"v"(1.e-28f));
         } else a=fmaxf(maximum(peak[x]),1e-28f);
         const float levels=fp?1024.f:(wide?255.f:127.f);
-        constexpr int grid=(Pickup>>20)&7;
+        constexpr int grid=PV_FAMILY==183?0:((Pickup>>20)&7);
         static_assert(!grid || (!fp && !wide && !fixed && defer==2));
         float spacing=a*(1.0f/levels);
         if constexpr(suffix_probe) {
@@ -1467,6 +1480,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     unsigned bound_bits[X]={};
     const float k2=bound_guard?a.ks[4*n+n/8+head*64+first/1024]:0.f;
     float qs[X],mass[X]={},correction[X]={};
+    F4 carried[X]={};
     float acc[X][8][4]={};
     #pragma unroll
     for(int x=0;x<X;++x) {
@@ -1612,7 +1626,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             if constexpr(schedule) __builtin_amdgcn_sched_barrier(0);
         }
         if constexpr(Measure) stamp[1]=ticks<Measure>();
-        consume<X,T,false,Options&~7,threads,Measure,Tune,Path,Pickup>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off*(fp_inner?2:1):slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?(reverse?-T*8:T*8):0),n,correction,seed,topbits,range_mask);
+        consume<X,T,false,Options&~7,threads,Measure,Tune,Path,Pickup>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off*(fp_inner?2:1):slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?(reverse?-T*8:T*8):0),n,correction,seed,topbits,range_mask,carried);
         if constexpr(Measure) stamp[6]=ticks<Measure>();
         if constexpr(!dual&&!two_barriers&&!prime_k&&!(directk&&split)&&(!directk||!directv)) __syncthreads();
         if constexpr(Measure) {
@@ -1634,6 +1648,13 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             #pragma unroll
             for(int j=0;j<32;++j)
                 acc[x][j/4][j%4]=float(__float_as_int(acc[x][j/4][j%4]))*0x1p-15f;
+        }
+    }
+    if constexpr(PV_FAMILY==183 && ((Pickup>>20)&7)) {
+        #pragma unroll
+        for(int x=0;x<X;++x) {
+            const F4 v=carried[x];
+            mass[x]=(v.x+v.y)+(v.z+v.w);
         }
     }
     uint32_t start_edge=ticks<Measure>();
@@ -2020,7 +2041,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1225)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1229)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -2280,6 +2301,12 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         #if BW_LOCAL_WIDE
         // These two policies change the producer's clip-energy threshold only.
         #if BW_RANGE_MASK
+        #if PV_FAMILY == 183
+        case 1226: route<161|(3<<13)|(1<<24)|(3<<17)|(1<<20)>(a,stream); break;
+        case 1227: route<161|(3<<13)|(1<<24)|(3<<17)|(2<<20)>(a,stream); break;
+        case 1228: route<161|(3<<13)|(1<<24)|(3<<17)|(3<<20)>(a,stream); break;
+        case 1229: route<161|(3<<13)|(1<<24)|(3<<17)|(4<<20)>(a,stream); break;
+        #endif
         case 1221: route<161|(3<<13)|(1<<24)|(2<<17)>(a,stream); break;
         case 1222: case 1223: case 1224: case 1225:
             route<161|(3<<13)|(1<<24)|(3<<17)>(a,stream); break;
