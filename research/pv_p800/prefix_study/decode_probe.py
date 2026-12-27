@@ -184,6 +184,9 @@ def run(args):
                         sv=49 if args.words else 37
                         name=f"joint_{mode}_{step}_{tile}_{sv}"
                         fns[name]=lambda m=mode,s=step,t=tile,v=sv:scheduled(m,s,t,v)
+    if args.rect:
+        from decode_rect import variants
+        fns=variants(args.rect,fns,locals())
     copies={k:24 if k not in ("base","live") else 12 for k in fns}
     graphs={}
     for key,fn in fns.items():
@@ -336,6 +339,7 @@ if __name__=="__main__":
     p.add_argument("--words",action="store_true")
     p.add_argument("--plans",action="store_true")
     p.add_argument("--native-words",action="store_true")
+    p.add_argument("--rect",default="",choices=("io",))
     args=p.parse_args()
     assert not args.native_words or args.words
     assert not args.plans or args.strides

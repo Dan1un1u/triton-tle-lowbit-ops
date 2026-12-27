@@ -44,10 +44,30 @@ def comparison(rows,fixed):
     return table
 
 
+def decomposition(rows,fixed):
+    """Use phase deltas at fixed query and output lengths, in milliseconds."""
+    custom="prefix-live"
+    if custom not in rows:
+        return []
+    info=["相对原生 W8A8，正数表示自研更快。该表使用各自的"+("九轮中位数。分项与整请求的中位数不具可加性，末列只列算术差额。" if fixed else
+          "自然生成算术均值。末列为两组整请求差值扣除 Prefill 和 Decode 差值后的余额，包含阶段边界以外的开销。"),
+          "","| 输入 | Prefill 净省 (ms) | Decode 净省 (ms) | 整请求净省 (ms) | 差额 (ms) |",
+          "|---|---:|---:|---:|---:|"]
+    for n in map(str,CONTEXTS):
+        values=[]
+        for arm in ("w8a8",custom):
+            a=rows[arm][n]["seconds"]
+            values.append([a[k] for k in METRICS] if fixed else a)
+        p,d,w=[(a-b)*1000 for a,b in zip(*values)]
+        info.append(f"| {int(n)//1024}K | {p:+.2f} | {d:+.2f} | {w:+.2f} | {w-d-p:+.2f} |")
+    return section(("固定轨迹" if fixed else "自然生成")+"的阶段差额",info)
+
+
 def evaluation(data,intervals):
     rows=data["results"]
     times=comparison(rows,False)
     out=section("自然生成时延",["每档 384 个请求取算术平均，包含实际回退。同一题的输出 token 由各模型自己决定。没有把预热、评分程序或写文件计入单请求时间。","",*times])
+    out+=decomposition(rows,False)
     acc=["| 输入 | 配置 | Hotpot | SQuAD | 检索 | 总命中 | 三项等权命中率 | 相对原生净变化及区间 (百分点) |",
          "|---|---|---:|---:|---:|---:|---:|---:|"]
     plan=intervals["analysis"]["by_arm"]
@@ -77,6 +97,33 @@ def evaluation(data,intervals):
     return out
 
 
+def series_check(forward,reverse):
+    assert forward.keys()==reverse.keys()
+    assert "prefix-live" in forward and "prefix-count" in forward
+    header=["| 输入 | 相对 BF16 整请求 | 相对原生 W8A8 整请求 | 首块流水净省 Prefill (ms) | 页计数净省 Decode (ms) | 跳页净省 Decode (ms) |",
+            "|---|---:|---:|---:|---:|---:|"]
+    for n in map(str,CONTEXTS):
+        pairs=[]
+        for run in (forward,reverse):
+            def t(arm,metric):
+                return run[arm][n]["seconds"][metric+"_s"]
+            wall=t("prefix-live","wall")
+            def time(left,right,phase):
+                return (t(left,phase)-t(right,phase))*1000
+            pairs.append([t("bf16","wall")/wall,t("w8a8","wall")/wall,
+                          time("early-flags","prefix-stream","prefill"),
+                          time("prefix-stream","prefix-count","decode"),
+                          time("prefix-count","prefix-live","decode")])
+        cells=[f"{a:.3f} / {b:.3f}" if i<2 else f"{a:+.2f} / {b:+.2f}"
+               for i,(a,b) in enumerate(zip(*pairs))]
+        header.append(f'| {int(n)//1024}K | '+" | ".join(cells)+" |")
+    return section("交换执行顺序后的复测",[
+        "斜线两侧分别是首次和换序的九轮中位数。每组自研配置使用独立引擎。两列整请求加速比都取活动页方案。其余三列为依次加入一项改动后的时延差，正值表示节省。两次符号相反时不归因。",
+        "",*header,"",
+        "多次测量覆盖同一张物理卡，仍可能受频率和温度影响。两轮是重复性检查，不是独立样本置信区间。",
+        "","[第二轮原始记录及计算结果](../evidence/prefix_reverse.json)"])
+
+
 def render():
     rows=read("prefix_retest")["report"]
     out=["# P800 在四种完整分块长度上的结果","",
@@ -84,6 +131,9 @@ def render():
          "","下列加速比均为对照时长除以本行时长，依次为 Prefill、Decode、整请求。整请求包含额外调度开销，各列独立统计。"]
     out+=section("固定轨迹的九轮中位数",["自研各配方取各自目录内的 candidate 路由。32K 主验收与短输入补充实验分开，短请求没有重复执行完整 32K。","",*comparison(rows,True),"",
          "[原始记录及计算结果](../evidence/prefix_retest.json) · [复跑入口](README.md)"])
+    out+=decomposition(rows,True)
+    if (BASE/"evidence/prefix_reverse.json").is_file():
+        out+=series_check(rows,read("prefix_reverse")["report"])
     if (BASE/"evidence/prefix_ci.json").is_file():
         out+=evaluation(read("prefix_qa"),read("prefix_ci"))
     return "\n".join(out)+"\n"

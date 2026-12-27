@@ -148,9 +148,11 @@ def measure(ask,report,args,full_prompt):
         global TRACE
         r="candidate" if custom else "official"
         doc["mode_probe"]="xprofiler"
+        span=int(Path(__file__).with_name("trace_first").read_text().strip() or C)
+        assert span in CONTEXTS
         for j in range(2):
             TRACE=bool(j)
-            doc["rows"].append(numbers(ask(full_prompt[:C],j,r),C,r,key))
+            doc["rows"].append(numbers(ask(full_prompt[:span],j,r),span,r,key))
         doc["done"]=True
         publish(args.output,doc)
         print("PX_TRACE",args.arm,doc["rows"][-1]["events_ms"],flush=True)

@@ -16,6 +16,53 @@ import json
 
 
 class PrefixDriver(unittest.TestCase):
+    def test_xpu_edge_io_panels(self):
+        from build_edge_io import pipe,FILE,ENTRY
+        folder=ROOT/"src/lowbit_ops/backends/kunlun_p800/native"
+        for kind,stem in FILE.items():
+            raw=(folder/(stem+".xpu")).read_text()
+            with self.assertRaises(AssertionError):
+                pipe(raw,kind,16)
+            for panel in (4,8):
+                src=pipe(raw,kind,panel)
+                self.assertEqual(src.count("{"),src.count("}"))
+                self.assertEqual(src.count("void "+ENTRY[kind]+"("),1)
+                self.assertNotIn("[(n)]",src)
+                self.assertLess(src.index("GM2LM_ASYNC"),src.index("for(;cursor"))
+                self.assertIn("slot=other",src)
+                self.assertIn("slot^1",src)
+                self.assertIn("<=12608",src)
+                if kind=="o":
+                    self.assertEqual(src.count("const int destination=token*32+head;"),2)
+                    self.assertLess(src.index("row_source[other][row]"),src.index("forward+(cursor+stride)"))
+                    self.assertIn("bf16_from_float(a)|(bf16_from_float(b)<<16)",src)
+                else:
+                    self.assertIn("code_pairs(even,inverse)|(code_pairs(odd,inverse)<<16)",src)
+        for ncore in (8,64):
+            for p0 in (4,8):
+                for tile in (256,512,1024,2048,4096):
+                    rows=[]
+                    for core in range(ncore):
+                        reads={}
+                        stores=[]
+                        pos=core*p0
+                        if pos>=tile:
+                            continue
+                        reads[0]=pos
+                        step=ncore*p0
+                        slot=0
+                        while pos<tile:
+                            self.assertEqual(reads[slot],pos)
+                            if pos+step<tile:
+                                reads[slot^1]=pos+step
+                            if pos>core*p0:
+                                stores.append(pos-step)
+                            pos+=step
+                            slot^=1
+                        stores.append(pos-step)
+                        rows+=stores
+                    self.assertEqual(sorted(rows),list(range(0,tile,p0)))
+
     def test_source_revisions(self):
         harness=ROOT/"benchmarks/kunlun_p800/harness"
         worker=ROOT/"src/lowbit_ops/integrations/vllm/kunlun_p800"

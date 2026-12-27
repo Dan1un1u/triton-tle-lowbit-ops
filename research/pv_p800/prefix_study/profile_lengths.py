@@ -33,7 +33,11 @@ def collect(work,arm,label):
                 read_prefix,is_xpu0_device_event,single_xpu_track)
     raw=json.loads((work/"results"/(label+".json")).read_bytes())
     assert raw["arm"]==arm and raw["done"] and raw["mode_probe"]=="xprofiler"
-    assert len(raw["rows"])==2 and raw["rows"][-1]["ctx"]==8192
+    assert len(raw["rows"])==2
+    ctx=raw["rows"][-1]["ctx"]
+    assert ctx in (8192,16384,24576,32768)
+    assert raw["rows"][0]["ctx"]==ctx
+    assert all(x["graphs"]==127 and x["forced"]==128 for x in raw["rows"])
     spans={}
     events=[]
     lanes=set()
@@ -50,7 +54,7 @@ def collect(work,arm,label):
             lanes.add(e["pid"])
             events.append((start,e["dur"],"__alias__" if phase else name,e["cat"]))
     single_xpu_track(lanes)
-    assert set(spans)=={"P1"}|{f"D{i:03d}" for i in range(1,128)}, (arm,len(spans))
+    assert set(spans)=={f"P{i+1}" for i in range(ctx//8192)}|{f"D{i:03d}" for i in range(1,128)}, (arm,len(spans))
     series={}
     categories=Counter()
     events.sort()

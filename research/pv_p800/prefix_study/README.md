@@ -18,27 +18,41 @@ set -euo pipefail
 R=research/pv_p800
 S="$R/prefix_study"
 export P800_TIMEOUT_SECONDS=14400
-for arm in bf16 w8a8 early-flags prefix-stream; do
+for arm in bf16 w8a8 early-flags early-flags0 prefix-stream prefix-count prefix-live; do
     python3 -B "$R/replay_case.py" "$arm" "$OUT/$arm" prepare
     python3 -B "$R/replay_case.py" "$arm" "$OUT/$arm" fixed
-    if [[ $arm == early-flags || $arm == prefix-stream ]]; then
+    if [[ $arm == early-flags || $arm == prefix-stream || $arm == prefix-live ]]; then
         python3 -B "$R/replay_case.py" "$arm" "$OUT/$arm" boundary
     fi
     bash "$S/lengths.sh" "$OUT/$arm" length_fixed 9
 done
 ```
 
-所有额外试验使用唯一的 length_ 开头标签，保留原 run/results。命令末尾参数可选择单独的 profile、logits 或自然生成的每档题量（48、96、192、384）。固定轨迹与自然生成的原始结果不混合。
+所有额外试验使用唯一的 length_ 开头标签，保留原 run/results。末尾参数可选 profile（8K）、profile32（32K）、logits（完整模型词表输出摘要）、numeric（四层末步对拍）或自然生成的每档题量（48、96、192、384）。固定轨迹与自然生成的原始结果不混合。
 
 ```bash
-for arm in early-flags prefix-stream; do
+for arm in early-flags prefix-stream prefix-live; do
     bash "$S/lengths.sh" "$OUT/$arm" length_check 1 logits
 done
 python3 -B "$S/prefix_logits.py" compare "$OUT/early-flags/run/results/length_check.json" "$OUT/prefix-stream/run/results/length_check.json"
-for arm in bf16 w8a8 prefix-stream; do
+python3 -B "$S/prefix_logits.py" compare "$OUT/early-flags/run/results/length_check.json" "$OUT/prefix-live/run/results/length_check.json"
+bash "$S/lengths.sh" "$OUT/prefix-live" length_verify 1 numeric
+for arm in prefix-stream prefix-count prefix-live; do
+    bash "$S/lengths.sh" "$OUT/$arm" length_prof 1 profile
+done
+for arm in bf16 w8a8 prefix-live; do
     bash "$S/lengths.sh" "$OUT/$arm" length_qa 1 384
 done
 ```
+
+## 分离首块与解码优化
+
+- `early-flags` 是本轮短序列研究前的混合 PV。首块和第二块在所有配方中均为 INT8 QK 与 FP16 PV。后两块仍用有回退保护的 K640 混合 PV。
+- `prefix-stream` 只改 8K 和 16K 的采样与短块流水。
+- `prefix-count` 再将物理页的访问计数切换为原生实现，保留稠密桥接和 PV。
+- `prefix-live` 每个解码步从设备端计数编码一次页内位置。48 层复用，在桥接和 PV 阶段跳过无效页，保留 QK。正式测量包含生成、读取元数据、跳页、清零以及最后归并的全部代价。
+
+同一个引擎内的 stock 与 candidate 只切换专家派发，不能作为这几个候选之间的对照。按独立目录的 candidate 比较。计时结果由 `score_lengths.py` 按每条实际调用和图重放数检查。扩展配方需要逐项指定 `--candidate 名称=该目录/fixed.json`。调试期间更改源码后用 `replay_case.py ... --current` 在新目录重新执行 prepare、fixed、boundary，保留原有运行目录和结果。
 
 ## 页访问计数与跳页诊断
 
@@ -46,7 +60,7 @@ done
 
 1. 先用原版的图和分配器回放。单看强制产生的 token 相同不能说明算法相同。另用 `prefix_logits.py` 对比物理页序、128 行完整 logits、图重放次数。页序不一致时不得计算逐位等价。
 2. 合成图诊断使用生产 QK、桥接、页权重与 PV，从 QK 就绪计时至 33 个部分和。每次只换一个环节，比较同一组缓冲中的浮点值。既检查连续页，也检查轮转页、任意页号、重复页和最后一个物理页，防止空页掩码隐藏未写值。
-3. QK 保持 INT8 乘、INT32 累加，沿用原有的 FP16 分数交接。每次访存前先判定页组是否有有效 token。桥接只读取有效页的分数，空页仍写峰值 -65504、分母 0。PV 保持同一组内每页的 FP16 计算、FP32 累加。每个头及每个物理页组的结果只写原来的地址，最后一级归并和 O 输入量化不变。
+3. QK 保持 INT8 乘、INT32 累加，沿用原有的 FP16 分数交接。生产候选 prefix-live 仍会在全部物理页上执行两级 QK。按页跳过 QK 的实验有未通过对拍的情况，保留作诊断。桥接只读取有效页的分数，空页仍写峰值 -65504、分母 0。PV 保持同一组内每页的 FP16 计算、FP32 累加。每个头及每个物理页组的结果只写原来的地址，最后一级归并和 O 输入量化不变。
 4. 运行前验证计划和组访问计数。保留无效组时，组号可乘一个与总任务数互素的整数再取模，用于分散连续任务。该排列与实际时延之间的关系要在设备上测量。`decode_stride.py` 只做负载敏感性分析，不代表实测处理器个数。
 5. 脱敏计时用 `decode_screen.py` 汇总。逐层时差乘以 48 层、127 步，再减去逐步共享的元数据开销只用于筛选。正式速度仍用关闭 XProfiler 的 vLLM 端到端请求。
 

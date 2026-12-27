@@ -104,7 +104,126 @@ def optional(name):
     return (EVIDENCE/(name+".json")).is_file()
 
 
+def check_tags(note,board):
+    """Digest the exact expected FP16 values, including inactive output sentinels."""
+    import struct
+    from hashlib import sha256
+    assert note["board"]==board and note["done"]
+    assert note["shape"]==[260,32,128] and note["unit"]==160000 and note["repeats"]==5
+    assert set(note["rows"])=={"full","prefix","mid","scattered","alternating","empty"}
+    for mask,row in note["rows"].items():
+        enabled=set(row["active"])
+        assert all(0<=j<65 for j in enabled) and len(enabled)==len(row["active"])
+        if mask=="scattered":
+            assert len(enabled)==17
+        else:
+            assert enabled==set(dict(full=range(65),prefix=range(17),mid=range(32,65),
+                                     alternating=range(0,65,2),empty=[])[mask])
+        target=sha256()
+        for idx in range(1040):
+            target.update(struct.pack("<e",(idx+1)/128 if idx//16 in enabled else -1)*1024)
+        expected={f"{k}_{stride}_{s}" for k in ("loop","static") for stride in (1,69) for s in (1,2)}
+        if mask=="full":
+            expected|={"stock","plain_1_2","plain_69_2"}
+        assert set(row["trials"])==expected
+        for name,trials in row["trials"].items():
+            assert len(trials)==note["repeats"]
+            for item in trials:
+                assert item["bad"]==item["untouched"]+item["other_tag"]+item["other_value"]
+                assert item["bad"]<=len(enabled)*16384
+                assert item["extra"]<=(65-len(enabled))*16384
+                assert len(item["first"])==min(4,item["rectangles"])
+                assert (item["bad"]+item["extra"]==0)==(target.hexdigest()==item["digest"])
+                if name=="stock" or name.startswith("plain_") or name.endswith("_1"):
+                    assert item["digest"]==target.hexdigest(),(mask,name)
+
+
+def check_trace(path,control,ctx):
+    data=read(path)
+    for name,row in data.items():
+        f=control[name]
+        assert row["ctx"]==ctx and row["board"]==f["board"]
+        for k in ("short","k640","decode_native_counts","live_decode"):
+            assert row.get(k)==f.get(k)
+        for stage,x in row["ms"].items():
+            assert x["n"]==(ctx//8192 if stage=="P" else 127)
+            assert math.isclose(sum(x["events"].values()),x["covered"]) and x["uncovered"]>=0
+            assert math.isclose(sum(x["detailed"].values()),x["covered"])
+            assert math.isclose(x["covered"]+x["uncovered"],x["wall"])
+        checks=row["decode_device"]
+        counters=checks["calls"]
+        active=bool(checks["live"])
+        assert checks["live"]==row.get("live_decode")
+        assert counters.get("_count_native",0)==127*bool(row.get("decode_native_counts"))
+        assert counters.get("encode_groups",0)==127*active
+        assert counters["qk_reuse_query_staged"]==counters["page_weights_shared"]==48*127
+        assert counters["merge_encode_o"]==48*127
+        for front,dense in (("pv_live","pv_one_launch"),("live_bridge","bridge")):
+            assert counters.get(front,0)==48*127*active
+            assert counters.get(dense,0)==48*127*(not active)
+
+
+def check_decode(run,f):
+    assert run["tag"]=="untimed-decode" and run["done"]
+    assert run["board"]==f["board"] and run["k640"]==f["k640"] and run["mode"]==f["mode"]
+    assert run["live"]==f["live_decode"]
+    assert set(run["cases"])==set(map(str,CONTEXTS))
+    for n,s in run["cases"].items():
+        assert s["graphs"]==127 and s["forced"]==128 and s["int8_qk"]==int(n)//8192*48
+        assert set(s["layers"])=={"0","15","31","47"}
+        for x in s["layers"].values():
+            assert x["words"]==4096 and x["pages"]==int(n)//128+1 and x["token"]==int(n)+127
+            for key in ("qk_l2","weights_l2","operand_l2","pv_l2","merged_pv_l2","end_l2","end_part_l2"):
+                assert 0<=x[key]<.01,(n,key,x[key])
+
+
 def check_expansion(original,ref):
+    if optional("prefix_guard"):
+        check_tags(read("prefix_guard"),ref["formal"]["board"])
+    if optional("prefix_region"):
+        cfg=read("prefix_region")
+        assert cfg["board"]==ref["formal"]["board"]
+        for n in SHORT:
+            a=cfg["data"][n]
+            assert a["rows"]==262144 and a["forward_inverse_verified"]
+            samples(a["timing"])
+    if optional("prefix_risk"):
+        cfg=read("prefix_risk")
+        assert cfg["board"]==ref["formal"]["board"]
+        for n in SHORT:
+            a=cfg["data"][n]
+            assert set(a)=={"real","safe","sparse","all"}
+            assert a["safe"]["nonzero"]==0<a["sparse"]["nonzero"]<a["all"]["nonzero"]
+            for row in a.values():
+                assert row["exact"]
+                samples(row["timing"])
+    if optional("prefix_qk_pages"):
+        a=read("prefix_qk_pages")
+        assert a["board"]==ref["formal"]["board"] and a["repeats"]==32
+        assert set(a["results"])=={"65536","67584","131072"}
+        for v in a["results"].values():
+            assert v["words"]==1064960 and set(v["timing"])=={"1","2","4","5"}
+            samples(v["timing"])
+            for k in ("exact_labels","random_diff"):
+                for pages,series in v[k].items():
+                    assert len(series)==16 and all(0<=s<=v["words"] for s in series)
+                    assert bool(max(series))==(pages=="10")
+    if optional("prefix_rect"):
+        rows=read("prefix_rect")
+        assert rows["board"]==ref["formal"]["board"]
+        assert decode_screen(rows)
+        for a in rows["cases"].values():
+            assert "qk_group_2" not in a["loop_diffs"] and a["timing"]["qk_group_2"]["us"]>0
+    if optional("prefix_edge"):
+        io=read("prefix_edge")
+        assert io["board"]==ref["formal"]["board"] and io["done"]
+        for k in SHORT:
+            group=io["data"][k]
+            assert group["exact"] and group["rows"]==262144 and group["elements"]==33554432
+            for key in ("q","o"):
+                rec=group["results"][key]
+                assert set(rec)=={f"{key}_{panel}_{size}" for panel in ((0,4,8) if key=='q' else (0,4)) for size in (256,512,1024,2048,4096)}
+                samples(rec)
     negative=read("prefix_negative_decode")
     assert not negative["valid"] and any(s.startswith("PX_MATCH random_8319 [29694,")
                                        for s in negative["checks"])
@@ -136,6 +255,17 @@ def check_expansion(original,ref):
                 assert live["plans"]==live["counts"]==2
                 assert live["bridge"]==live["calls"]==96
     assert compare(data["raw"],original)==data["report"]
+    if optional("prefix_reverse"):
+        other=read("prefix_reverse")
+        assert compare(other["raw"],original)==other["report"]
+        assert set(other["raw"])==set(data["raw"])
+        for key,run in other["raw"].items():
+            assert run["rows"]!=data["raw"][key]["rows"]
+    for tag,n in (("prefix_profile_live",8192),("prefix_profile_full",32768)):
+        if optional(tag):
+            check_trace(tag,data["raw"],n)
+    if optional("prefix_numeric_live"):
+        check_decode(read("prefix_numeric_live"),data["raw"]["prefix-live"])
     if optional("prefix_logits"):
         proofs=read("prefix_logits")
         base=proofs["early-flags"]

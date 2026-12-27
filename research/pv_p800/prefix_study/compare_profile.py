@@ -119,8 +119,13 @@ def analyze(path,custom):
     captured=doc["metadata"].get("live_decode")
     ns=Counter()
     sums=Counter()
-    assert len(w)==128 and list(sorted(k for k in w if k.startswith("P")))==["P1"]
-    report=dict(file_sha256=sha256(raw).hexdigest(),ms={})
+    ctx=doc["metadata"]["rows"][-1]["ctx"]
+    assert ctx in (8192,16384,24576,32768)
+    chunks=ctx//8192
+    assert set(w)=={f"P{k+1}" for k in range(chunks)}|{f"D{k:03d}" for k in range(1,128)}
+    report=dict(file_sha256=sha256(raw).hexdigest(),ms={},ctx=ctx,board=doc["metadata"]["board"])
+    if custom:
+        report.update({k:doc["metadata"][k] for k in ("k640","short","decode_native_counts","live_decode") if k in doc["metadata"]})
     for stage in ("P","D"):
         c=Counter()
         detail=Counter()
@@ -140,7 +145,7 @@ def analyze(path,custom):
             c.update(p)
             elapsed+=x["period_us"]*.001
             n+=1
-        assert n==(1 if stage=="P" else 127)
+        assert n==(chunks if stage=="P" else 127)
         total=sum(c.values())
         assert 0<total<=elapsed+.001
         report["ms"][stage]=dict(events=c,detailed=detail,covered=total,uncovered=elapsed-total,wall=elapsed,n=n)

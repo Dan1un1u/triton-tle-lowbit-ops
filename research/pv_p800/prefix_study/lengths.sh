@@ -7,6 +7,11 @@ trial="$base/run"
 label=$2
 rounds=$3
 size=${4:-0}
+span=8192
+if [[ $size == profile32 ]]; then
+    span=32768
+    size=profile
+fi
 mount=""; if [[ $size != 0 && $size != profile && $size != logits && $size != numeric ]]; then
     : "${PV_CASES:?directory with T150 cases}"
     mount="-v $PV_CASES:/cases:ro"
@@ -57,7 +62,7 @@ elif [[ $size == logits ]]; then
     python3 -B "$src/prefix_logits.py" stage "$trial" "$label"
     bash "$trial/$label/run.sh" "$trial" "$arm" "$label" "$rounds" prefix
 elif [[ $size == profile ]]; then
-    touch "$trial/$label/trace_first"
+    echo "$span" > "$trial/$label/trace_first"
     mkdir -p "$trial/traces"
     python3 -B "$src/profile_lengths.py" stage "$trial" "$arm" "$label"
     bash "$trial/$label/run.sh" "$trial" "$arm" "$label" "$rounds" profile
