@@ -18,8 +18,10 @@
 - [x] 核实 E2M7/32 通信候选的自然生成速度、分任务质量及相对原生的误差。384 题为 1.72464×。
 - [x] 复核两种表示和共享调度在完整整模的增量，40 对 Prefill 全部改善，保留 `dual_square`。
 - [x] 双核 Decode 同步原型通过 158,400 次动态交换，先作为独立选项验证。
-- [ ] 复核 Decode 同步在真实路由、图捕获和自然生成下的正确性与性能。
+- [x] 复核 Decode 同步在真实路由、图捕获和自然生成下的正确性与性能，完成 384 题，整模 1.73857×。
 - [ ] 按锁定配置完成独立留出和多臂复测。
+
+本轮预先锁定的研究配置为 `8992e53d6a65dd46dd11f521ced5c5bc87c88631`，`--variant dual_square --decode down --topk both --split-router --window --act exact --gate-silu boundary --tp-codec e2g32 --decode-packet`。去掉 `--decode-packet` 恢复原图内归并。去掉 `--tp-codec e2g32` 恢复原 Prefill 通信。这些是各自独立的开关。首次 384 题的版本 `207f07a8f77aa9ea76d69ac573f8da1e339209b1` 与锁定版本在启动自检与参考审计上有差异，分批统计。
 
 保留原 TP 的候选 `--variant dual_plan --decode down --topk both --split-router --window --act exact` 在 384 对同板自然请求中平均净省 Prefill 110.71 ms、Decode 194.53 ms、整请求 305.57 ms。去掉 `--act exact` 可复现封存的激活舍入。保留封存 `full_block127` 作为独立对照。见 [实验](EXPERIMENTS.md)。所有性能结论按 [结果](RESULTS.md) 标注的计时边界解释。[研究问题](CHALLENGES.md) 记录可迁移结论与限制。
 
