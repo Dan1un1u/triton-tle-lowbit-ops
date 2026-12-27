@@ -1,0 +1,74 @@
+[
+ {
+  "layer": 47,
+  "rank": 0,
+  "chunk": 3,
+  "scenario": "real",
+  "resources": {
+   "2048x0x0": {
+    "project": {
+     "regs": 128,
+     "spills": 0,
+     "shared": 65536
+    },
+    "encode": {
+     "regs": 15,
+     "spills": 0,
+     "shared": 1024
+    },
+    "mismatches": [
+     0,
+     0
+    ]
+   },
+   "256x0x0": {
+    "project": {
+     "regs": 131,
+     "spills": 0,
+     "shared": 65536
+    },
+    "encode": {
+     "regs": 17,
+     "spills": 0,
+     "shared": 1024
+    },
+    "mismatches": [
+     0,
+     0
+    ]
+   },
+   "256x3x0": {
+    "project": {
+     "regs": 122,
+     "spills": 0,
+     "shared": 65536
+    },
+    "encode": {
+     "regs": 18,
+     "spills": 0,
+     "shared": 1024
+    },
+    "mismatches": [
+     0,
+     0
+    ]
+   },
+   "256x6x0": {
+    "project": {
+     "regs": 128,
+     "spills": 0,
+     "shared": 65536
+    },
+    "encode": {
+     "regs": 17,
+     "spills": 0,
+     "shared": 1024
+    },
+    "mismatches": [
+     0,
+     0
+    ]
+   }
+  }
+ }
+]

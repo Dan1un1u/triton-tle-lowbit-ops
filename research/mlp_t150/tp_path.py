@@ -79,7 +79,19 @@ def fused(down, weights, mode, panel=False):
     if not checked:
         tc.check_bytes(group.rank_in_group, down.device, group.all_reduce)
         checked = True
-    if mode in tp_modes.FLOAT:
+    if mode == tp_modes.STRIPED:
+        import stripe
+        import tp_float as fp
+
+        bits, g = 2, 32
+        buf = stripe.encode(down, weights, None, 256, 6)
+        result = fp.receive(buf, group.all_reduce(buf), 2, 32)
+    elif mode == tp_modes.NINE:
+        import tp_nine
+
+        bits, g = 2, 32
+        result = tp_nine.run(down, weights, g, group.all_reduce)
+    elif mode in tp_modes.FLOAT:
         import tp_float as fp
 
         bits, g = tp_modes.FLOAT[mode]

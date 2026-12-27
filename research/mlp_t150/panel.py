@@ -200,7 +200,11 @@ def tp(actual, f, g, group, mode):
     clipped = []
 
     def endpoint(value):
-        if mode in tp_modes.FLOAT:
+        if mode == tp_modes.NINE:
+            import tp_nine
+
+            return group.all_reduce(tp_nine.reference(value, g)).bfloat16()
+        if mode in tp_modes.FLOAT or mode == tp_modes.STRIPED:
             import tp_reference
 
             data = tp_reference.float_reference(value, f, g)

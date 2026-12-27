@@ -35,6 +35,8 @@ def _writeback(
     STREAM: tl.constexpr,
     UNROLL: tl.constexpr,
     WEIGHT_FIRST: tl.constexpr,
+    STRIPE: tl.constexpr = 2048,
+    STYLE: tl.constexpr = 0,
 ):
     start = tl.minimum(low, 65536 - M)
     a = tl.make_block_ptr(X, (65536, 384), (384, 1), (start, 0), (M, K), (1, 0))
@@ -63,7 +65,33 @@ def _writeback(
         dst = tl.load(R + rows).to(tl.int32)
         scale = tl.load(S + rows).to(tl.float32)
     out = (acc.to(tl.float32) * scale[:, None] * ws[None, :]).to(tl.bfloat16)
-    if PACK:
+    if STRIPE < 2048 or STYLE != 0:
+        # The projection computes identical columns for all physical addresses.
+        # An experimental consumer reverses this permutation without a copy.
+        tl.static_assert((STRIPE % N) == 0)
+        slot = n // STRIPE
+        if STYLE == 0:
+            line = slot * 65536 + dst
+        elif STYLE == 1:
+            line = (dst // 8) * (16384 // STRIPE) + slot * 8 + dst % 8
+        elif STYLE == 2:
+            line = dst * (2048 // STRIPE) + (slot ^ (dst % (2048 // STRIPE)))
+        elif STYLE == 3:
+            line = slot * 65536 + rows
+        elif STYLE == 6:
+            line = dst
+        elif STYLE == 4:
+            line = slot * 65536 + (dst % 8) * 8192 + dst // 8
+        else:
+            line = slot * 65536 + (dst ^ ((dst // 8) % 8))
+        base = Out + line[:, None] * STRIPE
+        if STYLE == 6:
+            shift = tl.multiple_of((n // STRIPE) * (65536 * STRIPE) + n % STRIPE, N)
+            y = base + (shift + tl.arange(0, N))[None, :]
+        else:
+            y = base + ((n % STRIPE) + tl.arange(0, N))[None, :]
+        tl.store(y, out, active[:, None], cache_modifier=STREAM)
+    elif PACK:
         lo, hi = tl.split(tl.reshape(out, (M, N // 2, 2)))
         bits = lo.to(tl.uint16, bitcast=True).to(tl.uint32) | (
             hi.to(tl.uint16, bitcast=True).to(tl.uint32) << 16

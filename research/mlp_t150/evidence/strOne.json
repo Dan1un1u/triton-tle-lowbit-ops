@@ -1,0 +1,26 @@
+[
+ {
+  "layer": 47,
+  "rank": 0,
+  "chunk": 3,
+  "scenario": "real",
+  "resources": {
+   "256x0x0": {
+    "project": {
+     "regs": 131,
+     "spills": 0,
+     "shared": 65536
+    },
+    "encode": {
+     "regs": 17,
+     "spills": 0,
+     "shared": 1024
+    },
+    "mismatches": [
+     0,
+     0
+    ]
+   }
+  }
+ }
+]

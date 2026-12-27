@@ -75,6 +75,8 @@ def assemble(studies, held=False):
                                 "tp_precision.py",
                                 "tp_modes.py",
                                 "tp_float.py",
+                                "stripe.py",
+                                "tp_nine.py",
                             )
                         ):
                             assert source.setdefault((name, path), h) == h

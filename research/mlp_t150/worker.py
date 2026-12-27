@@ -62,6 +62,8 @@ def tapped(self, *args, **kw):
                 "tp_codec",
                 "tp_precision",
                 "tp_float",
+                "stripe",
+                "tp_nine",
                 "decode_packet",
             )
         ):
@@ -157,21 +159,30 @@ def products(*args):
     mode = {"frozen": 0, "accurate": 1, "boundary": 2}[
         CONFIG.get("gate_silu", "frozen")
     ]
+    striped = active_codec() == "e2g32s256"
     if CONFIG.get("panel") and N == 2:
         import mlp_panel
 
-        outputs = compute(*args, active_variant(), debug=True, gate_mode=mode)
-        mlp_panel.pre(args, outputs, panel_weights, calls - 1)
+        outputs = compute(
+            *args, active_variant(), debug=True, gate_mode=mode, striped=striped
+        )
         out = outputs[-1]
+        if striped:
+            import stripe
+
+            outputs = (*outputs[:-1], stripe.restore(out, None, 256, 6))
+        mlp_panel.pre(args, outputs, panel_weights, calls - 1)
     else:
-        out = compute(*args, active_variant(), gate_mode=mode)
+        out = compute(*args, active_variant(), gate_mode=mode, striped=striped)
     custom += 1
     return out
 
 
 def active_codec():
     if CONFIG.get("pair_tp") and (N + N // 2) % 2:
-        return "none"
+        import tp_modes
+
+        return tp_modes.control(CONFIG["tp_codec"])
     return CONFIG.get("tp_codec", "none")
 
 

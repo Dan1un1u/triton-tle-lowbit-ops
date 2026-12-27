@@ -120,6 +120,7 @@ def products(
     *,
     debug=False,
     gate_mode=0,
+    striped=False,
 ):
     if (
         codes.shape != (8192, 2048)
@@ -170,7 +171,15 @@ def products(
     hidden, scale = activation(
         layer, xs, s, counts, dtype, variant, plan=gp, gate_mode=gate_mode
     )
-    out = project_down(layer, hidden, scale, routes, counts, dtype, variant, plan=dp)
+    if striped:
+        import stripe
+
+        assert variant == "dual_square" and dp is not None
+        out = stripe.project(layer, hidden, scale, routes, dp, 256, 6)
+    else:
+        out = project_down(
+            layer, hidden, scale, routes, counts, dtype, variant, plan=dp
+        )
     if debug:
         return inverse, routes, counts, xs, s, hidden, scale, out
     return out

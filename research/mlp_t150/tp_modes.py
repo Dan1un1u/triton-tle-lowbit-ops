@@ -19,4 +19,11 @@ FLOAT = {
     "e3g32": (3, 32),
     "e3g512": (3, 512),
 }
-OPTIONS = ("none", *BASIC, *BITPLANE, *FLOAT)
+STRIPED = "e2g32s256"
+NINE = "e2m6g32"
+OPTIONS = ("none", *BASIC, *BITPLANE, *FLOAT, STRIPED, NINE)
+
+
+def control(codec):
+    # Two late variants isolate a single change relative to the locked E2M7/32.
+    return "e2g32" if codec in (STRIPED, NINE) else "none"

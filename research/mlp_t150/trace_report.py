@@ -90,13 +90,20 @@ def prefill(data):
         while names[j] in ("_expert_ends", "_fill_tile_experts"):
             labels.append("tiles")
             j += 1
-        assert names[j] in ("_expert_block_gemm", "_down_store")
+        assert names[j] in ("_expert_block_gemm", "_down_store", "_stripe_down")
         end_tp = j + 2
-        if names[j + 1] in ("_compress", "_merge_encode", "_shrink"):
+        if names[j + 1] in (
+            "_compress",
+            "_merge_encode",
+            "_shrink",
+            "_stripe_shrink",
+            "_nine_send",
+        ):
             assert "AllReduce" in names[j + 2] and names[j + 3] in (
                 "_allreduce_decode",
                 "_sum_decode",
                 "_combine",
+                "_nine_sum",
             ), names[j : j + 5]
             labels += ["down", "reduce_pack", "tp_moe", "tp_restore"]
             end_tp += 1

@@ -134,11 +134,11 @@ def overlay(tree, args, job):
     if decode_packet:
         if (
             args.decode != "down"
-            or args.paired
+            or (args.paired and not getattr(args, "pair_tp", False))
             or variant not in ("dual_square", "dual_plan")
         ):
             raise ValueError(
-                "packet requires a standalone dual_plan/dual_square run with contracted Down"
+                "packet requires one fixed Decode graph and contracted Down"
             )
         extras.extend(["peer_combine.py", "decode_packet.py"])
         if getattr(args, "panel", False):
@@ -161,6 +161,15 @@ def overlay(tree, args, job):
         )
     if tp_codec != "none" or decode_packet:
         extras.extend(["tp_codec.py", "tp_path.py", "tp_modes.py"])
+        if tp_codec in (tp_modes.STRIPED, tp_modes.NINE):
+            assert variant == "dual_square", "alternate layout requires dual_square"
+            extras.extend(["tp_precision.py", "tp_float.py"])
+            if tp_codec == tp_modes.STRIPED:
+                extras.append("stripe.py")
+                if getattr(args, "panel", False):
+                    extras.append("tp_reference.py")
+            else:
+                extras.extend(["tp_nine.py", "tp_reference.py"])
         if tp_codec in tp_modes.BITPLANE or tp_codec in tp_modes.FLOAT:
             extras.append("tp_precision.py")
             if tp_codec in tp_modes.FLOAT:
@@ -392,11 +401,15 @@ def check(job, runinfo, samples, save_file=True):
                 sym,
                 counts,
             )
-        for sym in ("_shrink", "_combine"):
-            assert counts.get(sym, 0) == (192 if codec in tp_modes.FLOAT else 0), (
-                sym,
-                counts,
-            )
+        for sym, active in {
+            "_shrink": codec in tp_modes.FLOAT,
+            "_combine": codec in tp_modes.FLOAT or codec == tp_modes.STRIPED,
+            "_stripe_down": codec == tp_modes.STRIPED,
+            "_stripe_shrink": codec == tp_modes.STRIPED,
+            "_nine_send": codec == tp_modes.NINE,
+            "_nine_sum": codec == tp_modes.NINE,
+        }.items():
+            assert counts.get(sym, 0) == (192 if active else 0), (sym, counts)
         dual = runinfo["variant"].startswith("dual")
         if dual:
             assert counts.get("_twin_gate") == counts.get("_finish_packed") == 192, (
@@ -421,7 +434,9 @@ def check(job, runinfo, samples, save_file=True):
         assert counts.get("_expert_block_gemm", 0) == (
             0 if span else 192 if dual else 384
         ), counts
-        assert counts.get("_down_store", 0) == (192 if span else 0), counts
+        assert counts.get("_down_store", 0) == (
+            192 if span and codec != tp_modes.STRIPED else 0
+        ), counts
         internal = runinfo["variant"] in (
             "dual_plan",
             "dual_square",
@@ -513,8 +528,18 @@ def check(job, runinfo, samples, save_file=True):
                 "_sum_decode",
                 "_shrink",
                 "_combine",
+                "_stripe_down",
+                "_stripe_shrink",
+                "_nine_sum",
+                "_nine_send",
             ):
-                assert not refs[k], refs
+                expected = (
+                    192
+                    if tp_modes.control(codec) == "e2g32"
+                    and k in ("_shrink", "_combine")
+                    else 0
+                )
+                assert refs[k] == expected, refs
             for k in (
                 "_bins",
                 "_carry",
@@ -547,7 +572,9 @@ def check(job, runinfo, samples, save_file=True):
             custom=192 if dev or runinfo.get("pair_tp") else 0,
         )
         if runinfo.get("pair_tp"):
-            record["transport"] = runinfo["tp_codec"] if dev else "none"
+            record["transport"] = (
+                runinfo["tp_codec"] if dev else tp_modes.control(runinfo["tp_codec"])
+            )
         if runinfo.get("decode_packet"):
             record["packet"] = dict(captured=48, exchanges=127 * 48, timeouts=0)
         assert [w["mlp"] for w in s["workers"]] == [record] * 2
@@ -631,10 +658,16 @@ def main():
     parser.add_argument(
         "--pair-tp",
         action="store_true",
-        help="alternate original TP and a codec with the very same graph",
+        help="alternate control and a codec with the same graph. e2g32s256 and e2m6g32 control is e2g32, otherwise none",
     )
     parser.add_argument("--paired-reference", choices=["dual_flow", "dual_plan"])
     args = parser.parse_args()
+    if args.tp_codec in (tp_modes.STRIPED, tp_modes.NINE) and (
+        args.variant != "dual_square" or args.paired_reference
+    ):
+        parser.error(
+            "wire experiment requires dual_square without changing projection variant"
+        )
     if args.pair_tp:
         if args.tp_codec == "none" or args.paired_reference:
             parser.error("provide only one transport candidate")
@@ -751,7 +784,11 @@ def main():
     }
     assert all(approved[r["input_hash"]] == r["domain"] for r in rows)
     if args.paired:
-        base_name = "none" if args.pair_tp else args.paired_reference or "frozen"
+        base_name = (
+            tp_modes.control(args.tp_codec)
+            if args.pair_tp
+            else args.paired_reference or "frozen"
+        )
         trial = args.tp_codec if args.pair_tp else args.variant
         results = {base_name: [], trial: []}
         for i in range(0, len(rows), 2):
