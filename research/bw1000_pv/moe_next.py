@@ -6,6 +6,7 @@ import triton.language as tl
 
 from backends.hygon_bw1000 import graph_routing as routing
 from backends.hygon_bw1000 import prefill_moe as expert
+from moe_stream import STREAMS, gate
 
 
 @triton.jit
@@ -37,6 +38,7 @@ def combine(down, weights, inverse, factor, cols=0):
 
 MODES = {
     "control": (False, 0),
+    **dict.fromkeys(STREAMS, (False, 0)),
     "scatter": (True, 0),
     "mix1024": (False, 1024),
     "mix256": (False, 256),
@@ -54,7 +56,9 @@ def chain(x, w, xs, ws, counts, order, dw, dws, weights, factor, name, *, mix=Tr
     if not scatter and mix:
         inverse = torch.empty((65536,), device=x.device, dtype=torch.int32)
         routing._invert_routes[(128,)](order, inverse, 65536, 512, num_warps=4)
-    if name in ("row32", "row64"):
+    if name in STREAMS:
+        mid, scale = gate(x, w, xs, ws, counts, order, name)
+    elif name in ("row32", "row64"):
         from moe_row import whole_row
         mid, scale = whole_row(x, w, xs, ws, counts, order, int(name[3:]))
     else:
