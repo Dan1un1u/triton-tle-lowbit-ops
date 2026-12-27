@@ -491,7 +491,7 @@ __device__ __forceinline__ void consume(
     constexpr int local_v=(Pickup&(1<<30)) ? ((Pickup>>17)&7) : 0;
     // Family 129 issues counterfactual work without changing the answer.
     // Use bits 17..19 only here, never for the old bypass diagnostics.
-    constexpr int work=(PV_FAMILY==129 && !local_v)?((Pickup>>17)&7):0;
+    constexpr int work=((PV_FAMILY==129 || PV_FAMILY==130) && !local_v)?((Pickup>>17)&7):0;
     constexpr int cost_probe=(local_v||work) ? 0 : ((Pickup>>17)&7);
     constexpr int echo=work&3;
     static_assert(!work || (!Edge && !fp_inner && T==128 && (Pickup&128)));
@@ -561,11 +561,16 @@ __device__ __forceinline__ void consume(
             // eliminating the repeated address in the cache-hit control.
             // Hardware still sees the normal non-volatile load policy.
             asm volatile("" : "+v"(index));
-            shadow[i]=src[index+(echo==2?32*n:0)];
+            shadow[i]=src[index+(echo>=2?32*n:0)];
         }
     };
-    auto retire_echo=[&](int i) {
-        if constexpr(echo) asm volatile(""::"v"(shadow[i]));
+    auto retire_echo=[&](int i, Vec* dst) {
+        if constexpr(echo==3) {
+            // A one-byte panel occupies only half the 16 KiB slab. The
+            // second 8 KiB holds the extra traffic, never Q/K or weights.
+            static_assert(half_slab && Threads==256 && published==2);
+            dst[512+threadIdx.x+Threads*i]=shadow[i];
+        } else if constexpr(echo) asm volatile(""::"v"(shadow[i]));
     };
     if constexpr(split&&prefetch_v&&!(Path&6)) {
         auto src=reinterpret_cast<const Vec*>(v);
@@ -609,7 +614,7 @@ __device__ __forceinline__ void consume(
             } else {
                 #pragma unroll
                 for(int i=0;i<published;++i) {
-                    retire_echo(i);
+                    retire_echo(i,dst);
                     if constexpr(transpose_store) {
                         int col=threadIdx.x/64;
                         int slab=(private_last&&col==3)?4:col;
@@ -1124,6 +1129,16 @@ __device__ __forceinline__ void consume(
                 __builtin_amdgcn_sched_barrier(0);
             }
         }
+        Vec spectator[echo==3?Frags:1];
+        if constexpr(echo==3) {
+            #pragma unroll
+            for(int u=0;u<Frags;++u) {
+                // Issue every extra read before either panel or K can
+                // overwrite this region. Both panels use the same fence.
+                Duo piece=read_pair_volatile<Path>(v,1024+v_index(u,group_col));
+                __builtin_memcpy(&spectator[u],&piece,16);
+            }
+        }
         if constexpr(half_slab) {
             static_assert(pass_k==1 && ncol==1 && take0==1);
             if (group_col==1) {
@@ -1133,7 +1148,7 @@ __device__ __forceinline__ void consume(
                 auto dst=reinterpret_cast<Vec*>(v_slab);
                 #pragma unroll
                 for(int i=0;i<published;++i) {
-                    retire_echo(i);
+                    retire_echo(i,dst);
                     dst[threadIdx.x+Threads*i]=staged[i];
                 }
                 __syncthreads();
@@ -1177,6 +1192,7 @@ __device__ __forceinline__ void consume(
             else if constexpr(Path&(1<<30)) r=read_pair_volatile<Path>(v,(u*8+group_col*2)*64+lane*2);
             else r=readv?vreg[u*4+group_col]:pair_at(v, (u*8+group_col*2)*64+lane*2);
             B lo=fragment<B>(r.a), hi=fragment<B>(r.b);
+            if constexpr(echo==3) asm volatile(""::"v"(spectator[u]));
             if constexpr(take1) if(group_col<3 && u<take1) {
                 prefetched_v[u]=read_pair_volatile<Path>(v,v_index(u,group_col+1));
                 if constexpr(Pickup&64) __builtin_amdgcn_sched_barrier(0);
@@ -1692,7 +1708,7 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
-#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125 || PV_FAMILY == 127 || PV_FAMILY == 129
+#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125 || PV_FAMILY == 127 || PV_FAMILY == 129 || PV_FAMILY == 130
 // Keep the prefix cut and softmax arithmetic identical across all schedules.
 // V columns and fragments change order only while staged in LDS.
 template<int Pickup>
@@ -1735,7 +1751,7 @@ inline void aligned(Args a,hipStream_t stream) {
     return;
 }
 #endif
-#if PV_FAMILY == 86 || PV_FAMILY == 125 || PV_FAMILY == 129
+#if PV_FAMILY == 86 || PV_FAMILY == 125 || PV_FAMILY == 129 || PV_FAMILY == 130
 // A spill-aware control. Defer prefetch of the next K until the first
 // V column has been consumed. The second half of V is never read as K.
 template<bool FP, bool Halves, int Phase, bool Hardware=false, bool ShareEdge=false, int ExtraWork=0>
@@ -1856,7 +1872,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1194)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1200)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -2069,6 +2085,28 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1191: route<fast|(2<<17)>(a,stream); break;
         case 1192: route<fast|(4<<17)>(a,stream); break;
         case 1193: route<fast|(6<<17)>(a,stream); break;
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+    #endif
+    #if PV_FAMILY == 130
+    using namespace bwpv::transfer;
+    switch(variant) {
+        case 1119: route<161>(a,stream); break;
+        case 1153: case 1194: route<161|(3<<13)|(1<<24)>(a,stream); break;
+        case 1175: panel<true, true, 5,false,true>(a,stream); break;
+        case 1176: panel<false,true, 5,false,true>(a,stream); break;
+        case 1177: panel<false,false,5,false,true>(a,stream); break;
+        case 1186: panel<false,true, 5,false,true,1>(a,stream); break;
+        case 1187: panel<false,true, 5,false,true,2>(a,stream); break;
+        case 1188: panel<false,true, 5,false,true,4>(a,stream); break;
+        case 1189: panel<false,true, 5,false,true,6>(a,stream); break;
+        case 1195: panel<false,true, 5,false,true,3>(a,stream); break;
+        case 1196: panel<false,true, 5,false,true,7>(a,stream); break;
+        case 1197: panel<false,false,5,false,true,1>(a,stream); break;
+        case 1198: panel<false,false,5,false,true,2>(a,stream); break;
+        case 1199: panel<false,false,5,false,true,4>(a,stream); break;
+        case 1200: panel<false,false,5,false,true,6>(a,stream); break;
         default: return hipErrorInvalidValue;
     }
     return hipGetLastError();

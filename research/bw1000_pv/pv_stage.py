@@ -798,7 +798,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     wide = p_levels(variant) == 255
     local_v = variant in (1181, 1182, 1183, 1184, 1185)
     vo = torch.empty((4, n, 132), device=device, dtype=torch.int8) if wide or local_v else torch.empty_like(ko)
-    mirror = variant in (1187,1189,1191,1193,1194)
+    mirror = variant in (1187,1189,1191,1193,1194,1195,1196,1198,1200)
     if mirror:
         vo = torch.empty((4,n,256), device=device, dtype=torch.int8)
     full_fp = fp_control(variant)

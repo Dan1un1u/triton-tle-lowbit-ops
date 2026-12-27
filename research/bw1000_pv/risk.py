@@ -9,6 +9,12 @@ import sys
 # All follow-up paths inherit the exact lead/shifted-window policy of 1119.
 # This table is intentionally explicit: unregistered variants must fail closed.
 NEXT = {
+    1195: "two-panel-wide-V-lds",
+    1196: "two-panel-wide-V-lds-mmac",
+    1197: "single-panel-late-same-address",
+    1198: "single-panel-late-independent-address",
+    1199: "single-panel-late-double-mmac",
+    1200: "single-panel-late-both",
     1186: "two-panel-same-address",
     1187: "two-panel-independent-address",
     1188: "two-panel-double-mmac",
