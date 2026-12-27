@@ -331,6 +331,13 @@ def check(directory):
             for trial in obs["tests"]:
                 assert len(trial["head_pv_l2"])==32
                 assert all(math.isfinite(a) and a>=0 for a in trial["head_pv_l2"])
+    if "activity" in records:
+        from activity_report import verify
+        activity=records["activity"]
+        verify(activity)
+        assert activity["graph"]==records["spans"]["summary"]
+        assert activity["nodes"]==records["spans"]["nodes"]
+        assert activity["layout"]==records["spans"]["layout"]
     if "spans" in records:
         z = records["spans"]
         run = records["solo"]
