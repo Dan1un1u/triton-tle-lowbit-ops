@@ -27,7 +27,7 @@ class DeferredRow:
 
 
 class Projections:
-    def __init__(self):
+    def __init__(self,model):
         plan=json.loads(Path("mv-plan.json").read_bytes())
         tested=json.loads(Path("mv-op.json").read_bytes())
         self.library,self.sha=load()
@@ -38,8 +38,15 @@ class Projections:
         self.hits=Counter()
         self.pending=None
         assert self.modes and set(self.modes)<={"o","gate"}
+        from panel_contract import MV_MODE, LAYOUTS
+        self.panels=None
         for which,mode in self.modes.items():
-            assert (mode>=10)==(which=="o") and mode>0
+            assert (10<=mode<40)==(which=="o") and mode>0
+            if mode>=40:
+                from panel_storage import Panels
+                name=MV_MODE[mode]
+                assert tested["gate_layouts"][str(mode)]==dict(name=name,panel=list(LAYOUTS[name]))
+                self.panels=Panels(model,mode,paired)
             group=tested["tests"]["o_full" if which=="o" else which]
             assert not any(group["check"][str(mode)]["changed"])
         self.steps=127*48
@@ -72,14 +79,20 @@ class Projections:
         if "gate" in self.modes:
             old=paired.packed_decode_gemv
             def gate(x,w,xs,ws,**kw):
-                if not self.active() or w.shape!=(128,1536,2048):
+                active=self.active()
+                if w.shape!=(128,1536,2048) or (not active and self.panels is None):
                     return old(x,w,xs,ws,**kw)
+                if self.panels:
+                    self.panels.check(w,active)
                 assert kw["paired_gate_columns"]==128 and kw["output_dtype"]==torch.bfloat16
                 y=torch.empty((8,1536),dtype=kw["output_dtype"],device=x.device)
                 launch(self.library,self.modes["gate"],x,w,xs,ws,kw["expert_ids"],y)
+                if not active:
+                    return y
                 self.hits["gate"]+=1
                 if self.shadow:
-                    z=old(x,w,xs,ws,**kw)
+                    z=(self.panels.shadow(old,x,w,xs,ws,kw) if self.panels
+                       else old(x,w,xs,ws,**kw))
                     self.check("gate",y,z)
                     return z
                 return y
@@ -117,7 +130,8 @@ class Projections:
     def report(self):
         assert self.pending is None and self.hits==dict.fromkeys(self.modes,48),dict(self.hits)
         return dict(bus=self.bus,library=self.sha,modes=self.modes,shadow=self.shadow,
-                    captured=dict(self.hits))
+                    captured=dict(self.hits),
+                    **(dict(storage=self.panels.description()) if self.panels else {}))
 
     def validate(self):
         assert self.shadow and self.seen.item()==self.log.size(0) and self.index.item()==0
@@ -140,7 +154,7 @@ class Projections:
 class Provider:
     def load_model(self,*args,**kwargs):
         value=super().load_model(*args,**kwargs)
-        self._projections=Projections()
+        self._projections=Projections(self.model_runner.model)
         return value
 
 
@@ -153,6 +167,13 @@ class PageWorker(Provider,WithPages):
 
 
 class Evidence:
+    def select_experts(self, names):
+        panels=self._projections.panels
+        if panels is not None:
+            assert names==[panels.arm]
+            panels.armed=True
+        return super().select_experts(names)
+
     def portable_capture(self):
         report=super().portable_capture()
         report["projection_capture"]=self._projections.report()

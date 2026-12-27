@@ -25,12 +25,8 @@ PANELS = {
 
 # Keep the 128x128 product constant. Change how much of N one 64-byte
 # stripe spans before advancing K, then allow a full 128-byte sector.
-LAYOUTS = {"pweight":(1536,64), "palign":(1536,64), "p128n":(128,64), "p16n":(16,64),
-           "p128k":(128,128), "p256k":(128,256)}
-PANELS.update(dict.fromkeys(LAYOUTS, (0, True)))
-MV_MODE = {41:"pweight",42:"p128n",43:"p16n",44:"p128k",45:"p256k"}
-MV_MODE.update({k+delta:v for k,v in list(MV_MODE.items()) for delta in (10,20,30)
-                if delta!=30 or LAYOUTS[v][1]<=128})
+from panel_contract import LAYOUTS, MV_MODE
+PANELS.update(dict.fromkeys(LAYOUTS,(0,True)))
 
 
 def weight(w, spec=(1536,64)):

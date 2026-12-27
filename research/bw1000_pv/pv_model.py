@@ -299,6 +299,8 @@ def main():
         Path("pages-plan.json").write_text(json.dumps(dict(arm=args.decode_pages,trace=args.page_shadow)))
         options.update(worker_cls="page_live.Worker",worker_extension_cls="page_live.Audit")
     projections={k:m for k,m in (("gate",args.mv_gate),("o",args.mv_o)) if m is not None}
+    from panel_contract import validate as validate_panel
+    validate_panel(args.mv_gate, args.dataflow)
     if args.mv_shadow:
         assert projections and args.solo and not args.natural and not args.timeline
     if projections:

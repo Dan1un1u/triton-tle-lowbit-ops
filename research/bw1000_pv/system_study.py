@@ -70,7 +70,7 @@ def provision():
         assert max(v[k] for k in ("down_l2", "out_l2", "recovered_l2")) < .01
     verified = {}
     for name, binary in proof["tests"][0].get("kernels", {}).items():
-        if proof["correct"][name] and all(t["kernels"][name] == binary and all(
+        if proof["correct"].get(name) and all(t["kernels"][name] == binary and all(
                 t["with_mix"]["check"][name][k] for k in
                 ("codes_and_scales_exact", "down_exact", "out_exact")) for t in proof["tests"]):
             verified[name] = binary
@@ -93,6 +93,11 @@ def hit_proof(hit, arm, proof):
     experts = hit["expert_next"]
     assert experts["code"] == {k: proof["kernels"][k] for k in names}
     assert experts["calls"] == dict.fromkeys(names, 192)
+    from panel_contract import validate, verify_live
+    projections=hit.get("decode_mv",{})
+    panel=validate(projections.get("modes",{}).get("gate"),arm)
+    if panel:
+        verify_live(projections.get("storage"),experts["calls"],panel)
     return {"mix": m["calls"], "experts": experts["calls"]}
 
 

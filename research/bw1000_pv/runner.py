@@ -599,8 +599,11 @@ def launch():
             assert t["timing"]["graph_replay_verified"]
             assert not any(t["check"][str(mode)]["changed"])
             assert 0<=max(t["check"][str(mode)]["l2"])<.01
-            if mode>=20:
+            if name=="o" and mode>=20:
                 assert op["rounding"]["changed"]==0
+            if mode>=40:
+                assert name=="gate" and str(mode) in op["gate_layouts"]
+                assert all(meta["source"][k]==sha(HERE/k) for k in ("gate_panel.py","panel_contract.py"))
         base+="cp "+shlex.quote(str(code))+' "$out/wave_mv.so"\n'
         base+="cp "+shlex.quote(str(src/"mv.json"))+' "$out/mv-op.json"\n'
         if a.mv_proof:
@@ -613,6 +616,9 @@ def launch():
             assert po["bus"]==op["bus"] and po["attention"]==proof["binary"]
             assert (folder/"device.txt").read_text()==(a.verified/"device.txt").read_text()
             assert all(mb["source"][k]==sha(HERE/k) for k in ("mv_live.py","mv_device.py"))
+            if modes.get("gate",0)>=40:
+                assert all(mb["source"][k]==sha(HERE/k) for k in
+                           ("panel_storage.py","panel_contract.py","gate_panel.py","moe_live.py"))
             base+="cp "+shlex.quote(str(folder/"mv-audit.json"))+' "$out/mv-checked.json"\n'
         else:
             assert "--mv-shadow" in a.args and a.action=="model"
@@ -634,7 +640,8 @@ def launch():
         report = json.loads((src / "moe.json").read_bytes())
         verified = json.loads((src / "run.json").read_bytes())
         assert all(verified["source"][n] == sha(HERE / n)
-                   for n in ("moe_next.py", "moe_replay.py", "moe_row.py", "moe_stream.py", "down_stream.py"))
+                   for n in ("moe_next.py", "moe_replay.py", "moe_row.py", "moe_stream.py", "down_stream.py",
+                             "panel_contract.py", "gate_panel.py"))
         assert (src / "device.txt").read_text() == (a.verified / "device.txt").read_text()
         assert Path((src / "device.txt").read_text().split()[1]) == a.gpu
         assert report["complete"] and report["correct"]["mix256"] and len(report["tests"]) == 4

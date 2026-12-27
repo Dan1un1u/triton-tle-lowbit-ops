@@ -80,18 +80,24 @@ class ExpertHooks:
 
         assert len(names) == len(set(names))
         self.enabled = tuple(names)
-        assert all(k in ("square", *DOWN) for k in names)
+        import panel_contract as panels
+        self.panel=next((k for k in names if k in panels.LAYOUTS),None)
+        assert all(k in ("square", *DOWN, *panels.LAYOUTS) for k in names)
+        assert not self.panel or list(names)==[self.panel]
         self.down_name = next((k for k in names if k in DOWN), None)
         assert sum(k in DOWN for k in names) <= 1
-        routing.fused_gate_swiglu = self.gate if "square" in names else self.old_gate
+        routing.fused_gate_swiglu = self.gate if self.panel or "square" in names else self.old_gate
         routing.indexed_down = self.down if self.down_name else self.old_down
         return list(self.enabled)
 
     def begin(self):
         self.hits = dict.fromkeys(self.enabled, 0)
+        self.panel_hits = {}
 
     def finish(self):
         assert self.hits == dict.fromkeys(self.enabled, 192)
+        if self.panel:
+            assert len(self.panel_hits)==48 and set(self.panel_hits.values())=={4}
         return dict(calls=self.hits, code={k: self.digests[k] for k in self.enabled})
 
     def register(self, name, handle):
@@ -108,8 +114,19 @@ class ExpertHooks:
         assert routing.pipeline._prefill_feature("paired_gate_up")
         assert getattr(w, "_bw1000_paired_columns", False)
         assert x.shape == (8192, 2048) and kw["route_order"].shape == (65536,)
-        codes, scales, kernel = gate(x, w, xs, ws, counts, kw["route_order"], "square")
-        self.register("square", kernel)
+        if self.panel:
+            import gate_panel
+            assert w._panel_arm==self.panel
+            ptr=w.data_ptr()
+            self.panel_hits[ptr]=self.panel_hits.get(ptr,0)+1
+            codes,scales,kernel,transform = gate_panel.apply(
+                x,w,xs,ws,counts,kw["route_order"],self.panel)
+            assert transform is None
+            self.register(self.panel,kernel)
+        else:
+            assert not hasattr(w,"_panel_arm")
+            codes, scales, kernel = gate(x, w, xs, ws, counts, kw["route_order"], "square")
+            self.register("square", kernel)
         routing.pipeline._record_feature("paired_gate_up")
         return codes, scales
 

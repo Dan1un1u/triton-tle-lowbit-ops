@@ -95,6 +95,24 @@ class Protocol(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pf.plan([f"{v}/all/2-11", "1210/all/1"])
 
+    def test_pair_gate_layout_and_runtime_mode_cannot_diverge(self):
+        from panel_contract import validate,verify_live,MV_MODE,LAYOUTS
+        self.assertIsNone(validate(5,"1153/256/square"))
+        for mode,name in MV_MODE.items():
+            self.assertEqual(name,validate(mode,"1153/256/"+name))
+            with self.assertRaises(ValueError):
+                validate(mode,"1153/256/square")
+            with self.assertRaises(ValueError):
+                validate(5,"1153/256/"+name)
+            view=dict(arm=name,panel=list(LAYOUTS[name]),inverse_exact=48,
+                      resident_bytes=48*128*1536*2048,captures=48)
+            verify_live(view,{name:192},name)
+            with self.assertRaises(ValueError):
+                verify_live(view,{name:191},name)
+        for mode in (40,50,75,1000):
+            with self.assertRaises(ValueError):
+                validate(mode,"1153/256/pweight")
+
     def test_wide_local_signed_mmac_seed_is_exact(self):
         import struct
         import risk
