@@ -428,7 +428,12 @@ def verify_decode(j, d, ixf):
         parent = ixf.moe_output_reduce_sum(
             input=d.y.view(127, 8, 2048), topk_weight=d.p, scaling_factor=1.0
         )
-        same = group.all_reduce(seq.bfloat16())
+        from sum_contract import host_sums
+
+        versions = host_sums(d.y, d.p)
+        same_local = versions["fused"].to(d.y.device)
+        separate = group.all_reduce(seq.bfloat16())
+        same = group.all_reduce(same_local)
         old_tp = group.all_reduce(parent)
         target_tp = group.all_reduce(ref_out)
         sameboth = group.all_reduce(d.peer.float())
@@ -436,7 +441,13 @@ def verify_decode(j, d, ixf):
             dim=1
         ) / target_tp.float().norm(dim=1).clamp_min(1e-30)
         packet["packet"] = dict(
-            local_bytes=bits(d.o, seq.bfloat16()),
+            local_bytes=bits(d.o, same_local),
+            arithmetic="one-round-per-route",
+            local_separate_bytes=bits(d.o, seq.bfloat16()),
+            tp_separate_bytes=bits(d.peer, separate),
+            cpu_separate_bytes=bits(
+                seq.bfloat16(), versions["separate"].to(seq.device)
+            ),
             same_bytes=bits(d.peer, same),
             rank_diff=bits(sameboth, d.peer.float() * 2),
             vendor_bytes=bits(d.peer, old_tp),

@@ -129,10 +129,17 @@ def prepare_packet():
     torch.cuda.synchronize()
     torch.distributed.barrier(group=pair.group)
     unit = Endpoint(pair, 64, 1, 16384, "push_twoatomic")
-    y = unit.run(x, wt)
-    if not (y == 3).all().item() or unit.report()["timeouts"]:
-        raise RuntimeError("TP endpoint setup failed")
-    torch.distributed.barrier(group=pair.group)
+    y = unit.run(x, wt, setup=True)
+    status = unit.report()
+    mismatch = int((y != 3).sum().item())
+    problems = torch.tensor(
+        [int(bool(mismatch or status["timeouts"]))],
+        device=pair.device,
+        dtype=torch.int32,
+    )
+    torch.distributed.all_reduce(problems, group=pair.group)
+    if problems.item():
+        raise RuntimeError("TP setup failed, local status=" + str((mismatch, status)))
     packet_unit = unit
 
 

@@ -70,6 +70,8 @@ def assemble(studies, held=False):
                                 "top8.py",
                                 "tp_codec.py",
                                 "tp_path.py",
+                                "peer_combine.py",
+                                "decode_packet.py",
                                 "tp_precision.py",
                                 "tp_modes.py",
                                 "tp_float.py",
@@ -180,6 +182,9 @@ def analyze(dims, cols, seed=261228, rounds=20000):
                 "dual_plan_d_down_r_both_split_window",
                 "dual_plan_d_down_r_both_split_window_exact",
                 "dual_plan_d_down_r_both_split_window_exact_boundary",
+                "dual_plan_d_down_r_both_split_window_exact_boundary_e2g32",
+                "dual_square_d_down_r_both_split_window_exact_boundary_e2g32",
+                "dual_square_d_down_r_both_split_window_exact_boundary_e2g32_packet",
             ):
                 if arm == name:
                     break

@@ -106,6 +106,10 @@ def install():
     if CONFIG.get("panel"):
         import mlp_panel
 
+        if CONFIG.get("decode_packet"):
+            import sum_contract
+
+            assert callable(sum_contract.host_sums)
         mlp_panel.install()
     if CONFIG.get("act", "frozen") != "frozen":
         import rounding

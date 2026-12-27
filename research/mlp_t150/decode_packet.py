@@ -107,7 +107,7 @@ class Endpoint:
         torch.cuda.synchronize()
         torch.distributed.barrier(group=pair.group)
 
-    def run(self, x, w):
+    def run(self, x, w, setup=False):
         assert x.shape == (8, 2048) and x.is_contiguous() and x.dtype == torch.bfloat16
         assert w.numel() == 8 and w.dtype == torch.float32 and w.is_contiguous()
         out = torch.empty((1, 2048), device=x.device, dtype=x.dtype)
@@ -125,6 +125,12 @@ class Endpoint:
                 num_warps=self.warps,
                 enable_fp_fusion=False,
             )
+            if setup:
+                # During initialization, host and compiler can be arbitrarily
+                # far apart. Synchronize only this pre-graph validation.
+                assert not torch.cuda.is_current_stream_capturing()
+                torch.cuda.synchronize()
+                torch.distributed.barrier(group=self.pair.group)
             _receive[(2048 // self.b,)](
                 out,
                 *self.pair.buffers[0],

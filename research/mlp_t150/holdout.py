@@ -2,6 +2,7 @@
 
 import argparse
 import tp_modes
+from sensor import telemetry
 from collections import Counter
 import hashlib
 import json
@@ -69,6 +70,12 @@ def main():
         raise ValueError("assertions required")
     p = argparse.ArgumentParser()
     p.add_argument("--board", type=int)
+    p.add_argument(
+        "--sensors",
+        type=int,
+        default=0,
+        help="optional interval in seconds (at least four)",
+    )
     p.add_argument("--shard", type=int, choices=range(6), required=True)
     p.add_argument("--assets", type=Path)
     p.add_argument("--variant", default="dual_plan")
@@ -133,6 +140,7 @@ def main():
         topk=args.topk,
         split_router=args.split_router,
         label=args.tag,
+        sensors=args.sensors,
         heldout=not args.replicate,
         retrieval=args.retrieval,
         base=BASELINE,
@@ -181,7 +189,8 @@ def main():
             check=True,
         )
         assert hf.choose(board) == devices
-        data = hf.model(tree, opts, args, job, arm, meta, [])
+        with telemetry(job, devices, args.sensors):
+            data = hf.model(tree, opts, args, job, arm, meta, [])
         if custom:
             check(job, info, args.samples)
         assert len({r["input_hash"] for r in data}) == args.samples

@@ -74,6 +74,15 @@ def analyze(rows):
             {key: max(v[key] for v in p) for key in ("worst", "ref_l2", "vendor_l2")}
         )
         proto["observations"] = sum(d["n"] for d in dec)
+        proto["arithmetic"] = p[0].get("arithmetic", "separate-product-and-sum")
+        if "local_separate_bytes" in p[0]:
+            assert all(x["arithmetic"] == proto["arithmetic"] for x in p)
+            for key in (
+                "local_separate_bytes",
+                "tp_separate_bytes",
+                "cpu_separate_bytes",
+            ):
+                proto[key] = sum(x[key] for x in p)
         proto["pass"] = (
             not (proto["rank_diff"] or proto["same_bytes"] or proto["local_bytes"])
             and max(proto["worst"], proto["ref_l2"], proto["vendor_l2"]) < 0.01

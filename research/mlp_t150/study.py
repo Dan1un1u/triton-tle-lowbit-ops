@@ -48,6 +48,23 @@ def verify(root):
                 for i in (0, 1)
             },
         )
+        if meta.get("sensors"):
+            readings = load(job / "telemetry.json")
+            eligible = [
+                x
+                for x in readings
+                if "devices" in x and x.get("warmup") == 2 and x.get("completed", n) < n
+            ]
+            assert all(
+                set(v["devices"]) == set(meta["devices"].split(",")) for v in eligible
+            )
+            values["telemetry"] = dict(
+                count=len(eligible),
+                sensor_errors=sum("error" in v for v in readings),
+                points=eligible,
+                interval=meta["sensors"],
+                sha256=digest(job / "telemetry.json"),
+            )
         if role == "block":
             assert hf.audit_kernels(audit["samples"], []) == load(job / "kernels.json")
             values["pv_sources"] = load(job / "sources.json")["source"]

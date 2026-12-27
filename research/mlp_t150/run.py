@@ -141,6 +141,8 @@ def overlay(tree, args, job):
                 "packet requires a standalone dual_plan/dual_square run with contracted Down"
             )
         extras.extend(["peer_combine.py", "decode_packet.py"])
+        if getattr(args, "panel", False):
+            extras.append("sum_contract.py")
         change(
             runtime,
             "        import mlp_worker as _audit",
