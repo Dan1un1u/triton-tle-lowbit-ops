@@ -192,6 +192,8 @@ def analyze(dims, cols, seed=261228, rounds=20000):
                     break
                 if arm in cols:
                     refs.append(arm)
+        if name == "ep2" and "safe" in cols:
+            refs.append("safe")
         for base in refs:
             match = sum(
                 a["output_hash"] == b["output_hash"]
