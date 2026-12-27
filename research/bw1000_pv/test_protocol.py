@@ -18,6 +18,15 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_head_report_keeps_strict_threshold_and_worst_case(self):
+        from head_report import tails
+        stats=tails([dict(layer=6, l2=.01),dict(layer=4, l2=.003)])
+        self.assertEqual(stats["at_or_above_1pct"],1)
+        self.assertEqual(stats["max"]["layer"],6)
+        self.assertEqual(stats["p50"],.003)
+        with self.assertRaises(AssertionError):
+            tails([dict(layer=0,l2=float("nan"))])
+
     def test_next_recipes_keep_proofs_and_natural_arms_separate(self):
         import next_run as n
         import prefill_rules as pf

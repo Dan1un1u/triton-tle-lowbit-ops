@@ -119,6 +119,16 @@ def check(directory):
                     assert max(accuracy["down_l2"], accuracy["recovered_l2"]) < .01
                     if boundary == "with_mix":
                         assert accuracy["out_exact"] and accuracy["out_l2"] < .01
+            if "parts" in t:
+                cuts=t["parts"]
+                assert cuts["exact"] and cuts["step"]=="per-route"
+                assert set(cuts["binaries"])=={"0","4","16"} and cuts["bytes"]==65536*768*3
+                for key in ("full","cuts"):
+                    stats=cuts[key]
+                    assert stats["graph_replay_verified"]
+                    for label,timing in stats["samples_us"].items():
+                        assert len(timing)==moe["args"]["rounds"] and min(timing)>0
+                        assert statistics.median(timing)==stats["median_us"][label]
             if "hcu" in records:
                 digests = {entry["sha256"] for entry in records["hcu"]}
                 if t.get("mix256"):
@@ -239,8 +249,17 @@ def check(directory):
             assert 0<=row["same_l2"]<.01
             for k in ("head_same_l2","head_pv_l2","head_actual_l2"):
                 assert len(row[k])==32 and all(math.isfinite(a) and a>=0 for a in row[k])
+        from head_report import describe
+        tails=describe(ref)
+        policy=audit["pv"].get("refinement")
+        if policy and policy.get("format")==2:
+            from prefill_rules import validated
+            actual=validated(policy,proof)
+            assert all(t["variant"]==actual[t["keys"],t["layer"]] for t in ref["tests"])
         if len(ref["layers"])==48:
-            assert sum(x["flags"] for x in ref["tests"])==audit["pv"]["rescue_waves"]
+            assert tails["rescues"]==audit["pv"]["rescue_waves"]
+            if policy:
+                assert tails["variant_histogram"]==audit["pv"]["effective"]
     if "snapshot" in m["notes"] and ("bounds" in records or "replay" in records):
         source = directory.parent / m["notes"]["snapshot"] / "live.json"
         obs = records.get("bounds",records.get("replay"))
