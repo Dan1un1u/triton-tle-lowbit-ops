@@ -102,6 +102,19 @@ class CycleCertificate(unittest.TestCase):
 
 
 class SoftmaxControls(unittest.TestCase):
+    def test_triangle_certificate_is_not_the_actual_cross_term(self):
+        # Third and fourth rows have identical magnitudes but opposite
+        # directions. The last row lies exactly on the acceptance boundary.
+        a=np.array([.003,.015,.009,.009,.010])
+        b=np.array([.002,.003,.004,.004,0.])
+        after=np.array([.005,.012,.005,.013,.010])
+        norm=np.arange(1.,6.)**2
+        m=soft.error_budget(a*a*norm,b*b*norm,after*after*norm,norm)
+        self.assertEqual(m,dict(limit=.01,always_below=1,always_above=1,needs_direction=3,
+                                above_in_uncertain=2,crosses_up=1,crosses_down=0))
+        with self.assertRaises(AssertionError):
+            soft.error_budget([.001**2],[.003**2],[.009**2],[1.])
+
     def test_keep_correlated_changes_and_one_reference(self):
         # Scaling and PV offsets have opposite signs. Energies alone
         # would incorrectly report a 1.25% error instead of 0.25%.
@@ -115,6 +128,8 @@ class SoftmaxControls(unittest.TestCase):
         self.assertAlmostEqual(score["pieces"]["pv"]["pooled"],.0075)
         self.assertAlmostEqual(score["pv_same_contract"]["pooled"],.0075/1.01)
         self.assertEqual(score["improved_with_pv"],1)
+        self.assertAlmostEqual(score["interaction"]["cosine_median"],-1.)
+        self.assertEqual(score["interaction"]["same_direction_component"],0)
         self.assertEqual(score["fp32_sub_check"]["failures"],1)
         self.assertEqual(score["fp64_check"]["failures"],0)
         with self.assertRaises(AssertionError):

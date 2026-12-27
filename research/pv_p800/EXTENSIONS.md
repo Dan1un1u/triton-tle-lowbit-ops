@@ -351,7 +351,7 @@ python3 -B "$H/softmax_score.py" "$Q" "$RUNS/softmax.json"
 
 按机器实际可用核数调整并发。本轮使用每项任务 6 份、每进程 4 线程，共 18 个进程。运行时间可能超过单个普通基准。中断后用同一目录、相同命令恢复，已有分片逐行核对输入摘要。结果在 `pv-softmax64`，不要混入原先使用不同减法精度的旧目录。
 
-核对 `summary.all.fp64_check` 与 `summary.all.fp32_sub_check`。前者要求各级差值的内积总和与直接对整份输出作 FP64 减法后求平方和一致。后者记录先做 FP32 减法的差别，专门复现[第 113 节的失败](EXPERIMENTS.md#trial-113)。
+核对 `summary.all.fp64_check` 与 `summary.all.fp32_sub_check`。前者要求各级差值的内积总和与直接对整份输出作 FP64 减法后求平方和一致。后者记录先做 FP32 减法的差别，专门复现[第 113 节的失败](EXPERIMENTS.md#trial-113)。对比 [第 115 节](EXPERIMENTS.md#trial-115) 时应先看每个阶段的 `partial` 与 `pieces`，再核对 `before_cast_budget` 和 `interaction`，保留 `invalid_wide` 的行数。
 
 ## 矩阵恢复系数的离线筛选
 
@@ -450,4 +450,4 @@ python3 -B "$lab/serial_sweep.py" run "$RUNS/serial"
 python3 -B "$lab/serial_sweep.py" score "$RUNS/serial" --output "$RUNS/serial.json"
 ```
 
-评分只读取每个编号目录的 `case.json`、`fixed.json` 和 `position.json`。本实验不含自然生成或下游评分。
+评分只读取每个编号目录的 `case.json`、`fixed.json` 和 `position.json`。本实验不含自然生成或下游评分。[正反两轮的实测记录](EXPERIMENTS.md#trial-116)。

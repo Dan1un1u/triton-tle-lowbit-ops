@@ -11,6 +11,31 @@ from qa_summary import TASKS
 AXES=["store","scale16","ew16","pv","output","ew32_control"]
 
 
+
+def error_budget(prior, delta, actual, reference, limit=.01):
+    """Separate certifiable cases from those requiring the observed cross term.
+
+    The four inputs are squared norms. Always normalize all three deviations
+    by the *same* reference. These bounds apply only to the measured vectors
+    before the final output cast, not to a redesigned quantizer.
+    """
+    a,b,c,n=np.asarray([prior,delta,actual,reference], dtype=float)
+    assert a.ndim==1 and a.size>0 and (n>0.).all() and np.isfinite(n).all()
+    assert limit>0. and all((v>=-1.e-10*n).all() for v in (a,b,c))
+    u,v,w=[np.sqrt(np.maximum(x,0.)/n) for x in (a,b,c)]
+    assert (np.abs(u-v)<=w+1.e-10).all() and (w<=u+v+1.e-10).all()
+    # A tiny indifference band keeps exact threshold ties out of certificates.
+    safe=u+v<limit-1.e-12
+    miss=np.abs(u-v)>limit+1.e-12
+    uncertain=~(safe|miss)
+    over=w>=limit
+    assert not (safe & over).any() and not (miss & ~over).any()
+    count=lambda x:int(np.count_nonzero(x))
+    return dict(limit=limit, always_below=count(safe), always_above=count(miss),
+                needs_direction=count(uncertain), above_in_uncertain=count(uncertain&over),
+                crosses_up=count((u<limit)&over), crosses_down=count((u>=limit)&~over))
+
+
 def aggregate(rows):
     assert rows
     m=np.asarray([r["gram"] for r in rows],dtype=float)
@@ -54,7 +79,18 @@ def aggregate(rows):
     before=m[:,:3,:3].sum((1,2))
     after=m[:,:4,:4].sum((1,2))
     assert np.allclose(after,before+2*dot+m[:,3,3])
+    # Normalize only nonzero differences. A near-zero norm has no
+    # well-conditioned angle. Keep the level crossings on the full set.
+    angled=exposed & (before>0)
+    cos=dot[angled]/np.sqrt(before[angled]*m[angled,3,3])
+    assert (np.abs(cos)<=1.+1.e-10).all()
+    cross_note=dict(pairs=int(angled.sum()),same_direction_component=int((cos>0).sum()),
+                    cosine_median=float(np.median(cos)) if cos.size else None,
+                    cast_crosses_up=int(((after<1.e-4*den[:,0]) & (energy>=1.e-4*den[:,0])).sum()),
+                    cast_crosses_down=int(((after>=1.e-4*den[:,0]) & (energy<1.e-4*den[:,0])).sum()))
     return dict(layers=len(rows),active=int(exposed.sum()),repaired=sum(r["repaired"] for r in rows),
+                interaction=cross_note,
+                before_cast_budget=error_budget(before,m[:,3,3],after,den[:,0]),
                 fp64_check=closed,fp32_sub_check=old,
                 invalid_wide=bad,partial=partial,pieces=pieces,pv_same_contract=pv_same_contract,
                 wide=None if bad else distribution(m[:,5,5]),

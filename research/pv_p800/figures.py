@@ -1152,6 +1152,100 @@ def joint():
     f.save("joint")
 
 
+def softmax():
+    import math
+    data=evidence("softmax")["summary"]["all"]
+    stages=[("store","分数写回"),("scale16","乘尺度"),("ew16","指数与归一化"),
+            ("pv","混合 PV"),("output","BF16 输出")]
+    variants=[("pieces","只改变这一步",TEAL),("partial","累计至这一步",BLUE)]
+    limit=max(data[k][s]["maximum"]*100 for s,_ in stages for k,_,_ in variants)
+    top=max(1.5,math.ceil(limit*2.0+.06)/2)
+    f=Figure(937)
+    f.header("P800    /    17    /    相同 INT32 点积与 V    ·    三条实际请求的 288 份长段输出",
+             "整数 PV 之前的误差有多大？",
+             "基准为相同整数 QK 和存量尺度下的稳定 FP32 Softmax 与浮点 PV。固定该基准的输出范数，比较五次连续替换。")
+    for j,(key,title,col) in enumerate(variants):
+        x=39+832*j
+        f.rect(x,190,809,578,"white",16)
+        f.tag(x+25,230,title)
+        f.text(x+786,232,"完整层相对 L2  /  %",20,MUTED,anchor="rm")
+        f.legend(x+26,282,col,"合并误差")
+        f.point(x+198,282,INK)
+        f.text(x+214,282,"最大单层误差",21,MUTED)
+        f.text(x+638,282,"合并 / 最大",20,MUTED,anchor="mm")
+        f.text(x+760,282,"≥ 1%",20,MUTED,anchor="mm")
+        left=x+178
+        span=351
+        xp=lambda v: left+v/top*span
+        for t in range(int(2*top)+1):
+            pos=xp(t/2)
+            f.line(pos,320,pos,695,ORANGE if t==2 else LINE,2 if t==2 else 1)
+            f.text(pos,719,"%.1f"%(t/2),18,ORANGE if t==2 else MUTED,anchor="mm")
+        for i,(name,label) in enumerate(stages):
+            row=data[key][name]
+            y=355+i*76
+            value=row["pooled"]*100
+            peak=row["maximum"]*100
+            n=row["failures"]
+            f.text(x+23,y,label,21,INK,True,limit=153)
+            f.line(xp(value),y,xp(peak),y,GRAY,2)
+            f.rect(left,y-10,xp(value)-left,20,col,3)
+            f.point(xp(peak),y,INK,6)
+            f.text(x+631,y,"%.3f / %.3f"%(value,peak),21,INK,True,"mm",limit=174)
+            f.text(x+760,y,str(n),23,ORANGE if n else MUTED,True,"mm")
+    f.text(50,812,"左图比较相邻两步的输出差值，右图比较每一步与起点的差值。误差可能同向或抵消，不能把左图的百分比直接相加。",22,INK,True)
+    f.text(50,865,"此图衡量算法近似，与设备对拍分开。橙线用于观察相对 FP32 参考的偏差，未改变同精度、同实现的 PyTorch 验收口径。",20,MUTED)
+    f.save("softmax")
+
+
+def serial():
+    current=evidence("serial")["comparison"]["arms"]
+    past=evidence("stage_fixed")["evidence"]
+    configs=[("bf16","官方 BF16"),("w8a8","原生 W8A8"),("frozen","冻结自研 †"),
+             ("drain","分批写回，混合 PV"),("early-flags","提前回传，混合 PV"),
+             ("early-flags0","提前回传，浮点 PV")]
+    f=Figure(968)
+    f.header("P800    /    18    /    同卡 32K 固定轨迹   ·   12 个独立进程   ·   关闭 XProfiler",
+             "切换运行顺序后，三个阶段的加速比是否保持？",
+             "每轮只与该轮 BF16 比。图右数字按两次复跑的中位时延等权求均值后取比，首次测量仅供观察波动。")
+    f.rect(40,190,1640,593,"white",17)
+    for x,c,t in [(72,GRAY,"首次"),(204,TEAL,"正序"),(340,BLUE,"逆序")]:
+        f.point(x,232,c,8)
+        f.text(x+17,232,t,21,MUTED)
+    f.text(1648,232,"橙线分别标出历史 Decode 1.825× 和整请求目标 1.5×",21,MUTED,anchor="rm")
+    for idx,(k,name) in enumerate(configs):
+        y=360+idx*66
+        if k=="early-flags":
+            f.rect(53,y-31,1614,62,"#eaf7f4",8)
+        f.text(69,y,name,22,TEAL if k=="early-flags" else INK,True,limit=238)
+    for j,(field,label,target) in enumerate([("prefill_s","Prefill",None),
+                                              ("decode_s","Decode",1.825),("wall_s","整请求",1.5)]):
+        x=330+448*j
+        f.text(x+144,292,label,24,INK,True,"mm")
+        f.text(x+376,292,"合并",20,MUTED,True,"mm")
+        xof=lambda value:x+(value-.95)*293
+        for v in (1,1.2,1.4,1.6,1.8,2):
+            xx=xof(v)
+            f.line(xx,324,xx,724,LINE)
+            f.text(xx,750,"%.1f×"%v,17,MUTED,anchor="mm")
+        if target:
+            f.line(xof(target),323,xof(target),725,ORANGE,2)
+        for i,(key,_) in enumerate(configs):
+            y=360+66*i
+            first=past["bf16"]["formal"]["medians"][field]/past[key]["formal"]["medians"][field]
+            a,b=[current["bf16"][phase][field]/current[key][phase][field] for phase in ("forward","reverse")]
+            assert all(.95<=v<=2.03 for v in (first,a,b))
+            f.line(xof(a),y,xof(b),y+13,MUTED,1)
+            for val,c,dy in ((first,GRAY,-13),(a,TEAL,0),(b,BLUE,13)):
+                f.point(xof(val),y+dy,c,6)
+            f.text(x+376,y,"%.3f×"%current[key]["vs_bf16"][field],21,
+                   TEAL if key=="early-flags" else INK,True,"mm")
+    f.text(48,829,"每个官方配置取九轮中位数。自研配置取九对专家路由试验中候选路由的中位数，Attention 方案之间重新启动。",21,INK,True)
+    f.text(48,877,"† 冻结版使用强制 token，仅保留其历史计时。每个点对应一次独立启动，正逆序的跨度无法解释为置信区间。",20,MUTED)
+    f.text(48,921,"同一张卡、相同请求与图配置，四个 Prefill 块和 127 次 Decode 图重放。附表保留两个顺序的绝对时延。",20,MUTED)
+    f.save("serial")
+
+
 if __name__=="__main__":
     mechanism()
     pressure()
@@ -1169,3 +1263,5 @@ if __name__=="__main__":
     cycles()
     timeline()
     joint()
+    softmax()
+    serial()

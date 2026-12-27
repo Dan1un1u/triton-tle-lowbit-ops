@@ -45,6 +45,22 @@ def report(folder):
         rows.append([labels[name],*times(sec[k] for k in COLUMNS),
                      *ratios(arm["vs_bf16"][k] for k in COLUMNS)])
     table(out,header,rows)
+    serial=read(folder/"serial.json")["comparison"]["arms"]
+    out.extend(["## 调换测量顺序后的固定轨迹","",
+        "先正序、再逆序重新启动六套配置。每个位置独立准备、编译、计时，正序和逆序分别报告每个阶段的中位数。"
+        "合并值只对两个中位数等权平均，再用 BF16 的合并时延除以相应时延。首次测量单独保留在上表。"])
+    rows=[]
+    for key,arm in serial.items():
+        assert key in labels
+        for order,caption in (("forward","正序"),("reverse","逆序")):
+            pos=arm["positions"][int(order=="reverse")]+1
+            m=arm[order]
+            rows.append([labels[key],f"{caption} {pos}",*times(m[k] for k in COLUMNS),
+                         *ratios(serial["bf16"][order][k]/m[k] for k in COLUMNS)])
+    table(out,[header[0],"顺序和位置",*header[1:]],rows)
+    table(out,["两次合并",*header[1:]],[[labels[key],*times(arm["midpoint"][k] for k in COLUMNS),
+          *ratios(arm["vs_bf16"][k] for k in COLUMNS)] for key,arm in serial.items()])
+    out.extend(["[流程与限制](EXPERIMENTS.md#trial-116) · [独立复测数据](evidence/serial.json)",""])
     out.extend(["## 384 题自然生成","",
         "下表取同一组输入的算术平均。加速比为两组平均时间之比。保留形状首次编译及慢请求，"
         "不剔除异常题。区间为 20,000 次按分片与任务分层、按同一输入配对的 95% 自举区间，"
@@ -183,6 +199,20 @@ def report(folder):
             f'{max(x["max_impl"] for x in layers):.5%}', f'{max(x["worst_head"] for x in layers):.5%}',
             f'{max(case["max_head_pv"] for case in checks):.3%}',str(sum(case["same_output"] for case in checks))+"/3"])
     table(out,["配置","影子板","三题抽检板","实现整层最大","实现单头最大","PV 算法单头最大","输出一致"],rows)
+    d=read(folder/"softmax.json")
+    out.extend(["## 额外数值诊断","",
+        f"取开发板 `{d['board']}` 的 `drain` 快照，按任务各一题，每题两个长段共 96 次完整输出。"
+        "固定量化 QK 和 V，前两列比较混合 PV 与实际指数下的浮点 PV，均在 BF16 舍入前计算。"
+        "后三列改用稳定 FP32 Softmax 加浮点 PV 当分母，统计达到或超过 1% 的次数。"
+        "这些值不修改同实现验收口径。"])
+    rows=[]
+    for task,label in zip((*TASKS,"all"),("Hotpot","SQuAD","检索","合计")):
+        info=d["summary"][task]
+        pv=info["pv_same_contract"]
+        rows.append([label,f'{pv["pooled"]:.4%}',f'{pv["maximum"]:.4%}',info["layers"],
+                     *[info["partial"][step]["failures"] for step in ("ew16","pv","output")]])
+    table(out,["任务","单独 PV 合并","单独 PV 最坏","总数","实际指数","再加混合 PV","再转 BF16"],rows)
+    out.append("[误差分解方法](EXPERIMENTS.md#trial-115) · [能量和交叉项](evidence/softmax.json)")
     return "\n".join(out).rstrip()+"\n"
 
 

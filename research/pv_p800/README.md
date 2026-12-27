@@ -2,6 +2,8 @@
 
 本目录随 `research/pv-quant-p800` 提供。基于 `handoff/p800-kernels` 的 `7e43e38349001910135d9ce33f51a4cf93b82fda`，只研究 Qwen3-30B-A3B-Instruct-2507、单板 TP=1、并发 1、32,768 输入、128 输出、8,192 chunk。先看[研究报告](REPORT.md)、[所有同卡配置](SCORECARD.md)、[量化和存储位置](DATAFLOW.md)、[阶段耗时图](figures/timeline.png)及[原环境说明](../../docs/p800-owner-quickstart.md)。所有命令从研究仓库根目录执行。
 
+推荐先跑 `early-flags` 和 `early-flags0`。在[12 个独立目录的正反序复测](EXPERIMENTS.md#trial-116)中，前者为 4.34847 s，后者为 4.35585 s。前者的 384 题自然生成平均 4.46460 s，208 题命中。复现小幅收益时还应核对[按题轮换实验](EXPERIMENTS.md#trial-112)，勿把历史冻结版的质量问题计作 PV 收益。模型口径为四个 Prefill 块和 127 次 Decode 图重放。完整调用及单算子边界见下文。
+
 ## 1. 复现所需材料
 
 - 使用研究分支的完整 Git 历史。每个命名方案会定位到实际构建时的提交，单独在工作目录创建副本，给副本写入配置，保留实际调用符号。换配置或换物理卡都新建试验目录。不要在已有目录里重新 prepare。
