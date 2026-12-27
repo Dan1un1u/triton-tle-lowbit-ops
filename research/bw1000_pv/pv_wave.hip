@@ -1642,7 +1642,7 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
-#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114
+#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125
 // Keep the prefix cut and softmax arithmetic identical across all schedules.
 // V columns and fragments change order only while staged in LDS.
 template<int Pickup>
@@ -1671,12 +1671,12 @@ inline void aligned(Args a,hipStream_t stream) {
     return;
 }
 #endif
-#if PV_FAMILY == 86
+#if PV_FAMILY == 86 || PV_FAMILY == 125
 // A spill-aware control. Defer prefetch of the next K until the first
 // V column has been consumed. The second half of V is never read as K.
-template<bool FP, bool Halves, int Phase, bool Hardware=false>
+template<bool FP, bool Halves, int Phase, bool Hardware=false, bool ShareEdge=false>
 inline void panel(Args a,hipStream_t stream) {
-    constexpr int pickup=161|(Halves?(1<<16):0);
+    constexpr int pickup=161|(Halves?(1<<16):0)|(ShareEdge?(1<<24):0)|(ShareEdge&&!FP?(3<<13):0);
     constexpr int path=Handoff|(FP?(1<<28):0)|(Hardware?(1<<16):0);
     constexpr int tune=(Tune & ~(7<<27))|(7<<27)|(Phase<<7);
     constexpr int bytes=(FP && !Halves)?32768:16384;
@@ -1792,7 +1792,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1174)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1180)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -1952,6 +1952,27 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1172: short_live<15>(a,stream); break;
         case 1173: short_live<23>(a,stream); break;
         case 1174: short_live<6>(a,stream); break;
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+    #endif
+    #if PV_FAMILY == 125
+    using namespace bwpv::transfer;
+    // Controls share the final K handoff and all causal intervals. Match
+    // the two-panel visibility protocol before removing the second barrier
+    // pair and advancing the K load. FP16 skips P packing and its peak.
+    switch(variant) {
+        case 1119: route<161>(a,stream); break;
+        case 1153: route<161|(3<<13)|(1<<24)>(a,stream); break;
+        case 1175: panel<true, true, 5,false,true>(a,stream); break;
+        case 1176: panel<false,true, 5,false,true>(a,stream); break;
+        case 1177: panel<false,false,5,false,true>(a,stream); break;
+        case 1178: panel<true, true, 5,true,true>(a,stream); break;
+        case 1179: panel<false,true, 5,true,true>(a,stream); break;
+        case 1180:
+            if(n==8192) launch<false,true,2048,true,5,161|(3<<13)|(1<<24)>(a,stream);
+            else launch<false,true,0,true,5,161|(3<<13)|(1<<24)>(a,stream);
+            break;
         default: return hipErrorInvalidValue;
     }
     return hipGetLastError();

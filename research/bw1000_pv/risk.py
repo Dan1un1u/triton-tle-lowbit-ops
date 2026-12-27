@@ -9,6 +9,12 @@ import sys
 # All follow-up paths inherit the exact lead/shifted-window policy of 1119.
 # This table is intentionally explicit: unregistered variants must fail closed.
 NEXT = {
+    1175: "shared-edge-fp16-two-panel",
+    1176: "shared-edge-late-int8-two-panel",
+    1177: "shared-edge-late-int8",
+    1178: "shared-edge-fp16-two-panel-hwexp",
+    1179: "shared-edge-late-int8-two-panel-hwexp",
+    1180: "shared-edge-early-int8-hwexp",
     1168: "scale-shared-late-k",
     1169: "compact-late-k",
     1170: "compact-serial-k",

@@ -834,10 +834,10 @@ class Protocol(unittest.TestCase):
 
         env = dict(FRONT=FRONT, CLIP_BUDGET=CLIP_BUDGET, NEXT=NEXT)
         exec(compile(tree, "<feature selectors>", "exec"), env)
-        for variant in (1126, 1127, 1128, 1129, 1134, 1135, 1136, 1137, 1138, 1139, 1140, 1141, 1142):
-            self.assertEqual(env["fp_control"](variant), variant in (1126, 1128, 1135, 1136, 1137, 1139, 1140))
+        for variant in (1126, 1127, 1128, 1129, 1134, 1135, 1136, 1137, 1138, 1139, 1140, 1141, 1142, 1175, 1176, 1177, 1178, 1179, 1180):
+            self.assertEqual(env["fp_control"](variant), variant in (1126, 1128, 1135, 1136, 1137, 1139, 1140, 1175, 1178))
             for feature in names:
-                control = 1125 if variant in (1128, 1129, 1137, 1138, 1140, 1142) else 1119
+                control = 1125 if variant in (1128, 1129, 1137, 1138, 1140, 1142, 1178, 1179, 1180) else 1119
                 self.assertEqual(env[feature](variant), env[feature](control))
             for n in (8192, 16384, 24576, 32768):
                 self.assertEqual(env["range_factor"](variant, n), env["range_factor"](1119, n))

@@ -228,11 +228,11 @@ def p_levels(variant):
 
 
 def fp_control(variant):
-    return variant in {634, 637, 640, 643, 1126, 1128, 1135, 1136, 1137, 1139, 1140}
+    return variant in {634, 637, 640, 643, 1126, 1128, 1135, 1136, 1137, 1139, 1140, 1175, 1178}
 
 
 def exp_mode(variant):
-    if variant in (831, 833, 835, 837, 931, 1091, 1093, 1125, 1128, 1129, 1137, 1138, 1140, 1142):
+    if variant in (831, 833, 835, 837, 931, 1091, 1093, 1125, 1128, 1129, 1137, 1138, 1140, 1142, 1178, 1179, 1180):
         return 0
     if 733 <= variant <= 927 or variant in TRANSFER:
         return 2
