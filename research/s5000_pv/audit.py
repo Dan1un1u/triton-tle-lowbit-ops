@@ -24,17 +24,22 @@ def read(path):
             assert w["attention_calls"]=={str(n*8192):48 for n in range(1,5)}
             for k in ("qkv","attention_softmax","kv_write","o_proj","gate_up","swiglu","down"):
                 assert w["portable_coverage"]["prefill"][k]==192
+            if "ingress" in header["dispatch"]:
+                using=s["mode"] not in ("previous","frozen")
+                assert w["ingress"]["calls"]==(192 if using else 0)
+                assert w["ingress"]["sha256"]==header["dispatch"]["ingress"]["writer" if using else "original"]
             if s["mode"]!="frozen":
                 pv=w["pv"]
-                assert pv["hashes"]==[m["candidate.so"] for m in header["dispatch"]["pv"]["builds"]]
+                source=header["dispatch"]["previous" if s["mode"]=="previous" else "pv"]
+                assert pv["hashes"]==[m["candidate.so"] for m in source["builds"]]
                 assert pv["active"] and pv["protected"]==sorted(header["protected"])
                 matched=s["mode"]=="matched"
                 expected=[] if matched else [i for i in range(48) if i not in set(pv["protected"])]
                 assert pv["used"]==({str(k*8192):expected for k in (2,3,4)} if expected else {})
                 assert pv["calibrations"]==len(expected)
-                if "guard" in header["dispatch"]["pv"]:
+                if "guard" in source:
                     assert pv["matched"]==matched
-                    assert pv["fp_hashes"]==[m["candidate.so"] for m in header["dispatch"]["pv"]["guard"]["builds"]]
+                    assert pv["fp_hashes"]==[m["candidate.so"] for m in source["guard"]["builds"]]
                     for k in (1,2,3,4):
                         ctx=str(k*8192)
                         assert sorted(pv["fp_used"].get(ctx,[])+pv["used"].get(ctx,[]))==list(range(48))

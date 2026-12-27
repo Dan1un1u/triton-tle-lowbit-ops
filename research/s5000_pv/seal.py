@@ -15,11 +15,11 @@ ORIGINAL = [BACKEND/("w8a8-prefill-"+name+".so") for name in ("history-cached-an
 def paths(hist, tail_id=None):
     name = hist.name
     flags = name.split("-")
-    if any(f.startswith("diag") for f in flags) or "prefence" in flags:
+    if any(f.startswith(("diag","whole")) for f in flags) or "prefence" in flags:
         raise ValueError("Counterfactual probes are not deployable")
     assert "epi" in flags and not set(flags)&{"implicit","fixed","bare","clock","jointclock","nocorr","nopack"}
     guard, = [f for f in flags if f.startswith("g") and "x" in f]
-    if set(flags)&{"early","eagerks","hm","stream","nosync","p128","readcache","readmem","h384","h576","h768","h192","h256",
+    if set(flags)&{"early","v1","h160","h320","eagerks","hm","stream","nosync","p128","readcache","readmem","h384","h576","h768","h192","h256",
                    "interleave","short2","short4","short8","wide2","wide8","p4","cta1","cta2","cta3"}:
         raise ValueError("This scheduling or layout experiment is not eligible for deployment")
     closed=bool(set(flags)&{"join","joint","joinv","waitq","separate"})

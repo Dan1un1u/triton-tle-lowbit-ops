@@ -111,6 +111,16 @@ def generate(work, name):
         elif flag in ("intvote","maxvote","warpcheck","bypass","sum4"):
             from stage22 import vote
             sm=vote(sm,flag)
+        elif flag.startswith("whole"):
+            assert "g0x0" in flags
+            # Boundary setup has to run before this wrapper.
+            pass
+        elif flag.startswith("lead"):
+            from load35 import move
+            s=move(s,flag)
+        elif flag.startswith("carry"):
+            from retime33 import carry
+            s=carry(s,flag)
         elif flag.startswith("q"):
             from issue33 import change as issue
             s,sm=issue(s,sm,flag)
@@ -356,8 +366,8 @@ def generate(work, name):
             s = "#define FLAGOS_ENFORCE_TWO_CTA 1\n" + s
         elif flag == "valid":
             s = "#define FLAGOS_SCALE_BROADCAST 1\n" + s
-        elif flag == "k3":
-            mu = "#undef FLAGOS_KEY_STAGES\n#define FLAGOS_KEY_STAGES 3\n" + mu
+        elif flag in ("k3","k4","k5"):
+            mu = "#undef FLAGOS_KEY_STAGES\n#define FLAGOS_KEY_STAGES "+flag[1:]+"\n" + mu
         elif flag in ("clock", "jointclock"):
             from instrument import inject
             s = inject(s, joint=flag == "jointclock")
@@ -388,6 +398,10 @@ def generate(work, name):
             raise ValueError(flag)
     if set(flags) & {"readcache","readmem"}:
         assert "fusion_tile_count = history_pages(Q, K, get<0>(blk_coord));\n        page_index = 1;" in s
+    for flag in flags:
+        if flag.startswith("whole"):
+            from whole33 import whole
+            s,mu=whole(s,mu,flag)
     for f, body in ((H, s), (U, mu), (S, sm)):
         f.write_text(body)
     (work / "recipe.json").write_text(json.dumps(dict(variant=name, diagnostic=True)))

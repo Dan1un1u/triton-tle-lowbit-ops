@@ -26,6 +26,8 @@ def case(a,layer,ctx):
     rows,ops={},{}
     for f in [a.base]+[a.base.parent/x for x in a.others]:
         name=f.name
+        if "v1" in name.split("-") or any(x.startswith("whole") for x in name.split("-")):
+            raise ValueError("unstable or incompatible trial")
         diag=any(flag.startswith("diag") for flag in name.split("-"))
         assert diag==a.diagnostic or f==a.base
         tail=a.tail

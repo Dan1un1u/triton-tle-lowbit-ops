@@ -22,7 +22,8 @@ def digest(data):
 def alter(s,mode):
     parts=mode.split('-')
     assert len(parts)==len(set(parts)) and set(parts)<={'plain','lane','split4','split8','split16','split32',
-                                                     'const','direct','default','bound','qkv','recip','fast32','noedge','zip','post','peak'}
+                                                     'const','direct','default','bound','qkv','recip','fast32','noedge','zip','post','peak',
+                                                     'sub4','sub8','sub16','sub32','long','maximum'}
     if 'lane' in parts or 'recip' in parts:
         lo=s.index('  const float local_inverse =')
         hi=s.index('  code[',lo)
@@ -120,6 +121,9 @@ __global__ void fused_writeback(''')
     code[lane<16?lane+80:lane+96]=quantized_code(y1,scale,inverse);
   }else{
 '''+s[i:j]+'  }\n'+s[j:]
+    if set(parts)&{'sub4','sub8','sub16','sub32','long','maximum'}:
+        from write35 import apply
+        s=apply(s,parts)
     if mode!='plain' and mode!='bound':
         kernels=['fused_writeback<0>','fused_writeback<1>','fused_writeback<2>'] if splits else ['fused_writeback']
         s+='\nextern "C" int resources(int* info){\n'

@@ -15,7 +15,7 @@ from vllm_musa.v1.attention.backends.fa_utils import (
 )
 
 
-def one(directory, case, layer, ctx, repeats, save=None, projected=False, guard=None):
+def one(directory, case, layer, ctx, repeats, save=None, projected=False, guard=None, writer=None, previous=None):
     q,k,v,pt,lengths,offsets,ctx,scale = data = read(ctx,layer)
     dev = q.codes.device
     slot = torch.arange(ctx-8192,ctx,device=dev,dtype=torch.long)
@@ -106,6 +106,52 @@ def one(directory, case, layer, ctx, repeats, save=None, projected=False, guard=
         prod=dict(frozen=archive,candidate=production)
         if guard:
             prod["matched"]=matched_raw
+        if writer is not None:
+            from ingress_check import attach,load
+            from ingress_seal import proof as writer_proof
+            extra['writer_sha256']=writer_proof(writer)['writer']
+            fn,_=load(writer/'writer.so')
+            snap=torch.load(f'/fixtures/prefill-kv{ctx}-layer{layer}.pt',weights_only=True,map_location='cpu')
+            launch=attach(data,snap,fn)
+            ids=pt[0,:ctx//64].long()
+            launch()
+            for x,key in ((k,"k"),(v,"v")):
+                assert torch.equal(x.codes.index_select(0,ids).cpu(),snap[key]),key
+                assert torch.equal(x.scales.index_select(0,ids).cpu(),snap[key+"_scale"]),key
+            fused_q=fused()
+            assert torch.equal(q.codes,fused_q.codes) and torch.equal(q.scales,fused_q.scales)
+            # Capture the same 16K calibration as in production, without
+            # charging its cost twice at 24K and 32K. Retain a cold arm too.
+            prev=None
+            if ctx>16384:
+                old=Workspace(read(16384,layer),directory/"candidate.so",
+                              paths(directory)[1]/"candidate.so",case["variant"],case["block"],case["cols"])
+                old.calibrate()
+                prev=old.meta.clone()
+                ws.calibrate()
+                assert torch.equal(prev,ws.meta)
+            def joint():
+                launch()
+                ws.q=q
+                return ws.run(a,prev)
+            def joint_fp():
+                launch()
+                control.q=q
+                return control.run(c)
+            cold=production().clone()
+            assert torch.equal(cold,joint())
+            prod["candidate"]=joint
+            prod["matched"]=joint_fp
+            if previous:
+                last=verify(previous)
+                old_ws=Workspace(data,previous/"candidate.so",paths(previous)[1]/"candidate.so",
+                                 last["variant"],last["block"],last["cols"])
+                out_previous=torch.empty_like(a)
+                def original_three():
+                    old_ws.q=fused()
+                    return old_ws.run(out_previous,prev)
+                prod["previous"]=original_three
+                extra["prior_proof"]=last
         for op in prod.values():
             expected=op().clone()
             g,z=capture_graph(torch.musa,op)
@@ -114,6 +160,8 @@ def one(directory, case, layer, ctx, repeats, save=None, projected=False, guard=
             assert torch.equal(z,expected) and torch.isfinite(z).all()
         extra["from_projection"]=dict(writer_bit_exact=True,**time_graphs(prod,repeats,5),
                                       algo_l2=diff(a,b))
+        if previous:
+            extra["from_projection"]["previous_l2"]=diff(a,out_previous)
         if guard:
             extra["from_projection"]["matched_l2"]=diff(c,b)
             extra["from_projection"]["vs_matched_l2"]=diff(a,c)
@@ -146,8 +194,12 @@ if __name__=="__main__":
     p.add_argument("--all",action="store_true")
     p.add_argument("--projected",action="store_true")
     p.add_argument("--guard",type=Path)
+    p.add_argument("--writer",type=Path)
+    p.add_argument("--previous",type=Path)
     p.add_argument("--layer",type=int,default=47)
     a=p.parse_args()
+    assert not a.previous or a.writer
+    assert not a.writer or (a.projected and a.guard)
     report=verify(a.directory)
     results=dict(gpu=os.environ["PV_GPU"],proof=report,measurements=[],
                  inputs="reconstructed post-RoPE 8192 QKV/dequantized history",
@@ -165,5 +217,5 @@ if __name__=="__main__":
         tasks.extend([(23,16384),(23,24576),(23,32768),(0,32768)])
     for layer,ctx in tasks:
         results["measurements"].append(one(a.directory,report,layer,ctx,a.repeats,
-                                           a.save if (layer,ctx)==(a.layer,32768) else None,a.projected,a.guard))
+                                           a.save if (layer,ctx)==(a.layer,32768) else None,a.projected,a.guard,a.writer,a.previous))
         a.out.write_text(json.dumps(results,indent=2,allow_nan=False))
