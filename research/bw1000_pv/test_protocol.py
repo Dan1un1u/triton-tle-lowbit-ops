@@ -82,6 +82,21 @@ class Protocol(unittest.TestCase):
         with self.assertRaises(ValueError):
             n.design(a)
 
+    def test_wide_local_signed_mmac_seed_is_exact(self):
+        import struct
+        import risk
+        self.assertEqual(risk.WIDE_LOCAL, {1213:(2,),1214:(1,2),1215:(0,1,2,3)})
+        self.assertLess(128*255*127, 2**22)
+        for pv in (0,1,127,128,129,254,255):
+            for qv in (-127,-57,0,3,127):
+                seed = 0x4b400000 + 128 * (128*qv)
+                acc = seed + (pv-128)*(128*qv)
+                value = struct.unpack('<f',struct.pack('<I',acc))[0] - 12582912.
+                self.assertEqual(value, 128*pv*qv)
+        for v,threshold in ((1216,1024),(1217,2048),(1209,4096)):
+            self.assertIn(v,risk.BOUNDED)
+            self.assertEqual(risk.CLIP_BUDGET[v], (threshold,threshold))
+
     def test_selective_dispatch_is_disjoint_and_rejects_unchecked_sites(self):
         import prefill_rules as f
 

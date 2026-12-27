@@ -10,10 +10,14 @@ import sys
 # This table is intentionally explicit: unregistered variants must fail closed.
 # 1201..1204 each refine one KV head. 1205 includes the middle two.
 LOCAL_KV = {1201:(0,),1202:(1,),1203:(2,),1204:(3,),1205:(1,2)}
+# Each selected head gets one extra signed INT32 seed per 128 V codes.
+# Unselected heads retain 1153 with P127 and alternating orientation.
+WIDE_LOCAL = {1213:(2,), 1214:(1,2), 1215:(0,1,2,3)}
+LOCAL_KV.update(WIDE_LOCAL)
 # P127 mass is an independent contract. Codes from protected groups
 # must never contribute to this denominator.
 CODE_MASS = frozenset((1210, 1211, 1212))
-BOUNDED = frozenset((1209, 1211, 1212))
+BOUNDED = frozenset((1209, 1211, 1212, 1216, 1217))
 NEXT = {
     1210: "mass-dot4",
     1211: "mass-dot4-causal-bound",
@@ -22,7 +26,9 @@ NEXT = {
     1206: "paired-shift9-clamped",
     1207: "per-lane-shift9-clamped",
     1208: "paired-shift8-bounded-probe",
-    **{v:"local-v-heads-"+"".join(map(str,h)) for v,h in LOCAL_KV.items()},
+    **{v:("p255-" if v in WIDE_LOCAL else "")+"local-v-heads-"+"".join(map(str,h)) for v,h in LOCAL_KV.items()},
+    1216: "shift8-tight-1024",
+    1217: "shift8-tight-2048",
     1195: "two-panel-wide-V-lds",
     1196: "two-panel-wide-V-lds-mmac",
     1197: "single-panel-late-same-address",
@@ -120,6 +126,8 @@ FRONT_EXCLUSIONS = {}
 # Equality triggers protection. 1122 keeps a count + peak control.
 CLIP_BUDGET = {
     **dict.fromkeys(NEXT, (4096, 4096)),
+    1216: (1024, 1024),
+    1217: (2048, 2048),
     1117: (1024, 1024),
     1118: (2048, 2048),
     1119: (4096, 4096),

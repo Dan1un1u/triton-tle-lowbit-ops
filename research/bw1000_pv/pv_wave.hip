@@ -116,7 +116,7 @@ struct Args {
     int n, tail, bf;
     float scale;
     uint32_t* cycles;
-    #if PV_FAMILY==134 || PV_FAMILY==143
+    #if PV_FAMILY==134 || PV_FAMILY==143 || PV_FAMILY==158
     // Two bits per launched KV head. Never changes the physical page table.
     unsigned head_map=0xe4;
     #endif
@@ -284,7 +284,7 @@ __device__ __forceinline__ F2 pair_exponent(F2 z,F2 mul) {
         return F2{__uint_as_float(__float_as_uint(v.x)<<9),__uint_as_float(__float_as_uint(v.y)<<9)};
     uint64_t p;
     __builtin_memcpy(&p,&v,sizeof(p));
-#if PV_FAMILY == 138 || PV_FAMILY == 142 || PV_FAMILY == 143 || PV_FAMILY == 153
+#if PV_FAMILY == 138 || PV_FAMILY == 142 || PV_FAMILY == 143 || PV_FAMILY == 158 || PV_FAMILY == 153
     // The generic expression is emitted as alignbit + a 32-bit shift.
     // Retain the low lane's constant cross-word bits for an exact A/B.
     if constexpr(direct) asm("v_lshlrev_b64 %0, 8, %1":"=v"(p):"v"(p));
@@ -526,14 +526,14 @@ __device__ __forceinline__ void consume(
     constexpr int work=((PV_FAMILY==129 || PV_FAMILY==130) && !local_v)?((Pickup>>17)&7):0;
     constexpr int mass_probe=(PV_FAMILY==153 && !local_v && ((Pickup>>17)&7)>=5) ? ((Pickup>>17)&7)-4 : 0;
     constexpr int exponent_probe=mass_probe?(mass_probe==1?0:4):
-        (!local_v && (PV_FAMILY==135 || PV_FAMILY==138 || PV_FAMILY==142 || PV_FAMILY==143 || PV_FAMILY==153))?((Pickup>>17)&7):0;
+        (!local_v && (PV_FAMILY==135 || PV_FAMILY==138 || PV_FAMILY==142 || PV_FAMILY==143 || PV_FAMILY==158 || PV_FAMILY==153))?((Pickup>>17)&7):0;
     static_assert(!mass_probe || (!Edge && T==128 && !fp_inner && X==2));
     constexpr int cost_probe=(local_v||work||exponent_probe||mass_probe) ? 0 : ((Pickup>>17)&7);
     constexpr int echo=work&3;
     static_assert(!work || (!Edge && !fp_inner && T==128 && (Pickup&128)));
     static_assert(!cost_probe || (PV_FAMILY==87 && !Edge && !fp_inner));
     constexpr bool shift=!fp_inner&&(Flags&512)!=0;
-    static_assert(!local_v || (!Edge && !fp_inner && !wide && !(Tune&(3<<21)) && T==128));
+    static_assert(!local_v || (!Edge && !fp_inner && (!wide || PV_FAMILY==158) && !(Tune&(3<<21)) && T==128));
     constexpr int defer=fp_inner?0:((Tune>>21)&3);
     static_assert(!defer||(shift&&!Edge));
     constexpr bool shifted_q=(Flags&1024)!=0;
@@ -1224,7 +1224,7 @@ __device__ __forceinline__ void consume(
             // probabilities or 128.  128*255*127=4145280 < 2^22.
             #pragma unroll
             for(int j=0;j<2;++j) {
-                const int* ptr=seed+offset+group_col*32+j*16+group*4;
+                const int* ptr=seed+(local_v?n:0)+offset+group_col*32+j*16+group*4;
                 __builtin_memcpy(init[j].x,__builtin_assume_aligned(ptr,16),16);
             }
         }
@@ -1348,7 +1348,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     // All 19 layouts for the same Lead use one code object and one symbol.
     constexpr int groups=65536/R;
     static_assert(!Stripe || (W==4 && X==2 && !Measure));
-    #if PV_FAMILY==134 || PV_FAMILY==143
+    #if PV_FAMILY==134 || PV_FAMILY==143 || PV_FAMILY==158
     static_assert(!Stripe);
     const int head=(a.head_map>>(2*blockIdx.y))&3;
     #else
@@ -1397,8 +1397,8 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     const Word* v=fp_inner?a.edge+head*(n+Lead)*32:a.v+head*n*16;
     const int* seed=nullptr;
     if constexpr(Pickup&(1<<30))
-        seed=reinterpret_cast<const int*>(a.v+4*n*16)+blockIdx.y*n;
-    if constexpr(Path&(1<<22)) seed=reinterpret_cast<const int*>(a.v+4*n*16)+head*n;
+        seed=reinterpret_cast<const int*>(a.v+4*n*16)+blockIdx.y*n*((Path&(1<<22))?2:1);
+    else if constexpr(Path&(1<<22)) seed=reinterpret_cast<const int*>(a.v+4*n*16)+head*n;
     int stop=history+(first/(8*128)+1)*128-a.tail;
     // On a shift of the V distribution, reuse the FP16 V view which is
     // already present for the causal edge. Only include *complete*, visible
@@ -1431,7 +1431,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     // Cauchy bounds |log2(score weight)| before subtracting the offset.
     // 236 keeps x above 0.2557, leaving >2 whole log2 units of slack.
     constexpr bool bound_guard=!(Pickup&(1<<30)) &&
-        (((PV_FAMILY==142 || PV_FAMILY==143 || PV_FAMILY==153) && ((Pickup>>17)&7)==4) ||
+        (((PV_FAMILY==142 || PV_FAMILY==143 || PV_FAMILY==158 || PV_FAMILY==153) && ((Pickup>>17)&7)==4) ||
          (PV_FAMILY==153 && ((Pickup>>17)&7)>=6));
     static_assert(!bound_guard || (T==128 && masked && X==2 && W==4));
     unsigned bound_bits[X]={};
@@ -1800,7 +1800,7 @@ inline void launch(Args a,hipStream_t stream) {
         <<<dim3(65536/rows,4),64*waves,bytes,stream>>>(a);
     return;
 }
-#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125 || PV_FAMILY == 127 || PV_FAMILY == 129 || PV_FAMILY == 130 || PV_FAMILY == 131 || PV_FAMILY == 134 || PV_FAMILY == 143 || PV_FAMILY == 135 || PV_FAMILY == 138 || PV_FAMILY == 142 || PV_FAMILY == 153
+#if PV_FAMILY == 0 || PV_FAMILY == 80 || PV_FAMILY == 81 || PV_FAMILY == 82 || PV_FAMILY == 90 || PV_FAMILY == 93 || PV_FAMILY == 108 || PV_FAMILY == 113 || PV_FAMILY == 114 || PV_FAMILY == 125 || PV_FAMILY == 127 || PV_FAMILY == 129 || PV_FAMILY == 130 || PV_FAMILY == 131 || PV_FAMILY == 134 || PV_FAMILY == 143 || PV_FAMILY == 158 || PV_FAMILY == 135 || PV_FAMILY == 138 || PV_FAMILY == 142 || PV_FAMILY == 153
 // Keep the prefix cut and softmax arithmetic identical across all schedules.
 // V columns and fragments change order only while staged in LDS.
 template<int Pickup>
@@ -1810,7 +1810,7 @@ inline void route(Args a,hipStream_t stream) {
     return;
 }
 #endif
-#if PV_FAMILY == 127 || PV_FAMILY == 131 || PV_FAMILY == 134 || PV_FAMILY == 143
+#if PV_FAMILY == 127 || PV_FAMILY == 131 || PV_FAMILY == 134 || PV_FAMILY == 143 || PV_FAMILY == 158
 template<int Variant>
 inline void group_scale(Args a,hipStream_t stream) {
     constexpr int pickup=161|(3<<13)|(1<<24)|(1<<30)|(Variant<<17);
@@ -1824,10 +1824,10 @@ inline void group_scale(Args a,hipStream_t stream) {
         <<<dim3(512,4),256,16384,stream>>>(a);
 }
 #endif
-#if PV_FAMILY == 134 || PV_FAMILY == 143
+#if PV_FAMILY == 134 || PV_FAMILY == 143 || PV_FAMILY == 158
 // Keep the four physical heads. Partition the launch by KV head, so the
 // 1153 loop does not acquire the extra steps or registers of local PV.
-template<int Lead,bool Refine>
+template<int Lead,bool Refine,bool Wide=false>
 inline void head_slice(Args a, unsigned mask, hipStream_t stream) {
     unsigned count=0;
     a.head_map=0;
@@ -1839,13 +1839,15 @@ inline void head_slice(Args a, unsigned mask, hipStream_t stream) {
     constexpr int base=161|(3<<13)|(1<<24);
     constexpr int pickup=Refine?(base|(1<<30)|(2<<17)):base;
     constexpr int tune=Refine?(Tune&~(3<<21)):Tune;
-    block127<4,2,128,Options,0,tune,Handoff,Lead,pickup>
+    static_assert(!Wide || Refine);
+    constexpr int path=Handoff|(Wide?(1<<22):0);
+    block127<4,2,128,Options,0,tune,path,Lead,pickup>
         <<<dim3(512,count),256,16384,stream>>>(a);
 }
-template<int Lead>
+template<int Lead,bool Wide=false>
 inline void dispatch_heads(Args a, unsigned mask, hipStream_t stream) {
     head_slice<Lead,false>(a,15^mask,stream);
-    head_slice<Lead,true>(a,mask,stream);
+    head_slice<Lead,true,Wide>(a,mask,stream);
 }
 #endif
 #if PV_FAMILY == 89
@@ -1867,7 +1869,7 @@ inline void aligned(Args a,hipStream_t stream) {
     return;
 }
 #endif
-#if PV_FAMILY == 86 || PV_FAMILY == 125 || PV_FAMILY == 129 || PV_FAMILY == 130 || PV_FAMILY == 131 || PV_FAMILY == 134 || PV_FAMILY == 143
+#if PV_FAMILY == 86 || PV_FAMILY == 125 || PV_FAMILY == 129 || PV_FAMILY == 130 || PV_FAMILY == 131 || PV_FAMILY == 134 || PV_FAMILY == 143 || PV_FAMILY == 158
 // A spill-aware control. Defer prefetch of the next K until the first
 // V column has been consumed. The second half of V is never read as K.
 template<bool FP, bool Halves, int Phase, bool Hardware=false, bool ShareEdge=false, int ExtraWork=0>
@@ -1988,7 +1990,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1212)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1217)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -2215,7 +2217,16 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
     }
     return hipGetLastError();
     #endif
-    #if PV_FAMILY == 134 || PV_FAMILY == 143
+    #if PV_FAMILY == 134 || PV_FAMILY == 143 || PV_FAMILY == 158
+    #if PV_FAMILY == 158
+    if(variant>=1213 && variant<=1215) {
+        using namespace bwpv::transfer;
+        const unsigned mask=variant==1213?4u:variant==1214?6u:15u;
+        if(n==8192) dispatch_heads<2048,true>(a,mask,stream);
+        else dispatch_heads<0,true>(a,mask,stream);
+        return hipGetLastError();
+    }
+    #endif
     if(variant>=1201 && variant<=1205) {
         using namespace bwpv::transfer;
         const unsigned mask=variant==1205?6u:1u<<(variant-1201);
@@ -2224,7 +2235,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         return hipGetLastError();
     }
     #endif
-    #if PV_FAMILY == 131 || PV_FAMILY == 134 || PV_FAMILY == 143
+    #if PV_FAMILY == 131 || PV_FAMILY == 134 || PV_FAMILY == 143 || PV_FAMILY == 158
     // Same artifact for the frozen schedule, its integer successor, the
     // two-panel float comparison and the local value correction.
     using namespace bwpv::transfer;
@@ -2234,8 +2245,12 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1175: panel<true, true, 5,false,true>(a,stream); break;
         case 1181: case 1182: group_scale<1>(a,stream); break;
         case 1184: group_scale<2>(a,stream); break;
-        #if PV_FAMILY == 143
+        #if PV_FAMILY == 143 || PV_FAMILY == 158
         case 1176: panel<false,true,5,false,true>(a,stream); break;
+        #if PV_FAMILY == 158
+        // These two policies change the producer's clip-energy threshold only.
+        case 1216: case 1217:
+        #endif
         case 1209: route<161|(3<<13)|(1<<24)|(4<<17)>(a,stream); break;
         #endif
         default: return hipErrorInvalidValue;

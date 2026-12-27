@@ -8,7 +8,7 @@ from pathlib import Path
 import torch
 import triton
 import triton.language as tl
-from risk import BOUNDED, CLIP_BUDGET, FRONT, LOCAL_KV, NEXT
+from risk import BOUNDED, CLIP_BUDGET, FRONT, LOCAL_KV, NEXT, WIDE_LOCAL
 
 from backends.hygon_bw1000.prefill_qkv import key_fragment_offset, value_fragment_offset
 
@@ -723,7 +723,7 @@ def _causal_bound(KSo, N: tl.constexpr, TAIL: tl.constexpr):
 @triton.jit
 def _local_v(VWords, VS, Table, Lengths, Meta, Codes, Ratios,
              N: tl.constexpr, PAGES: tl.constexpr, VW_STRIDE: tl.constexpr,
-             VS_STRIDE: tl.constexpr, GRID: tl.constexpr, MAP: tl.constexpr):
+             VS_STRIDE: tl.constexpr, GRID: tl.constexpr, MAP: tl.constexpr, WIDE: tl.constexpr):
     # One CTA builds one 128-key x 16-channel piece from the same two
     # physical Decode pages. Only completed groups can use a local step.
     pair, slot, slab = tl.program_id(0), tl.program_id(1), tl.program_id(2)
@@ -760,16 +760,24 @@ def _local_v(VWords, VS, Table, Lengths, Meta, Codes, Ratios,
     if GRID == 2:
         spacing = tl.full((16,), 1., tl.float32)
     out = tl.full((32,16), 0, tl.int32)
+    total = tl.full((32,16), 0, tl.int32)
     for b in tl.static_range(4):
         vq = tl.div_rn(values[b], spacing[None, :])
         vq = tl.maximum(-127., tl.minimum(127., vq))
         iv = (vq + 12582912.).to(tl.int32, bitcast=True)
         out = out | ((iv & 255) << (8 * b))
+        if WIDE:
+            total += iv - 0x4B400000
     # Pairs of columns are loaded as float2 in MMAC output lane order.
     # Only selected heads own a multiplier range. Do not return padding
     # backed by uninitialized bytes from a captured allocator.
-    step_index = (slot * N + pair * 128) + slab * 16 + j % 4 * 4 + j // 4
+    step_index = slot * N * (2 if WIDE else 1) + pair * 128 + slab * 16 + j % 4 * 4 + j // 4
     tl.store(Ratios + step_index, spacing)
+    if WIDE:
+        # Seed the signed P dot so that C starts at 128 * sum(vq).
+        # The 16-column order is the MMAC accumulator layout, not V memory.
+        seed = 0x4B400000 + 128 * tl.sum(total, 0)
+        tl.store(Ratios + step_index + N, seed.to(tl.float32, bitcast=True))
     pos = (head * N + pair * 128) * 32 + i // 8 * 1024 + slab // 2 * 256
     pos += (i % 4) * 64 + (slab % 2) * 2 + i % 8 // 4
     tl.store(Codes + pos[:,None] + j[None,:] * 4, out)
@@ -826,7 +834,8 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     wide = p_levels(variant) == 255
     local_v = variant in (1181, 1182, 1183, 1184, 1185) or variant in LOCAL_KV
     heads = LOCAL_KV.get(variant,(0,1,2,3))
-    vo = torch.empty((4, n, 128+len(heads)), device=device, dtype=torch.int8) if wide or local_v else torch.empty_like(ko)
+    extra_slots = len(heads) * (2 if variant in WIDE_LOCAL else 1)
+    vo = torch.empty((4, n, 128+extra_slots), device=device, dtype=torch.int8) if wide or local_v else torch.empty_like(ko)
     mirror = variant in (1187,1189,1191,1193,1194,1195,1196,1198,1200)
     if mirror:
         vo = torch.empty((4,n,256), device=device, dtype=torch.int8)
@@ -884,7 +893,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             _local_v[(n // 128, len(heads), 8)](
                 vw, v.scales, table, lengths, meta, words, words[4 * n * 32:].view(torch.float32),
                 n, k.codes.shape[0], vw.stride(0), v.scales.stride(0),
-                {1182: 1, 1183: 2}.get(variant, 0), head_map, num_warps=4, enable_fp_fusion=False,
+                {1182: 1, 1183: 2}.get(variant, 0), head_map, variant in WIDE_LOCAL, num_warps=4, enable_fp_fusion=False,
             )
         if wide:
             words = vo.view(-1).view(torch.int32)
