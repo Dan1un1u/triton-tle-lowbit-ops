@@ -37,7 +37,7 @@ def kind(name, scopes):
         return "qkv_projection"
     if name.startswith("_scaled_gemm"):
         return "other_projection"
-    if name.startswith("_encode_o_projection"):
+    if name.startswith(("_encode_o_projection","_o_rows")):
         return "encode_o"
     if "moe_dispatch" in scopes or "routing" in scopes:
         return "other_experts"

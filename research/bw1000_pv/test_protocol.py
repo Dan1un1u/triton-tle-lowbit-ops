@@ -1982,5 +1982,19 @@ class Protocol(unittest.TestCase):
             verify(dict(run, aiter_prefill=0))
 
 
+    def test_o_row_shadow_checks_both_phases(self):
+        from o_contract import validate
+        bins={str(n):dict(sha256=("%064x"%n),size=88) for n in (1,8192)}
+        control=dict(calls=192,captured=48,binary=bins,checked=True,shadow=False)
+        shadow=dict(control,shadow=True,rows=6096,code_differences=0,scale_differences=0)
+        sample=dict(control,checked=False)
+        validate(control,shadow,sample)
+        for override in (dict(code_differences=1),dict(scale_differences=1),dict(rows=6048),dict(shadow=False)):
+            with self.assertRaises(AssertionError):
+                validate(control,{**shadow,**override},sample)
+        with self.assertRaises(AssertionError):
+            validate(control,shadow,dict(sample,binary={"1":bins["1"]}))
+
+
 if __name__ == "__main__":
     unittest.main()

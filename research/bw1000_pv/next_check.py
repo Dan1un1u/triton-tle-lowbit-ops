@@ -330,6 +330,9 @@ def check(directory):
         natural = directory.parent / m["notes"]["natural"]
         cfg = json.loads((natural/(m["notes"]["label"]+".json")).read_bytes())["config"]
         assert cfg["producer_sha"] == m["files"]["joint.json"]
+        if "out_rows" in records["joint"] or "out_rows" in cfg["producer"]:
+            from o_contract import validate as validate_rows
+            validate_rows(records["joint"]["out_rows"],records["mvproof"]["out_rows"],cfg["producer"]["out_rows"])
         assert cfg["variant"] in records["both"]["args"]["variants"]
         assert cfg["bus"]==bus and cfg["binary"]==binary and cfg["stage"]==stage
         assert cfg["producer"]["binary"] == records["joint"]["producer"]

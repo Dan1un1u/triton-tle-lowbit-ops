@@ -239,6 +239,7 @@ def main():
     p.add_argument("--timeline", action="store_true", help="Trace one extra fixed request after solo timings")
     from qkv_study import MODES
     p.add_argument("--qkv-layout", choices=MODES)
+    p.add_argument("--o-rows",action="store_true",help="Apply verified reciprocal correction to BF16 O inputs")
     p.add_argument("--qkv-cross", action="store_true")
     p.add_argument("--producer", choices=("prefill", "decode", "both"), help="Merge Norm/RoPE, Q and KV stores")
     p.add_argument("--dataflow", help="Audited fixed solo or natural profile, e.g. 1153/256/square")
@@ -294,6 +295,10 @@ def main():
         worker_cls="bw1000_decode_load_worker.Worker",
         worker_extension_cls="pv_worker.Audit",
     )
+    if args.o_rows:
+        assert args.producer=="both" and args.decode_pages and args.mv_gate and not args.qkv_cross
+        assert (args.page_shadow and args.mv_shadow) or not args.mv_o
+        Path("o-row-plan").write_text("audit" if args.page_shadow else "normal")
     if args.qkv_layout:
         assert args.producer=="both" and args.dataflow
     if args.qkv_cross:
@@ -367,6 +372,10 @@ def main():
             hit_proof(row["audit"], args.dataflow, report["expert_proof"])
             assert row["audit"]["pv"].get("refinement") == report.get("refinement")
             evidence = rpc(engine, "verify_producer", False)
+            if args.o_rows:
+                out_check=row["audit"]["producer"]["out_rows"]
+                assert out_check["checked"] and out_check["shadow"]==args.page_shadow
+                evidence["out_rows"]=out_check
             publish(Path("joint.json"), evidence)
             report["producer_check"] = dict(sha256=hashlib.sha256(Path("joint.json").read_bytes()).hexdigest(),
                                             **row["audit"]["producer"])
@@ -418,12 +427,17 @@ def main():
                 result["page_choice"]=report["page_proof"]["choice"]
             result.update(attention=report["binary"],variant=args.variant,dataflow=args.dataflow,
                           replays=row["audit"]["graph_replays"],route=report["route"]["binary"])
+            if args.o_rows:
+                result["out_rows"]=out_check
             publish(Path("mv-audit.json"),result)
             print("GEMV shadow",result,flush=True)
             assert result["verified"]
             return
         if projections:
             check=report["mv_proof"]=json.loads(Path("mv-checked.json").read_bytes())
+            if args.o_rows:
+                from o_contract import validate
+                validate(out_check,check["out_rows"])
             assert check["variant"]==args.variant and check["dataflow"]==args.dataflow
             assert check["route"]==report["route"]["binary"] and check["attention"]==report["binary"]
             if args.mv_gate and args.mv_gate>=40 and args.decode_pages:

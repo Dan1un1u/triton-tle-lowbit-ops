@@ -74,6 +74,8 @@ def parser():
     from qkv_study import MODES
     ap.add_argument("--qkv-layout", choices=MODES, default="round",
                     help="Fused Prefill QKV producer. Decode always keeps the original path.")
+    ap.add_argument("--o-rows",action="store_true",
+                    help="Use row reciprocal correction for O and audit against the complete-division path")
     ap.add_argument("--cohort-cases",nargs="+",type=int,choices=range(64))
     ap.add_argument("--cohort-layers",nargs="+",type=int,choices=range(48))
     ap.add_argument("--steps", nargs="+", choices=STAGES+("prepare",), required=True)
@@ -173,6 +175,10 @@ def design(a):
     model = [*arm, "--decode-route","key"]
     if panel:
         model[model.index("--dataflow")+1]="1153/256/"+gate
+    if getattr(a,"o_rows",False):
+        if not panel or "qkv-cross" in steps or "fp-panel" in steps:
+            raise ValueError("O correction needs panel proofs. Use a separate build for producer crossover.")
+        model += ["--o-rows"]
     active = [*model]
     if exp:
         active += ["--prefill-map", *sites]

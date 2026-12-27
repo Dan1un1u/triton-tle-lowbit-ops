@@ -53,6 +53,12 @@ class Producer:
         self.base = norm.normalize_and_rotate_qk
         self.writer = shared.write_paged_kv
         self.encoder = shared.quantize_token_heads
+        self.o_rows=None
+        if Path("/work/o-row-plan").exists():
+            from o_live import OutputRows
+            plan=Path("/work/o-row-plan").read_text().strip()
+            assert plan in ("audit","normal") and setting=="both"
+            self.o_rows=OutputRows(pipe,self,plan=="audit")
         if self.decode:
             # Compile before graph capture. No model data used for this step.
             from qkv_replay import make, empty_cache
@@ -150,7 +156,8 @@ class Producer:
         assert self.graph == (48 if self.decode else 0)
         assert self.hits == (192 if self.prefill or self.check else 0)
         return dict(method=self.prefill_method, setting=self.setting, calls=self.hits,
-                    captured=self.graph, binary=dict(self.ids), checked=self.check)
+                    captured=self.graph, binary=dict(self.ids), checked=self.check,
+                    **({"out_rows":self.o_rows.report()} if self.o_rows is not None else {}))
 
     def check_result(self):
         assert self.check and [x["index"] for x in self.values] == list(range(192))

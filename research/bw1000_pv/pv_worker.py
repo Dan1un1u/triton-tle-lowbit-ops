@@ -384,6 +384,8 @@ class Audit(NaturalAudit, BaseAudit):
             self._wave_route.begin()
         if hasattr(self, "_joint_producer"):
             self._joint_producer.hits = 0
+            if self._joint_producer.o_rows is not None:
+                self._joint_producer.o_rows.begin()
         self._pv.reset()
         if hasattr(self, "_next_experts"):
             self._next_experts.begin()

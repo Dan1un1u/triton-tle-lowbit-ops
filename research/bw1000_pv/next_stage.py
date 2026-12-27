@@ -79,6 +79,9 @@ def extract(path):
         if "producer_check" in run:
             spec = a["producer"]
             assert spec["binary"] == x["producer"] and not spec["checked"]
+            if "out_rows" in x or "out_rows" in spec:
+                from o_contract import validate as validate_rows
+                validate_rows(x["out_rows"],run["mv_proof"]["out_rows"],spec["out_rows"])
             assert spec["captured"] == (0 if spec["setting"]=="prefill" else 48)
             assert spec["calls"] == (0 if spec["setting"]=="decode" else 192)
         if "page_proof" in run:
