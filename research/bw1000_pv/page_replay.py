@@ -31,14 +31,17 @@ PLANS = {"baseline": (-1,0), "rebuilt": (0,0), "bank": (1,0), "bank_tail": (1,-1
          "serial_one": (23,11), "contig1": (25,13), "contig2": (26,14),
          "contig_wide": (25,15),
          "serial_adjacent": (27,12), "serial_duo": (28,12),
-         "serial_four": (29,12), "serial_rotate": (30,12)}
+         "serial_four": (29,12), "serial_rotate": (30,12),
+         "p127": (31,12), "p127x254": (32,12), "p127x128": (33,12)}
+
+DIGITS = {31:1, 32:254, 33:128}
 
 
 def delta(x, ref):
     return float((x.float() - ref.float()).norm() / ref.float().norm().clamp_min(1e-20))
 
 
-def reference(q, k, v, valid):
+def reference(q, k, v, valid, radix=0):
     # All INT8 dot products are exact in FP32 for 128 components. Apply
     # token scales before each 64-element softmax, then cast weighted P to FP16.
     qc, qs = encode(q)
@@ -51,9 +54,21 @@ def reference(q, k, v, valid):
     peak = scores.amax(-1)
     safe = torch.where(peak.isfinite(), peak, 0.)
     prob = torch.exp2(scores-safe[...,None])
-    weight = (prob * vs.T.reshape(4,-1,1,64)).half().float()
+    real = (prob * vs.T.reshape(4,-1,1,64))
     value = vc.float().transpose(0,1).reshape(4,-1,64,128)
-    num = weight @ value
+    if radix:
+        assert radix in DIGITS.values()
+        # Match the two INT8 products separately. Both dot products fit
+        # exactly in FP32. Join in INT32 before restoring the shared scale.
+        scale = real.amax(-1,keepdim=True).clamp_min(1e-28)
+        target = real * (127./scale)
+        coarse = torch.round(target)
+        residual = torch.round((target-coarse)*radix) if radix>1 else torch.zeros_like(coarse)
+        assert max(float(coarse.abs().max()),float(residual.abs().max()))<=127
+        dots = (coarse @ value).int()*radix + (residual @ value).int()
+        num=dots.float() * (scale * (1./(127*radix)))
+    else:
+        num = real.half().float() @ value
     # Page-to-pair merge and final pair reduction stay in FP32.
     def combine(high, mass, y, groups):
         z = high.view(4,groups,-1,8)
@@ -67,13 +82,13 @@ def reference(q, k, v, valid):
     return (num / mass[...,None].clamp_min(1.)).view(1,32,128).bfloat16()
 
 
-def case(layer, valid):
+def case(layer, valid, requested):
     q,k,v = request(layer,32768,torch.bfloat16)
     # Last 128 keys are copies of real rows, not generated-token projections.
     # Positions 32769, 32831, 32833 and 32895 cover both partially filled pages.
     k, v = (torch.cat([x,x[-128:]]) for x in (k,v))
     q = q[-1:]
-    ref = reference(q,k,v,valid)
+    ref = {r:reference(q,k,v,valid,r) for r in requested}
     query = quantize_token_heads(q)
     (kc,vc), _ = empty_cache(520)
     table = torch.randperm(520, device="cuda", dtype=torch.int32)[None,:]
@@ -109,14 +124,15 @@ def main():
     torch.cuda.manual_seed(111)
     torch.backends.cuda.matmul.allow_tf32 = False
     ref_lib, lib, sha = load("page_pair.so")
-    cases = [case(l,n) for l,n in zip((0,1,23,47), (32769,32831,32833,32895), strict=True)]
+    requested={DIGITS.get(PLANS[name][0],0) for name in opts.arms}
+    cases = [case(l,n,requested) for l,n in zip((0,1,23,47), (32769,32831,32833,32895), strict=True)]
     report = dict(bus=int(os.environ["BW1000_EXPECTED_PCI_BUS"]), binary=sha, complete=False,
                   frozen=hashlib.sha256(Path(CONTROL).read_bytes()).hexdigest(),
                   layers=[0,1,23,47], lengths=[32769,32831,32833,32895],
                   real_prefix=True, replayed_suffix=True, tests={})
     # Allocate once, like a graph replay. The full interval includes both kernels.
     work = {m: [storage(KEYS,"cuda") for _ in cases] for m in {PLANS[t][0] for t in opts.arms}}
-    outputs = {k: [torch.empty_like(ref) for _,ref in cases] for k in opts.arms}
+    outputs = {k: [torch.empty_like(ref[0]) for _,ref in cases] for k in opts.arms}
     def execute(tag, cut, capture_binary=False):
         mode, method = PLANS[tag]
         for j,(data,_) in enumerate(cases):
@@ -131,14 +147,24 @@ def main():
     for tag in opts.arms:
         code = execute(tag,"full",True)
         mode, method = PLANS[tag]
-        errors = [delta(out,ref) for out,(_,ref) in zip(outputs[tag],cases,strict=True)]
+        radix=DIGITS.get(mode,0)
+        errors = [delta(out,ref[radix]) for out,(_,ref) in zip(outputs[tag],cases,strict=True)]
         same = [delta(y,x) for y,x in zip(outputs[tag],outputs["baseline"],strict=True)]
         partial_match = [all(torch.equal(a,b) for a,b in zip(canonical(buffers,mode),orig,strict=True))
                          for buffers,orig in zip(work[mode],work[-1],strict=True)]
         report["tests"][tag] = dict(mode=mode, merge=method, merge_code=code, exact_partial=partial_match,
                                     same_l2=errors, change_l2=same)
         print(tag, "partial", partial_match, "l2", max(errors), "delta", max(same), flush=True)
-        assert all(0 <= u < .01 for u in errors+same)
+        if radix:
+            # Numerical screens are never a deployment certificate.
+            report["tests"][tag].update(radix=radix,diagnostic=True,
+                head_l2=[((out.float()-base.float()).norm(dim=-1)/base.float().norm(
+                    dim=-1).clamp_min(1e-20)).view(32).tolist() for out,base in
+                    zip(outputs[tag],outputs["baseline"],strict=True)])
+            assert all(math.isfinite(u) and u >= 0 for u in same)
+            assert all(0 <= u < .01 for u in errors)
+        else:
+            assert all(0 <= u < .01 for u in errors+same)
     for cut in ("partial","merge","full"):
         unique = {}
         for name in opts.arms:

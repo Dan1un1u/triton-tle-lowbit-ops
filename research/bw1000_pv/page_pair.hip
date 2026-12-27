@@ -97,10 +97,11 @@ __device__ __forceinline__ PageResult visit(Args a, int kv, int split, int w) {
     // Each lane owns exactly one scale. Apply validity at that source,
     // before a 16-way broadcast. Page 0 is a mapped address, but no
     // byte from it may contribute for a missing page.
-    constexpr bool mask_v = Mode>=15;
+    constexpr bool intpv = Mode>=31;
+    constexpr bool mask_v = Mode>=15 && !intpv;
     constexpr bool source_k = Mode==16;
-    constexpr bool tail_branch = Mode>=17;
-    constexpr bool triple = Mode>=18;
+    constexpr bool tail_branch = Mode>=17 && !intpv;
+    constexpr bool triple = Mode>=18 && !intpv;
     if constexpr(mask_v) {
         const bool live=h/4*16+4*g+h%4 < valid;
         if(!live) vstep.one=0.f;
@@ -169,6 +170,74 @@ __device__ __forceinline__ PageResult visit(Args a, int kv, int split, int w) {
     high=fmaxf(high,__shfl_xor(high,16,64));
     high=fmaxf(high,__shfl_xor(high,32,64));
     float safe=high==-INFINITY?0.f:high;
+    if constexpr(intpv) {
+        // One physical page serves eight query heads. A 16-row MMAC has
+        // eight otherwise unused output rows. Replicate Q and compute
+        // the high digit in rows [0,8), the rounding residual in [8,16).
+        // The two 16-key panels share the same within-lane permutation
+        // on both operands so V is read in its original packed layout.
+        constexpr bool two=Mode!=31;
+        constexpr int radix=Mode==33?128:254;
+        float mass=0.f, peak=1.e-28f;
+        #pragma unroll
+        for(int t=0;t<4;++t) {
+            #pragma unroll
+            for(int i=0;i<4;++i) {
+                int u=t*16+4*g+i;
+                float x=__builtin_amdgcn_exp2f(score[t][i]-safe);
+                mass+=x;
+                float value=x*((u<valid)?vstep.pick(t*4+i,g):0.f);
+                peak=fmaxf(peak,value);
+                score[t][i]=value;
+            }
+        }
+        peak=fmaxf(peak,__shfl_xor(peak,16,64));
+        peak=fmaxf(peak,__shfl_xor(peak,32,64));
+        mass+=__shfl_xor(mass,16,64);
+        mass+=__shfl_xor(mass,32,64);
+        const float inverse=127.f/peak;
+        const float restore=peak*(1.f/(127*(two?radix:1)));
+        QA digits[2];
+        unsigned char packed_bytes[2][8];
+        #pragma unroll
+        for(int t=0;t<4;++t) {
+            #pragma unroll
+            for(int i=0;i<4;++i) {
+                float z=score[t][i]*inverse;
+                float rounded=z+12582912.f;
+                float encoded=rounded;
+                if constexpr(two) {
+                    float low=(z-(rounded-12582912.f))*float(radix);
+                    encoded=h<8?rounded:low+12582912.f;
+                }
+                packed_bytes[t/2][(t%2)*4+i]=__float_as_uint(encoded)&255u;
+            }
+        }
+        __builtin_memcpy(digits[0].x,packed_bytes[0],8);
+        __builtin_memcpy(digits[1].x,packed_bytes[1],8);
+        PageResult out;
+        out.high=high;
+        out.mass=mass;
+        #pragma unroll
+        for(int c=0;c<8;++c) {
+            CI dot;
+            du_fill_fragment(dot,0);
+            #pragma unroll
+            for(int t=0;t<2;++t) {
+                KB b;
+                uint32_t vv[2]={v[(16*t+c)*64+lane],v[(16*t+8+c)*64+lane]};
+                __builtin_memcpy(b.x,vv,8);
+                du_mma_sync(dot,digits[t],b,dot);
+            }
+            #pragma unroll
+            for(int i=0;i<4;++i) {
+                int d=dot.x[i];
+                if constexpr(two) d=d*radix+__shfl_xor(d,8,64);
+                out.result[c][i]=float(d)*restore;
+            }
+        }
+        return out;
+    }
     PA y[4];
     float mass=0.f;
     #pragma unroll
@@ -279,7 +348,7 @@ __global__ __launch_bounds__(Mode==29 ? 256 : (Mode==28 ? 128 : 64)) void page_p
     const int split=adjacent ? linear/4 : int(blockIdx.x);
     const int kv=adjacent ? linear%4 : Mode==30 ? int(blockIdx.y)^(split&3) : int(blockIdx.y);
     const int h=threadIdx.x%16, g=threadIdx.x%64/16;
-    constexpr int plan=Mode==21 ? 14 : Mode==22 ? 20 : 5;
+    constexpr int plan=Mode>=31 ? Mode : Mode==21 ? 14 : Mode==22 ? 20 : 5;
     auto left=visit<plan>(a,kv,split,0);
     if constexpr(Mode==24) __builtin_amdgcn_sched_barrier(0);
     auto right=visit<plan>(a,kv,split,1);
@@ -332,6 +401,7 @@ extern "C" int run_pair(
 #undef BOUNDED
 #define SERIAL(N) case N: page_pair_serial<N><<<grid,64,0,stream>>>(a); break;
         SERIAL(21) SERIAL(22) SERIAL(23) SERIAL(24) SERIAL(25) SERIAL(26) SERIAL(30)
+        SERIAL(31) SERIAL(32) SERIAL(33)
 #undef SERIAL
         case 27: page_pair_serial<27><<<splits*4,64,0,stream>>>(a); break;
         case 28: page_pair_serial<28><<<splits*2,128,0,stream>>>(a); break;

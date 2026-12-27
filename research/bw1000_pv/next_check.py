@@ -328,15 +328,23 @@ def check(directory):
         assert z["lengths"] == [32769,32831,32833,32895] and z["layers"] == [0,1,23,47]
         for tag, obj in z["tests"].items():
             assert len(obj["same_l2"])==4
-            assert all(0<=u<.01 for u in obj["same_l2"]+obj["change_l2"])
+            assert all(0<=u<.01 for u in obj["same_l2"])
+            if obj["mode"] in (31,32,33):
+                assert obj["diagnostic"] and obj["radix"]=={31:1,32:254,33:128}[obj["mode"]]
+                assert len(obj["head_l2"])==4 and all(len(row)==32 for row in obj["head_l2"])
+                assert all(math.isfinite(u) and u>=0 for row in obj["head_l2"] for u in row)
+                assert len(obj["change_l2"])==4 and all(math.isfinite(u) and u>=0 for u in obj["change_l2"])
+            else:
+                assert all(0<=u<.01 for u in obj["change_l2"])
             assert z["full"]["median_us"][tag] > 0
         for cut in ("partial","merge","full"):
             assert z[cut]["graph_replay_verified"]
         for symbol, info in records["isa"]["kernels"].items():
             assert info["wavefront_size"] == 64
             pages_per_wave = 2 if "page_pair_serial" in symbol else 1
-            assert info["wave_mmac"]["v_mmac_i32_16x16x32_i8"] == 16 * pages_per_wave
-            assert info["wave_mmac"]["v_mmac_f32_16x16x16_f16"] == 32 * pages_per_wave
+            digits=bool(re.search(r"page_pair_serialILi3[123]EE",symbol))
+            assert info["wave_mmac"]["v_mmac_i32_16x16x32_i8"] == (32 if digits else 16) * pages_per_wave
+            assert info["wave_mmac"]["v_mmac_f32_16x16x16_f16"] == (0 if digits else 32) * pages_per_wave
             if pages_per_wave == 2:
                 assert not info["inner"]["barriers"] and info["group_segment_fixed_size"] == 0
     if "routing" in records:
