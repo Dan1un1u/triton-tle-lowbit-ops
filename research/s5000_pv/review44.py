@@ -22,6 +22,7 @@ from joint56 import analyze as common_scan
 from score57 import analyze as retrieval_score
 from operator56 import compare as operator_ci
 from pmcomparison63 import collect as pm_comparison
+from rare64 import analyze as rare_changes
 from outcomes58 import analyze as prompt_error
 from summarize60 import summarize as precision_study
 
@@ -259,6 +260,8 @@ def verify(available=False,resample=False):
     if ready("loop56"):
         result=common_scan([DATA/"common56.jsonl.gz"],DATA/"op56.json",DATA/"ir44.json")
         same(as_json(result),load("loop56"),"48-way common scan")
+    if ready("rare64"):
+        same(rare_changes(DATA),load("rare64"),"rare changes")
     if ready("joint56"):
         j=load("joint56")
         assert j["proof"]["n"]==384

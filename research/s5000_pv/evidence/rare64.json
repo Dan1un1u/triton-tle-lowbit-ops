@@ -1,0 +1,60 @@
+{
+  "exploratory": true,
+  "all": {
+    "n": 51840,
+    "inputs": 384,
+    "better": 25966,
+    "worse": 21338,
+    "same": 4536,
+    "before": 0.003711248282271891,
+    "after": 0.0037103869720154854,
+    "sse_fraction": 1.0,
+    "max_improvement": 0.001791209163098446,
+    "max_delta": 2.829101763407796e-06,
+    "best_case": {
+      "index": 323,
+      "context": 24576,
+      "layer": 19,
+      "before": 0.0052067227468821494,
+      "after": 0.0034155135837837035
+    }
+  },
+  "above_0p01_percent": {
+    "n": 1238,
+    "inputs": 174,
+    "better": 1227,
+    "worse": 11,
+    "same": 0,
+    "before": 0.0038281777376133266,
+    "after": 0.003792637147912655,
+    "sse_fraction": 0.857995292672175,
+    "max_improvement": 0.001791209163098446,
+    "max_delta": 2.829101763407796e-06,
+    "best_case": {
+      "index": 323,
+      "context": 24576,
+      "layer": 19,
+      "before": 0.0052067227468821494,
+      "after": 0.0034155135837837035
+    }
+  },
+  "above_0p1_percent": {
+    "n": 69,
+    "inputs": 58,
+    "better": 69,
+    "worse": 0,
+    "same": 0,
+    "before": 0.004360808856981096,
+    "after": 0.0040842164193409195,
+    "sse_fraction": 0.2921335306967567,
+    "max_improvement": 0.001791209163098446,
+    "max_delta": -8.918769060667527e-05,
+    "best_case": {
+      "index": 323,
+      "context": 24576,
+      "layer": 19,
+      "before": 0.0052067227468821494,
+      "after": 0.0034155135837837035
+    }
+  }
+}
