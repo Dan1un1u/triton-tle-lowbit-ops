@@ -27,6 +27,7 @@ from outcomes58 import analyze as prompt_error
 from summarize60 import summarize as precision_study
 from replicate65 import compare as compare_generations
 from transition65 import analyze as decode_transition
+from layerstat66 import analyze as layer_timing,inspect as check_layers
 
 
 HERE=Path(__file__).resolve().parent
@@ -248,6 +249,15 @@ def verify(available=False,resample=False):
         for row in full["cases"]:
             if row["kind"]=="pv":
                 assert row["output_sha256"]==expected[row["layer"],row["context"]]
+    if ready("layerstat66"):
+        trial=load("layers66")
+        assert trial["board"]==load("op56")["gpu"]
+        if resample:
+            result=layer_timing(*(DATA/(key+".json") for key in ("layers66","alltest44","alltest64")))
+            same(as_json(result),load("layerstat66"),"48-layer replay")
+        else:
+            check_layers(trial,load("alltest44"),load("alltest64"))
+            assert sha(DATA/"layers66.json")==load("layerstat66")["raw"]
     if ready("counters63"):
         same(pm_comparison(DATA),load("counters63"),"MPC FP8 schedules")
     if ready("moments60"):

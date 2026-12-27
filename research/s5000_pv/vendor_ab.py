@@ -21,8 +21,9 @@ def one(directory, case, layer, ctx, repeats, save=None, projected=False, guard=
     slot = torch.arange(ctx-8192,ctx,device=dev,dtype=torch.long)
     slot = (pt[0].index_select(0,slot//64).long()*64+slot%64).contiguous()
     # The handoff captures model codes and scales, not unrounded projection values.
-    # Reconstruct a single common BF16 post-RoPE block. FP16 can represent these
-    # finite BF16 inputs exactly. Both arms receive the same sequence and slots.
+    # Reconstruct a common BF16 post-RoPE block. The FP16 baseline converts
+    # tiny values to its narrower exponent range before timing. Both arms
+    # receive the same source sequence and slots. See layers66 for the audit.
     q0 = (q.codes.float()*q.scales[...,None]).bfloat16().contiguous()
     fk,fv = [(x.codes.float()*x.scales[...,None]).half().contiguous() for x in (k,v)]
     k0,v0 = [(x.codes.float()*x.scales[...,None]).contiguous().flatten(0,1).index_select(0,slot).bfloat16()

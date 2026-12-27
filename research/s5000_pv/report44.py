@@ -230,6 +230,19 @@ def extra_audits():
             '同一前向内部的比较固定了当前层的真实输入。不同前向即使使用相同提示，也不保证每层隐藏态完全相同。']
 
 
+def operator_layers():
+    d=load("layerstat66")
+    rows=[]
+    for k,g in {**d["by_context"],"all":d["all"]}.items():
+        m=g["sum_ms"]
+        name="合计" if k=="all" else str(int(k)//1024)+"K"
+        rows.append([name,*[number(m[c],2) for c in ("fp16_gather","fp16_paged","matched","r44","r44_cold","r51")],
+                     ci(g["vs_gather"]["r44"],p=3),number(g["vs_fastest"]["r44"],3),
+                     f'{g["r44_fast_count"]}/{g["calls"]}'])
+    return table(["总 KV","收页 FP16","分页 FP16","匹配浮点","R44","R44 重标","R51",
+                  "R44 / 收页 ×","R44 / 逐层快者 ×","对快者 ≥1.2×"],rows)
+
+
 def transition():
     names={"frozen":"冻结","matched":"FP16 双缓冲","r44":"R44",
            "r30":"起点 R30","double":"FP8 双缓冲"}
@@ -350,6 +363,17 @@ def report():
             "各项为前者减后者，正数表示前者更慢。整段 Decode 包含图间间隔等开销。"
             "[按请求重算](transition65.py) · [原三路派发](evidence/proof-transition65.json) · "
             "[双缓冲对照派发](evidence/proof-depth65.json)",transition()]
+    parts+=["## 17. 真实 32K 请求全层单算子复核",
+            "一条真实请求，层层取出 RoPE 后的同源输入。每次都是 8K 个新查询。两套 MATE 路径包含本次写页，"
+            "收页连续路径包含全量 K/V 收集。低比特包含定标、写页、暂存和输出。"
+            "R44 和 R51 仅在 16K 标定一次，后两个长度计入标定表的复用成本。R44 重标指在 24K、32K 也重新计算。"
+            "第一块以及第 4、14、45 层实际执行匹配浮点 PV。保护层不重复计时，按其同一条路径填入各配置。",
+            operator_layers(),
+            "时间单位为 ms。每个层块预热 6 轮后交错计时 60 轮，每项为各层中位数之和。"
+            "加速比用厂商时延除以候选时延。逐层快者逐行取两种 MATE 路径的较小值后求和。"
+            "区间在各层内部将相邻的正、反两轮成对重抽样 20,000 次，仅描述这份固定输入的计时波动。"
+            "不将独立重放的时长和当作整模墙钟。"
+            "[统计](evidence/layerstat66.json) · [原始数据](evidence/layers66.json) · [重算](layerstat66.py)"]
     return "\n\n".join(parts)+"\n"
 
 

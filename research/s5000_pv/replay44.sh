@@ -148,6 +148,14 @@ case "${1:-help}" in
     op-double) measure op-double "$double" --same-writer ;;
     op-trace) h="$double"; measure op-trace "$old" ;;
     routes) single vendor_routes.py "/work/kernels/$h" /work/routes.json --reuse --repeats 85 ;;
+    routes-all)
+        export PV_FIXTURES=${PV_ALL_FIXTURES:-$report-capture-all/projected}
+        single layers66.py "/work/kernels/$h" "/work/kernels/$g" /work/layers66.json
+        ;;
+    routes-all-check)
+        python3 -B "$p/layerstat66.py" "$w/layers66.json" "$w/suite-all/reference-suite.json" \
+            "$w/suite-budget/reference-suite.json" "$w/layerstat66.json"
+        ;;
     reference)
         cpu reference.py /work/op-out "$h" --qkv --projected
         cpu reference.py /work/op-out/writer "$h"
