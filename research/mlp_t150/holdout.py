@@ -86,6 +86,7 @@ def main():
         "--gate-silu", choices=("frozen", "boundary", "accurate"), default="frozen"
     )
     p.add_argument("--tp-codec", default="none", choices=tp_modes.OPTIONS)
+    p.add_argument("--decode-packet", action="store_true")
     p.add_argument("--decode", default="down")
     p.add_argument("--split-router", action="store_true")
     p.add_argument("--topk", default="both")
@@ -143,6 +144,7 @@ def main():
         act=args.act,
         window=args.window,
         tp_codec=args.tp_codec,
+        decode_packet=args.decode_packet,
         head=os.getenv("T150_DEVELOPMENT_SHA")
         or subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=BASE, text=True

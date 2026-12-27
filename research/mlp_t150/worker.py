@@ -62,6 +62,7 @@ def tapped(self, *args, **kw):
                 "tp_codec",
                 "tp_precision",
                 "tp_float",
+                "decode_packet",
             )
         ):
             name = self.fn.__name__
@@ -81,7 +82,7 @@ def tapped(self, *args, **kw):
 
 def install():
     JITFunction.run = tapped
-    if CONFIG.get("tp_codec", "none") != "none":
+    if CONFIG.get("tp_codec", "none") != "none" or CONFIG.get("decode_packet"):
         import tp_path
 
         if CONFIG.get("panel") and "qwen3_int8/tp_reference.py" in CONFIG["sources"]:
@@ -183,10 +184,12 @@ def begin(rank):
 
         router_split.require_empty()
     custom = 0
-    if CONFIG.get("tp_codec", "none") != "none":
+    if CONFIG.get("tp_codec", "none") != "none" or CONFIG.get("decode_packet"):
         import tp_path
 
         tp_path.begin()
+        if CONFIG.get("decode_packet"):
+            tp_path.begin_packet()
     RANK = rank
     N += 1
     if CONFIG.get("panel"):
@@ -246,7 +249,7 @@ def entered(layer, codes, scales, ids, weights, x):
 
 def finish():
     assert calls == 192, (RANK, calls)
-    if CONFIG.get("tp_codec", "none") != "none":
+    if CONFIG.get("tp_codec", "none") != "none" or CONFIG.get("decode_packet"):
         import tp_path
 
         tp_path.done(192 if active_codec() != "none" else 0)
@@ -306,6 +309,8 @@ def finish():
     rec = dict(
         calls=calls, variant=active_variant(), source=CONFIG["source_id"], custom=custom
     )
+    if CONFIG.get("decode_packet"):
+        rec["packet"] = tp_path.finish_packet()
     if CONFIG.get("pair_tp"):
         rec["transport"] = active_codec()
     return rec

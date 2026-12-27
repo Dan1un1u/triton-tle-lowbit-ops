@@ -111,6 +111,32 @@ class Endpoint:
         assert x.shape == (8, 2048) and x.is_contiguous() and x.dtype == torch.bfloat16
         assert w.numel() == 8 and w.dtype == torch.float32 and w.is_contiguous()
         out = torch.empty((1, 2048), device=x.device, dtype=x.dtype)
+        if "_two" in self.mode:
+            pull = self.mode.startswith("pull")
+            _transmit[(2048 // self.b,)](
+                x,
+                w,
+                out,
+                *self.pair.buffers[0],
+                self.times,
+                self.b,
+                pull,
+                "_sys" in self.mode,
+                num_warps=self.warps,
+                enable_fp_fusion=False,
+            )
+            _receive[(2048 // self.b,)](
+                out,
+                *self.pair.buffers[0],
+                self.times,
+                self.error,
+                self.b,
+                pull,
+                self.limit,
+                self.mode.endswith("atomic"),
+                num_warps=self.warps,
+            )
+            return out
         _publish[(2048 // self.b,)](
             x,
             w,
@@ -137,3 +163,69 @@ class Endpoint:
             timeouts=int((e != 0).sum()),
             last_error=int(e.max()),
         )
+
+
+@triton.jit
+def _transmit(
+    X,
+    W,
+    Out,
+    Own,
+    Peer,
+    Times,
+    B: tl.constexpr,
+    PULL: tl.constexpr,
+    SYSTEM: tl.constexpr,
+):
+    pid = tl.program_id(0)
+    cols = pid * B + tl.arange(0, B)
+    epoch = tl.load(Times + pid) + 1
+    phase = epoch & 65535
+    pos = (phase & 1) * 2048 + cols
+    if PULL:
+        ptr = Own.to(tl.pointer_type(tl.int32)) + pos
+    else:
+        ptr = Peer.to(tl.pointer_type(tl.int32)) + pos
+    partial = _local_eight(X, W, cols, B)
+    bits = partial.to(tl.uint16, bitcast=True).to(tl.int32)
+    if SYSTEM:
+        tl.atomic_xchg(ptr, bits | (phase << 16), sem="release", scope="sys")
+    else:
+        tl.store(ptr, bits | (phase << 16))
+    tl.store(Out + cols, partial)
+    tl.store(Times + pid, epoch)
+
+
+@triton.jit
+def _receive(
+    Out,
+    Own,
+    Peer,
+    Times,
+    Error,
+    B: tl.constexpr,
+    PULL: tl.constexpr,
+    LIMIT: tl.constexpr,
+    ATOMIC: tl.constexpr,
+):
+    pid = tl.program_id(0)
+    cols = pid * B + tl.arange(0, B)
+    epoch = tl.load(Times + pid)
+    phase = epoch & 65535
+    pos = (phase & 1) * 2048 + cols
+    if PULL:
+        ptr = Peer.to(tl.pointer_type(tl.int32)) + pos
+    else:
+        ptr = Own.to(tl.pointer_type(tl.int32)) + pos
+    local = tl.load(Out + cols)
+    r = _read_packet(ptr, ATOMIC)
+    count = 0
+    while (tl.max((((r >> 16) & 65535) != phase).to(tl.int32), 0) != 0) & (
+        count < LIMIT
+    ):
+        r = _read_packet(ptr, ATOMIC)
+        count += 1
+    fail = tl.max((((r >> 16) & 65535) != phase).to(tl.int32), 0)
+    tl.store(Error + pid, epoch, fail != 0)
+    val = r.to(tl.uint16).to(tl.bfloat16, bitcast=True)
+    tl.store(Out + cols, local.to(tl.float32) + val.to(tl.float32))

@@ -18,7 +18,7 @@ from micro import (
 from reference import compare, verify
 
 
-def invoke(c, variant):
+def invoke(c, variant, gate_mode=0):
     return reduce(
         c,
         dev.products(
@@ -29,6 +29,7 @@ def invoke(c, variant):
             ixf.moe_compute_token_index,
             torch.bfloat16,
             variant,
+            gate_mode=gate_mode,
         ),
     )
 

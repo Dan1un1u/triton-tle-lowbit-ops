@@ -63,6 +63,22 @@ def analyze(rows):
         v["worst_item"] < 0.01 and v["max_layer_l2"] < 0.01
         for v in result["decode"].values()
     )
+    if "packet" in dec[0]:
+        assert all("packet" in d for d in dec)
+        p = [d["packet"] for d in dec]
+        proto = result["packet"] = {
+            key: sum(v[key] for v in p)
+            for key in ("rank_diff", "local_bytes", "same_bytes", "vendor_bytes")
+        }
+        proto.update(
+            {key: max(v[key] for v in p) for key in ("worst", "ref_l2", "vendor_l2")}
+        )
+        proto["observations"] = sum(d["n"] for d in dec)
+        proto["pass"] = (
+            not (proto["rank_diff"] or proto["same_bytes"] or proto["local_bytes"])
+            and max(proto["worst"], proto["ref_l2"], proto["vendor_l2"]) < 0.01
+        )
+        result["decode_pass"] = result["decode_pass"] and proto["pass"]
     if "tp" in pre[0]:
         shared = ("frozen", "torch_local", "torch_chain")
         if "uncompressed_candidate" in pre[0]["tp"]:

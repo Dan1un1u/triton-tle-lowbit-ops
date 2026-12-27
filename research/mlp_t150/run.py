@@ -130,7 +130,34 @@ def overlay(tree, args, job):
         )
     extras = []
     tp_codec = getattr(args, "tp_codec", "none")
-    if tp_codec != "none":
+    decode_packet = getattr(args, "decode_packet", False)
+    if decode_packet:
+        if (
+            args.decode != "down"
+            or args.paired
+            or variant not in ("dual_square", "dual_plan")
+        ):
+            raise ValueError(
+                "packet requires a standalone dual_plan/dual_square run with contracted Down"
+            )
+        extras.extend(["peer_combine.py", "decode_packet.py"])
+        change(
+            runtime,
+            "        import mlp_worker as _audit",
+            "        import mlp_worker as _audit\n        import tp_path as _packet\n        _packet.prepare_packet()",
+        )
+        original_reduce = "            return ixf.moe_output_reduce_sum("
+        change(
+            runtime,
+            original_reduce,
+            "            if rows==1 and torch.cuda.is_current_stream_capturing():\n                return _packet.packet(down, topk_weights, panel="
+            + str(getattr(args, "panel", False))
+            + ", profile="
+            + str(args.profile)
+            + ")\n"
+            + original_reduce,
+        )
+    if tp_codec != "none" or decode_packet:
         extras.extend(["tp_codec.py", "tp_path.py", "tp_modes.py"])
         if tp_codec in tp_modes.BITPLANE or tp_codec in tp_modes.FLOAT:
             extras.append("tp_precision.py")
@@ -253,6 +280,7 @@ def overlay(tree, args, job):
         act=act,
         window=window,
         tp_codec=tp_codec,
+        decode_packet=decode_packet,
         capture=args.capture,
         paired=args.paired,
         pair_tp=getattr(args, "pair_tp", False),
@@ -496,6 +524,9 @@ def check(job, runinfo, samples, save_file=True):
                 "_down_store",
             ):
                 assert refs[k] == 192, refs
+        for symbol in ("_transmit", "_receive"):
+            hits = sum(o["graph_capture"] for o in d["jit"] if o["name"] == symbol)
+            assert hits == (48 if runinfo.get("decode_packet") else 0), (symbol, hits)
         print("DECODE", rank, runinfo["decode"], original, capture, "TOPK", tc)
         compiled[str(rank)] = d
         print("DISPATCH", rank, counts)
@@ -515,6 +546,8 @@ def check(job, runinfo, samples, save_file=True):
         )
         if runinfo.get("pair_tp"):
             record["transport"] = runinfo["tp_codec"] if dev else "none"
+        if runinfo.get("decode_packet"):
+            record["packet"] = dict(captured=48, exchanges=127 * 48, timeouts=0)
         assert [w["mlp"] for w in s["workers"]] == [record] * 2
     assert len(report["samples"]) == samples
     if save_file:
@@ -579,6 +612,7 @@ def main():
     parser.add_argument(
         "--gate-silu", choices=("frozen", "boundary", "accurate"), default="frozen"
     )
+    parser.add_argument("--decode-packet", action="store_true")
     parser.add_argument("--tp-codec", choices=tp_modes.OPTIONS, default="none")
     parser.add_argument("--act", default="frozen", choices=["frozen", "exact", "table"])
     parser.add_argument(
@@ -686,6 +720,7 @@ def main():
         act=args.act,
         window=args.window,
         tp_codec=args.tp_codec,
+        decode_packet=args.decode_packet,
     )
     save(work / "manifest.json", manifest)
     job = work / f"{work.name}-{args.shard}-block-dev"
@@ -749,6 +784,8 @@ def main():
         label += "_" + args.gate_silu
     if args.tp_codec != "none":
         label += "_" + args.tp_codec
+    if args.decode_packet:
+        label += "_packet"
     save(work / "rows.json", {label: rows})
     print(
         "DIAGNOSTIC ONLY" if args.capture or args.profile or args.panel else "MEDIANS",

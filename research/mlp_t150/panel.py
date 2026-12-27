@@ -262,10 +262,15 @@ def hidden(g, q, s):
         pending[0].update(g=g.clone(), q=q.clone(), s=s.clone())
 
 
-def ready(y, o):
+def ready(y, o, peer=None):
+    global fields
     if torch.cuda.is_current_stream_capturing():
         d = pending.pop()
         d.update(y=y.clone(), o=o.clone())
+        if peer is not None:
+            d["peer"] = peer.clone()
+            if "peer" not in fields:
+                fields += ("peer",)
         cache.append(d)
 
 
@@ -411,7 +416,36 @@ def verify_decode(j, d, ixf):
         )
     err = (d.q.float() * d.s.reshape(-1, 1) - q.float() * s[:, None]).norm(dim=1)
     wp = err / (q.float() * s[:, None]).norm(dim=1).clamp_min(1e-30)
+    packet = {}
+    if hasattr(d, "peer"):
+        from vllm.distributed import get_tp_group
+
+        group = get_tp_group()
+        seq = torch.zeros((127, 2048), dtype=torch.float32, device=d.y.device)
+        route = d.y.float().view(127, 8, 2048)
+        for r in range(8):
+            seq = seq + route[:, r] * d.p[:, r, None]
+        parent = ixf.moe_output_reduce_sum(
+            input=d.y.view(127, 8, 2048), topk_weight=d.p, scaling_factor=1.0
+        )
+        same = group.all_reduce(seq.bfloat16())
+        old_tp = group.all_reduce(parent)
+        target_tp = group.all_reduce(ref_out)
+        sameboth = group.all_reduce(d.peer.float())
+        delta = (d.peer.float() - target_tp.float()).norm(
+            dim=1
+        ) / target_tp.float().norm(dim=1).clamp_min(1e-30)
+        packet["packet"] = dict(
+            local_bytes=bits(d.o, seq.bfloat16()),
+            same_bytes=bits(d.peer, same),
+            rank_diff=bits(sameboth, d.peer.float() * 2),
+            vendor_bytes=bits(d.peer, old_tp),
+            vendor_l2=ref.compare(d.peer, old_tp),
+            ref_l2=ref.compare(d.peer, target_tp),
+            worst=float(delta.max()),
+        )
     return dict(
+        **packet,
         layer=j,
         n=127,
         logits_bytes=bits(d.logits, logits),

@@ -33,7 +33,7 @@ def require(status):
 
 
 class Pair:
-    def __init__(self, group=None):
+    def __init__(self, group=None, words=8192 * 2048):
         self.group = group
         self.rank = dist.get_rank(group)
         self.device = torch.device("cuda", torch.cuda.current_device())
@@ -42,7 +42,8 @@ class Pair:
         self.lib = C.CDLL("libcudart.so")
         self.owner = C.c_void_p()
         self.remote = C.c_void_p()
-        self.words = 8192 * 2048
+        assert words in (4096, 8192 * 2048)
+        self.words = words
         self.flag = torch.zeros(1, dtype=torch.int32, device=self.device)
         self.cursor = 0
         require(

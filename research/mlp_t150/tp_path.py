@@ -15,6 +15,12 @@ pending = None
 checked = False
 calls = 0
 ready = 0
+packet_unit = None
+packet_reads = 0
+packet_skips = 0
+packet_start = 0
+packet_captures = 0
+packet_skips_captured = 0
 
 
 def install():
@@ -24,10 +30,10 @@ def install():
 
     @wraps(previous)
     def reduce(group, input_):
-        global pending, calls
+        global pending, calls, packet_skips, packet_skips_captured
         if pending is None:
             return previous(group, input_)
-        owner, value = pending
+        owner, value, kind = pending
         if (
             owner is not group
             or value.data_ptr() != input_.data_ptr()
@@ -38,7 +44,14 @@ def install():
                 "unexpected tensor between expert output and its original TP sum"
             )
         pending = None
-        calls += 1
+        if kind == "packet":
+            import torch
+
+            packet_skips += 1
+            if torch.cuda.is_current_stream_capturing():
+                packet_skips_captured += 1
+        else:
+            calls += 1
         return input_
 
     GroupCoordinator.all_reduce = reduce
@@ -83,6 +96,91 @@ def fused(down, weights, mode, panel=False):
         import mlp_panel
 
         mlp_panel.tp(result, bits, g, group, mode)
-    pending = (group, result)
+    pending = (group, result, "prefill")
     ready += 1
     return result
+
+
+def prepare_packet():
+    global packet_unit
+    if packet_unit is not None:
+        return
+    import ctypes as C
+    import torch
+    from vllm.distributed import get_tp_group
+    from peer_combine import Pair, require
+    from decode_packet import Endpoint
+
+    if torch.cuda.is_current_stream_capturing():
+        raise RuntimeError("TP endpoint must be initialized before graph capture")
+    group = get_tp_group()
+    assert group.world_size == 2 and torch.cuda.device_count() == 2
+    pair = Pair(group.device_group, words=4096)
+    rank = torch.cuda.current_device()
+    assert rank == pair.rank == group.rank_in_group
+    support = C.c_int()
+    require(pair.lib.cudaDeviceGetP2PAttribute(C.byref(support), 3, rank, 1 - rank))
+    assert support.value == 1
+    # JIT can differ substantially in time between workers. Discard this state.
+    warm = Endpoint(pair, 64, 1, 16384, "push_twoatomic")
+    x = torch.full((8, 2048), rank + 1, device=pair.device, dtype=torch.bfloat16)
+    wt = torch.full((1, 8), 0.125, device=pair.device, dtype=torch.float32)
+    warm.run(x, wt)
+    torch.cuda.synchronize()
+    torch.distributed.barrier(group=pair.group)
+    unit = Endpoint(pair, 64, 1, 16384, "push_twoatomic")
+    y = unit.run(x, wt)
+    if not (y == 3).all().item() or unit.report()["timeouts"]:
+        raise RuntimeError("TP endpoint setup failed")
+    torch.distributed.barrier(group=pair.group)
+    packet_unit = unit
+
+
+def packet(down, weights, panel=False, profile=False):
+    global pending, packet_reads, packet_captures
+    import torch
+    from vllm.distributed import get_tp_group
+
+    group = get_tp_group()
+    assert group.device_group is packet_unit.pair.group and pending is None
+    if profile:
+        from mlp_scopes import transition
+
+        transition("reduce", True)
+    value = packet_unit.run(down, weights)
+    if profile:
+        transition("reduce", False)
+    packet_reads += 1
+    if torch.cuda.is_current_stream_capturing():
+        packet_captures += 1
+        if panel:
+            import mlp_panel
+            import decode_packet
+
+            mlp_panel.ready(down, decode_packet.local(down, weights), value)
+    pending = (group, value, "packet")
+    return value
+
+
+def packet_epoch():
+    assert pending is None and packet_skips == packet_reads
+    assert packet_skips_captured == packet_captures == 48, (
+        packet_skips_captured,
+        packet_captures,
+    )
+    info = packet_unit.report()
+    if info["least"] != info["most"] or info["timeouts"]:
+        raise RuntimeError("invalid TP sequence: " + str(info))
+    return info["least"]
+
+
+def begin_packet():
+    global packet_start
+    packet_start = packet_epoch()
+
+
+def finish_packet():
+    delta = packet_epoch() - packet_start
+    if delta != 127 * 48:
+        raise RuntimeError("wrong Decode TP count " + str(delta))
+    return dict(captured=packet_captures, exchanges=delta, timeouts=0)
