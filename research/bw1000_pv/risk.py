@@ -11,6 +11,7 @@ import sys
 # 1201..1204 each refine one KV head. 1205 includes the middle two.
 LOCAL_KV = {1201:(0,),1202:(1,),1203:(2,),1204:(3,),1205:(1,2)}
 NEXT = {
+    1209: "shift8-causal-norm-bound",
     1206: "paired-shift9-clamped",
     1207: "per-lane-shift9-clamped",
     1208: "paired-shift8-bounded-probe",

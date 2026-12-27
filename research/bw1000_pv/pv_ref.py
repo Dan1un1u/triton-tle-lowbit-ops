@@ -48,18 +48,22 @@ def edge_sum(weights, v, chunk):
 def fast_weight(logits, mode):
     # FP32 float code construction. The control and every protected
     # region retain exp2. No integers from the HIP implementation are used.
-    if mode in (3,4,5):
-        if mode==5:
-            # Use only for inputs with no wrapped negative exponent.
-            assert float(logits.amin()) > -110.
+    if mode in (3,4,5,6):
+        if mode in (5,6):
+            if mode==5:
+                assert float(logits.amin()) > -110.
             raw = (logits/512. + ((126.9424673-16.)/512.+.5)).clamp_(0.,1.)
+            # Any value outside the range of normal weights in mode 6
+            # is handled by the independent physical-page replay below.
+            if mode == 6:
+                raw=raw.clamp(.5, .9980468153953552)
             bits = ((raw-.5)*4294967296.).to(torch.int32)
         else:
             raw = (logits/256. + (126.9424673-16.)/256.).clamp_(0.,1.)
             # Produce the mathematical 2^-22 grid without using the
             # kernel's cross-lane bit construction.
             bits = ((raw*4194304.).round()*512.).to(torch.int32)
-        if mode in (3,5):
+        if mode in (3,5,6):
             bits[...,1::2] += 128 if mode == 3 else 63
         return bits.view(torch.float32)
     if mode == 2:
@@ -192,6 +196,11 @@ def reference(
                 cuts.extend((h, k * 128) for k in ids)
             elif first < 65536:
                 cuts.append((h, first // 128 * 128))
+    if mode == 6:
+        assert variant == 1209 and correct_scale and width == 128 and tail == 256
+        qmul = qs * (128**-.5*math.log2(math.e))
+        q2 = (q.float().square().sum(-1)*qmul*qmul).view(8192,4,8)
+        k2 = k.float().square().sum(-1)*ks*ks
     max_log2 = torch.full((), -torch.inf, device=q.device)
     for start in range(0, 8192, 128):
         stop = n - 8192 + start + 128
@@ -267,6 +276,23 @@ def reference(
             mid += edge_sum(weights[:, :, right:], offset[:, right:stop], edge)
             y = (mid / mass + center[:, None, :]) * step[:, None, :]
         old = torch.bmm(weights, truth[:, :stop]) / mass
+        if mode == 6 and start>=lead:
+            # An unsafe query repeats its group of eight heads only. Avoid
+            # any future K in this bound or one token can change a prior row.
+            cap = k2[256:stop-tail].amax(0)
+            unsafe = (q2[start:start+128] * cap[None,:,None] > 236**2).any(-1).T
+            active = [stop-tail] * 4
+            for h,cut in cuts:
+                active[h] = min(active[h],cut)
+            replay=[]
+            for h,limit in enumerate(active):
+                invalid = unsafe[h] & (limit>256)
+                if limit>256:
+                    m = logit[h,:,256:limit]/512. + ((126.9424673-16.)/512.+.5)
+                    outside = ((m<.5)|(m>=.998046875)).any(-1).view(128,8).any(1)
+                    invalid = invalid | outside
+                replay.append(invalid)
+            redo = torch.stack(replay)[:,:,None].expand(-1,-1,8).reshape(4,1024,1)
         pairs = [(mixed, old), (target, y)]
         if mode:
             pairs.append((base, before))
@@ -274,6 +300,10 @@ def reference(
             original = score_block(q, qs, k, ks_exact, idx)[:, :, :stop]
             original = torch.exp2(original - 16.0)
             pairs.append((physical, torch.bmm(original, truth[:, :stop]) / original.sum(-1, keepdim=True)))
+        if mode == 6 and start>=lead:
+            truth_out=pairs[-1][1]
+            pairs=[(dest,torch.where(redo,truth_out,item) if dest is target or dest is mixed else item)
+                   for dest,item in pairs]
         for out, x in pairs:
             out[start : start + 128].copy_(x.view(4, 128, 8, 128).transpose(0, 1).reshape(128, 32, 128))
     return target.to(q0.dtype), base, physical, mixed, target, math.log2(float(max_log2)) + 16.0

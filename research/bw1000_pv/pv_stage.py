@@ -232,6 +232,8 @@ def fp_control(variant):
 
 
 def exp_mode(variant):
+    if variant == 1209:
+        return 6
     if variant in (1206,1207,1208):
         return variant-1203
     if variant in (831, 833, 835, 837, 931, 1091, 1093, 1125, 1128, 1129, 1137, 1138, 1140, 1142, 1178, 1179, 1180):
@@ -579,6 +581,7 @@ def _pack_dwords(
     MASKED: tl.constexpr,
     LEAD: tl.constexpr,
     PAIR_K: tl.constexpr,
+    K_GUARD: tl.constexpr,
     N: tl.constexpr,
     TAIL: tl.constexpr,
     PAGES: tl.constexpr,
@@ -608,6 +611,12 @@ def _pack_dwords(
     ks = tl.load(KS + page * KS_STRIDE + (t % 64) * 4 + head, ok & (t < capacity), -1.0)
     ks = ((ks.to(tl.int32, bitcast=True) + 2) & -4).to(tl.float32, bitcast=True)
     tl.store(KSo + head * N + t, ks)
+    if K_GUARD:
+        # K as [16-key group, depth/8, key%4, (key/4)%4, depth%8].
+        tile = tl.permute(tl.reshape(k, (2,16,4,4,8)), (0,3,2,1,4))
+        code = tl.reshape(tile, (32,128)).to(tl.int32)
+        norm2 = tl.sum(code * code, 1).to(tl.float32) * ks * ks
+        tl.store(KSo + 4*N + head*(N//32) + block, tl.max(norm2, 0))
     idx = tl.arange(0, 1024)
     if FLIP:
         strip = idx % 2
@@ -698,6 +707,17 @@ def _pack_dwords(
                 if ISOLATED:
                     band = start // 128
                     tl.atomic_or(Bits + 1032 + head * 2 + band // 32, 1 << (band % 32), sem="relaxed")
+
+
+@triton.jit
+def _causal_bound(KSo, N: tl.constexpr, TAIL: tl.constexpr):
+    # Only the middle path uses the short exponent. Never include future K.
+    b = tl.program_id(0)
+    h = tl.program_id(1)
+    i = tl.arange(0,1024)
+    end = N-8192+128*(b+1)-TAIL
+    k2 = tl.load(KSo+4*N+h*(N//32)+i, (i>=8)&(i*32<end), 0.)
+    tl.store(KSo+4*N+N//8+h*64+b, tl.max(k2,0))
 
 
 @triton.jit
@@ -799,7 +819,10 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     device = q.codes.device
     ko = torch.empty((4, n, 128), dtype=torch.int8, device=device)
     k_fma = k_correction(variant)
-    kso = torch.empty((8 if k_fma == 2 else 4, n), dtype=torch.float32, device=device)
+    bounded = variant == 1209
+    assert not bounded or (k_fma == 1 and tail == 256)
+    scale_shape = (4, n+n//32+64) if bounded else (8 if k_fma == 2 else 4, n)
+    kso = torch.empty(scale_shape, dtype=torch.float32, device=device)
     wide = p_levels(variant) == 255
     local_v = variant in (1181, 1182, 1183, 1184, 1185) or variant in LOCAL_KV
     heads = LOCAL_KV.get(variant,(0,1,2,3))
@@ -839,6 +862,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             token_rescue(variant),
             lead,
             pair_k(variant),
+            bounded,
             n,
             tail,
             k.codes.shape[0],
@@ -849,6 +873,8 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             num_warps=2 << (index // 4),
             enable_fp_fusion=False,
         )
+        if bounded:
+            _causal_bound[(64,4)](kso, n, tail, num_warps=4, enable_fp_fusion=False)
         if local_v:
             words = vo.view(-1).view(torch.int32)
             # Mixed schedules leave the normal, sign-oriented V in place
@@ -984,6 +1010,8 @@ class Native:
 
     def launch(self, geo, ops, out, flags, tail, variant, cycles=None):
         n = ops[2].shape[1]
+        if variant == 1209:
+            assert ops[3].numel()==4*n+n//8+256 and tail==256
         assert out.is_contiguous() and out.shape == (8192, 32, 128)
         assert out.dtype in (torch.bfloat16, torch.float16)
         err = self.entry(
