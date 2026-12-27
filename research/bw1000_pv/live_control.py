@@ -35,7 +35,8 @@ def run(args, path):
             qkv = [(z["query"],z["scale"])] + [(torch.cat(seen[k]),torch.cat(seen[k+"s"])) for k in ("k","v")]
             for variant in args.variants:
                 lead = s.FRONT[variant] if n==8192 else 0
-                for w in ([lead]+args.extra if lead and variant==1153 else [lead]):
+                windows = [lead]+args.extra if lead and variant==1153 else [lead]
+                for w, gain in ((w,g) for w in windows for g in args.gains):
                     cuts=[]
                     projection=None
                     if args.decompose:
@@ -45,11 +46,12 @@ def run(args, path):
                         (z["output"],None,None),128,256,s.edge_width(variant),s.k_correction(variant),
                         s.exp_mode(variant),s.p_levels(variant),s.centered_fit(variant),s.refit(variant),
                         s.fp_control(variant),s.shift_limits(variant,n),cuts,s.aligned_v(variant),w,
-                        s.range_factor(variant,n),None,variant=variant,encoded=qkv,projection=projection)
-                    a = dict(layer=layer,keys=n,variant=variant,lead=w,marks=cuts,
+                        s.range_factor(variant,n),None,variant=variant,encoded=qkv,projection=projection,
+                        recent_gain=gain)
+                    a = dict(layer=layer,keys=n,variant=variant,lead=w,marks=cuts,gain=gain,
                              pv_only_l2=distance(y,mixed),head_pv_l2=per_head(y,mixed),
                              algorithm_l2=distance(y,physical),peak_log2=peak)
-                    print(layer,n,variant,w,round(100*a["pv_only_l2"],5),round(max(a["head_pv_l2"])*100,5),flush=True)
+                    print(layer,n,variant,w,gain,round(100*a["pv_only_l2"],5),round(max(a["head_pv_l2"])*100,5),flush=True)
                     if projection is not None:
                         a["causes"]=projection.finish(mixed,y)
                     items.append(a)
@@ -66,6 +68,8 @@ if __name__=="__main__":
     p.add_argument("--layers",type=int,nargs="+",required=True)
     p.add_argument("--keys",type=int,nargs="+",required=True)
     p.add_argument("--variants",type=int,nargs="+",default=[1153,1184,1175])
+    p.add_argument("--gains",type=float,nargs="+",default=[1.],
+                   help="Numerical-only V gain for tokens following the calibration interval")
     p.add_argument("--extra",type=int,nargs="+",default=[])
     torch.backends.cuda.matmul.allow_tf32=False
     run(p.parse_args(),Path("/cases"))

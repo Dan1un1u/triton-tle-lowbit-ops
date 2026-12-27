@@ -143,6 +143,7 @@ def reference(
     decomposition=None,
     encoded=None,
     projection=None,
+    recent_gain=1.,
 ):
     q0, k0, v0 = raw
     if encoded is None:
@@ -191,6 +192,15 @@ def reference(
         if variant == 1183:
             local_steps.fill_(1.)
         quant = (block / local_steps).round().clamp_(-127.,127.).view_as(offset)
+    if recent_gain != 1.:
+        # The statistics are fitted using [256,end). Expand the representable
+        # range only for tokens outside that completed history. No future
+        # magnitude contributes to the scale seen at the current position.
+        assert update and local_steps is None and not fp and 1.<recent_gain<=2.
+        assert width==128 and end%128==0 and shift[0]==-1
+        local_steps = offset.new_ones((4, offset.size(1)//128, 1, 128))
+        local_steps[:, end//128:] = recent_gain
+        quant[:, end:] = (offset[:, end:] / recent_gain).round().clamp_(-127.,127.)
     truth = vf.transpose(0, 1).contiguous()
     base = torch.empty_like(q0, dtype=torch.float32)
     target = torch.empty_like(base)
@@ -202,6 +212,9 @@ def reference(
         assert update and width in (64, 128)
         recent = offset[:, n - 8192 + lead : n - tail].abs().reshape(4, -1, 32 * 128)
         if shift[0] == -1:
+            if recent_gain != 1.:
+                assert n-8192+lead==end
+                recent = recent/recent_gain
             lost = (torch.floor(recent + 0.5) - 127).clamp(0, 128).to(torch.int32)
             danger = lost.square().sum(-1) >= shift[1]
         else:
