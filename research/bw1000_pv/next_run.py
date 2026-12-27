@@ -41,7 +41,7 @@ POLICIES["conservative"] = (
 POLICIES["selective"] = tuple(t.replace("1219/","1222/") for t in POLICIES["suffix"])
 POLICIES["carry"] = tuple(t.replace("1222/","1229/") for t in POLICIES["selective"])
 PREP = ("capture", "compile", "op", "experts", "moe", "route", "pages", "mv")
-STAGES = PREP + ("fixed", "live", "bf16", "native", "frozen", "v1119", "candidate", "score")
+STAGES = PREP + ("fixed", "panel-cross", "live", "bf16", "native", "frozen", "v1119", "candidate", "score")
 
 
 def parser():
@@ -183,6 +183,10 @@ def design(a):
                 "--mv-gate","53" if panel else "5",*(["--page-shadow"] if panel else []))
         elif step=="fixed":
             run("fixed",*traced,"model",*active,"--rounds","16","--solo","--timeline")
+        elif step=="panel-cross":
+            if not panel or a.page!="serial" or gate not in ("pack4_kn","pack_kn"):
+                raise ValueError("Panel crossover requires --arm panel, direct --gate and --page serial")
+            run(step,*traced,"model",*active,"--rounds","14","--solo","--panel-cross")
         elif step=="live":
             snap = reserve("snapshot")
             run("live","--capture-to",snap,*traced,"model",*active,"--rounds","1","--solo",

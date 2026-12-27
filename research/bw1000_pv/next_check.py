@@ -53,6 +53,30 @@ def check(directory):
                 assert math.isfinite(a["pv_only_l2"]) and a["pv_only_l2"] >= 0
                 if t.get("time"):
                     assert t["time"]["median_us"][f"pv{v}_full"] > 0
+    if "expert_pmc" in records:
+        from pmc import METRICS
+        r=records["expert_pmc"]
+        assert r["complete"] and r["bus"]==bus and r["case"] in (0,1,2,3)
+        assert set(r["metrics"])==set(METRICS)
+        assert len({k["name"] for k in r["kernels"]})==len(r["kernels"])>=4
+        outputs={}
+        for item in r["kernels"]:
+            name=item["name"]
+            method="down" if name.startswith("form") else "gate"
+            other=directory.parent/m["notes"][method]
+            assert json.loads((other/"manifest.json").read_bytes())["board"]==m["board"]
+            traces=json.loads((other/"moe.json").read_bytes())
+            assert traces["complete"] and traces["correct"][name+"_mix"]
+            assert item["code"]==traces["tests"][r["case"]]["kernels"][name]
+            assert re.fullmatch(r"[0-9a-f]{64}",item["result"])
+            assert outputs.setdefault(method,item["result"])==item["result"]
+            for group,keys in METRICS.items():
+                vals=r["metrics"][group][name]
+                assert len(vals)==6
+                for v in vals:
+                    assert set(v)==set(keys.split()) and all(math.isfinite(t) and t>=0 for t in v.values())
+                    if "SQ_WAVES" in v:
+                        assert v["SQ_WAVES"]==item["grid"]*item["threads"]//64
     if "events" in records:
         counters = records["events"]
         assert counters["metrics"].keys() == counters["symbols"].keys()
@@ -231,8 +255,18 @@ def check(directory):
         assert cfg["bus"]==bus and cfg["binary"]==binary and cfg["stage"]==stage
         assert cfg["producer"]["binary"] == records["joint"]["producer"]
         assert cfg["decode_route"]["binary"] == records["routing"]["binary"]
+        from system_study import parse
+        from panel_contract import validate as layout, verify_live
+        pv,cols,names=parse(cfg["dataflow"])
+        assert pv==cfg["variant"] and cols==256 and names
+        assert cfg["expert_next"]["calls"]==dict.fromkeys(names,192)
+        mv=cfg.get("decode_mv",{})
+        gate=layout(mv.get("modes",{}).get("gate"),cfg["dataflow"])
+        if gate:
+            verify_live(mv["storage"],cfg["expert_next"]["calls"],gate)
+            assert records["mvproof"]["dataflow"]==cfg["dataflow"]==records["pageproof"]["dataflow"]
         for t in records["moe"]["tests"]:
-            assert cfg["expert_next"]["code"]["square"] == t["kernels"]["square"]
+            assert cfg["expert_next"]["code"] == {n:t["kernels"][n] for n in names}
             assert cfg["mixer"]["code"] == t["mix256"]
         if "decode_pages" in cfg:
             fast = cfg["decode_pages"]
@@ -444,6 +478,17 @@ def check(directory):
                 return math.isclose(x,y,rel_tol=2.e-11,abs_tol=2.e-9)
             return x==y
         assert same(expected,observed), directory
+    if "panel_cross" in records:
+        from panel_study import analyze as panel_cross
+        x=records["panel_cross"]
+        assert x["board"]==bus and x["route"]==records["routing"]["binary"]
+        for key,f in (("producer","joint"),("mv","mvproof"),("pages","pageproof"),("proof","both")):
+            assert x[key]==m["files"][f+".json"]
+        assert x["projection"]==records["joint"]["producer"]
+        assert x["expert"]["sha256"]==m["files"]["moe.json"]
+        assert x["decode_mv"]["library"]==records["mvproof"]["library"]
+        assert x["decode_pages"]["library"]==records["pageproof"]["library"]
+        assert x["summary"]==panel_cross(x,records["both"],records["moe"])
     if "sites" in records:
         import site_study
         info=records["sites"]

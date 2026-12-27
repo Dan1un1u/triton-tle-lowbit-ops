@@ -238,6 +238,7 @@ def main():
     p.add_argument("--timeline", action="store_true", help="Trace one extra fixed request after solo timings")
     p.add_argument("--producer", choices=("prefill", "decode", "both"), help="Merge Norm/RoPE, Q and KV stores")
     p.add_argument("--dataflow", help="Audited fixed solo or natural profile, e.g. 1153/256/square")
+    p.add_argument("--panel-cross",action="store_true",help="Fixed crossover with one resident panel and unchanged Decode graph")
     p.add_argument("--site-arms",nargs="+",help="Fixed crossover of 1119, 1153, matched panels and per-site rules")
     p.add_argument("--system-arms", nargs="+", help="Balanced fixed study, e.g. 1119/0 1153/0 1153/256")
     p.add_argument("--capture-experts", action="store_true", help="One untimed local MoE replay fixture")
@@ -261,6 +262,9 @@ def main():
     p.add_argument("--solo", action="store_true", help="Test the candidate without interleaved controls")
     args = p.parse_args()
     site_plan = None
+    if args.panel_cross:
+        assert args.prefill_map and args.dataflow and args.solo and not args.natural
+        assert not any((args.site_arms,args.timeline,args.mv_shadow,args.page_shadow,args.snapshot_layers))
     if args.prefill_map:
         from prefill_rules import plan as make_sites
         assert not (args.refine_v or args.refine_layers)
@@ -410,6 +414,10 @@ def main():
                 assert check["page_library"]==report["page_proof"]["library"]
                 assert check["page_choice"]==report["page_proof"]["choice"]
                 assert report["page_proof"]["dataflow"]==args.dataflow
+        if args.panel_cross:
+            import panel_study
+            panel_study.run(engine,report,proof,args)
+            return
         if args.site_arms:
             import site_study
             site_study.run(engine,report,proof,args)
