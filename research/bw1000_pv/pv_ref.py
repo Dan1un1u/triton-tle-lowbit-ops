@@ -24,7 +24,7 @@ from pv_stage import (
 from survey import score_block
 
 
-from risk import BOUNDED, CODE_MASS, WIDE_LOCAL, RECENT_GAIN
+from risk import BOUNDED, CODE_MASS, WIDE_LOCAL, RECENT_GAIN, RANGE_ALARM
 
 
 def pv_mass(weights, codes, spacing, left, right, cuts):
@@ -146,6 +146,7 @@ def reference(
     recent_gain=1.,
     gain_trigger=0,
     gain_usage=None,
+    gain_masks=None,
 ):
     q0, k0, v0 = raw
     if encoded is None:
@@ -197,6 +198,10 @@ def reference(
     if variant in RECENT_GAIN:
         assert recent_gain == 1.
         recent_gain = RECENT_GAIN[variant]
+    if variant in RANGE_ALARM:
+        assert recent_gain==1. and not gain_trigger
+        recent_gain=1.5
+        gain_trigger=RANGE_ALARM[variant]
     if gain_trigger:
         assert 0 < gain_trigger < 1<<26 and recent_gain > 1.
     if recent_gain != 1.:
@@ -216,6 +221,9 @@ def reference(
             if gain_usage is not None:
                 usable = flags[:,:-tail//128]
                 gain_usage.extend((int(usable.sum()),usable.numel()))
+            if gain_masks is not None:
+                for report in flags[:,:-tail//128].tolist():
+                    gain_masks.append(sum(int(b) << (lead//128 + j) for j,b in enumerate(report)))
             growth = torch.where(flags,recent_gain,1.)
             local_steps[:, end//128:] = growth[...,None,None]
             raw = current.view(4,-1,128,128) / growth[...,None,None]
@@ -425,6 +433,7 @@ def check(f, c):
     old = f.frozen(True).clone()
     boundaries = []
     groups_out = [] if isolated(c.variant, f.keys) else None
+    gain_masks = []
     ref, control, physical, mixed, new, peak = reference(
         f.raw,
         width,
@@ -442,8 +451,11 @@ def check(f, c):
         FRONT[c.variant] if f.keys == 8192 else 0,
         range_factor(c.variant, f.keys),
         groups_out,
-        variant=c.variant,
+        variant=c.variant,gain_masks=gain_masks,
     )
+    if c.variant in RANGE_ALARM:
+        stored = c.prepared[-1][1032:1040].view(torch.int64).tolist()
+        assert stored == gain_masks and len(stored)==4, (stored, gain_masks)
     if groups_out is not None:
         band_words = c.prepared[-1][1032:1040].view(torch.int64).tolist()
         assert band_words == groups_out, (band_words, groups_out)
@@ -464,6 +476,7 @@ def check(f, c):
     assert torch.equal(result, c()) and torch.isfinite(missing).all()
     return dict(
         elements=ref.numel(),
+        **(dict(gain_masks=gain_masks) if gain_masks else {}),
         **(dict(shift_position=boundaries) if boundaries else {}),
         **(dict(protected_bands=groups_out) if groups_out is not None else {}),
         same_l2=distance(result, ref),

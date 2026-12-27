@@ -8,7 +8,7 @@ from pathlib import Path
 import torch
 import triton
 import triton.language as tl
-from risk import BOUNDED, CLIP_BUDGET, FRONT, LOCAL_KV, NEXT, WIDE_LOCAL, RECENT_GAIN
+from risk import BOUNDED, CLIP_BUDGET, FRONT, LOCAL_KV, NEXT, WIDE_LOCAL, RECENT_GAIN, RANGE_ALARM
 
 from backends.hygon_bw1000.prefill_qkv import key_fragment_offset, value_fragment_offset
 
@@ -412,7 +412,7 @@ def fit(v, table, variant, n):
     tmp = torch.empty((3 if center else 2, s, 4, 128), device=table.device, dtype=torch.float32)
     meta = torch.empty(
         1040
-        if isolated(variant, n)
+        if isolated(variant, n) or variant in RANGE_ALARM
         else 1032
         if shift_limits(variant)[0]
         else 1028
@@ -462,7 +462,7 @@ def fit(v, table, variant, n):
         triton.next_power_of_2(s),
         aligned_v(variant),
         range_factor(variant, n),
-        isolated(variant, n),
+        isolated(variant, n) or variant in RANGE_ALARM,
         num_warps=(2 if s == 124 else 4),
         enable_fp_fusion=False,
     )
@@ -583,6 +583,7 @@ def _pack_dwords(
     PAIR_K: tl.constexpr,
     K_GUARD: tl.constexpr,
     RECENT: tl.constexpr,
+    ALARM: tl.constexpr,
     N: tl.constexpr,
     TAIL: tl.constexpr,
     PAGES: tl.constexpr,
@@ -709,11 +710,57 @@ def _pack_dwords(
                 protect = tl.sum(count, 0) >= CLIP_MAG
             else:
                 protect = (tl.sum(count, 0) >= CLIP_N) | (tl.max(high, 0) > CLIP_MAG)
-            if protect:
+            if ALARM:
+                # The same 32-key producer already accumulated the tail
+                # energy. The next kernel only revisits flagged groups.
+                band = (start - (N-8192)) // 128
+                if tl.sum(count,0) >= ALARM:
+                    tl.atomic_or(Bits + 1032 + head*2 + band//32, 1 << (band%32), sem="relaxed")
+            elif protect:
                 tl.atomic_min(Meta + 1028 + head, start.to(tl.float32), sem="relaxed")
                 if ISOLATED:
                     band = start // 128
                     tl.atomic_or(Bits + 1032 + head * 2 + band // 32, 1 << (band % 32), sem="relaxed")
+
+
+@triton.jit
+def _grow_groups(VWords, VS, Table, Lengths, Meta, Bits, VoWords,
+                 N: tl.constexpr, LEAD: tl.constexpr, CLIP: tl.constexpr,
+                 PAGES: tl.constexpr, VW_STRIDE: tl.constexpr, VS_STRIDE: tl.constexpr):
+    """Re-encode only the four 32-key fragments of a flagged group."""
+    head = tl.program_id(1)
+    local = tl.program_id(0)*32 + LEAD
+    start = N - 8192 + local
+    mask = tl.load(Bits + 1032 + head*2 + local//4096).to(tl.uint32)
+    if ((mask >> (local//128%32)) & 1) != 0:
+        page = tl.load(Table + start//64)
+        ok = (page >= 0) & (page < PAGES)
+        page = tl.where(ok,page,0).to(tl.int64)
+        capacity = tl.load(Lengths)
+        i = tl.arange(0,1024)
+        strip = i%2
+        lane = i//4%64
+        group = i//256*2 + i//2%2
+        addr = strip*512 + group*64 + lane
+        col = group*16 + lane%16
+        pos = start + strip*16 + lane//16*4
+        v = tl.load(VWords+page*VW_STRIDE+head*2048+start//32%2*1024+addr)
+        step = tl.load(Meta+head*128+col)
+        center = tl.load(Meta+512+head*128+col)
+        word = tl.full((1024,),0,tl.int32)
+        energy = tl.full((1024,),0,tl.int32)
+        for j in tl.static_range(4):
+            vs = tl.load(VS+page*VS_STRIDE+((pos%64)+j)*4+head,ok & ((pos+j)<capacity),0.)
+            value = ((v>>(8*j))&255).to(tl.int8).to(tl.float32)
+            y = tl.div_rn(tl.div_rn(value*vs,step)-center,1.5)
+            lost = tl.maximum(0.,tl.minimum(tl.abs(y)+.5,255.)-127.).to(tl.int32)
+            energy += lost*lost
+            z = tl.maximum(-127.,tl.minimum(127.,tl.where((start&128)!=0,-y,y)))
+            q = (z+12582912.).to(tl.int32,bitcast=True)
+            word = word | ((q&255) << (8*j))
+        tl.store(VoWords+(head*N+start)*32+i,word)
+        if tl.sum(energy,0) >= CLIP:
+            tl.atomic_min(Meta+1028+head,start.to(tl.float32),sem="relaxed")
 
 
 @triton.jit
@@ -824,7 +871,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     assert k.codes.shape[1:] == v.codes.shape[1:] == (64, 4, 128)
     assert k.codes.shape[0] == v.codes.shape[0] and meta.numel() == (
         1040
-        if isolated(variant, n)
+        if isolated(variant, n) or variant in RANGE_ALARM
         else 1032
         if shift_limits(variant)[0]
         else 1028
@@ -880,6 +927,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             pair_k(variant),
             bounded,
             RECENT_GAIN.get(variant,1.0),
+            RANGE_ALARM.get(variant,0),
             n,
             tail,
             k.codes.shape[0],
@@ -890,6 +938,13 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             num_warps=2 << (index // 4),
             enable_fp_fusion=False,
         )
+        if variant in RANGE_ALARM:
+            assert not (full_fp or local_v or wide or mirror) and index==3 and tail==256
+            assert shift_limits(variant,n)[1] >= RANGE_ALARM[variant]
+            _grow_groups[((8192-lead-tail)//32,4)](
+                vw,v.scales,table,lengths,meta,meta.view(torch.int32),vo.view(-1).view(torch.int32),
+                n,lead,shift_limits(variant,n)[1],v.codes.shape[0],vw.stride(0),v.scales.stride(0),
+                num_warps=2,enable_fp_fusion=False)
         if bounded:
             _causal_bound[(64,4)](kso, n, tail, num_warps=4, enable_fp_fusion=False)
         if local_v:

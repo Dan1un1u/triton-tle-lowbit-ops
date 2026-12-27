@@ -20,8 +20,16 @@ CODE_MASS = frozenset((1210, 1211, 1212))
 # Only the new suffix uses the extra gain. Earlier values retain all
 # 127 levels of the fitted interval and the same center.
 RECENT_GAIN = {1218:1.5, 1219:1.5, 1220:1.25}
-BOUNDED = frozenset((1209, 1211, 1212, 1216, 1217, 1219, 1220))
+# A 64-bit mask per KV head replaces the uniform multiplier. 1 bit
+# applies to a completed group of 128 keys independently of query order.
+RANGE_ALARM = {1221:256,1222:256,1223:64,1224:512,1225:256}
+BOUNDED = frozenset((1209, 1211, 1212, 1216, 1217, 1219, 1220,1222,1223,1224,1225))
 NEXT = {
+    1221: "gain-at-256",
+    1222: "shift8-gain-at-256",
+    1223: "shift8-gain-at-64",
+    1224: "shift8-gain-at-512",
+    1225: "shift8-gain-at-256-tight",
     1218: "unfitted-gain-1p5",
     1219: "shift8-unfitted-gain-1p5",
     1220: "shift8-unfitted-gain-1p25",
@@ -132,6 +140,7 @@ FRONT_EXCLUSIONS = {}
 # Equality triggers protection. 1122 keeps a count + peak control.
 CLIP_BUDGET = {
     **dict.fromkeys(NEXT, (4096, 4096)),
+    1225: (1024, 1024),
     1216: (1024, 1024),
     1217: (2048, 2048),
     1117: (1024, 1024),

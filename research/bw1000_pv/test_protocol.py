@@ -82,6 +82,17 @@ class Protocol(unittest.TestCase):
         with self.assertRaises(ValueError):
             n.design(a)
 
+    def test_causal_range_selection_uses_one_mask_and_an_emergency_cut(self):
+        from risk import RANGE_ALARM, BOUNDED, CLIP_BUDGET, FRONT
+        import prefill_rules as pf
+        for v,alarm in RANGE_ALARM.items():
+            self.assertEqual(FRONT[v],2048)
+            self.assertLessEqual(alarm,min(CLIP_BUDGET[v]))
+            self.assertEqual(v in BOUNDED,v!=1221)
+            rec,flat = pf.plan([f"{v}/all/2-11","1213/all/1"])
+            self.assertEqual(flat.count(v),40)
+            self.assertEqual(pf.validated(rec)[16384,9],v)
+
     def test_suffix_gain_rebinds_only_publicly_verified_prefill_variants(self):
         from risk import RECENT_GAIN, BOUNDED, CLIP_BUDGET
         import prefill_rules as pf

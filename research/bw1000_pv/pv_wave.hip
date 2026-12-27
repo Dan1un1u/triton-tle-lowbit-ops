@@ -6,7 +6,9 @@
 #include <cstdint>
 #include <type_traits>
 
-#define BW_LOCAL_WIDE (PV_FAMILY==158 || PV_FAMILY==162)
+#define BW_RANGE_MASK (PV_FAMILY==174)
+#define BW_SUFFIX_GAIN (PV_FAMILY==162 || BW_RANGE_MASK)
+#define BW_LOCAL_WIDE (PV_FAMILY==158 || BW_SUFFIX_GAIN)
 #define BW_SELECTIVE_PV (PV_FAMILY==143 || BW_LOCAL_WIDE)
 
 namespace bwpv {
@@ -507,7 +509,7 @@ __device__ __forceinline__ void consume(
     const QA (&q)[X][4], const float* qs, const Word* k, const float* ks, const Word* v,
     int row, int lane, int offset, int history, float (&mass)[X], float (&acc)[X][8][4],
     F4* cached=nullptr,Word* scratch=nullptr,uint32_t* stamp=nullptr,
-    Vec* next_k=nullptr,const Vec* src_k=nullptr,int n=0, float* correction=nullptr,const int* seed=nullptr, uint32_t* topbits=nullptr) {
+    Vec* next_k=nullptr,const Vec* src_k=nullptr,int n=0, float* correction=nullptr,const int* seed=nullptr, uint32_t* topbits=nullptr, uint64_t range_mask=0) {
     constexpr int directed=(Flags>>29)&3;
     constexpr bool wide=(Path & (1<<22))!=0;
     constexpr bool fp_inner=(Path & (1<<28))!=0;
@@ -528,7 +530,9 @@ __device__ __forceinline__ void consume(
     // Use bits 17..19 only here, never for the old bypass diagnostics.
     constexpr int work=((PV_FAMILY==129 || PV_FAMILY==130) && !local_v)?((Pickup>>17)&7):0;
     constexpr int mass_probe=(PV_FAMILY==153 && !local_v && ((Pickup>>17)&7)>=5) ? ((Pickup>>17)&7)-4 : 0;
-    constexpr int suffix_probe=(PV_FAMILY==162 && !local_v && ((Pickup>>17)&7)>=5) ? ((Pickup>>17)&7)-4 : 0;
+    constexpr int masked_gain=(BW_RANGE_MASK && !local_v && (((Pickup>>17)&7)==2 || ((Pickup>>17)&7)==3))
+        ? ((Pickup>>17)&7)-1:0;
+    constexpr int suffix_probe=masked_gain ? masked_gain : (BW_SUFFIX_GAIN && !local_v && ((Pickup>>17)&7)>=5) ? ((Pickup>>17)&7)-4 : 0;
     constexpr int exponent_probe=suffix_probe?(suffix_probe==1?0:4):mass_probe?(mass_probe==1?0:4):
         (!local_v && (PV_FAMILY==135 || PV_FAMILY==138 || PV_FAMILY==142 || BW_SELECTIVE_PV || PV_FAMILY==153))?((Pickup>>17)&7):0;
     static_assert(!mass_probe || (!Edge && T==128 && !fp_inner && X==2));
@@ -1083,7 +1087,13 @@ __device__ __forceinline__ void consume(
             // multiplier per key group. It belongs in the scale of the
             // restored dot and the alternating bias, never in P or mass.
             constexpr float growth=suffix_probe==3 ? 1.25f : 1.5f;
-            const bool recent=offset >= (history ? history : 2048);
+            bool recent=offset >= (history ? history : 2048);
+            if constexpr(masked_gain) {
+                // Mask is query independent, but read only the bit of
+                // this complete causal group. Do not wrap into history.
+                const unsigned slot=(unsigned(offset-history)>>7)&63u;
+                recent = recent && ((range_mask>>slot)&1u);
+            }
             spacing=a*(recent ? growth/127.f : 1.f/127.f);
         }
         if constexpr(grid) {
@@ -1419,6 +1429,12 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     // On the first chunk the raw prefix and the full centered edge view
     // are already staged. For a visible outlier tile, elide just one INT8
     // contribution and consume that same group in the FP16 epilogue.
+    uint64_t range_mask=0;
+    if constexpr(BW_RANGE_MASK && !(Pickup&(1<<30)) &&
+                 (((Pickup>>17)&7)==2 || ((Pickup>>17)&7)==3)) {
+        const float* gain=a.meta+1032+head*2;
+        range_mask=__float_as_uint(gain[0]) | (uint64_t(__float_as_uint(gain[1]))<<32);
+    }
     uint64_t repaired=0;
     if constexpr(Sparse) {
         static_assert(Lead>0 && T==128 && Mode==7 && !Measure && !Stripe && W==4 && X==2);
@@ -1445,7 +1461,8 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     // 236 keeps x above 0.2557, leaving >2 whole log2 units of slack.
     constexpr bool bound_guard=!(Pickup&(1<<30)) &&
         (((PV_FAMILY==142 || BW_SELECTIVE_PV || PV_FAMILY==153) && ((Pickup>>17)&7)==4) ||
-         ((PV_FAMILY==153 || PV_FAMILY==162) && ((Pickup>>17)&7)>=6));
+         ((PV_FAMILY==153 || BW_SUFFIX_GAIN) && ((Pickup>>17)&7)>=6) ||
+         (BW_RANGE_MASK && ((Pickup>>17)&7)==3));
     static_assert(!bound_guard || (T==128 && masked && X==2 && W==4));
     unsigned bound_bits[X]={};
     const float k2=bound_guard?a.ks[4*n+n/8+head*64+first/1024]:0.f;
@@ -1595,7 +1612,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
             if constexpr(schedule) __builtin_amdgcn_sched_barrier(0);
         }
         if constexpr(Measure) stamp[1]=ticks<Measure>();
-        consume<X,T,false,Options&~7,threads,Measure,Tune,Path,Pickup>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off*(fp_inner?2:1):slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?(reverse?-T*8:T*8):0),n,correction,seed,topbits);
+        consume<X,T,false,Options&~7,threads,Measure,Tune,Path,Pickup>(q,qs,directk?k+off:slot,share?sk:ks+start,(directv||split)?v+off*(fp_inner?2:1):slot+(directk?0:words),row,lane,start,history,mass,acc,cached,slot,stamp,rk,ka+(next?(reverse?-T*8:T*8):0),n,correction,seed,topbits,range_mask);
         if constexpr(Measure) stamp[6]=ticks<Measure>();
         if constexpr(!dual&&!two_barriers&&!prime_k&&!(directk&&split)&&(!directk||!directv)) __syncthreads();
         if constexpr(Measure) {
@@ -2003,7 +2020,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1220)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1225)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -2262,7 +2279,12 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1176: panel<false,true,5,false,true>(a,stream); break;
         #if BW_LOCAL_WIDE
         // These two policies change the producer's clip-energy threshold only.
-        #if PV_FAMILY == 162
+        #if BW_RANGE_MASK
+        case 1221: route<161|(3<<13)|(1<<24)|(2<<17)>(a,stream); break;
+        case 1222: case 1223: case 1224: case 1225:
+            route<161|(3<<13)|(1<<24)|(3<<17)>(a,stream); break;
+        #endif
+        #if BW_SUFFIX_GAIN
         case 1218: route<161|(3<<13)|(1<<24)|(5<<17)>(a,stream); break;
         case 1219: route<161|(3<<13)|(1<<24)|(6<<17)>(a,stream); break;
         case 1220: route<161|(3<<13)|(1<<24)|(7<<17)>(a,stream); break;

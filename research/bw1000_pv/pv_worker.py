@@ -9,6 +9,7 @@ import torch
 from bw1000_attention_wave_worker import pipeline
 from bw1000_decode_load_worker import Audit as BaseAudit
 from pv_common import NaturalAudit
+from risk import RANGE_ALARM
 from pv_stage import FRONT, Native, fit, pack, policy, refit
 from risk import first_layers, width
 
@@ -195,10 +196,14 @@ class Observer:
             # effective FP16 suffix extensions in units of 128-token tiles.
             cutoffs = torch.stack([m[1028:1032] for m in self.shift_marks]).cpu().tolist()
             tiles, counts = 0, Counter()
-            for pos, row, meta in zip(self.hits, cutoffs, self.shift_marks, strict=True):
+            used = [m[1032:1040].view(torch.int64) for m,active in
+                    zip(self.shift_marks,self.executed,strict=True) if active in RANGE_ALARM]
+            for pos, row, meta, active in zip(self.hits, cutoffs, self.shift_marks, self.executed, strict=True):
                 n, layer = pos
                 masks = None
-                if meta.numel() == 1040:
+                if active in RANGE_ALARM:
+                    assert meta.numel()==1040
+                elif meta.numel() == 1040:
                     masks = [m & ((1 << 64) - 1) for m in meta[1032:1040].view(torch.int64).tolist()]
                 for head, mark in enumerate(row):
                     if masks is not None:
@@ -215,6 +220,11 @@ class Observer:
                             else (n - self.mixed[pos] - (int(mark) & ~127)) // 128
                         )
             shifts = dict(shifted_heads=dict(counts), checked_heads=4 * len(self.hits), shifted_tiles=tiles)
+            if used:
+                gains=torch.stack(used).cpu().tolist()
+                assert all(0<=m<1<<62 for ms in gains for m in ms)
+                shifts["range_groups"]=sum(m.bit_count() for ms in gains for m in ms)
+                shifts["range_calls"]=len(used)
         return dict(
             **shifts,
             **(dict(refinement=self.refinement,effective=dict(Counter(self.executed))) if self.refinement else {}),
