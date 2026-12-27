@@ -329,8 +329,8 @@ def check(directory):
         for tag, obj in z["tests"].items():
             assert len(obj["same_l2"])==4
             assert all(0<=u<.01 for u in obj["same_l2"])
-            if obj["mode"] in (31,32,33):
-                assert obj["diagnostic"] and obj["radix"]=={31:1,32:254,33:128}[obj["mode"]]
+            if obj["mode"] in (31,32,33,34,35,36,37):
+                assert obj["diagnostic"] and obj["radix"]=={31:1,32:254,33:128,34:254,35:256,36:256,37:256}[obj["mode"]]
                 assert len(obj["head_l2"])==4 and all(len(row)==32 for row in obj["head_l2"])
                 assert all(math.isfinite(u) and u>=0 for row in obj["head_l2"] for u in row)
                 assert len(obj["change_l2"])==4 and all(math.isfinite(u) and u>=0 for u in obj["change_l2"])
@@ -342,7 +342,7 @@ def check(directory):
         for symbol, info in records["isa"]["kernels"].items():
             assert info["wavefront_size"] == 64
             pages_per_wave = 2 if "page_pair_serial" in symbol else 1
-            digits=bool(re.search(r"page_pair_serialILi3[123]EE",symbol))
+            digits=bool(re.search(r"page_pair_serialILi3[1-7]EE",symbol))
             assert info["wave_mmac"]["v_mmac_i32_16x16x32_i8"] == (32 if digits else 16) * pages_per_wave
             assert info["wave_mmac"]["v_mmac_f32_16x16x16_f16"] == (0 if digits else 32) * pages_per_wave
             if pages_per_wave == 2:

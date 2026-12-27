@@ -32,16 +32,19 @@ PLANS = {"baseline": (-1,0), "rebuilt": (0,0), "bank": (1,0), "bank_tail": (1,-1
          "contig_wide": (25,15),
          "serial_adjacent": (27,12), "serial_duo": (28,12),
          "serial_four": (29,12), "serial_rotate": (30,12),
-         "p127": (31,12), "p127x254": (32,12), "p127x128": (33,12)}
+         "p127": (31,12), "p127x254": (32,12), "p127x128": (33,12),
+         "late254": (34,12), "single256": (35,12), "late256": (36,12), "bias256": (37,12)}
 
-DIGITS = {31:1, 32:254, 33:128}
+DIGITS = {31:1, 32:254, 33:128, 34:254, 35:256, 36:256, 37:256}
+DEFER = frozenset((34,36,37))
 
 
 def delta(x, ref):
     return float((x.float() - ref.float()).norm() / ref.float().norm().clamp_min(1e-20))
 
 
-def reference(q, k, v, valid, radix=0):
+def reference(q, k, v, valid, mode=0):
+    radix = DIGITS.get(mode,0)
     # All INT8 dot products are exact in FP32 for 128 components. Apply
     # token scales before each 64-element softmax, then cast weighted P to FP16.
     qc, qs = encode(q)
@@ -62,22 +65,39 @@ def reference(q, k, v, valid, radix=0):
         # exactly in FP32. Join in INT32 before restoring the shared scale.
         scale = real.amax(-1,keepdim=True).clamp_min(1e-28)
         target = real * (127./scale)
-        coarse = torch.round(target)
-        residual = torch.round((target-coarse)*radix) if radix>1 else torch.zeros_like(coarse)
-        assert max(float(coarse.abs().max()),float(residual.abs().max()))<=127
-        dots = (coarse @ value).int()*radix + (residual @ value).int()
-        num=dots.float() * (scale * (1./(127*radix)))
+        if radix==256:
+            n = torch.round(real.double() * (127./scale).double() * radix).float()
+            coarse = ((n+128) // 256)
+            residual = n - 256*coarse
+        else:
+            coarse = torch.round(target)
+            residual = torch.round((target-coarse)*radix) if radix>1 else torch.zeros_like(coarse)
+        assert coarse.abs().max()<=127 and residual.max()<=127 and residual.min()>=-128
+        first, second = (coarse @ value).int(), (residual @ value).int()
+        step=scale * (1./(127*radix))
+        if mode in DEFER:
+            # Stack the two matrix results and fold page scales into the
+            # pair rescaling factors before adding high and low lanes.
+            num=torch.cat((first,second),dim=-1).float()
+            factor=torch.cat((step*radix,step),dim=-1)
+        else:
+            num=(first*radix+second).float() * step
     else:
         num = real.half().float() @ value
     # Page-to-pair merge and final pair reduction stay in FP32.
-    def combine(high, mass, y, groups):
+    def combine(high, mass, y, groups, defer=False):
         z = high.view(4,groups,-1,8)
         largest = z.amax(2)
         offset = torch.where(largest.isfinite(), largest, 0.)
         ratio = torch.exp2(z - offset[:,:,None])
-        return (largest, (mass.view_as(z)*ratio).sum(2),
-                (y.view(*z.shape,128)*ratio[...,None]).sum(2))
-    peak, mass, num = combine(peak,prob.sum(-1),num,257)
+        if defer:
+            scaled = factor.view(*z.shape,2)*ratio[...,None]
+            terms = (y.view(*z.shape,2,128)*scaled[...,None]).sum(2)
+            total = terms.sum(-2)
+        else:
+            total = (y.view(*z.shape,128)*ratio[...,None]).sum(2)
+        return largest, (mass.view_as(z)*ratio).sum(2), total
+    peak, mass, num = combine(peak,prob.sum(-1),num,257,mode in DEFER)
     _, mass, num = combine(peak,mass,num,1)
     return (num / mass[...,None].clamp_min(1.)).view(1,32,128).bfloat16()
 
@@ -124,7 +144,7 @@ def main():
     torch.cuda.manual_seed(111)
     torch.backends.cuda.matmul.allow_tf32 = False
     ref_lib, lib, sha = load("page_pair.so")
-    requested={DIGITS.get(PLANS[name][0],0) for name in opts.arms}
+    requested={0} | {PLANS[name][0] for name in opts.arms if PLANS[name][0] in DIGITS}
     cases = [case(l,n,requested) for l,n in zip((0,1,23,47), (32769,32831,32833,32895), strict=True)]
     report = dict(bus=int(os.environ["BW1000_EXPECTED_PCI_BUS"]), binary=sha, complete=False,
                   frozen=hashlib.sha256(Path(CONTROL).read_bytes()).hexdigest(),
@@ -148,7 +168,7 @@ def main():
         code = execute(tag,"full",True)
         mode, method = PLANS[tag]
         radix=DIGITS.get(mode,0)
-        errors = [delta(out,ref[radix]) for out,(_,ref) in zip(outputs[tag],cases,strict=True)]
+        errors = [delta(out,ref[mode if radix else 0]) for out,(_,ref) in zip(outputs[tag],cases,strict=True)]
         same = [delta(y,x) for y,x in zip(outputs[tag],outputs["baseline"],strict=True)]
         partial_match = [all(torch.equal(a,b) for a,b in zip(canonical(buffers,mode),orig,strict=True))
                          for buffers,orig in zip(work[mode],work[-1],strict=True)]

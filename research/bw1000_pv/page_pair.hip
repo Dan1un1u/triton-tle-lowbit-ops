@@ -75,6 +75,7 @@ template<bool Compact> struct Scales {
 // same wave. Use identical masks, scale order and 128-key partials.
 struct PageResult {
     float high, mass;
+    float step=1.f;
     F4 result[8];
 };
 
@@ -177,7 +178,11 @@ __device__ __forceinline__ PageResult visit(Args a, int kv, int split, int w) {
         // The two 16-key panels share the same within-lane permutation
         // on both operands so V is read in its original packed layout.
         constexpr bool two=Mode!=31;
-        constexpr int radix=Mode==33?128:254;
+        constexpr int radix=Mode>=35?256:Mode==33?128:254;
+        constexpr bool late=Mode==34 || Mode==36 || Mode==37;
+        constexpr bool bias=Mode==37;
+        // Even the worst signed product sum fits in the unit-ULP binade.
+        static_assert(64*128*128<(1<<22));
         float mass=0.f, peak=1.e-28f;
         #pragma unroll
         for(int t=0;t<4;++t) {
@@ -198,30 +203,54 @@ __device__ __forceinline__ PageResult visit(Args a, int kv, int split, int w) {
         const float inverse=127.f/peak;
         const float restore=peak*(1.f/(127*(two?radix:1)));
         QA digits[2];
-        unsigned char packed_bytes[2][8];
-        #pragma unroll
-        for(int t=0;t<4;++t) {
+        if constexpr(Mode>=35) {
+            // One RNE for BOTH signed digits. Let n=round(256*z).
+            // Bytes of n+128 give floor((n+128)/256) and a low byte
+            // with its sign bit inverted. 127*256+128 < 0x8000.
+            const uint32_t select=h<8?0x0501u:0x0400u;
+            const uint32_t sign=h<8?0u:0x80808080u;
+            uint32_t packs[4];
             #pragma unroll
-            for(int i=0;i<4;++i) {
-                float z=score[t][i]*inverse;
-                float rounded=z+12582912.f;
-                float encoded=rounded;
-                if constexpr(two) {
-                    float low=(z-(rounded-12582912.f))*float(radix);
-                    encoded=h<8?rounded:low+12582912.f;
+            for(int t=0;t<4;++t) {
+                uint32_t codes[4];
+                #pragma unroll
+                for(int i=0;i<4;++i) {
+                    float q=__builtin_fmaf(score[t][i],inverse*256.f,12582912.f+128.f);
+                    codes[i]=__float_as_uint(q);
                 }
-                packed_bytes[t/2][(t%2)*4+i]=__float_as_uint(encoded)&255u;
+                uint32_t u=__builtin_amdgcn_perm(codes[1],codes[0],select);
+                uint32_t w=__builtin_amdgcn_perm(codes[3],codes[2],select);
+                packs[t]=__builtin_amdgcn_perm(w,u,0x05040100u)^sign;
             }
+            __builtin_memcpy(digits[0].x,packs,8);
+            __builtin_memcpy(digits[1].x,packs+2,8);
+        } else {
+            unsigned char packed_bytes[2][8];
+            #pragma unroll
+            for(int t=0;t<4;++t) {
+                #pragma unroll
+                for(int i=0;i<4;++i) {
+                    float z=score[t][i]*inverse;
+                    float rounded=z+12582912.f;
+                    float encoded=rounded;
+                    if constexpr(two) {
+                        float low=(z-(rounded-12582912.f))*float(radix);
+                        encoded=h<8?rounded:low+12582912.f;
+                    }
+                    packed_bytes[t/2][(t%2)*4+i]=__float_as_uint(encoded)&255u;
+                }
+            }
+            __builtin_memcpy(digits[0].x,packed_bytes[0],8);
+            __builtin_memcpy(digits[1].x,packed_bytes[1],8);
         }
-        __builtin_memcpy(digits[0].x,packed_bytes[0],8);
-        __builtin_memcpy(digits[1].x,packed_bytes[1],8);
         PageResult out;
+        if constexpr(late) out.step=restore*(h<8?float(radix):1.f);
         out.high=high;
         out.mass=mass;
         #pragma unroll
         for(int c=0;c<8;++c) {
             CI dot;
-            du_fill_fragment(dot,0);
+            du_fill_fragment(dot,bias?0x4b400000:0);
             #pragma unroll
             for(int t=0;t<2;++t) {
                 KB b;
@@ -232,8 +261,12 @@ __device__ __forceinline__ PageResult visit(Args a, int kv, int split, int w) {
             #pragma unroll
             for(int i=0;i<4;++i) {
                 int d=dot.x[i];
-                if constexpr(two) d=d*radix+__shfl_xor(d,8,64);
-                out.result[c][i]=float(d)*restore;
+                if constexpr(late) {
+                    out.result[c][i]=bias?__int_as_float(d)-12582912.f:float(d);
+                } else {
+                    if constexpr(two) d=d*radix+__shfl_xor(d,8,64);
+                    out.result[c][i]=float(d)*restore;
+                }
             }
         }
         return out;
@@ -352,24 +385,30 @@ __global__ __launch_bounds__(Mode==29 ? 256 : (Mode==28 ? 128 : 64)) void page_p
     auto left=visit<plan>(a,kv,split,0);
     if constexpr(Mode==24) __builtin_amdgcn_sched_barrier(0);
     auto right=visit<plan>(a,kv,split,1);
-    if(h>=8) return;
+    constexpr bool late=Mode==34 || Mode==36 || Mode==37;
+    if constexpr(!late) if(h>=8) return;
     const int packet=kv*a.splits+split;
     const float top=fmaxf(left.high,right.high), anchor=top==-INFINITY?0.f:top;
     const float l=__builtin_amdgcn_exp2f(left.high-anchor), r=__builtin_amdgcn_exp2f(right.high-anchor);
-    if(g==0) {
+    if(g==0 && h<8) {
         a.maximum[packet*8+h]=top;
         a.mass[packet*8+h]=l*left.mass+r*right.mass;
     }
     #pragma unroll
     for(int c=0;c<8;++c) {
-        const F4 z=l*left.result[c]+r*right.result[c];
+        F4 z=(l*left.step)*left.result[c]+(r*right.step)*right.result[c];
+        if constexpr(late) {
+            // Exchange the residual once per pair instead of once per page.
+            #pragma unroll
+            for(int i=0;i<4;++i) z[i]+=__shfl_xor(z[i],8,64);
+        }
         // D152. The wave still writes one contiguous F4 per query head
         // per group. Contiguous 128/256-byte packets avoid having the
         // second kernel read a 4 KiB stride for every pair.
         constexpr int packets = Mode==25 ? 1 : Mode==26 ? 2 : 32;
         const int group=c*4+g;
         const int offset=((kv*(32/packets)+group/packets)*a.splits+split)*packets+group%packets;
-        reinterpret_cast<F4*>(a.partial)[offset*8+h]=z;
+        if(h<8) reinterpret_cast<F4*>(a.partial)[offset*8+h]=z;
     }
 }
 
@@ -401,7 +440,7 @@ extern "C" int run_pair(
 #undef BOUNDED
 #define SERIAL(N) case N: page_pair_serial<N><<<grid,64,0,stream>>>(a); break;
         SERIAL(21) SERIAL(22) SERIAL(23) SERIAL(24) SERIAL(25) SERIAL(26) SERIAL(30)
-        SERIAL(31) SERIAL(32) SERIAL(33)
+        SERIAL(31) SERIAL(32) SERIAL(33) SERIAL(34) SERIAL(35) SERIAL(36) SERIAL(37)
 #undef SERIAL
         case 27: page_pair_serial<27><<<splits*4,64,0,stream>>>(a); break;
         case 28: page_pair_serial<28><<<splits*2,128,0,stream>>>(a); break;
