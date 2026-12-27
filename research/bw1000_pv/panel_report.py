@@ -59,7 +59,7 @@ def publish(path,base,files,**notes):
     (path/"manifest.json").write_text(json.dumps(stamp,indent=2)+"\n")
 
 
-def export(root,dest,tag):
+def export(root,dest,tag,include=()):
     if not __debug__:
         raise RuntimeError("Do not disable correctness checks")
     if not re.fullmatch("[a-z][a-z0-9_-]{0,48}",tag):
@@ -97,7 +97,16 @@ def export(root,dest,tag):
     prof=read(fixed/"profiled.json")
     assert prof["median"]==solo["median"] and prof["binary"]==solo["binary"]
     from graph_spans import analyze, get_trace
-    spans=analyze(get_trace(fixed/"solo.trace.json"))
+    events=get_trace(fixed/"solo.trace.json")
+    spans=analyze(events)
+    more={}
+    if "activity" in include:
+        from activity_report import summarize
+        audit=prof["profiled"]["audit"]
+        assert audit["graph_replays"]==127 and audit["pv"]["calls"]==192
+        assert audit["pv"]["refinement"]==solo["refinement"]
+        more["activity"]=summarize(events,audit["pv"])
+    del events
     dest.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         out=Path(tmp)
@@ -111,7 +120,26 @@ def export(root,dest,tag):
                     mvproof=shadow/"mv-audit.json")
         publish(out/tag,fixed,common,**names)
         publish(out/(tag+"fixed"),fixed,dict(**common,spans=spans,solo=solo,
-                                             joint=fixed/"joint.json"),**names)
+                                             joint=fixed/"joint.json",**more),**names)
+        for action in ("panel-cross","pv-cross"):
+            if action not in include:
+                continue
+            sub=root/action
+            assert identity(sub)==expected
+            graph=read(sub/"panel-cross.json")
+            assert graph["complete"] and bool(graph.get("matched"))==(action=="pv-cross")
+            assert graph["policy"]==solo["refinement"]
+            publish(out/(tag+("cross" if action=="panel-cross" else "pv")),sub,
+                    dict(**common,joint=sub/"joint.json",panel_cross=sub/"panel-cross.json"),**names)
+        if "live" in include:
+            assert identity(root/"live")==expected==identity(root/"live-check")
+            snap=root/"snapshot"/"live.json"
+            frozen=read(snap)
+            assert frozen["audit"]["pv"]["refinement"]==solo["refinement"]
+            assert frozen["audit"]["decode_mv"]==solo["samples"][0]["audit"]["decode_mv"]
+            publish(out/(tag+"live"),root/"live-check",dict(
+                live=snap,joint=root/"live"/"joint.json",checked=root/"live-check"/"livecheck.json"),
+                proofs=tag)
         for folder in sorted(out.iterdir()):
             next_check.check(folder)
         dest.mkdir()
@@ -125,5 +153,7 @@ if __name__=="__main__":
     parser.add_argument("root",type=Path)
     parser.add_argument("dest",type=Path)
     parser.add_argument("--tag",default="panel")
+    parser.add_argument("--include",nargs="+",choices=("activity","live","panel-cross","pv-cross"),
+                        default=[],help="Fail if any requested evidence is missing or from a different experiment")
     a=parser.parse_args()
-    export(a.root,a.dest,a.tag)
+    export(a.root,a.dest,a.tag,a.include)

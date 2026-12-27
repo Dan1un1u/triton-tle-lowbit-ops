@@ -206,6 +206,19 @@ def check(directory):
                 assert set(r[k]) == set("qkv") and all(0 <= n < .01 for n in r[k].values())
             if "1" in q["producer"]:
                 assert r["row_binary"] == q["producer"]["1"]
+    if "rank_gate" in records:
+        q=records["rank_gate"]
+        assert q["complete"] and q["library"]==records["isa"]["binary"] and q["board"]==bus
+        assert len(q["layers"])==8 and len(set(q["layers"]))==8
+        timing=q["timing"]
+        assert timing["graph_replay_verified"] and timing["graph_batch"]>=5
+        assert set(q["tests"])==set(timing["samples_us"])==set(timing["median_us"])
+        assert "0" in q["tests"] and isinstance(q["actual_logits"],bool)
+        for mode,t in q["tests"].items():
+            assert t["ids_equal"] and t["changed"]==0 and 0<=t["worst_weight"]<1.e-5
+            values=timing["samples_us"][mode]
+            assert min(values)>0 and len(values)>=31 and statistics.median(values)==timing["median_us"][mode]
+        assert sum("rank_wave_mv" in name for name in records["isa"]["kernels"])==len(q["tests"])-1
     if "mv" in records:
         q = records["mv"]
         assert q["complete"] and q["library"] == records["isa"]["binary"] and q["bus"] == bus
