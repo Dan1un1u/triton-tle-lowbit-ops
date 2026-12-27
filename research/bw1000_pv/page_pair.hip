@@ -285,7 +285,13 @@ __global__ __launch_bounds__(64) void page_pair_serial(Args a) {
     #pragma unroll
     for(int c=0;c<8;++c) {
         const F4 z=l*left.result[c]+r*right.result[c];
-        reinterpret_cast<F4*>(a.partial)[packet*256+c*32+g*8+h]=z;
+        // D152. The wave still writes one contiguous F4 per query head
+        // per group. Contiguous 128/256-byte packets avoid having the
+        // second kernel read a 4 KiB stride for every pair.
+        constexpr int packets = Mode==25 ? 1 : Mode==26 ? 2 : 32;
+        const int group=c*4+g;
+        const int offset=((kv*(32/packets)+group/packets)*a.splits+split)*packets+group%packets;
+        reinterpret_cast<F4*>(a.partial)[offset*8+h]=z;
     }
 }
 
@@ -316,7 +322,7 @@ extern "C" int run_pair(
         BOUNDED(15) BOUNDED(16) BOUNDED(17) BOUNDED(18) BOUNDED(19) BOUNDED(20)
 #undef BOUNDED
 #define SERIAL(N) case N: page_pair_serial<N><<<grid,64,0,stream>>>(a); break;
-        SERIAL(21) SERIAL(22) SERIAL(23) SERIAL(24)
+        SERIAL(21) SERIAL(22) SERIAL(23) SERIAL(24) SERIAL(25) SERIAL(26)
 #undef SERIAL
         default: return hipErrorInvalidValue;
     }

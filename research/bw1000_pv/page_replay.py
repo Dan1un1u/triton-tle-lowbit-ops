@@ -27,7 +27,9 @@ PLANS = {"baseline": (-1,0), "rebuilt": (0,0), "bank": (1,0), "bank_tail": (1,-1
          "mask_v": (15,12), "mask_kv": (16,12), "mask_tail": (17,12),
          "triple_max": (18,12), "triple_two": (19,12), "triple_late": (20,12),
          "serial_fetch": (21,12), "serial_mask": (22,12),
-         "serial": (23,12), "serial_fence": (24,12)}
+         "serial": (23,12), "serial_fence": (24,12),
+         "serial_one": (23,11), "contig1": (25,13), "contig2": (26,14),
+         "contig_wide": (25,15)}
 
 
 def delta(x, ref):
@@ -86,6 +88,9 @@ def canonical(buffers, mode):
     y, m, s = buffers
     if mode < 2:
         return buffers
+    if mode in (25,26):
+        packets = mode-24
+        y = y.view(4,32//packets,257,packets,8,4).transpose(1,2).reshape_as(y)
     # [head,split,col,group,row,item] -> [query,split,col,item,group]
     a = y.view(4,257,8,4,8,4).permute(0,4,1,2,5,3).reshape_as(y)
     return (a, *(x.view(4,257,8).transpose(1,2).reshape_as(m) for x in (m,s)))

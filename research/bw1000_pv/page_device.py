@@ -70,7 +70,8 @@ def _row_merge(Partial, Maximum, Mass, Out, SPLITS: tl.constexpr):
 
 
 @triton.jit
-def _packet_plus_one(Partial, Maximum, Mass, Out, PACKETS: tl.constexpr):
+def _packet_plus_one(Partial, Maximum, Mass, Out, PACKETS: tl.constexpr,
+                     CONTIGUOUS: tl.constexpr = False):
     # Decode always has 256 full pairs and exactly one tail pair. Keep
     # that pair explicit, without expanding the reduction width to 512.
     kv = tl.program_id(0)
@@ -86,8 +87,14 @@ def _packet_plus_one(Partial, Maximum, Mass, Out, PACKETS: tl.constexpr):
     a = tl.exp2(x-safe[None,:])
     b = tl.exp2(tail-safe)
     den = tl.sum(a*tl.load(Mass+index),0) + b*tl.load(Mass+last*8+h)
-    raw = tl.load(Partial+base[:,None]*1024+off[None,:])
-    end = tl.load(Partial+last*1024+off)
+    if CONTIGUOUS:
+        start = (kv*1024+tl.program_id(1)*(PACKETS*32))*257
+        part = Partial + start + tl.arange(0,PACKETS*32)
+        raw = tl.load(part[None,:]+tl.arange(0,256)[:,None]*(PACKETS*32))
+        end = tl.load(part+256*(PACKETS*32))
+    else:
+        raw = tl.load(Partial+base[:,None]*1024+off[None,:])
+        end = tl.load(Partial+last*1024+off)
     y = tl.sum(tl.reshape(raw,(256,PACKETS,8,4))*a[:,None,:,None],0)
     y += tl.reshape(end,(PACKETS,8,4))*b[None,:,None]
     row = kv*8+(off//4)%8
@@ -150,6 +157,10 @@ def merge(strategy, buffers, out):
     if strategy in (11,12):
         assert n==257
         return _packet_plus_one[(4,32//(strategy-10))](*buffers, out, strategy-10, num_warps=4)
+    if strategy in (13,14,15):
+        assert n==257
+        width = 2 if strategy==14 else 1
+        return _packet_plus_one[(4,32//width)](*buffers, out, width, True, num_warps=8 if strategy==15 else 4)
     if strategy > 0:
         return _packet_merge[(4,32//strategy)](*buffers, out, n, pad, strategy, num_warps=4)
     if strategy == -1:
