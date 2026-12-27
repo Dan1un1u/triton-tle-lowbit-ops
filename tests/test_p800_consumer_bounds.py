@@ -11,7 +11,7 @@ import numpy as np
 ROOT=Path(__file__).resolve().parents[1]
 RESEARCH=ROOT/"research/pv_p800"
 C=RESEARCH/"consumer_study"
-sys.path[:0]=[str(C),str(RESEARCH)]
+sys.path[:0]=[str(C),str(RESEARCH),str(RESEARCH/"prefix_study")]
 import common_engine as timeline
 import fit_clock
 import region_bank as region
@@ -198,6 +198,24 @@ class ConsumerSets(unittest.TestCase):
         fixed=bootstrap(.01*base,base,n=50)
         np.testing.assert_allclose(fixed["ci_ratio"],[.01,.01])
         self.assertEqual(fixed["ci_ms"],[42.75,42.75])
+
+    def test_new_intervals_require_identifiable_clock_excess(self):
+        from reach import residuals,necessary
+        table=[[[0,0,0,0],[130,0,0,0],[3,0,0,0]],
+               [[0,0,0,0],[0,10,0,0],[0,0,4,2]]]
+        clocks=[[0.,.03,.05],[0.,.104,.06]]
+        measured=residuals(table,clocks,[2,2])
+        self.assertAlmostEqual(measured["before"],.006)
+        self.assertAlmostEqual(measured["after"],.014)
+        self.assertEqual([measured[k] for k in ("held","above","slots")],[2,1,1])
+        for dx,dy in product([0.,.1],repeat=2):
+            for x,y in product(range(3),repeat=2):
+                n=[2,3][x-1] if x else 0
+                m=[10,6][y-1] if y else 0
+                actual=clocks[0][x]+dx+clocks[1][y]+dy
+                cap=necessary(n+m,measured["after"],.5)
+                self.assertLessEqual(actual,cap["with_no_excess"]+dx+dy+1.e-12)
+                self.assertAlmostEqual(cap["required"],.5-cap["with_no_excess"])
 
     def test_baseline_has_identical_schedule(self):
         from replay_case import PLANS
