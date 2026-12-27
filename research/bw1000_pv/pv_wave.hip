@@ -477,7 +477,7 @@ __device__ __forceinline__ void consume(
     // A 128x128 FP16 V tile is 32 KiB. Reuse the same 16 KiB slab
     // for its two panels of 64 channels without changing the P grouping.
     constexpr bool half_slab=(Pickup&(1<<16))!=0;
-    static_assert(!half_slab || (reorder_v && fp_inner && !private_last && !transpose_store));
+    static_assert(!half_slab || (reorder_v && !private_last && !transpose_store));
     constexpr int published=half_slab?copies/2:copies;
     auto v_index=[&](int u,int col) {
         if constexpr(half_slab) col=col&1;
@@ -806,7 +806,7 @@ __device__ __forceinline__ void consume(
         #pragma unroll
         for(int i=0;i<published;++i) {
             int d=4*i+threadIdx.x/64;
-            staged[i]=src[((d%8)*4+d/8+2)*64+lane];
+            staged[i]=src[((d%copies)*4+d/copies+2)*64+lane];
         }
     }
     if constexpr(k_phase==2) issue_k();
@@ -1475,6 +1475,16 @@ inline void route(Args a,hipStream_t stream) {
     return;
 }
 #endif
+#if PV_FAMILY == 88
+template<bool Float, bool TwoPanels, bool Hardware>
+inline void aligned(Args a,hipStream_t stream) {
+    static_assert(!Float || TwoPanels);
+    constexpr int pickup=161|(TwoPanels ? (1<<16):0);
+    if (a.n==8192) launch<false,Hardware,2048,true,5,pickup,0,false,0,Float>(a,stream);
+    else           launch<false,Hardware,   0,true,5,pickup,0,false,0,Float>(a,stream);
+    return;
+}
+#endif
 #if PV_FAMILY == 86
 // A spill-aware control. Defer prefetch of the next K until the first
 // V column has been consumed. The second half of V is never read as K.
@@ -1574,7 +1584,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1138)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1142)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -1631,6 +1641,19 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1136: panel<true, true, 5>(a,stream); break;
         case 1137: panel<true, true, 5,true>(a,stream); break;
         case 1138: panel<false,false,5,true>(a,stream); break;
+        default: return hipErrorInvalidValue;
+    }
+    return hipGetLastError();
+    #endif
+    #if PV_FAMILY == 88
+    using namespace bwpv::transfer;
+    switch(variant) {
+        case 1119: aligned<false,false,false>(a,stream); break;
+        case 1125: aligned<false,false,true>(a,stream); break;
+        case 1139: aligned<true,true,false>(a,stream); break;
+        case 1140: aligned<true,true,true>(a,stream); break;
+        case 1141: aligned<false,true,false>(a,stream); break;
+        case 1142: aligned<false,true,true>(a,stream); break;
         default: return hipErrorInvalidValue;
     }
     return hipGetLastError();

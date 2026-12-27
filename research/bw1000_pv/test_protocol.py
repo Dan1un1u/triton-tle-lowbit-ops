@@ -725,6 +725,11 @@ class Protocol(unittest.TestCase):
                     d = 4 * i + wave
                     order.append((d % fragments) * 4 + d // fragments)
             self.assertEqual(sorted(order), list(range(4 * fragments)))
+            panels = []
+            for offset in (0, 2):
+                for d in range(fragments * 2):
+                    panels.append((d % fragments) * 4 + d // fragments + offset)
+            self.assertEqual(panels, order)
             for col in range(4):
                 for u in range(fragments):
                     self.assertEqual(order[col * fragments + u], u * 4 + col)
@@ -759,10 +764,10 @@ class Protocol(unittest.TestCase):
 
         env = dict(FRONT=FRONT, CLIP_BUDGET=CLIP_BUDGET, NEXT=NEXT)
         exec(compile(tree, "<feature selectors>", "exec"), env)
-        for variant in (1126, 1127, 1128, 1129):
-            self.assertEqual(env["fp_control"](variant), variant in (1126, 1128))
+        for variant in (1126, 1127, 1128, 1129, 1134, 1135, 1136, 1137, 1138, 1139, 1140, 1141, 1142):
+            self.assertEqual(env["fp_control"](variant), variant in (1126, 1128, 1135, 1136, 1137, 1139, 1140))
             for feature in names:
-                control = 1125 if variant in (1128, 1129) else 1119
+                control = 1125 if variant in (1128, 1129, 1137, 1138, 1140, 1142) else 1119
                 self.assertEqual(env[feature](variant), env[feature](control))
             for n in (8192, 16384, 24576, 32768):
                 self.assertEqual(env["range_factor"](variant, n), env["range_factor"](1119, n))

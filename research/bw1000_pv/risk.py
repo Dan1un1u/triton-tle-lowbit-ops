@@ -9,6 +9,10 @@ import sys
 # All follow-up paths inherit the exact lead/shifted-window policy of 1119.
 # This table is intentionally explicit: unregistered variants must fail closed.
 NEXT = {
+    1139: "fp16-two-panel",
+    1140: "fp16-two-panel-exp2",
+    1141: "int8-two-panel",
+    1142: "int8-two-panel-exp2",
     1134: "late-k-int8",
     1135: "late-k-fp16",
     1136: "late-k-fp16-two-panels",
