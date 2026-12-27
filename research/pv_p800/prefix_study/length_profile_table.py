@@ -58,7 +58,9 @@ def prefill(rows):
     abls=["| 输入块 | 配置 | Q 打包 | 分桶 | 保护检查 | 检查归并 | O 输入定标 |",
           "|---|---|---:|---:|---:|---:|---:|"]
     for i in range(ctx//8):
-        for key in ("w8a8","prefix-live-pair","prefix-live-wide"):
+        for key in ("w8a8","prefix-live-pair","prefix-live-wide","prefix-live-io","prefix-live-local"):
+            if key not in rows:
+                continue
             label=LABELS[key]
             b=rows[key]["by_block"]["P"+str(i+1)]
             short=str(8*(i+1))+"K"
@@ -80,27 +82,27 @@ def prefill(rows):
         *bl,"","下面抽出五类调用，单位为累计毫秒，括号内是实际发射数。前四列已经计入上表。O 输入定标归入 O 投影，独立于 Attention 单算子边界。","",*abls])
 
 
-def layers(rows):
+def layers(rows,chosen):
     ctx=rows["w8a8"]["ctx"]//1024
     table=["| 总 KV | 原生中位 | 自研中位 | 自研更快层数 | 48 层累计净省 | 定序前字索引 | 定序前 INT8 索引 | 定序后字索引 | 定序后 INT8 索引 |",
            "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for j in range(ctx//8):
         key="P"+str(j+1)
         a=rows["w8a8"]["by_block"][key]
-        b=rows["prefix-live-wide"]["by_block"][key]
+        b=rows[chosen]["by_block"][key]
         u,v=[r["per_layer_attention_us"] for r in (a,b)]
         gains=sum(x>y for x,y in zip(u,v))
         assert len(u)==len(v)==48
         extra=" | ".join(f"{sum(x)*.001:.2f}" for x in zip(*b["per_layer_select_us"]))
         table.append(f'| {(j+1)*8}K | {median(u)*.001:.3f} | {median(v)*.001:.3f} | {gains}/48 | '
                      f'{a["attention_ms"]-b["attention_ms"]:+.2f} | {extra} |')
-    first=rows["prefix-live-wide"]["by_block"]["P1"]
+    first=rows[chosen]["by_block"]["P1"]
     ref=rows["w8a8"]["by_block"]["P1"]["per_layer_attention_us"]
     slow=[str(i) for i,(a,b) in enumerate(zip(ref,first["per_layer_attention_us"])) if a<=b]
     repairs=[f"{i} 层 {t:.2f} μs" for i,t in enumerate(first["per_layer_repair_us"]) if t>0]
     note=("首块比原生耗时长或相同的层为 "+("、".join(slow) or "无")+
           "。计入回退设备事件的层及耗时为 "+("、".join(repairs) or "无")+"。层号从 0 开始。")
-    return section(f"{ctx}K 实际请求内的 Attention 层分布",[
+    return section(f"{ctx}K 实际请求内的 Attention 层分布（{LABELS[chosen]}）",[
         "单位为毫秒。按层号对齐两套整模各自生成的真实输入。中位数取该块的 48 层，其余时间为总和。这里只比较设备区间，不能替代向双方传入同一份张量的独立算子测试。","",*table,
         "",note,"","末四列都是自研准备阶段 index_select 的子集。按分桶前后和内核的元素宽度分类。字索引指读取 32 或 64 位元素的调用。没有分桶的层记在前两列。不得把这四列再次加到准备时间中。"])
 
@@ -173,8 +175,18 @@ def render():
         if exists(new):
             out+=moves_table(prior,read(new),span)
             out+=["",f"[{span}K 的新增记录](../evidence/{new}.json)"]
+    chosen="prefix-live-wide"
+    for name in ("io","local"):
+        stem="prefix_profile_"+name
+        if not (exists(stem) and exists(stem+"_full")):
+            continue
+        chosen="prefix-live-"+name
+        for group,path in ((a,stem),(b,stem+"_full")):
+            sample=read(path)[chosen]
+            assert all(sample[field]==group["w8a8"][field] for field in ("board","ctx"))
+            group[chosen]=sample
     for r in (a,b):
-        out+=delta_table(r,"prefix-live-wide")+prefill(r)+layers(r)+decode(r)
+        out+=delta_table(r,chosen)+prefill(r)+layers(r,chosen)+decode(r)
     out+=["","[8K 轨迹汇总](../evidence/prefix_profile_live.json) · [32K 轨迹汇总](../evidence/prefix_profile_full.json) · [复跑说明](README.md)"]
     return "\n".join(out)+"\n"
 

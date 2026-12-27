@@ -462,6 +462,9 @@ def check_expansion(original,ref):
             fixed=combined[k]
             assert run["board"]==fixed["board"] and run["short"]==fixed["short"]
             assert run["k640"]==fixed["k640"] and run.get("live_decode")==fixed.get("live_decode")
+    if optional("prefix_scale_gaps"):
+        import scale_trace
+        assert Path(__file__).with_name("SCALE.md").read_text(encoding="utf8")==scale_trace.table(read("prefix_scale_gaps"))
     if optional("prefix_vendor_layers"):
         import vendor_layers
         assert Path(__file__).with_name("ATTENTION.md").read_text(encoding="utf8")==vendor_layers.table(read("prefix_vendor_layers"))

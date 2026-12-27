@@ -77,7 +77,7 @@ def key_counts(n):
     return dict(tiles=loads,expanded_bytes=loads*384*128,compact_bytes=loads*384*2)
 
 
-def bench(n,persistence=False):
+def bench(n):
     import compact_full as full
     import torch
     from boundary import prepare,capture
@@ -101,14 +101,9 @@ def bench(n,persistence=False):
     captured={}
     states={}
     native=full._native_kernel
-    if persistence:
-        from prefix_stride import desc,CASES,variant as dispatch,counts
-        assert c["order"].tolist()==desc()
-        variants={name:("px_stride_"+name,w,False) for name,(w,_) in CASES.items()}
-    else:
-        variants={name:("px_ring_"+name,192,small) for name,(_,_,small) in CONFIGS.items()}
+    variants={name:("px_ring_"+name,small) for name,(_,_,small) in CONFIGS.items()}
     try:
-        for name,(symbol,width,compact) in {"base":(STEM,192,False),**variants}.items():
+        for name,(symbol,compact) in {"base":(STEM,False),**variants}.items():
             def variant(s,dev,tag=symbol,small=compact):
                 assert s==STEM
                 kernel=native(tag,dev)
@@ -118,7 +113,7 @@ def bench(n,persistence=False):
                     assert args[4] is expanded
                     return kernel(*args[:4],scales,*args[5:],**opts)
                 return packed
-            full._native_kernel=dispatch(native,symbol,width,c["order"]) if persistence else variant
+            full._native_kernel=variant
             for t in values.values():
                 t.fill_(float("nan"))
             matrices(packet)
@@ -128,8 +123,6 @@ def bench(n,persistence=False):
             diff={k:int((t!=reference[k]).sum()) for k,t in values.items()}
             print("P800_RING",n,name,diff,flush=True)
             states[name]=dict(binary=sha256(Path(symbol+".xpubin").read_bytes()).hexdigest(),diff=diff)
-            if persistence:
-                states[name]["grid"]=counts(n,width)
             if not any(diff.values()):
                 captured[name]=capture(lambda:matrices(packet))
                 assert all(torch.equal(t,reference[k]) for k,t in values.items())
