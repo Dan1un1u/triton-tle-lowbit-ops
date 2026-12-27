@@ -95,15 +95,16 @@ def one(path, args):
     code = None
     kernels = {}
     panels = {}
-    packed = None
+    packed = {}
     for v in args.variants:
         arm = v.removesuffix("_mix")
         if arm in gate_panel.PANELS:
             layout, reorder = gate_panel.PANELS[arm]
-            if reorder and packed is None:
-                packed = gate_panel.weight(d["w"])
-                assert torch.equal(packed.transpose(1,2), d["w"].view(128,1536,32,64))
-            panels[v] = packed if reorder else d["w"]
+            layout_id = gate_panel.LAYOUTS.get(arm,(1536,64))
+            if reorder and layout_id not in packed:
+                packed[layout_id] = gate_panel.weight(d["w"],layout_id)
+                assert torch.equal(gate_panel.original(packed[layout_id],layout_id),d["w"])
+            panels[v] = packed[layout_id] if reorder else d["w"]
             if arm not in kernels:
                 c,s,k,transform = gate_panel.apply(d["x"],panels[v],d["xs"],d["ws"],
                                                   d["counts"],d["order"],arm)

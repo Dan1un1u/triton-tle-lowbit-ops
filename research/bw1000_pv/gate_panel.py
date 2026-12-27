@@ -23,9 +23,26 @@ PANELS = {
 }
 
 
-def weight(w):
+# Keep the 128x128 product constant. Change how much of N one 64-byte
+# stripe spans before advancing K, then allow a full 128-byte sector.
+LAYOUTS = {"pweight":(1536,64), "p128n":(128,64), "p16n":(16,64),
+           "p128k":(128,128), "p256k":(128,256)}
+PANELS.update(dict.fromkeys(LAYOUTS, (0, True)))
+MV_MODE = {41:"pweight",42:"p128n",43:"p16n",44:"p128k",45:"p256k"}
+MV_MODE.update({k+10:v for k,v in list(MV_MODE.items())})
+
+
+def weight(w, spec=(1536,64)):
     assert w.shape == (128, 1536, 2048) and w.dtype == torch.int8 and w.is_contiguous()
-    return w.view(128, 1536, 32, 64).transpose(1, 2).contiguous()
+    n,k = spec
+    # Pairing of Gate and Up columns is preserved. Outputs and all
+    # per-channel scales still use their original channel numbers.
+    return w.view(128,1536//n,n,2048//k,k).transpose(2,3).contiguous().view_as(w)
+
+
+def original(w, spec):
+    n,k = spec
+    return w.view(128,1536//n,2048//k,n,k).transpose(2,3).contiguous().view_as(w)
 
 
 @triton.jit
@@ -41,7 +58,8 @@ def _activation_panel(X, Order, Z, EXPAND: tl.constexpr):
 
 @triton.jit
 def _square_panels(X, W, XS, WS, Ends, TileEnds, Owner, Order, Y,
-                   TILES: tl.constexpr, LAYOUT: tl.constexpr, PACK: tl.constexpr):
+                   TILES: tl.constexpr, LAYOUT: tl.constexpr, PACK: tl.constexpr,
+                   PN: tl.constexpr, PK: tl.constexpr):
     tile, column = _expert_tile_coordinates(TILES, 12, 1)
     e = tl.load(Owner + tile)
     if e < 128:
@@ -61,13 +79,16 @@ def _square_panels(X, W, XS, WS, Ends, TileEnds, Owner, Order, Y,
         else:
             px = X + source[:,None]*2048 + lane[None,:]
         sxk: tl.constexpr = 65536 if LAYOUT == 2 else (8192 if LAYOUT == 1 else 1)
-        swk: tl.constexpr = 1536 if PACK else 1
-        roww: tl.constexpr = 64 if PACK else 2048
-        pw = W + e * (1536*2048) + c[:,None]*roww + lane[None,:]
+        if PACK:
+            pos = (c//PN)*(PN*2048) + (c%PN)*PK
+        else:
+            pos = c*2048
+        pw = W + e * (1536*2048) + pos[:,None] + lane[None,:]
         acc = tl.zeros((128,128), tl.int32)
         for k in range(0,2048,64):
             x = tl.load(px + k * sxk)
-            w = tl.load(pw + k * swk)
+            at = (k//PK)*(PN*PK)+k%PK if PACK else k
+            w = tl.load(pw + at)
             acc = tl.dot(x, tl.trans(w), acc, out_dtype=tl.int32)
         sx = tl.load(XS + source)
         sw = tl.load(WS + e*1536 + c)
@@ -80,7 +101,8 @@ def _square_panels(X, W, XS, WS, Ends, TileEnds, Owner, Order, Y,
 
 def apply(x,w,xs,ws,counts,order,name):
     layout, packed = PANELS[name]
-    assert w.shape == ((128,32,1536,64) if packed else (128,1536,2048))
+    assert w.shape == (128,1536,2048)
+    pn, pk = LAYOUTS.get(name,(1536,64))
     assert w.is_contiguous() and x.shape == (8192,2048) and x.is_contiguous()
     tiles = 65536//128+127
     ends,tile_ends = expert_row_tiles(counts, block_m=128)
@@ -96,7 +118,7 @@ def apply(x,w,xs,ws,counts,order,name):
     codes=torch.empty_like(hidden, dtype=torch.int8)
     scales=torch.empty(65536,device=x.device,dtype=torch.float32)
     kernel = _square_panels[(tiles*12,)](
-        x,w,xs,ws,ends,tile_ends,owner,order,hidden,tiles,layout,packed,
+        x,w,xs,ws,ends,tile_ends,owner,order,hidden,tiles,layout,packed,pn,pk,
         num_warps=4,num_stages=1,enable_fp_fusion=False,
     )
     _encode_product[(4096,)](
