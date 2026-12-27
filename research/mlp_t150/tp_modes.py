@@ -21,9 +21,10 @@ FLOAT = {
 }
 STRIPED = "e2g32s256"
 NINE = "e2m6g32"
-OPTIONS = ("none", *BASIC, *BITPLANE, *FLOAT, STRIPED, NINE)
+SEQUENCE = {f"seq{i}": i for i in (1, 4, 8, 16, 24, 32, 36, 40, 42, 44, 46, 48)}
+OPTIONS = ("none", *BASIC, *BITPLANE, *FLOAT, STRIPED, NINE, *SEQUENCE)
 
 
 def control(codec):
-    # Two late variants isolate a single change relative to the locked E2M7/32.
-    return "e2g32" if codec in (STRIPED, NINE) else "none"
+    # Keep the reference on the locked E2M7/32 path when it is the parent.
+    return "e2g32" if codec in (STRIPED, NINE) or codec in SEQUENCE else "none"

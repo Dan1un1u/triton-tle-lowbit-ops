@@ -70,6 +70,7 @@ def _rewrite(
     SORT: tl.constexpr,
     PLAN: tl.constexpr,
     SHARE: tl.constexpr,
+    TOTAL: tl.constexpr = 65536,
 ):
     p = tl.program_id(0)
     n = tl.arange(0, B)
@@ -90,10 +91,10 @@ def _rewrite(
     tl.store(Routes + dest, origin)
     tl.store(Inv + origin, dest)
     if PLAN:
-        for e in range(p, 129, 65536 // B):
-            _write_owners(Gate, GO, e, 383)
+        for e in range(p, 129, TOTAL // B):
+            _write_owners(Gate, GO, e, TOTAL // 256 + 127)
             if not SHARE:
-                _write_owners(Down, DO, e, 639)
+                _write_owners(Down, DO, e, TOTAL // 128 + 127)
 
 
 @triton.jit
@@ -110,27 +111,33 @@ def _prefix(Counts, Ends, Gate, Down, SHARE: tl.constexpr):
 
 def sort(ids, b=256, warps=2, ordered=True, replicas=1, plan=False, shared=False):
     assert plan or not shared
-    assert ids.numel() == 65536 and ids.dtype == torch.int32 and ids.is_contiguous()
+    rows = ids.numel()
+    assert (
+        rows in (32768, 65536)
+        and rows % b == 0
+        and ids.dtype == torch.int32
+        and ids.is_contiguous()
+    )
 
     def make(n):
         return torch.empty(n, dtype=torch.int32, device=ids.device)
 
-    g = 65536 // b
+    g = rows // b
     bins = make(g * 128)
     totals = make(128)
     carry = make(g * 128)
     loc = make(g * 128)
-    sorted_keys = make(65536)
+    sorted_keys = make(rows)
     ends = make(128)
     gate = make(128)
     down = gate if shared else make(128)
-    inv = make(65536)
-    routes = make(65536)
+    inv = make(rows)
+    routes = make(rows)
     _bins[(g,)](ids, bins, sorted_keys, loc, b, ordered, replicas, num_warps=warps)
     _carry[(128,)](bins, carry, totals, g, num_warps=1)
     _prefix[(1,)](totals, ends, gate, down, shared, num_warps=1)
-    go = make(383) if plan else gate
-    do = go if shared else (make(639) if plan else down)
+    go = make(rows // 256 + 127) if plan else gate
+    do = go if shared else (make(rows // 128 + 127) if plan else down)
     _rewrite[(g,)](
         ends,
         carry,
@@ -147,6 +154,7 @@ def sort(ids, b=256, warps=2, ordered=True, replicas=1, plan=False, shared=False
         ordered,
         plan,
         shared,
+        rows,
         num_warps=warps,
     )
     if plan:

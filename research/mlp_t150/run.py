@@ -161,6 +161,24 @@ def overlay(tree, args, job):
         )
     if tp_codec != "none" or decode_packet:
         extras.extend(["tp_codec.py", "tp_path.py", "tp_modes.py"])
+        if tp_codec in tp_modes.SEQUENCE:
+            assert (
+                variant == "dual_square"
+                and not args.profile
+                and not getattr(args, "panel", False)
+            )
+            assert args.gate_silu == "boundary" and not getattr(
+                args, "paired_reference", False
+            )
+            extras.extend(
+                [
+                    "tp_precision.py",
+                    "tp_float.py",
+                    "seq_path.py",
+                    "seq_shard.py",
+                    "seq_down.py",
+                ]
+            )
         if tp_codec in (tp_modes.STRIPED, tp_modes.NINE):
             assert variant == "dual_square", "alternate layout requires dual_square"
             extras.extend(["tp_precision.py", "tp_float.py"])
@@ -391,6 +409,16 @@ def check(job, runinfo, samples, save_file=True):
             counts[k] = counts.get(k, 0) + obj["first_warmup"]
         codec = runinfo.get("tp_codec", "none")
         assert codec in tp_modes.OPTIONS
+        sequence = 4 * tp_modes.SEQUENCE.get(codec, 0)
+        if sequence:
+            memory = json.loads((folder / f"seq-r{rank}.json").read_bytes())
+            assert (
+                memory["rank"] == rank
+                and memory["layers"] * 4 == sequence
+                and memory["weight_bytes"] >= sequence * 72 * 1024**2
+            ), memory
+        for k in ("_two_halves", "_pair_down", "_pair_reduce", "_inflate"):
+            assert counts.get(k, 0) == sequence, (k, counts)
         for sym in ("_compress", "_allreduce_decode"):
             assert counts.get(sym, 0) == (192 if codec in tp_modes.BASIC else 0), (
                 sym,
@@ -409,12 +437,17 @@ def check(job, runinfo, samples, save_file=True):
             "_nine_send": codec == tp_modes.NINE,
             "_nine_sum": codec == tp_modes.NINE,
         }.items():
-            assert counts.get(sym, 0) == (192 if active else 0), (sym, counts)
+            if sequence and sym in ("_shrink", "_combine"):
+                assert counts.get(sym, 0) == 192 - sequence, (sym, counts)
+            else:
+                assert counts.get(sym, 0) == (192 if active else 0), (sym, counts)
         dual = runinfo["variant"].startswith("dual")
         if dual:
-            assert counts.get("_twin_gate") == counts.get("_finish_packed") == 192, (
-                counts
-            )
+            assert (
+                counts.get("_twin_gate", 0) + sequence
+                == counts.get("_finish_packed")
+                == 192
+            ), counts
         span = runinfo["variant"] in (
             "dual_span",
             "dual_flow",
@@ -435,7 +468,7 @@ def check(job, runinfo, samples, save_file=True):
             0 if span else 192 if dual else 384
         ), counts
         assert counts.get("_down_store", 0) == (
-            192 if span and codec != tp_modes.STRIPED else 0
+            192 - sequence if span and codec != tp_modes.STRIPED else 0
         ), counts
         internal = runinfo["variant"] in (
             "dual_plan",
@@ -532,6 +565,10 @@ def check(job, runinfo, samples, save_file=True):
                 "_stripe_shrink",
                 "_nine_sum",
                 "_nine_send",
+                "_two_halves",
+                "_pair_down",
+                "_pair_reduce",
+                "_inflate",
             ):
                 expected = (
                     192
@@ -658,7 +695,7 @@ def main():
     parser.add_argument(
         "--pair-tp",
         action="store_true",
-        help="alternate control and a codec with the same graph. e2g32s256 and e2m6g32 control is e2g32, otherwise none",
+        help="alternate control and a codec with the same graph. e2g32s256, e2m6g32 and seq variants use e2g32 as control, otherwise none",
     )
     parser.add_argument("--paired-reference", choices=["dual_flow", "dual_plan"])
     args = parser.parse_args()

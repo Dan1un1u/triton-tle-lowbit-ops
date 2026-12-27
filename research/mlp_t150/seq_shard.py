@@ -15,11 +15,17 @@ import tp_codec as tc
 
 
 @triton.jit
-def _two_halves(X, W, XS, WS, Ends, Tiles, Lookup, Y, BM: tl.constexpr):
+def _two_halves(X, W0, W1, XS, WS0, WS1, Ends, Tiles, Lookup, Y, BM: tl.constexpr):
     pid = tl.program_id(0)
     tile = pid // 6
     column = pid % 3
     part = (pid // 3) % 2
+    if part == 0:
+        W = W0
+        WS = WS0
+    else:
+        W = W1
+        WS = WS1
     expert = tl.load(Lookup + tile)
     if expert < 128:
         left = tl.load(Ends + expert - 1, expert > 0, 0)
@@ -35,7 +41,7 @@ def _two_halves(X, W, XS, WS, Ends, Tiles, Lookup, Y, BM: tl.constexpr):
 @triton.jit
 def _gate(X, W, XS, WS, Y, e, lo, hi, col, part, M: tl.constexpr):
     start = tl.minimum(lo, 32768 - M)
-    z = mk._dot_twins(X, W, XS, WS, e + 128 * part, start, col, M, 64, 2)
+    z = mk._dot_twins(X, W, XS, WS, e, start, col, M, 64, 2, 32768)
     r = start + tl.arange(0, M)
     out = (
         Y + (part * 32768 + r[:, None]) * 384 + (col * 128 + tl.arange(0, 128))[None, :]
@@ -117,9 +123,11 @@ def gate(c, m=256, res=None):
     v = torch.empty((65536, 384), dtype=torch.bfloat16, device=q.device)
     op = _two_halves[(c.plan[-1].numel() * 6,)](
         c.ec,
-        c.w13_weight,
+        c.w13_weight[:128],
+        c.w13_weight[128:],
         c.es,
-        c.w13_weight_scale,
+        c.w13_weight_scale[:128],
+        c.w13_weight_scale[128:],
         *c.plan,
         v,
         m,
@@ -164,7 +172,7 @@ def merge(x, w, b=512, warps=4):
     return y
 
 
-def gather(y):
+def gather(y, group=None):
     out = torch.empty((y.shape[0] * 2, *y.shape[1:]), device=y.device, dtype=y.dtype)
-    dist.all_gather_into_tensor(out, y)
+    dist.all_gather_into_tensor(out, y, group=group)
     return out

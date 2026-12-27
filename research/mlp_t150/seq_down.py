@@ -33,6 +33,8 @@ def _tile(
     W,
     S,
     SW,
+    W1,
+    SW1,
     R,
     Out,
     e,
@@ -47,7 +49,7 @@ def _tile(
     r = start + tl.arange(0, M)
     idx = tl.load(R + r)
     a = _partial(X, W, S, SW, start, e, col, M, N)
-    b = _partial(X + 32768 * 384, W, S + 32768, SW, start, e + 128, col, M, N)
+    b = _partial(X + 32768 * 384, W1, S + 32768, SW1, start, e, col, M, N)
     y = a.to(tl.float32) + b.to(tl.float32)
     if PRE:
         y = y.to(tl.bfloat16)
@@ -61,6 +63,8 @@ def _pair_down(
     W,
     S,
     SW,
+    W1,
+    SW1,
     R,
     Out,
     Ends,
@@ -80,9 +84,9 @@ def _pair_down(
         lo = left + (tile - offset) * M
         hi = tl.load(Ends + e)
         if hi - lo <= M // 2:
-            _tile(X, W, S, SW, R, Out, e, lo, hi, col, M // 2, N, PRE)
+            _tile(X, W, S, SW, W1, SW1, R, Out, e, lo, hi, col, M // 2, N, PRE)
         else:
-            _tile(X, W, S, SW, R, Out, e, lo, hi, col, M, N, PRE)
+            _tile(X, W, S, SW, W1, SW1, R, Out, e, lo, hi, col, M, N, PRE)
 
 
 def down(c, q, s, m=256, n=256, w=16, st=2, pre=True, res=None):
@@ -95,6 +99,8 @@ def down(c, q, s, m=256, n=256, w=16, st=2, pre=True, res=None):
         c.w2_weight,
         s,
         c.w2_weight_scale,
+        c.w2_weight[128:],
+        c.w2_weight_scale[128:],
         c.routes,
         y,
         *c.plan,
@@ -160,7 +166,7 @@ def _inflate(X, Y, R: tl.constexpr, G: tl.constexpr):
     tl.store(Y + half * 8388608 + i, fp._unshift(lo, e, d))
 
 
-def combine(y, w, pack=True, g=32, b=512, warps=4):
+def combine(y, w, pack=True, g=32, b=512, warps=4, group=None):
     together = y.shape[0] == 32768
     assert y.is_contiguous() and w.is_contiguous() and w.numel() == 32768
     assert y.shape in ((32768, 2048), (65536, 2048)) and y.dtype in (
@@ -174,7 +180,7 @@ def combine(y, w, pack=True, g=32, b=512, warps=4):
     _pair_reduce[(8388608 // b,)](
         y, w, t, b // g, g, together, pack, num_warps=warps, enable_fp_fusion=False
     )
-    z = seq.gather(t)
+    z = seq.gather(t, group)
     if not pack:
         return z
     a = torch.empty((8192, 2048), device=y.device, dtype=torch.bfloat16)

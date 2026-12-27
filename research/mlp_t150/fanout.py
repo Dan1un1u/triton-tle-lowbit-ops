@@ -34,12 +34,14 @@ def _fanout(
 
 
 def expand(codes, scales, dst, m=2, k=512, warps=4, cache="", routes=8, res=None):
-    out = torch.empty((65536, 2048), device=codes.device, dtype=torch.int8)
+    rows = codes.shape[0]
+    assert rows in (4096, 8192) and dst.numel() == rows * 8 and rows % m == 0
+    out = torch.empty((rows * 8, 2048), device=codes.device, dtype=torch.int8)
     s = torch.empty(
-        (65536, *scales.shape[1:]), device=scales.device, dtype=scales.dtype
+        (rows * 8, *scales.shape[1:]), device=scales.device, dtype=scales.dtype
     )
     assert dst.is_contiguous() and codes.is_contiguous() and scales.is_contiguous()
-    h = _fanout[(8192 // m * (512 // k) * (8 // routes),)](
+    h = _fanout[(rows // m * (512 // k) * (8 // routes),)](
         codes.view(torch.int32),
         scales,
         dst,

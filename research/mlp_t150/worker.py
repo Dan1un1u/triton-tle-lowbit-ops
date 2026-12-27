@@ -65,6 +65,8 @@ def tapped(self, *args, **kw):
                 "stripe",
                 "tp_nine",
                 "decode_packet",
+                "seq_shard",
+                "seq_down",
             )
         ):
             name = self.fn.__name__
@@ -159,6 +161,12 @@ def products(*args):
     mode = {"frozen": 0, "accurate": 1, "boundary": 2}[
         CONFIG.get("gate_silu", "frozen")
     ]
+    if layer_codec().startswith("seq"):
+        import seq_path
+
+        assert mode == 2 and not CONFIG.get("panel")
+        custom += 1
+        return seq_path.products(*args[:4], (calls - 1) % 48)
     striped = active_codec() == "e2g32s256"
     if CONFIG.get("panel") and N == 2:
         import mlp_panel
@@ -186,10 +194,20 @@ def active_codec():
     return CONFIG.get("tp_codec", "none")
 
 
+def layer_codec():
+    mode = active_codec()
+    if mode.startswith("seq"):
+        import tp_modes
+
+        if (calls - 1) % 48 >= tp_modes.SEQUENCE[mode]:
+            return "e2g32"
+    return mode
+
+
 def tp_sum(down, weights):
     import tp_path
 
-    return tp_path.fused(down, weights, active_codec(), CONFIG.get("panel") and N == 2)
+    return tp_path.fused(down, weights, layer_codec(), CONFIG.get("panel") and N == 2)
 
 
 def begin(rank):
@@ -268,6 +286,11 @@ def finish():
         import tp_path
 
         tp_path.done(192 if active_codec() != "none" else 0)
+        if CONFIG.get("tp_codec", "").startswith("seq"):
+            import tp_modes
+            import seq_path
+
+            seq_path.finish(RANK, N, 4 * tp_modes.SEQUENCE.get(active_codec(), 0))
     if CONFIG.get("panel"):
         import mlp_panel
 

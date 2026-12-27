@@ -79,7 +79,13 @@ def fused(down, weights, mode, panel=False):
     if not checked:
         tc.check_bytes(group.rank_in_group, down.device, group.all_reduce)
         checked = True
-    if mode == tp_modes.STRIPED:
+    if mode in tp_modes.SEQUENCE:
+        import seq_path
+
+        assert not panel
+        result = seq_path.combine(down, weights, group)
+        bits, g = 2, 32
+    elif mode == tp_modes.STRIPED:
         import stripe
         import tp_float as fp
 

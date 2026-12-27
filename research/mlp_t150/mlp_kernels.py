@@ -230,9 +230,10 @@ def _dot_twins(
     BM: tl.constexpr,
     BK: tl.constexpr,
     PRECISE: tl.constexpr = False,
+    ROWS: tl.constexpr = 65536,
 ):
     base = W + expert.to(tl.int64) * (768 * 2048)
-    a = tl.make_block_ptr(X, (65536, 2048), (2048, 1), (first, 0), (BM, BK), (1, 0))
+    a = tl.make_block_ptr(X, (ROWS, 2048), (2048, 1), (first, 0), (BM, BK), (1, 0))
     g = tl.make_block_ptr(
         base, (2048, 768), (1, 2048), (0, group * 128), (BK, 128), (0, 1)
     )

@@ -1,0 +1,153 @@
+"""Experimental Prefill path for single-board tensor-parallel pairs.
+
+Keep local Decode weights, device pointers and graphs. For the selected layers
+cache the opposite TP shard once during the first untimed Prefill. Split only
+the expert projection token axis, not attention or router ownership. Preserve
+the two independent 384-wide scale and dot-product contracts.
+"""
+
+from pathlib import Path
+import json
+import torch
+import torch.distributed as dist
+import order
+import fanout
+import seq_shard
+import seq_down
+import mlp_kernels as mk
+
+mirror = {}
+visits = 0
+ready = 0
+copied = 0
+
+
+def buffers(layer, idx, rank, pg):
+    global copied
+    local = (
+        layer.w13_weight,
+        layer.w13_weight_scale,
+        layer.w2_weight,
+        layer.w2_weight_scale,
+    )
+    if idx in mirror:
+        own, other = mirror[idx]
+        assert all(x.data_ptr() == y.data_ptr() for x, y in zip(local, own))
+    else:
+        assert (
+            idx == len(mirror)
+            and idx < 48
+            and not torch.cuda.is_current_stream_capturing()
+        )
+        peer = []
+        for x in local:
+            assert x.is_contiguous() and x.size(0) == 128
+            y = torch.empty_like(x)
+            sz = [0, x.numel()] if rank == 0 else [x.numel(), 0]
+            dist.all_to_all_single(y.view(-1), x.view(-1), sz, sz, group=pg)
+            peer.append(y)
+            copied += y.numel() * y.element_size()
+        own, other = mirror[idx] = (local, tuple(peer))
+    return (own, other) if rank == 0 else (other, own)
+
+
+def core(ec, es, routes, gp, dp, left, right, debug=False):
+    assert ec.shape == (32768, 2048) and ec.dtype == torch.int8
+    assert (
+        routes.numel() == 32768
+        and routes.dtype == torch.int32
+        and routes.is_contiguous()
+    )
+    v = torch.empty((65536, 384), device=ec.device, dtype=torch.bfloat16)
+    seq_shard._two_halves[(gp[-1].numel() * 6,)](
+        ec,
+        left[0],
+        right[0],
+        es,
+        left[1],
+        right[1],
+        *gp,
+        v,
+        256,
+        num_warps=8,
+        num_stages=2,
+        enable_fp_fusion=False,
+    )
+    q = torch.empty((65536, 384), device=ec.device, dtype=torch.int8)
+    s = torch.empty((65536,), device=ec.device, dtype=torch.float32)
+    mk._finish_packed[(65536 // 2,)](v, q, s, 2, num_warps=2, enable_fp_fusion=False)
+    y = torch.empty((32768, 2048), device=ec.device, dtype=torch.bfloat16)
+    seq_down._pair_down[(dp[-1].numel() * 8,)](
+        q,
+        left[2],
+        s,
+        left[3],
+        right[2],
+        right[3],
+        routes,
+        y,
+        *dp,
+        128,
+        256,
+        True,
+        num_warps=8,
+        num_stages=2,
+        enable_fp_fusion=False,
+    )
+    if debug:
+        return (ec, es, v, q, s, y, routes)
+    return y
+
+
+def selected(codes, scales, ids, part, left, right, debug=False):
+    assert part in (0, 1) and codes.shape == (8192, 2048)
+    sl = slice(part * 4096, (part + 1) * 4096)
+    selected = ids.view(8192, 8)[sl]
+    inv, routes, _, (gp, dp) = order.sort(selected, 256, 1, True, 1, True, False)
+    ec, es = fanout.expand(codes[sl], scales[sl], inv, 1, 512, 1)
+    return core(ec, es, routes, gp, dp, left, right, debug)
+
+
+def products(layer, codes, scales, ids, idx):
+    global visits
+    from vllm.distributed import get_tp_group
+
+    g = get_tp_group()
+    rank = g.rank_in_group
+    assert g.world_size == 2 and rank == torch.cuda.current_device()
+    left, right = buffers(layer, idx, rank, g.device_group)
+    visits += 1
+    return selected(codes, scales, ids, rank, left, right)
+
+
+def combine(y, w, g):
+    global ready
+    assert y.shape == (32768, 2048) and y.dtype == torch.bfloat16
+    rank = g.rank_in_group
+    h = w.view(8192, 8)[4096 * rank : 4096 * (rank + 1)]
+    out = seq_down.combine(y, h, group=g.device_group)
+    ready += 1
+    return out
+
+
+def finish(rank, n, expected):
+    global ready, visits
+    assert visits == ready == expected, (visits, ready, expected)
+    if n == 0:
+        assert len(mirror) * 4 == expected
+        torch.cuda.synchronize()
+        free, total = torch.cuda.mem_get_info()
+        assert free > 256 * 1024**2, "insufficient driver headroom after warmup"
+        row = dict(
+            rank=rank,
+            layers=len(mirror),
+            weight_bytes=copied,
+            free=int(free),
+            total=int(total),
+            allocated=torch.cuda.memory_allocated(),
+            reserved=torch.cuda.memory_reserved(),
+            peak=torch.cuda.max_memory_allocated(),
+        )
+        (Path("/reports") / f"seq-r{rank}.json").write_text(json.dumps(row))
+        print("SEQUENCE WEIGHTS", row, flush=True)
+    ready = visits = 0
