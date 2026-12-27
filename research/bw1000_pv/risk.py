@@ -24,9 +24,9 @@ RECENT_GAIN = {1218:1.5, 1219:1.5, 1220:1.25}
 # applies to a completed group of 128 keys independently of query order.
 RANGE_ALARM = {1221:256,1222:256,1223:64,1224:512,1225:256,
                1226:256,1227:256,1228:256,1229:256,1234:256,1236:256,1237:256,1238:256,
-               **{v:256 for v in (*range(1245,1259),*range(1260,1265))}}
+               **{v:256 for v in (*range(1245,1259),*range(1260,1265),*range(1266,1270))}}
 BOUNDED = frozenset((1209, 1211, 1212, 1216, 1217, 1219, 1220,1222,1223,1224,1225,
-                     1226,1227,1228,1229,*range(1230,1259),*range(1260,1265)))
+                     1226,1227,1228,1229,*range(1230,1259),*range(1260,1265),*range(1266,1270)))
 NEXT = {
     1221: "gain-at-256",
     1222: "shift8-gain-at-256",
@@ -72,6 +72,10 @@ NEXT = {
     1262: "restore-stagger-two-rows",
     1263: "restore-before-first",
     1264: "restore-after-one-open",
+    1266: "restore-after-one-row0",
+    1267: "restore-after-one-row1",
+    1268: "restore-after-one-col0",
+    1269: "restore-after-one-col1",
     1218: "unfitted-gain-1p5",
     1219: "shift8-unfitted-gain-1p5",
     1220: "shift8-unfitted-gain-1p25",

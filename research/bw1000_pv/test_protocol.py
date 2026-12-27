@@ -1186,7 +1186,7 @@ class Protocol(unittest.TestCase):
             control = 1209 if variant in BOUNDED else 1153
             for feature in names:
                 self.assertEqual(env[feature](variant), env[feature](control))
-        for variant in (*range(1230,1259),*range(1260,1265)):
+        for variant in (*range(1230,1259),*range(1260,1265),*range(1266,1270)):
             self.assertEqual(env["fp_control"](variant),variant in (1230,1232))
             self.assertEqual(env["exp_mode"](variant),6)
             for feature in names:

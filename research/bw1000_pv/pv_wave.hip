@@ -1256,9 +1256,16 @@ __device__ __forceinline__ void consume(
     // them local and retire into disjoint output columns of the same
     // query, while dispatching a later group. No new key-group summation.
     CI older[X][2];
+    // A211. Limit the overlap to a single 16-query or 16-output
+    // half. A full delayed group can add sixteen live registers.
+    auto delayed_half=[](int x,int c) {
+        return Retire==6?x==0 : Retire==7?x==1 :
+               Retire==8?c==0 : Retire==9?c==1 : true;
+    };
     auto finish_older=[&](int prev,int x) {
         #pragma unroll
         for(int c=0;c<2;++c) {
+            if(!delayed_half(x,c)) continue;
             #pragma unroll
             for(int j=0;j<4;j+=2) {
                 auto& dst=acc[x][2*prev+c];
@@ -1379,7 +1386,7 @@ __device__ __forceinline__ void consume(
                 if(group_col>0) {
                     #pragma unroll
                     for(int x=0;x<X;++x) {
-                        int phase=Retire==3 ? 1+x : Retire==4 ? 0 : Retire==5 ? 1 : Retire;
+                        int phase=Retire==3 ? 1+x : Retire==4 ? 0 : Retire>=5 ? 1 : Retire;
                         if(u==phase) {
                             if constexpr(Retire!=5) __builtin_amdgcn_sched_barrier(0);
                             finish_older(group_col-1,x);
@@ -1422,7 +1429,7 @@ __device__ __forceinline__ void consume(
             for(int c=0;c<2;++c) {
                 if constexpr(Retire) {
                     static_assert(X==2 && packed && !raw && defer==2 && !local_v && Frags==4 && ncol==1);
-                    if(group_col<3) {
+                    if(group_col<3 && delayed_half(x,c)) {
                         older[x][c]=dot[x][c];
                         continue;
                     }
@@ -2478,6 +2485,10 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1262: retire_later<3>(a,stream); break;
         case 1263: retire_later<4>(a,stream); break;
         case 1264: retire_later<5>(a,stream); break;
+        case 1266: retire_later<6>(a,stream); break;
+        case 1267: retire_later<7>(a,stream); break;
+        case 1268: retire_later<8>(a,stream); break;
+        case 1269: retire_later<9>(a,stream); break;
         #endif
         #if PV_FAMILY == 206
         case 1246: stream_lookahead<7,4>(a,stream); break;
