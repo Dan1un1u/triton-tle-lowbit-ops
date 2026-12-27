@@ -13,6 +13,22 @@ import gate_panel
 from backends.hygon_bw1000.prefill_moe import gate_weight_column_order
 
 
+def compiled_instructions(k):
+    # These are static occurrences in the actual emitted program.
+    import collections
+    asm=k.asm
+    name=next((n for n in ("amdgcn","gcn","asm") if n in asm),None)
+    if not name:
+        return dict(available=sorted(asm),static={})
+    out=collections.Counter()
+    for line in asm[name].splitlines():
+        op=(line.strip().split() or [""])[0]
+        if op.startswith(("global_load", "buffer_load", "flat_load", "v_mmac", "ds_read",
+                          "ds_write", "v_dot", "v_perm", "s_barrier", "s_wait")):
+            out[op]+=1
+    return dict(available=[name],static=dict(out))
+
+
 def integer_mm(a, w):
     # Pure PyTorch oracle. Each dot is split into 512 signed 8-bit products.
     # The absolute sum bound 512 * 128**2 < 2**24 makes every FP32 addition
@@ -95,6 +111,7 @@ def one(path, args):
     code = None
     kernels = {}
     panels = {}
+    proof = {}
     packed = {}
     for v in args.variants:
         arm = v.removesuffix("_mix")
@@ -110,6 +127,13 @@ def one(path, args):
                                                   d["counts"],d["order"],arm)
                 assert torch.equal(c, d["mid"]) and torch.equal(s, d["scale"])
                 kernels[arm] = binary_id(k)
+                proof[arm]=compiled_instructions(k)
+                if arm=="palign":
+                    # One launch for a layout-identical, unhinted ISA control.
+                    u,check_s,k0,_=gate_panel.apply(d["x"],panels[v],d["xs"],d["ws"],
+                                              d["counts"],d["order"],arm,style=0)
+                    assert torch.equal(u,c) and torch.equal(check_s,s)
+                    proof["unhinted"]=dict(**binary_id(k0),**compiled_instructions(k0))
                 if transform is not None:
                     kernels[f"{arm}_activation"] = binary_id(transform)
         if v in STREAMS:
@@ -128,6 +152,8 @@ def one(path, args):
     record = dict(kernels=kernels, mix256=code, index=d["call"], routes=65536, cols=768, outputs=8192 * 2048,
                   gate_padding=int(((d["counts"] + 63) // 64).sum() * 64) - 65536,
                   down_padding=int(((d["counts"] + 127) // 128).sum() * 128) - 65536)
+    if proof:
+        record["static_isa"]=proof
     if any(name.startswith("short_") for name in args.variants):
         rem = d["counts"] % 128
         short = int(((rem > 0) & (rem <= 64)).sum())

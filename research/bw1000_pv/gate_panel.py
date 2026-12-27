@@ -25,7 +25,7 @@ PANELS = {
 
 # Keep the 128x128 product constant. Change how much of N one 64-byte
 # stripe spans before advancing K, then allow a full 128-byte sector.
-LAYOUTS = {"pweight":(1536,64), "p128n":(128,64), "p16n":(16,64),
+LAYOUTS = {"pweight":(1536,64), "palign":(1536,64), "p128n":(128,64), "p16n":(16,64),
            "p128k":(128,128), "p256k":(128,256)}
 PANELS.update(dict.fromkeys(LAYOUTS, (0, True)))
 MV_MODE = {41:"pweight",42:"p128n",43:"p16n",44:"p128k",45:"p256k"}
@@ -59,7 +59,7 @@ def _activation_panel(X, Order, Z, EXPAND: tl.constexpr):
 @triton.jit
 def _square_panels(X, W, XS, WS, Ends, TileEnds, Owner, Order, Y,
                    TILES: tl.constexpr, LAYOUT: tl.constexpr, PACK: tl.constexpr,
-                   PN: tl.constexpr, PK: tl.constexpr):
+                   PN: tl.constexpr, PK: tl.constexpr, STYLE: tl.constexpr):
     tile, column = _expert_tile_coordinates(TILES, 12, 1)
     e = tl.load(Owner + tile)
     if e < 128:
@@ -79,7 +79,9 @@ def _square_panels(X, W, XS, WS, Ends, TileEnds, Owner, Order, Y,
         else:
             px = X + source[:,None]*2048 + lane[None,:]
         sxk: tl.constexpr = 65536 if LAYOUT == 2 else (8192 if LAYOUT == 1 else 1)
-        if PACK:
+        if PACK and PN == 1536:
+            pos = c*PK
+        elif PACK:
             pos = (c//PN)*(PN*2048) + (c%PN)*PK
         else:
             pos = c*2048
@@ -87,7 +89,16 @@ def _square_panels(X, W, XS, WS, Ends, TileEnds, Owner, Order, Y,
         acc = tl.zeros((128,128), tl.int32)
         for k in range(0,2048,64):
             x = tl.load(px + k * sxk)
-            at = (k//PK)*(PN*PK)+k%PK if PACK else k
+            if not PACK:
+                at = k
+            elif STYLE == 1:
+                at = k*PN
+            else:
+                at = (k//PK)*(PN*PK)+k%PK
+                # Every induction step is 64, PK is a multiple of 64.
+                # Some compilers lose the low zero bits after the remainder.
+                if STYLE == 2:
+                    at = tl.multiple_of(at,64)
             w = tl.load(pw + at)
             acc = tl.dot(x, tl.trans(w), acc, out_dtype=tl.int32)
         sx = tl.load(XS + source)
@@ -99,10 +110,13 @@ def _square_panels(X, W, XS, WS, Ends, TileEnds, Owner, Order, Y,
         tl.store(Y + dest, out, row[:,None] < stop)
 
 
-def apply(x,w,xs,ws,counts,order,name):
+def apply(x,w,xs,ws,counts,order,name,*,style=None):
     layout, packed = PANELS[name]
     assert w.shape == (128,1536,2048)
     pn, pk = LAYOUTS.get(name,(1536,64))
+    if style is None:
+        style = 1 if pk==64 and name!="palign" else 2
+    assert style in (0,1,2) and (style!=1 or pk==64)
     assert w.is_contiguous() and x.shape == (8192,2048) and x.is_contiguous()
     tiles = 65536//128+127
     ends,tile_ends = expert_row_tiles(counts, block_m=128)
@@ -118,7 +132,7 @@ def apply(x,w,xs,ws,counts,order,name):
     codes=torch.empty_like(hidden, dtype=torch.int8)
     scales=torch.empty(65536,device=x.device,dtype=torch.float32)
     kernel = _square_panels[(tiles*12,)](
-        x,w,xs,ws,ends,tile_ends,owner,order,hidden,tiles,layout,packed,pn,pk,
+        x,w,xs,ws,ends,tile_ends,owner,order,hidden,tiles,layout,packed,pn,pk,style,
         num_warps=4,num_stages=1,enable_fp_fusion=False,
     )
     _encode_product[(4096,)](
