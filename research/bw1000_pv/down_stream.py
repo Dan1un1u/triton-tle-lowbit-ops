@@ -11,7 +11,8 @@ from backends.hygon_bw1000.prefill_moe import _tile_experts, expert_row_tiles
 @triton.jit
 def _ordered_down(X, W, XS, WS, Ends, TileEnds, Owner, Y,
                   BM: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr,
-                  PN: tl.constexpr = 1):
+                  PN: tl.constexpr = 1, DIRECT: tl.constexpr = False,
+                  LOCAL: tl.constexpr = False, UNIT: tl.constexpr = False):
     pid = tl.program_id(0)
     tile = pid // (2048 // BN)
     expert = tl.load(Owner + tile)
@@ -25,14 +26,28 @@ def _ordered_down(X, W, XS, WS, Ends, TileEnds, Owner, Y,
         # outputs to avoid row masks at each global load or any invalid read.
         safe = tl.where(row < stop, row, start)
         k = tl.arange(0, BK)
-        xptr = X + safe[:, None] * 768 + k[None, :]
+        if LOCAL:
+            off = (tile - first) * BM + tl.arange(0, BM)
+            local = tl.where(off < stop-start, off, 0)
+            xptr = X + start*768 + local[:, None]*768 + k[None, :]
+        else:
+            xptr = X + safe[:, None] * 768 + k[None, :]
         pos = expert * (2048 * 768) + (col // PN) * (PN * 768) + col % PN * BK
-        wptr = W + pos[:, None] + k[None, :]
+        if DIRECT:
+            wptr = W + pos[None, :] + k[:, None]
+        else:
+            wptr = W + pos[:, None] + k[None, :]
         acc = tl.zeros((BM, BN), tl.int32)
-        for k0 in range(0, 768, BK):
+        STRIDE: tl.constexpr = 1 if UNIT else BK
+        END: tl.constexpr = 768 // BK if UNIT else 768
+        for step in range(0, END, STRIDE):
+            k0 = step * BK if UNIT else step
             x = tl.load(xptr + k0)
             w = tl.load(wptr + k0 * PN)
-            acc = tl.dot(x, tl.trans(w), acc, out_dtype=tl.int32)
+            if DIRECT:
+                acc = tl.dot(x, w, acc, out_dtype=tl.int32)
+            else:
+                acc = tl.dot(x, tl.trans(w), acc, out_dtype=tl.int32)
         row_scale = tl.load(XS + safe)
         col_scale = tl.load(WS + expert * 2048 + col)
         v = acc.to(tl.float32) * row_scale[:, None] * col_scale[None, :]
@@ -109,10 +124,16 @@ def _linear_down(X,W,XS,WS,Ends,TileEnds,Owner,Y,
 LINEAR = {"dt_async":(1,0),"dt_sync":(1,1),"dt_alias":(1,2),"dt_slim":(1,3),
           "dt_16":(16,0),"dt_128":(128,0),"dt_sync16":(16,1)}
 
+# C182. Same six integer dots and addresses, three source-level switches.
+# Bit 0 directs the right input into [K,N], bit 1 changes only the
+# origin of X indices, bit 2 expresses K iteration in tile units.
+SPELLINGS = {f"form{i}": (bool(i&1),bool(i&2),bool(i&4)) for i in range(8)}
+
 # The K slice equals the original dot-product tile. PN=1 retains
 # conventional row-major weights with identical indexing and dispatch.
 DOWN_PANELS = {
     **{k:("d_hoist",v[0]) for k,v in LINEAR.items()},
+    **dict.fromkeys(SPELLINGS,("d_hoist",1)),
     "dn_row": ("d_hoist",1),
     "dn_16": ("d_hoist",16),
     "dn_128": ("d_hoist",128),
@@ -151,6 +172,7 @@ def direct(x, w, xs, ws, counts, name):
         return out,k
     k = _ordered_down[(tiles * (2048 // bn),)](
         x, w, xs, ws, ends, tile_ends, owner, out, bm, bn, bk, pn,
+        *SPELLINGS.get(name,(False,False,False)),
         num_warps=warps, num_stages=stages, enable_fp_fusion=False,
     )
     return out, k
