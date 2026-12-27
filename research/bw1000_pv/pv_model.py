@@ -304,7 +304,8 @@ def main():
     if args.mv_shadow:
         assert projections and args.solo and not args.natural and not args.timeline
     if projections:
-        assert args.decode_route=="key" and args.producer=="both" and not args.page_shadow
+        assert args.decode_route=="key" and args.producer=="both"
+        assert not args.page_shadow or args.mv_shadow
         Path("mv-plan.json").write_text(json.dumps(dict(modes=projections,shadow=args.mv_shadow)))
         prefix="mv_live." + ("Page" if args.decode_pages else "")
         options.update(worker_cls=prefix+"Worker",worker_extension_cls=prefix+"Audit")
@@ -376,8 +377,12 @@ def main():
             print("pages checked",result,flush=True)
             publish(Path("page-audit.json"),result)
             assert result["verified"]
-            return
-        if args.decode_pages:
+            # A single resident panel layout requires the new Gate on
+            # both sides. Both shadow paths can share the same 127 steps.
+            if not args.mv_shadow:
+                return
+            report["page_proof"]=result
+        if args.decode_pages and not args.page_shadow:
             report["page_proof"] = json.loads(Path("page-checked.json").read_bytes())
             assert report["page_proof"]["variant"] == args.variant
             assert report["page_proof"]["dataflow"] == args.dataflow
@@ -385,6 +390,12 @@ def main():
         if args.mv_shadow:
             result=rpc(engine,"projection_audit")
             assert row["audit"]["decode_mv"]["shadow"]
+            if args.page_shadow:
+                assert report["page_proof"]["rows"]==result["steps"]==48*127
+                assert report["page_proof"]["bus"]==result["bus"]
+                assert row["audit"]["graph_replays"]==127
+                result["page_library"]=report["page_proof"]["library"]
+                result["page_choice"]=report["page_proof"]["choice"]
             result.update(attention=report["binary"],variant=args.variant,dataflow=args.dataflow,
                           replays=row["audit"]["graph_replays"],route=report["route"]["binary"])
             publish(Path("mv-audit.json"),result)
@@ -395,6 +406,10 @@ def main():
             check=report["mv_proof"]=json.loads(Path("mv-checked.json").read_bytes())
             assert check["variant"]==args.variant and check["dataflow"]==args.dataflow
             assert check["route"]==report["route"]["binary"] and check["attention"]==report["binary"]
+            if args.mv_gate and args.mv_gate>=40 and args.decode_pages:
+                assert check["page_library"]==report["page_proof"]["library"]
+                assert check["page_choice"]==report["page_proof"]["choice"]
+                assert report["page_proof"]["dataflow"]==args.dataflow
         if args.site_arms:
             import site_study
             site_study.run(engine,report,proof,args)
