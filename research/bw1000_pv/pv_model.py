@@ -223,6 +223,7 @@ def main():
     add_evaluation(p)
     p.add_argument("--variant", type=int, required=True)
     p.add_argument("--decode-route", choices=("trace", "key"))
+    p.add_argument("--timeline", action="store_true", help="Trace one extra fixed request after solo timings")
     p.add_argument("--producer", choices=("prefill", "decode", "both"), help="Merge Norm/RoPE, Q and KV stores")
     p.add_argument("--dataflow", help="Audited fixed solo or natural profile, e.g. 1153/256/square")
     p.add_argument("--system-arms", nargs="+", help="Balanced fixed study, e.g. 1119/0 1153/0 1153/256")
@@ -246,6 +247,8 @@ def main():
     p.add_argument("--profile", action="store_true", help="After the paired fixed run, trace both arms")
     p.add_argument("--solo", action="store_true", help="Test the candidate without interleaved controls")
     args = p.parse_args()
+    if args.timeline:
+        assert args.dataflow and args.solo and not args.natural and args.decode_route != "trace"
     proof = json.loads(Path("/work/proof.json").read_bytes())
     assert proof["verified"] and args.variant in proof["args"]["variants"]
     assert args.tail == proof["args"]["tail"]
@@ -309,6 +312,18 @@ def main():
         measure(engine, report, args)
         for item in report["warmup"] + report["samples"]:
             hit_proof(item["audit"], args.dataflow, report["expert_proof"])
+        if args.timeline:
+            assert not rpc(engine, "select_pv", False)
+            assert rpc(engine, "restore_trace_annotations")["enabled"]
+            assert rpc(engine, "select_pv", True)
+            assert rpc(engine, "start_native_profile", "/work/solo.trace.json") == 0
+            try:
+                y = sample_request(engine, inputs()[0], sampler(), -4)
+            finally:
+                assert engine.collective_rpc("stop_native_profile", timeout=360) == [0]
+            hit_proof(y["audit"], args.dataflow, report["expert_proof"])
+            assert y["audit"]["graph_replays"] == 127 and y["audit"]["pv"]["calls"] == 192
+            publish(Path("profiled.json"), dict(profiled=y, binary=report["binary"], median=report["median"]))
         return
     if args.system_arms:
         from system_study import run

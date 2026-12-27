@@ -49,6 +49,22 @@ def read_inputs(shards, limit, *, extra_recall=False):
     tok = AutoTokenizer.from_pretrained(str(root), local_files_only=True)
     seen = set()
     examples = []
+    panel = Path("/unseen")
+    if (panel / "panel.json").exists():
+        from unseen import verify
+        assert not extra_recall and not limit and shards == list(range(6))
+        secondary = verify(panel)
+        assert set(secondary["inputs"]).isdisjoint(meta["inputs"])
+        for j in shards:
+            rows = json.loads((panel / f"shard{j}.json").read_bytes())
+            assert len(rows) == 64
+            for row_index, item in enumerate(rows):
+                h = token_hash(item[1])
+                assert h not in seen and len(item[1]) == 32768 and secondary["inputs"][h] == item[0]
+                seen.add(h)
+                examples.append((j, row_index, item))
+        assert seen == set(secondary["inputs"]) and len(seen) == 384
+        return examples, lambda item, ids: stage_eval.grade(tok, item, ids)
     assert shards and len(shards) == len(set(shards))
     if extra_recall:
         if limit or shards != list(range(6)):
@@ -192,7 +208,10 @@ def measure(engine, report, args, warmup=2, after_first=None):
             ignore_eos=params.ignore_eos,
         )
         cases, grade = read_inputs(args.shards, args.limit, extra_recall=extra)
-        if extra:
+        if Path("/unseen/panel.json").exists():
+            from unseen import SEAL, PROTOCOL
+            report.update(case_set=SEAL, source_set=CASE_HASH, shards=args.shards, independent=PROTOCOL)
+        elif extra:
             report.update(case_set=RECALL_HASH, shards=[-1], source_set=CASE_HASH)
         else:
             report.update(case_set=CASE_HASH, shards=args.shards)

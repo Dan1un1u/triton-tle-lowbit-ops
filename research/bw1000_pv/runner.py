@@ -91,6 +91,7 @@ def launch():
     p.add_argument("--gpu", type=Path, required=True, help="An idle /dev/dri/renderD* node")
     p.add_argument("--out", type=Path, required=True, help="New directory for this run")
     p.add_argument("--compiled", type=Path, help="Directory from compile action")
+    p.add_argument("--panel", type=Path, help="Include the separately sealed post-selection case set")
     p.add_argument("--route-proof", type=Path, help="Same-board real routed IDs, weights, and captured graph")
     p.add_argument("--moe-proof", type=Path, help="Same-board verification of complete MoE chain")
     p.add_argument("--inputs", type=Path, help="Read-only local inputs")
@@ -295,6 +296,12 @@ def launch():
     extra = []
     if a.inputs:
         extra += ["-v", str(a.inputs.resolve(strict=True)) + ":/cases:ro"]
+    if a.panel:
+        import unseen
+        assert need_natural and a.action in ("bf16", "native", "frozen", "stage") and a.inputs
+        assert not ({"--extra-recall", "--limit", "--reserve", "--shards"} & set(a.args))
+        unseen.verify(a.panel)
+        extra += ["-v", str(a.panel.resolve(strict=True)) + ":/unseen:ro"]
     if a.first_inputs:
         assert a.action in ("op", "rescue", "delta", "design") and a.inputs
         extra += ["-v", str(a.first_inputs.resolve(strict=True)) + ":/first:ro"]

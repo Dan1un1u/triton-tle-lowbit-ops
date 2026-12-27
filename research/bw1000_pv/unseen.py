@@ -22,7 +22,7 @@ LOOKUP = "d7a02efbdf5e2636c5e8407d1ac9b24d5d606c00101ad2c2b206eb1cefac17ad"
 PRIMARY = "5e4aae417ac07b5e6039e8bf8ace708cf924fc9ec99dc4cb2608a4e0eec36714"
 PROTOCOL = "bw-followup-distinct-v1"
 # Assigned after packaging, before any inference on this set.
-SEAL = None
+SEAL = "cdf4662754c99efdafd625a482d14d761639f321faee75f209e289cda1482417"
 
 
 def digest(path):
