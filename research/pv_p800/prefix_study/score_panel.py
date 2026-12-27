@@ -27,6 +27,8 @@ def canonical(doc,tag,control,known):
     custom=tag not in FPS
     assert doc["arm"]==("portable" if custom else tag)
     if custom:
+        assert doc.get("live_decode")==control.get("live_decode")
+        assert doc.get("decode_native_counts")==control.get("decode_native_counts")
         assert doc["short"]==control["short"] and doc["k640"]==control["k640"]
     else:
         assert doc["weight"]==control["weight"]

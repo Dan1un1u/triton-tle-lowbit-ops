@@ -26,6 +26,12 @@ tracing=1
 entry=(--entrypoint /bin/bash "$P800_IMAGE" -c)
 if [[ "$arm" == portable ]]; then
     native=1 resident=1 headnorm=1 tracing=0
+    # One device page-count pass per graph. Only explicit research plans
+    # use it. The frozen and official controls keep their original settings.
+    if [[ -f "$trial/p800_pv_config.hpp" ]] &&
+            grep -qxF '#define PV_DECODE_COUNTS 1' "$trial/p800_pv_config.hpp"; then
+        export FLAGOS_P800_NATIVE_DECODE_PAGE_COUNTS=1
+    fi
     if [[ "$mode" == profile ]]; then
         tracing=1
         entry=(--entrypoint /usr/local/xprofiler/bin/xprofiler "$P800_IMAGE"

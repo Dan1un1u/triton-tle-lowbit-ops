@@ -30,6 +30,8 @@ def valid_run(doc,tag,original):
     custom=tag not in ("bf16","w8a8")
     if custom:
         assert doc["arm"]=="portable"
+        assert doc.get("live_decode")==v.get("live_decode")
+        assert doc.get("decode_native_counts")==v.get("decode_native_counts")
         assert doc["k640"]==v["k640"] and doc["short"]==v["early_sha"]
     else:
         assert doc["arm"]==tag and doc["weight"]==("torch.int8" if tag=="w8a8" else "torch.bfloat16")

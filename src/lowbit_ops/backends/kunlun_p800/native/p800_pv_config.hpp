@@ -3,6 +3,8 @@
 #define PV_RETURN_SCORES 0
 #define PV_INGRESS 0
 #define PV_PREFIX_SAMPLE 0
+#define PV_DECODE_LIVE 0
+#define PV_DECODE_COUNTS 0
 #define PV_MERGE 0
 #define PV_TARGETED 0
 #define PV_BIND_ROWS 0

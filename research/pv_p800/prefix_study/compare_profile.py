@@ -64,6 +64,40 @@ def official(w,decode):
     return t
 
 
+ACTIVE_ROLES={"qk_pages":"qk_reuse_query_staged","live_bridge":"bridge","pv_live":"pv_one_launch"}
+
+
+def measured_roles(window,live,native):
+    """Retain exact device kernel names. Match by semantic role only at attribution."""
+    tracked=("active_groups","active_words",*ACTIVE_ROLES.keys(),*ACTIVE_ROLES.values(),
+             "page_weights_shared","merge_encode_o","_count_native")
+    stats=Counter()
+    calls=Counter()
+    events=[]
+    for start,duration,name,kind in window["events"]:
+        if name in tracked:
+            calls[name]+=1
+            stats[name]+=duration*.001
+        events.append([start,duration,ACTIVE_ROLES.get(name,name),kind])
+    assert calls["page_weights_shared"]==calls["merge_encode_o"]==48
+    assert calls["_count_native"]==int(native)
+    order=[x[2] for x in events]
+    slots=order[order.index("pack_decode_native")+1:order.index("qk_reuse_query_staged")]
+    if native:
+        assert len(slots)==1+int(live) and slots[0]=="_count_native",slots
+    else:
+        assert len(slots)==24 and sum("index_add<int, long>" in n for n in slots)==2
+        start=order.index("pack_decode_native")+1
+        for _,duration,name,_ in events[start:start+len(slots)]:
+            key="visits_index_add" if "index_add<int, long>" in name else "visits_other"
+            stats[key]+=duration*.001
+            calls[key]+=1
+    assert calls["active_groups"]+calls["active_words"]==int(live)
+    for new,old in ACTIVE_ROLES.items():
+        assert calls[new]==48*int(live) and calls[old]==48*int(not live),(new,calls)
+    return dict(window,events=events),calls,stats
+
+
 def research(k,window):
     tags=pa.phase(k,window)["ms"]
     for f in ("o_encode","o_proj"):
@@ -74,7 +108,11 @@ def research(k,window):
 
 def analyze(path,custom):
     raw=path.read_bytes()
-    w=json.loads(raw)["windows"]
+    doc=json.loads(raw)
+    w=doc["windows"]
+    captured=doc["metadata"].get("live_decode")
+    ns=Counter()
+    sums=Counter()
     assert len(w)==128 and list(sorted(k for k in w if k.startswith("P")))==["P1"]
     report=dict(file_sha256=sha256(raw).hexdigest(),ms={})
     for stage in ("P","D"):
@@ -85,6 +123,10 @@ def analyze(path,custom):
         for k,x in w.items():
             if not k.startswith(stage):
                 continue
+            if custom and stage=="D":
+                x,counts,busy=measured_roles(x,captured is not None,bool(doc["metadata"].get("decode_native_counts")))
+                ns.update(counts)
+                sums.update(busy)
             p=research(k,x) if custom else official(x,stage=="D")
             if custom:
                 detail.update(pa.phase(k,x)["ms"])
@@ -96,6 +138,18 @@ def analyze(path,custom):
         total=sum(c.values())
         assert 0<total<=elapsed+.001
         report["ms"][stage]=dict(events=c,detailed=detail,covered=total,uncovered=elapsed-total,wall=elapsed,n=n)
+    if custom:
+        report["decode_device"]=dict(calls=ns,ms=sums,live=captured)
+        for key in ("_count_native","active_words","active_groups","visits_index_add","visits_other"):
+            if key in ns:
+                # phase_attribution keeps once-per-request graph operations in Other.
+                x=report["ms"]["D"]
+                for table in ("events","detailed"):
+                    series=x[table]
+                    series["other"]-=sums[key]
+                    out="attention" if table=="events" else key
+                    series[out]=series.get(out,0.)+sums[key]
+                    assert series["other"]>=0
     return report
 
 

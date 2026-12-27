@@ -146,6 +146,8 @@ _page_counts_scope = ContextVar("p800_decode_page_counts", default=None)
 _NATIVE_PAGE_COUNT_CALLS = 0
 _NATIVE_PAGE_COUNT_CAPTURE_CALLS = 0
 _PV_SINGLE_CAPTURE_CALLS = 0
+_ACTIVE_CAPTURE_CALLS = 0
+_ACTIVE_PLANS_CAPTURED = 0
 _PV_MERGE_CAPTURE_CALLS = 0
 
 
@@ -200,6 +202,27 @@ def _decode_page_counts(page_ids, lengths, pages, page):
     return counts
 
 
+def _shared_groups(counts, index):
+    """The page plan follows the existing *one forward pass* counts cache.
+
+    Only the address is shared. The captured active_groups program still
+    reads the current device counts every step. Do not reuse across requests.
+    """
+    global _ACTIVE_PLANS_CAPTURED
+    from .decode_active import active_groups,plan
+    shared=_page_counts_scope.get()
+    if shared is None or counts.shape!=(260,128) or not counts.is_contiguous():
+        raise RuntimeError("Active Decode needs one shared physical page-count buffer")
+    key=("active",counts.data_ptr())
+    if key not in shared:
+        flags=torch.empty(99,device=counts.device,dtype=torch.float32)
+        active_groups[(33,)](counts,flags,enable_fp_fusion=False)
+        shared[key]=flags
+        if torch.cuda.is_current_stream_capturing():
+            _ACTIVE_PLANS_CAPTURED+=1
+    return shared[key],plan(index)
+
+
 def physical_decode(q, k, v, page_ids, lengths, scale, out):
     """Apply the logical page table to the scores instead of gathering K/V."""
     pages, page, kv_heads, width = k.codes.shape
@@ -236,8 +259,22 @@ def physical_decode(q, k, v, page_ids, lengths, scale, out):
     shape = (pages,kv_heads,group,page) if page_major else (kv_heads,group,pages,page)
     score = torch.empty(shape, dtype=torch.float16 if bridge else torch.float32,device=device)
     qk_options = dict(enable_fp_fusion=False,num_stages=1) if native_qk else {}
+    live=None
+    if page_major:
+        try:
+            import pv_features
+        except ModuleNotFoundError as exc:
+            if exc.name!="pv_features":
+                raise
+            pv_features=None
+        mode=getattr(pv_features,"DECODE_LIVE",0)
+        if mode:
+            if (not batch4 or bridge_variant!="group8_stats_shared" or
+                    os.environ.get("FLAGOS_P800_DECODE_PV_HANDOFF")!="combined"):
+                raise RuntimeError("Active Decode is only supported with the verified grouped path")
+            live=_shared_groups(counts,mode)
     if batch4:
-        reuse_query_qk(q.codes, k.codes, score, page_major=page_major)
+        reuse_query_qk(q.codes, k.codes, score, page_major=page_major,live=live)
     else:
         _physical_qk[(kv_heads, pages)](
             q.codes, k.codes, score, pages, page, kv_heads, group, width,
@@ -248,7 +285,10 @@ def physical_decode(q, k, v, page_ids, lengths, scale, out):
         from backends.kunlun_p800.raw_decode import try_prepare_decode_pv
 
         ready = try_prepare_decode_pv(score,q.scales,k.scales,v.scales,counts,scale,
-                                      resident_scales=resident,bridge_variant=bridge_variant)
+                                      resident_scales=resident,bridge_variant=bridge_variant,
+                                      live_tile=live[1][3] if live else 0)
+        if live and ready is None:
+            raise RuntimeError("Inactive groups have no scores; the counted bridge must consume them")
 
     fast_softmax = (pages, page, rows, group) == (260, 128, 32, 8) and (
         os.environ.get("FLAGOS_P800_FAST_DECODE_SOFTMAX") == "1"
@@ -295,7 +335,16 @@ def physical_decode(q, k, v, page_ids, lengths, scale, out):
                        and out.dtype == torch.bfloat16 and out.is_contiguous())
         if unified or local_merge:
             from .decode_pv_handoff import merge_local, pv_one_launch
-        if unified:
+        if live:
+            global _ACTIVE_CAPTURE_CALLS
+            if not unified or not local_merge:
+                raise RuntimeError("Counted bridge requires the original local PV reduction")
+            from .decode_active import pv_live
+            pv_live[(132,)](p16,v.codes,weights,product,live[0],v.codes.stride(0),live[1][2],
+                           enable_fp_fusion=False,num_stages=1)
+            if torch.cuda.is_current_stream_capturing():
+                _ACTIVE_CAPTURE_CALLS+=1
+        elif unified:
             pv_one_launch[(kv_heads, parts)](p16, v.codes, weights, product, v.codes.stride(0),
                                             enable_fp_fusion=False, num_stages=1)
         else:

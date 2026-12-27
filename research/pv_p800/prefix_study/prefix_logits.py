@@ -52,6 +52,8 @@ def prove(engine,ask,rpc,report,args,prompt):
     key=h(ROOT/"long_variant"/(STEM+".xpubin"))
     doc=dict(board=sha256(report["device_uuid"].encode()).hexdigest()[:12],
              k640=key,short=h(ROOT/"p800_critical_early_kv.xpubin"),rows=[],done=False)
+    if "live_decode_capture" in report:
+        doc["live_decode"]=report["live_decode_capture"]
     for j,n in schedule(args.repeats):
         # slot 0 clears the retained device reference on every new audit.
         assert rpc(engine,"begin_route_layout_audit","record",0,n//C)==[0]

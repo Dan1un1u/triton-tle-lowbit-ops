@@ -31,6 +31,10 @@ def run(engine,args,rpc,report,prompt,ask):
     key=None
     if custom:
         key=sha256((ROOT/"long_variant"/(STEM+".xpubin")).read_bytes()).hexdigest()
+        if "decode_native_counts" in report:
+            doc["decode_native_counts"]=report["decode_native_counts"]
+        if "live_decode_capture" in report:
+            doc["live_decode"]=report["live_decode_capture"]
         doc.update(k640=key,short=sha256((ROOT/"p800_critical_early_kv.xpubin").read_bytes()).hexdigest())
     else:
         doc["weight"]=report["native_dispatch"]["dense_probe"]["parameters"]["weight"]

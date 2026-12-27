@@ -8,6 +8,7 @@ from score_lengths import compare
 from length_driver import CONTEXTS,STEM,METRICS
 from prefix_logits import compare as verify_logits
 from score_panel import calculate as calculate_qa
+from decode_screen import summary as decode_screen
 
 EVIDENCE=Path(__file__).resolve().parents[1]/"evidence"
 SHORT={"8192":48,"16384":48}
@@ -99,6 +100,59 @@ def check_probes(ref):
             assert s["uncovered"]>=0 and math.isclose(s["covered"]+s["uncovered"],s["wall"])
 
 
+def optional(name):
+    return (EVIDENCE/(name+".json")).is_file()
+
+
+def check_expansion(original,ref):
+    negative=read("prefix_negative_decode")
+    assert not negative["valid"] and any(s.startswith("PX_MATCH random_8319 [29694,")
+                                       for s in negative["checks"])
+    if optional("prefix_decode"):
+        for row in read("prefix_decode")["tests"].values():
+            assert row["raw"]["board"]==ref["formal"]["board"]
+            assert decode_screen(row["raw"])==row["estimates"]
+    if not optional("prefix_retest"):
+        return
+    data=read("prefix_retest")
+    original=dict(original)
+    for name in data["raw"]:
+        if name not in original:
+            proof=read(name.replace("-","_"))
+            check_boundary(proof,ref)
+            original[name]=proof
+            if name.startswith("prefix-live"):
+                live=proof["formal"]["live_decode"]
+                assert live["plans"]==live["counts"]==2
+                assert live["bridge"]==live["calls"]==96
+    assert compare(data["raw"],original)==data["report"]
+    if optional("prefix_logits"):
+        proofs=read("prefix_logits")
+        base=proofs["early-flags"]
+        for k,run in proofs.items():
+            assert verify_logits(base,run)>=4*128
+            fixed=data["raw"][k]
+            assert run["board"]==fixed["board"] and run["short"]==fixed["short"]
+            assert run["k640"]==fixed["k640"] and run.get("live_decode")==fixed.get("live_decode")
+    if optional("prefix_qa"):
+        audit=read("prefix_qa")
+        assert len(audit["meta"])==384*4
+        assert all(len(t["samples"])==384*4 for t in audit["measure"].values())
+        attested={r["meta"]["input_hash"]:r["meta"]["domain"]
+                  for r in read("stage_ledger")["observations"]}
+        assert {a[2]:a[1] for a in audit["meta"]}==attested
+        for i in range(384):
+            rows=audit["meta"][i*4:i*4+4]
+            assert {r[0] for r in rows}=={i} and {r[3] for r in rows}==set(CONTEXTS)
+            assert len({r[2] for r in rows})==1
+            assert all(r[2]==r[4] for r in rows if r[3]==32768)
+        assert calculate_qa(audit["meta"],audit["measure"])==audit["results"]
+        if optional("prefix_ci"):
+            from panel_precision import analyze
+            grouped=read("prefix_ci")
+            assert json.loads(json.dumps(analyze(audit,grouped["groups"])))==grouped["analysis"]
+
+
 def main():
     assert __debug__, "Assertions are required"
     original=read("stage_fixed")["evidence"]
@@ -108,6 +162,7 @@ def main():
     assert compare(panel["raw"],original)==panel["report"]
     candidate=read("prefix_stream")
     check_boundary(candidate,ref)
+    check_expansion(original,ref)
     print("prefix: matched inputs, dispatch, 18 routes, 4 physical orders, full compact/PV references")
 
 

@@ -732,6 +732,17 @@ def main():
         assert capture_qk["fp16"] >= 48, capture_qk
         assert capture_qk["staged"] == (capture_qk["fp16"] if staged else 0), capture_qk
         report["qk_pipeline_capture"] = capture_qk
+        import pv_features as active_features
+        if active_features.DECODE_COUNTS:
+            assert os.environ.get("FLAGOS_P800_NATIVE_DECODE_PAGE_COUNTS")=="1"
+            report["decode_native_counts"]=capture_qk["staged"]//48
+        if active_features.DECODE_LIVE:
+            (live,) = rpc(engine,"read_p800_live_decode_capture")
+            assert live["mode"]==active_features.DECODE_LIVE
+            assert live["bridge"]==live["calls"]==capture_qk["staged"],live
+            assert live["plans"]==live["counts"] and live["plans"]*48==live["calls"],live
+            report["live_decode_capture"]=live
+            print("P800_ACTIVE_GRAPH",live,flush=True)
         print("P800_QK_PIPELINE_CAPTURE", capture_qk, flush=True)
         def projection_sample(arm, index, *, trace=False, projection_mode="candidate",
                               paired_gate_mode="candidate", verify_routes=False):

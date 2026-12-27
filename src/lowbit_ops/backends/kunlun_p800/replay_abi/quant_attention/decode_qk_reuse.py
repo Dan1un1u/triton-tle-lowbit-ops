@@ -71,7 +71,7 @@ def qk_reuse_query_staged(q, k, scores, STRIDE:tl.constexpr,
             tl.store(base+rows[:,None]*output_step+slot[None,:],logits)
 
 
-def reuse_query_qk(q, k, scores, *, page_major=False):
+def reuse_query_qk(q, k, scores, *, page_major=False, live=None):
     """Launch for the tested geometry of 260 pages, 4 KV heads and 32 Q heads."""
     global _FP16_QK_CAPTURE_CALLS, _FP16_QK_STAGED_CAPTURE_CALLS
     use_bridge = scores.dtype == torch.float16
@@ -81,7 +81,15 @@ def reuse_query_qk(q, k, scores, *, page_major=False):
         and q.is_contiguous() and scores.is_contiguous()
         and k.stride()[1:] == (512,128,1)
     )
-    if staged:
+    if live is not None:
+        if not staged:
+            raise RuntimeError("Active physical groups require staged page-major QK")
+        from .decode_active import qk_pages
+        flags,(pages,step,_,_)=live
+        grid=4*((260+pages-1)//pages)
+        qk_pages[(grid,)](q,k,scores,flags,k.stride(0),pages,step,
+                          enable_fp_fusion=False,num_stages=2)
+    elif staged:
         qk_reuse_query_staged[(4,65)](
             q,k,scores,k.stride(0),4,True,True,True,enable_fp_fusion=False,num_stages=2,
         )

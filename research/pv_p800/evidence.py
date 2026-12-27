@@ -117,6 +117,14 @@ def fixed(path):
                 result[key]=sha256((path/filename).read_bytes()).hexdigest()
         if "loaded_sha" in result:
             assert result.pop("loaded_sha")==sha
+        if "decode_native_counts" in x:
+            assert x["decode_native_counts"]==2
+            result["decode_native_counts"]=2
+        if "live_decode_capture" in x:
+            live=x["live_decode_capture"]
+            assert live["bridge"]==live["calls"]==96
+            assert live["plans"]==live["counts"]==2
+            result["live_decode"]=live
         sampler=path/"px_sample_pipe.xpubin"
         if sampler.is_file() and any(r.get("direct_query_native_launches") for r in samples):
             assert all(r["direct_query_native_launches"]==EARLY for r in samples)

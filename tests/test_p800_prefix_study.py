@@ -141,6 +141,47 @@ class PrefixDriver(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError,"different allocation"):
             prefix_logits.compare(obs,other)
 
+    def test_strides_only_permute_work(self):
+        from decode_stride import pids
+        import math
+        for g,choices in ((4,[1,69,77,97]),(8,[1,37,47,49])):
+            expected={(j,h) for j in range(math.ceil(260/g)) for h in range(4)}
+            for step in choices:
+                u=list(pids(step,g))
+                self.assertEqual(len(expected),len(u))
+                self.assertEqual(set(u),expected)
+        with self.assertRaises(ValueError):
+            list(pids(2,8))
+        self.assertEqual({i*183%1040 for i in range(1040)},set(range(1040)))
+
+    def test_tle_skip_checks_count_before_score(self):
+        from build_sparse_bridge import generate,extend
+        path=ROOT/"src/lowbit_ops/backends/kunlun_p800/decode_pair_fp16_bridge_variants.xpu"
+        full=extend(path.read_text())
+        self.assertTrue(full.startswith(path.read_text()))
+        self.assertEqual(full.count("void bridge_live_"),2)
+        self.assertEqual(full.count("void grouped_bridge("),1)
+        for mode in ("first","mapped","sparse"):
+            code=generate(path.read_text(),mode)
+            self.assertIn("void bridge_live_"+mode+"(",code)
+            self.assertIn("stats[2*j]=-65504.f",code)
+            self.assertEqual("t*183" in code,mode=="mapped")
+            if mode!="sparse":
+                self.assertLess(code.index("visits[0] > 0.f"),code.index("GM2LM_ASYNC(scores +"))
+
+    def test_one_invalid_layout_disqualifies_a_schedule(self):
+        import decode_screen as screen
+        timing=dict(us=21,samples=[21]*9)
+        doc=dict(cases={k:dict(pages=1,live4=1,live8=1,flag_errors=0,
+                  timing=dict(base=timing,gen=timing,joined_4=timing,joined_8=timing),
+                  loop_diffs={"4":[0]*5,"8":[0]*5}) for k in screen.MAPS})
+        self.assertEqual(len(screen.summary(doc)),2)
+        doc["cases"]["random_8319"]["loop_diffs"]["4"][0]=1
+        self.assertEqual(set(screen.summary(doc)),{"joined_8"})
+        doc["cases"]["tail_128"]["flag_errors"]=1
+        with self.assertRaisesRegex(AssertionError,"activation flags"):
+            screen.summary(doc)
+
     def test_floor_probes_keep_all_joins(self):
         import prefix_floor
         stem="p800_critical_early_kv"

@@ -95,7 +95,10 @@ for variant,base in (("early-flags","drain"),("early-flags0","drain0")):
     PLANS[variant]=(GUARD_REV,PLANS[base][1]+" --guard-overlap")
 # While a build is in development use --current; pin its commit at validation.
 PLANS["prefix-stream"]=("589cc8582095d2be9d823a9b15bf7e0e3376c8a4", PLANS["early-flags"][1]+" --prefix-sample 2 --prefix-flow qom")
-SPOT={"prefix-stream","early-flags","early-flags0","safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192","refit192",
+PLANS["prefix-count"]=(None,PLANS["prefix-stream"][1]+" --decode-counts")
+PLANS["prefix-live"]=(None,PLANS["prefix-count"][1]+" --decode-live 1")
+PLANS["prefix-live2"]=(None,PLANS["prefix-count"][1]+" --decode-live 2")
+SPOT={"prefix-count","prefix-live","prefix-live2","prefix-stream","early-flags","early-flags0","safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192","refit192",
       "drain","drain0","drain192","drain-refit"}
 
 
@@ -117,7 +120,12 @@ def unique_record(root,case,revision,flags):
     assert rev==revision
     modified=git(wd,"diff","--name-only",revision).splitlines()
     actual={p:digest(wd/p) for p in modified}
-    assert not set(actual)-{str(NATIVE/f) for f in ("p800_pv_config.hpp",STEM+".xpu",SHORT+".xpu")}
+    allowed={str(NATIVE/f) for f in ("p800_pv_config.hpp",STEM+".xpu",SHORT+".xpu")}
+    if "--decode-live" in (flags or "").split():
+        bridge=str(NATIVE.parent/"decode_pair_fp16_bridge_variants.xpu")
+        assert bridge in actual
+        allowed.add(bridge)
+    assert not set(actual)-allowed
     return dict(case=case,commit=rev,board=ident(os.environ["P800_UUID"]),
                 options=flags,modified=actual)
 
