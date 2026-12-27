@@ -82,6 +82,7 @@ class Observer:
         self.live = None
         self.refinement = None
         self.layer_variant = [variant]*48
+        self.by_site = {}
         self.select(False)
         assert wave._fragment_cases[32768] == 123
         assert all(wave._query_cases[x] == 124 for x in SIZES[:3])
@@ -157,7 +158,7 @@ class Observer:
         out = kw["out"]
         assert out.dtype == torch.bfloat16
         tail = self.mixed[pos]
-        active = self.layer_variant[layer]
+        active = self.by_site.get((n,layer), self.layer_variant[layer])
         if layer not in self.meta or refit(active):
             self.meta[layer] = fit(v, table, active, n)
             self.fit_calls += 1
@@ -184,7 +185,7 @@ class Observer:
             assert self.index == 0
             return None
         assert self.index == 192 and self.hits == list(self.mixed)
-        assert self.executed == [self.layer_variant[layer] for _, layer in self.hits]
+        assert self.executed == [self.by_site.get((n,l), self.layer_variant[l]) for n,l in self.hits]
         shifts = {}
         if self.shift_marks:
             assert len(self.shift_marks) == len(self.hits)
@@ -262,6 +263,19 @@ class Audit(NaturalAudit, BaseAudit):
     def arm_pv(self, variant, sizes, tail):
         self._pv = Observer(variant, sizes, tail)
         return self._pv.info()
+
+    def configure_sites(self, record):
+        from prefill_rules import validated, DEFAULT
+
+        op = self._pv
+        assert op.variant == DEFAULT and tuple(op.sizes)==SIZES and len(op.mixed)==192
+        assert not op.active and not op.refinement and not op.by_site and op.tail==256
+        proof = json.loads(Path("/work/proof.json").read_bytes())
+        assert proof["binary"] == op.api.digest and proof["stage"] == op.api.source
+        op.by_site = validated(record, proof)
+        assert list(op.by_site)==EXPECTED and all(refit(v) for v in set(op.by_site.values()))
+        op.refinement = record
+        return [op.by_site[site] for site in EXPECTED]
 
     def refine_values(self, plan):
         op = self._pv

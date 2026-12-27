@@ -226,6 +226,8 @@ def main():
     p.add_argument("--mv-shadow",action="store_true")
     p.add_argument("--refine-v",type=int,choices=(1175,1181,1182,1184,1201,1202,1203,1204,1205))
     p.add_argument("--refine-layers",type=int,nargs="+")
+    p.add_argument("--prefill-map",nargs="+",metavar="VARIANT/KEYS/LAYERS",
+                   help="Disjoint per-site overrides over 1153, e.g. 1184/8192/0-1,33")
     p.add_argument("--snapshot-layers",help="Untimed physical Q/K/V and output snapshot, all or CSV")
     p.add_argument("--snapshot-case",type=int,default=-1,choices=range(-1,64))
     p.add_argument("--capture-mv", action="store_true", help="Untimed real Decode projection inputs on route trace")
@@ -257,6 +259,12 @@ def main():
     p.add_argument("--profile", action="store_true", help="After the paired fixed run, trace both arms")
     p.add_argument("--solo", action="store_true", help="Test the candidate without interleaved controls")
     args = p.parse_args()
+    site_plan = None
+    if args.prefill_map:
+        from prefill_rules import plan as make_sites
+        assert not (args.refine_v or args.refine_layers)
+        assert args.variant==1153 and args.dataflow and (args.solo or args.natural)
+        site_plan, expected_sites = make_sites(args.prefill_map)
     if args.snapshot_layers:
         assert args.dataflow and args.solo and args.producer=="both" and args.decode_route=="key"
         assert not any((args.natural,args.page_shadow,args.mv_shadow,args.timeline))
@@ -302,6 +310,10 @@ def main():
     report.update(arm="pv", options=options)
     report.update(rpc(engine, "arm_pv", args.variant, sorted(set(args.keys)), args.tail))
     assert bool(args.refine_v) == bool(args.refine_layers)
+    if site_plan:
+        assert rpc(engine,"configure_sites",site_plan)==expected_sites
+        report.update(refinement=site_plan)
+        report["policy"] += "-sites-"+site_plan["sha256"][:16]
     if args.refine_v:
         assert args.variant==1153 and args.dataflow and (args.solo or args.natural)
         plan = dict(variant=args.refine_v,layers=args.refine_layers,layer_count=len(args.refine_layers))

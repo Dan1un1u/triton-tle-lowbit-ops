@@ -18,6 +18,31 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_selective_dispatch_is_disjoint_and_rejects_unchecked_sites(self):
+        import prefill_rules as f
+
+        spec = ["1184/8192,16384/0-1,33", "1209/all/2,4"]
+        plan, ids = f.plan(spec)
+        self.assertEqual(plan["counts"], {"1153":178,"1184":6,"1209":8})
+        self.assertEqual([ids[i] for i in (0,33,34,50,129)], [1184,1184,1153,1209,1153])
+        self.assertEqual(len(f.validated(plan)),192)
+        with self.assertRaises(ValueError):
+            f.validated(dict(plan,counts={"1153":192}))
+        for recipe in (["1208/all/1"],["1184/8192/0-2","1209/all/2"],
+                       ["1184/all/48"],["1209/32000/1"],["1184/8192/4-3"],
+                       ["1209/all/all"],["1209/8192/2,2"]):
+            with self.assertRaises(ValueError):
+                f.plan(recipe)
+        arms = (1153,1184,1209)
+        proof = dict(verified=True,args=dict(tail=256,variants=arms),tests=[
+            dict(keys=n,dtype=dt,tail=256,accuracy={
+                str(v):dict(full_matches_ready=True,elements=8192*32*128,same_l2=.0001)
+                for v in arms}) for n in f.KEYS for dt in ("fp16","bf16")])
+        self.assertEqual(f.validated(plan, proof)[32768,2],1209)
+        proof["tests"][-1]["accuracy"]["1209"]["same_l2"]=.01
+        with self.assertRaises(ValueError):
+            f.validated(plan, proof)
+
     def test_native_packet_map_and_lanes_are_bijective(self):
         # The producer has 32 real lanes with four consecutive registers.
         # For every F4 packet verify its destination and fully ordered inverse.

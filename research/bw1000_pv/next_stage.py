@@ -65,10 +65,17 @@ def extract(path):
             hit_proof(a,run["dataflow"],run["expert_proof"])
         if "refinement" in run:
             plan = run["refinement"]
-            assert plan == a["pv"]["refinement"] and plan["layers"]==sorted(set(plan["layers"]))
-            n = plan["layer_count"] * 4
-            assert n==4*len(plan["layers"]) and 0<n<192
-            assert a["pv"]["effective"] == {str(run["variant"]):192-n,str(plan["variant"]):n}
+            assert plan == a["pv"]["refinement"]
+            if plan.get("format")==2:
+                from prefill_rules import validated
+                validated(plan)
+                assert a["pv"]["effective"] == plan["counts"] and run["variant"]==plan["default"]
+                assert run["policy"].endswith("-sites-"+plan["sha256"][:16])
+            else:
+                assert plan["layers"]==sorted(set(plan["layers"]))
+                n = plan["layer_count"] * 4
+                assert n==4*len(plan["layers"]) and 0<n<192
+                assert a["pv"]["effective"] == {str(run["variant"]):192-n,str(plan["variant"]):n}
         if "producer_check" in run:
             spec = a["producer"]
             assert spec["binary"] == x["producer"] and not spec["checked"]
