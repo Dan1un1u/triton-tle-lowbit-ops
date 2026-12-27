@@ -1,0 +1,67 @@
+{
+  "board": 2,
+  "driver": "3.3.5-server",
+  "group": "rep64",
+  "exit_after_stop": 137,
+  "xid": "1000005-gpu_mp_exception",
+  "trial_used": false,
+  "raw": [
+    {
+      "role": "R51",
+      "count": 351,
+      "last": 350,
+      "last_position": 1,
+      "sha256": "a4a4b65163c835ca6e8a11fb6e1025453623d4b4c5f6ff26ed0d5cd0b82bfcc6"
+    },
+    {
+      "role": "R44",
+      "count": 351,
+      "last": 350,
+      "last_position": 2,
+      "sha256": "cfc3056450a7c0ef05b474107d8c48492e409f0fbd4245a5299b76cb7b7f7cbd"
+    },
+    {
+      "role": "frozen",
+      "count": 352,
+      "last": 351,
+      "last_position": 0,
+      "sha256": "a38d8719198a839f1efb29a3f82778e043e094ac0cf338d28c817a1f65131b0e"
+    }
+  ],
+  "previous": {
+    "time_utc": "2026-12-27T14:27:09+00:00",
+    "event": "0x5000",
+    "registers": {
+      "0x0": 34,
+      "0x10": 28,
+      "0x3": 1,
+      "0x8": 1
+    },
+    "status_3": [
+      {
+        "regbank": 0,
+        "mp": 6
+      }
+    ],
+    "fault_submissions": 4,
+    "firmware_recovered": true
+  },
+  "current": {
+    "time_utc": "2026-12-27T17:45:37+00:00",
+    "event": "0x5000",
+    "registers": {
+      "0x0": 63,
+      "0x3": 1
+    },
+    "status_3": [
+      {
+        "regbank": 0,
+        "mp": 4
+      }
+    ],
+    "fault_submissions": 5,
+    "firmware_recovered": true
+  },
+  "next_scheduled": "R44 after frozen on retrieval index 351",
+  "affected_kernel": null
+}

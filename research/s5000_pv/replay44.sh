@@ -454,6 +454,27 @@ case "${1:-help}" in
         pack audit-extra
         verify op audit-extra --scan "$w/audit-extra.jsonl.gz"
         ;;
+    witness-short|witness-rest)
+        new
+        test -s "$w/op.json"
+        opts=()
+        if [[ "$1" == witness-short ]]; then opts=(--witness-only); fi
+        launch "$1" w8a8 --layer-audit --audit-rest --warmup 2 --count 384 "${common[@]}" \
+            --audit-witness 212 16 "${opts[@]}"
+        pack "$1"
+        ;;
+    witness-short-check|witness-rest-check)
+        name=${1%-check}
+        args=()
+        if [[ -s "$w/audit-rest.jsonl.gz" ]]; then args=(--prior "$w/audit-rest.jsonl.gz"); fi
+        folder="$report-$name/witness73"
+        test -s "$folder/record.json"
+        if [[ ! -e "$folder/cpu.json" ]]; then
+            PV_SCRATCH="$folder" bash "$p/cpu.sh" witness73.py "$h" "$g"
+        fi
+        python3 -B "$p/witness_summary73.py" "$w/$name.jsonl.gz" "$folder/cpu.json" \
+            "$w/op.json" "$w/ir.json" "$w/verified-$name.json" "${args[@]}"
+        ;;
     audit-first|audit-rest)
         new
         opts=()

@@ -28,6 +28,8 @@ from summarize60 import summarize as precision_study
 from replicate65 import compare as compare_generations
 from transition65 import analyze as decode_transition
 from domains72 import study as domain_scores
+from witness_summary73 import inspect as check_witness
+from stability75 import breakdown as task_stability
 from layerstat66 import analyze as layer_timing,inspect as check_layers
 
 
@@ -117,7 +119,14 @@ def base():
             role=r["arms"][key]
             assert role["hashes"][:2]==pair and role["guard_count"]>=14
         assert r["arms"]["triple"]["reference_sha256"]==r["arms"]["double"]["reference_sha256"]
-    assert not load("fault52")["used_in_metrics"]
+    prior=load("fault52")
+    assert not prior["used_in_metrics"]
+    fault=load("fault76")
+    assert not fault["trial_used"] and fault["board"]==prior["board"]==2
+    assert fault["previous"]["registers"]==prior["fault_registers"]
+    assert fault["xid"]==prior["xid"] and fault["affected_kernel"] is None
+    assert fault["current"]["fault_submissions"]==5 and fault["current"]["firmware_recovered"]
+    assert [r["count"] for r in fault["raw"]]==[351,351,352] and not list(DATA.glob("rep64*.gz"))
     rate=load("rate54")
     assert len(rate["cases"])==4 and rate["diagnostic"]
     for row in rate["cases"]:
@@ -137,7 +146,7 @@ def base():
     a=(HERE/"request_ids.txt").read_text().splitlines()
     b=(HERE/"extended44.txt").read_text().splitlines()
     assert len(a)==384 and len(b)==832 and len(set(a+b))==1216
-    print("Independent reference and controls OK",len(full["cases"]),"cases, peak",maximum[-1],"vendor",ratio)
+    print("Independent reference and controls OK",len(full["cases"]),"cases, peak",maximum[-1],"legacy writer L47 vs vendor",ratio)
     return hist,guard
 
 
@@ -159,6 +168,9 @@ def verify_proof(name,op,ir,scan=False):
     result=audit(DATA/(op+".json"),paths,DATA/(ir+".json"),scan)
     same(as_json(result),obj,name)
     assert obj["hardware_card"]==obj["op_card"],(name,"wrong hardware")
+    if name=="proof-boots74":
+        assert obj["n"]==6 and len(obj["orders"])==6 and set(obj["orders"].values())=={1}
+        assert obj["modes"]==["candidate","previous","matched"]
     if name=="proof-twin61":
         assert obj["hardware_card"]==obj["op_card"] and obj["diagnostic_only"]
         assert obj["fp8_blocks"]==103680 and obj["layer_blocks"]==147456
@@ -177,7 +189,7 @@ def validate_table(key,resample):
     meta=z["metadata"]
     files={k:DATA/v["file"] for k,v in meta.items()}
     assert all(p.parent==DATA for p in files.values())
-    assert not any(p.name.startswith("same44") for p in files.values())
+    assert not any(p.name.startswith(("same44","rep64")) for p in files.values())
     assert z["reps"]==20000 and z["seed"]==261227
     assert len({m["gpu"] for m in meta.values()})==1
     assert all(m["vllm"]=="0.28.0" and m["torch"]=="2.11.0.post2+musa5.2.0" for m in meta.values())
@@ -212,6 +224,7 @@ PROOFS={
     "proof-transition65":("primary44","ir44"),
     "proof-depth65":("op61","ir44"),
     "proof-origin70":("primary44","ir44"),
+    "proof-boots74":("op56","ir44"),
 }
 TABLES=("trace50","trace44d","stage44","paired3","interim832","adj44","same52","cross44","post44","extra44","model51","hold64","origin70")
 CHECKS={"stable-stage44":"stage44","stable-card2":"same52","stable-post44":"stage44"}
@@ -345,15 +358,27 @@ def verify(available=False,resample=False):
         assert j["proof"]["n"]==384
         result=common_scan([DATA/file for file in j["proof"]["logs"]],DATA/"op56.json",DATA/"ir44.json")
         same(as_json(result),j,"joint scan")
-    for key in ("ret57","fresh57","query62","rep64"):
+    for key in ("ret57","fresh57","query62","rep76"):
         if ready(key):
             obj=load(key)
-            assert obj["proof"]["n"]==(768 if key in ("fresh57","rep64") else 192)
+            assert obj["proof"]["n"]==(768 if key in ("fresh57","rep76") else 192)
             assert bool(obj["proof"].get("query62"))==(key=="query62")
-            assert bool(obj["proof"].get("budget_validation"))==(key=="rep64")
-            op={"query62":"op56.json","rep64":"op64r.json"}.get(key,"op57.json")
+            assert bool(obj["proof"].get("budget_validation"))==(key=="rep76")
+            if key=="rep76":
+                assert all(k.startswith("rep76") for k in obj["proof"]["logs"])
+            op={"query62":"op56.json","rep76":"pbound51.json"}.get(key,"op57.json")
             result=retrieval_score([DATA/f for f in obj["proof"]["logs"]],DATA/op,DATA/"ir44.json")
             same(as_json(result),obj,key)
+    for label,op in (("short73","op61"),("recheck73","op57")):
+        if ready(label):
+            z=check_witness(DATA/(label+".jsonl.gz"),DATA/(label+"-cpu.json"),
+                            DATA/(op+".json"),DATA/"ir44.json",prior=DATA/"rest44.jsonl.gz")
+            same(as_json(z),load(label),label)
+            assert z["short"]==(label=="short73")
+            assert z["proof"]["n"]==(1 if z["short"] else 336)
+            assert (z["index"],z["layer"])==(212,16)
+    if ready("stability75"):
+        same(as_json(task_stability(DATA)),load("stability75"),"task stability")
     if ready("domains72"):
         same(as_json(domain_scores(DATA)),load("domains72"),"domain summary")
     if missing:

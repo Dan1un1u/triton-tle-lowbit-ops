@@ -182,7 +182,7 @@ def joint_error():
 def retrieval(key,subset):
     group=load(key)["stats"][subset]
     labels={**ARM,"q128":"最后 128 行用 FP16","q8192":"最后一块全 FP16"}
-    if key=="rep64":
+    if key=="rep76":
         labels["candidate"]="R44 三层保护"
     vals,delta,by_style=[],[],[]
     for name,arm in group["arms"].items():
@@ -302,6 +302,56 @@ def replication():
     return table(["对照","实验","卡号","128 token 一致","EM 由错变对","由对变错","F1 或字段分变化题数"],rows,3)
 
 
+def witness_rows():
+    rows=[]
+    notes=[]
+    for title,label in (("7 号卡单题","short73"),("4 号卡同序","recheck73")):
+        event=load(label)
+        stats=load(label+"-cpu")["metrics"]
+        for ctx in ("16384","24576","32768"):
+            v=stats[ctx]
+            def pct(pair):
+                return number(v[pair]["l2"]*100,5)
+            rows.append([title,int(ctx)//1024,number(event["older"][ctx]["l2"]*100,5),
+                         pct("candidate vs frozen"),pct("matched vs frozen"),pct("candidate vs matched"),
+                         pct("candidate vs reference"),pct("matched vs reference")])
+        first=event["first_different_norm"]
+        msg=(f"首个差异在 {first[0]//1024}K、第 {first[1]} 层" if first else "未观察到差值")
+        tokens="相同" if event["same_tokens"] else "不同"
+        notes.append(f"{title}与原记录对照，冻结输出的平方范数在 {event['different_norms']} / 192 个层块有差值，"
+                     f"{msg}。第 212 题的 128 个输出 token 序列{tokens}。")
+        if not event["short"]:
+            notes.append(f"4 号卡的 336 题中，{event['paired_sequences']} 题生成序列与原记录逐位一致。")
+    return [table(["复核","总 KV，K","初次 R44 对冻结","本次 R44 对冻结","本次匹配浮点对冻结",
+                   "本次 R44 对匹配浮点","R44 对自身参考","匹配浮点对自身参考"],rows),
+            " ".join(notes)]
+
+
+def per_task():
+    obj=load("stability75")
+    tasks=[]
+    titles={"hotpot":"HotpotQA","squad":"SQuAD","lookup":"多字段"}
+    for run in obj["domains"].values():
+        for k,z in run["tasks"].items():
+            tasks.append([run["board"],titles[k],z["n"],ci(z["speed"],2,4),number(z["min"],4),
+                          z["over170"],z["over175"],number(z["max_prefill_ms"],2)])
+    columns=["卡","任务","题量","BF16 对 R44，倍","逐题最小","≥1.70","≥1.75","最长 Prefill，ms"]
+    order=[]
+    for k,r in obj["order"].items():
+        size=r["cycle_size"]
+        for window in (size,24 if size==6 else 26):
+            order.append([r["cycles"]*size,window,number(r["r44_before_ms"][1],3),number(r["r44_after_ms"][1],3),
+                          *[ci(r[str(window)],i,3) for i in range(3)]])
+    labels=["题量","每组题数","先跑的 Decode","后跑的 Decode","Prefill","Decode","整请求"]
+    return [table(columns,tasks,2),
+            "下表为 5 号卡 R44 减 R30 的净时差，单位 ms。前两项 Decode 是按 R44 比 R30 先跑或后跑分组的均值。"
+            "最后三列保留各次序，在同一连续区间内整体抽取，20,000 次配对重抽样。"
+            "384 条三路轮换的最小周期为 6，832 条两路轮换为 2。另按接近 24 且整除题量的完整周期分组。"
+            "周期越长，允许相邻请求之间有越长的时间相关性，但可供重抽的组数也更少。"
+            "这是稳定性检查，正式的按任务分层区间见第 1 和 18 节。",
+            table(labels,order)]
+
+
 def report():
     if not __debug__:
         raise RuntimeError("requires Python assertions")
@@ -373,9 +423,9 @@ def report():
         "[核验](evidence/proof-hold64.json)",
         [("budget",k) for k in ("bf16","frozen","r44")])
     parts+=["## 14. R51、R44 与冻结 W8A8 在同一批 768 道检索新题上的复验",
-            "单卡三路交叉，全都按第 11 节的任务种子和判定规则。用独立进程再次执行，未更改幅度上限和保护层。"
-            "这批与第 11 节的新题共用样本，不能相加。[派发与评分](evidence/rep64.json)",
-            *retrieval("rep64","fresh")]
+            "仅统计 7 号卡从头跑完的三路交叉，沿用第 11 节的任务种子和判定规则。用独立进程再次执行，未更改幅度上限和保护层。"
+            "此批共用第 11 节新题，样本数不能相加。2 号卡[中断批次](evidence/fault76.json)整组不计。[派发与评分](evidence/rep76.json)",
+            *retrieval("rep76","fresh")]
     parts+=["## 15. 相同配置跨次运行的输出一致性",
             "前 12 行以第 1 节对应配置作参照。补充集以第 4 节为参照。仅最后一行改变缓冲级数，"
             "比较第 2 节的双缓冲与三缓冲。表中各项逐题核对输入、全长输出摘要、EM 和第二个指标。"
@@ -419,6 +469,23 @@ def report():
             "95% 区间保留原分组样本数，20,000 次配对重抽样。"
             "汇总中包括已观察的开发题，独立验证仍以分批数据为准。没有跨卡合并时延。"
             "[分层评分代码](domains72.py) · [逐组结果](evidence/domains72.json)",domain_table()]
+    parts+=["## 20. 第 212 题第 16 层的全量重查",
+            "初次逐层扫描有两个层块超过 1%。本次从同一输入提示出发，分别单题和按原 336 题相同次序运行，"
+            "始终让冻结路径的原始输出进入下一层。第 16 层先按原流程计算冻结和 R44，再留存同一份 QKV，"
+            "另算匹配浮点 PV。离线用独立 CPU PyTorch 参考逐个重算 32 个头的全部输出。"
+            "这些运行未用于任何时延指标。表内为相对 L2 的百分数，参考放在比较项右侧。",
+            *witness_rows(),
+            "初次没有保存当时的原始 QKV。冻结输出平方范数相同也不是输入逐位相同的充分条件，"
+            "不能用新一轮的结果替换原来的观测或据此断定根因。"
+            "[单题](evidence/short73.json) · [同序](evidence/recheck73.json) · "
+            "[单题逐头对照](evidence/short73-cpu.json) · [同序逐头对照](evidence/recheck73-cpu.json) · "
+            "[采集与重算](witness73.py)"]
+    parts+=["## 21. 分任务稳定性和执行次序",
+            "按第 1、2、4 节分别重算。保留原始输入、全部请求和运行顺序。两次 384 条使用相同问题。"
+            "加速比是各组整请求时延均值之比，95% 区间在每行按提示配对重抽样 20,000 次。"
+            "逐题最小和阈值达标次数直接使用该题的两次实测时延相除。"
+            "最长 Prefill 取该组 R44 的最大值。描述已测样本，不能保证任意负载下的下限。"
+            "[计算](stability75.py) · [数值](evidence/stability75.json)",*per_task()]
     return "\n\n".join(parts)+"\n"
 
 

@@ -169,7 +169,7 @@ run_pv_study budget-run
 run_pv_study summarize-budget
 ~~~
 
-* `stress` 在所有工作区两端加保护值，逐次对照显式同步版本。`stress-request` 对编号 324 的原输入循环三种调度，各重复 18 次。曾有一次多路切换时发生 [设备故障](evidence/fault52.json)。遇到相似情况保留 worker 日志、最后一条完整样本、进程和驱动事件。整组作废，只处理自己的容器，勿复位共享设备。更换运行前缀后从头重跑。
+* `stress` 在所有工作区两端加保护值，逐次对照显式同步版本。`stress-request` 对编号 324 的原输入循环三种调度，各重复 18 次。一张卡在两场不同的多路运行时出现过 [第一次](evidence/fault52.json)和[第二次](evidence/fault76.json)设备故障，均为 XID 1000005，固件自动恢复。未能定位到具体指令。此卡暂停用于后续复查。遇到相似情况保留 worker 日志、最后一条完整样本、进程和驱动事件。整组作废，只处理自己的容器，勿复位共享设备。更换运行前缀后从头重跑。
 * R51 只更换前缀范围标定，候选和对照必须加载相同历史和尾核、相同写页器。CPU 先独立验证 15 组共 503,316,480 个值。启动前还会检查 135 个层块、实际动态库和标定代码摘要。`budget-summary.json` 中 r44 为默认，budget 为实验方案。与 832 条固定验证集隔离。
 * `run_pv_study suite-budget`、`run_pv_study suite-budget-cpu` 依次重算 R51 的 192 个层块。若机器空闲核足够，也可用 `budget-stripe 0` 至 `budget-stripe 3` 四组与 `budget-merge` 代替 CPU 步骤。完成 `op-budget`、`budget-capture`、`budget-cpu` 和 `budget-reference` 后，再运行 `run_pv_study budget-extra` 或 `run_pv_study budget-lookup`。前者需已有同卡 `extra-bf16` 和 `extra-frozen`，交替比较 R51、R44，仍使用相同的 832 条任务。后者是 768 道检索题上的 R51、R44、冻结三路对照，不计时。这两步只检查同一版校准能否迁移，没有在验证集上再拟合。
 * 完成 `capture-all` 后，使用同一套投影输入依次运行 `run_pv_study boundary-all`、`run_pv_study rounding`、`run_pv_study routes-all`，待上一容器释放设备后再运行下一条。第一步复原 Norm 和 RoPE 后的 BF16 输入，独立记录旧写页器与整模融合写页的差异。第二步在 CPU 用 FP32 除法和最近偶数舍入核对所有码值、尺度。第三步对 48 层各 4 个上下文长度从 QKV 就绪开始计时，使用本分支的补偿除法。独立对照的 48 个层块来自同一提示，不能当作 48 道独立题。
@@ -181,6 +181,7 @@ run_pv_study summarize-budget
 * `run_pv_study joint-first` 后接 `run_pv_study joint-rest`，在阶段 384 条的每个激活层同时执行冻结、匹配浮点、R44 和 R51，并将冻结输出送入后续层。先使用 `budget-capture` 和 `budget-cpu` 生成本地的标定验证。若出现单层块超限，会将至多六组量化后 QKV 保存在该次任务的独立目录，勿提交张量。
 * `run_pv_study retrieve-old` 和 `run_pv_study retrieve-new` 各自同卡，分别使用原有 192 条检索题和 768 条新种子。每题在一个引擎里轮转三个配置。需要在所选卡上先做 `op`。两项只保存评分，不进入主时延表。原题与新增题不可合并冒充独立验证。
 * 成对使用 `counters` 与 `counters-suffix` 复测三缓冲，`counters-double` 与 `counters-double-suffix` 复测同级双缓冲。每组同时记录匹配的 FP16 路径。计数器重放会扰动时长，保留原始计数字节和工具版本。不要把各次重放的时间相加后当作正式时间。
+* 若怀疑某题的算法误差，先用 `run_pv_study witness-short` 和 `run_pv_study witness-short-check` 单独运行编号 212 的输入。更严格的检查是在原 `audit-rest` 所用的物理卡上跑 `witness-rest`、`witness-rest-check`。完整检查保留原先 336 条提示的顺序和 2 次预热。从第 212 号输入第 16 层的三个长块分别取出 QKV、冻结输出、当前输出和同调度浮点结果。该层额外复算在取得原始结果后才触发。若有该卡原来的 `audit-rest.jsonl.gz`，脚本还会校验输入、前序、基准范数差异。CPU 在私有数据上重算全部 32 个头。输出仅用于数值研究。含激活的 `witness73` 目录禁止提交，保存汇总和摘要即可。
 * `run_pv_study query-guard` 使用已分析的 192 条原题。O 投影前，最后 128 行或最后 8,192 行用同一隐藏态下额外计算的 FP16 结果。它复用 `op` 放行的两套库，在同一次前向中重复算部分 Attention。该步骤通过 `--query62` 启用，仅用于归因，不会进入正式时延。
 * `run_pv_study twin-check` 要求已运行同卡的 `op-double`。逐层附跑另外一套缓冲实现，交换主路径各覆盖 384 条。检查 `verified-twin-check.json` 的 `changes`，每行依次是主路径序号、输入编号、总 KV 长度、层号和 BF16 位模式不同的元素数。这个操作每次执行两个 Attention，不能与常规指标比较速度。
 * `run_pv_study phase-screen` 只使用 CPU，依赖 `capture-all` 的 45 个活跃层 × 3 个长度的原始输入。按首段计算四组 V 步长，抽取 128 个常规位置和最后 32 个位置估计误差。只用于验证标定假设。
@@ -196,9 +197,11 @@ python3 -B "$p/test_review44.py"
 python3 -B "$p/review44.py" --resample
 python3 -B "$p/report44.py" --check
 python3 -B "$p/overview44.py" --check
+python3 -B "$p/flow75.py" --check
 python3 -B "$p/quality44.py" --check
+python3 -B "$p/brief44.py" ../S5000-R44.html --rev "$(git rev-parse HEAD)"
 ~~~
 
-第一步故意改动临时副本，验证错误派发、单算子与整模不同卡、错列、W8A8 臂间 Triton 版本不一致、层块缺失或样本错配会被拒绝。第二步重新核对单测与整模的动态库签名、调度、实测输入和保护层，重算配对统计。最后三步分别检查提交的表、性能图和质量图与底层数据是否相符。开发时可以用 `--available` 查看已有结果，正式验收若清单缺失则不能通过。
+第一步故意改动临时副本，验证错误派发、单算子与整模不同卡、错列、W8A8 臂间 Triton 版本不一致、层块缺失或样本错配会被拒绝。第二步重新核对单测与整模的动态库签名、调度、实测输入和保护层，重算配对统计。接着核对分项表、速度图、流水图和质量图。最后在上级目录生成一份浏览器可直接打开的离线报告，页面内可以切换同卡对照和题集。点击底部链接才会访问 GitHub。若使用无 Git 元数据的离线包，省略 `--rev` 或显式传入包内记录的完整提交号。开发时可以用 `--available` 查看已有结果，正式验收若清单缺失则不能通过。
 
 切换到本人新构建的二进制后，先针对本次构建生成放行资料。研究记录里保存的摘要用于回查当时的加载路径，不能拿来给新制品放行。各历史板卡编号只标识当次同卡对照。不要为追求完全相同的时延去占用他人的卡。

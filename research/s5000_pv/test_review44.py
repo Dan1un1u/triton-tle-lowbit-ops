@@ -6,7 +6,9 @@ from tempfile import TemporaryDirectory
 import unittest
 
 import stage35
+import layerstat66
 from proof_chain import audit
+from witness_summary73 import inspect as check_witness
 
 DATA = Path(__file__).resolve().parent / "evidence"
 
@@ -88,6 +90,29 @@ class RejectFaultyEvidence(unittest.TestCase):
         with self.assertRaises(AssertionError):
             stage35.analyze({"budget": self.base, "frozen": self.frozen}, reps=10)
 
+    def test_reject_unmatched_post_writer(self):
+        # A digest of the same attention library cannot stand in for a
+        # tensor identity check at the actual post-RoPE measurement boundary.
+        def record(name):
+            return json.loads((DATA/(name+".json")).read_bytes())
+        ref=record("alltest44")
+        alt=record("alltest64")
+        post=record("post67")
+        trial=record("layers68")
+        assert layerstat66.inspect(trial,ref,alt,post,None)
+        case=trial["cases"][-1]
+        correct=case["digests"]["r44"]
+        case["digests"]["r44"]=post["cases"][-1]["post"]["r44"]
+        with self.assertRaises(AssertionError):
+            layerstat66.inspect(trial,ref,alt,post,None)
+        case["digests"]["r44"]=correct
+        trial["post_encoder"]="0"*64
+        with self.assertRaises(AssertionError):
+            layerstat66.inspect(trial,ref,alt,post,None)
+        del trial["post_encoder"]
+        with self.assertRaises(AssertionError):
+            layerstat66.inspect(trial,ref,alt,post,None)
+
     def test_reject_wrong_op_identity_and_coverage(self):
         src = DATA / "replica44-op.json"
         for field in ("gpu", "case"):
@@ -99,6 +124,23 @@ class RejectFaultyEvidence(unittest.TestCase):
             self.path.write_text(json.dumps(v))
             with self.subTest(field=field), self.assertRaises(AssertionError):
                 audit(self.path, [self.base,self.frozen], DATA / "replica44-ir.json")
+
+    def test_reject_wrong_layer_and_partial_heads(self):
+        pack=DATA/"short73-cpu.json"
+        def run():
+            check_witness(DATA/"short73.jsonl.gz",self.path,DATA/"op61.json",DATA/"ir44.json")
+        self.path.write_bytes(pack.read_bytes())
+        run()
+        wrong=json.loads(pack.read_bytes())
+        wrong["layer"]=15
+        self.path.write_text(json.dumps(wrong))
+        with self.assertRaises(AssertionError):
+            run()
+        wrong=json.loads(pack.read_bytes())
+        wrong["metrics"]["24576"]["candidate vs reference"]["heads"].pop()
+        self.path.write_text(json.dumps(wrong))
+        with self.assertRaises(AssertionError):
+            run()
 
     def test_reject_other_board_and_other_ir(self):
         with self.assertRaises(AssertionError):

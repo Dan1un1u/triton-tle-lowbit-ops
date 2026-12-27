@@ -81,6 +81,13 @@ class NaturalWorker(frozen.GraphReplayWorker):
                 self.current=self.binding
         return info
 
+    def watch_audit_input(self,index,layer):
+        from .witness73 import Witness
+        assert self.binding and not self.previous and not hasattr(self.binding,"joint")
+        self.binding.joint=Witness(index,layer)
+        self.audit_witness=True
+        return True
+
     def install_twin61_s5000(self):
         from .twin61 import Twin
         assert self.previous and self.same_writer and self.ingress
@@ -129,6 +136,9 @@ class NaturalWorker(frozen.GraphReplayWorker):
         assert self.model_runner._sample is self.fixed_decode.original
         if self.binding:
             pv = self.binding.finish()
+            if getattr(self,"audit_witness",False):
+                report["witness73"]=pv.pop("joint")
+                del self.binding.joint,self.audit_witness
             report["pv"] = pv
             if hasattr(self,"query62"):
                 report["query62"]=self.query62.finish()
@@ -216,6 +226,9 @@ def main():
     p.add_argument("--retrieval57",choices=("recheck","fresh"),
                    help="Only diagnostic scores of the fixed, balanced table prompts")
     p.add_argument("--joint-scan",action="store_true",help="No timing. Compare R44, FP16 and R51 on the same QKV")
+    p.add_argument("--audit-witness",type=int,nargs=2,metavar=("INDEX","LAYER"),
+                   help="Capture one case in the untimed layer audit. Never use in speed runs.")
+    p.add_argument("--witness-only",action="store_true",help="Debug one prompt without replaying its predecessors")
     p.add_argument("--layer-audit",action="store_true",help="Untimed comparisons on 48 fixed prompts. No task scores")
     p.add_argument("--audit-rest",action="store_true",help="Use the remaining 336 prompts in adaptive --layer-audit")
     p.add_argument("--paired-protect",type=int,nargs="+",help="Also evaluate stricter protection on each prompt in ABBA order")
@@ -229,6 +242,13 @@ def main():
     p.add_argument("--query62",action="store_true",help="Old retrieval only: float rescue of 128 vs 8192 final rows")
     p.add_argument("--budget-validation",action="store_true",help="Locked R51 vs R44 on the 832 tasks or the separate 768 retrieval prompts")
     args = p.parse_args()
+    if args.witness_only:
+        assert args.audit_witness
+    if args.audit_witness:
+        assert TESTED and args.layer_audit and args.adaptive and args.protect==[4,14,45]
+        assert 0<=args.audit_witness[1]<48 and args.audit_witness[1] not in args.protect
+        assert not any((args.crossover,args.joint_scan,args.prefix_budget,args.repeat_input,
+                        args.frozen_pair,args.retrieval57,args.step_audit,args.record_projection))
     if args.budget_validation:
         assert args.prefix_budget and args.same_writer and args.first==0 and args.warmup==6
         assert (args.retrieval57=="fresh" and args.crossover=="triple" and args.count==768 and not args.extended44) or (
@@ -385,6 +405,10 @@ def main():
                 have=set(subset)
                 subset=[i for i in range(384) if i not in have]
                 assert len(subset)==336
+            if args.audit_witness:
+                assert args.audit_witness[0] in subset
+                if args.witness_only:
+                    subset=[args.audit_witness[0]]
             rows=[rows[i] for i in subset]
     probes=[]
     if args.dev_scan:
@@ -429,6 +453,9 @@ def main():
         head["extended44"]=True
     if args.unseen32:
         head["unseen32"]=True
+    if args.audit_witness:
+        head["audit_witness"]=args.audit_witness
+        head["witness_only"]=args.witness_only
     if args.layer_audit:
         head.update(layer_audit=True,count=len(rows),indices=subset,common_layers=args.common_layers)
     if args.center_study:
@@ -526,6 +553,9 @@ def main():
                 mode=seq[(idx-int(args.scan))%6] if idx>=0 else ("frozen","matched","candidate")[idx%3]
             if args.layer_audit or (args.scan and idx==0):
                 mode="compare"
+            if args.audit_witness and idx>=0 and subset[idx]==args.audit_witness[0]:
+                ready,=engine.collective_rpc("watch_audit_input",timeout=60,args=tuple(args.audit_witness))
+                assert ready
             engine.collective_rpc("begin_natural_s5000", timeout=60,args=(mode,masks[slot]))
             t = time.monotonic()
             response, = engine.generate([{"prompt_token_ids":item[1]}], sampler, use_tqdm=False)

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>S5000 · 32K FP8 Attention PV 研究复核</title>
+<style>
+:root{--fg:#162f43;--muted:#486072;--accent:#00685b;--line:#d8e2e8;--light:#e9f5f0;--p:#245691;--d:#087b70;--w:#8b431a}
+*{box-sizing:border-box}
+html{scroll-padding-top:14px}
+body{margin:0;background:#f3f6f7;color:var(--fg);font:16px/1.65 "Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{width:min(1180px,96%);margin:auto}
+main{padding:18px 0 45px}
+header{background:#102f44;color:white}
+header>div{padding:24px 26px 21px;display:grid;grid-template-columns:1fr auto;align-items:end;gap:10px}
+header .sup{font-size:15px;letter-spacing:.6px;color:#8ee2d5;font-weight:bold}
+h1,h2,h3,p,fieldset{margin:0}
+h1{font-size:clamp(24px,3.1vw,36px);line-height:1.32;margin:9px 0;font-weight:650}
+header p,header a{color:#deebf4;font-size:14px}
+nav{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:end}
+a{color:var(--p);text-underline-offset:4px}
+section{background:white;padding:24px 28px;border-radius:12px;margin-bottom:16px;border:1px solid var(--line)}
+h2{font-size:22px;line-height:1.4;margin:0 0 10px}
+h3{font-size:17px;margin:20px 0 6px}
+.muted,small{color:var(--muted);font-size:14px}
+.explain{margin:12px 0 0}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}
+.tiles>div{border-left:1px solid var(--line);padding-left:22px}
+.tiles>div:first-child{border:0;padding:0}
+strong{font-weight:650}
+.tiles b{display:block;font-size:clamp(26px,3.5vw,39px);line-height:1.35;letter-spacing:-.8px;color:var(--accent)}
+.tiles span{font-size:15px;font-weight:600}
+.tiles small{display:block}
+fieldset{border:none;padding:0;display:flex;flex-wrap:wrap;gap:7px}
+legend.sr{position:absolute;left:-9999px}
+label{display:flex;align-items:center;gap:5px;cursor:pointer;font-size:14px;line-height:1.4;border:1px solid var(--line);border-radius:6px;padding:8px 13px}
+label input{accent-color:var(--accent);width:14px;height:14px;margin:0 3px 0 0}
+label:has(input:checked){background:var(--light);border-color:#89b8ad;color:var(--accent);font-weight:600}
+label:focus-within{outline:2px solid var(--p)}
+article{margin-top:16px}
+article>p{font-size:15px;color:var(--muted)}
+@supports selector(body:has(input:checked)){
+ $toggles
+}
+.box{overflow-x:auto}
+table{white-space:nowrap;border-collapse:collapse;width:100%;margin-top:12px;font-size:14.5px;text-align:right}
+th,td{border-bottom:1px solid var(--line);padding:8px 11px}
+th:first-child,td:first-child{text-align:left;padding-left:2px}
+thead th{color:var(--muted);font-size:14px;font-weight:550}
+tr.emph td{font-weight:650;color:var(--accent);border:0;background:var(--light)}
+tr.emph td:first-child{padding-left:9px}
+figure{margin:18px 0 12px}
+.legend{display:flex;gap:17px;font-size:14px;color:var(--muted);align-items:center;margin-bottom:8px}
+.legend i{background:var(--p);display:inline-block;width:10px;height:10px;vertical-align:middle;margin-right:5px;border-radius:2px}
+.legend span:nth-child(2) i{background:var(--d)}
+.legend span:nth-child(3) i{background:#acbecb}
+.line{display:grid;grid-template-columns:180px 1fr 110px;gap:12px;align-items:center;margin:7px 0;font-size:15px}
+.line strong{text-align:right}
+.stack{height:35px;display:flex;align-items:center;background:#acbecb;color:white;font-size:14px;font-weight:600;text-align:center;border-radius:3px;overflow:hidden}
+.stack span{display:block;line-height:35px;background:var(--p)}
+.stack span+span{background:var(--d)}
+.totals{display:flex;gap:0 18px;align-items:baseline;flex-wrap:wrap;margin:4px 0 0}
+.totals b{font-size:29px;color:var(--accent)}
+.totals span{font-size:16px}
+.explain strong{color:var(--accent)}
+.note{background:#fef5e9;color:#744017;padding:11px 15px;border-radius:6px;margin-top:15px;font-size:15px}
+ul{margin:10px 0;padding-left:20px}
+li{margin:8px 0}
+footer{color:var(--muted);font-size:14px;margin:0 25px}
+footer a{display:inline-block;margin:5px 18px 5px 0}
+@media(max-width:800px){
+ header>div{grid-template-columns:1fr;padding:21px 14px}
+ nav{justify-content:start}section{padding:17px 14px}main{padding-top:12px}
+ .tiles{grid-template-columns:1fr;gap:10px}
+ .tiles>div{border-left:0;border-top:1px solid var(--line);padding:9px 0 0}
+ .tiles b{display:inline-block;margin:0 12px}.tiles small{font-size:13px}
+ .line{grid-template-columns:1fr auto;gap:3px;margin:10px 0}.line .track{grid-row:2;grid-column:1/3}
+ .stack,.stack span{line-height:29px;height:29px;font-size:12px}
+ .legend{gap:10px;flex-wrap:wrap}h2{font-size:20px}
+ label{font-size:14px;padding:8px}.box{font-size:13px}.box:before{display:block;content:"左右滑动查看完整数据";font-size:12px;color:var(--muted);margin:10px 0 -7px}
+ header>div>div{min-width:0}.sup,footer{overflow-wrap:anywhere}header p{line-height:1.85}
+ footer{margin:0 14px}
+}
+@media print{
+ *{print-color-adjust:exact;-webkit-print-color-adjust:exact}body{background:white;font-size:12px}
+ header>div,main{width:100%}header>div{padding:14px}main{padding:10px 0 0}
+ section{border:0;padding:12px 0;margin:0;break-inside:avoid}
+ fieldset,nav{display:none}table,thead th{font-size:11px}td,th{padding:5px 4px}
+ .line{grid-template-columns:124px 1fr 80px}.box{overflow:visible}
+ .tiles{grid-template-columns:repeat(3,1fr)}.tiles>div{padding:0 6px;border:0}
+ .tiles span,.tiles small,.line,.totals span,small,.muted,.note,article>p{font-size:12px}
+ .box:before{display:none}.line .track{grid-column:2;grid-row:1}.tiles b,.totals b{font-size:22px}
+ h2{font-size:18px}.tiles{gap:8px}footer{font-size:11px}
+}
+details {margin:14px 0 0;border-top:1px solid #d9e1e4;padding-top:14px}
+summary {cursor:pointer;font-weight:bold;color:#006a67}
+details[open] summary {margin-bottom:12px}
+</style>
+</head>
+<body>
+<header><div>
+<div><div class="sup">摩尔线程 S5000　 /　Qwen3-30B-A3B-Instruct-2507</div>
+<h1>FP8 Attention PV 的整模收益</h1>
+<p>单卡 TP=1　·　并发 1　·　32,768 输入　·　128 输出　·　8,192 分块　·　vLLM 图模式</p></div>
+<nav aria-label="报告目录"><a href="#engine">整模</a><a href="#operator">算子</a><a href="#scores">精度</a><a href="#why">方法</a></nav>
+</div></header>
+<main>
+<section class="tiles" aria-label="主批结果">$tiles</section>
+<section id="engine">
+<h2>整模对照</h2>
+$series
+<p class="muted explain">条形内部为该阶段占整请求的百分比。整请求还包含少量框架开销。节省量按基准减候选，负值表示变慢。方括号为同题配对的 95% 区间。</p>
+<details>
+<summary>按任务查看相对官方 BF16 的加速与达标次数</summary>
+$stability
+<p class="muted">每行用该卡同一批题的整请求均值相除，按题配对。5 号和 2 号卡使用相同的 384 题，6 号使用另外的 832 题。逐题最小值只适用于已测请求。</p>
+</details>
+</section>
+<section id="operator">
+<h2>完整 Attention 的单算子对照</h2>
+$ops
+</section>
+<section id="scores">
+<h2>先验证数值，再看生成质量</h2>
+$checks
+<h3>自然生成的任务分数</h3>
+$scores
+<p class="muted explain">问答采用规范化 EM 和词级 F1。检索要求 8 项均正确且顺序一致，另报按位置的字段命中率。分差为候选减冻结自研 W8A8。按提示重抽样 20,000 次，8 个字段不拆开抽样。区间跨零不能证明等效。</p>
+</section>
+<section id="why">
+<h2>为什么量化有用</h2>
+$story
+</section>
+<footer>
+<p>研究分支 research/pv-quant-s5000　·　$rev　·　内容可离线浏览，点击以下链接会访问 GitHub。</p>
+$refs
+</footer>
+</main>
+</body></html>
