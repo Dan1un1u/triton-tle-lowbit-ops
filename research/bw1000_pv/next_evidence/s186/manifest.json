@@ -7,12 +7,16 @@
     "moe.json": "bff6967c03a32c504c4e20f784e1bbfc08cc9dd3cd6a2a2cec0772611f8e3837",
     "routing.json": "38218b7a92e83040ec8a9fe8d9b4e7d96f35b334ab3ac25a0a97d07333e28f74",
     "pageproof.json": "9b62fb0010a1b9ff45ca3a6819ac959b615190220a3e262e3603357fddb32ca6",
-    "mvproof.json": "719447d3adc05890e6886f5f4e6c5cbbfbf8351a583491c83e85fe47e01e0521"
+    "mvproof.json": "719447d3adc05890e6886f5f4e6c5cbbfbf8351a583491c83e85fe47e01e0521",
+    "joint.json": "a6e7b73671229a8a8c084aaaa52153231d9eda76d2f17e935936d17a88c9b89f"
   },
   "notes": {
     "mv": "s186mv",
     "pages": "s186pages",
     "attention": "s186",
-    "expert": "s186"
+    "expert": "s186",
+    "natural": "n186",
+    "label": "candidate",
+    "natural_source": "7e65e8ca18f4fbca270dbf32cb5cde18d4e5d4e3"
   }
 }

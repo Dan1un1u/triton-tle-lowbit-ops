@@ -46,6 +46,23 @@ def check(directory):
                     assert len(r["by_group"])==32 and sum(r["by_group"])==sum(r["parity"])
                     if arm=="1246":
                         assert r["unequal"]==r["nonfinite"]==0
+    if m.get("notes", {}).get("source_cases"):
+        # Same twelve real cache states, no dependence on numerical paths in other arms.
+        cases = (2, 5, 9, 17, 23, 29, 34, 40, 45, 50, 56, 62)
+        assert set(records) == {"case" + str(n) for n in cases}
+        stages = [(k, v) for k in (24576, 32768) for v in (1246, 1184, 1213, 1215, 1153)]
+        for case, x in records.items():
+            origin = directory.parent / (m["notes"]["source_cases"] + case)
+            assert x["complete"] and x["numerical_only"] and x["query_set"]["direction"]
+            assert x["snapshot"] == sha(origin / "live.json")
+            assert [(t["keys"], t["variant"]) for t in x["tests"]] == stages
+            for t in x["tests"]:
+                assert t["layer"] == 43 and t["gain"] == 1.0
+                vectors = [t["direction"][k] for k in ("score", "pv", "cross", "total")]
+                assert all(len(v) == 32 for v in vectors)
+                for score, pv, cross, total in zip(*vectors):
+                    assert min(score, pv, total) >= 0
+                    assert abs(score**2 + pv**2 + cross - total**2) < 1e-9
     if records.get("control", {}).get("query_set", {}).get("sharing"):
         control = records["control"]
         assert control["complete"] and control["numerical_only"]
