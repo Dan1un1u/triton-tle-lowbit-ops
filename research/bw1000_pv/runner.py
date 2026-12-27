@@ -295,7 +295,7 @@ def launch():
     if a.inputs:
         extra += ["-v", str(a.inputs.resolve(strict=True)) + ":/cases:ro"]
     if a.first_inputs:
-        assert a.action in ("op", "rescue") and a.inputs
+        assert a.action in ("op", "rescue", "delta") and a.inputs
         extra += ["-v", str(a.first_inputs.resolve(strict=True)) + ":/first:ro"]
     if a.action in ("capture", "capturepv"):
         assert a.capture_to
