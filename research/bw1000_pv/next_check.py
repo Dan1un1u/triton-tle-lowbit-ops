@@ -53,20 +53,42 @@ def check(directory):
                 assert math.isfinite(a["pv_only_l2"]) and a["pv_only_l2"] >= 0
                 if t.get("time"):
                     assert t["time"]["median_us"][f"pv{v}_full"] > 0
-    if directory.name == "b132":
+    if directory.name in ("b132","b142"):
+        variant = 1184 if directory.name=="b132" else 1209
         for label, n in (("front",8), ("back",6)):
             cases=records[label]["tests"]
             assert records[label]["complete"] and len(cases)==4
             assert {(r["variant"],r["dtype"]) for r in cases} == {
-                (v,dtype) for v in (1153,1184) for dtype in ("torch.float16","torch.bfloat16")}
+                (v,dtype) for v in (1153,variant) for dtype in ("torch.float16","torch.bfloat16")}
             for r in cases:
                 assert len(r["checks"])==n
                 assert all(c["prior_elements_changed"]==0 for c in r["checks"])
-        for label, v in (("stress",1184),("control",1153)):
+        for label, v in (("stress",variant),("control",1153)):
+            if label=="control" and variant==1209:
+                continue
             assert records[label]["variant"]==v and len(records[label]["tests"])==2
             for trials in records[label]["tests"].values():
                 assert len(trials)==13 and all(0<=t["l2"]<.01 for t in trials)
                 assert max(t["flags"] for t in trials)==8192
+    if directory.name=="b142":
+        loops = [r["inner"] for r in records["linked"]["kernels"].values()]
+        assert sum(int(x["histogram"].get("v_lshlrev_b64",0)==32) for x in loops)==6
+        assert all(a["accuracy"]["1209"]["rescued_waves"]==0 for a in records["both"]["tests"])
+        assert all(a["time"]["median_us"]["pv1209_full"]<a["time"]["median_us"]["pv1153_full"]
+                   for a in records["both"]["tests"])
+    if "alias" in records:
+        case=records["alias"]
+        proof=json.loads((directory.parent/m["notes"]["proofs"]/"both.json").read_bytes())
+        assert case["binary"]==proof["binary"] and case["stage"]==proof["stage"]
+        assert case["complete"] and set(case["trials"])=={"torch.float16","torch.bfloat16"}
+        for trial in case["trials"].values():
+            assert trial["metadata"]==dict(blocks=4096,maxima=256,equal=True)
+            assert trial["prior_changed"]==0 and len(trial["cases"])==5
+            assert all(r["unrelated_changes"]==0 and r["repaired"]==1 and 0<=r["max_abs"]<.01
+                       for r in trial["cases"])
+            x=next(r for r in trial["cases"] if r["case"]=="positive_alias")
+            assert x["unbounded_error"]>1 and x["unbounded_flags"]==0
+    if directory.name=="b132":
         full=records["real"]["tests"]
         assert len(full)==8 and all(t["layer"] in (0,1) for t in full)
         assert all(max(t["accuracy"]["1184"]["head_pv_l2"])<.01 for t in full)
@@ -354,6 +376,12 @@ def check(directory):
                 return math.isclose(x,y,rel_tol=2.e-11,abs_tol=2.e-9)
             return x==y
         assert same(expected,observed), directory
+    if "sites" in records:
+        import site_study
+        info=records["sites"]
+        assert site_study.analyze(info,records["both"])==info["summary"]
+        assert info["board"]==bus and info["route"]==records["routing"]["binary"]
+        assert info["producer"]==m["files"]["joint.json"]
     if "system" in records:
         from system_study import analyze as crossover
         run = records["system"]

@@ -1,0 +1,227 @@
+{
+  "binary": "df816e871a185ccc8131128f0cc6932da8c16074bd4bc79195d86b3fd9c4c213",
+  "stage": "98dff43bafba3f99976075ba9d2c22db6a4e77a26cac482973269eb69e8b8d73",
+  "complete": true,
+  "tests": [
+    {
+      "dtype": "torch.float16",
+      "variant": 1153,
+      "token_mask": true,
+      "checks": [
+        {
+          "case": "front_value",
+          "position": 15,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 33492992
+        },
+        {
+          "case": "front_value",
+          "position": 255,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32509952
+        },
+        {
+          "case": "front_value",
+          "position": 256,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32497536
+        },
+        {
+          "case": "front_value",
+          "position": 1031,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 29323136
+        },
+        {
+          "case": "front_value",
+          "position": 2047,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 25162160
+        },
+        {
+          "case": "front_value",
+          "position": 2048,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 25165824
+        },
+        {
+          "case": "front_value",
+          "position": 2065,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 25096192
+        },
+        {
+          "case": "front_value",
+          "position": 8191,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 4096
+        }
+      ]
+    },
+    {
+      "dtype": "torch.float16",
+      "variant": 1209,
+      "token_mask": true,
+      "checks": [
+        {
+          "case": "front_value",
+          "position": 15,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 33492992
+        },
+        {
+          "case": "front_value",
+          "position": 255,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32509952
+        },
+        {
+          "case": "front_value",
+          "position": 256,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32497536
+        },
+        {
+          "case": "front_value",
+          "position": 1031,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 29323136
+        },
+        {
+          "case": "front_value",
+          "position": 2047,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 25162160
+        },
+        {
+          "case": "front_value",
+          "position": 2048,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 25165824
+        },
+        {
+          "case": "front_value",
+          "position": 2065,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 25096192
+        },
+        {
+          "case": "front_value",
+          "position": 8191,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 4096
+        }
+      ]
+    },
+    {
+      "dtype": "torch.bfloat16",
+      "variant": 1153,
+      "token_mask": true,
+      "checks": [
+        {
+          "case": "front_value",
+          "position": 15,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 33258488
+        },
+        {
+          "case": "front_value",
+          "position": 255,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32279264
+        },
+        {
+          "case": "front_value",
+          "position": 256,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32172944
+        },
+        {
+          "case": "front_value",
+          "position": 1031,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 29000168
+        },
+        {
+          "case": "front_value",
+          "position": 2047,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 24838904
+        },
+        {
+          "case": "front_value",
+          "position": 2048,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 24911424
+        },
+        {
+          "case": "front_value",
+          "position": 2065,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 24840272
+        },
+        {
+          "case": "front_value",
+          "position": 8191,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 3992
+        }
+      ]
+    },
+    {
+      "dtype": "torch.bfloat16",
+      "variant": 1209,
+      "token_mask": true,
+      "checks": [
+        {
+          "case": "front_value",
+          "position": 15,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 33258504
+        },
+        {
+          "case": "front_value",
+          "position": 255,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32279272
+        },
+        {
+          "case": "front_value",
+          "position": 256,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 32172984
+        },
+        {
+          "case": "front_value",
+          "position": 1031,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 29000208
+        },
+        {
+          "case": "front_value",
+          "position": 2047,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 24838968
+        },
+        {
+          "case": "front_value",
+          "position": 2048,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 24911424
+        },
+        {
+          "case": "front_value",
+          "position": 2065,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 24840288
+        },
+        {
+          "case": "front_value",
+          "position": 8191,
+          "prior_elements_changed": 0,
+          "visible_elements_changed": 3992
+        }
+      ]
+    }
+  ]
+}
