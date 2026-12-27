@@ -1,0 +1,192 @@
+"""Frozen-model MLP driver. Exports pinned sources into an isolated job."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import statistics
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+BASE = HERE.parents[1]
+sys.path.insert(0, str(HERE.parent / "pv_quant"))
+import handoff as hf
+from handoff import save, digest, choose
+
+BASELINE = "5faa5c074ade4ec0cee248952ef0b1055c0e46f0"
+# Changes to shared consumers (RMS, Attention, dense GEMM) are not allowed.
+SOURCES = ("qwen3_int8/t150_moe.py", "portable/swiglu.py", "qwen3_int8/int8_gemm.py",
+           "qwen3_int8/vllm_t150_portable.py", "qwen3_int8/vllm_t150_ixformer.py")
+
+
+def change(path, old, new, n=1):
+    src = path.read_text()
+    if src.count(old) != n:
+        raise ValueError((path, src.count(old), old))
+    path.write_text(src.replace(old, new))
+
+
+def overlay(tree, args, job):
+    m = tree / "qwen3_int8"
+    variant = args.variant
+    probe = variant == "probe"
+    candidate = variant != "frozen"
+    bench = m / "bench_vllm_graph_32k.py"
+    moe = m / "t150_moe.py"
+    runtime = m / "vllm_t150_portable.py"
+    paths = list(SOURCES)
+    srcs = {}
+    if candidate:
+        for rel in SOURCES:
+            a, b = BASE / rel, tree / rel
+            srcs[rel] = digest(a)
+            if b == runtime:
+                # Reapply only the editable MoE function over the PV-patched runtime.
+                start, end = "def moe(", "\n\n@cache\ndef install("
+                candidate_src = a.read_text()
+                raw = subprocess.check_output(["git", "show", hf.PIN + ":" + rel], cwd=BASE).decode()
+                def cut(t):
+                    l, r = t.index(start), t.index(end, t.index(start))
+                    return t[:l], t[l:r], t[r:]
+                p, func, q = cut(candidate_src)
+                p0, _, q0 = cut(raw)
+                if p != p0 or q != q0:
+                    raise ValueError("edit the MoE body only, keep PV, RMS and dense frozen")
+                p1, _, q1 = cut(b.read_text())
+                b.write_text(p1 + func + q1)
+            else:
+                if rel.endswith(("vllm_t150_ixformer.py", "int8_gemm.py")) and digest(b) != digest(a):
+                    raise ValueError("put MLP changes in mlp_kernels, keep shared projections frozen")
+                shutil.copyfile(a, b)
+    if probe:
+        change(moe, "_expand_expert_input", "_probe_expand_expert_input", 2)
+    shutil.copyfile(HERE / "worker.py", m / "mlp_worker.py")
+    paths.append("qwen3_int8/mlp_worker.py")
+    change(bench, '    portable = os.environ.get("FLAGOS_T150_PORTABLE") == "1"\n    if portable:',
+           '    import mlp_worker as _mw\n    _mw.install()\n    portable = os.environ.get("FLAGOS_T150_PORTABLE") == "1"\n    if portable:')
+    change(bench, '        pv_runtime.begin(arm)', '        pv_runtime.begin(arm)\n        _mw.begin(self.rank)')
+    change(bench, '            "rank": self.rank,', '            "rank": self.rank,\n            "mlp":_mw.finish(),')
+    # No MLP fallback is valid for either of these serving shapes.
+    call = "        down = expert_products(layer, codes, scales, ids, ixf.moe_compute_token_index, output_dtype=x.dtype)"
+    change(runtime, call,
+           '        import mlp_worker as _audit\n'
+           '        if rows == 8192:\n'
+           '            _audit.entered(layer, codes, scales, ids, topk_weights, x)\n'
+           + call + '\n        if rows in (8192, 1) and down is None:\n            raise RuntimeError("unexpected MoE fallback")')
+    if args.profile:
+        instrument(m, bench, runtime)
+    hashes = {k: digest(tree/k) for k in paths}
+    meta = dict(sources=hashes, worktree=srcs, variant=variant,
+                profile=args.profile, capture=args.capture, input_digest=digest(m / "stage_inputs.json"),
+                driver=digest(bench))
+    meta["source_id"] = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+    save(m/"mlp_config.json", meta)
+    save(job/"mlp.json", meta)
+    return meta
+
+
+def instrument(m, bench, runtime):
+    shutil.copyfile(HERE / "graph_scopes.py", m / "mlp_scopes.py")
+    change(bench, "    _mw.install()", "    _mw.install()\n    import mlp_scopes as _dp\n    _dp.install()")
+    change(bench, "            replay(graph)", """            step=self.flagos_graph_replays+1
+            _dp.before_replay(graph,step)
+            replay(graph)
+            _dp.record_replay(graph,step)""")
+    change(bench, "        _mw.begin(self.rank)", "        _mw.begin(self.rank)\n        _dp.begin_request()")
+    change(bench, '            "rank": self.rank,', '            "rank": self.rank,\n            "segments":_dp.finish_request(),')
+    change(bench, '        report["profiled_request"] = measure(engine, ids, output, sampler, args.repeats)',
+           '        report["profiled_request"] = measure(engine, ids, output, sampler, args.repeats, "full_block127")\n'
+           '        report["profiled_request"].pop("_tokens")')
+    change(m / "run_t150_portable.sh", "--model /models/int8", "--request-trace-after /reports/kernel.json --model /models/int8")
+    # Scope changes add observation nodes to a diagnostic graph only.
+    mo = m / "t150_moe.py"
+    change(mo, "        gate_up = route_gemv", '        from mlp_scopes import transition\n        transition("gate",True)\n        gate_up = route_gemv')
+    change(mo, "        hidden, row_scales = swiglu_int8(gate_up)",
+           '        transition("gate",False)\n        transition("swiglu",True)\n        hidden, row_scales = swiglu_int8(gate_up)\n        transition("swiglu",False)')
+    change(mo, "        return route_gemv(hidden", '        transition("down",True)\n        proj = route_gemv(hidden')
+    change(mo, "                          broadcast_input=False)\n", '                          broadcast_input=False)\n        transition("down",False)\n        return proj\n')
+    change(runtime, '            return ixf.moe_output_reduce_sum(',
+           '            from mlp_scopes import transition\n            transition("reduce",True)\n            result = ixf.moe_output_reduce_sum(')
+    change(runtime, '            )\n\n    src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index',
+           '            )\n            transition("reduce",False)\n            return result\n\n    src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index')
+
+
+def check(job, runinfo, samples):
+    folder = job.parent.parent / job.name
+    report = json.loads((folder / "requests.json").read_bytes())
+    compiled = {}
+    for rank in (0, 1):
+        d = json.loads((folder / f"mlp-r{rank}.json").read_bytes())
+        assert d["rank"] == rank and d["loaded"] == runinfo["sources"]
+        counts = {}
+        for obj in d["jit"]:
+            k = obj["name"]
+            counts[k] = counts.get(k, 0) + obj["first_warmup"]
+        assert counts.get("_expert_block_gemm") == 384, counts
+        name = ("_probe" if runinfo["variant"] == "probe" else "") + "_expand_expert_input"
+        assert counts.get(name) == 192 and counts.get("_swiglu_int8_width384_warp_rows") == 192, counts
+        compiled[str(rank)] = d
+        print("DISPATCH", rank, counts)
+    for s in report["warmup"] + report["samples"]:
+        assert [w["mlp"] for w in s["workers"]] == [dict(calls=192, variant=runinfo["variant"],
+                                                         source=runinfo["source_id"])] * 2
+    assert len(report["samples"]) == samples
+    save(job/"dispatch.json", compiled)
+
+
+def site(args):
+    root = Path(os.getenv("FLAGOS_T150_ROOT", "/data1/flagos-qwen3-tiangai150")).resolve()
+    runtime = Path(os.getenv("FLAGOS_T150_RUNTIME", root / "baselines/qwen3-30b-tiangai150-20261204")).resolve()
+    if not args.assets:
+        args.assets = root / "baselines/t150-block127-v1"
+    devices = choose(args.board)
+    env = {k:v for k,v in os.environ.items() if not k.startswith(
+        ("PV_", "FLAGOS_", "VLLM_", "USE_FLAGGEMS", "PYTHONOPTIMIZE", "T150_"))}
+    env.update(FLAGOS_T150_ROOT=str(root), FLAGOS_T150_DEVICES=devices,
+               FLAGOS_T150_OVERLAY=str(runtime / "overlay/site"))
+    return root, runtime, devices, env
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--variant", default="probe", choices=["frozen","probe"])
+    parser.add_argument("--board", type=int)
+    parser.add_argument("--shard", type=int, default=0, choices=range(6))
+    parser.add_argument("--samples", type=int, default=3, choices=range(1,65))
+    parser.add_argument("--assets", type=Path)
+    parser.add_argument("--capture", action="store_true")
+    parser.add_argument("--profile", action="store_true")
+    args = parser.parse_args()
+    args.only = "model"
+    if not __debug__:
+        raise RuntimeError("assertions required")
+    root, runtime, devices, env = site(args)
+    work = root / "reports" / ("mlp-" + secrets.token_hex(6))
+    work.mkdir(mode=0o700)
+    print("RUN_DIR", work, "DIES", devices, flush=True)
+    manifest = dict(variant=args.variant, base=BASELINE, snapshot=hf.PIN, devices=devices,
+                    head=os.getenv("T150_DEVELOPMENT_SHA") or subprocess.check_output(["git","rev-parse","HEAD"],cwd=BASE,text=True).strip(),
+                    shard=args.shard,samples=args.samples,profile=args.profile,capture=args.capture)
+    save(work / "manifest.json", manifest)
+    job = work / f"{work.name}-{args.shard}-block-dev"
+    job.mkdir()
+    tree, meta = hf.build(job, "block", env, args)
+    info = overlay(tree, args, job)
+    subprocess.run([sys.executable, tree/"backends/tiangai150/tools/verify-runtime.py",
+                    env["FLAGOS_T150_BENCH_DATA"],runtime,root], check=True)
+    rows = hf.model(tree,env,args,job,"candidate",meta,[])
+    check(job, info, args.samples)
+    approved = {r["values"]["block"]["input_hash"]: r["values"]["block"]["domain"]
+                for r in json.loads((HERE.parent / "pv_quant/stage_pairs.json").read_bytes()) if r["board"] == args.shard}
+    assert all(approved[r["input_hash"]] == r["domain"] for r in rows)
+    save(work / "rows.json", {args.variant: rows})
+    print("DIAGNOSTIC ONLY" if args.capture or args.profile else "MEDIANS", args.variant,
+          [statistics.median(x[k] for x in rows) for k in hf.audit.TIMES])
+
+
+if __name__ == "__main__":
+    main()
+

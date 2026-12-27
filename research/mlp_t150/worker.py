@@ -1,0 +1,106 @@
+"""Rank-local audit. The JIT hook is removed before timed requests."""
+from collections import Counter
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+import torch
+from triton.runtime.jit import JITFunction
+from signed_elf import sections
+
+WORK = Path(__file__).resolve().parents[1]
+CONFIG = json.loads(Path(__file__).with_name("mlp_config.json").read_bytes())
+OUT = Path("/reports")
+N = -1
+RANK = None
+calls = 0
+objects = {}
+launches = Counter()
+loads = []
+original = JITFunction.run
+
+
+def fingerprint(obj):
+    elf = obj.asm["cubin"]
+    return dict(
+        binary=hashlib.sha256(elf).hexdigest(), sections=sections(elf),
+        regs=obj.n_regs, spills=obj.n_spills, smem=obj.metadata.shared,
+        warps=obj.metadata.num_warps,
+        int8_mma="matrix.mad.i32" in obj.asm.get("llir", ""),
+    )
+
+
+def tapped(self, *args, **kw):
+    obj = original(self, *args, **kw)
+    if obj is not None and hasattr(self, "fn"):
+        module = self.fn.__module__
+        if module.endswith(("t150_moe", "mlp_kernels", "swiglu", "int8_gemm", "mlp_candidate")):
+            name = self.fn.__name__
+            if "dense" in name or name.startswith("_scaled"):
+                return obj
+            key = (name, id(obj))
+            if N == 0:
+                launches[str(key)] += 1
+            if key not in objects:
+                objects[key] = dict(name=name, module=module, **fingerprint(obj))
+    return obj
+
+
+def install():
+    JITFunction.run = tapped
+
+
+def begin(rank):
+    global N, RANK, calls
+    RANK = rank
+    N += 1
+    calls = 0
+    if N == 1:
+        JITFunction.run = original
+
+
+def entered(layer, codes, scales, ids, weights, x):
+    global calls
+    if N < 0 or codes.shape[0] != 8192:
+        return
+    chunk, index = divmod(calls, 48)
+    calls += 1
+    if CONFIG["capture"] and N == 2:
+        # First real natural request only, explicitly excluded from speed comparisons.
+        # Route IDs are already computed. No extra ixf index launches in the worker.
+        loads.append(ids.detach().clone())
+        if index == (0, 12, 24, 47)[chunk]:
+            data = dict(codes=codes, scales=scales, ids=ids, weights=weights, x=x)
+            for key in ("w13_weight", "w13_weight_scale", "w2_weight", "w2_weight_scale"):
+                data[key] = getattr(layer, key)
+            data = {k: v.detach().contiguous().to("cpu", copy=True) for k, v in data.items()}
+            data.update(rank=RANK, layer=index, chunk=chunk, name=str(getattr(layer, "prefix", "")))
+            torch.save(data, OUT / f"input-r{RANK}-c{chunk}-l{index}.pt")
+
+
+def finish():
+    assert calls == 192, (RANK, calls)
+    if N == 0:
+        files = {}
+        expected = CONFIG["sources"]
+        for module in list(sys.modules.values()):
+            path = getattr(module, "__file__", None)
+            if not path or not str(path).startswith("/work/"):
+                continue
+            path = Path(path).resolve()
+            rel = str(path.relative_to(WORK))
+            if rel in expected:
+                files[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
+        assert all(files.get(k) == v for k, v in expected.items()), (files, expected)
+        data = dict(rank=RANK, loaded=files, paths=[str(WORK/k) for k in files],
+                    jit=[dict(**rec, first_warmup=launches[str(key)]) for key, rec in objects.items()])
+        (OUT / f"mlp-r{RANK}.json").write_text(json.dumps(data, indent=2))
+    if CONFIG["capture"] and N == 2:
+        ids = torch.stack(loads).cpu().long()
+        assert ids.shape == (192, 8192, 8)
+        counts = [torch.bincount(x.flatten(), minlength=128).tolist() for x in ids]
+        (OUT / f"load-r{RANK}.json").write_text(json.dumps(counts))
+        loads.clear()
+    return dict(calls=calls, variant=CONFIG["variant"], source=CONFIG["source_id"])
+

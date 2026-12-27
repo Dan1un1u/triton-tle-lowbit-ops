@@ -1,0 +1,144 @@
+"""Parse a diagnostic export on the host. Never report instrumented timings as speed."""
+import argparse
+from bisect import bisect_right
+from collections import Counter
+import json
+from pathlib import Path
+import re
+from statistics import mean
+
+
+def read(p):
+    return json.loads(p.read_bytes())
+
+
+def merged(events):
+    # One interval per active device. Concurrent kernels are not additive wall time.
+    end = 0
+    total = 0
+    for start, dur, name in sorted(events):
+        total += max(start+dur-max(start,end),0)
+        end = max(start+dur,end)
+    return total/1000
+
+
+def timer(data, by):
+    total = Counter()
+    count = Counter()
+    for a,b,k in data:
+        group = by(a,b,k)
+        total[group] += b/1000
+        count[group] += 1
+    return dict(sum_ms=dict(total),count=dict(count),union_ms=merged(data))
+
+
+def prefill(data):
+    device=sorted((r["ts"],r["dur"],r["name"]) for r in data if r.get("cat") in (
+        "kernel","gpu_memcpy","gpu_memset") and r["dur"]>0)
+    boundary,=[r["ts"] for r in data if r.get("name")=="FLAGOS_T150_DECODE_BEGIN"]
+    all_pre=[ev for ev in device if ev[0]<boundary]
+    pr=[ev for ev in all_pre if not ev[2].startswith(("Memcpy","Memset"))]
+    de=[ev for ev in device if ev[0]>=boundary]
+    names=[k for _,_,k in pr]
+    # Group by verified per-layer landmarks, independent of the Attention implementation.
+    index=[i for i,k in enumerate(names) if "topkGatingSoftmax" in k]
+    groups={}
+    spans=[]
+    for i in index:
+        assert "gemm_tcu_h" in names[i-2] and "moe_compute_" in names[i+3], names[i-2:i+5]
+        assert "expand_expert_input" in names[i+4] and names[i+7]=="_expert_block_gemm"
+        assert names[i+8].startswith("_swiglu") and names[i+10]=="_expert_block_gemm"
+        assert "moe_output_reduce_sum" in names[i+11] and "AllReduce" in names[i+12]
+        assert "_rmsnorm" in names[i-3]
+        labels=["router","topk_cast","topk","topk_norm","topk_norm","route","expand",
+                "tiles","tiles","gate","swiglu_scale","tiles","down","reduce","tp_moe"]
+        for offset,label in enumerate(labels):
+            groups[pr[i-2+offset][0]]=label
+        start,end=pr[i-2][0],pr[i+11][0]+pr[i+11][1]
+        spans.append((end-start)/1000)
+    assert len(index)==192
+    def classify(a,b,k):
+        if a in groups:
+            return groups[a]
+        if "cclDevKernel" in k or "ncclKernel" in k:
+            return "tp_other"
+        if k.startswith("_rmsnorm"):
+            return "norm"
+        if k in ("_scaled_gemm",) or "scaled_int8_quant" in k:
+            return "dense"
+        if "Gemm_tcu_mr" in k:
+            return "head"
+        if k in ("Kernel","_prefill","_write_prefill_kv","_quantize_prefill_query","_both",
+                 "_norm_bound_partials","_stats","_stage_kv_tiles","_summarize"):
+            return "attention_named"
+        if "Memcpy" in k:
+            return "copies"
+        return "other"
+    report=timer(all_pre,classify)
+    report["span_ms"]=(max(a+b for a,b,k in all_pre)-all_pre[0][0])/1000
+    report["device_gap_ms"]=report["span_ms"]-report["union_ms"]
+    report["overlap_ms"]=sum(report["sum_ms"].values())-report["union_ms"]
+    report["router_through_reduce_ms"]=sum(spans)
+    report["moe_chunk_spans_ms"]=[sum(spans[j:j+48]) for j in range(0,len(spans),48)]
+    report["moe_components_by_chunk_ms"]=[]
+    for j in range(0,len(index),48):
+        chunk=[x for x in pr[index[j]-2:index[j+47]+12] if x[0] in groups]
+        report["moe_components_by_chunk_ms"].append(timer(chunk,classify)["sum_ms"])
+    def runtime(pre):
+        cpu=[(r["ts"],r["dur"],r["name"]) for r in data if r.get("cat") in ("cuda_runtime","cuda_driver")
+            and ("Synchronize" in r["name"] or "GraphLaunch" in r["name"]) and (r["ts"]<boundary)==pre]
+        return timer(cpu,lambda a,b,k:k)
+    return dict(prefill=report,decode_external=timer(de,classify),host_pre=runtime(True),host_de=runtime(False))
+
+
+def diagnostic(folder):
+    report=read(folder/"requests.json")
+    assert report["completed"] and report["effective_graph"]=="FULL_DECODE_ONLY"
+    out={}
+    for rank in range(2):
+        rows=read(folder/f"kernel-rank{rank}.json")["traceEvents"]
+        result=prefill([r for r in rows if r.get("ph")=="X"])
+        del rows
+        requests=report["samples"]+[report["profiled_request"]]
+        workers=[next(w for w in item["workers"] if w["rank"]==rank) for item in requests]
+        assert all(w["graph_replays"]==127 for w in workers)
+        samples=workers[0]["segments"]
+        assert all(x["calls"][k]==48 for x in samples for k in ("router","gate","swiglu","down","reduce","moe"))
+        result["graph"]=dict(steps=[x["step"] for x in samples], events=samples[0]["event_nodes"],
+            nodes=samples[0]["unmodified_nodes"],calls=samples[0]["calls"],
+            tagged_ms=mean(x["graph_ms"] for x in samples),
+            ms_per_step={k:mean(x["exclusive_ms"][k] for x in samples) for k in samples[0]["exclusive_ms"]})
+        result["trace_phase_ms"]={key:report["profiled_request"][key]*1e3 for key in ("prefill_s","decode_s","wall_s")}
+        out[str(rank)]=result
+        print(rank,"GPU ms", {k:round(v,2) for k,v in result["prefill"]["sum_ms"].items()})
+        print(rank,"scopes ms/step", {k:round(v,4) for k,v in result["graph"]["ms_per_step"].items()})
+        print(rank,"router to reduce",round(result["prefill"]["router_through_reduce_ms"],2),
+              "device span",round(result["prefill"]["span_ms"],2),"gaps",round(result["prefill"]["device_gap_ms"],2))
+    return out
+
+
+def counters(path):
+    metrics=[]
+    match=r"^\s{4}([^\s].*?)\s{2,}([0-9.]+)\s+(\S+)\s*$"
+    for line in path.read_text().splitlines():
+        if line.startswith("  Kernel: "):
+            k=line[10:].split(" (")[0]
+            metrics.append(dict(kernel=k))
+        if not metrics:
+            continue
+        m=re.match(match,line)
+        if m:
+            name,value,unit=m.groups()
+            metrics[-1][name]=[float(value),unit]
+    return metrics
+
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("folder",type=Path)
+    p.add_argument("--counters",action="store_true")
+    p.add_argument("--output",type=Path,required=True)
+    a=p.parse_args()
+    output=counters(a.folder/"counters.txt") if a.counters else diagnostic(a.folder)
+    a.output.write_text(json.dumps(output,indent=1))
+

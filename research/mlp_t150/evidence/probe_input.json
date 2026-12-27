@@ -1,0 +1,23 @@
+{
+  "sources": {
+    "qwen3_int8/t150_moe.py": "58814f5fed8e5ddc8c80e7281973fcd9b9846bce46f76890be91ba1c6b6d5b61",
+    "portable/swiglu.py": "35288fe2f558f19a553ace683d97e095d8533ac17d6ec8dea3da1812c7fdda1f",
+    "qwen3_int8/int8_gemm.py": "9999fa9000cd6391f33f9f2b8828f34250aca3aa34d34e4869d3f276fa1562f2",
+    "qwen3_int8/vllm_t150_portable.py": "aedd1548495163067f69dd7cbdd8d5211f6de2f17083f97a92ec402bf45fa097",
+    "qwen3_int8/vllm_t150_ixformer.py": "a4f4335664eec530efb1a7e73ac93d9ef1bb44a2dc20cb764334f09671dac223",
+    "qwen3_int8/mlp_worker.py": "88881d0473104598949c0e178d1bda2e516bfc0d787c3b0c3d67f9747c5e58a2"
+  },
+  "worktree": {
+    "qwen3_int8/t150_moe.py": "54269be83b8fb118567eb6a8f7e3d558e33cf44257cb14d713db7dbe0a3adc3e",
+    "portable/swiglu.py": "35288fe2f558f19a553ace683d97e095d8533ac17d6ec8dea3da1812c7fdda1f",
+    "qwen3_int8/int8_gemm.py": "9999fa9000cd6391f33f9f2b8828f34250aca3aa34d34e4869d3f276fa1562f2",
+    "qwen3_int8/vllm_t150_portable.py": "3475d67bc3939f192deed6a614a23d89c2a15b28e5ba7d1521b9a47e1c77f8eb",
+    "qwen3_int8/vllm_t150_ixformer.py": "a4f4335664eec530efb1a7e73ac93d9ef1bb44a2dc20cb764334f09671dac223"
+  },
+  "variant": "probe",
+  "profile": false,
+  "capture": false,
+  "input_digest": "66fd6a5fbb02a061dcf5bf5849d14baf0c9623195690f787b4f0248f7d4fc4e5",
+  "driver": "09f9ffc81885e968829fe09cd0c97d61f4aead593c9f1f493365771049a5b304",
+  "source_id": "2bd58706bbe6c872b045ff2c27f673b91a61dbeecdfdcc9afcb0eec44ed520ec"
+}

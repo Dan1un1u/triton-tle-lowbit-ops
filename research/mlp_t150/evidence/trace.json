@@ -1,0 +1,404 @@
+{
+ "0": {
+  "prefill": {
+   "sum_ms": {
+    "copies": 0.3148640000000001,
+    "other": 209.90543600000012,
+    "tp_other": 301.442949,
+    "norm": 125.58430699999991,
+    "dense": 146.79446999999996,
+    "attention_named": 1850.1214469999986,
+    "router": 16.79616000000001,
+    "topk_cast": 2.6964669999999993,
+    "topk": 10.673394,
+    "topk_norm": 5.599842999999999,
+    "route": 13.135287000000005,
+    "expand": 77.33883500000005,
+    "tiles": 2.621914000000004,
+    "gate": 251.73203500000008,
+    "swiglu_scale": 42.00475400000003,
+    "down": 257.186551,
+    "reduce": 100.20141500000007,
+    "tp_moe": 294.229001,
+    "head": 2.069832
+   },
+   "count": {
+    "copies": 110,
+    "other": 2858,
+    "tp_other": 200,
+    "norm": 772,
+    "dense": 576,
+    "attention_named": 1415,
+    "router": 192,
+    "topk_cast": 192,
+    "topk": 192,
+    "topk_norm": 384,
+    "route": 192,
+    "expand": 192,
+    "tiles": 576,
+    "gate": 192,
+    "swiglu_scale": 192,
+    "down": 192,
+    "reduce": 192,
+    "tp_moe": 192,
+    "head": 4
+   },
+   "union_ms": 3710.4490361328126,
+   "span_ms": 3766.119337890625,
+   "device_gap_ms": 55.67030175781247,
+   "overlap_ms": -7.513281343562994e-05,
+   "router_through_reduce_ms": 792.8065712890632,
+   "moe_chunk_spans_ms": [
+    198.26002148437507,
+    197.27081835937503,
+    199.45301562499995,
+    197.82271582031248
+   ],
+   "moe_components_by_chunk_ms": [
+    {
+     "router": 4.209069000000001,
+     "topk_cast": 0.6608619999999996,
+     "topk": 2.6603520000000005,
+     "topk_norm": 1.3897249999999992,
+     "route": 3.282826,
+     "expand": 19.302335000000003,
+     "tiles": 0.6566369999999997,
+     "gate": 63.053223,
+     "swiglu_scale": 10.489057,
+     "down": 64.420525,
+     "reduce": 25.039635999999994,
+     "tp_moe": 71.95229299999998
+    },
+    {
+     "router": 4.200234,
+     "topk_cast": 0.6470739999999998,
+     "topk": 2.6536250000000003,
+     "topk_norm": 1.3320739999999995,
+     "route": 3.2849250000000003,
+     "expand": 19.335085999999993,
+     "tiles": 0.6392749999999998,
+     "gate": 62.585342,
+     "swiglu_scale": 10.492199000000001,
+     "down": 64.014111,
+     "reduce": 25.050524999999997,
+     "tp_moe": 72.054757
+    },
+    {
+     "router": 4.192444,
+     "topk_cast": 0.7027939999999997,
+     "topk": 2.6827859999999983,
+     "topk_norm": 1.4599430000000007,
+     "route": 3.286045,
+     "expand": 19.370292000000003,
+     "tiles": 0.6647419999999996,
+     "gate": 63.434871,
+     "swiglu_scale": 10.507394000000003,
+     "down": 64.78802800000001,
+     "reduce": 25.039714999999998,
+     "tp_moe": 71.95255199999998
+    },
+    {
+     "router": 4.194412999999999,
+     "topk_cast": 0.6857369999999996,
+     "topk": 2.676631,
+     "topk_norm": 1.4181009999999998,
+     "route": 3.2814910000000004,
+     "expand": 19.331122,
+     "tiles": 0.66126,
+     "gate": 62.658598999999995,
+     "swiglu_scale": 10.516103999999999,
+     "down": 63.96388700000001,
+     "reduce": 25.071538999999998,
+     "tp_moe": 72.136369
+    }
+   ]
+  },
+  "decode_external": {
+   "sum_ms": {
+    "other": 17.57992199999999,
+    "head": 62.801833999999985,
+    "tp_other": 6.621570999999996,
+    "copies": 5.58301200000005
+   },
+   "count": {
+    "other": 1529,
+    "head": 127,
+    "tp_other": 127,
+    "copies": 1391
+   },
+   "union_ms": 92.5863173828125
+  },
+  "host_pre": {
+   "sum_ms": {
+    "cudaEventSynchronize": 38.736982999999995,
+    "cudaDeviceSynchronize": 0.19255699999999998
+   },
+   "count": {
+    "cudaEventSynchronize": 9,
+    "cudaDeviceSynchronize": 1
+   },
+   "union_ms": 38.9295400390625
+  },
+  "host_de": {
+   "sum_ms": {
+    "cudaGraphLaunch": 21.917015000000006,
+    "cudaEventSynchronize": 120.38185299999994,
+    "cudaStreamSynchronize": 0.370495,
+    "cudaDeviceSynchronize": 0.031645
+   },
+   "count": {
+    "cudaGraphLaunch": 127,
+    "cudaEventSynchronize": 263,
+    "cudaStreamSynchronize": 4,
+    "cudaDeviceSynchronize": 1
+   },
+   "union_ms": 142.7010009765625
+  },
+  "graph": {
+   "steps": [
+    1,
+    19,
+    37,
+    55,
+    73,
+    91,
+    109,
+    127
+   ],
+   "events": 772,
+   "nodes": 1782,
+   "calls": {
+    "tp": 97,
+    "norm_rope": 2496,
+    "projection": 96,
+    "attention_kv": 48,
+    "moe": 48,
+    "router": 48,
+    "gate": 48,
+    "swiglu": 48,
+    "down": 48,
+    "reduce": 48
+   },
+   "tagged_ms": 14.359699010848999,
+   "ms_per_step": {
+    "other": 0.018769212067127228,
+    "tp": 1.0277769092936069,
+    "norm_rope": 3.129588573006913,
+    "projection": 1.2978513957932591,
+    "attention_kv": 4.310690241865814,
+    "moe": 1.033030491322279,
+    "router": 0.6072247494012117,
+    "gate": 1.2619505431503057,
+    "swiglu": 0.22901775315403938,
+    "down": 1.2001425065100193,
+    "reduce": 0.24365663528442383
+   }
+  },
+  "trace_phase_ms": {
+   "prefill_s": 3771.71902731061,
+   "decode_s": 2348.9931486546993,
+   "wall_s": 6132.569281384349
+  }
+ },
+ "1": {
+  "prefill": {
+   "sum_ms": {
+    "copies": 0.31355299999999997,
+    "other": 209.4710789999997,
+    "tp_other": 301.7517700000001,
+    "norm": 125.65736200000009,
+    "dense": 146.96704400000007,
+    "attention_named": 1850.1114619999992,
+    "router": 16.784259000000002,
+    "topk_cast": 2.672636,
+    "topk": 10.660910000000001,
+    "topk_norm": 5.552345000000004,
+    "route": 13.145127000000002,
+    "expand": 77.28527299999995,
+    "tiles": 2.580749,
+    "gate": 251.2379960000001,
+    "swiglu_scale": 41.96904900000002,
+    "down": 257.259586,
+    "reduce": 100.17207200000003,
+    "tp_moe": 295.1537650000001,
+    "head": 2.1049070000000003
+   },
+   "count": {
+    "copies": 110,
+    "other": 2858,
+    "tp_other": 200,
+    "norm": 772,
+    "dense": 576,
+    "attention_named": 1415,
+    "router": 192,
+    "topk_cast": 192,
+    "topk": 192,
+    "topk_norm": 384,
+    "route": 192,
+    "expand": 192,
+    "tiles": 576,
+    "gate": 192,
+    "swiglu_scale": 192,
+    "down": 192,
+    "reduce": 192,
+    "tp_moe": 192,
+    "head": 4
+   },
+   "union_ms": 3710.8509677734373,
+   "span_ms": 3766.1329609375,
+   "device_gap_ms": 55.28199316406244,
+   "overlap_ms": -2.3773437987983925e-05,
+   "router_through_reduce_ms": 791.8864531250003,
+   "moe_chunk_spans_ms": [
+    197.95383007812492,
+    197.10864550781253,
+    199.16028808593748,
+    197.66368945312502
+   ],
+   "moe_components_by_chunk_ms": [
+    {
+     "router": 4.187017999999998,
+     "topk_cast": 0.6532509999999999,
+     "topk": 2.6630629999999993,
+     "topk_norm": 1.3627379999999991,
+     "route": 3.2857750000000014,
+     "expand": 19.276258999999996,
+     "tiles": 0.6359979999999998,
+     "gate": 62.92221400000001,
+     "swiglu_scale": 10.480851000000001,
+     "down": 64.45440499999998,
+     "reduce": 25.032743,
+     "tp_moe": 72.24454999999999
+    },
+    {
+     "router": 4.199881,
+     "topk_cast": 0.6446479999999999,
+     "topk": 2.652203,
+     "topk_norm": 1.3184280000000006,
+     "route": 3.288205999999999,
+     "expand": 19.314112999999995,
+     "tiles": 0.6335409999999999,
+     "gate": 62.40810000000002,
+     "swiglu_scale": 10.484557000000002,
+     "down": 64.086946,
+     "reduce": 25.038867999999997,
+     "tp_moe": 72.16802400000003
+    },
+    {
+     "router": 4.201581,
+     "topk_cast": 0.6933629999999998,
+     "topk": 2.6750589999999996,
+     "topk_norm": 1.4415859999999996,
+     "route": 3.2848530000000005,
+     "expand": 19.35876799999999,
+     "tiles": 0.6578379999999997,
+     "gate": 63.27068200000001,
+     "swiglu_scale": 10.502804999999999,
+     "down": 64.74404200000001,
+     "reduce": 25.042952000000007,
+     "tp_moe": 72.26234899999999
+    },
+    {
+     "router": 4.195779,
+     "topk_cast": 0.6813739999999997,
+     "topk": 2.670584999999999,
+     "topk_norm": 1.4295930000000003,
+     "route": 3.2862930000000006,
+     "expand": 19.336133,
+     "tiles": 0.6533719999999995,
+     "gate": 62.63699999999997,
+     "swiglu_scale": 10.500835999999998,
+     "down": 63.97419299999999,
+     "reduce": 25.057509,
+     "tp_moe": 72.31948599999998
+    }
+   ]
+  },
+  "decode_external": {
+   "sum_ms": {
+    "other": 17.18530799999996,
+    "head": 62.75904600000002,
+    "tp_other": 3.555008,
+    "copies": 5.732786000000039
+   },
+   "count": {
+    "other": 1529,
+    "head": 127,
+    "tp_other": 127,
+    "copies": 1391
+   },
+   "union_ms": 89.232162109375
+  },
+  "host_pre": {
+   "sum_ms": {
+    "cudaEventSynchronize": 0.013596,
+    "cudaDeviceSynchronize": 0.21989599999999998
+   },
+   "count": {
+    "cudaEventSynchronize": 5,
+    "cudaDeviceSynchronize": 1
+   },
+   "union_ms": 0.2334921875
+  },
+  "host_de": {
+   "sum_ms": {
+    "cudaGraphLaunch": 20.252909000000013,
+    "cudaEventSynchronize": 116.89007800000002,
+    "cudaStreamSynchronize": 0.379451,
+    "cudaDeviceSynchronize": 0.030452000000000003
+   },
+   "count": {
+    "cudaGraphLaunch": 127,
+    "cudaEventSynchronize": 136,
+    "cudaStreamSynchronize": 4,
+    "cudaDeviceSynchronize": 1
+   },
+   "union_ms": 137.5528857421875
+  },
+  "graph": {
+   "steps": [
+    1,
+    19,
+    37,
+    55,
+    73,
+    91,
+    109,
+    127
+   ],
+   "events": 772,
+   "nodes": 1782,
+   "calls": {
+    "tp": 97,
+    "norm_rope": 2496,
+    "projection": 96,
+    "attention_kv": 48,
+    "moe": 48,
+    "router": 48,
+    "gate": 48,
+    "swiglu": 48,
+    "down": 48,
+    "reduce": 48
+   },
+   "tagged_ms": 14.60495662689209,
+   "ms_per_step": {
+    "other": 0.017622247571125627,
+    "tp": 1.9181365154217929,
+    "norm_rope": 2.9443073086440563,
+    "projection": 1.2590085854753852,
+    "attention_kv": 4.098072789609432,
+    "moe": 0.9734207894653082,
+    "router": 0.5738702770322561,
+    "gate": 1.2427306100726128,
+    "swiglu": 0.2157004326581955,
+    "down": 1.1320304311811924,
+    "reduce": 0.23005663976073265
+   }
+  },
+  "trace_phase_ms": {
+   "prefill_s": 3771.71902731061,
+   "decode_s": 2348.9931486546993,
+   "wall_s": 6132.569281384349
+  }
+ }
+}
