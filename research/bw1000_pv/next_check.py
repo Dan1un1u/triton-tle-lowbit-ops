@@ -184,6 +184,55 @@ def check(directory):
                 v = trial["relative"][key]
                 assert len(v)==32 and min(v)>=0 and max(v)<10 and 0<=trial["l2"][key]<1
         assert not shapes
+    if "natural" in m["notes"] and "joint" in records:
+        natural = directory.parent / m["notes"]["natural"]
+        cfg = json.loads((natural/(m["notes"]["label"]+".json")).read_bytes())["config"]
+        assert cfg["producer_sha"] == m["files"]["joint.json"]
+        assert cfg["variant"] in records["both"]["args"]["variants"]
+        assert cfg["bus"]==bus and cfg["binary"]==binary and cfg["stage"]==stage
+        assert cfg["producer"]["binary"] == records["joint"]["producer"]
+        assert cfg["decode_route"]["binary"] == records["routing"]["binary"]
+    if "live" in records:
+        snap, ref = records["live"], records["checked"]
+        assert snap["diagnostic"] and ref["verified"] and ref["complete"]
+        assert ref["snapshot"] == m["files"]["live.json"]
+        assert ref["case"] == snap["case"] and ref["prompt_digest"] == snap["prompt_digest"]
+        assert snap["producer"] == m["files"]["joint.json"] and snap["board"] == bus == ref["board"]
+        src = directory.parent / m["notes"]["proofs"]
+        proof = json.loads((src/"both.json").read_bytes())
+        assert proof["binary"] == binary and proof["stage"] == stage and proof["verified"]
+        assert snap["keys"] == [8192,16384,24576,32768] and snap["layers"]==ref["layers"]
+        audit = snap["audit"]
+        assert audit["graph_replays"]==127 and audit["frozen_output_steps"]==128
+        assert [n for n in audit["scheduled_items"] if n]==[8192]*4+[1]*127
+        assert audit["pv"]["calls"]==192 and audit["producer"]["calls"]==192
+        plan={(l,n) for l in ref["layers"] for n in snap["keys"]}
+        ids={(x["layer"],x["keys"]):x for x in snap["records"]}
+        assert set(ids)==plan and len(plan)==len(snap["records"])==len(ref["tests"])
+        for row in ref["tests"]:
+            key=row["layer"],row["keys"]
+            plan.remove(key)
+            assert all(row[k]==v for k,v in ids[key].items())
+            assert row["variant"] in proof["args"]["variants"] and row["elements"]==8192*32*128
+            assert 0<=row["same_l2"]<.01
+            for k in ("head_same_l2","head_pv_l2","head_actual_l2"):
+                assert len(row[k])==32 and all(math.isfinite(a) and a>=0 for a in row[k])
+        if len(ref["layers"])==48:
+            assert sum(x["flags"] for x in ref["tests"])==audit["pv"]["rescue_waves"]
+    if "snapshot" in m["notes"] and ("bounds" in records or "replay" in records):
+        source = directory.parent / m["notes"]["snapshot"] / "live.json"
+        obs = records.get("bounds",records.get("replay"))
+        assert obs["complete"] and obs["snapshot"]==sha(source)
+        if "bounds" in records:
+            assert obs["tokens"]==len(obs["rows"])*8192*4
+            for r in obs["rows"]:
+                cap=max(q*k for q,k in zip(r["per_head_q"],r["per_head_k"]))
+                assert math.isclose(cap*math.log2(math.e)/math.sqrt(128),r["bound"],rel_tol=1e-5)
+        else:
+            assert obs["numerical_only"]
+            for trial in obs["tests"]:
+                assert len(trial["head_pv_l2"])==32
+                assert all(math.isfinite(a) and a>=0 for a in trial["head_pv_l2"])
     if "spans" in records:
         z = records["spans"]
         run = records["solo"]

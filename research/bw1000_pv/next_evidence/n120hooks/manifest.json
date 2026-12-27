@@ -1,0 +1,15 @@
+{
+  "source": "ac31309a806d8e9995e76b2a2f80ff1fa519cee3",
+  "board": "0000:09:00.0",
+  "files": {
+    "both.json": "9b78c79377bd2b5f9c0577570b96d556878d75302a14719052c05fd707cda2ff",
+    "linked.json": "876c445d01267521d054d5cc3cd1e8822f7270c2d0daf8c18974bef78475acba",
+    "routing.json": "d861cdab30931d452497f3ddfd96c365c3e563419a0e5d99ca80979c7925ef0e",
+    "moe.json": "05f008a2608b0c7ff1fc40faf96e89f5dc3d47f4071d1a3e36deb334ae6af1dd",
+    "joint.json": "c6ece3a4b0f1437e795ad534574229b4f7216b7d637346a1a88f6903aa3d4813"
+  },
+  "notes": {
+    "natural": "n120",
+    "label": "candidate"
+  }
+}
