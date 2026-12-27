@@ -1,0 +1,21 @@
+{
+  "source": "63de63442169949f819c26697bd70ee55028b0b5",
+  "board": "0000:36:00.0",
+  "files": {
+    "bf16.json": "b4b849d901484db3d4704bc020b8ecbd4a67054a23f9b1787d7965b0c8946177",
+    "native.json": "764ce3f727e81326db8bd7c387bb5e3891f9c50b7ff8fc7b8eb6a0e37f852673",
+    "frozen.json": "59d2d020b68816de7d7cd25eb531337874eba2729fa19f7c60056b6e74e814ea",
+    "v1119.json": "21376f24082bee5942613f8dd4161a451f2afc042ed2a3fec3f6c40340711ed7",
+    "candidate.json": "1e4492fa4c6cf4242103f6fc62f33c4e9db9492537a6be353d81864b2057591c",
+    "summary.json": "b4e4cb04240c02ef2e15ebb584502d436b647d13394f99eb90d1f012d9554fd8"
+  },
+  "notes": {
+    "order": [
+      "bf16",
+      "native",
+      "frozen",
+      "v1119",
+      "candidate"
+    ]
+  }
+}
