@@ -290,10 +290,13 @@ def check(directory):
             assert z["full"]["median_us"][tag] > 0
         for cut in ("partial","merge","full"):
             assert z[cut]["graph_replay_verified"]
-        for info in records["isa"]["kernels"].values():
+        for symbol, info in records["isa"]["kernels"].items():
             assert info["wavefront_size"] == 64
-            assert info["wave_mmac"]["v_mmac_i32_16x16x32_i8"] == 16
-            assert info["wave_mmac"]["v_mmac_f32_16x16x16_f16"] == 32
+            pages_per_wave = 2 if "page_pair_serial" in symbol else 1
+            assert info["wave_mmac"]["v_mmac_i32_16x16x32_i8"] == 16 * pages_per_wave
+            assert info["wave_mmac"]["v_mmac_f32_16x16x16_f16"] == 32 * pages_per_wave
+            if pages_per_wave == 2:
+                assert not info["inner"]["barriers"] and info["group_segment_fixed_size"] == 0
     if "routing" in records:
         q = records["routing"]
         assert q["verified"] and q["rows"] == 48 * 127 and q["bus"] == bus

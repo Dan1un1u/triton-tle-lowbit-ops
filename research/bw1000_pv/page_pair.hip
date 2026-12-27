@@ -71,19 +71,17 @@ template<bool Compact> struct Scales {
     }
 };
 
+// D147. A second specialization keeps both 64-key results in the
+// same wave. Use identical masks, scale order and 128-key partials.
+struct PageResult {
+    float high, mass;
+    F4 result[8];
+};
+
 template<int Mode>
-__device__ __forceinline__ void do_pair(Args a) {
-    constexpr bool packed = Mode>=2;
-    constexpr bool dual = Mode==3;
-    const int w=threadIdx.x/64, lane=threadIdx.x%64, h=lane%16, g=lane/16;
-    // Adjacent workgroups can visit the same physical page pair across
-    // heads instead of different pages at a fixed 32 KiB plane stride.
-    // The output index is always the original logical split and KV head.
-    const int linear=blockIdx.y*a.splits+blockIdx.x;
-    constexpr bool contiguous = Mode==9 || Mode==13;
+__device__ __forceinline__ PageResult visit(Args a, int kv, int split, int w) {
+    const int lane=threadIdx.x%64, h=lane%16, g=lane/16;
     constexpr bool replicate = Mode==10 || Mode==13 || Mode>=14;
-    const int split=contiguous?linear/4:int(blockIdx.x);
-    const int kv=contiguous?linear%4:Mode==8?(int(blockIdx.y)^(split&3)):int(blockIdx.y);
     const int qi=kv*8+(replicate?h%8:h), logical=2*split+w;
     const int id=logical<(a.keys+63)/64 ? a.table[logical] : -1;
     const bool mapped=unsigned(id)<unsigned(a.pages);
@@ -185,7 +183,9 @@ __device__ __forceinline__ void do_pair(Args a) {
     }
     mass+=__shfl_xor(mass,16,64);
     mass+=__shfl_xor(mass,32,64);
-    F4 result[8];
+    PageResult out;
+    out.high=high;
+    out.mass=mass;
     #pragma unroll
     for(int c=0;c<8;++c) {
         CF dot;
@@ -195,8 +195,27 @@ __device__ __forceinline__ void do_pair(Args a) {
             VB b=expand(c<fetch?vb[fetch==8?t*8+c:c*4+t]:v[(t*8+c)*64+lane]);
             du_mma_sync(dot,y[t],b,dot);
         }
-        __builtin_memcpy(result+c,dot.x,16);
+        __builtin_memcpy(out.result+c,dot.x,16);
     }
+    return out;
+}
+
+template<int Mode>
+__device__ __forceinline__ void do_pair(Args a) {
+    constexpr bool packed = Mode>=2;
+    constexpr bool dual = Mode==3;
+    const int w=threadIdx.x/64, lane=threadIdx.x%64, h=lane%16, g=lane/16;
+    // Adjacent workgroups can visit the same physical page pair across
+    // heads instead of different pages at a fixed 32 KiB plane stride.
+    // The output index is always the original logical split and KV head.
+    const int linear=blockIdx.y*a.splits+blockIdx.x;
+    constexpr bool contiguous = Mode==9 || Mode==13;
+    const int split=contiguous?linear/4:int(blockIdx.x);
+    const int kv=contiguous?linear%4:Mode==8?(int(blockIdx.y)^(split&3)):int(blockIdx.y);
+    const int qi=kv*8+h;
+    const PageResult out=visit<Mode>(a,kv,split,w);
+    const float high=out.high, mass=out.mass;
+    const F4* result=out.result;
     __shared__ F4 other[256];
     __shared__ float peaks[dual?2:1][8], norms[8];
     const int column=g*8+h;
@@ -245,6 +264,31 @@ __device__ __forceinline__ void do_pair(Args a) {
     }
 }
 
+// Eliminate LDS transfer and the cross-wave barrier without changing
+// multiplication precision or changing the rounding order of any partial.
+// 23 and 24 differ only by an instruction scheduling fence between pages.
+template<int Mode>
+__global__ __launch_bounds__(64) void page_pair_serial(Args a) {
+    const int kv=blockIdx.y, split=blockIdx.x, h=threadIdx.x%16, g=threadIdx.x/16;
+    constexpr int plan=Mode==21 ? 14 : Mode==22 ? 20 : 5;
+    auto left=visit<plan>(a,kv,split,0);
+    if constexpr(Mode==24) __builtin_amdgcn_sched_barrier(0);
+    auto right=visit<plan>(a,kv,split,1);
+    if(h>=8) return;
+    const int packet=kv*a.splits+split;
+    const float top=fmaxf(left.high,right.high), anchor=top==-INFINITY?0.f:top;
+    const float l=__builtin_amdgcn_exp2f(left.high-anchor), r=__builtin_amdgcn_exp2f(right.high-anchor);
+    if(g==0) {
+        a.maximum[packet*8+h]=top;
+        a.mass[packet*8+h]=l*left.mass+r*right.mass;
+    }
+    #pragma unroll
+    for(int c=0;c<8;++c) {
+        const F4 z=l*left.result[c]+r*right.result[c];
+        reinterpret_cast<F4*>(a.partial)[packet*256+c*32+g*8+h]=z;
+    }
+}
+
 template<int Mode>
 __global__ void page_pair(Args a) { do_pair<Mode>(a); }
 
@@ -271,6 +315,9 @@ extern "C" int run_pair(
         BOUNDED(8) BOUNDED(9) BOUNDED(10) BOUNDED(11) BOUNDED(12) BOUNDED(13) BOUNDED(14)
         BOUNDED(15) BOUNDED(16) BOUNDED(17) BOUNDED(18) BOUNDED(19) BOUNDED(20)
 #undef BOUNDED
+#define SERIAL(N) case N: page_pair_serial<N><<<grid,64,0,stream>>>(a); break;
+        SERIAL(21) SERIAL(22) SERIAL(23) SERIAL(24)
+#undef SERIAL
         default: return hipErrorInvalidValue;
     }
     return hipGetLastError();
