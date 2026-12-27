@@ -63,11 +63,17 @@ def natural_receipts(root,out,names,common,expected,solo,include):
     """Publish paired natural-generation runs without text or model paths."""
     from next_stage import extract,comparison
     extras=("fp-panel","fp-sites","p127-sites")
-    if not {"natural",*extras}.intersection(include):
+    if not {"natural","rank-pairs",*extras}.intersection(include):
         return
-    if "natural" not in include or (("fp-sites" in include)!=("p127-sites" in include)):
-        raise ValueError("Supply natural, optionally with fp-panel or both site controls")
-    actions=["bf16","native","frozen","v1119",*(s for s in extras if s in include),"candidate"]
+    if ("rank-pairs" in include and "rank-control" not in include) or (
+        set(extras).intersection(include) and "natural" not in include
+    ) or (("fp-sites" in include)!=("p127-sites" in include)):
+        raise ValueError("Supply natural for site controls, rank-control for rank-pairs")
+    actions=["bf16","native","frozen"] if "natural" in include else []
+    actions += ["v1119",*(s for s in extras if s in include)]
+    if "rank-pairs" in include:
+        actions.append("split")
+    actions.append("candidate")
     tag=names["attention"]
     suite=tag+"suite"
     arms={}
@@ -88,6 +94,11 @@ def natural_receipts(root,out,names,common,expected,solo,include):
             assert cfg["variant"]==1119 and not cfg.get("dataflow") and not cfg.get("refinement")
             continue
         proof=dict(common)
+        if step=="split":
+            shadow=root/"control-shadow"
+            assert identity(shadow)==expected
+            proof.update(pageproof=shadow/"page-audit.json", mvproof=shadow/"mv-audit.json")
+            assert cfg["decode_mv"]["modes"]["gate"]==53 and cfg["refinement"]==solo["refinement"]
         if step=="fp-panel":
             shadow=root/"fp-shadow"
             assert identity(shadow)==expected
@@ -102,6 +113,11 @@ def natural_receipts(root,out,names,common,expected,solo,include):
     assert main["refinement"]==solo["refinement"] and main["dataflow"]==solo["dataflow"]
     from prefill_rules import validated
     base=validated(main["refinement"])
+    if "split" in arms:
+        assert main["decode_mv"]["modes"]["gate"] in (81,85,86,87)
+        alternate=arms["split"]["config"]
+        assert all(main[k]==alternate[k] for k in ("binary","refinement","dataflow","producer","decode_pages","expert_next","mixer"))
+        assert main["decode_mv"]["library"]==alternate["decode_mv"]["library"]
     for arm,which in (("fp_sites",1232),("p127_sites",1233)):
         if arm not in arms:
             continue
@@ -281,7 +297,7 @@ if __name__=="__main__":
     parser.add_argument("dest",type=Path)
     parser.add_argument("--tag",default="panel")
     parser.add_argument("--include",nargs="+",choices=("activity","live","panel-cross","pv-cross","rank-control",
-                        "natural","fp-panel","fp-sites","p127-sites","cohort","flow","qkv-cross"),
+                        "natural","fp-panel","fp-sites","p127-sites","cohort","flow","qkv-cross","rank-pairs"),
                         default=[],help="Fail if any requested evidence is missing or from a different experiment")
     a=parser.parse_args()
     export(a.root,a.dest,a.tag,a.include)
