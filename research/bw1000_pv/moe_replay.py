@@ -128,6 +128,9 @@ def one(path, args):
         record[key] = dict(time=timing, check=checks)
         print(key, timing["median_us"], checks["control"], flush=True)
         del outs
+    if args.parts:
+        from moe_breakdown import detail
+        record["parts"]=detail(d,args)
     return record
 
 
@@ -138,6 +141,7 @@ def main():
     parser.add_argument("--rounds", type=int, default=16)
     parser.add_argument("--burst", type=int, default=2)
     parser.add_argument("--one", action="store_true")
+    parser.add_argument("--parts", action="store_true", help="Separate timings for the 768-wide encoder and complete chain")
     args = parser.parse_args()
     torch.set_num_threads(4)
     torch.backends.cuda.matmul.allow_tf32 = False
