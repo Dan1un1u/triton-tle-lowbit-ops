@@ -101,6 +101,8 @@ def compare_order(cases,lib,report,opts):
            else {"plain":23,"stride":38,"quadratic":39,"transpose":40})
     if opts.pipeline:
         kinds=dict(plain=23,flip8=43,duplicate=45,duplicate_lead=46,lead1=47,lead2=48,lead8=49)
+    if opts.predication:
+        kinds=dict(plain=23,flip8=43,duplicate=45,early_k=50,early_v=51,early_both=52,score_first=53)
     transforms=(lambda b:b,lambda b:b*73,lambda b:b+2*b*b,lambda b:(b%16)*16+b//16)
     for transform in transforms:
         assert {transform(b)%256 for b in range(256)}==set(range(256))

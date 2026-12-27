@@ -144,6 +144,8 @@ def main():
                         help="Replay the same page reader with different V offsets and cache working sets")
     parser.add_argument("--order",action="store_true",
                         help="Pair issue-order variants under equal logical rows and different mappings")
+    parser.add_argument("--predication", action="store_true",
+                        help="Keep scale broadcasts outside the predicate on the same flip8 placement")
     parser.add_argument("--pipeline",action="store_true",
                         help="At fixed flip8 placement, vary the V lead distance and Q-row loads")
     parser.add_argument("--flip", action="store_true",
@@ -162,13 +164,13 @@ def main():
                   frozen=hashlib.sha256(Path(CONTROL).read_bytes()).hexdigest(),
                   layers=[0,1,23,47], lengths=[32769,32831,32833,32895],
                   real_prefix=True, replayed_suffix=True, tests={})
+    if sum((opts.footprint,opts.flip,opts.order,opts.traffic,opts.pipeline,opts.predication))>1:
+        raise ValueError("Select exactly one page experiment")
     if opts.footprint:
         from page_traffic import footprint
         assert not opts.order and not opts.traffic and opts.arms==["baseline","serial"]
         return footprint(cases,lib,report,opts)
-    if opts.pipeline and any((opts.flip,opts.order,opts.traffic)):
-        raise ValueError("Select exactly one page experiment")
-    if opts.order or opts.flip or opts.pipeline:
+    if opts.order or opts.flip or opts.pipeline or opts.predication:
         from page_traffic import compare_order
         assert not opts.traffic and opts.arms==["baseline","serial"]
         return compare_order(cases,lib,report,opts)

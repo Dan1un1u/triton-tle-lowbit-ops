@@ -275,7 +275,8 @@ def check(directory):
         else:
             assert item["modes"] in (dict(plain=23,stride=38,quadratic=39,transpose=40),
                                      dict(plain=23,flip1=41,flip2=42,flip8=43,flip_xor=44),
-                                     dict(plain=23,flip8=43,duplicate=45,duplicate_lead=46,lead1=47,lead2=48,lead8=49))
+                                     dict(plain=23,flip8=43,duplicate=45,duplicate_lead=46,lead1=47,lead2=48,lead8=49),
+                                     dict(plain=23,flip8=43,duplicate=45,early_k=50,early_v=51,early_both=52,score_first=53))
             assert set(item["orders"])=={"random","sequential","wrapped"}
             groups=list(item["orders"].values())
             assert all(len(g["same_l2"])==4 and max(g["same_l2"])<.01 for g in groups)

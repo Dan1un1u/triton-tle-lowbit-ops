@@ -79,7 +79,7 @@ struct PageResult {
     F4 result[8];
 };
 
-template<int Mode>
+template<int Mode, int Unmask=0>
 __device__ __forceinline__ PageResult visit(Args a, int kv, int split, int w) {
     const int lane=threadIdx.x%64, h=lane%16, g=lane/16;
     constexpr bool replicate = Mode==10 || Mode==13 || Mode>=14;
@@ -139,6 +139,16 @@ __device__ __forceinline__ PageResult visit(Args a, int kv, int split, int w) {
                 float unmasked=float(dot.x[i])*(qs*step);
                 score[t][i]=(step<0.f)?-INFINITY:unmasked;
                 high=fmaxf(high,score[t][i]);
+            } else if constexpr(Unmask & 1) {
+                // D250. Every participating lane supplies a broadcast before
+                // the validity predicate. Do not move this into the ternary.
+                float step=kstep.pick(t*4+i,g);
+                asm volatile("" : "+v"(step));
+                float s=float(dot.x[i])*(qs*step);
+                if constexpr(Unmask&4) asm volatile("" : "+v"(s));
+                float x=(u<valid)?s:-INFINITY;
+                score[t][i]=x;
+                high=fmaxf(high,x);
             } else if constexpr(tail_branch) {
                 score[t][i]=float(dot.x[i])*(qs*kstep.pick(t*4+i,g));
             } else {
@@ -280,7 +290,13 @@ __device__ __forceinline__ PageResult visit(Args a, int kv, int split, int w) {
             int u=t*16+4*g+i;
             float x=__builtin_amdgcn_exp2f(score[t][i]-safe);
             mass+=x;
-            y[t].x[i]=__float2half_rn(x*((mask_v||u<valid)?vstep.pick(t*4+i,g):0.f));
+            if constexpr(Unmask & 2) {
+                float step=vstep.pick(t*4+i,g);
+                asm volatile("" : "+v"(step));
+                y[t].x[i]=__float2half_rn(x*(u<valid?step:0.f));
+            } else {
+                y[t].x[i]=__float2half_rn(x*((mask_v||u<valid)?vstep.pick(t*4+i,g):0.f));
+            }
         }
     }
     mass+=__shfl_xor(mass,16,64);
@@ -396,7 +412,8 @@ __global__ __launch_bounds__(Mode==29 ? 256 : (Mode==28 ? 128 : 64)) void page_p
     // D249. Same physical pair selection as 43. First compare masking
     // vs duplicating Q in the eight unused MMAC rows. Then move reads
     // of 1, 2 or 8 V column fragments per K strip ahead of the QK work.
-    constexpr int plan=Mode==45 ? 10 : Mode==46 ? 14 : Mode==47 ? 11 :
+    constexpr int unmask=Mode==53?7:Mode>=50&&Mode<=52?Mode-49:0;
+    constexpr int plan=Mode>=50&&Mode<=53 ? 10 : Mode==45 ? 10 : Mode==46 ? 14 : Mode==47 ? 11 :
                        Mode==48 ? 12 : Mode==49 ? 7 :
                        Mode>=31 && Mode<=37 ? Mode : Mode==21 ? 14 : Mode==22 ? 20 : 5;
     // D229. Stagger the first page inside each independent pair, leaving
@@ -404,12 +421,12 @@ __global__ __launch_bounds__(Mode==29 ? 256 : (Mode==28 ? 128 : 64)) void page_p
     // physical stride lockstep first-page reads otherwise share bit 16.
     // Both terms of a pair are rounded before addition (-ffp-contract=off).
     constexpr int flip_bit=Mode==41 ? 0 : Mode==42 ? 1 : Mode==43 ? 3 : 0;
-    const int first=Mode>=45 && Mode<=49 ? ((split>>3)&1) :
+    const int first=Mode>=45 && Mode<=53 ? ((split>>3)&1) :
                     Mode==44 ? ((split^(split>>3))&1) :
                     Mode>=41 && Mode<=43 ? ((split>>flip_bit)&1) : 0;
-    auto left=visit<plan>(a,kv,split,first);
+    auto left=visit<plan,unmask>(a,kv,split,first);
     if constexpr(Mode==24) __builtin_amdgcn_sched_barrier(0);
-    auto right=visit<plan>(a,kv,split,first^1);
+    auto right=visit<plan,unmask>(a,kv,split,first^1);
     constexpr bool late=Mode==34 || Mode==36 || Mode==37;
     if constexpr(!late) if(h>=8) return;
     const int packet=kv*a.splits+split;
@@ -469,6 +486,7 @@ extern "C" int run_pair(
         SERIAL(38) SERIAL(39) SERIAL(40)
         SERIAL(41) SERIAL(42) SERIAL(43) SERIAL(44)
         SERIAL(45) SERIAL(46) SERIAL(47) SERIAL(48) SERIAL(49)
+        SERIAL(50) SERIAL(51) SERIAL(52) SERIAL(53)
 #undef SERIAL
         case 27: page_pair_serial<27><<<splits*4,64,0,stream>>>(a); break;
         case 28: page_pair_serial<28><<<splits*2,128,0,stream>>>(a); break;
