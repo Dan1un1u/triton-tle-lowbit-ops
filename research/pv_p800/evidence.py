@@ -124,6 +124,11 @@ def fixed(path):
             live=x["live_decode_capture"]
             assert live["bridge"]==live["calls"]==96
             assert live["plans"]==live["counts"]==2
+            if live["mode"]==3:
+                assert live["plan"]==["dense2",1,49,64] and live["pairs"]==96
+                result["prefill_inputs_sha256"]={name:sha256((path/name).read_bytes()).hexdigest()
+                    for name in ("cohort_vector.xpu","cohort_buckets.py","prefill_vector_guard.xpu",
+                                 "vector_guard_raw.py","quantize_query_vector_raw.xpu","q_pack_vector.py")}
             result["live_decode"]=live
         sampler=path/"px_sample_pipe.xpubin"
         if sampler.is_file() and any(r.get("direct_query_native_launches") for r in samples):

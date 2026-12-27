@@ -98,7 +98,9 @@ PLANS["prefix-stream"]=("589cc8582095d2be9d823a9b15bf7e0e3376c8a4", PLANS["early
 PLANS["prefix-count"]=("0b1e7822b30b304b58fbe2e339a8cf16c7c6efb5",PLANS["prefix-stream"][1]+" --decode-counts")
 PLANS["prefix-live"]=("64447f1f54c03cf91f06dae7e0a57cce631012e3",PLANS["prefix-count"][1]+" --decode-live 1")
 PLANS["prefix-live2"]=(None,PLANS["prefix-count"][1]+" --decode-live 2")
-SPOT={"prefix-count","prefix-live","prefix-live2","prefix-stream","early-flags","early-flags0","safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192","refit192",
+PLANS["prefix-live-pair"]=(None,PLANS["prefix-count"][1]+" --decode-live 3")
+PLANS["prefix-live-wide"]=(None,PLANS["prefix-live-pair"][1]+" --region-tasks 64 --pipeline-qpack")
+SPOT={"prefix-live-pair","prefix-live-wide","prefix-count","prefix-live","prefix-live2","prefix-stream","early-flags","early-flags0","safe","fusion","fusion0","targeted","targeted0","bound","bound0","sat192","refit192",
       "drain","drain0","drain192","drain-refit"}
 
 
@@ -125,9 +127,34 @@ def unique_record(root,case,revision,flags):
         bridge=str(NATIVE.parent/"decode_pair_fp16_bridge_variants.xpu")
         assert bridge in actual
         allowed.add(bridge)
+    tokens=(flags or "").split()
+    if "--region-tasks" in tokens or "--pipeline-qpack" in tokens:
+        sys.path.insert(0,str(HERE/"prefix_study"))
+        from edge_plan import targets
+        n=int(tokens[tokens.index("--region-tasks")+1]) if "--region-tasks" in tokens else 8
+        changed={str(NATIVE.parent/f) for f in targets(n,"--pipeline-qpack" in tokens)}
+        assert changed<=set(actual)
+        allowed.update(changed)
     assert not set(actual)-allowed
     return dict(case=case,commit=rev,board=ident(os.environ["P800_UUID"]),
                 options=flags,modified=actual)
+
+
+def check_prepared_edges(trial,record):
+    root=trial.parent/"source"
+    files={}
+    for name,checksum in record["modified"].items():
+        tag=Path(name)
+        if tag.name in ("p800_pv_config.hpp",STEM+".xpu",SHORT+".xpu"):
+            continue
+        if tag.parent==NATIVE.parent:
+            target=trial/"shared/backends/kunlun_p800"/tag.name
+        else:
+            assert tag.parent in (NATIVE,NATIVE.parent/"prefill")
+            target=trial/tag.name
+        assert digest(target)==checksum==digest(root/tag),tag
+        files[tag.name]=checksum
+    return files
 
 
 def trace_hooks(root, trial):
@@ -208,10 +235,14 @@ def run(root,name,action,revision,flags,official_repeats):
         else:
             extra=["px_sample_pipe"] if "--prefix-sample" in flags.split() else []
             cmd("bash",LAB/"lab.sh","prepare",trial,STEM,SHORT,*extra)
+        if name in ("prefix-live-pair","prefix-live-wide"):
+            check_prepared_edges(trial,json.loads((root/"case.json").read_text()))
         if action=="prepare":
             return
     assert json.loads((root/"case.json").read_text())==unique_record(root,name,revision,flags)
     assert json.loads((trial/"replay-source.json").read_text())["commit"]==revision
+    if name in ("prefix-live-pair","prefix-live-wide"):
+        check_prepared_edges(trial,json.loads((root/"case.json").read_text()))
     proof=root/"fixed.json"
     if action in ("all","fixed","profile"):
         assert not proof.exists() and not list((trial/"results").glob("*.json"))

@@ -138,7 +138,7 @@ class PortableTimelineWorker(VocabGapMixin, TimelineMixin, ProfileAuditWorker):
         return prefill_projection_runtime.stats()
 
     def read_p800_live_decode_capture(self):
-        from quant_attention import kunlun_decode,decode_active
+        from quant_attention import kunlun_decode,decode_active,decode_qk_reuse
         from backends.kunlun_p800 import raw_decode
         from pv_features import DECODE_LIVE
 
@@ -146,7 +146,8 @@ class PortableTimelineWorker(VocabGapMixin, TimelineMixin, ProfileAuditWorker):
                     plans=kunlun_decode._ACTIVE_PLANS_CAPTURED,
                     counts=kunlun_decode._NATIVE_PAGE_COUNT_CAPTURE_CALLS,
                     bridge=raw_decode._LIVE_BRIDGE_CAPTURE_CALLS,
-                    calls=kunlun_decode._ACTIVE_CAPTURE_CALLS)
+                    calls=kunlun_decode._ACTIVE_CAPTURE_CALLS,
+                    pairs=decode_qk_reuse._PAIR_PAGE_QK_CAPTURE_CALLS)
 
     def read_p800_qk_pipeline_capture(self):
         from quant_attention import decode_qk_reuse

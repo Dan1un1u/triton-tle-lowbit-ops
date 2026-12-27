@@ -739,6 +739,7 @@ def main():
         if active_features.DECODE_LIVE:
             (live,) = rpc(engine,"read_p800_live_decode_capture")
             assert live["mode"]==active_features.DECODE_LIVE
+            assert live["pairs"]==(live["calls"] if live["plan"][0]=="dense2" else 0)
             assert live["bridge"]==live["calls"]==capture_qk["staged"],live
             assert live["plans"]==live["counts"] and live["plans"]*48==live["calls"],live
             report["live_decode_capture"]=live

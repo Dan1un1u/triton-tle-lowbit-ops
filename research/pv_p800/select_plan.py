@@ -46,10 +46,13 @@ def main():
     p.add_argument("--ingress", type=int, choices=range(4), default=0,
                    help="bit 0: joint short K/V expansion, bit 1: long vector Q and token layout")
     p.add_argument("--decode-counts", action="store_true",help="Reuse the native page visit counter from the handoff")
-    p.add_argument("--decode-live", type=int, choices=(0,1,2),default=0,
+    p.add_argument("--decode-live", type=int, choices=(0,1,2,3),default=0,
                    help="On-device active page scheduling, preserving the physical reduction order")
     p.add_argument("--prefix-sample",type=int,choices=(0,1,2),default=0,
                    help="Pipeline the same 64 sampled K rows for P1/P2. Mode 2 reads the token-major Q directly.")
+    p.add_argument("--region-tasks",type=int,choices=(8,16,32,64,128),default=8,
+                   help="Tasks sharing a TLE program in the segmented sort and first-stage guard")
+    p.add_argument("--pipeline-qpack",action="store_true",help="Overlap Q vector math with global input and output")
     p.add_argument("--prefix-flow",choices=("base","q","o","qo","qm","qom"),default="base")
     p.add_argument("--short-scatter",action="store_true",
                    help="Extend audited normalization + direct BF16 scatter to the first two chunks")
@@ -182,6 +185,12 @@ def main():
         from build_sparse_bridge import extend
         bridge=SOURCE.parent/"decode_pair_fp16_bridge_variants.xpu"
         bridge.write_bytes(extend(bridge.read_text()).encode())
+    if args.region_tasks!=8 or args.pipeline_qpack:
+        import sys
+        sys.path.insert(0,str(HERE/"prefix_study"))
+        from edge_plan import materialize
+        assert args.prefix_sample==2 and args.early
+        materialize(SOURCE.parent,args.region_tasks,args.pipeline_qpack)
     if args.prefix_flow!="base":
         assert args.early
         flow=runpy.run_path(str(HERE/"prefix_study"/"prefix_flow.py"))

@@ -29,11 +29,15 @@ assert cfg["board"]==v["board"] and v["n"]==9
 if cfg["case"] in {"bf16","w8a8"}:
     print(cfg["case"])
 else:
-    assert cfg["case"] in {"early-flags","early-flags0","prefix-stream","prefix-count","prefix-live","prefix-live2"}
+    assert cfg["case"] in {"early-flags","early-flags0","prefix-stream","prefix-count","prefix-live","prefix-live2","prefix-live-pair","prefix-live-wide"}
     for k,name in [("early_sha","p800_critical_early_kv"),("k640","long_variant/p800_history_640_depth3")]:
         assert hashlib.sha256((p/"run"/(name+".xpubin")).read_bytes()).hexdigest()==v[k]
     if cfg["case"].startswith("prefix-live"):
         assert v["live_decode"]["plans"]==2 and v["live_decode"]["calls"]==96
+    if "prefill_inputs_sha256" in v:
+        assert v["live_decode"]["pairs"]==96
+        for name,value in v["prefill_inputs_sha256"].items():
+            assert Path(name).name==name and hashlib.sha256((p/"run"/name).read_bytes()).hexdigest()==value
     if "sampler_sha" in v:
         assert hashlib.sha256((p/"run"/"px_sample_pipe.xpubin").read_bytes()).hexdigest()==v["sampler_sha"]
     print("portable")

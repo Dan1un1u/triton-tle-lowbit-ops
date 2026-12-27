@@ -15,6 +15,8 @@ LABELS={
     "prefix-count":"首块流水＋原生页计数",
     "prefix-live":"活动页调度 A",
     "prefix-live2":"活动页调度 B",
+    "prefix-live-pair":"活动页＋每次两页 QK",
+    "prefix-live-wide":"两页 QK＋扩大并行度",
 }
 
 

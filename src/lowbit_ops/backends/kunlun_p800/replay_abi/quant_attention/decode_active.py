@@ -20,12 +20,13 @@ else:
 SCHEDULES={
     1:("dense",1,49,64),
     2:("dense",1,49,88),
+    3:("dense2",1,49,64),
 }
 
 def plan(index):
     import math
     kind,qs,vs,tile=SCHEDULES[index]
-    if not (kind in ("dense","static1") and math.gcd(qs,260)==1
+    if not (kind in ("dense","dense2","static1") and math.gcd(qs,260)==1
              and math.gcd(vs,132)==1 and abs(tile) in (16,32,64,88)):
         raise ValueError("every page/head slot must be visited once")
     return SCHEDULES[index]

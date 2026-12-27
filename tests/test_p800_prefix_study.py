@@ -16,6 +16,25 @@ import json
 
 
 class PrefixDriver(unittest.TestCase):
+    def test_wider_launch_preserves_every_task(self):
+        from edge_plan import candidate
+        folder=ROOT/"src/lowbit_ops/backends/kunlun_p800"
+        self.assertEqual(candidate(folder,8,False),{})
+        for tasks in (16,32,64,128):
+            for enable in (False,True):
+                files=candidate(folder,tasks,enable)
+                self.assertEqual(len(files),4+2*enable)
+                grid=512//tasks
+                self.assertIn(f"order[({grid} if vector else 64,)]",files["prefill/cohort_buckets.py"])
+                self.assertIn(f"_kernel()[({grid},)]",files["prefill/vector_guard_raw.py"])
+                self.assertIn(f"block*{tasks}+stripe",files["native/prefill_vector_guard.xpu"])
+                self.assertIn(f"regions_per_block = {tasks}",files["native/cohort_vector.xpu"])
+                self.assertIn("_merge_kernel()[(64,)]",files["prefill/vector_guard_raw.py"])
+                for cores in (8,64):
+                    coverage=[g*tasks+k for g in range(grid) for c in range(cores)
+                              for k in range(c,tasks,cores)]
+                    self.assertEqual(sorted(coverage),list(range(512)))
+
     def test_xpu_edge_io_panels(self):
         from build_edge_io import pipe,FILE,ENTRY
         folder=ROOT/"src/lowbit_ops/backends/kunlun_p800/native"

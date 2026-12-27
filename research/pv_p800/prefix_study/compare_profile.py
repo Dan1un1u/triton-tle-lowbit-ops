@@ -70,7 +70,7 @@ ACTIVE_ROLES={"qk_pages":"qk_reuse_query_staged","live_bridge":"bridge","pv_live
 def measured_roles(window,live,native):
     """Retain exact device kernel names. Match by semantic role only at attribution."""
     aliases=dict(ACTIVE_ROLES)
-    if live and live["plan"][0]=="dense":
+    if live and live["plan"][0] in ("dense","dense2"):
         aliases.pop("qk_pages")
     elif live and live["plan"][0].startswith("static"):
         aliases["qk_static"]=aliases.pop("qk_pages")
