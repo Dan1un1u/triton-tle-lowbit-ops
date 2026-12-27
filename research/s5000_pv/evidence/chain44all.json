@@ -1,6 +1,6 @@
 {
   "hardware_card": "4",
-  "op_card": "6",
+  "op_card": "4",
   "identity": {
     "fp8": [
       "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
@@ -14,7 +14,7 @@
     "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-epi-g1x0",
     "guard": "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin-bypass"
   },
-  "operation_sha256": "c6c0696d4514d2c2062df30083bae02b519a4f80cf02a9b7e6efd37a2ecc5ea1",
+  "operation_sha256": "15cb0854276407fc870622dc15831cd218807bac7f6f93d802ae1dde9c237aad",
   "logs": {
     "audit44.jsonl.gz": "98c8b725681d6a87e94427f7cd724cd168a33e3976897fd4ff637419b4f0959b",
     "rest44.jsonl.gz": "4d6f7431617b2326c01e7b5f744b35ba59df0ec6c1bc8c7183fdab127414d722"

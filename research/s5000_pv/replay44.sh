@@ -186,6 +186,13 @@ case "${1:-help}" in
         ;;
     clocks) single clock_pairs47.py "/work/kernels/$h" "/work/kernels/$g" /work/ticks.json /work/diagnostics ;;
     staging) single stage49.py "/work/kernels/$h" /work/staging.json ;;
+    phase-screen)
+        export PV_FIXTURES=${PV_ALL_FIXTURES:-$report-capture-all/projected}
+        cpu phase59.py /work/phase59.json
+        cpu moments60.py /work/phase60.jsonl
+        gzip -nc -8 "$w/phase60.jsonl" > "$w/phase60.jsonl.gz"
+        python3 -B "$p/summarize60.py" "$w/moments60.json" --data "$w"
+        ;;
     stress|budget-capture|budget-cpu|budget-screen)
         export PV_FIXTURES=${PV_ALL_FIXTURES:-$report-capture-all/projected}
         case "$1" in

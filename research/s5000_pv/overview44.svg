@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="998" viewBox="0 0 1440 998" role="img" aria-labelledby="title desc">
+<title id="title">S5000 长序列 Attention 的 FP8 PV 实测</title>
+<desc id="desc">主卡 384 条，每次 32K 输入、8K 分块、128 输出。第二张卡控制写页器和调度，拆分量化与三缓冲的增量。</desc>
+<rect x="0" y="0" width="1440" height="998" fill="#FCFDFE"/>
+<g font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#142B42">
+<text x="55.00" y="49" text-anchor="start" font-size="20" font-weight="650" fill="#006050">S5000   /   Qwen3-30B-A3B-Instruct-2507</text>
+<text x="55.00" y="104" text-anchor="start" font-size="40" font-weight="700" fill="#142B42">FP8 PV 对 32K 整请求的贡献</text>
+<text x="55.00" y="146" text-anchor="start" font-size="19" font-weight="400" fill="#43596E">单卡 TP=1   ·   8K 分块   ·   128 输出   ·   并发 1   ·   自然生成   ·   关闭前缀复用   ·   Decode 图重放 127 次</text>
+<text x="1380.00" y="87" text-anchor="end" font-size="54" font-weight="700" fill="#006050">1.756×</text>
+<text x="1380.00" y="121" text-anchor="end" font-size="19" font-weight="500" fill="#006050">主卡相对官方 BF16</text>
+<line x1="54" y1="172" x2="1384" y2="172" stroke="#DAE4EC" stroke-width="2"/>
+<text x="55.00" y="217" text-anchor="start" font-size="27" font-weight="700" fill="#142B42">同卡整模对照</text>
+<text x="255.00" y="216" text-anchor="start" font-size="19" font-weight="400" fill="#43596E">5 号卡 · 384 条 · 平均时延</text>
+<rect x="755" y="199" width="18.00" height="17" rx="3" fill="#2559A0"/>
+<text x="782.00" y="214" text-anchor="start" font-size="18" font-weight="400" fill="#43596E">Prefill</text>
+<rect x="883" y="199" width="18.00" height="17" rx="3" fill="#087366"/>
+<text x="910.00" y="214" text-anchor="start" font-size="18" font-weight="400" fill="#43596E">Decode</text>
+<rect x="1026" y="199" width="18.00" height="17" rx="3" fill="#CEDAE2"/>
+<text x="1053.00" y="214" text-anchor="start" font-size="18" font-weight="400" fill="#43596E">框架其余开销</text>
+<text x="1242.00" y="216" text-anchor="start" font-size="18" font-weight="400" fill="#43596E">单位为 ms</text>
+<text x="55.00" y="266" text-anchor="start" font-size="17" font-weight="400" fill="#43596E">配置</text>
+<line x1="295" y1="280" x2="295" y2="610" stroke="#DAE4EC" stroke-width="1"/>
+<text x="295.00" y="266" text-anchor="middle" font-size="16" font-weight="400" fill="#43596E">0</text>
+<line x1="416" y1="280" x2="416" y2="610" stroke="#DAE4EC" stroke-width="1"/>
+<text x="416.00" y="266" text-anchor="middle" font-size="16" font-weight="400" fill="#43596E">1000</text>
+<line x1="537" y1="280" x2="537" y2="610" stroke="#DAE4EC" stroke-width="1"/>
+<text x="537.00" y="266" text-anchor="middle" font-size="16" font-weight="400" fill="#43596E">2000</text>
+<line x1="658" y1="280" x2="658" y2="610" stroke="#DAE4EC" stroke-width="1"/>
+<text x="658.00" y="266" text-anchor="middle" font-size="16" font-weight="400" fill="#43596E">3000</text>
+<line x1="779" y1="280" x2="779" y2="610" stroke="#DAE4EC" stroke-width="1"/>
+<text x="779.00" y="266" text-anchor="middle" font-size="16" font-weight="400" fill="#43596E">4000</text>
+<line x1="900" y1="280" x2="900" y2="610" stroke="#DAE4EC" stroke-width="1"/>
+<text x="900.00" y="266" text-anchor="middle" font-size="16" font-weight="400" fill="#43596E">5000</text>
+<text x="1072.00" y="266" text-anchor="end" font-size="17" font-weight="400" fill="#43596E">整请求</text>
+<text x="1375.00" y="266" text-anchor="end" font-size="17" font-weight="400" fill="#43596E">加速比  [95% 区间]</text>
+<text x="55.00" y="319" text-anchor="start" font-size="21" font-weight="500" fill="#142B42">官方 BF16</text>
+<rect x="295" y="291" width="390.43" height="42" rx="0" fill="#2559A0"/>
+<text x="490.21" y="319" text-anchor="middle" font-size="19" font-weight="650" fill="white">60.4%</text>
+<rect x="685.429796612055" y="291" width="255.77" height="42" rx="0" fill="#087366"/>
+<text x="813.32" y="319" text-anchor="middle" font-size="19" font-weight="650" fill="white">39.6%</text>
+<rect x="941.2011362685637" y="291" width="0.47" height="42" rx="0" fill="#CEDAE2"/>
+<text x="1072.00" y="319" text-anchor="end" font-size="21" font-weight="500" fill="#142B42">5,344.4</text>
+<text x="1375.00" y="319" text-anchor="end" font-size="18" font-weight="450" fill="#142B42">1.000×</text>
+<text x="55.00" y="384" text-anchor="start" font-size="21" font-weight="500" fill="#142B42">冻结 W8A8</text>
+<rect x="295" y="356" width="285.22" height="42" rx="0" fill="#2559A0"/>
+<text x="437.61" y="384" text-anchor="middle" font-size="19" font-weight="650" fill="white">65.0%</text>
+<rect x="580.2158238058109" y="356" width="153.03" height="42" rx="0" fill="#087366"/>
+<text x="656.73" y="384" text-anchor="middle" font-size="19" font-weight="650" fill="white">34.9%</text>
+<rect x="733.2504211823834" y="356" width="0.48" height="42" rx="0" fill="#CEDAE2"/>
+<text x="1072.00" y="384" text-anchor="end" font-size="21" font-weight="500" fill="#142B42">3,625.9</text>
+<text x="1375.00" y="384" text-anchor="end" font-size="18" font-weight="450" fill="#142B42">1.4739 [1.4737, 1.4742]</text>
+<text x="55.00" y="449" text-anchor="start" font-size="21" font-weight="500" fill="#142B42">R30 三层保护</text>
+<rect x="295" y="421" width="238.33" height="42" rx="0" fill="#2559A0"/>
+<text x="414.17" y="449" text-anchor="middle" font-size="19" font-weight="650" fill="white">60.8%</text>
+<rect x="533.3348926351706" y="421" width="153.20" height="42" rx="0" fill="#087366"/>
+<text x="609.94" y="449" text-anchor="middle" font-size="19" font-weight="650" fill="white">39.1%</text>
+<rect x="686.5386185756215" y="421" width="0.51" height="42" rx="0" fill="#CEDAE2"/>
+<text x="1072.00" y="449" text-anchor="end" font-size="21" font-weight="500" fill="#142B42">3,240.1</text>
+<text x="1375.00" y="449" text-anchor="end" font-size="18" font-weight="450" fill="#142B42">1.6495 [1.6490, 1.6499]</text>
+<text x="55.00" y="514" text-anchor="start" font-size="21" font-weight="500" fill="#142B42">FP16 双缓冲</text>
+<rect x="295" y="486" width="241.95" height="42" rx="0" fill="#2559A0"/>
+<text x="415.98" y="514" text-anchor="middle" font-size="19" font-weight="650" fill="white">61.1%</text>
+<rect x="536.9539347664128" y="486" width="153.36" height="42" rx="0" fill="#087366"/>
+<text x="613.63" y="514" text-anchor="middle" font-size="19" font-weight="650" fill="white">38.7%</text>
+<rect x="690.3156177735193" y="486" width="0.51" height="42" rx="0" fill="#CEDAE2"/>
+<text x="1072.00" y="514" text-anchor="end" font-size="21" font-weight="500" fill="#142B42">3,271.3</text>
+<text x="1375.00" y="514" text-anchor="end" font-size="18" font-weight="450" fill="#142B42">1.6337 [1.6332, 1.6342]</text>
+<text x="55.00" y="579" text-anchor="start" font-size="21" font-weight="700" fill="#006050">R44 FP8 三缓冲</text>
+<rect x="295" y="551" width="214.49" height="42" rx="0" fill="#2559A0"/>
+<text x="402.24" y="579" text-anchor="middle" font-size="19" font-weight="650" fill="white">58.2%</text>
+<rect x="509.4851622450782" y="551" width="153.25" height="42" rx="0" fill="#087366"/>
+<text x="586.11" y="579" text-anchor="middle" font-size="19" font-weight="650" fill="white">41.6%</text>
+<rect x="662.7385997354553" y="551" width="0.50" height="42" rx="0" fill="#CEDAE2"/>
+<text x="1072.00" y="579" text-anchor="end" font-size="21" font-weight="700" fill="#006050">3,043.3</text>
+<text x="1375.00" y="579" text-anchor="end" font-size="18" font-weight="700" fill="#006050">1.7561 [1.7555, 1.7567]</text>
+<text x="55.00" y="644" text-anchor="start" font-size="18" font-weight="400" fill="#43596E">R30 和 R44 均保留 4、14、45 层浮点保护。上图的 FP16 双缓冲已采用新写页器与配对预取。</text>
+<line x1="54" y1="672" x2="1384" y2="672" stroke="#DAE4EC" stroke-width="2"/>
+<text x="55.00" y="719" text-anchor="start" font-size="27" font-weight="700" fill="#142B42">把量化与缓冲级数分开测</text>
+<text x="405.00" y="717" text-anchor="start" font-size="19" font-weight="400" fill="#43596E">2 号卡 · 384 组三路交替 · 相同写页器、QK 和 Decode</text>
+<rect x="55" y="748" width="418.00" height="135" rx="12" fill="#EFF4F9"/>
+<text x="77.00" y="779" text-anchor="start" font-size="20" font-weight="650" fill="#142B42">FP16 双缓冲</text>
+<text x="77.00" y="827" text-anchor="start" font-size="33" font-weight="700" fill="#142B42">3,186.05 ms</text>
+<text x="77.00" y="863" text-anchor="start" font-size="18" font-weight="400" fill="#43596E">相同双缓冲下的浮点对照</text>
+<rect x="509" y="748" width="418.00" height="135" rx="12" fill="#E7F4F1"/>
+<text x="531.00" y="779" text-anchor="start" font-size="20" font-weight="650" fill="#142B42">FP8 双缓冲</text>
+<text x="531.00" y="827" text-anchor="start" font-size="33" font-weight="700" fill="#006050">2,998.68 ms</text>
+<text x="531.00" y="863" text-anchor="start" font-size="18" font-weight="400" fill="#43596E">省 187.38 [186.31, 188.43] ms</text>
+<rect x="963" y="748" width="418.00" height="135" rx="12" fill="#E7F4F1"/>
+<text x="985.00" y="779" text-anchor="start" font-size="20" font-weight="650" fill="#142B42">R44 FP8 三缓冲</text>
+<text x="985.00" y="827" text-anchor="start" font-size="33" font-weight="700" fill="#006050">2,988.00 ms</text>
+<text x="985.00" y="863" text-anchor="start" font-size="18" font-weight="400" fill="#43596E">省 10.68 [9.85, 11.52] ms</text>
+<text x="55.00" y="922" text-anchor="start" font-size="18" font-weight="400" fill="#43596E">下排按从左到右的相邻方案报告整请求净节省。区间按提示配对重抽样 20,000 次。不同板卡间不直接相减。</text>
+<text x="55.00" y="958" text-anchor="start" font-size="18" font-weight="400" fill="#43596E">两批数据均为独立的单卡运行。方括号表示 95% 区间。每个色块的数字为该段占整请求的百分比。</text>
+</g>
+</svg>

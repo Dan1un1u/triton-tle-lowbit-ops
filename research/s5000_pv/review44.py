@@ -21,6 +21,8 @@ from decode55 import analyze as compare_decode
 from joint56 import analyze as common_scan
 from score57 import analyze as retrieval_score
 from operator56 import compare as operator_ci
+from outcomes58 import analyze as prompt_error
+from summarize60 import summarize as precision_study
 
 
 HERE=Path(__file__).resolve().parent
@@ -63,7 +65,7 @@ def base():
     main=load("vab44")
     hist,guard=builds(main["proof"]),builds(main["guard"])
     assert len(set(hist+guard))==4
-    for key in ("primary44","sweep44","replica44-op","pbound51","op56"):
+    for key in ("primary44","sweep44","replica44-op","pbound51","op56","op57"):
         obj=load(key)
         assert builds(obj["proof"])==hist and builds(obj["guard"])==guard
         assert {r["writer_sha256"] for r in obj["measurements"]}=={main["measurements"][0]["writer_sha256"]}
@@ -186,12 +188,12 @@ PROOFS={
     "proof-times55":("op56","ir44"),
     "proof-replica44":("replica44-op","replica44-ir"),
     "proof-index52":("sweep44","ir44"),
-    "chain44all":("vab44","ir44",True),
+    "chain44all":("op57","ir44",True),
     "proof-stage44":("primary44","ir44"),
     "proof-same52":("sweep44","ir44"),
     "proof-paired3":("replica44-op","replica44-ir"),
     "proof-adj44":("primary44","ir44"),
-    "chain-extra44":("vab44","ir44",True),
+    "chain-extra44":("op57","ir44",True),
     "proof-extra44":("vab44","ir44"),
     "proof-model51":("pbound51","ir44"),
 }
@@ -222,6 +224,10 @@ def verify(available=False,resample=False):
         if ready(name):
             expected=load(name)
             same(study(DATA,candidate,list(expected)),expected,name)
+    if ready("moments60"):
+        same(as_json(precision_study(DATA)),load("moments60"),"causal scale fit")
+    if ready("outcomes58"):
+        same(as_json(prompt_error(DATA)),load("outcomes58"),"retrieval by prompt")
     if ready("times55"):
         paths=[DATA/k for k in ("times55.jsonl.gz","times55-frozen.jsonl.gz")]
         telemetry=attach(DATA/"times55-monitor",paths)
