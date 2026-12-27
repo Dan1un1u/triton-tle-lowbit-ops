@@ -159,6 +159,17 @@ def install():
     from vllm.model_executor.models.qwen3_moe import Qwen3MoeDecoderLayer
     from vllm_fl.compilation.graph import Graph
 
+    from vllm_fl.ops.fused_moe import router as fl_router
+    topk=fl_router.fused_topk
+
+    @wraps(topk)
+    def measure_topk(*args,**kwargs):
+        transition("topk",True)
+        value=topk(*args,**kwargs)
+        transition("topk",False)
+        return value
+
+    fl_router.fused_topk=measure_topk
     graph_cls = torch.cuda.CUDAGraph
     begin, end = graph_cls.capture_begin, graph_cls.capture_end
     layer_init = Qwen3MoeDecoderLayer.__init__

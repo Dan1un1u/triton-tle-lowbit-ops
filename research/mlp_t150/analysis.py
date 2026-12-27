@@ -1,0 +1,151 @@
+"""Analyze verified shards. Prompt-paired resampling by physical board & domain."""
+import argparse
+from collections import Counter
+from pathlib import Path
+import json
+import numpy as np
+
+
+def load(path):
+    return json.loads(path.read_bytes())
+
+
+def assemble(studies,held=False):
+    n=2 if held else 6
+    ncase=32 if held else 64
+    seen={}
+    dims={}
+    cols={}
+    physical={}
+    keysets=[]
+    domains={"squad":16,"lookup":16} if held else {"hotpot":32,"squad":16,"lookup":16}
+    expected={}
+    frozen=load(Path(__file__).parent.parent/"pv_quant/stage_pairs.json")
+    fixed={r["values"]["block"]["input_hash"]for r in frozen}
+    source={}
+    for study in studies:
+        assert len(study)==n
+        assert {int(x["manifest"]["shard"]) for x in study}==set(range(n))
+        current=set(study[0]["rows"])
+        keysets.append(current)
+        for rec in study:
+            meta=rec["manifest"]
+            assert bool(meta.get("heldout"))==held
+            a,b=map(int,meta["devices"].split(","))
+            assert a%2==0 and b==a+1
+            board=a//2
+            j=meta["shard"]
+            assert physical.setdefault(j,board)==board
+            assert meta["samples"]==ncase and set(rec["rows"])==current
+            for name,data in rec["rows"].items():
+                run=rec["arms"][name]
+                assert run["natural"] and run["replays_by_rank"]=={"0":ncase*127,"1":ncase*127}
+                assert run["graph"]=="FULL_DECODE_ONLY"
+                if "pv_sources" in run:
+                    assert source.setdefault("pv",run["pv_sources"])==run["pv_sources"]
+                if "mlp" in run:
+                    # Pin the arithmetic files. Different wrapper-only instrumentation is reported.
+                    for path,h in run["mlp"]["sources"].items():
+                        if path.endswith(("kernels.py","routing.py","mlp_candidate.py","t150_moe.py","swiglu.py")):
+                            assert source.setdefault((name,path),h)==h
+                assert len(data)==ncase
+                assert Counter(x["domain"]for x in data)==domains
+                d=cols.setdefault(name,{})
+                for row in data:
+                    h=row["input_hash"]
+                    assert (h in fixed)!=held
+                    assert h not in d
+                    assert dims.setdefault(h,(board,j,row["domain"]))==(board,j,row["domain"])
+                    d[h]=row
+                    for metric in ("prefill_s","decode_s","wall_s"):
+                        assert np.isfinite(row[metric]) and row[metric]>0
+                    assert row["wall_s"]>=row["prefill_s"]+row["decode_s"]-0.000001
+    assert len(dims)==n*ncase and all(set(d)==set(dims) for d in cols.values())
+    assert {"bf16","native","block"}<=set(cols)
+    ids=sorted(dims)
+    return [dims[i]for i in ids],{name:[d[i]for i in ids]for name,d in cols.items()}
+
+
+def bounds(x):
+    return np.quantile(x,[.025,.975]).tolist()
+
+
+def analyze(dims,cols,seed=261228,rounds=20000):
+    m=len(dims)
+    boards=np.array([x[0]for x in dims])
+    domain=np.array([x[2]for x in dims])
+    types=sorted(set(domain))
+    index={}
+    rng=np.random.default_rng(seed)
+    for d in types:
+        groups=[np.flatnonzero((domain==d)&(boards==b))for b in np.unique(boards)]
+        index[d]=np.hstack([rng.choice(g,(rounds,len(g)))for g in groups]).astype(np.int32)
+    index["all"]=np.hstack(list(index.values()))
+    metrics=["prefill_s","decode_s","wall_s"]
+    def vec(name,key):
+        return np.array([float(row.get(key,np.nan))for row in cols[name]])
+    def mask(d):
+        return np.ones(m,dtype=bool)if d=="all"else domain==d
+    def scores(d):
+        return ["correct"]+([] if d=="all" else ["fields"if d=="lookup" else "token_f1"])
+    report=dict(n=m,method=dict(rounds=rounds,seed=seed,strata="board x domain; paired inputs"),arms={},paired={})
+    for name in cols:
+        summary=report["arms"][name]=dict(speed={},quality={},boards={},reruns=int(vec(name,"reruns").sum()))
+        for k in metrics+["tpot_ms"]:
+            v=vec(name,k)
+            summary["speed"][k]=dict(mean=float(v.mean()),median=float(np.median(v)),p95=float(np.quantile(v,.95)),
+                                      std=float(v.std(ddof=1)))
+        for b in np.unique(boards):
+            summary["boards"][str(b)]={k:float(vec(name,k)[boards==b].mean())for k in metrics}
+        for d in index:
+            sub=mask(d)
+            summary["quality"][d]=dict(n=int(sub.sum()),hits=int(vec(name,"correct")[sub].sum()),
+                                       **{k:float(vec(name,k)[sub].mean()) for k in scores(d)})
+        summary["macro_em"]=float(np.mean([summary["quality"][d]["correct"]for d in types]))
+    for name in cols:
+        refs=["bf16","native","block"]
+        if name in refs:
+            refs=refs[:refs.index(name)]
+        elif name!="dual_wide" and "dual_wide" in cols:
+            refs.append("dual_wide")
+        for base in refs:
+            match=sum(a["output_hash"]==b["output_hash"]for a,b in zip(cols[name],cols[base]))
+            p=report["paired"][name+"_vs_"+base]=dict(same_outputs=match,speed={},quality={})
+            for k in metrics:
+                a,b=vec(base,k),vec(name,k)
+                sa=a[index["all"]].mean(1)
+                sb=b[index["all"]].mean(1)
+                per={str(v):float(a[boards==v].mean()/b[boards==v].mean())for v in np.unique(boards)}
+                omit=[float(a[boards!=v].mean()/b[boards!=v].mean())for v in np.unique(boards)] if len(per)>1 else []
+                p["speed"][k]=dict(ratio=float(a.mean()/b.mean()),ci=bounds(sa/sb),saved_ms=float(1000*(a-b).mean()),
+                    saved_ci_ms=bounds((sa-sb)*1000.),faster=int((a>b).sum()),by_board=per,omit_one_board=omit)
+            for d,ix in index.items():
+                delta=vec(name,"correct")-vec(base,"correct")
+                q=p["quality"][d]=dict(won=int((delta[mask(d)]>0).sum()),lost=int((delta[mask(d)]<0).sum()))
+                for k in scores(d):
+                    x=vec(name,k)-vec(base,k)
+                    q[k]=dict(delta=float(x[mask(d)].mean()),ci=bounds(x[ix].mean(1)))
+            q=vec(name,"correct")-vec(base,"correct")
+            p["macro_em"]=dict(delta=report["arms"][name]["macro_em"]-report["arms"][base]["macro_em"],
+                    ci=bounds(np.mean([q[index[d]].mean(1)for d in types],axis=0)))
+    b=report["arms"]["bf16"]["speed"]["wall_s"]["mean"]
+    report["goals"]={str(k):dict(budget_s=b/k,remaining_ms={name:1000*(v["speed"]["wall_s"]["mean"]-b/k)
+                for name,v in report["arms"].items()}) for k in (1.65,1.67,1.70)}
+    return report
+
+
+if __name__=="__main__":
+    cli=argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("runs",type=Path,nargs="+")
+    cli.add_argument("--held",action="store_true")
+    cli.add_argument("--output",type=Path,required=True)
+    args=cli.parse_args()
+    if not __debug__:
+        raise ValueError("assertions required")
+    r=analyze(*assemble([load(f)for f in args.runs],args.held))
+    args.output.write_text(json.dumps(r,indent=2,allow_nan=False)+"\n")
+    for label,arm in r["arms"].items():
+        print(label,*[round(arm["speed"][k]["mean"],5) for k in ("prefill_s","decode_s","wall_s")],
+              "hits",arm["quality"]["all"]["hits"],"reruns",arm["reruns"])
+    for key,val in r["paired"].items():
+        print(key,round(val["speed"]["wall_s"]["ratio"],5),val["speed"]["wall_s"]["ci"],val["same_outputs"])

@@ -1,0 +1,113 @@
+"""After candidate lock, run independent 2x32 input shards in four arms."""
+import argparse
+from collections import Counter
+import hashlib
+import json
+import os
+from pathlib import Path
+import random
+import secrets
+import struct
+import subprocess
+import sys
+
+from run import BASE,HERE,BASELINE,change,check,hf,overlay,site,save,digest
+
+
+def create(source,shard,dst):
+    from stage_eval import MANIFEST,TOKENIZER
+    folder=source/"fresh1/inputs"
+    assert digest(folder/"manifest.json")==MANIFEST
+    manifest=json.loads((folder/"manifest.json").read_bytes())
+    assert manifest["tokenizer_sha256"]==TOKENIZER
+    squad=[]
+    for batch in manifest["batches"][:2]:
+        path=folder/batch["file"]
+        assert digest(path)==batch["sha256"]
+        squad+=json.loads(path.read_bytes())
+    assert len(squad)==128 and shard in (0,1)
+    offset=96+16*shard
+    pool=[]
+    for item in squad[offset:offset+16]:
+        assert item["domain"]=="squad" and item["tokens"]>=32768 and item["answer"]
+        assert hashlib.sha256(struct.pack("<32768I",*item["input"])).hexdigest()==item["request_sha256"]
+        pool.append(["squad",item["input"],item["answer"]])
+    pool.extend(["lookup",i,None]for i in range(376+16*shard,392+16*shard))
+    random.Random(56421+shard).shuffle(pool)
+    assert len(pool)==32
+    change(dst/"stage_lookup.py","0 <= i < 376","0 <= i < 408")
+    (dst/"stage_inputs.json").write_text(json.dumps(pool))
+    return digest(dst/"stage_inputs.json")
+
+
+def approved_hashes():
+    return {r["values"]["block"]["input_hash"]for r in json.loads(
+               (HERE.parent/"pv_quant/stage_pairs.json").read_bytes())}
+
+
+def main():
+    if not __debug__:
+        raise ValueError("assertions required")
+    p=argparse.ArgumentParser()
+    p.add_argument("--board",type=int)
+    p.add_argument("--shard",type=int,choices=(0,1),required=True)
+    p.add_argument("--assets",type=Path)
+    p.add_argument("--variant",default="dual_wide")
+    p.add_argument("--decode",default="down")
+    p.add_argument("--topk",default="both")
+    p.add_argument("--tag",required=True,help="candidate label used in the statistics")
+    p.add_argument("--arms",choices=("all","controls","candidate"),default="all")
+    args=p.parse_args()
+    assert args.tag.isidentifier() and args.tag not in ("bf16","native","block")
+    args.paired=args.profile=args.capture=False
+    args.only="model"
+    args.samples=32
+    root,runtime,devices,env=site(args)
+    board=int(devices.split(",")[0])//2
+    order=["bf16","native","block","candidate"]
+    if args.arms=="controls":
+        order.pop()
+    if args.arms=="candidate":
+        order=["candidate"]
+    if args.shard:
+        order.reverse()
+    work=root/"reports"/("mlphold-"+secrets.token_hex(6))
+    work.mkdir(mode=0o700)
+    print("RUN_DIR",work,"DIES",devices,flush=True)
+    manifest=dict(variant=args.variant,decode=args.decode,topk=args.topk,label=args.tag,
+                  heldout=True,base=BASELINE,snapshot=hf.PIN,devices=devices,shard=args.shard,samples=32,
+                  head=os.getenv("T150_DEVELOPMENT_SHA") or subprocess.check_output(
+                       ["git","rev-parse","HEAD"],cwd=BASE,text=True).strip(),order=order)
+    save(work/"manifest.json",manifest)
+    forbidden=approved_hashes()
+    assert len(forbidden)==384
+    rows={}
+    for arm in order:
+        custom=arm=="candidate"
+        name="block-dev" if custom else arm
+        job=work/f"{work.name}-{args.shard}-{name}"
+        job.mkdir()
+        opts=env.copy()
+        tree,meta=hf.build(job,"block" if custom else arm,opts,args)
+        inputs=create(args.assets,args.shard,tree/"qwen3_int8")
+        assert manifest.setdefault("input_sha256",inputs)==inputs
+        if custom:
+            info=overlay(tree,args,job)
+        subprocess.run([sys.executable,job/"repo/backends/tiangai150/tools/verify-runtime.py",
+                        opts["FLAGOS_T150_BENCH_DATA"],runtime,root],check=True)
+        assert hf.choose(board)==devices
+        data=hf.model(tree,opts,args,job,arm,meta,[])
+        if custom:
+            check(job,info,32)
+        assert len({r["input_hash"]for r in data})==32
+        assert not any(r["input_hash"] in forbidden for r in data)
+        assert Counter(r["domain"]for r in data)==dict(squad=16,lookup=16)
+        rows[args.tag if custom else arm]=data
+        assert all(len({v["input_hash"]for v in group})==1 for group in zip(*rows.values()))
+        save(work/"manifest.json",manifest)
+        save(work/"rows.json",rows)
+        print("FINISHED",arm,len(data),flush=True)
+
+
+if __name__=="__main__":
+    main()

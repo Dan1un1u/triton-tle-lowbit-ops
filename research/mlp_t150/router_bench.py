@@ -9,6 +9,8 @@ from ixformer.inference import functions as ixf
 
 
 def run(logit,mode):
+    if mode.startswith("matched"):
+        return dr.matched(logit,int(mode[-1]))
     if mode=="direct" or mode=="softmax":
         return dr.direct(logit,mode=="softmax")
     w,ids=ixf.moe_topk_softmax(logit.float(),8,renormalize=mode=="vendor")
@@ -31,7 +33,7 @@ def main():
     print("CHECK","shapes",xs[0].shape,xs[0].dtype,layers[0]["router_weight"].dtype,weights.dtype)
     times={}
     report={}
-    for mode in ("torch","vendor","triton0","triton1","triton2","direct","softmax"):
+    for mode in ("torch","vendor","triton0","triton1","triton2","direct","softmax","matched0","matched1","matched2"):
         fn=times[mode]=lambda mode=mode:[run(x,mode)for x in xs]
         w,k=map(lambda y:torch.cat(y).cpu(),zip(*fn()))
         values=torch.abs(w-weights)

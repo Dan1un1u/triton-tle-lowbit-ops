@@ -39,7 +39,7 @@ def tapped(self, *args, **kw):
     obj = original(self, *args, **kw)
     if obj is not None and hasattr(self, "fn"):
         module = self.fn.__module__
-        if module.endswith(("t150_moe", "mlp_kernels", "swiglu", "int8_gemm", "mlp_candidate", "decode_kernels")):
+        if module.endswith(("t150_moe", "mlp_kernels", "swiglu", "int8_gemm", "mlp_candidate", "decode_kernels", "decode_routing")):
             name = self.fn.__name__
             if "dense" in name or name.startswith("_scaled"):
                 return obj
@@ -58,6 +58,9 @@ def install():
     if CONFIG["decode"]!="frozen":
         import decode_kernels
         decode_kernels.install(CONFIG["decode"])
+    if CONFIG["topk"]!="frozen":
+        import decode_routing
+        decode_routing.install(CONFIG["topk"])
     if CONFIG["capture"]:
         from vllm.model_executor.models.qwen3_moe import Qwen3MoeSparseMoeBlock
         original_init = Qwen3MoeSparseMoeBlock.__init__

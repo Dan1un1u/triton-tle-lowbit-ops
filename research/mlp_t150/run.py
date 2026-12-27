@@ -88,6 +88,11 @@ def overlay(tree, args, job):
                '        if rows == 8192 and _audit.enabled():\n'
                '            down = _audit.products(layer, codes, scales, ids, ixf.moe_compute_token_index, x.dtype)\n'
                '        else:\n    '+call)
+    if args.topk!="frozen":
+        name="decode_routing.py"
+        shutil.copyfile(HERE/name,m/name)
+        paths.append("qwen3_int8/"+name)
+        srcs["research/mlp_t150/"+name]=digest(HERE/name)
     if args.decode!="frozen":
         name="decode_kernels.py"
         shutil.copyfile(HERE/name,m/name)
@@ -100,7 +105,7 @@ def overlay(tree, args, job):
     if args.profile:
         instrument(m, bench, runtime)
     hashes = {k: digest(tree/k) for k in paths}
-    meta = dict(sources=hashes, worktree=srcs, variant=variant, decode=args.decode,
+    meta = dict(sources=hashes, worktree=srcs, variant=variant, decode=args.decode, topk=args.topk,
                 profile=args.profile, capture=args.capture, paired=args.paired, input_digest=digest(m / "stage_inputs.json"),
                 driver=digest(bench))
     meta["source_id"] = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
@@ -135,10 +140,11 @@ def instrument(m, bench, runtime):
            '            )\n            transition("reduce",False)\n            return result\n\n    src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index')
 
 
-def check(job, runinfo, samples):
+def check(job, runinfo, samples,save_file=True):
     folder = job.parent.parent / job.name
     report = json.loads((folder / "requests.json").read_bytes())
     compiled = {}
+    runinfo={"topk":"frozen",**runinfo}
     for rank in (0, 1):
         d = json.loads((folder / f"mlp-r{rank}.json").read_bytes())
         assert d["rank"] == rank and d["loaded"] == runinfo["sources"]
@@ -155,7 +161,10 @@ def check(job, runinfo, samples):
         capture = sum(o["graph_capture"] for o in d["jit"] if o["name"]=="_routed_contracted")
         original = sum(o["graph_capture"] for o in d["jit"] if o["name"]=="_route_gemv_dot4")
         assert capture == {"frozen":0,"down":48,"both":96}[runinfo["decode"]] and original+capture==96,(original,capture)
-        print("DECODE",rank,runinfo["decode"],original,capture)
+        tc=sum(o["graph_capture"] for o in d["jit"] if o["name"]=="_top_matched")
+        assert tc==(48 if runinfo["topk"] in ("decode","both") else 0),tc
+        assert counts.get("_top_matched",0)==(192 if runinfo["topk"] in ("prefill","both") else 0),counts
+        print("DECODE",rank,runinfo["decode"],original,capture,"TOPK",tc)
         compiled[str(rank)] = d
         print("DISPATCH", rank, counts)
     for i,s in enumerate(report["warmup"] + report["samples"]):
@@ -163,7 +172,10 @@ def check(job, runinfo, samples):
         assert [w["mlp"] for w in s["workers"]] == [dict(calls=192, variant=runinfo["variant"],
                                                          source=runinfo["source_id"],custom=192 if dev else 0)] * 2
     assert len(report["samples"]) == samples
-    save(job/"dispatch.json", compiled)
+    if save_file:
+        save(job/"dispatch.json", compiled)
+    else:
+        assert json.loads((job/"dispatch.json").read_bytes())==compiled
 
 
 def site(args):
@@ -183,6 +195,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--variant", default="probe", choices=["frozen","probe","wide","square","dual","dual_wide"])
     parser.add_argument("--decode",default="frozen",choices=["frozen","down","both"])
+    parser.add_argument("--topk",default="frozen",choices=["frozen","decode","prefill","both"])
     parser.add_argument("--board", type=int)
     parser.add_argument("--shard", type=int, default=0, choices=range(6))
     parser.add_argument("--samples", type=int, default=3, choices=range(1,65))
@@ -191,7 +204,7 @@ def main():
     parser.add_argument("--profile", action="store_true")
     parser.add_argument("--paired", action="store_true")
     args = parser.parse_args()
-    if args.decode!="frozen" and (args.paired or args.variant=="probe"):
+    if (args.topk!="frozen" or args.decode!="frozen") and (args.paired or args.variant=="probe"):
         parser.error("Decode variants require separate engines, use --variant frozen to isolate Decode")
     if args.paired and (args.variant in ("frozen","probe") or args.capture or args.profile or args.samples==32):
         parser.error("paired mode requires an isolated Prefill candidate and no diagnostic options, use 24 or 64 instead of 32")
@@ -202,7 +215,7 @@ def main():
     work = root / "reports" / ("mlp-" + secrets.token_hex(6))
     work.mkdir(mode=0o700)
     print("RUN_DIR", work, "DIES", devices, flush=True)
-    manifest = dict(variant=args.variant, decode=args.decode, base=BASELINE, snapshot=hf.PIN, devices=devices,
+    manifest = dict(variant=args.variant, decode=args.decode, topk=args.topk, base=BASELINE, snapshot=hf.PIN, devices=devices,
                     head=os.getenv("T150_DEVELOPMENT_SHA") or subprocess.check_output(["git","rev-parse","HEAD"],cwd=BASE,text=True).strip(),
                     shard=args.shard,samples=args.samples,profile=args.profile,capture=args.capture)
     save(work / "manifest.json", manifest)
@@ -236,6 +249,8 @@ def main():
             print("MEAN",k,[statistics.mean(x[j] for x in v) for j in hf.audit.TIMES])
         return
     label = args.variant + ("" if args.decode=="frozen" else "_d_"+args.decode)
+    if args.topk!="frozen":
+        label+="_r_"+args.topk
     save(work / "rows.json", {label: rows})
     print("DIAGNOSTIC ONLY" if args.capture or args.profile else "MEDIANS", args.variant,
           [statistics.median(x[k] for x in rows) for k in hf.audit.TIMES])

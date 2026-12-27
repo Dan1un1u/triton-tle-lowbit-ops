@@ -41,14 +41,21 @@ def prefill(data):
     de=[ev for ev in device if ev[0]>=boundary]
     names=[k for _,_,k in pr]
     # Group by verified per-layer landmarks, independent of the Attention implementation.
-    index=[i for i,k in enumerate(names) if "topkGatingSoftmax" in k]
+    index=[i for i,k in enumerate(names) if "moe_compute_" in k]
     groups={}
     spans=[]
     right=[]
-    for i in index:
-        assert "gemm_tcu_h" in names[i-2] and "moe_compute_" in names[i+3], names[i-2:i+5]
-        assert "expand_expert_input" in names[i+4] and "_rmsnorm" in names[i-3]
-        labels=["router","topk_cast","topk","topk_norm","topk_norm","route","expand","tiles","tiles"]
+    left=[]
+    with_comm=[]
+    for anchor in index:
+        i=anchor-3
+        combined=names[anchor-1]=="_top_matched"
+        start=anchor-(2 if combined else 5)
+        assert "gemm_tcu_h" in names[start],names[start-1:anchor+1]
+        assert "expand_expert_input" in names[i+4] and "_rmsnorm" in names[start-1]
+        left.append(start)
+        front=["topk_fused"] if combined else ["topk_cast","topk","topk_norm","topk_norm"]
+        labels=["router"]+front+["route","expand","tiles","tiles"]
         if names[i+7]=="_twin_gate":
             assert names[i+8]=="_finish_packed"
             labels+=["gate_activation","scale_pack"]
@@ -63,9 +70,10 @@ def prefill(data):
         labels+=["down","reduce","tp_moe"]
         right.append(j+3)
         for offset,label in enumerate(labels):
-            groups[pr[i-2+offset][0]]=label
-        start,end=pr[i-2][0],pr[j+1][0]+pr[j+1][1]
-        spans.append((end-start)/1000)
+            groups[pr[start+offset][0]]=label
+        x,end=pr[start][0],pr[j+1][0]+pr[j+1][1]
+        spans.append((end-x)/1000)
+        with_comm.append((pr[j+2][0]+pr[j+2][1]-x)/1000)
     assert len(index)==192
     def classify(a,b,k):
         if a in groups:
@@ -89,10 +97,11 @@ def prefill(data):
     report["device_gap_ms"]=report["span_ms"]-report["union_ms"]
     report["overlap_ms"]=sum(report["sum_ms"].values())-report["union_ms"]
     report["router_through_reduce_ms"]=sum(spans)
+    report["router_through_tp_ms"]=sum(with_comm)
     report["moe_chunk_spans_ms"]=[sum(spans[j:j+48]) for j in range(0,len(spans),48)]
     report["moe_components_by_chunk_ms"]=[]
     for j in range(0,len(index),48):
-        chunk=[x for x in pr[index[j]-2:right[j+47]] if x[0] in groups]
+        chunk=[x for x in pr[left[j]:right[j+47]] if x[0] in groups]
         report["moe_components_by_chunk_ms"].append(timer(chunk,classify)["sum_ms"])
     def runtime(pre):
         cpu=[(r["ts"],r["dur"],r["name"]) for r in data if r.get("cat") in ("cuda_runtime","cuda_driver")
