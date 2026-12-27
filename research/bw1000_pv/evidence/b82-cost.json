@@ -1,0 +1,229 @@
+{
+  "main": {
+    "jobs": [
+      {
+        "start_ms": 0,
+        "end_ms": 2646172,
+        "kind": "requests",
+        "role": "bf16",
+        "n": 384,
+        "io": "fe965b6eacd502d1e0244adb7784f9cb450cd3f01c0f2bbba678b35254bfb5f1",
+        "requests_s": 2357.167278
+      },
+      {
+        "start_ms": 2665748,
+        "end_ms": 5108155,
+        "kind": "requests",
+        "role": "native",
+        "n": 384,
+        "io": "85daf7a08fa66d1503c86f18cb661163402daae018d1a95fb967ba6ac06743ea",
+        "requests_s": 2201.622996
+      },
+      {
+        "start_ms": 5124027,
+        "end_ms": 6965027,
+        "kind": "requests",
+        "role": "frozen",
+        "n": 384,
+        "io": "926d3c108f5db2a1861aef6a101061b672b999cb10403fc46d1c1735d33d3a0f",
+        "requests_s": 1565.938266
+      },
+      {
+        "start_ms": 6983163,
+        "end_ms": 8589561,
+        "kind": "requests",
+        "role": "1119",
+        "n": 384,
+        "io": "008d3119d635dac347312167684a7cd8cae3b67f62a436cb48dd776b4e68fe9a",
+        "requests_s": 1327.230857
+      }
+    ],
+    "sum_ms": 8535977,
+    "elapsed_ms": 8589561
+  },
+  "repeat": {
+    "jobs": [
+      {
+        "start_ms": 0,
+        "end_ms": 1606025,
+        "kind": "requests",
+        "role": "1119",
+        "n": 384,
+        "io": "008d3119d635dac347312167684a7cd8cae3b67f62a436cb48dd776b4e68fe9a",
+        "requests_s": 1328.264713
+      },
+      {
+        "start_ms": 1627913,
+        "end_ms": 4262317,
+        "kind": "requests",
+        "role": "bf16",
+        "n": 384,
+        "io": "fe965b6eacd502d1e0244adb7784f9cb450cd3f01c0f2bbba678b35254bfb5f1",
+        "requests_s": 2351.019366
+      },
+      {
+        "start_ms": 4279909,
+        "end_ms": 6716280,
+        "kind": "requests",
+        "role": "native",
+        "n": 384,
+        "io": "85daf7a08fa66d1503c86f18cb661163402daae018d1a95fb967ba6ac06743ea",
+        "requests_s": 2200.084685
+      },
+      {
+        "start_ms": 6731704,
+        "end_ms": 8573114,
+        "kind": "requests",
+        "role": "frozen",
+        "n": 384,
+        "io": "926d3c108f5db2a1861aef6a101061b672b999cb10403fc46d1c1735d33d3a0f",
+        "requests_s": 1579.583945
+      }
+    ],
+    "sum_ms": 8518210,
+    "elapsed_ms": 8573114
+  },
+  "extra": {
+    "jobs": [
+      {
+        "start_ms": 0,
+        "end_ms": 1765174,
+        "kind": "requests",
+        "role": "bf16",
+        "n": 240,
+        "io": "e1ff0df6b5d054535af11ae8f26af631a5292e5a2bc5c7fc5a66e4bb8a363c7b",
+        "requests_s": 1469.245392
+      },
+      {
+        "start_ms": 1781586,
+        "end_ms": 3407745,
+        "kind": "requests",
+        "role": "native",
+        "n": 240,
+        "io": "3daadf08d59113bf60a0f9d4c5b1faacf31e4a8e11c4c7746b6144dd85e8d0ea",
+        "requests_s": 1372.685618
+      },
+      {
+        "start_ms": 3428925,
+        "end_ms": 4677119,
+        "kind": "requests",
+        "role": "frozen",
+        "n": 240,
+        "io": "68dbb6c303e52d66a3073944cff08738ef1b4259e4187e11c3c732cd29fd4b41",
+        "requests_s": 978.069981
+      },
+      {
+        "start_ms": 4693347,
+        "end_ms": 5800460,
+        "kind": "requests",
+        "role": "1099",
+        "n": 240,
+        "io": "960d255babc264e4ba30533e206e89cc03c5e31eb9aaaeb6b0bdc8c29f392caa",
+        "requests_s": 822.835647
+      },
+      {
+        "start_ms": 5819272,
+        "end_ms": 6926937,
+        "kind": "requests",
+        "role": "1119",
+        "n": 240,
+        "io": "3389132e388647b5eb38b6801a762c913ef77dfbdf74b98c5aa62b29fff2c51d",
+        "requests_s": 825.218064
+      }
+    ],
+    "sum_ms": 6854305,
+    "elapsed_ms": 6926937
+  },
+  "regression": {
+    "jobs": [
+      {
+        "start_ms": 0,
+        "end_ms": 353888,
+        "kind": "pressure",
+        "role": "1099",
+        "n": 5,
+        "io": "04d4ae893e32249719e348cb8618a5e0eb8320e9bb6f954d1fc5b447af936f32"
+      },
+      {
+        "start_ms": 371152,
+        "end_ms": 721885,
+        "kind": "pressure",
+        "role": "1119",
+        "n": 5,
+        "io": "0b1dc4e8aa45d0796272218df3c821cba93b02f6d5a95b623b40890679bf4210"
+      }
+    ],
+    "sum_ms": 704621,
+    "elapsed_ms": 721885
+  },
+  "grid": {
+    "jobs": [
+      {
+        "start_ms": 0,
+        "end_ms": 15323372,
+        "kind": "grid",
+        "role": "1119",
+        "n": 64,
+        "io": "d85021982aaaa6e52454c9fce29d7a849dc8ecfe9791d7d9eb138493d5bcbf2f"
+      },
+      {
+        "start_ms": 2705206,
+        "end_ms": 17989707,
+        "kind": "grid",
+        "role": "1119",
+        "n": 64,
+        "io": "980da8714e01bf3aef40ec869bfc5d759865a5849fcadc541fa9e9f8ebd25134"
+      },
+      {
+        "start_ms": 10493180,
+        "end_ms": 25819165,
+        "kind": "grid",
+        "role": "1119",
+        "n": 64,
+        "io": "51919f1da96c8f489c71ea9214f385fa9c4d9369fe0ba407218e9fd8128faf9e"
+      },
+      {
+        "start_ms": 11116557,
+        "end_ms": 26403938,
+        "kind": "grid",
+        "role": "1119",
+        "n": 64,
+        "io": "ec06a636dfc337cb53b1b1407f2ed54da4015789368ff3f73df327b835830dee"
+      },
+      {
+        "start_ms": 15342388,
+        "end_ms": 23262302,
+        "kind": "grid",
+        "role": "1119",
+        "n": 32,
+        "io": "fd9a14ca9fe20a56e8cf115e5ba8420dfedece3770b76461e8feef498d2b99b8"
+      },
+      {
+        "start_ms": 18012147,
+        "end_ms": 25945662,
+        "kind": "grid",
+        "role": "1119",
+        "n": 32,
+        "io": "71b3a647ee4a7e970e0850e36d83a5c5e02a6d744803926d160964487df92389"
+      },
+      {
+        "start_ms": 25837554,
+        "end_ms": 33729819,
+        "kind": "grid",
+        "role": "1119",
+        "n": 32,
+        "io": "9affd169b1bf7c061065a1135a80aafb97506a347479aaf922916a38aecc9411"
+      },
+      {
+        "start_ms": 26428042,
+        "end_ms": 34297088,
+        "kind": "grid",
+        "role": "1119",
+        "n": 32,
+        "io": "0db917fef23e72d2b2e9e2149f8a3298b8c6a42e9f2e360ef3b0d79cf72a8465"
+      }
+    ],
+    "sum_ms": 92835979,
+    "elapsed_ms": 34297088
+  }
+}

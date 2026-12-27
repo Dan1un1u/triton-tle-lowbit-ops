@@ -375,7 +375,162 @@ def matched_scores():
     return answer
 
 
+def grid1119():
+    import grid_compare
+    import locate
+    import outcomes
+
+    data = grid_check.load_many([E / f"grid-1119-{i}.json" for i in range(6)])
+    scripts("grid", data["parts"][0]["probe"], "cdfb2c77232902f7a74a42a84384e2714c5cb145")
+    grid_proof.match(data["parts"], grid_proof.identities("b82h", ["rep82", "b82h", "supp82a", "supp82b"]))
+    s = grid_check.analyze(data, variant=1119)
+    cross(s, get("grid-1119-summary"))
+    assert s["tensors"] == 384 * 192 and s["elements"] == 384 * 192 * 8192 * 32 * 128
+    assert s["forced_tokens"] == 0 and s["decode_graphs"] == 384 * 127
+    t = s["metrics"]["all"]
+    assert t["same_l2"]["exceed"] == 0
+    current = locate.archived(1119)
+    cross(grid_compare.analyze(locate.archived(1099), current), get("grid-guard-comparison"))
+    cross(outcomes.analyze(current, get("natural-1119-pairs")), get("outcomes-1119"))
+    return dict(
+        tensors=s["tensors"],
+        maxima={k: t[k]["maximum"] for k in grid_check.METRICS},
+        pv_ge_one_pct=t["pv_only_l2"]["exceed"],
+    )
+
+
+def pressure_dev():
+    """The current checkout's own recovery path, independently matched to the pinned production trajectories."""
+    import pressure
+
+    source = "7d062e124a14fb45a4f0c7d09f899a48351d3432"
+    r = get("dev82-receipt")
+    assert r["scaffold"] == source
+    cross(get("dev82-isa"), get("b82h-isa"))
+    audit_bundle.check_source(r, source)
+    x = get("dev82-check")
+    assert x["compiler"] == ["-DPV_FAMILY=82"] and x["source"] == source and x["replays"] == 127
+    assert x["hits"] == audit_bundle.hits(1119) and x["graph"] == audit_bundle.G
+    assert x["binary"] == r["proof"]["binary"] and r["proof"]["sha256"] == sha(E / "dev82-replay.json")
+    identity = (1119, x["binary"], r["proof"]["stage"])
+    cross(audit_bundle.read_op(E / "dev82-tail.json", (32768,), identity)[32768, "fp16"], x["tail"])
+    rep = audit_bundle.read_op(E / "dev82-replay.json", triad.KEYS, identity)
+    cross({str(n): rep[n, "bf16"] for n in triad.KEYS}, x["production"])
+    fixed = get("dev82-model")
+    cross(audit_bundle.check_pair(fixed, get("dev82-trace"), r), x["fixed"])
+    cross({k: statistics.median(v) for k, v in fixed["paired_saving_ms"].items()}, x["paired_saving_ms"])
+    cross(audit_bundle.first_pairs(get("dev82-first-pair"), r), x["first_increment_ms"])
+    proof = get("dev82-both")
+    assert proof["verified"] and proof["args"]["variants"] == [1099, 1119]
+    assert (proof["binary"], proof["stage"]) == identity[1:]
+    want = {(n, d) for n in triad.KEYS for d in ("bf16", "fp16")}
+    for t in proof["tests"]:
+        want.remove((t["keys"], t["dtype"]))
+        for v in proof["args"]["variants"]:
+            acc = t["accuracy"][str(v)]
+            assert 0 <= acc["same_l2"] < 0.01 and acc["full_matches_ready"] and acc["elements"] == 33554432
+    assert not want
+    counts = {}
+    for v in [1099, 1119]:
+        data = get(f"dev82-pressure-{v}")
+        assert data["implementation"] == "b953a0c17fbb7bfe89d815e80a128a4d28abf00e"
+        scripts("pressure", data["probe"], data["implementation"])
+        assert data["variant"] == v and (data["binary"], data["stage"]) == identity[1:]
+        assert data["tested"] == dict(
+            pci=r["pci"], image=r["image"], replay=sha(E / "dev82-both.json"), variants=[1099, 1119]
+        )
+        assert all(
+            data["capture"][k] == 48
+            for k in ("matrix_key_decode", "matrix_value_decode", "packed_k_decode")
+        )
+        summary = pressure.validate(data)
+        assert summary["at_least_one_percent"]["same_l2"] == 0
+        counts[v] = summary["at_least_one_percent"]["pv_only_l2"]
+        for sample in data["samples"]:
+            s = sample["shard"]
+            refs = get(f"grid-{v}-{s}")
+            # An interrupted grid may have completed a strict prefix of its declared range.
+            ((group, ref),) = [
+                (part, row)
+                for part in refs["parts"]
+                for row in part["requests"]
+                if (s, sample["index"]) == (row["shard"], row["index"])
+            ]
+            assert data["case_set"] == group["case_set"]
+            assert all(
+                ref[f] == sample[f] for f in ("domain", "input_hash", "output_hash", "graphs", "forced")
+            )
+            rows = sensitive_check.validate(ref, grid=True)
+            for z in sample["checked"]:
+                key = (z["keys"], z["layer"])
+                cross(rows[key], {k: z[k] for k in refs["fields"]})
+    assert counts == {1099: 5, 1119: 0}
+    return dict(
+        cases=len(pressure.CASES), tensors=summary["tensors"], above_pv=counts, fixed=x["paired_saving_ms"]
+    )
+
+
+def budget():
+    """Recheck question sets, summed request times, and non-additive elapsed durations."""
+    import math
+
+    from time_budget import fingerprint
+
+    data = get("b82-cost")
+    assert set(data) == {"main", "repeat", "extra", "grid", "regression"}
+    for group, q in data.items():
+        jobs = q["jobs"]
+        assert jobs[0]["start_ms"] == 0
+        assert q["elapsed_ms"] == max(t["end_ms"] for t in jobs)
+        assert q["sum_ms"] == sum(t["end_ms"] - t["start_ms"] for t in jobs)
+        assert all(t["end_ms"] > t["start_ms"] >= 0 for t in jobs)
+        if group != "grid":
+            assert all(b["start_ms"] >= a["end_ms"] for a, b in zip(jobs, jobs[1:]))
+    for name, tag in (
+        ("main", "natural-1119-pairs"),
+        ("repeat", "natural-1119b-pairs"),
+        ("extra", "recall-1119"),
+    ):
+        rows = get(tag)["rows"]
+        todo = {k: k for k in ("bf16", "native", "frozen")}
+        if name == "extra":
+            todo.update({"1099": "old", "1119": "new"})
+        else:
+            todo["1119"] = "pv"
+        for t in data[name]["jobs"]:
+            k = todo.pop(t["role"])
+            assert t["kind"] == "requests" and t["n"] == len(rows)
+            assert t["io"] == fingerprint(
+                (z.get("meta", z)["input_hash"], z["values"][k]["output_hash"]) for z in rows
+            )
+            seconds = round(math.fsum(z["values"][k]["wall_s"] for z in rows), 6)
+            assert t["requests_s"] == seconds and t["end_ms"] - t["start_ms"] >= 1000 * seconds
+        assert not todo
+    grid = data["grid"]["jobs"]
+    assert len(grid) == 8 and sum(t["n"] for t in grid) == 384
+    valid = {}
+    for i in range(6):
+        for part in get(f"grid-1119-{i}")["parts"]:
+            rows = part["requests"]
+            valid[fingerprint((m["input_hash"], m["output_hash"]) for m in rows)] = len(rows)
+    for t in grid:
+        assert t["role"] == "1119" and t["kind"] == "grid" and t["n"] == valid.pop(t["io"])
+    assert not valid
+    assert [t["role"] for t in data["regression"]["jobs"]] == ["1099", "1119"]
+    for t in data["regression"]["jobs"]:
+        samples = get("dev82-pressure-" + t["role"])["samples"]
+        assert t["kind"] == "pressure" and len(samples) == t["n"] == 5
+        assert t["io"] == fingerprint((m["input_hash"], m["output_hash"]) for m in samples)
+    return dict(
+        elapsed_minutes={k: round(v["elapsed_ms"] / 60000, 3) for k, v in data.items()},
+        grid_card_hours=round(data["grid"]["sum_ms"] / 3600000, 3),
+    )
+
+
 CHECKS = {
+    "budget": budget,
+    "pressure_dev": pressure_dev,
+    "grid1119": grid1119,
     "matched_scores": matched_scores,
     "exponent_control": exponent_control,
     "recall1119": recall1119,

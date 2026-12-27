@@ -1,0 +1,273 @@
+{
+  "total": {
+    "n": 384,
+    "peak_pv_l2": {
+      "minimum": 0.003483015112310513,
+      "median": 0.007783466281783301,
+      "maximum": 0.008363876650951505
+    },
+    "pv_hits": 204,
+    "vs": {
+      "native": {
+        "hits": 196,
+        "lost": 9,
+        "gained": 17,
+        "same_score": 358,
+        "same_128": 103,
+        "field_delta": 8,
+        "field_count": 768
+      },
+      "frozen": {
+        "hits": 202,
+        "lost": 9,
+        "gained": 11,
+        "same_score": 364,
+        "same_128": 90,
+        "field_delta": -9,
+        "field_count": 768
+      }
+    }
+  },
+  "within_task": {
+    "hotpot": {
+      "other": {
+        "n": 144,
+        "peak_pv_l2": {
+          "minimum": 0.007203742477382516,
+          "median": 0.007773319872193482,
+          "maximum": 0.007923402722343806
+        },
+        "pv_hits": 67,
+        "vs": {
+          "native": {
+            "hits": 64,
+            "lost": 0,
+            "gained": 3,
+            "same_score": 141,
+            "same_128": 46,
+            "field_delta": 0,
+            "field_count": 0
+          },
+          "frozen": {
+            "hits": 66,
+            "lost": 0,
+            "gained": 1,
+            "same_score": 143,
+            "same_128": 42,
+            "field_delta": 0,
+            "field_count": 0
+          }
+        }
+      },
+      "upper": {
+        "n": 48,
+        "peak_pv_l2": {
+          "minimum": 0.007924110610452869,
+          "median": 0.007981980025553824,
+          "maximum": 0.0083052494289078
+        },
+        "pv_hits": 27,
+        "vs": {
+          "native": {
+            "hits": 26,
+            "lost": 0,
+            "gained": 1,
+            "same_score": 47,
+            "same_128": 18,
+            "field_delta": 0,
+            "field_count": 0
+          },
+          "frozen": {
+            "hits": 27,
+            "lost": 0,
+            "gained": 0,
+            "same_score": 48,
+            "same_128": 16,
+            "field_delta": 0,
+            "field_count": 0
+          }
+        }
+      }
+    },
+    "squad": {
+      "other": {
+        "n": 72,
+        "peak_pv_l2": {
+          "minimum": 0.007482232049400741,
+          "median": 0.007901369748947633,
+          "maximum": 0.008140620953222098
+        },
+        "pv_hits": 41,
+        "vs": {
+          "native": {
+            "hits": 42,
+            "lost": 2,
+            "gained": 1,
+            "same_score": 69,
+            "same_128": 26,
+            "field_delta": 0,
+            "field_count": 0
+          },
+          "frozen": {
+            "hits": 42,
+            "lost": 2,
+            "gained": 1,
+            "same_score": 69,
+            "same_128": 15,
+            "field_delta": 0,
+            "field_count": 0
+          }
+        }
+      },
+      "upper": {
+        "n": 24,
+        "peak_pv_l2": {
+          "minimum": 0.008142888540476,
+          "median": 0.008206915721136316,
+          "maximum": 0.008363876650951505
+        },
+        "pv_hits": 16,
+        "vs": {
+          "native": {
+            "hits": 18,
+            "lost": 2,
+            "gained": 0,
+            "same_score": 22,
+            "same_128": 13,
+            "field_delta": 0,
+            "field_count": 0
+          },
+          "frozen": {
+            "hits": 16,
+            "lost": 1,
+            "gained": 1,
+            "same_score": 22,
+            "same_128": 13,
+            "field_delta": 0,
+            "field_count": 0
+          }
+        }
+      }
+    },
+    "lookup": {
+      "other": {
+        "n": 72,
+        "peak_pv_l2": {
+          "minimum": 0.003483015112310513,
+          "median": 0.0036795650433755363,
+          "maximum": 0.0038024932640063204
+        },
+        "pv_hits": 42,
+        "vs": {
+          "native": {
+            "hits": 38,
+            "lost": 4,
+            "gained": 8,
+            "same_score": 60,
+            "same_128": 0,
+            "field_delta": 9,
+            "field_count": 576
+          },
+          "frozen": {
+            "hits": 43,
+            "lost": 5,
+            "gained": 4,
+            "same_score": 63,
+            "same_128": 4,
+            "field_delta": -9,
+            "field_count": 576
+          }
+        }
+      },
+      "upper": {
+        "n": 24,
+        "peak_pv_l2": {
+          "minimum": 0.0038075832395204345,
+          "median": 0.003903652154172186,
+          "maximum": 0.005473887092296901
+        },
+        "pv_hits": 11,
+        "vs": {
+          "native": {
+            "hits": 8,
+            "lost": 1,
+            "gained": 4,
+            "same_score": 19,
+            "same_128": 0,
+            "field_delta": -1,
+            "field_count": 192
+          },
+          "frozen": {
+            "hits": 8,
+            "lost": 1,
+            "gained": 4,
+            "same_score": 19,
+            "same_128": 0,
+            "field_delta": 0,
+            "field_count": 192
+          }
+        }
+      }
+    },
+    "all": {
+      "other": {
+        "n": 288,
+        "peak_pv_l2": {
+          "minimum": 0.003483015112310513,
+          "median": 0.007728242853804103,
+          "maximum": 0.008140620953222098
+        },
+        "pv_hits": 150,
+        "vs": {
+          "native": {
+            "hits": 144,
+            "lost": 6,
+            "gained": 12,
+            "same_score": 270,
+            "same_128": 72,
+            "field_delta": 9,
+            "field_count": 576
+          },
+          "frozen": {
+            "hits": 151,
+            "lost": 7,
+            "gained": 6,
+            "same_score": 275,
+            "same_128": 61,
+            "field_delta": -9,
+            "field_count": 576
+          }
+        }
+      },
+      "upper": {
+        "n": 96,
+        "peak_pv_l2": {
+          "minimum": 0.0038075832395204345,
+          "median": 0.007981980025553824,
+          "maximum": 0.008363876650951505
+        },
+        "pv_hits": 54,
+        "vs": {
+          "native": {
+            "hits": 52,
+            "lost": 3,
+            "gained": 5,
+            "same_score": 88,
+            "same_128": 31,
+            "field_delta": -1,
+            "field_count": 192
+          },
+          "frozen": {
+            "hits": 51,
+            "lost": 2,
+            "gained": 5,
+            "same_score": 89,
+            "same_128": 29,
+            "field_delta": 0,
+            "field_count": 192
+          }
+        }
+      }
+    }
+  }
+}

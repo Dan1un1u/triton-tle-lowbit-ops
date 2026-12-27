@@ -387,8 +387,8 @@ class Protocol(unittest.TestCase):
             )
             items = dict(r.commands(args))
             for key, cmd in items.items():
-                self.assertEqual(cmd[cmd.index("--family") + 1], "80")
-                self.assertEqual(cmd[cmd.index("--variant") + 1], "1099")
+                self.assertEqual(cmd[cmd.index("--family") + 1], "82")
+                self.assertEqual(cmd[cmd.index("--variant") + 1], "1119")
                 self.assertEqual(cmd[cmd.index("--gpu") + 1], args.gpu)
                 self.assertEqual(Path(cmd[2]).parent, r.HERE if key in r.AUX else source.resolve() / r.REL)
                 self.assertEqual("--op-source" in cmd, key == "confirmation")
@@ -420,7 +420,7 @@ class Protocol(unittest.TestCase):
                 )
                 r.confirm_build(args.out, original)
             (bad / "run.json").write_text(
-                json.dumps(dict(binary=original["binary"], args=["-DPV_FAMILY=80"]))
+                json.dumps(dict(binary=original["binary"], args=["-DPV_FAMILY=82"]))
             )
             (bad / "pv_wave.so").write_bytes(b"other build")
             with self.assertRaises(ValueError):
@@ -845,11 +845,11 @@ class Protocol(unittest.TestCase):
             self.assertEqual((args.family, args.variant), (cfg["family"], cfg["variant"]))
             jobs, _ = plan(args)
             build = next(c for c in jobs if "compile" in c)
-            self.assertIn("-DPV_FAMILY=80", build)
+            self.assertIn("-DPV_FAMILY=82", build)
             replay = next(c for c in jobs if "--first-inputs" in c)
-            self.assertEqual(replay[replay.index("--variants") + 1], "1099")
+            self.assertEqual(replay[replay.index("--variants") + 1], "1119")
             model = next(c for c in jobs if "model" in c)
-            self.assertEqual(model[model.index("--variant") + 1], "1099")
+            self.assertEqual(model[model.index("--variant") + 1], "1119")
             self.assertEqual(
                 model[model.index("--keys") + 1 : model.index("--keys") + 5],
                 ["8192", "16384", "24576", "32768"],
