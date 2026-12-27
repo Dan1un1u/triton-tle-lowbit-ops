@@ -182,6 +182,8 @@ def joint_error():
 def retrieval(key,subset):
     group=load(key)["stats"][subset]
     labels={**ARM,"q128":"最后 128 行用 FP16","q8192":"最后一块全 FP16"}
+    if key=="rep64":
+        labels["candidate"]="R44 三层保护"
     vals,delta,by_style=[],[],[]
     for name,arm in group["arms"].items():
         info=arm["detail"]
@@ -290,6 +292,16 @@ def report():
         "[标定与派发](evidence/proof-model51.json)",
         [("budget","r44"),("budget","matched")],base=None)
     parts+=extra_audits()
+    parts+=section("13. 锁定 R51 后的 832 条交替复验","hold64",
+        "6 号卡。R51 与 R44 同一进程，AB、BA 各 416 次。官方 BF16 和冻结 W8A8 使用第 4 节同卡数据。"
+        "题目与第 4 节相同。对照 R44 的再次生成不计为新样本。"
+        "此轮只改动首段幅值规则。原始 384 条上的 R51 表现曾用于决定是否追加验证。"
+        "[核验](evidence/proof-hold64.json)",
+        [("budget",k) for k in ("bf16","frozen","r44")])
+    parts+=["## 14. R51、R44 与冻结 W8A8 在同一批 768 道检索新题上的复验",
+            "单卡三路交叉，全都按第 11 节的任务种子和判定规则。用独立进程再次执行，未更改幅度上限和保护层。"
+            "这批与第 11 节的新题共用样本，不能相加。[派发与评分](evidence/rep64.json)",
+            *retrieval("rep64","fresh")]
     return "\n\n".join(parts)+"\n"
 
 

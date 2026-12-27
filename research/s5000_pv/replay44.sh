@@ -159,6 +159,28 @@ case "${1:-help}" in
         cpu contract_suite.py cpu /work/suite
         python3 -B "$p/contract_suite.py" verify "$w/suite/reference-suite.json"
         ;;
+    suite-budget|suite-budget-cpu|budget-stripe|budget-merge)
+        export PV_FIXTURES=${PV_ALL_FIXTURES:-$report-capture-all/projected}
+        test "$(find "$PV_FIXTURES" -name 'prefill-kv*.pt' -type f | wc -l)" -eq 192
+        case "$1" in
+            suite-budget)
+                single contract_suite.py capture /work/suite-budget --pv "/work/kernels/$h" --fp "/work/kernels/$g" \
+                    --adaptive --all-layers --prefix-budget
+                ;;
+            suite-budget-cpu)
+                cpu contract_suite.py cpu /work/suite-budget
+                python3 -B "$p/contract_suite.py" verify "$w/suite-budget/reference-suite.json"
+                ;;
+            budget-stripe)
+                [[ "${2:-}" =~ ^[0123]$ ]] || exit 2
+                cpu contract_suite.py cpu /work/suite-budget --stripe "$2"
+                ;;
+            budget-merge)
+                python3 -B "$p/contract_suite.py" cpu "$w/suite-budget" --merge
+                python3 -B "$p/contract_suite.py" verify "$w/suite-budget/reference-suite.json"
+                ;;
+        esac
+        ;;
     suite-all|suite-all-cpu|suite-stripe|suite-merge)
         export PV_FIXTURES=${PV_ALL_FIXTURES:-$report-capture-all/projected}
         test "$(find "$PV_FIXTURES" -name 'prefill-kv*.pt' -type f | wc -l)" -eq 192
@@ -261,6 +283,24 @@ case "${1:-help}" in
         launch "$1" w8a8 --warmup "$warm" --count "$n" --crossover triple "${common[@]}" "${opts[@]}"
         pack "$1"; pack "$1" previous "$1-previous"; pack "$1" matched "$1-matched"
         verify "$data" "$1" "$w/$1.jsonl.gz" "$w/$1-previous.jsonl.gz" "$w/$1-matched.jsonl.gz"
+        ;;
+    budget-extra|budget-lookup)
+        new
+        test -r "$w/op-budget.json"
+        export S5000_PREVIOUS_FROM="$b/$h" S5000_PREVIOUS_GUARD="$b/$g" S5000_PREFIX_CHECK="$w/budget"
+        opts=(--same-writer --prefix-budget --budget-validation)
+        if [[ "$1" == budget-extra ]]; then
+            launch "$1" w8a8 --warmup 6 --count 832 --crossover pair --extended44 "${common[@]}" "${opts[@]}"
+            pack "$1"; pack "$1" previous "$1-previous"
+            verify op-budget "$1" "$w/$1.jsonl.gz" "$w/$1-previous.jsonl.gz"
+            python3 -B "$p/stage35.py" "$w/$1-summary.json" "bf16=$w/extra-bf16.jsonl.gz" \
+                "frozen=$w/extra-frozen.jsonl.gz" "r44=$w/$1-previous.jsonl.gz" "budget=$w/$1.jsonl.gz" --section extended44
+        else
+            launch "$1" w8a8 --warmup 6 --count 768 --crossover triple --retrieval57 fresh "${common[@]}" "${opts[@]}"
+            pack "$1"; pack "$1" previous "$1-previous"; pack "$1" frozen "$1-frozen"
+            python3 -B "$p/score57.py" "$w/$1.json" "$w/op-budget.json" "$w/ir.json" \
+                "$w/$1.jsonl.gz" "$w/$1-previous.jsonl.gz" "$w/$1-frozen.jsonl.gz"
+        fi
         ;;
     summarize-budget)
         python3 -B "$p/stage35.py" "$w/budget-summary.json" "r44=$w/budget-run-previous.jsonl.gz" \

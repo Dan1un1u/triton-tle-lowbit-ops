@@ -1,0 +1,54 @@
+{
+  "hardware_card": "7",
+  "op_card": "7",
+  "identity": {
+    "fp8": [
+      "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+      "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+    ],
+    "fp16": [
+      "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+      "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+    ],
+    "writer": "4d7edd2b8195300ccd6e11682497669a20158f97a318fd3346278c59e722e813",
+    "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-epi-g1x0",
+    "guard": "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin-bypass"
+  },
+  "operation_sha256": "c33e8b5e441ca856b0a06067e482314fc583e8955f6bfe2c4ee907ecd4b8690a",
+  "logs": {
+    "model51.jsonl.gz": "d2cb9ab4b39aab11a1dd0e4ca99d91fe251fd3ac2f345de1f7cc6ab77917d7d2",
+    "model51-previous.jsonl.gz": "ce4f8c726fa11105f2d8ac8e37c6c06e1fe19ccd9b73f915b7316716c3a8fca3",
+    "model51-matched.jsonl.gz": "a09ca4d04298db5d079ef3ea6361655c33c7515907cbe6557b91a0e57b6b834f"
+  },
+  "budget": {
+    "cpu": "4536c36b5c0177fc2a172e6043a413f6fd1478c3ac01639d783fcdb2d505efb3",
+    "gpu": "a435f26f287da5e3e16eb6e76c867a032539df8aeaf6158fa31bbb96dad9a747",
+    "calibrator": "8aefb31f07be0cb09ea414c6de020846bef3fd9236774b3dd2a0091ee96481d2",
+    "fp8": [
+      "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+      "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+    ],
+    "maximum": 0.0003506447034396668,
+    "contexts": 135,
+    "pytorch_contexts": 15
+  },
+  "ir_sha256": "470e5a75a66d37cc2834f80fd393d1358673f457d1b39fdf8734667255c4d874",
+  "n": 384,
+  "modes": [
+    "candidate",
+    "previous",
+    "matched"
+  ],
+  "orders": {
+    "(0, 1, 2)": 64,
+    "(2, 0, 1)": 64,
+    "(1, 2, 0)": 64,
+    "(2, 1, 0)": 64,
+    "(1, 0, 2)": 64,
+    "(0, 2, 1)": 64
+  },
+  "same_tokens": {
+    "previous": 102,
+    "matched": 95
+  }
+}

@@ -52,7 +52,10 @@ def identities(h,rows,op):
     for r in rows:
         pv=r["worker"]["pv"]
         if r["mode"]=="frozen":
-            assert h.get("frozen_slot",h.get("retrieval_slot"))==1
+            if h.get("budget_validation"):
+                assert h["retrieval57"]=="fresh" and h["retrieval_slot"]==2
+            else:
+                assert h.get("frozen_slot",h.get("retrieval_slot"))==1
             assert not pv["active"] and not pv["used"] and not pv["fp_used"]
             assert not pv["calibrations"] and not r["worker"]["ingress"]["calls"]
         elif r["mode"]=="matched":
@@ -100,7 +103,13 @@ def audit(opfile,logs,ir=None,scan=False):
     out=dict(hardware_card=hdr[0]["gpu"],op_card=op["gpu"],identity=verified,
              operation_sha256=sha(opfile),logs={path.name:sha(path) for path in logs})
     if hdr[0].get("budget51"):
-        assert not scan and len(hdr)==3
+        assert not scan
+        if hdr[0].get("budget_validation"):
+            assert all(h["budget_validation"] and h["same_writer"] and h["warmup"]==6 and h["first"]==0 for h in hdr)
+            assert len(hdr)==(2 if hdr[0].get("extended44") else 3)
+            out["budget_validation"]=True
+        else:
+            assert len(hdr)==3
         assert all(h["budget51"] and h["dispatch"]["budget"]==hdr[0]["dispatch"]["budget"] for h in hdr)
         out["budget"]=hdr[0]["dispatch"]["budget"]
     if ir:
@@ -154,7 +163,10 @@ def audit(opfile,logs,ir=None,scan=False):
                 assert (a["pair_position"],b["pair_position"])==(i%2,1-i%2)
             out["orders"]={"AB":out["n"]//2,"BA":out["n"]//2}
         if hdr[0].get("retrieval57"):
-            if hdr[0].get("query62"):
+            if hdr[0].get("budget_validation"):
+                assert out["modes"]==["candidate","previous","frozen"] and out["n"]==768
+                assert hdr[0]["retrieval57"]=="fresh"
+            elif hdr[0].get("query62"):
                 assert all(h["query62"] and h["retrieval57"]=="recheck" for h in hdr)
                 assert out["modes"]==["q128","candidate","q8192"] and out["n"]==192
                 out["query62"]=True
@@ -181,6 +193,15 @@ def audit(opfile,logs,ir=None,scan=False):
                     captures.extend([j,i,*c] for c in t["captures"])
             out.update(diagnostic_only=True,twin61=True,layer_blocks=2*384*192,fp8_blocks=2*384*135,
                        changes=changed,captures=captures,orders={"AB":192,"BA":192})
+        elif hdr[0].get("budget_validation") and hdr[0].get("extended44"):
+            assert all(h["crossover"]=="pair" and h["crossover_slot"]==i and h["extended44"] for i,h in enumerate(hdr))
+            assert out["modes"]==["candidate","previous"]
+            ids=(HERE/"extended44.txt").read_text().splitlines()
+            assert len(ids)==out["n"]==832
+            for j,g in enumerate(groups):
+                for i,x in enumerate(g):
+                    assert x["index"]==i and x["input_hash"]==ids[i] and x["pair_position"]==(i+j)%2
+            out.update(orders={"AB":416,"BA":416},extended44=True)
         elif hdr[0].get("crossover"):
             assert hdr[0]["crossover"]=="triple"
             assert {h["crossover_slot"] for h in hdr}=={0,1,2} and len(hdr)==3

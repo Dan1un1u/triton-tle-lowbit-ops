@@ -94,7 +94,11 @@ def analyze(files,op,ir):
     idx=np.array(schedule(name))
     subsets={"fresh":idx>=472} if name=="fresh" else {"main":idx<376,"extra":idx>=376,"both":idx>=280}
     names=tuple(proof["modes"])
-    assert names==(("q128","candidate","q8192") if proof.get("query62") else NAMES)
+    if proof.get("budget_validation"):
+        assert names==("candidate","previous","frozen") and name=="fresh"
+        names=("budget","candidate","frozen")
+    else:
+        assert names==(("q128","candidate","q8192") if proof.get("query62") else NAMES)
     stats={k:contrast(groups,mat,active,122757+j,names) for j,(k,active) in enumerate(subsets.items())}
     return dict(proof=proof,stats=stats)
 

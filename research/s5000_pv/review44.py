@@ -153,6 +153,7 @@ def verify_proof(name,op,ir,scan=False):
     paths=[DATA/k for k in obj["logs"]]
     result=audit(DATA/(op+".json"),paths,DATA/(ir+".json"),scan)
     same(as_json(result),obj,name)
+    assert obj["hardware_card"]==obj["op_card"],(name,"wrong hardware")
     if name=="proof-twin61":
         assert obj["hardware_card"]==obj["op_card"] and obj["diagnostic_only"]
         assert obj["fp8_blocks"]==103680 and obj["layer_blocks"]==147456
@@ -188,10 +189,10 @@ def validate_table(key,resample):
 
 PROOFS={
     "proof-trace44d":("vab44d","ir44d"),
-    "proof-trace50":("vab44","ir44"),
+    "proof-trace50":("op61","ir44"),
     "proof-times55":("op56","ir44"),
     "proof-replica44":("replica44-op","replica44-ir"),
-    "proof-index52":("sweep44","ir44"),
+    "proof-index52":("op61","ir44"),
     "chain44all":("op57","ir44",True),
     "proof-stage44":("primary44","ir44"),
     "proof-same52":("sweep44","ir44"),
@@ -201,8 +202,9 @@ PROOFS={
     "proof-extra44":("vab44","ir44"),
     "proof-model51":("pbound51","ir44"),
     "proof-twin61":("op61","ir44"),
+    "proof-hold64":("op64","ir44"),
 }
-TABLES=("trace50","trace44d","stage44","paired3","interim832","adj44","same52","cross44","post44","extra44","model51")
+TABLES=("trace50","trace44d","stage44","paired3","interim832","adj44","same52","cross44","post44","extra44","model51","hold64")
 CHECKS={"stable-stage44":"stage44","stable-card2":"same52","stable-post44":"stage44"}
 
 
@@ -229,6 +231,17 @@ def verify(available=False,resample=False):
         if ready(name):
             expected=load(name)
             same(study(DATA,candidate,list(expected)),expected,name)
+    if ready("alltest64"):
+        full=load("alltest64")
+        assert full["prefix_budget"]==sha(HERE/"prefix51.py")
+        assert full["proof"]==load("alltest44")["proof"]
+        assert sum(r["reference"]["elements"] for r in full["cases"])==6442450944
+        assert len(full["cases"])==192 and validate_suite(full)<.01
+        expected={(r["layer"],r["context"]):r["arms"]["bit1"]["digest"] for r in load("prefix51")["cases"]}
+        assert len(expected)==135
+        for row in full["cases"]:
+            if row["kind"]=="pv":
+                assert row["output_sha256"]==expected[row["layer"],row["context"]]
     if ready("counters63"):
         same(pm_comparison(DATA),load("counters63"),"MPC FP8 schedules")
     if ready("moments60"):
@@ -251,12 +264,13 @@ def verify(available=False,resample=False):
         assert j["proof"]["n"]==384
         result=common_scan([DATA/file for file in j["proof"]["logs"]],DATA/"op56.json",DATA/"ir44.json")
         same(as_json(result),j,"joint scan")
-    for key in ("ret57","fresh57","query62"):
+    for key in ("ret57","fresh57","query62","rep64"):
         if ready(key):
             obj=load(key)
-            assert obj["proof"]["n"]==(768 if key=="fresh57" else 192)
+            assert obj["proof"]["n"]==(768 if key in ("fresh57","rep64") else 192)
             assert bool(obj["proof"].get("query62"))==(key=="query62")
-            op="op56.json" if key=="query62" else "op57.json"
+            assert bool(obj["proof"].get("budget_validation"))==(key=="rep64")
+            op={"query62":"op56.json","rep64":"op64r.json"}.get(key,"op57.json")
             result=retrieval_score([DATA/f for f in obj["proof"]["logs"]],DATA/op,DATA/"ir44.json")
             same(as_json(result),obj,key)
     if missing:

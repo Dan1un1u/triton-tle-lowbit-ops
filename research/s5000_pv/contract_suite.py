@@ -56,7 +56,7 @@ def item(ctx,layer,kind,arms):
     return dict(key=f"L{layer}-{ctx}-{kind}",context=ctx,layer=layer,kind=kind,policies=arms)
 
 
-def capture(dst,mixed,fp,adaptive=False,all_layers=False):
+def capture(dst,mixed,fp,adaptive=False,all_layers=False,prefix_budget=False):
     import torch
     from graph import read,capture_graph
     from runtime import Workspace
@@ -69,6 +69,10 @@ def capture(dst,mixed,fp,adaptive=False,all_layers=False):
     seen={}
     dst.mkdir(mode=0o700)
     results=dict(gpu=os.environ["PV_GPU"],proof=proof,cases=[])
+    if prefix_budget:
+        from prefix51 import Budget
+        assert adaptive and all_layers
+        results["prefix_budget"]=hashlib.sha256((HERE/"prefix51.py").read_bytes()).hexdigest()
     if adaptive:
         results["adaptive"]=True
     if all_layers:
@@ -88,8 +92,12 @@ def capture(dst,mixed,fp,adaptive=False,all_layers=False):
                 from v_policy import ZeroCenter,WIDE
                 from headroom import Scaled
                 impl=ZeroCenter if layer==0 else Scaled if layer in WIDE else Workspace
+            if prefix_budget:
+                impl=Budget
             ws=impl(source,*paths,recipe,low["block"],low["cols"])
-            if adaptive and layer in WIDE:
+            if prefix_budget:
+                ws.zero=(layer==0)
+            elif adaptive and layer in WIDE:
                 ws.factor=16
             if ctx==16384:
                 prior=None
@@ -126,6 +134,10 @@ def capture(dst,mixed,fp,adaptive=False,all_layers=False):
 
 def validate(result):
     a=result.get("adaptive",False)
+    budget=result.get("prefix_budget")
+    if budget:
+        assert a and result["all_layers"]
+        assert budget==hashlib.sha256((HERE/"prefix51.py").read_bytes()).hexdigest()
     all_layers=result.get("all_layers",False)
     spec=[item(*args) for args in cases(a,all_layers)]
     assert len(result["cases"])==len(spec)==(192 if all_layers else 28 if a else 22)
@@ -138,7 +150,8 @@ def validate(result):
         assert all(ref[k]==row[k] for k in ("name","layer","context","output_sha256"))
         low=a and row["kind"]=="pv"
         assert ref.get("zero_center",False)==(low and row["layer"]==0)
-        assert ref.get("v_factor",1)==(16 if low and row["layer"] in (22,23,24,25) else 1)
+        assert ref.get("prefix_budget",False)==bool(low and budget)
+        assert ref.get("v_factor",1)==(16 if low and not budget and row["layer"] in (22,23,24,25) else 1)
         assert ref["elements"]==33554432 and not ref["qkv_ready"] and not ref["projected"]
         assert 0<=ref["pytorch_l2"]<.01 and len(ref["by_head_cumulative"])==32
         last=ref["by_head_cumulative"][-1]
@@ -159,7 +172,9 @@ def cpu(dst,stripe=None,merge=False):
         if doc.get("adaptive") and row["kind"]=="pv":
             if row["layer"]==0:
                 args+=["--zero-center"]
-            if row["layer"] in (22,23,24,25):
+            if doc.get("prefix_budget"):
+                args+=["--prefix-budget"]
+            elif row["layer"] in (22,23,24,25):
                 args+=["--v-factor","16"]
         if not merge:
             with (folder/"cpu.log").open("w") as stream:
@@ -191,6 +206,7 @@ if __name__=="__main__":
     p.add_argument("--pv",type=Path)
     p.add_argument("--fp",type=Path)
     p.add_argument("--adaptive",action="store_true",help="Capture 28 cases for the three-guard V policy")
+    p.add_argument("--prefix-budget",action="store_true",help="All-layer check for the R51 prefix range rule")
     p.add_argument("--all-layers",action="store_true",help="Check the route actually selected for all 48 x 4 blocks")
     p.add_argument("--stripe",type=int,choices=range(4),help="CPU-only subset of all-layer reference")
     p.add_argument("--merge",action="store_true",help="Validate four completed CPU subsets in place")
@@ -198,7 +214,7 @@ if __name__=="__main__":
     assert not a.all_layers or (a.mode=="capture" and a.adaptive)
     assert (a.stripe is None and not a.merge) or a.mode=="cpu"
     if a.mode=="capture":
-        capture(a.dest,a.pv,a.fp,a.adaptive,a.all_layers)
+        capture(a.dest,a.pv,a.fp,a.adaptive,a.all_layers,a.prefix_budget)
     elif a.mode=="cpu":
         cpu(a.dest,a.stripe,a.merge)
     else:

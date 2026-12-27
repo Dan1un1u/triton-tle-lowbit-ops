@@ -227,7 +227,14 @@ def main():
     p.add_argument("--after-trace",action="store_true",help="One separate profiled request after the timed ones")
     p.add_argument("--twin61",action="store_true",help="Untimed per-layer bit comparison of FP8 buffering schedules")
     p.add_argument("--query62",action="store_true",help="Old retrieval only: float rescue of 128 vs 8192 final rows")
+    p.add_argument("--budget-validation",action="store_true",help="Locked R51 vs R44 on the 832 tasks or the separate 768 retrieval prompts")
     args = p.parse_args()
+    if args.budget_validation:
+        assert args.prefix_budget and args.same_writer and args.first==0 and args.warmup==6
+        assert (args.retrieval57=="fresh" and args.crossover=="triple" and args.count==768 and not args.extended44) or (
+            args.extended44 and not args.retrieval57 and args.crossover=="pair" and args.count==832)
+        assert not any((args.layer_audit,args.query62,args.repeat_input,args.trajectory_only,args.repeat_probe,
+                        args.twin61,args.frozen_pair,args.three_way,args.unseen32,args.step_audit))
     if args.query62:
         assert args.retrieval57=="recheck" and TESTED and not args.twin61
     if args.twin61:
@@ -243,14 +250,16 @@ def main():
         assert args.first==0 and args.count==len(schedule(args.retrieval57)) and args.warmup==6
         assert args.adaptive and args.protect==[4,14,45] and Path("/ingress-proof.json").is_file()
         assert not any((args.layer_audit,args.trajectory_only,args.extended44,args.unseen32,
-                        args.frozen_pair,args.prefix_budget,args.crossover,args.repeat_input,args.paired_protect,
-                        args.matched_pair,args.matched_only,args.same_writer,args.scan,args.after_trace,args.dev_scan,
+                        args.frozen_pair,args.repeat_input,args.paired_protect,
+                        args.matched_pair,args.matched_only,args.scan,args.after_trace,args.dev_scan,
                         args.record_projection,args.paired,args.repeat_probe,args.three_way,args.common_layers))
+        if not args.budget_validation:
+            assert not any((args.prefix_budget,args.crossover,args.same_writer))
     if args.joint_scan:
         assert args.layer_audit and args.adaptive and args.count==384 and args.protect==[4,14,45]
         assert not any((args.extended44,args.common_layers,args.paired_protect,args.crossover,args.prefix_budget))
         assert Path("/budget-proof.json").is_file() and Path("/ingress-proof.json").is_file()
-    if args.prefix_budget or args.repeat_input:
+    if (args.prefix_budget or args.repeat_input) and not args.budget_validation:
         assert args.same_writer and args.crossover=="triple" and args.count%6==0
         assert not any((args.trajectory_only,args.extended44,args.unseen32,args.repeat_probe))
     if args.repeat_input:
@@ -430,6 +439,8 @@ def main():
         head["joint56"]=True
     if args.prefix_budget:
         head["budget51"]=True
+        if args.budget_validation:
+            head["budget_validation"]=True
         assert dispatch["previous"]["builds"]==dispatch["pv"]["builds"]
         assert dispatch["previous"]["guard"]["builds"]==dispatch["pv"]["guard"]["builds"]
     if args.same_writer:
@@ -449,8 +460,10 @@ def main():
         if args.retrieval57:
             masks.extend([args.protect,args.protect])
             suffixes=("candidate","q8192") if args.query62 else ("frozen","matched")
+            if args.budget_validation:
+                suffixes=("previous","frozen")
             outputs.extend([args.output.parent/f"{k}.jsonl" for k in suffixes])
-        if args.crossover:
+        elif args.crossover:
             masks.append(args.protect)
             outputs.append(args.output.parent/"previous.jsonl")
             if args.crossover=="triple":
@@ -494,8 +507,11 @@ def main():
             item = rows[idx] if idx>=0 else ["warmup", ids]
             mode="candidate" if TESTED else "frozen"
             if args.retrieval57:
-                mode=(("q128","candidate","q8192") if args.query62 else ("candidate","frozen","matched"))[slot]
-            if args.crossover:
+                modes=("q128","candidate","q8192") if args.query62 else ("candidate","frozen","matched")
+                if args.budget_validation:
+                    modes=("candidate","previous","frozen")
+                mode=modes[slot]
+            elif args.crossover:
                 mode=("candidate","previous","matched")[slot]
             if args.matched_only or (args.matched_pair and slot==1):
                 mode="matched"

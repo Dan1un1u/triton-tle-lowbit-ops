@@ -63,6 +63,9 @@ def read(path):
         elif header.get("retrieval57"):
             assert not ({"wall_s","tpot_ms","prefill_s","decode_s"}&s.keys())
             names=("q128","candidate","q8192") if header.get("query62") else ("candidate","frozen","matched")
+            if header.get("budget_validation"):
+                assert header["budget51"] and header["same_writer"] and header["retrieval57"]=="fresh"
+                names=("candidate","previous","frozen")
             assert s["mode"]==names[header["retrieval_slot"]]
             if s["mode"] in ("q128","q8192"):
                 assert header["retrieval57"]=="recheck"
