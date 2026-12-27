@@ -95,7 +95,10 @@ def table(profiles,track=None,fresh=None,arm=None):
            "| 输入 | 到达的 KV | BF16 | 原生 W8A8 | 自研 | 比 BF16 快的层数 | 比原生快的层数 | 自研回退 |",
            "|---|---|---:|---:|---:|---:|---:|---:|"]
     cols=["| 输入 | KV | 配置 | 整理 V | 写 KV | 辅助 | 融合核 |","|---|---|---|---:|---:|---:|---:|"]
-    for span,(_,candidate) in PROFILE.items():
+    cost=["| 输入 | KV | 有效 QK 对数相对首块 | Attention 净省 | 其他额外开销 | 整段净省 | 单靠 Attention 还需省 |",
+          "|---|---|---:|---:|---:|---:|---:|"]
+    for span,(source,candidate) in PROFILE.items():
+        w8=read(source)["w8a8"] if fresh is None else fresh[span]["w8a8"]
         if arm is None:
             local=Path(__file__).resolve().parents[1]/"evidence"
             available=all((local/(k+".json")).exists() for k in ("prefix_profile_local","prefix_profile_local_full"))
@@ -114,10 +117,18 @@ def table(profiles,track=None,fresh=None,arm=None):
             owned=[v*.001 for v in measure["per_layer_attention_us"]]
             assert len(owned)==48
             repairs=sum(measure["per_layer_repair_us"])*.001
+            pre=w8["by_block"][name]
+            saved=pre["attention_ms"]-measure["attention_ms"]
+            net=pre["wall_ms"]-measure["wall_ms"]
+            exposure=1+2*(int(name[1:])-1)*8192/8193
+            cost.append(prefix+f" {exposure:.3f} | {saved:+.2f} | {saved-net:+.2f} | {net:+.2f} | {max(-net,0):.2f} |")
             fp,int8=(rows(cases[k]["blocks"][name]) for k in ("bf16","w8a8"))
             wins=lambda base:sum(u<v for u,v in zip(owned,base))
             lines.append(prefix+f" {sum(fp):.2f} | {sum(int8):.2f} | {sum(owned):.2f} | {wins(fp)}/48 | {wins(int8)}/48 | {repairs:.2f} |")
-    lines+=["",f"自研配置为 `{arm}`。","","## 厂商两条路径的事件归属","",*cols,"",
+    lines+=["",f"自研配置为 `{arm}`。","","## 每个 8K 块能抵消多少额外开销","",
+            "原生 W8A8 与自研在当前块的设备窗口相减，单位为毫秒。其他额外开销含该块其他算子和未覆盖间隙。末列假设其余开销不动，仅给出追平整段的时间预算。这里不将单层的峰值或微基准差额外推到全部 48 层。","",*cost,"",
+            "第 j 个块每个查询头的有效分数个数为 (j−1) M² + M (M+1)/2，M 为 8,192。相同的分块长度对应不同的历史 KV，按可见分数计的相对工作量约为 1、3、5、7。实际主核还要处理填充和分块边缘，这个比值不等于执行时间之比。",
+            "","## 厂商两条路径的事件归属","",*cols,"",
             "辅助项仅含融合核前的张量计算或异步主机到设备事件。单次轨迹能检查调用边界和热点，正式速度由[无追踪复测](RESULTS.md)给出。[逐层计时与实际符号](../evidence/prefix_vendor_layers.json) · [自研内部阶段](PROFILE.md)"]
     return "\n".join(lines)+"\n"
 

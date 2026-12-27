@@ -399,5 +399,91 @@
       "calls": 96,
       "pairs": 96
     }
+  },
+  "prefix-live-io": {
+    "board": "8ae8bde5ae11",
+    "k640": "0aafa313f2fc7967a8ab4fd2955444754f886aad0511792ddd7fe36fd6397d72",
+    "short": "931c29f9137bf594a4723f0c4747a3010795ef2805bb6c866af430d53aaa254e",
+    "rows": [
+      {
+        "index": 0,
+        "length": 8192,
+        "prompt": "470dbd5c199d7ea06724d90fab4f28053633ce1ba215e4be40bc5e72579c4dc0",
+        "forced": 128,
+        "graphs": 127,
+        "slot": 0,
+        "pages": 65,
+        "active_quads": 17,
+        "active_octets": 9,
+        "page_order_sha256": "6981d6d809e6c6f98193a45e281abfc09df884331d286a3ae151b193a50a7e2f",
+        "logits": {
+          "rows": 128,
+          "full_logits_sha256": "d40ce8831012b107d1c55df402f5b0102f0bf0ca0a151080d2b4c433a5c69b32"
+        }
+      },
+      {
+        "index": 0,
+        "length": 16384,
+        "prompt": "53593366178b10f2d274b8aba500b732a20058d06dd891a69b712c65386320ae",
+        "forced": 128,
+        "graphs": 127,
+        "slot": 0,
+        "pages": 129,
+        "active_quads": 33,
+        "active_octets": 17,
+        "page_order_sha256": "61a93ba6be50ccb612d3cf0fd93d9968aeb28097a60f8ed1851ad76c3eeabfa2",
+        "logits": {
+          "rows": 128,
+          "full_logits_sha256": "29a0deeba7961201a3d50e7c16e24a52a7f6b008a3479054acbd60fd0d3c540a"
+        }
+      },
+      {
+        "index": 0,
+        "length": 32768,
+        "prompt": "e73d5c2e0b7ef8ce5af3ddeaae40903b87e330b164ff029cfe2c35493d909432",
+        "forced": 128,
+        "graphs": 127,
+        "slot": 0,
+        "pages": 257,
+        "active_quads": 65,
+        "active_octets": 33,
+        "page_order_sha256": "8f01e3bd48b90175cb7362772114e5e88d900daf372d65a1278dec1bf51e98e7",
+        "logits": {
+          "rows": 128,
+          "full_logits_sha256": "c4d16547156b25eb8ff0f484a19510f02ebeab4400a85789afd4ff4ae5f32cc4"
+        }
+      },
+      {
+        "index": 0,
+        "length": 24576,
+        "prompt": "47340f3ec885aec29d2be77ae38c523c60119ad9ab0c3153e79e21d7d8f91a13",
+        "forced": 128,
+        "graphs": 127,
+        "slot": 0,
+        "pages": 193,
+        "active_quads": 49,
+        "active_octets": 25,
+        "page_order_sha256": "45960e2a85be3f4841daf121f891af5d2c488755b35eddad4dd067e640069856",
+        "logits": {
+          "rows": 128,
+          "full_logits_sha256": "621f1d3307ccfcea83d7f6d6df461c70adf26d9990ea40e82ea979047054c19a"
+        }
+      }
+    ],
+    "done": true,
+    "live_decode": {
+      "mode": 3,
+      "plan": [
+        "dense2",
+        1,
+        49,
+        64
+      ],
+      "plans": 2,
+      "counts": 2,
+      "bridge": 96,
+      "calls": 96,
+      "pairs": 96
+    }
   }
 }

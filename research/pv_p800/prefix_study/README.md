@@ -18,7 +18,7 @@ set -euo pipefail
 R=research/pv_p800
 S="$R/prefix_study"
 export P800_TIMEOUT_SECONDS=14400
-arms=(bf16 w8a8 early-flags early-flags0 prefix-stream prefix-count prefix-live prefix-live-pair prefix-live-wide prefix-live-io)
+arms=(bf16 w8a8 early-flags early-flags0 prefix-stream prefix-count prefix-live prefix-live-pair prefix-live-wide prefix-live-io prefix-live-local)
 args=()
 for arm in "${arms[@]}"; do
     python3 -B "$R/replay_case.py" "$arm" "$OUT/$arm" prepare
@@ -35,33 +35,33 @@ python3 -B "$S/score_lengths.py" --run-dir "$OUT" "$OUT/fixed_lengths.json" "${a
 所有额外试验使用唯一的 length_ 开头标签，保留原 run/results。末尾参数可选 profile（8K）、profile32（32K）、logits（完整模型词表输出摘要）、numeric（四层末步对拍）或自然生成的每档题量（48、96、192、384）。固定轨迹与自然生成的原始结果不混合。
 
 ```bash
-for arm in early-flags prefix-stream prefix-live prefix-live-pair prefix-live-wide prefix-live-io; do
+for arm in early-flags prefix-stream prefix-live prefix-live-pair prefix-live-wide prefix-live-io prefix-live-local; do
     bash "$S/lengths.sh" "$OUT/$arm" length_check 1 logits
 done
 python3 -B "$S/prefix_logits.py" compare "$OUT/early-flags/run/results/length_check.json" "$OUT/prefix-stream/run/results/length_check.json"
 python3 -B "$S/prefix_logits.py" compare "$OUT/early-flags/run/results/length_check.json" "$OUT/prefix-live/run/results/length_check.json"
-for arm in prefix-live-pair prefix-live-wide prefix-live-io; do
+for arm in prefix-live-pair prefix-live-wide prefix-live-io prefix-live-local; do
     python3 -B "$S/prefix_logits.py" compare "$OUT/early-flags/run/results/length_check.json" "$OUT/$arm/run/results/length_check.json"
 done
-for arm in prefix-live prefix-live-wide prefix-live-io; do
+for arm in prefix-live prefix-live-wide prefix-live-io prefix-live-local; do
     bash "$S/lengths.sh" "$OUT/$arm" length_verify 1 numeric
 done
-for arm in prefix-stream prefix-count prefix-live prefix-live-pair prefix-live-wide prefix-live-io w8a8; do
+for arm in prefix-stream prefix-count prefix-live prefix-live-pair prefix-live-wide prefix-live-io prefix-live-local w8a8; do
     bash "$S/lengths.sh" "$OUT/$arm" length_prof 1 profile
 done
-for arm in prefix-count prefix-live prefix-live-pair prefix-live-wide prefix-live-io w8a8; do
+for arm in prefix-count prefix-live prefix-live-pair prefix-live-wide prefix-live-io prefix-live-local w8a8; do
     bash "$S/lengths.sh" "$OUT/$arm" length_prof_full 1 profile32
 done
 for label in length_prof length_prof_full; do
     traces=()
-    for arm in prefix-stream prefix-count prefix-live prefix-live-pair prefix-live-wide prefix-live-io w8a8; do
+    for arm in prefix-stream prefix-count prefix-live prefix-live-pair prefix-live-wide prefix-live-io prefix-live-local w8a8; do
         if [[ $label == length_prof_full && $arm == prefix-stream ]]; then continue; fi
         traces+=("$arm=$OUT/$arm/run/results/$label.raw.json")
     done
     python3 -B "$S/compare_profile.py" "$OUT/$label.json" "${traces[@]}"
 done
 qa=()
-for arm in bf16 w8a8 prefix-live-io; do
+for arm in bf16 w8a8 prefix-live-local; do
     python3 -B "$S/timed_qa.py" "$OUT/$arm" length_qa 384
     qa+=("$arm=$OUT/$arm/run/results/length_qa.json")
 done
@@ -81,7 +81,7 @@ bash "$S/lengths.sh" "$OUT/bf16" length_prof 1 profile
 bash "$S/lengths.sh" "$OUT/bf16" length_prof_full 1 profile32
 python3 -B "$S/vendor_layers.py" "$OUT/attention.json" \
     --fixed "$OUT/fixed_lengths.json" \
-    --tag prefix-live-io --candidate "$OUT/prefix-live-io/run/results/"{length_prof,length_prof_full}.raw.json \
+    --tag prefix-live-local --candidate "$OUT/prefix-live-local/run/results/"{length_prof,length_prof_full}.raw.json \
     --bf16 "$OUT/bf16/run/results/"{length_prof,length_prof_full}.raw.json \
     --w8a8 "$OUT/w8a8/run/results/"{length_prof,length_prof_full}.raw.json
 ```
@@ -98,6 +98,8 @@ python3 -B "$S/vendor_layers.py" "$OUT/attention.json" \
 
 - `prefix-live-io` 沿用两页 QK 版的图和矩阵核。只对 8K 与 16K 块做 Q 尺度顺序转换和区内地址重排，再对四个块的 O 投影输入做半行缓存。32K 的每轮实测都必须包含这三种调用各 96、96、192 次。单算子对照的结束点在 O 编码之前。
 
+- `prefix-live-local` 由与 `prefix-live-io` 相同的源码提交、不同的头文件配置生成。用 6 替换 7，沿用原 Q 尺度索引，只启用局部重排和 O 投影半行缓存。每个 32K 请求的三项计数为 0、96、192。前两块在独立测试时还要看到 `P800_SHORT_IO_GRAPH` 对应的局部重排计数。短块图复跑在计时前初始化厂商平台，和整模载入相同的计数逻辑。
+
 同一个引擎内的 stock 与 candidate 只切换专家派发，不能作为这几个候选之间的对照。按独立目录的 candidate 比较。计时结果由 `score_lengths.py` 按每条实际调用和图重放数检查。新一轮测量用 `--run-dir` 读取本轮所有配置的板卡记录。仅当复核仓库已有的那次实验时，才复用随仓库发布的固定结果，并以 `--candidate 名称=该目录/fixed.json` 补充扩展配方。调试期间更改源码后用 `replay_case.py ... --current` 在新目录重新执行 prepare、fixed、boundary，保留原有运行目录和结果。
 
 ## 分解三个 Prefill 修改
@@ -113,7 +115,7 @@ python3 -B "$S/width_score.py" "$pair/run/results/length_components.json" \
     "$pair/fixed.json" "$wide/fixed.json" "$OUT/components.json"
 python3 -B "$S/fixed_events.py" "$OUT/events.json" \
     "prefix-live=$OUT/prefix-live" "prefix-live-pair=$pair" "prefix-live-wide=$wide" \
-    "prefix-live-io=$OUT/prefix-live-io"
+    "prefix-live-io=$OUT/prefix-live-io" "prefix-live-local=$OUT/prefix-live-local"
 ```
 
 三个开关分别是第 0 位的分桶并行度、第 1 位的风险检测并行度及第 2 位的双缓冲 Q 打包。每次在请求外切换，每条请求用 candidate 专家路由、同一张卡、同一个 Decode 图和同样的长核。8K 和 32K 分别进行八轮，每轮遍历八种组合，各组合在每个次序恰好出现一次。每个开关的对照固定另两位，得到四个差值。先取轮内中位数，再汇报八轮中位数和获益轮数。全开与全关另直接对比。跨组时延差和机制对照各自保留，后者不能替代独立候选的整模测量。
@@ -147,7 +149,7 @@ python3 -B "$S/width_score.py" "$io/run/results/length_moves.json" \
 
 ```bash
 curve=()
-for arm in bf16 w8a8 prefix-live-io; do
+for arm in bf16 w8a8 prefix-live-local; do
     bash "$S/lengths.sh" "$OUT/$arm" length_curve 9 curve
     curve+=("$arm=$OUT/$arm/run/results/length_curve.json")
 done
