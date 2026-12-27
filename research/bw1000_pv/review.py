@@ -284,7 +284,69 @@ def recall1119():
     return dict(hits={k: a["hits"] for k, a in x["arms"].items()}, vs_native=x["vs"]["native"])
 
 
+def exponent_control():
+    """Check the matched P127 comparison, including distinct emitted instructions."""
+    import events
+
+    aa = original("b83-aa")
+    report = get("b83-both-events")
+    cross(events.summarize(get("b83-count")), report)
+    identity = (1125, report["binary"], report["stage"])
+    kernels = get("b83-isa")["kernels"]
+    assert len(kernels) == 4
+    exp_counts = {}
+    for v, path in [(1119, 1185854464), (1125, 1185854464 + (1 << 16))]:
+        profiled = report["symbols"][str(v)]
+        assert f"675430482, {path}, 0, 161, false, false>" in profiled
+        code = [k for k in kernels if f"ELi{path}ELi0ELi161E" in k["label"]]
+        assert len(code) == 1
+        kernel = code[0]
+        assert kernel["ScratchSize"] == 0 and kernel["mmac"]["v_mmac_i32_16x16x32_i8"] > 0
+        exp_counts[str(v)] = kernel["exponential"]
+    assert exp_counts == {"1119": 64, "1125": 128}
+    assert all(k["mmac"] == kernels[0]["mmac"] for k in kernels)
+    for k in ("SQ_WAVES", "SQ_INSTS_VMEM_RD", "SQ_INSTS_VMEM_WR", "SQ_INSTS_LDS", "SQ_LDS_BANK_CONFLICT"):
+        assert report["metrics"]["1119"][k]["median"] == report["metrics"]["1125"][k]["median"]
+
+    def evaluate(record, keys, rounds):
+        op = get(record)
+        assert op["verified"] and op["args"]["variants"] == [1119, 1125]
+        assert (op["binary"], op["stage"]) == identity[1:] and op["args"]["verify"]
+        assert op["args"]["rounds"] == rounds
+        coverage = {(n, dt) for n in keys for dt in ("fp16", "bf16")}
+        results = {}
+        for t in op["tests"]:
+            key = t["keys"], t["dtype"]
+            coverage.remove(key)
+            assert (
+                t["tail"] == 256 and t["layer"] == 47 and t["cache"] == dict(q=[0, 0], k=[0, 0], v=[0, 0])
+            )
+            tm = t["time"]
+            assert tm["graph_batch"] == 2 and tm["graph_replay_verified"]
+            for name, measurements in tm["samples_us"].items():
+                assert len(measurements) == rounds and all(0 < z < float("inf") for z in measurements)
+                assert statistics.median(measurements) == tm["median_us"][name]
+            x = t["accuracy"]
+            assert x["1119"]["shift_position"] == x["1125"]["shift_position"]
+            for z in x.values():
+                assert z["full_matches_ready"] and z["elements"] == 8192 * 32 * 128
+                assert (
+                    0 <= z["same_l2"] < 0.01 and 0 <= z["missing_l2"] < 0.01 and z["missing_waves"] == 8192
+                )
+            results[key] = tm["median_us"]
+        assert not coverage
+        return results
+
+    tail = evaluate("b83-both-tail", (32768,), 21)[32768, "fp16"]
+    return dict(
+        aa=aa,
+        exp_insns=exp_counts,
+        full_us=[tail[k + "_full"] for k in ("vendor", "frozen", "pv1119", "pv1125")],
+    )
+
+
 CHECKS = {
+    "exponent_control": exponent_control,
     "recall1119": recall1119,
     "trajectory1099": trajectory1099,
     "triad1119": triad1119,
