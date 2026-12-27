@@ -18,6 +18,44 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_site_budget_overlaps_and_refuses_partial_results(self):
+        import os
+
+        from time_budget import collect, fingerprint
+
+        with tempfile.TemporaryDirectory() as t:
+            folders = []
+            for i in range(2):
+                base = Path(t) / str(i)
+                base.mkdir()
+                folders.append(base)
+                run = base / "run.json"
+                run.write_bytes(b"{}")
+                os.utime(run, (1700000000 + i,) * 2)
+                data = {
+                    "arm": "pv",
+                    "variant": 1119,
+                    "complete": True,
+                    "samples": [{"input_hash": "ab" * 32, "output_hash": "cd" * 32, "wall_s": 3.0}],
+                }
+                result = base / "requests.json"
+                result.write_bytes(json.dumps(data).encode())
+                os.utime(result, (1700000010 + i,) * 2)
+            costs = collect(folders)
+            self.assertEqual(costs["sum_ms"], 20000)
+            self.assertEqual(costs["elapsed_ms"], 11000)
+            self.assertNotIn(t, json.dumps(costs))
+            self.assertEqual(costs["jobs"][0]["requests_s"], 3)
+            self.assertEqual(costs["jobs"][0]["io"], fingerprint([("ab" * 32, "cd" * 32)]))
+            with self.assertRaises(ValueError):
+                collect(folders + folders)
+            data["complete"] = False
+            result.write_bytes(json.dumps(data).encode())
+            with self.assertRaises(ValueError):
+                collect(folders)
+            with self.assertRaises(ValueError):
+                fingerprint([("ab" * 32, "cd" * 32)] * 2)
+
     def test_separate_natural_trials_require_matching_controls_and_inputs(self):
         from score_contrast import align
 
