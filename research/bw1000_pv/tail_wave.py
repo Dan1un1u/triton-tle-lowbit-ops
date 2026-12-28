@@ -68,7 +68,7 @@ def main():
     tree=min(range(6),key=lambda i:probe["changed"][i])
     control=[run(data,None,True) for data in cases]
     refs=[reference(data) for data in cases]
-    modes=[0,1,2,3,4,5,6,13,14,15,16]
+    modes=[0,2,3,15,16,21,22,23,24]
     checks={}
     def error(a,b):
         return float((a.float()-b.float()).norm()/b.float().norm().clamp_min(1.e-20))

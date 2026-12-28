@@ -35,21 +35,31 @@ __device__ __forceinline__ float activation(uint16_t a,uint16_t b) {
   return f32(bf(x*__builtin_amdgcn_rcpf(1.f+s)*f32(b)));
 }
 
-template<int Cols,int Lanes,bool Fused>
+template<int Cols,int Lanes,bool Fused,int Groups=1>
 __global__ __launch_bounds__(8*Lanes) void tail_wave_mv(Task t) {
   static_assert(192%Lanes==0 && Lanes>=8 && Lanes<=64);
   constexpr int K=192/Lanes;
+  static_assert(Groups==1 || (Fused && Lanes==64 && (Groups==2 || Groups==4)));
+  constexpr int Span=Lanes/Groups, Tile=Cols/Groups;
+  static_assert(Cols%Groups==0 && Tile<=Span);
   const int tid=int(threadIdx.x), lane=tid%Lanes, route=tid/Lanes;
   const int start=int(blockIdx.x)*Cols, expert=t.ids[route];
   const float prob=t.prob[route];
   unsigned a[K];
   float scale;
-  const auto w=t.weight+(expert*2048+start)*192+lane;
-  unsigned row[Cols][K];
+  const int sub=lane%Span;
+  const int offset=(lane/Span)*Tile;
+  // Rows are divided across groups within the wave. A group fetches
+  // aligned 8 or 16 byte fragments without changing the physical weight.
+  const auto w=t.weight+(expert*2048+start+offset)*192+sub*Groups;
+  unsigned row[Tile][K][Groups];
   #pragma unroll
-  for(int n=0;n<Cols;++n) {
+  for(int n=0;n<Tile;++n) {
     #pragma unroll
-    for(int j=0;j<K;++j) row[n][j]=w[n*192+j*Lanes];
+    for(int j=0;j<K;++j) {
+      auto src=w+n*192+j*Lanes;
+      __builtin_memcpy(row[n][j],__builtin_assume_aligned(src,Groups*4),Groups*4);
+    }
   }
   if constexpr(Fused) {
     using Four=uint16_t __attribute__((ext_vector_type(4)));
@@ -87,24 +97,30 @@ __global__ __launch_bounds__(8*Lanes) void tail_wave_mv(Task t) {
     #pragma unroll
     for(int j=0;j<K;++j) a[j]=t.codes[route*192+lane+j*Lanes];
   }
-  int acc[Cols]={};
+  int acc[Tile]={};
   #pragma unroll
   for(int j=0;j<K;++j) {
     #pragma unroll
-    for(int n=0;n<Cols;++n) acc[n]=dot(a[j],row[n][j],acc[n]);
+    for(int i=0;i<Groups;++i) {
+      unsigned word=a[j];
+      if constexpr(Groups!=1) word=__shfl(word,Groups*sub+i,64);
+      #pragma unroll
+      for(int n=0;n<Tile;++n) acc[n]=dot(word,row[n][j][i],acc[n]);
+    }
   }
   #pragma unroll
-  for(int s=Lanes/2;s>0;s>>=1) {
+  for(int s=Span/2;s>0;s>>=1) {
     #pragma unroll
-    for(int n=0;n<Cols;++n) acc[n]+=__shfl_xor(acc[n],s,Lanes);
+    for(int n=0;n<Tile;++n) acc[n]+=__shfl_xor(acc[n],s,Span);
   }
   __shared__ float values[8][Cols];
-  if(lane<Cols) {
+  if(sub<Tile) {
     int sum=0;
     #pragma unroll
-    for(int n=0;n<Cols;++n) if(lane==n) sum=acc[n];
-    float down=(float(sum)*scale)*t.step[expert*2048+start+lane];
-    values[route][lane]=f32(bf(down))*prob;
+    for(int n=0;n<Tile;++n) if(sub==n) sum=acc[n];
+    const int col=offset+sub;
+    float down=(float(sum)*scale)*t.step[expert*2048+start+col];
+    values[route][col]=f32(bf(down))*prob;
   }
   __syncthreads();
   if(tid<Cols) {
@@ -140,6 +156,10 @@ extern "C" int tail(const uint16_t* gate,const unsigned* code,const float* scale
     TEST(14,8,32,true);
     TEST(15,8,64,true);
     TEST(16,16,64,true);
+    case 21: tail_wave_mv<8,64,true,2><<<256,512,0,stream>>>(t);break;
+    case 22: tail_wave_mv<8,64,true,4><<<256,512,0,stream>>>(t);break;
+    case 23: tail_wave_mv<16,64,true,2><<<128,512,0,stream>>>(t);break;
+    case 24: tail_wave_mv<16,64,true,4><<<128,512,0,stream>>>(t);break;
     default:return hipErrorInvalidValue;
   }
   #undef TEST
