@@ -217,6 +217,20 @@ def export(root,dest,tag,include=()):
             assert comparison["attention"]==solo["binary"] and comparison["dataflow"]==solo["dataflow"]
             assert next_check.sha(diag/"proof.json")==next_check.sha(op)
             publish(out/(tag+"norm"),diag,dict(norm_live=comparison),**names)
+        if "bridge" in include:
+            ctrl,scan=root/"bridge-fixed",root/"bridge-shadow"
+            other,nodes,detail=fixed_receipt(root,ctrl,scan,expected,include)
+            assert all(other[k]==solo[k] for k in ("refinement","dataflow","stage","binary"))
+            edits=set(read(ctrl/"epilogue-plan.json"))
+            assert edits and edits==set(read(scan/"epilogue-plan.json"))
+            assert edits<={"router","hidden","tail"}
+            saved=48*len(edits)-int("hidden" in edits)
+            assert nodes["nodes"]+saved==spans["nodes"] and nodes["layout"]!=spans["layout"]
+            proof=dict(common,pageproof=scan/"page-audit.json",mvproof=scan/"mv-audit.json")
+            for key in ("norm_router","hidden_qkv","wave_tail"):
+                assert all(key not in x["audit"] for x in solo["samples"]+solo["warmup"])
+            publish(out/(tag+"bridge"),ctrl,dict(**proof,spans=nodes,solo=other,
+                    joint=ctrl/"joint.json",**detail),baseline=tag+"fixed",epilogues=sorted(edits),**names)
         if "hidden-qkv" in include:
             ctrl,scan=root/"hidden-fixed",root/"hidden-shadow"
             other,nodes,detail=fixed_receipt(root,ctrl,scan,expected,include)
@@ -350,7 +364,7 @@ if __name__=="__main__":
     parser.add_argument("dest",type=Path)
     parser.add_argument("--tag",default="panel")
     parser.add_argument("--include",nargs="+",choices=("activity","live","panel-cross","pv-cross","rank-control",
-                        "natural","fp-panel","fp-sites","p127-sites","cohort","flow","qkv-cross","down-cross","rank-pairs","guard-candidate","holdout","norm-shadow","hidden-qkv"),
+                        "natural","fp-panel","fp-sites","p127-sites","cohort","flow","qkv-cross","down-cross","rank-pairs","guard-candidate","holdout","norm-shadow","hidden-qkv","bridge"),
                         default=[],help="Fail if any requested evidence is missing or from a different experiment")
     a=parser.parse_args()
     export(a.root,a.dest,a.tag,a.include)

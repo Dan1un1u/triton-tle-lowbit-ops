@@ -166,6 +166,21 @@ def check(directory):
             for arm in ("base","bits","early","both"):
                 assert t["stats"][arm]["changed"]==[0]*4
                 assert len(t["timing"]["samples_us"][arm])==44
+    if "wave_tail" in records:
+        t=records["wave_tail"]
+        assert t["library"]==records["tail_isa"]["binary"] and t["complete"]
+        assert t["probe"]["rounds"]==128 and t["tree"]==2
+        assert t["probe"]["changed"][t["tree"]]==0 and t["probe"]["changed"].count(0)==1
+        assert t["layers"]==[0,12,24,47] and t["timing"]["graph_replay_verified"]
+        for k,rows in t["tests"].items():
+            assert len(rows)==4 and len(t["timing"]["samples_us"][k])==65
+            assert t["timing"]["median_us"][k]==statistics.median(t["timing"]["samples_us"][k])
+            for trial in rows:
+                assert trial["changed"]==[0,0,0] and trial["timed"]==0
+                assert all(0<=v<.01 for v in [trial["timed_l2"],*trial["l2"]])
+        if "stress" in t:
+            assert t["stress"]["rows"]==8192 and t["stress"]["mode"]==24
+            assert t["stress"]["changed"][-1]==0
     if "expert_tail" in records:
         q=records["expert_tail"]
         assert q["complete"] and q["layers"]==[0,12,24,47] and q["timing"]["graph_replay_verified"]
@@ -655,6 +670,28 @@ def check(directory):
                 assert nodes("_o_rows")==48 and nodes("_encode_o_projection")==0
                 for row in run["samples"]+run["warmup"]:
                     validate_rows(records["joint"]["out_rows"],shadow,row["audit"]["producer"]["out_rows"])
+        choices=set(m["notes"].get("epilogues",[]))
+        if choices:
+            assert choices<={"router","hidden","tail"}
+            for step,name in (("router","norm_router"),("hidden","hidden_qkv"),("tail","wave_tail")):
+                assert (step in choices)==(name in audit)==(name in records["mvproof"])
+            peer=directory.parent/m["notes"]["baseline"]
+            stamp=json.loads((peer/"manifest.json").read_bytes())
+            assert stamp["source"]==m["source"] and stamp["board"]==m["board"]
+            ref=json.loads((peer/"solo.json").read_bytes())
+            assert all(ref[k]==run[k] for k in ("binary","dataflow","refinement","stage"))
+            assert json.loads((peer/"spans.json").read_bytes())["nodes"]==z["nodes"]+48*len(choices)-int("hidden" in choices)
+            assert nodes("_rmsnorm")==97-48*("router" in choices)-47*("hidden" in choices)
+        if "router" in choices:
+            saved=records["mvproof"]["norm_router"]
+            assert saved["rows"]==6096 and saved["layers"]==list(range(48)) and saved["checked"]
+            assert saved["rank_order"]==saved["membership"]==saved["selected_logit_changes"]==saved["weight_changes"]==0
+            assert saved["changed_outputs"]==[0]*4 and 0<=saved["max_row_l2"]<.01
+            assert saved["sites"]==run["refinement"] and saved["attention"]==run["binary"] and saved["bus"]==bus
+            assert nodes("_route_norm")==48
+            for sample in run["samples"]+run["warmup"]:
+                r=sample["audit"]["norm_router"]
+                assert not r["shadow"] and r["layers"]==saved["layers"] and r["binary"]==saved["binary"]
         if "hidden_qkv" in audit or "hidden_qkv" in records.get("mvproof",{}):
             saved=records["mvproof"]["hidden_qkv"]
             assert saved["shadow"] and saved["verified"] and saved["rows"]==47*127
@@ -664,13 +701,13 @@ def check(directory):
             for sample in run["samples"]+run["warmup"]:
                 live=sample["audit"]["hidden_qkv"]
                 assert not live["shadow"] and all(live[k]==saved[k] for k in ("compiled","mode","layers"))
-            assert nodes("_hidden_linear")==47 and nodes("_rmsnorm")==50 and nodes("_decode_gemv")==49
+            assert nodes("_hidden_linear")==47 and nodes("_rmsnorm")==50-48*("router" in choices) and nodes("_decode_gemv")==49
             peer=directory.parent/m["notes"]["baseline"]
             stamp=json.loads((peer/"manifest.json").read_bytes())
             assert stamp["source"]==m["source"] and stamp["board"]==m["board"]
             ref=json.loads((peer/"solo.json").read_bytes())
             assert all(ref[k]==run[k] for k in ("binary","dataflow","refinement","stage"))
-            assert json.loads((peer/"spans.json").read_bytes())["nodes"]==z["nodes"]+47
+            assert choices or json.loads((peer/"spans.json").read_bytes())["nodes"]==z["nodes"]+47
         if "decode_route" in audit:
             integrated=audit["decode_route"]["mode"]=="panel-rank"
             assert nodes("_rank8") == (0 if integrated else audit["decode_route"]["captured"])
