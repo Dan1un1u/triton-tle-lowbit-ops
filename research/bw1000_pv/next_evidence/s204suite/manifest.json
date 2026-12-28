@@ -1,0 +1,25 @@
+{
+  "board": "0000:55:00.0",
+  "source": "4ab5789af52e778a76e4c624cdb3472f7d359535",
+  "files": {
+    "bf16.json": "5d7d5371e0660ebc26aa548baabe1df9aee0abb14d304d8c4982a5f6bd5b328e",
+    "native.json": "b3608e0249506e62bfc5b20ea0c6bb5184b3dde49f88842f5df242e347e98dca",
+    "frozen.json": "68f961c578bb682d5ef192b00dd7d42a29f80d607e8aba905a6420f75c75ef47",
+    "v1119.json": "f6e55d6e7afff4e935f54801d6c1d2b926a77b170f8034253f14f1e9d34c735e",
+    "fp_sites.json": "d704c765b1c2c2ecfd1ca9553137ef4e95453870fdc1c7a0e868c8228c079017",
+    "p127_sites.json": "b6a18d1de8799cfbc1ce4097fb9a2ff498a82fdeaf171d6b92ce1a3eb8bc4739",
+    "candidate.json": "5d5383e2d4354a70a54b71e5d996adf86771e1c96c5974a81780eee74d28fcc2",
+    "summary.json": "151f32d01b956af14d82c1755e1cdc93f1583ba901352e69f0dbc0f69568bec4"
+  },
+  "notes": {
+    "order": [
+      "bf16",
+      "native",
+      "frozen",
+      "v1119",
+      "fp_sites",
+      "p127_sites",
+      "candidate"
+    ]
+  }
+}
