@@ -17,3 +17,26 @@
 2. 全组 S296 整请求相对 BF16 达到 1.90×，相对同组 S241 的净节省配对 95% 区间下界大于零，六片均领先。只有实测达到 2× 才报告突破 2×。
 3. 精确答对率相对 S241 最多下降 1 个百分点，相对原生 W8A8 最多下降 3 个百分点，两项配对差的 95% 区间上界均须不小于零。分任务及辅助指标单列，保留差异风险。上述 1 和 3 个百分点是为这次晋级预设的点估计容差，不把区间跨零解释为非劣。
 4. 三项均通过才将 S296 指定为新交接配方，否则维持 S241。基础设施故障只允许按同一代码、同一卡和同一输入补齐未完成的验证，不筛选成绩。原始激活、模型、文本、token 和凭据不进仓库。
+
+## 从干净检出复核
+
+在研究分支根目录设置 `GPU` 为空闲 render 节点，`CASES` 为原题目录，`FIRST` 和 `PANEL` 分别为两套预留题目录。使用绝对路径。模型与镜像准备见 [复跑手册](NEXT_HANDOFF.md)。预热与正式题组分开。下面命令仅用于复现已锁定的配置。第二套题用过后不能再作为后续选型的全新验证集。
+
+~~~bash
+set -euo pipefail
+umask 077
+p=research/bw1000_pv
+export GPU CASES PANEL
+export RUN=$(mktemp -d "${RUN_ROOT:?private scratch}/q296-XXXXXXXX")
+git worktree add --detach "$RUN/src241" 652887c44721f42bae6c3a1a6519ffb09a879b01
+git worktree add --detach "$RUN/src296" bb1be271d6321ded5dea8f1c070b77fc6a4bc05d
+bash "$p/promotion_run.sh" prepare
+python3 -B "$p/promotion.py" preflight "$RUN/receipts" --root "$RUN"
+bash "$p/promotion_run.sh" natural
+python3 -B "$p/promotion.py" collect "$RUN/receipts" --root "$RUN" \
+    --first "$FIRST" --panel "$PANEL" --cases "$CASES"
+~~~
+
+将脱敏的 `receipts` 放到有 NumPy 的分析机。用 `python3 -B research/bw1000_pv/promotion.py score receipts` 生成一次结果，用 `check` 代替 `score` 可复核已有结果。原始题目、完整请求和容器输出保留在私有实验目录。
+
+第二套题的 12 道补充题在清单中使用 SQuAD 源题号，而输入表按构题器的行摘要索引。核对时用原有 `prepare_short_qa.key("row","squad",uid)` 还原键后再查请求摘要。运行前已确认分片计数为 3、0、2、2、3、2。修正只影响敏感性子集的索引，不改变任何样本或评分。

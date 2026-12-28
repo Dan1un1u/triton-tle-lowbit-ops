@@ -95,8 +95,16 @@ def alternate_receipt(panel_file):
     content = panel_file.read_bytes()
     assert hashlib.sha256(content).hexdigest() == SEAL2
     meta = json.loads(content)
-    selected = sorted(meta["identities"][i][0] for i in meta["squad_alternate"])
-    assert len(selected) == len(set(selected)) == 12 and set(selected) <= set(meta["inputs"])
+    # unseen.build stores the original SQuAD IDs for the 12 other questions.
+    # fresh_inputs.encode_all indexes identities by prepare_short_qa.key("row",
+    # name, uid), never by a raw corpus ID. Reproduce that exact pinned key.
+    def request(uid):
+        parts = ["pv-short32-v1", "row", "squad", uid]
+        raw = json.dumps(parts, ensure_ascii=False, separators=(",", ":")).encode()
+        return meta["identities"][hashlib.sha256(raw).hexdigest()][0]
+    selected = sorted(request(uid) for uid in meta["squad_alternate"])
+    assert len(selected) == len(set(selected)) == 12
+    assert all(meta["inputs"][h] == "squad" for h in selected)
     return dict(seal=SEAL2, excluded=selected)
 
 
