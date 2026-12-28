@@ -27,7 +27,7 @@ def kind(name, scopes):
         return "gate_up_swiglu"
     if name.startswith("_encode_product"):
         return "encode"
-    if name.startswith("_down_projection"):
+    if name.startswith(("_down_projection", "_ordered_down", "_linear_down")):
         return "down"
     if name.startswith("_mix"):
         return "mix"

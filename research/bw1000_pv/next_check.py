@@ -166,6 +166,35 @@ def check(directory):
             for arm in ("base","bits","early","both"):
                 assert t["stats"][arm]["changed"]==[0]*4
                 assert len(t["timing"]["samples_us"][arm])==44
+    if "norm_qkv" in records:
+        q=records["norm_qkv"]
+        assert q["complete"] and q["residual_source"]=="synthetic" and q["timing"]["graph_replay_verified"]
+        assert set(q["stats"])=={"base","v16","early16","flat16","early8"} and len(q["layers"])==8
+        for label,arm in q["stats"].items():
+            assert arm["checked"]==[0]*4 and arm["timed"]==0
+            t=q["timing"]["samples_us"][label]
+            assert len(t)==50 and min(t)>0 and arm["us"]==statistics.median(t)/len(q["layers"])
+            if label!="base":
+                assert re.fullmatch(r"[a-f0-9]{64}",q["isa"][label]["hash"])
+    if "key_range" in records:
+        q=records["key_range"]
+        assert q["complete"] and q["algorithm_only"] and q["keys"]==32768
+        assert (q["sampled"],q["stride"],q["start"])==(64,128,63)
+        assert [r["layer"] for r in q["rows"]]==list(range(48))
+        for row in q["rows"]:
+            assert set(row["metrics"])=={f"{t}{n}" for t in ("max","least") for n in (4,16,128)}
+            for r in row["metrics"].values():
+                assert len(r["heads"])==32 and all(0<=x<float("inf") for x in r["heads"]+[r["full"]])
+    if "norm_live" in records:
+        q=records["norm_live"]
+        assert q["checked"] and q["rows"]==6096 and q["replays"]==127 and q["bus"]==bus
+        assert q["layers"]==list(range(48)) and q["elements"]==6096*128
+        assert q["logits_changed"]==sum(q["changes_by_layer"])
+        assert len(q["changed_outputs"])==4 and len(q["changes_by_layer"])==48
+        assert 0<=q["membership"]<=q["rank_order"]<=q["any_change"]<=6096
+        assert all(0<=q[k]<float("inf") for k in ("weight_l2","logits_l2","max_row_l2"))
+        base=directory.parent/m["notes"]["attention"]
+        assert q["attention"]==json.loads((base/"both.json").read_bytes())["binary"]
     if "norm_router" in records:
         q=records["norm_router"]
         assert q["complete"] and q["simulated"] and q["timing"]["graph_replay_verified"]
@@ -585,6 +614,22 @@ def check(directory):
                 assert nodes("_o_rows")==48 and nodes("_encode_o_projection")==0
                 for row in run["samples"]+run["warmup"]:
                     validate_rows(records["joint"]["out_rows"],shadow,row["audit"]["producer"]["out_rows"])
+        if "hidden_qkv" in audit or "hidden_qkv" in records.get("mvproof",{}):
+            saved=records["mvproof"]["hidden_qkv"]
+            assert saved["shadow"] and saved["verified"] and saved["rows"]==47*127
+            assert saved["changes"]==[0]*6 and saved["different_rows"]==0
+            assert saved["different_by_layer"]==[0]*47 and saved["layers"]==list(range(1,48))
+            assert saved["mode"]==[16,True,256] and re.fullmatch("[0-9a-f]{64}",saved["compiled"]["hash"])
+            for sample in run["samples"]+run["warmup"]:
+                live=sample["audit"]["hidden_qkv"]
+                assert not live["shadow"] and all(live[k]==saved[k] for k in ("compiled","mode","layers"))
+            assert nodes("_hidden_linear")==47 and nodes("_rmsnorm")==50 and nodes("_decode_gemv")==49
+            peer=directory.parent/m["notes"]["baseline"]
+            stamp=json.loads((peer/"manifest.json").read_bytes())
+            assert stamp["source"]==m["source"] and stamp["board"]==m["board"]
+            ref=json.loads((peer/"solo.json").read_bytes())
+            assert all(ref[k]==run[k] for k in ("binary","dataflow","refinement","stage"))
+            assert json.loads((peer/"spans.json").read_bytes())["nodes"]==z["nodes"]+47
         if "decode_route" in audit:
             integrated=audit["decode_route"]["mode"]=="panel-rank"
             assert nodes("_rank8") == (0 if integrated else audit["decode_route"]["captured"])
