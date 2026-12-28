@@ -91,6 +91,28 @@ def _square_sum(x, H: tl.constexpr, WIDTH: tl.constexpr):
 
 
 @triton.jit
+def _tree16(x, H: tl.constexpr, FORM: tl.constexpr):
+    # The linked 32-head layout owns SIXTEEN adjacent BF16 values per
+    # thread. Preserve local pair sums, then offsets 16,8,4,2,1 in pairs.
+    v = tl.reshape(x*x,(H,4,8,2))
+    p = tl.sum(v,3)
+    if FORM == 0:
+        high = tl.sum(p,1)
+        mid = tl.sum(tl.reshape(high,(H,2,4)),1)
+        low = tl.sum(tl.reshape(mid,(H,2,2)),1)
+        return tl.sum(low,1)
+    else:
+        # Explicitly name each pair, so that a codegen change to how
+        # four items are reduced cannot change the order of terms.
+        pp = tl.reshape(p,(H,2,2,2,2,2))
+        h1 = tl.sum(pp,1)
+        h2 = tl.sum(h1,1)
+        h3 = tl.sum(h2,1)
+        h4 = tl.sum(h3,1)
+        return tl.sum(h4,1)
+
+
+@triton.jit
 def _pairs_by_lane(x, H: tl.constexpr, WIDTH: tl.constexpr):
     # In the two-wide reduction the first pair is local, then the XOR
     # sequence 16, 8, 4, 2, 1 on 32 lanes. Map the low offsets to registers.
@@ -124,7 +146,11 @@ def _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS,
     is_query = (group < 32) if KIND < 0 else (KIND == 0 or KIND >= 3)
     if ((group < 36) if KIND < 0 else (KIND != 2)):
         eps = tl.where(is_query, QE, KE)
-        if KIND == 6 or KIND == 7:
+        if KIND == 8:
+            mean = (_square_sum(lo,H,16)+_square_sum(hi,H,16)) * (1.0 / 128.0)
+        elif KIND == 9 or KIND == 10:
+            mean = (_tree16(lo,H,KIND-9)+_tree16(hi,H,KIND-9)) * (1.0 / 128.0)
+        elif KIND == 6 or KIND == 7:
             vector: tl.constexpr = 4 if KIND == 6 else 8
             mean = (_pairs_by_lane(lo,H,vector) + _pairs_by_lane(hi,H,vector)) * (1.0 / 128.0)
         elif KIND == 4 or KIND == 5:
@@ -199,7 +225,7 @@ def _produce(QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
                 for u in tl.static_range(H//4):
                     _head_tile(token, group+4*u, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
                                QE, KE, ROW, PAGES, KC, KT, VC, VT, 4, MAGIC, 0)
-            elif ORDER >= 5 and ORDER <= 8:
+            elif ORDER >= 5 and ORDER <= 11:
                 _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
                            QE, KE, ROW, PAGES, KC, KT, VC, VT, H, MAGIC, ORDER-1)
             elif ORDER == 4:
@@ -227,7 +253,8 @@ TREES = {"q8_pairs": (8, 2, 5), "q16_pairs": (16, 2, 5), "q32_pairs": (32, 2, 5)
          "q16_quads": (16, 2, 6), "q32_quads": (32, 2, 6)}
 CORRECT = {"roles_rcp": BATCH["roles"], "q16_rcp": BATCH["q16"], "q32_rcp": BATCH["q32"],
            "q16_vec2_rcp": RETAIN["q16_vec2"], "q32_vec2_rcp": RETAIN["q32_vec2"],
-           "q16_quads_rcp": TREES["q16_quads"], "q32_quads_rcp": TREES["q32_quads"]}
+           "q16_quads_rcp": TREES["q16_quads"], "q32_quads_rcp": TREES["q32_quads"],
+           "wide16": (32,2,9), "wide16_half": (32,2,10), "wide16_xor": (32,2,11)}
 BY_LANE = {"q8_split": (8, 2, 7), "q16_split": (16, 2, 7), "q32_split": (32, 2, 7),
            "q8_zip": (8, 2, 8), "q16_zip": (16, 2, 8), "q32_zip": (32, 2, 8)}
 LAYOUTS = {"joint": (4, 2, False), "round": (4, 2, True), "wave": (1, 1, True)}
