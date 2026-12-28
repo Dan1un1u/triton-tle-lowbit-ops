@@ -140,6 +140,40 @@ class Protocol(unittest.TestCase):
             cmd+["--epilogues","hidden","router","tail","--steps",*steps]))
         self.assertEqual(["--mix-norm" in c for c in calls],[False,False,False,True,True])
 
+    def test_route_observer_has_no_effect_on_timed_requests(self):
+        import next_run
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp)
+            args=["--gpu","card","--root",str(base/"jobs"),"--cases",str(base/"cases"),
+                  "--arm","panel","--page","flip8","--gate","pack4_kn","--rank-gate","87",
+                  "--policy","guard43","--qkv-layout","q32_vec2_rcp","--o-rows"]
+            def plan(options):
+                return next_run.design(next_run.parser().parse_args(args+options+[
+                    "--steps","candidate","router-watch"]))[0]
+            a,b=plan([])
+            self.assertNotIn("--router-watch",a)
+            self.assertNotIn("--norm-router",b)
+            self.assertIn("--router-watch",b)
+            self.assertIn("--page-proof",b)
+            self.assertIn("--mv-proof",b)
+            with self.assertRaises(ValueError):
+                plan(["--panel",str(base/"sealed"),"--holdout-subdir"])
+
+    def test_route_observer_events(self):
+        import router_watch
+        h="a"*64
+        row=dict(response=h, replays=127,calls=192,forced=0,rows=6096,elements=780288,
+                 changed_outputs=[0]*4,logits_l2=1.e-5,max_row_l2=1.e-4,weight_l2=0.,
+                 equal_reference_boundary=311,logits_changed=4,any_change=4,rank_order=1,
+                 membership=1,selected_logit_changes=0,weight_changes=0,events=[[7,1,1,0,0]])
+        data=dict(diagnostic=True,complete=True,shards=list(range(6)),binary=h,
+                  rows=[dict(row,shard=i//64,index=i%64,request=f"{i:064x}") for i in range(384)])
+        router_watch.validate(data)
+        for bad in [dict(membership=0),dict(events=[[6096,1,1,0,0]]),dict(changed_outputs=[0,1,0,0])]:
+            with self.assertRaises(AssertionError):
+                router_watch.validate(dict(data,rows=[dict(data["rows"][0],**bad),*data["rows"][1:]]))
+
     def test_distinguish_decode_tail_from_attention_library(self):
         from next_check import attention_binary
         items = dict(tail_isa={"binary":"a"*64},wave_tail={"library":"a"*64},

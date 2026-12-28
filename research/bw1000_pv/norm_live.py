@@ -80,7 +80,7 @@ class Check:
         self.seen.zero_()
         self.pos.zero_()
 
-    def result(self):
+    def result(self, events=False):
         n=48*127
         assert self.seen.item()==n and self.pos.item()==0
         ref,got=self.buffer.float().unbind(1)
@@ -96,7 +96,7 @@ class Check:
             return int(test.any(1).sum())
         r=((ref-got).norm(dim=1)/ref.norm(dim=1).clamp_min(1.e-20))
         diffs=self.mismatch.sum(0).to(torch.int64).tolist()
-        return dict(rows=n, replays=127, layers=self.sequence, checked=True, binary=self.compiled,
+        item = dict(rows=n, replays=127, layers=self.sequence, checked=True, binary=self.compiled,
                     changed_outputs=diffs, logits_changed=int((ref!=got).sum()), elements=ref.numel(),
                     any_change=count(ref!=got), rank_order=count(a!=b),
                     selected_logit_changes=count(ref.gather(1,a)!=got.gather(1,b)),
@@ -104,6 +104,18 @@ class Check:
                     weight_changes=count(w!=v), weight_l2=error(w,v), logits_l2=error(ref,got),
                     max_row_l2=float(r.max()), worst_layer=int(r.argmax())%48,
                     changes_by_layer=(ref!=got).sum(1).view(127,48).sum(0).tolist())
+        if events:
+            # Stable ordering on BF16 logits with lower IDs first on ties,
+            # as in the original rank_wave_mv. These weights are the PyTorch
+            # comparison, not a dump of the model's normalized probabilities.
+            state = torch.stack(((a != b).any(1),
+                                 (a.sort(dim=1)[0] != b.sort(dim=1)[0]).any(1),
+                                 (ref.gather(1,a) != got.gather(1,b)).any(1),
+                                 (w != v).any(1)),dim=1)
+            changed = state.any(1).nonzero().flatten()
+            item["events"] = torch.cat((changed[:,None],state[changed].long()),dim=1).tolist()
+            item["equal_reference_boundary"] = int((ref.sort(dim=1,descending=True).values[:,7:9].diff(dim=1)==0).sum())
+        return item
 
 
 class PageWorker(Parent):
@@ -120,3 +132,6 @@ class PageAudit(ParentAudit):
 
     def audit_norm_route(self):
         return self._router_norm.result()
+
+    def inspect_routing_events(self):
+        return self._router_norm.result(events=True)

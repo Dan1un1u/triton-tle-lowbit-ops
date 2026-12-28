@@ -53,6 +53,11 @@ def check(directory):
         assert sha(path) == digest, path
         records[path.stem] = json.loads(path.read_bytes())
     assert records
+    if "router_watch" in records:
+        from router_watch import validate as verify_watch
+        report=records["router_watch"]
+        verify_watch(report)
+        assert m["notes"]["diagnostic"] and report["board"]==bus
     if "tail_reject" in records:
         a = records["tail_reject"]
         w = a["wave_tail"]

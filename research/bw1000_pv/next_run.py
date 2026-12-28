@@ -54,7 +54,7 @@ POLICIES["guard43"] = tuple(
     for t in POLICIES["guarded"]
 ) + ("1215/24576,32768/43",)
 PREP = ("capture", "compile", "op", "experts", "moe", "route", "pages", "mv")
-STAGES = PREP + ("tail-probe", "bridge-shadow", "bridge-fixed", "bridge-natural", "bridge-live", "bridge-cohort", "hidden-shadow", "hidden-fixed", "hidden-natural", "norm-shadow", "fixed", "down-cross", "mix-cross", "rank-control", "qkv-cross", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
+STAGES = PREP + ("tail-probe", "bridge-shadow", "bridge-fixed", "bridge-natural", "bridge-live", "bridge-cohort", "hidden-shadow", "hidden-fixed", "hidden-natural", "norm-shadow", "router-watch", "fixed", "down-cross", "mix-cross", "rank-control", "qkv-cross", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
 
 
 def parser():
@@ -313,6 +313,10 @@ def design(a):
             else:
                 run(step,*projection,"--mv-proof",root/"hidden-shadow","--page-proof",root/"hidden-shadow",
                     "model",*active,"--rounds","16","--solo","--timeline","--hidden-qkv")
+        elif step=="router-watch":
+            if not panel or not a.o_rows or mv_mode!="87" or not exp or a.panel or a.holdout_subdir:
+                raise ValueError("Route observation is restricted to the original development requests")
+            run(step,*cases_args,*traced,"stage",*active,"--router-watch")
         elif step=="norm-shadow":
             if not panel or not rank or not a.o_rows:
                 raise ValueError("Norm trace requires a panel, O encoder and rank-gate")
@@ -400,7 +404,7 @@ def main():
     env = dict(os.environ)
     for key in ("BW1000_ATTENTION_BUILD","BW1000_ATTENTION_FROM","PYTHONOPTIMIZE"):
         env.pop(key,None)
-    if {"prepare","capture","cohort","bridge-cohort","candidate","bridge-natural","hidden-natural","v1119","bf16","native","frozen","fp-panel","fp-sites","p127-sites"} & set(args.steps):
+    if {"prepare","capture","router-watch","cohort","bridge-cohort","candidate","bridge-natural","hidden-natural","v1119","bf16","native","frozen","fp-panel","fp-sites","p127-sites"} & set(args.steps):
         check_cases(args.cases, "capture" in args.steps or ("prepare" in args.steps and not args.captures), True)
     args.root.mkdir(exist_ok=True,parents=True)
     if args.holdout_subdir:

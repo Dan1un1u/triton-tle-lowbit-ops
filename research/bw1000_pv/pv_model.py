@@ -228,6 +228,7 @@ def main():
     p.add_argument("--hidden-qkv",action="store_true",help="D259 shadow or verified time on the captured graph")
     p.add_argument("--wave-tail",action="store_true",help="Graph-only combined SwiGLU to expert sum")
     p.add_argument("--norm-router",action="store_true",help="Apply a fully shadow-checked post-norm router")
+    p.add_argument("--router-watch",action="store_true",help="Diagnostic natural trajectories only, no timing or scoring")
     p.add_argument("--norm-shadow",action="store_true",help="Check post-norm and routing logits during the Decode audit")
     p.add_argument("--refine-v",type=int,choices=(1175,1181,1182,1184,1201,1202,1203,1204,1205))
     p.add_argument("--refine-layers",type=int,nargs="+")
@@ -351,6 +352,11 @@ def main():
         assert not args.norm_shadow and args.decode_pages and args.mv_gate and args.prefill_map
         assert args.page_shadow==args.mv_shadow
         options.update(worker_cls="hidden_live.PageWorker",worker_extension_cls="hidden_live.PageAudit")
+    if args.router_watch:
+        assert args.natural and not any((args.norm_shadow,args.hidden_qkv,args.wave_tail,args.norm_router,
+                                         args.mix_norm,args.mv_shadow,args.page_shadow,args.timeline))
+        assert args.decode_pages and args.mv_gate==87 and args.o_rows and args.prefill_map
+        options.update(worker_cls="norm_live.PageWorker",worker_extension_cls="norm_live.PageAudit")
     if args.norm_shadow:
         assert args.mv_shadow and args.page_shadow and args.prefill_map
         options.update(worker_cls="norm_live.PageWorker",worker_extension_cls="norm_live.PageAudit")
@@ -522,6 +528,10 @@ def main():
                 assert check["page_library"]==report["page_proof"]["library"]
                 assert check["page_choice"]==report["page_proof"]["choice"]
                 assert report["page_proof"]["dataflow"]==args.dataflow
+        if args.router_watch:
+            from router_watch import run as watch
+            watch(engine, report, args)
+            return
         if args.down_cross or args.mix_cross:
             import down_study
             down_study.run(engine, report, args)
