@@ -282,7 +282,13 @@ def export(root,dest,tag,include=()):
             edits=set(read(ctrl/"epilogue-plan.json"))
             assert edits and edits==set(read(scan/"epilogue-plan.json"))
             assert edits<={"router","hidden","tail"}
-            saved=48*len(edits)-int("hidden" in edits)
+            from o_contract import matched
+            ref=solo["samples"][0]["audit"]["producer"]
+            alt=other["samples"][0]["audit"]["producer"]
+            matched(ref,alt)
+            direct="direct_mode" in alt.get("out_rows",{})
+            assert direct==(ctrl/"o-direct-plan").is_file()==(scan/"o-direct-plan").is_file()
+            saved=48*len(edits)-int("hidden" in edits)+48*direct
             assert nodes["nodes"]+saved==spans["nodes"] and nodes["layout"]!=spans["layout"]
             proof=dict(common)
             assert edits==bridge_receipt(root,ctrl,scan,expected,proof,other)
