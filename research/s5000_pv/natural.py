@@ -8,8 +8,11 @@ import time
 
 # Only the research binding can pass transformed V into the new library.
 # In particular vLLM's startup/probe runs must never use it with the old ABI.
-TESTED = Path("/pv-proof.json").is_file()
-if TESTED:
+FP_ONLY = Path("/guard-proof.json").is_file() and not Path("/pv-proof.json").exists()
+TESTED = FP_ONLY or Path("/pv-proof.json").is_file()
+if FP_ONLY:
+    assert "FLAGOS_S5000_HISTORY_LIBRARY" not in os.environ and Path("/ingress-proof.json").is_file()
+elif TESTED:
     assert os.environ.pop("FLAGOS_S5000_HISTORY_LIBRARY", "/tested-history.so")=="/tested-history.so"
 
 from backends.mthreads_s5000 import bench_32k as frozen
@@ -81,6 +84,15 @@ class NaturalWorker(frozen.GraphReplayWorker):
                 self.current=self.binding
         return info
 
+    def arm_alert_s5000(self,index,key,control):
+        from .alerts85 import Watch
+        assert self.binding and not self.previous and not hasattr(self.binding,"joint")
+        if not hasattr(self.binding,"alert"):
+            self.binding.alert=Watch("/results/alerts85",control)
+        assert self.binding.alert.control==control
+        self.binding.alert.start(index,key)
+        return True
+
     def watch_audit_input(self,index,layer):
         from .witness73 import Witness
         assert self.binding and not self.previous and not hasattr(self.binding,"joint")
@@ -136,6 +148,8 @@ class NaturalWorker(frozen.GraphReplayWorker):
         assert self.model_runner._sample is self.fixed_decode.original
         if self.binding:
             pv = self.binding.finish()
+            if hasattr(self.binding,"alert"):
+                report["alert85"]=self.binding.alert.finish()
             if getattr(self,"audit_witness",False):
                 report["witness73"]=pv.pop("joint")
                 del self.binding.joint,self.audit_witness
@@ -225,6 +239,8 @@ def main():
     p.add_argument("--common-layers",action="store_true",help="Replay FP16 and mixed layers on shared tensors before returning frozen outputs")
     p.add_argument("--retrieval57",choices=("recheck","fresh"),
                    help="Only diagnostic scores of the fixed, balanced table prompts")
+    p.add_argument("--alert-scan",action="store_true",help="Untimed only. Save up to three original inputs on >=1% drift or invalid outputs")
+    p.add_argument("--alert-control",action="store_true",help="Test capture at #212/L16/16K even without a violation")
     p.add_argument("--joint-scan",action="store_true",help="No timing. Compare R44, FP16 and R51 on the same QKV")
     p.add_argument("--audit-witness",type=int,nargs=2,metavar=("INDEX","LAYER"),
                    help="Capture one case in the untimed layer audit. Never use in speed runs.")
@@ -244,11 +260,24 @@ def main():
     p.add_argument("--retrieval-r51-only",action="store_true",
                    help="Run exactly the fixed 768 questions with one R51 engine. No other arms or timing.")
     args = p.parse_args()
+    if FP_ONLY:
+        assert args.arm=="portable" and args.matched_only and not args.protect
+        assert not any((args.crossover,args.three_way,args.adaptive,args.layer_audit,args.prefix_budget,
+                        args.paired,args.scan,args.common_layers,args.record_projection,args.matched_pair,
+                        args.twin61,args.repeat_input,args.frozen_pair,args.after_trace))
     if args.retrieval_r51_only:
         assert TESTED and args.prefix_budget and args.retrieval57=="fresh" and args.count==768
         assert not any((args.same_writer,args.crossover,args.query62,args.budget_validation,
                         args.joint_scan,args.twin61,args.step_audit,args.repeat_input))
         assert not Path("/previous-pv-proof.json").exists()
+    if args.alert_control:
+        assert args.alert_scan and args.audit_rest
+    if args.alert_scan:
+        assert TESTED and args.layer_audit and args.adaptive and args.protect==[4,14,45]
+        assert args.count==384 and Path("/ingress-proof.json").is_file()
+        assert not any((args.joint_scan,args.audit_witness,args.crossover,args.prefix_budget,
+                        args.record_projection,args.extended44,args.retrieval57,args.matched_only,
+                        args.step_audit,args.paired_protect,args.trajectory_only,args.unseen32))
     if args.witness_only:
         assert args.audit_witness
     if args.audit_witness:
@@ -412,6 +441,10 @@ def main():
                 have=set(subset)
                 subset=[i for i in range(384) if i not in have]
                 assert len(subset)==336
+            if args.alert_control:
+                from .alerts85 import CONTROL
+                assert CONTROL[0] in subset
+                subset=[CONTROL[0]]
             if args.audit_witness:
                 assert args.audit_witness[0] in subset
                 if args.witness_only:
@@ -448,6 +481,16 @@ def main():
                 first=args.first, count=args.count, warmup=args.warmup, forced_tokens=0, profiler=False,
                 paired=args.paired, scan=args.scan, protected=args.protect, three_way=args.three_way,
                 dispatch=dispatch, vllm=__version__, torch=torch.__version__, triton=triton.__version__)
+    if args.arm=="vendor-w8a8" and hasattr(frozen.vendor_int8_runtime,"REGISTRATION"):
+        import hashlib
+        shim=frozen.vendor_int8_runtime
+        assert not TESTED and not frozen.shared_runtime and triton.__version__=="3.6.0"
+        assert dispatch["linear_kernels"]=={"TritonInt8ScaledMMLinearKernel":96}
+        assert dispatch["linear_schemes"]=={"CompressedTensorsW8A8Int8":96}
+        assert dispatch["quant_methods"]["CompressedTensorsW8A8Int8MoEMethod"]==48
+        assert dispatch["attention_impls"]=={"FlashAttentionImpl":48}
+        head["int8_compatibility"]=dict(registration=shim.REGISTRATION,native=False,
+            adapter_sha256=hashlib.sha256(Path(shim.__file__).read_bytes()).hexdigest())
     if args.twin61:
         enabled,=engine.collective_rpc("install_twin61_s5000",timeout=60)
         assert enabled
@@ -463,6 +506,8 @@ def main():
     if args.audit_witness:
         head["audit_witness"]=args.audit_witness
         head["witness_only"]=args.witness_only
+    if args.alert_scan:
+        head.update(alert_scan=True,alert_control=args.alert_control)
     if args.layer_audit:
         head.update(layer_audit=True,count=len(rows),indices=subset,common_layers=args.common_layers)
     if args.center_study:
@@ -495,6 +540,8 @@ def main():
         head["adaptive"]=True
     if args.matched_only:
         head["matched_only"] = True
+    if FP_ONLY:
+        head["fp16_only"] = True
     print("FLAGOS_S5000_DISPATCH", json.dumps(head), flush=True)
     with ExitStack() as stack:
         masks=[args.protect]
@@ -564,6 +611,10 @@ def main():
                 mode=seq[(idx-int(args.scan))%6] if idx>=0 else ("frozen","matched","candidate")[idx%3]
             if args.layer_audit or (args.scan and idx==0):
                 mode="compare"
+            if args.alert_scan and idx>=0:
+                ready,=engine.collective_rpc("arm_alert_s5000",timeout=60,
+                    args=(subset[idx],token_hash(item[1]),args.alert_control))
+                assert ready
             if args.audit_witness and idx>=0 and subset[idx]==args.audit_witness[0]:
                 ready,=engine.collective_rpc("watch_audit_input",timeout=60,args=tuple(args.audit_witness))
                 assert ready

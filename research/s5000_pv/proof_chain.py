@@ -31,13 +31,23 @@ def identities(h,rows,op):
     # The host proof includes hashes for the generated .mu and .hpp files.
     # audit.read verifies both loaded DSOs *on every individual request*.
     a=h["dispatch"]
-    assert h["adaptive"] and h["protected"]==[4,14,45] and h["arm"]=="portable"
+    assert h["arm"]=="portable"
+    fp_only=h.get("fp16_only",False)
+    if fp_only:
+        assert h["matched_only"] and not h.get("adaptive") and h["protected"]==[]
+        assert not h.get("crossover") and not h.get("layer_audit") and "previous" not in a
+        assert rows and all(r["mode"]=="matched" for r in rows)
+    else:
+        assert h["adaptive"] and h["protected"]==[4,14,45]
     assert h["options"]["dtype"]=="bfloat16" and h["options"]["enable_chunked_prefill"]
     assert h.get("budget51",False)==("budget_calibrator" in op)
     if h.get("budget51"):
         assert a["budget"]["calibrator"]==op["budget_calibrator"]
     p=a["pv"]
-    assert p==dict(op["proof"],guard=op["guard"])
+    if fp_only:
+        assert p==dict(variant="fp16-only",builds=[],guard=op["guard"])
+    else:
+        assert p==dict(op["proof"],guard=op["guard"])
     for k in ("proof","guard"):
         q=op[k]
         assert q["elements"]==33554432 and 0<=q["pytorch_l2"]<.01
@@ -129,6 +139,9 @@ def audit(opfile,logs,ir=None,scan=False):
     if ir:
         compiled=load(ir)
         for code,typ in (("fp8","e4m3"),("fp16","fmma")):
+            if code=="fp8" and verified["variant"]=="fp16-only":
+                assert not verified["fp8"] and all(h["fp16_only"] for h in hdr)
+                continue
             v=compiled[verified["variant" if code=="fp8" else "guard"]]
             assert v["sha256"]==verified[code][0] and v["pv"]==typ
             assert v["sequence"][:5]==["QK","commit","PV","commit","wait1"]

@@ -18,7 +18,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("name")
     p.add_argument("gpu", choices="01234567")
-    p.add_argument("arm", choices=("bf16","w8a8","native","adapter"))
+    p.add_argument("arm", choices=("bf16","w8a8","native","adapter","compat-int8"))
     p.add_argument("inputs", type=Path)
     args, extra = p.parse_known_args()
     assert __debug__ and re.fullmatch(r"[a-z0-9][a-z0-9-]{1,39}",args.name)
@@ -27,12 +27,19 @@ def main():
     overlay = root / lock["server"]["frozen_runtime"] / "overlay"
     handoff.verify_runtime(root,overlay)
     cfg = lock["runs"]["w8a8" if args.arm=="w8a8" else "bf16"]
-    arm = {"native":"w8a8","adapter":"vendor-w8a8"}.get(args.arm,cfg["arm"])
+    arm = {"native":"w8a8","adapter":"vendor-w8a8","compat-int8":"vendor-w8a8"}.get(args.arm,cfg["arm"])
     env = {k:v for k,v in os.environ.items() if not k.startswith("FLAGOS_")}
     env.update(FLAGOS_S5000_ROOT=str(root), FLAGOS_S5000_IMAGE=lock["image"]["id"],
                FLAGOS_S5000_OFFICIAL_IMAGE="1", FLAGOS_S5000_OVERLAY=str(overlay),
                PV_TASKS=str(args.inputs.resolve(strict=True)), **cfg.get("env",{}))
     mounts = '--mount "type=bind,src=$PV_TASKS,dst=/tasks,readonly"'
+    if args.arm=="compat-int8":
+        # Explicitly separate from the stock 'native' launch and the older adapter.
+        assert not os.environ.get("S5000_ATTENTION_FROM")
+        mounts+=' --ulimit core=0:0 -e PYTHONPATH=/flagtree:/flagos-src'
+        mounts+=' --mount "type=bind,src=$FLAGOS_S5000_OVERLAY,dst=/flagtree,readonly"'
+        env["DISPATCH85"]=str(Path(__file__).with_name("dispatch85.py").resolve(strict=True))
+        mounts+=' --mount "type=bind,src=$DISPATCH85,dst=/flagos-src/backends/mthreads_s5000/vendor_int8_runtime.py,readonly"'
     if os.environ.get("S5000_ATTENTION_FROM"):
         import seal
         assert args.arm=="w8a8"
@@ -45,7 +52,9 @@ def main():
         mounts += ' --mount "type=bind,src=$PV_TAIL,dst=/pv-tail.so,readonly"'
     if os.environ.get("S5000_GUARD_FROM"):
         import fp_seal
-        assert os.environ.get("S5000_ATTENTION_FROM") and args.arm=="w8a8"
+        assert args.arm=="w8a8"
+        if not os.environ.get("S5000_ATTENTION_FROM"):
+            assert "--matched-only" in extra and os.environ.get("S5000_WRITER_FROM")
         fp=Path(os.environ["S5000_GUARD_FROM"]).resolve(strict=True)
         report=fp_seal.verify(fp)
         _,fp_tail=fp_seal.paths(fp,report)

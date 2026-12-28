@@ -1,0 +1,49 @@
+{
+  "alerts": [
+    {
+      "context": 16384,
+      "control": true,
+      "folder": "212-16-16384",
+      "fp8": true,
+      "index": 212,
+      "l2": 0.0029913138634402457,
+      "layer": 16,
+      "reason": "ok",
+      "saved": true
+    }
+  ],
+  "gpu": "3",
+  "identity": {
+    "fp16": [
+      "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+      "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+    ],
+    "fp8": [
+      "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+      "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+    ],
+    "guard": "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin-bypass",
+    "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-epi-g1x0",
+    "writer": "4d7edd2b8195300ccd6e11682497669a20158f97a318fd3346278c59e722e813"
+  },
+  "n": 1,
+  "saved": 1,
+  "sha256": "948ef8df4b14429b6127c03dca61d57df1c65e39ab1fe1016a0a34eadb9a461a",
+  "summary": {
+    "at_least_one_percent": 0,
+    "global_l2": 0.003206154648239217,
+    "median": 0.0032451315815089895,
+    "n": 192,
+    "p95": 0.006134643057336004,
+    "peak": {
+      "context": 16384,
+      "domain": "squad",
+      "err": 13.24648666381836,
+      "fp8": true,
+      "index": 212,
+      "l2": 0.006860898209263512,
+      "layer": 44,
+      "norm": 281409.5
+    }
+  }
+}

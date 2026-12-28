@@ -1,0 +1,59 @@
+{
+  "started": "2026-12-28T18:32:17.275192+00:00",
+  "finished": "2026-12-28T18:33:22.157376+00:00",
+  "status": "rejected-at-config",
+  "exit": 1,
+  "versions": [
+    "0.28.0",
+    "2.11.0.post2+musa5.2.0",
+    "3.2.0"
+  ],
+  "board": "1",
+  "bus": "00000000:3a:00.0",
+  "image": {
+    "id": "sha256:7a76a0dcb8cecfb3d7b2e3de6a6ccc7483375098241541f4fa0a1ded1db6b52d",
+    "tag": "registry.mthreads.com/mcconline/vllm-openai:v0.28.0-amd64-ph1-musa5.2.0",
+    "digest": "registry.mthreads.com/mcconline/vllm-openai@sha256:5c9c48d53febe7443e100c5554a1009f19294d6365a0dd97cfbe582a3203eac2",
+    "vllm": "0.28.0",
+    "torch": "2.11.0.post2+musa5.2.0"
+  },
+  "checkpoint": {
+    "model": "vllm-ascend/Qwen3-30B-A3B-Instruct-2507-quantized.w8a8",
+    "metadata": {
+      "config.json": "4bd22a3903da056f715dd1b57624c120050e10fc17ba993c939090af0e3cd8b4",
+      "model.safetensors.index.json": "0c0e67ed803356f7cdd910283dc33aa696ac9641ade1e66408cbc4d0e282af7a",
+      "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+    }
+  },
+  "requested": {
+    "model": "/models/int8",
+    "tokenizer": "/models/float",
+    "tensor_parallel_size": 1,
+    "dtype": "bfloat16",
+    "enforce_eager": false,
+    "max_model_len": 32896,
+    "max_num_batched_tokens": 8192,
+    "max_num_seqs": 1,
+    "block_size": 64,
+    "enable_chunked_prefill": true,
+    "enable_prefix_caching": false,
+    "gpu_memory_utilization": 0.95,
+    "num_gpu_blocks_override": 515,
+    "disable_log_stats": false,
+    "async_scheduling": true,
+    "compilation_config": {
+      "mode": 0,
+      "cudagraph_mode": "FULL_DECODE_ONLY",
+      "cudagraph_capture_sizes": [
+        1
+      ]
+    },
+    "attention_config": {
+      "backend": "FLASH_ATTN"
+    }
+  },
+  "completed_requests": 0,
+  "log_sha256": "d5ad061088c836c8adda182e5af3ed82421dc4ada1387fe7da1ef480277904f4",
+  "error": "The quantization method compressed-tensors is not supported for the current GPU. Minimum capability: 70. Current capability: 31.",
+  "probe_sha256": "673a9af7542d23db42ede80e3ee902dfd5ac29d99bf884f73b755a4885f091b5"
+}

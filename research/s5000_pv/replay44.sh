@@ -446,6 +446,24 @@ assert __debug__ and str(json.load(open(sys.argv[1]))["gpu"])==sys.argv[2]' "$w/
         python3 -B "$p/pv_profile.py" "$report-$1" "$w/$1-fp8.json"
         python3 -B "$p/pv_profile.py" "$report-$1/matched" "$w/$1-fp16.json"
         ;;
+    compat-quality)
+        # Compatibility evidence only. Never accept as a native arm or speed baseline.
+        launch "$1" compat-int8 --warmup 4 --count 384
+        pack "$1"
+        ;;
+    native-check)
+        # A capability probe, never a scored run. Only /models is mounted.
+        board
+        python3 -B "$p/native85.py" "$GPU" "$w"
+        ;;
+    fp16-pv)
+        # Independent fallback. No FP8 proofs, DSOs or calibration, not even on warm-up.
+        test -s "$w/op.json" && test -s "$w/ir.json" || exit 2
+        export S5000_GUARD_FROM="$b/$g" S5000_WRITER_FROM="$w/writer/$writer"
+        launch "$1" w8a8 --warmup 4 --count 384 --matched-only
+        pack "$1"
+        verify op "$1" "$w/$1.jsonl.gz"
+        ;;
     bf16|frozen|extra-bf16|extra-frozen|extra-pv|standalone)
         n=384; arm=w8a8; opts=()
         if [[ "$1" == extra-* ]]; then n=832; opts=(--extended44); fi
@@ -493,6 +511,22 @@ assert __debug__ and str(json.load(open(sys.argv[1]))["gpu"])==sys.argv[2]' "$w/
         launch audit-extra w8a8 --extended44 --layer-audit --warmup 2 --count 832 "${common[@]}"
         pack audit-extra
         verify op audit-extra --scan "$w/audit-extra.jsonl.gz"
+        ;;
+    alerts-first|alerts-rest|alerts-control)
+        new
+        test -s "$w/op.json" && test -s "$w/ir.json" || exit 2
+        opts=()
+        if [[ "$1" != alerts-first ]]; then opts+=(--audit-rest); fi
+        if [[ "$1" == alerts-control ]]; then opts+=(--alert-control); fi
+        launch "$1" w8a8 --layer-audit --alert-scan --warmup 2 --count 384 "${common[@]}" "${opts[@]}"
+        pack "$1"
+        python3 -B "$p/alert_check85.py" verify "$w" "$1"
+        ;;
+    alerts-first-cpu|alerts-rest-cpu|alerts-control-cpu)
+        # Works on captured events even after a nonfinite value stopped the scan.
+        folder="$report-${1%-cpu}/alerts85"
+        test -d "$folder"
+        PV_SCRATCH="$folder" bash "$p/cpu.sh" alert_check85.py cpu /work "$h" "$g"
         ;;
     witness-short|witness-rest)
         new

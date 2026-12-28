@@ -17,16 +17,24 @@ class Binding:
     """One request, four sequential chunks, one rank. No prefix cache."""
     def __init__(self, previous=False):
         prefix="/previous-" if previous else "/"
-        cfg = json.loads(Path(prefix+"pv-proof.json").read_text())
+        self.guard=Path(prefix+"guard-proof.json").is_file()
+        self.fp_only = not Path(prefix+"pv-proof.json").is_file()
+        if self.fp_only:
+            # Recovery must still work when FP8 libraries are absent or untrusted.
+            assert self.guard and not previous
+            assert not any(Path(p).exists() for p in ("/tested-history.so","/pv-tail.so"))
+            cfg = dict(variant="fp16-only", builds=[])
+            self.hashes = []
+        else:
+            cfg = json.loads(Path(prefix+"pv-proof.json").read_text())
+            self.history = prefix+"tested-history.so"
+            self.tail = prefix+"pv-tail.so"
+            self.libs, _ = entries(self.history,self.tail)
+            self.hashes = [digest(lib._name) for lib,_ in self.libs]
+            assert self.hashes == [m["candidate.so"] for m in cfg["builds"]]
+            assert cfg["runtime"]==digest(Path(__file__).with_name("runtime.py"))
         self.name = cfg["variant"]
         self.cfg = cfg
-        self.history = prefix+"tested-history.so"
-        self.tail = prefix+"pv-tail.so"
-        self.libs, _ = entries(self.history,self.tail)
-        self.hashes = [digest(lib._name) for lib,_ in self.libs]
-        assert self.hashes == [m["candidate.so"] for m in cfg["builds"]]
-        assert cfg["runtime"]==digest(Path(__file__).with_name("runtime.py"))
-        self.guard=Path(prefix+"guard-proof.json").is_file()
         if self.guard:
             from .float_path import FloatWorkspace
             proof=json.loads(Path(prefix+"guard-proof.json").read_text())
@@ -45,6 +53,8 @@ class Binding:
 
     def begin(self, mode, protect):
         assert mode in ("frozen","candidate","compare","matched")
+        if self.fp_only:
+            assert mode == "matched" and not protect
         self.active = mode != "frozen"
         self.matched=mode=="matched"
         if self.matched:
@@ -88,6 +98,8 @@ class Binding:
                 assert native.prefill_paged_attention(q,k,v,table,seq,offsets,ref,ctx,scale)
                 self.fp_data.setdefault(ctx,[]).append(torch.stack((
                     (out.float()-ref.float()).square().sum(),ref.float().square().sum())))
+                if hasattr(self,"alert"):
+                    self.alert.inspect(self,pos,args,out,ref,self.fp_data[ctx][-1],False)
                 out.copy_(ref)
             else:
                 native.history_calls[ctx]=pos+1
@@ -137,6 +149,8 @@ class Binding:
             assert native.prefill_paged_attention(q,k,v,table,seq,offsets,reference,ctx,scale)
             self.scan_data.setdefault(ctx,[]).append(torch.stack((
                 (out.float()-reference.float()).square().sum(),reference.float().square().sum())))
+            if hasattr(self,"alert"):
+                self.alert.inspect(self,pos,args,out,reference,self.scan_data[ctx][-1],True)
             if hasattr(self,"joint"):
                 self.joint.append(self,pos,args,out,reference)
             # Feed the same unperturbed hidden states into every subsequent layer.

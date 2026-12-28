@@ -1,0 +1,49 @@
+[
+  {
+    "board": "3",
+    "candidate": [
+      "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+      "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+    ],
+    "context": 16384,
+    "control": true,
+    "cpu_reference_ok": true,
+    "elements": 33554432,
+    "fp8": true,
+    "guard": [
+      "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+      "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+    ],
+    "index": 212,
+    "input_hash": "d12df378aa124ebe7ec3d612481a5d899c3571db8d6c2596fe555f2ce091fac0",
+    "inputs": {
+      "k": "2ee50b41ffc7073a72fd88368f2c2739a87cd9ea43a0aa7a70be49aadcf60ce9",
+      "k_scale": "0829786519b6e6376489734c3244436bfe3cb81719745884549dfb01b5f8e8f4",
+      "lengths": "c9a41c78ed4170c1826be3b5da55e87f4ba32107a5595dd34baeb0cba2570eb1",
+      "offsets": "270e67d6266e08628bc27ec405e4cbaf41b29327111583ee3fb7b99c48abff3a",
+      "page_ids": "17e963b20fd55d56e5d6f46863d3600d47c735a95a26834cb0f5e25b0323fd51",
+      "q": "45285e264e899dc2993ec30ab79a1f7757f7d7b6287f1cf5697bae01ac4bb1d9",
+      "q_scale": "c18d305030a61bbe5c22f7175e3d2ace35bc61dff8c4d8194d6bbac22aa584d6",
+      "table": "ad22f6f2291ba0186b7d4a268648f1d6cd06e98fd37ff7904ae8fcd7bab178a0",
+      "v": "2f3c1504241d7f05f76ce501048a93a8226aebfea749d89b8ed46f2fa106dd49",
+      "v_scale": "e918b91225ffd52c24262e15e4cdd7e17662d25933aef6e248038ea56d3b1d2d"
+    },
+    "l2": 0.0029913138634402457,
+    "layer": 16,
+    "nonfinite": [],
+    "outputs": {
+      "candidate": "43def4093ed5b83ac585f4eab9c91b73188f204630191c34a1e4586574da3021",
+      "frozen": "c01856594da96b29c8902d8d3ebcda58cbc573a4df742e8d0517581c67958d57",
+      "meta": "409c16d9102a56313ca0c478257f6bf8b606391acea2122c637d1c5c700f9c9e"
+    },
+    "page_capacity": 515,
+    "reason": "ok",
+    "recomputed_drift": 0.002991313852179518,
+    "reference_l2": 6.302617148588731e-05,
+    "saved": true,
+    "softmax_scale": 0.08838834764831845,
+    "v_factor": 1,
+    "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-epi-g1x0",
+    "zero_center": false
+  }
+]

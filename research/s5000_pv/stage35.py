@@ -83,14 +83,18 @@ def validate(path,section):
         assert rec["mode"] in ("candidate","matched","previous")
         proof=h["dispatch"]["previous" if rec["mode"]=="previous" else "pv"]
         w=r[0]["worker"]
-        assert proof["elements"]==33554432 and proof["pytorch_l2"]<.01
         guard=proof["guard"]
-        assert guard["elements"]==33554432 and guard["pytorch_l2"]<.01
-        assert h["protected"]==[4,14,45] and h["adaptive"]
+        assert guard["elements"]==33554432 and 0<=guard["pytorch_l2"]<.01
+        if h.get("fp16_only"):
+            assert rec["mode"]=="matched" and h["matched_only"] and not h.get("adaptive")
+            assert h["protected"]==[] and proof==dict(variant="fp16-only",builds=[],guard=guard)
+        else:
+            assert proof["elements"]==33554432 and 0<=proof["pytorch_l2"]<.01
+            assert h["protected"]==[4,14,45] and h["adaptive"]
         pv=w["pv"]
         rec.update(fp8_hashes=pv["hashes"],fp16_hashes=pv["fp_hashes"],
                    writer=w.get("ingress",{}).get("sha256"),active_fp8=sum(map(len,pv["used"].values())),
-                   active_fp16=sum(map(len,pv["fp_used"].values())),cpu_error=proof["pytorch_l2"],
+                   active_fp16=sum(map(len,pv["fp_used"].values())),cpu_error=proof.get("pytorch_l2"),
                    guard_error=guard["pytorch_l2"],variant=proof["variant"],guard=guard["variant"])
         assert rec["active_fp8"]==(0 if rec["mode"]=="matched" else 135)
         assert rec["active_fp8"]+rec["active_fp16"]==192
