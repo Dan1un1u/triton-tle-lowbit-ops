@@ -1669,8 +1669,15 @@ __device__ __forceinline__ void consume(
                 dot[x][0]=init[0];
                 dot[x][1]=init[1];
             } else {
-                du_fill_fragment(dot[x][0],shift?bias:0);
-                du_fill_fragment(dot[x][1],shift?bias:0);
+#if PV_FAMILY==206 && defined(BW_SAME_BYTES) && defined(BW_FLOAT_ZERO)
+                // A297. Avoid moving a large bitcast seed to the half MMAC.
+                // Adjacent fp32 additions below restore the exact bias once.
+                constexpr bool zero_half=SameCodes==2;
+#else
+                constexpr bool zero_half=false;
+#endif
+                du_fill_fragment(dot[x][0],shift&&!zero_half?bias:0);
+                du_fill_fragment(dot[x][1],shift&&!zero_half?bias:0);
             }
         }
 #if PV_FAMILY == 237
@@ -1803,8 +1810,12 @@ __device__ __forceinline__ void consume(
                     for(int j=0;j<4;j+=2) {
                         Pair v={acc[x][group_col*2+c][j],acc[x][group_col*2+c][j+1]};
                         Pair p;
-                        if constexpr(defer)
+                        if constexpr(defer) {
                             p=Pair{__int_as_float(dot[x][c].x[j]),__int_as_float(dot[x][c].x[j+1])};
+#if PV_FAMILY==206 && defined(BW_SAME_BYTES) && defined(BW_FLOAT_ZERO)
+                            if constexpr(SameCodes==2) p+=12582912.f;
+#endif
+                        }
                         else if constexpr(shift)
                             p=Pair{__int_as_float(dot[x][c].x[j]),__int_as_float(dot[x][c].x[j+1])}-12582912.f;
                         else p=Pair{float(dot[x][c].x[j]),float(dot[x][c].x[j+1])};
