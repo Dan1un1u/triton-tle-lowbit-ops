@@ -12,7 +12,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-PIN = "eb0937077df4519c506538e47095b11b24ec0136"
+PIN = "381ec02e6f2d1e38a84e2226ea104cb825a0e5fe"
 METRICS = ("prefill_s", "decode_s", "wall_s")
 DEFAULTS = dict(
     tp_codec="cols3x4", columns=[768, 768, 512], tx_group=256, drain=64, gate_warps=8
