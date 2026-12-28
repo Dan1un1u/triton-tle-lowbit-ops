@@ -185,6 +185,21 @@ class Protocol(unittest.TestCase):
                             expected="bridge-shadow" if i in (2,4) else "mvshadow"
                             self.assertEqual(Path(cmd[cmd.index(flag)+1]).name,expected)
 
+    def test_phase_budget_matches_wall_and_actual_graph(self):
+        import phase_budget
+        import xml.etree.ElementTree as ET
+        folder=Path(__file__).parent/"next_evidence"
+        budgets=phase_budget.compare(folder/"s266fixed",folder/"s266bridge")
+        self.assertEqual([b["nodes"] for b in budgets],[579,531])
+        for b,g in zip(budgets,("s266fixed","s266bridge")):
+            raw=phase_budget.read(folder/g,"activity")
+            for part in ("prefill","decode"):
+                self.assertAlmostEqual(sum(b[part].values()),raw["phases"][part]["wall_ms"])
+                self.assertGreaterEqual(min(b[part].values()),0)
+        ET.fromstring(phase_budget.svg(budgets,("front & end","<check>")))
+        with self.assertRaises(AssertionError):
+            phase_budget.compare(folder/"s266fixed",folder/"s259hidden")
+
     def test_bridge_snapshot_is_bound_to_actual_fused_proof_and_capture(self):
         import tempfile
         import next_check
