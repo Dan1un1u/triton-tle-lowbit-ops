@@ -73,6 +73,8 @@ class PairedScoring(unittest.TestCase):
                 domain="squad",
                 correct=correct,
                 output_hash=str(correct),
+                token_f1=1.0 if correct else 0.5,
+                reruns=0,
                 prefill_s=3.0,
                 decode_s=1.6,
                 wall_s=4.7,
@@ -87,3 +89,14 @@ class PairedScoring(unittest.TestCase):
         self.assertEqual(z["delta_pp"], 25)
         self.assertEqual(z["article_count"], 3)
         self.assertEqual(z["wall_s"]["speed"], 1)
+        self.assertEqual(z["token_f1"]["delta_pp"], 12.5)
+
+        from precision_audit import describe, OLD, EXACT
+
+        res = describe({"native": x, OLD: y, EXACT: x}, [(EXACT, OLD)])
+        changes = res["transitions"]["native"]
+        self.assertEqual(changes["fixed_among_old_misses_on_native_hits"], 1)
+        self.assertEqual(changes["native_old_x4"]["111"], 3)
+        self.assertEqual(changes["new_misses_on_previously_shared_hits"], 0)
+        with self.assertRaises(AssertionError):
+            describe({"native": x[::-1], OLD: y, EXACT: x}, [(EXACT, OLD)])

@@ -12,7 +12,7 @@ import squad_complement as extra
 from analysis import assemble, bounds
 from panel_report import analyze
 from pooled import exact_mcnemar
-from robustness import check_compiled, cluster
+from robustness import board_info, check_compiled, cluster
 from seq_audit import symbols, arm_checks
 from tp_modes import COLUMN_EXP, column_words
 
@@ -147,6 +147,18 @@ def paired(rows, method, peer, rng, articles=None, draws=20000):
         ),
         **disagreement,
     )
+    for field in ("token_f1", "fields"):
+        if all(field in p and field in q for p, q in zip(a, b)):
+            delta = np.array([p[field] - q[field] for p, q in zip(a, b)])
+            assert np.isfinite(delta).all() and np.max(np.abs(delta)) <= 1
+            values, counts = np.unique(delta, return_counts=True)
+            samples = np.random.default_rng(20261229).multinomial(
+                len(delta), counts / len(delta), size=draws
+            )
+            result[field] = dict(
+                delta_pp=float(100 * delta.mean()),
+                ci_pp=bounds(100 * (samples * values).sum(1) / len(delta)),
+            )
     if articles is not None:
         assert len(articles) == len(diff)
         labels, keys = np.unique(articles, return_inverse=True)
@@ -189,11 +201,30 @@ def describe(rows, pairs, articles=None):
         vals["p95_s"] = float(np.quantile([p["wall_s"] for p in data], 0.95))
         results[name] = vals
     rng = np.random.default_rng(20261228)
-    return dict(
-        n=n,
-        arms=results,
-        paired={a + "_vs_" + b: paired(rows, a, b, rng, articles) for a, b in pairs},
-    )
+    paired_results = {
+        a + "_vs_" + b: paired(rows, a, b, rng, articles) for a, b in pairs
+    }
+    # Net hit deltas alone cannot tell whether we repaired the particular
+    # questions on which the earlier version lost to the native run.
+    migration = {}
+    for peer in ("native", "native_m95"):
+        if not {peer, OLD, EXACT}.issubset(rows):
+            continue
+        counts = defaultdict(int)
+        for samples in zip(rows[peer], rows[OLD], rows[EXACT]):
+            assert len({(x["domain"], x["input_hash"]) for x in samples}) == 1
+            flags = "".join(str(int(x["correct"])) for x in samples)
+            counts[flags] += 1
+        assert sum(counts.values()) == n
+        migration[peer] = dict(
+            native_old_x4={
+                format(i, "03b"): counts[format(i, "03b")] for i in range(8)
+            },
+            old_misses_on_native_hits=counts["100"] + counts["101"],
+            fixed_among_old_misses_on_native_hits=counts["101"],
+            new_misses_on_previously_shared_hits=counts["110"],
+        )
+    return dict(n=n, arms=results, paired=paired_results, transitions=migration)
 
 
 def checked(rows, m, head, git):
@@ -220,11 +251,53 @@ def per_task(rows, domain):
     }
 
 
+def board_summary(dims, core, studies):
+    modes = ("bf16", "native", "block", OLD, THREE, EXACT)
+    clocks = defaultdict(dict)
+    for group in studies:
+        for r in group:
+            shard = r["manifest"]["shard"]
+            if "separate_prefill_rope" in r["manifest"]:
+                continue
+            for key, measure in board_info(r).items():
+                if key in modes:
+                    assert key not in clocks[shard]
+                    clocks[shard][key] = measure
+    out = []
+    for shard in range(6):
+        indices = [j for j, (_, s, _) in enumerate(dims) if s == shard]
+        dev = {dims[j][0] for j in indices}
+        assert len(dev) == 1 and len(indices) == 64 and set(clocks[shard]) == set(modes)
+        ms = {
+            key: st.mean(core[key][i]["wall_s"] for i in indices) * 1000
+            for key in modes
+        }
+        free = {
+            key: sum(
+                v["wall_s"] for j, v in enumerate(core[key]) if dims[j][1] != shard
+            )
+            for key in modes
+        }
+        out.append(
+            dict(
+                shard=shard,
+                board=next(iter(dev)),
+                wall_ms=ms,
+                x4_added_ms=ms[EXACT] - ms[OLD],
+                speed=ms["bf16"] / ms[EXACT],
+                speed_excluding_this_board=free["bf16"] / free[EXACT],
+                clocks=clocks[shard],
+            )
+        )
+    return out
+
+
 def stages(git):
     result = {}
     proofs = {}
     all_records = defaultdict(list)
     by_variant = defaultdict(list)
+    old_rows = {}
     for kind, n in (("rep", 384), ("qa", 704), ("hold", 64), ("retr", 288)):
         suffix = kind + str(n)
         sources = ["isolated"]
@@ -245,11 +318,11 @@ def stages(git):
         dims, rows = assemble(datasets, kind != "rep")
         assert len(dims) == n
         if kind == "rep":
-            before = {
-                x["input_hash"]: x["output_hash"]
-                for q in read("columnsrep384")
-                for x in q["rows"][OLD]
-            }
+            # M95 used another native run over the same 384 inputs. Keep
+            # that frozen reference visible alongside the new matched A/B.
+            old_dims, old_rows = assemble([read("columnsrep384")])
+            assert old_dims == dims
+            before = {x["input_hash"]: x["output_hash"] for x in old_rows[OLD]}
             proofs["old_rep_same"] = sum(
                 before[p["input_hash"]] == p["output_hash"] for p in rows[OLD]
             )
@@ -281,6 +354,9 @@ def stages(git):
                 result[key] = describe(per_task(controls, domain), tests)
         kept = ("bf16", "native", "native_sep", "block", OLD, THREE, EXACT, WIDE)
         core = {name: rows[name] for name in kept}
+        all_records["native_m95"] += (
+            old_rows["native"] if kind == "rep" else rows["native"]
+        )
         for name in kept:
             all_records[name] += rows[name]
         pairs = [
@@ -290,6 +366,7 @@ def stages(git):
         ] + [(THREE, EXACT), (OLD, "native")]
         result[kind] = describe(core, pairs)
         if kind == "rep":
+            result[kind]["board_detail"] = board_summary(dims, core, datasets)
             result[kind]["board_ci"] = {
                 name: cluster(dims, core, name, ("bf16", "native", "block", OLD))
                 for name in (THREE, EXACT)
@@ -298,6 +375,7 @@ def stages(git):
         proofs[method] = checked(
             group, method, EXACT_LOCK if method == EXACT else LOCK, git
         )
+    pairs = pairs + [(v, "native_m95") for v in (EXACT, OLD, "native")]
     for key, tasks in (
         ("qa_total", ["hotpot", "squad"]),
         ("hotpot", ["hotpot"]),
@@ -336,6 +414,8 @@ def blind(git, prior):
             assert manifest["extra_squad"] == extra.INDEX and manifest["head"] == head
             sh = manifest["shard"]
             board = manifest["devices"]
+            first, second = map(int, board.split(","))
+            assert first % 2 == 0 and second == first + 1
             n = manifest["samples"]
             assert n == extra.count(sh)
             assert common.setdefault(sh, board) == board
@@ -355,6 +435,7 @@ def blind(git, prior):
             for row in data:
                 assert row["input_hash"] not in prior
             rows[method].extend(data)
+    assert len(common) == 6
     pairs = [(x, y) for x in (THREE, EXACT) for y in ("native", OLD)] + [
         (THREE, EXACT),
         (OLD, "native"),
@@ -446,7 +527,8 @@ def run(git):
             for a in (THREE, EXACT)
             for b in ("native", "native_sep", "bf16", "block", OLD, WIDE)
         ]
-        + [(THREE, EXACT), (OLD, "native")],
+        + [(THREE, EXACT), (OLD, "native")]
+        + [(v, "native_m95") for v in (EXACT, OLD, "native")],
         article_ids,
     )
     assert (
