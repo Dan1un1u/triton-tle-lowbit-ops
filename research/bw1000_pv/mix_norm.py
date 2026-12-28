@@ -29,7 +29,7 @@ def _parity_sum(values, W:tl.constexpr):
 
 @triton.jit
 def _merged_norm(Down, Prob, Order, Residual, Gamma, Skip, Codes, Scales,
-                 Factor:tl.constexpr, Parts:tl.constexpr):
+                 Factor:tl.constexpr, Parts:tl.constexpr, Panel:tl.constexpr=False):
     token=tl.program_id(0)
     route=8*token+tl.arange(0,8)
     row=tl.load(Order+route)
@@ -83,7 +83,16 @@ def _merged_norm(Down, Prob, Order, Residual, Gamma, Skip, Codes, Scales,
     ratio=value*(127./tl.where(peak>0.,peak,1.))
     bounded=tl.maximum(-127.,tl.minimum(127.,ratio))
     code=((bounded+12582912.).to(tl.int32,bitcast=True)-0x4B400000).to(tl.int8)
-    tl.store(Codes+off,code)
+    if Panel:
+        # Packed K panel expected by closed_forward, shape [32,32,256,64].
+        lo,hi=tl.split(tl.reshape(code.to(tl.uint8,bitcast=True),(1024,2)))
+        packed=lo.to(tl.uint16)|(hi.to(tl.uint16)<<8)
+        word=tl.arange(0,1024)
+        plane=(token//256)*32+word//32
+        dest=(plane*256+token%256)*32+word%32
+        tl.store(Codes.to(tl.pointer_type(tl.uint16))+dest,packed,cache_modifier=".cs")
+    else:
+        tl.store(Codes+off,code)
     tl.store(Scales+token,peak*(1./127.))
 
 

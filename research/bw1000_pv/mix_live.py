@@ -1,9 +1,8 @@
 """C280. Cross the decoder-layer boundary on complete 8K Prefill chunks only.
 
-The consumed activation is the norm's encoded row. The regular return tensor
-is a handle to that exact pair, consumed by the QKV projection. No reader
-outside this audited, single-request path is allowed to see the handle.
+The packed codes and residual feed the actual QKV panel path directly.
 """
+import bw1000_qkv_closed_worker as closed
 import torch
 from backends.hygon_bw1000 import graph_gemv as gm
 from moe_next import routing, binary_id
@@ -35,7 +34,10 @@ class AcrossLayers:
                 assert norm.weight.shape == (2048,) and norm.weight.dtype == torch.bfloat16
                 assert norm.weight.is_contiguous()
                 self.gamma.append(norm.weight)
-                norm.forward = self.consume(j, norm.forward)
+        assert (closed.M,closed.K,closed.N,closed.PANEL,closed.TILE)==(8192,2048,5120,64,256)
+        self.layers = layers
+        self.base = closed.from_residual
+        closed.from_residual = self.consume
 
     def switch(self, mode):
         assert mode in ("split", "shadow", "rowparity")
@@ -54,7 +56,7 @@ class AcrossLayers:
         def capture(*args, **kwargs):
             result = base(*args, **kwargs)
             if self.mode != "split" and result[0].shape == SHAPE:
-                assert self.pending is self.residual is None
+                assert self.pending is self.residual is None, (j,self.calls,self.pending is None)
                 assert j == self.calls % 47 and len(result) == 2
                 skip = result[1]
                 assert skip.dtype == torch.bfloat16 and skip.shape == SHAPE and skip.is_contiguous()
@@ -83,7 +85,7 @@ class AcrossLayers:
             scale = torch.empty(8192, device=out.device, dtype=torch.float32)
             j = self.calls % 47
             h = _merged_norm[(8192,)](down, prob, inverse, self.residual, self.gamma[j], skip,
-                                      codes, scale, factor, 6, num_warps=4, num_stages=1,
+                                      codes, scale, factor, 6, True, num_warps=4, num_stages=1,
                                       enable_fp_fusion=False)
             if self.handle is None:
                 self.handle, self.artifact = h, binary_id(h)
@@ -94,26 +96,54 @@ class AcrossLayers:
             return h
         return call
 
-    def consume(self, j, base):
-        def enter(value, residual=None):
-            if self.mode == "split" or value.shape != SHAPE:
-                return base(value, residual)
-            layer, value_ptr, skip_ptr, skip, codes, scale = self.pending
-            self.pending = None
-            assert layer == j and (value.data_ptr(), residual.data_ptr()) == (value_ptr, skip_ptr)
-            assert not shared._NORM_CODES
-            if self.mode == "shadow":
-                y, u = base(value, residual)
-                c, s = shared._NORM_CODES[y.data_ptr()]
-                diffs = [torch.count_nonzero(x.reshape(-1) != r.reshape(-1)) for x, r in
-                         ((skip, u), (codes, c), (scale, s))]
-                self.errors.append(torch.stack(diffs))
-                return y, u
-            assert skip.data_ptr() == value_ptr and self.trusted
-            shared._NORM_CODES[value_ptr] = (codes, scale)
-            shared._count("rmsnorm_int8", SHAPE[0])
-            return value, skip
-        return enter
+    def consume(self, layer, positions, value, residual):
+        # closed_forward calls from_residual directly for these 47 layers.
+        # It bypasses the RMSNorm Python module and expects packed 256x64 panels.
+        if self.mode == "split":
+            return self.base(layer, positions, value, residual)
+        j, value_ptr, skip_ptr, skip, codes, scale = self.pending
+        self.pending = None
+        assert self.layers[j] is layer and value.shape == residual.shape == SHAPE
+        assert (value.data_ptr(), residual.data_ptr()) == (value_ptr, skip_ptr)
+        assert not shared._NORM_CODES
+        if self.mode == "shadow":
+            ref_c, ref_s, ref_u = (torch.empty_like(t) for t in (codes, scale, skip))
+            closed._rmsnorm_direct_panel[(8192,)](
+                value, residual, self.gamma[j-1], ref_c, ref_s, ref_u, None,
+                8192, 2048, 64, 1.e-6, True, ".cs", 0, 256, num_warps=4,
+                enable_fp_fusion=False)
+            diffs = [torch.count_nonzero(x.reshape(-1) != r.reshape(-1)) for x, r in
+                     ((skip, ref_u), (codes, ref_c), (scale, ref_s))]
+            self.errors.append(torch.stack(diffs))
+            return self.base(layer, positions, value, residual)
+        assert skip.data_ptr() == value_ptr and self.trusted
+        assert not closed.prepared.VALIDATING
+        return self.project(layer, positions, codes, scale, skip)
+
+    @staticmethod
+    def project(layer, positions, codes, scale, updated):
+        # Continue the original packed-QKV path with its exact launch geometry.
+        attn = layer.self_attn
+        proj = attn.qkv_proj
+        qkv = torch.empty((8192,5120), device=codes.device, dtype=torch.bfloat16)
+        closed._tile_panel_gemm[(32*20,)](
+            codes, proj.weight._bw1000_qkv_packed_weight, scale, proj._flagos_weight_scale,
+            qkv, 8192, 5120, 2048, 256, 256, 64, 4, 5, True, True,
+            num_warps=8, num_stages=2, kpack=2, enable_fp_fusion=False)
+        closed.shared._count("rmsnorm_int8", 8192)
+        closed.shared._count("qkv", 8192)
+        for name in ("projection", *closed.prepared.FEATURES, closed.FEATURE):
+            closed.pipeline._record_feature(name)
+        q, k = closed.attention_runtime.normalize_and_rotate_qk(
+            qkv, attn.q_norm.weight, attn.k_norm.weight, positions.view(-1),
+            attn.rotary_emb.cos_sin_cache, attn.q_norm.variance_epsilon, attn.k_norm.variance_epsilon,
+            encode_query=False, **closed.attention_runtime._layouts[8192])
+        for _ in range(2):
+            closed.shared._count("rmsnorm_heads", 8192)
+        closed.pipeline._record_feature("qk_norm_rope")
+        v = qkv[:, attn.q_size + attn.kv_size:]
+        out, _ = attn.o_proj(attn.attn(q, k, v))
+        return out, updated
 
     def finish(self):
         assert self.residual is self.pending is None and not shared._NORM_CODES
