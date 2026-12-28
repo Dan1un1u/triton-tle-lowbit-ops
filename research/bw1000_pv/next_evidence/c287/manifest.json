@@ -1,0 +1,10 @@
+{
+  "source": "c6b1ea9ea03f286fdd1371ea6808fca09c5ea8b9",
+  "board": "0000:09:00.0",
+  "files": {
+    "moe_groups.json": "22c972300131575b2acb90f1733bfb639fac1458f2625fdbe6a0a8e050ae7289"
+  },
+  "notes": {
+    "diagnostic": true
+  }
+}
