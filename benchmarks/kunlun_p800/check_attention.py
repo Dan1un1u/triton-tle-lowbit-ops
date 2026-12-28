@@ -32,6 +32,9 @@ def stage_hashes():
              for src in sorted(folder.iterdir()) if src.suffix in (".xpu", ".py", ".hpp")]
     pairs += [(p, Path("shared/backends/kunlun_p800") / p.name)
               for p in sorted(BACKEND.iterdir()) if p.suffix in (".py", ".xpu")]
+    for source, directory in ((HERE / "harness/official", "official"), (HERE / "evaluation", "evaluation")):
+        pairs += [(p, Path(directory) / p.name) for p in sorted(source.iterdir())
+                  if p.suffix in (".py", ".sha256")]
     abi = BACKEND / "replay_abi"
     pairs += [(p, Path("shared") / p.relative_to(abi))
               for p in sorted(abi.rglob("*")) if p.suffix in (".py", ".xpu")]

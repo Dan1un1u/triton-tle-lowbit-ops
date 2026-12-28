@@ -75,7 +75,8 @@ class AuditWorker:
             if (spec_decode_metadata is not None or sampled.numel() != 1
                     or self._p800_index >= OUTPUT_TOKENS):
                 raise RuntimeError(f"Unexpected sampler result at step {self._p800_index}")
-            result.sampled_token_ids = fixed[sampled.dtype][self._p800_index:self._p800_index + 1].view_as(sampled)
+            if not getattr(self, '_p800_natural_sampling', False):
+                result.sampled_token_ids = fixed[sampled.dtype][self._p800_index:self._p800_index + 1].view_as(sampled)
             self._p800_index += 1
             return result
 
@@ -115,7 +116,8 @@ class AuditWorker:
     def finish_native_request(self):
         self._p800_active = False
         return dict(rank=self.rank, frozen_output_steps=self._p800_index,
-                    graph_replays=self._p800_replays, scheduled_items=self._p800_scheduled)
+                    graph_replays=self._p800_replays, scheduled_items=self._p800_scheduled,
+                    natural_sampling=getattr(self, '_p800_natural_sampling', False))
 
 
 def publish(path, data):

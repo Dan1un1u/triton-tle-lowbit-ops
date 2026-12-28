@@ -149,6 +149,9 @@ else
     env+=(
     )
 fi
+if [[ "$mode" == quality ]]; then
+    env+=(-e P800_HOLDOUT=1 -v "${P800_HOLDOUT_DIR:?}:/heldout:ro")
+fi
 name="p800-replay-$(date +%s)-$$"
 trap 'docker stop --time 5 "$name" >/dev/null 2>&1 || true' EXIT
 timeout --kill-after=12s "${P800_TIMEOUT_SECONDS:-680}s" docker run \
@@ -165,10 +168,10 @@ timeout --kill-after=12s "${P800_TIMEOUT_SECONDS:-680}s" docker run \
       xpu-smi -L | grep -E "^XPU[[:space:]]+0:" | grep -F -- "(UUID: $P800_EXPECTED_UUID)"
       export P800_VERIFIED_UUID="$P800_EXPECTED_UUID"
       if [ "$2" = portable ]; then
-          export PYTHONPATH=/flagtree:/probe/shared:/probe
+          export PYTHONPATH=/flagtree:/probe/shared:/probe${P800_HOLDOUT:+:/probe/evaluation}
           exec python -u /probe/model_timeline.py "$@"
       fi
-      export PYTHONPATH=/probe/official
+      export PYTHONPATH=/probe/official${P800_HOLDOUT:+:/probe/evaluation}
       exec python -u /probe/official/model_timeline_official.py "$@"
     ' _ --arm "$arm" --model "/models/$model" --tokenizer "/models/$bf16" \
     --trajectory /probe/trajectory.json --warmup 1 --repeats "$repeats" --output "/probe/results/$variant.json"

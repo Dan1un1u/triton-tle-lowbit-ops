@@ -49,7 +49,9 @@ def main():
     engine = LLM(**options)
     mode = engine.llm_engine.vllm_config.compilation_config.cudagraph_mode.name
     assert mode == "FULL_DECODE_ONLY", mode
-    (native,) = rpc(engine, "install_native_audit", fixed)
+    natural = os.environ.get("P800_HOLDOUT") == "1"
+    # The natural route cannot force a token: the replacement queue is empty.
+    (native,) = rpc(engine, "install_native_audit", [] if natural else fixed)
     assert rpc(engine, "install_timeline", args.arm) == [0]
     assert rpc(engine, "install_p800_vocab_layout") == [0]
     assert rpc(engine, "install_decode_metadata_reuse") == [0]
@@ -73,7 +75,7 @@ def main():
                              ("set_p800_row_repair",True)):
             assert rpc(engine, method, value) == [0]
     sampler = SamplingParams(temperature=0., max_tokens=OUTPUT_TOKENS,
-                             min_tokens=OUTPUT_TOKENS, ignore_eos=True)
+                             min_tokens=0 if natural else OUTPUT_TOKENS, ignore_eos=True)
     report = dict(arm=args.arm, vllm=__version__, options=options, effective_graph_mode=mode,
                   input_tokens=INPUT_TOKENS, output_tokens=OUTPUT_TOKENS, input_sha256=INPUT_HASH,
                   output_sha256=OUTPUT_HASH, device_uuid=os.environ.get("P800_VERIFIED_UUID"),
@@ -774,6 +776,23 @@ def main():
             row["projection"] = projections
             row["projection_arm"] = arm
             return row
+
+        if natural:
+            from holdout_runner import evaluate
+
+            def ask(p, index):
+                nonlocal prompt
+                prompt = p
+                if index == -4:
+                    return projection_sample("stock", 0, trace=True, projection_mode="stock",
+                                             paired_gate_mode="stock")
+                if index == -3:
+                    return projection_sample("stock", 1, trace=True, paired_gate_mode="stock")
+                if index == -2:
+                    return projection_sample("stock", 2)
+                return projection_sample("candidate", max(0, index))
+
+            return evaluate(engine, args, rpc, report, prompt, ask)
 
         report["warmup"] = [projection_sample("stock", 0, trace=True, projection_mode="stock",
                                                paired_gate_mode="stock")]

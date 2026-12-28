@@ -49,7 +49,9 @@ def main():
     engine = LLM(**options)
     mode = engine.llm_engine.vllm_config.compilation_config.cudagraph_mode.name
     assert mode == "FULL_DECODE_ONLY", mode
-    (native,) = rpc(engine, "install_native_audit", fixed)
+    natural = os.environ.get("P800_HOLDOUT") == "1"
+    # The natural route cannot force a token: the replacement queue is empty.
+    (native,) = rpc(engine, "install_native_audit", [] if natural else fixed)
     assert rpc(engine, "install_timeline", args.arm) == [0]
     dtype = native["dense_probe"]["parameters"]["weight"]
     assert dtype == ("torch.bfloat16" if args.arm == "bf16" else "torch.int8"), native
@@ -63,12 +65,24 @@ def main():
                              ("set_p800_row_repair",True)):
             assert rpc(engine, method, value) == [0]
     sampler = SamplingParams(temperature=0., max_tokens=OUTPUT_TOKENS,
-                             min_tokens=OUTPUT_TOKENS, ignore_eos=True)
+                             min_tokens=0 if natural else OUTPUT_TOKENS, ignore_eos=True)
     report = dict(arm=args.arm, vllm=__version__, options=options, effective_graph_mode=mode,
                   input_tokens=INPUT_TOKENS, output_tokens=OUTPUT_TOKENS, input_sha256=INPUT_HASH,
                   output_sha256=OUTPUT_HASH, device_uuid=os.environ.get("P800_VERIFIED_UUID"),
                   native_dispatch=native, warmup=[], samples=[],
                   completed=False)
+    if natural:
+        from holdout_runner import evaluate
+
+        def ask(p, index):
+            assert rpc(engine, "prepare_timeline", False) == [0]
+            row = sample_request(engine, p, sampler, index)
+            (events,) = rpc(engine, "read_timeline")
+            assert len(events) == 131
+            return row
+
+        return evaluate(engine, args, rpc, report, prompt, ask)
+
     for group,rounds in (("warmup",args.warmup),("samples",args.repeats)):
         for index in range(rounds):
             assert rpc(engine, "prepare_timeline", group=="profile") == [0]

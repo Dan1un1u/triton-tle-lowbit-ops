@@ -32,6 +32,7 @@ def stage(dest):
     copy_files(WORKER, dest, ("*.py",))
     copy_files(HERE / "harness", dest, ("*.py",))
     copy_files(HERE / "harness/official", dest / "official", ("*.py",))
+    copy_files(HERE / "evaluation", dest / "evaluation", ("*.py", "*.sha256"))
     copy_files(BASELINE / "workload", dest, ("*.json", "*.dat"))
     # Never stage the historical long or short Attention kernel as the current one.
     shutil.copytree(BASELINE / "native", dest, dirs_exist_ok=True,
