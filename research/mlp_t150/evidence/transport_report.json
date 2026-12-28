@@ -511,6 +511,75 @@
     "l2": 2.375633371069574e-05,
     "frozen": 0.0058870148661581715
    }
+  },
+  "seq48line": {
+   "head": "f0a8096434990c5617fc62e77674dc6abf6c7982",
+   "pair": "12,13",
+   "base": "seq48tail",
+   "trial": "seq48line",
+   "matrix": {
+    "0": [
+     "_owner_gate",
+     "_piece",
+     "_strip_tx"
+    ],
+    "1": [
+     "_owner_gate",
+     "_piece",
+     "_strip_tx"
+    ]
+   },
+   "n": 24,
+   "same_tokens": 24,
+   "prefill_s": {
+    "control_ms": 3359.0243357078484,
+    "candidate_ms": 3349.9290351755917,
+    "saved_ms": 9.095300532256564,
+    "faster": 24,
+    "ci_ms": [
+     8.219048336225873,
+     10.050966654671354
+    ]
+   },
+   "decode_s": {
+    "control_ms": 1623.911519922937,
+    "candidate_ms": 1620.942626458903,
+    "saved_ms": 2.9688934640338025,
+    "faster": 10,
+    "ci_ms": [
+     -3.183248850594585,
+     10.636463805955517
+    ]
+   },
+   "wall_s": {
+    "control_ms": 4989.80266150708,
+    "candidate_ms": 4977.9178684111685,
+    "saved_ms": 11.884793095911542,
+    "faster": 22,
+    "ci_ms": [
+     5.498598556732759,
+     19.668712532923852
+    ]
+   },
+   "proof": {
+    "same_nonrouting_metrics": true,
+    "rows": 1572864,
+    "route": {
+     "frozen_ids": 0,
+     "frozen_weight_bytes": 0,
+     "torch_ids": 0,
+     "worst_weights_l2": 6.623837513701606e-08,
+     "logit_diff_bytes": 0
+    },
+    "token_limit": [
+     0.009215478785336018,
+     0,
+     37,
+     517
+    ],
+    "l2": 2.375633371069574e-05,
+    "frozen": 0.0058870148661581715
+   }
   }
  },
  "micro": {
