@@ -4,11 +4,11 @@
 
 ## 当前状态
 
-本轮已收尾。1,440 个输入全部完成，[分项和置信区间](RESULTS.md#新版自然生成的完整核对) 已归档。离线查看使用 `python3 -B research/mlp_t150/results_view.py --audit research/mlp_t150/evidence/stage_audit.json --output mlp-stage.html`。
+本轮重点是 `cols3`，保留通道分片并且不额外存储对端专家权重。1,440 个自然生成输入均已完成，[五组对照](RESULTS.md#m95-不复制权重的同板对照)中当前的 384 题为 1.753× BF16。相对本轮复制权重版，平均多 122.61 ms/请求，每个 die 释放约 13.53 GiB。SQuAD 的问答损失需要单列。希望为其他用途保留显存时可选此版，优先绝对时延或问答准确率时保留 `seq48wide`。本次不修改默认调度。离线查看使用 `python3 -B research/mlp_t150/results_view.py --audit research/mlp_t150/evidence/columns_audit.json --output mlp-columns.html`。
 
-**本轮主结果为 `seq48wide`，采集提交 `1781a9314582dd27999906947e21712f59191a30`。** 四组实测 384 题的 Prefill / Decode / 整请求为 3.32645 / 1.63505 / 4.96823 s，BF16 为 5.97916 / 2.88377 / 8.87299 s。整请求 1.786×，对同场冻结版节省 600.03 ms。见 [四组数据](evidence/stagerep_report.json) 和 [双端核对](evidence/stage448.json)。[复跑方法](#复跑本轮配置)。下文中原 1.764× 和 1.781× 属于历史版本。
+**前一轮主结果为 `seq48wide`，采集提交 `1781a9314582dd27999906947e21712f59191a30`。** 四组实测 384 题的 Prefill / Decode / 整请求为 3.32645 / 1.63505 / 4.96823 s，BF16 为 5.97916 / 2.88377 / 8.87299 s。整请求 1.786×，对同场冻结版节省 600.03 ms。见 [四组数据](evidence/stagerep_report.json) 和 [双端核对](evidence/stage448.json)。[复跑方法](#复跑本轮配置)。下文中原 1.764× 和 1.781× 属于历史版本。
 
-内存紧张时可研究 `cols3`，无需额外镜像权重。完整子图、同引擎 36 对和一次全层数值检查已通过。四段试验只做到子图。见 [M90–M94](EXPERIMENTS.md)。
+同引擎 36 对三段流水和全层数值检查见 [M90–M94](EXPERIMENTS.md)。四段试验只做到子图，不纳入本轮候选。
 
 ### 之前的版本与验证记录
 
@@ -65,8 +65,10 @@
 | 配置 | PIN | 前缀 | 范围 |
 |---|---|---|---|
 | seq48wide | `1781a9314582dd27999906947e21712f59191a30` | stage | 256 行跨端拼尾，连续传输 |
-| cols3 | `dda06ff4fe054741b01a2fdb11539d9542e7ba24` | columns | 保留通道分片。独立的 36 对测量和全层对拍，不列为 384 题结果 |
+| cols3 | `dda06ff4fe054741b01a2fdb11539d9542e7ba24` | columns | 保留通道分片。复测主集和混合留出用四组，合并另跑的 seq48wide 为五组 |
 | seq48late | `eb3b0b088855a72f3f18bf880d9d18b4d862c415` | final | 下方原始示例 |
+
+五组复测时 `cols3` 在其锁定版本中运行四组，`seq48wide` 使用同一物理板和相同分片，另在自身版本中运行 `--arms candidate`。本轮 `seq48wide` 主集和混合留出结果前缀为 `twinwide`。两套命令中都显式指定同一空闲 `--board "$BOARD"`，不跨板拼一组。偶数分片先启动四组，奇数先启动复制权重版。按板记录 RUN_DIR，后续每一组文件使用 `study.py` 单独生成，避免覆盖原始资料。独立显存诊断使用 `12dfccf253f1d4d9a8acb71f3379dab995d2679e`，在同一板分别设 `--tp-codec cols3` 和 `--tp-codec seq48wide`，运行下方 `run.py` 单题例子的相同选项，把 `--samples 1 --panel` 换成 `--samples 4 --memory-probe --memory-source "$KERNEL_TREE"`，其中 `KERNEL_TREE` 指向相应测速版本的仓库根目录。这两组只取各自 RUN_DIR 下的 `memory.json`。
 
 为避免误读，`--panel` 只用于数值诊断，`--profile` 只用于时间线。报告的无插桩耗时使用 `holdout.py`。本轮 384 题按 `--replicate --arms all`，另一次 64 题混合留出用两个分片和 `--arms all`，不传 `--replicate`。704 题和 288 题分别用 `--qa-dir "$QA_DIR" --arms candidate` 和 `--retrieval --arms candidate`，同输入、同板引用前次控制。不要把分轮数据当成同期测量。
 

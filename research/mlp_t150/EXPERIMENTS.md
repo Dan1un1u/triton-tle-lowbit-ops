@@ -1094,3 +1094,33 @@ python3 -B pooled.py --git \
 384 题主集每个分片在一个物理板上测 BF16、原生 W8A8、full_block127 和 cols3，四组顺序沿用原始轮换规则。另在同板同题独立重启 seq48wide，偶数分片排在四组之后，奇数分片在之前。64 题混合留出按相反顺序的两组复测。704 题独立问答及 288 题额外检索只采集 cols3，同板同题引用已保存的其余版本，不把旧结果说成同步采集。阈值、模型、权重、量化、物理 KV、Attention 和题集均预先固定。
 
 额外显存分三种口径。第一种直接统计 48 层对端专家权重张量字节数。第二种在正式主集预热后按 8 秒间隔采集每个 die 的实际显存占用，注明为抽样最大值。第三种单独开启 `--memory-probe`，两端在请求开始前同步和重置 PyTorch 的峰值计数，结束后同步取值。分别报告活跃张量、分配器保留量、请求结束时驱动可用量和直接分配的通信缓冲。计时样本不启用这项诊断。
+
+
+### M95 复核范围与数据来源
+
+本轮保留主集、独立留出、问答和检索的原有输入哈希。第一轮显存探针使用了同一个开发树上的两种开关，复制版中有编译产物与正式运行不同。为此另用 `12dfccf253f1d4d9a8acb71f3379dab995d2679e` 的 `--memory-probe --memory-source "$KERNEL_TREE"` 分别指向两个原始提交，要求两端加载的内核文件、首次预热与图捕获涉及的编译结果和派发次数一致。只允许记录逻辑及独立探针模块不同。诊断绑定同一个空闲板和同一组 4 个输入。两次预热均另记，正式测速不启用此功能。
+
+主集和混合留出使用本轮四组的 `columns` 前缀与同板复制对照的 `twinwide` 前缀。追加的 704、288 题使用 `columns` 配合对应的已存对照。问答分项有回落，因此补跑同一提交上的 `--tag e2g32 --tp-codec e2g32`，其余参数和 704 题 cols3 保持相同。使用 `--qa-dir "$QA_DIR" --arms candidate` 和原分片的物理板，生成 `parent3qa704.json`。前面已有的 `ep2` 是较早采集的相同传输方式，覆盖另外 736 个相同输入。这里比较生成结果摘要，不把 704 题当成新增加的独立样本。
+
+复建统计时在含原始采集提交的仓库中进入本目录，使用 NumPy 和 Python 3。统计文件不含模型权重、提示词或输出文本。
+
+```bash
+python3 -B pooled.py --git \
+  --add seq48wave best 34dcb72af8e3166a66334a99cf8ac34f87febc83 \
+  --add seq48wire wire d340e8011996a846b6649b8edbd75acfec6b9289 \
+  --add seq48wide twinwide 1781a9314582dd27999906947e21712f59191a30 \
+  --cohort-source seq48wide qa stage \
+  --cohort-source seq48wide retr stage \
+  --add cols3 columns dda06ff4fe054741b01a2fdb11539d9542e7ba24 \
+  --controls-rep columns --controls-hold columns --output evidence/columns_audit.json
+python3 -B columns_capacity.py --output evidence/columns_capacity.json
+python3 -B results_view.py --audit evidence/columns_audit.json --output mlp-columns.html
+```
+
+
+
+### M95 结论
+
+[五组结果](RESULTS.md#m95-不复制权重的同板对照) · [显存诊断和源版本对照](evidence/columns_capacity.json)
+
+六组主集同板对照中，cols3 以 2.47% 整请求时延增量释放每端约 13.53 GiB。两种方案在独立显存验证中确认了各自全部正式内核和发射次数，最高活跃分配量由 30.09 降至 16.65 GiB。当前量化和分片方式相同的 e2g32 在补跑的 704 条问答中与 cols3 的自然输出逐条一致。完整 1,440 条输入相对原生 W8A8 的差异集中在 SQuAD。对复制权重版同样如此。速度过线，模型任务指标仍需单列该风险。

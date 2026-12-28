@@ -1,8 +1,8 @@
 # 天垓 150 · Qwen3 MoE 实验
 
-在单板双 die、TP=2、32,768 输入和 128 输出上，正式四臂 384 题复测中，`seq48wide` 为 **1.786× BF16**，整请求 4.968 s，相对同轮冻结版节省 600 ms/请求。按 token 分配工作，合并同一专家的两端尾块，分两段恢复 Down，交叠前一段的归并发送和下一段投影。若显存不足以额外常驻 13.56 GiB/端，保留原始权重分片的版本取得 **1.723× BF16**。改动限于 MoE。Attention、PV 和 KV 管理保持原样。
+天垓 150 单板双 die，TP=2，32,768 输入和 128 输出。最新 384 题五组同板复测中，`cols3` 保留原始分片，每个 die 少用约 13.53 GiB，整请求 5.079 s，达到 BF16 的 1.753×。复制专家权重的 `seq48wide` 为 4.957 s，达到 1.796×。冻结版为 5.568 s。内存优先可选 `cols3`。时延和问答质量优先保留 `seq48wide`，尤其要考虑 SQuAD 的差异。改动限于 MoE，Attention、PV 和 KV 管理保持原样。
 
-最新[统计与对照](RESULTS.md)已覆盖 1,440 个唯一输入。直接生成交互报告可运行 `python3 -B research/mlp_t150/results_view.py --audit research/mlp_t150/evidence/stage_audit.json --output mlp-stage.html`。
+最新[统计与对照](RESULTS.md)已覆盖 1,440 个唯一输入。直接生成交互报告可运行 `python3 -B research/mlp_t150/results_view.py --audit research/mlp_t150/evidence/columns_audit.json --output mlp-columns.html`。
 
 | 希望确认的内容 | 入口 |
 |---|---|

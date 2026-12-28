@@ -34,12 +34,16 @@ details{margin-top:12px}summary{font-weight:550;font-size:14px;color:var(--blue)
 <header><div><div><div class="eyebrow">FLAGOS　 /　 QWEN3-30B-A3B-INSTRUCT-2507</div><h1>天垓 150 的 MoE 加速实验</h1><p>单板双 die　·　TP=2　·　32,768 输入　·　128 输出　·　并发 1</p></div><aside>vLLM FULL_DECODE_ONLY<br>每次请求 4 个 8,192 token 的 Prefill 块，每个 rank 重放 127 次 Decode 图。关闭前缀复用，自然生成。</aside></div></header>
 <main>
 <section id="costBlock" hidden>
-<div class="title"><h2>少存一份专家权重，整请求多花多久</h2><small>固定 384 题主集 · 单板双 die</small></div>
+<div class="title"><h2>少存一份专家权重，整请求多花多久</h2><small>固定 384 题主集 · 显存按单 die 计，单位 GiB</small></div>
 <p id="costSummary" class="callout"></p>
 <div class="scroll"><table id="costRows"></table></div>
 <details><summary>显存测量方法与逐板读数</summary>
 <p class="note">单位为每个 die 的 GiB，传输双缓冲单列为 MiB。设备占用取正式推理期间每 8 秒抽样的最大值。分配峰值来自单独复跑，取两端各四次请求中 PyTorch 分配器记录的最大值。它不包括驱动和直接分配的跨端缓冲，不能与设备占用相加。空闲取已同步的请求结束点。权重按实存张量的大小求和。</p>
 <div class="scroll"><table id="costBoards"></table></div><p id="costHint" class="note"></p></details>
+<h3>同一批 1,440 条自然生成的质量差异</h3>
+<div class="scroll"><table id="costQuality"></table></div>
+<p id="qualityCheck" class="note"></p>
+<p class="note">差值为 cols3 减 seq48wide 的命中率，单位为百分点。95% 区间按输入配对，按题集、任务、物理板和分片分层重采样。问答合计包含前两项。384 题主集和 64 题留出均为本轮五组测量，其余 992 题的复制版及原生 W8A8 引用同板同题的既有记录。检索是合成任务。</p>
 </section>
 <section><div class="title"><h2><b>01</b>整模对照</h2><nav id="cohort"></nav></div>
 <div class="filters"><label>研究配置　<select id="mode"></select></label><small id="basis"></small></div>
@@ -97,9 +101,16 @@ function key(parts,colors){return parts.map((label,i)=>'<span><i style="backgrou
 if(data.footprint){
  const f=data.footprint, col='cols3', wide='seq48wide', a=f.allocator.modes, v=f.sampled.modes, p=data.panels.rep;
  $('costBlock').hidden=false;
+ const tasks={hotpot:'HotpotQA',squad:'SQuAD',qa_total:'问答合计',lookup:'检索'};
+ table('costQuality',['任务','题数','原生 W8A8','seq48wide','cols3','命中率差','95% 区间'],Object.entries(tasks).map(([k,label])=>{
+  const group=data.panels[k],t=group.paired.cols3_vs_seq48wide.correct;
+  return [label,group.n,group.arms.native.hits,group.arms[wide].hits,group.arms[col].hits,sg(100*t.delta,2),ci(t.ci,100,2)];
+ }));
+ const agreement=Object.values(f.identical_to_e2g32).reduce((s,t)=>s+t.same,0);
+ $('qualityCheck').textContent='与采用相同通道分片和通信精度的 e2g32 对比，'+agreement.toLocaleString('zh-CN')+' / 1,440 份生成 token 摘要相同。与复制权重版对比，主要差异集中在 SQuAD。';
  const delay=f.speed_penalty_ms.wall_s, bounds=f.whole_board_vs_wide.wall_s.saved_ms_ci.map(x=>-x).reverse();
  $('costSummary').textContent='通道三段流水每端省下 '+fmt(a[wide].peer_weights_gib,2)+' GiB 权重，实际设备占用少约 '+fmt(f.sampled.savings_gib.median,2)+' GiB。相对复制权重版，整请求耗时变化 '+sg(delay)+' ms（'+sg(f.wall_increase_fraction*100,2)+'%），保留相对冻结版净收益的 '+percent(f.frozen_gain_retained)+'。';
- table('costRows',['配置','额外权重','设备占用','分配峰值','请求后空闲','双缓冲 MiB','整请求 s','相对 BF16'],[col,wide].map(k=>[k,fmt(a[k].peer_weights_gib,2),fmt(v[k].max_gib,2),fmt(a[k].peak_allocated_gib,2),fmt(a[k].min_after_free_gib,2),a[k].prefill_ipc_mib,fmt(p.arms[k].means.wall_s),fmt(p.arms.bf16.means.wall_s/p.arms[k].means.wall_s)+'×']),0);
+ table('costRows',['配置','额外权重','设备占用采样最大值','分配峰值','请求后空闲','双缓冲 MiB','整请求 s','相对 BF16'],[col,wide].map(k=>[k,fmt(a[k].peer_weights_gib,2),fmt(v[k].max_gib,2),fmt(a[k].peak_allocated_gib,2),fmt(a[k].min_after_free_gib,2),a[k].prefill_ipc_mib,fmt(p.arms[k].means.wall_s),fmt(p.arms.bf16.means.wall_s/p.arms[k].means.wall_s)+'×']),0);
  table('costBoards',['物理板','die 编号','cols3 占用','seq48wide 占用','差值','整请求变化'],p.shard_boards.map((b,i)=>{
   const ids=[2*b,2*b+1], vals=k=>ids.map(id=>fmt(v[k].by_die_gib[id],2)).join(' / ');
   const ratio=f.whole_board_vs_wide.wall_s.common_shard_ratio[i];

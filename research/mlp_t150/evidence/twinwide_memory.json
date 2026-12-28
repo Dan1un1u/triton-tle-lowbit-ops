@@ -1,0 +1,321 @@
+{
+  "manifest": {
+    "variant": "dual_square",
+    "decode": "down",
+    "topk": "both",
+    "split_router": true,
+    "base": "5faa5c074ade4ec0cee248952ef0b1055c0e46f0",
+    "snapshot": "790df978bdcc72d5b450148edadf7f5a07581398",
+    "devices": "12,13",
+    "head": "12dfccf253f1d4d9a8acb71f3379dab995d2679e",
+    "shard": 0,
+    "samples": 4,
+    "profile": false,
+    "capture": false,
+    "placement_log": false,
+    "panel": false,
+    "round_sweep": false,
+    "gate_silu": "boundary",
+    "act": "exact",
+    "window": true,
+    "tp_codec": "seq48wide",
+    "decode_packet": true,
+    "memory_probe": true
+  },
+  "runs": [
+    {
+      "codec": "seq48wide",
+      "rank": 0,
+      "request": 0,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 16252928000,
+        "allocated": 17391019008,
+        "reserved": 17427333120,
+        "peak_allocated": 17394681344,
+        "peak_reserved": 17427333120
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 1180696576,
+        "allocated": 31955935744,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "peer_weight_layers": 48,
+      "peer_weight_bytes": 14564720640,
+      "prefill_ipc_bytes": 67108864
+    },
+    {
+      "codec": "seq48wide",
+      "rank": 0,
+      "request": 1,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 1180696576,
+        "allocated": 31955741184,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 1180696576,
+        "allocated": 31955935744,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "peer_weight_layers": 48,
+      "peer_weight_bytes": 14564720640,
+      "prefill_ipc_bytes": 67108864
+    },
+    {
+      "codec": "seq48wide",
+      "rank": 0,
+      "request": 2,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 1180696576,
+        "allocated": 31955741184,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 1180696576,
+        "allocated": 31955935744,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "peer_weight_layers": 48,
+      "peer_weight_bytes": 14564720640,
+      "prefill_ipc_bytes": 67108864
+    },
+    {
+      "codec": "seq48wide",
+      "rank": 0,
+      "request": 3,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 1180696576,
+        "allocated": 31955741184,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 1180696576,
+        "allocated": 31955935744,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "peer_weight_layers": 48,
+      "peer_weight_bytes": 14564720640,
+      "prefill_ipc_bytes": 67108864
+    },
+    {
+      "codec": "seq48wide",
+      "rank": 0,
+      "request": 4,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 1180696576,
+        "allocated": 31955741184,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 1180696576,
+        "allocated": 31955935744,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "peer_weight_layers": 48,
+      "peer_weight_bytes": 14564720640,
+      "prefill_ipc_bytes": 67108864
+    },
+    {
+      "codec": "seq48wide",
+      "rank": 0,
+      "request": 5,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 1180696576,
+        "allocated": 31955741184,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 1180696576,
+        "allocated": 31955935744,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "peer_weight_layers": 48,
+      "peer_weight_bytes": 14564720640,
+      "prefill_ipc_bytes": 67108864
+    },
+    {
+      "codec": "seq48wide",
+      "rank": 1,
+      "request": 0,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 16257122304,
+        "allocated": 17391019008,
+        "reserved": 17427333120,
+        "peak_allocated": 17394681344,
+        "peak_reserved": 17427333120
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 1184890880,
+        "allocated": 31955935744,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "peer_weight_layers": 48,
+      "peer_weight_bytes": 14564720640,
+      "prefill_ipc_bytes": 67108864
+    },
+    {
+      "codec": "seq48wide",
+      "rank": 1,
+      "request": 1,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 1184890880,
+        "allocated": 31955741184,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 1184890880,
+        "allocated": 31955935744,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "peer_weight_layers": 48,
+      "peer_weight_bytes": 14564720640,
+      "prefill_ipc_bytes": 67108864
+    },
+    {
+      "codec": "seq48wide",
+      "rank": 1,
+      "request": 2,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 1184890880,
+        "allocated": 31955741184,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 1184890880,
+        "allocated": 31955935744,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "peer_weight_layers": 48,
+      "peer_weight_bytes": 14564720640,
+      "prefill_ipc_bytes": 67108864
+    },
+    {
+      "codec": "seq48wide",
+      "rank": 1,
+      "request": 3,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 1184890880,
+        "allocated": 31955741184,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 1184890880,
+        "allocated": 31955935744,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "peer_weight_layers": 48,
+      "peer_weight_bytes": 14564720640,
+      "prefill_ipc_bytes": 67108864
+    },
+    {
+      "codec": "seq48wide",
+      "rank": 1,
+      "request": 4,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 1184890880,
+        "allocated": 31955741184,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 1184890880,
+        "allocated": 31955935744,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "peer_weight_layers": 48,
+      "peer_weight_bytes": 14564720640,
+      "prefill_ipc_bytes": 67108864
+    },
+    {
+      "codec": "seq48wide",
+      "rank": 1,
+      "request": 5,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 1184890880,
+        "allocated": 31955741184,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 1184890880,
+        "allocated": 31955935744,
+        "reserved": 32386318336,
+        "peak_allocated": 32309593600,
+        "peak_reserved": 32386318336
+      },
+      "peer_weight_layers": 48,
+      "peer_weight_bytes": 14564720640,
+      "prefill_ipc_bytes": 67108864
+    }
+  ],
+  "inputs": [
+    "10634b532487041553cc78cda1711a0efe19c943fd87f3e26deb7d4513b09a8f",
+    "552a3413c82b9e79c9bb1290ae7b9ca6293e5b5e12d37c5e080dece14fb80f0d",
+    "31bcc1a6680f403c37ca3b6624832ac061b7502afb3be52abef8e1ec5104bef0",
+    "744cf16938208bb61c5076a79589e46aedf5fd7fb24229e5a0bc456354d50f8f"
+  ]
+}
