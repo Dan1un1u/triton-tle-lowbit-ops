@@ -13,6 +13,9 @@ LOCAL_KV = {1201:(0,),1202:(1,),1203:(2,),1204:(3,),1205:(1,2)}
 # Each selected head gets one extra signed INT32 seed per 128 V codes.
 # Unselected heads retain 1153 with P127 and alternating orientation.
 WIDE_LOCAL = {1213:(2,), 1214:(1,2), 1215:(0,1,2,3)}
+# A253 keeps 1215 as the all-head control, 1213 as the KV2 control.
+# 1300/1303 target KV1 only, and are not valid deployment policies.
+WIDE_LOCAL.update({1300:(1,), 1301:(0,1,2,3), 1302:(0,1,2,3), 1303:(1,), 1304:(2,)})
 LOCAL_KV.update(WIDE_LOCAL)
 # P127 mass is an independent contract. Codes from protected groups
 # must never contribute to this denominator.

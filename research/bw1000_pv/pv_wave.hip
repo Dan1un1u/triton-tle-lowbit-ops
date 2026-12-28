@@ -896,7 +896,9 @@ __device__ __forceinline__ void consume(
     // distinction is the number of P fragments live before the first
     // PV. Do not change row peaks, column ownership or arithmetic.
     constexpr int stream_p=(PV_FAMILY==191 || PV_FAMILY==195 || PV_FAMILY==206 || PV_FAMILY==208 || PV_FAMILY==223 || PV_FAMILY==232 || PV_FAMILY==237) && lanes_mode>4 ? lanes_mode-4 : 0;
-    constexpr int carry=stream_p?4:lanes_mode;
+    // P255 keeps the original two-lane denominator. Streaming changes
+    // the lifetime of bytes, never the grouping of the FP32 additions.
+    constexpr int carry=local_v ? 0 : stream_p?4:lanes_mode;
     constexpr int Load=Intervention&31;
     constexpr int Retire=(Intervention>>5)&15;
     constexpr int PCode=(Intervention>>9)&7;
@@ -1314,8 +1316,9 @@ __device__ __forceinline__ void consume(
 #else
     constexpr int prepared=stream_p ? stream_p%3 : Frags;
 #endif
-    static_assert(!stream_p || (Frags==4 && !fp && !wide && fast && X==2 &&
-                  !compress && !cost_probe && !mass_probe && !half_slab && masked_gain==2));
+    static_assert(!stream_p || (Frags==4 && !fp && fast && X==2 &&
+                  !compress && !cost_probe && !mass_probe && !half_slab &&
+                  ((masked_gain==2 && !wide) || (local_v==2 && wide && stream_p==3))));
     float p_multiplier[X];
 
     #pragma unroll
@@ -1647,6 +1650,9 @@ __device__ __forceinline__ void consume(
                             left[x][u]=fragment<QA>({
                                 shared_code(weights[x][2*u],p_multiplier[x],levels),
                                 shared_code(weights[x][2*u+1],p_multiplier[x],levels)});
+                        } else if constexpr(wide) {
+                            left[x][u]=fragment<QA>({pack_fused<128>(weights[x][2*u],p_multiplier[x]),
+                                                    pack_fused<128>(weights[x][2*u+1],p_multiplier[x])});
                         } else left[x][u]=fragment<QA>({
                             stream_code<Load,PCode>(weights[x][2*u],p_multiplier[x]),
                             stream_code<Load,PCode>(weights[x][2*u+1],p_multiplier[x])});
@@ -2078,7 +2084,7 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
                 acc[x][j/4][j%4]=float(__float_as_int(acc[x][j/4][j%4]))*0x1p-15f;
         }
     }
-    if constexpr(BW_MASS_LANES && ((Pickup>>20)&7)) {
+    if constexpr(BW_MASS_LANES && !(Pickup&(1<<30)) && ((Pickup>>20)&7)) {
         #pragma unroll
         for(int x=0;x<X;++x) {
             const F4 v=carried[x];
@@ -2306,7 +2312,7 @@ inline void group_scale(Args a,hipStream_t stream) {
 #if PV_FAMILY == 134 || BW_SELECTIVE_PV
 // Keep the four physical heads. Partition the launch by KV head, so the
 // 1153 loop does not acquire the extra steps or registers of local PV.
-template<int Lead,bool Refine,bool Wide=false>
+template<int Lead,bool Refine,bool Wide=false,int Stream=0>
 inline void head_slice(Args a, unsigned mask, hipStream_t stream) {
     unsigned count=0;
     a.head_map=0;
@@ -2316,8 +2322,9 @@ inline void head_slice(Args a, unsigned mask, hipStream_t stream) {
     }
     if(!count) return;
     constexpr int base=161|(3<<13)|(1<<24);
-    constexpr int pickup=Refine?(base|(1<<30)|(2<<17)):base;
-    constexpr int tune=Refine?(Tune&~(3<<21)):Tune;
+    static_assert(!Stream || (Refine && Wide && Stream<=2));
+    constexpr int pickup=Refine?(base|(1<<30)|(2<<17)|(Stream==2 ? 7<<20 : 0)):base;
+    constexpr int tune=Refine?((Tune&~(3<<21))|(Stream?4<<7:0)):Tune;
     static_assert(!Wide || Refine);
     constexpr int path=Handoff|(Wide?(1<<22):0);
     block127<4,2,128,Options,0,tune,path,Lead,pickup>
@@ -2753,6 +2760,26 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
     #endif
     #if PV_FAMILY == 134 || BW_SELECTIVE_PV
     #if BW_LOCAL_WIDE
+    #if PV_FAMILY==195 && defined(BW_WIDE_STREAM)
+    if(variant>=1300 && variant<=1304) {
+        // All four head groups stay present. On partial tests one group
+        // uses the P255 seed and the other three reproduce P127/1153.
+        using namespace bwpv::transfer;
+        const unsigned mask=variant==1300 || variant==1303 ? 2u : variant==1304 ? 4u : 15u;
+        if(n==8192) {
+            head_slice<2048,false>(a,15^mask,stream);
+            if(variant==1300) head_slice<2048,true,true>(a,mask,stream);
+            else if(variant==1301) head_slice<2048,true,true,1>(a,mask,stream);
+            else head_slice<2048,true,true,2>(a,mask,stream);
+        } else {
+            head_slice<0,false>(a,15^mask,stream);
+            if(variant==1300) head_slice<0,true,true>(a,mask,stream);
+            else if(variant==1301) head_slice<0,true,true,1>(a,mask,stream);
+            else head_slice<0,true,true,2>(a,mask,stream);
+        }
+        return hipGetLastError();
+    }
+    #endif
     if(variant>=1213 && variant<=1215) {
         using namespace bwpv::transfer;
         const unsigned mask=variant==1213?4u:variant==1214?6u:15u;

@@ -500,7 +500,8 @@ class Protocol(unittest.TestCase):
     def test_wide_local_signed_mmac_seed_is_exact(self):
         import struct
         import risk
-        self.assertEqual(risk.WIDE_LOCAL, {1213:(2,),1214:(1,2),1215:(0,1,2,3)})
+        self.assertEqual(risk.WIDE_LOCAL, {1213:(2,),1214:(1,2),1215:(0,1,2,3),
+                         1300:(1,),1301:(0,1,2,3),1302:(0,1,2,3),1303:(1,),1304:(2,)})
         self.assertLess(128*255*127, 2**22)
         for pv in (0,1,127,128,129,254,255):
             for qv in (-127,-57,0,3,127):
