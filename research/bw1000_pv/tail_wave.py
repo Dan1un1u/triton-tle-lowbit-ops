@@ -58,6 +58,30 @@ def reductions(fn,cases):
     return dict(rounds=len(variants),changed=counts.tolist())
 
 
+def stress(fn,cases,mode,tree):
+    # Same selected experts and weight layouts. Additional activations
+    # exercise exact zero, half-way rounding, normal and wide logits.
+    checked=0
+    counts=torch.zeros(4,dtype=torch.int64,device="cuda")
+    worst=torch.zeros(3,device="cuda")
+    for i in range(1024):
+        x,*rest=cases[i%len(cases)]
+        g=torch.randn_like(x)*[1.,.125,4.,16.,0.,1.,.5,8.][(i//4)%8]
+        if (i//4)%8==5:
+            g[:,0:256]=x[:,0:256]
+        data=(g,*rest)
+        y=launch(fn,data,mode,tree,True)
+        ref=run(data,None,True)
+        exact=launch(fn,data,mode,tree)
+        errors=torch.stack([(u!=v).sum() for u,v in zip(y,ref,strict=True)]+[(exact!=y[0]).sum()])
+        counts+=errors
+        delta=torch.stack([(u.float()-v.float()).norm()/v.float().norm().clamp_min(1.e-20)
+                           for u,v in zip(y,ref,strict=True)])
+        worst=torch.maximum(worst,delta)
+        checked+=1
+    return dict(rows=checked*8,changed=counts.tolist(),worst_l2=worst.tolist(),mode=mode)
+
+
 def main():
     torch.manual_seed(263)
     torch.set_num_threads(4)
@@ -89,7 +113,10 @@ def main():
         for y,known,test,ref in zip(row,outputs["0"],checks[k],refs,strict=True):
             test.update(timed=int((y!=known).sum()),timed_l2=error(y,ref[0]))
         print(k,round(timing["median_us"][k]/4,5),max(r["timed"] for r in checks[k]),flush=True)
-    report=dict(complete=True,library=sha,probe=probe,tree=tree,layers=layers,timing=timing,tests=checks)
+    extra=stress(fn,cases,24,tree)
+    print("stress",extra,flush=True)
+    report=dict(complete=True,library=sha,probe=probe,tree=tree,layers=layers,timing=timing,tests=checks,
+                stress=extra)
     Path("wave-tail.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
 
 
