@@ -149,11 +149,11 @@ def parse(metadata, disassembly, pages=False, mv=False):
     return data
 
 
-def inspect(build, pages=False, mv=False):
+def inspect(build, pages=False, mv=False, tail=False):
     build = build.resolve(strict=True)
     record = json.loads((build/"run.json").read_bytes())
-    assert not (mv and pages)
-    so = "wave_mv.so" if mv else "page_pair.so" if pages else "pv_wave.so"
+    assert sum([mv,pages,tail]) <= 1
+    so = "down_tail.so" if tail else "wave_mv.so" if mv else "page_pair.so" if pages else "pv_wave.so"
     assert record["binary"] == sha(build/so)
     image = record["image"]
     assert re.fullmatch(r"[\w.:/-]+@sha256:[0-9a-f]{64}", image)
@@ -176,7 +176,7 @@ def inspect(build, pages=False, mv=False):
          "--mount", f"type=bind,source={build},target=/src,readonly",
          "--entrypoint","bash",image,"-c",script], text=True)
     header, body = output.split("----DEVICE----\n")
-    kernels = parse(header, body, pages, mv)
+    kernels = parse(header, body, pages, mv or tail)
     return dict(binary=record["binary"], source=record["source"], code_object=header.split()[0],
                 image_digest=image.split("@")[1], kernels=kernels)
 
@@ -187,8 +187,9 @@ if __name__ == "__main__":
     p.add_argument("out", type=Path)
     p.add_argument("--pages", action="store_true")
     p.add_argument("--mv", action="store_true")
+    p.add_argument("--tail", action="store_true")
     args = p.parse_args()
-    result = inspect(args.build, args.pages, args.mv)
+    result = inspect(args.build, args.pages, args.mv, args.tail)
     with args.out.open("x") as f:
         print(json.dumps(result, indent=2), file=f)
     for k, v in result["kernels"].items():

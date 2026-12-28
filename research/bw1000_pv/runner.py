@@ -148,6 +148,8 @@ def launch():
             "producer",
             "key-range",
             "expert-tail",
+            "tail-build",
+            "tail-wave",
             "norm-qkv",
             "norm-router",
             "norm-probe",
@@ -284,8 +286,8 @@ def launch():
             p.error("Use --verified with a four-chunk replay")
         pressure_proof = pressure.evidence(a.verified, HERE)
     script = REPLAY.read_text()
-    if a.action in ("compile", "page-build", "mv-build"):
-        stem = {"compile":"pv_wave", "page-build":"page_pair", "mv-build":"wave_mv"}[a.action]
+    if a.action in ("compile", "page-build", "mv-build", "tail-build"):
+        stem = {"compile":"pv_wave", "page-build":"page_pair", "mv-build":"wave_mv", "tail-build":"down_tail"}[a.action]
         # No devices, card lock or model mounts while preparing the binary.
         out.mkdir(mode=0o700, parents=True)
         image = next(line.split("=", 1)[1] for line in script.splitlines() if line.startswith("image="))
@@ -340,7 +342,7 @@ def launch():
         unseen.verify(a.panel)
         extra += ["-v", str(a.panel.resolve(strict=True)) + ":/unseen:ro"]
     if a.first_inputs:
-        assert a.action in ("op", "rescue", "delta", "design", "fit", "expert-tail") and a.inputs
+        assert a.action in ("op", "rescue", "delta", "design", "fit", "expert-tail", "tail-wave") and a.inputs
         extra += ["-v", str(a.first_inputs.resolve(strict=True)) + ":/first:ro"]
     if "--snapshot-layers" in a.args:
         assert a.action=="model" and a.capture_to and "--solo" in a.args
@@ -438,6 +440,7 @@ def launch():
         "route": ["route", "custom", "/work/route_replay.py"],
         "producer": ["producer", "custom", "/work/qkv_replay.py"],
         "key-range": ["key-range", "custom", "/work/key_range.py"],
+        "tail-wave": ["tail-wave", "custom", "/work/tail_wave.py"],
         "expert-tail": ["expert-tail", "custom", "/work/expert_tail.py"],
         "norm-qkv": ["norm-qkv", "custom", "/work/norm_qkv.py"],
         "norm-router": ["norm-router", "custom", "/work/norm_router.py"],
@@ -569,6 +572,13 @@ def launch():
                 )
             base += "cp " + shlex.quote(str(tested.resolve() / "op.json")) + ' "$out/proof.json"\n'
         base += "cp " + shlex.quote(str(lib)) + ' "$out/pv_wave.so"\n'
+    if a.action == "tail-wave":
+        if not a.compiled or not a.inputs or not a.first_inputs:
+            p.error("Need a compiled tail-build, Decode and MoE fixtures")
+        lib=a.compiled.resolve(strict=True)/"down_tail.so"
+        record=json.loads((lib.parent/"run.json").read_bytes())
+        assert sha(lib)==record["binary"] and record["source"]["down_tail.hip"]==sha(HERE/"down_tail.hip")
+        base += "cp " + shlex.quote(str(lib)) + ' "$out/down_tail.so"\n'
     if a.action == "gemv":
         if not a.compiled or not a.inputs:
             p.error("Use --compiled with mv-build and --inputs with a real Decode GEMV fixture")

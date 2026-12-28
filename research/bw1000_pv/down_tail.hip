@@ -1,0 +1,147 @@
+// D263. One disjoint subset of a wave per active expert. Reuse
+// the original [128,2048,768] W8A8 Down without a prepared copy.
+#include <hip/hip_runtime.h>
+#include <stdint.h>
+
+namespace {
+struct Task {
+  const uint16_t* gate;
+  const unsigned* codes;
+  const float* scales;
+  const unsigned* weight;
+  const float* step;
+  const int* ids;
+  const float* prob;
+  uint16_t* y;
+  unsigned* log_code;
+  float* log_scale;
+  float factor;
+  int tree;
+};
+
+__device__ __forceinline__ uint16_t bf(float x) {
+  unsigned b=__float_as_uint(x);
+  return (b+0x7fffu+((b>>16)&1u))>>16;
+}
+__device__ __forceinline__ float f32(uint16_t h) {return __uint_as_float(unsigned(h)<<16);}
+__device__ __forceinline__ int dot(unsigned a,unsigned b,int sum) {
+  int out;
+  asm("v_dot4_i32_i8 %0, %1, %2, %3":"=v"(out):"v"(a),"v"(b),"v"(sum));
+  return out;
+}
+__device__ __forceinline__ float activation(uint16_t a,uint16_t b) {
+  float x=f32(a);
+  float s=__builtin_amdgcn_exp2f(-x*1.4426950408889634f);
+  return f32(bf(x*__builtin_amdgcn_rcpf(1.f+s)*f32(b)));
+}
+
+template<int Cols,int Lanes,bool Fused>
+__global__ __launch_bounds__(8*Lanes) void tail_wave_mv(Task t) {
+  static_assert(192%Lanes==0 && Lanes>=8 && Lanes<=64);
+  constexpr int K=192/Lanes;
+  const int tid=int(threadIdx.x), lane=tid%Lanes, route=tid/Lanes;
+  const int start=int(blockIdx.x)*Cols, expert=t.ids[route];
+  const float prob=t.prob[route];
+  unsigned a[K];
+  float scale;
+  const auto w=t.weight+(expert*2048+start)*192+lane;
+  unsigned row[Cols][K];
+  #pragma unroll
+  for(int n=0;n<Cols;++n) {
+    #pragma unroll
+    for(int j=0;j<K;++j) row[n][j]=w[n*192+j*Lanes];
+  }
+  if constexpr(Fused) {
+    using Four=uint16_t __attribute__((ext_vector_type(4)));
+    const auto ptr=reinterpret_cast<const Four*>(t.gate)+route*384+lane;
+    float val[K][4];
+    float peak=0.f;
+    #pragma unroll
+    for(int j=0;j<K;++j) {
+      auto x=ptr[j*Lanes], y=ptr[j*Lanes+192];
+      #pragma unroll
+      for(int h=0;h<4;++h) {
+        val[j][h]=activation(x[h],y[h]);
+        peak=fmaxf(peak,fabsf(val[j][h]));
+      }
+    }
+    #pragma unroll
+    for(int i=Lanes/2;i;i>>=1) peak=fmaxf(peak,__shfl_xor(peak,i,Lanes));
+    scale=peak*(1.f/127.f);
+    float inv=__builtin_amdgcn_rcpf(peak>0.f?scale:1.f);
+    #pragma unroll
+    for(int j=0;j<K;++j) {
+      unsigned s=0;
+      #pragma unroll
+      for(int h=0;h<4;++h)
+        s|=(__float_as_uint(val[j][h]*inv+12582912.f)&255u)<<(8*h);
+      a[j]=s;
+    }
+    if(!blockIdx.x && t.log_code) {
+      #pragma unroll
+      for(int j=0;j<K;++j) t.log_code[route*192+lane+j*Lanes]=a[j];
+      if(!lane) t.log_scale[route]=scale;
+    }
+  } else {
+    scale=t.scales[route];
+    #pragma unroll
+    for(int j=0;j<K;++j) a[j]=t.codes[route*192+lane+j*Lanes];
+  }
+  int acc[Cols]={};
+  #pragma unroll
+  for(int j=0;j<K;++j) {
+    #pragma unroll
+    for(int n=0;n<Cols;++n) acc[n]=dot(a[j],row[n][j],acc[n]);
+  }
+  #pragma unroll
+  for(int s=Lanes/2;s>0;s>>=1) {
+    #pragma unroll
+    for(int n=0;n<Cols;++n) acc[n]+=__shfl_xor(acc[n],s,Lanes);
+  }
+  __shared__ float values[8][Cols];
+  if(lane<Cols) {
+    int sum=0;
+    #pragma unroll
+    for(int n=0;n<Cols;++n) if(lane==n) sum=acc[n];
+    float down=(float(sum)*scale)*t.step[expert*2048+start+lane];
+    values[route][lane]=f32(bf(down))*prob;
+  }
+  __syncthreads();
+  if(tid<Cols) {
+    // All six balanced trees are used in the one-off reduction audit.
+    int bit0=t.tree<2 ? 1 : (t.tree<4 ? 2 : 4);
+    int bit1=(t.tree&1) ? (bit0==4?2:4) : (bit0==1?2:1);
+    int bit2=7^bit0^bit1;
+    float p0=values[0][tid]+values[bit0][tid];
+    float p1=values[bit1][tid]+values[bit1^bit0][tid];
+    float p2=values[bit2][tid]+values[bit2^bit0][tid];
+    float p3=values[bit2^bit1][tid]+values[7][tid];
+    t.y[start+tid]=bf(((p0+p1)+(p2+p3))*t.factor);
+  }
+}
+}
+
+extern "C" int tail(const uint16_t* gate,const unsigned* code,const float* scale,
+    const unsigned* weight,const float* step,const int* ids,const float* prob,
+    uint16_t* y,unsigned* log_code,float* log_scale,float factor,
+    int mode,int tree,hipStream_t stream) {
+  if(!gate||!weight||!step||!ids||!prob||!y||tree<0||tree>5 ||
+     (mode<10&&(!code||!scale))||bool(log_code)!=bool(log_scale))return hipErrorInvalidValue;
+  Task t{gate,code,scale,weight,step,ids,prob,y,log_code,log_scale,factor,tree};
+  #define TEST(ID,N,L,F) case ID: tail_wave_mv<N,L,F><<<2048/N,8*L,0,stream>>>(t);break
+  switch(mode) {
+    TEST(1,2,8,false);
+    TEST(2,4,16,false);
+    TEST(3,4,32,false);
+    TEST(4,8,32,false);
+    TEST(5,8,64,false);
+    TEST(6,16,64,false);
+    TEST(13,4,32,true);
+    TEST(14,8,32,true);
+    TEST(15,8,64,true);
+    TEST(16,16,64,true);
+    default:return hipErrorInvalidValue;
+  }
+  #undef TEST
+  return hipGetLastError();
+}
