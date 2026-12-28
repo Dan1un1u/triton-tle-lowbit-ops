@@ -1,0 +1,24 @@
+{
+  "auto_remove": true,
+  "board": "3",
+  "container": "2ca7fc407617715eebab32cf50e6c0eb294169d3541050651b911d011c4fb73d",
+  "image": "sha256:7a76a0dcb8cecfb3d7b2e3de6a6ccc7483375098241541f4fa0a1ded1db6b52d",
+  "network": "none",
+  "pci_bus": "00000000:5c:00.0",
+  "readonly": [
+    "/flagos-src",
+    "/flagtree",
+    "/guard-h.so",
+    "/guard-proof.json",
+    "/guard-t.so",
+    "/ingress-proof.json",
+    "/ingress.so",
+    "/models",
+    "/pv-proof.json",
+    "/pv-tail.so",
+    "/tasks",
+    "/tested-history.so"
+  ],
+  "role": "alerts-rest",
+  "started": "2026-12-28T18:41:03.503913588Z"
+}

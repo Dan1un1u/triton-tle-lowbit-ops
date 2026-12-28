@@ -1,0 +1,30 @@
+{
+  "auto_remove": true,
+  "board": "1",
+  "container": "b2acfa390e17598af2693b5cdc3c3483b2531c9801e605823d48281a6461a93a",
+  "image": "sha256:7a76a0dcb8cecfb3d7b2e3de6a6ccc7483375098241541f4fa0a1ded1db6b52d",
+  "network": "none",
+  "pci_bus": "00000000:3a:00.0",
+  "readonly": [
+    "/flagos-src",
+    "/flagtree",
+    "/guard-h.so",
+    "/guard-proof.json",
+    "/guard-t.so",
+    "/ingress-proof.json",
+    "/ingress.so",
+    "/models",
+    "/previous-guard-h.so",
+    "/previous-guard-proof.json",
+    "/previous-guard-t.so",
+    "/previous-pv-proof.json",
+    "/previous-pv-tail.so",
+    "/previous-tested-history.so",
+    "/pv-proof.json",
+    "/pv-tail.so",
+    "/tasks",
+    "/tested-history.so"
+  ],
+  "role": "smoke",
+  "started": "2026-12-28T18:55:59.679648602Z"
+}

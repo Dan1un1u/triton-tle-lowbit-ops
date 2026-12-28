@@ -456,6 +456,16 @@ assert __debug__ and str(json.load(open(sys.argv[1]))["gpu"])==sys.argv[2]' "$w/
         board
         python3 -B "$p/native85.py" "$GPU" "$w"
         ;;
+    native-published)
+        # Distinct published digest. Never pull from or overwrite the local tag.
+        board
+        python3 -B "$p/published85.py" "$GPU" "$w"
+        ;;
+    native-driver-check)
+        # Optional import diagnosis. No host changes, no reported accuracy.
+        board
+        python3 -B "$p/published85.py" "$GPU" "$w" --compare-driver
+        ;;
     fp16-pv)
         # Independent fallback. No FP8 proofs, DSOs or calibration, not even on warm-up.
         test -s "$w/op.json" && test -s "$w/ir.json" || exit 2
@@ -500,6 +510,15 @@ assert __debug__ and str(json.load(open(sys.argv[1]))["gpu"])==sys.argv[2]' "$w/
             "$w/bracket-finish.jsonl.gz" "$w/op.json" "$w/ir.json" "$w/formal-previous.jsonl.gz" \
             "$w/verified-bracket.json"
         ;;
+    summarize-independent)
+        # Run summarize-standalone first, then fp16-pv on the same board.
+        python3 -B "$p/close85.py" "$w" --save
+        ;;
+    summarize-compat)
+        # The compatible route is excluded from the speed table.
+        python3 -B "$p/quality85.py" "$w/compat-quality.jsonl.gz" "$w/bf16.jsonl.gz" \
+            "$w/frozen.jsonl.gz" "$w/standalone.jsonl.gz" "$w/quality85.json"
+        ;;
     summarize-standalone)
         verify op standalone "$w/standalone.jsonl.gz"
         python3 -B "$p/stage35.py" "$w/standalone-summary.json" "bf16=$w/bf16.jsonl.gz" \
@@ -511,6 +530,9 @@ assert __debug__ and str(json.load(open(sys.argv[1]))["gpu"])==sys.argv[2]' "$w/
         launch audit-extra w8a8 --extended44 --layer-audit --warmup 2 --count 832 "${common[@]}"
         pack audit-extra
         verify op audit-extra --scan "$w/audit-extra.jsonl.gz"
+        ;;
+    alerts-check)
+        verify op alerts --scan "$w/alerts-first.jsonl.gz" "$w/alerts-rest.jsonl.gz"
         ;;
     alerts-first|alerts-rest|alerts-control)
         new

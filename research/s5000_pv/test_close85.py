@@ -108,6 +108,24 @@ class EvidenceTests(unittest.TestCase):
                                              "lengths","offsets","page_ids"})
         self.assertEqual(set(cpu["outputs"]),{"candidate","frozen","meta"})
 
+    def test_untimed_scan_covers_384_full_requests(self):
+        from close85 import as_json, audit, same
+        from alert_check85 import verify
+        paths=[]
+        for k in ("first","rest"):
+            name="alerts-"+k
+            path=self.data/("guard85-"+name+".jsonl.gz")
+            result=verify(path,self.load("replica44-op"),self.load("replica44-ir"),name)
+            same(as_json(result),self.load("guard85-verified-"+name))
+            paths.append(path)
+        check=self.load("guard85-verified-alerts")
+        check["logs"]={"guard85-"+k:v for k,v in check["logs"].items()}
+        result=audit(self.data/"replica44-op.json",paths,self.data/"replica44-ir.json",True)
+        same(as_json(result),check)
+        self.assertEqual((result["n"],result["summary"]["all"]["n"]),(384,73728))
+        with self.assertRaises(AssertionError):
+            audit(self.data/"replica44-op.json",paths[:1]*2,self.data/"replica44-ir.json",True)
+
     def test_cannot_rebrand_a_control_as_an_anomaly(self):
         from alert_check85 import verify
         src=self.data/"guard85-alerts-control.jsonl.gz"
@@ -120,6 +138,102 @@ class EvidenceTests(unittest.TestCase):
             log.write_bytes(b"\n".join(lines))
             with self.assertRaises(AssertionError):
                 verify(log,self.load("replica44-op"),self.load("replica44-ir"),"alerts-control")
+
+    def test_fp16_recovery_has_no_fp8_mount_or_invocation(self):
+        from close85 import BUNDLE,instance,load
+        from proof_chain import audit
+        d=BUNDLE
+        op=load(d/"op.json")
+        inst=instance(d,"escape",op["gpu"])
+        self.assertIn("/guard-h.so",inst["readonly"])
+        self.assertNotIn("/tested-history.so",inst["readonly"])
+        proof=audit(d/"op.json",[d/"escape85.jsonl.gz"],d/"ir.json")
+        self.assertEqual(proof,load(d/"escape85-verified.json"))
+        self.assertEqual(proof["modes"],["matched"])
+        self.assertFalse(proof["identity"]["fp8"])
+        self.assertEqual(len(proof["identity"]["fp16"]),2)
+
+    def test_detect_a_single_accidental_fp8_call_in_warmup_or_test(self):
+        from close85 import BUNDLE as d
+        from proof_chain import audit
+        for i in (1,2):
+            lines=gzip.decompress((d/"escape85.jsonl.gz").read_bytes()).splitlines()
+            row=json.loads(lines[i])
+            row["worker"]["pv"]["used"]={"32768":[10]}
+            lines[i]=json.dumps(row).encode()
+            with TemporaryDirectory() as tmp:
+                log=Path(tmp)/"temp.jsonl"
+                log.write_bytes(b"\n".join(lines))
+                with self.assertRaises(AssertionError):
+                    audit(d/"op.json",[log],d/"ir.json")
+
+    def test_reject_frozen_kernel_as_compatible_vendor_kernel(self):
+        from quality85 import check_compat
+        with self.assertRaises(AssertionError):
+            check_compat(self.data/"solo77-frozen.jsonl.gz")
+
+    def test_writer_checks_match_the_deployed_library(self):
+        from close85 import BUNDLE as d, writer_proof, read
+        header=read(d/"escape85.jsonl.gz")[0]
+        dispatch=header["dispatch"]
+        self.assertEqual(len(writer_proof(d,dispatch,header["gpu"])),3)
+        dispatch["ingress"]["evidence"].reverse()
+        with self.assertRaises(AssertionError):
+            writer_proof(d,dispatch,header["gpu"])
+
+    def test_independent_roles_and_card_must_match_the_file(self):
+        from close85 import engine
+        with TemporaryDirectory() as tmp:
+            base=Path(tmp)
+            old=self.data/"solo77-bf16.jsonl.gz"
+            target=base/"bf16.jsonl.gz"
+            target.write_bytes(old.read_bytes())
+            self.assertEqual(engine(base,"bf16","bf16","3")["graph_replays"],384*127)
+            with self.assertRaises(AssertionError):
+                engine(base,"bf16","bf16","1")
+            (base/"frozen.jsonl.gz").write_bytes(old.read_bytes())
+            with self.assertRaises(AssertionError):
+                engine(base,"frozen","frozen","3")
+            # Even a silent change in the cache budget must invalidate the run.
+            lines=gzip.decompress(old.read_bytes()).splitlines()
+            header=json.loads(lines[0])
+            header["options"]["num_gpu_blocks_override"]+=1
+            lines[0]=json.dumps(header).encode()
+            target.write_bytes(gzip.compress(b"\n".join(lines)))
+            with self.assertRaises(AssertionError):
+                engine(base,"bf16","bf16","3")
+
+    def test_separate_engines_and_smoke_are_not_interchangeable(self):
+        from close85 import BUNDLE as d, instance, load
+        from proof_chain import audit
+        from stage35 import validate
+        op=load(d/"op.json")
+        meta=instance(d,"smoke",op["gpu"])
+        proof=audit(d/"op.json",[d/f"smoke{s}.jsonl.gz" for s in ("","-previous","-matched")],d/"ir.json")
+        self.assertEqual(proof,load(d/"verified-smoke.json"))
+        self.assertEqual(sorted(proof["orders"].values()),[1]*6)
+        for p in (d/"smoke.jsonl.gz",self.data/"guard85-alerts-control.jsonl.gz"):
+            with self.assertRaises(AssertionError):
+                validate(p,"stage")
+        with TemporaryDirectory() as tmp:
+            # A hidden FP8 mount makes this invalid even with zero invocations.
+            other=load(d/"instance-escape.json")
+            other["readonly"].append("/tested-history.so")
+            path=Path(tmp)/"instance-escape.json"
+            path.write_text(json.dumps(other))
+            with self.assertRaises(AssertionError):
+                instance(path.parent,"escape",meta["board"])
+
+    def test_moving_tag_has_distinct_unscored_failures(self):
+        from close85 import vendor_checks
+        from published85 import classify, MISSING
+        from native85 import REJECT
+        self.assertEqual(len(vendor_checks()),3)
+        self.assertEqual(classify(MISSING,1),("blocked-at-import",MISSING))
+        self.assertEqual(classify(REJECT,1),("rejected-at-config",REJECT))
+        self.assertEqual(classify("PROBE85_READY",0),("loaded-needs-full-evaluation",None))
+        with self.assertRaises(RuntimeError):
+            classify("unknown library error",1)
 
     def test_no_vendor_scores_on_failure(self):
         from native85 import LOCK, OPTIONS, REJECT, inspect_failure

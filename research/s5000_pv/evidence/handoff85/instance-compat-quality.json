@@ -1,0 +1,17 @@
+{
+  "auto_remove": true,
+  "board": "2",
+  "container": "6c64ae2cb9b89a2ff6f50912369e7878f0bb7a6ee4d024d5615faa3507d6984f",
+  "image": "sha256:7a76a0dcb8cecfb3d7b2e3de6a6ccc7483375098241541f4fa0a1ded1db6b52d",
+  "network": "none",
+  "pci_bus": "00000000:4b:00.0",
+  "readonly": [
+    "/flagos-src",
+    "/flagos-src/backends/mthreads_s5000/vendor_int8_runtime.py",
+    "/flagtree",
+    "/models",
+    "/tasks"
+  ],
+  "role": "compat-quality",
+  "started": "2026-12-28T18:33:41.343260192Z"
+}

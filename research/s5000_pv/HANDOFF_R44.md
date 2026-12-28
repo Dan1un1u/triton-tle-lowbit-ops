@@ -47,6 +47,12 @@ test -s "$PV_INPUTS/fresh1/inputs/manifest.json"
 python3 -B "$p/check_inputs44.py" "$PV_INPUTS" --out "$PV_SCRATCH/input-check.json"
 test -s backends/tiangai150/baselines/qwen3-30b-20261204/trajectory.json
 python3 -c 'import numpy; assert __debug__'
+# 同名标签已被重新发布。务必按摘要检查，不更新共享标签。
+lock=backends/mthreads_s5000/baselines/qwen3-30b-20261206/runtime-lock.json
+pinned=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["image"]["digest"])' "$lock")
+expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["image"]["id"])' "$lock")
+docker image inspect "$pinned" >/dev/null 2>&1 || docker pull "$pinned"
+test "$(docker image inspect "$pinned" --format '{{.Id}}')" = "$expected"
 mthreads-gmi -cf
 # 自选当前空闲卡，填 0–7 中的一个数字
 read -r -p 'GPU ' GPU
@@ -103,7 +109,7 @@ CPU 单进程组耗时较长。若宿主机有余量，可替代最后一条命�
 
 ### 推荐复跑，独立引擎
 
-首次复现只跑下面四步。三次执行用同一张卡，每次仅加载一种配置。正式计时关闭 profiler，不把上节的短测试并入统计。
+先完成下面四步，得到官方 BF16、R44、冻结自研 W8A8 三组结果。三次执行用同一张空闲卡，每次仅加载一种配置。每次使用独立容器及缓存目录。正式计时关闭 profiler，不把上节的短测试并入统计。
 
 ~~~bash
 run_pv_study bf16
@@ -113,6 +119,66 @@ run_pv_study summarize-standalone
 ~~~
 
 检查 `verified-standalone.json` 和 `standalone-summary.json`。每项 4 条预热、384 条正式请求。[独立复跑记录](evidence/solo77-summary.json)中，官方 BF16、R44、冻结 W8A8 的整请求均值依次为 5407.61、3043.02、3654.70 ms，R44 对 BF16 为 1.777×。这是 3 号卡另一次完整复跑，主批 5 号卡为 1.756×。以所选卡上本轮同题对照为准。
+
+### 单独回退 FP16 PV
+
+完成上述三组后，沿用同一张卡和同一工作区。下面第一条命令只启动全浮点 PV 引擎，第二条把四组数据按同一批题配对。
+
+~~~bash
+run_pv_study fp16-pv
+run_pv_study summarize-independent
+~~~
+
+* `fp16-pv` 使用 R44 的写页器、FP16 历史核和 FP16 尾核。此前生成的 `op.json`、`ir.json` 保留在工作区用于核验。运行时不挂载 FP8 动态库或 FP8 校验文件。每请求检查 192 处 FP16 PV、零次 FP8 PV、零次 V 标定、127 次 Decode 图重放。看 `verified-fp16-pv.json` 和 `close85.json`。
+* `frozen` 是第二个回退入口。若新写页器、浮点库或校验文件也不可用，用新前缀和独立工作区单独运行 `run_pv_study frozen`。它直接加载原冻结自研 W8A8。该次独立恢复只验证可用性。正式对照须同卡完整重跑。
+* 这两种操作都是新启引擎。遇到设备错误先停下当前组，保留自己目录中的日志和已完成样本。不要在异常引擎内热切换，也不要复位共享设备。
+
+### 留下异常发生时的输入
+
+单独运行诊断。先用 `alerts-control` 演练留样链路。它强制保存任务 #212 的第 16 层、16K 上下文，索引从零开始。核对记录里的 `control` 和 `reason`，强制留样不计入自然越线次数。
+
+~~~bash
+run_pv_study alerts-control
+run_pv_study alerts-control-cpu
+run_pv_study alerts-first
+run_pv_study alerts-rest
+run_pv_study alerts-check
+~~~
+
+两组分别为 48 题和 336 题。复检逐层使用相同的真实输入，始终把冻结版输出送到下一层。每个输出覆盖 8192 × 32 × 128 个值。对冻结版的相对 L2 ≥ 1% 时，在覆盖候选输出前保存当次 Q/K/V 整数码、尺度、物理页索引、页表、相关标定数据和两路输出。每引擎保存前三个现场，其余越线仍计数。检测到非有限值或无效分母时先尝试留样再停止。设备直接中断时可能无法导出现场。逐层比对会同步设备，所有此类日志均不参与速度或任务评分。
+
+看 `$PV_SCRATCH/verified-alerts-{first,rest}.json` 的 `alerts`、`saved` 和 `verified-alerts.json` 的 `summary`。若有留样，运行相应的 `run_pv_study alerts-first-cpu` 或 `run_pv_study alerts-rest-cpu`。即使扫描中止，只要有完整 `record.json` 就可以对该现场复算。报告位于 `$FLAGOS_S5000_ROOT/reports/$PV_RUN-alerts-{control,first,rest}/alerts85/cpu.json`。其中 `reference_l2` 才是同合同 PyTorch 检查，`recomputed_drift` 是对冻结版的算法偏差。原始张量保留在个人运行目录，不能提交到 Git。
+
+### 核实原生 W8A8 能否运行
+
+~~~bash
+run_pv_study native-check
+~~~
+
+`native-check` 只读挂载模型，用官方镜像直接初始化 vLLM。命令正常结束表示已生成 `$PV_SCRATCH/native85.json`。查看 `status`。若是 `rejected-at-config`，原生 W8A8 没有完成请求，质量栏写“未取得”。若是 `loaded-needs-full-evaluation`，仍需独立完成 384 题、审核派发后才可报分。其他失败保留现场单查。
+
+**复跑时固定镜像摘要。** 2026 年 12 月 28 日在服务器查询到 `v0.28.0-amd64-ph1-musa5.2.0` 的远程标签已从构建于 11 月 4 日的 `5c9c48d53feb…` 指向构建于 12 月 24 日的 `0498b1e0d387…`。第二节的命令按原摘要取镜像。新旧两份可共存，不能混入同一次性能对照。
+
+可选的二次诊断用另一份官方构建。在服务器执行以下操作只读检查这份构建。先用原生镜像复测，若 `published85.json` 明确写入 `blocked-at-import`，才追加 `native-driver-check`。该步骤在临时容器内只读挂载封存镜像自带的 5.2.0 用户态库，不安装驱动，也不更改共享镜像标签。
+
+~~~bash
+other=registry.mthreads.com/mcconline/vllm-openai@sha256:0498b1e0d387fcb241861efb47f113e24cb90cd3ded3696d57b0838d45510c84
+docker image inspect "$other" >/dev/null 2>&1 || docker pull "$other"
+run_pv_study native-published
+# 仅本次指定的导入错误，沿用同一张空闲卡
+if python3 -c 'import json,sys; sys.exit(json.load(open(sys.argv[1]))["status"] != "blocked-at-import")' "$PV_SCRATCH/published85.json"; then
+    run_pv_study native-driver-check
+fi
+~~~
+
+[封存镜像](evidence/native85.json)拦在 `compressed-tensors` 配置检查。[另一份原始镜像](evidence/published85.json)在该服务器导入阶段就遇到缺失符号。[补库诊断](evidence/driver85.json)又回到同一配置检查。上述三次都未完成题目，禁止填入任何质量分数。能力编号 31 和门槛 70 属于这条加载路径的判定，不能拿它们比较两类芯片的硬件能力。
+
+仅在需要兼容性对照时运行以下命令。复用当前卡的三组独立引擎结果。兼容版加载原 INT8 检查点，在进程内补上 MUSA 注册，并用项目已有 FlagTree 编译镜像内的 INT8 线性与 MoE 代码。保留镜像 FlashAttention。此结果仅用于研究质量差异，不列作原生 W8A8 或新的速度基线。
+
+~~~bash
+run_pv_study compat-quality
+run_pv_study summarize-compat
+~~~
 
 ### 可选的归因实验
 
@@ -125,13 +191,11 @@ run_pv_study op-double
 run_pv_study same-buffer
 run_pv_study summarize-buffer
 run_pv_study frozen-pair
-run_pv_study audit-first
-run_pv_study audit-rest
 ~~~
 
 * `formal` 在同一进程加载 candidate、previous 和 matched 三组库，按 384 个锁定输入的六种排列各 64 组运行。先测官方与独立冻结基线，确保同一物理卡和同版本环境。查看 `formal-summary.json` 与 `verified-formal.json`。
 * `same-buffer` 将 previous 槽换成 FP8 双缓冲并统一写页器。查看 `buffer-summary.json`。`frozen-pair` 将真正的冻结 W8A8 与候选逐请求交替，检查 Decode 是否出现系统性漂移。
-* 两份 audit 都在每层把冻结版的输出送回模型，并用同一上游输入衡量混合路径差异。合并后共 73,728 个层块，详见 `verified-audit.json`。这些额外重算只用于算法偏差评估，不加入正式计时。
+* 历史 `audit-first`、`audit-rest` 与 `verified-audit.json` 仍可复查。新一轮请用上面的 `alerts-first` 和 `alerts-rest`，防止偶发差异在重跑时消失。
 * 每个任务的时延、EM、token F1、字段命中率和相对基线的配对区间均由 [stage35.py](stage35.py) 离线重算。加速比使用同卡算术平均时延之比。置信区间在域内按提示配对重抽样，不能代替不同硬件和不同日期的复核。
 
 补充集仅作保留验证。使用另一张卡时，也应在同一张卡完成该组全部整模对照。不要与正式 384 混成一个速度结果。
@@ -228,7 +292,9 @@ run_pv_study summarize-budget
 ~~~bash
 p=research/s5000_pv
 python3 -B "$p/test_review44.py"
+python3 -B "$p/test_close85.py"
 python3 -B "$p/review44.py" --resample
+python3 -B "$p/close85.py" --extras
 python3 -B "$p/report44.py" --check
 python3 -B "$p/overview44.py" --check
 python3 -B "$p/flow75.py" --check
@@ -238,7 +304,7 @@ python3 -B "$p/export44.py" ../S5000-R44-tables
 python3 -B "$p/export44.py" ../S5000-R44-tables --check
 ~~~
 
-第一步故意改动临时副本，验证错误派发、单算子与整模不同卡、错列、W8A8 臂间 Triton 版本不一致、层块缺失或样本错配会被拒绝。第二步重新核对单测与整模的动态库签名、调度、实测输入和保护层，重算配对统计。接着核对分项表、速度图、流水图和质量图。接着在上级目录生成一份浏览器可直接打开的离线报告，页面内可以切换同卡对照和题集。点击底部链接才会访问 GitHub。若使用无 Git 元数据的离线包，省略 `--rev` 或显式传入包内记录的完整提交号。开发时可以用 `--available` 查看已有结果，正式验收若清单缺失则不能通过。
+两组测试使用临时副本，验证错误派发、单算子与整模不同卡、错列、W8A8 臂间 Triton 版本不一致、层块缺失或样本错配会被拒绝。研究记录验证程序重新核对单测与整模的动态库签名、调度、实测输入和保护层，重算配对统计。接着核对分项表、速度图、流水图和质量图。接着在上级目录生成一份浏览器可直接打开的离线报告，页面内可以切换同卡对照和题集。点击底部链接才会访问 GitHub。若使用无 Git 元数据的离线包，省略 `--rev` 或显式传入包内记录的完整提交号。开发时可以用 `--available` 查看已有结果，正式验收若清单缺失则不能通过。
 
 [表格导出](export44.py)使用新目录。若目录已存在，用 `--check` 验证，或改名后重新导出。CSV 内数值均带单位表头，行内按同一物理卡和同题配对。
 

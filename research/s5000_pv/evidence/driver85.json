@@ -1,0 +1,87 @@
+{
+  "board": "3",
+  "bus": "00000000:5c:00.0",
+  "checkpoint": {
+    "metadata": {
+      "config.json": "4bd22a3903da056f715dd1b57624c120050e10fc17ba993c939090af0e3cd8b4",
+      "model.safetensors.index.json": "0c0e67ed803356f7cdd910283dc33aa696ac9641ade1e66408cbc4d0e282af7a",
+      "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+    },
+    "model": "vllm-ascend/Qwen3-30B-A3B-Instruct-2507-quantized.w8a8"
+  },
+  "completed_requests": 0,
+  "created": {
+    "alternate": "2026-12-24T22:03:02.591124824+08:00",
+    "pinned": "2026-11-04T01:56:12.532615529+08:00"
+  },
+  "diagnostic": true,
+  "error": "The quantization method compressed-tensors is not supported for the current GPU. Minimum capability: 70. Current capability: 31.",
+  "exit": 1,
+  "extra_userspace_lib": "e88434d9f12f4223ac6c967c612c54d65e212b615723400997c19ff7e8608fa8",
+  "files": {
+    "alternate": {
+      "compressed_tensors.py": "180d2579f7031dfa67f00c9980187705ba0429c4a16678defe59c4a6116d1d5a",
+      "compressed_tensors_w8a8_int8.py": "a4806079457e068b0616b9c83f6883489e4c16a23c74225143af86278d00a0de",
+      "libmublas.so.1": "c256711a1aa04305a940ebc59023ad06aba09bb6614af5c8e93ac369e696d971",
+      "vllm.py": "e307bf86b9f161c64cbe56656fd33dab106c83b8d572a9e73630095f5a8834c6"
+    },
+    "pinned": {
+      "compressed_tensors.py": "180d2579f7031dfa67f00c9980187705ba0429c4a16678defe59c4a6116d1d5a",
+      "compressed_tensors_w8a8_int8.py": "a4806079457e068b0616b9c83f6883489e4c16a23c74225143af86278d00a0de",
+      "libmublas.so.1": "c256711a1aa04305a940ebc59023ad06aba09bb6614af5c8e93ac369e696d971",
+      "vllm.py": "e307bf86b9f161c64cbe56656fd33dab106c83b8d572a9e73630095f5a8834c6"
+    }
+  },
+  "finished": "2026-12-28T19:17:42.251918+00:00",
+  "image": {
+    "digest": "registry.mthreads.com/mcconline/vllm-openai@sha256:0498b1e0d387fcb241861efb47f113e24cb90cd3ded3696d57b0838d45510c84",
+    "id": "sha256:971084d5bc03c50b90f616664d9714a4e564fa433f5c9270567016836523a9a6",
+    "tag": "registry.mthreads.com/mcconline/vllm-openai:v0.28.0-amd64-ph1-musa5.2.0",
+    "torch": "2.11.0.post2+musa5.2.0",
+    "vllm": "0.28.0"
+  },
+  "log_sha256": "9cc9e6a4804fdcba7728ba0252d83aa77daa1451d697014e3250ff5f8bf4635b",
+  "pinned": {
+    "digest": "registry.mthreads.com/mcconline/vllm-openai@sha256:5c9c48d53febe7443e100c5554a1009f19294d6365a0dd97cfbe582a3203eac2",
+    "id": "sha256:7a76a0dcb8cecfb3d7b2e3de6a6ccc7483375098241541f4fa0a1ded1db6b52d",
+    "tag": "registry.mthreads.com/mcconline/vllm-openai:v0.28.0-amd64-ph1-musa5.2.0",
+    "torch": "2.11.0.post2+musa5.2.0",
+    "vllm": "0.28.0"
+  },
+  "probe_sha256": "673a9af7542d23db42ede80e3ee902dfd5ac29d99bf884f73b755a4885f091b5",
+  "requested": {
+    "async_scheduling": true,
+    "attention_config": {
+      "backend": "FLASH_ATTN"
+    },
+    "block_size": 64,
+    "compilation_config": {
+      "cudagraph_capture_sizes": [
+        1
+      ],
+      "cudagraph_mode": "FULL_DECODE_ONLY",
+      "mode": 0
+    },
+    "disable_log_stats": false,
+    "dtype": "bfloat16",
+    "enable_chunked_prefill": true,
+    "enable_prefix_caching": false,
+    "enforce_eager": false,
+    "gpu_memory_utilization": 0.95,
+    "max_model_len": 32896,
+    "max_num_batched_tokens": 8192,
+    "max_num_seqs": 1,
+    "model": "/models/int8",
+    "num_gpu_blocks_override": 515,
+    "tensor_parallel_size": 1,
+    "tokenizer": "/models/float"
+  },
+  "started": "2026-12-28T19:16:38.668039+00:00",
+  "status": "rejected-at-config",
+  "versions": [
+    "0.28.0",
+    "2.11.0.post2+musa5.2.0",
+    "3.2.0+musa4.3.10"
+  ],
+  "wrapper_sha256": "f5b8afd548a831456252fd84dfa2eb2f5f6db845f9b8046cd23f05903843e104"
+}

@@ -947,3 +947,25 @@ Decode 多 0.883 ms [0.494,1.268]。R44 先执行时多 2.287 ms，后执行时�
 - 3 号卡用原同卡单算子证明验证捕获链路。`alerts-control` 对 #212、L16、16K **指定留样**。本次 192 个层块均检查，留样相对冻结路径 L2 为 0.29913%，CPU 从该次实际输入重建同合同结果，L2 为 0.00630%。这条记录不能证明历史越线已消失。[捕获摘要](evidence/guard85-verified-alerts-control.json) · [PyTorch 复算](evidence/guard85-cpu.json)
 - `native-check` 在 1 号卡直接从官方 MUSA 0.28 镜像调用 vLLM，只挂载模型。INT8 检查点被模型配置拒绝，最低能力编号 70，实际 31，完成 0 个请求。[原生检查回执](evidence/native85.json) 单独存档。该证据只适用于锁定镜像和 INT8 检查点。
 - 仅修正注册仍有下游编译问题。镜像自带 Triton 3.2 的线性核缺少张量描述符符号，接入镜像已有符号后 SQMMA 选择失败，切换 WMMA 时遇到 INT8 传给浮点转换的问题。注册适配加项目既有的 FlagTree Triton 3.6 覆盖包可以加载原模型和原算术实现，已在 2 号卡完成一条自然生成及 127 次图重放。该路径单列为兼容性对照，禁止当作厂商原生结果。
+
+## 117 · 从头构建与留样复查
+
+在 1 号卡从空目录开始，核对[源码与重建](evidence/handoff85/rebuild.json)的 1,822 份文件和 15 个动态库。三组各 16 个写页用例覆盖 8K、16K、24K、32K，INT8 码和 FP32 尺度与冻结库逐位相同。写页器放行记录中的三个摘要均能对应到实测的[主输入](evidence/handoff85/writer-main.json)、[压力输入](evidence/handoff85/writer-guard.json)和[问答输入](evidence/handoff85/writer-qa.json)。短测完整覆盖三臂的六种轮换次序，用于核实派发。
+
+[同卡尾块单测](evidence/handoff85/routes-summary.json)用 108 轮交替测量。真实 L47 输入，8K 新 query、32K 总 KV。厂商 FP16 收页加 MATE 的 11.425 ms 是同场三条完整路径里最快的。R44 计入当前块写页、定标、历史和尾核、输出共 8.2815 ms，提速 1.3796×，95% 区间 [1.3591, 1.4384]。这份计时输出摘要和[同合同参考](evidence/handoff85/reference-raw.json)相符。
+
+[3 号卡逐层复检](evidence/guard85-verified-alerts.json)共两组 48、336 条，覆盖 384 个不同输入、73,728 个层块，下一层接收冻结版输出。对冻结版的合并相对 L2 为 0.29520%，第 95 百分位 0.58249%，峰值在第 115 条第 34 层、32K，0.92350%。没有触发 1% 阈值。第 212 条 L16 的 16K、24K 分别为 0.29913%、0.28499%。历史[两次越线](evidence/chain44all.json)未重现，原数据不作删改。第 116 节的指定留样演练另计。
+
+## 118 · 同名镜像变化与 INT8 加载检查
+
+2026-12-28 UTC。对照[厂商发布说明](https://docs.mthreads.com/vllm-musa/vllm-musa-doc-online/S5000/releasenote/)检查远程标签，发现同名的两份 0.28.0 构建。按摘要取得第二份，服务器已有的标签和[原锁文件](../../backends/mthreads_s5000/baselines/qwen3-30b-20261206/runtime-lock.json)保持原状。两份构建的 `vllm/config/vllm.py`、`compressed_tensors.py`、`compressed_tensors_w8a8_int8.py` 和 `libmublas.so.1` 摘要相同。
+
+| 构建及调用 | 结果 | 已完成请求 |
+|---|---|---:|
+| 11 月 4 日，1 号卡[原生引擎](evidence/native85.json) | 配置要求至少 70，设备报告 31 | 0 |
+| 12 月 24 日，3 号卡[原生引擎](evidence/published85.json) | 缺失 `muThreadExchangeStreamCaptureMode`，导入中止 | 0 |
+| 12 月 24 日，3 号卡[只读挂载原包用户态库](evidence/driver85.json) | 通过导入后，回到 70 与 31 的配置检查 | 0 |
+
+后者只用于定位。宿主机的 `libmusa.so.1` 指向 4.3.5。11 月镜像自带 5.2.0 库，12 月版本只有链接桩。只绑定带版本号的文件虽能通过导入，但设备初始化还按 `libmusa.so` 名称加载。把两个名称都绑定到同一份厂商 5.2.0 文件后，才能观察到配置检查。探针没有改动宿主机驱动、模型或引擎。没有把镜像加载失败记作零分，也没有从中推断 S5000 不支持 INT8 矩阵乘。
+
+另外查看了摩尔线程的 [v0.32.0-dev 源码](https://github.com/MooreThreads/vllm-musa/blob/3a57baf34879c1e88193e0ce9be1b4109ba02d62/third_party/PINS#L8-L9)。它有 [INT8 线性核](https://github.com/MooreThreads/vllm-musa/blob/3a57baf34879c1e88193e0ce9be1b4109ba02d62/vllm_musa/model_executor/kernels/linear/scaled_mm/torch_scaled_mm.py#L180-L202)，[S5000 的能力编号](https://github.com/MooreThreads/vllm-musa/blob/3a57baf34879c1e88193e0ce9be1b4109ba02d62/vllm_musa/platform.py#L932-L945) 仍为 3.1。该提交指定的上游 vLLM 仍有[模型配置检查](https://github.com/vllm-project/vllm/blob/5df63a7203cdb9328d824a27b682e77c7b9928be/vllm/config/vllm.py#L886-L908)、[格式门槛 70](https://github.com/vllm-project/vllm/blob/5df63a7203cdb9328d824a27b682e77c7b9928be/vllm/model_executor/layers/quantization/compressed_tensors/compressed_tensors.py#L122-L125) 和 [INT8 方案门槛 75](https://github.com/vllm-project/vllm/blob/5df63a7203cdb9328d824a27b682e77c7b9928be/vllm/model_executor/layers/quantization/compressed_tensors/schemes/compressed_tensors_w8a8_int8.py#L33-L38)。从 S5000 服务器查询开发分支 README 所列镜像时，公开仓库对该标签返回 `artifact not found`。仅记录源码检查，未作该版本整模可用性的判断。

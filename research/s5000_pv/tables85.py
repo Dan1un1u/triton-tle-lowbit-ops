@@ -1,0 +1,74 @@
+"""Compact, editable tables for the separate-engine verification.
+
+Review the numerical receipts with close85.py --extras before export. There is no
+speed column for the compatibility arm. It shares tasks but not the formal GPU.
+"""
+import argparse
+import csv
+from io import StringIO
+from pathlib import Path
+
+from close85 import BUNDLE, load
+from export44 import ARM, PHASES, SCORE, TIME, titles, triple
+
+
+def rows(data,aux):
+    speed=[["卡号","基准","候选","题数","阶段",*titles("基准 ms"),*titles("候选 ms"),
+            *titles("净省 ms"),*titles("加速比"),"候选更快对数"]]
+    scores=[["卡号","用途","基准","候选","题数","指标",*titles("基准 %"),
+             *titles("候选 %"),*titles("候选减基准 百分点")]]
+    band=data["results"]
+    control=aux["quality"]
+    assert control["quality_only"] and not control["native"]
+    assert band["n"]==control["n"]==384 and band["groups"]==control["groups"]
+    gpu,={v["gpu"] for v in band["metadata"].values()}
+    cand=band["arms"]["candidate"]
+    for name in ("bf16","frozen","matched"):
+        z=band["comparisons"]["candidate vs "+name]
+        base=band["arms"][name]
+        for i,when in enumerate(TIME):
+            b,c=(m["ms"][when] for m in (base,cand))
+            assert abs(b["mean"]/c["mean"]-z["speedup"]["mean"][i])<1e-8
+            speed.append([gpu,ARM[name],ARM["candidate"],band["n"],PHASES[i],
+                          *triple(b),*triple(c),*triple(z["saved_ms"],i),*triple(z["speedup"],i),
+                          z["wins"][i]])
+        for k,metric in SCORE.items():
+            n=band["groups"].get(k.split("_")[0],band["n"])
+            scores.append([gpu,"独立引擎",ARM[name],ARM["candidate"],n,metric,*triple(base["quality"][k]),
+                           *triple(cand["quality"][k]),*triple(z["quality_delta_pp"][k])])
+    for k,metric in SCORE.items():
+        n=control["groups"].get(k.split("_")[0],control["n"])
+        scores.append([control["gpu"],"诊断，另卡同题配对","兼容 INT8（非原生）",ARM["candidate"],n,metric,
+                       *triple(control["quality"]["compat"][k]),*triple(control["quality"]["candidate"][k]),
+                       *triple(control["vs_compat_pp"]["candidate"][k])])
+    for r in scores[1:]:
+        assert abs(r[9]-r[6]-r[12])<1e-5
+    return {"latency":speed,"quality":scores}
+
+
+def export(folder,check=False):
+    if not __debug__:
+        raise RuntimeError("Assertions required")
+    tables=rows(load(BUNDLE/"close85.json"),load(BUNDLE/"diagnostics.json"))
+    if not check:
+        folder.mkdir(exist_ok=False)
+    for name,table in tables.items():
+        assert all(len(r)==len(table[0]) for r in table)
+        out=folder/(name+".csv")
+        text=StringIO(newline="")
+        csv.writer(text,lineterminator="\n").writerows(table)
+        data=text.getvalue().encode("utf-8-sig")
+        if check:
+            assert out.read_bytes()==data
+        else:
+            with out.open("xb") as f:
+                f.write(data)
+        print(name,len(table)-1)
+
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("folder",type=Path)
+    p.add_argument("--check",action="store_true")
+    a=p.parse_args()
+    export(a.folder,a.check)
