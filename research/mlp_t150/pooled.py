@@ -60,18 +60,45 @@ def primary_controls(studies, names, prefix, kind):
     return out
 
 
-def assemble_all(folder, specs, git, controls_rep=None, controls_hold=None):
+def cohort_sources(specs, selectors):
+    """Bind each cohort to one real measurement per method, with the same commit."""
+    base = {name: prefix for name, prefix, _ in specs}
+    assert len(base) == len(specs)
+    per_kind = {kind: base.copy() for kind in SETS}
+    seen = set()
+    for method, kind, prefix in selectors:
+        if (
+            method not in base
+            or method == CAND
+            or kind not in SETS
+            or (kind, method) in seen
+            or not prefix.replace("_", "").isalnum()
+        ):
+            raise ValueError((method, kind, prefix))
+        per_kind[kind][method] = prefix
+        seen.add((kind, method))
+    for kind, sources in per_kind.items():
+        if len(set(sources.values())) != len(sources) or "isolated" in sources.values():
+            raise ValueError(("repeated measurement source", kind))
+    return per_kind
+
+
+def assemble_all(
+    folder, specs, git, controls_rep=None, controls_hold=None, selectors=()
+):
     records = []
     inputs = set()
     provenance = {}
     data = defaultdict(list)
     audits = {}
+    per_kind = cohort_sources(specs, selectors)
     for kind, n in SETS.items():
         suffix = f"{kind}{n}"
+        prefixes = per_kind[kind]
         names = ["final" + suffix, "isolated" + suffix]
         if kind in ("retr", "hold"):
             names.insert(0, suffix)
-        names.extend(prefix + suffix for _, prefix, _ in specs[1:])
+        names.extend(prefixes[method] + suffix for method, _, _ in specs[1:])
         studies = []
         for name in names:
             path = folder / (name + ".json")
@@ -80,9 +107,7 @@ def assemble_all(folder, specs, git, controls_rep=None, controls_hold=None):
             studies.append(current)
             for method, _, _ in specs:
                 if method in current[0]["rows"]:
-                    assert name.startswith(
-                        next(prefix for label, prefix, _ in specs if label == method)
-                    )
+                    assert name == prefixes[method] + suffix
                     data[method].extend(current)
                     audits.setdefault(method, {})[kind] = arm_checks(current, method)
         refresh = {"rep": controls_rep, "hold": controls_hold}.get(kind)
@@ -266,6 +291,14 @@ def main():
     p.add_argument(
         "--controls-hold", help="Prefix of the four-configuration 64-input repetition."
     )
+    p.add_argument(
+        "--cohort-source",
+        nargs=3,
+        action="append",
+        default=[],
+        metavar=("METHOD", "COHORT", "PREFIX"),
+        help="Use another measured cohort for the same immutable candidate. Never duplicate rows.",
+    )
     p.add_argument("--git", action="store_true")
     p.add_argument("--seed", type=int, default=261228)
     p.add_argument("--draws", type=int, default=20000)
@@ -274,7 +307,7 @@ def main():
     names = [name for name, _, _ in specs]
     assert len(set(names)) == len(specs)
     files, rows, audits = assemble_all(
-        a.dir, specs, a.git, a.controls_rep, a.controls_hold
+        a.dir, specs, a.git, a.controls_rep, a.controls_hold, a.cohort_source
     )
     out = dict(
         inputs=len(rows),
@@ -287,6 +320,8 @@ def main():
         seed=a.seed,
         results=summarize(rows, names, a.draws, a.seed),
     )
+    if a.cohort_source:
+        out["cohort_sources"] = cohort_sources(specs, a.cohort_source)
     if a.controls_rep:
         out["primary_controls"] = a.controls_rep + "rep384"
     if a.controls_hold:

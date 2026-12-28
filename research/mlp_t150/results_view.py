@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import argparse
+from hashlib import sha256
 import json
 from statistics import mean
 from analysis import assemble
@@ -179,7 +180,13 @@ def make(root, aggregate=None):
     memory = read(root, "mirror_report")["modes"]
     if (root / "wide_memory.json").is_file():
         memory.update(read(root, "wide_memory")["modes"])
+    footprint = None
+    if primary == "cols3":
+        footprint = read(root, "columns_capacity")
+        assert all(hashes[k] == v for k, v in footprint["sources"].items())
+        assert footprint["audit_sha256"] == sha256(aggregate.read_bytes()).hexdigest()
     return dict(
+        footprint=footprint,
         names=names,
         hashes=hashes,
         panels=panels,
