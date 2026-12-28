@@ -1,0 +1,10 @@
+{
+  "source": "e0b4afd2e11cb3325c89360bac68e426eef574cc",
+  "board": "0000:36:00.0",
+  "files": {
+    "page_merge.json": "abf7abf31fc8035753c3981bdee5669790374e180f7de1212f736d7f9b38b76e"
+  },
+  "notes": {
+    "diagnostic": true
+  }
+}

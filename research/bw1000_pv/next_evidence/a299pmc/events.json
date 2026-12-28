@@ -1,0 +1,348 @@
+{
+  "binary": "95f6775e5f56cea70d6d114ec8cd72d20e42ab9278bf347e09365300d76c424c",
+  "stage": "ccda2b36eaa81983d6527e9f5ef70f65129310b40a392001eaeef8650931659f",
+  "symbols": {
+    "123": "void (anonymous namespace)::attention_wave<__half, 4, 2, 3, 2, true, false, true, true, true, true, 0, true, true, true, true, 0, true, false, true, true, 1, true, true, true, true, false, true, true>(signed char const*, float const*, (anonymous namespace)::Packed const*, float const*, (anonymous namespace)::Packed const*, __half*, float*, int const*, int, int, float) [clone .kd]",
+    "1246": "void bwpv::block127<4, 2, 128, 734306255, 0, 675430994, 1185854464, 0, 24535201, false, false, 0>(bwpv::Args) [clone .kd]",
+    "1320": "void bwpv::block127<4, 2, 128, 734306255, 0, 675430994, 1185854464, 0, 24535201, false, false, 512>(bwpv::Args) [clone .kd]",
+    "1321": "void bwpv::block127<4, 2, 128, 734306255, 0, 675430994, 1185854464, 0, 24535201, false, false, 1024>(bwpv::Args) [clone .kd]",
+    "1322": "void bwpv::block127<4, 2, 128, 734306255, 0, 675430994, 1185854464, 0, 24535201, false, false, 1536>(bwpv::Args) [clone .kd]"
+  },
+  "metrics": {
+    "123": {
+      "SQ_WAVES": {
+        "median": 8192.0,
+        "minimum": 8192.0,
+        "maximum": 8192.0
+      },
+      "SQ_INSTS_VMEM_RD": {
+        "median": 23950336.0,
+        "minimum": 23950336.0,
+        "maximum": 23950336.0
+      },
+      "SQ_INSTS_VMEM_WR": {
+        "median": 524288.0,
+        "minimum": 524288.0,
+        "maximum": 524288.0
+      },
+      "SQ_INSTS_LDS": {
+        "median": 126912088.0,
+        "minimum": 126912088.0,
+        "maximum": 126912088.0
+      },
+      "SQ_WAIT_INST_LDS": {
+        "median": 103819585.0,
+        "minimum": 103278519.0,
+        "maximum": 104239432.0
+      },
+      "SQ_LDS_BANK_CONFLICT": {
+        "median": 0.0,
+        "minimum": 0.0,
+        "maximum": 0.0
+      },
+      "GRBM_GUI_ACTIVE": {
+        "median": 25959832.0,
+        "minimum": 25952424.0,
+        "maximum": 25979510.0
+      },
+      "SQ_INSTS_VALU": {
+        "median": 1198055534.0,
+        "minimum": 1198055534.0,
+        "maximum": 1198055534.0
+      },
+      "SQ_INSTS_SALU": {
+        "median": 147521536.0,
+        "minimum": 147521536.0,
+        "maximum": 147521536.0
+      },
+      "FetchSize": {
+        "median": 333161.75,
+        "minimum": 329477.375,
+        "maximum": 346433.9375
+      },
+      "WriteSize": {
+        "median": 65539.9375,
+        "minimum": 65538.9375,
+        "maximum": 65540.75
+      },
+      "TCC_HIT_sum": {
+        "median": 182930616.0,
+        "minimum": 182752147.0,
+        "maximum": 182979976.0
+      },
+      "TCC_MISS_sum": {
+        "median": 3971277.0,
+        "minimum": 3924034.0,
+        "maximum": 4150067.0
+      }
+    },
+    "1246": {
+      "SQ_WAVES": {
+        "median": 8192.0,
+        "minimum": 8192.0,
+        "maximum": 8192.0
+      },
+      "SQ_INSTS_VMEM_RD": {
+        "median": 31571968.0,
+        "minimum": 31571968.0,
+        "maximum": 31571968.0
+      },
+      "SQ_INSTS_VMEM_WR": {
+        "median": 532480.0,
+        "minimum": 532480.0,
+        "maximum": 532480.0
+      },
+      "SQ_INSTS_LDS": {
+        "median": 87621632.0,
+        "minimum": 87621632.0,
+        "maximum": 87621632.0
+      },
+      "SQ_WAIT_INST_LDS": {
+        "median": 157152136.0,
+        "minimum": 156990550.0,
+        "maximum": 157201212.0
+      },
+      "SQ_LDS_BANK_CONFLICT": {
+        "median": 0.0,
+        "minimum": 0.0,
+        "maximum": 0.0
+      },
+      "GRBM_GUI_ACTIVE": {
+        "median": 15835833.0,
+        "minimum": 15834409.0,
+        "maximum": 15838721.0
+      },
+      "SQ_INSTS_VALU": {
+        "median": 855814144.0,
+        "minimum": 855814144.0,
+        "maximum": 855814144.0
+      },
+      "SQ_INSTS_SALU": {
+        "median": 51163136.0,
+        "minimum": 51163136.0,
+        "maximum": 51163136.0
+      },
+      "FetchSize": {
+        "median": 241034.0625,
+        "minimum": 240721.75,
+        "maximum": 241255.875
+      },
+      "WriteSize": {
+        "median": 65556.8125,
+        "minimum": 65556.0625,
+        "maximum": 65557.4375
+      },
+      "TCC_HIT_sum": {
+        "median": 128464925.0,
+        "minimum": 128455451.0,
+        "maximum": 128468571.0
+      },
+      "TCC_MISS_sum": {
+        "median": 3286835.0,
+        "minimum": 3285278.0,
+        "maximum": 3296790.0
+      }
+    },
+    "1320": {
+      "SQ_WAVES": {
+        "median": 8192.0,
+        "minimum": 8192.0,
+        "maximum": 8192.0
+      },
+      "SQ_INSTS_VMEM_RD": {
+        "median": 31580160.0,
+        "minimum": 31580160.0,
+        "maximum": 31580160.0
+      },
+      "SQ_INSTS_VMEM_WR": {
+        "median": 540672.0,
+        "minimum": 540672.0,
+        "maximum": 540672.0
+      },
+      "SQ_INSTS_LDS": {
+        "median": 87621632.0,
+        "minimum": 87621632.0,
+        "maximum": 87621632.0
+      },
+      "SQ_WAIT_INST_LDS": {
+        "median": 139174921.0,
+        "minimum": 139097464.0,
+        "maximum": 139264834.0
+      },
+      "SQ_LDS_BANK_CONFLICT": {
+        "median": 0.0,
+        "minimum": 0.0,
+        "maximum": 0.0
+      },
+      "GRBM_GUI_ACTIVE": {
+        "median": 19500737.0,
+        "minimum": 19497601.0,
+        "maximum": 20040533.0
+      },
+      "SQ_INSTS_VALU": {
+        "median": 1052704768.0,
+        "minimum": 1052704768.0,
+        "maximum": 1052704768.0
+      },
+      "SQ_INSTS_SALU": {
+        "median": 51195904.0,
+        "minimum": 51195904.0,
+        "maximum": 51195904.0
+      },
+      "FetchSize": {
+        "median": 247275.5625,
+        "minimum": 246924.5,
+        "maximum": 247706.8125
+      },
+      "WriteSize": {
+        "median": 67602.65625,
+        "minimum": 67602.25,
+        "maximum": 67603.21875
+      },
+      "TCC_HIT_sum": {
+        "median": 128413479.0,
+        "minimum": 128406442.0,
+        "maximum": 128418899.0
+      },
+      "TCC_MISS_sum": {
+        "median": 3348727.0,
+        "minimum": 3346911.0,
+        "maximum": 3349917.0
+      }
+    },
+    "1321": {
+      "SQ_WAVES": {
+        "median": 8192.0,
+        "minimum": 8192.0,
+        "maximum": 8192.0
+      },
+      "SQ_INSTS_VMEM_RD": {
+        "median": 31571968.0,
+        "minimum": 31571968.0,
+        "maximum": 31571968.0
+      },
+      "SQ_INSTS_VMEM_WR": {
+        "median": 532480.0,
+        "minimum": 532480.0,
+        "maximum": 532480.0
+      },
+      "SQ_INSTS_LDS": {
+        "median": 87621632.0,
+        "minimum": 87621632.0,
+        "maximum": 87621632.0
+      },
+      "SQ_WAIT_INST_LDS": {
+        "median": 115655900.0,
+        "minimum": 115574140.0,
+        "maximum": 115714652.0
+      },
+      "SQ_LDS_BANK_CONFLICT": {
+        "median": 0.0,
+        "minimum": 0.0,
+        "maximum": 0.0
+      },
+      "GRBM_GUI_ACTIVE": {
+        "median": 28090961.0,
+        "minimum": 28087097.0,
+        "maximum": 28102545.0
+      },
+      "SQ_INSTS_VALU": {
+        "median": 1755631616.0,
+        "minimum": 1755631616.0,
+        "maximum": 1755631616.0
+      },
+      "SQ_INSTS_SALU": {
+        "median": 51187712.0,
+        "minimum": 51187712.0,
+        "maximum": 51187712.0
+      },
+      "FetchSize": {
+        "median": 247803.8125,
+        "minimum": 247404.375,
+        "maximum": 248202.0
+      },
+      "WriteSize": {
+        "median": 65553.90625,
+        "minimum": 65553.8125,
+        "maximum": 65554.09375
+      },
+      "TCC_HIT_sum": {
+        "median": 128510100.0,
+        "minimum": 128505776.0,
+        "maximum": 128517048.0
+      },
+      "TCC_MISS_sum": {
+        "median": 3346522.0,
+        "minimum": 3344901.0,
+        "maximum": 3347567.0
+      }
+    },
+    "1322": {
+      "SQ_WAVES": {
+        "median": 8192.0,
+        "minimum": 8192.0,
+        "maximum": 8192.0
+      },
+      "SQ_INSTS_VMEM_RD": {
+        "median": 49717248.0,
+        "minimum": 49717248.0,
+        "maximum": 49717248.0
+      },
+      "SQ_INSTS_VMEM_WR": {
+        "median": 7888896.0,
+        "minimum": 7888896.0,
+        "maximum": 7888896.0
+      },
+      "SQ_INSTS_LDS": {
+        "median": 87621632.0,
+        "minimum": 87621632.0,
+        "maximum": 87621632.0
+      },
+      "SQ_WAIT_INST_LDS": {
+        "median": 132020791.0,
+        "minimum": 131891431.0,
+        "maximum": 132141315.0
+      },
+      "SQ_LDS_BANK_CONFLICT": {
+        "median": 0.0,
+        "minimum": 0.0,
+        "maximum": 0.0
+      },
+      "GRBM_GUI_ACTIVE": {
+        "median": 26803233.0,
+        "minimum": 26800039.0,
+        "maximum": 27341007.0
+      },
+      "SQ_INSTS_VALU": {
+        "median": 1656823808.0,
+        "minimum": 1656823808.0,
+        "maximum": 1656823808.0
+      },
+      "SQ_INSTS_SALU": {
+        "median": 51220480.0,
+        "minimum": 51220480.0,
+        "maximum": 51220480.0
+      },
+      "FetchSize": {
+        "median": 347522.625,
+        "minimum": 345711.5625,
+        "maximum": 348624.8125
+      },
+      "WriteSize": {
+        "median": 349245.6875,
+        "minimum": 347486.25,
+        "maximum": 355851.96875
+      },
+      "TCC_HIT_sum": {
+        "median": 187783054.0,
+        "minimum": 187738884.0,
+        "maximum": 187800126.0
+      },
+      "TCC_MISS_sum": {
+        "median": 4439482.0,
+        "minimum": 4401025.0,
+        "maximum": 4454819.0
+      }
+    }
+  }
+}

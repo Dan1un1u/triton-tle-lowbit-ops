@@ -1,0 +1,12 @@
+{
+  "source": "14af2293cc009b87a1eb875e1d37c5ebb1ac159d",
+  "board": "0000:36:00.0",
+  "files": {
+    "both.json": "17cbcff4e3df77528489b2fc9d7b4bd5a0392eb8841c8824f711dad00049942b",
+    "linked.json": "cb7a863121247bd670fe1c46c233c879f68031914fa7bb6f96e309752cfc28aa",
+    "same_code_repeat.json": "31c414098a1e430e3bbec0bfe8c4a0d5b93e1bfe9bfe0e7fdb45f4941955e4f0"
+  },
+  "notes": {
+    "diagnostic": true
+  }
+}
