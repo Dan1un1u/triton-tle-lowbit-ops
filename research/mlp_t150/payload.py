@@ -125,7 +125,7 @@ def execute(args):
     if custom:
         info = mlp.overlay(tree, args, job)
         spec["mlp"] = info["source_id"]
-        spec["files"] = info["sources"]
+        spec["files"] = {**info["sources"], **info["extensions"]}
     spec["inputs"] = digest(tree / "qwen3_int8/stage_inputs.json")
     save(work / "config.json", spec)
     if hf.choose(int(dies.split(",")[0]) // 2) != dies:

@@ -24,7 +24,7 @@ def git(*argv):
 
 
 @contextmanager
-def frozen():
+def frozen(profile=False):
     if subprocess.call(["git", "cat-file", "-e", PIN + "^{commit}"], cwd=ROOT):
         raise SystemExit(
             "Missing release history. Use a full clone or the owner bundle."
@@ -34,6 +34,12 @@ def frozen():
         subprocess.run(
             ["tar", "xf", "-"], cwd=dst, input=git("archive", PIN), check=True
         )
+        if profile:
+            # The trace observer lives outside the uninstrumented release tree.
+            helper = "research/mlp_t150/graph_scopes.py"
+            (dst / helper).write_bytes(
+                git("show", "fbc1d30ace8943204136911c61b4405ea577ec8f:" + helper)
+            )
         env = os.environ.copy()
         env["GIT_DIR"] = git("rev-parse", "--absolute-git-dir").decode().strip()
         env["GIT_WORK_TREE"] = str(dst)
@@ -78,6 +84,25 @@ def compare(records):
     if len(arms) != len(records):
         raise ValueError("Duplicate arm")
     summary = {"timing": {}}
+    if records[0]["action"] in ("both", "tail"):
+        tails = [r for r in records if r["arm"] in ("candidate", "x4")]
+        for r in tails:
+            if not r.get("tails") or any(not 0 <= t["l2"] < 0.01 for t in r["tails"]):
+                raise ValueError("Missing or inaccurate Attention tail")
+        summary["tail_ms"] = {
+            r["arm"]: [t["median_ms"] for t in r["tails"]] for r in tails
+        }
+        if len(tails) == 2:
+            a, b = arms["x4"], arms["candidate"]
+            if [(t["rank"], t["layer"]) for t in a["tails"]] != [
+                (t["rank"], t["layer"]) for t in b["tails"]
+            ]:
+                raise ValueError("Tail cases differ")
+            summary["changed_attention"] = a["source"] != b["source"]
+            summary["tail_sections_changed"] = [
+                x["compiled"]["sections"] != y["compiled"]["sections"]
+                for x, y in zip(a["tails"], b["tails"])
+            ]
     if records[0]["action"] == "tail":
         return summary
     base = records[0]["rows"]
@@ -115,6 +140,14 @@ def compare(records):
             for r in left
         }
         summary["changed_attention"] = a.get("source") != b.get("source")
+        summary["changed_not_loaded"] = {
+            rk: sorted(
+                set(summary["changed_sources"]) & set(b["files"]) - set(data["loaded"])
+            )
+            for rk, data in b["ranks"].items()
+        }
+        if any(summary["changed_not_loaded"].values()):
+            print("Check unused files on each rank:", summary["changed_not_loaded"])
         summary["saved_ms"] = {
             k: 1000 * (summary["timing"]["x4"][k] - summary["timing"]["candidate"][k])
             for k in METRICS
@@ -147,7 +180,20 @@ def aggregate(files):
             key = s["arm"]
             if key != "candidate" and s["revision"] != PIN:
                 raise ValueError("Control revision differs")
-            fingerprint = (s.get("mlp"), s.get("source"), s["revision"])
+            fingerprint = tuple(
+                s.get(k)
+                for k in (
+                    "mlp",
+                    "source",
+                    "codec",
+                    "columns",
+                    "drain",
+                    "tx_group",
+                    "gate_warps",
+                    "platform",
+                    "driver",
+                )
+            )
             if identity.setdefault(key, fingerprint) != fingerprint:
                 raise ValueError("Candidate or control changed")
             merged.setdefault(key, []).extend(s["rows"])
@@ -161,6 +207,126 @@ def aggregate(files):
             indent=2,
         )
     )
+
+
+def active_devices():
+    # Device allocation can precede the first HBM allocation by a minute.
+    # Read only the device mask, never the full container environment.
+    ids = subprocess.check_output(["docker", "ps", "-q"], text=True).split()
+    if not ids:
+        return set()
+    fmt = '{{range .Config.Env}}{{if eq (index (split . "=") 0) "CUDA_VISIBLE_DEVICES"}}{{println .}}{{end}}{{end}}'
+    masks = subprocess.run(
+        ["docker", "inspect", "--format", fmt, *ids], capture_output=True, text=True
+    )
+    busy = set()
+    for line in masks.stdout.splitlines():
+        if line.startswith("CUDA_VISIBLE_DEVICES="):
+            vals = line.split("=", 1)[1].strip().split(",")
+            if len(vals) <= 2:
+                busy.update(int(i.strip()) for i in vals if i.strip().isdigit())
+    return busy
+
+
+def idle_pairs(output, busy):
+    free = set()
+    for line in output.splitlines():
+        fields = line.split(",")
+        if len(fields) == 3 and all(w.strip().isdigit() for w in fields):
+            i, mem, activity = map(int, fields)
+            if mem < 128 and activity == 0 and i not in busy:
+                free.add(i)
+    return sorted(x // 2 for x in free if x % 2 == 0 and x + 1 in free)
+
+
+@contextmanager
+def reserve(board):
+    import fcntl
+
+    root = Path(
+        os.environ.get("FLAGOS_T150_ROOT", "/data1/flagos-qwen3-tiangai150")
+    ).resolve()
+    locks = root / "reports" / ".t150-boards"
+    if not root.is_dir():
+        raise SystemExit("Check FLAGOS_T150_ROOT")
+    locks.mkdir(parents=True, exist_ok=True)
+    query = [
+        "ixsmi",
+        "--query-gpu=index,memory.used,utilization.gpu",
+        "--format=csv,noheader,nounits",
+    ]
+    for choice in idle_pairs(
+        subprocess.check_output(query, text=True), active_devices()
+    ):
+        if board is not None and choice != board:
+            continue
+        # No slot survives process exit. Other jobs need not use this wrapper.
+        with (locks / str(choice)).open("a") as fd:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                continue
+            if choice not in idle_pairs(
+                subprocess.check_output(query, text=True), active_devices()
+            ):
+                continue
+            yield choice
+            return
+    raise SystemExit("No free two-die board. Try again later or omit --board.")
+
+
+def op_results(jobs, board, repeats):
+    all_rows = []
+    manifests = []
+    for rank, job in enumerate(jobs):
+        meta = json.loads((job / "manifest.json").read_bytes())
+        rows = json.loads((job / "results/rows.json").read_bytes())
+        assert int(meta["die"]) == board * 2 + rank and all(
+            r["rank"] == rank for r in rows
+        )
+        assert rows and len({r["chunk"] for r in rows}) == len(rows)
+        manifests.append(meta["source"])
+        all_rows.extend(rows)
+    assert len(jobs) == 2 and manifests[0] == manifests[1]
+    assert all_rows and {
+        (r["chunk"], r["layer"]) for r in all_rows if r["rank"] == 0
+    } == {(r["chunk"], r["layer"]) for r in all_rows if r["rank"] == 1}
+    results = {}
+    for key in ("gate", "swiglu", "down", "gate_act", "act_down", "sorted"):
+        label = "frozen" if key == "gate" else "dual_square"
+        data = [r["bench"][key] for r in all_rows]
+        for it in data:
+            for name in ("vendor_fp16", label):
+                assert len(it[name]["times"]) == repeats and 0 < it[name][
+                    "ms"
+                ] == st.median(it[name]["times"])
+        base = st.mean(it["vendor_fp16"]["ms"] for it in data)
+        dev = st.mean(it[label]["ms"] for it in data)
+        results[key] = dict(
+            vendor_fp16_ms=base, lowbit_ms=dev, speed=base / dev, lowbit_entry=label
+        )
+    return dict(
+        board=board,
+        repeats=repeats,
+        measurements=len(all_rows),
+        results=results,
+        jobs=[j.name for j in jobs],
+        source=manifests[0],
+    )
+
+
+def operator_job(cmd, env, cwd):
+    with subprocess.Popen(
+        cmd, env=env, cwd=cwd, stdout=subprocess.PIPE, text=True
+    ) as proc:
+        path = None
+        for line in proc.stdout:
+            print(line, end="", flush=True)
+            if line.startswith("RUN_DIR "):
+                path = Path(line.strip()[len("RUN_DIR ") :].rsplit(" DIE ", 1)[0])
+        if proc.wait() or path is None:
+            raise SystemExit("Operator replay failed")
+    return path
 
 
 def main():
@@ -268,26 +434,11 @@ def main():
     )
     if not 1 <= cfg["samples"] <= 64 or (not timed and cfg["samples"] != 1):
         p.error("Use 1..64 requests or a single diagnostic request")
-    board = args.board
     records = []
     report = None
-    with frozen() as (frozen_root, base_env):
-        if board is None:
-            board = (
-                int(
-                    subprocess.check_output(
-                        [
-                            sys.executable,
-                            "-B",
-                            "-c",
-                            'import handoff;print(handoff.choose(None).split(",")[0])',
-                        ],
-                        env=base_env,
-                        cwd=frozen_root / "research/pv_quant",
-                    )
-                )
-                // 2
-            )
+    with frozen(act == "profile") as (frozen_root, base_env), reserve(
+        args.board
+    ) as board:
         print("BOARD", board, "ORDER", arms, flush=True)
         for arm in arms:
             live = arm == "candidate"
@@ -309,30 +460,39 @@ def main():
             if args.command == "ops":
                 if not args.replay:
                     p.error("--replay is the capture directory")
+                jobs = []
                 for rank in (0, 1):
-                    subprocess.run(
-                        [
-                            sys.executable,
-                            "-Bu",
-                            m / "micro_run.py",
-                            "--board",
-                            str(board),
-                            "--rank",
-                            str(rank),
-                            "--replay",
-                            args.replay.resolve(),
-                            "--program",
-                            "aligned_bench",
-                            "--",
-                            "--chunks",
-                            args.chunks,
-                            "--repeats",
-                            str(args.rounds),
-                        ],
-                        env=env,
-                        cwd=root,
-                        check=True,
+                    jobs.append(
+                        operator_job(
+                            [
+                                sys.executable,
+                                "-Bu",
+                                m / "micro_run.py",
+                                "--board",
+                                str(board),
+                                "--rank",
+                                str(rank),
+                                "--replay",
+                                args.replay.resolve(),
+                                "--program",
+                                "aligned_bench",
+                                "--",
+                                "--chunks",
+                                args.chunks,
+                                "--repeats",
+                                str(args.rounds),
+                            ],
+                            env=env,
+                            cwd=root,
+                        )
                     )
+                result = op_results(jobs, board, args.rounds)
+                report = args.output or jobs[0] / "op_summary.json"
+                report.parent.mkdir(parents=True, exist_ok=True)
+                with report.open("x") as f:
+                    json.dump(result, f, indent=2)
+                print("OPS", result["results"])
+                print("COMPLETE", report)
                 return
             config = frozen_root / (arm + ".json")
             out = frozen_root / (arm + ".result")

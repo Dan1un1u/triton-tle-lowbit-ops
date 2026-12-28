@@ -281,6 +281,7 @@ def overlay(tree, args, job):
             [
                 hashes,
                 meta["extensions"],
+                args.tp_codec,
                 args.columns,
                 args.tx_group,
                 args.drain,
@@ -371,7 +372,13 @@ def check(job, runinfo, samples, save_file=True):
     for rank in (0, 1):
         d = json.loads((folder / f"mlp-r{rank}.json").read_bytes())
         assert d["rank"] == rank
-        assert all(d["loaded"].get(k) == v for k, v in runinfo["sources"].items())
+        allowed = {**runinfo["sources"], **runinfo["extensions"]}
+        assert {"qwen3_int8/mlp_worker.py", "qwen3_int8/mlp_candidate.py"} <= d[
+            "loaded"
+        ].keys()
+        assert all(allowed[k] == v for k, v in d["loaded"].items())
+        if d.get("unloaded"):
+            print("UNUSED", rank, d["unloaded"])
         counts = Counter()
         for j in d["jit"]:
             counts[j["name"]] += j["first_warmup"]

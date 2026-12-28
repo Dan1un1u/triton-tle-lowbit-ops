@@ -52,6 +52,14 @@ def main():
     folder.mkdir(parents=True, exist_ok=True)
     for f in HERE.glob("*.py"):
         shutil.copyfile(f, folder / f.name)
+    for f in (HERE / "extensions").glob("*.py"):
+        if (
+            not f.stem.isidentifier()
+            or (folder / f.name).exists()
+            or (tree / "qwen3_int8" / f.name).exists()
+        ):
+            raise ValueError("Use a unique extension name: " + f.name)
+        shutil.copyfile(f, folder / f.name)
     for f in SOURCES:
         shutil.copyfile(BASE / f, tree / f)
     lock = tree / "backends/tiangai150/baselines/qwen3-30b-20261204/runtime-lock.json"

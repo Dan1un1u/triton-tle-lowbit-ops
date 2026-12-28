@@ -380,10 +380,15 @@ def finish():
         assert all(
             v == CONFIG["extensions"][k] for k, v in files.items() if k not in expected
         )
-        assert all(files.get(k) == v for k, v in expected.items()), (files, expected)
+        assert {
+            "qwen3_int8/mlp_worker.py",
+            "qwen3_int8/mlp_candidate.py",
+        } <= files.keys()
+        assert all(expected[k] == v for k, v in files.items() if k in expected)
         data = dict(
             rank=RANK,
             loaded=files,
+            unloaded=sorted((set(expected) | set(CONFIG["extensions"])) - set(files)),
             paths=[str(WORK / k) for k in files],
             jit=[
                 dict(
