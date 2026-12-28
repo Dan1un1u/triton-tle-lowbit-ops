@@ -310,10 +310,11 @@ def stages(git):
     } == dict(qa_total=1024, hotpot=512, squad=512, lookup=416)
     ids = {r["input_hash"] for r in all_records[THREE]}
     assert len(ids) == 1440
-    return result, proofs, ids
+    return result, proofs, ids, per_task(all_records, ["squad"])
 
 
 def blind(git, prior):
+    read("extra_squad_index")
     info = extra.index(ROOT / "extra_squad_index.json")
     rows = defaultdict(list)
     proofs = {}
@@ -421,8 +422,41 @@ def mem(proofs):
 
 
 def run(git):
-    cores, audits, previous = stages(git)
-    other, checks, _, _ = blind(git, previous)
+    cores, audits, previous, original_squad = stages(git)
+    other, checks, extra_rows, extra_topics = blind(git, previous)
+    topics = read("squad_prior_topics")
+    assert (
+        SOURCES["squad_prior_topics"]
+        == "5663dd25b1e54e20d9548f02d47d106e9bb540207baf2b4258cb47d265c3ac7c"
+    )
+    assert set(topics) == {p["input_hash"] for p in original_squad[OLD]}
+    article_ids = [topics[p["input_hash"]] for p in original_squad[OLD]]
+    common = ["native", OLD, THREE, EXACT]
+    full = {k: original_squad[k] + extra_rows[k] for k in common}
+    assert len(set(row["input_hash"] for row in full[OLD])) == 1204
+    pairs = [(x, y) for x in (THREE, EXACT) for y in (OLD, "native")] + [
+        (THREE, EXACT),
+        (OLD, "native"),
+    ]
+    extended = describe(full, pairs, article_ids + extra_topics)
+    cores["squad"] = describe(
+        original_squad,
+        [
+            (a, b)
+            for a in (THREE, EXACT)
+            for b in ("native", "native_sep", "bf16", "block", OLD, WIDE)
+        ]
+        + [(THREE, EXACT), (OLD, "native")],
+        article_ids,
+    )
+    assert (
+        cores["qa_ablation_squad_hotpot"]["paired"][EXACT + "_vs_" + BF][
+            "identical_full_outputs"
+        ]
+        == 704
+    )
+    assert all(read("uxP" + r) == read("ubP" + r) for r in "01")
+    assert audits["old_rep_same"] == 384
     for name, prefix in [(THREE, "u3P"), (FOUR, "u4P"), (BF, "ubP"), (EXACT, "uxP")]:
         audits[name]["panel_matching_groups"] = verify_dispatch(
             prefix, name, audits[name]["verification"]
@@ -438,6 +472,7 @@ def run(git):
         memory=mem(audits),
         original=cores,
         extra=other,
+        combined_squad=extended,
         proofs=audits,
         extra_proofs=checks,
         inputs=SOURCES,

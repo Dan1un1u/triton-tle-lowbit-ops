@@ -1,0 +1,321 @@
+{
+  "manifest": {
+    "variant": "dual_square",
+    "decode": "down",
+    "topk": "both",
+    "split_router": true,
+    "base": "5faa5c074ade4ec0cee248952ef0b1055c0e46f0",
+    "snapshot": "790df978bdcc72d5b450148edadf7f5a07581398",
+    "devices": "14,15",
+    "head": "12b86885eb3f2e8513ed855423f6781e1204a6cb",
+    "shard": 0,
+    "samples": 4,
+    "profile": false,
+    "capture": false,
+    "placement_log": false,
+    "panel": false,
+    "round_sweep": false,
+    "gate_silu": "boundary",
+    "act": "exact",
+    "window": true,
+    "tp_codec": "cols3x4",
+    "decode_packet": true,
+    "memory_probe": true
+  },
+  "runs": [
+    {
+      "codec": "cols3x4",
+      "rank": 0,
+      "request": 0,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 16257122304,
+        "allocated": 17391019008,
+        "reserved": 17427333120,
+        "peak_allocated": 17394681344,
+        "peak_reserved": 17427333120
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391214592,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "peer_weight_layers": 0,
+      "peer_weight_bytes": 0,
+      "prefill_ipc_bytes": 84934656
+    },
+    {
+      "codec": "cols3x4",
+      "rank": 0,
+      "request": 1,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391020032,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391214592,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "peer_weight_layers": 0,
+      "peer_weight_bytes": 0,
+      "prefill_ipc_bytes": 84934656
+    },
+    {
+      "codec": "cols3x4",
+      "rank": 0,
+      "request": 2,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391020032,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391214592,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "peer_weight_layers": 0,
+      "peer_weight_bytes": 0,
+      "prefill_ipc_bytes": 84934656
+    },
+    {
+      "codec": "cols3x4",
+      "rank": 0,
+      "request": 3,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391020032,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391214592,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "peer_weight_layers": 0,
+      "peer_weight_bytes": 0,
+      "prefill_ipc_bytes": 84934656
+    },
+    {
+      "codec": "cols3x4",
+      "rank": 0,
+      "request": 4,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391020032,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391214592,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "peer_weight_layers": 0,
+      "peer_weight_bytes": 0,
+      "prefill_ipc_bytes": 84934656
+    },
+    {
+      "codec": "cols3x4",
+      "rank": 0,
+      "request": 5,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391020032,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391214592,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "peer_weight_layers": 0,
+      "peer_weight_bytes": 0,
+      "prefill_ipc_bytes": 84934656
+    },
+    {
+      "codec": "cols3x4",
+      "rank": 1,
+      "request": 0,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 16257122304,
+        "allocated": 17391019008,
+        "reserved": 17427333120,
+        "peak_allocated": 17394681344,
+        "peak_reserved": 17427333120
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391214592,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "peer_weight_layers": 0,
+      "peer_weight_bytes": 0,
+      "prefill_ipc_bytes": 84934656
+    },
+    {
+      "codec": "cols3x4",
+      "rank": 1,
+      "request": 1,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391020032,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391214592,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "peer_weight_layers": 0,
+      "peer_weight_bytes": 0,
+      "prefill_ipc_bytes": 84934656
+    },
+    {
+      "codec": "cols3x4",
+      "rank": 1,
+      "request": 2,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391020032,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391214592,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "peer_weight_layers": 0,
+      "peer_weight_bytes": 0,
+      "prefill_ipc_bytes": 84934656
+    },
+    {
+      "codec": "cols3x4",
+      "rank": 1,
+      "request": 3,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391020032,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391214592,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "peer_weight_layers": 0,
+      "peer_weight_bytes": 0,
+      "prefill_ipc_bytes": 84934656
+    },
+    {
+      "codec": "cols3x4",
+      "rank": 1,
+      "request": 4,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391020032,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391214592,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "peer_weight_layers": 0,
+      "peer_weight_bytes": 0,
+      "prefill_ipc_bytes": 84934656
+    },
+    {
+      "codec": "cols3x4",
+      "rank": 1,
+      "request": 5,
+      "before": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391020032,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "after": {
+        "device_total": 34359738368,
+        "device_free": 15625879552,
+        "allocated": 17391214592,
+        "reserved": 17972592640,
+        "peak_allocated": 17872546816,
+        "peak_reserved": 17972592640
+      },
+      "peer_weight_layers": 0,
+      "peer_weight_bytes": 0,
+      "prefill_ipc_bytes": 84934656
+    }
+  ],
+  "inputs": [
+    "10634b532487041553cc78cda1711a0efe19c943fd87f3e26deb7d4513b09a8f",
+    "552a3413c82b9e79c9bb1290ae7b9ca6293e5b5e12d37c5e080dece14fb80f0d",
+    "31bcc1a6680f403c37ca3b6624832ac061b7502afb3be52abef8e1ec5104bef0",
+    "744cf16938208bb61c5076a79589e46aedf5fd7fb24229e5a0bc456354d50f8f"
+  ]
+}
