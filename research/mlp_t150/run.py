@@ -319,6 +319,15 @@ def overlay(tree, args, job):
             "            )\n\n    src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index",
             "            )\n            if rows==1:\n                _pa.ready(down,result)\n            return result\n\n    src_dst, dst_src, sizes, _ = ixf.moe_compute_token_index",
         )
+    if tp_codec in tp_modes.CALIBRATED:
+        name = "warmcal.py"
+        shutil.copyfile(HERE / name, m / name)
+        srcs["research/mlp_t150/" + name] = digest(HERE / name)
+        change(
+            bench,
+            "    tok, samples = inputs()",
+            "    tok, samples = inputs()\n    from warmcal import warmup_ids\n    ids = warmup_ids(tok, ids)\n    report['placement_input_sha256'] = token_hash(ids)",
+        )
     hashes = {k: digest(tree / k) for k in paths}
     meta = dict(
         sources=hashes,
@@ -711,6 +720,10 @@ def check(job, runinfo, samples, save_file=True):
         print("DECODE", rank, runinfo["decode"], original, capture, "TOPK", tc)
         compiled[str(rank)] = d
         print("DISPATCH", rank, counts)
+    if runinfo["tp_codec"] in tp_modes.CALIBRATED:
+        calibration = report["placement_input_sha256"]
+        assert all(t["input_token_sha256"] == calibration for t in report["warmup"])
+        assert all(t["input_token_sha256"] != calibration for t in report["samples"])
     for i, s in enumerate(report["warmup"] + report["samples"]):
         dev = runinfo["variant"] not in ("frozen", "probe") and (
             not runinfo["paired"] or (i + i // 2) % 2 == 0

@@ -183,7 +183,6 @@ if __name__ == "__main__":
     ap = m.arguments()
     ap.add_argument("--widths", default="53,44,332,2321,22211")
     ap.add_argument("--pack", default="1,0")
-    ap.add_argument("--scenarios", default="real")
     ap.add_argument("--trace", action="store_true")
     ap.add_argument("--timing", action="store_true")
     torch.multiprocessing.spawn(main, args=(ap.parse_args(),), nprocs=2, join=True)

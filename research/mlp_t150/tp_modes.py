@@ -23,6 +23,8 @@ STRIPED = "e2g32s256"
 NINE = "e2m6g32"
 SEQUENCE = {f"seq{i}": i for i in (1, 4, 8, 16, 24, 32, 36, 40, 42, 44, 46, 48)}
 PARTIAL = {f"seq48mix{n}": n for n in (16, 32, 48, 64, 80, 96, 112)}
+CALIBRATED = {f"seq48cal{n}": n for n in (32, 48, 64, 80, 96, 112)}
+PARTIAL.update(CALIBRATED)
 OWNER = {"seq48tail"} | set(PARTIAL)
 OWNER_KERNELS = ("_metadata", "_sizes", "_descriptors", "_own", "_extra", "_owner_gate")
 WAVE = {"seq48wave"} | OWNER
