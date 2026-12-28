@@ -24,10 +24,15 @@ NINE = "e2m6g32"
 SEQUENCE = {f"seq{i}": i for i in (1, 4, 8, 16, 24, 32, 36, 40, 42, 44, 46, 48)}
 PARTIAL = {f"seq48mix{n}": n for n in (16, 32, 48, 64, 80, 96, 112)}
 CALIBRATED = {f"seq48cal{n}": n for n in (32, 48, 64, 80, 96, 112)}
+WIDE_CAL = {f"seq48widecal{n}": n for n in (64, 80)}
+CALIBRATED.update(WIDE_CAL)
 PARTIAL.update(CALIBRATED)
 STAGING = {"seq48early": (5, 0), "seq48half": (6, -80), "seq48earlyhalf": (7, -80)}
+WIDE_HALF = {"seq48widehalf": (6, -80), "seq48wideearly": (7, -80)}
+STAGING.update(WIDE_HALF)
+WIDE = {"seq48wide"} | set(WIDE_HALF) | set(WIDE_CAL)
 PROTECTED = {name for name, (mode, _) in STAGING.items() if mode >= 6}
-LINE = {"seq48line"} | set(STAGING)
+LINE = {"seq48line"} | set(STAGING) | WIDE
 LINE_KERNELS = ("_strip_tx", "_strip_tail", "_strip_load")
 OWNER = {"seq48tail"} | set(PARTIAL) | LINE
 OWNER_KERNELS = ("_metadata", "_sizes", "_descriptors", "_own", "_extra", "_owner_gate")
@@ -48,7 +53,17 @@ PARENTS["seq48tail"] = "seq48wave"
 PARENTS["seq48wire"] = "seq48wave"
 PARENTS["seq48line"] = "seq48tail"
 PARENTS.update({name: "seq48line" for name in STAGING})
+PARENTS.update({name: "seq48wide" for name in WIDE})
+PARENTS["seq48wide"] = "seq48line"
 SEQUENCE.update({name: 48 for name in PARENTS})
+
+
+def gate_policy(mode):
+    if mode in WIDE:
+        return 8 if mode in PARTIAL else 4
+    return 3 if mode in PARTIAL else 1
+
+
 OPTIONS = ("none", *BASIC, *BITPLANE, *FLOAT, STRIPED, NINE, *SEQUENCE)
 
 

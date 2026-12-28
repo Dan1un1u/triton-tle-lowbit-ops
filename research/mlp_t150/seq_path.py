@@ -353,7 +353,7 @@ def products(
             parts[rank],
             remote_weights,
             full_index if mapping is None else mapping,
-            1 if mapping is None else 3,
+            tp_modes.gate_policy(mode),
             False,
             retain=inspect,
             audit=inspect,

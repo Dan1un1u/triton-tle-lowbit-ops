@@ -87,9 +87,11 @@ def trial(pair, c, a):
         )
         if tag.startswith("wide"):
             mode = int(tag[4:])
+        if tag.startswith("big"):
+            mode = 8
         n = (
             int(tag[3:])
-            if tag.startswith(("mix", "hot"))
+            if tag.startswith(("mix", "hot", "big"))
             else 0
             if tag == "unique"
             else 128
@@ -122,7 +124,7 @@ def trial(pair, c, a):
         info["out_rows"] = int((p[2] - p[3]).sum())
         info["tiles"] = int(p[6, -1])
         assert 0 < info["tiles"] <= 640
-        if tag != "ordered" and not tag.startswith("mix"):
+        if tag != "ordered" and not tag.startswith(("mix", "big")):
             check = portions(*counts, tag)
             assert info["in_rows"] == sum(x[1 - rank] for x in check)
             assert info["out_rows"] == sum(x[rank] for x in check)

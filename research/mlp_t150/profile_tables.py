@@ -13,7 +13,7 @@ PREFILL = {
     "sort": ("route", "tiles", "metadata"),
     "expand": ("expand",),
     "gate_act": ("gate", "gate_activation", "gate_handoff"),
-    "act_scale": ("swiglu_scale", "scale_pack"),
+    "act_scale": ("swiglu_scale", "scale_pack", "range_shift"),
     "down": ("down",),
     "mixed": ("down_reduce_send",),
     "merge": ("reduce", "reduce_pack"),

@@ -61,6 +61,8 @@ def profiles(root):
         ("lPr", "延迟恢复"),
         ("pipeTrace", "等宽流水"),
         ("waveTrace", "非等宽流水"),
+        ("lineTrace", "连续条带写"),
+        ("scaleTrace", "FP16 暂存"),
         ("mixTrace", "半量副本"),
         ("wireTrace", "BF16 传输"),
     ]
@@ -123,7 +125,17 @@ def make(root, aggregate=None):
     )
     data = read(root, "panel_report")
     correct = {}
-    for tag in ("lateP", "lateQ", "waveP", "tailP", "mixP", "wireP"):
+    for tag in (
+        "lateP",
+        "lateQ",
+        "waveP",
+        "tailP",
+        "mixP",
+        "wireP",
+        "lineP",
+        "guardP",
+        "earlyP",
+    ):
         if tag not in data:
             continue
         p = data[tag]["tp"]

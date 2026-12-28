@@ -47,7 +47,7 @@ def _sizes(Ends, Inbox, Hot, Plan, MODE: tl.constexpr):
     if MODE == 0:
         p = a * 0
         q = b * 0
-    elif MODE == 4 or MODE == 5 or MODE == 6 or MODE == 7:
+    elif MODE >= 4 and MODE <= 8:
         # The row floor is 128, the matrix CTA loads a 256x128 twin.
         # Both ranks derive the same decision solely from the two counts.
         u0 = a % 256
@@ -59,6 +59,11 @@ def _sizes(Ends, Inbox, Hot, Plan, MODE: tl.constexpr):
             large = large & ((u0 > 128) | (u1 > 128))
         p = tl.where(large, u0, tl.where(fits, x, 0))
         q = tl.where(large, u1, tl.where(fits, y, 0))
+        if MODE == 8:
+            # A cold expert consumes the entire peer suffix for this partition.
+            cold = tl.load(Hot + e) < 0
+            p = tl.where(cold, a, p)
+            q = tl.where(cold, b, q)
         if MODE == 7:
             # Give away a suffix even when the 128+128 split would not
             # reduce padding, but only for complete expert populations.
