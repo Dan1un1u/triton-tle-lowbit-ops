@@ -22,6 +22,6 @@ S186 采用 `next_run.py --arm panel --gate pack4_kn --policy carry --page seria
 
 ## 近期接续位置
 
-- [复跑入口](NEXT_HANDOFF.md) 从提交 `652887c` 干净构建。[S241 尾块](next_evidence/s241/both.json) 完整边界 FP16 27.001 ms、1119 11.552 ms、1246 主核 10.978 ms。1246 只覆盖 140 个位置。整模实际策略含四类补充实现，不能用最快核代替全层。
-- [S233](next_evidence/s233fixed/solo.json) 的正式派发前一版，固定轨迹 Prefill、Decode、整请求为 2116.63、1006.85、3126.47 ms。[S230 多轨迹](EXPERIMENTS.md) 揭示第 43 层第 10 头的局部风险，S241 将 24K 和 32K 两个位置改为 1215。两组原 384 题测试与 [S241 异常检查](next_evidence/s251/manifest.json) 分开。独立 384 题仍隔离，正式结论遵从 [验证计划](QUALIFICATION.md)。
-- S204 以 146 个相同层块重测浮点 PV 对照。S210 反向检查 Decode 直接合并路由。[S235](next_evidence/s235/both.json) 同卡确认 QKV 输入布局与乘倒数优化。S230 补页调度与 O 输入交叉。S248 验证 Down 指针和掩码。D250 单独减少分支无整段收益，下一步检查解码归一化和归约。
+- [第一轮正式候选 S241](QUALIFICATION.md) 在读取新增独立题组前选定。[手册](NEXT_HANDOFF.md) 基于 `652887c` 干净构建。32K 末块第 47 层的 1246 完整边界 [FP16 27.001 ms、1119 11.552 ms、1246 10.978 ms](next_evidence/s241/both.json)。固定轨迹三段 2126.48 / 989.30 / 3119.66 ms。已通过全部 192 个位置的真实轨迹回放和第 43 层 12 题补测，最坏 PV 单项头均小于 1%。[异常输入](next_evidence/s251/manifest.json) 单列。
+- 原 384 题按 BF16、原生 W8A8、旧 FP16 PV、1119、S241 顺序启动。完成后需在同一物理卡、相同构建上反向跑独立 384 题。S204 的 146 处匹配 PV 归因、S210 的专家路由合并和 S233 的第 43 层保护验证均属于原题辅助对照。
+- [C248](next_evidence/s248down/down_cross.json) 连续寻址在 Prefill 快 3.19 ms，整请求置信区间含零。B256 拒绝整模共享 K 步长。B257 与 B260 测试分头 P255。D258 的解码层归一化与 QKV 投影合并有微基准优势，D259 准备在真实图验证。保留未经重新验证的改动为独立开关。

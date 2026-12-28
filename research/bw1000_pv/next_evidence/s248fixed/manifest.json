@@ -1,0 +1,22 @@
+{
+  "board": "0000:85:00.0",
+  "source": "7efc864aab6dce3bf88200089edc2bb3a4cb4f58",
+  "files": {
+    "both.json": "e1fc97e1c815a5663aefd4f00e6f7fb65b79313a33f128a8201b0a09f4b102ac",
+    "linked.json": "2f651ca14ffdcc0f28e19f637a22bb5e1acadc51c7d7d3bfe8ca9c9d8d14bdea",
+    "moe.json": "c5328408c1d8eb69e00562169858ffb8e240c4484f95b1edf726a4e25e65fe2a",
+    "routing.json": "a8e61ba4ca87d3762834f07f511b4157811aa0d4792164c5257719b8d6b2e2c9",
+    "pageproof.json": "78b0ec361183054cc2fac2d83c882caa9b71dd8ce0e3e043e3ed8da265801678",
+    "mvproof.json": "f1679dee968df464ce1047a07d8e9cf49e5ec706281b15b2c1906432140eece6",
+    "spans.json": "9dae092d252941a7ee315304b84f8a19a06d23b8807e1c65a97e426a76818a7d",
+    "solo.json": "9832c25e0cad366ea63766d0f71fdcb2508b87b953491fadf2e328934798311d",
+    "joint.json": "a582922f8605e8facbb968930eddaa4702e3bd81bde3c93043a1b1dc2264d378",
+    "activity.json": "5da8a09c54542e03578d142eb5e86c2c92b75b324943637ebf1e6a0dcbf5370a"
+  },
+  "notes": {
+    "mv": "s248mv",
+    "pages": "s248pages",
+    "attention": "s248",
+    "expert": "s248"
+  }
+}

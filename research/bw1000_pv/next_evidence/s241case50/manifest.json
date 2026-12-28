@@ -1,0 +1,12 @@
+{
+  "board": "0000:77:00.0",
+  "source": "652887c44721f42bae6c3a1a6519ffb09a879b01",
+  "files": {
+    "live.json": "91bed6b70c9894fd90f68a211d952b497b43b93ddb6c7ef6059f6f89384a4f44",
+    "joint.json": "a582922f8605e8facbb968930eddaa4702e3bd81bde3c93043a1b1dc2264d378",
+    "checked.json": "711a6da46a28b8aa3a56f0631774d34c420a381df3b198e58cce94a92bef86a4"
+  },
+  "notes": {
+    "proofs": "s241"
+  }
+}

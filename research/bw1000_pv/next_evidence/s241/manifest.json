@@ -1,9 +1,18 @@
 {
-  "source": "652887c44721f42bae6c3a1a6519ffb09a879b01",
   "board": "0000:77:00.0",
+  "source": "652887c44721f42bae6c3a1a6519ffb09a879b01",
   "files": {
     "both.json": "e1328f1633171e9d46bbbe5e312ba808e0533ee8bd60806423cb2dcfe5a2c908",
-    "linked.json": "4767e70c43fca0c3264ab4b37a5b3ac7dc422e2ff3bddf2582610c74ecb10bdb"
+    "linked.json": "4767e70c43fca0c3264ab4b37a5b3ac7dc422e2ff3bddf2582610c74ecb10bdb",
+    "moe.json": "a113bdfcc5625d51d6097cb517e630168fdced7ee5a13f368f43a65d6520e5c0",
+    "routing.json": "20e15ad55b1ed6a8cc9d380349d0cd3315e219aea5ea2a913b6f62af680ee7c6",
+    "pageproof.json": "ce3374db7773cef3f2676a71d8f7c11c8d87a1ac2212590bded7c4d95c75350a",
+    "mvproof.json": "25b7f13d57906c023d23ac3c8c2e4aae59e2637b0d5f99b1fc673c91e3e2dddb"
   },
-  "notes": {}
+  "notes": {
+    "mv": "s241mv",
+    "pages": "s241pages",
+    "attention": "s241",
+    "expert": "s241"
+  }
 }
