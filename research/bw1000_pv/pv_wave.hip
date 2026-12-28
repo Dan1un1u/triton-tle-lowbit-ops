@@ -678,8 +678,17 @@ __device__ __forceinline__ Word widen_word(uint32_t packed) {
     unsigned j=__builtin_amdgcn_perm(0x64646464u,packed,0x04030402u);
     constexpr unsigned bias=Signed ? 0xe480e480u : 0xe400e400u;
     Word out;
+#ifdef BW_TYPED_WIDEN
+    // A299. Let the compiler see packed FP16 arithmetic before the matrix
+    // consumes the new registers. No change to either integer code plane.
+    using HP = _Float16 __attribute__((ext_vector_type(2)));
+    auto b=__builtin_bit_cast(HP,bias);
+    out.lo=__builtin_bit_cast(unsigned,__builtin_bit_cast(HP,i)+b);
+    out.hi=__builtin_bit_cast(unsigned,__builtin_bit_cast(HP,j)+b);
+#else
     asm("v_pk_add_f16 %0, %1, %2":"=v"(out.lo):"v"(i),"v"(bias));
     asm("v_pk_add_f16 %0, %1, %2":"=v"(out.hi):"v"(j),"v"(bias));
+#endif
     return out;
 }
 
