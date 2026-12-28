@@ -6,7 +6,7 @@ from pathlib import Path
 from statistics import mean
 from analysis import load, assemble
 from robustness import board_info, check_compiled, cluster, PREFILL, DECODE
-from tp_modes import WIRE
+from tp_modes import WIRE, weight_budget, PARTIAL
 from tp_modes import PLAIN, DEFERRED, PUSH, PIPE, WAVE, OWNER, OWNER_KERNELS
 
 HERE = Path(__file__).resolve().parent
@@ -57,8 +57,16 @@ def arm_checks(rows, method):
         for rank in ("0", "1"):
             mem = arm["sequence"][rank]
             assert mem["layers"] == 48 and not mem["streamed_for_audit"]
-            assert mem["weight_bytes"] == mem["prepared_bytes"] == 14564720640
+            assert mem["weight_bytes"] == mem["prepared_bytes"] == weight_budget(method)
             assert mem["rank"] == int(rank) and mem["free"] > 256 * 1024**2
+            if method in PARTIAL:
+                assert not mem["full_shape_for_diagnostics"]
+                assert mem["calibration"] == "first_warmup_chunk"
+                assert len(mem["peer_gate_experts"]) == 48
+                assert (
+                    mem["peer_gate_experts"]
+                    == arm["sequence"]["0"]["peer_gate_experts"]
+                )
             if method in DEFERRED:
                 assert mem["equal_weight_scale_layers"] == list(range(48))
             free.append(mem["free"])

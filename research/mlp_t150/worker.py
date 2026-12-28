@@ -190,7 +190,12 @@ def products(*args):
         verify = (args, panel_weights, calls - 1) if stream and N == 2 else None
         custom += 1
         return seq_path.products(
-            *args[:4], (calls - 1) % 48, stream, verify, layer_codec()
+            *args[:4],
+            (calls - 1) % 48,
+            stream,
+            verify,
+            layer_codec(),
+            bool(CONFIG.get("pair_tp")),
         )
     striped = active_codec() == "e2g32s256"
     if CONFIG.get("panel") and N == 2:

@@ -22,7 +22,8 @@ FLOAT = {
 STRIPED = "e2g32s256"
 NINE = "e2m6g32"
 SEQUENCE = {f"seq{i}": i for i in (1, 4, 8, 16, 24, 32, 36, 40, 42, 44, 46, 48)}
-OWNER = {"seq48tail"}
+PARTIAL = {f"seq48mix{n}": n for n in (16, 32, 48, 64, 80, 96, 112)}
+OWNER = {"seq48tail"} | set(PARTIAL)
 OWNER_KERNELS = ("_metadata", "_sizes", "_descriptors", "_own", "_extra", "_owner_gate")
 WAVE = {"seq48wave"} | OWNER
 WIRE = {"seq48wire"}
@@ -36,10 +37,16 @@ PARENTS.update({name: "seq48late" for name in PUSH | ROUTE})
 PARENTS["seq48direct"] = "seq48route"
 PARENTS["seq48pipe"] = "seq48direct"
 PARENTS["seq48wave"] = "seq48pipe"
+PARENTS.update({key: "seq48wave" for key in PARTIAL})
 PARENTS["seq48tail"] = "seq48wave"
 PARENTS["seq48wire"] = "seq48wave"
 SEQUENCE.update({name: 48 for name in PARENTS})
 OPTIONS = ("none", *BASIC, *BITPLANE, *FLOAT, STRIPED, NINE, *SEQUENCE)
+
+
+def weight_budget(codec, full=False):
+    ne = 128 if full else PARTIAL.get(codec, 128)
+    return 48 * (ne * 768 * (2048 + 4) + 128 * 2048 * (384 + 4))
 
 
 def expected(codec, keys):

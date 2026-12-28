@@ -423,6 +423,7 @@ def check(job, runinfo, samples, save_file=True):
     folder = job.parent.parent / job.name
     report = json.loads((folder / "requests.json").read_bytes())
     compiled = {}
+    policy = None
     runinfo = {"topk": "frozen", **runinfo}
     for rank in (0, 1):
         d = json.loads((folder / f"mlp-r{rank}.json").read_bytes())
@@ -440,9 +441,36 @@ def check(job, runinfo, samples, save_file=True):
                 memory["rank"] == rank
                 and memory["layers"] * 4 == sequence
                 and memory["weight_bytes"]
-                >= (288 if runinfo.get("panel") else sequence * 72) * 1024**2
+                >= (
+                    288
+                    if runinfo.get("panel")
+                    else sequence * (24 if codec in tp_modes.PARTIAL else 72)
+                )
+                * 1024**2
                 and bool(memory.get("streamed_for_audit")) == bool(runinfo.get("panel"))
             ), memory
+            if codec in tp_modes.PARTIAL:
+                diag = bool(runinfo.get("panel") or runinfo.get("pair_tp"))
+                budget = tp_modes.weight_budget(codec, diag)
+                assert diag == memory["full_shape_for_diagnostics"]
+                assert memory["executed_peer_rows"] == (
+                    128 if runinfo.get("pair_tp") else tp_modes.PARTIAL[codec]
+                )
+                assert memory["weight_bytes"] == (
+                    budget // 48 if runinfo.get("panel") else budget
+                )
+                assert memory["calibration"] == "first_warmup_chunk"
+                layers = memory["peer_gate_experts"]
+                assert len(layers) == 48 and all(
+                    len(a) == tp_modes.PARTIAL[codec]
+                    and a == sorted(set(a))
+                    and min(a) >= 0
+                    and max(a) < 128
+                    for a in layers
+                )
+                if policy is None:
+                    policy = layers
+                assert policy == layers
             if codec in tp_modes.DEFERRED:
                 assert memory["equal_weight_scale_layers"] == list(range(48))
 

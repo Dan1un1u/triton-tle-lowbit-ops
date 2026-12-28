@@ -25,6 +25,30 @@ copied = 0
 verified_scale = set()
 peer_slots = None
 full_index = None
+owner_map = {}
+
+
+def cache_selection(ids, idx, rank, group, n, full):
+    """Choose once per layer on the first untimed warmup block of this engine."""
+    if idx in owner_map:
+        live = owner_map[idx]
+        assert n == len(live[0]) and full == live[-1]
+        return live[1:3]
+    assert idx == len(owner_map) < 48 and not torch.cuda.is_current_stream_capturing()
+    assert ids.shape == (4096, 8) and rank in (0, 1)
+    freq = torch.bincount(ids.detach().view(-1).cpu().long(), minlength=128)
+    histogram = freq.to(ids.device, dtype=torch.int32)
+    dist.all_reduce(histogram, group=group)
+    total = histogram.tolist()
+    assert sum(total) == 65536 and len(total) == 128
+    experts = sorted(sorted(range(128), key=lambda i: (-total[i], i))[:n])
+    keep = None if full else torch.tensor(experts, dtype=torch.long, device=ids.device)
+    table = [-1] * 128
+    for j, e in enumerate(experts):
+        table[e] = e if full else j
+    mapping = torch.tensor(table, dtype=torch.int32, device=ids.device)
+    owner_map[idx] = (experts, keep, mapping, full)
+    return keep, mapping
 
 
 def _pair_for(g):
@@ -41,7 +65,7 @@ def _pair_for(g):
     return peer_slots
 
 
-def buffers(layer, idx, rank, pg, stream=False):
+def buffers(layer, idx, rank, pg, stream=False, keep=None):
     global copied
     local = (
         layer.w13_weight,
@@ -61,8 +85,10 @@ def buffers(layer, idx, rank, pg, stream=False):
             and not torch.cuda.is_current_stream_capturing()
         )
         peer = []
-        for x in local:
+        for j, x in enumerate(local):
             assert x.is_contiguous() and x.size(0) == 128
+            if j < 2 and keep is not None:
+                x = x.index_select(0, keep).contiguous()
             y = torch.empty_like(x)
             sz = [0, x.numel()] if rank == 0 else [x.numel(), 0]
             dist.all_to_all_single(y.view(-1), x.view(-1), sz, sz, group=pg)
@@ -233,14 +259,37 @@ def selected(
     return core(ec, es, routes, gp, dp, left, right, debug, late, pipeline, verify)
 
 
-def products(layer, codes, scales, ids, idx, stream=False, verify=None, mode="seq48"):
+def products(
+    layer,
+    codes,
+    scales,
+    ids,
+    idx,
+    stream=False,
+    verify=None,
+    mode="seq48",
+    paired=False,
+):
     global visits
     from vllm.distributed import get_tp_group
 
     g = get_tp_group()
     rank = g.rank_in_group
     assert g.world_size == 2 and rank == torch.cuda.current_device()
-    left, right = buffers(layer, idx, rank, g.device_group, stream)
+    keep = None
+    mapping = None
+    if mode in tp_modes.PARTIAL:
+        keep, mapping = cache_selection(
+            ids,
+            idx,
+            rank,
+            g.device_group,
+            tp_modes.PARTIAL[mode],
+            bool(paired),
+        )
+    left, right = buffers(
+        layer, idx, rank, g.device_group, stream, None if stream else keep
+    )
     late = mode in tp_modes.DEFERRED
     if late and idx not in verified_scale:
         if (
@@ -260,6 +309,14 @@ def products(layer, codes, scales, ids, idx, stream=False, verify=None, mode="se
         if full_index is None:
             full_index = torch.arange(128, device=codes.device, dtype=torch.int32)
         parts = (left, right)
+        remote_weights = parts[1 - rank]
+        if stream and keep is not None:
+            # Retain the complete checkpoint just for the independent PyTorch reference.
+            remote_weights = tuple(v.index_select(0, keep) for v in remote_weights[:2])
+        if mapping is not None:
+            assert remote_weights[0].shape[0] == (
+                128 if paired else tp_modes.PARTIAL[mode]
+            )
         inspect = verify is not None
         result = owner_split.run(
             _pair_for(g),
@@ -267,9 +324,9 @@ def products(layer, codes, scales, ids, idx, stream=False, verify=None, mode="se
             scales,
             ids,
             parts[rank],
-            parts[1 - rank],
-            full_index,
-            1,
+            remote_weights,
+            full_index if mapping is None else mapping,
+            1 if mapping is None else 3,
             False,
             retain=inspect,
             audit=inspect,
@@ -349,6 +406,12 @@ def finish(rank, n, expected, stream=False):
             ),
             streamed_for_audit=stream,
             prepared_bytes=copied,
+            calibration="first_warmup_chunk" if owner_map else None,
+            peer_gate_experts=[entry[0] for entry in owner_map.values()],
+            full_shape_for_diagnostics=bool(owner_map and (stream or owner_map[0][-1])),
+            executed_peer_rows=(
+                128 if not owner_map or owner_map[0][-1] else len(owner_map[0][0])
+            ),
             equal_weight_scale_layers=sorted(verified_scale),
             free=int(free),
             total=int(total),
