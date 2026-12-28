@@ -37,7 +37,22 @@ def error(x, y):
 
 def trial(pair, c, a):
     x, w, raw, _ = prepare(c)
-    local = ref.partial(raw, w)
+    rounded = ref.partial(raw, w)
+    quality = any(k in COLUMNS for k in a.specs.split(","))
+    if quality:
+        # BF16 x FP32 multiplication and the addition round jointly in CoreX
+        # machine code. Keep the separate-rounding comparison observable.
+        from sum_contract import host_sums
+
+        v = raw.reshape(8192, 8, 2048)
+        local = torch.cat(
+            [
+                host_sums(t, p)["fused"]
+                for t, p in zip(v.split(256), w.reshape(8192, 8).split(256))
+            ]
+        ).to(w.device)
+    else:
+        local = rounded
     baseline = across(local)
     assert torch.isfinite(local).all() and local.float().abs().max() < 1e27
     ops = {"cols3": partial(orig.run, pair, x, w, (768, 512, 256, 64))}
@@ -63,7 +78,7 @@ def trial(pair, c, a):
         got = error(y, want[name])
         drift = error(y, baseline)
         assert float(got["l2"]) < 0.01, (name, got)
-        if name in COLUMNS:
+        if quality and name in COLUMNS:
             assert got["mismatch"] == 0, (name, got)
         assert torch.equal(y, across(y) / 2), name
         accuracy[name] = dict(implementation=got, algorithm=drift)
@@ -77,6 +92,8 @@ def trial(pair, c, a):
         layer=c.layer,
         bench=bench,
         accuracy=accuracy,
+        fma_reference=quality,
+        separate_vs_fused_local=error(rounded, local),
         resources=resources,
     )
     if a.trace:
