@@ -89,17 +89,45 @@ def sensitivity(data):
     return dict(shards=one, leave_one_out={k: [f(x[k] for x in rest) for f in (min, max)] for k in rest[0]})
 
 
+def alternate_receipt(panel_file):
+    """Release only the pre-selected request digests. No passages, questions or outputs."""
+    import hashlib
+    content = panel_file.read_bytes()
+    assert hashlib.sha256(content).hexdigest() == SEAL2
+    meta = json.loads(content)
+    selected = sorted(meta["identities"][i][0] for i in meta["squad_alternate"])
+    assert len(selected) == len(set(selected)) == 12 and set(selected) <= set(meta["inputs"])
+    return dict(seal=SEAL2, excluded=selected)
+
+
+def secondary_sensitivity(holdout, receipt):
+    from next_stage import comparison
+    assert receipt["seal"] == SEAL2
+    data = panel(holdout, SEAL2, target="bridge_natural")
+    matched = panel(holdout, SEAL2)["candidate"]
+    arms = {k:data[k] for k in ROSTER[:-1]}
+    arms.update(matched=matched, candidate=data["candidate"])
+    return comparison(arms, exclude_alternates=receipt["excluded"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("original", type=Path)
     parser.add_argument("holdout", type=Path)
     parser.add_argument("--series",type=int,choices=(1,2),default=1)
+    parser.add_argument("--alternate-receipt",type=Path,
+                        help="Series 2 only. Always report the full panel and also the predeclared 372-item cut.")
     a = parser.parse_args()
     from next_check import check
     for folder in (a.original, a.holdout):
         check(folder)
     pair = verify_pair(a.original, a.holdout,series=a.series)
-    print(json.dumps({label: sensitivity(x) for label, x in zip(("original", "holdout"), pair)}, indent=2))
+    result = {label:sensitivity(x) for label,x in zip(("original","holdout"),pair)}
+    if a.alternate_receipt:
+        assert a.series == 2
+        receipt = json.loads(a.alternate_receipt.read_bytes())
+        result["no_alternate"] = secondary_sensitivity(a.holdout, receipt)
+    print(json.dumps(result, indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":

@@ -201,11 +201,19 @@ def _paired_in_image(arms, draws):
     return json.loads(subprocess.check_output(cmd,input=payload))
 
 
-def comparison(arms, draws=20000):
+def keep_primary_passages(base, excluded):
+    assert len(base)==384 and len(excluded)==len(set(excluded))==12
+    assert len({row["request"] for row in base})==384
+    assert set(excluded).issubset({row["request"] for row in base if row["domain"]=="squad"})
+    return [i for i,row in enumerate(base) if row["request"] not in excluded]
+
+
+def comparison(arms, draws=20000, *, exclude_alternates=None):
+    """Validate all 384 records before the one predeclared 372-item sensitivity cut."""
     try:
         import numpy as np
     except ModuleNotFoundError as exc:
-        if exc.name!="numpy":
+        if exc.name!="numpy" or exclude_alternates is not None:
             raise
         return _paired_in_image(arms,draws)
     assert __debug__ and len(arms)>=2
@@ -216,14 +224,23 @@ def comparison(arms, draws=20000):
         return [(x["shard"],x["index"],x["domain"],x["request"]) for x in rows]
     base = next(iter(arms.values()))["rows"]
     assert all(ids(v["rows"])==ids(base) for v in arms.values())
+    if exclude_alternates is not None:
+        from unseen import SEAL2
+        assert len(base) == 384 and all(x["config"]["case_set"] == SEAL2 for x in arms.values())
+        keep = keep_primary_passages(base, exclude_alternates)
+        arms = {k: dict(v, rows=[v["rows"][i] for i in keep]) for k,v in arms.items()}
+        base = next(iter(arms.values()))["rows"]
     domains = np.array([x["domain"] for x in base])
     shards = np.array([x["shard"] for x in base])
     rng = np.random.default_rng(261226)
     sel = {}
     for domain,n in COUNTS.items():
         groups = [np.flatnonzero((domains==domain)&(shards==s)) for s in sorted(set(shards))]
-        assert all(len(g)==n for g in groups)
-        sel[domain] = np.hstack([rng.choice(g,(draws,n)).astype(np.int16) for g in groups])
+        if exclude_alternates is not None and domain=="squad":
+            assert all(0<len(g)<=n for g in groups) and sum(map(len,groups))==84
+        else:
+            assert all(len(g)==n for g in groups)
+        sel[domain] = np.hstack([rng.choice(g,(draws,len(g))).astype(np.int16) for g in groups])
     sel["all"] = np.hstack(list(sel.values()))
     def interval(seq):
         return np.percentile(seq,[2.5,97.5]).tolist()

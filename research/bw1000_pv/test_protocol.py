@@ -104,6 +104,15 @@ class Protocol(unittest.TestCase):
         with self.assertRaises(AssertionError):
             aligned(old, new)
 
+    def test_alternate_cut_only_changes_twelve_known_squad_rows(self):
+        from next_stage import keep_primary_passages
+        rows = [dict(request=str(i),domain="squad" if i<96 else "hotpot") for i in range(384)]
+        drop = [str(i) for i in range(12)]
+        self.assertEqual(keep_primary_passages(rows, drop),list(range(12,384)))
+        for invalid in (drop[:11],drop[:-1]+["0"],drop[:-1]+["96"],drop[:-1]+["unknown"]):
+            with self.assertRaises(AssertionError):
+                keep_primary_passages(rows, invalid)
+
     def test_decode_tail_bound_to_current_op(self):
         import tempfile
         import next_run
