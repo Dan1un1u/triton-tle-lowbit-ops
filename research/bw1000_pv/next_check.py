@@ -856,7 +856,10 @@ def check(directory):
             assert nodes("rank_wave_mv<")== (48 if integrated else 0)
         if "decode_mv" in audit:
             mv = audit["decode_mv"]
-            assert nodes("wave_mv<") == 48*len(mv["modes"]) and not mv["shadow"]
+            # Both rank_wave_mv and tail_wave_mv include the string "wave_mv".
+            # Only rank and the regular GEMVs are counted by decode_mv.modes.
+            assert nodes("tail_wave_mv<") == 48 * ("tail" in choices)
+            assert nodes("wave_mv<") - nodes("tail_wave_mv<") == 48*len(mv["modes"]) and not mv["shadow"]
             from panel_contract import validate, LAYOUTS
             mode=mv["modes"].get("gate")
             panel=validate(mode,run["dataflow"])
