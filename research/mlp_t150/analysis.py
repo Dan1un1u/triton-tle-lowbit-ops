@@ -91,6 +91,8 @@ def assemble(studies, held=False):
                                 "seq_interleave.py",
                                 "seq_uneven.py",
                                 "seq_stream.py",
+                                "seq_contiguous.py",
+                                "seq_precision.py",
                                 "owner_split.py",
                                 "seq_push.py",
                             )

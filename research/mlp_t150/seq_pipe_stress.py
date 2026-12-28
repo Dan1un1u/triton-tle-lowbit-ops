@@ -35,13 +35,17 @@ def test(rank, a):
     assert a.repeats > 2 * len(operands)
     if a.uneven:
         import seq_uneven
+    if a.contiguous:
+        import seq_contiguous
     for i in range(a.repeats):
         if rank == (i // 13) % 2 and i % 11 == 0:
             for _ in range(8):
                 delay.copy_(y[:2048])
         k = (7 * i + i // 31) % len(operands)
         actual = (
-            seq_uneven.best(pair, *operands[k])
+            seq_contiguous.run(pair, *operands[k], (1536, 128, 16, 2, 0, 0))
+            if a.contiguous
+            else seq_uneven.best(pair, *operands[k])
             if a.uneven
             else si.run(
                 pair, *operands[k], width=1024, g=128, mode=1, cluster=1, drain_g=16
@@ -56,6 +60,7 @@ def test(rank, a):
         inputs=len(operands),
         asymmetric=True,
         uneven=a.uneven,
+        contiguous=a.contiguous,
     )
     pair.close()
     print(verdict, flush=True)
@@ -80,6 +85,8 @@ def worker(rank, args):
 
 if __name__ == "__main__":
     p = m.arguments()
-    p.add_argument("--uneven", action="store_true")
+    choices = p.add_mutually_exclusive_group()
+    choices.add_argument("--uneven", action="store_true")
+    choices.add_argument("--contiguous", action="store_true")
     opts = p.parse_args()
     torch.multiprocessing.spawn(worker, args=(opts,), nprocs=2, join=True)
