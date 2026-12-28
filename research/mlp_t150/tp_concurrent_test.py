@@ -47,7 +47,13 @@ def trial(pair, c, a):
         return tf.run(down(), w, 2, 32, clone_sum)
 
     want = reference()
-    ops = {"collective_copy": reference}
+    if a.more:
+        import tp_stripes
+
+        ops = {"cols3": partial(sp.run, pair, x, w, (768, 512, 256, 64))}
+        assert torch.equal(ops["cols3"]().view(torch.int16), want.view(torch.int16))
+    else:
+        ops = {"collective_copy": reference}
     info = {}
     for name in a.specs.split(","):
         cfg = tuple(map(int, name.split("_")))
@@ -55,7 +61,16 @@ def trial(pair, c, a):
             cfg = (cfg[0], 2048 - cfg[0], 256, 16)
         if len(cfg) == 2:
             cfg = (*cfg, 256, 16)
-        ops[name] = partial(sp.run, pair, x, w, cfg)
+        if a.more:
+            parts = name.split("_")
+            opts = (
+                (parts[0], *map(int, parts[1:]))
+                if len(parts) > 1
+                else (parts[0], 256, 64, 32)
+            )
+            ops[name] = partial(tp_stripes.run, pair, x, w, opts)
+        else:
+            ops[name] = partial(sp.run, pair, x, w, cfg)
         ob, tmp = ops[name](retain=True, info=info.setdefault(name, {}))
         for f, g in ((tmp, raw), (ob, want)):
             torch.testing.assert_close(
@@ -113,4 +128,9 @@ if __name__ == "__main__":
         default="1024,1280,1536,1792,768_512,1024_512,1536_512_128_16,1536_512_512_16",
     )
     p.add_argument("--trace", action="store_true")
+    p.add_argument(
+        "--more",
+        action="store_true",
+        help="--specs 332,3221,2222,22211; each digit stands for 256 columns",
+    )
     torch.multiprocessing.spawn(main, args=(p.parse_args(),), nprocs=2, join=True)
