@@ -21,6 +21,7 @@ LOCAL_KV.update(WIDE_LOCAL)
 # All other heads still run 1246. The stage always computes the complete
 # column seeds so head masks cannot benefit from a hidden smaller workload.
 WIDE_CENTERED = {1305:(0,1,2,3),1306:(1,),1307:(2,)}
+STRIPES = {1310:(512,False),1311:(128,False),1312:(32,False),1313:(128,True),1314:(32,True)}
 # P127 mass is an independent contract. Codes from protected groups
 # must never contribute to this denominator.
 CODE_MASS = frozenset((1210, 1211, 1212))
@@ -36,9 +37,9 @@ RECENT_GAIN = {1218:1.5, 1219:1.5, 1220:1.25}
 # applies to a completed group of 128 keys independently of query order.
 RANGE_ALARM = {1221:256,1222:256,1223:64,1224:512,1225:256,
                1226:256,1227:256,1228:256,1229:256,1234:256,1236:256,1237:256,1238:256,
-               **{v:256 for v in (*range(1245,1259),*range(1260,1265),*range(1266,1274),*SHARED_PROBE,*PAIR_PROBE,*WIDE_CENTERED)}}
+               **{v:256 for v in (*range(1245,1259),*range(1260,1265),*range(1266,1274),*SHARED_PROBE,*PAIR_PROBE,*WIDE_CENTERED,*STRIPES)}}
 BOUNDED = frozenset((1209, 1211, 1212, 1216, 1217, 1219, 1220,1222,1223,1224,1225,
-                     1226,1227,1228,1229,*range(1230,1259),*range(1260,1265),*range(1266,1274),*SHARED_PROBE,*PAIR_PROBE,*WIDE_CENTERED))
+                     1226,1227,1228,1229,*range(1230,1259),*range(1260,1265),*range(1266,1274),*SHARED_PROBE,*PAIR_PROBE,*WIDE_CENTERED,*STRIPES))
 NEXT = {
     1221: "gain-at-256",
     1222: "shift8-gain-at-256",
@@ -93,6 +94,7 @@ NEXT = {
     1272: "stage-k-bias-producer",
     1273: "stage-k-bias-read",
     **{v:"centered-p255-"+"".join(map(str,h)) for v,h in WIDE_CENTERED.items()},
+    **{v:f"cta-{w}-mirror-{int(m)}" for v,(w,m) in STRIPES.items()},
     1290: "two-panels-fp32-register",
     1291: "two-panels-bf16-register",
     1292: "two-panels-bf16-lds",

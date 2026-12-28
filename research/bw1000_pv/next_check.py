@@ -25,6 +25,34 @@ def check(directory):
         assert sha(path) == digest, path
         records[path.stem] = json.loads(path.read_bytes())
     assert records
+    if "tail_reject" in records:
+        a = records["tail_reject"]
+        w = a["wave_tail"]
+        assert m["notes"]["diagnostic"] and not a["verified"] and not w["verified"]
+        assert w["shadow"] and w["calls"]==48 and w["mode"]==m["notes"]["mode"]
+        assert a["bus"]==bus and w["rows"]==a["steps"]==6096 and a["replays"]==127
+        assert w["library"]==records["tail_replay"]["library"]
+        assert a["page_library"]==records["shadow_page"]["library"]
+        assert records["shadow_page"]["verified"] and any(w["changes"][:3])
+        assert w["changes"][3:]==[0]*3 and len(w["rows_by_layer"])==48
+    if "page_merge" in records:
+        a=records["page_merge"]
+        assert a["bus"]==bus and a["complete"] and a["diagnostic"] and a["mode"]==43
+        assert a["layers"]==[0,1,23,47] and a["lengths"]==[32769,32831,32833,32895]
+        assert a["real_prefix"] and a["replayed_suffix"]
+        for tag in a["plans"]:
+            row=a["random"][tag]
+            assert row["binary"]==a["logical"][tag]["binary"]
+            for key in ("logical","random"):
+                t=a[key][tag]
+                assert len(t["different"])==len(t["reference"])==len(t["delta"])==4
+                assert all(0<=v<.01 for v in t["reference"]+t["delta"])
+            for key in ("merge","random_full","logical_full"):
+                timing=a[key]
+                assert timing["graph_replay_verified"] and timing["graph_batch"]>=6
+                samples=timing["samples_us"][tag]
+                assert len(samples)>=39 and min(samples)>0
+                assert __import__("statistics").median(samples)==timing["median_us"][tag]
     if "rejected" in records:
         reject = records["rejected"]
         assert m["notes"]["rc"] != 0 and m["notes"]["research_only"]

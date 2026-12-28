@@ -1,0 +1,14 @@
+{
+  "source": "3ace12c09f3964b7e86f8bc9ccec4bd68f359cfc",
+  "board": "0000:09:00.0",
+  "files": {
+    "tail_replay.json": "48e5e7112beb4ac4868f7e8dbd8d9e50853c0828cd4a432d6029ce81951c9726",
+    "shadow_page.json": "437eb4c3fd5126c819e08cd13f58fcf81bed822cc176def9bf51b0d27d6d96ca",
+    "tail_reject.json": "5078302c1f94bd26888f8006becd75ae96b82a0a771d63f78ba2bb0608da2894"
+  },
+  "notes": {
+    "diagnostic": true,
+    "mode": 24,
+    "replay_only": true
+  }
+}

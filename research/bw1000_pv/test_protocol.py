@@ -490,6 +490,17 @@ class Protocol(unittest.TestCase):
             for v in (-127,-1,0,1,127):
                 self.assertEqual(q*v,(-q)*(-v))
 
+    def test_query_order_always_covers_each_head_row_once(self):
+        from risk import STRIPES
+        expected = {(h,r) for h in range(4) for r in range(512)}
+        for width, mirror in STRIPES.values():
+            rows = [(head % 4, i if head & 4 else 511-i)
+                    for k in range((256 if mirror else 512)//width)
+                    for head in range(8 if mirror else 4)
+                    for i in range(k*width,(k+1)*width)]
+            self.assertEqual(len(rows),2048)
+            self.assertEqual(set(rows),expected)
+
     def test_causal_range_selection_uses_one_mask_and_an_emergency_cut(self):
         from risk import RANGE_ALARM, BOUNDED, CLIP_BUDGET, FRONT, SHARED_PROBE, PAIR_PROBE
         import prefill_rules as pf
@@ -497,7 +508,7 @@ class Protocol(unittest.TestCase):
             self.assertEqual(FRONT[v],2048)
             self.assertLessEqual(alarm,min(CLIP_BUDGET[v]))
             self.assertEqual(v in BOUNDED,v!=1221)
-            if 1250 <= v <= 1258 or v in SHARED_PROBE or v in PAIR_PROBE or 1305 <= v <= 1307:
+            if 1250 <= v <= 1258 or v in SHARED_PROBE or v in PAIR_PROBE or 1305 <= v <= 1307 or 1310 <= v <= 1314:
                 with self.assertRaises(ValueError):
                     pf.plan([f"{v}/all/2-11","1213/all/1"])
                 continue

@@ -1780,8 +1780,12 @@ __global__ __launch_bounds__(W*64) void block127(Args a) {
     constexpr int groups=65536/R;
     static_assert(!Stripe || (W==4 && X==2 && !Measure));
     #if PV_FAMILY==134 || BW_SELECTIVE_PV
+    #if PV_FAMILY==195 && defined(BW_REVISIT_STRIPES)
+    const int head=Stripe ? int(blockIdx.y&3) : int((a.head_map>>(2*blockIdx.y))&3);
+    #else
     static_assert(!Stripe);
     const int head=(a.head_map>>(2*blockIdx.y))&3;
+    #endif
     #else
     const int head=Stripe?(blockIdx.y&3):blockIdx.y;
     #endif
@@ -2452,6 +2456,20 @@ inline void stream_lookahead(Args a,hipStream_t stream) {
     else
         block127<4,2,128,Options,0,schedule,Handoff,0,pick><<<dim3(512,4),256,16384,stream>>>(a);
 }
+#if PV_FAMILY==195 && defined(BW_REVISIT_STRIPES)
+// A283. One compiled kernel, same arithmetic and barriers as 1246. The
+// grid controls how many long-running query CTAs precede another KV head.
+// With two strips per head, visit the short half in the opposite order.
+inline void ordered_rows(Args a, int width, bool mirror, hipStream_t stream) {
+    const dim3 grid(width,mirror?8:4,(mirror?256:512)/width);
+    constexpr int pick=161|(3<<13)|(1<<24)|(3<<17)|(7<<20);
+    constexpr int schedule=Tune|(4<<7);
+    if(a.n==8192)
+        block127<4,2,128,Options,0,schedule,Handoff,2048,pick,true><<<grid,256,16384,stream>>>(a);
+    else
+        block127<4,2,128,Options,0,schedule,Handoff,0,pick,true><<<grid,256,16384,stream>>>(a);
+}
+#endif
 #if PV_FAMILY==195 && defined(BW_CENTERED_WIDE)
 template<bool Wide>
 inline void centered_heads(Args a, unsigned mask, hipStream_t stream) {
@@ -2552,7 +2570,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1249) && (variant<1300 || variant>1307)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1249) && (variant<1300 || variant>1307) && (variant<1310 || variant>1314)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -2913,6 +2931,13 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1258: if(n!=32768) return hipErrorInvalidValue; intervention<31>(a,stream); break;
         #endif
         #if PV_FAMILY == 195
+        #if defined(BW_REVISIT_STRIPES)
+        case 1310: ordered_rows(a,512,false,stream); break;
+        case 1311: ordered_rows(a,128,false,stream); break;
+        case 1312: ordered_rows(a,32,false,stream); break;
+        case 1313: ordered_rows(a,128,true,stream); break;
+        case 1314: ordered_rows(a,32,true,stream); break;
+        #endif
         case 1245: stream_lookahead<4,4>(a,stream); break;
         case 1246: stream_lookahead<7,4>(a,stream); break;
         case 1247: stream_lookahead<7,3>(a,stream); break;
