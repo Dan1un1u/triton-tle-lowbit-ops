@@ -186,6 +186,8 @@ def overlay(tree, args, job):
                         extras.append("seq_stream.py")
                     if tp_codec in tp_modes.OWNER:
                         extras.append("owner_split.py")
+                    if tp_codec in tp_modes.LINE:
+                        extras.append("seq_contiguous.py")
                 if not decode_packet:
                     extras.append("peer_combine.py")
             assert variant == "dual_square"
@@ -488,6 +490,10 @@ def check(job, runinfo, samples, save_file=True):
 
         def expected_sequence(label, name):
             hits = 4 * tp_modes.SEQUENCE.get(label, 0)
+            if name in tp_modes.LINE_KERNELS:
+                return hits if label in tp_modes.LINE else 0
+            if label in tp_modes.LINE and name in ("_wave", "_flush", "_inflate_one"):
+                return 0
             if name in ("_overlap", "_last", "_read_plain"):
                 return (
                     hits * (3 if name == "_overlap" else 1)
@@ -522,6 +528,7 @@ def check(job, runinfo, samples, save_file=True):
 
         sequence_names = (
             *tp_modes.OWNER_KERNELS,
+            *tp_modes.LINE_KERNELS,
             "_overlap",
             "_last",
             "_read_plain",

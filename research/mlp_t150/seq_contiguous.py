@@ -72,7 +72,7 @@ def _put(
 
 
 @triton.jit
-def _next(
+def _strip_tx(
     X,
     A,
     B,
@@ -111,12 +111,12 @@ def _next(
 
 
 @triton.jit
-def _last(T, W, P, Y, COLS: tl.constexpr, G: tl.constexpr, FMT: tl.constexpr):
+def _strip_tail(T, W, P, Y, COLS: tl.constexpr, G: tl.constexpr, FMT: tl.constexpr):
     _put(T, W, P, Y, tl.program_id(0), 2048 - COLS, COLS, G, FMT)
 
 
 @triton.jit
-def _read(B, Y, COLS: tl.constexpr, PLAIN: tl.constexpr):
+def _strip_load(B, Y, COLS: tl.constexpr, PLAIN: tl.constexpr):
     row = tl.program_id(0) * 32 + tl.arange(0, 32)
     j = row - 128 * COLS
     d0 = (row // (COLS // 32)) * 64 + row % (COLS // 32)
@@ -160,13 +160,13 @@ def run(pair, args, w, config, retain=False, info=None):
     opt = dict(num_warps=8, num_stages=2, enable_fp_fusion=False)
     a = si._piece[(384 * (width // 256),)](*mat, 0, width, **opt)
     tasks = 128 * (width // g + 3 * ((2048 - width) // 256))
-    b = _next[(tasks,)](*mat, *send, 0, width, 2048 - width, g, fmt, walk, **opt)
-    c = _last[(128 * (2048 - width) // drain,)](
+    b = _strip_tx[(tasks,)](*mat, *send, 0, width, 2048 - width, g, fmt, walk, **opt)
+    c = _strip_tail[(128 * (2048 - width) // drain,)](
         t, *send, 2048 - width, drain, fmt, num_warps=4, enable_fp_fusion=False
     )
     pair.fence()
     if fmt in (2, 4, 5):
-        d = _read[(8192,)](own, remote, width, fmt == 5, num_warps=4)
+        d = _strip_load[(8192,)](own, remote, width, fmt == 5, num_warps=4)
     else:
         d = seq_push._inflate_one[(8192,)](own, remote, remote, 32, 0, num_warps=4)
     if info is not None:

@@ -1,0 +1,656 @@
+{
+  "dwire": {
+    "positions": 1572864,
+    "cases": {
+      "separate_bf": {
+        "max_partition_l2": 0.00017015909543260932,
+        "mean_partition_l2": 6.2490801352529e-05,
+        "max_transport_l2": 0.0,
+        "max_transport_token": 0.0,
+        "over_1pct": 0,
+        "worst_token": 0.008356405422091484,
+        "chunk_layer_token": [
+          1,
+          16,
+          5157
+        ],
+        "cancellation_at_worst": [
+          0.9540414810180664,
+          0.9891543984413147
+        ],
+        "norm_at_worst": 1.8695405721664429
+      },
+      "separate_e2": {
+        "max_partition_l2": 0.0022399411536753178,
+        "mean_partition_l2": 0.0007967929697466994,
+        "max_transport_l2": 0.0022399271838366985,
+        "max_transport_token": 0.0032185837626457214,
+        "over_1pct": 0,
+        "worst_token": 0.008368372917175293,
+        "chunk_layer_token": [
+          1,
+          16,
+          5157
+        ],
+        "cancellation_at_worst": [
+          0.9540414810180664,
+          0.9891543984413147
+        ],
+        "norm_at_worst": 1.8695405721664429
+      },
+      "early32_bf": {
+        "max_partition_l2": 0.0028847039211541414,
+        "mean_partition_l2": 0.0027941230509137918,
+        "max_transport_l2": 0.0,
+        "max_transport_token": 0.0,
+        "over_1pct": 0,
+        "worst_token": 0.00839289277791977,
+        "chunk_layer_token": [
+          1,
+          16,
+          5157
+        ],
+        "cancellation_at_worst": [
+          0.9540414810180664,
+          0.9891543984413147
+        ],
+        "norm_at_worst": 1.8695405721664429
+      },
+      "early32_e2": {
+        "max_partition_l2": 0.003465926507487893,
+        "mean_partition_l2": 0.0029369251193808545,
+        "max_transport_l2": 0.002245665295049548,
+        "max_transport_token": 0.0031888058874756098,
+        "over_1pct": 0,
+        "worst_token": 0.008393521420657635,
+        "chunk_layer_token": [
+          1,
+          16,
+          5157
+        ],
+        "cancellation_at_worst": [
+          0.9540414810180664,
+          0.9891543984413147
+        ],
+        "norm_at_worst": 1.8695405721664429
+      },
+      "early16_bf": {
+        "max_partition_l2": 0.003384829731658101,
+        "mean_partition_l2": 0.003296562909402686,
+        "max_transport_l2": 0.0,
+        "max_transport_token": 0.0,
+        "over_1pct": 0,
+        "worst_token": 0.008589491248130798,
+        "chunk_layer_token": [
+          1,
+          16,
+          5157
+        ],
+        "cancellation_at_worst": [
+          0.9540414810180664,
+          0.9891543984413147
+        ],
+        "norm_at_worst": 1.8695405721664429
+      },
+      "early16_e2": {
+        "max_partition_l2": 0.003634994151070714,
+        "mean_partition_l2": 0.0034209325555517958,
+        "max_transport_l2": 0.002238728804513812,
+        "max_transport_token": 0.0032047408167272806,
+        "over_1pct": 0,
+        "worst_token": 0.008612017147243023,
+        "chunk_layer_token": [
+          1,
+          16,
+          5157
+        ],
+        "cancellation_at_worst": [
+          0.9540414810180664,
+          0.9891543984413147
+        ],
+        "norm_at_worst": 1.8695405721664429
+      },
+      "late32_bf": {
+        "max_partition_l2": 0.005469746422022581,
+        "mean_partition_l2": 0.003218382105084553,
+        "max_transport_l2": 0.0,
+        "max_transport_token": 0.0,
+        "over_1pct": 0,
+        "worst_token": 0.008384027518332005,
+        "chunk_layer_token": [
+          1,
+          16,
+          5157
+        ],
+        "cancellation_at_worst": [
+          0.9540414810180664,
+          0.9891543984413147
+        ],
+        "norm_at_worst": 1.8695405721664429
+      },
+      "late32_e2": {
+        "max_partition_l2": 0.005910683423280716,
+        "mean_partition_l2": 0.0033421975100888326,
+        "max_transport_l2": 0.0022565259132534266,
+        "max_transport_token": 0.003209752030670643,
+        "over_1pct": 0,
+        "worst_token": 0.008401168510317802,
+        "chunk_layer_token": [
+          1,
+          16,
+          5157
+        ],
+        "cancellation_at_worst": [
+          0.9540414810180664,
+          0.9891543984413147
+        ],
+        "norm_at_worst": 1.8695405721664429
+      },
+      "late16_bf": {
+        "max_partition_l2": 0.0054695699363946915,
+        "mean_partition_l2": 0.003585668247372572,
+        "max_transport_l2": 0.0,
+        "max_transport_token": 0.0,
+        "over_1pct": 1,
+        "worst_token": 0.01028174813836813,
+        "chunk_layer_token": [
+          2,
+          39,
+          2509
+        ],
+        "cancellation_at_worst": [
+          0.9013211131095886,
+          0.9258813858032227
+        ],
+        "norm_at_worst": 12.452324867248535
+      },
+      "late16_e2": {
+        "max_partition_l2": 0.005910517647862434,
+        "mean_partition_l2": 0.0036984281293068,
+        "max_transport_l2": 0.002257651649415493,
+        "max_transport_token": 0.0031613025348633528,
+        "over_1pct": 1,
+        "worst_token": 0.010485023260116577,
+        "chunk_layer_token": [
+          2,
+          39,
+          2509
+        ],
+        "cancellation_at_worst": [
+          0.9013211131095886,
+          0.9258813858032227
+        ],
+        "norm_at_worst": 12.452324867248535
+      },
+      "earlyfp16_bf": {
+        "max_partition_l2": 0.0028427578508853912,
+        "mean_partition_l2": 0.0027952779873127533,
+        "max_transport_l2": 0.0,
+        "max_transport_token": 0.0,
+        "over_1pct": 0,
+        "worst_token": 0.008403800427913666,
+        "chunk_layer_token": [
+          1,
+          16,
+          5157
+        ],
+        "cancellation_at_worst": [
+          0.9540414810180664,
+          0.9891543984413147
+        ],
+        "norm_at_worst": 1.8695405721664429
+      },
+      "earlyfp16_e2": {
+        "max_partition_l2": 0.0034663695842027664,
+        "mean_partition_l2": 0.002938030747221395,
+        "max_transport_l2": 0.0022463181521743536,
+        "max_transport_token": 0.0031889439560472965,
+        "over_1pct": 0,
+        "worst_token": 0.008406464010477066,
+        "chunk_layer_token": [
+          1,
+          16,
+          5157
+        ],
+        "cancellation_at_worst": [
+          0.9540414810180664,
+          0.9891543984413147
+        ],
+        "norm_at_worst": 1.8695405721664429
+      },
+      "latefp16_bf": {
+        "max_partition_l2": 0.005469799507409334,
+        "mean_partition_l2": 0.003224535419728151,
+        "max_transport_l2": 0.0,
+        "max_transport_token": 0.0,
+        "over_1pct": 0,
+        "worst_token": 0.00840824842453003,
+        "chunk_layer_token": [
+          1,
+          16,
+          5157
+        ],
+        "cancellation_at_worst": [
+          0.9540414810180664,
+          0.9891543984413147
+        ],
+        "norm_at_worst": 1.8695405721664429
+      },
+      "latefp16_e2": {
+        "max_partition_l2": 0.0059107341803610325,
+        "mean_partition_l2": 0.003348156060989519,
+        "max_transport_l2": 0.002256507519632578,
+        "max_transport_token": 0.0032097722869366407,
+        "over_1pct": 0,
+        "worst_token": 0.008424606174230576,
+        "chunk_layer_token": [
+          1,
+          16,
+          5157
+        ],
+        "cancellation_at_worst": [
+          0.9540414810180664,
+          0.9891543984413147
+        ],
+        "norm_at_worst": 1.8695405721664429
+      },
+      "kernel_bf": {
+        "max_partition_l2": 0.0054695699363946915,
+        "mean_partition_l2": 0.0035856688108045396,
+        "max_transport_l2": 0.0,
+        "max_transport_token": 0.0,
+        "over_1pct": 1,
+        "worst_token": 0.01028174813836813,
+        "chunk_layer_token": [
+          2,
+          39,
+          2509
+        ],
+        "cancellation_at_worst": [
+          0.9013211131095886,
+          0.9258813858032227
+        ],
+        "norm_at_worst": 12.452324867248535
+      },
+      "kernel_e2": {
+        "max_partition_l2": 0.005910517647862434,
+        "mean_partition_l2": 0.0036984287908126134,
+        "max_transport_l2": 0.002257651649415493,
+        "max_transport_token": 0.0031613025348633528,
+        "over_1pct": 1,
+        "worst_token": 0.010485023260116577,
+        "chunk_layer_token": [
+          2,
+          39,
+          2509
+        ],
+        "cancellation_at_worst": [
+          0.9013211131095886,
+          0.9258813858032227
+        ],
+        "norm_at_worst": 12.452324867248535
+      },
+      "actual": {
+        "max_partition_l2": 0.0054695699363946915,
+        "mean_partition_l2": 0.0035856678917601434,
+        "max_transport_l2": 4.60401461168658e-05,
+        "max_transport_token": 0.0026991090271621943,
+        "over_1pct": 1,
+        "worst_token": 0.01028174813836813,
+        "chunk_layer_token": [
+          2,
+          39,
+          2509
+        ],
+        "cancellation_at_worst": [
+          0.9013211131095886,
+          0.9258813858032227
+        ],
+        "norm_at_worst": 12.452324867248535
+      }
+    },
+    "peak": [
+      750.8125,
+      749.3986206054688
+    ],
+    "lost": [
+      2,
+      7148
+    ],
+    "nonzero": [
+      25747990084.0,
+      25769793476.0
+    ],
+    "cancellation_extrema": [
+      1.6980293989181519,
+      1.3425626754760742
+    ]
+  },
+  "dwave": {
+    "positions": 1572864,
+    "cases": {
+      "separate_bf": {
+        "max_partition_l2": 0.0001473753509344533,
+        "mean_partition_l2": 6.442824435855717e-05,
+        "max_transport_l2": 0.0,
+        "max_transport_token": 0.0,
+        "over_1pct": 0,
+        "worst_token": 0.006331944838166237,
+        "chunk_layer_token": [
+          2,
+          6,
+          632
+        ],
+        "cancellation_at_worst": [
+          0.9251572489738464,
+          0.9448038339614868
+        ],
+        "norm_at_worst": 1.0779989957809448
+      },
+      "separate_e2": {
+        "max_partition_l2": 0.0022399285808205605,
+        "mean_partition_l2": 0.000796829651032264,
+        "max_transport_l2": 0.002239916240796447,
+        "max_transport_token": 0.0030626715160906315,
+        "over_1pct": 0,
+        "worst_token": 0.006390687078237534,
+        "chunk_layer_token": [
+          2,
+          6,
+          632
+        ],
+        "cancellation_at_worst": [
+          0.9251572489738464,
+          0.9448038339614868
+        ],
+        "norm_at_worst": 1.0779989957809448
+      },
+      "early32_bf": {
+        "max_partition_l2": 0.0028869539964944124,
+        "mean_partition_l2": 0.00279571572544531,
+        "max_transport_l2": 0.0,
+        "max_transport_token": 0.0,
+        "over_1pct": 0,
+        "worst_token": 0.006847722921520472,
+        "chunk_layer_token": [
+          2,
+          39,
+          1903
+        ],
+        "cancellation_at_worst": [
+          0.889856219291687,
+          0.8976501226425171
+        ],
+        "norm_at_worst": 9.305320739746094
+      },
+      "early32_e2": {
+        "max_partition_l2": 0.0034383409656584263,
+        "mean_partition_l2": 0.0029377144425476822,
+        "max_transport_l2": 0.002245649928227067,
+        "max_transport_token": 0.0030353693291544914,
+        "over_1pct": 0,
+        "worst_token": 0.007398993242532015,
+        "chunk_layer_token": [
+          0,
+          47,
+          5725
+        ],
+        "cancellation_at_worst": [
+          0.742374062538147,
+          0.45502880215644836
+        ],
+        "norm_at_worst": 83.99776458740234
+      },
+      "early16_bf": {
+        "max_partition_l2": 0.003382875816896558,
+        "mean_partition_l2": 0.0032966811290104183,
+        "max_transport_l2": 0.0,
+        "max_transport_token": 0.0,
+        "over_1pct": 0,
+        "worst_token": 0.0068296026438474655,
+        "chunk_layer_token": [
+          0,
+          47,
+          5725
+        ],
+        "cancellation_at_worst": [
+          0.742374062538147,
+          0.45502880215644836
+        ],
+        "norm_at_worst": 83.99776458740234
+      },
+      "early16_e2": {
+        "max_partition_l2": 0.003613725770264864,
+        "mean_partition_l2": 0.003421059168734549,
+        "max_transport_l2": 0.002238710643723607,
+        "max_transport_token": 0.003050905652344227,
+        "over_1pct": 0,
+        "worst_token": 0.00741912005469203,
+        "chunk_layer_token": [
+          0,
+          47,
+          5725
+        ],
+        "cancellation_at_worst": [
+          0.742374062538147,
+          0.45502880215644836
+        ],
+        "norm_at_worst": 83.99776458740234
+      },
+      "late32_bf": {
+        "max_partition_l2": 0.0054697380401194096,
+        "mean_partition_l2": 0.00321941878898239,
+        "max_transport_l2": 0.0,
+        "max_transport_token": 0.0,
+        "over_1pct": 0,
+        "worst_token": 0.008856699801981449,
+        "chunk_layer_token": [
+          0,
+          37,
+          517
+        ],
+        "cancellation_at_worst": [
+          0.9294760823249817,
+          0.9716193675994873
+        ],
+        "norm_at_worst": 7.317407131195068
+      },
+      "late32_e2": {
+        "max_partition_l2": 0.005910669919103384,
+        "mean_partition_l2": 0.003342609489967193,
+        "max_transport_l2": 0.002256514970213175,
+        "max_transport_token": 0.0030372170731425285,
+        "over_1pct": 0,
+        "worst_token": 0.009128885343670845,
+        "chunk_layer_token": [
+          0,
+          37,
+          517
+        ],
+        "cancellation_at_worst": [
+          0.9294760823249817,
+          0.9716193675994873
+        ],
+        "norm_at_worst": 7.317407131195068
+      },
+      "late16_bf": {
+        "max_partition_l2": 0.0054694958962500095,
+        "mean_partition_l2": 0.0035895187614490474,
+        "max_transport_l2": 0.0,
+        "max_transport_token": 0.0,
+        "over_1pct": 0,
+        "worst_token": 0.00893789529800415,
+        "chunk_layer_token": [
+          0,
+          37,
+          517
+        ],
+        "cancellation_at_worst": [
+          0.9294760823249817,
+          0.9716193675994873
+        ],
+        "norm_at_worst": 7.317407131195068
+      },
+      "late16_e2": {
+        "max_partition_l2": 0.005910445004701614,
+        "mean_partition_l2": 0.003700988601849531,
+        "max_transport_l2": 0.0022576365154236555,
+        "max_transport_token": 0.003021917073056102,
+        "over_1pct": 0,
+        "worst_token": 0.009215478785336018,
+        "chunk_layer_token": [
+          0,
+          37,
+          517
+        ],
+        "cancellation_at_worst": [
+          0.9294760823249817,
+          0.9716193675994873
+        ],
+        "norm_at_worst": 7.317407131195068
+      },
+      "earlyfp16_bf": {
+        "max_partition_l2": 0.0028888387605547905,
+        "mean_partition_l2": 0.002797177028545169,
+        "max_transport_l2": 0.0,
+        "max_transport_token": 0.0,
+        "over_1pct": 0,
+        "worst_token": 0.0068481252528727055,
+        "chunk_layer_token": [
+          2,
+          39,
+          1903
+        ],
+        "cancellation_at_worst": [
+          0.889856219291687,
+          0.8976501226425171
+        ],
+        "norm_at_worst": 9.305320739746094
+      },
+      "earlyfp16_e2": {
+        "max_partition_l2": 0.003436604281887412,
+        "mean_partition_l2": 0.002939135638977556,
+        "max_transport_l2": 0.0022463020868599415,
+        "max_transport_token": 0.00303533673286438,
+        "over_1pct": 0,
+        "worst_token": 0.0073988838121294975,
+        "chunk_layer_token": [
+          0,
+          47,
+          5725
+        ],
+        "cancellation_at_worst": [
+          0.742374062538147,
+          0.45502880215644836
+        ],
+        "norm_at_worst": 83.99776458740234
+      },
+      "latefp16_bf": {
+        "max_partition_l2": 0.005469781346619129,
+        "mean_partition_l2": 0.0032255677692774043,
+        "max_transport_l2": 0.0,
+        "max_transport_token": 0.0,
+        "over_1pct": 0,
+        "worst_token": 0.00886892806738615,
+        "chunk_layer_token": [
+          0,
+          37,
+          517
+        ],
+        "cancellation_at_worst": [
+          0.9294760823249817,
+          0.9716193675994873
+        ],
+        "norm_at_worst": 7.317407131195068
+      },
+      "latefp16_e2": {
+        "max_partition_l2": 0.00591071043163538,
+        "mean_partition_l2": 0.0033485506598177985,
+        "max_transport_l2": 0.002256495412439108,
+        "max_transport_token": 0.0030364743433892727,
+        "over_1pct": 0,
+        "worst_token": 0.009140613488852978,
+        "chunk_layer_token": [
+          0,
+          37,
+          517
+        ],
+        "cancellation_at_worst": [
+          0.9294760823249817,
+          0.9716193675994873
+        ],
+        "norm_at_worst": 7.317407131195068
+      },
+      "kernel_bf": {
+        "max_partition_l2": 0.0054694958962500095,
+        "mean_partition_l2": 0.0035895187649354434,
+        "max_transport_l2": 0.0,
+        "max_transport_token": 0.0,
+        "over_1pct": 0,
+        "worst_token": 0.00893789529800415,
+        "chunk_layer_token": [
+          0,
+          37,
+          517
+        ],
+        "cancellation_at_worst": [
+          0.9294760823249817,
+          0.9716193675994873
+        ],
+        "norm_at_worst": 7.317407131195068
+      },
+      "kernel_e2": {
+        "max_partition_l2": 0.005910444539040327,
+        "mean_partition_l2": 0.0037009886752154366,
+        "max_transport_l2": 0.0022576365154236555,
+        "max_transport_token": 0.003021917073056102,
+        "over_1pct": 0,
+        "worst_token": 0.009215478785336018,
+        "chunk_layer_token": [
+          0,
+          37,
+          517
+        ],
+        "cancellation_at_worst": [
+          0.9294760823249817,
+          0.9716193675994873
+        ],
+        "norm_at_worst": 7.317407131195068
+      },
+      "actual": {
+        "max_partition_l2": 0.005910444539040327,
+        "mean_partition_l2": 0.003700989727197642,
+        "max_transport_l2": 0.0022576365154236555,
+        "max_transport_token": 0.003021917073056102,
+        "over_1pct": 0,
+        "worst_token": 0.009215478785336018,
+        "chunk_layer_token": [
+          0,
+          37,
+          517
+        ],
+        "cancellation_at_worst": [
+          0.9294760823249817,
+          0.9716193675994873
+        ],
+        "norm_at_worst": 7.317407131195068
+      }
+    },
+    "peak": [
+      750.8125,
+      749.3986206054688
+    ],
+    "lost": [
+      1,
+      7267
+    ],
+    "nonzero": [
+      25747989800.0,
+      25769793212.0
+    ],
+    "cancellation_extrema": [
+      1.6799808740615845,
+      1.388330101966858
+    ]
+  }
+}

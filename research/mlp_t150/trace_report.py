@@ -138,14 +138,22 @@ def prefill(data):
         elif names[j] == "_piece":
             assert (
                 (
-                    names[j + 1 : j + 3] == ["_weave", "_drain"]
-                    and "AllGather" in names[j + 3]
+                    (
+                        names[j + 1 : j + 3] == ["_weave", "_drain"]
+                        and "AllGather" in names[j + 3]
+                    )
+                    or (
+                        names[j + 1 : j + 3] == ["_wave", "_flush"]
+                        and "AllReduce" in names[j + 3]
+                    )
                 )
+                and names[j + 4] == "_inflate_one"
                 or (
-                    names[j + 1 : j + 3] == ["_wave", "_flush"]
+                    names[j + 1 : j + 3] == ["_strip_tx", "_strip_tail"]
                     and "AllReduce" in names[j + 3]
+                    and names[j + 4] == "_strip_load"
                 )
-            ) and names[j + 4] == "_inflate_one", names[j : j + 5]
+            ), names[j : j + 5]
             labels += [
                 "down",
                 "down_reduce_send",

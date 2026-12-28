@@ -6,7 +6,7 @@ from pathlib import Path
 from statistics import mean
 from analysis import load, assemble
 from robustness import board_info, check_compiled, cluster, PREFILL, DECODE
-from tp_modes import WIRE, weight_budget, PARTIAL
+from tp_modes import LINE, LINE_KERNELS, WIRE, weight_budget, PARTIAL
 from tp_modes import PLAIN, DEFERRED, PUSH, PIPE, WAVE, OWNER, OWNER_KERNELS
 
 HERE = Path(__file__).resolve().parent
@@ -33,6 +33,9 @@ def symbols(codec):
     if codec in WIRE:
         keys -= {"_inflate_one", "_weave", "_drain"}
         keys |= {"_overlap", "_last", "_read_plain"}
+    if codec in LINE:
+        keys -= {"_wave", "_flush", "_inflate_one"}
+        keys.update(LINE_KERNELS)
     if codec in OWNER:
         keys -= {"_two_halves", "_fanout"}
         keys.update(OWNER_KERNELS)
@@ -80,6 +83,7 @@ def arm_checks(rows, method):
                     "_piece",
                     "_weave",
                     "_wave",
+                    "_strip_tx",
                 ):
                     assert k["int8_mma"] and k["first_warmup"] == 192
             traces.append(arm["replays_by_rank"][rank])

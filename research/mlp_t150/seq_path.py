@@ -122,6 +122,16 @@ class DownInputs:
                 16,
                 retain=self.reference is not None,
             )
+        elif mode in tp_modes.LINE:
+            import seq_contiguous
+
+            result = seq_contiguous.run(
+                pair,
+                self.args,
+                weights,
+                (1536, 128, 16, 2, 0, 0),
+                retain=self.reference is not None,
+            )
         elif mode in tp_modes.WAVE:
             import seq_uneven
 
