@@ -122,7 +122,20 @@ def prefill(data):
         )
         end_tp = j + 2
         last_reduce = j + 1
-        if names[j] == "_piece":
+        if names[j] == "_piece" and names[j + 1] == "_overlap":
+            assert (
+                names[j + 1 : j + 5] == ["_overlap"] * 3 + ["_last"]
+                and "AllReduce" in names[j + 5]
+                and names[j + 6] == "_read_plain"
+            ), names[j : j + 7]
+            labels += (
+                ["down"]
+                + ["down_reduce_send"] * 3
+                + ["reduce_pack", "tp_moe", "tp_restore"]
+            )
+            last_reduce = j + 4
+            end_tp = j + 6
+        elif names[j] == "_piece":
             assert (
                 (
                     names[j + 1 : j + 3] == ["_weave", "_drain"]

@@ -6,6 +6,7 @@ from pathlib import Path
 from statistics import mean
 from analysis import load, assemble
 from robustness import board_info, check_compiled, cluster, PREFILL, DECODE
+from tp_modes import WIRE
 from tp_modes import PLAIN, DEFERRED, PUSH, PIPE, WAVE, OWNER, OWNER_KERNELS
 
 HERE = Path(__file__).resolve().parent
@@ -29,6 +30,9 @@ def symbols(codec):
             if codec in WAVE
             else {"_piece", "_weave", "_drain"}
         )
+    if codec in WIRE:
+        keys -= {"_inflate_one", "_weave", "_drain"}
+        keys |= {"_overlap", "_last", "_read_plain"}
     if codec in OWNER:
         keys -= {"_two_halves", "_fanout"}
         keys.update(OWNER_KERNELS)
@@ -62,6 +66,7 @@ def arm_checks(rows, method):
                 if k["name"] in (
                     "_two_halves",
                     "_owner_gate",
+                    "_overlap",
                     "_pair_down",
                     "_joint_down",
                     "_piece",

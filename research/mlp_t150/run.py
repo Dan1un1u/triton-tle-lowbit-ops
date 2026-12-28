@@ -176,8 +176,14 @@ def overlay(tree, args, job):
                 extras.append("seq_push.py")
                 if tp_codec in tp_modes.PIPE:
                     extras.append("seq_interleave.py")
-                    if tp_codec in tp_modes.WAVE:
+                    if (
+                        tp_codec in tp_modes.WAVE
+                        or tp_codec in tp_modes.WIRE
+                        and getattr(args, "pair_tp", False)
+                    ):
                         extras.append("seq_uneven.py")
+                    if tp_codec in tp_modes.WIRE:
+                        extras.append("seq_stream.py")
                     if tp_codec in tp_modes.OWNER:
                         extras.append("owner_split.py")
                 if not decode_packet:
@@ -442,6 +448,14 @@ def check(job, runinfo, samples, save_file=True):
 
         def expected_sequence(label, name):
             hits = 4 * tp_modes.SEQUENCE.get(label, 0)
+            if name in ("_overlap", "_last", "_read_plain"):
+                return (
+                    hits * (3 if name == "_overlap" else 1)
+                    if label in tp_modes.WIRE
+                    else 0
+                )
+            if label in tp_modes.WIRE and name in ("_inflate_one", "_weave", "_drain"):
+                return 0
             if name in tp_modes.OWNER_KERNELS:
                 return hits if label in tp_modes.OWNER else 0
             if label in tp_modes.OWNER and name == "_two_halves":
@@ -468,6 +482,9 @@ def check(job, runinfo, samples, save_file=True):
 
         sequence_names = (
             *tp_modes.OWNER_KERNELS,
+            "_overlap",
+            "_last",
+            "_read_plain",
             "_two_halves",
             "_pair_down",
             "_joint_down",

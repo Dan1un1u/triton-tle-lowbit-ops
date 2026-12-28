@@ -71,6 +71,7 @@ def tapped(self, *args, **kw):
                 "seq_push",
                 "seq_interleave",
                 "seq_uneven",
+                "seq_stream",
                 "owner_split",
             )
         ):

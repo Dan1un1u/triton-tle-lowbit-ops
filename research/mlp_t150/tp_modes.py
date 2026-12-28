@@ -25,24 +25,34 @@ SEQUENCE = {f"seq{i}": i for i in (1, 4, 8, 16, 24, 32, 36, 40, 42, 44, 46, 48)}
 OWNER = {"seq48tail"}
 OWNER_KERNELS = ("_metadata", "_sizes", "_descriptors", "_own", "_extra", "_owner_gate")
 WAVE = {"seq48wave"} | OWNER
-PIPE = {"seq48pipe"} | WAVE
+WIRE = {"seq48wire"}
+PIPE = {"seq48pipe"} | WAVE | WIRE
 PUSH = {"seq48push", "seq48direct"} | PIPE
 ROUTE = {"seq48route", "seq48direct"} | PIPE
 DEFERRED = {"seq48late", "seq48latebf"} | PUSH | ROUTE
-PLAIN = {"seq48bf", "seq48latebf"}
+PLAIN = {"seq48bf", "seq48latebf"} | WIRE
 PARENTS = {"seq48late": "seq48", "seq48bf": "seq48", "seq48latebf": "seq48late"}
 PARENTS.update({name: "seq48late" for name in PUSH | ROUTE})
 PARENTS["seq48direct"] = "seq48route"
 PARENTS["seq48pipe"] = "seq48direct"
 PARENTS["seq48wave"] = "seq48pipe"
 PARENTS["seq48tail"] = "seq48wave"
+PARENTS["seq48wire"] = "seq48wave"
 SEQUENCE.update({name: 48 for name in PARENTS})
 OPTIONS = ("none", *BASIC, *BITPLANE, *FLOAT, STRIPED, NINE, *SEQUENCE)
 
 
 def expected(codec, keys):
     return {
-        k: 192 * (2 if codec in OWNER and k == "_finish_packed" else 1) for k in keys
+        k: 192
+        * (
+            2
+            if codec in OWNER and k == "_finish_packed"
+            else 3
+            if codec in WIRE and k == "_overlap"
+            else 1
+        )
+        for k in keys
     }
 
 

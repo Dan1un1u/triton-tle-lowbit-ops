@@ -83,7 +83,20 @@ class DownInputs:
     def run(self, pair, weights, mode):
         import seq_interleave
 
-        if mode in tp_modes.WAVE:
+        if mode in tp_modes.WIRE:
+            import seq_stream
+
+            result = seq_stream.run(
+                pair,
+                self.args,
+                weights,
+                (512, 768, 512, 256),
+                128,
+                True,
+                16,
+                retain=self.reference is not None,
+            )
+        elif mode in tp_modes.WAVE:
             import seq_uneven
 
             result = seq_uneven.best(
