@@ -133,6 +133,7 @@ def validate(
     git=False,
     isolated=False,
     standalone=False,
+    against=(),
 ):
     rows = []
     ids = set()
@@ -145,6 +146,9 @@ def validate(
             if standalone
             else [load(folder / (s + suffix + ".json")) for s in ("", "safe")]
         )
+        for before in against:
+            assert before != prefix and before.replace("_", "").isalnum()
+            studies.append(load(folder / (before + suffix + ".json")))
         if isolated:
             studies.append(load(folder / ("isolated" + suffix + ".json")))
         dims, cols = assemble(studies + [current], cohort != "rep")
@@ -191,10 +195,24 @@ if __name__ == "__main__":
     p.add_argument("--git", action="store_true")
     p.add_argument("--isolated", action="store_true")
     p.add_argument("--standalone", action="store_true")
+    p.add_argument(
+        "--against",
+        action="append",
+        default=[],
+        help="additional disjoint arm prefix using the identical input sequence and hardware",
+    )
     p.add_argument("--output", type=Path, required=True)
     a = p.parse_args()
     out = validate(
-        a.dir, a.cohorts, a.method, a.prefix, a.lock, a.git, a.isolated, a.standalone
+        a.dir,
+        a.cohorts,
+        a.method,
+        a.prefix,
+        a.lock,
+        a.git,
+        a.isolated,
+        a.standalone,
+        a.against,
     )
     a.output.write_text(json.dumps(out, indent=1, allow_nan=False) + "\n")
     print(

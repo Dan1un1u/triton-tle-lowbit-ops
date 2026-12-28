@@ -157,6 +157,9 @@ def make(root, aggregate=None):
         }
         for tag, r in pairs.items()
     }
+    memory = read(root, "mirror_report")["modes"]
+    if (root / "wide_memory.json").is_file():
+        memory.update(read(root, "wide_memory")["modes"])
     return dict(
         names=names,
         hashes=hashes,
@@ -166,7 +169,7 @@ def make(root, aggregate=None):
         ops=op_table(root),
         valid=correct,
         paired=local,
-        memory=read(root, "mirror_report")["modes"],
+        memory=memory,
     )
 
 

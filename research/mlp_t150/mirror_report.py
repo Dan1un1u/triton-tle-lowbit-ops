@@ -18,8 +18,14 @@ def audit(root, control, arms):
     assert len(loads) == 192
     assert read("load1") == loads
     pairs = read(control)
-    assert set(pairs) == {"seq48wave", "seq48tail"}
-    v = deltas(pairs["seq48wave"], pairs["seq48tail"])
+    old, active_control = list(pairs)
+    assert (old, active_control) in (
+        ("seq48wave", "seq48tail"),
+        ("seq48tail", "seq48line"),
+        ("seq48line", "seq48wide"),
+    )
+    reference = "seq48wave" if old == "seq48wave" else active_control
+    v = deltas(pairs[old], pairs[active_control])
     assert v["same_tokens"] == v["n"]
     out = dict(paired=v, modes={})
     for name in [control] + list(arms):
@@ -30,7 +36,6 @@ def audit(root, control, arms):
             "devices",
             "shard",
             "base",
-            "samples",
             "decode",
             "decode_packet",
             "gate_silu",
@@ -38,6 +43,7 @@ def audit(root, control, arms):
             "window",
         ):
             assert info[k] == ref[k], k
+        assert 0 < info["samples"] <= ref["samples"] == len(pairs[reference])
         engines = read(name + "_dispatch")
         expected = tp_modes.weight_budget(mode)
         n = tp_modes.PARTIAL.get(mode, 128)
@@ -53,22 +59,17 @@ def audit(root, control, arms):
             assert cfg["weight_bytes"] == cfg["prepared_bytes"] == expected
             assert cfg["equal_weight_scale_layers"] == list(range(48))
             jits = engines[str(i)]["jit"]
-            for k in (
-                "_owner_gate",
-                "_sizes",
-                "_metadata",
-                "_own",
-                "_extra",
-                "_wave",
-                "_flush",
-                "_piece",
-                "_finish_packed",
-            ):
+            extra = (
+                tp_modes.LINE_KERNELS if mode in tp_modes.LINE else ("_wave", "_flush")
+            )
+            for k in (*tp_modes.OWNER_KERNELS, *extra, "_piece", "_finish_packed"):
                 ops = [x for x in jits if x["name"] == k]
                 assert sum(v["first_warmup"] for v in ops) == 192 * (
                     2 if k == "_finish_packed" else 1
                 ), (k, mode)
-                if k in ("_owner_gate", "_piece"):
+                if k in ("_owner_gate", "_piece", "_strip_tx") and any(
+                    v["first_warmup"] for v in ops
+                ):
                     assert all(v["int8_mma"] for v in ops)
             if n < 128:
                 assert (
@@ -105,9 +106,17 @@ def audit(root, control, arms):
             )
             active = read(name)
             assert len(active) == 1
-            d = deltas(pairs["seq48wave"], next(iter(active.values())))
+            assert list(active) == [
+                f"dual_square_d_down_r_both_split_window_exact_boundary_{mode}_packet"
+            ]
+            # Standalone engine may run an exact prefix of a longer paired panel.
+            d = deltas(pairs[reference][: info["samples"]], next(iter(active.values())))
             assert d["same_tokens"] == d["n"] == info["samples"]
-            row["separate_engine_vs_wave"] = d
+            if reference == "seq48wave":
+                row["separate_engine_vs_wave"] = d
+            else:
+                row["reference"] = reference
+                row["separate_engine"] = d
         out["modes"][mode] = row
     return out
 

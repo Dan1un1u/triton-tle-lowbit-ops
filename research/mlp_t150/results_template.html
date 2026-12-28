@@ -62,7 +62,7 @@ details{margin-top:12px}summary{font-weight:550;font-size:14px;color:var(--blue)
 <div><h3>恢复与加权次序</h3><p>两段整数点积各乘自己的行尺度，归并后再乘共同的逐输出通道尺度。八路专家结果按原顺序加权。恢复位置和浮点舍入点有变化，不能视为与冻结版逐位等价。</p></div>
 <div><h3>流水如何成立</h3><p>沿输出通道切 Down。第一段的八路加权、编码和发送，与第二段的矩阵投影同场执行。只有上一段的全部路由都就绪时才允许读取。最后同步，恢复另一半 token。</p></div>
 <div><h3>触发范围</h3><p>仅针对单板双 die、当前模型和上述输入形状。图内短消息用于单 token Decode。Attention、PV、物理 KV、权重和推理长度保持固定。其他并发或硬件需要独立复测。</p></div>
-</div><h3>常驻权重的独立实跑</h3><div class="scroll"><table id="capacity"></table></div><p class="note">实际内存取自各配置的常驻权重，单位 GiB。这里的耗时差是相对同一板 24 条相同请求的非等宽流水，跨引擎分轮采集。可用空间为首次预热后的读数。</p></section>
+</div><h3>常驻权重的独立实跑</h3><div class="scroll"><table id="capacity"></table></div><p class="note">实际内存取自各配置的常驻权重，单位 GiB。耗时差按表中各自的完整副本对照、同一板 24 条相同请求计算，跨引擎分轮采集。可用空间为首次预热后的读数。</p></section>
 <footer id="sources"></footer></main>
 <script>
 "use strict";
@@ -124,7 +124,7 @@ table('operators',['独立计时边界','厂商 FP16 / ms','自研 W8A8 / ms','�
 table('ablations',['候选','对照','题数','Prefill / ms','Decode / ms','整请求 / ms','整请求 95% 区间','输出相同'],Object.entries(data.paired).map(([k,t])=>[label(k),label(t.base),t.n,sg(t.prefill_s.saved_ms,2),sg(t.decode_s.saved_ms,2),sg(t.wall_s.saved_ms,2),ci(t.wall_s.ci_ms),t.same_tokens+'/'+t.n]));
 const vnames={lateP:'延迟恢复 · 输入 1',lateQ:'延迟恢复 · 输入 2',waveP:'非等宽流水',tailP:'跨端拼尾',wireP:'BF16 传输',mixP:'半量副本',calP:'独立预热 64 专家',lineP:'连续条带写',guardP:'FP16 · 延迟恢复',earlyP:'FP16 · 分别恢复',wideP:'256 行拼尾',wideEarlyP:'宽拼尾 · FP16 分别',wideHalfP:'宽拼尾 · FP16 延迟'};
 table('valid',['实机输入与版本','同合同最坏层','对冻结版最坏层','对冻结版最坏 token'],Object.entries(data.valid).map(([k,t])=>[vnames[k]||k,...t.map((x,j)=>'<span class="'+(x>=.01?'negative':j?'':'positive')+'">'+percent(x,5)+'</span>')]));
-table('capacity',['配置','额外权重 / die','最少可用空间','两端各保留对方专家数','整请求省时 / ms'],Object.entries(data.memory).map(([k,t])=>[label(k),fmt(t.mirror_gib),fmt(Math.min(...t.free_gib)),t.gate_experts+' / 128',t.separate_engine_vs_wave?sg(t.separate_engine_vs_wave.wall_s.saved_ms,2):'—']));
+table('capacity',['配置','额外权重 / die','最少可用空间','对端 Gate 专家数','完整副本对照','整请求省时 / ms'],Object.entries(data.memory).map(([k,t])=>[label(k),fmt(t.mirror_gib),fmt(Math.min(...t.free_gib)),t.gate_experts+' / 128',t.reference?label(t.reference):t.separate_engine_vs_wave?label('seq48wave'):'—',t.separate_engine?sg(t.separate_engine.wall_s.saved_ms,2):t.separate_engine_vs_wave?sg(t.separate_engine_vs_wave.wall_s.saved_ms,2):'—']));
 $('sources').innerHTML='冻结起点 <code>5faa5c074ade</code>　·　'+Object.entries(data.hashes).map(([k,v])=>k+' <code>'+v.slice(0,12)+'</code>').join('　·　')+'<br>源数据位于 research/mlp_t150/evidence。离线汇总不含提问文本、输出明文或模型张量。';
 redraw();chart();
 </script></html>
