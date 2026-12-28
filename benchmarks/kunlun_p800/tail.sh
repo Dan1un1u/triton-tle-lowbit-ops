@@ -4,6 +4,7 @@ if [[ $# != 2 ]]; then
     printf '%s\n' 'Usage: tail.sh timing|boundary RUN_DIR' >&2
     exit 2
 fi
+here=$(cd "$(dirname "$0")" && pwd)
 mode=$1
 run=$2
 mounts=()
@@ -22,7 +23,6 @@ case "$mode" in
        exit 2 ;;
 esac
 
-here=$(cd "$(dirname "$0")" && pwd)
 source "$here/runtime.sh"
 source "$here/device.sh"
 : "${P800_TAIL_FIXTURES:?Set P800_TAIL_FIXTURES to the shared tail input directory}"

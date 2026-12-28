@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import runpy
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -97,6 +99,19 @@ class ReleaseTest(unittest.TestCase):
                 Path("replay-source.json").write_text(json.dumps({"replay_schema": 3}))
                 with self.assertRaises(ValueError):
                     staging.check_stage(root)
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("bash"), "Bash launcher on Linux")
+    def test_boundary_validates_snapshots_before_requesting_a_device(self):
+        # An invalid fixture has to hit the checksum, even from another cwd.
+        with tempfile.TemporaryDirectory() as tmp:
+            for stem in ("c8192-l0", "c16384-l0", "c24576-l0", "c32768-l0", "c32768-l47"):
+                (Path(tmp) / (stem + ".pt")).write_bytes(b"untrusted")
+            result = subprocess.run(["bash", str(HERE / "tail.sh"), "boundary", "unused"],
+                                    cwd=tmp, env={"PV_PAGES_DIR": tmp, "PATH": os.environ["PATH"], "LC_ALL": "C"},
+                                    capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("c32768-l47.pt: FAILED", result.stdout)
+            self.assertNotIn("unbound variable", result.stderr)
 
     def test_scopes_apply_only_to_private_export(self):
         with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
