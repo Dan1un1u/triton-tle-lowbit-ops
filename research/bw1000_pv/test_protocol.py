@@ -185,6 +185,18 @@ class Protocol(unittest.TestCase):
                             expected="bridge-shadow" if i in (2,4) else "mvshadow"
                             self.assertEqual(Path(cmd[cmd.index(flag)+1]).name,expected)
 
+    def test_contiguous_time_windows_keep_pairs_and_all_outputs(self):
+        import next_tables as nt
+        root=Path(__file__).parent/"next_evidence"/"s210suite"
+        info=nt.read(root/"summary.json")
+        arms={k:nt.read(root/(k+".json")) for k in ("split","candidate")}
+        rows=list(nt.time_order(arms,nt.LABELS,"candidate"))
+        self.assertTrue(any("384/384" in r for r in rows))
+        self.assertTrue(any("P50" in r for r in nt.describe(info,nt.LABELS,"candidate")))
+        arms["split"]["rows"].reverse()
+        with self.assertRaises(AssertionError):
+            list(nt.time_order(arms,nt.LABELS,"candidate"))
+
     def test_phase_budget_matches_wall_and_actual_graph(self):
         import phase_budget
         import xml.etree.ElementTree as ET

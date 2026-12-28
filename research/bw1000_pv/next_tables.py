@@ -63,6 +63,11 @@ def describe(stat, names, target):
                    str(v["tasks"]["all"]["hits"])+"/"+str(n)]
     yield from table(["配置","Prefill s","Decode s","整请求 s","整请求 P95 s",
                       "相对 BF16" if "bf16" in arms else "相对 1119","总答对"],rows())
+    def tails():
+        for k,v in arms.items():
+            yield [names[k],*(f'{v["times"][t][q]:.5f}' for t in times for q in ("p50","p95"))]
+    yield from table(["配置","Prefill P50 s","Prefill P95 s","Decode P50 s","Decode P95 s",
+                      "整请求 P50 s","整请求 P95 s"],tails())
     def speed():
         for ref in arms:
             key=target+"_vs_"+ref
@@ -104,6 +109,42 @@ def describe(stat, names, target):
         if v["checked"]>0:
             yield (f'- {names[key]} 检查 {v["checked"]:,} 个 KV 头次，其中 {v["protected"]:,} 个触发局部范围保护，'
                    f'合计重算 {v["rescue_waves"]:,} 个 wave。')
+    yield ""
+
+
+def time_order(arms,names,target):
+    """Describe drift across six contiguous shards and fully equal outputs."""
+    import statistics
+    from next_stage import validate
+    for d in arms.values():
+        validate(d)
+    assert len({d["config"]["bus"] for d in arms.values()})==1
+    assert len({d["config"]["case_set"] for d in arms.values()})==1
+    data=arms[target]["rows"]
+    def index(rows):
+        return [(r["request"],r["domain"],r["shard"],r["index"]) for r in rows]
+    assert [r["shard"] for r in data]==[s for s in range(6) for _ in range(64)]
+    def checks():
+        for key,d in arms.items():
+            if key==target:
+                continue
+            rows=d["rows"]
+            assert index(rows)==index(data)
+            same=[(x,y) for x,y in zip(rows,data,strict=True) if x["response"]==y["response"]]
+            def savings(phase):
+                delta=[(x[phase]-y[phase])*1000 for x,y in zip(rows,data,strict=True)]
+                groups=[statistics.fmean(delta[i:i+64]) for i in range(0,len(data),64)]
+                return f"{min(groups):+.2f} 至 {max(groups):+.2f}"
+            identical=(f'{statistics.fmean((x["decode_s"]-y["decode_s"])*1000 for x,y in same):+.2f}'
+                       if same else "无")
+            yield [names[key],savings("prefill_s"),savings("decode_s"),savings("wall_s"),
+                   f"{len(same)}/{len(data)}",identical]
+    yield f"**{names[target]}的时间顺序敏感性**"
+    yield ""
+    yield from table(["对照","分片 Prefill 净省 ms","分片 Decode 净省 ms","分片整请求净省 ms",
+                      "128 个输出完全相同","相同输出子集的 Decode 均值净省 ms"],checks())
+    yield ("先求连续六个 64 题分片各自的配对均值，再列最小值和最大值。"
+           "最后一列只用于排查生成内容变化的影响，不参与正式评分。")
     yield ""
 
 
@@ -154,12 +195,13 @@ def main():
     ap.add_argument("--name",default=None)
     ap.add_argument("--operator",action="store_true")
     ap.add_argument("--live",action="store_true")
+    ap.add_argument("--order-check",action="store_true")
     a=ap.parse_args()
     from next_check import check
     import contextlib,io
     with contextlib.redirect_stdout(io.StringIO()):
         check(a.folder)
-    assert not(a.operator and a.live)
+    assert sum((a.operator,a.live,a.order_check))<=1
     if a.operator:
         stream=detail(a.folder)
     elif a.live:
@@ -171,7 +213,10 @@ def main():
         if a.name:
             names[a.target]=a.name
         stat=read(a.folder/"summary.json")
-        stream=describe(stat,names,a.target)
+        if a.order_check:
+            stream=time_order({k:read(a.folder/(k+".json")) for k in stat["arms"]},names,a.target)
+        else:
+            stream=describe(stat,names,a.target)
     print("\n".join(stream))
 
 
