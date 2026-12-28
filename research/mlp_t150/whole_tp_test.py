@@ -52,7 +52,7 @@ def trial(c, pair, options):
         # Even the supplemental cached-size version computes destinations and
         # expands tokens during timing. The only difference is the host sizes.
         inv, idx, sizes, _ = m.ixf.moe_compute_token_index(ids, 128)
-        expanded = m.ixf.moe_expand_input(x, idx, 65536, 8)
+        expanded = m.ixf.moe_expand_input(x, idx, 65536, 8, inv)
         rows = sizes.cpu() if dynamic else c.sizes
         g = m.ixf.moe_w16a16_group_gemm(expanded, wu, torch.float16, rows, format="TN")
         h = m.ixf.silu_and_mul(g)
@@ -93,8 +93,18 @@ def trial(c, pair, options):
         p = seq_path.DownInputs((q, left[2], right[2], s, left[3], route, *dp), None)
         return p.run(pair, w[local], "seq48wide")
 
-    fp_input = m.ixf.moe_expand_input(x, c.ix, 65536, 8)
-    assert torch.equal(fp_input, x[c.routes.long() // 8])
+    fp_input = m.ixf.moe_expand_input(x, c.ix, 65536, 8, c.inv)
+    ref_input = x[c.routes.long() // 8]
+    assert (
+        torch.isfinite(x).all()
+        and torch.isfinite(wu).all()
+        and torch.isfinite(wd).all()
+    )
+    assert torch.equal(fp_input, ref_input), (
+        (fp_input.shape, fp_input.dtype),
+        (ref_input.shape, ref_input.dtype),
+        (fp_input.view_as(ref_input) != ref_input).sum().item(),
+    )
     ops = {
         "vendor_fp16": fp,
         "vendor_known_counts": lambda: fp(False),

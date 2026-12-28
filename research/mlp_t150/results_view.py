@@ -58,6 +58,7 @@ def profiles(root):
     runs = [
         ("prBase6", "冻结版"),
         ("prEP6", "通道分片"),
+        ("colsTrace", "通道三段流水"),
         ("lPr", "延迟恢复"),
         ("pipeTrace", "等宽流水"),
         ("waveTrace", "非等宽流水"),
@@ -154,6 +155,7 @@ def make(root, aggregate=None):
         "guardP",
         "earlyP",
         "calP",
+        "colsP",
         "wideP",
         "wideEarlyP",
         "wideHalfP",

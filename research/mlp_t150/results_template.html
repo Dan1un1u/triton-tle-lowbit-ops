@@ -60,9 +60,9 @@ details{margin-top:12px}summary{font-weight:550;font-size:14px;color:var(--blue)
 <h3>从输入和权重独立复算</h3><div class="scroll"><table id="valid"></table></div>
 <p class="note">同合同 PyTorch 验证实现，原 W8A8 检验不同舍入及通信引起的算法偏差。每行来自一条真实请求的 4 块 × 48 层，覆盖两个 rank。单个 token 极值单列，橙色标记达到或超过 1% 的项目。模型质量以上方的自然生成结果为准。</p></section>
 <section><div class="title"><h2><b>06</b>硬件条件与复现边界</h2></div><div class="facts">
-<div><h3>激活与权重的放置</h3><p>冻结版每端投影同一批 token 的不同通道。新方案让各端负责一半 token 的两份投影，保持两组动态尺度。每端额外常驻 13.56 GiB 权重。实际部署要留出 KV、激活、图和通信缓冲区。</p></div>
+<div><h3>激活与权重的放置</h3><p>冻结版每端投影同一批 token 的不同通道。按 token 分片时，各端负责一半 token 的两份投影，保持两组动态尺度，每端额外常驻 13.56 GiB 权重。通道三段流水保留原有权重分片，每端的双缓冲通信区共 41 MiB。实际部署要留出 KV、激活、图和通信缓冲区。</p></div>
 <div><h3>恢复与加权次序</h3><p>两段整数点积各乘自己的行尺度，归并后再乘共同的逐输出通道尺度。八路专家结果按原顺序加权。恢复位置和浮点舍入点有变化，不能视为与冻结版逐位等价。</p></div>
-<div><h3>流水如何成立</h3><p>沿输出通道切 Down。第一段的八路加权、编码和发送，与第二段的矩阵投影同场执行。只有上一段的全部路由都就绪时才允许读取。最后同步，恢复另一半 token。</p></div>
+<div><h3>流水如何成立</h3><p>沿输出通道切 Down。第一段的八路加权、编码和发送，与第二段的矩阵投影同场执行。只有上一段的全部路由都就绪时才允许读取。最后同步。按 token 分片时恢复对端的 token，按通道分片时逐点合并两端的部分和。</p></div>
 <div><h3>触发范围</h3><p>仅针对单板双 die、当前模型和上述输入形状。图内短消息用于单 token Decode。Attention、PV、物理 KV、权重和推理长度保持固定。其他并发或硬件需要独立复测。</p></div>
 </div><h3>常驻权重的独立实跑</h3><div class="scroll"><table id="capacity"></table></div><p class="note">实际内存取自各配置的常驻权重，单位 GiB。耗时差按表中各自的完整副本对照、同一板 24 条相同请求计算，跨引擎分轮采集。可用空间为首次预热后的读数。</p></section>
 <footer id="sources"></footer></main>
@@ -72,7 +72,7 @@ const data=__DATA__;
 
 
 const $=id=>document.getElementById(id), fmt=(x,d=3)=>Number(x).toFixed(d),sg=(x,d=1)=>((Math.abs(x)<.5*10**(-d))?'':x>0?'+':'−')+fmt(Math.abs(x),d),ci=(arr,m=1,d=2)=>'['+arr.map(x=>fmt(m*x,d)).join(', ')+']', percent=(v,d=1)=>fmt(v*100,d)+'%';
-const modes={bf16:'BF16',native:'原生 W8A8',native_sep:'原生 W8A8 · RoPE 分离',block:'full_block127',seq48late:'延迟恢复',seq48wave:'非等宽流水',seq48wire:'BF16 传输',seq48tail:'跨端拼尾',seq48pipe:'等宽流水',seq48push:'提前发送',seq48route:'本地路由',seq48direct:'直接写出',seq48mix64:'半量副本',seq48cal32:'预热 32 专家',seq48cal48:'预热 48 专家',seq48cal64:'预热 64 专家',seq48cal80:'预热 80 专家',seq48cal96:'预热 96 专家',seq48line:'连续条带写',seq48wide:'256 行拼尾',seq48widecal64:'宽拼尾 · 64 专家',seq48widecal80:'宽拼尾 · 80 专家',seq48earlyhalf:'FP16 · 分别恢复',seq48half:'FP16 · 延迟恢复',seq48early:'BF16 · 分别恢复',seq48widehalf:'宽拼尾 · FP16 延迟',seq48wideearly:'宽拼尾 · FP16 分别'};
+const modes={cols3:'通道三段流水',e2g32:'通道分片',bf16:'BF16',native:'原生 W8A8',native_sep:'原生 W8A8 · RoPE 分离',block:'full_block127',seq48late:'延迟恢复',seq48wave:'非等宽流水',seq48wire:'BF16 传输',seq48tail:'跨端拼尾',seq48pipe:'等宽流水',seq48push:'提前发送',seq48route:'本地路由',seq48direct:'直接写出',seq48mix64:'半量副本',seq48cal32:'预热 32 专家',seq48cal48:'预热 48 专家',seq48cal64:'预热 64 专家',seq48cal80:'预热 80 专家',seq48cal96:'预热 96 专家',seq48line:'连续条带写',seq48wide:'256 行拼尾',seq48widecal64:'宽拼尾 · 64 专家',seq48widecal80:'宽拼尾 · 80 专家',seq48earlyhalf:'FP16 · 分别恢复',seq48half:'FP16 · 延迟恢复',seq48early:'BF16 · 分别恢复',seq48widehalf:'宽拼尾 · FP16 延迟',seq48wideearly:'宽拼尾 · FP16 分别'};
 const label=k=>modes[k]||k;
 function nav(id,choices,initial,fn){
  $(id).innerHTML=Object.entries(choices).map(([v,t])=>'<button type="button" data-k="'+v+'" aria-pressed="'+(v===initial)+'">'+t+'</button>').join('');
@@ -128,7 +128,7 @@ nav('phase',{prefill:'Prefill',decode:'Decode'},phase,k=>{phase=k;chart()});
 nav('ranks',{0:'Rank 0',1:'Rank 1'},'0',k=>{rank=Number(k);chart()});
 table('operators',['独立计时边界','厂商 FP16 / ms','自研 W8A8 / ms','加速比'],data.ops.map(([k,a,b])=>[k,fmt(a,5),fmt(b,5),fmt(a/b)+'×']),6);
 table('ablations',['候选','对照','题数','Prefill / ms','Decode / ms','整请求 / ms','整请求 95% 区间','输出相同'],Object.entries(data.paired).map(([k,t])=>[label(k),label(t.base),t.n,sg(t.prefill_s.saved_ms,2),sg(t.decode_s.saved_ms,2),sg(t.wall_s.saved_ms,2),ci(t.wall_s.ci_ms),t.same_tokens+'/'+t.n]));
-const vnames={lateP:'延迟恢复 · 输入 1',lateQ:'延迟恢复 · 输入 2',waveP:'非等宽流水',tailP:'跨端拼尾',wireP:'BF16 传输',mixP:'半量副本',calP:'独立预热 64 专家',lineP:'连续条带写',guardP:'FP16 · 延迟恢复',earlyP:'FP16 · 分别恢复',wideP:'256 行拼尾',wideEarlyP:'宽拼尾 · FP16 分别',wideHalfP:'宽拼尾 · FP16 延迟'};
+const vnames={colsP:'通道三段流水',lateP:'延迟恢复 · 输入 1',lateQ:'延迟恢复 · 输入 2',waveP:'非等宽流水',tailP:'跨端拼尾',wireP:'BF16 传输',mixP:'半量副本',calP:'独立预热 64 专家',lineP:'连续条带写',guardP:'FP16 · 延迟恢复',earlyP:'FP16 · 分别恢复',wideP:'256 行拼尾',wideEarlyP:'宽拼尾 · FP16 分别',wideHalfP:'宽拼尾 · FP16 延迟'};
 table('valid',['实机输入与版本','同合同最坏层','对冻结版最坏层','对冻结版最坏 token'],Object.entries(data.valid).map(([k,t])=>[vnames[k]||k,...t.map((x,j)=>'<span class="'+(x>=.01?'negative':j?'':'positive')+'">'+percent(x,5)+'</span>')]));
 table('capacity',['配置','额外权重 / die','最少可用空间','对端 Gate 专家数','完整副本对照','整请求省时 / ms'],Object.entries(data.memory).map(([k,t])=>[label(k),fmt(t.mirror_gib),fmt(Math.min(...t.free_gib)),t.gate_experts+' / 128',t.reference?label(t.reference):t.separate_engine_vs_wave?label('seq48wave'):'—',t.separate_engine?sg(t.separate_engine.wall_s.saved_ms,2):t.separate_engine_vs_wave?sg(t.separate_engine_vs_wave.wall_s.saved_ms,2):'—']));
 $('sources').innerHTML='冻结起点 <code>5faa5c074ade</code>　·　'+Object.entries(data.hashes).map(([k,v])=>k+' <code>'+v.slice(0,12)+'</code>').join('　·　')+'<br>源数据位于 research/mlp_t150/evidence。离线汇总不含提问文本、输出明文或模型张量。';
