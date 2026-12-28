@@ -1,0 +1,17 @@
+{
+  "board": "0000:09:00.0",
+  "source": "ff3165d754ee12ad2b1d84e95ed0a7c61f293670",
+  "files": {
+    "v1119.json": "c055025a3e42da0aac05b692fe03dae0c48a9fcb2c11d01a78e1b94d56e8ebca",
+    "candidate.json": "9f5e7929099f701a972448cb717ff093c47671f111f059ce4f421ddec1f6e2f9",
+    "bridge_natural.json": "287f17c5d657cbdca374abe8808b572dc1325321e36fbdc9d1cedbde7086662b",
+    "summary.json": "9799d27ddf5a77e41a8f3b07e86a5c422035f76b7bbd45ffe4b1bc3cb12c16bb"
+  },
+  "notes": {
+    "order": [
+      "v1119",
+      "candidate",
+      "bridge_natural"
+    ]
+  }
+}

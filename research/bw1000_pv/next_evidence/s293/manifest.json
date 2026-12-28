@@ -1,0 +1,10 @@
+{
+  "source": "c86781d4af640ea9dcd9d842e1ee84299b373d3f",
+  "board": "0000:85:00.0",
+  "files": {
+    "router_watch.json": "53f9191393786f00f6e25f4e41e7e71c99ede84dba71036d29164e50b27bdb71"
+  },
+  "notes": {
+    "diagnostic": true
+  }
+}
