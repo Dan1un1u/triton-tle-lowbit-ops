@@ -1,8 +1,10 @@
 # Triton-TLE 低比特算子
 
-**天垓 150 · full_block127**　[从这里上手](docs/tiangai150-owner-quickstart.md) · [384 题同板评测](research/pv_quant/STAGE_32K.md) · [量化合同](research/pv_quant/BLOCK_V.md)
+**天垓 150 · cols3x4**　[负责人上手与首周任务](docs/tiangai150-owner-quickstart.md) · [交接实测](research/mlp_t150/validation.json) · [研究数据](https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/ee5b6542ecaa45bbab67296c0375713f25875c1d/research/mlp_t150/RESULTS.md)
 
-当前开发基线为 Qwen3-30B-A3B-Instruct-2507 W8A8 混合 PV。32K 输入、128 输出下整请求均值 5.537 秒，相对 BF16 为 1.628×。请用 `research/pv_quant/stage_run.sh` 的 `reproduce` 与 `develop`。旧版 `replay-32k.sh pair` 和默认 `frozen` 均指向早期浮点 PV。
+Qwen3-30B-A3B-Instruct-2507，单板双 die、TP=2、8K 分块、32K 输入、128 自然生成。384 题整请求均值 5.1358 秒，相对同轮 BF16 为 1.730×。保留 full_block127 Attention，更新 MoE 与跨 die 通信，无需镜像专家权重。
+
+从仓库根目录执行 `bash research/mlp_t150/owner.sh reproduce` 复跑，执行 `bash research/mlp_t150/owner.sh develop` 比较当前源码。旧入口仅用于[复跑上一版](docs/tiangai150-block127-owner.md)。
 
 ## 其他平台的历史资料（910C）
 

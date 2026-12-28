@@ -530,10 +530,11 @@ def main():
                         raise ValueError("Missing real route inputs")
                     print("REPLAY", folder)
                 else:
-                    trace = folder / "kernel.json"
-                    if not trace.is_file() or not trace.stat().st_size:
-                        raise ValueError("Missing device trace")
-                    print("TRACE", trace)
+                    for rank in (0, 1):
+                        trace = folder / f"kernel-rank{rank}.json"
+                        if not trace.is_file() or not trace.stat().st_size:
+                            raise ValueError(f"Missing device trace for rank {rank}")
+                        print("TRACE", trace)
             if report is None:
                 parent = (
                     Path(
