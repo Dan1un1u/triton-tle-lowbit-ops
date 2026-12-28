@@ -27,8 +27,7 @@
       "replay": "backends/hygon_bw1000/tools/replay.sh"
     },
     "kunlun_p800": {
-      "handoff": null,
-      "status": "This is the P800 source snapshot. Run benchmarks/kunlun_p800/replay.sh here, or restore the pinned handoff from main.",
+      "handoff": "f5897f4838796a1e5fbec909ce6e6bd7d190cdc1",
       "handbook": "docs/p800-owner-quickstart.md",
       "baseline_tag": "qwen3-30b-p800-handoff-20261229",
       "replay": "benchmarks/kunlun_p800/replay.sh",
