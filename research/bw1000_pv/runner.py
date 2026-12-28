@@ -147,6 +147,7 @@ def launch():
             "expert-pmc",
             "producer",
             "key-range",
+            "expert-tail",
             "norm-qkv",
             "norm-router",
             "norm-probe",
@@ -339,7 +340,7 @@ def launch():
         unseen.verify(a.panel)
         extra += ["-v", str(a.panel.resolve(strict=True)) + ":/unseen:ro"]
     if a.first_inputs:
-        assert a.action in ("op", "rescue", "delta", "design", "fit") and a.inputs
+        assert a.action in ("op", "rescue", "delta", "design", "fit", "expert-tail") and a.inputs
         extra += ["-v", str(a.first_inputs.resolve(strict=True)) + ":/first:ro"]
     if "--snapshot-layers" in a.args:
         assert a.action=="model" and a.capture_to and "--solo" in a.args
@@ -437,6 +438,7 @@ def launch():
         "route": ["route", "custom", "/work/route_replay.py"],
         "producer": ["producer", "custom", "/work/qkv_replay.py"],
         "key-range": ["key-range", "custom", "/work/key_range.py"],
+        "expert-tail": ["expert-tail", "custom", "/work/expert_tail.py"],
         "norm-qkv": ["norm-qkv", "custom", "/work/norm_qkv.py"],
         "norm-router": ["norm-router", "custom", "/work/norm_router.py"],
         "norm-probe": ["norm-probe", "custom", "/work/norm_probe.py"],
