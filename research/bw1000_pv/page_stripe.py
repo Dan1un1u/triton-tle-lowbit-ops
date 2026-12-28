@@ -30,11 +30,19 @@ def _stripe(Partial, Maximum, Mass, Out, HEADS:tl.constexpr, PERM:tl.constexpr, 
     index=start+split
     lane=tl.arange(0,HEADS*4)
     offset=(g*HEADS*4)%1024
+    if COARSE>=2:
+        # D300. At CTA g the packet starts on a multiple of HEADS*4
+        # floats. The compiler may lose this fact through the modulo.
+        offset=tl.multiple_of(offset,HEADS*4)
     part=offset+lane
+    if COARSE>=2:
+        part=tl.max_contiguous(tl.multiple_of(part,HEADS*4),HEADS*4)
     raw=tl.load(Partial+index[:,None]*1024+part[None,:])
     finish=tl.load(Partial+(start+256)*1024+part)
     head=(offset//4)%8+tl.arange(0,HEADS)
-    if COARSE==1:
+    if COARSE>=2:
+        head=tl.max_contiguous(tl.multiple_of(head,HEADS),HEADS)
+    if COARSE==1 or COARSE==3:
         head=tl.inline_asm_elementwise("v_mov_b32 $0, $1",constraints="=v,v",
              args=[head],dtype=tl.int32,is_pure=True,pack=1)
     meta=index[:,None]*8+head[None,:]
@@ -54,14 +62,16 @@ def _stripe(Partial, Maximum, Mass, Out, HEADS:tl.constexpr, PERM:tl.constexpr, 
 def launch(mode,buf,y):
     if mode is None:
         return merge(12,buf,y)
-    heads,perm,coarse=mode
-    return _stripe[(1024//heads,)](*buf,y,heads,perm,coarse,num_warps=1)
+    heads,perm,coarse,*waves=mode
+    assert heads in (1,2,4,8)
+    return _stripe[(1024//heads,)](*buf,y,heads,perm,coarse,num_warps=waves[0] if waves else 1)
 
 
 def run(cases,lib,report,opts):
     from page_replay import delta
     plans={"stock":None,"four":(4,0,0),"two":(2,0,0),"eight":(8,0,0),
-           "four_lane":(4,0,1),"two_lane":(2,0,1),"rotate":(4,1,0),"transpose":(4,2,0)}
+           "vec4":(4,0,2),"vec4_lane":(4,0,3),"vec2":(2,0,2),"vec4_2w":(4,0,2,2),
+           "vec8":(8,0,2),"vec8_2w":(8,0,2,2),"vec8_4w":(8,0,2,4)}
     count=len(cases)
     buffers=[storage(32896,"cuda") for _ in cases]
     out={k:[torch.empty_like(ref[0]) for _,ref in cases] for k in plans}
