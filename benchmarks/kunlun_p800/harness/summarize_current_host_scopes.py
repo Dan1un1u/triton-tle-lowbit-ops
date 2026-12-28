@@ -5,7 +5,7 @@ from pathlib import Path
 from statistics import median
 import sys
 
-from collect_current_paired_phases import is_xpu0_device_event, read_events, read_prefix, single_xpu_track
+from collect_current_paired_phases import is_xpu0_device_event, is_user_range, read_events, read_prefix, single_xpu_track
 
 raw=Path(sys.argv[1])
 markers, ranges, device = {}, [], []
@@ -16,12 +16,14 @@ for event in read_events(raw):
     name=event.get("name","")
     t, dt=event["ts"],event["dur"]
     phase=read_prefix(name,"portable")
-    if phase:
+    if phase and is_user_range(event):
         assert phase not in markers
         markers[phase]=(t,t+dt)
-    elif name.startswith("P800_SCOPE_"):
+    elif name.startswith("P800_SCOPE_") and is_user_range(event):
         ranges.append((t,t+dt,name.removeprefix("P800_SCOPE_")))
     elif is_xpu0_device_event(event):
+        if phase or name.startswith("P800_SCOPE_"):
+            name="__unresolved_range_alias__"
         tracks.add(event["pid"])
         device.append((t,t+dt,name))
 assert len(markers)==131

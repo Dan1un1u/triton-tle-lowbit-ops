@@ -65,6 +65,8 @@ def official_comparison(path, custom, candidate_medians):
 
 
 def summarize(report, repeats):
+    if not __debug__:
+        raise ValueError("P800 release checks need Python assertions enabled")
     assert report["completed"] and report["effective_graph_mode"] == "FULL_DECODE_ONLY"
     assert (report["input_tokens"], report["output_tokens"]) == (32768, 128)
     options = report["options"]
@@ -76,6 +78,20 @@ def summarize(report, repeats):
     logits = report["projection_logits"]
     assert logits["rows"] == 128 and logits["different_logit_rows"] == 0
     assert logits["different_argmax_rows"] == []
+    if "layout_proof" not in report:
+        raise ValueError("Missing layout_proof. Use the current P800 entry point.")
+    layouts = report["layout_proof"]
+    refs, checks = layouts["stock"], layouts["candidate"]
+    assert len(refs) == len(checks) == 4
+    assert len({r["page_order_sha256"] for r in refs}) == 4
+    for i, (ref, check) in enumerate(zip(refs, checks)):
+        assert ref["slot"] == check["slot"] == i and ref["pages"] == check["pages"] == 257
+        assert len(ref["page_order_sha256"]) == 64
+        assert ref["page_order_sha256"] == check["page_order_sha256"]
+        assert ref["logits"]["rows"] == 128 and len(ref["logits"]["full_logits_sha256"]) == 64
+        assert check["routes"] == {"calls": 192, "checks": 192}
+        assert check["logits"] == dict(rows=128, max_relative_l2=0, different_logit_rows=0,
+                                       different_argmax_rows=[])
     rows = {"stock": [], "candidate": []}
     for index, row in enumerate(report["samples"]):
         order = ("stock", "candidate") if (index // 2) % 2 == 0 else ("candidate", "stock")
@@ -103,7 +119,7 @@ def summarize(report, repeats):
         faster_pairs={key: sum(value > 0 for value in values) for key, values in savings.items()},
         minmax_saving_ms={key: [min(values), max(values)] for key, values in savings.items()},
         samples_ms=savings, route_cases=report["bounded_route_cases"],
-        model_audit=report["bounded_route_model_audit"], logits=logits,
+        model_audit=report["bounded_route_model_audit"], logits=logits, layout_proof=layouts,
     )
 
 

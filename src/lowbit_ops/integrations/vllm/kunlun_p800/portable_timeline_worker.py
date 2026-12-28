@@ -60,6 +60,55 @@ class PortableTimelineWorker(VocabGapMixin, TimelineMixin, ProfileAuditWorker):
     def read_p800_attention_metadata(self):
         return dict(self._decode_attention_metadata.counters)
 
+    def begin_route_layout_audit(self, mode, slot):
+        """Only for untimed checks. Observe the actual page order, never change it."""
+        assert mode in ("record", "compare_fast") and 0 <= slot < 4
+        if mode == "record" and slot == 0:
+            self._p800_layout_refs = {}
+        if mode == "compare_fast":
+            self._p800_logit_reference = self._p800_layout_refs[slot][1]
+        self._p800_audit_slot = slot
+        [[group]] = self.model_runner.attn_groups
+        builder = group.get_metadata_builder(0)
+        old = builder.build
+        pages = []
+        self._p800_page_trace = builder, old, pages
+
+        def watch(*args, **kwargs):
+            meta = old(*args, **kwargs)
+            if meta.num_prefill_tokens == 8192 or len(pages) == 4:
+                # The single active sequence needs one more page for its 127
+                # decode steps. All of those steps fit in the same page.
+                count = (int(meta.max_kv_len) + 127) // 128
+                pages.append(meta.block_tables[0, :count].cpu().tolist())
+            return meta
+
+        builder.build = watch
+        return self.set_p800_logit_audit(mode)
+
+    def finish_route_layout_audit(self):
+        import hashlib
+        import json
+
+        builder, old, pages = self._p800_page_trace
+        builder.build = old
+        self._p800_page_trace = None
+        slot = self._p800_audit_slot
+        assert [len(p) for p in pages] == [64, 128, 192, 256, 257]
+        order = pages[-1]
+        assert len(set(order)) == 257 and all(p == order[:len(p)] for p in pages)
+        key = hashlib.sha256(json.dumps(order, separators=(",", ":")).encode()).hexdigest()
+        record = self._p800_logit_mode == "record"
+        report = self.finish_p800_logit_audit()
+        if record:
+            self._p800_layout_refs[slot] = (key, self._p800_logit_reference)
+        else:
+            assert self._p800_layout_refs[slot][0] == key, (slot, key, "allocator period changed")
+            if slot == 3:
+                self._p800_layout_refs.clear()
+                self._p800_logit_reference = None
+        return dict(slot=slot, pages=len(order), page_order_sha256=key, logits=report)
+
     def set_p800_logit_audit(self, mode):
         assert mode in ("record", "compare_stock", "compare_fast", "disabled")
         self._p800_logit_mode = mode
@@ -87,6 +136,18 @@ class PortableTimelineWorker(VocabGapMixin, TimelineMixin, ProfileAuditWorker):
         from backends.kunlun_p800 import prefill_projection_runtime
 
         return prefill_projection_runtime.stats()
+
+    def read_p800_live_decode_capture(self):
+        from quant_attention import kunlun_decode,decode_active,decode_qk_reuse
+        from backends.kunlun_p800 import raw_decode
+        from pv_features import DECODE_LIVE
+
+        return dict(mode=DECODE_LIVE,plan=list(decode_active.plan(DECODE_LIVE)),
+                    plans=kunlun_decode._ACTIVE_PLANS_CAPTURED,
+                    counts=kunlun_decode._NATIVE_PAGE_COUNT_CAPTURE_CALLS,
+                    bridge=raw_decode._LIVE_BRIDGE_CAPTURE_CALLS,
+                    calls=kunlun_decode._ACTIVE_CAPTURE_CALLS,
+                    pairs=decode_qk_reuse._PAIR_PAGE_QK_CAPTURE_CALLS)
 
     def read_p800_qk_pipeline_capture(self):
         from quant_attention import decode_qk_reuse
@@ -483,7 +544,9 @@ class PortableTimelineWorker(VocabGapMixin, TimelineMixin, ProfileAuditWorker):
         import compact_live
         from backends.kunlun_p800 import portable_runtime
         portable_runtime._PREFILL_TOKEN_Q_CONTEXTS = tuple(contexts)
-        compact_live.BANK_ANCHOR_CONTEXTS = tuple(contexts)
+        # The long kernel reads token-major queries directly. The bank-anchor
+        # writeback is the 8K and 16K variant only.
+        compact_live.BANK_ANCHOR_CONTEXTS = tuple(x for x in contexts if x in (8192, 16384))
         return 0
 
     def set_p800_v_gain_contexts(self, contexts):

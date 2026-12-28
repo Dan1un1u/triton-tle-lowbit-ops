@@ -22,10 +22,15 @@ fi
 p800_verify_environment --model-config "$P800_MODEL_DIR/$model/config.json" --precision "$precision"
 test -f "$P800_MODEL_DIR/$bf16/tokenizer.json"
 native=0 resident=0 headnorm=0 vector=1
-tracing=1
+tracing=0
 entry=(--entrypoint /bin/bash "$P800_IMAGE" -c)
 if [[ "$arm" == portable ]]; then
     native=1 resident=1 headnorm=1 tracing=0
+    # The selected P800 graph counts active pages once per Decode step.
+    if [[ -f "$trial/p800_pv_config.hpp" ]] &&
+            grep -qxF '#define PV_DECODE_COUNTS 1' "$trial/p800_pv_config.hpp"; then
+        export FLAGOS_P800_NATIVE_DECODE_PAGE_COUNTS=1
+    fi
     if [[ "$mode" == profile ]]; then
         tracing=1
         entry=(--entrypoint /usr/local/xprofiler/bin/xprofiler "$P800_IMAGE"
@@ -35,6 +40,7 @@ if [[ "$arm" == portable ]]; then
 fi
 env=(
     -e "P800_EXPECTED_UUID=$uuid"
+    -e "P800_MOE_SCALE_AUDIT=${P800_MOE_SCALE_AUDIT:-0}"
     -e TRITON_ALLOW_NON_CONSTEXPR_GLOBALS=0
     -e CUDA_VISIBLE_DEVICES=0
     -e XMLIR_FORCE_USE_XPU_GRAPH=1

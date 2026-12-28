@@ -193,3 +193,190 @@ extern "C" __device__ void decode_pair_fp16_bridge_group8_stats(
     grouped_bridge<8, true, true>(scores, query_steps, key_steps, value_steps, counts, weights,
                                   packed_stats, unused, task, tile, scale, stride);
 }
+
+template <int Heads, bool PageMajor = false, bool PackedStats = false>
+static __device__ void counted_group_first(
+    _global_ptr_ const unsigned short* scores, _global_ptr_ const float* query_steps,
+    _global_ptr_ const float* key_steps, _global_ptr_ const float* value_steps,
+    _global_ptr_ const float* counts, _global_ptr_ unsigned short* weights,
+    _global_ptr_ float* peaks, _global_ptr_ float* masses, int task, int tile,
+    float scale, int stride) {
+    constexpr int pages = 260;
+    constexpr int width = 128;
+    constexpr int groups = (32 / Heads) * pages;
+    __local__ __attribute__((aligned(64))) unsigned short raw[Heads * width];
+    __local__ __attribute__((aligned(64))) float logits[2 * width];
+    __local__ __attribute__((aligned(64))) float ks[width];
+    __local__ __attribute__((aligned(64))) float vs[width];
+    __local__ __attribute__((aligned(64))) float visits[width];
+    __local__ __attribute__((aligned(64))) float sums[32];
+    __local__ float qs[Heads];
+    __local__ __attribute__((aligned(64))) float stats[2 * Heads];
+    const int first = task * tile;
+    const int end = first + tile < groups ? first + tile : groups;
+    for (int item = first + core_id(); item < end; item += core_num()) {
+        const int page = item % pages;
+        const int first_head = (item / pages) * Heads;
+        const int loc = page * stride + (first_head / 8) * width;
+        // All Heads here share the physical page, KV head, scales, and visit counts.
+        GM2LM_ASYNC(counts + page * width, visits, sizeof(visits));
+        mfence_lm_gm();
+        if (visits[0] > 0.f) {
+        GM2LM_ASYNC(key_steps + loc, ks, sizeof(ks));
+        GM2LM_ASYNC(value_steps + loc, vs, sizeof(vs));
+        GM2LM_ASYNC(query_steps + first_head, qs, sizeof(qs));
+        if constexpr (PageMajor) {
+            GM2LM_ASYNC(scores + (page * 32 + first_head) * width, raw, sizeof(raw));
+        } else {
+            for (int h = 0; h < Heads; ++h) {
+                const int row = (first_head + h) * pages + page;
+                GM2LM_ASYNC(scores + row * width, raw + h * width, width * sizeof(unsigned short));
+            }
+        }
+        mfence_lm_gm();
+        }
+        // pair_rows finishes reading the scores before storing the coefficients.
+        // Reuse the score tile once each pair has produced its logits.
+        const bool whole_page = visits[0] == 1.f && visits[width-1] == 1.f;
+        // Every invalid token would have zero coefficient, peak=-65504
+        // and zero denominator regardless of unobserved KV slots.
+        if (visits[0] == 0.f) {
+            static_assert(Heads==8 && PackedStats && PageMajor,"only for one page and eight Q heads");
+            const auto z=vfloat2fp16_lh((float32x16_t)0.f,(float32x16_t)0.f);
+            for (int j=0;j<Heads*width;j+=32) {
+                vstore_lm_float16x32_mz(raw+j,z,-1);
+            }
+            for (int j=0;j<Heads;++j) {
+                stats[2*j]=-65504.f;
+                stats[2*j+1]=0.f;
+            }
+        } else if (whole_page) {
+            for (int h = 0; h < Heads; h += 2) {
+                pair_rows<false>(raw + h * width, logits, ks, vs, visits, qs + h,
+                                 raw + h * width, sums, stats + 2 * h, scale);
+            }
+        } else {
+            for (int h = 0; h < Heads; h += 2) {
+                pair_rows<true>(raw + h * width, logits, ks, vs, visits, qs + h,
+                                raw + h * width, sums, stats + 2 * h, scale);
+            }
+        }
+        mfence_lm_gm();
+        for (int h = 0; h < Heads; ++h) {
+            const int row = (first_head + h) * pages + page;
+            LM2GM_ASYNC(raw + h * width, weights + row * width, width * sizeof(unsigned short));
+            if constexpr (!PackedStats) {
+                LM2GM_ASYNC(stats + 2 * h, peaks + row, sizeof(float));
+                LM2GM_ASYNC(stats + 2 * h + 1, masses + row, sizeof(float));
+            }
+        }
+        if constexpr (PackedStats) {
+            LM2GM_ASYNC(stats, peaks + item * 2 * Heads, sizeof(stats));
+        }
+        mfence_lm_gm();
+    }
+}
+
+extern "C" __device__ void bridge_live_first(
+    _global_ptr_ const unsigned short* scores, _global_ptr_ const float* query_steps,
+    _global_ptr_ const float* key_steps, _global_ptr_ const float* value_steps,
+    _global_ptr_ const float* counts, _global_ptr_ unsigned short* weights,
+    _global_ptr_ float* packed_stats, _global_ptr_ float* unused, int task, int tile,
+    float scale, int stride) {
+    counted_group_first<8, true, true>(scores, query_steps, key_steps, value_steps, counts, weights,
+                                  packed_stats, unused, task, tile, scale, stride);
+}
+
+template <int Heads, bool PageMajor = false, bool PackedStats = false>
+static __device__ void counted_group_mapped(
+    _global_ptr_ const unsigned short* scores, _global_ptr_ const float* query_steps,
+    _global_ptr_ const float* key_steps, _global_ptr_ const float* value_steps,
+    _global_ptr_ const float* counts, _global_ptr_ unsigned short* weights,
+    _global_ptr_ float* peaks, _global_ptr_ float* masses, int task, int tile,
+    float scale, int stride) {
+    constexpr int pages = 260;
+    constexpr int width = 128;
+    constexpr int groups = (32 / Heads) * pages;
+    __local__ __attribute__((aligned(64))) unsigned short raw[Heads * width];
+    __local__ __attribute__((aligned(64))) float logits[2 * width];
+    __local__ __attribute__((aligned(64))) float ks[width];
+    __local__ __attribute__((aligned(64))) float vs[width];
+    __local__ __attribute__((aligned(64))) float visits[width];
+    __local__ __attribute__((aligned(64))) float sums[32];
+    __local__ float qs[Heads];
+    __local__ __attribute__((aligned(64))) float stats[2 * Heads];
+    const int first = task * tile;
+    const int end = first + tile < groups ? first + tile : groups;
+    for (int t = first + core_id(); t < end; t += core_num()) {
+        const int item=(t*183)%groups;
+        const int page = item % pages;
+        const int first_head = (item / pages) * Heads;
+        const int loc = page * stride + (first_head / 8) * width;
+        // All Heads here share the physical page, KV head, scales, and visit counts.
+        GM2LM_ASYNC(counts + page * width, visits, sizeof(visits));
+        mfence_lm_gm();
+        if (visits[0] > 0.f) {
+        GM2LM_ASYNC(key_steps + loc, ks, sizeof(ks));
+        GM2LM_ASYNC(value_steps + loc, vs, sizeof(vs));
+        GM2LM_ASYNC(query_steps + first_head, qs, sizeof(qs));
+        if constexpr (PageMajor) {
+            GM2LM_ASYNC(scores + (page * 32 + first_head) * width, raw, sizeof(raw));
+        } else {
+            for (int h = 0; h < Heads; ++h) {
+                const int row = (first_head + h) * pages + page;
+                GM2LM_ASYNC(scores + row * width, raw + h * width, width * sizeof(unsigned short));
+            }
+        }
+        mfence_lm_gm();
+        }
+        // pair_rows finishes reading the scores before storing the coefficients.
+        // Reuse the score tile once each pair has produced its logits.
+        const bool whole_page = visits[0] == 1.f && visits[width-1] == 1.f;
+        // Every invalid token would have zero coefficient, peak=-65504
+        // and zero denominator regardless of unobserved KV slots.
+        if (visits[0] == 0.f) {
+            static_assert(Heads==8 && PackedStats && PageMajor,"only for one page and eight Q heads");
+            const auto z=vfloat2fp16_lh((float32x16_t)0.f,(float32x16_t)0.f);
+            for (int j=0;j<Heads*width;j+=32) {
+                vstore_lm_float16x32_mz(raw+j,z,-1);
+            }
+            for (int j=0;j<Heads;++j) {
+                stats[2*j]=-65504.f;
+                stats[2*j+1]=0.f;
+            }
+        } else if (whole_page) {
+            for (int h = 0; h < Heads; h += 2) {
+                pair_rows<false>(raw + h * width, logits, ks, vs, visits, qs + h,
+                                 raw + h * width, sums, stats + 2 * h, scale);
+            }
+        } else {
+            for (int h = 0; h < Heads; h += 2) {
+                pair_rows<true>(raw + h * width, logits, ks, vs, visits, qs + h,
+                                raw + h * width, sums, stats + 2 * h, scale);
+            }
+        }
+        mfence_lm_gm();
+        for (int h = 0; h < Heads; ++h) {
+            const int row = (first_head + h) * pages + page;
+            LM2GM_ASYNC(raw + h * width, weights + row * width, width * sizeof(unsigned short));
+            if constexpr (!PackedStats) {
+                LM2GM_ASYNC(stats + 2 * h, peaks + row, sizeof(float));
+                LM2GM_ASYNC(stats + 2 * h + 1, masses + row, sizeof(float));
+            }
+        }
+        if constexpr (PackedStats) {
+            LM2GM_ASYNC(stats, peaks + item * 2 * Heads, sizeof(stats));
+        }
+        mfence_lm_gm();
+    }
+}
+
+extern "C" __device__ void bridge_live_mapped(
+    _global_ptr_ const unsigned short* scores, _global_ptr_ const float* query_steps,
+    _global_ptr_ const float* key_steps, _global_ptr_ const float* value_steps,
+    _global_ptr_ const float* counts, _global_ptr_ unsigned short* weights,
+    _global_ptr_ float* packed_stats, _global_ptr_ float* unused, int task, int tile,
+    float scale, int stride) {
+    counted_group_mapped<8, true, true>(scores, query_steps, key_steps, value_steps, counts, weights,
+                                  packed_stats, unused, task, tile, scale, stride);
+}

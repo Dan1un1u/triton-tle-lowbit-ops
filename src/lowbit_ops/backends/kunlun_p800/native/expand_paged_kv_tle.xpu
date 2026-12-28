@@ -73,7 +73,7 @@ extern "C" __device__ void expand_paged_kv_native(
                 GM2LM_ASYNC(key_page+index,key_codes+row*code_words,code_words*sizeof(unsigned int));
             }
             mfence_lm_gm();
-            LM2GM_ASYNC(key_codes,k_result+(head*padded+token)*code_words,sizeof(key_codes));
+            LM2GM_ASYNC(key_codes,k_result+(head*active+token)*code_words,sizeof(key_codes));
             for(int row=0;row<panel;++row) {
                 expand_row(codes+row*code_words,bf16_values+row*value_words,value_scale[row]);
             }

@@ -4,11 +4,13 @@ import math
 from pathlib import Path
 
 import torch
+from weakref import ref
 import triton
 import triton.language as tl
 
 from cohort_plan_position64 import calibration_resources, compact_sample_count, prepare_cohort
 from launch_sdnn import SdnnKernel
+from pv_features import pairing, SHORT_SCATTER, LONG_VECTOR, ADAPT_V, FUSED_GAIN, POLICY, layer_number
 
 
 USE_DENSE_DENOMINATOR = False
@@ -50,6 +52,30 @@ def compact_guard(Mass, Inverse, Upper, Flags, STRIDE:tl.constexpr, COL:tl.const
         correction=tl.sum((bad & (row//128==chunk)).to(tl.int32),0)>0
         bits|=correction.to(tl.int32)<<(4+chunk)
     tl.store(Flags+window*32+h,bits)
+
+
+@triton.jit
+def head_guard(Mass, Upper, Forward, Flags, MIN_MASS:tl.constexpr):
+    # Grouped physical row order [window, reordered head, 512 queries].
+    # Judge the same four 128-token regions as compact_guard.
+    pid=tl.program_id(0)
+    row=tl.arange(0,512)
+    p=pid*512
+    address=tl.load(Forward+p).to(tl.int32)
+    dest=address//4096*8+(address%512)//64
+    mass=tl.load(Mass+p+row)
+    peak=tl.load(Upper+pid)
+    invalid=~((mass>0.)&(mass<1.e20))
+    low=~(mass>=MIN_MASS)
+    high=(~((peak>=0.)&(peak<64000.)) & (mass>=64000.))
+    bad=low|high|invalid
+    bits=(tl.sum(low.to(tl.int32),0)>0).to(tl.int32)
+    bits|=(tl.sum(high.to(tl.int32),0)>0).to(tl.int32)<<1
+    bits|=(tl.sum(invalid.to(tl.int32),0)>0).to(tl.int32)<<2
+    for chunk in tl.static_range(4):
+        correction=tl.sum((bad & (row//128==chunk)).to(tl.int32),0)>0
+        bits|=correction.to(tl.int32)<<(4+chunk)
+    tl.store(Flags+dest,bits)
 
 
 @triton.jit
@@ -172,7 +198,13 @@ def _certified_v_steps(device):
     return torch.full((4,),16.,device=device,dtype=torch.float16)
 
 
-def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gain=False,prepared_pv=None):
+@lru_cache(maxsize=16)
+def _budgets(device,policy):
+    from pv_features import budget_matrix
+    return torch.tensor(budget_matrix(policy),device=device,dtype=torch.float32)
+
+
+def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gain=False,prepared_pv=None,*,on_k_reuse=None,refine_peak=None,layer=None,prefix=None,allow_pairing=True):
     assert q.shape==(32,8192,128) and k.size(1) in (8192,16384,24576,32768)
     ctx=k.size(1)
     tile=key_tile(ctx)
@@ -185,8 +217,14 @@ def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gai
     stages=512
     relative_positions = symbol in ("p800_compact_writeback_relative_mask","p800_compact_writeback_bank_anchor")
     split_mass = relative_positions or symbol in ("p800_compact_split_mass", "p800_compact_writeback_overlap")
+    if refine_peak is None:
+        from pv_features import RECENT_MASK
+        refine_peak = not RECENT_MASK and k.size(1)>8192
+    pair_plan=pairing(layer,ctx) if allow_pairing else None
+    if pair_plan:
+        assert symbol=="p800_compact_writeback_overlap" and LONG_VECTOR
     prepare,_,_=prepare_cohort(q,k,v,qs,ks,subgroup=True,with_positions=True,sample_only=True,
-                              compact_plan=split_mass,relative_positions=relative_positions)
+                              compact_plan=split_mass,relative_positions=relative_positions,refine_peak=refine_peak,layer=layer,pair_plan=pair_plan)
     _,lut=calibration_resources(q.device)
     use_exp_preset = (LONG_EXP_PRESET and ctx in (24576, 32768)
                       and symbol == "p800_compact_writeback_overlap")
@@ -203,8 +241,9 @@ def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gai
     mass_buffer = dummy if split_mass else aug
     upper=torch.empty((stages,),device=q.device,dtype=torch.float32)
     checked_guard = USE_CONTIGUOUS_GUARD and split_mass and ctx in (8192,16384)
+    long_guard = LONG_VECTOR and use_exp_preset and split_mass
     use_packed_guard = checked_guard and ctx in PACKED_GUARD_CONTEXTS
-    partial_flags = torch.empty((stages,8),device=q.device,dtype=torch.int32) if use_packed_guard else None
+    partial_flags = torch.empty((stages,8),device=q.device,dtype=torch.int32) if use_packed_guard or long_guard else None
     row_flags = torch.empty((stages * 512,),device=q.device,dtype=torch.uint8) if checked_guard and not use_packed_guard else None
     compact_scale = COMPACT_PREFILL_K_SCALE and ctx in (24576, 32768)
     if ctx in RESIDENT_WORKSPACE_CONTEXTS:
@@ -225,13 +264,36 @@ def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gai
     if paired_v_staging:
         from stage_certified_values import stage_certified_values
 
+    # Integer V gain keeps the auxiliary ones column exact. Use only the
+    # prefix present before either of the long chunks. The Decode cache is
+    # unchanged. The extra four floats are read once per task on roles 4/6.
+    gain_table=factor
+    if ADAPT_V and ctx in (24576, 32768):
+        gain_table=(torch.empty((12 if POLICY else 8,),device=q.device,dtype=torch.float32)
+                    if prefix is None else prefix)
+        factor=gain_table[:4]
+        if POLICY:
+            gain_table[8:].copy_(_budgets(q.device,POLICY)[layer_number(layer)])
+
     def prepare_inputs(value):
+        if prefix is not None:
+            assert ADAPT_V and FUSED_GAIN and gain_table is prefix
+        elif gain_table is not factor and FUSED_GAIN:
+            from pv_gain import estimate_gains
+            estimate_gains(value,gain_table[:8])
+        elif gain_table is not factor:
+            peak=value[:,256:8192].abs().amax(dim=(1,2)).float().clamp_min_(1.e-5)
+            gain_table[4:8].copy_((112./peak).floor_().clamp_(1.,127.))
         destination = resident_k[:, :ctx]
         if destination.data_ptr() != k.data_ptr() or destination.stride() != k.stride():
             destination.copy_(k)
         else:
-            from backends.kunlun_p800.portable_runtime import _count
-
+            # A counter-only callback keeps standalone graph tests independent
+            # of the vLLM worker import order. Production uses the original audit.
+            if on_k_reuse is None:
+                from backends.kunlun_p800.portable_runtime import _count
+            else:
+                _count=on_k_reuse
             _count(f"prefill_k_redundant_copy_elided_{ctx}", 8192)
         if compact_scale:
             cols[:, :ctx].copy_(ks)
@@ -291,13 +353,16 @@ def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gai
             LONG_TAIL_COST_LAUNCHES += len(launches)
         for lo,count in launches:
             launch(q16,resident_k,vals,qstep,cols,lut,aug,dummy,center,upper,
-                   flags,order,0,stages,lo,padded,static_columns,pos,ctx,tail,factor,
+                   flags,order,0,stages,lo,padded,static_columns,pos,ctx,tail,gain_table,
                    clusters=count,cores=8)
 
-    def ranges(args):
+    def ranges(args, *, frozen=False):
         _,_,_,inverse,_=args
-        if use_packed_guard:
-            if USE_VECTOR_GUARD:
+        if pair_plan and not frozen:
+            from vector_guard_raw import run_head_guard
+            run_head_guard(mass_buffer,make.forward,upper,guard,low)
+        elif (long_guard and not frozen) or use_packed_guard:
+            if long_guard or USE_VECTOR_GUARD:
                 from vector_guard_raw import run_vector_guard as range_check
             else:
                 from packed_guard_raw import run_packed_guard as range_check
@@ -325,7 +390,7 @@ def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gai
 
     def contiguous_torch(args):
         if native_normalize:
-            if ctx in (24576, 32768) and DIRECT_NORMALIZE_MODE in ("direct", "verify"):
+            if (SHORT_SCATTER or ctx in (24576, 32768)) and DIRECT_NORMALIZE_MODE in ("direct", "verify"):
                 from normalize_direct_write import normalize_scatter
 
                 forward = make.forward
@@ -354,19 +419,28 @@ def build_compact(q,k,v,qs,ks,output,guard,symbol,output_rows=32,certified_v_gai
         norm=(aug[:,:128]*safe.reciprocal()).bfloat16()
         torch.index_select(norm,0,inverse_flat,out=dst)
 
-    def run(prepare=False):
+    def run(prepare=False, *, before_normalize=None):
         args=ready(prepare)
-        run.shift_reference=(args[2],args[3])
-        run.compact_factor=factor
+        # The executor owns its stages, which in turn own the scratch
+        # tensors. Do not keep it alive through its own closure.
+        runner = owner()
+        runner.shift_reference=(args[2],args[3])
+        runner.compact_factor=gain_table
         matrices(args)
         ranges(args)
+        # The risk bits and their host handoff depend on the unnormalized
+        # partials. They do not consume the final normalized BF16 output.
+        if before_normalize is not None:
+            before_normalize()
         contiguous_torch(args)
 
+    owner = ref(run)
     run.stages=(ready,matrices,ranges,reorder,contiguous_torch)
     run.fast_tasks=flags
     run.upper=upper
+    run.mass_buffer=mass_buffer
+    run.target_rows=None
     make=prepare
     run.history_symbol=symbol
     run.p_shift=shift
     return run
-

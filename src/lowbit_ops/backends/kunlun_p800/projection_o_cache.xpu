@@ -1,0 +1,81 @@
+#include "xpu/kernel/xtdk.h"
+#include "xpu/kernel/xtdk_simd.h"
+
+static __device__ inline uint32x16_t int8_code(float32x16_t ratio) {
+    const auto clipped = vvmax_float32x16((float32x16_t)-127.0f,
+                                         vvmin_float32x16((float32x16_t)127.0f, ratio));
+    return (__builtin_bit_cast(uint32x16_t, clipped + 12582912.0f) - 0x4b400000u) & 255u;
+}
+
+template<bool EXACT_DIV>
+static __device__ inline void encode_bf16_cached(
+    _global_ptr_ const unsigned short *src, _global_ptr_ signed char *dst,
+    _global_ptr_ float *scales, int task, int rows, int tile) {
+    constexpr int width = 4096;
+    constexpr int panel = 512;
+    __local__ __attribute__((aligned(64))) unsigned int words[width / 4];
+    __local__ __attribute__((aligned(64))) unsigned int packed[2][panel / 4];
+    __local__ __attribute__((aligned(64))) int offsets[16];
+    __local__ float scale_buffer[1];
+    static_assert(width==4096 && width%panel==0 && panel%64==0,"vector row");
+    static_assert(sizeof(words)+sizeof(packed)+64+4 <= 6144,"local row");
+    for (int lane = 0; lane < 16; ++lane) offsets[lane] = lane * 8;
+    mfence_lm();
+    const auto pair_offsets = vload_lm_int32x16_mz(offsets, -1);
+    const int first = task * tile;
+    const int end = first + tile < rows ? first + tile : rows;
+    for (int row = first + core_id(); row < end; row += core_num()) {
+        const auto *input = src + row * width;
+        auto *output = dst + row * width;
+        int32x16_t peak_by_lane = (int32x16_t)0;
+        // Process two half-rows, keeping the second half on chip.
+        for (int h = 0; h < 2; ++h) {
+        GM2LM_ASYNC(input + h * (width / 2), words, width);
+        mfence_lm_gm();
+        for (int j = 0; j < width / 4; j += 16) {
+            const auto x = vload_lm_uint32x16_mz(words + j, -1);
+            const auto a = __builtin_bit_cast(int32x16_t, x & 0x7fffu);
+            const auto b = __builtin_bit_cast(int32x16_t, (x >> 16) & 0x7fffu);
+            peak_by_lane = vvmax_int32x16(peak_by_lane, vvmax_int32x16(a, b));
+        }
+        }
+        const float peak = __builtin_xpu_bitcast_to_float(
+            static_cast<unsigned int>(vrmax_int32x16(peak_by_lane)) << 16
+        );
+        const float scale = peak == 0.0f ? 1.0f : peak * (1.0f / 127.0f);
+        const float inverse = 1.0f / scale;
+        scale_buffer[0] = scale;
+        mfence_lm();
+        LM2GM_ASYNC(scale_buffer, scales + row, sizeof(float));
+        for (int stage=0;stage<width;stage+=panel) {
+            const int start = (stage+width/2) % width;
+            if (stage==width/2) {
+                mfence_lm_gm();
+                GM2LM_ASYNC(input,words,width);
+                mfence_lm_gm();
+            }
+            const int bank = (start / panel) & 1;
+            auto *buffer = words + (start % (width / 2)) / 2;
+            for (int j = 0; j < panel / 4; j += 16) {
+                const auto e = vgather_lm_uint32x16_mz(buffer + 2*j, pair_offsets, -1);
+                const auto o = vgather_lm_uint32x16_mz(buffer + 2*j + 1, pair_offsets, -1);
+                const auto a = __builtin_bit_cast(float32x16_t, e << 16);
+                const auto b = __builtin_bit_cast(float32x16_t, e & 0xffff0000u);
+                const auto c = __builtin_bit_cast(float32x16_t, o << 16);
+                const auto d = __builtin_bit_cast(float32x16_t, o & 0xffff0000u);
+                const auto x = int8_code(a * inverse) | (int8_code(b * inverse) << 8);
+                const auto y = int8_code(c * inverse) | (int8_code(d * inverse) << 8);
+                vstore_lm_uint32x16_mz(packed[bank] + j, x | (y << 16), -1);
+            }
+            mfence_lm_gm();
+            LM2GM_ASYNC(packed[bank], output + start, panel);
+        }
+        mfence_lm_gm();
+    }
+}
+
+extern "C" __device__ void row_interleaved(
+    _global_ptr_ const unsigned short *src, _global_ptr_ signed char *dst,
+    _global_ptr_ float *scales, int task, int rows, int tile) {
+    encode_bf16_cached<false>(src, dst, scales, task, rows, tile);
+}

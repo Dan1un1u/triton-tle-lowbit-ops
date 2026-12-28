@@ -13,6 +13,7 @@ _PAIR_VECTOR_CALLS = 0
 _PAIR_VECTOR_CAPTURE_CALLS = 0
 _FP16_BRIDGE_CAPTURE_CALLS = 0
 _SHARED_PAGE_STATS_CAPTURE_CALLS = 0
+_LIVE_BRIDGE_CAPTURE_CALLS = 0
 _FP16_BRIDGE_VARIANT_CAPTURE_CALLS = {}
 _FP16_BRIDGE_SCHEDULES = {"current": (2, 96), "group8_page": (8, 24),
                           "group8_stats_packet": (8, 24), "group8_stats_packet_32": (8, 32),
@@ -126,8 +127,26 @@ def _normalize_shared_page_weights_kernel():
     return page_weights_shared
 
 
+@cache
+def _live_bridge_kernel():
+    from triton.experimental import tle
+    from . import decode_live_payload as payload
+
+    @triton.jit
+    def live_bridge(scores,qs,ks,vs,counts,ready,peaks,masses,TILE:tl.constexpr,
+                    SCALE:tl.constexpr,STRIDE:tl.constexpr,MAPPED:tl.constexpr):
+        args=(scores,qs,ks,vs,counts,ready,peaks,masses,tl.program_id(0),
+              tl.full((),TILE,tl.int32),tl.full((),SCALE,tl.float32),
+              tl.full((),STRIDE,tl.int32))
+        if MAPPED:
+            tle.raw.call(payload.bridge_live_mapped,args)
+        else:
+            tle.raw.call(payload.bridge_live_first,args)
+    return live_bridge
+
+
 def try_prepare_decode_pv(scores, query_scales, key_scales, value_scales, counts, scale, *,
-                          resident_scales=False, bridge_variant="current"):
+                          resident_scales=False, bridge_variant="current", live_tile=0):
     """Return P with V scales applied, plus normalized page weights for the split PV."""
     if not raw_prefill_available():
         return None
@@ -156,11 +175,20 @@ def try_prepare_decode_pv(scores, query_scales, key_scales, value_scales, counts
         peaks = torch.empty_like(weights)
         masses = torch.empty_like(weights)
     heads, tile = _FP16_BRIDGE_SCHEDULES[variant] if bridge else (2, 96 if optimized else 64)
+    if live_tile:
+        if variant!="group8_stats_shared" or not optimized or not resident_scales:
+            raise RuntimeError("Refusing unguarded reads of skipped score pages")
+        tile=abs(live_tile)
     grid = (triton.cdiv(weights.numel() // heads, tile),)
     args = (scores, query_scales, key_steps, value_steps, counts, ready, peaks, masses, tile, scale)
     if optimized:
         global _PAIR_VECTOR_CALLS, _PAIR_VECTOR_CAPTURE_CALLS, _FP16_BRIDGE_CAPTURE_CALLS
-        if bridge:
+        if live_tile:
+            global _LIVE_BRIDGE_CAPTURE_CALLS
+            _live_bridge_kernel()[grid](*args, key_steps.stride(0), live_tile>0, enable_fp_fusion=False)
+            if torch.cuda.is_current_stream_capturing():
+                _LIVE_BRIDGE_CAPTURE_CALLS+=1
+        elif bridge:
             kernel_variant = "group8_stats_packet" if packed_stats else variant
             _pair_vector_bridge_kernel()[grid](*args, key_steps.stride(0), kernel_variant, enable_fp_fusion=False)
         else:

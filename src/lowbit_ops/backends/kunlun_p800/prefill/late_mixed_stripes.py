@@ -12,6 +12,10 @@ def configure_long_stripes(worker, mode):
     state = getattr(worker, "_p800_late_long_stripes", None)
     if mode == "read_down":
         return down_sram_runtime.stats()
+    if mode == "read_history_sha256":
+        import hashlib
+        return {ctx: hashlib.sha256(state["kernels"][stem].blob).hexdigest()
+                for ctx, stem in state["chosen"].items()}
     if mode == "read_history_binaries":
         return state["chosen"].copy()
     if mode == "read":

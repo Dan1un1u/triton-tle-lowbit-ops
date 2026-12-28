@@ -9,7 +9,9 @@ mode=$1
 run=$2
 shift 2
 case "$mode" in
-    profile) args=(check_k640_stage_clocks.py 144 191) ;;
+    profile)
+        echo "Legacy clocks target the old PV kernel. Use replay.sh profile with a new directory." >&2
+        exit 2 ;;
     timing)
         candidate=p800_history_640_depth3
         if (( $# )) && [[ "$1" != --* ]]; then
@@ -32,10 +34,16 @@ source "$here/runtime.sh"
 source "$here/device.sh"
 : "${P800_TAIL_FIXTURES:?Set P800_TAIL_FIXTURES to the shared tail input directory}"
 p800_verify_environment --tail-fixtures "$P800_TAIL_FIXTURES"
-if [[ ! -e "$run" ]]; then python3 "$here/stage.py" "$run"; fi
+if [[ ! -e "$run" ]]; then bash "$here/replay.sh" prepare "$run"; fi
 python3 "$here/stage.py" --check "$run"
 cd "$run"
-cp long_variant/p800_history_640_depth3.xpubin .
+# Keep the root load for the control independent of the staged model binary.
+stock="$here/../../baselines/kunlun_p800/qwen3-30b-20261211/native/long_variant/p800_history_640_depth3.xpubin"
+printf '%s  %s\n' 9c173181dcf7bf0170a0f73b77e68204ceeb4c900d0cb25433ddefbd245aec55 "$stock" | sha256sum --check -
+cp "$stock" .
+if [[ "$mode" == timing && "$candidate" == p800_history_640_depth3 ]]; then
+    python3 "$here/check_attention.py" before-tail
+fi
 if [[ "$mode" == timing && ! -f "$candidate.xpubin" ]]; then
     printf 'Missing candidate binary: %s.xpubin\n' "$candidate" >&2
     exit 2
