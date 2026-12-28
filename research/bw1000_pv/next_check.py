@@ -224,6 +224,32 @@ def check(directory):
                 assert 0<=v["nonzero_codes"]<=v["count"]<=grid["elements"]
                 if mode in ("3","5","6","7"):
                     assert v["max_delta"]==0 and v["count"]==0
+    if "moe_groups" in records:
+        data = records["moe_groups"]
+        assert data["complete"] and m["notes"]["diagnostic"]
+        assert [u["site"] for u in data["tests"]]==[0,60,120,191]
+        modes={"row","group64","group128"}
+        for u in data["tests"]:
+            assert u["rows"]==65536 and set(u["measure"])==modes
+            for name,detail in u["measure"].items():
+                assert set(detail["check"])=={"codes","scale","active","down","output"}
+                assert all(0<=t<.01 for t in detail["check"].values())
+                assert 0<=detail["code_delta"]<=65536*768
+                assert all(math.isfinite(detail[x]) and detail[x]>=0
+                           for x in ("versus_row","versus_product_bf16"))
+                if name=="row":
+                    assert detail["versus_row"]==0.
+                else:
+                    assert set(detail["compiler"])=={"gate","down"}
+                for c in detail["compiler"].values():
+                    assert re.fullmatch("[0-9a-f]{64}",c["sha256"])
+                    assert any("mmac_i32" in op and "i8" in op and n>0 for op,n in c["static"].items())
+            for phase in ("producer","consumer","full"):
+                t=u[phase]
+                assert t["graph_replay_verified"] and t["graph_batch"]==2
+                assert set(t["samples_us"])==set(t["median_us"])==modes
+                for k,items in t["samples_us"].items():
+                    assert len(items)==29 and min(items)>0 and statistics.median(items)==t["median_us"][k]
     if "mix_norm" in records:
         q=records["mix_norm"]
         assert q["complete"] and [v["site"] for v in q["tests"]]==[0,60,120,191]
