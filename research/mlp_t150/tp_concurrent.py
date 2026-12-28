@@ -1,4 +1,4 @@
-"""Overlap Down and TP with two independent channel ranges and zero weight mirrors.
+"""Overlap Down and TP with configurable channel ranges and zero weight mirrors.
 
 The expert partition remains [65536,384] on each die. Both ranks compute
 the same 8192 tokens with different intermediate channels. Routing order,
@@ -148,6 +148,14 @@ def _tp_finish(B, Y, A: tl.constexpr, C: tl.constexpr, E: tl.constexpr = 2):
     tl.store(Y + loc, val + peer)
 
 
+def launch_first(mat, width):
+    """Shared by the full TP pipeline and the no-communication Down replay."""
+    tiles = mat[-1].numel()
+    return _tp_first[(tiles * (width // 256),)](
+        *mat, width, num_warps=16, num_stages=2, enable_fp_fusion=False
+    )
+
+
 def run(pair, args, w, config, retain=False, info=None, bits=2):
     first, last, g, drain = config
     assert (
@@ -167,7 +175,7 @@ def run(pair, args, w, config, retain=False, info=None, bits=2):
     t = torch.empty((65536, 2048), device=x.device, dtype=out.dtype)
     mat = (*args[:5], t, *args[5:])
     opt = dict(num_warps=16, num_stages=2, enable_fp_fusion=False)
-    ops = [_tp_first[(383 * (first // 256),)](*mat, first, **opt)]
+    ops = [launch_first(mat, first)]
     sizes = (
         (first, last) if first + last == 2048 else (first, 2048 - first - last, last)
     )

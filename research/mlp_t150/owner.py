@@ -201,12 +201,22 @@ def aggregate(files):
     if "bf16" in merged:
         for row in result.values():
             row["speed"] = {k: result["bf16"][k] / row[k] for k in METRICS}
-    print(
-        json.dumps(
-            dict(complete=shards == set(range(6)) and len(seen) == 384, results=result),
-            indent=2,
-        )
+    population = json.loads(git("show", PIN + ":research/pv_quant/stage_pairs.json"))
+    expected = {
+        row["values"]["block"]["input_hash"]: row["values"]["block"]["domain"]
+        for row in population
+    }
+    if len(expected) != 384 or any(
+        expected.get(r["input_hash"]) != r["domain"]
+        for rows in merged.values()
+        for r in rows
+    ):
+        raise ValueError("Request outside the sealed evaluation set")
+    report = dict(
+        complete=shards == set(range(6)) and seen == set(expected), results=result
     )
+    print(json.dumps(report, indent=2))
+    return report
 
 
 def active_devices():
@@ -505,6 +515,25 @@ def main():
             )
             rec = json.loads(out.read_bytes())
             records.append(rec)
+            if act in ("profile", "capture"):
+                folder = (
+                    Path(
+                        os.environ.get(
+                            "FLAGOS_T150_ROOT", "/data1/flagos-qwen3-tiangai150"
+                        )
+                    ).resolve()
+                    / "reports"
+                    / rec["artifacts"]
+                )
+                if act == "capture":
+                    if any(not list(folder.glob(f"input-r{rk}-*.pt")) for rk in (0, 1)):
+                        raise ValueError("Missing real route inputs")
+                    print("REPLAY", folder)
+                else:
+                    trace = folder / "kernel.json"
+                    if not trace.is_file() or not trace.stat().st_size:
+                        raise ValueError("Missing device trace")
+                    print("TRACE", trace)
             if report is None:
                 parent = (
                     Path(

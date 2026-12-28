@@ -85,18 +85,8 @@ def matched(c, variant, gate_mode=0):
             )
             width = y.shape[1]
             assert width == 2048
-            tp_concurrent._tp_first[(dp[-1].numel() * (width // 256),)](
-                q,
-                c.w2_weight,
-                s,
-                c.w2_weight_scale,
-                c.routes,
-                y,
-                *dp,
-                width,
-                num_warps=16,
-                num_stages=2,
-                enable_fp_fusion=False,
+            tp_concurrent.launch_first(
+                (q, c.w2_weight, s, c.w2_weight_scale, c.routes, y, *dp), width
             )
             return y
         return dev.project_down(
