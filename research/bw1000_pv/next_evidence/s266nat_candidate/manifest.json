@@ -1,0 +1,22 @@
+{
+  "board": "0000:d5:00.0",
+  "source": "cb0907a1cea88fb78f2f192245e35b4adfb30012",
+  "files": {
+    "both.json": "d4600cd24642d578e0ce9afaf16298709b45e670a9c6aadbc87a7a53d084f223",
+    "linked.json": "df2c20477aea8e631c339154a062be626bffa7d612f54a0efc0f2764fc3832db",
+    "moe.json": "4c1894b39233759d63dbaabdea0adc31647ff7852935c6297242a5e4c0e48c85",
+    "routing.json": "c29634a16c89a46f4e514315ebbe28bbee2cf7bedbd6866eb25ecb96e1171f11",
+    "pageproof.json": "ab5b236258be05032b7a89288f0865c368b03f1cb37bfb2f588101ee6398b200",
+    "mvproof.json": "783aa4da0c84acde4e0834a5708fd48311fcf90749087edc395dbc6666f24e3b",
+    "joint.json": "a582922f8605e8facbb968930eddaa4702e3bd81bde3c93043a1b1dc2264d378"
+  },
+  "notes": {
+    "mv": "s266mv",
+    "pages": "s266pages",
+    "attention": "s266",
+    "expert": "s266",
+    "label": "candidate",
+    "natural": "s266suite",
+    "natural_source": "cb0907a1cea88fb78f2f192245e35b4adfb30012"
+  }
+}
