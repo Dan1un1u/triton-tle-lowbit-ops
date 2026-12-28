@@ -738,6 +738,49 @@ __device__ __forceinline__ void equal_code_pv(CI& d0,CI& d1,const QA& a,const KB
         }
     }
 }
+#if defined(BW_SHARE_WIDEN)
+template<int Form, int Frags>
+__device__ __forceinline__ void equal_code_rows(CI (&d)[2][2],const QA (&a)[2][Frags],
+                                                int u,const KB& b0,const KB& b1) {
+    // A301. Use each expanded V register pair for both queries before
+    // advancing to the next 16 keys. No change in the order within a dot.
+    Word src[2],v[2];
+    __builtin_memcpy(&src[0],a[0][u].x,8);
+    __builtin_memcpy(&src[1],a[1][u].x,8);
+    __builtin_memcpy(&v[0],b0.x,8);
+    __builtin_memcpy(&v[1],b1.x,8);
+    #pragma unroll
+    for(int j=0;j<2;++j) {
+        Word lhs[2];
+        #pragma unroll
+        for(int x=0;x<2;++x)
+            lhs[x]=widen_word<false>(j?src[x].hi:src[x].lo);
+        #pragma unroll
+        for(int c=0;c<2;++c) {
+            Word w=widen_word<true>(j?v[c].hi:v[c].lo);
+            if constexpr(Form==2) {
+                auto r=fragment<VB>(w);
+                #pragma unroll
+                for(int x=0;x<2;++x) {
+                    CF t;
+                    __builtin_memcpy(t.x,d[x][c].x,16);
+                    du_mma_sync(t,fragment<PA>(lhs[x]),r,t);
+                    __builtin_memcpy(d[x][c].x,t.x,16);
+                }
+            } else {
+                asm volatile(""::"v"(lhs[0].lo),"v"(lhs[0].hi),"v"(lhs[1].lo),"v"(lhs[1].hi),"v"(w.lo),"v"(w.hi));
+            }
+        }
+    }
+    if constexpr(Form==3) {
+        #pragma unroll
+        for(int x=0;x<2;++x) {
+            du_mma_sync(d[x][0],a[x][u],b0,d[x][0]);
+            du_mma_sync(d[x][1],a[x][u],b1,d[x][1]);
+        }
+    }
+}
+#endif
 #endif
 
 // Modes with 0x10 and 0x20 are diagnostic bounds ONLY, never model arms.
@@ -1767,6 +1810,13 @@ __device__ __forceinline__ void consume(
                     }
                 }
             }
+#if PV_FAMILY==206 && defined(BW_SAME_BYTES) && defined(BW_SHARE_WIDEN)
+            if constexpr(SameCodes>=2) {
+                static_assert(X==2 && Frags==4);
+                equal_code_rows<SameCodes>(dot,left,u,lo,hi);
+                continue;
+            }
+#endif
             #pragma unroll
             for(int x=0;x<X;++x) {
                 if constexpr(work&4) {
