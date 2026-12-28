@@ -35,7 +35,7 @@ def bound(audit, proof, *, bus, binary, plan, expected=None):
             fields=("binary","layers")
         else:
             assert s["verified"] and s["shadow"] and s["calls"]==48 and s["rows"]==6096
-            assert s["mode"] in range(24,29) and s["tree"]==2 and s["changes"]==[0]*6
+            assert s["mode"] in range(24,30) and s["tree"]==2 and s["changes"]==[0]*6
             assert s["rows_by_layer"]==[[0]*3]*48
             assert s["l2"]==s["worst_l2"]==[0.]*3
             assert re.fullmatch("[0-9a-f]{64}",s["library"])

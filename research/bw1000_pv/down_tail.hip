@@ -35,16 +35,19 @@ __device__ __forceinline__ float activation(uint16_t a,uint16_t b) {
   float s=__builtin_amdgcn_exp2f(-x*1.4426950408889634f);
   float den=1.f+s;
   float r=__builtin_amdgcn_rcpf(den);
-  if constexpr(Math==2) {
+  if constexpr(Math==2 || Math==5) {
     float next=__builtin_fmaf(__builtin_fmaf(-den,r,1.f),r,r);
     r=r>0.f?next:0.f;
   }
+  // A subnormal reciprocal can be flushed to zero by v_rcp_f32.
+  // Preserve the IEEE division when this exponent is approached.
+  if constexpr(Math==5) if(den>0x1p120f) r=1.f/den;
   if constexpr(Math==3) r=1.f/den;
   return f32(bf(x*r*f32(b)));
 }
 
 // Math=0 original reciprocal, 1 corrected code, 2 corrected code and sigmoid,
-// 3 full divisions, 4 full division for the code alone. The shared factor
+// 3 full divisions, 4 full division for the code alone, 5 guarded 2. The shared factor
 // is a quantization scale of a *BF16* activation, as in portable/swiglu.py.
 template<int Cols,int Lanes,bool Fused,int Groups=1,int Math=0>
 __global__ __launch_bounds__(8*Lanes) void tail_wave_mv(Task t) {
@@ -91,6 +94,7 @@ __global__ __launch_bounds__(8*Lanes) void tail_wave_mv(Task t) {
     scale=peak*(1.f/127.f);
     float divisor=scale>0.f?scale:1.f;
     float inv=__builtin_amdgcn_rcpf(divisor);
+    bool extreme=divisor<0x1p-119f||divisor>0x1p120f;
     #pragma unroll
     for(int j=0;j<K;++j) {
       unsigned s=0;
@@ -98,8 +102,9 @@ __global__ __launch_bounds__(8*Lanes) void tail_wave_mv(Task t) {
       for(int h=0;h<4;++h) {
         float z=val[j][h];
         float q=z*inv;
-        if constexpr(Math==1 || Math==2)
+        if constexpr(Math==1 || Math==2 || Math==5)
           q=__builtin_fmaf(__builtin_fmaf(-divisor,q,z),inv,q);
+        if constexpr(Math==5) if(extreme) q=z/divisor;
         if constexpr(Math==3 || Math==4)
           q=z/divisor;
         s|=(__float_as_uint(q+12582912.f)&255u)<<(8*h);
@@ -183,6 +188,7 @@ extern "C" int tail(const uint16_t* gate,const unsigned* code,const float* scale
     case 26: tail_wave_mv<16,64,true,4,2><<<128,512,0,stream>>>(t);break;
     case 27: tail_wave_mv<16,64,true,4,3><<<128,512,0,stream>>>(t);break;
     case 28: tail_wave_mv<16,64,true,4,4><<<128,512,0,stream>>>(t);break;
+    case 29: tail_wave_mv<16,64,true,4,5><<<128,512,0,stream>>>(t);break;
     default:return hipErrorInvalidValue;
   }
   #undef TEST
@@ -204,6 +210,7 @@ extern "C" int tail_grid(const uint16_t* gate,const uint16_t* up,uint16_t* out,
     GRID(0);
     GRID(2);
     GRID(3);
+    GRID(5);
     default:return hipErrorInvalidValue;
   }
   #undef GRID

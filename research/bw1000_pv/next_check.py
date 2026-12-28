@@ -181,6 +181,25 @@ def check(directory):
         if "stress" in t:
             assert t["stress"]["rows"]==8192 and t["stress"]["mode"]==24
             assert t["stress"]["changed"][-1]==0
+    if "mix_norm" in records:
+        q=records["mix_norm"]
+        assert q["complete"] and [v["site"] for v in q["tests"]]==[0,60,120,191]
+        for r in q["tests"]:
+            assert r["diagnostic_residual"] and r["layer"]==r["site"]%48
+            assert r["values"]==8192*2048
+            for k in ("end","full"):
+                t=r[k]["timing"]
+                assert t["graph_replay_verified"] and t["graph_batch"]==(2 if k=="full" else 5)
+                assert set(r[k]["checks"])==set(t["samples_us"])==set(t["median_us"])
+                assert {"lean","split","full4","full8","half4"}<=set(t["samples_us"])
+                for name,tests in r[k]["checks"].items():
+                    vals=t["samples_us"][name]
+                    assert len(vals)==23 and min(vals)>0 and t["median_us"][name]==statistics.median(vals)
+                    assert len(tests["changed"])==3 and min(tests["changed"])>=0
+                    assert len(tests["l2"])==4 and all(math.isfinite(v) and v>=0 for v in tests["l2"])
+                    if name in ("lean","split"):
+                        assert tests["changed"]==[0]*3 and max(tests["l2"])<.01
+                    assert re.fullmatch("[0-9a-f]{64}",r["compiled"][name]["sha256"])
     if "expert_tail" in records:
         q=records["expert_tail"]
         assert q["complete"] and q["layers"]==[0,12,24,47] and q["timing"]["graph_replay_verified"]

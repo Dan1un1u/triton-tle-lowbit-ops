@@ -54,7 +54,7 @@ POLICIES["guard43"] = tuple(
     for t in POLICIES["guarded"]
 ) + ("1215/24576,32768/43",)
 PREP = ("capture", "compile", "op", "experts", "moe", "route", "pages", "mv")
-STAGES = PREP + ("tail-probe", "bridge-shadow", "bridge-fixed", "bridge-natural", "hidden-shadow", "hidden-fixed", "norm-shadow", "fixed", "down-cross", "rank-control", "qkv-cross", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
+STAGES = PREP + ("tail-probe", "bridge-shadow", "bridge-fixed", "bridge-natural", "hidden-shadow", "hidden-fixed", "hidden-natural", "norm-shadow", "fixed", "down-cross", "rank-control", "qkv-cross", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
 
 
 def parser():
@@ -280,12 +280,15 @@ def design(a):
                 run(step,*trace,"model",*active,"--rounds","16","--solo","--timeline",*flags)
             elif step=="bridge-natural":
                 run(step,*cases_args,*trace,"stage",*active,*flags)
-        elif step in ("hidden-shadow","hidden-fixed"):
+        elif step in ("hidden-shadow","hidden-fixed","hidden-natural"):
             if not panel or not rank or not a.o_rows:
                 raise ValueError("D259 requires the ranked panel and verified O encoding")
             if step=="hidden-shadow":
                 run(step,*projection,"model",*active,"--rounds","1","--solo","--mv-shadow",
                     "--page-shadow","--hidden-qkv")
+            elif step=="hidden-natural":
+                run(step,*cases_args,*projection,"--mv-proof",root/"hidden-shadow","--page-proof",root/"hidden-shadow",
+                    "stage",*active,"--hidden-qkv")
             else:
                 run(step,*projection,"--mv-proof",root/"hidden-shadow","--page-proof",root/"hidden-shadow",
                     "model",*active,"--rounds","16","--solo","--timeline","--hidden-qkv")
@@ -376,7 +379,7 @@ def main():
     env = dict(os.environ)
     for key in ("BW1000_ATTENTION_BUILD","BW1000_ATTENTION_FROM","PYTHONOPTIMIZE"):
         env.pop(key,None)
-    if {"prepare","capture","cohort","candidate","bridge-natural","v1119","bf16","native","frozen","fp-panel","fp-sites","p127-sites"} & set(args.steps):
+    if {"prepare","capture","cohort","candidate","bridge-natural","hidden-natural","v1119","bf16","native","frozen","fp-panel","fp-sites","p127-sites"} & set(args.steps):
         check_cases(args.cases, "capture" in args.steps or ("prepare" in args.steps and not args.captures), True)
     args.root.mkdir(exist_ok=True,parents=True)
     if args.holdout_subdir:

@@ -92,7 +92,7 @@ def main():
     tree=min(range(6),key=lambda i:probe["changed"][i])
     control=[run(data,None,True) for data in cases]
     refs=[reference(data) for data in cases]
-    modes=[0,16,24,25,26,27,28]
+    modes=[0,24,26,27,29]
     checks={}
     def error(a,b):
         return float((a.float()-b.float()).norm()/b.float().norm().clamp_min(1.e-20))
@@ -115,7 +115,7 @@ def main():
         print(k,round(timing["median_us"][k]/4,5),max(r["timed"] for r in checks[k]),flush=True)
     tests={}
     state=torch.cuda.get_rng_state()
-    for m in (24,25,26,27,28):
+    for m in (24,26,27,29):
         torch.cuda.set_rng_state(state)
         tests[str(m)]=stress(fn,cases,m,tree)
         print("stress",tests[str(m)],flush=True)

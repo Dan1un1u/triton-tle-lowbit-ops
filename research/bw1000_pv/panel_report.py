@@ -84,9 +84,13 @@ def natural_receipts(root,out,names,common,expected,solo,include,*,sealed=False)
     """Publish paired natural-generation runs without text or model paths."""
     from next_stage import extract,comparison
     extras=("fp-panel","fp-sites","p127-sites","guard-candidate")
+    if "decode-pairs" in include:
+        if (("hidden-qkv" in include)==("bridge" in include) or
+                any(s in include for s in ("natural","holdout","rank-pairs","bridge-natural",*extras))):
+            raise ValueError("Compare one shortcut against the frozen and base candidates")
     if "bridge-natural" in include and not {"bridge","natural"}<=set(include):
         raise ValueError("A timed shortcut needs both its fixed proof and natural baselines")
-    if not {"natural","rank-pairs",*extras}.intersection(include):
+    if not {"natural","rank-pairs","decode-pairs",*extras}.intersection(include):
         return
     if ("rank-pairs" in include and "rank-control" not in include) or (
         set(extras).intersection(include) and "natural" not in include
@@ -97,8 +101,8 @@ def natural_receipts(root,out,names,common,expected,solo,include,*,sealed=False)
     if "rank-pairs" in include:
         actions.append("split")
     actions.append("candidate")
-    if "bridge-natural" in include:
-        actions.append("bridge-natural")
+    if "bridge-natural" in include or "decode-pairs" in include:
+        actions.append("hidden-natural" if "hidden-qkv" in include else "bridge-natural")
     tag=names["attention"]+("holdout" if sealed else "")
     suite=tag+"suite"
     arms={}
@@ -119,6 +123,11 @@ def natural_receipts(root,out,names,common,expected,solo,include,*,sealed=False)
             assert cfg["variant"]==1119 and not cfg.get("dataflow") and not cfg.get("refinement")
             continue
         proof=dict(common)
+        if step=="hidden-natural":
+            shadow=root/"hidden-shadow"
+            assert identity(shadow)==expected
+            proof.update(pageproof=shadow/"page-audit.json",mvproof=shadow/"mv-audit.json")
+            assert cfg["hidden_qkv"]==read(root/"hidden-fixed"/"requests.json")["hidden_qkv"]
         if step=="bridge-natural":
             parent=root.parent if sealed else root
             bridge_receipt(parent,sub,parent/"bridge-shadow",expected,proof,cfg)
@@ -152,8 +161,8 @@ def natural_receipts(root,out,names,common,expected,solo,include,*,sealed=False)
         other=arms[arm]["config"]
         assert other["dataflow"]==main["dataflow"]
         assert validated(other["refinement"])=={k:(which if v in (1229,1246) else v) for k,v in base.items()}
-    if "bridge_natural" in arms:
-        alternative=arms["bridge_natural"]["config"]
+    if "bridge_natural" in arms or "hidden_natural" in arms:
+        alternative=arms["bridge_natural" if "bridge_natural" in arms else "hidden_natural"]["config"]
         assert all(alternative[k]==main[k] for k in
                    ("binary","stage","dataflow","refinement","expert_next","mixer","producer",
                     "decode_pages","decode_mv","decode_route"))
@@ -404,7 +413,7 @@ if __name__=="__main__":
     parser.add_argument("dest",type=Path)
     parser.add_argument("--tag",default="panel")
     parser.add_argument("--include",nargs="+",choices=("activity","live","panel-cross","pv-cross","rank-control",
-                        "natural","fp-panel","fp-sites","p127-sites","cohort","flow","qkv-cross","down-cross","rank-pairs","guard-candidate","holdout","norm-shadow","hidden-qkv","bridge","bridge-natural"),
+                        "natural","fp-panel","fp-sites","p127-sites","cohort","flow","qkv-cross","down-cross","rank-pairs","guard-candidate","holdout","norm-shadow","hidden-qkv","bridge","bridge-natural","decode-pairs"),
                         default=[],help="Fail if any requested evidence is missing or from a different experiment")
     a=parser.parse_args()
     export(a.root,a.dest,a.tag,a.include)
