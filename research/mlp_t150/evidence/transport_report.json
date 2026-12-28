@@ -699,6 +699,106 @@
      -4.697926444674119
     ]
    }
+  },
+  "seq48earlyhalf": {
+   "head": "ddddeb074289a165e86d6d57b8fa452a4b706f64",
+   "pair": "14,15",
+   "base": "seq48line",
+   "trial": "seq48earlyhalf",
+   "matrix": {
+    "0": [
+     "_owner_gate",
+     "_piece",
+     "_strip_tx"
+    ],
+    "1": [
+     "_owner_gate",
+     "_piece",
+     "_strip_tx"
+    ]
+   },
+   "n": 36,
+   "same_tokens": 8,
+   "prefill_s": {
+    "control_ms": 3341.0945010578466,
+    "candidate_ms": 3355.709232855588,
+    "saved_ms": -14.61473179774152,
+    "faster": 0,
+    "ci_ms": [
+     -15.965428473686593,
+     -13.603647181298584
+    ]
+   },
+   "decode_s": {
+    "control_ms": 1628.5656060402591,
+    "candidate_ms": 1620.712417953958,
+    "saved_ms": 7.853188086301088,
+    "faster": 18,
+    "ci_ms": [
+     -0.8652836381871667,
+     19.847611401281796
+    ]
+   },
+   "wall_s": {
+    "control_ms": 4976.696314031466,
+    "candidate_ms": 4983.4110620949,
+    "saved_ms": -6.714748063435157,
+    "faster": 4,
+    "ci_ms": [
+     -15.062897900740307,
+     4.547839781217683
+    ]
+   }
+  },
+  "seq48early": {
+   "head": "ddddeb074289a165e86d6d57b8fa452a4b706f64",
+   "pair": "14,15",
+   "base": "seq48line",
+   "trial": "seq48early",
+   "matrix": {
+    "0": [
+     "_owner_gate",
+     "_piece",
+     "_strip_tx"
+    ],
+    "1": [
+     "_owner_gate",
+     "_piece",
+     "_strip_tx"
+    ]
+   },
+   "n": 24,
+   "same_tokens": 4,
+   "prefill_s": {
+    "control_ms": 3339.920877789458,
+    "candidate_ms": 3353.5928383935243,
+    "saved_ms": -13.67196060406665,
+    "faster": 0,
+    "ci_ms": [
+     -15.36628240137361,
+     -12.347629101714121
+    ]
+   },
+   "decode_s": {
+    "control_ms": 1627.8175419041265,
+    "candidate_ms": 1607.7886648320903,
+    "saved_ms": 20.028877072036266,
+    "faster": 12,
+    "ci_ms": [
+     -0.07681861946669712,
+     44.08480707788837
+    ]
+   },
+   "wall_s": {
+    "control_ms": 4974.556589654337,
+    "candidate_ms": 4968.075977715974,
+    "saved_ms": 6.48061193836232,
+    "faster": 4,
+    "ci_ms": [
+     -13.131124254626533,
+     30.581580647655432
+    ]
+   }
   }
  },
  "micro": {
