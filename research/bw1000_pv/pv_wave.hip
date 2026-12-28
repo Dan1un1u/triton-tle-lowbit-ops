@@ -906,8 +906,17 @@ __device__ __forceinline__ void consume(
     static_assert(!PCode || (PV_FAMILY==223 && PCode<=2 && stream_p==3 && !Edge && !fp && masked_gain==2));
     static_assert(!Retire || (PV_FAMILY==208 && stream_p==3 && !Edge && !fp && masked_gain==2 && !Load));
     static_assert(!Load || (PV_FAMILY==206 && stream_p==3 && !Edge && !fp && masked_gain==2));
+    // A288. Ordinary direct exponent is valid even where the faster
+    // paired shift cannot establish a safe bound. Preserve its unmasked V.
+#if PV_FAMILY == 195 && defined(BW_FULL_RANGE_TUNE)
+    constexpr bool standard_flow=Pickup==(161|(3<<13)|(1<<24)|(4<<20)) ||
+                                 Pickup==(161|(3<<13)|(1<<24)|(7<<20));
+    static_assert(!standard_flow || (!fp && !wide && !suffix_probe && !exponent_probe));
+#else
+    constexpr bool standard_flow=false;
+#endif
     static_assert(!carry || (!Edge && X==2 && T==128 &&
-                   ((masked_gain==2 && !fp) || ((PV_FAMILY==189 || PV_FAMILY==194 || (PV_FAMILY==195 && !stream_p)) && exponent_probe==4))));
+                   (standard_flow || (masked_gain==2 && !fp) || ((PV_FAMILY==189 || PV_FAMILY==194 || (PV_FAMILY==195 && !stream_p)) && exponent_probe==4))));
     constexpr int reduce=carry ? ((carry&1)?2:1) : ((Tune>>16)&3);
     if constexpr(carry>=3) {
         #pragma unroll
@@ -1318,7 +1327,7 @@ __device__ __forceinline__ void consume(
 #endif
     static_assert(!stream_p || (Frags==4 && !fp && fast && X==2 &&
                   !compress && !cost_probe && !mass_probe && !half_slab &&
-                  ((masked_gain==2 && (!wide || stream_p==3)) || (local_v==2 && wide && stream_p==3))));
+                  (standard_flow || (masked_gain==2 && (!wide || stream_p==3)) || (local_v==2 && wide && stream_p==3))));
     float p_multiplier[X];
 
     #pragma unroll
@@ -2456,6 +2465,20 @@ inline void stream_lookahead(Args a,hipStream_t stream) {
     else
         block127<4,2,128,Options,0,schedule,Handoff,0,pick><<<dim3(512,4),256,16384,stream>>>(a);
 }
+#if PV_FAMILY==195 && defined(BW_FULL_RANGE_TUNE)
+// A288. Carry four FP32 denominator lanes and retire P on first use.
+// Phase 0 follows the 1153 prefetch. Phase 4 is the 1246 K schedule.
+template<int Pack,int Phase>
+inline void unbounded_schedule(Args a,hipStream_t stream) {
+    static_assert((Pack==0 || Pack==4 || Pack==7) && (Phase==0 || Phase==4));
+    constexpr int pick=161|(3<<13)|(1<<24)|(Pack<<20);
+    constexpr int schedule=Tune|(Phase<<7);
+    if(a.n==8192)
+        block127<4,2,128,Options,0,schedule,Handoff,2048,pick><<<dim3(512,4),256,16384,stream>>>(a);
+    else
+        block127<4,2,128,Options,0,schedule,Handoff,0,pick><<<dim3(512,4),256,16384,stream>>>(a);
+}
+#endif
 #if PV_FAMILY==195 && defined(BW_REVISIT_STRIPES)
 // A283. One compiled kernel, same arithmetic and barriers as 1246. The
 // grid controls how many long-running query CTAs precede another KV head.
@@ -2570,7 +2593,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1249) && (variant<1300 || variant>1307) && (variant<1310 || variant>1314)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1249) && (variant<1300 || variant>1307) && (variant<1310 || variant>1318)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -2937,6 +2960,12 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         case 1312: ordered_rows(a,32,false,stream); break;
         case 1313: ordered_rows(a,128,true,stream); break;
         case 1314: ordered_rows(a,32,true,stream); break;
+        #endif
+        #if defined(BW_FULL_RANGE_TUNE)
+        case 1315: unbounded_schedule<0,4>(a,stream); break;
+        case 1316: unbounded_schedule<4,4>(a,stream); break;
+        case 1317: unbounded_schedule<7,4>(a,stream); break;
+        case 1318: unbounded_schedule<7,0>(a,stream); break;
         #endif
         case 1245: stream_lookahead<4,4>(a,stream); break;
         case 1246: stream_lookahead<7,4>(a,stream); break;
