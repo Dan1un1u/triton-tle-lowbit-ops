@@ -98,7 +98,9 @@ def study(data, pages, rounds, batch=False):
     n = len(data[0])
     methods = ["control", "round", *BATCH] if batch else ["control", *LAYOUTS]
     if batch == "reciprocal":
-        methods = ["control", "round", "q16_vec2", "q32", *(k for k in CORRECT if not k.startswith("wide16"))]
+        methods = ["control", "round", "q16_vec2", "q32", *(k for k in CORRECT if not k.startswith(("wide16","dpp16")))]
+    if batch == "dpp16":
+        methods=["control","round","q32_vec2_rcp","q32_rcp","dpp16","dpp16_register"]
     if batch == "wide16":
         methods = ["control", "round", "q32_vec2_rcp", "q32_rcp", *(k for k in CORRECT if k.startswith("wide16"))]
     if batch == "lanes":
@@ -170,6 +172,7 @@ def main():
     p.add_argument("--retain", action="store_true", help="Preserve the original reduction order")
     p.add_argument("--trees", action="store_true", help="Retain two-element local sums in wider loads")
     p.add_argument("--reciprocal", action="store_true", help="Compare corrected reciprocal and division")
+    p.add_argument("--dpp16", action="store_true", help="Keep the original reduction sequence with quad DPP")
     p.add_argument("--wide16", action="store_true", help="Use the linked 16-value thread layout")
     p.add_argument("--lanes", action="store_true", help="Pair-wise split of tile registers")
     p.add_argument("--code-test", action="store_true", help="Exhaust normal BF16 scaling ratios")
@@ -179,6 +182,8 @@ def main():
         print("quotients",grid,flush=True)
         Path("code-test.json").write_text(json.dumps(grid,sort_keys=True)+"\n")
         return
+    if args.dpp16:
+        args.batch = "dpp16"
     if args.wide16:
         args.batch = "wide16"
     if args.lanes:

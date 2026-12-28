@@ -91,6 +91,64 @@ def _square_sum(x, H: tl.constexpr, WIDTH: tl.constexpr):
 
 
 @triton.jit
+def _dpp16(x):
+    # P285. 32 heads, two wave64, 16 adjacent values per thread. The
+    # first 2:1 stage is local. The two highest pair bits live in the
+    # quad, and the remaining three live in the register number.
+    return tl.inline_asm_elementwise(
+        asm="""
+        v_add_f32 $0, $16, $17
+        v_add_f32 $1, $18, $19
+        v_add_f32 $2, $20, $21
+        v_add_f32 $3, $22, $23
+        v_add_f32 $4, $24, $25
+        v_add_f32 $5, $26, $27
+        v_add_f32 $6, $28, $29
+        v_add_f32 $7, $30, $31
+        v_add_f32_dpp $8, $0, $0 quad_perm:[2,3,0,1] row_mask:0xf bank_mask:0xf
+        v_add_f32_dpp $9, $1, $1 quad_perm:[2,3,0,1] row_mask:0xf bank_mask:0xf
+        v_add_f32_dpp $10, $2, $2 quad_perm:[2,3,0,1] row_mask:0xf bank_mask:0xf
+        v_add_f32_dpp $11, $3, $3 quad_perm:[2,3,0,1] row_mask:0xf bank_mask:0xf
+        v_add_f32_dpp $12, $4, $4 quad_perm:[2,3,0,1] row_mask:0xf bank_mask:0xf
+        v_add_f32_dpp $13, $5, $5 quad_perm:[2,3,0,1] row_mask:0xf bank_mask:0xf
+        v_add_f32_dpp $14, $6, $6 quad_perm:[2,3,0,1] row_mask:0xf bank_mask:0xf
+        v_add_f32_dpp $15, $7, $7 quad_perm:[2,3,0,1] row_mask:0xf bank_mask:0xf
+        v_add_f32_dpp $0, $8, $8 quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf
+        v_add_f32_dpp $1, $9, $9 quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf
+        v_add_f32_dpp $2, $10, $10 quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf
+        v_add_f32_dpp $3, $11, $11 quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf
+        v_add_f32_dpp $4, $12, $12 quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf
+        v_add_f32_dpp $5, $13, $13 quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf
+        v_add_f32_dpp $6, $14, $14 quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf
+        v_add_f32_dpp $7, $15, $15 quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf
+        v_add_f32 $0, $0, $4
+        v_add_f32 $1, $1, $5
+        v_add_f32 $2, $2, $6
+        v_add_f32 $3, $3, $7
+        v_add_f32 $0, $0, $2
+        v_add_f32 $1, $1, $3
+        v_add_f32 $0, $0, $1
+        v_mov_b32 $1, $0
+        v_mov_b32 $2, $0
+        v_mov_b32 $3, $0
+        v_mov_b32 $4, $0
+        v_mov_b32 $5, $0
+        v_mov_b32 $6, $0
+        v_mov_b32 $7, $0
+        v_mov_b32 $8, $0
+        v_mov_b32 $9, $0
+        v_mov_b32 $10, $0
+        v_mov_b32 $11, $0
+        v_mov_b32 $12, $0
+        v_mov_b32 $13, $0
+        v_mov_b32 $14, $0
+        v_mov_b32 $15, $0
+        """,
+        constraints="=&v,=&v,=&v,=&v,=&v,=&v,=&v,=&v,=&v,=&v,=&v,=&v,=&v,=&v,=&v,=&v,v,v,v,v,v,v,v,v,v,v,v,v,v,v,v,v",
+        args=[x*x],dtype=tl.float32,is_pure=True,pack=16)
+
+
+@triton.jit
 def _tree16(x, H: tl.constexpr, FORM: tl.constexpr):
     # The linked 32-head layout owns SIXTEEN adjacent BF16 values per
     # thread. Preserve local pair sums, then offsets 16,8,4,2,1 in pairs.
@@ -146,7 +204,15 @@ def _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS,
     is_query = (group < 32) if KIND < 0 else (KIND == 0 or KIND >= 3)
     if ((group < 36) if KIND < 0 else (KIND != 2)):
         eps = tl.where(is_query, QE, KE)
-        if KIND == 8:
+        if KIND == 11 or KIND == 12:
+            tl.static_assert(H==32)
+            left_norm=_dpp16(lo)
+            right_norm=_dpp16(hi)
+            if KIND==11:
+                mean=(tl.max(left_norm,1)+tl.max(right_norm,1))*(1.0/128.0)
+            else:
+                mean=(left_norm+right_norm)*(1.0/128.0)
+        elif KIND == 8:
             mean = (_square_sum(lo,H,16)+_square_sum(hi,H,16)) * (1.0 / 128.0)
         elif KIND == 9 or KIND == 10:
             mean = (_tree16(lo,H,KIND-9)+_tree16(hi,H,KIND-9)) * (1.0 / 128.0)
@@ -161,8 +227,12 @@ def _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS,
         inv = tl.rsqrt(mean + eps)
         wl = tl.where(is_query, tl.load(QW + col), tl.load(KW + col)).to(tl.float32)
         wr = tl.where(is_query, tl.load(QW + col + 64), tl.load(KW + col + 64)).to(tl.float32)
-        left = (lo * inv[:, None]).to(tl.bfloat16).to(tl.float32)
-        right = (hi * inv[:, None]).to(tl.bfloat16).to(tl.float32)
+        if KIND == 12:
+            left = (lo*inv).to(tl.bfloat16).to(tl.float32)
+            right = (hi*inv).to(tl.bfloat16).to(tl.float32)
+        else:
+            left = (lo * inv[:, None]).to(tl.bfloat16).to(tl.float32)
+            right = (hi * inv[:, None]).to(tl.bfloat16).to(tl.float32)
         left = (left * wl[None, :]).to(tl.bfloat16).to(tl.float32)
         right = (right * wr[None, :]).to(tl.bfloat16).to(tl.float32)
         pos = tl.load(Position + token).to(tl.int32)
@@ -225,7 +295,7 @@ def _produce(QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
                 for u in tl.static_range(H//4):
                     _head_tile(token, group+4*u, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
                                QE, KE, ROW, PAGES, KC, KT, VC, VT, 4, MAGIC, 0)
-            elif ORDER >= 5 and ORDER <= 11:
+            elif ORDER >= 5 and ORDER <= 13:
                 _head_tile(token, group, QKV, QW, KW, Position, Rotary, Slots, Q, QS, K, KS, V, VS,
                            QE, KE, ROW, PAGES, KC, KT, VC, VT, H, MAGIC, ORDER-1)
             elif ORDER == 4:
@@ -254,7 +324,8 @@ TREES = {"q8_pairs": (8, 2, 5), "q16_pairs": (16, 2, 5), "q32_pairs": (32, 2, 5)
 CORRECT = {"roles_rcp": BATCH["roles"], "q16_rcp": BATCH["q16"], "q32_rcp": BATCH["q32"],
            "q16_vec2_rcp": RETAIN["q16_vec2"], "q32_vec2_rcp": RETAIN["q32_vec2"],
            "q16_quads_rcp": TREES["q16_quads"], "q32_quads_rcp": TREES["q32_quads"],
-           "wide16": (32,2,9), "wide16_half": (32,2,10), "wide16_xor": (32,2,11)}
+           "wide16": (32,2,9), "wide16_half": (32,2,10), "wide16_xor": (32,2,11),
+           "dpp16": (32,2,12), "dpp16_register": (32,2,13)}
 BY_LANE = {"q8_split": (8, 2, 7), "q16_split": (16, 2, 7), "q32_split": (32, 2, 7),
            "q8_zip": (8, 2, 8), "q16_zip": (16, 2, 8), "q32_zip": (32, 2, 8)}
 LAYOUTS = {"joint": (4, 2, False), "round": (4, 2, True), "wave": (1, 1, True)}
