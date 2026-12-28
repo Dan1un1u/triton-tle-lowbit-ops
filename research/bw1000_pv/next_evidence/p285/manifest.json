@@ -1,0 +1,10 @@
+{
+  "source": "9c155c178b466c9b8b71597b1d5c4cbf493c620f",
+  "board": "0000:36:00.0",
+  "files": {
+    "qkv_batch.json": "9d4d65e2b5ebff77c3476600f87ad801329a3342147c202671726debd57246d3"
+  },
+  "notes": {
+    "diagnostic": true
+  }
+}

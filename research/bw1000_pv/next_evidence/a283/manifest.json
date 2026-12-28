@@ -1,0 +1,11 @@
+{
+  "source": "74a9d4d324a04e70131dc440feab22d59627e812",
+  "board": "0000:36:00.0",
+  "files": {
+    "both.json": "e6206c1e52d1409a14c91821dbab5c3a2ad8c7a923045a8a40ceb8285ae6d2ba",
+    "linked.json": "581e4cd590da1755eaedc41d33781ea29a77b22f3f175f33cb37ce38d127c11c"
+  },
+  "notes": {
+    "diagnostic": true
+  }
+}
