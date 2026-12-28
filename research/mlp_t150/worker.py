@@ -64,6 +64,7 @@ def tapped(self, *args, **kw):
                 "tp_float",
                 "stripe",
                 "tp_nine",
+                "tp_concurrent",
                 "decode_packet",
                 "seq_shard",
                 "seq_down",
@@ -212,6 +213,16 @@ def products(*args):
             layer_codec(),
             bool(CONFIG.get("pair_tp")),
         )
+    if active_codec().startswith("cols"):
+        verify = CONFIG.get("panel") and N == 2
+        values = compute(
+            *args, active_variant(), debug=verify, gate_mode=mode, columns=True
+        )
+        custom += 1
+        if verify:
+            values[-1].proof = (args, values[:-1], panel_weights, calls - 1)
+            return values[-1]
+        return values
     striped = active_codec() == "e2g32s256"
     if CONFIG.get("panel") and N == 2:
         import mlp_panel

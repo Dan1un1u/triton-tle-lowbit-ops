@@ -211,6 +211,25 @@ def overlay(tree, args, job):
                     "seq_down.py",
                 ]
             )
+        if tp_codec in tp_modes.COLUMNS:
+            assert variant == "dual_square" and args.gate_silu == "boundary"
+            extras.extend(
+                [
+                    "tp_concurrent.py",
+                    "seq_contiguous.py",
+                    "seq_interleave.py",
+                    "seq_joint.py",
+                    "seq_down.py",
+                    "seq_shard.py",
+                    "seq_push.py",
+                    "tp_float.py",
+                    "tp_precision.py",
+                ]
+            )
+            if "peer_combine.py" not in extras:
+                extras.append("peer_combine.py")
+            if getattr(args, "panel", False):
+                extras.append("tp_reference.py")
         if tp_codec in (tp_modes.STRIPED, tp_modes.NINE):
             assert variant == "dual_square", "alternate layout requires dual_square"
             extras.extend(["tp_precision.py", "tp_float.py"])
@@ -603,8 +622,17 @@ def check(job, runinfo, samples, save_file=True):
         assert counts.get("_expert_block_gemm", 0) == (
             0 if span else 192 if dual else 384
         ), counts
+        for name in tp_modes.COLUMN_KERNELS:
+            expected = (
+                192 * (2 if name == "_tp_step" else 1)
+                if codec in tp_modes.COLUMNS
+                else 0
+            )
+            assert counts.get(name, 0) == expected, (name, counts)
         assert counts.get("_down_store", 0) == (
-            192 - sequence if span and codec != tp_modes.STRIPED else 0
+            192 - sequence
+            if span and codec != tp_modes.STRIPED and codec not in tp_modes.COLUMNS
+            else 0
         ), counts
         internal = runinfo["variant"] in (
             "dual_plan",
@@ -707,6 +735,7 @@ def check(job, runinfo, samples, save_file=True):
                 "_nine_sum",
                 "_nine_send",
                 *sequence_names,
+                *tp_modes.COLUMN_KERNELS,
             ):
                 expected = (
                     192
@@ -873,9 +902,10 @@ def main():
         parser.error(
             "placement diagnostics require one single wide path in an isolated run"
         )
-    if args.tp_codec in (tp_modes.STRIPED, tp_modes.NINE) and (
-        args.variant != "dual_square" or args.paired_reference
-    ):
+    if (
+        args.tp_codec in (tp_modes.STRIPED, tp_modes.NINE)
+        or args.tp_codec in tp_modes.COLUMNS
+    ) and (args.variant != "dual_square" or args.paired_reference):
         parser.error(
             "wire experiment requires dual_square without changing projection variant"
         )

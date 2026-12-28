@@ -66,7 +66,9 @@ def gate_policy(mode):
     return 3 if mode in PARTIAL else 1
 
 
-OPTIONS = ("none", *BASIC, *BITPLANE, *FLOAT, STRIPED, NINE, *SEQUENCE)
+COLUMNS = {"cols3": (768, 512, 256, 64)}
+COLUMN_KERNELS = ("_tp_first", "_tp_step", "_tp_end", "_tp_finish")
+OPTIONS = ("none", *BASIC, *BITPLANE, *FLOAT, STRIPED, NINE, *SEQUENCE, *COLUMNS)
 
 
 def weight_budget(codec, full=False):
@@ -92,4 +94,8 @@ def control(codec):
     if codec in PARENTS:
         return PARENTS[codec]
     # Keep the reference on the locked E2M7/32 path when it is the parent.
-    return "e2g32" if codec in (STRIPED, NINE) or codec in SEQUENCE else "none"
+    return (
+        "e2g32"
+        if codec in (STRIPED, NINE) or codec in COLUMNS or codec in SEQUENCE
+        else "none"
+    )

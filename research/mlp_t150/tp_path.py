@@ -79,7 +79,10 @@ def fused(down, weights, mode, panel=False):
     if not checked:
         tc.check_bytes(group.rank_in_group, down.device, group.all_reduce)
         checked = True
-    if mode in tp_modes.SEQUENCE:
+    if mode in tp_modes.COLUMNS:
+        bits, g = 2, 32
+        result = down.execute(group, weights, tp_modes.COLUMNS[mode], bool(panel))
+    elif mode in tp_modes.SEQUENCE:
         import seq_path
 
         result = seq_path.combine(down, weights, group, mode)

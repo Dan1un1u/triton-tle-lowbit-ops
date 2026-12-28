@@ -121,6 +121,7 @@ def products(
     debug=False,
     gate_mode=0,
     striped=False,
+    columns=False,
 ):
     if (
         codes.shape != (8192, 2048)
@@ -171,7 +172,14 @@ def products(
     hidden, scale = activation(
         layer, xs, s, counts, dtype, variant, plan=gp, gate_mode=gate_mode
     )
-    if striped:
+    if columns:
+        import tp_concurrent
+
+        assert not striped and variant == "dual_square" and dp is not None
+        out = tp_concurrent.Partials(
+            (hidden, layer.w2_weight, scale, layer.w2_weight_scale, routes, *dp)
+        )
+    elif striped:
         import stripe
 
         assert variant == "dual_square" and dp is not None

@@ -209,7 +209,11 @@ def tp(actual, f, g, group, mode):
             import tp_nine
 
             return group.all_reduce(tp_nine.reference(value, g)).bfloat16()
-        if mode in tp_modes.FLOAT or mode == tp_modes.STRIPED:
+        if (
+            mode in tp_modes.FLOAT
+            or mode == tp_modes.STRIPED
+            or mode in tp_modes.COLUMNS
+        ):
             import tp_reference
 
             data = tp_reference.float_reference(value, f, g)

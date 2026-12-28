@@ -93,7 +93,7 @@ const qlabels={...cohorts,rep_hotpot:'HotpotQA',rep_squad:'SQuAD',rep_lookup:'�
 const at=(val,note,hint)=>'<div><span>'+val+'</span><strong>'+note+'</strong><small>'+hint+'</small></div>';
 function redraw(){
  const p=data.panels[panel],m=p.arms[mode],speed=p.paired[mode+'_vs_bf16'],delta=p.paired[mode+'_vs_block'],quality=p.paired[mode+'_vs_'+ref],n=p.n;
- const paired=(panel==='rep' && mode===data.primary)||(panel==='qa'&&mode==='seq48late');
+ const paired=(panel==='rep' && mode===data.primary)||(panel==='qa'&&mode==='seq48late')||(panel==='hold'&&mode===data.hold_primary);
  const boards=p.board_bootstrap?.[mode]?.bf16;
  const spread=boards?.wall_s ?? (panel==='rep'&&mode===data.primary?data.interval:null);
  $('boardDetails').hidden=!boards;
@@ -104,7 +104,7 @@ function redraw(){
  $('timebars').innerHTML=all.map(k=>{let u=p.arms[k].means;return bar(label(k),u.wall_s,[u.prefill_s,u.decode_s,Math.max(0,u.wall_s-u.prefill_s-u.decode_s)],colors,'s',cap,labels)}).join('')+'<div class="key">'+key(labels,colors)+'</div>';
  table('latency',['配置','Prefill  /  s','Decode  /  s','整请求  /  s','p95  /  s','相对 BF16','命中数'],all.map(k=>{let u=p.arms[k];return [label(k),fmt(u.means.prefill_s),fmt(u.means.decode_s),fmt(u.means.wall_s),fmt(u.p95.wall_s),fmt(p.arms.bf16.means.wall_s/u.means.wall_s)+'×',u.hits+'/'+n]}),all.indexOf(mode));
  $('timeNote').textContent='条内占比以该配置整请求为分母。整请求为独立墙钟，含分段之外的开销。Prefill '+fmt(speed.prefill_s.ratio)+'×，Decode '+fmt(speed.decode_s.ratio)+'×。'+(paired?'配置启动顺序按分片轮换。':'分轮观察受设备状态及启动波动影响。');
- $('interval').innerHTML='相对 BF16 的整请求加速比为 <b>'+fmt(speed.wall_s.ratio)+'×</b>，按题分层配对的 95% 区间为 '+ci(speed.wall_s.ci,1,4)+'。'+(spread?'按板和分片整组重抽，区间为 <b>'+ci(spread.ci,1,4)+'</b>，六组中最低 '+fmt(Math.min(...spread.common_shard_ratio))+'×。':'')+'相对冻结版净省时的配对区间为 '+ci(delta.wall_s.saved_ci_ms,1,1)+' ms。';
+ $('interval').innerHTML='相对 BF16 的整请求加速比为 <b>'+fmt(speed.wall_s.ratio)+'×</b>，按题分层配对的 95% 区间为 '+ci(speed.wall_s.ci,1,4)+'。'+(spread?'按板和分片整组重抽，区间为 <b>'+ci(spread.ci,1,4)+'</b>，'+spread.common_shard_ratio.length+' 组中最低 '+fmt(Math.min(...spread.common_shard_ratio))+'×。':'')+'相对冻结版净省时的配对区间为 '+ci(delta.wall_s.saved_ci_ms,1,1)+' ms。';
  let rows=qualitySets[panel].map(k=>{let t=data.panels[k],x=t.arms[mode],y=t.arms[ref],v=t.paired[mode+'_vs_'+ref],key=v.fields?'fields':v.token_f1?'token_f1':null;return [qlabels[k],t.n,y.hits,x.hits,sg(v.correct.delta*100,2),ci(v.correct.ci,100,2),key?(key==='fields'?'字段 ':'F1 ')+sg(v[key].delta*100,2):'—']});
  table('quality',['题集','题数','对照命中','研究命中','差值 / 百分点','95% 配对区间','分项差 / 百分点'],rows,0);
  $('qualityDelta').innerHTML='对照为 <b>'+label(ref)+'</b>。研究配置单独答对 '+quality.won+' 题，单独答错 '+quality.lost+' 题，'+quality.same_outputs+' 题的 128 个输出 token 全部一致。'+(quality.correct.ci[0]<=0&&quality.correct.ci[1]>=0?'当前数据还不足以判定命中率有方向性变化。':'区间不含零，需结合任务分项、运行波动及重复检验解释。');

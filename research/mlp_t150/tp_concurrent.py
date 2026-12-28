@@ -161,3 +161,42 @@ def run(pair, args, w, config, retain=False, info=None):
             }
         )
     return (out, t) if retain else out
+
+
+# Private to one TP pair in the two-worker engine. Reused outside graph capture.
+pair_slots = None
+
+
+class Partials:
+    def __init__(self, args):
+        self.args = args
+        self.device = args[0].device
+        self.proof = None
+
+    def execute(self, group, weights, config, verify):
+        global pair_slots
+        from peer_combine import Pair
+
+        if pair_slots is None:
+            if (
+                torch.cuda.is_current_stream_capturing()
+                or torch.cuda.device_count() != 2
+            ):
+                raise RuntimeError(
+                    "Column exchange requires prefill outside graph capture on a single TP pair"
+                )
+            pair_slots = Pair(group.device_group, words=21495808 // 2)
+        assert (
+            pair_slots.group is group.device_group
+            and pair_slots.rank == group.rank_in_group
+        )
+        assert (self.proof is not None) == verify
+        y = run(pair_slots, self.args, weights, config, retain=verify)
+        if verify:
+            import mlp_panel
+
+            args, detail, top, step = self.proof
+            result, t = y
+            mlp_panel.pre(args, (*detail, t), top, step)
+            return result
+        return y

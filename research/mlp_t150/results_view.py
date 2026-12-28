@@ -115,6 +115,10 @@ def make(root, aggregate=None):
             )
         hashes = {CAND: LOCK}
     primary = CAND
+    hold_primary = None
+    if aggregate and "hold_controls" in merged:
+        head = read(root, merged["hold_controls"])[0]["manifest"]["head"]
+        (hold_primary,) = (k for k in names if hashes[k] == head)
     if aggregate and "primary_controls" in merged:
         primary = next(
             k
@@ -179,6 +183,7 @@ def make(root, aggregate=None):
         panels=panels,
         interval=intervals,
         primary=primary,
+        hold_primary=hold_primary,
         profile=profiles(root),
         ops=op_table(root),
         valid=correct,
