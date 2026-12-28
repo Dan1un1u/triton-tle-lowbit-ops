@@ -538,6 +538,16 @@ class Protocol(unittest.TestCase):
             self.assertEqual(len(rows),2048)
             self.assertEqual(set(rows),expected)
 
+    def test_full_range_matrix_schedule_stays_diagnostic(self):
+        from risk import RANGE_ALARM, BOUNDED, CLIP_BUDGET, FRONT
+        from prefill_rules import plan
+        for v in range(1315,1319):
+            self.assertNotIn(v,BOUNDED)
+            self.assertNotIn(v,RANGE_ALARM)
+            self.assertEqual((FRONT[v],CLIP_BUDGET[v]),(FRONT[1153],CLIP_BUDGET[1153]))
+            with self.assertRaises(ValueError):
+                plan([f"{v}/all/2-11"])
+
     def test_causal_range_selection_uses_one_mask_and_an_emergency_cut(self):
         from risk import RANGE_ALARM, BOUNDED, CLIP_BUDGET, FRONT, SHARED_PROBE, PAIR_PROBE
         import prefill_rules as pf
