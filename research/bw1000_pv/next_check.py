@@ -627,6 +627,8 @@ def check(directory):
         from system_study import parse
         from panel_contract import validate as layout, verify_live
         pv,cols,names=parse(cfg["dataflow"])
+        from system_study import mix_stamp
+        mix_stamp(cfg,cfg)
         assert pv==cfg["variant"] and cols==256 and names
         assert cfg["expert_next"]["calls"]==dict.fromkeys(names,192)
         mv=cfg.get("decode_mv",{})
@@ -714,6 +716,8 @@ def check(directory):
         from activity_report import verify, expected_launches
         activity=records["activity"]
         assert activity["expected"]==expected_launches(records["solo"])
+        for step in activity["chunks"]:
+            assert step["calls"].get("cross_norm",0)==(47 if "mix_reference" in records["solo"] else 0)
         verify(activity)
         assert activity["graph"]==records["spans"]["summary"]
         assert activity["nodes"]==records["spans"]["nodes"]
@@ -731,6 +735,9 @@ def check(directory):
         def nodes(label):
             return sum(t["count"] for t in z["kernels"] if label in t["symbol"])
         audit = run["samples"][0]["audit"]
+        from system_study import mix_stamp
+        for row in run["warmup"]+run["samples"]:
+            mix_stamp(run,row["audit"])
         if "producer" in audit:
             assert nodes("_produce") == audit["producer"]["captured"]
             if "out_rows" in audit["producer"]:

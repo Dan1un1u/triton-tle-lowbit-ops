@@ -164,8 +164,16 @@ def natural_receipts(root,out,names,common,expected,solo,include,*,sealed=False)
     if "bridge_natural" in arms or "hidden_natural" in arms:
         alternative=arms["bridge_natural" if "bridge_natural" in arms else "hidden_natural"]["config"]
         assert all(alternative[k]==main[k] for k in
-                   ("binary","stage","dataflow","refinement","expert_next","mixer","producer",
+                   ("binary","stage","dataflow","refinement","expert_next","producer",
                     "decode_pages","decode_mv","decode_route"))
+        assert "mix_norm" not in main and "mix_reference" not in main
+        merged="mix_reference" in alternative
+        assert alternative["mixer"]==dict(main["mixer"],calls=4 if merged else 192)
+        if merged:
+            from system_study import mix_stamp
+            mix_stamp(alternative,alternative)
+            base=root.parent if sealed else root
+            assert alternative["mix_reference"]==read(base/"bridge-fixed"/"requests.json")["mix_reference"]
         for k in ("norm_router","wave_tail","hidden_qkv"):
             assert k not in main
     if "guard_candidate" in arms:
@@ -219,6 +227,10 @@ def fixed_receipt(root,fixed,shadow,expected,include):
         assert audit["graph_replays"]==127 and audit["pv"]["calls"]==192
         assert audit["pv"]["refinement"]==solo["refinement"]
         more["activity"]=summarize(events,audit["pv"])
+        from system_study import mix_stamp
+        mix_stamp(solo,audit)
+        for step in more["activity"]["chunks"]:
+            assert step["calls"].get("cross_norm",0)==(47 if "mix_reference" in solo else 0)
     del events
     return solo,spans,more
 

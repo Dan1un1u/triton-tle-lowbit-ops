@@ -224,6 +224,7 @@ def main():
     p.add_argument("--mv-gate",type=int,help="Packed DOT4 Gate/Up mode for Decode only")
     p.add_argument("--mv-o",type=int,help="Joint O encoder and DOT4 mode for Decode only")
     p.add_argument("--mv-shadow",action="store_true")
+    p.add_argument("--mix-norm",action="store_true",help="Require a fresh 188-site merge comparison before timing")
     p.add_argument("--hidden-qkv",action="store_true",help="D259 shadow or verified time on the captured graph")
     p.add_argument("--wave-tail",action="store_true",help="Graph-only combined SwiGLU to expert sum")
     p.add_argument("--norm-router",action="store_true",help="Apply a fully shadow-checked post-norm router")
@@ -353,6 +354,9 @@ def main():
     if args.norm_shadow:
         assert args.mv_shadow and args.page_shadow and args.prefill_map
         options.update(worker_cls="norm_live.PageWorker",worker_extension_cls="norm_live.PageAudit")
+    if args.mix_norm:
+        assert args.norm_router or args.wave_tail
+        assert args.producer=="both" and not any((args.mix_cross,args.mv_shadow,args.page_shadow))
     if args.norm_router or args.wave_tail:
         assert not args.norm_shadow and args.page_shadow==args.mv_shadow
         assert args.decode_pages and args.mv_gate==87 and args.prefill_map and args.o_rows
@@ -389,6 +393,8 @@ def main():
             import hashlib
             from pv_common import natural_request
             assert rpc(engine, "verify_producer", True)
+            if args.mix_norm:
+                assert rpc(engine, "select_mix_norm", "shadow") == "shadow"
             if args.natural:
                 row, _ = natural_request(engine, sampler(True), inputs()[0])
             else:
@@ -398,6 +404,10 @@ def main():
             hit_proof(row["audit"], args.dataflow, report["expert_proof"])
             assert row["audit"]["pv"].get("refinement") == report.get("refinement")
             evidence = rpc(engine, "verify_producer", False)
+            if args.mix_norm:
+                report["mix_reference"] = row["audit"]["mix_norm"]
+                assert report["mix_reference"]["changes"] == [0,0,0]
+                assert rpc(engine,"select_mix_norm","rowparity") == "rowparity"
             if args.o_rows:
                 out_check=row["audit"]["producer"]["out_rows"]
                 assert out_check["checked"] and out_check["shadow"]==args.page_shadow
@@ -535,6 +545,8 @@ def main():
         measure(engine, report, args)
         for item in report["warmup"] + report["samples"]:
             hit_proof(item["audit"], args.dataflow, report["expert_proof"])
+            from system_study import mix_stamp
+            mix_stamp(report, item["audit"])
             assert item["audit"]["pv"].get("refinement")==report.get("refinement")
             if projections:
                 assert item["audit"]["decode_mv"]==report["capture"]["projection_capture"]

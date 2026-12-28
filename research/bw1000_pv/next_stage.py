@@ -27,7 +27,7 @@ def sha(path):
 
 
 def extract(path):
-    from system_study import hit_proof
+    from system_study import hit_proof, mix_stamp
 
     run = json.loads(path.read_bytes())
     verify_dispatch(run)
@@ -68,6 +68,7 @@ def extract(path):
                          binary=run["binary"],plan=run["refinement"])==changed
         if "dataflow" in run:
             hit_proof(a,run["dataflow"],run["expert_proof"])
+            mix_stamp(run, a)
         if "refinement" in run:
             plan = run["refinement"]
             assert plan == a["pv"]["refinement"]
@@ -111,6 +112,8 @@ def extract(path):
             "arm","variant","binary","stage","policy","aiter_graph","aiter_prefill","dataflow","refinement"]
     args = {k: run[k] for k in pick if k in run}
     sample = run["samples"][0]["audit"]
+    if "mix_reference" in run:
+        args.update(mix_reference=run["mix_reference"],mix_norm=sample["mix_norm"])
     for k in ("producer","decode_route","expert_next","mixer","decode_pages","decode_mv",*DECODE_EDITS.values()):
         if k in sample:
             args[k] = sample[k]

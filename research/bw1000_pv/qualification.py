@@ -15,7 +15,7 @@ ROSTER = ("bf16", "native", "frozen", "v1119", "candidate")
 SHARED = ("bus", "graph_mode", "arm", "sampling", "checks", "variant", "binary",
           "stage", "policy", "dataflow", "refinement", "quant", "aiter_prefill",
           "producer", "decode_pages", "decode_mv", "decode_route", "expert_next",
-          "mixer", "producer_sha", "n_warmup","norm_router","hidden_qkv","wave_tail")
+          "mixer", "mix_reference", "mix_norm", "producer_sha", "n_warmup","norm_router","hidden_qkv","wave_tail")
 
 
 def load(folder, name):

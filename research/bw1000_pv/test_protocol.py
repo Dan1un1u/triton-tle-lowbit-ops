@@ -113,6 +113,33 @@ class Protocol(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 keep_primary_passages(rows, invalid)
 
+    def test_bound_cross_layer_merge(self):
+        from system_study import mix_stamp
+        import next_run
+        live=dict(mode="rowparity",calls=188,final=4,code=dict(sha256="a"*64),verified=True)
+        proof=dict(live,mode="shadow",changes=[0,0,0])
+        case=dict(mix_reference=proof)
+        audit=dict(mix_norm=live,mixer=dict(cols=256,calls=4))
+        mix_stamp(case,audit)
+        for bad in (dict(live, calls=187), dict(live,code=dict(sha256="b"*64)),None):
+            with self.assertRaises(AssertionError):
+                mix_stamp(case,dict(audit,mix_norm=bad))
+        with self.assertRaises(AssertionError):
+            mix_stamp(dict(mix_reference=dict(proof,changes=[0,1,0])),audit)
+        import tempfile
+        from pathlib import Path
+        base=Path(tempfile.gettempdir())
+        cmd=["--gpu","d","--root",str(base/"work"),"--cases",str(base/"cases"),
+             "--captures",str(base/"f"),"--moe-input",str(base/"moe"),
+             "--arm","panel","--page","flip8","--gate","pack4_kn","--matched-controls","--rank-gate","87",
+             "--policy","guard43","--qkv-layout","q32_vec2_rcp","--o-rows","--bridge-mix"]
+        with self.assertRaises(ValueError):
+            next_run.design(next_run.parser().parse_args(cmd+["--steps","candidate"]))
+        steps=["fixed","candidate","bridge-shadow","bridge-fixed","bridge-natural"]
+        calls,_=next_run.design(next_run.parser().parse_args(
+            cmd+["--epilogues","hidden","router","tail","--steps",*steps]))
+        self.assertEqual(["--mix-norm" in c for c in calls],[False,False,False,True,True])
+
     def test_decode_tail_bound_to_current_op(self):
         import tempfile
         import next_run

@@ -29,6 +29,8 @@ def kind(name, scopes):
         return "encode"
     if name.startswith(("_down_projection", "_ordered_down", "_linear_down")):
         return "down"
+    if name.startswith("_merged_norm"):
+        return "cross_norm"
     if name.startswith("_mix"):
         return "mix"
     if name.startswith("_rmsnorm"):
@@ -113,7 +115,11 @@ def verify(result):
         assert step["overlap_ms"]>=-1.e-3
         for k in ("attention","qkv_producer","rescue","stage","gate_up_swiglu","mix","down","encode"):
             assert 48<=n<=96
-            if step["calls"].get(k)!=(n if k=="attention" else 48):
+            count = n if k=="attention" else 48
+            if k == "mix" and step["calls"].get("cross_norm",0):
+                assert step["calls"]["cross_norm"] == 47 and step["calls"]["rmsnorm"] == 50
+                count=1
+            if step["calls"].get(k)!=count:
                 raise ValueError((k,step["keys"],step["calls"].get(k)))
         assert set(step["calls"])==set(step["ms"])
         assert abs(sum(step["ms"].values())-step["overlap_ms"]-step["busy_ms"])<.001

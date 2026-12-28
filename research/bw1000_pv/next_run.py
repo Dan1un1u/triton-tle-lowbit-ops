@@ -86,6 +86,8 @@ def parser():
                     help="Fused Prefill QKV producer. Decode always keeps the original path.")
     ap.add_argument("--o-rows",action="store_true",
                     help="Use row reciprocal correction for O and audit against the complete-division path")
+    ap.add_argument("--bridge-mix",action="store_true",
+                    help="Fold the Prefill expert merge into the next RMSNorm only on timed bridge arms")
     ap.add_argument("--epilogues",nargs="+",choices=("router","hidden","tail"),default=(),
                     help="Named graph changes for bridge-* steps only. Baselines stay unchanged.")
     ap.add_argument("--cohort-cases",nargs="+",type=int,choices=range(64))
@@ -220,6 +222,8 @@ def design(a):
             traced += ["--page-proof",root/"mvshadow"]
     extras=list(getattr(a,"epilogues",()))
     bridges={s for s in steps if s.startswith("bridge-")}
+    if a.bridge_mix and not (bridges & {"bridge-fixed","bridge-natural"} and {"router","tail"} & set(extras)):
+        raise ValueError("The cross-layer overlay requires a timed bridge with router or tail")
     if bool(bridges)!=bool(extras) or len(extras)!=len(set(extras)):
         raise ValueError("Name each Decode epilogue once and only with bridge steps")
     if bridges and (not panel or not a.o_rows or mv_mode!="87" or not exp):
@@ -272,6 +276,8 @@ def design(a):
         elif step.startswith("bridge-"):
             labels={"router":"--norm-router","hidden":"--hidden-qkv","tail":"--wave-tail"}
             flags=[labels[k] for k in extras]
+            if a.bridge_mix and step in ("bridge-fixed","bridge-natural"):
+                flags.append("--mix-norm")
             bound=projection+(["--tail-op",root/"tail-probe"] if "tail" in extras else [])
             trace=[*bound,"--mv-proof",root/"bridge-shadow","--page-proof",root/"bridge-shadow"]
             if step=="bridge-shadow":

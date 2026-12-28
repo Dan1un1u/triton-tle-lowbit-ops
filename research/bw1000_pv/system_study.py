@@ -85,6 +85,19 @@ def select(engine, arm, proof):
     assert rpc(engine, "select_experts", kernels) == kernels
 
 
+def mix_stamp(run, audit):
+    """Bind the measured layer bridge to its own untimed residual/INT8/scale comparison."""
+    control = run.get("mix_reference")
+    active = audit.get("mix_norm")
+    if control is None:
+        assert active is None
+        return
+    assert control["verified"] and control["mode"]=="shadow" and control["changes"]==[0,0,0]
+    assert control["calls"]==188 and control["final"]==4
+    assert active == dict(mode="rowparity", calls=188, final=4, code=control["code"], verified=True)
+    assert audit["mixer"]["calls"]==4 and audit["mixer"]["cols"]==256
+
+
 def hit_proof(hit, arm, proof):
     _, cols, names = parse(arm)
     m = hit["mixer"]
