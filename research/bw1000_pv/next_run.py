@@ -174,7 +174,7 @@ def design(a):
 
     output = root
     if getattr(a,"holdout_subdir",False):
-        if not a.panel or not set(steps).issubset({"bf16","native","frozen","v1119","candidate","score"}):
+        if not a.panel or not set(steps).issubset({"bf16","native","frozen","v1119","candidate","bridge-natural","score"}):
             raise ValueError("Only natural arms on an explicitly sealed panel can use the holdout directory")
         output = root / "holdout"
         if output.is_symlink():

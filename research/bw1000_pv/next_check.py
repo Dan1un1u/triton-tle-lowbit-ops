@@ -582,6 +582,10 @@ def check(directory):
             assert not mv["shadow"] and mv["library"] == records["mvproof"]["library"]
             for name,mode in mv["modes"].items():
                 assert mode == records["mvproof"]["modes"][name] and mv["captured"][name] == 48
+        from bridge_check import bound,tail_checked
+        bound(cfg,records.get("mvproof",{}),bus=bus,binary=binary,plan=cfg.get("refinement"))
+        if "wave_tail" in cfg:
+            tail_checked(records["wave_tail"],records["tail_isa"],records["mvproof"])
         if cfg.get("refinement",{}).get("format") == 2:
             from prefill_rules import validated
             validated(cfg["refinement"], records["both"])
@@ -682,6 +686,15 @@ def check(directory):
             assert all(ref[k]==run[k] for k in ("binary","dataflow","refinement","stage"))
             assert json.loads((peer/"spans.json").read_bytes())["nodes"]==z["nodes"]+48*len(choices)-int("hidden" in choices)
             assert nodes("_rmsnorm")==97-48*("router" in choices)-47*("hidden" in choices)
+            from bridge_check import bound,tail_checked
+            for sample in run["samples"]+run["warmup"]:
+                bound(sample["audit"],records["mvproof"],bus=bus,binary=binary,plan=run["refinement"],expected=choices)
+            if "tail" in choices:
+                tail_checked(records["wave_tail"],records["tail_isa"],records["mvproof"])
+                assert nodes("tail_wave_mv<")==48
+                assert nodes("_decode_down_and_combine")==nodes("_swiglu_int8")==0
+            else:
+                assert nodes("_decode_down_and_combine")==nodes("_swiglu_int8")==48
         if "router" in choices:
             saved=records["mvproof"]["norm_router"]
             assert saved["rows"]==6096 and saved["layers"]==list(range(48)) and saved["checked"]

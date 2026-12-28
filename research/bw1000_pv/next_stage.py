@@ -59,8 +59,13 @@ def extract(path):
         assert r["verified"] and r["rows"] == 6096 and r["calls"] == 48
         assert r["native_id_mismatch"] == r["stable_id_mismatch"] == 0
         assert r["bus"] == run["dispatch"]["pci_bus_id"] and r["attention"] == run["binary"]
+    from bridge_check import KEYS as DECODE_EDITS, bound
+    changed={k:run[k] for k in DECODE_EDITS.values() if k in run}
     for item in run["warmup"] + run["samples"]:
         a = item["audit"]
+        if changed or any(k in a or k in run.get("mv_proof",{}) for k in DECODE_EDITS.values()):
+            assert bound(a,run["mv_proof"],bus=run["dispatch"]["pci_bus_id"],
+                         binary=run["binary"],plan=run["refinement"])==changed
         if "dataflow" in run:
             hit_proof(a,run["dataflow"],run["expert_proof"])
         if "refinement" in run:
@@ -106,7 +111,7 @@ def extract(path):
             "arm","variant","binary","stage","policy","aiter_graph","aiter_prefill","dataflow","refinement"]
     args = {k: run[k] for k in pick if k in run}
     sample = run["samples"][0]["audit"]
-    for k in ("producer","decode_route","expert_next","mixer","decode_pages","decode_mv"):
+    for k in ("producer","decode_route","expert_next","mixer","decode_pages","decode_mv",*DECODE_EDITS.values()):
         if k in sample:
             args[k] = sample[k]
     if "producer_check" in run:

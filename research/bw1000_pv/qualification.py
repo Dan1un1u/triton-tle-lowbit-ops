@@ -15,15 +15,16 @@ ROSTER = ("bf16", "native", "frozen", "v1119", "candidate")
 SHARED = ("bus", "graph_mode", "arm", "sampling", "checks", "variant", "binary",
           "stage", "policy", "dataflow", "refinement", "quant", "aiter_prefill",
           "producer", "decode_pages", "decode_mv", "decode_route", "expert_next",
-          "mixer", "producer_sha", "n_warmup")
+          "mixer", "producer_sha", "n_warmup","norm_router","hidden_qkv","wave_tail")
 
 
 def load(folder, name):
     return json.loads((folder/(name+".json")).read_bytes())
 
 
-def panel(folder, case_set):
-    data = {arm: load(folder, arm) for arm in ROSTER}
+def panel(folder, case_set, *, target="candidate"):
+    assert target in ("candidate","bridge_natural")
+    data = {arm: load(folder, target if arm=="candidate" else arm) for arm in ROSTER}
     std = data["candidate"]["rows"]
     ids = [x["request"] for x in std]
     assert len(ids) == len(set(ids)) == 384
@@ -36,6 +37,7 @@ def panel(folder, case_set):
             assert cfg["variant"] == 1119 and not cfg.get("refinement") and not cfg.get("dataflow")
         if arm == "candidate":
             assert cfg["dataflow"] and cfg["refinement"] and cfg["decode_mv"]
+            assert any(k in cfg for k in ("norm_router","hidden_qkv","wave_tail"))==(target=="bridge_natural")
             assert cfg["binary"] == data["v1119"]["config"]["binary"]
         assert [(x["request"], x["domain"]) for x in record["rows"]] == [
             (x["request"], x["domain"]) for x in std]
@@ -58,7 +60,11 @@ def verify_pair(first, second, *, series=1):
     a, b = (load(d, "manifest") for d in (first, second))
     assert a["source"] == b["source"] and a["board"] == b["board"]
     assert series in (1,2)
-    old, extra = panel(first, PRIMARY), panel(second, SEAL if series==1 else SEAL2)
+    target="candidate" if series==1 else "bridge_natural"
+    old=panel(first,PRIMARY,target=target)
+    extra=panel(second,SEAL if series==1 else SEAL2,target=target)
+    if series==2:
+        aligned(panel(first,PRIMARY),panel(second,SEAL2))
     aligned(old, extra)
     return old, extra
 

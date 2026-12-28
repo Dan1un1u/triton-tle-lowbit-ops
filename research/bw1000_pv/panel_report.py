@@ -59,10 +59,33 @@ def publish(path,base,files,**notes):
     (path/"manifest.json").write_text(json.dumps(stamp,indent=2)+"\n")
 
 
+def bridge_receipt(parent,subset,scan,expected,proof,solo):
+    from bridge_check import bound,tail_checked
+    assert identity(scan)==expected
+    edits=read(scan/"epilogue-plan.json")
+    assert edits and len(set(edits))==len(edits) and edits==read(subset/"epilogue-plan.json")
+    proof.update(pageproof=scan/"page-audit.json",mvproof=scan/"mv-audit.json")
+    mv=read(proof["mvproof"])
+    if "tail" in edits:
+        folder=parent/"tail-probe"
+        assert identity(folder)==expected
+        tip=folder/"wave-tail.json"
+        for log in (scan,subset):
+            assert next_check.sha(log/"tail-proof.json")==next_check.sha(tip)
+            assert next_check.sha(log/"down_tail.so")==read(tip)["library"]
+        tail_checked(read(tip),read(parent/"tail.json"),mv)
+        proof.update(wave_tail=tip,tail_isa=parent/"tail.json")
+    bound(solo,mv,bus=int(expected[0].split(":")[1],16),
+          binary=solo["binary"],plan=solo["refinement"],expected=edits)
+    return set(edits)
+
+
 def natural_receipts(root,out,names,common,expected,solo,include,*,sealed=False):
     """Publish paired natural-generation runs without text or model paths."""
     from next_stage import extract,comparison
     extras=("fp-panel","fp-sites","p127-sites","guard-candidate")
+    if "bridge-natural" in include and not {"bridge","natural"}<=set(include):
+        raise ValueError("A timed shortcut needs both its fixed proof and natural baselines")
     if not {"natural","rank-pairs",*extras}.intersection(include):
         return
     if ("rank-pairs" in include and "rank-control" not in include) or (
@@ -74,6 +97,8 @@ def natural_receipts(root,out,names,common,expected,solo,include,*,sealed=False)
     if "rank-pairs" in include:
         actions.append("split")
     actions.append("candidate")
+    if "bridge-natural" in include:
+        actions.append("bridge-natural")
     tag=names["attention"]+("holdout" if sealed else "")
     suite=tag+"suite"
     arms={}
@@ -94,6 +119,9 @@ def natural_receipts(root,out,names,common,expected,solo,include,*,sealed=False)
             assert cfg["variant"]==1119 and not cfg.get("dataflow") and not cfg.get("refinement")
             continue
         proof=dict(common)
+        if step=="bridge-natural":
+            parent=root.parent if sealed else root
+            bridge_receipt(parent,sub,parent/"bridge-shadow",expected,proof,cfg)
         if step=="split":
             shadow=root/"control-shadow"
             assert identity(shadow)==expected
@@ -124,6 +152,13 @@ def natural_receipts(root,out,names,common,expected,solo,include,*,sealed=False)
         other=arms[arm]["config"]
         assert other["dataflow"]==main["dataflow"]
         assert validated(other["refinement"])=={k:(which if v in (1229,1246) else v) for k,v in base.items()}
+    if "bridge_natural" in arms:
+        alternative=arms["bridge_natural"]["config"]
+        assert all(alternative[k]==main[k] for k in
+                   ("binary","stage","dataflow","refinement","expert_next","mixer","producer",
+                    "decode_pages","decode_mv","decode_route"))
+        for k in ("norm_router","wave_tail","hidden_qkv"):
+            assert k not in main
     if "guard_candidate" in arms:
         alternate=arms["guard_candidate"]["config"]
         assert all(main[k]==alternate[k] for k in
@@ -226,7 +261,8 @@ def export(root,dest,tag,include=()):
             assert edits<={"router","hidden","tail"}
             saved=48*len(edits)-int("hidden" in edits)
             assert nodes["nodes"]+saved==spans["nodes"] and nodes["layout"]!=spans["layout"]
-            proof=dict(common,pageproof=scan/"page-audit.json",mvproof=scan/"mv-audit.json")
+            proof=dict(common)
+            assert edits==bridge_receipt(root,ctrl,scan,expected,proof,other)
             for key in ("norm_router","hidden_qkv","wave_tail"):
                 assert all(key not in x["audit"] for x in solo["samples"]+solo["warmup"])
             publish(out/(tag+"bridge"),ctrl,dict(**proof,spans=nodes,solo=other,
@@ -347,9 +383,13 @@ def export(root,dest,tag,include=()):
         if "holdout" in include:
             if "natural" not in include:
                 raise ValueError("Export the original panel together with the sealed one")
-            natural_receipts(root/"holdout",out,names,common,expected,solo,["natural"],sealed=True)
+            sealed=["natural"]
+            if "bridge-natural" in include:
+                sealed+=["bridge","bridge-natural"]
+            natural_receipts(root/"holdout",out,names,common,expected,solo,sealed,sealed=True)
             from qualification import verify_pair
-            verify_pair(out/(tag+"suite"),out/(tag+"holdoutsuite"))
+            verify_pair(out/(tag+"suite"),out/(tag+"holdoutsuite"),
+                        series=2 if "bridge-natural" in include else 1)
         for folder in sorted(out.iterdir()):
             next_check.check(folder)
         dest.mkdir()
@@ -364,7 +404,7 @@ if __name__=="__main__":
     parser.add_argument("dest",type=Path)
     parser.add_argument("--tag",default="panel")
     parser.add_argument("--include",nargs="+",choices=("activity","live","panel-cross","pv-cross","rank-control",
-                        "natural","fp-panel","fp-sites","p127-sites","cohort","flow","qkv-cross","down-cross","rank-pairs","guard-candidate","holdout","norm-shadow","hidden-qkv","bridge"),
+                        "natural","fp-panel","fp-sites","p127-sites","cohort","flow","qkv-cross","down-cross","rank-pairs","guard-candidate","holdout","norm-shadow","hidden-qkv","bridge","bridge-natural"),
                         default=[],help="Fail if any requested evidence is missing or from a different experiment")
     a=parser.parse_args()
     export(a.root,a.dest,a.tag,a.include)
