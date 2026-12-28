@@ -132,3 +132,15 @@ python3 -B "$p/next_tables.py" "$LIVE" --live
 ~~~
 
 两个题组的加速比均用本组官方 AITER BF16 的整请求均值除以候选均值。`next_tables.py` 默认对 1246 的第 47 层输出 Attention 入口就绪与完整边界。其余层块的实际派发由各自题组和回放核实。
+
+### 核对时间稳定性与图内结构
+
+`--order-check` 输出六个连续分片的净收益范围。若收益接近不同批次的 Decode 漂移，先查图内相同工作减少了多少，再看整请求。相同输出的子集仅用于诊断，不能用它替代整个题组。使用研究分支最新汇总工具，原实验仍由已登记的源码构建。
+
+~~~bash
+python3 -B "$p/next_tables.py" "$SUITE" --target candidate --order-check
+python3 -B "$p/phase_budget.py" "$CONTROL" "$COMBINED" \
+  --labels 对照 候选 --svg "$RUN_ROOT/phase-comparison.svg"
+~~~
+
+`CONTROL` 和 `COMBINED` 分别为同一次导出的固定轨迹对照、组合版对应的证据目录，例如仓库中的 `$p/next_evidence/s266fixed` 和 `$p/next_evidence/s266bridge`。SVG 输出必须是新文件。脚本验证同板、相同构建、同一派发、重放次数与设备区间的重叠。图内是额外一次带跟踪的请求。两条正规计时记录用同输入轨迹、各自 16 次关闭跟踪的中位数。大规模速度和精度始终以自然生成结果为准。
