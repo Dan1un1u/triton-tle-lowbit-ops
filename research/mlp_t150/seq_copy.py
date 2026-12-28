@@ -19,8 +19,17 @@ import seq_interleave as si
 
 @triton.jit
 def _stage_packet(
-    T, W, Temp, Y, Start, WIDTH: tl.constexpr, G: tl.constexpr, PACK: tl.constexpr
+    T,
+    W,
+    Temp,
+    Y,
+    Start,
+    WIDTH: tl.constexpr,
+    G: tl.constexpr,
+    PACK: tl.constexpr,
+    TOKENS: tl.constexpr = 4096,
 ):
+    tl.static_assert(TOKENS == 4096 or (TOKENS == 8192 and PACK))
     n = tl.program_id(0) * G + tl.arange(0, G)
     token = n // (WIDTH // 32)
     group = token * 64 + (Start // 32) + n % (WIDTH // 32)
@@ -47,12 +56,12 @@ def _stage_packet(
         exp = (raw >> 7) - d[:, None] + tl.where(sub, 0, 1)
         sign = (x.to(tl.uint16, bitcast=True) >> 8) & 128
         lo = sign.to(tl.int32) | (raw & 127)
-        off = Start * 5248
+        off = Start * (TOKENS // 32 * 41)
         tl.store(Temp + off + send, lo.to(tl.uint8))
         bits = _zip(_zip(exp, G, 32, 2), G, 16, 4)
         h = n[:, None] * 8 + tl.arange(0, 8)[None, :]
-        tl.store(Temp + off + WIDTH * 4096 + h, bits.to(tl.uint8))
-        tl.store(Temp + off + WIDTH * 5120 + n, d.to(tl.uint8))
+        tl.store(Temp + off + WIDTH * TOKENS + h, bits.to(tl.uint8))
+        tl.store(Temp + off + WIDTH * (TOKENS + TOKENS // 4) + n, d.to(tl.uint8))
         tl.store(Y + idx, tf._unshift(lo, exp, d))
     else:
         buf = Temp.to(tl.pointer_type(tl.bfloat16))

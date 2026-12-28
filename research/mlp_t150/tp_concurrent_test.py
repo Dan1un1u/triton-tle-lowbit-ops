@@ -47,8 +47,13 @@ def trial(pair, c, a):
         return tf.run(down(), w, 2, 32, clone_sum)
 
     want = reference()
-    if a.more:
+    if a.more or a.staged:
         import tp_stripes
+
+        if a.staged:
+            import tp_staged
+
+            aux = torch.cuda.Stream()
 
         ops = {"cols3": partial(sp.run, pair, x, w, (768, 512, 256, 64))}
         assert torch.equal(ops["cols3"]().view(torch.int16), want.view(torch.int16))
@@ -61,7 +66,15 @@ def trial(pair, c, a):
             cfg = (cfg[0], 2048 - cfg[0], 256, 16)
         if len(cfg) == 2:
             cfg = (*cfg, 256, 16)
-        if a.more:
+        if a.staged:
+            parts = name.split("_")
+            opts = (
+                (parts[0], *map(int, parts[1:]))
+                if len(parts) > 1
+                else (parts[0], 0, 16, 32)
+            )
+            ops[name] = partial(tp_staged.run, pair, x, w, opts, aux)
+        elif a.more:
             parts = name.split("_")
             opts = (
                 (parts[0], *map(int, parts[1:]))
@@ -128,6 +141,11 @@ if __name__ == "__main__":
         default="1024,1280,1536,1792,768_512,1024_512,1536_512_128_16,1536_512_512_16",
     )
     p.add_argument("--trace", action="store_true")
+    p.add_argument(
+        "--staged",
+        action="store_true",
+        help="--specs 44,332,2222,2222_1_16_32 for stripe counts and copy scheduling",
+    )
     p.add_argument(
         "--more",
         action="store_true",

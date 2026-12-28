@@ -81,7 +81,8 @@ def expected(codec, keys):
         k: 192
         * (
             2
-            if codec in OWNER and k == "_finish_packed"
+            if (codec in OWNER and k == "_finish_packed")
+            or (codec in COLUMNS and k == "_tp_step")
             else 3
             if codec in WIRE and k == "_overlap"
             else 1

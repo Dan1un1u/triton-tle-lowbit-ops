@@ -6,6 +6,7 @@ from pathlib import Path
 from statistics import mean
 from analysis import load, assemble
 from robustness import board_info, check_compiled, cluster, PREFILL, DECODE
+from tp_modes import COLUMNS, COLUMN_KERNELS
 from tp_modes import PROTECTED, LINE, LINE_KERNELS, WIRE, weight_budget, PARTIAL
 from tp_modes import PLAIN, DEFERRED, PUSH, PIPE, WAVE, OWNER, OWNER_KERNELS
 
@@ -15,6 +16,10 @@ SETS = {"rep": 384, "hold": 64, "retr": 288, "qa": 704}
 
 
 def symbols(codec):
+    if codec in COLUMNS:
+        return (PREFILL - {"_down_store", "_shrink", "_combine"}) | set(COLUMN_KERNELS)
+    if codec == "e2g32":
+        return set(PREFILL)
     keys = PREFILL - {"_twin_gate", "_down_store", "_shrink", "_combine"}
     keys |= {"_two_halves", "_pair_reduce"}
     keys.add("_joint_down" if codec in DEFERRED else "_pair_down")
@@ -59,6 +64,29 @@ def arm_checks(rows, method):
                 summary=board_info(r),
             )
         )
+        if method in COLUMNS:
+            assert "sequence" not in arm
+            assert not any(
+                x.endswith(("/seq_path.py", "/owner_split.py"))
+                for x in arm["mlp"]["sources"]
+            )
+            for rank in ("0", "1"):
+                launches = arm["dispatch"][rank]["jit"]
+                for key, expected in (
+                    ("_twin_gate", 192),
+                    ("_tp_first", 192),
+                    ("_tp_step", 384),
+                ):
+                    assert (
+                        sum(
+                            op["first_warmup"]
+                            for op in launches
+                            if op["name"] == key and op["int8_mma"]
+                        )
+                        == expected
+                    )
+                traces.append(arm["replays_by_rank"][rank])
+            continue
         for rank in ("0", "1"):
             mem = arm["sequence"][rank]
             assert mem["layers"] == 48 and not mem["streamed_for_audit"]
@@ -94,8 +122,8 @@ def arm_checks(rows, method):
                     assert k["int8_mma"] and k["first_warmup"] == 192
             traces.append(arm["replays_by_rank"][rank])
     return dict(
-        min_free=min(free),
-        max_free=max(free),
+        min_free=min(free, default=None),
+        max_free=max(free, default=None),
         timed_replays_each_rank=sum(traces) // 2,
         clocks=clocks,
     )
@@ -174,7 +202,7 @@ def validate(
             )
         output["sets"][cohort] = stats
     output["unique_inputs"] = len(ids)
-    assert method.startswith("seq48")
+    assert method.startswith("seq48") or method in COLUMNS
     compiled = check_compiled(rows, method, git, lock, method, symbols(method))
     assert set(compiled["binary_hashes"]) == symbols(method) | DECODE
     output["compiled"] = compiled
