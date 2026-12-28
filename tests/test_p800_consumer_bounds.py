@@ -353,6 +353,28 @@ class ConsumerSets(unittest.TestCase):
         self.assertEqual(len(same_pages.end(w)),64)
         self.assertIs(builder.build,orig)
 
+    def test_only_cross_policy_logits_may_change(self):
+        from copy import deepcopy
+        from float_control import check_layouts
+        page=[dict(slot=i,pages=257,page_order_sha256=f"{i+9:064x}") for i in range(4)]
+        proof=dict(stock=[dict(**ids,logits=dict(rows=128,full_logits_sha256="c"*64))
+                          for ids in page],
+                   candidate=[dict(**ids,logits=dict(rows=128,max_relative_l2=0,different_logit_rows=0,
+                                                     different_argmax_rows=[]),routes=dict(calls=192,checks=192))
+                              for ids in page])
+        x=dict(layout_proof=proof)
+        alt=deepcopy(x)
+        alt["layout_proof"]["stock"][0]["logits"]["full_logits_sha256"]="b"*64
+        check_layouts(alt,x)
+        bad=deepcopy(alt)
+        for key in ("candidate","stock"):
+            bad["layout_proof"][key][1]["page_order_sha256"]="f"*64
+        with self.assertRaises(AssertionError):
+            check_layouts(bad,x)
+        alt["layout_proof"]["candidate"][2]["logits"]["different_logit_rows"]=1
+        with self.assertRaises(AssertionError):
+            check_layouts(alt,x)
+
     def test_baseline_has_identical_schedule(self):
         from replay_case import PLANS
         a,b=(PLANS[k] for k in ("prefix-live-local","prefix-live-local0"))

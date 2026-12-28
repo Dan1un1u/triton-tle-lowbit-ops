@@ -24,6 +24,25 @@ def read_run(folder):
     return case,edges
 
 
+def check_layouts(f,reference):
+    # The four physical orders must match. The full logits may change with
+    # PV, but the two expert routes within each policy must agree exactly.
+    original=reference["layout_proof"]["stock"]
+    stock,verified=(f["layout_proof"][k] for k in ("stock","candidate"))
+    assert len(stock)==len(verified)==len(original)==4
+    assert len({r["page_order_sha256"] for r in stock})==4
+    for j,(a,b,prior) in enumerate(zip(stock,verified,original)):
+        assert a["slot"]==b["slot"]==prior["slot"]==j
+        assert a["pages"]==b["pages"]==prior["pages"]==257
+        key=a["page_order_sha256"]
+        assert key==b["page_order_sha256"]==prior["page_order_sha256"]
+        for code in (key,a["logits"]["full_logits_sha256"]):
+            assert len(code)==64 and all(c in "0123456789abcdef" for c in code)
+        assert a["logits"]["rows"]==128
+        assert b["routes"]==dict(calls=192,checks=192)
+        assert b["logits"]==dict(rows=128,max_relative_l2=0,different_logit_rows=0,different_argmax_rows=[])
+
+
 def check(meta,control,prev):
     info=read(C/"region_inputs.json")
     assert len(meta)==2
@@ -31,7 +50,7 @@ def check(meta,control,prev):
     assert PLANS[CURRENT][0]==PLANS[OFF][0]
     ref=prev["formal"]
     check_boundary(prev,prev)
-    check_boundary(control,prev)
+    check_boundary(control,prev,require_logits=False)
     for record,arm,policy,result in zip(meta,[CURRENT,OFF],[29,24],[prev,control]):
         assert record["case"]==arm
         assert (record["commit"],record["options"])==PLANS[arm]
@@ -40,7 +59,7 @@ def check(meta,control,prev):
             assert path.startswith("src/lowbit_ops/") and ".." not in path and len(digest)==64
         f=result["formal"]
         for k in ("early_sha","sampler_sha","prefix_io","live_decode","k640","request","board",
-                  "launches_per_request","direct_per_request","decode_native_counts"):
+                  "launches_per_request","direct_per_request","decode_native_counts","prefill_inputs_sha256","version"):
             assert f[k]==ref[k]
         assert set(f["prefix_io_sha256"])==set(ref["prefix_io_sha256"])
         changes=[key for key,v in f["prefix_io_sha256"].items() if v!=ref["prefix_io_sha256"][key]]
@@ -48,9 +67,7 @@ def check(meta,control,prev):
         assert f["prefix_io"]==[0,96,192]
         table=pack(info["active"]) if policy==29 else [[0]*4 for _ in range(48)]
         assert f["pv_dispatch"]=={**ref["pv_dispatch"],"policy":policy,"per_layer":table}
-        for item in f["layout_proof"]["candidate"]:
-            assert item["routes"]==dict(calls=192,checks=192)
-            assert item["logits"]["rows"]==128
+        check_layouts(f,ref)
         for value in result["tail"].values():
             samples(value["timing"])
     a,b=(d["modified"] for d in meta)
@@ -65,7 +82,7 @@ def doc(meta,control,prev=None):
     files=check(meta,control,prev)
     lines=["# 关闭 P127，保持调度与矩阵接口","",
            "独立目录重新准备，只把策略 29 换为 24。两组都实际读取区间表，24 的两个长块四头全关。物理 KV、INT8 QK、编译后的 K640 二进制、短段、采样、外层调度和 Decode 路由保持一致。两次准备的源码摘要差异只出现在 "+"、".join(f"‘{str(s).split('/')[-1]}’" for s in files)+"。","",
-           "单张 P800，32K 输入、128 输出、8K 分块、单并发，每条请求重放 127 次 Decode 图。在两个目录里分别取正式九对中的 candidate 专家路由中位数。两个目录的运行时间不同，不用这张表估计毫秒级的 PV 因果增益。","",
+           "单张 P800，32K 输入、128 输出、8K 分块、单并发，每条请求重放 127 次 Decode 图。在两个目录里分别取正式九对中的 candidate 专家路由中位数。两次启动时间不同，不能直接把两行之差归为 PV 因果增益。两套 PV 的四种物理页序逐一匹配。在每套 PV 内，专家派发的两条路径在每个页序上 128 行 logits 全部相同。切换 PV 改变数值计算，跨策略的 logits 允许不同，另测算法误差和任务得分。","",
            "| PV 策略 | Prefill s | Decode s | 整请求 s | 第 144 份同合同 L2 | 第 191 份同合同 L2 |",
            "|---|---:|---:|---:|---:|---:|"]
     pairs=(("全 FP16",control),("现行混合",prev))

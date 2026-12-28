@@ -2,14 +2,19 @@
 
 本目录随 `research/pv-quant-p800` 提供。基于 `handoff/p800-kernels` 的 `7e43e38349001910135d9ce33f51a4cf93b82fda`，以 Qwen3-30B-A3B-Instruct-2507、单板 TP=1、并发 1、32,768 输入、128 输出、8,192 chunk 为主。另测同一配置下的 8K、16K、24K 独立输入。先看[研究报告](REPORT.md)、[早期同卡消融](SCORECARD.md)、[量化和存储位置](DATAFLOW.md)、[阶段耗时图](figures/timeline.png)及[原环境说明](../../docs/p800-owner-quickstart.md)。所有命令从研究仓库根目录执行。
 
-复现短块和解码调度先跑 [prefix-live-local](prefix_study/README.md#只复跑阶段成绩)，参看[四档实测](prefix_study/RESULTS.md)。量化收益归因用 `early-flags` 和 `early-flags0`。在[12 个独立目录的正反序复测](EXPERIMENTS.md#trial-116)中，前者为 4.34847 s，后者为 4.35585 s。前者的 384 题自然生成平均 4.46460 s，208 题命中。复现小幅收益时还应核对[按题轮换实验](EXPERIMENTS.md#trial-112)，勿把历史冻结版的质量问题计作 PV 收益。模型口径为四个 Prefill 块和 127 次 Decode 图重放。完整调用及单算子边界见下文。
+**阶段结论。** 继续采用 `prefix-live-local`。单卡 32K 正式对照为 4.282 s，相对官方 BF16 为 1.663×。单独切换 PV 的 384 道自然生成题平均只省 12.31 ms（0.284%）。[同调度计时、物理页序和复核命令](consumer_study/README.md)用于分清 PV 对整模的贡献。[条件上界](consumer_study/CEILING.md)和[硬件差异](consumer_study/CROSS_DEVICE.md)给出停止扩大整数区域的依据。
+
+复现短块和解码调度先跑 [prefix-live-local](prefix_study/README.md#只复跑阶段成绩)，参看[四档实测](prefix_study/RESULTS.md)。复核现行方案中的 PV 收益时，在同一轮中对比 [`prefix-live-local` 和 `prefix-live-local0`](consumer_study/CONTROL.md)，再用[同题交叉](consumer_study/PAIRED.md)估计净收益。只有复跑早期消融时才使用 `early-flags` 和 `early-flags0`。在[12 个独立目录的正反序复测](EXPERIMENTS.md#trial-116)中，前者为 4.34847 s，后者为 4.35585 s。前者的 384 题自然生成平均 4.46460 s，208 题命中。复现小幅收益时还应核对[按题轮换实验](EXPERIMENTS.md#trial-112)，勿把历史冻结版的质量问题计作 PV 收益。模型口径为四个 Prefill 块和 127 次 Decode 图重放。完整调用及单算子边界见下文。
 
 ## 1. 复现所需材料
 
 - 使用研究分支的完整 Git 历史。每个命名方案会定位到实际构建时的提交，单独在工作目录创建副本，给副本写入配置，保留实际调用符号。换配置或换物理卡都新建试验目录。不要在已有目录里重新 prepare。
 - 按交接手册在宿主机确认空闲卡，用 PCI 地址关联设备节点与 UUID。导出 `P800_DEVICE`、`P800_UUID`、`P800_MODEL_DIR`、`P800_TAIL_FIXTURES`、`P800_FLAGTREE_DIR`。每个命令使用单独的离线容器，检查设备 UUID。选卡只需在同一组比较中保持一致。
 - 从原始交接材料取得两份真实尾块输入（144、191）和基线二进制。做完整边界时还需导出 `PV_PAGES_DIR` 指向官方 BF16 未改写的五份物理页快照目录（四个上下文层 0 和尾块层 47）。做自然生成时设置 `PV_CASES` 指向独立的天垓同题数据目录。它们不包含在 Git 内。
+- 使用本研究分支最新提交中的 `replay_case.py` 及配套驱动。脚本从本地 Git 历史提取对应内核源码。请勿用旧驱动替换 `boundary.py`。旧的 xvLLM 初始化顺序可能触发 `vllm._custom_ops` 循环导入。
 - 准备仓库外、有足够剩余空间的 `RUNS`。全层捕获另需预留数十 GB。勿用 Python `-O`。保留实验目录中的日志和 JSON，公开时只提交去标识汇总。
+
+**复跑当前最佳配置。** 设置好上述设备和输入后，按[独立请求复跑](prefix_study/README.md#只复跑阶段成绩)的 `base → fixed → check` 依次执行，再按[同调度对照](consumer_study/README.md)隔离 PV 的作用。下面的命令仅用于重建早期阶段对照。
 
 ```bash
 set -euo pipefail
@@ -25,7 +30,7 @@ case_run "$candidate" describe
 case_run "$control" describe
 ```
 
-## 2. 先复跑，再比较
+## 2. 早期消融复跑
 
 下文沿用上面的 shell 环境。`candidate` 与 `control` 使用同一长核二进制，`control` 仅将混合 PV 的整数区间清零，保留正常的 INT8 QK。对照和候选都要在新目录各自启动。
 
