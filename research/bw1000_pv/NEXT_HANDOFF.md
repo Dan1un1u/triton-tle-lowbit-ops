@@ -144,3 +144,20 @@ python3 -B "$p/phase_budget.py" "$CONTROL" "$COMBINED" \
 ~~~
 
 `CONTROL` 和 `COMBINED` 分别为同一次导出的固定轨迹对照、组合版对应的证据目录，例如仓库中的 `$p/next_evidence/s266fixed` 和 `$p/next_evidence/s266bridge`。SVG 输出必须是新文件。脚本验证同板、相同构建、同一派发、重放次数与设备区间的重叠。图内是额外一次带跟踪的请求。两条正规计时记录用同输入轨迹、各自 16 次关闭跟踪的中位数。大规模速度和精度始终以自然生成结果为准。
+
+## 本轮收尾的配方选择
+
+正式评测复现沿用上文 S241，执行参数、验证先后都见 [验证计划](QUALIFICATION.md)。原题最快候选为 S296 的三项融合配置，保持原来的 O 编码与 GEMV，暂不作为独立题组成绩。需另开空输出目录，检出 `bb1be271d6321ded5dea8f1c070b77fc6a4bc05d` 复现，仍使用上文的 GPU、路径变量和 384 题目录。下列代码中的 `job` 是本次研究专用目录。
+
+```bash
+p=research/bw1000_pv
+common=(--gpu "$gpu" --root "$job" --cases "$cases" --arm panel --page flip8
+        --policy guard43 --gate pack4_kn --matched-controls --rank-gate 87
+        --qkv-layout dpp16 --o-rows)
+python3 -B "$p/next_run.py" "${common[@]}" --steps prepare tail-probe fixed
+python3 -B "$p/next_run.py" "${common[@]}" --epilogues hidden router tail \
+  --steps bridge-shadow bridge-fixed bridge-natural
+python3 -B "$p/next_run.py" "${common[@]}" --steps v1119 bf16
+```
+
+先核对图内 436 个节点、每请求 127 次重放、三项影子证据与 192 个 Prefill 位置。O 直算是另一个实验开关，不能只在计时阶段添加。若需复核该对照，新建另一个任务目录，准备阶段保持一致，在第二条命令的 `--epilogues` 之前添加 `--bridge-o`，覆盖两个验证步骤与生成步骤。仅复跑最快版可顺序执行上面三条命令。若要复跑完整的 O 对照，原测共享只读前置证据，顺序为直算、常规 O、1119 和 BF16。第三条命令仅执行一次，使用直算目录作为 job。分析脚本须从最新研究分支运行，`o_pair.py` 的位置参数依次为直算目录、常规目录和空的输出路径。首个目录需能访问同次的 v1119 与 bf16 结果目录。原始日志、权重和实机输入不进 Git。
