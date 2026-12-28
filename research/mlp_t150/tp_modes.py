@@ -67,13 +67,23 @@ def gate_policy(mode):
 
 
 # Each option keeps channel ownership, routing order and stripe boundaries.
-# 8 means direct BF16 transport without a group header.
-COLUMN_EXP = {"cols3": 2, "cols3e3": 3, "cols3e4": 4, "cols3bf": 8}
+# 8 means direct BF16 without a group header. Negative widths preserve all
+# exponent bits via a sparse spill plane, one byte for each exceptional value.
+COLUMN_EXP = {
+    "cols3": 2,
+    "cols3e3": 3,
+    "cols3e4": 4,
+    "cols3bf": 8,
+    "cols3x4": -4,
+    "cols3x3": -3,
+}
 COLUMNS = {name: (768, 512, 256, 64) for name in COLUMN_EXP}
 
 
 def column_words(bits):
-    assert bits in (2, 3, 4, 8)
+    assert bits in (2, 3, 4, 8, -3, -4)
+    if bits < 0:
+        return column_words(-bits) + 8192 * 2048 // 2
     if bits == 8:
         return 8192 * 2048
     return (8192 * 2048 * (8 + bits) // 8 + 8192 * 64) // 2

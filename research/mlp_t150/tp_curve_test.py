@@ -9,7 +9,7 @@ import torch.distributed as dist
 import micro as m
 import tp_concurrent as orig
 import tp_curve as sp
-from tp_modes import COLUMN_EXP, COLUMNS
+from tp_modes import COLUMN_EXP, COLUMNS, column_words
 import curve_reference as ref
 from tp_reference import float_reference
 from tp_concurrent_test import prepare
@@ -62,7 +62,9 @@ def trial(pair, c, a):
             bits = COLUMN_EXP[k]
             ops[k] = partial(orig.run, pair, x, w, COLUMNS[k], bits=bits)
             want[k] = (
-                baseline if bits == 8 else across(float_reference(local, bits, 32))
+                baseline
+                if bits == 8 or bits < 0
+                else across(float_reference(local, bits, 32))
             )
             continue
         cfg = tuple(map(int, k.split("_")))
@@ -85,7 +87,20 @@ def trial(pair, c, a):
     bench = measure(ops, a.repeats)
     for name, fn in ops.items():
         assert error(fn(), want[name]) == accuracy[name]["implementation"], name
+    escapes = {}
+    for name in ops:
+        e = COLUMN_EXP.get(name, 0)
+        if e < 0:
+            exps = (local.view(torch.int16).to(torch.int32).reshape(-1, 32) >> 7) & 255
+            mask = exps.amax(1, keepdim=True) - exps >= ((1 << (-e)) - 1)
+            escapes[name] = dict(
+                values=int(mask.sum()),
+                groups=int(mask.any(1).sum()),
+                bytes_sent=column_words(-e) * 2 + int(mask.sum()),
+                reserved_bytes=column_words(e) * 4,
+            )
     out = dict(
+        escapes=escapes,
         rank=pair.rank,
         chunk=c.chunk,
         scenario=c.scenario,
@@ -122,7 +137,11 @@ def main(rank, a):
         timeout=timedelta(seconds=240),
     )
     try:
-        pair = Pair()
+        words = max(
+            [8192 * 2048]
+            + [column_words(COLUMN_EXP[k]) for k in a.specs.split(",") if k in COLUMNS]
+        )
+        pair = Pair(words=words)
         rows = []
         for ch in map(int, a.chunks.split(",")):
             for sc in a.scenarios.split(","):

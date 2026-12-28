@@ -28,7 +28,10 @@ def _put(
     TOKENS: tl.constexpr = 4096,
     E: tl.constexpr = 2,
 ):
-    tl.static_assert(E == 2 or (TOKENS == 8192 and (E == 3 or E == 4 or E == 8)))
+    tl.static_assert(
+        E == 2
+        or (TOKENS == 8192 and (E == 3 or E == 4 or E == 8 or E == -4 or E == -3))
+    )
     tl.static_assert(TOKENS == 4096 or (TOKENS == 8192 and FMT == 2))
     idx = job * R + tl.arange(0, R)
     token = idx // (WIDTH // 32)
@@ -53,6 +56,24 @@ def _put(
         j = emit[:, None] * 32 + idx32[None, :]
         if FMT == 5 or E == 8:
             tl.store(P + j, val)
+            tl.store(Y + loc, val)
+        elif E < 0:
+            # Negative E is the lossless arm. Codes [0, 2^width - 2] are
+            # exact exponent distances. The highest code stores the raw
+            # exponent in an address-indexed plane. No atomics or queue.
+            WID: tl.constexpr = -E
+            ESC: tl.constexpr = (1 << WID) - 1
+            raw16 = val.to(tl.uint16, bitcast=True).to(tl.int32)
+            sign_frac = ((raw16 >> 8) & 128) | (raw16 & 127)
+            exponent = (raw16 >> 7) & 255
+            peak = tl.max(exponent, 1)
+            diff = peak[:, None] - exponent
+            payload = P.to(tl.pointer_type(tl.uint8))
+            tl.store(payload + j, sign_frac.to(tl.uint8))
+            _store_exp(payload, emit, tl.minimum(diff, ESC), R, 32, WID)
+            header = payload + 16777216 + WID * 2097152
+            tl.store(header + emit, peak.to(tl.uint8))
+            tl.store(header + 524288 + j, exponent.to(tl.uint8), diff >= ESC)
             tl.store(Y + loc, val)
         else:
             a = tl.abs(val.to(tl.float32))

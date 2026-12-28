@@ -116,7 +116,8 @@ def _tp_finish(B, Y, A: tl.constexpr, C: tl.constexpr, E: tl.constexpr = 2):
         peer = tl.load(B + src).to(tl.float32)
     else:
         lo = tl.load(p + src).to(tl.int32)
-        if E == 4:
+        WID: tl.constexpr = -E if E < 0 else E
+        if WID == 4:
             bits4 = tl.load(
                 p + 16777216 + row[:, None] * 16 + tl.arange(0, 16)[None, :]
             ).to(tl.int32)
@@ -127,14 +128,23 @@ def _tp_finish(B, Y, A: tl.constexpr, C: tl.constexpr, E: tl.constexpr = 2):
             ).to(tl.int32)
             hi = _unzip(bits, 32, 16, 4)
             exp = _unzip(hi, 32, 32, 2)
-            if E == 3:
+            if WID == 3:
                 extra = tl.load(
                     p + 20971520 + row[:, None] * 4 + tl.arange(0, 4)[None, :]
                 ).to(tl.int32)
                 extra2 = _unzip(_unzip(extra, 32, 8, 4), 32, 16, 2)
                 exp = exp | (_unzip(extra2, 32, 32, 1) << 2)
-        d = tl.load(p + 16777216 + E * 2097152 + row).to(tl.int32)
-        peer = _unshift(lo, exp, d)
+        header = p + 16777216 + WID * 2097152
+        d = tl.load(header + row).to(tl.int32)
+        if E < 0:
+            mask = exp == ((1 << WID) - 1)
+            rare = tl.load(header + 524288 + src, mask, 0).to(tl.int32)
+            raw_exp = tl.where(mask, rare, d[:, None] - exp)
+            peer = ((raw_exp << 23) | ((lo & 127) << 16) | ((lo & 128) << 24)).to(
+                tl.float32, bitcast=True
+            )
+        else:
+            peer = _unshift(lo, exp, d)
     tl.store(Y + loc, val + peer)
 
 

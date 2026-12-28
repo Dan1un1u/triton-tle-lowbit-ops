@@ -42,7 +42,15 @@ class Pair:
         self.lib = C.CDLL("libcudart.so")
         self.owner = C.c_void_p()
         self.remote = C.c_void_p()
-        assert words in (4096, 21495808 // 2, 23592960 // 2, 25690112 // 2, 8192 * 2048)
+        assert words in (
+            4096,
+            21495808 // 2,
+            23592960 // 2,
+            25690112 // 2,
+            8192 * 2048,
+            40370176 // 2,
+            42467328 // 2,
+        )
         self.words = words
         self.flag = torch.zeros(1, dtype=torch.int32, device=self.device)
         self.cursor = 0

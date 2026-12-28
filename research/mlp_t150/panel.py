@@ -205,7 +205,7 @@ def tp(actual, f, g, group, mode):
     clipped = []
 
     def endpoint(value):
-        if mode in tp_modes.COLUMNS and f == 8:
+        if mode in tp_modes.COLUMNS and (f == 8 or f < 0):
             return group.all_reduce(value.float()).bfloat16()
         if mode == tp_modes.NINE:
             import tp_nine
