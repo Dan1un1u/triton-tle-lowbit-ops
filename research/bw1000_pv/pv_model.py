@@ -246,6 +246,7 @@ def main():
     p.add_argument("--o-rows",action="store_true",help="Apply verified reciprocal correction to BF16 O inputs")
     p.add_argument("--qkv-cross", action="store_true")
     p.add_argument("--down-cross", action="store_true")
+    p.add_argument("--mix-cross", action="store_true")
     p.add_argument("--producer", choices=("prefill", "decode", "both"), help="Merge Norm/RoPE, Q and KV stores")
     p.add_argument("--dataflow", help="Audited fixed solo or natural profile, e.g. 1153/256/square")
     p.add_argument("--pv-cross",action="store_true",help="Crossover of matched FP16/INT8 PV and the final guarded policy")
@@ -306,8 +307,11 @@ def main():
         Path("o-row-plan").write_text("audit" if args.page_shadow else "normal")
     if args.qkv_layout:
         assert args.producer=="both" and args.dataflow
-    if args.down_cross:
-        assert args.solo and args.prefill_map and args.dataflow=="1153/256/pack4_kn/cd_base"
+    if args.down_cross or args.mix_cross:
+        assert not (args.mix_cross and args.down_cross)
+        assert args.solo and args.prefill_map and args.dataflow in (
+            ("1153/256/pack4_kn", "1153/256/pack4_kn/cd_base") if args.mix_cross
+            else ("1153/256/pack4_kn/cd_base",))
         assert not any((args.panel_cross,args.qkv_cross,args.site_arms,args.timeline,
                         args.pv_cross,args.snapshot_layers,args.natural,args.page_shadow,args.mv_shadow))
     if args.qkv_cross:
@@ -508,7 +512,7 @@ def main():
                 assert check["page_library"]==report["page_proof"]["library"]
                 assert check["page_choice"]==report["page_proof"]["choice"]
                 assert report["page_proof"]["dataflow"]==args.dataflow
-        if args.down_cross:
+        if args.down_cross or args.mix_cross:
             import down_study
             down_study.run(engine, report, args)
             return

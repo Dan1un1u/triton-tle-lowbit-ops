@@ -264,6 +264,13 @@ class Audit(NaturalAudit, BaseAudit):
             self._pv_mixer = Mix()
         return self._pv_mixer.select(cols)
 
+    def select_mix_norm(self, mode):
+        from mix_live import AcrossLayers
+
+        if not hasattr(self, "_pv_across"):
+            self._pv_across = AcrossLayers(self.model_runner.model, self._pv_mixer)
+        return self._pv_across.switch(mode)
+
     def capture_experts(self, begin):
         from moe_live import Capture
 
@@ -392,6 +399,8 @@ class Audit(NaturalAudit, BaseAudit):
             self._next_experts.begin()
         if hasattr(self, "_pv_mixer"):
             self._pv_mixer.calls = 0
+        if hasattr(self, "_pv_across"):
+            self._pv_across.begin()
         return super().begin_native_request()
 
     def finish_native_request(self):
@@ -405,6 +414,9 @@ class Audit(NaturalAudit, BaseAudit):
             result["expert_next"] = self._next_experts.finish()
         if hasattr(self, "_pv_mixer"):
             m = self._pv_mixer
-            assert m.calls == (192 if m.cols else 0)
+            if hasattr(self, "_pv_across"):
+                result["mix_norm"] = self._pv_across.finish()
+            across = result.get("mix_norm", {}).get("mode") == "rowparity"
+            assert m.calls == (4 if across else 192 if m.cols else 0)
             result["mixer"] = dict(cols=m.cols, calls=m.calls, code=m.binary if m.cols else None)
         return result

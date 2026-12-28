@@ -309,17 +309,21 @@ def export(root,dest,tag,include=()):
             assert nodes["nodes"]==spans["nodes"]
             publish(out/(tag+"guard"),ctrl,dict(**common,spans=nodes,solo=other,
                     joint=ctrl/"joint.json",**detail),**names)
-        if "down-cross" in include:
-            sub=root/"down-cross"
+        for part in ("down", "mix"):
+            key = part + "-cross"
+            if key not in include:
+                continue
+            sub=root/key
             assert identity(sub)==expected
-            crossed=read(sub/"down-cross.json")
+            crossed=read(sub/(key+".json"))
+            assert ("mix_proof" in crossed) == (part == "mix")
             assert crossed["complete"] and crossed["policy"]==solo["refinement"]
             assert crossed["flows"][1]==solo["dataflow"]
             for src,dst in (("both","proof.json"),("moe","moe-proof.json"),("routing","route-proof.json"),
                             ("pageproof","page-checked.json"),("mvproof","mv-checked.json")):
                 assert next_check.sha(sub/dst)==next_check.sha(common[src])
-            publish(out/(tag+"down"),sub,dict(**common,joint=sub/"joint.json",
-                    down_cross=sub/"down-cross.json"),**names)
+            publish(out/(tag+part),sub,dict(**common,joint=sub/"joint.json",
+                    **{part+"_cross": sub/(key+".json")}),**names)
         if "qkv-cross" in include:
             sub=root/"qkv-cross"
             assert identity(sub)==expected
@@ -413,7 +417,7 @@ if __name__=="__main__":
     parser.add_argument("dest",type=Path)
     parser.add_argument("--tag",default="panel")
     parser.add_argument("--include",nargs="+",choices=("activity","live","panel-cross","pv-cross","rank-control",
-                        "natural","fp-panel","fp-sites","p127-sites","cohort","flow","qkv-cross","down-cross","rank-pairs","guard-candidate","holdout","norm-shadow","hidden-qkv","bridge","bridge-natural","decode-pairs"),
+                        "natural","fp-panel","fp-sites","p127-sites","cohort","flow","qkv-cross","down-cross","mix-cross","rank-pairs","guard-candidate","holdout","norm-shadow","hidden-qkv","bridge","bridge-natural","decode-pairs"),
                         default=[],help="Fail if any requested evidence is missing or from a different experiment")
     a=parser.parse_args()
     export(a.root,a.dest,a.tag,a.include)

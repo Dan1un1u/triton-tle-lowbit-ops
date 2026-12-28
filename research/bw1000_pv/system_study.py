@@ -89,7 +89,15 @@ def hit_proof(hit, arm, proof):
     _, cols, names = parse(arm)
     m = hit["mixer"]
     assert m["cols"] == cols and m["code"] == (proof["mix256"] if cols else None)
-    assert m["calls"] == (192 if cols else 0)
+    cross = hit.get("mix_norm")
+    fused = cross and cross["mode"] == "rowparity"
+    if cross:
+        assert cross["mode"] in ("split", "shadow", "rowparity")
+        if cross["mode"] == "shadow":
+            assert cross["changes"] == [0, 0, 0]
+        assert cols and cross["verified"] and cross["code"]["sha256"]
+        assert (cross["calls"], cross["final"]) == ((0,0) if cross["mode"] == "split" else (188,4))
+    assert m["calls"] == (4 if fused else 192 if cols else 0)
     experts = hit["expert_next"]
     assert experts["code"] == {k: proof["kernels"][k] for k in names}
     assert experts["calls"] == dict.fromkeys(names, 192)

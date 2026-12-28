@@ -469,9 +469,12 @@ def check(directory):
         assert a["changed"]==a["pytorch_difference"]==0
         assert a["grid"]==[1,254] and a["widths"]==[4,32] and a["codes"]==1280
         assert a["elements"]==254*128*1280*2*2
-    if "down_cross" in records:
+    for block in ("down_cross", "mix_cross"):
+        if block not in records:
+            continue
         from down_study import validate as check_down
-        item=records["down_cross"]
+        item=records[block]
+        assert ("mix_proof" in item) == (block == "mix_cross")
         assert item["expert"]["sha256"]==m["files"]["moe.json"] and item["board"]==bus
         assert item["summary"]==check_down(item,records["moe"],records["both"],records["joint"])
         assert item["decode_mv"]["library"]==records["mvproof"]["library"]

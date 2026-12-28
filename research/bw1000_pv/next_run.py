@@ -54,7 +54,7 @@ POLICIES["guard43"] = tuple(
     for t in POLICIES["guarded"]
 ) + ("1215/24576,32768/43",)
 PREP = ("capture", "compile", "op", "experts", "moe", "route", "pages", "mv")
-STAGES = PREP + ("tail-probe", "bridge-shadow", "bridge-fixed", "bridge-natural", "hidden-shadow", "hidden-fixed", "hidden-natural", "norm-shadow", "fixed", "down-cross", "rank-control", "qkv-cross", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
+STAGES = PREP + ("tail-probe", "bridge-shadow", "bridge-fixed", "bridge-natural", "hidden-shadow", "hidden-fixed", "hidden-natural", "norm-shadow", "fixed", "down-cross", "mix-cross", "rank-control", "qkv-cross", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
 
 
 def parser():
@@ -299,8 +299,8 @@ def design(a):
                 "--page-shadow","--norm-shadow")
         elif step=="fixed":
             run("fixed",*traced,"model",*active,"--rounds","16","--solo","--timeline")
-        elif step=="down-cross":
-            run(step,*traced,"model",*active,"--rounds","24","--solo","--down-cross")
+        elif step in ("down-cross","mix-cross"):
+            run(step,*traced,"model",*active,"--rounds","24","--solo","--"+step)
         elif step=="qkv-cross":
             run(step,*traced,"model",*active,"--rounds","24","--solo","--qkv-cross")
         elif step=="pv-cross":
