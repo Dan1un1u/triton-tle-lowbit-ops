@@ -224,6 +224,7 @@ def main():
     p.add_argument("--mv-gate",type=int,help="Packed DOT4 Gate/Up mode for Decode only")
     p.add_argument("--mv-o",type=int,help="Joint O encoder and DOT4 mode for Decode only")
     p.add_argument("--mv-shadow",action="store_true")
+    p.add_argument("--norm-shadow",action="store_true",help="Check post-norm and routing logits during the Decode audit")
     p.add_argument("--refine-v",type=int,choices=(1175,1181,1182,1184,1201,1202,1203,1204,1205))
     p.add_argument("--refine-layers",type=int,nargs="+")
     p.add_argument("--prefill-map",nargs="+",metavar="VARIANT/KEYS/LAYERS",
@@ -338,6 +339,9 @@ def main():
         Path("mv-plan.json").write_text(json.dumps(dict(modes=projections,shadow=args.mv_shadow)))
         prefix="mv_live." + ("Page" if args.decode_pages else "")
         options.update(worker_cls=prefix+"Worker",worker_extension_cls=prefix+"Audit")
+    if args.norm_shadow:
+        assert args.mv_shadow and args.page_shadow and args.prefill_map
+        options.update(worker_cls="norm_live.PageWorker",worker_extension_cls="norm_live.PageAudit")
     engine = LLM(**options)
     report = install(engine, True, args.natural)
     report.update(arm="pv", options=options)
@@ -434,6 +438,14 @@ def main():
                           replays=row["audit"]["graph_replays"],route=report["route"]["binary"])
             if args.o_rows:
                 result["out_rows"]=out_check
+            if args.norm_shadow:
+                temp=rpc(engine,"audit_norm_route")
+                assert temp["rows"]==result["steps"]==6096
+                temp.update(bus=result["bus"],attention=report["binary"],dataflow=args.dataflow,
+                            sites=row["audit"]["pv"].get("refinement"))
+                publish(Path("norm-live.json"),temp)
+                print("Norm Router comparison",{k:v for k,v in temp.items() if k not in
+                      ("layers","binary","changes_by_layer","sites")},flush=True)
             publish(Path("mv-audit.json"),result)
             print("GEMV shadow",result,flush=True)
             assert result["verified"]
