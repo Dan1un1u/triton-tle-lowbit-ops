@@ -158,6 +158,9 @@ class HoldoutTest(unittest.TestCase):
                     device_uuid="A", completed=True, samples=rows, binaries=dict.fromkeys(
                         ["binary", "early", "sampler"], "a" * 64))
         reports = {k: dict(data, arm=k) for k in quality.ARMS}
+        checked = patch.object(quality, "ORDER", quality.order_hash(rows))
+        checked.start()
+        self.addCleanup(checked.stop)
         quality.validate(reports["portable"], "portable")
         with self.assertRaises(ValueError):
             quality.validate(dict(reports["portable"], samples=rows[:-1]), "portable")

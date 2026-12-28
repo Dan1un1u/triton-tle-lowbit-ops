@@ -2,6 +2,8 @@
   "model": "Qwen3-30B-A3B-Instruct-2507",
   "precision": "W8A8",
   "handoff_tag": "qwen3-30b-p800-handoff-20261211",
+  "status": "retired_custom_moe_scale_alias",
+  "superseded_by": "qwen3-30b-p800-handoff-20261229",
   "hardware": {
     "sku": "Kunlun P800 OAM",
     "card_count": 1,

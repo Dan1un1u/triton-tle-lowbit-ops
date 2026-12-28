@@ -78,7 +78,10 @@ def boundary(path, layer, contexts, build, uuid):
             ref = row["pytorch"]
             require(ref["checked_values"] == 33554432 and 0 <= ref["l2"] < .01,
                     f"Invalid full reference for {layer}/{ctx}")
-            result[ctx].update(l2=ref["l2"], repairs=row["repairs"])
+            result[ctx].update(l2=ref["l2"], repairs=row["repairs"], contract=ref["contract"])
+            if "algorithm_l2" in ref:
+                result[ctx].update(pv_algorithm_l2=ref["algorithm_l2"],
+                                   int8_fraction=ref["fraction_after_repairs"])
     return result
 
 
@@ -119,6 +122,8 @@ def verify(roots, include_boundary, include_quality):
     outputs = dict(sources=sources, binaries=binaries, fixed=scores, speedup=gains,
                    vllm=custom["vllm"], same_card=True, verified_page_layouts=len(verified["layout_proof"]["candidate"]),
                    tail={k: dict(checked=v["pytorch"]["checked_values"], l2=v["pytorch"]["l2"],
+                                 pv_algorithm_l2=v["pytorch"].get("algorithm_l2"),
+                                 int8_fraction=v["pytorch"].get("fraction_after_repairs"),
                                  repairs=v["candidate_fallback_tiles"]) for k, v in tails.items()},
                    graph=custom["effective_graph_mode"], live_decode=custom["live_decode_capture"],
                    graph_replays_each=127, long_calls_each={"24576": 96, "32768": 96},

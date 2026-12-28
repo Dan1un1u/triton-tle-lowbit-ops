@@ -1,111 +1,98 @@
 # 昆仑芯 P800 接续开发手册
 
-## 从哪个版本接手
+**接手 Qwen3-30B-A3B-Instruct-2507 时从最新 `main` 的 P800 索引恢复。** 本次交接标签为 `qwen3-30b-p800-handoff-20261229`。先复跑原样版本，再在自己的分支改动一个变量。结果和复核条件见[验收记录](../baselines/kunlun_p800/qwen3-30b-20261229/README.md)。
 
-Qwen3-30B-A3B-Instruct-2507 的 P800 阶段记录见 **`qwen3-30b-p800-handoff-20261211`**，`handoff/p800-kernels` 是交接分支。新版复跑脚本和手册从项目的[基线索引](../baselines/qwen3_30b_w8a8.json)按固定提交恢复。阶段记录采用单张 P800、TP=1、并发 1、32,768 输入、128 输出、8,192 token Prefill chunk、128 token KV 页、关闭前缀缓存和固定 token 轨迹。vLLM 为 `FULL_DECODE_ONLY`，四个 Prefill 块在图外处理，每请求重放 127 次 Decode 图。
+> **旧入口已停用。** `handoff/p800-kernels`、`qwen3-30b-p800-handoff-20261211`、旧版 Python 导出目录和旧自研 4.91402 s 记录仅供溯源。旧加载器可能把 MoE 两组量化步长连同厂商原参数放大 127 倍。固定轨迹仍可跑完，旧自研自然生成曾为 0/384。不要把旧目录中的 `portable_runtime.py` 或编译产物覆盖到新目录。20261211 目录中的镜像清单、FlagTree、两份尾块输入和固定请求继续使用。
 
-| 同卡整模 | Prefill | Decode | 整请求 | 相对官方 BF16 |
-| --- | ---: | ---: | ---: | ---: |
-| 官方 BF16 | 4.55175 s | 2.56710 s | 7.12189 s | 1.000× |
-| 官方原生 W8A8 | 3.61935 s | 1.60105 s | 5.22336 s | 1.363× |
-| 自研 W8A8 | **3.50516 s** | **1.40628 s** | **4.91402 s** | **1.449×** |
+## 1. 从哪里开始
 
-自研 Prefill 和 Decode 分别为 **1.299×** 和 **1.825×**。同卡 1.5× 的整请求时延预算为 4.74793 s，阶段版还差 166.1 ms。正式性能来自关闭 XProfiler 后的热测。新版入口的同卡复跑和尾块对拍见 [实机验证记录](../baselines/kunlun_p800/qwen3-30b-20261211/evidence/replay-contract-smoke-20261211.json)。 [单算子、环境与运行数据](../baselines/kunlun_p800/qwen3-30b-20261211/baseline.json) · [最新 Profiling 图](../baselines/kunlun_p800/qwen3-30b-20261211/evidence/p800-current-prefill-decode.png)
+项目 leader 管理服务器和共享环境。成员通过已有堡垒机 SSH 直连，在自己的工作目录复用本机镜像。用 `xpu-smi`、`xpu-smi -q` 及 `/sys/class/kunlun/xpu*/device` 的 PCI 地址核对空闲设备与 UUID。一次对照保持同卡，下一轮可重新选卡。脚本会检查占用并只映射一个设备和 `/dev/xpuctrl`。不要把凭据写入环境脚本、镜像或仓库。
 
-## 第一次上机
-
-1. 从项目 leader 取得堡垒机权限、设备使用范围和共享目录。在本机终端沿用项目的 SSH 直连方式登录。宿主机、公共镜像和共享存储由 leader 管理。芯片负责人自行选空闲卡，在个人 Git 目录和个人容器中开发。
-2. 宿主机上用 `xpu-smi` 确认空闲，用 `xpu-smi -q` 核对 PCI 地址和 UUID，从 `/sys/class/kunlun/xpu*/device` 找对应的 `/dev/xpuN`。启动器按 PCI 地址检查占用，只映射选中的设备节点和 `/dev/xpuctrl`，进容器后核对 UUID。
-3. 从已登记 P800 的项目主仓库恢复固定检出，再从中开个人分支。复跑命令会从当前 Git 源码组装个人目录，启动时复用已验证的官方镜像并只读挂载权重和 FlagTree overlay。
+在服务器上，从已更新的项目主仓库根目录执行。`benchmarks/replay.py` 按 [Git 索引](../baselines/qwen3_30b_w8a8.json) 取出固定提交。在离线机器上预先导入包含该提交的 Git 历史。已经在上述新标签的独立检出中时，直接从 `git switch` 开始。
 
 ~~~bash
-git clone https://github.com/Dan1un1u/triton-tle-lowbit-ops.git
-cd triton-tle-lowbit-ops
-p800_source="$PWD/.artifacts/p800-handoff-source"
-python3 benchmarks/replay.py kunlun_p800 --dest "$p800_source"
-cd "$p800_source"
-git remote add origin https://github.com/Dan1un1u/triton-tle-lowbit-ops.git
-git switch -c backend/p800-prefill-first-week
+set -euo pipefail
+work=$(mktemp -d "$HOME/p800-work-XXXXXXXX")
+python3 benchmarks/replay.py kunlun_p800 --dest "$work/source"
+cd "$work/source"
+git switch -c backend/p800-prefill-week1
 git rev-parse HEAD
+git status --short
 
-export P800_MODEL_DIR=/data/flagos-qwen3-p800/models
-p800_shared=/data/flagos-qwen3-p800/handoff/qwen3-30b-p800-20261211
-export P800_FLAGTREE_DIR="$p800_shared/flagtree"
-export P800_TAIL_FIXTURES="$p800_shared/tail-fixtures"
-export P800_DEVICE=/dev/xpuN
-export P800_UUID=GPU-REPLACE_WITH_UUID
-p800_run="$PWD/.artifacts/p800-week1"
+common=/data/flagos-qwen3-p800
+assets="$common/handoff/qwen3-30b-p800-20261211"
+inputs="$common/handoff/qwen3-30b-p800-20261229"
+export P800_MODEL_DIR="$common/models"
+export P800_FLAGTREE_DIR="$assets/flagtree"
+export P800_TAIL_FIXTURES="$assets/tail-fixtures"
+export PV_PAGES_DIR="$inputs/pages"
+xpu-smi
+xpu-smi -L
+read -r -p '空闲卡的完整设备路径，例如 /dev/xpuN  ' P800_DEVICE
+read -r -p '这张卡对应的完整 UUID  ' P800_UUID
+export P800_DEVICE P800_UUID
+b=benchmarks/kunlun_p800
+run=$(mktemp -d "$HOME/p800-run-XXXXXXXX")
+printf '实验目录 %s\n' "$run"
 ~~~
 
-镜像默认 ID、模型目录名、Python、vLLM 和 FlagTree 版本见[冻结记录](../baselines/kunlun_p800/qwen3-30b-20261211/baseline.json)。启动时校验镜像 ID、FlagTree 工具链、所选检查点配置及尾块输入。若服务器缺相应文件，由 leader 提供冻结记录对应的文件。个人改动提交到任务分支并用 PR 交付。复跑记录随 PR 带上 commit、卡号和 UUID、容器镜像、请求形状、逐轮结果和设备轨迹路径。
+宿主机使用 Python 3.10 或更高版本及 Docker。需要官方 BF16 和 `Qwen3-30B-A3B-Instruct-2507-RedHatAI-W8A8` 两个完整权重目录。镜像、模型配置和工具链由[环境校验器](../benchmarks/kunlun_p800/verify_environment.py)检查。[新增清单](../baselines/kunlun_p800/qwen3-30b-20261229/shared-assets.sha256)固定五份官方 BF16 分页快照与两份公开题源。原始输入、权重、回答和设备 UUID 留在服务器。
 
-## 先复跑，再改代码
+## 2. 复跑速度和算子精度
 
-在宿主机的仓库根目录执行。同一轮的三路对照使用同一张空闲卡。开始另一轮时，可更新设备节点和 UUID 后使用新的个人目录。升级复跑脚本后，用新目录重新准备源码。官方两路各有一次预热和五轮热测。自研有一次预热，以及设备侧有界路由与上一版路由的九对交替热测。汇报采用自研候选的中位数。
+Qwen3 单卡，TP=1，并发 1，输入 32,768，输出 128，页长 128。vLLM 按 8,192 个新 token 分四块执行 Prefill。`FULL_DECODE_ONLY` 捕获 Decode，每请求重放 127 次。关闭前缀复用和 XProfiler。四块结束时的 KV 长度分别为 8K、16K、24K 和 32K。
 
 ~~~bash
-bash benchmarks/kunlun_p800/replay.sh bf16 "$p800_run/bf16"
-bash benchmarks/kunlun_p800/replay.sh w8a8 "$p800_run/w8a8"
-p800_bf16_json="$p800_run/bf16/results/official-hot-bf16.json"
-bash benchmarks/kunlun_p800/replay.sh custom "$p800_run/frozen" --bf16-json "$p800_bf16_json"
-bash benchmarks/kunlun_p800/replay.sh profile "$p800_run/profile"
+bash "$b/replay.sh" bf16 "$run/bf16" 9
+bash "$b/replay.sh" w8a8 "$run/w8a8" 9
+bash "$b/replay.sh" prepare "$run/custom"
+bash "$b/tail.sh" timing "$run/custom"
+bash "$b/tail.sh" boundary "$run/custom"
+bash "$b/replay.sh" custom "$run/custom" 9 \
+    --bf16-json "$run/bf16/results/official-hot-bf16.json"
+python3 "$b/verify_release.py" --bf16 "$run/bf16" --w8a8 "$run/w8a8" \
+    --custom "$run/custom" --boundary > "$run/speed.json"
 ~~~
 
-- 读各路 `results/*.json` 的 `completed`、图模式和三段时延。官方两路使用厂商模型和两个检查点，自研版使用项目 worker。核对四块共 192 次 INT8 QK、24K 和 32K 各 48 层的 K640 路径，以及每请求 127 次 Decode 图重放。九对自研结果核对有界路由、KV 写槽复用及 SRAM Norm，汇总写在 `device-route-verified-summary.json`。
-- 传入本轮官方 BF16 的 `results/official-hot-bf16.json` 时，汇总从原始样本重算中位数，核对实际卡 UUID、固定 token 轨迹、请求和图配置，再计算加速比及距离 1.5× 的差值。省略 `--bf16-json` 时，汇总只给自研时延和配对差值。
-- `replay-source.json` 记录 Git 提交和本次运行目录的源码来源。`profile-phases.json` 按四块 Prefill 与 Decode 切分，`traces/` 留原始设备轨迹。核对 `profile-phases.json` 和 `scope-phases.json` 的 `hardware_track`，其中的 PCI 地址应对应本轮所选卡。图内填阶段百分比。浅灰按轨迹内未记录到设备事件的时间统计。
-- 在同一张卡上复跑冻结版和个人候选，每次用独立运行目录。复跑用测得的中位数和波动判断差异。用整模证明实际进入候选路径，再报告收益。
+- `prepare` 从本次检出编译 K640 长核、首两块短核、采样核。源码、头文件和三份二进制绑定在 `k640-build.json`。改源码后换新目录重新 prepare。旧布局、旧二进制或准备后再修改的源码会被拒绝。
+- `timing` 在真实尾块 144 和 191 上检查分子、分母及峰值的未写哨兵、保护决定、回退和全量输出。每份检查 33,554,432 个值，`pytorch.l2 < 0.01`。`pytorch.algorithm_l2` 是针对浮点 PV 计算的额外算法偏差。旧 K640 只读挂载给对照进程，不能用 `stock_main` 算厂商加速比。
+- `boundary` 从 Q/K/V 和已有历史页开始，包含新页写入、当前量化及布局准备、Attention、保护和输出。厂商 FP16 与厂商 BF16 分列。`boundary-four-0.json` 是第 0 层四块，`boundary-tail-47.json` 是第 47 层最后一块。设备图时间与含主机决策的时间分开。四块整体另计时，不能平均四个加速比。正式单算子用同次厂商 FP16 时长除以自研时长。捕获和建图不计入热态时延。
+- `custom` 会先预热和验证 4 种物理页顺序，再按交替顺序跑 9 对专家路由。每个样本都必须执行 192 次整数 QK。首两块各 48 次短核，24K 和 32K 每段各 96 次长核。检查 `long_history_binaries` 和 `long_history_sha256`，确认与尾块的长核一致。默认加载审计要求 48 层 MoE 均校验通过。
+- 取 `device-route-verified-summary.json` 的 `medians_s.candidate`。同一目录的 `stock` 与 `candidate` 只切换专家路由。比较两版 Attention 必须分别建目录并比较各自的 `candidate`。整请求取墙钟中位数，包含两阶段之间的调度。测速固定输出轨迹，无法验证模型回答。
 
-## 在哪里改
+## 3. 独立下游验收
 
-| 要改的内容 | 入口 |
-| --- | --- |
-| P800 特化 kernel 与原生代码 | [P800 后端](../src/lowbit_ops/backends/kunlun_p800/README.md)。32K 主核为 `native/p800_history_640_depth3.xpu`，8K／16K 用 `native/p800_critical_early_kv.xpu`。 |
-| 叶子 kernel 的派发和模型接入 | [P800 worker](../src/lowbit_ops/integrations/vllm/kunlun_p800/) 确认 Prefill、Decode、缓存和回退。模型调用记入结果 JSON。 |
-| 共用合同与独立参考 | [W8A8 配方](../recipes/qwen3_30b_a3b/w8a8.json) 列出 `lowbit_ops.ops` 的五个入口及 PyTorch 参考。移植影响公共合同或参考时和算子负责人对齐。 |
-| 计时、采集、证据 | [复跑工具](../benchmarks/kunlun_p800/) 和 [冻结数据](../baselines/kunlun_p800/qwen3-30b-20261211/)。 |
-
-冻结版直接用 Git 固定的 `.xpubin`。修改原生主核以后，在候选运行目录重新编译并保存二进制 SHA-256。下列命令把新编译的 K640 写到这个候选目录的 `long_variant/`，其余运行参数沿用冻结版。
+只用这一组题做交付复核。开发调参使用两份尾块或另建开发集。自然生成采用空替换队列、贪心解码、不强制最小生成长度，生成 128 token 后按第一个 EOS 截断评分。每次只跑一个容器。下列命令复用上一节的运行目录和同一张卡。
 
 ~~~bash
-bash benchmarks/kunlun_p800/replay.sh prepare "$p800_run/candidate"
-bash benchmarks/kunlun_p800/build_native.sh "$p800_run/candidate" p800_history_640_depth3
-bash benchmarks/kunlun_p800/replay.sh custom "$p800_run/candidate" --bf16-json "$p800_bf16_json"
+bash "$b/quality.sh" prepare "$inputs/qa" "$run/panel"
+bash "$b/quality.sh" custom "$run/custom" "$run/panel"
+bash "$b/quality.sh" w8a8 "$run/w8a8" "$run/panel"
+bash "$b/quality.sh" bf16 "$run/bf16" "$run/panel"
+python3 "$b/verify_release.py" --bf16 "$run/bf16" --w8a8 "$run/w8a8" \
+    --custom "$run/custom" --boundary --quality > "$run/release.json"
 ~~~
 
-## 当前数值选择
+`independent` 单列 384 道新题。HotpotQA 192、SQuAD 96、八字段查表 96。问答按规范化精确匹配，查表要求八个编号与顺序全部正确。同时报总命中数和三类精确匹配率的等权平均。Token F1 和字段正确率只作补充。三路输入顺序必须相同，每题核对 127 次图重放。不要按中间得分改参数或只挑一段汇报。目录损坏或运行中断时保留日志，换新目录完整重跑失败的一路。
 
-投影用 INT8 权重和静态逐输出通道尺度，激活用动态逐 token／路由行尺度。定标采用 FP32、对称零点、最近偶数舍入及 `[-127,127]` 饱和。Add+RMSNorm 浮点计算，同时产生 BF16 残差和供投影用的 INT8 码及尺度。Gate/Up 以 BF16 交给浮点 SwiGLU，门控结果按 BF16 舍入后逐行编码为 INT8 + FP32 scale，接 W8A8 Down。
+## 4. 继续开发
 
-Q、K 在浮点 Norm 和 RoPE 后定标，V 从投影输出定标。页内 K/V 为 INT8，FP32 scale 按 token、KV 头保存，Prefill 和 Decode 共用。全四块均为 INT8 QK、FP32 在线 Softmax、FP16 PV 和 FP32 累加，输出 BF16。Prefill 保留按 tile 的稳定 BF16 PV 回退。独立 Softmax 另测 INT8 分数到 BF16 概率，整模把在线 Softmax 计入 Attention。对拍统一要求 PyTorch 同精度同实现全量相对 L2 **<1%**，记录普通及触发回退的压力样本。
+- [MoE 加载](../src/lowbit_ops/backends/kunlun_p800/moe_scales.py) 在厂商加载前独立复制 Gate/Up 与 Down 两组权重步长。厂商转换后核对不同存储及 `原步长 × 127 = 厂商最大值`。两组尺度的单位必须保持独立。
+- [生产调度](../benchmarks/kunlun_p800/harness/model_timeline.py) 通过 [vLLM worker](../src/lowbit_ops/integrations/vllm/kunlun_p800/portable_timeline_worker.py) 进入[长核选择](../src/lowbit_ops/backends/kunlun_p800/prefill/late_mixed_stripes.py)。首两块看 [early KV](../src/lowbit_ops/backends/kunlun_p800/native/p800_critical_early_kv.xpu)，后两块改 [K640](../src/lowbit_ops/backends/kunlun_p800/native/p800_history_640_depth3.xpu)。保留原文件名和运行符号。
+- [量化配置](../src/lowbit_ops/backends/kunlun_p800/native/p800_pv_config.hpp) 与 [区域选择](../src/lowbit_ops/backends/kunlun_p800/prefill/pv_features.py) 共同定义混合区域。改数值规则时同步更新 [PyTorch 参考](../benchmarks/kunlun_p800/harness/pv_mixed_reference.py)。[Decode](../src/lowbit_ops/backends/kunlun_p800/replay_abi/quant_attention/decode_qk_reuse.py) 的 `FP16_BRIDGE` 描述整数点积后的分数交接，Q/K 仍为 INT8。
+- 独立分析使用 `bash "$b/replay.sh" profile "$run/profile"`。跟踪目录独立，不能作为正式计时。旧的 `tail.sh profile`、`tail.sh timing --exact` 和任意改名的长核不再作为交接入口。
 
-## 首周目标
-
-**先复现阶段版，再完成一轮 32K 尾块 Attention 的同卡优化闭环。** 当前四块 Attention 主核占 Prefill 50.3%，32K 尾块占该块 61.2%。优先从 K/V 读页与重排、片上交接和等待中挑一个在关键路径上的可验证点。固定 8K chunk、量化合同和 Decode 图配置。
-
-| 必交项 | 验证与提交 |
-| --- | --- |
-| 8K chunk 图模式复跑 | 交同卡官方 BF16、原生 W8A8、自研 W8A8 三组逐轮时延、Prefill / Decode / 全请求中位数及实际派发。附几何配置、环境版本和冻结提交。 |
-| Attention 尾块 Profiling | 固定 8K 新 query、32K 总 KV，使用首层和末层实机输入。拆 K/V 读页及准备、QK、在线 Softmax 和 P 重排、PV、等待和回退。核内角色计数按各自窗口汇报，端到端以设备时间线核对。 |
-| 同卡 A/B | 冻结 A 和只改一处的 B 固定形状与输入，分别报操作数就绪边界及包含定标、布局、写页和回退的完整边界。记录普通与压力样本的 PyTorch L2、回退 tile、两档时延和整模三段结果。达到同卡官方浮点 **1.2×** 的 Attention 用例应复验保住。 |
-| 优化目标 | **整请求配对中位数净省至少 30 ms**，Decode 持平于同场冻结版的波动范围。首周交验以上三项证据，后续整模继续对照 1.5×。 |
-
-尾块内部可先用 K640 的角色时钟重放定位，再做同卡追踪。`tail-profile` 写出两个样本的角色阶段和等待，`tail-timing` 的 `*_main` 是主核时延，`*_finish` 从已准备的矩阵操作数和尺度开始，含保护检查、归一化和该样本固定回退计划的设备计算。完整边界另计 KV 写页、定标及由主机读取保护标记和建计划，按整模的回放条件复测。两条入口合起来能区分主核的变化与前后处理的变化。
+首周先提交一份复跑记录，再对一个可解释的瓶颈做同卡 A/B。报告提交号、三份二进制摘要、完整边界、长段命中、回退数量、实现误差及整模三项时延。先用 profiling 判断额外工作是否落在关键路径，避免单纯扩大 INT8 覆盖率。沿用 1% 整请求净收益作为 PV 研究判断线，项目的 1.5× 整模与 1.2× 单算子门槛单独报告。
 
 ~~~bash
-bash benchmarks/kunlun_p800/tail.sh profile "$p800_run/tail-clock"
-bash benchmarks/kunlun_p800/tail.sh timing "$p800_run/tail-control" --exact
+# 完成一次源码修改之后，保留原目录作为 A
+bash "$b/replay.sh" prepare "$run/candidate"
+bash "$b/tail.sh" timing "$run/candidate"
+bash "$b/tail.sh" boundary "$run/candidate"
+bash "$b/replay.sh" custom "$run/candidate" 9 \
+    --bf16-json "$run/bf16/results/official-hot-bf16.json"
+python3 "$b/verify_release.py" --bf16 "$run/bf16" --w8a8 "$run/w8a8" \
+    --custom "$run/candidate" --boundary > "$run/candidate-speed.json"
 ~~~
 
-把候选源文件放到 P800 后端的 `native/` 目录，文件主名和导出的 kernel 符号同名。下面以 `p800_history_640_depth3_candidate.xpu` 为例，先建个人运行目录，再编译和对拍。
-
-~~~bash
-candidate_stem=p800_history_640_depth3_candidate
-bash benchmarks/kunlun_p800/replay.sh prepare "$p800_run/tail-candidate"
-bash benchmarks/kunlun_p800/build_native.sh "$p800_run/tail-candidate" "$candidate_stem"
-bash benchmarks/kunlun_p800/tail.sh timing "$p800_run/tail-candidate" "$candidate_stem"
-~~~
-
-`tail-timing` 先用 PyTorch 同合同参考检查候选的完整输出。全量相对 L2 严格小于 1% 才计时，JSON 同时记录输出、保护标记、分母和峰值的逐位比较。`--exact` 适用于冻结版 A/A 或查数值回退，逐位一致后才计时。要比较新二进制，先在个人运行目录用 `build_native.sh` 编译带独立符号名的候选，再把符号名作为 `tail.sh timing` 的第三个参数。正确性采集可以用 `PackedDecodeWorker.set_p800_compact_contexts` 的 `capture` 参数指定尾块调用序号。独立运行中采集实际码值、scale、BF16 输出和回退计划，交给 [PyTorch 参考](../benchmarks/kunlun_p800/harness/validate_live.py) 的 `compare_compact`。正式计时使用无采集的运行。
-
-既有四 P 缓冲、合并 PV 栅栏及双发射的对照数和结果位于 [K640 回放](../baselines/kunlun_p800/qwen3-30b-20261211/evidence/k640-schedule.json)。
+按索引恢复的目录默认不配置推送地址。将个人 fork 添加为远端后，仅推送个人开发分支。提交源代码和简要证据。不要上传权重、问题正文、答案、原始模型输出、日志或凭据。
