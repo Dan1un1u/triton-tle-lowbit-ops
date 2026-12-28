@@ -73,15 +73,57 @@ def questions(pool, domain, count, base, fresh):
     raise ValueError(f"Insufficient unseen questions for {domain}: {len(selected)}")
 
 
-def panel_rows(pool, domain, count, base, fresh, series):
+def squad_supplement(data, pool, base, fresh, count=12):
+    """Second question on historical passages. Never reuse a QA pair or paragraph within this panel."""
+    old, _, _ = fresh.select(pool, "squad")
+    allowed={r[3][0] for r in old}
+    used_ids={r[0] for r in pool}
+    used_names={fresh.normalize(r[1]) for r in pool}
+    options=[]
+    for group in data["data"]:
+        title=group["title"].replace("_"," ")
+        for para in group["paragraphs"]:
+            body=para["context"].strip()
+            section=base.key(title,body)
+            if section not in allowed:
+                continue
+            for q in para["qas"]:
+                if q["is_impossible"] or q["id"] in used_ids:
+                    continue
+                answers=sorted({a["text"] for a in q["answers"]})
+                assert answers and all(a and a in body for a in answers)
+                options.append((q["id"],q["question"],answers,[section],base.key("cluster",title)))
+    extra=[]
+    for row in sorted(options,key=lambda item:base.key("second-squad",item[0])):
+        tag=fresh.normalize(row[1])
+        if tag in used_names or row[3][0] not in allowed or row[0] in used_ids:
+            continue
+        extra.append(row)
+        used_names.add(tag)
+        used_ids.add(row[0])
+        allowed.remove(row[3][0])
+        if len(extra)==count:
+            return extra
+    raise ValueError("Insufficient held-out secondary questions")
+
+
+def panel_rows(pool, domain, count, base, fresh, series, data=None):
     # Select by fixed source order before tokenization or access to predictions.
     assert series in (1, 2)
-    rows=questions(pool, domain, series*count, base, fresh)
+    if domain=="squad" and series==2:
+        assert count==96 and data
+        # Only 180 first-choice SQuAD questions survive the two old panels.
+        rows=questions(pool,domain,180,base,fresh)+squad_supplement(data,pool,base,fresh)
+    else:
+        rows=questions(pool, domain, series*count, base, fresh)
     known=rows[:-count]
     picked=rows[-count:]
     assert len(picked)==count and len(known)==(series-1)*count
     for key in (lambda q:q[0], lambda q:fresh.normalize(q[1])):
         assert set(map(key,picked)).isdisjoint(map(key,known))
+    if domain=="squad" and series==2:
+        assert len({q[3][0] for q in picked})==count
+        random.Random(27102).shuffle(picked)
     return picked
 
 
@@ -114,8 +156,13 @@ def build(source, cases, tokenizer, out, series=1):
     for name, n in (("squad", 16), ("hotpot", 32)):
         src = source / (name + ".json")
         assert digest(src) == base.PINS[name]
-        texts, pool = getattr(base, name)(json.loads(src.read_bytes()))
-        rows = panel_rows(pool, name, n*6, base, fresh, series)
+        raw_source=json.loads(src.read_bytes())
+        texts, pool = getattr(base, name)(raw_source)
+        rows = panel_rows(pool, name, n*6, base, fresh, series, raw_source)
+        if series==2 and name=="squad":
+            first={q[0] for q in pool}
+            result["squad_alternate"]=sorted(q[0] for q in rows if q[0] not in first)
+            assert len(result["squad_alternate"])==12
         print(name, len(pool), len(rows), flush=True)
         for j, row in enumerate(fresh.encode_all(raw, name, texts, rows)):
             assert token_hash(row["input"]) == row["request_sha256"]
