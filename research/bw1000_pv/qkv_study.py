@@ -4,7 +4,12 @@ import math
 from pathlib import Path
 import statistics
 
-MODES = ("round","q16_vec2","q16_vec2_rcp","q32_vec2_rcp")
+MODES = ("round","q16_vec2","q16_vec2_rcp","q32_vec2_rcp","dpp16")
+
+
+def reference_layout(method):
+    assert method in MODES[1:]
+    return "q32_vec2_rcp" if method=="dpp16" else "round"
 
 
 def validate(data,control,candidate):
@@ -20,7 +25,13 @@ def paired_records(data,control,candidate):
     from schedule_audit import TIMES, TRAJECTORY, ci
     from system_study import sequence, hit_proof, KEYS
     methods=data["layouts"]
-    assert methods[0]=="round" and methods[1] in MODES[1:] and len(methods)==2
+    assert len(methods)==2 and methods[0]==reference_layout(methods[1])
+    dpp=methods[1]=="dpp16"
+    if dpp:
+        assert control["out_rows"]==candidate["out_rows"]
+        out=control["out_rows"]
+        assert out["calls"]==192 and out["captured"]==48 and out["checked"] and not out["shadow"]
+        assert set(out["binary"])=={"1","8192"}
     assert data["graph_mode"]=="FULL_DECODE_ONLY" and data["shape"]==[32768,8192,128]
     assert len(data["samples"])==2*data["rounds"]
     assert data["rounds"]>=16 and data["rounds"]%4==0
@@ -46,6 +57,8 @@ def paired_records(data,control,candidate):
         q=a["producer"]
         assert q["calls"]==192 and q["captured"]==48 and not q["checked"]
         assert q["method"]==methods[i] and q["binary"]==(control,candidate)[i]["producer"]
+        if dpp:
+            assert q["out_rows"]==dict(out,checked=False)
         for key in ("decode_pages","decode_mv","decode_route"):
             assert a[key]==data[key] and not a[key].get("shadow",False)
         hit_proof(a,data["flow"],data["expert"])
@@ -73,16 +86,19 @@ def run(engine,report,args):
     candidate=json.loads(Path("joint.json").read_bytes())
     prompt,_=inputs()
     params=sampler()
-    data=dict(layouts=["round",args.qkv_layout],rounds=args.rounds,samples=[],complete=False,
+    old=reference_layout(args.qkv_layout)
+    data=dict(layouts=[old,args.qkv_layout],rounds=args.rounds,samples=[],complete=False,
               binary=report["binary"],policy=report["refinement"],flow=args.dataflow,
               expert=report["expert_proof"],graph_mode=report["graph_mode"],
               shape=[len(prompt),report["chunk"],128],board=report["dispatch"]["pci_bus_id"],
               decode_mv=report["capture"]["projection_capture"])
-    assert rpc(engine,"select_qkv_layout","round")=="round"
+    assert rpc(engine,"select_qkv_layout",old)==old
     assert rpc(engine,"verify_producer",True)
     ref=sample_request(engine,prompt,params,-3)
     assert ref["audit"]["graph_replays"]==127
     control=rpc(engine,"verify_producer",False)
+    if args.o_rows:
+        control["out_rows"]=ref["audit"]["producer"]["out_rows"]
     publish(Path("qkv-baseline.json"),control)
     for r in range(-2,args.rounds):
         for i in sequence([0,1],r):

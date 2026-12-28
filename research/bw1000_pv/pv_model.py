@@ -303,7 +303,7 @@ def main():
         worker_extension_cls="pv_worker.Audit",
     )
     if args.o_rows:
-        assert args.producer=="both" and args.decode_pages and args.mv_gate and not args.qkv_cross
+        assert args.producer=="both" and args.decode_pages and args.mv_gate and (not args.qkv_cross or args.qkv_layout=="dpp16")
         assert (args.page_shadow and args.mv_shadow) or not args.mv_o
         Path("o-row-plan").write_text("audit" if args.page_shadow else "normal")
     if args.qkv_layout:

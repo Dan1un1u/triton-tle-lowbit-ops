@@ -203,8 +203,10 @@ def design(a):
     model = [*arm, "--decode-route","key"]
     if panel:
         model[model.index("--dataflow")+1]="1153/256/"+gate+("/"+down if down else "")
+    if "qkv-cross" in steps and qkv=="dpp16" and not getattr(a,"o_rows",False):
+        raise ValueError("DPP16 crossover requires identical O output correction")
     if getattr(a,"o_rows",False):
-        if not panel or "qkv-cross" in steps or "fp-panel" in steps:
+        if not panel or ("qkv-cross" in steps and qkv!="dpp16") or "fp-panel" in steps:
             raise ValueError("O correction needs panel proofs. Use a separate build for producer crossover.")
         model += ["--o-rows"]
     active = [*model]

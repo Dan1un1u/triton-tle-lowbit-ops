@@ -201,6 +201,16 @@ class Protocol(unittest.TestCase):
                 self.assertEqual("q32_vec2_rcp" in cmd,i<2)
                 self.assertEqual("87" in cmd,i<2)
 
+            import qkv_study
+            self.assertEqual(qkv_study.reference_layout("dpp16"),"q32_vec2_rcp")
+            self.assertEqual(qkv_study.reference_layout("q32_vec2_rcp"),"round")
+            with self.assertRaises(ValueError):
+                next_run.design(next_run.parser().parse_args(args+["--qkv-layout","dpp16"]))
+            plans,_=next_run.design(next_run.parser().parse_args(args+["--qkv-layout","dpp16","--o-rows"]))
+            for i,cmd in enumerate(plans):
+                self.assertEqual("dpp16" in cmd,i<2)
+                self.assertEqual("--o-rows" in cmd,i<2)
+
     def test_rows_and_page_interaction_uses_independent_capture_proofs(self):
         from flow_repeat import derive,field,ARMS
         r=Path("decode-factorial").resolve()
