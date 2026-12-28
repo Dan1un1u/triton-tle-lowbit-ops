@@ -4,6 +4,8 @@
 
 ## 当前状态
 
+本轮已收尾。1,440 个输入全部完成，[分项和置信区间](RESULTS.md#新版自然生成的完整核对) 已归档。离线查看使用 `python3 -B research/mlp_t150/results_view.py --audit research/mlp_t150/evidence/stage_audit.json --output mlp-stage.html`。
+
 **本轮主结果为 `seq48wide`，采集提交 `1781a9314582dd27999906947e21712f59191a30`。** 四组实测 384 题的 Prefill / Decode / 整请求为 3.32645 / 1.63505 / 4.96823 s，BF16 为 5.97916 / 2.88377 / 8.87299 s。整请求 1.786×，对同场冻结版节省 600.03 ms。见 [四组数据](evidence/stagerep_report.json) 和 [双端核对](evidence/stage448.json)。[复跑方法](#复跑本轮配置)。下文中原 1.764× 和 1.781× 属于历史版本。
 
 内存紧张时可研究 `cols3`，无需额外镜像权重。完整子图、同引擎 36 对和一次全层数值检查已通过。四段试验只做到子图。见 [M90–M94](EXPERIMENTS.md)。

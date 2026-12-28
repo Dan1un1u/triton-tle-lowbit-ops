@@ -2,6 +2,8 @@
 
 在单板双 die、TP=2、32,768 输入和 128 输出上，正式四臂 384 题复测中，`seq48wide` 为 **1.786× BF16**，整请求 4.968 s，相对同轮冻结版节省 600 ms/请求。按 token 分配工作，合并同一专家的两端尾块，分两段恢复 Down，交叠前一段的归并发送和下一段投影。若显存不足以额外常驻 13.56 GiB/端，保留原始权重分片的版本取得 **1.723× BF16**。改动限于 MoE。Attention、PV 和 KV 管理保持原样。
 
+最新[统计与对照](RESULTS.md)已覆盖 1,440 个唯一输入。直接生成交互报告可运行 `python3 -B research/mlp_t150/results_view.py --audit research/mlp_t150/evidence/stage_audit.json --output mlp-stage.html`。
+
 | 希望确认的内容 | 入口 |
 |---|---|
 | 当前配置、依赖、选择空闲板、复跑命令 | [STATUS](STATUS.md) |

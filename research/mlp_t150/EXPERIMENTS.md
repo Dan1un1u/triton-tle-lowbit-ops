@@ -1072,3 +1072,16 @@ M93 的六组新格式对独立参考的相对 L2 都低于 0.002%。相对未�
 | seq48wide，每端多 13.56 GiB | 3.54166 | 1.526× | 0.3707% / 0.6602% |
 
 五条路径分别检查重复运行输出，以及两个 rank 的最终结果。两种厂商实现逐位一致，行数回传相关差异约 0.34 ms。这里的 FP16 对照不含检查点预处理，也不作为整模 BF16 基线。全层 PyTorch 同合同数值检查另报，不与冻结版偏差混用。
+
+
+### M87 完整复测收尾
+
+采集版本 `1781a9314582dd27999906947e21712f59191a30`。已生成 [同场 448 题审计](evidence/stage448.json) 和 [全量审计](evidence/stage_audit.json)。重建全量统计时从本目录运行以下命令，需包含各次采集的 Git 历史。主表和逐板敏感性见 [结果](RESULTS.md)。
+
+```bash
+python3 -B pooled.py --git \
+  --add seq48wave best 34dcb72af8e3166a66334a99cf8ac34f87febc83 \
+  --add seq48wire wire d340e8011996a846b6649b8edbd75acfec6b9289 \
+  --add seq48wide stage 1781a9314582dd27999906947e21712f59191a30 \
+  --controls-rep stage --controls-hold stage --output evidence/stage_audit.json
+```
