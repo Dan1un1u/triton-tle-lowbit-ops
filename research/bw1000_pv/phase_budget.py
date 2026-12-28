@@ -24,7 +24,7 @@ PREFILL = (
 )
 DECODE = (
     ("分页 Attention", ("::page_pair","_packet_plus_one")),
-    ("QKV、O 与独立归一化", ("_decode_gemv","_hidden_linear","_rmsnorm")),
+    ("QKV、O 与独立归一化", ("_decode_gemv","_o_direct","_hidden_linear","_rmsnorm")),
     ("QKV 和 O 编码", ("_produce","_o_rows")),
     ("路由、TopK 与 Gate/Up", ("::rank_wave_mv","_route_norm","Cijk_Alik_Bljk_BBH_MT32x16x4_")),
     ("SwiGLU 与 Down 归并", ("_decode_down","_swiglu_int8","::tail_wave_mv")),

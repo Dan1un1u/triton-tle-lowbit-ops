@@ -86,6 +86,7 @@ def parser():
                     help="Fused Prefill QKV producer. Decode always keeps the original path.")
     ap.add_argument("--o-rows",action="store_true",
                     help="Use row reciprocal correction for O and audit against the complete-division path")
+    ap.add_argument("--bridge-o",action="store_true",help="Fuse Decode O only for audited bridge steps")
     ap.add_argument("--bridge-mix",action="store_true",
                     help="Fold the Prefill expert merge into the next RMSNorm on selected bridge arms after shadow capture")
     ap.add_argument("--epilogues",nargs="+",choices=("router","hidden","tail"),default=(),
@@ -226,6 +227,8 @@ def design(a):
             traced += ["--page-proof",root/"mvshadow"]
     extras=list(getattr(a,"epilogues",()))
     bridges={s for s in steps if s.startswith("bridge-")}
+    if a.bridge_o and not (bridges and {"router","tail"} & set(extras)):
+        raise ValueError("Direct O needs a Decode bridge with router or tail")
     if a.bridge_mix and not (bridges & {"bridge-fixed","bridge-natural","bridge-cohort","bridge-live"} and {"router","tail"} & set(extras)):
         raise ValueError("The cross-layer overlay requires a timed bridge with router or tail")
     if bool(bridges)!=bool(extras) or len(extras)!=len(set(extras)):
@@ -280,6 +283,8 @@ def design(a):
         elif step.startswith("bridge-"):
             labels={"router":"--norm-router","hidden":"--hidden-qkv","tail":"--wave-tail"}
             flags=[labels[k] for k in extras]
+            if a.bridge_o:
+                flags.append("--o-direct")
             if a.bridge_mix and step!="bridge-shadow":
                 flags.append("--mix-norm")
             bound=projection+(["--tail-op",root/"tail-probe"] if "tail" in extras else [])

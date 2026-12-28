@@ -66,7 +66,7 @@ def _o_direct(X,W,WS,Out,Codes,Scale,N:tl.constexpr,WORDS:tl.constexpr,EARLY:tl.
     tl.store(Out+col,tl.sum(acc,axis=1).to(tl.float32)*s*ws)
 
 
-def issue(x,w,ws,config,variant,check=False,meta=None):
+def issue(x,w,ws,config,variant,check=False,meta=None,*,out=None,observe=None):
     assert x.is_contiguous() and x.dtype==torch.bfloat16 and x.shape==(1,4096)
     assert w.is_contiguous() and w.dtype==torch.int8 and w.shape==(2048,4096)
     if variant is None:
@@ -75,10 +75,14 @@ def issue(x,w,ws,config,variant,check=False,meta=None):
         return (y,v.codes,v.scales) if check else y
     c=torch.empty_like(x,dtype=torch.int8) if check else None
     s=torch.empty(1,dtype=torch.float32,device=x.device) if check else None
-    y=torch.empty((1,2048),device=x.device,dtype=torch.bfloat16)
+    assert ws.is_contiguous() and ws.numel()==2048
+    y=out if out is not None else torch.empty((1,2048),device=x.device,dtype=torch.bfloat16)
+    assert y.shape==(1,2048) and y.is_contiguous() and y.dtype==torch.bfloat16 and y.device==x.device
     n,words,early,*options=variant
     waves=options[0] if options else 4
     h=_o_direct[(2048//n,)](x,w,ws,y,c,s,n,words,early,num_warps=waves,enable_fp_fusion=False)
+    if observe is not None:
+        observe(h)
     if meta is not None:
         meta.update(fingerprint(h))
     return (y,c,s) if check else y

@@ -86,6 +86,8 @@ class PageWorker(Parent):
         if "hidden" in plan:
             from hidden_live import Bridge
             self._hidden=Bridge(model,self._projections.shadow)
+        if Path("/work/o-direct-plan").is_file():
+            self._joint_producer.o_rows.attach(model)
         return result
 
 

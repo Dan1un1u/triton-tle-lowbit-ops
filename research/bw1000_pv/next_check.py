@@ -817,12 +817,15 @@ def check(directory):
         from system_study import mix_stamp
         for row in run["warmup"]+run["samples"]:
             mix_stamp(run,row["audit"])
+        direct=False
         if "producer" in audit:
             assert nodes("_produce") == audit["producer"]["captured"]
             if "out_rows" in audit["producer"]:
                 from o_contract import validate as validate_rows
                 shadow=records["mvproof"]["out_rows"]
-                assert nodes("_o_rows")==48 and nodes("_encode_o_projection")==0
+                direct="direct_mode" in shadow
+                assert nodes("_o_rows")==48*(not direct) and nodes("_encode_o_projection")==0
+                assert nodes("_o_direct")==48*direct
                 for row in run["samples"]+run["warmup"]:
                     validate_rows(records["joint"]["out_rows"],shadow,row["audit"]["producer"]["out_rows"])
         choices=set(m["notes"].get("epilogues",[]))
@@ -835,7 +838,8 @@ def check(directory):
             assert stamp["source"]==m["source"] and stamp["board"]==m["board"]
             ref=json.loads((peer/"solo.json").read_bytes())
             assert all(ref[k]==run[k] for k in ("binary","dataflow","refinement","stage"))
-            assert json.loads((peer/"spans.json").read_bytes())["nodes"]==z["nodes"]+48*len(choices)-int("hidden" in choices)
+            assert json.loads((peer/"spans.json").read_bytes())["nodes"]==z["nodes"]+48*len(choices)-int("hidden" in choices)+48*direct
+            assert nodes("_decode_gemv")==96-47*("hidden" in choices)-48*direct
             assert nodes("_rmsnorm")==97-48*("router" in choices)-47*("hidden" in choices)
             from bridge_check import bound,tail_checked
             for sample in run["samples"]+run["warmup"]:
@@ -865,7 +869,7 @@ def check(directory):
             for sample in run["samples"]+run["warmup"]:
                 live=sample["audit"]["hidden_qkv"]
                 assert not live["shadow"] and all(live[k]==saved[k] for k in ("compiled","mode","layers"))
-            assert nodes("_hidden_linear")==47 and nodes("_rmsnorm")==50-48*("router" in choices) and nodes("_decode_gemv")==49
+            assert nodes("_hidden_linear")==47 and nodes("_rmsnorm")==50-48*("router" in choices) and nodes("_decode_gemv")==49-48*direct
             peer=directory.parent/m["notes"]["baseline"]
             stamp=json.loads((peer/"manifest.json").read_bytes())
             assert stamp["source"]==m["source"] and stamp["board"]==m["board"]

@@ -268,6 +268,9 @@ class Protocol(unittest.TestCase):
                   "--steps","bridge-live","bridge-cohort"]
             plans,_=next_run.design(next_run.parser().parse_args(args))
             self.assertEqual(len(plans),4)
+            fused,_=next_run.design(next_run.parser().parse_args(["--bridge-o",*args]))
+            for cmd in fused[::2]:
+                self.assertIn("--o-direct",cmd)
             for cmd in plans[::2]:
                 for flag in ("--hidden-qkv","--norm-router","--wave-tail","--mix-norm","dpp16"):
                     self.assertIn(flag,cmd)
@@ -2412,6 +2415,31 @@ class Protocol(unittest.TestCase):
         for bad in (base[:-1]+["1,1"],base[:-1]+["64"],[base[0],"0,48"]+base[2:]):
             with self.assertRaises(AssertionError):
                 snapshot_blocks(bad)
+
+    def test_o_direct_needs_attributed_shadow(self):
+        from o_contract import validate, matched, DIRECT
+        from copy import deepcopy
+        before=dict(out_rows=dict(binary={"1":dict(sha256="a"*64,size=1),
+                                          "8192":dict(sha256="b"*64,size=1)},
+                                   captured=48,calls=192,shadow=False,checked=False))
+        after=deepcopy(before)
+        h=after["out_rows"]
+        h["binary"]["1"]["sha256"]="c"*64
+        h["direct_mode"]=DIRECT
+        ctrl=dict(h,checked=True)
+        scan=dict(ctrl,shadow=True,rows=6096,scale_differences=0,code_differences=0,
+                  direct_rows=6096,direct_changes=[0]*4)
+        validate(ctrl,scan,h)
+        matched(before,after)
+        for bad in (dict(direct_rows=0),dict(direct_changes=[0,1,0,0]),
+                    dict(direct_mode=[8,256,True])):
+            with self.assertRaises(AssertionError):
+                validate(ctrl,{**scan,**bad},h)
+        with self.assertRaises(AssertionError):
+            matched(before,dict(after,unexpected=True))
+        h["binary"]["8192"]["size"]=2
+        with self.assertRaises(AssertionError):
+            matched(before,after)
 
     def test_o_row_shadow_checks_both_phases(self):
         from o_contract import validate

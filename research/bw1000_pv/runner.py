@@ -695,6 +695,13 @@ def launch():
             assert po["bus"]==op["bus"] and po["attention"]==proof["binary"]
             assert (folder/"device.txt").read_text()==(a.verified/"device.txt").read_text()
             assert all(mb["source"][k]==sha(HERE/k) for k in ("mv_live.py","mv_device.py"))
+            assert ("--o-direct" in a.args)==("direct_mode" in po.get("out_rows",{}))
+            if "--o-direct" in a.args:
+                from o_contract import check_shadow
+                check_shadow(po["out_rows"])
+                assert all(mb["source"][k]==sha(HERE/k) for k in
+                           ("decode_bridge.py","o_live.py","o_contract.py","o_direct.py",
+                            "o_rows.py","qkv_device.py","pv_model.py"))
             if "--wave-tail" in a.args:
                 chosen=po["wave_tail"]
                 assert chosen["verified"] and chosen["shadow"] and chosen["changes"]==[0]*6

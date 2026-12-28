@@ -163,8 +163,10 @@ def natural_receipts(root,out,names,common,expected,solo,include,*,sealed=False)
         assert validated(other["refinement"])=={k:(which if v in (1229,1246) else v) for k,v in base.items()}
     if "bridge_natural" in arms or "hidden_natural" in arms:
         alternative=arms["bridge_natural" if "bridge_natural" in arms else "hidden_natural"]["config"]
+        from o_contract import matched
+        matched(main["producer"],alternative["producer"])
         assert all(alternative[k]==main[k] for k in
-                   ("binary","stage","dataflow","refinement","expert_next","producer",
+                   ("binary","stage","dataflow","refinement","expert_next",
                     "decode_pages","decode_mv","decode_route"))
         assert "mix_norm" not in main and "mix_reference" not in main
         merged="mix_reference" in alternative

@@ -245,6 +245,7 @@ def main():
     p.add_argument("--timeline", action="store_true", help="Trace one extra fixed request after solo timings")
     from qkv_study import MODES
     p.add_argument("--qkv-layout", choices=MODES)
+    p.add_argument("--o-direct",action="store_true",help="Fuse single-token quantization and O GEMV")
     p.add_argument("--o-rows",action="store_true",help="Apply verified reciprocal correction to BF16 O inputs")
     p.add_argument("--qkv-cross", action="store_true")
     p.add_argument("--down-cross", action="store_true")
@@ -363,6 +364,9 @@ def main():
     if args.mix_norm:
         assert args.norm_router or args.wave_tail
         assert args.producer=="both" and not any((args.mix_cross,args.mv_shadow,args.page_shadow))
+    if args.o_direct:
+        assert args.o_rows and (args.norm_router or args.wave_tail) and not args.mv_o
+        Path("o-direct-plan").write_text("direct")
     if args.norm_router or args.wave_tail:
         assert not args.norm_shadow and args.page_shadow==args.mv_shadow
         assert args.decode_pages and args.mv_gate==87 and args.prefill_map and args.o_rows
