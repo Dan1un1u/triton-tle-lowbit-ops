@@ -96,6 +96,8 @@ def build(job, arm, env, args):
     custom = arm in ("block", "candidate")
     meta = {}
     if custom:
+        for rel in getattr(args,"owner_sources",()):
+            shutil.copyfile(REPO / rel, tree / rel)
         changed = []
         for name in EDITABLE:
             file = name + ".py"
@@ -103,7 +105,7 @@ def build(job, arm, env, args):
                 shutil.copyfile(HERE / file, src / file)
                 changed.append(file)
             shutil.copyfile(src / file, dst / file)
-        if arm == "candidate" and not changed:
+        if arm == "candidate" and not changed and not getattr(args,"owner_sources",()):
             raise SystemExit("No candidate change in " + ", ".join(EDITABLE))
         for name in ("screen", "signed_elf", "verify_online"):
             shutil.copyfile(src / (name + ".py"), dst / (name + ".py"))
