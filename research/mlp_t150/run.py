@@ -40,6 +40,9 @@ def change(path, old, new, n=1):
 
 
 def overlay(tree, args, job):
+    # A diagnostic can load the exact timed code without changing either source tree.
+    source_root = getattr(args, "memory_source", None) or BASE
+    source_dir = source_root / "research/mlp_t150"
     m = tree / "qwen3_int8"
     variant = args.variant
     probe = variant == "probe"
@@ -51,7 +54,7 @@ def overlay(tree, args, job):
     srcs = {}
     if candidate:
         for rel in SOURCES:
-            a, b = BASE / rel, tree / rel
+            a, b = source_root / rel, tree / rel
             srcs[rel] = digest(a)
             if b == runtime:
                 # Reapply only the editable MoE function over the PV-patched runtime.
@@ -83,7 +86,7 @@ def overlay(tree, args, job):
                 shutil.copyfile(a, b)
     if probe:
         change(moe, "_expand_expert_input", "_probe_expand_expert_input", 2)
-    shutil.copyfile(HERE / "worker.py", m / "mlp_worker.py")
+    shutil.copyfile(source_dir / "worker.py", m / "mlp_worker.py")
     paths.append("qwen3_int8/mlp_worker.py")
     change(
         bench,
@@ -118,9 +121,9 @@ def overlay(tree, args, job):
             ("candidate.py", "mlp_candidate"),
             ("mlp_kernels.py", "mlp_kernels"),
         ):
-            shutil.copyfile(HERE / path, m / (module + ".py"))
+            shutil.copyfile(source_dir / path, m / (module + ".py"))
             paths.append("qwen3_int8/" + module + ".py")
-            srcs["research/mlp_t150/" + path] = digest(HERE / path)
+            srcs["research/mlp_t150/" + path] = digest(source_dir / path)
         change(
             runtime,
             call,
@@ -279,24 +282,24 @@ def overlay(tree, args, job):
     if variant in ("dual_plan", "dual_square", "dual_count", "dual_atomic"):
         extras.append("order.py")
     for name in extras:
-        shutil.copyfile(HERE / name, m / name)
+        shutil.copyfile(source_dir / name, m / name)
         paths.append("qwen3_int8/" + name)
-        srcs["research/mlp_t150/" + name] = digest(HERE / name)
+        srcs["research/mlp_t150/" + name] = digest(source_dir / name)
     if args.split_router:
         name = "router_split.py"
-        shutil.copyfile(HERE / name, m / name)
+        shutil.copyfile(source_dir / name, m / name)
         paths.append("qwen3_int8/" + name)
-        srcs["research/mlp_t150/" + name] = digest(HERE / name)
+        srcs["research/mlp_t150/" + name] = digest(source_dir / name)
     if args.topk != "frozen":
         name = "decode_routing.py"
-        shutil.copyfile(HERE / name, m / name)
+        shutil.copyfile(source_dir / name, m / name)
         paths.append("qwen3_int8/" + name)
-        srcs["research/mlp_t150/" + name] = digest(HERE / name)
+        srcs["research/mlp_t150/" + name] = digest(source_dir / name)
     if args.decode != "frozen":
         name = "decode_kernels.py"
-        shutil.copyfile(HERE / name, m / name)
+        shutil.copyfile(source_dir / name, m / name)
         paths.append("qwen3_int8/" + name)
-        srcs["research/mlp_t150/" + name] = digest(HERE / name)
+        srcs["research/mlp_t150/" + name] = digest(source_dir / name)
     if args.paired:
         change(
             bench,
@@ -314,9 +317,11 @@ def overlay(tree, args, job):
     if panel:
         for name in ("panel", "reference"):
             dest = m / ("mlp_" + name + ".py")
-            shutil.copyfile(HERE / (name + ".py"), dest)
+            shutil.copyfile(source_dir / (name + ".py"), dest)
             paths.append("qwen3_int8/" + dest.name)
-            srcs["research/mlp_t150/" + name + ".py"] = digest(HERE / (name + ".py"))
+            srcs["research/mlp_t150/" + name + ".py"] = digest(
+                source_dir / (name + ".py")
+            )
         change(
             bench,
             "            replay(graph)",
@@ -348,8 +353,8 @@ def overlay(tree, args, job):
         )
     if tp_codec in tp_modes.CALIBRATED:
         name = "warmcal.py"
-        shutil.copyfile(HERE / name, m / name)
-        srcs["research/mlp_t150/" + name] = digest(HERE / name)
+        shutil.copyfile(source_dir / name, m / name)
+        srcs["research/mlp_t150/" + name] = digest(source_dir / name)
         change(
             bench,
             "    tok, samples = inputs()",
@@ -912,7 +917,16 @@ def main():
         action="store_true",
         help="Untimed memory accounting for cols3/seq48wide.",
     )
+    parser.add_argument(
+        "--memory-source",
+        type=Path,
+        help="Kernel worktree root for a separate, untimed diagnostic replay.",
+    )
     args = parser.parse_args()
+    if args.memory_source is not None:
+        if not args.memory_probe:
+            parser.error("--memory-source requires --memory-probe")
+        args.memory_source = args.memory_source.resolve(strict=True)
     if args.memory_probe and (
         args.tp_codec not in ("cols3", "seq48wide")
         or args.placement_log
