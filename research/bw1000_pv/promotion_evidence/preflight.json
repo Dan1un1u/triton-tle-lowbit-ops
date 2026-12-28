@@ -1,0 +1,128 @@
+{
+  "checkouts": {
+    "s296": {
+      "source": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+      "tree": "4573244c88686073a269c657e5e8011eab2066f9",
+      "files": 3948,
+      "bytes": 265869008,
+      "raw_sha256": "5d0299ce5ed385f9e338e7a1b815307b3ab44b987b726e98b3e4fc3d2212363c",
+      "extra_files": 0,
+      "verified": true
+    },
+    "s241": {
+      "source": "652887c44721f42bae6c3a1a6519ffb09a879b01",
+      "tree": "4fffc7926a8131adcc5f1367a92d76318a50d060",
+      "files": 3199,
+      "bytes": 176192426,
+      "raw_sha256": "06c42bab4059257ee1a5b628b823b7a1bb4d49f58d86aa8db169a5aa85f10750",
+      "extra_files": 0,
+      "verified": true
+    }
+  },
+  "adapter": {
+    "before": "e75fab16900712df971287bb4dae62e012c7e82aec0a4538085618bf81535bd8",
+    "after": "4fa21876f436fbc3990d1f01eb774f97b0a6dbb52209e88368582a36e65684c8"
+  },
+  "hardware": {
+    "s241": {
+      "board": "0000:d5:00.0",
+      "source": "652887c44721f42bae6c3a1a6519ffb09a879b01",
+      "binary": "b3c8438d5bd05e1ed4f7c55ec9438b0470911f1b34d48b9be9410d651b395ab5",
+      "nodes": 579,
+      "pages": "9d696b67fab4b3dc8cc1bb691d1571ab1acc85e3f841f749f3150d0af5f6482b",
+      "mv": "840376e8be2ae2fc62606aae8da847a554d5eb0815014424cd1cc363787570e1",
+      "plan": "e1dd7b29af3954767b18752bee6cff9e48b8169d1fcc49983c94457b59975b6e"
+    },
+    "s296": {
+      "board": "0000:d5:00.0",
+      "source": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+      "binary": "741bee7b8affb4a624b9a06182369ccb2fe346d814175fac6506693b58572236",
+      "nodes": 436,
+      "pages": "b0ca103436a16856aa7360340893823c9b67d8247525eb326051aeb87964af8a",
+      "mv": "840376e8be2ae2fc62606aae8da847a554d5eb0815014424cd1cc363787570e1",
+      "plan": "e1dd7b29af3954767b18752bee6cff9e48b8169d1fcc49983c94457b59975b6e"
+    }
+  },
+  "ms": {
+    "full": {
+      "vendor": 26.99710464477539,
+      "frozen": 17.681270599365234,
+      "pv1119": 11.549914360046387,
+      "pv1246": 10.978154182434082,
+      "speed": 2.4591661035306736
+    },
+    "ready": {
+      "vendor": 26.879823684692383,
+      "frozen": 17.300949096679688,
+      "pv1119": 11.197434425354004,
+      "pv1246": 10.583913803100586,
+      "speed": 2.5396865644179627
+    }
+  },
+  "op_same": 5.009535639569523e-05,
+  "error": {
+    "same_l2": {
+      "n": 192,
+      "maximum": 0.000874548804602296,
+      "where": [
+        22,
+        32768
+      ],
+      "median": 0.0002738128069583784,
+      "over": 0
+    },
+    "head_same_l2": {
+      "n": 6144,
+      "maximum": 0.001494328142143786,
+      "where": [
+        4,
+        32768,
+        28
+      ],
+      "median": 0.00018140840984415263,
+      "over": 0
+    },
+    "pv_only_l2": {
+      "n": 192,
+      "maximum": 0.004454642881068576,
+      "where": [
+        45,
+        8192
+      ],
+      "median": 0.0015713689423171029,
+      "over": 0
+    },
+    "head_pv_l2": {
+      "n": 6144,
+      "maximum": 0.008252142928540707,
+      "where": [
+        23,
+        24576,
+        28
+      ],
+      "median": 0.0009274798503611237,
+      "over": 0
+    },
+    "actual_l2": {
+      "n": 192,
+      "maximum": 0.005764026782179612,
+      "where": [
+        45,
+        8192
+      ],
+      "median": 0.002601827339956688,
+      "over": 0
+    },
+    "head_actual_l2": {
+      "n": 6144,
+      "maximum": 0.009032574482262135,
+      "where": [
+        23,
+        24576,
+        28
+      ],
+      "median": 0.0020639848662540317,
+      "over": 0
+    }
+  }
+}

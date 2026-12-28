@@ -1,0 +1,13 @@
+{
+  "board": "0000:d5:00.0",
+  "source": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+  "files": {
+    "live.json": "5718f74884a560c199246f4b41edb2f541fc9ec9876ee87bdc54e519b008a9b8",
+    "joint.json": "b14688b4a91027f7a24712e5676b8de9fa6c6b8caf95467216207f7100ea1e71",
+    "checked.json": "622943f43695059c7d5562880a621e998e393a6cfebc17271df1ab16ee7ccdbb"
+  },
+  "notes": {
+    "proofs": "s296",
+    "fused_reference": "s296bridge"
+  }
+}
