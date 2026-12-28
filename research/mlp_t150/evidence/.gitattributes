@@ -1,0 +1,2 @@
+# The offline verifier hashes the exported JSON bytes, also on Windows.
+*.json text eol=lf

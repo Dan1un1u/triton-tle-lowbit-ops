@@ -1,8 +1,8 @@
 # 天垓 150 · Qwen3 MoE 实验
 
-天垓 150 单板双 die，TP=2，32,768 输入和 128 输出。最新 384 题五组同板复测中，`cols3` 保留原始分片，每个 die 少用约 13.53 GiB，整请求 5.079 s，达到 BF16 的 1.753×。复制专家权重的 `seq48wide` 为 4.957 s，达到 1.796×。冻结版为 5.568 s。内存优先可选 `cols3`。时延和问答质量优先保留 `seq48wide`，尤其要考虑 SQuAD 的差异。改动限于 MoE，Attention、PV 和 KV 管理保持原样。
+天垓 150 单板双 die、TP=2，32,768 输入、128 自然生成，按 8,192 分块。优先复跑 **`cols3x4`**。这个版本保留每端 384 个专家中间通道，Down 按 768、768、512 列流水执行，跨 die 传输精确恢复 BF16 局部和。每端额外专家权重为零。384 题整请求均值 5.136 s，相对本轮 BF16 为 1.730×。相对原 `cols3` 每条多用 56.8 ms。Attention、PV、KV 和 Decode 计算保持原样。
 
-最新[统计与对照](RESULTS.md)已覆盖 1,440 个唯一输入。直接生成交互报告可运行 `python3 -B research/mlp_t150/results_view.py --audit research/mlp_t150/evidence/columns_audit.json --output mlp-columns.html`。
+[主集、问答与检索结果](RESULTS.md) · [本次传输方式、显存和复跑方法](TP_PRECISION.md) · [同板配对统计](evidence/precision.json)。旧的 `results_view.py` 和 `columns_audit.json` 对应 M95，有损 `cols3` 和复制权重的 `seq48wide` 均保留作历史对照。
 
 | 希望确认的内容 | 入口 |
 |---|---|
@@ -14,7 +14,7 @@
 
 ## 两种工作划分
 
-- 当每个 die 不能再常驻 13.56 GiB 时，选用下表所述的 `e2g32` 和图内短消息。它保留两个 rank 按中间通道各承担 384 维的划分。
+- 通道分片时，两个 rank 各承担 384 维。下表是早期 `e2g32` 的执行链。后续 `cols3` 家族改为 Down 按列流水、直接写给对端。`cols3x4` 在此基础上增加异常指数的精确恢复，见 [发送逻辑](seq_contiguous.py) 和 [接收逻辑](tp_concurrent.py)。
 - 显存允许时，`seq48` 及其后续实验把每次 Prefill 的 token 一分为二。48 层的对侧专家参数在预热期间一次性复制。两侧仍保留自己的原始参数，不影响单 token 的 Decode 图。下方单独说明两者的计算、通信和数值区别。
 
 ## 原 TP 划分的执行链

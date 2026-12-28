@@ -412,6 +412,7 @@ def blind(git, prior):
         for record in series:
             manifest = record["manifest"]
             assert manifest["extra_squad"] == extra.INDEX and manifest["head"] == head
+            assert manifest["base"] == "5faa5c074ade4ec0cee248952ef0b1055c0e46f0"
             sh = manifest["shard"]
             board = manifest["devices"]
             first, second = map(int, board.split(","))
@@ -436,6 +437,7 @@ def blind(git, prior):
                 assert row["input_hash"] not in prior
             rows[method].extend(data)
     assert len(common) == 6
+    assert len(articles) == 692 and len(set(articles)) == 35
     pairs = [(x, y) for x in (THREE, EXACT) for y in ("native", OLD)] + [
         (THREE, EXACT),
         (OLD, "native"),
@@ -515,6 +517,7 @@ def run(git):
     common = ["native", OLD, THREE, EXACT]
     full = {k: original_squad[k] + extra_rows[k] for k in common}
     assert len(set(row["input_hash"] for row in full[OLD])) == 1204
+    assert set(article_ids) == set(extra_topics)
     pairs = [(x, y) for x in (THREE, EXACT) for y in (OLD, "native")] + [
         (THREE, EXACT),
         (OLD, "native"),
@@ -543,10 +546,11 @@ def run(git):
         audits[name]["panel_matching_groups"] = verify_dispatch(
             prefix, name, audits[name]["verification"]
         )
-    for name in (THREE, EXACT):
+    for name in (OLD, THREE, EXACT):
+        reference = audits["rep_control" if name == OLD else name]
         assert (
             checks[name]["verification"]["binary_hashes"]
-            == audits[name]["verification"]["binary_hashes"]
+            == reference["verification"]["binary_hashes"]
         )
     output = dict(
         subgraph=micro(),
@@ -570,7 +574,9 @@ if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Checks must stay enabled")
     data = run(args.git)
-    args.output.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
+    args.output.write_bytes(
+        (json.dumps(data, indent=2, allow_nan=False) + "\n").encode("utf8")
+    )
     for k in ["rep", "squad", "hotpot", "qa_total", "lookup", "extra"]:
         row = data["extra"] if k == "extra" else data["original"][k]
         print(k, {name: v["hits"] for name, v in row["arms"].items()}, row["n"])
