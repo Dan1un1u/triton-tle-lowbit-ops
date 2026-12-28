@@ -106,6 +106,10 @@ def install():
                 import seq_panel
 
                 assert callable(seq_panel.pre)
+                if "qwen3_int8/seq_guard_reference.py" in CONFIG["sources"]:
+                    import seq_guard_reference
+
+                    assert callable(seq_guard_reference.merge)
                 if CONFIG.get("round_sweep"):
                     import round_sweep
 
