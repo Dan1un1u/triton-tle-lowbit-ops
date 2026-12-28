@@ -140,6 +140,7 @@ def main():
     parser.add_argument("--rounds", type=int, default=19)
     parser.add_argument("--burst", type=int, default=6)
     parser.add_argument("--arms", choices=list(PLANS), nargs="+", default=list(PLANS))
+    parser.add_argument("--reduction",action="store_true")
     parser.add_argument("--traffic",action="store_true",
                         help="Replay the same page reader with different V offsets and cache working sets")
     parser.add_argument("--order",action="store_true",
@@ -164,8 +165,12 @@ def main():
                   frozen=hashlib.sha256(Path(CONTROL).read_bytes()).hexdigest(),
                   layers=[0,1,23,47], lengths=[32769,32831,32833,32895],
                   real_prefix=True, replayed_suffix=True, tests={})
-    if sum((opts.footprint,opts.flip,opts.order,opts.traffic,opts.pipeline,opts.predication))>1:
+    if sum((opts.reduction,opts.footprint,opts.flip,opts.order,opts.traffic,opts.pipeline,opts.predication))>1:
         raise ValueError("Select exactly one page experiment")
+    if opts.reduction:
+        import page_merge
+        assert opts.arms==["baseline","flip8"]
+        return page_merge.run(cases,lib,report,opts)
     if opts.footprint:
         from page_traffic import footprint
         assert not opts.order and not opts.traffic and opts.arms==["baseline","serial"]
