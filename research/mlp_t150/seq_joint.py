@@ -1,6 +1,8 @@
 """Joint K-partition Down projection. Evaluate the cost of preserving two scales.
 
-All changes of scale or rounding are opt-in microbenchmarks only.
+Mode 4 is delayed restoration. Mode 5 rounds each partial back to BF16.
+Modes 6/7 use protected FP16 staging with delayed/early restoration.
+The FP16 modes require the rescaled inputs from seq_precision and are opt-in.
 """
 
 import torch
@@ -114,7 +116,7 @@ def _seeded(
     K: tl.constexpr,
     MODE: tl.constexpr,
 ):
-    # Microbenchmark only. The caller must check max(s0/s1) <= 256 on nonzero
+    # Mode 3 only: the caller must check max(s0/s1) <= 256 on nonzero
     # rows. The absolute integer result is then <= 257*384*127*128 < 2**31.
     x0 = tl.make_block_ptr(X, (32768, 384), (384, 1), (row, 0), (M, K), (1, 0))
     x1 = tl.make_block_ptr(
@@ -145,7 +147,7 @@ def _seeded(
         y1 = (y0.to(tl.float32) * ratio[:, None]).to(tl.int32)
     else:
         f = y0.to(tl.float32) * s0[:, None]
-        if MODE == 5:
+        if MODE == 5 or MODE == 7:
             f = (f * v[None, :]).to(tl.bfloat16).to(tl.float32)
         y1 = tl.zeros((M, N), tl.int32)
     for i in range(384 // K):
@@ -157,10 +159,18 @@ def _seeded(
     if MODE == 3:
         return (y1.to(tl.float32) * s1[:, None] * v[None, :]).to(tl.bfloat16)
     else:
-        if MODE == 5:
+        if MODE == 5 or MODE == 7:
             g = (y1.to(tl.float32) * s1[:, None] * v[None, :]).to(tl.bfloat16)
-            return (f + g.to(tl.float32)).to(tl.bfloat16)
-        return ((f + y1.to(tl.float32) * s1[:, None]) * v[None, :]).to(tl.bfloat16)
+            if MODE == 7:
+                return (f + g.to(tl.float32)).to(tl.float16)
+            else:
+                return (f + g.to(tl.float32)).to(tl.bfloat16)
+        else:
+            merged = (f + y1.to(tl.float32) * s1[:, None]) * v[None, :]
+            if MODE == 6:
+                return merged.to(tl.float16)
+            else:
+                return merged.to(tl.bfloat16)
 
 
 @triton.jit

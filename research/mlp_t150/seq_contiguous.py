@@ -92,6 +92,7 @@ def _strip_tx(
     G: tl.constexpr,
     FMT: tl.constexpr,
     WALK: tl.constexpr,
+    MATH: tl.constexpr,
 ):
     pid = tl.program_id(0)
     TX: tl.constexpr = PREV // G
@@ -107,7 +108,7 @@ def _strip_tx(
             j = (j % 128) * MAC + j // 128
         if WALK == 2:
             j = 128 * MAC - 1 - j
-        si._col(X, A, B, S, D, R, T, Ends, Tiles, Lookup, j, start + PREV, NEXT)
+        si._col(X, A, B, S, D, R, T, Ends, Tiles, Lookup, j, start + PREV, NEXT, MATH)
 
 
 @triton.jit
@@ -140,27 +141,38 @@ def _strip_load(B, Y, COLS: tl.constexpr, PLAIN: tl.constexpr):
     tl.store(Y + loc, z)
 
 
-def run(pair, args, w, config, retain=False, info=None):
+def run(pair, args, w, config, retain=False, info=None, math=4, floor=0):
     width, g, drain, fmt, walk, loopback = config
     assert width in (512, 768, 1024, 1280, 1536, 1792)
     assert fmt in range(6) and walk in (0, 1, 2) and loopback in (0, 1)
     assert g in (64, 128, 256) and drain in (8, 16, 32, 64)
     assert w.dtype == torch.float32 and w.numel() == 32768 and w.is_contiguous()
     assert pair.words >= 8388608 and args[-1].numel() == 383
+    assert math in (4, 5, 6, 7)
+    if math in (6, 7):
+        from seq_precision import rescale
+
+        args, w = rescale(args, w, floor)
     own, peer = pair.buffers[pair.cursor]
     pair.cursor ^= 1
     x = args[0]
     out = torch.empty((8192, 2048), device=x.device, dtype=torch.bfloat16)
-    t = torch.empty((32768, 2048), device=x.device, dtype=out.dtype)
+    t = torch.empty(
+        (32768, 2048),
+        device=x.device,
+        dtype=torch.float16 if math in (6, 7) else out.dtype,
+    )
     local = out.chunk(2)[pair.rank]
     remote = out.chunk(2)[1 - pair.rank]
     mat = (*args[:6], t, *args[6:])
     dest = own if loopback else peer
     send = w, dest, local
     opt = dict(num_warps=8, num_stages=2, enable_fp_fusion=False)
-    a = si._piece[(384 * (width // 256),)](*mat, 0, width, **opt)
+    a = si._piece[(384 * (width // 256),)](*mat, 0, width, math, **opt)
     tasks = 128 * (width // g + 3 * ((2048 - width) // 256))
-    b = _strip_tx[(tasks,)](*mat, *send, 0, width, 2048 - width, g, fmt, walk, **opt)
+    b = _strip_tx[(tasks,)](
+        *mat, *send, 0, width, 2048 - width, g, fmt, walk, math, **opt
+    )
     c = _strip_tail[(128 * (2048 - width) // drain,)](
         t, *send, 2048 - width, drain, fmt, num_warps=4, enable_fp_fusion=False
     )

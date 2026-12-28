@@ -17,7 +17,22 @@ import seq_shard
 
 
 @triton.jit
-def _col(X, A, B, S, D, R, T, Ends, Tiles, Lookup, job, offset, WIDTH: tl.constexpr):
+def _col(
+    X,
+    A,
+    B,
+    S,
+    D,
+    R,
+    T,
+    Ends,
+    Tiles,
+    Lookup,
+    job,
+    offset,
+    WIDTH: tl.constexpr,
+    MATH: tl.constexpr = 4,
+):
     tile = job // (WIDTH // 256)
     col = offset + (job % (WIDTH // 256)) * 256
     e = tl.load(Lookup + tile, tile < 383, 128)
@@ -27,9 +42,9 @@ def _col(X, A, B, S, D, R, T, Ends, Tiles, Lookup, job, offset, WIDTH: tl.conste
         lo = base + (tile - off) * 128
         hi = tl.load(Ends + e)
         if hi - lo <= 64:
-            sj._tile(X, A, B, S, D, R, T, e, lo, hi, col, 64, 256, 64, 4)
+            sj._tile(X, A, B, S, D, R, T, e, lo, hi, col, 64, 256, 64, MATH)
         else:
-            sj._tile(X, A, B, S, D, R, T, e, lo, hi, col, 128, 256, 64, 4)
+            sj._tile(X, A, B, S, D, R, T, e, lo, hi, col, 128, 256, 64, MATH)
 
 
 @triton.jit
@@ -76,8 +91,24 @@ def _reduce_send(
 
 
 @triton.jit
-def _piece(X, A, B, S, D, R, T, Ends, Tiles, Lookup, offset, WIDTH: tl.constexpr):
-    _col(X, A, B, S, D, R, T, Ends, Tiles, Lookup, tl.program_id(0), offset, WIDTH)
+def _piece(
+    X,
+    A,
+    B,
+    S,
+    D,
+    R,
+    T,
+    Ends,
+    Tiles,
+    Lookup,
+    offset,
+    WIDTH: tl.constexpr,
+    MATH: tl.constexpr = 4,
+):
+    _col(
+        X, A, B, S, D, R, T, Ends, Tiles, Lookup, tl.program_id(0), offset, WIDTH, MATH
+    )
 
 
 @triton.jit
