@@ -54,7 +54,7 @@ POLICIES["guard43"] = tuple(
     for t in POLICIES["guarded"]
 ) + ("1215/24576,32768/43",)
 PREP = ("capture", "compile", "op", "experts", "moe", "route", "pages", "mv")
-STAGES = PREP + ("norm-shadow", "fixed", "down-cross", "rank-control", "qkv-cross", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
+STAGES = PREP + ("hidden-shadow", "hidden-fixed", "norm-shadow", "fixed", "down-cross", "rank-control", "qkv-cross", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
 
 
 def parser():
@@ -256,6 +256,15 @@ def design(a):
                 *(["--panels","53","81","85","86","87"] if rank else ["--panels","53"] if panel else []))
             run("mvshadow",*projection,"model",*model,"--rounds","1","--solo","--mv-shadow","--mv-o","12",
                 "--mv-gate",mv_mode,*(["--page-shadow"] if panel else []))
+        elif step in ("hidden-shadow","hidden-fixed"):
+            if not panel or not rank or not a.o_rows:
+                raise ValueError("D259 requires the ranked panel and verified O encoding")
+            if step=="hidden-shadow":
+                run(step,*projection,"model",*active,"--rounds","1","--solo","--mv-shadow",
+                    "--page-shadow","--hidden-qkv")
+            else:
+                run(step,*projection,"--mv-proof",root/"hidden-shadow","--page-proof",root/"hidden-shadow",
+                    "model",*active,"--rounds","16","--solo","--timeline","--hidden-qkv")
         elif step=="norm-shadow":
             if not panel or not rank or not a.o_rows:
                 raise ValueError("Norm trace requires a panel, O encoder and rank-gate")

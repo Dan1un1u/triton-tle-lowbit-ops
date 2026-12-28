@@ -224,6 +224,7 @@ def main():
     p.add_argument("--mv-gate",type=int,help="Packed DOT4 Gate/Up mode for Decode only")
     p.add_argument("--mv-o",type=int,help="Joint O encoder and DOT4 mode for Decode only")
     p.add_argument("--mv-shadow",action="store_true")
+    p.add_argument("--hidden-qkv",action="store_true",help="D259 shadow or verified time on the captured graph")
     p.add_argument("--norm-shadow",action="store_true",help="Check post-norm and routing logits during the Decode audit")
     p.add_argument("--refine-v",type=int,choices=(1175,1181,1182,1184,1201,1202,1203,1204,1205))
     p.add_argument("--refine-layers",type=int,nargs="+")
@@ -339,6 +340,10 @@ def main():
         Path("mv-plan.json").write_text(json.dumps(dict(modes=projections,shadow=args.mv_shadow)))
         prefix="mv_live." + ("Page" if args.decode_pages else "")
         options.update(worker_cls=prefix+"Worker",worker_extension_cls=prefix+"Audit")
+    if args.hidden_qkv:
+        assert not args.norm_shadow and args.decode_pages and args.mv_gate and args.prefill_map
+        assert args.page_shadow==args.mv_shadow
+        options.update(worker_cls="hidden_live.PageWorker",worker_extension_cls="hidden_live.PageAudit")
     if args.norm_shadow:
         assert args.mv_shadow and args.page_shadow and args.prefill_map
         options.update(worker_cls="norm_live.PageWorker",worker_extension_cls="norm_live.PageAudit")
@@ -438,6 +443,12 @@ def main():
                           replays=row["audit"]["graph_replays"],route=report["route"]["binary"])
             if args.o_rows:
                 result["out_rows"]=out_check
+            if args.hidden_qkv:
+                check=rpc(engine,"audit_hidden_qkv")
+                assert check["rows"]==47*127 and check["layers"]==list(range(1,48))
+                result["hidden_qkv"]=check
+                result["verified"] &= check["verified"]
+                print("Residual to QKV",check["changes"],check["different_rows"],flush=True)
             if args.norm_shadow:
                 temp=rpc(engine,"audit_norm_route")
                 assert temp["rows"]==result["steps"]==6096
@@ -452,6 +463,12 @@ def main():
             return
         if projections:
             check=report["mv_proof"]=json.loads(Path("mv-checked.json").read_bytes())
+            if args.hidden_qkv:
+                live=row["audit"]["hidden_qkv"]
+                hidden=check["hidden_qkv"]
+                assert hidden["shadow"] and not live["shadow"] and hidden["verified"]
+                assert all(live[k]==hidden[k] for k in ("compiled","layers","mode"))
+                report["hidden_qkv"]=live
             if args.o_rows:
                 from o_contract import validate
                 validate(out_check,check["out_rows"])

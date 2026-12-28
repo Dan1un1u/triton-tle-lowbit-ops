@@ -65,15 +65,15 @@ def _hidden_linear(X,R,Gamma,W,WS,Out,Residual,Codes,Scale,
     tl.store(Out+col,tl.sum(acc,1).to(tl.float32)*scale*sv)
 
 
-def run(case,mode,check=False,info=None):
+def run(case,mode,check=False,info=None,*,out_buffer=None,res_buffer=None):
     x,r,g,w,ws,config=case
     if mode is None:
         _,res,(c,s)=rmsnorm_bf16(x,g,1.e-6,residual=r,quantize=True)
         out=packed_decode_gemv(c,w,s,ws,output_dtype=torch.bfloat16,**config)
     else:
         n,early,words=mode
-        res=torch.empty_like(x)
-        out=torch.empty((1,5120),dtype=torch.bfloat16,device=x.device)
+        res=torch.empty_like(x) if res_buffer is None else res_buffer
+        out=torch.empty((1,5120),dtype=torch.bfloat16,device=x.device) if out_buffer is None else out_buffer
         c=torch.empty_like(x,dtype=torch.int8) if check else None
         s=torch.empty((1,),dtype=torch.float32,device=x.device) if check else None
         kernel=_hidden_linear[(5120//n,)](x,r,g,w,ws,out,res,c,s,n,early,words,

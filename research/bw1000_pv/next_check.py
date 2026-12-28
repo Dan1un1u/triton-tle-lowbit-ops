@@ -143,6 +143,16 @@ def check(directory):
             assert "SQ_WAVES" in measurements and measurements["SQ_WAVES"]["minimum"] > 0
             for v in measurements.values():
                 assert 0 <= v["minimum"] <= v["median"] <= v["maximum"] < math.inf
+    if directory.name=="a253r":
+        r=records["both"]
+        assert r["verified"] and len(r["tests"])==8
+        for t in r["tests"]:
+            assert len(t["time"]["samples_us"]["pv1215_full"])==25
+            for before,after in ((1213,1304),(1215,1301),(1215,1302),(1300,1303)):
+                assert t["accuracy"][str(before)]==t["accuracy"][str(after)]
+        bodies=[v for k,v in records["linked"]["kernels"].items() if "Li1190048768ELi0" in k]
+        assert len(bodies)==3 and all(not k["private_segment_fixed_size"] for k in bodies)
+        assert all(k["inner"]["histogram"]["v_mmac_i32_16x16x32_i8"]==128 for k in bodies)
     if directory.name == "s230repeat":
         from flow_report import summarize
         chart=summarize(directory.parent)

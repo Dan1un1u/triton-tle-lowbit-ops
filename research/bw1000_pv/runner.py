@@ -649,6 +649,11 @@ def launch():
             assert po["bus"]==op["bus"] and po["attention"]==proof["binary"]
             assert (folder/"device.txt").read_text()==(a.verified/"device.txt").read_text()
             assert all(mb["source"][k]==sha(HERE/k) for k in ("mv_live.py","mv_device.py"))
+            if "--hidden-qkv" in a.args:
+                hidden=po["hidden_qkv"]
+                assert hidden["verified"] and hidden["shadow"] and hidden["rows"]==47*127
+                assert hidden["changes"]==[0]*6 and hidden["layers"]==list(range(1,48))
+                assert all(mb["source"][k]==sha(HERE/k) for k in ("hidden_live.py","norm_qkv.py","pv_model.py"))
             if ranked:
                 assert all(mb["source"][k]==sha(HERE/k) for k in ("rank_live.py","rank_gate_replay.py","route_live.py"))
                 check=po["ranking"]
