@@ -1,0 +1,59 @@
+{
+  "metadata": {
+    "auto_remove": true,
+    "board": "1",
+    "container": "0bf21d15bbc98963eae4ea94f6c9588bbb2a118594d4cbd60c63e3f371cb1e7c",
+    "image": "sha256:7a76a0dcb8cecfb3d7b2e3de6a6ccc7483375098241541f4fa0a1ded1db6b52d",
+    "network": "none",
+    "pci_bus": "00000000:3a:00.0",
+    "readonly": [
+      "/flagos-src",
+      "/flagtree",
+      "/models",
+      "/tasks"
+    ],
+    "role": "frozen",
+    "started": "2026-12-28T20:01:38.333215412Z"
+  },
+  "utc": "2026-12-28T20:21:06.918138+00:00",
+  "last_write": "2026-12-28T20:14:52.459401+00:00",
+  "inactive_s": 374,
+  "dispatch": {
+    "rank": 0,
+    "quant_methods": {
+      "UnquantizedEmbeddingMethod": 2,
+      "CompressedTensorsLinearMethod": 96,
+      "CompressedTensorsKVCacheMethod": 48,
+      "UnquantizedLinearMethod": 48,
+      "SharedW8A8Int8MoEMethod": 48
+    },
+    "linear_schemes": {
+      "SharedW8A8Int8Scheme": 96
+    },
+    "linear_kernels": {
+      "SharedW8A8Int8LinearKernel": 96
+    },
+    "attention_impls": {
+      "TritonAttentionImpl": 48
+    },
+    "graph_classes": [
+      "MUSAGraph"
+    ]
+  },
+  "completed": 172,
+  "expected": 384,
+  "measurement_rows_included": 0,
+  "all_frozen": true,
+  "pv_loaded": false,
+  "graphs_per_completed": 127,
+  "last_index": 171,
+  "last_id": "650eb3bbbb75b4161cd9dfb56a3de334a0b809da9b85292df89de37b32ccc7b7",
+  "trimmed_driver_messages": [
+    "2026-12-29T04:15:22,967231+08:00 mtgpu 0000:3a:00.0: Invalid cmd_type: 5 or cmd: 22",
+    "2026-12-29T04:15:23,139190+08:00 mtgpu 0000:3a:00.0: Invalid cmd_type: 5 or cmd: 22"
+  ],
+  "partial_log_sha256": "40d1d4616bb7967ff87432b54c7243e255d09e1a5d478c41d33a04658a448c4f",
+  "worker_log_sha256": "88f85d8740f9aa948648ce39b54ccacdf6300d6d7262bed9fa39013449db6915",
+  "isolated": true,
+  "stop_requested": "private container only"
+}

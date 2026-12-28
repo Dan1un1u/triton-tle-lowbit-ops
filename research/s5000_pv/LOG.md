@@ -969,3 +969,17 @@ Decode 多 0.883 ms [0.494,1.268]。R44 先执行时多 2.287 ms，后执行时�
 后者只用于定位。宿主机的 `libmusa.so.1` 指向 4.3.5。11 月镜像自带 5.2.0 库，12 月版本只有链接桩。只绑定带版本号的文件虽能通过导入，但设备初始化还按 `libmusa.so` 名称加载。把两个名称都绑定到同一份厂商 5.2.0 文件后，才能观察到配置检查。探针没有改动宿主机驱动、模型或引擎。没有把镜像加载失败记作零分，也没有从中推断 S5000 不支持 INT8 矩阵乘。
 
 另外查看了摩尔线程的 [v0.32.0-dev 源码](https://github.com/MooreThreads/vllm-musa/blob/3a57baf34879c1e88193e0ce9be1b4109ba02d62/third_party/PINS#L8-L9)。它有 [INT8 线性核](https://github.com/MooreThreads/vllm-musa/blob/3a57baf34879c1e88193e0ce9be1b4109ba02d62/vllm_musa/model_executor/kernels/linear/scaled_mm/torch_scaled_mm.py#L180-L202)，[S5000 的能力编号](https://github.com/MooreThreads/vllm-musa/blob/3a57baf34879c1e88193e0ce9be1b4109ba02d62/vllm_musa/platform.py#L932-L945) 仍为 3.1。该提交指定的上游 vLLM 仍有[模型配置检查](https://github.com/vllm-project/vllm/blob/5df63a7203cdb9328d824a27b682e77c7b9928be/vllm/config/vllm.py#L886-L908)、[格式门槛 70](https://github.com/vllm-project/vllm/blob/5df63a7203cdb9328d824a27b682e77c7b9928be/vllm/model_executor/layers/quantization/compressed_tensors/compressed_tensors.py#L122-L125) 和 [INT8 方案门槛 75](https://github.com/vllm-project/vllm/blob/5df63a7203cdb9328d824a27b682e77c7b9928be/vllm/model_executor/layers/quantization/compressed_tensors/schemes/compressed_tensors_w8a8_int8.py#L33-L38)。从 S5000 服务器查询开发分支 README 所列镜像时，公开仓库对该标签返回 `artifact not found`。仅记录源码检查，未作该版本整模可用性的判断。
+
+## 119 · 第二次独立冷启动与同输入复现
+
+为验证新增回退脚本也能用于完整交接，在空闲的 3 号卡从 `f9b999f800e26fd05983a7e0faae390ba224898c` 的干净文件树重建。复用服务器已有归档的未改文件，仅传输本次提交相对首份归档的差异。执行前和对拍后均按本地 Git 归档核对 1,866 个文件，使用新的工作区。原生 15 个库逐个与已验证版本相同，两卡的 [IR 审核](evidence/handoff86/ir.json)一致。两次实验均按各自卡上的单测证明放行。
+
+[第二轮单算子](evidence/handoff86/routes-summary.json)仍是 L47、8K 新 query 和 32K 总 KV。每条路径计 108 次，按正反两个相邻轮次成对重抽样，使用中位数之比。厂商同边界最快 FP16 为 11.7985 ms，R44 为 8.5463 ms，1.3805× [1.3430, 1.4245]。与第 117 节用相同的实际输入。两卡主写页器、旧编码器和 FP16 回退三组结果逐一比对，BF16 输出的字节摘要均一致。主写页器尾块同合同 L2 为 0.00552%，与相同写页的浮点 PV 相对 L2 为 0.14607%。
+
+## 120 · 兼容入口的质量对照与一次独立进程中断
+
+2 号卡运行 [384 题兼容 INT8](evidence/compat85.jsonl.gz)，每请求 127 次图重放。与该卡已有的 R44 同题配对，不作速度比较。镜像 FlashAttention 48 层、INT8 线性核 96 个、INT8 MoE 方法 48 个，仍依赖[注册适配](dispatch85.py)和 FlagTree 覆盖包。宏平均 EM 为 53.30%，R44 为 51.74%，差 −1.56 个百分点，95% 区间 [−4.86, +1.74]。字段命中率分别为 86.07% 和 85.94%。[逐任务区间和胜负](evidence/handoff85/diagnostics.json)按相同输入配对，仅作补充。厂商 [0.24.0 的上游版本锁](https://github.com/MooreThreads/vllm-musa/blob/39e853425970da1f59c0d44fb0d86c7a3ffd0358/third_party/PINS#L9-L10)指定的 vLLM 也保留了[配置检查](https://github.com/vllm-project/vllm/blob/ee0da84ab9e04ac7610e28580af62c365e898389/vllm/config/vllm.py#L609-L629)和[格式门槛 70](https://github.com/vllm-project/vllm/blob/ee0da84ab9e04ac7610e28580af62c365e898389/vllm/model_executor/layers/quantization/compressed_tensors/compressed_tensors.py#L113-L116)。这项属于源码核查，没有另报一次实机失败。
+
+1 号卡先完成官方 BF16 和 R44，各自 384 题独立引擎。启动冻结自研 W8A8 后，4 次预热和 172 条正式请求完成，随后请求文件与日志连续 374 秒未更新。核对容器 ID、运行目录、模型、板卡及派发，确认进程没有 FP8 或研究版 PV 挂载。保留[停止前的回执](evidence/handoff85/interrupted.json)，仅停止这一私有容器。退出码 137 发生在停止命令之后。设备日志包含命令类型错误，清理期间可见驱动请求硬件恢复和固件重启。没有执行板卡复位，无法凭现有日志归因至某个 kernel。
+
+这次独立进程中断与此前三路轮换的异常分开记录。没有依据将其归入相同的 XID。失败引擎全部 172 条都排除。确认该卡空闲后，用独立容器做 FP16 全一矩阵乘，256 × 256 输出逐元素等于 256，同步成功。[复跑回执](evidence/handoff85/recovery.json)记录另起引擎、独立输出路径并从零开始全量复跑。

@@ -1,0 +1,27 @@
+{
+  "excluded_container": "0bf21d15bbc98963eae4ea94f6c9588bbb2a118594d4cbd60c63e3f371cb1e7c",
+  "exit_after_stop": 137,
+  "initial_log_sha256": "40d1d4616bb7967ff87432b54c7243e255d09e1a5d478c41d33a04658a448c4f",
+  "stalled_rows_accepted": 0,
+  "driver_cleanup_messages": [
+    "wait unfinished jobs to be canceled timeout!",
+    "request a HWR for cleanup",
+    "reboot fw successfully!",
+    "comm = python3, pid = 482611, force destroy app memory context"
+  ],
+  "pci_bus": "00000000:3a:00.0",
+  "physical": "1",
+  "matmul": {
+    "size": [
+      256,
+      256,
+      256
+    ],
+    "input_ones": true,
+    "precision": "float16",
+    "output_all_equal": 256,
+    "synchronized": true
+  },
+  "replay_started": "2026-12-28T20:22:16.09799526Z",
+  "replay_container": "bcc6726f8f4aff0cdbc4cec4367bd2f01a7de4552a5afcfecce4bb5e7135238b"
+}

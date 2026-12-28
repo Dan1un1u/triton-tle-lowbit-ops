@@ -1,0 +1,29 @@
+{
+  "timing_sha256": "219eeb2a9a45df647d161a174d13e9358924b2bf263469d9d4407a7213459680",
+  "refs": {
+    "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-epi-g1x0.32heads.json": {
+      "ref_sha256": "801a0603483d513ba50de7490a90c78785ab4b267cd0580664a451c3c21fa16b",
+      "output_sha256": "8f974c3171144075ac11690a7e6f893d03684c46df4c739de92d585f9b2322f3",
+      "hashes": [
+        "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+        "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+      ]
+    },
+    "writer/e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-epi-g1x0.32heads.json": {
+      "ref_sha256": "38c5dbe0e9d7fde45647c37818746c2501e7017478aa5c71e4ff09aff2a52b56",
+      "output_sha256": "6aaff8fd926fa9098d2c1e2ec2c411e1ece61c1d966a077cc66859aa1723dc68",
+      "hashes": [
+        "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+        "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+      ]
+    },
+    "writer/fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin-bypass.32heads.json": {
+      "ref_sha256": "85ee013136ce53759e1e6727bb9b4f0e909388892d7e83a0abfbf67b9e31b2b8",
+      "output_sha256": "a62d3c52a81e3cb184a6cd8307612d7eb9fa99e107693683a8d552744f535e55",
+      "hashes": [
+        "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+        "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+      ]
+    }
+  }
+}

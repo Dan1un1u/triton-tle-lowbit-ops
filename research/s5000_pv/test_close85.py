@@ -235,6 +235,30 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             classify("unknown library error",1)
 
+    def test_unfinished_attempt_does_not_supply_a_single_score(self):
+        from close85 import interrupted_attempt, BUNDLE
+        fault=interrupted_attempt()
+        self.assertEqual(fault["measurement_rows_included"],0)
+        with TemporaryDirectory() as tmp:
+            d=Path(tmp)
+            for name in ("recovery.json","instance-frozen.json"):
+                (d/name).write_bytes((BUNDLE/name).read_bytes())
+            fault["measurement_rows_included"]=1
+            (d/"interrupted.json").write_text(json.dumps(fault))
+            with self.assertRaises(AssertionError):
+                interrupted_attempt(d)
+
+    def test_diagnostic_result_cannot_be_mixed_into_formal_performance(self):
+        from close85 import BUNDLE, load, diagnostics, same
+        from stage35 import validate
+        result=diagnostics()
+        same(result,load(BUNDLE/"diagnostics.json"))
+        self.assertFalse(result["quality"]["native"])
+        self.assertTrue(result["quality"]["quality_only"])
+        self.assertEqual(result["quality"]["n"],384)
+        with self.assertRaises(AssertionError):
+            validate(self.data/"compat85.jsonl.gz","stage")
+
     def test_no_vendor_scores_on_failure(self):
         from native85 import LOCK, OPTIONS, REJECT, inspect_failure
         result=self.load("native85")

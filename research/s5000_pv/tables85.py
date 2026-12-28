@@ -8,19 +8,17 @@ import csv
 from io import StringIO
 from pathlib import Path
 
-from close85 import BUNDLE, load
+from close85 import BUNDLE, REVERSE, load
 from export44 import ARM, PHASES, SCORE, TIME, titles, triple
 
 
-def rows(data,aux):
+def rows(data,aux=None):
     speed=[["卡号","基准","候选","题数","阶段",*titles("基准 ms"),*titles("候选 ms"),
             *titles("净省 ms"),*titles("加速比"),"候选更快对数"]]
     scores=[["卡号","用途","基准","候选","题数","指标",*titles("基准 %"),
              *titles("候选 %"),*titles("候选减基准 百分点")]]
     band=data["results"]
-    control=aux["quality"]
-    assert control["quality_only"] and not control["native"]
-    assert band["n"]==control["n"]==384 and band["groups"]==control["groups"]
+    assert band["n"]==384
     gpu,={v["gpu"] for v in band["metadata"].values()}
     cand=band["arms"]["candidate"]
     for name in ("bf16","frozen","matched"):
@@ -36,20 +34,29 @@ def rows(data,aux):
             n=band["groups"].get(k.split("_")[0],band["n"])
             scores.append([gpu,"独立引擎",ARM[name],ARM["candidate"],n,metric,*triple(base["quality"][k]),
                            *triple(cand["quality"][k]),*triple(z["quality_delta_pp"][k])])
+    if aux is None:
+        return {"latency":speed,"quality":scores}
+    control=aux["quality"]
+    assert control["quality_only"] and not control["native"]
+    assert band["n"]==control["n"] and band["groups"]==control["groups"]
     for k,metric in SCORE.items():
         n=control["groups"].get(k.split("_")[0],control["n"])
         scores.append([control["gpu"],"诊断，另卡同题配对","兼容 INT8（非原生）",ARM["candidate"],n,metric,
                        *triple(control["quality"]["compat"][k]),*triple(control["quality"]["candidate"][k]),
                        *triple(control["vs_compat_pp"]["candidate"][k])])
-    for r in scores[1:]:
-        assert abs(r[9]-r[6]-r[12])<1e-5
     return {"latency":speed,"quality":scores}
 
 
 def export(folder,check=False):
     if not __debug__:
         raise RuntimeError("Assertions required")
-    tables=rows(load(BUNDLE/"close85.json"),load(BUNDLE/"diagnostics.json"))
+    tables=rows(load(BUNDLE/"close85.json"))
+    reverse=rows(load(REVERSE/"close85.json"),load(BUNDLE/"diagnostics.json"))
+    for name,table in reverse.items():
+        assert tables[name][0]==table[0]
+        tables[name].extend(table[1:])
+    for r in tables["quality"][1:]:
+        assert abs(r[9]-r[6]-r[12])<1e-5
     if not check:
         folder.mkdir(exist_ok=False)
     for name,table in tables.items():

@@ -1,0 +1,24 @@
+{
+  "commit": "f9b999f800e26fd05983a7e0faae390ba224898c",
+  "extracted_files_checked": 1866,
+  "manifest_sha256": "b9eb70327697bcd1446489bf67dd572ab21c1ea82fbddba452d6a681e50e80a4",
+  "original": "301ef9dc200ec3260c9666917ca4bd3d2e02eca26da691d9cbfd79e8862b5b7c",
+  "raw_input_pack": "55e247785dec3fefd34e7bf9a52467d4a9e0e681975da365d912bb36dc7ed5b7",
+  "rebuilt": {
+    "kernels/e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-epi-g1x0/candidate.so": "936736ff3b7222b5524890e776a6de6eb9a36e4e093ced5a01ff1afcd5144bb0",
+    "kernels/e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-epi-g1x0/candidate.so": "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+    "kernels/e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-twin-bypass-epi-g1x0/candidate.so": "7f99702cc5479131c6c63751f7754350ad8196bb183c83aef71108543d2369c0",
+    "kernels/e4-burst-eanchor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-epi-g1x0/candidate.so": "d473052eb1ae870524a41e299ab241e318c4338dd08d8731e0b95c7cb8cb4da3",
+    "kernels/e4-burst-eanchor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-epi-g1x0/candidate.so": "0c471a194c745b97ecbdd20d8d2a1fcbc0ecb01d410612be327f2243a8c05039",
+    "kernels/e4-burst-eanchor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-twin-bypass-epi-g1x0/candidate.so": "201fa41d5890d789f4e9fcdb84292e2c2839edb773957520fb20ad4e279c3bca",
+    "kernels/epi14-g1x0/candidate.so": "26cb2781e5279b9ebc144f5402f642489f50fc21311d4252dcf9229f542ac291",
+    "kernels/epi67-g1x0/candidate.so": "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840",
+    "kernels/fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin-bypass/candidate.so": "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+    "kernels/fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp/candidate.so": "76517bc528fa4b7d7841f6d9e8340e65df135d78caf57fb6c4386bf5bf9df33c",
+    "kernels/fp-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin-bypass/candidate.so": "0b8c34d575877d9d74286e2c9c28b076f609fa99b56916c1fc9e23163da8ff8b",
+    "kernels/fp-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp/candidate.so": "70e27490a3345d1b481feacb4f10e5785d0949babf2cf99e7e3e68d3a2971d34",
+    "kernels/fp14-g0x0/candidate.so": "d0d2d7887818b9a2a3430d9c8614754ab6599d5122054c16d7a6beeee77ba532",
+    "kernels/fp67-g0x0/candidate.so": "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710",
+    "writer/lane-const-split4-noedge-sub16/writer.so": "4d7edd2b8195300ccd6e11682497669a20158f97a318fd3346278c59e722e813"
+  }
+}

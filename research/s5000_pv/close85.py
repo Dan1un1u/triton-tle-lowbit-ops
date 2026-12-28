@@ -17,6 +17,7 @@ from stage35 import analyze
 
 HERE=Path(__file__).resolve().parent
 BUNDLE=HERE/"evidence"/"handoff85"
+REVERSE=HERE/"evidence"/"handoff86"
 ARMS={"bf16":"bf16","frozen":"frozen","matched":"fp16-pv","candidate":"standalone"}
 
 
@@ -47,33 +48,72 @@ def instance(base,name,board):
     return meta
 
 
+def interrupted_attempt(base=BUNDLE):
+    """The failed frozen attempt was halted. No rows may be spliced into the replay."""
+    fault=load(base/"interrupted.json")
+    recovery=load(base/"recovery.json")
+    retry=instance(base,"frozen",fault["metadata"]["board"])
+    old=fault["metadata"]
+    assert all(old[k]==retry[k] for k in ("role","board","image","pci_bus","readonly"))
+    assert not fault["pv_loaded"] and not {"pv","ingress","previous"} & fault["dispatch"].keys()
+    assert fault["dispatch"]["quant_methods"]["SharedW8A8Int8MoEMethod"]==48
+    assert fault["inactive_s"]>300 and fault["completed"]==fault["last_index"]+1==172
+    assert fault["expected"]==384 and fault["all_frozen"] and fault["graphs_per_completed"]==127
+    assert fault["last_id"]==(HERE/"request_ids.txt").read_text().splitlines()[171]
+    assert fault["measurement_rows_included"]==recovery["stalled_rows_accepted"]==0
+    assert fault["partial_log_sha256"]==recovery["initial_log_sha256"]
+    assert old["container"]==recovery["excluded_container"]!=retry["container"]
+    assert retry["container"]==recovery["replay_container"] and retry["started"]==recovery["replay_started"]
+    assert recovery["exit_after_stop"]==137 and recovery["pci_bus"]==retry["pci_bus"]
+    assert recovery["matmul"]==dict(size=[256]*3,input_ones=True,precision="float16",
+                                   output_all_equal=256,synchronized=True)
+    assert old["started"]<fault["utc"]<retry["started"]
+    return fault
+
+
 def verify_live_export(base=BUNDLE):
     # Anchor this acceptance run to its original rebuild. Other developers'
     # runs should use summarize(), without the recorded card and container IDs.
     source=load(base/"rebuild.json")
     previous=HERE/"evidence"/"rebuild44.json"
-    assert source["commit"]=="aa730e60d90cca34dded5d0fec8b58da77aeb2bd"
+    reverse=base.resolve()==REVERSE
+    if reverse:
+        assert source["commit"]=="f9b999f800e26fd05983a7e0faae390ba224898c"
+        assert source["manifest_sha256"]=="b9eb70327697bcd1446489bf67dd572ab21c1ea82fbddba452d6a681e50e80a4"
+        assert source["extracted_files_checked"]==1866
+        assert sha(base/"input-check.json")==sha(BUNDLE/"input-check.json")
+        assert sha(base/"ir.json")==sha(BUNDLE/"ir.json")
+        for name in ("raw","post","fp"):
+            file=f"reference-{name}.json"
+            assert load(base/file)["output_sha256"]==load(BUNDLE/file)["output_sha256"]
+    else:
+        assert source["commit"]=="aa730e60d90cca34dded5d0fec8b58da77aeb2bd"
+        assert source["archive_sha256"]=="7646da2f3fbcf4cb4c3a08b7a9ac395ae0a287c0149d02a3508e25b265f03d64"
+        assert source["extracted_files_checked"]==1822
     assert source["original"]==sha(previous)
     assert source["raw_input_pack"]==sha(base/"input-check.json")
     assert len(source["rebuilt"])==15
     assert source["rebuilt"]=={k:v["run"] for k,v in load(previous).items()}
-    assert source["archive_sha256"]=="7646da2f3fbcf4cb4c3a08b7a9ac395ae0a287c0149d02a3508e25b265f03d64"
-    assert source["extracted_files_checked"]==1822
     op=load(base/"op.json")
     assert set(builds(op["proof"])+builds(op["guard"])+[op["measurements"][0]["writer_sha256"]])<=set(source["rebuilt"].values())
-    roll=audit(base/"op.json",[base/"escape85.jsonl.gz"],base/"ir.json")
-    assert roll["n"]==2 and roll["modes"]==["matched"] and roll["identity"]["fp8"]==[]
-    same(roll,load(base/"escape85-verified.json"))
+    if not reverse:
+        roll=audit(base/"op.json",[base/"escape85.jsonl.gz"],base/"ir.json")
+        assert roll["n"]==2 and roll["modes"]==["matched"] and roll["identity"]["fp8"]==[]
+        same(roll,load(base/"escape85-verified.json"))
     short=audit(base/"op.json",[base/f"smoke{s}.jsonl.gz" for s in ("","-previous","-matched")],
                 base/"ir.json")
     assert short["n"]==6 and short["modes"]==["candidate","previous","matched"]
     assert sorted(short["orders"].values())==[1]*6
     same(as_json(short),load(base/"verified-smoke.json"))
-    runs=[instance(base,k,op["gpu"]) for k in ("escape","smoke","bf16","standalone","frozen","fp16-pv")]
+    order=("bf16","standalone","frozen","fp16-pv")
+    sequence=("smoke",*reversed(order)) if reverse else ("escape","smoke",*order)
+    runs=[instance(base,k,op["gpu"]) for k in sequence]
     assert len({r["pci_bus"] for r in runs})==1 and len({r["container"] for r in runs})==len(runs)
-    starts=[datetime.fromisoformat(r["started"].replace("Z","+00:00")) for r in runs]
+    starts=[datetime.fromisoformat(re.sub(r"([.]\d{6})\d*Z$",r"\1+00:00",r["started"])) for r in runs]
     assert starts==sorted(set(starts))
-    instance(base,"alerts-rest",load(HERE/"evidence"/"replica44-op.json")["gpu"])
+    if not reverse:
+        instance(base,"alerts-rest",load(HERE/"evidence"/"replica44-op.json")["gpu"])
+        interrupted_attempt(base)
     return runs
 
 
@@ -293,7 +333,7 @@ if __name__=="__main__":
     args=parser.parse_args()
     data=summarize(args.directory)
     out=args.directory/"close85.json"
-    if args.directory.resolve()==BUNDLE:
+    if args.directory.resolve() in (BUNDLE,REVERSE):
         verify_live_export(args.directory)
     if args.save:
         write_new(out,data)
@@ -305,6 +345,14 @@ if __name__=="__main__":
         other=diagnostics(args.directory)
         same(other,load(args.directory/"diagnostics.json"))
         print("Layer comparisons",other["scan"]["summary"]["all"]["n"],"diagnostic quality pairs",other["quality"]["n"])
+        second=summarize(REVERSE)
+        same(second,load(REVERSE/"close85.json"))
+        series=verify_live_export(REVERSE)
+        assert series[0]["pci_bus"]!=load(BUNDLE/"instance-bf16.json")["pci_bus"]
+        assert second["operator"]["gpu"]!=data["operator"]["gpu"]
+        for k in ("candidate","matched"):
+            assert second["engines"][k]["identity"]==data["engines"][k]["identity"]
+        print("Reverse order, R44 vs official BF16",second["results"]["comparisons"]["candidate vs bf16"]["speedup"])
     for name,z in data["results"]["arms"].items():
         print(name,*(round(z["ms"][t]["mean"],3) for t in ("prefill","decode","wall")))
     print("R44 vs official BF16",data["results"]["comparisons"]["candidate vs bf16"]["speedup"])

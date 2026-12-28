@@ -1,0 +1,10 @@
+{
+  "manifest": "f31fb37af48c505bb51f086097686d5f8476fac662d4acad3acd209939ae67c8",
+  "tokenizer": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+  "shards": 16,
+  "unique_qa_ids": 1024,
+  "unique_qa_inputs": 1024,
+  "lookup_primary": 96,
+  "lookup_additional": 96,
+  "lookup_replication": 768
+}
