@@ -143,6 +143,27 @@ def check(directory):
             assert "SQ_WAVES" in measurements and measurements["SQ_WAVES"]["minimum"] > 0
             for v in measurements.values():
                 assert 0 <= v["minimum"] <= v["median"] <= v["maximum"] < math.inf
+    if directory.name == "s230repeat":
+        from flow_report import summarize
+        chart=summarize(directory.parent)
+        assert set(chart["ms"])=={"plain","rows","stagger","fixed","repeat"}
+    if "norm_probe" in records:
+        q=records["norm_probe"]
+        assert q["complete"] and q["simulated"] and [t["rows"] for t in q["tests"]]==[1,8192]
+        for t in q["tests"]:
+            assert t["timing"]["graph_replay_verified"]
+            assert set(t["stats"])==set(t["isa"])==set(t["timing"]["samples_us"])
+            for arm in ("base","bits","early","both"):
+                assert t["stats"][arm]["changed"]==[0]*4
+                assert len(t["timing"]["samples_us"][arm])==44
+    if "norm_router" in records:
+        q=records["norm_router"]
+        assert q["complete"] and q["simulated"] and q["timing"]["graph_replay_verified"]
+        assert set(q["stats"])=={"base","single","two","overlap"}
+        for label,arm in q["stats"].items():
+            assert arm["changed"][:4]==[0]*4 and arm["l2"] < .01
+            assert len(q["timing"]["samples_us"][label])==52
+        assert q["stress"]["samples"]==4096 and q["stress"]["changed"]>0
     if directory.name == "s251":
         recipes = [1246, 1215, 1213, 1184, 1153]
         assert m["notes"]["guarded"] == recipes
