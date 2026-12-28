@@ -635,16 +635,20 @@ def launch():
         assert tail["complete"] and tail["library"]==sha(link)
         assert tail["tree"]==2 and tail["probe"]["changed"][2]==0 and tail["probe"]["rounds"]==128
         assert tail["timing"]["graph_replay_verified"] and tail["layers"]==[0,12,24,47]
-        assert len(tail["tests"]["24"])==4
-        for record in tail["tests"]["24"]:
+        from bridge_check import TAIL_MODE
+        assert len(tail["tests"][str(TAIL_MODE)])==4
+        for record in tail["tests"][str(TAIL_MODE)]:
             assert record["changed"]==[0,0,0] and record["timed"]==0
             assert max(record["l2"]+[record["timed_l2"]])<.01
-        assert tail["stress"]["mode"]==24 and tail["stress"]["rows"]==8192
-        assert tail["stress"]["changed"][-1]==0
+        stress=tail["math_stress"][str(TAIL_MODE)]
+        assert stress["mode"]==TAIL_MODE and stress["rows"]==8192
+        assert stress["changed"]==[0]*4 and stress["worst_l2"]==[0.]*3
+        assert tail["activation"]["elements"]==4391168
+        assert tail["activation"]["results"][str(TAIL_MODE-24)]["count"]==0
         assert (folder/"device.txt").read_text()==(a.verified/"device.txt").read_text()
         account=json.loads((folder/"run.json").read_bytes())
         assert all(account["source"][k]==sha(HERE/k) for k in
-                   ("down_tail.hip","tail_wave.py","expert_tail.py"))
+                   ("down_tail.hip","tail_wave.py","tail_grid.py","expert_tail.py"))
         base+="cp "+shlex.quote(str(link))+' "$out/down_tail.so"\n'
         base+="cp "+shlex.quote(str(folder/"wave-tail.json"))+' "$out/tail-proof.json"\n'
     if a.mv_op or a.mv_proof or "--mv-gate" in a.args or "--mv-o" in a.args:
@@ -690,9 +694,9 @@ def launch():
             if "--wave-tail" in a.args:
                 chosen=po["wave_tail"]
                 assert chosen["verified"] and chosen["shadow"] and chosen["changes"]==[0]*6
-                assert chosen["library"]==tail["library"] and chosen["rows"]==6096 and chosen["mode"]==24
+                assert chosen["library"]==tail["library"] and chosen["rows"]==6096 and chosen["mode"]==TAIL_MODE
                 assert all(mb["source"][k]==sha(HERE/k) for k in
-                           ("decode_bridge.py","tail_live.py","tail_wave.py","down_tail.hip","pv_model.py"))
+                           ("decode_bridge.py","tail_live.py","tail_wave.py","down_tail.hip","pv_model.py","bridge_check.py"))
             if "--norm-router" in a.args:
                 norm=po["norm_router"]
                 assert norm["rows"]==6096 and norm["layers"]==list(range(48)) and norm["checked"]

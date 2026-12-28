@@ -2,6 +2,7 @@
 import re
 
 KEYS={"hidden":"hidden_qkv","router":"norm_router","tail":"wave_tail"}
+TAIL_MODE=31
 
 
 def bound(audit, proof, *, bus, binary, plan, expected=None):
@@ -61,3 +62,6 @@ def tail_checked(tests,isa,proof):
         stress=tests["math_stress"][k]
         assert stress["rows"]==8192 and str(stress["mode"])==k
         assert stress["changed"]==[0]*4 and stress["worst_l2"]==[0.]*3
+    if k=="31":
+        assert tests["activation"]["elements"]==4391168
+        assert tests["activation"]["results"]["7"]["count"]==0

@@ -8,7 +8,7 @@ from backends.hygon_bw1000 import graph_ffn
 from tail_wave import load,launch
 
 shared=graph_ffn.shared
-MODE=24
+from bridge_check import TAIL_MODE as MODE
 
 
 class DirectTail:
@@ -16,6 +16,8 @@ class DirectTail:
         self.fn,self.sha=load()
         proof=json.loads(Path("tail-proof.json").read_bytes())
         assert self.sha==proof["library"] and proof["tree"]==2 and proof["complete"]
+        assert proof["math_stress"][str(MODE)]["changed"]==[0]*4
+        assert proof["activation"]["results"][str(MODE-24)]["count"]==0
         self.tree=proof["tree"]
         self.pending=None
         self.calls=0

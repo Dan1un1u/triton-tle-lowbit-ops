@@ -181,6 +181,21 @@ def check(directory):
         if "stress" in t:
             assert t["stress"]["rows"]==8192 and t["stress"]["mode"]==24
             assert t["stress"]["changed"][-1]==0
+        if "math_stress" in t:
+            assert t["stress"]==t["math_stress"]["24"]
+            for mode,s in t["math_stress"].items():
+                assert mode==str(s["mode"]) and mode in t["tests"] and s["rows"]==8192
+                assert len(s["changed"])==4 and min(s["changed"])>=0 and s["changed"][-1]==0
+                assert len(s["worst_l2"])==3 and min(s["worst_l2"])>=0 and max(s["worst_l2"])<.01
+            for mode in ("26","27","29","30","31"):
+                if mode in t["math_stress"]:
+                    assert t["math_stress"][mode]["changed"]==[0,0,0,0]
+            grid=t["activation"]
+            assert grid["elements"]==4391168 and grid["up_significands"]==grid["gate_magnitude_max"]==128
+            for mode,v in grid["results"].items():
+                assert 0<=v["nonzero_codes"]<=v["count"]<=grid["elements"]
+                if mode in ("3","5","6","7"):
+                    assert v["max_delta"]==0 and v["count"]==0
     if "mix_norm" in records:
         q=records["mix_norm"]
         assert q["complete"] and [v["site"] for v in q["tests"]]==[0,60,120,191]
