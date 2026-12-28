@@ -28,8 +28,13 @@ def load(path):
 def instance(base,name,board):
     """Inspect metadata from the running container, never the raw process environment."""
     meta=load(base/("instance-"+name+".json"))
+    assert name in (*ARMS.values(),"escape","smoke","alerts-rest","compat-quality")
+    # Refuse extra inspection fields, including environment or host paths.
+    assert set(meta)=={"role","board","pci_bus","container","started","image","network","auto_remove","readonly"}
     assert meta["role"]==name and meta["board"]==board and meta["image"]==load(LOCK)["image"]["id"]
-    assert meta["auto_remove"] and meta["network"]=="none"
+    assert meta["auto_remove"] is True and meta["network"]=="none" and re.fullmatch("[0-7]",board)
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z",meta["started"])
+    datetime.fromisoformat(meta["started"][:19])
     assert re.fullmatch(r"[0-9a-f]{64}",meta["container"])
     assert re.fullmatch(r"[0-9a-f]{8}:[0-9a-f]{2}:[0-9a-f]{2}[.][0-7]",meta["pci_bus"])
     expected={"/models","/tasks","/flagos-src"}
@@ -44,7 +49,7 @@ def instance(base,name,board):
                                                         "pv-proof.json","pv-tail.so","tested-history.so"))
     if name=="compat-quality":
         expected.add("/flagos-src/backends/mthreads_s5000/vendor_int8_runtime.py")
-    assert set(meta["readonly"])==expected
+    assert meta["readonly"]==sorted(expected)
     return meta
 
 
@@ -69,6 +74,30 @@ def interrupted_attempt(base=BUNDLE):
                                    output_all_equal=256,synchronized=True)
     assert old["started"]<fault["utc"]<retry["started"]
     return fault
+
+
+def exclusions(base=BUNDLE):
+    first=interrupted_attempt(base)
+    second=load(base/"interrupted-again.json")
+    report=load(base/"exclusions.json")
+    assert second["metadata"]==load(base/"instance-frozen.json")
+    assert len(report["attempts"])==2
+    ids=(HERE/"request_ids.txt").read_text().splitlines()
+    for count,fault,entry in zip((172,293),(first,second),report["attempts"],strict=True):
+        assert fault["completed"]==entry["completed"]==count==fault["last_index"]+1
+        assert entry["file"]==fault["partial_log_sha256"] and entry["container"]==fault["metadata"]["container"]
+        assert entry["accepted"]==fault["measurement_rows_included"]==0 and entry["stop_exit"]==137
+        assert fault["last_id"]==ids[count-1] and fault["inactive_s"]>300
+        assert not fault["pv_loaded"] and fault["all_frozen"] and fault["expected"]==384
+        assert "pv" not in fault["dispatch"] and fault["dispatch"]["quant_methods"]["SharedW8A8Int8MoEMethod"]==48
+    assert report["driver_xid"]==1000003 and report["mmu_page_fault"]
+    assert report["pci"]==second["metadata"]["pci_bus"][-12:]
+    epoch=int(datetime.fromisoformat(report["second_fault_time"]).timestamp())
+    assert int(datetime.fromisoformat(second["last_write"]).timestamp())==epoch
+    messages=second["trimmed_driver_messages"]
+    assert len(messages)==report["repeats_same_second"]==4
+    assert all("XID=1000003-gpu_memory_page_fault" in line and f"TS={epoch}" in line for line in messages)
+    return report
 
 
 def verify_live_export(base=BUNDLE):
@@ -106,14 +135,16 @@ def verify_live_export(base=BUNDLE):
     assert sorted(short["orders"].values())==[1]*6
     same(as_json(short),load(base/"verified-smoke.json"))
     order=("bf16","standalone","frozen","fp16-pv")
-    sequence=("smoke",*reversed(order)) if reverse else ("escape","smoke",*order)
+    sequence=("smoke",*reversed(order)) if reverse else ("escape","smoke","bf16","standalone")
     runs=[instance(base,k,op["gpu"]) for k in sequence]
     assert len({r["pci_bus"] for r in runs})==1 and len({r["container"] for r in runs})==len(runs)
     starts=[datetime.fromisoformat(re.sub(r"([.]\d{6})\d*Z$",r"\1+00:00",r["started"])) for r in runs]
     assert starts==sorted(set(starts))
     if not reverse:
         instance(base,"alerts-rest",load(HERE/"evidence"/"replica44-op.json")["gpu"])
-        interrupted_attempt(base)
+        failed=exclusions(base)
+        assert all(a["container"] not in {r["container"] for r in runs} for a in failed["attempts"])
+        assert runs[-1]["started"] < load(base/"interrupted.json")["metadata"]["started"]
     return runs
 
 
@@ -305,6 +336,64 @@ def engine(base,role,name,board):
     return result
 
 
+def repeatability(current,pair):
+    """Check serial drift and token agreement without pooling prompts across runs."""
+    from replicate65 import SAME,counts,read_arm
+    from stability44 import summarize as blocks
+    from stage35 import validate
+    within={}
+    runs={}
+    for name,data,folder in (("handoff86",current,REVERSE),("handoff85",pair,BUNDLE)):
+        table=data["results"]
+        records={}
+        for role,meta in table["metadata"].items():
+            assert meta["file"]==ARMS[role]+".jsonl.gz"
+            parsed,records[role]=validate(folder/meta["file"],"stage")
+            same(parsed,meta)
+        target=records.pop("candidate")
+        runs[name]=(table["metadata"]["candidate"],target)
+        within[name]={}
+        for role,ref in records.items():
+            rel=table["comparisons"]["candidate vs "+role]
+            order=blocks(target,ref)
+            score=counts(ref,target)
+            assert score["all"]["identical_tokens"]==order["common_outputs"]==rel["same_tokens"]
+            same(order["ratio_of_means"],rel["speedup"]["mean"])
+            same([x[2] for x in order["ordered_64"]],rel["shard_speedup"])
+            for task in ("hotpot","squad","lookup"):
+                q=score[task]
+                delta=rel["quality_delta_pp"]
+                mean=100*(q["gain_em"]-q["loss_em"])/q["n"]
+                same(float(mean),float(delta[task+"_EM"]["mean"]))
+                key="lookup_field_hit" if task=="lookup" else task+"_token_F1"
+                same(float(q["delta_pp"]),float(delta[key]["mean"]))
+            within[name][role]=dict(scores=score,ordered=order)
+    runs["solo77"]=read_arm(REVERSE.parent,"solo77","candidate")
+    now,target=runs.pop("handoff86")
+    across={}
+    for name,(older,reference) in runs.items():
+        assert older["sha256"]!=now["sha256"]
+        assert (older["gpu"]==now["gpu"])==(name=="solo77")
+        for key in (*SAME,"fp8_hashes","variant"):
+            assert now.get(key)==older.get(key)
+        across[name]=dict(earlier_sha256=older["sha256"],current_sha256=now["sha256"],
+                          boards=[older["gpu"],now["gpu"]],scores=counts(reference,target))
+    return dict(within=within,r44_replays=across)
+
+
+def complete_pair(base=BUNDLE):
+    """Only the two complete engines before the first frozen attempt are eligible."""
+    if not __debug__ or base.resolve()!=BUNDLE:
+        raise ValueError("Limited to the historical two-engine export")
+    verify_live_export(base)
+    op=operator(base)
+    names=("bf16","candidate")
+    engines={key:engine(base,key,ARMS[key],op["gpu"]) for key in names}
+    results=analyze({key:base/(ARMS[key]+".jsonl.gz") for key in names},reps=20000)
+    assert set(results["comparisons"])=={"candidate vs bf16"}
+    return dict(operator=op,engines=engines,results=results,excluded=["frozen","fp16-pv"])
+
+
 def summarize(base,reps=20000):
     if not __debug__:
         raise RuntimeError("Assertions required")
@@ -327,32 +416,33 @@ def summarize(base,reps=20000):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory",nargs="?",type=Path,default=BUNDLE)
+    parser.add_argument("directory",nargs="?",type=Path,default=REVERSE)
     parser.add_argument("--save",action="store_true")
     parser.add_argument("--extras",action="store_true",help="Also verify capture and INT8 compatibility records")
     args=parser.parse_args()
+    if args.directory.resolve()==BUNDLE:
+        parser.error("The first board has a complete BF16 vs R44 pair only. Use --extras without a directory.")
+    if args.extras and args.directory.resolve()!=REVERSE:
+        parser.error("--extras requires the recorded export, not a new run")
     data=summarize(args.directory)
     out=args.directory/"close85.json"
-    if args.directory.resolve() in (BUNDLE,REVERSE):
+    if args.directory.resolve()==REVERSE:
         verify_live_export(args.directory)
     if args.save:
         write_new(out,data)
     else:
         same(data,load(out))
     if args.extras:
-        if args.directory.resolve()!=BUNDLE:
-            raise ValueError("--extras requires the recorded export, not a new run")
-        other=diagnostics(args.directory)
-        same(other,load(args.directory/"diagnostics.json"))
+        other=diagnostics()
+        same(other,load(BUNDLE/"diagnostics.json"))
         print("Layer comparisons",other["scan"]["summary"]["all"]["n"],"diagnostic quality pairs",other["quality"]["n"])
-        second=summarize(REVERSE)
-        same(second,load(REVERSE/"close85.json"))
-        series=verify_live_export(REVERSE)
-        assert series[0]["pci_bus"]!=load(BUNDLE/"instance-bf16.json")["pci_bus"]
-        assert second["operator"]["gpu"]!=data["operator"]["gpu"]
-        for k in ("candidate","matched"):
-            assert second["engines"][k]["identity"]==data["engines"][k]["identity"]
-        print("Reverse order, R44 vs official BF16",second["results"]["comparisons"]["candidate vs bf16"]["speedup"])
+        pair=complete_pair()
+        same(pair,load(BUNDLE/"pair85.json"))
+        assert load(REVERSE/"instance-bf16.json")["pci_bus"]!=load(BUNDLE/"instance-bf16.json")["pci_bus"]
+        assert pair["operator"]["gpu"]!=data["operator"]["gpu"]
+        assert pair["engines"]["candidate"]["identity"]==data["engines"]["candidate"]["identity"]
+        same(repeatability(data,pair),load(REVERSE/"repeatability.json"))
+        print("Supplementary pair only",pair["results"]["comparisons"]["candidate vs bf16"]["speedup"])
     for name,z in data["results"]["arms"].items():
         print(name,*(round(z["ms"][t]["mean"],3) for t in ("prefill","decode","wall")))
     print("R44 vs official BF16",data["results"]["comparisons"]["candidate vs bf16"]["speedup"])

@@ -1,0 +1,15 @@
+{
+  "auto_remove": true,
+  "board": "3",
+  "container": "08f399db6642118cac44f56c19aa6d385e33094cdb2245ddbc072ecde7a0a5cf",
+  "image": "sha256:7a76a0dcb8cecfb3d7b2e3de6a6ccc7483375098241541f4fa0a1ded1db6b52d",
+  "network": "none",
+  "pci_bus": "00000000:5c:00.0",
+  "readonly": [
+    "/flagos-src",
+    "/models",
+    "/tasks"
+  ],
+  "role": "bf16",
+  "started": "2026-12-28T21:29:25.095695669Z"
+}

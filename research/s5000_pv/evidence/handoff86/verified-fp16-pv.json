@@ -1,0 +1,24 @@
+{
+  "hardware_card": "3",
+  "op_card": "3",
+  "identity": {
+    "fp8": [],
+    "fp16": [
+      "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+      "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+    ],
+    "writer": "4d7edd2b8195300ccd6e11682497669a20158f97a318fd3346278c59e722e813",
+    "variant": "fp16-only",
+    "guard": "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin-bypass"
+  },
+  "operation_sha256": "219eeb2a9a45df647d161a174d13e9358924b2bf263469d9d4407a7213459680",
+  "logs": {
+    "fp16-pv.jsonl.gz": "a60784c5a2c09bc6c325b01eff391b14bf6504f3e8829b701263c992d0ee0015"
+  },
+  "ir_sha256": "3d928af62a82b2cd3e0b9efe25e8ec558ddcc6c4eed1e01680210bd2b990faaf",
+  "n": 384,
+  "modes": [
+    "matched"
+  ],
+  "same_tokens": {}
+}

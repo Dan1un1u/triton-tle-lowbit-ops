@@ -1,0 +1,16 @@
+{
+  "auto_remove": true,
+  "board": "3",
+  "container": "584d7f4e1a355ef69b0a7fadf178bb5fb24a25f6afb2948294571dcdc68391df",
+  "image": "sha256:7a76a0dcb8cecfb3d7b2e3de6a6ccc7483375098241541f4fa0a1ded1db6b52d",
+  "network": "none",
+  "pci_bus": "00000000:5c:00.0",
+  "readonly": [
+    "/flagos-src",
+    "/flagtree",
+    "/models",
+    "/tasks"
+  ],
+  "role": "frozen",
+  "started": "2026-12-28T20:40:48.414541274Z"
+}

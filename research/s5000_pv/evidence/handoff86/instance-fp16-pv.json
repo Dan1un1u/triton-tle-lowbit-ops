@@ -1,0 +1,21 @@
+{
+  "auto_remove": true,
+  "board": "3",
+  "container": "82058a6fcd08ac3267e8ecf634e34f7da29ed00422450ae0b6ec6733eb7b925c",
+  "image": "sha256:7a76a0dcb8cecfb3d7b2e3de6a6ccc7483375098241541f4fa0a1ded1db6b52d",
+  "network": "none",
+  "pci_bus": "00000000:5c:00.0",
+  "readonly": [
+    "/flagos-src",
+    "/flagtree",
+    "/guard-h.so",
+    "/guard-proof.json",
+    "/guard-t.so",
+    "/ingress-proof.json",
+    "/ingress.so",
+    "/models",
+    "/tasks"
+  ],
+  "role": "fp16-pv",
+  "started": "2026-12-28T20:16:54.510321001Z"
+}

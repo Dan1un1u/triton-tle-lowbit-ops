@@ -1,0 +1,27 @@
+{
+  "pci": "0000:3a:00.0",
+  "second_fault_time": "2026-12-28T20:42:47+00:00",
+  "fault_id": 13,
+  "driver_xid": 1000003,
+  "repeats_same_second": 4,
+  "command_type": "GPU_CDM",
+  "engine_pid": 538149,
+  "mmu_page_fault": true,
+  "firmware_reboot_logged": true,
+  "attempts": [
+    {
+      "container": "0bf21d15bbc98963eae4ea94f6c9588bbb2a118594d4cbd60c63e3f371cb1e7c",
+      "file": "40d1d4616bb7967ff87432b54c7243e255d09e1a5d478c41d33a04658a448c4f",
+      "completed": 172,
+      "stop_exit": 137,
+      "accepted": 0
+    },
+    {
+      "container": "bcc6726f8f4aff0cdbc4cec4367bd2f01a7de4552a5afcfecce4bb5e7135238b",
+      "file": "83af9aca36bfe1381e4f3a4d9fa4870e7986d5765e03d4c85c0951af93a362c3",
+      "completed": 293,
+      "stop_exit": 137,
+      "accepted": 0
+    }
+  ]
+}

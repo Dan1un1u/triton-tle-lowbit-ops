@@ -2,9 +2,11 @@
 
 ## 当前研究版 R44
 
+**[独立引擎交接复跑](CLOSEOUT85.md)** 已从空目录重建并完成同卡四组验证。每组 384 条，官方 BF16 5.393 秒，冻结 W8A8 3.624 秒，独立 FP16 PV 回退 3.257 秒，R44 3.022 秒，R44 对 BF16 提速 **1.7847×**。新同事从 [交接草稿](HANDOFF_R44.md) 的第二至第四节开始。原生 INT8 加载受阻，质量主对照使用冻结自研 W8A8。
+
 [结果与取舍](RESULT_R44.md) · [时延、质量和区间](STAGE_R44.md) · [交接草稿](HANDOFF_R44.md) · [量化和流水](TECHNICAL_R44.md) · [实验日志](LOG.md)
 
-单张 S5000，32K 输入、128 输出、8K 分块，图模式。主卡 [384 条自然生成](evidence/stage44-summary.json)相对官方 BF16 为 1.7561×，Prefill 1.773 s。保留原 INT8 物理 KV 及 Decode，FP8 E4M3 用于第 2–4 块的 45 层历史段，因果尾段和敏感层用 FP16。
+以下保留前期研究记录，与本次交接复跑分开统计。单张 S5000，32K 输入、128 输出、8K 分块，图模式。主卡 [384 条自然生成](evidence/stage44-summary.json)相对官方 BF16 为 1.7561×，Prefill 1.773 s。保留原 INT8 物理 KV 及 Decode，FP8 E4M3 用于第 2–4 块的 45 层历史段，因果尾段和敏感层用 FP16。
 
 * [同调度更换 PV 格式](evidence/same52-summary.json)，双缓冲 FP16 换为双缓冲 FP8，整请求省 187.38 ms。另一张卡同样对照省 207.56 ms。对比[厂商 FP16 单算子](evidence/layerstat68.json)，8K 新查询、32K 总 KV 在 48 层合计快 1.430×。
 * [同合同 PyTorch 全量验证](evidence/alltest44.json)覆盖一条请求的 192 个层块，最大相对 L2 为 0.03922%。[相对冻结浮点 PV 的算法偏差](evidence/chain44all.json)有两处超过 1%，复查未重现。检索全对率存在批次差异，[去重成绩](evidence/domains72.json)不能作为所有任务质量等效的证明。

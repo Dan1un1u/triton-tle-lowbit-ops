@@ -1,0 +1,61 @@
+{
+  "metadata": {
+    "auto_remove": true,
+    "board": "1",
+    "container": "bcc6726f8f4aff0cdbc4cec4367bd2f01a7de4552a5afcfecce4bb5e7135238b",
+    "image": "sha256:7a76a0dcb8cecfb3d7b2e3de6a6ccc7483375098241541f4fa0a1ded1db6b52d",
+    "network": "none",
+    "pci_bus": "00000000:3a:00.0",
+    "readonly": [
+      "/flagos-src",
+      "/flagtree",
+      "/models",
+      "/tasks"
+    ],
+    "role": "frozen",
+    "started": "2026-12-28T20:22:16.09799526Z"
+  },
+  "utc": "2026-12-28T20:49:36.447358+00:00",
+  "last_write": "2026-12-28T20:42:47.300347+00:00",
+  "inactive_s": 409,
+  "dispatch": {
+    "rank": 0,
+    "quant_methods": {
+      "UnquantizedEmbeddingMethod": 2,
+      "CompressedTensorsLinearMethod": 96,
+      "CompressedTensorsKVCacheMethod": 48,
+      "UnquantizedLinearMethod": 48,
+      "SharedW8A8Int8MoEMethod": 48
+    },
+    "linear_schemes": {
+      "SharedW8A8Int8Scheme": 96
+    },
+    "linear_kernels": {
+      "SharedW8A8Int8LinearKernel": 96
+    },
+    "attention_impls": {
+      "TritonAttentionImpl": 48
+    },
+    "graph_classes": [
+      "MUSAGraph"
+    ]
+  },
+  "completed": 293,
+  "expected": 384,
+  "measurement_rows_included": 0,
+  "all_frozen": true,
+  "pv_loaded": false,
+  "graphs_per_completed": 127,
+  "last_index": 292,
+  "last_id": "4adc68410a50ab269db130372b519dea95ed9ee919c3a1294ef6ec2ecd1cd1ba",
+  "trimmed_driver_messages": [
+    "[MTGPU] XID=1000003-gpu_memory_page_fault SEV=warn SCP=gpu PCI=0000:3a:00.0 PID=1717 TS=1798490567 -> fault_id: 13",
+    "[MTGPU] XID=1000003-gpu_memory_page_fault SEV=warn SCP=gpu PCI=0000:3a:00.0 PID=1717 TS=1798490567 -> fault_id: 13",
+    "[MTGPU] XID=1000003-gpu_memory_page_fault SEV=warn SCP=gpu PCI=0000:3a:00.0 PID=1717 TS=1798490567 -> fault_id: 13",
+    "[MTGPU] XID=1000003-gpu_memory_page_fault SEV=warn SCP=gpu PCI=0000:3a:00.0 PID=1717 TS=1798490567 -> fault_id: 13"
+  ],
+  "partial_log_sha256": "83af9aca36bfe1381e4f3a4d9fa4870e7986d5765e03d4c85c0951af93a362c3",
+  "worker_log_sha256": "ff8c5d83e8a6a35c2d0777e1a7218b719e9d009f60e52ff7df56a38f85443d7f",
+  "isolated": true,
+  "stop_requested": "private container only"
+}

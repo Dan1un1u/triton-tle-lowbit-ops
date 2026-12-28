@@ -9,6 +9,10 @@ from report44 import ARM,SCORE,TIME,ci,load
 
 ROOT=Path(__file__).resolve().parent
 PAIRS=(
+    ("交接 · 官方 BF16","close85","bf16","candidate","本次四组独立启动。15 个动态库在空目录重建，整模用同卡单测验证过的文件。"),
+    ("交接 · 冻结 W8A8","close85","frozen","candidate","冻结自研 W8A8 是本次质量主对照，沿用原 INT8 缓存和 Decode。"),
+    ("交接 · FP16 回退","close85","matched","candidate","回退引擎没有挂载 FP8 库。此差值同时包含 FP8 与三缓冲的贡献。"),
+    ("补充 · 另卡复现","pair85","bf16","candidate","只列该卡完整结束的两组。其后冻结版两次中断，均整组排除。"),
     ("官方 BF16","stage44","bf16","candidate","主批。官方整模独立启动，研究版使用原三层保护。"),
     ("冻结 W8A8","stage44","frozen","candidate","基线采用冻结自研 W8A8 和浮点 PV。两路完整引擎各自运行。"),
     ("起点 R30","stage44","previous","candidate","三路同进程轮换中的两臂。两者都是 FP8，差值包含写页、预取和 Softmax 等实现改进。"),
@@ -38,13 +42,14 @@ def table(columns,rows,selected=-1):
 
 
 def tiles(main):
-    stable=load("stable-stage44")["bf31"]
+    assert main["n"]==384 and set(main["arms"])=={"bf16","candidate","matched","frozen"}
+    card,={m["gpu"] for m in main["metadata"].values()}
     relative=main["comparisons"]["candidate vs bf16"]
     main_ms=main["arms"]["candidate"]["ms"]
     savings=load("cross44-summary")["comparisons"]["double vs matched"]["saved_ms"]
     parts=[
         ("整请求相对官方 BF16",f'{relative["speedup"]["mean"][2]:.3f}×',
-         f'{stable["at_170"]}/384 条达到 1.70×，{stable["at_175"]} 条达到 1.75×'),
+         f'交接复跑 · {card} 号卡 · {relative["wins"][2]}/384 条快于官方 BF16'),
         ("32K Prefill",f'{main_ms["prefill"]["mean"]/1000:.3f} s',
          f'整请求 {main_ms["wall"]["mean"]/1000:.3f} s，含 127 次 Decode 重放'),
         ("固定调度后 FP8 单独净省",f'{savings["mean"][2]:.2f} ms',
@@ -63,8 +68,16 @@ def task_speeds():
     return table(["卡","任务","题数","平均加速 ×","逐条最小 ×","≥1.70×","≥1.75×","最长 Prefill ms"],rows)
 
 
+def study(source):
+    if source=="close85":
+        return load("handoff86/close85")["results"]
+    if source=="pair85":
+        return load("handoff85/pair85")["results"]
+    return load(source+"-summary")
+
+
 def pair(source,control,test,note):
-    z=load(source+"-summary")
+    z=study(source)
     board,={v["gpu"] for v in z["metadata"].values()}
     rel=z["comparisons"][test+" vs "+control]
     arms=z["arms"]
@@ -128,7 +141,7 @@ def checks():
 
 
 def task(source):
-    z=load(source+"-summary")
+    z=study(source)
     rows=[]
     for k,label in SCORE.items():
         if k=="domain_macro_EM":
@@ -198,6 +211,7 @@ def document(rev):
     timing=options(choices,"engine","整模对照组",[(name,pair(*values)) for name,*values in PAIRS])
     table_arms=["指标","题数","冻结 W8A8 %","R44 %","分差，百分点"]
     rows=[
+        ("交接复跑 384 条","3 号卡。四个引擎各自自然生成。下列分差均相对该轮冻结版。同题复跑不会增加独立题数。",task("close85")),
         ("主批 384 条","5 号卡，使用正式速度组的自然生成答案。",task("stage44")),
         ("留出 832 条","6 号卡。此批的检索全对由 61 题降至 51 题，差值不可忽略。",task("extra44")),
         ("检索新题 768 条","4 号卡。这批种子在运行前锁定，用于复核留出集检索差距。",fresh()),
@@ -212,10 +226,10 @@ def document(rev):
     量化对照用冻结自研 W8A8。独立进程间的设备状态可能不同，配对区间只描述该批样本内的不确定性。</p>"""
     base=f"https://github.com/Dan1un1u/triton-tle-lowbit-ops/blob/{rev}/research/s5000_pv/"
     refs="".join(f'<a href="{base}{name}.md" rel="noreferrer">{label}</a>' for name,label in
-        (("RESULT_R44","研究结论"),("STAGE_R44","数据与区间"),("TECHNICAL_R44","技术分析"),
+        (("CLOSEOUT85","本次交接复跑"),("RESULT_R44","研究结论"),("STAGE_R44","数据与区间"),("TECHNICAL_R44","技术分析"),
          ("HANDOFF_R44","复跑与接续"),("LOG","实验日志")))
     template=Template((ROOT/"brief44.html.in").read_text(encoding="utf8"))
-    return template.substitute(toggles="\n ".join(choices),tiles=tiles(load("stage44-summary")),
+    return template.substitute(toggles="\n ".join(choices),tiles=tiles(study("close85")),
               series=timing,stability=task_speeds(),scores=scores,checks=checks(),story=story,ops=speed_ops(),
               alternatives=alternatives(),bracket=bracket(),
               rev=rev[:10] if len(rev)==40 else "分支链接",refs=refs)
@@ -227,5 +241,5 @@ if __name__=="__main__":
     p.add_argument("--rev",default="research/pv-quant-s5000")
     a=p.parse_args()
     text=document(a.rev)
-    assert text.count("<article ")==len(PAIRS)+4 and text.count("<table>")==len(PAIRS)+9 and "<script" not in text
+    assert text.count("<article ")==len(PAIRS)+5 and text.count("<table>")==len(PAIRS)+10 and "<script" not in text
     a.output.write_bytes(text.encode())

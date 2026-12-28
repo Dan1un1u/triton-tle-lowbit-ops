@@ -2,6 +2,8 @@
 
 适用 `research/pv-quant-s5000`，延续 `58cbe8b` 的 R30。冻结交接、main 和其他开发者目录保持原状。**从 [replay44.sh](replay44.sh) 开始**。旧的 [replay.sh](replay.sh) 用于复核此前各轮。先在自己的目录原样复跑，再开新候选。运行时用卡号仅在一组同卡对照内固定。
 
+**[本次交接复跑](CLOSEOUT85.md)** 在 3 号卡上从干净文件树起步，四个引擎各自完成 384 题。每次正式复跑都先记录本次使用的提交号和镜像摘要，再挑一张空闲卡。按第二、三节准备，第四节完成四组运行和回退，第七节可以在没有加速卡的电脑上复核结果。
+
 ## 一、先确定测什么
 
 | 代号 | 模型和 Attention | 写页器 | 每请求混合 / 浮点层块 |
@@ -118,7 +120,19 @@ run_pv_study frozen
 run_pv_study summarize-standalone
 ~~~
 
-检查 `verified-standalone.json` 和 `standalone-summary.json`。每项 4 条预热、384 条正式请求。[独立复跑记录](evidence/solo77-summary.json)中，官方 BF16、R44、冻结 W8A8 的整请求均值依次为 5407.61、3043.02、3654.70 ms，R44 对 BF16 为 1.777×。这是 3 号卡另一次完整复跑，主批 5 号卡为 1.756×。以所选卡上本轮同题对照为准。
+需要留存容器隔离证明时，可在同一服务器另一终端恢复这次的 `PV_RUN`、`PV_SCRATCH`、`GPU` 与 `FLAGOS_S5000_ROOT`。等对应引擎容器启动、输出目录中出现 `image-id` 后，在该引擎退出前执行下面的命令。按实际阶段替换最后一个参数。每个引擎仅需记录一次。此检查不向推理进程插入计时代码。
+
+~~~bash
+# 每个容器运行期间按实际角色选一个参数，依次留存四份
+python3 -B research/s5000_pv/instances85.py bf16
+# 另外三种角色为 standalone、frozen、fp16-pv
+# 四份都记录完再检查
+python3 -B research/s5000_pv/instances85.py verify
+~~~
+
+脚本仅按本次容器名查看指定元数据。核对四份回执中的 PCI 总线、镜像、只读挂载、容器 ID 和启动时间。FP16 恢复容器如果还挂载 FP8 动态库，检查会失败。若错过留存时间，容器退出后不能从另一个容器补录同一份证据。
+
+检查 `verified-standalone.json` 和 `standalone-summary.json`。每项 4 条预热、384 条正式请求。[较早的三组独立复跑](evidence/solo77-summary.json)中，官方 BF16、R44、冻结 W8A8 的整请求均值依次为 5407.61、3043.02、3654.70 ms，R44 对 BF16 为 1.777×。这是 3 号卡另一次完整复跑，主批 5 号卡为 1.756×。以所选卡上本轮同题对照为准。
 
 ### 单独回退 FP16 PV
 
@@ -129,9 +143,22 @@ run_pv_study fp16-pv
 run_pv_study summarize-independent
 ~~~
 
-* `fp16-pv` 使用 R44 的写页器、FP16 历史核和 FP16 尾核。此前生成的 `op.json`、`ir.json` 保留在工作区用于核验。运行时不挂载 FP8 动态库或 FP8 校验文件。每请求检查 192 处 FP16 PV、零次 FP8 PV、零次 V 标定、127 次 Decode 图重放。看 `verified-fp16-pv.json` 和 `close85.json`。
+* `fp16-pv` 使用 R44 的写页器、FP16 历史核和 FP16 尾核。此前生成的 `op.json`、`ir.json` 保留在工作区用于核验。运行时不挂载 FP8 动态库或 FP8 校验文件。每请求检查 192 处 FP16 PV、零次 FP8 PV、零次 V 标定、127 次 Decode 图重放。看 `verified-fp16-pv.json` 和 `close85.json`。本次[反序复跑](evidence/handoff86/close85.json)的对照值依次为 FP16 PV 3256.59 ms、冻结 W8A8 3624.10 ms、R44 3022.03 ms、BF16 5393.31 ms。
 * `frozen` 是第二个回退入口。若新写页器、浮点库或校验文件也不可用，用新前缀和独立工作区单独运行 `run_pv_study frozen`。它直接加载原冻结自研 W8A8。该次独立恢复只验证可用性。正式对照须同卡完整重跑。
 * 这两种操作都是新启引擎。遇到设备错误先停下当前组，保留自己目录中的日志和已完成样本。不要在异常引擎内热切换，也不要复位共享设备。
+* 设备可能一直显示高利用率而没有新的请求完成。可在宿主机观察下方两个文件的更新时间。等加载、编译和预热完成后再看请求间隔。若数分钟没有更新，先核对自己的容器 ID、挂载、卡号、设备日志与最后一条完整记录。停滞尝试不得拆取部分样本计入均值。只处理自己的容器，未确认设备恢复前暂停。重新验证时换全新的运行前缀，从第 1 题开始跑完整 384 题。换卡则整组重做。
+
+~~~bash
+# 以 frozen 为例。文件位于本次 PV_RUN 下。
+job_dir="$FLAGOS_S5000_ROOT/reports/$PV_RUN-frozen"
+stat "$job_dir/worker.log" "$job_dir/requests.jsonl"
+wc -l "$job_dir/requests.jsonl"
+docker ps --filter "name=flagos-s5000-$PV_RUN-frozen" --format '{{.ID}} {{.Names}} {{.Status}}'
+~~~
+
+本次 1 号卡的两次独立冻结版进程停滞。第二次有显存页错误记录，详见[排除清单](evidence/handoff85/exclusions.json)。四组结果必须以同卡完整运行核对。不得跨卡补列，短测也不能补入正式样本。数值留样基于已经完成的计算，无法保证在设备中断时取回尚未产生的输出。
+
+若要反向验证运行次序，在新的工作区重新完成第三节后，依次执行 `fp16-pv`、`frozen`、`standalone`、`bf16`、`summarize-standalone` 和 `summarize-independent`。每项都用 `run_pv_study`。同一组使用同一张空闲卡，复跑时可换卡。无需为了反序验证长期保留某张卡。
 
 ### 留下异常发生时的输入
 
@@ -172,6 +199,12 @@ fi
 ~~~
 
 [封存镜像](evidence/native85.json)拦在 `compressed-tensors` 配置检查。[另一份原始镜像](evidence/published85.json)在该服务器导入阶段就遇到缺失符号。[补库诊断](evidence/driver85.json)又回到同一配置检查。上述三次都未完成题目，禁止填入任何质量分数。能力编号 31 和门槛 70 属于这条加载路径的判定，不能拿它们比较两类芯片的硬件能力。
+
+**补齐厂商原生对照时，先确认三件事。**
+
+1. 现有量化权重来自 `vllm-ascend/Qwen3-30B-A3B-Instruct-2507-quantized.w8a8`，使用 `compressed-tensors`，其元数据由 [runtime-lock.json](../../backends/mthreads_s5000/baselines/qwen3-30b-20261206/runtime-lock.json) 固定。要求厂商给出原生支持这个 INT8 方案的镜像摘要、模型修订和驱动配套要求。不同的模型修订、FP8 检查点或重做量化均需单列。
+2. 先只读挂载模型，用 [native85.py](native85.py) 的 `OPTIONS` 和 `PROBE` 复核最小加载。保留单卡、图模式、8K 分块等原配置。不得用改写设备能力编号、注入本项目注册或覆盖 Triton 的方式通过原生检查。若改用新镜像，给它独立的版本记录与结果文件，保留本次封存证据。
+3. 加载成功后，记录每层线性、MoE、Attention 实际使用的方法和权重、激活类型，确认模型没有自动转浮点。使用 [384 个输入标识](request_ids.txt)的原顺序，逐题验证 127 次重放。整组完成后再计算 EM、F1、字段命中和配对区间。与 R44 对照时在同一张空闲卡上复测两组。
 
 仅在需要兼容性对照时运行以下命令。复用当前卡的三组独立引擎结果。兼容版加载原 INT8 检查点，在进程内补上 MUSA 注册，并用项目已有 FlagTree 编译镜像内的 INT8 线性与 MoE 代码。保留镜像 FlashAttention。此结果仅用于研究质量差异，不列作原生 W8A8 或新的速度基线。
 
@@ -295,6 +328,7 @@ python3 -B "$p/test_review44.py"
 python3 -B "$p/test_close85.py"
 python3 -B "$p/review44.py" --resample
 python3 -B "$p/close85.py" --extras
+python3 -B "$p/tables85.py" "$p/evidence/acceptance85" --check
 python3 -B "$p/report44.py" --check
 python3 -B "$p/overview44.py" --check
 python3 -B "$p/flow75.py" --check
@@ -304,9 +338,11 @@ python3 -B "$p/export44.py" ../S5000-R44-tables
 python3 -B "$p/export44.py" ../S5000-R44-tables --check
 ~~~
 
-两组测试使用临时副本，验证错误派发、单算子与整模不同卡、错列、W8A8 臂间 Triton 版本不一致、层块缺失或样本错配会被拒绝。研究记录验证程序重新核对单测与整模的动态库签名、调度、实测输入和保护层，重算配对统计。接着核对分项表、速度图、流水图和质量图。接着在上级目录生成一份浏览器可直接打开的离线报告，页面内可以切换同卡对照和题集。点击底部链接才会访问 GitHub。若使用无 Git 元数据的离线包，省略 `--rev` 或显式传入包内记录的完整提交号。开发时可以用 `--available` 查看已有结果，正式验收若清单缺失则不能通过。
+两组测试使用临时副本，验证错误派发、单算子与整模不同卡、错列、W8A8 臂间 Triton 版本不一致、层块缺失或样本错配会被拒绝。研究记录验证程序重新核对单测与整模的动态库签名、调度、实测输入和保护层，重算配对统计。然后核对分项表、速度图、流水图和质量图，在上级目录生成一份浏览器可直接打开的离线报告，页面内可以切换同卡对照和题集。点击底部链接才会访问 GitHub。若使用无 Git 元数据的离线包，省略 `--rev` 或显式传入包内记录的完整提交号。开发时可以用 `--available` 查看已有结果，正式验收若清单缺失则不能通过。
 
-[表格导出](export44.py)使用新目录。若目录已存在，用 `--check` 验证，或改名后重新导出。CSV 内数值均带单位表头，行内按同一物理卡和同题配对。
+本次交接以 [close85.py](close85.py) 及 [tables85.py](tables85.py) 为准。前者用逐题日志重建完整四组独立引擎的同卡配对，以及另一次已完整结束的 BF16 对 R44 两组对照，复核累计派发、镜像、写页器、回退、捕获、失败排除记录、按相邻请求分组的统计和同一 R44 的重复生成差异。后者核对正式交接表，若要另外导出一份，在新目录运行 `python3 -B "$p/tables85.py" ../S5000-independent`。兼容 INT8 仅在质量表出现。
+
+此前的[表格导出](export44.py)使用新目录。若目录已存在，用 `--check` 验证，或改名后重新导出。CSV 内数值均带单位表头，行内按同一物理卡和同题配对。
 
 * `latency.csv` 分列给出 Prefill、Decode 和整请求。查看主批时选 `stage44-summary.json`，只看 FP8 格式收益时选 `cross44-summary.json` 或 `same78-summary.json`，同时选择 FP16 双缓冲与 FP8 双缓冲。净省为基准减候选，加速比为基准均值除以候选均值。
 * `quality.csv` 以百分点报告候选减基准，含 768 道新检索题。多次执行同样的题目不会增加独立样本量。查看分任务去重结果时选择 `domains72.json`。

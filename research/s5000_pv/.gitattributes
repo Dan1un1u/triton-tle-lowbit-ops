@@ -4,4 +4,5 @@
 *.md text eol=lf
 *.svg text eol=lf
 *.html.in text eol=lf
+*.csv text eol=lf
 *.jsonl.gz binary

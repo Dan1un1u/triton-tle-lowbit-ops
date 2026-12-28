@@ -248,6 +248,48 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 interrupted_attempt(d)
 
+    def test_active_capture_rejects_wrong_card_and_injected_run_names(self):
+        from instances85 import active
+        from unittest.mock import patch
+        from close85 import REVERSE, load
+        meta=load(REVERSE/"instance-fp16-pv.json")
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            job=root/"reports"/"verify-fp16-pv"
+            job.mkdir(parents=True)
+            (job/"image-id").write_text(meta["image"])
+            text=" ".join([meta["container"],meta["started"],meta["image"],"true","none","true",
+                           "MTHREADS_VISIBLE_DEVICES=3","/results=true",
+                           *(v+"=false" for v in meta["readonly"])])
+            calls=[text,str(job),"3 MTT S5000 |"+meta["pci_bus"]+" |"]
+            with patch("instances85.subprocess.check_output",side_effect=calls):
+                self.assertEqual(active("fp16-pv","3","verify",root),meta)
+            with patch("instances85.subprocess.check_output",return_value=text):
+                with self.assertRaises(AssertionError):
+                    active("fp16-pv","1","verify",root)
+            with self.assertRaises(ValueError):
+                active("fp16-pv","3","../other",root)
+            (job/"exit-status").write_text("0")
+            with self.assertRaises(RuntimeError):
+                active("fp16-pv","3","verify",root)
+
+    def test_partial_board_never_exports_a_frozen_score(self):
+        from close85 import BUNDLE, load, complete_pair, same
+        from tables85 import rows
+        data=complete_pair()
+        same(data,load(BUNDLE/"pair85.json"))
+        selected=rows(data)
+        self.assertEqual(len(selected["latency"]),4)
+        self.assertEqual(len(selected["quality"]),8)
+        self.assertEqual(set(data["engines"]),{"bf16","candidate"})
+        self.assertEqual(data["engines"]["candidate"]["fp8_calls"],384*135)
+        self.assertEqual(data["engines"]["candidate"]["fp16_calls"],384*57)
+        for table in selected.values():
+            self.assertTrue(all(row[2]=="官方 BF16" for row in table[1:]))
+        del data["excluded"]
+        with self.assertRaises(AssertionError):
+            rows(data)
+
     def test_diagnostic_result_cannot_be_mixed_into_formal_performance(self):
         from close85 import BUNDLE, load, diagnostics, same
         from stage35 import validate
@@ -258,6 +300,69 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(result["quality"]["n"],384)
         with self.assertRaises(AssertionError):
             validate(self.data/"compat85.jsonl.gz","stage")
+
+    def test_four_independent_receipts_reject_unrelated_or_extra_fields(self):
+        from close85 import REVERSE, load
+        from instances85 import group, ROLES
+        board=load(REVERSE/"op.json")["gpu"]
+        actual=group(REVERSE,board)
+        self.assertEqual({x["role"] for x in actual},set(ROLES))
+        # Reusing an existing engine, a second bus or an overbroad inspection
+        # receipt must fail even if the textual role and the selected GPU match.
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            for role in ROLES:
+                name=f"instance-{role}.json"
+                (root/name).write_bytes((REVERSE/name).read_bytes())
+            self.assertEqual(group(root,board),actual)
+            target=root/"instance-fp16-pv.json"
+            source=load(target)
+            other=load(root/"instance-standalone.json")
+            for patch in ({"container":other["container"]},{"started":other["started"]},
+                          {"pci_bus":load(self.data/"handoff85"/"instance-bf16.json")["pci_bus"]},
+                          {"started":"invalid"},{"unexpected_host_detail":"unexpected"},
+                          {"readonly":source["readonly"]+["/tested-history.so"]}):
+                with self.subTest(field=next(iter(patch))):
+                    target.write_text(json.dumps({**source,**patch}))
+                    with self.assertRaises(AssertionError):
+                        group(root,board)
+
+    def test_formal_export_counts_and_compatibility_separation(self):
+        from close85 import REVERSE, BUNDLE, load
+        from tables85 import export, rows
+        x=load(REVERSE/"close85.json")
+        primary=rows(x)
+        self.assertEqual(len(primary["latency"]),10)
+        self.assertEqual(len(primary["quality"]),22)
+        self.assertEqual({m["requests"] for m in x["engines"].values()},{384})
+        self.assertEqual({m["graph_replays"] for m in x["engines"].values()},{384*127})
+        self.assertEqual(x["engines"]["matched"]["fp8_calls"],0)
+        self.assertEqual(x["engines"]["candidate"]["fp8_calls"],384*135)
+        self.assertEqual(x["engines"]["matched"]["identity"]["fp16"],
+                         x["engines"]["candidate"]["identity"]["fp16"])
+        aux=load(BUNDLE/"diagnostics.json")
+        aux["quality"]["native"]=True
+        with self.assertRaises(AssertionError):
+            rows(x,aux)
+        with TemporaryDirectory() as tmp:
+            import csv
+            from contextlib import redirect_stdout
+            import io
+            base=Path(tmp)/"csv"
+            with redirect_stdout(io.StringIO()):
+                export(base)
+                export(base,check=True)
+                for table,n,extra in (("latency",12,0),("quality",35,7)):
+                    file=base/(table+".csv")
+                    with file.open(encoding="utf-8-sig",newline="") as handle:
+                        data=list(csv.reader(handle))[1:]
+                    self.assertEqual(len(data),n)
+                    self.assertEqual(sum("兼容" in m[2] for m in data),extra)
+                with self.assertRaises(FileExistsError):
+                    export(base)
+                (base/"latency.csv").write_text("edited")
+                with self.assertRaises(AssertionError):
+                    export(base,check=True)
 
     def test_no_vendor_scores_on_failure(self):
         from native85 import LOCK, OPTIONS, REJECT, inspect_failure

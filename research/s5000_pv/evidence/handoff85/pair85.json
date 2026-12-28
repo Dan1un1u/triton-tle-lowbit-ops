@@ -1,0 +1,352 @@
+{
+  "engines": {
+    "bf16": {
+      "file": "bf16.jsonl.gz",
+      "graph_replays": 48768,
+      "requests": 384,
+      "sha256": "d155d21baa550e29373a18745052d802b14bf90278f041b5377a30c3410edcb1"
+    },
+    "candidate": {
+      "file": "standalone.jsonl.gz",
+      "fp16_calls": 21888,
+      "fp8_calls": 51840,
+      "graph_replays": 48768,
+      "identity": {
+        "fp16": [
+          "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+          "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+        ],
+        "fp8": [
+          "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+          "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+        ],
+        "guard": "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin-bypass",
+        "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-epi-g1x0",
+        "writer": "4d7edd2b8195300ccd6e11682497669a20158f97a318fd3346278c59e722e813"
+      },
+      "requests": 384,
+      "sha256": "3ddbce052fd609e3ef8f1df2498556f888aa51e76a9e8f0ad2b43bad2d2502ba",
+      "writer_checks": [
+        "e372d8e05dec4b93b0e42d52ddc10cdc56e84b96552ec8974fa7a709386202da",
+        "b450c1a9750bdcd1a32749dc0c9c3391d115491a2529d021a85a54c0c70c9ad2",
+        "b0a1f0c5098d10688dc5cc9984204edab1083bc108088000e4c871503817ac96"
+      ]
+    }
+  },
+  "excluded": [
+    "frozen",
+    "fp16-pv"
+  ],
+  "operator": {
+    "fp16_ms": {
+      "hi": 11.777939796447754,
+      "lo": 11.329480171203613,
+      "mean": 11.42501974105835
+    },
+    "from_projection_ms": {
+      "candidate": 8.202159881591797,
+      "frozen": 15.222280502319336,
+      "matched": 10.462479591369629,
+      "previous": 10.47424030303955
+    },
+    "gpu": "1",
+    "input_boundary": "QKV coding, KV stores, calibration, staging, history/FP16 guard, output",
+    "r44_ms": {
+      "hi": 8.35912036895752,
+      "lo": 8.067560195922852,
+      "mean": 8.281499862670898
+    },
+    "real_output_elements": 33554432,
+    "reference_l2": {
+      "fp": 0.00020190857074202506,
+      "post": 0.00021080311698434105,
+      "raw": 5.520197597361674e-05
+    },
+    "replays": 108,
+    "speedup": {
+      "hi": 1.4383958830302357,
+      "lo": 1.359077505780883,
+      "mean": 1.379583400412401
+    },
+    "vendor_route": "fp16_gather",
+    "vs_frozen_l2": 0.0014578131231939686,
+    "vs_matched_l2": 0.0014606843312093547
+  },
+  "results": {
+    "arms": {
+      "bf16": {
+        "ms": {
+          "decode": {
+            "hi": 2120.212774563879,
+            "lo": 2118.914549309981,
+            "mean": 2119.5675547157102
+          },
+          "prefill": {
+            "hi": 3193.927582930761,
+            "lo": 3191.3550055092246,
+            "mean": 3192.6298661710457
+          },
+          "wall": {
+            "hi": 5317.276966524029,
+            "lo": 5314.347614391409,
+            "mean": 5315.80241942235
+          }
+        },
+        "p50_ms": [
+          3195.320916362107,
+          2120.1685639098287,
+          5318.676347844303
+        ],
+        "p95_ms": [
+          3222.614729963243,
+          2127.448497712612,
+          5350.206069787964
+        ],
+        "quality": {
+          "domain_macro_EM": {
+            "hi": 58.50694444444445,
+            "lo": 48.09027777777777,
+            "mean": 53.298611111111114
+          },
+          "hotpot_EM": {
+            "hi": 54.6875,
+            "lo": 40.104166666666664,
+            "mean": 47.395833333333336
+          },
+          "hotpot_token_F1": {
+            "hi": 68.42444810794372,
+            "lo": 56.491265480811414,
+            "mean": 62.520752537893856
+          },
+          "lookup_EM": {
+            "hi": 62.5,
+            "lo": 41.666666666666664,
+            "mean": 52.083333333333336
+          },
+          "lookup_field_hit": {
+            "hi": 89.71354166666667,
+            "lo": 79.814453125,
+            "mean": 85.02604166666667
+          },
+          "squad_EM": {
+            "hi": 69.79166666666667,
+            "lo": 51.041666666666664,
+            "mean": 60.416666666666664
+          },
+          "squad_token_F1": {
+            "hi": 82.12995094448017,
+            "lo": 68.21745243339913,
+            "mean": 75.29556103612823
+          }
+        }
+      },
+      "candidate": {
+        "ms": {
+          "decode": {
+            "hi": 1251.7868627033142,
+            "lo": 1251.5446442030222,
+            "mean": 1251.665565696991
+          },
+          "prefill": {
+            "hi": 1743.143360432259,
+            "lo": 1742.3187682742841,
+            "mean": 1742.7276618933927
+          },
+          "wall": {
+            "hi": 2998.5308211870383,
+            "lo": 2997.6647888648586,
+            "mean": 2998.0975250461292
+          }
+        },
+        "p50_ms": [
+          1743.7133775092661,
+          1251.6325977630913,
+          2999.0673968568444
+        ],
+        "p95_ms": [
+          1751.761685591191,
+          1253.6360564175993,
+          3007.228820119053
+        ],
+        "quality": {
+          "domain_macro_EM": {
+            "hi": 57.46527777777778,
+            "lo": 47.04861111111111,
+            "mean": 52.25694444444445
+          },
+          "hotpot_EM": {
+            "hi": 54.6875,
+            "lo": 40.104166666666664,
+            "mean": 47.395833333333336
+          },
+          "hotpot_token_F1": {
+            "hi": 66.56416482106552,
+            "lo": 54.402259745129015,
+            "mean": 60.51009439361889
+          },
+          "lookup_EM": {
+            "hi": 59.375,
+            "lo": 38.541666666666664,
+            "mean": 48.958333333333336
+          },
+          "lookup_field_hit": {
+            "hi": 90.234375,
+            "lo": 80.98958333333333,
+            "mean": 85.9375
+          },
+          "squad_EM": {
+            "hi": 69.79166666666667,
+            "lo": 50.0,
+            "mean": 60.416666666666664
+          },
+          "squad_token_F1": {
+            "hi": 81.29074607106983,
+            "lo": 66.8894136191881,
+            "mean": 74.30215555572097
+          }
+        }
+      }
+    },
+    "comparisons": {
+      "candidate vs bf16": {
+        "quality_delta_pp": {
+          "domain_macro_EM": {
+            "hi": 2.4305555555555642,
+            "lo": -4.6875,
+            "mean": -1.0416666666666643
+          },
+          "hotpot_EM": {
+            "hi": 2.0833333333333357,
+            "lo": -2.0833333333333357,
+            "mean": 0.0
+          },
+          "hotpot_token_F1": {
+            "hi": -0.11951745235809111,
+            "lo": -4.240901220826731,
+            "mean": -2.010658144274963
+          },
+          "lookup_EM": {
+            "hi": 6.25,
+            "lo": -12.5,
+            "mean": -3.125
+          },
+          "lookup_field_hit": {
+            "hi": 4.6875,
+            "lo": -2.4739583333333286,
+            "mean": 0.9114583333333286
+          },
+          "squad_EM": {
+            "hi": 5.208333333333329,
+            "lo": -5.208333333333329,
+            "mean": 0.0
+          },
+          "squad_token_F1": {
+            "hi": 3.0594338626296143,
+            "lo": -4.91397154970051,
+            "mean": -0.9934054804072616
+          }
+        },
+        "same_tokens": 31,
+        "saved_ms": {
+          "hi": [
+            1451.2635073996228,
+            868.5031908794066,
+            2319.2000844572854
+          ],
+          "lo": [
+            1448.5691349244007,
+            867.3070622779658,
+            2316.209319952517
+          ],
+          "mean": [
+            1449.902204277653,
+            867.9019890187192,
+            2317.7048943762206
+          ]
+        },
+        "shard_speedup": [
+          1.7789609532393456,
+          1.7766822381589438,
+          1.7703080738768198,
+          1.7693223738605521,
+          1.7712375334788297,
+          1.7718394728146145
+        ],
+        "speedup": {
+          "hi": [
+            1.8328372808062898,
+            1.6938603295686172,
+            1.7735913621284634
+          ],
+          "lo": [
+            1.8311287017984672,
+            1.6929426727924477,
+            1.772523750387412
+          ],
+          "mean": [
+            1.83197291004287,
+            1.6933976717138712,
+            1.77305853962858
+          ]
+        },
+        "wins": [
+          384,
+          384,
+          384
+        ]
+      }
+    },
+    "groups": {
+      "hotpot": 192,
+      "lookup": 96,
+      "squad": 96
+    },
+    "metadata": {
+      "bf16": {
+        "arm": "bf16",
+        "count": 384,
+        "crossover": null,
+        "file": "bf16.jsonl.gz",
+        "gpu": "1",
+        "mode": "frozen",
+        "sha256": "d155d21baa550e29373a18745052d802b14bf90278f041b5377a30c3410edcb1",
+        "torch": "2.11.0.post2+musa5.2.0",
+        "triton": "3.2.0",
+        "vllm": "0.28.0",
+        "warmup": 4
+      },
+      "candidate": {
+        "active_fp16": 57,
+        "active_fp8": 135,
+        "arm": "portable",
+        "count": 384,
+        "cpu_error": 5.520197597361674e-05,
+        "crossover": null,
+        "file": "standalone.jsonl.gz",
+        "fp16_hashes": [
+          "f7a7f27bcf20055719801df407ccdca90bcd52a11683cf83766b73fbc460d5a8",
+          "9111de94017344b1e94d26aea85352f68b026f48dce4ed0e2bedefec017e1710"
+        ],
+        "fp8_hashes": [
+          "039d4725dc91056827eafe1857ebdf8114e7280e3662a97951390841b997c29f",
+          "e396c64e2a41ff9bf3caf7aa50a25cd97cbb368829755a16ce1b5c42ddab5840"
+        ],
+        "gpu": "1",
+        "guard": "fp-vendor-wide-floatpv-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-twin-bypass",
+        "guard_error": 0.00020190857074202506,
+        "mode": "candidate",
+        "sha256": "3ddbce052fd609e3ef8f1df2498556f888aa51e76a9e8f0ad2b43bad2d2502ba",
+        "torch": "2.11.0.post2+musa5.2.0",
+        "triton": "3.6.0",
+        "variant": "e4-burst-eanchor-vendor-wide-join-burstks-two-fold-binary-identity-denseflags-pre4-postexp-pad10w2-pvec-k3-v3-twin-bypass-epi-g1x0",
+        "vllm": "0.28.0",
+        "warmup": 4,
+        "writer": "4d7edd2b8195300ccd6e11682497669a20158f97a318fd3346278c59e722e813"
+      }
+    },
+    "n": 384,
+    "reps": 20000,
+    "section": "stage",
+    "seed": 261227
+  }
+}
