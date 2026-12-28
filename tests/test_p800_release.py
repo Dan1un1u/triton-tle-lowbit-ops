@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+from statistics import median
 import runpy
 import shutil
 import subprocess
@@ -62,6 +63,33 @@ class ReleaseTest(unittest.TestCase):
         row["audit"]["portable_prefill_dispatch"]["prefill_native_int8_qk"] = 191
         with self.assertRaises(ValueError):
             fixed(row)
+
+    def test_release_keeps_the_measured_binaries_and_the_same_boundaries(self):
+        dest = ROOT / "baselines/kunlun_p800/qwen3-30b-20261229"
+        report, first, panel = [json.loads((dest / f"{name}.json").read_text(encoding="utf-8"))
+                                for name in ("replay", "first-replay", "independent")]
+        self.assertTrue(report["same_card"] and panel["same_device"])
+        self.assertEqual(report["binaries"], first["binaries"])
+        self.assertEqual(report["binaries"], panel["binaries"])
+        self.assertNotEqual(report["binaries"]["binary"], audit.FROZEN)
+        self.assertEqual(report["custom_loader_checks"], 48)
+        self.assertEqual(report["long_calls_each"], {"24576": 96, "32768": 96})
+        self.assertEqual(report["graph_replays_each"], 127)
+        self.assertEqual(panel["graph_replays_each"], 127)
+        for arm, data in report["fixed"].items():
+            for key, values in data["samples_s"].items():
+                self.assertEqual(len(values), 9)
+                self.assertEqual(median(values), data["medians_s"][key])
+                if arm != "portable":
+                    other = report["fixed"]["portable"]["medians_s"][key]
+                    self.assertAlmostEqual(median(values) / other, report["speedup"][arm][key])
+        for values in report["attention"].values():
+            for ctx, sample_data in values.items():
+                if ctx != "aggregate":
+                    self.assertLess(sample_data["l2"], 0.01)
+                for field in ("device", "host"):
+                    ms = sample_data[field]["ms"]
+                    self.assertAlmostEqual(ms["fp16"] / ms["custom"], sample_data[field]["fp16_speedup"])
 
     def test_tail(self):
         n = 8192 * 32 * 128
