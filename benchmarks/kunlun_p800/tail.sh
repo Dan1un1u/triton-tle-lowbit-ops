@@ -14,6 +14,8 @@ case "$mode" in
         for frame in c8192-l0 c16384-l0 c24576-l0 c32768-l0 c32768-l47; do
             test -f "$PV_PAGES_DIR/$frame.pt"
         done
+        manifest="$here/../../baselines/kunlun_p800/qwen3-30b-20261229/shared-assets.sha256"
+        (cd "$PV_PAGES_DIR" && sed -n 's|  pages/|  |p' "$manifest" | sha256sum --check -)
         mounts+=(-v "$PV_PAGES_DIR:/pages:ro")
         args=(attention_boundary.py --verify) ;;
     *) echo "Use timing or boundary. For XProfiler use replay.sh profile with a fresh directory." >&2
@@ -34,7 +36,7 @@ if [[ "$mode" == timing ]]; then
     # The old binary is an isolated numerical control. Never select it in vLLM.
     stock="$here/../../baselines/kunlun_p800/qwen3-30b-20261211/native/long_variant/p800_history_640_depth3.xpubin"
     printf '%s  %s\n' 9c173181dcf7bf0170a0f73b77e68204ceeb4c900d0cb25433ddefbd245aec55 "$stock" | sha256sum --check -
-    cp "$stock" .
+    mounts+=(-v "$stock:/control.xpubin:ro")
 fi
 name="p800-tail-$(date +%s)-$$"
 trap 'docker stop --time 5 "$name" >/dev/null 2>&1 || true' EXIT

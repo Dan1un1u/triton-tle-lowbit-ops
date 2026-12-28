@@ -44,7 +44,7 @@ def replay(ident, candidate, exact):
     def loader(symbol, device):
         if symbol != NATIVE:
             return raw_load(symbol, device)
-        kernels = {"control": raw_load(STOCK, device)}
+        kernels = {"control": SdnnKernel(STOCK, Path("/control.xpubin"))}
         kernels[candidate] = (SdnnKernel(STOCK, Path("long_variant") / f"{STOCK}.xpubin")
                               if candidate == STOCK else raw_load(candidate, device))
         evidence.update({name: hashlib.sha256(kernel.blob).hexdigest() for name, kernel in kernels.items()})
@@ -203,7 +203,8 @@ def main():
     calibration.PREFIX_SAMPLE_KEYS = 64
     calibration.HISTORY_SAMPLE_KEYS = 192
     calibration.PEAK_ONLY_SAMPLE_BY_CONTEXT = {16384: 64}
-    calibration.PEAK_MASS_MULTIPLIER = 4.0
+    from pv_features import PEAK_MASS
+    calibration.PEAK_MASS_MULTIPLIER = PEAK_MASS
     full.USE_DENSE_DENOMINATOR = True
     full.USE_CONTIGUOUS_GUARD = True
     full.LONG_EXP_PRESET = True

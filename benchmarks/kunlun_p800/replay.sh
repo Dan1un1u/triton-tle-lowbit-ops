@@ -39,7 +39,7 @@ case "$mode" in
         prepare_current
         exit 0
         ;;
-    bf16|w8a8) repeats=${repeats:-5}; tag="official-hot-$mode"; arm=$mode ;;
+    bf16|w8a8) repeats=${repeats:-9}; tag="official-hot-$mode"; arm=$mode ;;
     custom) repeats=${repeats:-9}; tag=split-decode-query-scales-fused; arm=portable ;;
     profile)
         repeats=1

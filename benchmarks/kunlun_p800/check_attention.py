@@ -75,6 +75,7 @@ def verify_sample(row, binary):
 def check(action):
     proof = Path("k640-build.json")
     binary = digest(Path("long_variant") / (STEM + ".xpubin"))
+    require(not Path(STEM + ".xpubin").exists(), "Unexpected control binary in model directory")
     require(binary != FROZEN, "The legacy K640 is a diagnostic control only")
     data = dict(sources=stage_hashes(), binary=binary, early=digest(Path(SHORT + ".xpubin")),
                 sampler=digest(Path(SAMPLE + ".xpubin")))

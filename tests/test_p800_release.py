@@ -1,0 +1,175 @@
+"""CPU regressions for the P800 handoff. These tests require no device or weights."""
+from copy import deepcopy
+from contextlib import contextmanager, redirect_stdout
+import io
+import json
+import os
+from pathlib import Path
+import runpy
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+
+ROOT = Path(__file__).resolve().parents[1]
+HERE = ROOT / "benchmarks/kunlun_p800"
+with patch.object(sys, "path", [str(HERE), str(HERE / "evaluation"), *sys.path]):
+    import check_attention as audit
+    import holdout_prepare as prep
+    import holdout_report as quality
+    import holdout_runner as runner
+    import scoring
+    import stage as staging
+
+
+@contextmanager
+def directory(path):
+    cwd = Path.cwd()
+    try:
+        os.chdir(path)
+        yield
+    finally:
+        os.chdir(cwd)
+
+
+def sample():
+    return dict(audit=dict(natural_sampling=True, graph_replays=127,
+                           scheduled_items=[8192] * 4 + [1] * 127 + [0],
+                           portable_prefill_dispatch=dict(prefill_native_int8_qk=192)),
+                projection_arm="candidate", bounded_routes=dict(calls=192), natural_token_ids=[2] * 128,
+                long_mixed_launches={24576: 96, 32768: 96},
+                long_history_sha256={24576: "new", 32768: "new"},
+                long_history_binaries={24576: audit.STEM, 32768: audit.STEM},
+                early_kv_launches={8192: 48, 16384: 48},
+                direct_query_native_launches={8192: 48, 16384: 48})
+
+
+class ReleaseTest(unittest.TestCase):
+    def test_sample_and_graph(self):
+        def fixed(row):
+            audit.verify_sample(json.loads(json.dumps(row)), "new")
+
+        fixed(sample())
+        for key, value in (("long_mixed_launches", {24576: 96, 32768: 95}),
+                           ("long_history_sha256", {24576: "new", 32768: "old"}),
+                           ("long_history_binaries", {}), ("early_kv_launches", {})):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                fixed(dict(sample(), **{key: value}))
+        row = sample()
+        row["audit"]["portable_prefill_dispatch"]["prefill_native_int8_qk"] = 191
+        with self.assertRaises(ValueError):
+            fixed(row)
+
+    def test_tail(self):
+        n = 8192 * 32 * 128
+        row = dict(context=32768, finite=True, passed=True, verified_full_writes=True,
+                   independently_checked_guard=True, device_uuid="this-card", timing={"ms": 1},
+                   output_elements=n, pytorch=dict(l2=0.0001, checked_values=n),
+                   binary_sha256={"control": audit.FROZEN, audit.STEM: "new"})
+        for key, value in (("device_uuid", "other-card"), ("verified_full_writes", False),
+                           ("independently_checked_guard", False), ("binary_sha256", {}),
+                           ("pytorch", dict(l2=.01, checked_values=n)),
+                           ("pytorch", dict(l2=.001, checked_values=n - 1))):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                audit.verify_tail({"144": row, "191": dict(row, **{key: value})}, "new", "this-card")
+        for uid in ("this-card", "another-idle-card"):
+            updated = dict(row, device_uuid=uid)
+            audit.verify_tail({"144": updated, "191": updated}, "new", uid)
+
+    def test_prepare_only_stages_current_code(self):
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
+            root = Path(tmp) / "new"
+            staging.stage(root)
+            with directory(root):
+                staging.check_stage(root)
+                self.assertFalse(Path("long_variant", audit.STEM + ".xpubin").exists())
+                self.assertFalse(Path(audit.SHORT + ".xpubin").exists())
+                hashes = audit.stage_hashes()
+                target = Path("shared/backends/kunlun_p800/moe_scales.py")
+                self.assertIn(target.as_posix(), hashes)
+                target.write_text("# stale")
+                with self.assertRaisesRegex(ValueError, "Stale"):
+                    audit.stage_hashes()
+                target.unlink()
+                with self.assertRaisesRegex(ValueError, "Stale"):
+                    audit.stage_hashes()
+                Path("replay-source.json").write_text(json.dumps({"replay_schema": 3}))
+                with self.assertRaises(ValueError):
+                    staging.check_stage(root)
+
+    def test_scopes_apply_only_to_private_export(self):
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
+            root = Path(tmp) / "profile"
+            staging.stage(root)
+            with directory(root):
+                runpy.run_path("apply_scope_profile.py")
+                self.assertIn('trace_profile = True', Path("model_timeline.py").read_text(encoding="utf-8"))
+
+
+class HoldoutTest(unittest.TestCase):
+    def test_selection_excludes_question_variants_and_reused_sources(self):
+        q = [(str(i), f"ask {i}", [str(i)], [f"p{i}"], "x") for i in range(16)]
+        ranked = sorted(q, key=lambda x: prep.key("sample", "squad", x[0]))
+        ranked[2] = (ranked[2][0], " " + ranked[0][1].upper(), ["x"], ["extra"], "x")
+        ranked[3] = (*ranked[3][:3], ranked[1][3], "x")
+        picks, excluded = prep.select({"squad": ranked}, per_shard={"squad": 1}, size=1)
+        self.assertEqual(excluded["squad"], 2)
+        self.assertEqual(picks["squad"], ranked[4:10])
+
+    def test_natural_cannot_be_fixed(self):
+        self.assertEqual(runner.validate(sample(), True, "new"), [2] * 128)
+        for field, value in (("natural_sampling", False), ("graph_replays", 126), ("scheduled_items", [])):
+            row = sample()
+            row["audit"][field] = value
+            with self.subTest(field=field), self.assertRaises(AssertionError):
+                runner.validate(row, True, "new")
+        with self.assertRaises(AssertionError):
+            runner.validate(dict(sample(), projection_arm="stock"), True, "new")
+
+    def test_first_eos_exact_and_fields(self):
+        class Tokenizer:
+            eos_token_id = 9
+
+            def token_to_id(self, _):
+                return self.eos_token_id
+
+            def decode(self, ids, **kwargs):
+                return " ".join(str(i) for i in ids)
+
+        tok = Tokenizer()
+        self.assertTrue(scoring.benchmark_score(tok, [4, 9] + [5] * 126, ["The 4."])["correct"])
+        self.assertFalse(scoring.benchmark_score(tok, [4, 5, 9] + [1] * 125, ["4"])["correct"])
+        gold = [str(i) for i in range(100000, 100008)]
+        ids = [int(x) for x in gold] + [100013, 9] + [1] * 118
+        marks = scoring.grade(tok, ["lookup", None, gold, []], ids)
+        self.assertEqual(marks["fields"], 1.)
+        self.assertFalse(marks["correct"])
+
+    def test_incomplete_and_cross_card_reports(self):
+        rows = []
+        for _ in range(6):
+            for domain, count in prep.EACH.items():
+                for _ in range(count):
+                    rows.append(dict(domain=domain, input_hash=str(len(rows)), graph_replays=127,
+                                     score=dict(correct=True, response_tokens=2, fields=1, token_f1=1)))
+        data = dict(protocol=prep.PROTOCOL, manifest=quality.PIN.read_text().strip(),
+                    sampler="natural-greedy-128-before-eos", graph="FULL_DECODE_ONLY",
+                    device_uuid="A", completed=True, samples=rows, binaries=dict.fromkeys(
+                        ["binary", "early", "sampler"], "a" * 64))
+        reports = {k: dict(data, arm=k) for k in quality.ARMS}
+        quality.validate(reports["portable"], "portable")
+        with self.assertRaises(ValueError):
+            quality.validate(dict(reports["portable"], samples=rows[:-1]), "portable")
+        bad = deepcopy(reports)
+        bad["bf16"]["device_uuid"] = "B"
+        with self.assertRaisesRegex(ValueError, "physical"):
+            quality.compare(bad)
+        bad = deepcopy(reports)
+        bad["w8a8"]["samples"] = [rows[1], rows[0]] + rows[2:]
+        with self.assertRaisesRegex(ValueError, "order"):
+            quality.compare(bad)
+
+
+if __name__ == "__main__":
+    unittest.main()
