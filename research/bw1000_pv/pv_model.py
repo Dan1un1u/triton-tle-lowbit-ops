@@ -225,6 +225,7 @@ def main():
     p.add_argument("--mv-o",type=int,help="Joint O encoder and DOT4 mode for Decode only")
     p.add_argument("--mv-shadow",action="store_true")
     p.add_argument("--hidden-qkv",action="store_true",help="D259 shadow or verified time on the captured graph")
+    p.add_argument("--wave-tail",action="store_true",help="Graph-only combined SwiGLU to expert sum")
     p.add_argument("--norm-router",action="store_true",help="Apply a fully shadow-checked post-norm router")
     p.add_argument("--norm-shadow",action="store_true",help="Check post-norm and routing logits during the Decode audit")
     p.add_argument("--refine-v",type=int,choices=(1175,1181,1182,1184,1201,1202,1203,1204,1205))
@@ -348,10 +349,10 @@ def main():
     if args.norm_shadow:
         assert args.mv_shadow and args.page_shadow and args.prefill_map
         options.update(worker_cls="norm_live.PageWorker",worker_extension_cls="norm_live.PageAudit")
-    if args.norm_router:
+    if args.norm_router or args.wave_tail:
         assert not args.norm_shadow and args.page_shadow==args.mv_shadow
         assert args.decode_pages and args.mv_gate==87 and args.prefill_map and args.o_rows
-        names=["router"]+(["hidden"] if args.hidden_qkv else [])
+        names=[k for k,on in (("router",args.norm_router),("hidden",args.hidden_qkv),("tail",args.wave_tail)) if on]
         Path("epilogue-plan.json").write_text(json.dumps(names))
         options.update(worker_cls="decode_bridge.PageWorker",worker_extension_cls="decode_bridge.PageAudit")
     engine = LLM(**options)
@@ -456,6 +457,12 @@ def main():
                 result["hidden_qkv"]=check
                 result["verified"] &= check["verified"]
                 print("Residual to QKV",check["changes"],check["different_rows"],flush=True)
+            if args.wave_tail:
+                tail=rpc(engine,"audit_wave_tail")
+                assert tail["rows"]==6096 and tail["calls"]==48
+                result["wave_tail"]=tail
+                result["verified"] &= tail["verified"]
+                print("Expert tail changes",tail["changes"],"worst L2",tail["worst_l2"],flush=True)
             if args.norm_shadow or args.norm_router:
                 temp=rpc(engine,"audit_norm_route")
                 assert temp["rows"]==result["steps"]==6096
@@ -475,6 +482,12 @@ def main():
             return
         if projections:
             check=report["mv_proof"]=json.loads(Path("mv-checked.json").read_bytes())
+            if args.wave_tail:
+                tail=check["wave_tail"]
+                live=row["audit"]["wave_tail"]
+                assert tail["verified"] and not live["shadow"]
+                assert all(live[k]==tail[k] for k in ("mode","tree","calls","library"))
+                report["wave_tail"]=live
             if args.norm_router:
                 norm=check["norm_router"]
                 live=row["audit"]["norm_router"]

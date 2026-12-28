@@ -77,6 +77,10 @@ class PageWorker(Parent):
         model=self.model_runner.model
         self._router_norm=None
         self._hidden=None
+        self._tail=None
+        if "tail" in plan:
+            from tail_live import DirectTail
+            self._tail=DirectTail(self._projections.shadow)
         if "router" in plan:
             self._router_norm=(Check if self._projections.shadow else DirectRouter)(model)
         if "hidden" in plan:
@@ -91,6 +95,8 @@ class PageAudit(ParentAudit):
             self._router_norm.start()
         if self._hidden is not None:
             self._hidden.begin()
+        if self._tail is not None:
+            self._tail.start()
         return super().begin_native_request()
 
     def finish_native_request(self):
@@ -101,7 +107,12 @@ class PageAudit(ParentAudit):
                                     binary=self._router_norm.compiled)
         if self._hidden is not None:
             rec["hidden_qkv"]=self._hidden.summary()
+        if self._tail is not None:
+            rec["wave_tail"]=self._tail.stamp()
         return rec
+
+    def audit_wave_tail(self):
+        return self._tail.proof()
 
     def audit_norm_route(self):
         return self._router_norm.result()

@@ -106,6 +106,7 @@ def launch():
     p.add_argument("--out", type=Path, required=True, help="New directory for this run")
     p.add_argument("--compiled", type=Path, help="Directory from compile action")
     p.add_argument("--panel", type=Path, help="Include the separately sealed post-selection case set")
+    p.add_argument("--tail-op",type=Path,help="Verified same-board joint SwiGLU and Down replay")
     p.add_argument("--mv-op",type=Path,help="Captured real GEMV inputs and operator correctness on this board")
     p.add_argument("--mv-proof",type=Path,help="Projection shadow checks on the same board and live binary")
     p.add_argument("--route-proof", type=Path, help="Same-board real routed IDs, weights, and captured graph")
@@ -624,6 +625,26 @@ def launch():
             base += "cp " + shlex.quote(str(trace / "page-audit.json")) + ' "$out/page-checked.json"\n'
         else:
             assert "--page-shadow" in a.args and a.action == "model"
+    if a.tail_op or "--wave-tail" in a.args:
+        assert a.tail_op and "--wave-tail" in a.args and a.mv_op and a.verified and a.action in ("model","stage")
+        folder=a.tail_op.resolve(strict=True)
+        tail=json.loads((folder/"wave-tail.json").read_bytes())
+        link=folder/"down_tail.so"
+        assert tail["complete"] and tail["library"]==sha(link)
+        assert tail["tree"]==2 and tail["probe"]["changed"][2]==0 and tail["probe"]["rounds"]==128
+        assert tail["timing"]["graph_replay_verified"] and tail["layers"]==[0,12,24,47]
+        assert len(tail["tests"]["24"])==4
+        for record in tail["tests"]["24"]:
+            assert record["changed"]==[0,0,0] and record["timed"]==0
+            assert max(record["l2"]+[record["timed_l2"]])<.01
+        assert tail["stress"]["mode"]==24 and tail["stress"]["rows"]==8192
+        assert tail["stress"]["changed"][-1]==0
+        assert (folder/"device.txt").read_text()==(a.verified/"device.txt").read_text()
+        account=json.loads((folder/"run.json").read_bytes())
+        assert all(account["source"][k]==sha(HERE/k) for k in
+                   ("down_tail.hip","tail_wave.py","expert_tail.py"))
+        base+="cp "+shlex.quote(str(link))+' "$out/down_tail.so"\n'
+        base+="cp "+shlex.quote(str(folder/"wave-tail.json"))+' "$out/tail-proof.json"\n'
     if a.mv_op or a.mv_proof or "--mv-gate" in a.args or "--mv-o" in a.args:
         assert a.mv_op and a.verified and a.route_proof and a.action in ("model","stage")
         src=a.mv_op.resolve(strict=True)
@@ -664,6 +685,12 @@ def launch():
             assert po["bus"]==op["bus"] and po["attention"]==proof["binary"]
             assert (folder/"device.txt").read_text()==(a.verified/"device.txt").read_text()
             assert all(mb["source"][k]==sha(HERE/k) for k in ("mv_live.py","mv_device.py"))
+            if "--wave-tail" in a.args:
+                chosen=po["wave_tail"]
+                assert chosen["verified"] and chosen["shadow"] and chosen["changes"]==[0]*6
+                assert chosen["library"]==tail["library"] and chosen["rows"]==6096 and chosen["mode"]==24
+                assert all(mb["source"][k]==sha(HERE/k) for k in
+                           ("decode_bridge.py","tail_live.py","tail_wave.py","down_tail.hip","pv_model.py"))
             if "--norm-router" in a.args:
                 norm=po["norm_router"]
                 assert norm["rows"]==6096 and norm["layers"]==list(range(48)) and norm["checked"]

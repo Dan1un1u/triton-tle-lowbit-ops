@@ -54,7 +54,7 @@ POLICIES["guard43"] = tuple(
     for t in POLICIES["guarded"]
 ) + ("1215/24576,32768/43",)
 PREP = ("capture", "compile", "op", "experts", "moe", "route", "pages", "mv")
-STAGES = PREP + ("bridge-shadow", "bridge-fixed", "bridge-natural", "hidden-shadow", "hidden-fixed", "norm-shadow", "fixed", "down-cross", "rank-control", "qkv-cross", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
+STAGES = PREP + ("tail-probe", "bridge-shadow", "bridge-fixed", "bridge-natural", "hidden-shadow", "hidden-fixed", "norm-shadow", "fixed", "down-cross", "rank-control", "qkv-cross", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
 
 
 def parser():
@@ -86,7 +86,7 @@ def parser():
                     help="Fused Prefill QKV producer. Decode always keeps the original path.")
     ap.add_argument("--o-rows",action="store_true",
                     help="Use row reciprocal correction for O and audit against the complete-division path")
-    ap.add_argument("--epilogues",nargs="+",choices=("router","hidden"),default=(),
+    ap.add_argument("--epilogues",nargs="+",choices=("router","hidden","tail"),default=(),
                     help="Named graph changes for bridge-* steps only. Baselines stay unchanged.")
     ap.add_argument("--cohort-cases",nargs="+",type=int,choices=range(64))
     ap.add_argument("--cohort-layers",nargs="+",type=int,choices=range(48))
@@ -264,11 +264,18 @@ def design(a):
                 *(["--panels","53","81","85","86","87"] if rank else ["--panels","53"] if panel else []))
             run("mvshadow",*projection,"model",*model,"--rounds","1","--solo","--mv-shadow","--mv-o","12",
                 "--mv-gate",mv_mode,*(["--page-shadow"] if panel else []))
+        elif step=="tail-probe":
+            run("tail-build","tail-build")
+            emit(*py,HERE/"linked_isa.py","--tail",root/"tail-build",reserve("tail.json"))
+            run("tail-probe","--inputs",root/"route/gemv-input","--first-inputs",moe,
+                "--compiled",root/"tail-build","tail-wave")
         elif step.startswith("bridge-"):
-            flags=[{"router":"--norm-router","hidden":"--hidden-qkv"}[k] for k in extras]
-            trace=[*projection,"--mv-proof",root/"bridge-shadow","--page-proof",root/"bridge-shadow"]
+            labels={"router":"--norm-router","hidden":"--hidden-qkv","tail":"--wave-tail"}
+            flags=[labels[k] for k in extras]
+            bound=projection+(["--tail-op",root/"tail-probe"] if "tail" in extras else [])
+            trace=[*bound,"--mv-proof",root/"bridge-shadow","--page-proof",root/"bridge-shadow"]
             if step=="bridge-shadow":
-                run(step,*projection,"model",*active,"--rounds","1","--solo","--mv-shadow","--page-shadow",*flags)
+                run(step,*bound,"model",*active,"--rounds","1","--solo","--mv-shadow","--page-shadow",*flags)
             elif step=="bridge-fixed":
                 run(step,*trace,"model",*active,"--rounds","16","--solo","--timeline",*flags)
             elif step=="bridge-natural":

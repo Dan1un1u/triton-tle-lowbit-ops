@@ -73,6 +73,24 @@ class Protocol(unittest.TestCase):
         with self.assertRaises(AssertionError):
             aligned(old, new)
 
+    def test_decode_tail_bound_to_current_op(self):
+        import tempfile
+        import next_run
+        with tempfile.TemporaryDirectory() as tmp:
+            args=["--root",tmp,"--cases",tmp,"--gpu","mock","--arm","panel","--policy","guard43",
+                  "--gate","pack4_kn","--rank-gate","87","--page","flip8","--matched-controls",
+                  "--qkv-layout","q32_vec2_rcp","--o-rows","--steps","tail-probe","fixed","bridge-shadow",
+                  "bridge-fixed","candidate","bridge-natural","--epilogues","tail"]
+            calls,_=next_run.design(next_run.parser().parse_args(args))
+            self.assertEqual(len(calls),8)
+            self.assertEqual(calls[0][-1],"tail-build")
+            self.assertIn("--tail",calls[1])
+            self.assertEqual(calls[2][-1],"tail-wave")
+            self.assertEqual(Path(calls[2][calls[2].index("--inputs")+1]).name,"gemv-input")
+            for j,cmd in enumerate(calls):
+                self.assertEqual("--wave-tail" in cmd,j in (4,5,7))
+                self.assertEqual("--tail-op" in cmd,j in (4,5,7))
+
     def test_bridge_graph_does_not_rewrite_controls(self):
         import tempfile
         import next_run
