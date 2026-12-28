@@ -70,7 +70,9 @@ def measure(doc,run,ask_cases,publish,path):
         temporal=[]
         for pos,arm in steps(group):
             case=recent[pos]
-            row=run(arm,group*4+pos,case[1],case)
+            ids=case[1][1]
+            assert len(ids)==32768 and isinstance(ids[0],int)
+            row=run(arm,group*4+pos,ids,case)
             temporal.append([pos,arm])
             output[pos].append(row)
         order=[col[0]["pages"] for col in output]

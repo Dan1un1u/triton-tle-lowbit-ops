@@ -94,6 +94,22 @@ def score(packet,board):
                 scores=results,intervals=clustered(cohort,read(E/"prefix_ci.json")["groups"]["bundles"]))
 
 
+def interactions(raw,earlier):
+    """Trace propagation separately from the kernel's same-input error."""
+    summary={}
+    for name in ("off","current"):
+        first,again=({r["input"]:r for row in cohort for r in row if r["name"]==name}
+                      for cohort in (earlier,raw))
+        assert len(first)==384 and set(first)==set(again)
+        repaired=np.array([again[q]["repairs"] for q in first])
+        summary[name]=dict(repairs=repaired.mean(0).tolist(),
+                           same_repair=sum(first[q]["repairs"]==again[q]["repairs"] for q in first),
+                           same_ids=sum(first[q]["output_hash"]==again[q]["output_hash"] for q in first),
+                           changed=sum(first[q]["score"]["correct"]!=again[q]["score"]["correct"] for q in first))
+    assert summary["off"]["repairs"][:2]==summary["current"]["repairs"][:2]
+    return summary
+
+
 def page(v):
     rows=["# 同一个物理页顺序下，PV 会改变多少道题的得分","",
           "单卡、同一引擎，仍用 32K 输入、128 输出、8K 分块和 127 次 Decode 图重放。"
@@ -119,6 +135,19 @@ def page(v):
         gap=s[a]["macro"]-s[b]["macro"]
         lo,hi=v["intervals"][k]
         rows.append(f"- {label}，等权得分差 {gap*100:+.2f} 个百分点，95% 区间 [{lo*100:+.2f}, {hi*100:+.2f}]。")
+    i=v.get("trace")
+    if i:
+        rows+=["","## 完整推理和离线输入回放的区别","",
+               "表中前四个数字是本次每个分块平均有多少层触发过修复。后三列是同一配置与相同题目的无插桩配对计时对照。","",
+               "| PV | 8K | 16K | 24K | 32K | 四块修复层数相同 | 输出摘要相同 | 命中状态变化 |",
+               "|---|---:|---:|---:|---:|---:|---:|---:|"]
+        for k,t in (("off","浮点"),("current","混合")):
+            r=i[k]
+            rows.append(f"| {t} | "+" | ".join(f"{cnt:.3f}" for cnt in r["repairs"])+
+                        f" | {r['same_repair']}/384 | {r['same_ids']}/384 | {r['changed']}/384 |")
+        rows+=["","切换 PV 后，前层的输出成为下一层的输入，所以哪怕题目和物理页都相同，修复层数也会变。"
+               "逐层回放时每层 Q/K/V 已固定，不包含这种传播。这里统计触发过修复的层数，不等于实际修复的行数或数据量。"
+               "跨批总命中相同也不代表答对的是同一批题。没有记录未插桩请求的物理页序，不能据此把所有跨批差异都归给页序。"]
     rows+=["","原生 W8A8 比较同一题、不同进程的评分，不要求其采用相同页布局。区间按任务内来源或共享前缀聚类，10,000 次重抽。"
            "仅首个 EOS 前的内容参与计分。题库与之前重复使用，不据此断言两个算法严格等效。","",
            "[独立复核脚本](page_score.py) · [交错排程和页序核对](same_pages.py) · [原始读数](../evidence/consumer_pages.json)"]
@@ -142,6 +171,9 @@ if __name__=="__main__":
         trial=read(E/"prefix_live_local.json")
     packet=read(args.run) if args.run else read(evidence)["raw"]
     result=score(packet,trial["formal"])
+    if not args.out:
+        earlier=read(E/"consumer_engine.json")["raw"]["natural"]["rows"]+read(E/"consumer_pair384.json")["extra"]["rows"]
+        result["trace"]=interactions(packet["rows"],earlier)
     report=page(result)
     if args.out:
         with args.out.open("x",encoding="utf8") as f:

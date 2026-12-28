@@ -308,6 +308,28 @@ class ConsumerSets(unittest.TestCase):
         with self.assertRaises(AssertionError):
             schedule(mock)
 
+    def test_observed_four_request_driver_passes_only_token_ids(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from page_score import schedule
+        import same_pages
+        prompt=[1]*32768
+        cases=((None,i,str(i),["domain",prompt,"gold"],str(i),0,0) for i in range(384))
+        order=[f"{j+1:064x}" for j in range(4)]
+        calls=[]
+        def run(name,j,ids,case):
+            self.assertIs(prompt,ids)
+            self.assertEqual(case[2],str(j))
+            page=order[len(calls)%4]
+            calls.append(name)
+            return dict(index=j,name=name,input=case[2],pages=page)
+        packet=dict(build={"panel":384},forced=False,rounds=1,
+                    warmups=[{"pages":k} for k in order],timings=[1]*4)
+        with redirect_stdout(StringIO()):
+            same_pages.measure(packet,run,cases,lambda *a:None,None)
+        schedule(packet)
+        self.assertEqual(Counter(calls),{"off":400,"current":400})
+
     def test_observer_restores_untouched_metadata_builder(self):
         import same_pages
         from types import SimpleNamespace
