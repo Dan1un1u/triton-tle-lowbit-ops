@@ -186,6 +186,8 @@ python3 -B "$S/token_curve.py" collect "$OUT" "$OUT/curve.json" "${curve[@]}"
 
 ## 从自然请求观察短回答
 
+[按题实测](ANSWERS.md) · [相同步数复核](ANSWER_DEPTH.md)。另有[短块异步范围检查](LEAD.md)作为独立调度消融。
+
 普通 `panel` 和 `score` 完成后，可以在同一张卡另启动三个时间戳观测进程。这里仍生成 128 步，在已有评分器认定的 EOS 位置取时间。每档固定抽 96 题，与全量的 384 题按输入摘要逐题对应。每条请求必须满足调度和派发要求。
 
 ```bash
@@ -196,6 +198,7 @@ for arm in prefix-live-local bf16 w8a8; do
 done
 python3 -B "$S/answer_timing.py" "$OUT/ledger.json" "$OUT/fixed_lengths.json" \
     "$OUT/answers.json" "${stamps[@]}"
+python3 -B "$S/answer_depth.py" "$OUT/ledger.json" "$OUT/answers.json" "$OUT/ci.json" "$OUT/answer-depth.md"
 ```
 
 ## 可选的微基准

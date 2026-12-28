@@ -14,6 +14,11 @@ MODE=0
 ISSUED=0
 USED=0
 CONTEXTS=(8192,32768)
+# Consume pages through regular requests only. The first three slots
+# reproduce length_check. With 259 free pages, releasing in reverse
+# order after this eight-request sequence restores the initial order.
+# Never assume a match: compare every observed page digest and logit.
+WITNESS=(8192,16384,32768,16384,32768,32768,8192,32768)
 NAMES=("serial","gather_first","mask_first","pinned")
 
 
@@ -141,7 +146,8 @@ def compare(engine,ask,rpc,report,args,prompt):
         assert sha256((path/label).read_bytes()).hexdigest()==digest
     doc=dict(build=s,rounds=args.repeats,warmups=[],rows=[],done=False)
     checked={}
-    def run(i,n,m):
+    repairs={}
+    def run(i,n,m,slot=None):
         check=i<0
         if check:
             assert rpc(engine,"begin_route_layout_audit","record",0,n//8192)==[0]
@@ -158,14 +164,18 @@ def compare(engine,ask,rpc,report,args,prompt):
             assert chk["pages"]==n//128+1 and chk["logits"]["rows"]==128
             proof=dict(prompt=token_hash(prompt[:n]),order=chk["page_order_sha256"],
                        logits=chk["logits"]["full_logits_sha256"],repairs=v["repairs"])
-            assert checked.setdefault(n,proof)==proof,(n,m)
+            assert WITNESS[slot]==n
+            prior=checked.setdefault(slot,proof)
+            diff=[k for k in prior if proof[k]!=prior[k]]
+            assert not diff,(n,m,slot,diff)
+            v["witness"]=slot
             v["proof"]=proof
-        assert v["repairs"]==checked[n]["repairs"]
+        assert v["repairs"]==repairs.setdefault(n,v["repairs"])
         print("PX_LEAD",i,n,m,expected,round(v["prefill_s"],6),round(v["wall_s"],6),flush=True)
         return v
-    for n in CONTEXTS:
-        for m in range(4):
-            doc["warmups"].append(run(-1,n,m))
+    for m in range(4):
+        for slot,n in enumerate(WITNESS):
+            doc["warmups"].append(run(-1,n,m,slot))
     for t in order(args.repeats):
         doc["rows"].append(run(*t))
         publish(args.output,doc)

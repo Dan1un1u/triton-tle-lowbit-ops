@@ -4,7 +4,7 @@ from statistics import median
 import json
 import math
 
-from lead_guard import order,CONTEXTS,NAMES
+from lead_guard import order,CONTEXTS,NAMES,WITNESS
 from score_lengths import FORCED,METRICS
 
 
@@ -17,7 +17,9 @@ def summarize(trace,case,proof):
     assert s["k640"]==case["k640"]==proof["k640"] and case["sampler_sha"]==s["sampler"]
     assert all(len(d)==64 and int(d,16)>0 for d in s["files"].values())
     expected={r["length"]:r for r in proof["rows"]}
-    warm=[(-1,n,k) for n in CONTEXTS for k in range(4)]
+    warm=[(-1,n,k) for k in range(4) for n in WITNESS]
+    proofs={}
+    count_warm=0
     schedule=list(order(trace["rounds"]))
     assert len(trace["warmups"])==len(warm) and len(trace["rows"])==len(schedule)
     groups={}
@@ -32,15 +34,20 @@ def summarize(trace,case,proof):
         assert row["int8_qk"]==row["bounded"]==b*48
         assert row["early"]==row["direct_sample"]==dict.fromkeys(("8192","16384")[:b],48)
         assert row["input_moves"]==[0,min(b,2)*48,b*48]
-        assert row["binaries"]==dict.fromkeys(("24576","32768") if b==4 else (),s["k640"])
+        assert row["binaries"]==dict.fromkeys(("24576","32768")[:max(0,b-2)],s["k640"])
         assert len(row["events_ms"])==b+1
         assert all(math.isfinite(y) and y>0 for y in row["events_ms"]+[row[m] for m in METRICS])
         assert fallback.setdefault(n,row["repairs"])==row["repairs"]
         if idx<0:
             target=expected[n]
             p=row["proof"]
-            assert p["prompt"]==target["prompt"] and p["order"]==target["page_order_sha256"]
-            assert p["logits"]==target["logits"]["full_logits_sha256"]
+            slot=count_warm%len(WITNESS)
+            count_warm+=1
+            assert row["witness"]==slot and WITNESS[slot]==n
+            assert p["prompt"]==target["prompt"] and p==proofs.setdefault(slot,p)
+            if slot<3:
+                assert p["order"]==target["page_order_sha256"]
+                assert p["logits"]==target["logits"]["full_logits_sha256"]
             assert target["logits"]["rows"]==128 and p["repairs"]==row["repairs"]
         else:
             groups[idx,n,k]=[1000*row[metric] for metric in METRICS]+row["events_ms"][:-1]
@@ -67,7 +74,7 @@ def table(data):
                 cells.append("—")
             lines.append(f"| {n//1024}K | {label} | "+" | ".join(cells)+" |")
     lines+=["","检查对象是 Q、K 和 V 的尺度。原顺序先等设备返回检查位，再按固定布局整理 Q 尺度和抽取 K 样本。三个变体均先提交与检查结果无关的整理工作。所有下标只依赖形状。只有范围有效才允许执行采样、分桶、矩阵乘和写出。第三种顺序还在当前流中记录事件，主机仅读取确认完成的锁页内存。","",
-            "对照使用 12 号目录中的权重、路由、192 簇主核和 Decode 图。预热对每种顺序分别核对页序、128 行词表结果和修复次数。正式的独立目录成绩仍以[无追踪复跑](RESULTS.md)为准。本表只能说明在当前负载下重新排序可节省的时间。","",
+            "对照使用 12 号目录中的权重、路由、192 簇主核和 Decode 图。预热按 8、16、32、16、32、32、8、32K 的顺序正常请求，每种方案一组。不改写页表。逐位置核对四种方案的物理页序、128 行词表结果和修复次数，并对前 3 个位置额外核对原始独立验证记录。这些预热不计入性能。正式的独立目录成绩仍以[无追踪复跑](RESULTS.md)为准。本表只能说明在当前负载下重新排序可节省的时间。","",
             "[同引擎记录](../evidence/prefix_lead.json) · [调度对照](lead_guard.py)"]
     return "\n".join(lines)+"\n"
 

@@ -16,6 +16,31 @@ import json
 
 
 class PrefixDriver(unittest.TestCase):
+    def test_capped_answer_latency_is_not_an_extra_step(self):
+        from answer_depth import components
+        ref=[128,None,list(range(60,60+256,2))]
+        new=[128,None,list(range(40,40+384,3))]
+        self.assertEqual(components(ref,new),[20,-127,-107,0,-107])
+        ref[0]=6
+        new[0]=9
+        self.assertEqual(components(ref,new),[20,-6,14,-9,5])
+        self.assertEqual(components(new,ref),[-20,6,-14,9,-5])
+        ref[0]=0
+        self.assertEqual(components(ref,new),[20,0,20,-27,-7])
+
+    def test_lead_witness_returns_free_page_order(self):
+        from lead_guard import WITNESS
+        self.assertEqual(WITNESS[:3],tuple(n for _,n in d.schedule(1))[:3])
+        # 260 blocks, one reserved. Consecutive 8K requests to this
+        # allocator do not start on the same pages.
+        start=list(range(1,260))
+        self.assertNotEqual(start[:65],start[65:130])
+        queue=start[:]
+        for ctx in WITNESS:
+            pages=ctx//128+1
+            queue=queue[pages:]+queue[:pages][::-1]
+        self.assertEqual(start,queue)
+
     def test_lead_staging_and_balance(self):
         from lead_guard import transform,order,CONTEXTS
         from collections import Counter

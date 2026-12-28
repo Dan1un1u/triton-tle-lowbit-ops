@@ -498,6 +498,9 @@ def check_expansion(original,ref):
             obs=read("prefix_answers")
             assert answer_timing.summarize(obs,audit)==obs["summary"]
             assert Path(__file__).with_name("ANSWERS.md").read_text(encoding="utf8")==answer_timing.table(obs["summary"])
+            import answer_depth
+            depth=answer_depth.analyze(audit,obs,read("prefix_ci")["groups"])
+            assert Path(__file__).with_name("ANSWER_DEPTH.md").read_text(encoding="utf8")==answer_depth.table(depth)
         if optional("prefix_qa_clocks"):
             from timed_qa import report as clocks
             assert Path(__file__).with_name("COST.md").read_text(encoding="utf8")==clocks(audit,read("prefix_qa_clocks"))

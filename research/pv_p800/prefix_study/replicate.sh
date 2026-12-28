@@ -77,7 +77,8 @@ lead)
     ;;
 answers)
     : "$PV_CASES"
-    fresh "$out/answers.json" "$out/answers.md"
+    fresh "$out/answers.json" "$out/answers.md" "$out/answer-depth.md"
+    test -s "$out/ci.json"
     test -s "$out/ledger.json"
     test -s "$out/fixed_lengths.json"
     set --
@@ -86,6 +87,7 @@ answers)
         set -- "$@" "$arm=$out/$arm/run/results/length_answers.json"
     done
     python3 -B "$S/answer_timing.py" "$out/ledger.json" "$out/fixed_lengths.json" "$out/answers.json" "$@"
+    python3 -B "$S/answer_depth.py" "$out/ledger.json" "$out/answers.json" "$out/ci.json" "$out/answer-depth.md"
     ;;
 trace)
     fresh "$out/attention.json" "$out/attention.md"
