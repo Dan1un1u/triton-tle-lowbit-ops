@@ -353,6 +353,7 @@ def overlay(tree, args, job):
         tp_codec=tp_codec,
         decode_packet=decode_packet,
         capture=args.capture,
+        placement_log=getattr(args, "placement_log", False),
         paired=args.paired,
         pair_tp=getattr(args, "pair_tp", False),
         paired_reference=getattr(args, "paired_reference", None),
@@ -854,7 +855,24 @@ def main():
         help="alternate control and a codec with the same graph. e2g32s256, e2m6g32 and seq variants use e2g32 as control, otherwise none",
     )
     parser.add_argument("--paired-reference", choices=["dual_flow", "dual_plan"])
+    parser.add_argument(
+        "--placement-log",
+        action="store_true",
+        help="Record per-owner counts and decisions. Diagnostic, never a speed run.",
+    )
     args = parser.parse_args()
+    if args.placement_log and (
+        args.tp_codec not in tp_modes.WIDE
+        or args.paired
+        or args.pair_tp
+        or args.panel
+        or args.capture
+        or args.profile
+        or args.paired_reference
+    ):
+        parser.error(
+            "placement diagnostics require one single wide path in an isolated run"
+        )
     if args.tp_codec in (tp_modes.STRIPED, tp_modes.NINE) and (
         args.variant != "dual_square" or args.paired_reference
     ):
@@ -947,6 +965,7 @@ def main():
         samples=args.samples,
         profile=args.profile,
         capture=args.capture,
+        placement_log=getattr(args, "placement_log", False),
         panel=args.panel,
         round_sweep=args.round_sweep,
         gate_silu=args.gate_silu,
@@ -1023,9 +1042,21 @@ def main():
         label += "_" + args.tp_codec
     if args.decode_packet:
         label += "_packet"
-    save(work / "rows.json", {label: rows})
+    if args.placement_log:
+        for rank in (0, 1):
+            root = Path(str(work) + f"-{args.shard}-block-dev")
+            assert all(
+                (root / f"placement-{rank}-{i}.json").is_file()
+                for i in range(2 + args.samples)
+            )
+    save(
+        work / ("diagnostic_rows.json" if args.placement_log else "rows.json"),
+        {label: rows},
+    )
     print(
-        "DIAGNOSTIC ONLY" if args.capture or args.profile or args.panel else "MEDIANS",
+        "DIAGNOSTIC ONLY"
+        if args.capture or args.profile or args.panel or args.placement_log
+        else "MEDIANS",
         args.variant,
         [statistics.median(x[k] for x in rows) for k in hf.audit.TIMES],
     )

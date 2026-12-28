@@ -19,6 +19,9 @@ import triton.language as tl
 import mlp_kernels as mk
 import order
 
+# Filled only when a diagnostic run requests an in-process copy of the plan.
+recorded_plans = None
+
 
 @triton.jit
 def _metadata(R, Ends, P):
@@ -238,6 +241,8 @@ def run(
     t = torch.empty(65536, device=dev, dtype=torch.float32)
     _sizes[(1,)](gp[0], o, hot, plan, mode, num_warps=2)
     _descriptors[(128,)](plan, tasks, num_warps=1)
+    if recorded_plans is not None:
+        recorded_plans.append(plan)
     if scatter is not None:
         import owner_balance
 

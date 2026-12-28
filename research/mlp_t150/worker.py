@@ -270,6 +270,11 @@ def begin(rank):
             tp_path.begin_packet()
     RANK = rank
     N += 1
+    if CONFIG.get("placement_log"):
+        import owner_split
+
+        assert owner_split.recorded_plans is None
+        owner_split.recorded_plans = []
     if CONFIG.get("panel"):
         import mlp_panel
 
@@ -332,6 +337,19 @@ def entered(layer, codes, scales, ids, weights, x):
 
 def finish():
     assert calls == 192, (RANK, calls)
+    if CONFIG.get("placement_log"):
+        import owner_split
+
+        plans = owner_split.recorded_plans
+        assert plans is not None and len(plans) == 192
+        # Capture only populations and plan prefixes. Do not export token IDs.
+        z = torch.stack(plans).cpu()
+        owner_split.recorded_plans = None
+        assert tuple(z.shape) == (192, 7, 128) and (z[:, 2].sum(1) == 32768).all()
+        out = z[:, [2, 3, 5, 6], :].tolist()
+        (OUT / f"placement-{RANK}-{N}.json").write_text(
+            json.dumps(out, separators=(",", ":"))
+        )
     if CONFIG.get("tp_codec", "none") != "none" or CONFIG.get("decode_packet"):
         import tp_path
 
