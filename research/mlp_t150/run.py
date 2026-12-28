@@ -355,6 +355,22 @@ def overlay(tree, args, job):
             "    tok, samples = inputs()",
             f"    tok, samples = inputs()\n    from warmcal import warmup_ids\n    ids = warmup_ids(tok, ids, text_only={tp_codec in tp_modes.TEXT_CAL})\n    report['placement_input_sha256'] = token_hash(ids)",
         )
+    if getattr(args, "memory_probe", False):
+        # Keep the timed worker and its module hashes unchanged for normal runs.
+        name = "memory_probe.py"
+        shutil.copyfile(HERE / name, m / name)
+        paths.append("qwen3_int8/" + name)
+        srcs["research/mlp_t150/" + name] = digest(HERE / name)
+        change(
+            m / "mlp_worker.py",
+            "    N += 1\n",
+            "    N += 1\n    import memory_probe\n    memory_probe.begin()\n",
+        )
+        change(
+            m / "mlp_worker.py",
+            "    return rec\n",
+            '    import memory_probe\n    memory_probe.end(OUT, CONFIG["tp_codec"], RANK, N)\n    return rec\n',
+        )
     hashes = {k: digest(tree / k) for k in paths}
     meta = dict(
         sources=hashes,
@@ -379,6 +395,8 @@ def overlay(tree, args, job):
         input_digest=digest(m / "stage_inputs.json"),
         driver=digest(bench),
     )
+    if getattr(args, "memory_probe", False):
+        meta["memory_probe"] = True
     meta["source_id"] = hashlib.sha256(
         json.dumps(hashes, sort_keys=True).encode()
     ).hexdigest()
@@ -889,7 +907,25 @@ def main():
         action="store_true",
         help="Record per-owner counts and decisions. Diagnostic, never a speed run.",
     )
+    parser.add_argument(
+        "--memory-probe",
+        action="store_true",
+        help="Untimed memory accounting for cols3/seq48wide.",
+    )
     args = parser.parse_args()
+    if args.memory_probe and (
+        args.tp_codec not in ("cols3", "seq48wide")
+        or args.placement_log
+        or args.paired
+        or args.panel
+        or args.profile
+        or args.capture
+        or args.pair_tp
+        or args.paired_reference
+        or not args.decode_packet
+        or args.variant != "dual_square"
+    ):
+        parser.error("memory diagnostics require an isolated cols3 or seq48wide replay")
     if args.placement_log and (
         args.tp_codec not in tp_modes.WIDE
         or args.paired
@@ -1004,6 +1040,8 @@ def main():
         tp_codec=args.tp_codec,
         decode_packet=args.decode_packet,
     )
+    if args.memory_probe:
+        manifest["memory_probe"] = True
     save(work / "manifest.json", manifest)
     job = work / f"{work.name}-{args.shard}-block-dev"
     job.mkdir()
@@ -1072,6 +1110,25 @@ def main():
         label += "_" + args.tp_codec
     if args.decode_packet:
         label += "_packet"
+    if args.memory_probe:
+        root = Path(str(work) + f"-{args.shard}-block-dev")
+        samples = []
+        for rank in (0, 1):
+            for i in range(2 + args.samples):
+                entry = json.loads((root / f"memory-{rank}-{i}.json").read_bytes())
+                assert (entry["rank"], entry["request"], entry["codec"]) == (
+                    rank,
+                    i,
+                    args.tp_codec,
+                )
+                samples.append(entry)
+        save(
+            work / "memory.json",
+            dict(
+                manifest=manifest, runs=samples, inputs=[r["input_hash"] for r in rows]
+            ),
+        )
+        return
     if args.placement_log:
         for rank in (0, 1):
             root = Path(str(work) + f"-{args.shard}-block-dev")
