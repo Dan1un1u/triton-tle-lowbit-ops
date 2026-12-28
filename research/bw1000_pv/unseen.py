@@ -1,4 +1,4 @@
-"""Pre-register and reconstruct one independent 384-prompt panel, outside Git.
+"""Pre-register and reconstruct independent 384-prompt panels, outside Git.
 
 Export the two legacy builders locally. Build inside the existing offline image
 with verified corpora, the original T150 cases and local tokenizer mounted read-only.
@@ -73,7 +73,19 @@ def questions(pool, domain, count, base, fresh):
     raise ValueError(f"Insufficient unseen questions for {domain}: {len(selected)}")
 
 
-def build(source, cases, tokenizer, out):
+def panel_rows(pool, domain, count, base, fresh, series):
+    # Select by fixed source order before tokenization or access to predictions.
+    assert series in (1, 2)
+    rows=questions(pool, domain, series*count, base, fresh)
+    known=rows[:-count]
+    picked=rows[-count:]
+    assert len(picked)==count and len(known)==(series-1)*count
+    for key in (lambda q:q[0], lambda q:fresh.normalize(q[1])):
+        assert set(map(key,picked)).isdisjoint(map(key,known))
+    return picked
+
+
+def build(source, cases, tokenizer, out, series=1):
     from transformers import AutoTokenizer
     from tokenizers import Tokenizer
     if not __debug__:
@@ -84,8 +96,11 @@ def build(source, cases, tokenizer, out):
     assert digest(tokenizer / "tokenizer.json") == fresh.TOKENIZER
     raw = Tokenizer.from_file(str(tokenizer / "tokenizer.json"))
     bot = AutoTokenizer.from_pretrained(str(tokenizer), local_files_only=True)
-    result = dict(protocol=PROTOCOL, parent=PRIMARY, builders=BUILDERS, source=base.PINS,
-                  lookup=LOOKUP, tokenizer=fresh.TOKENIZER, lookup_seeds=[2048, 2144],
+    assert series in (1, 2)
+    start=2048+(series-1)*96
+    protocol=PROTOCOL if series==1 else "bw-followup-distinct-v2"
+    result = dict(protocol=protocol, parent=PRIMARY, builders=BUILDERS, source=base.PINS,
+                  lookup=LOOKUP, tokenizer=fresh.TOKENIZER, lookup_seeds=[start, start+96],
                   excluded_qa_per_domain=1024, inputs={}, identities={}, files={})
     deck = [[] for _ in range(6)]
     def add(i, item, identity, group):
@@ -100,7 +115,7 @@ def build(source, cases, tokenizer, out):
         src = source / (name + ".json")
         assert digest(src) == base.PINS[name]
         texts, pool = getattr(base, name)(json.loads(src.read_bytes()))
-        rows = questions(pool, name, n*6, base, fresh)
+        rows = panel_rows(pool, name, n*6, base, fresh, series)
         print(name, len(pool), len(rows), flush=True)
         for j, row in enumerate(fresh.encode_all(raw, name, texts, rows)):
             assert token_hash(row["input"]) == row["request_sha256"]
@@ -113,9 +128,10 @@ def build(source, cases, tokenizer, out):
     literal = b"if not 0 <= i < 376:"
     assert data.count(literal) == 1
     ext = types.ModuleType("bw_lookup_next")
-    exec(compile(data.replace(literal, b"if not 2048 <= i < 2144:"), "extended_lookup", "exec"), ext.__dict__)
+    allowed=f"if not {start} <= i < {start+96}:".encode()
+    exec(compile(data.replace(literal, allowed), "extended_lookup", "exec"), ext.__dict__)
     for j in range(96):
-        seed = 2048+j
+        seed = start+j
         ident = base.key("lookup", seed)
         add(j//16, ["lookup", *ext.example(bot, seed)], ident, ident[:16])
     out.mkdir(exist_ok=False, mode=0o700)
@@ -129,7 +145,7 @@ def build(source, cases, tokenizer, out):
     info = out / "panel.json"
     info.write_bytes((json.dumps(result, indent=2, sort_keys=True) + "\n").encode())
     print("seal", digest(info))
-    if SEAL:
+    if series==1:
         assert digest(info) == SEAL
 
 
@@ -151,10 +167,11 @@ if __name__ == "__main__":
     p.add_argument("--source", type=Path)
     p.add_argument("--cases", type=Path)
     p.add_argument("--tokenizer", type=Path)
+    p.add_argument("--series",type=int,choices=(1,2),default=1)
     args = p.parse_args()
     if args.action == "export":
         export(args.out)
     if args.action == "build":
-        build(args.source, args.cases, args.tokenizer, args.out)
+        build(args.source, args.cases, args.tokenizer, args.out, args.series)
     if args.action == "verify":
         print(len(verify(args.out)["inputs"]), SEAL)
