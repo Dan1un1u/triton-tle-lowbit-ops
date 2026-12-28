@@ -104,6 +104,11 @@ def install():
                 import seq_panel
 
                 assert callable(seq_panel.pre)
+        if CONFIG.get("pair_tp") and "qwen3_int8/seq_uneven.py" in CONFIG["sources"]:
+            # Audit the paired reference before the first candidate sample.
+            import seq_uneven
+
+            assert callable(seq_uneven.best)
         tp_path.install()
     if CONFIG["decode"] != "frozen":
         import decode_kernels
