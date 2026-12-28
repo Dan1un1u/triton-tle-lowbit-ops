@@ -85,6 +85,8 @@ def trial(pair, c, a):
             if tag.startswith("mix")
             else 2
         )
+        if tag.startswith("wide"):
+            mode = int(tag[4:])
         n = (
             int(tag[3:])
             if tag.startswith(("mix", "hot"))

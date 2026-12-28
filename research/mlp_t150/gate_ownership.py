@@ -24,6 +24,18 @@ def tails(x, y):
     return (a, b) if a * b and a + b <= 128 else (0, 0)
 
 
+def wide_tails(x, y, policy):
+    a, b = x % 256, y % 256
+    ok = a > 0 and b > 0 and a + b <= 256
+    if policy == "wide5":
+        ok = ok and max(a, b) <= 128
+    if policy == "wide6":
+        ok = ok and max(a, b) > 128
+    if policy == "wide7":
+        return (x, y) if x + y <= 256 else tails(x, y)
+    return (a, b) if ok else tails(x, y)
+
+
 def portions(a, b, policy):
     # Entry i is (how much of source i is assigned to the other die), one K half.
     if policy == "full":
@@ -32,6 +44,8 @@ def portions(a, b, policy):
         return list(zip(a, b))
     if policy == "tails":
         return [tails(x, y) for x, y in zip(a, b)]
+    if policy in ("wide4", "wide5", "wide6", "wide7"):
+        return [wide_tails(x, y, policy) for x, y in zip(a, b)]
     if policy.startswith("hot"):
         hot = top([x + y for x, y in zip(a, b)], int(policy[3:]))
         return [(0, 0) if i in hot else pair for i, pair in enumerate(zip(a, b))]

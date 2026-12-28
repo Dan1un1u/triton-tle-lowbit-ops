@@ -47,6 +47,24 @@ def _sizes(Ends, Inbox, Hot, Plan, MODE: tl.constexpr):
     if MODE == 0:
         p = a * 0
         q = b * 0
+    elif MODE == 4 or MODE == 5 or MODE == 6 or MODE == 7:
+        # The row floor is 128, the matrix CTA loads a 256x128 twin.
+        # Both ranks derive the same decision solely from the two counts.
+        u0 = a % 256
+        u1 = b % 256
+        large = (u0 > 0) & (u1 > 0) & (u0 + u1 <= 256)
+        if MODE == 5:
+            large = large & (u0 <= 128) & (u1 <= 128)
+        if MODE == 6:
+            large = large & ((u0 > 128) | (u1 > 128))
+        p = tl.where(large, u0, tl.where(fits, x, 0))
+        q = tl.where(large, u1, tl.where(fits, y, 0))
+        if MODE == 7:
+            # Give away a suffix even when the 128+128 split would not
+            # reduce padding, but only for complete expert populations.
+            small = (a <= 256) & (b <= 256) & (a + b <= 256)
+            p = tl.where(small, a, tl.where(fits, x, 0))
+            q = tl.where(small, b, tl.where(fits, y, 0))
     elif MODE == 1:
         p = tl.where(fits, x, 0)
         q = tl.where(fits, y, 0)
