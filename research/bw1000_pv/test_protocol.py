@@ -18,6 +18,37 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 
 
 class Protocol(unittest.TestCase):
+    def test_heldout_ranges(self):
+        from types import SimpleNamespace
+        from unseen import panel_rows, PROTOCOLS, SEAL, SEAL2
+        b=SimpleNamespace(key=lambda *x:x[-1])
+        f=SimpleNamespace(select=lambda pool,name:(pool[:2],pool[2:4],None),
+                          normalize=lambda text:text.strip().casefold())
+        pool=[(i,str(i)) for i in range(12)]
+        pool[4]=(4," 2 ")
+        self.assertEqual(panel_rows(pool,"hotpot",3,b,f,1),pool[5:8])
+        self.assertEqual(panel_rows(pool,"hotpot",3,b,f,2),pool[8:11])
+        self.assertNotEqual(PROTOCOLS[SEAL],PROTOCOLS[SEAL2])
+        with self.assertRaises(ValueError):
+            panel_rows(pool,"hotpot",4,b,f,2)
+
+    def test_decode_epilogue_binding(self):
+        from bridge_check import bound
+        live=dict(shadow=False,calls=48,mode=26,tree=2,library="a"*64)
+        tail=dict(live,shadow=True,verified=True,changes=[0]*6,rows_by_layer=[[0]*3]*48,
+                  rows=6096,l2=[0.]*3,worst_l2=[0.]*3)
+        proof=dict(bus="board",attention="obj",steps=6096,replays=127,verified=True,wave_tail=tail)
+        fields=dict(bus="board",binary="obj",plan={},expected={"tail"})
+        self.assertEqual(bound({"wave_tail":live},proof,**fields),{"wave_tail":live})
+        for change in (dict(library="c"*64),dict(tree=3),dict(calls=1),dict(shadow=True)):
+            with self.assertRaises(AssertionError):
+                bound({"wave_tail":dict(live,**change)},proof,**fields)
+        with self.assertRaises(AssertionError):
+            bound({},proof,**fields)
+        tail["changes"][1]=1
+        with self.assertRaises(AssertionError):
+            bound({"wave_tail":live},proof,**fields)
+
     def test_complete_qkv_rpc_preserves_keys_and_requires_every_pair(self):
         import json
         import qkv_study

@@ -209,8 +209,9 @@ def measure(engine, report, args, warmup=2, after_first=None):
         )
         cases, grade = read_inputs(args.shards, args.limit, extra_recall=extra)
         if Path("/unseen/panel.json").exists():
-            from unseen import SEAL, PROTOCOL
-            report.update(case_set=SEAL, source_set=CASE_HASH, shards=args.shards, independent=PROTOCOL)
+            from unseen import PROTOCOLS, digest
+            seal=digest(Path("/unseen/panel.json"))
+            report.update(case_set=seal, source_set=CASE_HASH, shards=args.shards, independent=PROTOCOLS[seal])
         elif extra:
             report.update(case_set=RECALL_HASH, shards=[-1], source_set=CASE_HASH)
         else:

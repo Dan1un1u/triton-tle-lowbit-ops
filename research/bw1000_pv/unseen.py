@@ -25,6 +25,10 @@ PROTOCOL = "bw-followup-distinct-v1"
 SEAL = "cdf4662754c99efdafd625a482d14d761639f321faee75f209e289cda1482417"
 
 
+SEAL2 = "9d610d04404ba7a449f2ff57717f5b8e46b0f5222c5079bab4da1b5ba04940ff"
+PROTOCOLS={SEAL:PROTOCOL, SEAL2:"bw-followup-distinct-v2"}
+
+
 def digest(path):
     return sha256(path.read_bytes()).hexdigest()
 
@@ -192,15 +196,19 @@ def build(source, cases, tokenizer, out, series=1):
     info = out / "panel.json"
     info.write_bytes((json.dumps(result, indent=2, sort_keys=True) + "\n").encode())
     print("seal", digest(info))
-    if series==1:
-        assert digest(info) == SEAL
+    assert digest(info)==(SEAL if series==1 else SEAL2)
 
 
 def verify(where):
     path = where / "panel.json"
-    assert not path.is_symlink() and SEAL and digest(path) == SEAL
-    meta = json.loads(path.read_bytes())
-    assert meta["parent"] == PRIMARY and meta["protocol"] == PROTOCOL
+    assert not path.is_symlink()
+    raw=path.read_bytes()
+    seal=sha256(raw).hexdigest()
+    assert seal in PROTOCOLS
+    meta=json.loads(raw)
+    assert meta["parent"]==PRIMARY and meta["protocol"]==PROTOCOLS[seal]
+    assert len(meta["inputs"])==len(meta["identities"])==384
+    assert meta["lookup_seeds"]==([2048,2144] if seal==SEAL else [2144,2240])
     assert set(meta["files"]) == {f"shard{i}.json" for i in range(6)}
     for name, want in meta["files"].items():
         assert not (where / name).is_symlink() and digest(where / name) == want
@@ -221,4 +229,4 @@ if __name__ == "__main__":
     if args.action == "build":
         build(args.source, args.cases, args.tokenizer, args.out, args.series)
     if args.action == "verify":
-        print(len(verify(args.out)["inputs"]), SEAL)
+        print(len(verify(args.out)["inputs"]), digest(args.out/"panel.json"))

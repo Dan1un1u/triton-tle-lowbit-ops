@@ -9,7 +9,7 @@ import statistics
 from pathlib import Path
 
 from next_stage import validate
-from unseen import PRIMARY, SEAL
+from unseen import PRIMARY, SEAL, SEAL2
 
 ROSTER = ("bf16", "native", "frozen", "v1119", "candidate")
 SHARED = ("bus", "graph_mode", "arm", "sampling", "checks", "variant", "binary",
@@ -52,12 +52,13 @@ def aligned(old, extra):
     assert not seen.intersection(unseen), "Independent panel reuses inputs"
 
 
-def verify_pair(first, second):
+def verify_pair(first, second, *, series=1):
     if not __debug__:
         raise RuntimeError("Use unoptimized Python")
     a, b = (load(d, "manifest") for d in (first, second))
     assert a["source"] == b["source"] and a["board"] == b["board"]
-    old, extra = panel(first, PRIMARY), panel(second, SEAL)
+    assert series in (1,2)
+    old, extra = panel(first, PRIMARY), panel(second, SEAL if series==1 else SEAL2)
     aligned(old, extra)
     return old, extra
 
@@ -86,11 +87,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("original", type=Path)
     parser.add_argument("holdout", type=Path)
+    parser.add_argument("--series",type=int,choices=(1,2),default=1)
     a = parser.parse_args()
     from next_check import check
     for folder in (a.original, a.holdout):
         check(folder)
-    pair = verify_pair(a.original, a.holdout)
+    pair = verify_pair(a.original, a.holdout,series=a.series)
     print(json.dumps({label: sensitivity(x) for label, x in zip(("original", "holdout"), pair)}, indent=2))
 
 

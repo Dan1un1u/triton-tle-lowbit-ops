@@ -14,7 +14,7 @@ from pathlib import Path
 from collections import Counter
 
 from stage import TIMES, COUNTS, verify_dispatch
-from unseen import PRIMARY, PROTOCOL, SEAL
+from unseen import PRIMARY, PROTOCOL, SEAL, PROTOCOLS
 
 GRAPH = "FULL_DECODE_ONLY"
 CHECKS = dict(tensor_parallel_size=1, enable_prefix_caching=False, max_num_seqs=1,
@@ -33,10 +33,10 @@ def extract(path):
     verify_dispatch(run)
     for key, v in CHECKS.items():
         assert run["options"][key] == v
-    assert run["case_set"] in (PRIMARY, SEAL)
+    assert run["case_set"] in (PRIMARY,*PROTOCOLS)
     assert run["shards"] in ([0], list(range(6)))
-    if run["case_set"] == SEAL:
-        assert run["source_set"] == PRIMARY and run["independent"] == PROTOCOL
+    if run["case_set"] in PROTOCOLS:
+        assert run["source_set"] == PRIMARY and run["independent"] == PROTOCOLS[run["case_set"]]
         assert len(run["shards"]) == 6
     assert len(run["samples"]) == 64 * len(run["shards"])
     assert run["median"] == {k:st.median(t[k] for t in run["samples"]) for k in TIMES}
@@ -146,12 +146,12 @@ def extract(path):
 
 def validate(data):
     cf,rows = data["config"], data["rows"]
-    assert cf["case_set"] in (PRIMARY,SEAL) and cf["checks"]==CHECKS
+    assert cf["case_set"] in (PRIMARY,*PROTOCOLS) and cf["checks"]==CHECKS
     assert cf["graph_mode"] == GRAPH and cf["n_warmup"] > 0
     assert (cf["input_tokens"],cf["output_tokens"],cf["chunk"]) == (32768,128,8192)
     assert cf["sampling"] == dict(temperature=0.0,min_tokens=0,max_tokens=128,ignore_eos=True)
     assert cf["shards"] in ([0],list(range(6))) and len(rows)==64*len(cf["shards"])
-    if cf["case_set"] == SEAL:
+    if cf["case_set"] in PROTOCOLS:
         assert len(rows)==384
     assert len({r["request"] for r in rows}) == len(rows)
     for sh in cf["shards"]:
