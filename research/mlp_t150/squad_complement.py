@@ -104,6 +104,41 @@ def fill(texts, encoded, prefix, suffix, uid, required):
     return ids, starts, len(docs)
 
 
+INDEX = "a6ea0b4b5e3b8988d6c024dbb46d6c3ffd50714a9c82ab33e6388bc1fd873cda"
+
+
+def index(path):
+    assert digest(path) == INDEX
+    result = json.loads(path.read_bytes())
+    assert result["total"] == 692 and result["replicated"] == 512
+    return result["shards"]
+
+
+def count(shard):
+    assert 0 <= shard < 6
+    return 115 + int(shard < 2)
+
+
+def check(records, shard, content_sha, info):
+    key = info[str(shard)]
+    assert len(records) == key["n"] == count(shard)
+    assert all(r["domain"] == "squad" for r in records)
+    assert content_sha == key["sha256"]
+    assert commitment(r["input_hash"] for r in records) == key["inputs"]
+
+
+def install(folder, shard, dest):
+    folder = Path(folder)
+    key = index(folder / "index.json")[str(shard)]
+    data = (folder / f"fixed{shard}.json").read_bytes()
+    assert sha256(data).hexdigest() == key["sha256"]
+    assert len(json.loads(data)) == key["n"] == count(shard)
+    path = dest / "stage_inputs.json"
+    path.write_bytes(data)
+    assert digest(path) == key["sha256"]
+    return key["sha256"]
+
+
 def canonical(text):
     return " ".join(text.casefold().split())
 
@@ -205,6 +240,7 @@ def build(raw, vocabulary, previous, out):
     (out / "index.json").write_text(
         json.dumps(metadata, sort_keys=True, separators=(",", ":")) + "\n"
     )
+    index(out / "index.json")
     print(
         "verified prior",
         len(original_keys),

@@ -3,6 +3,7 @@
 import argparse
 import copy
 import qa_extra
+import squad_complement as extra
 import tp_modes
 from sensor import telemetry
 from collections import Counter
@@ -94,6 +95,11 @@ def main():
         type=Path,
         help="Directory with pinned 704 unused HotpotQA / SQuAD assets",
     )
+    p.add_argument(
+        "--extra-squad",
+        type=Path,
+        help="Pinned 692 additional questions, outside the 1,440-prompt T150 evaluation",
+    )
     p.add_argument("--act", default="frozen", choices=("exact", "table", "frozen"))
     p.add_argument("--window", action="store_true")
     p.add_argument(
@@ -109,19 +115,38 @@ def main():
     )
     p.add_argument(
         "--arms",
-        choices=("all", "controls", "candidate", "separate", "separate_native"),
+        choices=(
+            "all",
+            "controls",
+            "candidate",
+            "separate",
+            "separate_native",
+            "native",
+            "native_candidate",
+        ),
         default="all",
     )
     args = p.parse_args()
     assert args.tag.isidentifier() and args.tag not in ("bf16", "native", "block")
     args.paired = args.profile = args.capture = False
     args.only = "model"
-    if sum((args.replicate, args.retrieval, bool(args.qa_dir))) > 1:
+    if (
+        sum((args.replicate, args.retrieval, bool(args.qa_dir), bool(args.extra_squad)))
+        > 1
+    ):
         p.error("select exactly one test cohort")
     args.samples = 64 if args.replicate else (48 if args.retrieval else 32)
     if args.qa_dir:
         args.samples = sum(qa_extra.counts(args.shard).values())
-    assert args.replicate or args.retrieval or args.qa_dir or args.shard in (0, 1)
+    if args.extra_squad:
+        args.samples = extra.count(args.shard)
+    assert (
+        args.replicate
+        or args.retrieval
+        or args.qa_dir
+        or args.extra_squad
+        or args.shard in (0, 1)
+    )
     if args.window and (not args.split_router or args.topk not in ("both", "decode")):
         p.error("window requires the split decode router")
     if args.tp_codec != "none" and args.variant not in ("dual_plan", "dual_square"):
@@ -133,10 +158,14 @@ def main():
         order.pop()
     if args.arms == "candidate":
         order = ["candidate"]
+    if args.arms == "native":
+        order = ["native"]
+    if args.arms == "native_candidate":
+        order = ["native", "candidate"]
     diagnostic = args.arms in ("separate", "separate_native")
     if diagnostic:
         order = ["native"] if args.arms == "separate_native" else ["bf16", "native"]
-    if args.replicate or args.retrieval or args.qa_dir:
+    if args.replicate or args.retrieval or args.qa_dir or args.extra_squad:
         # Balanced opposite pairs ensure both directions of each comparison.
         # Use a deterministic order to avoid choosing arms based on current speed.
         if args.shard % 2:
@@ -176,6 +205,8 @@ def main():
         ).strip(),
         order=order,
     )
+    if args.extra_squad:
+        manifest["extra_squad"] = extra.INDEX
     if diagnostic:
         manifest["separate_prefill_rope"] = {}
     save(work / "manifest.json", manifest)
@@ -189,12 +220,14 @@ def main():
         job.mkdir()
         opts = env.copy()
         build_options = copy.copy(args)
-        if args.qa_dir:
+        if args.qa_dir or args.extra_squad:
             # The frozen exporter can install <=64 input placeholders. Replace them before dispatch.
             build_options.samples = 64
         tree, meta = hf.build(job, "block" if custom else arm, opts, build_options)
         inputs = (
-            qa_extra.install(args.qa_dir, args.shard, tree / "qwen3_int8")
+            extra.install(args.extra_squad, args.shard, tree / "qwen3_int8")
+            if args.extra_squad
+            else qa_extra.install(args.qa_dir, args.shard, tree / "qwen3_int8")
             if args.qa_dir
             else (
                 digest(tree / "qwen3_int8/stage_inputs.json")
@@ -239,6 +272,11 @@ def main():
         if args.qa_dir:
             expected = qa_extra.counts(args.shard)
             qa_extra.check(data, args.shard, inputs)
+        if args.extra_squad:
+            expected = {"squad": extra.count(args.shard)}
+            extra.check(
+                data, args.shard, inputs, extra.index(args.extra_squad / "index.json")
+            )
         assert Counter(r["domain"] for r in data) == expected
         rows[args.tag if custom else arm] = data
         assert all(

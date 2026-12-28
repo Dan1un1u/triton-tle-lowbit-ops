@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 import qa_extra
+import squad_complement as extra
 import json
 from pathlib import Path
 from run import HERE, check, hf, save, digest
@@ -97,7 +98,9 @@ def verify(root):
             values.update(mlp=info, dispatch=load(job / "dispatch.json"))
         if held:
             assert values["counts"] == (
-                qa_extra.counts(shard)
+                {"squad": extra.count(shard)}
+                if meta.get("extra_squad")
+                else qa_extra.counts(shard)
                 if meta.get("qa704")
                 else {"lookup": 48}
                 if meta.get("retrieval")
@@ -109,6 +112,14 @@ def verify(root):
                 / "qwen3_int8/stage_inputs.json"
             )
             assert digest(input_path) == meta["input_sha256"]
+            if meta.get("extra_squad"):
+                assert meta["extra_squad"] == extra.INDEX
+                extra.check(
+                    data,
+                    shard,
+                    meta["input_sha256"],
+                    extra.index(HERE / "evidence/extra_squad_index.json"),
+                )
             if meta.get("qa704"):
                 qa_extra.check(data, shard, meta["input_sha256"])
             if meta.get("retrieval"):
