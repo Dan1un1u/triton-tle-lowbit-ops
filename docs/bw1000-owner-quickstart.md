@@ -1,6 +1,10 @@
 # 海光 BW1000 上手与验收
 
-**当前正式交接为 1119 混合 PV**，冻结标签 `bw1000-pv1119-20261227`。复跑配置为 `b82h`，编译族为 82。默认开发起点是 `handoff/bw1000-kernels`。原版的前三块 124 与尾块 123 现在用作浮点 PV 对照。旧入口 `backends/hygon_bw1000/tools/replay.sh pair` 单独运行只能复现旧版。
+**当前交接请先读 [S296 手册](../research/bw1000_pv/S296_HANDOFF.md)**。复跑第二套独立题组时使用 S296 的三项融合与 guard43。以下步骤仅供历史回放。
+
+## 历史版本 1119
+
+1119 混合 PV，冻结标签 `bw1000-pv1119-20261227`。复跑配置为 `b82h`，编译族为 82。默认开发起点是 `handoff/bw1000-kernels`。原版的前三块 124 与尾块 123 现在用作浮点 PV 对照。旧入口 `backends/hygon_bw1000/tools/replay.sh pair` 单独运行只能复现旧版。
 
 [完整复跑与开发步骤](../research/bw1000_pv/HANDOFF.md) · [实测报告](../research/bw1000_pv/REPORT.md) · [原始对照表](../research/bw1000_pv/TABLES-1119.md) · [旧版复跑及其他四项算子](bw1000-fp16-pv-reference.md)
 

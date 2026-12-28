@@ -21,6 +21,8 @@ LABELS = {
     "candidate":"基础候选",
     "guard_candidate":"第 43 层保护",
     "bridge_natural":"联合候选",
+    "s241":"S241",
+    "s296":"S296",
     "hidden_natural":"归一化与 QKV 合并",
     "matched":"基础候选",
 }
@@ -91,7 +93,7 @@ def describe(stat, names, target):
                    f'{100*r["lookup"]["fields"]:.2f}%']
     yield from table(["配置",*SCORES.values(),"宏平均","Hotpot F1","SQuAD F1","检索字段命中率"],raw())
     def deltas():
-        for k in ("native","bf16","v1119","candidate","matched"):
+        for k in ("native","bf16","v1119","candidate","matched","s241"):
             h=target+"_vs_"+k
             if h not in pairs:
                 continue

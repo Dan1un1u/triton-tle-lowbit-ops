@@ -1,6 +1,6 @@
 # BW1000 量化 Attention 联合优化复跑与开发
 
-研究入口在 `research/bw1000-pv-next`。团队冻结入口仍见 [1119 交接](HANDOFF.md)。本次研究候选为 S241，验证进度以 [独立验证计划](QUALIFICATION.md) 为准。仅使用单卡 32K 输入、8K 分块、128 输出、并发 1 的 vLLM 图模式。主要结果和证据索引见 [STATUS.md](STATUS.md)。可用无卡电脑先检查已归档证据。
+**当前正式交接见 [S296](S296_HANDOFF.md)**。本文保留 S241 冻结配方与早期开发对照。S241 归档标签为 `bw1000-s241-qualified-20261228`，1119 仍见 [历史交接](HANDOFF.md)。仅使用单卡 32K 输入、8K 分块、128 输出、并发 1 的 vLLM 图模式。主要结果和证据索引见 [STATUS.md](STATUS.md)。可用无卡电脑先检查已归档证据。
 
 ~~~bash
 p=research/bw1000_pv
@@ -145,9 +145,9 @@ python3 -B "$p/phase_budget.py" "$CONTROL" "$COMBINED" \
 
 `CONTROL` 和 `COMBINED` 分别为同一次导出的固定轨迹对照、组合版对应的证据目录，例如仓库中的 `$p/next_evidence/s266fixed` 和 `$p/next_evidence/s266bridge`。SVG 输出必须是新文件。脚本验证同板、相同构建、同一派发、重放次数与设备区间的重叠。图内是额外一次带跟踪的请求。两条正规计时记录用同输入轨迹、各自 16 次关闭跟踪的中位数。大规模速度和精度始终以自然生成结果为准。
 
-## 本轮收尾的配方选择
+## 历史原题补测
 
-正式评测复现沿用上文 S241，执行参数、验证先后都见 [验证计划](QUALIFICATION.md)。原题最快候选为 S296 的三项融合配置，保持原来的 O 编码与 GEMV，暂不作为独立题组成绩。需另开空输出目录，检出 `bb1be271d6321ded5dea8f1c070b77fc6a4bc05d` 复现，仍使用上文的 GPU、路径变量和 384 题目录。下列代码中的 `job` 是本次研究专用目录。
+S241 的第一轮验收沿用上文配方，见[验证计划](QUALIFICATION.md)。下方为 S296 的原题三项融合对照，保持原来的 O 编码与 GEMV。独立组另见[第二轮验收](S296_RESULTS.md)。需另开空输出目录，检出 `bb1be271d6321ded5dea8f1c070b77fc6a4bc05d` 复现，仍使用上文的 GPU、路径变量和 384 题目录。下列代码中的 `job` 是本次研究专用目录。
 
 ```bash
 p=research/bw1000_pv

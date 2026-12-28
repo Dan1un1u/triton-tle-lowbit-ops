@@ -293,11 +293,50 @@ def score(dest):
     return dict(full=full,sensitivity=cut,shards=slices,**decision(pre,full,slices))
 
 
+def tables(dest, result):
+    """Render the locked whole panel and the prescribed supporting checks."""
+    from next_tables import LABELS, describe, detail, live_rows, table
+
+    yield "# BW1000 第二套独立 384 题验收"
+    yield ""
+    yield f"按[运行前规则](S296_PROMOTION.md)选择 **{result['selected']}**。"
+    yield "S296 始终使用常规 O 编码。两版分别重编，单卡单并发，32K 输入、8K 分块、128 自然生成输出，每次请求重放 127 次 Decode 图。"
+    yield ""
+    yield "## 整模"
+    yield ""
+    yield from describe(result["full"], LABELS, "s296")
+    yield "## 稳定性与敏感性"
+    yield ""
+    rows = []
+    for a,b in zip(result["shards"]["each"],result["shards"]["leave_out"],strict=True):
+        rows.append([a["shard"]+1, f'{a["ratio"]:.4f}×', f'{a["saved_ms"]:+.2f}',
+                     f'{b["ratio"]:.4f}×', f'{b["saved_ms"]:+.2f}', f'{100*b["vs_native"]:+.2f}'])
+    yield from table(["分片","该片对 BF16","该片比 S241 省 ms","去该片对 BF16",
+                      "去该片比 S241 省 ms","去该片相对原生 W8A8 得分差 pp"], rows)
+    yield "排除 12 道使用历史支持段落的 SQuAD 题后，剩余 372 题只用于敏感性复核。"
+    yield ""
+    rows = []
+    for group in ("full","sensitivity"):
+        s = result[group]
+        rows.append([s["n"], *(s["arms"][k]["tasks"]["all"]["hits"] for k in ("native","s241","s296")),
+                     f'{100*s["pairs"]["s296_vs_native"]["tasks"]["all"]["delta"]:+.2f}',
+                     f'{s["pairs"]["s296_vs_bf16"]["speed"]["wall_s"]["ratio"]:.4f}×'])
+    yield from table(["题数","原生 W8A8 答对","S241 答对","S296 答对","S296 对原生得分差 pp","S296 对 BF16"], rows)
+    yield "## S296 单算子和真实轨迹"
+    yield ""
+    yield from detail(dest/"s296/s296")
+    yield ""
+    yield "下表使用单条真实激活轨迹，不能推断全部自然请求的误差上限。"
+    yield ""
+    tests = read(dest/"s296/s296live/checked.json")["tests"]
+    yield from table(["误差","粒度","样本","中位","最差","层/总 KV/头","≥1%"], live_rows(tests))
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run with assertions enabled")
     p=argparse.ArgumentParser()
-    p.add_argument("action",choices=["preflight","collect","score","check"])
+    p.add_argument("action",choices=["preflight","collect","score","check","tables"])
     p.add_argument("dest",type=Path)
     for flag in ("root","panel","first","cases"):
         p.add_argument("--"+flag,type=Path)
@@ -310,9 +349,17 @@ if __name__ == "__main__":
         collect(a.root.resolve(),a.dest.resolve(),a.panel,a.first,a.cases)
     else:
         path=a.dest/"result.json"
-        result=score(a.dest)
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            result=score(a.dest)
         if a.action=="score":
             save(path,result)
         else:
             assert result==read(path)
-        print(result["selected"], result["gates"])
+        if a.action=="tables":
+            import sys
+            sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+            print("\n".join(tables(a.dest,result)).rstrip())
+        else:
+            print(result["selected"], result["gates"])

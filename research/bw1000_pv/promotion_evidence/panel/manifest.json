@@ -1,0 +1,28 @@
+{
+  "board": "0000:d5:00.0",
+  "source": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+  "files": {
+    "alternates.json": "d30061d56fa15d0327a20f1fc8103d829cf256dc9066e62c134a592dd26f0071",
+    "s241_joint.json": "a582922f8605e8facbb968930eddaa4702e3bd81bde3c93043a1b1dc2264d378",
+    "s296_joint.json": "b14688b4a91027f7a24712e5676b8de9fa6c6b8caf95467216207f7100ea1e71",
+    "bf16.json": "428464d6130d1df37b2eb0de72f4d69cdcf961746f115f27562def90c0707d42",
+    "native.json": "3c088fdbddd61b43f95edaeb6efc5427baa157e3d80d8f5b1ebca26d9fbd7b3f",
+    "frozen.json": "2ba0d4ee6538ef80845384a923f918262828d07197aae8871945aacbf4c39741",
+    "v1119.json": "c521df57469d506fe4a59153a014eb04f26188fa738c03c35f20c9150e9e598e",
+    "s241.json": "21b3c1b809136d2f69f51fb3602680720491f6055d9b6b416ef412bc1191ad0b",
+    "s296.json": "a2d7ff43a24291f2552ede62996e2c6b8c26d9fd296d730f1d04aafb521ae083"
+  },
+  "notes": {
+    "series": 2,
+    "reference": "652887c44721f42bae6c3a1a6519ffb09a879b01",
+    "seal": "9d610d04404ba7a449f2ff57717f5b8e46b0f5222c5079bab4da1b5ba04940ff",
+    "order": [
+      "s296",
+      "s241",
+      "v1119",
+      "frozen",
+      "native",
+      "bf16"
+    ]
+  }
+}
