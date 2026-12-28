@@ -186,6 +186,7 @@ def launch():
             "capture",
             "capturepv",
             "livecheck",
+            "head-replay",
             "bounds",
             "livecontrol",
             "bf16",
@@ -465,6 +466,7 @@ def launch():
         "livecontrol": ["livecontrol", "custom", "/work/live_control.py"],
         "bounds": ["bounds", "custom", "/work/bound_check.py"],
         "livecheck": ["livecheck", "custom", "/work/live_reference.py"],
+        "head-replay": ["head-replay", "custom", "/work/head_replay.py"],
         "model": ["model", "custom", "/work/pv_model.py"],
         "stage": ["stage", "custom", "/work/pv_model.py", "--natural"],
         "pressure": ["pressure", "custom", "/work/pressure.py"],
@@ -511,6 +513,7 @@ def launch():
         "thresholds",
         "triad",
         "capturepv",
+        "head-replay",
     ):
         tested = (
             a.compiled
