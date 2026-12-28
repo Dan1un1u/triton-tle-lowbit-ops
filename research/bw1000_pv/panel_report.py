@@ -376,15 +376,23 @@ def export(root,dest,tag,include=()):
             assert graph["policy"]==solo["refinement"]
             publish(out/(tag+("cross" if action=="panel-cross" else "pv")),sub,
                     dict(**common,joint=sub/"joint.json",panel_cross=sub/"panel-cross.json"),**names)
+        def snapshot_identity(frozen):
+            if any(k in frozen["audit"] for k in ("norm_router","hidden_qkv","wave_tail")):
+                assert "bridge" in include
+                ref=read(root/"bridge-fixed"/"requests.json")
+                next_check.same_graph_capture(frozen,ref)
+                return dict(fused_reference=tag+"bridge")
+            assert frozen["audit"]["decode_mv"]==solo["samples"][0]["audit"]["decode_mv"]
+            return {}
         if "live" in include:
             assert identity(root/"live")==expected==identity(root/"live-check")
             snap=root/"snapshot"/"live.json"
             frozen=read(snap)
             assert frozen["audit"]["pv"]["refinement"]==solo["refinement"]
-            assert frozen["audit"]["decode_mv"]==solo["samples"][0]["audit"]["decode_mv"]
+            context=snapshot_identity(frozen)
             publish(out/(tag+"live"),root/"live-check",dict(
                 live=snap,joint=root/"live"/"joint.json",checked=root/"live-check"/"livecheck.json"),
-                proofs=tag)
+                proofs=tag,**context)
         if "cohort" in include:
             sub=root/"cohort"
             checks=root/"cohort-check"
@@ -400,10 +408,10 @@ def export(root,dest,tag,include=()):
                 assert frozen["prompt_digest"] not in seen
                 seen.add(frozen["prompt_digest"])
                 assert frozen["audit"]["pv"]["refinement"]==solo["refinement"]
-                assert frozen["audit"]["decode_mv"]==solo["samples"][0]["audit"]["decode_mv"]
+                context=snapshot_identity(frozen)
                 assert next_check.sha(path)==next_check.sha(sub/f"snapshot-{case}.json")
                 publish(out/(tag+f"case{case}"),checks,dict(live=path,joint=sub/"joint.json",
-                        checked=checks/f"livecheck-{case}.json"),proofs=tag)
+                        checked=checks/f"livecheck-{case}.json"),proofs=tag,**context)
         natural_receipts(root,out,names,common,expected,solo,include)
         if "holdout" in include:
             if "natural" not in include:

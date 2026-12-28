@@ -185,6 +185,36 @@ class Protocol(unittest.TestCase):
                             expected="bridge-shadow" if i in (2,4) else "mvshadow"
                             self.assertEqual(Path(cmd[cmd.index(flag)+1]).name,expected)
 
+    def test_bridge_snapshot_is_bound_to_actual_fused_proof_and_capture(self):
+        import tempfile
+        import next_check
+        import next_run
+        import json
+        with tempfile.TemporaryDirectory() as root:
+            args=["--root",root,"--cases",root,"--gpu","mock","--arm","panel","--policy","guard43",
+                  "--gate","pack4_kn","--rank-gate","87","--page","flip8","--matched-controls",
+                  "--qkv-layout","dpp16","--o-rows","--epilogues","hidden","router","tail",
+                  "--bridge-mix","--cohort-cases","2","5","--cohort-layers","43",
+                  "--steps","bridge-live","bridge-cohort"]
+            plans,_=next_run.design(next_run.parser().parse_args(args))
+            self.assertEqual(len(plans),4)
+            for cmd in plans[::2]:
+                for flag in ("--hidden-qkv","--norm-router","--wave-tail","--mix-norm","dpp16"):
+                    self.assertIn(flag,cmd)
+                for flag in ("--mv-proof","--page-proof"):
+                    self.assertEqual(Path(cmd[cmd.index(flag)+1]).name,"bridge-shadow")
+            with self.assertRaises(ValueError):
+                next_run.design(next_run.parser().parse_args(args+["live"]))
+        path=Path(__file__).parent/"next_evidence"/"s266bridge"/"solo.json"
+        run=json.loads(path.read_bytes())
+        snap={k:run[k] for k in ("stage","binary","dataflow")}
+        sample=run["samples"][0]["audit"]
+        snap.update(board=run["dispatch"]["pci_bus_id"],audit=dict(sample))
+        next_check.same_graph_capture(snap,run)
+        for k in ("producer","norm_router","decode_mv","mixer"):
+            with self.assertRaises(AssertionError):
+                next_check.same_graph_capture(dict(snap,audit={**sample,k:None}),run)
+
     def test_prefill_qkv_scope(self):
         import tempfile
         import next_run

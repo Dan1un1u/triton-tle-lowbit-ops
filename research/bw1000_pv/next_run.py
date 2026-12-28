@@ -54,7 +54,7 @@ POLICIES["guard43"] = tuple(
     for t in POLICIES["guarded"]
 ) + ("1215/24576,32768/43",)
 PREP = ("capture", "compile", "op", "experts", "moe", "route", "pages", "mv")
-STAGES = PREP + ("tail-probe", "bridge-shadow", "bridge-fixed", "bridge-natural", "hidden-shadow", "hidden-fixed", "hidden-natural", "norm-shadow", "fixed", "down-cross", "mix-cross", "rank-control", "qkv-cross", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
+STAGES = PREP + ("tail-probe", "bridge-shadow", "bridge-fixed", "bridge-natural", "bridge-live", "bridge-cohort", "hidden-shadow", "hidden-fixed", "hidden-natural", "norm-shadow", "fixed", "down-cross", "mix-cross", "rank-control", "qkv-cross", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
 
 
 def parser():
@@ -87,7 +87,7 @@ def parser():
     ap.add_argument("--o-rows",action="store_true",
                     help="Use row reciprocal correction for O and audit against the complete-division path")
     ap.add_argument("--bridge-mix",action="store_true",
-                    help="Fold the Prefill expert merge into the next RMSNorm only on timed bridge arms")
+                    help="Fold the Prefill expert merge into the next RMSNorm on selected bridge arms after shadow capture")
     ap.add_argument("--epilogues",nargs="+",choices=("router","hidden","tail"),default=(),
                     help="Named graph changes for bridge-* steps only. Baselines stay unchanged.")
     ap.add_argument("--cohort-cases",nargs="+",type=int,choices=range(64))
@@ -114,7 +114,9 @@ def design(a):
     steps = [s for token in a.steps for s in (pre if token=="prepare" else [token])]
     if len(steps)!=len(set(steps)) or not set(steps).issubset(set(pre)|set(STAGES[len(PREP):])):
         raise ValueError("Repeated step or incompatible with the inputs supplied")
-    if "cohort" in steps:
+    if any({k,"bridge-"+k} <= set(steps) for k in ("live","cohort")):
+        raise ValueError("Select one instrumentation path for each capture")
+    if "cohort" in steps or "bridge-cohort" in steps:
         if a.arm!="panel" or a.panel:
             raise ValueError("Cohort checks use development inputs only")
         for v in (a.cohort_cases,a.cohort_layers):
@@ -224,7 +226,7 @@ def design(a):
             traced += ["--page-proof",root/"mvshadow"]
     extras=list(getattr(a,"epilogues",()))
     bridges={s for s in steps if s.startswith("bridge-")}
-    if a.bridge_mix and not (bridges & {"bridge-fixed","bridge-natural"} and {"router","tail"} & set(extras)):
+    if a.bridge_mix and not (bridges & {"bridge-fixed","bridge-natural","bridge-cohort","bridge-live"} and {"router","tail"} & set(extras)):
         raise ValueError("The cross-layer overlay requires a timed bridge with router or tail")
     if bool(bridges)!=bool(extras) or len(extras)!=len(set(extras)):
         raise ValueError("Name each Decode epilogue once and only with bridge steps")
@@ -278,7 +280,7 @@ def design(a):
         elif step.startswith("bridge-"):
             labels={"router":"--norm-router","hidden":"--hidden-qkv","tail":"--wave-tail"}
             flags=[labels[k] for k in extras]
-            if a.bridge_mix and step in ("bridge-fixed","bridge-natural"):
+            if a.bridge_mix and step!="bridge-shadow":
                 flags.append("--mix-norm")
             bound=projection+(["--tail-op",root/"tail-probe"] if "tail" in extras else [])
             trace=[*bound,"--mv-proof",root/"bridge-shadow","--page-proof",root/"bridge-shadow"]
@@ -288,6 +290,17 @@ def design(a):
                 run(step,*trace,"model",*active,"--rounds","16","--solo","--timeline",*flags)
             elif step=="bridge-natural":
                 run(step,*cases_args,*trace,"stage",*active,*flags)
+            elif step=="bridge-live":
+                snap=reserve("snapshot")
+                run("live","--capture-to",snap,*trace,"model",*active,*flags,"--rounds","1","--solo",
+                    "--snapshot-layers","all","--snapshot-case","-1")
+                run("live-check","--inputs",snap,"livecheck")
+            elif step=="bridge-cohort":
+                snap=reserve("cohort-snapshots")
+                run("cohort","--inputs",cases,"--capture-to",snap,*trace,"model",*active,*flags,
+                    "--rounds","1","--solo","--snapshot-layers",",".join(map(str,a.cohort_layers)),
+                    "--snapshot-cohort",",".join(map(str,a.cohort_cases)))
+                run("cohort-check","--inputs",snap,"livecheck","--cohort",*map(str,a.cohort_cases))
         elif step in ("hidden-shadow","hidden-fixed","hidden-natural"):
             if not panel or not rank or not a.o_rows:
                 raise ValueError("D259 requires the ranked panel and verified O encoding")
@@ -387,7 +400,7 @@ def main():
     env = dict(os.environ)
     for key in ("BW1000_ATTENTION_BUILD","BW1000_ATTENTION_FROM","PYTHONOPTIMIZE"):
         env.pop(key,None)
-    if {"prepare","capture","cohort","candidate","bridge-natural","hidden-natural","v1119","bf16","native","frozen","fp-panel","fp-sites","p127-sites"} & set(args.steps):
+    if {"prepare","capture","cohort","bridge-cohort","candidate","bridge-natural","hidden-natural","v1119","bf16","native","frozen","fp-panel","fp-sites","p127-sites"} & set(args.steps):
         check_cases(args.cases, "capture" in args.steps or ("prepare" in args.steps and not args.captures), True)
     args.root.mkdir(exist_ok=True,parents=True)
     if args.holdout_subdir:

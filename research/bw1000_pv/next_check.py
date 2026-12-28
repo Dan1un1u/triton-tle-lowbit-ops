@@ -14,6 +14,22 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def same_graph_capture(snapshot, solo):
+    """Require the timed fused path itself, including all per-layer handoffs."""
+    assert snapshot["board"]==solo["dispatch"]["pci_bus_id"]
+    for k in ("stage","binary","dataflow"):
+        assert snapshot[k]==solo[k],k
+    a=snapshot["audit"]
+    b=solo["samples"][0]["audit"]
+    for k in ("decode_mv","decode_pages","decode_route","hidden_qkv","wave_tail",
+              "norm_router","producer","expert_next","mixer","mix_norm",
+              "feature_dispatch","attention_kv_lengths","graph_replays"):
+        assert a.get(k)==b.get(k),k
+    for k in ("calls","refinement","effective","variant","by_keys"):
+        assert a["pv"][k]==b["pv"][k],k
+    assert any(key in a for key in ("wave_tail","norm_router","hidden_qkv"))
+
+
 def check(directory):
     m = json.loads((directory / "manifest.json").read_bytes())
     assert re.fullmatch("[0-9a-f]{40}", m["source"])
@@ -693,6 +709,12 @@ def check(directory):
         assert proof["binary"] == binary and proof["stage"] == stage and proof["verified"]
         assert snap["keys"] == [8192,16384,24576,32768] and snap["layers"]==ref["layers"]
         audit = snap["audit"]
+        fused=any(k in audit for k in ("norm_router","hidden_qkv","wave_tail"))
+        assert ("fused_reference" in m["notes"])==fused
+        if fused:
+            origin=directory.parent/m["notes"]["fused_reference"]
+            assert json.loads((origin/"manifest.json").read_bytes())["source"]==m["source"]
+            same_graph_capture(snap,json.loads((origin/"solo.json").read_bytes()))
         assert audit["graph_replays"]==127 and audit["frozen_output_steps"]==128
         assert [n for n in audit["scheduled_items"] if n]==[8192]*4+[1]*127
         assert audit["pv"]["calls"]==192 and audit["producer"]["calls"]==192
