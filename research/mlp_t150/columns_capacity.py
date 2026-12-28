@@ -11,7 +11,8 @@ from hashlib import sha256
 from pathlib import Path
 
 from analysis import assemble, load
-from robustness import cluster
+from robustness import cluster, check_compiled
+from seq_audit import symbols
 from tp_modes import weight_budget
 
 GIB = 2**30
@@ -145,6 +146,29 @@ def match_outputs(a, b, arm, ref):
     return dict(n=len(x), same=sum(v == y[i] for i, v in x.items()))
 
 
+def check_diagnostic_code(probe, timed):
+    """Only memory instrumentation may differ. No untimed kernel substitution."""
+    counts = {}
+    for rank in ("0", "1"):
+
+        def binaries(rec):
+            return sorted(
+                (v["name"], v["binary"], v["first_warmup"], v["graph_capture"])
+                for v in rec["jit"]
+                if v["first_warmup"] or v["graph_capture"]
+            )
+
+        src = dict(probe[rank]["loaded"])
+        del src["qwen3_int8/memory_probe.py"]
+        key = "qwen3_int8/mlp_worker.py"
+        assert src[key] != timed[rank]["loaded"][key]
+        src[key] = timed[rank]["loaded"][key]
+        assert src == timed[rank]["loaded"]
+        assert binaries(probe[rank]) == binaries(timed[rank])
+        counts[rank] = len(binaries(timed[rank]))
+    return counts
+
+
 def build(folder, summary):
     doc = load(summary)
     assert doc["source_verified"] and doc["inputs"] == 1440
@@ -172,6 +196,18 @@ def build(folder, summary):
             read("columns" + suffix), read(suffix), C, "ep2"
         )
     assert sum(v["n"] for v in outputs.values()) == 736
+    # The historical ep2 release predates the dedicated 704-question set.
+    # Only switch the Prefill transport on exactly the cols3 source commit.
+    parent = read("parent3qa704")
+    qa = read("columnsqa704")
+    qdims, qcols = assemble([read("finalqa704"), parent, qa], True)
+    assert len(qdims) == 704 and "e2g32" in qcols
+    compiled = check_compiled(
+        parent, "e2g32", True, doc["audits"][C]["head"], "e2g32", symbols("e2g32")
+    )
+    assert compiled["rank_manifests"] == 12
+    outputs["qa704"] = match_outputs(qa, parent, C, "e2g32")
+    assert sum(v["n"] for v in outputs.values()) == 1440
     c = cluster(dims, cols, C, [W])[W]
     a = doc["results"]["rep"]["paired"][C + "_vs_" + W]
     for key in c:
@@ -190,6 +226,16 @@ def build(folder, summary):
         audit_sha256=sha256(summary.read_bytes()).hexdigest(),
         sources={k: doc["audits"][k]["head"] for k in (C, W)},
         allocator=diag,
+        same_diagnostic_kernels={
+            name: check_diagnostic_code(
+                read(prefix + "_memory_dispatch"), x[0]["arms"][name]["dispatch"]
+            )
+            for name, prefix, x in zip((C, W), ("columns", "twinwide"), studies)
+        },
+        qa_parent_sha256=sha256(
+            (folder / "parent3qa704.json").read_bytes()
+        ).hexdigest(),
+        qa_parent_compiled=compiled,
         sampled=board_peaks(studies),
         whole_board_vs_wide=c,
         identical_to_e2g32=outputs,
