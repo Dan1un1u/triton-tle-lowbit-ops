@@ -28,6 +28,23 @@ def _merged_norm(Down, Prob, Order, Residual, Gamma, Skip, Codes, Scales,
         cols=tl.arange(0,2048)
         x=tl.load(Down+row[:,None]*2048+cols[None,:]).to(tl.float32)
         mix=tl.sum(x*prob[:,None],axis=0)
+    elif Parts==3:
+        pairs=tl.arange(0,1024)
+        ix=row[:,None]*1024+pairs[None,:]
+        words=tl.load(Down.to(tl.pointer_type(tl.uint32))+ix)
+        lo=(words<<16).to(tl.float32,bitcast=True)
+        hi=(words&0xffff0000).to(tl.float32,bitcast=True)
+        left=tl.sum(lo*prob[:,None],axis=0)
+        right=tl.sum(hi*prob[:,None],axis=0)
+        mix=tl.reshape(tl.join(left,right),(2048,))
+    elif Parts==4:
+        # Two 1024-wide row views, but assign adjacent columns to a
+        # single program so that the join requires no data transpose.
+        pairs=tl.arange(0,1024)
+        ix=row[:,None]*2048+2*pairs[None,:]
+        left=tl.sum(tl.load(Down+ix).to(tl.float32)*prob[:,None],axis=0)
+        right=tl.sum(tl.load(Down+ix+1).to(tl.float32)*prob[:,None],axis=0)
+        mix=tl.reshape(tl.join(left,right),(2048,))
     else:
         # Same addresses and arithmetic. Trade peak liveness for fewer
         # concurrent loads. The output is restored to [0..2047] order.
@@ -67,7 +84,7 @@ def end(down,prob,inverse,factor,res,gamma,name,compiled=None):
         save(name,_rmsnorm[(8192,)](out,res,gamma,codes,scale,skip,y,2048,1.e-6,
                     True,True,y is not None,False,num_warps=4,enable_fp_fusion=False))
     else:
-        parts=2 if name=="half4" else 1
+        parts={"half4":2,"word4":3,"even4":4,"full4":1,"full8":1}[name]
         waves=8 if name=="full8" else 4
         save(name,_merged_norm[(8192,)](down,prob,inverse,res,gamma,skip,codes,scale,
                     factor,parts,num_warps=waves,num_stages=1,enable_fp_fusion=False))
@@ -94,7 +111,7 @@ def test(path):
     assert torch.equal(d["inverse"][d["order"]],torch.arange(65536,dtype=torch.int32,device="cuda"))
     res=torch.randn(8192,2048,dtype=torch.bfloat16,device="cuda")*(.1,1.,3.,10.)[(d["call"]//48)]
     gamma=(1.+torch.randn(2048,device="cuda")*.2).bfloat16()
-    names=("split","lean","full4","full8","half4")
+    names=("split","lean","full4","full8","half4","word4","even4")
     ref=torch_contract(d,res,gamma)
     w=gate_panel.weight(d["w"],gate_panel.LAYOUTS["pack4_kn"])
     compiled={}
