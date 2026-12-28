@@ -1,0 +1,17 @@
+{
+  "board": "0000:85:00.0",
+  "source": "daada9ef1b2012b70a3e2a17c350cfc695232823",
+  "files": {
+    "v1119.json": "04dba168f7cf156c9fdedfb70a741c8c74e4921aac653ecb89935a550ccad9f9",
+    "candidate.json": "67b1b89fb04afbeafdb0b072c8fd964c002299dc11929846d81098f57e4efd24",
+    "hidden_natural.json": "89f01b748307eaf019bce8796ebcb8a330e57c02814b9ebfed44e7653de865f1",
+    "summary.json": "4855e74c4f0368e26360554ea8bb97b76e0ca7d861752f19eeb1d2a358a27a5a"
+  },
+  "notes": {
+    "order": [
+      "v1119",
+      "candidate",
+      "hidden_natural"
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "board": "0000:85:00.0",
+  "source": "daada9ef1b2012b70a3e2a17c350cfc695232823",
+  "files": {
+    "both.json": "9ac89a1524ddf7b81210b6aa3ade3f2a948adf4faf042edec72e46dd331d8607",
+    "linked.json": "df2c20477aea8e631c339154a062be626bffa7d612f54a0efc0f2764fc3832db",
+    "moe.json": "99d05d1edee8fdeb4f2f4edff6f6aac532b9617e9b1c23caf2ef2708bbaa2542",
+    "routing.json": "40b8f70952fda7efe7e773cc7d41f8818c43df7b08b6633dfa74e6759ae6c79d",
+    "pageproof.json": "5a640e74445082b0d3e51379c4a85a4c065ca83087d25e055f7c87ecc79586de",
+    "mvproof.json": "81b57e9f7a2357c863fbf92b7736a5e72450b211c1ef36c7a6c92901ff3f8b83",
+    "joint.json": "a582922f8605e8facbb968930eddaa4702e3bd81bde3c93043a1b1dc2264d378"
+  },
+  "notes": {
+    "mv": "s259mv",
+    "pages": "s259pages",
+    "attention": "s259",
+    "expert": "s259",
+    "label": "hidden_natural",
+    "natural": "s259suite",
+    "natural_source": "daada9ef1b2012b70a3e2a17c350cfc695232823"
+  }
+}
