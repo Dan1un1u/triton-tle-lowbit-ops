@@ -53,6 +53,19 @@ def check(directory):
         assert sha(path) == digest, path
         records[path.stem] = json.loads(path.read_bytes())
     assert records
+    if "o_direct" in records:
+        trial=records["o_direct"]
+        assert trial["complete"] and len(set(trial["layers"]))==8 and m["notes"]["diagnostic"]
+        assert trial["timing"]["graph_replay_verified"]
+        assert trial["config"]==dict(block_n=16,word_tile=256,num_warps=8)
+        assert trial["modes"]["split"] is None
+        for key,mode in trial["modes"].items():
+            if mode:
+                assert trial["binary_by_mode"][key]["hash"]
+            assert len(trial["timing"]["samples_us"][key])==53
+            assert len(trial["changes"][key])==4
+            if key=="split":
+                assert trial["changes"][key]==[0]*4
     if "router_watch" in records:
         from router_watch import validate as verify_watch
         report=records["router_watch"]
@@ -435,6 +448,10 @@ def check(directory):
         full=records["real"]["tests"]
         assert len(full)==8 and all(t["layer"] in (0,1) for t in full)
         assert all(max(t["accuracy"]["1184"]["head_pv_l2"])<.01 for t in full)
+    if "same_code_repeat" in records:
+        from same_bytes import study
+        assert m["notes"]["diagnostic"]
+        study(records["both"],records["linked"],records["same_code_repeat"])
     if directory.name == "a206":
         from vector_pressure import study
         study(records["both"],records["linked"])
