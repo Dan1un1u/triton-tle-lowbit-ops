@@ -882,12 +882,15 @@ def _install():
         load_dense(self, layer)
 
     def publish_moe_scales(self, layer):
-        layer._flagos_gate_scale = layer.w13_weight_scale.detach().contiguous()
-        layer._flagos_down_scale = layer.w2_weight_scale.detach().contiguous()
+        from .moe_scales import audit_expert_steps, snapshot_expert_steps
+
+        snapshot_expert_steps(layer)
         layer._flagos_expert_bounds = torch.arange(
             layer.w13_weight.shape[0] + 1, device=layer.w13_weight.device, dtype=torch.int32
         )
         load_moe(self, layer)
+        if os.environ.get("P800_MOE_SCALE_AUDIT") == "1":
+            audit_expert_steps(layer)
 
     if os.environ.get("FLAGOS_P800_REUSE_PAGE_COUNTS") == "1":
         from vllm.model_executor.models.qwen3_moe import Qwen3MoeModel
