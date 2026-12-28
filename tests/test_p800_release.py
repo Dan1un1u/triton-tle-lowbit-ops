@@ -146,6 +146,39 @@ class HoldoutTest(unittest.TestCase):
         self.assertEqual(marks["fields"], 1.)
         self.assertFalse(marks["correct"])
 
+    def test_published_paired_scores(self):
+        record = ROOT / "baselines/kunlun_p800/qwen3-30b-20261229/independent.json"
+        report = json.loads(record.read_text(encoding="utf-8"))
+        self.assertEqual(report["manifest"], quality.PIN.read_text().strip())
+        self.assertEqual(report["input_order_sha256"], quality.ORDER)
+        names = {"H": "hotpot", "S": "squad", "L": "lookup"}
+        tasks = [names[key] for key in report["domain_order"]]
+        self.assertEqual(len(tasks), 384)
+        rows = {}
+        for arm in quality.ARMS:
+            score = report["scores"][arm]
+            flags = [int(bit) for bit in score["by_item"]]
+            self.assertEqual(len(flags), len(tasks))
+            self.assertEqual(sum(flags), score["exact"])
+            rows[arm] = [dict(domain=d, score=dict(correct=c)) for d, c in zip(tasks, flags)]
+            macro = []
+            for task, n in prep.EACH.items():
+                exact = sum(flag for d, flag in zip(tasks, flags) if d == task)
+                self.assertEqual(tasks.count(task), n * 6)
+                self.assertEqual(score["groups"][task]["exact"], exact)
+                macro.append(exact / (n * 6))
+            self.assertAlmostEqual(score["macro_em"], sum(macro) / 3)
+        for arm in ("bf16", "w8a8"):
+            paired = quality.paired(rows["portable"], rows[arm])
+            stored = report["custom_minus"][arm]
+            self.assertEqual(paired.keys(), stored.keys())
+            for key, value in paired.items():
+                if isinstance(value, list):
+                    for left, right in zip(value, stored[key], strict=True):
+                        self.assertAlmostEqual(left, right, places=12)
+                else:
+                    self.assertAlmostEqual(value, stored[key], places=12)
+
     def test_incomplete_and_cross_card_reports(self):
         rows = []
         for _ in range(6):

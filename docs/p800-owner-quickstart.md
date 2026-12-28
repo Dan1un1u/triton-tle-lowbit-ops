@@ -8,7 +8,21 @@
 
 项目 leader 管理服务器和共享环境。成员通过已有堡垒机 SSH 直连，在自己的工作目录复用本机镜像。用 `xpu-smi`、`xpu-smi -q` 及 `/sys/class/kunlun/xpu*/device` 的 PCI 地址核对空闲设备与 UUID。一次对照保持同卡，下一轮可重新选卡。脚本会检查占用并只映射一个设备和 `/dev/xpuctrl`。不要把凭据写入环境脚本、镜像或仓库。
 
-在服务器上，从已更新的项目主仓库根目录执行。`benchmarks/replay.py` 按 [Git 索引](../baselines/qwen3_30b_w8a8.json) 取出固定提交。在离线机器上预先导入包含该提交的 Git 历史。已经在上述新标签的独立检出中时，直接从 `git switch` 开始。
+在线时从已更新的项目主仓库根目录执行。`benchmarks/replay.py` 按 [Git 索引](../baselines/qwen3_30b_w8a8.json) 取出固定提交。在离线机器上预先导入包含该提交的 Git 历史。已经在上述新标签的独立检出中时，直接从 `git switch` 开始。没有 GitHub 连接时，可先在服务器用下面的离线包检出同一标签，再跳到 `git switch`。这份包只包含项目 Git 对象。
+
+~~~bash
+set -euo pipefail
+drop=/data/flagos-qwen3-p800/handoff/qwen3-30b-p800-20261229
+(cd "$drop" && sha256sum --check bundle.sha256)
+work=$(mktemp -d "$HOME/p800-work-XXXXXXXX")
+git init -q "$work/source"
+cd "$work/source"
+git fetch --no-tags "$drop/p800-handoff.bundle" refs/tags/qwen3-30b-p800-handoff-20261229
+git switch --detach FETCH_HEAD
+test "$(git rev-parse HEAD)" = "$(cat "$drop/COMMIT")"
+~~~
+
+在线恢复与通用环境设置如下。
 
 ~~~bash
 set -euo pipefail
