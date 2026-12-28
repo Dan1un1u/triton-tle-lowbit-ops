@@ -442,6 +442,75 @@
      -6.3325246504973665
     ]
    }
+  },
+  "seq48cal64": {
+   "head": "bed58b9565e62e9f3bb02a11a574cba4acc81d73",
+   "pair": "14,15",
+   "base": "seq48wave",
+   "trial": "seq48cal64",
+   "matrix": {
+    "0": [
+     "_owner_gate",
+     "_piece",
+     "_wave"
+    ],
+    "1": [
+     "_owner_gate",
+     "_piece",
+     "_wave"
+    ]
+   },
+   "n": 24,
+   "same_tokens": 24,
+   "prefill_s": {
+    "control_ms": 3370.7194431529692,
+    "candidate_ms": 3380.0924055588744,
+    "saved_ms": -9.372962405905128,
+    "faster": 2,
+    "ci_ms": [
+     -12.79655127048803,
+     -6.10654600507891
+    ]
+   },
+   "decode_s": {
+    "control_ms": 1627.951159607619,
+    "candidate_ms": 1623.6532624655713,
+    "saved_ms": 4.297897142047684,
+    "faster": 17,
+    "ci_ms": [
+     0.28923507197760046,
+     9.347844950389108
+    ]
+   },
+   "wall_s": {
+    "control_ms": 5005.354754549141,
+    "candidate_ms": 5010.605905515452,
+    "saved_ms": -5.251150966311495,
+    "faster": 6,
+    "ci_ms": [
+     -10.179182140079018,
+     -0.26792426748822207
+    ]
+   },
+   "proof": {
+    "same_nonrouting_metrics": true,
+    "rows": 1572864,
+    "route": {
+     "frozen_ids": 0,
+     "frozen_weight_bytes": 0,
+     "torch_ids": 0,
+     "worst_weights_l2": 6.623837513701606e-08,
+     "logit_diff_bytes": 0
+    },
+    "token_limit": [
+     0.009215478785336018,
+     0,
+     37,
+     517
+    ],
+    "l2": 2.375633371069574e-05,
+    "frozen": 0.0058870148661581715
+   }
   }
  },
  "micro": {

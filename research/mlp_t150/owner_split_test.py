@@ -73,8 +73,9 @@ def trial(pair, c, a):
     stats = {}
     ops = {"full": original}
     for name in a.policies.split(","):
-        tag = name.rstrip("r")
-        reverse = name.endswith("r")
+        root, _, spec = name.partition(":")
+        tag = root.rstrip("r")
+        reverse = root.endswith("r")
         mode = (
             0
             if tag == "ordered"
@@ -104,6 +105,7 @@ def trial(pair, c, a):
             mode,
             reverse,
             pre=lookup,
+            scatter=tuple(map(int, spec.split("x"))) if spec else None,
         )
         info = dict(n=n)
         act, code, sc, index, dp, plan = f(retain=True, info=info)

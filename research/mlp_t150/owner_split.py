@@ -190,6 +190,7 @@ def run(
     info=None,
     pre=None,
     audit=False,
+    scatter=None,
 ):
     assert codes.shape == (8192, 2048) and ids.shape == (4096, 8)
     assert ids.dtype == torch.int32 and hot.numel() == 128 and hot.dtype == torch.int32
@@ -214,27 +215,32 @@ def run(
     t = torch.empty(65536, device=dev, dtype=torch.float32)
     _sizes[(1,)](gp[0], o, hot, plan, mode, num_warps=2)
     _descriptors[(128,)](plan, tasks, num_warps=1)
-    _own[(4096,)](
-        codes[sl].view(torch.int32),
-        scales[sl],
-        ids,
-        inv,
-        plan,
-        ec.view(torch.int32),
-        es,
-        num_warps=1,
-    )
-    _extra[(128 * 8,)](
-        codes[peer].view(torch.int32),
-        scales[peer],
-        o,
-        plan,
-        ec.view(torch.int32),
-        es,
-        4,
-        8,
-        num_warps=4,
-    )
+    if scatter is not None:
+        import owner_balance
+
+        owner_balance.apply(rank, codes, scales, ids, inv, plan, o, ec, es, scatter)
+    else:
+        _own[(4096,)](
+            codes[sl].view(torch.int32),
+            scales[sl],
+            ids,
+            inv,
+            plan,
+            ec.view(torch.int32),
+            es,
+            num_warps=1,
+        )
+        _extra[(128 * 8,)](
+            codes[peer].view(torch.int32),
+            scales[peer],
+            o,
+            plan,
+            ec.view(torch.int32),
+            es,
+            4,
+            8,
+            num_warps=4,
+        )
     k = _owner_gate[(640 * 3,)](
         ec,
         es,

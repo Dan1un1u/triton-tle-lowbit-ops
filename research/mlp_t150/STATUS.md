@@ -40,14 +40,50 @@
 - [x] 复核两种表示和共享调度在完整整模的增量，40 对 Prefill 全部改善，保留 `dual_square`。
 - [x] 双核 Decode 同步原型通过 158,400 次动态交换，先作为独立选项验证。
 - [x] 复核 Decode 同步在真实路由、图捕获和自然生成下的正确性与性能，完成 384 题，整模 1.73857×。
-- [x] 四臂 384 题同场复测。当前对外数字为 **1.72254×**，每个分片都超过 1.70×，分片与板卡联合自举 95% 区间为 1.7053–1.7518×。
+- [x] 四臂 384 题同场复测。保留原 TP 权重分片时的对照为 **1.72254×**，每个分片都超过 1.70×，分片与板卡联合自举 95% 区间为 1.7053–1.7518×。
 - [x] 按锁定配置完成独立 64 题与额外 288 题检索，在相同硬件上另外核对保留 BF16 通信的版本。
 
-本轮预先锁定的研究配置为 `8992e53d6a65dd46dd11f521ced5c5bc87c88631`，`--variant dual_square --decode down --topk both --split-router --window --act exact --gate-silu boundary --tp-codec e2g32 --decode-packet`。去掉 `--decode-packet` 恢复原图内归并。去掉 `--tp-codec e2g32` 恢复原 Prefill 通信。这些是各自独立的开关。首次 384 题的版本 `207f07a8f77aa9ea76d69ac573f8da1e339209b1` 与锁定版本在启动自检与参考审计上有差异，分批统计。
+不增加常驻专家副本时，预先锁定的研究配置为 `8992e53d6a65dd46dd11f521ced5c5bc87c88631`，`--variant dual_square --decode down --topk both --split-router --window --act exact --gate-silu boundary --tp-codec e2g32 --decode-packet`。去掉 `--decode-packet` 恢复原图内归并。去掉 `--tp-codec e2g32` 恢复原 Prefill 通信。这些是各自独立的开关。首次 384 题的版本 `207f07a8f77aa9ea76d69ac573f8da1e339209b1` 与锁定版本在启动自检与参考审计上有差异，分批统计。
 
 保留原 TP 的候选 `--variant dual_plan --decode down --topk both --split-router --window --act exact` 在 384 对同板自然请求中平均净省 Prefill 110.71 ms、Decode 194.53 ms、整请求 305.57 ms。去掉 `--act exact` 可复现封存的激活舍入。保留封存 `full_block127` 作为独立对照。见 [实验](EXPERIMENTS.md)。所有性能结论按 [结果](RESULTS.md) 标注的计时边界解释。[研究问题](CHALLENGES.md) 记录可迁移结论与限制。
 
-## 新成员复跑
+## 复跑 1.764× 的正式版本
+
+用带有原始 Git 对象及实验提交的仓库。先按[交接手册](../../docs/tiangai150-owner-quickstart.md)确认容器、运行根目录、驱动环境、模型和固定样本。要复跑历史采集，用下方提交创建独立工作树。要开发候选，在新的工作树使用自己的提交并保留 `run.py` 与 `worker.py` 的派发检查。两种情形都不要设置 `T150_DEVELOPMENT_SHA`。一个板的两个 die 都须空闲，且该档需要每端额外约 13.56 GiB。
+
+```bash
+PIN=eb3b0b088855a72f3f18bf880d9d18b4d862c415
+git worktree add --detach ../t150-seq48late-replay "$PIN"
+cd ../t150-seq48late-replay
+M=research/mlp_t150
+OPT=(--variant dual_square --decode down --topk both --split-router --window
+     --act exact --gate-silu boundary --decode-packet --tp-codec seq48late)
+# 先只验证一题。由脚本挑空闲板，或传入 --board
+python3 -Bu "$M/run.py" "${OPT[@]}" --shard 0 --samples 1 --panel
+python3 -Bu "$M/run.py" "${OPT[@]}" --shard 0 --samples 1 --profile
+# 正式 384 题。每次运行四个引擎并打印 RUN_DIR，一组内板号不变
+for SHARD in 0 1 2 3 4 5
+do
+  python3 -Bu "$M/holdout.py" "${OPT[@]}" --shard "$SHARD" --arms all \
+    --tag seq48late --sensors 8 --replicate || break
+done
+```
+
+若要用多块空闲板并行，每板运行一个不同的分片。不要把两个分片或两组同卡对照重叠在一块板上。要重现 704 题的独立问答，将 `--replicate` 换为 `--qa-dir "$QA_DIR"`。不要重用 384 题素材充当留出。
+
+回到研究分支的工作树，从六次正式运行的输出路径构造数组 `REPS`，按分片从 0 到 5 排序，`OUT` 指向一个新的结果目录。下面三条既验证两端的派发、编译和原始提交，也对四套配置做同题同板的配对比较。离线分析需要 NumPy。
+
+```bash
+M=research/mlp_t150
+python3 -B "$M/study.py" "${REPS[@]}" --output "$OUT/finalrep384.json"
+python3 -B "$M/analysis.py" "$OUT/finalrep384.json" --output "$OUT/rep_report.json"
+python3 -B "$M/seq_audit.py" --dir "$OUT" --cohorts rep --method seq48late \
+  --prefix final --standalone --git --lock "$PIN" --output "$OUT/rep_audit.json"
+```
+
+若只想先看已保留的统计，直接在研究分支执行 `python3 -B research/mlp_t150/results_view.py --output mlp-384.html`，不需要芯片。各候选在显存、精度和通信上的差异见 [README](README.md)。每次采集必须确认 `--tp-codec` 和统计标签匹配。后续沟通用的 `seq48wave`、`seq48tail`、`seq48wire` 不在上述历史提交里，应使用各自锁定版本或当前工作树。
+
+## 新成员复跑冻结入口和早期消融
 
 在天垓上按交接手册配置运行根目录、驱动 PATH 与库路径，使用完整克隆。优先通过 `ixsmi` 确认物理板及两个 die 均空闲。每一组 A/B 使用同一物理板，`BOARD` 是当次选中的物理板号。运行器复查空闲状态。如未指定 `--board`，运行器自行选择。每次输出独立的 RUN_DIR，原树不写回。
 
@@ -112,7 +148,7 @@ done
 
 `split_joint` 默认取最后一块，完整检查额外传入 `-- --chunks 0,1,2,3 --rows 8192`。
 
-## 复核锁定版本的四组自然生成
+## 复核不增加专家常驻副本版本的四组自然生成
 
 用完整克隆保留原始的 git 对象。要严格重建本次锁定实验，在独立工作树检出 `8992e53d6a65dd46dd11f521ced5c5bc87c88631`，运行下面的采集命令。要开发新候选，从研究分支检出新工作树。不要把环境变量 `T150_DEVELOPMENT_SHA` 设成其他提交，此变量仅用于保留了真实来源信息的导出包。默认由脚本读取实际 HEAD。原始封存树和素材都无需修改。
 
