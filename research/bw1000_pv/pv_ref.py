@@ -25,7 +25,7 @@ from pv_stage import (
 from survey import score_block
 
 
-from risk import BOUNDED, CODE_MASS, WIDE_LOCAL, RECENT_GAIN, RANGE_ALARM
+from risk import BOUNDED, CODE_MASS, WIDE_LOCAL, WIDE_CENTERED, RECENT_GAIN, RANGE_ALARM
 
 
 def pv_mass(weights, codes, spacing, left, right, cuts):
@@ -110,11 +110,12 @@ def p_grid(peak, levels, variant):
         # frexp avoids copying the HIP representation or the packed exchange.
         frac, exp = torch.frexp(peak)
         peak = torch.ldexp((torch.floor(frac * 256) + 0.5) / 256., exp)
-    if variant in WIDE_LOCAL:
+    if variant in WIDE_LOCAL or variant in WIDE_CENTERED:
+        selected = WIDE_LOCAL.get(variant) or WIDE_CENTERED[variant]
         assert levels == 127 and peak.shape[0] == 4
         # Pure reference uses unsigned probabilities. No packed code or
         # integer bias from the HIP implementation enters the reference.
-        levels_by_head = peak.new_tensor([255. if h in WIDE_LOCAL[variant] else 127.
+        levels_by_head = peak.new_tensor([255. if h in selected else 127.
                                         for h in range(4)]).view(4,1,1,1)
         return peak * levels_by_head.reciprocal(), levels_by_head / peak
     spacing = peak * (1.0 / levels)

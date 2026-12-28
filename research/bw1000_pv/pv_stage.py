@@ -8,7 +8,7 @@ from pathlib import Path
 import torch
 import triton
 import triton.language as tl
-from risk import BOUNDED, CLIP_BUDGET, FRONT, LOCAL_KV, NEXT, WIDE_LOCAL, RECENT_GAIN, RANGE_ALARM
+from risk import BOUNDED, CLIP_BUDGET, FRONT, LOCAL_KV, NEXT, WIDE_LOCAL, WIDE_CENTERED, RECENT_GAIN, RANGE_ALARM
 
 from backends.hygon_bw1000.prefill_qkv import key_fragment_offset, value_fragment_offset
 
@@ -899,7 +899,8 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
     staged_bias = variant in STAGED_K_BIAS
     assert not staged_bias or bounded
     kso = torch.empty(scale_shape, dtype=torch.float32, device=device)
-    wide = p_levels(variant) == 255
+    seeded = variant in WIDE_CENTERED
+    wide = p_levels(variant) == 255 or seeded
     local_v = variant in (1181, 1182, 1183, 1184, 1185) or variant in LOCAL_KV
     heads = LOCAL_KV.get(variant,(0,1,2,3))
     extra_slots = len(heads) * (2 if variant in WIDE_LOCAL else 1)
@@ -954,7 +955,7 @@ def pack(q, k, v, table, lengths, n, tail, meta, variant):
             enable_fp_fusion=False,
         )
         if variant in RANGE_ALARM:
-            assert not (full_fp or local_v or wide or mirror) and index==3 and tail==256
+            assert not (full_fp or local_v or (wide and not seeded) or mirror) and index==3 and tail==256
             assert shift_limits(variant,n)[1] >= RANGE_ALARM[variant]
             _grow_groups[((8192-lead-tail)//32,4)](
                 vw,v.scales,table,lengths,meta,meta.view(torch.int32),vo.view(-1).view(torch.int32),

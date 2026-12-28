@@ -412,7 +412,7 @@ class Protocol(unittest.TestCase):
             self.assertEqual(FRONT[v],2048)
             self.assertLessEqual(alarm,min(CLIP_BUDGET[v]))
             self.assertEqual(v in BOUNDED,v!=1221)
-            if 1250 <= v <= 1258 or v in SHARED_PROBE or v in PAIR_PROBE:
+            if 1250 <= v <= 1258 or v in SHARED_PROBE or v in PAIR_PROBE or 1305 <= v <= 1307:
                 with self.assertRaises(ValueError):
                     pf.plan([f"{v}/all/2-11","1213/all/1"])
                 continue
@@ -502,6 +502,10 @@ class Protocol(unittest.TestCase):
         import risk
         self.assertEqual(risk.WIDE_LOCAL, {1213:(2,),1214:(1,2),1215:(0,1,2,3),
                          1300:(1,),1301:(0,1,2,3),1302:(0,1,2,3),1303:(1,),1304:(2,)})
+        self.assertEqual(risk.WIDE_CENTERED, {1305:(0,1,2,3),1306:(1,),1307:(2,)})
+        for candidate in risk.WIDE_CENTERED:
+            self.assertNotIn(candidate,risk.LOCAL_KV)
+            self.assertEqual(risk.RANGE_ALARM[candidate],risk.RANGE_ALARM[1246])
         self.assertLess(128*255*127, 2**22)
         for pv in (0,1,127,128,129,254,255):
             for qv in (-127,-57,0,3,127):

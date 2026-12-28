@@ -1318,7 +1318,7 @@ __device__ __forceinline__ void consume(
 #endif
     static_assert(!stream_p || (Frags==4 && !fp && fast && X==2 &&
                   !compress && !cost_probe && !mass_probe && !half_slab &&
-                  ((masked_gain==2 && !wide) || (local_v==2 && wide && stream_p==3))));
+                  ((masked_gain==2 && (!wide || stream_p==3)) || (local_v==2 && wide && stream_p==3))));
     float p_multiplier[X];
 
     #pragma unroll
@@ -1360,7 +1360,7 @@ __device__ __forceinline__ void consume(
         static_assert(!grid || (!fp && !wide && !fixed && defer==2));
         float spacing=a*(1.0f/levels);
         if constexpr(suffix_probe && !Half) {
-            static_assert(!fp && !wide && (defer==2 || Shared::integer) && T==128);
+            static_assert(!fp && (!wide || (masked_gain==2 && stream_p==3)) && (defer==2 || Shared::integer) && T==128);
             // Grow the step of *unseen-at-fit-time* V only. One uniform
             // multiplier per key group. It belongs in the scale of the
             // restored dot and the alternating bias, never in P or mass.
@@ -1377,7 +1377,7 @@ __device__ __forceinline__ void consume(
                 // a common unit, including flagged suffix groups.
                 spacing=Shared::step;
                 p_multiplier[x]=Shared::inverse*(recent?growth:1.f);
-            } else spacing=a*(recent ? growth/127.f : 1.f/127.f);
+            } else spacing=a*(recent ? growth/levels : 1.f/levels);
         }
         if constexpr(grid) {
             // Positive normal FP32. Round UP so the local peak still
@@ -2452,6 +2452,27 @@ inline void stream_lookahead(Args a,hipStream_t stream) {
     else
         block127<4,2,128,Options,0,schedule,Handoff,0,pick><<<dim3(512,4),256,16384,stream>>>(a);
 }
+#if PV_FAMILY==195 && defined(BW_CENTERED_WIDE)
+template<bool Wide>
+inline void centered_heads(Args a, unsigned mask, hipStream_t stream) {
+    unsigned count=0;
+    a.head_map=0;
+    for(unsigned h=0;h<4;++h) if(mask & (1u<<h)) {
+        a.head_map|=h<<(2*count);
+        ++count;
+    }
+    if(!count) return;
+    // Same staged V range and orientation, same delayed floating bias.
+    // For P255, the integer seed is in a separate plane in the staged V.
+    constexpr int pick=161|(3<<13)|(1<<24)|(3<<17)|(7<<20);
+    constexpr int path=Handoff|(Wide?(1<<22):0);
+    constexpr int schedule=Tune|(4<<7);
+    if(a.n==8192)
+        block127<4,2,128,Options,0,schedule,path,2048,pick><<<dim3(512,count),256,16384,stream>>>(a);
+    else
+        block127<4,2,128,Options,0,schedule,path,0,pick><<<dim3(512,count),256,16384,stream>>>(a);
+}
+#endif
 #if PV_FAMILY == 208 || PV_FAMILY == 223
 template<int Stage>
 inline void retire_later(Args a,hipStream_t stream) {
@@ -2531,7 +2552,7 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
                      const bwpv::Word* edge,const float* meta,uint16_t* out,uint8_t* flags,
                      int n,int tail,int bf,float scale,hipStream_t stream,int variant,uint32_t* cycles) {
     if(n<8192||n>32768||n%8192||tail<128||tail>2048||tail%128) return hipErrorInvalidValue;
-    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1249) && (variant<1300 || variant>1304)) || tail!=256)) return hipErrorInvalidValue;
+    if(n==8192 && (((variant<932 || variant>935) && (variant<1002 || variant>1017) && (variant<1044 || variant>1072) && (variant<1091 || variant>1249) && (variant<1300 || variant>1307)) || tail!=256)) return hipErrorInvalidValue;
     if(variant>=996 && variant<=1001 && !cycles)return hipErrorInvalidValue;
     if((variant==559||variant==560||variant==685||variant==686||variant==786||variant==787)&&!cycles)
         return hipErrorInvalidValue;
@@ -2760,6 +2781,15 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
     #endif
     #if PV_FAMILY == 134 || BW_SELECTIVE_PV
     #if BW_LOCAL_WIDE
+    #if PV_FAMILY==195 && defined(BW_CENTERED_WIDE)
+    if(variant>=1305 && variant<=1307) {
+        using namespace bwpv::transfer;
+        const unsigned mask=variant==1305 ? 15u : variant==1306 ? 2u : 4u;
+        centered_heads<false>(a,15^mask,stream);
+        centered_heads<true>(a,mask,stream);
+        return hipGetLastError();
+    }
+    #endif
     #if PV_FAMILY==195 && defined(BW_WIDE_STREAM)
     if(variant>=1300 && variant<=1304) {
         // All four head groups stay present. On partial tests one group
