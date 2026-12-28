@@ -34,8 +34,11 @@ __device__ __forceinline__ float activation(uint16_t a,uint16_t b) {
   float x=f32(a);
   float s=__builtin_amdgcn_exp2f(-x*1.4426950408889634f);
   float den=1.f+s;
+  // Shifting the denominator down keeps the reciprocal above the
+  // subnormal boundary. Restore its exponent *before* multiplying gate.
+  if constexpr(Math==6 || Math==7) den*=0x1p-8f;
   float r=__builtin_amdgcn_rcpf(den);
-  if constexpr(Math==2 || Math==5) {
+  if constexpr(Math==2 || Math>=5) {
     float next=__builtin_fmaf(__builtin_fmaf(-den,r,1.f),r,r);
     r=r>0.f?next:0.f;
   }
@@ -43,6 +46,7 @@ __device__ __forceinline__ float activation(uint16_t a,uint16_t b) {
   // Preserve the IEEE division when this exponent is approached.
   if constexpr(Math==5) if(den>0x1p120f) r=1.f/den;
   if constexpr(Math==3) r=1.f/den;
+  if constexpr(Math==6 || Math==7) r*=0x1p-8f;
   return f32(bf(x*r*f32(b)));
 }
 
@@ -93,8 +97,19 @@ __global__ __launch_bounds__(8*Lanes) void tail_wave_mv(Task t) {
     for(int i=Lanes/2;i;i>>=1) peak=fmaxf(peak,__shfl_xor(peak,i,Lanes));
     scale=peak*(1.f/127.f);
     float divisor=scale>0.f?scale:1.f;
-    float inv=__builtin_amdgcn_rcpf(divisor);
     bool extreme=divisor<0x1p-119f||divisor>0x1p120f;
+    // A finite BF16 row peak divided by 127 cannot produce a scale
+    // above 2^122. Only a tiny divisor can overflow its reciprocal.
+    if constexpr(Math==7) {
+      if(divisor<0x1p-119f) {
+        divisor*=0x1p24f;
+        #pragma unroll
+        for(int j=0;j<K;++j)
+          #pragma unroll
+          for(int h=0;h<4;++h) val[j][h]*=0x1p24f;
+      }
+    }
+    float inv=__builtin_amdgcn_rcpf(divisor);
     #pragma unroll
     for(int j=0;j<K;++j) {
       unsigned s=0;
@@ -102,7 +117,7 @@ __global__ __launch_bounds__(8*Lanes) void tail_wave_mv(Task t) {
       for(int h=0;h<4;++h) {
         float z=val[j][h];
         float q=z*inv;
-        if constexpr(Math==1 || Math==2 || Math==5)
+        if constexpr(Math==1 || Math==2 || Math>=5)
           q=__builtin_fmaf(__builtin_fmaf(-divisor,q,z),inv,q);
         if constexpr(Math==5) if(extreme) q=z/divisor;
         if constexpr(Math==3 || Math==4)
@@ -189,6 +204,8 @@ extern "C" int tail(const uint16_t* gate,const unsigned* code,const float* scale
     case 27: tail_wave_mv<16,64,true,4,3><<<128,512,0,stream>>>(t);break;
     case 28: tail_wave_mv<16,64,true,4,4><<<128,512,0,stream>>>(t);break;
     case 29: tail_wave_mv<16,64,true,4,5><<<128,512,0,stream>>>(t);break;
+    case 30: tail_wave_mv<16,64,true,4,6><<<128,512,0,stream>>>(t);break;
+    case 31: tail_wave_mv<16,64,true,4,7><<<128,512,0,stream>>>(t);break;
     default:return hipErrorInvalidValue;
   }
   #undef TEST
@@ -211,6 +228,8 @@ extern "C" int tail_grid(const uint16_t* gate,const uint16_t* up,uint16_t* out,
     GRID(2);
     GRID(3);
     GRID(5);
+    GRID(6);
+    GRID(7);
     default:return hipErrorInvalidValue;
   }
   #undef GRID

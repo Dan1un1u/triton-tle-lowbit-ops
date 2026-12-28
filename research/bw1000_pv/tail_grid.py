@@ -33,7 +33,7 @@ def check():
         x=g[:,None].expand_as(u).contiguous()
         ref=torch.empty_like(u)
         _gate_reference[(x.numel()//1024,)](x,u,ref,num_warps=4,enable_fp_fusion=False)
-        for mode in (0,2,3,5):
+        for mode in (0,2,3,5,6,7):
             actual=torch.empty_like(u)
             status=fn(x.data_ptr(),u.data_ptr(),actual.data_ptr(),u.numel(),mode,
                       torch.cuda.current_stream().cuda_stream)
