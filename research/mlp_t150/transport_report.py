@@ -9,7 +9,7 @@ from analysis import load
 from paired_stats import deltas
 from seq_audit import symbols, DECODE
 from panel_report import analyze
-from tp_modes import control, ROUTE
+from tp_modes import control, ROUTE, OWNER, expected
 
 
 def counters(ops, tag):
@@ -33,12 +33,12 @@ def paired(folder, name):
     for i in (0, 1):
         kernels = binary[str(i)]["jit"]
         for phase, key in (("first_warmup", b), ("reference_warmup", a)):
-            assert counters(kernels, phase) == dict.fromkeys(symbols(key), 192)
+            assert counters(kernels, phase) == expected(key, symbols(key))
         assert counters(kernels, "graph_capture") == dict.fromkeys(DECODE, 48)
         ranks[str(i)] = [
             o["name"] for o in kernels if o["first_warmup"] and o["int8_mma"]
         ]
-        assert "_two_halves" in ranks[str(i)]
+        assert ("_owner_gate" if b in OWNER else "_two_halves") in ranks[str(i)]
     assert all(t["reruns"] == 0 for rows in values.values() for t in rows)
     stats = deltas(values[a], values[b])
     assert stats["n"] == stats["same_tokens"]

@@ -10,14 +10,14 @@ from statistics import mean
 PREFILL = {
     "routing": ("router",),
     "topk": ("topk", "topk_cast", "topk_norm", "topk_fused"),
-    "sort": ("route", "tiles"),
+    "sort": ("route", "tiles", "metadata"),
     "expand": ("expand",),
-    "gate_act": ("gate", "gate_activation"),
+    "gate_act": ("gate", "gate_activation", "gate_handoff"),
     "act_scale": ("swiglu_scale", "scale_pack"),
     "down": ("down",),
     "mixed": ("down_reduce_send",),
     "merge": ("reduce", "reduce_pack"),
-    "comm": ("tp_moe",),
+    "comm": ("tp_moe", "before_gate", "after_gate"),
     "restore": ("tp_restore",),
 }
 DECODE = {

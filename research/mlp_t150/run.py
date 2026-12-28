@@ -178,6 +178,8 @@ def overlay(tree, args, job):
                     extras.append("seq_interleave.py")
                     if tp_codec in tp_modes.WAVE:
                         extras.append("seq_uneven.py")
+                    if tp_codec in tp_modes.OWNER:
+                        extras.append("owner_split.py")
                 if not decode_packet:
                     extras.append("peer_combine.py")
             assert variant == "dual_square"
@@ -440,6 +442,10 @@ def check(job, runinfo, samples, save_file=True):
 
         def expected_sequence(label, name):
             hits = 4 * tp_modes.SEQUENCE.get(label, 0)
+            if name in tp_modes.OWNER_KERNELS:
+                return hits if label in tp_modes.OWNER else 0
+            if label in tp_modes.OWNER and name == "_two_halves":
+                return 0
             if name in ("_wave", "_flush"):
                 return hits if label in tp_modes.WAVE else 0
             if name in ("_weave", "_drain") and label in tp_modes.WAVE:
@@ -461,6 +467,7 @@ def check(job, runinfo, samples, save_file=True):
             return hits
 
         sequence_names = (
+            *tp_modes.OWNER_KERNELS,
             "_two_halves",
             "_pair_down",
             "_joint_down",
@@ -500,11 +507,7 @@ def check(job, runinfo, samples, save_file=True):
                 assert counts.get(sym, 0) == (192 if active else 0), (sym, counts)
         dual = runinfo["variant"].startswith("dual")
         if dual:
-            assert (
-                counts.get("_twin_gate", 0) + sequence
-                == counts.get("_finish_packed")
-                == 192
-            ), counts
+            assert counts.get("_twin_gate", 0) + sequence == 192, counts
         span = runinfo["variant"] in (
             "dual_span",
             "dual_flow",
@@ -541,13 +544,18 @@ def check(job, runinfo, samples, save_file=True):
                 == counts.get("_fill_tile_experts", 0)
                 == 0
             ), counts
-        assert counts.get("_fanout", 0) == (192 if fan else 0), counts
+        assert counts.get("_finish_packed", 0) == (
+            384 if codec in tp_modes.OWNER else 192 if dual else 0
+        ), counts
+        assert counts.get("_fanout", 0) == (
+            192 if fan and codec not in tp_modes.OWNER else 0
+        ), counts
         name = (
             "_probe" if runinfo["variant"] == "probe" else ""
         ) + "_expand_expert_input"
         if fan:
             assert counts.get(name, 0) == 0, counts
-            name = "_fanout"
+            name = "_own" if codec in tp_modes.OWNER else "_fanout"
         assert counts.get(name) == 192 and counts.get(
             "_swiglu_int8_width384_warp_rows", 0
         ) == (0 if dual else 192), counts
@@ -644,6 +652,11 @@ def check(job, runinfo, samples, save_file=True):
                 "_down_store",
             ):
                 expected = 192
+                if tp_modes.control(codec) in tp_modes.OWNER:
+                    if k == "_fanout":
+                        expected = 0
+                    elif k == "_finish_packed":
+                        expected = 384
                 if k in ("_twin_gate", "_down_store"):
                     expected -= 4 * tp_modes.SEQUENCE.get(tp_modes.control(codec), 0)
                 assert refs[k] == expected, refs

@@ -130,7 +130,9 @@ def _tile(X, W, S, D, e, local, lo, n, a, j, remote, Dest, Peer, col, M: tl.cons
 
 
 @triton.jit
-def _gate(X, S, W, WS, W2, WS2, Hot, Plan, Tasks, Y, Inbox, P, REVERSE: tl.constexpr):
+def _owner_gate(
+    X, S, W, WS, W2, WS2, Hot, Plan, Tasks, Y, Inbox, P, REVERSE: tl.constexpr
+):
     pid = tl.program_id(0)
     tile = pid // 3
     count = tl.load(Plan + 895)
@@ -187,6 +189,7 @@ def run(
     retain=False,
     info=None,
     pre=None,
+    audit=False,
 ):
     assert codes.shape == (8192, 2048) and ids.shape == (4096, 8)
     assert ids.dtype == torch.int32 and hot.numel() == 128 and hot.dtype == torch.int32
@@ -232,7 +235,7 @@ def run(
         8,
         num_warps=4,
     )
-    k = _gate[(640 * 3,)](
+    k = _owner_gate[(640 * 3,)](
         ec,
         es,
         *part0[:2],
@@ -258,5 +261,10 @@ def run(
     if retain:
         r = torch.empty_like(y)
         _restore[(12288,)](o, r, num_warps=4)
-        return torch.cat((y, r) if rank == 0 else (r, y)), q, t, ix, dp, plan
+        result = torch.cat((y, r) if rank == 0 else (r, y)), q, t, ix, dp, plan
+        if audit:
+            expert = ids.reshape(-1).index_select(0, ix.long()).long()
+            rows = torch.arange(32768, device=dev) + plan[0].index_select(0, expert)
+            return (*result, ec.index_select(0, rows), es.index_select(0, rows))
+        return result
     return q, t, ix, dp

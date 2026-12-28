@@ -90,6 +90,7 @@ def assemble(studies, held=False):
                                 "seq_shard.py",
                                 "seq_interleave.py",
                                 "seq_uneven.py",
+                                "owner_split.py",
                                 "seq_push.py",
                             )
                         ):

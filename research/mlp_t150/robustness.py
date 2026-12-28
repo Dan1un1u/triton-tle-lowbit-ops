@@ -14,6 +14,7 @@ import subprocess
 from statistics import mean
 import numpy as np
 from analysis import assemble, bounds, load
+from tp_modes import expected as expected_visits
 
 LOCK = "8992e53d6a65dd46dd11f521ced5c5bc87c88631"
 CAND = "ep2"
@@ -105,7 +106,11 @@ def check_compiled(
                         active[o["name"]] += o[phase]
                         assert len(o["binary"]) == 64
                         names[o["name"]].add(o["binary"])
-                assert active == dict.fromkeys(keys, count), (phase, active)
+                assert active == (
+                    expected_visits(codec, keys)
+                    if phase == "first_warmup"
+                    else dict.fromkeys(keys, count)
+                ), (phase, active)
             records += 1
     assert len(source) == 1, source
     return dict(

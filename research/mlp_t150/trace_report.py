@@ -72,21 +72,43 @@ def prefill(data):
         else:
             labels.append("route")
             j += 1
-        assert "expand_expert_input" in names[j] or names[j] == "_fanout"
-        labels.append("expand")
-        j += 1
-        while names[j] in ("_expert_ends", "_fill_tile_experts"):
-            labels.append("tiles")
-            j += 1
-        if names[j] in ("_twin_gate", "_two_halves"):
-            assert names[j + 1] == "_finish_packed"
-            labels += ["gate_activation", "scale_pack"]
+        if names[j] == "_metadata":
+            assert (
+                "AllReduce" in names[j + 1]
+                and names[j + 2 : j + 7]
+                == ["_sizes", "_descriptors", "_own", "_extra", "_owner_gate"]
+                and "AllReduce" in names[j + 7]
+                and names[j + 8 : j + 10] == ["_finish_packed", "_finish_packed"]
+            ), names[j : j + 10]
+            labels += [
+                "metadata",
+                "before_gate",
+                "tiles",
+                "tiles",
+                "expand",
+                "expand",
+                "gate_handoff",
+                "after_gate",
+                "scale_pack",
+                "scale_pack",
+            ]
+            j += 10
         else:
-            assert names[j] == "_expert_block_gemm" and names[j + 1].startswith(
-                "_swiglu"
-            )
-            labels += ["gate", "swiglu_scale"]
-        j += 2
+            assert "expand_expert_input" in names[j] or names[j] == "_fanout"
+            labels.append("expand")
+            j += 1
+            while names[j] in ("_expert_ends", "_fill_tile_experts"):
+                labels.append("tiles")
+                j += 1
+            if names[j] in ("_twin_gate", "_two_halves"):
+                assert names[j + 1] == "_finish_packed"
+                labels += ["gate_activation", "scale_pack"]
+            else:
+                assert names[j] == "_expert_block_gemm" and names[j + 1].startswith(
+                    "_swiglu"
+                )
+                labels += ["gate", "swiglu_scale"]
+            j += 2
         while names[j] in ("_expert_ends", "_fill_tile_experts"):
             labels.append("tiles")
             j += 1

@@ -154,3 +154,7 @@ python3 -B "$M/analysis.py" "$OUT/retr288.json" --held --output "$OUT/retr_repor
 输入位于使用者指定的单独资产目录，含原 `manifest.json` 和 `block02` 至 `block07`、`block11` 至 `block15` 的 JSON 文件，内容摘要受原清单约束。不得将内容提交版本库。运行 `holdout.py` 时用 `--qa-dir "$QA_DIR"` 替代 `--retrieval` 或 `--replicate`。六个分片各分配 64 题 SQuAD 和 53 或 54 题 HotpotQA，分层取每六题中的一题，随后按固定种子混排。各臂使用相同顺序，2 次预热，不计入运行。用 `study.py` 验证实际输入和双端派发，`analysis.py --held` 做对照，`seq_audit.py --standalone --cohorts qa` 验证无重叠。
 
 以原生 W8A8 的命中差、分任务 F1 差和双侧 95% 配对区间为主要质量证据。独立缓冲区的 RoPE 版本仅用于敏感性分析。无预定义非劣阈值，不能从区间包含零得出严格持平。保留真实 BF16 的全部分片和频率波动，分开列完整请求加速、分片范围、板和题同时造成的差异。
+
+### 不等宽流水的确认范围
+
+锁定 `34dcb72af8e3166a66334a99cf8ac34f87febc83` 的 `seq48wave`。在看完整 704 题结果之前，确定主要对照仍然是 `seq48late` 的四配置检验。额外的 `seq48wave` 需要在四个面板各自相同的物理板及输入上，对每条自然生成请求检验 128 个输出 token 摘要与 `seq48late` 一致，另测 384 题的速度。此额外研究若没有同轮新启动的 BF16 与封存引擎，汇报时标注分轮同板。参数不随题目改变。按原方案，704 题不参与调优或选择量化策略。

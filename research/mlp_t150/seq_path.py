@@ -24,6 +24,21 @@ ready = 0
 copied = 0
 verified_scale = set()
 peer_slots = None
+full_index = None
+
+
+def _pair_for(g):
+    global peer_slots
+    from peer_combine import Pair
+
+    if peer_slots is None:
+        assert (
+            not torch.cuda.is_current_stream_capturing()
+            and torch.cuda.device_count() == 2
+        )
+        peer_slots = Pair(g.device_group)
+    assert peer_slots.group is g.device_group and peer_slots.rank == g.rank_in_group
+    return peer_slots
 
 
 def buffers(layer, idx, rank, pg, stream=False):
@@ -225,6 +240,34 @@ def products(layer, codes, scales, ids, idx, stream=False, verify=None, mode="se
             )
         verified_scale.add(idx)
     visits += 1
+    if mode in tp_modes.OWNER:
+        global full_index
+        import owner_split
+
+        if full_index is None:
+            full_index = torch.arange(128, device=codes.device, dtype=torch.int32)
+        parts = (left, right)
+        inspect = verify is not None
+        result = owner_split.run(
+            _pair_for(g),
+            codes,
+            scales,
+            ids,
+            parts[rank],
+            parts[1 - rank],
+            full_index,
+            1,
+            False,
+            retain=inspect,
+            audit=inspect,
+        )
+        proof = None
+        if inspect:
+            v, q, s, routes, dp, _, ec, es = result
+            proof = verify, ec, es, v, left, right
+        else:
+            q, s, routes, dp = result
+        return DownInputs((q, left[2], right[2], s, left[3], routes, *dp), proof)
     if mode in tp_modes.PIPE:
         return selected(
             codes,
@@ -261,18 +304,9 @@ def combine(y, w, g, mode="seq48"):
     )
     assert h.shape == (4096, 8)
     if mode in tp_modes.PUSH:
-        global peer_slots
         import seq_push
 
-        if peer_slots is None:
-            from peer_combine import Pair
-
-            assert (
-                not torch.cuda.is_current_stream_capturing()
-                and torch.cuda.device_count() == 2
-            )
-            peer_slots = Pair(g.device_group)
-        assert peer_slots.group is g.device_group and peer_slots.rank == rank
+        peer_slots = _pair_for(g)
         out = (
             y.run(peer_slots, h, mode)
             if mode in tp_modes.PIPE
