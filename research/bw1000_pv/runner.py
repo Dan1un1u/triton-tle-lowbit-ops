@@ -664,6 +664,13 @@ def launch():
             assert po["bus"]==op["bus"] and po["attention"]==proof["binary"]
             assert (folder/"device.txt").read_text()==(a.verified/"device.txt").read_text()
             assert all(mb["source"][k]==sha(HERE/k) for k in ("mv_live.py","mv_device.py"))
+            if "--norm-router" in a.args:
+                norm=po["norm_router"]
+                assert norm["rows"]==6096 and norm["layers"]==list(range(48)) and norm["checked"]
+                assert norm["selected_logit_changes"]==norm["weight_changes"]==norm["rank_order"]==0
+                assert norm["changed_outputs"]==[0]*4 and 0<=norm["max_row_l2"]<.01
+                assert all(mb["source"][k]==sha(HERE/k) for k in
+                           ("decode_bridge.py","norm_router.py","norm_live.py","pv_model.py"))
             if "--hidden-qkv" in a.args:
                 hidden=po["hidden_qkv"]
                 assert hidden["verified"] and hidden["shadow"] and hidden["rows"]==47*127

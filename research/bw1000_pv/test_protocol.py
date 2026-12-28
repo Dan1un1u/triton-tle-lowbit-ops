@@ -73,6 +73,33 @@ class Protocol(unittest.TestCase):
         with self.assertRaises(AssertionError):
             aligned(old, new)
 
+    def test_bridge_graph_does_not_rewrite_controls(self):
+        import tempfile
+        import next_run
+        with tempfile.TemporaryDirectory() as tmp:
+            args=["--root",tmp,"--cases",tmp,"--gpu","mock","--arm","panel","--policy","guard43",
+                  "--gate","pack4_kn","--rank-gate","87","--page","flip8","--matched-controls",
+                  "--qkv-layout","q32_vec2_rcp","--o-rows","--steps","fixed","bridge-shadow",
+                  "bridge-fixed","candidate","bridge-natural","v1119","native","bf16","frozen"]
+            def plans(*modes):
+                a=next_run.parser().parse_args(args+(["--epilogues",*modes] if modes else []))
+                return next_run.design(a)[0]
+            with self.assertRaises(ValueError):
+                plans()
+            with self.assertRaises(ValueError):
+                plans("router","router")
+            for mix in [("router",),("hidden","router")]:
+                calls=plans(*mix)
+                self.assertEqual(len(calls),9)
+                for i,cmd in enumerate(calls):
+                    self.assertEqual("--norm-router" in cmd,i in (1,2,4))
+                    self.assertEqual("--hidden-qkv" in cmd,"hidden" in mix and i in (1,2,4))
+                    self.assertEqual("--mv-shadow" in cmd,i==1)
+                    if i in (0,2,3,4):
+                        for flag in ("--mv-proof","--page-proof"):
+                            expected="bridge-shadow" if i in (2,4) else "mvshadow"
+                            self.assertEqual(Path(cmd[cmd.index(flag)+1]).name,expected)
+
     def test_prefill_qkv_scope(self):
         import tempfile
         import next_run

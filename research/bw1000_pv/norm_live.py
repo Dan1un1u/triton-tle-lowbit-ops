@@ -99,6 +99,7 @@ class Check:
         return dict(rows=n, replays=127, layers=self.sequence, checked=True, binary=self.compiled,
                     changed_outputs=diffs, logits_changed=int((ref!=got).sum()), elements=ref.numel(),
                     any_change=count(ref!=got), rank_order=count(a!=b),
+                    selected_logit_changes=count(ref.gather(1,a)!=got.gather(1,b)),
                     membership=count(a.sort(dim=1).values!=b.sort(dim=1).values),
                     weight_changes=count(w!=v), weight_l2=error(w,v), logits_l2=error(ref,got),
                     max_row_l2=float(r.max()), worst_layer=int(r.argmax())%48,

@@ -54,7 +54,7 @@ POLICIES["guard43"] = tuple(
     for t in POLICIES["guarded"]
 ) + ("1215/24576,32768/43",)
 PREP = ("capture", "compile", "op", "experts", "moe", "route", "pages", "mv")
-STAGES = PREP + ("hidden-shadow", "hidden-fixed", "norm-shadow", "fixed", "down-cross", "rank-control", "qkv-cross", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
+STAGES = PREP + ("bridge-shadow", "bridge-fixed", "bridge-natural", "hidden-shadow", "hidden-fixed", "norm-shadow", "fixed", "down-cross", "rank-control", "qkv-cross", "panel-cross", "pv-cross", "fp-panel", "fp-sites", "p127-sites", "live", "cohort", "bf16", "native", "frozen", "v1119", "candidate", "score")
 
 
 def parser():
@@ -86,6 +86,8 @@ def parser():
                     help="Fused Prefill QKV producer. Decode always keeps the original path.")
     ap.add_argument("--o-rows",action="store_true",
                     help="Use row reciprocal correction for O and audit against the complete-division path")
+    ap.add_argument("--epilogues",nargs="+",choices=("router","hidden"),default=(),
+                    help="Named graph changes for bridge-* steps only. Baselines stay unchanged.")
     ap.add_argument("--cohort-cases",nargs="+",type=int,choices=range(64))
     ap.add_argument("--cohort-layers",nargs="+",type=int,choices=range(48))
     ap.add_argument("--steps", nargs="+", choices=STAGES+("prepare",), required=True)
@@ -216,6 +218,12 @@ def design(a):
         traced = [*projection,"--mv-proof",root/"mvshadow"]
         if panel:
             traced += ["--page-proof",root/"mvshadow"]
+    extras=list(getattr(a,"epilogues",()))
+    bridges={s for s in steps if s.startswith("bridge-")}
+    if bool(bridges)!=bool(extras) or len(extras)!=len(set(extras)):
+        raise ValueError("Name each Decode epilogue once and only with bridge steps")
+    if bridges and (not panel or not a.o_rows or mv_mode!="87" or not exp):
+        raise ValueError("A bridge requires the audited panel, prefill map, O rows, and ranked Gate mode 87")
     cases_args = ["--inputs",cases]
     if a.panel:
         cases_args += ["--panel",a.panel.resolve()]
@@ -256,6 +264,15 @@ def design(a):
                 *(["--panels","53","81","85","86","87"] if rank else ["--panels","53"] if panel else []))
             run("mvshadow",*projection,"model",*model,"--rounds","1","--solo","--mv-shadow","--mv-o","12",
                 "--mv-gate",mv_mode,*(["--page-shadow"] if panel else []))
+        elif step.startswith("bridge-"):
+            flags=[{"router":"--norm-router","hidden":"--hidden-qkv"}[k] for k in extras]
+            trace=[*projection,"--mv-proof",root/"bridge-shadow","--page-proof",root/"bridge-shadow"]
+            if step=="bridge-shadow":
+                run(step,*projection,"model",*active,"--rounds","1","--solo","--mv-shadow","--page-shadow",*flags)
+            elif step=="bridge-fixed":
+                run(step,*trace,"model",*active,"--rounds","16","--solo","--timeline",*flags)
+            elif step=="bridge-natural":
+                run(step,*cases_args,*trace,"stage",*active,*flags)
         elif step in ("hidden-shadow","hidden-fixed"):
             if not panel or not rank or not a.o_rows:
                 raise ValueError("D259 requires the ranked panel and verified O encoding")
@@ -352,7 +369,7 @@ def main():
     env = dict(os.environ)
     for key in ("BW1000_ATTENTION_BUILD","BW1000_ATTENTION_FROM","PYTHONOPTIMIZE"):
         env.pop(key,None)
-    if {"prepare","capture","cohort","candidate","v1119","bf16","native","frozen","fp-panel","fp-sites","p127-sites"} & set(args.steps):
+    if {"prepare","capture","cohort","candidate","bridge-natural","v1119","bf16","native","frozen","fp-panel","fp-sites","p127-sites"} & set(args.steps):
         check_cases(args.cases, "capture" in args.steps or ("prepare" in args.steps and not args.captures), True)
     args.root.mkdir(exist_ok=True,parents=True)
     if args.holdout_subdir:

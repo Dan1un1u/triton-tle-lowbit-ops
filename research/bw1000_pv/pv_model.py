@@ -225,6 +225,7 @@ def main():
     p.add_argument("--mv-o",type=int,help="Joint O encoder and DOT4 mode for Decode only")
     p.add_argument("--mv-shadow",action="store_true")
     p.add_argument("--hidden-qkv",action="store_true",help="D259 shadow or verified time on the captured graph")
+    p.add_argument("--norm-router",action="store_true",help="Apply a fully shadow-checked post-norm router")
     p.add_argument("--norm-shadow",action="store_true",help="Check post-norm and routing logits during the Decode audit")
     p.add_argument("--refine-v",type=int,choices=(1175,1181,1182,1184,1201,1202,1203,1204,1205))
     p.add_argument("--refine-layers",type=int,nargs="+")
@@ -347,6 +348,12 @@ def main():
     if args.norm_shadow:
         assert args.mv_shadow and args.page_shadow and args.prefill_map
         options.update(worker_cls="norm_live.PageWorker",worker_extension_cls="norm_live.PageAudit")
+    if args.norm_router:
+        assert not args.norm_shadow and args.page_shadow==args.mv_shadow
+        assert args.decode_pages and args.mv_gate==87 and args.prefill_map and args.o_rows
+        names=["router"]+(["hidden"] if args.hidden_qkv else [])
+        Path("epilogue-plan.json").write_text(json.dumps(names))
+        options.update(worker_cls="decode_bridge.PageWorker",worker_extension_cls="decode_bridge.PageAudit")
     engine = LLM(**options)
     report = install(engine, True, args.natural)
     report.update(arm="pv", options=options)
@@ -449,12 +456,17 @@ def main():
                 result["hidden_qkv"]=check
                 result["verified"] &= check["verified"]
                 print("Residual to QKV",check["changes"],check["different_rows"],flush=True)
-            if args.norm_shadow:
+            if args.norm_shadow or args.norm_router:
                 temp=rpc(engine,"audit_norm_route")
                 assert temp["rows"]==result["steps"]==6096
                 temp.update(bus=result["bus"],attention=report["binary"],dataflow=args.dataflow,
                             sites=row["audit"]["pv"].get("refinement"))
                 publish(Path("norm-live.json"),temp)
+                if args.norm_router:
+                    result["norm_router"]=temp
+                    result["verified"] &= (temp["checked"] and temp["changed_outputs"]==[0]*4 and
+                        temp["rank_order"]==temp["selected_logit_changes"]==temp["weight_changes"]==0 and
+                        temp["max_row_l2"]<.01)
                 print("Norm Router comparison",{k:v for k,v in temp.items() if k not in
                       ("layers","binary","changes_by_layer","sites")},flush=True)
             publish(Path("mv-audit.json"),result)
@@ -463,6 +475,11 @@ def main():
             return
         if projections:
             check=report["mv_proof"]=json.loads(Path("mv-checked.json").read_bytes())
+            if args.norm_router:
+                norm=check["norm_router"]
+                live=row["audit"]["norm_router"]
+                assert not live["shadow"] and live["binary"]==norm["binary"] and live["layers"]==norm["layers"]
+                report["norm_router"]=live
             if args.hidden_qkv:
                 live=row["audit"]["hidden_qkv"]
                 hidden=check["hidden_qkv"]
