@@ -23,23 +23,28 @@ TIME = ("wall_s", "prefill_s", "decode_s")
 PEERS = ("bf16", "native", "block", "native_sep")
 
 
-def primary_controls(studies, names, prefix):
+def primary_controls(studies, names, prefix, kind):
     """Use all three concurrent controls from one designated preregistered run."""
-    key = prefix + "rep384"
-    assert key in names and key != "finalrep384"
+    suffix = kind + str(SETS[kind])
+    assert kind in ("rep", "hold")
+    key = prefix + suffix
+    assert key in names and prefix and prefix != "final"
     pos = names.index(key)
     required = {"native", "block", "bf16"}
     for rec in studies[pos]:
         assert set(rec["rows"]) >= required
     # Validate the earlier arms on their own first; repeated measurements
     # cannot go into one keyed column per configuration in assemble().
-    before = names.index("finalrep384")
+    before = names.index("finalrep384" if kind == "rep" else "hold64")
     for c in (before, pos):
-        assemble([studies[c]], False)
+        assemble([studies[c]], kind != "rep")
     out = []
     for j, panel in enumerate(studies):
         if j != before:
             out.append(panel)
+            continue
+        if kind == "hold":
+            assert all(set(rec["rows"]) == required | {"ep2"} for rec in panel)
             continue
         slim = []
         for rec in panel:
@@ -55,7 +60,7 @@ def primary_controls(studies, names, prefix):
     return out
 
 
-def assemble_all(folder, specs, git, controls_rep=None):
+def assemble_all(folder, specs, git, controls_rep=None, controls_hold=None):
     records = []
     inputs = set()
     provenance = {}
@@ -80,8 +85,9 @@ def assemble_all(folder, specs, git, controls_rep=None):
                     )
                     data[method].extend(current)
                     audits.setdefault(method, {})[kind] = arm_checks(current, method)
-        if controls_rep and kind == "rep":
-            studies = primary_controls(studies, names, controls_rep)
+        refresh = {"rep": controls_rep, "hold": controls_hold}.get(kind)
+        if refresh:
+            studies = primary_controls(studies, names, refresh, kind)
         dims, cols = assemble(studies, kind != "rep")
         assert len(dims) == n
         labels = set(PEERS) | {method for method, _, _ in specs}
@@ -257,6 +263,9 @@ def main():
         "--controls-rep",
         help="Use the named 384-input repetition for all three primary controls.",
     )
+    p.add_argument(
+        "--controls-hold", help="Prefix of the four-configuration 64-input repetition."
+    )
     p.add_argument("--git", action="store_true")
     p.add_argument("--seed", type=int, default=261228)
     p.add_argument("--draws", type=int, default=20000)
@@ -264,7 +273,9 @@ def main():
     specs = [(CAND, "final", LOCK)] + (a.add or [])
     names = [name for name, _, _ in specs]
     assert len(set(names)) == len(specs)
-    files, rows, audits = assemble_all(a.dir, specs, a.git, a.controls_rep)
+    files, rows, audits = assemble_all(
+        a.dir, specs, a.git, a.controls_rep, a.controls_hold
+    )
     out = dict(
         inputs=len(rows),
         methods=names,
@@ -278,6 +289,8 @@ def main():
     )
     if a.controls_rep:
         out["primary_controls"] = a.controls_rep + "rep384"
+    if a.controls_hold:
+        out["hold_controls"] = a.controls_hold + "hold64"
     a.output.write_text(json.dumps(out, indent=1, allow_nan=False) + "\n")
 
 

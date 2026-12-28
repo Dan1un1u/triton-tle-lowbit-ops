@@ -334,7 +334,7 @@ def overlay(tree, args, job):
         change(
             bench,
             "    tok, samples = inputs()",
-            "    tok, samples = inputs()\n    from warmcal import warmup_ids\n    ids = warmup_ids(tok, ids)\n    report['placement_input_sha256'] = token_hash(ids)",
+            f"    tok, samples = inputs()\n    from warmcal import warmup_ids\n    ids = warmup_ids(tok, ids, text_only={tp_codec in tp_modes.TEXT_CAL})\n    report['placement_input_sha256'] = token_hash(ids)",
         )
     hashes = {k: digest(tree / k) for k in paths}
     meta = dict(

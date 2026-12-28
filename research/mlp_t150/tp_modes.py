@@ -25,6 +25,8 @@ SEQUENCE = {f"seq{i}": i for i in (1, 4, 8, 16, 24, 32, 36, 40, 42, 44, 46, 48)}
 PARTIAL = {f"seq48mix{n}": n for n in (16, 32, 48, 64, 80, 96, 112)}
 CALIBRATED = {f"seq48cal{n}": n for n in (32, 48, 64, 80, 96, 112)}
 WIDE_CAL = {f"seq48widecal{n}": n for n in (64, 80)}
+TEXT_CAL = {f"seq48text{n}": n for n in (48, 64, 80, 96)}
+WIDE_CAL.update(TEXT_CAL)
 CALIBRATED.update(WIDE_CAL)
 PARTIAL.update(CALIBRATED)
 STAGING = {"seq48early": (5, 0), "seq48half": (6, -80), "seq48earlyhalf": (7, -80)}

@@ -8,7 +8,7 @@ read, never whether the expert is active. Keep the frozen random suffix.
 import random
 
 
-def warmup_ids(tok, original):
+def warmup_ids(tok, original, text_only=False):
     assert len(original) == 32768
     rng = random.Random(4937217)
     districts = "Riverwood Hillfield Westmoor Salton Parkford Lakeside Southbank Eastmere Chesterbridge Crossmount".split()
@@ -36,7 +36,7 @@ def warmup_ids(tok, original):
     english = []
     chinese = []
     table = []
-    for j in range(240):
+    for j in range(512 if text_only else 240):
         town, other = rng.sample(districts, 2)
         name, assistant = rng.sample(names, 2)
         a, b = rng.sample(subjects, 2)
@@ -69,6 +69,9 @@ def warmup_ids(tok, original):
         assert len(ids) >= n
         return ids[:n]
 
-    prefix = encode(english, 4096) + encode(chinese, 1024) + encode(table, 3072)
+    if text_only:
+        prefix = encode(english, 8192)
+    else:
+        prefix = encode(english, 4096) + encode(chinese, 1024) + encode(table, 3072)
     assert len(prefix) == 8192
     return prefix + original[len(prefix) :]
