@@ -31,6 +31,9 @@ def columns(text):
 def setup(args):
     if not __debug__:
         raise RuntimeError("Run with assertions enabled")
+    args.columns = columns(",".join(map(str, args.columns)))
+    if args.tp_codec not in mlp.tp_modes.COLUMNS:
+        raise ValueError("Available column codecs: " + ", ".join(mlp.tp_modes.COLUMNS))
     if not 1 <= args.samples <= 64 or args.rounds < 1:
         raise ValueError("Use 1 to 64 requests per shard and positive graph repeats")
     if any(2 * x % args.tx_group for x in args.columns[:-1]):

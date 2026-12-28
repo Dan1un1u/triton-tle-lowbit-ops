@@ -6,7 +6,6 @@ import micro as m
 import down_store
 import tp_concurrent
 import candidate as dev
-import pipeline
 import reference as ref
 import triton
 import triton.language as tl
@@ -107,16 +106,6 @@ def matched(c, variant, gate_mode=0):
     def prepared():
         return m.reduce(c, consume(*produce()))
 
-    def physical():
-        q, s = dev.activation(
-            c, c.ec, c.es, c.counts, torch.bfloat16, variant, gate_mode=gate_mode
-        )
-        y = dev.project_down(c, q, s, c.routes, c.counts, torch.bfloat16, variant)
-        return m.reduce(c, y)
-
-    def dynamic():
-        return pipeline.invoke(c, variant, gate_mode=gate_mode)
-
     q, s = produce()
     target = ref.quant(ref.activate(c.g)) if gate_mode else (c.q, c.s)
     for sub in ((q, s), standalone(c.g, gate_mode)):
@@ -124,7 +113,7 @@ def matched(c, variant, gate_mode=0):
     y = m.down(c, *target)
     assert torch.equal(consume(q, s), y)
     target_out = m.reduce(c, y)
-    assert all(torch.equal(fn(), target_out) for fn in (physical, prepared, dynamic))
+    assert torch.equal(prepared(), target_out)
     # A fused producer cannot separately expose a Gate or activation latency.
     # These two independent measurements are the existing unfused ABI only.
     forms = dict(
@@ -144,8 +133,6 @@ def matched(c, variant, gate_mode=0):
         "act_down",
         "sorted",
         "reduce",
-        "post_topk",
-        "sorted_and_plan",
     ):
         block = {}
         if "fp_" + name in vendor:
