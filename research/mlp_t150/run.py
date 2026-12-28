@@ -177,8 +177,8 @@ def overlay(tree, args, job):
                 if tp_codec in tp_modes.PIPE:
                     extras.append("seq_interleave.py")
                     if (
-                        tp_codec in tp_modes.WAVE
-                        or tp_codec in tp_modes.WIRE
+                        tp_codec in tp_modes.WAVE - tp_modes.LINE
+                        or tp_modes.control(tp_codec) in tp_modes.WAVE - tp_modes.LINE
                         and getattr(args, "pair_tp", False)
                     ):
                         extras.append("seq_uneven.py")
@@ -188,6 +188,10 @@ def overlay(tree, args, job):
                         extras.append("owner_split.py")
                     if tp_codec in tp_modes.LINE:
                         extras.append("seq_contiguous.py")
+                    if tp_codec in tp_modes.PROTECTED:
+                        extras.append("seq_precision.py")
+                    if tp_codec in tp_modes.STAGING and getattr(args, "panel", False):
+                        extras.append("seq_guard_reference.py")
                 if not decode_packet:
                     extras.append("peer_combine.py")
             assert variant == "dual_square"
@@ -485,11 +489,17 @@ def check(job, runinfo, samples, save_file=True):
                 if policy is None:
                     policy = layers
                 assert policy == layers
+            if codec in tp_modes.PROTECTED:
+                assert len(memory["down_scale_peaks"]) == 48 and all(
+                    0 <= a <= 1 / 32 for a in memory["down_scale_peaks"]
+                )
             if codec in tp_modes.DEFERRED:
                 assert memory["equal_weight_scale_layers"] == list(range(48))
 
         def expected_sequence(label, name):
             hits = 4 * tp_modes.SEQUENCE.get(label, 0)
+            if name == "_guard384":
+                return hits if label in tp_modes.PROTECTED else 0
             if name in tp_modes.LINE_KERNELS:
                 return hits if label in tp_modes.LINE else 0
             if label in tp_modes.LINE and name in ("_wave", "_flush", "_inflate_one"):
@@ -529,6 +539,7 @@ def check(job, runinfo, samples, save_file=True):
         sequence_names = (
             *tp_modes.OWNER_KERNELS,
             *tp_modes.LINE_KERNELS,
+            "_guard384",
             "_overlap",
             "_last",
             "_read_plain",

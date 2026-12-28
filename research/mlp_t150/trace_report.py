@@ -93,6 +93,9 @@ def prefill(data):
                 "scale_pack",
             ]
             j += 10
+            if names[j] == "_guard384":
+                labels.append("range_shift")
+                j += 1
         else:
             assert "expand_expert_input" in names[j] or names[j] == "_fanout"
             labels.append("expand")

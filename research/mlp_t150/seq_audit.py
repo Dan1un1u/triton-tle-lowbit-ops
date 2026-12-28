@@ -6,7 +6,7 @@ from pathlib import Path
 from statistics import mean
 from analysis import load, assemble
 from robustness import board_info, check_compiled, cluster, PREFILL, DECODE
-from tp_modes import LINE, LINE_KERNELS, WIRE, weight_budget, PARTIAL
+from tp_modes import PROTECTED, LINE, LINE_KERNELS, WIRE, weight_budget, PARTIAL
 from tp_modes import PLAIN, DEFERRED, PUSH, PIPE, WAVE, OWNER, OWNER_KERNELS
 
 HERE = Path(__file__).resolve().parent
@@ -33,6 +33,8 @@ def symbols(codec):
     if codec in WIRE:
         keys -= {"_inflate_one", "_weave", "_drain"}
         keys |= {"_overlap", "_last", "_read_plain"}
+    if codec in PROTECTED:
+        keys.add("_guard384")
     if codec in LINE:
         keys -= {"_wave", "_flush", "_inflate_one"}
         keys.update(LINE_KERNELS)
@@ -69,6 +71,10 @@ def arm_checks(rows, method):
                 assert (
                     mem["peer_gate_experts"]
                     == arm["sequence"]["0"]["peer_gate_experts"]
+                )
+            if method in PROTECTED:
+                assert len(mem["down_scale_peaks"]) == 48 and all(
+                    0 <= a <= 1 / 32 for a in mem["down_scale_peaks"]
                 )
             if method in DEFERRED:
                 assert mem["equal_weight_scale_layers"] == list(range(48))

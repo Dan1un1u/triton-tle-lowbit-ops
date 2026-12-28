@@ -25,7 +25,9 @@ SEQUENCE = {f"seq{i}": i for i in (1, 4, 8, 16, 24, 32, 36, 40, 42, 44, 46, 48)}
 PARTIAL = {f"seq48mix{n}": n for n in (16, 32, 48, 64, 80, 96, 112)}
 CALIBRATED = {f"seq48cal{n}": n for n in (32, 48, 64, 80, 96, 112)}
 PARTIAL.update(CALIBRATED)
-LINE = {"seq48line"}
+STAGING = {"seq48early": (5, 0), "seq48half": (6, -80), "seq48earlyhalf": (7, -80)}
+PROTECTED = {name for name, (mode, _) in STAGING.items() if mode >= 6}
+LINE = {"seq48line"} | set(STAGING)
 LINE_KERNELS = ("_strip_tx", "_strip_tail", "_strip_load")
 OWNER = {"seq48tail"} | set(PARTIAL) | LINE
 OWNER_KERNELS = ("_metadata", "_sizes", "_descriptors", "_own", "_extra", "_owner_gate")
@@ -45,6 +47,7 @@ PARENTS.update({key: "seq48wave" for key in PARTIAL})
 PARENTS["seq48tail"] = "seq48wave"
 PARENTS["seq48wire"] = "seq48wave"
 PARENTS["seq48line"] = "seq48tail"
+PARENTS.update({name: "seq48line" for name in STAGING})
 SEQUENCE.update({name: 48 for name in PARENTS})
 OPTIONS = ("none", *BASIC, *BITPLANE, *FLOAT, STRIPED, NINE, *SEQUENCE)
 

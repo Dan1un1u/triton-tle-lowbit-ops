@@ -65,7 +65,7 @@ def ordered(x, w):
     return total.bfloat16()
 
 
-def reference(codes, scales, ids, w, out, left, right, late=False):
+def reference(codes, scales, ids, w, out, left, right, late=False, staging=None):
     ec, es, v, q, s, y, routes = out
     local = ids.flatten().long()
     ix = local.argsort(stable=True)
@@ -77,6 +77,17 @@ def reference(codes, scales, ids, w, out, left, right, late=False):
     records = {}
     experts = []
     target = torch.empty_like(y)
+    target_w = actual_w = w
+    if staging is not None:
+        import seq_guard_reference as gr
+
+        assert late and SWEEP is None
+        mode, floor = staging
+        target_w = w.clone()
+        actual_w = w.clone()
+        if mode >= 6:
+            _, gain = gr.shifts(*s.reshape(2, -1).unbind(), floor)
+            actual_w.view(-1)[ix] = w.reshape(-1)[ix] * gain
     if SWEEP is not None:
         assert late and not pending_sweep
         pending_sweep.append(SWEEP(y, w))
@@ -94,11 +105,13 @@ def reference(codes, scales, ids, w, out, left, right, late=False):
         x = codes[token]
         xs = scales[token]
         parts = []
+        part_scales = []
         for j, (w13, s13, w2, s2) in enumerate((left, right)):
             row = slice(current + j * 32768, current + j * 32768 + n)
             aux = ref.project(x, w13[e], xs, s13[e])
             act = ref.activate(aux)
             z, a = ref.quant(act)
+            part_scales.append(a)
             report("activation" + str(j), v[row], act)
             report("codes" + str(j), q[row], z)
             report("scale" + str(j), s[row], a)
@@ -115,13 +128,19 @@ def reference(codes, scales, ids, w, out, left, right, late=False):
             merged = merged * left[3][e].float().view(1, -1)
         if SWEEP is not None:
             pending_sweep[-1].insert(idx, parts, merged, left[3][e].float().view(1, -1))
-        merged = merged.bfloat16()
+        if staging is not None:
+            merged, gain = gr.merge(
+                parts, part_scales, left[3][e].float().view(1, -1), mode, floor
+            )
+            target_w.view(-1)[idx] = w.reshape(-1)[idx] * gain
+        else:
+            merged = merged.bfloat16()
         report("down", y[idx], merged)
         target[idx] = merged
         current += n
     assert current == 32768
-    acc = ordered(target, w)
-    got = ordered(y, w)
+    acc = ordered(target, target_w)
+    got = ordered(y, actual_w)
     stats = dict(
         relative_l2={},
         mismatch={},
@@ -145,7 +164,7 @@ def reference(codes, scales, ids, w, out, left, right, late=False):
     return acc, got, stats
 
 
-def pre(args, outputs, weights, seq, left, right, late=False):
+def pre(args, outputs, weights, seq, left, right, late=False, staging=None):
     from ixformer.inference import functions as ixf
 
     layer, codes, scales, ids, route, dtype = args
@@ -178,6 +197,7 @@ def pre(args, outputs, weights, seq, left, right, late=False):
             left,
             right,
             late,
+            staging,
         )
     finally:
         torch.backends.cuda.matmul.allow_tf32 = tf

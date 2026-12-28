@@ -9,7 +9,7 @@ from analysis import load
 from paired_stats import deltas
 from seq_audit import symbols, DECODE
 from panel_report import analyze
-from tp_modes import control, ROUTE, OWNER, expected, PLAIN
+from tp_modes import STAGING, control, ROUTE, OWNER, expected, PLAIN
 
 
 def counters(ops, tag):
@@ -41,7 +41,7 @@ def paired(folder, name):
         assert ("_owner_gate" if b in OWNER else "_two_halves") in ranks[str(i)]
     assert all(t["reruns"] == 0 for rows in values.values() for t in rows)
     stats = deltas(values[a], values[b])
-    if (a in PLAIN) == (b in PLAIN):
+    if (a in PLAIN) == (b in PLAIN) and b not in STAGING:
         assert stats["n"] == stats["same_tokens"]
     return dict(
         head=meta["head"], pair=meta["devices"], base=a, trial=b, matrix=ranks, **stats

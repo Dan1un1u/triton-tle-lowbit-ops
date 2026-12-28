@@ -23,6 +23,7 @@ visits = 0
 ready = 0
 copied = 0
 verified_scale = set()
+down_scale_peaks = {}
 peer_slots = None
 full_index = None
 owner_map = {}
@@ -125,11 +126,14 @@ class DownInputs:
         elif mode in tp_modes.LINE:
             import seq_contiguous
 
+            math, floor = tp_modes.STAGING.get(mode, (4, 0))
             result = seq_contiguous.run(
                 pair,
                 self.args,
                 weights,
                 (1536, 128, 16, 2, 0, 0),
+                math=math,
+                floor=floor,
                 retain=self.reference is not None,
             )
         elif mode in tp_modes.WAVE:
@@ -158,7 +162,16 @@ class DownInputs:
         (args, w, seq), ec, es, v, left, right = self.reference
         assert weights.data_ptr() == w.data_ptr()
         q, _, _, s, _, ix = self.args[:6]
-        seq_panel.pre(args, (ec, es, v, q, s, down, ix), w, seq, left, right, True)
+        seq_panel.pre(
+            args,
+            (ec, es, v, q, s, down, ix),
+            w,
+            seq,
+            left,
+            right,
+            True,
+            tp_modes.STAGING.get(mode),
+        )
         return out
 
 
@@ -311,6 +324,10 @@ def products(
                 "Late restoration requires identical per-output Down weight scales on both TP shards"
             )
         verified_scale.add(idx)
+    if mode in tp_modes.PROTECTED and idx not in down_scale_peaks:
+        import seq_precision
+
+        down_scale_peaks[idx] = seq_precision.verify_weight(left[3])
     visits += 1
     if mode in tp_modes.OWNER:
         global full_index
@@ -423,6 +440,7 @@ def finish(rank, n, expected, stream=False):
                 128 if not owner_map or owner_map[0][-1] else len(owner_map[0][0])
             ),
             equal_weight_scale_layers=sorted(verified_scale),
+            down_scale_peaks=[down_scale_peaks[k] for k in sorted(down_scale_peaks)],
             free=int(free),
             total=int(total),
             allocated=torch.cuda.memory_allocated(),
