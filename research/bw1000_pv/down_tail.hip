@@ -29,13 +29,24 @@ __device__ __forceinline__ int dot(unsigned a,unsigned b,int sum) {
   asm("v_dot4_i32_i8 %0, %1, %2, %3":"=v"(out):"v"(a),"v"(b),"v"(sum));
   return out;
 }
+template<int Math>
 __device__ __forceinline__ float activation(uint16_t a,uint16_t b) {
   float x=f32(a);
   float s=__builtin_amdgcn_exp2f(-x*1.4426950408889634f);
-  return f32(bf(x*__builtin_amdgcn_rcpf(1.f+s)*f32(b)));
+  float den=1.f+s;
+  float r=__builtin_amdgcn_rcpf(den);
+  if constexpr(Math==2) {
+    float next=__builtin_fmaf(__builtin_fmaf(-den,r,1.f),r,r);
+    r=r>0.f?next:0.f;
+  }
+  if constexpr(Math==3) r=1.f/den;
+  return f32(bf(x*r*f32(b)));
 }
 
-template<int Cols,int Lanes,bool Fused,int Groups=1>
+// Math=0 original reciprocal, 1 corrected code, 2 corrected code and sigmoid,
+// 3 full divisions, 4 full division for the code alone. The shared factor
+// is a quantization scale of a *BF16* activation, as in portable/swiglu.py.
+template<int Cols,int Lanes,bool Fused,int Groups=1,int Math=0>
 __global__ __launch_bounds__(8*Lanes) void tail_wave_mv(Task t) {
   static_assert(192%Lanes==0 && Lanes>=8 && Lanes<=64);
   constexpr int K=192/Lanes;
@@ -71,20 +82,28 @@ __global__ __launch_bounds__(8*Lanes) void tail_wave_mv(Task t) {
       auto x=ptr[j*Lanes], y=ptr[j*Lanes+192];
       #pragma unroll
       for(int h=0;h<4;++h) {
-        val[j][h]=activation(x[h],y[h]);
+        val[j][h]=activation<Math>(x[h],y[h]);
         peak=fmaxf(peak,fabsf(val[j][h]));
       }
     }
     #pragma unroll
     for(int i=Lanes/2;i;i>>=1) peak=fmaxf(peak,__shfl_xor(peak,i,Lanes));
     scale=peak*(1.f/127.f);
-    float inv=__builtin_amdgcn_rcpf(peak>0.f?scale:1.f);
+    float divisor=scale>0.f?scale:1.f;
+    float inv=__builtin_amdgcn_rcpf(divisor);
     #pragma unroll
     for(int j=0;j<K;++j) {
       unsigned s=0;
       #pragma unroll
-      for(int h=0;h<4;++h)
-        s|=(__float_as_uint(val[j][h]*inv+12582912.f)&255u)<<(8*h);
+      for(int h=0;h<4;++h) {
+        float z=val[j][h];
+        float q=z*inv;
+        if constexpr(Math==1 || Math==2)
+          q=__builtin_fmaf(__builtin_fmaf(-divisor,q,z),inv,q);
+        if constexpr(Math==3 || Math==4)
+          q=z/divisor;
+        s|=(__float_as_uint(q+12582912.f)&255u)<<(8*h);
+      }
       a[j]=s;
     }
     if(!blockIdx.x && t.log_code) {
@@ -160,6 +179,10 @@ extern "C" int tail(const uint16_t* gate,const unsigned* code,const float* scale
     case 22: tail_wave_mv<8,64,true,4><<<256,512,0,stream>>>(t);break;
     case 23: tail_wave_mv<16,64,true,2><<<128,512,0,stream>>>(t);break;
     case 24: tail_wave_mv<16,64,true,4><<<128,512,0,stream>>>(t);break;
+    case 25: tail_wave_mv<16,64,true,4,1><<<128,512,0,stream>>>(t);break;
+    case 26: tail_wave_mv<16,64,true,4,2><<<128,512,0,stream>>>(t);break;
+    case 27: tail_wave_mv<16,64,true,4,3><<<128,512,0,stream>>>(t);break;
+    case 28: tail_wave_mv<16,64,true,4,4><<<128,512,0,stream>>>(t);break;
     default:return hipErrorInvalidValue;
   }
   #undef TEST
