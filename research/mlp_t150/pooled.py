@@ -13,7 +13,7 @@ import json
 import math
 import numpy as np
 from analysis import assemble, load, bounds
-from robustness import check_compiled, DECODE
+from robustness import check_compiled, cluster, DECODE
 from seq_audit import arm_checks, symbols, SETS
 
 HERE = Path(__file__).resolve().parent
@@ -218,6 +218,15 @@ def summarize(records, candidates, draws, seed):
     out = {}
     for j, (key, group) in enumerate(panels.items()):
         v = stats(group, candidates, draws, seed + j)
+        if key in ("rep", "qa", "retr"):
+            dims = [(b, s, d) for _, d, b, s, _ in group]
+            cols = {name: [r[-1][name] for r in group] for name in v["arms"]}
+            v["board_bootstrap"] = {
+                name: cluster(dims, cols, name) for name in candidates
+            }
+            v["shard_boards"] = [
+                next(b for b, z, _ in dims if z == i) for i in range(6)
+            ]
         out[key] = v
         a = candidates[-1]
         q = v["paired"][a + "_vs_native"]["correct"]

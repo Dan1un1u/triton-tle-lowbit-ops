@@ -37,7 +37,9 @@ details{margin-top:12px}summary{font-weight:550;font-size:14px;color:var(--blue)
 <div class="filters"><label>研究配置　<select id="mode"></select></label><small id="basis"></small></div>
 <div id="cards"></div><div id="timebars"></div>
 <div class="scroll"><table id="latency"></table></div><p class="note" id="timeNote"></p>
-<div class="callout" id="interval"></div></section>
+<div class="callout" id="interval"></div>
+<details id="boardDetails"><summary>分片与板卡的波动</summary>
+<div class="scroll"><table id="byboard"></table></div><p class="note">同一道题的所有配置均用同一块物理板。每个分片对应不同样本，不能把分片差异全部归因于板卡。</p></details></section>
 <section><div class="title"><h2><b>02</b>同题质量对照</h2><nav id="qualitybase"></nav></div>
 <div class="scroll"><table id="quality"></table></div>
 <div id="qualityDelta" class="callout"></div>
@@ -84,21 +86,25 @@ function bar(label,span,vals,colors,unit,max,parts){
  return '<div class="chartrow"><span>'+label+'</span><div class="stack">'+html+'</div><strong>'+fmt(span,unit==='s'?3:2)+' '+unit+'</strong></div>';
 }
 function key(parts,colors){return parts.map((label,i)=>'<span><i style="background:'+colors[i]+'"></i>'+label+'</span>').join('')}
-let panel='rep',mode='seq48late',ref='native',phase='prefill',rank=0;
+let panel='rep',mode=data.primary,ref='native',phase='prefill',rank=0;
 const cohorts={rep:'正式 384',qa:'留出问答 704',hold:'混合 64',retr:'检索 288',qa_total:'合计问答 1,024',lookup:'合计检索 416'};
 const qualitySets={rep:['rep','rep_hotpot','rep_squad','rep_lookup'],qa:['qa','prereg_hotpot','prereg_squad'],hold:['hold','hold_squad','hold_lookup'],retr:['retr'],qa_total:['qa_total','hotpot','squad'],lookup:['lookup']};
 const qlabels={...cohorts,rep_hotpot:'HotpotQA',rep_squad:'SQuAD',rep_lookup:'合成检索',hold_lookup:'合成检索',hold_squad:'SQuAD',hotpot:'HotpotQA',squad:'SQuAD',prereg_hotpot:'HotpotQA',prereg_squad:'SQuAD'};
 const at=(val,note,hint)=>'<div><span>'+val+'</span><strong>'+note+'</strong><small>'+hint+'</small></div>';
 function redraw(){
  const p=data.panels[panel],m=p.arms[mode],speed=p.paired[mode+'_vs_bf16'],delta=p.paired[mode+'_vs_block'],quality=p.paired[mode+'_vs_'+ref],n=p.n;
- const paired=(panel==='rep'||panel==='qa')&&mode==='seq48late';
+ const paired=(panel==='rep' && mode===data.primary)||(panel==='qa'&&mode==='seq48late');
+ const boards=p.board_bootstrap?.[mode]?.bf16;
+ const spread=boards?.wall_s ?? (panel==='rep'&&mode===data.primary?data.interval:null);
+ $('boardDetails').hidden=!boards;
+ if(boards) table('byboard',['分片','物理板','Prefill','Decode','整请求'],p.shard_boards.map((b,i)=>[i,b,...['prefill_s','decode_s','wall_s'].map(k=>fmt(boards[k].common_shard_ratio[i])+'×')]));
  $('basis').textContent=mode+'　·　'+(paired?'四配置同轮、同板配对':'同题同板，部分配置分轮测量');
  $('cards').innerHTML=at('相对 BF16',fmt(speed.wall_s.ratio)+'×','整请求平均时延之比')+at('整请求均值',fmt(m.means.wall_s)+' s','p95 '+fmt(m.p95.wall_s)+' s')+at('相对冻结版净省',fmt(delta.wall_s.saved_ms,1)+' ms','Prefill '+fmt(delta.prefill_s.saved_ms,0)+'　Decode '+fmt(delta.decode_s.saved_ms,0)+' ms')+at('自然生成命中',m.hits+' / '+n,'相对 '+label(ref)+'　'+sg(m.hits-p.arms[ref].hits,0)+' 题');
  const all=['bf16','native','block',...data.names],cap=Math.max(...all.map(k=>p.arms[k].means.wall_s)),colors=['#255f83','#137768','#a8b3b8'],labels=['Prefill','Decode','阶段外开销'];
  $('timebars').innerHTML=all.map(k=>{let u=p.arms[k].means;return bar(label(k),u.wall_s,[u.prefill_s,u.decode_s,Math.max(0,u.wall_s-u.prefill_s-u.decode_s)],colors,'s',cap,labels)}).join('')+'<div class="key">'+key(labels,colors)+'</div>';
  table('latency',['配置','Prefill  /  s','Decode  /  s','整请求  /  s','p95  /  s','相对 BF16','命中数'],all.map(k=>{let u=p.arms[k];return [label(k),fmt(u.means.prefill_s),fmt(u.means.decode_s),fmt(u.means.wall_s),fmt(u.p95.wall_s),fmt(p.arms.bf16.means.wall_s/u.means.wall_s)+'×',u.hits+'/'+n]}),all.indexOf(mode));
  $('timeNote').textContent='条内占比以该配置整请求为分母。整请求为独立墙钟，含分段之外的开销。Prefill '+fmt(speed.prefill_s.ratio)+'×，Decode '+fmt(speed.decode_s.ratio)+'×。'+(paired?'配置启动顺序按分片轮换。':'分轮观察受设备状态及启动波动影响。');
- $('interval').innerHTML='相对 BF16 的整请求加速比为 <b>'+fmt(speed.wall_s.ratio)+'×</b>，按题分层配对的 95% 区间为 '+ci(speed.wall_s.ci,1,4)+'。'+(panel==='rep'&&mode==='seq48late'?'按板和分片整组重抽，区间为 <b>'+ci(data.interval.ci,1,4)+'</b>，六组中最低 '+fmt(Math.min(...data.interval.common_shard_ratio))+'×。':'')+'相对冻结版净省时的配对区间为 '+ci(delta.wall_s.saved_ci_ms,1,1)+' ms。';
+ $('interval').innerHTML='相对 BF16 的整请求加速比为 <b>'+fmt(speed.wall_s.ratio)+'×</b>，按题分层配对的 95% 区间为 '+ci(speed.wall_s.ci,1,4)+'。'+(spread?'按板和分片整组重抽，区间为 <b>'+ci(spread.ci,1,4)+'</b>，六组中最低 '+fmt(Math.min(...spread.common_shard_ratio))+'×。':'')+'相对冻结版净省时的配对区间为 '+ci(delta.wall_s.saved_ci_ms,1,1)+' ms。';
  let rows=qualitySets[panel].map(k=>{let t=data.panels[k],x=t.arms[mode],y=t.arms[ref],v=t.paired[mode+'_vs_'+ref],key=v.fields?'fields':v.token_f1?'token_f1':null;return [qlabels[k],t.n,y.hits,x.hits,sg(v.correct.delta*100,2),ci(v.correct.ci,100,2),key?(key==='fields'?'字段 ':'F1 ')+sg(v[key].delta*100,2):'—']});
  table('quality',['题集','题数','对照命中','研究命中','差值 / 百分点','95% 配对区间','分项差 / 百分点'],rows,0);
  $('qualityDelta').innerHTML='对照为 <b>'+label(ref)+'</b>。研究配置单独答对 '+quality.won+' 题，单独答错 '+quality.lost+' 题，'+quality.same_outputs+' 题的 128 个输出 token 全部一致。'+(quality.correct.ci[0]<=0&&quality.correct.ci[1]>=0?'当前数据还不足以判定命中率有方向性变化。':'区间不含零，需结合任务分项、运行波动及重复检验解释。');
@@ -114,7 +120,7 @@ function chart(){
 
 
 const choices=Object.fromEntries(Object.entries(cohorts).filter(([key])=>data.panels[key]));
-$('mode').innerHTML=data.names.map(k=>'<option value="'+k+'">'+label(k)+'</option>').join('');
+$('mode').innerHTML=data.names.map(k=>'<option value="'+k+'">'+label(k)+'</option>').join('');$('mode').value=mode;
 $('mode').onchange=e=>{mode=e.target.value;redraw()};
 nav('cohort',choices,panel,k=>{panel=k;redraw()});
 nav('qualitybase',{native:'原生 W8A8',native_sep:'W8A8 · RoPE 分离'},ref,k=>{ref=k;redraw()});

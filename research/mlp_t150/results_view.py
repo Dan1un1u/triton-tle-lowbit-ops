@@ -114,13 +114,26 @@ def make(root, aggregate=None):
                 [row for row in records if row[1] == domain], names, 20000, 261245 + i
             )
         hashes = {CAND: LOCK}
+    primary = CAND
+    if aggregate and "primary_controls" in merged:
+        primary = next(
+            k
+            for k in names
+            if merged["audits"][k]["head"]
+            == read(root, merged["primary_controls"])[0]["manifest"]["head"]
+        )
+        assert len(names) > 1
     check = read(root, "late384_audit")
     assert check["head"] == hashes[CAND] == LOCK
-    intervals = check["sets"]["rep"]["board_bootstrap"]["bf16"]["wall_s"]
+    intervals = (
+        panels["rep"]["board_bootstrap"][primary]["bf16"]["wall_s"]
+        if "board_bootstrap" in panels["rep"]
+        else check["sets"]["rep"]["board_bootstrap"]["bf16"]["wall_s"]
+    )
     assert (
         abs(
             intervals["ratio"]
-            - panels["rep"]["paired"][CAND + "_vs_bf16"]["wall_s"]["ratio"]
+            - panels["rep"]["paired"][primary + "_vs_bf16"]["wall_s"]["ratio"]
         )
         < 1.0e-6
     )
@@ -165,6 +178,7 @@ def make(root, aggregate=None):
         hashes=hashes,
         panels=panels,
         interval=intervals,
+        primary=primary,
         profile=profiles(root),
         ops=op_table(root),
         valid=correct,
