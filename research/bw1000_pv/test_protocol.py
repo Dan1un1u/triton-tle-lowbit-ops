@@ -648,6 +648,21 @@ class Protocol(unittest.TestCase):
             with self.assertRaises(ValueError):
                 plan([f"{v}/all/2-11"])
 
+    def test_same_code_diagnostic_half_expansion_is_exact(self):
+        import struct
+        import risk
+        def fp16(w):
+            return struct.unpack("<e",struct.pack("<H",w))[0]
+        for signed in (False,True):
+            for value in range(-127 if signed else 0,128):
+                byte=(value&255)^(128 if signed else 0)
+                self.assertEqual(fp16(0x6400|byte)+fp16(0xe480 if signed else 0xe400),value)
+        self.assertLess(128*127*127,2**22)
+        for v in risk.SAME_CODES:
+            self.assertIn(v,risk.BOUNDED)
+            self.assertEqual(risk.RANGE_ALARM[v],risk.RANGE_ALARM[1246])
+            self.assertEqual(risk.CLIP_BUDGET[v],risk.CLIP_BUDGET[1246])
+
     def test_causal_range_selection_uses_one_mask_and_an_emergency_cut(self):
         from risk import RANGE_ALARM, BOUNDED, CLIP_BUDGET, FRONT, SHARED_PROBE, PAIR_PROBE
         import prefill_rules as pf
@@ -655,7 +670,7 @@ class Protocol(unittest.TestCase):
             self.assertEqual(FRONT[v],2048)
             self.assertLessEqual(alarm,min(CLIP_BUDGET[v]))
             self.assertEqual(v in BOUNDED,v!=1221)
-            if 1250 <= v <= 1258 or v in SHARED_PROBE or v in PAIR_PROBE or 1305 <= v <= 1307 or 1310 <= v <= 1314:
+            if 1250 <= v <= 1258 or v in SHARED_PROBE or v in PAIR_PROBE or 1305 <= v <= 1307 or 1310 <= v <= 1314 or 1320 <= v <= 1322:
                 with self.assertRaises(ValueError):
                     pf.plan([f"{v}/all/2-11","1213/all/1"])
                 continue

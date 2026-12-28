@@ -666,6 +666,71 @@ template<int Format> struct HeldPanel {
 };
 #endif
 
+#if PV_FAMILY==206 && defined(BW_SAME_BYTES)
+// A294. Both matrices come from the exact same P127 and signed V codes.
+// Re-encode four integer bytes as half precision without truncation.
+// Half word 0x6400 is 1024 with ULP 1. Sign-flip INT8 to [0,255]
+// before inserting the bytes, then subtract the extra 128 in FP16.
+template<bool Signed>
+__device__ __forceinline__ Word widen_word(uint32_t packed) {
+    if constexpr(Signed) packed ^= 0x80808080u;
+    unsigned i=__builtin_amdgcn_perm(0x64646464u,packed,0x04010400u);
+    unsigned j=__builtin_amdgcn_perm(0x64646464u,packed,0x04030402u);
+    constexpr unsigned bias=Signed ? 0xe480e480u : 0xe400e400u;
+    Word out;
+    asm("v_pk_add_f16 %0, %1, %2":"=v"(out.lo):"v"(i),"v"(bias));
+    asm("v_pk_add_f16 %0, %1, %2":"=v"(out.hi):"v"(j),"v"(bias));
+    return out;
+}
+
+// Deliberately keep the signed INT32 biased encoding in all controls.
+// 12582912 +/- 128*127^2 remains in [2^23,2^24). FP32 represents
+// every integer and partial sum exactly. Check the final bytes anyway.
+template<int Form>
+__device__ __forceinline__ void equal_code_pv(CI& d0,CI& d1,const QA& a,const KB& b0,const KB& b1) {
+    Word x,y,z;
+    __builtin_memcpy(&x,a.x,8);
+    __builtin_memcpy(&y,b0.x,8);
+    __builtin_memcpy(&z,b1.x,8);
+    if constexpr(Form==1) {
+        // Two dependent INT8 instructions instead of one. Padding
+        // eliminates half of each product without discarding any terms.
+        auto left=fragment<QA>({x.lo,0});
+        auto right=fragment<QA>({0,x.hi});
+        du_mma_sync(d0,left,b0,d0);
+        du_mma_sync(d1,left,b1,d1);
+        du_mma_sync(d0,right,b0,d0);
+        du_mma_sync(d1,right,b1,d1);
+    } else {
+        CF t0,t1;
+        __builtin_memcpy(t0.x,d0.x,16);
+        __builtin_memcpy(t1.x,d1.x,16);
+        #pragma unroll
+        for(int j=0;j<2;++j) {
+            Word l=widen_word<false>(j?x.hi:x.lo);
+            Word w0=widen_word<true>(j?y.hi:y.lo);
+            Word w1=widen_word<true>(j?z.hi:z.lo);
+            if constexpr(Form==2) {
+                auto half_a=fragment<PA>(l);
+                du_mma_sync(t0,half_a,fragment<VB>(w0),t0);
+                du_mma_sync(t1,half_a,fragment<VB>(w1),t1);
+            } else {
+                // Require expanded fragments to be live. The actual
+                // matrix consumers still see only their original bytes.
+                asm volatile(""::"v"(l.lo),"v"(l.hi),"v"(w0.lo),"v"(w0.hi),"v"(w1.lo),"v"(w1.hi));
+            }
+        }
+        if constexpr(Form==2) {
+            __builtin_memcpy(d0.x,t0.x,16);
+            __builtin_memcpy(d1.x,t1.x,16);
+        } else {
+            du_mma_sync(d0,a,b0,d0);
+            du_mma_sync(d1,a,b1,d1);
+        }
+    }
+}
+#endif
+
 // Modes with 0x10 and 0x20 are diagnostic bounds ONLY, never model arms.
 // 0x10 removes blockwise restoration but leaves the original P127 procedure.
 // 0x20 removes data-dependent scaling, only used with 0x10.
@@ -901,7 +966,13 @@ __device__ __forceinline__ void consume(
     constexpr int carry=local_v ? 0 : stream_p?4:lanes_mode;
     constexpr int Load=Intervention&31;
     constexpr int Retire=(Intervention>>5)&15;
+#if PV_FAMILY==206 && defined(BW_SAME_BYTES)
+    constexpr int SameCodes=(Intervention>>9)&7;
+    static_assert(!SameCodes || (!Edge && !fp && shift && stream_p==3 && !wide && defer==2));
+    constexpr int PCode=0;
+#else
     constexpr int PCode=(Intervention>>9)&7;
+#endif
     static_assert(!grid_test || (PV_FAMILY==232 && stream_p==3 && !Edge && !fp && masked_gain==2));
     static_assert(!PCode || (PV_FAMILY==223 && PCode<=2 && stream_p==3 && !Edge && !fp && masked_gain==2));
     static_assert(!Retire || (PV_FAMILY==208 && stream_p==3 && !Edge && !fp && masked_gain==2 && !Load));
@@ -1695,6 +1766,11 @@ __device__ __forceinline__ void consume(
                     asm volatile("v_mmac_i32_16x16x32_i8 %0, %1, %2, %3" : "=&v"(prod):"v"(a0),"v"(b0),"v"(zero));
                     asm volatile("v_mmac_i32_16x16x32_i8 %0, %1, %2, %3" : "=&v"(prod):"v"(a0),"v"(b1),"v"(zero));
                 }
+#if PV_FAMILY==206 && defined(BW_SAME_BYTES)
+                if constexpr(SameCodes) {
+                    equal_code_pv<SameCodes>(dot[x][0],dot[x][1],left[x][u],lo,hi);
+                } else
+#endif
                 if constexpr(init_p&&!fp&&!raw&&!Half) {
                     if(u==0) {
                         start_mma(dot[x][0],left[x][u],lo,dot[x][0]);
@@ -2943,6 +3019,11 @@ extern "C" int bw_pv(const int* geom,const int8_t* q,const float* qs,
         #endif
         #if PV_FAMILY == 206
         case 1246: stream_lookahead<7,4>(a,stream); break;
+        #if defined(BW_SAME_BYTES)
+        case 1320: if(n!=32768) return hipErrorInvalidValue; intervention<(1<<9)>(a,stream); break;
+        case 1321: if(n!=32768) return hipErrorInvalidValue; intervention<(2<<9)>(a,stream); break;
+        case 1322: if(n!=32768) return hipErrorInvalidValue; intervention<(3<<9)>(a,stream); break;
+        #endif
         case 1250: if(n!=32768) return hipErrorInvalidValue; intervention<1>(a,stream); break;
         case 1251: if(n!=32768) return hipErrorInvalidValue; intervention<2>(a,stream); break;
         case 1252: if(n!=32768) return hipErrorInvalidValue; intervention<3>(a,stream); break;

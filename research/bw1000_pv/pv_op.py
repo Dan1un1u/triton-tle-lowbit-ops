@@ -79,6 +79,13 @@ def screen(f, native, variants, tail, rounds, extras=False):
             full_matches_ready=same,
             delta=distance(complete, old),
         )
+        from risk import SAME_CODES
+        if var in SAME_CODES:
+            assert 1246 in objects
+            src=objects[1246]().clone()
+            delta=(complete.view(torch.int16)!=src.view(torch.int16)).sum().item()
+            report[var]["different_bits_from_1246"]=int(delta)
+            assert delta==0, (var,delta)
         print("screen", var, report[var], flush=True)
         if not same or not torch.isfinite(complete).all() or int(torch.count_nonzero(c.flags)) > 4096:
             report[var]["rejected"] = "nonfinite, ready/full mismatch or abnormal fallback rate"
