@@ -1,0 +1,38 @@
+#include "xpu/kernel/xtdk.h"
+
+// Each core owns one group of eight physical pages. slot 0 is visited if
+// and only if the page has any tokens; it can have a count greater than one.
+// Do not read slots 260..263 in the final group.
+extern "C" __device__ void encode_live_offsets(
+        _global_ptr_ const float* counts, _global_ptr_ int* words, int task) {
+    if (core_id()>=8) return;
+    const int group = task * 8 + core_id();
+    if (group >= 33) return;
+    const int span = group == 32 ? 4 : 8;
+    __local__ __attribute__((aligned(64))) float visits[8*128];
+    __local__ __attribute__((aligned(64))) int out[3];
+    GM2LM(counts+group*8*128,visits,span*128*sizeof(float));
+    mfence_lm_gm();
+    int first=0,second=0,both=0;
+    int a=0,b=0,n=0;
+    for(int i=0;i<span;++i) {
+        if(visits[i*128]>0.f) {
+            both |= i << (4+n*3);
+            ++n;
+            if(i<4) {
+                first |= i << (4+a*3);
+                ++a;
+            } else {
+                second |= (i-4) << (4+b*3);
+                ++b;
+            }
+        }
+    }
+    out[0]=first|a;
+    out[1]=second|b;
+    out[2]=both|n;
+    mfence_lm_gm();
+    LM2GM_ASYNC(out,words+group*2,sizeof(int)*2);
+    LM2GM_ASYNC(out+2,words+66+group,sizeof(int));
+    mfence_lm_gm();
+}

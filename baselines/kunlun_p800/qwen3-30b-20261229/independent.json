@@ -1,0 +1,122 @@
+{
+  "protocol": "p800-independent-32k-v1",
+  "manifest": "dec5a53537f30b3dfb4fb0d8dc10fb894129be118936f9949b1e63f30be374cc",
+  "n": 384,
+  "sampler": "natural-greedy-128-before-eos",
+  "graph": "FULL_DECODE_ONLY",
+  "graph_replays_each": 127,
+  "same_device": true,
+  "scores": {
+    "bf16": {
+      "groups": {
+        "hotpot": {
+          "n": 192,
+          "exact": 88,
+          "token_f1": 0.6114443554471128
+        },
+        "squad": {
+          "n": 96,
+          "exact": 56,
+          "token_f1": 0.7278466276333173
+        },
+        "lookup": {
+          "n": 96,
+          "exact": 62,
+          "fields": 0.87890625
+        }
+      },
+      "exact": 206,
+      "macro_em": 0.5625,
+      "by_item": "111010001010010100010101101110010010010111011010110110100111001011001010001011010100001111111101100010001001111011000011001110111100110110100111001011000110110110110010001101000111111111101100101100100011100001011010010111001010000100110101100010101011000101111011011001101001001000101010010101011011101110011010011101100110111011100110001111001111100000100101110100111100100111110111"
+    },
+    "w8a8": {
+      "groups": {
+        "hotpot": {
+          "n": 192,
+          "exact": 92,
+          "token_f1": 0.6201208081759849
+        },
+        "squad": {
+          "n": 96,
+          "exact": 57,
+          "token_f1": 0.737228155308328
+        },
+        "lookup": {
+          "n": 96,
+          "exact": 54,
+          "fields": 0.8723958333333334
+        }
+      },
+      "exact": 203,
+      "macro_em": 0.5451388888888888,
+      "by_item": "111010001010010100110101101110010000000111011010111110100111001011001010011001010100000111110001100010000001111011000011001110111100100110100111001011000110110110110010001101000111111111101100101100100011101001011010110111001010001110110101100010101011000101111011011101111001001000101010010101011011101110001010111101100110111010100110001110001111100000100101110100111100100110110101"
+    },
+    "portable": {
+      "groups": {
+        "hotpot": {
+          "n": 192,
+          "exact": 88,
+          "token_f1": 0.6043168169317067
+        },
+        "squad": {
+          "n": 96,
+          "exact": 58,
+          "token_f1": 0.7402902974525706
+        },
+        "lookup": {
+          "n": 96,
+          "exact": 53,
+          "fields": 0.8502604166666666
+        }
+      },
+      "exact": 199,
+      "macro_em": 0.5381944444444444,
+      "by_item": "111000001010010100010101101110010000010110011010110110000111001011001010001011010100000111111001101010001001111011000011001010101100100110000111001011000110110110110010001001000111111111101100001000100011101001011010010111001010001110010101100010001011000101111011111101111101001000101010010101011011101110001010111101100110111010110110001110001111101000100111110100111100100111011101"
+    }
+  },
+  "binaries": {
+    "binary": "0aafa313f2fc7967a8ab4fd2955444754f886aad0511792ddd7fe36fd6397d72",
+    "early": "931c29f9137bf594a4723f0c4747a3010795ef2805bb6c866af430d53aaa254e",
+    "sampler": "7f7a0bd03836f79b3ba899e644b01ce4b2a23b2e6c6422ef93cc1db15f4dd767"
+  },
+  "custom_minus": {
+    "w8a8": {
+      "gained": 12,
+      "lost": 16,
+      "macro_delta_pp": -0.6944444444444444,
+      "macro_bootstrap95_pp": [
+        -3.819444444444444,
+        2.4305555555555554
+      ],
+      "delta_pp": -1.0416666666666667,
+      "bootstrap95_pp": [
+        -3.6458333333333335,
+        1.8229166666666667
+      ]
+    },
+    "bf16": {
+      "gained": 13,
+      "lost": 20,
+      "macro_delta_pp": -2.430555555555556,
+      "macro_bootstrap95_pp": [
+        -5.555555555555556,
+        0.6944444444444448
+      ],
+      "delta_pp": -1.8229166666666667,
+      "bootstrap95_pp": [
+        -4.6875,
+        1.0416666666666667
+      ]
+    }
+  },
+  "source_commit": "e37a82ed279a93fc455712a977158100a05ee60c",
+  "excluded_per_corpus": {
+    "hotpot": 1024,
+    "squad": 1024
+  },
+  "prior_input_overlap": 0,
+  "prior_commit": "5bee917fda8745bde48a2ceafe88a931126ede39",
+  "prior_inputs_sha256": "06adcae34a821db30fecade0719144d21827ea430073977b317d04f1d6a87dcd",
+  "domain_order": "HSSSHSHHLLSHLLHSHHSLSSHHSHHLHHHHSHLLHLHLHHHHSSSLHHHLHHLLSHLHHSHLSLSHHHHHHLSSLHHLHHSHHHLHLSHHHLHLHSLHHHHHLHHSSSLSSSHLHHHLSHLLHSSLHSLSLLSSHHHLHLLHHHHLSHSHLLHSHHHSHLSLHHLHSSSLHHSSHHSHHHHLHLHHLSHHHHSLHSHHLHSSSHHHHHHLSHHLLHLHLSLLSSHHHLLHHSHSHHLLHSHHHSLSLSLHHHHSHSSLHHHLLHHHLHSHHSLSHHLHHHSHLSHLHHSHHSLHLHHSSHLHLSHLSHLLHSHLHSSHHLHHLSHHLLHSLLHHLHHHSHHHHSSHLSLSHSSSHHHLHHHSHHHHLSLSSLHSHLHSHLLH",
+  "input_order_sha256": "12699cece134c6f7e72891a2891212db94087f0e2ec52718def5f0e027f7c5f0"
+}

@@ -6,7 +6,7 @@ extern "C" __device__ void vector_order_regions(
     _global_ptr_ const float *maxima, _global_ptr_ int *ordered,
     _global_ptr_ int *inverse, int block, int bin_count) {
     constexpr int rows = 512;
-    constexpr int regions_per_block = 8;
+    constexpr int regions_per_block = 64;
     union KeyBuffer {
         float values[rows];
         int ranks[rows];

@@ -13,7 +13,7 @@ def quantize_vector(Source,Codes,Scales,Tile:tl.constexpr):
                  (Source,Codes,Scales,tl.program_id(0),tl.full((),Tile,tl.int32)))
 
 
-def pack_prefill_query_vector(query,tile=512):
+def pack_prefill_query_vector(query,tile=2048):
     assert query.dtype==torch.bfloat16 and query.shape==(8192,32,128)
     assert (8192*32)%tile==0 and tile%64==0
     source=query.contiguous()

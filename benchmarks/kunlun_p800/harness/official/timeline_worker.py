@@ -113,4 +113,6 @@ class TimelineMixin:
 
 
 class OfficialTimelineWorker(TimelineMixin, AuditWorker):
-    pass
+    def set_p800_natural_sampling(self, enabled):
+        self._p800_natural_sampling = bool(enabled)
+        return self.rank

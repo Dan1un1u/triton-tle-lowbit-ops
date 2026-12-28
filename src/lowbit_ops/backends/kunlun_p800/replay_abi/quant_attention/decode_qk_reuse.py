@@ -10,6 +10,7 @@ from portable.int8_dot import restore_kunlun_int8_units
 
 _FP16_QK_CAPTURE_CALLS = 0
 _FP16_QK_STAGED_CAPTURE_CALLS = 0
+_PAIR_PAGE_QK_CAPTURE_CALLS = 0
 
 
 @triton.jit
@@ -71,7 +72,7 @@ def qk_reuse_query_staged(q, k, scores, STRIDE:tl.constexpr,
             tl.store(base+rows[:,None]*output_step+slot[None,:],logits)
 
 
-def reuse_query_qk(q, k, scores, *, page_major=False):
+def reuse_query_qk(q, k, scores, *, page_major=False, live=None):
     """Launch for the tested geometry of 260 pages, 4 KV heads and 32 Q heads."""
     global _FP16_QK_CAPTURE_CALLS, _FP16_QK_STAGED_CAPTURE_CALLS
     use_bridge = scores.dtype == torch.float16
@@ -81,14 +82,28 @@ def reuse_query_qk(q, k, scores, *, page_major=False):
         and q.is_contiguous() and scores.is_contiguous()
         and k.stride()[1:] == (512,128,1)
     )
-    if staged:
-        qk_reuse_query_staged[(4,65)](
-            q,k,scores,k.stride(0),4,True,True,True,enable_fp_fusion=False,num_stages=2,
+    if live is not None and not staged:
+        raise RuntimeError("Active physical groups require staged page-major QK")
+    pair=live is not None and live[1][0]=="dense2"
+    if live is not None and live[1][0] not in ("dense","dense2"):
+        from .decode_active import qk_static
+        flags,(kind,step,_,_)=live
+        if kind!="static1":
+            raise RuntimeError("Only explicitly verified QK variants may be used")
+        qk_static[(260,)](q,k,scores,flags,k.stride(0),step,
+                          enable_fp_fusion=False,num_stages=1)
+    elif staged:
+        # Keep the full physical grid, only change the unrolled group.
+        pages=2 if pair else 4
+        qk_reuse_query_staged[(4,260//pages)](
+            q,k,scores,k.stride(0),pages,True,True,True,enable_fp_fusion=False,num_stages=2,
         )
     else:
         qk_reuse_query[(4,65)](
             q,k,scores,k.stride(0),use_bridge,page_major,enable_fp_fusion=False,num_stages=1,
         )
     if use_bridge and torch.cuda.is_current_stream_capturing():
+        global _PAIR_PAGE_QK_CAPTURE_CALLS
+        _PAIR_PAGE_QK_CAPTURE_CALLS += int(pair)
         _FP16_QK_CAPTURE_CALLS += 1
         _FP16_QK_STAGED_CAPTURE_CALLS += int(staged)

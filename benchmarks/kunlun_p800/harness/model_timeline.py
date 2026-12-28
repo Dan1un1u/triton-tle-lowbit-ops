@@ -49,7 +49,9 @@ def main():
     engine = LLM(**options)
     mode = engine.llm_engine.vllm_config.compilation_config.cudagraph_mode.name
     assert mode == "FULL_DECODE_ONLY", mode
-    (native,) = rpc(engine, "install_native_audit", fixed)
+    natural = os.environ.get("P800_HOLDOUT") == "1"
+    # The natural route cannot force a token: the replacement queue is empty.
+    (native,) = rpc(engine, "install_native_audit", [] if natural else fixed)
     assert rpc(engine, "install_timeline", args.arm) == [0]
     assert rpc(engine, "install_p800_vocab_layout") == [0]
     assert rpc(engine, "install_decode_metadata_reuse") == [0]
@@ -73,7 +75,7 @@ def main():
                              ("set_p800_row_repair",True)):
             assert rpc(engine, method, value) == [0]
     sampler = SamplingParams(temperature=0., max_tokens=OUTPUT_TOKENS,
-                             min_tokens=OUTPUT_TOKENS, ignore_eos=True)
+                             min_tokens=0 if natural else OUTPUT_TOKENS, ignore_eos=True)
     report = dict(arm=args.arm, vllm=__version__, options=options, effective_graph_mode=mode,
                   input_tokens=INPUT_TOKENS, output_tokens=OUTPUT_TOKENS, input_sha256=INPUT_HASH,
                   output_sha256=OUTPUT_HASH, device_uuid=os.environ.get("P800_VERIFIED_UUID"),
@@ -338,7 +340,11 @@ def main():
     norm_modes = dict.fromkeys(norm_schedules, (True, True))
     report["prefill_norm_residual_pipeline"] = norm_schedules
     policies = dict.fromkeys(norm_modes, (64, 192, False, 0))
-    masses=dict.fromkeys(policies, 4.)
+    from pv_features import PEAK_MASS, JOIN_SHORT, TOKEN_LONG
+    token_major = active if TOKEN_LONG else (8192, 16384)
+    masses=dict.fromkeys(policies, PEAK_MASS)
+    from pv_features import PREFIX_SAMPLE
+    prefix_direct = PREFIX_SAMPLE == 2
     arms = {name:dict(short_keys=cfg[0],history_keys=cfg[1],compensate=cfg[2],
                       vector_buckets=True, contiguous_guard=True, grouped_range=True,
                       overlap_writeback=active,peak_mass=masses[name],
@@ -347,11 +353,11 @@ def main():
                       relative_mask_contexts=(8192,16384),
                       resident_workspace_contexts=active if long_workspace[name] else (8192,16384),
                       certified_v_gain_contexts=active if long_paged_v[name] else (8192,16384),
-                      query_layout_contexts=(8192,16384),
-                      strided_repair_contexts=(8192,16384),
-                      direct_query_contexts=(), paired_v_contexts=(8192,16384),
+                      query_layout_contexts=token_major,
+                      strided_repair_contexts=token_major,
+                      direct_query_contexts=((8192,16384) if prefix_direct else ()), paired_v_contexts=(8192,16384),
                       paged_contexts=active if long_paged_v[name] else (8192,16384), normalize_contexts=active if long_io[name] else (8192,16384),
-                      vector_q_contexts=(8192,16384),
+                      vector_q_contexts=token_major,
                       event_contexts=(8192,16384), early_contexts=(8192,16384),
                       history_extra=cfg[3],warmup=[],samples=[])
             for name,cfg in policies.items()}
@@ -405,7 +411,7 @@ def main():
         assert all(windows[context] >= calls for context, calls in repair_calls.items())
         row["prefill_repair_copy"] = {"block": block, "calls": repair_calls, "windows": windows}
         (meta_calls,) = rpc(engine, "read_p800_prefill_repair_meta")
-        assert bool(meta_calls) == pack_meta[name], (name, meta_calls)
+        assert meta_calls == (sum(repair_calls.values()) if pack_meta[name] else 0), (name, meta_calls)
         row["prefill_repair_meta_calls"] = meta_calls
         (plan_calls,) = rpc(engine, "read_p800_prefill_fast_repair_plan")
         assert plan_calls == (192 if fast_plan[name] else 0), (name, plan_calls)
@@ -513,7 +519,10 @@ def main():
             peaks=dict(arms[name]["peak_context_counts"])
             count=peaks.get(context,short_keys if context==8192 else history_keys)
             assert stats.get(f"prefill_peak_calibration_{context}",0)==(48 if context in peaks else 0),stats
-            assert stats[f"prefill_compact_vector_buckets_{context}"]==48,stats
+            from pv_features import direct_heads
+            direct_order=sum(direct_heads(j) for j in range(48)) if context in (24576,32768) else 0
+            assert stats.get(f"prefill_compact_vector_buckets_{context}",0)==48-direct_order,stats
+            assert stats.get(f"prefill_direct_head_order_{context}",0)==direct_order,stats
             assert stats.get(f"prefill_contiguous_guard_{context}",0)==(48 if context in (8192,16384) else 0),stats
             assert stats.get(f"prefill_vector_qpack_{context}",0)==(48 if context in arms[name]["vector_q_contexts"] else 0),stats
             page_checks = stats.get(f"prefill_page_ids_check_{context}", 0)
@@ -533,7 +542,10 @@ def main():
             assert stats.get(f"prefill_resident_workspace_{context}",0)==(48 if context in arms[name]["resident_workspace_contexts"] else 0),stats
             expected_layout=48 if context in arms[name]["query_layout_contexts"] else 0
             assert stats.get(f"prefill_token_major_q_{context}",0)==expected_layout,stats
-            assert stats.get(f"prefill_bank_anchor_{context}",0)==expected_layout,stats
+            expected_bank = expected_layout if context in (8192, 16384) else 0
+            assert stats.get(f"prefill_bank_anchor_{context}", 0) == expected_bank, stats
+            if context in (8192, 16384):
+                assert stats.get(f"prefill_fused_kv_pages_{context}", 0) == 48 * JOIN_SHORT, stats
             expected_repair=stats.get(f"prefill_compact_fallback_{context}",0) if context in arms[name]["strided_repair_contexts"] else 0
             assert stats.get(f"prefill_strided_repair_{context}",0)==expected_repair,stats
             assert stats.get(f"prefill_grouped_range_{context}",0)==48,stats
@@ -611,6 +623,14 @@ def main():
             )
             assert binaries == {24576:expected_binary,32768:expected_binary}, binaries
             row["long_history_binaries"] = binaries
+            import hashlib
+            from pathlib import Path as BinaryPath
+            (loaded,) = rpc(engine, "configure_p800_long_stripes", "read_history_sha256")
+            expected = hashlib.sha256((BinaryPath(__file__).parent / "long_variant" /
+                                       (expected_binary + ".xpubin")).read_bytes()).hexdigest()
+            if loaded != {24576: expected, 32768: expected}:
+                raise RuntimeError(f"wrong history kernel: {loaded}")
+            row["long_history_sha256"] = loaded
             (sort,)=rpc(engine, "read_p800_prefill_route_sort")
             assert sort == {"int8":192}, sort
             assert row["audit"]["graph_replays"] == 127
@@ -626,6 +646,58 @@ def main():
             assert norm_calls == 380, (mode, norm_calls)
             row["scheduled_norm_calls"] = norm_calls
             dispatch = row["audit"]["portable_prefill_dispatch"]
+            from pv_features import RECENT, RECENT_MASK, PAGE_GAIN, POLICY, COUNT, direct_heads, layer_budget, pairing, decoded_budgets
+            from pv_features import MERGE
+            if MERGE:
+                hits={ctx:dispatch.get(f"prefill_pv_merge_{ctx}",0) for ctx in (8192,16384,24576,32768)}
+                # Only the packed repair route is eligible. The stock
+                # preheat intentionally does not always use this route.
+                for ctx,hits_here in hits.items():
+                    if hits_here or row.get("projection_arm")=="candidate":
+                        assert hits_here==dispatch.get(f"prefill_compact_fallback_{ctx}",0)
+                row["repair_merges"]=hits
+                import pv_features as pv
+                if getattr(pv,"TARGETED",0):
+                    selected={ctx:dispatch.get(f"prefill_pv_targeted_{ctx}",0) for ctx in (24576,32768)}
+                    assert all(0<=n<=hits[ctx] for ctx,n in selected.items())
+                    row["repair_targeted"]=selected
+                    if getattr(pv,"BIND_ROWS",0):
+                        assert all(dispatch.get(f"prefill_bound_repairs_{ctx}",0)==hits_here
+                                   for ctx,hits_here in selected.items())
+            if MERGE and getattr(pv,"GUARD_OVERLAP",0):
+                for ctx in (8192,16384,24576,32768):
+                    assert dispatch.get(f"prefill_early_flag_copy_{ctx}",0)==48
+            row["pv_dispatch"] = {}
+            for c in (24576,32768):
+                observed=dispatch.get(f"prefill_prefix_gain_{c}",0)
+                assert observed == 48*PAGE_GAIN, (c,observed)
+                limits=[]
+                if POLICY:
+                    for l in range(48):
+                        assert dispatch.get(f"prefill_pv_budget_{c}_{l}",0)==1, (c,l)
+                        limits.append(list(layer_budget(l)) if POLICY>=16 else [min(m,COUNT) if COUNT else m for m in layer_budget(l)])
+                row["pv_dispatch"][c]=dict(page_gain=observed, per_layer=limits, direct_heads=[j for j in range(48) if direct_heads(j)],policy=POLICY)
+                if MERGE:
+                    row["pv_dispatch"][c]["merge"]=MERGE
+                    if getattr(pv,"TARGETED",0):
+                        row["pv_dispatch"][c]["targeted"]=pv.TARGETED
+                        if getattr(pv,"BIND_ROWS",0):
+                            row["pv_dispatch"][c]["bind_rows"]=1
+                            if getattr(pv,"GUARD_OVERLAP",0):
+                                row["pv_dispatch"][c]["guard_overlap"]=1
+                if POLICY>=16:
+                    from pv_features import intervals
+                    row["pv_dispatch"][c]["layout"]="window12x2"
+                    assert all(len(intervals(l,c))==4 for l in range(48))
+                if POLICY in (11,12,14):
+                    row["pv_dispatch"][c]["head_panels"]=[decoded_budgets(l) for l in range(48)]
+                    row["pv_dispatch"][c]["transposed_layers"]=[l for l in range(48) if pairing(l,int(c))]
+            expected = (RECENT_MASK.bit_count() if RECENT_MASK else 48) if RECENT else 0
+            row["refined_layers"] = {}
+            for ctx in (16384, 24576, 32768):
+                actual = dispatch.get(f"prefill_refined_peak_{ctx}",0)
+                assert actual == expected, (ctx, actual, expected)
+                row["refined_layers"][ctx] = actual
             fused_audit = {}
             for ctx in (24576, 32768):
                 calls = dispatch.get(f"prefill_fused_kv_pages_{ctx}", 0)
@@ -636,8 +708,12 @@ def main():
                 fused_audit[ctx] = dict(fused=calls, skipped_copy=skipped, verified=checked)
             row["fused_kv_page_calls"] = fused_audit
             (output_calls,) = rpc(engine, "read_p800_prefill_direct_output")
-            assert output_calls["calls"] == ({24576:48,32768:48} if fused else {}), output_calls
-            assert output_calls["checked"] == ({24576:48,32768:48} if verify_keys else {}), output_calls
+            from pv_features import SHORT_SCATTER
+            wanted = {24576:48,32768:48}
+            if SHORT_SCATTER:
+                wanted.update({8192:48,16384:48})
+            assert output_calls["calls"] == (wanted if fused else {}), output_calls
+            assert output_calls["checked"] == (wanted if verify_keys else {}), output_calls
             row["direct_output_calls"] = output_calls
             row["swiglu_row_pairs"] = paired_calls
             row["mixed_sram_down"] = down
@@ -658,6 +734,18 @@ def main():
         assert capture_qk["fp16"] >= 48, capture_qk
         assert capture_qk["staged"] == (capture_qk["fp16"] if staged else 0), capture_qk
         report["qk_pipeline_capture"] = capture_qk
+        import pv_features as active_features
+        if active_features.DECODE_COUNTS:
+            assert os.environ.get("FLAGOS_P800_NATIVE_DECODE_PAGE_COUNTS")=="1"
+            report["decode_native_counts"]=capture_qk["staged"]//48
+        if active_features.DECODE_LIVE:
+            (live,) = rpc(engine,"read_p800_live_decode_capture")
+            assert live["mode"]==active_features.DECODE_LIVE
+            assert live["pairs"]==(live["calls"] if live["plan"][0]=="dense2" else 0)
+            assert live["bridge"]==live["calls"]==capture_qk["staged"],live
+            assert live["plans"]==live["counts"] and live["plans"]*48==live["calls"],live
+            report["live_decode_capture"]=live
+            print("P800_ACTIVE_GRAPH",live,flush=True)
         print("P800_QK_PIPELINE_CAPTURE", capture_qk, flush=True)
         def projection_sample(arm, index, *, trace=False, projection_mode="candidate",
                               paired_gate_mode="candidate", verify_routes=False):
@@ -689,6 +777,23 @@ def main():
             row["projection_arm"] = arm
             return row
 
+        if natural:
+            from holdout_runner import evaluate
+
+            def ask(p, index):
+                nonlocal prompt
+                prompt = p
+                if index == -4:
+                    return projection_sample("stock", 0, trace=True, projection_mode="stock",
+                                             paired_gate_mode="stock")
+                if index == -3:
+                    return projection_sample("stock", 1, trace=True, paired_gate_mode="stock")
+                if index == -2:
+                    return projection_sample("stock", 2)
+                return projection_sample("candidate", max(0, index))
+
+            return evaluate(engine, args, rpc, report, prompt, ask)
+
         report["warmup"] = [projection_sample("stock", 0, trace=True, projection_mode="stock",
                                                paired_gate_mode="stock")]
         report["warmup"].append(projection_sample("stock", 1, trace=True, paired_gate_mode="stock"))
@@ -701,20 +806,33 @@ def main():
         report["bounded_route_cases"] = route_cases
         print("P800_QSCALE_BOTH_WARMUPS_DONE", route_cases, flush=True)
 
-        assert rpc(engine, "set_p800_logit_audit", "record") == [0]
-        projection_sample("stock", 0)
-        (fingerprint,) = rpc(engine, "finish_p800_logit_audit")
-        assert fingerprint["rows"] == 128
-        report["decode_logits"] = fingerprint
-
-        assert rpc(engine, "set_p800_logit_audit", "compare_fast") == [0]
-        verification = projection_sample("candidate", 0, verify_routes=True)
+        # With 260 physical pages this allocator cycles through four orders.
+        # The physical reduction changes floating-point summation order. Compare
+        # every order before timing, with no remap and no outcome-based retries.
+        refs, checks = [], []
+        for slot in range(4):
+            assert rpc(engine, "begin_route_layout_audit", "record", slot) == [0]
+            projection_sample("stock", 0)
+            (ref,) = rpc(engine, "finish_route_layout_audit")
+            assert ref["logits"]["rows"] == 128
+            refs.append(ref)
+        assert len({r["page_order_sha256"] for r in refs}) == 4, refs
+        for slot in range(4):
+            assert rpc(engine, "begin_route_layout_audit", "compare_fast", slot) == [0]
+            verification = projection_sample("candidate", 0, verify_routes=True)
+            (check,) = rpc(engine, "finish_route_layout_audit")
+            assert check["page_order_sha256"] == refs[slot]["page_order_sha256"], check
+            delta = check["logits"]
+            assert delta["rows"] == 128 and delta["different_logit_rows"] == 0, delta
+            assert delta["different_argmax_rows"] == [] and delta["max_relative_l2"] == 0, delta
+            check["routes"] = verification["bounded_routes"]
+            checks.append(check)
+            print("P800_PREFILL_PROJECTION_CHECK", slot, check, flush=True)
+        report["decode_logits"] = refs[0]["logits"]
         report["sram_norm_logit_audit_calls"] = verification["sram_norm_calls"]
         report["bounded_route_model_audit"] = verification["bounded_routes"]
-        (delta,) = rpc(engine, "finish_p800_logit_audit")
-        assert delta["rows"] == 128 and delta["different_logit_rows"] == 0, delta
-        report["projection_logits"] = delta
-        print("P800_PREFILL_PROJECTION_CHECK", report["sram_norm_logit_audit_calls"], delta, flush=True)
+        report["projection_logits"] = checks[0]["logits"]
+        report["layout_proof"] = dict(stock=refs, candidate=checks)
         assert rpc(engine, "set_p800_logit_audit", "disabled") == [0]
 
         for index in range(args.repeats):

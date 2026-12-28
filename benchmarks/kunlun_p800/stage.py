@@ -10,7 +10,7 @@ ROOT = HERE.parents[1]
 BACKEND = ROOT / "src/lowbit_ops/backends/kunlun_p800"
 WORKER = ROOT / "src/lowbit_ops/integrations/vllm/kunlun_p800"
 BASELINE = ROOT / "baselines/kunlun_p800/qwen3-30b-20261211"
-REPLAY_SCHEMA = 2
+REPLAY_SCHEMA = 4
 
 
 def copy_files(source, destination, patterns):
@@ -32,8 +32,12 @@ def stage(dest):
     copy_files(WORKER, dest, ("*.py",))
     copy_files(HERE / "harness", dest, ("*.py",))
     copy_files(HERE / "harness/official", dest / "official", ("*.py",))
+    copy_files(HERE / "evaluation", dest / "evaluation", ("*.py", "*.sha256"))
     copy_files(BASELINE / "workload", dest, ("*.json", "*.dat"))
-    shutil.copytree(BASELINE / "native", dest, dirs_exist_ok=True)
+    # Never stage the historical long or short Attention kernel as the current one.
+    shutil.copytree(BASELINE / "native", dest, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("p800_history_640_depth3.xpubin",
+                                                  "p800_critical_early_kv.xpubin"))
     for dirname in ("results", "traces", "cache"):
         (dest / dirname).mkdir()
 

@@ -133,7 +133,9 @@ def sample_request(engine, prompt, sampler, index):
     elapsed = time.perf_counter() - started
     (audit,) = engine.collective_rpc("finish_native_request", timeout=60)
     response = request.outputs[0].token_ids
-    if len(response) != OUTPUT_TOKENS or token_hash(response) != OUTPUT_HASH:
+    natural = bool(getattr(engine, '_p800_natural_sampling', False))
+    assert audit.get('natural_sampling', False) == natural, audit
+    if len(response) != OUTPUT_TOKENS or (not natural and token_hash(response) != OUTPUT_HASH):
         raise RuntimeError(f"Output trajectory mismatch: {len(response)}, {token_hash(response)}, {audit}")
     if audit["graph_replays"] != OUTPUT_TOKENS - 1 or audit["frozen_output_steps"] != OUTPUT_TOKENS:
         raise RuntimeError(f"Expected {OUTPUT_TOKENS-1} decode graph replays: {audit}")
@@ -148,7 +150,8 @@ def sample_request(engine, prompt, sampler, index):
         raise RuntimeError(f"Nonpositive request timing: {metrics}")
     return dict(round=index, prefill_s=prefill, decode_s=decode, wall_s=elapsed,
                 ttft_s=metrics.first_token_latency, tpot_ms=1000*decode/(OUTPUT_TOKENS-1),
-                output_token_sha256=token_hash(response), audit=audit)
+                output_token_sha256=token_hash(response), audit=audit,
+                natural_token_ids=list(response) if natural else None)
 
 
 def main():

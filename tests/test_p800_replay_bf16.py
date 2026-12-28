@@ -74,7 +74,20 @@ class P800ReplayComparisonTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "graph replay count"):
             self.compare(wrong_replays)
 
+    def test_legacy_result_without_page_order_proof_is_rejected(self):
+        self.custom.pop("layout_proof", None)
+        with self.assertRaisesRegex(ValueError, "layout_proof"):
+            SUMMARY.summarize(self.custom, 9)
+
     def test_without_bf16_file_writes_only_custom_comparison(self):
+        # Synthetic layout metadata for the CLI unit test. The legacy timing
+        # fixture predates layout verification and is not valid for release.
+        refs = [{"slot": i, "pages": 257, "page_order_sha256": sha256(bytes([i])).hexdigest(),
+                 "logits": {"rows": 128, "full_logits_sha256": "b" * 64}} for i in range(4)]
+        checks = [dict(x, routes=dict(calls=192, checks=192),
+                       logits=dict(rows=128, max_relative_l2=0, different_logit_rows=0, different_argmax_rows=[]))
+                  for x in refs]
+        self.custom["layout_proof"] = dict(stock=refs, candidate=checks)
         self.custom["samples"] = self.custom["samples"][:2]
         (self.root / "results").mkdir()
         (self.root / "results" / f"{SUMMARY.TAG}.json").write_text(json.dumps(self.custom), encoding="utf-8")

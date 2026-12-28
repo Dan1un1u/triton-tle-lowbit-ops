@@ -1,0 +1,138 @@
+#include "group_shift_primitives_sample64.hpp"
+
+// Short-block anchor calibration. Use the same 64 sampled keys, triangular
+// visibility, INT8 QK, max and mass as the handoff. One task = 256 query rows.
+// Each slot belongs to DMA, shuffle/MAC, then EW and store in that order.
+// No event survives the last iteration. All producers fence before signaling.
+namespace {
+constexpr int px_q_base=512*1024;
+constexpr int px_step_base=px_q_base+2*rows*width;
+constexpr int px_mask=px_step_base+2*row_bytes;
+constexpr int px_mass=row_state+11*row_bytes;
+static_assert(px_mask+2*keys*bank_bytes<1605632,"mask outside SRAM");
+static_assert(exp_table_pack+131072<=px_q_base,"input overlaps table setup");
+static_assert(score_buffer+2*score_slot_bytes<=calibration_k_scale,"scores overlap key scale");
+static_assert(px_mass+row_bytes<=k_input,"calibration state overlaps K");
+
+__device__ inline void px_adjust(int dst,int qs) {
+    lock(vector_engine);
+    ew_shape(bank,keys,keys);
+    for(int col=0;col<rows;col+=bank) {
+        auto* group=reinterpret_cast<void*>(dst+col*keys*sizeof(float));
+        __builtin_xpu_ewcoeff_cfg_vector(nullptr,nullptr,reinterpret_cast<void*>(qs+col*sizeof(float)),4);
+        __builtin_xpu_dsmul(group,group,reinterpret_cast<void*>(calibration_k_scale),0);
+    }
+    reset_ew_streams();
+    unlock(vector_engine);
+    __builtin_xpu_xfence();
+}
+
+__device__ inline void px_prefix(_global_ptr_ const float* masks,int index,int dst) {
+    dma_rect(load_engine,px_mask,reinterpret_cast<uint64_t>(masks+index*2*keys*bank),bank_bytes,2*keys,0);
+    __builtin_xpu_xfence();
+    lock(vector_engine);
+    ew_shape(bank,keys,keys);
+    __builtin_xpu_ewcoeff_cfg_scalar(1.f,1.f,0.f,0);
+    for(int pos=0;pos<rows;pos+=bank) {
+        auto* block=reinterpret_cast<void*>(dst+pos*keys*sizeof(float));
+        auto* mask=reinterpret_cast<void*>(px_mask+(pos/bank%2)*keys*bank_bytes);
+        __builtin_xpu_dsmadd(block,block,mask,0);
+    }
+    reset_ew_streams();
+    unlock(vector_engine);
+    __builtin_xpu_xfence();
+}
+
+__device__ inline void px_reduce(int dest,int src,int op) {
+    lock(vector_engine);
+    reduce_rows(dest,src,op);
+    reset_ew_streams();
+    unlock(vector_engine);
+    __builtin_xpu_xfence();
+}
+
+__device__ inline void px_load(_global_ptr_ const int8_t* q,int task,int dest,
+                                    int head,int r,int token_major) {
+    if(!token_major) {
+        dma_rect(load_engine,dest,reinterpret_cast<uint64_t>(q+task*rows*width),width,rows,4);
+        return;
+    }
+    constexpr int tokens=64;
+    constexpr int nq=32;
+    static_assert(rows==4*tokens,"query tile changed");
+    const int first=(r/2*tokens)*nq+head*8+(r%2)*4;
+    lock(load_engine);
+    __builtin_xpu_dma_cfg(4,4,0,0);
+    __builtin_xpu_dma_cfg(1,0,0,1);
+    __builtin_xpu_dma_cfg(width,nq*width,tokens,4);
+    for(int j=0;j<4;++j) {
+        const auto src=reinterpret_cast<uint64_t>(q+(first+j)*width);
+        __builtin_xpu_dma_cfg(0,src>>32,0,2);
+        __builtin_xpu_dma_cfg(dest+j*tokens*width,src,width,3);
+        __builtin_xpu3_dma_run(0);
+    }
+    unlock(load_engine);
+}
+}
+
+extern "C" __global__ void px_sample_pipe(_global_ptr_ const int8_t* q,
+        _global_ptr_ const float* qs,_global_ptr_ const int8_t* sample_k,
+        _global_ptr_ const float* sample_ks,_global_ptr_ const float* lut,
+        _global_ptr_ float* maxima,_global_ptr_ float* masses,
+        _global_ptr_ const float* mask_bank,int lanes,int causal_prefix,int token_major,int peak_only) {
+    const int role=core_id();
+    if(role>=3) return;
+    const int lane=cluster_id()%lanes;
+    const int head=cluster_id()/lanes;
+    __builtin_xpu_xsignal_mode_cfg(1);
+    __builtin_xpu_csr_set_sync_group(-1);
+    if(role==0) {
+        __builtin_xpu_uni_sram_cfg(1,1);
+        lock(vector_engine);
+        __builtin_xpu_ew_cfg(1,0,0,16);
+        unlock(vector_engine);
+        if(!peak_only) load_exp_table(lut);
+        dma_rect(load_engine,k_input,reinterpret_cast<uint64_t>(sample_k+head*keys*width),width,keys,4);
+        dma_rect(load_engine,calibration_k_scale,reinterpret_cast<uint64_t>(sample_ks+head*keys*bank),bank_bytes,keys,0);
+        __builtin_xpu_xfence();
+        pack_int8(k_l1d,k_input,keys,1);
+        __builtin_xpu_xfence();
+        __builtin_xpu_xsignal(4,0);
+    }
+    if(role==1) __builtin_xpu_xwait(4,0);
+    int i=0;
+    for(int r=lane;r<256;r+=lanes,++i) {
+        const int task=(r/16)*64+16*head+r%16;
+        const int offset=(i&1);
+        const int buffer=px_q_base+offset*rows*width;
+        const int scales=px_step_base+offset*row_bytes;
+        const int score=score_buffer+offset*score_slot_bytes;
+        if(role==1) {
+            if(i>=2) __builtin_xpu_xwait(5,0);
+            px_load(q,task,buffer,head,r,token_major);
+            dma_rect(load_engine,scales,reinterpret_cast<uint64_t>(qs+task*rows),row_bytes,1,0);
+            __builtin_xpu_xfence();
+            __builtin_xpu_xsignal(6,0);
+        } else if(role==2) {
+            __builtin_xpu_xwait(6,0);
+            pack_int8(q_l1w,buffer,rows,2);
+            __builtin_xpu_xfence();
+            qk(score,k_l1d);
+            __builtin_xpu_xfence();
+            __builtin_xpu_xsignal(7,0);
+        } else {
+            __builtin_xpu_xwait(7,0);
+            px_adjust(score,scales);
+            if(causal_prefix && r<6) px_prefix(mask_bank,r/2,score);
+            px_reduce(row_state,score,4);
+            if(!peak_only) {
+                exponentiate_anchored(score);
+                px_reduce(px_mass,score,0);
+            }
+            if(r+2*lanes<256) __builtin_xpu_xsignal(5,0);
+            dma_rect(store_engine,reinterpret_cast<uint64_t>(maxima+task*rows),row_state,row_bytes,1,0);
+            if(!peak_only) dma_rect(store_engine,reinterpret_cast<uint64_t>(masses+task*rows),px_mass,row_bytes,1,0);
+            __builtin_xpu_xfence();
+        }
+    }
+}

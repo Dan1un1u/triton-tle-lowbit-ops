@@ -1,0 +1,51 @@
+#include "xpu/kernel/xtdk.h"
+
+// Ordered indices from vector_order_regions are permutations inside one
+// 512-row region. Read the two arrays sequentially. Only the local buffer
+// is indexed by the permutation. Derive positions and Q addresses exactly.
+// Experiments keep the same FP32 limits, reduction and rounding in PyTorch.
+extern "C" __device__ void prefix_regroup(
+    _global_ptr_ const int *ordered, _global_ptr_ const float *steps,
+    _global_ptr_ const float *bounds, _global_ptr_ int *qid,
+    _global_ptr_ float *reordered_steps, _global_ptr_ float *reordered_bounds,
+    _global_ptr_ float *position, int block, int work) {
+    constexpr int n = 512;
+    __local__ __attribute__((aligned(64))) int perm[n];
+    __local__ __attribute__((aligned(64))) float data[n];
+    union Remap {
+        int addresses[n];
+        float dest[n];
+    };
+    __local__ __attribute__((aligned(64))) Remap tmp;
+    static_assert(sizeof(perm)+sizeof(data)+sizeof(tmp)==6144,"local copy");
+    for (int lane=core_id(); lane<work; lane+=core_num()) {
+        const int reg=block*work+lane;
+        const int start=n*reg;
+        GM2LM_ASYNC(ordered+start,perm,sizeof(perm));
+        GM2LM_ASYNC(steps+start,data,sizeof(data));
+        mfence_lm_gm();
+        const int root=(((reg>>5)*8+(reg&7))*64)*32+((reg>>3)&3)*8;
+        for(int i=0;i<n;++i) {
+            const int j=perm[i]&511;
+            tmp.addresses[i]=root+((j&63)<<5)+(j>>6);
+        }
+        mfence_lm_gm();
+        LM2GM_ASYNC(tmp.addresses,qid+start,sizeof(tmp.addresses));
+        mfence_lm_gm();
+        for (int i=0;i<n;++i)
+            tmp.dest[i]=data[perm[i]&511];
+        mfence_lm_gm();
+        LM2GM_ASYNC(tmp.dest,reordered_steps+start,sizeof(tmp.dest));
+        GM2LM_ASYNC(bounds+start,data,sizeof(data));
+        mfence_lm_gm();
+        for(int i=0;i<n;++i)
+            tmp.dest[i]=data[perm[i]&511];
+        mfence_lm_gm();
+        LM2GM_ASYNC(tmp.dest,reordered_bounds+start,sizeof(tmp.dest));
+        for(int i=0;i<n;++i)
+            data[i]=float((perm[i]&63)+1);
+        mfence_lm_gm();
+        LM2GM_ASYNC(data,position+start,sizeof(data));
+        mfence_lm_gm();
+    }
+}

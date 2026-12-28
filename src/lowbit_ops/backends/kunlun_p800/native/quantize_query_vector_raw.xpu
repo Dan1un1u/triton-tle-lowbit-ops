@@ -19,14 +19,31 @@ extern "C" __device__ void quantize_query_vector_pack(
     constexpr int width = 128;
     constexpr int words = width / 2;
     constexpr int panel = 8;
-    __local__ __attribute__((aligned(64))) unsigned int input[panel * words];
-    __local__ __attribute__((aligned(64))) unsigned int encoded[panel * width / 4];
-    __local__ __attribute__((aligned(64))) float steps[panel];
+    __local__ __attribute__((aligned(64))) unsigned int input[2][panel * words];
+    __local__ __attribute__((aligned(64))) unsigned int encoded[2][panel * width / 4];
+    __local__ __attribute__((aligned(64))) float steps[2][panel];
     const int end = (block + 1) * tile;
-    for (int first = block * tile + core_id() * panel; first < end; first += core_num() * panel) {
-        GM2LM(source + first * width, input, panel * width * sizeof(unsigned short));
+    static_assert((sizeof(input)+sizeof(encoded)+sizeof(steps))<=12608,"scratch exceeds two panels");
+    const int stride=core_num()*panel;
+    const int initial=block*tile+core_id()*panel;
+    if (initial>=end) return;
+    GM2LM_ASYNC(source + (initial)*width, input[0], sizeof(input[0]));
+    mfence_lm_gm();
+    int slot=0;
+    int cursor=initial;
+    for(;cursor<end;cursor+=stride) {
+        const int other=slot^1;
+        // Consume the previous destination map before issuing another
+        // load into the same row_source slot. Output bytes are disjoint.
+        if (cursor!=initial) {
+            LM2GM_ASYNC(encoded[other], codes+(cursor-stride)*width, sizeof(encoded[0]));
+            LM2GM_ASYNC(steps[other], scales+(cursor-stride), sizeof(steps[0]));
+        }
+        if (cursor+stride<end) {
+            GM2LM_ASYNC(source + (cursor+stride)*width, input[other], sizeof(input[0]));
+        }
         for (int row = 0; row < panel; ++row) {
-            unsigned int *src = input + row * words;
+            unsigned int *src = input[slot] + row * words;
             int32x16_t peak_bits = (int32x16_t)0;
             for (int word = 0; word < words; word += 16) {
                 const auto lanes = vload_lm_uint32x16_mz(src + word, -1);
@@ -37,19 +54,20 @@ extern "C" __device__ void quantize_query_vector_pack(
             const auto peak = __builtin_xpu_bitcast_to_float(
                 static_cast<unsigned int>(vrmax_int32x16(peak_bits)) << 16);
             const float step = peak > 0.f ? peak * (1.f / 127.f) : 1.f;
-            steps[row] = step;
+            steps[slot][row] = step;
             const float inverse = 1.f / step;
             const int32x16_t even_offsets={0,8,16,24,32,40,48,56,64,72,80,88,96,104,112,120};
             for (int word=0;word<words;word+=32) {
                 const auto even=vgather_lm_uint32x16_mz(src+word,even_offsets,-1);
                 const auto odd=vgather_lm_uint32x16_mz(src+word,even_offsets+4,-1);
                 const auto packed=code_pairs(even,inverse)|(code_pairs(odd,inverse)<<16);
-                vstore_lm_uint32x16_mz(encoded+row*(width/4)+word/2,packed,-1);
+                vstore_lm_uint32x16_mz(encoded[slot]+row*(width/4)+word/2,packed,-1);
             }
         }
         mfence_lm_gm();
-        LM2GM_ASYNC(encoded, codes + first * width, panel * width);
-        LM2GM_ASYNC(steps, scales + first, panel * sizeof(float));
-        mfence_lm_gm();
+        slot=other;
     }
+    LM2GM_ASYNC(encoded[slot^1], codes+(cursor-stride)*width, sizeof(encoded[0]));
+            LM2GM_ASYNC(steps[slot^1], scales+(cursor-stride), sizeof(steps[0]));
+    mfence_lm_gm();
 }

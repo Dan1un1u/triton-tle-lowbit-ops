@@ -76,6 +76,21 @@ def _prefill_vector_quant():
     return encode_prefill_o_vector
 
 
+@cache
+def _prefill_row_cache():
+    from triton.experimental import tle
+    from . import projection_quant_payloads
+
+    @triton.jit
+    def encode_cached_prefill_o_vector(value, codes, scales):
+        tle.raw.call(projection_quant_payloads.row_interleaved, (
+            value, codes, scales, tl.program_id(0), tl.full((), 8192, tl.int32),
+            tl.full((), 64, tl.int32),
+        ))
+
+    return encode_cached_prefill_o_vector
+
+
 def try_encode_prefill_o_activation(value):
     """Stream BF16 O-projection rows through the P800 vector kernel."""
     if (value.shape != (8192, 4096) or value.device.type != "cuda" or value.dtype != torch.bfloat16
@@ -88,5 +103,11 @@ def try_encode_prefill_o_activation(value):
         return None
     codes = torch.empty_like(value, dtype=torch.int8)
     scales = torch.empty(8192, device=value.device, dtype=torch.float32)
-    _prefill_vector_quant()[(128,)](value, codes, scales, enable_fp_fusion=False)
+    from pv_features import PREFIX_IO
+    if PREFIX_IO & 4:
+        from .portable_runtime import _count
+        _prefill_row_cache()[(128,)](value, codes, scales, enable_fp_fusion=False)
+        _count("prefill_o_half_row",8192)
+    else:
+        _prefill_vector_quant()[(128,)](value, codes, scales, enable_fp_fusion=False)
     return QuantizedRows(codes, scales, 4096, 8)
