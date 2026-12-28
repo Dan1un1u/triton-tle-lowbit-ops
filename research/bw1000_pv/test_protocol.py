@@ -140,6 +140,15 @@ class Protocol(unittest.TestCase):
             cmd+["--epilogues","hidden","router","tail","--steps",*steps]))
         self.assertEqual(["--mix-norm" in c for c in calls],[False,False,False,True,True])
 
+    def test_distinguish_decode_tail_from_attention_library(self):
+        from next_check import attention_binary
+        items = dict(tail_isa={"binary":"a"*64},wave_tail={"library":"a"*64},
+                     solo={"binary":"b"*64},both={"binary":"b"*64})
+        self.assertEqual(attention_binary(items), "b"*64)
+        for k in ("solo", "tail_isa"):
+            with self.assertRaises(AssertionError):
+                attention_binary({**items, k:{"binary":"c"*64}})
+
     def test_decode_tail_bound_to_current_op(self):
         import tempfile
         import next_run

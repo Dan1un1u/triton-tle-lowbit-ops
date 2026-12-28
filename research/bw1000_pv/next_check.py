@@ -30,6 +30,18 @@ def same_graph_capture(snapshot, solo):
     assert any(key in a for key in ("wave_tail","norm_router","hidden_qkv"))
 
 
+def attention_binary(records):
+    """down_tail.so is a separate Decode library from the Attention object."""
+    if "tail_isa" in records:
+        tail = records["tail_isa"]["binary"]
+        assert re.fullmatch("[a-f0-9]{64}", tail) and tail == records["wave_tail"]["library"]
+    values = {v["binary"] for k, v in records.items()
+              if k != "tail_isa" and isinstance(v, dict)
+              and v.get("binary") and isinstance(v["binary"], str)}
+    assert len(values) <= 1, "Attention binary mismatch"
+    return next(iter(values), None)
+
+
 def check(directory):
     m = json.loads((directory / "manifest.json").read_bytes())
     assert re.fullmatch("[0-9a-f]{40}", m["source"])
@@ -128,13 +140,10 @@ def check(directory):
             for record in schemes.values():
                 assert len(record["head"]) == 32 and all(0 <= v < float("inf") for v in record["head"])
                 assert 0 <= record["l2"] < float("inf")
-    binary = stage = None
+    binary, stage = attention_binary(records), None
     for key, obj in records.items():
         if not isinstance(obj, dict):
             continue
-        if obj.get("binary") and isinstance(obj["binary"], str):
-            binary = binary or obj["binary"]
-            assert obj["binary"] == binary, (directory, key)
         if isinstance(obj.get("stage"), str) and len(obj["stage"]) == 64:
             stage = stage or obj["stage"]
             assert obj["stage"] == stage, (directory, key)
