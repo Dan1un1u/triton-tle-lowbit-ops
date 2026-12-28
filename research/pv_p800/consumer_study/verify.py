@@ -58,5 +58,5 @@ if __name__=="__main__":
         command("region_bank")
         command("relax")
     for script in ("fit_clock","traffic","gain_score","dense_intervals","fold_score","phase_score","ceiling","limits",
-                   "reach","group_score","free_factors","confirmation","wave_score","engine_stats","fixed_repeat","paired_panel","page_score","float_control","held_score"):
+                   "reach","group_score","free_factors","confirmation","wave_score","engine_stats","fixed_repeat","paired_panel","page_score","float_control","held_score","starts"):
         command(script)

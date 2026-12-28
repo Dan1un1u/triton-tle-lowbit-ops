@@ -353,6 +353,15 @@ class ConsumerSets(unittest.TestCase):
         self.assertEqual(len(same_pages.end(w)),64)
         self.assertIs(builder.build,orig)
 
+    def test_abba_cancels_linear_drift_only(self):
+        from starts import delta
+        samples=[[v,v/2,v*2] for v in (10,14,16,16)]
+        summary=delta(samples)
+        self.assertEqual(summary[:3],[[4,2,8],[0,0,0],[2,1,4]])
+        self.assertEqual(summary[3:],[[6,3,12],[2,1,4]])
+        with self.assertRaises(AssertionError):
+            delta(samples[:3])
+
     def test_only_cross_policy_logits_may_change(self):
         from copy import deepcopy
         from float_control import check_layouts
