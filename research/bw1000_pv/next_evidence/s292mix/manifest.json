@@ -1,0 +1,20 @@
+{
+  "board": "0000:55:00.0",
+  "source": "31ae43407b2894663d8d62c0af7d1682efac7aba",
+  "files": {
+    "both.json": "fc8b8cc9e0d82f98ee5b9fddeff8734eeb6aab55386ed07af1b4ef21f69c093e",
+    "linked.json": "3b28a628f64876b717ed0e9e96f88fe9f7dd265bc6c424f1b2064912521cacf6",
+    "moe.json": "a466607fdb5250da9520d9267c395afec3dba17944609c6ecfcaa6d906720610",
+    "routing.json": "bbca64fbc5e1f2158b6e7ab6f8b534ba44dfd38840d8a20ea97598c7ff715458",
+    "pageproof.json": "e29a3296a1ced1c019dc8fc2b35ddd5f4a46d1ae05565f75d925670b279df365",
+    "mvproof.json": "9ec409d0d9c765f048bd95a49ae301f27a05d434815ae9fff9e5f0fbfb4834d9",
+    "joint.json": "b14688b4a91027f7a24712e5676b8de9fa6c6b8caf95467216207f7100ea1e71",
+    "mix_cross.json": "aeb7a8c41f52a7fa49f164150ea63f79990f09ed83ec28ac4812ed007d3b0ca1"
+  },
+  "notes": {
+    "mv": "s292mv",
+    "pages": "s292pages",
+    "attention": "s292",
+    "expert": "s292"
+  }
+}
