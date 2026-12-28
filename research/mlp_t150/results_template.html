@@ -70,7 +70,7 @@ const data=__DATA__;
 
 
 const $=id=>document.getElementById(id), fmt=(x,d=3)=>Number(x).toFixed(d),sg=(x,d=1)=>((Math.abs(x)<.5*10**(-d))?'':x>0?'+':'−')+fmt(Math.abs(x),d),ci=(arr,m=1,d=2)=>'['+arr.map(x=>fmt(m*x,d)).join(', ')+']', percent=(v,d=1)=>fmt(v*100,d)+'%';
-const modes={bf16:'BF16',native:'原生 W8A8',native_sep:'原生 W8A8 · RoPE 分离',block:'full_block127',seq48late:'延迟恢复',seq48wave:'非等宽流水',seq48wire:'BF16 传输',seq48tail:'跨端拼尾',seq48pipe:'等宽流水',seq48push:'提前发送',seq48route:'本地路由',seq48direct:'直接写出',seq48mix64:'半量副本'};
+const modes={bf16:'BF16',native:'原生 W8A8',native_sep:'原生 W8A8 · RoPE 分离',block:'full_block127',seq48late:'延迟恢复',seq48wave:'非等宽流水',seq48wire:'BF16 传输',seq48tail:'跨端拼尾',seq48pipe:'等宽流水',seq48push:'提前发送',seq48route:'本地路由',seq48direct:'直接写出',seq48mix64:'半量副本',seq48cal32:'预热 32 专家',seq48cal48:'预热 48 专家',seq48cal64:'预热 64 专家',seq48cal80:'预热 80 专家',seq48cal96:'预热 96 专家',seq48line:'连续条带写',seq48wide:'256 行拼尾',seq48widecal64:'宽拼尾 · 64 专家',seq48widecal80:'宽拼尾 · 80 专家',seq48earlyhalf:'FP16 · 分别恢复',seq48half:'FP16 · 延迟恢复',seq48early:'BF16 · 分别恢复',seq48widehalf:'宽拼尾 · FP16 延迟',seq48wideearly:'宽拼尾 · FP16 分别'};
 const label=k=>modes[k]||k;
 function nav(id,choices,initial,fn){
  $(id).innerHTML=Object.entries(choices).map(([v,t])=>'<button type="button" data-k="'+v+'" aria-pressed="'+(v===initial)+'">'+t+'</button>').join('');
@@ -122,7 +122,7 @@ nav('phase',{prefill:'Prefill',decode:'Decode'},phase,k=>{phase=k;chart()});
 nav('ranks',{0:'Rank 0',1:'Rank 1'},'0',k=>{rank=Number(k);chart()});
 table('operators',['独立计时边界','厂商 FP16 / ms','自研 W8A8 / ms','加速比'],data.ops.map(([k,a,b])=>[k,fmt(a,5),fmt(b,5),fmt(a/b)+'×']),6);
 table('ablations',['候选','对照','题数','Prefill / ms','Decode / ms','整请求 / ms','整请求 95% 区间','输出相同'],Object.entries(data.paired).map(([k,t])=>[label(k),label(t.base),t.n,sg(t.prefill_s.saved_ms,2),sg(t.decode_s.saved_ms,2),sg(t.wall_s.saved_ms,2),ci(t.wall_s.ci_ms),t.same_tokens+'/'+t.n]));
-const vnames={lateP:'延迟恢复 · 输入 1',lateQ:'延迟恢复 · 输入 2',waveP:'非等宽流水',tailP:'跨端拼尾',wireP:'BF16 传输',mixP:'半量副本'};
+const vnames={lateP:'延迟恢复 · 输入 1',lateQ:'延迟恢复 · 输入 2',waveP:'非等宽流水',tailP:'跨端拼尾',wireP:'BF16 传输',mixP:'半量副本',calP:'独立预热 64 专家',lineP:'连续条带写',guardP:'FP16 · 延迟恢复',earlyP:'FP16 · 分别恢复',wideP:'256 行拼尾',wideEarlyP:'宽拼尾 · FP16 分别',wideHalfP:'宽拼尾 · FP16 延迟'};
 table('valid',['实机输入与版本','同合同最坏层','对冻结版最坏层','对冻结版最坏 token'],Object.entries(data.valid).map(([k,t])=>[vnames[k]||k,...t.map((x,j)=>'<span class="'+(x>=.01?'negative':j?'':'positive')+'">'+percent(x,5)+'</span>')]));
 table('capacity',['配置','额外权重 / die','最少可用空间','两端各保留对方专家数','整请求省时 / ms'],Object.entries(data.memory).map(([k,t])=>[label(k),fmt(t.mirror_gib),fmt(Math.min(...t.free_gib)),t.gate_experts+' / 128',t.separate_engine_vs_wave?sg(t.separate_engine_vs_wave.wall_s.saved_ms,2):'—']));
 $('sources').innerHTML='冻结起点 <code>5faa5c074ade</code>　·　'+Object.entries(data.hashes).map(([k,v])=>k+' <code>'+v.slice(0,12)+'</code>').join('　·　')+'<br>源数据位于 research/mlp_t150/evidence。离线汇总不含提问文本、输出明文或模型张量。';

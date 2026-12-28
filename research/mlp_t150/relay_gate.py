@@ -92,7 +92,15 @@ def _gate_and_relay(
     rem = pid % (TX + 6)
     if rem < TX:
         job = group * TX + rem
-        _send_values(Completed, Q, T, job, R)
+        if LEAD == 4:
+            # Consecutive INT8 stripe copies, no quantization in this branch.
+            src = Completed.to(tl.pointer_type(tl.uint32))
+            dst = Q.to(tl.pointer_type(tl.uint32))
+            for n in tl.static_range(3):
+                offs = (job * 3 + n) * (R * 32) + tl.arange(0, R * 32)
+                tl.store(dst + offs, tl.load(src + offs))
+        else:
+            _send_values(Completed, Q, T, job, R)
     else:
         slot = group * 6 + rem - TX
         if LEAD == 1:
@@ -101,6 +109,12 @@ def _gate_and_relay(
             # Consume short or invalid tail tasks before the final transfers.
             slot = 767 - slot
         _calc_gate(X, W, S, D, Ends, Tiles, E, Y, slot)
+
+
+@triton.jit
+def _push_scales(A, B):
+    idx = tl.program_id(0) * 256 + tl.arange(0, 256)
+    tl.store(B + idx, tl.load(A + idx))
 
 
 @triton.jit
@@ -145,7 +159,7 @@ def run(pair, codes, scales, ids, part, pack=16, walk=0, info=None, retain=False
     assert (
         pair.words * 2 >= META + 4 * 33280
         and pack in (0, 2, 4, 8, 16, 32, 64)
-        and walk in (0, 1, 2)
+        and walk in (0, 1, 2, 3, 4)
     )
     assert (
         scales.numel() == 8192
@@ -174,13 +188,28 @@ def run(pair, codes, scales, ids, part, pack=16, walk=0, info=None, retain=False
     opt = dict(num_warps=8, num_stages=2, enable_fp_fusion=False)
     k1 = _half_gate[(768,)](x1, w, s1, sw, t, u, e, y1, **opt)
     local = (x0, w, s0, sw, *gp, y0)
+    separate = walk >= 3
+    compact = (
+        torch.empty(32768, device=codes.device, dtype=torch.float32) if separate else sp
+    )
     if pack == 0:
-        mk._finish_packed[(16384,)](y1, p, sp, 2, num_warps=2, enable_fp_fusion=False)
+        assert walk != 4
+        mk._finish_packed[(16384,)](
+            y1, p, compact, 2, num_warps=2, enable_fp_fusion=False
+        )
         k2 = _half_gate[(768,)](*local, **opt)
     else:
+        values = y1
+        if walk == 4:
+            values = torch.empty_like(y1, dtype=torch.int8)
+            mk._finish_packed[(16384,)](
+                y1, values, compact, 2, num_warps=2, enable_fp_fusion=False
+            )
         k2 = _gate_and_relay[(768 + 32768 // pack,)](
-            *local, y1, p, sp, pack, walk, **opt
+            *local, values, p, compact, pack, walk, **opt
         )
+    if separate:
+        _push_scales[(128,)](compact, sp, num_warps=2)
     mk._finish_packed[(16384,)](y0, q, sq, 2, num_warps=2, enable_fp_fusion=False)
     pair.fence()
     if info is not None:

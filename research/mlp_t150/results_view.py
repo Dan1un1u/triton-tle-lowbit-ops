@@ -62,6 +62,7 @@ def profiles(root):
         ("pipeTrace", "等宽流水"),
         ("waveTrace", "非等宽流水"),
         ("lineTrace", "连续条带写"),
+        ("wideTrace", "256 行拼尾"),
         ("scaleTrace", "FP16 暂存"),
         ("mixTrace", "半量副本"),
         ("wireTrace", "BF16 传输"),
@@ -135,6 +136,10 @@ def make(root, aggregate=None):
         "lineP",
         "guardP",
         "earlyP",
+        "calP",
+        "wideP",
+        "wideEarlyP",
+        "wideHalfP",
     ):
         if tag not in data:
             continue

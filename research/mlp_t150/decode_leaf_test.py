@@ -24,7 +24,9 @@ def rank_checks(rank, n):
     raw = torch.load(
         f"/fixtures/decode-r{rank}.pt", weights_only=True, map_location="cpu"
     )
-    inputs = [(t["x"].cuda(), t["router_weight"].cuda()) for t in raw]
+    usable = [t for t in raw if "router_weight" in t]
+    assert len(usable) == 4 and len(raw) == 48
+    inputs = [(t["x"].cuda(), t["router_weight"].cuda()) for t in usable]
     opts = {"window": top8.combined}
     for k in (1, 2, 3):
         opts["m" + str(k)] = lambda x, w, k=k: leaf.rank(x, k, w)
@@ -33,7 +35,8 @@ def rank_checks(rank, n):
     for key, f in opts.items():
         r = [f(x, w) for x, w in inputs]
         ref = [
-            torch.cat([t[q] for t in raw]).cuda() for q in ("logits", "weights", "ids")
+            torch.cat([t[q] for t in usable]).cuda()
+            for q in ("logits", "weights", "ids")
         ]
         v = [torch.cat(a) for a in zip(*r)]
         seen[key] = cmp(len(v[0]), ref, v)
@@ -46,6 +49,7 @@ def rank_checks(rank, n):
             x.x, raw[x.layer]["router_weight"].cuda()
         )
         del x
+    cases["decode48"] = torch.cat([t["logits"] for t in raw]).cuda()
     checks = {}
     for name, d in cases.items():
         oracle = vendor(d, "torch")
@@ -54,10 +58,15 @@ def rank_checks(rank, n):
             _, a, b, info = leaf.rank(d, k, report=True)
             checks[name][k] = {**cmp(len(d), oracle, (a, b)), **info}
     timings = m.paired(
-        {key: (lambda f=f: [f(x, w) for x, w in inputs]) for key, f in opts.items()}, n
+        {
+            key: (lambda f=f: [f(x, w) for x, w in inputs * 12])
+            for key, f in opts.items()
+        },
+        n,
     )
     report = dict(
         decode=seen,
+        distinct_projection_weights=len(usable),
         checks=checks,
         times=timings,
         us={k: 1000 * v["ms"] / 48 for k, v in timings.items()},
