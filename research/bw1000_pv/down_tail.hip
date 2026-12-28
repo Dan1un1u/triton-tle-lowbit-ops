@@ -188,3 +188,24 @@ extern "C" int tail(const uint16_t* gate,const unsigned* code,const float* scale
   #undef TEST
   return hipGetLastError();
 }
+
+namespace {
+template<int Math>
+__global__ void sigmoid_check(const uint16_t* gate,const uint16_t* up,uint16_t* out,int size) {
+  const int i=blockDim.x*blockIdx.x+threadIdx.x;
+  if(i<size) out[i]=bf(activation<Math>(gate[i],up[i]));
+}
+}
+extern "C" int tail_grid(const uint16_t* gate,const uint16_t* up,uint16_t* out,
+                         int n,int mode,hipStream_t stream) {
+  if(!gate||!up||!out||n<=0)return hipErrorInvalidValue;
+  #define GRID(M) case M:sigmoid_check<M><<<(n+255)/256,256,0,stream>>>(gate,up,out,n);break
+  switch(mode) {
+    GRID(0);
+    GRID(2);
+    GRID(3);
+    default:return hipErrorInvalidValue;
+  }
+  #undef GRID
+  return hipGetLastError();
+}

@@ -120,7 +120,10 @@ def main():
         tests[str(m)]=stress(fn,cases,m,tree)
         print("stress",tests[str(m)],flush=True)
     extra=tests["24"]
-    report=dict(complete=True,library=sha,probe=probe,tree=tree,layers=layers,timing=timing,tests=checks,
+    from tail_grid import check as check_activation
+    activation=check_activation()
+    print("activation grid",activation,flush=True)
+    report=dict(complete=True,library=sha,activation=activation,probe=probe,tree=tree,layers=layers,timing=timing,tests=checks,
                 stress=extra,math_stress=tests)
     Path("wave-tail.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
 
