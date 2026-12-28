@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>天垓 150｜MoE 低比特算子实验</title>
+<style>
+:root{--ink:#102e3a;--muted:#526872;--border:#d4e0df;--paper:#fff;--bg:#f1f5f4;--blue:#275b82;--green:#086959;--accent:#d46839;--flat:#e2f2eb}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.58 "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",Arial,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#0e3543;color:#fafcf9;border-top:5px solid #39a58b}header>div,main{max-width:1144px;margin:auto;padding:26px 32px}
+header>div{display:flex;justify-content:space-between;gap:20px;align-items:flex-end;padding-top:29px;padding-bottom:28px}
+h1{font-size:32px;font-weight:650;margin:4px 0}header p{color:#d8e8ea;margin:3px 0}header aside{max-width:268px;font-size:13px;color:#d0e5e3}
+.eyebrow{font:600 12px/1.4 Consolas,monospace;color:#91dfc9;letter-spacing:1.5px}
+main{padding-top:20px}section{padding:23px 26px;margin-bottom:19px;border:1px solid var(--border);border-radius:12px;background:var(--paper)}.title{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:13px}
+h2{font-size:21px;line-height:1.35;margin:0}h2 b{font:600 15px Consolas,monospace;color:#23836d;padding-right:13px}h3{font-size:16px;margin:15px 0 8px}
+nav{display:flex;flex-wrap:wrap;gap:5px;align-items:center}button,select{background:white;border:1px solid var(--border);padding:6px 12px;font:inherit;font-size:14px;color:var(--ink);border-radius:6px;cursor:pointer}
+button[aria-pressed=true],button:hover{background:var(--ink);color:white;border-color:var(--ink)}button:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.note,small,footer{font-size:13px;line-height:1.7;color:var(--muted)}.note{margin:10px 0 0}.callout{padding:12px 16px;margin:14px 0 0;border-left:4px solid #26816d;background:#f0f7f4;border-radius:2px;font-size:14px}
+table{font-size:14px;border-collapse:collapse;width:100%;text-align:right;white-space:nowrap}
+td,th{padding:9px 12px;border-bottom:1px solid #dce6e8}td:first-child,th:first-child{text-align:left;padding-left:8px}
+th{font-weight:500;color:var(--muted);background:#f2f6f6;font-size:13px}td:first-child{font-weight:550}tbody tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:#f1f5f9}tr.primary td{color:#055347;background:var(--flat);font-weight:650}.scroll{overflow-x:auto;max-width:100%}
+#cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;padding:18px 0 20px}#cards>div{border-left:2px solid #dbe8e3;padding-left:14px}
+#cards>div:first-child{border-color:var(--green)}#cards strong{font:600 30px/1.45 system-ui,Arial;color:var(--green);display:block;letter-spacing:-.6px}#cards span{color:var(--muted);font-size:14px}
+#cards small{display:block;font-size:12px}.filters{display:flex;flex-wrap:wrap;gap:7px 15px;align-items:center}.filters select{font-weight:550;background:#f5f8f8}
+#timebars{padding:8px 1px 18px}.chartrow{display:grid;align-items:center;grid-template-columns:144px 1fr 94px;gap:12px;margin:8px 0;font-size:14px}.chartrow>strong{text-align:right}.stack{display:flex;overflow:hidden;border-radius:4px;min-height:32px;position:relative}
+.bar{font:600 13px/32px Arial,sans-serif;text-align:center;height:32px;color:white;white-space:nowrap;cursor:default;overflow:hidden}
+.key{display:flex;flex-wrap:wrap;color:var(--muted);font-size:13px;gap:5px 16px}i{display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:2px}#moe{margin-top:12px}
+.positive{color:#006850}.negative{color:#ad461c}.mono,code{font-family:Consolas,monospace;font-size:.94em}.facts{display:grid;grid-template-columns:1fr 1fr;gap:10px 28px}
+.facts p{margin:3px 0 0 0;font-size:14px}.facts h3{margin-top:9px}.smallhead{color:var(--muted);margin:3px 0 6px;font-size:13px}.detail{background:#f3f7f6;font-size:13px;border-radius:6px;padding:8px 12px}
+details{margin-top:12px}summary{font-weight:550;font-size:14px;color:var(--blue);cursor:pointer}.micro{font-size:12px}.amber{border-color:var(--accent);background:#fbf4ed}footer{padding:0 3px 16px;overflow-wrap:anywhere}
+@media(max-width:730px){header>div,main{padding:16px 12px}header>div{display:block}header aside{margin-top:10px;max-width:none}h1{font-size:24px}h2{font-size:18px}section{padding:16px 12px}#cards{grid-template-columns:1fr 1fr;gap:13px 5px}#cards strong{font-size:24px}#cards>div{padding-left:8px}.facts{grid-template-columns:1fr}.chartrow{grid-template-columns:1fr auto;gap:3px 7px;margin:12px 0}.chartrow>strong{grid-area:1/2}.chartrow>.stack{grid-column:1/3}.bar{font-size:11px;line-height:27px;height:27px}.stack{min-height:27px}select{max-width:100%}th,td{padding:8px 10px}}
+@media print{body{background:white;font-size:12px}section{break-inside:avoid;margin-bottom:8px}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}button[aria-pressed=false]{display:none}main,header>div{padding:12px 0}.scroll{overflow:visible}td,th{padding:6px;font-size:11px}}
+</style>
+<header><div><div><div class="eyebrow">FLAGOS　 /　 QWEN3-30B-A3B-INSTRUCT-2507</div><h1>天垓 150 的 MoE 加速实验</h1><p>单板双 die　·　TP=2　·　32,768 输入　·　128 输出　·　并发 1</p></div><aside>vLLM FULL_DECODE_ONLY<br>每次请求 4 个 8,192 token 的 Prefill 块，每个 rank 重放 127 次 Decode 图。关闭前缀复用，自然生成。</aside></div></header>
+<main>
+<section><div class="title"><h2><b>01</b>整模对照</h2><nav id="cohort"></nav></div>
+<div class="filters"><label>研究配置　<select id="mode"></select></label><small id="basis"></small></div>
+<div id="cards"></div><div id="timebars"></div>
+<div class="scroll"><table id="latency"></table></div><p class="note" id="timeNote"></p>
+<div class="callout" id="interval"></div></section>
+<section><div class="title"><h2><b>02</b>同题质量对照</h2><nav id="qualitybase"></nav></div>
+<div class="scroll"><table id="quality"></table></div>
+<div id="qualityDelta" class="callout"></div>
+<p class="note">命中差按同一题的两个输出配对，区间按题集、任务、板和分片内重抽。问答另列词元 F1，合成检索另列字段命中率。合并视图包含正式与留出样本，不能当作另一轮独立验证。区间跨零时不能宣称严格等效。</p>
+<details><summary>为什么还要看独立 RoPE 缓冲区</summary><p>冻结版 BF16 与原生 W8A8 在重复运行同题时出现输出变化。第一层进入 MoE 前已经可以观测到差异。将其 Prefill RoPE 的原位写入改为独立缓冲区作为额外诊断。速度分母保持原始 BF16。该变更未记入自研优化。</p></details>
+</section>
+<section><div class="title"><h2><b>03</b>时间省在了哪里</h2><div class="filters"><nav id="phase"></nav><nav id="ranks"></nav></div></div>
+<div class="smallhead" id="pmsg"></div><div id="moe"></div><div id="legend" class="key"></div>
+<p class="note">彩条长度按各配置 MoE 的实测时长绘制。块内数字是该阶段的百分比。较窄的块可悬停查看，完整读数在下表。投影与发送混排的核只计一次，两个 rank 也不相加。</p>
+<details id="timings"><summary>分段绝对时延与占比</summary><div class="scroll"><table id="segments"></table></div></details>
+</section>
+<section><div class="title"><h2><b>04</b>用独立计时检验融合收益</h2><small>相同路由与形状　·　每组 33 次设备图重放</small></div>
+<div class="scroll"><table id="operators"></table></div>
+<p class="note">每个 die 处理 4,096 个 token，32,768 条专家路由。两个 384 通道分区分别定标。四组真实路由乘两个 die，取八组中位数均值。FP16 对照来自同一 W8A8 数值恢复后的输入和权重，调用厂商算子。单独的 Gate/Up 和 SwiGLU 特意拆开。每个组合直接计时，最后一行不含排序、展开或跨 die 交换。</p></section>
+<section><div class="title"><h2><b>05</b>后续流水与精度取舍</h2><small>同引擎交替 A/B　·　省时为正</small></div>
+<div class="scroll"><table id="ablations"></table></div>
+<p class="note">各行有独立的父版本。不同运行的节省量不能直接相加。通信位宽只作用于八路加权后的双端交换，Gate/Up 与 Down 始终用 INT8 乘法和 INT32 累加。</p>
+<h3>从输入和权重独立复算</h3><div class="scroll"><table id="valid"></table></div>
+<p class="note">同合同 PyTorch 验证实现，原 W8A8 检验不同舍入及通信引起的算法偏差。每行来自一条真实请求的 4 块 × 48 层，覆盖两个 rank。单个 token 极值单列，橙色标记达到或超过 1% 的项目。模型质量以上方的自然生成结果为准。</p></section>
+<section><div class="title"><h2><b>06</b>硬件条件与复现边界</h2></div><div class="facts">
+<div><h3>激活与权重的放置</h3><p>冻结版每端投影同一批 token 的不同通道。新方案让各端负责一半 token 的两份投影，保持两组动态尺度。每端额外常驻 13.56 GiB 权重。实际部署要留出 KV、激活、图和通信缓冲区。</p></div>
+<div><h3>恢复与加权次序</h3><p>两段整数点积各乘自己的行尺度，归并后再乘共同的逐输出通道尺度。八路专家结果按原顺序加权。恢复位置和浮点舍入点有变化，不能视为与冻结版逐位等价。</p></div>
+<div><h3>流水如何成立</h3><p>沿输出通道切 Down。第一段的八路加权、编码和发送，与第二段的矩阵投影同场执行。只有上一段的全部路由都就绪时才允许读取。最后同步，恢复另一半 token。</p></div>
+<div><h3>触发范围</h3><p>仅针对单板双 die、当前模型和上述输入形状。图内短消息用于单 token Decode。Attention、PV、物理 KV、权重和推理长度保持固定。其他并发或硬件需要独立复测。</p></div>
+</div><h3>常驻权重的独立实跑</h3><div class="scroll"><table id="capacity"></table></div><p class="note">实际内存取自各配置的常驻权重，单位 GiB。这里的耗时差是相对同一板 24 条相同请求的非等宽流水，跨引擎分轮采集。可用空间为首次预热后的读数。</p></section>
+<footer id="sources"></footer></main>
+<script>
+"use strict";
+const data=__DATA__;
+
+
+const $=id=>document.getElementById(id), fmt=(x,d=3)=>Number(x).toFixed(d),sg=(x,d=1)=>((Math.abs(x)<.5*10**(-d))?'':x>0?'+':'−')+fmt(Math.abs(x),d),ci=(arr,m=1,d=2)=>'['+arr.map(x=>fmt(m*x,d)).join(', ')+']', percent=(v,d=1)=>fmt(v*100,d)+'%';
+const modes={bf16:'BF16',native:'原生 W8A8',native_sep:'原生 W8A8 · RoPE 分离',block:'full_block127',seq48late:'延迟恢复',seq48wave:'非等宽流水',seq48wire:'BF16 传输',seq48tail:'跨端拼尾',seq48pipe:'等宽流水',seq48push:'提前发送',seq48route:'本地路由',seq48direct:'直接写出',seq48mix64:'半量副本'};
+const label=k=>modes[k]||k;
+function nav(id,choices,initial,fn){
+ $(id).innerHTML=Object.entries(choices).map(([v,t])=>'<button type="button" data-k="'+v+'" aria-pressed="'+(v===initial)+'">'+t+'</button>').join('');
+ $(id).onclick=e=>{if(e.target.tagName!=='BUTTON')return;for(const b of $(id).children)b.setAttribute('aria-pressed',String(b===e.target));fn(e.target.dataset.k)};
+}
+function table(id,head,rows,best=-1){
+ $(id).innerHTML='<thead><tr>'+head.map(x=>'<th scope="col">'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map((r,i)=>'<tr'+(i===best?' class="primary"':'')+'>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody>';
+}
+function bar(label,span,vals,colors,unit,max,parts){
+ const html=vals.map((v,i)=>v>0?'<div role="img" class="bar" style="background:'+colors[i]+';width:'+(100*v/max)+'%" title="'+parts[i]+'　'+fmt(v,unit==='s'?4:3)+' '+unit+'　'+percent(v/span,2)+'" aria-label="'+parts[i]+percent(v/span,2)+'">'+(v/max>.067?percent(v/span,0):'')+'</div>':'').join('');
+ return '<div class="chartrow"><span>'+label+'</span><div class="stack">'+html+'</div><strong>'+fmt(span,unit==='s'?3:2)+' '+unit+'</strong></div>';
+}
+function key(parts,colors){return parts.map((label,i)=>'<span><i style="background:'+colors[i]+'"></i>'+label+'</span>').join('')}
+let panel='rep',mode='seq48late',ref='native',phase='prefill',rank=0;
+const cohorts={rep:'正式 384',qa:'留出问答 704',hold:'混合 64',retr:'检索 288',qa_total:'合计问答 1,024',lookup:'合计检索 416'};
+const qualitySets={rep:['rep','rep_hotpot','rep_squad','rep_lookup'],qa:['qa','prereg_hotpot','prereg_squad'],hold:['hold','hold_squad','hold_lookup'],retr:['retr'],qa_total:['qa_total','hotpot','squad'],lookup:['lookup']};
+const qlabels={...cohorts,rep_hotpot:'HotpotQA',rep_squad:'SQuAD',rep_lookup:'合成检索',hold_lookup:'合成检索',hold_squad:'SQuAD',hotpot:'HotpotQA',squad:'SQuAD',prereg_hotpot:'HotpotQA',prereg_squad:'SQuAD'};
+const at=(val,note,hint)=>'<div><span>'+val+'</span><strong>'+note+'</strong><small>'+hint+'</small></div>';
+function redraw(){
+ const p=data.panels[panel],m=p.arms[mode],speed=p.paired[mode+'_vs_bf16'],delta=p.paired[mode+'_vs_block'],quality=p.paired[mode+'_vs_'+ref],n=p.n;
+ const paired=(panel==='rep'||panel==='qa')&&mode==='seq48late';
+ $('basis').textContent=mode+'　·　'+(paired?'四配置同轮、同板配对':'同题同板，部分配置分轮测量');
+ $('cards').innerHTML=at('相对 BF16',fmt(speed.wall_s.ratio)+'×','整请求平均时延之比')+at('整请求均值',fmt(m.means.wall_s)+' s','p95 '+fmt(m.p95.wall_s)+' s')+at('相对冻结版净省',fmt(delta.wall_s.saved_ms,1)+' ms','Prefill '+fmt(delta.prefill_s.saved_ms,0)+'　Decode '+fmt(delta.decode_s.saved_ms,0)+' ms')+at('自然生成命中',m.hits+' / '+n,'相对 '+label(ref)+'　'+sg(m.hits-p.arms[ref].hits,0)+' 题');
+ const all=['bf16','native','block',...data.names],cap=Math.max(...all.map(k=>p.arms[k].means.wall_s)),colors=['#255f83','#137768','#a8b3b8'],labels=['Prefill','Decode','阶段外开销'];
+ $('timebars').innerHTML=all.map(k=>{let u=p.arms[k].means;return bar(label(k),u.wall_s,[u.prefill_s,u.decode_s,Math.max(0,u.wall_s-u.prefill_s-u.decode_s)],colors,'s',cap,labels)}).join('')+'<div class="key">'+key(labels,colors)+'</div>';
+ table('latency',['配置','Prefill  /  s','Decode  /  s','整请求  /  s','p95  /  s','相对 BF16','命中数'],all.map(k=>{let u=p.arms[k];return [label(k),fmt(u.means.prefill_s),fmt(u.means.decode_s),fmt(u.means.wall_s),fmt(u.p95.wall_s),fmt(p.arms.bf16.means.wall_s/u.means.wall_s)+'×',u.hits+'/'+n]}),all.indexOf(mode));
+ $('timeNote').textContent='条内占比以该配置整请求为分母。整请求为独立墙钟，含分段之外的开销。Prefill '+fmt(speed.prefill_s.ratio)+'×，Decode '+fmt(speed.decode_s.ratio)+'×。'+(paired?'配置启动顺序按分片轮换。':'分轮观察受设备状态及启动波动影响。');
+ $('interval').innerHTML='相对 BF16 的整请求加速比为 <b>'+fmt(speed.wall_s.ratio)+'×</b>，按题分层配对的 95% 区间为 '+ci(speed.wall_s.ci,1,4)+'。'+(panel==='rep'&&mode==='seq48late'?'按板和分片整组重抽，区间为 <b>'+ci(data.interval.ci,1,4)+'</b>，六组中最低 '+fmt(Math.min(...data.interval.common_shard_ratio))+'×。':'')+'相对冻结版净省时的配对区间为 '+ci(delta.wall_s.saved_ci_ms,1,1)+' ms。';
+ let rows=qualitySets[panel].map(k=>{let t=data.panels[k],x=t.arms[mode],y=t.arms[ref],v=t.paired[mode+'_vs_'+ref],key=v.fields?'fields':v.token_f1?'token_f1':null;return [qlabels[k],t.n,y.hits,x.hits,sg(v.correct.delta*100,2),ci(v.correct.ci,100,2),key?(key==='fields'?'字段 ':'F1 ')+sg(v[key].delta*100,2):'—']});
+ table('quality',['题集','题数','对照命中','研究命中','差值 / 百分点','95% 配对区间','分项差 / 百分点'],rows,0);
+ $('qualityDelta').innerHTML='对照为 <b>'+label(ref)+'</b>。研究配置单独答对 '+quality.won+' 题，单独答错 '+quality.lost+' 题，'+quality.same_outputs+' 题的 128 个输出 token 全部一致。'+(quality.correct.ci[0]<=0&&quality.correct.ci[1]>=0?'当前数据还不足以判定命中率有方向性变化。':'区间不含零，需结合任务分项、运行波动及重复检验解释。');
+}
+function chart(){
+ const o=data.profile[phase],r=o.ranks[rank],unit='ms',cap=Math.max(...r.map(q=>q.span));
+ const palette=phase==='prefill'?['#525aa0','#76508c','#215d84','#aa5731','#097566','#b45b29','#7d5147','#3b8089','#7c8992']:['#525aa0','#215d84','#aa5731','#097566','#386e79'];
+ $('pmsg').textContent=phase==='prefill'?'每请求 4 × 48 层，Router 到两端结果就绪的各层设备时长之和。':'单个 Decode 步的 48 层合计，取图内八个抽样位置的均值。';
+ $('moe').innerHTML=r.map(v=>bar(v.label,v.span,v.values,palette,unit,cap,o.labels)).join('');
+ $('legend').innerHTML=key(o.labels,palette);
+ table('segments',['阶段 / ms',...r.map(v=>v.label)],o.labels.map((p,i)=>[p,...r.map(v=>v.values[i]?fmt(v.values[i],phase==='prefill'?1:3)+' · '+percent(v.values[i]/v.span):'—')]).concat([['合计',...r.map(v=>fmt(v.span))]]),o.labels.length);
+}
+
+
+const choices=Object.fromEntries(Object.entries(cohorts).filter(([key])=>data.panels[key]));
+$('mode').innerHTML=data.names.map(k=>'<option value="'+k+'">'+label(k)+'</option>').join('');
+$('mode').onchange=e=>{mode=e.target.value;redraw()};
+nav('cohort',choices,panel,k=>{panel=k;redraw()});
+nav('qualitybase',{native:'原生 W8A8',native_sep:'W8A8 · RoPE 分离'},ref,k=>{ref=k;redraw()});
+nav('phase',{prefill:'Prefill',decode:'Decode'},phase,k=>{phase=k;chart()});
+nav('ranks',{0:'Rank 0',1:'Rank 1'},'0',k=>{rank=Number(k);chart()});
+table('operators',['独立计时边界','厂商 FP16 / ms','自研 W8A8 / ms','加速比'],data.ops.map(([k,a,b])=>[k,fmt(a,5),fmt(b,5),fmt(a/b)+'×']),6);
+table('ablations',['候选','对照','题数','Prefill / ms','Decode / ms','整请求 / ms','整请求 95% 区间','输出相同'],Object.entries(data.paired).map(([k,t])=>[label(k),label(t.base),t.n,sg(t.prefill_s.saved_ms,2),sg(t.decode_s.saved_ms,2),sg(t.wall_s.saved_ms,2),ci(t.wall_s.ci_ms),t.same_tokens+'/'+t.n]));
+const vnames={lateP:'延迟恢复 · 输入 1',lateQ:'延迟恢复 · 输入 2',waveP:'非等宽流水',tailP:'跨端拼尾',wireP:'BF16 传输',mixP:'半量副本'};
+table('valid',['实机输入与版本','同合同最坏层','对冻结版最坏层','对冻结版最坏 token'],Object.entries(data.valid).map(([k,t])=>[vnames[k]||k,...t.map((x,j)=>'<span class="'+(x>=.01?'negative':j?'':'positive')+'">'+percent(x,5)+'</span>')]));
+table('capacity',['配置','额外权重 / die','最少可用空间','两端各保留对方专家数','整请求省时 / ms'],Object.entries(data.memory).map(([k,t])=>[label(k),fmt(t.mirror_gib),fmt(Math.min(...t.free_gib)),t.gate_experts+' / 128',t.separate_engine_vs_wave?sg(t.separate_engine_vs_wave.wall_s.saved_ms,2):'—']));
+$('sources').innerHTML='冻结起点 <code>5faa5c074ade</code>　·　'+Object.entries(data.hashes).map(([k,v])=>k+' <code>'+v.slice(0,12)+'</code>').join('　·　')+'<br>源数据位于 research/mlp_t150/evidence。离线汇总不含提问文本、输出明文或模型张量。';
+redraw();chart();
+</script></html>

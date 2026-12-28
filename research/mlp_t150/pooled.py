@@ -176,6 +176,11 @@ def summarize(records, candidates, draws, seed):
         prereg_hotpot=[r for r in records if r[:2] == ("qa", "hotpot")],
         prereg_squad=[r for r in records if r[:2] == ("qa", "squad")],
     )
+    for panel in ("rep", "hold"):
+        for subject in ("squad", "hotpot", "lookup"):
+            subset = [r for r in panels[panel] if r[1] == subject]
+            if subset:
+                panels[panel + "_" + subject] = subset
     out = {}
     for j, (key, group) in enumerate(panels.items()):
         v = stats(group, candidates, draws, seed + j)

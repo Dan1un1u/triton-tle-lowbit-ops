@@ -11,6 +11,9 @@ import mlp_panel as audit
 import seq_shard
 import tp_reference
 
+SWEEP = None
+pending_sweep = []
+
 
 def frozen(args, weights):
     from ixformer.inference import functions as ixf
@@ -74,6 +77,9 @@ def reference(codes, scales, ids, w, out, left, right, late=False):
     records = {}
     experts = []
     target = torch.empty_like(y)
+    if SWEEP is not None:
+        assert late and not pending_sweep
+        pending_sweep.append(SWEEP(y, w))
 
     def report(k, t, r):
         records.setdefault(k, []).append(ref.stats(t, r))
@@ -107,6 +113,8 @@ def reference(codes, scales, ids, w, out, left, right, late=False):
         if late:
             assert torch.equal(left[3][e], right[3][e])
             merged = merged * left[3][e].float().view(1, -1)
+        if SWEEP is not None:
+            pending_sweep[-1].insert(idx, parts, merged, left[3][e].float().view(1, -1))
         merged = merged.bfloat16()
         report("down", y[idx], merged)
         target[idx] = merged
@@ -202,9 +210,16 @@ def endpoint(actual, group, pack=True):
         return seq_shard.gather(z, group.device_group)
 
     summed = group.all_reduce(actual.float())
+    baseline = group.all_reduce(old)
+    if SWEEP is not None:
+        begin = audit.rank * 4096
+        own = slice(begin, begin + 4096)
+        audit.prefill[-1]["round_sweep"] = pending_sweep.pop().report(
+            baseline[own], actual[own], computed, ordered
+        )
     stats = dict(
         tp_nonidentical=int((actual.float() * 2 != summed).sum()),
-        frozen=err(group.all_reduce(old)),
+        frozen=err(baseline),
         uncompressed_candidate=err(collect(computed, False)),
         torch_local=err(collect(computed)),
         torch_chain=err(collect(target)),

@@ -191,6 +191,8 @@ def overlay(tree, args, job):
             assert variant == "dual_square"
             if getattr(args, "panel", False):
                 extras.extend(["tp_reference.py", "seq_panel.py"])
+                if getattr(args, "round_sweep", False):
+                    extras.append("round_sweep.py")
             assert args.gate_silu == "boundary" and not getattr(
                 args, "paired_reference", False
             )
@@ -338,6 +340,7 @@ def overlay(tree, args, job):
         split_router=args.split_router,
         profile=args.profile,
         panel=panel,
+        round_sweep=getattr(args, "round_sweep", False),
         gate_silu=getattr(args, "gate_silu", "frozen"),
         act=act,
         window=window,
@@ -819,6 +822,11 @@ def main():
     parser.add_argument("--samples", type=int, default=3, choices=range(1, 65))
     parser.add_argument("--assets", type=Path)
     parser.add_argument("--panel", action="store_true")
+    parser.add_argument(
+        "--round-sweep",
+        action="store_true",
+        help="diagnostic Down precision ladder on identical natural inputs",
+    )
     parser.add_argument("--capture", action="store_true")
     parser.add_argument("--profile", action="store_true")
     parser.add_argument("--paired", action="store_true")
@@ -883,6 +891,10 @@ def main():
         or (args.paired and not args.pair_tp and not pair_square)
     ):
         parser.error("compare small activation variants in independent graphs")
+    if args.round_sweep and (
+        not args.panel or args.tp_codec not in {"seq48wire", "seq48wave"}
+    ):
+        parser.error("use --round-sweep only with --panel and a wave or wire candidate")
     if args.panel and (
         args.paired
         or args.profile
@@ -918,6 +930,7 @@ def main():
         profile=args.profile,
         capture=args.capture,
         panel=args.panel,
+        round_sweep=args.round_sweep,
         gate_silu=args.gate_silu,
         act=args.act,
         window=args.window,
