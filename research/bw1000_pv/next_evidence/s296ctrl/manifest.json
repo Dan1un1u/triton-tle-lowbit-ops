@@ -1,0 +1,18 @@
+{
+  "board": "0000:d5:00.0",
+  "source": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+  "files": {
+    "both.json": "5b65167382b573f21f74fa5edb848186580afbfcb22833e296e700fde491ff9e",
+    "linked.json": "5ba7bf6664a3c39c3457a16ca2b4a672c845c16514a87c190f42a883d8d8f19b",
+    "moe.json": "fb6bb0c12fdc4f70ae6d1ecd6453de1bd064379cad6c0d2239f74595c198efd8",
+    "routing.json": "332943077fc29346379d7766d70fe081071a860ee96bf226fbeb4445bd1e02e6",
+    "pageproof.json": "615d62c435609d9810c52c857a9e3cf626e2414c962614c316c7937376c7e7c0",
+    "mvproof.json": "622fbca06b543cd7691155702267e2fdca81b8d211806695dbc3a402ddfaa0af"
+  },
+  "notes": {
+    "mv": "s296ctrlmv",
+    "pages": "s296ctrlpages",
+    "attention": "s296ctrl",
+    "expert": "s296ctrl"
+  }
+}

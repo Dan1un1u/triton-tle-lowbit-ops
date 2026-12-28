@@ -1046,6 +1046,9 @@ def check(directory):
         assert expected["draws"]==20000
         arms={k:records[k] for k in m["notes"]["order"]}
         assert all(v["config"]["bus"]==bus for v in arms.values())
+        if m["notes"].get("o_pair"):
+            from o_pair import verify
+            verify(arms)
         observed=comparison(arms,expected["draws"])
         def same(x,y):
             if isinstance(x,dict):

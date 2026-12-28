@@ -1,0 +1,30 @@
+{
+  "board": "0000:d5:00.0",
+  "source": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+  "files": {
+    "both.json": "5b65167382b573f21f74fa5edb848186580afbfcb22833e296e700fde491ff9e",
+    "linked.json": "5ba7bf6664a3c39c3457a16ca2b4a672c845c16514a87c190f42a883d8d8f19b",
+    "moe.json": "fb6bb0c12fdc4f70ae6d1ecd6453de1bd064379cad6c0d2239f74595c198efd8",
+    "routing.json": "332943077fc29346379d7766d70fe081071a860ee96bf226fbeb4445bd1e02e6",
+    "pageproof.json": "2bd9db70d939d03d04d7bd0add23a77b33701bd20441be9f5352efd17ff0cc3c",
+    "mvproof.json": "abf0819890ee97740ccce7218028931a1e8b51b79169c36fb5074571ad70e9e7",
+    "wave_tail.json": "b26db9ed553ced268457ca191fda511ae8bd22d4a6469a14e42e8aeb0728fab0",
+    "tail_isa.json": "2e1ec67453c3ee2d86daca834c1941dbd7306592b7b4176b15f718ca61317773",
+    "spans.json": "9855a41f5648f5e6fab1bbcf863e34aefb6a16f80a43e4995c6b2515362d751b",
+    "solo.json": "707991d6722fd7d5008ee36f282c5998c53c02f82e0e9fc40ccbae4c40bed251",
+    "joint.json": "ac256237751d46f91a5ef702f26d2813cf4c9687b517d4586a19f84687f62cd3",
+    "activity.json": "e049616b7fe0a7fcd69808c05de001d3103ba3ac3cf1621b75e8792c77381f9e"
+  },
+  "notes": {
+    "baseline": "s296fixed",
+    "epilogues": [
+      "hidden",
+      "router",
+      "tail"
+    ],
+    "mv": "s296mv",
+    "pages": "s296pages",
+    "attention": "s296",
+    "expert": "s296"
+  }
+}
