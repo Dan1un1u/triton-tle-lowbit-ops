@@ -33,7 +33,9 @@ def end(out, codec, rank, index):
     global before
     assert before is not None
     after = sample()
-    if codec == "cols3":
+    from tp_modes import COLUMNS
+
+    if codec in COLUMNS:
         assert "seq_path" not in sys.modules and "owner_split" not in sys.modules
         slots = sys.modules["tp_concurrent"].pair_slots
         n_layers, weights = 0, 0

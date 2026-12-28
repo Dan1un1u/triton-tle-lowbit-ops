@@ -12,6 +12,8 @@ import triton.language as tl
 from down_store import _writeback
 from seq_contiguous import _put
 from tp_float import _unshift
+from tp_precision import _unzip
+from tp_modes import column_words
 
 
 @triton.jit
@@ -56,6 +58,7 @@ def _tp_step(
     WIDTH: tl.constexpr,
     NEXT: tl.constexpr,
     G: tl.constexpr,
+    E: tl.constexpr = 2,
 ):
     pid = tl.program_id(0)
     TX: tl.constexpr = 2 * WIDTH // G
@@ -63,7 +66,7 @@ def _tp_step(
     lane = pid % (TX + DOT)
     group = pid // (TX + DOT)
     if lane < TX:
-        _put(T, V, P, Y, group * TX + lane, offset, WIDTH, G, 2, 8192)
+        _put(T, V, P, Y, group * TX + lane, offset, WIDTH, G, 2, 8192, E)
     else:
         _column(
             X,
@@ -82,8 +85,8 @@ def _tp_step(
 
 
 @triton.jit
-def _tp_end(T, V, P, Y, WIDTH: tl.constexpr, G: tl.constexpr):
-    _put(T, V, P, Y, tl.program_id(0), 2048 - WIDTH, WIDTH, G, 2, 8192)
+def _tp_end(T, V, P, Y, WIDTH: tl.constexpr, G: tl.constexpr, E: tl.constexpr = 2):
+    _put(T, V, P, Y, tl.program_id(0), 2048 - WIDTH, WIDTH, G, 2, 8192, E)
 
 
 @triton.jit
@@ -92,7 +95,7 @@ def _remap(index, WIDTH: tl.constexpr):
 
 
 @triton.jit
-def _tp_finish(B, Y, A: tl.constexpr, C: tl.constexpr):
+def _tp_finish(B, Y, A: tl.constexpr, C: tl.constexpr, E: tl.constexpr = 2):
     row = tl.program_id(0) * 32 + tl.arange(0, 32)
     # Each stripe is contiguous in peer memory and contiguous within a token
     # in the local output. The three stripes never overlap.
@@ -108,17 +111,34 @@ def _tp_finish(B, Y, A: tl.constexpr, C: tl.constexpr):
     loc = dst[:, None] * 32 + col[None, :]
     p = B.to(tl.pointer_type(tl.uint8))
     val = tl.load(Y + loc).to(tl.float32)
-    lo = tl.load(p + row[:, None] * 32 + col[None, :]).to(tl.int32)
-    bits = tl.load(p + 16777216 + row[:, None] * 8 + tl.arange(0, 8)[None, :]).to(
-        tl.int32
-    )
-    hi = tl.reshape(tl.join(bits & 15, bits >> 4), (32, 16))
-    exp = tl.reshape(tl.join(hi & 3, hi >> 2), (32, 32))
-    d = tl.load(p + 20971520 + row).to(tl.int32)
-    tl.store(Y + loc, val + _unshift(lo, exp, d))
+    src = row[:, None] * 32 + col[None, :]
+    if E == 8:
+        peer = tl.load(B + src).to(tl.float32)
+    else:
+        lo = tl.load(p + src).to(tl.int32)
+        if E == 4:
+            bits4 = tl.load(
+                p + 16777216 + row[:, None] * 16 + tl.arange(0, 16)[None, :]
+            ).to(tl.int32)
+            exp = _unzip(bits4, 32, 32, 4)
+        else:
+            bits = tl.load(
+                p + 16777216 + row[:, None] * 8 + tl.arange(0, 8)[None, :]
+            ).to(tl.int32)
+            hi = _unzip(bits, 32, 16, 4)
+            exp = _unzip(hi, 32, 32, 2)
+            if E == 3:
+                extra = tl.load(
+                    p + 20971520 + row[:, None] * 4 + tl.arange(0, 4)[None, :]
+                ).to(tl.int32)
+                extra2 = _unzip(_unzip(extra, 32, 8, 4), 32, 16, 2)
+                exp = exp | (_unzip(extra2, 32, 32, 1) << 2)
+        d = tl.load(p + 16777216 + E * 2097152 + row).to(tl.int32)
+        peer = _unshift(lo, exp, d)
+    tl.store(Y + loc, val + peer)
 
 
-def run(pair, args, w, config, retain=False, info=None):
+def run(pair, args, w, config, retain=False, info=None, bits=2):
     first, last, g, drain = config
     assert (
         first % 256 == last % 256 == 0
@@ -127,7 +147,7 @@ def run(pair, args, w, config, retain=False, info=None):
         and first + last <= 2048
     )
     assert g in (64, 128, 256, 512) and drain in (8, 16, 32, 64)
-    assert pair.words * 2 >= 21495808 and args[-1].numel() == 383
+    assert pair.words >= column_words(bits) and args[-1].numel() == 383
     assert w.shape.numel() == 65536 and w.is_contiguous() and w.dtype == torch.float32
     x = args[0]
     assert x.shape == (65536, 384) and x.dtype == torch.int8 and x.is_contiguous()
@@ -144,15 +164,17 @@ def run(pair, args, w, config, retain=False, info=None):
     start = 0
     for width, nxt in zip(sizes, sizes[1:]):
         grid = 128 * (2 * width // g + 3 * (nxt // 256))
-        ops.append(_tp_step[(grid,)](*mat, w, remote, out, start, width, nxt, g, **opt))
+        ops.append(
+            _tp_step[(grid,)](*mat, w, remote, out, start, width, nxt, g, bits, **opt)
+        )
         start += width
     ops.append(
         _tp_end[(256 * last // drain,)](
-            t, w, remote, out, last, drain, num_warps=4, enable_fp_fusion=False
+            t, w, remote, out, last, drain, bits, num_warps=4, enable_fp_fusion=False
         )
     )
     pair.fence()
-    ops.append(_tp_finish[(16384,)](own, out, first, last, num_warps=4))
+    ops.append(_tp_finish[(16384,)](own, out, first, last, bits, num_warps=4))
     if info is not None:
         info.update(
             {
@@ -173,7 +195,7 @@ class Partials:
         self.device = args[0].device
         self.proof = None
 
-    def execute(self, group, weights, config, verify):
+    def execute(self, group, weights, config, verify, bits=2):
         global pair_slots
         from peer_combine import Pair
 
@@ -185,13 +207,13 @@ class Partials:
                 raise RuntimeError(
                     "Column exchange requires prefill outside graph capture on a single TP pair"
                 )
-            pair_slots = Pair(group.device_group, words=21495808 // 2)
+            pair_slots = Pair(group.device_group, words=column_words(bits))
         assert (
             pair_slots.group is group.device_group
             and pair_slots.rank == group.rank_in_group
         )
         assert (self.proof is not None) == verify
-        y = run(pair_slots, self.args, weights, config, retain=verify)
+        y = run(pair_slots, self.args, weights, config, retain=verify, bits=bits)
         if verify:
             import mlp_panel
 

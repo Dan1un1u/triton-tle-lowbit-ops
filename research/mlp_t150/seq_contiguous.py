@@ -11,7 +11,7 @@ import triton.language as tl
 import seq_interleave as si
 import seq_push
 from tp_precision import _zip
-from tp_float import _unshift
+from tp_float import _unshift, _store_exp
 
 
 @triton.jit
@@ -26,7 +26,9 @@ def _put(
     R: tl.constexpr,
     FMT: tl.constexpr,
     TOKENS: tl.constexpr = 4096,
+    E: tl.constexpr = 2,
 ):
+    tl.static_assert(E == 2 or (TOKENS == 8192 and (E == 3 or E == 4 or E == 8)))
     tl.static_assert(TOKENS == 4096 or (TOKENS == 8192 and FMT == 2))
     idx = job * R + tl.arange(0, R)
     token = idx // (WIDTH // 32)
@@ -49,12 +51,14 @@ def _put(
         else:
             emit = begin * (TOKENS // 32) + idx
         j = emit[:, None] * 32 + idx32[None, :]
-        if FMT == 5:
+        if FMT == 5 or E == 8:
             tl.store(P + j, val)
             tl.store(Y + loc, val)
         else:
             a = tl.abs(val.to(tl.float32))
-            d = tl.maximum(8, (tl.max(a, 1).to(tl.int32, bitcast=True) >> 23) - 2)
+            d = tl.maximum(
+                8, (tl.max(a, 1).to(tl.int32, bitcast=True) >> 23) - ((1 << E) - 2)
+            )
             f = (d << 23).to(tl.float32, bitcast=True)
             sub = a < f[:, None]
             bias = tl.where(sub, f[:, None], 0.0)
@@ -65,10 +69,13 @@ def _put(
             lo = sign | (raw & 127)
             tx = P.to(tl.pointer_type(tl.uint8))
             tl.store(tx + j, lo.to(tl.uint8))
-            bits = _zip(_zip(exp, R, 32, 2), R, 16, 4)
-            k = emit[:, None] * 8 + tl.arange(0, 8)[None, :]
-            tl.store(tx + TOKENS * 2048 + k, bits.to(tl.uint8))
-            tl.store(tx + TOKENS * 2560 + emit, d.to(tl.uint8))
+            if E == 2:
+                bits = _zip(_zip(exp, R, 32, 2), R, 16, 4)
+                k = emit[:, None] * 8 + tl.arange(0, 8)[None, :]
+                tl.store(tx + TOKENS * 2048 + k, bits.to(tl.uint8))
+            else:
+                _store_exp(tx, emit, exp, R, 32, E)
+            tl.store(tx + TOKENS * (2048 + E * 256) + emit, d.to(tl.uint8))
             if FMT == 1 or FMT == 2:
                 # At the boundary a subnormal can round up to the first normal.
                 # Both sides give exactly f. Preserve the sign of negative zero.

@@ -928,7 +928,7 @@ def main():
             parser.error("--memory-source requires --memory-probe")
         args.memory_source = args.memory_source.resolve(strict=True)
     if args.memory_probe and (
-        args.tp_codec not in ("cols3", "seq48wide")
+        args.tp_codec not in (*tp_modes.COLUMNS, "seq48wide")
         or args.placement_log
         or args.paired
         or args.panel

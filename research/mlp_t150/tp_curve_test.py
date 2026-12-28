@@ -9,6 +9,7 @@ import torch.distributed as dist
 import micro as m
 import tp_concurrent as orig
 import tp_curve as sp
+from tp_modes import COLUMN_EXP, COLUMNS
 import curve_reference as ref
 from tp_reference import float_reference
 from tp_concurrent_test import prepare
@@ -42,6 +43,13 @@ def trial(pair, c, a):
     ops = {"cols3": partial(orig.run, pair, x, w, (768, 512, 256, 64))}
     want = {"cols3": across(float_reference(local, 2, 32))}
     for k in a.specs.split(","):
+        if k in COLUMNS:
+            bits = COLUMN_EXP[k]
+            ops[k] = partial(orig.run, pair, x, w, COLUMNS[k], bits=bits)
+            want[k] = (
+                baseline if bits == 8 else across(float_reference(local, bits, 32))
+            )
+            continue
         cfg = tuple(map(int, k.split("_")))
         if len(cfg) == 3:
             cfg = (*cfg, 256, 64)
@@ -55,6 +63,8 @@ def trial(pair, c, a):
         got = error(y, want[name])
         drift = error(y, baseline)
         assert float(got["l2"]) < 0.01, (name, got)
+        if name in COLUMNS:
+            assert got["mismatch"] == 0, (name, got)
         assert torch.equal(y, across(y) / 2), name
         accuracy[name] = dict(implementation=got, algorithm=drift)
     bench = measure(ops, a.repeats)

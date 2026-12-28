@@ -66,7 +66,19 @@ def gate_policy(mode):
     return 3 if mode in PARTIAL else 1
 
 
-COLUMNS = {"cols3": (768, 512, 256, 64)}
+# Each option keeps channel ownership, routing order and stripe boundaries.
+# 8 means direct BF16 transport without a group header.
+COLUMN_EXP = {"cols3": 2, "cols3e3": 3, "cols3e4": 4, "cols3bf": 8}
+COLUMNS = {name: (768, 512, 256, 64) for name in COLUMN_EXP}
+
+
+def column_words(bits):
+    assert bits in (2, 3, 4, 8)
+    if bits == 8:
+        return 8192 * 2048
+    return (8192 * 2048 * (8 + bits) // 8 + 8192 * 64) // 2
+
+
 COLUMN_KERNELS = ("_tp_first", "_tp_step", "_tp_end", "_tp_finish")
 OPTIONS = ("none", *BASIC, *BITPLANE, *FLOAT, STRIPED, NINE, *SEQUENCE, *COLUMNS)
 
