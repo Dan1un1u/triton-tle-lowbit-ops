@@ -1,0 +1,22 @@
+{
+  "variant": "dual_square",
+  "decode": "down",
+  "topk": "both",
+  "split_router": true,
+  "base": "5faa5c074ade4ec0cee248952ef0b1055c0e46f0",
+  "snapshot": "790df978bdcc72d5b450148edadf7f5a07581398",
+  "devices": "14,15",
+  "head": "dda06ff4fe054741b01a2fdb11539d9542e7ba24",
+  "shard": 0,
+  "samples": 36,
+  "profile": false,
+  "capture": false,
+  "placement_log": false,
+  "panel": false,
+  "round_sweep": false,
+  "gate_silu": "boundary",
+  "act": "exact",
+  "window": true,
+  "tp_codec": "cols3",
+  "decode_packet": true
+}
