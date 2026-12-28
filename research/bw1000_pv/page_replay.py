@@ -141,6 +141,7 @@ def main():
     parser.add_argument("--burst", type=int, default=6)
     parser.add_argument("--arms", choices=list(PLANS), nargs="+", default=list(PLANS))
     parser.add_argument("--reduction",action="store_true")
+    parser.add_argument("--stripe",action="store_true",help="D298 one-wave reduction over 257 fixed page pairs")
     parser.add_argument("--traffic",action="store_true",
                         help="Replay the same page reader with different V offsets and cache working sets")
     parser.add_argument("--order",action="store_true",
@@ -165,8 +166,12 @@ def main():
                   frozen=hashlib.sha256(Path(CONTROL).read_bytes()).hexdigest(),
                   layers=[0,1,23,47], lengths=[32769,32831,32833,32895],
                   real_prefix=True, replayed_suffix=True, tests={})
-    if sum((opts.reduction,opts.footprint,opts.flip,opts.order,opts.traffic,opts.pipeline,opts.predication))>1:
+    if sum((opts.stripe,opts.reduction,opts.footprint,opts.flip,opts.order,opts.traffic,opts.pipeline,opts.predication))>1:
         raise ValueError("Select exactly one page experiment")
+    if opts.stripe:
+        import page_stripe
+        assert opts.arms==["baseline","flip8"]
+        return page_stripe.run(cases,lib,report,opts)
     if opts.reduction:
         import page_merge
         assert opts.arms==["baseline","flip8"]
