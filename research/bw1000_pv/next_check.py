@@ -166,6 +166,15 @@ def check(directory):
             for arm in ("base","bits","early","both"):
                 assert t["stats"][arm]["changed"]==[0]*4
                 assert len(t["timing"]["samples_us"][arm])==44
+    if "expert_tail" in records:
+        q=records["expert_tail"]
+        assert q["complete"] and q["layers"]==[0,12,24,47] and q["timing"]["graph_replay_verified"]
+        assert set(q["methods"])==set(q["isa"])==set(q["tests"])
+        for label,arm in q["tests"].items():
+            assert len(arm)==4 and len(q["timing"]["samples_us"][label])==51
+            for x in arm:
+                assert len(x["changed"])==3 and x["changed"][1:]==[0,0]
+                assert x["timed"]==x["changed"][0] and max(x["l2"]+[x["timed_l2"]])<.01
     if "norm_qkv" in records:
         q=records["norm_qkv"]
         assert q["complete"] and q["residual_source"]=="synthetic" and q["timing"]["graph_replay_verified"]
@@ -176,9 +185,41 @@ def check(directory):
             assert len(t)==50 and min(t)>0 and arm["us"]==statistics.median(t)/len(q["layers"])
             if label!="base":
                 assert re.fullmatch(r"[a-f0-9]{64}",q["isa"][label]["hash"])
+    if "replay_sites" in records:
+        q=records["replay_sites"]
+        assert q["complete"] and q["layers"]==[43] and q["keys"]==[24576,32768]
+        op=directory.parent/"b257"
+        assert m["board"]==json.loads((op/"manifest.json").read_bytes())["board"]
+        proof=json.loads((op/"both.json").read_bytes())
+        assert all(proof[k]==q[k] for k in ("binary","stage")) and proof["verified"]
+        assert set(q["variants"])<=set(proof["args"]["variants"])
+        assert len({t["prompt_digest"] for t in q["cases"]})==len(q["cases"])
+        expected={-1} if directory.name=="b260" else {2,5,9,17,23,29,34,40,45,50,56,62}
+        assert {t["case"] for t in q["cases"]}==expected
+        for case in q["cases"]:
+            src="s241live" if case["case"]==-1 else "s241case"+str(case["case"])
+            proof=directory.parent/src/"live.json"
+            assert sha(proof)==case["snapshot"]
+            captured=json.loads(proof.read_bytes())
+            assert case["source_binary"]==captured["binary"] and captured["prompt_digest"]==case["prompt_digest"]
+            trace={t["keys"]:t for t in captured["records"] if t["layer"]==43}
+            assert [row["keys"] for row in case["rows"]]==q["keys"]
+            for row in case["rows"]:
+                h=trace[row["keys"]]
+                assert row["layer"]==43 and row["original"]==h["variant"]==1215
+                assert [x["variant"] for x in row["tests"]]==q["variants"]
+                ref=row["tests"][0]
+                assert ref["equal"] and ref["flags"]==h["flags"] and ref["shift"]==h["shift"]
+                for x in row["tests"]:
+                    assert x["elements"]==8192*32*128 and x["same_l2"]<.01
+                    for key in ("same_l2","pv_l2","actual_l2"):
+                        assert len(x["head_"+key])==32
+                        assert all(0<=i<float("inf") for i in [x[key],*x["head_"+key]])
     if "key_range" in records:
         q=records["key_range"]
         assert q["complete"] and q["algorithm_only"] and q["keys"]==32768
+        live=directory.parent/"s241live"/"live.json"
+        assert sha(live)==q["snapshot"] and json.loads(live.read_bytes())["binary"]==q["source_binary"]
         assert (q["sampled"],q["stride"],q["start"])==(64,128,63)
         assert [r["layer"] for r in q["rows"]]==list(range(48))
         for row in q["rows"]:
