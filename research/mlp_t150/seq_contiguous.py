@@ -16,8 +16,18 @@ from tp_float import _unshift
 
 @triton.jit
 def _put(
-    T, W, P, Y, job, begin, WIDTH: tl.constexpr, R: tl.constexpr, FMT: tl.constexpr
+    T,
+    W,
+    P,
+    Y,
+    job,
+    begin,
+    WIDTH: tl.constexpr,
+    R: tl.constexpr,
+    FMT: tl.constexpr,
+    TOKENS: tl.constexpr = 4096,
 ):
+    tl.static_assert(TOKENS == 4096 or (TOKENS == 8192 and FMT == 2))
     idx = job * R + tl.arange(0, R)
     token = idx // (WIDTH // 32)
     group = begin // 32 + idx % (WIDTH // 32) + token * 64
@@ -37,7 +47,7 @@ def _put(
         if FMT == 1 or FMT == 3:
             emit = group
         else:
-            emit = begin * 128 + idx
+            emit = begin * (TOKENS // 32) + idx
         j = emit[:, None] * 32 + idx32[None, :]
         if FMT == 5:
             tl.store(P + j, val)
@@ -57,8 +67,8 @@ def _put(
             tl.store(tx + j, lo.to(tl.uint8))
             bits = _zip(_zip(exp, R, 32, 2), R, 16, 4)
             k = emit[:, None] * 8 + tl.arange(0, 8)[None, :]
-            tl.store(tx + 8388608 + k, bits.to(tl.uint8))
-            tl.store(tx + 10485760 + emit, d.to(tl.uint8))
+            tl.store(tx + TOKENS * 2048 + k, bits.to(tl.uint8))
+            tl.store(tx + TOKENS * 2560 + emit, d.to(tl.uint8))
             if FMT == 1 or FMT == 2:
                 # At the boundary a subnormal can round up to the first normal.
                 # Both sides give exactly f. Preserve the sign of negative zero.
