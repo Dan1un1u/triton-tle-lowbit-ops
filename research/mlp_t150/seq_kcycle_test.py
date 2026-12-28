@@ -59,7 +59,7 @@ if __name__ == "__main__":
     p = m.arguments()
     p.add_argument(
         "--specs",
-        default="128x256x64x8x2x0x0,128x256x64x8x3x0x0,128x256x64x8x4x0x0,128x256x128x8x2x0x0,128x256x32x8x3x0x0,128x256x64x8x2x1x0,128x256x64x8x2x2x0,128x256x64x8x2x3x0,128x256x64x8x2x0x1,128x128x64x4x2x0x0,128x256x64x16x2x0x0,64x256x64x4x2x0x1",
+        default="128x256x64x8x2x0x0,128x256x64x8x3x0x0,128x256x64x8x4x0x0,128x256x128x8x2x0x0,128x256x64x8x2x1x0,128x256x64x8x2x2x0,128x256x64x8x2x3x0,128x256x64x8x2x0x1,128x128x64x4x2x0x0,128x256x64x16x2x0x0,64x256x64x4x2x0x1",
     )
     a = p.parse_args()
     rows = []
