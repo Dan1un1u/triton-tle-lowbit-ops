@@ -1,0 +1,26 @@
+{
+  "board": "0000:d5:00.0",
+  "source": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+  "files": {
+    "bf16.json": "0c958b570ddfb81d3a6a706bd88cebeb81f47c4a4dc69fbc1dbcbe0312ecafb8",
+    "v1119.json": "d145117045d9c0e21bcb81c670810c9e30e9dea2d8dc48f81000653ac9a6a7ea",
+    "candidate.json": "98f3e6c43e11a26bf39c3142f8a5c3173002198ad0e3a1c32144702166a39a52",
+    "bridge_natural.json": "4afb0f149610c922df198b4e4eb5e41262596a1556124a96349bbe6a49360a78",
+    "summary.json": "0209df5653be95b72463ed8cc1ce740caf1e1b7322064b7dde3608f30b4ebb93"
+  },
+  "notes": {
+    "order": [
+      "bf16",
+      "v1119",
+      "candidate",
+      "bridge_natural"
+    ],
+    "o_pair": true,
+    "sequence": [
+      "bridge_natural",
+      "candidate",
+      "v1119",
+      "bf16"
+    ]
+  }
+}
