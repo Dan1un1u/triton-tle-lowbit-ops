@@ -120,3 +120,15 @@ python3 -B "$check/qualification.py" "$base/audit/repeatsuite" "$base/audit/repe
 2. 同一份库放入旧版和候选，先用实际输入测完整区间和压力输入。检查 `build.json` 中内区的 MMAC 类型与数量、VGPR、私有段和延迟发射。实测时间优先于单个计数器。
 3. 检查 [prefill_rules.py](prefill_rules.py) 和 [next_run.py](next_run.py) 的派发表、输入准备与构建族。主核、生产派发、图捕获和旧版对照都要在当前工作树内验明。改实验参数后重跑固定图 A/B，再做自然生成。
 4. 区分可验收结果和诊断记录。维护 `STATUS.md`、`EXPERIMENTS.md`、`CHALLENGES.md`，提交代码与脱敏证据。保留未通过的关键原因，避免在独立评测数据上重新选参数。
+
+## 从导出的数据重建汇报表
+
+下面的脚本先校验对应目录，再按原口径输出 Markdown。将 `SUITE` 指向 `panel_report.py` 导出的完整题组目录，`OPS` 指向同批的算子目录，`LIVE` 指向完整 48 层 × 4 块回放目录。不要将下游多条请求的统计与单条实机回放的最差头合并为一个精度数字。
+
+~~~bash
+python3 -B "$p/next_tables.py" "$SUITE" --target candidate --name S241
+python3 -B "$p/next_tables.py" "$OPS" --operator
+python3 -B "$p/next_tables.py" "$LIVE" --live
+~~~
+
+两个题组的加速比均用本组官方 AITER BF16 的整请求均值除以候选均值。`next_tables.py` 默认对 1246 的第 47 层输出 Attention 入口就绪与完整边界。其余层块的实际派发由各自题组和回放核实。
