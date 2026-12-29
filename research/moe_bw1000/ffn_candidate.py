@@ -5,7 +5,7 @@ import triton.language as tl
 
 from qwen3_int8.int8_gemm import _scaled_gemm_tile
 import ffn_ops as ops
-from ffn_recipe import EXACT,SHORT,routing,packet,dual,layout,descriptor,load_priority
+from ffn_recipe import EXACT,SHORT,SCALES,routing,packet,dual,layout,descriptor,load_priority
 
 
 @triton.jit
@@ -80,7 +80,8 @@ def project(d,meta,arm,store=None):
     if arm in SHORT and SHORT[arm][0]:
         from ffn_partial import adaptive
         return adaptive(d["x"],d["w"],d["xs"],d["ws"],d["order"],meta[2],True,
-                        SHORT[arm][0],store,load_priority(arm,True))
+                        SHORT[arm][0],store,load_priority(arm,True),
+                        EXACT[arm][0]-1,SCALES.get(arm,(0,0))[0])
     mode=EXACT.get(arm,(-1,None))[0]
     if mode==-1: return ops.gate(d,meta,store)
     import ffn_round
@@ -92,7 +93,8 @@ def project(d,meta,arm,store=None):
 def restore(c,s,w,ws,meta,arm,store=None):
     if arm in SHORT and SHORT[arm][1]:
         from ffn_partial import adaptive
-        return adaptive(c,w,s,ws,None,meta[2],False,SHORT[arm][1],store,load_priority(arm,False))
+        return adaptive(c,w,s,ws,None,meta[2],False,SHORT[arm][1],store,
+                        load_priority(arm,False),9,SCALES.get(arm,(0,0))[1])
     key=EXACT.get(arm,(None,"s296"))[1]
     if key=="s296": return ops.down(c,s,w,ws,meta,store)
     import ffn_output

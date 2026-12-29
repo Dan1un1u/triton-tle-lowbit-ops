@@ -14,7 +14,8 @@ from bench_five import paired
 
 
 @triton.jit
-def _block(X,W,S,U,O,Y,t,j,G:tl.constexpr,M:tl.constexpr):
+def _block(X,W,S,U,O,Y,t,j,G:tl.constexpr,M:tl.constexpr,INV:tl.constexpr=9,
+           SCALE:tl.constexpr=0):
     n=t>>23
     e=(t>>16)&127
     start=t&65535
@@ -24,41 +25,61 @@ def _block(X,W,S,U,O,Y,t,j,G:tl.constexpr,M:tl.constexpr):
     if G:
         token=tl.load(O+r,i<n,0).to(tl.int32)//8
         col=(j//2)*256+(j%2)*64+b//64*128+b%64
+        if SCALE & 1:
+            sx=tl.load(S+token)
+        if SCALE & 2:
+            sw=tl.load(U+1536*e+col)
         k=tl.arange(0,64)
         ax=X+token[:,None]*2048+k[None,:]
         bw=W+e*1536*2048+((col//16)*(16*2048)+col%16*64)[None,:]+k[:,None]
         ag=tl.zeros((M,128),tl.int32)
         for u in range(0,2048,64):
             ag=tl.dot(tl.load(ax+u),tl.load(bw+u*16),ag,out_dtype=tl.int32)
-        sx=tl.load(S+token)
-        sw=tl.load(U+1536*e+col)
+        if not (SCALE & 1):
+            sx=tl.load(S+token)
+        if not (SCALE & 2):
+            sw=tl.load(U+1536*e+col)
         mat=_bf(ag.to(tl.float32)*sx[:,None]*sw[None,:],True).to(tl.float32)
         gate,up=tl.split(tl.trans(tl.reshape(mat,(M,2,64)),(0,2,1)))
-        z=_bf(gate*up*_inv(gate,S,9),True)
+        z=_bf(gate*up*_inv(gate,S,INV),True)
         tl.store(Y+r[:,None]*768+j*64+tl.arange(0,64)[None,:],z,i[:,None]<n)
     else:
         row=tl.where(i<n,r,start)
         col=j*128+b
+        if SCALE & 1:
+            sx=tl.load(S+row)
+        if SCALE & 2:
+            sw=tl.load(U+2048*e+col)
         ax=X+row[:,None]*768+b[None,:]
         bw=W+e*2048*768+col[None,:]*768+b[:,None]
         ad=tl.zeros((M,128),tl.int32)
         for u in range(0,768,128):
             ad=tl.dot(tl.load(ax+u),tl.load(bw+u),ad,out_dtype=tl.int32)
-        sx=tl.load(S+row)
-        sw=tl.load(U+2048*e+col)
+        if not (SCALE & 1):
+            sx=tl.load(S+row)
+        if not (SCALE & 2):
+            sw=tl.load(U+2048*e+col)
         v=_bf(ad.to(tl.float32)*sx[:,None]*sw[None,:],True)
         tl.store(Y+r[:,None]*2048+col[None,:],v,i[:,None]<n)
 
 
 @triton.jit
-def _partial(X,W,S,U,O,Word,Y,G:tl.constexpr,SMALL:tl.constexpr,FORK:tl.constexpr):
+def _partial(X,W,S,U,O,Word,Y,G:tl.constexpr,SMALL:tl.constexpr,FORK:tl.constexpr,
+             INV:tl.constexpr=9,SCALE:tl.constexpr=0):
     parts:tl.constexpr=12 if G else 16
     tile=tl.program_id(0)//parts
     j=tl.program_id(0)%parts
     t=tl.load(Word+tile)
     n=t>>23
     if n>0:
-        if SMALL==0:
+        if INV!=9 or SCALE!=0:
+            tl.static_assert(FORK==0)
+            tl.static_assert(SMALL==64 or SMALL==32)
+            if n>SMALL:
+                _block(X,W,S,U,O,Y,t,j,G,128,INV,SCALE)
+            else:
+                _block(X,W,S,U,O,Y,t,j,G,SMALL,INV,SCALE)
+        elif SMALL==0:
             _block(X,W,S,U,O,Y,t,j,G,128)
         elif SMALL==96:
             if n>64:
@@ -86,7 +107,7 @@ def _partial(X,W,S,U,O,Word,Y,G:tl.constexpr,SMALL:tl.constexpr,FORK:tl.constexp
 down_kernel=_partial
 
 
-def adaptive(x,w,sx,sw,order,packet,gate,short,ptr=None,priority=False):
+def adaptive(x,w,sx,sw,order,packet,gate,short,ptr=None,priority=False,inv=9,scale=0):
     assert short in (16,32,64,96)
     assert (gate and order is not None) or (not gate and order is None)
     buf=torch.empty((65536,768 if gate else 2048),device=x.device,dtype=torch.bfloat16)
@@ -95,7 +116,7 @@ def adaptive(x,w,sx,sw,order,packet,gate,short,ptr=None,priority=False):
     if priority:
         kw=dict(kpack=2) if gate else dict(sched_latency="mmac5-ds10")
     h=op[(ops.TILES*(12 if gate else 16),)](
-        x,w,sx,sw,order if gate else x,packet,buf,gate,short,0,
+        x,w,sx,sw,order if gate else x,packet,buf,gate,short,0,inv,scale,
         num_warps=4 if gate else 8,num_stages=2,enable_fp_fusion=False,**kw)
     if ptr is not None: ptr["gate" if gate else "down"]=h
     return buf

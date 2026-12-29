@@ -5,6 +5,14 @@
 # No microbenchmark sinks or naive reciprocal choices are allowed here.
 # Gate and Down independently select their minimum live M. Two-stage
 # thresholds use 96 (32 then 64) as a tag, never as a tensor extent.
+SCALES={
+    "seed45":(0,0),
+    "seed45p":(0,0),
+    "x45":(1,1),
+    "w45":(2,2),
+    "all45":(3,3),
+}
+
 SHORT={
     "g40":(64,0),
     "d40":(0,32),
@@ -18,10 +26,12 @@ SHORT={
     "gd41":(64,32),
     "tt41":(96,96),
     "dt41":(64,96),
+    **{arm:(64,32) for arm in SCALES},
 }
 
 
 def load_priority(arm,gate):
+    if arm in SCALES: return arm=="seed45p" or not gate
     if gate: return arm in ("g41","gd41")
     return arm in ("d41","gd41","tt41","dt41")
 
@@ -37,7 +47,7 @@ EXACT={
     "pr27":(1,"schedule"),
     "du35":(9,"schedule"),
     "dx35":(10,"schedule"),
-    **{name:(10,"schedule") for name in SHORT},
+    **{name:(9 if name in SCALES else 10,"schedule") for name in SHORT},
 }
 
 
