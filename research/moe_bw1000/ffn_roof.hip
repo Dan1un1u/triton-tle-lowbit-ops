@@ -34,7 +34,7 @@ __global__ __launch_bounds__(256) void compute(const U2* in,int* result) {
         #pragma unroll
         for(int j=0;j<32;j++) {
             asm volatile("v_mmac_i32_16x16x32_i8 %0, %1, %2, %0":"+v"(acc[j%N]):"v"(a),"v"(b));
-            if constexpr(Fence>=2 && (j+1)%N==0) asm volatile("s_nop 3":::"memory");
+            if (Fence>=2 && (j+1)%N==0) asm volatile("s_nop 3":::"memory");
         }
         if constexpr(Fence>=3) {
             asm volatile("s_nop 7":::"memory");

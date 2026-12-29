@@ -186,6 +186,7 @@ def main():
     parser.add_argument("--roof",action="store_true")
     parser.add_argument("--decode",action="store_true")
     parser.add_argument("--rank-schedule",action="store_true")
+    parser.add_argument("--router",action="store_true",help="Interleave Router reads with residual and Norm")
     parser.add_argument("--tails",action="store_true")
     parser.add_argument("--coop",action="store_true",help="Numerical and speed probes only")
     parser.add_argument("--square",nargs="+",type=int,help="Isolate native MMAC variants")
@@ -247,7 +248,9 @@ def main():
         else: ffn_locality.prefill(paths,report,args,load)
         return
     if args.decode:
-        if args.tails:
+        if args.router:
+            from ffn_router import study
+        elif args.tails:
             from ffn_epilogue import study
         else:
             from ffn_decode import study

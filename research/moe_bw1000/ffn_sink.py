@@ -62,7 +62,12 @@ def study(paths,r,args,load):
                     c["checks"][ident]="bitwise"
                 del v
             del ref
-            methods={k:lambda j=k:launch(part,j) for k in keys}
+            # Arbitrary bit sinks may encode NaNs. Assert integer equality
+            # through capture and replay, without changing the producer.
+            def timed(k):
+                y=launch(part,k)
+                return y.view(torch.int16) if k in ("half","sink") else y
+            methods={k:lambda j=k:timed(j) for k in keys}
             c[part],vals=paired(methods,rounds=r["rounds"],burst=args.burst)
             if part=="down":
                 # Three different output widths must keep the very same dot.
