@@ -23,6 +23,26 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_scaled_quartet_bins(self):
+        import struct
+        def f(b):
+            return struct.unpack("!f",struct.pack("!I",b))[0]
+        def u(v):
+            return struct.unpack("!I",struct.pack("!f",v))[0]
+        # The extrema in each FP32 interval suffice by monotonicity.
+        for e in range(95,158):
+            cut=[0]+[(i<<21)-65536 for i in range(1,5)]+[1<<23]
+            for a,b in zip(cut,cut[1:]):
+                for m in (a,b-1):
+                    peak=(e<<23)+m
+                    code=((peak+65536)>>21)-379
+                    self.assertTrue(1<=code<=253)
+                    step=f((code+352)<<21)
+                    inv=f(u(1./step)&-128)
+                    self.assertTrue(1.-2**-16 <= step*inv <= 1.)
+                    self.assertLess(f(peak)*inv,127.5)
+                    self.assertGreaterEqual(f(peak)/step,102.)
+
     def test_panel_prefetch(self):
         from ffn_hcu_banks import BANKS,schedule,move
         for size in (12,32):

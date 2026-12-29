@@ -74,7 +74,10 @@ def checks(d,buf,consumer,tag,sample,g):
         v,info=ffn_escape.audit(d,buf,-g-2000)
         wrong=info["wrong"]
     else:
-        if relative:
+        if g in (-1304,-1404):
+            import ffn_continuous
+            ref,v=ffn_continuous.reference(d,g==-1404)
+        elif relative:
             from ffn_relative import reference as relative_reference
             ref,v=relative_reference(d,g==-3001)
         else:
@@ -86,7 +89,7 @@ def checks(d,buf,consumer,tag,sample,g):
     norm="next_gamma" in d
     out=consumer(tag,buf,False)[0]
     rated=consumer(tag,buf,norm)
-    if g==-1204:
+    if g in (-1204,-1304,-1404):
         # Exact FP32 expansion has more than BF16 precision. Pass the
         # independently merged BF16 into the production postprocessing
         # with one identity route, avoiding an extra projection rounding.
@@ -121,6 +124,9 @@ def checks(d,buf,consumer,tag,sample,g):
     if g==-1204:
         assert not spot["down"]["zero_bad"] and spot["down"]["max"]<=1./102.+1.e-6
         spot["transport"]="4x int8, 6+2 scale, FP32 reconstructed, nearest ties away"
+    if g in (-1304,-1404):
+        spot["transport"]="4x int8, 6+2 step, truncated reciprocal, ties even"
+        spot["input"]="FP32" if g==-1404 else "BF16"
     sample["checks"][tag]=spot
     if tag==BASE: assert spot["ok"] and deviation["l2"]==0,spot
     return rated
@@ -150,8 +156,8 @@ def one(d,report,args):
     def consume(k,buf,norm,probe=False):
         stamp=handles[k] if probe else None
         if k==BASE: return finish(buf[0],"tier61",d,norm,stamp)
-        return kernels.receive(buf,d,norm,choices[k],stamp,
-                               row=k.endswith("_row") or args.lane_transport or args.escape or args.relative)
+        return kernels.receive(buf,d,norm,-1204 if args.continuous else choices[k],stamp,
+                               row=k.endswith("_row") or args.lane_transport or args.escape or args.relative or args.continuous)
 
     for k in choices:
         if "_direct" in k:
@@ -159,6 +165,9 @@ def one(d,report,args):
             sample.setdefault("peak_domain",{})[k]=peak_domain(known[pair][1])
         known[k]=send(k,True)
         expected[k]=checks(d,known[k],lambda key,v,n:consume(key,v,n,True),k,sample,choices[k])
+        if args.continuous and k in ("bf_even","raw_even"):
+            for name in handles[k].keys()-{"send"}:
+                assert binary_id(handles[k][name])==binary_id(handles["lane4_fraction"][name])
         if args.relative and k.endswith("256"):
             ctrl=k.removesuffix("_256")
             assert all(not mismatch(a,b) for a,b in zip(known[k],known[ctrl],strict=True))
@@ -230,6 +239,10 @@ def one(d,report,args):
 
 def study(paths,report,args,load):
     formats=formats_for(args.direct_peak,args.row_receive,args.lane_transport)
+    if args.continuous:
+        from ffn_continuous import verify_inverse
+        report["checked_rcp"]=verify_inverse()
+        formats={BASE:None,"lane4_fraction":-1204,"bf_even":-1304,"raw_even":-1404}
     if args.relative:
         formats={BASE:None,"chop":-3000,"nearest":-3001,"chop_256":-3000,"nearest_256":-3001}
     if args.escape:

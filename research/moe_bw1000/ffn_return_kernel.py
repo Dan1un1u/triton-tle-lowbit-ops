@@ -46,7 +46,15 @@ def _lane4(Y,H,z,row,first,valid,M:tl.constexpr,G:tl.constexpr,N:tl.constexpr):
     u=c.to(tl.float32)
     w=d.to(tl.float32)
     peak=tl.maximum(tl.maximum(tl.abs(x),tl.abs(y)),tl.maximum(tl.abs(u),tl.abs(w)))
-    if G==-1204:
+    if G==-1304 or G==-1404:
+        # The only normal step significands are 1, 5/4, 3/2 and 7/4.
+        raw=peak.to(tl.int32,bitcast=True)
+        code=tl.maximum(((raw+65536)>>21)-379,0)
+        step=((code+352)<<21).to(tl.float32,bitcast=True)
+        r=tl.inline_asm_elementwise("v_rcp_f32 $0, $1",constraints="=v,v",
+                                  args=[step],dtype=tl.float32,is_pure=True,pack=1)
+        inv=((r.to(tl.int32,bitcast=True)+2)&-128).to(tl.float32,bitcast=True)
+    elif G==-1204:
         code,inv=_header_ratio(peak)
     else:
         exp=((peak.to(tl.int32,bitcast=True)+0x10000)>>23)-6
@@ -58,7 +66,7 @@ def _lane4(Y,H,z,row,first,valid,M:tl.constexpr,G:tl.constexpr,N:tl.constexpr):
     q3=_low_byte(w,inv)
     delta=row[:,None]*512+first//4+tl.arange(0,N//4)[None,:]
     tl.store(H+delta,code.to(tl.uint8),valid[:,None])
-    if G==-804 or G==-1204:
+    if G==-804 or G==-1204 or G==-1304 or G==-1404:
         packed=q0|(q1<<8)|(q2<<16)|(q3<<24)
         tl.store(Y.to(tl.pointer_type(tl.uint32))+delta,packed,valid[:,None])
     else:
@@ -73,12 +81,15 @@ def _lane4(Y,H,z,row,first,valid,M:tl.constexpr,G:tl.constexpr,N:tl.constexpr):
 def _emit(Y,H,A,S,W,row,first,valid,M:tl.constexpr,N:tl.constexpr,G:tl.constexpr,FAST:tl.constexpr,PUB:tl.constexpr):
     if N==PUB:
         col=first+tl.arange(0,N)
-        z=_bf(_restore(A,S,W,M,N,1),True)
+        if G==-1404:
+            z=_restore(A,S,W,M,N,1)
+        else:
+            z=_bf(_restore(A,S,W,M,N,1),True)
         if G<=-3000:
             _publish(Y,H,z,S,row,first,valid,M,N,G==-3001)
         elif G<=-2000:
             _put(Y,H,z,row,first,valid,M,N,-G-2000)
-        elif G==-404 or G==-804 or G==-1204:
+        elif G==-404 or G==-804 or G==-1204 or G==-1304 or G==-1404:
             _lane4(Y,H,z,row,first,valid,M,G,N)
         else:
             if G==0:
@@ -232,11 +243,11 @@ def _receive(A,H,Prob,Inv,Residual,Gamma,Skip,Codes,Scales,Factor:tl.constexpr,
 def send(c,w,s,u,packet,g,info=None,fast=False,publish=64):
     escape=-2254<=g<=-2015
     relative=g in (-3000,-3001)
-    assert w._ffn_panel_mode==60 and (abs(g) in (0,16,64) or g in (-4,-404,-804,-1204) or escape or relative)
+    assert w._ffn_panel_mode==60 and (abs(g) in (0,16,64) or g in (-4,-404,-804,-1204,-1304,-1404) or escape or relative)
     assert not fast or g>0
     assert publish==64 or ((g==-1204 or relative) and publish in (128,256))
     q=c.new_empty((65536,2048),dtype=torch.int8 if g and not (escape or relative) else torch.uint8)
-    width=4 if g in (-404,-804,-1204) else abs(g)
+    width=4 if g in (-404,-804,-1204,-1304,-1404) else abs(g)
     if relative:
         h=q.new_empty((65536,512),dtype=torch.int16)
     elif escape:
