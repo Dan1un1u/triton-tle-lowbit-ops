@@ -86,6 +86,7 @@ cli m21b --inputs "$cap" --arms s296 bucket_maps --rounds 13 lab --vendor-soluti
 lab m22 15 --rounding --burst 3
 lab m23 15 --epilogue --burst 3
 lab m25 15 --sink --burst 3
+lab m26 19 --repair --burst 3
 python3 -B "$m/opportunity.py" "$root/time.json" "$root/budget.json" \
    --lab "$root/jobs/m01/ffn-lab.json" --roof "$root/jobs/m08/ffn-roof.json"
 python3 -B "$m/flow.py" "$root/jobs/m01/ffn-lab.json" "$root/model.json" \

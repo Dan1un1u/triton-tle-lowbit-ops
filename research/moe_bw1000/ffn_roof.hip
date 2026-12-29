@@ -20,18 +20,29 @@ __global__ void fragment(const U4* in,I4* result) {
     return;
 }
 
-template<int N>
+template<int N,int Fence=0>
 __global__ __launch_bounds__(256) void compute(const U2* in,int* result) {
     int t=blockIdx.x*256+threadIdx.x;
     U2 a=in[t],b=in[t+blockDim.x*gridDim.x];
     I4 acc[N]={};
+    if constexpr(Fence) {
+        asm volatile("s_waitcnt vmcnt(0) lgkmcnt(0)\n\ts_nop 3"::"v"(a),"v"(b):"memory");
+        __syncthreads();
+    }
     #pragma unroll 1
     for(int it=0;it<128;it++) {
         #pragma unroll
-        for(int j=0;j<32;j++)
+        for(int j=0;j<32;j++) {
             asm volatile("v_mmac_i32_16x16x32_i8 %0, %1, %2, %0":"+v"(acc[j%N]):"v"(a),"v"(b));
+            if constexpr(Fence>=2 && (j+1)%N==0) asm volatile("s_nop 3":::"memory");
+        }
+        if constexpr(Fence>=3) {
+            asm volatile("s_nop 7":::"memory");
+            __syncthreads();
+        }
     }
-    asm volatile("s_nop 2" ::: "memory");
+    if constexpr(Fence) asm volatile("s_nop 7\n\ts_nop 7" ::: "memory");
+    else asm volatile("s_nop 2" ::: "memory");
     int r=0;
     #pragma unroll
     for(int k=0;k<N;k++) r+=acc[k][0]+acc[k][1]+acc[k][2]+acc[k][3];
@@ -60,6 +71,11 @@ extern "C" int ffn_roof(hipStream_t st,int mode,void *a,void *b) {
     case 4: compute<4><<<1280,256,0,st>>>((U2*)a,(int*)b);break;
     case 8: compute<8><<<1280,256,0,st>>>((U2*)a,(int*)b);break;
     case 16: compute<16><<<1280,256,0,st>>>((U2*)a,(int*)b);break;
+    case 11: compute<16,1><<<1280,256,0,st>>>((U2*)a,(int*)b);break;
+    case 12: compute<16,2><<<1280,256,0,st>>>((U2*)a,(int*)b);break;
+    case 13: compute<16,3><<<1280,256,0,st>>>((U2*)a,(int*)b);break;
+    case 14: compute<4,2><<<1280,256,0,st>>>((U2*)a,(int*)b);break;
+    case 15: compute<1,2><<<1280,256,0,st>>>((U2*)a,(int*)b);break;
     case 21: load<false><<<16384,256,0,st>>>((U4*)a,(U4*)b);break;
     case 22: load<true><<<16384,256,0,st>>>((U4*)a,(U4*)b);break;
     case 23: fragment<false><<<1,64,0,st>>>((U4*)a,(I4*)b);break;

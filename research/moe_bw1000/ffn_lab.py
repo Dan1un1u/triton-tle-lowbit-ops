@@ -163,6 +163,7 @@ def main():
     parser.add_argument("--residency",action="store_true",help="Limit workgroups using unused dynamic LDS")
     parser.add_argument("--packets",action="store_true",help="Packed expert owner, base row and tail extent")
     parser.add_argument("--rounding",action="store_true",help="Evaluate finite BF16 and reciprocal lowering")
+    parser.add_argument("--repair",action="store_true",help="Also validate subnormal reciprocals")
     parser.add_argument("--epilogue",action="store_true",help="Evaluate exact Down restoration and stores")
     parser.add_argument("--sink",action="store_true",help="Bound epilogue costs by controlled sinks")
     v=parser.add_mutually_exclusive_group()
@@ -216,7 +217,7 @@ def main():
         import ffn_packets
         ffn_packets.trial(paths,report,args,load,oracle,check)
         return
-    if args.rounding:
+    if args.rounding or args.repair:
         import ffn_round
         ffn_round.trial(paths,report,args,load,oracle,check)
         return

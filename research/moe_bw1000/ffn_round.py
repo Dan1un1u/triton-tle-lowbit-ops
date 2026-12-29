@@ -31,7 +31,8 @@ def _inv(g,T,STYLE:tl.constexpr):
         if STYLE==0:
             return 1.0/d
         else:
-            if STYLE==3:
+            original=d
+            if STYLE==3 or STYLE==8 or STYLE==9:
                 # All finite d are >= 1. Keep the reciprocal normal, including
                 # for very negative BF16 gates, then undo this exact power of two.
                 d=d*5.421010862427522e-20
@@ -40,9 +41,22 @@ def _inv(g,T,STYLE:tl.constexpr):
             if STYLE==1:
                 return a
             else:
+                if STYLE==8 or STYLE==9:
+                    # Undo the scale on the *seed*. The final FMA then rounds
+                    # directly on the result grid, including the subnormal tail.
+                    a=a*5.421010862427522e-20
+                    d=original
                 z=tl.fma(tl.fma(-a,d,1.),a,a)
                 if STYLE==3:
                     z=z*5.421010862427522e-20
+                if STYLE==9 or STYLE==10:
+                    # exp(+large) == inf. maxNum maps its 0*inf NaN to zero.
+                    return tl.maximum(z,0.)
+                if STYLE==11:
+                    # The only exceptional interval on the S296 BF16 domain.
+                    # Compare against an exact full-grid inverse, never a model LUT.
+                    idx=g.to(tl.uint32,bitcast=True)>>16
+                    return tl.load(T+idx.to(tl.int32),mask=g<=-87.,other=tl.maximum(z,0.))
                 return tl.where(a==0.,0.,z)
 
 
@@ -75,7 +89,7 @@ def exhaustive(report):
     report["rounding"]=dict(compared=int(valid.sum()),mismatch=err)
     assert err==0
     configs=report["inverse"]={}
-    for mode in (0,1,2,3,4):
+    for mode in (0,1,2,3,4,8,9,10,11):
         dest=tab if not mode else torch.empty_like(tab)
         # Use distinct input/output storage. For mode zero the input table is unused.
         _grid[(256,)](dest,x if mode==0 else tab,mode,num_warps=4,enable_fp_fusion=False)
@@ -140,6 +154,8 @@ def trial(paths,r,args,load,oracle,check):
     def save(): Path("ffn-round.json").write_text(json.dumps(r,allow_nan=False)+"\n")
     table=exhaustive(r)
     modes={"s296":-1,"clone":0,"finite":1,"rcp":2,"newton":3,"guard":4,"table":5}
+    if args.repair:
+        modes={"s296":-1,"newton":3,"seed":9,"seed_max":10,"max":11,"tail":12}
     save()
     for path in paths:
         d=load(path)
