@@ -19,6 +19,9 @@ def validate(row):
     assert audit["graph_replays"]==127 and audit["pv"]["calls"]==192
     assert [v for v in audit["scheduled_items"] if v>1]==[8192]*4
     assert audit["decode_mv"]["modes"]["gate"]==87
+    assert audit["decode_pages"]["choice"]=="flip8"
+    assert audit["pv"]["refinement"]["sha256"]=="e1dd7b29af3954767b18752bee6cff9e48b8169d1fcc49983c94457b59975b6e"
+    assert audit["wave_tail"]["mode"]==31 and audit["wave_tail"]["calls"]==48
     assert audit["producer"]["method"]=="dpp16"
     assert all(not audit[name]["shadow"] for name in ("hidden_qkv","norm_router","wave_tail"))
     assert audit["expert_next"]["calls"]==dict(pack4_kn=192)
@@ -92,6 +95,7 @@ def measure(engine,report,args):
     assert args.mv_gate==87 and args.decode_pages=="flip8" and args.qkv_layout=="dpp16"
     assert args.hidden_qkv and args.norm_router and args.wave_tail and args.o_rows
     assert report["dataflow"]=="1153/256/pack4_kn" and args.prefill_map
+    assert report["binary"]=="741bee7b8affb4a624b9a06182369ccb2fe346d814175fac6506693b58572236"
     if plan["task"]=="capture":
         return capture(engine,report,plan)
     assert not args.timeline or plan["arms"]==["s296"]

@@ -52,8 +52,8 @@ def parse(argv=None):
             p.error("do not reuse a S241/S296 qualification panel")
     if a.task in ("natural","fixed") and any(x!="s296" for x in a.arms) and not a.op_proof:
         p.error("bind a same-device verified operator result with --op-proof")
-    if a.timeline and (a.task!="fixed" or len(a.arms)!=1):
-        p.error("profile one fixed arm at a time, outside timing")
+    if a.timeline and (a.task!="fixed" or a.arms!=["s296"]):
+        p.error("this trace is for S296 only")
     return a
 
 

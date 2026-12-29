@@ -107,10 +107,16 @@ def one(d,report,args):
         from ffn_vendor import compare
         stats["vendor"]=compare(d,report["rounds"],args.burst)
     fns={arm:lambda a=arm:ops.forward(d,a) for arm in report["arms"]}
-    stats["experts"]=benchmark(fns,report["rounds"],args.burst)
+    stats["experts"],outputs=paired(fns,rounds=report["rounds"],burst=args.burst)
+    for arm,(c,s,_,z) in outputs.items():
+        assert torch.equal(z,d["out"]) and torch.equal(c,d["mid"]) and torch.equal(s,d["scale"]),arm
+    del outputs
     print("experts",name,stats["experts"]["median_us"],flush=True)
     with_sort={arm:lambda a=arm:ops.full(d,a,d["ids"]) for arm in report["arms"]}
-    stats["from_topk"]=benchmark(with_sort,report["rounds"],args.burst)
+    stats["from_topk"],outputs=paired(with_sort,rounds=report["rounds"],burst=args.burst)
+    for arm,z in outputs.items(): assert torch.equal(z,d["out"]),arm
+    stats["timed_output_exact"]=True
+    del outputs
     print("from_topk",name,stats["from_topk"]["median_us"],flush=True)
     return stats
 
