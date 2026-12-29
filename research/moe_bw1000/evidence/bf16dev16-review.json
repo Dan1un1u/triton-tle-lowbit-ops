@@ -1,0 +1,39 @@
+{
+ "development": true,
+ "reference": "b5acefe460d236bc0cd508b5e3c95967645e9ccc6d419d03cb2b092589435ace",
+ "arms": {
+  "bf16": {
+   "n": 16,
+   "domains": {
+    "hotpot": 6,
+    "squad": 6,
+    "lookup": 4
+   },
+   "correct": {
+    "hotpot": 3,
+    "squad": 5,
+    "lookup": 2
+   },
+   "mean_ms": {
+    "prefill_s": 4281.102045672014,
+    "decode_s": 1866.705353371799,
+    "wall_s": 6151.865374064073
+   },
+   "median_ms": {
+    "prefill_s": 4281.386852264404,
+    "decode_s": 1866.361554712057,
+    "wall_s": 6153.534909710288
+   },
+   "bus": 213,
+   "solution": {
+    "1": "10005+20000",
+    "8192": "13001+23001"
+   },
+   "aiter_prefill": 192,
+   "aiter_graph": {
+    "1:10005+20000": 48
+   }
+  }
+ },
+ "replays": 127
+}

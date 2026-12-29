@@ -23,7 +23,30 @@ def _bf(v,FAST:tl.constexpr):
 
 @triton.jit
 def _inv(g,T,STYLE:tl.constexpr):
-    if STYLE==4:
+    if STYLE>=12:
+        # M77. The power-of-two offset commutes with the correctly rounded
+        # add for finite outputs. The exceptional underflow interval is tested
+        # exhaustively, never assumed to satisfy the transformed correction.
+        e=tl.exp(-g)
+        if STYLE==16:
+            factor=0.25
+        else:
+            factor=5.421010862427522e-20
+        den=tl.fma(e,factor,factor)
+        raw=tl.inline_asm_elementwise("v_rcp_f32 $0, $1",constraints="=v,v",args=[den],
+                                       dtype=tl.float32,is_pure=True,pack=1)
+        seed=raw*factor
+        if STYLE==12 or STYLE==13:
+            # Same correction, issue the original denominator in parallel.
+            err=tl.fma(-seed,1.+e,1.)
+        else:
+            # Independent roundings of the residual and the seed can overlap.
+            err=tl.fma(-raw,den,1.)
+        z=tl.fma(err,seed,seed)
+        if STYLE==13 or STYLE==15:
+            return tl.where(seed==0.,0.,z)
+        return tl.maximum(z,0.)
+    elif STYLE==4:
         index=g.to(tl.uint32,bitcast=True)>>16
         return tl.load(T+index.to(tl.int32))
     else:
@@ -75,7 +98,7 @@ def _test_round(X,A,B):
     tl.store(B+i,_bf(v,True))
 
 
-def exhaustive(report):
+def exhaustive(report,extra=()):
     tab=torch.empty((65536,),device="cuda",dtype=torch.float32)
     x=torch.arange(65536,device="cuda",dtype=torch.int32)
     mask=((x>>7)&255)!=255
@@ -89,7 +112,7 @@ def exhaustive(report):
     report["rounding"]=dict(compared=int(valid.sum()),mismatch=err)
     assert err==0
     configs=report["inverse"]={}
-    for mode in (0,1,2,3,4,8,9,10,11):
+    for mode in (0,1,2,3,4,8,9,10,11,*extra):
         dest=tab if not mode else torch.empty_like(tab)
         # Use distinct input/output storage. For mode zero the input table is unused.
         _grid[(256,)](dest,x if mode==0 else tab,mode,num_warps=4,enable_fp_fusion=False)

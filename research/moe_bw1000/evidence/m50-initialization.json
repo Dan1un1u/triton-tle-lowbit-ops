@@ -1,0 +1,39 @@
+{
+ "modes": {
+  "m50b": {
+   "isa": "9ee5418c0d13564f22ec28c98f30a9044c45995833e7b8ef81ebab3bfdca1c4a",
+   "source": "c0afcab28fccb9b37467094c40ad25f0591afdc3dd1ffd6e2700ecd64cd16b42",
+   "binary": "09e3441c9fe640f3f1638afb9b46c85e1eb033dd92309b48a477e32c50c9c978",
+   "context": [
+    "v_mov_b32_e32 v60, v1",
+    "v_mov_b32_e32 v61, v1",
+    "v_mov_b32_e32 v62, v1",
+    "v_mov_b32_e32 v63, v1",
+    "v_mov_b32_e32 v64, v1",
+    "v_mmac_i32_16x16x32_i8 v[61:64], v[65:66], v[81:82], v[61:64]",
+    "v_mmac_i32_16x16x32_i8 v[61:64], v[67:68], v[83:84], v[61:64]"
+   ],
+   "lanes": 1572864,
+   "mismatch": 1526251
+  },
+  "m50c": {
+   "isa": "c8b6c1635362e548fce416a35c05cfed68a314d13a395846d2ae5a9e5e1d62e2",
+   "source": "e5b698a3ac8534acc84dd9ddee130feaaaf80e1771228373b2b481a2aca6c3a3",
+   "binary": "4d5fd940e85f144814740a33e13ea15e7210c635c3269535abb95fcc6a9629f9",
+   "context": [
+    "v_mov_b32_e32 v61, v1",
+    "v_mov_b32_e32 v62, v1",
+    "v_mov_b32_e32 v63, v1",
+    "v_mov_b32_e32 v64, v1",
+    "s_nop 7",
+    "v_mmac_i32_16x16x32_i8 v[61:64], v[65:66], v[81:82], v[61:64]",
+    "v_mmac_i32_16x16x32_i8 v[61:64], v[67:68], v[83:84], v[61:64]"
+   ],
+   "lanes": 1572864,
+   "mismatch": 0
+  }
+ },
+ "change": [
+  "+ s_nop 7"
+ ]
+}

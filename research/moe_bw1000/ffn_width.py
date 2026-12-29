@@ -18,7 +18,7 @@ import ffn_ops as ops
 
 @triton.jit
 def _body(X,W,S,U,O,Y,t,j,G:tl.constexpr,M:tl.constexpr,N:tl.constexpr,K:tl.constexpr,
-          R:tl.constexpr=1):
+          R:tl.constexpr=1,INV:tl.constexpr=8):
     n=(t>>23) if M!=256 else 256
     e=(t>>16)&127
     r=tl.arange(0,M)
@@ -46,7 +46,7 @@ def _body(X,W,S,U,O,Y,t,j,G:tl.constexpr,M:tl.constexpr,N:tl.constexpr,K:tl.cons
         sw=tl.load(U+e*1536+col)
         v=_bf(a.to(tl.float32)*sx[:,None]*sw[None,:],True).to(tl.float32)
         gate,up=tl.split(tl.trans(tl.reshape(v,(M,2,N//2)),(0,2,1)))
-        y=_bf(gate*up*_inv(gate,S,8),True)
+        y=_bf(gate*up*_inv(gate,S,INV),True)
         tl.store(Y+row[:,None]*768+j*(N//2)+tl.arange(0,N//2)[None,:],y,r[:,None]<n)
     else:
         ix=tl.where(r<n,row,t&65535)
@@ -64,7 +64,7 @@ def _body(X,W,S,U,O,Y,t,j,G:tl.constexpr,M:tl.constexpr,N:tl.constexpr,K:tl.cons
 
 @triton.jit
 def _wide(X,W,S,U,O,Packet,Y,G:tl.constexpr,PAIR:tl.constexpr,K:tl.constexpr,
-          THIRD:tl.constexpr=False,R:tl.constexpr=1):
+          THIRD:tl.constexpr=False,R:tl.constexpr=1,INV:tl.constexpr=8):
     count:tl.constexpr=12 if G else 16
     parts:tl.constexpr=count if PAIR else count//2
     tile=tl.program_id(0)//parts
@@ -84,11 +84,11 @@ def _wide(X,W,S,U,O,Packet,Y,G:tl.constexpr,PAIR:tl.constexpr,K:tl.constexpr,
                 _block(X,W,S,U,O,Y,t,part,G,tiny,8 if G else 9,0)
         else:
             if n>tiny:
-                _body(X,W,S,U,O,Y,t,part,G,128,256,K,R)
+                _body(X,W,S,U,O,Y,t,part,G,128,256,K,R,INV)
             elif THIRD and n<=32:
-                _body(X,W,S,U,O,Y,t,part,G,32,256,K,R)
+                _body(X,W,S,U,O,Y,t,part,G,32,256,K,R,INV)
             else:
-                _body(X,W,S,U,O,Y,t,part,G,tiny,256,K,R)
+                _body(X,W,S,U,O,Y,t,part,G,tiny,256,K,R,INV)
 
 
 def full_gate(d,meta,key,ptr=None):
@@ -155,3 +155,20 @@ def study(paths,r,args,load):
         del d
     r["verified"]=True
     Path("ffn-width.json").write_text(json.dumps(r,allow_nan=False)+"\n")
+
+
+def inverse_probe(paths,report,args,load,oracle,check):
+    from ffn_compare import probes
+    def one(d,meta,ptr,inv):
+        y=d["x"].new_empty((65536,768),dtype=torch.bfloat16)
+        code=_wide[(ops.TILES*6,)](d["x"],d["w"],d["xs"],d["ws"],d["order"],
+                                  meta[2],y,True,False,64,True,1,inv,num_warps=8,
+                                  num_stages=2,enable_fp_fusion=False)
+        if ptr is not None: ptr["gate"]=code
+        return y
+    assert "tier61" in report["arms"]
+    good=[i for i in (9,12,13,14,15,16) if report["inverse"][i]["tested"]==65280
+                                      and report["inverse"][i]["mismatch"]==0]
+    report["eligible"]=good
+    probes(paths,report,args,load,oracle,check,
+           {f"inv{i}":lambda d,m,c,s,h,j=i:one(d,m,h,j) for i in good},True,"sigmoid")
