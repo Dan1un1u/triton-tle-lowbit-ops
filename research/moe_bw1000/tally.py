@@ -1,0 +1,174 @@
+"""Reduce private runs on the host. Keep the raw combined report and its digest intact."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import statistics as st
+import sys
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"bw1000_pv"))
+import next_stage as stage
+from promotion import recipe, REVS
+
+T=stage.TIMES
+
+
+def read(path):
+    return json.loads(path.read_bytes())
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def fixed_receipt(raw,src):
+    """All the production paths still present in a fixed-input S296 run."""
+    assert raw["complete"] and not raw["natural"]
+    assert raw["binary"]=="741bee7b8affb4a624b9a06182369ccb2fe346d814175fac6506693b58572236"
+    assert raw["graph_mode"]==stage.GRAPH and raw["dispatch"]["visible_devices"]==1
+    assert (raw["input_tokens"],raw["output_tokens"],raw["chunk"])==(32768,128,8192)
+    assert all(raw["options"][k]==v for k,v in stage.CHECKS.items())
+    for row in raw["warmup"]+raw["samples"]:
+        a=row["audit"]
+        assert a["graph_replays"]==127 and a["frozen_output_steps"]==128
+        assert [n for n in a["scheduled_items"] if n]==[8192]*4+[1]*127
+        assert a["pv"]["effective"]==raw["refinement"]["counts"]
+        assert a["pv"]["calls"]==192 and a["expert_next"]["calls"]=={"pack4_kn":192}
+        recipe(dict(raw,**a),"s296")
+    rows=raw["samples"]
+    a=rows[0]["audit"]
+    return dict(source=sha(src),PV=raw["binary"],mix=a["mixer"]["code"],
+                gate=a["expert_next"]["code"],refinement=raw["refinement"]["counts"],
+                bus=raw["dispatch"]["pci_bus_id"],replays=127,
+                runtime={k:a[k] for k in ("producer","decode_pages","decode_mv",
+                                         "hidden_qkv","norm_router","wave_tail")},
+                trials=len(rows),median={k:st.median(x[k] for x in rows) for k in T})
+
+
+def split(src):
+    """Check the paired design before separating requests for the S296 validators."""
+    parent=src.parent
+    raw=read(src)
+    assert raw["complete"] and raw["arm"]=="ffn"
+    plan=read(parent/"ffn-plan.json")
+    arms=raw["arms"]
+    assert plan["ref"]["source"]==REVS["s296"] and plan["arms"]==arms
+    assert [*arms][:1]==["s296"] and len(arms)<=2
+    assert raw["ffn_proof"]==plan.get("proof")
+    assert all(sha(parent/name)==value for name,value in plan["overlay"].items())
+    if "proof" in plan:
+        for name,h in plan["proof"]["libraries"].items():
+            assert sha(parent/(name+".so"))==h
+    assert raw["order"]=="alternating" and (len(raw["samples"])%len(arms)==0)
+    size=len(raw["samples"])//len(arms)
+    assert len(raw["warmup"])==len(arms)*2 and size>0
+    pairs=raw["warmup"]+raw["samples"]
+    assert all(raw["options"][k]==v for k,v in stage.CHECKS.items())
+    assert raw["binary"]=="741bee7b8affb4a624b9a06182369ccb2fe346d814175fac6506693b58572236"
+    fields=["input_hash","shard","index","domain"] if raw["natural"] else []
+    for i in range(-2,size):
+        j=(i+2)*len(arms)
+        group=pairs[j:j+len(arms)]
+        assert [r["arm"] for r in group]==(arms[::-1] if i%2 else arms)
+        if i>=0: assert all(len({r[k] for r in group})==1 for k in fields)
+        for row in group:
+            a=row["audit"]
+            recipe(dict(raw,**a),"s296")
+            assert row["pair"]==i and a["graph_replays"]==127
+            assert [v for v in a["scheduled_items"] if v]==[8192]*4+[1]*127
+            assert a["pv"]["calls"]==192 and a["pv"]["effective"]==raw["refinement"]["counts"]
+            assert a["frozen_output_steps"]==(0 if raw["natural"] else 128)
+            if row["arm"]=="s296":
+                assert "ffn" not in row
+                continue
+            h=row["ffn"]
+            assert h["calls"]==192 and h["arm"]==row["arm"]
+            assert h["binaries"]==plan["proof"]["binaries"][row["arm"]]
+            if "route_sha256" in h: assert h["route_sha256"]==plan["proof"]["libraries"]["ffn_route"]
+    result={}
+    for name in arms:
+        # The arm field below refers to the PV algorithm in next_stage. Its FFN
+        # choice is always stored separately, along with the original source SHA.
+        r=dict(raw,arm="pv",moe=name,median=raw["median"][name])
+        for k in ("samples","warmup"):
+            r[k]=[i for i in raw[k] if i["arm"]==name]
+        assert all(r["median"][t]==st.median(v[t] for v in r["samples"]) for t in T)
+        result[name]=r
+    return result,plan
+
+
+def screen(src):
+    runs,plan=split(src)
+    base=runs["s296"]
+    out=dict(source=sha(src),commit=plan["study"]["source"],proof=plan.get("proof",{}).get("sha256"),
+             bus=base["dispatch"]["pci_bus_id"],n=len(base["samples"]),graph_replays=127,
+             natural=base["natural"],summary={},comparisons={})
+    h="output_hash" if base["natural"] else "output_token_sha256"
+    for arm,r in runs.items():
+        vals=r["samples"]
+        a=out["summary"][arm]=dict(median=r["median"],mean={k:st.fmean(v[k] for v in vals) for k in T})
+        if r["natural"]: a["hits"]=sum(v["score"]["correct"] for v in vals)
+        if arm=="s296": continue
+        pairs=list(zip(base["samples"],vals))
+        v=out["comparisons"][arm]=dict(identical_sequences=sum(a[h]==b[h] for a,b in pairs))
+        for t in T:
+            delta=[(a[t]-b[t])*1000 for a,b in pairs]
+            v[t]=dict(mean_saved_ms=st.fmean(delta),median_saved_ms=st.median(delta),
+                      wins=sum(x>0 for x in delta),pairs_ms=delta,
+                      order_means_ms=[st.fmean(delta[i::2]) for i in (0,1) if delta[i::2]])
+    return out
+
+
+def panel(src,bf16,native,dest):
+    assert not dest.exists()
+    runs,plan=split(src)
+    assert len(runs)==2 and len(runs["s296"]["samples"])==384
+    arms={"bf16":stage.extract(bf16),"native":stage.extract(native)}
+    for name,r in runs.items():
+        one=stage.checked_arm(src,r)
+        one["config"].update(moe=name,study=plan["study"]["source"],proof=plan["proof"]["sha256"])
+        recipe(one["config"],"s296")
+        arms[name]=one
+    res=stage.comparison(arms)
+    assert res["n"]==384
+    name=list(arms)[-1]
+    rows=arms[name]["rows"]
+    old=arms["s296"]["rows"]
+    res["same_sequences"]=sum(a["response"]==b["response"] for a,b in zip(rows,old))
+    res["shards_ms"]=[st.fmean((a["wall_s"]-b["wall_s"])*1000 for a,b in zip(old,rows)
+                               if a["shard"]==s) for s in range(6)]
+    speed=res["pairs"][name+"_vs_s296"]["speed"]["wall_s"]
+    score=lambda ref:res["pairs"][name+"_vs_"+ref]["tasks"]["all"]
+    res["engineering"]=dict(positive_paired=speed["saved_ci95_ms"][0]>0,
+            positive_shards=min(res["shards_ms"])>0,
+            native=score("native")["delta"]>=-.03 and score("native")["ci95"][1]>=0,
+            s296=score("s296")["delta"]>=-.01 and score("s296")["ci95"][1]>=0,
+            target=res["pairs"][name+"_vs_bf16"]["speed"]["wall_s"]["ratio"]>=2.1)
+    dest.mkdir()
+    for key,arm in arms.items():
+        save(dest/(key+".json"),arm)
+    save(dest/"screen.json",screen(src))
+    save(dest/"summary.json",res)
+    save(dest/"manifest.json",dict(study=plan["study"]["source"],case_set=arms["s296"]["config"]["case_set"],
+        files={p.name:sha(p) for p in sorted(dest.glob("*.json"))}))
+
+
+def save(path,x):
+    with path.open("x") as fp: fp.write(json.dumps(x,allow_nan=False)+"\n")
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("src",type=Path,help="Group output directory")
+    parser.add_argument("dest",type=Path)
+    parser.add_argument("--reference",action="store_true")
+    parser.add_argument("--panel",nargs=2,metavar=("BF16","NATIVE"),type=Path)
+    a=parser.parse_args()
+    f=a.src/"requests.json"
+    if a.panel:
+        panel(f,*(i/"requests.json" for i in a.panel),a.dest)
+    elif a.reference:
+        save(a.dest,fixed_receipt(read(f),f))
+    else:
+        save(a.dest,screen(f))

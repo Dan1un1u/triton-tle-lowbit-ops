@@ -50,7 +50,7 @@ def trial(engine,report,args,plan):
     params=common.sampler(natural)
     if natural:
         cases,grade=common.read_inputs(args.shards,args.limit)
-        report["case_set"]=common.CASE_HASH
+        report.update(case_set=common.CASE_HASH,shards=args.shards)
         if plan.get("panel"):
             import unseen
             assert unseen.digest(Path("/unseen/panel.json"))==plan["panel"]
@@ -85,6 +85,11 @@ def trial(engine,report,args,plan):
             report["warmup" if i<0 else "samples"].append(row)
             print(arm,i,*(round(row[k],6) for k in ("prefill_s","decode_s","wall_s")),flush=True)
         if i<4 or i%8==7: common.publish(Path("requests.json"),report)
+        if natural and i==15:
+            for arm in arms:
+                taken=[r["score"]["response_tokens"] for r in report["samples"] if r["arm"]==arm]
+                if all(n==128 for n in taken):
+                    raise RuntimeError("Check EOS handling before continuing natural generation")
     report["median"]={a:{k:statistics.median(s[k] for s in report["samples"] if s["arm"]==a)
                          for k in ("prefill_s","decode_s","wall_s")} for a in arms}
     report["complete"]=True

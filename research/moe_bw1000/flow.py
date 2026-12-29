@@ -1,0 +1,118 @@
+"""BW1000 traffic model. Never sum cache requests, HBM transfers and LDS instructions."""
+import argparse
+import json
+from pathlib import Path
+import statistics as st
+
+R,D,H,E,M=65536,2048,768,128,8192
+MIB=1024**2
+
+
+def tensor(node,empty=0):
+    """One logical pass on payloads. No indices duplicated per hidden feature."""
+    active=E-empty
+    return {
+      "router": (M*D*2+D*E*2,M*E*4),
+      "topk": (M*E*4,R*(4+4)),
+      "sort_keys": (R*4,R*8),
+      "gather_keys": (R*12,R*4),
+      "inverse": (R*8,R*4),
+      "gate": (M*D+active*D*2*H+M*4+active*2*H*4+R*8,R*H*2),
+      "encode": (R*H*2,R*H+R*4),
+      "down": (R*H+active*H*D+R*4+active*D*4,R*D*2),
+      "mix": (R*D*2+R*8,M*D*2),
+    }[node]
+
+
+def site(rec):
+    """Useful work, not peak utilization. TOPS counts two operations per MAC."""
+    load=rec["load"]["128"]
+    tile=load["rows"]//128
+    r=dict(site=rec["site"],active_row_tiles=tile,util=load["util"],work={})
+    for name,part,ops in (("gate","gate_swiglu",4*R*D*H),("down","down",2*R*D*H),
+                          ("encode","encode",0),("mix","mix",0)):
+        t=rec["parts"]["median_us"][part]
+        x,y=tensor(name,load["empty"])
+        row=r["work"][name]=dict(median_us=t,logical_read_MiB=x/MIB,
+                    logical_write_MiB=y/MIB,logical_GBs=(x+y)/t/1000)
+        if ops:
+            n=2*H if name=="gate" else D
+            k=D if name=="gate" else H
+            row.update(GOP=ops/1e9,useful_TOPs=ops/t/1e6,
+                       padded_TOPs=ops/t/1e6/load["util"],blocks=tile*(n//128),
+                       tile_int8_operand_MiB=2*tile*n*k/MIB)
+    return r
+
+
+def machine(profile):
+    assert profile["complete"]
+    data={}
+    for group,items in profile["metrics"].items():
+        for key,rows in items.items():
+            v=data.setdefault(key,{})
+            for f in rows[0]:
+                x=st.median(r[f] for r in rows)
+                if f=="SQ_WAVES" and f in v: assert v[f]==x
+                v[f]=x
+    ref=data["copy128"]
+    factor={k:ref[k]/128 for k in ("FetchSize","WriteSize")}
+    out=dict(copy_128MiB=ref,raw_per_MiB=factor,kernels={})
+    # FetchSize/WriteSize from the pinned DTK metric file are normally KiB.
+    # The copy diagnoses the scale, it is not used to renormalize counters.
+    for row in profile["kernels"]:
+        k=row["name"]
+        z=data[k]
+        obs=out["kernels"][k]=dict(reported=row["reported"],waves=z["SQ_WAVES"])
+        assert obs["waves"]==row["grid"]*row["threads"]//64
+        for f,g in (("FetchSize","read"),("WriteSize","write")):
+            obs[g+"_raw"]=z[f]
+            if 0.85*1024<factor[f]<1.15*1024:
+                obs[g+"_MiB"]=z[f]/1024
+        obs["tcc_hit_fraction"]=z["TCC_HIT_sum"]/max(z["TCC_HIT_sum"]+z["TCC_MISS_sum"],1)
+        obs["per_wave"]={f:v/z["SQ_WAVES"] for f,v in z.items() if f.startswith("SQ_") and f!="SQ_WAVES"}
+    return out
+
+
+def facts(lab,profile=None,trace=None):
+    assert lab["verified"] and lab["arms"][0]=="s296" and len(lab["tests"])==4
+    out=dict(study=lab["study"],index=lab["index"],bus=lab["bus"],device=lab["device"],
+             reference=lab["reference"],model_load=lab["model_load"],sites=[site(v) for v in lab["tests"]])
+    for k,v in lab["reference"].items():
+        entry=lab["isa"][v["sha256"]]
+        out.setdefault("resources",{})[k]=dict(vgpr=v["vgprs"],spills=v["spills"],waves=entry["waves"],
+                    lds=entry["lds"],limit=entry["limit"],scratch=entry["scratch"],
+                    mmac={op:n for op,n in entry["static"].items() if "mmac" in op or "mfma" in op})
+    if profile:
+        assert (lab["bus"],lab["index"])==(profile["bus"],profile["index"])
+        assert all(i["code"]==lab["reference"][i["name"]] for i in profile["kernels"]
+                   if i["name"] in lab["reference"])
+        obs=out["counters"]=machine(profile)
+        row,=[x for x in out["sites"] if x["site"]==profile["case"]]
+        for k,j in row["work"].items():
+            metric=obs["kernels"][k]
+            if all(g+"_MiB" in metric for g in ("read","write")):
+                metric["estimated_GBs"]=sum(metric[g+"_MiB"] for g in ("read","write"))*MIB/j["median_us"]/1000
+    if trace:
+        assert trace["gate"]==lab["reference"]["gate"]
+        out["prefill_ms"]={k:v["ms"] for k,v in trace["prefill"].items()}
+        out["decode"]={k:dict(v) for k,v in trace["decode"].items()}
+        for k,sz in (("topk_gate",8*D*2*H),("tail",8*H*D)):
+            d=out["decode"][k]
+            d.update(matrix_GOP=2*sz/1e9,weight_MiB=sz/MIB,
+                     useful_TOPs=2*sz/d["us_per_call"]/1e6,min_weight_GBs=sz/d["us_per_call"]/1000)
+    return out
+
+
+def read(path):
+    return json.loads(path.read_bytes()) if path else None
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("lab",type=Path)
+    parser.add_argument("out",type=Path)
+    parser.add_argument("--profile",type=Path)
+    parser.add_argument("--trace",type=Path)
+    a=parser.parse_args()
+    data=facts(read(a.lab),read(a.profile),read(a.trace))
+    with a.out.open("x") as f: f.write(json.dumps(data,allow_nan=False)+"\n")

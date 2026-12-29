@@ -27,9 +27,16 @@ def sha(path):
 
 
 def extract(path):
+    return checked_arm(path, json.loads(path.read_bytes()))
+
+
+def checked_arm(path, run):
+    """Apply the same checks to one arm of a verified interleaved study.
+
+    The source digest always refers to the original, unsplit report.
+    """
     from system_study import hit_proof, mix_stamp
 
-    run = json.loads(path.read_bytes())
     verify_dispatch(run)
     for key, v in CHECKS.items():
         assert run["options"][key] == v
