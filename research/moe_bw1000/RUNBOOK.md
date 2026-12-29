@@ -1,0 +1,94 @@
+# 从封存 S296 做 MoE 同卡对照
+
+本目录用于研究。正式版本仍按 [S296 交接文档](../bw1000_pv/S296_HANDOFF.md) 运行。当前目录仅在独立研究分支工作。先检出完整提交，保持源树干净。所有命令在海光宿主机执行，凭据只留在发起 SSH 的本机，避免把本地配置挂进容器。
+
+## 选卡和运行目录
+
+复用交接中的官方镜像、模型和输入。根据进程、利用率和显存占用选择空闲 render 设备。比较期间固定一个实际 PCI 地址，不租用其它成员正在使用的设备。模型输入、设备快照、输出、缓存和完整日志留在私有临时目录。下列命令在同一 Bash 会话内按顺序执行。先设置 `GPU`、`RUN_ROOT`、`CASES`。目录名由运行时分配，不能指向源树或旧证据目录。
+
+~~~bash
+set -euo pipefail
+umask 077
+export PYTHONDONTWRITEBYTECODE=1
+: "${GPU:?idle render device}" "${RUN_ROOT:?private scratch}" "${CASES:?development panel}"
+study=$(git rev-parse --show-toplevel)
+cd "$study"
+root=$(mktemp -d "$(realpath "$RUN_ROOT")/moe-XXXXXXXX")
+cases=$(realpath "$CASES")
+gpu=$GPU
+p=research/bw1000_pv
+m=research/moe_bw1000
+src="$root/src/ref"
+job="$root/jobs/ref"
+mkdir -p "$root/src" "$root/jobs"
+git worktree add --detach "$src" bb1be271d6321ded5dea8f1c070b77fc6a4bc05d
+python3 -B "$m/test_host.py"
+python3 -B "$p/checkout_receipt.py" "$src" bb1be271
+python3 -B "$p/checkout_receipt.py" "$study" "$(git rev-parse HEAD)"
+~~~
+
+## 无修改的整模对照
+
+从 `bb1be271` 的源树启动。跳过图内三项融合的 `fixed` 仅作前置检查，正式参考始终取 `bridge-fixed`。合格视为同时满足完整指令配置、真实 127 步、图捕获记录和派发校验。带 profiler 的另一次请求仅用于归因。
+
+~~~bash
+common=(--gpu "$gpu" --root "$job" --cases "$cases" --arm panel --page flip8
+        --policy guard43 --gate pack4_kn --matched-controls --rank-gate 87
+        --qkv-layout dpp16 --o-rows)
+run296() { python3 -B "$src/$p/next_run.py" "${common[@]}" "$@"; }
+run296 --steps prepare tail-probe fixed
+run296 --epilogues hidden router tail --steps bridge-shadow bridge-fixed bridge-live
+python3 -B "$p/panel_report.py" "$job" "$root/audit-ref" --tag s296 --include activity bridge live
+python3 -B "$m/trace.py" "$job/bridge-fixed" "$root/time.json"
+python3 -B "$m/baseline.py" "$job" "$root/locked.json"
+~~~
+
+## 采集与单变量试验
+
+`launch.py` 仅将带哈希的 `ffn_*` 文件带入研究实验，加载的其余模型脚本和核心二进制固定为同卡 S296。每次输出目录必须是新目录。脚本归档源码摘要和实际加载的函数身份。抓取带有额外复制操作，不可用于计时。保留 `moe-input` 目录在设备端，仅把去除输入输出和原始文本的指标传回本地。
+
+~~~bash
+cli() {
+  local key=$1
+  shift
+  python3 -B "$study/$m/launch.py" --ref-src "$src" --root "$job" --gpu "$gpu" \
+     --cases "$cases" --out "$root/jobs/$key" "$@"
+}
+cli m00 --trace-decode capture
+cap="$root/jobs/m00/moe-input"
+lab() {
+  local key=$1 rounds=$2
+  shift 2
+  cli "$key" --inputs "$cap" --rounds "$rounds" lab "$@"
+}
+lab m01 15 --parts --burst 3
+lab m02 9 --pmc
+lab m03 11 --vendor --burst 2
+cli m04 --inputs "$cap" --arms s296 strip2048 strip1024 strip512 strip256 --rounds 15 lab --burst 3
+cli m05 --inputs "$cap" --arms s296 bucket bucket_maps --rounds 19 lab --parts --burst 4
+lab m06 9 --coop --burst 2
+lab m07 9 --square 1 2 3 4 5 7 8 --burst 2
+lab m08 31 --roof --burst 6
+lab m09 41 --decode --burst 4
+lab m10 19 --compiler occupy latency latency_ds --burst 4
+lab m11 19 --compiler legacy interleave transpose both --burst 4
+python3 -B "$m/flow.py" "$root/jobs/m01/ffn-lab.json" "$root/model.json" \
+   --profile "$root/jobs/m02/ffn-pmc.json" --trace "$root/time.json"
+~~~
+
+1. M01 比较四个层块全量整数码、行步长、Down BF16 与合并输出，并核对同一份生产 HSACO。M02 每组计数器独立采集，不比较带计数器的耗时。
+2. M03 独立 FP16 比较起于相同逻辑输入。两侧投影均使用就绪的路由元数据。完整专家链从隐状态加 TopK 计时。完整 MoE 还包含 Router 和 TopK。实际生产会复用 RMSNorm 产生的激活码，所以完整边界的 FP16 适配开销单列。
+3. 研究路线和负例见[台账](EXPERIMENTS.md)。`--roof` 仅作硬件参考，`--coop`、`--square`、`--compiler` 和 `--decode` 的探索数据不会被接受为整模晋级证据。
+
+## 整模
+
+候选需满足 `ffn-lab.json` 的全量精度与图输出检查。命名固定在同一提交上，对照原有 S296。每次通过独立 RPC 在计时外选择实现，按 AB、BA 交替。不要用固定轨迹输出一致声称下游准确率相同。
+
+~~~bash
+cli trial --arms s296 bucket_maps --op-proof "$root/jobs/m05" --rounds 16 fixed
+python3 -B "$m/tally.py" "$root/jobs/trial" "$root/trial.json"
+cli first --arms s296 bucket_maps --op-proof "$root/jobs/m05" --limit 12 natural
+python3 -B "$m/tally.py" "$root/jobs/first" "$root/first.json"
+~~~
+
+锁定有稳定收益的实现后，在原 384 题上对 `bf16`、`native` 和同引擎一对 `natural` 去掉 `--limit`。独立题对三次运行同时传入同一 `--panel`，仅允许 `unseen.SEAL3` 和 `unseen.SEAL4`。用 `python3 -B "$m/tally.py" "$paired" "$dest" --panel "$float" "$native"` 对齐四组逐题请求、重放次数、层块派发和二进制，再按任务和分片分层做两万次配对重采样。正式评估使用时间均值之比，单独报告各阶段，不以 TTFT 与 Decode 的和代替墙钟。

@@ -142,6 +142,7 @@ def main():
     parser.add_argument("--decode",action="store_true")
     parser.add_argument("--coop",action="store_true",help="Numerical and speed probes only")
     parser.add_argument("--square",nargs="+",type=int,help="Isolate native MMAC variants")
+    parser.add_argument("--compiler",nargs="+",help="Compare compiler scheduling on frozen JIT sources")
     args=parser.parse_args()
     assert __debug__ and torch.cuda.device_count()==1
     torch.set_num_threads(4)
@@ -172,6 +173,10 @@ def main():
     if args.decode:
         from ffn_decode import study
         study(cases,paths,plan,report,args)
+        return
+    if args.compiler:
+        from ffn_schedules import study
+        study(paths,report,args,load)
         return
     if args.pmc:
         from ffn_pmc import profile

@@ -31,11 +31,11 @@ def invert(order):
     return inverse
 
 
-def gate(d,meta,store=None):
+def gate(d,meta,store=None,knobs=None):
     h=torch.empty((65536,768),device=d["x"].device,dtype=torch.bfloat16)
     k=gate_panel._square_panels[(TILES*12,)](
         d["x"],d["w"],d["xs"],d["ws"],*meta,d["order"],h,
-        TILES,0,True,16,64,1,True,1,num_warps=4,num_stages=2,enable_fp_fusion=False)
+        TILES,0,True,16,64,1,True,1,num_warps=4,num_stages=2,enable_fp_fusion=False,**(knobs or {}))
     if store is not None: store["gate"]=k
     return h
 
@@ -49,10 +49,10 @@ def encode(h,store=None):
     return c,s
 
 
-def down(c,s,w,ws,meta,store=None):
+def down(c,s,w,ws,meta,store=None,knobs=None):
     y=torch.empty((65536,2048),device=c.device,dtype=torch.bfloat16)
     k=expert._down_projection[(TILES*16,)](c,w,s,ws,*meta,y,128,128,128,None,TILES,1,
-        num_warps=8,num_stages=2,enable_fp_fusion=False)
+                               num_warps=8,num_stages=2,enable_fp_fusion=False,**(knobs or {}))
     if store is not None: store["down"]=k
     return y
 
