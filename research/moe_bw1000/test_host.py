@@ -21,6 +21,29 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_down_both_consumers(self):
+        import dw_budget
+        slots={str(60+i):[p,64] for i,p in enumerate((16,32,128,2048))}
+        modes={str(i):60+(i-60)%4 for i in range(60,80)}
+        args=dict(bus=1,study="A",layouts=slots,diagnostic=True,sha256="test")
+        site=dict(checks={name:dict(exact=True,ok=True,output_l2=0.)
+                          for name in ("tier61",*slots)})
+        meta=dict(entries={k:dict(median_us=[300 if k=="tier61" else 200]*4)
+                           for k in site["checks"]})
+        pre=dict(args,site_checks=dict.fromkeys("1234",site),timing=dict(down=meta,from_topk=meta))
+        times={"18":13.,**dict.fromkeys(modes,16.)}
+        dec=dict(args,sites=508,mode=modes,checks=dict.fromkeys(("18",*modes),[0]*4),
+                 us_per_layer=dict(chain=times,tail=times),full_chain=dict.fromkeys(modes,0))
+        result=dw_budget.screen(pre,dec)
+        self.assertAlmostEqual(result["rows"]["64"]["projected_ms"],.912)
+        dec["mode"]["67"]=60
+        with self.assertRaises(AssertionError):
+            dw_budget.screen(pre,dec)
+        dec["mode"]["67"]=63
+        dec["full_chain"]["67"]=2
+        with self.assertRaises(AssertionError):
+            dw_budget.screen(pre,dec)
+
     def test_minimal_bf16_interval(self):
         from delta_bound import bound
         from fractions import Fraction
