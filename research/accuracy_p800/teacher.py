@@ -50,7 +50,7 @@ def collect(cfg, engine, rpc, ask, path, entries, binary, device_uuid, sig):
         assert request == spec["request"]
         if spec["portable"]:
             import pv_features as pv
-            key = 29 if cfg["arms"] == "F" else 24
+            key = 29 if cfg["arms"] in ("F", "R", "T") else 24
             pv.POLICY = key
             assert rpc(engine,"switch_policy",key) == [sig[key]]
             if cfg["arms"] in ("C", "P", "D", "V", "Q"):

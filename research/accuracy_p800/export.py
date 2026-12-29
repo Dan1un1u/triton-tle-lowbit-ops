@@ -59,7 +59,7 @@ def public(row, cfg, run, seq):
         assert (row["early"],row["long"],row["qk"]) == ([48]*2,[96]*2,192)
         m = row["region"]
         assert m["reads"] == 96
-        assert (m["key"], m["panels"]) == ((29, [395,705]) if row["arm"] == "F" else (24, [0,0]))
+        assert (m["key"], m["panels"]) == ((29, [395,705]) if row["arm"] in ("F", "R", "T") else (24, [0,0]))
         if row["arm"] in ("C", "P", "D", "V", "Q"):
             v = row["shadow"]
             assert v["layers"] == {str(8192*j): 48 for j in range(1, 5)}
@@ -84,7 +84,15 @@ def export(out, paths, anchor, strict=True):
         assert data["device_uuid"] == card and data["graph"] == "FULL_DECODE_ONLY"
         assert data["completed"] and len(data["samples"]) > 0
         cfg = data["config"]
-        assert cfg["engine"] != "portable" or data["binaries"] == BINARIES
+        if cfg["engine"] == "portable":
+            expected = BINARIES
+            if cfg["arms"] in ("R", "T"):
+                trial = load(Path(__file__).parent/"evidence/interpolation_builds.json")[cfg["arms"]]
+                expected = trial["binaries"]
+                assert trial["name"] == {"R":"reverse","T":"shift"}[cfg["arms"]]
+                assert expected["binary"] != LONG and expected["early"] != SHORT
+                assert expected["sampler"] == SAMPLE
+            assert data["binaries"] == expected
         if cfg["engine"] == "portable":
             log = src.with_suffix(".log")
             audits = log.read_bytes().count(b"P800_MOE_SCALE_AUDIT ok gate_up down")
@@ -95,7 +103,8 @@ def export(out, paths, anchor, strict=True):
             assert len(set(data["pages"].values())) == 4
         metadata[src.name] = dict(graph=data["graph"], vllm=data["vllm"],
                                   binaries=data["binaries"], signatures=data["signatures"],
-                                  n=len(data["samples"]), config=cfg, audited_layers=audits)
+                                  n=len(data["samples"]), config=cfg, audited_layers=audits,
+                                  preheat=data.get("preheat", []))
         if "vendor_factor" in data:
             metadata[src.name]["vendor_factor"] = data["vendor_factor"]
         if cfg["arms"] == "D":

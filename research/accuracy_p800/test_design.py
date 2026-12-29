@@ -16,6 +16,18 @@ import pv_features
 
 
 class TestStudy(unittest.TestCase):
+    def test_grid(self):
+        import variant as v
+        for kind in ("reverse", "shift"):
+            for path in (v.LONG,v.SHORT,v.CODES,v.ORACLE):
+                src = (ROOT/path).read_text(encoding="utf-8")
+                out = v.variant(path,src,kind)
+                if path.suffix == ".py":
+                    compile(out,str(path),"exec")
+                self.assertNotEqual(src,out)
+                with self.assertRaises(AssertionError):
+                    v.variant(path,out,kind)
+
     def test_release(self):
         p = previous()
         self.assertEqual(json.loads(OLD.read_bytes())["binaries"], BINARIES)
