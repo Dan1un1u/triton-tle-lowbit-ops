@@ -322,6 +322,23 @@ class AuditTest(unittest.TestCase):
                     if i<639: seen.add((i,j))
                 self.assertEqual(seen,goal)
 
+    def test_selection_study_is_development_only(self):
+        import contextlib,io,launch
+        from ffn_recipe import DW,DOWN_PAIR,PITCH
+        for t in (DW,DOWN_PAIR,PITCH):
+            self.assertEqual(t["p_top8"],t["p_u1"])
+        args=("--gpu render --ref-src r --root jobs --cases c --out dest "
+              "--op-proof op --decode-pair rgt --decode-proof dec "
+              "--arms s296 p_u1+cross p_top8+cross --rounds 14").split()
+        self.assertTrue(launch.parse(args+["--verify-projection","fixed"]).verify_projection)
+        for bad in (["fixed"],["natural"],["--verify-projection","natural"]):
+            with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+                launch.parse(args+bad)
+        args.remove("p_u1+cross")
+        self.assertTrue(launch.parse(args+["--limit","8","--audit-dev","natural"]).audit_dev)
+        with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+            launch.parse(args+["natural"])
+
     def test_down_packing_proof(self):
         import launch,ffn_recipe,contextlib,io
         from ffn_recipe import DW,physical

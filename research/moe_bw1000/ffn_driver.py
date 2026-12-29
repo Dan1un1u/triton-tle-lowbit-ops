@@ -148,6 +148,9 @@ def trial(engine,report,args,plan):
         assert actual["verified"]["reference"]=={k:baseline[k] for k in ("gate","down")}
         assert actual["verified"]["launches"]==192 and actual["verified"]["untimed"]
         assert actual["route_sha256"]==plan["proof"]["libraries"]["ffn_route"]
+        if arm=="p_top8+cross":
+            assert actual["selection"]==dict(variant=8,calls=192,checked=192,
+                                    sha256=plan["proof"]["libraries"]["ffn_top8"])
         if inspected is None:
             report["projection_audit"]=actual
         else:
@@ -202,6 +205,9 @@ def trial(engine,report,args,plan):
                 obs=rpc(engine,"finish")
                 assert obs["arm"]==arm and obs["calls"]==192
                 assert obs["binaries"]==plan["proof"]["binaries"][arm]
+                if arm=="p_top8+cross":
+                    assert obs["selection"]==dict(variant=8,calls=192,checked=0,
+                                      sha256=plan["proof"]["libraries"]["ffn_top8"])
                 if routing(arm.removesuffix("+cross")) in ("bucket","bucket_maps"):
                     assert obs["route_sha256"]==plan["proof"]["libraries"]["ffn_route"]
                 row["ffn"]=obs

@@ -27,6 +27,7 @@ DW={prefix+str(width):60+j for prefix in ("d","pd")
 GROUPED={"p_joint":1,"p_slice":2}
 GATE_PAIR={"p_g"+str(i):i for i in range(5)}
 DOWN_PAIR={"p_u"+str(i):i for i in range(5)}
+DOWN_PAIR["p_top8"]=DOWN_PAIR["p_u1"]
 DW.update(dict.fromkeys((*GROUPED,*GATE_PAIR,*DOWN_PAIR),60))
 PITCH={"pitch99":2112,"pad_dual103":2112,
        **{k:2112 for k in DW if k.startswith("p")}}
@@ -130,6 +131,9 @@ def validate_grid(name,grid):
     if name not in EXACT: return
     mode,_=EXACT[name]
     if mode<0: return
+    if name=="p_top8" and grid.get("verified"):
+        assert len(grid["libraries"]["ffn_top8"])==64
+        assert all(t["selection_bits"]==[0]*8 and "from_logits" in t for t in grid["tests"])
     assert grid["rounding"]==dict(compared=65280*5,mismatch=0)
     inv=grid["inverse"]
     n=max(0,mode-1)

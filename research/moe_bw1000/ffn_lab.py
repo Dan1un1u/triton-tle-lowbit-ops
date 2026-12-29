@@ -182,6 +182,9 @@ def one(d,report,args):
     stats["timed_output_exact"]=True
     del outputs
     print("from_topk",name,stats["from_topk"]["median_us"],flush=True)
+    if "p_top8" in batches:
+        from ffn_selection import matched
+        matched(d,report,stats,batches,args.burst)
     return stats
 
 

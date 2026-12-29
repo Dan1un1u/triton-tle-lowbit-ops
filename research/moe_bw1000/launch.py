@@ -91,6 +91,13 @@ def parse(argv=None):
     elif a.decode_pair and (a.task not in ("fixed","natural") or a.timeline or a.arms[0]!="s296" or len(a.arms)>required):
         p.error("double capture requires S296 with at most one Prefill candidate")
     if a.decode_pair=="duplicate" and a.task!="fixed": p.error("duplicate is an A/A diagnostic")
+    if any(x.removesuffix("+cross")=="p_top8" for x in a.arms):
+        if a.task=="lab":
+            if "p_u1" not in a.arms: p.error("p_top8 needs p_u1 as the projection control")
+        elif a.arms[-1]!="p_top8+cross" or not (
+                (a.task=="fixed" and a.verify_projection) or
+                (a.task=="natural" and a.audit_dev and 3<=a.limit<384 and not a.panel)):
+            p.error("p_top8 is diagnostic and requires a complete untimed selection audit")
     if a.candidate_first and (not a.decode_pair or a.panel or (a.task=="natural" and not 0<a.limit<384)):
         p.error("reversed capture is only for a two-graph diagnostic on fixed or development inputs")
     if a.decode_pair not in (None,"duplicate"):

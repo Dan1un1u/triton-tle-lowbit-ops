@@ -146,10 +146,12 @@ def forward(d,arm,store=None):
     raise ValueError(arm)
 
 
-def routed(d,arm,ids,store=None,validate=False):
+def routed(d,arm,ids,store=None,validate=False,prepared=None):
     from ffn_native import bucket
     shared=routing(arm)=="bucket_maps"
-    order,counts,inv,*maps=bucket(ids,layout(arm,shared))
+    if prepared is not None:
+        assert arm in ("p_top8","p_u1") and layout(arm,shared)==2
+    order,counts,inv,*maps=prepared if prepared is not None else bucket(ids,layout(arm,shared))
     if validate:
         assert torch.equal(counts,d["counts"]) and torch.equal(order,d["order"])
         assert torch.equal(inv,d["inverse"])
@@ -242,9 +244,14 @@ class Live:
         self.apply0=ops.gate_panel.apply
         self.maps=None
         self.lib=bucket_call()[1] if self.route!="s296" else None
+        self.selection=None
+        if self.variant=="p_top8":
+            from ffn_selection import Selection
+            self.selection=Selection(verify)
 
     def install(self):
         from ffn_live import Stamp
+        if self.selection: self.selection.install()
         if self.writer: self.writer.install()
         self.encode=Stamp(ops.gate_panel,"_encode_product")
         if self.down_mode=="s296":
@@ -305,7 +312,10 @@ class Live:
         assert topk_weights.is_contiguous() and topk_ids.shape==(8192,8)
         assert all(r.pipeline._prefill_feature(k) for k in ("expert_read_token","expert_fusion","routing"))
         codes,scales=r.shared._take_codes(x)
-        order,counts,inv,*meta=bucket(topk_ids,layout(self.variant,self.shared))
+        if self.selection:
+            order,counts,inv,*meta=self.selection.take(topk_weights,topk_ids)
+        else:
+            order,counts,inv,*meta=bucket(topk_ids,layout(self.variant,self.shared))
         if self.verify:
             old,hist=ops.sorting(topk_ids)
             self.loads.append(hist.detach().reshape(-1).clone())
@@ -355,6 +365,7 @@ class Live:
         if self.gate_mode!=-1:
             self.panel.handles,self.panel.digests=self.old_handles
         result=dict(arm=self.arm,calls=self.calls,binaries=binaries,maps="once" if self.shared else "twice")
+        if self.selection: result["selection"]=self.selection.finish()
         if self.writer: result["pitch"]={"calls":self.writer.calls,"stride":self.writer.pitch}
         if self.variant in DW: result["down_panel"]={"calls":self.calls,"mode":self.bank.mode}
         if self.variant in DW and self.bank.compact: result["single_copy"]=True

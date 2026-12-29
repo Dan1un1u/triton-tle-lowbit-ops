@@ -235,6 +235,10 @@ def split(src):
             assert h["calls"]==192 and h["arm"]==row["arm"]
             from ffn_recipe import PITCH,DW
             key=row["arm"].removesuffix("+cross")
+            if key=="p_top8":
+                assert h["selection"]==dict(variant=8,calls=192,checked=0,
+                                          sha256=plan["proof"]["libraries"]["ffn_top8"])
+            else: assert "selection" not in h
             if key in DW: assert h["down_panel"]==dict(calls=192,mode=DW[key])
             else: assert "down_panel" not in h
             assert h.get("single_copy",False)==plan.get("release_row_control",False)

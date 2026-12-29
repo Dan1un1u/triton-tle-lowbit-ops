@@ -107,3 +107,74 @@ def study(paths,r,args,load):
         del d,x
     r["verified"]=True
     save()
+
+def matched(d,report,stats,batches,burst):
+    """Include selection, sorting, both projections and weighted merge."""
+    from ffn_candidate import routed
+    report["libraries"]["ffn_top8"]=built()[1]
+    assert report["binaries"]["p_top8"]==report["binaries"]["p_u1"]
+    assert torch.isfinite(d["logits"]).all()
+    original=execute(d["logits"],-1,True)
+    test=execute(d["logits"],8,True)
+    assert not any(differences(original[:2],(d["weights"],d["ids"])))
+    stats["selection_bits"]=differences(test,original)
+    assert stats["selection_bits"]==[0]*8
+    def call(arm):
+        mass,ids,*prepared=execute(d["logits"],8 if arm=="p_top8" else -1,True)
+        return routed(dict(batches[arm],weights=mass),arm,ids,prepared=prepared)[-1]
+    fns={a:lambda name=a:call(name) for a in ("p_u1","p_top8")}
+    t,outputs=paired(fns,rounds=report["rounds"],burst=burst)
+    for out in outputs.values():
+        assert not mismatch(out,d["out"])
+    stats["from_logits"]=t
+    print("router to merge",d["call"],t["median_us"],flush=True)
+
+
+class Selection:
+    """A Prefill-only selector for the packed-Down model in one worker.
+    The token index tensor returned by fused_topk is not consumed in
+    FusedTopKRouter._compute_routing. Hook the two-tensor interface there.
+    """
+    def __init__(self,verify):
+        from vllm.model_executor.layers.fused_moe.router.fused_topk_router import FusedTopKRouter
+        self.router=FusedTopKRouter
+        self.control=self.router._compute_routing
+        self.code=built()[1]
+        self.verify=verify
+        self.calls=self.checked=0
+        self.pending=None
+
+    def install(self):
+        def top8(router,hidden_states,router_logits,indices_type):
+            if router_logits.shape!=(8192,128):
+                return self.control(router,hidden_states,router_logits,indices_type)
+            assert self.pending is None and indices_type in (None,torch.int32)
+            assert router.top_k==8 and router.renormalize and router.scoring_func=="softmax"
+            assert hidden_states.shape==(8192,2048)
+            a=execute(router_logits,8,True)
+            if self.verify:
+                assert torch.isfinite(router_logits).all()
+                w,idx=self.control(router,hidden_states,router_logits,indices_type)
+                error=differences(a,(w,idx,*bucket(idx,2)))
+                assert error==[0]*8,(self.calls,error)
+                self.checked+=1
+            self.pending=a
+            return a[:2]
+        self.router._compute_routing=top8
+
+    def take(self,weights,indices):
+        assert self.pending is not None
+        w,i,*prepared=self.pending
+        # Prove the actual vLLM consumer refers to these results, with no
+        # intervening expert remap, casting or stale dispatch packet.
+        assert w.data_ptr()==weights.data_ptr() and i.data_ptr()==indices.data_ptr()
+        assert i.dtype==indices.dtype and w.dtype==weights.dtype
+        self.pending=None
+        self.calls+=1
+        return prepared
+
+    def finish(self):
+        self.router._compute_routing=self.control
+        assert self.pending is None and self.calls==192
+        assert self.checked==(192 if self.verify else 0)
+        return dict(variant=8,calls=self.calls,checked=self.checked,sha256=self.code)
