@@ -193,6 +193,7 @@ def main():
     parser.add_argument("--side",nargs="+",help="Wave-private register and LDS operand experiments")
     parser.add_argument("--balance",action="store_true",help="Reorder expert descriptors with identical executable code")
     parser.add_argument("--partial",action="store_true",help="Compare inline and concurrent expert tail handling")
+    parser.add_argument("--graph-ops",action="store_true",help="Check isolated reversible HIP graph kernel selection")
     parser.add_argument("--compiler",nargs="+",help="Compare compiler scheduling on frozen JIT sources")
     args=parser.parse_args()
     assert __debug__ and torch.cuda.device_count()==1
@@ -263,7 +264,9 @@ def main():
         else: ffn_locality.prefill(paths,report,args,load)
         return
     if args.decode:
-        if args.router:
+        if args.graph_ops:
+            from ffn_replay import study
+        elif args.router:
             from ffn_router import study
         elif args.tails:
             from ffn_epilogue import study
