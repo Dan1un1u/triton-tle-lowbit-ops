@@ -59,7 +59,9 @@ def report(data):
     modes={arm:{x["case"]:x for x in rows} for arm,rows in data.items()}
     assert all(len(rows)==len(modes[arm]) for arm,rows in data.items())
     order=("AB","AX","XB","AY","YB","AH","AO","HX","OX","YJ","YK","JB","KB","BC",
-           "BN","NM","MC","CP","PV","VQ","QD","DE","QE","BE","BF","AF","EF","FR")
+           "BN","NM","MC","CP","PV","VQ","QD","DE","QE","BE","BF","AF","EF","FR",
+           "HJ","OK","PG","GQ","PI","PL","VS","VW","SQ","WQ","IG","LG","IS","LW",
+           "FU","EZ","ZU","BU","BZ","AU","AZ")
     return dict(primary={arm:summary(rows) for arm,rows in data.items()},
                 steps={a+b:compare(modes[a],modes[b]) for a,b in order if {a,b}<=set(data)})
 
