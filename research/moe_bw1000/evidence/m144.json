@@ -1,0 +1,241 @@
+{
+ "source": "117faadb6333591aef5cc00f4707bd315e92bd8e",
+ "reference": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+ "capture": "e85bc7b16882f6831895cd3bec739a15832c44dde56784c004fdd633b1f45fc1",
+ "counts": "10b1dbd9be591ed364db6d2c5efc23b728008555f994c66166147360d32b1dc2",
+ "request_log": "d27f371abf976905b0aaa050fd19f5e7b420a93d30321d577722090b0049920e",
+ "fixed": true,
+ "scope": "same recipe and common.inputs()[0]; unmeasured weights/counters capture",
+ "routing": {
+  "active": {
+   "total": 19290,
+   "minimum": 68,
+   "maximum": 127
+  },
+  "small": {
+   "total": 6141,
+   "minimum": 6,
+   "maximum": 47
+  },
+  "full": {
+   "total": 14139136,
+   "minimum": 71424,
+   "maximum": 75904
+  },
+  "live": {
+   "total": 13034560,
+   "minimum": 67072,
+   "maximum": 68832
+  },
+  "ideal32": {
+   "total": 12926048,
+   "minimum": 66816,
+   "maximum": 67904
+  },
+  "tail96": {
+   "total": 3391,
+   "minimum": 5,
+   "maximum": 36
+  },
+  "blocks128": {
+   "total": 110462,
+   "minimum": 558,
+   "maximum": 593
+  },
+  "longest": {
+   "total": 1440338,
+   "minimum": 3130,
+   "maximum": 8192
+  }
+ },
+ "arms": {
+  "s296": {
+   "sha256": "e5b5f9bc5e28cade1a7c1889c6154f547f743d3e93eeafd4bdea5c55add922a0",
+   "model": "full",
+   "items": {
+    "gate_swiglu": {
+     "ms": 242.305588,
+     "useful_TOPs": 326.71486387623884,
+     "issued_model_TOPs": 367.12216485084116,
+     "r_rows": 0.7404395678751243,
+     "r_active": 0.6785876105729225,
+     "r_rows_given_active": 0.4361900321574307,
+     "r_active_given_rows": 0.18149117734186926,
+     "relative_to_unchanged_rate_ms": {
+      "live": 18.92937002449711,
+      "ideal32": 20.788964837437305,
+      "perfect": 26.669364477413044
+     },
+     "quartile_by_active": [
+      {
+       "n": 48,
+       "active": 81.16666666666667,
+       "issued_rows": 72528.0,
+       "median_us": 1247.5169999999998,
+       "mean_us": 1246.48175
+      },
+      {
+       "n": 48,
+       "active": 93.125,
+       "issued_rows": 73512.0,
+       "median_us": 1259.199,
+       "mean_us": 1258.8581666666666
+      },
+      {
+       "n": 48,
+       "active": 105.14583333333333,
+       "issued_rows": 74109.33333333333,
+       "median_us": 1266.638,
+       "mean_us": 1265.01825
+      },
+      {
+       "n": 48,
+       "active": 122.4375,
+       "issued_rows": 74416.0,
+       "median_us": 1277.119,
+       "mean_us": 1277.6749166666666
+      }
+     ]
+    },
+    "down": {
+     "ms": 176.294596,
+     "useful_TOPs": 224.52428774354487,
+     "issued_model_TOPs": 252.29290642016048,
+     "r_rows": 0.983538724659043,
+     "r_active": 0.8048479372291507,
+     "r_rows_given_active": 0.952613313929917,
+     "r_active_given_rows": -0.04337415185274174,
+     "relative_to_unchanged_rate_ms": {
+      "live": 13.772466696076481,
+      "ideal32": 15.125454544920427,
+      "perfect": 19.403864660860748
+     },
+     "quartile_by_active": [
+      {
+       "n": 48,
+       "active": 81.16666666666667,
+       "issued_rows": 72528.0,
+       "median_us": 903.598,
+       "mean_us": 904.7049166666667
+      },
+      {
+       "n": 48,
+       "active": 93.125,
+       "issued_rows": 73512.0,
+       "median_us": 916.639,
+       "mean_us": 916.6888333333333
+      },
+      {
+       "n": 48,
+       "active": 105.14583333333333,
+       "issued_rows": 74109.33333333333,
+       "median_us": 923.519,
+       "mean_us": 924.0584166666666
+      },
+      {
+       "n": 48,
+       "active": 122.4375,
+       "issued_rows": 74416.0,
+       "median_us": 927.359,
+       "mean_us": 927.3519166666666
+      }
+     ]
+    }
+   }
+  },
+  "pd16+cross": {
+   "sha256": "ad3d6431bdcaf214f77b4e34041a93798257214667bde04db698cf11df1b284a",
+   "model": "live",
+   "items": {
+    "gate_swiglu": {
+     "ms": 202.29106000000004,
+     "useful_TOPs": 391.3412545263838,
+     "issued_model_TOPs": 405.38796286578344,
+     "r_rows": 0.787650203623908,
+     "r_active": 0.8354406901763018,
+     "r_rows_given_active": 0.07542028734897184,
+     "r_active_given_rows": 0.45701669271379924,
+     "relative_to_unchanged_rate_ms": {
+      "live": 0.0,
+      "ideal32": 1.6840620245501194,
+      "perfect": 7.009392926717896
+     },
+     "quartile_by_active": [
+      {
+       "n": 48,
+       "active": 81.16666666666667,
+       "issued_rows": 67475.33333333333,
+       "median_us": 1036.398,
+       "mean_us": 1036.955125
+      },
+      {
+       "n": 48,
+       "active": 93.125,
+       "issued_rows": 67701.33333333333,
+       "median_us": 1048.079,
+       "mean_us": 1048.585
+      },
+      {
+       "n": 48,
+       "active": 105.14583333333333,
+       "issued_rows": 67986.66666666667,
+       "median_us": 1058.8780000000002,
+       "mean_us": 1059.21175
+      },
+      {
+       "n": 48,
+       "active": 122.4375,
+       "issued_rows": 68390.0,
+       "median_us": 1067.9180000000001,
+       "mean_us": 1069.6452083333334
+      }
+     ]
+    },
+    "down": {
+     "ms": 124.86549600000006,
+     "useful_TOPs": 317.0004514292402,
+     "issued_model_TOPs": 328.3787889624847,
+     "r_rows": 0.3341672140487802,
+     "r_active": 0.3707552058967674,
+     "r_rows_given_active": -0.02344425223520381,
+     "r_active_given_rows": 0.1719520674866549,
+     "relative_to_unchanged_rate_ms": {
+      "live": 0.0,
+      "ideal32": 1.0394984335452833,
+      "perfect": 4.326594187867333
+     },
+     "quartile_by_active": [
+      {
+       "n": 48,
+       "active": 81.16666666666667,
+       "issued_rows": 67475.33333333333,
+       "median_us": 644.239,
+       "mean_us": 644.0419166666667
+      },
+      {
+       "n": 48,
+       "active": 93.125,
+       "issued_rows": 67701.33333333333,
+       "median_us": 649.597,
+       "mean_us": 649.5120833333334
+      },
+      {
+       "n": 48,
+       "active": 105.14583333333333,
+       "issued_rows": 67986.66666666667,
+       "median_us": 653.918,
+       "mean_us": 655.1952083333333
+      },
+      {
+       "n": 48,
+       "active": 122.4375,
+       "issued_rows": 68390.0,
+       "median_us": 650.559,
+       "mean_us": 652.6152916666666
+      }
+     ]
+    }
+   }
+  }
+ }
+}
