@@ -39,9 +39,11 @@ def encode(y,width=64,layout="linear",method="peak"):
         s=a*(1./127.)
         q=(r*(127./safe)).round().clamp(-127,127)
     elif method=="binary":
-        step=torch.exp2(torch.ceil(torch.log2(safe*(1./127.))))
-        q=(r/step).round().clamp(-127,127)
-        s=torch.where(a>0,step,0.)
+        # Exact power of two, with normal exponents in both directions.
+        # M160 checks exponent codes separately from INT8 payloads.
+        s=torch.exp2(torch.ceil(torch.log2(safe/127.)).clamp(-126,126))
+        s=torch.where(a>0,s,1.)
+        q=(r/s).round().clamp(-127,127)
     elif method=="127over":
         # Multiplying by 127 first changes rounding at exact half-codes.
         s=a*(1./127.)

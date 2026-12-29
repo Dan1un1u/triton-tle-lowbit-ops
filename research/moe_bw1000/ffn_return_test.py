@@ -1,0 +1,124 @@
+"""M160. Isolate Down output traffic and consumption, never a model arm."""
+import json
+from pathlib import Path
+
+import torch
+
+from bench_five import paired
+import ffn_ops as ops
+import ffn_return as math
+import ffn_return_kernel as kernels
+from ffn_dw_live import pack_checked
+from ffn_candidate import mapped,restore
+from ffn_isa import inspect
+from ffn_place import finish
+from ffn_prefill_router import mismatch
+from moe_next import binary_id
+
+BASE="p_u1"
+CASES={BASE:None,"hi8":0,"peak16":16,"peak64":64,"binary16":-16,"binary64":-64}
+
+
+def reference(source,g):
+    if g is None: return (source,),source
+    if g==0:
+        bits=source.view(torch.int16)
+        q=(bits>>8).to(torch.uint8)
+        return (q,),(q.to(torch.int16)<<8).view(torch.bfloat16)
+    if g>0:
+        q,s=math.encode(source,g,"linear","127over")
+        h=math.groups(source,g,"linear").float().abs().amax(2).bfloat16()
+        assert torch.equal(h.float()*(1./127.),s)
+    else:
+        q,s=math.encode(source,-g,"linear","binary")
+        h=(s.view(torch.int32)>>23).to(torch.uint8)
+        assert torch.equal((h.int()<<23).view(torch.float32),s)
+    return (q,h),math.unpack(q,s,"linear")
+
+
+def checks(d,buf,consumer,tag,sample):
+    g=CASES[tag]
+    ref,v=reference(d["down"],g)
+    wrong=[int(mismatch(a,b)) for a,b in zip(buf,ref,strict=True)]
+    # Reference mix uses PyTorch with the experimentally identified FP32
+    # tree. Independently apply the original consumer to the decoded data.
+    ref_mix=math.merge(v,d["inverse"],d["weights"],d["factor"])
+    norm="next_gamma" in d
+    out=consumer(tag,buf,False)[0]
+    rated=consumer(tag,buf,norm)
+    control=finish(v,"tier61",d,norm)
+    post=[int(mismatch(x,y)) for x,y in zip(rated,control,strict=True)]
+    same=math.distance(out,ref_mix)
+    deviation=math.distance(ref_mix,d["out"])
+    spot=dict(message_mismatch=wrong,post_mismatch=post,merge_mismatch=int(mismatch(out,ref_mix)),
+              implementation=same,algorithm=deviation,message_bytes=sum(z.numel()*z.element_size() for z in buf),
+              down=math.distance(v,d["down"]),transport="byte_only" if g==0 else "group" if g else "BF16")
+    if norm:
+        # The direct panel layout permutes codes, but the comparison is in
+        # the same layout. Inspect both residual and downstream QKV input.
+        spot["next_residual"]=math.distance(rated[0],finish(d["down"],"tier61",d,norm)[0])
+    spot["exact"]=not any(wrong+post+[spot["merge_mismatch"]])
+    spot["ok"]=spot["exact"] and same["l2"]<.01
+    sample["checks"][tag]=spot
+    if tag==BASE: assert spot["ok"] and deviation["l2"]==0,spot
+    return rated
+
+
+def one(d,report,args):
+    w=pack_checked(d["dw"],60)
+    packet=mapped(ops.maps(d["counts"]),BASE)
+    live="next_gamma" in d
+    sample=dict(site=d["call"],checks={})
+    known={}
+    expected={}
+    handles={k:{} for k in CASES}
+
+    def send(k,probe=False):
+        stamp=handles[k] if probe else None
+        if k==BASE:
+            return (restore(d["mid"],d["scale"],w,d["dws"],packet,BASE,stamp),)
+        return kernels.send(d["mid"],w,d["scale"],d["dws"],packet[2],CASES[k],stamp)
+
+    def consume(k,buf,norm,probe=False):
+        stamp=handles[k] if probe else None
+        if k==BASE: return finish(buf[0],"tier61",d,norm,stamp)
+        return kernels.receive(buf,d,norm,CASES[k],stamp)
+
+    for k in CASES:
+        known[k]=send(k,True)
+        expected[k]=checks(d,known[k],lambda key,v,n:consume(key,v,n,True),k,sample)
+        for name,h in handles[k].items():
+            a=binary_id(h)
+            assert report["binaries"].setdefault(k+"_"+name,a)==a
+            if a["sha256"] not in report["isa"]:
+                report["isa"][a["sha256"]]=inspect(h)
+            report["limits"].setdefault(k+"_"+name,dict(lds=h.metadata.shared,waves=h.metadata.num_warps))
+        z=sample["checks"][k]
+        print("M160",d["call"],k,z["message_mismatch"],z["post_mismatch"],z["merge_mismatch"],
+              z["algorithm"]["l2"],flush=True)
+
+    # Diagnostic results are saved even when a compressed-message arm
+    # changes arithmetic. Do not time unverified messages as optimizations.
+    allowed=[k for k in CASES if sample["checks"][k]["ok"]]
+    assert allowed and allowed[0]==BASE
+    if len(allowed)<2: raise AssertionError("no valid compressed-message implementation")
+    for metric,call in (("down",lambda k:send(k)),
+                        ("restore_mix",lambda k:consume(k,known[k],live)),
+                        ("down_to_next",lambda k:consume(k,send(k),live))):
+        t,res=paired({k:lambda k=k:call(k) for k in allowed},rounds=report["rounds"],burst=args.burst)
+        for k,z in res.items():
+            ref=(known if metric=="down" else expected)[k]
+            assert all(not mismatch(a,b) for a,b in zip(z,ref,strict=True))
+        sample[metric]=t
+        print("M160",d["call"],metric,t["median_us"],flush=True)
+        del res
+    return sample
+
+
+def study(paths,report,args,load):
+    report.update(diagnostic=True,formats=CASES,limits={},control=BASE,scope="transport research only")
+    for path in paths:
+        report["tests"].append(one(load(path),report,args))
+        Path("ffn-transport.json").write_text(json.dumps(report,allow_nan=False)+"\n")
+    report["verified"]=True
+    Path("ffn-transport.json").write_text(json.dumps(report,allow_nan=False)+"\n")

@@ -401,6 +401,14 @@ class AuditTest(unittest.TestCase):
                     if i<639: seen.add((i,j))
                 self.assertEqual(seen,goal)
 
+    def test_return_bounds(self):
+        from ffn_return_bounds import verify,exponent
+        self.assertEqual(verify(),32639)
+        self.assertEqual(exponent(0),127)
+        self.assertEqual(exponent(0x3ffe),121)
+        self.assertEqual(exponent(0x3fff),122)
+        with self.assertRaises(ValueError): exponent(0x7f80)
+
     def test_stretch_ir(self):
         from ffn_hcu_stretch import edit, MODE
         q="    %out = tt.dot %x0, %w1, %a_1#0 : tensor<64x64xi8, #i> * tensor<64x256xi8, #w> -> tensor<64x256xi32, #o>\n"

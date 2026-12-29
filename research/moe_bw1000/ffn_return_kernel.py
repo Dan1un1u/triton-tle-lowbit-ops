@@ -1,0 +1,138 @@
+"""M160. Real INT8 MMAC and BF16 round, then compress the Down message.
+
+Contract 0 is deliberately lossy and ONLY isolates a one-byte transfer.
+Contract 16/64 uses one positive BF16 maximum per output group and
+round-to-nearest-even after (127 * BF16) / maximum in FP32.
+Negative group sizes specify the competing power-of-two scale contract.
+"""
+import torch
+import triton
+import triton.language as tl
+from ffn_scaled import _multiply,_bf,_restore
+from mix_norm import _parity_sum
+
+
+@triton.jit
+def _emit(Y,H,A,S,W,row,first,valid,M:tl.constexpr,N:tl.constexpr,G:tl.constexpr):
+    if N==64:
+        col=first+tl.arange(0,N)
+        z=_bf(_restore(A,S,W,M,N,1),True)
+        if G==0:
+            byte=(z.to(tl.uint16,bitcast=True)>>8).to(tl.uint8)
+        else:
+            B:tl.constexpr=-G if G<0 else G
+            tl.static_assert(B==16 or B==64)
+            piece=tl.reshape(z.to(tl.float32),(M*(N//B),B))
+            mx=tl.max(tl.abs(piece),axis=1)
+            if G<0:
+                # BF16 mantissa code 255 is the only one that cannot
+                # use exponent - 6. Bump one BF16 ULP to get that carry.
+                bits=mx.to(tl.int32,bitcast=True)
+                exp=((bits+0x10000)>>23)-6
+                bounded=tl.maximum(1,tl.minimum(253,exp))
+                scale=tl.where(mx>0.,bounded,127)
+                inverse=((254-scale)<<23).to(tl.float32,bitcast=True)
+                ratio=piece*inverse[:,None]
+                mark=scale.to(tl.uint8)
+            else:
+                safe=tl.where(mx>0.,mx,1.)
+                ratio=tl.div_rn(piece*127.,safe[:,None]+tl.full((1,B),0.,tl.float32))
+                mark=mx.to(tl.bfloat16)
+            tmp=(ratio+12582912.).to(tl.int32,bitcast=True)-0x4b400000
+            byte=tl.reshape(tmp.to(tl.int8),(M,N))
+            target=row[:,None]*(2048//B)+first//B+tl.arange(0,N//B)[None,:]
+            tl.store(H+target,tl.reshape(mark,(M,N//B)),valid[:,None])
+        tl.store(Y+row[:,None]*2048+col[None,:],byte,valid[:,None])
+    else:
+        x,y=tl.split(tl.trans(tl.reshape(A,(M,2,N//2)),(0,2,1)))
+        left,right=tl.split(tl.trans(tl.reshape(W,(2,N//2)),(1,0)))
+        _emit(Y,H,x,S,left,row,first,valid,M,N//2,G)
+        _emit(Y,H,y,S,right,row,first+N//2,valid,M,N//2,G)
+
+
+@triton.jit
+def _tile(X,W,S,U,Y,H,t,j,M:tl.constexpr,G:tl.constexpr):
+    a,s,row,e,valid=_multiply(X,W,S,t,j,M,16,64)
+    w=tl.load(U+e*2048+j*256+tl.arange(0,256))
+    _emit(Y,H,a,s,w,row,j*256,valid,M,256,G)
+
+
+@triton.jit
+def _send(X,W,S,U,Packet,Y,H,G:tl.constexpr):
+    pid=tl.program_id(0)
+    t=tl.load(Packet+pid//8)
+    j=pid%8
+    if (t>>23)>64:
+        _tile(X,W,S,U,Y,H,t,j,128,G)
+    elif (t>>23)>32:
+        _tile(X,W,S,U,Y,H,t,j,64,G)
+    elif t>0:
+        _tile(X,W,S,U,Y,H,t,j,32,G)
+
+
+@triton.jit
+def _receive(A,H,Prob,Inv,Residual,Gamma,Skip,Codes,Scales,Factor:tl.constexpr,
+             G:tl.constexpr,NORM:tl.constexpr):
+    pid=tl.program_id(0)
+    if NORM:
+        token=pid
+        col=tl.arange(0,2048)
+    else:
+        token=pid//8
+        col=pid%8*256+tl.arange(0,256)
+    route=token*8+tl.arange(0,8)
+    row=tl.load(Inv+route)
+    prob=tl.load(Prob+route).to(tl.float32)
+    q=tl.load(A+row[:,None]*2048+col[None,:])
+    if G==0:
+        v=(q.to(tl.uint32)<<24).to(tl.float32,bitcast=True)
+    elif G<0:
+        step=tl.load(H+row[:,None]*(2048//(-G))+col[None,:]//(-G)).to(tl.int32)
+        v=q.to(tl.float32)*(step<<23).to(tl.float32,bitcast=True)
+    else:
+        peak=tl.load(H+row[:,None]*(2048//G)+col[None,:]//G).to(tl.float32)
+        v=_bf(q.to(tl.float32)*(peak*(1./127.)),True).to(tl.float32)
+    off=token*2048+col
+    if NORM:
+        mix=_parity_sum(v*prob[:,None],2048)
+        y=(mix*Factor).to(tl.bfloat16).to(tl.float32)
+        total=y+tl.load(Residual+off).to(tl.float32)
+        tl.store(Skip+off,total.to(tl.bfloat16))
+        inv=tl.rsqrt(tl.sum(total*total,axis=0)*(1./2048.)+1.e-6)
+        unit=(total*inv).to(tl.bfloat16).to(tl.float32)
+        value=(unit*tl.load(Gamma+col).to(tl.float32)).to(tl.bfloat16).to(tl.float32)
+        peak2=tl.max(tl.abs(value),axis=0)
+        ratio=value*(127./tl.where(peak2>0.,peak2,1.))
+        yq=tl.maximum(-127.,tl.minimum(127.,ratio))
+        code=((yq+12582912.).to(tl.int32,bitcast=True)-0x4b400000).to(tl.int8)
+        lo,hi=tl.split(tl.reshape(code.to(tl.uint8,bitcast=True),(1024,2)))
+        packed=lo.to(tl.uint16)|(hi.to(tl.uint16)<<8)
+        word=tl.arange(0,1024)
+        plane=(token//256)*32+word//32
+        dst=(plane*256+token%256)*32+word%32
+        tl.store(Codes.to(tl.pointer_type(tl.uint16))+dst,packed,cache_modifier=".cs")
+        tl.store(Scales+token,peak2*(1./127.))
+    else:
+        mix=tl.sum(v*prob[:,None],axis=0)
+        tl.store(Skip+off,mix*Factor)
+
+
+def send(c,w,s,u,packet,g,info=None):
+    assert w._ffn_panel_mode==60 and abs(g) in (0,16,64)
+    q=c.new_empty((65536,2048),dtype=torch.int8 if g else torch.uint8)
+    h=c.new_empty((65536,2048//abs(g)),dtype=torch.uint8 if g<0 else torch.bfloat16) if g else None
+    kernel=_send[(639*8,)](c,w,s,u,packet,q,h,g,num_warps=8,num_stages=2,
+                         sched_latency="mmac5-ds10",enable_fp_fusion=False)
+    if info is not None: info["send"]=kernel
+    return (q,h) if g else (q,)
+
+
+def receive(pair,d,norm,g,info=None):
+    y=torch.empty_like(d["out"])
+    codes=torch.empty_like(y,dtype=torch.int8) if norm else None
+    s=y.new_empty((8192,),dtype=torch.float32) if norm else None
+    obj=_receive[(8192 if norm else 65536,)](pair[0],pair[1] if g else None,d["weights"],d["inverse"],
+             d["skip"] if norm else None,d["next_gamma"] if norm else None,y,codes,s,d["factor"],
+             g,norm,num_warps=4 if norm else 1,num_stages=1,enable_fp_fusion=False)
+    if info is not None: info["next" if norm else "mix"]=obj
+    return (y,codes,s) if norm else (y,)
