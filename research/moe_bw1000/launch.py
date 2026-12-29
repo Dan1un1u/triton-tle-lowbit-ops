@@ -56,6 +56,8 @@ def parse(argv=None):
                    help="After verification in a new candidate-only worker, release the S296 Down copy")
     p.add_argument("--pack-per-layer",action="store_true",
                    help="Keep only one GPU layout even while loading. Requires the solo release check.")
+    p.add_argument("--primary-replica",type=Path,nargs=3,metavar=("PAIR","REGISTRATION","LOCKED_TREE"),
+                   help="Repeat an already completed primary evaluation in a fresh single-copy process")
     p.add_argument("--candidate-first",action="store_true",
                    help="Capture the alternate Decode graph first. Logical slots and request order stay fixed.")
     p.add_argument("--pool-pairs",type=int,choices=(1,4),default=1,
@@ -77,10 +79,13 @@ def parse(argv=None):
         p.error("pool sensitivity requires a balanced fixed run of two arms")
     if (a.trace_decode or a.trace_post) and a.task!="capture": p.error("instrument only the untimed capture")
     if a.trace_hidden and not a.trace_decode: p.error("--trace-hidden requires --trace-decode on capture")
+    if a.primary_replica and not (a.solo_decode=="rgt" and a.task=="natural" and a.audit_dev
+            and a.release_row_control and a.pack_per_layer and a.telemetry and not a.panel and a.limit==0):
+        p.error("replica requires an audited original-panel solo rgt run with telemetry and per-layer packing")
     if a.solo_decode:
         if (a.task not in ("fixed","natural") or a.timeline or a.candidate_first or
                 a.decode_pair or a.panel or a.profile_pair or len(a.arms)!=1 or a.arms[0]=="s296" or
-                (a.task=="natural" and not 0<a.limit<384)):
+                (a.task=="natural" and not (0<a.limit<384 or a.primary_replica))):
             p.error("standalone Decode is only for one candidate on fixed or development inputs")
         a.decode_pair=a.solo_decode
     elif a.decode_pair and (a.task not in ("fixed","natural") or a.timeline or a.arms[0]!="s296" or len(a.arms)>required):
@@ -97,7 +102,7 @@ def parse(argv=None):
     if bool(a.packed_decode)!=bool(a.compact_proof):
         p.error("bind both the actual packed mode and its operator proof")
     fixed_check=a.task=="fixed" and a.verify_projection
-    natural_check=a.task=="natural" and a.audit_dev and 3<=a.limit<384 and not a.panel
+    natural_check=a.task=="natural" and a.audit_dev and (3<=a.limit<384 or bool(a.primary_replica)) and not a.panel
     if a.release_row_control and not (a.solo_decode and a.packed_decode and (fixed_check or natural_check)):
         p.error("single-copy requires a checked packed solo fixed or audited development run")
     if a.pack_per_layer and not a.release_row_control:
@@ -163,6 +168,29 @@ def digest(file):
     return hashlib.sha256(file.read_bytes()).hexdigest()
 
 
+def replica_binding(pair,registration,plan):
+    # This is a post-selection deployment test. It must never unlock a new
+    # holdout or qualify an operator variant with different generated code.
+    import study_protocol
+    receipt=json.loads(registration.read_bytes())
+    kind,run=study_protocol.validate_pair(pair,receipt)
+    assert kind=="primary" and run["n"]==384
+    original=json.loads((pair/"ffn-plan.json").read_bytes())
+    assert not plan.get("panel") and plan["arms"]==[receipt["identity"]["candidate"]]
+    assert plan["packed_decode"]==original["packed_decode"]
+    assert plan["decode_pair"]==original["decode_pair"]=="rgt"
+    for key in ("binaries","libraries","norm"):
+        assert plan["proof"][key]==original["proof"][key],key
+    # ffn_driver has extra checks on the number of samples. All kernels,
+    # quantization policies and runtime patches must have identical sources.
+    assert plan["overlay"]==original["overlay"]
+    assert plan["replica_checkout"]["source"]==receipt["identity"]["source"]
+    assert plan["replica_checkout"]["tree"]==receipt["identity"]["checkout_tree"]
+    assert plan["ref"]["source"]==original["ref"]["source"]==S296
+    return dict(registration=digest(registration),primary=run["source"],
+                identity=study_protocol.stamp(receipt["identity"]),count=384)
+
+
 class Study:
     def __init__(self,a):
         self.args=a
@@ -186,7 +214,13 @@ class Study:
         self.plan["standalone"]=bool(a.solo_decode)
         self.plan["pool_pairs"]=a.pool_pairs
         self.plan["telemetry"]=a.telemetry
-        self.files=sorted(x for x in LAB.glob("ffn_*") if x.suffix in (".py",".hip",".sh"))
+        lab=LAB
+        if a.primary_replica:
+            pair,registration,locked=a.primary_replica
+            source=json.loads(registration.read_bytes())["identity"]["source"]
+            self.plan["replica_checkout"]=checkout_receipt.check(locked,source)
+            lab=locked.resolve()/LAB.relative_to(ROOT)
+        self.files=sorted(x for x in lab.glob("ffn_*") if x.suffix in (".py",".hip",".sh"))
         assert self.files and not any((self.ref/x.name).exists() for x in self.files)
         self.plan["overlay"]={x.name:digest(x) for x in self.files}
         if a.panel:
@@ -245,6 +279,13 @@ class Study:
                 self.plan["decode_checked"]["compact"]=dict(
                     sha256=digest(path),mode=a.packed_decode,layers_steps=qr["sites"],
                     checks=qr["checks"][k],chain_mismatch=qr["chain_mismatch"][k])
+        if a.primary_replica:
+            self.plan["primary_replica"]=replica_binding(pair,registration,self.plan)
+            # Use the newer evidence driver only after verifying the operator
+            # proofs at the qualified commit. Replace no compute code.
+            driver=LAB/"ffn_driver.py"
+            self.files[self.files.index(lab/driver.name)]=driver
+            self.plan["overlay"][driver.name]=digest(driver)
         if a.task=="lab":
             assert (a.inputs.parent/"device.txt").read_bytes()==(a.root/"op/device.txt").read_bytes()
             self.plan["index"]=digest(a.inputs/"index.json")

@@ -158,7 +158,11 @@ def trial(engine,report,args,plan):
     if plan.get("release_row_control"):
         assert plan["standalone"] and plan["packed_decode"] and len(arms)==1
         if natural:
-            assert plan["audit_dev"] and not plan.get("panel") and 3<=len(cases)<384
+            assert plan["audit_dev"] and not plan.get("panel")
+            if plan.get("primary_replica"):
+                assert plan["pack_per_layer"] and len(cases)==plan["primary_replica"]["count"]==384
+            else:
+                assert 3<=len(cases)<384
             proofs=report["development_projections"]
             assert set(proofs)=={"hotpot","squad","lookup"}
             assert all(t["proof"]["verified"]["bit_differences"]==0 and

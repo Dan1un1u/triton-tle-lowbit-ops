@@ -345,6 +345,13 @@ class AuditTest(unittest.TestCase):
         compact=solo+"--packed-decode 62 --compact-proof z --release-row-control --pack-per-layer".split()
         a=launch.parse(compact+"--limit 16 --audit-dev natural".split())
         self.assertTrue(a.solo_decode and a.pack_per_layer and a.audit_dev)
+        replica=compact+"--primary-replica pair reg freeze --telemetry --audit-dev natural".split()
+        self.assertTrue(launch.parse(replica).primary_replica)
+        for drop in ("--pack-per-layer","--release-row-control","--telemetry","--audit-dev"):
+            with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+                launch.parse([s for s in replica if s!=drop])
+        with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+            launch.parse(["--limit","16",*replica])
         for bad in ("--limit 16 natural","--limit 384 --audit-dev natural",
                     "--limit 1 --audit-dev natural","--limit 4 --verify-projection natural"):
             with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):

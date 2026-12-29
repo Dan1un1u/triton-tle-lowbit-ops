@@ -7,13 +7,16 @@ import statistics as st
 from tally import read,save,sha,split,stage,T
 
 
-def review(run):
+def review(run,*,primary=False):
     assert run["complete"] and run["natural"] and run["case_set"]==stage.PRIMARY
     assert run["sampling"]==dict(temperature=0.,min_tokens=0,max_tokens=128,ignore_eos=True)
     assert (run["input_tokens"],run["output_tokens"],run["chunk"])==(32768,128,8192)
     assert run["graph_mode"]==stage.GRAPH and run["dispatch"]["visible_devices"]==1
     assert all(run["options"][k]==v for k,v in stage.CHECKS.items())
-    assert 0<len(run["samples"])<384
+    if primary:
+        assert len(run["samples"])==384
+    else:
+        assert 0<len(run["samples"])<384
     for rec in run["samples"]:
         a=rec["audit"]
         assert [n for n in a["scheduled_items"] if n]==[8192]*4+[1]*127
@@ -58,7 +61,7 @@ def summary(path,model=None):
     return data
 
 
-def single_copy(paired,alone):
+def single_copy(paired,alone,registration=None):
     """Validate a reloaded single-slot engine. Only the paired run is a speed comparison."""
     full,plan=split(paired/"requests.json")
     compact,solo=split(alone/"requests.json")
@@ -66,25 +69,46 @@ def single_copy(paired,alone):
     name,=compact
     assert name==list(full)[1] and name.endswith("+cross")
     assert not plan["standalone"] and solo["standalone"] and solo["release_row_control"]
-    assert plan["audit_dev"] and solo["audit_dev"] and plan["telemetry"] and solo["telemetry"]
-    for k in ("study","ref","overlay","launcher","runner","proof","decode_checked",
-              "packed_decode","decode_pair"):
-        assert plan[k]==solo[k],k
+    assert solo["audit_dev"] and plan["telemetry"] and solo["telemetry"]
+    primary=registration is not None
+    if primary:
+        import study_protocol
+        lock=read(registration)
+        key,s=study_protocol.validate_pair(paired,lock)
+        assert key=="primary" and not plan["audit_dev"] and solo["pack_per_layer"]
+        assert solo["primary_replica"]==dict(registration=sha(registration),primary=s["source"],
+                                            identity=study_protocol.stamp(lock["identity"]),count=384)
+        assert solo["replica_checkout"]["source"]==plan["study"]["source"]
+        assert solo["replica_checkout"]["tree"]==plan["study"]["tree"]
+        assert plan["ref"]["source"]==solo["ref"]["source"]
+        assert plan["overlay"].keys()==solo["overlay"].keys()
+        for k,digest in plan["overlay"].items():
+            if k!="ffn_driver.py": assert solo["overlay"][k]==digest,k
+        for k in ("binaries","norm","libraries"):
+            assert plan["proof"][k]==solo["proof"][k],k
+        assert solo["packed_decode"]==plan["packed_decode"]
+        assert solo["decode_pair"]==plan["decode_pair"]
+    else:
+        assert plan["audit_dev"] and not solo.get("primary_replica")
+        for k in ("study","ref","overlay","launcher","runner","proof","decode_checked",
+                  "packed_decode","decode_pair"):
+            assert plan[k]==solo[k],k
     a=full[name]
     b=compact[name]
     assert a["ffn_graphs"]["overrides"]==b["ffn_graphs"]["overrides"]
     assert b["ffn_graphs"]["capture_slots"]==[1] and b["single_copy"]["copies"]==1
-    reference,items=review(full["s296"])
+    reference,items=review(full["s296"],primary=primary)
     checks={}
     for k,x in (("paired",a),("standalone",b)):
-        v,inputs=review(x)
+        v,inputs=review(x,primary=primary)
         assert inputs==items and reference["bus"]==v["bus"]
         v["identical_to_s296"]=sum(l["output_hash"]==r["output_hash"]
                 for l,r in zip(full["s296"]["samples"],x["samples"],strict=True))
         assert v["identical_to_s296"]==v["n"]
         assert v["correct"]==reference["correct"]
         checks[k]=v
-    return dict(development=True,source=plan["study"]["source"],name=name,proof=plan["proof"]["sha256"],
+    return dict(development=not primary,source=plan["study"]["source"],name=name,proof=plan["proof"]["sha256"],
+                driver_revision=solo["study"]["source"],binding=solo.get("primary_replica"),
                 paired_sha256=sha(paired/"requests.json"),solo_sha256=sha(alone/"requests.json"),
                 packing=b["ffn_graphs"]["packing"],single_copy=b["single_copy"],
                 paired_s296=reference,checked=checks,graph_replays=127)
@@ -95,10 +119,12 @@ if __name__=="__main__":
     p.add_argument("official",type=Path)
     p.add_argument("dest",type=Path)
     p.add_argument("--model",type=Path)
+    p.add_argument("--registration",type=Path,help="For the post-qualification single-copy primary replica only")
     p.add_argument("--single-copy",type=Path,help="Compare two development engines. First argument is the paired run.")
     a=p.parse_args()
     if a.single_copy:
         if a.model: p.error("choose either --model or --single-copy")
-        save(a.dest,single_copy(a.official,a.single_copy))
+        save(a.dest,single_copy(a.official,a.single_copy,a.registration))
     else:
+        if a.registration: p.error("registration only applies to --single-copy")
         save(a.dest,summary(a.official,a.model))

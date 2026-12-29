@@ -81,7 +81,11 @@ def check_graphs(raw,plan):
             assert plan["verify_projection"] and not raw["natural"]
         else:
             assert plan["task"]=="natural" and raw["natural"] and plan["audit_dev"]
-            assert not plan.get("panel") and 3<=len(raw["samples"])<384
+            assert not plan.get("panel")
+            if plan.get("primary_replica"):
+                assert plan["pack_per_layer"] and len(raw["samples"])==plan["primary_replica"]["count"]==384
+            else:
+                assert 3<=len(raw["samples"])<384
         single=raw["single_copy"]
         assert single["copies"]==1 and single["mode"]==layout
         if plan.get("pack_per_layer"):
