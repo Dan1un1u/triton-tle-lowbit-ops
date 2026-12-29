@@ -16,6 +16,38 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_mutual_tile_ownership(self):
+        import random
+        rng=random.Random(296)
+        populations=[[8192]*8+[0]*120,[512]*128,[1,32,33,64,65,127,128,129,130,
+                                                 255,256,257,4096,5000]]
+        for _ in range(16):
+            cuts=sorted([0,65536]+[rng.randrange(65537) for _ in range(127)])
+            populations.append([v-u for u,v in zip(cuts,cuts[1:])])
+        for counts in populations:
+            if sum(counts)<65536:
+                counts+=[65536-sum(counts)]+[0]*(127-len(counts))
+            start=0
+            words=[]
+            for e,count in enumerate(counts):
+                for i in range(0,count,128):
+                    n=min(count-i,128)
+                    word=start+i+(e<<16)+(n<<23)
+                    self.assertTrue(0<word<2**31)
+                    self.assertEqual((word&65535,(word>>16)&127,word>>23),(start+i,e,n))
+                    words.append(word)
+                start+=count
+            self.assertEqual(start,65536)
+            self.assertLessEqual(len(words),639)
+            for threshold in (128,64,32):
+                pieces={128:[(128,0)],64:[(128,64),(64,0)],32:[(128,64),(64,32),(32,0)]}
+                covered=0
+                for word in words:
+                    n=word>>23
+                    self.assertEqual(sum(lo<n<=m for m,lo in pieces[threshold]),1)
+                    covered+=n
+                self.assertEqual(covered,65536)
+
     def test_archive(self):
         r=load()
         q=tally.fixed_receipt(r,Path(__file__))

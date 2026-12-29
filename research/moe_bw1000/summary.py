@@ -53,7 +53,8 @@ def extract(f):
     compact=dict(sha256=sha256(data).hexdigest(),unit="us",study=raw.get("study",raw.get("commit",raw.get("source"))),
                  fixture=raw.get("index",raw.get("capture")),bus=raw["bus"])
     for k in ("library","so","code","layers","steps","batch","diagnostic","diagnostic_only",
-              "reference","binaries","libraries","py","model_load","rates","fragments","alternative","controls","accepted"):
+              "reference","binaries","libraries","py","model_load","rates","fragments","alternative","controls",
+              "accepted","inverse","rounding","compiler","target","knobs"):
         if k in raw: compact[k]=raw[k]
     by=defaultdict(list)
     if isinstance(raw.get("tests"),list) and raw["tests"]:

@@ -83,6 +83,8 @@ cli m19 --inputs "$cap" --arms s296 bucket_maps --rounds 19 lab --parts --bounda
 lab m20 15 --packets --burst 3
 cli m21 --inputs "$cap" --arms s296 bucket_maps --rounds 13 lab --vendor-solution 13001+23001 --burst 3
 cli m21b --inputs "$cap" --arms s296 bucket_maps --rounds 13 lab --vendor-solution 13000+23001 --burst 3
+lab m22 15 --rounding --burst 3
+lab m23 15 --epilogue --burst 3
 python3 -B "$m/opportunity.py" "$root/time.json" "$root/budget.json" \
    --lab "$root/jobs/m01/ffn-lab.json" --roof "$root/jobs/m08/ffn-roof.json"
 python3 -B "$m/flow.py" "$root/jobs/m01/ffn-lab.json" "$root/model.json" \

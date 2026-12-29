@@ -1,0 +1,454 @@
+{
+ "index": "ddcd76dd10a1eb5ccdecefa2728cde241ab7e744b7d58eff3069f2d3bc79ec37",
+ "note": "Sampling only, no weight coding chosen. Header excludes offsets, alignment, decode work.",
+ "sites": {
+  "0": {
+   "topk": {
+    "consecutive_overlap": 0.9861111111111112,
+    "reference_mass": {
+     "1": 0.12401574803149606,
+     "4": 0.4950787401574803,
+     "8": 0.9793307086614174,
+     "16": 0.9950787401574803,
+     "32": 1.0,
+     "64": 1.0
+    },
+    "experts": 21
+   },
+   "gate": {
+    "bytes": 402653184,
+    "empirical_entropy_bit": 7.020036282244646,
+    "zero": 0.013971678912639618,
+    "outside_signed6": 0.2913808176914851,
+    "outside_signed7": 0.04918129493792852,
+    "groups": {
+     "16": {
+      "zero": 0,
+      "six": 859926,
+      "seven": 12388013,
+      "count": 25165824,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.03417038917541504,
+      "sevenbit_fraction": 0.4922554095586141,
+      "ideal_bits_with_2bit_header": 7.598574201265971
+     },
+     "64": {
+      "zero": 0,
+      "six": 31105,
+      "seven": 903923,
+      "count": 6291456,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.004944006601969401,
+      "sevenbit_fraction": 0.1436746915181478,
+      "ideal_bits_with_2bit_header": 7.882631301879883
+     },
+     "256": {
+      "zero": 0,
+      "six": 0,
+      "seven": 2017,
+      "count": 1572864,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0,
+      "sevenbit_fraction": 0.0012823740641276042,
+      "ideal_bits_with_2bit_header": 8.006530125935871
+     },
+     "1024": {
+      "zero": 0,
+      "six": 0,
+      "seven": 0,
+      "count": 393216,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0,
+      "sevenbit_fraction": 0.0,
+      "ideal_bits_with_2bit_header": 8.001953125
+     }
+    }
+   },
+   "down": {
+    "bytes": 201326592,
+    "empirical_entropy_bit": 7.133812446213822,
+    "zero": 0.05498345196247101,
+    "outside_signed6": 0.3547383596499761,
+    "outside_signed7": 0.08122727274894714,
+    "groups": {
+     "16": {
+      "zero": 0,
+      "six": 69944,
+      "seven": 3723330,
+      "count": 12582912,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0055586496988932295,
+      "sevenbit_fraction": 0.29590368270874023,
+      "ideal_bits_with_2bit_header": 7.823537667592366
+     },
+     "64": {
+      "zero": 0,
+      "six": 842,
+      "seven": 96237,
+      "count": 3145728,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0002676645914713542,
+      "sevenbit_fraction": 0.030592918395996094,
+      "ideal_bits_with_2bit_header": 8.000389417012531
+     },
+     "256": {
+      "zero": 0,
+      "six": 27,
+      "seven": 1434,
+      "count": 786432,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 3.4332275390625e-05,
+      "sevenbit_fraction": 0.00182342529296875,
+      "ideal_bits_with_2bit_header": 8.00595474243164
+     },
+     "1024": {
+      "zero": 0,
+      "six": 0,
+      "seven": 0,
+      "count": 196608,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0,
+      "sevenbit_fraction": 0.0,
+      "ideal_bits_with_2bit_header": 8.001953125
+     }
+    }
+   }
+  },
+  "12": {
+   "topk": {
+    "consecutive_overlap": 0.8859126984126984,
+    "reference_mass": {
+     "1": 0.12401574803149606,
+     "4": 0.4714566929133858,
+     "8": 0.8454724409448819,
+     "16": 0.9793307086614174,
+     "32": 1.0,
+     "64": 1.0
+    },
+    "experts": 28
+   },
+   "gate": {
+    "bytes": 402653184,
+    "empirical_entropy_bit": 7.150746364090709,
+    "zero": 0.0119130810101827,
+    "outside_signed6": 0.34633026023705804,
+    "outside_signed7": 0.0652937243382136,
+    "groups": {
+     "16": {
+      "zero": 0,
+      "six": 121556,
+      "seven": 9238219,
+      "count": 25165824,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.004830201466878255,
+      "sevenbit_fraction": 0.36709384123484295,
+      "ideal_bits_with_2bit_header": 7.753075957298279
+     },
+     "64": {
+      "zero": 0,
+      "six": 3462,
+      "seven": 282682,
+      "count": 6291456,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0005502700805664062,
+      "sevenbit_fraction": 0.04493109385172526,
+      "ideal_bits_with_2bit_header": 7.985768636067708
+     },
+     "256": {
+      "zero": 0,
+      "six": 0,
+      "seven": 18,
+      "count": 1572864,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0,
+      "sevenbit_fraction": 1.1444091796875e-05,
+      "ideal_bits_with_2bit_header": 8.007801055908203
+     },
+     "1024": {
+      "zero": 0,
+      "six": 0,
+      "seven": 0,
+      "count": 393216,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0,
+      "sevenbit_fraction": 0.0,
+      "ideal_bits_with_2bit_header": 8.001953125
+     }
+    }
+   },
+   "down": {
+    "bytes": 201326592,
+    "empirical_entropy_bit": 7.265836543709436,
+    "zero": 0.010911996165911356,
+    "outside_signed6": 0.3864684998989105,
+    "outside_signed7": 0.08933124442895254,
+    "groups": {
+     "16": {
+      "zero": 0,
+      "six": 35407,
+      "seven": 3246528,
+      "count": 12582912,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0028138955434163413,
+      "sevenbit_fraction": 0.2580108642578125,
+      "ideal_bits_with_2bit_header": 7.8641752401987715
+     },
+     "64": {
+      "zero": 0,
+      "six": 1252,
+      "seven": 65513,
+      "count": 3145728,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0003980000813802083,
+      "sevenbit_fraction": 0.020826021830240887,
+      "ideal_bits_with_2bit_header": 8.010025978088379
+     },
+     "256": {
+      "zero": 0,
+      "six": 63,
+      "seven": 1365,
+      "count": 786432,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 8.0108642578125e-05,
+      "sevenbit_fraction": 0.001735687255859375,
+      "ideal_bits_with_2bit_header": 8.005996704101562
+     },
+     "1024": {
+      "zero": 0,
+      "six": 0,
+      "seven": 0,
+      "count": 196608,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0,
+      "sevenbit_fraction": 0.0,
+      "ideal_bits_with_2bit_header": 8.001953125
+     }
+    }
+   }
+  },
+  "24": {
+   "topk": {
+    "consecutive_overlap": 0.7559523809523809,
+    "reference_mass": {
+     "1": 0.125,
+     "4": 0.4812992125984252,
+     "8": 0.7578740157480315,
+     "16": 0.9763779527559056,
+     "32": 1.0,
+     "64": 1.0
+    },
+    "experts": 27
+   },
+   "gate": {
+    "bytes": 402653184,
+    "empirical_entropy_bit": 7.120119603105607,
+    "zero": 0.012416007618109385,
+    "outside_signed6": 0.3324762061238289,
+    "outside_signed7": 0.060819139083226524,
+    "groups": {
+     "16": {
+      "zero": 0,
+      "six": 221245,
+      "seven": 9988905,
+      "count": 25165824,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.008791486422220865,
+      "sevenbit_fraction": 0.3969234228134155,
+      "ideal_bits_with_2bit_header": 7.719285090764363
+     },
+     "64": {
+      "zero": 0,
+      "six": 9654,
+      "seven": 383210,
+      "count": 6291456,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0015344619750976562,
+      "sevenbit_fraction": 0.06090958913167318,
+      "ideal_bits_with_2bit_header": 7.9688059488932295
+     },
+     "256": {
+      "zero": 0,
+      "six": 3,
+      "seven": 132,
+      "count": 1572864,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 1.9073486328125e-06,
+      "sevenbit_fraction": 8.392333984375e-05,
+      "ideal_bits_with_2bit_header": 8.007726669311523
+     },
+     "1024": {
+      "zero": 0,
+      "six": 0,
+      "seven": 0,
+      "count": 393216,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0,
+      "sevenbit_fraction": 0.0,
+      "ideal_bits_with_2bit_header": 8.001953125
+     }
+    }
+   },
+   "down": {
+    "bytes": 201326592,
+    "empirical_entropy_bit": 7.250361191874307,
+    "zero": 0.011129250129063925,
+    "outside_signed6": 0.37883280714352924,
+    "outside_signed7": 0.08593921860059102,
+    "groups": {
+     "16": {
+      "zero": 0,
+      "six": 48925,
+      "seven": 3446986,
+      "count": 12582912,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.003888209660847982,
+      "sevenbit_fraction": 0.2739418347676595,
+      "ideal_bits_with_2bit_header": 7.847169955571493
+     },
+     "64": {
+      "zero": 0,
+      "six": 2049,
+      "seven": 80356,
+      "count": 3145728,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0006513595581054688,
+      "sevenbit_fraction": 0.025544484456380207,
+      "ideal_bits_with_2bit_header": 8.005054155985516
+     },
+     "256": {
+      "zero": 0,
+      "six": 94,
+      "seven": 1866,
+      "count": 786432,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.00011952718098958333,
+      "sevenbit_fraction": 0.00237274169921875,
+      "ideal_bits_with_2bit_header": 8.005320231119793
+     },
+     "1024": {
+      "zero": 0,
+      "six": 0,
+      "seven": 0,
+      "count": 196608,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0,
+      "sevenbit_fraction": 0.0,
+      "ideal_bits_with_2bit_header": 8.001953125
+     }
+    }
+   }
+  },
+  "47": {
+   "topk": {
+    "consecutive_overlap": 0.9732142857142857,
+    "reference_mass": {
+     "1": 0.12401574803149606,
+     "4": 0.49606299212598426,
+     "8": 0.9606299212598425,
+     "16": 0.9990157480314961,
+     "32": 1.0,
+     "64": 1.0
+    },
+    "experts": 17
+   },
+   "gate": {
+    "bytes": 402653184,
+    "empirical_entropy_bit": 7.134871676502849,
+    "zero": 0.012293952206770578,
+    "outside_signed6": 0.3376196150978406,
+    "outside_signed7": 0.06301897267500559,
+    "groups": {
+     "16": {
+      "zero": 0,
+      "six": 322242,
+      "seven": 9781052,
+      "count": 25165824,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.012804746627807617,
+      "sevenbit_fraction": 0.38866408665974933,
+      "ideal_bits_with_2bit_header": 7.723531166712443
+     },
+     "64": {
+      "zero": 0,
+      "six": 14160,
+      "seven": 440968,
+      "count": 6291456,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.00225067138671875,
+      "sevenbit_fraction": 0.07008997599283855,
+      "ideal_bits_with_2bit_header": 7.958909352620442
+     },
+     "256": {
+      "zero": 0,
+      "six": 0,
+      "seven": 135,
+      "count": 1572864,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0,
+      "sevenbit_fraction": 8.58306884765625e-05,
+      "ideal_bits_with_2bit_header": 8.007726669311523
+     },
+     "1024": {
+      "zero": 0,
+      "six": 0,
+      "seven": 0,
+      "count": 393216,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0,
+      "sevenbit_fraction": 0.0,
+      "ideal_bits_with_2bit_header": 8.001953125
+     }
+    }
+   },
+   "down": {
+    "bytes": 201326592,
+    "empirical_entropy_bit": 7.227588562593252,
+    "zero": 0.01166453460852305,
+    "outside_signed6": 0.3661726216475169,
+    "outside_signed7": 0.08206646641095479,
+    "groups": {
+     "16": {
+      "zero": 0,
+      "six": 86223,
+      "seven": 3685268,
+      "count": 12582912,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.006852388381958008,
+      "sevenbit_fraction": 0.29287878672281903,
+      "ideal_bits_with_2bit_header": 7.825268824895223
+     },
+     "64": {
+      "zero": 0,
+      "six": 3859,
+      "seven": 102325,
+      "count": 3145728,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0012267430623372395,
+      "sevenbit_fraction": 0.03252824147542318,
+      "ideal_bits_with_2bit_header": 7.99749501546224
+     },
+     "256": {
+      "zero": 0,
+      "six": 160,
+      "seven": 2645,
+      "count": 786432,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.00020345052083333334,
+      "sevenbit_fraction": 0.0033632914225260415,
+      "ideal_bits_with_2bit_header": 8.00424575805664
+     },
+     "1024": {
+      "zero": 0,
+      "six": 0,
+      "seven": 0,
+      "count": 196608,
+      "zero_fraction": 0.0,
+      "sixbit_fraction": 0.0,
+      "sevenbit_fraction": 0.0,
+      "ideal_bits_with_2bit_header": 8.001953125
+     }
+    }
+   }
+  }
+ }
+}

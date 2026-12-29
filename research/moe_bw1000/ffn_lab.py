@@ -162,6 +162,8 @@ def main():
     parser.add_argument("--locality",action="store_true",help="Diagnostic address permutations only")
     parser.add_argument("--residency",action="store_true",help="Limit workgroups using unused dynamic LDS")
     parser.add_argument("--packets",action="store_true",help="Packed expert owner, base row and tail extent")
+    parser.add_argument("--rounding",action="store_true",help="Evaluate finite BF16 and reciprocal lowering")
+    parser.add_argument("--epilogue",action="store_true",help="Evaluate exact Down restoration and stores")
     v=parser.add_mutually_exclusive_group()
     v.add_argument("--vendor",action="store_true",help="Unshuffled image default, diagnostic only")
     v.add_argument("--vendor-solution",choices=["13001+23001","13000+23001"],
@@ -208,6 +210,14 @@ def main():
     if args.packets:
         import ffn_packets
         ffn_packets.trial(paths,report,args,load,oracle,check)
+        return
+    if args.rounding:
+        import ffn_round
+        ffn_round.trial(paths,report,args,load,oracle,check)
+        return
+    if args.epilogue:
+        import ffn_output
+        ffn_output.trial(paths,report,args,load,oracle,check)
         return
     if args.locality:
         import ffn_locality
