@@ -54,6 +54,8 @@ def parse(argv=None):
     p.add_argument("--compact-proof",type=Path,help="Paired tail, intermediate and full chain proof")
     p.add_argument("--release-row-control",action="store_true",
                    help="After verification in a new candidate-only worker, release the S296 Down copy")
+    p.add_argument("--pack-per-layer",action="store_true",
+                   help="Keep only one GPU layout even while loading. Requires the solo release check.")
     p.add_argument("--candidate-first",action="store_true",
                    help="Capture the alternate Decode graph first. Logical slots and request order stay fixed.")
     p.add_argument("--pool-pairs",type=int,choices=(1,4),default=1,
@@ -97,6 +99,8 @@ def parse(argv=None):
     if a.release_row_control and not (a.solo_decode and a.packed_decode and a.verify_projection
                                       and a.task=="fixed"):
         p.error("drop the control only after verifying both projections on a packed standalone fixed run")
+    if a.pack_per_layer and not a.release_row_control:
+        p.error("per-layer packing requires the complete single-slot projection check")
     if a.task in ("fixed","natural"):
         try:
             mode=physical(a.arms,a.packed_decode)
@@ -176,6 +180,7 @@ class Study:
         self.plan["decode_pair"]=a.decode_pair
         if a.packed_decode: self.plan["packed_decode"]=a.packed_decode
         if a.release_row_control: self.plan["release_row_control"]=True
+        if a.pack_per_layer: self.plan["pack_per_layer"]=True
         self.plan["candidate_first"]=a.candidate_first
         self.plan["standalone"]=bool(a.solo_decode)
         self.plan["pool_pairs"]=a.pool_pairs

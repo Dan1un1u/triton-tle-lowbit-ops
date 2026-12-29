@@ -328,3 +328,11 @@ python3 -B "$m/flow.py" "$root/jobs/decpmc/ffn-dec-pmc.json" decode-flow.json --
 ```
 
 若在个人机器没有相应采集，用 `cli m69cap --trace-decode --trace-post capture`。每个 job 名只能用一次。M110 的释放命令仅适用于单独候选图、已经实机逐位检查且所有 Prefill 均为 8192 的一次性进程。重启会从干净的原始检查点再加载。双臂严禁释放对照。物理宽度 16、32、128、2048 分别对应标签 d16、d32、d128、d2048，叠加行距 2112 时加前缀 p。Decode 的 60 至 79 模式每四个按相同顺序切换物理宽度。核对计划中的 packed_decode、运行回执中 overrides.tail.mode 和 packing，不能只看继承自 S296 的 wave_tail.mode。
+
+## M118　权重常驻和峰值分开检验
+
+仅在独立模型进程的固定轨迹复跑中，将 `--pack-per-layer` 和 `--release-row-control` 一起使用。需要指定唯一的 `--arms pd16+cross` 或其它通过对拍的面板候选、`--solo-decode rgt`、配套的 `--packed-decode`、三份算子证明、`--verify-projection` 和 `fixed`。同进程 S296 A/B 禁用此选项。该实验不修改任何磁盘权重。
+
+第一次单 token 图捕获前，每次只在 GPU 上处理一层。先对 192 MiB 原权重做布局转换，反向重排后完整比较，再写回临时进程的原设备地址并与转换结果核对。48 层地址互不重叠，图录制前后相同。启动验证的原版 Down 通过逆变换按需读取。逐位对拍结束后禁止逆变换和任何未验证路径。按同时存活的临时张量应为 384 MiB 而非 9 GiB。专用分配器的保留量以及模型其它张量须另看设备采样，不能将 384 MiB 当成整机峰值。
+
+先跑常规双图，再比较两次独立单图。第一种保留一套对照直到启动对拍结束。第二种逐层准备，在回执中检查 `packing.per_layer`、`pointers_unchanged`、`extra_allocated=0`、`largest_live_scratch=402653184` 及 `single_copy.allow_recover_in_timing=false`。两次均检查 192 个站点、每次 127 次图重放和固定轨迹的输出校验。独立单图只用于验证部署，不可替代交替测时。

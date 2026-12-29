@@ -159,7 +159,10 @@ def trial(engine,report,args,plan):
         assert plan["standalone"] and plan["packed_decode"] and not natural and len(arms)==1
         assert report["projection_audit"]["verified"]["bit_differences"]==0
         released=report["single_copy"]=rpc(engine,"release_row_control",arms[0])
-        assert released["bytes_released"]==report["ffn_graphs"]["packing"]["bytes"]
+        if plan.get("pack_per_layer"):
+            assert released["per_layer"] and not released["bytes_released"]
+        else:
+            assert released["bytes_released"]==report["ffn_graphs"]["packing"]["bytes"]
         print("Down memory after releasing the control",released,flush=True)
     pools=plan.get("pool_pairs",1)
     for i in range(-2*pools,len(cases)):

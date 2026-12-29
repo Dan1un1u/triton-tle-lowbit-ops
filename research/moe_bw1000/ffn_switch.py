@@ -89,10 +89,14 @@ class Pair:
         from ffn_recipe import physical
         self.packed=plan.get("packed_decode")
         layout=physical(plan["arms"],self.packed)
+        self.stage=layout if plan.get("pack_per_layer") else None
         if layout:
-            from ffn_dw_live import Bank
-            self.bank=Bank(w,layout)
-            self.proof["packing"]=self.bank.proof
+            if self.stage:
+                assert self.standalone and self.packed and plan["release_row_control"]
+            else:
+                from ffn_dw_live import Bank
+                self.bank=Bank(w,layout)
+                self.proof["packing"]=self.bank.proof
             if self.packed:
                 check=plan["decode_checked"]["compact"]
                 assert check["mode"]==self.packed and check["checks"]==[0]*4 and check["chain_mismatch"]==0
@@ -204,6 +208,10 @@ class Pair:
         assert not torch.cuda.is_current_stream_capturing()
         self.box=box
         self.key=f.batch_descriptor
+        if self.stage:
+            from ffn_dw_live import StreamBank
+            self.bank=StreamBank(self.w,self.stage)
+            self.proof["packing"]=self.bank.proof
         slots=_counters(self.w)
         empty=copy.deepcopy(_state(slots))
         assert not any(empty.values()),_public(empty)

@@ -268,6 +268,10 @@ class AuditTest(unittest.TestCase):
             launch.parse(common+opt)
         solo=[x.replace("--decode-pair","--solo-decode") for x in common if x!="s296"]
         self.assertTrue(launch.parse(solo+opt).release_row_control)
+        self.assertTrue(launch.parse(solo+["--pack-per-layer"]+opt).pack_per_layer)
+        for trial in (common,solo):
+            with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+                launch.parse(trial+["--pack-per-layer"]+opt[:-2]+["fixed"])
         for bad in ("--packed-decode 62","--compact-proof z","--packed-decode 76 --compact-proof z",
                     "d32+cross","tier61+cross --packed-decode 62 --compact-proof z"):
             with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):

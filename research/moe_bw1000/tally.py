@@ -78,8 +78,16 @@ def check_graphs(raw,plan):
     if plan.get("release_row_control"):
         assert solo and packed and plan["task"]=="fixed" and plan["verify_projection"]
         single=raw["single_copy"]
-        assert single["copies"]==1 and single["mode"]==layout and single["bytes_released"]==9*1024**3
-        assert single["allocated_before"]-single["allocated_after"]==single["bytes_released"]
+        assert single["copies"]==1 and single["mode"]==layout
+        if plan.get("pack_per_layer"):
+            assert single["per_layer"] and bank["per_layer"] and bank["pointers_unchanged"]
+            assert single["bytes_released"]==bank["extra_allocated"]==0
+            assert single["allow_recover_in_timing"] is False
+            assert single["untimed_controls"]["prefill"]==single["per_layer_reads"]*48>=192
+            assert bank["largest_live_scratch"]==384*1024**2
+        else:
+            assert single["bytes_released"]==9*1024**3 and not bank.get("per_layer")
+            assert single["allocated_before"]-single["allocated_after"]==single["bytes_released"]
     else:
         assert "single_copy" not in raw
     body={k:v for k,v in x.items() if k!="id"}

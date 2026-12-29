@@ -72,3 +72,86 @@ class Bank:
         alt=self.weights[layer]
         assert alt._ffn_panel_mode==self.mode
         return alt
+
+class StreamBank(Bank):
+    """Convert only worker-owned GPU tensors at the start of graph capture.
+
+    Model construction and vLLM's initial eager warmup have finished. The
+    graph will reference the original storage. The calibration controls
+    still run the row-order Down, using a temporary inverse per call. No
+    fallback is allowed once measurement starts. Single-slot test only.
+    """
+    @torch.inference_mode()
+    def __init__(self,worker,mode):
+        from backends.hygon_bw1000 import prefill_moe
+        import tail_live
+        assert not torch.cuda.is_current_stream_capturing()
+        self.compact=False
+        self.mode=mode
+        self.layers=[l for l in worker.model_runner.model.modules() if hasattr(l,"w2_weight")
+                     and tuple(l.w2_weight.shape)==(128,2048,768)]
+        self.weights=[l.w2_weight for l in self.layers]
+        self.keys=[w.data_ptr() for w in self.weights]
+        assert len(self.keys)==len(set(self.keys))==48
+        span=192*1024**2
+        addrs=sorted(self.keys)
+        assert all(a+span<=b for a,b in zip(addrs,addrs[1:]))
+        torch.cuda.synchronize()
+        base=torch.cuda.memory_allocated()
+        start=time.perf_counter()
+        extra=[]
+        for w in self.weights:
+            assert w.is_cuda and w.is_contiguous() and w.dtype==torch.int8 and w.numel()==span
+            assert getattr(w,"_ffn_panel_mode",None) is None
+            temp=panel(w,mode)
+            original=recover(temp,mode)
+            assert torch.equal(original,w)
+            extra.append(torch.cuda.memory_allocated()-base)
+            del original
+            w.copy_(temp)
+            w._ffn_panel_mode=mode
+            assert torch.equal(w,temp)
+            del temp
+        torch.cuda.synchronize()
+        assert all(w.data_ptr()==a for w,a in zip(self.weights,self.keys,strict=True))
+        self.proof=dict(layers=48,mode=mode,panel=list(LAYOUTS[mode]),bytes=48*span,
+                        repack_and_check_s=time.perf_counter()-start,per_layer=True,
+                        extra_allocated=torch.cuda.memory_allocated()-base,
+                        largest_live_scratch=max(extra),pointers_unchanged=True)
+        assert self.proof["extra_allocated"]==0 and max(extra)==span*2,self.proof
+        self.usage=dict(prefill=0,decode=0)
+        self.visits=[0]*48
+
+        def row(w,part):
+            assert not self.compact and not torch.cuda.is_current_stream_capturing()
+            layer=self.keys.index(w.data_ptr())
+            assert getattr(w,"_ffn_panel_mode",mode)==mode and w.shape==self.weights[layer].shape
+            self.usage[part]+=1
+            if part=="prefill": self.visits[layer]+=1
+            return recover(w,self.mode)
+
+        old_projection=prefill_moe._down_projection
+        class RowProjection:
+            def __getitem__(obj,grid):
+                run=old_projection[grid]
+                def checked(x,w,*args,**kwargs):
+                    return run(x,row(w,"prefill"),*args,**kwargs)
+                return checked
+
+        old_tail=tail_live.launch
+        def tail(func,case,kind,*args,**kwargs):
+            if kind==31:
+                case=(case[0],row(case[1],"decode"),*case[2:])
+            else:
+                assert 60<=kind<80 and 60+(kind-60)%4==mode
+            return old_tail(func,case,kind,*args,**kwargs)
+        prefill_moe._down_projection=RowProjection()
+        tail_live.launch=tail
+
+    def release_control(self):
+        assert not self.compact and len(set(self.visits))==1 and self.visits[0]>=4,self.visits
+        assert all(self.lookup(l.w2_weight,i) is self.weights[i] for i,l in enumerate(self.layers))
+        self.compact=True
+        return dict(mode=self.mode,copies=1,bytes_released=0,per_layer=True,
+                    untimed_controls=dict(self.usage),per_layer_reads=self.visits[0],
+                    allow_recover_in_timing=False)
