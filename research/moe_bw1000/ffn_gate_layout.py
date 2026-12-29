@@ -12,7 +12,7 @@ from ffn_compare import probes
 
 
 @triton.jit
-def _panel_dot(X,W,S,U,O,Y,t,j,M:tl.constexpr,P:tl.constexpr,K:tl.constexpr):
+def _panel_dot(X,W,S,U,O,Y,t,j,M:tl.constexpr,P:tl.constexpr,K:tl.constexpr,FIX:tl.constexpr):
     n=t>>23
     e=(t>>16)&127
     r=tl.arange(0,M)
@@ -26,8 +26,16 @@ def _panel_dot(X,W,S,U,O,Y,t,j,M:tl.constexpr,P:tl.constexpr,K:tl.constexpr):
     for p in range(0,2048,64):
         if K==64:
             offset=p*P
+        elif FIX==2:
+            offset=p+(p>>7)*((P-1)*128)
+        elif FIX==3:
+            offset=(p//K)*(K*P)+(p&127)
         else:
             offset=(p//K)*(K*P)+p%K
+        if FIX==1:
+            # p is always a multiple of 64. So is every address increment
+            # after decomposing p into the 128-wide panel and its half.
+            offset=tl.multiple_of(offset,64)
         a=tl.dot(tl.load(x+p),tl.load(w+offset),a,out_dtype=tl.int32)
     sx=tl.load(S+token)
     sw=tl.load(U+1536*e+col)
@@ -38,28 +46,28 @@ def _panel_dot(X,W,S,U,O,Y,t,j,M:tl.constexpr,P:tl.constexpr,K:tl.constexpr):
 
 
 @triton.jit
-def _columns(X,W,S,U,O,Packet,Y,P:tl.constexpr,K:tl.constexpr):
+def _columns(X,W,S,U,O,Packet,Y,P:tl.constexpr,K:tl.constexpr,FIX:tl.constexpr=0):
     i=tl.program_id(0)
     t=tl.load(Packet+i//6)
     n=t>>23
     p=i%6
     if n>0:
         if n>64:
-            _panel_dot(X,W,S,U,O,Y,t,p,128,P,K)
+            _panel_dot(X,W,S,U,O,Y,t,p,128,P,K,FIX)
         elif n<=32:
-            _panel_dot(X,W,S,U,O,Y,t,p,32,P,K)
+            _panel_dot(X,W,S,U,O,Y,t,p,32,P,K,FIX)
         else:
-            _panel_dot(X,W,S,U,O,Y,t,p,64,P,K)
+            _panel_dot(X,W,S,U,O,Y,t,p,64,P,K,FIX)
 
 
 LAYOUTS=dict(mirror=(16,64),one=(1,64),half=(128,64),full=(256,64),
              expert=(1536,64),row128=(1,128),full128=(256,128))
 
 
-def run(d,packet,w,case,ptr):
+def run(d,packet,w,case,ptr,fix=0):
     y=d["x"].new_empty((65536,768),dtype=torch.bfloat16)
     h=_columns[(639*6,)](d["x"],w,d["xs"],d["ws"],d["order"],packet,y,
-                      *LAYOUTS[case],num_warps=8,num_stages=2,enable_fp_fusion=False)
+                      *LAYOUTS[case],fix,num_warps=8,num_stages=2,enable_fp_fusion=False)
     if ptr is not None: ptr["gate"]=h
     return y
 
@@ -82,4 +90,8 @@ def study(paths,r,args,load,oracle,check):
 
     r.update(layouts=LAYOUTS,deployable=False,requirement="One weight allocation reused by both stages")
     calls={name:lambda d,meta,c,s,ptr,case=name:run(d,meta[2],views[case],case,ptr) for name in LAYOUTS}
-    probes(paths,r,args,prepare,oracle,check,calls,True,"gpanel")
+    if args.alignment:
+        for name in ("row128","full128"):
+            for fix,kind in enumerate(("hint","add","mask"),1):
+                calls[name+"_"+kind]=lambda d,m,c,s,ptr,n=name,k=fix:run(d,m[2],views[n],n,ptr,k)
+    probes(paths,r,args,prepare,oracle,check,calls,True,"alignment" if args.alignment else "gpanel")

@@ -377,6 +377,15 @@ class AuditTest(unittest.TestCase):
         for arm in ffn_recipe.SHORT:
             self.assertEqual(ffn_recipe.layout(arm,True),2)
 
+    def test_gate_panel_alignment(self):
+        for panel in (1,16,128,256,1536):
+            for p in range(0,2048,64):
+                ref=p//128*128*panel+p%128
+                self.assertEqual(ref%64,0)
+                self.assertEqual(p+(p>>7)*((panel-1)*128),ref)
+                self.assertEqual((p//128)*128*panel+(p&127),ref)
+                if panel==1: self.assertEqual(p,ref)
+
     def test_integral_partial_bound(self):
         # Even counting -128 on both sides, signed i24 is sufficient for
         # every group input and signed i32 for the whole weighted sum.

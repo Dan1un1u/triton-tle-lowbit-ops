@@ -201,6 +201,7 @@ def main():
     parser.add_argument("--tail-width",action="store_true")
     parser.add_argument("--code-layout",action="store_true")
     parser.add_argument("--gate-layout",action="store_true")
+    parser.add_argument("--alignment",action="store_true",help="Probe equal-address Gate loads")
     parser.add_argument("--orientation",action="store_true")
     parser.add_argument("--siblings",action="store_true")
     parser.add_argument("--radix",action="store_true",help="Diagnostic integer group accumulation")
@@ -288,7 +289,7 @@ def main():
         from ffn_orientation import study
         study(paths,report,args,load,oracle,check)
         return
-    if args.gate_layout:
+    if args.gate_layout or args.alignment:
         from ffn_gate_layout import study
         study(paths,report,args,load,oracle,check)
         return
