@@ -19,6 +19,7 @@ struct Params {
 __device__ __forceinline__ void mma(C& c, V a, V b) {
     asm("v_mmac_i32_16x16x32_i8 %0, %1, %2, %3":"=v"(c):"v"(a.xy),"v"(b.xy),"v"(c));
     asm("v_mmac_i32_16x16x32_i8 %0, %1, %2, %3":"=v"(c):"v"(a.zw),"v"(b.zw),"v"(c));
+    return;
 }
 __device__ __forceinline__ unsigned bits(float x) {
     unsigned b=__float_as_uint(x);
@@ -88,7 +89,7 @@ __global__ __launch_bounds__(256) __attribute__((amdgpu_waves_per_eu(Waves))) vo
         int off=(Ping?(k&1):0)*1024;
         #pragma unroll
         for(int i=0;i<4;i++)
-            rhs[i]=tilebuf[off+512+loc<Xor>(wn*64+i*16+l,g)];
+            rhs[i]=tilebuf[off+512+loc<Xor>(wn*64+i*16+(l%4)*4+l/4,g)];
         #pragma unroll
         for(int base=0;base<4;base+=Batch) {
             V lhs[Batch];

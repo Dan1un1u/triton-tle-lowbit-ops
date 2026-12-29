@@ -50,10 +50,10 @@ def extract(f):
     data=f.read_bytes()
     raw=json.loads(data)
     assert raw.get("complete") or raw.get("verified"),f
-    compact=dict(sha256=sha256(data).hexdigest(),unit="us",study=raw.get("study",raw.get("commit")),
+    compact=dict(sha256=sha256(data).hexdigest(),unit="us",study=raw.get("study",raw.get("commit",raw.get("source"))),
                  fixture=raw.get("index",raw.get("capture")),bus=raw["bus"])
     for k in ("library","so","code","layers","steps","batch","diagnostic","diagnostic_only",
-              "reference","binaries","libraries","py","model_load","rates"):
+              "reference","binaries","libraries","py","model_load","rates","fragments","alternative","controls","accepted"):
         if k in raw: compact[k]=raw[k]
     by=defaultdict(list)
     if isinstance(raw.get("tests"),list) and raw["tests"]:
@@ -61,7 +61,10 @@ def extract(f):
         for row in raw["tests"]:
             i=str(row["site"])
             checks[i]={k:row[k] for k in ("checks","errors","verified","timed_output_exact",
-                           "alloc_bytes","first_use_s","load","post_probe_peak_bytes") if k in row}
+                           "alloc_bytes","first_use_s","load","post_probe_peak_bytes","tile_count") if k in row}
+            for name,v in row.items():
+                if isinstance(v,dict) and "limits" in v:
+                    checks[i][name]={n:v[n] for n in ("limits","occupancy_in_asm","exact")}
             if "vendor" in row:
                 obj=row["vendor"]
                 checks[i]["vendor"]={k:obj[k] for k in ("solution","config","l2")}

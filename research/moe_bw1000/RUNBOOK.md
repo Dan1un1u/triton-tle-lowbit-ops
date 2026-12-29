@@ -63,7 +63,7 @@ lab() {
 }
 lab m01 15 --parts --burst 3
 lab m02 9 --pmc
-lab m03 11 --vendor --burst 2
+lab m03 11 --vendor --burst 2  # image default only, slower unshuffled control
 cli m04 --inputs "$cap" --arms s296 strip2048 strip1024 strip512 strip256 --rounds 15 lab --burst 3
 cli m05 --inputs "$cap" --arms s296 bucket bucket_maps --rounds 19 lab --parts --burst 4
 lab m06 9 --coop --burst 2
@@ -79,6 +79,10 @@ lab m15 15 --stagger --burst 3
 lab m16 15 --locality --burst 4
 lab m17 33 --decode --locality --burst 4
 lab m18 15 --residency --burst 3
+cli m19 --inputs "$cap" --arms s296 bucket_maps --rounds 19 lab --parts --boundary --burst 4
+lab m20 15 --packets --burst 3
+cli m21 --inputs "$cap" --arms s296 bucket_maps --rounds 13 lab --vendor-solution 13001+23001 --burst 3
+cli m21b --inputs "$cap" --arms s296 bucket_maps --rounds 13 lab --vendor-solution 13000+23001 --burst 3
 python3 -B "$m/opportunity.py" "$root/time.json" "$root/budget.json" \
    --lab "$root/jobs/m01/ffn-lab.json" --roof "$root/jobs/m08/ffn-roof.json"
 python3 -B "$m/flow.py" "$root/jobs/m01/ffn-lab.json" "$root/model.json" \
@@ -95,6 +99,8 @@ python3 -B "$m/flow.py" "$root/jobs/m01/ffn-lab.json" "$root/model.json" \
 
 ~~~bash
 cli trial --arms s296 bucket_maps --op-proof "$root/jobs/m05" --rounds 16 fixed
+cli boundary --arms s296 s296+cross --op-proof "$root/jobs/m13" --rounds 16 fixed
+cli combined --arms s296 bucket_maps+cross --op-proof "$root/jobs/m19" --rounds 16 fixed
 python3 -B "$m/tally.py" "$root/jobs/trial" "$root/trial.json"
 cli first --arms s296 bucket_maps --op-proof "$root/jobs/m05" --limit 12 natural
 python3 -B "$m/tally.py" "$root/jobs/first" "$root/first.json"

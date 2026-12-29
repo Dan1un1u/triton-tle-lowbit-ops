@@ -59,8 +59,9 @@ def trial(paths,report,args,load,oracle,check):
         print("results",d["call"],{k:(v["code_diff"],v["scale_diff"],v["output_l2"]) for k,v in comp.items()},flush=True)
         assert comp["s296"]["ok"] and comp["s296"]["exact"]
         del raw,ref
-        part,_=paired({k:lambda v=v:direct(d,v) for k,v in modes.items()},rounds=report["rounds"],burst=args.burst)
-        full,outputs=paired({k:lambda v=v:run(d,v) for k,v in modes.items()},rounds=report["rounds"],burst=args.burst)
+        passed={k:v for k,v in modes.items() if comp[k]["ok"]}
+        part,_=paired({k:lambda v=v:direct(d,v) for k,v in passed.items()},rounds=report["rounds"],burst=args.burst)
+        full,outputs=paired({k:lambda v=v:run(d,v) for k,v in passed.items()},rounds=report["rounds"],burst=args.burst)
         for k,o in outputs.items():
             if comp[k]["exact"]: assert torch.equal(o[-1],d["out"])
         print("gate",part["median_us"],"chain",full["median_us"],flush=True)

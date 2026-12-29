@@ -14,6 +14,21 @@ def run(report,args):
     fn=lib.ffn_roof
     fn.argtypes=[ct.c_void_p,ct.c_int,ct.c_void_p,ct.c_void_p]
     fn.restype=ct.c_int
+    raw=torch.randint(-127,128,(32,64),generator=torch.Generator().manual_seed(296),dtype=torch.int8)
+    mat=raw.cuda()
+    want=raw[:16].int()@raw[16:].int().T
+    lane=torch.arange(64)
+    patterns={"interleaved":lane[:,None]//16+4*torch.arange(4),
+              "contiguous":4*(lane[:,None]//16)+torch.arange(4)}
+    fragments={}
+    for mode in (23,24):
+        output=torch.empty((64,4),device="cuda",dtype=torch.int32)
+        assert not fn(torch.cuda.current_stream().cuda_stream,mode,mat.data_ptr(),output.data_ptr())
+        got=output.cpu()
+        err={key:int((got!=want[(lane%16)[:,None],cols]).sum()) for key,cols in patterns.items()}
+        fragments[mode]=err
+        print("register mapping",mode,err,flush=True)
+    Path("ffn-fragments.json").write_text(json.dumps(fragments)+"\n")
     a=torch.full((1<<27,),0x01010101,device="cuda",dtype=torch.int32)
     b=torch.randint(-(1<<30),1<<30,a.shape,device=a.device,dtype=a.dtype)
     def kernel(mode):
@@ -61,6 +76,6 @@ def run(report,args):
             rates[name]=dict(bytes=size,GBs=size/t/1.e3)
     print("hardware probes",rates,flush=True)
     result=dict(dev=report["device"],bus=report["bus"],study=report["study"],code=sig,
-                checks=checks,index=report["index"],timings=times,rates=rates,
+                checks=checks,index=report["index"],timings=times,rates=rates,fragments=fragments,
                 complete=len(certified)==len(methods),verified=True)
     Path("ffn-roof.json").write_text(json.dumps(result,allow_nan=False)+"\n")

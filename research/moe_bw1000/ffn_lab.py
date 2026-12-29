@@ -131,9 +131,9 @@ def one(d,report,args):
         stats["alloc_bytes"]=mem
         stats["parts"]=benchmark(part,report["rounds"],args.burst)
         print("parts",name,stats["parts"]["median_us"],flush=True)
-    if args.vendor:
+    if args.vendor or args.vendor_solution:
         from ffn_vendor import compare
-        stats["vendor"]=compare(d,report["rounds"],args.burst,report["arms"])
+        stats["vendor"]=compare(d,report["rounds"],args.burst,report["arms"],args.vendor_solution)
     if args.boundary:
         from ffn_boundary import trial
         trial(d,report,stats,args)
@@ -161,7 +161,11 @@ def main():
     parser.add_argument("--stagger",action="store_true")
     parser.add_argument("--locality",action="store_true",help="Diagnostic address permutations only")
     parser.add_argument("--residency",action="store_true",help="Limit workgroups using unused dynamic LDS")
-    parser.add_argument("--vendor",action="store_true")
+    parser.add_argument("--packets",action="store_true",help="Packed expert owner, base row and tail extent")
+    v=parser.add_mutually_exclusive_group()
+    v.add_argument("--vendor",action="store_true",help="Unshuffled image default, diagnostic only")
+    v.add_argument("--vendor-solution",choices=["13001+23001","13000+23001"],
+                   help="AITER shuffled W16A16 kernels using the official image layout")
     parser.add_argument("--pmc",action="store_true")
     parser.add_argument("--roof",action="store_true")
     parser.add_argument("--decode",action="store_true")
@@ -200,6 +204,10 @@ def main():
     if args.residency:
         import ffn_residency
         ffn_residency.trial(paths,report,args,load)
+        return
+    if args.packets:
+        import ffn_packets
+        ffn_packets.trial(paths,report,args,load,oracle,check)
         return
     if args.locality:
         import ffn_locality

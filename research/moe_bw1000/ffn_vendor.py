@@ -121,7 +121,7 @@ def routed_reference(d,x,weight,ids):
     return ref[-1].half()
 
 
-def compare(d,n,burst,arms=("s296",)):
+def compare(d,n,burst,arms=("s296",),tuned=None):
     import aiter
     import aiter.fused_moe_asm_wna16 as asm
     x=d["gate_input"].half().contiguous()
@@ -132,7 +132,17 @@ def compare(d,n,burst,arms=("s296",)):
     s1=gate_weight_column_order(d["ws"],packed=False)
     w1=(w1.float()*s1.view(128,1536,1)).half().contiguous()
     w2=(d["dw"].float()*d["dws"].view(128,2048,1)).half().contiguous()
-    sol=asm.get_moe_asm_solution(asm.get_gfx(),8192,768,2048,128,8,asm.MoeQuantType.NO_QUANT,0)
+    # The S296 official BF16 tuning table uses the shuffled 128-row solution.
+    # For the FP16 interface test keep the tuning separate and validate every
+    # tensor against its unshuffled reference before accepting any timings.
+    sh=int(tuned is not None)
+    sol=tuned or asm.get_moe_asm_solution(asm.get_gfx(),8192,768,2048,128,8,asm.MoeQuantType.NO_QUANT,0)
+    if sh:
+        from vllm_hcu.patches.patch_aiter_moe_bf16_fp16 import _asm_shuffle_weight_b8
+        w1k=_asm_shuffle_weight_b8(w1,stage=1)
+        w2k=_asm_shuffle_weight_b8(w2,stage=2)
+    else:
+        w1k,w2k=w1,w2
     cfg=asm.decode_sol_w8a8_c(sol)
     print("FP16 AITER",sol,cfg,flush=True)
     tmp=torch.empty_like(x)
@@ -142,17 +152,17 @@ def compare(d,n,burst,arms=("s296",)):
     h=torch.empty((65536,768),device=x.device,dtype=x.dtype)
     y=torch.empty((8192,8,2048),device=x.device,dtype=x.dtype)
     def vendor_gate():
-        aiter.asm_fmoe_a8(g,x,w1,w1,order,ones,groups,real,8,None,None,None,20,cfg["SOL_ID1"],0,0,0)
+        aiter.asm_fmoe_a8(g,x,w1k,w1k,order,ones,groups,real,8,None,None,None,20,cfg["SOL_ID1"],0,0,sh)
         return g
     def vendor_sw():
         aiter.silu_and_mul(h,g)
         return h
     def vendor_down():
-        aiter.asm_fmoe_a8(y,h,w2,w2,order,ones,groups,real,8,None,None,None,21,cfg["SOL_ID2"],0,0,0)
+        aiter.asm_fmoe_a8(y,h,w2k,w2k,order,ones,groups,real,8,None,None,None,21,cfg["SOL_ID2"],0,0,sh)
         return y.view(65536,2048)
     def vendor_all():
-        return asm.fused_experts_asm_impl(x,w1,w2,w,ids,x.dtype,activation="silu",is_gated=True,
-                global_num_experts=128,use_shuffle=0,solution_id=sol,routed_scaling_factor=d["factor"])
+        return asm.fused_experts_asm_impl(x,w1k,w2k,w,ids,x.dtype,activation="silu",is_gated=True,
+                global_num_experts=128,use_shuffle=sh,solution_id=sol,routed_scaling_factor=d["factor"])
     meta=ops.maps(d["counts"])
     ap=dict(num_warps=4,num_stages=2,enable_fp_fusion=False)
     def qgate():
@@ -180,8 +190,8 @@ def compare(d,n,burst,arms=("s296",)):
     assert router.shape==(128,2048)
     def vendor_routed():
         _,mass,path=dispatch(x,router)
-        return asm.fused_experts_asm_impl(x,w1,w2,mass,path,x.dtype,activation="silu",is_gated=True,
-                global_num_experts=128,use_shuffle=0,solution_id=sol,routed_scaling_factor=d["factor"])
+        return asm.fused_experts_asm_impl(x,w1k,w2k,mass,path,x.dtype,activation="silu",is_gated=True,
+                global_num_experts=128,use_shuffle=sh,solution_id=sol,routed_scaling_factor=d["factor"])
     def custom_routed(arm="s296"):
         _,mass,path=dispatch(x,router)
         c,s=encode(x)
@@ -200,7 +210,7 @@ def compare(d,n,burst,arms=("s296",)):
             assert val[tag+"_"+arm]<.01
     methods={"gate":(vendor_gate,qgate),"swiglu":(vendor_sw,qsw),
              "down":(vendor_down,qdown),"moe":(vendor_all,all_moe),"routed":(vendor_routed,custom_routed)}
-    report=dict(solution=sol,config=cfg,l2=val,runs={})
+    report=dict(solution=sol,config=dict(cfg,use_shuffle=sh),l2=val,runs={})
     for k,(f1,f2) in methods.items():
         fns={"fp16":f1,"custom":f2}
         if k in ("moe","routed"):

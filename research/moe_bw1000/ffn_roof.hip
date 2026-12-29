@@ -6,6 +6,20 @@ using U4=unsigned __attribute__((ext_vector_type(4)));
 using U2=unsigned __attribute__((ext_vector_type(2)));
 using I4=int __attribute__((ext_vector_type(4)));
 
+template<bool Perm>
+__global__ void fragment(const U4* in,I4* result) {
+    const int g=threadIdx.x/16,l=threadIdx.x%16;
+    const int rhs=Perm?(l%4)*4+l/4:l;
+    U4 x=in[l*4+g],w=in[64+rhs*4+g];
+    I4 u={},v;
+    asm volatile("s_nop 2\n\tv_mmac_i32_16x16x32_i8 %0, %1, %2, %3\n\ts_nop 2"
+                 :"=&v"(v):"v"(x.xy),"v"(w.xy),"v"(u));
+    asm volatile("s_nop 2\n\tv_mmac_i32_16x16x32_i8 %0, %1, %2, %3\n\ts_nop 2"
+                 :"=&v"(u):"v"(x.zw),"v"(w.zw),"v"(v));
+    result[threadIdx.x]=u;
+    return;
+}
+
 template<int N>
 __global__ __launch_bounds__(256) void compute(const U2* in,int* result) {
     int t=blockIdx.x*256+threadIdx.x;
@@ -17,6 +31,7 @@ __global__ __launch_bounds__(256) void compute(const U2* in,int* result) {
         for(int j=0;j<32;j++)
             asm volatile("v_mmac_i32_16x16x32_i8 %0, %1, %2, %0":"+v"(acc[j%N]):"v"(a),"v"(b));
     }
+    asm volatile("s_nop 2" ::: "memory");
     int r=0;
     #pragma unroll
     for(int k=0;k<N;k++) r+=acc[k][0]+acc[k][1]+acc[k][2]+acc[k][3];
@@ -47,6 +62,8 @@ extern "C" int ffn_roof(hipStream_t st,int mode,void *a,void *b) {
     case 16: compute<16><<<1280,256,0,st>>>((U2*)a,(int*)b);break;
     case 21: load<false><<<16384,256,0,st>>>((U4*)a,(U4*)b);break;
     case 22: load<true><<<16384,256,0,st>>>((U4*)a,(U4*)b);break;
+    case 23: fragment<false><<<1,64,0,st>>>((U4*)a,(I4*)b);break;
+    case 24: fragment<true><<<1,64,0,st>>>((U4*)a,(I4*)b);break;
     default:return -1;
     }
     return int(hipGetLastError());

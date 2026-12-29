@@ -12,6 +12,7 @@ using I4=int __attribute__((ext_vector_type(4)));
 __device__ __forceinline__ void add(I4& a,U4 x,U4 y) {
     asm volatile("v_mmac_i32_16x16x32_i8 %0, %1, %2, %0":"+v"(a):"v"(x.xy),"v"(y.xy));
     asm volatile("v_mmac_i32_16x16x32_i8 %0, %1, %2, %0":"+v"(a):"v"(x.zw),"v"(y.zw));
+    return;
 }
 
 __device__ __forceinline__ float bf(float x) {
@@ -58,7 +59,9 @@ __global__ __launch_bounds__(1024) void whole(Args a) {
     const int tok=fetch && base+local<end ? int(a.order[base+local])>>3 : 0;
     if(fetch && !user){ peak[local]=0;scalex[local]=a.xs[tok]; }
     const U4* x=reinterpret_cast<const U4*>(a.x+tok*2048)+user;
-    const U4* w=reinterpret_cast<const U4*>(a.w+e*(1536*2048))+l*4+g;
+    // Raw MMAC column at register b is g+4*b. Read RHS rows through
+    // this involution to retain the row-wise contiguous epilogue 4*g+b.
+    const U4* w=reinterpret_cast<const U4*>(a.w+e*(1536*2048))+((l%4)*4+l/4)*4+g;
     int offsets[3];
     #pragma unroll
     for(int j=0;j<3;++j) {
@@ -152,7 +155,7 @@ __global__ __launch_bounds__(256) void phased(Args a) {
     const int tok=fetch && base+local<end ? int(a.order[base+local])>>3 : 0;
     if(fetch && !user){peak[local]=0;scalex[local]=a.xs[tok];}
     const U4* x=reinterpret_cast<const U4*>(a.x+tok*2048)+user;
-    const U4* w=reinterpret_cast<const U4*>(a.w+e*(1536*2048))+l*4+g;
+    const U4* w=reinterpret_cast<const U4*>(a.w+e*(1536*2048))+((l%4)*4+l/4)*4+g;
     float maximum[M]={};
     #pragma unroll
     for(int phase=0;phase<Stages;++phase) {
