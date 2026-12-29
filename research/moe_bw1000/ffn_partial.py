@@ -60,6 +60,13 @@ def _partial(X,W,S,U,O,Word,Y,G:tl.constexpr,SMALL:tl.constexpr,FORK:tl.constexp
     if n>0:
         if SMALL==0:
             _block(X,W,S,U,O,Y,t,j,G,128)
+        elif SMALL==96:
+            if n>64:
+                _block(X,W,S,U,O,Y,t,j,G,128)
+            elif n>32:
+                _block(X,W,S,U,O,Y,t,j,G,64)
+            else:
+                _block(X,W,S,U,O,Y,t,j,G,32)
         elif FORK==1:
             if n>SMALL:
                 _block(X,W,S,U,O,Y,t,j,G,128)
@@ -71,6 +78,27 @@ def _partial(X,W,S,U,O,Word,Y,G:tl.constexpr,SMALL:tl.constexpr,FORK:tl.constexp
                 _block(X,W,S,U,O,Y,t,j,G,128)
             else:
                 _block(X,W,S,U,O,Y,t,j,G,SMALL)
+
+
+# Two references to the same JIT object. The live Down observer sees only the
+# downstream invocation. Qwen Down needs no token permutation, so its fifth
+# pointer repeats X and is unused in the specialization.
+down_kernel=_partial
+
+
+def adaptive(x,w,sx,sw,order,packet,gate,short,ptr=None,priority=False):
+    assert short in (16,32,64,96)
+    assert (gate and order is not None) or (not gate and order is None)
+    buf=torch.empty((65536,768 if gate else 2048),device=x.device,dtype=torch.bfloat16)
+    op=_partial if gate else down_kernel
+    kw={} if gate else dict(sched_latency="mmac5-ds6")
+    if priority:
+        kw=dict(kpack=2) if gate else dict(sched_latency="mmac5-ds10")
+    h=op[(ops.TILES*(12 if gate else 16),)](
+        x,w,sx,sw,order if gate else x,packet,buf,gate,short,0,
+        num_warps=4 if gate else 8,num_stages=2,enable_fp_fusion=False,**kw)
+    if ptr is not None: ptr["gate" if gate else "down"]=h
+    return buf
 
 
 def launch(d,gate,meta,k,ptr=None,stream=None):

@@ -3,6 +3,29 @@
 # Each variant retains packed p16n weights, 128 row ownership and the S296
 # row-scale contract. The gate keys are launch modes in ffn_round.gate.
 # No microbenchmark sinks or naive reciprocal choices are allowed here.
+# Gate and Down independently select their minimum live M. Two-stage
+# thresholds use 96 (32 then 64) as a tag, never as a tensor extent.
+SHORT={
+    "g40":(64,0),
+    "d40":(0,32),
+    "gd40":(64,32),
+    "tree40":(96,96),
+    "gg40":(96,32),
+    "dd40":(64,96),
+    "u40":(64,16),
+    "g41":(64,32),
+    "d41":(64,32),
+    "gd41":(64,32),
+    "tt41":(96,96),
+    "dt41":(64,96),
+}
+
+
+def load_priority(arm,gate):
+    if gate: return arm in ("g41","gd41")
+    return arm in ("d41","gd41","tt41","dt41")
+
+
 EXACT={
     "dn23":(-1,"schedule"),
     "rn23":(1,"schedule"),
@@ -14,6 +37,7 @@ EXACT={
     "pr27":(1,"schedule"),
     "du35":(9,"schedule"),
     "dx35":(10,"schedule"),
+    **{name:(10,"schedule") for name in SHORT},
 }
 
 
@@ -22,7 +46,7 @@ def dual(arm):
 
 
 def packet(arm):
-    return arm in ("p27","px27","pr27") or dual(arm)
+    return arm in ("p27","px27","pr27") or dual(arm) or arm in SHORT
 
 
 def layout(arm,shared):

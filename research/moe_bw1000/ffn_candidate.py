@@ -5,7 +5,7 @@ import triton.language as tl
 
 from qwen3_int8.int8_gemm import _scaled_gemm_tile
 import ffn_ops as ops
-from ffn_recipe import EXACT,routing,packet,dual,layout,descriptor
+from ffn_recipe import EXACT,SHORT,routing,packet,dual,layout,descriptor,load_priority
 
 
 @triton.jit
@@ -77,6 +77,10 @@ def view(meta,arm,gate):
 
 
 def project(d,meta,arm,store=None):
+    if arm in SHORT and SHORT[arm][0]:
+        from ffn_partial import adaptive
+        return adaptive(d["x"],d["w"],d["xs"],d["ws"],d["order"],meta[2],True,
+                        SHORT[arm][0],store,load_priority(arm,True))
     mode=EXACT.get(arm,(-1,None))[0]
     if mode==-1: return ops.gate(d,meta,store)
     import ffn_round
@@ -86,6 +90,9 @@ def project(d,meta,arm,store=None):
 
 
 def restore(c,s,w,ws,meta,arm,store=None):
+    if arm in SHORT and SHORT[arm][1]:
+        from ffn_partial import adaptive
+        return adaptive(c,w,s,ws,None,meta[2],False,SHORT[arm][1],store,load_priority(arm,False))
     key=EXACT.get(arm,(None,"s296"))[1]
     if key=="s296": return ops.down(c,s,w,ws,meta,store)
     import ffn_output
@@ -137,10 +144,17 @@ def counters(record,d,meta,h,c,s,y,z,arms):
         down=restore(c,s,d["dw"],d["dws"],args,arm,st)
         assert torch.equal(gate.view(torch.int16),h.view(torch.int16))
         assert torch.equal(down.view(torch.int16),y.view(torch.int16))
-        if EXACT[arm][0]>=0:
+        short_gate,short_down=SHORT.get(arm,(0,0))
+        if short_gate:
+            record("gate_"+arm,ops.TILES*12,st["gate"],
+                   [d["x"],d["w"],d["xs"],d["ws"],d["order"],args[2]],gate)
+        elif EXACT[arm][0]>=0:
             record("gate_"+arm,ops.TILES*12,st["gate"],
                    [d["x"],d["w"],d["xs"],d["ws"],*view(args,arm,True),d["order"],d["xs"]],gate)
-        if EXACT[arm][1]!="s296":
+        if short_down:
+            record("down_"+arm,ops.TILES*16,st["down"],
+                   [c,d["dw"],s,d["dws"],c,args[2]],down)
+        elif EXACT[arm][1]!="s296":
             record("down_"+arm,ops.TILES*16,st["down"],
                    [c,d["dw"],s,d["dws"],*view(args,arm,False)],down)
 
@@ -178,6 +192,9 @@ class Live:
         self.encode=Stamp(ops.gate_panel,"_encode_product")
         if self.down_mode=="s296":
             self.down=Stamp(ops.expert,"_down_projection")
+        elif self.variant in SHORT and SHORT[self.variant][1]:
+            import ffn_partial
+            self.down=Stamp(ffn_partial,"down_kernel")
         else:
             import ffn_output
             self.down=Stamp(ffn_output,"_output")

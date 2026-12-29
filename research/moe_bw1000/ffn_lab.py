@@ -197,6 +197,7 @@ def main():
     parser.add_argument("--side",nargs="+",help="Wave-private register and LDS operand experiments")
     parser.add_argument("--balance",action="store_true",help="Reorder expert descriptors with identical executable code")
     parser.add_argument("--partial",action="store_true",help="Compare inline and concurrent expert tail handling")
+    parser.add_argument("--force-full",action="store_true",help="Identical executable with and without padded dots")
     parser.add_argument("--compress",action="store_true",help="Changed post-Down compression, diagnostic only")
     parser.add_argument("--pipeline",nargs="+",help="Hold 128x128 and test register lookahead and unrolling")
     parser.add_argument("--graph-ops",action="store_true",help="Check isolated reversible HIP graph kernel selection")
@@ -235,6 +236,10 @@ def main():
     if args.compress:
         from ffn_zip import study
         study(paths,report,args,load)
+        return
+    if args.force_full:
+        from ffn_force import study
+        study(paths,report,args,load,counts)
         return
     if args.partial:
         from ffn_partial import trial
