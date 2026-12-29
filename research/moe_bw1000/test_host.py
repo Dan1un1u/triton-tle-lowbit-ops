@@ -21,6 +21,25 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_overlap_split(self):
+        import random
+        source=random.Random(120)
+        for counts in ([65536]+[0]*127,[512]*128,[65536-127]+[1]*127,
+                       [0]*127+[65536],*[None]*32):
+            if counts is None:
+                points=[0]+sorted(source.randrange(65537) for _ in range(127))+[65536]
+                counts=[end-start for start,end in zip(points,points[1:])]
+            starts=[]
+            row=0
+            for n in counts:
+                starts.extend(range(row,row+n,128))
+                row+=n
+            self.assertTrue(512<=len(starts)<=639)
+            for k in (192,288,384):
+                self.assertTrue(0<starts[k]<=128*k)
+                self.assertTrue(65536-starts[k]<=128*(639-k))
+                self.assertEqual(k%4,0)
+
     def test_phase_permutations(self):
         offsets=list(range(0,2048,64))
         for lanes in (range(6),range(32)):

@@ -217,6 +217,8 @@ def main():
     parser.add_argument("--alignment",action="store_true",help="Probe equal-address Gate loads")
     parser.add_argument("--orientation",action="store_true")
     parser.add_argument("--priority",action="store_true",help="Same K64 inputs, matched vs changed issue schedule")
+    parser.add_argument("--overlap",type=int,choices=(192,288,384),
+                        help="Split by expert tile for a stream overlap diagnostic")
     parser.add_argument("--phase",action="store_true",help="Keep 64B alignment while staggering expert K reads")
     parser.add_argument("--window",type=int,choices=[0,60,61,62,63],
                         help="CTA grouping for row Gate (0) or a packed Down panel")
@@ -323,6 +325,10 @@ def main():
         return
     if args.window is not None:
         from ffn_window import study
+        study(paths,report,args,load,oracle,check)
+        return
+    if args.overlap:
+        from ffn_overlap import study
         study(paths,report,args,load,oracle,check)
         return
     if args.priority:
