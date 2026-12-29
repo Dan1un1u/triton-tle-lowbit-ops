@@ -1137,6 +1137,35 @@ class SegmentLayout(unittest.TestCase):
             b=k>>7
             self.assertEqual(b^(32768 if b&32768 else 65535),u)
 
+    def test_combined_peak_cost(self):
+        from ffn_peak_message import LOW,COUNT,pack128,unpack128,counts
+        for i in range(128):
+            for base in (LOW,LOW+COUNT-1):
+                words=[(base-1-(j*11%1024))|((j&1)<<15) for j in range(128)]
+                words[i]=base|((i&1)<<15)
+                words[(i+1)%128]=0
+                msg=pack128(words)
+                self.assertLess(msg,1<<1418)
+                self.assertEqual(unpack128(msg),
+                                 [w if base-(w&32767)<1023 else 0 for w in words])
+        try:
+            import numpy as np
+        except ImportError:
+            return
+        # Compare the last-distinguishing-peak algorithm against all
+        # signatures directly, including equal adjacent codes.
+        n,d=25,9
+        q=np.zeros((n+d,2*d+1),dtype=np.int16)
+        for row in range(n+d):
+            q[row,:d]=sorted([127,127-row%2,*(max(0,(j*row)%8-2)
+                                               for j in range(d-2))],reverse=True)
+        hist,sel=counts(q,n,d)
+        for l in range(n):
+            traces={tuple(q[l+k,m+k] for k in range(d+1)) for m in range(d+1)}
+            self.assertEqual(2*len(traces)-1,hist[l])
+        for v,l in zip(sel,sel[1:]):
+            self.assertLess(q[l,l-v],127)
+
     def test_peak_messages(self):
         import itertools
         from ffn_deferred import tradeoff

@@ -235,6 +235,7 @@ def main():
     parser.add_argument("--radix",action="store_true",help="Diagnostic integer group accumulation")
     parser.add_argument("--delta",action="store_true",help="Exact INT8 handoff using 12-bit wires")
     parser.add_argument("--messages",action="store_true",help="Verify fixed and bounded local peaks")
+    parser.add_argument("--peak-message",action="store_true",help="Include the cost of sending a local peak")
     parser.add_argument("--quarter-dw",action="store_true")
     parser.add_argument("--packet64",action="store_true")
     parser.add_argument("--compact-tail",action="store_true")
@@ -312,6 +313,9 @@ def main():
     report["model_load"]=utilization(counts)
     paths=sorted(cases.glob("block*-layer*.pt"))
     assert len(paths)==4 and plan["rounds"]>=3 and args.burst>=1
+    if args.peak_message:
+        from ffn_peak_message import measure
+        return measure(report["reference"]["encode"])
     if args.messages:
         from ffn_deferred import measure
         return measure(report["reference"]["encode"])

@@ -1,0 +1,181 @@
+{
+ "encoding": {
+  "sha256": "d3a3085a3223763e96481a51238c3d28ae90d39d12d50d4cdef20f4d86f087c7",
+  "size": 11112,
+  "vgprs": 131,
+  "spills": 0
+ },
+ "positive_and_negative_inputs": 2051,
+ "peaks": 1025,
+ "changed_fragment_maxima": 18450,
+ "without_fixed_position": true,
+ "local_max": 1,
+ "range_abs": [
+  0.00390625,
+  1.0
+ ],
+ "peak_range": [
+  1.0,
+  256.0
+ ],
+ "used_rows": 4100,
+ "ideal_rne": {
+  "1": {
+   "states": 255,
+   "symbol_bits": 8,
+   "block_bits": 1016,
+   "block_bytes": 127,
+   "min_block_bits_per_entry": 7.9375,
+   "extra_over_128_int8_bits": -8,
+   "saving_ceiling_vs_bf16": 0.50390625,
+   "peak_one_bits": 1023,
+   "peak_at_most_one_bits": 1024
+  },
+  "2": {
+   "states": 445,
+   "symbol_bits": 9,
+   "block_bits": 1118,
+   "block_bytes": 140,
+   "min_block_bits_per_entry": 8.734375,
+   "extra_over_128_int8_bits": 94,
+   "saving_ceiling_vs_bf16": 0.4541015625,
+   "peak_one_bits": 1125,
+   "peak_at_most_one_bits": 1127
+  },
+  "8": {
+   "states": 957,
+   "symbol_bits": 10,
+   "block_bits": 1258,
+   "block_bytes": 158,
+   "min_block_bits_per_entry": 9.828125,
+   "extra_over_128_int8_bits": 234,
+   "saving_ceiling_vs_bf16": 0.3857421875,
+   "peak_one_bits": 1266,
+   "peak_at_most_one_bits": 1268
+  },
+  "32": {
+   "states": 1441,
+   "symbol_bits": 11,
+   "block_bits": 1333,
+   "block_bytes": 167,
+   "min_block_bits_per_entry": 10.4140625,
+   "extra_over_128_int8_bits": 309,
+   "saving_ceiling_vs_bf16": 0.34912109375,
+   "peak_one_bits": 1341,
+   "peak_at_most_one_bits": 1344
+  },
+  "128": {
+   "states": 1855,
+   "symbol_bits": 11,
+   "block_bits": 1379,
+   "block_bytes": 173,
+   "min_block_bits_per_entry": 10.7734375,
+   "extra_over_128_int8_bits": 355,
+   "saving_ceiling_vs_bf16": 0.32666015625,
+   "peak_one_bits": 1387,
+   "peak_at_most_one_bits": 1390
+  },
+  "257": {
+   "states": 2039,
+   "symbol_bits": 11,
+   "block_bits": 1397,
+   "block_bytes": 175,
+   "min_block_bits_per_entry": 10.9140625,
+   "extra_over_128_int8_bits": 373,
+   "saving_ceiling_vs_bf16": 0.31787109375,
+   "peak_one_bits": 1405,
+   "peak_at_most_one_bits": 1408
+  },
+  "1025": {
+   "states": 2045,
+   "symbol_bits": 11,
+   "block_bits": 1397,
+   "block_bytes": 175,
+   "min_block_bits_per_entry": 10.9140625,
+   "extra_over_128_int8_bits": 373,
+   "saving_ceiling_vs_bf16": 0.31787109375,
+   "peak_one_bits": 1405,
+   "peak_at_most_one_bits": 1408
+  }
+ },
+ "s296": {
+  "1": {
+   "states": 255,
+   "symbol_bits": 8,
+   "block_bits": 1016,
+   "block_bytes": 127,
+   "min_block_bits_per_entry": 7.9375,
+   "extra_over_128_int8_bits": -8,
+   "saving_ceiling_vs_bf16": 0.50390625,
+   "peak_one_bits": 1023,
+   "peak_at_most_one_bits": 1024
+  },
+  "2": {
+   "states": 445,
+   "symbol_bits": 9,
+   "block_bits": 1118,
+   "block_bytes": 140,
+   "min_block_bits_per_entry": 8.734375,
+   "extra_over_128_int8_bits": 94,
+   "saving_ceiling_vs_bf16": 0.4541015625,
+   "peak_one_bits": 1125,
+   "peak_at_most_one_bits": 1127
+  },
+  "8": {
+   "states": 957,
+   "symbol_bits": 10,
+   "block_bits": 1258,
+   "block_bytes": 158,
+   "min_block_bits_per_entry": 9.828125,
+   "extra_over_128_int8_bits": 234,
+   "saving_ceiling_vs_bf16": 0.3857421875,
+   "peak_one_bits": 1266,
+   "peak_at_most_one_bits": 1268
+  },
+  "32": {
+   "states": 1441,
+   "symbol_bits": 11,
+   "block_bits": 1333,
+   "block_bytes": 167,
+   "min_block_bits_per_entry": 10.4140625,
+   "extra_over_128_int8_bits": 309,
+   "saving_ceiling_vs_bf16": 0.34912109375,
+   "peak_one_bits": 1341,
+   "peak_at_most_one_bits": 1344
+  },
+  "128": {
+   "states": 1855,
+   "symbol_bits": 11,
+   "block_bits": 1379,
+   "block_bytes": 173,
+   "min_block_bits_per_entry": 10.7734375,
+   "extra_over_128_int8_bits": 355,
+   "saving_ceiling_vs_bf16": 0.32666015625,
+   "peak_one_bits": 1387,
+   "peak_at_most_one_bits": 1390
+  },
+  "257": {
+   "states": 2039,
+   "symbol_bits": 11,
+   "block_bits": 1397,
+   "block_bytes": 175,
+   "min_block_bits_per_entry": 10.9140625,
+   "extra_over_128_int8_bits": 373,
+   "saving_ceiling_vs_bf16": 0.31787109375,
+   "peak_one_bits": 1405,
+   "peak_at_most_one_bits": 1408
+  },
+  "1025": {
+   "states": 2045,
+   "symbol_bits": 11,
+   "block_bits": 1397,
+   "block_bytes": 175,
+   "min_block_bits_per_entry": 10.9140625,
+   "extra_over_128_int8_bits": 373,
+   "saving_ceiling_vs_bf16": 0.31787109375,
+   "peak_one_bits": 1405,
+   "peak_at_most_one_bits": 1408
+  }
+ },
+ "scope": "Worst-case single-message exact encoding of a 128-value BF16 fragment. No side channel, later correction or recomputation."
+}
