@@ -94,6 +94,10 @@ def trial(engine,report,args,plan):
     if plan.get("decode_pair"):
         report["ffn_graphs"]=rpc(engine,"graphs")
         assert report["ffn_graphs"]["mode"]==plan["decode_pair"]
+        if plan.get("decode_checked"):
+            assert report["ffn_graphs"]["decode_validation"]==plan["decode_checked"]["sha256"]
+            assert report["ffn_graphs"]["counts"]==dict.fromkeys(plan["decode_pair"],48)
+            report["decode_graph_override"]=report["ffn_graphs"]["overrides"]
     prompt=common.inputs()[0]
     natural=args.natural
     params=common.sampler(natural)

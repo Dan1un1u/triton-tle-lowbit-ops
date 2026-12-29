@@ -61,7 +61,9 @@ def _retire(X,W,S,U,O,Packet,H,C,Scale,Done,R:tl.constexpr):
 
 def run(d,meta,mode,stamp=None,prefill=None):
     stamp={} if stamp is None else stamp
-    done=None
+    # paired captures only tensors. The reference has no counter, and no
+    # allocation or memset for the counter should enter the reference graph.
+    done=meta[2][:0]
     if mode=="separate":
         h=cand.project(d,meta,"g41",stamp)
     else:

@@ -40,15 +40,22 @@ def parse(argv=None):
     p.add_argument("--profile-pair",action="store_true",help="Two extra unscored fixed requests with device traces")
     p.add_argument("--verify-projection",action="store_true",help="Compare both live outputs at all 192 sites")
     p.add_argument("--trace-decode",action="store_true",help="Add an untimed 127-step device ring to capture")
-    p.add_argument("--decode-pair",choices=["duplicate"],help="Capture two complete Decode graphs")
+    p.add_argument("--decode-pair",choices=["duplicate","r","g","t","rg","rt","gt","rgt"],
+                   help="Two complete graphs. r router, g Gate/TopK, t tail")
+    p.add_argument("--decode-proof",type=Path,help="M59 lab with both HIP libraries and graph validation")
     p.add_argument("--plan",action="store_true")
     p.add_argument("task",choices=["capture","lab","fixed","natural","bf16","native"])
     p.add_argument("extra",nargs=argparse.REMAINDER)
     a=p.parse_args(argv)
     if a.task!="lab" and a.extra: p.error("extra arguments are for lab only")
     if a.trace_decode and a.task!="capture": p.error("instrument only the untimed capture")
-    if a.decode_pair and (a.task!="fixed" or a.timeline or a.arms[0]!="s296" or len(a.arms)>2):
-        p.error("double capture requires fixed S296 with at most one Prefill candidate")
+    if a.decode_pair and (a.task not in ("fixed","natural") or a.timeline or a.arms[0]!="s296" or len(a.arms)>2):
+        p.error("double capture requires S296 with at most one Prefill candidate")
+    if a.decode_pair=="duplicate" and a.task!="fixed": p.error("duplicate is an A/A diagnostic")
+    if a.decode_pair not in (None,"duplicate"):
+        if len(a.arms)!=2 or not a.decode_proof: p.error("bind second arm and verified Decode chain")
+    elif a.decode_proof:
+        p.error("use --decode-proof with a Decode candidate")
     if not 0<=a.limit<=384 or (a.limit and a.task not in ("natural","bf16","native")):
         p.error("Use limit only on development generation panels")
     if a.task in ("capture","bf16","native") and a.arms!=["s296"]: p.error("unexpected overlay")
@@ -144,6 +151,18 @@ class Study:
                 assert sum("norm_boundary" in x for x in r["tests"])==3
                 assert all(x["norm_boundary"]["exact"] for x in r["tests"] if x["site"]!=191)
                 self.plan["proof"]["norm"]=r["norm"]
+        if a.decode_proof:
+            d=a.decode_proof.resolve(strict=True)
+            assert (d/"device.txt").read_bytes()==(a.root/"op/device.txt").read_bytes()
+            r=json.loads((d/"ffn-dec-pair.json").read_bytes())
+            assert r["verified"] and r["ref"]==S296 and r["count"]==508
+            assert r["contracts"]==self.plan["overlay"]
+            assert r["index"]==json.loads((a.op_proof/"ffn-lab.json").read_bytes())["index"]
+            assert r["checks"][a.decode_pair]==[0]*12
+            assert set(r["libraries"])=={"ffn_rank","ffn_tail"}
+            self.plan["decode_checked"]={k:r[k] for k in ("libraries","routers","baseline","bus","index","checks")}
+            self.plan["decode_checked"]["sha256"]=digest(d/"ffn-dec-pair.json")
+            self.plan["proof"]["libraries"].update(r["libraries"])
         if a.task=="lab":
             assert (a.inputs.parent/"device.txt").read_bytes()==(a.root/"op/device.txt").read_bytes()
             self.plan["index"]=digest(a.inputs/"index.json")
@@ -172,6 +191,8 @@ class Study:
             for name,want in self.plan["proof"]["libraries"].items():
                 assert name.startswith("ffn_") and name.isidentifier()
                 link=self.args.op_proof/(name+".so")
+                if name in ("ffn_rank","ffn_tail") and self.args.decode_proof:
+                    link=self.args.decode_proof/(name+".so")
                 assert digest(link)==want
                 cmd+="cp "+shlex.quote(str(link.resolve()))+' "$out"/\n'
         if ns.panel:

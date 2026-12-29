@@ -5,11 +5,13 @@ No graph nodes are rewritten. The normal S296 capture and its checks run first.
 """
 from collections import Counter
 import copy
+from contextlib import ExitStack
 import hashlib
 import json
 from pathlib import Path
 import sys
 import time
+from unittest.mock import patch
 
 import torch
 import decode_bridge
@@ -69,10 +71,80 @@ class Pair:
     def __init__(self,w):
         self.w=w
         assert not w._projections.shadow
-        self.mode=json.loads(Path("ffn-plan.json").read_bytes())["decode_pair"]
+        plan=json.loads(Path("ffn-plan.json").read_bytes())
+        self.mode=plan["decode_pair"]
         self.tables=[]
         self.proof={"mode":self.mode}
         self.selected=0
+        if self.mode!="duplicate":
+            self.prepare(plan["decode_checked"])
+
+    def prepare(self,reference):
+        from ffn_dec_pair import build
+        from ffn_router import launch
+        import rank_live
+        import tail_live
+        w=self.w
+        self.rank=rank_live
+        self.tail=tail_live
+        self.router=launch
+        assert reference["bus"]==w._projections.bus
+        assert reference["baseline"]==dict(wave_mv=w._projections.sha, down_tail=w._tail.sha)
+        assert reference["routers"]["s296"]==w._router_norm.compiled
+        (_,_,self.head,self.last),libs=build()
+        assert libs==reference["libraries"]
+        # Compile the candidate outside the capture on the same pointer
+        # alignment class. Every real invocation rechecks the full fingerprint.
+        if "r" in self.mode:
+            x=torch.zeros((1,2048),device="cuda",dtype=torch.bfloat16)
+            meta={}
+            launch(x,x.clone(),x.view(-1).clone(),x.expand(128,-1).contiguous(),"early_finite",meta)
+            assert meta==reference["routers"]["early_finite"]
+        self.ref=reference
+        self.proof.update(
+            decode_validation=reference["sha256"],
+            meaning="Inherited dispatch stamps describe slot 0. Slot 1 overrides the listed kernels.",
+            overrides={},counts={})
+
+    def second(self,call):
+        if self.mode=="duplicate": return call()
+        w=self.w
+        ref=self.ref
+        n=self.proof["counts"]
+        overrides=self.proof["overrides"]
+        old_gate=self.rank.fused
+        old_tail=self.tail.launch
+        def new_router(x,res,gamma,weight,form,active,meta):
+            assert form==1 and active and torch.cuda.is_current_stream_capturing()
+            n["r"]+=1
+            return self.router(x,res,gamma,weight,"early_finite",meta)
+        def new_gate(fn,mode,x,weight,xs,ws,logits,ids,prob,y):
+            assert mode==7 and torch.cuda.is_current_stream_capturing()
+            assert fn is w._projections.ranked.joint and y.dtype==torch.bfloat16
+            n["g"]+=1
+            return old_gate(self.head,10,x,weight,xs,ws,logits,ids,prob,y)
+        def new_tail(fn,case,mode,tree,check=False):
+            assert (mode,tree,check)==(31,2,False) and fn is w._tail.fn
+            assert torch.cuda.is_current_stream_capturing()
+            n["t"]+=1
+            return old_tail(self.last,case,18,tree)
+        n.update(dict.fromkeys(self.mode,0))
+        with ExitStack() as stack:
+            if "r" in self.mode:
+                attr=ref["routers"]["early_finite"]
+                stack.enter_context(patch.object(w._router_norm,"compiled",attr))
+                stack.enter_context(patch.object(decode_bridge,"one",new_router))
+                overrides["norm_router"]=dict(symbol="_route_norm_m28",binary=attr)
+            if "g" in self.mode:
+                stack.enter_context(patch.object(self.rank,"fused",new_gate))
+                overrides["gate"]=dict(symbol="selected_mv",layout=87,kernel_mode=10,
+                                       library=ref["libraries"]["ffn_rank"])
+            if "t" in self.mode:
+                stack.enter_context(patch.object(self.tail,"launch",new_tail))
+                overrides["tail"]=dict(symbol="tail16",mode=18,tree=2,library=ref["libraries"]["ffn_tail"])
+            out=call()
+        assert n==dict.fromkeys(self.mode,48),n
+        return out
 
     def install(self):
         from vllm.compilation import cuda_graph as cg
@@ -115,8 +187,7 @@ class Pair:
             f.moe_layer_index=init
             box.concrete_cudagraph_entries={}
             box.graph_pool=self.pool
-            assert self.mode=="duplicate"
-            second=call()
+            second=self.second(call)
             self.tables.append(box.concrete_cudagraph_entries)
             assert type(second) is type(base)
             assert f.moe_layer_index==after and not shared._NORM_CODES

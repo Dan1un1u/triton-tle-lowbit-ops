@@ -190,6 +190,7 @@ def main():
     parser.add_argument("--roof",action="store_true")
     parser.add_argument("--decode",action="store_true")
     parser.add_argument("--rank-schedule",action="store_true")
+    parser.add_argument("--decode-chain",action="store_true",help="Factorial Decode composition")
     parser.add_argument("--router",action="store_true",help="Interleave Router reads with residual and Norm")
     parser.add_argument("--tails",action="store_true")
     parser.add_argument("--coop",action="store_true",help="Numerical and speed probes only")
@@ -312,6 +313,8 @@ def main():
     if args.decode:
         if args.pmc:
             from ffn_dec_pmc import study
+        elif args.decode_chain:
+            from ffn_dec_pair import study
         elif args.graph_ops:
             from ffn_replay import study
         elif args.router:

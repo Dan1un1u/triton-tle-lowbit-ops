@@ -47,12 +47,44 @@ def fixed_receipt(raw,src):
                 trials=len(rows),median={k:st.median(x[k] for x in rows) for k in T})
 
 
+def check_graphs(raw,plan):
+    """Validate both full captures before accepting any replay selection."""
+    mode=plan.get("decode_pair")
+    if not mode:
+        assert "ffn_graphs" not in raw
+        return
+    x=raw["ffn_graphs"]
+    body={k:v for k,v in x.items() if k!="id"}
+    assert x["id"]==hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()
+    assert x["distinct_pool"] and x["mode"]==mode
+    assert x["counters"]==x["second_counters"]
+    for k in ("rank.count","tail.calls","pages.count","route.count","qkv.graph","o.captured"):
+        assert x["counters"][k]==48
+    if mode!="duplicate":
+        d=plan["decode_checked"]
+        assert d["checks"][mode]==[0]*12 and d["sha256"]==x["decode_validation"]
+        assert x["counts"]==dict.fromkeys(mode,48)
+        expected={}
+        if "r" in mode:
+            expected["norm_router"]=dict(symbol="_route_norm_m28",binary=d["routers"]["early_finite"])
+        if "g" in mode:
+            expected["gate"]=dict(symbol="selected_mv",layout=87,kernel_mode=10,
+                                  library=d["libraries"]["ffn_rank"])
+        if "t" in mode:
+            expected["tail"]=dict(symbol="tail16",mode=18,tree=2,library=d["libraries"]["ffn_tail"])
+        assert x["overrides"]==raw["decode_graph_override"]==expected
+    for r in raw["warmup"]+raw["samples"]:
+        i=r["pair"]%2 if len(raw["arms"])==1 else int(r["arm"]!="s296")
+        assert r["audit"]["ffn_graph"]==dict(slot=i,mode=mode,proof=x["id"])
+
+
 def split(src):
     """Check the paired design before separating requests for the S296 validators."""
     parent=src.parent
     raw=read(src)
     assert raw["complete"] and raw["arm"]=="ffn"
     plan=read(parent/"ffn-plan.json")
+    check_graphs(raw,plan)
     if "ffn_driver.py" in plan["overlay"]:
         assert read(parent/"ffn-receipt.json")==dict(sha256=sha(src),complete=True)
     arms=raw["arms"]
@@ -148,6 +180,7 @@ def screen(src):
              natural=base["natural"],summary={},comparisons={})
     h="output_hash" if base["natural"] else "output_token_sha256"
     if "projection_audit" in base: out["projection_audit"]=base["projection_audit"]
+    if "ffn_graphs" in base: out["decode_capture"]=base["ffn_graphs"]
     for arm,r in runs.items():
         vals=r["samples"]
         a=out["summary"][arm]=dict(median=r["median"],mean={k:st.fmean(v[k] for v in vals) for k in T})

@@ -55,16 +55,21 @@ def trial(paths,r,args,load,oracle,check):
     keys=["px27",*args.side]
     assert len(set(keys))==len(keys)
     r.update(phase="one_operand_direct",diagnostic=True)
-    if any(k.startswith("direct_") for k in keys):
+    gate_only=any(k.startswith("ingress_") for k in keys)
+    if gate_only or any(k.startswith("direct_") for k in keys):
         from ffn_stripe import study
         proof=dict(libraries={},bus=r["bus"],study=r["study"])
         study(proof)
         assert proof["verified"] and all("lane" in proof["maps"][k]["maps"] for k in (22,24,32,34)),proof
         r.update(phase="buffer_to_lds",precheck=proof)
+    if gate_only:
+        assert "joint49" in keys and "joint49" in r["arms"]
+        r.update(phase="direct_gate_with_short_rows",down="joint49")
     for n in keys[1:]:
         name,sep,mode=n.partition("_")
         if sep:
-            assert name in ("side","ring","direct") and mode.isdigit() and 1<=int(mode)<=dict(side=8,ring=6,direct=6)[name]
+            allowed=dict(side=8,ring=6,direct=6,ingress=6)
+            assert name in allowed and mode.isdigit() and 1<=int(mode)<=allowed[name]
             r["libraries"][name]=get("ffn_"+name)[1]
         else: assert name in ("p27","pr27","seed45p","joint49")
     def save(): Path("ffn-side.json").write_text(json.dumps(r,allow_nan=False)+"\n")
@@ -74,8 +79,9 @@ def trial(paths,r,args,load,oracle,check):
         reg=ops.maps(d["counts"])
         maps=variants.mapped(reg,"px27")
         truth=oracle(d)
-        pair=[("px27","px27")]
+        pair=[("px27","joint49" if gate_only else "px27")]
         for gate,label in ((True,"gate"),(False,"down")):
+            if gate_only and not gate: continue
             control={}
             expected=ops.gate(d,reg,control) if gate else ops.down(
                 d["mid"],d["scale"],d["dw"],d["dws"],reg,control)
@@ -103,7 +109,7 @@ def trial(paths,r,args,load,oracle,check):
                 if err<.01:
                     call[key]=run
                     if diff==0 and key!="px27":
-                        pair.append((key,"px27") if gate else ("px27",key))
+                        pair.append((key,"joint49" if gate_only else "px27") if gate else ("px27",key))
                 del actual
             timing,outs=paired(call,rounds=r["rounds"],burst=args.burst)
             for key,actual in outs.items():

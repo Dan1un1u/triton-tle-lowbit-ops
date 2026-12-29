@@ -77,6 +77,10 @@ def view(meta,arm,gate):
 
 
 def project(d,meta,arm,store=None):
+    from ffn_recipe import WIDE
+    if arm in WIDE:
+        from ffn_width import full_gate
+        return full_gate(d,meta,arm,store)
     if arm in SHORT and SHORT[arm][0]:
         from ffn_partial import adaptive
         return adaptive(d["x"],d["w"],d["xs"],d["ws"],d["order"],meta[2],True,
@@ -148,7 +152,8 @@ def counters(record,d,meta,h,c,s,y,z,arms):
         assert torch.equal(down.view(torch.int16),y.view(torch.int16))
         short_gate,short_down=SHORT.get(arm,(0,0))
         if short_gate:
-            record("gate_"+arm,ops.TILES*12,st["gate"],
+            from ffn_recipe import WIDE
+            record("gate_"+arm,ops.TILES*(6 if arm in WIDE else 12),st["gate"],
                    [d["x"],d["w"],d["xs"],d["ws"],d["order"],args[2]],gate)
         elif EXACT[arm][0]>=0:
             record("gate_"+arm,ops.TILES*12,st["gate"],

@@ -38,10 +38,13 @@ def describe(values):
                 min_us=s[0],p95_us=s[int(.95*len(s))],max_us=s[-1])
 
 
-def decode(graphs):
+def decode(graphs,opts=""):
     nodes=collections.defaultdict(list)
     times=collections.defaultdict(list)
-    last=signature=None
+    last=signature=common=None
+    router="_route_norm_m28" if "r" in opts else "_route_norm"
+    head="selected_mv" if "g" in opts else "rank_wave_mv"
+    tail="tail16" if "t" in opts else "tail_wave_mv"
     for g in graphs:
         mark=hashlib.sha256(json.dumps([v["name"] for v in g]).encode()).hexdigest()
         if signature is None: signature=mark
@@ -49,12 +52,19 @@ def decode(graphs):
         for key,value in envelope(g).items(): times[key].append(value)
         if last is not None: times["between"].append(g[0]["ts"]-last)
         last=g[-1]["ts"]+g[-1]["dur"]
-        for k,needle,n in [("router_norm","_route_norm",48),("gate","rank_wave_mv",48),
-                           ("tail","tail_wave_mv",48),("hidden","_hidden_linear",47)]:
+        keep=[v["name"] for v in g]
+        if "r" not in opts:
+            assert all("_route_norm_m28" not in name for name in keep)
+        for k,needle,n in [("router_norm",router,48),("gate",head,48),
+                           ("tail",tail,48),("hidden","_hidden_linear",47)]:
             v=[a["dur"] for a in g if needle in a["name"]]
             assert len(v)==n,(k,len(v))
             nodes[k].extend(v)
-    return dict(n=len(graphs),nodes=len(graphs[0]),signature=signature,
+            if k!="hidden": keep=[k if needle in name else name for name in keep]
+        h=hashlib.sha256(json.dumps(keep).encode()).hexdigest()
+        if common is None: common=h
+        assert common==h
+    return dict(n=len(graphs),nodes=len(graphs[0]),signature=signature,other_nodes=common,edits=opts,
                 intervals={k:describe(v) for k,v in times.items()},
                 components={k:describe(v) for k,v in nodes.items()})
 
@@ -69,7 +79,7 @@ def prefill(gpu):
         def name(j): return gpu[i+j]["name"]
         assert name(-2).startswith("_rmsnorm")
         assert "Cijk" in name(-1)
-        gate=next(j for j in range(1,23) if name(j).startswith(("_square_panels","_panel","_product","_partial")))
+        gate=next(j for j in range(1,23) if name(j).startswith(("_square_panels","_panel","_product","_partial","_wide")))
         assert name(gate+1).startswith("_encode_product")
         down=next(j for j in range(gate+2,gate+7) if name(j).startswith(("_down_projection","_output","_product","_partial")))
         end=down+1
@@ -116,12 +126,18 @@ def collect(folder):
             ("decode_mv","producer","decode_pages","expert_next","mixer","norm_router","wave_tail","hidden_qkv"))
         raw=folder/x["file"]
         gpu,graphs=visits(raw)
-        d=decode(graphs)
+        opts=""
+        if plan.get("decode_pair"):
+            assert a["ffn_graph"]==r["samples"][0]["audit"]["ffn_graph"]
+            if j and plan["decode_pair"]!="duplicate": opts=plan["decode_pair"]
+        d=decode(graphs,opts)
         z=prefill(gpu)
         assert z["counts"]["joint"]==(188 if arm.endswith("+cross") else 0)
         by[arm]=dict(file_sha=sha(raw),prefill=z,decode=d)
         del gpu,graphs
-    assert len({entry["decode"]["signature"] for entry in by.values()})==1
+    assert len({entry["decode"]["other_nodes"] for entry in by.values()})==1
+    expected=2 if plan.get("decode_checked") else 1
+    assert len({entry["decode"]["signature"] for entry in by.values()})==expected
     return dict(study=plan["study"]["source"],requests=sha(folder/"requests.json"),
                 trace_index=sha(folder/"paired-profiles.json"),arms=by)
 

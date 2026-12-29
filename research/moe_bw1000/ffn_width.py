@@ -56,7 +56,8 @@ def _body(X,W,S,U,O,Y,t,j,G:tl.constexpr,M:tl.constexpr,N:tl.constexpr,K:tl.cons
 
 
 @triton.jit
-def _wide(X,W,S,U,O,Packet,Y,G:tl.constexpr,PAIR:tl.constexpr,K:tl.constexpr):
+def _wide(X,W,S,U,O,Packet,Y,G:tl.constexpr,PAIR:tl.constexpr,K:tl.constexpr,
+          THIRD:tl.constexpr=False):
     count:tl.constexpr=12 if G else 16
     parts:tl.constexpr=count if PAIR else count//2
     tile=tl.program_id(0)//parts
@@ -77,8 +78,22 @@ def _wide(X,W,S,U,O,Packet,Y,G:tl.constexpr,PAIR:tl.constexpr,K:tl.constexpr):
         else:
             if n>tiny:
                 _body(X,W,S,U,O,Y,t,part,G,128,256,K)
+            elif THIRD and n<=32:
+                _body(X,W,S,U,O,Y,t,part,G,32,256,K)
             else:
                 _body(X,W,S,U,O,Y,t,part,G,tiny,256,K)
+
+
+def full_gate(d,meta,key,ptr=None):
+    from ffn_recipe import WIDE
+    waves,priority,third=WIDE[key]
+    y=torch.empty((65536,768),device=d["x"].device,dtype=torch.bfloat16)
+    opts=dict(sched_latency="mmac5-ds10") if priority else {}
+    k=_wide[(ops.TILES*6,)](d["x"],d["w"],d["xs"],d["ws"],d["order"],meta[2],
+                           y,True,False,64,third,num_warps=waves,num_stages=2,
+                           enable_fp_fusion=False,**opts)
+    if ptr is not None: ptr["gate"]=k
+    return y
 
 
 def run(d,meta,gate,mode,ptr=None):

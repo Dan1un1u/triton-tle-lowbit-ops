@@ -14,11 +14,20 @@ WRAP={
     "wd55":(False,True),
 }
 
+# Columns doubled at fixed four 16-channel expert panel pairs. Test one
+# change from the M51 winner at a time. All retain the M49 Down kernel.
+WIDE={
+    "wide61":(8,False,False),
+    "pipe61":(8,True,False),
+    "tier61":(8,False,True),
+}
+
 SCALES={
     "seed45":(0,0),
     "seed45p":(0,0),
     "joint49":(0,0),
     **{name:(0,0) for name in WRAP},
+    **{name:(0,0) for name in WIDE},
     "x45":(1,1),
     "w45":(2,2),
     "all45":(3,3),
@@ -41,6 +50,7 @@ SHORT={
     "tier48":(96,96),
     **{arm:(64,32) for arm in SCALES},
     "joint49":(64,96),
+    **{name:(64,96) for name in WIDE},
     **{name:(64,96) for name in ("tr55","wg55","wd55")},
 }
 

@@ -53,11 +53,11 @@ __device__ __forceinline__ void dots(C (&c)[4][4],const V (&x)[4],const V (&w)[4
         for(int j=0;j<4;j++) dot(c[i][j],x[i],w[j]);
     return;
 }
-template<bool Gate>
-__device__ __forceinline__ void finish(Params p,C (&sum)[4][4],int e,int n,int offset,int live) {
+template<bool Gate,int Rows>
+__device__ __forceinline__ void finish(Params p,C (&sum)[Rows][4],int e,int n,int offset,int live) {
     constexpr int N=Gate?1536:2048,W=Gate?768:2048,D=Gate?2:4;
     const int t=threadIdx.x,wn=t/128,g=(t/16)%4;
-    const int xr=((t/64)&1)*64+t%16;
+    const int xr=((t/64)&1)*(16*Rows)+t%16;
     const int c0=Gate?n/2*256+n%2*64:n*128;
     auto source=[&](int i){
         int id=offset+(i<live?i:0);
@@ -71,7 +71,7 @@ __device__ __forceinline__ void finish(Params p,C (&sum)[4][4],int e,int n,int o
         sw[j]=*reinterpret_cast<const R*>(p.sw+e*N+c+g*4);
     }
     #pragma unroll
-    for(int i=0;i<4;i++){
+    for(int i=0;i<Rows;i++){
         int row=xr+16*i;
         float s=p.sx[source(row)];
         #pragma unroll
