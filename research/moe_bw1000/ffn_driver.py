@@ -125,11 +125,19 @@ def trial(engine,report,args,plan):
         control=report["ffn_norm_proof"]=shadow["audit"]["mix_norm"]
         assert control==dict(mode="shadow",calls=188,final=4,changes=[0,0,0],verified=True,
                              code=plan["proof"]["norm"]["rowparity"])
-    if plan.get("verify_projection"):
+    if plan.get("audit_dev"):
+        assert natural and not plan.get("panel")
+        assert {x[2][0] for x in cases[:3]}=={"hotpot","squad","lookup"}
+        report["development_projections"]={}
+    inspect_inputs=([None] if plan.get("verify_projection") else
+                    cases[:3] if plan.get("audit_dev") else [])
+    for inspected in inspect_inputs:
         arm=arms[1]
         if cross: assert common.rpc(engine,"select_mix_norm","rowparity")=="rowparity"
+        if plan.get("decode_pair"): assert rpc(engine,"graph",1)["slot"]==1
         assert rpc(engine,"verify",arm)
-        test=common.sample_request(engine,prompt,params,-7)
+        test=(common.sample_request(engine,prompt,params,-7) if inspected is None else
+              common.natural_request(engine,params,inspected[2][1])[0])
         actual=rpc(engine,"finish")
         validate(test)
         bind(arm,report,plan,test["audit"])
@@ -138,7 +146,12 @@ def trial(engine,report,args,plan):
         assert actual["verified"]["reference"]=={k:baseline[k] for k in ("gate","down")}
         assert actual["verified"]["launches"]==192 and actual["verified"]["untimed"]
         assert actual["route_sha256"]==plan["proof"]["libraries"]["ffn_route"]
-        report["projection_audit"]=actual
+        if inspected is None:
+            report["projection_audit"]=actual
+        else:
+            report["development_projections"][inspected[2][0]]=dict(
+                proof=actual,input_hash=test["input_hash"],output_hash=test["output_hash"],
+                replays=test["audit"]["graph_replays"])
         print("untimed comparison",actual["verified"],flush=True)
     for i in range(-2,len(cases)):
         for arm in (arms if i%2==0 else reversed(arms)):

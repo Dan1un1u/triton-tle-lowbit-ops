@@ -181,6 +181,7 @@ class Live:
         self.verify=verify
         self.verified=[]
         if verify:
+            self.loads=[]
             assert self.variant in EXACT and self.down_mode!="s296"
             self.reference_handles={}
             self.reference_meta=None
@@ -245,6 +246,7 @@ class Live:
         order,counts,inv,*meta=bucket(topk_ids,layout(self.variant,self.shared))
         if self.verify:
             old,hist=ops.sorting(topk_ids)
+            self.loads.append(hist.detach().reshape(-1).clone())
             assert torch.equal(order,old) and torch.equal(hist,counts)
             assert torch.equal(inv,ops.invert(old))
             self.reference_meta=ops.maps(hist)
@@ -291,6 +293,8 @@ class Live:
         if packet(self.variant): result.update(descriptor=descriptor(self.variant))
         if self.verify:
             from moe_next import binary_id
+            from ffn_padding import describe
+            result["load"]=describe(torch.stack(self.loads).cpu())
             assert self.verified==[(k,k//48,k%48) for k in range(192)]
             result["verified"]=dict(launches=len(self.verified),untimed=True,
                 route_elements=192*65536,gate_elements=192*65536*768,

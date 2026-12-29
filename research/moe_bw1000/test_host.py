@@ -21,6 +21,48 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_two_graphs(self):
+        import hashlib
+        c={k:48 for k in ("rank.count","tail.calls","pages.count","route.count","qkv.graph","o.captured")}
+        seal=dict(mode="duplicate",counters=c,second_counters=c,distinct_pool=True)
+        seal["id"]=hashlib.sha256(json.dumps(seal,sort_keys=True).encode()).hexdigest()
+        def request(i):
+            t=dict(slot=i%2,mode="duplicate",proof=seal["id"])
+            return dict(pair=i,arm="s296",audit={"ffn_graph":t})
+        rows=dict(warmup=[request(-2),request(-1)],samples=[request(0),request(1)],
+                  arms=["s296"],ffn_graphs=seal)
+        plan=dict(decode_pair="duplicate")
+        tally.check_graphs(rows,plan)
+        for k,v in (("proof","bogus"),("slot",0),("mode","g")):
+            r=copy.deepcopy(rows)
+            r["samples"][1]["audit"]["ffn_graph"][k]=v
+            with self.assertRaises(AssertionError):
+                tally.check_graphs(r,plan)
+        with self.assertRaises(AssertionError):
+            tally.check_graphs(rows,{})
+
+    def test_ingress_lanes(self):
+        for wide in (False,True):
+            threads=512 if wide else 256
+            out=128 if wide else 64
+            for height in (32,64,128):
+                x,w,answers=set(),set(),set()
+                for t in range(threads):
+                    r=t//4
+                    q=t%4^((r>>1)&3)
+                    for j in (0,1):
+                        rr=r+j*64
+                        if rr<height and (not wide or not j): x.add((rr,q))
+                        group=j*2+r//64 if wide else j
+                        w.add((group*32+r%32+r%64//32*128,q))
+                    for i in range(height//32):
+                        for h in range(8):
+                            col=(t//128)*32+(h//4)*16+(t//16%4)*4+h%4
+                            answers.add(((t//64%2)*(height//2)+t%16+16*i,col))
+                self.assertEqual(x,{(r,g) for r in range(height) for g in range(4)})
+                self.assertEqual(w,{(z+j,g) for z in (0,128) for j in range(out) for g in range(4)})
+                self.assertEqual(answers,{(r,c) for r in range(height) for c in range(out)})
+
     def test_isa_loop(self):
         r=loops.parse("""  .LBB0_3: ; main
     buffer_load_dwordx4 v[3:6], v9

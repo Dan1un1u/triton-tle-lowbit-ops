@@ -35,7 +35,7 @@ def host_problem(steps,n):
     def result(tag):
         mode,mask=MODES[tag]
         one=xa[i if mask&1 else 0]*xb[j if mask&2 else 0]
-        return ((v if mode<5 else w)[None]*one.reshape(-1,1)).cuda()
+        return ((v if mode<5 else w)[None]*one.reshape(-1,1)).cuda().expand(512*n,-1)
     return left,right,result
 
 

@@ -107,6 +107,20 @@ def split(src):
     assert plan["ref"]["source"]==REVS["s296"] and plan["arms"]==arms
     assert [*arms][:1]==["s296"] and len(arms)<=2
     assert raw["ffn_proof"]==plan.get("proof")
+    assert ("development_projections" in raw)==bool(plan.get("audit_dev"))
+    if plan.get("audit_dev"):
+        assert raw["natural"] and not plan.get("panel")
+        refs=raw["development_projections"]
+        assert set(refs)=={"squad","lookup","hotpot"}
+        candidate=arms[1]
+        for domain,case in refs.items():
+            checked=case["proof"]
+            assert checked["arm"]==candidate and checked["calls"]==192 and case["replays"]==127
+            assert checked["binaries"]==raw["ffn_proof"]["binaries"][candidate]
+            assert checked["verified"]["launches"]==192 and checked["verified"]["untimed"]
+            assert checked["verified"]["bit_differences"]==0 and checked["load"]["overall"]["sites"]==192
+            row,=[q for q in raw["samples"] if q["arm"]==candidate and q["input_hash"]==case["input_hash"]]
+            assert row["output_hash"]==case["output_hash"] and row["domain"]==domain
     assert all(sha(parent/name)==value for name,value in plan["overlay"].items())
     if "proof" in plan:
         for name,h in plan["proof"]["libraries"].items():
@@ -181,6 +195,8 @@ def screen(src):
     h="output_hash" if base["natural"] else "output_token_sha256"
     if "projection_audit" in base: out["projection_audit"]=base["projection_audit"]
     if "ffn_graphs" in base: out["decode_capture"]=base["ffn_graphs"]
+    if "development_projections" in base:
+        out["development_projections"]={key:entry["proof"] for key,entry in base["development_projections"].items()}
     for arm,r in runs.items():
         vals=r["samples"]
         a=out["summary"][arm]=dict(median=r["median"],mean={k:st.fmean(v[k] for v in vals) for k in T})

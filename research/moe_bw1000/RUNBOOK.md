@@ -218,3 +218,17 @@ cli op38 --telemetry --inputs "$cap" --arms s296 px27 seed45p --rounds 17 lab --
 ```
 
 环节计数由 `flow.candidates` 合并 `op45/ffn-lab.json` 和 `pmc47/ffn-pmc.json`。传入解析后的字典即可，函数会先核对编译对象和输入。单算子 proof 与整模应从同一版源码复跑，新提交不要继续复用旧 proof。
+
+## M54、M57 和 M62
+
+M57 固定轨迹采用 `715f70f260cb`。独立输出目录中运行，确保计时没有包含单独的设备时间线。M54 的 vendor 实验不作为新整模的 proof。
+
+```bash
+cli op54 --inputs "$cap" --arms s296 seed45p joint49 --rounds 15 lab --vendor-solution 13001+23001 --burst 3
+cli op55 --inputs "$cap" --arms s296 seed45p joint49 --rounds 19 lab --parts --boundary --burst 3
+cli model57 --telemetry --arms s296 joint49+cross --op-proof "$root/jobs/op55" --rounds 16 --verify-projection --profile-pair fixed
+cli dev57 --telemetry --arms s296 joint49+cross --op-proof "$root/jobs/op55" --limit 16 natural
+cli pmc57 --inputs "$cap" --arms s296 joint49 --rounds 5 lab --pmc
+```
+
+M62 开始可对开发题开启 `--audit-dev`，在不计时的额外调用中拓展至三个任务。先按上面的入口在同一代码版本建立自己的 op proof。采集只保留各类块的填充行数和头部专家负载统计，不记录输入、回答、模型张量或逐 token 路由。

@@ -68,10 +68,10 @@ def trial(paths,r,args,load,oracle,check):
     for n in keys[1:]:
         name,sep,mode=n.partition("_")
         if sep:
-            allowed=dict(side=8,ring=6,direct=6,ingress=6)
+            allowed=dict(side=8,ring=6,direct=6,ingress=12)
             assert name in allowed and mode.isdigit() and 1<=int(mode)<=allowed[name]
             r["libraries"][name]=get("ffn_"+name)[1]
-        else: assert name in ("p27","pr27","seed45p","joint49")
+        else: assert name in ("p27","pr27","seed45p","joint49","wide61","pipe61","tier61")
     def save(): Path("ffn-side.json").write_text(json.dumps(r,allow_nan=False)+"\n")
     for path in paths:
         d=load(path)

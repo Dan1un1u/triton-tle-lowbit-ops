@@ -53,12 +53,12 @@ __device__ __forceinline__ void dots(C (&c)[4][4],const V (&x)[4],const V (&w)[4
         for(int j=0;j<4;j++) dot(c[i][j],x[i],w[j]);
     return;
 }
-template<bool Gate,int Rows>
+template<bool Gate,bool Wide=false,int Rows>
 __device__ __forceinline__ void finish(Params p,C (&sum)[Rows][4],int e,int n,int offset,int live) {
     constexpr int N=Gate?1536:2048,W=Gate?768:2048,D=Gate?2:4;
     const int t=threadIdx.x,wn=t/128,g=(t/16)%4;
     const int xr=((t/64)&1)*(16*Rows)+t%16;
-    const int c0=Gate?n/2*256+n%2*64:n*128;
+    const int c0=Wide?n*256:(Gate?n/2*256+n%2*64:n*128);
     auto source=[&](int i){
         int id=offset+(i<live?i:0);
         if constexpr(Gate) return int(p.perm[id])>>3;
@@ -86,7 +86,7 @@ __device__ __forceinline__ void finish(Params p,C (&sum)[Rows][4],int e,int n,in
                 } else v[h]=rne(val);
             }
             if(row<live){
-                const int col=n*D*32+wn*D*16+j*16+g*4;
+                const int col=n*D*(Wide?64:32)+wn*D*16+j*16+g*4;
                 *reinterpret_cast<B*>(p.y+(offset+row)*W+col)=B{v[0]|v[1]<<16,v[2]|v[3]<<16};
             }
         }

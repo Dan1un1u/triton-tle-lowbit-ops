@@ -7,23 +7,25 @@ namespace ingress {
 using namespace preload;
 using L = int __attribute__((address_space(3)));
 
-template<int R,int Schedule>
+template<int R,int Schedule,bool Wide>
 __device__ __forceinline__ void block(Params p,V* buf,int n,int word) {
     constexpr int K=2048, N=1536, B=R*32;
     static_assert(R==4||R==2||R==1);
     int offset=word&65535, live=word>>23, e=(word>>16)&127;
-    int c0=n/2*256+n%2*64;
+    constexpr int Stride=Wide?512:256;
+    int c0=Wide?n*256:n/2*256+n%2*64;
     int t=threadIdx.x, r=t/4, q=(t%4)^((r>>1)&3);
     V ax=view(p.x,8192u*K),bw=view(p.w+e*(N*K),N*K);
     int x[2],w[2];
     #pragma unroll
     for(int j=0;j<2;j++) {
-        if(j==0||R==4){
+        if(j==0||(!Wide&&R==4)){
             int row=r+64*j;
             int id=offset+(row<live?row:0);
             x[j]=(int(p.perm[id])>>3)*K+q*16;
         }
-        int c=c0+j*32+r%32+r/32*128;
+        int group=Wide?j*2+r/64:j;
+        int c=c0+group*32+r%32+(r%64)/32*128;
         w[j]=c/16*(K*16)+c%16*64+q*16;
     }
     int xr=(t/64%2)*(B/2)+t%16;
@@ -33,13 +35,15 @@ __device__ __forceinline__ void block(Params p,V* buf,int n,int word) {
         #pragma unroll
         for(int j=0;j<2;j++) {
             if constexpr(Schedule==1)
-                __builtin_amdgcn_raw_buffer_load_lds(bw,(L*)(dst+512+j*256),16,w[j],k*1024,0,0);
-            if(j==0||R==4){
-                if(R>1||t<128)
+                __builtin_amdgcn_raw_buffer_load_lds(bw,(L*)(dst+512+j*Stride),16,w[j],k*1024,0,0);
+            if(j==0||(!Wide&&R==4)){
+                if constexpr(Stride<=B*4)
+                    __builtin_amdgcn_raw_buffer_load_lds(ax,(L*)(dst+j*256),16,x[j],k*64,0,0);
+                else if(t<B*4)
                     __builtin_amdgcn_raw_buffer_load_lds(ax,(L*)(dst+j*256),16,x[j],k*64,0,0);
             }
             if constexpr(Schedule!=1)
-                __builtin_amdgcn_raw_buffer_load_lds(bw,(L*)(dst+512+j*256),16,w[j],k*1024,0,0);
+                __builtin_amdgcn_raw_buffer_load_lds(bw,(L*)(dst+512+j*Stride),16,w[j],k*1024,0,0);
         }
     };
     C sum[R][4]={};
@@ -95,19 +99,20 @@ __device__ __forceinline__ void block(Params p,V* buf,int n,int word) {
         #pragma unroll 1
         for(int k=0;k<32;k++) step(k,k==31);
     }
-    finish<true>(p,sum,e,n,offset,live);
+    finish<true,Wide>(p,sum,e,n,offset,live);
     return;
 }
 
-template<int Narrow,int S>
-__global__ __launch_bounds__(256) void gate(Params p) {
-    int n=blockIdx.x%12;
-    int word=p.packet[blockIdx.x/12], live=word>>23;
+template<int Narrow,int S,bool Wide=false>
+__global__ __launch_bounds__(Wide?512:256) void gate(Params p) {
+    constexpr int Parts=Wide?6:12;
+    int n=blockIdx.x%Parts;
+    int word=p.packet[blockIdx.x/Parts], live=word>>23;
     if(!word) return;
-    __shared__ V buf[1024];
-    if(Narrow==0||live>64) block<4,S>(p,buf,n,word);
-    else if(Narrow==64||live>32) block<2,S>(p,buf,n,word);
-    else block<1,S>(p,buf,n,word);
+    __shared__ V buf[Wide?1536:1024];
+    if(Narrow==0||live>64) block<4,S,Wide>(p,buf,n,word);
+    else if(Narrow==64||live>32) block<2,S,Wide>(p,buf,n,word);
+    else block<1,S,Wide>(p,buf,n,word);
     return;
 }
 }
@@ -121,6 +126,10 @@ extern "C" int ffn_ingress(hipStream_t s,int enable,int m,void** a) {
         CALL(1,0,0); CALL(2,64,0); CALL(3,32,0); CALL(4,64,1);
         CALL(5,64,2); CALL(6,64,3);
         #undef CALL
+        #define DOUBLE_N(ID,N,S) case ID:gate<N,S,true><<<639*6,512,0,s>>>(p);break
+        DOUBLE_N(7,0,0); DOUBLE_N(8,64,0); DOUBLE_N(9,32,0);
+        DOUBLE_N(10,64,1); DOUBLE_N(11,64,2); DOUBLE_N(12,64,3);
+        #undef DOUBLE_N
         default:return -1;
     }
     return int(hipGetLastError());

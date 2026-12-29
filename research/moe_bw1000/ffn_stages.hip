@@ -79,6 +79,9 @@ __global__ __launch_bounds__(256) void sweep(const V* __restrict__ A,const V* __
             asm volatile("":::"memory");
             pull(w);
         }
+        // Keep accumulator initialization away from the first inline MMAC.
+        // All arms pay the same loop gap, including the register control.
+        asm volatile("s_nop 7":::"memory");
         multiply(accum,w);
         if constexpr(Path==1||Path>=3) __syncthreads();
         if constexpr(Path==4||Path==5){

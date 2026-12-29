@@ -39,6 +39,7 @@ def parse(argv=None):
     p.add_argument("--telemetry",action="store_true",help="Read-only host samples of the selected GPU")
     p.add_argument("--profile-pair",action="store_true",help="Two extra unscored fixed requests with device traces")
     p.add_argument("--verify-projection",action="store_true",help="Compare both live outputs at all 192 sites")
+    p.add_argument("--audit-dev",action="store_true",help="Untimed all-layer checks on three development prompts")
     p.add_argument("--trace-decode",action="store_true",help="Add an untimed 127-step device ring to capture")
     p.add_argument("--decode-pair",choices=["duplicate","r","g","t","rg","rt","gt","rgt"],
                    help="Two complete graphs. r router, g Gate/TopK, t tail")
@@ -75,6 +76,9 @@ def parse(argv=None):
     if a.verify_projection and (a.task!="fixed" or len(a.arms)!=2 or
             EXACT.get(a.arms[1].removesuffix("+cross"),(None,"s296"))[1]=="s296"):
         p.error("full projection replay requires the paired optimized Down path")
+    if a.audit_dev and (a.task!="natural" or a.panel or not 3<=a.limit<384 or len(a.arms)!=2 or
+            EXACT.get(a.arms[1].removesuffix("+cross"),(None,"s296"))[1]=="s296"):
+        p.error("use --audit-dev only on the development subset with both optimized projections")
     return a
 
 
@@ -117,6 +121,7 @@ class Study:
                        launcher=digest(Path(__file__)),runner=digest(Path(runner.__file__)),
                        trace_decode=a.trace_decode,profile_pair=a.profile_pair)
         self.plan["verify_projection"]=a.verify_projection
+        self.plan["audit_dev"]=a.audit_dev
         self.plan["decode_pair"]=a.decode_pair
         self.plan["telemetry"]=a.telemetry
         self.files=sorted(x for x in LAB.glob("ffn_*") if x.suffix in (".py",".hip",".sh"))
