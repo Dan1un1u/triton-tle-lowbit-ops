@@ -156,3 +156,23 @@ python3 -B "$m/paired_trace.py" "$root/jobs/directab" "$root/directab-timing.jso
 ~~~
 
 `--verify-projection` 仅在计时前插入一次独立的真实请求。在 48 层的 4 个分块上，对比路由与逆序、映射、全部 BF16 乘积和全部 BF16 Down 输出的原始比特。每次切换候选时原始 S296 的 Gate 句柄与摘要单独保留，计时后立即恢复。模型报告同时保留 `expert_proof` 和 `ffn_proof`。后者指向同一块卡实际编译的四组单算子证明。固定检查不能代替逐层真实请求验证或下游题组。
+## 复现 M27 与独立消融
+
+M27 精确版本为 `734962bcd3f4`。先按上文设置独立目录、冻结源码、候选源码和同一物理卡。以下各行都在专用工作目录执行，`$cap` 为重新采集的 S296 真实输入。复跑要给每个实验分配一个未用过的名称。旧日志不可覆盖。
+
+~~~bash
+cli m27 --inputs "$cap" --arms s296 bucket_maps dn23 max26 px27 --rounds 17 lab --parts --boundary --burst 3
+cli m27pmc --inputs "$cap" --arms s296 max26 px27 --rounds 9 lab --pmc
+cli m27ab --arms s296 px27+cross --op-proof "$root/jobs/m27" --rounds 16 --verify-projection --profile-pair fixed
+python3 -B "$study/$m/tally.py" "$root/jobs/m27ab" "$root/m27ab.json"
+python3 -B "$study/$m/paired_trace.py" "$root/jobs/m27ab" "$root/m27ab-timing.json"
+cli m27small --arms s296 px27+cross --op-proof "$root/jobs/m27" --limit 16 natural
+~~~
+
+`flow.py --candidates` 自 `7b9f1720b574` 提供，只读处理上述记录。M29、M30 的对照入口可从 `b1c09c020761` 使用。切换研究提交后须重建单算子证据才能继续整模试验。
+
+~~~bash
+python3 -B "$study/$m/flow.py" "$root/jobs/m27/ffn-lab.json" "$root/m27-pmc.json" --profile "$root/jobs/m27pmc/ffn-pmc.json" --candidates
+cli m29 --inputs "$cap" --arms s296 px27 --rounds 17 lab --compiler latency untuned latency_ds pack once --burst 3
+cli m30 --inputs "$cap" --arms s296 px27 p27 --rounds 13 lab --side p27 side_1 side_2 side_3 side_4 side_5 side_6 side_7 side_8 --burst 3
+~~~
