@@ -116,7 +116,7 @@ def main():
     args = p.parse_args()
     l,r = [read(d/"results/study.json") for d in (args.native,args.custom)]
     assert l["completed"] and r["completed"] and l["teacher_forced"] and r["teacher_forced"]
-    assert l["device_uuid"]==r["device_uuid"] and l["arm"]=="B" and r["arm"]=="F"
+    assert l["device_uuid"]==r["device_uuid"] and l["arm"]=="B" and r["arm"] in ("F","U")
     selected = [s for s in r["observations"] if s["matched"] and not s["cascade"]]
     cases = [s["case"] for s in selected]
     layers = sorted(set.intersection(*(set(v["layers"]) for v in selected)))

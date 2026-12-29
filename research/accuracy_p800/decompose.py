@@ -21,7 +21,7 @@ VENDOR = {
     "experts_two_orders": {"Y":.5,"A":-.5,"B":.5,"X":-.5},
 }
 ORDER = ["AB","AX","XB","AY","YB","BC","BN","NM","MC","CP","PV","VQ","QD","DE","EF","EQ",
-         "PE","PF","BE","BF","AF","AE","FR","BR","AR","ER"]
+         "PE","PF","BE","BF","AF","AE","FR","BR","AR","ER","FU","BU","AU","EU"]
 
 
 def weighted(tasks,v,draws=20000,seed=291222):

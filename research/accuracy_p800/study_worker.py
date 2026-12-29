@@ -73,6 +73,7 @@ class Switch:
         assert (pv.MERGE, pv.TARGETED, pv.GUARD_OVERLAP) == (1, 8, 1)
         original = full._budgets
         self._observed = None
+        self._norm_probe = config()["arms"] == "U"
 
         def observed(device, policy):
             assert self._observed is not None and self._observed[0] == policy
@@ -117,6 +118,10 @@ class Switch:
 
         assert self._observed is None and key in (24, 29)
         pv.POLICY = full.POLICY = key
+        if self._norm_probe:
+            from backends.kunlun_p800 import raw_prefill as raw
+            assert not raw.PREFILL_SCHEDULED_NORM
+            self._start_norm = raw.PREFILL_GUARDED_NORM_CALLS
         self._observed = [key, 0, None]
         return stamp(pv.budget_matrix(key))
 
@@ -132,7 +137,13 @@ class Switch:
         panels = [sum(count for layer in range(48) for _, count in pv.intervals(layer, ctx))
                   for ctx in (24576, 32768)]
         assert (panels == [0, 0]) == (key == 24)
-        return dict(key=key, reads=hits, table=stamp(target), panels=panels)
+        receipt = dict(key=key, reads=hits, table=stamp(target), panels=panels)
+        if self._norm_probe:
+            from backends.kunlun_p800 import raw_prefill as raw
+            n = raw.PREFILL_GUARDED_NORM_CALLS - self._start_norm
+            assert n == 4*(48+47), n
+            receipt["norm_calls"] = n
+        return receipt
 
 
 if config()["engine"] == "portable":

@@ -29,7 +29,7 @@ def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset, preheat
     engine = "bf16" if arms=="A" else "w8a8" if arms in ("B","X","Y","H","O","J","K") else "portable"
     if not __debug__:
         raise ValueError("Python -O disables required checks")
-    assert arms in {"A", "B", "E", "F", "EF", "FE", "X", "Y", "H", "O", "J", "K", "C", "M", "N", "P", "D", "V", "Q", "R", "T"}
+    assert arms in {"A", "B", "E", "F", "EF", "FE", "X", "Y", "H", "O", "J", "K", "C", "M", "N", "P", "D", "V", "Q", "R", "T", "U"}
     assert not out.exists() and src.is_dir()
     assert arms not in ("C","M","N") or preheat
     assert len(indices) == len(set(indices)) and indices and len(indices) % 4 == 0
@@ -70,6 +70,10 @@ def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset, preheat
             shutil.copyfile(out/"compact_sparse_repair.py", stable)
             replace(stable, ("tl.trans(p.to(tl.bfloat16))", "tl.trans(p.to(tl.float16))"),
                     ("value_tile), p.to(tl.bfloat16)", "value_tile), p.to(tl.float16)"))
+    if arms == "U":
+        import aligned_norm
+        assert dataset == "diagnostic"
+        norm = aligned_norm.files(ROOT,out,write=True)
     if dataset != "diagnostic":
         files.update(("unseen.py", "lock.json"))
         lock=json.loads((HERE / "lock.json").read_bytes())
@@ -84,6 +88,8 @@ def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset, preheat
     cfg = dict(arms=arms, indices=indices, repeat=repeat, rotate=rotate, pages=pages,
                panel=dataset, dataset=sha(panel / "manifest.json"), engine=engine,
                timeline=[before, sha(main)], drivers={k: sha(HERE / k) for k in sorted(files)})
+    if arms == "U":
+        cfg["aligned_norm"] = norm
     cfg["all_pages"] = all_pages
     if preheat is not None:
         subprocess.run([sys.executable, "-B", str(BENCH / "evaluation/holdout_prepare.py"),
