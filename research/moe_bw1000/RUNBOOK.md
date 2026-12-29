@@ -336,3 +336,13 @@ python3 -B "$m/flow.py" "$root/jobs/decpmc/ffn-dec-pmc.json" decode-flow.json --
 第一次单 token 图捕获前，每次只在 GPU 上处理一层。先对 192 MiB 原权重做布局转换，反向重排后完整比较，再写回临时进程的原设备地址并与转换结果核对。48 层地址互不重叠，图录制前后相同。启动验证的原版 Down 通过逆变换按需读取。逐位对拍结束后禁止逆变换和任何未验证路径。按同时存活的临时张量应为 384 MiB 而非 9 GiB。专用分配器的保留量以及模型其它张量须另看设备采样，不能将 384 MiB 当成整机峰值。
 
 先跑常规双图，再比较两次独立单图。第一种保留一套对照直到启动对拍结束。第二种逐层准备，在回执中检查 `packing.per_layer`、`pointers_unchanged`、`extra_allocated=0`、`largest_live_scratch=402653184` 及 `single_copy.allow_recover_in_timing=false`。两次均检查 192 个站点、每次 127 次图重放和固定轨迹的输出校验。独立单图只用于验证部署，不可替代交替测时。
+
+### 建立同一提交内的收支表
+
+先把 `tally.py` 的固定轨迹结果、`paired_trace.py` 的独立时间线、`summary.py` 的四站点统计及两份 `flow.py` 计数摘要放入同一个目录。下面以 M118 命名，只读取脱敏结果。对照和候选的版本、卡、主核及输入摘要不一致时，脚本会中止。
+
+```bash
+python3 -B "$m/milestone.py" "$m/evidence" m118 /tmp/m118-accounting.json
+```
+
+分母采用未插桩请求的均值。Prefill 覆盖本层 Post RMSNorm 至八路归并及下一层输入归一化。Decode 使用 Router 归一化、Gate 和尾部三个互不重叠的节点族。后接 QKV 单列，避免把投影全部归给 MoE。期间的空隙及未改节点另列。设备带宽为校准后的 HBM 计数除以未插桩重放时延，逻辑带宽为每个张量读写一次的模型。两种带宽和并发的发射计数不能相加。未参与量化的端点与恢复为 FP16 的端点单独比较。整段使用对应的生产物理权重布局，独立 Gate/Up 要物化 1536 列，内部实现与融合 Gate 不同。

@@ -14,6 +14,7 @@ import ffn_recipe
 import ffn_ordering
 import device_stats
 import loops
+import milestone
 
 
 def load():
@@ -21,6 +22,22 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_milestone_cannot_mix_captures(self):
+        root=Path(__file__).resolve().parent/"evidence"
+        reports=[tally.read(root/(s+".json")) for s in
+                 ("m61ab","m61ab-timing","m61-op","m61-pmc")]
+        result=milestone.combine(*reports)
+        self.assertGreater(result["saved_ms"]["prefill_ms"]["whole_span"],60)
+        self.assertLess(result["prefill_lab"]["peak_relative_l2"],.01)
+        for i,name in ((0,"source"),(1,"study"),(2,"fixture"),(3,"study")):
+            stale=reports.copy()
+            stale[i]=dict(reports[i],**{name:"from another run"})
+            with self.assertRaises(AssertionError):
+                milestone.combine(*stale)
+        reports[-1]["kernels"]["down_tier61"]["sha256"]="other layout"
+        with self.assertRaises(AssertionError):
+            milestone.combine(*reports)
+
     def test_overlap_split(self):
         import random
         source=random.Random(120)

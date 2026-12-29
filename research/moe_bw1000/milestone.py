@@ -1,0 +1,139 @@
+"""Combine stripped reports from ONE candidate build. No raw requests required.
+
+The profiler is a separate pass. The share of request time is an estimate.
+The Decode boundary ends at the weighted eight-expert reduction. It excludes
+the next fused hidden QKV, which is shown separately. PMC durations are
+from uninstrumented graphs, not the sum of profiling passes.
+"""
+import argparse
+import json
+from pathlib import Path
+from statistics import fmean
+
+from flow import R,D,H,MIB,tensor
+
+
+def timings(pair,trace):
+    assert pair["commit"]==trace["study"] and pair["source"]==trace["requests"]
+    assert not pair["natural"] and pair["graph_replays"]==127
+    assert list(trace["arms"])==list(pair["summary"]) and len(trace["arms"])==2
+    left,right=pair["summary"]
+    assert left=="s296" and right.endswith("+cross")
+    result={}
+    for key,arm in trace["arms"].items():
+        p,d=arm["prefill"],arm["decode"]
+        assert len(p["chunk_ms"])==4 and d["n"]==127
+        assert d["nodes"]==436
+        pf={n:v["sum_ms"] for n,v in p["components"].items()}
+        dc={n:v["sum_ms"] for n,v in d["components"].items()}
+        for n in ("router_norm","gate","tail"):
+            assert d["components"][n]["count"]==48*127
+        assert d["components"]["hidden"]["count"]==47*127
+        dc["other_graph_nodes"]=d["intervals"]["union"]["sum_ms"]-sum(dc.values())
+        # No addition across concurrent counters. Components below are disjoint
+        # kernel launches on the same stream. Check overlap separately.
+        span=d["intervals"]["span"]["sum_ms"]
+        assert 0<=d["intervals"]["idle"]["sum_ms"]<.01*span and dc["other_graph_nodes"]>0
+        gates=sum(dc[n] for n in ("gate","tail","router_norm"))
+        wall={k[:-2]:v*1000 for k,v in pair["summary"][key]["mean"].items()}
+        result[key]=dict(
+            fixed_mean_ms=wall,prefill_ms=pf,decode_ms=dc,decode_device_span_ms=span,
+            decode_intergraph_instrumented_ms=d["intervals"]["between"]["sum_ms"],
+            prefill_core_share=pf["router_to_norm_span"]/wall["prefill"],
+            prefill_inclusive_share=pf["whole_span"]/wall["prefill"],
+            decode_nodes_share=gates/wall["decode"],decode_nodes_graph_share=gates/span,
+            request_inclusive_share=(pf["whole_span"]+gates)/wall["wall"])
+    assert len({a["decode"]["other_nodes"] for a in trace["arms"].values()})==1
+    if pair.get("decode_capture",{}).get("overrides"):
+        assert len({a["decode"]["signature"] for a in trace["arms"].values()})==2
+    a,b=result.values()
+    diff={n:{k:v-b[n][k] for k,v in a[n].items()}
+          for n in ("fixed_mean_ms","prefill_ms","decode_ms")}
+    return dict(study=pair["commit"],bus=pair["bus"],arms=result,saved_ms=diff)
+
+
+def vendor(op,arm):
+    t=op["timing"]
+    if "vendor/runs/gate" not in t: return {}
+    rows=op["site_checks"].values()
+    assert all(r["vendor"]["solution"]=="13001+23001" for r in rows)
+    endpoints={"gate":"adaptive","swiglu":"restore16","down":"panel16",
+               "moe":arm,"routed":arm}
+    out={}
+    for key,impl in endpoints.items():
+        trials=t["vendor/runs/"+key]["entries"]
+        candidate=trials[impl]
+        base=trials["fp16"]
+        ratios=[x/y for x,y in zip(base["median_us"],candidate["median_us"])]
+        assert len(ratios)==4==len(rows)
+        # Never report codes-only as faster than an external FP16 result.
+        ref={"gate":"gate","swiglu":"same_restored","down":"down"}.get(key,key+"_"+arm)
+        worst=max(r["vendor"]["l2"][ref] for r in rows)
+        assert worst<.01
+        if key in ("gate","down","swiglu"):
+            assert not any(r["vendor"]["l2"][key+"_"+impl+"_l2_to_verified"] for r in rows)
+        out[key]=dict(implementation=impl,vendor_us=fmean(base["median_us"]),
+                      ours_us=fmean(candidate["median_us"]),worst_l2=worst,
+                      ratio=fmean(base["median_us"])/fmean(candidate["median_us"]),
+                      site_ratio=ratios)
+    return out
+
+
+def replay(op,pmc,arm):
+    assert op["study"]==pmc["study"] and op["fixture"]==pmc["index"]
+    sites=op["site_checks"]
+    assert set(sites)=={"0","60","120","191"}
+    assert all(v["checks"][arm]["exact"] and v["timed_output_exact"] for v in sites.values())
+    worst=max(v["checks"][arm]["output_l2"] for v in sites.values())
+    assert worst<.01
+    case=str(pmc["case"])
+    real=sites[case]["load"]["128"]
+    entry={}
+    for name in ("gate","encode","down","mix"):
+        rd,wr=tensor(name,real["empty"])
+        variants=["s296",arm] if name in ("gate","down") else ["s296"]
+        for v in variants:
+            key=name if v=="s296" else name+"_"+v
+            node=pmc["kernels"][key]
+            assert op["binaries"][v][name]["sha256"]==node["sha256"]
+            res=node["reported"]
+            val=entry[key]=dict(us=node["us"],logical_read_MiB=rd/MIB,logical_write_MiB=wr/MIB,
+                read_MiB=node["read_MiB"],write_MiB=node["write_MiB"],device_GBs=node["GBs"],
+                logical_GBs=(rd+wr)/node["us"]/1000,resources=res,
+                waves=node["waves"],cache_hit_fraction=node.get("tcc_hit_fraction"))
+            if name in ("gate","down"):
+                useful=(4 if name=="gate" else 2)*R*D*H
+                val["useful_TOPs"]=useful/node["us"]/1e6
+    subgraphs={label:{v:q["mean_of_medians_us"] for v,q in op["timing"][label]["entries"].items()
+                      if v in ("s296",arm)} for label in ("experts","from_topk") if label in op["timing"]}
+    return dict(site=case,rank=0,peak_relative_l2=worst,on_device=entry,graph_us=subgraphs,
+        external_fp16=vendor(op,arm),
+        first_use_s={n:v.get("first_use_s") for n,v in sites.items()})
+
+
+def combine(pair,trace,op,pmc,decode=None):
+    _,arm=pair["summary"]
+    result=timings(pair,trace)
+    assert result["study"]==op["study"] and result["bus"]==op["bus"]
+    result["prefill_lab"]=replay(op,pmc,arm.removesuffix("+cross"))
+    if decode:
+        assert decode["study"]==result["study"] and decode["bus"]==result["bus"]
+        assert decode["index"]==op["fixture"]
+        live=pair["decode_capture"]["overrides"]
+        assert live["tail"]["mode"]==decode["packed_mode"]
+        for component,library in (("gate","ffn_rank"),("tail","ffn_tail")):
+            assert live[component]["library"]==decode["compiled"][library]
+        result["decode_lab"]=decode["projection"]
+    return result
+
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("directory",type=Path)
+    p.add_argument("tag",help="Lab stem, e.g. m118")
+    p.add_argument("dest",type=Path)
+    a=p.parse_args()
+    def read(suffix):
+        return json.loads((a.directory/(a.tag+suffix+".json")).read_bytes())
+    combined=combine(*(read(t) for t in ("ab","ab-timing","op-op","-pmc","-dpmc")))
+    a.dest.write_text(json.dumps(combined,indent=1,allow_nan=False)+"\n",encoding="utf8")
