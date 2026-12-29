@@ -196,6 +196,7 @@ def main():
     parser.add_argument("--tail-width",action="store_true")
     parser.add_argument("--code-layout",action="store_true")
     parser.add_argument("--gate-layout",action="store_true")
+    parser.add_argument("--quarter-dw",action="store_true")
     parser.add_argument("--known-scale",action="store_true",help="Ineligible projection with a recorded future row scale")
     parser.add_argument("--coop",action="store_true",help="Numerical and speed probes only")
     parser.add_argument("--square",nargs="+",type=int,help="Isolate native MMAC variants")
@@ -254,6 +255,10 @@ def main():
         import ffn_round
         ffn_round.exhaustive(report,range(12,17) if args.sigmoid else ())
         for name in report["arms"]: validate_grid(name,report)
+    if args.quarter_dw:
+        from ffn_quarter_dw import study
+        study(paths,report,args,load,oracle,check)
+        return
     if args.gate_layout:
         from ffn_gate_layout import study
         study(paths,report,args,load,oracle,check)
