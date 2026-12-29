@@ -58,7 +58,7 @@ def trial(paths,r,args,load,oracle,check):
     for n in keys[1:]:
         name,sep,mode=n.partition("_")
         if sep:
-            assert name in ("side",) and mode.isdigit() and 1<=int(mode)<=8
+            assert name in ("side","ring") and mode.isdigit() and 1<=int(mode)<=dict(side=8,ring=6)[name]
             r["libraries"][name]=get("ffn_"+name)[1]
         else: assert name in ("p27","pr27")
     def save(): Path("ffn-side.json").write_text(json.dumps(r,allow_nan=False)+"\n")
