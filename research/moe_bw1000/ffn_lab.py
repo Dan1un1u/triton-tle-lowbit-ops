@@ -206,6 +206,7 @@ def main():
                    help="AITER shuffled W16A16 kernels using the official image layout")
     parser.add_argument("--pmc",action="store_true")
     parser.add_argument("--edge-pmc",action="store_true",help="Post RMSNorm, full row quantization and next-norm join")
+    parser.add_argument("--bucket-pmc",action="store_true",help="Stable ordering, cold and hot buffer counters")
     parser.add_argument("--roof",action="store_true")
     parser.add_argument("--decode",action="store_true")
     parser.add_argument("--rank-schedule",action="store_true")
@@ -301,6 +302,10 @@ def main():
         import ffn_round
         ffn_round.exhaustive(report,range(12,17) if args.sigmoid else ())
         for name in report["arms"]: validate_grid(name,report)
+    if args.bucket_pmc:
+        from ffn_route_pmc import study
+        study(paths,report,args,load)
+        return
     if args.after_moe:
         from ffn_after_moe import study
         study(cases,report,args)
