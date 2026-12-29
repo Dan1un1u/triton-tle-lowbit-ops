@@ -208,6 +208,7 @@ def main():
     v.add_argument("--vendor-solution",choices=["13001+23001","13000+23001"],
                    help="AITER shuffled W16A16 kernels using the official image layout")
     parser.add_argument("--pmc",action="store_true")
+    parser.add_argument("--full-rows",action="store_true",help="One 64-row owner for all six product sections")
     parser.add_argument("--edge-pmc",action="store_true",help="Post RMSNorm, full row quantization and next-norm join")
     parser.add_argument("--message-pmc",action="store_true",help="M168 counter replay for the full Down message")
     parser.add_argument("--bucket-pmc",action="store_true",help="Stable ordering, cold and hot buffer counters")
@@ -375,6 +376,10 @@ def main():
     if args.messages:
         from ffn_deferred import measure
         return measure(report["reference"]["encode"])
+    if args.full_rows:
+        assert not (args.decode or args.pmc or args.transport)
+        from ffn_rows_study import study
+        return study(paths,report,args,load,oracle,check)
     if args.top_eight:
         from ffn_selection import study
         return study(paths,report,args,load)

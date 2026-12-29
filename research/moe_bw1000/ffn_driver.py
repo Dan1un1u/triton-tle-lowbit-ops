@@ -287,7 +287,8 @@ def dev_crossover(engine,report,args,plan):
     assert plan["arms"]==["s296","p_u1+cross"]
     if mirror:
         assert plan["packed_decode"] in (160,164,168)
-        assert report["ffn_graphs"]["capture_slots"]==[0,1,2,3,4]
+        from ffn_product_link import capture_slots
+        assert report["ffn_graphs"]["capture_slots"]==capture_slots(plan.get("prior_first",False))
     else:
         assert plan["packed_decode"]==64
     params=common.sampler(True)

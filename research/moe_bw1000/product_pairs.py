@@ -11,7 +11,7 @@ from ffn_product_link import GRAPH_ORDER
 
 
 def stats(rows):
-    """One row per prompt in capture order. Positive deltas favor the product."""
+    """One row per prompt in logical slot order. Positive deltas favor the product."""
     assert len(rows)==16 and all(len(x)==4 and min(x)>0 for x in rows)
     d=[((b-a)+(c-z))/2 for a,b,c,z in rows]
     times=list(map(st.fmean,zip(*rows)))
@@ -70,6 +70,8 @@ def audit(folder):
     assert extra["matched"]==len(extra["rows"])==64 and extra["diagnostic"] and extra["verified"]
     assert extra["hold_prefill"] and tuple(extra["regimes"])==GRAPH_ORDER
     captions=s["ffn_graphs"]
+    from ffn_product_link import capture_slots
+    assert captions["capture_slots"]==capture_slots(plan.get("prior_first",False))
     identity=captions["id"]
     match=[]
     for i in range(16):
@@ -87,6 +89,7 @@ def audit(folder):
                 prior=plan["mirror_product"],capture=identity,
                 packed=plan["packed_decode"],pair=sha(folder/"requests.json"),
                 matching_generations=len(extra["rows"]),panels=GRAPH_ORDER,
+                capture_order=captions["capture_slots"],
                 replays=127,proof=plan["decode_checked"]["compact"]["sha256"],
                 intervals="4 consecutive prompts per block, all 256 block bootstraps",
                 timings={},separate_traces=[])

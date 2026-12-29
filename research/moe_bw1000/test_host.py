@@ -53,6 +53,14 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(r["net_ms"],8.)
         self.assertEqual(stats([[99,100,100,101]]*16)["net_ms"],0.)
 
+    def test_full_rows_ownership(self):
+        import row_plan
+        budget=[row_plan.owner(n) for n in row_plan.MODULES]
+        self.assertEqual([q["int32_per_lane"] for q in budget],[96,64,32])
+        self.assertTrue(all(q["logical_handoff_saved_bytes"]==192*2**20 for q in budget))
+        self.assertEqual(budget[-1]["input_bytes_per_cta"]["staged"],6*128*1024)
+        self.assertEqual(sorted(row_plan.fragment(i) for i in range(64)),list(range(64)))
+
     def test_product_contract(self):
         import io,contextlib,launch
         import ffn_product_link as wire
@@ -62,6 +70,10 @@ class AuditTest(unittest.TestCase):
               "--compact-proof z --audit-dev --limit 16 --telemetry --mirror-product natural").split()
         trial=launch.parse(args)
         self.assertEqual(physical(trial.arms,trial.packed_decode),60)
+        self.assertFalse(trial.prior_first)
+        self.assertTrue(launch.parse(["--prior-first",*args]).prior_first)
+        self.assertEqual(wire.capture_slots(True),[0,2,1,4,3])
+        self.assertEqual(wire.capture_slots(False),[0,1,2,3,4])
         for old,new in [("rgt","rt"),("164","64"),("16","128"),("p_u1+cross","pd128+cross")]:
             with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
                 launch.parse([new if x==old else x for x in args])

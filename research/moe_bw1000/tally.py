@@ -104,7 +104,9 @@ def check_graphs(raw,plan):
     assert x["mode"]==mode and x.get("standalone",False)==solo
     if plan.get("mirror_product"):
         assert not solo and count==1 and mode=="rgt" and x["distinct_pool"]
-        assert x["capture_slots"]==[0,1,2,3,4] and [u["slot"] for u in x["replicas"]]==[1,2,3,4]
+        from ffn_product_link import capture_slots
+        order=capture_slots(plan.get("prior_first",False))
+        assert x["capture_slots"]==order and [u["slot"] for u in x["replicas"]]==order[1:]
         assert x["prior_control"]==plan["mirror_product"]["report"]
     elif count>1:
         assert x["capture_slots"]==[0,1,3,2,4,5,7,6]

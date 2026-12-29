@@ -12,6 +12,11 @@ FIELDS=["projected","ids","prob","out","codes","scale","full_chain","unlogged"]
 GRAPH_ORDER=("product","prior","prior","product")
 
 
+def capture_slots(prior_first):
+    """Physical capture order. Replay still uses semantic slots 1/4 vs 2/3."""
+    return [0,2,1,4,3] if prior_first else [0,1,2,3,4]
+
+
 def digest(f):
     return sha256(f.read_bytes()).hexdigest()
 

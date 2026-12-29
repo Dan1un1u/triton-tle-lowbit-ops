@@ -93,7 +93,9 @@ class Pair:
         self.mirror=plan.get("mirror_product")
         if self.mirror:
             assert self.product and self.mode=="rgt" and self.pairs==1 and not self.reverse and not self.standalone
-            self.proof.update(capture_slots=[0,1,2,3,4],prior_control=self.mirror["report"])
+            from ffn_product_link import capture_slots
+            order=capture_slots(plan.get("prior_first",False))
+            self.proof.update(capture_slots=order,prior_control=self.mirror["report"])
         layout=physical(plan["arms"],self.packed)
         self.stage=layout if plan.get("pack_per_layer") else None
         if layout:
@@ -342,6 +344,14 @@ class Pair:
                     proof["product_links"]=0 if i in (2,3) else self.proof["product_links"]
                 proofs.append(proof)
                 del out
+            if self.mirror:
+                # Report the verified candidate endpoint, independent of which
+                # of the two versions happened to be captured last.
+                per={item["slot"]:item for item in proofs}
+                assert per[1]["overrides"]==per[4]["overrides"]
+                assert per[2]["overrides"]==per[3]["overrides"]
+                assert per[1]["product_links"]==per[4]["product_links"]==48
+                self.proof["overrides"]=copy.deepcopy(per[1]["overrides"])
         finally:
             _bind(slots,baseline)
             f.moe_layer_index=after
