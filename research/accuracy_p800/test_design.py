@@ -152,6 +152,32 @@ class TestStudy(unittest.TestCase):
         finally:
             pv_features.POLICY = 29
 
+    def test_panel_separation(self):
+        from unittest.mock import patch
+        from confirm import check_inputs
+
+        def panel(stem, n_hotpot, n_squad, n_lookup):
+            tasks = ["hotpot"]*n_hotpot + ["squad"]*n_squad + ["lookup"]*n_lookup
+            return {a: {i: dict(input_sha256=stem+str(i), page=str(i%4), task=t,
+                                correct=int(i%3==0)) for i,t in enumerate(tasks)} for a in "ABEF"}
+
+        old = panel("old",192,96,96)
+        new = panel("new",240,84,252)
+
+        def verify():
+            with patch("confirm.load",side_effect=[old,new]):
+                return check_inputs("first","second")
+
+        self.assertIs(verify(), new)
+        new["F"][4]["page"] = "other"
+        with self.assertRaises(AssertionError):
+            verify()
+        new["F"][4]["page"] = "0"
+        for key in new:
+            new[key][3]["input_sha256"] = old[key][0]["input_sha256"]
+        with self.assertRaises(AssertionError):
+            verify()
+
     def test_first_divergence(self):
         self.assertEqual(first([1]*128, [1]*127+[0]), 127)
         self.assertEqual(first([2]*128, [2]*128), -1)
