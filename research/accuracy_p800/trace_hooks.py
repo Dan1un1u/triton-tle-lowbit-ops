@@ -149,7 +149,7 @@ class Trace:
                 if id(method) not in visited:
                     visited.add(id(method))
                     self.watch_routes(method)
-        if self.portable:
+        if self.portable and not self.spec.get("members"):
             self.watch_cache()
             self.watch_packed()
 
@@ -164,6 +164,23 @@ class Trace:
                 if ids is not None and ids.shape == (8192, 8):
                     self.keep("ids", ids)
                     self.keep("route_w", w)
+                    layer,chunk = self.current
+                    if self.spec.get("members") and layer in self.full and chunk>=3:
+                        name = f"ids-{layer:02d}-{chunk}.pt"
+                        live = cpu(ids)
+                        torch.save(live, self.folder/name)
+                        self.witness["top_weights"] = cpu(w)
+                        if self.spec["members"]=="restore":
+                            from membership import transplant
+                            ref = torch.load(self.anchor/name, weights_only=True, map_location="cpu")
+                            fixed = transplant(live,ref)
+                            self.witness["restored"] = fixed
+                            device_ids = fixed.to(device=ids.device)
+                            assert torch.equal(cpu(device_ids),fixed)
+                            if "topk_ids" in kw:
+                                kw["topk_ids"] = device_ids
+                            else:
+                                args = (*args[:3],device_ids,*args[4:])
             return forward(*args, **kw)
 
         self.swap(method, "apply", observe)

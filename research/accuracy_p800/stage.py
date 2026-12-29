@@ -123,11 +123,18 @@ def main():
     p.add_argument("--detail", type=int, nargs="+", default=[])
     p.add_argument("--layers", type=int, nargs="+", default=[0, 45, 47])
     p.add_argument("--match", type=Path)
+    p.add_argument("--record-members", action="store_true")
+    p.add_argument("--restore-members", type=Path)
     p.add_argument("--cascade",action="store_true",help="Let an injected attention output propagate through the expert block")
     a = p.parse_args()
     end = len(json.loads((a.panel / "manifest.json").read_bytes())["cases"])
     ids = json.loads(a.ids.read_bytes()) if a.ids else list(range(a.start, a.start+a.n if a.n else end))
     assert a.dataset=="diagnostic" or not (a.teacher or a.page_probe or a.match or a.detail or a.rotated_trace)
+    if a.record_members or a.restore_members:
+        assert a.dataset=="diagnostic" and a.teacher and a.cascade and a.match and a.detail
+        assert not a.page_probe and not a.rotated_trace
+        assert (a.record_members and not a.restore_members and a.arms=="E") or (
+            not a.record_members and a.restore_members and a.arms=="F")
     make(a.src.resolve(), a.out.resolve(), a.panel.resolve(), a.arms, ids,
          a.repeat, a.rotate, not a.no_pages, a.dataset, a.preheat, a.all_pages)
     assert not a.rotated_trace or a.page_probe
@@ -138,7 +145,7 @@ def main():
                                             '"decode_pages.InspectDecode"'))
     if a.teacher:
         import teacher
-        for script in ("trace_hooks.py","teacher.py"):
+        for script in ("trace_hooks.py","teacher.py","membership.py"):
             shutil.copyfile(HERE/script, a.out/"evaluation"/script)
         teacher.setup(a, a.out)
 

@@ -37,6 +37,20 @@ def setup(args, dest):
                 for n in range(1,5):
                     name = f"layer{layer:02d}-block{n}.pt"
                     shutil.copyfile(src/name,anchor/name)
+        if args.record_members or args.restore_members:
+            assert info["matched"] and key=="B"
+            info["members"] = "record" if args.record_members else "restore"
+            if args.restore_members:
+                ef = args.restore_members.resolve()
+                run = json.loads((ef/"results/study.json").read_bytes())
+                assert run["completed"] and run["arm"]=="E" and run["device_uuid"]==reqs["device_uuid"]
+                sample = next(o for o in run["observations"] if o["case"]==i)
+                assert sample["members"]=="record" and sample["request"]==row["input_hash"]
+                assert sample["page"]==row["page"]
+                for layer in layers:
+                    for chunk in (3,4):
+                        name = f"ids-{layer:02d}-{chunk}.pt"
+                        shutil.copyfile(ef/"trace-private"/str(i)/name,anchor/name)
         jobs.append(info)
     trial = dict(jobs=jobs, source=key, card=reqs["device_uuid"], page_probe=args.page_probe, rotated=args.rotated_trace)
     (dest/"teacher.json").write_text(json.dumps(trial)+"\n")
@@ -65,6 +79,8 @@ def collect(cfg, engine, rpc, ask, path, entries, binary, device_uuid, sig):
         assert rpc(engine, "trace_start", spec) == [0]
         row = ask(item[1],idx)
         seen, = rpc(engine, "trace_end")
+        if spec.get("members"):
+            seen["members"] = spec["members"]
         pages, = rpc(engine, "pages_end")
         assert pages == spec["reference_page"]
         ids = validate(row, spec["portable"], binary)
