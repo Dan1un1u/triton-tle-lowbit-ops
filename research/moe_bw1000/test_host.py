@@ -1799,6 +1799,13 @@ class SegmentLayout(unittest.TestCase):
         with self.assertRaises(AssertionError):
             study_protocol.identity(dict(value_audit=True),{})
 
+    def test_message_programs_identify_the_exact_stage(self):
+        from message_profile import pair_payload
+        self.assertEqual(pair_payload("send_bf16"),("p_u1","p_u1_down","down"))
+        self.assertEqual(pair_payload("send_raw_even"),("raw_even","raw_even_send","down"))
+        self.assertEqual(pair_payload("merge_64"),("lane4_fraction","lane4_fraction_next","restore_mix"))
+        with self.assertRaises(KeyError): pair_payload("send_unknown")
+
     def test_cpu_review_binds_panel_and_selection(self):
         import evidence_review as review
         lock=dict(primary=review.PRIMARY,independent=review.SEAL3,target=2.1,
