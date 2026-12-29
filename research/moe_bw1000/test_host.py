@@ -401,6 +401,17 @@ class AuditTest(unittest.TestCase):
                     if i<639: seen.add((i,j))
                 self.assertEqual(seen,goal)
 
+    def test_lead_ir(self):
+        from ffn_hcu_lead import LEADS, panel_ids, edit, rename
+        for n in (12,32):
+            for what in LEADS.values():
+                for side in "XW":
+                    self.assertEqual(panel_ids(n,side in what),list(range(n)))
+        self.assertEqual(rename("%a_9 %a_93 %a_9#1 %a_9#10",
+                         {"%a_9":"%r","%a_9#1":"%z"}),"%r %a_93 %z %a_9#10")
+        self.assertEqual(edit("original bytes","original"),"original bytes")
+        with self.assertRaises(ValueError): edit("unknown layout","x_lead")
+
     def test_map_ir(self):
         from ffn_hcu_map import MODES,edit,proxy
         text=("#mma = #ttg.amd_mfma<{warpsPerCTA = [2, 4]}>\n"

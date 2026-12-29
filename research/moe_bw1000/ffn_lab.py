@@ -215,6 +215,7 @@ def main():
     parser.add_argument("--map-ir",action="store_true",help="Controlled HCU wave layout or shared-memory phase change")
     parser.add_argument("--cta-order",action="store_true",help="Change CTA order at identical code and work")
     parser.add_argument("--compiler-arm",choices=("pd16","p_u0","p_u1","p_u2"),default="pd16")
+    parser.add_argument("--lead-ir",action="store_true",help="Advance reads in registers, holding LDS depth fixed")
     parser.add_argument("--roof",action="store_true")
     parser.add_argument("--decode",action="store_true")
     parser.add_argument("--rank-schedule",action="store_true")
@@ -301,6 +302,7 @@ def main():
     if args.balance_tail: assert args.compact_tail and not (args.quad_tail or args.scatter_tail or args.phase_tail)
     if args.compiler_arm!="pd16": assert args.compiler_pair
     if args.exchange_ir: assert args.compiler_pair
+    if args.lead_ir: assert args.map_ir and args.compiler_pair
     if args.map_ir:
         assert args.compiler_pair!=args.pmc and not args.exchange_ir and not args.decode
         if args.compiler_pair: assert args.compiler_arm=="p_u1"

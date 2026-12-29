@@ -72,7 +72,7 @@ def early(path,key,backend,opt):
     return str(scope["make_ttgir"](obj.module,{},opt))
 
 
-def generate(tmp):
+def generate(tmp,lead=False):
     import triton
     from triton._C.libtriton import ir
     from triton.backends.compiler import GPUTarget
@@ -82,17 +82,24 @@ def generate(tmp):
     backend=make_backend(target)
     assert type(backend).__module__.endswith("hcu.compiler_hcu")
     specs=json.loads((tmp/"inputs.json").read_bytes())
+    if lead:
+        from ffn_hcu_lead import LEADS,edit as advance
+        keys=tuple(LEADS)
+    else:
+        keys=MODES
     details={}
     for label,options in specs.items():
         opt=backend.parse_options(options)
         text=(tmp/(label+".ttgir")).read_text()
         out=details[label]={}
-        for key in MODES:
+        for key in keys:
             folder=tmp/(label+"_"+key)
             # The Down epilogue has split/join linear encodings derived from
             # the matrix layout. Change only the main MFMA grid, before the
             # layouts are propagated. Leave the small tail tile alone.
-            if key in ("original","more_a","more_b"):
+            if lead:
+                source=advance(text,key)
+            elif key in ("original","more_a","more_b"):
                 source=early(tmp/(label+".ttir"),key,backend,opt)
             else:
                 source=edit(text,key)
@@ -117,9 +124,11 @@ def generate(tmp):
     (tmp/"mapped.json").write_text(json.dumps(details,allow_nan=False))
 
 
-def reproduce(jit,cert):
+def reproduce(jit,cert,lead=False):
     from moe_next import binary_id
-    result={"flag":jit,**{m:{} for m in MODES[1:]}}
+    from ffn_hcu_lead import LEADS
+    keys=tuple(LEADS) if lead else MODES
+    result={"flag":jit,**{m:{} for m in keys[1:]}}
     with tempfile.TemporaryDirectory(dir="/dev/shm") as work:
         tmp=Path(work)
         options={}
@@ -129,14 +138,15 @@ def reproduce(jit,cert):
             (tmp/(label+".ttgir")).write_text(h.asm["ttgir"])
             (tmp/(label+".ttir")).write_text(h.asm["ttir"])
         (tmp/"inputs.json").write_text(json.dumps(options))
-        subprocess.run([sys.executable,"-B",str(Path(__file__).resolve()),work],check=True,
+        subprocess.run([sys.executable,"-B",str(Path(__file__).resolve()),work]+(["lead"] if lead else []),check=True,
                     env=dict(os.environ,TRITON_CACHE_DIR=str(tmp/"cache"),TRITON_HOME=work),timeout=300)
         parsed=json.loads((tmp/"mapped.json").read_bytes())
-        for k in MODES:
+        for k in keys:
             for name,h in jit.items():
                 v=parsed[name][k]
                 assert v["name"]==h.name and v["stats"]["ScratchSize"]==0
-                assert v["ops"]["v_mmac_i32_16x16x32_i8"]==112
+                # Peeling the last panel adds exactly 32 **static** MMACs.
+                assert v["ops"]["v_mmac_i32_16x16x32_i8"]==(144 if lead and k!="original" else 112)
                 assert 0<v["shared"]<=65536
                 if k=="original":
                     assert v["code"]==code_hash(h.asm["hsaco"]) and v["shared"]==h.metadata.shared
@@ -149,6 +159,9 @@ def reproduce(jit,cert):
                     metadata=SimpleNamespace(shared=v["shared"],num_warps=h.metadata.num_warps))
         cert.update(jit={k:binary_id(v) for k,v in jit.items()},objects=parsed,options=options,
             work={k:proxy(128,256,64,*w) for k,w in zip(MODES[:3],((2,4),(1,8),(4,2)))})
+        if lead:
+            cert["work"]={k:proxy(128,256,64,2,4) for k in keys}
+            cert["vgpr_lookahead"]=LEADS
     return result
 
 
@@ -174,4 +187,4 @@ def controls(record,d,report):
 
 
 if __name__=="__main__":
-    generate(Path(sys.argv[1]))
+    generate(Path(sys.argv[1]),sys.argv[2:]==["lead"])
