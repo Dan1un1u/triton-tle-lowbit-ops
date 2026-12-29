@@ -370,6 +370,40 @@ class AuditTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             summary.timing(dict(measurements,graph_replay_verified=False))
 
+    def test_emit_lane_and_slab(self):
+        for k in (1,2):
+            g=4*k
+            def index(r,q):
+                return r*g+(q^((r>>(2-k))&(g-1)))
+            loads={index(t//g+64*h,t%g) for t in range(512) for h in range(k)}
+            self.assertEqual(loads,set(range(128*g)))
+            for rows in (1,2,4):
+                for source in (True,False):
+                    def row(t,i):
+                        return (t//64%2)*16*rows+t%16+16*i if source else t//128*32+t%16+16*i
+                    reads={index(row(t,i),t//16%4+4*h) for t in range(512)
+                           for i in range(rows if source else 2) for h in range(k)}
+                    self.assertEqual(reads,set(range((32*rows if source else 128)*g)))
+        for r in range(128):
+            channel=r//32*32+r%16//4*8+r%4+r%32//16*4
+            self.assertEqual(channel,r//32*32+(r//4%4)*8+(r//16%2)*4+r%4)
+        self.assertEqual(len({r//32*32+r%16//4*8+r%4+r%32//16*4 for r in range(128)}),128)
+
+    def test_development_only(self):
+        import devpanel
+        a=dict(frozen_output_steps=0,graph_replays=127,scheduled_items=[8192]*4+[1]*127)
+        row=dict(audit=a,shard=0,index=0,input_hash="a"*64,domain="squad",
+                 score=dict(correct=1),prefill_s=2.0,decode_s=1.0,wall_s=3.01)
+        run=dict(complete=True,natural=True,case_set=tally.stage.PRIMARY,arm="pv",options=tally.stage.CHECKS,
+                 sampling=dict(temperature=0.,min_tokens=0,max_tokens=128,ignore_eos=True),
+                 input_tokens=32768,output_tokens=128,chunk=8192,graph_mode=tally.stage.GRAPH,
+                 dispatch=dict(visible_devices=1,pci_bus_id=0),samples=[row])
+        self.assertEqual(devpanel.review(run)[0]["n"],1)
+        for changes in (dict(chunk=32768),dict(samples=[row,row]),dict(case_set="holdout"),dict(natural=False)):
+            with self.assertRaises(AssertionError): devpanel.review(dict(run,**changes))
+        a["graph_replays"]=126
+        with self.assertRaises(AssertionError): devpanel.review(run)
+
     def test_intervals(self):
         # Virtual row ids must be covered once even when an expert spans a split.
         import itertools, random
