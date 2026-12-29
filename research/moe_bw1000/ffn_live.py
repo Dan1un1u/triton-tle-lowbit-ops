@@ -42,6 +42,9 @@ class S296Capture(Capture):
         self.out.mkdir(mode=0o700)
         self.calls=0
         self.selected={0,48+12,96+24,144+47}
+        self.ring=getattr(worker,"_ffn_ring",None)
+        assert bool(self.ring)==json.loads(Path("ffn-plan.json").read_bytes())["trace_decode"]
+        if self.ring: self.ring.begin()
         self.original=(routing.fused_gate_swiglu,routing.indexed_down,routing._combine_routes)
         assert self.original[0].__self__.panel=="pack4_kn"
         assert self.original[2].cols==256
@@ -85,6 +88,7 @@ class S296Capture(Capture):
         assert counts.shape==(192,128) and (counts.sum(1)==65536).all()
         torch.save(counts,self.out/"counts.pt")
         return dict(records=records,shape=list(counts.shape),panel=[16,64],
+                    decode=self.ring.save(self.out) if self.ring else None,
                     stamps={key:k.finish() for key,k in self.stamps.items()})
 
 

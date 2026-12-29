@@ -110,5 +110,13 @@ def measure(engine,report,args):
 
 
 if __name__=="__main__":
+    if json.loads(Path("ffn-plan.json").read_bytes()).get("trace_decode"):
+        import vllm
+        original=vllm.LLM
+        def traced(**opts):
+            assert opts["worker_cls"]=="decode_bridge.PageWorker"
+            print("UNTIMED ffn_collect.PageWorker adds a graph observer",flush=True)
+            return original(**dict(opts,worker_cls="ffn_collect.PageWorker"))
+        vllm.LLM=traced
     pv_model.measure=measure
     pv_model.main()

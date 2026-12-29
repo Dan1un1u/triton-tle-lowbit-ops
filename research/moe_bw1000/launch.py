@@ -35,11 +35,13 @@ def parse(argv=None):
     p.add_argument("--limit",type=int,default=0)
     p.add_argument("--panel",type=Path,help="New, pre-registered MoE holdout only")
     p.add_argument("--timeline",action="store_true")
+    p.add_argument("--trace-decode",action="store_true",help="Add an untimed 127-step device ring to capture")
     p.add_argument("--plan",action="store_true")
     p.add_argument("task",choices=["capture","lab","fixed","natural","bf16","native"])
     p.add_argument("extra",nargs=argparse.REMAINDER)
     a=p.parse_args(argv)
     if a.task!="lab" and a.extra: p.error("extra arguments are for lab only")
+    if a.trace_decode and a.task!="capture": p.error("instrument only the untimed capture")
     if not 0<=a.limit<=384 or (a.limit and a.task not in ("natural","bf16","native")):
         p.error("Use limit only on development generation panels")
     if a.task in ("capture","bf16","native") and a.arms!=["s296"]: p.error("unexpected overlay")
@@ -93,7 +95,8 @@ class Study:
         current=checkout_receipt.check(ROOT,revision)
         assert digest(runner.REPLAY)==digest(a.ref_src/runner.REPLAY.relative_to(ROOT))
         self.plan=dict(version=1,ref=verify,study=current,task=a.task,arms=a.arms,rounds=a.rounds,
-                       launcher=digest(Path(__file__)),runner=digest(Path(runner.__file__)))
+                       launcher=digest(Path(__file__)),runner=digest(Path(runner.__file__)),
+                       trace_decode=a.trace_decode)
         self.files=sorted(x for x in LAB.glob("ffn_*") if x.suffix in (".py",".hip",".sh"))
         assert self.files and not any((self.ref/x.name).exists() for x in self.files)
         self.plan["overlay"]={x.name:digest(x) for x in self.files}
@@ -123,6 +126,18 @@ class Study:
         else:
             assert ns.action in ("bf16","native")
         cmd="cp "+shlex.join([str(x) for x in self.files])+' "$out"/\n'
+        if self.args.task=="lab" and "--decode" in self.args.extra:
+            ref=self.args.root/"bridge-fixed"
+            control=json.loads((ref/"requests.json").read_bytes())
+            a=control["samples"][0]["audit"]
+            assert control["complete"] and a["decode_mv"]["modes"]["gate"]==87 and a["wave_tail"]["mode"]==31
+            assert (ref/"device.txt").read_bytes()==(self.args.root/"op/device.txt").read_bytes()
+            libs=self.plan["decode"]={}
+            for name,which in (("wave_mv","decode_mv"),("down_tail","wave_tail")):
+                path=ref/(name+".so")
+                assert digest(path)==a[which]["library"]
+                libs[name]=digest(path)
+                cmd+="cp "+shlex.quote(str(path.resolve()))+' "$out"/\n'
         if self.args.op_proof:
             for name,want in self.plan["proof"]["libraries"].items():
                 assert name.startswith("ffn_") and name.isidentifier()

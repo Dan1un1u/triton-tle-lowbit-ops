@@ -139,6 +139,7 @@ def main():
     parser.add_argument("--vendor",action="store_true")
     parser.add_argument("--pmc",action="store_true")
     parser.add_argument("--roof",action="store_true")
+    parser.add_argument("--decode",action="store_true")
     parser.add_argument("--coop",action="store_true",help="Numerical and speed probes only")
     parser.add_argument("--square",nargs="+",type=int,help="Isolate native MMAC variants")
     args=parser.parse_args()
@@ -167,6 +168,10 @@ def main():
     if args.roof:
         import ffn_roof
         ffn_roof.run(report,args)
+        return
+    if args.decode:
+        from ffn_decode import study
+        study(cases,paths,plan,report,args)
         return
     if args.pmc:
         from ffn_pmc import profile
