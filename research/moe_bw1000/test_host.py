@@ -23,6 +23,27 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_m124_address_and_pass_receipts(self):
+        root=Path(__file__).resolve().parent/"evidence"
+        measured=tally.read(root/"m106-op.json")
+        flag=tally.read(root/"m124.json")
+        other=tally.read(root/"m124-dtk.json")
+        self.assertEqual(flag["production"]["source"],measured["sha256"])
+        self.assertTrue(flag["flagtree"] and not other["flagtree"])
+        self.assertNotEqual(flag["backend"],other["backend"])
+        for collection in (flag["production"]["runs"],flag["minimal"],other["minimal"]):
+            self.assertEqual(len({tuple(x["input"]) for x in collection.values()}),1)
+            self.assertEqual(len({x["instructions"]["v_mmac_i32_16x16x32_i8"]
+                                  for x in collection.values()}),1)
+            for name,r in collection.items():
+                vector=name.endswith(("_hint","_add"))
+                self.assertEqual(r["layout"],r["after_coalesce"])
+                self.assertIn("sizePerThread = [16, 1]" if vector else "sizePerThread = [1, 1]",
+                              r["layout"][0])
+                self.assertEqual(r["instructions"]["buffer_load_ubyte"]==0,vector)
+        for n,x in flag["production"]["runs"].items():
+            self.assertEqual(x["binary"],measured["binaries"][n]["sha256"])
+
     def test_study_proof_requires_identical_requests(self):
         rows=[dict(request=n,response=0,domain="test",replay=127,forced=0,
                prefill_s=2.,decode_s=1.,wall_s=3.) for n in range(384)]

@@ -1,0 +1,214 @@
+{
+ "compiler": "3.6.0+gitc73250c4.staging",
+ "backend": "20c480e5682ead3d656cf72b22836a1170367e63b2805db1688b06e6901d0fd0",
+ "arch": "gfx936",
+ "plugin": "triton.backends.hcu.compiler_hcu",
+ "pass_name": "ttgpuir.add_coalesce",
+ "tile": [
+  128,
+  256,
+  64
+ ],
+ "offsets_equal": true,
+ "minimal": {
+  "full128": {
+   "layout": [
+    "sizePerThread = [1, 1], threadsPerWarp = [64, 1], warpsPerCTA = [1, 8], order = [0, 1]"
+   ],
+   "llvm_buffer_load": {
+    "v4i32": 2,
+    "i8": 64
+   },
+   "instructions": {
+    "buffer_load_ubyte": 64,
+    "buffer_load_dwordx4": 2,
+    "v_mmac_i32_16x16x32_i8": 64
+   },
+   "binary": "b936231c1db9ff493c041aea7cabbca07cce43ed88e4384fea189fed0de2a0cd",
+   "lds": 32768,
+   "input": [
+    "sizePerThread = [1, 1], threadsPerWarp = [1, 64], warpsPerCTA = [2, 4], order = [1, 0]"
+   ],
+   "after_coalesce": [
+    "sizePerThread = [1, 1], threadsPerWarp = [64, 1], warpsPerCTA = [1, 8], order = [0, 1]"
+   ]
+  },
+  "full128_hint": {
+   "layout": [
+    "sizePerThread = [16, 1], threadsPerWarp = [4, 16], warpsPerCTA = [1, 8], order = [0, 1]"
+   ],
+   "llvm_buffer_load": {
+    "v4i32": 6
+   },
+   "instructions": {
+    "buffer_load_ubyte": 0,
+    "buffer_load_dwordx4": 6,
+    "v_mmac_i32_16x16x32_i8": 64
+   },
+   "binary": "cdb3996cb4721c5ac39417ffeab3cce7a2eb87310132a79a3f38ccbde301dd9e",
+   "lds": 32768,
+   "input": [
+    "sizePerThread = [1, 1], threadsPerWarp = [1, 64], warpsPerCTA = [2, 4], order = [1, 0]"
+   ],
+   "after_coalesce": [
+    "sizePerThread = [16, 1], threadsPerWarp = [4, 16], warpsPerCTA = [1, 8], order = [0, 1]"
+   ]
+  },
+  "full128_add": {
+   "layout": [
+    "sizePerThread = [16, 1], threadsPerWarp = [4, 16], warpsPerCTA = [1, 8], order = [0, 1]"
+   ],
+   "llvm_buffer_load": {
+    "v4i32": 6
+   },
+   "instructions": {
+    "buffer_load_ubyte": 0,
+    "buffer_load_dwordx4": 6,
+    "v_mmac_i32_16x16x32_i8": 64
+   },
+   "binary": "8c179a7db475462edb11ba811bbe9288e8852e94b3eb8d42714a1ac9bcb90b63",
+   "lds": 32768,
+   "input": [
+    "sizePerThread = [1, 1], threadsPerWarp = [1, 64], warpsPerCTA = [2, 4], order = [1, 0]"
+   ],
+   "after_coalesce": [
+    "sizePerThread = [16, 1], threadsPerWarp = [4, 16], warpsPerCTA = [1, 8], order = [0, 1]"
+   ]
+  },
+  "full128_mask": {
+   "layout": [
+    "sizePerThread = [1, 1], threadsPerWarp = [64, 1], warpsPerCTA = [1, 8], order = [0, 1]"
+   ],
+   "llvm_buffer_load": {
+    "v4i32": 2,
+    "i8": 64
+   },
+   "instructions": {
+    "buffer_load_ubyte": 64,
+    "buffer_load_dwordx4": 2,
+    "v_mmac_i32_16x16x32_i8": 64
+   },
+   "binary": "cd6bc0c5a4671b062ad1fd2a075baad274aa541a4865c696c5b6ced8309cf945",
+   "lds": 32768,
+   "input": [
+    "sizePerThread = [1, 1], threadsPerWarp = [1, 64], warpsPerCTA = [2, 4], order = [1, 0]"
+   ],
+   "after_coalesce": [
+    "sizePerThread = [1, 1], threadsPerWarp = [64, 1], warpsPerCTA = [1, 8], order = [0, 1]"
+   ]
+  }
+ },
+ "flagtree": "0.6.0+hcu3.6",
+ "production": {
+  "commit": "924519a834cce455cafb6b0e2e9793f30d297956",
+  "source": "f69a3d10c4294562e41bb8224f89842b60e145787c7940163928ec97332c7616",
+  "runs": {
+   "full128": {
+    "layout": [
+     "sizePerThread = [1, 1], threadsPerWarp = [64, 1], warpsPerCTA = [1, 8], order = [0, 1]"
+    ],
+    "llvm_buffer_load": {
+     "i64": 13,
+     "v4i32": 2,
+     "i8": 192,
+     "i32": 2,
+     "v2i32": 2
+    },
+    "instructions": {
+     "buffer_load_ubyte": 192,
+     "buffer_load_dwordx4": 2,
+     "v_mmac_i32_16x16x32_i8": 112
+    },
+    "input": [
+     "sizePerThread = [1, 1], threadsPerWarp = [1, 64], warpsPerCTA = [2, 4], order = [1, 0]"
+    ],
+    "after_coalesce": [
+     "sizePerThread = [1, 1], threadsPerWarp = [64, 1], warpsPerCTA = [1, 8], order = [0, 1]"
+    ],
+    "vgprs": 210,
+    "spills": 0,
+    "binary": "8b9abc2e88babe534fad7c6d1d178292d45d24bc8c58c2ea60180a643894a739",
+    "gate_us": 3071.4916388193765
+   },
+   "full128_hint": {
+    "layout": [
+     "sizePerThread = [16, 1], threadsPerWarp = [4, 16], warpsPerCTA = [1, 8], order = [0, 1]"
+    ],
+    "llvm_buffer_load": {
+     "i64": 13,
+     "v4i32": 14,
+     "i32": 2,
+     "v2i32": 2
+    },
+    "instructions": {
+     "buffer_load_ubyte": 0,
+     "buffer_load_dwordx4": 14,
+     "v_mmac_i32_16x16x32_i8": 112
+    },
+    "input": [
+     "sizePerThread = [1, 1], threadsPerWarp = [1, 64], warpsPerCTA = [2, 4], order = [1, 0]"
+    ],
+    "after_coalesce": [
+     "sizePerThread = [16, 1], threadsPerWarp = [4, 16], warpsPerCTA = [1, 8], order = [0, 1]"
+    ],
+    "vgprs": 137,
+    "spills": 0,
+    "binary": "005d2cd7fb4567b57e6982e0bb1cea7fee8b45fd35f00b4e930a61e0f4916337",
+    "gate_us": 1150.559345881144
+   },
+   "full128_add": {
+    "layout": [
+     "sizePerThread = [16, 1], threadsPerWarp = [4, 16], warpsPerCTA = [1, 8], order = [0, 1]"
+    ],
+    "llvm_buffer_load": {
+     "i64": 13,
+     "v4i32": 14,
+     "i32": 2,
+     "v2i32": 2
+    },
+    "instructions": {
+     "buffer_load_ubyte": 0,
+     "buffer_load_dwordx4": 14,
+     "v_mmac_i32_16x16x32_i8": 112
+    },
+    "input": [
+     "sizePerThread = [1, 1], threadsPerWarp = [1, 64], warpsPerCTA = [2, 4], order = [1, 0]"
+    ],
+    "after_coalesce": [
+     "sizePerThread = [16, 1], threadsPerWarp = [4, 16], warpsPerCTA = [1, 8], order = [0, 1]"
+    ],
+    "vgprs": 137,
+    "spills": 0,
+    "binary": "396102a3c199ba62c2fa68386b6b60d2e628d753ce5184f31adeac1852744f4d",
+    "gate_us": 1153.0927618344624
+   },
+   "full128_mask": {
+    "layout": [
+     "sizePerThread = [1, 1], threadsPerWarp = [64, 1], warpsPerCTA = [1, 8], order = [0, 1]"
+    ],
+    "llvm_buffer_load": {
+     "i64": 13,
+     "v4i32": 2,
+     "i8": 192,
+     "i32": 2,
+     "v2i32": 2
+    },
+    "instructions": {
+     "buffer_load_ubyte": 192,
+     "buffer_load_dwordx4": 2,
+     "v_mmac_i32_16x16x32_i8": 112
+    },
+    "input": [
+     "sizePerThread = [1, 1], threadsPerWarp = [1, 64], warpsPerCTA = [2, 4], order = [1, 0]"
+    ],
+    "after_coalesce": [
+     "sizePerThread = [1, 1], threadsPerWarp = [64, 1], warpsPerCTA = [1, 8], order = [0, 1]"
+    ],
+    "vgprs": 210,
+    "spills": 0,
+    "binary": "9143c601462eaf16977e81f4676aa1267af2da1eecd78a8cccd190781171cce5",
+    "gate_us": 3069.8649088541665
+   }
+  }
+ }
+}

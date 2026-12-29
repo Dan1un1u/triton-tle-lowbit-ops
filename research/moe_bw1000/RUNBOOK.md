@@ -346,3 +346,14 @@ python3 -B "$m/milestone.py" "$m/evidence" m118 /tmp/m118-accounting.json
 ```
 
 分母采用未插桩请求的均值。Prefill 覆盖本层 Post RMSNorm 至八路归并及下一层输入归一化。Decode 使用 Router 归一化、Gate 和尾部三个互不重叠的节点族。后接 QKV 单列，避免把投影全部归给 MoE。期间的空隙及未改节点另列。设备带宽为校准后的 HBM 计数除以未插桩重放时延，逻辑带宽为每个张量读写一次的模型。两种带宽和并发的发射计数不能相加。未参与量化的端点与恢复为 FP16 的端点单独比较。整段使用对应的生产物理权重布局，独立 Gate/Up 要物化 1536 列，内部实现与融合 Gate 不同。
+
+## M124 最小重现
+
+从 BW1000 运行镜像内分别使用冻结的编译器和镜像自带的编译器。仅 CPU 编译。当前目录为研究检出，`m=research/moe_bw1000`。第一个命令如有 M106 的实际 JIT 缓存，再传可选的 `--cache "$cache" --summary "$m/evidence/m106-op.json"`，对照原始 HSACO。清除的 PYTHONPATH 只作用于第二个子进程。
+
+```bash
+PYTHONPATH=/frozen/compiler python3 -B "$m/alignment_repro.py"
+env -u PYTHONPATH python3 -B "$m/alignment_repro.py"
+```
+
+只有相同源码、相同编译选项和相同目标的对象才能作为单变量对照。跨版本比较报告实际使用的编译插件、线程布局、LDS 和静态 ISA。
