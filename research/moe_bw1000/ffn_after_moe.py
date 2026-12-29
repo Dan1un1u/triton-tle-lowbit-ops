@@ -192,7 +192,7 @@ def study(cases,r,args):
                 result.extend(call(view(d,t),name))
             return tuple(result)
         trial,outs=paired({n:lambda name=n:replay(name) for n in r["eligible"]},
-                            rounds=args.rounds,burst=args.burst)
+                            rounds=r["rounds"],burst=args.burst)
         truth=tuple(d[k][t:t+1] for d in rows.values() for k in ("proj","rout"))
         for got in outs.values():
             assert all(torch.equal(x,y) for x,y in zip(got,truth,strict=True))
