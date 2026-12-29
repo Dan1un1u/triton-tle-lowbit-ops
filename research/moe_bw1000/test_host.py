@@ -168,6 +168,18 @@ class AuditTest(unittest.TestCase):
         sample["audit"]["ffn_graph"]["slot"]=0
         with self.assertRaises(AssertionError): tally.check_graphs(r,plan)
 
+    def test_window_is_bijection(self):
+        for n in (6,8):
+            goal={(i,j) for i in range(639) for j in range(n)}
+            for b,d in ((1,0),(1,1),(4,0),(16,0),(32,0),(16,1)):
+                seen=set()
+                for pid in range(640*n):
+                    i=pid//(b*n)*b+pid%b
+                    j=pid//b%n
+                    if d: j=j^(i&7) if n==8 else (j+(i&3))%6
+                    if i<639: seen.add((i,j))
+                self.assertEqual(seen,goal)
+
     def test_down_packing_proof(self):
         import launch,ffn_recipe,contextlib,io
         from ffn_recipe import DW,physical
