@@ -1093,6 +1093,26 @@ class SegmentLayout(unittest.TestCase):
                           " // v_pk_mul_f32\n v_mmac_i32_16x16x32_i8 a")
         self.assertEqual(q,{"v_pk_fma_f32":1,"v_mmac_i32_16x16x32_i8":1})
 
+    def test_time_sensitivity(self):
+        from robustness import sensitivity,COUNTS
+        data=[]
+        for name,n in COUNTS.items():
+            for _ in range(n):
+                i=len(data)
+                data.append(dict(request=str(i),index=i,shard=i//64,domain=name,replay=127,
+                       forced=False,correct=1,response=str(i),prefill_s=4.,decode_s=2.,wall_s=6.))
+        trial=[dict(r,prefill_s=2.,decode_s=1.,wall_s=3.) for r in data]
+        trial[-1].update(correct=0,response="changed")
+        z=sensitivity(data,trial,draws=100)
+        self.assertEqual(z["seconds"]["wall_s"]["ratio_block_ci95"],[2.,2.])
+        self.assertEqual(z["quality"]["all"]["losses"],1)
+        self.assertEqual(z["quality"]["lookup"]["matched_outputs"],95)
+        with self.assertRaises(AssertionError):
+            sensitivity(data,trial[::-1])
+        trial[4]["forced"]=True
+        with self.assertRaises(AssertionError):
+            sensitivity(data,trial)
+
     def test_peak_messages(self):
         import itertools
         from ffn_deferred import tradeoff

@@ -357,3 +357,29 @@ env -u PYTHONPATH python3 -B "$m/alignment_repro.py"
 ```
 
 只有相同源码、相同编译选项和相同目标的对象才能作为单变量对照。跨版本比较报告实际使用的编译插件、线程布局、LDS 和静态 ISA。
+
+## 从一份干净检出生成 MoE 对照
+
+完成本手册最前面的选卡和 S296 完整复跑，保持同一 Bash 会话。从独立的 `bb1be271` 检出读取控制组，当前研究检出负责候选。下面以 `p_u1` 为例，前三个步骤不会启动下游评测。每个工作目录只跑一次同名任务。需要更换版本时使用新前缀或新目录并从头生成证明。
+
+~~~bash
+replay_moe() {
+    python3 -B "$study/$m/moe_runs.py" --ref-src "$src" --reference "$job" \
+        --gpu "$gpu" --cases "$cases" --workspace "$root" --prefix trial- \
+        --candidate p_u1 --tail 64 "$@"
+}
+replay_moe proof --print-only
+replay_moe capture
+replay_moe proof
+replay_moe counters
+replay_moe fixed
+replay_moe isolate
+replay_moe screen
+replay_moe single
+~~~
+
+`--print-only` 只展开命令。已有同卡、同 S296 输入时，可向函数补充 `--inputs "$post"` 并跳过 capture。fixed 使用 16 对固定轨迹并另外采集时间线。isolate 使用同一张行主序候选 Decode 图比较 pd16 与 p_u1 的 Prefill，只用于测新增量。screen 用 16 道开发题，先跑 BF16，再跑控制组和候选交替自然生成。single 用一个候选图，在单独进程里按层重排并释放行布局，另对相同开发题逐一核对。保留双权重的配对结果不能用于申报独立部署的显存。
+
+选定版本以后执行 `replay_moe lock`，保存源树、算子、图模式和预检摘要。只有确认要正式评测的模型才执行 `replay_moe primary` 和 `replay_moe independent --panel "$PANEL3"`。PANEL3 为手册指定的新注册题组目录。两次分别运行 BF16、原生 W8A8 以及同进程成对的 S296 和候选。顺序在两组之间反转。独立题组只能用于已选模型的验证。保留各组的 aggregate.json，原始逐题结果留在私有工作目录。
+
+补充分析使用 `python3 -B "$m/robustness.py" "$root/trial-x-aggregate" "$root/robustness-x.json"`，开发组替换 x 为 d。主报告按任务和分片配对重采样，补充分析按 16 个连续请求整块配对重采样 20000 次。它能检查局部时间漂移，无法消除不同引擎分时运行的环境差异。同时区分质量点估计的工程容差和置信区间下端能否排除超过容差的退化。保留 S296 全序列一致性单独判据。
