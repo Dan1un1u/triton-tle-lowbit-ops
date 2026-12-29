@@ -61,6 +61,20 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(budget[-1]["input_bytes_per_cta"]["staged"],6*128*1024)
         self.assertEqual(sorted(row_plan.fragment(i) for i in range(64)),list(range(64)))
 
+    def test_two_capture_orders(self):
+        from product_position import folded,combine
+        from ffn_product_link import capture_slots
+        self.assertEqual(folded([10,14,16,12]),4.)
+        def trial(reverse):
+            swing=3 if reverse else -3
+            return dict(bus=1,code={},capture=capture_slots(reverse),
+                        timings=dict(decode_s=dict(net_ms=11+swing)),
+                        active_difference=dict(tail=10,gate=-1,attention=swing,between_ms=2))
+        s=combine(trial(False),trial(True))
+        self.assertEqual((s["graph_ms"],s["edited_trace_ms"],s["unedited_trace_ms"]),(11.,9.,0.))
+        with self.assertRaises(AssertionError): combine(trial(False),trial(False))
+        with self.assertRaises(AssertionError): combine(trial(False),dict(trial(True),bus=2))
+
     def test_product_contract(self):
         import io,contextlib,launch
         import ffn_product_link as wire
