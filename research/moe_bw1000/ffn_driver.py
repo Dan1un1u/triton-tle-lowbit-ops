@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import statistics
+import time
 
 import pv_common as common
 import pv_model
@@ -138,13 +139,16 @@ def trial(engine,report,args,plan):
                 mode="rowparity" if arm.endswith("+cross") else "split"
                 assert common.rpc(engine,"select_mix_norm",mode)==mode
             if arm!="s296": assert rpc(engine,"select",arm)
+            if plan.get("telemetry"): sample_begin=time.time_ns()
             if natural:
                 item=cases[i][2] if i>=0 else None
                 row,ids=common.natural_request(engine,params,item[1] if item else prompt)
+                if plan.get("telemetry"): row["ffn_clock"]=[sample_begin,time.time_ns()]
                 if item:
                     row.update(shard=cases[i][0],index=cases[i][1],domain=item[0],score=grade(item,ids))
             else:
                 row=common.sample_request(engine,prompt,params,i)
+                if plan.get("telemetry"): row["ffn_clock"]=[sample_begin,time.time_ns()]
             if arm!="s296":
                 obs=rpc(engine,"finish")
                 assert obs["arm"]==arm and obs["calls"]==192

@@ -26,6 +26,9 @@ python3 -B "$m/test_host.py"
 python3 -B "$p/checkout_receipt.py" "$src" bb1be271
 python3 -B "$p/checkout_receipt.py" "$study" "$(git rev-parse HEAD)"
 ~~~
+## 检查同场时钟与显存占用
+
+在任务名（如 `fixed`）之前加上 `--telemetry`。宿主机每 500 ms 仅读选中 render 设备的 hwmon 和显存使用量，原始采样在结果目录同级。用 `python3 -B "$study/$m/device_stats.py" "$root/jobs/名字" "$root/名字-device.json"` 汇总。配对推理在实际生成调用前后额外记录宿主机时间戳，切换配置和评分不在区间内。频率/功耗为离散采样，显存最大采样值是峰值下界，不能等同于分配器峰值或用频率调整最终成绩。官方配置沿用原计时器，只记录整轮和忙时分布。
 
 ## 无修改的整模对照
 

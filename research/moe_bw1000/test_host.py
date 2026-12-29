@@ -12,6 +12,7 @@ import summary
 import screening
 import ffn_recipe
 import ffn_ordering
+import device_stats
 
 
 def load():
@@ -19,6 +20,19 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_telemetry(self):
+        with self.assertRaises(ValueError):
+            device_stats.sensors("gpu7")
+        r=dict(complete=True,period=.5,fields=["busy_percent","used_MiB"],
+               samples=[dict(ns=n,busy_percent=v,used_MiB=z)
+                        for n,v,z in ((50,94,50),(52,12,30),(54,100,41),(58,91,78))])
+        calls=dict(complete=True,samples=[dict(arm="a",ffn_clock=[49,53]),dict(arm="b",ffn_clock=[54,59])])
+        s=device_stats.summary(r,calls)
+        self.assertEqual(s["per_arm"]["a"]["values"]["used_MiB"]["mean"],40)
+        self.assertEqual(s["busy90"]["busy_percent"]["n"],3)
+        calls["samples"][0]["ffn_clock"]=[5,9]
+        with self.assertRaises(AssertionError): device_stats.summary(r,calls)
+
     def test_balance(self):
         for a in [0,1,31,32,63,64,127,128,149,512,639]:
             for b in range(129):
