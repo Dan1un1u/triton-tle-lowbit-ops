@@ -67,6 +67,10 @@ def evaluate(engine, args, rpc, report, warmup, ask):
                 domain, _, request = case
                 assert item[0] == domain and fingerprint(item[1]) == request
                 entries[j] = item, request
+    if Path("/probe/teacher.json").is_file():
+        from teacher import collect
+        return collect(cfg, engine, rpc, ask, args.output, entries, builds.get("binary"),
+                       report["device_uuid"], result["signatures"])
     start = time.monotonic()
     signatures = {}
     all_ids = cfg["indices"]

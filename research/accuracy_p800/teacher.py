@@ -1,0 +1,78 @@
+"""A teacher run can never be exported as natural evaluation or as a timing."""
+import hashlib
+import json
+from pathlib import Path
+import shutil
+
+
+def setup(args, dest):
+    src, key = args.teacher
+    p = Path(src).resolve() / "results/study.json"
+    reqs = json.loads(p.read_bytes())
+    cfg = json.loads((dest/"study.json").read_bytes())
+    assert len(cfg["arms"]) == 1 and reqs["completed"] and cfg["pages"]
+    assert cfg["dataset"] == reqs["config"]["dataset"] and cfg["panel"] == "diagnostic"
+    assert not cfg["rotate"] and not cfg["repeat"]
+    indices = cfg["indices"]
+    assert all(i%4 == j%4 for j,i in enumerate(indices))
+    cases = {r["case"]: r for r in reqs["samples"] if r["arm"] == key and r["phase"] == "main"}
+    jobs = []
+    for i in indices:
+        row = cases[i]
+        assert row["page"] and len(row["ids"]) == 128
+        layers = sorted(args.layers) if i in args.detail else []
+        info = dict(id=i, full=layers, matched=bool(args.match and layers),
+                    save_full=bool(not args.match and layers), portable=cfg["engine"]=="portable",
+                    teacher=row["ids"], reference_page=row["page"], request=row["input_hash"])
+        if info["matched"]:
+            src = args.match.resolve()/"trace-private"/str(i)
+            anchor = dest/"teacher-inputs"/str(i)
+            anchor.mkdir(parents=True)
+            for layer in layers:
+                for n in range(1,5):
+                    name = f"layer{layer:02d}-block{n}.pt"
+                    shutil.copyfile(src/name,anchor/name)
+        jobs.append(info)
+    trial = dict(jobs=jobs, source=key, card=reqs["device_uuid"])
+    (dest/"teacher.json").write_text(json.dumps(trial)+"\n")
+
+
+def collect(cfg, engine, rpc, ask, path, entries, binary, device_uuid, sig):
+    from holdout_runner import validate
+    from p800_portable_progress import publish
+    trial = json.loads(Path("/probe/teacher.json").read_bytes())
+    assert device_uuid == trial["card"]
+    doc = dict(teacher_forced=True, timing=False, natural=False, source=trial["source"],
+               arm=cfg["arms"], observations=[], device_uuid=device_uuid, completed=False)
+    for spec in trial["jobs"]:
+        idx = spec["id"]
+        item, request = entries[idx]
+        assert request == spec["request"]
+        if spec["portable"]:
+            import pv_features as pv
+            key = 29 if cfg["arms"] == "F" else 24
+            pv.POLICY = key
+            assert rpc(engine,"switch_policy",key) == [sig[key]]
+            if cfg["arms"] in ("C", "P", "D", "V", "Q"):
+                assert rpc(engine, "start_overwrite") == [0]
+        assert rpc(engine, "pages_start", True) == [0]
+        assert rpc(engine, "trace_start", spec) == [0]
+        row = ask(item[1],idx)
+        seen, = rpc(engine, "trace_end")
+        pages, = rpc(engine, "pages_end")
+        assert pages == spec["reference_page"]
+        ids = validate(row, spec["portable"], binary)
+        assert ids == spec["teacher"] and len(ids)==128
+        assert seen["teacher_digest"] == hashlib.sha256(json.dumps(ids).encode()).hexdigest()
+        if spec["portable"]:
+            m, = rpc(engine,"observed_matrix")
+            assert m["table"] == sig[key]
+            seen.update(matrix=m)
+            if cfg["arms"] in ("C", "P", "D", "V", "Q"):
+                seen["shadow"], = rpc(engine, "read_overwrite", cfg["arms"])
+        doc["observations"].append(dict(case=idx, matched=spec["matched"], layers=spec["full"],
+                                        page=pages, request=request, graph=127, **seen))
+        publish(path,doc)
+        print("TRACE_OK", cfg["arms"], idx, "matched", spec["matched"], flush=True)
+    doc["completed"] = True
+    publish(path,doc)

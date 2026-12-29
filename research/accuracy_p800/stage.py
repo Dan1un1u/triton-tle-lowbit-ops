@@ -92,11 +92,20 @@ def main():
     p.add_argument("--repeat", type=int, default=0, help="repeat the first N quartets")
     p.add_argument("--rotate", type=int, default=0, help="rotate questions within the first N quartets")
     p.add_argument("--no-pages", action="store_true")
+    p.add_argument("--teacher", nargs=2, metavar=("RUN", "ARM"))
+    p.add_argument("--detail", type=int, nargs="+", default=[])
+    p.add_argument("--layers", type=int, nargs="+", default=[0, 45, 47])
+    p.add_argument("--match", type=Path)
     a = p.parse_args()
     end = len(json.loads((a.panel / "manifest.json").read_bytes())["cases"])
     ids = json.loads(a.ids.read_bytes()) if a.ids else list(range(a.start, a.start+a.n if a.n else end))
     make(a.src.resolve(), a.out.resolve(), a.panel.resolve(), a.arms, ids,
          a.repeat, a.rotate, not a.no_pages, a.dataset)
+    if a.teacher:
+        import teacher
+        for script in ("trace_hooks.py","teacher.py"):
+            shutil.copyfile(HERE/script, a.out/"evaluation"/script)
+        teacher.setup(a, a.out)
 
 
 if __name__ == "__main__":

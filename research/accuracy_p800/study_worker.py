@@ -17,6 +17,17 @@ def config():
 
 
 class PageAudit:
+    def trace_start(self, spec):
+        from trace_hooks import Trace
+        self._probe = Trace(self,spec)
+        self._probe.start()
+        return 0
+
+    def trace_end(self):
+        rows = self._probe.finish()
+        self._probe = None
+        return rows
+
     def pages_start(self, enabled):
         assert getattr(self, "_audit_pages", None) is None
         if not enabled:

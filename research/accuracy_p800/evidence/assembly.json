@@ -1,0 +1,13 @@
+{
+  "compiler": "KUNLUNXIN XPU C/C++ Compiler Version 4.0.0, based on clang version 19.1.7 (bdb544dfaf36eaf72cf23af662770754ad34f181)",
+  "matrix_modes": {
+    "mm_acc(12)": 4,
+    "mm_acc(5)": 4,
+    "mm(5)": 4,
+    "mm(44)": 4
+  },
+  "source": "4eb207234e19569234d3ab363402de53da573fe4eb1f273ec135a7c5d10c1b34",
+  "xpubin": "0aafa313f2fc7967a8ab4fd2955444754f886aad0511792ddd7fe36fd6397d72",
+  "xpu_object_matches": true,
+  "assembly": "c5de8482f53224fff3fab1a0e77b39f23c1f027e4352e99c60c428fd0369c55d"
+}

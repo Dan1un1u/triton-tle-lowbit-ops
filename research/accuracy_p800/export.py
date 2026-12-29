@@ -80,6 +80,7 @@ def export(out, paths, anchor, strict=True):
     metadata, table, seen, by_case, signatures = {}, [], {}, {}, {}
     for src in paths:
         data = load(src/"results/study.json")
+        assert not data.get("teacher_forced")
         assert data["device_uuid"] == card and data["graph"] == "FULL_DECODE_ONLY"
         assert data["completed"] and len(data["samples"]) > 0
         cfg = data["config"]
