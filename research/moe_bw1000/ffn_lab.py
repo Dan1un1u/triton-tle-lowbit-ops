@@ -138,6 +138,7 @@ def main():
     parser.add_argument("--parts",action="store_true")
     parser.add_argument("--vendor",action="store_true")
     parser.add_argument("--pmc",action="store_true")
+    parser.add_argument("--coop",action="store_true",help="Numerical and speed probes only")
     args=parser.parse_args()
     assert __debug__ and torch.cuda.device_count()==1
     torch.set_num_threads(4)
@@ -164,6 +165,10 @@ def main():
     if args.pmc:
         from ffn_pmc import profile
         profile(load(paths[-1]),report)
+        return
+    if args.coop:
+        from ffn_whole import trial
+        trial(paths,report,args,load,oracle,check)
         return
     for path in paths:
         torch.cuda.reset_peak_memory_stats()
