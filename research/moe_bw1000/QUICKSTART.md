@@ -1,0 +1,42 @@
+# BW1000 MoE 开发入口
+
+使用单卡、TP=1、并发 1、32K 输入、8K 分块、128 输出、禁前缀复用和 FULL_DECODE_ONLY。每请求有 4×48 个 Prefill 层块和 127 步 Decode 重放。本文是研究复跑说明，正式交接仍用 [S296](../bw1000_pv/S296_HANDOFF.md)。
+
+## 两个源码目录
+
+在海光宿主机上选一张没有进程、利用率接近零且显存空闲的 render 设备。使用项目原有的固定镜像、检查点和题库。不要将 SSH 凭据复制进容器。研究目录应在原生 Linux 文件系统干净检出。选用下表的完整提交，在 [RUNBOOK](RUNBOOK.md) 从选卡开始，执行到「无修改的整模对照」结束，保留同一 Bash 会话。
+
+|复跑对象|研究提交|recipe|
+|---|---|---|
+|M118| `117faadb6333591aef5cc00f4707bd315e92bd8e` | `pd16` |
+|M140| `1a2ac052273b7897558ca06e9ef1e9d99ebf0506` | `p_u1` |
+
+控制组源码独立检出 `bb1be271`。两个对象都使用相同的翻页方法、Attention、QKV、Gate 87 和三处 Decode 融合。底座 `bridge-fixed` 保留常规 O 投影。确认匹配图的 436 个节点和 48 层派发，分辨改动前后各自的二进制。
+
+## 同卡对照
+
+运行 M140 的最短完整开发流程如下。M118 早于编排脚本，按 RUNBOOK 的 M118 章节调用底层入口。切换研究提交或设备时另建工作目录。每组 A/B 必须同一张卡。
+
+~~~bash
+replay_moe() {
+    python3 -B "$study/$m/moe_runs.py" --ref-src "$src" --reference "$job" \
+        --gpu "$gpu" --cases "$cases" --workspace "$root" --prefix trial- \
+        --candidate p_u1 --tail 64 "$@"
+}
+replay_moe proof --print-only
+replay_moe capture
+replay_moe proof
+replay_moe counters
+replay_moe fixed
+replay_moe isolate
+replay_moe screen
+replay_moe single
+~~~
+
+- `proof` 检查四处真实路由、508 个 Decode 层步、单一面板的两种消费者。投影最坏同合同相对 L2 必须低于 1%，另查整数码、尺度与融合前后位模式。
+- `fixed` 用双图重放做配对与时间线。核实 192 处投影和每个请求的图身份。`isolate` 只隔离双路定标的增量，保留行主序 Decode，不能用作部署结果。
+- `screen` 使用 16 题自然生成，单独运行 AITER BF16。候选和 S296 交替。结果见 `$root/trial-dev.json`。`single` 在新进程里测试逐层转换，只留一套 Down 权重，结果见 `$root/trial-single.json`。
+- 双图配对额外保留 9 GiB 对照权重。单份模式仅用于当前固定 8K 完整分块合同，退出后重新加载原权重即可恢复。不得把已重排权重交给行主序回退核。
+- 先按 [数据流](DATAFLOW.md) 定位修改点。每轮只改一个因素，提交到个人分支并干净检出，重做 `proof`，再看 `fixed` 和 `screen`。不要从其它提交复制编译缓存或借用其通过记录。
+
+正式评估见 RUNBOOK 末尾。先锁定一个候选，再跑完整原题组和未使用的独立题组。公开报告只含汇总。复现既有独立结果时，同一题组不能再次当作新留出集。

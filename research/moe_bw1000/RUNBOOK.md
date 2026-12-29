@@ -396,3 +396,7 @@ python3 -B "$m/evidence_review.py" independent "$root/trial-selection.json" \
 ~~~
 
 每个题组都单列 384 题。按相同输入求对照平均时间除以候选平均时间。主区间按任务和分片配对抽样 20000 次。连续 16 题为一块的配对抽样作为敏感性检查。原始 BF16 和原生 W8A8 需要分别启动，区间不包含这些引擎之间系统性偏移的全部不确定性。与 S296 的直接对照采用单引擎双图交替。
+
+## 末端量化的负载预算
+
+在当前研究工具目录用 `python3 -B "$m/load_budget.py" "$root/jobs/trial-capture" "$root/jobs/trial-ab" "$root/padding.json"`。支持常规 S296 配对 pd16+cross 或 p_u1+cross。只允许两次都使用固定请求，先核对同卡、同形状、封存派发配置、时间线中的每个层块和 127 次重放。脚本只读取有版本检查的路由计数张量，汇总后不输出单层路由。独立侧另有 `--bracket p_u1` 校验 LDS 占用扰动和 `--fanout-cost` 做相同稠密乘加下的权重地址对照。后两者都是诊断，不得作为整模成绩。
