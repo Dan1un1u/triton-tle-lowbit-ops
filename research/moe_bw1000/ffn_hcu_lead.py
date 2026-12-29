@@ -106,7 +106,12 @@ def edit(text,key):
     tails.update({x:"%m156_out_"+x[1:] for x in defs if x not in carried})
     drain=[rename(x,tails)for x in body if not any(x==defs[k] for k in carried)]
     outs={loop+"#"+str(i):tails[n]for i,n in enumerate(results)}
-    rest=[rename(x,outs) for x in lines[end+2:]]
+    # Sibling scf.if arms can reuse the exact same local SSA names.
+    use=lines[end+2:end+5]
+    assert [x.strip().split(" = ")[1].split()[0] for x in use]==[
+        "ttg.local_load","ttg.local_load","tt.dot"]
+    assert all(loop+"#"+str(q) in TOKEN.findall(x) for x,q in zip(use,(2,3,0)))
+    rest=[rename(x,outs) for x in use]+lines[end+5:]
     assert any(outs[loop+"#0"] in TOKEN.findall(x) for x in rest)
     product=lines[:start]+pre+[header]+insert+main+[term,lines[end+1]]+drain+rest
     return "\n".join(product)+"\n"
