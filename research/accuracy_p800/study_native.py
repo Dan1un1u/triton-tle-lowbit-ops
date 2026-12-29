@@ -1,13 +1,24 @@
 """Factor the vendor checkpoint into attention projections and routed experts.
 
-X uses BF16 experts and W8A8 attention projections. Y uses W8A8 experts and
-BF16 projections. Switch the input RMS weight with QKV. No custom operators.
+Each arm restores BF16 weights and methods together. The input RMS gain
+travels with QKV. No custom operators. The downstream graph is unchanged.
 """
 from contextlib import ExitStack
 import json
 from pathlib import Path
 
 from vllm_xpu.v1.worker.xpu_worker import XPUWorker
+
+
+# Restore groups relative to all-W8A8 B. A uses the original BF16 model.
+RESTORE = {
+    "X": {"expert"},
+    "Y": {"input", "output"},
+    "H": {"output", "expert"},
+    "O": {"input", "expert"},
+    "J": {"output"},
+    "K": {"input"},
+}
 
 
 class CompositionWorker(XPUWorker):
@@ -25,24 +36,31 @@ class CompositionWorker(XPUWorker):
         root = Path("/models/Qwen3-30B-A3B-Instruct-2507")
         weights = json.loads((root/"model.safetensors.index.json").read_bytes())["weight_map"]
         arm = json.loads(Path("/probe/study.json").read_bytes())["arms"]
-        assert arm in ("X", "Y")
+        restore_groups = RESTORE[arm]
         orig_method = KunlunCompressedTensorsConfig.get_quant_method
         orig_iterator = DefaultModelLoader.get_all_weights
         selected, loaded, ignored = set(), set(), set()
 
         def method(cfg, layer, prefix):
-            if arm == "X" and isinstance(layer, FusedMoE):
+            if "expert" in restore_groups and isinstance(layer, FusedMoE):
                 selected.add(prefix)
                 return KunlunUnquantizedFusedMoEMethod(layer.moe_config)
-            if arm == "Y" and isinstance(layer, LinearBase) and prefix.endswith((".self_attn.qkv_proj", ".self_attn.o_proj")):
+            if isinstance(layer, LinearBase) and (
+                ("input" in restore_groups and prefix.endswith(".self_attn.qkv_proj"))
+                or ("output" in restore_groups and prefix.endswith(".self_attn.o_proj"))
+            ):
                 selected.add(prefix)
                 return UnquantizedLinearMethod()
             return orig_method(cfg, layer, prefix)
 
         def restore(key):
-            if arm == "X":
-                return ".mlp.experts." in key
-            return ".self_attn." in key and "_proj." in key or key.endswith(".input_layernorm.weight")
+            if ".mlp.experts." in key:
+                return "expert" in restore_groups
+            if ".self_attn.o_proj." in key:
+                return "output" in restore_groups
+            if key.endswith(".input_layernorm.weight"):
+                return "input" in restore_groups
+            return "input" in restore_groups and ".self_attn." in key and "_proj." in key
 
         def replaced(loader, *a, **kw):
             with ExitStack() as stack:
@@ -71,7 +89,8 @@ class CompositionWorker(XPUWorker):
             DefaultModelLoader.get_all_weights = orig_iterator
         assert loaded == {key for key in weights if restore(key)}
         assert ignored == {key + "_scale" for key in loaded if ".input_layernorm." not in key}
-        assert len(selected) == {"X": 48, "Y": 96}[arm], (arm, len(selected))
+        assert len(selected)==48*len(restore_groups), (arm,len(selected))
+        assert len(loaded)==sum({"expert":18432,"input":192,"output":48}[g] for g in restore_groups)
         evidence = dict(methods=len(selected), replacements=len(loaded), skipped_scales=len(ignored))
         print("VENDOR_FACTOR", arm, evidence, flush=True)
         Path("/probe/results/vendor_factor.json").write_text(json.dumps(evidence) + "\n")

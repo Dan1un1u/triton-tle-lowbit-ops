@@ -1,6 +1,7 @@
 """Paired, task-balanced effects, in fractions of EM. No independent-trial approximation."""
 import argparse
 from collections import defaultdict
+from itertools import permutations
 import csv
 import json
 from pathlib import Path
@@ -96,6 +97,37 @@ def factor(data):
     return report
 
 
+def full_factor(data):
+    # Bits 1, 2, 4 switch QKV-with-gamma, O and routed experts to W8A8.
+    by_mask="AHOXYJKB"
+    idx,t,y=aligned(data,by_mask)
+    terms=["qkv_input_norm","o","expert"]
+    effects={k:np.zeros(len(idx)) for k in terms}
+    direct,interactions={},{}
+    for order in permutations(range(3)):
+        mask=0
+        for j in order:
+            nxt=mask+(1<<j)
+            effects[terms[j]]+=(y[by_mask[nxt]]-y[by_mask[mask]])/6.
+            mask=nxt
+    for j,k in enumerate(terms):
+        bit=1<<j
+        comparisons={}
+        for m in range(8):
+            if m&bit:
+                continue
+            a,b=by_mask[m],by_mask[m+bit]
+            comparisons[a+b]=compare(t,y[a],y[b])
+        direct[k]=comparisons
+    for m in (3,5,6,7):
+        # Difference of differences with other groups in their BF16 state.
+        d=sum((-1)**(m.bit_count()-r.bit_count())*y[by_mask[r]] for r in range(m+1) if r&m==r)
+        interactions["+".join(terms[j] for j in range(3) if m & (1<<j))]=weighted(t,d)
+    assert np.allclose(sum(effects.values()),y["B"]-y["A"])
+    return dict(n=len(idx),by_mask=by_mask,conditional=direct,interactions=interactions,
+                permutation_average={k:weighted(t,v) for k,v in effects.items()})
+
+
 def run(data):
     report={"counts":{k:len(v) for k,v in data.items()},"steps":{}}
     for a,b in ORDER:
@@ -114,6 +146,8 @@ def run(data):
         report["steps"][a+b]=comp
     if set("AXYB") <= set(data):
         report["native_factor"]=factor(data)
+    if set("AHOXYJKB")<=set(data):
+        report["three_factors"]=full_factor(data)
     for path in ("BNMCPVQDEF","BNMC","BCPVQDEF","BCPVQEF","BCPEF","BEF"):
         if set(path)<=set(data):
             report[path]=paths(data,path)

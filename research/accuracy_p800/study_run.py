@@ -48,7 +48,7 @@ def evaluate(engine, args, rpc, report, warmup, ask):
                   vllm=report["vllm"], signatures={}, completed=False, samples=[],
                   binaries={k: builds[k] for k in ("binary", "early", "sampler")} if portable else {})
     result["native"] = report.get("native_dispatch")
-    if cfg["arms"] in ("X", "Y"):
+    if cfg["arms"] in ("X", "Y", "H", "O", "J", "K"):
         result["vendor_factor"] = json.loads(Path("/probe/results/vendor_factor.json").read_bytes())
     engine._p800_natural_sampling = True
     assert rpc(engine, "set_p800_natural_sampling", True) == [0]

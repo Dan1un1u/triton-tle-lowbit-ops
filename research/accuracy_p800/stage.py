@@ -26,10 +26,10 @@ def replace(path, *changes):
 
 
 def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset, preheat=None, all_pages=False):
-    engine = {"A": "bf16", "B": "w8a8", "X": "w8a8", "Y": "w8a8"}.get(arms, "portable")
+    engine = "bf16" if arms=="A" else "w8a8" if arms in ("B","X","Y","H","O","J","K") else "portable"
     if not __debug__:
         raise ValueError("Python -O disables required checks")
-    assert arms in {"A", "B", "E", "F", "EF", "FE", "X", "Y", "C", "M", "N", "P", "D", "V", "Q", "R", "T"}
+    assert arms in {"A", "B", "E", "F", "EF", "FE", "X", "Y", "H", "O", "J", "K", "C", "M", "N", "P", "D", "V", "Q", "R", "T"}
     assert not out.exists() and src.is_dir()
     assert len(indices) == len(set(indices)) and indices and len(indices) % 4 == 0
     assert 0 <= repeat <= len(indices)//4 and 0 <= rotate <= len(indices)//4
@@ -53,11 +53,11 @@ def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset, preheat
                    '    engine = LLM(**options)'),
             ("from holdout_runner import evaluate", "from study_run import evaluate"))
     files = {"study_worker.py", "study_run.py"}
-    if arms in ("X", "Y"):
+    if arms in ("X", "Y", "H", "O", "J", "K"):
         files.add("study_native.py")
         replace(main, ('    engine = LLM(**options)',
                        '    options["worker_cls"] = "study_native.CompositionWorker"\n    engine = LLM(**options)'))
-        if arms == "Y":
+        if arms in ("Y","O","K"):
             replace(main, ('assert dtype == ("torch.bfloat16" if args.arm == "bf16" else "torch.int8"), native',
                            'assert dtype == "torch.bfloat16" and args.arm == "w8a8", native'))
     if arms in ("C", "M", "N", "P", "D", "V", "Q"):

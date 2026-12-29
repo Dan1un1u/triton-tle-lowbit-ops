@@ -109,7 +109,12 @@ def export(out, paths, anchor, strict=True):
                                   n=len(data["samples"]), config=cfg, audited_layers=audits,
                                   preheat=data.get("preheat", []))
         if "vendor_factor" in data:
-            metadata[src.name]["vendor_factor"] = data["vendor_factor"]
+            factor = data["vendor_factor"]
+            names=cfg["arms"]
+            restored={"X":(48,18432,18432),"Y":(96,240,192),"H":(96,18480,18480),
+                      "O":(96,18624,18576),"J":(48,48,48),"K":(48,192,144)}
+            assert (factor["methods"],factor["replacements"],factor["skipped_scales"])==restored[names]
+            metadata[src.name]["vendor_factor"] = factor
         if cfg["arms"] in ("C","M","N","P","D","V","Q"):
             metadata[src.name]["overwrites"]=data["samples"][0]["shadow"]
         if cfg["arms"] == "D":
@@ -117,6 +122,12 @@ def export(out, paths, anchor, strict=True):
         if data.get("native"):
             metadata[src.name]["methods"] = {
                 k: data["native"][k]["method"] for k in ("dense_probe","moe_probe")}
+        if cfg["engine"]!="portable":
+            used=metadata[src.name]["methods"]
+            assert used["dense_probe"]==("CompressedTensorsLinearMethod" if cfg["arms"] in "BXHJ"
+                                        else "UnquantizedLinearMethod")
+            assert used["moe_probe"]==("KunlunCompressedTensorsW8A8Int8MoEMethod" if cfg["arms"] in "BYJK"
+                                      else "KunlunUnquantizedFusedMoEMethod")
         step = set()
         for seq, row in enumerate(data["samples"]):
             i, arm, phase = row["case"], row["arm"], row["phase"]

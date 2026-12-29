@@ -40,6 +40,12 @@ class TestStudy(unittest.TestCase):
         self.assertAlmostEqual(fit["experts_two_orders"]["change"],-1/6)
         self.assertAlmostEqual(fit["projection_two_orders"]["change"],-1/6)
         self.assertEqual(paths(fake,"ABX")["transient"],1)
+        from decompose import full_factor
+        fake.update(H=arm("0010"),O=arm("0010"),J=arm("0010"),K=arm("0010"))
+        f=full_factor(fake)
+        for key,effect in f["permutation_average"].items():
+            self.assertAlmostEqual(effect["change"],-1/9)
+        self.assertAlmostEqual(f["interactions"]["qkv_input_norm+o+expert"]["change"],-1/3)
         fake["X"][0]["page"]="another"
         with self.assertRaises(AssertionError):
             factor(fake)

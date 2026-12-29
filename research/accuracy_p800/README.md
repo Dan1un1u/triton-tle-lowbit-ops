@@ -9,6 +9,8 @@
 | A | 厂商整模，BF16 | 厂商 BF16 |
 | X | 厂商 W8A8 投影及配套输入 Norm，路由专家和算子恢复 BF16 | 厂商 BF16 |
 | Y | 厂商 W8A8 路由专家，投影、输入 Norm 和相应算子恢复 BF16 | 厂商 BF16 |
+| H / O | 厂商仅保留 W8A8 的 QKV 与配套输入 Norm，或仅保留 W8A8 的 O 投影 | 厂商 BF16 |
+| J / K | 在 H / O 基础上把专家也换成厂商 W8A8 | 厂商 BF16 |
 | B | 厂商原生 W8A8 | 厂商 BF16 |
 | N | 自研 Norm、RoPE、路由和运行框架，官方 W8A8 投影及专家 | 厂商 BF16，Prefill 和 Decode |
 | M | 相对 N 恢复自研 W8A8 投影 | 厂商 BF16，Prefill 和 Decode |
