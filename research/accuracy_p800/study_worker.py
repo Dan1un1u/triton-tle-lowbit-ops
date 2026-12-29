@@ -59,6 +59,8 @@ class PageAudit:
         assert list(map(len, pages)) == [64, 128, 192, 256, 257]
         last = pages[-1]
         assert len(set(last)) == 257 and all(p == last[:len(p)] for p in pages)
+        if hasattr(self,"_orders") and last not in self._orders:
+            self._orders.append(last)
         return stamp(last)
 
 

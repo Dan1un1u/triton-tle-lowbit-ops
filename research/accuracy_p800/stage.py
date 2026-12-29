@@ -105,6 +105,8 @@ def main():
     p.add_argument("--all-pages",action="store_true",help="also evaluate offsets 2 and 3 for rotated cases")
     p.add_argument("--preheat", type=Path, help="Diagnostic panel for unscored natural preheating")
     p.add_argument("--teacher", nargs=2, metavar=("RUN", "ARM"))
+    p.add_argument("--rotated-trace",action="store_true",help="Repeat the same teacher sequence one page slot earlier")
+    p.add_argument("--page-probe", action="store_true", help="Untimed replay of matched Decode pages")
     p.add_argument("--detail", type=int, nargs="+", default=[])
     p.add_argument("--layers", type=int, nargs="+", default=[0, 45, 47])
     p.add_argument("--match", type=Path)
@@ -114,6 +116,12 @@ def main():
     ids = json.loads(a.ids.read_bytes()) if a.ids else list(range(a.start, a.start+a.n if a.n else end))
     make(a.src.resolve(), a.out.resolve(), a.panel.resolve(), a.arms, ids,
          a.repeat, a.rotate, not a.no_pages, a.dataset, a.preheat, a.all_pages)
+    assert not a.rotated_trace or a.page_probe
+    if a.page_probe:
+        assert a.teacher and a.preheat and a.arms in ("E","F")
+        shutil.copyfile(HERE/"decode_pages.py",a.out/"evaluation/decode_pages.py")
+        replace(a.out/"model_timeline.py",('"p800_chunk_profile_worker.PackedDecodeWorker"',
+                                            '"decode_pages.InspectDecode"'))
     if a.teacher:
         import teacher
         for script in ("trace_hooks.py","teacher.py"):

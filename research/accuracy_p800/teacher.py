@@ -18,6 +18,8 @@ def setup(args, dest):
     assert all(i%4 == j%4 for j,i in enumerate(indices))
     cases = {r["case"]: r for r in reqs["samples"] if r["arm"] == key and r["phase"] == "main"}
     jobs = []
+    if args.rotated_trace:
+        indices=[indices[j+(k+1)%4] for j in range(0,len(indices),4) for k in range(4)]
     for i in indices:
         row = cases[i]
         assert row["page"] and len(row["ids"]) == 128
@@ -25,7 +27,8 @@ def setup(args, dest):
         info = dict(id=i, full=layers, matched=bool(args.match and layers),
                     save_full=bool(not args.match and layers), portable=cfg["engine"]=="portable",
                     cascade=bool(args.cascade and layers),
-                    teacher=row["ids"], reference_page=row["page"], request=row["input_hash"])
+                    teacher=row["ids"], reference_page=reqs["pages"][str(len(jobs)%4)], request=row["input_hash"])
+        assert (row["page"]!=info["reference_page"]) == args.rotated_trace
         if info["matched"]:
             src = args.match.resolve()/"trace-private"/str(i)
             anchor = dest/"teacher-inputs"/str(i)
@@ -35,7 +38,7 @@ def setup(args, dest):
                     name = f"layer{layer:02d}-block{n}.pt"
                     shutil.copyfile(src/name,anchor/name)
         jobs.append(info)
-    trial = dict(jobs=jobs, source=key, card=reqs["device_uuid"])
+    trial = dict(jobs=jobs, source=key, card=reqs["device_uuid"], page_probe=args.page_probe, rotated=args.rotated_trace)
     (dest/"teacher.json").write_text(json.dumps(trial)+"\n")
 
 
@@ -45,7 +48,8 @@ def collect(cfg, engine, rpc, ask, path, entries, binary, device_uuid, sig):
     trial = json.loads(Path("/probe/teacher.json").read_bytes())
     assert device_uuid == trial["card"]
     doc = dict(teacher_forced=True, timing=False, natural=False, source=trial["source"],
-               arm=cfg["arms"], observations=[], device_uuid=device_uuid, completed=False)
+               arm=cfg["arms"], observations=[], device_uuid=device_uuid, completed=False,
+               page_probe=trial["page_probe"],rotated=trial["rotated"])
     for spec in trial["jobs"]:
         idx = spec["id"]
         item, request = entries[idx]

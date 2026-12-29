@@ -82,6 +82,8 @@ class Trace:
             if worker._p800_index == i + 1:
                 assert i == len(self.logits) and snapshot.numel() == 151936
                 self.logits.append(snapshot.reshape(-1))
+                if hasattr(worker,"remember_query"):
+                    worker.remember_query(i)
                 token = result.sampled_token_ids
                 self.predicted.append(token.detach().clone().reshape(1))
                 result.sampled_token_ids = self.teacher[token.dtype][i:i+1].view_as(token)
@@ -212,6 +214,11 @@ class Trace:
         print("TRACE_FIELDS", self.spec["id"], dict(seen), flush=True)
         torch.save(dict(positions=SAMPLE, rows=record, logits=logits, picked=picked,
                         teacher=self.spec["teacher"]), self.folder/"observations.pt")
+        if hasattr(self.worker,"replay_placements"):
+            data,cache = self.worker.replay_placements()
+            torch.save(cache,self.folder/"decode.pt")
+            assert len(data)==(48*2+5*3)*3
+            (self.folder/"page-effects.json").write_text(json.dumps(data,allow_nan=False)+"\n")
         return dict(rows=len(record), logits=len(logits), observed=dict(seen),
                     teacher_digest=hashlib.sha256(json.dumps(self.spec["teacher"]).encode()).hexdigest())
 
