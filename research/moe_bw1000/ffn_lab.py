@@ -204,6 +204,8 @@ def main():
     parser.add_argument("--width",action="store_true",help="Coalesce full rows without increasing padding")
     parser.add_argument("--xpanel",action="store_true",help="Token and K blocking on activation reads including re-layout")
     parser.add_argument("--dwpanel",action="store_true",help="Down lane and persistent weight layouts, measured with merge")
+    parser.add_argument("--halves",action="store_true",help="Wide Down with independent staging width")
+    parser.add_argument("--fragments",action="store_true",help="Larger fragments for higher LDS arithmetic intensity")
     parser.add_argument("--prefill-router",action="store_true",help="Exact BF16 Router on post-norm states including TopK")
     parser.add_argument("--post",action="store_true",help="Post-Attention through selection using the extra --trace-post capture")
     parser.add_argument("--materialized",action="store_true",help="With --vendor-solution, check FP16 endpoints for optimized independent ops")
@@ -253,6 +255,14 @@ def main():
     if args.prefill_router:
         from ffn_prefill_router import study
         study(paths,report,args,load)
+        return
+    if args.fragments:
+        from ffn_fragments import study
+        study(paths,report,args,load,oracle,check)
+        return
+    if args.halves:
+        from ffn_halves import study
+        study(paths,report,args,load,oracle,check)
         return
     if args.dwpanel:
         from ffn_dwpanel import study

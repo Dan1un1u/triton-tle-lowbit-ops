@@ -1,0 +1,77 @@
+{
+ "compile": {
+  "source": "e5b698a3ac8534acc84dd9ddee130feaaaf80e1771228373b2b481a2aca6c3a3",
+  "binary": "4d5fd940e85f144814740a33e13ea15e7210c635c3269535abb95fcc6a9629f9",
+  "seconds_with_isa": 4.634002305567265,
+  "isa": "c8b6c1635362e548fce416a35c05cfed68a314d13a395846d2ae5a9e5e1d62e2",
+  "size": 37432
+ },
+ "symbols": [
+  {
+   "NumSgprs": 20,
+   "NumVgprs": 97,
+   "ScratchSize": 0,
+   "LDSByteSize": 0,
+   "Occupancy": 2,
+   "symbol": "_ZN6layers5sweepILi0EEEvPKDv4_jS3_Piiii",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 1
+  },
+  {
+   "NumSgprs": 20,
+   "NumVgprs": 97,
+   "ScratchSize": 0,
+   "LDSByteSize": 0,
+   "Occupancy": 2,
+   "symbol": "_ZN6layers5sweepILi1EEEvPKDv4_jS3_Piiii",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 3
+  },
+  {
+   "NumSgprs": 20,
+   "NumVgprs": 99,
+   "ScratchSize": 0,
+   "LDSByteSize": 0,
+   "Occupancy": 2,
+   "symbol": "_ZN6layers5sweepILi2EEEvPKDv4_jS3_Piiii",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 1
+  },
+  {
+   "NumSgprs": 20,
+   "NumVgprs": 99,
+   "ScratchSize": 0,
+   "LDSByteSize": 0,
+   "Occupancy": 2,
+   "symbol": "_ZN6layers5sweepILi3EEEvPKDv4_jS3_Piiii",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 3
+  },
+  {
+   "NumSgprs": 21,
+   "NumVgprs": 116,
+   "ScratchSize": 0,
+   "LDSByteSize": 0,
+   "Occupancy": 2,
+   "symbol": "_ZN6layers5sweepILi4EEEvPKDv4_jS3_Piiii",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 3
+  },
+  {
+   "NumSgprs": 21,
+   "NumVgprs": 120,
+   "ScratchSize": 0,
+   "LDSByteSize": 0,
+   "Occupancy": 2,
+   "symbol": "_ZN6layers5sweepILi5EEEvPKDv4_jS3_Piiii",
+   "mmac": 32,
+   "mac": 0,
+   "barriers": 3
+  }
+ ]
+}

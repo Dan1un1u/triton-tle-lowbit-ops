@@ -1,0 +1,380 @@
+{
+ "sha256": "75781030e583807de8c3ed466f74eaeef5934ef26546afcab067895995d9d192",
+ "unit": "us",
+ "study": "463273360ba107d6ee534f4a918b7261a13c93e2",
+ "fixture": "ddcd76dd10a1eb5ccdecefa2728cde241ab7e744b7d58eff3069f2d3bc79ec37",
+ "bus": 213,
+ "diagnostic": true,
+ "reference": {
+  "encode": {
+   "sha256": "d3a3085a3223763e96481a51238c3d28ae90d39d12d50d4cdef20f4d86f087c7",
+   "size": 11112,
+   "vgprs": 131,
+   "spills": 0
+  },
+  "down": {
+   "sha256": "8c8a166aae356962243b95d8d2ebc2f0cefa5230bd3b0bc79541e440acf079ad",
+   "size": 10576,
+   "vgprs": 80,
+   "spills": 0
+  },
+  "gate": {
+   "sha256": "6422da803bf3610625441074253b48d6275fac9807ea81ec368fe65340d40219",
+   "size": 18312,
+   "vgprs": 140,
+   "spills": 0
+  },
+  "mix": {
+   "sha256": "489aea849995dbacb2ffcf071e7285616fe738a619780ecab2ff74aa0ca0e35a",
+   "size": 6392,
+   "vgprs": 50,
+   "spills": 0
+  }
+ },
+ "binaries": {},
+ "libraries": {
+  "ffn_stages": "4d5fd940e85f144814740a33e13ea15e7210c635c3269535abb95fcc6a9629f9"
+ },
+ "model_load": {
+  "distribution": {
+   "minimum": 0,
+   "maximum": 8192,
+   "median": 45,
+   "mean": 512.0,
+   "p95": 2874.25,
+   "max_expert_share": 0.125
+  },
+  "32": {
+   "util": 0.973453938961029,
+   "rows": 12926048,
+   "empty": 5286,
+   "underfilled": 18810,
+   "half_or_less": 11454
+  },
+  "64": {
+   "util": 0.9453262090682983,
+   "rows": 13310656,
+   "empty": 5286,
+   "underfilled": 19052,
+   "half_or_less": 12019
+  },
+  "128": {
+   "util": 0.8899350166320801,
+   "rows": 14139136,
+   "empty": 5286,
+   "underfilled": 19183,
+   "half_or_less": 12945
+  }
+ },
+ "site_checks": {
+  "12": {
+   "checks": {
+    "exact": true,
+    "lanes": 1572864
+   }
+  },
+  "16": {
+   "checks": {
+    "exact": true,
+    "lanes": 2097152
+   }
+  }
+ },
+ "timing": {
+  "mmac": {
+   "control": "repeat",
+   "rounds": [
+    19,
+    19
+   ],
+   "sites": 2,
+   "entries": {
+    "repeat": {
+     "median_us": [
+      460.9066645304362,
+      262.39999135335285
+     ],
+     "mean_of_medians_us": 361.65332794189453
+    },
+    "fence": {
+     "median_us": [
+      460.69300174713135,
+      262.88000742594403
+     ],
+     "mean_of_medians_us": 361.7865045865377,
+     "pair_median_saved_us": [
+      0.21334489186602923,
+      -0.37366151809692383
+     ],
+     "positive_pairs": 17,
+     "order_saved_us": [
+      -0.37366151809692383,
+      0.240166982014955
+     ]
+    },
+    "read": {
+     "median_us": [
+      647.7863391240438,
+      337.11965878804523
+     ],
+     "mean_of_medians_us": 492.45299895604455,
+     "pair_median_saved_us": [
+      -186.82630856831867,
+      -74.66665903727215
+     ],
+     "positive_pairs": 0,
+     "order_saved_us": [
+      -131.49333000183105,
+      -130.77314694722494
+     ]
+    },
+    "read_fence": {
+     "median_us": [
+      654.3463468551636,
+      348.58667850494385
+     ],
+     "mean_of_medians_us": 501.4665126800537,
+     "pair_median_saved_us": [
+      -193.3859984079997,
+      -86.08031272888184
+     ],
+     "positive_pairs": 0,
+     "order_saved_us": [
+      -140.74684182802835,
+      -139.70683018366495
+     ]
+    },
+    "read_write": {
+     "median_us": [
+      904.8526287078857,
+      461.0663255055745
+     ],
+     "mean_of_medians_us": 682.9594771067301,
+     "pair_median_saved_us": [
+      -443.94628206888837,
+      -198.66667191187543
+     ],
+     "positive_pairs": 0,
+     "order_saved_us": [
+      -322.1600155035655,
+      -321.3064869244894
+     ]
+    },
+    "hot": {
+     "median_us": [
+      1020.6393400828043,
+      529.599666595459
+     ],
+     "mean_of_medians_us": 775.1195033391316,
+     "pair_median_saved_us": [
+      -559.5192909240723,
+      -267.25300153096515
+     ],
+     "positive_pairs": 0,
+     "order_saved_us": [
+      -414.08000389734906,
+      -413.62633307774865
+     ]
+    },
+    "stream_x": {
+     "median_us": [
+      1042.8263346354167,
+      535.3063344955444
+     ],
+     "mean_of_medians_us": 789.0663345654806,
+     "pair_median_saved_us": [
+      -581.6529591878257,
+      -272.7999885876974
+     ],
+     "positive_pairs": 0,
+     "order_saved_us": [
+      -427.70649989446,
+      -427.0665148893992
+     ]
+    },
+    "stream_w": {
+     "median_us": [
+      1070.8259741465251,
+      550.0796635945638
+     ],
+     "mean_of_medians_us": 810.4528188705444,
+     "pair_median_saved_us": [
+      -609.6529960632324,
+      -287.6796921094259
+     ],
+     "positive_pairs": 0,
+     "order_saved_us": [
+      -449.466327826182,
+      -447.6796785990397
+     ]
+    },
+    "stream": {
+     "median_us": [
+      1082.665999730428,
+      553.1729857126871
+     ],
+     "mean_of_medians_us": 817.9194927215576,
+     "pair_median_saved_us": [
+      -621.5993563334146,
+      -290.71998596191406
+     ],
+     "positive_pairs": 0,
+     "order_saved_us": [
+      -456.7730029424032,
+      -455.9196829795836
+     ]
+    }
+   }
+  }
+ },
+ "stats": [
+  {
+   "site": 12,
+   "model_K": 2048,
+   "useful_ops": 412316860416,
+   "stats": {
+    "repeat": {
+     "tops": 894.5777792908708,
+     "lds_bytes": 301989888,
+     "lds_TBs": 0.6552083344415558,
+     "input_bytes": 100663296,
+     "checksum_bytes": 6291456
+    },
+    "fence": {
+     "tops": 894.9926715889546,
+     "lds_bytes": 301989888,
+     "lds_TBs": 0.6555122106364414,
+     "input_bytes": 100663296,
+     "checksum_bytes": 6291456
+    },
+    "read": {
+     "tops": 636.5013207495966,
+     "lds_bytes": 6543114240,
+     "lds_TBs": 10.100728966973579,
+     "input_bytes": 100663296,
+     "checksum_bytes": 6291456
+    },
+    "read_fence": {
+     "tops": 630.1202144668874,
+     "lds_bytes": 6543114240,
+     "lds_TBs": 9.999466294030196,
+     "input_bytes": 100663296,
+     "checksum_bytes": 6291456
+    },
+    "read_write": {
+     "tops": 455.6729431231045,
+     "lds_bytes": 9663676416,
+     "lds_TBs": 10.67983460444776,
+     "input_bytes": 100663296,
+     "checksum_bytes": 6291456
+    },
+    "hot": {
+     "tops": 403.97900043961545,
+     "lds_bytes": 9663676416,
+     "lds_TBs": 9.468257822803487,
+     "input_bytes": 3221225472,
+     "checksum_bytes": 6291456
+    },
+    "stream_x": {
+     "tops": 395.3840123918144,
+     "lds_bytes": 9663676416,
+     "lds_TBs": 9.26681279043315,
+     "input_bytes": 3221225472,
+     "checksum_bytes": 6291456
+    },
+    "stream_w": {
+     "tops": 385.04562867428274,
+     "lds_bytes": 9663676416,
+     "lds_TBs": 9.024506922053503,
+     "input_bytes": 3221225472,
+     "checksum_bytes": 6291456
+    },
+    "stream": {
+     "tops": 380.83477316057065,
+     "lds_bytes": 9663676416,
+     "lds_TBs": 8.925814995950875,
+     "input_bytes": 3221225472,
+     "checksum_bytes": 6291456
+    }
+   },
+   "checks": {
+    "exact": true,
+    "lanes": 1572864
+   }
+  },
+  {
+   "site": 16,
+   "model_K": 768,
+   "useful_ops": 206158430208,
+   "stats": {
+    "repeat": {
+     "tops": 785.6647751576452,
+     "lds_bytes": 402653184,
+     "lds_TBs": 1.5345015139797757,
+     "input_bytes": 134217728,
+     "checksum_bytes": 8388608
+    },
+    "fence": {
+     "tops": 784.2301597091857,
+     "lds_bytes": 402653184,
+     "lds_TBs": 1.5316995306820034,
+     "input_bytes": 134217728,
+     "checksum_bytes": 8388608
+    },
+    "read": {
+     "tops": 611.5289477604048,
+     "lds_bytes": 3355443200,
+     "lds_TBs": 9.953270634121171,
+     "input_bytes": 134217728,
+     "checksum_bytes": 8388608
+    },
+    "read_fence": {
+     "tops": 591.4122452762524,
+     "lds_bytes": 3355443200,
+     "lds_TBs": 9.625850346293172,
+     "input_bytes": 134217728,
+     "checksum_bytes": 8388608
+    },
+    "read_write": {
+     "tops": 447.1339996082786,
+     "lds_bytes": 4831838208,
+     "lds_TBs": 10.47970311581903,
+     "input_bytes": 134217728,
+     "checksum_bytes": 8388608
+    },
+    "hot": {
+     "tops": 389.2722054250774,
+     "lds_bytes": 4831838208,
+     "lds_TBs": 9.123567314650252,
+     "input_bytes": 1610612736,
+     "checksum_bytes": 8388608
+    },
+    "stream_x": {
+     "tops": 385.12234383005597,
+     "lds_bytes": 4831838208,
+     "lds_TBs": 9.026304933516936,
+     "input_bytes": 1610612736,
+     "checksum_bytes": 8388608
+    },
+    "stream_w": {
+     "tops": 374.7792253595273,
+     "lds_bytes": 4831838208,
+     "lds_TBs": 8.78388809436392,
+     "input_bytes": 1610612736,
+     "checksum_bytes": 8388608
+    },
+    "stream": {
+     "tops": 372.6834743066733,
+     "lds_bytes": 4831838208,
+     "lds_TBs": 8.734768929062655,
+     "input_bytes": 1610612736,
+     "checksum_bytes": 8388608
+    }
+   },
+   "checks": {
+    "exact": true,
+    "lanes": 2097152
+   }
+  }
+ ]
+}

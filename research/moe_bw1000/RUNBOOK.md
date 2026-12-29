@@ -224,7 +224,7 @@ cli op38 --telemetry --inputs "$cap" --arms s296 px27 seed45p --rounds 17 lab --
 M57 固定轨迹采用 `715f70f260cb`。独立输出目录中运行，确保计时没有包含单独的设备时间线。M54 的 vendor 实验不作为新整模的 proof。
 
 ```bash
-cli op54 --inputs "$cap" --arms s296 seed45p joint49 --rounds 15 lab --vendor-solution 13001+23001 --burst 3
+cli op54 --inputs "$cap" --arms s296 seed45p joint49 --rounds 15 lab --vendor-solution 13001+23001 --materialized --burst 3
 cli op55 --inputs "$cap" --arms s296 seed45p joint49 --rounds 19 lab --parts --boundary --burst 3
 cli model57 --telemetry --arms s296 joint49+cross --op-proof "$root/jobs/op55" --rounds 16 --verify-projection --profile-pair fixed
 cli dev57 --telemetry --arms s296 joint49+cross --op-proof "$root/jobs/op55" --limit 16 natural
@@ -232,3 +232,30 @@ cli pmc57 --inputs "$cap" --arms s296 joint49 --rounds 5 lab --pmc
 ```
 
 M62 开始可对开发题开启 `--audit-dev`，在不计时的额外调用中拓展至三个任务。先按上面的入口在同一代码版本建立自己的 op proof。采集只保留各类块的填充行数和头部专家负载统计，不记录输入、回答、模型张量或逐 token 路由。
+
+## M61 到 M59b  双图验证
+
+操作员在未占用的 BW1000 上复跑。使用研究快照 `463273360ba1`，从上面的 `cli` 和同卡 S296 干净源开始，先按下列顺序处理。每次建立专用作业目录。不能在残留旧动态库的目录上重试。下列采集需同时包含 Prefill 与 Decode。
+
+~~~bash
+cli routes --trace-decode capture
+cap="$root/jobs/routes/moe-input"
+cli op61 --inputs "$cap" --arms s296 joint49 tier61 --rounds 11 lab --parts --boundary --burst 3
+cli op59 --inputs "$cap" --rounds 47 lab --decode --decode-chain --burst 4
+cli control --telemetry --decode-pair duplicate --arms s296 --rounds 6 fixed
+python3 -B "$study/$m/tally.py" "$root/jobs/control" "$root/control.json"
+cli prefill --telemetry --arms s296 tier61+cross --op-proof "$root/jobs/op61" --rounds 16 --verify-projection --profile-pair fixed
+~~~
+
+只看 Prefill 时，使用最后一行。两张图比较 Decode 三项替换时，另开目录，确保 `ffn-dec-pair.json` 的 12 个检查均为零，并由入口验证两份单算子的源码、输入、设备和动态库。
+
+~~~bash
+bound=(--telemetry --arms s296 tier61+cross --op-proof "$root/jobs/op61" --decode-pair rgt --decode-proof "$root/jobs/op59")
+cli joint "${bound[@]}" --rounds 16 --verify-projection --profile-pair fixed
+python3 -B "$study/$m/tally.py" "$root/jobs/joint" "$root/joint.json"
+python3 -B "$study/$m/paired_trace.py" "$root/jobs/joint" "$root/joint-time.json"
+cli small "${bound[@]}" --limit 16 --audit-dev natural
+python3 -B "$study/$m/tally.py" "$root/jobs/small" "$root/small.json"
+~~~
+
+S296 的原始捕获信息属于第 0 张图。双图实验须同时检查每条记录的 `ffn_graph.slot`、第二张图的 `overrides`、三项捕获计数及两条实际重放时间线中的核函数名。固定轨迹、自由生成和额外 profile 分开读取。探针版 M61 与 M61b 的 Gate 整文件摘要有别，两者可执行段 SHA-256 前缀均为 `890f016dae9ac522`。此信息用于解释结果，不能绕过复跑时的完整二进制检查。
