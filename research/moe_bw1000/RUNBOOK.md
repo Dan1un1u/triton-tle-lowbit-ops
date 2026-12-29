@@ -389,7 +389,7 @@ test "$(git -C "$study" rev-parse HEAD)" = 1a2ac052273b7897558ca06e9ef1e9d99ebf0
 tools="$root/src/analysis"
 driver="$root/src/replica"
 git -C "$study" worktree add --detach "$tools" 1ba0b59617913f1cb441f83b17cd3a9e35d0044f
-git -C "$study" worktree add --detach "$driver" c213c578826cd88701c3526be93e38f50f0aeddc
+git -C "$study" worktree add --detach "$driver" c8095e92db8941ae9048e945ba6ef8ec7dbfb39d
 ~~~
 
 优先使用已验封的 `PANEL3`。如需从头重建，下面的可选命令在原有 tokenizer 环境中执行。用 [S296 的旧题包](../bw1000_pv/S296_HANDOFF.md) 做排除检查，`SOURCE` 是含固定版题库和生成脚本的目录，`TOKENIZER` 指向本地模型目录。第 3 组仅用于复现已锁定版本。不得再次用于新版本的独立验收。SQuAD 复用原文，问题不同。
@@ -424,7 +424,7 @@ python3 -B "$tools/$m/rebuild_check.py" "$root/jobs/trial-" "$root/jobs/clean-" 
     "$initial" "$root/jobs/clean-capture/moe-input" "$root/rebuild.json"
 ~~~
 
-通过后用独立进程重跑原题 384 条。驱动校验已注册的计算源码、二进制与原题结果。只保留单份投影权重，逐层打包后释放行主序副本。该复跑不增加独立题量。
+通过后用独立进程重跑原题 384 条。驱动校验已注册的计算源码、二进制与原题结果。只保留单份投影权重，逐层打包后释放行主序副本。计时外按每类任务第一次出现的位置抽取三份原题做 192 处对照，计时内保持正式题库的顺序和题数。该复跑不增加独立题量。
 
 ~~~bash
 python3 -B "$driver/$m/launch.py" --ref-src "$src" --root "$job" --gpu "$gpu" \
