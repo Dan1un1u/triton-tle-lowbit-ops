@@ -86,6 +86,58 @@ class AuditTest(unittest.TestCase):
                             group,local=divmod(address,65536*band)
                             self.assertEqual((local//band,group*band+local%band),(r,c))
 
+    def test_emit_operand_lane(self):
+        for packed in (True,False):
+            for wave in range(4):
+                for q in range(4):
+                    for frag in range(2):
+                        for x in range(4):
+                            lane=4*x+q
+                            r=wave*32+(lane%4)*4+lane//4+frag*16
+                            src=r//32*32+r%16//4*8+r%4+r%32//16*4 if packed else r
+                            out=wave*32+(8*q+frag*4 if packed else 4*q+frag*16)+x
+                            self.assertEqual(src,out)
+
+    def test_interleaved_ownership(self):
+        for b in (80,160,640):
+            for r in (16,32):
+                producers=list(range(b*6))
+                encoded=[]
+                d=128//r
+                for i in range(0,640-b,b):
+                    ready=len(producers)//6
+                    for pid in range(b*(6+d)):
+                        j=pid%(6+d)
+                        row=i+pid//(6+d)
+                        if j<6:
+                            producers.append((row+b)*6+j)
+                        else:
+                            self.assertLess(row,ready)
+                            encoded.append(row*d+j-6)
+                encoded.extend(range((640-b)*d,640*d))
+                self.assertEqual(producers,list(range(640*6)))
+                self.assertEqual(encoded,list(range(640*d)))
+
+    def test_down_physical_offsets(self):
+        import ast
+        tree=ast.parse(Path(__file__).with_name("ffn_shared_dw.py").read_text(encoding="utf-8"))
+        modes=ast.literal_eval(next(z.value for z in tree.body if isinstance(z,ast.Assign)))
+        for kind,(p,k) in modes.items():
+            self.assertEqual(p,16 if kind==19 else 128 if kind in (20,22,24)
+                             else 2048 if kind>18 else 1)
+            self.assertEqual(k,768 if kind==18 else 128 if kind<=21 else 256 if kind<=23 else 64)
+            for n in (0,12,124,128,2044):
+                for i in range(4):
+                    for word in range(48):
+                        h=k//16
+                        gemv=(n//p)*(p*48)+(word//h)*(p*h)+(n%p+i)*h+word%h
+                        if p==1: gemv=(n+i)*48+word
+                        u,b=word//8*128,word%8*16
+                        mmac=(n+i)//p*(p*768)+(n+i)%p*k+(b//k)*(p*k)+b%k
+                        mmac+=u*p if k<=128 else (u//k)*(p*k)+u%k
+                        self.assertEqual(gemv*16,mmac)
+                        self.assertLess(gemv*16,2048*768)
+
     def test_xpanel_addresses(self):
         # Verify the producer and the indirect consumer agree on both ends
         # of every slice, including a 64-byte gap after the last token.

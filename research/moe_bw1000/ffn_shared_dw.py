@@ -1,0 +1,153 @@
+"""M85. One reversible Down layout for grouped INT8 MMAC and Decode DOT4."""
+import json
+from pathlib import Path
+import time
+import torch
+import triton
+import triton.language as tl
+from ffn_round import _bf
+from bench_five import paired
+
+
+LAYOUTS={18:(1,768),19:(16,128),20:(128,128),21:(2048,128),
+         22:(128,256),23:(2048,256),24:(128,64),25:(2048,64)}
+
+
+def panel(w,mode):
+    p,k=LAYOUTS[mode]
+    assert w.is_contiguous() and w.shape==(128,2048,768) and w.dtype==torch.int8
+    return w.view(128,2048//p,p,768//k,k).transpose(2,3).contiguous().view_as(w)
+
+
+def recover(w,mode):
+    p,k=LAYOUTS[mode]
+    return w.view(128,2048//p,768//k,p,k).transpose(2,3).contiguous().view_as(w)
+
+
+@triton.jit
+def _read_panel(X,W,S,U,Y,t,j,M:tl.constexpr,P:tl.constexpr,K:tl.constexpr):
+    off=t&65535
+    e=(t>>16)&127
+    i=tl.arange(0,M)
+    r=off+i
+    valid=i<(t>>23)
+    row=tl.where(valid,r,off)
+    b=tl.arange(0,128)
+    col=j*128+b
+    ax=X+row[:,None]*768+b[None,:]
+    wc=(col//P)*(P*768)+(col%P)*K
+    wi=(b//K)*(P*K)+b%K
+    bw=W+e*2048*768+wc[None,:]+wi[:,None]
+    z=tl.zeros((M,128),tl.int32)
+    for u in range(0,768,128):
+        if K<=128:
+            wk=u*P
+        else:
+            wk=(u//K)*(P*K)+u%K
+        z=tl.dot(tl.load(ax+u),tl.load(bw+wk),z,out_dtype=tl.int32)
+    sx=tl.load(S+row)
+    sw=tl.load(U+2048*e+col)
+    v=_bf(z.to(tl.float32)*sx[:,None]*sw[None,:],True)
+    tl.store(Y+r[:,None]*2048+col[None,:],v,valid[:,None])
+
+
+@triton.jit
+def _shared_dw(X,W,S,U,Packet,Y,P:tl.constexpr,K:tl.constexpr):
+    pid=tl.program_id(0)
+    t=tl.load(Packet+pid//16)
+    n=t>>23
+    if n>64:
+        _read_panel(X,W,S,U,Y,t,pid%16,128,P,K)
+    elif n>32:
+        _read_panel(X,W,S,U,Y,t,pid%16,64,P,K)
+    elif n>0:
+        _read_panel(X,W,S,U,Y,t,pid%16,32,P,K)
+
+
+def down(x,w,s,u,packet,mode,ptr=None):
+    y=x.new_empty((65536,2048),dtype=torch.bfloat16)
+    obj=_shared_dw[(639*16,)](x,w,s,u,packet,y,*LAYOUTS[mode],num_warps=8,num_stages=2,
+                               sched_latency="mmac5-ds10",enable_fp_fusion=False)
+    if ptr is not None: ptr["down"]=obj
+    return y
+
+
+def prefill(paths,r,args,load,oracle,check):
+    from ffn_compare import probes
+    # New physical views are built outside replay. Keep references to only
+    # one site's weights at once. Compare all choices against the row layout.
+    layouts={}
+    def prepare(path):
+        layouts.clear()
+        d=load(path)
+        for mode in LAYOUTS:
+            torch.cuda.synchronize()
+            start=time.perf_counter()
+            v=layouts[mode]=panel(d["dw"],mode)
+            torch.cuda.synchronize()
+            r.setdefault("pack_s",{}).setdefault(str(mode),[]).append(time.perf_counter()-start)
+            assert torch.equal(recover(v,mode),d["dw"])
+        return d
+    changes={str(m):lambda d,meta,c,s,ptr,mode=m:down(c,layouts[mode],s,d["dws"],meta[2],mode,ptr)
+             for m in LAYOUTS}
+    r["layouts"]=LAYOUTS
+    probes(paths,r,args,prepare,oracle,check,changes,False,"shared-dw")
+
+
+@torch.no_grad()
+def decode(cases,paths,plan,r,args):
+    from ffn_dec_pair import build
+    from ffn_decode import decode_rows,gate
+    from ffn_router import bitdiff,launch
+    from ffn_epilogue import dispatch,pytorch
+    from ffn_native import sha
+    from moe_replay import l2
+    for name,h in plan["decode"].items(): assert sha(Path(name+".so"))==h
+    (_,old,fused,tail),libs=build()
+    rows=decode_rows(cases,paths)
+    assert len(rows)==508
+    r.update(diagnostic=True,layouts=LAYOUTS,libraries=libs,sites=len(rows),checks={},errors={},times={})
+    ref={}
+    errs=[]
+    for i,d in rows.items():
+        y,q,s=ref[i]=dispatch(old,tail,d,31,True)
+        assert not bitdiff(y,d["output"]).item()
+        z,m=pytorch(d)
+        errs.append((i,l2(y,z),l2(q.float()*s[:,None],m)))
+    r["reference"]={k:max(errs,key=lambda q:q[j]) for j,k in ((1,"out"),(2,"encoded"))}
+    assert max(max(x[1:]) for x in errs)<.01
+    toks=[(l,step) for step in (0,43,86,126) for l in (0,12,24,47)]
+    modes=[31,*LAYOUTS]
+    table={}
+    for mode in modes:
+        stage={}
+        for l in (0,12,24,47):
+            raw=rows[l,0]["dw"]
+            stage[l]=raw if mode==31 else panel(raw,mode)
+            if mode!=31: assert torch.equal(recover(stage[l],mode),raw)
+        alt={i:dict(d,dw=stage[i[0]]) for i,d in rows.items()}
+        err=torch.zeros(4,dtype=torch.long,device="cuda")
+        for i,d in alt.items():
+            z=dispatch(old,tail,d,mode,True)
+            for j,(got,want) in enumerate(zip(z,ref[i],strict=True)):
+                err[j]+=bitdiff(got,want)
+            err[3]+=bitdiff(dispatch(old,tail,d,mode),ref[i][0])
+        val=r["checks"][mode]=err.tolist()
+        assert not any(val),(mode,val)
+        table[mode]=[alt[i] for i in toks]
+        del stage,alt
+    def invoke(d,mode,full):
+        if not full: return dispatch(old,tail,d,mode)
+        a=launch(d["norm_x"],d["residual"],d["gamma"],d["router_w"],"early_finite")
+        g=gate(d,10,fused,a[2:])
+        return dispatch(old,tail,d,mode,triple=g)
+    for name,full in (("tail",False),("chain",True)):
+        fs={str(m):lambda k=m:tuple(invoke(d,k,full) for d in table[k]) for m in modes}
+        t,result=paired(fs,rounds=r["rounds"],burst=args.burst)
+        for got in result.values():
+            assert all(not bitdiff(x,ref[i][0]).item() for x,i in zip(got,toks,strict=True))
+        t["us_per_layer"]={k:v/len(toks) for k,v in t["median_us"].items()}
+        r["times"][name]=t
+        print("M85",name,t["us_per_layer"],flush=True)
+    r["verified"]=True
+    Path("ffn-shared-decode.json").write_text(json.dumps(r,allow_nan=False)+"\n")

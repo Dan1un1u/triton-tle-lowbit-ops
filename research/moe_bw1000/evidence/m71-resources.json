@@ -1,0 +1,99 @@
+{
+ "compile": {
+  "source": "78283630f6e30b77fbd9081719f08b8973a02e6c9ce906b8802c2054038bbf17",
+  "binary": "927744d69ce331f5da60d93206727e91c1af8857109ceca878e4b7ad540e329d",
+  "seconds_with_isa": 8.092941980808973,
+  "isa": "b046ff992f8aaaa1dd2681513426e91f90aeffdfbbe5a15cdb82b3561df1ee39",
+  "size": 79224
+ },
+ "symbols": [
+  {
+   "NumSgprs": 32,
+   "NumVgprs": 95,
+   "ScratchSize": 0,
+   "LDSByteSize": 32768,
+   "Occupancy": 2,
+   "symbol": "_ZN4emit6kernelILi2ELb0ELb0ELb0EEEvN7preload6ParamsE",
+   "mmac": 112,
+   "mac": 0,
+   "barriers": 9
+  },
+  {
+   "NumSgprs": 32,
+   "NumVgprs": 95,
+   "ScratchSize": 0,
+   "LDSByteSize": 32768,
+   "Occupancy": 2,
+   "symbol": "_ZN4emit6kernelILi2ELb1ELb0ELb0EEEvN7preload6ParamsE",
+   "mmac": 112,
+   "mac": 0,
+   "barriers": 9
+  },
+  {
+   "NumSgprs": 32,
+   "NumVgprs": 100,
+   "ScratchSize": 0,
+   "LDSByteSize": 32768,
+   "Occupancy": 2,
+   "symbol": "_ZN4emit6kernelILi2ELb1ELb0ELb1EEEvN7preload6ParamsE",
+   "mmac": 112,
+   "mac": 0,
+   "barriers": 9
+  },
+  {
+   "NumSgprs": 32,
+   "NumVgprs": 103,
+   "ScratchSize": 0,
+   "LDSByteSize": 32768,
+   "Occupancy": 2,
+   "symbol": "_ZN4emit6kernelILi2ELb0ELb0ELb1EEEvN7preload6ParamsE",
+   "mmac": 112,
+   "mac": 0,
+   "barriers": 9
+  },
+  {
+   "NumSgprs": 32,
+   "NumVgprs": 65,
+   "ScratchSize": 0,
+   "LDSByteSize": 16384,
+   "Occupancy": 3,
+   "symbol": "_ZN4emit6kernelILi1ELb0ELb0ELb0EEEvN7preload6ParamsE",
+   "mmac": 56,
+   "mac": 0,
+   "barriers": 9
+  },
+  {
+   "NumSgprs": 32,
+   "NumVgprs": 65,
+   "ScratchSize": 0,
+   "LDSByteSize": 16384,
+   "Occupancy": 3,
+   "symbol": "_ZN4emit6kernelILi1ELb1ELb0ELb0EEEvN7preload6ParamsE",
+   "mmac": 56,
+   "mac": 0,
+   "barriers": 9
+  },
+  {
+   "NumSgprs": 34,
+   "NumVgprs": 66,
+   "ScratchSize": 0,
+   "LDSByteSize": 32768,
+   "Occupancy": 3,
+   "symbol": "_ZN4emit6kernelILi1ELb0ELb1ELb0EEEvN7preload6ParamsE",
+   "mmac": 56,
+   "mac": 0,
+   "barriers": 6
+  },
+  {
+   "NumSgprs": 34,
+   "NumVgprs": 66,
+   "ScratchSize": 0,
+   "LDSByteSize": 32768,
+   "Occupancy": 3,
+   "symbol": "_ZN4emit6kernelILi1ELb1ELb1ELb0EEEvN7preload6ParamsE",
+   "mmac": 56,
+   "mac": 0,
+   "barriers": 6
+  }
+ ]
+}

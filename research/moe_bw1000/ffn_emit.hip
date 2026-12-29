@@ -15,6 +15,9 @@ __device__ __forceinline__ void project(Params p,V* buf,int word,int panel){
     int t=threadIdx.x, lane=t%64, q=lane/16;
     int first=t/64%2*(16*R)+lane%16;
     int wn=t/128, c=panel*Width+wn*32;
+    // MMAC assigns output x in lane group q to RHS lane 4*x+q.
+    // Fetch q*4+x, then optionally interleave the two fragments at load.
+    int col_lane=(lane%4)*4+(lane%16)/4;
     int r=t/G;
     int swz=(t%G)^((r>>(2-Chunks))&(G-1));
     int j=Packed?((r/32)*32+(r%16)/4*8+r%4+r%32/16*4):r;
@@ -60,7 +63,7 @@ __device__ __forceinline__ void project(Params p,V* buf,int word,int panel){
             #pragma unroll
             for(int i=0;i<R;i++) a[i][z]=buf[slab+loc2(first+16*i,q+z*4)];
             #pragma unroll
-            for(int h=0;h<2;h++) b[h][z]=buf[slab+Width*G+loc2(wn*32+lane%16+h*16,q+z*4)];
+            for(int h=0;h<2;h++) b[h][z]=buf[slab+Width*G+loc2(wn*32+col_lane+h*16,q+z*4)];
         }
         if(!Ping && !last){
             #pragma unroll

@@ -208,6 +208,8 @@ def main():
     parser.add_argument("--one-scale",action="store_true",help="Project all six pairs inside a CTA, then encode once")
     parser.add_argument("--pitch",action="store_true",help="RMSNorm with padded INT8 output for expert loads")
     parser.add_argument("--place",action="store_true",help="Physical layout between Down and next layer")
+    parser.add_argument("--shared-dw",action="store_true",help="One physical Down panel for both phases")
+    parser.add_argument("--interleave",action="store_true",help="Place INT8 producer and independent projection CTAs in one grid")
     parser.add_argument("--fragments",action="store_true",help="Larger fragments for higher LDS arithmetic intensity")
     parser.add_argument("--sigmoid",action="store_true",help="Grid-verified power-of-two transformed sigmoid")
     parser.add_argument("--prefill-router",action="store_true",help="Exact BF16 Router on post-norm states including TopK")
@@ -250,6 +252,15 @@ def main():
     if args.stripe:
         from ffn_stripe import study
         study(report)
+        return
+    if args.interleave:
+        from ffn_interleave import study
+        study(paths,report,args,load,oracle,check)
+        return
+    if args.shared_dw:
+        import ffn_shared_dw
+        if args.decode: ffn_shared_dw.decode(cases,paths,plan,report,args)
+        else: ffn_shared_dw.prefill(paths,report,args,load,oracle,check)
         return
     if args.post:
         from ffn_post import study

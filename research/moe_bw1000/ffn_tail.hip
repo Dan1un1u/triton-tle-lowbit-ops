@@ -32,17 +32,29 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
     int tid=threadIdx.x, lane=tid%64, route=tid/64;
     int expert=t.ids[route],first=blockIdx.x*16;
     constexpr bool Quad=kind==16 || kind==17;
-    constexpr bool Early=kind==17 || kind==18;
+    constexpr bool Early=kind==17 || kind>=18;
     int sub=Quad?lane/4:lane%16, group=Quad?lane%4:lane/16;
     int col=first+4*group;
     V v[4][3];
-    const V* weight=reinterpret_cast<const V*>(t.weight)+(expert*2048+col)*48+sub;
+    // M85. Fold the K-panel index into the GEMV address. Loading a
+    // different physical weight must not change the order of the DOT4s.
+    constexpr int P=kind==19?16:((kind==20||kind==22||kind==24)?128:(kind>=21?2048:1));
+    constexpr int Q=kind<=18?48:(kind<=21?8:(kind<=23?16:4));
+    const V* weight=reinterpret_cast<const V*>(t.weight)+expert*2048*48;
+    if constexpr(P==1) weight=reinterpret_cast<const V*>(t.weight)+(expert*2048+col)*48+sub;
     float step;
     if constexpr(Early) step=t.step[expert*2048+col+(sub%4)];
     #pragma unroll
     for(int i=0;i<4;i++)
         #pragma unroll
-        for(int k=0;k<3;k++) v[i][k]=weight[i*48+k*16];
+        for(int k=0;k<3;k++) {
+            if constexpr(P==1) v[i][k]=weight[i*48+k*16];
+            else {
+                int word=k*16+sub;
+                int offset=(col/P)*(P*48)+(word/Q)*(P*Q)+(col%P+i)*Q+word%Q;
+                v[i][k]=weight[offset];
+            }
+        }
     float scale;
     unsigned z[3];
     if constexpr(kind==13) {
@@ -153,6 +165,7 @@ extern "C" int ffn_tail(const uint16_t* gate,const unsigned* code,const float* s
         case 12: tail_wave_mv<16,64,true,4,7><<<128,512,0,stream>>>(t);break;
         #define C(I) case I: tail16<I><<<128,512,0,stream>>>(t);break
         C(13);C(14);C(15);C(16);C(17);C(18);
+        C(19);C(20);C(21);C(22);C(23);C(24);C(25);
         #undef C
         default:return hipErrorInvalidValue;
     }
