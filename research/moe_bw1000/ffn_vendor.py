@@ -184,7 +184,7 @@ def routed_reference(d,x,weight,ids):
     return ref[-1].half()
 
 
-def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False,batches=None):
+def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False,batches=None,activation_cost=False):
     import aiter
     import aiter.fused_moe_asm_wna16 as asm
     x=d["gate_input"].half().contiguous()
@@ -318,4 +318,7 @@ def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False,batches=None)
         run,_=paired(fns,rounds=n,burst=burst)
         report["runs"][k]=run
         print("vendor vs ours",k,run["median_us"],flush=True)
+    if activation_cost:
+        from ffn_activation import diagnostic
+        report["activation"]=diagnostic(d,g,restored,vendor_sw,n,burst)
     return report
