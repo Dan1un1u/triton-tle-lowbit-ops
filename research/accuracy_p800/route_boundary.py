@@ -79,6 +79,21 @@ def sample(b, f, model, cfg, layer):
         for variant, op in (("one_rne",nearest(v*w)),("two_rne",nearest(nearest(v)*w)),
                             ("one_rtz",truncate(v*w)),("two_rtz",truncate(truncate(v)*w))):
             calc[name+"_"+variant] = op
+    # Native fused residual writes a nearest/ties-away BF16 residual.
+    # Its mean-square still uses the unrounded addition.
+    def away(t):
+        return (((t.contiguous().view(torch.int32) + 32768) & -65536)
+                .view(torch.float32))
+    residual = away(r)
+    peak = torch.rsqrt(r.square().mean(1,keepdim=True)+cfg["rms_norm_eps"])
+    data["residual"] = dict(values=r.numel(),
+        rne_vs_native=count(nearest(r)!=x["post_residual"]),
+        away_vs_native=count(residual!=x["post_residual"]),
+        rne_vs_custom=count(nearest(r)!=y["post_residual"]),
+        all_changes_on_ties=count((nearest(r)!=residual)&((r.contiguous().view(torch.int32)&65535)!=32768))==0)
+    calc["aligned_nearest"] = nearest((residual*peak)*w)
+    calc["aligned_away"] = away((residual*peak)*w)
+    calc["numerator_rne"] = nearest((nearest(r)*peak)*w)
     data["post"] = {}
     for name, act in calc.items():
         z = act@router.T
