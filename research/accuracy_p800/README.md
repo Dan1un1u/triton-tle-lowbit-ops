@@ -173,6 +173,8 @@ trial fixF custom F "${matched[@]}" --cascade --restore-members "$run/idsE"
 cpu compare_members.py /trial/members.json /trial/{trEc,trFc,idsE,fixF}
 trial trUm custom U "${matched[@]}"
 cpu route_boundary.py /trial/routeU.json /models /trial/{trB,trUm}
+cpu trajectory.py /trial/utraj /trial/{B,trB,trUm}
+python3 -B "$u/trace_summary.py" "$run/diagnostic" "$run/utraj" "$run/uts"
 cpu norm_check.py /trial/norm.json /models /trial/{trB,trUm}
 trial ZU custom ZU --preheat "$run/diag"
 python3 -B "$u/replay_evidence.py" "$run"
