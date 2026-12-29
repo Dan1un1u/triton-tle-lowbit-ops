@@ -53,7 +53,8 @@ def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset):
             ("from holdout_runner import evaluate", "from study_run import evaluate"))
     files = {"study_worker.py", "study_run.py"}
     if dataset != "diagnostic":
-        files.add("unseen.py")
+        files.update(("unseen.py", "lock.json"))
+        assert sha(panel / "manifest.json") == json.loads((HERE / "lock.json").read_bytes())["manifest"]
     for f in files:
         shutil.copyfile(HERE / f, out / "evaluation" / f)
     cfg = dict(arms=arms, indices=indices, repeat=repeat, rotate=rotate, pages=pages,
