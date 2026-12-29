@@ -1231,6 +1231,21 @@ class SegmentLayout(unittest.TestCase):
         self.assertAlmostEqual(lb.correlation([5,8,9,12],[7,6,11,10],[1,2,3,4]),-1.)
         self.assertIsNone(lb.correlation([1,1,1],[2,1,9]))
 
+    def test_cancel_triples_recover_and_reject_bad_tree(self):
+        import ffn_tree as tr
+        import struct
+        def add(a,b):
+            return struct.unpack("f",struct.pack("f",a+b))[0]
+        for tree in ((((0,2),(4,6)),((1,3),(5,7))),(((((((0,1),2),3),4),5),6),7),
+                     (((0,4),(1,5)),((2,6),(3,7)))):
+            codes=[tr.evaluate(tree,tr.values(*q),add) for q in tr.triples()]
+            self.assertEqual(len(codes),168)
+            self.assertEqual(sum(codes),56)
+            self.assertEqual(tr.infer(codes),tree)
+            for bad in (codes[:-1],[1-codes[0]]+codes[1:],[2]+codes[1:]):
+                with self.assertRaises(ValueError):
+                    tr.infer(bad)
+
     def test_cpu_review_binds_panel_and_selection(self):
         import evidence_review as review
         lock=dict(primary=review.PRIMARY,independent=review.SEAL3,target=2.1,

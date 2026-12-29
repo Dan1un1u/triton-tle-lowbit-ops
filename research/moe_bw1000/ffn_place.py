@@ -17,6 +17,11 @@ def _address(rows,cols,BAND:tl.constexpr,PITCH:tl.constexpr):
         # M126 changes only the positions of a 256-BF16 column panel.
         if BAND==-5:
             return (rows[:,None]*2048+cols[None,:])^((rows[:,None]&7)*256)
+        elif BAND==-6:
+            # XOR changes bits 8..10 only. Each 256-element aligned group
+            # within a row stays contiguous, including the last group.
+            idx=(rows[:,None]*2048+cols[None,:])^((rows[:,None]&7)*256)
+            return tl.max_contiguous(tl.multiple_of(idx,(1,256)),(1,256))
         elif BAND==-1:
             return rows[:,None]*2048+((cols[None,:]//256)^(rows[:,None]&7))*256+cols[None,:]%256
         elif BAND==-2:

@@ -273,6 +273,7 @@ def main():
     parser.add_argument("--top-eight",action="store_true",help="M141 exact TopK and stable histograms")
     parser.add_argument("--grid-budget",action="store_true",help="M142 Decode norm grid dependency probe")
     parser.add_argument("--fanout-cost",action="store_true",help="M145 same issued work, equal-content expert panels")
+    parser.add_argument("--reduction-tree",action="store_true",help="M147 distinguish addressing from FP32 order")
     parser.add_argument("--stripe",action="store_true",help="Check gfx936 direct-to-LDS word order and red zones")
     parser.add_argument("--force-full",action="store_true",help="Identical executable with and without padded dots")
     parser.add_argument("--compress",action="store_true",help="Changed post-Down compression, diagnostic only")
@@ -322,6 +323,9 @@ def main():
         return study(report)
     if args.fanout_cost:
         from ffn_fanout import study
+        return study(paths,report,args,load)
+    if args.reduction_tree:
+        from ffn_tree_device import study
         return study(paths,report,args,load)
     if any(arm in EXACT and EXACT[arm][0]>=0 for arm in report["arms"]):
         import ffn_round
