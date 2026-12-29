@@ -213,6 +213,7 @@ def main():
     parser.add_argument("--compiler-pair",action="store_true",help="Compile identical TTIR via project and image HCU plugins")
     parser.add_argument("--exchange-ir",action="store_true",help="Time all four HCU TTGIR producer and consumer combinations")
     parser.add_argument("--map-ir",action="store_true",help="Controlled HCU wave layout or shared-memory phase change")
+    parser.add_argument("--cta-order",action="store_true",help="Change CTA order at identical code and work")
     parser.add_argument("--compiler-arm",choices=("pd16","p_u0","p_u1","p_u2"),default="pd16")
     parser.add_argument("--roof",action="store_true")
     parser.add_argument("--decode",action="store_true")
@@ -348,6 +349,10 @@ def main():
     if args.bucket_pmc:
         from ffn_route_pmc import study
         study(paths,report,args,load)
+        return
+    if args.cta_order:
+        from ffn_cta_order import study
+        study(paths,report,args,load,oracle,check)
         return
     if args.compiler_pair:
         from ffn_compiler_ab import study

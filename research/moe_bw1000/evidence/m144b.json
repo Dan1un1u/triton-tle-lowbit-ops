@@ -1,0 +1,241 @@
+{
+ "source": "1a2ac052273b7897558ca06e9ef1e9d99ebf0506",
+ "reference": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+ "capture": "e85bc7b16882f6831895cd3bec739a15832c44dde56784c004fdd633b1f45fc1",
+ "counts": "10b1dbd9be591ed364db6d2c5efc23b728008555f994c66166147360d32b1dc2",
+ "request_log": "b348ef5c25044c11b58cff80b60927618bb30c3c0768367983be257d21fb5740",
+ "fixed": true,
+ "scope": "same recipe and common.inputs()[0]; unmeasured weights/counters capture",
+ "routing": {
+  "active": {
+   "total": 19290,
+   "minimum": 68,
+   "maximum": 127
+  },
+  "small": {
+   "total": 6141,
+   "minimum": 6,
+   "maximum": 47
+  },
+  "full": {
+   "total": 14139136,
+   "minimum": 71424,
+   "maximum": 75904
+  },
+  "live": {
+   "total": 13034560,
+   "minimum": 67072,
+   "maximum": 68832
+  },
+  "ideal32": {
+   "total": 12926048,
+   "minimum": 66816,
+   "maximum": 67904
+  },
+  "tail96": {
+   "total": 3391,
+   "minimum": 5,
+   "maximum": 36
+  },
+  "blocks128": {
+   "total": 110462,
+   "minimum": 558,
+   "maximum": 593
+  },
+  "longest": {
+   "total": 1440338,
+   "minimum": 3130,
+   "maximum": 8192
+  }
+ },
+ "arms": {
+  "s296": {
+   "sha256": "f0ab043ee6c98a233c74adcf916c0989ce37f8b0bfe063dbd7deecc3d367405b",
+   "model": "full",
+   "items": {
+    "gate_swiglu": {
+     "ms": 242.31837800000008,
+     "useful_TOPs": 326.69761927785754,
+     "issued_model_TOPs": 367.10278748240864,
+     "r_rows": 0.7099560302391997,
+     "r_active": 0.6656196540528766,
+     "r_rows_given_active": 0.3825911240560976,
+     "r_active_given_rows": 0.2034861472381673,
+     "relative_to_unchanged_rate_ms": {
+      "live": 18.930369203445533,
+      "ideal32": 20.790062174326927,
+      "perfect": 26.670772208759583
+     },
+     "quartile_by_active": [
+      {
+       "n": 48,
+       "active": 81.16666666666667,
+       "issued_rows": 72528.0,
+       "median_us": 1249.1190000000001,
+       "mean_us": 1247.2149583333332
+      },
+      {
+       "n": 48,
+       "active": 93.125,
+       "issued_rows": 73512.0,
+       "median_us": 1260.3980000000001,
+       "mean_us": 1257.5984166666667
+      },
+      {
+       "n": 48,
+       "active": 105.14583333333333,
+       "issued_rows": 74109.33333333333,
+       "median_us": 1263.1190000000001,
+       "mean_us": 1265.03475
+      },
+      {
+       "n": 48,
+       "active": 122.4375,
+       "issued_rows": 74416.0,
+       "median_us": 1280.1570000000002,
+       "mean_us": 1278.4514166666665
+      }
+     ]
+    },
+    "down": {
+     "ms": 176.22339399999993,
+     "useful_TOPs": 224.6150054284848,
+     "issued_model_TOPs": 252.39484384807622,
+     "r_rows": 0.9845939139473548,
+     "r_active": 0.8090158352915028,
+     "r_rows_given_active": 0.9547333747016595,
+     "r_active_given_rows": -0.011615614732290808,
+     "relative_to_unchanged_rate_ms": {
+      "live": 13.766904261402107,
+      "ideal32": 15.119345664450213,
+      "perfect": 19.396027812750077
+     },
+     "quartile_by_active": [
+      {
+       "n": 48,
+       "active": 81.16666666666667,
+       "issued_rows": 72528.0,
+       "median_us": 902.879,
+       "mean_us": 903.9452083333334
+      },
+      {
+       "n": 48,
+       "active": 93.125,
+       "issued_rows": 73512.0,
+       "median_us": 915.6790000000001,
+       "mean_us": 916.4253333333332
+      },
+      {
+       "n": 48,
+       "active": 105.14583333333333,
+       "issued_rows": 74109.33333333333,
+       "median_us": 923.919,
+       "mean_us": 923.795125
+      },
+      {
+       "n": 48,
+       "active": 122.4375,
+       "issued_rows": 74416.0,
+       "median_us": 927.597,
+       "mean_us": 927.1550416666668
+      }
+     ]
+    }
+   }
+  },
+  "p_u1+cross": {
+   "sha256": "cf973a8001c6144eef9ec6972883709d85cb35330531224c6f87394b157326ee",
+   "model": "live",
+   "items": {
+    "gate_swiglu": {
+     "ms": 202.26113400000008,
+     "useful_TOPs": 391.39915629995414,
+     "issued_model_TOPs": 405.4479429516101,
+     "r_rows": 0.7886434881573744,
+     "r_active": 0.8372336976763635,
+     "r_rows_given_active": 0.07263049538258712,
+     "r_active_given_rows": 0.46168076152591114,
+     "relative_to_unchanged_rate_ms": {
+      "live": 0.0,
+      "ideal32": 1.6838128922347981,
+      "perfect": 7.008355989679132
+     },
+     "quartile_by_active": [
+      {
+       "n": 48,
+       "active": 81.16666666666667,
+       "issued_rows": 67475.33333333333,
+       "median_us": 1034.9589999999998,
+       "mean_us": 1036.7252916666666
+      },
+      {
+       "n": 48,
+       "active": 93.125,
+       "issued_rows": 67701.33333333333,
+       "median_us": 1048.158,
+       "mean_us": 1048.364875
+      },
+      {
+       "n": 48,
+       "active": 105.14583333333333,
+       "issued_rows": 67986.66666666667,
+       "median_us": 1058.078,
+       "mean_us": 1058.5885
+      },
+      {
+       "n": 48,
+       "active": 122.4375,
+       "issued_rows": 68390.0,
+       "median_us": 1069.039,
+       "mean_us": 1070.0949583333334
+      }
+     ]
+    },
+    "down": {
+     "ms": 119.05157600000003,
+     "useful_TOPs": 332.48126509418057,
+     "issued_model_TOPs": 344.4152672088943,
+     "r_rows": 0.2223797663131592,
+     "r_active": 0.26797747085731455,
+     "r_rows_given_active": -0.0682564362553143,
+     "r_active_given_rows": 0.16754630469170353,
+     "relative_to_unchanged_rate_ms": {
+      "live": 0.0,
+      "ideal32": 0.9910978671249357,
+      "perfect": 4.125141638632069
+     },
+     "quartile_by_active": [
+      {
+       "n": 48,
+       "active": 81.16666666666667,
+       "issued_rows": 67475.33333333333,
+       "median_us": 613.8389999999999,
+       "mean_us": 614.4786250000001
+      },
+      {
+       "n": 48,
+       "active": 93.125,
+       "issued_rows": 67701.33333333333,
+       "median_us": 618.6379999999999,
+       "mean_us": 619.632
+      },
+      {
+       "n": 48,
+       "active": 105.14583333333333,
+       "issued_rows": 67986.66666666667,
+       "median_us": 623.678,
+       "mean_us": 625.021875
+      },
+      {
+       "n": 48,
+       "active": 122.4375,
+       "issued_rows": 68390.0,
+       "median_us": 618.798,
+       "mean_us": 621.1086666666666
+      }
+     ]
+    }
+   }
+  }
+ }
+}

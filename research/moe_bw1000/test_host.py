@@ -23,6 +23,23 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_cta_order_is_bijective(self):
+        from ffn_cta_table import TILES,WIDTHS,order,window_stats
+        for n in (6,8):
+            for span in WIDTHS:
+                ids=order(n,span)
+                self.assertEqual(sorted(ids),[i*8+j for i in range(TILES) for j in range(n)])
+                self.assertEqual(ids[:min(span,4)],[x*8 for x in range(min(span,4))])
+                packets=[(128<<23)+((j//4)<<16)+128*j for j in range(8)]+[0]*(TILES-8)
+                stats=window_stats(packets,ids,4)
+                self.assertEqual(stats["live"],n*8)
+                if span==4:
+                    self.assertEqual(stats["weight_keys"],n*2)
+                elif span==1:
+                    self.assertEqual(stats["weight_keys"],n*8)
+        with self.assertRaises(ValueError):
+            order(8,0)
+
     def test_m124_address_and_pass_receipts(self):
         root=Path(__file__).resolve().parent/"evidence"
         measured=tally.read(root/"m106-op.json")
