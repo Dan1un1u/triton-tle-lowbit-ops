@@ -76,6 +76,25 @@ class AuditTest(unittest.TestCase):
                 self.assertEqual(w,{(z+j,g) for z in (0,128) for j in range(out) for g in range(4)})
                 self.assertEqual(answers,{(r,c) for r in range(height) for c in range(out)})
 
+    def test_pack_eight_epilogue(self):
+        for wide in (False,True):
+            n=4 if wide else 2
+            # Native MMAC gives physical indices 4*q+h after B's 4x4 transpose.
+            # Permuting the two 16-column groups must agree with the stores,
+            # including the 128-channel offset for the other projection.
+            used=set()
+            for wn in range(n):
+                for g in range(4):
+                    for j in range(4):
+                        for h in range(4):
+                            line=wn*64+j*16+4*g+h
+                            loaded=(line//64*32+(line%16)//4*8+line%4+
+                                    (line%32)//16*4+line%64//32*128)
+                            expected=wn*32+8*g+j%2*4+h+(j//2)*128
+                            self.assertEqual(loaded,expected)
+                            used.add(loaded)
+            self.assertEqual(used,{v+off for off in (0,128) for v in range(n*32)})
+
     def test_isa_loop(self):
         r=loops.parse("""  .LBB0_3: ; main
     buffer_load_dwordx4 v[3:6], v9

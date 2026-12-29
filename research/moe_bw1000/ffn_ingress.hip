@@ -7,7 +7,68 @@ namespace ingress {
 using namespace preload;
 using L = int __attribute__((address_space(3)));
 
-template<int R,int Schedule,bool Wide>
+// M66. Reorder the 32 Gate channels at global weight load. Each lane then
+// owns two adjacent groups of four outputs. Four lane groups fill one 64B
+// line with one 16-byte store instruction per participating lane.
+template<int Rows>
+struct Scales {
+    R w[4];
+    float x[Rows];
+};
+
+template<int Rows>
+__device__ __forceinline__ void gather(Params p,int e,int start,int offset,int live,Scales<Rows>& s){
+    const int t=threadIdx.x, wn=t/128, g=t/16%4;
+    const int first=(t/64%2)*(Rows*16)+t%16;
+    #pragma unroll
+    for(int i=0;i<Rows;i++){
+        int row=first+16*i;
+        s.x[i]=p.sx[int(p.perm[offset+(row<live?row:0)])>>3];
+    }
+    #pragma unroll
+    for(int j=0;j<4;j++){
+        int col=start+wn*32+g*8+j%2*4+j/2*128;
+        s.w[j]=*reinterpret_cast<const R*>(p.sw+e*1536+col);
+    }
+    return;
+}
+
+template<int Rows,bool Wide,bool PackedStore>
+__device__ __forceinline__ void close_row(Params p,C (&sum)[Rows][4],int n,int offset,
+                    int live,Scales<Rows>& s) {
+    const int t=threadIdx.x, wn=t/128, g=t/16%4;
+    const int first=(t/64%2)*(Rows*16)+t%16;
+    #pragma unroll
+    for(int i=0;i<Rows;i++){
+        int row=first+16*i;
+        V result;
+        #pragma unroll
+        for(int j=0;j<2;j++){
+            unsigned v[4];
+            #pragma unroll
+            for(int h=0;h<4;h++){
+                float a=(float(sum[i][j][h])*s.x[i])*s.w[j][h];
+                float b=(float(sum[i][j+2][h])*s.x[i])*s.w[j+2][h];
+                v[h]=product(bf(a),bf(b));
+            }
+            result[j*2]=v[0]|(v[1]<<16);
+            result[j*2+1]=v[2]|(v[3]<<16);
+        }
+        if(row<live) {
+            int c=n*(Wide?128:64)+wn*32+g*8;
+            auto* dst=p.y+(offset+row)*768+c;
+            if constexpr(PackedStore) *reinterpret_cast<V*>(dst)=result;
+            else {
+                *reinterpret_cast<B*>(dst)=result.xy;
+                asm volatile("" ::: "memory");
+                *reinterpret_cast<B*>(dst+4)=result.zw;
+            }
+        }
+    }
+    return;
+}
+
+template<int R,int Schedule,bool Wide,int Layout>
 __device__ __forceinline__ void block(Params p,V* buf,int n,int word) {
     constexpr int K=2048, N=1536, B=R*32;
     static_assert(R==4||R==2||R==1);
@@ -25,7 +86,8 @@ __device__ __forceinline__ void block(Params p,V* buf,int n,int word) {
             x[j]=(int(p.perm[id])>>3)*K+q*16;
         }
         int group=Wide?j*2+r/64:j;
-        int c=c0+group*32+r%32+(r%64)/32*128;
+        int lane=Layout==0?r%32:(r%16)/4*8+r%4+(r%32)/16*4;
+        int c=c0+group*32+lane+(r%64)/32*128;
         w[j]=c/16*(K*16)+c%16*64+q*16;
     }
     int xr=(t/64%2)*(B/2)+t%16;
@@ -47,6 +109,7 @@ __device__ __forceinline__ void block(Params p,V* buf,int n,int word) {
         }
     };
     C sum[R][4]={};
+    Scales<R> factors;
     auto step=[&](int k,bool last){
         int part=(t/16)%4;
         asm volatile("s_waitcnt vmcnt(0)":::"memory");
@@ -91,28 +154,35 @@ __device__ __forceinline__ void block(Params p,V* buf,int n,int word) {
         }
     };
     push(0);
+    if constexpr(Layout==3) gather(p,e,c0,offset,live,factors);
     if constexpr(Schedule==3){
         #pragma unroll 1
         for(int k=0;k<31;k++) step(k,false);
+        if constexpr(Layout==4) gather(p,e,c0,offset,live,factors);
         step(31,true);
     }else{
         #pragma unroll 1
         for(int k=0;k<32;k++) step(k,k==31);
     }
-    finish<true,Wide>(p,sum,e,n,offset,live);
+    if constexpr(Layout==0) finish<true,Wide>(p,sum,e,n,offset,live);
+    else {
+        static_assert(Layout!=4||Schedule==3);
+        if constexpr(Layout<3) gather(p,e,c0,offset,live,factors);
+        close_row<R,Wide,(Layout!=1)>(p,sum,n,offset,live,factors);
+    }
     return;
 }
 
-template<int Narrow,int S,bool Wide=false>
+template<int Narrow,int S,bool Wide=false,int Layout=0>
 __global__ __launch_bounds__(Wide?512:256) void gate(Params p) {
     constexpr int Parts=Wide?6:12;
     int n=blockIdx.x%Parts;
     int word=p.packet[blockIdx.x/Parts], live=word>>23;
     if(!word) return;
     __shared__ V buf[Wide?1536:1024];
-    if(Narrow==0||live>64) block<4,S,Wide>(p,buf,n,word);
-    else if(Narrow==64||live>32) block<2,S,Wide>(p,buf,n,word);
-    else block<1,S,Wide>(p,buf,n,word);
+    if(Narrow==0||live>64) block<4,S,Wide,Layout>(p,buf,n,word);
+    else if(Narrow==64||live>32) block<2,S,Wide,Layout>(p,buf,n,word);
+    else block<1,S,Wide,Layout>(p,buf,n,word);
     return;
 }
 }
@@ -130,6 +200,12 @@ extern "C" int ffn_ingress(hipStream_t s,int enable,int m,void** a) {
         DOUBLE_N(7,0,0); DOUBLE_N(8,64,0); DOUBLE_N(9,32,0);
         DOUBLE_N(10,64,1); DOUBLE_N(11,64,2); DOUBLE_N(12,64,3);
         #undef DOUBLE_N
+        #define OUT(ID,W,S,L) case ID:gate<64,S,W,L><<<639*(W?6:12),(W?512:256),0,s>>>(p);break
+        OUT(13,false,0,1); OUT(14,false,0,2); OUT(15,false,0,3);
+        OUT(16,false,3,2); OUT(17,false,3,4);
+        OUT(18,true,0,1); OUT(19,true,0,2); OUT(20,true,0,3);
+        OUT(21,true,3,2); OUT(22,true,3,4);
+        #undef OUT
         default:return -1;
     }
     return int(hipGetLastError());
