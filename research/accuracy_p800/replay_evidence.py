@@ -66,6 +66,11 @@ def local(out,root):
     for k in ("full","cascade"):
         group[k] = {(v["case"],v["layer"]):v for v in map(read,(root/k).glob("*.json"))}
     assert group["full"].keys()==group["cascade"].keys() and len(group["full"])==20
+    out["parity"]=read(root/"parity.json")
+    for arm in "EF":
+        assert out["parity"][arm]==dict(arm=arm,pairs=80,equal_values=dict(
+            context=80*8192*32*128,output_proj=80*8192*2048))
+    ulps=[]
     for k,x in group["full"].items():
         y=group["cascade"][k]
         assert not x["cascade"] and y["cascade"]
@@ -73,8 +78,13 @@ def local(out,root):
         assert x["guard"]==y["guard"] and x["guard_xor"]==y["guard_xor"]
         for i in ("1","2","3","4"):
             for tag in ("context","output_proj"):
-                assert x["device"]["chunks"][i][tag]==y["device"]["chunks"][i][tag]
+                # Raw paired tensors are exact (capture_parity.py). Different CPU
+                # thread counts can sum squared values in a different order.
+                a,b=(obj["device"]["chunks"][i][tag] for obj in (x,y))
+                ulps.append(abs(a-b)/max(math.ulp(a),math.ulp(b)))
         assert x["device"]["whole"]["mlp_out"]==0
+    out["l2_report_ulp"]=stats(ulps)
+    assert max(ulps)<=4
     real=list(group["full"].values())
     for arm in "EF":
         records=[x["full_oracle"][arm] for x in real]

@@ -166,6 +166,7 @@ cpu head_replay.py /trial/head.json /models /trial/{ef,trEe,trFe}
 ~~~bash
 matched=(--teacher "$run/B" B --ids "$run/deta.json" "${details[@]}" --match "$run/trB")
 cpu local_attention.py /trial/full /trial/{trB,trEm,trFm} --oracle
+cpu capture_parity.py /trial/parity.json /trial/{trEm,trEc,trFm,trFc}
 cpu route_boundary.py /trial/routeF.json /models /trial/{trB,trFm}
 cpu propagation.py /trial/propagation.json /models /trial/{trB,trEc,trFc}
 trial idsE custom E "${matched[@]}" --cascade --record-members
