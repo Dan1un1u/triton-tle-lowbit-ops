@@ -42,6 +42,7 @@ def parse(argv=None):
     p.add_argument("--verify-projection",action="store_true",help="Compare both live outputs at all 192 sites")
     p.add_argument("--audit-dev",action="store_true",help="Untimed all-layer checks on three development prompts")
     p.add_argument("--trace-decode",action="store_true",help="Add an untimed 127-step device ring to capture")
+    p.add_argument("--trace-hidden",action="store_true",help="Also record the 47 MoE to next RMSNorm boundaries")
     p.add_argument("--trace-post",action="store_true",help="Save both pre-add inputs to the untimed post-Attention norm capture")
     p.add_argument("--decode-pair",choices=["duplicate","r","g","t","rg","rt","gt","rgt"],
                    help="Two complete graphs. r router, g Gate/TopK, t tail")
@@ -62,6 +63,7 @@ def parse(argv=None):
                            a.rounds<4*a.pool_pairs or a.rounds%(2*a.pool_pairs)):
         p.error("pool sensitivity requires a balanced fixed run of two arms")
     if (a.trace_decode or a.trace_post) and a.task!="capture": p.error("instrument only the untimed capture")
+    if a.trace_hidden and not a.trace_decode: p.error("--trace-hidden requires --trace-decode on capture")
     if a.solo_decode:
         if (a.task not in ("fixed","natural") or a.timeline or a.candidate_first or
                 a.decode_pair or a.panel or a.profile_pair or len(a.arms)!=1 or a.arms[0]=="s296" or
@@ -142,6 +144,7 @@ class Study:
                        launcher=digest(Path(__file__)),runner=digest(Path(runner.__file__)),
                        trace_decode=a.trace_decode,profile_pair=a.profile_pair)
         self.plan["verify_projection"]=a.verify_projection
+        self.plan["trace_hidden"]=a.trace_hidden
         self.plan["trace_post"]=a.trace_post
         self.plan["audit_dev"]=a.audit_dev
         self.plan["decode_pair"]=a.decode_pair

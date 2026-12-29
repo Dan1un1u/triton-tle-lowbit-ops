@@ -1,5 +1,7 @@
 """Untimed graph observer for the four layers shared with the Prefill capture."""
 from pathlib import Path
+import hashlib
+import json
 import torch
 import decode_bridge
 import rank_live
@@ -18,6 +20,12 @@ class Ring:
         self.data={}
         self.meta={}
         self.gamma={}
+        self.hidden={}
+        self.next_args={}
+        if json.loads(Path("ffn-plan.json").read_bytes()).get("trace_hidden"):
+            for layer in range(1,48):
+                self.hidden[layer]={key:torch.empty((127,width),device="cuda",dtype=torch.bfloat16)
+                                    for key,width in (("x",2048),("res",2048),("rout",2048),("proj",5120))}
         for i in LAYERS:
             def new(n,*size,dtype=torch.bfloat16):
                 return torch.empty((127,n,*size),device="cuda",dtype=dtype)
@@ -34,6 +42,8 @@ class Ring:
             dst.index_copy_(0,self.slot,t.reshape((1,)+tuple(dst.shape[1:])))
 
     def install(self):
+        if self.hidden:
+            self.install_hidden()
         old_rank=rank_live.fused
         old_tail=tail_live.launch
         old_norm=decode_bridge.one
@@ -63,6 +73,27 @@ class Ring:
             return y
         rank_live.fused=rank
         tail_live.launch=tail
+
+    def install_hidden(self):
+        import hidden_live
+        run=hidden_live.run
+
+        def tap(case,mode,*args,**kwargs):
+            result=run(case,mode,*args,**kwargs)
+            if torch.cuda.is_current_stream_capturing():
+                layer=self.worker._hidden.order[-1]
+                assert layer in self.hidden and layer not in self.next_args and mode==hidden_live.MODE
+                x,b,g,w,s,_=case
+                out,skip=result
+                assert w.shape==(5120,2048) and w.dtype==torch.int8 and w.is_contiguous()
+                self.next_args[layer]=(g,w,s)
+                for key,t in (("x",x),("res",b),("rout",skip),("proj",out)):
+                    buf=self.hidden[layer][key]
+                    assert t.dtype==buf.dtype and t.shape==(1,buf.size(1))
+                    buf.index_copy_(0,self.slot,t)
+            return result
+
+        hidden_live.run=tap
         decode_bridge.one=norm
 
     def begin(self):
@@ -85,7 +116,26 @@ class Ring:
             rows[i]=row
         path=Path(root)/"decode.pt"
         torch.save(rows,path)
-        return dict(untimed=True,layers=list(rows),steps=127,bytes=path.stat().st_size,meta=self.meta)
+        info=dict(untimed=True,layers=list(rows),steps=127,bytes=path.stat().st_size,meta=self.meta)
+        if self.hidden:
+            assert sorted(self.next_args)==list(range(1,48))
+            static={}
+            for i,(g,w,s) in self.next_args.items():
+                item=static[i]={k:t.detach().cpu().clone() for k,t in self.hidden[i].items()}
+                assert torch.isfinite(item["proj"]).all()
+                assert torch.equal((item["x"].float()+item["res"].float()).bfloat16(),item["rout"])
+                if i-1 in rows:
+                    assert torch.equal(item["x"],rows[i-1]["output"])
+                item.update(gamma=g.detach().cpu().clone(),w=w.detach().cpu().clone(),
+                            ws=s.detach().cpu().clone())
+            dest=Path(root)/"after-moe.pt"
+            torch.save(static,dest)
+            with dest.open("rb") as f:
+                dg=hashlib.sha256()
+                for buf in iter(lambda:f.read(1<<20),b""):
+                    dg.update(buf)
+            info["hidden"]=dict(layers=47,steps=127,bytes=dest.stat().st_size,sha256=dg.hexdigest())
+        return info
 
 
 class PageWorker(decode_bridge.PageWorker):
