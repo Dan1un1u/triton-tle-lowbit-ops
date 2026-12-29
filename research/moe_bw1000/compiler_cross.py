@@ -60,11 +60,21 @@ def child(base,kind,step):
         else:
             out[task]={}
             for early in BACKENDS:
-                src=(base/(task+early+".llir")).read_text()
                 meta={}
+                if step=="ttgir":
+                    from triton.compiler.compiler import IRSource
+                    from triton._C.libtriton import ir
+                    ctx=ir.context()
+                    path=base/(task+early+".ttgir")
+                    obj=IRSource(str(path),ctx,b)
+                    obj.module.context=ctx
+                    src=b.make_llir(obj.module,meta,opts)
+                else:
+                    src=(base/(task+early+".llir")).read_text()
                 isa=b.make_amdgcn(src,meta,opts)
                 raw=b.make_hsaco(isa,meta,opts)
                 out[task][early]=inspect(isa,raw)
+                out[task][early]["llvm"]=fingerprint(src)
     (base/(kind+step+".json")).write_text(json.dumps(out,allow_nan=False))
 
 
@@ -81,7 +91,7 @@ def experiment(cache,report,temp):
         assert paths,task
         (tmp/(task+".ttir")).write_bytes(paths[0].read_bytes())
     data={"inputs":src}
-    for step in ("base","cross"):
+    for step in ("base","cross","ttgir"):
         group=data[step]={}
         for k in BACKENDS:
             env=dict(os.environ,TRITON_CACHE_DIR=str(tmp/(k+step)),TRITON_HOME=str(tmp))
@@ -94,11 +104,22 @@ def experiment(cache,report,temp):
             group[k]=json.loads((tmp/(k+step+".json")).read_bytes())
             for task in options:
                 got=group[k][task] if step=="base" else group[k][task][k]
-                assert got["code"]==measured[k]["kernels"][task]["code"],(step,task,k)
-    for late,prod in data["cross"].items():
-        for task,rows in prod.items():
-            for early,r in rows.items():
-                r["matches"]=[t for t in BACKENDS if r["code"]==data["base"][t][task]["code"]]
+                got["same_text"]=got["code"]==measured[k]["kernels"][task]["code"]
+                if step!="ttgir": assert got["same_text"],(step,task,k)
+    for step in ("cross","ttgir"):
+        for late,prod in data[step].items():
+            for task,rows in prod.items():
+                for early,r in rows.items():
+                    r["matches"]=[t for t in BACKENDS if r["code"]==data["base"][t][task]["code"]]
+    # A second view with comments and source location attachment positions
+    # removed. Never use it to claim two different executable objects match.
+    from collections import Counter
+    for task in options:
+        def ops(k):
+            s=(tmp/(task+k+".ttgir")).read_text()
+            return Counter(re.findall(r"\b(?:ttg?|amdg|arith|scf|math)\.[\w.]+",s))
+        a,c=map(ops,BACKENDS)
+        data.setdefault("ttgir_difference",{})[task]={"flag":dict(a-c),"dtk":dict(c-a)}
     return data
 
 
