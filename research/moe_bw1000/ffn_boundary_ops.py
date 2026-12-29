@@ -150,7 +150,7 @@ def _ordered4(X,W,S,U,Task,Order,Y,P:tl.constexpr):
         _scatter4(X,W,S,U,Order,Y,t,pid%8,32,P)
 
 
-def cases(d,x,g,h,pkt,base_gate,base_down,restored,val,batches=None):
+def cases(d,x,g,h,pkt,base_gate,base_down,restored,val,batches=None,narrowing=None):
     from ffn_vendor import encode
     handles={}
     def save(key,trigger):
@@ -198,7 +198,7 @@ def cases(d,x,g,h,pkt,base_gate,base_down,restored,val,batches=None):
         register(models,d,batches["p_u1"],x,h,pkt,save,encode,encode3,ops.TILES)
     for bucket,reference in (("gate",base_gate),("down",base_down),("swiglu",restored)):
         target=reference()
-        for key,fn in models[bucket].items():
+        for key,fn in list(models[bucket].items()):
             got=fn()
             if key.startswith("codes"):
                 c,s=got
@@ -208,6 +208,15 @@ def cases(d,x,g,h,pkt,base_gate,base_down,restored,val,batches=None):
             val[bucket+"_"+key+"_l2_to_verified"]=l2(got,target)
             diff=int((got.view(torch.int16)!=target.view(torch.int16)).sum())
             print("M54",bucket,key,diff,flush=True)
+            if key in ("wide_padded_fma","panel16_fma"):
+                # M143b. The public boundary is FP16. Never include an
+                # alternate narrowing sequence in the eligible results.
+                from ffn_external import diagnose
+                report=diagnose(d,x,h,bucket,target,got,encode,encode3)
+                print("M143b",bucket,report,flush=True)
+                narrowing[bucket]=report
+                del models[bucket][key],got
+                continue
             assert diff==0,(bucket,key,diff)
             del got
         del target

@@ -90,3 +90,48 @@ def register(models,d,batch,x,h,pkt,save,encode,encode3,tiles):
     gate("wide_padded_fma",True,1)
     down("panel16_group",0)
     down("panel16_fma",1)
+
+
+def diagnose(d,x,h,bucket,control,candidate,encode,encode3):
+    """Recreate every FP16 discrepancy, keeping the initial FP32 product.
+
+    Test last multiply -> half directly vs multiply -> float -> half.
+    A product of two FP32 values is exact in NumPy float64 here. Use CPU
+    conversion to avoid unconsciously lowering the oracle the same way.
+    """
+    import numpy as np
+    from ffn_vendor import gate_panel,gate_weight_column_order
+    rows,col=(control.view(torch.int16)!=candidate.view(torch.int16)).nonzero(as_tuple=True)
+    n=len(rows)
+    assert n<=250000
+    report=dict(differences=n,total=control.numel())
+    if not n: return report
+    order=d["order"].long()
+    inv=torch.empty_like(order)
+    inv[order]=torch.arange(len(order),device=order.device)
+    pos=inv[rows]
+    lab=torch.arange(128,device=order.device).repeat_interleave(d["counts"].long())
+    e=lab[pos]
+    if bucket=="gate":
+        ix=rows//8
+        c,s=encode(x,"p_u1")
+        weight=gate_weight_column_order(gate_panel.original(d["w"],(16,64)),packed=False)
+        scale=gate_weight_column_order(d["ws"],packed=False).reshape(128,1536)
+    else:
+        assert bucket=="down"
+        ix=pos
+        c,s=encode3(h,torch.empty_like(h,dtype=torch.int8),16,False,False,False)
+        weight=d["dw"]
+        scale=d["dws"].reshape(128,2048)
+    lhs=c[ix].cpu().numpy().astype(np.int32)
+    rhs=weight[e,col].cpu().numpy().astype(np.int32)
+    inner=(lhs*rhs).sum(axis=1,dtype=np.int32)
+    mid=inner.astype(np.float32)*s.flatten()[ix].float().cpu().numpy()
+    full=mid.astype(np.float64)*scale[e,col].float().cpu().numpy()
+    direct=full.astype(np.float16).view(np.uint16)
+    staged=full.astype(np.float32).astype(np.float16).view(np.uint16)
+    for key,tensor in (("packet",control),("paired_fma",candidate)):
+        got=tensor[rows,col].contiguous().cpu().numpy().view(np.uint16)
+        report[key]=dict(direct=int((got==direct).sum()),staged=int((got==staged).sum()),
+                         neither=int(((got!=direct)&(got!=staged)).sum()))
+    return report

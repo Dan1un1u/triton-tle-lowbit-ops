@@ -306,7 +306,8 @@ def compare(d,n,burst,arms=("s296",),tuned=None,materialized=False,batches=None,
     extra={}
     if materialized:
         from ffn_boundary_ops import cases
-        extra,report["boundary_binaries"]=cases(d,x,g,h,pkt[-1],packet_gate,packet_down,restored,val,batches)
+        extra,report["boundary_binaries"]=cases(d,x,g,h,pkt[-1],packet_gate,packet_down,
+            restored,val,batches,report.setdefault("materialized_narrowing",{}))
     for k,(f1,f2) in methods.items():
         fns={"fp16":f1,"custom":f2}
         if k=="gate": fns["packet"]=packet_gate
