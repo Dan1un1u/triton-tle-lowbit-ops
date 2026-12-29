@@ -57,6 +57,9 @@ def check_graphs(raw,plan):
     body={k:v for k,v in x.items() if k!="id"}
     assert x["id"]==hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()
     assert x["distinct_pool"] and x["mode"]==mode
+    # Earlier receipts always captured slot zero first.
+    want=[1,0] if plan.get("candidate_first") else [0,1]
+    assert x.get("capture_slots",[0,1])==want
     assert x["counters"]==x["second_counters"]
     for k in ("rank.count","tail.calls","pages.count","route.count","qkv.graph","o.captured","panel.captures"):
         assert x["counters"][k]==48

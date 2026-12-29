@@ -46,6 +46,8 @@ def parse(argv=None):
     p.add_argument("--decode-pair",choices=["duplicate","r","g","t","rg","rt","gt","rgt"],
                    help="Two complete graphs. r router, g Gate/TopK, t tail")
     p.add_argument("--decode-proof",type=Path,help="M59 lab with both HIP libraries and graph validation")
+    p.add_argument("--candidate-first",action="store_true",
+                   help="Capture the alternate Decode graph first. Logical slots and request order stay fixed.")
     p.add_argument("--plan",action="store_true")
     p.add_argument("task",choices=["capture","lab","fixed","natural","bf16","native"])
     p.add_argument("extra",nargs=argparse.REMAINDER)
@@ -55,6 +57,8 @@ def parse(argv=None):
     if a.decode_pair and (a.task not in ("fixed","natural") or a.timeline or a.arms[0]!="s296" or len(a.arms)>2):
         p.error("double capture requires S296 with at most one Prefill candidate")
     if a.decode_pair=="duplicate" and a.task!="fixed": p.error("duplicate is an A/A diagnostic")
+    if a.candidate_first and (not a.decode_pair or a.panel or (a.task=="natural" and not 0<a.limit<384)):
+        p.error("reversed capture is only for a two-graph diagnostic on fixed or development inputs")
     if a.decode_pair not in (None,"duplicate"):
         if len(a.arms)!=2 or not a.decode_proof: p.error("bind second arm and verified Decode chain")
     elif a.decode_proof:
@@ -126,6 +130,7 @@ class Study:
         self.plan["trace_post"]=a.trace_post
         self.plan["audit_dev"]=a.audit_dev
         self.plan["decode_pair"]=a.decode_pair
+        self.plan["candidate_first"]=a.candidate_first
         self.plan["telemetry"]=a.telemetry
         self.files=sorted(x for x in LAB.glob("ffn_*") if x.suffix in (".py",".hip",".sh"))
         assert self.files and not any((self.ref/x.name).exists() for x in self.files)

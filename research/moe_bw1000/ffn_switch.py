@@ -1,7 +1,8 @@
 """M58. Two full, independently captured vLLM decode graphs, same TP1 weights.
 
 Switch the entire vLLM entry (including output tensors) outside request timing.
-No graph nodes are rewritten. The normal S296 capture and its checks run first.
+No graph nodes are rewritten. For the M84 control we can reverse physical
+capture order without changing graph selection or the per-request labels.
 """
 from collections import Counter
 import copy
@@ -80,8 +81,9 @@ class Pair:
         assert not w._projections.shadow
         plan=json.loads(Path("ffn-plan.json").read_bytes())
         self.mode=plan["decode_pair"]
+        self.reverse=plan.get("candidate_first",False)
         self.tables=[]
-        self.proof={"mode":self.mode}
+        self.proof={"mode":self.mode,"capture_slots":[1,0] if self.reverse else [0,1]}
         self.selected=0
         if self.mode!="duplicate":
             self.prepare(plan["decode_checked"])
@@ -113,7 +115,7 @@ class Pair:
             meaning="Inherited dispatch stamps describe slot 0. Slot 1 overrides the listed kernels.",
             overrides={},counts={})
 
-    def second(self,call):
+    def alternate(self,call):
         if self.mode=="duplicate": return call()
         w=self.w
         ref=self.ref
@@ -178,7 +180,7 @@ class Pair:
         empty=copy.deepcopy(_state(slots))
         assert not any(empty.values()),_public(empty)
         init=f.moe_layer_index
-        base=call()
+        base=self.alternate(call) if self.reverse else call()
         self.tables.append(box.concrete_cudagraph_entries)
         after=f.moe_layer_index
         baseline=_state(slots)
@@ -196,7 +198,7 @@ class Pair:
             f.moe_layer_index=init
             box.concrete_cudagraph_entries={}
             box.graph_pool=self.pool
-            second=self.second(call)
+            second=call() if self.reverse else self.alternate(call)
             self.tables.append(box.concrete_cudagraph_entries)
             assert type(second) is type(base)
             assert f.moe_layer_index==after and not shared._NORM_CODES
@@ -210,6 +212,8 @@ class Pair:
         finally:
             _bind(slots,baseline)
             f.moe_layer_index=after
+            if self.reverse:
+                self.tables.reverse()
             box.concrete_cudagraph_entries=self.tables[0]
             box.graph_pool=oldpool
             if oldpool is not None:
@@ -220,7 +224,9 @@ class Pair:
         assert self.tables[0][self.key].input_addresses==self.tables[1][self.key].input_addresses
         self.proof["id"]=signature(self.proof)
         print("FFN double capture",self.mode,self.proof["id"],self.proof["extra_reserved"],flush=True)
-        return base
+        # The wrapper expects the returned tensors to match the selected
+        # entry. Slot zero always holds S296, even on reversed captures.
+        return second if self.reverse else base
 
     def check(self):
         table=self.box.concrete_cudagraph_entries

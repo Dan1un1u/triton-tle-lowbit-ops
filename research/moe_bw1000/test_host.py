@@ -50,6 +50,41 @@ class AuditTest(unittest.TestCase):
                 tally.check_graphs(r,plan)
         with self.assertRaises(AssertionError):
             tally.check_graphs(rows,{})
+        reversed_plan=dict(plan,candidate_first=True)
+        with self.assertRaises(AssertionError):
+            tally.check_graphs(rows,reversed_plan)
+        body={**seal,"capture_slots":[1,0]}
+        del body["id"]
+        digest=hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()
+        r=copy.deepcopy(rows)
+        r["ffn_graphs"]=dict(body,id=digest)
+        for rec in r["samples"]+r["warmup"]:
+            rec["audit"]["ffn_graph"]["proof"]=digest
+        tally.check_graphs(r,reversed_plan)
+        with self.assertRaises(AssertionError):
+            tally.check_graphs(r,plan)
+
+    def test_capture_order_parser(self):
+        import launch
+        opts="--gpu render --ref-src ref --root proof --cases qa --out result".split()
+        args=launch.parse(opts+["--decode-pair","duplicate","--candidate-first","fixed"])
+        self.assertTrue(args.candidate_first)
+        self.assertEqual(args.arms,["s296"])
+
+    def test_output_address(self):
+        # Rows represent sorted, token or rank-major routes. Each transform
+        # must preserve all logical columns up to the last physical row.
+        for band,pitch in ((2048,2048),(2048,2080),(2048,2112),(128,2048),(256,2048)):
+            for pos in (0,5,127,128,8191,8192,65527,65535):
+                for r in (pos,pos%8*8192+pos//8):
+                    for c in range(0,2048,127):
+                        address=r*pitch+c if band==2048 else (c//band*65536+r)*band+c%band
+                        self.assertTrue(0<=address<65536*pitch)
+                        if band==2048:
+                            self.assertEqual(divmod(address,pitch),(r,c))
+                        else:
+                            group,local=divmod(address,65536*band)
+                            self.assertEqual((local//band,group*band+local%band),(r,c))
 
     def test_xpanel_addresses(self):
         # Verify the producer and the indirect consumer agree on both ends

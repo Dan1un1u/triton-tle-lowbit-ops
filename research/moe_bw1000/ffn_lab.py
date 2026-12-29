@@ -207,6 +207,7 @@ def main():
     parser.add_argument("--halves",action="store_true",help="Wide Down with independent staging width")
     parser.add_argument("--one-scale",action="store_true",help="Project all six pairs inside a CTA, then encode once")
     parser.add_argument("--pitch",action="store_true",help="RMSNorm with padded INT8 output for expert loads")
+    parser.add_argument("--place",action="store_true",help="Physical layout between Down and next layer")
     parser.add_argument("--fragments",action="store_true",help="Larger fragments for higher LDS arithmetic intensity")
     parser.add_argument("--sigmoid",action="store_true",help="Grid-verified power-of-two transformed sigmoid")
     parser.add_argument("--prefill-router",action="store_true",help="Exact BF16 Router on post-norm states including TopK")
@@ -262,6 +263,10 @@ def main():
     if args.sigmoid:
         from ffn_width import inverse_probe
         inverse_probe(paths,report,args,load,oracle,check)
+        return
+    if args.place:
+        from ffn_place import study
+        study(paths,report,args,load,oracle,check)
         return
     if args.pitch:
         from ffn_pitch import trial
