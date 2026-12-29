@@ -9,8 +9,7 @@ import pv_model
 
 
 def rpc(engine,what,arm="s296"):
-    from ffn_live import control
-    value,=engine.collective_rpc(control,args=(what,arm),timeout=600)
+    value,=engine.collective_rpc("research_experts",args=(what,arm),timeout=600)
     return value
 
 
@@ -126,13 +125,16 @@ def measure(engine,report,args):
 
 
 if __name__=="__main__":
-    if json.loads(Path("ffn-plan.json").read_bytes()).get("trace_decode"):
-        import vllm
-        original=vllm.LLM
-        def traced(**opts):
-            assert opts["worker_cls"]=="decode_bridge.PageWorker"
+    import vllm
+    original=vllm.LLM
+    def extended(**opts):
+        assert opts["worker_cls"]=="decode_bridge.PageWorker"
+        assert opts["worker_extension_cls"]=="decode_bridge.PageAudit"
+        opts["worker_extension_cls"]="ffn_rpc.PageAudit"
+        if json.loads(Path("ffn-plan.json").read_bytes()).get("trace_decode"):
             print("UNTIMED ffn_collect.PageWorker adds a graph observer",flush=True)
-            return original(**dict(opts,worker_cls="ffn_collect.PageWorker"))
-        vllm.LLM=traced
+            opts["worker_cls"]="ffn_collect.PageWorker"
+        return original(**opts)
+    vllm.LLM=extended
     pv_model.measure=measure
     pv_model.main()
