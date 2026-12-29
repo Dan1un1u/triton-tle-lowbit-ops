@@ -99,11 +99,19 @@ def study(paths,r,args,load,oracle,check):
                 k=binary_id(obj)
                 assert r["binaries"].setdefault(n+"_"+key,k)==k
                 if k["sha256"] not in r["isa"]: r["isa"][k["sha256"]]=inspect(obj)
+        def actual(n,fn):
+            values=fn(n)
+            if isinstance(values,tuple) and arms[n][0]==0:
+                # Compare all logical bytes on both sides of graph capture.
+                # Unwritten padding is intentionally varied in the poison
+                # test above, not read here or zeroed in the timed graph.
+                return values[0][:,:768],*values[1:]
+            return values
         for name,fn in (("encode",lambda n:encode(h,arms[n][0])),
                         ("down",lambda n:tile(n,*ready[arms[n][0]],meta)),
                         ("encode_down",lambda n:tile(n,*encode(h,arms[n][0]),meta)),
                         ("from_topk",chain)):
-            dt,values=paired({n:lambda case=n:fn(case) for n in arms},rounds=r["rounds"],burst=args.burst)
+            dt,values=paired({n:lambda case=n:actual(case,fn) for n in arms},rounds=r["rounds"],burst=args.burst)
             for n,v in values.items():
                 if name=="from_topk":
                     assert test(n,v)==row["checks"][n]
