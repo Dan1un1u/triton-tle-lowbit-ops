@@ -32,6 +32,18 @@ def _inner(X,W,S,U,O,Y,t,j,M:tl.constexpr,DIR:tl.constexpr,STRIDE:tl.constexpr):
                 # Keep activation sharing, put successive row tiles at
                 # different positions in the weight panel.
                 off=(p+((t>>7)&31)*320)&2047
+            elif DIR==5:
+                off=tl.multiple_of((p+j*320)&2047,64)
+            elif DIR==6:
+                off=tl.multiple_of((p+((t>>7)&31)*320)&2047,64)
+            elif DIR==7:
+                off=((p//64+j*5)&31)*64
+            elif DIR==8:
+                off=((p//64+((t>>7)&31)*5)&31)*64
+            elif DIR==9:
+                off=tl.multiple_of(p^(j*320),64)
+            elif DIR==10:
+                off=tl.multiple_of(p^(((t>>7)&31)*64),64)
             else:
                 off=p
             a=tl.dot(tl.load(x+off),tl.load(w+off*16),a,out_dtype=tl.int32)
@@ -79,10 +91,12 @@ def study(paths,r,args,load,oracle,check):
         d=load(path)
         d["alternate"]=prepare(d,"pitch99",{})["x"]
         return d
-    names=("base","swap_acc","swap_tail","phase_col","phase_row")
+    names=("base","swap_acc","swap_tail","phase_col","phase_row",
+           "align_col","align_row","index_col","index_row","xor_col","xor_row")
+    active=(0,3,4,5,6,7,8,9,10) if args.phase else range(5)
     # Both sources contain the same codes. Producer time is excluded from
     # all arms in this Ready/TopK benchmark, including the pitched control.
     calls={f"{pitch}_{n}":lambda d,m,c,s,ptr,i=i,key=key:run(d,m[2],i,d[key],ptr)
-           for key,pitch in (("x",2048),("alternate",2112)) for i,n in enumerate(names)}
-    r.update(orientation=names,base_pitch=[2048,2112])
-    probes(paths,r,args,fetch,oracle,check,calls,True,"orientation")
+           for key,pitch in (("x",2048),("alternate",2112)) for i in active for n in (names[i],)}
+    r.update(orientation=[names[i] for i in active],base_pitch=[2048,2112])
+    probes(paths,r,args,fetch,oracle,check,calls,True,"phase" if args.phase else "orientation")

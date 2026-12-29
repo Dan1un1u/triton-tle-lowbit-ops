@@ -21,6 +21,16 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_phase_permutations(self):
+        offsets=list(range(0,2048,64))
+        for lanes in (range(6),range(32)):
+            for j in lanes:
+                aligned=[(i+j*320)&2047 for i in offsets]
+                self.assertEqual(sorted(aligned),offsets)
+                self.assertEqual(aligned,[((i//64+j*5)&31)*64 for i in offsets])
+                xor=j*(320 if len(lanes)==6 else 64)
+                self.assertEqual(sorted(i^xor for i in offsets),offsets)
+
     def test_down_both_consumers(self):
         import dw_budget
         slots={str(60+i):[p,64] for i,p in enumerate((16,32,128,2048))}
