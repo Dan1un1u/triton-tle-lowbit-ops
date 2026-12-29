@@ -1,0 +1,275 @@
+{
+ "samples": 903,
+ "period": 0.5,
+ "observed": {
+  "busy_percent": {
+   "n": 903,
+   "minimum": 0.0,
+   "maximum": 100.0,
+   "median": 0.0,
+   "mean": 27.496124031007753
+  },
+  "core_C": {
+   "n": 903,
+   "minimum": 52.0,
+   "maximum": 74.0,
+   "median": 53.0,
+   "mean": 57.27685492801772
+  },
+  "edge_C": {
+   "n": 903,
+   "minimum": 53.0,
+   "maximum": 60.0,
+   "median": 54.0,
+   "mean": 55.096345514950166
+  },
+  "freq1_MHz": {
+   "n": 903,
+   "minimum": 702.0,
+   "maximum": 1499.0,
+   "median": 1426.0,
+   "mean": 1416.4828349944628
+  },
+  "freq2_MHz": {
+   "n": 903,
+   "minimum": 1800.0,
+   "maximum": 1800.0,
+   "median": 1800.0,
+   "mean": 1800.0
+  },
+  "junction_C": {
+   "n": 903,
+   "minimum": 56.0,
+   "maximum": 80.0,
+   "median": 57.0,
+   "mean": 61.09856035437431
+  },
+  "mem_C": {
+   "n": 903,
+   "minimum": 51.0,
+   "maximum": 68.0,
+   "median": 53.0,
+   "mean": 57.37541528239203
+  },
+  "power1_W": {
+   "n": 903,
+   "minimum": 79.0,
+   "maximum": 620.0,
+   "median": 81.0,
+   "mean": 202.18050941306754
+  },
+  "used_MiB": {
+   "n": 903,
+   "minimum": 2.10546875,
+   "maximum": 45912.25390625,
+   "median": 30565.38671875,
+   "mean": 28615.78679142442
+  }
+ },
+ "busy90": {
+  "busy_percent": {
+   "n": 218,
+   "minimum": 90.0,
+   "maximum": 100.0,
+   "median": 100.0,
+   "mean": 98.73853211009174
+  },
+  "core_C": {
+   "n": 218,
+   "minimum": 54.0,
+   "maximum": 74.0,
+   "median": 71.0,
+   "mean": 68.79357798165138
+  },
+  "edge_C": {
+   "n": 218,
+   "minimum": 53.0,
+   "maximum": 60.0,
+   "median": 59.0,
+   "mean": 58.54587155963303
+  },
+  "freq1_MHz": {
+   "n": 218,
+   "minimum": 1027.0,
+   "maximum": 1426.0,
+   "median": 1426.0,
+   "mean": 1418.0688073394494
+  },
+  "freq2_MHz": {
+   "n": 218,
+   "minimum": 1800.0,
+   "maximum": 1800.0,
+   "median": 1800.0,
+   "mean": 1800.0
+  },
+  "junction_C": {
+   "n": 218,
+   "minimum": 56.0,
+   "maximum": 80.0,
+   "median": 76.0,
+   "mean": 73.6559633027523
+  },
+  "mem_C": {
+   "n": 218,
+   "minimum": 53.0,
+   "maximum": 68.0,
+   "median": 67.0,
+   "mean": 66.13302752293578
+  },
+  "power1_W": {
+   "n": 218,
+   "minimum": 94.0,
+   "maximum": 620.0,
+   "median": 575.0,
+   "mean": 514.8669724770642
+  },
+  "used_MiB": {
+   "n": 218,
+   "minimum": 31359.51953125,
+   "maximum": 45912.25390625,
+   "median": 45912.25390625,
+   "mean": 45796.504049598625
+  }
+ },
+ "per_arm": {
+  "s296": {
+   "windows": 16,
+   "samples": 98,
+   "values": {
+    "busy_percent": {
+     "n": 98,
+     "minimum": 14.0,
+     "maximum": 100.0,
+     "median": 100.0,
+     "mean": 94.91836734693878
+    },
+    "core_C": {
+     "n": 98,
+     "minimum": 59.0,
+     "maximum": 74.0,
+     "median": 71.0,
+     "mean": 68.5204081632653
+    },
+    "edge_C": {
+     "n": 98,
+     "minimum": 57.0,
+     "maximum": 60.0,
+     "median": 59.0,
+     "mean": 58.683673469387756
+    },
+    "freq1_MHz": {
+     "n": 98,
+     "minimum": 1027.0,
+     "maximum": 1426.0,
+     "median": 1426.0,
+     "mean": 1417.2244897959183
+    },
+    "freq2_MHz": {
+     "n": 98,
+     "minimum": 1800.0,
+     "maximum": 1800.0,
+     "median": 1800.0,
+     "mean": 1800.0
+    },
+    "junction_C": {
+     "n": 98,
+     "minimum": 64.0,
+     "maximum": 79.0,
+     "median": 76.0,
+     "mean": 73.41836734693878
+    },
+    "mem_C": {
+     "n": 98,
+     "minimum": 64.0,
+     "maximum": 68.0,
+     "median": 67.5,
+     "mean": 66.54081632653062
+    },
+    "power1_W": {
+     "n": 98,
+     "minimum": 296.0,
+     "maximum": 614.0,
+     "median": 575.0,
+     "mean": 505.01020408163265
+    },
+    "used_MiB": {
+     "n": 98,
+     "minimum": 45912.25390625,
+     "maximum": 45912.25390625,
+     "median": 45912.25390625,
+     "mean": 45912.25390625
+    }
+   }
+  },
+  "pd16+cross": {
+   "windows": 16,
+   "samples": 91,
+   "values": {
+    "busy_percent": {
+     "n": 91,
+     "minimum": 11.0,
+     "maximum": 100.0,
+     "median": 100.0,
+     "mean": 94.75824175824175
+    },
+    "core_C": {
+     "n": 91,
+     "minimum": 59.0,
+     "maximum": 74.0,
+     "median": 71.0,
+     "mean": 68.8021978021978
+    },
+    "edge_C": {
+     "n": 91,
+     "minimum": 57.0,
+     "maximum": 60.0,
+     "median": 59.0,
+     "mean": 58.76923076923077
+    },
+    "freq1_MHz": {
+     "n": 91,
+     "minimum": 1226.0,
+     "maximum": 1426.0,
+     "median": 1426.0,
+     "mean": 1421.934065934066
+    },
+    "freq2_MHz": {
+     "n": 91,
+     "minimum": 1800.0,
+     "maximum": 1800.0,
+     "median": 1800.0,
+     "mean": 1800.0
+    },
+    "junction_C": {
+     "n": 91,
+     "minimum": 63.0,
+     "maximum": 80.0,
+     "median": 76.0,
+     "mean": 73.83516483516483
+    },
+    "mem_C": {
+     "n": 91,
+     "minimum": 64.0,
+     "maximum": 68.0,
+     "median": 68.0,
+     "mean": 66.72527472527473
+    },
+    "power1_W": {
+     "n": 91,
+     "minimum": 290.0,
+     "maximum": 620.0,
+     "median": 586.0,
+     "mean": 514.0
+    },
+    "used_MiB": {
+     "n": 91,
+     "minimum": 45912.25390625,
+     "maximum": 45912.25390625,
+     "median": 45912.25390625,
+     "mean": 45912.25390625
+    }
+   }
+  }
+ },
+ "sha256": "747a585936a2344fa8f2290b196a9097bc6c3f743f0bf618cdf0acbb20b3f61f"
+}

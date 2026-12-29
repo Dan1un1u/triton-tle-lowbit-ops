@@ -383,3 +383,16 @@ replay_moe single
 选定版本以后执行 `replay_moe lock`，保存源树、算子、图模式和预检摘要。只有确认要正式评测的模型才执行 `replay_moe primary` 和 `replay_moe independent --panel "$PANEL3"`。PANEL3 为手册指定的新注册题组目录。两次分别运行 BF16、原生 W8A8 以及同进程成对的 S296 和候选。顺序在两组之间反转。独立题组只能用于已选模型的验证。保留各组的 aggregate.json，原始逐题结果留在私有工作目录。
 
 补充分析使用 `python3 -B "$m/robustness.py" "$root/trial-x-aggregate" "$root/robustness-x.json"`，开发组替换 x 为 d。主报告按任务和分片配对重采样，补充分析按 16 个连续请求整块配对重采样 20000 次。它能检查局部时间漂移，无法消除不同引擎分时运行的环境差异。同时区分质量点估计的工程容差和置信区间下端能否排除超过容差的退化。保留 S296 全序列一致性单独判据。
+
+## 脱敏后的复核
+
+在服务器上先按上一节从 `requests.json` 重建完整汇总和分块敏感性。逐题轨迹、请求标识和模型回复留在原私有目录。以下命令只读汇总结果，复核方案摘要、两套题组、模型提交、逐题和整块统计能否相互对上。通过时输出 Markdown 表，任何目标是否达成仍以表内数据为准。
+
+~~~bash
+python3 -B "$m/evidence_review.py" primary "$root/trial-selection.json" \
+    "$root/trial-d-aggregate/aggregate.json" "$root/robustness-d.json"
+python3 -B "$m/evidence_review.py" independent "$root/trial-selection.json" \
+    "$root/trial-x-aggregate/aggregate.json" "$root/robustness-x.json"
+~~~
+
+每个题组都单列 384 题。按相同输入求对照平均时间除以候选平均时间。主区间按任务和分片配对抽样 20000 次。连续 16 题为一块的配对抽样作为敏感性检查。原始 BF16 和原生 W8A8 需要分别启动，区间不包含这些引擎之间系统性偏移的全部不确定性。与 S296 的直接对照采用单引擎双图交替。

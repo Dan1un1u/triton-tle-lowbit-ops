@@ -1193,6 +1193,26 @@ class SegmentLayout(unittest.TestCase):
                     if r//8!=row//8 or not 0<=c<8 or f(r,c)!=(row,segment):
                         self.fail((row,segment,r,c))
 
+    def test_cpu_review_rejects_mismatched_task_totals(self):
+        import evidence_review as review
+        tasks={k:dict(n=v,hits=v//2,em=.5) for k,v in {**review.COUNTS,"all":384}.items()}
+        review.validate_quality(tasks)
+        tasks["squad"].update(hits=47,em=47/96)
+        with self.assertRaises(AssertionError):
+            review.validate_quality(tasks)
+        tasks["all"]["hits"]=191
+        with self.assertRaises(ValueError):
+            review.validate_quality(tasks)
+
+    def test_cpu_review_binds_panel_and_selection(self):
+        import evidence_review as review
+        lock=dict(primary=review.PRIMARY,independent=review.SEAL3,target=2.1,
+                  requests_per_set=384,require_s296_output_match=True,identity={})
+        record=dict(name="primary",protocol=review.stamp(lock))
+        for label,sig in (("independent",record["protocol"]),("primary","stale")):
+            with self.assertRaises(AssertionError):
+                review.bind(lock,record,dict(selection=sig),label)
+
 
 if __name__=="__main__":
     unittest.main()
