@@ -191,10 +191,12 @@ def study(paths,r,args,load,oracle,check):
             modules=[]
             gates={k:bind(t["gate"],639*6,k+"_gate",768) for k,t in actor.items()}
             downs={k:bind(t["down"],639*8,k+"_down",2048) for k,t in actor.items()}
-            if args.exchange_ir:
+            if args.exchange_ir or args.map_ir:
                 for k,t in actor.items():
                     if t["down"].metadata.shared<65536:
                         downs[k+"_64k"]=bind(t["down"],639*8,k+"_64k_down",2048,65536)
+                    if args.map_ir and t["gate"].metadata.shared<65536:
+                        gates[k+"_64k"]=bind(t["gate"],639*6,k+"_64k_gate",768,65536)
             save()
         assert r["compilers"]["jit"]=={k:binary_id(h) for k,h in jit.items()}
         def gate(k,order=a["order"],p=meta[2]):
@@ -213,7 +215,13 @@ def study(paths,r,args,load,oracle,check):
             modes=dict(flag=("flag","flag"),down_only=("flag","dtk"),
                        flag_dtk=("flag","flag_dtk"),dtk_flag=("flag","dtk_flag"))
         if args.map_ir:
-            modes={k:(k,k) for k in actor}
+            # Replay each single projection separately at both natural
+            # and 64 KiB LDS. In the real chain only change one producer.
+            modes={"flag":("flag","flag")}
+            for k in actor:
+                if k!="flag":
+                    modes["gate_"+k]=(k,"flag")
+                    modes["down_"+k]=("flag",k)
         row=dict(site=d["call"],checks={})
         for name,v in modes.items():
             got=chain(*v)
