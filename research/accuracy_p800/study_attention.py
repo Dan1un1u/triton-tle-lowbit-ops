@@ -96,8 +96,12 @@ def vendor_attention(worker, arm):
     if arm in ("C","M","N"):
         refresh_decode_boundary(worker)
     caches = {}
+    # I/L/G isolate Q, K and Q+K. S/W add V to I/L. P, V and Q are
+    # the original controls and continue to use their released layouts.
+    selected = dict(P="", I="q", L="k", G="qk", V="v", S="qv", W="kv", Q="qkv").get(arm,"")
+    worker._representation=Counter()
     current = []
-    if arm in ("V", "Q"):
+    if arm in ("V", "Q", "G", "I", "L", "S", "W"):
         import compact_live
         live = compact_live.run_tail
 
@@ -109,7 +113,7 @@ def vendor_attention(worker, arm):
                 size = q.size(1)
                 assert size == 8192
                 vv = v[:, -size:].transpose(0,1).contiguous()
-                if arm == "Q":
+                if "q" in selected or "k" in selected:
                     q0 = (q.float() * qs[..., None]).transpose(0,1).contiguous()
                     k0 = (k[:, -size:].float() * ks[:, -size:, None]).transpose(0,1).contiguous().bfloat16()
                 else:
@@ -142,13 +146,17 @@ def vendor_attention(worker, arm):
                 worker._capture_layers.add(layer.layer_name)
         else:
             worker._replace_counts[int(attn_metadata.max_kv_len)] += 1
-        if worker._stable_enabled and arm in ("V", "Q"):
+        if worker._stable_enabled and arm in ("V", "Q", "G", "I", "L", "S", "W"):
             q0, k0, vv = current.pop()
             assert not is_decode and vv.shape == (8192, 4, 128)
-            if arm == "Q":
+            if "q" in selected:
                 query = (q0 / float(self.scale)).bfloat16().view_as(query)
+            if "k" in selected:
                 key = k0.view_as(key)
-            shape_args = self, layer, query, key, vv.view_as(value)
+            if "v" in selected:
+                value = vv.view_as(value)
+            worker._representation.update(selected)
+            shape_args = self, layer, query, key, value
         dest = output if output is not None else out.view(-1, 32, 128)
         result = native(*shape_args, caches[layer], attn_metadata, k_scale, v_scale, dest, *extra)
         assert result.data_ptr() == out.data_ptr()
@@ -268,7 +276,7 @@ class CounterfactualWorker(PackedDecodeWorker):
         self._capture_layers = set()
         self._stable_enabled = False
         self._stable_checks = {}
-        if arm in ("C", "M", "N", "P", "V", "Q"):
+        if arm in ("C", "M", "N", "P", "V", "Q", "G", "I", "L", "S", "W"):
             vendor_attention(self, arm)
             if arm in ("M","N"):
                 upstream_controls(self, arm)

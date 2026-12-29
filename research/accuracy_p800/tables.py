@@ -58,7 +58,7 @@ def render(root,fresh=False):
         assert stats["n"]==384
     out=["# P800 独立验收明细" if fresh else "# P800 诊断明细",
          "每题每组只算第一次正式记录。宏平均给三个任务各三分之一权重。两个问答任务另列词级 F1，检索另列字段命中率。样本量不同的方案请比较下一节的同题差值。",
-         per_score(data,"ABHOXYJKCPVQDEFRZU"),
+         per_score(data,"ABHOXYJKNMCPILGVSWQDEFRZU"),
          "## 成对变化",
          "箭头右侧减左侧。先列答对转错、答错转对的题数，再列宏平均和各任务的 EM 差，单位为百分点。区间为逐题配对、分任务分层的 95% bootstrap 区间。探索性比较没有多重检验校正。"]
     table=[]
@@ -106,6 +106,16 @@ def render(root,fresh=False):
                 table.append([alias," → ".join(edge),*effects(v)])
             table.append([alias,"六序平均",*effects(f["permutation_average"][k])])
         out.append(frame(["量化项","变化","宏平均","95% 区间","Hotpot","SQuAD","检索"],table))
+    if "representations" in attr:
+        f=attr["representations"]
+        out.extend(["## 输入表示的完整八组对照",
+                    "统一由厂商 BF16 Attention 执行 Prefill，自研 Decode 保持不变。替换的是恢复后的输入。Q、K 两项包含逐行编码、恢复和 BF16 舍入。此表不用于证明整数矩阵乘的内核精度或速度。"])
+        table=[]
+        for k in ("q","k","v"):
+            for edge,v in f["conditional"][k].items():
+                table.append([k.upper()," → ".join(edge),*effects(v)])
+            table.append([k.upper(),"六序平均",*effects(f["permutation_average"][k])])
+        out.append(frame(["输入项","变化","宏平均","95% 区间","Hotpot","SQuAD","检索"],table))
     if "BCPVQDEF" in attr:
         chain="BCPVQDEF"
         ids,t,y=aligned(data,chain)

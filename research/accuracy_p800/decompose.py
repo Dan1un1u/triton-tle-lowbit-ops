@@ -21,7 +21,7 @@ VENDOR = {
     "experts_two_orders": {"Y":.5,"A":-.5,"B":.5,"X":-.5},
 }
 ORDER = ["AB","AX","XB","AY","YB","BC","BN","NM","MC","CP","PV","VQ","QD","DE","EF","EQ",
-         "PE","PF","BE","BF","AF","AE","FR","BR","AR","ER","FU","BU","AU","EU","EZ","BZ","AZ","ZU"]
+         "PE","PF","BE","BF","AF","AE","FR","BR","AR","ER","FU","BU","AU","EU","EZ","BZ","AZ","ZU","PG","GQ","PI","PL","VS","VW","SQ","WQ","IG","LG","IS","LW"]
 
 
 def weighted(tasks,v,draws=20000,seed=291222):
@@ -102,11 +102,10 @@ def factor(data):
     return report
 
 
-def full_factor(data):
-    # Bits 1, 2, 4 switch QKV-with-gamma, O and routed experts to W8A8.
-    by_mask="AHOXYJKB"
+def full_factor(data,by_mask="AHOXYJKB",terms=("qkv_input_norm","o","expert")):
+    # Bits 1, 2, 4 switch three matched groups in a fixed order.
+    assert len(by_mask)==len(set(by_mask))==8 and len(terms)==3
     idx,t,y=aligned(data,by_mask)
-    terms=["qkv_input_norm","o","expert"]
     effects={k:np.zeros(len(idx)) for k in terms}
     direct,interactions={},{}
     for order in permutations(range(3)):
@@ -128,7 +127,7 @@ def full_factor(data):
         # Difference of differences with other groups in their BF16 state.
         d=sum((-1)**(m.bit_count()-r.bit_count())*y[by_mask[r]] for r in range(m+1) if r&m==r)
         interactions["+".join(terms[j] for j in range(3) if m & (1<<j))]=weighted(t,d)
-    assert np.allclose(sum(effects.values()),y["B"]-y["A"])
+    assert np.allclose(sum(effects.values()),y[by_mask[-1]]-y[by_mask[0]])
     return dict(n=len(idx),by_mask=by_mask,conditional=direct,interactions=interactions,
                 permutation_average={k:weighted(t,v) for k,v in effects.items()})
 
@@ -153,6 +152,8 @@ def run(data):
         report["native_factor"]=factor(data)
     if set("AHOXYJKB")<=set(data):
         report["three_factors"]=full_factor(data)
+    if set("PILGVSWQ")<=set(data):
+        report["representations"]=full_factor(data,"PILGVSWQ",("q","k","v"))
     for path in ("BNMCPVQDEF","BNMC","BCPVQDEF","BCPVQEF","BCPEF","BEF"):
         if set(path)<=set(data):
             report[path]=paths(data,path)

@@ -111,6 +111,14 @@ class TestStudy(unittest.TestCase):
         self.assertEqual(paths(fake,"ABX")["transient"],1)
         from decompose import full_factor
         fake.update(H=arm("0010"),O=arm("0010"),J=arm("0010"),K=arm("0010"))
+        code="PILGVSWQ"
+        for bit,letter in enumerate("qkv"):
+            inputs={name:arm("1111" if i&(1<<bit) else "0000") for i,name in enumerate(code)}
+            fitted=full_factor(inputs,code,("q","k","v"))
+            for k,result in fitted["permutation_average"].items():
+                self.assertAlmostEqual(result["change"],float(k==letter))
+                for edge,value in fitted["conditional"][k].items():
+                    self.assertAlmostEqual(value["change"],float(k==letter))
         f=full_factor(fake)
         for key,effect in f["permutation_average"].items():
             self.assertAlmostEqual(effect["change"],-1/9)

@@ -68,10 +68,13 @@ def public(row, cfg, run, seq):
             assert m["norm_calls"]==380
         assert m["reads"] == 96
         assert (m["key"], m["panels"]) == ((29, [395,705]) if row["arm"] in ("F", "R", "T", "U") else (24, [0,0]))
-        if row["arm"] in ("C", "M", "N", "P", "D", "V", "Q"):
+        if row["arm"] in ("C", "M", "N", "P", "D", "V", "Q", "G", "I", "L", "S", "W"):
             v = row["shadow"]
             assert v["layers"] == {str(8192*j): 48 for j in range(1, 5)}
             assert v["decode_layers"] == (48 if row["arm"] in ("C","M","N") else 0)
+            if row["arm"] in "GILSW":
+                mask=dict(G="qk",I="q",L="k",S="qv",W="kv")[row["arm"]]
+                assert v["upstream"]=={"replaced":{c:192 for c in mask}}
             if row["arm"] in ("C","M","N"):
                 verify_o_consumer(v)
             if row["arm"] in ("M","N"):
@@ -135,7 +138,7 @@ def export(out, paths, anchor, strict=True):
                       "O":(96,18624,18576),"J":(48,48,48),"K":(48,192,144)}
             assert (factor["methods"],factor["replacements"],factor["skipped_scales"])==restored[names]
             metadata[src.name]["vendor_factor"] = factor
-        if cfg["arms"] in ("C","M","N","P","D","V","Q"):
+        if cfg["arms"] in ("C","M","N","P","D","V","Q","G","I","L","S","W"):
             metadata[src.name]["overwrites"]=data["samples"][0]["shadow"]
         if cfg["arms"] == "D":
             metadata[src.name]["stable_checks"] = data["samples"][0]["shadow"]["stable"]

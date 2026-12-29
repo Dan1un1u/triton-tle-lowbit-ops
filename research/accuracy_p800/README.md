@@ -18,6 +18,8 @@
 | M | 相对 N 恢复自研 W8A8 投影 | 厂商 BF16，Prefill 和 Decode |
 | C | 自研专家、Norm、投影与派发 | 厂商 BF16，Prefill 和 Decode |
 | P | 同 C | 厂商 BF16 Prefill，自研 Decode |
+| I / L / G | 同 P | 分别将 Q、K、Q 和 K 替换为量化后再恢复的值，仍走厂商浮点 Attention |
+| S / W | 同 P | 分别替换 Q 和 V、K 和 V，仍走厂商浮点 Attention |
 | V | 同 P | 仅 Prefill V 换为自研实际 KV 缓存展开值，保留厂商浮点矩阵乘 |
 | Q | 同 P | 在 V 的基础上，使用 Q/K 量化再恢复的值，仍为厂商浮点矩阵乘。仅测输入表示误差 |
 | D | 同 P | 自研实际 INT8 QK，分段稳定浮点 Softmax，FP16 PV |
@@ -29,7 +31,7 @@
 
 C、M、N 必须额外验证 Decode 的消费端。生产版合并后直接交给 O 投影激活码和尺度，简单覆盖旁边的 BF16 张量不会替换这份输入。研究脚本从官方输出重新走同一个编码器，在图中观测实际送给 GEMM 的操作数，未通过检查的旧结果禁止导出。N 的最后一次输出投影由厂商算子直接读取 BF16 输入，重新编码的自研调用只参与影子检查。
 
-N、M、C、P、V、Q、D 是数值干预。它们保留生产路径作为影子计算以保留图、路由与缓存，然后用对照输出覆盖 Attention。它们的运行时间包含双重计算，不能作为候选时延。Q 到 D 还改变 QK 的矩阵计算、分段和 PV 精度。D 到 E 包含分段、归一化、保护和矩阵写回变化。须结合相同激活的数值回放解释，不能直接把差值都记到 exp 或 QK 头上。X、Y 是替换一组权重与该组官方算子后的反事实。配对估计可以看条件效应及交互。
+N、M、C、P、I、L、G、S、W、V、Q、D 是数值干预。它们保留生产路径作为影子计算以保留图、路由与缓存，然后用对照输出覆盖 Attention。它们的运行时间包含双重计算，不能作为候选时延。Q 到 D 还改变 QK 的矩阵计算、分段和 PV 精度。D 到 E 包含分段、归一化、保护和矩阵写回变化。须结合相同激活的数值回放解释，不能直接把差值都记到 exp 或 QK 头上。X、Y 是替换一组权重与该组官方算子后的反事实。配对估计可以看条件效应及交互。
 
 ## 诊断集复跑
 
@@ -54,7 +56,7 @@ trial A bf16 A --preheat "$run/diag" --repeat 8 --rotate 8
 for arm in X Y H O J K; do
     trial "$arm" w8a8 "$arm" --preheat "$run/diag"
 done
-for arm in N M C P V Q; do
+for arm in N M C P V Q G I L S W; do
     trial "$arm" custom "$arm" --preheat "$run/diag"
 done
 trial D1 custom D --ids "$u/subset1.json"
@@ -63,7 +65,7 @@ python3 -B "$u/pages.py" "$run/ef" "$run/sel"
 trial pages custom EF --ids "$run/sel/ids.json" --repeat 8 --rotate 8 --all-pages --preheat "$run/diag"
 python3 -B "$u/pages.py" "$run/ef" "$run/sel" --check "$run/pages" "$run/pages.json"
 bash "$u/zero_tail.sh" "$run/custom" "$run/zero"
-python3 -B "$u/export.py" "$run/diagnostic" "$run/custom" "$run"/{ef,A,B,X,Y,H,O,J,K,N,M,C,P,V,Q,D1,D2}
+python3 -B "$u/export.py" "$run/diagnostic" "$run/custom" "$run"/{ef,A,B,X,Y,H,O,J,K,N,M,C,P,V,Q,G,I,L,S,W,D1,D2}
 for script in analyse decompose decision resolution; do
     python3 -B "$u/$script.py" "$run/diagnostic"
 done

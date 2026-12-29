@@ -87,6 +87,8 @@ class Switch:
 
     def start_overwrite(self):
         self._replace_counts.clear()
+        if hasattr(self,"_representation"):
+            self._representation.clear()
         if hasattr(self,"_shadow_prefill"):
             self._shadow_prefill.clear()
         self._stable_enabled = True
@@ -105,6 +107,10 @@ class Switch:
             proof = dict(prefill=dict(self._shadow_prefill),capture=graph)
         if arm == "D":
             assert len(self._stable_checks) == 4
+        if arm in "GILSWVQ":
+            mask=dict(G="qk",I="q",L="k",S="qv",W="kv",V="v",Q="qkv")[arm]
+            proof=dict(replaced=dict(self._representation))
+            assert proof["replaced"]=={k:192 for k in mask}
         receipt=[]
         if arm in ("C","M","N"):
             from study_attention import check_o_replay
