@@ -1,0 +1,290 @@
+{
+ "diagnostic": true,
+ "observational_between_processes": true,
+ "matched_kernels": true,
+ "timed_cases": 16,
+ "crossed_cases": 64,
+ "domains_per_trace": 3,
+ "rows": {
+  "m155dev": {
+   "reverse": false,
+   "measured": "4001e8b9ca79dce4785358fd86490f9e4928433beab37628e105aa87d698549e",
+   "interventions": "28589709cd0f4e4d60a8ecde1621a1db65cf4f1fa816e3ae61376275fd6f65b4",
+   "slot": {
+    "cells": [
+     922.0271175727248,
+     916.7110198177397,
+     921.8489194754511,
+     916.9234076980501
+    ],
+    "prefill_effect": -0.017094891518354416,
+    "slot_effect": 5.120804766193032,
+    "interaction": 0.3905859775841236,
+    "saved": 5.103709874674678,
+    "four_prompt_slot_effects": [
+     4.491992760449648,
+     5.487908609211445,
+     5.522132385522127,
+     4.981185309588909
+    ],
+    "timed_saved": 6.324766203761101
+   },
+   "traces": {
+    "edited_sum_ms": 6.681829427083348,
+    "untouched_sum_ms": -2.8216090494792336
+   },
+   "groups": {
+    "attention": {
+     "mean_ms": 1.3631162109374975,
+     "domain_range_ms": [
+      1.3204726562499962,
+      1.4189169921875013
+     ],
+     "mean_us_per_call": 0.2236083023191433,
+     "sites": 48,
+     "faster_sites": 46,
+     "sign_agreement": 43
+    },
+    "split_merge": {
+     "mean_ms": 1.7854993489583333,
+     "domain_range_ms": [
+      1.7306367187500005,
+      1.87678125
+     ],
+     "mean_us_per_call": 0.29289687482912297,
+     "sites": 48,
+     "faster_sites": 48,
+     "sign_agreement": 48
+    },
+    "router": {
+     "mean_ms": 1.0059482421875001,
+     "domain_range_ms": [
+      0.9910546874999998,
+      1.0148125000000006
+     ],
+     "mean_us_per_call": 0.1650177562643537,
+     "sites": 48,
+     "faster_sites": 48,
+     "sign_agreement": 48
+    },
+    "gate": {
+     "mean_ms": 3.5585416666666667,
+     "domain_range_ms": [
+      3.2907587890625005,
+      4.02728515625
+     ],
+     "mean_us_per_call": 0.5837502734033246,
+     "sites": 48,
+     "faster_sites": 47,
+     "sign_agreement": 47
+    },
+    "tail": {
+     "mean_ms": 2.117339518229167,
+     "domain_range_ms": [
+      2.028142578125,
+      2.2904365234375
+     ],
+     "mean_us_per_call": 0.3473325981347058,
+     "sites": 48,
+     "faster_sites": 48,
+     "sign_agreement": 48
+    },
+    "hidden": {
+     "mean_ms": -5.489489908854167,
+     "domain_range_ms": [
+      -5.5401162109375,
+      -5.46416015625
+     ],
+     "mean_us_per_call": -0.9196665955527169,
+     "sites": 47,
+     "faster_sites": 0,
+     "sign_agreement": 46
+    },
+    "o_projection": {
+     "mean_ms": -0.49566503906249987,
+     "domain_range_ms": [
+      -0.8300244140624999,
+      -0.28425195312499985
+     ],
+     "mean_us_per_call": -0.08130988173597438,
+     "sites": 48,
+     "faster_sites": 1,
+     "sign_agreement": 36
+    },
+    "prepare": {
+     "mean_ms": -0.028562499999999935,
+     "domain_range_ms": [
+      -0.03582421874999986,
+      -0.02002929687499988
+     ],
+     "mean_us_per_call": -0.004685449475065606,
+     "sites": 48,
+     "faster_sites": 21,
+     "sign_agreement": 10
+    },
+    "o_ready": {
+     "mean_ms": 0.0038151041666667127,
+     "domain_range_ms": [
+      -0.008036132812499708,
+      0.0238544921874998
+     ],
+     "mean_us_per_call": 0.0006258372976815472,
+     "sites": 48,
+     "faster_sites": 24,
+     "sign_agreement": 17
+    },
+    "outer": {
+     "mean_ms": 0.03967773437500016,
+     "domain_range_ms": [
+      0.033587890625000005,
+      0.047195312500000364
+     ],
+     "mean_us_per_call": 0.062484621062992386,
+     "sites": 5,
+     "faster_sites": 2,
+     "sign_agreement": 2
+    }
+   }
+  },
+  "m155rev": {
+   "reverse": true,
+   "measured": "96eeb61294038964afd832896520c3891ee8c3ff65db2ed3dc3556eebfb2516c",
+   "interventions": "37528f594945066105577552d2469b0dec51d6fb9f1898d8f099caab7bdd7d4f",
+   "slot": {
+    "cells": [
+     921.3176881894469,
+     930.1751526072621,
+     921.3560093194246,
+     930.1132438704371
+    ],
+    "prefill_effect": 0.011793803423643112,
+    "slot_effect": -8.807349484413862,
+    "interaction": -0.10022986680269241,
+    "saved": -8.79555568099022,
+    "four_prompt_slot_effects": [
+     -9.586879052221775,
+     -8.94408905878663,
+     -9.240318089723587,
+     -7.458111736923456
+    ],
+    "timed_saved": -8.689693873748183
+   },
+   "traces": {
+    "edited_sum_ms": -2.8739244791666585,
+    "untouched_sum_ms": -7.183124674479167
+   },
+   "groups": {
+    "attention": {
+     "mean_ms": -1.8679638671875018,
+     "domain_range_ms": [
+      -2.0714394531249996,
+      -1.7265341796875031
+     ],
+     "mean_us_per_call": -0.3064245188955876,
+     "sites": 48,
+     "faster_sites": 0,
+     "sign_agreement": 47
+    },
+    "split_merge": {
+     "mean_ms": 0.17669173177083322,
+     "domain_range_ms": [
+      0.1258291015624997,
+      0.22938867187499978
+     ],
+     "mean_us_per_call": 0.028984864135635374,
+     "sites": 48,
+     "faster_sites": 45,
+     "sign_agreement": 36
+    },
+    "router": {
+     "mean_ms": 0.8206272786458335,
+     "domain_range_ms": [
+      0.8023945312500004,
+      0.8443349609374998
+     ],
+     "mean_us_per_call": 0.13461733573586507,
+     "sites": 48,
+     "faster_sites": 48,
+     "sign_agreement": 48
+    },
+    "gate": {
+     "mean_ms": 1.9841679687500005,
+     "domain_range_ms": [
+      1.7450781249999996,
+      2.4614394531250015
+     ],
+     "mean_us_per_call": 0.3254868715141077,
+     "sites": 48,
+     "faster_sites": 48,
+     "sign_agreement": 48
+    },
+    "tail": {
+     "mean_ms": -5.678719726562498,
+     "domain_range_ms": [
+      -5.816462890624999,
+      -5.412340820312499
+     ],
+     "mean_us_per_call": -0.9315485115752131,
+     "sites": 48,
+     "faster_sites": 0,
+     "sign_agreement": 48
+    },
+    "hidden": {
+     "mean_ms": -5.320199869791667,
+     "domain_range_ms": [
+      -5.376842773437501,
+      -5.246810546875
+     ],
+     "mean_us_per_call": -0.8913050544130787,
+     "sites": 47,
+     "faster_sites": 0,
+     "sign_agreement": 47
+    },
+    "o_projection": {
+     "mean_ms": -0.06583886718749994,
+     "domain_range_ms": [
+      -0.09788964843749937,
+      -0.01990625000000046
+     ],
+     "mean_us_per_call": -0.010800339105561016,
+     "sites": 48,
+     "faster_sites": 15,
+     "sign_agreement": 17
+    },
+    "prepare": {
+     "mean_ms": -0.1528121744791667,
+     "domain_range_ms": [
+      -0.2169785156249998,
+      -0.05571386718749993
+     ],
+     "mean_us_per_call": -0.025067613923747817,
+     "sites": 48,
+     "faster_sites": 5,
+     "sign_agreement": 31
+    },
+    "o_ready": {
+     "mean_ms": 0.00046223958333350507,
+     "domain_range_ms": [
+      -0.017548828124999805,
+      0.026164062500000362
+     ],
+     "mean_us_per_call": 7.582670330274051e-05,
+     "sites": 48,
+     "faster_sites": 26,
+     "sign_agreement": 13
+    },
+    "outer": {
+     "mean_ms": 0.04653613281250011,
+     "domain_range_ms": [
+      0.042836914062500175,
+      0.05361035156250016
+     ],
+     "mean_us_per_call": 0.07328524852362221,
+     "sites": 5,
+     "faster_sites": 4,
+     "sign_agreement": 2
+    }
+   }
+  }
+ }
+}
