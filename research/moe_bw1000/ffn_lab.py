@@ -264,7 +264,9 @@ def main():
         else: ffn_locality.prefill(paths,report,args,load)
         return
     if args.decode:
-        if args.graph_ops:
+        if args.pmc:
+            from ffn_dec_pmc import study
+        elif args.graph_ops:
             from ffn_replay import study
         elif args.router:
             from ffn_router import study

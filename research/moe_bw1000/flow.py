@@ -129,6 +129,35 @@ def candidates(lab,profile):
     return obs
 
 
+def decode_metrics(rows,cal):
+    """Four disjoint real expert sets per pass. Keep graph timing separate."""
+    assert rows["complete"] and rows["bus"]==cal["bus"] and rows["index"]==cal["index"]
+    assert rows["repeats"]>=4 and len(rows["kernels"])==16
+    baseline=machine(cal)
+    assert all(0.85*1024<f<1.15*1024 for f in baseline["raw_per_MiB"].values())
+    blend={}
+    for k,counters in rows["metrics"].items():
+        assert "copy128" not in counters
+        blend[k]=dict(counters,copy128=cal["metrics"][k]["copy128"])
+    q=machine(dict(rows,metrics=blend))
+    report=dict(study=rows["study"],bus=rows["bus"],index=rows["index"],step=rows["step"],
+                compiled=rows["binaries"],runs=rows["repeats"],calibration=cal["study"],
+                per_layer=q["kernels"],projection={})
+    for key,t in rows["timing"]["us_per_layer"].items():
+        body=[i for i in rows["kernels"] if i["part"]==key]
+        assert len(body)==4 and {item["layer"] for item in body}=={0,12,24,47}
+        assert all(row["reported"]==body[0]["reported"] for row in body)
+        points=[q["kernels"][row["name"]] for row in body]
+        rd,wr=[st.fmean(p[k+"_MiB"] for p in points) for k in ("read","write")]
+        mat=8*D*H*(2 if key.endswith("gate") else 1)
+        report["projection"][key]=dict(
+            us=t,weight_MiB=mat/MIB,reported=body[0]["reported"],read_MiB=rd,write_MiB=wr,
+            effective_GBs=(rd+wr)*MIB/t/1000,useful_TOPs=mat*2/t/1e6,
+            waves=points[0]["waves"],
+            per_wave={n:st.fmean(a["per_wave"][n] for a in points) for n in points[0]["per_wave"]})
+    return report
+
+
 def read(path):
     return json.loads(path.read_bytes()) if path else None
 
@@ -139,9 +168,14 @@ if __name__=="__main__":
     parser.add_argument("out",type=Path)
     parser.add_argument("--profile",type=Path)
     parser.add_argument("--trace",type=Path)
-    parser.add_argument("--candidates",action="store_true")
+    kind=parser.add_mutually_exclusive_group()
+    kind.add_argument("--candidates",action="store_true")
+    kind.add_argument("--decode",action="store_true")
     a=parser.parse_args()
-    if a.candidates:
+    if a.decode:
+        assert a.profile and not a.trace
+        data=decode_metrics(read(a.lab),read(a.profile))
+    elif a.candidates:
         assert a.profile and not a.trace
         data=candidates(read(a.lab),read(a.profile))
     else:
