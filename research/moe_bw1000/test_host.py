@@ -1010,6 +1010,15 @@ class AuditTest(unittest.TestCase):
 
 
 class SegmentLayout(unittest.TestCase):
+    def test_projected_vector_rewrites_preserve_the_slot(self):
+        from ffn_recipe import GROUPED,GATE_PAIR,DOWN_PAIR,PITCH,EXACT,physical
+        for arm in (*GROUPED,*GATE_PAIR,*DOWN_PAIR):
+            self.assertEqual(EXACT[arm],EXACT["pd16"])
+            self.assertEqual(PITCH[arm],2112)
+            self.assertEqual(physical(["s296",arm+"+cross"],64),60)
+            with self.assertRaises(ValueError):
+                physical(["s296",arm+"+cross"],65)
+
     def test_power_of_two_swaps_are_local_involutions(self):
         # Units are 256 adjacent BF16 elements. Involutions give a bijective
         # permutation without a lookup table or an uninitialized tail.

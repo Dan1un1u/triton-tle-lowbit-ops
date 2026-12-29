@@ -70,7 +70,16 @@ def sample(kind,d,arm,packet,output,base,inputs,args,r):
     mod=Program(h,n,observed,[output,begin,end])
     try:
         trials={str(lds):mod.launch(lds) for lds in (32768,36864)}
-        compiled,got=paired(trials,rounds=r["rounds"],burst=args.burst)
+        def replay_check(old,new):
+            if new.dtype==torch.int64:
+                # These two outputs are device timestamps, not activation
+                # tensors. A replay must refresh *every* CTA's timestamp.
+                return (new.shape==old.shape==(n,) and old.dtype==new.dtype and
+                        bool(((old>0)&(new>old)).all()))
+            assert new.dtype==old.dtype==output.dtype and new.shape==old.shape==output.shape
+            return (torch.equal(old.view(torch.int16),new.view(torch.int16)) and
+                    torch.equal(new.view(torch.int16),output.view(torch.int16)))
+        compiled,got=paired(trials,rounds=r["rounds"],burst=args.burst,graph_check=replay_check)
         samples={tag:[] for tag in trials}
         for _ in range(7):
             for tag,fn in trials.items():

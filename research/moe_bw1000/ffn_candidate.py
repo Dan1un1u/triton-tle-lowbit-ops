@@ -6,6 +6,7 @@ import triton.language as tl
 from qwen3_int8.int8_gemm import _scaled_gemm_tile
 import ffn_ops as ops
 from ffn_recipe import EXACT,SHORT,SCALES,WRAP,routing,packet,dual,layout,descriptor,load_priority,PITCH,DW
+from ffn_recipe import GROUPED,GATE_PAIR,DOWN_PAIR
 
 
 @triton.jit
@@ -79,6 +80,9 @@ def view(meta,arm,gate):
 def project(d,meta,arm,store=None):
     from ffn_recipe import WIDE,SIBLING
     assert d["x"].shape==(8192,2048) and d["x"].stride()==(PITCH.get(arm,2048),1)
+    if arm in GATE_PAIR:
+        from ffn_scaled import gate
+        return gate(d,meta[2],GATE_PAIR[arm],store)
     if arm in SIBLING:
         from ffn_siblings import run
         return run(d,meta[2],SIBLING[arm],store)
@@ -103,6 +107,12 @@ def project(d,meta,arm,store=None):
 
 def restore(c,s,w,ws,meta,arm,store=None):
     assert getattr(w,"_ffn_panel_mode",None)==DW.get(arm)
+    if arm in GROUPED:
+        from ffn_restore4 import run
+        return run(c,w,s,ws,meta[2],DW[arm],GROUPED[arm],store)
+    if arm in DOWN_PAIR:
+        from ffn_scaled import down as paired_down
+        return paired_down(c,w,s,ws,meta[2],DOWN_PAIR[arm],store)
     if arm in DW:
         from ffn_quarter_dw import run
         return run(c,w,s,ws,meta[2],DW[arm],store)
@@ -239,6 +249,12 @@ class Live:
         self.encode=Stamp(ops.gate_panel,"_encode_product")
         if self.down_mode=="s296":
             self.down=Stamp(ops.expert,"_down_projection")
+        elif self.variant in GROUPED:
+            import ffn_restore4
+            self.down=Stamp(ffn_restore4,"_down_scale")
+        elif self.variant in DOWN_PAIR:
+            import ffn_scaled
+            self.down=Stamp(ffn_scaled,"_store4_pair")
         elif self.variant in DW:
             import ffn_quarter_dw
             self.down=Stamp(ffn_quarter_dw,"_store4")

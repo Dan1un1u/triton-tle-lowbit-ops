@@ -23,6 +23,11 @@ SIBLING={"dual103":1,"pad_dual103":1}
 # not be the Decode launch mode, which can use a different lane mapping.
 DW={prefix+str(width):60+j for prefix in ("d","pd")
     for j,width in enumerate((16,32,128,2048))}
+# Keep the P16 K64 view fixed when changing scale loads or vector issue.
+GROUPED={"p_joint":1,"p_slice":2}
+GATE_PAIR={"p_g"+str(i):i for i in range(5)}
+DOWN_PAIR={"p_u"+str(i):i for i in range(5)}
+DW.update(dict.fromkeys((*GROUPED,*GATE_PAIR,*DOWN_PAIR),60))
 PITCH={"pitch99":2112,"pad_dual103":2112,
        **{k:2112 for k in DW if k.startswith("p")}}
 WIDE={
