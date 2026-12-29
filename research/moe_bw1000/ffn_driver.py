@@ -265,6 +265,76 @@ def profile_pair(engine,report,plan):
     common.publish(Path("paired-profiles.json"),dict(separate=True,runs=proof))
 
 
+def dev_crossover(engine,report,args,plan):
+    """Measure both Decode graphs after each Prefill on identical dev inputs.
+
+    Runs after the paired report has closed. Extra runs are deliberately not
+    eligible for selection. All four cells must reproduce the exact same tokens.
+    """
+    import system_study
+    assert report["complete"] and report["natural"] and plan["audit_dev"]
+    cases,_=common.read_inputs(args.shards,args.limit)
+    assert len(cases)==16 and not plan.get("panel")
+    assert plan["arms"]==["s296","p_u1+cross"] and plan["packed_decode"]==64
+    params=common.sampler(True)
+    observed={(x["pair"],x["arm"]):x for x in report["samples"]}
+    assert len(observed)==32
+    cross=dict(diagnostic=True,matched=0,order="balanced four-period",rows=[])
+    def run(index,cell,filename=None):
+        pre,slot=divmod(cell,2)
+        arm=plan["arms"][pre]
+        chosen=rpc(engine,"graph",slot)
+        assert chosen==dict(mode="rgt",slot=slot,proof=report["ffn_graphs"]["id"])
+        mode="rowparity" if pre else "split"
+        assert common.rpc(engine,"select_mix_norm",mode)==mode
+        if pre:
+            assert rpc(engine,"select",arm)
+        if filename:
+            assert common.rpc(engine,"start_native_profile","/work/"+filename)==0
+        try:
+            row,_=common.natural_request(engine,params,cases[index][2][1])
+        finally:
+            if filename:
+                assert engine.collective_rpc("stop_native_profile",timeout=360)==[0]
+        a=row["audit"]
+        assert a["ffn_graph"]==chosen and a["mix_norm"]["mode"]==mode
+        if pre:
+            assert rpc(engine,"finish")==observed[index,arm]["ffn"]
+        for k in plan["arms"]:
+            for prop in ("input_hash","output_hash"):
+                assert row[prop]==observed[index,k][prop]
+        validate(row)
+        bind(arm,report,plan,a)
+        system_study.hit_proof(a,report["dataflow"],report["expert_proof"])
+        system_study.mix_stamp(report,a)
+        return arm,row
+    for index in range(16):
+        # Each cell appears once per position and follows every other
+        # cell once within each block of four prompts.
+        for shift in (0,1,3,2):
+            cell=(index+shift)%4
+            arm,row=run(index,cell)
+            cross["rows"].append(dict(prompt=index,cell=cell,arm=arm,slot=cell%2,
+                graph=row["audit"]["ffn_graph"],replays=row["audit"]["graph_replays"],
+                **{k:row[k] for k in ("prefill_s","decode_s","wall_s")}))
+            cross["matched"]+=1
+        common.publish(Path("ffn-crossover.json"),cross)
+        print("M155",index,cross["matched"],flush=True)
+    assert {c[2][0] for c in cases[:3]}=={"squad","lookup","hotpot"}
+    for i in range(3):
+        rows=[]
+        for cell in ((3,0) if i%2 else (0,3)):
+            filename=f"ffn-{cell%2}-dev{i}.trace.json"
+            arm,row=run(i,cell,filename)
+            rows.append(dict(arm=arm,profiled=row,file=filename))
+        if i%2:
+            rows.reverse()
+        common.publish(Path(f"paired-profiles-dev{i}.json"),
+                       dict(separate=True,runs=rows,domain=cases[i][2][0]))
+    cross["verified"]=True
+    common.publish(Path("ffn-crossover.json"),cross)
+
+
 def measure(engine,report,args):
     plan=json.loads(Path("ffn-plan.json").read_bytes())
     assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in plan["overlay"].items())
@@ -278,6 +348,7 @@ def measure(engine,report,args):
     trial(engine,report,args,plan)
     if "ffn_norm_proof" in report: paired_stamps(report)
     if plan["profile_pair"]: profile_pair(engine,report,plan)
+    if plan.get("dev_crossover"): dev_crossover(engine,report,args,plan)
 
 
 if __name__=="__main__":

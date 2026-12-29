@@ -23,6 +23,21 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_dev_crossover_effects(self):
+        from crossover import contrast
+        import launch,io,contextlib
+        z=contrast([[101.,99.,91.,87.]]*16)
+        self.assertEqual((z["prefill_effect"],z["slot_effect"],z["interaction"],z["saved"]),(11,3,-2,14))
+        opts=("--gpu render --ref-src r --root jobs --cases c --out dest "
+              "--telemetry --arms s296 p_u1+cross --decode-pair rgt --op-proof op "
+              "--decode-proof dec --packed-decode 64 --compact-proof co "
+              "--dev-crossover original locked --audit-dev").split()
+        good=launch.parse(opts+["--limit","16","natural"])
+        self.assertTrue(good.dev_crossover)
+        for invalid in ("--limit 384 natural","--limit 8 natural","--panel panel3 natural","fixed"):
+            with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+                launch.parse(opts+invalid.split())
+
     def test_balanced_compact_coverage(self):
         # Per CTA assign widths 16/12/8. A shifted last tile may read
         # overlapping values but may never write one output twice.

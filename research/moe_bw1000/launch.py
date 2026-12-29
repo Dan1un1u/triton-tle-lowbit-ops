@@ -58,6 +58,8 @@ def parse(argv=None):
                    help="Keep only one GPU layout even while loading. Requires the solo release check.")
     p.add_argument("--primary-replica",type=Path,nargs=3,metavar=("PAIR","REGISTRATION","LOCKED_TREE"),
                    help="Repeat an already completed primary evaluation in a fresh single-copy process")
+    p.add_argument("--dev-crossover",type=Path,nargs=2,metavar=("PAIR","LOCKED_TREE"),
+                   help="M155. Cross frozen Prefill and Decode choices on the 16 development prompts")
     p.add_argument("--candidate-first",action="store_true",
                    help="Capture the alternate Decode graph first. Logical slots and request order stay fixed.")
     p.add_argument("--pool-pairs",type=int,choices=(1,4),default=1,
@@ -66,6 +68,11 @@ def parse(argv=None):
     p.add_argument("task",choices=["capture","lab","fixed","natural","bf16","native"])
     p.add_argument("extra",nargs=argparse.REMAINDER)
     a=p.parse_args(argv)
+    if a.dev_crossover and not (
+            a.task=="natural" and not a.panel and a.limit==16 and a.audit_dev and a.telemetry and
+            a.arms==["s296","p_u1+cross"] and a.packed_decode==64 and a.decode_pair=="rgt"
+            and not (a.primary_replica or a.solo_decode or a.timeline or a.profile_pair)):
+        p.error("crossover requires an audited, paired rgt64 development run on the original 16 prompts")
     triple=(a.task=="fixed" and len(a.arms)==3 and a.arms[0]=="s296" and
             all(k.endswith("+cross") and k.removesuffix("+cross") in EXACT for k in a.arms[1:]))
     if a.task in ("natural","fixed") and len(a.arms)>2:
@@ -227,6 +234,17 @@ class Study:
             source=json.loads(registration.read_bytes())["identity"]["source"]
             self.plan["replica_checkout"]=checkout_receipt.check(locked,source)
             lab=locked.resolve()/LAB.relative_to(ROOT)
+        if a.dev_crossover:
+            from study_protocol import evidence
+            pair,locked=a.dev_crossover
+            identity,old,prior=evidence(pair)
+            assert prior["natural"] and prior["n"]==16 and old["audit_dev"] and not old.get("panel")
+            assert old["arms"]==a.arms and old["packed_decode"]==64 and old["decode_pair"]=="rgt"
+            assert prior["comparisons"][a.arms[1]]["identical_sequences"]==16
+            assert checkout_receipt.check(locked,identity["source"])==old["study"]
+            lab=locked.resolve()/LAB.relative_to(ROOT)
+            self.plan["dev_crossover"]=dict(proof=prior["source"],commit=identity["source"],
+                                             original_driver=old["overlay"]["ffn_driver.py"])
         self.files=sorted(x for x in lab.glob("ffn_*") if x.suffix in (".py",".hip",".sh"))
         assert self.files and not any((self.ref/x.name).exists() for x in self.files)
         self.plan["overlay"]={x.name:digest(x) for x in self.files}
@@ -288,6 +306,10 @@ class Study:
                     checks=qr["checks"][k],chain_mismatch=qr["chain_mismatch"][k])
         if a.primary_replica:
             self.plan["primary_replica"]=replica_binding(pair,registration,self.plan)
+        if a.dev_crossover:
+            for key in ("overlay","proof","decode_checked","ref"):
+                assert self.plan[key]==old[key],key
+        if a.primary_replica or a.dev_crossover:
             # Use the newer evidence driver only after verifying the operator
             # proofs at the qualified commit. Replace no compute code.
             driver=LAB/"ffn_driver.py"

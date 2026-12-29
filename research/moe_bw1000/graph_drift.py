@@ -79,10 +79,12 @@ def summarize(graphs,opts):
                 between_ms=d["intervals"]["between"]["sum_ms"])
 
 
-def extract(folder,pair=0):
+def extract(folder,pair=0,*,prompt=None):
     runs,plan=split(folder/"requests.json")
     assert len(runs)==2 and not plan.get("standalone")
-    profile=read(folder/"paired-profiles.json")
+    assert prompt in (None,0,1,2)
+    suffix="" if prompt is None else "-dev"+str(prompt)
+    profile=read(folder/("paired-profiles"+suffix+".json"))
     count=plan.get("pool_pairs",1)
     assert len(profile["runs"])==2*count and profile["separate"]
     assert 0<=pair<count
@@ -92,8 +94,12 @@ def extract(folder,pair=0):
         slot=pair*2+i
         attach=profile["runs"][slot]
         p=folder/attach["file"]
-        assert attach["arm"]==arm and attach["file"]==f"ffn-{slot}.trace.json"
+        assert attach["arm"]==arm and attach["file"]==f"ffn-{slot}{suffix}.trace.json"
         assert attach["profiled"]["audit"]["graph_replays"]==127
+        if prompt is not None:
+            assert plan.get("dev_crossover") and profile["domain"]==run["samples"][prompt]["domain"]
+            for k in ("input_hash","output_hash"):
+                assert attach["profiled"][k]==run["samples"][prompt][k]
         chosen=[x for x in run["samples"] if x["pair"]//2%count==pair]
         if edits: assert attach["profiled"]["audit"]["ffn_graph"]==chosen[0]["audit"]["ffn_graph"]
         gpu,graphs=visits(p)
