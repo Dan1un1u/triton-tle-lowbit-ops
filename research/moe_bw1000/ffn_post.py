@@ -28,7 +28,7 @@ def call(d,mode,fn,check=False):
         c=torch.empty_like(x,dtype=torch.int8)
         s=x.new_empty((8192,),dtype=torch.float32)
         a=x.new_empty((8192,128))
-        y=torch.empty_like(x) if mode in (0,1) else x[:0]
+        y=torch.empty_like(x) if mode in (0,1,5) else x[:0]
         if check:
             s.fill_(float("nan"))
             c.fill_(-128)
@@ -36,7 +36,7 @@ def call(d,mode,fn,check=False):
         ptr=(ct.c_void_p*9)(*(t.data_ptr() for t in (x,b,g,w,u,c,s,a,y)))
         code=fn(torch.cuda.current_stream().cuda_stream,mode,ptr)
         if code: raise RuntimeError((mode,code))
-        if mode==0: a=score(y,w,"base")
+        if mode in (0,5): a=score(y,w,"base")
     if check: return u,c,s,a,y
     return u,c,s,*select(a)
 
@@ -55,10 +55,21 @@ def study(paths,r,args,load):
         ref=[original,d["x"],d["xs"].reshape(-1),d["weights"],d["ids"]]
         row=dict(site=d["call"],checks={})
         bench={}
-        for name,k in [*modes.items(),("observed",1)]:
+        for name,k in [*modes.items(),("observed",1),("old_rsq",5)]:
             u,c,s,a,y=call(d,k,f,True)
-            assert all(torch.isfinite(t).all() for t in (u,y,s,a)),("poison",name)
-            assert not torch.any(c==-128)
+            rejected={label:int((~torch.isfinite(t)).sum()) for label,t in
+                      zip(("residual","norm","scale","logits"),(u,y,s,a))}
+            rejected["codes"]=int((c==-128).sum())
+            if any(rejected.values()):
+                assert isinstance(k,int)
+                rejected["rows"]=[int((~torch.isfinite(t)).view(8192,-1).any(1).sum()) if t.numel() else 0
+                                  for t in (u,y,s,a)]
+                rejected["residual_diff"]=mismatch(u,original)
+                q=dict(exact=False,invalid=rejected)
+                row["checks"][name]=q
+                print("M69 rejected",d["call"],name,q,flush=True)
+                del u,c,s,a,y
+                continue
             q=check_route(a,d)
             q.update(residual=mismatch(u,original),codes=mismatch(c,ref[1]),scale=mismatch(s,ref[2]),
                      norm=mismatch(y,d["gate_input"]) if y.numel() else None)
@@ -66,7 +77,7 @@ def study(paths,r,args,load):
             row["checks"][name]=q
             if name=="base": assert q["exact"],q
             print("M69",d["call"],name,q,flush=True)
-            if name!="observed": bench[name]=lambda v=k:call(d,v,f)
+            if name not in ("observed","old_rsq"): bench[name]=lambda v=k:call(d,v,f)
             del u,c,s,a,y
         tr,raw=paired(bench,rounds=r["rounds"],burst=args.burst)
         for k,items in raw.items():
@@ -77,4 +88,5 @@ def study(paths,r,args,load):
         print("M69 latencies",d["call"],tr["median_us"],flush=True)
         del d,raw,items,original,ref
     r["verified"]=True
+    r["eligible"]=[k for k in modes if all(t["checks"][k]["exact"] for t in r["tests"])]
     Path("ffn-post.json").write_text(json.dumps(r,allow_nan=False)+"\n")

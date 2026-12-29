@@ -39,7 +39,7 @@ __device__ __forceinline__ float reduce(float v){
     return v;
 }
 
-template<bool Stage,bool Audit>
+template<bool Stage,bool Audit,bool Builtin=true>
 __device__ __forceinline__ void normalize(In p,H* tile,int row){
     const int group=row%16;
     const int lane=threadIdx.x%64;
@@ -61,7 +61,8 @@ __device__ __forceinline__ void normalize(In p,H* tile,int row){
     }
     float sum=(mass[0]+mass[2])+(mass[1]+mass[3]);
     float rho;
-    asm("v_rsq_f32 %0, %1":"=v"(rho):"v"(sum*0x1p-11f+1.e-6f));
+    if constexpr(Builtin) rho=__builtin_amdgcn_rsqf(sum*0x1p-11f+1.e-6f);
+    else asm("v_rsq_f32 %0, %1":"=v"(rho):"v"(sum*0x1p-11f+1.e-6f));
     H y[4];
     float peak=0.f;
     #pragma unroll
@@ -94,8 +95,9 @@ __device__ __forceinline__ void normalize(In p,H* tile,int row){
     return;
 }
 
+template<bool Builtin>
 __global__ __launch_bounds__(256) void normalization(In p) {
-    normalize<false,true>(p,nullptr,blockIdx.x*4+threadIdx.x/64);
+    normalize<false,true,Builtin>(p,nullptr,blockIdx.x*4+threadIdx.x/64);
     return;
 }
 
@@ -142,7 +144,8 @@ extern "C" int ffn_post(hipStream_t stream,int mode,void** a){
     In p{(H*)a[0],(H*)a[1],(H*)a[2],(uint16_t*)a[3],(H*)a[4],
          (I*)a[5],(float*)a[6],(U2*)a[7],(H*)a[8]};
     switch(mode){
-    case 0: normalization<<<2048,256,0,stream>>>(p); break;
+    case 0: normalization<true><<<2048,256,0,stream>>>(p); break;
+    case 5: normalization<false><<<2048,256,0,stream>>>(p); break;
     case 1: fused<8,true><<<512,512,0,stream>>>(p); break;
     case 2: fused<8,false><<<512,512,0,stream>>>(p); break;
     case 3: fused<16,false><<<512,512,0,stream>>>(p); break;
