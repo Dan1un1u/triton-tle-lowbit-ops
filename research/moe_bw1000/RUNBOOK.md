@@ -380,18 +380,71 @@ replay_moe single
 
 `--print-only` 只展开命令。已有同卡、同 S296 输入时，可向函数补充 `--inputs "$post"` 并跳过 capture。fixed 使用 16 对固定轨迹并另外采集时间线。isolate 使用同一张行主序候选 Decode 图比较 pd16 与 p_u1 的 Prefill，只用于测新增量。screen 用 16 道开发题，先跑 BF16，再跑控制组和候选交替自然生成。single 用一个候选图，在单独进程里按层重排并释放行布局，另对相同开发题逐一核对。保留双权重的配对结果不能用于申报独立部署的显存。
 
-选定版本以后执行 `replay_moe lock`，保存源树、算子、图模式和预检摘要。只有确认要正式评测的模型才执行 `replay_moe primary` 和 `replay_moe independent --panel "$PANEL3"`。PANEL3 为手册指定的新注册题组目录。两次分别运行 BF16、原生 W8A8 以及同进程成对的 S296 和候选。顺序在两组之间反转。独立题组只能用于已选模型的验证。保留各组的 aggregate.json，原始逐题结果留在私有工作目录。
+### 正式题组与复核工具
 
-补充分析使用 `python3 -B "$m/robustness.py" "$root/trial-x-aggregate" "$root/robustness-x.json"`，开发组替换 x 为 d。主报告按任务和分片配对重采样，补充分析按 16 个连续请求整块配对重采样 20000 次。它能检查局部时间漂移，无法消除不同引擎分时运行的环境差异。同时区分质量点估计的工程容差和置信区间下端能否排除超过容差的退化。保留 S296 全序列一致性单独判据。
+复跑 M140 时，以上 `study` 取 [QUICKSTART](QUICKSTART.md) 中的 `1a2ac052273b`。分析程序和单份权重驱动来自该研究分支的后续提交。运行端需要提前取得这三份 Git 对象。下面的命令不改动原检出。
+
+~~~bash
+test "$(git -C "$study" rev-parse HEAD)" = 1a2ac052273b7897558ca06e9ef1e9d99ebf0506
+tools="$root/src/analysis"
+driver="$root/src/replica"
+git -C "$study" worktree add --detach "$tools" 1ba0b59617913f1cb441f83b17cd3a9e35d0044f
+git -C "$study" worktree add --detach "$driver" c213c578826cd88701c3526be93e38f50f0aeddc
+~~~
+
+优先使用已验封的 `PANEL3`。如需从头重建，下面的可选命令在原有 tokenizer 环境中执行。用 [S296 的旧题包](../bw1000_pv/S296_HANDOFF.md) 做排除检查，`SOURCE` 是含固定版题库和生成脚本的目录，`TOKENIZER` 指向本地模型目录。第 3 组仅用于复现已锁定版本。不得再次用于新版本的独立验收。SQuAD 复用原文，问题不同。
+
+~~~bash
+mkdir -m 700 "$root/panels"
+python3 -B "$study/$m/panels.py" --source "$SOURCE" --cases "$cases" --tokenizer "$TOKENIZER" \
+    --old1 "$FIRST" --old2 "$PANEL" --out "$root/panels" --series 3
+PANEL3="$root/panels/panel3"
+~~~
+
+选定版本以后执行 `replay_moe lock`，保存源树、算子、图模式和预检摘要。只有确认要正式评测的模型才执行 `replay_moe primary` 和 `replay_moe independent --panel "$PANEL3"`。两次分别运行 BF16、原生 W8A8 以及同进程成对的 S296 和候选。顺序在两组之间反转。独立题组只能用于已选模型的验证。保留各组的 aggregate.json，原始逐题结果留在私有工作目录。
+
+补充分析使用 `python3 -B "$tools/$m/robustness.py" "$root/trial-x-aggregate" "$root/robustness-x.json"`，开发组替换 x 为 d。主报告按任务和分片配对重采样，补充分析按 16 个连续请求整块配对重采样 20000 次。它能检查局部时间漂移，无法消除不同引擎分时运行的环境差异。同时区分质量点估计的工程容差和置信区间下端能否排除超过容差的退化。保留 S296 全序列一致性单独判据。
+
+### 独立采集与单份权重复跑
+
+在一份新的干净检出重复采集路由，另行编译并比较。首轮按默认命令生成输入时如下。首轮指定过 `--inputs` 时，`initial` 填那一份目录。重新采集时不要复用首轮张量。重建检查按档案逐项比较张量存储和元数据，核对两套产物与真实派发。
+
+~~~bash
+initial="$root/jobs/trial-capture/moe-input"
+restore="$root/src/restore"
+git -C "$study" worktree add --detach "$restore" "$(git -C "$study" rev-parse HEAD)"
+clone_run() {
+    python3 -B "$restore/$m/moe_runs.py" --ref-src "$src" --reference "$job" \
+        --gpu "$gpu" --cases "$cases" --workspace "$root" --prefix clean- \
+        --candidate p_u1 --tail 64 "$@"
+}
+clone_run capture
+clone_run proof
+python3 -B "$tools/$m/rebuild_check.py" "$root/jobs/trial-" "$root/jobs/clean-" \
+    "$initial" "$root/jobs/clean-capture/moe-input" "$root/rebuild.json"
+~~~
+
+通过后用独立进程重跑原题 384 条。驱动校验已注册的计算源码、二进制与原题结果。只保留单份投影权重，逐层打包后释放行主序副本。该复跑不增加独立题量。
+
+~~~bash
+python3 -B "$driver/$m/launch.py" --ref-src "$src" --root "$job" --gpu "$gpu" \
+    --cases "$cases" --out "$root/jobs/deploy" --telemetry --arms p_u1+cross \
+    --solo-decode rgt --pack-per-layer --release-row-control --packed-decode 64 --audit-dev \
+    --op-proof "$root/jobs/clean-op" --decode-proof "$root/jobs/clean-dec" \
+    --compact-proof "$root/jobs/clean-co" --primary-replica "$root/jobs/trial-dpair" \
+    "$root/trial-selection.json" "$restore" natural
+python3 -B "$driver/$m/devpanel.py" "$root/jobs/trial-dpair" "$root/deploy.json" \
+    --single-copy "$root/jobs/deploy" --registration "$root/trial-selection.json"
+~~~
 
 ## 脱敏后的复核
 
 在服务器上先按上一节从 `requests.json` 重建完整汇总和分块敏感性。逐题轨迹、请求标识和模型回复留在原私有目录。以下命令只读汇总结果，复核方案摘要、两套题组、模型提交、逐题和整块统计能否相互对上。通过时输出 Markdown 表，任何目标是否达成仍以表内数据为准。
 
 ~~~bash
-python3 -B "$m/evidence_review.py" primary "$root/trial-selection.json" \
+python3 -B "$tools/$m/evidence_review.py" primary "$root/trial-selection.json" \
     "$root/trial-d-aggregate/aggregate.json" "$root/robustness-d.json"
-python3 -B "$m/evidence_review.py" independent "$root/trial-selection.json" \
+python3 -B "$tools/$m/evidence_review.py" independent "$root/trial-selection.json" \
     "$root/trial-x-aggregate/aggregate.json" "$root/robustness-x.json"
 ~~~
 
