@@ -25,17 +25,22 @@ __device__ __forceinline__ float rowmax(float x) {
     }
 }
 
-template<int kind>
+// One 16-lane group per N columns. If 4*N does not divide 2048,
+// shift the last panel left but suppress all overlapping stores.
+template<int kind,int N=4>
 __global__ __launch_bounds__(512) void tail16(Task t) {
     using V=unsigned __attribute__((ext_vector_type(4)));
     using Four=uint16_t __attribute__((ext_vector_type(4)));
     int tid=threadIdx.x, lane=tid%64, route=tid/64;
-    int expert=t.ids[route],first=blockIdx.x*16;
+    static_assert(N==4 || (kind==18 && N>0 && N<=16));
+    constexpr int Width=4*N;
+    int expert=t.ids[route],base=blockIdx.x*Width,first=base;
+    if constexpr(2048%Width) first=min(base,2048-Width);
     constexpr bool Quad=kind==16 || kind==17;
     constexpr bool Early=kind==17 || kind>=18;
     int sub=Quad?lane/4:lane%16, group=Quad?lane%4:lane/16;
-    int col=first+4*group;
-    V v[4][3];
+    int col=first+N*group;
+    V v[N][3];
     // M85. Fold the K-panel index into the GEMV address. Loading a
     // different physical weight must not change the order of the DOT4s.
     constexpr int P=kind==19?16:((kind==20||kind==22||kind==24)?128:(kind>=21?2048:1));
@@ -43,9 +48,9 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
     const V* weight=reinterpret_cast<const V*>(t.weight)+expert*2048*48;
     if constexpr(P==1) weight=reinterpret_cast<const V*>(t.weight)+(expert*2048+col)*48+sub;
     float step;
-    if constexpr(Early) step=t.step[expert*2048+col+(sub%4)];
+    if constexpr(Early) step=t.step[expert*2048+col+(sub%N)];
     #pragma unroll
-    for(int i=0;i<4;i++)
+    for(int i=0;i<N;i++)
         #pragma unroll
         for(int k=0;k<3;k++) {
             if constexpr(P==1) v[i][k]=weight[i*48+k*16];
@@ -100,7 +105,7 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
             if(!lane) t.log_scale[route]=scale;
         }
     }
-    int acc[4]={};
+    int acc[N]={};
     #pragma unroll
     for(int k=0;k<3;k++) {
         #pragma unroll
@@ -113,11 +118,11 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
                 else a=quad<3>(z[k]);
             } else a=__shfl(z[k],4*sub+p,64);
             #pragma unroll
-            for(int i=0;i<4;i++) acc[i]=dot(a,v[i][k][p],acc[i]);
+            for(int i=0;i<N;i++) acc[i]=dot(a,v[i][k][p],acc[i]);
         }
     }
     #pragma unroll
-    for(int i=0;i<4;i++) {
+    for(int i=0;i<N;i++) {
         int a=acc[i];
         if constexpr(Quad) {
             a+=__shfl_xor(a,32,64);
@@ -136,16 +141,16 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
         }
         acc[i]=a;
     }
-    __shared__ float values[8][16];
-    if(sub<4){
+    __shared__ float values[8][Width];
+    if(sub<N){
         if constexpr(!Early) step=t.step[expert*2048+col+sub];
         int dotval=acc[0];
         #pragma unroll
-        for(int i=1;i<4;i++) if(sub==i) dotval=acc[i];
-        values[route][4*group+sub]=f32(bf((float(dotval)*scale)*step))*t.prob[route];
+        for(int i=1;i<N;i++) if(sub==i) dotval=acc[i];
+        values[route][N*group+sub]=f32(bf((float(dotval)*scale)*step))*t.prob[route];
     }
     __syncthreads();
-    if(tid<16) {
+    if(tid<Width && (!(2048%Width) || first+tid>=base)) {
         float a=values[0][tid]+values[2][tid];
         float b=values[1][tid]+values[3][tid];
         float c=values[4][tid]+values[6][tid];
@@ -167,6 +172,9 @@ extern "C" int ffn_tail(const uint16_t* gate,const unsigned* code,const float* s
         C(13);C(14);C(15);C(16);C(17);C(18);
         C(19);C(20);C(21);C(22);C(23);C(24);C(25);
         #undef C
+        #define WIDTH(I,N) case I: tail16<18,N><<<(2048+4*N-1)/(4*N),512,0,stream>>>(t);break
+        WIDTH(26,2);WIDTH(27,3);WIDTH(28,6);
+        #undef WIDTH
         default:return hipErrorInvalidValue;
     }
     return int(hipGetLastError());

@@ -70,7 +70,10 @@ def study(cases,paths,plan,report,args):
     print("same contract FP32+INT32 reference",rec["py"],flush=True)
     save()
     valid=[31]
-    for m in (12,13,14,15,16,17,18):
+    modes=(12,13,18,26,27,28) if args.tail_width else (12,13,14,15,16,17,18)
+    if args.tail_width:
+        rec["widths"]={12:16,13:16,18:16,26:8,27:12,28:24}
+    for m in modes:
         delta=torch.zeros(3,device="cuda",dtype=torch.long)
         for d in rows.values():
             if m==13:
@@ -78,8 +81,10 @@ def study(cases,paths,plan,report,args):
             else:
                 y,q,s=dispatch(old,new,d,m,True)
                 delta[1]+=(q!=d["codes"]).sum()
-                delta[2]+=(s!=d["scale"]).sum()
-            delta[0]+=(y!=d["output"]).sum()
+                delta[2]+=(s.view(torch.int32)!=d["scale"].view(torch.int32)).sum()
+                normal=dispatch(old,new,d,m)
+                delta[0]+=(normal.view(torch.int16)!=d["output"].view(torch.int16)).sum()
+            delta[0]+=(y.view(torch.int16)!=d["output"].view(torch.int16)).sum()
         rec["errors"][m]=delta.tolist()
         if not any(rec["errors"][m]): valid.append(m)
         print("tail",m,rec["errors"][m],flush=True)

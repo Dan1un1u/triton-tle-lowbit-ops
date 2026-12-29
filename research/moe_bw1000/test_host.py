@@ -31,6 +31,19 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(args.extra,flags)
         self.assertEqual(launch.command(args)[-5:],["moe",*flags])
 
+    def test_decode_wave_coverage(self):
+        for n in (2,3,4,6):
+            owned=[]
+            for base in range(0,2048,4*n):
+                start=min(base,2048-4*n)
+                for group in range(4):
+                    for sub in range(n):
+                        col=start+n*group+sub
+                        self.assertLess(col*768+767,2048*768)
+                        if col>=base:
+                            owned.append(col)
+            self.assertEqual(owned,list(range(2048)))
+
     def test_e5m6(self):
         # Enumerate both signs, both parities of a tie, and the subnormal range.
         import struct

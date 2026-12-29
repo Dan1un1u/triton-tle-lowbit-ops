@@ -193,6 +193,7 @@ def main():
     parser.add_argument("--decode-chain",action="store_true",help="Factorial Decode composition")
     parser.add_argument("--router",action="store_true",help="Interleave Router reads with residual and Norm")
     parser.add_argument("--tails",action="store_true")
+    parser.add_argument("--tail-width",action="store_true")
     parser.add_argument("--coop",action="store_true",help="Numerical and speed probes only")
     parser.add_argument("--square",nargs="+",type=int,help="Isolate native MMAC variants")
     parser.add_argument("--side",nargs="+",help="Wave-private register and LDS operand experiments")
@@ -386,7 +387,7 @@ def main():
             from ffn_replay import study
         elif args.router:
             from ffn_router import study
-        elif args.tails:
+        elif args.tails or args.tail_width:
             from ffn_epilogue import study
         else:
             from ffn_decode import study
