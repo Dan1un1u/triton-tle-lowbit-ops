@@ -47,6 +47,11 @@ def prepare(root,d,report):
                           lds=k.metadata.shared,inputs=[keep(x) for x in par],
                           nbytes=out.numel()*out.element_size(),result=pmc.digest(data(out))))
 
+    if report.get("message_pmc"):
+        from ffn_return_pmc import prepare as messages
+        messages(record,d,report)
+        (root/"record.json").write_text(json.dumps(opset))
+        return opset
     stamp={}
     meta=ops.maps(d["counts"])
     h=ops.gate(d,meta,stamp)
@@ -88,6 +93,7 @@ def profile(d,report):
         kernels=prepare(folder,d,report)
         if "map_cert" in report: record["map_cert"]=report["map_cert"]
         if "edge_timing" in report: record["edge_timing"]=report["edge_timing"]
+        if "transport_validation" in report:record["transport_validation"]=report["transport_validation"]
         record["kernels"]=[{k:v for k,v in item.items() if k not in ("inputs","result")} for item in kernels]
         launch=[sys.executable,"-B",str(Path(pmc.__file__).resolve()),"--replay",name]
         subprocess.run(launch,check=True,timeout=90)

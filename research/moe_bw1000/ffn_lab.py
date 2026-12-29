@@ -209,6 +209,7 @@ def main():
                    help="AITER shuffled W16A16 kernels using the official image layout")
     parser.add_argument("--pmc",action="store_true")
     parser.add_argument("--edge-pmc",action="store_true",help="Post RMSNorm, full row quantization and next-norm join")
+    parser.add_argument("--message-pmc",action="store_true",help="M168 counter replay for the full Down message")
     parser.add_argument("--bucket-pmc",action="store_true",help="Stable ordering, cold and hot buffer counters")
     parser.add_argument("--compiler-pair",action="store_true",help="Compile identical TTIR via project and image HCU plugins")
     parser.add_argument("--exchange-ir",action="store_true",help="Time all four HCU TTGIR producer and consumer combinations")
@@ -321,6 +322,7 @@ def main():
     if args.lane_transport: assert args.transport and not args.direct_peak and not args.row_receive
     if args.fractional_steps: assert args.lane_transport
     if args.publish_width: assert args.fractional_steps
+    if args.message_pmc: assert args.pmc and not (args.edge_pmc or args.transport or args.decode or args.map_ir)
     if args.stretch_ir: assert args.map_ir and args.compiler_pair and not args.lead_ir
     if args.map_ir:
         assert args.compiler_pair!=args.pmc and not args.exchange_ir and not args.decode
@@ -612,7 +614,8 @@ def main():
         if args.edge_pmc:
             assert not args.decode
             report["edge_pmc"]=True
-        profile(load(paths[-2 if args.edge_pmc else -1]),report)
+        if args.message_pmc:report["message_pmc"]=True
+        profile(load(paths[-2 if args.edge_pmc or args.message_pmc else -1]),report)
         return
     if args.stagger:
         from ffn_stagger import trial
