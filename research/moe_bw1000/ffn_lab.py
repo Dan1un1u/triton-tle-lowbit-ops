@@ -194,6 +194,7 @@ def main():
     parser.add_argument("--router",action="store_true",help="Interleave Router reads with residual and Norm")
     parser.add_argument("--tails",action="store_true")
     parser.add_argument("--tail-width",action="store_true")
+    parser.add_argument("--code-layout",action="store_true")
     parser.add_argument("--coop",action="store_true",help="Numerical and speed probes only")
     parser.add_argument("--square",nargs="+",type=int,help="Isolate native MMAC variants")
     parser.add_argument("--side",nargs="+",help="Wave-private register and LDS operand experiments")
@@ -251,6 +252,10 @@ def main():
         import ffn_round
         ffn_round.exhaustive(report,range(12,17) if args.sigmoid else ())
         for name in report["arms"]: validate_grid(name,report)
+    if args.code_layout:
+        from ffn_code_layout import study
+        study(paths,report,args,load,oracle,check)
+        return
     if args.stripe:
         from ffn_stripe import study
         study(report)

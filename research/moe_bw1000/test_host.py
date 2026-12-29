@@ -31,6 +31,16 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(args.extra,flags)
         self.assertEqual(launch.command(args)[-5:],["moe",*flags])
 
+    def test_code_address(self):
+        for a in (1,16,128,65536):
+            for r in range(65536):
+                base=(r//a)*(768*a)+(r%a)*128
+                for k in (0,5):
+                    p=base+k*(a*128)+127
+                    block,offset=divmod(p,768*a)
+                    step,within=divmod(offset,128*a)
+                    self.assertEqual((block*a+within//128,step*128+within%128),(r,k*128+127))
+
     def test_decode_wave_coverage(self):
         for n in (2,3,4,6):
             owned=[]

@@ -25,7 +25,7 @@ def recover(w,mode):
 
 
 @triton.jit
-def _read_panel(X,W,S,U,Y,t,j,M:tl.constexpr,P:tl.constexpr,K:tl.constexpr):
+def _read_panel(X,W,S,U,Y,t,j,M:tl.constexpr,P:tl.constexpr,K:tl.constexpr,A:tl.constexpr=1):
     off=t&65535
     e=(t>>16)&127
     i=tl.arange(0,M)
@@ -34,7 +34,10 @@ def _read_panel(X,W,S,U,Y,t,j,M:tl.constexpr,P:tl.constexpr,K:tl.constexpr):
     row=tl.where(valid,r,off)
     b=tl.arange(0,128)
     col=j*128+b
-    ax=X+row[:,None]*768+b[None,:]
+    if A==0:
+        ax=X+row[:,None]*832+b[None,:]
+    else:
+        ax=X+((row//A)*(768*A)+(row%A)*128)[:,None]+b[None,:]
     wc=(col//P)*(P*768)+(col%P)*K
     wi=(b//K)*(P*K)+b%K
     bw=W+e*2048*768+wc[None,:]+wi[:,None]
@@ -44,7 +47,7 @@ def _read_panel(X,W,S,U,Y,t,j,M:tl.constexpr,P:tl.constexpr,K:tl.constexpr):
             wk=u*P
         else:
             wk=(u//K)*(P*K)+u%K
-        z=tl.dot(tl.load(ax+u),tl.load(bw+wk),z,out_dtype=tl.int32)
+        z=tl.dot(tl.load(ax+u*(A if A>1 else 1)),tl.load(bw+wk),z,out_dtype=tl.int32)
     sx=tl.load(S+row)
     sw=tl.load(U+2048*e+col)
     v=_bf(z.to(tl.float32)*sx[:,None]*sw[None,:],True)
@@ -52,21 +55,24 @@ def _read_panel(X,W,S,U,Y,t,j,M:tl.constexpr,P:tl.constexpr,K:tl.constexpr):
 
 
 @triton.jit
-def _shared_dw(X,W,S,U,Packet,Y,P:tl.constexpr,K:tl.constexpr):
+def _shared_dw(X,W,S,U,Packet,Y,P:tl.constexpr,K:tl.constexpr,A:tl.constexpr=1):
     pid=tl.program_id(0)
     t=tl.load(Packet+pid//16)
     n=t>>23
     if n>64:
-        _read_panel(X,W,S,U,Y,t,pid%16,128,P,K)
+        _read_panel(X,W,S,U,Y,t,pid%16,128,P,K,A)
     elif n>32:
-        _read_panel(X,W,S,U,Y,t,pid%16,64,P,K)
+        _read_panel(X,W,S,U,Y,t,pid%16,64,P,K,A)
     elif n>0:
-        _read_panel(X,W,S,U,Y,t,pid%16,32,P,K)
+        _read_panel(X,W,S,U,Y,t,pid%16,32,P,K,A)
 
 
-def down(x,w,s,u,packet,mode,ptr=None):
+def down(x,w,s,u,packet,mode,ptr=None,activation=1):
     y=x.new_empty((65536,2048),dtype=torch.bfloat16)
-    obj=_shared_dw[(639*16,)](x,w,s,u,packet,y,*LAYOUTS[mode],num_warps=8,num_stages=2,
+    p,k=LAYOUTS[mode]
+    # A singleton N panel is contiguous for every Q. Q=128 avoids
+    # dynamic quotient/remainder by 768 inside a six-iteration loop.
+    obj=_shared_dw[(639*16,)](x,w,s,u,packet,y,p,128 if p==1 else k,activation,num_warps=8,num_stages=2,
                                sched_latency="mmac5-ds10",enable_fp_fusion=False)
     if ptr is not None: ptr["down"]=obj
     return y
