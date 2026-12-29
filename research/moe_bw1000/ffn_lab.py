@@ -202,6 +202,7 @@ def main():
     parser.add_argument("--code-layout",action="store_true")
     parser.add_argument("--gate-layout",action="store_true")
     parser.add_argument("--orientation",action="store_true")
+    parser.add_argument("--siblings",action="store_true")
     parser.add_argument("--quarter-dw",action="store_true")
     parser.add_argument("--after-moe",action="store_true",help="Decode residual and next hidden projection")
     parser.add_argument("--sectors",action="store_true",help="Match tail lanes to a Prefill 128-byte panel")
@@ -270,6 +271,10 @@ def main():
         return
     if args.quarter_dw:
         from ffn_quarter_dw import study
+        study(paths,report,args,load,oracle,check)
+        return
+    if args.siblings:
+        from ffn_siblings import study
         study(paths,report,args,load,oracle,check)
         return
     if args.orientation:
