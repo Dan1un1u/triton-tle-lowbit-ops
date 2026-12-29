@@ -1113,6 +1113,23 @@ class SegmentLayout(unittest.TestCase):
         with self.assertRaises(AssertionError):
             sensitivity(data,trial)
 
+    def test_top8_order(self):
+        # Sort-key interpretation on the complete finite BF16 grid.
+        def key(u,i):
+            if u&32767==0:
+                u=0
+            return ((u^(65535 if u&32768 else 32768))<<7)|(127-i)
+        words=list(range(0xff7f,0x8000,-1))+list(range(0x7f80))
+        self.assertEqual(key(0,0),key(0x8000,0))
+        self.assertGreater(key(words[0],127),0)
+        for x,y in zip(words,words[1:]):
+            self.assertLess(key(x,0),key(y,127))
+        for u in words:
+            k=key(u,33)
+            self.assertEqual(127-(k&127),33)
+            b=k>>7
+            self.assertEqual(b^(32768 if b&32768 else 65535),u)
+
     def test_peak_messages(self):
         import itertools
         from ffn_deferred import tradeoff

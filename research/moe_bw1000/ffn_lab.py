@@ -270,6 +270,7 @@ def main():
     parser.add_argument("--post",action="store_true",help="Post-Attention through selection using the extra --trace-post capture")
     parser.add_argument("--materialized",action="store_true",help="With --vendor-solution, check FP16 endpoints for optimized independent ops")
     parser.add_argument("--activation-cost",action="store_true")
+    parser.add_argument("--top-eight",action="store_true",help="M141 exact TopK and stable histograms")
     parser.add_argument("--stripe",action="store_true",help="Check gfx936 direct-to-LDS word order and red zones")
     parser.add_argument("--force-full",action="store_true",help="Identical executable with and without padded dots")
     parser.add_argument("--compress",action="store_true",help="Changed post-Down compression, diagnostic only")
@@ -311,6 +312,9 @@ def main():
     if args.messages:
         from ffn_deferred import measure
         return measure(report["reference"]["encode"])
+    if args.top_eight:
+        from ffn_selection import study
+        return study(paths,report,args,load)
     if any(arm in EXACT and EXACT[arm][0]>=0 for arm in report["arms"]):
         import ffn_round
         ffn_round.exhaustive(report,range(12,17) if args.sigmoid else ())
