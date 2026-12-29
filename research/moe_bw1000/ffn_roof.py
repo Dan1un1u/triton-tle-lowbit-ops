@@ -1,0 +1,45 @@
+"""Attainable instruction rates, not nominal silicon limits or substitute model scores."""
+from pathlib import Path
+import ctypes as ct
+import json
+
+import torch
+
+from bench_five import paired
+from ffn_native import library
+
+
+def run(report,args):
+    lib,sig=library("ffn_roof")
+    fn=lib.ffn_roof
+    fn.argtypes=[ct.c_void_p,ct.c_int,ct.c_void_p,ct.c_void_p]
+    fn.restype=ct.c_int
+    a=torch.full((1<<27,),0x01010101,device="cuda",dtype=torch.int32)
+    b=torch.randint(-(1<<30),1<<30,a.shape,device=a.device,dtype=a.dtype)
+    def kernel(mode):
+        def inner():
+            x=a if mode<20 else b
+            n={21:1<<24,22:1<<27}.get(mode,1280*256)
+            y=x.new_empty((n,))
+            ret=fn(torch.cuda.current_stream().cuda_stream,mode,x.data_ptr(),y.data_ptr())
+            if ret: raise RuntimeError(f"probe launch failed {ret}")
+            return y
+        return inner
+    methods={str(i):kernel(i) for i in (1,4,8,16,21,22)}
+    times,outs=paired(methods,rounds=report["rounds"],burst=args.burst)
+    rates={}
+    for name,y in outs.items():
+        t=times["median_us"][name]
+        if int(name)<20:
+            assert bool((y==4*32*4096).all())
+            ops=1280*4*4096*2*16*16*32
+            rates[name]=dict(ops=ops,TOPs=ops/t/1.e6)
+        else:
+            if name=="22": assert torch.equal(y,b)
+            else: assert torch.equal(y,b.view(-1,8,1024).sum(1,dtype=torch.int32).flatten())
+            size=(b.numel()+y.numel())*4
+            rates[name]=dict(bytes=size,GBs=size/t/1.e3)
+    print("hardware probes",rates,flush=True)
+    result=dict(dev=report["device"],bus=report["bus"],study=report["study"],code=sig,
+                timings=times,rates=rates,verified=True)
+    Path("ffn-roof.json").write_text(json.dumps(result,allow_nan=False)+"\n")

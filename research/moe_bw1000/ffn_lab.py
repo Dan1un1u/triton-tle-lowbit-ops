@@ -138,6 +138,7 @@ def main():
     parser.add_argument("--parts",action="store_true")
     parser.add_argument("--vendor",action="store_true")
     parser.add_argument("--pmc",action="store_true")
+    parser.add_argument("--roof",action="store_true")
     parser.add_argument("--coop",action="store_true",help="Numerical and speed probes only")
     parser.add_argument("--square",nargs="+",type=int,help="Isolate native MMAC variants")
     args=parser.parse_args()
@@ -163,6 +164,10 @@ def main():
     report["model_load"]=utilization(counts)
     paths=sorted(cases.glob("block*-layer*.pt"))
     assert len(paths)==4 and plan["rounds"]>=3 and args.burst>=1
+    if args.roof:
+        import ffn_roof
+        ffn_roof.run(report,args)
+        return
     if args.pmc:
         from ffn_pmc import profile
         profile(load(paths[-1]),report)
