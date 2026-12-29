@@ -123,14 +123,21 @@ def decode(cases,paths,plan,r,args):
     r["reference"]={k:max(errs,key=lambda q:q[j]) for j,k in ((1,"out"),(2,"encoded"))}
     assert max(max(x[1:]) for x in errs)<.01
     toks=[(l,step) for step in (0,43,86,126) for l in (0,12,24,47)]
-    modes=[31,*LAYOUTS]
+    sector=getattr(args,"sectors",False)
+    modes=[31,18,19,20,21,*range(40,52)] if sector else [31,*LAYOUTS]
+    r["sector_map"]={mode:(19+(mode-40)%3 if mode>=40 else mode) for mode in modes}
+    weights={}
     table={}
     for mode in modes:
+        layout=r["sector_map"][mode]
         stage={}
         for l in (0,12,24,47):
             raw=rows[l,0]["dw"]
-            stage[l]=raw if mode==31 else panel(raw,mode)
-            if mode!=31: assert torch.equal(recover(stage[l],mode),raw)
+            if (l,layout) not in weights:
+                w=raw if layout in (31,18) else panel(raw,layout)
+                if layout!=31: assert torch.equal(recover(w,layout),raw)
+                weights[l,layout]=w
+            stage[l]=weights[l,layout]
         alt={i:dict(d,dw=stage[i[0]]) for i,d in rows.items()}
         err=torch.zeros(4,dtype=torch.long,device="cuda")
         for i,d in alt.items():
@@ -156,4 +163,4 @@ def decode(cases,paths,plan,r,args):
         r["times"][name]=t
         print("M85",name,t["us_per_layer"],flush=True)
     r["verified"]=True
-    Path("ffn-shared-decode.json").write_text(json.dumps(r,allow_nan=False)+"\n")
+    Path("ffn-sectors.json" if sector else "ffn-shared-decode.json").write_text(json.dumps(r,allow_nan=False)+"\n")

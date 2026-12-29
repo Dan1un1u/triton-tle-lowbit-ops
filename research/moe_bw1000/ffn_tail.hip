@@ -27,20 +27,28 @@ __device__ __forceinline__ float rowmax(float x) {
 
 // One 16-lane group per N columns. If 4*N does not divide 2048,
 // shift the last panel left but suppress all overlapping stores.
-template<int kind,int N=4>
+template<int kind,int N=4,int Sector=0>
 __global__ __launch_bounds__(512) void tail16(Task t) {
     using V=unsigned __attribute__((ext_vector_type(4)));
     using Four=uint16_t __attribute__((ext_vector_type(4)));
     int tid=threadIdx.x, lane=tid%64, route=tid/64;
-    static_assert(N==4 || (kind==18 && N>0 && N<=16));
-    constexpr int Width=4*N;
+    constexpr bool Eight=Sector>=3;
+    constexpr bool Stripe=Sector==1 || Sector==2 || Sector==4;
+    constexpr int Groups=Eight?8:4;
+    static_assert(N==4 || (kind==18 && N>0 && N<=16) || (Eight && N==2));
+    static_assert(!Sector || (kind>=19 && kind<=21 && N*Groups==16));
+    constexpr int Width=Groups*N;
     int expert=t.ids[route],base=blockIdx.x*Width,first=base;
     if constexpr(2048%Width) first=min(base,2048-Width);
     constexpr bool Quad=kind==16 || kind==17;
     constexpr bool Early=kind==17 || kind>=18;
     int sub=Quad?lane/4:lane%16, group=Quad?lane%4:lane/16;
-    int col=first+N*group;
-    V v[N][3];
+    if constexpr(Sector==2) { sub=(lane&7)+8*(lane>>5); group=lane/8%4; }
+    if constexpr(Eight) { sub=lane%8; group=lane/8; }
+    constexpr int Step=Stripe?Groups:1;
+    int col=first+(Stripe?group:N*group);
+    constexpr int Fetch=Eight?6:3;
+    V v[N][Fetch];
     // M85. Fold the K-panel index into the GEMV address. Loading a
     // different physical weight must not change the order of the DOT4s.
     constexpr int P=kind==19?16:((kind==20||kind==22||kind==24)?128:(kind>=21?2048:1));
@@ -48,15 +56,15 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
     const V* weight=reinterpret_cast<const V*>(t.weight)+expert*2048*48;
     if constexpr(P==1) weight=reinterpret_cast<const V*>(t.weight)+(expert*2048+col)*48+sub;
     float step;
-    if constexpr(Early) step=t.step[expert*2048+col+(sub%N)];
+    if constexpr(Early) step=t.step[expert*2048+col+Step*(sub%N)];
     #pragma unroll
     for(int i=0;i<N;i++)
         #pragma unroll
-        for(int k=0;k<3;k++) {
+        for(int k=0;k<Fetch;k++) {
             if constexpr(P==1) v[i][k]=weight[i*48+k*16];
             else {
-                int word=k*16+sub;
-                int offset=(col/P)*(P*48)+(word/Q)*(P*Q)+(col%P+i)*Q+word%Q;
+                int word=k*(Eight?8:16)+sub;
+                int offset=(col/P)*(P*48)+(word/Q)*(P*Q)+(col%P+i*Step)*Q+word%Q;
                 v[i][k]=weight[offset];
             }
         }
@@ -107,7 +115,7 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
     }
     int acc[N]={};
     #pragma unroll
-    for(int k=0;k<3;k++) {
+    for(int k=0;k<Fetch;k++) {
         #pragma unroll
         for(int p=0;p<4;p++) {
             unsigned a;
@@ -116,7 +124,8 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
                 else if(p==1) a=quad<1>(z[k]);
                 else if(p==2) a=quad<2>(z[k]);
                 else a=quad<3>(z[k]);
-            } else a=__shfl(z[k],4*sub+p,64);
+            } else if constexpr(Eight) a=__shfl(z[k/2],4*(sub+8*(k%2))+p,64);
+            else a=__shfl(z[k],4*sub+p,64);
             #pragma unroll
             for(int i=0;i<N;i++) acc[i]=dot(a,v[i][k][p],acc[i]);
         }
@@ -132,8 +141,12 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
             #pragma unroll
             for(int j=8;j;j>>=1) a+=__shfl_xor(a,j,16);
         } else {
-            a+=__builtin_amdgcn_mov_dpp(a,0x128,15,15,false);
-            a+=__builtin_amdgcn_mov_dpp(a,0x124,15,15,false);
+            if constexpr(Sector==2) a+=__shfl_xor(a,32,64);
+            else if constexpr(!Eight) a+=__builtin_amdgcn_mov_dpp(a,0x128,15,15,false);
+            // The two 8-lane subgroups may own different columns.
+            // Rotate-4 across 16 lanes would leak a neighbor into the sum.
+            if constexpr(Eight || Sector==2) a+=__builtin_amdgcn_ds_swizzle(a,(4<<10)|31);
+            else a+=__builtin_amdgcn_mov_dpp(a,0x124,15,15,false);
             if constexpr(!Quad) {
                 a+=__builtin_amdgcn_mov_dpp(a,0x4e,15,15,false);
                 a+=__builtin_amdgcn_mov_dpp(a,0xb1,15,15,false);
@@ -147,7 +160,7 @@ __global__ __launch_bounds__(512) void tail16(Task t) {
         int dotval=acc[0];
         #pragma unroll
         for(int i=1;i<N;i++) if(sub==i) dotval=acc[i];
-        values[route][N*group+sub]=f32(bf((float(dotval)*scale)*step))*t.prob[route];
+        values[route][col-first+Step*sub]=f32(bf((float(dotval)*scale)*step))*t.prob[route];
     }
     __syncthreads();
     if(tid<Width && (!(2048%Width) || first+tid>=base)) {
@@ -175,6 +188,14 @@ extern "C" int ffn_tail(const uint16_t* gate,const unsigned* code,const float* s
         #define WIDTH(I,N) case I: tail16<18,N><<<(2048+4*N-1)/(4*N),512,0,stream>>>(t);break
         WIDTH(26,2);WIDTH(27,3);WIDTH(28,6);
         #undef WIDTH
+        // K128 columns shared by Prefill and Decode. One wave always
+        // produces a 16-column panel, changing only its lane assignment.
+        #define S(I,K,N,G) case I: tail16<K,N,G><<<128,512,0,stream>>>(t);break
+        #define THREE(I,N,G) S(I,19,N,G);S(I+1,20,N,G);S(I+2,21,N,G)
+        THREE(40,4,1); THREE(43,4,2);
+        THREE(46,2,3); THREE(49,2,4);
+        #undef THREE
+        #undef S
         default:return hipErrorInvalidValue;
     }
     return int(hipGetLastError());

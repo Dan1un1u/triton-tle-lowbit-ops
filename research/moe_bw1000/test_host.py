@@ -424,6 +424,41 @@ class AuditTest(unittest.TestCase):
             s["comparisons"][some]={t:{"pairs_ms":[v]*4} for t in screening.TIMES}
         self.assertEqual(screening.ablation(s)["wall"]["ci95_block_ms"],[3.,3.])
 
+    def test_tail_ownership(self):
+        # Decode reads each (output channel, 16-byte word) exactly once per
+        # expert. Reordering words must keep the reduction within an owner.
+        for s in range(5):
+            width=8 if s>=3 else 16
+            groups=64//width
+            n=16//groups
+            step=groups if s in (1,2,4) else 1
+            def owner(lane):
+                if s==2: return lane//8%4, lane%8+8*(lane//32)
+                return divmod(lane,width)
+            reads=[]
+            writers=[]
+            first=[]
+            for lane in range(64):
+                g,h=owner(lane)
+                group=[g0 for g0 in range(64) if owner(g0)[0]==g]
+                self.assertEqual(sorted(owner(x)[1] for x in group),list(range(width)))
+                for mask in ([32] if s==2 else [8] if width==16 else [])+[4,2,1]:
+                    self.assertEqual(g,owner(lane^mask)[0])
+                for i in range(n):
+                    col=(g if step!=1 else g*n)+step*i
+                    if h==i: writers.append(col)
+                    for j in range(48//width):
+                        word=width*j+h
+                        reads.append((col,word))
+                        # Each lane consumes four DOT4 words from its
+                        # corresponding position in the shared row.
+                        self.assertEqual(divmod(word,16),
+                                         (j//2,h+8*(j%2)) if s>=3 else (j,h))
+                        if i==j==0: first.append(col*8+word%8+(word//8)*128)
+            self.assertEqual(sorted(reads),[(c,k) for c in range(16) for k in range(48)])
+            self.assertEqual(sorted(writers),list(range(16)))
+            if s==4: self.assertEqual(first,list(range(64)))
+
     def test_telemetry(self):
         with self.assertRaises(ValueError):
             device_stats.sensors("gpu7")
