@@ -52,6 +52,20 @@ class TestStudy(unittest.TestCase):
         self.assertEqual(r["delta_fields"]["change"],0)
         self.assertEqual(r["delta_em"]["change"],-.5)
 
+    def test_shared_prefix(self):
+        from trace_summary import predictions,layer_stats
+        block=[dict(case=2,first_forced=1,first_natural=1,pre_eos=1,em_change=-1,
+                    same_first=1,left_gap=.1,right_gap=0,l2_at_first=.03)]
+        steps=[[2,1,0],[.1,0,1]]+[[5,3,1]]*126
+        pred=predictions([dict(case=2,logits=dict(prefix=44,gap_series=steps))],block)
+        self.assertEqual(pred["unchanged_choice_gap"]["n"],1)
+        self.assertEqual(pred["changed_choice_gap"]["n"],1)
+        self.assertEqual(pred["flip_ties"],1)
+        summary=layer_stats([dict(routes=dict(weights_l2=.7,changed=3,count=12,
+                                             small_margin=4,small_margin_changed=2))],False)
+        self.assertEqual(summary["routes"]["tight_rate"],.5)
+        self.assertEqual(summary["routes"]["other_rate"],.125)
+
     def test_grid(self):
         import variant as v
         for kind in ("reverse", "shift"):
