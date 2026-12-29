@@ -16,6 +16,7 @@ import numpy as np
 import confirm
 import decision
 import resolution
+import tables
 import decompose
 from analyse import as_rows
 from export import BINARIES
@@ -129,6 +130,8 @@ if __name__=="__main__":
         verify_panel(diag)
         equivalent(load(diag/"resolution.json"),resolution.plan(load(diag/"decision.json")))
         verify_panel(validation)
+        for root,fresh,name in ((diag,False,"DIAGNOSIS.md"),(validation,True,"CONFIRMATION.md")):
+            assert tables.render(root,fresh)==(BASE.parent/name).read_text(encoding="utf8"),name
         equivalent(load(validation/"confirm.json"),confirm.summarize(diag,validation))
         equivalent(load(BASE/"replay"/"summary.json"),aggregate(BASE/"replay"))
     print("PASS")
