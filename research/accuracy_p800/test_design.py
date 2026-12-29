@@ -16,6 +16,16 @@ import pv_features
 
 
 class TestStudy(unittest.TestCase):
+    def test_planning(self):
+        from resolution import estimate, SIZES
+        import math
+        items = {k:dict(lost=2, gained=1, n=12) for k in SIZES}
+        result = estimate(items)
+        self.assertAlmostEqual(result["approx_null_se"],math.sqrt(sum(.25/n for n in SIZES.values()))/3)
+        reverse = {k:dict(lost=1, gained=2, n=12) for k in SIZES}
+        self.assertEqual(result,estimate(reverse))
+        self.assertGreater(result["approx_detection_80"],result["approx_half_width_95"])
+
     def test_halves(self):
         import csv
         import halves

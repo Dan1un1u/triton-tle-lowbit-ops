@@ -15,6 +15,7 @@ import numpy as np
 
 import confirm
 import decision
+import resolution
 import decompose
 from analyse import as_rows
 from export import BINARIES
@@ -126,6 +127,7 @@ if __name__=="__main__":
     if not args.release_only:
         diag,validation=BASE/"diagnosis",BASE/"confirmation"
         verify_panel(diag)
+        equivalent(load(diag/"resolution.json"),resolution.plan(load(diag/"decision.json")))
         verify_panel(validation)
         equivalent(load(validation/"confirm.json"),confirm.summarize(diag,validation))
         equivalent(load(BASE/"replay"/"summary.json"),aggregate(BASE/"replay"))
