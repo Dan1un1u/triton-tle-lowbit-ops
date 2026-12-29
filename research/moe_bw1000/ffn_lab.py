@@ -254,6 +254,7 @@ def main():
     parser.add_argument("--balance-tail",action="store_true",help="Measure half, three-quarter and balanced Decode panels")
     parser.add_argument("--read-floor",action="store_true",help="Measure the same real expert selection with reads and checksums")
     parser.add_argument("--decode-capacity",action="store_true",help="Measure residency sensitivity of selected_mv and tail16")
+    parser.add_argument("--schedule-tail",action="store_true",help="Move the routing probability read ahead of the DOT4 tree")
     parser.add_argument("--quad-tail",type=int,choices=range(60,64),
                         help="Ablate four-lane broadcast at fixed K64 panel layout")
     parser.add_argument("--after-moe",action="store_true",help="Decode residual and next hidden projection")
@@ -314,6 +315,7 @@ def main():
     if args.balance_tail: assert args.compact_tail and not (args.quad_tail or args.scatter_tail or args.phase_tail)
     if args.read_floor: assert args.compact_tail and not (args.quad_tail or args.scatter_tail or args.phase_tail or args.balance_tail)
     if args.decode_capacity: assert args.compact_tail and not (args.quad_tail or args.scatter_tail or args.phase_tail or args.balance_tail or args.read_floor)
+    if args.schedule_tail: assert args.compact_tail and not (args.quad_tail or args.scatter_tail or args.phase_tail or args.balance_tail or args.read_floor or args.decode_capacity)
     if args.compiler_arm!="pd16": assert args.compiler_pair
     if args.exchange_ir: assert args.compiler_pair
     if args.lead_ir: assert args.map_ir and args.compiler_pair

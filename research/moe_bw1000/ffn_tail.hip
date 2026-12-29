@@ -56,6 +56,12 @@ __device__ __forceinline__ void tail_body(Task t, int tile) {
     static_assert(!Sector || (((kind>=19 && kind<=21) || Compact) && N*Groups==16) || Partial);
     constexpr int Width=Groups*N;
     int expert=t.ids[route],base=tile*Width,first=base;
+    // M171. Each expert and route is constant within a wave. The original
+    // form did not issue the probability read until *after* the DOT4 tree.
+    float route_p;
+    if constexpr(Tune&16) route_p=t.prob[route];
+    if constexpr(Tune&128) expert=__builtin_amdgcn_readfirstlane(expert);
+    if constexpr(Tune&32) __builtin_amdgcn_sched_barrier(0);
     if constexpr(2048%Width) first=min(base,2048-Width);
     constexpr bool Quad=kind==16 || kind==17 || Sector>=8;
     constexpr bool Early=kind==17 || kind>=18;
@@ -93,6 +99,8 @@ __device__ __forceinline__ void tail_body(Task t, int tile) {
                 v[i][k]=weight[offset];
             }
         }
+    // Compile-time scheduling fence only. No extra work-group barrier.
+    if constexpr(Tune&64) __builtin_amdgcn_sched_barrier(0);
     float scale;
     unsigned z[3];
     if constexpr(kind==13) {
@@ -213,7 +221,8 @@ __device__ __forceinline__ void tail_body(Task t, int tile) {
             #pragma unroll
             for(int i=1;i<N;i++) if(sub==i) dotval=acc[i];
         }
-        values[route][col-first+Step*(sub^cphase)]=f32(bf((float(dotval)*scale)*step))*t.prob[route];
+        if constexpr(!(Tune&16)) route_p=t.prob[route];
+        values[route][col-first+Step*(sub^cphase)]=f32(bf((float(dotval)*scale)*step))*route_p;
     }
     __syncthreads();
     if(tid<Width && (!(2048%Width) || first+tid>=base)) {
@@ -376,6 +385,10 @@ extern "C" int ffn_tail(const uint16_t* gate,const unsigned* code,const float* s
         case 128:balanced_tail<<<160,512,0,stream>>>(t,0);break;
         case 132:balanced_tail<<<160,512,0,stream>>>(t,1);break;
         case 136:balanced_tail<<<160,512,0,stream>>>(t,2);break;
+        #define CLOCKED(I,B) case I:tail16<60,4,5,B><<<128,512,0,stream>>>(t);break
+        CLOCKED(140,16); CLOCKED(144,16+32); CLOCKED(148,16+64);
+        CLOCKED(152,16+128); CLOCKED(156,16+32+64);
+        #undef CLOCKED
         #undef FOUR
         #undef S
         #define COHORT(I,N,P,F) case I: cohort<N,P,F><<<1024/N,64*N,0,stream>>>(t);break
