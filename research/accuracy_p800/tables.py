@@ -96,6 +96,25 @@ def render(root,fresh=False):
                 out.append(f"关闭整数 PV（{pair[1]} → {pair[0]}）平均增加 {c['saved_ms'][2]:.2f} ms，"
                            f"成对差中位数 {c['median_paired_ms'][2]:.2f} ms，"
                            f"相对代价 {pct(c['left_overhead'])}，按相邻四题成组重采样的 95% 区间为 {bounds(c['left_overhead_ci'])}%。")
+    if (root/"hotpot.json").exists():
+        out.extend(["## 检索和多跳问答",
+                    "检索主分要求按顺序给出全部八个字段。字段总数的分母为题数乘八。找到但位置错误的字段仅计入“找到”。"])
+        rows=[]
+        result=get("retrieval")
+        active=[k for k in "ABEFZU" if k in data]
+        for arm in active:
+            h=result["primary"][arm]
+            rows.append([arm,h["em"],h["n"],h["fields"],h["retrieved_anywhere"],h["n"]*8,
+                         h["by_correct_count"][7],h["zero_parsed"]])
+        out.append(frame(["方案","整题正确","题数","顺序正确","找到","字段总数","恰好错一项","无可解析字段"],rows))
+        tags={"bridge":"桥接","comparison":"比较","binary":"二元","span":"文本",
+              "all":"全部","early":"两段都在前半","split":"两段分处前后","late":"两段都在后半"}
+        out.append("下表为 HotpotQA 正确题数。两个文档分别按中点落在前 16K 或后 16K 分组。它们的分布受题目难度及构造影响。题型、答案形式与文档位置有交叉，不能相加。")
+        rows=[]
+        for cell in get("hotpot"):
+            rows.append([tags[cell["cell"]],cell["n"],*[cell["arms"][a]["em"] for a in active],
+                         cell["contrasts"]["EF"]["lost"],cell["contrasts"]["EF"]["gained"]])
+        out.append(frame(["类别","题数",*active,"E → F 失","E → F 得"],rows))
     if "three_factors" in attr:
         f=attr["three_factors"]
         out.extend(["## 原生量化的完整八组对照",

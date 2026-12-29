@@ -17,6 +17,7 @@ import confirm
 import decision
 import resolution
 import tables
+import hotpot_effect
 import casebook
 import tempfile
 import package_results
@@ -121,6 +122,7 @@ def verify_panel(folder):
         equivalent(load(folder/"attribution.json"),decompose.run(data))
     package_results.check_files(folder)
     equivalent(load(folder/"retrieval.json"),package_results.retrieval_check(load(folder/"fields.json"),data))
+    equivalent(load(folder/"hotpot.json"),hotpot_effect.assess(load(folder/"support.json"),data))
     if set("NM") <= set(data):
         ids=load(BASE.parent/"ups.json")
         equivalent(load(folder/"upstream.json"),upstream_cases.summarize(folder,folder,ids))

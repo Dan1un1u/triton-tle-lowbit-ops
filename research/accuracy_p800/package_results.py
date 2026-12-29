@@ -16,6 +16,7 @@ import confirm
 import decision
 import decompose
 import lookup_effect
+import hotpot_effect
 import resolution
 import tables
 import upstream_cases
@@ -65,7 +66,7 @@ def check_files(src):
                     assert row["task"] in DOMAINS
 
 
-def make(src,slots,dest,diagnosis=None):
+def make(src,slots,dest,support,diagnosis=None):
     fresh=diagnosis is not None
     check_files(src)
     d=decompose.load(src)
@@ -81,12 +82,21 @@ def make(src,slots,dest,diagnosis=None):
     assert decompose.aligned(d,sorted(d))[0]==list(range(n))
     retrieved=read(slots)
     field_stats=retrieval_check(retrieved,d)
+    support_rows=read(support)
+    for item in support_rows.values():
+        assert set(item)=={"kind","form","halves","chunks","input_sha256"}
+        assert item["kind"] in ("comparison","bridge") and item["form"] in ("span","binary")
+        assert item["halves"] in ("early","late","split")
+        assert len(item["chunks"])==2 and set(item["chunks"])<=set(range(4))
+    supports=hotpot_effect.assess(support_rows,d)
     panel=dest/("confirmation" if fresh else "diagnosis")
     panel.mkdir(parents=True)
     for f in ("requests.csv","forks.csv","runs.json"):
         shutil.copyfile(src/f,panel/f)
     shutil.copyfile(slots,panel/"fields.json")
     save(panel/"retrieval.json",field_stats)
+    shutil.copyfile(support,panel/"support.json")
+    save(panel/"hotpot.json",supports)
     save(panel/"attribution.json",decompose.run(d))
     scores=decision.describe(panel)
     save(panel/"decision.json",scores)
@@ -113,6 +123,7 @@ if __name__=="__main__":
     p.add_argument("source",type=Path)
     p.add_argument("fields",type=Path)
     p.add_argument("destination",type=Path,help="evidence directory within a fresh output location")
+    p.add_argument("--support",type=Path,required=True,help="anonymous support positions from hotpot_positions.py")
     p.add_argument("--diagnosis",type=Path,help="previous diagnostic panel for independently locked validation")
     args=p.parse_args()
-    make(args.source,args.fields,args.destination,args.diagnosis)
+    make(args.source,args.fields,args.destination,args.support,args.diagnosis)
