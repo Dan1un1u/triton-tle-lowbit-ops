@@ -75,6 +75,13 @@ def check_graphs(raw,plan):
         assert q["layers_steps"]==508 and q["checks"]==[0]*4 and q["chain_mismatch"]==0
     else:
         assert "shared_dw" not in x
+    if plan.get("release_row_control"):
+        assert solo and packed and plan["task"]=="fixed" and plan["verify_projection"]
+        single=raw["single_copy"]
+        assert single["copies"]==1 and single["mode"]==layout and single["bytes_released"]==9*1024**3
+        assert single["allocated_before"]-single["allocated_after"]==single["bytes_released"]
+    else:
+        assert "single_copy" not in raw
     body={k:v for k,v in x.items() if k!="id"}
     assert x["id"]==hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()
     assert x["mode"]==mode and x.get("standalone",False)==solo
@@ -213,6 +220,7 @@ def split(src):
             key=row["arm"].removesuffix("+cross")
             if key in DW: assert h["down_panel"]==dict(calls=192,mode=DW[key])
             else: assert "down_panel" not in h
+            assert h.get("single_copy",False)==plan.get("release_row_control",False)
             if key in PITCH:
                 assert h["pitch"]=={"calls":192,"stride":PITCH[key]} and "rms" in h["binaries"]
             assert h["binaries"]==plan["proof"]["binaries"][row["arm"]]

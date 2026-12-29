@@ -182,6 +182,11 @@ class AuditTest(unittest.TestCase):
         for k in [None,62,66,70,74,78]:
             opt=["--packed-decode",str(k),"--compact-proof","z"] if k else []
             self.assertEqual(launch.parse([*common,*opt,"--rounds","6","fixed"]).packed_decode,k)
+        opt=("--packed-decode 62 --compact-proof z --verify-projection --release-row-control fixed").split()
+        with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):
+            launch.parse(common+opt)
+        solo=[x.replace("--decode-pair","--solo-decode") for x in common if x!="s296"]
+        self.assertTrue(launch.parse(solo+opt).release_row_control)
         for bad in ("--packed-decode 62","--compact-proof z","--packed-decode 76 --compact-proof z",
                     "d32+cross","tier61+cross --packed-decode 62 --compact-proof z"):
             with self.assertRaises(SystemExit),contextlib.redirect_stderr(io.StringIO()):

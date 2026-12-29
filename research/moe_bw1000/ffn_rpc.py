@@ -9,6 +9,13 @@ class PageAudit(Base):
             return self._ffn_pair.proof
         if what=="graph":
             return self._ffn_pair.select(arm)
+        if what=="release_row_control":
+            from ffn_recipe import DW
+            pair=self._ffn_pair
+            assert pair.standalone and pair.packed and pair.check()["slot"]==1
+            assert pair.graphs[0] is pair.tables[0] is None and not self._bw1000_active
+            assert DW[arm.removesuffix("+cross")]==pair.bank.mode
+            return pair.bank.release_control()
         from ffn_live import control
         return control(self,what,arm)
 

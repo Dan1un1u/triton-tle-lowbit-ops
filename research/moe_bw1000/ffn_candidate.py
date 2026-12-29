@@ -209,6 +209,7 @@ class Live:
         if self.variant in DW:
             self.bank=worker._ffn_pair.bank
             assert self.bank.mode==DW[self.variant]
+            assert not (self.bank.compact and verify)
         self.writer=None
         if self.variant in PITCH:
             from ffn_pitch_live import Writer
@@ -275,6 +276,10 @@ class Live:
     def run(self,method,layer,x,topk_weights,topk_ids,shared_experts_input=None,use_nn_moe=False,
             i_q=None,i_s=None,shared_output=None,routed_scaling_factor=None):
         if x.shape!=(8192,2048):
+            # Single-copy jobs have no row-major backup. A surprise eager
+            # fallback would silently reinterpret the physical weight.
+            if self.variant in DW and self.bank.compact:
+                raise RuntimeError("the packed-only replay requires 8192-row chunks and graph Decode")
             return self.old(method,layer,x,topk_weights,topk_ids,shared_experts_input,use_nn_moe,
                             i_q,i_s,shared_output,routed_scaling_factor)
         from ffn_native import bucket
@@ -336,6 +341,7 @@ class Live:
         result=dict(arm=self.arm,calls=self.calls,binaries=binaries,maps="once" if self.shared else "twice")
         if self.writer: result["pitch"]={"calls":self.writer.calls,"stride":self.writer.pitch}
         if self.variant in DW: result["down_panel"]={"calls":self.calls,"mode":self.bank.mode}
+        if self.variant in DW and self.bank.compact: result["single_copy"]=True
         if packet(self.variant): result.update(descriptor=descriptor(self.variant))
         if self.verify:
             from moe_next import binary_id

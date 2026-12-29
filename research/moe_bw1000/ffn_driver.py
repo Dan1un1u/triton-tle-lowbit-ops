@@ -155,6 +155,12 @@ def trial(engine,report,args,plan):
                 proof=actual,input_hash=test["input_hash"],output_hash=test["output_hash"],
                 replays=test["audit"]["graph_replays"])
         print("untimed comparison",actual["verified"],flush=True)
+    if plan.get("release_row_control"):
+        assert plan["standalone"] and plan["packed_decode"] and not natural and len(arms)==1
+        assert report["projection_audit"]["verified"]["bit_differences"]==0
+        released=report["single_copy"]=rpc(engine,"release_row_control",arms[0])
+        assert released["bytes_released"]==report["ffn_graphs"]["packing"]["bytes"]
+        print("Down memory after releasing the control",released,flush=True)
     pools=plan.get("pool_pairs",1)
     for i in range(-2*pools,len(cases)):
         for arm in (arms if i%2==0 else reversed(arms)):
