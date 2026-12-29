@@ -239,6 +239,7 @@ def main():
     parser.add_argument("--quad-tail",type=int,choices=range(60,64),
                         help="Ablate four-lane broadcast at fixed K64 panel layout")
     parser.add_argument("--after-moe",action="store_true",help="Decode residual and next hidden projection")
+    parser.add_argument("--hidden-slots",action="store_true",help="Perturb one address within a hidden activation page")
     parser.add_argument("--sectors",action="store_true",help="Match tail lanes to a Prefill 128-byte panel")
     parser.add_argument("--cohort",action="store_true",help="Change owners between peak reduction and GEMV")
     parser.add_argument("--known-scale",action="store_true",help="Ineligible projection with a recorded future row scale")
@@ -311,6 +312,10 @@ def main():
     if args.compiler_pair:
         from ffn_compiler_ab import study
         study(paths,report,args,load,oracle,check)
+        return
+    if args.hidden_slots:
+        from ffn_hidden_slots import study
+        study(cases,report,args)
         return
     if args.after_moe:
         from ffn_after_moe import study
