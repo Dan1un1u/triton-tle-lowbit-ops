@@ -54,6 +54,8 @@ def parse(argv=None):
                    help="M109. Read the same Down weight panels as Prefill")
     p.add_argument("--compact-proof",type=Path,help="Paired tail, intermediate and full chain proof")
     p.add_argument("--mirror-product",action="store_true",help="Paired 16-case graph ABBA, product vs original M140")
+    p.add_argument("--factorial-product",action="store_true",
+                   help="Development-only Top8 x Decode 10/64 vs 13/164 balanced crossover")
     p.add_argument("--prior-first",action="store_true",help="Swap the physical capture order to BAAB while keeping slot IDs")
     p.add_argument("--selection-lock",type=Path,
                    help="Registered fixed and development proof required for a full product study")
@@ -139,6 +141,8 @@ def parse(argv=None):
                                                 and a.pool_pairs==1):
         p.error("the merged product requires both verified graph endpoints")
     if a.prior_first and not a.mirror_product: p.error("prior-first requires the four matched product captures")
+    if a.factorial_product and not (a.mirror_product and a.packed_decode==164 and not a.prior_first):
+        p.error("M192 needs the ordinary ABBA Decode captures and 164")
     if a.mirror_product and not (a.packed_decode in (160,164,168) and a.task=="natural"
             and not a.panel and a.limit==16 and a.arms==["s296","p_u1+cross"] and a.audit_dev
             and a.telemetry and not (a.solo_decode or a.timeline or a.profile_pair or a.candidate_first)):
@@ -261,6 +265,7 @@ class Study:
         self.plan["pool_pairs"]=a.pool_pairs
         self.plan["telemetry"]=a.telemetry
         if a.prior_first: self.plan["prior_first"]=True
+        if a.factorial_product: self.plan["factorial_product"]=True
         lab=LAB
         if a.primary_replica:
             pair,registration,locked=a.primary_replica
@@ -292,6 +297,9 @@ class Study:
                 if x.name in r["contracts"]:
                     assert digest(x)==r["contracts"][x.name]
             base={k:k.removesuffix("+cross") for k in a.arms}
+            if a.factorial_product:
+                base["p_top8+cross"]="p_top8"
+                assert r["binaries"]["p_top8"]==r["binaries"]["p_u1"]
             if a.solo_decode: base["s296"]="s296"
             assert set(base.values())<=set(r["arms"])
             assert set(r["contracts"])==set(self.plan["overlay"])

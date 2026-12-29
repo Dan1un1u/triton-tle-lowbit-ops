@@ -1829,5 +1829,24 @@ class SegmentLayout(unittest.TestCase):
                 review.bind(lock,record,dict(selection=sig),label)
 
 
+class ConditionalEffects(unittest.TestCase):
+    def test_order_and_interaction(self):
+        import factorial
+        d=dict(verified=True,diagnostic=True,matched=128,probed=3,top8="t",graph_id="g",op_sha256="abc",
+               regimes=["product","prior","prior","product"],rows=[])
+        for i in range(16):
+            for c in factorial.order(i):
+                x=c//4
+                y=int(c%4 in (0,3))
+                d["rows"].append(dict(prompt=i,cell=c,slot=c%4+1,replays=127,arm=factorial.PRES[x],
+                    prefill_s=2-x*.002,decode_s=1-y*.004-x*y*.001,wall_s=3.01-x*.002-y*.004-x*y*.001))
+        summary=factorial.summarize(d,40)["metrics_ms"]["wall"]
+        self.assertAlmostEqual(summary["total"]["mean"],7)
+        self.assertAlmostEqual(summary["interaction"]["mean"],1)
+        d["rows"][8],d["rows"][9]=d["rows"][9],d["rows"][8]
+        with self.assertRaises(AssertionError):
+            factorial.summarize(d,40)
+
+
 if __name__=="__main__":
     unittest.main()

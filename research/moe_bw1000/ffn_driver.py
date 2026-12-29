@@ -388,7 +388,11 @@ def measure(engine,report,args):
     trial(engine,report,args,plan)
     if "ffn_norm_proof" in report: paired_stamps(report)
     if plan["profile_pair"]: profile_pair(engine,report,plan)
-    if plan.get("dev_crossover") or plan.get("mirror_product"): dev_crossover(engine,report,args,plan)
+    if plan.get("factorial_product"):
+        from ffn_factorial import collect
+        collect(engine,report,args,plan,rpc,validate,bind,audit_examples)
+    elif plan.get("dev_crossover") or plan.get("mirror_product"):
+        dev_crossover(engine,report,args,plan)
 
 
 if __name__=="__main__":
