@@ -128,18 +128,22 @@ def make(folder, prefix, destination, face, bold):
     for x, s in ((634,"计时范围"),(842,"FP16"),(924,"自研"),(1045,"加速比")):
         label(x, 292, s, 11.5, muted, align="left" if x==634 else "right")
     line(634, 302, 1045, 302)
-    for i, (k, title) in enumerate((("gate","Gate/Up"),("swiglu","SwiGLU"),("down","Down"),
-                                      ("moe","已知 TopK 至输出"),("routed","含 Router 的 MoE"))):
+    fields=[("gate","Gate/Up"),("swiglu","SwiGLU"),("down","Down"),
+            ("moe","已知 TopK 至输出"),("routed","含 Router，原选路")]
+    if "scores" in lab: fields.append(("scores","从分数起，含新 Top8"))
+    for i, (k, title) in enumerate(fields):
         v = lab[k]
-        y = 323+31*i
+        y = 321+(25 if len(fields)==6 else 31)*i
         if i==3:
-            line(634, y-18, 1045, y-18)
+            line(634, y-16, 1045, y-16)
         label(634, y, title, 12, width=130)
         num(842, y, f'{v["vendor_us"]:,.2f}', muted)
         num(924, y, f'{v["ours_us"]:,.2f}')
         num(1045, y, f'{v["ratio"]:.3f}×', gain(v["ratio"]-1), True)
     label(634, 475, "独立 SwiGLU 需恢复并写回 FP16，未追平厂商。", 12, neg, True)
-    label(634, 496, "整模由 Gate/Up 直接产生 BF16 乘积，再按行编码给 INT8 Down。", 11, muted, width=413)
+    note=("最后一行使用同一 BF16 路由分数，含选路和归并，省去 Router 投影。"
+          if "scores" in lab else "整模由 Gate/Up 直接产生 BF16 乘积，再按行编码给 INT8 Down。")
+    label(634, 496, note, 11, muted, width=413)
     line(634, 516, 1045, 516)
     label(634, 544, "数值校验与计时边界", 13, ink, True)
     worst = 100*a["prefill_lab"]["peak_relative_l2"]
