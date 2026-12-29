@@ -62,7 +62,8 @@ def main():
     state = {row["case"]:row for row in b["observations"]}
     proof = []
     with ExitStack() as stack:
-        m=Matrix(args.models/MODEL,stack,False)
+        original=Matrix(args.models/MODEL,stack,False)
+        m=Matrix(args.models/(MODEL+"-RedHatAI-W8A8"),stack,True)
         eps=read(args.models/MODEL/"config.json")["rms_norm_eps"]
         for obs in u["observations"]:
             assert obs["matched"] and not obs["cascade"] and obs["matrix"]["norm_calls"]==380
@@ -75,7 +76,10 @@ def main():
                 for tag,weight in [("in","input_layernorm"),("post","post_attention_layernorm")]:
                     if tag=="in" and layer==0:
                         continue
-                    w=m.get(f"model.layers.{layer}.{weight}.weight")
+                    name=f"model.layers.{layer}.{weight}.weight"
+                    w=m.get(name)
+                    # The activation smoothing gain travels with the QKV checkpoint.
+                    assert torch.equal(w,original.get(name)) == (tag=="post")
                     rec=check(a,live,w,eps,tag)
                     proof.append(dict(case=i,layer=layer,norm=tag,**rec))
                     print("NORM",i,layer,tag,rec["normalized_l2"],rec["restored_l2"],flush=True)
