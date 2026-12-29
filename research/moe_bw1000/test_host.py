@@ -416,6 +416,43 @@ class AuditTest(unittest.TestCase):
         self.assertGreater(check_multiplier(word,raw),0)
         with self.assertRaises(AssertionError): check_multiplier(word,raw-128)
 
+    def test_raw_captures_require_independent_storage(self):
+        import tempfile,zipfile
+        from pathlib import Path
+        from rebuild_check import archive_compare
+        with tempfile.TemporaryDirectory() as root:
+            def save(k,meta,value):
+                path=Path(root)/(k+".pt")
+                with zipfile.ZipFile(path,"x") as z:
+                    z.writestr(k+"/data.pkl",meta)
+                    z.writestr(k+"/data/0",b'x'*(2**20)+value)
+                    z.writestr(k+"/.data/serialization_id",k)
+                return path
+            orig=save("a",b"meta",b"v")
+            copy=save("b",b"meta",b"v")
+            with self.assertRaises(AssertionError): archive_compare(orig,orig)
+            self.assertEqual(archive_compare(orig,copy),
+                             dict(storages=1,storage_bytes=2**20+1,records=2,different=0))
+            self.assertEqual(archive_compare(orig,save("c",b"meta",b"w"))["different"],1)
+            self.assertEqual(archive_compare(orig,save("d",b"m",b"v"))["different"],1)
+
+    def test_rebuild_gate_exception_at_each_phase(self):
+        from rebuild_check import operator_stats
+        record=dict(ok=True,exact=True,product_l2=0.,down_l2=0.,output_l2=1e-4,gate_bits=65536*768)
+        tests=[dict(site=i,checks=dict(p_u1=record),timed_output_exact=True,norm_boundary=dict(exact=True))
+               for i in (0,60,120,191)]
+        op=dict(tests=tests,reference=0,binaries=dict(s296=0))
+        dec=dict(count=508,checks=dict(rgt=[0]*12),libraries={})
+        co=dict(sites=508,checks={"64":[0]*4},chain_mismatch={"64":0},libraries={},sector_map={"64":60})
+        def run(): return operator_stats(op,dec,co,"p_u1","64")
+        self.assertEqual(run()["physical"],60)
+        for obj,key,bad in ((record,"output_l2",.01),(co["chain_mismatch"],"64",1),
+                            (dec,"count",507),(tests[0]["norm_boundary"],"exact",False)):
+            good=obj[key]
+            obj[key]=bad
+            with self.assertRaises(AssertionError):run()
+            obj[key]=good
+
     def test_return_bounds(self):
         from ffn_return_bounds import verify,exponent
         self.assertEqual(verify(),32639)
