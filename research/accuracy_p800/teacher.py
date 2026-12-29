@@ -26,7 +26,7 @@ def setup(args, dest):
         layers = sorted(args.layers) if i in args.detail else []
         info = dict(id=i, full=layers, matched=bool(args.match and layers),
                     save_full=bool(not args.match and layers), portable=cfg["engine"]=="portable",
-                    cascade=bool(args.cascade and layers),
+                    cascade=bool(args.cascade and layers),head_replay=(key=="E" and not args.match),
                     teacher=row["ids"], reference_page=reqs["pages"][str(len(jobs)%4)], request=row["input_hash"])
         assert (row["page"]!=info["reference_page"]) == args.rotated_trace
         if info["matched"]:

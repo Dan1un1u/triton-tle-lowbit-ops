@@ -82,6 +82,9 @@ class Trace:
             if worker._p800_index == i + 1:
                 assert i == len(self.logits) and snapshot.numel() == 151936
                 self.logits.append(snapshot.reshape(-1))
+                if self.spec.get("head_replay") and self.new_hidden is not None:
+                    self.head_inputs.append(self.new_hidden)
+                    self.new_hidden=None
                 if hasattr(worker,"remember_query"):
                     worker.remember_query(i)
                 token = result.sampled_token_ids
@@ -91,6 +94,18 @@ class Trace:
 
         self.swap(runner, "_sample", sample)
         wrapper = runner.model
+        if self.spec.get("head_replay"):
+            self.new_hidden=None
+            self.head_inputs=[]
+            compute=wrapper.compute_logits
+
+            @wraps(compute)
+            def observe_head(hidden_states,*args,**kwargs):
+                if hidden_states is not None and hidden_states.numel():
+                    self.new_hidden=hidden_states.detach().reshape(-1,2048)[-1].clone()
+                return compute(hidden_states,*args,**kwargs)
+
+            self.swap(wrapper,"compute_logits",observe_head)
         layers = getattr(wrapper, "runnable", wrapper).model.layers
         assert len(layers) == 48
         visited = set()
@@ -214,6 +229,10 @@ class Trace:
         print("TRACE_FIELDS", self.spec["id"], dict(seen), flush=True)
         torch.save(dict(positions=SAMPLE, rows=record, logits=logits, picked=picked,
                         teacher=self.spec["teacher"]), self.folder/"observations.pt")
+        if self.spec.get("head_replay"):
+            print("HEAD_STATES",self.spec["id"],len(self.head_inputs),flush=True)
+            if len(self.head_inputs)==128:
+                torch.save(torch.stack([cpu(x) for x in self.head_inputs]),self.folder/"head.pt")
         if hasattr(self.worker,"replay_placements"):
             data,cache = self.worker.replay_placements()
             torch.save(cache,self.folder/"decode.pt")

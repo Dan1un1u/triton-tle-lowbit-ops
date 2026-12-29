@@ -135,3 +135,22 @@ cpu page_metrics.py /trial/pgdiff.json /trial/{ef,trFp0,trFp1}
 cpu retrieval.py /trial/slots.json /models /trial/diag /trial/{A,B,X,Y,ef}
 python3 -B "$u/lookup_effect.py" "$run/slots.json" "$run/slots-stats.json"
 ~~~
+
+上游机制组是单独的有目的抽样。先导出包含 B、C、E、F 的诊断目录，并用下列命令重建 64 题列表。若新运行确有分歧，报告新的名单和原因。固定组的历史名单见 [ups.json](ups.json)。
+
+~~~bash
+python3 -B "$u/upstream_cases.py" "$run/diagnostic" "$run/ups.json"
+for arm in N M; do
+    trial "$arm" custom "$arm" --ids "$run/ups.json" --preheat "$run/diag"
+done
+python3 -B "$u/export.py" "$run/up" "$run/custom" "$run/N" "$run/M"
+python3 -B "$u/upstream_cases.py" "$run/diagnostic" "$run/ups.json" --replay "$run/up" "$run/upstream.json"
+python3 -B "$u/check_zero.py" "$run/custom" "$run/zero" > "$run/zero-audit.json"
+python3 -B "$u/casebook.py" "$run/diagnostic" "$run/patterns"
+python3 -B "$u/trace_summary.py" "$run/diagnostic" "$run/traj" "$run/ts"
+python3 -B "$u/trace_summary.py" "$run/diagnostic" "$run/etraj" "$run/ets"
+python3 -B "$u/trace_summary.py" "$run/diagnostic" "$run/mtraj" "$run/mts"
+cpu head_replay.py /trial/head.json /models /trial/{ef,trEe,trFe}
+~~~
+
+最后一项使用相同的末层输入和发布权重，在 CPU 上将词表投影改用 FP32 做反事实计算。只统计自然生成的共同前缀和第一次分叉。按需计算，不把强制轨迹的后续结果计入自然生成得分。
