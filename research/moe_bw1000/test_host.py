@@ -1053,6 +1053,39 @@ class SegmentLayout(unittest.TestCase):
         self.assertEqual(r["1025"]["peak_at_most_one_bits"],1408)
         self.assertEqual(r["1025"]["peak_one_bits"],1405)
 
+    def test_recipe_prints_only_paired_and_locked_protocol(self):
+        from moe_runs import commands,STAGES
+        from types import SimpleNamespace
+        from pathlib import Path
+        a=SimpleNamespace(workspace=Path("tmp"),gpu="device",ref_src=Path("ref"),
+            cases=Path("primary"),reference=Path("ref_result"),inputs=None,
+            print_only=True,candidate="pd16",tail=64,panel=Path("registered"))
+        plans={}
+        for a.stage in STAGES:
+            plans[a.stage]=list(commands(a))
+        self.assertEqual(len(plans["proof"]),3)
+        self.assertIn("--profile-pair",plans["fixed"][0])
+        self.assertIn("--release-row-control",plans["single"][0])
+        self.assertNotIn("--panel",plans["primary"][0])
+        for stage in ("primary","independent"):
+            jobs=plans[stage]
+            self.assertEqual(len(jobs),4)
+            self.assertIn("assess",jobs[-1])
+            self.assertIn("pd16+cross",jobs[1])
+            for cmd in jobs[:3]:
+                self.assertNotIn("--limit",cmd)
+                self.assertEqual("--panel" in cmd,stage=="independent")
+        a.stage="proof"
+        a.tail=65
+        with self.assertRaises(ValueError):
+            list(commands(a))
+
+    def test_machine_instructions(self):
+        import projection_isa as pi
+        q=pi.instructions("v_pk_fma_f32 v[2:3],v[4:5],v[6:7] // 43\n"
+                          " // v_pk_mul_f32\n v_mmac_i32_16x16x32_i8 a")
+        self.assertEqual(q,{"v_pk_fma_f32":1,"v_mmac_i32_16x16x32_i8":1})
+
     def test_peak_messages(self):
         import itertools
         from ffn_deferred import tradeoff

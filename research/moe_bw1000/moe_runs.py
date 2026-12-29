@@ -1,0 +1,111 @@
+"""Print or execute named BW1000 MoE runs in a private workspace.
+
+Launch.py is the single authority for the device and model options. This
+driver only wires together the evidence and pins the experimental controls.
+"""
+import argparse
+import json
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+
+LAB=Path(__file__).resolve().parent
+STAGES=("capture","proof","counters","fixed","screen","single","lock","primary","independent")
+
+
+def commands(a):
+    from ffn_recipe import physical
+    root=a.workspace.resolve()
+    jobs=root/"jobs"
+    name=a.candidate
+    mode=str(a.tail)
+    physical(["s296",name+"+cross"],a.tail)
+    cap=a.inputs.resolve() if a.inputs else jobs/"capture"/"moe-input"
+    prefix=[sys.executable,"-B"]
+    def tool(filename,*args):
+        return prefix+[str(LAB/filename)]+list(map(str,args))
+    def launch(job,*args):
+        return tool("launch.py","--ref-src",a.ref_src.resolve(),"--root",a.reference.resolve(),
+                    "--gpu",a.gpu,"--cases",a.cases.resolve(),"--out",jobs/job,*args)
+    def lab(job,n,*args,arms=()):
+        return launch(job,"--inputs",cap,"--rounds",n,
+                      *(("--arms",*arms) if arms else ()),"lab",*args)
+    arms=["s296","tier61",name]
+    proof=("--op-proof",jobs/"op","--decode-proof",jobs/"dec",
+           "--packed-decode",mode,"--compact-proof",jobs/"co")
+    pairs=("--telemetry","--arms","s296",name+"+cross","--decode-pair","rgt",*proof)
+    registry=root/"selection.json"
+    if a.stage=="capture":
+        yield launch("capture","--trace-decode","--trace-post","capture")
+    elif a.stage=="proof":
+        yield lab("op",21,"--parts","--boundary","--burst",3,
+                  "--vendor-solution","13001+23001","--materialized",arms=arms)
+        yield lab("dec",57,"--decode","--decode-chain","--burst",4)
+        yield lab("co",55,"--decode","--shared-dw","--compact-tail","--burst",4)
+    elif a.stage=="counters":
+        yield lab("pmc",5,"--pmc",arms=arms)
+        yield lab("dpmc",57,"--decode","--pmc","--tail-pmc",mode,"--burst",4)
+    elif a.stage=="fixed":
+        yield launch("ab",*pairs,"--rounds",16,"--verify-projection","--profile-pair","fixed")
+    elif a.stage=="screen":
+        yield launch("bf","--telemetry","--limit",16,"bf16")
+        yield launch("nat",*pairs,"--limit",16,"--audit-dev","natural")
+        yield tool("devpanel.py",jobs/"bf",root/"dev.json","--model",jobs/"nat")
+    elif a.stage=="single":
+        one=("--telemetry","--arms",name+"+cross","--solo-decode","rgt",
+             "--release-row-control","--pack-per-layer",*proof)
+        yield launch("one",*one,"--rounds",12,"--verify-projection","fixed")
+        yield launch("onenat",*one,"--limit",16,"--audit-dev","natural")
+        yield tool("devpanel.py",jobs/"nat",root/"single.json","--single-copy",jobs/"onenat")
+    elif a.stage=="lock":
+        yield tool("study_protocol.py","lock",jobs/"ab",jobs/"nat",registry)
+    elif a.stage in ("primary","independent"):
+        held=a.stage=="independent"
+        if held and not a.panel:
+            raise ValueError("use --panel with an unused registered independent set")
+        if not a.print_only:
+            reg=json.loads(registry.read_text())["identity"]
+            expected=(reg["candidate"],reg["packed_decode"],reg["source"])
+            repo=subprocess.check_output(["git","rev-parse","HEAD"],cwd=LAB,text=True).strip()
+            if expected!=(name+"+cross",a.tail,repo):
+                raise ValueError("Selected candidate, tail or source changed")
+        stem="x" if held else "d"
+        flags=("--panel",a.panel.resolve()) if held else ()
+        order=("native","pair","bf16") if held else ("bf16","pair","native")
+        for task in order:
+            v=(*pairs,"natural") if task=="pair" else ("--telemetry",task)
+            yield launch(stem+task,*flags,*v)
+        yield tool("study_protocol.py","assess",registry,jobs/(stem+"pair"),
+                   jobs/(stem+"bf16"),jobs/(stem+"native"),root/(stem+"-aggregate"))
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("stage",choices=STAGES)
+    for key in ("ref-src","reference","workspace","cases"):
+        p.add_argument("--"+key,type=Path,required=True)
+    p.add_argument("--inputs",type=Path,help="Only to reuse an audited S296 router capture")
+    p.add_argument("--gpu",required=True)
+    p.add_argument("--candidate",required=True,help="Prefill Down panel recipe without +cross")
+    p.add_argument("--tail",type=int,default=64)
+    p.add_argument("--panel",type=Path,help="For the independent stage only")
+    p.add_argument("--print-only",action="store_true")
+    a=p.parse_args()
+    if a.panel and a.stage!="independent":
+        p.error("Do not use a held-out prompt in development")
+    if not a.print_only:
+        a.workspace.mkdir(mode=0o700,exist_ok=True)
+        if a.workspace.stat().st_mode&0o077:
+            p.error("Use a private workspace")
+        (a.workspace/"jobs").mkdir(mode=0o700,exist_ok=True)
+        if a.stage=="lock" and (a.workspace/"selection.json").exists():
+            p.error("Selection already sealed")
+    for cmd in commands(a):
+        print(shlex.join(cmd),flush=True)
+        if not a.print_only:
+            subprocess.run(cmd,check=True)
+
+
+if __name__=="__main__":
+    main()
