@@ -86,16 +86,25 @@ class Switch:
 
     def start_overwrite(self):
         self._replace_counts.clear()
+        if hasattr(self,"_shadow_prefill"):
+            self._shadow_prefill.clear()
         self._stable_enabled = True
         return 0
 
     def read_overwrite(self, arm):
         counts = dict(self._replace_counts)
         assert counts == {t: 48 for t in (8192, 16384, 24576, 32768)}, counts
-        assert len(self._capture_layers) == (48 if arm == "C" else 0)
+        assert len(self._capture_layers) == (48 if arm in ("C","M","N") else 0)
+        proof = {}
+        if arm in ("M","N"):
+            ops = ("expert","qkv","o") if arm=="N" else ("expert",)
+            assert self._shadow_prefill == {op:192 for op in ops},self._shadow_prefill
+            graph={op:sum(k==op for k,_ in self._shadow_graph) for op in ops}
+            assert graph == {op:48 for op in ops},graph
+            proof = dict(prefill=dict(self._shadow_prefill),capture=graph)
         if arm == "D":
             assert len(self._stable_checks) == 4
-        return dict(layers=counts, decode_layers=len(self._capture_layers), stable=self._stable_checks)
+        return dict(layers=counts, decode_layers=len(self._capture_layers), stable=self._stable_checks,upstream=proof)
 
     def switch_policy(self, key):
         import compact_full as full

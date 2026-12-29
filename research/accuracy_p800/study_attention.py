@@ -48,7 +48,7 @@ def vendor_attention(worker, arm):
         if attn_metadata is None:
             return out
         is_decode = attn_metadata.num_prefill_tokens == 0
-        if is_decode and arm != "C":
+        if is_decode and arm not in ("C","M","N"):
             return out
         assert kv_cache.shape[0] == 2 and query.dtype == key.dtype == value.dtype == torch.bfloat16
         assert not any(v is not None for v in extra)
@@ -73,6 +73,51 @@ def vendor_attention(worker, arm):
         return result
 
     runtime._attention = double
+
+
+def upstream_controls(worker, arm):
+    """N uses vendor W8A8 expert and linear operations. M restores only experts.
+
+    Keep both snapshots of the loader scales. The vendor and our functions
+    consume distinct, verified units. Calls on the overwritten outputs do not
+    count as timing samples.
+    """
+    from vllm_xpu.model_executor.layers.quantization.compressed_tensors_moe import (
+        KunlunCompressedTensorsW8A8Int8MoEMethod as NativeExpert,
+    )
+    from vllm_xpu.model_executor.layers.quantization.kernels.scaled_mm.cutlass import (
+        KunlunCutlassScaledMMLinearKernel as NativeLinear,
+    )
+    vendor_moe, custom_moe = NativeExpert.apply, runtime._moe
+    vendor_dense, custom_dense = NativeLinear.apply_weights, runtime._dense
+    assert vendor_moe is not custom_moe and vendor_dense is not custom_dense
+    worker._shadow_prefill = Counter()
+    worker._shadow_graph = set()
+
+    def mark(op, layer, x):
+        if x.shape[0] == 8192:
+            worker._shadow_prefill[op] += 1
+        elif x.shape[0] == 1 and torch.cuda.is_current_stream_capturing():
+            worker._shadow_graph.add((op, id(layer)))
+
+    def experts(self, layer, x, topk_weights, topk_ids, shared_experts_input=None):
+        assert shared_experts_input is None
+        old = custom_moe(self,layer,x,topk_weights,topk_ids,shared_experts_input)
+        result = vendor_moe(self,layer,x.clone(),topk_weights,topk_ids,None)
+        assert result.shape==old.shape and result.dtype==old.dtype
+        mark("expert",layer,x)
+        return result
+
+    def dense(self,layer,x,bias=None):
+        old = custom_dense(self,layer,x,bias)
+        result = vendor_dense(self,layer,x,bias)
+        assert result.shape==old.shape and result.dtype==old.dtype
+        mark("qkv" if layer.prefix.endswith(".qkv_proj") else "o",layer,x)
+        return result
+
+    runtime._moe = experts
+    if arm=="N":
+        runtime._dense = dense
 
 
 def stable_attention(worker):
@@ -141,8 +186,10 @@ class CounterfactualWorker(PackedDecodeWorker):
         self._capture_layers = set()
         self._stable_enabled = False
         self._stable_checks = {}
-        if arm in ("C", "P", "V", "Q"):
+        if arm in ("C", "M", "N", "P", "V", "Q"):
             vendor_attention(self, arm)
+            if arm in ("M","N"):
+                upstream_controls(self, arm)
         elif arm == "D":
             stable_attention(self)
         else:

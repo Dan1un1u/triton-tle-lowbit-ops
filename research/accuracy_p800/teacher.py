@@ -59,7 +59,7 @@ def collect(cfg, engine, rpc, ask, path, entries, binary, device_uuid, sig):
             key = 29 if cfg["arms"] in ("F", "R", "T") else 24
             pv.POLICY = key
             assert rpc(engine,"switch_policy",key) == [sig[key]]
-            if cfg["arms"] in ("C", "P", "D", "V", "Q"):
+            if cfg["arms"] in ("C", "M", "N", "P", "D", "V", "Q"):
                 assert rpc(engine, "start_overwrite") == [0]
         assert rpc(engine, "pages_start", True) == [0]
         assert rpc(engine, "trace_start", spec) == [0]
@@ -74,7 +74,7 @@ def collect(cfg, engine, rpc, ask, path, entries, binary, device_uuid, sig):
             m, = rpc(engine,"observed_matrix")
             assert m["table"] == sig[key]
             seen.update(matrix=m)
-            if cfg["arms"] in ("C", "P", "D", "V", "Q"):
+            if cfg["arms"] in ("C", "M", "N", "P", "D", "V", "Q"):
                 seen["shadow"], = rpc(engine, "read_overwrite", cfg["arms"])
         doc["observations"].append(dict(case=idx, matched=spec["matched"], layers=spec["full"],
                                         cascade=spec["cascade"],

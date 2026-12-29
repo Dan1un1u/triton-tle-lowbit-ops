@@ -19,7 +19,7 @@ VENDOR = {
     "projection_two_orders": {"X":.5,"A":-.5,"B":.5,"Y":-.5},
     "experts_two_orders": {"Y":.5,"A":-.5,"B":.5,"X":-.5},
 }
-ORDER = ["AB","AX","XB","AY","YB","BC","CP","PV","VQ","QD","DE","EF","EQ",
+ORDER = ["AB","AX","XB","AY","YB","BC","BN","NM","MC","CP","PV","VQ","QD","DE","EF","EQ",
          "PE","PF","BE","BF","AF","AE","FR","BR","AR","ER"]
 
 
@@ -114,7 +114,7 @@ def run(data):
         report["steps"][a+b]=comp
     if set("AXYB") <= set(data):
         report["native_factor"]=factor(data)
-    for path in ("BCPVQDEF","BCPVQEF","BCPEF","BEF"):
+    for path in ("BNMCPVQDEF","BNMC","BCPVQDEF","BCPVQEF","BCPEF","BEF"):
         if set(path)<=set(data):
             report[path]=paths(data,path)
     return report

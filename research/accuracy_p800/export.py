@@ -60,10 +60,13 @@ def public(row, cfg, run, seq):
         m = row["region"]
         assert m["reads"] == 96
         assert (m["key"], m["panels"]) == ((29, [395,705]) if row["arm"] in ("F", "R", "T") else (24, [0,0]))
-        if row["arm"] in ("C", "P", "D", "V", "Q"):
+        if row["arm"] in ("C", "M", "N", "P", "D", "V", "Q"):
             v = row["shadow"]
             assert v["layers"] == {str(8192*j): 48 for j in range(1, 5)}
-            assert v["decode_layers"] == (48 if row["arm"] == "C" else 0)
+            assert v["decode_layers"] == (48 if row["arm"] in ("C","M","N") else 0)
+            if row["arm"] in ("M","N"):
+                names=("expert","qkv","o") if row["arm"]=="N" else ("expert",)
+                assert v["upstream"] == {"prefill":{op:192 for op in names},"capture":{op:48 for op in names}}
         totals = [sum(row[k].values()) for k in ("repaired", "targeted")]
         rec.update(table=m["key"], fallback_layers=totals[0], targeted_layers=totals[1])
     else:
@@ -107,6 +110,8 @@ def export(out, paths, anchor, strict=True):
                                   preheat=data.get("preheat", []))
         if "vendor_factor" in data:
             metadata[src.name]["vendor_factor"] = data["vendor_factor"]
+        if cfg["arms"] in ("C","M","N","P","D","V","Q"):
+            metadata[src.name]["overwrites"]=data["samples"][0]["shadow"]
         if cfg["arms"] == "D":
             metadata[src.name]["stable_checks"] = data["samples"][0]["shadow"]["stable"]
         if data.get("native"):

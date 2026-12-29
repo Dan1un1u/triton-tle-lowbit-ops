@@ -29,7 +29,7 @@ def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset, preheat
     engine = {"A": "bf16", "B": "w8a8", "X": "w8a8", "Y": "w8a8"}.get(arms, "portable")
     if not __debug__:
         raise ValueError("Python -O disables required checks")
-    assert arms in {"A", "B", "E", "F", "EF", "FE", "X", "Y", "C", "P", "D", "V", "Q", "R", "T"}
+    assert arms in {"A", "B", "E", "F", "EF", "FE", "X", "Y", "C", "M", "N", "P", "D", "V", "Q", "R", "T"}
     assert not out.exists() and src.is_dir()
     assert len(indices) == len(set(indices)) and indices and len(indices) % 4 == 0
     assert 0 <= repeat <= len(indices)//4 and 0 <= rotate <= len(indices)//4
@@ -60,7 +60,7 @@ def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset, preheat
         if arms == "Y":
             replace(main, ('assert dtype == ("torch.bfloat16" if args.arm == "bf16" else "torch.int8"), native',
                            'assert dtype == "torch.bfloat16" and args.arm == "w8a8", native'))
-    if arms in ("C", "P", "D", "V", "Q"):
+    if arms in ("C", "M", "N", "P", "D", "V", "Q"):
         files.add("study_attention.py")
         replace(main, ('"p800_chunk_profile_worker.PackedDecodeWorker"',
                        '"study_attention.CounterfactualWorker"'))
