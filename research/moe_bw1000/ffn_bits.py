@@ -34,11 +34,19 @@ def _coded_tile(X,W,S,U,Y,L,t,j,M:tl.constexpr,Q:tl.constexpr):
         z=tl.dot(tl.load(ax+u),tl.load(bw+u),z,out_dtype=tl.int32)
     sx=tl.load(S+row)
     sw=tl.load(U+2048*e+col)
-    v=z.to(tl.float32)*sx[:,None]*sw[None,:]
+    prod=z.to(tl.float32)*sx[:,None]
+    if Q==1:
+        # M83b. Force the FP32 boundary in the contract. On gfx936 a
+        # multiply followed by truncation can become v_fma_mix*_f16
+        # even with enable_fp_fusion=False. See the untimed Q==4 probe.
+        v=tl.inline_asm_elementwise("v_mul_f32 $0, $1, $2",constraints="=v,v,v",
+                     dtype=tl.float32,is_pure=True,pack=1,args=[prod,sw[None,:]])
+    else:
+        v=prod*sw[None,:]
     dst=r[:,None]*2048+col[None,:]
     if Q==0:
         tl.store(Y+dst,_bf(v,True),valid[:,None])
-    elif Q==1:
+    elif Q==1 or Q==4:
         tl.store(Y+dst,v.to(tl.float16),valid[:,None])
     else:
         # Finite E5M6 on a binary16 grid. Saturate before conversion. Keep
@@ -112,7 +120,7 @@ def _mix_bits(Y,L,W,Order,Skip,G,Out,X,S,Factor:tl.constexpr,Q:tl.constexpr,NORM
 def producer(d,meta,mode,st=None):
     if mode==-1:
         return restore(d["mid"],d["scale"],d["dw"],d["dws"],meta,"tier61",st),None
-    y=torch.empty_like(d["down"],dtype=(torch.bfloat16,torch.float16,torch.float16,torch.uint8)[mode])
+    y=torch.empty_like(d["down"],dtype=(torch.bfloat16,torch.float16,torch.float16,torch.uint8,torch.float16)[mode])
     lo=y.new_empty((65536,1024)) if mode==3 else None
     h=_coded[(639*16,)](d["mid"],d["dw"],d["scale"],d["dws"],meta[2],y,lo,mode,
                          num_warps=8,num_stages=2,enable_fp_fusion=False,sched_latency="mmac5-ds10")
@@ -173,6 +181,29 @@ def study(paths,r,args,load):
         ref,nclip=reference(d)
         base=consume(d,(d["down"],None),-1,norm)
         row=dict(site=d["call"],checks={},alloc_bytes={})
+        # Count all changed half-words, distinguish signed zero, inspect
+        # only the mismatches at higher precision. Not an eligible path.
+        mixed_prec=producer(d,meta,4)[0]
+        neq=mixed_prec.view(torch.int16)!=ref[1].view(torch.int16)
+        rr,cc=neq.nonzero(as_tuple=True)
+        ex=torch.repeat_interleave(torch.arange(128,device="cuda"),d["counts"].long(),output_size=65536)
+        n=rr.numel()
+        fits=0
+        for ix in range(0,n,8192):
+            i,j=rr[ix:ix+8192],cc[ix:ix+8192]
+            e=ex[i]
+            total=(d["mid"][i].int()*d["dw"][e,j].int()).sum(1).float()
+            # Round the exact product of two FP32 operands directly to
+            # binary16 using the CPU (NumPy casts double to half directly).
+            import numpy as np
+            left=(total*d["scale"].reshape(-1)[i]).double().cpu().numpy()
+            right=d["dws"].view(128,-1)[e,j].double().cpu().numpy()
+            exact=(left*right).astype(np.float16).view(np.int16)
+            fits+=int((exact==mixed_prec[i,j].view(torch.int16).cpu().numpy()).sum())
+        row["unforced_half"]={"diff":n,"value_diff":int((mixed_prec!=ref[1]).sum()),
+                              "direct_fit":fits,"elements":mixed_prec.numel()}
+        print("M83 unforced",row["unforced_half"],flush=True)
+        del ex,mixed_prec,neq,rr,cc
         buffers={}
         expected={}
         for name,m in modes.items():
@@ -180,7 +211,9 @@ def study(paths,r,args,load):
             prod=buffers[name]=producer(d,meta,m,ptr)
             h=view(prod)
             want=ref[max(0,m)]
-            assert torch.equal(h.view(torch.int16),want.view(torch.int16)),name
+            if not torch.equal(h.view(torch.int16),want.view(torch.int16)):
+                raise AssertionError((name,int((h.view(torch.int16)!=want.view(torch.int16)).sum()),
+                                      int((h!=want).sum()),float((h.float()-want.float()).abs().max())))
             mixed=consume(d,prod,m,False,ptr)[0]
             nxt=expected[name]=consume(d,prod,m,norm,ptr)
             if m==3 or m==0:
