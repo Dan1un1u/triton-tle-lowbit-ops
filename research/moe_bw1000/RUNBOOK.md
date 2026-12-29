@@ -73,6 +73,10 @@ lab m09 41 --decode --burst 4
 lab m10 19 --compiler occupy latency latency_ds --burst 4
 lab m11 19 --compiler legacy interleave transpose both --burst 4
 lab m12 41 --decode --tails --burst 4
+lab m13 19 --boundary --burst 4
+lab m14 41 --decode --rank-schedule --burst 4
+python3 -B "$m/opportunity.py" "$root/time.json" "$root/budget.json" \
+   --lab "$root/jobs/m01/ffn-lab.json" --roof "$root/jobs/m08/ffn-roof.json"
 python3 -B "$m/flow.py" "$root/jobs/m01/ffn-lab.json" "$root/model.json" \
    --profile "$root/jobs/m02/ffn-pmc.json" --trace "$root/time.json"
 ~~~

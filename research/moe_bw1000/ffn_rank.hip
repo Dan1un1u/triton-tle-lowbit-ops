@@ -15,24 +15,28 @@ __device__ __forceinline__ unsigned reduce_dpp(unsigned key) {
 
 // The rank search is repeated by 96 CTAs per selected expert. Launch a
 // small amount of rank-independent activation traffic before that search.
-template<int Slots> __device__ __forceinline__ void issue(Work a,int selected,U4 *ahead) {
-    if constexpr(Slots==0) {
+template<int Slots,int Schedule,int Partials>
+__device__ __forceinline__ void issue(Work a,int selected,U4 *ahead,int route) {
+    if constexpr(Slots==0 && Schedule<0) {
         panel_columns<16,64,8>(a,selected);
     } else {
-        int lane=threadIdx.x%64,route=blockIdx.y;
+        int lane=threadIdx.x%64;
         int pos=lane/32*4+lane%4;
         int n=blockIdx.x*16+(threadIdx.x/64)*8+(lane/4)%8;
         int row=a.row_stride?route:0;
         const U4* x=static_cast<const U4*>(a.x)+row*128;
-        int acc=0;
+        int tmp[Partials]={};
         #pragma unroll
         for(int i=0;i<16;++i) {
             int k=i*8+pos;
             U4 v=i<Slots?ahead[i]:x[k];
             U4 w=a.w[(selected*1536+(n/16)*16)*128+(k/4*16+n%16)*4+k%4];
             #pragma unroll
-            for(int j=0;j<4;++j) acc=dot(w[j],v[j],acc);
+            for(int j=0;j<4;++j) tmp[i%Partials]=dot(w[j],v[j],tmp[i%Partials]);
         }
+        int acc=0;
+        #pragma unroll
+        for(int j=0;j<Partials;j++) acc+=tmp[j];
         acc+=__shfl_xor(acc,32,64);
         acc+=__shfl_xor(acc,2,64);
         acc+=__shfl_xor(acc,1,64);
@@ -44,9 +48,15 @@ template<int Slots> __device__ __forceinline__ void issue(Work a,int selected,U4
     }
 }
 
-template<int Mode,int Slots>
+template<int Mode,int Slots,int Schedule=-1,int Partials=1>
 __global__ __launch_bounds__(128) void selected_mv(Work a,const uint16_t *logits,int *ids,float *prob) {
-    const int l=threadIdx.x%64,route=blockIdx.y;
+    const int l=threadIdx.x%64;
+    // The number of serial reductions is route+1. Keep all eight physical
+    // expert rows unchanged and vary only their arrival order at a CU.
+    int route=blockIdx.y;
+    if constexpr(Schedule==1) route=7-route;
+    if constexpr(Schedule==2) route^=int(blockIdx.x)&7;
+    if constexpr(Schedule==3) route^=(int(blockIdx.x)>>3)&7;
     if constexpr(Mode==0) {
         // Diagnostic only. No ranking. Never publish as a candidate.
         panel_columns<16,64,8>(a,ids[route]);
@@ -84,7 +94,7 @@ __global__ __launch_bounds__(128) void selected_mv(Work a,const uint16_t *logits
             prob[l]=val/mass;
         }
     }
-    issue<Slots>(a,selected,ahead);
+    issue<Slots,Schedule,Partials>(a,selected,ahead,route);
     return;
 }
 }
@@ -99,6 +109,12 @@ extern "C" int ffn_rank(const void* x,const void* w,const float* xs,const float*
         case 3: selected_mv<2,0><<<dim3(96,8),128,0,stream>>>(a,logits,ids,prob);break;
         case 4: selected_mv<2,4><<<dim3(96,8),128,0,stream>>>(a,logits,ids,prob);break;
         case 5: selected_mv<2,8><<<dim3(96,8),128,0,stream>>>(a,logits,ids,prob);break;
+        case 6: selected_mv<2,0,0><<<dim3(96,8),128,0,stream>>>(a,logits,ids,prob);break;
+        case 7: selected_mv<2,0,1><<<dim3(96,8),128,0,stream>>>(a,logits,ids,prob);break;
+        case 8: selected_mv<2,0,2><<<dim3(96,8),128,0,stream>>>(a,logits,ids,prob);break;
+        case 9: selected_mv<2,0,3><<<dim3(96,8),128,0,stream>>>(a,logits,ids,prob);break;
+        case 10: selected_mv<2,0,0,4><<<dim3(96,8),128,0,stream>>>(a,logits,ids,prob);break;
+        case 11: selected_mv<2,0,1,4><<<dim3(96,8),128,0,stream>>>(a,logits,ids,prob);break;
         default:return hipErrorInvalidValue;
     }
     return hipGetLastError();

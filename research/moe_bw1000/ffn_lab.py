@@ -162,6 +162,7 @@ def main():
     parser.add_argument("--pmc",action="store_true")
     parser.add_argument("--roof",action="store_true")
     parser.add_argument("--decode",action="store_true")
+    parser.add_argument("--rank-schedule",action="store_true")
     parser.add_argument("--tails",action="store_true")
     parser.add_argument("--coop",action="store_true",help="Numerical and speed probes only")
     parser.add_argument("--square",nargs="+",type=int,help="Isolate native MMAC variants")

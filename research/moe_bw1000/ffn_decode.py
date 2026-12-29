@@ -77,7 +77,7 @@ def study(cases,paths,plan,report,args):
         for actual,expected in zip(norm(d),(d["x"][:1],d["xs"][:1],d["logits"])):
             assert torch.equal(actual,expected),("input",actual.shape,expected.shape)
     valid={}
-    for mode in range(6):
+    for mode in ([0,3,6,7,8,9,10,11] if args.rank_schedule else range(6)):
         g=f if mode==0 else alt
         tally=torch.zeros(3,dtype=torch.int64,device="cuda")
         for d in rows.values():

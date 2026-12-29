@@ -1,0 +1,65 @@
+{
+ "verified": true,
+ "binary": "741bee7b8affb4a624b9a06182369ccb2fe346d814175fac6506693b58572236",
+ "stage": "ccda2b36eaa81983d6527e9f5ef70f65129310b40a392001eaeef8650931659f",
+ "snapshot": "5718f74884a560c199246f4b41edb2f541fc9ec9876ee87bdc54e519b008a9b8",
+ "tests": 192,
+ "elements": 6442450944,
+ "collected_bytes": 21190255304,
+ "same_l2": {
+  "mean": 0.0003034987950408529,
+  "max": 0.000874548804602296,
+  "layer": 22,
+  "context": 32768,
+  "head": null
+ },
+ "pv_only_l2": {
+  "mean": 0.0017810652108270276,
+  "max": 0.004454642881068576,
+  "layer": 45,
+  "context": 8192,
+  "head": null
+ },
+ "algorithm_l2": {
+  "mean": 0.0022180852846789903,
+  "max": 0.005505181731961548,
+  "layer": 45,
+  "context": 8192,
+  "head": null
+ },
+ "actual_l2": {
+  "mean": 0.0028290279023167396,
+  "max": 0.005764026782179612,
+  "layer": 45,
+  "context": 8192,
+  "head": null
+ },
+ "head_same_l2": {
+  "mean": 0.0002376809340112196,
+  "max": 0.001494328142143786,
+  "layer": 4,
+  "context": 32768,
+  "head": 28
+ },
+ "head_pv_l2": {
+  "mean": 0.0013954336592038412,
+  "max": 0.008252142928540707,
+  "layer": 23,
+  "context": 24576,
+  "head": 28
+ },
+ "head_actual_l2": {
+  "mean": 0.002599192911645787,
+  "max": 0.009032574482262135,
+  "layer": 23,
+  "context": 24576,
+  "head": 28
+ },
+ "exponent_l2": {
+  "mean": 0.0013002433185132056,
+  "max": 0.0032315641553730705,
+  "layer": 45,
+  "context": 8192,
+  "head": null
+ }
+}
