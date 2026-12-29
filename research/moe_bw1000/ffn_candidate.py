@@ -59,6 +59,9 @@ def strips(d,c,s,inv,n,store=None):
 
 
 def forward(d,arm,store=None):
+    if arm in ("bucket","bucket_maps"):
+        # The post-sort interval intentionally excludes routing on both sides.
+        return ops.control(d,store)
     inv=ops.invert(d["order"])
     h=ops.gate(d,ops.maps(d["counts"]),store)
     c,s=ops.encode(h,store)
@@ -66,3 +69,98 @@ def forward(d,arm,store=None):
         y,z=strips(d,c,s,inv,STRIPS[arm],store)
         return c,s,y,z
     raise ValueError(arm)
+
+
+def routed(d,arm,ids,store=None,validate=False):
+    from ffn_native import bucket
+    shared=arm=="bucket_maps"
+    order,counts,inv,*maps=bucket(ids,shared)
+    if validate:
+        assert torch.equal(counts,d["counts"]) and torch.equal(order,d["order"])
+        assert torch.equal(inv,d["inverse"])
+        if shared:
+            assert all(torch.equal(a,b) for a,b in zip(maps,ops.maps(counts)))
+    h=ops.gate(dict(d,order=order),maps if shared else ops.maps(counts),store)
+    c,s=ops.encode(h,store)
+    y=ops.down(c,s,d["dw"],d["dws"],maps if shared else ops.maps(counts),store)
+    return c,s,y,ops.merge(y,d["weights"],inv,d["factor"],store)
+
+
+class Live:
+    """Only replace the 8192-token sorted dispatch. Decode is an existing graph."""
+    def __init__(self,worker,arm):
+        from vllm_hcu.model_executor.layers.quantization.compressed_tensors.compressed_tensors_moe_marlin import (
+            CompressedTensorsW8A8Int8MarlinMoEMethod as Method)
+        from ffn_native import bucket_call
+        self.method=Method
+        self.old=Method.apply
+        self.arm=arm
+        assert arm in ("bucket","bucket_maps")
+        self.shared=arm=="bucket_maps"
+        self.calls=0
+        self.panel=ops.routing.fused_gate_swiglu.__self__
+        self.mixer=ops.routing._combine_routes
+        assert self.panel.panel=="pack4_kn" and self.mixer.cols==256
+        self.apply0=ops.gate_panel.apply
+        self.maps=None
+        self.lib=bucket_call()[1]
+
+    def install(self):
+        from ffn_live import Stamp
+        self.encode=Stamp(ops.gate_panel,"_encode_product")
+        self.down=Stamp(ops.expert,"_down_projection")
+        def apply0(method,*args,**kw):
+            return self.run(method,*args,**kw)
+        self.method.apply=apply0
+        if self.shared:
+            ops.gate_panel.apply=self.apply_panel
+
+    def apply_panel(self,x,w,xs,ws,counts,order,name,**kw):
+        assert self.maps is not None and name=="pack4_kn" and not kw
+        k={}
+        h=ops.gate(dict(x=x,w=w,xs=xs,ws=ws,order=order),self.maps,k)
+        c,s=ops.encode(h)
+        return c,s,k["gate"],None
+
+    def run(self,method,layer,x,topk_weights,topk_ids,shared_experts_input=None,use_nn_moe=False,
+            i_q=None,i_s=None,shared_output=None,routed_scaling_factor=None):
+        if x.shape!=(8192,2048):
+            return self.old(method,layer,x,topk_weights,topk_ids,shared_experts_input,use_nn_moe,
+                            i_q,i_s,shared_output,routed_scaling_factor)
+        from ffn_native import bucket
+        r=ops.routing
+        assert layer.global_num_experts==128 and layer.expert_map is None
+        assert not layer.apply_router_weight_on_input and shared_output is None
+        assert topk_weights.is_contiguous() and topk_ids.shape==(8192,8)
+        assert all(r.pipeline._prefill_feature(k) for k in ("expert_read_token","expert_fusion","routing"))
+        codes,scales=r.shared._take_codes(x)
+        order,counts,inv,*meta=bucket(topk_ids,self.shared)
+        if self.shared: self.maps=meta
+        r.pipeline._record_feature("expert_read_token")
+        c,s=r.fused_gate_swiglu(codes,layer.w13_weight,scales,layer.w13_weight_scale,counts,
+                               tile_m=64,tile_n=128,tile_k=64,warps=4,stages=1,route_order=order)
+        if self.shared:
+            y=ops.down(c,s,layer.w2_weight,layer.w2_weight_scale,self.maps)
+            self.maps=None
+        else:
+            y=r.indexed_down(c,layer.w2_weight,s,layer.w2_weight_scale,counts,
+                             tile_m=128,tile_n=128,tile_k=128,warps=8,stages=2)
+        r.pipeline._record_feature("expert_fusion")
+        z=torch.empty_like(x)
+        factor=1.0 if routed_scaling_factor is None else routed_scaling_factor
+        r._combine_routes[(8192,2)](y,topk_weights,inv,z,2048,factor,
+                                     num_warps=4,num_stages=1,enable_fp_fusion=False)
+        for name in ("gate_up","swiglu","down"):
+            r.shared._count(name,8192)
+        r.pipeline._record_feature("routing")
+        self.calls+=1
+        return z
+
+    def finish(self):
+        self.method.apply=self.old
+        ops.gate_panel.apply=self.apply0
+        assert self.calls==192 and self.maps is None
+        binaries=dict(gate=self.panel.digests["pack4_kn"],mix=self.mixer.binary,
+                      encode=self.encode.finish(),down=self.down.finish())
+        return dict(arm=self.arm,calls=self.calls,binaries=binaries,route_sha256=self.lib,
+                    maps="once" if self.shared else "twice")

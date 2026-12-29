@@ -109,7 +109,8 @@ class Study:
                     assert digest(x)==r["contracts"][x.name]
             assert set(a.arms)<=set(r["arms"])
             self.plan["proof"]=dict(sha256=digest(d/"ffn-lab.json"),
-                                    binaries={k:r["binaries"][k] for k in a.arms})
+                                    binaries={k:r["binaries"][k] for k in a.arms},
+                                    libraries=r.get("libraries",{}))
         if a.task=="lab":
             assert (a.inputs.parent/"device.txt").read_bytes()==(a.root/"op/device.txt").read_bytes()
             self.plan["index"]=digest(a.inputs/"index.json")
@@ -122,6 +123,12 @@ class Study:
         else:
             assert ns.action in ("bf16","native")
         cmd="cp "+shlex.join([str(x) for x in self.files])+' "$out"/\n'
+        if self.args.op_proof:
+            for name,want in self.plan["proof"]["libraries"].items():
+                assert name.startswith("ffn_") and name.isidentifier()
+                link=self.args.op_proof/(name+".so")
+                assert digest(link)==want
+                cmd+="cp "+shlex.quote(str(link.resolve()))+' "$out"/\n'
         if ns.panel:
             cmd+="cp "+shlex.quote(str(PV/"unseen.py"))+' "$out"/\n'
         return cmd+"printf '%s\\n' "+shlex.quote(json.dumps(self.plan))+' > "$out/ffn-plan.json"\n'

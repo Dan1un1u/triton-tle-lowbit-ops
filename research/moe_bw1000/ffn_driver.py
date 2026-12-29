@@ -77,6 +77,8 @@ def trial(engine,report,args,plan):
                 obs=rpc(engine,"finish")
                 assert obs["arm"]==arm and obs["calls"]==192
                 assert obs["binaries"]==plan["proof"]["binaries"][arm]
+                if arm in ("bucket","bucket_maps"):
+                    assert obs["route_sha256"]==plan["proof"]["libraries"]["ffn_route"]
                 row["ffn"]=obs
             row.update(pair=i,arm=arm)
             validate(row)

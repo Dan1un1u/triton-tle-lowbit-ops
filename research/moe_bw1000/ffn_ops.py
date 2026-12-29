@@ -32,7 +32,7 @@ def invert(order):
 
 
 def gate(d,meta,store=None):
-    h=torch.empty_like(d["mid"],dtype=torch.bfloat16)
+    h=torch.empty((65536,768),device=d["x"].device,dtype=torch.bfloat16)
     k=gate_panel._square_panels[(TILES*12,)](
         d["x"],d["w"],d["xs"],d["ws"],*meta,d["order"],h,
         TILES,0,True,16,64,1,True,1,num_warps=4,num_stages=2,enable_fp_fusion=False)
@@ -81,5 +81,8 @@ def forward(d,arm,store=None):
 
 
 def full(d,arm,ids):
+    if arm in ("bucket","bucket_maps"):
+        from ffn_candidate import routed
+        return routed(d,arm,ids)[-1]
     order,counts=sorting(ids)
     return forward(dict(d,order=order,counts=counts),arm)[-1]

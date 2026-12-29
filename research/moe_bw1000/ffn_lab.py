@@ -73,7 +73,13 @@ def one(d,report,args):
         kernels={}
         torch.cuda.synchronize()
         t=time.perf_counter()
-        out=ops.forward(d,arm,kernels)
+        if arm in ("bucket","bucket_maps"):
+            from ffn_candidate import routed
+            from ffn_native import bucket_call
+            out=routed(d,arm,d["ids"],kernels,validate=True)
+            report["libraries"]["ffn_route"]=bucket_call()[1]
+        else:
+            out=ops.forward(d,arm,kernels)
         torch.cuda.synchronize()
         stats["first_use_s"][arm]=time.perf_counter()-t
         hashes={k:moe_next.binary_id(h) for k,h in kernels.items()}
@@ -100,6 +106,10 @@ def one(d,report,args):
         "down":lambda:ops.down(d["mid"],d["scale"],d["dw"],d["dws"],meta),
         "mix":lambda:ops.merge(d["down"],d["weights"],d["inverse"],d["factor"]),
     }
+    for arm in report["arms"]:
+        if arm in ("bucket","bucket_maps"):
+            from ffn_native import bucket
+            part[arm]=lambda a=arm:bucket(d["ids"],a=="bucket_maps")
     if args.parts:
         stats["parts"]=benchmark(part,report["rounds"],args.burst)
         print("parts",name,stats["parts"]["median_us"],flush=True)
@@ -145,7 +155,7 @@ def main():
     print("device",cap,flush=True)
     report=dict(verified=False,reference=info["stamps"],arms=plan["arms"],ref=info["reference"],
                 contracts=plan["overlay"],device=cap,rounds=plan["rounds"],index=plan["index"],
-                tests=[],isa={},binaries={},study=plan["study"]["source"],
+                tests=[],isa={},binaries={},libraries={},study=plan["study"]["source"],
                 bus=int(os.environ["BW1000_EXPECTED_PCI_BUS"]))
     counts=torch.load(cases/"counts.pt",weights_only=True,map_location="cpu")
     report["model_load"]=utilization(counts)
