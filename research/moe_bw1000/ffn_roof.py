@@ -26,7 +26,27 @@ def run(report,args):
             return y
         return inner
     methods={str(i):kernel(i) for i in (1,4,8,16,21,22)}
-    times,outs=paired(methods,rounds=report["rounds"],burst=args.burst)
+    checks={}
+    certified={}
+    for name,fn0 in methods.items():
+        expected=(4*32*4096 if int(name)<20 else b if name=="22" else
+                  b.view(-1,8,1024).sum(1,dtype=torch.int32).flatten())
+        def diagnostic():
+            y=fn0()
+            eager=int((y!=expected).sum())
+            graph=torch.cuda.CUDAGraph()
+            with torch.cuda.graph(graph): z=fn0()
+            errs=[]
+            for _ in range(3):
+                graph.replay()
+                errs.append(int((z!=expected).sum()))
+            return dict(eager=eager,graph=errs,size=z.numel())
+        obs=checks[name]=diagnostic()
+        if obs["eager"]==0 and not any(obs["graph"]): certified[name]=fn0
+        print("probe",name,obs,flush=True)
+    Path("ffn-roof-proof.json").write_text(json.dumps(checks)+"\n")
+    assert certified
+    times,outs=paired(certified,rounds=report["rounds"],burst=args.burst)
     rates={}
     for name,y in outs.items():
         t=times["median_us"][name]
@@ -41,5 +61,6 @@ def run(report,args):
             rates[name]=dict(bytes=size,GBs=size/t/1.e3)
     print("hardware probes",rates,flush=True)
     result=dict(dev=report["device"],bus=report["bus"],study=report["study"],code=sig,
-                timings=times,rates=rates,verified=True)
+                checks=checks,index=report["index"],timings=times,rates=rates,
+                complete=len(certified)==len(methods),verified=True)
     Path("ffn-roof.json").write_text(json.dumps(result,allow_nan=False)+"\n")

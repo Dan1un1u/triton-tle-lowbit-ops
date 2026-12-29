@@ -1,0 +1,88 @@
+{
+ "records": [
+  {
+   "call": 0,
+   "bytes": 1045998464,
+   "routes": 65536
+  },
+  {
+   "call": 60,
+   "bytes": 1045998489,
+   "routes": 65536
+  },
+  {
+   "call": 120,
+   "bytes": 1045998489,
+   "routes": 65536
+  },
+  {
+   "call": 191,
+   "bytes": 1012439441,
+   "routes": 65536
+  }
+ ],
+ "shape": [
+  192,
+  128
+ ],
+ "panel": [
+  16,
+  64
+ ],
+ "decode": {
+  "untimed": true,
+  "layers": [
+   0,
+   12,
+   24,
+   47
+  ],
+  "steps": 127,
+  "bytes": 19957501,
+  "meta": {
+   "0": {
+    "rows": 1
+   },
+   "12": {
+    "rows": 1
+   },
+   "24": {
+    "rows": 1
+   },
+   "47": {
+    "rows": 1
+   }
+  }
+ },
+ "stamps": {
+  "encode": {
+   "sha256": "d3a3085a3223763e96481a51238c3d28ae90d39d12d50d4cdef20f4d86f087c7",
+   "size": 11112,
+   "vgprs": 131,
+   "spills": 0
+  },
+  "down": {
+   "sha256": "8c8a166aae356962243b95d8d2ebc2f0cefa5230bd3b0bc79541e440acf079ad",
+   "size": 10576,
+   "vgprs": 80,
+   "spills": 0
+  },
+  "gate": {
+   "sha256": "6422da803bf3610625441074253b48d6275fac9807ea81ec368fe65340d40219",
+   "size": 18312,
+   "vgprs": 140,
+   "spills": 0
+  },
+  "mix": {
+   "sha256": "489aea849995dbacb2ffcf071e7285616fe738a619780ecab2ff74aa0ca0e35a",
+   "size": 6392,
+   "vgprs": 50,
+   "spills": 0
+  }
+ },
+ "profile": "s296",
+ "graph_replays": 127,
+ "reference": "bb1be271d6321ded5dea8f1c070b77fc6a4bc05d",
+ "pv": "741bee7b8affb4a624b9a06182369ccb2fe346d814175fac6506693b58572236",
+ "dataflow": "1153/256/pack4_kn"
+}

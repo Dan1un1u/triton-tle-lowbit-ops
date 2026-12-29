@@ -75,6 +75,10 @@ lab m11 19 --compiler legacy interleave transpose both --burst 4
 lab m12 41 --decode --tails --burst 4
 lab m13 19 --boundary --burst 4
 lab m14 41 --decode --rank-schedule --burst 4
+lab m15 15 --stagger --burst 3
+lab m16 15 --locality --burst 4
+lab m17 33 --decode --locality --burst 4
+lab m18 15 --residency --burst 3
 python3 -B "$m/opportunity.py" "$root/time.json" "$root/budget.json" \
    --lab "$root/jobs/m01/ffn-lab.json" --roof "$root/jobs/m08/ffn-roof.json"
 python3 -B "$m/flow.py" "$root/jobs/m01/ffn-lab.json" "$root/model.json" \
@@ -97,3 +101,20 @@ python3 -B "$m/tally.py" "$root/jobs/first" "$root/first.json"
 ~~~
 
 锁定有稳定收益的实现后，在原 384 题上对 `bf16`、`native` 和同引擎一对 `natural` 去掉 `--limit`。独立题对三次运行同时传入同一 `--panel`，仅允许 `unseen.SEAL3` 和 `unseen.SEAL4`。用 `python3 -B "$m/tally.py" "$paired" "$dest" --panel "$float" "$native"` 对齐四组逐题请求、重放次数、层块派发和二进制，再按任务和分片分层做两万次配对重采样。正式评估使用时间均值之比，单独报告各阶段，不以 TTFT 与 Decode 的和代替墙钟。
+
+## 本轮实测环境
+
+镜像内置环境与自研路径实际导入的编译器需分开记录。自研回放按交接脚本把只读编译器目录挂到 `/frozen/compiler`，排在镜像包之前。宿主机核对该目录的发行包元数据，图执行日志也显示从该路径导入。模型、驱动和推理脚本仍按冻结交接的入口固定。
+
+|组件|版本|
+|---|---|
+|AITER|0.1.3+das.opt1.dtk2604.torch2100.2607161942.gd3426c|
+|PyTorch|2.10.0+das.opt1.dtk2604.2607161508.gd52b39|
+|镜像内置 Triton|3.6.0+dtk2604.torch2100.2607161441.ga3bf80|
+|自研路径 FlagTree|0.6.0+hcu3.6|
+|自研路径 Triton|3.6.0+gitc73250c4.staging|
+|vLLM|0.18.1+das.dtk2604.torch2100.2606041655.ge5a62f|
+|vLLM-HCU|0.18.1+das.dtk2604.torch2100.2608181559.g3f7aa5|
+|DTK clang|17.0.0，ff5bf917|
+
+模型入口在已有的 `decode_bridge.PageAudit` 扩展上增加具名的 `research_experts` 方法。直接传 Python 函数会在引擎序列化阶段被拒绝，保持镜像的默认序列化限制。图内采样和普通计时的 worker 有区别，普通计时不装环形采集器。

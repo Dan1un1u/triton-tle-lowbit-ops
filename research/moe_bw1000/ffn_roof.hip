@@ -21,6 +21,7 @@ __global__ __launch_bounds__(256) void compute(const U2* in,int* result) {
     #pragma unroll
     for(int k=0;k<N;k++) r+=acc[k][0]+acc[k][1]+acc[k][2]+acc[k][3];
     result[t]=r;
+    return;
 }
 
 template<bool Copy>
@@ -34,6 +35,7 @@ __global__ __launch_bounds__(256) void load(const U4* __restrict__ a, U4* __rest
         else sum+=v;
     }
     if constexpr(!Copy) b[t]=sum;
+    return;
 }
 }
 extern "C" int ffn_roof(hipStream_t st,int mode,void *a,void *b) {

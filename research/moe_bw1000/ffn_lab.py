@@ -160,6 +160,7 @@ def main():
     parser.add_argument("--boundary",action="store_true")
     parser.add_argument("--stagger",action="store_true")
     parser.add_argument("--locality",action="store_true",help="Diagnostic address permutations only")
+    parser.add_argument("--residency",action="store_true",help="Limit workgroups using unused dynamic LDS")
     parser.add_argument("--vendor",action="store_true")
     parser.add_argument("--pmc",action="store_true")
     parser.add_argument("--roof",action="store_true")
@@ -195,6 +196,10 @@ def main():
     if args.roof:
         import ffn_roof
         ffn_roof.run(report,args)
+        return
+    if args.residency:
+        import ffn_residency
+        ffn_residency.trial(paths,report,args,load)
         return
     if args.locality:
         import ffn_locality
