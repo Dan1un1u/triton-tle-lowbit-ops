@@ -377,6 +377,16 @@ class AuditTest(unittest.TestCase):
         for arm in ffn_recipe.SHORT:
             self.assertEqual(ffn_recipe.layout(arm,True),2)
 
+    def test_integral_partial_bound(self):
+        # Even counting -128 on both sides, signed i24 is sufficient for
+        # every group input and signed i32 for the whole weighted sum.
+        for g in (2,3,6):
+            p=768//g*128*128
+            self.assertLess(p,2**23)
+            self.assertLess(p*128*g,2**31)
+            self.assertGreater(p*128*g,2**30)
+            self.assertTrue(all((p<<i)==p*(2**i) for i in range(8)))
+
     def test_panel_pairing(self):
         # The two independent accumulation planes use the very same 16x64
         # packed weights as the contiguous 256-column projection.
