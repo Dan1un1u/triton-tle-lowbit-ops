@@ -217,6 +217,7 @@ def main():
     parser.add_argument("--orientation",action="store_true")
     parser.add_argument("--window",type=int,choices=[0,60,61,62,63],
                         help="CTA grouping for row Gate (0) or a packed Down panel")
+    parser.add_argument("--restore4",type=int,choices=[60,61,62,63])
     parser.add_argument("--siblings",action="store_true")
     parser.add_argument("--radix",action="store_true",help="Diagnostic integer group accumulation")
     parser.add_argument("--quarter-dw",action="store_true")
@@ -300,6 +301,10 @@ def main():
         return
     if args.siblings:
         from ffn_siblings import study
+        study(paths,report,args,load,oracle,check)
+        return
+    if args.restore4 is not None:
+        from ffn_restore4 import study
         study(paths,report,args,load,oracle,check)
         return
     if args.window is not None:
