@@ -377,6 +377,23 @@ class AuditTest(unittest.TestCase):
         for arm in ffn_recipe.SHORT:
             self.assertEqual(ffn_recipe.layout(arm,True),2)
 
+    def test_panel_pairing(self):
+        # The two independent accumulation planes use the very same 16x64
+        # packed weights as the contiguous 256-column projection.
+        for panel in range(6):
+            for k in (0,63,64,127,1345,2047):
+                def offset(j):
+                    return (j//16)*32768+(j%16)*64+(k//64)*1024+k%64
+                base=[offset(panel*256+x) for x in range(128)]
+                self.assertEqual([x+128*2048 for x in base],
+                                 [offset(panel*256+128+x) for x in range(128)])
+        for key in ("tier61","pitch99","dual103","pad_dual103"):
+            self.assertEqual(ffn_recipe.WIDE[key],(8,False,True))
+            self.assertEqual(ffn_recipe.EXACT[key],ffn_recipe.EXACT["tier61"])
+            self.assertEqual(ffn_recipe.SIBLING.get(key),1 if "dual" in key else None)
+            self.assertEqual(ffn_recipe.PITCH.get(key,2048),
+                             2112 if key.startswith(("pitch","pad")) else 2048)
+
     def test_wrapped_rows(self):
         # Occupancy of the final row group is unrelated to expert order.
         # Redirect only invalid lanes. They cannot contribute to live dots.

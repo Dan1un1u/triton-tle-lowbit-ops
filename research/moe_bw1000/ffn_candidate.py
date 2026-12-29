@@ -77,7 +77,11 @@ def view(meta,arm,gate):
 
 
 def project(d,meta,arm,store=None):
-    from ffn_recipe import WIDE
+    from ffn_recipe import WIDE,SIBLING
+    assert d["x"].shape==(8192,2048) and d["x"].stride()==(PITCH.get(arm,2048),1)
+    if arm in SIBLING:
+        from ffn_siblings import run
+        return run(d,meta[2],SIBLING[arm],store)
     if arm in PITCH:
         from ffn_pitch import produce
         return produce(d["x"],d["w"],d["xs"],d["ws"],d["order"],meta[2],PITCH[arm],True,store)
@@ -149,7 +153,20 @@ def counters(record,d,meta,h,c,s,y,z,arms):
         assert arm in EXACT
         args=mapped(meta,arm)
         st={}
-        gate=project(d,args,arm,st)
+        gate_input=d
+        physical=d["x"]
+        if arm in PITCH:
+            from ffn_pitch_live import prepare
+            gate_input=prepare(d,arm,st)
+            # Serialize the whole allocation, not a compact copy of its
+            # logical view. Clear only private padding before recording.
+            pitch=PITCH[arm]
+            a=gate_input["x"]
+            assert a.storage_offset()==0 and a.stride()==(pitch,1)
+            physical=a.as_strided((8192,pitch),(pitch,1))
+            physical[:,2048:].zero_()
+            assert torch.equal(physical[:,:2048],d["x"])
+        gate=project(gate_input,args,arm,st)
         down=restore(c,s,d["dw"],d["dws"],args,arm,st)
         assert torch.equal(gate.view(torch.int16),h.view(torch.int16))
         assert torch.equal(down.view(torch.int16),y.view(torch.int16))
@@ -157,7 +174,7 @@ def counters(record,d,meta,h,c,s,y,z,arms):
         if short_gate:
             from ffn_recipe import WIDE
             record("gate_"+arm,ops.TILES*(6 if arm in WIDE else 12),st["gate"],
-                   [d["x"],d["w"],d["xs"],d["ws"],d["order"],args[2]],gate)
+                   [physical,d["w"],gate_input["xs"],d["ws"],d["order"],args[2]],gate)
         elif EXACT[arm][0]>=0:
             record("gate_"+arm,ops.TILES*12,st["gate"],
                    [d["x"],d["w"],d["xs"],d["ws"],*view(args,arm,True),d["order"],d["xs"]],gate)

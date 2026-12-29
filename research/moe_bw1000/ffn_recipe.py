@@ -16,11 +16,15 @@ WRAP={
 
 # Columns doubled at fixed four 16-channel expert panel pairs. Test one
 # change from the M51 winner at a time. All retain the M49 Down kernel.
-PITCH={"pitch99":2112}
+# M103. One logical [M,2048] input for all combinations. Change the
+# projection's accumulator ownership independently of the physical pitch.
+SIBLING={"dual103":1,"pad_dual103":1}
+PITCH={"pitch99":2112,"pad_dual103":2112}
 WIDE={
     "wide61":(8,False,False),
     "pipe61":(8,True,False),
     "tier61":(8,False,True),
+    **{k:(8,False,True) for k in SIBLING},
     **{k:(8,False,True) for k in PITCH},
 }
 

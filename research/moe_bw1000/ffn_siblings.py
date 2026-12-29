@@ -10,7 +10,7 @@ from ffn_compare import probes
 
 
 @triton.jit
-def _pair(X,W,S,U,O,Y,t,j,R:tl.constexpr,MODE:tl.constexpr):
+def _pair(X,W,S,U,O,Y,t,j,R:tl.constexpr,MODE:tl.constexpr,STRIDE:tl.constexpr):
     n=t>>23
     e=(t>>16)&127
     r=tl.arange(0,R)
@@ -18,7 +18,7 @@ def _pair(X,W,S,U,O,Y,t,j,R:tl.constexpr,MODE:tl.constexpr):
     ix=tl.load(O+row,r<n,0).to(tl.int32)//8
     k=tl.arange(0,64)
     b=tl.arange(0,128)
-    x=X+ix[:,None]*2048+k[None,:]
+    x=X+ix[:,None]*STRIDE+k[None,:]
     wbase=W+(e*1536+j*256)*2048
     scale=U+(e*1536+j*256)
     if MODE==1 or MODE==2:
@@ -64,22 +64,22 @@ def _pair(X,W,S,U,O,Y,t,j,R:tl.constexpr,MODE:tl.constexpr):
 
 
 @triton.jit
-def _gate(X,W,S,U,O,Packet,Y,MODE:tl.constexpr):
+def _gate(X,W,S,U,O,Packet,Y,MODE:tl.constexpr,STRIDE:tl.constexpr):
     i=tl.program_id(0)
     t=tl.load(Packet+i//6)
     n=t>>23
     if n>64:
-        _pair(X,W,S,U,O,Y,t,i%6,128,MODE)
+        _pair(X,W,S,U,O,Y,t,i%6,128,MODE,STRIDE)
     elif n>32:
-        _pair(X,W,S,U,O,Y,t,i%6,64,MODE)
+        _pair(X,W,S,U,O,Y,t,i%6,64,MODE,STRIDE)
     elif n>0:
-        _pair(X,W,S,U,O,Y,t,i%6,32,MODE)
+        _pair(X,W,S,U,O,Y,t,i%6,32,MODE,STRIDE)
 
 
 def run(d,packet,mode,ptr):
     y=d["x"].new_empty((65536,768),dtype=torch.bfloat16)
     h=_gate[(639*6,)](d["x"],d["w"],d["xs"],d["ws"],d["order"],packet,y,
-                      mode,num_warps=8,num_stages=2,enable_fp_fusion=False)
+                      mode,d["x"].stride(0),num_warps=8,num_stages=2,enable_fp_fusion=False)
     if ptr is not None: ptr["gate"]=h
     return y
 

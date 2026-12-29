@@ -275,3 +275,33 @@ python3 -B "$study/$m/tally.py" "$root/jobs/paired90" "$root/paired90.json"
 ~~~
 
 单图模式仅用于固定请求与少量开发题。验收维持两条图交替，每个输入同时运行 S296 与候选，不得用单图单独跑出的时延替换配对时延。
+
+## M92 到 M103　分离图、权重和激活物理行距
+
+所有实验用独立的新目录，保留同一张单卡。先运行带额外采集的版本，只有采集时允许插入诊断写出。该目录应放在访问受限的服务端存储，不导出权重、激活或原始题目。
+
+~~~bash
+cli post --trace-decode --trace-hidden --trace-post capture
+post="$root/jobs/post/moe-input"
+cli edge --inputs "$post" --rounds 47 lab --after-moe --burst 3
+cli sectors --inputs "$post" --rounds 57 lab --decode --shared-dw --sectors --burst 4
+cli orient --inputs "$post" --arms s296 tier61 --rounds 19 lab --orientation --burst 3
+cli order --inputs "$post" --arms s296 tier61 --rounds 21 lab --siblings --burst 3
+group=(--inputs "$post" --arms s296 tier61 pitch99 dual103 pad_dual103)
+cli pairedop "${group[@]}" --rounds 21 lab --parts --boundary --burst 3
+cli counters "${group[@]}" --rounds 5 lab --pmc
+python3 -B "$study/$m/flow.py" "$root/jobs/pairedop/ffn-lab.json" "$root/q103.json" --profile "$root/jobs/counters/ffn-pmc.json" --candidates
+~~~
+
+`tier61` 是 2048 B 原物理行距的对照。仅改变行距为 2112 B 用 `pitch99`，仅改变矩阵累加器的配对方式用 `dual103`，同时改变两项用 `pad_dual103`。DTK 记录的是含行距的完整物理分配，计数前将有效区域外的字节清零，生产者和消费者均不访问这段填充。对比各二进制时以同一版本的应用测时，不采用计数器重放的时延。
+
+~~~bash
+cli decproof --inputs "$post" --rounds 43 lab --decode --decode-chain --burst 4
+pf=(--telemetry --op-proof "$root/jobs/pairedop" --rounds 16)
+rg=(--decode-proof "$root/jobs/decproof" --decode-pair rgt)
+cli abc "${pf[@]}" "${rg[@]}" --arms s296 tier61+cross pitch99+cross --verify-projection fixed
+cli duplicate "${pf[@]}" --arms s296 tier61+cross --pool-pairs 4 --profile-pair --decode-pair duplicate fixed
+cli rgtslots "${pf[@]}" "${rg[@]}" --arms s296 tier61+cross --pool-pairs 4 --profile-pair fixed
+~~~
+
+三臂同时运行只用于固定轨迹，按 ABC/CBA 轮换，两个候选共享一张 Decode 图。多图池为诊断，每个逻辑版本捕获四次，交替先后次序。不能取其中最快的图作验收。
