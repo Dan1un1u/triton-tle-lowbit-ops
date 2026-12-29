@@ -23,7 +23,8 @@ from ffn_recipe import EXACT,validate_grid,own_proof
 
 
 def parse(argv=None):
-    p=argparse.ArgumentParser(description=__doc__)
+    # --decode is a literal lab argument, never short for the two model flags.
+    p=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
     p.add_argument("--gpu",required=True)
     p.add_argument("--ref-src",type=Path,required=True,help="Clean worktree at "+S296[:8])
     p.add_argument("--root",type=Path,required=True,help="Directory of original S296 proofs")

@@ -21,6 +21,16 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_lab_decode_arguments(self):
+        import launch
+        common="--gpu render --ref-src ref --root proof --cases qa --out result --inputs capture".split()
+        flags="--decode --decode-chain --burst 4".split()
+        args=launch.parse([*common,"lab",*flags])
+        self.assertIsNone(args.decode_pair)
+        self.assertIsNone(args.decode_proof)
+        self.assertEqual(args.extra,flags)
+        self.assertEqual(launch.command(args)[-5:],["moe",*flags])
+
     def test_two_graphs(self):
         import hashlib
         c={k:48 for k in ("rank.count","tail.calls","pages.count","route.count","qkv.graph","o.captured","panel.captures")}
