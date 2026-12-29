@@ -1,0 +1,86 @@
+"""Copy a verified release trial and install evaluation-only probes in the copy."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+BENCH = ROOT / "benchmarks/kunlun_p800"
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def replace(path, *changes):
+    body = path.read_text(encoding="utf-8")
+    for old, new in changes:
+        if body.count(old) != 1:
+            raise ValueError((path, old))
+        body = body.replace(old, new)
+    path.write_bytes(body.encode("utf-8"))
+
+
+def make(src, out, panel, arms, indices, repeat, rotate, pages, dataset):
+    engine = {"A": "bf16", "B": "w8a8"}.get(arms, "portable")
+    if not __debug__:
+        raise ValueError("Python -O disables required checks")
+    assert arms in {"A", "B", "E", "F", "EF", "FE"}
+    assert not out.exists() and src.is_dir()
+    assert len(indices) == len(set(indices)) and indices and len(indices) % 4 == 0
+    assert 0 <= repeat <= len(indices)//4 and 0 <= rotate <= len(indices)//4
+    if dataset == "diagnostic":
+        subprocess.run([sys.executable, "-B", str(BENCH / "evaluation/holdout_prepare.py"),
+                        "--check", str(panel)], check=True)
+    metadata = json.loads((panel / "manifest.json").read_bytes())
+    assert min(indices) >= 0 and max(indices) < len(metadata["cases"])
+    if engine == "portable":
+        subprocess.run([sys.executable, "-B", str(BENCH / "check_attention.py"),
+                        "before-model"], cwd=src, check=True)
+    shutil.copytree(src, out, ignore=shutil.ignore_patterns(
+        "__pycache__", "results", "traces", "cache", "*.log", "*.log.*", "*.prof"))
+    for name in ("results", "traces", "cache"):
+        (out / name).mkdir()
+    main = out / ("model_timeline.py" if engine == "portable" else "official/model_timeline_official.py")
+    before = sha(main)
+    replace(main, ('    engine = LLM(**options)',
+                   '    options["worker_extension_cls"] = "study_worker.ResearchWorker"\n'
+                   '    engine = LLM(**options)'),
+            ("from holdout_runner import evaluate", "from study_run import evaluate"))
+    files = {"study_worker.py", "study_run.py"}
+    if dataset != "diagnostic":
+        files.add("unseen.py")
+    for f in files:
+        shutil.copyfile(HERE / f, out / "evaluation" / f)
+    cfg = dict(arms=arms, indices=indices, repeat=repeat, rotate=rotate, pages=pages,
+               panel=dataset, dataset=sha(panel / "manifest.json"), engine=engine,
+               timeline=[before, sha(main)], drivers={k: sha(HERE / k) for k in sorted(files)})
+    (out / "study.json").write_text(json.dumps(cfg, sort_keys=True) + "\n", encoding="utf-8")
+    print("STAGED", arms, len(indices), sha(out / "study.json"), flush=True)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    for k in ("src", "out", "panel"):
+        p.add_argument(k, type=Path)
+    p.add_argument("arms")
+    p.add_argument("--dataset", default="diagnostic", choices=("diagnostic", "unseen"))
+    p.add_argument("--start", type=int, default=0)
+    p.add_argument("--n", type=int)
+    p.add_argument("--ids", help="A JSON file with an ordered vector of question numbers", type=Path)
+    p.add_argument("--repeat", type=int, default=0, help="repeat the first N quartets")
+    p.add_argument("--rotate", type=int, default=0, help="rotate questions within the first N quartets")
+    p.add_argument("--no-pages", action="store_true")
+    a = p.parse_args()
+    end = len(json.loads((a.panel / "manifest.json").read_bytes())["cases"])
+    ids = json.loads(a.ids.read_bytes()) if a.ids else list(range(a.start, a.start+a.n if a.n else end))
+    make(a.src.resolve(), a.out.resolve(), a.panel.resolve(), a.arms, ids,
+         a.repeat, a.rotate, not a.no_pages, a.dataset)
+
+
+if __name__ == "__main__":
+    main()

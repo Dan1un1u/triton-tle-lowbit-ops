@@ -1,0 +1,107 @@
+"""Observe real pages and the worker-side PV tables, outside measured RPCs.
+
+Only imported by private copies of the two handoff drivers, after graph setup.
+The four-table switchback is modelled on the previous crossover.py control.
+"""
+import hashlib
+import json
+from pathlib import Path
+
+
+def stamp(obj):
+    return hashlib.sha256(json.dumps(obj, separators=(",", ":")).encode()).hexdigest()
+
+
+def config():
+    return json.loads(Path("/probe/study.json").read_bytes())
+
+
+class PageAudit:
+    def pages_start(self, enabled):
+        assert getattr(self, "_audit_pages", None) is None
+        if not enabled:
+            return 0
+        [[group]] = self.model_runner.attn_groups
+        builder = group.get_metadata_builder(0)
+        original = builder.build
+        pages = []
+
+        def watch(*args, **kwargs):
+            meta = original(*args, **kwargs)
+            if meta.num_prefill_tokens == 8192 or len(pages) == 4:
+                count = (int(meta.max_kv_len) + 127) // 128
+                # Metadata buffers are reused. Keep only the 5 small slices.
+                pages.append(meta.block_tables[0, :count].clone())
+            return meta
+
+        self._audit_pages = builder, original, pages
+        builder.build = watch
+        return 0
+
+    def pages_end(self):
+        if getattr(self, "_audit_pages", None) is None:
+            return None
+        builder, original, snapshots = self._audit_pages
+        builder.build = original
+        self._audit_pages = None
+        pages = [p.cpu().tolist() for p in snapshots]
+        assert list(map(len, pages)) == [64, 128, 192, 256, 257]
+        last = pages[-1]
+        assert len(set(last)) == 257 and all(p == last[:len(p)] for p in pages)
+        return stamp(last)
+
+
+class Switch:
+    def register_matrix(self):
+        import compact_full as full
+        import pv_features as pv
+
+        assert pv.POLICY == full.POLICY == 29 and pv.MODE == 3
+        assert (pv.MERGE, pv.TARGETED, pv.GUARD_OVERLAP) == (1, 8, 1)
+        original = full._budgets
+        self._observed = None
+
+        def observed(device, policy):
+            assert self._observed is not None and self._observed[0] == policy
+            table = original(device, policy)
+            self._observed[1] += 1
+            self._observed[2] = table
+            return table
+
+        full._budgets = observed
+        return {k: stamp(pv.budget_matrix(k)) for k in (24, 29)}
+
+    def switch_policy(self, key):
+        import compact_full as full
+        import pv_features as pv
+
+        assert self._observed is None and key in (24, 29)
+        pv.POLICY = full.POLICY = key
+        self._observed = [key, 0, None]
+        return stamp(pv.budget_matrix(key))
+
+    def observed_matrix(self):
+        import pv_features as pv
+
+        key, hits, table = self._observed
+        self._observed = None
+        assert table.shape == (48, 4) and hits == 96 and key == pv.POLICY
+        target = pv.budget_matrix(key)
+        # 24-bit bitfields are exactly representable in fp32.
+        assert table.cpu().tolist() == [list(row) for row in target]
+        panels = [sum(count for layer in range(48) for _, count in pv.intervals(layer, ctx))
+                  for ctx in (24576, 32768)]
+        assert (panels == [0, 0]) == (key == 24)
+        return dict(key=key, reads=hits, table=stamp(target), panels=panels)
+
+
+if config()["engine"] == "portable":
+    from portable_timeline_worker import PortableTimelineWorker
+
+    class ResearchWorker(PageAudit, Switch, PortableTimelineWorker):
+        pass
+else:
+    from timeline_worker import OfficialTimelineWorker
+
+    class ResearchWorker(PageAudit, OfficialTimelineWorker):
+        pass
