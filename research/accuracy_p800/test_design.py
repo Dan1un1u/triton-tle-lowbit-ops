@@ -1,0 +1,76 @@
+"""CPU checks for paired-panel bookkeeping. No device, model or private data needed."""
+import json
+from pathlib import Path
+import sys
+import unittest
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path[:0] = list(map(str, (HERE, ROOT / "benchmarks/kunlun_p800/evaluation",
+                               ROOT / "src/lowbit_ops/backends/kunlun_p800/prefill")))
+from analyse import speed_delta
+from export import BINARIES, first
+from stats import OLD, compare, previous
+from study_run import order
+import pv_features
+
+
+class TestStudy(unittest.TestCase):
+    def test_release(self):
+        p = previous()
+        self.assertEqual(json.loads(OLD.read_bytes())["binaries"], BINARIES)
+        d = p["pairs"]
+        self.assertAlmostEqual(d["AF"]["left"], .5625)
+        self.assertAlmostEqual(d["BF"]["change"], -1/144)
+        self.assertEqual(d["AB"]["by_domain"]["lookup"]["lost"], 11)
+        self.assertEqual(d["BF"]["by_domain"]["hotpot"]["gained"], 3)
+        self.assertAlmostEqual(d["AB"]["change"]+d["BF"]["change"], d["AF"]["change"])
+
+    def test_allocation(self):
+        first_arm = []
+        for g in range(96):
+            seq = list(order(g, "EF", True, True))
+            self.assertEqual(len(seq), 24)
+            first_arm.append("".join(s[2] for s in seq[:4]))
+            for i in range(4):
+                records = [(n%4, p, k) for n, (p, j, k) in enumerate(seq) if j == i]
+                self.assertEqual([r[0] for r in records], [i]*4+[(i-1)%4]*2)
+                self.assertEqual(records[1][2], records[2][2])
+                self.assertEqual(records[0][2], records[3][2])
+                self.assertNotEqual(records[0][2], records[1][2])
+        self.assertTrue(all(x.count("E") == 2 for x in first_arm))
+        self.assertTrue(all(v.count("F") == 48 for v in zip(*first_arm)))
+
+    def test_panels(self):
+        self.assertEqual(pv_features.POLICY, 29)
+        try:
+            for policy, wanted in ((29,[395,705]), (24,[0,0])):
+                pv_features.POLICY = policy
+                counts = [sum(count for l in range(48) for _,count in pv_features.intervals(l,n))
+                          for n in (24576,32768)]
+                self.assertEqual(counts, wanted)
+        finally:
+            pv_features.POLICY = 29
+
+    def test_first_divergence(self):
+        self.assertEqual(first([1]*128, [1]*127+[0]), 127)
+        self.assertEqual(first([2]*128, [2]*128), -1)
+        self.assertEqual(first([0]*128, [1]*128), 0)
+
+    def test_macro_not_pool(self):
+        r = compare(["squad","lookup","hotpot","hotpot"], [0,0,0,0], [1,0,0,0])
+        self.assertAlmostEqual(r["change"], 1/3)
+
+    def test_wall_clock(self):
+        arm = lambda x: [dict(prefill_s="2",decode_s="1",wall_s=str(x),input_sha256=str(i))
+                         for i in range(8)]
+        stats = speed_delta(arm(4.2), arm(4.1), draws=20)
+        self.assertEqual(stats["n_faster"], 8)
+        self.assertAlmostEqual(stats["saved_ms"][-1], 100.)
+        self.assertEqual(stats["saved_ms"][:2], [0,0])
+        with self.assertRaises(AssertionError):
+            speed_delta(arm(4),arm(4)[::-1])
+
+
+if __name__ == "__main__":
+    unittest.main()
