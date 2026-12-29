@@ -48,6 +48,8 @@ def compile_one(f,setting):
     elif setting=="lds": kwargs["async_copy_use_single_buffer"]=False
     elif setting=="prefetch": kwargs["schedule_hint"]="local-prefetch"
     elif setting=="scalar": kwargs["optimize_epilogue"]=False
+    elif setting=="epi": kwargs["optimize_epilogue"]=True
+    elif setting=="memory": kwargs["schedule_hint"]="memory-bound-attention"
     elif setting=="stages3": kwargs["num_stages"]=3
     elif setting=="stages1": kwargs["num_stages"]=1
     elif setting=="wasp":

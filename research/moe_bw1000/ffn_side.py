@@ -55,8 +55,10 @@ def trial(paths,r,args,load,oracle,check):
     keys=["px27",*args.side]
     assert len(set(keys))==len(keys)
     r.update(phase="one_operand_direct",diagnostic=True)
-    gate_only=any(k.startswith("ingress_") for k in keys)
-    if gate_only or any(k.startswith("direct_") for k in keys):
+    gate_only=any(k.startswith(("ingress_","lead_")) for k in keys)
+    down_only=any(k.startswith("emit_") for k in keys)
+    assert not (down_only and gate_only)
+    if gate_only or down_only or any(k.startswith("direct_") for k in keys):
         from ffn_stripe import study
         proof=dict(libraries={},bus=r["bus"],study=r["study"])
         study(proof)
@@ -65,10 +67,13 @@ def trial(paths,r,args,load,oracle,check):
     if gate_only:
         assert "joint49" in keys and "joint49" in r["arms"]
         r.update(phase="direct_gate_with_short_rows",down="joint49")
+    if down_only:
+        assert "joint49" in keys and "tier61" in r["arms"]
+        r.update(phase="direct_down_with_short_rows",gate="tier61")
     for n in keys[1:]:
         name,sep,mode=n.partition("_")
         if sep:
-            allowed=dict(side=8,ring=6,direct=6,ingress=22)
+            allowed=dict(side=8,ring=6,direct=6,ingress=22,lead=8,emit=8)
             assert name in allowed and mode.isdigit() and 1<=int(mode)<=allowed[name]
             r["libraries"][name]=get("ffn_"+name)[1]
         else: assert name in ("p27","pr27","seed45p","joint49","wide61","pipe61","tier61")
@@ -79,9 +84,10 @@ def trial(paths,r,args,load,oracle,check):
         reg=ops.maps(d["counts"])
         maps=variants.mapped(reg,"px27")
         truth=oracle(d)
-        pair=[("px27","joint49" if gate_only else "px27")]
+        first="tier61" if down_only else "px27"
+        pair=[(first,"joint49" if gate_only else "px27")]
         for gate,label in ((True,"gate"),(False,"down")):
-            if gate_only and not gate: continue
+            if (gate_only and not gate) or (down_only and gate): continue
             control={}
             expected=ops.gate(d,reg,control) if gate else ops.down(
                 d["mid"],d["scale"],d["dw"],d["dws"],reg,control)
@@ -109,7 +115,7 @@ def trial(paths,r,args,load,oracle,check):
                 if err<.01:
                     call[key]=run
                     if diff==0 and key!="px27":
-                        pair.append((key,"joint49" if gate_only else "px27") if gate else ("px27",key))
+                        pair.append((key,"joint49" if gate_only else "px27") if gate else (first,key))
                 del actual
             timing,outs=paired(call,rounds=r["rounds"],burst=args.burst)
             for key,actual in outs.items():
