@@ -486,3 +486,14 @@ docker run --rm --pull never --network none --cap-drop ALL --read-only \
 python3 -B "$m/panel_figure.py" "$m/evidence" "$root/BW1000-M140-panels.pdf" \
     --font "$REGULAR_TTF" --bold "$BOLD_TTF"
 ~~~
+
+## M183 同口径复核
+
+使用含有已脱敏证据的研究目录制作图。固定图按本轮同场单算子、整模对照和分段采样校对。自然生成图等两组汇总都已完成才可生成。图中区间根据数据自动决定范围。没有单份权重复跑证据时省去 `--replica`。
+
+~~~bash
+python3 -B "$m/profile_figure.py" "$m/evidence" m183 "$root/BW1000-M183-profile.pdf" \
+    --font "$REGULAR_TTF" --bold "$BOLD_TTF"
+python3 -B "$m/panel_figure.py" "$m/evidence" "$root/BW1000-M183-panels.pdf" \
+    --font "$REGULAR_TTF" --bold "$BOLD_TTF" --prefix m183 --replica
+~~~

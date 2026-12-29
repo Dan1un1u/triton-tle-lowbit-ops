@@ -1,16 +1,18 @@
-"""Render one auditable page from the locked, de-identified M140 evidence."""
+"""Render a page from one locked, de-identified natural-generation study."""
 import argparse
 import json
+import math
 from pathlib import Path
 from statistics import fmean
 
 from evidence_review import bind
 
 
-def data(folder, replica=False):
+def data(folder, replica=False, prefix="m140"):
     def read(name):
-        return json.loads((folder / ("m140"+name+".json")).read_bytes())
+        return json.loads((folder / (prefix+name+".json")).read_bytes())
     lock=read("selection")
+    assert lock["identity"]["candidate"]=={"m140":"p_u1+cross","m183":"p_top8+cross"}[prefix]
     versions=[]
     for code,n in (("x","independent"),("d","primary")):
         agg=read(code+"-aggregate")
@@ -45,15 +47,16 @@ def data(folder, replica=False):
     return versions,solo
 
 
-def draw(folder,dest,face,bold,replica):
+def draw(folder,dest,face,bold,replica,prefix="m140"):
     from reportlab.pdfgen.canvas import Canvas
     from reportlab.pdfbase.ttfonts import TTFont
     from reportlab.pdfbase.pdfmetrics import registerFont,stringWidth
     from reportlab.lib.colors import HexColor as color
-    versions,solo=data(folder,replica)
+    versions,solo=data(folder,replica,prefix)
+    ident=prefix.upper()
     for k,f in (("Body",face),("Strong",bold)):registerFont(TTFont(k,str(f)))
     p=Canvas(str(dest),pagesize=(1080,743),invariant=1)
-    p.setTitle("BW1000 MoE | M140 的双题组自然生成验证")
+    p.setTitle(f"BW1000 MoE | {ident} 的双题组自然生成验证")
     p.setAuthor("FlagOS · BW1000")
     ink,muted,grid,teal,rust="#132F43","#456273","#C6D4DD","#007261","#9D4F21"
     pale="#EDF5F5"
@@ -79,19 +82,26 @@ def draw(folder,dest,face,bold,replica):
     def signed(x):return f"{x:+.2f}".replace("-","−")
     first=versions[0]
     text(35,32,"BW1000    /    Qwen3-30B-A3B-Instruct-2507    /    MoE 专项",12,teal,True)
-    right(1045,32,"S296   →   M140     ·     "+first["study"][:12],12,muted)
-    mean=fmean(v["delta"]["prefill_s"]["saved_ms"] for v in versions)
-    assert all(abs(v["delta"]["prefill_s"]["saved_ms"]-mean)<.5 for v in versions)
-    text(35,73,f'独立题组整模 {first["ratio"]:.4f}×，两组 Prefill 均省约 {mean:.0f} ms',24,ink,True)
+    right(1045,32,f"S296   →   {ident}     ·     "+first["study"][:12],12,muted)
+    net=first["delta"]["wall_s"]["saved_ms"]
+    text(35,73,f'独立题组相对 BF16 加速 {first["ratio"]:.4f}×，比 S296 净省 {net:.1f} ms',24,ink,True)
     text(35,100,"单卡 TP=1    ·    并发 1    ·    32,768 输入    ·    128 输出    ·    8,192 分块    ·    关闭前缀缓存    ·    每请求重放 127 次 Decode 图",12,muted)
     names=("独立留出","原题复跑")
     line(35,116,1045,116)
     text(35,145,"相对同场 AITER BF16 的整请求加速比",15,ink,True)
     text(35,166,"横线是按连续 16 题分块的配对 95% 区间",11.5,muted)
+    span=[2.1]+[x for v in versions for x in v["ci"]]
+    s=5
+    while True:
+        tick=s/1000.
+        start=min(-1,math.floor(round((min(span)-2.1)/tick,8)))
+        if 2.1+(start+4)*tick+.0005>=max(span) and start>=-3:
+            break
+        s+=5
     def pos(v):
-        assert 2.094<=v<=2.118
-        return 132+(v-2.094)*12300
-    for v in (2.095,2.100,2.105,2.110,2.115):
+        return 142+70*((v-2.1)/tick-start)
+    for i in range(5):
+        v=round(2.1+(start+i)*tick,6)
         x=pos(v)
         line(x,186,x,259,muted if v==2.1 else grid,1.3 if v==2.1 else .65)
         text(x,277,f"{v:.3f}×",10.5,ink if v==2.1 else muted,v==2.1,"c")
@@ -104,7 +114,9 @@ def draw(folder,dest,face,bold,replica):
         line(x,162,x+19,162,col,1.65)
         p.setDash()
         text(x+26,166,name,11.5,col)
-    for j,(key,title,low,high) in enumerate((("prefill_s","Prefill",119,130),("decode_s","Decode",-12,12))):
+    for j,(key,title) in enumerate((("prefill_s","Prefill"),("decode_s","Decode"))):
+        span=[x for v in versions for x in v["bins"][key]]+[0 if j else 125]
+        low,high=math.floor(min(span)-.5),math.ceil(max(span)+.5)
         x=558+j*256
         text(x,191,title,12,muted,True)
         right(x+156,191,f"{low} 至 {high} ms".replace("-","−"),10,muted)
@@ -145,7 +157,7 @@ def draw(folder,dest,face,bold,replica):
         y=380+i*111
         text(35,y,names[i],12,teal if not i else rust,True)
         text(35,y+24,"384 题",11.5,muted)
-        for j,(k,name) in enumerate((("bf16","AITER BF16"),("native","原生 W8A8"),("s296","S296"),(v["candidate"],"M140"))):
+        for j,(k,name) in enumerate((("bf16","AITER BF16"),("native","原生 W8A8"),("s296","S296"),(v["candidate"],ident))):
             a=v["arms"][k]
             b=j==3
             ink2=teal if b else ink
@@ -164,12 +176,12 @@ def draw(folder,dest,face,bold,replica):
     if solo:
         message=f'单份权重复跑原题 384 条，Prefill {solo["prefill_s"]:.2f}、Decode {solo["decode_s"]:.2f}、整请求 {solo["wall_s"]:.2f} ms，逐题输出与 S296 一致。'
     else:
-        message="相对 S296，M140 在两个题组均为 384 次整请求全部加速。原题余量很小，分块区间仍跨过目标。"
+        message="独立组和原题相对 S296 的整请求均值分别净省 "+" 和 ".join(f'{v["delta"]["wall_s"]["saved_ms"]:.2f}' for v in versions)+" ms。"
     text(35,632,message,12,ink,width=1010)
     line(35,650,1045,650)
-    text(35,673,"S296 和 M140 在同进程逐题交替，另保留 9 GiB Down 对照权重。BF16 与原生 W8A8 各自独立启动。统计区间未计入进程间系统漂移。",11.5,muted,width=1010)
+    text(35,673,f"S296 和 {ident} 在同进程逐题交替，另保留 9 GiB Down 对照权重。BF16 与原生 W8A8 各自独立启动。统计区间未计入进程间系统漂移。",11.5,muted,width=1010)
     text(35,696,"每组配对重采样 20,000 次。原题含 16 道开发题。留出组使用新问题和输入，其中 96 道 SQuAD 复用旧段落。整请求时间独立测量。",11.5,muted,width=1010)
-    text(35,719,"图中正值表示节省。Prefill 和 Decode 的水平线分别对应 125 和 0 ms。两个题组的 Decode 差值方向相反，暂不计为稳定收益。",11.5,muted,width=1010)
+    text(35,719,"图中正值表示节省。Prefill 和 Decode 的水平线分别对应 125 和 0 ms。下游使用自然生成和固定评分规则，速度比较保持相同的输出长度。",11.5,muted,width=1010)
     p.showPage()
     p.save()
 
@@ -181,5 +193,6 @@ if __name__=="__main__":
     a.add_argument("--font",required=True,type=Path)
     a.add_argument("--bold",required=True,type=Path)
     a.add_argument("--replica",action="store_true")
+    a.add_argument("--prefix",choices=("m140","m183"),default="m140")
     q=a.parse_args()
-    draw(q.folder,q.output,q.font,q.bold,q.replica)
+    draw(q.folder,q.output,q.font,q.bold,q.replica,q.prefix)

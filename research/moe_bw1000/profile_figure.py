@@ -158,7 +158,7 @@ def make(folder, prefix, destination, face, bold):
 if __name__=="__main__":
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("evidence", type=Path)
-    ap.add_argument("prefix", choices=("m140",))
+    ap.add_argument("prefix", choices=("m140","m183"))
     ap.add_argument("target", type=Path)
     ap.add_argument("--font", type=Path, required=True)
     ap.add_argument("--bold", type=Path, required=True)
