@@ -89,6 +89,8 @@ def collect(cfg, engine, rpc, ask, path, entries, binary, device_uuid, sig):
         if spec["portable"]:
             m, = rpc(engine,"observed_matrix")
             assert m["table"] == sig[key]
+            if cfg["arms"] in ("U","Z"):
+                assert row["sram_norm_calls"]==m["norm_calls"]==380
             seen.update(matrix=m)
             if cfg["arms"] in ("C", "M", "N", "P", "D", "V", "Q"):
                 seen["shadow"], = rpc(engine, "read_overwrite", cfg["arms"])

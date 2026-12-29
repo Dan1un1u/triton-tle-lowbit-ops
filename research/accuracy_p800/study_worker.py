@@ -118,10 +118,6 @@ class Switch:
 
         assert self._observed is None and key in (24, 29)
         pv.POLICY = full.POLICY = key
-        if self._norm_probe:
-            from backends.kunlun_p800 import raw_prefill as raw
-            assert not raw.PREFILL_SCHEDULED_NORM
-            self._start_norm = raw.PREFILL_GUARDED_NORM_CALLS
         self._observed = [key, 0, None]
         return stamp(pv.budget_matrix(key))
 
@@ -140,7 +136,9 @@ class Switch:
         receipt = dict(key=key, reads=hits, table=stamp(target), panels=panels)
         if self._norm_probe:
             from backends.kunlun_p800 import raw_prefill as raw
-            n = raw.PREFILL_GUARDED_NORM_CALLS - self._start_norm
+            # projection_sample calls set_p800_sram_norm_codes before every request.
+            assert raw.PREFILL_SCHEDULED_NORM and raw.PREFILL_SRAM_NORM_CODES
+            n = raw.PREFILL_SRAM_NORM_CODE_CALLS
             assert n == 4*(48+47), n
             receipt["norm_calls"] = n
         return receipt

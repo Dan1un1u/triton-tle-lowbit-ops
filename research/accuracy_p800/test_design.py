@@ -166,9 +166,34 @@ class TestStudy(unittest.TestCase):
             body = (dest/u.DEST/u.RAW).read_text(encoding="utf-8")
             self.assertIn(u.SYMBOL,body)
             self.assertIn("0x8000u",body)
-            self.assertIn("squares += low * low + high * high",body)
+            self.assertIn("total += a * a + b * b",body)
             with self.assertRaises(AssertionError):
                 u.files(ROOT,dest,write=True)
+
+    def test_pv_norm_interaction(self):
+        from unittest.mock import patch
+        from decision import describe
+        # Two perfectly aligned mixed-vs-float trials with no interaction.
+        arms="ABEFZU"
+        pair = {}
+        data = {a:{} for a in arms}
+        for i in range(12):
+            for a in arms:
+                arm=i%4
+                seq=(i//4)*8+arm
+                if ((arm%2)==0) != (a in "EZ"):
+                    seq+=4
+                data[a][i]=dict(case=i,task=("hotpot","squad","lookup")[i%3],
+                    input_sha256=str(i),slot=arm,page=str(arm),seq=seq,
+                    run="EF" if a in "EF" else "ZU",table="24" if a in "EZ" else "29",
+                    correct=int(i>=3 or a in "FU"),wall_s=10.,prefill_s=9.,decode_s=1.)
+                for b in arms:
+                    if a<b:
+                        pair[(i,a+b)] = (0,1)
+        with patch("decision.load",return_value=data),patch("decision.forks",return_value=pair):
+            result=describe("synthetic")
+        self.assertAlmostEqual(result["interaction"]["change"],0.)
+        self.assertAlmostEqual(result["contrasts"]["ZU"]["change"],.25)
 
     def test_panel_separation(self):
         from unittest.mock import patch

@@ -130,6 +130,8 @@ def evaluate(engine, args, rpc, report, warmup, ask):
                 assert observation["table"] == sig[key]
                 assert all(d["policy"] == key and stamp(d["per_layer"]) == sig[key]
                            for d in row["pv_dispatch"].values())
+                if arm in ("U","Z"):
+                    assert row["sram_norm_calls"]==observation["norm_calls"]==380
                 sample.update(region=observation, repaired=row["repair_merges"],
                               targeted=row["repair_targeted"],
                               qk=row["audit"]["portable_prefill_dispatch"]["prefill_native_int8_qk"],
