@@ -221,6 +221,7 @@ def main():
     parser.add_argument("--orientation",action="store_true")
     parser.add_argument("--priority",action="store_true",help="Same K64 inputs, matched vs changed issue schedule")
     parser.add_argument("--columns",action="store_true",help="Overlap a complete weighted prefix and the second Down column range")
+    parser.add_argument("--stripe-out",action="store_true",help="Change only the 4 KiB Down output row mapping")
     parser.add_argument("--overlap",type=int,choices=(192,288,384),
                         help="Split by expert tile for a stream overlap diagnostic")
     parser.add_argument("--phase",action="store_true",help="Keep 64B alignment while staggering expert K reads")
@@ -338,6 +339,10 @@ def main():
     if args.window is not None:
         from ffn_window import study
         study(paths,report,args,load,oracle,check)
+        return
+    if args.stripe_out:
+        from ffn_output_stripe import study
+        study(paths,report,args,load)
         return
     if args.columns:
         from ffn_columns import study

@@ -1009,5 +1009,20 @@ class AuditTest(unittest.TestCase):
                 self.assertEqual(spans,list(range(sum(counts))))
 
 
+class SegmentLayout(unittest.TestCase):
+    def test_power_of_two_swaps_are_local_involutions(self):
+        # Units are 256 adjacent BF16 elements. Involutions give a bijective
+        # permutation without a lookup table or an uninitialized tail.
+        for f in (lambda r,c:(r,c^(r&7)),
+                  lambda r,c:(r,c^((r>>3)&7)),
+                  lambda r,c:(r^c,c),
+                  lambda r,c:((r&~7)+c,r&7)):
+            for row in range(65536):
+                for segment in range(8):
+                    r,c=f(row,segment)
+                    if r//8!=row//8 or not 0<=c<8 or f(r,c)!=(row,segment):
+                        self.fail((row,segment,r,c))
+
+
 if __name__=="__main__":
     unittest.main()
