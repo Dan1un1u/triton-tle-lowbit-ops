@@ -115,7 +115,7 @@ def one(d,report,args):
         print("parts",name,stats["parts"]["median_us"],flush=True)
     if args.vendor:
         from ffn_vendor import compare
-        stats["vendor"]=compare(d,report["rounds"],args.burst)
+        stats["vendor"]=compare(d,report["rounds"],args.burst,report["arms"])
     fns={arm:lambda a=arm:ops.forward(d,a) for arm in report["arms"]}
     stats["experts"],outputs=paired(fns,rounds=report["rounds"],burst=args.burst)
     for arm,(c,s,_,z) in outputs.items():
@@ -139,6 +139,7 @@ def main():
     parser.add_argument("--vendor",action="store_true")
     parser.add_argument("--pmc",action="store_true")
     parser.add_argument("--coop",action="store_true",help="Numerical and speed probes only")
+    parser.add_argument("--square",nargs="+",type=int,help="Isolate native MMAC variants")
     args=parser.parse_args()
     assert __debug__ and torch.cuda.device_count()==1
     torch.set_num_threads(4)
@@ -168,6 +169,11 @@ def main():
         return
     if args.coop:
         from ffn_whole import trial
+        trial(paths,report,args,load,oracle,check)
+        return
+    if args.square:
+        from ffn_square import trial
+        args.iterations=plan["rounds"]
         trial(paths,report,args,load,oracle,check)
         return
     for path in paths:

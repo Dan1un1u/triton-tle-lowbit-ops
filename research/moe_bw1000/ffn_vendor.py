@@ -100,7 +100,28 @@ def validate_float(d,x,w1,w2,g,h,y,b,custom):
     return r
 
 
-def compare(d,n,burst):
+def dispatch(x,router):
+    from vllm.model_executor.layers.fused_moe.router.fused_topk_router import vllm_topk_softmax
+    logits=torch.nn.functional.linear(x,router)
+    w=torch.empty((8192,8),dtype=torch.float32,device=x.device)
+    ids=torch.empty_like(w,dtype=torch.int32)
+    vllm_topk_softmax(w,ids,torch.empty_like(ids),logits,True)
+    return logits,w,ids
+
+
+def routed_reference(d,x,weight,ids):
+    import moe_replay
+    a=x.float()
+    s=a.abs().amax(1)*(1./127.)
+    c=(a/torch.where(s>0,s,1.)[:,None]).round().clamp(-127,127).to(torch.int8)
+    order,counts=ops.sorting(ids)
+    inv=ops.invert(order)
+    ref=moe_replay.oracle(dict(d,w=gate_panel.original(d["w"],(16,64)),x=c,xs=s,weights=weight,
+                               order=order,counts=counts,inverse=inv))
+    return ref[-1].half()
+
+
+def compare(d,n,burst,arms=("s296",)):
     import aiter
     import aiter.fused_moe_asm_wna16 as asm
     x=d["gate_input"].half().contiguous()
@@ -152,17 +173,39 @@ def compare(d,n,burst):
         s=torch.empty(65536,device=x.device,dtype=torch.float32)
         swiglu_rows[(16384,)](g,v,s,65536,768,4,1024,False,num_warps=4,enable_fp_fusion=False)
         return v
-    def all_moe():
+    def all_moe(arm="s296"):
         c,s=encode(x)
-        return ops.full(dict(d,x=c,xs=s),"s296",ids).half()
+        return ops.full(dict(d,x=c,xs=s),arm,ids).half()
+    router=d["router_w"].half().contiguous()
+    assert router.shape==(128,2048)
+    def vendor_routed():
+        _,mass,path=dispatch(x,router)
+        return asm.fused_experts_asm_impl(x,w1,w2,mass,path,x.dtype,activation="silu",is_gated=True,
+                global_num_experts=128,use_shuffle=0,solution_id=sol,routed_scaling_factor=d["factor"])
+    def custom_routed(arm="s296"):
+        _,mass,path=dispatch(x,router)
+        c,s=encode(x)
+        return ops.full(dict(d,x=c,xs=s,weights=mass),arm,path).half()
     vendor_gate()
     vendor_sw()
     val=validate_float(d,x,w1,w2,g,h,vendor_down(),vendor_all(),(qgate(),qdown(),qsw()))
+    logits,mass,route=dispatch(x,router)
+    assert torch.isfinite(logits).all() and torch.allclose(mass.sum(1),torch.ones_like(mass[:,0]),atol=1e-5)
+    assert torch.allclose(mass,logits.gather(1,route.long()).float().softmax(1),atol=1e-5)
+    assert torch.equal(logits.gather(1,route.long()).sort(1).values,logits.topk(8,dim=1).values.flip(1))
+    for tag,got,fn in (("moe",routed_reference(d,x,w,ids),all_moe),
+                       ("routed",routed_reference(d,x,mass,route),custom_routed)):
+        for arm in arms:
+            val[tag+"_"+arm]=l2(fn(arm),got)
+            assert val[tag+"_"+arm]<.01
     methods={"gate":(vendor_gate,qgate),"swiglu":(vendor_sw,qsw),
-             "down":(vendor_down,qdown),"moe":(vendor_all,all_moe)}
+             "down":(vendor_down,qdown),"moe":(vendor_all,all_moe),"routed":(vendor_routed,custom_routed)}
     report=dict(solution=sol,config=cfg,l2=val,runs={})
     for k,(f1,f2) in methods.items():
-        run,_=paired({"fp16":f1,"custom":f2},rounds=n,burst=burst)
+        fns={"fp16":f1,"custom":f2}
+        if k in ("moe","routed"):
+            fns.update({v:lambda v=v,fn=f2:fn(v) for v in arms if v!="s296"})
+        run,_=paired(fns,rounds=n,burst=burst)
         report["runs"][k]=run
         print("vendor vs ours",k,run["median_us"],flush=True)
     return report
