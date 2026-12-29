@@ -154,6 +154,19 @@ def run(data):
         report["three_factors"]=full_factor(data)
     if set("PILGVSWQ")<=set(data):
         report["representations"]=full_factor(data,"PILGVSWQ",("q","k","v"))
+    if set("NnFUCBEZ")<=set(data):
+        ids,t,y=aligned(data,"NnFUCBEZ")
+        native=y["n"]-y["N"]
+        stay=(y["B"]==1)&(y["C"]==0)&(y["F"]==0)
+        report["norm_conditions"]=dict(
+            vendor=weighted(t,native),mixed=weighted(t,y["U"]-y["F"]),
+            all_fp16_pv=weighted(t,y["Z"]-y["E"]),
+            mixed_minus_vendor=weighted(t,(y["U"]-y["F"])-native),
+            floating_minus_vendor=weighted(t,(y["Z"]-y["E"])-native),
+            upstream_loss_cases=int(stay.sum()),
+            recovered_in_n=int(y["n"][stay].sum()),
+            recovered_in_U=int(y["U"][stay].sum()),
+            matched=len(ids))
     if set("NMmC")<=set(data):
         idx,t,y=aligned(data,"NMmC")
         f=weighted(t,((y["M"]-y["N"])+(y["C"]-y["m"]))/2)
