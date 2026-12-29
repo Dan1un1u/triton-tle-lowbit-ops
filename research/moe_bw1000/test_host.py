@@ -1215,6 +1215,22 @@ class SegmentLayout(unittest.TestCase):
                     cols.append(to)
         self.assertEqual(sorted(cols),list(range(1536)))
 
+    def test_padding_budget(self):
+        import load_budget as lb
+        balanced=lb.work([512]*128)
+        self.assertEqual(balanced["full"],65536)
+        inp=[352,672]+[512]*126
+        item=lb.work(inp)
+        self.assertEqual(item["tail96"],1)
+        self.assertEqual(item["live"]-item["ideal32"],32)
+        self.assertEqual(item["ideal32"],65536)
+        self.assertEqual(item["full"],65536+128)
+        with self.assertRaises(AssertionError):
+            lb.work([513]*128)
+        # Removing the common component leaves the signs of residuals.
+        self.assertAlmostEqual(lb.correlation([5,8,9,12],[7,6,11,10],[1,2,3,4]),-1.)
+        self.assertIsNone(lb.correlation([1,1,1],[2,1,9]))
+
     def test_cpu_review_binds_panel_and_selection(self):
         import evidence_review as review
         lock=dict(primary=review.PRIMARY,independent=review.SEAL3,target=2.1,

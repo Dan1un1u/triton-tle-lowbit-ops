@@ -69,7 +69,7 @@ def decode(graphs,opts=""):
                 components={k:describe(v) for k,v in nodes.items()})
 
 
-def prefill(gpu):
+def prefill(gpu,*,positions=None):
     tops=[i for i,v in enumerate(gpu) if "topkGatingSoftmax" in v["name"]]
     assert len(tops)==192,len(tops)
     totals=collections.defaultdict(list)
@@ -106,6 +106,8 @@ def prefill(gpu):
             current[k]=sum(gpu[i+j]["dur"] for j in idx)
         for k,val in envelope(gpu[i-2:i+end+1]).items(): current["whole_"+k]=val
         for k,val in envelope(gpu[i-1:i+end+1]).items(): current["router_to_norm_"+k]=val
+        if positions is not None:
+            positions.append(current)
         for k,v in current.items():
             totals[k].append(v)
             chunks[index//48][k]+=v/1000
