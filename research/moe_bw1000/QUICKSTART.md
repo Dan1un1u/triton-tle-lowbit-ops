@@ -12,10 +12,31 @@
 |---|---|---|
 |M118| `117faadb6333591aef5cc00f4707bd315e92bd8e` | `pd16` |
 |M140| `1a2ac052273b7897558ca06e9ef1e9d99ebf0506` | `p_u1` |
+|M183 组合候选| `ea4b216dd7e26e90bc12cfb0018094a854e74032` | `p_top8` |
 
-控制组源码独立检出 `bb1be271`。两个对象都使用相同的翻页方法、Attention、QKV、Gate 87 和三处 Decode 融合。底座 `bridge-fixed` 保留常规 O 投影。确认匹配图的 436 个节点和 48 层派发，分辨改动前后各自的二进制。
+控制组源码独立检出 `bb1be271`。所有对象都使用相同的翻页方法、Attention、QKV、Gate 87 和三处 Decode 融合。底座 `bridge-fixed` 保留常规 O 投影。确认匹配图的 436 个节点和 48 层派发，分辨改动前后各自的二进制。底座的 Gate 87 标志只能确认入口，还需读取 `decode_capture.overrides` 和实际时间线。
 
-## 同卡对照
+## M183 开发复跑
+
+先在上表的 M183 检出中运行。生成每项证据时保持同一条工作路径、同一个提交和同一张卡。下面使用独立前缀，输出写到 `$root/jobs/next-*`。不使用未选定的正式题组。
+
+~~~bash
+replay_product() {
+    python3 -B "$study/$m/moe_runs.py" --ref-src "$src" --reference "$job" \
+        --gpu "$gpu" --cases "$cases" --workspace "$root" --prefix next- \
+        --candidate p_top8 --tail 164 "$@"
+}
+replay_product capture
+replay_product proof
+replay_product counters
+replay_product fixed
+replay_product screen
+replay_product single
+~~~
+
+确认 `selection.variant=8`，192 次选路。Decode 要看到 48 处生产者与尾核相连，`selected_mv<2,0,5,4>` 和 `tail16<60,4,5,272>` 每请求各 6096 次。只有前 768 列是有效乘积。此版无单独的 `isolate` 阶段。[预设协议](M183_PROTOCOL.md) 与 [实验记录](EXPERIMENTS.md) 说明如何分别评价两个改动。
+
+## M140 同卡对照
 
 运行 M140 的最短完整开发流程如下。M118 早于编排脚本，按 RUNBOOK 的 M118 章节调用底层入口。切换研究提交或设备时另建工作目录。每组 A/B 必须同一张卡。
 

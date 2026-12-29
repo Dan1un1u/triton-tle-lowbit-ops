@@ -68,8 +68,19 @@ def operator_stats(op,dec,co,name,mode):
     assert [x["site"] for x in op["tests"]]==[0,60,120,191]
     assert dec["count"]==co["sites"]==508
     assert dec["checks"]["rgt"]==[0]*12
-    assert co["checks"][mode]==[0]*4 and co["chain_mismatch"][mode]==0
-    assert dec["libraries"]==co["libraries"]
+    if mode in ("160","164","168"):
+        from ffn_product_link import bind_product
+        wire=bind_product(co,dec,int(mode),60,op["study"])
+        assert wire["checks"]==[0]*4 and wire["chain_mismatch"]==0
+        physical=wire["layout"]
+        if name=="p_top8":
+            assert set(op["selection_edge"])=={"concentrated","balanced","rotating","ties","wide"}
+            assert all(check["diff"]==[0]*8 for check in op["selection_edge"].values())
+            assert len(op["libraries"]["ffn_top8"])==64
+    else:
+        assert co["checks"][mode]==[0]*4 and co["chain_mismatch"][mode]==0
+        assert dec["libraries"]==co["libraries"]
+        physical=co["sector_map"][mode]
     assert op["reference"]==op["binaries"]["s296"]
     peak={}
     for test in op["tests"]:
@@ -81,14 +92,15 @@ def operator_stats(op,dec,co,name,mode):
             assert 0<=result[key]<.01
             peak[key]=max(peak.get(key,0),result[key])
     return dict(captures=len(op["tests"]),decode_sites=co["sites"],
-                physical=co["sector_map"][mode],max_relative_l2=peak)
+                physical=physical,max_relative_l2=peak)
 
 
 def compare(original,copy,first,second,name="p_u1",mode="64"):
     stats=captures(first,second)
     out=dict(verified=False,recipe=name,mode=mode,tensors=stats,records={})
     by_run=[[],[]]
-    for key,f in [("op","ffn-lab"),("dec","ffn-dec-pair"),("co","ffn-compact")]:
+    handoff="ffn-handoff" if mode in ("160","164","168") else "ffn-compact"
+    for key,f in [("op","ffn-lab"),("dec","ffn-dec-pair"),("co",handoff)]:
         files=[]
         for i,(base,source) in enumerate(((original,first),(copy,second))):
             d=base.with_name(base.name+key)
@@ -105,13 +117,14 @@ def compare(original,copy,first,second,name="p_u1",mode="64"):
             by_run[i].append(x)
         assert not files[0].samefile(files[1])
         x,y=[a[-1] for a in by_run]
-        for k in ("bus","index","contracts","libraries","binaries","reference","norm","routers","baseline"):
+        for k in ("bus","index","contracts","libraries","binaries","reference","norm","routers",
+                  "baseline","selection_edge","product_layout","producer_modes","comparison"):
             if k in x or k in y:assert x[k]==y[k],(key,k)
         out["records"][key]=[stamp(z) for z in files]
     for k,z in zip(("first","second"),by_run,strict=True):
         out[k]=operator_stats(*z,name,mode)
-    op,dec,_=by_run[0]
-    out.update(binaries=op["binaries"][name],libraries={**op["libraries"],**dec["libraries"]},
+    op,dec,co=by_run[0]
+    out.update(binaries=op["binaries"][name],libraries={**op["libraries"],**dec["libraries"],**co["libraries"]},
                identical_archives=stats["different"]==0)
     out["verified"]=out["identical_archives"]
     return out

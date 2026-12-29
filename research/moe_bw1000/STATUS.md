@@ -8,7 +8,9 @@
 
 先看[主要结果](RESULTS.md)和[分段定位](PROFILE.md)。后续查阅[实验台账](EXPERIMENTS.md)、[研究问题](CHALLENGES.md)和[复跑步骤](RUNBOOK.md)。
 
-最新开发数据见文末 M140。复跑先看 [QUICKSTART](QUICKSTART.md)，数值和布局见[数据流](DATAFLOW.md)。当前真实双臂对照的 Prefill 净省约 123.50 ms，Decode 慢约 0.82 ms。固定轨迹不能替代自然题验收。选择与泛化检查按[预先登记的方案](PROTOCOL.md)进行。下文按时间保留各轮阶段结果。
+已验收的研究版本 M140 见 [RESULTS](RESULTS.md)。原题和第三组各测 384 题，整模点估计分别为 2.1002× 和 2.1105×。两组全部 128 token 输出逐一匹配 S296。原题的区间跨 2.10×，不宜将两组都描述为稳定超过目标。
+
+后续组合版 M183 在 M140 上增加 Prefill 选路与局部直方图融合、Decode 在生产方完成逐路 BF16 乘积。当前已通过四处 Prefill、五类极端选路、四层共 508 个 Decode 层步及实际库核对。按[第四组评测约定](M183_PROTOCOL.md)独立验证。复跑先看 [QUICKSTART](QUICKSTART.md)，数值和布局见[数据流](DATAFLOW.md)。下文按时间保留各轮阶段结果。
 
 ## 同卡复现
 
