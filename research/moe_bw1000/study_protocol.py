@@ -1,0 +1,130 @@
+"""Lock a tested candidate before any held-out run. Only aggregate data leave the host."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+from statistics import fmean
+import tally
+from unseen import SEAL3
+from next_stage import PRIMARY
+
+
+def stamp(x):
+    return hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+
+
+def identity(plan,run):
+    """Shared parts of fully independent fixed, development and evaluation jobs."""
+    base,name=plan["arms"]
+    assert base=="s296" and name.endswith("+cross")
+    assert plan["study"]["verified"] and plan["study"]["extra_files"]==0
+    assert plan["ref"]["source"]==tally.REVS["s296"] and plan["ref"]["verified"]
+    assert plan["pool_pairs"]==1 and not (plan["standalone"] or plan["candidate_first"])
+    assert plan["telemetry"] and plan["decode_pair"]=="rgt"
+    assert run["graph_replays"]==127 and run["commit"]==plan["study"]["source"]
+    h=run["decode_capture"]
+    assert h["distinct_pool"] and h["decode_validation"]==plan["decode_checked"]["sha256"]
+    assert h["counts"]==dict(r=48,g=48,t=48)
+    dv=plan["decode_checked"]
+    mode=plan["packed_decode"]
+    assert mode==h["overrides"]["tail"]["mode"]==dv["compact"]["mode"]
+    assert run["proof"]==plan["proof"]["sha256"]
+    return dict(s296=plan["ref"]["source"],candidate=name,source=run["commit"],
+        checkout_tree=plan["study"]["tree"],raw_sha256=plan["study"]["raw_sha256"],
+        overlay=stamp(plan["overlay"]),launcher=plan["launcher"],runner=plan["runner"],
+        packed_decode=mode,decode_pair=plan["decode_pair"],op=run["proof"],
+        decode=dv["sha256"],shared=dv["compact"]["sha256"],code=stamp(plan["proof"]["binaries"]),
+        overrides=stamp(h["overrides"]),packing=h["packing"]["panel"],
+        hip=plan["proof"]["libraries"])
+
+
+def evidence(path):
+    plan=tally.read(path/"ffn-plan.json")
+    screen=tally.screen(path/"requests.json")
+    return identity(plan,screen),plan,screen
+
+
+def lock(fixed,development):
+    selection,plan,a=evidence(fixed)
+    same,trial,b=evidence(development)
+    assert same==selection and a["bus"]==b["bus"]
+    assert plan["profile_pair"] and not a["natural"] and a["n"]>=12
+    assert a["projection_audit"]["verified"]["bit_differences"]==0
+    assert trial["audit_dev"] and b["natural"] and 8<=b["n"]<384 and not trial.get("panel")
+    assert set(b["development_projections"])=={"lookup","squad","hotpot"}
+    name=selection["candidate"]
+    assert b["comparisons"][name]["identical_sequences"]==b["n"]
+    for run in (a,b):
+        assert run["comparisons"][name]["wall_s"]["mean_saved_ms"]>0
+    return dict(identity=selection,precheck=dict(fixed=a["source"],development=b["source"],
+            passed_prompts=b["n"],bus=a["bus"]),primary=PRIMARY,independent=SEAL3,
+            requests_per_set=384,allowed_capture_pairs=1,require_s296_output_match=True,
+            target=2.1,notes="One locked arm. No subset selection. Report each panel separately.")
+
+
+def validate_pair(pair,registered):
+    current,plan,s=evidence(pair)
+    assert registered["identity"]==current and s["natural"] and s["n"]==384
+    assert not (plan["audit_dev"] or plan["verify_projection"] or plan["profile_pair"])
+    key="independent" if "panel" in plan else "primary"
+    assert registered[key]==plan.get("panel",PRIMARY)
+    assert registered["primary"]==PRIMARY and registered["independent"]==SEAL3
+    assert registered["requests_per_set"]==s["n"] and registered["allowed_capture_pairs"]==1
+    return key,s
+
+
+def consistency(rows,base,case):
+    """Order-stratified deltas and disjoint 16-request blocks; no prompt features."""
+    assert len(base)==len(rows)==384
+    assert all(a["request"]==b["request"] and a["domain"]==b["domain"]
+               for a,b in zip(base,rows,strict=True))
+    assert all(a["replay"]==127 and not a["forced"] for a in base+rows)
+    out=dict(name=case,sequence_differences=sum(a["response"]!=b["response"]
+             for a,b in zip(base,rows,strict=True)),timing={})
+    for col in tally.T:
+        t=[1000*(a[col]-b[col]) for a,b in zip(base,rows,strict=True)]
+        chunks=[fmean(t[i:i+16]) for i in range(0,len(t),16)]
+        out["timing"][col]=dict(order_means_ms=[fmean(t[i::2]) for i in (0,1)],
+            blocks_of_16_ms=chunks,blocks_faster=sum(i>0 for i in chunks),mean_saved_ms=fmean(t))
+    return out
+
+
+def assess(registered,pair,bf16,native,out):
+    key,s=validate_pair(pair,registered)
+    name=registered["identity"]["candidate"]
+    a=tally.read(bf16/"requests.json")
+    assert a["aiter_prefill"]==192 and a["aiter_graph"]=={"1:10005+20000":48}
+    assert a["solution"]=={"1":"10005+20000","8192":"13001+23001"}
+    assert a["case_set"]==registered[key] and a["arm"]=="bf16"
+    assert tally.read(native/"requests.json")["arm"]=="native"
+    # These intermediate files contain per-request hashes. Keep them in a
+    # restricted local directory on the machine that ran the experiments.
+    tally.panel(pair/"requests.json",bf16/"requests.json",native/"requests.json",out)
+    res=tally.read(out/"summary.json")
+    rep=consistency(tally.read(out/(name+".json"))["rows"],
+                    tally.read(out/"s296.json")["rows"],key)
+    assert rep["sequence_differences"]==384-res["same_sequences"]
+    assert s["comparisons"][name]["identical_sequences"]==res["same_sequences"]
+    rep.update(protocol=stamp(registered),study=s["commit"],bus=s["bus"],summary=res,
+               manifest=tally.read(out/"manifest.json"),replays=127,
+               sequence_test=rep["sequence_differences"]==0,
+               bf16={k:a[k] for k in ("aiter_prefill","aiter_graph","solution")})
+    tally.save(out/"aggregate.json",rep)
+    return rep
+
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    sub=p.add_subparsers(dest="command",required=True)
+    for task,fields in (("lock","fixed development output"),("assess","lock pair bf16 native output")):
+        cmd=sub.add_parser(task)
+        for f in fields.split(): cmd.add_argument(f,type=Path)
+    a=p.parse_args()
+    assert __debug__
+    if a.command=="lock":
+        item=lock(a.fixed,a.development)
+        tally.save(a.output,item)
+        print("candidate and protocol",item["identity"]["candidate"],stamp(item))
+    else:
+        rep=assess(tally.read(a.lock),a.pair,a.bf16,a.native,a.output)
+        print(rep["name"],rep["sequence_differences"],rep["summary"]["engineering"])

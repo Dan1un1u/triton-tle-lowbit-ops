@@ -15,6 +15,7 @@ import ffn_ordering
 import device_stats
 import loops
 import milestone
+import study_protocol
 
 
 def load():
@@ -22,6 +23,21 @@ def load():
 
 
 class AuditTest(unittest.TestCase):
+    def test_study_proof_requires_identical_requests(self):
+        rows=[dict(request=n,response=0,domain="test",replay=127,forced=0,
+               prefill_s=2.,decode_s=1.,wall_s=3.) for n in range(384)]
+        trial=[dict(r,wall_s=r["wall_s"]-.1) for r in rows]
+        a=study_protocol.consistency(trial,rows,"test")
+        self.assertEqual(a["sequence_differences"],0)
+        self.assertEqual(a["timing"]["wall_s"]["blocks_faster"],24)
+        trial[13]["response"]=1
+        self.assertEqual(study_protocol.consistency(trial,rows,"test")["sequence_differences"],1)
+        for key in ("request","replay","forced"):
+            copy_trial=[dict(r) for r in trial]
+            copy_trial[-1][key]+=1
+            with self.assertRaises(AssertionError):
+                study_protocol.consistency(copy_trial,rows,"test")
+
     def test_milestone_cannot_mix_captures(self):
         root=Path(__file__).resolve().parent/"evidence"
         reports=[tally.read(root/(s+".json")) for s in
