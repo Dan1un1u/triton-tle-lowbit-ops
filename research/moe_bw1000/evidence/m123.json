@@ -1,0 +1,160 @@
+{
+ "study": "79cc4831d1e314d69c46e9269f90dbca6bff95e6",
+ "index": "e85bc7b16882f6831895cd3bec739a15832c44dde56784c004fdd633b1f45fc1",
+ "binary": "9ab7cae0a3e9aee9d19847fc6848796293456e17b728a827b0360dffcd17037b",
+ "payload": [
+  262144,
+  327680,
+  512,
+  512,
+  512,
+  2556,
+  524288,
+  262144
+ ],
+ "site": 120,
+ "ring": 16,
+ "resources": {
+  "histogram": {
+   "lds": 4608,
+   "scr": 0,
+   "arch_vgpr": 20,
+   "accum_vgpr": 0,
+   "sgpr": 32
+  },
+  "scan": {
+   "lds": 512,
+   "scr": 0,
+   "arch_vgpr": 16,
+   "accum_vgpr": 0,
+   "sgpr": 16
+  },
+  "starts": {
+   "lds": 512,
+   "scr": 0,
+   "arch_vgpr": 48,
+   "accum_vgpr": 0,
+   "sgpr": 32
+  },
+  "scatter": {
+   "lds": 0,
+   "scr": 0,
+   "arch_vgpr": 12,
+   "accum_vgpr": 0,
+   "sgpr": 32
+  }
+ },
+ "timing_us": {
+  "reference": 83.80000293254852,
+  "stable": 19.40000057220459
+ },
+ "counter_unit_check": "m122.json",
+ "hot": {
+  "histogram": {
+   "FetchSize": 257.5625,
+   "WriteSize": 320.0,
+   "TCC_HIT_sum": 16488.0,
+   "TCC_MISS_sum": 7194.0,
+   "SQ_WAVES": 1024.0,
+   "SQ_INSTS_VMEM_RD": 1024.0,
+   "SQ_INSTS_VMEM_WR": 1280.0,
+   "SQ_INSTS_LDS": 7680.0,
+   "SQ_WAIT_INST_LDS": 3877.5,
+   "SQ_LDS_BANK_CONFLICT": 8406.0,
+   "GRBM_GUI_ACTIVE": 19459.0
+  },
+  "scan": {
+   "FetchSize": 64.8125,
+   "WriteSize": 64.5,
+   "TCC_HIT_sum": 1708.0,
+   "TCC_MISS_sum": 534.0,
+   "SQ_WAVES": 256.0,
+   "SQ_INSTS_VMEM_RD": 256.0,
+   "SQ_INSTS_VMEM_WR": 384.0,
+   "SQ_INSTS_LDS": 1920.0,
+   "SQ_WAIT_INST_LDS": 34.5,
+   "SQ_LDS_BANK_CONFLICT": 0.0,
+   "GRBM_GUI_ACTIVE": 14189.0
+  },
+  "starts": {
+   "FetchSize": 2.375,
+   "WriteSize": 3.5,
+   "TCC_HIT_sum": 267.0,
+   "TCC_MISS_sum": 91.0,
+   "SQ_WAVES": 2.0,
+   "SQ_INSTS_VMEM_RD": 2.0,
+   "SQ_INSTS_VMEM_WR": 86.0,
+   "SQ_INSTS_LDS": 27.0,
+   "SQ_WAIT_INST_LDS": 0.0,
+   "SQ_LDS_BANK_CONFLICT": 0.0,
+   "GRBM_GUI_ACTIVE": 20026.5
+  },
+  "scatter": {
+   "FetchSize": 548.75,
+   "WriteSize": 768.0,
+   "TCC_HIT_sum": 27412.5,
+   "TCC_MISS_sum": 16973.0,
+   "SQ_WAVES": 1024.0,
+   "SQ_INSTS_VMEM_RD": 4096.0,
+   "SQ_INSTS_VMEM_WR": 2048.0,
+   "SQ_INSTS_LDS": 0.0,
+   "SQ_WAIT_INST_LDS": 0.0,
+   "SQ_LDS_BANK_CONFLICT": 0.0,
+   "GRBM_GUI_ACTIVE": 17693.0
+  }
+ },
+ "streamed": {
+  "histogram": {
+   "FetchSize": 257.5625,
+   "WriteSize": 320.0,
+   "TCC_HIT_sum": 16488.0,
+   "TCC_MISS_sum": 7194.0,
+   "SQ_WAVES": 1024.0,
+   "SQ_INSTS_VMEM_RD": 1024.0,
+   "SQ_INSTS_VMEM_WR": 1280.0,
+   "SQ_INSTS_LDS": 7680.0,
+   "SQ_WAIT_INST_LDS": 3807.5,
+   "SQ_LDS_BANK_CONFLICT": 8406.0,
+   "GRBM_GUI_ACTIVE": 19525.0
+  },
+  "scan": {
+   "FetchSize": 64.875,
+   "WriteSize": 64.5,
+   "TCC_HIT_sum": 1787.0,
+   "TCC_MISS_sum": 535.0,
+   "SQ_WAVES": 256.0,
+   "SQ_INSTS_VMEM_RD": 256.0,
+   "SQ_INSTS_VMEM_WR": 384.0,
+   "SQ_INSTS_LDS": 1920.0,
+   "SQ_WAIT_INST_LDS": 37.5,
+   "SQ_LDS_BANK_CONFLICT": 0.0,
+   "GRBM_GUI_ACTIVE": 14838.5
+  },
+  "starts": {
+   "FetchSize": 2.4375,
+   "WriteSize": 3.5,
+   "TCC_HIT_sum": 267.0,
+   "TCC_MISS_sum": 92.0,
+   "SQ_WAVES": 2.0,
+   "SQ_INSTS_VMEM_RD": 2.0,
+   "SQ_INSTS_VMEM_WR": 86.0,
+   "SQ_INSTS_LDS": 27.0,
+   "SQ_WAIT_INST_LDS": 0.0,
+   "SQ_LDS_BANK_CONFLICT": 0.0,
+   "GRBM_GUI_ACTIVE": 20476.0
+  },
+  "scatter": {
+   "FetchSize": 548.8125,
+   "WriteSize": 768.0,
+   "TCC_HIT_sum": 27532.5,
+   "TCC_MISS_sum": 16974.0,
+   "SQ_WAVES": 1024.0,
+   "SQ_INSTS_VMEM_RD": 4096.0,
+   "SQ_INSTS_VMEM_WR": 2048.0,
+   "SQ_INSTS_LDS": 0.0,
+   "SQ_WAIT_INST_LDS": 0.0,
+   "SQ_LDS_BANK_CONFLICT": 0.0,
+   "GRBM_GUI_ACTIVE": 18751.0
+  }
+ }
+}
