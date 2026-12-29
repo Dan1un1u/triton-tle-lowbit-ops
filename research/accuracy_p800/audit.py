@@ -1,0 +1,132 @@
+"""Offline consistency checks for the redacted P800 study package.
+
+Requires NumPy but no device, checkpoints or private prompts. Results reflect
+what the recorded counters and digests establish. They cannot attest to a
+remote machine without access to that machine.
+"""
+from pathlib import Path
+import argparse
+from collections import Counter
+import json
+import math
+import statistics
+
+import numpy as np
+
+import confirm
+import decision
+import decompose
+from analyse import as_rows
+from export import BINARIES
+from replay_evidence import aggregate
+
+BASE=Path(__file__).resolve().parent/"evidence"
+
+
+def load(path):
+    return json.loads(path.read_bytes())
+
+
+def equivalent(a,b):
+    if isinstance(b,dict):
+        assert isinstance(a,dict) and set(a)==set(b)
+        for k in a:
+            equivalent(a[k],b[k])
+    elif isinstance(b,list):
+        assert len(a)==len(b)
+        for x,y in zip(a,b):
+            equivalent(x,y)
+    elif isinstance(b,(float,np.floating)):
+        assert math.isclose(a,b,rel_tol=1e-7,abs_tol=1e-10),(a,b)
+    else:
+        assert a==b,(a,b)
+
+
+def verify_release(folder):
+    f,e=[load(folder/(name+".json")) for name in ("fixed","fp16pv")]
+    assert f["same_card"] and e["same_card"]
+    assert f["vllm"]=="0.20.0" and f["graph"]=="FULL_DECODE_ONLY"
+    assert f["custom_loader_checks"]==48 and f["graph_replays_each"]==127
+    assert f["long_calls_each"]=={"24576":96,"32768":96}
+    assert f["binaries"]==BINARIES and e["program"]==BINARIES["binary"]
+    assert int(e["table"])==24
+    for model,stats in f["fixed"].items():
+        for phase,values in stats["samples_s"].items():
+            assert len(values)==9 and all(math.isfinite(x) and x>0 for x in values)
+            median=statistics.median(values)
+            equivalent(stats["medians_s"][phase],median)
+            if model!="portable":
+                equivalent(f["speedup"][model][phase],median/f["fixed"]["portable"]["medians_s"][phase])
+    for arm,group in (("E",e),("F",f)):
+        for q in ("144","191"):
+            row=group["tail"][q]
+            assert row.get("checked",row.get("elements"))==33554432 and 0<=row["l2"]<.01
+            assert (row["int8_fraction"]>0)==(arm=="F")
+        for layer,data in group["attention"].items():
+            for length,rec in data.items():
+                for kind in ("device","host"):
+                    item=rec[kind]
+                    times=item["ms"]
+                    ratio=times["fp16"]/times["custom"]
+                    equivalent(item["fp16_speedup"],ratio)
+            # The harness times the full chain in a separate pass. It is
+            # not an arithmetic sum of medians from four independent timers.
+            if layer=="layer0":
+                assert set(data)=={"8192","16384","24576","32768","aggregate"}
+            else:
+                assert layer=="layer47" and set(data)=={"32768","aggregate"}
+    print("fixed trajectory",round(f["speedup"]["bf16"]["wall_s"],5),"x")
+
+
+def verify_panel(folder):
+    meta=load(folder/"runs.json")
+    assert meta["same_physical_device"]
+    table=as_rows(folder/"requests.csv")
+    assert len(table)==sum(r["n"] for r in meta["runs"].values())
+    tasks=Counter()
+    hashes={}
+    slots={}
+    for rec in table:
+        trial=meta["runs"][rec["run"]]
+        arm=rec["arm"]
+        assert trial["vllm"]=="0.20.0" and trial["graph"]=="FULL_DECODE_ONLY"
+        assert arm in trial["config"]["arms"]
+        if trial["config"]["engine"]=="portable":
+            assert trial["audited_layers"]==48
+            if arm not in ("R","T"):
+                assert trial["binaries"]==BINARIES
+            assert rec["table"]==("29" if arm in "FRTU" else "24")
+        x,y,z=(float(rec[k+"_s"]) for k in ("prefill","decode","wall"))
+        assert 0<x<z and 0<y<z and x+y <= z+.0001 and math.isfinite(z)
+        assert int(rec["replays"])==127 and int(rec["correct"]) in (0,1)
+        key=int(rec["case"])
+        slot=int(rec["slot"])
+        assert int(rec["seq"])%4==slot and slot in range(4)
+        assert slots.setdefault(slot,rec["page"])==rec["page"] and rec["page"]
+        assert hashes.setdefault(key,rec["input_sha256"])==rec["input_sha256"]
+        if rec["phase"]=="main":
+            assert key%4==slot
+            tasks[arm]+=1
+    assert len(set(slots.values()))==4 and len(set(hashes.values()))==len(hashes)
+    data=decompose.load(folder)
+    assert all(tasks[k]==len(v) for k,v in data.items())
+    equivalent(load(folder/"decision.json"),decision.describe(folder))
+    if (folder/"attribution.json").exists():
+        equivalent(load(folder/"attribution.json"),decompose.run(data))
+    print(folder.name,dict(sorted(tasks.items())))
+
+
+if __name__=="__main__":
+    if not __debug__:
+        raise RuntimeError("Do not disable assertions")
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--release-only",action="store_true")
+    args=p.parse_args()
+    verify_release(BASE)
+    if not args.release_only:
+        diag,validation=BASE/"diagnosis",BASE/"confirmation"
+        verify_panel(diag)
+        verify_panel(validation)
+        equivalent(load(validation/"confirm.json"),confirm.summarize(diag,validation))
+        equivalent(load(BASE/"replay"/"summary.json"),aggregate(BASE/"replay"))
+    print("PASS")
