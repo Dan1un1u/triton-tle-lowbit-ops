@@ -31,6 +31,23 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(args.extra,flags)
         self.assertEqual(launch.command(args)[-5:],["moe",*flags])
 
+    def test_gate_fragment_relay(self):
+        # All K64 panels use the same offsets relative to the slab.
+        # Public and private loads have to feed the identical MMAC lane.
+        for plane in (0,1):
+            stage=[(128*plane+i//4,(i%4)^((i//8)&3)) for i in range(512)]
+            for w in range(8):
+                seen=set()
+                for lane in range(64):
+                    row=w//2*32+lane%4*4+lane%16//4
+                    k=lane//16
+                    for shift in (0,16):
+                        n=row+shift
+                        private=(128*plane+n,k)
+                        seen.add(private)
+                        self.assertEqual(stage[4*n+(k^((n//2)&3))],private)
+                self.assertEqual(len(seen),128)
+
     def test_code_address(self):
         for a in (1,16,128,65536):
             for r in range(65536):

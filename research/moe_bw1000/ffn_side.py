@@ -55,7 +55,7 @@ def trial(paths,r,args,load,oracle,check):
     keys=["px27",*args.side]
     assert len(set(keys))==len(keys)
     r.update(phase="one_operand_direct",diagnostic=True)
-    gate_only=any(k.startswith(("ingress_","lead_")) for k in keys)
+    gate_only=any(k.startswith(("ingress_","lead_","mirror_")) for k in keys)
     down_only=any(k.startswith("emit_") for k in keys)
     assert not (down_only and gate_only)
     if gate_only or down_only or any(k.startswith("direct_") for k in keys):
@@ -73,7 +73,7 @@ def trial(paths,r,args,load,oracle,check):
     for n in keys[1:]:
         name,sep,mode=n.partition("_")
         if sep:
-            allowed=dict(side=8,ring=6,direct=6,ingress=22,lead=8,emit=8)
+            allowed=dict(side=8,ring=6,direct=6,ingress=22,lead=8,emit=8,mirror=8)
             assert name in allowed and mode.isdigit() and 1<=int(mode)<=allowed[name]
             r["libraries"][name]=get("ffn_"+name)[1]
         else: assert name in ("p27","pr27","seed45p","joint49","wide61","pipe61","tier61")
