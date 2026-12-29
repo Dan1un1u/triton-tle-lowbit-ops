@@ -138,6 +138,8 @@ def decode(cases,paths,plan,r,args):
     if phase: modes=[31,18,64,108,112,116]
     balance=getattr(args,"balance_tail",False)
     if balance: modes=[31,18,64,120,124,128,132,136]
+    read_floor=getattr(args,"read_floor",False)
+    if read_floor: modes=[31,18,64]
     r["sector_map"]={m:(18 if m>=52 else 19+(m-40)%3 if m>=40 else m) for m in modes}
     if compact: r["sector_map"]={m:(60+(m-60)%4 if m>=60 else m) for m in modes}
     weights={}
@@ -190,9 +192,12 @@ def decode(cases,paths,plan,r,args):
         t["us_per_layer"]={k:v/len(toks) for k,v in t["median_us"].items()}
         r["times"][name]=t
         print("M85",name,t["us_per_layer"],flush=True)
+    if read_floor:
+        from ffn_read_floor import probe
+        probe(table[64],lambda d:gate(d,10,fused)[0],lambda d:invoke(d,64,False),r,args)
     r["verified"]=True
     path="ffn-cohort.json" if cohort else "ffn-sectors.json" if sector else "ffn-shared-decode.json"
-    Path("ffn-balance.json" if balance else "ffn-phase.json" if phase else
+    Path("ffn-read-floor.json" if read_floor else "ffn-balance.json" if balance else "ffn-phase.json" if phase else
          "ffn-scatter.json" if scatter else "ffn-quad.json" if quad else
          "ffn-compact.json" if compact else path).write_text(
         json.dumps(r,allow_nan=False)+"\n")
